@@ -144,21 +144,7 @@ export class SvgPuppetRenderer {
 
     const stage = el('g', { transform: `translate(${vb.originX}, ${vb.originY})` }, this.svg);
 
-    // 1. 地面柔和阴影
-    this.nodes.shadow = el(
-      'ellipse',
-      {
-        cx: 0,
-        cy: 3,
-        rx: 42,
-        ry: 9.5,
-        fill: `url(#shadow-grad-${this._uid})`,
-        opacity: 0.24,
-      },
-      stage
-    );
-
-    // 2. 根节点
+    // 1. 根节点
     this.nodes.root = el('g', {}, stage);
 
     // 3. 物理链背景层（丝带主飘带，在身体后方）
@@ -309,11 +295,6 @@ export class SvgPuppetRenderer {
     const blushGrad = el('radialGradient', { id: `blush-grad-${id}`, cx: '50%', cy: '50%', r: '50%' }, defs);
     el('stop', { offset: '0%', 'stop-color': palette.blush, 'stop-opacity': '0.95' }, blushGrad);
     el('stop', { offset: '100%', 'stop-color': palette.blush, 'stop-opacity': '0' }, blushGrad);
-
-    // 地面柔边阴影
-    const shadowGrad = el('radialGradient', { id: `shadow-grad-${id}`, cx: '50%', cy: '50%', r: '50%' }, defs);
-    el('stop', { offset: '0%', 'stop-color': palette.stroke, 'stop-opacity': '1' }, shadowGrad);
-    el('stop', { offset: '100%', 'stop-color': palette.stroke, 'stop-opacity': '0' }, shadowGrad);
   }
 
   _appendPart(parent, partDef, palette) {
@@ -550,11 +531,7 @@ export class SvgPuppetRenderer {
       ? 'drop-shadow(0 0 2.4px rgba(255, 246, 236, 0.65)) drop-shadow(0 0 6px rgba(255, 246, 236, 0.25))'
       : '';
 
-    // 1. 地面阴影
-    this.nodes.shadow.setAttribute('transform', `scale(${pose.shadow.scaleX.toFixed(3)}, 1)`);
-    this.nodes.shadow.setAttribute('opacity', (pose.shadow.opacity * 1.25).toFixed(3));
-
-    // 2. 根节点
+    // 1. 根节点
     const rootScaleX = pose.root.scaleX * smoothFacing;
     this.nodes.root.setAttribute(
       'transform',

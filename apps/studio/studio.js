@@ -1,0 +1,919 @@
+/**
+ * 通用宠物木偶调试台（零硬编码、参数完整可调、支持一键导出调优后的 .petpack.json）
+ */
+(function () {
+  const arena = document.getElementById('arena');
+  const petSlot = document.getElementById('petSlot');
+  const petActor = document.getElementById('petActor');
+  const refOverlay = document.getElementById('refOverlay');
+  const dragVelBadge = document.getElementById('dragVelBadge');
+  const logList = document.getElementById('logList');
+  const packSelect = document.getElementById('packSelect');
+
+  const manifest = window.__PET_PACK_MANIFEST__ || [];
+  const packsMap = window.__PET_PACKS__ || {};
+  const firstPackId = manifest[0]?.id || Object.keys(packsMap)[0];
+  const initialPack = packsMap[firstPackId];
+
+  if (!initialPack) {
+    alert('未找到任何已打包宠物包，请先运行 node tools/pack-pet.mjs --all');
+    return;
+  }
+
+  let currentPack = initialPack;
+  let defaultChainCfg = null;
+  const pet = window.PetPuppet.createPetPuppet(petActor, initialPack);
+  pet.setFacing(-1);
+  pet.facingSpring.snap(-1);
+
+  /* ==================== 事件日志 ==================== */
+  function fmtTime(d) {
+    const pad = (n, l = 2) => String(n).padStart(l, '0');
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+  }
+
+  function appendLog(layer, action, detail) {
+    const row = document.createElement('div');
+    row.className = 'log-row';
+    row.innerHTML = `<span class="log-time">${fmtTime(new Date())}</span><span class="log-tag ${layer}">${layer}</span><span class="log-msg">${action}${detail ? ' · ' + detail : ''}</span>`;
+    logList.appendChild(row);
+    while (logList.children.length > 80) logList.removeChild(logList.firstChild);
+    logList.scrollTop = logList.scrollHeight;
+  }
+
+  pet.onEvent((evt) => appendLog(evt.layer, evt.action, evt.detail));
+  document.getElementById('clearLogBtn').onclick = () => { logList.innerHTML = ''; };
+
+  /* ==================== 宠物包切换 / 导入 / 导出 ==================== */
+  function populatePackSelect() {
+    packSelect.innerHTML = '';
+    const entries = manifest.length ? manifest : Object.values(packsMap).map((p) => ({ id: p.id, name: p.name }));
+    entries.forEach(({ id, name }) => {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = `${name || id} (${id})`;
+      packSelect.appendChild(opt);
+    });
+    packSelect.value = currentPack.id;
+  }
+
+  function syncPhysicsSlidersFromPack(pack) {
+    const chainIds = pet.getChainIds();
+    const box = document.getElementById('physicsGroupBox');
+    if (chainIds.length === 0) {
+      box.style.display = 'none';
+      defaultChainCfg = null;
+      return;
+    }
+    box.style.display = '';
+    const cfg = pack.chains[chainIds[0]];
+    defaultChainCfg = {
+      gravity: cfg.gravity ?? 260,
+      restStiffness: cfg.restStiffness ?? 26,
+      damping: cfg.damping ?? 0.89,
+      waveAmp: cfg.waveAmp ?? 34,
+    };
+    gravitySlider.value = String(defaultChainCfg.gravity);
+    stiffSlider.value = String(defaultChainCfg.restStiffness);
+    dampSlider.value = String(Math.round(defaultChainCfg.damping * 100));
+    waveAmpSlider.value = String(defaultChainCfg.waveAmp);
+    document.getElementById('gravityVal').textContent = String(defaultChainCfg.gravity);
+    document.getElementById('stiffVal').textContent = String(defaultChainCfg.restStiffness);
+    document.getElementById('dampVal').textContent = defaultChainCfg.damping.toFixed(2);
+    document.getElementById('waveAmpVal').textContent = String(defaultChainCfg.waveAmp);
+  }
+
+  function applyPack(pack) {
+    currentPack = JSON.parse(JSON.stringify(pack));
+    pet.loadPet(currentPack);
+
+    if (currentPack.referenceImage) {
+      refOverlay.src = currentPack.referenceImage;
+      refOverlay.onerror = () => {
+        refOverlay.removeAttribute('src');
+        refOverlay.classList.remove('show');
+        refOverlayChk.checked = false;
+      };
+    } else {
+      refOverlay.removeAttribute('src');
+      refOverlay.classList.remove('show');
+      refOverlayChk.checked = false;
+    }
+
+    syncPhysicsSlidersFromPack(currentPack);
+    renderPoseControls();
+    renderExprControls();
+    renderSceneButtons();
+    resetAll();
+  }
+
+  packSelect.onchange = () => {
+    const next = packsMap[packSelect.value];
+    if (next) {
+      applyPack(next);
+      appendLog('System', 'switchPack', `切换宠物包 → ${next.name} (${next.id})`);
+    }
+  };
+
+  document.getElementById('packFileInput').onchange = (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const pack = JSON.parse(String(reader.result));
+        if (!pack.id || !pack.rig || !pack.parts || !Array.isArray(pack.expressions)) {
+          throw new Error('缺少标准宠物包必要字段 (id / rig / parts / expressions)');
+        }
+        packsMap[pack.id] = pack;
+        if (!Array.from(packSelect.options).some((o) => o.value === pack.id)) {
+          const opt = document.createElement('option');
+          opt.value = pack.id;
+          opt.textContent = `${pack.name || pack.id} (${pack.id})`;
+          packSelect.appendChild(opt);
+        }
+        packSelect.value = pack.id;
+        applyPack(pack);
+        appendLog('System', 'importPack', `导入宠物包: ${file.name}`);
+      } catch (err) {
+        alert(`宠物包格式校验失败：${err.message}`);
+        appendLog('System', 'importError', err.message);
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+    e.target.value = '';
+  };
+
+  // 一键导出当前调优后的标准 .petpack.json（剥离本地参考图路径，保持生产纯净）
+  document.getElementById('exportPackBtn').onclick = () => {
+    const exported = JSON.parse(JSON.stringify(currentPack));
+    delete exported.referenceImage;
+    const chainIds = pet.getChainIds();
+    if (chainIds.length && exported.chains) {
+      for (const cid of chainIds) {
+        if (!exported.chains[cid]) continue;
+        exported.chains[cid].gravity = Number(gravitySlider.value);
+        exported.chains[cid].restStiffness = Number(stiffSlider.value);
+        exported.chains[cid].damping = Number(dampSlider.value) / 100;
+        exported.chains[cid].waveAmp = Number(waveAmpSlider.value);
+      }
+    }
+    const blob = new Blob([JSON.stringify(exported, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${exported.id}.petpack.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    appendLog('System', 'exportPack', `已导出标准包 ${exported.id}.petpack.json`);
+  };
+
+  // 支持直接把任意 .petpack.json 拖入窗口完成热加载
+  window.addEventListener('dragover', (e) => { e.preventDefault(); });
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!file || !file.name.endsWith('.json')) return;
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    const input = document.getElementById('packFileInput');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change'));
+  });
+
+  /* ==================== Tab 切换 ==================== */
+  document.querySelectorAll('#tabNav .tab-btn').forEach((btn) => {
+    btn.onclick = () => {
+      const target = btn.dataset.tab;
+      document.querySelectorAll('#tabNav .tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === target));
+    };
+  });
+
+  /* ==================== 舞台区工具栏 ==================== */
+  document.querySelectorAll('#bgPills .pill-btn').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('#bgPills .pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      arena.classList.remove('bg-light', 'bg-dark', 'bg-color');
+      arena.classList.add(`bg-${btn.dataset.bg}`);
+      pet.setBackdropMode(btn.dataset.bg === 'dark' ? 'dark' : 'light');
+    };
+  });
+
+  document.querySelectorAll('#sizePills .pill-btn').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('#sizePills .pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      const sz = Number(btn.dataset.size);
+      petSlot.style.width = `${sz}px`;
+      petSlot.style.height = `${sz}px`;
+      appendLog('System', 'resize', `舞台尺寸 ${sz}×${sz}px`);
+    };
+  });
+
+  document.querySelectorAll('#speedPills .pill-btn').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('#speedPills .pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      pet.setTimeScale(Number(btn.dataset.scale));
+    };
+  });
+
+  const pauseBtn = document.getElementById('pauseBtn');
+  pauseBtn.onclick = () => {
+    const next = !pet.paused;
+    pet.setPaused(next);
+    pauseBtn.textContent = next ? '继续' : '暂停';
+    pauseBtn.classList.toggle('accent-active', next);
+  };
+
+  document.getElementById('stepFrameBtn').onclick = () => {
+    if (!pet.paused) {
+      pet.setPaused(true);
+      pauseBtn.textContent = '继续';
+      pauseBtn.classList.add('accent-active');
+    }
+    pet.step(1 / 60);
+    appendLog('Playback', 'stepFrame', '+1 帧 (16.7ms)');
+  };
+
+  /* ==================== 视觉对照区 ==================== */
+  const refOverlayChk = document.getElementById('refOverlayChk');
+  const boneDebugChk = document.getElementById('boneDebugChk');
+
+  refOverlayChk.onchange = () => {
+    if (refOverlayChk.checked && !refOverlay.getAttribute('src')) {
+      refOverlayChk.checked = false;
+      alert('当前宠物包未附带参考图，请先点击右侧「选择参考图」。');
+      return;
+    }
+    refOverlay.classList.toggle('show', refOverlayChk.checked);
+    appendLog('System', 'refOverlay', refOverlayChk.checked ? '开启设计稿叠图' : '关闭设计稿叠图');
+  };
+  document.getElementById('refFileInput').onchange = (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    refOverlay.src = URL.createObjectURL(file);
+    refOverlayChk.checked = true;
+    refOverlay.classList.add('show');
+    appendLog('System', 'refImage', `已载入参考图: ${file.name}`);
+  };
+  boneDebugChk.onchange = () => {
+    pet.setDebugOverlay(boneDebugChk.checked);
+    appendLog('System', 'boneDebug', boneDebugChk.checked ? '开启骨骼节点调试' : '关闭骨骼节点调试');
+  };
+  document.getElementById('refOpacitySlider').oninput = (e) => {
+    const v = Number(e.target.value);
+    refOverlay.style.opacity = (v / 100).toFixed(2);
+    document.getElementById('refOpacityVal').textContent = `${v}%`;
+  };
+
+  /* ==================== 1. 动作层 ==================== */
+  const BASIC_POSE_KEYS = new Set(['stand', 'sit', 'sleep', 'drag']);
+  const INTERNAL_TRANSITION_KEYS = new Set(['sleep_enter', 'sleep_wake', 'fall', 'land']);
+  const CUSTOM_POSE_LABELS = { jump: '跳一下' };
+
+  let posX = 0;
+  let posY = 0;
+  let isDragging = false;
+  let isFalling = false;
+  let fallVx = 0;
+  let fallVy = 0;
+  let fallAfterCb = null;
+  let dragStartMouse = { x: 0, y: 0 };
+  let dragStartPos = { x: 0, y: 0 };
+  let lastDragMouse = { x: 0, y: 0, t: 0 };
+  let smoothDragVx = 0;
+  let smoothDragVy = 0;
+  let movedDuringPointer = false;
+
+  function updateSlotPos() {
+    petSlot.style.transform = `translate(calc(-50% + ${posX.toFixed(1)}px), ${posY.toFixed(1)}px)`;
+  }
+
+  function startAirFall(vx = 0, vy = 0, onLanded = null) {
+    isFalling = true;
+    fallVx = vx;
+    fallVy = Math.max(0, vy);
+    fallAfterCb = onLanded;
+    pet.setVelocity(0, 0).setPose('fall');
+    syncAllButtons();
+  }
+
+  function triggerPoseAction(key) {
+    isFalling = false;
+    if (key === 'wake') {
+      if (pet.inputs.pose === 'sleep' || pet.inputs.pose === 'sleep_enter') pet.setPose('stand');
+      else pet.setPose('sleep_wake');
+      posY = 0;
+      updateSlotPos();
+    } else if (key === 'drag') {
+      posY = -46;
+      updateSlotPos();
+      pet.setPose('drag');
+    } else {
+      if (posY < -12) {
+        startAirFall(0, 0, () => pet.setPose(key));
+        return;
+      }
+      posY = 0;
+      updateSlotPos();
+      pet.setPose(key);
+    }
+    syncAllButtons();
+  }
+
+  function renderPoseControls() {
+    const supported = pet.getRegisteredPoses();
+    const bg = document.getElementById('basicPoseGrid');
+    const lg = document.getElementById('livelyPoseGrid');
+    bg.innerHTML = '';
+    lg.innerHTML = '';
+
+    const hasSleep = supported.some((p) => p.name === 'sleep');
+    supported.forEach(({ name, label }) => {
+      if (INTERNAL_TRANSITION_KEYS.has(name)) return;
+      const btn = document.createElement('button');
+      btn.className = 'ctrl-btn';
+      btn.dataset.poseBtn = name;
+      btn.textContent = CUSTOM_POSE_LABELS[name] || label;
+      btn.onclick = () => triggerPoseAction(name);
+      if (BASIC_POSE_KEYS.has(name)) {
+        bg.appendChild(btn);
+        if (name === 'sleep' && hasSleep) {
+          const wakeBtn = document.createElement('button');
+          wakeBtn.className = 'ctrl-btn';
+          wakeBtn.dataset.poseBtn = 'wake';
+          wakeBtn.textContent = '醒来';
+          wakeBtn.onclick = () => triggerPoseAction('wake');
+          bg.appendChild(wakeBtn);
+        }
+      } else {
+        lg.appendChild(btn);
+      }
+    });
+    document.getElementById('livelyPoseBox').style.display = lg.children.length ? '' : 'none';
+  }
+
+  const walkSpeedSlider = document.getElementById('walkSpeedSlider');
+  walkSpeedSlider.oninput = (e) => {
+    const v = Number(e.target.value);
+    pet.setSpeed(v);
+    if (v > 0 && pet.inputs.pose !== 'stand') pet.setPose('stand');
+    document.getElementById('walkSpeedVal').textContent = String(v);
+    syncAllButtons();
+  };
+
+  const turnSlider = document.getElementById('turnSlider');
+  const turnAutoChk = document.getElementById('turnAutoChk');
+  turnSlider.oninput = (e) => {
+    const v = Number(e.target.value) / 100;
+    turnAutoChk.checked = false;
+    pet.setManualTurn(v);
+    document.getElementById('turnVal').textContent = v.toFixed(2);
+  };
+  turnAutoChk.onchange = () => {
+    if (turnAutoChk.checked) {
+      pet.setManualTurn(null);
+      document.getElementById('turnVal').textContent = '自动';
+    } else {
+      const v = Number(turnSlider.value) / 100;
+      pet.setManualTurn(v);
+      document.getElementById('turnVal').textContent = v.toFixed(2);
+    }
+  };
+
+  const landImpactSlider = document.getElementById('landImpactSlider');
+  landImpactSlider.oninput = (e) => {
+    const v = Number(e.target.value);
+    pet.setLandingImpact(v);
+    document.getElementById('landImpactVal').textContent = String(v);
+  };
+  document.getElementById('triggerLandBtn').onclick = () => {
+    pet.triggerLand(Number(landImpactSlider.value));
+    syncAllButtons();
+  };
+
+  const faceLeftBtn = document.getElementById('faceLeftBtn');
+  const faceRightBtn = document.getElementById('faceRightBtn');
+  function setFacingUI(dir) {
+    pet.setFacing(dir);
+    faceLeftBtn.classList.toggle('active', dir < 0);
+    faceRightBtn.classList.toggle('active', dir > 0);
+  }
+  faceLeftBtn.onclick = () => setFacingUI(-1);
+  faceRightBtn.onclick = () => setFacingUI(1);
+
+  /* ==================== 2. 表情与视线 ==================== */
+  function renderExprControls() {
+    const grid = document.getElementById('exprGrid');
+    grid.innerHTML = '';
+    pet.getRegisteredExpressions().forEach(({ name, label }) => {
+      const btn = document.createElement('button');
+      btn.className = 'ctrl-btn';
+      btn.dataset.expr = name;
+      btn.textContent = label;
+      btn.onclick = () => {
+        pet.setExpression(name);
+        syncAllButtons();
+      };
+      grid.appendChild(btn);
+    });
+  }
+
+  const blushSlider = document.getElementById('blushSlider');
+  const blushAutoChk = document.getElementById('blushAutoChk');
+  blushSlider.oninput = (e) => {
+    const v = Number(e.target.value);
+    blushAutoChk.checked = false;
+    pet.setBlushOverride(v / 100);
+    document.getElementById('blushVal').textContent = `${v}%`;
+  };
+  blushAutoChk.onchange = () => {
+    if (blushAutoChk.checked) {
+      pet.setBlushOverride(null);
+      document.getElementById('blushVal').textContent = '自动';
+    } else {
+      pet.setBlushOverride(Number(blushSlider.value) / 100);
+      document.getElementById('blushVal').textContent = `${blushSlider.value}%`;
+    }
+  };
+
+  let walkChaosTimer = null;
+  const walkChaosBtn = document.getElementById('walkChaosBtn');
+  walkChaosBtn.onclick = () => {
+    if (walkChaosTimer) {
+      clearInterval(walkChaosTimer);
+      walkChaosTimer = null;
+      walkChaosBtn.classList.remove('active');
+      walkChaosBtn.textContent = '行走乱序变脸';
+      pet.setSpeed(0);
+      walkSpeedSlider.value = '0';
+      document.getElementById('walkSpeedVal').textContent = '0';
+      return;
+    }
+    walkChaosBtn.classList.add('active');
+    walkChaosBtn.textContent = '停止变脸';
+    pet.setPose('stand').setSpeed(52);
+    walkSpeedSlider.value = '52';
+    document.getElementById('walkSpeedVal').textContent = '52';
+    appendLog('Scene', 'walkChaos', '开始行走中每秒随机变脸验证');
+    walkChaosTimer = setInterval(() => {
+      const all = pet.getRegisteredExpressions();
+      const pick = all[Math.floor(Math.random() * all.length)];
+      pet.setExpression(pick.name);
+      syncAllButtons();
+    }, 1000);
+  };
+
+  document.getElementById('blinkOnceBtn').onclick = () => pet.triggerBlink();
+  document.getElementById('blinkDoubleBtn').onclick = () => pet.triggerDoubleBlink();
+  const blinkDurSlider = document.getElementById('blinkDurSlider');
+  blinkDurSlider.oninput = (e) => {
+    const ms = Number(e.target.value);
+    pet.setBlinkSpeed(ms / 1000);
+    document.getElementById('blinkDurVal').textContent = `${ms}ms`;
+  };
+
+  const gazeXSlider = document.getElementById('gazeXSlider');
+  const gazeYSlider = document.getElementById('gazeYSlider');
+  const trackMouseChk = document.getElementById('trackMouseChk');
+  function applyManualGaze() {
+    trackMouseChk.checked = false;
+    pet.setGazeMode('manual');
+    const gx = Number(gazeXSlider.value);
+    const gy = Number(gazeYSlider.value);
+    document.getElementById('gazeXVal').textContent = String(gx);
+    document.getElementById('gazeYVal').textContent = String(gy);
+    pet.setLook(gx, gy);
+  }
+  gazeXSlider.oninput = applyManualGaze;
+  gazeYSlider.oninput = applyManualGaze;
+  trackMouseChk.onchange = () => {
+    if (trackMouseChk.checked) pet.setGazeMode('auto');
+  };
+  document.getElementById('resetGazeBtn').onclick = () => {
+    gazeXSlider.value = '0';
+    gazeYSlider.value = '0';
+    document.getElementById('gazeXVal').textContent = '0';
+    document.getElementById('gazeYVal').textContent = '0';
+    trackMouseChk.checked = true;
+    pet.setGazeMode('auto').setLook(0, 0);
+    appendLog('Eyes', 'resetGaze', '视线回正并恢复自动');
+  };
+
+  /* ==================== 3. 物理参数与场景 ==================== */
+  const windSlider = document.getElementById('windSlider');
+  const gravitySlider = document.getElementById('gravitySlider');
+  const stiffSlider = document.getElementById('stiffSlider');
+  const dampSlider = document.getElementById('dampSlider');
+  const waveAmpSlider = document.getElementById('waveAmpSlider');
+
+  function applyChainPatch(patch) {
+    pet.getChainIds().forEach((cid) => pet.setPhysicsConfig(cid, patch));
+  }
+
+  windSlider.oninput = (e) => {
+    const v = Number(e.target.value);
+    pet.setAmbientWind(v * 8.5);
+    document.getElementById('windVal').textContent = String(v);
+  };
+  gravitySlider.oninput = (e) => {
+    const v = Number(e.target.value);
+    applyChainPatch({ gravity: v });
+    document.getElementById('gravityVal').textContent = String(v);
+  };
+  stiffSlider.oninput = (e) => {
+    const v = Number(e.target.value);
+    applyChainPatch({ restStiffness: v });
+    document.getElementById('stiffVal').textContent = String(v);
+  };
+  dampSlider.oninput = (e) => {
+    const v = Number(e.target.value) / 100;
+    applyChainPatch({ damping: v });
+    document.getElementById('dampVal').textContent = v.toFixed(2);
+  };
+  waveAmpSlider.oninput = (e) => {
+    const v = Number(e.target.value);
+    applyChainPatch({ waveAmp: v });
+    document.getElementById('waveAmpVal').textContent = String(v);
+  };
+  document.getElementById('resetPhysBtn').onclick = () => {
+    windSlider.value = '0';
+    document.getElementById('windVal').textContent = '0';
+    pet.setAmbientWind(0);
+    if (defaultChainCfg) {
+      applyChainPatch(defaultChainCfg);
+      syncPhysicsSlidersFromPack(currentPack);
+    }
+    appendLog('System', 'resetPhysics', '物理参数已恢复宠物包默认');
+  };
+
+  document.getElementById('headPetBtn').onclick = () => pet.triggerInteract('pet');
+  document.getElementById('bodyPokeBtn').onclick = () => pet.triggerInteract('poke');
+
+  const companionChk = document.getElementById('companionChk');
+  let companionTimer = 0;
+  companionChk.onchange = () => {
+    companionTimer = 0.2;
+    appendLog('Scene', companionChk.checked ? 'companionOn' : 'companionOff', companionChk.checked ? '开启自主陪伴' : '关闭自主陪伴');
+  };
+
+  let activeSceneTimers = [];
+  function clearSceneTimers() {
+    activeSceneTimers.forEach((id) => clearTimeout(id));
+    activeSceneTimers = [];
+  }
+  function after(ms, fn) {
+    activeSceneTimers.push(setTimeout(() => { fn(); syncAllButtons(); }, ms));
+  }
+
+  const SCENE_DEFS = [
+    {
+      id: 'wake_poke',
+      title: '睡着 → 被戳醒',
+      tag: 'sleep → poke → wake',
+      requires: ['sleep'],
+      run() {
+        pet.setSpeed(0).setPose('sleep', { immediate: true }).setExpression('sleepy');
+        after(1200, () => pet.triggerInteract('poke').setExpression('surprised'));
+        after(1550, () => pet.setPose('stand'));
+        after(2600, () => pet.setExpression('neutral').triggerDoubleBlink());
+      },
+    },
+    {
+      id: 'walk_startle',
+      title: '走路 → 突然受惊',
+      tag: 'walk → startle',
+      requires: ['stand', 'startle'],
+      run() {
+        setFacingUI(1);
+        pet.setPose('stand').setSpeed(55).setExpression('neutral');
+        after(1400, () => pet.setSpeed(0).setPose('startle').setExpression('surprised'));
+        after(2400, () => pet.setExpression('sad'));
+        after(3400, () => pet.setExpression('neutral'));
+      },
+    },
+    {
+      id: 'drag_dizzy',
+      title: '拎起猛晃 → 自由落体晕眩',
+      tag: 'drag → fall → dizzy',
+      requires: ['drag'],
+      run() {
+        pet.setSpeed(0).setPose('drag').setExpression('surprised');
+        let step = 0;
+        const shakeIv = setInterval(() => {
+          step += 1;
+          const vx = Math.sin(step * 1.4) * 520;
+          posX = Math.sin(step * 1.4) * 48;
+          posY = -110;
+          updateSlotPos();
+          pet.setVelocity(vx, 0);
+          if (step >= 16) {
+            clearInterval(shakeIv);
+            startAirFall(0, 80, () => pet.setExpression('dizzy'));
+          }
+        }, 60);
+        activeSceneTimers.push(shakeIv);
+        after(3200, () => {
+          posX = 0;
+          updateSlotPos();
+          pet.setExpression('neutral').triggerBlink();
+        });
+      },
+    },
+    {
+      id: 'pet_shy',
+      title: '摸头 → 害羞满足',
+      tag: 'pet → shy',
+      requires: ['stand'],
+      run() {
+        pet.setSpeed(0).setPose('stand').setExpression('neutral');
+        after(200, () => pet.triggerInteract('pet').setExpression('shy'));
+        after(1100, () => pet.triggerInteract('pet'));
+        after(2600, () => pet.setExpression('happy'));
+      },
+    },
+    {
+      id: 'edge_peek',
+      title: '走到边缘 → 探头',
+      tag: 'walk → peek',
+      requires: ['stand', 'peek'],
+      run() {
+        setFacingUI(1);
+        pet.setPose('stand').setSpeed(62).setExpression('neutral');
+        after(1400, () => {
+          posX = Math.max(80, arena.clientWidth / 2 - 120);
+          updateSlotPos();
+          pet.setSpeed(0).setPose('peek').setExpression('thinking');
+        });
+        after(3400, () => {
+          posX = 0;
+          updateSlotPos();
+          pet.setPose('stand').setExpression('neutral');
+        });
+      },
+    },
+  ];
+
+  function renderSceneButtons() {
+    const wrap = document.getElementById('sceneList');
+    wrap.innerHTML = '';
+    const supportedSet = new Set(pet.getRegisteredPoses().map((p) => p.name));
+    SCENE_DEFS.filter((s) => s.requires.every((req) => supportedSet.has(req))).forEach((s) => {
+      const btn = document.createElement('button');
+      btn.className = 'ctrl-btn scene-btn';
+      btn.innerHTML = `${s.title} <span>${s.tag}</span>`;
+      btn.onclick = () => {
+        clearSceneTimers();
+        appendLog('Scene', '连招', s.title);
+        s.run();
+        syncAllButtons();
+      };
+      wrap.appendChild(btn);
+    });
+  }
+
+  /* ==================== 舞台鼠标互动 ==================== */
+  window.addEventListener('pointermove', (e) => {
+    if (isDragging) {
+      const now = performance.now();
+      const dt = Math.max((now - lastDragMouse.t) / 1000, 0.008);
+      const vx = (e.clientX - lastDragMouse.x) / dt;
+      const vy = (e.clientY - lastDragMouse.y) / dt;
+      lastDragMouse = { x: e.clientX, y: e.clientY, t: now };
+      smoothDragVx = smoothDragVx * 0.55 + vx * 0.45;
+      smoothDragVy = smoothDragVy * 0.55 + vy * 0.45;
+
+      const dx = e.clientX - dragStartMouse.x;
+      const dy = e.clientY - dragStartMouse.y;
+      if (Math.hypot(dx, dy) > 6) movedDuringPointer = true;
+
+      posX = dragStartPos.x + dx;
+      posY = Math.min(8, dragStartPos.y + dy);
+      updateSlotPos();
+      pet.setVelocity(smoothDragVx * 0.5, smoothDragVy * 0.5);
+      dragVelBadge.textContent = `vx: ${Math.round(smoothDragVx)} · vy: ${Math.round(smoothDragVy)}`;
+      dragVelBadge.classList.add('show');
+      return;
+    }
+
+    if (!trackMouseChk.checked) return;
+    const rect = petSlot.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height * 0.45;
+    const nx = Math.max(-100, Math.min(100, ((e.clientX - cx) / 220) * 100));
+    const ny = Math.max(-100, Math.min(100, ((e.clientY - cy) / 180) * 100));
+    pet.setLook(nx, ny);
+  });
+
+  let pointerDownZone = 'body';
+  petSlot.addEventListener('pointerdown', (e) => {
+    const rect = petSlot.getBoundingClientRect();
+    pointerDownZone = (e.clientY - rect.top) / rect.height < 0.54 ? 'head' : 'body';
+    isDragging = true;
+    isFalling = false;
+    movedDuringPointer = false;
+    smoothDragVx = 0;
+    smoothDragVy = 0;
+    petSlot.classList.add('dragging');
+    petSlot.setPointerCapture(e.pointerId);
+    dragStartMouse = { x: e.clientX, y: e.clientY };
+    dragStartPos = { x: posX, y: posY };
+    lastDragMouse = { x: e.clientX, y: e.clientY, t: performance.now() };
+    pet.setPose('drag');
+    syncAllButtons();
+  });
+
+  petSlot.addEventListener('pointerup', () => {
+    if (!isDragging) return;
+    isDragging = false;
+    petSlot.classList.remove('dragging');
+    dragVelBadge.classList.remove('show');
+    pet.setVelocity(0, 0);
+
+    if (!movedDuringPointer) {
+      posY = 0;
+      updateSlotPos();
+      pet.setPose('stand');
+      pet.triggerInteract(pointerDownZone === 'head' ? 'pet' : 'poke');
+    } else if (posY < -10) {
+      startAirFall(smoothDragVx * 0.22, smoothDragVy * 0.2);
+    } else {
+      posY = 0;
+      updateSlotPos();
+      pet.setPose('stand');
+    }
+    syncAllButtons();
+  });
+
+  /* ==================== 重置 & 快捷键 ==================== */
+  function resetAll() {
+    clearSceneTimers();
+    isFalling = false;
+    fallVx = 0;
+    fallVy = 0;
+    if (walkChaosTimer) {
+      clearInterval(walkChaosTimer);
+      walkChaosTimer = null;
+      walkChaosBtn.classList.remove('active');
+      walkChaosBtn.textContent = '行走乱序变脸';
+    }
+    companionChk.checked = false;
+    posX = 0;
+    posY = 0;
+    updateSlotPos();
+    pet.setPaused(false).setTimeScale(1);
+    pauseBtn.textContent = '暂停';
+    pauseBtn.classList.remove('accent-active');
+    document.querySelectorAll('#speedPills .pill-btn').forEach((b) => b.classList.toggle('active', b.dataset.scale === '1'));
+
+    pet.setPose('stand', { immediate: true }).setSpeed(0).setManualTurn(null).setExpression('neutral').setBlushOverride(null).setBlinkSpeed(0.15).setGazeMode('auto').setLook(0, 0).setAmbientWind(0).setVelocity(0, 0);
+    setFacingUI(-1);
+
+    walkSpeedSlider.value = '0';
+    document.getElementById('walkSpeedVal').textContent = '0';
+    turnSlider.value = '0';
+    turnAutoChk.checked = true;
+    document.getElementById('turnVal').textContent = '自动';
+    blushAutoChk.checked = true;
+    document.getElementById('blushVal').textContent = '自动';
+    blinkDurSlider.value = '150';
+    document.getElementById('blinkDurVal').textContent = '150ms';
+    gazeXSlider.value = '0';
+    gazeYSlider.value = '0';
+    document.getElementById('gazeXVal').textContent = '0';
+    document.getElementById('gazeYVal').textContent = '0';
+    trackMouseChk.checked = true;
+    windSlider.value = '0';
+    document.getElementById('windVal').textContent = '0';
+    if (defaultChainCfg) {
+      applyChainPatch(defaultChainCfg);
+      syncPhysicsSlidersFromPack(currentPack);
+    }
+    syncAllButtons();
+    appendLog('System', 'resetAll', '全部参数已重置');
+  }
+  document.getElementById('resetAllBtn').onclick = resetAll;
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+    if (e.code === 'Space') { e.preventDefault(); pauseBtn.click(); }
+    else if (e.key === '.') document.getElementById('stepFrameBtn').click();
+    else if (e.key === 'b' || e.key === 'B') pet.triggerBlink();
+    else if (e.key === 'r' || e.key === 'R') resetAll();
+  });
+
+  function scheduleAutoBlink() {
+    setTimeout(() => {
+      if (document.getElementById('autoBlinkChk').checked && !pet.paused) {
+        if (Math.random() < 0.2) pet.triggerDoubleBlink();
+        else pet.triggerBlink();
+      }
+      scheduleAutoBlink();
+    }, 2200 + Math.random() * 3400);
+  }
+  scheduleAutoBlink();
+
+  function syncAllButtons() {
+    const curPose = pet.inputs.pose;
+    const curExpr = pet.inputs.expression;
+    document.querySelectorAll('[data-pose-btn]').forEach((el) => {
+      const k = el.dataset.poseBtn;
+      const isActive =
+        (k === 'sleep' && (curPose === 'sleep' || curPose === 'sleep_enter')) ||
+        (k === 'wake' && curPose === 'sleep_wake') ||
+        k === curPose;
+      el.classList.toggle('active', isActive);
+    });
+    document.querySelectorAll('[data-expr]').forEach((el) => el.classList.toggle('active', el.dataset.expr === curExpr));
+  }
+
+  const GAZE_LABELS = {
+    suppressed: '眼睛层已抑制',
+    forward: '走路目视前方',
+    pose: '动作主导视线',
+    manual: '手动视线调试',
+    mouse: '空闲跟随鼠标',
+  };
+
+  let lastTs = performance.now();
+  function uiLoop(now) {
+    const realDt = Math.min((now - lastTs) / 1000, 0.05);
+    lastTs = now;
+    const simDt = pet.paused ? 0 : realDt * pet.timeScale;
+
+    if (isFalling && simDt > 0) {
+      const maxRange = Math.max(70, arena.clientWidth / 2 - petSlot.clientWidth / 2 - 20);
+      fallVy += 1550 * simDt;
+      posY += fallVy * simDt;
+      posX = Math.max(-maxRange, Math.min(maxRange, posX + fallVx * simDt));
+      fallVx *= Math.pow(0.25, simDt);
+
+      if (posY >= 0) {
+        posY = 0;
+        isFalling = false;
+        const impact = Math.min(100, Math.max(26, Math.round(fallVy / 9.5)));
+        pet.triggerLand(impact);
+        if (fallAfterCb) {
+          const cb = fallAfterCb;
+          fallAfterCb = null;
+          cb();
+        }
+        syncAllButtons();
+      }
+      updateSlotPos();
+    }
+
+    if (companionChk.checked && !isDragging && !isFalling && !pet.paused) {
+      companionTimer -= realDt;
+      if (companionTimer <= 0) {
+        const supported = new Set(pet.getRegisteredPoses().map((p) => p.name));
+        const pool = ['walk', 'sit', 'sleep'];
+        if (supported.has('read')) pool.push('read');
+        if (supported.has('wave')) pool.push('wave');
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+
+        if (pick === 'walk') {
+          setFacingUI(Math.random() < 0.5 ? -1 : 1);
+          const spd = 38 + Math.round(Math.random() * 28);
+          pet.setPose('stand').setSpeed(spd).setExpression('neutral');
+          walkSpeedSlider.value = String(spd);
+          document.getElementById('walkSpeedVal').textContent = String(spd);
+          companionTimer = 2.4 + Math.random() * 2.0;
+        } else {
+          pet.setSpeed(0).setPose(pick).setExpression(pick === 'sleep' ? 'sleepy' : pick === 'read' ? 'thinking' : 'happy');
+          walkSpeedSlider.value = '0';
+          companionTimer = pick === 'sleep' ? 4.2 : 2.5 + Math.random() * 1.8;
+        }
+        syncAllButtons();
+      }
+    }
+
+    if (!isDragging && !isFalling && !pet.paused && pet.inputs.pose === 'stand' && pet.inputs.speed > 0) {
+      const maxRange = Math.max(70, arena.clientWidth / 2 - petSlot.clientWidth / 2 - 20);
+      posX += pet.inputs.facing * pet.inputs.speed * 1.85 * simDt;
+      if (posX > maxRange) { posX = maxRange; setFacingUI(-1); }
+      else if (posX < -maxRange) { posX = -maxRange; setFacingUI(1); }
+      updateSlotPos();
+    }
+
+    const t = pet.getTelemetry();
+    document.getElementById('tPose').textContent = t.pose;
+    document.getElementById('tSpeed').textContent = String(Math.round(t.speed));
+    document.getElementById('tFacing').textContent = t.facing > 0 ? '右' : '左';
+    document.getElementById('tExpr').textContent = t.expression;
+    document.getElementById('tTurn').textContent = t.turn.toFixed(2);
+    document.getElementById('tFps').textContent = String(t.fps);
+
+    const lamp = document.getElementById('tEyeLamp');
+    const lampText = document.getElementById('tEyeText');
+    const label = GAZE_LABELS[t.gazeSource] || '眼睛活跃';
+    lamp.className = t.eyesSuppressed ? 'eye-lamp suppressed' : 'eye-lamp active';
+    lampText.textContent = label;
+
+    requestAnimationFrame(uiLoop);
+  }
+
+  populatePackSelect();
+  applyPack(initialPack);
+  requestAnimationFrame(uiLoop);
+})();

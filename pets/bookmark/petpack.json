@@ -1,0 +1,316 @@
+{
+  "id": "bookmark",
+  "name": "书签精灵",
+  "description": "自带回形针与珊瑚红飘带的纸片书签精灵，标准宠物包。",
+  "referenceImage": "../pets/bookmark/ref-front.png",
+  "viewBox": {
+    "width": 260,
+    "height": 260,
+    "originX": 130,
+    "originY": 224
+  },
+  "palette": {
+    "body": "#FEF1E9",
+    "bodyShade": "#F2DDD0",
+    "stroke": "#3C3633",
+    "strokeWidth": 4.6,
+    "accent": "#EA6B58",
+    "accentDark": "#C84B3C",
+    "blush": "#F6A096"
+  },
+  "rig": {
+    "bodyLowerPivot": { "x": 0, "y": -51.5 },
+    "bodyUpperPivot": { "x": 0, "y": -91.8 },
+    "legLPivot": { "x": -21.0, "y": 20.5 },
+    "legRPivot": { "x": 21.5, "y": 21.5 },
+    "armLPivot": { "x": -44.0, "y": 11.5 },
+    "armRPivot": { "x": 40.5, "y": 13.5 },
+    "facePivot": { "x": 1.5, "y": -28.0 },
+    "clipPivot": { "x": 16.5, "y": -73.5 },
+    "eyeSpan": 20.6,
+    "eyeY": 0.5,
+    "mouthY": 16.5,
+    "ribbonSide": 1
+  },
+  "chains": {
+    "ribbon": {
+      "segments": 4,
+      "segmentLength": 41,
+      "anchorX": 49.0,
+      "anchorY": -63.0,
+      "gravity": 210,
+      "damping": 0.89,
+      "windScale": 0.92,
+      "waveAmp": 32,
+      "waveFreq": 2.0,
+      "restStiffness": 30,
+      "restOffsets": [
+        { "x": 24, "y": 28 },
+        { "x": 18, "y": 66 },
+        { "x": 58, "y": 104 },
+        { "x": 34, "y": 146 }
+      ],
+      "widths": [8.5, 16.5, 20.5, 23.0, 19.5],
+      "fill": "#EA6B58",
+      "shade": "#C84B3C"
+    }
+  },
+  "parts": {
+    "bodyLower": [
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -45.5 -44.5 L 41.2 -40.0 L 40.5 24.5 L 14.0 23.5 L -1.0 5.5 L -16.5 22.0 L -47.5 20.8 Z",
+          "fill": "$body",
+          "stroke": "none"
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -44.5 -41.5 L 40.5 -37.0 L 40.0 -22.5 L -45.0 -27.0 Z",
+          "fill": "$foldShade",
+          "stroke": "none"
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M 30.5 -38.5 L 39.5 -38.0 L 38.8 22.5 L 29.0 17.5 Z",
+          "fill": "$bodyShade",
+          "stroke": "none",
+          "opacity": 0.45
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -45.5 -42.5 L -47.5 20.8 L -16.5 22.0 L -1.0 5.5 L 14.0 23.5 L 40.5 24.5 L 41.2 -38.0",
+          "fill": "none",
+          "stroke": "$stroke",
+          "stroke-width": "$sw"
+        }
+      }
+    ],
+    "bodyUpper": [
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -45.5 1.5 L -37.6 -66.0 Q -35.4 -78.2 -21.5 -77.5 L 38.2 -73.4 Q 47.6 -72.5 46.5 -62.5 L 41.2 4.5 Z",
+          "fill": "$body",
+          "stroke": "none"
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -40.2 -4.0 L -33.2 -64.0 Q -31.5 -73.5 -20.5 -73.0 L 18.0 -70.2",
+          "fill": "none",
+          "stroke": "#FFFFFF",
+          "stroke-width": 3.2,
+          "opacity": 0.72
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M 35.0 -71.0 L 44.5 -70.0 L 39.5 2.5 L 31.0 2.0 Z",
+          "fill": "$bodyShade",
+          "stroke": "none",
+          "opacity": 0.42
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -45.5 -1.0 L -37.6 -66.0 Q -35.4 -78.2 -21.5 -77.5 L 38.2 -73.4 Q 47.6 -72.5 46.5 -62.5 L 41.2 2.5",
+          "fill": "none",
+          "stroke": "$stroke",
+          "stroke-width": "$sw"
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -43.0 -1.5 Q -2.0 0.5 40.5 2.5",
+          "fill": "none",
+          "stroke": "$stroke",
+          "stroke-width": 2.2,
+          "opacity": 0.85
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -43.0 -0.8 L -36.0 3.6 M 40.5 2.8 L 33.5 6.8",
+          "fill": "none",
+          "stroke": "$stroke",
+          "stroke-width": 1.9,
+          "opacity": 0.72
+        }
+      }
+    ],
+    "ribbonKnot": [
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M 43.5 -69.5 C 51.5 -72.0 57.5 -65.5 55.5 -57.5 C 53.8 -51.5 46.5 -51.8 43.0 -57.5 Z",
+          "fill": "$accent",
+          "stroke": "$stroke",
+          "stroke-width": 4.2
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M 47.5 -66.5 Q 51.5 -65.8 51.8 -61.2",
+          "fill": "none",
+          "stroke": "#FFB2A3",
+          "stroke-width": 2.1,
+          "opacity": 0.75
+        }
+      }
+    ],
+    "clipBack": [
+      {
+        "tag": "path",
+        "attrs": {
+          "transform": "rotate(14)",
+          "d": "M -11.0 5.0 L -11.0 -29.5 A 13.5 13.5 0 0 1 16.0 -29.5 L 16.0 6.0",
+          "fill": "none",
+          "stroke": "$stroke",
+          "stroke-width": 5.2
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "transform": "rotate(14)",
+          "d": "M -11.0 2.0 L -11.0 -29.5 A 13.5 13.5 0 0 1 16.0 -29.5 L 16.0 2.0",
+          "fill": "none",
+          "stroke": "#8B817C",
+          "stroke-width": 1.6,
+          "opacity": 0.62
+        }
+      }
+    ],
+    "clipFront": [
+      {
+        "tag": "path",
+        "attrs": {
+          "transform": "rotate(14)",
+          "d": "M 16.0 -3.0 L 16.0 16.5 A 10.0 10.0 0 0 1 -4.0 16.5 L -4.0 -22.5 A 6.5 6.5 0 0 1 9.0 -22.5 L 9.0 7.5",
+          "fill": "none",
+          "stroke": "$stroke",
+          "stroke-width": 5.0
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "transform": "rotate(14)",
+          "d": "M 16.0 -2.0 L 16.0 16.5 A 10.0 10.0 0 0 1 -4.0 16.5 L -4.0 -22.5 A 6.5 6.5 0 0 1 9.0 -22.5 L 9.0 5.5",
+          "fill": "none",
+          "stroke": "#9B908A",
+          "stroke-width": 1.5,
+          "opacity": 0.62
+        }
+      }
+    ],
+    "armL": [
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M 6.0 -5.5 C -8.0 -1.0 -25.0 7.5 -32.0 16.5 C -35.8 21.5 -32.2 27.5 -26.2 25.2 C -24.2 24.4 -23.0 28.5 -18.2 27.2 C -14.8 26.2 -14.2 22.8 -11.5 21.2 C -4.5 17.5 2.5 13.8 7.5 10.5 Z",
+          "fill": "$bodyFlat",
+          "stroke": "none"
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M 4.5 -5.0 C -8.0 -1.0 -25.0 7.5 -32.0 16.5 C -35.8 21.5 -32.2 27.5 -26.2 25.2 C -24.2 24.4 -23.0 28.5 -18.2 27.2 C -14.8 26.2 -14.2 22.8 -11.5 21.2 C -4.5 17.5 2.0 13.8 6.0 10.8",
+          "fill": "none",
+          "stroke": "$stroke",
+          "stroke-width": 4.4
+        }
+      }
+    ],
+    "armR": [
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -6.0 -5.5 C 8.0 -1.0 25.0 7.5 32.0 16.5 C 35.8 21.5 32.2 27.5 26.2 25.2 C 24.2 24.4 23.0 28.5 18.2 27.2 C 14.8 26.2 14.2 22.8 11.5 21.2 C 4.5 17.5 -2.5 13.8 -7.5 10.5 Z",
+          "fill": "$bodyFlat",
+          "stroke": "none"
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -4.5 -5.0 C 8.0 -1.0 25.0 7.5 32.0 16.5 C 35.8 21.5 32.2 27.5 26.2 25.2 C 24.2 24.4 23.0 28.5 18.2 27.2 C 14.8 26.2 14.2 22.8 11.5 21.2 C 4.5 17.5 -2.0 13.8 -6.0 10.8",
+          "fill": "none",
+          "stroke": "$stroke",
+          "stroke-width": 4.4
+        }
+      }
+    ],
+    "legL": [
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -10.0 -5.0 L -7.8 20.5 C -7.8 23.8 -18.0 25.2 -18.0 30.8 C -18.0 34.4 -10.0 34.6 3.5 34.2 C 9.2 34.0 10.0 29.8 9.6 22.2 L 10.0 -5.0 Z",
+          "fill": "$body",
+          "stroke": "$stroke",
+          "stroke-width": 4.5
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -7.5 -2.5 L 7.5 -2.5 L 7.2 7.2 L -7.0 7.2 Z",
+          "fill": "$bodyShade",
+          "stroke": "none",
+          "opacity": 0.72
+        }
+      }
+    ],
+    "legR": [
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -10.0 -5.0 L -9.6 22.2 C -10.0 29.8 -9.2 34.0 -3.5 34.2 C 10.0 34.6 18.0 34.4 18.0 30.8 C 18.0 25.2 7.8 23.8 7.8 20.5 L 10.0 -5.0 Z",
+          "fill": "$body",
+          "stroke": "$stroke",
+          "stroke-width": 4.5
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -7.5 -2.5 L 7.0 -2.5 L 7.2 7.2 L -7.5 7.2 Z",
+          "fill": "$bodyShade",
+          "stroke": "none",
+          "opacity": 0.72
+        }
+      }
+    ]
+  },
+  "expressions": [
+    { "name": "neutral", "label": "平静", "eyeStyle": "open", "upperLid": 0, "lowerLid": 0, "eyeScale": 1, "pupilScale": 1, "blush": 0, "mouth": "smile", "showBrow": false },
+    { "name": "happy", "label": "开心", "eyeStyle": "open", "upperLid": 0, "lowerLid": 0.14, "eyeScale": 1.06, "pupilScale": 1.05, "blush": 0.35, "mouth": "happy", "showBrow": false },
+    { "name": "sad", "label": "难过", "eyeStyle": "open", "upperLid": 0.44, "lowerLid": 0, "eyeScale": 0.98, "pupilScale": 0.96, "blush": 0, "mouth": "sad", "showBrow": true, "browY": 0.5, "browRot": -24 },
+    { "name": "angry", "label": "生气", "eyeStyle": "open", "upperLid": 0.38, "lowerLid": 0.1, "eyeScale": 0.96, "pupilScale": 0.92, "blush": 0.28, "mouth": "angry", "showBrow": true, "browY": 3.5, "browRot": 24 },
+    { "name": "surprised", "label": "惊讶", "eyeStyle": "open", "upperLid": 0, "lowerLid": 0, "eyeScale": 1.1, "pupilScale": 0.72, "blush": 0, "mouth": "surprised", "showBrow": true, "browY": -2.2, "browRot": 0 },
+    { "name": "sleepy", "label": "困", "eyeStyle": "closed_sleepy", "suppressEyes": true, "blush": 0.18, "mouth": "smile", "showBrow": false },
+    { "name": "shy", "label": "害羞", "eyeStyle": "closed_happy", "suppressEyes": true, "blush": 0.8, "mouth": "cat", "showBrow": false },
+    { "name": "dizzy", "label": "晕眩", "eyeStyle": "dizzy", "suppressEyes": true, "blush": 0.2, "mouth": "wavy", "showBrow": false },
+    { "name": "smug", "label": "得意", "eyeStyle": "open", "upperLid": 0.44, "lowerLid": 0.22, "lidFlat": true, "eyeScale": 1.0, "pupilScale": 0.94, "pupilOffsetX": 1.8, "blush": 0.32, "mouth": "smug", "showBrow": true, "asymBrow": true, "browY": -0.5, "browRot": 0 },
+    { "name": "thinking", "label": "思考", "eyeStyle": "open", "upperLid": 0.16, "lowerLid": 0.08, "eyeScale": 0.98, "pupilScale": 0.9, "pupilOffsetX": 2.6, "pupilOffsetY": -2.8, "blush": 0, "mouth": "thinking", "showBrow": true, "asymBrow": true, "browY": -1.2, "browRot": 0 }
+  ],
+  "supportedPoses": [
+    "stand", "sit", "sleep_enter", "sleep", "sleep_wake", "drag",
+    "jump", "fall", "land", "peek",
+    "read", "yawn_stretch", "look_around", "wave", "startle"
+  ]
+}

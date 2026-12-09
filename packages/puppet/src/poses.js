@@ -1,0 +1,534 @@
+/**
+ * 通用木偶引擎 - 全套内置动作库（Body Layer Poses & Additive Interacts）
+ * 包含：
+ * - 基础姿态：stand (0~100 1D混合)、sit、sleep、drag
+ * - 睡眠三段：sleep_enter（躺下）→ sleep（睡眠循环）→ sleep_wake（醒来）
+ * - 物理/平台动作：climb（爬）、jump（跳）、fall（掉落）、land（落地冲击）、toss（被抛飞）、peek（扒边缘探头）
+ * - 活气日常动作：groom（理毛）、yawn_stretch（打哈欠+伸懒腰）、look_around（四处看）、eat（吃东西）、happy_hop（开心蹦）、startle（受惊）、pounce（扑）
+ * 所有动作均可通过 pet.registerPose() 覆盖或无限扩展。
+ */
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+export const BUILTIN_POSES = {
+  // 0: 站 / 走 / 跑（1D 速度连续混合）
+  stand(ctx, out) {
+    const t = ctx.time;
+    const moveWeight = clamp(ctx.speed / 25, 0, 1);
+    const runWeight = clamp((ctx.speed - 50) / 50, 0, 1);
+    // 柔和待机微呼吸 + 头部轻微滞后跟随（提升待机生命感）
+    const breath = Math.sin(t * 2.1);
+    const breathLag = Math.sin(t * 2.1 - 0.55);
+    const idleSway = Math.sin(t * 1.15);
+
+    const stride = ctx.walkPhase;
+    const stepSin = Math.sin(stride);
+    const stepCos = Math.cos(stride);
+    const bounce = Math.abs(stepSin);
+
+    out.turn = lerp(0, lerp(0.52, 0.68, runWeight), moveWeight);
+
+    const hopAmp = lerp(4.5, 10, runWeight) * moveWeight;
+    out.root.y = -bounce * hopAmp;
+    const squash = lerp(0.014 * breath, (bounce - 0.5) * lerp(0.045, 0.09, runWeight), moveWeight);
+    out.root.scaleX = 1 - squash;
+    out.root.scaleY = 1 + squash;
+    out.shadow.scaleX = 1 - bounce * 0.18 * moveWeight;
+    out.shadow.opacity = lerp(0.2, 0.12, bounce * moveWeight);
+
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const forwardSign = ribbonSide > 0 ? -1 : 1;
+    out.bodyLower.y = lerp(breath * 1.1, 0, moveWeight);
+    out.bodyLower.rot = lerp(idleSway * 1.5, forwardSign * lerp(5, 11, runWeight) + stepCos * 2.2, moveWeight);
+    out.bodyUpper.rot = lerp(
+      idleSway * 1.9 + breathLag * 1.1,
+      forwardSign * lerp(4, 9, runWeight) - stepCos * 2.8,
+      moveWeight
+    );
+    out.bodyUpper.scaleY = 1 + breath * 0.015 * (1 - moveWeight);
+    out.face.y = lerp(breathLag * 0.9, 0, moveWeight);
+
+    // 腿部：控制在合理步幅 ±18~32° 并配合抬脚与微弱前后位移，防止 3/4 侧身走路时脚尖打架交叉
+    const legSwing = lerp(17, 30, runWeight) * moveWeight;
+    const legLift = lerp(7, 13, runWeight) * moveWeight;
+    out.legL.rot = stepSin * legSwing;
+    out.legL.y = Math.min(0, stepCos) * legLift;
+    out.legR.rot = -stepSin * legSwing;
+    out.legR.y = Math.min(0, -stepCos) * legLift;
+
+    const armSwing = lerp(20, 38, runWeight) * moveWeight;
+    out.armL.rot = lerp(4 + breathLag * 3.5, -stepSin * armSwing + 8, moveWeight);
+    out.armR.rot = lerp(-4 - breathLag * 3.5, stepSin * armSwing - 8, moveWeight);
+
+    out.windX = ribbonSide * lerp(0, lerp(360, 740, runWeight), moveWeight);
+    out.windY = -lerp(0, lerp(30, 120, runWeight), moveWeight);
+
+    // 走路/跑步时自然目视前方，而不是回头盯着鼠标
+    if (ctx.speed > 8) {
+      out.gazeOverrideX = ctx.facing * lerp(32, 58, clamp(ctx.speed / 100, 0, 1));
+      out.gazeOverrideY = 4;
+      out.gazeReason = 'forward';
+    }
+  },
+
+  // 1: 坐姿（双腿缩起，底边稳稳贴在地面线上，不沉入地下）
+  sit(ctx, out) {
+    const t = ctx.time;
+    const breath = Math.sin(t * 2.1);
+    const sway = Math.sin(t * 1.3);
+
+    out.turn = 0.04;
+    out.root.y = 7;
+    out.root.scaleX = 1.05;
+    out.root.scaleY = 0.94 + breath * 0.015;
+    out.shadow.scaleX = 1.18;
+    out.shadow.opacity = 0.24;
+
+    out.bodyLower.rot = -3 + sway * 1.1;
+    out.bodyUpper.rot = 3 + breath * 1.5;
+
+    out.legL.y = -13;
+    out.legL.x = -3;
+    out.legL.rot = 26 + Math.sin(t * 2.7) * 5;
+    out.legR.y = -13;
+    out.legR.x = 3;
+    out.legR.rot = -26 + Math.sin(t * 2.7 + 1.0) * 5;
+
+    out.armL.rot = -16 + breath * 3;
+    out.armR.rot = 16 - breath * 3;
+    out.windX = 10;
+  },
+
+  // 2a: 睡眠三段 - 躺下（约 0.85s 后自动无缝切入 sleep 循环）
+  sleep_enter(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.85, 0, 1);
+    const ease = 1 - Math.pow(1 - p, 3);
+    out.turn = 0.05 * ease;
+    out.suppressEyes = p > 0.35;
+
+    out.root.y = lerp(0, 10, ease) + Math.sin(p * Math.PI) * 2.5;
+    out.root.rot = lerp(0, 15, ease);
+    out.root.scaleX = lerp(1, 1.06, ease);
+    out.root.scaleY = lerp(1, 0.91, ease);
+    out.shadow.scaleX = lerp(1, 1.26, ease);
+    out.shadow.opacity = lerp(0.2, 0.25, ease);
+
+    out.bodyLower.rot = lerp(0, 3, ease);
+    out.bodyUpper.rot = lerp(0, 5, ease);
+    out.legL.rot = lerp(0, 16, ease);
+    out.legL.y = lerp(0, -11, ease);
+    out.legR.rot = lerp(0, -10, ease);
+    out.legR.y = lerp(0, -15, ease);
+    out.armL.rot = lerp(0, -24, ease);
+    out.armR.rot = lerp(0, 22, ease);
+    if (p >= 1) out.nextPose = 'sleep';
+  },
+
+  // 2b: 睡眠循环（稳稳贴在地面线上小憩，不沉入地面线下方）
+  sleep(ctx, out) {
+    const t = ctx.time;
+    const slowBreath = Math.sin(t * 1.35);
+
+    out.turn = 0.05;
+    out.suppressEyes = true;
+
+    out.root.y = 10;
+    out.root.rot = 15 + slowBreath * 1.3;
+    out.root.scaleX = 1.05 + slowBreath * 0.025;
+    out.root.scaleY = 0.92 - slowBreath * 0.024;
+    out.shadow.scaleX = 1.26 + slowBreath * 0.04;
+    out.shadow.opacity = 0.25;
+
+    out.bodyLower.rot = 3;
+    out.bodyUpper.rot = 5 + slowBreath * 2.2;
+
+    out.legL.rot = 16;
+    out.legL.y = -11;
+    out.legR.rot = -10;
+    out.legR.y = -15;
+
+    out.armL.rot = -24 + slowBreath * 2.5;
+    out.armR.rot = 22 - slowBreath * 2.5;
+    out.windX = 15;
+    out.gravityScale = 0.85;
+  },
+
+  // 2c: 醒来（约 0.9s 后自动无缝回到 stand）
+  sleep_wake(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.9, 0, 1);
+    const stretch = Math.sin(clamp((p - 0.25) / 0.5, 0, 1) * Math.PI);
+    const rise = clamp(p / 0.65, 0, 1);
+    const ease = 1 - Math.pow(1 - rise, 3);
+
+    out.turn = lerp(0.05, 0, ease);
+    out.suppressEyes = p < 0.22;
+
+    out.root.y = lerp(10, 0, ease) - stretch * 6;
+    out.root.rot = lerp(15, 0, ease);
+    out.root.scaleX = lerp(1.05, 1, ease) - stretch * 0.06;
+    out.root.scaleY = lerp(0.92, 1, ease) + stretch * 0.1;
+    out.shadow.scaleX = lerp(1.26, 1, ease);
+    out.shadow.opacity = lerp(0.25, 0.2, ease);
+
+    out.bodyUpper.rot = lerp(5, 0, ease) - stretch * 6;
+    out.legL.rot = lerp(16, 0, ease);
+    out.legL.y = lerp(-11, 0, ease);
+    out.legR.rot = lerp(-10, 0, ease);
+    out.legR.y = lerp(-15, 0, ease);
+    out.armL.rot = lerp(-24, 0, ease) + stretch * 54;
+    out.armR.rot = lerp(22, 0, ease) - stretch * 54;
+    if (p >= 1) out.nextPose = 'stand';
+  },
+
+  // 3: 被拎起（通用顶部挂点单摆悬吊：根据不同宠物 rig 自动计算吊点高度）
+  drag(ctx, out) {
+    const t = ctx.time;
+    const dangle = Math.sin(t * 5.2);
+    const kick = Math.sin(t * 10.5);
+    const vx = clamp(ctx.externalVx, -650, 650);
+    const vy = clamp(ctx.externalVy, -650, 650);
+
+    const swingDeg = clamp(-vx * 0.055 * ctx.facing, -26, 26) + dangle * 5.5;
+    const rad = (swingDeg * Math.PI) / 180;
+    const hangH = ctx.hangHeight ?? 145;
+
+    out.turn = 0.06;
+    out.root.x = hangH * Math.sin(rad);
+    out.root.y = -24 + hangH * (1 - Math.cos(rad)) * 0.45;
+    out.root.rot = swingDeg;
+    out.root.scaleX = 0.92;
+    out.root.scaleY = 1.11;
+    out.shadow.scaleX = 0.46;
+    out.shadow.opacity = 0.07;
+
+    out.bodyLower.y = 3.5;
+    out.bodyLower.rot = clamp(-vx * 0.03 * ctx.facing, -14, 14) + dangle * 4;
+    out.bodyUpper.rot = -swingDeg * 0.2;
+
+    out.legL.y = 3;
+    out.legL.rot = -10 + kick * 16;
+    out.legR.y = 3;
+    out.legR.rot = 10 - kick * 16;
+
+    out.armL.rot = -14 + Math.sin(t * 8.5) * 12;
+    out.armR.rot = 14 - Math.sin(t * 8.5) * 12;
+
+    out.gravityScale = 1.55;
+    out.windX = -vx * ctx.facing * 1.35;
+    out.windY = -vy * 1.05;
+  },
+
+  // 4: 贴边爬（高举双臂交替向上攀爬 + 抬膝蹬腿）
+  climb(ctx, out) {
+    const t = ctx.time * 6.2;
+    const s = Math.sin(t);
+    const c = Math.cos(t);
+    out.turn = 0.28;
+    out.root.y = -8 + Math.abs(s) * -5;
+    out.root.rot = s * 4.5;
+    out.shadow.scaleX = 0.7;
+    out.shadow.opacity = 0.12;
+
+    out.bodyUpper.rot = -s * 8;
+    out.bodyLower.rot = s * 5;
+    // 双臂高举过肩交替抓握攀爬
+    out.armL.rot = 82 + s * 32;
+    out.armL.y = -6 - Math.max(0, s) * 8;
+    out.armR.rot = -82 + s * 32;
+    out.armR.y = -6 - Math.max(0, -s) * 8;
+    // 双腿交替抬膝蹬踏
+    out.legL.rot = c * 28;
+    out.legL.y = -Math.max(0, -c) * 10;
+    out.legR.rot = -c * 28;
+    out.legR.y = -Math.max(0, c) * 10;
+    out.windY = 140;
+    out.gazeOverrideX = ctx.facing * 18;
+    out.gazeOverrideY = -52;
+    out.gazeReason = 'pose';
+  },
+
+  // 5: 跳（蓄力→腾空→自动衔接落地缓冲→站立，控制在画框安全高度内）
+  jump(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.88, 0, 1);
+    if (p < 0.22) {
+      const c = Math.sin((p / 0.22) * Math.PI * 0.5);
+      out.root.y = c * 11;
+      out.root.scaleX = 1 + c * 0.14;
+      out.root.scaleY = 1 - c * 0.16;
+      out.shadow.scaleX = 1 + c * 0.16;
+      out.armL.rot = -22 * c;
+      out.armR.rot = 22 * c;
+    } else {
+      const air = (p - 0.22) / 0.78;
+      const h = Math.sin(air * Math.PI);
+      const vel = Math.cos(air * Math.PI);
+      out.root.y = -h * 42;
+      out.root.scaleX = 1 - Math.abs(vel) * 0.09;
+      out.root.scaleY = 1 + Math.abs(vel) * 0.11;
+      out.shadow.scaleX = 1 - h * 0.48;
+      out.shadow.opacity = 0.2 * (1 - h * 0.6);
+      out.armL.rot = 54 * h;
+      out.armR.rot = -54 * h;
+      out.legL.rot = -14 + air * 26;
+      out.legR.rot = 14 - air * 26;
+      out.windY = vel * 340;
+    }
+    if (p >= 1) out.nextPose = 'land';
+  },
+
+  // 6: 掉落（高空自由落体，四肢惊慌乱挥、丝带朝上猛吹）
+  fall(ctx, out) {
+    const t = ctx.time;
+    const flail = Math.sin(t * 16);
+    out.turn = 0.12;
+    out.root.y = -20 + Math.sin(t * 6) * 4;
+    out.root.rot = flail * 7;
+    out.root.scaleX = 0.92;
+    out.root.scaleY = 1.09;
+    out.shadow.scaleX = 0.48;
+    out.shadow.opacity = 0.07;
+
+    out.bodyUpper.rot = -flail * 5;
+    out.armL.rot = 68 + flail * 18;
+    out.armR.rot = -68 + flail * 18;
+    out.legL.rot = flail * 24;
+    out.legR.rot = -flail * 24;
+    out.windY = -580;
+    out.windX = 80;
+    out.gazeOverrideX = 0;
+    out.gazeOverrideY = 58;
+    out.gazeReason = 'pose';
+  },
+
+  // 7: 落地（受 landingImpact 0~100 控制冲击力度，播完回 stand）
+  land(ctx, out) {
+    const impact = clamp((ctx.landingImpact ?? 50) / 100, 0.1, 1);
+    const dur = lerp(0.35, 0.72, impact);
+    const p = clamp(ctx.poseTime / dur, 0, 1);
+    const env = Math.exp(-5.2 * p) * Math.sin(p * Math.PI * 2.6);
+    const squash = Math.sin(clamp(p / 0.38, 0, 1) * Math.PI) * impact;
+
+    out.root.y = squash * 20;
+    out.root.scaleX = 1 + squash * 0.34 - env * 0.08 * impact;
+    out.root.scaleY = 1 - squash * 0.32 + env * 0.08 * impact;
+    out.shadow.scaleX = 1 + squash * 0.42;
+    out.shadow.opacity = 0.22 + squash * 0.12;
+
+    out.bodyUpper.rot = squash * 10;
+    out.armL.rot = -squash * 45;
+    out.armR.rot = squash * 45;
+    out.legL.y = -squash * 8;
+    out.legR.y = -squash * 8;
+    out.windY = squash * 380;
+    if (p >= 1) out.nextPose = 'stand';
+  },
+
+  // 8: 被抛飞（围绕身体质心在空中翻滚旋转，绝不沉入地面以下）
+  toss(ctx, out) {
+    const t = ctx.time;
+    const rad = t * 6.5;
+    const deg = (rad * 180) / Math.PI;
+    const pivotHeight = 76; // 在 SVG +Y 向下坐标系中，绕 (0, -H) 顺时针旋转后的质心补偿
+    out.turn = 0.15;
+    out.root.y = -18 - pivotHeight * (1 - Math.cos(rad)) + Math.sin(t * 4.5) * 6;
+    out.root.x = -pivotHeight * Math.sin(rad);
+    out.root.rot = deg;
+    out.root.scaleX = 0.96;
+    out.root.scaleY = 1.04;
+    out.shadow.scaleX = 0.42;
+    out.shadow.opacity = 0.07;
+
+    out.armL.rot = 55;
+    out.armR.rot = -55;
+    out.legL.rot = 22;
+    out.legR.rot = -22;
+    out.windX = Math.cos(rad) * 420;
+    out.windY = -Math.sin(rad) * 420 - 180;
+  },
+
+  // 9: 扒边探头（侧身探出半个身子 + 双手扒边 + 好奇张望）
+  peek(ctx, out) {
+    const t = ctx.time;
+    const bob = Math.sin(t * 2.3);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+    out.turn = 0.34;
+    out.root.y = 18 + bob * 3;
+    out.root.rot = fwd * (14 + Math.sin(t * 1.4) * 3);
+    out.shadow.scaleX = 0.68;
+    out.shadow.opacity = 0.11;
+
+    out.bodyUpper.rot = fwd * 6 + bob * 2;
+    out.armL.rot = 64;
+    out.armL.y = -4;
+    out.armR.rot = -58;
+    out.armR.y = -4;
+    out.legL.rot = 16;
+    out.legL.y = -6;
+    out.legR.rot = -16;
+    out.legR.y = -6;
+    out.gazeOverrideX = ctx.facing * 65;
+    out.gazeOverrideY = -12 + Math.sin(t * 1.8) * 18;
+    out.gazeReason = 'pose';
+  },
+
+  // 10: 专注阅读（双手捧住虚空小书微微前倾，眼神左右匀速扫行读书）
+  read(ctx, out) {
+    const t = ctx.time;
+    const scan = ((t * 0.65) % 1) * 2 - 1;
+    const nod = Math.sin(t * 2.4);
+    out.turn = 0.08;
+    out.root.y = 7;
+    out.root.scaleX = 1.02;
+    out.root.scaleY = 0.98;
+    out.bodyUpper.rot = 8 + nod * 2.0;
+    out.face.y = 4.5;
+    // 双手收拢到胸前捧书姿势
+    out.armL.rot = -32 + nod * 3;
+    out.armL.x = 12;
+    out.armL.y = -4;
+    out.armR.rot = 32 - nod * 3;
+    out.armR.x = -12;
+    out.armR.y = -4;
+    out.gazeOverrideX = scan * 70;
+    out.gazeOverrideY = 48;
+    out.gazeReason = 'pose';
+  },
+
+  // 11: 打哈欠 + 伸懒腰（带张嘴打哈欠表情联动，播完自动顺滑回待机）
+  yawn_stretch(ctx, out) {
+    const p = clamp(ctx.poseTime / 2.1, 0, 1);
+    const stretch = Math.sin(clamp((p - 0.08) / 0.74, 0, 1) * Math.PI);
+    out.suppressEyes = stretch > 0.3;
+    if (stretch > 0.35) out.mouthOverride = 'surprised';
+    out.root.y = -stretch * 8;
+    out.root.scaleX = 1 - stretch * 0.08;
+    out.root.scaleY = 1 + stretch * 0.14;
+    out.bodyUpper.rot = -stretch * 10;
+    out.armL.rot = stretch * 88;
+    out.armL.y = -stretch * 4;
+    out.armR.rot = -stretch * 88;
+    out.armR.y = -stretch * 4;
+    out.legL.rot = stretch * 8;
+    out.legR.rot = -stretch * 8;
+    out.shadow.scaleX = 1 - stretch * 0.12;
+    if (p >= 1) out.nextPose = 'stand';
+  },
+
+  // 12: 四处看（大幅左右转身张望 + 单手轻遮额前远眺感）
+  look_around(ctx, out) {
+    const t = ctx.time;
+    const scan = Math.sin(t * 1.7);
+    out.turn = Math.abs(scan) * 0.44;
+    out.bodyUpper.rot = scan * 10;
+    out.bodyLower.rot = scan * 4;
+    out.face.x = scan * 9;
+    out.face.y = Math.cos(t * 3.4) * 2.2;
+    out.gazeOverrideX = scan * 88;
+    out.gazeOverrideY = -10;
+    out.gazeReason = 'pose';
+    out.armL.rot = 22 + scan * 22;
+    out.armR.rot = -22 + scan * 22;
+  },
+
+  // 13: 微风飘舞（书签精灵专属：纸片轻盈被风托起摇曳）
+  flutter(ctx, out) {
+    const t = ctx.time;
+    const floatY = Math.sin(t * 2.8);
+    const sway = Math.sin(t * 1.9);
+    out.turn = Math.abs(sway) * 0.28;
+    out.root.y = -18 + floatY * 7;
+    out.root.rot = sway * 14;
+    out.shadow.scaleX = 0.65 - floatY * 0.08;
+    out.shadow.opacity = 0.1;
+    out.bodyUpper.rot = -sway * 10;
+    out.armL.rot = 54 + sway * 18;
+    out.armR.rot = -54 + sway * 18;
+    out.legL.rot = sway * 14;
+    out.legR.rot = -sway * 10;
+    out.windX = sway * 260;
+    out.windY = -130;
+  },
+
+  // 14: 开心蹦（连跳欢呼）
+  happy_hop(ctx, out) {
+    const t = ctx.time * 7.2;
+    const hop = Math.abs(Math.sin(t));
+    const sway = Math.sin(t * 0.5);
+    out.root.y = -hop * 24;
+    out.root.rot = sway * 8;
+    out.root.scaleX = 1 - (hop - 0.5) * 0.11;
+    out.root.scaleY = 1 + (hop - 0.5) * 0.13;
+    out.shadow.scaleX = 1 - hop * 0.36;
+    out.shadow.opacity = 0.2 * (1 - hop * 0.5);
+    out.armL.rot = 72 * hop + 12;
+    out.armR.rot = -72 * hop - 12;
+    out.legL.rot = sway * 16;
+    out.legR.rot = -sway * 16;
+    out.windY = -hop * 180;
+  },
+
+  // 15: 受惊（瞬间弹起微颤，播完顺滑回正）
+  startle(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.85, 0, 1);
+    const jump = Math.sin(clamp(p / 0.45, 0, 1) * Math.PI);
+    const shiver = Math.sin(ctx.time * 48) * (1 - p);
+
+    out.root.y = -jump * 24;
+    out.root.x = shiver * 4;
+    out.root.scaleX = 1 - jump * 0.13;
+    out.root.scaleY = 1 + jump * 0.16;
+    out.shadow.scaleX = 1 - jump * 0.36;
+    out.bodyUpper.rot = shiver * 6;
+    out.armL.rot = 78 * Math.max(jump, 0.45 * (1 - p));
+    out.armR.rot = -78 * Math.max(jump, 0.45 * (1 - p));
+    out.legL.rot = -16 * jump;
+    out.legR.rot = 16 * jump;
+    out.windY = -jump * 280;
+    if (p >= 1) out.nextPose = 'stand';
+  },
+
+  // 16: 挥手打招呼（书签精灵专属：高举小手欢快招手）
+  wave(ctx, out) {
+    const t = ctx.time;
+    const wave = Math.sin(t * 11);
+    const bob = Math.sin(t * 5.5);
+    out.turn = 0.08;
+    out.root.y = -Math.abs(bob) * 5;
+    out.bodyUpper.rot = -6 + wave * 3;
+    out.armL.rot = 98 + wave * 24;
+    out.armL.y = -4;
+    out.armR.rot = -14 + bob * 4;
+  },
+};
+
+export const BUILTIN_INTERACTS = {
+  // 戳身：Q 弹缩身回弹
+  poke(progress, out) {
+    const env = Math.sin(progress * Math.PI);
+    const bounce = Math.sin(progress * Math.PI * 2.5) * (1 - progress);
+    out.root.scaleX += bounce * 0.16;
+    out.root.scaleY -= bounce * 0.16;
+    out.root.y -= env * 6;
+    out.bodyUpper.rot += bounce * 11;
+    out.armL.rot -= env * 28;
+    out.armR.rot += env * 28;
+  },
+  // 摸头：温顺微压头 + 满足轻晃
+  pet(progress, out) {
+    const press = Math.sin(progress * Math.PI);
+    const wiggle = Math.sin(progress * Math.PI * 4) * (1 - progress * 0.45);
+    out.root.y += press * 5;
+    out.root.scaleX += press * 0.08;
+    out.root.scaleY -= press * 0.09;
+    out.bodyUpper.rot += wiggle * 8;
+    out.armL.rot += press * 18;
+    out.armR.rot -= press * 18;
+  },
+};

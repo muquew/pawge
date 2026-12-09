@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" width="320" height="180" role="img" aria-label="DOM 台沿吸附与边界检测示意">
+  <defs>
+    <linearGradient id="ledgePlateBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#272421"/>
+      <stop offset="100%" stop-color="#171514"/>
+    </linearGradient>
+    <radialGradient id="ledgeSpotGlow" cx="62%" cy="38%" r="48%">
+      <stop offset="0%" stop-color="#58C49A" stop-opacity="0.18"/>
+      <stop offset="55%" stop-color="#F7C97E" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#171514" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ledgeBeamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#58C49A" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#58C49A" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#58C49A" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ledgeCardBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#285870"/>
+      <stop offset="100%" stop-color="#1A3C4E"/>
+    </linearGradient>
+    <linearGradient id="ledgePaperBody" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF9"/>
+      <stop offset="70%" stop-color="#FCEFE9"/>
+      <stop offset="100%" stop-color="#F0DCD1"/>
+    </linearGradient>
+    <linearGradient id="ledgeRibbonSilk" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F47E6A"/>
+      <stop offset="100%" stop-color="#D1402E"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 暗金石背景与微环境聚光灯（让角色黑色勾边与银色回形针一清二楚） -->
+  <rect width="320" height="180" rx="16" fill="url(#ledgePlateBg)"/>
+  <rect width="320" height="180" rx="16" fill="url(#ledgeSpotGlow)"/>
+  <line x1="22" y1="40" x2="298" y2="40" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1"/>
+  <line x1="22" y1="142" x2="298" y2="142" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1"/>
+
+  <!-- 左下角次级卡片台阶 -->
+  <g transform="translate(26, 122)">
+    <rect width="108" height="32" rx="8" fill="#2D2926" stroke="#FFFFFF" stroke-opacity="0.1"/>
+    <rect x="12" y="13" width="60" height="6" rx="3" fill="#FFFFFF" opacity="0.22"/>
+  </g>
+
+  <!-- 右侧主标题台沿（h1 Ledge，y=98） -->
+  <g transform="translate(102, 98)">
+    <rect width="192" height="50" rx="11" fill="url(#ledgeCardBlue)" stroke="#74B4D1" stroke-opacity="0.45" stroke-width="1"/>
+    <rect x="16" y="16" width="98" height="8" rx="4" fill="#FFFFFF" opacity="0.88"/>
+    <rect x="16" y="30" width="142" height="6" rx="3" fill="#FFFFFF" opacity="0.28"/>
+    <!-- 顶部发光 DOM 边沿定位框与两端角标 -->
+    <line x1="10" y1="-5" x2="182" y2="-5" stroke="url(#ledgeBeamGrad)" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="14" cy="-5" r="2.8" fill="#58C49A"/>
+    <circle cx="178" cy="-5" r="2.8" fill="#58C49A"/>
+  </g>
+
+  <!-- 完整全身书签精灵（浅纸暖光外轮廓保护 + 银芯回形针，暗底也超清晰） -->
+  <g transform="translate(198, 98)">
+    <!-- 接触阴影 -->
+    <ellipse cx="0" cy="-1" rx="15" ry="2" fill="#0A0908" opacity="0.5"/>
+    <!-- 背后双臂张开保持平衡 -->
+    <path d="M -18 -30 C -26 -31 -32 -35 -33 -40 C -33 -43 -29 -45 -27 -41 C -25 -43 -22 -41 -22 -38 C -20 -35 -18 -33 -15 -32 Z" fill="#FCEEE8" stroke="#D9CEC5" stroke-width="3.2" stroke-linejoin="round"/>
+    <path d="M -18 -30 C -26 -31 -32 -35 -33 -40 C -33 -43 -29 -45 -27 -41 C -25 -43 -22 -41 -22 -38 C -20 -35 -18 -33 -15 -32 Z" fill="#FCEEE8" stroke="#26201D" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M 18 -30 C 26 -28 32 -23 33 -18 C 33 -15 29 -13 27 -16 C 25 -15 22 -17 22 -20 C 20 -23 18 -25 15 -27 Z" fill="#FCEEE8" stroke="#D9CEC5" stroke-width="3.2" stroke-linejoin="round"/>
+    <path d="M 18 -30 C 26 -28 32 -23 33 -18 C 33 -15 29 -13 27 -16 C 25 -15 22 -17 22 -20 C 20 -23 18 -25 15 -27 Z" fill="#FCEEE8" stroke="#26201D" stroke-width="1.8" stroke-linejoin="round"/>
+
+    <!-- 珊瑚迎风丝带 -->
+    <path d="M 20 -52 C 38 -56 54 -68 72 -58 L 62 -49 L 70 -40 C 50 -35 38 -45 20 -43 Z" fill="url(#ledgeRibbonSilk)" stroke="#F6B8AC" stroke-width="1" stroke-linejoin="round"/>
+
+    <!-- 迈步双腿（先画暖白外圈防吞边，再画暗褐描边） -->
+    <path d="M -9 -14 L -10 -2 L -15 0 H -4 L -4 -14 Z" fill="#FCEEE8" stroke="#D9CEC5" stroke-width="3.4" stroke-linejoin="round"/>
+    <path d="M -9 -14 L -10 -2 L -15 0 H -4 L -4 -14 Z" fill="#FCEEE8" stroke="#26201D" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M 9 -14 L 10 -2 L 16 0 H 5 L 4 -14 Z" fill="#FCEEE8" stroke="#D9CEC5" stroke-width="3.4" stroke-linejoin="round"/>
+    <path d="M 9 -14 L 10 -2 L 16 0 H 5 L 4 -14 Z" fill="#FCEEE8" stroke="#26201D" stroke-width="1.8" stroke-linejoin="round"/>
+
+    <!-- 纸片身体（下半身V形切口 + 上半身圆角头） -->
+    <path d="M -19 -56 Q -17 -64 -10 -63 L 15 -61 Q 21 -60 21 -53 L 19 -10 L 8 -16 L 0 -10 L -8 -16 L -20 -10 Z" fill="url(#ledgePaperBody)" stroke="#26201D" stroke-width="2.1" stroke-linejoin="round"/>
+    <line x1="-18" y1="-32" x2="18" y2="-30.5" stroke="#26201D" stroke-width="1.2" opacity="0.48"/>
+
+    <!-- 暗底高亮金属回形针（亮银环 + 内深槽，在黑底上闪闪发亮！） -->
+    <g transform="rotate(12 10 -62)">
+      <path d="M 4 -58 V -74 A 5.5 5.5 0 0 1 15 -74 V -56" fill="none" stroke="#E8DFD5" stroke-width="4" stroke-linecap="round"/>
+      <path d="M 4 -58 V -74 A 5.5 5.5 0 0 1 15 -74 V -56" fill="none" stroke="#26201D" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M 15 -56 V -50 A 4.2 4.2 0 0 1 6.6 -50 V -69" fill="none" stroke="#26201D" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M 15 -56 V -50 A 4.2 4.2 0 0 1 6.6 -50" fill="none" stroke="#BDB4AC" stroke-width="1" stroke-linecap="round"/>
+    </g>
+
+    <!-- 绳结 -->
+    <circle cx="20" cy="-55" r="3" fill="#DE503D" stroke="#26201D" stroke-width="1.5"/>
+
+    <!-- 腮红 + 灵动高光大眼 + 微笑 -->
+    <ellipse cx="-11.5" cy="-40" rx="3.4" ry="1.8" fill="#F29E92" opacity="0.65"/>
+    <ellipse cx="11.5" cy="-40" rx="3.4" ry="1.8" fill="#F29E92" opacity="0.65"/>
+    <circle cx="-7" cy="-45.5" r="4.6" fill="#FFFFFF" stroke="#26201D" stroke-width="1.6"/>
+    <circle cx="-6.5" cy="-45.2" r="3.2" fill="#26201D"/>
+    <circle cx="-7.8" cy="-46.6" r="1.2" fill="#FFFFFF"/>
+
+    <circle cx="7.5" cy="-45.5" r="4.6" fill="#FFFFFF" stroke="#26201D" stroke-width="1.6"/>
+    <circle cx="8" cy="-45.2" r="3.2" fill="#26201D"/>
+    <circle cx="6.7" cy="-46.6" r="1.2" fill="#FFFFFF"/>
+
+    <path d="M -2.5 -40 Q 0.5 -37 3.5 -40" fill="none" stroke="#26201D" stroke-width="1.6" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -66,7 +66,7 @@ Nothing here is released yet: no npm package, no public site.
 | 0 | Repository skeleton | ✅ Done |
 | 1 | The puppet itself: engine + Studio console | 🔨 In progress — engine and console are in; the first pet's hand-drawn art swap is [task 01](./tasks/01-art-swap/) |
 | 2 | Pet-pack standard + build tooling | 🔨 Draft in place — format, validator and packer are in; finalised alongside step 1 |
-| 3 | Page perception + physics: the pet lives on a real page | ⬜ Not started |
+| 3 | Page perception + physics: the pet lives on a real page | 🔨 In progress — first slice is [task 04](./tasks/04-page-perception/) |
 | 4 | Behaviour brain: the pet decides what to do | ⬜ Not started |
 | 5 | Integrations: script tag, npm, framework adapters, extension, WordPress | ⬜ Not started |
 | 6 | Creative Workshop: make, exhibit and share pets | ⬜ Not started |

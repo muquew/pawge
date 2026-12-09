@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" width="320" height="180" role="img" aria-label="密码与支付安全边界防护结界与绕行路径示意">
+  <defs>
+    <linearGradient id="shieldPlateBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#272421"/>
+      <stop offset="100%" stop-color="#171514"/>
+    </linearGradient>
+    <radialGradient id="shieldGuardGlow" cx="62%" cy="56%" r="50%">
+      <stop offset="0%" stop-color="#DE503D" stop-opacity="0.24"/>
+      <stop offset="60%" stop-color="#DE503D" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#DE503D" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shieldPaperBody" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF9"/>
+      <stop offset="70%" stop-color="#FCEFE9"/>
+      <stop offset="100%" stop-color="#F0DCD1"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="320" height="180" rx="16" fill="url(#shieldPlateBg)"/>
+  <circle cx="194" cy="98" r="88" fill="url(#shieldGuardGlow)"/>
+
+  <!-- 绕开禁区上方弧线巡游路径 -->
+  <path d="M 48 80 C 72 28 134 22 202 24 C 260 26 286 64 288 122" fill="none" stroke="#58C49A" stroke-width="1.9" stroke-dasharray="4 4"/>
+  <circle cx="288" cy="126" r="3.4" fill="#58C49A"/>
+
+  <!-- 禁区边界地面 -->
+  <line x1="20" y1="142" x2="298" y2="142" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1"/>
+
+  <!-- 右侧受保护的密码输入胶囊与安全结界 -->
+  <g transform="translate(112, 62)">
+    <rect x="-5" y="-5" width="182" height="78" rx="17" fill="none" stroke="#DE503D" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="4 3"/>
+    <rect width="172" height="68" rx="13" fill="#2A2422" stroke="#DE503D" stroke-opacity="0.72" stroke-width="1.4"/>
+    <rect x="14" y="17" width="100" height="34" rx="8" fill="#171413" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1"/>
+    <circle cx="29" cy="34" r="2.6" fill="#FFF9F3"/>
+    <circle cx="42" cy="34" r="2.6" fill="#FFF9F3"/>
+    <circle cx="55" cy="34" r="2.6" fill="#FFF9F3"/>
+    <circle cx="68" cy="34" r="2.6" fill="#FFF9F3"/>
+    <circle cx="81" cy="34" r="2.6" fill="#FFF9F3"/>
+    <!-- 锁形防护徽章 -->
+    <g transform="translate(142, 34)">
+      <circle cx="0" cy="0" r="14" fill="#DE503D"/>
+      <path d="M -3.5 -2 V -4.5 A 3.5 3.5 0 0 1 3.5 -4.5 V -2" fill="none" stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round"/>
+      <rect x="-5.5" y="-2" width="11" height="8.5" rx="2.2" fill="#FFFFFF"/>
+    </g>
+  </g>
+
+  <!-- 站在安全区外侧、礼貌停步侧望的小精灵（与禁区胶囊留出清爽呼吸间距） -->
+  <g transform="translate(50, 142)">
+    <!-- 收手垂立、垂落丝带 -->
+    <path d="M -16 -27 C -21 -23 -23 -18 -21 -14 C -20 -12 -16 -12 -15 -16 L -14 -24 Z" fill="#FCEEE8" stroke="#D9CEC5" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M -16 -27 C -21 -23 -23 -18 -21 -14 C -20 -12 -16 -12 -15 -16 L -14 -24 Z" fill="#FCEEE8" stroke="#26201D" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M 16 -46 C 24 -43 26 -30 23 -20 L 18 -23 L 16 -17 C 18 -28 18 -38 14 -42 Z" fill="#E45643" stroke="#F6B8AC" stroke-width="0.9" stroke-linejoin="round"/>
+
+    <!-- 双脚稳立 -->
+    <path d="M -8 -13 L -8 -2 L -13 0 H -3 L -3 -13 Z" fill="#FCEEE8" stroke="#D9CEC5" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M -8 -13 L -8 -2 L -13 0 H -3 L -3 -13 Z" fill="#FCEEE8" stroke="#26201D" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M 8 -13 L 8 -2 L 13 0 H 3 L 3 -13 Z" fill="#FCEEE8" stroke="#D9CEC5" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 8 -13 L 8 -2 L 13 0 H 3 L 3 -13 Z" fill="#FCEEE8" stroke="#26201D" stroke-width="1.7" stroke-linejoin="round"/>
+
+    <!-- 纸片身体 -->
+    <path d="M -16 -48 Q -15 -56 -8 -55 L 13 -53 Q 18 -52 18 -46 L 16 -9 L 7 -15 L 0 -9 L -7 -15 L -17 -9 Z" fill="url(#shieldPaperBody)" stroke="#26201D" stroke-width="2" stroke-linejoin="round"/>
+    <line x1="-15" y1="-28" x2="15" y2="-27" stroke="#26201D" stroke-width="1.1" opacity="0.48"/>
+
+    <!-- 亮银高亮回形针 -->
+    <g transform="rotate(12 8 -54)">
+      <path d="M 3 -50 V -65 A 4.8 4.8 0 0 1 12.6 -65 V -48" fill="none" stroke="#E8DFD5" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M 3 -50 V -65 A 4.8 4.8 0 0 1 12.6 -65 V -48" fill="none" stroke="#26201D" stroke-width="1.4" stroke-linecap="round"/>
+      <path d="M 12.6 -48 V -43 A 3.6 3.6 0 0 1 5.4 -43 V -60" fill="none" stroke="#26201D" stroke-width="2" stroke-linecap="round"/>
+    </g>
+
+    <!-- 绳结 -->
+    <circle cx="17" cy="-48" r="2.7" fill="#DE503D" stroke="#26201D" stroke-width="1.4"/>
+
+    <!-- 腮红 + 右望大眼 + 温和嘴角 -->
+    <ellipse cx="-10" cy="-35" rx="2.9" ry="1.6" fill="#F29E92" opacity="0.58"/>
+    <ellipse cx="10" cy="-35" rx="2.9" ry="1.6" fill="#F29E92" opacity="0.58"/>
+    <circle cx="-5.5" cy="-40" r="4" fill="#FFFFFF" stroke="#26201D" stroke-width="1.5"/>
+    <circle cx="-4.3" cy="-40" r="2.7" fill="#26201D"/>
+    <circle cx="-5.3" cy="-41.2" r="1" fill="#FFFFFF"/>
+
+    <circle cx="6.8" cy="-40" r="4" fill="#FFFFFF" stroke="#26201D" stroke-width="1.5"/>
+    <circle cx="8" cy="-40" r="2.7" fill="#26201D"/>
+    <circle cx="7" cy="-41.2" r="1" fill="#FFFFFF"/>
+
+    <path d="M -2 -34.5 Q 0.5 -32.2 3 -34.5" fill="none" stroke="#26201D" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+</svg>

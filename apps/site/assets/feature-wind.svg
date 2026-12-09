@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" width="320" height="180" role="img" aria-label="页面快速滚动引起风力物理与飘带飞扬示意">
+  <defs>
+    <linearGradient id="windPlateBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#272421"/>
+      <stop offset="100%" stop-color="#171514"/>
+    </linearGradient>
+    <radialGradient id="windSpotGlow" cx="38%" cy="56%" r="52%">
+      <stop offset="0%" stop-color="#DE503D" stop-opacity="0.16"/>
+      <stop offset="55%" stop-color="#58C49A" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#171514" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="windAirStream" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#58C49A" stop-opacity="0.06"/>
+      <stop offset="55%" stop-color="#58C49A" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#F7C97E" stop-opacity="0.88"/>
+    </linearGradient>
+    <linearGradient id="windSilkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6846F"/>
+      <stop offset="50%" stop-color="#E45643"/>
+      <stop offset="100%" stop-color="#C63D2C"/>
+    </linearGradient>
+    <linearGradient id="windPaperBody" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF9"/>
+      <stop offset="70%" stop-color="#FCEFE9"/>
+      <stop offset="100%" stop-color="#F0DCD1"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="320" height="180" rx="16" fill="url(#windPlateBg)"/>
+  <rect width="320" height="180" rx="16" fill="url(#windSpotGlow)"/>
+
+  <!-- 地面微弱地平线 -->
+  <line x1="22" y1="142" x2="256" y2="142" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1"/>
+
+  <!-- 右侧滑动条 + 动态滑动残影 -->
+  <rect x="282" y="24" width="7" height="132" rx="3.5" fill="#FFFFFF" opacity="0.09"/>
+  <rect x="282" y="34" width="7" height="28" rx="3.5" fill="#DE503D" opacity="0.24"/>
+  <rect x="282" y="64" width="7" height="46" rx="3.5" fill="#DE503D"/>
+  <path d="M 285.5 118 V 134 M 281.5 130 L 285.5 135 L 289.5 130" fill="none" stroke="#F7C97E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- 左侧微倾站稳脚跟迎风的完整小精灵 + 四节物理约束飘带 -->
+  <g transform="translate(80, 142)">
+    <!-- 迎面吹来的气流速度线 -->
+    <path d="M -48 -78 Q 48 -106 164 -76" fill="none" stroke="url(#windAirStream)" stroke-width="2" stroke-linecap="round"/>
+    <path d="M -38 -52 Q 56 -78 176 -52" fill="none" stroke="url(#windAirStream)" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M -28 -26 Q 42 -42 126 -30" fill="none" stroke="url(#windAirStream)" stroke-width="1.2" stroke-linecap="round" opacity="0.55"/>
+
+    <!-- 横向猛吹的长丝带（精准衔接前倾身体右上角的绳结，含 4 节黄色约束骨点） -->
+    <path d="M 11 -57 C 60 -65 112 -96 174 -76 L 154 -60 L 172 -46 C 110 -39 60 -54 11 -45 Z" fill="url(#windSilkGrad)" stroke="#F6B8AC" stroke-width="1" stroke-linejoin="round"/>
+    <path d="M 46 -61 C 88 -73 122 -77 160 -62 C 136 -56 100 -63 62 -60 Z" fill="#AD3223" opacity="0.45"/>
+    <path d="M 13 -51 C 62 -60 114 -76 152 -62" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.3" stroke-dasharray="3 3"/>
+    <circle cx="13" cy="-52" r="3.4" fill="#DE503D" stroke="#F8E9E3" stroke-width="1.2"/>
+    <circle cx="62" cy="-60" r="2.8" fill="#F7C97E"/>
+    <circle cx="108" cy="-71" r="2.8" fill="#F7C97E"/>
+    <circle cx="148" cy="-61" r="2.8" fill="#F7C97E"/>
+
+    <!-- 精灵身体组（微微后仰扛风，银芯回形针+小手+大眼齐全） -->
+    <g transform="rotate(-9 0 -8)">
+      <!-- 张开抵风的小手臂 -->
+      <path d="M -18 -30 C -26 -35 -31 -41 -29 -45 C -27 -48 -23 -47 -22 -43 C -20 -40 -17 -37 -14 -35 Z" fill="#FCEEE8" stroke="#D9CEC5" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M -18 -30 C -26 -35 -31 -41 -29 -45 C -27 -48 -23 -47 -22 -43 C -20 -40 -17 -37 -14 -35 Z" fill="#FCEEE8" stroke="#26201D" stroke-width="1.7" stroke-linejoin="round"/>
+
+      <!-- 稳踩地面双脚 -->
+      <path d="M -9 -14 L -11 -2 L -16 0 H -4 L -3 -14 Z" fill="#FCEEE8" stroke="#D9CEC5" stroke-width="3.2" stroke-linejoin="round"/>
+      <path d="M -9 -14 L -11 -2 L -16 0 H -4 L -3 -14 Z" fill="#FCEEE8" stroke="#26201D" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M 9 -14 L 11 -2 L 17 0 H 5 L 4 -14 Z" fill="#FCEEE8" stroke="#D9CEC5" stroke-width="3.2" stroke-linejoin="round"/>
+      <path d="M 9 -14 L 11 -2 L 17 0 H 5 L 4 -14 Z" fill="#FCEEE8" stroke="#26201D" stroke-width="1.8" stroke-linejoin="round"/>
+
+      <!-- 纸片身体 -->
+      <path d="M -19 -56 Q -17 -64 -10 -63 L 15 -61 Q 21 -60 21 -53 L 19 -10 L 8 -16 L 0 -10 L -8 -16 L -20 -10 Z" fill="url(#windPaperBody)" stroke="#26201D" stroke-width="2.1" stroke-linejoin="round"/>
+      <line x1="-18" y1="-32" x2="18" y2="-30.5" stroke="#26201D" stroke-width="1.2" opacity="0.48"/>
+
+      <!-- 暗底亮银回形针 -->
+      <g transform="rotate(12 10 -62)">
+        <path d="M 4 -58 V -74 A 5.5 5.5 0 0 1 15 -74 V -56" fill="none" stroke="#E8DFD5" stroke-width="4" stroke-linecap="round"/>
+        <path d="M 4 -58 V -74 A 5.5 5.5 0 0 1 15 -74 V -56" fill="none" stroke="#26201D" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M 15 -56 V -50 A 4.2 4.2 0 0 1 6.6 -50 V -69" fill="none" stroke="#26201D" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M 15 -56 V -50 A 4.2 4.2 0 0 1 6.6 -50" fill="none" stroke="#BDB4AC" stroke-width="1" stroke-linecap="round"/>
+      </g>
+
+      <!-- 腮红 + 惊讶 O 字嘴与大眼 -->
+      <ellipse cx="-11" cy="-40" rx="3.3" ry="1.8" fill="#F29E92" opacity="0.62"/>
+      <ellipse cx="11" cy="-40" rx="3.3" ry="1.8" fill="#F29E92" opacity="0.62"/>
+      <circle cx="-6.8" cy="-46" r="4.5" fill="#FFFFFF" stroke="#26201D" stroke-width="1.6"/>
+      <circle cx="-6.2" cy="-45.6" r="3.1" fill="#26201D"/>
+      <circle cx="-7.5" cy="-47" r="1.15" fill="#FFFFFF"/>
+
+      <circle cx="7.4" cy="-46" r="4.5" fill="#FFFFFF" stroke="#26201D" stroke-width="1.6"/>
+      <circle cx="8" cy="-45.6" r="3.1" fill="#26201D"/>
+      <circle cx="6.7" cy="-47" r="1.15" fill="#FFFFFF"/>
+
+      <ellipse cx="0.3" cy="-38.8" rx="2.4" ry="2.8" fill="#DE503D" stroke="#26201D" stroke-width="1.2"/>
+    </g>
+  </g>
+</svg>

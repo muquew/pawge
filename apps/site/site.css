@@ -665,6 +665,95 @@ a:focus-visible {
   color: #f39686;
 }
 
+.perception-wrap {
+  margin-top: 18px;
+}
+
+.perception-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.vis-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: #282320;
+  color: #f4efe6;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.vis-toggle:hover {
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.vis-toggle[aria-pressed="true"] {
+  background: #142f26;
+  color: #82eec2;
+  border-color: rgba(88, 196, 154, 0.65);
+}
+
+.vis-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #7c7269;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vis-toggle[aria-pressed="true"] .vis-dot {
+  background: #4ce0a6;
+  box-shadow: 0 0 8px rgba(76, 224, 166, 0.8);
+}
+
+.vis-stats {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  color: #b7aea4;
+  margin-right: auto;
+}
+
+.vis-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vis-pill {
+  background: rgba(255, 255, 255, 0.07);
+  color: #ece3d8;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.vis-pill:hover:not(:disabled) {
+  background: rgba(222, 80, 61, 0.22);
+  border-color: rgba(222, 80, 61, 0.55);
+  color: #ffffff;
+}
+
+.vis-pill:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 /* ==================== 右下角宠物入住层 ==================== */
 .pawge-pet-stage {
   position: fixed;
@@ -676,10 +765,11 @@ a:focus-visible {
 
 .pawge-pet-slot {
   position: absolute;
+  top: 0;
   left: 0;
-  bottom: -11px;
   width: 116px;
   height: 116px;
+  will-change: transform;
   pointer-events: auto;
   cursor: grab;
   touch-action: none;
@@ -731,6 +821,5 @@ a:focus-visible {
   .pawge-pet-slot {
     width: 98px;
     height: 98px;
-    bottom: -9px;
   }
 }

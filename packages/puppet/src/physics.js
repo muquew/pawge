@@ -89,6 +89,15 @@ export class PhysicsChain {
     const windY = (forces.windY ?? 0) * this.windScale;
     const time = forces.time ?? 0;
     const gravityScale = forces.gravityScale ?? 1;
+    const restScale = forces.restStiffnessScale ?? 1;
+    const rotRad = ((forces.rootRot ?? 0) * Math.PI) / 180;
+    const cosR = Math.cos(rotRad);
+    const sinR = Math.sin(rotRad);
+    // 世界重力 (0, g) 投影到 root 局部坐标系：(sin(rot)*g, cos(rot)*g)
+    const gravDirX = sinR;
+    const gravDirY = cosR;
+    const rootY = forces.rootY ?? 0;
+    const floorWorldY = forces.floorWorldY ?? -4;
 
     // 锚点固定
     this.points[0].x = anchorX;
@@ -114,15 +123,17 @@ export class PhysicsChain {
       let ay = windY + breezeY;
 
       if (this.restOffsets && this.restOffsets[i - 1]) {
-        // 柔和弹簧牵引向原稿 S 弯自然形态（静止保持优雅 S 弯，移动/甩动时被风力流畅拉展）
+        // 站立时柔和弹簧牵引向 S 弯自然形态；侧躺睡觉时释放 S 弯拉力，随真实世界重力自然垂落贴地
         const targetX = anchorX + this.restOffsets[i - 1].x;
         const targetY = anchorY + this.restOffsets[i - 1].y;
-        ax += (targetX - p.x) * this.restStiffness;
-        ay += (targetY - p.y) * this.restStiffness + this.gravity * 0.12 * gravityScale;
+        const effStiff = this.restStiffness * restScale;
+        const gravWeight = 0.12 + (1 - restScale) * 0.88;
+        ax += (targetX - p.x) * effStiff + gravDirX * this.gravity * gravWeight * gravityScale;
+        ay += (targetY - p.y) * effStiff + gravDirY * this.gravity * gravWeight * gravityScale;
       } else {
         const curlX = Math.sin(this.restAngle + i * 0.12) * 55;
-        ax += curlX;
-        ay += this.gravity * gravityScale;
+        ax += curlX * restScale + gravDirX * this.gravity * gravityScale;
+        ay += gravDirY * this.gravity * gravityScale;
       }
 
       p.x += vx + ax * dt2;
@@ -151,10 +162,16 @@ export class PhysicsChain {
           curr.x -= dx * diff * 0.75;
           curr.y -= dy * diff * 0.75;
         }
-        // 柔和地面碰撞约束：坐下或躺睡时丝带末端轻轻搭在地面上，绝不穿透地面线
-        const floorLimit = forces.floorY ?? 0;
-        if (curr.y > floorLimit) {
-          curr.y = floorLimit;
+        // 世界空间地面碰撞约束：无论站立还是侧躺，丝带都轻轻搭在地面上，绝不穿透地面线
+        const worldY = rootY + curr.x * sinR + curr.y * cosR;
+        if (worldY > floorWorldY) {
+          const pen = worldY - floorWorldY;
+          curr.x -= pen * sinR;
+          curr.y -= pen * cosR;
+        }
+        // 兼容直立局部平面安全约束
+        if (Math.abs(rotRad) < 0.05 && forces.floorY !== undefined && curr.y > forces.floorY) {
+          curr.y = forces.floorY;
           curr.x += (curr.x >= prev.x ? 1 : -1) * 0.6;
         }
       }

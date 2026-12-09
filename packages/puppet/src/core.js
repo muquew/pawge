@@ -33,6 +33,7 @@ export function createEmptyPose() {
     windX: 0,
     windY: 0,
     gravityScale: 1,
+    chainRestScale: 1,
     suppressEyes: false,
     nextPose: null,
     mouthOverride: null,
@@ -623,6 +624,7 @@ export class PetPuppetEngine {
     this.currentPose.windX = lerp(this.currentPose.windX, targetPose.windX, blend);
     this.currentPose.windY = lerp(this.currentPose.windY, targetPose.windY, blend);
     this.currentPose.gravityScale = lerp(this.currentPose.gravityScale, targetPose.gravityScale, blend);
+    this.currentPose.chainRestScale = lerp(this.currentPose.chainRestScale ?? 1, targetPose.chainRestScale ?? 1, blend);
 
     // 叠加即时互动
     const finalPose = this._clonePose(this.currentPose);
@@ -728,7 +730,11 @@ export class PetPuppetEngine {
         windY: finalPose.windY - this.inputs.externalVy * 0.4,
         time: this.time,
         gravityScale: finalPose.gravityScale,
+        restStiffnessScale: finalPose.chainRestScale ?? 1,
+        rootRot: finalPose.root.rot,
+        rootY: finalPose.root.y,
         floorY: -finalPose.root.y - 4,
+        floorWorldY: Math.abs(finalPose.root.rot) > 45 ? -10 : -4,
       });
       chainStates[chainId] = points;
     }
@@ -823,6 +829,7 @@ export class PetPuppetEngine {
       windX: p.windX,
       windY: p.windY,
       gravityScale: p.gravityScale,
+      chainRestScale: p.chainRestScale,
       suppressEyes: p.suppressEyes,
       mouthOverride: p.mouthOverride,
     };

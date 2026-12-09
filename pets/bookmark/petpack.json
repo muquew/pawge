@@ -2,7 +2,7 @@
   "id": "bookmark",
   "name": "书签精灵",
   "description": "自带回形针与珊瑚红飘带的纸片书签精灵，标准宠物包。",
-  "referenceImage": "../pets/bookmark/ref-front.png",
+  "referenceImage": "../../pets/bookmark/ref-front.png",
   "viewBox": {
     "width": 260,
     "height": 260,

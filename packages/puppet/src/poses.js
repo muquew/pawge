@@ -105,84 +105,137 @@ export const BUILTIN_POSES = {
     out.windX = 10;
   },
 
-  // 2a: 睡眠三段 - 躺下（约 0.85s 后自动无缝切入 sleep 循环）
+  // 2a: 睡眠三段 - 自然侧躺倒下（先轻蹲收腿困倦闭眼，再柔和侧身蜷曲落枕，丝带随重力垂落贴地）
   sleep_enter(ctx, out) {
-    const p = clamp(ctx.poseTime / 0.85, 0, 1);
-    const ease = 1 - Math.pow(1 - p, 3);
-    out.turn = 0.05 * ease;
-    out.suppressEyes = p > 0.35;
+    const p = clamp(ctx.poseTime / 1.05, 0, 1);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const lieSign = ribbonSide > 0 ? -1 : 1; // 背离丝带一侧倒下 (-1 = 向左倒)
 
-    out.root.y = lerp(0, 10, ease) + Math.sin(p * Math.PI) * 2.5;
-    out.root.rot = lerp(0, 15, ease);
-    out.root.scaleX = lerp(1, 1.06, ease);
-    out.root.scaleY = lerp(1, 0.91, ease);
-    out.shadow.scaleX = lerp(1, 1.26, ease);
-    out.shadow.opacity = lerp(0.2, 0.25, ease);
+    // 两拍过渡：前 28% 困倦微蹲收腿，后 72% 柔和侧倒蜷曲并带轻微落枕缓冲
+    const crouch = Math.sin(clamp(p / 0.4, 0, 1) * Math.PI);
+    const rollRaw = clamp((p - 0.16) / 0.84, 0, 1);
+    const roll = 1 - Math.pow(1 - rollRaw, 3);
+    const settle = rollRaw > 0.72 ? Math.sin(((rollRaw - 0.72) / 0.28) * Math.PI) * 1.8 : 0;
 
-    out.bodyLower.rot = lerp(0, 3, ease);
-    out.bodyUpper.rot = lerp(0, 5, ease);
-    out.legL.rot = lerp(0, 16, ease);
-    out.legL.y = lerp(0, -11, ease);
-    out.legR.rot = lerp(0, -10, ease);
-    out.legR.y = lerp(0, -15, ease);
-    out.armL.rot = lerp(0, -24, ease);
-    out.armR.rot = lerp(0, 22, ease);
+    out.turn = lerp(0, 0.06, roll);
+    out.suppressEyes = p > 0.26;
+
+    out.root.x = lerp(0, -lieSign * 74, roll);
+    out.root.y = lerp(0, -35, roll) + crouch * 6 - settle;
+    out.root.rot = lerp(0, lieSign * 84, roll) + lieSign * settle * 0.5;
+    out.shadow.scaleX = lerp(1, 1.88, roll);
+    out.shadow.opacity = lerp(0.2, 0.25, roll);
+
+    // 腰部折痕柔和蜷曲成舒适 C 形，既有纸片折痕的灵动感又稳稳贴地
+    out.bodyLower.rot = lerp(0, -lieSign * 6, roll);
+    out.bodyUpper.rot = lerp(0, lieSign * 10, roll) - crouch * 4;
+    out.face.y = lerp(0, 2.0, roll);
+
+    // 双腿一前一后错落轻蜷
+    out.legL.rot = lerp(0, 16, roll) + crouch * 10;
+    out.legL.y = lerp(0, -7, roll) - crouch * 4;
+    out.legR.rot = lerp(0, 34, roll) - crouch * 8;
+    out.legR.x = lerp(0, -5, roll);
+    out.legR.y = lerp(0, -9, roll) - crouch * 4;
+
+    // 贴地侧手臂自然收枕在头侧，朝天侧手臂顺着身体上缘松弛搭放
+    out.armL.rot = lerp(0, 86, roll);
+    out.armL.x = lerp(0, 10, roll);
+    out.armL.y = lerp(0, -6, roll);
+    out.armR.rot = lerp(0, 56, roll);
+    out.armR.x = lerp(0, -6, roll);
+    out.armR.y = lerp(0, 8, roll);
+
+    out.windY = lerp(0, 420, roll);
+    out.chainRestScale = lerp(1, 0.32, roll);
+    out.gravityScale = lerp(1, 1.15, roll);
     if (p >= 1) out.nextPose = 'sleep';
   },
 
-  // 2b: 睡眠循环（稳稳贴在地面线上小憩，不沉入地面线下方）
+  // 2b: 睡眠循环（舒适 C 形侧躺贴地安睡，慢呼吸带二次滞后起伏与轻微胸口舒张，丝带垂落贴地）
   sleep(ctx, out) {
     const t = ctx.time;
-    const slowBreath = Math.sin(t * 1.35);
+    const slowBreath = Math.sin(t * 1.25);
+    const breathLag = Math.sin(t * 1.25 - 0.65);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const lieSign = ribbonSide > 0 ? -1 : 1;
 
-    out.turn = 0.05;
+    out.turn = 0.06;
     out.suppressEyes = true;
 
-    out.root.y = 10;
-    out.root.rot = 15 + slowBreath * 1.3;
-    out.root.scaleX = 1.05 + slowBreath * 0.025;
-    out.root.scaleY = 0.92 - slowBreath * 0.024;
-    out.shadow.scaleX = 1.26 + slowBreath * 0.04;
+    out.root.x = -lieSign * 74;
+    out.root.y = -35;
+    out.root.rot = lieSign * 84 + slowBreath * 0.9;
+    out.shadow.scaleX = 1.88 + slowBreath * 0.04;
     out.shadow.opacity = 0.25;
 
-    out.bodyLower.rot = 3;
-    out.bodyUpper.rot = 5 + slowBreath * 2.2;
+    // 折痕处轻柔呼吸起伏（极微弱 1.5% 呼吸感 + 刚体位姿相位差，告别生硬木板感）
+    out.bodyLower.rot = -lieSign * 6 + slowBreath * 0.8;
+    out.bodyUpper.y = slowBreath * 1.4;
+    out.bodyUpper.rot = lieSign * 10 + slowBreath * 2.4;
+    out.bodyUpper.scaleY = 1 + slowBreath * 0.015;
+    out.face.y = 2.0 + breathLag * 1.0;
 
-    out.legL.rot = 16;
-    out.legL.y = -11;
-    out.legR.rot = -10;
-    out.legR.y = -15;
+    // 错落微蜷的放松双腿
+    out.legL.rot = 16 + breathLag * 1.4;
+    out.legL.y = -7;
+    out.legR.rot = 34 + breathLag * 2.4;
+    out.legR.x = -5;
+    out.legR.y = -9;
 
-    out.armL.rot = -24 + slowBreath * 2.5;
-    out.armR.rot = 22 - slowBreath * 2.5;
-    out.windX = 15;
-    out.gravityScale = 0.85;
+    // 左手枕在头侧，右手松弛搭在身侧随呼吸轻抬
+    out.armL.rot = 86 + slowBreath * 1.0;
+    out.armL.x = 10;
+    out.armL.y = -6;
+    out.armR.rot = 56 + breathLag * 4.2;
+    out.armR.x = -6;
+    out.armR.y = 8 + breathLag * 0.8;
+
+    out.windX = 0;
+    out.windY = 420;
+    out.chainRestScale = 0.32;
+    out.gravityScale = 1.15;
   },
 
-  // 2c: 醒来（约 0.9s 后自动无缝回到 stand）
+  // 2c: 醒来（先微动揉醒睁眼，再撑身站起并舒展双臂伸个小懒腰，约 1.0s 自然回 stand）
   sleep_wake(ctx, out) {
-    const p = clamp(ctx.poseTime / 0.9, 0, 1);
-    const stretch = Math.sin(clamp((p - 0.25) / 0.5, 0, 1) * Math.PI);
-    const rise = clamp(p / 0.65, 0, 1);
+    const p = clamp(ctx.poseTime / 1.0, 0, 1);
+    const rise = clamp(p / 0.68, 0, 1);
     const ease = 1 - Math.pow(1 - rise, 3);
+    const stretch = Math.sin(clamp((p - 0.36) / 0.56, 0, 1) * Math.PI);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const lieSign = ribbonSide > 0 ? -1 : 1;
 
-    out.turn = lerp(0.05, 0, ease);
-    out.suppressEyes = p < 0.22;
+    out.turn = lerp(0.06, 0, ease);
+    out.suppressEyes = p < 0.28;
 
-    out.root.y = lerp(10, 0, ease) - stretch * 6;
-    out.root.rot = lerp(15, 0, ease);
-    out.root.scaleX = lerp(1.05, 1, ease) - stretch * 0.06;
-    out.root.scaleY = lerp(0.92, 1, ease) + stretch * 0.1;
-    out.shadow.scaleX = lerp(1.26, 1, ease);
+    out.root.x = lerp(-lieSign * 74, 0, ease);
+    out.root.y = lerp(-35, 0, ease) - stretch * 5;
+    out.root.rot = lerp(lieSign * 84, 0, ease);
+    out.shadow.scaleX = lerp(1.88, 1, ease);
     out.shadow.opacity = lerp(0.25, 0.2, ease);
 
-    out.bodyUpper.rot = lerp(5, 0, ease) - stretch * 6;
+    out.bodyLower.rot = lerp(-lieSign * 6, 0, ease);
+    out.bodyUpper.rot = lerp(lieSign * 10, 0, ease) - stretch * 7;
+    out.bodyUpper.scaleY = 1 + stretch * 0.03;
+    out.face.y = lerp(2.0, 0, ease) - stretch * 1.5;
+
     out.legL.rot = lerp(16, 0, ease);
-    out.legL.y = lerp(-11, 0, ease);
-    out.legR.rot = lerp(-10, 0, ease);
-    out.legR.y = lerp(-15, 0, ease);
-    out.armL.rot = lerp(-24, 0, ease) + stretch * 54;
-    out.armR.rot = lerp(22, 0, ease) - stretch * 54;
+    out.legL.y = lerp(-7, 0, ease);
+    out.legR.rot = lerp(34, 0, ease);
+    out.legR.x = lerp(-5, 0, ease);
+    out.legR.y = lerp(-9, 0, ease);
+
+    out.armL.rot = lerp(86, 0, ease) + stretch * 54;
+    out.armL.x = lerp(10, 0, ease);
+    out.armL.y = lerp(-6, 0, ease);
+    out.armR.rot = lerp(56, 0, ease) - stretch * 54;
+    out.armR.x = lerp(-6, 0, ease);
+    out.armR.y = lerp(8, 0, ease);
+
+    out.windY = lerp(420, 0, ease);
+    out.chainRestScale = lerp(0.32, 1, ease);
+    out.gravityScale = lerp(1.15, 1, ease);
     if (p >= 1) out.nextPose = 'stand';
   },
 

@@ -1,0 +1,804 @@
+/**
+ * Pawge Page Walker — 页面平台站立 / 行走 / 跳跃 / 边缘掉落 / 滚动跟随控制器
+ * 严格只通过通用木偶引擎 (PetPuppet) 公开 API 驱动，零入侵引擎内部状态。
+ */
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function samplePointDark(vpX, vpY, ignoreEl) {
+  let prevPtr = null;
+  if (ignoreEl) {
+    prevPtr = ignoreEl.style.pointerEvents;
+    ignoreEl.style.pointerEvents = 'none';
+  }
+  const under = document.elementFromPoint(clamp(vpX, 2, window.innerWidth - 2), clamp(vpY, 2, window.innerHeight - 2));
+  if (ignoreEl) {
+    ignoreEl.style.pointerEvents = prevPtr;
+  }
+  let cur = under;
+  while (cur && cur.nodeType === 1) {
+    const bg = window.getComputedStyle(cur).backgroundColor;
+    if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') {
+      const m = bg.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+      if (m) {
+        const lum = (0.2126 * +m[1] + 0.7152 * +m[2] + 0.0722 * +m[3]) / 255;
+        return lum < 0.36;
+      }
+    }
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
+export class PageWalker {
+  constructor({ slotEl, pet, petPack, perception, onStateChange = null }) {
+    this.slotEl = slotEl;
+    this.pet = pet;
+    this.petPack = petPack;
+    this.perception = perception;
+    this.onStateChange = onStateChange;
+
+    this.mode = 'ground'; // 'ground' | 'platform' | 'drag' | 'air' | 'jump'
+    this.anchorPlatform = null;
+    this.platformOffsetX = 0;
+    this.platformRatio = 0.5;
+    this.walkingOffEdge = false;
+    this.walkOffDir = 1;
+
+    this.feetX = 0;
+    this.feetY = 0;
+    this.facing = -1;
+
+    this._vy = 0;
+    this._vx = 0;
+    this._ignorePlatformsDuringFall = false;
+    this._slotW = 116;
+    this._slotH = 116;
+    this._reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this._idleMode = 'stand';
+    this._modeTimer = 2.2;
+    this._lastBackdrop = 'light';
+
+    // 跳跃与接近状态机
+    this._approach = null; // { platform, targetOffsetX, afterWalk: 'jump' }
+    this._jump = null;     // { startX, startY, targetPlatform, targetOffsetX, duration, crouchDur, elapsed, peakLift }
+    this._scrollWaitTimer = null;
+
+    // 拖拽态
+    this._dragMoved = false;
+    this._downZone = 'body';
+    this._dragStartMouse = { x: 0, y: 0 };
+    this._dragStartFeet = { x: 0, y: 0 };
+    this._lastDragMouse = { x: 0, y: 0, t: 0 };
+    this._dragVx = 0;
+    this._dragVy = 0;
+
+    this._raf = 0;
+    this._lastTs = performance.now();
+    this._blinkTimer = 0;
+    this._unsubPerception = null;
+    this._bound = [];
+  }
+
+  _refreshSlotSize() {
+    this._slotW = this.slotEl.clientWidth || 116;
+    this._slotH = this.slotEl.clientHeight || 116;
+  }
+
+  _getMetrics() {
+    const vb = this.petPack?.viewBox || { width: 260, height: 260, originX: 130, originY: 224 };
+    const slotW = this._slotW;
+    const slotH = this._slotH;
+    const feetXInSlot = slotW * ((vb.originX ?? vb.width * 0.5) / vb.width);
+    const feetYInSlot = slotH * (((vb.originY ?? vb.height * 0.86) + 3) / vb.height);
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 820;
+    return {
+      slotW,
+      slotH,
+      feetXInSlot,
+      feetYInSlot,
+      vw,
+      vh,
+      minGroundX: 28,
+      maxGroundX: Math.max(40, vw - 36),
+      groundY: vh - 2,
+    };
+  }
+
+  _notifyState() {
+    if (typeof this.onStateChange === 'function') {
+      try {
+        this.onStateChange(this.getSnapshot());
+      } catch (_) {}
+    }
+  }
+
+  getSnapshot() {
+    return {
+      mode: this.mode,
+      feetX: Math.round(this.feetX),
+      feetY: Math.round(this.feetY),
+      platformId: this.anchorPlatform ? this.anchorPlatform.id : null,
+      platformKind: this.anchorPlatform ? this.anchorPlatform.kind : null,
+      platformLabel: this.anchorPlatform ? this.anchorPlatform.kindLabel : null,
+      walkingOffEdge: this.walkingOffEdge,
+    };
+  }
+
+  _syncBackdrop() {
+    let dark = false;
+    if (this.mode === 'platform' && this.anchorPlatform) {
+      dark = Boolean(this.anchorPlatform.isDark);
+      if (!dark) {
+        const probeY = clamp(this.feetY - 26, 4, window.innerHeight - 4);
+        dark = samplePointDark(this.feetX, probeY, this.slotEl);
+      }
+    } else {
+      dark = samplePointDark(this.feetX, this.feetY - 28, this.slotEl);
+    }
+    const mode = dark ? 'dark' : 'light';
+    if (mode !== this._lastBackdrop) {
+      this._lastBackdrop = mode;
+      this.pet.setBackdropMode(mode);
+    }
+  }
+
+  _renderPosition() {
+    const m = this._getMetrics();
+    const sx = this.feetX - m.feetXInSlot;
+    const sy = this.feetY - m.feetYInSlot;
+    this.slotEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
+    this._syncBackdrop();
+  }
+
+  _syncFromAnchorPlatform() {
+    if (this.mode !== 'platform' || !this.anchorPlatform) return false;
+    const rect = this.perception.getViewportRect(this.anchorPlatform, true);
+    if (!rect || rect.width < 28) {
+      this._enterAir(this.facing * 40, 10);
+      return false;
+    }
+    if (!this.walkingOffEdge) {
+      this.platformOffsetX = clamp(this.platformOffsetX, this.anchorPlatform.standMinOffset, this.anchorPlatform.standMaxOffset);
+    }
+    this.platformRatio = rect.width > 0 ? clamp(this.platformOffsetX / rect.width, 0, 1) : 0.5;
+    this.feetX = rect.left + this.platformOffsetX;
+    this.feetY = rect.top;
+    return true;
+  }
+
+  _enterAir(vx = 0, vy = 0, ignorePlatforms = false) {
+    this.mode = 'air';
+    this.anchorPlatform = null;
+    this.walkingOffEdge = false;
+    this._approach = null;
+    this._jump = null;
+    this._ignorePlatformsDuringFall = Boolean(ignorePlatforms);
+    this._vx = vx;
+    this._vy = vy;
+    this.pet.setSpeed(0).setPose('fall');
+    this._notifyState();
+  }
+
+  _landOnPlatform(platform, rect, landingVpX, vy = 280) {
+    const clampedX = clamp(
+      landingVpX,
+      rect.left + platform.standMinOffset,
+      rect.left + platform.standMaxOffset
+    );
+    this.mode = 'platform';
+    this.anchorPlatform = platform;
+    this.platformOffsetX = clampedX - rect.left;
+    this.platformRatio = rect.width > 0 ? this.platformOffsetX / rect.width : 0.5;
+    this.walkingOffEdge = false;
+    this._approach = null;
+    this._jump = null;
+    this._vx = 0;
+    this._vy = 0;
+    this.feetX = clampedX;
+    this.feetY = rect.top;
+
+    const impact = clamp(Math.round(vy / 9.5), 24, 96);
+    this.pet.setSpeed(0).triggerLand(impact).setExpression('neutral');
+    this._idleMode = 'stand';
+    this._modeTimer = 2.2;
+    this._renderPosition();
+    this._notifyState();
+  }
+
+  _landOnGround(vy = 280) {
+    const m = this._getMetrics();
+    this.mode = 'ground';
+    this.anchorPlatform = null;
+    this.walkingOffEdge = false;
+    this._approach = null;
+    this._jump = null;
+    this._vx = 0;
+    this._vy = 0;
+    this.feetX = clamp(this.feetX, m.minGroundX, m.maxGroundX);
+    this.feetY = m.groundY;
+
+    const impact = clamp(Math.round(vy / 9.5), 24, 96);
+    this.pet.setSpeed(0).triggerLand(impact).setExpression('neutral');
+    this._idleMode = 'stand';
+    this._modeTimer = 2.4;
+    this._renderPosition();
+    this._notifyState();
+  }
+
+  _onLayoutUpdate() {
+    this._refreshSlotSize();
+    const m = this._getMetrics();
+    if (this.mode === 'platform' && this.anchorPlatform) {
+      const updated = this.perception.getPlatformByEl(this.anchorPlatform.el);
+      if (!updated || updated.width < 28) {
+        this._enterAir(0, 12);
+      } else {
+        this.anchorPlatform = updated;
+        this.platformOffsetX = clamp(
+          this.platformRatio * updated.width,
+          updated.standMinOffset,
+          updated.standMaxOffset
+        );
+        const r = this.perception.getViewportRect(updated, true);
+        this.feetX = r.left + this.platformOffsetX;
+        this.feetY = r.top;
+        this._renderPosition();
+      }
+    } else if (this.mode === 'ground') {
+      this.feetX = clamp(this.feetX, m.minGroundX, m.maxGroundX);
+      this.feetY = m.groundY;
+      this._renderPosition();
+    }
+    this._notifyState();
+  }
+
+  _resolvePlatformArg(target) {
+    if (!target) return null;
+    if (typeof target === 'object' && target.id && target.el) {
+      return this.perception.getPlatformByEl(target.el) || target;
+    }
+    if (typeof target === 'object' && target.nodeType === 1) {
+      return this.perception.getPlatformByEl(target);
+    }
+    if (typeof target === 'string') {
+      const list = this.perception.platforms.filter((p) => p.kind === target);
+      if (!list.length) return null;
+      const vh = window.innerHeight || 820;
+      const inView = list.filter((p) => {
+        const r = this.perception.getViewportRect(p);
+        return r.top >= 96 && r.top <= vh - 36;
+      });
+      if (inView.length) {
+        inView.sort((a, b) => {
+          const ra = this.perception.getViewportRect(a);
+          const rb = this.perception.getViewportRect(b);
+          return Math.abs(ra.left + ra.width * 0.5 - this.feetX) - Math.abs(rb.left + rb.width * 0.5 - this.feetX);
+        });
+        return inView[0];
+      }
+      return list[0];
+    }
+    return null;
+  }
+
+  /**
+   * 从地面/当前位置跳到指定平台（如视口外则先平滑滚动到位再起跳）
+   */
+  goToPlatform(target) {
+    const plat = this._resolvePlatformArg(target);
+    if (!plat) return false;
+
+    this._approach = null;
+    this._jump = null;
+    this.walkingOffEdge = false;
+    if (this._scrollWaitTimer) {
+      clearTimeout(this._scrollWaitTimer);
+      this._scrollWaitTimer = null;
+    }
+
+    const r = this.perception.getViewportRect(plat, true);
+    const vh = window.innerHeight || 820;
+
+    // 确保落地台沿处在一个舒服、完全可见的视口窗口内（便于直接观察起跳与站立效果）
+    if (r.top < 110 || r.top > vh - 56) {
+      const targetTopInVp = Math.round(vh * 0.48);
+      const scrollTargetY = Math.max(0, plat.docTop - targetTopInVp);
+      window.scrollTo({ top: scrollTargetY, behavior: 'smooth' });
+      this._scrollWaitTimer = setTimeout(() => {
+        this._scrollWaitTimer = null;
+        this._startApproachOrJump(this.perception.getPlatformByEl(plat.el) || plat);
+      }, 320);
+      return true;
+    }
+
+    this._startApproachOrJump(plat);
+    return true;
+  }
+
+  /**
+   * 演示从地面跳上可达的低矮平台（若当前滚动位置底部无低平台，先卷动使最近平台进入跳跃高度带）
+   */
+  hopNearestLowPlatform() {
+    if (this.mode !== 'ground') {
+      this.returnToGround();
+      this._scrollWaitTimer = setTimeout(() => {
+        this._scrollWaitTimer = null;
+        this.hopNearestLowPlatform();
+      }, 420);
+      return true;
+    }
+
+    const m = this._getMetrics();
+    const reachable = this.perception.platforms.filter((p) => {
+      const r = this.perception.getViewportRect(p);
+      const rise = m.groundY - r.top;
+      return rise >= 38 && rise <= 235;
+    });
+
+    if (reachable.length) {
+      reachable.sort((a, b) => {
+        const ra = this.perception.getViewportRect(a);
+        const rb = this.perception.getViewportRect(b);
+        return Math.abs(ra.left + ra.width * 0.5 - this.feetX) - Math.abs(rb.left + rb.width * 0.5 - this.feetX);
+      });
+      this._startApproachOrJump(reachable[0]);
+      return true;
+    }
+
+    // 仅选择可通过向下滚动带入底部跳跃高度带（docTop >= groundY - 220）的低矮可达平台
+    const minScrollableDocTop = m.groundY - 220;
+    const candidates = this.perception.platforms.filter((p) => p.docTop >= minScrollableDocTop);
+    const fallback =
+      candidates.find((p) => p.kind === 'button' || p.kind === 'code' || p.kind === 'heading' || p.kind === 'quote') ||
+      candidates[0] ||
+      this.perception.platforms[this.perception.platforms.length - 1];
+    if (!fallback) return false;
+    const desiredScrollY = Math.max(0, fallback.docTop - (m.groundY - 155));
+    window.scrollTo({ top: desiredScrollY, behavior: 'smooth' });
+    this._scrollWaitTimer = setTimeout(() => {
+      this._scrollWaitTimer = null;
+      this._startApproachOrJump(this.perception.getPlatformByEl(fallback.el) || fallback);
+    }, 360);
+    return true;
+  }
+
+  _startApproachOrJump(plat) {
+    if (!plat) return;
+    const r = this.perception.getViewportRect(plat, true);
+    if (!r || r.width < 28) return;
+
+    const targetOffsetX = clamp(r.width * 0.5, plat.standMinOffset, plat.standMaxOffset);
+    const landVpX = r.left + targetOffsetX;
+    const dx = Math.abs(landVpX - this.feetX);
+
+    if (dx > 250 && (this.mode === 'ground' || this.mode === 'platform')) {
+      const m = this._getMetrics();
+      let desiredStandX = landVpX + (this.feetX < landVpX ? -175 : 175);
+      if (this.mode === 'ground') {
+        desiredStandX = clamp(desiredStandX, m.minGroundX, m.maxGroundX);
+      } else if (this.anchorPlatform) {
+        const curRect = this.perception.getViewportRect(this.anchorPlatform, true);
+        desiredStandX = clamp(
+          desiredStandX,
+          curRect.left + this.anchorPlatform.standMinOffset,
+          curRect.left + this.anchorPlatform.standMaxOffset
+        );
+      }
+      if (Math.abs(desiredStandX - this.feetX) > 18) {
+        this._approach = { platform: plat, targetOffsetX, takeoffX: desiredStandX };
+        return;
+      }
+    }
+
+    this._launchJump(plat, targetOffsetX);
+  }
+
+  _launchJump(plat, targetOffsetX) {
+    const r = this.perception.getViewportRect(plat, true);
+    if (!r) return;
+    const landVpX = r.left + targetOffsetX;
+    this.facing = landVpX >= this.feetX ? 1 : -1;
+    this.pet.setFacing(this.facing).setSpeed(0).setPose('jump').setExpression('happy');
+
+    const rise = Math.max(0, this.feetY - r.top);
+    const totalDur = clamp(0.88 + (rise > 240 ? (rise - 240) / 1400 : 0), 0.88, 1.12);
+    const crouchDur = 0.19;
+    const peakLift = clamp(46 + rise * 0.14, 46, 108);
+
+    this.mode = 'jump';
+    this.anchorPlatform = null;
+    this.walkingOffEdge = false;
+    this._ignorePlatformsDuringFall = false;
+    this._approach = null;
+    this._jump = {
+      startX: this.feetX,
+      startY: this.feetY,
+      targetPlatform: plat,
+      targetOffsetX,
+      duration: totalDur,
+      crouchDur,
+      elapsed: 0,
+      peakLift,
+    };
+    this._notifyState();
+  }
+
+  /**
+   * 在当前平台上主动向前走到边缘外，触发重力坠落与自然落地
+   */
+  walkOffEdge() {
+    if (this.mode !== 'platform' || !this.anchorPlatform) return false;
+    const r = this.perception.getViewportRect(this.anchorPlatform, true);
+    const m = this._getMetrics();
+    // 优先往屏幕内部更开阔、不会贴着视口外边的一侧走下去
+    const roomRight = m.vw - r.right;
+    const roomLeft = r.left;
+    let dir = this.facing;
+    if (dir > 0 && roomRight < 52 && roomLeft >= 52) dir = -1;
+    if (dir < 0 && roomLeft < 52 && roomRight >= 52) dir = 1;
+
+    this.facing = dir;
+    this.walkingOffEdge = true;
+    this.walkOffDir = dir;
+    this._approach = null;
+    this.pet.setFacing(dir).setPose('stand').setSpeed(46).setExpression('neutral');
+    this._notifyState();
+    return true;
+  }
+
+  returnToGround() {
+    if (this.mode === 'ground') return true;
+    this._enterAir(0, 45, true);
+    return true;
+  }
+
+  start() {
+    this._refreshSlotSize();
+    const m = this._getMetrics();
+    this.feetX = m.maxGroundX - Math.min(28, m.maxGroundX * 0.04);
+    this.feetY = m.groundY;
+    this.facing = -1;
+    this.pet.setFacing(-1).setPose('stand', { immediate: true }).setSpeed(0).setExpression('neutral');
+    this._renderPosition();
+    this._notifyState();
+
+    this._unsubPerception = this.perception.onUpdate(() => this._onLayoutUpdate());
+
+    const onScroll = () => {
+      if (this.mode === 'platform') {
+        this._syncFromAnchorPlatform();
+        this._renderPosition();
+      } else {
+        this._syncBackdrop();
+      }
+    };
+    const onResize = () => this._onLayoutUpdate();
+
+    const onPointerMove = (e) => {
+      if (this.mode === 'drag') {
+        const now = performance.now();
+        const dt = Math.max(0.008, (now - this._lastDragMouse.t) / 1000);
+        const rvx = (e.clientX - this._lastDragMouse.x) / dt;
+        const rvy = (e.clientY - this._lastDragMouse.y) / dt;
+        this._dragVx = this._dragVx * 0.65 + rvx * 0.35;
+        this._dragVy = this._dragVy * 0.65 + rvy * 0.35;
+        this._lastDragMouse = { x: e.clientX, y: e.clientY, t: now };
+        this.pet.setVelocity(this._dragVx, this._dragVy);
+
+        const dx = e.clientX - this._dragStartMouse.x;
+        const dy = e.clientY - this._dragStartMouse.y;
+        if (Math.hypot(dx, dy) > 5) this._dragMoved = true;
+
+        const curM = this._getMetrics();
+        this.feetX = clamp(this._dragStartFeet.x + dx, 22, curM.vw - 22);
+        this.feetY = clamp(this._dragStartFeet.y + dy, 48, curM.groundY);
+        this._renderPosition();
+        return;
+      }
+
+      const rect = this.slotEl.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.48;
+      const lx = clamp(((e.clientX - cx) / 260) * 100, -100, 100);
+      const ly = clamp(((e.clientY - cy) / 200) * 100, -100, 100);
+      this.pet.setLook(lx, ly);
+    };
+
+    const onPointerDown = (e) => {
+      e.preventDefault();
+      this.mode = 'drag';
+      this.anchorPlatform = null;
+      this.walkingOffEdge = false;
+      this._ignorePlatformsDuringFall = false;
+      this._approach = null;
+      this._jump = null;
+      this._dragMoved = false;
+      this._dragVx = 0;
+      this._dragVy = 0;
+
+      const rect = this.slotEl.getBoundingClientRect();
+      this._downZone = (e.clientY - rect.top) < rect.height * 0.42 ? 'head' : 'body';
+      this.slotEl.classList.add('dragging');
+      this.slotEl.setPointerCapture(e.pointerId);
+
+      this._dragStartMouse = { x: e.clientX, y: e.clientY };
+      this._dragStartFeet = { x: this.feetX, y: this.feetY };
+      this._lastDragMouse = { x: e.clientX, y: e.clientY, t: performance.now() };
+      this.pet.setSpeed(0).setPose('drag');
+      this._notifyState();
+    };
+
+    const finishDrag = () => {
+      if (this.mode !== 'drag') return;
+      this.slotEl.classList.remove('dragging');
+      this.pet.setVelocity(0, 0);
+      const curM = this._getMetrics();
+
+      if (!this._dragMoved) {
+        // 原地点击互动：尽量落回最近的表面/地面
+        const underPlat = this.perception.findLandingPlatform(this.feetX, this.feetY - 12, this.feetY + 14);
+        if (underPlat) {
+          this._landOnPlatform(underPlat.platform, underPlat.rect, this.feetX, 120);
+        } else {
+          this.mode = 'ground';
+          this.feetY = curM.groundY;
+          this._renderPosition();
+        }
+        this.pet.setPose('stand').setSpeed(0).setExpression('happy');
+        this.pet.triggerInteract(this._downZone === 'head' ? 'pet' : 'poke');
+        this._idleMode = 'stand';
+        this._modeTimer = 2.6;
+        this._notifyState();
+        return;
+      }
+
+      if (this.feetY < curM.groundY - 8) {
+        this._enterAir(clamp(this._dragVx * 0.22, -320, 320), Math.max(0, this._dragVy * 0.18));
+      } else {
+        this._landOnGround(180);
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('pointermove', onPointerMove);
+    this.slotEl.addEventListener('pointerdown', onPointerDown);
+    this.slotEl.addEventListener('pointerup', finishDrag);
+    this.slotEl.addEventListener('pointercancel', finishDrag);
+
+    this._bound = [
+      () => window.removeEventListener('scroll', onScroll),
+      () => window.removeEventListener('resize', onResize),
+      () => window.removeEventListener('pointermove', onPointerMove),
+      () => this.slotEl.removeEventListener('pointerdown', onPointerDown),
+      () => this.slotEl.removeEventListener('pointerup', finishDrag),
+      () => this.slotEl.removeEventListener('pointercancel', finishDrag),
+    ];
+
+    const scheduleBlink = () => {
+      this._blinkTimer = setTimeout(() => {
+        if (this.mode !== 'drag' && this.mode !== 'air' && this.mode !== 'jump') {
+          if (Math.random() < 0.2) this.pet.triggerDoubleBlink();
+          else this.pet.triggerBlink();
+        }
+        scheduleBlink();
+      }, 2400 + Math.random() * 3400);
+    };
+    scheduleBlink();
+
+    this._lastTs = performance.now();
+    const tick = (now) => {
+      const dt = Math.min((now - this._lastTs) / 1000, 0.05);
+      this._lastTs = now;
+      this._step(dt);
+      this._raf = requestAnimationFrame(tick);
+    };
+    this._raf = requestAnimationFrame(tick);
+    return this;
+  }
+
+  _step(dt) {
+    const m = this._getMetrics();
+
+    if (this.mode === 'jump' && this._jump) {
+      const j = this._jump;
+      j.elapsed += dt;
+      const targetRect = this.perception.getViewportRect(j.targetPlatform, true);
+      if (!targetRect) {
+        this._enterAir(0, 10);
+        return;
+      }
+
+      const endX = targetRect.left + clamp(j.targetOffsetX, j.targetPlatform.standMinOffset, j.targetPlatform.standMaxOffset);
+      const endY = targetRect.top;
+
+      if (j.elapsed < j.crouchDur) {
+        this._renderPosition();
+        return;
+      }
+
+      const airDur = Math.max(0.25, j.duration - j.crouchDur);
+      const u = clamp((j.elapsed - j.crouchDur) / airDur, 0, 1);
+      const topPointY = Math.min(j.startY, endY) - j.peakLift;
+      const controlY = 2 * topPointY - 0.5 * (j.startY + endY);
+
+      this.feetX = lerp(j.startX, endX, u);
+      this.feetY = (1 - u) * (1 - u) * j.startY + 2 * (1 - u) * u * controlY + u * u * endY;
+      this._renderPosition();
+
+      if (u >= 1) {
+        this._landOnPlatform(j.targetPlatform, targetRect, endX, 240);
+      }
+      return;
+    }
+
+    if (this.mode === 'air') {
+      const prevY = this.feetY;
+      this._vy += 1550 * dt;
+      const nextY = prevY + this._vy * dt;
+      this.feetX = clamp(this.feetX + this._vx * dt, 22, m.vw - 22);
+      this._vx *= Math.pow(0.28, dt);
+
+      if (this._vy > 0 && !this._ignorePlatformsDuringFall) {
+        const hit = this.perception.findLandingPlatform(this.feetX, prevY, nextY);
+        if (hit) {
+          this._landOnPlatform(hit.platform, hit.rect, this.feetX, this._vy);
+          return;
+        }
+      }
+
+      if (nextY >= m.groundY) {
+        this._ignorePlatformsDuringFall = false;
+        this._landOnGround(this._vy);
+        return;
+      }
+
+      this.feetY = nextY;
+      this._renderPosition();
+      return;
+    }
+
+    if (this.mode === 'drag') return;
+
+    // 平台走近目标准备起跳
+    if (this._approach) {
+      const ap = this._approach;
+      const dx = ap.takeoffX - this.feetX;
+      if (Math.abs(dx) <= 10) {
+        this._launchJump(ap.platform, ap.targetOffsetX);
+        return;
+      }
+      this.facing = dx >= 0 ? 1 : -1;
+      const speed = 78;
+      this.pet.setFacing(this.facing).setPose('stand').setSpeed(speed);
+      const stepX = this.facing * 265 * dt;
+      if (this.mode === 'platform' && this.anchorPlatform) {
+        this.platformOffsetX += stepX;
+        this._syncFromAnchorPlatform();
+      } else {
+        this.feetX = clamp(this.feetX + stepX, m.minGroundX, m.maxGroundX);
+        this.feetY = m.groundY;
+      }
+      this._renderPosition();
+      return;
+    }
+
+    if (this.mode === 'platform' && this.anchorPlatform) {
+      const rect = this.perception.getViewportRect(this.anchorPlatform, true);
+      if (!rect || rect.width < 28) {
+        this._enterAir(0, 12);
+        return;
+      }
+
+      if (this.walkingOffEdge) {
+        const spd = this.pet.getState().speed || 46;
+        this.platformOffsetX += this.walkOffDir * spd * 1.75 * dt;
+        this.feetX = rect.left + this.platformOffsetX;
+        this.feetY = rect.top;
+        this._renderPosition();
+
+        // 双脚完全走出平台左/右边缘后立即断开支撑进入自由落体
+        if (this.platformOffsetX < -6 || this.platformOffsetX > rect.width + 6) {
+          this._enterAir(this.walkOffDir * 72, 18);
+        }
+        return;
+      }
+
+      if (!this._reducedMotion) {
+        this._modeTimer -= dt;
+        if (this._modeTimer <= 0) {
+          if (this._idleMode === 'walk') {
+            this._idleMode = 'stand';
+            this._modeTimer = 2.6 + Math.random() * 2.4;
+            this.pet.setPose('stand').setSpeed(0);
+          } else {
+            const span = this.anchorPlatform.standMaxOffset - this.anchorPlatform.standMinOffset;
+            if (span > 24) {
+              this._idleMode = 'walk';
+              this._modeTimer = 1.6 + Math.random() * 1.8;
+              this.facing =
+                this.platformOffsetX <= this.anchorPlatform.standMinOffset + 10
+                  ? 1
+                  : this.platformOffsetX >= this.anchorPlatform.standMaxOffset - 10
+                    ? -1
+                    : Math.random() < 0.5 ? -1 : 1;
+              this.pet.setFacing(this.facing).setPose('stand').setSpeed(30);
+            } else {
+              this._modeTimer = 3.0;
+            }
+          }
+        }
+
+        if (this._idleMode === 'walk') {
+          const spd = this.pet.getState().speed;
+          this.platformOffsetX += this.facing * spd * 1.6 * dt;
+          if (this.platformOffsetX >= this.anchorPlatform.standMaxOffset) {
+            this.platformOffsetX = this.anchorPlatform.standMaxOffset;
+            this.facing = -1;
+            this.pet.setFacing(-1);
+          } else if (this.platformOffsetX <= this.anchorPlatform.standMinOffset) {
+            this.platformOffsetX = this.anchorPlatform.standMinOffset;
+            this.facing = 1;
+            this.pet.setFacing(1);
+          }
+        }
+      }
+
+      this._syncFromAnchorPlatform();
+      this._renderPosition();
+      return;
+    }
+
+    // 地面巡逻（维持右下角原生待机+巡逻行为）
+    this.feetY = m.groundY;
+    if (!this._reducedMotion) {
+      const rightZoneMin = Math.max(m.minGroundX, m.maxGroundX - Math.min(340, m.maxGroundX * 0.45));
+      this._modeTimer -= dt;
+      if (this._modeTimer <= 0) {
+        if (this._idleMode === 'walk') {
+          this._idleMode = 'stand';
+          this._modeTimer = 3.2 + Math.random() * 2.8;
+          this.pet.setPose('stand').setSpeed(0).setExpression('neutral');
+        } else {
+          this._idleMode = 'walk';
+          this._modeTimer = 2.2 + Math.random() * 2.0;
+          this.facing = this.feetX <= rightZoneMin + 24 ? 1 : this.feetX >= m.maxGroundX - 18 ? -1 : Math.random() < 0.5 ? -1 : 1;
+          const speed = 34 + Math.round(Math.random() * 14);
+          this.pet.setFacing(this.facing).setPose('stand').setSpeed(speed).setExpression('neutral');
+        }
+      }
+
+      if (this._idleMode === 'walk') {
+        const speed = this.pet.getState().speed;
+        this.feetX += this.facing * speed * 1.65 * dt;
+        if (this.feetX >= m.maxGroundX) {
+          this.feetX = m.maxGroundX;
+          this.facing = -1;
+          this.pet.setFacing(-1);
+        } else if (this.feetX <= rightZoneMin) {
+          this.feetX = rightZoneMin;
+          this.facing = 1;
+          this.pet.setFacing(1);
+        }
+        this._renderPosition();
+      }
+    }
+  }
+
+  destroy() {
+    if (this._raf) cancelAnimationFrame(this._raf);
+    if (this._blinkTimer) clearTimeout(this._blinkTimer);
+    if (this._scrollWaitTimer) clearTimeout(this._scrollWaitTimer);
+    if (this._unsubPerception) this._unsubPerception();
+    for (const off of this._bound) off();
+    this._bound = [];
+  }
+}

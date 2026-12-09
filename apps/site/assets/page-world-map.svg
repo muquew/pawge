@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 400" width="560" height="400" role="img" aria-label="Pawge 产品原理示意：标题栏与卡片可作宠物落脚台沿，图文与代码是互动元素，密码与支付区域将被安全避让">
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#E5DDD0" stroke-width="0.8"/>
+    </pattern>
+  </defs>
+
+  <rect width="560" height="400" rx="16" fill="#FBF8F3" stroke="#DCD2C4" stroke-width="1.5"/>
+  <rect x="16" y="16" width="528" height="368" rx="10" fill="url(#grid)" opacity="0.65"/>
+
+  <!-- 网页视口示意框 -->
+  <rect x="38" y="34" width="484" height="332" rx="12" fill="#FFFFFF" stroke="#2B2623" stroke-width="2"/>
+  <path d="M 38 66 L 522 66" stroke="#E6DEC8" stroke-width="1.5"/>
+  <circle cx="58" cy="50" r="4.5" fill="#D94E3B"/>
+  <circle cx="74" cy="50" r="4.5" fill="#E3B25B"/>
+  <circle cx="90" cy="50" r="4.5" fill="#4E8C6F"/>
+  <rect x="116" y="42" width="210" height="16" rx="8" fill="#F3EDE3"/>
+  <text x="128" y="53" font-family="ui-monospace, Consolas, monospace" font-size="9.5" fill="#6F665E">your-website.example</text>
+
+  <!-- 1. 标题台沿 -->
+  <g transform="translate(64, 88)">
+    <rect x="0" y="0" width="256" height="58" rx="8" fill="#EEF4F7" stroke="#204A60" stroke-width="1.5" stroke-dasharray="5 3"/>
+    <rect x="12" y="16" width="168" height="14" rx="4" fill="#204A60"/>
+    <rect x="12" y="37" width="118" height="8" rx="4" fill="#8EA7B5"/>
+    <rect x="266" y="12" width="166" height="34" rx="8" fill="#FBF0EE" stroke="#D94E3B" stroke-width="1.2"/>
+    <text x="278" y="33" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#B53827">台沿：文章标题上缘</text>
+  </g>
+
+  <!-- 2. 图文与代码块互动元素 -->
+  <g transform="translate(64, 166)">
+    <rect x="0" y="0" width="144" height="92" rx="10" fill="#1F2B33"/>
+    <rect x="14" y="16" width="84" height="7" rx="3.5" fill="#F29B8E"/>
+    <rect x="14" y="32" width="110" height="7" rx="3.5" fill="#89B9CE"/>
+    <rect x="14" y="48" width="96" height="7" rx="3.5" fill="#A6C89B"/>
+    <text x="14" y="76" font-family="ui-monospace, Consolas, monospace" font-size="9.5" fill="#D5E0E6">代码块平台</text>
+
+    <rect x="162" y="0" width="128" height="92" rx="10" fill="#F5EFE4" stroke="#CBBFA9" stroke-width="1.5"/>
+    <circle cx="192" cy="30" r="11" fill="#D94E3B" opacity="0.88"/>
+    <path d="M 174 72 L 204 44 L 228 64 L 246 50 L 274 72 Z" fill="#204A60" opacity="0.85"/>
+    <text x="172" y="84" font-family="system-ui, sans-serif" font-size="9.5" fill="#59514B">插画与卡片</text>
+
+    <rect x="304" y="16" width="128" height="60" rx="8" fill="#EEF4F7" stroke="#204A60" stroke-width="1.2"/>
+    <text x="316" y="40" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#204A60">自由停靠与攀爬</text>
+    <text x="316" y="58" font-family="system-ui, sans-serif" font-size="10.5" fill="#466575">顺着页面结构栖息</text>
+  </g>
+
+  <!-- 3. 隐私避让区 -->
+  <g transform="translate(64, 276)">
+    <rect x="0" y="0" width="290" height="68" rx="10" fill="#FFF4F2" stroke="#D94E3B" stroke-width="1.6"/>
+    <rect x="14" y="14" width="120" height="24" rx="5" fill="#FFFFFF" stroke="#D94E3B" stroke-width="1.2"/>
+    <circle cx="28" cy="26" r="2.6" fill="#2B2623"/>
+    <circle cx="38" cy="26" r="2.6" fill="#2B2623"/>
+    <circle cx="48" cy="26" r="2.6" fill="#2B2623"/>
+    <circle cx="58" cy="26" r="2.6" fill="#2B2623"/>
+    <rect x="148" y="14" width="126" height="24" rx="5" fill="#FFFFFF" stroke="#D94E3B" stroke-width="1.2"/>
+    <text x="158" y="30" font-family="ui-monospace, Consolas, monospace" font-size="10" fill="#B53827">4242 •••• 4242</text>
+    <text x="14" y="55" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#B53827">敏感避让区：密码 / 支付 / 验证码绝不遮挡</text>
+
+    <path d="M 308 34 L 418 34" stroke="#D94E3B" stroke-width="1.8" stroke-dasharray="4 3"/>
+    <circle cx="370" cy="34" r="14" fill="#D94E3B"/>
+    <path d="M 364 28 L 376 40 M 376 28 L 364 40" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+</svg>

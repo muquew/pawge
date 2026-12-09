@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 340" width="520" height="340" role="img" aria-label="三层独立动作系统示意图：动作、表情与眼神各自独立运行、随时组合">
+  <rect width="520" height="340" rx="16" fill="#FBF8F3" stroke="#DCD2C4" stroke-width="1.5"/>
+
+  <text x="28" y="38" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#1F1B18">TRIPLE-LAYER PUPPET ARCHITECTURE</text>
+  <text x="364" y="38" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#6F665E">三层独立并发</text>
+  <line x1="28" y1="52" x2="492" y2="52" stroke="#E5DDD0" stroke-width="1.2"/>
+
+  <!-- Layer 1: Body -->
+  <g transform="translate(28, 72)">
+    <rect width="464" height="68" rx="10" fill="#FFFFFF" stroke="#204A60" stroke-width="1.6"/>
+    <rect x="14" y="14" width="64" height="40" rx="7" fill="#204A60"/>
+    <text x="46" y="39" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">动作层</text>
+    <text x="94" y="31" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#1F1B18">站立、散步、小憩、拎起悬吊与自然回落</text>
+    <text x="94" y="51" font-family="system-ui, sans-serif" font-size="12" fill="#59514B">刚体部件随骨骼顺滑过渡，飘带按物理惯性真实摆动</text>
+  </g>
+
+  <path d="M 260 140 L 260 156 M 260 224 L 260 240" stroke="#CBBFA9" stroke-width="2" stroke-dasharray="3 3"/>
+
+  <!-- Layer 2: Expression -->
+  <g transform="translate(28, 156)">
+    <rect width="464" height="68" rx="10" fill="#FFFFFF" stroke="#D94E3B" stroke-width="1.6"/>
+    <rect x="14" y="14" width="64" height="40" rx="7" fill="#D94E3B"/>
+    <text x="46" y="39" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">表情层</text>
+    <text x="94" y="31" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#1F1B18">十种鲜活神情自由叠加，边走也能边变脸</text>
+    <text x="94" y="51" font-family="system-ui, sans-serif" font-size="12" fill="#59514B">平静、开心、害羞、惊讶、思考等表情平滑切换不跳帧</text>
+  </g>
+
+  <!-- Layer 3: Eyes -->
+  <g transform="translate(28, 240)">
+    <rect width="464" height="68" rx="10" fill="#FFFFFF" stroke="#3D7A5E" stroke-width="1.6"/>
+    <rect x="14" y="14" width="64" height="40" rx="7" fill="#3D7A5E"/>
+    <text x="46" y="39" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">眼神层</text>
+    <text x="94" y="31" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#1F1B18">自然眨眼与视线关注，睡着时自动休眠</text>
+    <text x="94" y="51" font-family="system-ui, sans-serif" font-size="12" fill="#59514B">走动时目视前方，停下后悄悄望向你的鼠标光标</text>
+  </g>
+</svg>

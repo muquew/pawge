@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 300" width="520" height="300" role="img" aria-label="开放宠物包格式示意：一份轻巧的纯数据资源包即可化身任意网页宠物">
+  <rect width="520" height="300" rx="16" fill="#204A60"/>
+  <rect x="18" y="18" width="484" height="264" rx="10" fill="none" stroke="#4D788E" stroke-width="1" stroke-dasharray="4 4"/>
+
+  <!-- 左侧：宠物包构成 -->
+  <g transform="translate(36, 40)">
+    <text x="0" y="12" font-family="ui-monospace, Consolas, monospace" font-size="11.5" font-weight="700" fill="#F6D5CE">character.petpack.json</text>
+    <rect x="0" y="24" width="224" height="196" rx="8" fill="#163546" stroke="#3B6880" stroke-width="1.2"/>
+    <text x="14" y="50" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">1. 角色矢量分件与配色盘</text>
+    <text x="14" y="78" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#F2A495">2. 关节枢轴与挂件物理链</text>
+    <text x="14" y="106" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#A6D9B8">3. 表情清单与闭眼规则</text>
+    <text x="14" y="134" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#8CC5DE">4. 支持的专属动作列表</text>
+    <line x1="14" y1="158" x2="210" y2="158" stroke="#2D576E" stroke-width="1"/>
+    <text x="14" y="182" font-family="system-ui, sans-serif" font-size="11" fill="#B5CEDB">纯数据描述 · 永不夹带可执行脚本</text>
+    <text x="14" y="202" font-family="system-ui, sans-serif" font-size="11" fill="#B5CEDB">几十 KB 内即可跨站点安全分发</text>
+  </g>
+
+  <!-- 中间转换箭头 -->
+  <g transform="translate(274, 134)">
+    <path d="M 0 12 L 38 12" stroke="#F6F2EA" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M 31 5 L 40 12 L 31 19" fill="none" stroke="#F6F2EA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- 右侧：角色输出卡 -->
+  <g transform="translate(326, 40)">
+    <rect x="0" y="24" width="158" height="196" rx="10" fill="#F6F2EA"/>
+    <g transform="translate(49, 52)">
+      <path d="M 6 6 H 54 V 88 L 30 70 L 6 88 Z" fill="#FFFFFF" stroke="#1F1B18" stroke-width="3.2" stroke-linejoin="round"/>
+      <path d="M 48 16 C 64 26 62 56 66 78 L 54 70 L 48 80" fill="#D94E3B" stroke="#1F1B18" stroke-width="2.5" stroke-linejoin="round"/>
+      <circle cx="22" cy="36" r="4.5" fill="#1F1B18"/>
+      <circle cx="38" cy="36" r="4.5" fill="#1F1B18"/>
+      <path d="M 24 46 Q 30 52 36 46" fill="none" stroke="#1F1B18" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+    <text x="79" y="172" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#1F1B18">书签精灵</text>
+    <text x="79" y="192" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#59514B">轻量离线宠物</text>
+  </g>
+</svg>

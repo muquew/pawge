@@ -44,11 +44,10 @@ packages/
   cdn/           (step 5) the one-script-tag entry
   adapters/      (step 5) react / vue / svelte / extension / wordpress
 pets/            pet packs — pure data, never code (bookmark, _template)
-examples/        host-page examples that embed Pawge (demo-page is step 3’s testbed)
 apps/
   studio/        the Studio debug console — the future Workshop's inner core
   workshop/      (step 6) gallery + creator
-  site/          (step 7) the three-page public site
+  site/          the public site — its home page starts in task 03
 tools/           build / validate / pack scripts
 docs/            the pet-pack & puppet specification
 tasks/           numbered task briefs — how this repository gets built

@@ -39,11 +39,10 @@ packages/
   cdn/           （第 5 步）一行 script 标签入口
   adapters/      （第 5 步）react / vue / svelte / 浏览器扩展 / wordpress
 pets/            宠物包——纯数据，永不放代码（bookmark、_template）
-examples/        嵌入 Pawge 的宿主页示例（demo-page 是第 3 步的试验场）
 apps/
   studio/        调试图台——未来工坊的内核
   workshop/      （第 6 步）展览 + 创作
-  site/          （第 7 步）官网三页
+  site/          官网——主页在任务 03 先行开工
 tools/           构建 / 校验 / 打包脚本
 docs/            宠物包与木偶规范
 tasks/           编号任务书——这个仓库的建造方式

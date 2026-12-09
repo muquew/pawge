@@ -108,7 +108,7 @@ export class PageWalker {
       vh,
       minGroundX: 28,
       maxGroundX: Math.max(40, vw - 36),
-      groundY: vh - 2,
+      groundY: vh - Math.max(2, slotH - feetYInSlot),
     };
   }
 

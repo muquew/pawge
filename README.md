@@ -2,17 +2,38 @@
 
 **A general-purpose, page-aware web pet component library — one script tag or one npm import, and a pet lives on your page.**
 
-Pawge treats the page itself as the pet's world. The pet is a code puppet:
-rigid drawn parts posed by a small generic engine — body actions, expressions
-and eyes are three independent layers, and nothing warps the drawing. A pet is
-pure data: one pack of parts and configuration (`*.petpack.json`). The engine
-hardcodes no pet; the Creative Workshop will be where pets are made.
+English | [简体中文](./README.zh-CN.md)
 
-> **Status: early rebuild, step by step.** This repository is being rebuilt
-> from scratch in reviewed steps. What is here now: the puppet engine, the
-> pet-pack standard and tooling, the first pet (the Bookmark Spirit), and the
-> Studio debug console. Page perception, the behaviour brain, integrations,
-> the Workshop and the public site land in later steps.
+## What is Pawge
+
+Pawge puts a small living pet inside any webpage. The page itself is the
+pet's world: headings are ledges it can stand on, images and buttons are
+things it climbs and plays with, and a fast scroll is a gust of wind it
+reacts to. It is not a mascot built for one site — it is a component any
+site can embed, and any creator can make new pets for.
+
+A Pawge pet is a **code puppet**: hand-drawn parts posed by a small generic
+engine. Body actions, facial expressions and the eyes are three independent
+layers, so any expression can ride on any action. The engine only rotates
+and moves rigid parts — it never stretches or warps the drawing.
+
+A pet itself is **pure data**: one pack of parts and configuration
+(`*.petpack.json`). The engine hardcodes no pet. Creators will make,
+share and remix pets in the **Creative Workshop**; everything a creator
+produces converges to a pet pack.
+
+## Design principles
+
+1. **The page is the world.** The pet perceives real page elements and
+   lives on them — and stays out of the way of sensitive places such as
+   password and payment fields.
+2. **A pet is data, not code.** One standard pack format for every pet;
+   a pack can never execute scripts.
+3. **Drawn, not warped.** Blink, breath and poses are authored into the
+   parts; code schedules and selects, it does not deform the picture.
+4. **Fully offline.** No accounts, no cloud service, no telemetry.
+5. **A quiet companion.** The pet speaks through action and expression,
+   never through proactive speech bubbles.
 
 ## Repository layout
 
@@ -29,10 +50,28 @@ apps/
   site/          (step 7) the three-page public site
 tools/           build / validate / pack scripts
 docs/            the pet-pack & puppet specification
+tasks/           numbered task briefs — how this repository gets built
 ```
 
-Dependencies only point downward: apps build on core, core builds on puppet,
-and puppet knows nothing about pages or workshops.
+Dependencies only point downward: apps build on core, core builds on
+puppet, and puppet knows nothing about pages or workshops.
+
+## Status and roadmap
+
+Pawge is being rebuilt from scratch, one reviewed step at a time.
+Nothing here is released yet: no npm package, no public site.
+
+| Step | What | Status |
+| --- | --- | --- |
+| 0 | Repository skeleton | ✅ Done |
+| 1 | The puppet itself: engine + Studio console | 🔨 In progress — engine and console are in; the first pet's hand-drawn art swap is [task 01](./tasks/01-art-swap/) |
+| 2 | Pet-pack standard + build tooling | 🔨 Draft in place — format, validator and packer are in; finalised alongside step 1 |
+| 3 | Page perception + physics: the pet lives on a real page | ⬜ Not started |
+| 4 | Behaviour brain: the pet decides what to do | ⬜ Not started |
+| 5 | Integrations: script tag, npm, framework adapters, extension, WordPress | ⬜ Not started |
+| 6 | Creative Workshop: make, exhibit and share pets | ⬜ Not started |
+| 7 | The three-page public site | ⬜ Not started |
+| 8 | Release | ⬜ Not started |
 
 ## Quick start
 
@@ -44,7 +83,9 @@ npm test            # delivery-grade regression assertions
 
 Then open `apps/studio/index.html` in a browser: the Studio console loads
 every packed pet automatically. Drag the pet, throw it, switch expressions,
-tune physics, and export the tuned pack with one click.
+tune the physics, compare it against the design sheet, and export the tuned
+pack with one click. The Studio's stage and layer panels are built to be
+reused as the Workshop's inner core in step 6.
 
 ## Using the engine from a host page
 
@@ -60,6 +101,15 @@ pet.setExpression('happy');                     // expression layer, independent
 pet.triggerBlink();
 pet.setBackdropMode('dark');
 ```
+
+## How this repository is built
+
+Work here is issued as numbered task briefs in [`tasks/`](./tasks/), each
+in its own folder with its reference assets. Every change arrives as a
+pull request, is reviewed against the brief's acceptance criteria —
+including hands-on verification in the Studio — and is approved step by
+step before the next step begins. See [`tasks/README.md`](./tasks/README.md)
+for the protocol.
 
 ## License
 

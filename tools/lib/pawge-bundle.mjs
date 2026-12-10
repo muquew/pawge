@@ -1,0 +1,106 @@
+/**
+ * Pawge 统一运行时源码装配辅助（供 CDN 单文件构建与 npm 包构建共用，保证单一实现零分叉）
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const PUPPET_FILES = [
+  'packages/puppet/src/physics.js',
+  'packages/puppet/src/poses.js',
+  'packages/puppet/src/core.js',
+  'packages/puppet/src/renderer-svg.js',
+  'packages/puppet/src/index.js',
+];
+
+export const CORE_FILES = [
+  'packages/core/src/perception.js',
+  'packages/core/src/walker.js',
+  'packages/core/src/brain.js',
+  'packages/core/src/overlay.js',
+  'packages/core/src/index.js',
+];
+
+export const CDN_FILES = [
+  'packages/cdn/src/index.js',
+];
+
+export const PUBLIC_EXPORTS = [
+  'mount',
+  'getInstances',
+  'destroyAll',
+  'createPetPuppet',
+  'createPageWorld',
+  'PetPuppetEngine',
+  'SvgPuppetRenderer',
+  'SpringValue',
+  'PhysicsChain',
+  'PagePerception',
+  'scanPage',
+  'PageWalker',
+  'BehaviourBrain',
+  'PerceptionOverlay',
+];
+
+export function stripModuleSyntax(code) {
+  return code
+    .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
+    .replace(/^\s*export\s+\{[^}]*\}\s+from\s+['"][^'"]+['"];?\s*$/gm, '')
+    .replace(/\bexport\s+(class|function|const|let|var)\s+/g, '$1 ');
+}
+
+export function readChunks(rootDir, files) {
+  return files
+    .map((rel) => {
+      const raw = fs.readFileSync(path.join(rootDir, rel), 'utf8');
+      return `// ===== ${rel} =====\n${stripModuleSyntax(raw).trim()}\n`;
+    })
+    .join('\n');
+}
+
+export function lightMinify(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n')
+    .filter((line) => !/^\s*\/\//.test(line))
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * 装配核心运行时内部主体（在给定 `global` 词法作用域内定义 PetPuppet、PawgeCore 与 Pawge）
+ */
+export function assemblePawgeBody(rootDir) {
+  const exportLines = PUBLIC_EXPORTS.map((name) => `      ${name},`).join('\n');
+  return `  const PetPuppet = (function () {
+${readChunks(rootDir, PUPPET_FILES)}
+    return {
+      createPetPuppet,
+      PetPuppetEngine,
+      SvgPuppetRenderer,
+      SpringValue,
+      PhysicsChain,
+    };
+  })();
+
+  const PawgeCore = (function () {
+${readChunks(rootDir, CORE_FILES)}
+    return {
+      PagePerception,
+      scanPage,
+      PageWalker,
+      BehaviourBrain,
+      PerceptionOverlay,
+      createPageWorld,
+    };
+  })();
+
+  const Pawge = (function () {
+    const { createPetPuppet, PetPuppetEngine, SvgPuppetRenderer, SpringValue, PhysicsChain } = PetPuppet;
+    const { createPageWorld, PagePerception, scanPage, PageWalker, BehaviourBrain, PerceptionOverlay } = PawgeCore;
+${readChunks(rootDir, CDN_FILES)}
+    return {
+${exportLines}
+    };
+  })();`;
+}

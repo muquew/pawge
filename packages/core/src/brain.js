@@ -40,7 +40,7 @@ const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([conte
 function isEditableElement(el) {
   if (!el || el.nodeType !== 1) return false;
   if (!el.matches(EDITABLE_SELECTOR)) return false;
-  const t = (el.getAttribute('type') || '').toLowerCase();
+  const t = (el.type || el.getAttribute('type') || '').toLowerCase();
   if (t === 'hidden' || t === 'button' || t === 'submit' || t === 'reset') return false;
   return !el.disabled;
 }
@@ -119,7 +119,10 @@ export class BehaviourBrain {
     this._focusGraceUntil = 0;
 
     this._log = [];
-    this._reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this._modalCheckAccum = 0;
+    this._motionMql = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    this._reducedMotion = Boolean(this._motionMql && this._motionMql.matches);
+    if (this._reducedMotion) this.stateDetail = '安分静待';
     this._raf = 0;
     this._lastTs = performance.now();
     this._bound = [];
@@ -400,12 +403,16 @@ export class BehaviourBrain {
     const active = el || (isEditableElement(document.activeElement) ? document.activeElement : null);
     if (!active) return null;
 
+    const m = this.walker.getMetrics();
     const container = active.closest('form') || active.closest('.demo-card, fieldset, .field') || active;
+    const rowEl = active.closest('.field, fieldset, .form-row, .form-group, .row, label') || active;
     const fr = container.getBoundingClientRect();
+    const rr = rowEl.getBoundingClientRect();
     const ir = active.getBoundingClientRect();
     if (ir.width <= 0 && fr.width <= 0) return null;
 
     const r = fr.width > 0 ? fr : ir;
+    const row = rr.width > 0 ? rr : ir;
     const cls = this.perception.classifyElement
       ? this.perception.classifyElement(active)
       : { kind: 'input', sensitive: false, zone: null };
@@ -413,17 +420,29 @@ export class BehaviourBrain {
     this._focusedFormSensitive = Boolean(cls.sensitive);
     this._focusedFormKind = cls.kind;
 
+    const isLongOrWideForm =
+      r.width >= m.vw * 0.72 ||
+      r.height >= m.vh * 0.65 ||
+      (r.left - 44 < 52 && m.vw - (r.right + 44) < 52);
+
     return {
       active,
       sensitive: Boolean(cls.sensitive),
       kind: cls.kind || 'input',
       formRect: r,
       inputRect: ir.width > 0 ? ir : r,
+      isLongOrWideForm,
       box: {
         left: r.left - 44,
         top: r.top - 30,
         right: r.right + 44,
         bottom: r.bottom + 30,
+      },
+      rowBox: {
+        left: row.left - 48,
+        top: row.top - 26,
+        right: row.right + 48,
+        bottom: row.bottom + 26,
       },
       inputBox: {
         left: ir.left - 38,
@@ -766,6 +785,27 @@ export class BehaviourBrain {
       }
     };
 
+    const onMotionChange = (e) => {
+      this._reducedMotion = Boolean(e.matches);
+      if (this._reducedMotion) {
+        this.walker.cancelWalk(true);
+        this.walker.abortClimbApproach();
+        this._excursionActive = false;
+        this._offscreenSince = null;
+        this.pet.setSpeed(0).setPose('stand').setExpression('neutral');
+        this._setState('ground_idle', '安分静待', 0);
+      } else {
+        this._enterGroundIdle(2.2);
+      }
+    };
+    if (this._motionMql) {
+      if (typeof this._motionMql.addEventListener === 'function') {
+        this._motionMql.addEventListener('change', onMotionChange);
+      } else if (typeof this._motionMql.addListener === 'function') {
+        this._motionMql.addListener(onMotionChange);
+      }
+    }
+
     document.addEventListener('focusin', onFocusIn, true);
     document.addEventListener('focusout', onFocusOut, true);
     window.addEventListener('pointerdown', markUserActive, { passive: true });
@@ -782,6 +822,12 @@ export class BehaviourBrain {
       () => window.removeEventListener('wheel', markUserActive),
       () => window.removeEventListener('scroll', onScroll),
       () => window.removeEventListener('keydown', markUserActive),
+      () => {
+        if (this._motionMql) {
+          if (typeof this._motionMql.removeEventListener === 'function') this._motionMql.removeEventListener('change', onMotionChange);
+          else if (typeof this._motionMql.removeListener === 'function') this._motionMql.removeListener(onMotionChange);
+        }
+      },
     ];
 
     this._lastTs = performance.now();
@@ -798,7 +844,7 @@ export class BehaviourBrain {
   }
 
   _pickVisibleFormYieldX(info, m) {
-    const box = info.box;
+    const box = info.isLongOrWideForm ? info.rowBox : info.box;
     const minX = m.minGroundX;
     const maxX = m.maxGroundX;
     const rightSpace = m.vw - box.right;
@@ -819,7 +865,7 @@ export class BehaviourBrain {
       return candidates[0];
     }
 
-    // 若表单几乎占满屏幕宽度，退到当前聚焦输入框之外、视口边缘清晰可见的一侧
+    // 若整行也几乎占满屏幕宽度，退到当前聚焦输入框之外、视口边缘清晰可见的一侧
     const ib = info.inputBox;
     const rEdge = clamp(ib.right + 44, minX, maxX);
     const lEdge = clamp(ib.left - 44, minX, maxX);
@@ -829,6 +875,14 @@ export class BehaviourBrain {
     if (rOk) return rEdge;
     if (lOk) return lEdge;
     return this.walker.feetX <= info.midX ? minX + 12 : maxX - 12;
+  }
+
+  _isFormThreatAtGround(info, m) {
+    if (this.perception.isPointBlocked(this.walker.feetX, m.groundY - 24, 16, 16)) return true;
+    const avoidBox = info.isLongOrWideForm ? info.rowBox : info.box;
+    const verticalClear = info.isLongOrWideForm && (m.groundY - 96 > info.inputRect.bottom);
+    if (verticalClear) return false;
+    return this._isXInsideBox(this.walker.feetX, avoidBox);
   }
 
   _applyPrivacyPose(info) {
@@ -875,14 +929,10 @@ export class BehaviourBrain {
     }
 
     if (this.walker.mode === 'ground') {
-      const inDanger =
-        this._isXInsideBox(this.walker.feetX, info.box) ||
-        this.perception.isPointBlocked(this.walker.feetX, m.groundY - 24, 16, 16);
-
-      if (inDanger) {
+      if (!this._reducedMotion && this._isFormThreatAtGround(info, m)) {
         const escapeX = this._pickVisibleFormYieldX(info, m);
         if (Math.abs(escapeX - this.walker.feetX) > 12) {
-          this.walker.walkToGroundX(escapeX, 78);
+          this.walker.walkToGroundX(escapeX, 94);
           this._setState('yielding_form', info.sensitive ? '退避敏感区域并捂眼' : '避让表单输入', 1.2);
           return;
         }
@@ -919,13 +969,9 @@ export class BehaviourBrain {
 
     if (this.walker.mode === 'ground') {
       if (this.walker._walkTarget) return;
-      const inDanger =
-        this._isXInsideBox(this.walker.feetX, info.box) ||
-        this.perception.isPointBlocked(this.walker.feetX, m.groundY - 24, 16, 16);
-
-      if (inDanger) {
+      if (!this._reducedMotion && this._isFormThreatAtGround(info, m)) {
         const escapeX = this._pickVisibleFormYieldX(info, m);
-        if (Math.abs(escapeX - this.walker.feetX) > 14 && this.walker.walkToGroundX(escapeX, 78)) {
+        if (Math.abs(escapeX - this.walker.feetX) > 14 && this.walker.walkToGroundX(escapeX, 94)) {
           return;
         }
       }
@@ -969,7 +1015,53 @@ export class BehaviourBrain {
     this._elapsed += dt;
     this._userIdleTime = Math.max(0, (performance.now() - this._lastUserActivityAt) / 1000);
 
-    if (this._reducedMotion) return;
+    // 定期同步页面模态遮罩层状态（兼容 CSS class / 无 mutation 的浮层切换）
+    this._modalCheckAccum += dt;
+    if (this._modalCheckAccum >= 0.35 && this.perception?.detectModalOverlay) {
+      this._modalCheckAccum = 0;
+      const ms = this.perception.detectModalOverlay();
+      const prev = this.perception.modalState || { active: false, minZIndex: null };
+      if (ms.active !== prev.active || ms.minZIndex !== prev.minZIndex) {
+        this.perception.modalState = ms;
+        if (typeof this.walker._syncModalOverlay === 'function') {
+          this.walker._syncModalOverlay();
+        }
+      }
+    }
+
+    // 减少动态效果模式：安分停在原地/角落，不漫游不跳跃，仍响应聚焦密码框捂眼礼貌
+    if (this._reducedMotion) {
+      if (this._isFormActive()) {
+        if (this.state !== 'yielding_form') this._onFormFocused();
+        else this._stepYieldingForm();
+      } else if (this.state === 'yielding_form') {
+        this._recoverFromFormYield();
+      }
+      return;
+    }
+
+    // 模态弹窗/全屏遮罩激活时：停止漫游、安静退守遮罩之下，弹窗关闭后恢复
+    if (this.perception?.modalState?.active) {
+      if (this.state !== 'yielding_modal') {
+        this.walker.cancelWalk(true);
+        this.walker.abortClimbApproach();
+        if (!this.walker.isBusy()) {
+          this.pet.setSpeed(0).setPose('sit').setExpression('neutral');
+        }
+        this._setState('yielding_modal', '弹窗遮罩中静待', 0);
+      }
+      return;
+    } else if (this.state === 'yielding_modal') {
+      if (!this.autonomy) {
+        this.pet.setSpeed(0).setPose('stand').setExpression('neutral');
+        this._setState('ground_idle', '静候陪伴', 0);
+      } else if (this.walker.mode === 'platform') {
+        this._enterPlatformStay();
+      } else {
+        this._enterGroundIdle(randRange(2.0, 3.4));
+      }
+      return;
+    }
 
     // 昼夜节律动态更新内在精力
     const sleepProfile = this._getSleepProfile();

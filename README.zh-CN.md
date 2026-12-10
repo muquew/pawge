@@ -14,12 +14,6 @@
   <a href="./README.md">English</a> · 简体中文
 </p>
 
-<p align="center">
-  <img alt="版本 0.1.0" src="https://img.shields.io/badge/version-0.1.0-EA6B58?style=flat-square" />
-  <img alt="许可证 FSL-1.1-ALv2" src="https://img.shields.io/badge/license-FSL--1.1--ALv2-3C3633?style=flat-square" />
-  <img alt="运行包体积 62.24 KB gzip" src="https://img.shields.io/badge/pawge.min.js-62.24_KB_gzip-EA6B58?style=flat-square" />
-  <img alt="零运行时依赖" src="https://img.shields.io/badge/dependencies-0_runtime-3C3633?style=flat-square" />
-</p>
 
 <p align="center">
   <a href="https://muquew.github.io/pawge/"><strong>在线演示</strong></a> ·
@@ -29,6 +23,10 @@
 </p>
 
 > **演示说明：** GitHub Pages 公开站点将在下一个里程碑部署至 [`https://muquew.github.io/pawge/`](https://muquew.github.io/pawge/)；本地执行 `npm run build` 后即可直接打开 [`apps/site/index.html`](./apps/site/index.html) 与 [`apps/studio/index.html`](./apps/studio/index.html) 体验全部现场交互。
+
+<p align="center">
+  <img alt="Pawge — 住在网页里的小生物" src="./assets/social-preview-zh.png" width="880" />
+</p>
 
 ---
 
@@ -102,7 +100,7 @@ const handle = mount({ pet: bookmark });
 - **真实 DOM 页面感知（`PagePerception`）：** 自动识别页面标题、图片、引用块、代码块、卡片与按钮为可落脚平台，完成跳跃、侧爬与边缘下落；绝不篡改正文排版，绝不劫持滚动条（`allowScroll: false`）。
 - **隐私礼貌与硬边界纪律（`cover_eyes` 与交互避让）：** 自动识别密码框、支付信息区与验证码标签为 `restrictedZones`；聚焦敏感区域时立刻背转捂眼（`cover_eyes`），普通打字时礼貌让开视线，遇到打开的模态弹窗（`yielding_modal`）会半透明退守弹窗下方，拖拽即刻让位，并完整响应系统 `prefers-reduced-motion: reduce` 无障碍偏好。
 - **昼夜节律与 2.5D 骨骼表演（`PetPuppetEngine`）：** 白天（`06:00–23:00`）保持清醒漫游，深夜（`23:00–06:00`）进入较长睡眠周期；底层采用 14 根标准骨骼 + 2.5D 转身透视遮挡 + Verlet 柔性挂件物理链 + 抚摸/戳击叠加反馈。
-- **零外部依赖、纯离线运行：** 单文件压缩产物 `dist/pawge.min.js` 仅 `261.25 KB`（`62.24 KB` gzip），无第三方运行时依赖、无外网统计上报，甚至支持双击 `file://` 本地 HTML 自动回退加载 `.petpack.js`。
+- **零外部依赖、纯离线运行：** 单文件压缩产物 `dist/pawge.min.js`，无第三方运行时依赖、无外网统计上报，甚至支持双击 `file://` 本地 HTML 自动回退加载 `.petpack.js`。
 - **纯数据宠物包（`*.petpack.json`）：** 性能引擎本身不硬编码任何角色。纯矢量 SVG 或透明位图切件皆可打包为单文件，由 [`tools/pack/validate.mjs`](./tools/pack/validate.mjs) 自动校验格式完整性。
 - **多框架适配与 WordPress 插件：** 提供与 `PawgeMountOptions` 契约完全一致、且原生兼容 SSR 的 React / Vue 3 / Svelte / Angular 适配包，以及零外链 WordPress 官方插件。
 
@@ -112,7 +110,7 @@ const handle = mount({ pet: bookmark });
 
 | 接入场景 | 包 / 入口 | 典型写法 | 文档 |
 |---|---|---|---|
-| **HTML `<script>` / CDN** | `dist/pawge.min.js`（`261.25 KB` / `62.24 KB` gzip） | `<script src=".../pawge.min.js" data-pawge-pet="bookmark" defer></script>` | [GUIDE.zh-CN.md](./docs/GUIDE.zh-CN.md#1-script-标签自动挂载与全部属性) |
+| **HTML `<script>` / CDN** | `dist/pawge.min.js` | `<script src=".../pawge.min.js" data-pawge-pet="bookmark" defer></script>` | [GUIDE.zh-CN.md](./docs/GUIDE.zh-CN.md#1-script-标签自动挂载与全部属性) |
 | **原生 JS / TS（npm）** | [`pawge`](./packages/pawge/README.md) | `mount({ pet: bookmark })`（ESM / CJS + `.d.ts`） | [GUIDE.zh-CN.md](./docs/GUIDE.zh-CN.md#2-编程接口pawgemountoptions) |
 | **React (18+)** | [`@pawge/react`](./packages/adapters/react/README.md) | `<PawgePet pet={bookmark} spawn="bottom-right" />` | [packages/adapters/react](./packages/adapters/react/README.md) |
 | **Vue 3** | [`@pawge/vue`](./packages/adapters/vue/README.md) | `<PawgePet :pet="bookmark" spawn="bottom-right" />` | [packages/adapters/vue](./packages/adapters/vue/README.md) |
@@ -126,7 +124,7 @@ const handle = mount({ pet: bookmark });
 
 每一只宠物都是一个独立的 `*.petpack.json` 纯数据文件（包含部件、骨骼枢轴、柔性挂件参数与表情预设）—— 完整字段规范、35 种内置姿态与最小可用示例详见 [`PET_PUPPET_SPEC.md`](./docs/PET_PUPPET_SPEC.md)（英文权威主文档）及中文原版 [`PET_PUPPET_SPEC.zh-CN.md`](./docs/PET_PUPPET_SPEC.zh-CN.md)。
 
-> **概念区分：** **书签精灵（`bookmark`，JSON `7.66 KB` / `2.18 KB` gzip）**只是随仓内置的第一只默认示例宠物包（[`pets/bookmark/`](./pets/bookmark/petpack.json)），**并不等同于 Pawge 品牌本身** —— Pawge 的通用底座与主徽标代表所有住在网页里的宠物角色。
+> **概念区分：** **书签精灵（`bookmark`）**只是随仓内置的第一只默认示例宠物包（[`pets/bookmark/`](./pets/bookmark/petpack.json)），**并不等同于 Pawge 品牌本身** —— Pawge 的通用底座与主徽标代表所有住在网页里的宠物角色。
 
 制作新宠物包的常规流程：
 1. 复制 [`pets/_template/petpack.json`](./pets/_template/petpack.json) 作为起点填写部件与枢轴。

@@ -130,6 +130,21 @@
     });
   }
 
+
+  /* ==================== 深浅色 ==================== */
+  const themeBtn = document.getElementById('themeToggle');
+  function applyTheme(dark) {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    if (themeBtn) themeBtn.setAttribute('aria-pressed', String(dark));
+  }
+  const savedTheme = localStorage.getItem('pawge_theme');
+  applyTheme(savedTheme ? savedTheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
+  if (themeBtn) themeBtn.addEventListener('click', () => {
+    const dark = document.documentElement.dataset.theme !== 'dark';
+    localStorage.setItem('pawge_theme', dark ? 'dark' : 'light');
+    applyTheme(dark);
+  });
+
   /* ==================== 公开入口 Pawge.mount Live 绑定 ==================== */
   const statsEl = document.getElementById('perceptionStats');
   const toggleBtn = document.getElementById('togglePerceptionBtn');
@@ -157,7 +172,7 @@
       if (snap.climbDir === 0 && snap.climbPhase === 'climb') return t('state.climbPause');
       return snap.climbDir > 0 ? t('state.climbDown', { kind }) : t('state.climbUp', { kind });
     }
-    if (snap.mode === 'jump') return t('state.jump');
+    if (snap.mode === 'jump') return t('state.jump', { kind });
     if (snap.mode === 'air') return t('state.air');
     if (snap.mode === 'drag') return t('state.drag');
     return t('state.ground');

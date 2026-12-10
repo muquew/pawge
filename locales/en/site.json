@@ -1,35 +1,29 @@
 {
   "site.meta.title": "Pawge — Tiny creatures for your webpage",
   "site.meta.desc": "Pure-offline SVG web pet component. Walks on headings, catches scroll gusts, covers eyes at passwords.",
-
   "nav.homeAria": "Pawge Home",
   "nav.top": "Overview",
   "nav.safety": "Privacy",
   "nav.studio": "Studio",
   "lang.switchAria": "Switch language",
-
   "hero.title": "Let a tiny creature\nlive in your webpage.",
-
   "bar.scanning": "Scanning…",
-  "bar.statsTpl": "{p} ledges · {z} zones · {state}",
+  "bar.statsTpl": "{state}",
   "bar.visShow": "Show ledges",
   "bar.visHide": "Hide ledges",
   "bar.hop": "Hop ledge",
   "bar.ground": "Ground",
   "bar.loadErr": "Run npm run build in repo root first.",
-
   "slot.title": "Click to interact, or drag onto page elements",
-
-  "state.platformStanding": "on {kind}",
-  "state.climbCrest": "cresting {kind}",
-  "state.climbPause": "on edge",
-  "state.climbDown": "down {kind}",
-  "state.climbUp": "up {kind}",
-  "state.jump": "leaping",
-  "state.air": "falling",
-  "state.drag": "held",
-  "state.ground": "patrolling",
-
+  "state.platformStanding": "It is standing on the {kind}",
+  "state.climbCrest": "It climbed onto the {kind}",
+  "state.climbPause": "It is hanging off an edge",
+  "state.climbDown": "It is climbing down the {kind}",
+  "state.climbUp": "It is climbing up the {kind}",
+  "state.jump": "It leaps toward the {kind}",
+  "state.air": "It is falling",
+  "state.drag": "It is being carried",
+  "state.ground": "It is strolling on the ground",
   "kind.heading": "heading",
   "kind.quote": "quote",
   "kind.image": "image",
@@ -39,10 +33,8 @@
   "kind.nav": "nav",
   "kind.table": "table",
   "kind.platform": "ledge",
-
   "safety.title": "Private info?\nWatch it look away.",
   "safety.quote": "“Pick it up and drop it here.”",
-
   "safety.labelSite": "Text field",
   "safety.placeholderSite": "Anything",
   "safety.labelPassword": "Password",
@@ -57,7 +49,6 @@
   "safety.statusBadCaptcha": "Sample code is P4W6",
   "safety.statusOk": "Verified locally",
   "safety.statusCleared": "Cleared",
-
   "adapters.tabScript": "Script",
   "adapters.tabNpm": "npm",
   "adapters.tabReact": "React",
@@ -65,10 +56,26 @@
   "adapters.tabSvelte": "Svelte",
   "adapters.tabAngular": "Angular",
   "adapters.tabWordPress": "WordPress",
-
   "copy.btn": "Copy",
   "copy.done": "Copied ✓",
   "copy.fallback": "Ctrl+C",
-
-  "footer.tagline": "FSL-1.1-ALv2 · Offline web pet"
+  "footer.tagline": "FSL-1.1-ALv2 · Offline web pet",
+  "nav.features": "Features",
+  "theme.toggleAria": "Toggle dark mode",
+  "features.title": "The page is\nits whole world.",
+  "features.lead": "Headings are ridges, buttons are steps, images are sunny spots. A Pawge pet senses the page structure itself and walks, climbs, and naps on it — no layout changes on your side.",
+  "features.f1.title": "Page-aware",
+  "features.f1.body": "It finds headings, cards, buttons, and images to stand on, follows along as you scroll, and re-routes when the layout shifts.",
+  "features.f2.title": "Privacy manners",
+  "features.f2.body": "In front of password, payment, and CAPTCHA fields it turns away and covers its eyes. Ordinary forms, it simply steps aside.",
+  "features.f3.title": "Day–night rhythm",
+  "features.f3.body": "Lively by day, asleep on its side by night — it keeps your visitors' local time.",
+  "features.f4.title": "Offline, zero dependencies",
+  "features.f4.body": "No accounts, no cloud, no telemetry. One script tag or one npm package, alive even offline.",
+  "features.f5.title": "Any pet pack",
+  "features.f5.body": "Appearance is fully decoupled from the core. A pet is a pure-data pack; swap the pet, keep the engine.",
+  "features.f6.title": "Fits anywhere",
+  "features.f6.body": "Script tag, npm, React, Vue, Svelte, Angular, WordPress — one pet, seven ways to move in.",
+  "pet.title": "First to move in: the Bookmark Spirit.",
+  "pet.body": "A paper bookmark, a paperclip on its head, a coral ribbon trailing behind. It is just the first pet, not Pawge itself — the engine can house any little creature."
 }

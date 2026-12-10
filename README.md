@@ -14,12 +14,6 @@
   English · <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
-<p align="center">
-  <img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-EA6B58?style=flat-square" />
-  <img alt="License FSL-1.1-ALv2" src="https://img.shields.io/badge/license-FSL--1.1--ALv2-3C3633?style=flat-square" />
-  <img alt="Runtime 62.24 KB gzip" src="https://img.shields.io/badge/pawge.min.js-62.24_KB_gzip-EA6B58?style=flat-square" />
-  <img alt="Zero Runtime Dependencies" src="https://img.shields.io/badge/dependencies-0_runtime-3C3633?style=flat-square" />
-</p>
 
 <p align="center">
   <a href="https://muquew.github.io/pawge/"><strong>Live Demo</strong></a> ·
@@ -29,6 +23,10 @@
 </p>
 
 > **Demo availability:** The GitHub Pages deployment goes live at [`https://muquew.github.io/pawge/`](https://muquew.github.io/pawge/) in the next milestone; locally you can preview [`apps/site/index.html`](./apps/site/index.html) and [`apps/studio/index.html`](./apps/studio/index.html) immediately after running `npm run build`.
+
+<p align="center">
+  <img alt="Pawge — a pet living on a webpage" src="./assets/social-preview-en.png" width="880" />
+</p>
 
 ---
 
@@ -102,7 +100,7 @@ Need all `<script>` attributes, `Pawge.mount(options)` fields, `PawgeHandle` lif
 - **True DOM Page Perception (`PagePerception`):** Scans semantic headings, images, quotes, code blocks, cards, and buttons into standable platforms with real gravity jumps, edge climbing, and drop-offs — never mutates page layout and never hijacks your scrollbar (`allowScroll: false`).
 - **Privacy & Politeness Discipline (`cover_eyes` & Yielding):** Password fields, payment sections, and CAPTCHA controls register automatically as `restrictedZones`; the pet turns away covering its eyes (`cover_eyes`) on focus, moves aside during normal typing, fades behind open modal dialogs (`yielding_modal`), pauses cleanly when dragged, and settles still under `prefers-reduced-motion: reduce`.
 - **Circadian Rhythm & 2.5D Puppet Physics (`PetPuppetEngine`):** Explores actively during daytime (`06:00–23:00`) and sleeps longer at night (`23:00–06:00`), rendered on a 14-bone 2.5D forward-kinematics rig with Verlet soft-chain physics and additive pet/poke reactions.
-- **Zero Dependencies & Offline-Ready:** `dist/pawge.min.js` is `261.25 KB` minified (`62.24 KB` gzip) with zero runtime dependencies, zero network telemetry, and automatic `.petpack.js` fallback even when opening local HTML via `file://`.
+- **Zero Dependencies & Offline-Ready:** `dist/pawge.min.js` ships with zero runtime dependencies, zero network telemetry, and automatic `.petpack.js` fallback even when opening local HTML via `file://`.
 - **Pure-Data Pet Packs (`*.petpack.json`):** The engine hardcodes zero characters. Any vector SVG or transparent bitmap pet pack plugs straight into the same runtime and passes [`tools/pack/validate.mjs`](./tools/pack/validate.mjs).
 - **Framework Adapters & WordPress:** Thin SSR-safe wrappers sharing the identical `PawgeMountOptions` contract across React, Vue 3, Svelte, Angular, plus a zero-external-request WordPress plugin.
 
@@ -112,7 +110,7 @@ Need all `<script>` attributes, `Pawge.mount(options)` fields, `PawgeHandle` lif
 
 | Target | Package / Entry | Usage | Documentation |
 |---|---|---|---|
-| **HTML `<script>` / CDN** | `dist/pawge.min.js` (`261.25 KB` min / `62.24 KB` gzip) | `<script src=".../pawge.min.js" data-pawge-pet="bookmark" defer></script>` | [GUIDE.md](./docs/GUIDE.md#1-script-tag-auto-mount--attributes) |
+| **HTML `<script>` / CDN** | `dist/pawge.min.js` | `<script src=".../pawge.min.js" data-pawge-pet="bookmark" defer></script>` | [GUIDE.md](./docs/GUIDE.md#1-script-tag-auto-mount--attributes) |
 | **Vanilla JS / TS (npm)** | [`pawge`](./packages/pawge/README.md) | `mount({ pet: bookmark })` (ESM & CJS + `.d.ts`) | [GUIDE.md](./docs/GUIDE.md#2-programmatic-api-pawgemountoptions) |
 | **React (18+)** | [`@pawge/react`](./packages/adapters/react/README.md) | `<PawgePet pet={bookmark} spawn="bottom-right" />` | [packages/adapters/react](./packages/adapters/react/README.md) |
 | **Vue 3** | [`@pawge/vue`](./packages/adapters/vue/README.md) | `<PawgePet :pet="bookmark" spawn="bottom-right" />` | [packages/adapters/vue](./packages/adapters/vue/README.md) |
@@ -126,7 +124,7 @@ Need all `<script>` attributes, `Pawge.mount(options)` fields, `PawgeHandle` lif
 
 A Pawge pet pack is one standalone `*.petpack.json` file pairing SVG/image parts, standard rig pivots, soft-chain tuning, and expressions — see [`PET_PUPPET_SPEC.md`](./docs/PET_PUPPET_SPEC.md) for the schema, 35 built-in poses, and a minimal working example.
 
-> **Important distinction:** **Bookmark Sprite (`bookmark`, `7.66 KB` JSON / `2.18 KB` gzip)** is simply the built-in starter pet shipped in [`pets/bookmark/`](./pets/bookmark/petpack.json), **not** the Pawge brand or identity itself. Pawge's engine and logo represent any web pet living on a page.
+> **Important distinction:** **Bookmark Sprite (`bookmark`)** is simply the built-in starter pet shipped in [`pets/bookmark/`](./pets/bookmark/petpack.json), **not** the Pawge brand or identity itself. Pawge's engine and logo represent any web pet living on a page.
 
 To build your own pet pack:
 1. Start from [`pets/_template/petpack.json`](./pets/_template/petpack.json).

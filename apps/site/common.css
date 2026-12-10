@@ -59,7 +59,7 @@ kbd {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(255, 249, 242, 0.9);
+  background: color-mix(in srgb, var(--paper) 90%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
@@ -300,4 +300,17 @@ kbd {
   .site-footer {
     padding-bottom: 112px;
   }
+}
+
+/* ==================== 深色模式（任务 21） ==================== */
+:root[data-theme="dark"] {
+  --ink: #FFF9F2;
+  --ink-muted: #CFC2B8;
+  --ink-soft: #A99B90;
+  --paper: #211D1B;
+  --cream: #2E2927;
+  --surface: #2A2523;
+  --border: #453C37;
+  --border-strong: #5A4E47;
+  --coral-text: #F0937F;
 }

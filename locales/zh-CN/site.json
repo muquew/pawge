@@ -1,35 +1,29 @@
 {
   "site.meta.title": "Pawge — 让小生物住进网页",
   "site.meta.desc": "纯离线 SVG 网页宠物组件。顺着页面台沿散步，密码输入前自觉转身捂眼。",
-
   "nav.homeAria": "Pawge 首页",
   "nav.top": "首页",
   "nav.safety": "隐私避让",
   "nav.studio": "Studio",
   "lang.switchAria": "切换语言",
-
   "hero.title": "让一只小生物，\n住进你的网页。",
-
   "bar.scanning": "感知页面中…",
-  "bar.statsTpl": "{p} 台沿 · {z} 禁区 · {state}",
+  "bar.statsTpl": "{state}",
   "bar.visShow": "透视台沿",
   "bar.visHide": "收起透视",
   "bar.hop": "跳上台沿",
   "bar.ground": "回地面",
   "bar.loadErr": "请先在根目录运行 npm run build",
-
   "slot.title": "点我互动，或拎起放到页面元素上",
-
-  "state.platformStanding": "停在「{kind}」",
-  "state.climbCrest": "翻上「{kind}」",
-  "state.climbPause": "挂在边缘",
-  "state.climbDown": "爬下「{kind}」",
-  "state.climbUp": "爬上「{kind}」",
-  "state.jump": "跃向台沿",
-  "state.air": "下落中",
-  "state.drag": "被拎起",
-  "state.ground": "地面踱步",
-
+  "state.platformStanding": "它停在{kind}上",
+  "state.climbCrest": "它翻上了{kind}",
+  "state.climbPause": "它挂在边缘晃悠",
+  "state.climbDown": "它爬下{kind}",
+  "state.climbUp": "它爬上{kind}",
+  "state.jump": "它跃向{kind}",
+  "state.air": "它落下来了",
+  "state.drag": "它被拎起来了",
+  "state.ground": "它在地面踱步",
   "kind.heading": "标题",
   "kind.quote": "引文",
   "kind.image": "图片",
@@ -39,10 +33,8 @@
   "kind.nav": "导航",
   "kind.table": "表格",
   "kind.platform": "台沿",
-
   "safety.title": "遇到隐私信息，\n看它转身捂眼。",
   "safety.quote": "“拎起来，放到这里试试。”",
-
   "safety.labelSite": "普通输入",
   "safety.placeholderSite": "任意内容",
   "safety.labelPassword": "密码输入",
@@ -57,7 +49,6 @@
   "safety.statusBadCaptcha": "样本验证码为 P4W6",
   "safety.statusOk": "校验通过",
   "safety.statusCleared": "已清空",
-
   "adapters.tabScript": "Script",
   "adapters.tabNpm": "npm",
   "adapters.tabReact": "React",
@@ -65,10 +56,26 @@
   "adapters.tabSvelte": "Svelte",
   "adapters.tabAngular": "Angular",
   "adapters.tabWordPress": "WordPress",
-
   "copy.btn": "复制",
   "copy.done": "已复制 ✓",
   "copy.fallback": "Ctrl+C",
-
-  "footer.tagline": "FSL-1.1-ALv2 · 离线网页宠物"
+  "footer.tagline": "FSL-1.1-ALv2 · 离线网页宠物",
+  "nav.features": "特性",
+  "theme.toggleAria": "切换深浅色",
+  "features.title": "它把页面，\n当作自己的世界。",
+  "features.lead": "标题是山脊，按钮是台阶，图片是晒太阳的好地方。Pawge 的宠物自己感知页面结构，在上面散步、攀爬、打盹——不用你为它改一行布局。",
+  "features.f1.title": "页面感知",
+  "features.f1.body": "自动识别标题、卡片、按钮、图片等元素作为落脚点，滚动时随行，版面变化时重新找路。",
+  "features.f2.title": "隐私礼貌",
+  "features.f2.body": "密码、支付、验证码输入框前自觉转身捂眼；普通表单前让到一旁，视线避开。",
+  "features.f3.title": "昼夜作息",
+  "features.f3.body": "白天活跃，夜里侧躺睡。跟着访客的本地时间过日子，不在白天没精打采。",
+  "features.f4.title": "纯离线零依赖",
+  "features.f4.body": "无账号、无云服务、无遥测。一行脚本或一个 npm 包，断网也能活。",
+  "features.f5.title": "任意宠物包",
+  "features.f5.body": "外观与内核完全解耦。宠物是一个纯数据包，换一只宠物不用换引擎。",
+  "features.f6.title": "随处接入",
+  "features.f6.body": "脚本标签、npm、React、Vue、Svelte、Angular、WordPress——同一只宠物，七种住法。",
+  "pet.title": "先住进来的，是书签精灵。",
+  "pet.body": "一张纸书签、头上的回形针、拖着的珊瑚色丝带。它只是第一只宠物，不是 Pawge 本身——引擎里可以住任何小生物。"
 }

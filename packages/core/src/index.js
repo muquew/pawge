@@ -21,6 +21,7 @@ export function createPageWorld({
   root = document.body,
   overlayHost = document.body,
   autonomous = true,
+  spawn = 'bottom-right',
   onStateChange = null,
 }) {
   const perception = new PagePerception({ root });
@@ -51,7 +52,8 @@ export function createPageWorld({
     pet,
     petPack,
     perception,
-    autoPatrol: !autonomous,
+    autoPatrol: false,
+    spawn,
     onUserInteract(evt) {
       if (brain) brain.notifyUserInteract(evt.phase, evt.type);
     },
@@ -64,17 +66,16 @@ export function createPageWorld({
   perception.observe();
   walker.start();
 
-  if (autonomous) {
-    brain = new BehaviourBrain({
-      perception,
-      walker,
-      pet,
-      onStateChange() {
-        notifyMerged();
-      },
-    });
-    brain.start();
-  }
+  brain = new BehaviourBrain({
+    perception,
+    walker,
+    pet,
+    autonomy: Boolean(autonomous),
+    onStateChange() {
+      notifyMerged();
+    },
+  });
+  brain.start();
 
   return {
     perception,

@@ -6,6 +6,7 @@
  */
 
 const STYLE_ID = 'pawge-perception-overlay-styles';
+let _activeOverlays = 0;
 
 function ensureStyles() {
   if (document.getElementById(STYLE_ID)) return;
@@ -117,6 +118,7 @@ export class PerceptionOverlay {
     this._syncRaf = 0;
 
     ensureStyles();
+    _activeOverlays += 1;
     this.root = document.createElement('div');
     this.root.className = 'pawge-perception-overlay';
     this.root.setAttribute('data-pawge-ignore', 'true');
@@ -229,9 +231,16 @@ export class PerceptionOverlay {
   }
 
   destroy() {
+    if (this._destroyed) return;
+    this._destroyed = true;
     if (this._syncRaf) cancelAnimationFrame(this._syncRaf);
     if (this._unsub) this._unsub();
     if (this._onScroll) window.removeEventListener('scroll', this._onScroll);
     this.root.remove();
+    _activeOverlays = Math.max(0, _activeOverlays - 1);
+    if (_activeOverlays === 0) {
+      const style = document.getElementById(STYLE_ID);
+      if (style) style.remove();
+    }
   }
 }

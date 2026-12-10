@@ -45,6 +45,7 @@ export class PageWalker {
     onStateChange = null,
     autoPatrol = true,
     onUserInteract = null,
+    spawn = 'bottom-right',
   }) {
     this.slotEl = slotEl;
     this.pet = pet;
@@ -53,6 +54,7 @@ export class PageWalker {
     this.onStateChange = onStateChange;
     this.autoPatrol = Boolean(autoPatrol);
     this.onUserInteract = onUserInteract;
+    this.spawn = spawn ?? 'bottom-right';
 
     this.mode = 'ground'; // 'ground' | 'platform' | 'climb' | 'drag' | 'air' | 'jump'
     this.anchorPlatform = null;
@@ -932,15 +934,62 @@ export class PageWalker {
     return false;
   }
 
+  _resolveSpawn(m) {
+    const sp = this.spawn;
+    const defaultX = m.maxGroundX - Math.min(28, m.maxGroundX * 0.04);
+    const leftX = m.minGroundX + Math.min(28, m.maxGroundX * 0.04);
+    const centerX = clamp(Math.round(m.vw * 0.5), m.minGroundX, m.maxGroundX);
+    let x = defaultX;
+    let y = m.groundY;
+    let facing = -1;
+
+    if (sp === 'bottom-left' || sp === 'left' || (sp && typeof sp === 'object' && sp.side === 'left')) {
+      x = leftX;
+      facing = 1;
+    } else if (sp === 'bottom-center' || sp === 'center' || (sp && typeof sp === 'object' && sp.side === 'center')) {
+      x = centerX;
+      facing = -1;
+    } else if (sp && typeof sp === 'object') {
+      if (typeof sp.x === 'number' && !Number.isNaN(sp.x)) {
+        x = clamp(sp.x, m.minGroundX, m.maxGroundX);
+      }
+      if (typeof sp.y === 'number' && !Number.isNaN(sp.y)) {
+        y = clamp(sp.y, 48, m.groundY);
+      }
+      facing = sp.facing === 1 || sp.facing === -1 ? sp.facing : (x < m.vw * 0.4 ? 1 : -1);
+    }
+
+    if (this.perception && this.perception.isPointBlocked(x, y - 24, 16, 16)) {
+      const candidates = [defaultX, leftX, centerX];
+      const safe = candidates.find((cx) => !this.perception.isPointBlocked(cx, m.groundY - 24, 16, 16));
+      x = safe ?? defaultX;
+      y = m.groundY;
+    }
+    return { x, y, facing };
+  }
+
   start() {
     this._refreshSlotSize();
     const m = this._getMetrics();
-    this.feetX = m.maxGroundX - Math.min(28, m.maxGroundX * 0.04);
-    this.feetY = m.groundY;
-    this.facing = -1;
-    this.pet.setFacing(-1).setPose('stand', { immediate: true }).setSpeed(0).setExpression('neutral');
-    this._renderPosition();
-    this._notifyState();
+    const initPos = this._resolveSpawn(m);
+    this.feetX = initPos.x;
+    this.feetY = initPos.y;
+    this.facing = initPos.facing;
+    if (initPos.y < m.groundY - 8) {
+      this.pet.setFacing(this.facing);
+      if (typeof this.pet.step === 'function') {
+        for (let i = 0; i < 36; i++) this.pet.step(1 / 60);
+      }
+      this._renderPosition();
+      this._enterAir(0, 12);
+    } else {
+      this.pet.setFacing(this.facing).setPose('stand', { immediate: true }).setSpeed(0).setExpression('neutral');
+      if (typeof this.pet.step === 'function') {
+        for (let i = 0; i < 36; i++) this.pet.step(1 / 60);
+      }
+      this._renderPosition();
+      this._notifyState();
+    }
 
     this._unsubPerception = this.perception.onUpdate(() => this._onLayoutUpdate());
 

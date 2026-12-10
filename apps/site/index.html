@@ -233,17 +233,8 @@
     </div>
   </footer>
 
-  <!-- 页面宠物宿主：出生在右下角地面，支持巡逻、拖拽与平台物理 -->
-  <div class="pawge-pet-stage" data-pawge-ignore="true" aria-hidden="true">
-    <div class="pawge-pet-slot" id="pawgePetSlot" title="点我互动，或拎起来放上页面元素">
-      <div class="pawge-pet-actor" id="pawgePetActor"></div>
-    </div>
-  </div>
-
-  <!-- 先运行 `npm run build` 生成 ../../dist/ 产物；同时加载 .petpack.js 作为 file:// 直开回退 -->
-  <script src="../../dist/pet-engine.min.js"></script>
-  <script src="../../dist/pawge-core.min.js"></script>
-  <script src="../../dist/packs/bookmark.petpack.js"></script>
+  <!-- 先运行 `npm run build` 生成 ../../dist/ 产物；通过公开入口 dist/pawge.min.js 挂载页面宠物 -->
+  <script src="../../dist/pawge.min.js"></script>
   <script src="./site.js"></script>
 </body>
 </html>

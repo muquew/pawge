@@ -82,78 +82,63 @@
     });
   }
 
-  /* ==================== 2. 书签精灵入住 + 页面感知模块接入 ==================== */
-  const slot = document.getElementById('pawgePetSlot');
-  const actor = document.getElementById('pawgePetActor');
-  if (!slot || !actor || !window.PetPuppet || !window.PawgeCore) return;
+  /* ==================== 2. 通过对外公开入口 Pawge.mount 挂载书签精灵 ==================== */
+  if (!window.Pawge || typeof window.Pawge.mount !== 'function') return;
 
-  async function resolveBookmarkPack() {
-    if (window.location.protocol !== 'file:') {
-      try {
-        const res = await fetch('../../dist/packs/bookmark.petpack.json');
-        if (res.ok) return await res.json();
-      } catch (_) {}
+  const toggleBtn = document.getElementById('togglePerceptionBtn');
+  const statsEl = document.getElementById('perceptionStats');
+  const climbDownBtn = document.getElementById('climbDownBtn');
+  const walkOffEdgeBtn = document.getElementById('walkOffEdgeBtn');
+  const backGroundBtn = document.getElementById('backGroundBtn');
+
+  let latestSnap = { mode: 'ground', platformLabel: null };
+
+  function describeMode(snap) {
+    if (snap.mode === 'platform') {
+      const prefix = `站在「${snap.platformLabel || '平台'}」上`;
+      return snap.brainState === 'platform_stay' && snap.brainDetail ? `${prefix} · ${snap.brainDetail}` : prefix;
     }
-    return window.__PET_PACKS__ && window.__PET_PACKS__.bookmark;
+    if (snap.mode === 'climb') {
+      if (snap.climbPhase === 'crest') return `翻上「${snap.platformLabel || '平台'}」`;
+      if (snap.climbDir === 0 && snap.climbPhase === 'climb') return '攀爬停顿中';
+      if (snap.climbDir > 0) return `沿「${snap.platformLabel || '平台'}」侧边向下攀爬`;
+      return `沿「${snap.platformLabel || '平台'}」侧边向上攀爬`;
+    }
+    if (snap.mode === 'jump') return '跳跃腾空中';
+    if (snap.mode === 'air') return '重力下落中';
+    if (snap.mode === 'drag') return '被拎起';
+    if (snap.brainDetail) return snap.brainDetail;
+    return '地面巡逻';
   }
 
-  resolveBookmarkPack().then((pack) => {
-    if (!pack) return;
-    mountSiteWorld(pack);
+  function refreshStatusText(world) {
+    const pCount = world ? world.perception.platforms.length : 0;
+    const zCount = world ? world.perception.restrictedZones.length : 0;
+    if (statsEl) {
+      statsEl.textContent = `${pCount} 平台 · ${zCount} 禁区 · ${describeMode(latestSnap)}`;
+    }
+    const onPlatform = latestSnap.mode === 'platform';
+    if (climbDownBtn) climbDownBtn.disabled = !onPlatform;
+    if (walkOffEdgeBtn) walkOffEdgeBtn.disabled = !onPlatform;
+    if (backGroundBtn) backGroundBtn.disabled = latestSnap.mode === 'ground';
+  }
+
+  const handle = window.Pawge.mount({
+    pet: '../../dist/packs/bookmark.petpack.json',
+    autonomy: true,
+    spawn: 'bottom-right',
+    onStateChange(snap) {
+      latestSnap = snap;
+      if (handle.world) refreshStatusText(handle.world);
+    },
   });
 
-  function mountSiteWorld(pack) {
-    const pet = window.PetPuppet.createPetPuppet(actor, pack);
-    const toggleBtn = document.getElementById('togglePerceptionBtn');
-    const statsEl = document.getElementById('perceptionStats');
-    const climbDownBtn = document.getElementById('climbDownBtn');
-    const walkOffEdgeBtn = document.getElementById('walkOffEdgeBtn');
-    const backGroundBtn = document.getElementById('backGroundBtn');
+  handle.ready.then(() => {
+    const world = handle.world;
+    if (!world || handle.destroyed) return;
 
-    let latestSnap = { mode: 'ground', platformLabel: null };
-
-    const world = window.PawgeCore.createPageWorld({
-      slotEl: slot,
-      pet,
-      petPack: pack,
-      onStateChange(snap) {
-        latestSnap = snap;
-        refreshStatusText();
-      },
-    });
-
-    function describeMode(snap) {
-      if (snap.mode === 'platform') {
-        const prefix = `站在「${snap.platformLabel || '平台'}」上`;
-        return snap.brainState === 'platform_stay' && snap.brainDetail ? `${prefix} · ${snap.brainDetail}` : prefix;
-      }
-      if (snap.mode === 'climb') {
-        if (snap.climbPhase === 'crest') return `翻上「${snap.platformLabel || '平台'}」`;
-        if (snap.climbDir === 0 && snap.climbPhase === 'climb') return '攀爬停顿中';
-        if (snap.climbDir > 0) return `沿「${snap.platformLabel || '平台'}」侧边向下攀爬`;
-        return `沿「${snap.platformLabel || '平台'}」侧边向上攀爬`;
-      }
-      if (snap.mode === 'jump') return '跳跃腾空中';
-      if (snap.mode === 'air') return '重力下落中';
-      if (snap.mode === 'drag') return '被拎起';
-      if (snap.brainDetail) return snap.brainDetail;
-      return '地面巡逻';
-    }
-
-    function refreshStatusText() {
-      const pCount = world.perception.platforms.length;
-      const zCount = world.perception.restrictedZones.length;
-      if (statsEl) {
-        statsEl.textContent = `${pCount} 平台 · ${zCount} 禁区 · ${describeMode(latestSnap)}`;
-      }
-      const onPlatform = latestSnap.mode === 'platform';
-      if (climbDownBtn) climbDownBtn.disabled = !onPlatform;
-      if (walkOffEdgeBtn) walkOffEdgeBtn.disabled = !onPlatform;
-      if (backGroundBtn) backGroundBtn.disabled = latestSnap.mode === 'ground';
-    }
-
-    world.perception.onUpdate(refreshStatusText);
-    refreshStatusText();
+    world.perception.onUpdate(() => refreshStatusText(world));
+    refreshStatusText(world);
 
     if (toggleBtn) {
       toggleBtn.addEventListener('click', () => {
@@ -187,5 +172,8 @@
 
     // 便于无头调试台或自动化验证直接检查页面感知世界状态（仅只读/控制转发）
     window.__PAWGE_SITE_WORLD__ = world;
-  }
+    window.__PAWGE_SITE_HANDLE__ = handle;
+  }).catch(() => {
+    if (statsEl) statsEl.textContent = '宠物包加载失败，请确认已运行 npm run build';
+  });
 })();

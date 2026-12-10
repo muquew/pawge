@@ -547,12 +547,13 @@ export class PagePerception {
   /**
    * 自由落体时检测从 prevVpY -> nextVpY 是否穿过某个可站立平台顶部台沿
    */
-  findLandingPlatform(vpX, prevVpY, nextVpY, margin = 6) {
+  findLandingPlatform(vpX, prevVpY, nextVpY, margin = 6, excludeId = null) {
     if (nextVpY < prevVpY) return null;
     let best = null;
     let bestTop = Infinity;
 
     for (const p of this.platforms) {
+      if (excludeId && p.id === excludeId) continue;
       const r = this.getViewportRect(p);
       if (vpX < r.left - margin || vpX > r.right + margin) continue;
       if (prevVpY <= r.top + 8 && nextVpY >= r.top - 2) {

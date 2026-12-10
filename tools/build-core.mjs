@@ -15,6 +15,7 @@ const rootDir = path.resolve(__dirname, '..');
 const coreFiles = [
   'packages/core/src/perception.js',
   'packages/core/src/walker.js',
+  'packages/core/src/brain.js',
   'packages/core/src/overlay.js',
   'packages/core/src/index.js',
 ];
@@ -53,6 +54,7 @@ ${chunks.join('\n')}
     PagePerception,
     scanPage,
     PageWalker,
+    BehaviourBrain,
     PerceptionOverlay,
     createPageWorld,
   };

@@ -122,10 +122,14 @@
     });
 
     function describeMode(snap) {
-      if (snap.mode === 'platform') return `站在「${snap.platformLabel || '平台'}」上`;
+      if (snap.mode === 'platform') {
+        const prefix = `站在「${snap.platformLabel || '平台'}」上`;
+        return snap.brainState === 'platform_stay' && snap.brainDetail ? `${prefix} · ${snap.brainDetail}` : prefix;
+      }
       if (snap.mode === 'jump') return '跳跃腾空中';
       if (snap.mode === 'air') return '重力下落中';
       if (snap.mode === 'drag') return '被拎起';
+      if (snap.brainDetail) return snap.brainDetail;
       return '地面巡逻';
     }
 
@@ -153,6 +157,9 @@
     document.querySelectorAll('[data-guide]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const action = btn.dataset.guide;
+        if (world.brain) {
+          world.brain.notifyManualCommand(btn.textContent.trim() || action);
+        }
         if (action === 'low') {
           world.walker.hopNearestLowPlatform();
         } else if (action === 'edge') {

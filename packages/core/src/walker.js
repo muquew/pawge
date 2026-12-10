@@ -37,12 +37,22 @@ function samplePointDark(vpX, vpY, ignoreEl) {
 }
 
 export class PageWalker {
-  constructor({ slotEl, pet, petPack, perception, onStateChange = null }) {
+  constructor({
+    slotEl,
+    pet,
+    petPack,
+    perception,
+    onStateChange = null,
+    autoPatrol = true,
+    onUserInteract = null,
+  }) {
     this.slotEl = slotEl;
     this.pet = pet;
     this.petPack = petPack;
     this.perception = perception;
     this.onStateChange = onStateChange;
+    this.autoPatrol = Boolean(autoPatrol);
+    this.onUserInteract = onUserInteract;
 
     this.mode = 'ground'; // 'ground' | 'platform' | 'drag' | 'air' | 'jump'
     this.anchorPlatform = null;
@@ -58,6 +68,8 @@ export class PageWalker {
     this._vy = 0;
     this._vx = 0;
     this._ignorePlatformsDuringFall = false;
+    this._ignorePlatformId = null;
+    this._walkTarget = null; // { type: 'ground' | 'platform', target: number, speed: number }
     this._slotW = 116;
     this._slotH = 116;
     this._reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -110,6 +122,58 @@ export class PageWalker {
       maxGroundX: Math.max(40, vw - 36),
       groundY: vh - Math.max(2, slotH - feetYInSlot),
     };
+  }
+
+  getMetrics() {
+    return this._getMetrics();
+  }
+
+  setAutoPatrol(enabled) {
+    this.autoPatrol = Boolean(enabled);
+  }
+
+  isBusy() {
+    return (
+      this.mode === 'drag' ||
+      this.mode === 'air' ||
+      this.mode === 'jump' ||
+      Boolean(this._approach) ||
+      this.walkingOffEdge ||
+      Boolean(this._scrollWaitTimer)
+    );
+  }
+
+  cancelWalk() {
+    this._walkTarget = null;
+  }
+
+  walkToGroundX(targetX, speed = 38) {
+    if (this.mode !== 'ground' || this.isBusy()) return false;
+    const m = this._getMetrics();
+    const goal = clamp(targetX, m.minGroundX, m.maxGroundX);
+    if (Math.abs(goal - this.feetX) <= 6) {
+      this._walkTarget = null;
+      this.pet.setSpeed(0).setPose('stand');
+      return true;
+    }
+    this.facing = goal >= this.feetX ? 1 : -1;
+    this._walkTarget = { type: 'ground', target: goal, speed };
+    this.pet.setFacing(this.facing).setPose('stand').setSpeed(speed);
+    return true;
+  }
+
+  walkOnPlatformTo(offsetX, speed = 28) {
+    if (this.mode !== 'platform' || !this.anchorPlatform || this.isBusy()) return false;
+    const goal = clamp(offsetX, this.anchorPlatform.standMinOffset, this.anchorPlatform.standMaxOffset);
+    if (Math.abs(goal - this.platformOffsetX) <= 5) {
+      this._walkTarget = null;
+      this.pet.setSpeed(0).setPose('stand');
+      return true;
+    }
+    this.facing = goal >= this.platformOffsetX ? 1 : -1;
+    this._walkTarget = { type: 'platform', target: goal, speed };
+    this.pet.setFacing(this.facing).setPose('stand').setSpeed(speed);
+    return true;
   }
 
   _notifyState() {
@@ -174,13 +238,14 @@ export class PageWalker {
     return true;
   }
 
-  _enterAir(vx = 0, vy = 0, ignorePlatforms = false) {
+  _enterAir(vx = 0, vy = 0, ignorePlatforms = false, ignorePlatformId = null) {
     this.mode = 'air';
     this.anchorPlatform = null;
     this.walkingOffEdge = false;
     this._approach = null;
     this._jump = null;
     this._ignorePlatformsDuringFall = Boolean(ignorePlatforms);
+    this._ignorePlatformId = ignorePlatformId || null;
     this._vx = vx;
     this._vy = vy;
     this.pet.setSpeed(0).setPose('fall');
@@ -292,12 +357,14 @@ export class PageWalker {
   /**
    * 从地面/当前位置跳到指定平台（如视口外则先平滑滚动到位再起跳）
    */
-  goToPlatform(target) {
+  goToPlatform(target, opts = {}) {
     const plat = this._resolvePlatformArg(target);
     if (!plat) return false;
 
+    const allowScroll = opts.allowScroll !== false;
     this._approach = null;
     this._jump = null;
+    this._walkTarget = null;
     this.walkingOffEdge = false;
     if (this._scrollWaitTimer) {
       clearTimeout(this._scrollWaitTimer);
@@ -307,16 +374,20 @@ export class PageWalker {
     const r = this.perception.getViewportRect(plat, true);
     const vh = window.innerHeight || 820;
 
-    // 确保落地台沿处在一个舒服、完全可见的视口窗口内（便于直接观察起跳与站立效果）
+    // 确保落地台沿处在一个舒服、完全可见的视口窗口内（自主决策时 allowScroll=false 不强行抢滚动条）
     if (r.top < 110 || r.top > vh - 56) {
-      const targetTopInVp = Math.round(vh * 0.48);
-      const scrollTargetY = Math.max(0, plat.docTop - targetTopInVp);
-      window.scrollTo({ top: scrollTargetY, behavior: 'smooth' });
-      this._scrollWaitTimer = setTimeout(() => {
-        this._scrollWaitTimer = null;
-        this._startApproachOrJump(this.perception.getPlatformByEl(plat.el) || plat);
-      }, 320);
-      return true;
+      if (!allowScroll) {
+        if (r.top < 72 || r.top > vh - 40) return false;
+      } else {
+        const targetTopInVp = Math.round(vh * 0.48);
+        const scrollTargetY = Math.max(0, plat.docTop - targetTopInVp);
+        window.scrollTo({ top: scrollTargetY, behavior: 'smooth' });
+        this._scrollWaitTimer = setTimeout(() => {
+          this._scrollWaitTimer = null;
+          this._startApproachOrJump(this.perception.getPlatformByEl(plat.el) || plat);
+        }, 320);
+        return true;
+      }
     }
 
     this._startApproachOrJump(plat);
@@ -434,14 +505,14 @@ export class PageWalker {
   /**
    * 在当前平台上主动向前走到边缘外，触发重力坠落与自然落地
    */
-  walkOffEdge() {
+  walkOffEdge(preferredDir = null) {
     if (this.mode !== 'platform' || !this.anchorPlatform) return false;
     const r = this.perception.getViewportRect(this.anchorPlatform, true);
     const m = this._getMetrics();
-    // 优先往屏幕内部更开阔、不会贴着视口外边的一侧走下去
+    // 优先往指定方向或屏幕内部更开阔、不会贴着视口外边的一侧走下去
     const roomRight = m.vw - r.right;
     const roomLeft = r.left;
-    let dir = this.facing;
+    let dir = preferredDir === 1 || preferredDir === -1 ? preferredDir : this.facing;
     if (dir > 0 && roomRight < 52 && roomLeft >= 52) dir = -1;
     if (dir < 0 && roomLeft < 52 && roomRight >= 52) dir = 1;
 
@@ -449,6 +520,7 @@ export class PageWalker {
     this.walkingOffEdge = true;
     this.walkOffDir = dir;
     this._approach = null;
+    this._walkTarget = null;
     this.pet.setFacing(dir).setPose('stand').setSpeed(46).setExpression('neutral');
     this._notifyState();
     return true;
@@ -518,6 +590,7 @@ export class PageWalker {
       this.anchorPlatform = null;
       this.walkingOffEdge = false;
       this._ignorePlatformsDuringFall = false;
+      this._walkTarget = null;
       this._approach = null;
       this._jump = null;
       this._dragMoved = false;
@@ -533,6 +606,9 @@ export class PageWalker {
       this._dragStartFeet = { x: this.feetX, y: this.feetY };
       this._lastDragMouse = { x: e.clientX, y: e.clientY, t: performance.now() };
       this.pet.setSpeed(0).setPose('drag');
+      if (typeof this.onUserInteract === 'function') {
+        try { this.onUserInteract({ phase: 'start', type: 'drag' }); } catch (_) {}
+      }
       this._notifyState();
     };
 
@@ -556,6 +632,9 @@ export class PageWalker {
         this.pet.triggerInteract(this._downZone === 'head' ? 'pet' : 'poke');
         this._idleMode = 'stand';
         this._modeTimer = 2.6;
+        if (typeof this.onUserInteract === 'function') {
+          try { this.onUserInteract({ phase: 'end', type: 'click' }); } catch (_) {}
+        }
         this._notifyState();
         return;
       }
@@ -564,6 +643,9 @@ export class PageWalker {
         this._enterAir(clamp(this._dragVx * 0.22, -320, 320), Math.max(0, this._dragVy * 0.18));
       } else {
         this._landOnGround(180);
+      }
+      if (typeof this.onUserInteract === 'function') {
+        try { this.onUserInteract({ phase: 'end', type: 'drag' }); } catch (_) {}
       }
     };
 
@@ -585,7 +667,7 @@ export class PageWalker {
 
     const scheduleBlink = () => {
       this._blinkTimer = setTimeout(() => {
-        if (this.mode !== 'drag' && this.mode !== 'air' && this.mode !== 'jump') {
+        if (this.mode !== 'drag' && this.mode !== 'air' && this.mode !== 'jump' && !this.pet.getTelemetry().eyesSuppressed) {
           if (Math.random() < 0.2) this.pet.triggerDoubleBlink();
           else this.pet.triggerBlink();
         }
@@ -648,8 +730,9 @@ export class PageWalker {
       this._vx *= Math.pow(0.28, dt);
 
       if (this._vy > 0 && !this._ignorePlatformsDuringFall) {
-        const hit = this.perception.findLandingPlatform(this.feetX, prevY, nextY);
+        const hit = this.perception.findLandingPlatform(this.feetX, prevY, nextY, 6, this._ignorePlatformId);
         if (hit) {
+          this._ignorePlatformId = null;
           this._landOnPlatform(hit.platform, hit.rect, this.feetX, this._vy);
           return;
         }
@@ -657,6 +740,7 @@ export class PageWalker {
 
       if (nextY >= m.groundY) {
         this._ignorePlatformsDuringFall = false;
+        this._ignorePlatformId = null;
         this._landOnGround(this._vy);
         return;
       }
@@ -705,14 +789,39 @@ export class PageWalker {
         this.feetY = rect.top;
         this._renderPosition();
 
-        // 双脚完全走出平台左/右边缘后立即断开支撑进入自由落体
-        if (this.platformOffsetX < -6 || this.platformOffsetX > rect.width + 6) {
-          this._enterAir(this.walkOffDir * 72, 18);
+        // 双脚完全走出平台左/右边缘后立即断开支撑进入自由落体（排除刚走出的同一平台防挂边）
+        if (this.platformOffsetX < -8 || this.platformOffsetX > rect.width + 8) {
+          const leftId = this.anchorPlatform ? this.anchorPlatform.id : null;
+          this._enterAir(this.walkOffDir * 95, 22, false, leftId);
         }
         return;
       }
 
-      if (!this._reducedMotion) {
+      if (this._walkTarget && this._walkTarget.type === 'platform') {
+        const wt = this._walkTarget;
+        const diff = wt.target - this.platformOffsetX;
+        if (Math.abs(diff) <= 4) {
+          this.platformOffsetX = wt.target;
+          this._walkTarget = null;
+          this.pet.setSpeed(0).setPose('stand');
+        } else {
+          this.facing = diff >= 0 ? 1 : -1;
+          this.pet.setFacing(this.facing).setPose('stand').setSpeed(wt.speed);
+          const step = this.facing * wt.speed * 1.6 * dt;
+          if (Math.abs(step) >= Math.abs(diff)) {
+            this.platformOffsetX = wt.target;
+            this._walkTarget = null;
+            this.pet.setSpeed(0).setPose('stand');
+          } else {
+            this.platformOffsetX += step;
+          }
+        }
+        this._syncFromAnchorPlatform();
+        this._renderPosition();
+        return;
+      }
+
+      if (!this._reducedMotion && this.autoPatrol) {
         this._modeTimer -= dt;
         if (this._modeTimer <= 0) {
           if (this._idleMode === 'walk') {
@@ -757,9 +866,32 @@ export class PageWalker {
       return;
     }
 
-    // 地面巡逻（维持右下角原生待机+巡逻行为）
+    // 地面行走目标或常规地面巡逻
     this.feetY = m.groundY;
-    if (!this._reducedMotion) {
+    if (this._walkTarget && this._walkTarget.type === 'ground') {
+      const wt = this._walkTarget;
+      const diff = wt.target - this.feetX;
+      if (Math.abs(diff) <= 5) {
+        this.feetX = wt.target;
+        this._walkTarget = null;
+        this.pet.setSpeed(0).setPose('stand');
+      } else {
+        this.facing = diff >= 0 ? 1 : -1;
+        this.pet.setFacing(this.facing).setPose('stand').setSpeed(wt.speed);
+        const step = this.facing * wt.speed * 1.65 * dt;
+        if (Math.abs(step) >= Math.abs(diff)) {
+          this.feetX = wt.target;
+          this._walkTarget = null;
+          this.pet.setSpeed(0).setPose('stand');
+        } else {
+          this.feetX += step;
+        }
+      }
+      this._renderPosition();
+      return;
+    }
+
+    if (!this._reducedMotion && this.autoPatrol) {
       const rightZoneMin = Math.max(m.minGroundX, m.maxGroundX - Math.min(340, m.maxGroundX * 0.45));
       this._modeTimer -= dt;
       if (this._modeTimer <= 0) {

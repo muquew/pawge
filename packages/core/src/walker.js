@@ -95,6 +95,19 @@ export class PageWalker {
     this._dragVx = 0;
     this._dragVy = 0;
 
+    // 点击 / 连点 / 落地缓冲 / 边缘回收状态
+    this._clickTimes = [];
+    this._clickDizzyUntil = 0;
+    this._clickResetTimer = null;
+    this._clickHop = null;
+    this._landLockUntil = 0;
+    this._edgeRecoverTimer = null;
+    this._preDragMode = 'ground';
+    this._preDragPlatform = null;
+    this._preDragPlatOffset = 0;
+    this._dragPeakVx = 0;
+    this._dragPeakVy = 0;
+
     this._raf = 0;
     this._lastTs = performance.now();
     this._blinkTimer = 0;
@@ -115,6 +128,9 @@ export class PageWalker {
     const feetYInSlot = slotH * ((vb.originY ?? vb.height * 0.86) / vb.height);
     const vw = window.innerWidth || 1280;
     const vh = window.innerHeight || 820;
+    const safeMarginX = Math.min(Math.max(44, Math.round(slotW * 0.38)), Math.max(24, Math.round(vw * 0.14)));
+    const dragMinY = Math.max(96, Math.round(slotH * 0.84));
+    const airMinY = Math.max(84, Math.round(slotH * 0.72));
     return {
       slotW,
       slotH,
@@ -122,8 +138,12 @@ export class PageWalker {
       feetYInSlot,
       vw,
       vh,
-      minGroundX: 28,
-      maxGroundX: Math.max(40, vw - 36),
+      minGroundX: safeMarginX,
+      maxGroundX: Math.max(safeMarginX + 16, vw - safeMarginX),
+      dragMinX: safeMarginX,
+      dragMaxX: Math.max(safeMarginX + 16, vw - safeMarginX),
+      dragMinY,
+      airMinY,
       groundY: vh - Math.max(2, slotH - feetYInSlot),
     };
   }
@@ -136,6 +156,10 @@ export class PageWalker {
     this.autoPatrol = Boolean(enabled);
   }
 
+  isLanding() {
+    return performance.now() < this._landLockUntil;
+  }
+
   isBusy() {
     return (
       this.mode === 'drag' ||
@@ -143,6 +167,9 @@ export class PageWalker {
       this.mode === 'jump' ||
       this.mode === 'climb' ||
       Boolean(this._approach) ||
+      Boolean(this._clickHop) ||
+      this.isLanding() ||
+      performance.now() < this._clickDizzyUntil ||
       this.walkingOffEdge ||
       Boolean(this._scrollWaitTimer)
     );
@@ -353,6 +380,34 @@ export class PageWalker {
     this._syncBackdrop();
   }
 
+  _clampDragBounds(m = this._getMetrics()) {
+    const vb = this.petPack?.viewBox || { width: 260, height: 260 };
+    const sx = m.slotW / (vb.width || 260);
+    const sy = m.slotH / (vb.height || 260);
+    const rp = this.pet.currentPose?.root || { x: 0, y: 0, rot: 0 };
+    const ribbonSide = this.petPack?.rig?.ribbonSide ?? 1;
+    const smoothFacing = this.pet.facingSpring?.value ?? this.facing;
+    const visualFacing = ribbonSide > 0 ? -smoothFacing : smoothFacing;
+    const flipSign = visualFacing < 0 ? -1 : 1;
+
+    const rootXpx = (rp.x || 0) * sx;
+    const rotRad = (((rp.rot || 0) * Math.PI) / 180) * flipSign;
+    const headSinPx = 148 * Math.sin(rotRad) * sx;
+    const halfBodyPx = Math.max(30, m.slotW * 0.28);
+
+    // 悬吊摆动时 root.x 与旋转角会把身体推向摆动侧，按实际视口投影动态扩边防止头部或手臂剪出画框外
+    const leftReach = Math.max(m.dragMinX, Math.max(-rootXpx, -(rootXpx + headSinPx)) + halfBodyPx);
+    const rightReach = Math.max(m.dragMinX, Math.max(rootXpx, rootXpx + headSinPx) + halfBodyPx);
+    const topReach = Math.max(m.dragMinY, (-(rp.y || 0) + 152 * Math.abs(Math.cos(rotRad))) * sy + 18);
+
+    const minX = Math.min(leftReach, m.vw * 0.45);
+    const maxX = Math.max(minX + 8, m.vw - Math.min(rightReach, m.vw * 0.45));
+    const minY = Math.min(topReach, m.groundY - 8);
+
+    this.feetX = clamp(this.feetX, minX, maxX);
+    this.feetY = clamp(this.feetY, minY, m.groundY);
+  }
+
   _syncFromAnchorPlatform() {
     if (this.mode !== 'platform' || !this.anchorPlatform) return false;
     const rect = this.perception.getViewportRect(this.anchorPlatform, true);
@@ -385,47 +440,57 @@ export class PageWalker {
   }
 
   _landOnPlatform(platform, rect, landingVpX, vy = 280) {
-    const clampedX = clamp(
-      landingVpX,
-      rect.left + platform.standMinOffset,
-      rect.left + platform.standMaxOffset
-    );
+    const m = this._getMetrics();
+    const minOff = rect.left + platform.standMinOffset;
+    const maxOff = rect.left + platform.standMaxOffset;
+    const clampedMin = Math.max(minOff, m.minGroundX);
+    const clampedMax = Math.min(maxOff, m.maxGroundX);
+    const clampedX = clampedMin <= clampedMax
+      ? clamp(landingVpX, clampedMin, clampedMax)
+      : clamp(clamp(landingVpX, minOff, maxOff), m.minGroundX, m.maxGroundX);
+
     this.mode = 'platform';
     this.anchorPlatform = platform;
-    this.platformOffsetX = clampedX - rect.left;
+    this.platformOffsetX = clamp(clampedX - rect.left, platform.standMinOffset, platform.standMaxOffset);
     this.platformRatio = rect.width > 0 ? this.platformOffsetX / rect.width : 0.5;
     this.walkingOffEdge = false;
     this._approach = null;
     this._jump = null;
     this._climb = null;
     this._pendingClimb = null;
+    this._clickHop = null;
     this._vx = 0;
     this._vy = 0;
-    this.feetX = clampedX;
+    this.feetX = rect.left + this.platformOffsetX;
     this.feetY = rect.top;
 
-    const impact = clamp(Math.round(vy / 9.5), 24, 96);
+    const impact = clamp(Math.round(Math.max(vy, Math.abs(this._vx) * 0.45) / 7.5), 40, 98);
+    this._landLockUntil = performance.now() + Math.round(lerp(430, 680, (impact - 40) / 58));
     this.pet.setVelocity(0, 0).setSpeed(0).triggerLand(impact).setExpression('neutral');
     this._idleMode = 'stand';
     this._modeTimer = 2.2;
     this._renderPosition();
     this._notifyState();
+    this._scheduleEdgeVisibilityRecovery();
   }
 
   _landOnGround(vy = 280) {
     const m = this._getMetrics();
+    const effVx = Math.abs(this._vx);
     this.mode = 'ground';
     this.anchorPlatform = null;
     this.walkingOffEdge = false;
     this._approach = null;
     this._jump = null;
     this._climb = null;
+    this._clickHop = null;
     this._vx = 0;
     this._vy = 0;
     this.feetX = clamp(this.feetX, m.minGroundX, m.maxGroundX);
     this.feetY = m.groundY;
 
-    const impact = clamp(Math.round(vy / 9.5), 24, 96);
+    const impact = clamp(Math.round(Math.max(vy, effVx * 0.55) / 7.5), 42, 98);
+    this._landLockUntil = performance.now() + Math.round(lerp(450, 700, (impact - 42) / 56));
     this.pet.setVelocity(0, 0).setSpeed(0).triggerLand(impact).setExpression('neutral');
     this._idleMode = 'stand';
     this._modeTimer = 2.4;
@@ -436,7 +501,45 @@ export class PageWalker {
       const pending = this._pendingClimb;
       this._pendingClimb = null;
       this.climbToPlatform(pending.plat, pending.opts);
+    } else {
+      this._scheduleEdgeVisibilityRecovery();
     }
+  }
+
+  _scheduleEdgeVisibilityRecovery() {
+    if (this._edgeRecoverTimer) {
+      clearTimeout(this._edgeRecoverTimer);
+      this._edgeRecoverTimer = null;
+    }
+    const m = this._getMetrics();
+    const curMin = m.minGroundX + 8;
+    const curMax = m.maxGroundX - 8;
+    if (this.feetX >= curMin && this.feetX <= curMax) return;
+
+    const waitMs = Math.max(460, this._landLockUntil - performance.now() + 40);
+    this._edgeRecoverTimer = setTimeout(() => {
+      this._edgeRecoverTimer = null;
+      if (this.mode === 'drag' || this.isBusy()) return;
+      const nm = this._getMetrics();
+      if (this.mode === 'ground') {
+        const target = clamp(this.feetX, nm.minGroundX + 16, nm.maxGroundX - 16);
+        if (Math.abs(target - this.feetX) > 6) this.walkToGroundX(target, 42);
+      } else if (this.mode === 'platform' && this.anchorPlatform) {
+        const rect = this.perception.getViewportRect(this.anchorPlatform, true);
+        if (rect && (this.feetX < nm.minGroundX + 4 || this.feetX > nm.maxGroundX - 4)) {
+          const safeOffset = clamp(
+            clamp(this.feetX, nm.minGroundX + 14, nm.maxGroundX - 14) - rect.left,
+            this.anchorPlatform.standMinOffset,
+            this.anchorPlatform.standMaxOffset
+          );
+          if (Math.abs(safeOffset - this.platformOffsetX) > 6) {
+            this.walkOnPlatformTo(safeOffset, 32);
+          } else {
+            this.returnToGround(false);
+          }
+        }
+      }
+    }, waitMs);
   }
 
   _onLayoutUpdate() {
@@ -1028,8 +1131,12 @@ export class PageWalker {
         const dt = Math.max(0.008, (now - this._lastDragMouse.t) / 1000);
         const rvx = (e.clientX - this._lastDragMouse.x) / dt;
         const rvy = (e.clientY - this._lastDragMouse.y) / dt;
-        this._dragVx = this._dragVx * 0.65 + rvx * 0.35;
-        this._dragVy = this._dragVy * 0.65 + rvy * 0.35;
+        this._dragVx = this._dragVx * 0.6 + rvx * 0.4;
+        this._dragVy = this._dragVy * 0.6 + rvy * 0.4;
+        if (Math.abs(this._dragVx) >= Math.abs(this._dragPeakVx)) this._dragPeakVx = this._dragVx;
+        else this._dragPeakVx *= 0.88;
+        if (Math.abs(this._dragVy) >= Math.abs(this._dragPeakVy)) this._dragPeakVy = this._dragVy;
+        else this._dragPeakVy *= 0.88;
         this._lastDragMouse = { x: e.clientX, y: e.clientY, t: now };
         this.pet.setVelocity(this._dragVx, this._dragVy);
 
@@ -1038,8 +1145,9 @@ export class PageWalker {
         if (Math.hypot(dx, dy) > 5) this._dragMoved = true;
 
         const curM = this._getMetrics();
-        this.feetX = clamp(this._dragStartFeet.x + dx, 22, curM.vw - 22);
-        this.feetY = clamp(this._dragStartFeet.y + dy, 48, curM.groundY);
+        this.feetX = this._dragStartFeet.x + dx;
+        this.feetY = this._dragStartFeet.y + dy;
+        this._clampDragBounds(curM);
         this._renderPosition();
         return;
       }
@@ -1058,6 +1166,20 @@ export class PageWalker {
       this._wasSleepingBeforeDrag = Boolean(
         curState && (curState.pose === 'sleep' || curState.pose === 'sleep_enter')
       );
+      this._preDragMode = this.mode;
+      this._preDragPlatform = this.anchorPlatform;
+      this._preDragPlatOffset = this.platformOffsetX;
+      this._clickHop = null;
+      this._landLockUntil = 0;
+      if (this._edgeRecoverTimer) {
+        clearTimeout(this._edgeRecoverTimer);
+        this._edgeRecoverTimer = null;
+      }
+      if (this._clickResetTimer) {
+        clearTimeout(this._clickResetTimer);
+        this._clickResetTimer = null;
+      }
+
       this.mode = 'drag';
       this.anchorPlatform = null;
       this.walkingOffEdge = false;
@@ -1070,6 +1192,8 @@ export class PageWalker {
       this._dragMoved = false;
       this._dragVx = 0;
       this._dragVy = 0;
+      this._dragPeakVx = 0;
+      this._dragPeakVy = 0;
 
       const rect = this.slotEl.getBoundingClientRect();
       this._downZone = (e.clientY - rect.top) < rect.height * 0.42 ? 'head' : 'body';
@@ -1091,26 +1215,85 @@ export class PageWalker {
       this.slotEl.classList.remove('dragging');
       this.pet.setVelocity(0, 0);
       const curM = this._getMetrics();
+      const now = performance.now();
 
       if (!this._dragMoved) {
-        // 原地点击互动：尽量落回最近的表面/地面
+        // 原地点击互动：先稳妥恢复点击前所在的台面或地面，绝不因点击掉下平台
         const wasSleeping = Boolean(this._wasSleepingBeforeDrag);
         this._wasSleepingBeforeDrag = false;
-        const underPlat = this.perception.findLandingPlatform(this.feetX, this.feetY - 12, this.feetY + 14);
-        if (underPlat) {
-          this._landOnPlatform(underPlat.platform, underPlat.rect, this.feetX, 120);
+        const prePlat = this._preDragMode === 'platform' && this._preDragPlatform
+          ? (this.perception.getPlatformByEl(this._preDragPlatform.el) || this._preDragPlatform)
+          : null;
+        const preRect = prePlat ? this.perception.getViewportRect(prePlat, true) : null;
+        if (prePlat && preRect && preRect.width >= 28) {
+          this.mode = 'platform';
+          this.anchorPlatform = prePlat;
+          this.platformOffsetX = clamp(this._preDragPlatOffset, prePlat.standMinOffset, prePlat.standMaxOffset);
+          this._syncFromAnchorPlatform();
         } else {
-          this.mode = 'ground';
-          this.feetY = curM.groundY;
-          this._renderPosition();
+          const underPlat = this.perception.findLandingPlatform(this.feetX, this.feetY - 14, this.feetY + 18);
+          if (underPlat) {
+            this.mode = 'platform';
+            this.anchorPlatform = underPlat.platform;
+            this.platformOffsetX = clamp(this.feetX - underPlat.rect.left, underPlat.platform.standMinOffset, underPlat.platform.standMaxOffset);
+            this._syncFromAnchorPlatform();
+          } else {
+            this.mode = 'ground';
+            this.anchorPlatform = null;
+            this.feetX = clamp(this.feetX, curM.minGroundX, curM.maxGroundX);
+            this.feetY = curM.groundY;
+          }
         }
+        this._renderPosition();
+
         if (wasSleeping) {
+          this._clickTimes = [];
+          this._clickDizzyUntil = 0;
           this.pet.setSpeed(0).setExpression('surprised');
           if (typeof this.pet.wake === 'function') this.pet.wake();
           this.pet.triggerInteract('poke');
         } else {
-          this.pet.setPose('stand').setSpeed(0).setExpression('happy');
-          this.pet.triggerInteract(this._downZone === 'head' ? 'pet' : 'poke');
+          this._clickTimes = this._clickTimes.filter((t) => now - t <= 2200);
+          this._clickTimes.push(now);
+
+          if (now < this._clickDizzyUntil) {
+            // 已处于连点上限晕眩恢复期：仅微幅互动提示并续期恢复定时器，绝不叠加抽搐
+            this.pet.setSpeed(0).setPose('sit').setExpression('dizzy');
+            this._clickResetTimer = setTimeout(() => {
+              this._clickResetTimer = null;
+              if (this.mode !== 'drag') {
+                this.pet.setSpeed(0).setPose('stand').setExpression('neutral');
+                this._notifyState();
+              }
+            }, Math.max(120, this._clickDizzyUntil - now + 40));
+          } else if (this._clickTimes.length >= 5) {
+            this._clickTimes = [];
+            this._clickHop = null;
+            this._clickDizzyUntil = now + 1700;
+            this.pet.setSpeed(0).setPose('sit').setExpression('dizzy');
+            if (!this.pet.activeInteract) this.pet.triggerInteract('poke');
+            this._clickResetTimer = setTimeout(() => {
+              this._clickResetTimer = null;
+              if (this.mode !== 'drag') {
+                this.pet.setSpeed(0).setPose('stand').setExpression('neutral');
+                this._notifyState();
+              }
+            }, 1720);
+          } else {
+            this.pet.setSpeed(0).setPose('bounce', { immediate: true }).setExpression('happy');
+            if (!this.pet.activeInteract) {
+              this.pet.triggerInteract(this._downZone === 'head' ? 'pet' : 'poke');
+            }
+            if (!this._clickHop) {
+              this._clickHop = { elapsed: 0, duration: 0.44, height: 24 };
+            }
+            this._clickResetTimer = setTimeout(() => {
+              this._clickResetTimer = null;
+              if (this.mode !== 'drag' && performance.now() >= this._clickDizzyUntil) {
+                this.pet.setExpression('neutral');
+              }
+            }, 1250);
+          }
         }
         this._idleMode = 'stand';
         this._modeTimer = 2.6;
@@ -1121,11 +1304,18 @@ export class PageWalker {
         return;
       }
       this._wasSleepingBeforeDrag = false;
+      this._clickTimes = [];
 
-      if (this.feetY < curM.groundY - 8) {
-        this._enterAir(clamp(this._dragVx * 0.22, -320, 320), Math.max(0, this._dragVy * 0.18));
+      const recentRelease = now - this._lastDragMouse.t < 110;
+      const rawVx = Math.abs(this._dragVx) >= 40 ? this._dragVx : (recentRelease ? this._dragPeakVx * 0.72 : 0);
+      const rawVy = Math.abs(this._dragVy) >= 40 ? this._dragVy : (recentRelease ? this._dragPeakVy * 0.72 : 0);
+      const throwVx = clamp(rawVx * 0.36, -540, 540);
+      const throwVy = clamp(rawVy * 0.32, -620, 480);
+
+      if (this.feetY < curM.groundY - 8 || throwVy < -70) {
+        this._enterAir(throwVx, throwVy);
       } else {
-        this._landOnGround(180);
+        this._landOnGround(Math.max(360, Math.abs(throwVx) * 0.85, throwVy));
       }
       if (typeof this.onUserInteract === 'function') {
         try { this.onUserInteract({ phase: 'end', type: 'drag' }); } catch (_) {}
@@ -1398,12 +1588,49 @@ export class PageWalker {
       return;
     }
 
+    if (this._clickHop) {
+      const ch = this._clickHop;
+      ch.elapsed += dt;
+      const u = clamp(ch.elapsed / ch.duration, 0, 1);
+      const lift = Math.sin(u * Math.PI) * ch.height;
+      if (this.mode === 'platform' && this.anchorPlatform) {
+        this._syncFromAnchorPlatform();
+        this.feetY -= lift;
+      } else {
+        this.feetY = m.groundY - lift;
+      }
+      this._renderPosition();
+      if (u >= 1) {
+        this._clickHop = null;
+        if (this.mode === 'platform' && this.anchorPlatform) {
+          this._syncFromAnchorPlatform();
+        } else {
+          this.feetX = clamp(this.feetX, m.minGroundX, m.maxGroundX);
+          this.feetY = m.groundY;
+        }
+        this._renderPosition();
+        this.pet.setVelocity(0, 0).setSpeed(0).triggerLand(40);
+        this._landLockUntil = performance.now() + 360;
+        this._notifyState();
+      }
+      return;
+    }
+
     if (this.mode === 'air') {
       const prevY = this.feetY;
       this._vy += 1550 * dt;
-      const nextY = prevY + this._vy * dt;
-      this.feetX = clamp(this.feetX + this._vx * dt, 22, m.vw - 22);
+      let nextY = prevY + this._vy * dt;
+      const nextX = clamp(this.feetX + this._vx * dt, m.minGroundX, m.maxGroundX);
+      if (nextX <= m.minGroundX || nextX >= m.maxGroundX) {
+        this._vx = 0;
+      }
+      this.feetX = nextX;
       this._vx *= Math.pow(0.28, dt);
+
+      if (nextY < m.airMinY) {
+        nextY = m.airMinY;
+        if (this._vy < 0) this._vy = 0;
+      }
 
       if (this._vy > 0 && !this._ignorePlatformsDuringFall) {
         const hit = this.perception.findLandingPlatform(this.feetX, prevY, nextY, 6, this._ignorePlatformId);
@@ -1432,7 +1659,11 @@ export class PageWalker {
       return;
     }
 
-    if (this.mode === 'drag') return;
+    if (this.mode === 'drag') {
+      this._clampDragBounds(m);
+      this._renderPosition();
+      return;
+    }
 
     // 平台走近目标准备起跳
     if (this._approach) {
@@ -1611,6 +1842,8 @@ export class PageWalker {
     if (this._raf) cancelAnimationFrame(this._raf);
     if (this._blinkTimer) clearTimeout(this._blinkTimer);
     if (this._scrollWaitTimer) clearTimeout(this._scrollWaitTimer);
+    if (this._clickResetTimer) clearTimeout(this._clickResetTimer);
+    if (this._edgeRecoverTimer) clearTimeout(this._edgeRecoverTimer);
     if (this._unsubPerception) this._unsubPerception();
     for (const off of this._bound) off();
     this._bound = [];

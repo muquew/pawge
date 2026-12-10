@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Build
+        run: npm run build
+      - name: Verify
+        run: |
+          npm run i18n:check
+          npm run version:check
+          npm test
+          node tools/ci/pack-smoke.mjs
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          for dir in packages/pawge packages/adapters/react packages/adapters/vue packages/adapters/svelte packages/adapters/angular; do
+            echo "Publishing $dir"
+            (cd "$dir" && npm publish --access public --ignore-scripts)
+          done
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v ver="$VERSION" '$0 ~ "^## " ver {flag=1; next} /^## / {flag=0} flag' CHANGELOG.md > /tmp/notes.md
+          gh release create "$GITHUB_REF_NAME" --title "Pawge $VERSION" --notes-file /tmp/notes.md

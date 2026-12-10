@@ -100,7 +100,7 @@ for (const rel of PACKAGE_JSON_TARGETS) {
     const actualPeer = pkg.peerDependencies?.['@pawge/pawge'];
     if (actualPeer !== peerRange) {
       if (isCheck) {
-        drifts.push({ rel, field: '.peerDependencies['@pawge/pawge']', expected: peerRange, actual: actualPeer });
+        drifts.push({ rel, field: ".peerDependencies['@pawge/pawge']", expected: peerRange, actual: actualPeer });
       } else {
         pkg.peerDependencies = pkg.peerDependencies || {};
         pkg.peerDependencies['@pawge/pawge'] = peerRange;

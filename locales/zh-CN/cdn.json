@@ -1,0 +1,15 @@
+{
+  "err.detailParen": "（{detail}）",
+  "err.notFoundBare": "[Pawge] 未找到宠物包 \"{raw}\"，尝试加载 {resolvedUrl}{suffix}。请确认已构建宠物包（npm run build / node tools/pack/pack.mjs --all），或确保脚本同目录下存在 packs/{raw}.petpack.json，也可直接传完整 .petpack.json URL。",
+  "err.loadFailed": "[Pawge] 宠物包加载失败：{resolvedUrl}{suffix}。请检查路径是否正确、跨域是否允许，或确认目标是有效的 *.petpack.json 文件（例如 packs/bookmark.petpack.json）。",
+  "err.scriptNoExport": "脚本已加载但未导出 \"{packId}\"",
+  "err.scriptFailed": "本地离线脚本加载失败",
+  "err.invalidPack": "[Pawge] 无效的宠物包对象：缺少 parts 或 expressions 字段",
+  "err.mountRequirePetSpec": "[Pawge] Pawge.mount({ pet }) 需要传入宠物包 ID（如 \"bookmark\"）、.petpack.json URL 或宠物包对象",
+  "err.networkFailed": "网络请求失败",
+  "err.invalidJson": "响应不是合法 JSON",
+  "err.missingPartsOrExpr": "宠物包格式缺少 parts 或 expressions",
+  "slot.title": "点我互动，或拎起来放上页面元素",
+  "err.mountRequirePet": "[Pawge] mount(options) 必须提供 pet（宠物包对象或 URL）",
+  "err.requireDom": "[Pawge] mount(options) 仅可在浏览器 DOM 环境调用"
+}

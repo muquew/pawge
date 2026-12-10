@@ -1,0 +1,8 @@
+{
+  "name": "@pawge/i18n",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "FSL-1.1-ALv2",
+  "description": "Pawge unified i18n runtime kernel shared across puppet, core, cdn, and apps."
+}

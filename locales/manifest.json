@@ -1,0 +1,16 @@
+{
+  "defaultLocale": "en",
+  "nodeFallbackLocale": "zh-CN",
+  "locales": [
+    { "code": "zh-CN", "label": "中文" },
+    { "code": "en", "label": "EN" }
+  ],
+  "targets": {
+    "puppet": { "description": "Universal puppet engine & pose labels" },
+    "core": { "description": "Page perception, overlay & autonomy brain" },
+    "cdn": { "description": "Public mount facade & pack loading errors" },
+    "wordpress": { "description": "WordPress plugin admin settings UI" },
+    "site": { "html": "apps/site/index.html" },
+    "studio": { "html": "apps/studio/index.html" }
+  }
+}

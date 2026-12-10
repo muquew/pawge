@@ -6,6 +6,7 @@
  */
 import { createPetPuppet } from '../../puppet/src/index.js';
 import { createPageWorld } from '../../core/src/index.js';
+import { pawgeI18n } from '../../i18n/src/index.js';
 
 const CDN_STYLE_ID = 'pawge-cdn-styles';
 const activeHandles = [];
@@ -119,18 +120,8 @@ function resolvePetSourceUrl(petSpec, baseHintUrl = null) {
 }
 
 function formatLoadError(raw, resolvedUrl, isBareId, detail = '') {
-  const suffix = detail ? `（${detail}）` : '';
-  if (isBareId) {
-    return (
-      `[Pawge] 未找到宠物包 "${raw}"，尝试加载 ${resolvedUrl}${suffix}。` +
-      `请确认已构建宠物包（npm run build / node tools/pack/pack.mjs --all），` +
-      `或确保脚本同目录下存在 packs/${raw}.petpack.json，也可直接传完整 .petpack.json URL。`
-    );
-  }
-  return (
-    `[Pawge] 宠物包加载失败：${resolvedUrl}${suffix}。` +
-    `请检查路径是否正确、跨域是否允许，或确认目标是有效的 *.petpack.json 文件（例如 packs/bookmark.petpack.json）。`
-  );
+  const suffix = detail ? pawgeI18n.t('cdn', 'err.detailParen', { detail }) : '';
+  return pawgeI18n.t('cdn', isBareId ? 'err.notFoundBare' : 'err.loadFailed', { raw, resolvedUrl, suffix });
 }
 
 function resolveAbsoluteUrl(url) {
@@ -159,12 +150,12 @@ function loadPackScriptFallback(url, packId, isBareId = false, raw = url) {
       if (loaded) {
         resolve(loaded);
       } else {
-        reject(new Error(formatLoadError(raw, jsUrl, isBareId, `脚本已加载但未导出 "${packId}"`)));
+        reject(new Error(formatLoadError(raw, jsUrl, isBareId, pawgeI18n.t('cdn', 'err.scriptNoExport', { packId }))));
       }
     };
     script.onerror = () => {
       script.remove();
-      reject(new Error(formatLoadError(raw, jsUrl, isBareId, '本地离线脚本加载失败')));
+      reject(new Error(formatLoadError(raw, jsUrl, isBareId, pawgeI18n.t('cdn', 'err.scriptFailed'))));
     };
     (document.head || document.documentElement).appendChild(script);
   });
@@ -173,12 +164,12 @@ function loadPackScriptFallback(url, packId, isBareId = false, raw = url) {
 async function resolvePetPack(petOption, baseHintUrl = null) {
   if (petOption && typeof petOption === 'object') {
     if (!petOption.parts || !petOption.expressions) {
-      throw new Error('[Pawge] 无效的宠物包对象：缺少 parts 或 expressions 字段');
+      throw new Error(pawgeI18n.t('cdn', 'err.invalidPack'));
     }
     return petOption;
   }
   if (typeof petOption !== 'string' || !petOption.trim()) {
-    throw new Error('[Pawge] Pawge.mount({ pet }) 需要传入宠物包 ID（如 "bookmark"）、.petpack.json URL 或宠物包对象');
+    throw new Error(pawgeI18n.t('cdn', 'err.mountRequirePetSpec'));
   }
 
   const { raw, isBareId, resolvedUrl } = resolvePetSourceUrl(petOption, baseHintUrl);
@@ -203,7 +194,7 @@ async function resolvePetPack(petOption, baseHintUrl = null) {
   try {
     res = await fetch(resolvedUrl, { credentials: 'same-origin' });
   } catch (networkErr) {
-    throw new Error(formatLoadError(raw, resolvedUrl, isBareId, networkErr?.message || '网络请求失败'));
+    throw new Error(formatLoadError(raw, resolvedUrl, isBareId, networkErr?.message || pawgeI18n.t('cdn', 'err.networkFailed')));
   }
   if (!res.ok) {
     throw new Error(formatLoadError(raw, resolvedUrl, isBareId, `HTTP ${res.status}`));
@@ -212,10 +203,10 @@ async function resolvePetPack(petOption, baseHintUrl = null) {
   try {
     pack = await res.json();
   } catch (_) {
-    throw new Error(formatLoadError(raw, resolvedUrl, isBareId, '响应不是合法 JSON'));
+    throw new Error(formatLoadError(raw, resolvedUrl, isBareId, pawgeI18n.t('cdn', 'err.invalidJson')));
   }
   if (!pack || typeof pack !== 'object' || !pack.parts || !pack.expressions) {
-    throw new Error(formatLoadError(raw, resolvedUrl, isBareId, '宠物包格式缺少 parts 或 expressions'));
+    throw new Error(formatLoadError(raw, resolvedUrl, isBareId, pawgeI18n.t('cdn', 'err.missingPartsOrExpr')));
   }
   loadedPackCache.set(resolvedUrl, pack);
   return pack;
@@ -232,7 +223,7 @@ function createStageNodes(hostEl, size) {
   if (!document.getElementById('pawgePetSlot')) {
     slotEl.id = 'pawgePetSlot';
   }
-  slotEl.title = '点我互动，或拎起来放上页面元素';
+  slotEl.title = pawgeI18n.t('cdn', 'slot.title');
   if (typeof size === 'number' && size > 20) {
     slotEl.style.width = `${size}px`;
     slotEl.style.height = `${size}px`;
@@ -263,10 +254,10 @@ function createStageNodes(hostEl, size) {
  */
 export function mount(options = {}) {
   if (!options || !options.pet) {
-    throw new Error('[Pawge] mount(options) 必须提供 pet（宠物包对象或 URL）');
+    throw new Error(pawgeI18n.t('cdn', 'err.mountRequirePet'));
   }
   if (typeof document === 'undefined') {
-    throw new Error('[Pawge] mount(options) 仅可在浏览器 DOM 环境调用');
+    throw new Error(pawgeI18n.t('cdn', 'err.requireDom'));
   }
 
   const autonomy = options.autonomy !== false;
@@ -347,7 +338,7 @@ export function mount(options = {}) {
   if (typeof options.pet === 'object') {
     if (!options.pet.parts || !options.pet.expressions) {
       handle.destroy();
-      throw new Error('[Pawge] 无效的宠物包对象，缺少 parts 或 expressions 字段');
+      throw new Error(pawgeI18n.t('cdn', 'err.invalidPack'));
     }
     if (customContainer || document.body) {
       activate(options.pet);

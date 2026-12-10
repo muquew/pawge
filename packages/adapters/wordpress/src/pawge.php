@@ -20,6 +20,15 @@ define( 'PAWGE_VERSION', '0.1.0' );
 define( 'PAWGE_PLUGIN_FILE', __FILE__ );
 define( 'PAWGE_OPTION_KEY', 'pawge_options' );
 
+if ( file_exists( __DIR__ . '/i18n.php' ) ) {
+	require_once __DIR__ . '/i18n.php';
+}
+if ( ! function_exists( 'pawge_t' ) ) {
+	function pawge_t( $key ) {
+		return $key;
+	}
+}
+
 /**
  * Default plugin options.
  *
@@ -43,9 +52,9 @@ function pawge_default_options() {
  */
 function pawge_spawn_choices() {
 	return array(
-		'bottom-right'  => '右下角地面 (bottom-right)',
-		'bottom-left'   => '左下角地面 (bottom-left)',
-		'bottom-center' => '底部居中 (bottom-center)',
+		'bottom-right'  => pawge_t( 'spawn.bottomRight' ),
+		'bottom-left'   => pawge_t( 'spawn.bottomLeft' ),
+		'bottom-center' => pawge_t( 'spawn.bottomCenter' ),
 	);
 }
 
@@ -101,7 +110,7 @@ function pawge_sanitize_options( $raw ) {
 				add_settings_error(
 					PAWGE_OPTION_KEY,
 					'pawge_invalid_custom_url',
-					'自定义宠物包地址无效，仅支持 http://、https:// 或站内相对路径，已保留安全状态。',
+					pawge_t( 'err.invalidCustomUrl' ),
 					'error'
 				);
 			}
@@ -112,7 +121,7 @@ function pawge_sanitize_options( $raw ) {
 		add_settings_error(
 			PAWGE_OPTION_KEY,
 			'pawge_empty_custom_url',
-			'选择了自定义宠物包但未提供有效地址，前台将暂时回退到内置默认宠物（书签精灵）。',
+			pawge_t( 'warn.emptyCustomUrl' ),
 			'warning'
 		);
 	}
@@ -236,16 +245,16 @@ function pawge_register_settings() {
 
 	add_settings_section(
 		'pawge_main_section',
-		'基础展示与挂载设置',
+		pawge_t( 'section.title' ),
 		'pawge_render_section_intro',
 		'pawge-settings'
 	);
 
-	add_settings_field( 'pawge_enabled', '全站开关', 'pawge_field_enabled', 'pawge-settings', 'pawge_main_section', array( 'label_for' => 'pawge-enabled' ) );
-	add_settings_field( 'pawge_pet_source', '宠物选择', 'pawge_field_pet_source', 'pawge-settings', 'pawge_main_section' );
-	add_settings_field( 'pawge_autonomy', '自主行为', 'pawge_field_autonomy', 'pawge-settings', 'pawge_main_section', array( 'label_for' => 'pawge-autonomy' ) );
-	add_settings_field( 'pawge_spawn', '出生位置', 'pawge_field_spawn', 'pawge-settings', 'pawge_main_section', array( 'label_for' => 'pawge-spawn' ) );
-	add_settings_field( 'pawge_size', '宠物尺寸 (px)', 'pawge_field_size', 'pawge-settings', 'pawge_main_section', array( 'label_for' => 'pawge-size' ) );
+	add_settings_field( 'pawge_enabled', pawge_t( 'field.enabled' ), 'pawge_field_enabled', 'pawge-settings', 'pawge_main_section', array( 'label_for' => 'pawge-enabled' ) );
+	add_settings_field( 'pawge_pet_source', pawge_t( 'field.petSource' ), 'pawge_field_pet_source', 'pawge-settings', 'pawge_main_section' );
+	add_settings_field( 'pawge_autonomy', pawge_t( 'field.autonomy' ), 'pawge_field_autonomy', 'pawge-settings', 'pawge_main_section', array( 'label_for' => 'pawge-autonomy' ) );
+	add_settings_field( 'pawge_spawn', pawge_t( 'field.spawn' ), 'pawge_field_spawn', 'pawge-settings', 'pawge_main_section', array( 'label_for' => 'pawge-spawn' ) );
+	add_settings_field( 'pawge_size', pawge_t( 'field.size' ), 'pawge_field_size', 'pawge-settings', 'pawge_main_section', array( 'label_for' => 'pawge-size' ) );
 }
 add_action( 'admin_init', 'pawge_register_settings' );
 
@@ -256,7 +265,7 @@ add_action( 'admin_init', 'pawge_register_settings' );
  */
 function pawge_add_options_page() {
 	add_options_page(
-		'Pawge 网页宠物设置',
+		pawge_t( 'page.title' ),
 		'Pawge',
 		'manage_options',
 		'pawge-settings',
@@ -275,7 +284,7 @@ function pawge_plugin_action_links( $links ) {
 	$url = admin_url( 'options-general.php?page=pawge-settings' );
 	array_unshift(
 		$links,
-		sprintf( '<a href="%s">%s</a>', esc_url( $url ), esc_html__( '设置', 'pawge' ) )
+		sprintf( '<a href="%s">%s</a>', esc_url( $url ), esc_html( pawge_t( 'action.settings' ) ) )
 	);
 	return $links;
 }
@@ -287,7 +296,7 @@ add_filter( 'plugin_action_links_' . plugin_basename( __FILE__ ), 'pawge_plugin_
  * @return void
  */
 function pawge_render_section_intro() {
-	echo '<p>' . esc_html( '全部脚本与默认宠物包均随插件本地加载，不发起外部网络请求。密码框/支付/验证码禁区避让、打字让位与拖拽让位永久生效。' ) . '</p>';
+	echo '<p>' . esc_html( pawge_t( 'section.intro' ) ) . '</p>';
 }
 
 /**
@@ -301,7 +310,7 @@ function pawge_field_enabled() {
 		'<label><input type="checkbox" id="pawge-enabled" name="%1$s[enabled]" value="1" %2$s /> %3$s</label>',
 		esc_attr( PAWGE_OPTION_KEY ),
 		checked( '1', (string) $opts['enabled'], false ),
-		esc_html( '在前台全部页面启用 Pawge 宠物' )
+		esc_html( pawge_t( 'field.enabledLabel' ) )
 	);
 }
 
@@ -316,11 +325,11 @@ function pawge_field_pet_source() {
 	<fieldset>
 		<label style="display:block;margin-bottom:6px;">
 			<input type="radio" id="pawge-pet-bookmark" name="<?php echo esc_attr( PAWGE_OPTION_KEY ); ?>[pet_source]" value="bookmark" <?php checked( 'bookmark', (string) $opts['pet_source'] ); ?> />
-			<?php echo esc_html( '内置默认宠物：书签精灵（随插件本地打包，零额外外部请求）' ); ?>
+			<?php echo esc_html( pawge_t( 'field.petBookmark' ) ); ?>
 		</label>
 		<label style="display:block;margin-bottom:6px;">
 			<input type="radio" id="pawge-pet-custom" name="<?php echo esc_attr( PAWGE_OPTION_KEY ); ?>[pet_source]" value="custom" <?php checked( 'custom', (string) $opts['pet_source'] ); ?> />
-			<?php echo esc_html( '自定义宠物包 URL（.petpack.json）' ); ?>
+			<?php echo esc_html( pawge_t( 'field.petCustom' ) ); ?>
 		</label>
 		<input
 			type="text"
@@ -329,9 +338,9 @@ function pawge_field_pet_source() {
 			value="<?php echo esc_attr( (string) $opts['custom_pet_url'] ); ?>"
 			class="regular-text code"
 			placeholder="/wp-content/uploads/my-pet.petpack.json"
-			aria-label="<?php echo esc_attr( '自定义宠物包 URL' ); ?>"
+			aria-label="<?php echo esc_attr( pawge_t( 'field.petCustomAria' ) ); ?>"
 		/>
-		<p class="description"><?php echo esc_html( '仅当上方选择“自定义宠物包 URL”时生效；若留空则自动回退内置默认宠物。' ); ?></p>
+		<p class="description"><?php echo esc_html( pawge_t( 'field.petCustomDesc' ) ); ?></p>
 	</fieldset>
 	<?php
 }
@@ -347,7 +356,7 @@ function pawge_field_autonomy() {
 		'<label><input type="checkbox" id="pawge-autonomy" name="%1$s[autonomy]" value="1" %2$s /> %3$s</label>',
 		esc_attr( PAWGE_OPTION_KEY ),
 		checked( '1', (string) $opts['autonomy'], false ),
-		esc_html( '开启自主探索与日常行为（散步、跳上台沿、打盹）' )
+		esc_html( pawge_t( 'field.autonomyLabel' ) )
 	);
 }
 
@@ -382,7 +391,7 @@ function pawge_field_size() {
 		'<input type="number" id="pawge-size" name="%1$s[size]" value="%2$d" min="64" max="320" step="2" class="small-text" /> px <p class="description">%3$s</p>',
 		esc_attr( PAWGE_OPTION_KEY ),
 		absint( $opts['size'] ),
-		esc_html( '建议范围 64–320 像素，默认 116 像素。' )
+		esc_html( pawge_t( 'field.sizeDesc' ) )
 	);
 }
 
@@ -402,7 +411,7 @@ function pawge_render_settings_page() {
 			<?php
 			settings_fields( 'pawge_settings_group' );
 			do_settings_sections( 'pawge-settings' );
-			submit_button( '保存 Pawge 设置' );
+			submit_button( pawge_t( 'btn.save' ) );
 			?>
 		</form>
 	</div>

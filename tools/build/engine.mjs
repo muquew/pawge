@@ -8,35 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { ROOT_DIR } from '../lib/paths.mjs';
-
-const engineFiles = [
-  'packages/puppet/src/physics.js',
-  'packages/puppet/src/poses.js',
-  'packages/puppet/src/core.js',
-  'packages/puppet/src/renderer-svg.js',
-  'packages/puppet/src/index.js',
-];
-
-function stripModuleSyntax(code) {
-  return code
-    .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
-    .replace(/^\s*export\s+\{[^}]*\}\s+from\s+['"][^'"]+['"];?\s*$/gm, '')
-    .replace(/\bexport\s+(class|function|const|let|var)\s+/g, '$1 ');
-}
-
-function lightMinify(src) {
-  return src
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .split('\n')
-    .map((line) => line.replace(/(^|\s)\/\/.*$/, '').trim())
-    .filter(Boolean)
-    .join('\n');
-}
-
-const chunks = engineFiles.map((rel) => {
-  const raw = fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8');
-  return `// ===== ${rel} =====\n${stripModuleSyntax(raw).trim()}\n`;
-});
+import { PUPPET_FILES, assembleI18nRuntime, lightMinify, readChunks } from '../lib/pawge-bundle.mjs';
 
 const bundle = `/*!
  * Pet Puppet Runtime Engine (Generic, Zero Dependencies)
@@ -45,7 +17,9 @@ const bundle = `/*!
 (function (global) {
   'use strict';
 
-${chunks.join('\n')}
+${assembleI18nRuntime(ROOT_DIR, ['puppet'])}
+
+${readChunks(ROOT_DIR, PUPPET_FILES)}
 
   const api = {
     createPetPuppet,

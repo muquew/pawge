@@ -5,6 +5,7 @@ import { PagePerception, scanPage } from './perception.js';
 import { PageWalker } from './walker.js';
 import { BehaviourBrain } from './brain.js';
 import { PerceptionOverlay } from './overlay.js';
+import { pawgeI18n } from '../../i18n/src/index.js';
 
 export { PagePerception, scanPage } from './perception.js';
 export { PageWalker } from './walker.js';
@@ -42,7 +43,8 @@ export function createPageWorld({
     perception,
     hostEl: overlayHost,
     onPlatformClick(plat) {
-      if (brain) brain.notifyManualCommand(`站上${plat.kindLabel}`);
+      const label = perception.getKindLabel ? perception.getKindLabel(plat.kind) : plat.kindLabel;
+      if (brain) brain.notifyManualCommand(pawgeI18n.t('core', 'cmd.stepOnto', { label }));
       if (walker) walker.goToPlatform(plat);
     },
   });

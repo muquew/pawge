@@ -29,6 +29,10 @@ const BUILTIN_POSES = new Set([
   'stand', 'sit', 'sleep_enter', 'sleep', 'sleep_wake', 'drag',
   'climb', 'jump', 'fall', 'land', 'toss', 'peek',
   'read', 'yawn_stretch', 'look_around', 'flutter', 'happy_hop', 'startle', 'wave',
+  'groom_enter', 'groom', 'groom_exit',
+  'eat_enter', 'eat', 'eat_exit',
+  'bounce_enter', 'bounce', 'bounce_exit',
+  'pounce_enter', 'pounce', 'pounce_exit',
 ]);
 
 export function validatePetPack(pack, baseDir = null) {

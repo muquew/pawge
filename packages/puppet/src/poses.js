@@ -559,6 +559,461 @@ export const BUILTIN_POSES = {
     out.armL.y = -4;
     out.armR.rot = -14 + bob * 4;
   },
+
+  // 17a: 梳理进入（坐下倾斜身体，抬起丝带侧小爪准备舔爪/理毛）
+  groom_enter(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.48, 0, 1);
+    const ease = 1 - Math.pow(1 - p, 2);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const armSign = ribbonSide >= 0 ? -1 : 1;
+
+    out.turn = lerp(0, 0.16, ease);
+    out.root.y = lerp(0, 7, ease);
+    out.root.scaleX = lerp(1, 1.04, ease);
+    out.root.scaleY = lerp(1, 0.95, ease);
+    out.legL.y = lerp(0, -13, ease);
+    out.legL.x = lerp(0, -3, ease);
+    out.legL.rot = lerp(0, 26, ease);
+    out.legR.y = lerp(0, -13, ease);
+    out.legR.x = lerp(0, 3, ease);
+    out.legR.rot = lerp(0, -26, ease);
+
+    out.bodyLower.rot = lerp(0, -armSign * 3, ease);
+    out.bodyUpper.rot = lerp(0, -armSign * 9, ease);
+    out.face.y = lerp(0, 3.5, ease);
+
+    if (ribbonSide >= 0) {
+      out.armL.rot = lerp(0, -14, ease);
+      out.armR.rot = lerp(0, -48, ease);
+      out.armR.x = lerp(0, -10, ease);
+      out.armR.y = lerp(0, -10, ease);
+    } else {
+      out.armR.rot = lerp(0, 14, ease);
+      out.armL.rot = lerp(0, 48, ease);
+      out.armL.x = lerp(0, 10, ease);
+      out.armL.y = lerp(0, -10, ease);
+    }
+    out.gazeOverrideX = ribbonSide * 30 * ease;
+    out.gazeOverrideY = 34 * ease;
+    out.gazeReason = 'pose';
+    if (p >= 1) out.nextPose = 'groom';
+  },
+
+  // 17b: 梳理循环（坐姿低头慢节奏舔爪 / 理顺丝带，丝带跟随轻拂）
+  groom(ctx, out) {
+    const t = ctx.time;
+    const slow = t * 2.1;
+    const lick = Math.sin(slow) * 0.5 + 0.5;
+    const dip = Math.pow(Math.max(0, Math.sin(slow)), 1.5);
+    const breath = Math.sin(t * 1.6);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const armSign = ribbonSide >= 0 ? -1 : 1;
+
+    out.turn = 0.16 + lick * 0.04;
+    out.root.y = 7;
+    out.root.scaleX = 1.04 + breath * 0.01;
+    out.root.scaleY = 0.95 - breath * 0.01;
+    out.legL.y = -13;
+    out.legL.x = -3;
+    out.legL.rot = 26 + breath * 2.2;
+    out.legR.y = -13;
+    out.legR.x = 3;
+    out.legR.rot = -26 - breath * 2.2;
+
+    out.bodyLower.rot = -armSign * 3 + breath * 1.2;
+    out.bodyUpper.rot = -armSign * (9 + dip * 7.5);
+    out.face.y = 3.5 + dip * 2.8;
+    out.face.x = ribbonSide * dip * 2.2;
+    if (dip > 0.72) out.suppressEyes = true;
+
+    if (ribbonSide >= 0) {
+      out.armL.rot = -14 + breath * 2.5;
+      out.armR.rot = -48 - lick * 18;
+      out.armR.x = -10 - lick * 2;
+      out.armR.y = -10 - lick * 3.5;
+    } else {
+      out.armR.rot = 14 - breath * 2.5;
+      out.armL.rot = 48 + lick * 18;
+      out.armL.x = 10 + lick * 2;
+      out.armL.y = -10 - lick * 3.5;
+    }
+
+    out.windX = -ribbonSide * (30 + lick * 75);
+    out.gazeOverrideX = ribbonSide * 34;
+    out.gazeOverrideY = 38;
+    out.gazeReason = 'pose';
+  },
+
+  // 17c: 梳理退出（收起小爪平稳起身回到站立）
+  groom_exit(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.42, 0, 1);
+    const ease = 1 - Math.pow(1 - p, 2);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const armSign = ribbonSide >= 0 ? -1 : 1;
+
+    out.turn = lerp(0.16, 0, ease);
+    out.root.y = lerp(7, 0, ease);
+    out.root.scaleX = lerp(1.04, 1, ease);
+    out.root.scaleY = lerp(0.95, 1, ease);
+    out.legL.y = lerp(-13, 0, ease);
+    out.legL.x = lerp(-3, 0, ease);
+    out.legL.rot = lerp(26, 0, ease);
+    out.legR.y = lerp(-13, 0, ease);
+    out.legR.x = lerp(3, 0, ease);
+    out.legR.rot = lerp(-26, 0, ease);
+
+    out.bodyLower.rot = lerp(-armSign * 3, 0, ease);
+    out.bodyUpper.rot = lerp(-armSign * 9, 0, ease);
+    out.face.y = lerp(3.5, 0, ease);
+
+    if (ribbonSide >= 0) {
+      out.armL.rot = lerp(-14, 0, ease);
+      out.armR.rot = lerp(-48, 0, ease);
+      out.armR.x = lerp(-10, 0, ease);
+      out.armR.y = lerp(-10, 0, ease);
+    } else {
+      out.armR.rot = lerp(14, 0, ease);
+      out.armL.rot = lerp(48, 0, ease);
+      out.armL.x = lerp(10, 0, ease);
+      out.armL.y = lerp(-10, 0, ease);
+    }
+    if (p >= 1) out.nextPose = 'stand';
+  },
+
+  // 18a: 吃喝进入（安稳坐下微倾侧身，双手先捧在胸前准备将食物送入口中）
+  eat_enter(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.45, 0, 1);
+    const ease = 1 - Math.pow(1 - p, 2);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+
+    out.turn = lerp(0, 0.34, ease);
+    out.root.y = lerp(0, 7, ease);
+    out.root.scaleX = lerp(1, 1.04, ease);
+    out.root.scaleY = lerp(1, 0.95, ease);
+    out.legL.y = lerp(0, -13, ease);
+    out.legL.x = lerp(0, -3, ease);
+    out.legL.rot = lerp(0, 26, ease);
+    out.legR.y = lerp(0, -13, ease);
+    out.legR.x = lerp(0, 3, ease);
+    out.legR.rot = lerp(0, -26, ease);
+
+    out.bodyLower.rot = lerp(0, fwd * 4, ease);
+    out.bodyUpper.rot = lerp(0, fwd * 9, ease);
+    out.face.y = lerp(0, 4, ease);
+    out.face.x = lerp(0, fwd * 4, ease);
+
+    if (ribbonSide >= 0) {
+      out.armL.rot = lerp(0, -16, ease);
+      out.armR.rot = lerp(0, 138, ease);
+      out.armR.x = lerp(0, -14, ease);
+      out.armR.y = lerp(0, -10, ease);
+    } else {
+      out.armR.rot = lerp(0, 16, ease);
+      out.armL.rot = lerp(0, -138, ease);
+      out.armL.x = lerp(0, 14, ease);
+      out.armL.y = lerp(0, -10, ease);
+    }
+
+    out.gazeOverrideX = ctx.facing * 42 * ease;
+    out.gazeOverrideY = 46 * ease;
+    out.gazeReason = 'pose';
+    if (p >= 1) out.nextPose = 'eat';
+  },
+
+  // 18b: 吃喝循环（清楚的「端起食物递向嘴边 → 低头小口张嘴咬住 → 放下小手满足咀嚼」三拍节奏，配 content 表情）
+  eat(ctx, out) {
+    const t = ctx.time;
+    const feed = Math.sin(t * 2.6) * 0.5 + 0.5;          // 缓抬手送入嘴边再轻落回
+    const chew = Math.abs(Math.sin(t * 7.8)) * (1 - feed * 0.6); // 放下手后连续小口嚼嚼点头
+    const bitePeak = Math.pow(feed, 2.2);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+
+    out.turn = 0.34;
+    out.root.y = 7;
+    out.root.scaleX = 1.04 + chew * 0.025;
+    out.root.scaleY = 0.95 - chew * 0.025;
+    out.legL.y = -13;
+    out.legL.x = -3;
+    out.legL.rot = 26 + Math.sin(t * 2.1) * 2.5;
+    out.legR.y = -13;
+    out.legR.x = 3;
+    out.legR.rot = -26 - Math.sin(t * 2.1) * 2.5;
+
+    out.bodyLower.rot = fwd * (4 + chew * 2.5);
+    out.bodyUpper.rot = fwd * (9 + bitePeak * 8 + chew * 3);
+    out.face.y = 4 + bitePeak * 4 + chew * 2.5;
+    out.face.x = fwd * 4;
+
+    // 清晰递食到嘴：前爪从胸前(-10)抬高到嘴边(-25)送吃，另一手托稳底部
+    if (ribbonSide >= 0) {
+      out.armL.rot = -16 - bitePeak * 12;
+      out.armL.x = 8;
+      out.armL.y = -4;
+      out.armR.rot = 138 + feed * 22;
+      out.armR.x = -14 - feed * 4;
+      out.armR.y = -10 - feed * 15;
+    } else {
+      out.armR.rot = 16 + bitePeak * 12;
+      out.armR.x = -8;
+      out.armR.y = -4;
+      out.armL.rot = -138 - feed * 22;
+      out.armL.x = 14 + feed * 4;
+      out.armL.y = -10 - feed * 15;
+    }
+
+    if (bitePeak > 0.65) out.mouthOverride = 'surprised';
+    else if (chew > 0.45) out.mouthOverride = 'happy';
+
+    out.windX = ribbonSide * (12 + chew * 18);
+    out.gazeOverrideX = ctx.facing * 45;
+    out.gazeOverrideY = 48;
+    out.gazeReason = 'pose';
+  },
+
+  // 18c: 吃喝退出（吃完放下前爪满意抬头，起身回到站立）
+  eat_exit(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.44, 0, 1);
+    const ease = 1 - Math.pow(1 - p, 2);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+
+    out.turn = lerp(0.34, 0, ease);
+    out.root.y = lerp(7, 0, ease);
+    out.root.scaleX = lerp(1.04, 1, ease);
+    out.root.scaleY = lerp(0.95, 1, ease);
+    out.legL.y = lerp(-13, 0, ease);
+    out.legL.x = lerp(-3, 0, ease);
+    out.legL.rot = lerp(26, 0, ease);
+    out.legR.y = lerp(-13, 0, ease);
+    out.legR.x = lerp(3, 0, ease);
+    out.legR.rot = lerp(-26, 0, ease);
+
+    out.bodyLower.rot = lerp(fwd * 4, 0, ease);
+    out.bodyUpper.rot = lerp(fwd * 9, 0, ease);
+    out.face.y = lerp(4, 0, ease);
+    out.face.x = lerp(fwd * 4, 0, ease);
+
+    if (ribbonSide >= 0) {
+      out.armL.rot = lerp(-16, 0, ease);
+      out.armR.rot = lerp(138, 0, ease);
+      out.armR.x = lerp(-14, 0, ease);
+      out.armR.y = lerp(-10, 0, ease);
+    } else {
+      out.armR.rot = lerp(16, 0, ease);
+      out.armL.rot = lerp(-138, 0, ease);
+      out.armL.x = lerp(14, 0, ease);
+      out.armL.y = lerp(-10, 0, ease);
+    }
+    if (p >= 1) out.nextPose = 'stand';
+  },
+
+  // 19a: 韵律弹跳进入（微屈蓄节拍，准备原地开心律动）
+  bounce_enter(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.3, 0, 1);
+    const c = Math.sin(p * Math.PI * 0.5);
+
+    out.root.y = 6 * c;
+    out.root.scaleX = 1 + 0.08 * c;
+    out.root.scaleY = 1 - 0.1 * c;
+    out.legL.y = -5 * c;
+    out.legR.y = -5 * c;
+    out.armL.rot = 16 * c;
+    out.armR.rot = -16 * c;
+    if (p >= 1) out.nextPose = 'bounce';
+  },
+
+  // 19b: 韵律弹跳循环（节奏均匀的原地轻快小幅弹跳，配 happy 表情尤佳）
+  bounce(ctx, out) {
+    const phase = ctx.time * 6.8;
+    const hop = Math.abs(Math.sin(phase));
+    const sway = Math.sin(phase * 0.5);
+
+    out.turn = Math.abs(sway) * 0.12;
+    out.root.y = -hop * 22;
+    out.root.rot = sway * 4.5;
+    out.root.scaleX = 1 - (hop - 0.35) * 0.08;
+    out.root.scaleY = 1 + (hop - 0.35) * 0.1;
+    out.shadow.scaleX = 1 - hop * 0.32;
+    out.shadow.opacity = 0.2 * (1 - hop * 0.45);
+
+    out.bodyUpper.rot = -sway * 4;
+    out.armL.rot = 18 + hop * 36;
+    out.armR.rot = -18 - hop * 36;
+    out.legL.rot = sway * 9;
+    out.legL.y = -hop * 5;
+    out.legR.rot = -sway * 9;
+    out.legR.y = -hop * 5;
+    out.windY = (0.3 - hop) * 210;
+  },
+
+  // 19c: 韵律弹跳退出（轻缓冲停稳回到站立）
+  bounce_exit(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.36, 0, 1);
+    const ease = 1 - Math.pow(1 - p, 2);
+    const hop = (1 - ease) * Math.sin(p * Math.PI) * 8;
+
+    out.root.y = -hop;
+    out.root.scaleX = lerp(1.04, 1, ease);
+    out.root.scaleY = lerp(0.96, 1, ease);
+    out.armL.rot = lerp(18, 0, ease);
+    out.armR.rot = lerp(-18, 0, ease);
+    if (p >= 1) out.nextPose = 'stand';
+  },
+
+  // 20a: 扑进入（俯身压低蓄力蹲伏，小幅度后蓄准备，前爪探前）
+  pounce_enter(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.56, 0, 1);
+    const c = 1 - Math.pow(1 - p, 2);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1; // 局部朝向（位于 smoothFacing 镜像内）
+    const worldFwd = ctx.facing < 0 ? -1 : 1; // 世界坐标前扑方向（root.x 位于镜像外）
+    const wiggle = Math.sin(p * Math.PI * 5) * clamp((p - 0.16) / 0.84, 0, 1);
+
+    out.turn = lerp(0, 0.58, c);
+    out.root.x = -worldFwd * 14 * c;
+    out.root.y = 20 * c;
+    out.root.rot = fwd * 18 * c;
+    out.root.scaleX = 1 + 0.16 * c;
+    out.root.scaleY = 1 - 0.22 * c;
+    out.shadow.scaleX = 1 + 0.24 * c;
+
+    // 双腿向上收压在身体下后方，脚底稳贴地面以上
+    out.legL.y = -24 * c;
+    out.legR.y = -24 * c;
+    out.legL.rot = fwd * 30 * c;
+    out.legR.rot = fwd * 18 * c;
+
+    out.bodyLower.rot = -fwd * 8 * c + wiggle * 9;
+    out.bodyUpper.rot = fwd * 16 * c - wiggle * 4;
+    out.face.y = 5 * c;
+    out.face.x = fwd * 6 * c;
+
+    // 前爪前探蓄势，后爪向后收劲平衡
+    if (ribbonSide >= 0) {
+      out.armL.rot = 38 * c;
+      out.armL.x = -5 * c;
+      out.armR.rot = -32 * c;
+    } else {
+      out.armR.rot = -38 * c;
+      out.armR.x = 5 * c;
+      out.armL.rot = 32 * c;
+    }
+
+    out.mouthOverride = 'angry';
+    out.windX = ribbonSide * 110 * c;
+    out.gazeOverrideX = worldFwd * 88;
+    out.gazeOverrideY = 26;
+    out.gazeReason = 'pose';
+    if (p >= 1) out.nextPose = 'pounce';
+  },
+
+  // 20b: 扑中段（契合桌面体型的干脆小扑弧线：沿 ctx.facing 方向前跃 ~44px、腾空 ~62px，前爪平伸扑下）
+  pounce(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.52, 0, 1);
+    const air = Math.sin(p * Math.PI);
+    const fwdEase = Math.sin(p * Math.PI * 0.5);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+    const worldFwd = ctx.facing < 0 ? -1 : 1;
+
+    out.turn = 0.64;
+    out.root.x = lerp(-worldFwd * 14, worldFwd * 44, fwdEase);
+    out.root.y = lerp(20, 0, clamp(p / 0.16, 0, 1)) - air * 62;
+    // 起跳微仰 → 顶峰/俯冲前倾 34° 落扑
+    out.root.rot = fwd * lerp(14, 34, p);
+    out.root.scaleX = 1 - air * 0.07;
+    out.root.scaleY = 1 + air * 0.14;
+    out.shadow.scaleX = 1 - air * 0.48;
+    out.shadow.opacity = 0.2 * (1 - air * 0.6);
+
+    out.bodyLower.rot = fwd * lerp(4, -10, p);
+    out.bodyUpper.rot = fwd * lerp(14, 16, p);
+    out.face.x = fwd * 6;
+
+    // 前侧爪伸出轮廓外抓扑，后侧爪向后扬起保持灵动平衡
+    if (ribbonSide >= 0) {
+      out.armL.rot = 48 + 18 * air;
+      out.armL.x = -8;
+      out.armL.y = -4;
+      out.armR.rot = -40 - 16 * air;
+    } else {
+      out.armR.rot = -48 - 18 * air;
+      out.armR.x = 8;
+      out.armR.y = -4;
+      out.armL.rot = 40 + 16 * air;
+    }
+
+    out.legL.y = -10 * air;
+    out.legR.y = -10 * air;
+    out.legL.rot = fwd * 44 * air;
+    out.legR.rot = fwd * 32 * air;
+
+    out.mouthOverride = 'happy';
+    out.windX = ribbonSide * 860;
+    out.windY = Math.cos(p * Math.PI) * 320;
+    out.gazeOverrideX = worldFwd * 90;
+    out.gazeOverrideY = lerp(-6, 36, p);
+    out.gazeReason = 'pose';
+    if (p >= 1) out.nextPose = 'pounce_exit';
+  },
+
+  // 20c: 扑退出（落地压低按爪 → 趴地盯住扑点开心停留一拍 → 从容抬身轻步回站立）
+  pounce_exit(ctx, out) {
+    const p = clamp(ctx.poseTime / 1.38, 0, 1);
+    const landCurve = clamp(p / 0.16, 0, 1);
+    const pressPulse = Math.sin(clamp((p - 0.04) / 0.2, 0, 1) * Math.PI);
+    const returnPhase = clamp((p - 0.72) / 0.28, 0, 1);
+    const easeBack = 1 - Math.pow(1 - returnPhase, 2);
+    const holdWeight = Math.sin(landCurve * Math.PI * 0.5) * (1 - easeBack);
+    const pat = Math.sin(clamp((p - 0.2) / 0.5, 0, 1) * Math.PI * 2) * (1 - returnPhase);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+    const worldFwd = ctx.facing < 0 ? -1 : 1;
+    const hopLift = Math.sin(returnPhase * Math.PI) * 4;
+
+    out.turn = lerp(0.64, 0, easeBack);
+    out.root.x = lerp(worldFwd * 44, 0, easeBack);
+    out.root.y = lerp(0, 17, Math.sin(landCurve * Math.PI * 0.5)) * (1 - easeBack) + pressPulse * 3 - hopLift;
+    out.root.rot = lerp(lerp(34, 21, landCurve) * fwd, 0, easeBack) + fwd * pat * 1.6;
+    out.root.scaleX = (1 + holdWeight * 0.14 + pressPulse * 0.1) * (1 - easeBack * 0.02);
+    out.root.scaleY = (1 - holdWeight * 0.18 - pressPulse * 0.08) * (1 + easeBack * 0.02);
+    out.shadow.scaleX = 1 + holdWeight * 0.28;
+
+    // 趴低按爪期间双腿收在身侧不穿地，轻喘小抬爪增加活气
+    out.legL.y = -21 * holdWeight - hopLift * 0.25;
+    out.legR.y = -21 * holdWeight - hopLift * 0.25;
+    out.legL.rot = fwd * 22 * holdWeight;
+    out.legR.rot = fwd * 12 * holdWeight;
+
+    out.bodyLower.rot = lerp(-fwd * 8, 0, easeBack) - fwd * pat * 2.5;
+    out.bodyUpper.rot = lerp(fwd * 14, 0, easeBack) + fwd * pat * 4;
+    out.face.y = 4 * holdWeight;
+    out.face.x = fwd * 5 * holdWeight;
+
+    if (ribbonSide >= 0) {
+      out.armL.rot = lerp(46, 0, easeBack) + pat * 9;
+      out.armL.x = lerp(-6, 0, easeBack);
+      out.armL.y = lerp(-2, 0, easeBack);
+      out.armR.rot = lerp(-28, 0, easeBack) - pat * 5;
+    } else {
+      out.armR.rot = lerp(-46, 0, easeBack) - pat * 9;
+      out.armR.x = lerp(6, 0, easeBack);
+      out.armR.y = lerp(-2, 0, easeBack);
+      out.armL.rot = lerp(28, 0, easeBack) + pat * 5;
+    }
+
+    if (p < 0.82) out.mouthOverride = 'cat';
+    if (p < 0.76) {
+      out.gazeOverrideX = worldFwd * 78;
+      out.gazeOverrideY = 38;
+      out.gazeReason = 'pose';
+    }
+    out.windX = ribbonSide * (pressPulse * 240 + pat * 160);
+    out.windY = pressPulse * 210 - pat * 60;
+    if (p >= 1) out.nextPose = 'stand';
+  },
 };
 
 export const BUILTIN_INTERACTS = {

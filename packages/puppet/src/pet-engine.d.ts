@@ -1,11 +1,15 @@
 export type BuiltinPoseName =
   | 'stand' | 'sit' | 'sleep_enter' | 'sleep' | 'sleep_wake' | 'drag'
   | 'climb' | 'jump' | 'fall' | 'land' | 'toss' | 'peek'
-  | 'read' | 'yawn_stretch' | 'look_around' | 'flutter' | 'happy_hop' | 'startle' | 'wave';
+  | 'read' | 'yawn_stretch' | 'look_around' | 'flutter' | 'happy_hop' | 'startle' | 'wave'
+  | 'groom_enter' | 'groom' | 'groom_exit'
+  | 'eat_enter' | 'eat' | 'eat_exit'
+  | 'bounce_enter' | 'bounce' | 'bounce_exit'
+  | 'pounce_enter' | 'pounce' | 'pounce_exit';
 
 export type BuiltinExpressionName =
   | 'neutral' | 'happy' | 'sad' | 'angry' | 'surprised'
-  | 'sleepy' | 'shy' | 'dizzy' | 'smug' | 'thinking';
+  | 'sleepy' | 'shy' | 'dizzy' | 'smug' | 'thinking' | 'content';
 
 export type GazeSource = 'suppressed' | 'forward' | 'pose' | 'manual' | 'mouse';
 

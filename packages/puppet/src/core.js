@@ -63,6 +63,26 @@ const POSE_LABELS = {
   happy_hop: '开心蹦',
   startle: '受惊',
   wave: '挥手打招呼',
+  groom_enter: '准备梳理',
+  groom: '梳理',
+  groom_exit: '收起梳理',
+  eat_enter: '准备吃喝',
+  eat: '吃喝',
+  eat_exit: '吃完擦嘴',
+  bounce_enter: '弹跳蓄力',
+  bounce: '韵律弹跳',
+  bounce_exit: '弹跳收势',
+  pounce_enter: '前扑蓄力',
+  pounce: '前扑',
+  pounce_exit: '前扑落地',
+};
+
+const THREE_STAGE_POSES = {
+  sleep: { enter: 'sleep_enter', exit: 'sleep_wake' },
+  groom: { enter: 'groom_enter', exit: 'groom_exit' },
+  eat: { enter: 'eat_enter', exit: 'eat_exit' },
+  bounce: { enter: 'bounce_enter', exit: 'bounce_exit' },
+  pounce: { enter: 'pounce_enter', exit: 'pounce_exit' },
 };
 
 export class PetPuppetEngine {
@@ -273,12 +293,22 @@ export class PetPuppetEngine {
     let name = typeof poseOrIndex === 'number' ? this.poseIndexMap[poseOrIndex] : poseOrIndex;
     if (!name || !this.poseRegistry.has(name)) return this;
 
-    // 对外只有“睡觉 (sleep)”和“醒来/站立 (stand)”：自动衔接躺下(sleep_enter)与醒来(sleep_wake)过渡
+    // 三段式动作（进入 → 循环 → 退出）自动衔接：除非传 immediate，否则自动经 enter/exit 过渡
     if (!opts.immediate) {
-      if (name === 'sleep' && this.inputs.pose !== 'sleep' && this.inputs.pose !== 'sleep_enter') {
-        name = 'sleep_enter';
-      } else if (name === 'stand' && (this.inputs.pose === 'sleep' || this.inputs.pose === 'sleep_enter')) {
-        name = 'sleep_wake';
+      const enterRule = THREE_STAGE_POSES[name];
+      if (enterRule && this.inputs.pose !== name && this.inputs.pose !== enterRule.enter) {
+        if (this.poseRegistry.has(enterRule.enter)) {
+          name = enterRule.enter;
+        }
+      } else if (name === 'stand') {
+        for (const [mainName, rule] of Object.entries(THREE_STAGE_POSES)) {
+          if (this.inputs.pose === mainName || this.inputs.pose === rule.enter) {
+            if (this.poseRegistry.has(rule.exit)) {
+              name = rule.exit;
+            }
+            break;
+          }
+        }
       }
     }
 

@@ -9,10 +9,8 @@
   "hero.title": "让一只小生物，\n住进你的网页。",
   "bar.scanning": "感知页面中…",
   "bar.statsTpl": "{p} 台沿 · {z} 禁区 · {state}",
-  "bar.visShow": "透视台沿",
+  "bar.visShow": "看它眼中的页面",
   "bar.visHide": "收起透视",
-  "bar.hop": "跳上台沿",
-  "bar.ground": "回地面",
   "bar.loadErr": "请先在根目录运行 npm run build",
   "slot.title": "点我互动，或拎起放到页面元素上",
   "state.platformStanding": "停在「{kind}」",
@@ -69,5 +67,9 @@
   "features.f2.title": "隐私与不打扰",
   "features.f2.body": "在密码与支付输入前转身避让，弹窗时退至背景，始终不干扰页面使用。",
   "features.f3.title": "行为与表情",
-  "features.f3.body": "三十余种动作、十一种表情与昼夜作息，支持拖拽与点击互动。"
+  "features.f3.body": "三十余种动作、十一种表情与昼夜作息，支持拖拽与点击互动。",
+  "hero.sub": "Pawge 是离线网页宠物组件库：一行脚本接入，它感知你的页面，在元素上生活，懂隐私、不打扰。",
+  "footer.github": "GitHub",
+  "footer.docs": "文档",
+  "footer.license": "许可证"
 }

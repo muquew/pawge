@@ -148,8 +148,6 @@
   /* ==================== 公开入口 Pawge.mount Live 绑定 ==================== */
   const statsEl = document.getElementById('perceptionStats');
   const toggleBtn = document.getElementById('togglePerceptionBtn');
-  const hopBtn = document.getElementById('hopLedgeBtn');
-  const groundBtn = document.getElementById('backGroundBtn');
 
   if (!window.Pawge || typeof window.Pawge.mount !== 'function') {
     if (statsEl) statsEl.textContent = t('bar.loadErr');
@@ -195,9 +193,6 @@
       toggleBtn.setAttribute('aria-pressed', String(overlayOpen));
       toggleBtn.textContent = t(overlayOpen ? 'bar.visHide' : 'bar.visShow');
     }
-    if (groundBtn) {
-      groundBtn.disabled = latestSnap.mode === 'ground';
-    }
   }
 
   const handle = window.Pawge.mount({
@@ -224,19 +219,7 @@
       });
     }
 
-    if (hopBtn) {
-      hopBtn.addEventListener('click', () => {
-        if (world.brain) world.brain.notifyManualCommand(t('bar.hop'), 4.6);
-        world.walker.hopNearestLowPlatform();
-      });
-    }
 
-    if (groundBtn) {
-      groundBtn.addEventListener('click', () => {
-        if (world.brain) world.brain.notifyManualCommand(t('bar.ground'), 4.6);
-        world.walker.returnToGround();
-      });
-    }
 
     window.__PAWGE_SITE_WORLD__ = world;
     window.__PAWGE_SITE_HANDLE__ = handle;

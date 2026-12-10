@@ -9,10 +9,8 @@
   "hero.title": "Let a tiny creature\nlive in your webpage.",
   "bar.scanning": "Scanning…",
   "bar.statsTpl": "{p} ledges · {z} zones · {state}",
-  "bar.visShow": "Show ledges",
-  "bar.visHide": "Hide ledges",
-  "bar.hop": "Hop ledge",
-  "bar.ground": "Ground",
+  "bar.visShow": "See its world",
+  "bar.visHide": "Hide overlay",
   "bar.loadErr": "Run npm run build in repo root first.",
   "slot.title": "Click to interact, or drag onto page elements",
   "state.platformStanding": "standing on {kind}",
@@ -69,5 +67,9 @@
   "features.f2.title": "Privacy, without disturbance",
   "features.f2.body": "It turns away at password and payment fields and fades behind modals — never in the way.",
   "features.f3.title": "Behaviour and expression",
-  "features.f3.body": "Thirty-plus poses, eleven expressions, a day–night rhythm, and drag-and-poke interaction."
+  "features.f3.body": "Thirty-plus poses, eleven expressions, a day–night rhythm, and drag-and-poke interaction.",
+  "hero.sub": "Pawge is an offline web-pet component library: one script tag, and it perceives your page, lives on its elements, and respects privacy.",
+  "footer.github": "GitHub",
+  "footer.docs": "Docs",
+  "footer.license": "License"
 }

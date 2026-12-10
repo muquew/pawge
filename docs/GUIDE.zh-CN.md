@@ -2,7 +2,7 @@
 
 [English](./GUIDE.md) | 简体中文
 
-本文档面向站长与前端开发者，涵盖 `<script>` 单标签接入属性、`Pawge.mount(options)` 参数与句柄 API、框架适配包、隐私标注与常见问题排查。
+
 
 ---
 
@@ -36,7 +36,7 @@
 
 - **短 ID 自动定位（`data-pawge-pet="bookmark"`）：** 相对于脚本自身目录解析 `packs/<id>.petpack.json`（例如 `dist/pawge.min.js` 会自动加载 `dist/packs/bookmark.petpack.json`）。
 - **仅暴露 `window.Pawge` 而不自动挂载：** 引入脚本时不写 `data-pawge-pet`（即 `<script src="./dist/pawge.min.js" defer></script>`），随后在脚本中手动调用 `window.Pawge.mount(options)`。
-- **本地双机直开 `file://` HTML：** 当协议为 `file://` 时，浏览器原生 `fetch()` 会受本地 CORS 限制；Pawge 会自动改用同级 `.petpack.js` 离线包装（由 [`tools/pack/pack.mjs`](../tools/pack/pack.mjs) 一并生成），通过临时 `<script>` 读取 `window.__PET_PACKS__[id]`。
+- **本地双击直开 `file://` HTML：** 当协议为 `file://` 时，浏览器原生 `fetch()` 会受本地 CORS 限制；Pawge 会自动改用同级 `.petpack.js` 离线包装（由 [`tools/pack/pack.mjs`](../tools/pack/pack.mjs) 一并生成），通过临时 `<script>` 读取 `window.__PET_PACKS__[id]`。
 
 ---
 
@@ -66,7 +66,7 @@ await handle.ready;
 | 参数 | 必填 | 类型 | 默认值 | 说明 |
 |---|---|---|---|---|
 | `pet` | 是 | `PetPack \| string` | — | 已解析的宠物包对象（如 `pawge/pets/bookmark`），或宠物包 URL / 短 ID 字符串。 |
-| `autonomy` | 否 | `boolean` | `true` | 是否开启 `BehaviourBrain` 自主漫游与作息动作；即使设为 `false`，隐私捂眼（`cover_eyes`）与拖拽交互依然生效。 |
+| `autonomy` | 否 | `boolean` | `true` | 是否开启自主漫游与作息动作；即使设为 `false`，隐私捂眼（`cover_eyes`）与拖拽交互依然生效。 |
 | `spawn` | 否 | `'bottom-right' \| 'bottom-left' \| 'bottom-center' \| 'left' \| 'center' \| { side?, x?, y?, facing? }` | `'bottom-right'` | 出生预设字符串，或精确对象配置（`side?: 'left' \| 'center' \| 'right'`、视口偏移 `x`/`y`、初始朝向 `facing?: -1 \| 1`）。 |
 | `container` | 否 | `HTMLElement \| null` | `document.body` | 舞台 `.pawge-pet-stage` 挂载的宿主元素（舞台默认使用视口固定定位）。 |
 | `size` | 否 | `number` | CSS 默认值（桌面 `116` / 窄屏 `98`） | 宠物显示槽位像素宽高（仅当数值 `> 20` 时写入内联样式）。 |
@@ -168,7 +168,7 @@ React (`@pawge/react`)、Vue 3 (`@pawge/vue`)、Svelte (`@pawge/svelte`)、Angul
 
 ## 5. 页面感知与隐私礼貌标注
 
-`PagePerception` 纯本地读取可见 DOM 与几何框，不修改业务内容、不发送任何外网请求：
+感知完全在本地进行：读取可见 DOM 与几何框，不修改页面内容，不发送任何请求。
 
 - **跳过特定节点（`data-pawge-ignore` / `aria-hidden="true"`）：** 给装饰性全屏遮罩、自定义悬浮工具栏或交互画布添加 `data-pawge-ignore`，即可将其从「可落脚平台」与「模态遮罩识别」中排除。
 - **显式标记支付/敏感区（`data-pawge-zone="payment"`）：** 密码框、`autocomplete="cc-*"` 卡号关键词与验证码标签会自动归入禁区；若存在自定义支付容器，可加 `data-pawge-zone="payment"` 触发聚焦捂眼避让（`cover_eyes`）并禁止落脚。
@@ -192,5 +192,5 @@ React (`@pawge/react`)、Vue 3 (`@pawge/vue`)、Svelte (`@pawge/svelte`)、Angul
 - **顶栏层级高于 `z-index: 999`：** 舞台 `.pawge-pet-stage` 默认 `z-index: 999`。如站点常驻顶栏使用了更高层级且希望宠物在非弹窗时段处于其上方，可在站点样式调整基础 `.pawge-pet-stage` 层级（勿用 `!important` 覆盖内联 `style.zIndex`，以免阻断 `yielding_modal` 动态降层）。
 
 ### 4. 宠物始终站在角落不动（`prefers-reduced-motion`）
-- `PageWalker` 与 `BehaviourBrain` 会实时监听系统 `prefers-reduced-motion: reduce` 偏好。
+- 运行时会实时监听系统 `prefers-reduced-motion: reduce` 偏好。
 - 当开启「减少动态效果」时，宠物会按无障碍约定停留在底部地面保持平静姿态（不漫游、不跳跃），同时**依然保留**聚焦密码框/支付区/验证码时的 `cover_eyes` 隐私礼貌与表单让位。

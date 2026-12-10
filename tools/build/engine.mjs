@@ -7,10 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { fileURLToPath } from 'node:url';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
+import { ROOT_DIR } from '../lib/paths.mjs';
 
 const engineFiles = [
   'packages/puppet/src/physics.js',
@@ -37,7 +34,7 @@ function lightMinify(src) {
 }
 
 const chunks = engineFiles.map((rel) => {
-  const raw = fs.readFileSync(path.join(rootDir, rel), 'utf8');
+  const raw = fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8');
   return `// ===== ${rel} =====\n${stripModuleSyntax(raw).trim()}\n`;
 });
 
@@ -66,7 +63,7 @@ ${chunks.join('\n')}
 })(typeof window !== 'undefined' ? window : globalThis);
 `;
 
-const distDir = path.join(rootDir, 'dist');
+const distDir = path.join(ROOT_DIR, 'dist');
 fs.mkdirSync(distDir, { recursive: true });
 
 const devFile = path.join(distDir, 'pet-engine.js');

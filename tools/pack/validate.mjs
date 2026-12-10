@@ -1,15 +1,13 @@
 /**
  * 宠物包标准校验工具
  * 用法：
- *   node tools/validate-pack.mjs pets/bookmark/petpack.json
- *   node tools/validate-pack.mjs --all
+ *   node tools/pack/validate.mjs pets/bookmark/petpack.json
+ *   node tools/pack/validate.mjs --all
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
+import { ROOT_DIR } from '../lib/paths.mjs';
 
 const REQUIRED_PIVOTS = [
   'bodyLowerPivot',
@@ -186,11 +184,10 @@ function runCliFile(filePath) {
   return true;
 }
 
-const isCli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
-if (isCli) {
-  const target = process.argv[2] || '--all';
+export function runValidateCli(argv = process.argv.slice(2)) {
+  const target = argv[0] || '--all';
   if (target === '--all') {
-    const petsRoot = path.join(rootDir, 'pets');
+    const petsRoot = path.join(ROOT_DIR, 'pets');
     const files = fs.readdirSync(petsRoot, { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => path.join(petsRoot, d.name, 'petpack.json'))
@@ -203,4 +200,9 @@ if (isCli) {
   } else if (!runCliFile(target)) {
     process.exit(1);
   }
+}
+
+const isCli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (isCli) {
+  runValidateCli();
 }

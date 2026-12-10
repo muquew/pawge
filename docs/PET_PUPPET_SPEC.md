@@ -114,6 +114,6 @@ root (01. 根节点：整体位移、挤压拉伸、左右镜像)
 ## 5. 新增一只宠物的标准流水线
 
 1. 复制 `pets/_template/` 为 `pets/<new_id>/`，按设计稿填写 `petpack.json` 的配色、枢轴、部件路径与表情。
-2. 运行 `node tools/validate-pack.mjs pets/<new_id>/petpack.json` 校验完整性。
-3. 运行 `node tools/pack-pet.mjs --all` 生成 `dist/packs/<new_id>.petpack.json` 并更新调试台清单。
+2. 运行 `node tools/pack/validate.mjs pets/<new_id>/petpack.json` 校验完整性。
+3. 运行 `node tools/pack/pack.mjs --all` 生成 `dist/packs/<new_id>.petpack.json` 并更新调试台清单。
 4. 打开 `apps/studio/index.html`（或直接将 `.petpack.json` 拖入调试台窗口），在 80/120/240 尺寸与三底色下验收动作、调优物理手感，点击「导出包」定型交付。

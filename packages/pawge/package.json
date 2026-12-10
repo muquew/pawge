@@ -57,6 +57,6 @@
     "url": "https://github.com/muquew/pawge.git"
   },
   "scripts": {
-    "prepack": "node ../../tools/build-npm.mjs"
+    "prepack": "node ../../tools/build/npm.mjs"
   }
 }

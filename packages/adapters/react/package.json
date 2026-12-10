@@ -41,6 +41,6 @@
     "url": "https://github.com/muquew/pawge.git"
   },
   "scripts": {
-    "prepack": "node ../../../tools/build-adapters.mjs react"
+    "prepack": "node ../../../tools/build/adapters.mjs react"
   }
 }

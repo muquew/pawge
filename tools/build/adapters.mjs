@@ -6,10 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
+import { ROOT_DIR } from '../lib/paths.mjs';
 
 const ADAPTERS = {
   react: { entry: 'src/index.js' },
@@ -26,13 +23,11 @@ function convertEsmToCjs(esmSource) {
     code = code.replace(/^\s*['"]use client['"];\s*\n*/, '');
   }
 
-  // import { a, b } from 'pkg';
   code = code.replace(
     /import\s*\{([\s\S]*?)\}\s*from\s*(['"][^'"]+['"])\s*;?/g,
     (_, specifiers, mod) => `const {${specifiers}} = require(${mod});`,
   );
 
-  // import DefaultName from 'pkg';
   code = code.replace(
     /import\s+([A-Za-z_$][\w$]*)\s+from\s*(['"][^'"]+['"])\s*;?/g,
     (_, name, mod) => `const ${name} = require(${mod});`,
@@ -40,7 +35,6 @@ function convertEsmToCjs(esmSource) {
 
   const exportLines = ["Object.defineProperty(exports, '__esModule', { value: true });"];
 
-  // export function / const / class Name
   code = code.replace(
     /\bexport\s+(function|const|let|var|class)\s+([A-Za-z_$][\w$]*)/g,
     (_, kw, name) => {
@@ -49,7 +43,6 @@ function convertEsmToCjs(esmSource) {
     },
   );
 
-  // export { A as B, C };
   code = code.replace(/\bexport\s*\{([^}]*)\}\s*;?/g, (_, list) => {
     for (const rawItem of list.split(',')) {
       const item = rawItem.trim();
@@ -64,7 +57,6 @@ function convertEsmToCjs(esmSource) {
     return '';
   });
 
-  // export default Name;
   code = code.replace(/\bexport\s+default\s+([A-Za-z_$][\w$]*)\s*;?/g, (_, name) => {
     exportLines.push(`exports.default = ${name};`);
     return '';
@@ -79,7 +71,7 @@ function buildOne(name) {
   if (!cfg) {
     throw new Error(`未知适配器: ${name}`);
   }
-  const pkgDir = path.join(rootDir, 'packages', 'adapters', name);
+  const pkgDir = path.join(ROOT_DIR, 'packages', 'adapters', name);
   const srcPath = path.join(pkgDir, cfg.entry);
   const distDir = path.join(pkgDir, 'dist');
   const esmSource = fs.readFileSync(srcPath, 'utf8');
@@ -94,7 +86,7 @@ function buildOne(name) {
   fs.writeFileSync(cjsOut, cjsSource, 'utf8');
 
   execFileSync(process.execPath, ['--check', esmOut]);
-  new vm.Script(cjsSource, { filename: path.relative(rootDir, cjsOut) });
+  new vm.Script(cjsSource, { filename: path.relative(ROOT_DIR, cjsOut) });
   console.log(`Adapter [${name}] ✓  dist/index.mjs + dist/index.cjs`);
 }
 

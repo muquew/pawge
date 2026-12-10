@@ -82,9 +82,11 @@ pre {
 
 .brand-mark {
   display: block;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
-  border-radius: 8px;
-  box-shadow: 0 2px 6px rgba(24, 22, 21, 0.16);
+  border-radius: 7.5px;
+  box-shadow: 0 2px 6px rgba(60, 54, 51, 0.16);
 }
 
 .site-nav {

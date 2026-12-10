@@ -17,17 +17,22 @@
   <a href="./docs/README.md">文档</a>
 </p>
 
-<p align="center">
-  <img alt="住在网页里的小生物" src="./assets/social-preview-zh.png" width="880" />
-</p>
+## 特性
+
+- **页面感知。** 感知标题、按钮、卡片、图片的真实位置，在其上行走、攀爬，并随页面滚动跟随移动。
+- **隐私与不打扰。** 在密码与支付输入前转身避让，填表单时让到一旁，弹窗时退至背景。
+- **行为与表情。** 三十余种动作、十一种表情、昼夜作息，并记得自己去过哪里。
+- **离线与零依赖。** 无账号、无云服务、无遥测。
 
 ## 快速接入
+
+脚本标签，无需构建：
 
 ```html
 <script src="https://unpkg.com/pawge/dist/pawge.min.js" data-pawge-pet="bookmark" defer></script>
 ```
 
-或用 npm：
+npm，适用于打包项目：
 
 ```bash
 npm install pawge
@@ -40,26 +45,9 @@ import bookmark from 'pawge/pets/bookmark';
 mount({ pet: bookmark });
 ```
 
+框架适配器封装同一套 mount API：[`@pawge/react`](./packages/adapters/react/README.md) · [`@pawge/vue`](./packages/adapters/vue/README.md) · [`@pawge/svelte`](./packages/adapters/svelte/README.md) · [`@pawge/angular`](./packages/adapters/angular/README.md) · [WordPress 插件](./packages/adapters/wordpress/README.md)
+
 全部属性、参数与常见问题：[接入指南](./docs/GUIDE.zh-CN.md)。
-
-## 为什么是 Pawge
-
-- **页面感知。** 感知标题、按钮、卡片、图片的真实位置，在其上行走、攀爬，并随页面滚动跟随移动。
-- **隐私与不打扰。** 在密码与支付输入前转身避让，填表单时让到一旁，弹窗时退至背景。
-- **行为与表情。** 三十余种动作、十一种表情、昼夜作息，并记得自己去过哪里。
-- **离线与零依赖。** 无账号、无云服务、无遥测。
-
-## 接入方式
-
-| | 包 | |
-|---|---|---|
-| 脚本标签 | `dist/pawge.min.js` | [指南](./docs/GUIDE.zh-CN.md) |
-| 原生 JS / TS | [`pawge`](./packages/pawge/README.md) | [指南](./docs/GUIDE.zh-CN.md) |
-| React 18+ | [`@pawge/react`](./packages/adapters/react/README.md) | |
-| Vue 3 | [`@pawge/vue`](./packages/adapters/vue/README.md) | |
-| Svelte 4+ | [`@pawge/svelte`](./packages/adapters/svelte/README.md) | |
-| Angular 16+ | [`@pawge/angular`](./packages/adapters/angular/README.md) | |
-| WordPress | [插件 zip](./packages/adapters/wordpress/README.md) | |
 
 ## 宠物包
 

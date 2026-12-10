@@ -17,17 +17,22 @@
   <a href="./docs/README.md">Docs</a>
 </p>
 
-<p align="center">
-  <img alt="A pet living on a webpage" src="./assets/social-preview-en.png" width="880" />
-</p>
+## Features
+
+- **Page perception.** Senses headings, buttons, cards, and images, then walks and climbs on them; follows as the page scrolls.
+- **Privacy, without disturbance.** Turns away at password and payment fields, steps aside for forms, fades behind modals.
+- **Behaviour and expression.** Thirty-plus poses, eleven expressions, a day–night rhythm, and memory of where it has been.
+- **Offline, zero dependencies.** No accounts, no cloud services, no telemetry.
 
 ## Quickstart
+
+Script tag — no build step:
 
 ```html
 <script src="https://unpkg.com/pawge/dist/pawge.min.js" data-pawge-pet="bookmark" defer></script>
 ```
 
-Or with npm:
+npm — for bundled projects:
 
 ```bash
 npm install pawge
@@ -40,26 +45,9 @@ import bookmark from 'pawge/pets/bookmark';
 mount({ pet: bookmark });
 ```
 
+Framework adapters wrap the same mount API: [`@pawge/react`](./packages/adapters/react/README.md) · [`@pawge/vue`](./packages/adapters/vue/README.md) · [`@pawge/svelte`](./packages/adapters/svelte/README.md) · [`@pawge/angular`](./packages/adapters/angular/README.md) · [WordPress plugin](./packages/adapters/wordpress/README.md)
+
 All attributes, options, and troubleshooting: [Integration Guide](./docs/GUIDE.md).
-
-## Why Pawge
-
-- **Page perception.** Senses headings, buttons, cards, and images, then walks and climbs on them; follows as the page scrolls.
-- **Privacy, without disturbance.** Turns away at password and payment fields, steps aside for forms, fades behind modals.
-- **Behaviour and expression.** Thirty-plus poses, eleven expressions, a day–night rhythm, and memory of where it has been.
-- **Offline, zero dependencies.** No accounts, no cloud services, no telemetry.
-
-## Integrations
-
-| | Package | |
-|---|---|---|
-| Script tag | `dist/pawge.min.js` | [Guide](./docs/GUIDE.md#1-script-tag-auto-mount--attributes) |
-| Vanilla JS / TS | [`pawge`](./packages/pawge/README.md) | [Guide](./docs/GUIDE.md#2-programmatic-api-pawgemountoptions) |
-| React 18+ | [`@pawge/react`](./packages/adapters/react/README.md) | |
-| Vue 3 | [`@pawge/vue`](./packages/adapters/vue/README.md) | |
-| Svelte 4+ | [`@pawge/svelte`](./packages/adapters/svelte/README.md) | |
-| Angular 16+ | [`@pawge/angular`](./packages/adapters/angular/README.md) | |
-| WordPress | [plugin zip](./packages/adapters/wordpress/README.md) | |
 
 ## Pet packs
 

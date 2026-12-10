@@ -1,10 +1,13 @@
 <p align="center">
+
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme-banner-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="./assets/readme-banner-light.svg" />
     <img alt="Pawge" src="./assets/readme-banner-light.svg" width="880" />
   </picture>
 </p>
+
+<p align="center">[![npm](https://img.shields.io/npm/v/@pawge/pawge)](https://www.npmjs.com/package/@pawge/pawge)</p>
 
 <p align="center">
   <strong>One script tag, and a pet lives on your page.</strong>

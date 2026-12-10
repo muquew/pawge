@@ -1014,6 +1014,138 @@ export const BUILTIN_POSES = {
     out.windY = pressPulse * 210 - pat * 60;
     if (p >= 1) out.nextPose = 'stand';
   },
+
+  // 21a: 侧身贴边攀爬（2.5D 侧转面向墙边，双臂交替向上探抓/下拉，双膝交替蹬边，支持上爬与下爬）
+  climb_edge(ctx, out) {
+    const phase = ctx.climbPhase ?? ctx.time * 6.4;
+    const s = Math.sin(phase);
+    const c = Math.cos(phase);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+    const isDown = ctx.externalVy > 10;
+
+    out.turn = 0.54;
+    out.root.y = -4 - Math.abs(s) * 4;
+    out.root.rot = fwd * 8 + s * 3.2;
+    out.shadow.scaleX = 0.56;
+    out.shadow.opacity = 0.08;
+
+    out.bodyLower.rot = -fwd * 3 + c * 4;
+    out.bodyUpper.rot = fwd * 7 - s * 5;
+    out.face.x = fwd * 4;
+
+    if (ribbonSide >= 0) {
+      out.armL.rot = 96 + s * 22;
+      out.armL.x = -6;
+      out.armL.y = -7 - Math.max(0, s) * 8;
+      out.armR.rot = 166 - s * 24;
+      out.armR.x = -19;
+      out.armR.y = -5 - Math.max(0, -s) * 8;
+    } else {
+      out.armR.rot = -96 - s * 22;
+      out.armR.x = 6;
+      out.armR.y = -7 - Math.max(0, s) * 8;
+      out.armL.rot = -166 + s * 24;
+      out.armL.x = 19;
+      out.armL.y = -5 - Math.max(0, -s) * 8;
+    }
+
+    const liftL = Math.max(0, -s);
+    const liftR = Math.max(0, s);
+    out.legL.rot = -fwd * (8 + liftL * 24);
+    out.legL.y = -4 - liftL * 10;
+    out.legR.rot = -fwd * (8 + liftR * 24);
+    out.legR.y = -4 - liftR * 10;
+
+    out.windX = ribbonSide * 30;
+    out.windY = isDown ? -110 : 170;
+    out.gazeOverrideX = ctx.facing * 36;
+    out.gazeOverrideY = isDown ? 58 : -58;
+    out.gazeReason = 'pose';
+  },
+
+  // 21b: 攀爬停顿/挂壁观望（抓紧元素边缘呼吸停住，准备继续或上下反向）
+  climb_hold(ctx, out) {
+    const breath = Math.sin(ctx.time * 2.2);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+
+    out.turn = 0.52;
+    out.root.y = -4 + breath * 1.5;
+    out.root.rot = fwd * 8;
+    out.shadow.scaleX = 0.54;
+    out.shadow.opacity = 0.08;
+
+    out.bodyLower.rot = -fwd * 2 + breath * 1.2;
+    out.bodyUpper.rot = fwd * 6 - breath * 1.5;
+    out.face.x = fwd * 4;
+
+    if (ribbonSide >= 0) {
+      out.armL.rot = 100 + breath * 3;
+      out.armL.x = -6;
+      out.armL.y = -8;
+      out.armR.rot = 162 - breath * 3;
+      out.armR.x = -19;
+      out.armR.y = -5;
+    } else {
+      out.armR.rot = -100 - breath * 3;
+      out.armR.x = 6;
+      out.armR.y = -8;
+      out.armL.rot = -162 + breath * 3;
+      out.armL.x = 19;
+      out.armL.y = -5;
+    }
+
+    out.legL.rot = -fwd * 14;
+    out.legL.y = -6;
+    out.legR.rot = -fwd * 20;
+    out.legR.y = -9;
+
+    out.windX = ribbonSide * 24;
+    out.windY = 30;
+    out.gazeOverrideX = ctx.facing * 30;
+    out.gazeOverrideY = -12 + Math.sin(ctx.time * 1.2) * 20;
+    out.gazeReason = 'pose';
+  },
+
+  // 21c: 翻身上台（爬至元素顶端台沿时前倾撑手提膝落脚上台，播完回 stand）
+  climb_crest(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.4, 0, 1);
+    const ease = 1 - Math.pow(1 - p, 2);
+    const lift = Math.sin(p * Math.PI);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+
+    out.turn = lerp(0.52, 0.08, ease);
+    out.root.y = lerp(-5, 0, ease) - lift * 12;
+    out.root.rot = lerp(fwd * 14, 0, ease);
+    out.root.scaleX = 1 + lift * 0.06;
+    out.root.scaleY = 1 - lift * 0.05;
+    out.shadow.scaleX = lerp(0.56, 1, ease);
+    out.shadow.opacity = lerp(0.09, 0.2, ease);
+
+    out.bodyUpper.rot = lerp(fwd * 12, 0, ease);
+    out.bodyLower.rot = lerp(-fwd * 4, 0, ease);
+    out.legL.y = lerp(-16, 0, ease);
+    out.legR.y = lerp(-16, 0, ease);
+    out.legL.rot = lerp(-fwd * 16, 0, ease);
+    out.legR.rot = lerp(-fwd * 10, 0, ease);
+
+    if (ribbonSide >= 0) {
+      out.armL.rot = lerp(52, 0, ease);
+      out.armL.x = lerp(-5, 0, ease);
+      out.armR.rot = lerp(125, 0, ease);
+      out.armR.x = lerp(-14, 0, ease);
+    } else {
+      out.armR.rot = lerp(-52, 0, ease);
+      out.armR.x = lerp(5, 0, ease);
+      out.armL.rot = lerp(-125, 0, ease);
+      out.armL.x = lerp(14, 0, ease);
+    }
+
+    out.windY = lift * 180;
+    if (p >= 1) out.nextPose = 'stand';
+  },
 };
 
 export const BUILTIN_INTERACTS = {

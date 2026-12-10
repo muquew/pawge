@@ -33,6 +33,7 @@ const BUILTIN_POSES = new Set([
   'eat_enter', 'eat', 'eat_exit',
   'bounce_enter', 'bounce', 'bounce_exit',
   'pounce_enter', 'pounce', 'pounce_exit',
+  'climb_edge', 'climb_hold', 'climb_crest',
 ]);
 
 export function validatePetPack(pack, baseDir = null) {

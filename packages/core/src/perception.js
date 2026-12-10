@@ -207,6 +207,97 @@ export class PagePerception {
     return false;
   }
 
+  /**
+   * 判断平台或 DOM 元素是否允许攀爬（禁止任何表单控件、敏感禁区或其内部元素）
+   */
+  isClimbablePlatform(platOrEl) {
+    if (!platOrEl) return false;
+    const plat = typeof platOrEl === 'object' && platOrEl.nodeType === 1
+      ? this.getPlatformByEl(platOrEl)
+      : platOrEl;
+    if (!plat || !plat.el || !plat.el.isConnected) return false;
+    if (!this.platforms.some((p) => p.id === plat.id)) return false;
+
+    const el = plat.el;
+    if (el.matches('form, fieldset, input, textarea, select') || el.querySelector(INPUT_SELECTOR)) {
+      return false;
+    }
+    const formAncestor = el.closest('form');
+    if (formAncestor && formAncestor.querySelector(INPUT_SELECTOR)) return false;
+
+    const r = this.getViewportRect(plat, true);
+    if (!r || r.width < this.minPlatformWidth || r.height < 14) return false;
+    const sx = window.scrollX || 0;
+    const sy = window.scrollY || 0;
+    const docBox = {
+      left: r.left + sx,
+      top: r.top + sy,
+      right: r.right + sx,
+      bottom: r.bottom + sy,
+    };
+    for (const z of this.restrictedZones) {
+      if (rectIntersects(docBox, { left: z.docLeft, top: z.docTop, right: z.docLeft + z.width, bottom: z.docTop + z.height }, 4)) {
+        return false;
+      }
+    }
+    for (const ex of this.inputExclusions) {
+      if (rectIntersects(docBox, { left: ex.docLeft, top: ex.docTop, right: ex.docLeft + ex.width, bottom: ex.docTop + ex.height }, 4)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * 检测垂直攀爬通道 (vpX, vpY1..vpY2) 是否穿过禁区或普通输入区域
+   */
+  isVerticalSegmentBlocked(vpX, vpY1, vpY2, padX = 20, padY = 12) {
+    const sx = window.scrollX || 0;
+    const sy = window.scrollY || 0;
+    const docBox = {
+      left: vpX + sx - padX,
+      right: vpX + sx + padX,
+      top: Math.min(vpY1, vpY2) + sy - padY,
+      bottom: Math.max(vpY1, vpY2) + sy + padY,
+    };
+    for (const z of this.restrictedZones) {
+      if (rectIntersects(docBox, { left: z.docLeft, top: z.docTop, right: z.docLeft + z.width, bottom: z.docTop + z.height }, 0)) {
+        return true;
+      }
+    }
+    for (const ex of this.inputExclusions) {
+      if (rectIntersects(docBox, { left: ex.docLeft, top: ex.docTop, right: ex.docLeft + ex.width, bottom: ex.docTop + ex.height }, 0)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 检测地面或台沿水平走近路径 (vpX1..vpX2, vpY) 是否穿过禁区或输入区
+   */
+  isHorizontalSegmentBlocked(vpX1, vpX2, vpY, padX = 16, padY = 18) {
+    const sx = window.scrollX || 0;
+    const sy = window.scrollY || 0;
+    const docBox = {
+      left: Math.min(vpX1, vpX2) + sx - padX,
+      right: Math.max(vpX1, vpX2) + sx + padX,
+      top: vpY + sy - 54 - padY,
+      bottom: vpY + sy + padY,
+    };
+    for (const z of this.restrictedZones) {
+      if (rectIntersects(docBox, { left: z.docLeft, top: z.docTop, right: z.docLeft + z.width, bottom: z.docTop + z.height }, 0)) {
+        return true;
+      }
+    }
+    for (const ex of this.inputExclusions) {
+      if (rectIntersects(docBox, { left: ex.docLeft, top: ex.docTop, right: ex.docLeft + ex.width, bottom: ex.docTop + ex.height }, 0)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   _buildZoneItem(id, kind, el, vpRect, sx, sy) {
     return {
       id,
@@ -538,6 +629,97 @@ export class PagePerception {
     for (const ex of this.inputExclusions) {
       if (docX >= ex.docLeft - padX && docX <= ex.docLeft + ex.width + padX &&
           docY >= ex.docTop - padY && docY <= ex.docTop + ex.height + padY) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 判断平台或 DOM 元素是否允许攀爬（禁止任何表单控件、敏感禁区或其内部元素）
+   */
+  isClimbablePlatform(platOrEl) {
+    if (!platOrEl) return false;
+    const plat = typeof platOrEl === 'object' && platOrEl.nodeType === 1
+      ? this.getPlatformByEl(platOrEl)
+      : platOrEl;
+    if (!plat || !plat.el || !plat.el.isConnected) return false;
+    if (!this.platforms.some((p) => p.id === plat.id)) return false;
+
+    const el = plat.el;
+    if (el.matches('form, fieldset, input, textarea, select') || el.querySelector(INPUT_SELECTOR)) {
+      return false;
+    }
+    const formAncestor = el.closest('form');
+    if (formAncestor && formAncestor.querySelector(INPUT_SELECTOR)) return false;
+
+    const r = this.getViewportRect(plat, true);
+    if (!r || r.width < this.minPlatformWidth || r.height < 14) return false;
+    const sx = window.scrollX || 0;
+    const sy = window.scrollY || 0;
+    const docBox = {
+      left: r.left + sx,
+      top: r.top + sy,
+      right: r.right + sx,
+      bottom: r.bottom + sy,
+    };
+    for (const z of this.restrictedZones) {
+      if (rectIntersects(docBox, { left: z.docLeft, top: z.docTop, right: z.docLeft + z.width, bottom: z.docTop + z.height }, 4)) {
+        return false;
+      }
+    }
+    for (const ex of this.inputExclusions) {
+      if (rectIntersects(docBox, { left: ex.docLeft, top: ex.docTop, right: ex.docLeft + ex.width, bottom: ex.docTop + ex.height }, 4)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * 检测垂直攀爬通道 (vpX, vpY1..vpY2) 是否穿过禁区或普通输入区域
+   */
+  isVerticalSegmentBlocked(vpX, vpY1, vpY2, padX = 20, padY = 12) {
+    const sx = window.scrollX || 0;
+    const sy = window.scrollY || 0;
+    const docBox = {
+      left: vpX + sx - padX,
+      right: vpX + sx + padX,
+      top: Math.min(vpY1, vpY2) + sy - padY,
+      bottom: Math.max(vpY1, vpY2) + sy + padY,
+    };
+    for (const z of this.restrictedZones) {
+      if (rectIntersects(docBox, { left: z.docLeft, top: z.docTop, right: z.docLeft + z.width, bottom: z.docTop + z.height }, 0)) {
+        return true;
+      }
+    }
+    for (const ex of this.inputExclusions) {
+      if (rectIntersects(docBox, { left: ex.docLeft, top: ex.docTop, right: ex.docLeft + ex.width, bottom: ex.docTop + ex.height }, 0)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 检测地面或台沿水平走近路径 (vpX1..vpX2, vpY) 是否穿过禁区或输入区
+   */
+  isHorizontalSegmentBlocked(vpX1, vpX2, vpY, padX = 16, padY = 18) {
+    const sx = window.scrollX || 0;
+    const sy = window.scrollY || 0;
+    const docBox = {
+      left: Math.min(vpX1, vpX2) + sx - padX,
+      right: Math.max(vpX1, vpX2) + sx + padX,
+      top: vpY + sy - 54 - padY,
+      bottom: vpY + sy + padY,
+    };
+    for (const z of this.restrictedZones) {
+      if (rectIntersects(docBox, { left: z.docLeft, top: z.docTop, right: z.docLeft + z.width, bottom: z.docTop + z.height }, 0)) {
+        return true;
+      }
+    }
+    for (const ex of this.inputExclusions) {
+      if (rectIntersects(docBox, { left: ex.docLeft, top: ex.docTop, right: ex.docLeft + ex.width, bottom: ex.docTop + ex.height }, 0)) {
         return true;
       }
     }

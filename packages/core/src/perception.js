@@ -749,6 +749,32 @@ export class PagePerception {
     return best;
   }
 
+  /**
+   * 判定聚焦输入控件是否属于敏感隐私区域（密码 / 支付 / 验证码）
+   */
+  classifyElement(el) {
+    if (!el || el.nodeType !== 1) return { kind: null, sensitive: false, zone: null };
+    const matchedZone = this.restrictedZones.find(
+      (z) => z.el && (z.el === el || z.el.contains(el) || el.contains(z.el))
+    );
+    if (matchedZone) {
+      return { kind: matchedZone.kind, sensitive: true, zone: matchedZone };
+    }
+    const kind = classifyInputKind(el);
+    if (kind === 'password' || kind === 'payment' || kind === 'captcha') {
+      return { kind, sensitive: true, zone: null };
+    }
+    const payGroup = el.closest('fieldset, [class*="pay"], [data-pawge-zone="payment"]');
+    if (payGroup && payGroup.querySelectorAll(INPUT_SELECTOR).length > 0) {
+      const allPay = Array.from(payGroup.querySelectorAll(INPUT_SELECTOR)).every((x) => {
+        const k = classifyInputKind(x);
+        return k === 'payment' || k === 'password';
+      });
+      if (allPay) return { kind: 'payment', sensitive: true, zone: null };
+    }
+    return { kind: kind || 'input', sensitive: false, zone: null };
+  }
+
   scheduleScan() {
     if (this._dirtyRaf) return;
     this._dirtyRaf = requestAnimationFrame(() => {

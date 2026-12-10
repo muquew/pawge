@@ -148,8 +148,16 @@ export class PageWalker {
     );
   }
 
-  cancelWalk() {
+  cancelWalk(clearApproach = false) {
     this._walkTarget = null;
+    if (clearApproach) {
+      this._approach = null;
+      if (this._scrollWaitTimer) {
+        clearTimeout(this._scrollWaitTimer);
+        this._scrollWaitTimer = null;
+      }
+      this.pet.setSpeed(0);
+    }
   }
 
   walkToGroundX(targetX, speed = 38) {
@@ -499,6 +507,7 @@ export class PageWalker {
     if (!plat) return false;
 
     const allowScroll = opts.allowScroll !== false;
+    const allowOffscreen = Boolean(opts.allowOffscreen);
     this._approach = null;
     this._jump = null;
     this._climb = null;
@@ -517,7 +526,8 @@ export class PageWalker {
     // 确保落地台沿处在一个舒服、完全可见的视口窗口内（自主决策时 allowScroll=false 不强行抢滚动条）
     if (r.top < 110 || r.top > vh - 56) {
       if (!allowScroll) {
-        if (r.top < 72 || r.top > vh - 40) return false;
+        if (!allowOffscreen && (r.top < 72 || r.top > vh - 40)) return false;
+        if (allowOffscreen && (r.top < -360 || r.top > vh + 720)) return false;
       } else {
         const targetTopInVp = Math.round(vh * 0.48);
         const scrollTargetY = Math.max(0, plat.docTop - targetTopInVp);
@@ -590,9 +600,9 @@ export class PageWalker {
     const landVpX = r.left + targetOffsetX;
     const dx = Math.abs(landVpX - this.feetX);
 
-    if (dx > 250 && (this.mode === 'ground' || this.mode === 'platform')) {
+    if (dx > 340 && (this.mode === 'ground' || this.mode === 'platform')) {
       const m = this._getMetrics();
-      let desiredStandX = landVpX + (this.feetX < landVpX ? -175 : 175);
+      let desiredStandX = landVpX + (this.feetX < landVpX ? -230 : 230);
       if (this.mode === 'ground') {
         desiredStandX = clamp(desiredStandX, m.minGroundX, m.maxGroundX);
       } else if (this.anchorPlatform) {
@@ -669,11 +679,16 @@ export class PageWalker {
     return true;
   }
 
-  returnToGround() {
+  returnToGround(urgentVisible = false) {
     this._pendingClimb = null;
     if (this.mode === 'ground') return true;
+    const m = this._getMetrics();
     this._climb = null;
-    this._enterAir(0, 45, true);
+    if (urgentVisible) {
+      if (this.feetY < -60) this.feetY = -48;
+      else if (this.feetY > m.groundY + 40) this.feetY = m.vh - 18;
+    }
+    this._enterAir(0, urgentVisible ? 120 : 45, true);
     return true;
   }
 
@@ -1428,7 +1443,7 @@ export class PageWalker {
         return;
       }
       this.facing = dx >= 0 ? 1 : -1;
-      const speed = 76;
+      const speed = Math.abs(dx) > 160 ? 88 : 76;
       this.pet.setFacing(this.facing).setPose('stand').setSpeed(speed);
       const stepX = this.facing * (speed * 1.3) * dt;
       if (this.mode === 'platform' && this.anchorPlatform) {

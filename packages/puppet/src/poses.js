@@ -1262,6 +1262,48 @@ export const BUILTIN_POSES = {
     out.windY = lift * 180;
     if (p >= 1) out.nextPose = 'stand';
   },
+
+  // 22: 隐私捂眼（背转面对外侧 + 轻低头害羞闭眼 + 双掌前层覆盖眼眶）
+  cover_eyes(ctx, out) {
+    const t = ctx.time;
+    const p = clamp(ctx.poseTime / 0.28, 0, 1);
+    const raise = 1 - Math.pow(1 - p, 2);
+    const breath = Math.sin(t * 2.5);
+    const shyWiggle = Math.sin(t * 2.0) * 1.4;
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+
+    out.turn = lerp(0, 0.24, raise);
+    out.root.y = 4 * raise + breath * 1.1;
+    out.root.scaleX = 1 + 0.02 * raise;
+    out.root.scaleY = 1 - 0.03 * raise + breath * 0.008;
+    out.shadow.scaleX = 0.96;
+    out.shadow.opacity = 0.22;
+
+    out.armLInFront = true;
+    out.armRInFront = true;
+    out.showFarArm = true;
+    out.suppressEyes = true;
+    out.suppressedEyeStyle = 'closed_happy';
+    out.mouthOverride = 'cat';
+
+    out.body.rot = -fwd * (3.5 * raise) + shyWiggle;
+    out.face.x = fwd * 1.5 * raise;
+    out.face.y = 1.5 * raise;
+
+    out.armL.rot = lerp(0, 166, raise) + breath * 1.5;
+    out.armL.x = lerp(0, fwd * 8, raise);
+    out.armL.y = lerp(0, 3, raise) + breath * 0.6;
+
+    out.armR.rot = lerp(0, -166, raise) - breath * 1.5;
+    out.armR.x = lerp(0, fwd * 8, raise);
+    out.armR.y = lerp(0, 3, raise) + breath * 0.6;
+
+    out.legL.rot = lerp(0, 4, raise);
+    out.legR.rot = lerp(0, -4, raise);
+    out.windX = ribbonSide * 26;
+    out.windY = -8;
+  },
 };
 
 export const BUILTIN_INTERACTS = {

@@ -1,9 +1,13 @@
 /**
- * Pawge Behaviour Brain — 轻量级自主行为大脑（第 4 步）
- * - 一条隐形精力/困倦节律：不暴露任何数值参数，只在内部平滑驱动活动与地面睡眠循环
- * - 行为序列：地面待机（张望/打哈欠伸懒腰）、散步、拜访可见平台（坐下/阅读/张望/轻巡逻）、
- *   安全走出边缘或回地面、困倦回地面三段式入睡与醒来
- * - 不打扰纪律：表单聚焦时主动避让绝不靠近或穿越；拖拽即刻让位；手控命令优先；绝不主动冒泡说话
+ * Pawge Behaviour Brain — 自主行为决策引擎
+ * - 浏览范围与多样性：滑动防重复记忆（衰减最近访问平台与动作，消除 A-B-A-B 往复），
+ *   以视口及近视口平台为主、偶尔短暂探索更远平台（含首屏下方）后主动回到视野，地面巡逻覆盖全宽度；
+ * - 昼夜节律睡眠：结合本地时间安排作息——白天（06:00–23:00）保持清醒活力，仅极长闲置时偶发短暂小憩；
+ *   深夜（23:00–06:00）进入主要睡眠周期；支持测试/调试时段覆盖钩子；
+ * - 活气动作串联：按情境自然衔接动作（eat→groom、wake→yawn_stretch、平台read/peek/look_around、地面pounce/bounce等）；
+ * - 隐私礼貌与可见避让：聚焦表单时确保位于用户可视边缘安全区；普通输入礼貌让开移开视线；
+ *   敏感区域（密码/支付/验证码）背转过去捂住双眼（cover_eyes），失焦后快速自然恢复；
+ * - 外置决策边界：内置 getDecisionContext / applyDecisionIntent 轻量纯离线接口（绝不旁路硬纪律）。
  */
 
 function clamp(v, min, max) {
@@ -18,6 +22,19 @@ function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
+function pickWeighted(entries) {
+  if (!entries || !entries.length) return null;
+  let total = 0;
+  for (const e of entries) total += Math.max(0, e.weight || 0);
+  if (total <= 0) return entries[0].item;
+  let roll = Math.random() * total;
+  for (const e of entries) {
+    roll -= Math.max(0, e.weight || 0);
+    if (roll <= 0) return e.item;
+  }
+  return entries[entries.length - 1].item;
+}
+
 const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
 function isEditableElement(el) {
@@ -28,38 +45,77 @@ function isEditableElement(el) {
   return !el.disabled;
 }
 
+const RECENT_PLATFORM_WINDOW = 5;
+const RECENT_ACTION_WINDOW = 6;
+const DAYTIME_IDLE_FOR_NAP_SEC = 480; // 白天连续 8 分钟无任何用户交互才允许极低概率短暂小憩
+const OFFSCREEN_WATCHDOG_SEC = 7.5;   // 离开视口探索的最大限时，超时立即主动回视口
+
 export class BehaviourBrain {
-  constructor({ perception, walker, pet, onStateChange = null, autonomy = true }) {
+  constructor({
+    perception,
+    walker,
+    pet,
+    onStateChange = null,
+    autonomy = true,
+    getLocalHour = null,
+    decisionProvider = null,
+  }) {
     this.perception = perception;
     this.walker = walker;
     this.pet = pet;
     this.onStateChange = onStateChange;
+    this.getLocalHour = typeof getLocalHour === 'function' ? getLocalHour : null;
+    this.decisionProvider = typeof decisionProvider === 'function' ? decisionProvider : null;
+    this.localHourOverride = null;
 
     this.enabled = true;
     this.autonomy = Boolean(autonomy);
     this.state = 'ground_idle'; // 'paused' | 'ground_idle' | 'ground_walk' | 'visiting_jump' | 'visiting_climb' | 'platform_stay' | 'leaving_plat' | 'going_to_sleep' | 'sleeping' | 'yielding_form'
     this.stateDetail = this.autonomy ? '地面小憩' : '静候陪伴';
 
-    // 隐形内在节律 [0, 1]（绝不外显数值）
-    this._energy = 0.74;
-    this._stateTimer = 3.6;
+    // 隐形内在活力与作息节律 [0, 1]
+    this._energy = 0.78;
+    this._stateTimer = 2.8;
     this._elapsed = 0;
 
-    // 行为去重与冷却
+    // 滑动防重复与上下文记忆
     this._lastGroundPose = null;
     this._lastPlatformId = null;
-    this._lastVisitAt = -10;
-    this._cooldownUntil = 1.6;
+    this._lastPlatformKind = null;
+    this._lastActionKey = null;
+    this._recentPlatformIds = [];
+    this._recentActions = [];
+    this._platformVisitCounts = new Map();
+    this._actionCounts = new Map();
+    this._lastVisitAt = -6;
+    this._lastExcursionAt = -30;
+    this._lastDaytimeNapAt = -300;
+    this._cooldownUntil = 1.2;
     this._climbPausedOnce = false;
     this._platformPhase = 'pose';
     this._platformSubTimer = 0;
-    this._sleepSubPhase = 'approach'; // 'approach' | 'yawn' | 'sleeping' | 'waking' | 'happy_wake'
+    this._sleepSubPhase = 'approach'; // 'approach' | 'yawn' | 'sleeping' | 'waking'
     this._sleepDuration = 19;
     this._sleepElapsed = 0;
+    this._isAmbientDayNap = false;
     this._happyWakeTimer = 0;
+    this._justWoke = false;
 
-    // 表单聚焦防打扰状态
+    // 越屏探索防丢失看门狗与滚动跟随状态
+    this._excursionActive = false;
+    this._offscreenSince = null;
+    this._groundBandVisits = [0, 0, 0];
+    this._lastScrollY = typeof window !== 'undefined' ? window.scrollY || 0 : 0;
+    this._userScrolledAt = -999;
+    this._lastPointerX = null;
+    this._lastPointerY = null;
+
+    // 用户活动与表单聚焦状态
+    this._lastUserActivityAt = performance.now();
+    this._userIdleTime = 0;
     this._focusedInput = null;
+    this._focusedFormSensitive = false;
+    this._focusedFormKind = null;
     this._focusGraceUntil = 0;
 
     this._log = [];
@@ -69,6 +125,68 @@ export class BehaviourBrain {
     this._bound = [];
   }
 
+  /**
+   * 调试/验证钩子：覆盖本地小时 (0-23)，传 null 恢复读取真实系统时间
+   */
+  setLocalHourOverride(hourOrNull) {
+    if (hourOrNull === null || hourOrNull === undefined || Number.isNaN(Number(hourOrNull))) {
+      this.localHourOverride = null;
+    } else {
+      const h = Number(hourOrNull) % 24;
+      this.localHourOverride = h < 0 ? h + 24 : h;
+    }
+    return this;
+  }
+
+  _getCurrentHour() {
+    if (typeof this.localHourOverride === 'number' && Number.isFinite(this.localHourOverride)) {
+      return this.localHourOverride;
+    }
+    if (typeof window !== 'undefined' && typeof window.__PAWGE_LOCAL_HOUR__ === 'number' && Number.isFinite(window.__PAWGE_LOCAL_HOUR__)) {
+      const h = window.__PAWGE_LOCAL_HOUR__ % 24;
+      return h < 0 ? h + 24 : h;
+    }
+    if (this.getLocalHour) {
+      const h = Number(this.getLocalHour()) % 24;
+      return Number.isFinite(h) ? (h < 0 ? h + 24 : h) : new Date().getHours();
+    }
+    return new Date().getHours();
+  }
+
+  _getSleepProfile() {
+    const hour = this._getCurrentHour();
+    const isNight = hour >= 23 || hour < 6;
+    if (isNight) {
+      return {
+        hour,
+        isNight: true,
+        canSleep: true,
+        idleDrain: 0.022,
+        activeDrain: 0.036,
+        energyFloor: 0.05,
+        sleepThreshold: 0.24,
+        sleepDurMin: 24,
+        sleepDurMax: 38,
+        ambientNapOnly: false,
+      };
+    }
+
+    // 白天时段 (06:00 - 23:00)：正常漫游保持清醒活力；仅极长时间无人交互才可能极小概率小憩
+    const deepIdle = this._userIdleTime >= DAYTIME_IDLE_FOR_NAP_SEC && this._elapsed - this._lastDaytimeNapAt >= 240;
+    return {
+      hour,
+      isNight: false,
+      canSleep: deepIdle,
+      idleDrain: deepIdle ? 0.008 : 0.003,
+      activeDrain: deepIdle ? 0.011 : 0.004,
+      energyFloor: deepIdle ? 0.16 : 0.54,
+      sleepThreshold: deepIdle ? 0.20 : -1,
+      sleepDurMin: 8,
+      sleepDurMax: 12,
+      ambientNapOnly: true,
+    };
+  }
+
   _record(action, detail) {
     this._log.push({
       sec: Number(this._elapsed.toFixed(1)),
@@ -76,7 +194,26 @@ export class BehaviourBrain {
       action,
       detail,
     });
-    if (this._log.length > 60) this._log.shift();
+    if (this._log.length > 80) this._log.shift();
+  }
+
+  _recordPlatformVisit(plat) {
+    if (!plat || !plat.id) return;
+    this._lastPlatformId = plat.id;
+    this._lastPlatformKind = plat.kind || null;
+    this._platformVisitCounts.set(plat.id, (this._platformVisitCounts.get(plat.id) || 0) + 1);
+    const filtered = this._recentPlatformIds.filter((id) => id !== plat.id);
+    filtered.push(plat.id);
+    while (filtered.length > RECENT_PLATFORM_WINDOW) filtered.shift();
+    this._recentPlatformIds = filtered;
+  }
+
+  _recordAction(actionKey) {
+    if (!actionKey) return;
+    this._lastActionKey = actionKey;
+    this._actionCounts.set(actionKey, (this._actionCounts.get(actionKey) || 0) + 1);
+    this._recentActions.push(actionKey);
+    while (this._recentActions.length > RECENT_ACTION_WINDOW) this._recentActions.shift();
   }
 
   getLog() {
@@ -88,8 +225,144 @@ export class BehaviourBrain {
       state: this.state,
       detail: this.stateDetail,
       formFocused: this._isFormActive(),
+      formSensitive: this._isFormActive() ? this._focusedFormSensitive : false,
+      localHour: Number(this._getCurrentHour().toFixed(2)),
+      visitedPlatforms: Array.from(this._platformVisitCounts.keys()),
+      actionCounts: Object.fromEntries(this._actionCounts),
       elapsedSec: Number(this._elapsed.toFixed(1)),
     };
+  }
+
+  /**
+   * 导出标准化外置大脑输入快照（供 docs/BRAIN_PLUGIN_SPEC.md 外部决策插件读取）
+   */
+  getDecisionContext() {
+    const m = this.walker.getMetrics();
+    const snap = this.walker.getSnapshot();
+    const platforms = [];
+    for (const p of this.perception.platforms) {
+      const r = this.perception.getViewportRect(p, true);
+      if (!r || r.width < 28) continue;
+      platforms.push({
+        id: p.id,
+        kind: p.kind,
+        kindLabel: p.kindLabel,
+        docTop: p.docTop,
+        rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
+        inViewport: r.top >= 40 && r.top <= m.vh - 10,
+        climbable: this.perception.isClimbablePlatform(p),
+        recentVisits: this._platformVisitCounts.get(p.id) || 0,
+      });
+    }
+    return {
+      perception: {
+        viewport: { vw: m.vw, vh: m.vh, scrollX: window.scrollX || 0, scrollY: window.scrollY || 0, minGroundX: m.minGroundX, maxGroundX: m.maxGroundX, groundY: m.groundY },
+        platforms,
+        restrictedZones: this.perception.restrictedZones.map((z) => ({ id: z.id, kind: z.kind, docLeft: z.docLeft, docTop: z.docTop, width: z.width, height: z.height })),
+        inputExclusions: this.perception.inputExclusions.map((ex) => ({ docLeft: ex.docLeft, docTop: ex.docTop, width: ex.width, height: ex.height })),
+      },
+      pet: {
+        mode: snap.mode,
+        feetX: snap.feetX,
+        feetY: snap.feetY,
+        facing: this.walker.facing,
+        pose: this.pet.inputs?.pose || 'stand',
+        expression: this.pet.inputs?.expression || 'neutral',
+        energy: Number(this._energy.toFixed(3)),
+        recentPlatforms: this._recentPlatformIds.slice(),
+        recentActions: this._recentActions.slice(),
+      },
+      userActivity: {
+        idleSec: Number(this._userIdleTime.toFixed(1)),
+        formActive: this._isFormActive(),
+        formSensitive: this._isFormActive() ? this._focusedFormSensitive : false,
+        sensitiveKind: this._isFormActive() ? this._focusedFormKind : null,
+        localHour: this._getCurrentHour(),
+      },
+    };
+  }
+
+  /**
+   * 尝试执行外置决策意图（外部接口入口；硬性学科边界仍由本脑在外层强约束，绝不突破禁区与表单避让）
+   */
+  applyDecisionIntent(intent) {
+    if (!intent || typeof intent !== 'object') return false;
+    if (this._isFormActive() || this.walker.isBusy() || !this.autonomy) return false;
+
+    const m = this.walker.getMetrics();
+    const formBox = this._getFocusedFormBox();
+
+    if (intent.type === 'walk_ground' && this.walker.mode === 'ground' && Number.isFinite(intent.targetX)) {
+      const tx = clamp(intent.targetX, m.minGroundX, m.maxGroundX);
+      if (this.perception.isPointBlocked(tx, m.groundY - 24, 16, 16)) return false;
+      if (this.perception.isHorizontalSegmentBlocked(this.walker.feetX, tx, m.groundY, 14, 16)) return false;
+      if (formBox && this._isXInsideBox(tx, formBox)) return false;
+      const spd = clamp(Number(intent.speed) || 38, 20, 75);
+      if (this.walker.walkToGroundX(tx, spd)) {
+        if (intent.expression) this.pet.setExpression(intent.expression);
+        this._recordAction('walk');
+        this._setState('ground_walk', intent.reason || '地面漫步', randRange(3.5, 6.5));
+        return true;
+      }
+      return false;
+    }
+
+    if (intent.type === 'jump_platform' && intent.platformId) {
+      const target = this.perception.platforms.find((p) => p.id === intent.platformId);
+      if (!target) return false;
+      const vr = this.perception.getViewportRect(target, true);
+      if (!vr || !this.perception.isClimbablePlatform(target)) return false;
+      const cx = vr.left + vr.width * 0.5;
+      if (this.perception.isPointBlocked(cx, vr.top, 12, 8)) return false;
+      if (formBox && (this._doesRectOverlapBox(vr, formBox) || this._isXInsideBox(cx, formBox))) return false;
+      return this._beginVisitPlatform(target, vr, Boolean(intent.preferClimb));
+    }
+
+    if (intent.type === 'walk_platform' && this.walker.mode === 'platform' && this.walker.anchorPlatform && Number.isFinite(intent.offsetX)) {
+      const plat = this.walker.anchorPlatform;
+      const clampedOffset = clamp(intent.offsetX, plat.standMinOffset, plat.standMaxOffset);
+      const spd = clamp(Number(intent.speed) || 28, 18, 48);
+      if (this.walker.walkOnPlatformTo(clampedOffset, spd)) {
+        if (intent.expression) this.pet.setExpression(intent.expression);
+        this._recordAction('walk');
+        this._platformPhase = 'stroll';
+        this._platformSubTimer = randRange(2.0, 3.4);
+        return true;
+      }
+      return false;
+    }
+
+    if (intent.type === 'leave_platform' && this.walker.mode === 'platform') {
+      this._excursionActive = false;
+      this.walker.returnToGround();
+      this._setState('leaving_plat', intent.reason || '回到地面', 0);
+      return true;
+    }
+
+    if (intent.type === 'idle_action' && intent.pose) {
+      const pose = intent.pose;
+      if (!this.pet.poseRegistry?.has(pose) || pose === 'sleep' || pose === 'drag') return false;
+      const dur = clamp(Number(intent.durationSec) || 3.4, 1.5, 7);
+      if (this.walker.mode === 'ground') {
+        this.pet.setSpeed(0).setPose(pose).setExpression(intent.expression || 'neutral');
+        this._lastGroundPose = pose;
+        this._recordAction(pose);
+        this._setState('ground_idle', intent.reason || pose, dur);
+        return true;
+      }
+      if (this.walker.mode === 'platform') {
+        const platAllowed = ['sit', 'read', 'peek', 'look_around', 'groom', 'wave', 'bounce'];
+        if (!platAllowed.includes(pose)) return false;
+        this.pet.setSpeed(0).setPose(pose).setExpression(intent.expression || 'neutral');
+        this._recordAction(pose);
+        this._platformPhase = 'pose';
+        this._platformSubTimer = dur;
+        return true;
+      }
+      return false;
+    }
+
+    return false;
   }
 
   _emitChange() {
@@ -122,19 +395,49 @@ export class BehaviourBrain {
     return performance.now() < this._focusGraceUntil;
   }
 
-  _getFocusedFormBox() {
+  _inspectActiveForm() {
     const el = this._focusedInput && this._focusedInput.isConnected ? this._focusedInput : null;
     const active = el || (isEditableElement(document.activeElement) ? document.activeElement : null);
     if (!active) return null;
+
     const container = active.closest('form') || active.closest('.demo-card, fieldset, .field') || active;
-    const r = container.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) return null;
+    const fr = container.getBoundingClientRect();
+    const ir = active.getBoundingClientRect();
+    if (ir.width <= 0 && fr.width <= 0) return null;
+
+    const r = fr.width > 0 ? fr : ir;
+    const cls = this.perception.classifyElement
+      ? this.perception.classifyElement(active)
+      : { kind: 'input', sensitive: false, zone: null };
+
+    this._focusedFormSensitive = Boolean(cls.sensitive);
+    this._focusedFormKind = cls.kind;
+
     return {
-      left: r.left - 48,
-      top: r.top - 34,
-      right: r.right + 48,
-      bottom: r.bottom + 34,
+      active,
+      sensitive: Boolean(cls.sensitive),
+      kind: cls.kind || 'input',
+      formRect: r,
+      inputRect: ir.width > 0 ? ir : r,
+      box: {
+        left: r.left - 44,
+        top: r.top - 30,
+        right: r.right + 44,
+        bottom: r.bottom + 30,
+      },
+      inputBox: {
+        left: ir.left - 38,
+        top: ir.top - 24,
+        right: ir.right + 38,
+        bottom: ir.bottom + 24,
+      },
+      midX: ir.width > 0 ? ir.left + ir.width * 0.5 : r.left + r.width * 0.5,
     };
+  }
+
+  _getFocusedFormBox() {
+    const info = this._inspectActiveForm();
+    return info ? info.box : null;
   }
 
   _isXInsideBox(x, box) {
@@ -146,56 +449,172 @@ export class BehaviourBrain {
     return r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
   }
 
-  _pickSafeGroundX(preferredMargin = 42, minDistFromCurrent = 60) {
+  _isPetInViewport(padY = 26) {
+    const m = this.walker.getMetrics();
+    return (
+      this.walker.feetX >= 10 &&
+      this.walker.feetX <= m.vw - 10 &&
+      this.walker.feetY >= 36 &&
+      this.walker.feetY <= m.vh + padY
+    );
+  }
+
+  _pickSafeGroundX(preferredMargin = 20, minDistFromCurrent = 120) {
     const m = this.walker.getMetrics();
     const minX = m.minGroundX + preferredMargin;
     const maxX = Math.max(minX + 10, m.maxGroundX - 18);
+    const span = maxX - minX;
     const formBox = this._getFocusedFormBox();
 
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const candidate = randRange(minX, maxX);
-      if (attempt < 7 && Math.abs(candidate - this.walker.feetX) < minDistFromCurrent) continue;
+    // 分成左 / 中 / 右三段均衡采样，优先大跨度散步，避免始终蜗居于屏幕一侧
+    const bands = [
+      [minX, minX + span * 0.34],
+      [minX + span * 0.32, minX + span * 0.68],
+      [minX + span * 0.66, maxX],
+    ];
+    // 偏好当前不在的那两个区段
+    const curRatio = span > 0 ? (this.walker.feetX - minX) / span : 0.5;
+    const curBand = curRatio < 0.34 ? 0 : curRatio < 0.67 ? 1 : 2;
+    const bandEntries = [0, 1, 2]
+      .filter((b) => b !== curBand)
+      .map((b) => ({ item: b, weight: 1 / (1 + (this._groundBandVisits[b] || 0) * 1.4) }));
+
+    for (let attempt = 0; attempt < 18; attempt++) {
+      const bandIdx = attempt < 12 ? (pickWeighted(bandEntries) ?? 0) : Math.floor(Math.random() * 3);
+      const [bMin, bMax] = bands[bandIdx];
+      const candidate = randRange(bMin, bMax);
+      if (attempt < 11 && Math.abs(candidate - this.walker.feetX) < minDistFromCurrent) continue;
       if (this.perception.isPointBlocked(candidate, m.groundY - 24, 16, 16)) continue;
+      if (this.perception.isHorizontalSegmentBlocked(this.walker.feetX, candidate, m.groundY, 14, 16)) continue;
       if (formBox && m.groundY >= formBox.top && m.groundY - 110 <= formBox.bottom && this._isXInsideBox(candidate, formBox)) {
         continue;
       }
+      this._groundBandVisits[bandIdx] = (this._groundBandVisits[bandIdx] || 0) + 1;
       return candidate;
     }
-    // 回退到远离表单一侧的安全角落
+
     if (formBox) {
-      if (m.vw - formBox.right >= 64) return clamp(formBox.right + 42, minX, maxX);
-      if (formBox.left >= 64) return clamp(formBox.left - 42, minX, maxX);
+      if (m.vw - formBox.right >= 60) return clamp(formBox.right + 42, minX, maxX);
+      if (formBox.left >= 60) return clamp(formBox.left - 42, minX, maxX);
     }
-    return clamp(m.maxGroundX - 36, minX, maxX);
+    return clamp(this.walker.feetX < m.vw * 0.5 ? maxX - 24 : minX + 24, minX, maxX);
   }
 
-  _pickVisitablePlatform() {
+  _collectCandidatePlatforms(includeExcursion = false) {
     const m = this.walker.getMetrics();
     const formBox = this._getFocusedFormBox();
-    const list = [];
+    const inView = [];
+    const excursion = [];
 
     for (const p of this.perception.platforms) {
+      if (!this.perception.isClimbablePlatform(p)) continue;
       const r = this.perception.getViewportRect(p, true);
-      if (!r || r.width < 60) continue;
-      // 仅拜访当前视口清晰可见、上方留足宠物站立空间的平台（绝不抢滚动条）
-      if (r.top < 96 || r.top > m.vh - 64) continue;
+      if (!r || r.width < 56) continue;
       const cx = r.left + r.width * 0.5;
+      if (cx < m.minGroundX || cx > m.maxGroundX) continue;
       if (this.perception.isPointBlocked(cx, r.top, 12, 8)) continue;
       if (formBox && (this._doesRectOverlapBox(r, formBox) || this._isXInsideBox(cx, formBox))) continue;
-      list.push({ plat: p, rect: r });
+
+      if (r.top >= 72 && r.top <= m.vh - 42) {
+        inView.push({ plat: p, rect: r, isExcursion: false });
+      } else if (includeExcursion && ((r.top > m.vh - 42 && r.top <= m.vh + 680) || (r.top >= -340 && r.top < 72))) {
+        excursion.push({ plat: p, rect: r, isExcursion: true });
+      }
     }
 
-    if (!list.length) return null;
-    const fresh = list.filter((x) => x.plat.id !== this._lastPlatformId);
-    const pool = fresh.length ? fresh : list;
-    // 偏向选择距离适中、不同高度的有趣平台（按钮/图片/标题/代码块/引用）
-    return pickRandom(pool).plat;
+    return { inView, excursion };
+  }
+
+  _pickVisitablePlatform(options = {}) {
+    const { allowExcursion = false, forceInViewOnly = false } = options;
+    const sleepProfile = this._getSleepProfile();
+
+    // 决定是否偶尔允许短暂远行（含首屏下方）探索后再回来
+    const canExploreFar =
+      !forceInViewOnly &&
+      !sleepProfile.isNight &&
+      !this._excursionActive &&
+      this._platformVisitCounts.size >= 2 &&
+      this._elapsed - this._lastExcursionAt >= 24 &&
+      (allowExcursion || Math.random() < 0.34);
+
+    const { inView, excursion } = this._collectCandidatePlatforms(canExploreFar);
+
+    let pool = inView;
+    if (canExploreFar && excursion.length) {
+      const unvisitedFar = excursion.filter((x) => (this._platformVisitCounts.get(x.plat.id) || 0) === 0);
+      const unvisitedNear = inView.filter((x) => (this._platformVisitCounts.get(x.plat.id) || 0) === 0);
+      // 当远方还有未曾去过的新平台，或本地可见平台仅少量几种时，以合适概率外出短暂探索一次
+      if (unvisitedFar.length && (!unvisitedNear.length || Math.random() < 0.55)) {
+        pool = unvisitedFar;
+      } else if (inView.length <= 4 && Math.random() < 0.42) {
+        pool = excursion;
+      } else if (Math.random() < 0.22) {
+        pool = inView.concat(excursion);
+      }
+    }
+
+    if (!pool.length) return null;
+
+    // 防二点往复核心：滑窗记忆 [0..len-1]，越近权重惩罚越重；未访问平台大幅加权；同类连续适当降权
+    const recent = this._recentPlatformIds;
+    const recentLen = recent.length;
+    const scored = [];
+
+    for (const item of pool) {
+      const { plat, isExcursion } = item;
+      const idx = recent.lastIndexOf(plat.id);
+      if (idx !== -1 && idx === recentLen - 1 && pool.length > 1) {
+        // 绝不连续两次跳同一平台
+        continue;
+      }
+
+      let weight = 1.0;
+      if (idx !== -1) {
+        const distFromMostRecent = recentLen - 1 - idx;
+        if (distFromMostRecent === 1) weight *= 0.04; // 强抑制 A-B-A-B 二点往复
+        else if (distFromMostRecent === 2) weight *= 0.20;
+        else if (distFromMostRecent === 3) weight *= 0.45;
+        else weight *= 0.7;
+      }
+
+      const visits = this._platformVisitCounts.get(plat.id) || 0;
+      weight /= 1 + visits * 1.8;
+      if (visits === 0) weight *= 2.8;
+
+      if (this._lastPlatformKind && plat.kind === this._lastPlatformKind) {
+        weight *= 0.35;
+      }
+
+      // 轻量伴读好奇心：用户鼠标近期在某安全元素附近阅读停留时，微幅倾向探访该区域未访问平台
+      if (
+        this._lastPointerX !== null &&
+        this._lastPointerY !== null &&
+        this._userIdleTime >= 1.5 &&
+        this._userIdleTime <= 28 &&
+        !isExcursion &&
+        item.rect
+      ) {
+        const pCx = item.rect.left + item.rect.width * 0.5;
+        if (Math.abs(pCx - this._lastPointerX) <= 220 && Math.abs(item.rect.top - this._lastPointerY) <= 160 && (visits === 0 || idx === -1)) {
+          weight *= 1.65;
+        }
+      }
+
+      if (isExcursion) weight *= 0.95;
+      scored.push({ item, weight: Math.max(0.01, weight) });
+    }
+
+    if (!scored.length) {
+      return pool[0];
+    }
+    return pickWeighted(scored);
   }
 
   _pickSafeEdgeDir(plat, rect) {
     const m = this.walker.getMetrics();
     const formBox = this._getFocusedFormBox();
-    const dirs = [];
+    const options = [];
 
     for (const dir of [-1, 1]) {
       const dropX = dir > 0 ? rect.right + 16 : rect.left - 16;
@@ -203,16 +622,26 @@ export class BehaviourBrain {
       if (this.perception.isPointBlocked(dropX, rect.top + 80, 14, 18)) continue;
       if (this.perception.isPointBlocked(dropX, m.groundY - 20, 14, 18)) continue;
       if (formBox && this._isXInsideBox(dropX, formBox)) continue;
-      dirs.push(dir);
+
+      // 检查走下该侧边缘是否直接落在近期高频反复踩中的下方台面上（如 Hero 大图）
+      const catchLanding = this.perception.findLandingPlatform(dropX, rect.top + 4, m.groundY - 4, 8, plat.id);
+      const catchPlat = catchLanding?.platform || null;
+      const catchVisits = catchPlat ? (this._platformVisitCounts.get(catchPlat.id) || 0) : 0;
+      const catchRecent = Boolean(catchPlat && this._recentPlatformIds.slice(-3).includes(catchPlat.id));
+      options.push({ dir, catchPlat, catchOverused: Boolean(catchPlat && (catchRecent || catchVisits >= 2)) });
     }
-    if (!dirs.length) return null;
-    return pickRandom(dirs);
+    if (!options.length) return null;
+    const clean = options.filter((o) => !o.catchOverused);
+    if (clean.length) return pickRandom(clean);
+    return pickRandom(options);
   }
 
   /**
    * 外部通知：用户手动触发拖拽/点击
    */
   notifyUserInteract(phase, type = 'drag', meta = null) {
+    this._lastUserActivityAt = performance.now();
+    this._userIdleTime = 0;
     if (phase === 'start') {
       this.walker.cancelWalk();
       if (this.state === 'sleeping') {
@@ -223,10 +652,11 @@ export class BehaviourBrain {
     }
     if (meta?.wasSleeping) {
       this._sleepSubPhase = 'approach';
-      this._energy = Math.max(this._energy, 0.42);
+      this._energy = Math.max(this._energy, 0.56);
       this._happyWakeTimer = 2.0;
+      this._justWoke = true;
     }
-    const cool = type === 'click' ? 3.2 : 3.6;
+    const cool = type === 'click' ? 2.8 : 3.2;
     this._cooldownUntil = this._elapsed + cool;
     this._setState('paused', meta?.wasSleeping ? '被轻拍唤醒' : '互动后小憩', cool);
   }
@@ -235,7 +665,12 @@ export class BehaviourBrain {
    * 外部通知：用户点击页脚指引按钮或点击绿色平台（手动命令绝对优先）
    */
   notifyManualCommand(label = '手动命令', holdSec = 4.6) {
-    this.walker.cancelWalk();
+    this._lastUserActivityAt = performance.now();
+    this._userIdleTime = 0;
+    this.walker.cancelWalk(true);
+    this.walker.abortClimbApproach();
+    this._excursionActive = false;
+    this._offscreenSince = null;
     this._cooldownUntil = this._elapsed + holdSec;
     this._lastVisitAt = this._elapsed;
     this._setState('paused', `执行${label}`, holdSec);
@@ -244,25 +679,72 @@ export class BehaviourBrain {
   start() {
     this.walker.setAutoPatrol(false);
 
+    const markUserActive = () => {
+      this._lastUserActivityAt = performance.now();
+      this._userIdleTime = 0;
+      // 若白天仅因长时无人操作准备或正在小憩，用户一有交互即温和恢复清醒
+      if (this.state === 'sleeping' && this._isAmbientDayNap && this._sleepSubPhase === 'sleeping') {
+        this._sleepSubPhase = 'waking';
+        this._stateTimer = 1.0;
+        this.pet.wake();
+      } else if (this.state === 'going_to_sleep' && !this._getSleepProfile().isNight) {
+        this.walker.cancelWalk(true);
+        this._sleepSubPhase = 'approach';
+        this._isAmbientDayNap = false;
+        this._enterGroundIdle(2.2);
+      }
+    };
+
+    const onPointerMove = (e) => {
+      this._lastPointerX = e.clientX;
+      this._lastPointerY = e.clientY;
+      markUserActive();
+    };
+
+    const onScroll = () => {
+      const curSy = window.scrollY || 0;
+      if (Math.abs(curSy - this._lastScrollY) >= 160) {
+        this._lastScrollY = curSy;
+        this._userScrolledAt = this._elapsed;
+      }
+      markUserActive();
+    };
+
     const onFocusIn = (e) => {
+      markUserActive();
       if (!isEditableElement(e.target)) return;
       this._focusedInput = e.target;
-      this._focusGraceUntil = performance.now() + 800;
+      this._focusGraceUntil = performance.now() + 260;
       this._onFormFocused();
     };
 
     const onFocusOut = (e) => {
-      if (this._focusedInput && (e.target === this._focusedInput || !isEditableElement(document.activeElement))) {
-        this._focusedInput = isEditableElement(document.activeElement) ? document.activeElement : null;
-        this._focusGraceUntil = performance.now() + 900;
+      const next = e.relatedTarget || document.activeElement;
+      if (isEditableElement(next)) {
+        this._focusedInput = next;
+        this._focusGraceUntil = performance.now() + 220;
+      } else if (this._focusedInput && (e.target === this._focusedInput || !isEditableElement(document.activeElement))) {
+        this._focusedInput = null;
+        this._focusGraceUntil = performance.now() + 180;
       }
     };
 
     document.addEventListener('focusin', onFocusIn, true);
     document.addEventListener('focusout', onFocusOut, true);
+    window.addEventListener('pointerdown', markUserActive, { passive: true });
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('wheel', markUserActive, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('keydown', markUserActive, { passive: true });
+
     this._bound = [
       () => document.removeEventListener('focusin', onFocusIn, true),
       () => document.removeEventListener('focusout', onFocusOut, true),
+      () => window.removeEventListener('pointerdown', markUserActive),
+      () => window.removeEventListener('pointermove', onPointerMove),
+      () => window.removeEventListener('wheel', markUserActive),
+      () => window.removeEventListener('scroll', onScroll),
+      () => window.removeEventListener('keydown', markUserActive),
     ];
 
     this._lastTs = performance.now();
@@ -278,65 +760,213 @@ export class BehaviourBrain {
     return this;
   }
 
+  _pickVisibleFormYieldX(info, m) {
+    const box = info.box;
+    const minX = m.minGroundX;
+    const maxX = m.maxGroundX;
+    const rightSpace = m.vw - box.right;
+    const leftSpace = box.left;
+
+    const candidates = [];
+    if (rightSpace >= 52) {
+      const rx = clamp(box.right + 44, minX, maxX);
+      if (!this.perception.isPointBlocked(rx, m.groundY - 24, 16, 16)) candidates.push(rx);
+    }
+    if (leftSpace >= 52) {
+      const lx = clamp(box.left - 44, minX, maxX);
+      if (!this.perception.isPointBlocked(lx, m.groundY - 24, 16, 16)) candidates.push(lx);
+    }
+
+    if (candidates.length) {
+      candidates.sort((a, b) => Math.abs(a - this.walker.feetX) - Math.abs(b - this.walker.feetX));
+      return candidates[0];
+    }
+
+    // 若表单几乎占满屏幕宽度，退到当前聚焦输入框之外、视口边缘清晰可见的一侧
+    const ib = info.inputBox;
+    const rEdge = clamp(ib.right + 44, minX, maxX);
+    const lEdge = clamp(ib.left - 44, minX, maxX);
+    const rOk = !this.perception.isPointBlocked(rEdge, m.groundY - 24, 14, 16);
+    const lOk = !this.perception.isPointBlocked(lEdge, m.groundY - 24, 14, 16);
+    if (rOk && lOk) return Math.abs(rEdge - this.walker.feetX) <= Math.abs(lEdge - this.walker.feetX) ? rEdge : lEdge;
+    if (rOk) return rEdge;
+    if (lOk) return lEdge;
+    return this.walker.feetX <= info.midX ? minX + 12 : maxX - 12;
+  }
+
+  _applyPrivacyPose(info) {
+    const awayFacing = this.walker.feetX < info.midX ? -1 : 1;
+    this.walker.facing = awayFacing;
+    this.pet.setFacing(awayFacing).setSpeed(0);
+
+    if (info.sensitive) {
+      this.pet.setPose('cover_eyes').setExpression('shy');
+      this._setState('yielding_form', '隐私守护：背转捂眼', 1.2);
+    } else {
+      this.pet.setPose('sit').setExpression('neutral').setLook(awayFacing * 86, -18);
+      this._setState('yielding_form', '礼貌避让输入', 1.2);
+    }
+  }
+
   _onFormFocused() {
     if (this.walker.mode === 'drag') return;
-    if (this.state === 'visiting_jump') {
-      this.walker.cancelWalk();
-    }
-    if (this.state === 'visiting_climb') {
-      this.walker.abortClimbApproach();
-    }
+    this.walker.cancelWalk(true);
+    this.walker.abortClimbApproach();
+    this._excursionActive = false;
+    this._offscreenSince = null;
 
-    const box = this._getFocusedFormBox();
-    if (!box) return;
+    const info = this._inspectActiveForm();
+    if (!info) return;
 
-    // 若站在地面且恰好位于表单扩展安全区范围内，立即礼貌退至两侧空白处，绝不靠近或穿越
-    if (this.walker.mode === 'ground') {
-      const m = this.walker.getMetrics();
-      if (this._isXInsideBox(this.walker.feetX, box)) {
-        const rightOpt = m.vw - box.right >= 64 ? clamp(box.right + 46, m.minGroundX, m.maxGroundX) : null;
-        const leftOpt = box.left >= 64 ? clamp(box.left - 46, m.minGroundX, m.maxGroundX) : null;
-        let escapeX = null;
-        if (rightOpt !== null && leftOpt !== null) {
-          escapeX = Math.abs(rightOpt - this.walker.feetX) <= Math.abs(leftOpt - this.walker.feetX) ? rightOpt : leftOpt;
-        } else {
-          escapeX = rightOpt ?? leftOpt;
-        }
-        if (escapeX !== null && Math.abs(escapeX - this.walker.feetX) > 12) {
-          this.walker.walkToGroundX(escapeX, 76);
-        } else {
-          this.walker.cancelWalk();
-          this.pet.setPose('stand').setSpeed(0).setExpression('neutral');
-        }
-      } else {
-        this.walker.cancelWalk();
-        this.pet.setPose('stand').setSpeed(0).setExpression('neutral');
+    const m = this.walker.getMetrics();
+    if (this.walker.mode === 'platform') {
+      const plat = this.walker.anchorPlatform;
+      const vr = plat ? this.perception.getViewportRect(plat, true) : null;
+      const offscreen = !vr || vr.top < 44 || vr.top > m.vh - 10;
+      const overlapsForm = vr && (this._doesRectOverlapBox(vr, info.box) || this._isXInsideBox(this.walker.feetX, info.box));
+
+      // 若之前留在视口外或重叠表单区域，立刻回到用户可视地面侧边，绝不躲在屏外不露面
+      if (offscreen || overlapsForm) {
+        this.walker.returnToGround(true);
+        this._setState('yielding_form', info.sensitive ? '退至安全可见位置捂眼' : '退至可见安全边缘', 1.2);
+        return;
       }
-      this._setState('yielding_form', '避让表单输入', 1.2);
+
+      // 留在安全可见平台上时，敏感区域同样立即背转捂眼；普通输入礼貌转头看别处
+      this._applyPrivacyPose(info);
       return;
     }
 
-    // 若正在平台上且在表单下方/附近可能穿过表单，切到安全守望停驻
-    if (this.walker.mode === 'platform') {
-      this.walker.cancelWalk();
-      this.pet.setPose('sit').setSpeed(0).setExpression('neutral');
-      this._setState('yielding_form', '静待输入完成', 1.2);
+    if (this.walker.mode === 'ground') {
+      const inDanger =
+        this._isXInsideBox(this.walker.feetX, info.box) ||
+        this.perception.isPointBlocked(this.walker.feetX, m.groundY - 24, 16, 16);
+
+      if (inDanger) {
+        const escapeX = this._pickVisibleFormYieldX(info, m);
+        if (Math.abs(escapeX - this.walker.feetX) > 12) {
+          this.walker.walkToGroundX(escapeX, 78);
+          this._setState('yielding_form', info.sensitive ? '退避敏感区域并捂眼' : '避让表单输入', 1.2);
+          return;
+        }
+      }
+      this._applyPrivacyPose(info);
+      return;
     }
+
+    this._setState('yielding_form', info.sensitive ? '准备隐私捂眼避让' : '避让表单输入', 1.2);
+  }
+
+  _stepYieldingForm() {
+    if (this.walker.mode === 'drag') return;
+    if (this.walker._approach) this.walker.cancelWalk(true);
+    if (this.walker.isBusy()) return;
+    const info = this._inspectActiveForm();
+    if (!info) return;
+
+    const m = this.walker.getMetrics();
+    if (this.walker.mode === 'platform') {
+      const plat = this.walker.anchorPlatform;
+      const vr = plat ? this.perception.getViewportRect(plat, true) : null;
+      const offscreen = !vr || vr.top < 44 || vr.top > m.vh - 10;
+      const overlaps = vr && (this._doesRectOverlapBox(vr, info.box) || this._isXInsideBox(this.walker.feetX, info.box));
+      if (offscreen || overlaps) {
+        this.walker.returnToGround(true);
+        return;
+      }
+      if (!this.walker._walkTarget) {
+        this._applyPrivacyPose(info);
+      }
+      return;
+    }
+
+    if (this.walker.mode === 'ground') {
+      if (this.walker._walkTarget) return;
+      const inDanger =
+        this._isXInsideBox(this.walker.feetX, info.box) ||
+        this.perception.isPointBlocked(this.walker.feetX, m.groundY - 24, 16, 16);
+
+      if (inDanger) {
+        const escapeX = this._pickVisibleFormYieldX(info, m);
+        if (Math.abs(escapeX - this.walker.feetX) > 14 && this.walker.walkToGroundX(escapeX, 78)) {
+          return;
+        }
+      }
+      this._applyPrivacyPose(info);
+    }
+  }
+
+  _recoverFromFormYield() {
+    this._focusedFormSensitive = false;
+    this._focusedFormKind = null;
+    this.walker.cancelWalk();
+    if (!this.autonomy) {
+      this.pet.setSpeed(0).setPose('stand').setExpression('neutral');
+      this._setState('ground_idle', '静候陪伴', 0);
+    } else if (this.walker.mode === 'platform') {
+      this._enterPlatformStay();
+    } else {
+      this.pet.setSpeed(0).setPose('stand').setExpression('neutral');
+      this._setState('ground_idle', '恢复正常活动', randRange(1.6, 2.8));
+    }
+  }
+
+  _beginReturnToViewport() {
+    this._excursionActive = false;
+    this._offscreenSince = null;
+    const visibleChoice = this._pickVisitablePlatform({ forceInViewOnly: true });
+    if (visibleChoice && (this.walker.feetY > this.walker.getMetrics().groundY + 12 || Math.random() < 0.65)) {
+      if (this.walker.goToPlatform(visibleChoice.plat, { allowScroll: false })) {
+        this._lastVisitAt = this._elapsed;
+        this._setState('visiting_jump', `返回视口「${visibleChoice.plat.kindLabel}」`, 0);
+        return true;
+      }
+    }
+    this.walker.returnToGround(true);
+    this._setState('leaving_plat', '回到视口地面', 0);
+    return true;
   }
 
   step(dt) {
     if (!this.enabled || dt <= 0) return;
     this._elapsed += dt;
+    this._userIdleTime = Math.max(0, (performance.now() - this._lastUserActivityAt) / 1000);
 
     if (this._reducedMotion) return;
 
-    // 更新隐形精力节律
+    // 昼夜节律动态更新内在精力
+    const sleepProfile = this._getSleepProfile();
     if (this.state === 'sleeping') {
-      this._energy = clamp(this._energy + 0.045 * dt, 0, 1);
+      this._energy = clamp(this._energy + (sleepProfile.isNight ? 0.032 : 0.065) * dt, 0, 1);
     } else if (this.state === 'platform_stay' || this.state === 'ground_idle' || this.state === 'yielding_form') {
-      this._energy = clamp(this._energy - 0.009 * dt, 0, 1);
+      this._energy = clamp(this._energy - sleepProfile.idleDrain * dt, sleepProfile.energyFloor, 1);
     } else if (this.state !== 'paused') {
-      this._energy = clamp(this._energy - 0.014 * dt, 0, 1);
+      this._energy = clamp(this._energy - sleepProfile.activeDrain * dt, sleepProfile.energyFloor, 1);
+    }
+
+    // 越屏看门狗 & 用户滚动随行回归：不让宠物停留在用户滚走的旧位置或长时间脱离视口
+    const scrollAge = this._elapsed - this._userScrolledAt;
+    const scrolledOutToFollow =
+      this.walker.mode === 'platform' &&
+      scrollAge >= 0.9 &&
+      scrollAge <= 5.0 &&
+      !this._isPetInViewport(-12);
+    if (!this._isPetInViewport(28) && this.walker.mode !== 'drag') {
+      if (this._offscreenSince === null) this._offscreenSince = this._elapsed;
+      if (
+        !this._isFormActive() &&
+        this.state !== 'visiting_jump' &&
+        this.state !== 'leaving_plat' &&
+        (scrolledOutToFollow || this._elapsed - this._offscreenSince >= OFFSCREEN_WATCHDOG_SEC || (this._userIdleTime < 0.4 && this._elapsed - this._offscreenSince >= 2.2))
+      ) {
+        this._beginReturnToViewport();
+        return;
+      }
+    } else if (scrolledOutToFollow && !this._isFormActive() && !this.walker.isBusy()) {
+      this._beginReturnToViewport();
+      return;
+    } else {
+      this._offscreenSince = null;
     }
 
     // 1. 若用户拖拽、跳跃或空中下落中，行为大脑保持让位（攀爬大平台中途允许一次自然短暂停顿观望）
@@ -374,30 +1004,26 @@ export class BehaviourBrain {
         } else if (this.walker.mode === 'platform') {
           this._enterPlatformStay();
         } else {
-          this._enterGroundIdle(randRange(3.2, 5.2));
+          this._enterGroundIdle(randRange(2.4, 4.0));
         }
       }
       return;
     }
 
-    // 4. 用户正在表单内输入 -> 持续保持不打扰避让态（纪律项：不随 autonomy 关闭）
+    // 4. 用户正在表单内输入 -> 持续保持可见安全避让与隐私捂眼（硬性纪律：不随 autonomy 关闭）
     if (this._isFormActive()) {
       if (this.state !== 'yielding_form') {
         this._onFormFocused();
+      } else {
+        this._stepYieldingForm();
       }
       return;
     } else if (this.state === 'yielding_form') {
-      if (!this.autonomy) {
-        this._setState('ground_idle', '静候陪伴', 0);
-      } else if (this.walker.mode === 'platform') {
-        this._enterPlatformStay();
-      } else {
-        this._enterGroundIdle(randRange(2.5, 4.5));
-      }
+      this._recoverFromFormYield();
       return;
     }
 
-    // 若站长显式关闭自主行为，仅保留上述表单避让与拖拽让位，不主动探索/散步/睡觉
+    // 若站长显式关闭自主行为，仅保留上述表单避让与拖拽让位
     if (!this.autonomy) return;
 
     // 5. 若刚完成平台跳跃或攀爬到达，衔接进 platform_stay
@@ -406,45 +1032,50 @@ export class BehaviourBrain {
       if (this.walker.mode === 'platform') {
         this._enterPlatformStay();
       } else {
-        this._enterGroundIdle(randRange(3.0, 4.8));
+        this._excursionActive = false;
+        this._enterGroundIdle(randRange(2.2, 3.8));
       }
       return;
     }
 
     // 6. 正在走下边缘结束并着陆地面/下层台
     if (this.state === 'leaving_plat') {
+      this._excursionActive = false;
       if (this.walker.mode === 'platform') {
         this._enterPlatformStay();
-      } else if (this._energy <= 0.22) {
-        this._beginGoingToSleep();
+      } else if (sleepProfile.canSleep && this._energy <= sleepProfile.sleepThreshold && this._isPetInViewport()) {
+        this._beginGoingToSleep(sleepProfile);
       } else {
-        this._enterGroundIdle(randRange(3.0, 5.0));
+        this._enterGroundIdle(randRange(2.2, 3.8));
       }
       return;
     }
 
     // 7. 睡眠前奏（回地面 -> 找安心位置 -> 哈欠伸懒腰 -> 三段式入睡）
     if (this.state === 'going_to_sleep') {
-      this._stepGoingToSleep(dt);
+      this._stepGoingToSleep(dt, sleepProfile);
       return;
     }
 
     // 8. 深度睡眠循环与定时苏醒
     if (this.state === 'sleeping') {
-      this._stepSleeping(dt);
+      this._stepSleeping(dt, sleepProfile);
       return;
     }
 
-    // 9. 检查是否到了该困倦休息的时间
-    if (this._energy <= 0.22) {
-      this._beginGoingToSleep();
-      return;
+    // 9. 检查是否按当前昼夜作息进入休息
+    if (sleepProfile.canSleep && this._energy <= sleepProfile.sleepThreshold && !this._excursionActive && this._isPetInViewport()) {
+      if (!sleepProfile.ambientNapOnly || Math.random() < 0.08) {
+        this._beginGoingToSleep(sleepProfile);
+        return;
+      }
     }
 
     // 10. 平台上停留序列
     if (this.state === 'platform_stay') {
       if (this.walker.mode !== 'platform') {
-        this._enterGroundIdle(randRange(3.0, 5.0));
+        this._excursionActive = false;
+        this._enterGroundIdle(randRange(2.2, 3.6));
         return;
       }
       this._stepPlatformStay(dt);
@@ -469,25 +1100,95 @@ export class BehaviourBrain {
     }
   }
 
-  _enterGroundIdle(duration = 4.5) {
-    const choices = ['stand', 'look_around', 'sit', 'groom', 'eat', 'bounce'];
-    if (this._energy < 0.45 && this._lastGroundPose !== 'yawn_stretch') {
-      choices.push('yawn_stretch', 'yawn_stretch');
-    } else if (this._lastGroundPose !== 'wave' && Math.random() < 0.22) {
-      choices.push('wave');
+  _canPounceSafely(facing) {
+    const m = this.walker.getMetrics();
+    const formBox = this._getFocusedFormBox();
+    const fwdX = this.walker.feetX + facing * 64;
+    if (fwdX < m.minGroundX + 12 || fwdX > m.maxGroundX - 12) return false;
+    if (this.perception.isPointBlocked(fwdX, m.groundY - 24, 18, 16)) return false;
+    if (formBox && this._isXInsideBox(fwdX, formBox)) return false;
+    return true;
+  }
+
+  _pickGroundActionPose() {
+    const m = this.walker.getMetrics();
+    const formBox = this._getFocusedFormBox();
+    const sleepProfile = this._getSleepProfile();
+
+    // 先考虑当前面向能否安全扑击
+    let pounceFacing = this.walker.facing || 1;
+    if (!this._canPounceSafely(pounceFacing)) {
+      pounceFacing = -pounceFacing;
     }
-    const filtered = choices.filter((c) => c !== this._lastGroundPose);
-    const pose = pickRandom(filtered.length ? filtered : choices);
+    const pounceSafe =
+      !formBox &&
+      this._energy >= 0.45 &&
+      !sleepProfile.isNight &&
+      this._canPounceSafely(pounceFacing);
+
+    const candidates = ['stand', 'look_around', 'sit', 'groom', 'eat', 'bounce', 'yawn_stretch', 'wave', 'read'];
+    if (pounceSafe) candidates.push('pounce');
+
+    const recent = this._recentActions;
+    const recentLen = recent.length;
+    const weighted = [];
+
+    for (const pose of candidates) {
+      if (pose === this._lastGroundPose) continue;
+      let w = 1.0;
+
+      const idx = recent.lastIndexOf(pose);
+      if (idx !== -1) {
+        const dist = recentLen - 1 - idx;
+        if (dist === 0) w *= 0.08;
+        else if (dist <= 2) w *= 0.28;
+        else w *= 0.55;
+      }
+
+      const count = this._actionCounts.get(pose) || 0;
+      if (count === 0) w *= 2.4;
+      else w /= 1 + count * 0.35;
+
+      // 上下文自然串联倾向
+      if (this._justWoke && pose === 'yawn_stretch') w *= 5.0;
+      if (this._lastActionKey === 'eat' && pose === 'groom') w *= 4.6;
+      if (pose === 'yawn_stretch' && (sleepProfile.isNight || this._energy < 0.48)) w *= 2.4;
+      if ((pose === 'bounce' || pose === 'pounce') && this._energy > 0.65 && !sleepProfile.isNight) w *= 1.45;
+      if (pose === 'stand') w *= 0.45;
+
+      weighted.push({ item: { pose, pounceFacing }, weight: w });
+    }
+
+    const picked = pickWeighted(weighted) || { pose: 'look_around', pounceFacing: 1 };
+    this._justWoke = false;
+    return picked;
+  }
+
+  _enterGroundIdle(duration = 3.2) {
+    const { pose, pounceFacing } = this._pickGroundActionPose();
     this._lastGroundPose = pose;
+    this._recordAction(pose);
+
+    if (pose === 'pounce') {
+      this.walker.facing = pounceFacing;
+      this.pet.setFacing(pounceFacing);
+    }
 
     const actualDur =
       pose === 'yawn_stretch'
-        ? 2.05
-        : pose === 'bounce'
-          ? randRange(2.8, 3.8)
-          : pose === 'groom' || pose === 'eat'
-            ? randRange(3.6, 5.2)
-            : duration;
+        ? 2.15
+        : pose === 'pounce'
+          ? 2.65
+          : pose === 'bounce'
+            ? randRange(2.6, 3.4)
+            : pose === 'groom' || pose === 'eat'
+              ? randRange(3.2, 4.4)
+              : pose === 'read'
+                ? randRange(3.4, 4.8)
+                : pose === 'wave'
+                  ? 2.4
+                  : clamp(duration, 2.2, 4.6);
+
     const exprMap = {
       wave: 'happy',
       yawn_stretch: 'sleepy',
@@ -495,6 +1196,8 @@ export class BehaviourBrain {
       groom: 'content',
       eat: 'happy',
       bounce: 'happy',
+      pounce: 'happy',
+      read: 'thinking',
       look_around: 'neutral',
       stand: 'neutral',
     };
@@ -508,97 +1211,168 @@ export class BehaviourBrain {
       groom: '理毛整理',
       eat: '品尝小点心',
       bounce: '开心蹦跳',
+      pounce: '跃起轻扑',
+      read: '坐读随记',
       yawn_stretch: '打哈欠伸懒腰',
       wave: '挥手致意',
     };
     this._setState('ground_idle', detailMap[pose] || '地面小憩', actualDur);
   }
 
-  _chooseNextGroundAction() {
-    if (this._energy <= 0.22) {
-      this._beginGoingToSleep();
-      return;
+  _beginVisitPlatform(plat, vr, preferClimb = null) {
+    if (!plat || !vr) return false;
+    const m = this.walker.getMetrics();
+    const isOffscreen = vr.top < 72 || vr.top > m.vh - 42;
+    const rise = m.groundY - vr.top;
+    const climbOk = !isOffscreen && this.walker.canClimbToPlatform(plat);
+
+    const useClimb = preferClimb !== null ? preferClimb && climbOk : climbOk && (rise > 200 || Math.random() < 0.38);
+    if (useClimb) {
+      this._climbPausedOnce = false;
+      if (this.walker.climbToPlatform(plat, { allowScroll: false })) {
+        this._lastVisitAt = this._elapsed;
+        this._recordAction('climb_platform');
+        this._setState('visiting_climb', `沿侧边爬上「${plat.kindLabel}」`, 0);
+        return true;
+      }
     }
 
-    const canVisit = this._elapsed - this._lastVisitAt >= 11;
-    const visitTarget = canVisit ? this._pickVisitablePlatform() : null;
-
-    // 有节奏地决定是跳去或爬去拜访可见平台，还是地面散步、或是温和待机
-    const roll = Math.random();
-    if (visitTarget && roll < 0.56) {
-      this._lastPlatformId = visitTarget.id;
+    if (this.walker.goToPlatform(plat, { allowScroll: false, allowOffscreen: isOffscreen })) {
       this._lastVisitAt = this._elapsed;
-      const m = this.walker.getMetrics();
-      const vr = this.perception.getViewportRect(visitTarget, true);
-      const rise = vr ? m.groundY - vr.top : 0;
-      const climbOk = this.walker.canClimbToPlatform(visitTarget);
-
-      if (climbOk && (rise > 220 || (visitTarget.kind === 'image' && Math.random() < 0.72))) {
-        this._climbPausedOnce = false;
-        if (this.walker.climbToPlatform(visitTarget, { allowScroll: false })) {
-          this._setState('visiting_climb', `沿侧边爬上「${visitTarget.kindLabel}」`, 0);
-          return;
-        }
+      if (isOffscreen) {
+        this._excursionActive = true;
+        this._lastExcursionAt = this._elapsed;
       }
+      this._recordAction('jump_platform');
+      this._setState('visiting_jump', isOffscreen ? `探访更远处「${plat.kindLabel}」` : `前往「${plat.kindLabel}」`, 0);
+      return true;
+    }
+    return false;
+  }
 
-      const ok = this.walker.goToPlatform(visitTarget, { allowScroll: false });
-      if (ok) {
-        this._setState('visiting_jump', `前往「${visitTarget.kindLabel}」`, 0);
+  _chooseNextGroundAction() {
+    const sleepProfile = this._getSleepProfile();
+    if (sleepProfile.canSleep && this._energy <= sleepProfile.sleepThreshold && !this._excursionActive && this._isPetInViewport()) {
+      if (!sleepProfile.ambientNapOnly || Math.random() < 0.08) {
+        this._beginGoingToSleep(sleepProfile);
         return;
       }
     }
 
-    if (this.state !== 'ground_walk' || Math.random() < 0.65) {
-      const targetX = this._pickSafeGroundX(42, 70);
-      const spd = Math.round(randRange(30, 44));
+    // 若有外部可选决策插件提供合理意图，优先走纪律审查执行
+    if (this.decisionProvider) {
+      try {
+        const intent = this.decisionProvider(this.getDecisionContext());
+        if (this.applyDecisionIntent(intent)) return;
+      } catch (_) {}
+    }
+
+    const visitCool = this._platformVisitCounts.size < 3 ? 5.5 : 8.0;
+    const canVisit = this._elapsed - this._lastVisitAt >= visitCool;
+    const pickedVisit = canVisit ? this._pickVisitablePlatform() : null;
+
+    // 保持约 62% 主动探索平台倾向，确保多平台遍历丰富生动
+    if (pickedVisit && Math.random() < 0.62) {
+      if (this._beginVisitPlatform(pickedVisit.plat, pickedVisit.rect)) {
+        return;
+      }
+    }
+
+    // 与“地面散步”和“地面多动作停留”交替进行，防止连续原地发呆或只反复走步
+    const walkRecentCount = this._recentActions.slice(-2).filter((a) => a === 'walk').length;
+    if (this.state !== 'ground_walk' && walkRecentCount === 0 && Math.random() < 0.72) {
+      const targetX = this._pickSafeGroundX(20, 120);
+      const spd = Math.round(randRange(32, 48));
       if (this.walker.walkToGroundX(targetX, spd)) {
+        this._recordAction('walk');
         this.pet.setExpression('neutral');
-        this._setState('ground_walk', '地面散步', randRange(4.5, 8.5));
+        this._setState('ground_walk', '地面巡游', randRange(3.2, 6.0));
         return;
       }
     }
 
-    this._enterGroundIdle(randRange(4.0, 6.8));
+    this._enterGroundIdle(randRange(2.4, 3.8));
+  }
+
+  _pickPlatformStayPose(plat) {
+    const recent = this._recentActions;
+    const recentLen = recent.length;
+    const candidates = ['sit', 'groom', 'peek', 'look_around', 'read', 'wave', 'bounce'];
+    const weighted = [];
+
+    for (const pose of candidates) {
+      let w = 1.0;
+      const idx = recent.lastIndexOf(pose);
+      if (idx !== -1) {
+        const dist = recentLen - 1 - idx;
+        if (dist === 0) w *= 0.1;
+        else if (dist <= 2) w *= 0.35;
+      }
+      if ((this._actionCounts.get(pose) || 0) === 0) w *= 2.2;
+
+      if ((plat.kind === 'code' || plat.kind === 'quote' || plat.kind === 'heading' || plat.kind === 'card') && pose === 'read') {
+        w *= 3.2;
+      }
+      if (this._lastActionKey === 'eat' && pose === 'groom') w *= 3.2;
+      if (pose === 'bounce' && this._energy < 0.45) w *= 0.25;
+      if (pose === 'peek' && plat.width < 110) w *= 0.45;
+      weighted.push({ item: pose, weight: w });
+    }
+    return pickWeighted(weighted) || 'look_around';
   }
 
   _enterPlatformStay() {
     const plat = this.walker.anchorPlatform;
     if (!plat) {
-      this._enterGroundIdle(4.0);
+      this._excursionActive = false;
+      this._enterGroundIdle(3.0);
       return;
     }
-    this._lastPlatformId = plat.id;
-    const stayTotal = randRange(8.5, 14.5);
-    this._platformPhase = 'pose';
-    this._platformSubTimer = Math.min(stayTotal * 0.55, randRange(4.2, 6.8));
 
-    let pose = 'sit';
-    let expr = 'content';
-    const roll = Math.random();
-    if ((plat.kind === 'heading' || plat.kind === 'quote' || plat.kind === 'code') && roll < 0.45) {
-      pose = 'read';
-      expr = 'thinking';
-    } else if (roll < 0.64) {
-      pose = 'sit';
-      expr = 'content';
-    } else if (roll < 0.78) {
-      pose = 'groom';
-      expr = 'content';
-    } else if (roll < 0.9) {
-      pose = 'peek';
-      expr = 'thinking';
-    } else {
-      pose = 'look_around';
-      expr = 'neutral';
+    const m = this.walker.getMetrics();
+    const vr = this.perception.getViewportRect(plat, true);
+    const isOffscreen = !vr || vr.top < 72 || vr.top > m.vh - 42;
+    if (isOffscreen) {
+      this._excursionActive = true;
+    }
+    this._recordPlatformVisit(plat);
+
+    // 若当前位于视口外（如首屏下方），仅作短暂 2.8~3.6s 好奇张望/阅读后立刻主动返回视口
+    const stayTotal = isOffscreen ? randRange(2.6, 3.6) : randRange(6.0, 9.8);
+    this._platformPhase = 'pose';
+    this._platformSubTimer = isOffscreen ? stayTotal + 1 : Math.min(stayTotal * 0.52, randRange(3.2, 4.8));
+
+    const pose = isOffscreen
+      ? pickRandom(['peek', 'read', 'look_around'])
+      : this._pickPlatformStayPose(plat);
+    this._recordAction(pose);
+
+    const exprMap = {
+      read: 'thinking',
+      sit: 'content',
+      groom: 'content',
+      peek: 'thinking',
+      look_around: 'neutral',
+      wave: 'happy',
+      bounce: 'happy',
+    };
+
+    if (pose === 'peek' && vr) {
+      const mid = plat.standMinOffset + (plat.standMaxOffset - plat.standMinOffset) * 0.5;
+      const edgeFacing = this.walker.platformOffsetX >= mid ? 1 : -1;
+      this.walker.facing = edgeFacing;
+      this.pet.setFacing(edgeFacing);
     }
 
-    this.pet.setSpeed(0).setPose(pose).setExpression(expr);
+    this.pet.setSpeed(0).setPose(pose).setExpression(exprMap[pose] || 'neutral');
     const labelMap = {
       sit: '静坐晃脚',
       read: '阅读页面',
       groom: '整理羽毛',
       peek: '趴边探头',
       look_around: '高处张望',
+      wave: '挥手问好',
+      bounce: '欢快轻跳',
     };
     this._setState('platform_stay', `在「${plat.kindLabel}」上${labelMap[pose] || '休憩'}`, stayTotal);
   }
@@ -608,22 +1382,49 @@ export class BehaviourBrain {
     this._platformSubTimer -= dt;
 
     if (this._stateTimer <= 0) {
-      // 离开当前平台：高台优先侧边攀爬而下，否则走下安全边缘或回地面
       const plat = this.walker.anchorPlatform;
       const rect = plat ? this.perception.getViewportRect(plat, true) : null;
       const m = this.walker.getMetrics();
-      const rise = rect ? m.groundY - rect.top : 0;
+      const wasOffscreen = this._excursionActive || !rect || rect.top < 72 || rect.top > m.vh - 42;
 
-      if (this.walker.canClimbDownFromPlatform() && (rise > 200 || Math.random() < 0.55)) {
+      if (wasOffscreen) {
+        this._beginReturnToViewport();
+        return;
+      }
+
+      if (this.decisionProvider) {
+        try {
+          const intent = this.decisionProvider(this.getDecisionContext());
+          if (intent && (intent.type === 'jump_platform' || intent.type === 'leave_platform') && this.applyDecisionIntent(intent)) {
+            return;
+          }
+        } catch (_) {}
+      }
+
+      const rise = rect ? m.groundY - rect.top : 0;
+      if (this.walker.canClimbDownFromPlatform() && (rise > 200 || Math.random() < 0.45)) {
         if (this.walker.climbDownFromPlatform()) {
           this._setState('leaving_plat', '沿侧边爬下', 0);
           return;
         }
       }
 
-      const safeDir = plat && rect ? this._pickSafeEdgeDir(plat, rect) : null;
-      if (safeDir !== null && Math.random() < 0.72) {
-        this.walker.walkOffEdge(safeDir);
+      // 优先检查走下边缘会否被正下方已经常去过的平台（如 Hero 大图）接住
+      const safeEdge = plat && rect ? this._pickSafeEdgeDir(plat, rect) : null;
+      const directHopBias = safeEdge?.catchOverused ? 0.62 : 0.34;
+
+      if (Math.random() < directHopBias) {
+        const nextChoice = this._pickVisitablePlatform();
+        if (nextChoice && nextChoice.plat.id !== plat?.id && this._beginVisitPlatform(nextChoice.plat, nextChoice.rect, false)) {
+          return;
+        }
+      }
+
+      if (safeEdge && !safeEdge.catchOverused && Math.random() < 0.68) {
+        this.walker.walkOffEdge(safeEdge.dir);
+        this._setState('leaving_plat', '走下平台边缘', 0);
+      } else if (safeEdge && Math.random() < 0.25) {
+        this.walker.walkOffEdge(safeEdge.dir);
         this._setState('leaving_plat', '走下平台边缘', 0);
       } else {
         this.walker.returnToGround();
@@ -633,33 +1434,45 @@ export class BehaviourBrain {
     }
 
     if (this._platformSubTimer <= 0 && !this.walker._walkTarget) {
+      if (this.decisionProvider) {
+        try {
+          const intent = this.decisionProvider(this.getDecisionContext());
+          if (intent && (intent.type === 'walk_platform' || intent.type === 'idle_action') && this.applyDecisionIntent(intent)) {
+            return;
+          }
+        } catch (_) {}
+      }
       const plat = this.walker.anchorPlatform;
       const span = plat ? plat.standMaxOffset - plat.standMinOffset : 0;
       if (this._platformPhase === 'pose' && span > 46) {
         this._platformPhase = 'stroll';
-        this._platformSubTimer = randRange(2.4, 4.2);
-        const dest = randRange(plat.standMinOffset + 6, plat.standMaxOffset - 6);
+        this._platformSubTimer = randRange(2.0, 3.4);
+        const dest = Math.random() < 0.45
+          ? (this.walker.platformOffsetX < plat.standMinOffset + span * 0.5 ? plat.standMaxOffset - 4 : plat.standMinOffset + 4)
+          : randRange(plat.standMinOffset + 6, plat.standMaxOffset - 6);
         this.walker.walkOnPlatformTo(dest, 28);
         this.pet.setExpression('neutral');
       } else {
         this._platformPhase = 'pose';
-        this._platformSubTimer = Math.max(2.5, this._stateTimer);
-        const nextPose = pickRandom(['sit', 'groom', 'peek', 'look_around']);
-        const exprMap = { sit: 'happy', groom: 'content', peek: 'thinking', look_around: 'neutral' };
+        this._platformSubTimer = Math.max(2.2, this._stateTimer);
+        const nextPose = plat ? this._pickPlatformStayPose(plat) : pickRandom(['sit', 'groom', 'peek', 'look_around']);
+        this._recordAction(nextPose);
+        const exprMap = { sit: 'happy', groom: 'content', peek: 'thinking', look_around: 'neutral', read: 'thinking', wave: 'happy', bounce: 'happy' };
         this.pet.setSpeed(0).setPose(nextPose).setExpression(exprMap[nextPose] || 'neutral');
       }
     }
   }
 
-  _beginGoingToSleep() {
+  _beginGoingToSleep(sleepProfile = this._getSleepProfile()) {
     if (this.walker.mode === 'platform') {
       this.walker.returnToGround();
     }
+    this._isAmbientDayNap = !sleepProfile.isNight;
     this._sleepSubPhase = 'approach';
-    this._setState('going_to_sleep', '困倦回地面休息', 8.0);
+    this._setState('going_to_sleep', sleepProfile.isNight ? '深夜困倦回地面睡眠' : '安静小憩一会儿', 7.5);
   }
 
-  _stepGoingToSleep(dt) {
+  _stepGoingToSleep(dt, sleepProfile) {
     if (this.walker.mode !== 'ground') return;
 
     if (this._sleepSubPhase === 'approach') {
@@ -667,13 +1480,13 @@ export class BehaviourBrain {
       if (!this.walker._walkTarget || this._stateTimer <= 0) {
         this.walker.cancelWalk();
         const restX = this._pickSafeGroundX(48, 30);
-        if (this._stateTimer > 1.5 && Math.abs(restX - this.walker.feetX) > 26) {
+        if (this._stateTimer > 1.5 && Math.abs(restX - this.walker.feetX) > 28) {
           this.walker.walkToGroundX(restX, 34);
           return;
         }
-        // 到位后先舒展打个哈欠，再侧身入睡
         this._sleepSubPhase = 'yawn';
         this._stateTimer = 2.02;
+        this._recordAction('yawn_stretch');
         this.pet.setSpeed(0).setPose('yawn_stretch').setExpression('sleepy');
         return;
       }
@@ -684,27 +1497,41 @@ export class BehaviourBrain {
       if (this._stateTimer <= 0) {
         this._sleepSubPhase = 'sleeping';
         this._sleepElapsed = 0;
-        this._sleepDuration = randRange(17, 23);
+        this._sleepDuration = randRange(sleepProfile.sleepDurMin, sleepProfile.sleepDurMax);
+        if (!sleepProfile.isNight) {
+          this._lastDaytimeNapAt = this._elapsed;
+        }
+        this._recordAction('sleep');
         this.pet.setSpeed(0).setExpression('sleepy').sleep();
-        this._setState('sleeping', '安心侧卧睡眠', this._sleepDuration);
+        this._setState('sleeping', sleepProfile.isNight ? '深夜安稳熟睡' : '短暂打个盹', this._sleepDuration);
       }
     }
   }
 
-  _stepSleeping(dt) {
+  _stepSleeping(dt, sleepProfile) {
     if (this._sleepSubPhase === 'waking') {
       this._stateTimer -= dt;
       if (this._stateTimer <= 0) {
         this._sleepSubPhase = 'approach';
-        this._happyWakeTimer = 2.4;
+        this._isAmbientDayNap = false;
+        this._justWoke = true;
+        this._happyWakeTimer = 2.0;
         this.pet.setExpression('happy');
-        this._enterGroundIdle(randRange(3.5, 5.5));
+        this._enterGroundIdle(2.2);
       }
       return;
     }
 
+    // 若调试/跨时间点切回白天且原本不是长睡模式或能量已充沛，自然醒来
+    if (!sleepProfile.isNight && !this._isAmbientDayNap && this._sleepElapsed >= 3.0) {
+      this._sleepSubPhase = 'waking';
+      this._stateTimer = 1.2;
+      this.pet.wake();
+      return;
+    }
+
     this._sleepElapsed += dt;
-    if (this._sleepElapsed >= this._sleepDuration || (this._sleepElapsed >= 15 && this._energy >= 0.94)) {
+    if (this._sleepElapsed >= this._sleepDuration || (this._sleepElapsed >= (sleepProfile.isNight ? 20 : 8) && this._energy >= 0.94)) {
       this._sleepSubPhase = 'waking';
       this._stateTimer = 1.2;
       this.pet.wake();

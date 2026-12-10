@@ -82,6 +82,7 @@ const POSE_LABELS = {
   climb_edge: '侧身攀爬',
   climb_hold: '攀爬停顿',
   climb_crest: '翻身上台',
+  cover_eyes: '隐私捂眼',
 };
 
 const THREE_STAGE_POSES = {

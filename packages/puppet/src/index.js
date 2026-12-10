@@ -4,6 +4,7 @@
  */
 import { PetPuppetEngine } from './core.js';
 import { SvgPuppetRenderer } from './renderer-svg.js';
+import { pawgeI18n } from '../../i18n/src/index.js';
 
 export { PetPuppetEngine } from './core.js';
 export { SvgPuppetRenderer } from './renderer-svg.js';
@@ -16,7 +17,7 @@ export { SpringValue, PhysicsChain } from './physics.js';
  */
 export function createPetPuppet(container, petPack) {
   if (!petPack || typeof petPack !== 'object') {
-    throw new Error('[PetPuppet] createPetPuppet(container, petPack) 需要传入标准宠物包对象 (.petpack.json)');
+    throw new Error(pawgeI18n.t('puppet', 'err.invalidPetPackArg'));
   }
   const renderer = new SvgPuppetRenderer();
   const engine = new PetPuppetEngine(container, renderer, petPack);

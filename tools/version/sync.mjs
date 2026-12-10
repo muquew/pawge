@@ -19,6 +19,7 @@ const PACKAGE_JSON_TARGETS = [
   'packages/adapters/svelte/package.json',
   'packages/adapters/angular/package.json',
   'packages/adapters/wordpress/package.json',
+  'packages/i18n/package.json',
   'packages/puppet/package.json',
   'packages/core/package.json',
   'packages/cdn/package.json',

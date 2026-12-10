@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { ROOT_DIR } from '../lib/paths.mjs';
+import { renderWordPressPhpCatalog } from '../lib/i18n.mjs';
 import { buildZipBuffer, collectFiles } from '../lib/zip.mjs';
 
 const rootDistDir = path.join(ROOT_DIR, 'dist');
@@ -33,6 +34,7 @@ fs.rmSync(wpDistDir, { recursive: true, force: true });
 fs.mkdirSync(path.join(pluginStageDir, 'assets', 'packs'), { recursive: true });
 
 fs.copyFileSync(path.join(wpPkgDir, 'src', 'pawge.php'), path.join(pluginStageDir, 'pawge.php'));
+fs.writeFileSync(path.join(pluginStageDir, 'i18n.php'), renderWordPressPhpCatalog(ROOT_DIR), 'utf8');
 fs.copyFileSync(path.join(wpPkgDir, 'src', 'uninstall.php'), path.join(pluginStageDir, 'uninstall.php'));
 fs.copyFileSync(path.join(wpPkgDir, 'src', 'readme.txt'), path.join(pluginStageDir, 'readme.txt'));
 fs.copyFileSync(path.join(wpPkgDir, 'LICENSE'), path.join(pluginStageDir, 'LICENSE'));

@@ -8,23 +8,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { ROOT_DIR } from '../lib/paths.mjs';
-import { lightMinify, readChunks } from '../lib/pawge-bundle.mjs';
+import { CORE_FILES, assembleI18nRuntime, lightMinify, readChunks } from '../lib/pawge-bundle.mjs';
 
-const coreFiles = [
-  'packages/core/src/perception.js',
-  'packages/core/src/walker.js',
-  'packages/core/src/brain.js',
-  'packages/core/src/overlay.js',
-  'packages/core/src/index.js',
-];
-
-const chunks = readChunks(ROOT_DIR, coreFiles);
+const chunks = readChunks(ROOT_DIR, CORE_FILES);
 
 const bundle = `/*!
  * Pawge Core Runtime (Page Perception + Platform Walker + Overlay)
  */
 (function (global) {
   'use strict';
+
+${assembleI18nRuntime(ROOT_DIR, ['core'])}
 
 ${chunks}
 

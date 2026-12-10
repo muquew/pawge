@@ -5,6 +5,8 @@
  * - 滚动同步完全走 GPU transform: translate3d，零强制重排
  */
 
+import { pawgeI18n } from '../../i18n/src/index.js';
+
 const STYLE_ID = 'pawge-perception-overlay-styles';
 let _activeOverlays = 0;
 
@@ -170,17 +172,18 @@ export class PerceptionOverlay {
     this._zoneItems = [];
 
     for (const plat of this.perception.platforms) {
+      const platLabel = this.perception.getKindLabel ? this.perception.getKindLabel(plat.kind) : plat.kindLabel;
       const box = document.createElement('div');
       box.className = 'pawge-vis-platform' + (plat.id === this.activePlatformId ? ' is-active' : '');
       box.style.width = `${Math.round(plat.width)}px`;
       box.style.height = `${Math.round(plat.height)}px`;
-      box.title = `点击让宠物站到该「${plat.kindLabel}」平台`;
+      box.title = pawgeI18n.t('core', 'overlay.platformTitle', { label: platLabel });
       box.dataset.platformId = plat.id;
       box.dataset.platformKind = plat.kind;
 
       const tag = document.createElement('span');
       tag.className = 'pawge-vis-tag';
-      tag.textContent = `${plat.kindLabel} · ${Math.round(plat.width)}px`;
+      tag.textContent = `${platLabel} · ${Math.round(plat.width)}px`;
       box.appendChild(tag);
 
       box.addEventListener('click', (e) => {
@@ -196,6 +199,7 @@ export class PerceptionOverlay {
     }
 
     for (const z of this.perception.restrictedZones) {
+      const zLabel = this.perception.getZoneLabel ? this.perception.getZoneLabel(z.kind) : z.label;
       const box = document.createElement('div');
       box.className = 'pawge-vis-zone';
       box.style.width = `${Math.round(z.width)}px`;
@@ -205,7 +209,7 @@ export class PerceptionOverlay {
 
       const tag = document.createElement('span');
       tag.className = 'pawge-vis-zone-tag';
-      tag.textContent = z.label;
+      tag.textContent = zLabel;
       box.appendChild(tag);
 
       this.root.appendChild(box);

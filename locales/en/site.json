@@ -1,0 +1,74 @@
+{
+  "site.meta.title": "Pawge — Tiny creatures for your webpage",
+  "site.meta.desc": "Pure-offline SVG web pet component. Walks on headings, catches scroll gusts, covers eyes at passwords.",
+
+  "nav.homeAria": "Pawge Home",
+  "nav.top": "Overview",
+  "nav.safety": "Privacy",
+  "nav.studio": "Studio",
+  "lang.switchAria": "Switch language",
+
+  "hero.title": "Let a tiny creature\nlive in your webpage.",
+
+  "bar.scanning": "Scanning…",
+  "bar.statsTpl": "{p} ledges · {z} zones · {state}",
+  "bar.visShow": "Show ledges",
+  "bar.visHide": "Hide ledges",
+  "bar.hop": "Hop ledge",
+  "bar.ground": "Ground",
+  "bar.loadErr": "Run npm run build in repo root first.",
+
+  "slot.title": "Click to interact, or drag onto page elements",
+
+  "state.platformStanding": "on {kind}",
+  "state.climbCrest": "cresting {kind}",
+  "state.climbPause": "on edge",
+  "state.climbDown": "down {kind}",
+  "state.climbUp": "up {kind}",
+  "state.jump": "leaping",
+  "state.air": "falling",
+  "state.drag": "held",
+  "state.ground": "patrolling",
+
+  "kind.heading": "heading",
+  "kind.quote": "quote",
+  "kind.image": "image",
+  "kind.button": "button",
+  "kind.code": "code block",
+  "kind.card": "card",
+  "kind.nav": "nav",
+  "kind.table": "table",
+  "kind.platform": "ledge",
+
+  "safety.title": "Private info?\nWatch it look away.",
+  "safety.quote": "“Pick it up and drop it here.”",
+
+  "safety.labelSite": "Text field",
+  "safety.placeholderSite": "Anything",
+  "safety.labelPassword": "Password",
+  "safety.legendPay": "Card sample",
+  "safety.labelCard": "Card number",
+  "safety.labelExpiry": "Expiry",
+  "safety.labelCvc": "CVC",
+  "safety.labelCaptcha": "CAPTCHA (P4W6)",
+  "safety.captchaAlt": "Offline CAPTCHA P4W6",
+  "safety.btnSubmit": "Verify",
+  "safety.btnReset": "Clear",
+  "safety.statusBadCaptcha": "Sample code is P4W6",
+  "safety.statusOk": "Verified locally",
+  "safety.statusCleared": "Cleared",
+
+  "adapters.tabScript": "Script",
+  "adapters.tabNpm": "npm",
+  "adapters.tabReact": "React",
+  "adapters.tabVue": "Vue",
+  "adapters.tabSvelte": "Svelte",
+  "adapters.tabAngular": "Angular",
+  "adapters.tabWordPress": "WordPress",
+
+  "copy.btn": "Copy",
+  "copy.done": "Copied ✓",
+  "copy.fallback": "Ctrl+C",
+
+  "footer.tagline": "FSL-1.1-ALv2 · Offline web pet"
+}

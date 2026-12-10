@@ -3,6 +3,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { I18N_RUNTIME_ENTRY, compileI18nInitStatements } from './i18n.mjs';
 
 export const PUPPET_FILES = [
   'packages/puppet/src/physics.js',
@@ -68,11 +69,27 @@ export function lightMinify(src) {
 }
 
 /**
- * 装配核心运行时内部主体（在给定 `global` 词法作用域内定义 PetPuppet、PawgeCore 与 Pawge）
+ * 装配统一 i18n 内核并按需注入目标包/应用所需字典切片
+ */
+export function assembleI18nRuntime(rootDir, namespaces, opts = {}) {
+  const appLine = opts.bindAppNs
+    ? `\n  const pawgeI18nApp = pawgeI18n.bindApp(${JSON.stringify(opts.bindAppNs)});`
+    : '';
+  return `  const pawgeI18n = (function () {
+${readChunks(rootDir, [I18N_RUNTIME_ENTRY])}
+${compileI18nInitStatements(rootDir, namespaces)}
+    return pawgeI18n;
+  })();${appLine}`;
+}
+
+/**
+ * 装配核心运行时内部主体（在给定 `global` 词法作用域内定义 pawgeI18n、PetPuppet、PawgeCore 与 Pawge）
  */
 export function assemblePawgeBody(rootDir) {
   const exportLines = PUBLIC_EXPORTS.map((name) => `      ${name},`).join('\n');
-  return `  const PetPuppet = (function () {
+  return `${assembleI18nRuntime(rootDir, ['puppet', 'core', 'cdn'])}
+
+  const PetPuppet = (function () {
 ${readChunks(rootDir, PUPPET_FILES)}
     return {
       createPetPuppet,

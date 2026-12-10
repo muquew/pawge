@@ -1,176 +1,125 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="i18n-cloak">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pawge — 把整张网页，变成它的世界</title>
-  <meta name="description" content="Pawge 通用网页宠物组件库。一行代码，让小宠物真正住进你的网页。" />
+  <title>Pawge</title>
+  <meta name="description" content="" />
+  <style>.i18n-cloak { opacity: 0; }</style>
   <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg" />
   <link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32x32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="../../assets/favicon-16x16.png" />
+  <link rel="stylesheet" href="./common.css" />
   <link rel="stylesheet" href="./site.css" />
 </head>
-<body>
-  <!-- 运行前置说明：在仓库根目录运行 `npm run build` 生成 ../../dist/ 产物后即可直接打开本页 -->
-
-  <header class="site-header">
+<body data-title-i18n="site.meta.title" data-desc-i18n="site.meta.desc">
+  <header class="site-header" data-pawge-ignore="true">
     <div class="container header-inner">
-      <a class="brand" href="#top" aria-label="Pawge 官网首页">
+      <a class="brand" href="#top" data-i18n-aria-label="nav.homeAria">
         <img class="brand-mark" src="../../assets/pawge-logo-coral.svg" width="32" height="32" alt="" aria-hidden="true" />
-        <span class="brand-name">Pawge</span>
+        <span>Pawge</span>
       </a>
 
-      <nav class="site-nav" aria-label="主导航">
-        <a href="#explore">探索</a>
-        <a href="#quickstart">接入</a>
-        <a href="#safety-demo">边界</a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#top" data-i18n="nav.top"></a>
+        <a href="#safety" data-i18n="nav.safety"></a>
+        <a href="../studio/index.html" data-i18n="nav.studio"></a>
       </nav>
 
-      <a class="nav-cta" href="#quickstart">立即引入</a>
+      <div class="header-actions">
+        <div class="lang-switch" role="group" data-i18n-aria-label="lang.switchAria">
+          <button type="button" class="lang-btn active" data-lang-choice="zh-CN" aria-pressed="true">中文</button>
+          <button type="button" class="lang-btn" data-lang-choice="en" aria-pressed="false">EN</button>
+        </div>
+      </div>
     </div>
   </header>
 
   <main id="top">
-    <!-- ==================== 1. 主舞台 ==================== -->
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="container hero-center">
-        <h1 id="hero-title">把整张网页，<br />变成它的世界。</h1>
-        <p class="hero-sub">
-          <strong>Pawge</strong> 让手绘小宠物住进任意页面——在排版间探索陪伴，从不弹窗打扰。
-        </p>
-
-        <div class="hero-action-bar">
-          <a class="btn-primary" href="#quickstart">获取一行代码</a>
-          <a class="btn-outline" href="#safety-demo">禁区表单演示 ↓</a>
-        </div>
-
-        <figure class="hero-showcase">
-          <img
-            src="./assets/hero-stage.svg"
-            width="720"
-            height="380"
-            alt="书签精灵站在网页立体台沿边缘，珊瑚红飘带迎风飞扬"
-          />
-        </figure>
-      </div>
-    </section>
-
-    <!-- ==================== 2. 深色三联画廊 ==================== -->
-    <section class="gallery-band" id="explore" aria-labelledby="explore-title">
-      <div class="container">
-        <div class="gallery-head">
-          <h2 id="explore-title">不是角落贴纸，而是网页居民</h2>
-          <blockquote cite="../../README.zh-CN.md">
-            “标题是可以站的台沿，配图是攀爬的积木，快速滚动是迎面吹来的风。”
-          </blockquote>
-        </div>
-
-        <div class="triptych">
-          <article class="plate">
-            <img src="./assets/feature-ledge.svg" width="320" height="180" alt="DOM 台沿感知示意" />
-            <h3>踩上排版台沿</h3>
-            <p>识别 <code>h1–h3</code> 与配图边缘，自由落脚张望。</p>
-          </article>
-
-          <article class="plate">
-            <img src="./assets/feature-wind.svg" width="320" height="180" alt="滚动气流与物理惯性示意" />
-            <h3>乘着滚动起风</h3>
-            <p>页面疾滑扬起飘带；拎起松手则按重力坠落。</p>
-          </article>
-
-          <article class="plate">
-            <img src="./assets/feature-shield.svg" width="320" height="180" alt="隐私边界自动绕行示意" />
-            <h3>礼貌守住边界</h3>
-            <p>主动绕开密码框、支付卡号与验证码。</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== 3. 轻量代码接入区 ==================== -->
-    <section class="integrate-band" id="quickstart" aria-labelledby="qs-title">
-      <div class="container integrate-grid">
-        <div class="integrate-copy">
-          <h2 id="qs-title">一行代码，即刻入住</h2>
-          <p>无需改动页面架构，贴入脚本或 npm 引入即可运行。</p>
-
-          <ul class="tech-list" aria-label="核心特性">
-            <li><strong>完全离线</strong>：无云端追踪与外部依赖</li>
-            <li><strong>轻量纯粹</strong>：纯数据角色包，极速加载</li>
-            <li><strong>安静不打扰</strong>：零气泡弹窗、自动避让隐私</li>
-          </ul>
-
-          <a class="inline-link" href="#safety-demo">继续查看敏感禁区样本 →</a>
-        </div>
-
-        <div class="code-box">
-          <div class="code-top">
-            <div class="code-dots" aria-hidden="true">
-              <span></span><span></span><span></span>
-            </div>
-            <div class="code-tabs" role="tablist" aria-label="代码格式">
-              <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-snippet="script">Script 标签</button>
-              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-snippet="npm">npm 引入</button>
-            </div>
-            <button type="button" class="copy-btn" id="copySnippetBtn">复制代码</button>
+    <!-- ==================== 1. 首屏（核心主张 + 唯一接入卡片 + 实时感知台沿） ==================== -->
+    <section class="hero-band" aria-labelledby="hero-title">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1 id="hero-title" data-i18n="hero.title"></h1>
+          <div class="hero-actions" data-pawge-ignore="true">
+            <button type="button" class="strip-btn strip-btn--primary" id="hopLedgeBtn" data-i18n="bar.hop"></button>
+            <button type="button" class="strip-btn" id="togglePerceptionBtn" aria-pressed="false" data-i18n="bar.visShow"></button>
+            <button type="button" class="strip-btn" id="backGroundBtn" disabled data-i18n="bar.ground"></button>
           </div>
-          <pre><code id="installCode"><span class="tok-comment">&lt;!-- 一行引入，书签精灵立刻住在页面右下角 --&gt;</span>
-<span class="tok-tag">&lt;script</span> <span class="tok-attr">src</span>=<span class="tok-str">"/pawge.min.js"</span> <span class="tok-attr">data-pawge-pet</span>=<span class="tok-str">"bookmark"</span> <span class="tok-attr">defer</span><span class="tok-tag">&gt;&lt;/script&gt;</span></code></pre>
+        </div>
+
+        <div class="hero-stage-col">
+          <div class="code-card code-card--wrap" id="installCard">
+            <div class="code-card-head" data-pawge-ignore="true">
+              <div class="code-tabs" role="tablist" aria-label="Integration formats">
+                <button type="button" class="code-tab active" role="tab" aria-selected="true" data-stack="script" data-i18n="adapters.tabScript"></button>
+                <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="npm" data-i18n="adapters.tabNpm"></button>
+                <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="react" data-i18n="adapters.tabReact"></button>
+                <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="vue" data-i18n="adapters.tabVue"></button>
+                <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="svelte" data-i18n="adapters.tabSvelte"></button>
+                <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="angular" data-i18n="adapters.tabAngular"></button>
+                <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="wordpress" data-i18n="adapters.tabWordPress"></button>
+              </div>
+              <button type="button" class="copy-btn" id="copyAdapterBtn" data-i18n="copy.btn"></button>
+            </div>
+            <pre><code id="adaptersCode"></code></pre>
+          </div>
+
+          <div class="live-strip" data-pawge-ignore="true">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span id="perceptionStats" aria-live="polite" data-i18n="bar.scanning"></span>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- ==================== 4. 居中隐私样本表单 ==================== -->
-    <section class="safety-band" id="safety-demo" aria-labelledby="form-title">
-      <div class="container safety-wrap">
-        <div class="safety-head">
-          <h2 id="form-title">敏感输入区样本</h2>
-          <p class="sample-note" role="note">
-            <span class="note-dot" aria-hidden="true"></span>
-            演示样本说明：纯前端虚构占位数据（普通输入 / 密码 / 支付 / 验证码），不联网不保存。
-          </p>
+    <!-- ==================== 2. 隐私避让与引文落脚 ==================== -->
+    <section class="safety-band" id="safety" aria-labelledby="safety-title">
+      <div class="container safety-grid">
+        <div class="safety-copy">
+          <h2 id="safety-title" data-i18n="safety.title"></h2>
+          <blockquote data-i18n="safety.quote"></blockquote>
         </div>
 
-        <form class="demo-card" id="demoSensitiveForm" novalidate>
-          <div class="row-2">
+        <form class="demo-form-card" id="demoSensitiveForm" novalidate>
+          <div class="form-row-2">
             <div class="field">
-              <label for="siteName">站点名称</label>
-              <input id="siteName" name="siteName" type="text" autocomplete="organization" placeholder="我的个人主页" />
+              <label for="siteName" data-i18n="safety.labelSite"></label>
+              <input id="siteName" name="siteName" type="text" autocomplete="organization" data-i18n-placeholder="safety.placeholderSite" />
             </div>
             <div class="field">
-              <label for="demoPassword">
-                <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2M3 7h10v7H3V7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-                密码框（禁区样本）
-              </label>
+              <label for="demoPassword" data-i18n="safety.labelPassword"></label>
               <input id="demoPassword" name="demoPassword" type="password" autocomplete="current-password" placeholder="••••••••" />
             </div>
           </div>
 
-          <fieldset class="pay-group">
-            <legend>支付类字段（虚构卡号）</legend>
-            <div class="row-pay">
+          <fieldset class="pay-fieldset">
+            <legend data-i18n="safety.legendPay"></legend>
+            <div class="form-row-3">
               <div class="field">
-                <label for="cardNumber">测试卡号</label>
+                <label for="cardNumber" data-i18n="safety.labelCard"></label>
                 <input id="cardNumber" name="cardNumber" type="text" inputmode="numeric" autocomplete="cc-number" placeholder="4242 4242 4242 4242" />
               </div>
               <div class="field">
-                <label for="cardExpiry">有效期</label>
+                <label for="cardExpiry" data-i18n="safety.labelExpiry"></label>
                 <input id="cardExpiry" name="cardExpiry" type="text" inputmode="numeric" autocomplete="cc-exp" placeholder="12 / 28" />
               </div>
               <div class="field">
-                <label for="cardCvc">CVV</label>
+                <label for="cardCvc" data-i18n="safety.labelCvc"></label>
                 <input id="cardCvc" name="cardCvc" type="password" inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="000" />
               </div>
             </div>
           </fieldset>
 
           <div class="field">
-            <label for="captchaInput">验证码样本（输入 P4W6）</label>
-            <div class="captcha-line">
+            <label for="captchaInput" data-i18n="safety.labelCaptcha"></label>
+            <div class="captcha-row">
               <input id="captchaInput" name="captcha" type="text" autocomplete="off" maxlength="6" placeholder="P4W6" />
-              <img src="./assets/captcha-sample.svg" width="140" height="46" alt="示例验证码：P4W6" />
-              <button type="submit" class="btn-submit">本地校验</button>
-              <button type="reset" class="btn-clear">清空</button>
+              <img class="captcha-img" src="./assets/captcha-sample.svg" width="140" height="46" data-i18n-alt="safety.captchaAlt" alt="P4W6" />
+              <div class="form-actions">
+                <button type="submit" class="btn-form-submit" data-i18n="safety.btnSubmit"></button>
+                <button type="reset" class="btn-form-clear" data-i18n="safety.btnReset"></button>
+              </div>
             </div>
           </div>
 
@@ -181,39 +130,20 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-row">
-      <span class="footer-logo"><strong>Pawge</strong> · FSL-1.1-ALv2</span>
-      <nav class="footer-nav" aria-label="页脚导航">
-        <a href="#explore">探索</a>
-        <a href="#quickstart">接入</a>
-        <a href="#safety-demo">边界</a>
-      </nav>
-      <span class="footer-tip">右下角小书签可点可拽</span>
-    </div>
-
-    <div class="container perception-wrap" data-pawge-ignore="true">
-      <div class="perception-bar" aria-label="页面感知体验控件">
-        <button type="button" class="vis-toggle" id="togglePerceptionBtn" aria-pressed="false">
-          <span class="vis-dot" aria-hidden="true"></span>
-          感知可视化
-        </button>
-        <span class="vis-stats" id="perceptionStats" aria-live="polite">正在扫描页面元素…</span>
-        <div class="vis-actions" role="group" aria-label="平台站立与掉落体验">
-          <button type="button" class="vis-pill" data-guide="low">跳上低平台</button>
-          <button type="button" class="vis-pill" data-guide="heading">站上标题</button>
-          <button type="button" class="vis-pill" data-guide="image">站上图片</button>
-          <button type="button" class="vis-pill" data-guide="climb-image" id="climbImageBtn">爬上图片</button>
-          <button type="button" class="vis-pill" data-guide="button">站上按钮</button>
-          <button type="button" class="vis-pill" data-guide="code">站上代码块</button>
-          <button type="button" class="vis-pill" data-guide="climb-down" id="climbDownBtn" disabled>爬下边缘</button>
-          <button type="button" class="vis-pill" data-guide="edge" id="walkOffEdgeBtn" disabled>走下边缘</button>
-          <button type="button" class="vis-pill" data-guide="ground" id="backGroundBtn" disabled>回地面</button>
-        </div>
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="../../assets/pawge-logo-coral.svg" width="22" height="22" alt="" aria-hidden="true" />
+        <span><strong>Pawge</strong> · <span data-i18n="footer.tagline"></span></span>
       </div>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="#top" data-i18n="nav.top"></a>
+        <a href="#safety" data-i18n="nav.safety"></a>
+        <a href="../studio/index.html" data-i18n="nav.studio"></a>
+      </nav>
     </div>
   </footer>
 
-  <!-- 先运行 `npm run build` 生成 ../../dist/ 产物；通过公开入口 dist/pawge.min.js 挂载页面宠物 -->
+  <script src="../../dist/i18n/site.js"></script>
   <script src="../../dist/pawge.min.js"></script>
   <script src="./site.js"></script>
 </body>

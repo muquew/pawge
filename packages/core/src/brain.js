@@ -45,6 +45,33 @@ function isEditableElement(el) {
   return !el.disabled;
 }
 
+import { pawgeI18n } from '../../i18n/src/index.js';
+
+const coreT = (key, params) => pawgeI18n.t('core', key, params);
+
+const IDLE_DETAIL_KEYS = {
+  stand: 'brain.idleStand',
+  look_around: 'brain.idleLook',
+  sit: 'brain.idleSit',
+  groom: 'brain.idleGroom',
+  eat: 'brain.idleEat',
+  bounce: 'brain.idleBounce',
+  pounce: 'brain.idlePounce',
+  read: 'brain.idleRead',
+  yawn_stretch: 'brain.idleStretch',
+  wave: 'brain.idleWave',
+};
+
+const PLATFORM_ACT_KEYS = {
+  sit: 'brain.actSit',
+  read: 'brain.actRead',
+  groom: 'brain.actGroom',
+  peek: 'brain.actPeek',
+  look_around: 'brain.actLook',
+  wave: 'brain.actWave',
+  bounce: 'brain.actBounce',
+};
+
 const RECENT_PLATFORM_WINDOW = 5;
 const RECENT_ACTION_WINDOW = 6;
 const DAYTIME_IDLE_FOR_NAP_SEC = 480; // 白天连续 8 分钟无任何用户交互才允许极低概率短暂小憩
@@ -71,7 +98,7 @@ export class BehaviourBrain {
     this.enabled = true;
     this.autonomy = Boolean(autonomy);
     this.state = 'ground_idle'; // 'paused' | 'ground_idle' | 'ground_walk' | 'visiting_jump' | 'visiting_climb' | 'platform_stay' | 'leaving_plat' | 'going_to_sleep' | 'sleeping' | 'yielding_form'
-    this.stateDetail = this.autonomy ? '地面小憩' : '静候陪伴';
+    this.stateDetail = coreT(this.autonomy ? 'brain.idleRest' : 'brain.standBy');
 
     // 隐形内在活力与作息节律 [0, 1]
     this._energy = 0.78;
@@ -122,7 +149,7 @@ export class BehaviourBrain {
     this._modalCheckAccum = 0;
     this._motionMql = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     this._reducedMotion = Boolean(this._motionMql && this._motionMql.matches);
-    if (this._reducedMotion) this.stateDetail = '安分静待';
+    if (this._reducedMotion) this.stateDetail = coreT('brain.calmIdle');
     this._raf = 0;
     this._lastTs = performance.now();
     this._bound = [];
@@ -304,7 +331,7 @@ export class BehaviourBrain {
       if (this.walker.walkToGroundX(tx, spd)) {
         if (intent.expression) this.pet.setExpression(intent.expression);
         this._recordAction('walk');
-        this._setState('ground_walk', intent.reason || '地面漫步', randRange(3.5, 6.5));
+        this._setState('ground_walk', intent.reason || coreT('brain.stroll'), randRange(3.5, 6.5));
         return true;
       }
       return false;
@@ -338,7 +365,7 @@ export class BehaviourBrain {
     if (intent.type === 'leave_platform' && this.walker.mode === 'platform') {
       this._excursionActive = false;
       this.walker.returnToGround();
-      this._setState('leaving_plat', intent.reason || '回到地面', 0);
+      this._setState('leaving_plat', intent.reason || coreT('brain.backToGround'), 0);
       return true;
     }
 
@@ -703,7 +730,7 @@ export class BehaviourBrain {
       if (this.state === 'sleeping') {
         this._sleepSubPhase = 'approach';
       }
-      this._setState('paused', '响应拖拽互动', 0);
+      this._setState('paused', coreT('brain.beingHeld'), 0);
       return;
     }
     if (meta?.wasSleeping) {
@@ -714,13 +741,13 @@ export class BehaviourBrain {
     }
     const cool = type === 'click' ? 2.8 : 3.2;
     this._cooldownUntil = this._elapsed + cool;
-    this._setState('paused', meta?.wasSleeping ? '被轻拍唤醒' : '互动后小憩', cool);
+    this._setState('paused', coreT(meta?.wasSleeping ? 'brain.wokenByTap' : 'brain.afterInteract'), cool);
   }
 
   /**
    * 外部通知：用户点击页脚指引按钮或点击绿色平台（手动命令绝对优先）
    */
-  notifyManualCommand(label = '手动命令', holdSec = 4.6) {
+  notifyManualCommand(label = coreT('brain.manualDefault'), holdSec = 4.6) {
     this._lastUserActivityAt = performance.now();
     this._userIdleTime = 0;
     this.walker.cancelWalk(true);
@@ -729,7 +756,7 @@ export class BehaviourBrain {
     this._offscreenSince = null;
     this._cooldownUntil = this._elapsed + holdSec;
     this._lastVisitAt = this._elapsed;
-    this._setState('paused', `执行${label}`, holdSec);
+    this._setState('paused', coreT('brain.runningCmd', { label }), holdSec);
   }
 
   start() {
@@ -793,7 +820,7 @@ export class BehaviourBrain {
         this._excursionActive = false;
         this._offscreenSince = null;
         this.pet.setSpeed(0).setPose('stand').setExpression('neutral');
-        this._setState('ground_idle', '安分静待', 0);
+        this._setState('ground_idle', coreT('brain.calmIdle'), 0);
       } else {
         this._enterGroundIdle(2.2);
       }
@@ -831,7 +858,7 @@ export class BehaviourBrain {
     ];
 
     this._lastTs = performance.now();
-    this._record('init', '自主行为大脑就绪');
+    this._record('init', coreT('brain.brainReady'));
 
     const tick = (now) => {
       const dt = Math.min((now - this._lastTs) / 1000, 0.05);
@@ -887,16 +914,28 @@ export class BehaviourBrain {
 
   _applyPrivacyPose(info) {
     const awayFacing = this.walker.feetX < info.midX ? -1 : 1;
+    const facingChanged = this.walker.facing !== awayFacing || this.pet.inputs.facing !== awayFacing;
     this.walker.facing = awayFacing;
-    this.pet.setFacing(awayFacing).setSpeed(0);
-
-    if (info.sensitive) {
-      this.pet.setPose('cover_eyes').setExpression('shy');
-      this._setState('yielding_form', '隐私守护：背转捂眼', 1.2);
-    } else {
-      this.pet.setPose('sit').setExpression('neutral').setLook(awayFacing * 86, -18);
-      this._setState('yielding_form', '礼貌避让输入', 1.2);
+    if (facingChanged) {
+      this.pet.setFacing(awayFacing);
     }
+    this.pet.setSpeed(0);
+
+    const targetPose = info.sensitive ? 'cover_eyes' : 'sit';
+    if (this.pet.inputs.pose !== targetPose) {
+      this.pet.setPose(targetPose);
+    }
+    if (this.pet.inputs.expression !== 'neutral') {
+      this.pet.setExpression('neutral');
+    }
+    if (!info.sensitive) {
+      this.pet.setLook(awayFacing * 86, -18);
+    }
+    this._setState(
+      'yielding_form',
+      coreT(info.sensitive ? 'brain.yieldPrivacy' : 'brain.yieldInput'),
+      1.2
+    );
   }
 
   _onFormFocused() {
@@ -919,7 +958,7 @@ export class BehaviourBrain {
       // 若之前留在视口外或重叠表单区域，立刻回到用户可视地面侧边，绝不躲在屏外不露面
       if (offscreen || overlapsForm) {
         this.walker.returnToGround(true);
-        this._setState('yielding_form', info.sensitive ? '退至安全可见位置捂眼' : '退至可见安全边缘', 1.2);
+        this._setState('yielding_form', coreT(info.sensitive ? 'brain.yieldAsideCover' : 'brain.yieldAside'), 1.2);
         return;
       }
 
@@ -933,7 +972,7 @@ export class BehaviourBrain {
         const escapeX = this._pickVisibleFormYieldX(info, m);
         if (Math.abs(escapeX - this.walker.feetX) > 12) {
           this.walker.walkToGroundX(escapeX, 94);
-          this._setState('yielding_form', info.sensitive ? '退避敏感区域并捂眼' : '避让表单输入', 1.2);
+          this._setState('yielding_form', coreT(info.sensitive ? 'brain.yieldAwayCover' : 'brain.yieldFormInput'), 1.2);
           return;
         }
       }
@@ -941,7 +980,7 @@ export class BehaviourBrain {
       return;
     }
 
-    this._setState('yielding_form', info.sensitive ? '准备隐私捂眼避让' : '避让表单输入', 1.2);
+    this._setState('yielding_form', coreT(info.sensitive ? 'brain.yieldPrepPrivacy' : 'brain.yieldFormInput'), 1.2);
   }
 
   _stepYieldingForm() {
@@ -985,12 +1024,12 @@ export class BehaviourBrain {
     this.walker.cancelWalk();
     if (!this.autonomy) {
       this.pet.setSpeed(0).setPose('stand').setExpression('neutral');
-      this._setState('ground_idle', '静候陪伴', 0);
+      this._setState('ground_idle', coreT('brain.standBy'), 0);
     } else if (this.walker.mode === 'platform') {
       this._enterPlatformStay();
     } else {
       this.pet.setSpeed(0).setPose('stand').setExpression('neutral');
-      this._setState('ground_idle', '恢复正常活动', randRange(1.6, 2.8));
+      this._setState('ground_idle', coreT('brain.resumeNormal'), randRange(1.6, 2.8));
     }
   }
 
@@ -1001,12 +1040,13 @@ export class BehaviourBrain {
     if (visibleChoice && (this.walker.feetY > this.walker.getMetrics().groundY + 12 || Math.random() < 0.65)) {
       if (this.walker.goToPlatform(visibleChoice.plat, { allowScroll: false })) {
         this._lastVisitAt = this._elapsed;
-        this._setState('visiting_jump', `返回视口「${visibleChoice.plat.kindLabel}」`, 0);
+        const pLabel = this.perception.getKindLabel ? this.perception.getKindLabel(visibleChoice.plat.kind) : visibleChoice.plat.kindLabel;
+        this._setState('visiting_jump', coreT('brain.returnToPlat', { label: pLabel }), 0);
         return true;
       }
     }
     this.walker.returnToGround(true);
-    this._setState('leaving_plat', '回到视口地面', 0);
+    this._setState('leaving_plat', coreT('brain.returnViewportGround'), 0);
     return true;
   }
 
@@ -1048,13 +1088,13 @@ export class BehaviourBrain {
         if (!this.walker.isBusy()) {
           this.pet.setSpeed(0).setPose('sit').setExpression('neutral');
         }
-        this._setState('yielding_modal', '弹窗遮罩中静待', 0);
+        this._setState('yielding_modal', coreT('brain.yieldModal'), 0);
       }
       return;
     } else if (this.state === 'yielding_modal') {
       if (!this.autonomy) {
         this.pet.setSpeed(0).setPose('stand').setExpression('neutral');
-        this._setState('ground_idle', '静候陪伴', 0);
+        this._setState('ground_idle', coreT('brain.standBy'), 0);
       } else if (this.walker.mode === 'platform') {
         this._enterPlatformStay();
       } else {
@@ -1129,7 +1169,7 @@ export class BehaviourBrain {
     if (this.state === 'paused') {
       if (this._elapsed >= this._cooldownUntil) {
         if (!this.autonomy) {
-          this._setState('ground_idle', '静候陪伴', 0);
+          this._setState('ground_idle', coreT('brain.standBy'), 0);
         } else if (this.walker.mode === 'platform') {
           this._enterPlatformStay();
         } else {
@@ -1332,20 +1372,7 @@ export class BehaviourBrain {
     };
     const expr = exprMap[pose] || 'neutral';
     this.pet.setSpeed(0).setPose(pose).setExpression(expr);
-
-    const detailMap = {
-      stand: '地面待机',
-      look_around: '地面张望',
-      sit: '地面静坐',
-      groom: '理毛整理',
-      eat: '品尝小点心',
-      bounce: '开心蹦跳',
-      pounce: '跃起轻扑',
-      read: '坐读随记',
-      yawn_stretch: '打哈欠伸懒腰',
-      wave: '挥手致意',
-    };
-    this._setState('ground_idle', detailMap[pose] || '地面小憩', actualDur);
+    this._setState('ground_idle', coreT(IDLE_DETAIL_KEYS[pose] || 'brain.idleRest'), actualDur);
   }
 
   _beginVisitPlatform(plat, vr, preferClimb = null) {
@@ -1354,6 +1381,7 @@ export class BehaviourBrain {
     const isOffscreen = vr.top < 72 || vr.top > m.vh - 42;
     const rise = m.groundY - vr.top;
     const climbOk = !isOffscreen && this.walker.canClimbToPlatform(plat);
+    const pLabel = this.perception.getKindLabel ? this.perception.getKindLabel(plat.kind) : plat.kindLabel;
 
     const useClimb = preferClimb !== null ? preferClimb && climbOk : climbOk && (rise > 200 || Math.random() < 0.38);
     if (useClimb) {
@@ -1361,7 +1389,7 @@ export class BehaviourBrain {
       if (this.walker.climbToPlatform(plat, { allowScroll: false })) {
         this._lastVisitAt = this._elapsed;
         this._recordAction('climb_platform');
-        this._setState('visiting_climb', `沿侧边爬上「${plat.kindLabel}」`, 0);
+        this._setState('visiting_climb', coreT('brain.climbPlat', { label: pLabel }), 0);
         return true;
       }
     }
@@ -1373,7 +1401,7 @@ export class BehaviourBrain {
         this._lastExcursionAt = this._elapsed;
       }
       this._recordAction('jump_platform');
-      this._setState('visiting_jump', isOffscreen ? `探访更远处「${plat.kindLabel}」` : `前往「${plat.kindLabel}」`, 0);
+      this._setState('visiting_jump', coreT(isOffscreen ? 'brain.explorePlat' : 'brain.hopPlat', { label: pLabel }), 0);
       return true;
     }
     return false;
@@ -1415,7 +1443,7 @@ export class BehaviourBrain {
       if (this.walker.walkToGroundX(targetX, spd)) {
         this._recordAction('walk');
         this.pet.setExpression('neutral');
-        this._setState('ground_walk', '地面巡游', randRange(3.2, 6.0));
+        this._setState('ground_walk', coreT('brain.patrolGround'), randRange(3.2, 6.0));
         return;
       }
     }
@@ -1494,16 +1522,9 @@ export class BehaviourBrain {
     }
 
     this.pet.setSpeed(0).setPose(pose).setExpression(exprMap[pose] || 'neutral');
-    const labelMap = {
-      sit: '静坐晃脚',
-      read: '阅读页面',
-      groom: '整理羽毛',
-      peek: '趴边探头',
-      look_around: '高处张望',
-      wave: '挥手问好',
-      bounce: '欢快轻跳',
-    };
-    this._setState('platform_stay', `在「${plat.kindLabel}」上${labelMap[pose] || '休憩'}`, stayTotal);
+    const pLabel = this.perception.getKindLabel ? this.perception.getKindLabel(plat.kind) : plat.kindLabel;
+    const act = coreT(PLATFORM_ACT_KEYS[pose] || 'brain.actDefault');
+    this._setState('platform_stay', coreT('brain.stayFormat', { label: pLabel, act }), stayTotal);
   }
 
   _stepPlatformStay(dt) {
@@ -1536,7 +1557,7 @@ export class BehaviourBrain {
 
       if (safeClimbSide && (rise > 200 || Math.random() < 0.45)) {
         if (this.walker.climbDownFromPlatform(safeClimbSide)) {
-          this._setState('leaving_plat', '沿侧边爬下', 0);
+          this._setState('leaving_plat', coreT('brain.climbDown'), 0);
           return;
         }
       }
@@ -1553,10 +1574,10 @@ export class BehaviourBrain {
 
       if (safeEdge && !safeEdge.catchOverused && Math.random() < 0.68) {
         this.walker.walkOffEdge(safeEdge.dir);
-        this._setState('leaving_plat', '走下平台边缘', 0);
+        this._setState('leaving_plat', coreT('brain.stepOffLedge'), 0);
       } else {
         this.walker.returnToGround(false);
-        this._setState('leaving_plat', '落回地面', 0);
+        this._setState('leaving_plat', coreT('brain.dropGround'), 0);
       }
       return;
     }
@@ -1597,7 +1618,7 @@ export class BehaviourBrain {
     }
     this._isAmbientDayNap = !sleepProfile.isNight;
     this._sleepSubPhase = 'approach';
-    this._setState('going_to_sleep', sleepProfile.isNight ? '深夜困倦回地面睡眠' : '安静小憩一会儿', 7.5);
+    this._setState('going_to_sleep', coreT(sleepProfile.isNight ? 'brain.sleepApproachNight' : 'brain.sleepApproachNap'), 7.5);
   }
 
   _stepGoingToSleep(dt, sleepProfile) {
@@ -1631,7 +1652,7 @@ export class BehaviourBrain {
         }
         this._recordAction('sleep');
         this.pet.setSpeed(0).setExpression('sleepy').sleep();
-        this._setState('sleeping', sleepProfile.isNight ? '深夜安稳熟睡' : '短暂打个盹', this._sleepDuration);
+        this._setState('sleeping', coreT(sleepProfile.isNight ? 'brain.sleepNight' : 'brain.sleepNap'), this._sleepDuration);
       }
     }
   }

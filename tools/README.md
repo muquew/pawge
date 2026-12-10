@@ -24,12 +24,15 @@ packages/cdn/src/index.js               (统一门面源码：Pawge.mount(option
 
 ## 2. `tools/` 目录结构与脚本放置规范
 
-`tools/` 按职责划分为 5 个固定子目录，禁止新增脚本直接平铺在 `tools/` 根目录：
+`tools/` 按职责划分为固定子目录，禁止新增脚本直接平铺在 `tools/` 根目录：
 
 ```text
 tools/
 ├── README.md                  # 本规范说明
+├── assets/                    # 品牌视觉资产生成（基于统一设计参数）
+│   └── generate.mjs           # Logo / Favicon / Banner / 社交预览图生成
 ├── build/                     # 所有构建与打包产物生成脚本
+│   ├── i18n.mjs               # 多语言校验与网站/调试台切片 -> dist/i18n/
 │   ├── engine.mjs             # 通用木偶引擎 -> dist/pet-engine(.min).js
 │   ├── core.mjs               # 页面感知与大脑 -> dist/pawge-core(.min).js
 │   ├── cdn.mjs                # 单文件门面 -> dist/pawge(.min).js
@@ -45,6 +48,7 @@ tools/
 │   └── sync.mjs               # 版本同步（默认/--sync）与漂移检查（--check）
 └── lib/                       # 供 tools 内部复用的纯无副作用辅助模块
     ├── paths.mjs              # 仓库根目录 ROOT_DIR / DIST_DIR 路径解析
+    ├── i18n.mjs               # 集中式 locales/ 校验与各端词典切片编译器
     ├── pawge-bundle.mjs       # 公共运行时模块装配（CDN 与 npm 包共用源码来源）
     └── zip.mjs                # 零外部依赖跨平台 PKZIP 归档器
 ```
@@ -64,6 +68,6 @@ tools/
 - **同步清单**（运行 `npm run version:sync`）：
   1. 五个 npm 发布包 `package.json` 的 `version`
   2. 四个适配包 `package.json` 的 `peerDependencies.pawge`（`^x.y.z`）
-  3. 三个内部基础包 `packages/{puppet,core,cdn}/package.json` 的 `version`
+  3. 内部基础包 `packages/{i18n,puppet,core,cdn}/package.json` 的 `version`
   4. WordPress 插件 `packages/adapters/wordpress/package.json` 的 `version`、`src/pawge.php` 头信息 `Version:` 与常量 `PAWGE_VERSION`，以及 `src/readme.txt` 的 `Stable tag:`
 - **漂移校验**：运行 `npm run version:check`（即 `node tools/version/sync.mjs --check`），逐处核对上述全部位置；任一处偏离根 `package.json` 版本号将直接报错退出（非零）。

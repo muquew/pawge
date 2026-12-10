@@ -2,6 +2,10 @@
  * 通用宠物木偶调试台（零硬编码、参数完整可调、支持一键导出调优后的 .petpack.json）
  */
 (function () {
+  const i18n = window.PAWGE_I18N;
+  const t = (key, params) => (i18n ? i18n.t(key, params) : key);
+  document.documentElement.classList.remove('i18n-cloak');
+
   const arena = document.getElementById('arena');
   const floorLine = document.getElementById('floorLine');
   const stagePropWall = document.getElementById('stagePropWall');
@@ -25,7 +29,7 @@
   const initialPack = packsMap[firstPackId];
 
   if (!initialPack) {
-    alert('未找到任何已打包宠物包，请先运行 node tools/pack/pack.mjs --all');
+    alert(t('studio.alert.noPack'));
     return;
   }
 
@@ -54,13 +58,19 @@
   document.getElementById('clearLogBtn').onclick = () => { logList.innerHTML = ''; };
 
   /* ==================== 宠物包切换 / 导入 / 导出 ==================== */
+  function getPackDisplayName(id, fallbackName) {
+    const k = `studio.packName.${id}`;
+    const localized = i18n ? i18n.t(k) : k;
+    return localized !== k ? localized : (fallbackName || id);
+  }
+
   function populatePackSelect() {
     packSelect.innerHTML = '';
     const entries = manifest.length ? manifest : Object.values(packsMap).map((p) => ({ id: p.id, name: p.name }));
     entries.forEach(({ id, name }) => {
       const opt = document.createElement('option');
       opt.value = id;
-      opt.textContent = `${name || id} (${id})`;
+      opt.textContent = `${getPackDisplayName(id, name)} (${id})`;
       packSelect.appendChild(opt);
     });
     packSelect.value = currentPack.id;
@@ -175,7 +185,7 @@
     const next = packsMap[packSelect.value];
     if (next) {
       applyPack(next);
-      appendLog('System', 'switchPack', `切换宠物包 → ${next.name} (${next.id})`);
+      appendLog('System', 'switchPack', t('studio.log.switchPack', { name: getPackDisplayName(next.id, next.name), id: next.id }));
     }
   };
 
@@ -187,20 +197,20 @@
       try {
         const pack = JSON.parse(String(reader.result));
         if (!pack.id || !pack.rig || !pack.parts || !Array.isArray(pack.expressions)) {
-          throw new Error('缺少标准宠物包必要字段 (id / rig / parts / expressions)');
+          throw new Error(t('studio.alert.invalidPackFields'));
         }
         packsMap[pack.id] = pack;
         if (!Array.from(packSelect.options).some((o) => o.value === pack.id)) {
           const opt = document.createElement('option');
           opt.value = pack.id;
-          opt.textContent = `${pack.name || pack.id} (${pack.id})`;
+          opt.textContent = `${getPackDisplayName(pack.id, pack.name)} (${pack.id})`;
           packSelect.appendChild(opt);
         }
         packSelect.value = pack.id;
         applyPack(pack);
-        appendLog('System', 'importPack', `导入宠物包: ${file.name}`);
+        appendLog('System', 'importPack', t('studio.log.importPack', { file: file.name }));
       } catch (err) {
-        alert(`宠物包格式校验失败：${err.message}`);
+        alert(t('studio.alert.importFail', { msg: err.message }));
         appendLog('System', 'importError', err.message);
       }
     };
@@ -229,7 +239,7 @@
     a.download = `${exported.id}.petpack.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    appendLog('System', 'exportPack', `已导出标准包 ${exported.id}.petpack.json`);
+    appendLog('System', 'exportPack', t('studio.log.exportPack', { id: exported.id }));
   };
 
   // 支持直接把任意 .petpack.json 拖入窗口完成热加载
@@ -271,7 +281,7 @@
       petSlot.style.width = `${sz}px`;
       petSlot.style.height = `${sz}px`;
       syncFloorLine(sz);
-      appendLog('System', 'resize', `舞台尺寸 ${sz}×${sz}px`);
+      appendLog('System', 'resize', t('studio.log.resize', { sz }));
     };
   });
 
@@ -286,18 +296,18 @@
   pauseBtn.onclick = () => {
     const next = !pet.paused;
     pet.setPaused(next);
-    pauseBtn.textContent = next ? '继续' : '暂停';
+    pauseBtn.textContent = t(next ? 'studio.resume' : 'studio.pause');
     pauseBtn.classList.toggle('accent-active', next);
   };
 
   document.getElementById('stepFrameBtn').onclick = () => {
     if (!pet.paused) {
       pet.setPaused(true);
-      pauseBtn.textContent = '继续';
+      pauseBtn.textContent = t('studio.resume');
       pauseBtn.classList.add('accent-active');
     }
     pet.step(1 / 60);
-    appendLog('Playback', 'stepFrame', '+1 帧 (16.7ms)');
+    appendLog('Playback', 'stepFrame', t('studio.log.stepFrame'));
   };
 
   /* ==================== 视觉对照区 ==================== */
@@ -309,11 +319,11 @@
   refOverlayChk.onchange = () => {
     if (refOverlayChk.checked && !refOverlayImg.getAttribute('src')) {
       refOverlayChk.checked = false;
-      alert('当前宠物包未附带参考图，请先点击右侧「选择参考图」。');
+      alert(t('studio.alert.noRefImg'));
       return;
     }
     refOverlay.classList.toggle('show', refOverlayChk.checked);
-    appendLog('System', 'refOverlay', refOverlayChk.checked ? '开启设计稿叠图' : '关闭设计稿叠图');
+    appendLog('System', 'refOverlay', t(refOverlayChk.checked ? 'studio.log.refOverlayOn' : 'studio.log.refOverlayOff'));
   };
   refSheetSelect.onchange = () => {
     if (!refBaseDir) return;
@@ -322,7 +332,7 @@
     applyRefImageSrc(`${refBaseDir}${sheetName}`, sheetName);
     refOverlayChk.checked = true;
     refOverlay.classList.add('show');
-    appendLog('System', 'refSheet', `切换参考页 → ${sheetName}`);
+    appendLog('System', 'refSheet', t('studio.log.refSheet', { name: sheetName }));
   };
   document.querySelectorAll('#refCropPills .pill-btn').forEach((btn) => {
     btn.onclick = () => {
@@ -342,11 +352,11 @@
     applyRefImageSrc(customRefUrl, file.name);
     refOverlayChk.checked = true;
     refOverlay.classList.add('show');
-    appendLog('System', 'refImage', `已载入参考图: ${file.name}`);
+    appendLog('System', 'refImage', t('studio.log.refImage', { file: file.name }));
   };
   boneDebugChk.onchange = () => {
     pet.setDebugOverlay(boneDebugChk.checked);
-    appendLog('System', 'boneDebug', boneDebugChk.checked ? '开启骨骼节点调试' : '关闭骨骼节点调试');
+    appendLog('System', 'boneDebug', t(boneDebugChk.checked ? 'studio.log.boneOn' : 'studio.log.boneOff'));
   };
   centerPlumbChk.onchange = () => {
     centerPlumb.classList.toggle('show', centerPlumbChk.checked);
@@ -367,7 +377,6 @@
     'pounce_enter', 'pounce_exit',
     'fall', 'land',
   ]);
-  const CUSTOM_POSE_LABELS = { jump: '跳一下' };
 
   let posX = 0;
   let posY = 0;
@@ -443,7 +452,7 @@
     pounceTransfer = poseKey === 'pounce'
       ? { facing: pet.inputs.facing < 0 ? -1 : 1, exitElapsed: 0, appliedShift: 0, totalShift: 34 }
       : null;
-    appendLog('Scene', '活气三段预览', poseKey);
+    appendLog('Scene', t('studio.log.alivePreview'), poseKey);
     syncAllButtons();
   }
 
@@ -487,6 +496,18 @@
     syncAllButtons();
   }
 
+  function getPoseLabel(name, fallbackLabel) {
+    const key = `studio.pose.${name}`;
+    const v = i18n ? i18n.t(key) : key;
+    return v !== key ? v : fallbackLabel;
+  }
+
+  function getExprLabel(name, fallbackLabel) {
+    const key = `studio.expr.${name}`;
+    const v = i18n ? i18n.t(key) : key;
+    return v !== key ? v : fallbackLabel;
+  }
+
   function renderPoseControls() {
     const supported = pet.getRegisteredPoses();
     const bg = document.getElementById('basicPoseGrid');
@@ -500,7 +521,7 @@
       const btn = document.createElement('button');
       btn.className = 'ctrl-btn';
       btn.dataset.poseBtn = name;
-      btn.textContent = CUSTOM_POSE_LABELS[name] || label;
+      btn.textContent = getPoseLabel(name, label);
       btn.onclick = () => triggerPoseAction(name);
       if (BASIC_POSE_KEYS.has(name)) {
         bg.appendChild(btn);
@@ -508,7 +529,7 @@
           const wakeBtn = document.createElement('button');
           wakeBtn.className = 'ctrl-btn';
           wakeBtn.dataset.poseBtn = 'wake';
-          wakeBtn.textContent = '醒来';
+          wakeBtn.textContent = getPoseLabel('wake', label);
           wakeBtn.onclick = () => triggerPoseAction('wake');
           bg.appendChild(wakeBtn);
         }
@@ -540,7 +561,7 @@
   turnAutoChk.onchange = () => {
     if (turnAutoChk.checked) {
       pet.setManualTurn(null);
-      document.getElementById('turnVal').textContent = '自动';
+      document.getElementById('turnVal').textContent = t('studio.autoVal');
     } else {
       const v = Number(turnSlider.value) / 100;
       pet.setManualTurn(v);
@@ -578,7 +599,7 @@
       const btn = document.createElement('button');
       btn.className = 'ctrl-btn';
       btn.dataset.expr = name;
-      btn.textContent = label;
+      btn.textContent = getExprLabel(name, label);
       btn.onclick = () => {
         clearAlivePreview();
         pet.setExpression(name);
@@ -599,7 +620,7 @@
   blushAutoChk.onchange = () => {
     if (blushAutoChk.checked) {
       pet.setBlushOverride(null);
-      document.getElementById('blushVal').textContent = '自动';
+      document.getElementById('blushVal').textContent = t('studio.autoVal');
     } else {
       pet.setBlushOverride(Number(blushSlider.value) / 100);
       document.getElementById('blushVal').textContent = `${blushSlider.value}%`;
@@ -613,7 +634,7 @@
     clearInterval(walkChaosTimer);
     walkChaosTimer = null;
     walkChaosBtn.classList.remove('active');
-    walkChaosBtn.textContent = '行走乱序变脸';
+    walkChaosBtn.textContent = t('studio.face.walkChaos');
     if (resetSpeed) {
       pet.setSpeed(0);
       syncWalkSpeedUI(0);
@@ -625,10 +646,10 @@
       return;
     }
     walkChaosBtn.classList.add('active');
-    walkChaosBtn.textContent = '停止变脸';
+    walkChaosBtn.textContent = t('studio.face.walkChaosStop');
     pet.setPose('stand').setSpeed(52);
     syncWalkSpeedUI(52);
-    appendLog('Scene', 'walkChaos', '开始行走中每秒随机变脸验证');
+    appendLog('Scene', 'walkChaos', t('studio.log.walkChaosStart'));
     walkChaosTimer = setInterval(() => {
       const all = pet.getRegisteredExpressions();
       const pick = all[Math.floor(Math.random() * all.length)];
@@ -670,7 +691,7 @@
     document.getElementById('gazeYVal').textContent = '0';
     trackMouseChk.checked = true;
     pet.setGazeMode('auto').setLook(0, 0);
-    appendLog('Eyes', 'resetGaze', '视线回正并恢复自动');
+    appendLog('Eyes', 'resetGaze', t('studio.log.resetGaze'));
   };
 
   /* ==================== 3. 物理参数与场景 ==================== */
@@ -717,7 +738,7 @@
       applyChainPatch(defaultChainCfg);
       syncPhysicsSlidersFromPack(currentPack);
     }
-    appendLog('System', 'resetPhysics', '物理参数已恢复宠物包默认');
+    appendLog('System', 'resetPhysics', t('studio.log.resetPhys'));
   };
 
   document.getElementById('headPetBtn').onclick = () => pet.triggerInteract('pet');
@@ -726,7 +747,7 @@
   const propWallChk = document.getElementById('propWallChk');
   propWallChk.onchange = () => {
     stagePropWall.classList.toggle('show', propWallChk.checked);
-    appendLog('Scene', propWallChk.checked ? 'propWallOn' : 'propWallOff', propWallChk.checked ? '显示舞台测试墙台' : '隐藏舞台测试墙台');
+    appendLog('Scene', propWallChk.checked ? 'propWallOn' : 'propWallOff', t(propWallChk.checked ? 'studio.log.propWallOn' : 'studio.log.propWallOff'));
   };
 
   const companionChk = document.getElementById('companionChk');
@@ -736,7 +757,7 @@
     clearAlivePreview();
     stopWalkChaos(false);
     companionTimer = 0.2;
-    appendLog('Scene', companionChk.checked ? 'companionOn' : 'companionOff', companionChk.checked ? '开启自主陪伴' : '关闭自主陪伴');
+    appendLog('Scene', companionChk.checked ? 'companionOn' : 'companionOff', t(companionChk.checked ? 'studio.log.companionOn' : 'studio.log.companionOff'));
   };
 
   let activeSceneTimers = [];
@@ -751,7 +772,7 @@
   const SCENE_DEFS = [
     {
       id: 'wake_poke',
-      title: '睡着 → 被戳醒',
+      titleKey: 'studio.scene.wakePoke',
       tag: 'sleep → poke → wake',
       requires: ['sleep'],
       run() {
@@ -763,7 +784,7 @@
     },
     {
       id: 'walk_startle',
-      title: '走路 → 突然受惊',
+      titleKey: 'studio.scene.walkStartle',
       tag: 'walk → startle',
       requires: ['stand', 'startle'],
       run() {
@@ -776,7 +797,7 @@
     },
     {
       id: 'drag_dizzy',
-      title: '拎起猛晃 → 自由落体晕眩',
+      titleKey: 'studio.scene.dragDizzy',
       tag: 'drag → fall → dizzy',
       requires: ['drag'],
       run() {
@@ -804,7 +825,7 @@
     },
     {
       id: 'pet_shy',
-      title: '摸头 → 害羞满足',
+      titleKey: 'studio.scene.petShy',
       tag: 'pet → shy',
       requires: ['stand'],
       run() {
@@ -816,7 +837,7 @@
     },
     {
       id: 'edge_peek',
-      title: '走到边缘 → 探头',
+      titleKey: 'studio.scene.edgePeek',
       tag: 'walk → peek',
       requires: ['stand', 'peek'],
       run() {
@@ -836,7 +857,7 @@
     },
     {
       id: 'climb_prop',
-      title: '爬上测试墙台 → 悬停 → 探头',
+      titleKey: 'studio.scene.climbProp',
       tag: 'climb → hold → crest → peek',
       requires: ['climb_edge', 'climb_hold', 'climb_crest', 'peek'],
       run() {
@@ -865,12 +886,13 @@
     SCENE_DEFS.filter((s) => s.requires.every((req) => supportedSet.has(req))).forEach((s) => {
       const btn = document.createElement('button');
       btn.className = 'ctrl-btn scene-btn';
-      btn.innerHTML = `${s.title} <span>${s.tag}</span>`;
+      const title = t(s.titleKey);
+      btn.innerHTML = `${title} <span>${s.tag}</span>`;
       btn.onclick = () => {
         clearSceneTimers();
         clearAlivePreview();
         stopWalkChaos(false);
-        appendLog('Scene', '连招', s.title);
+        appendLog('Scene', t('studio.log.combo'), title);
         s.run();
         syncAllButtons();
       };
@@ -978,7 +1000,7 @@
     posY = 0;
     updateSlotPos();
     pet.setPaused(false).setTimeScale(1);
-    pauseBtn.textContent = '暂停';
+    pauseBtn.textContent = t('studio.pause');
     pauseBtn.classList.remove('accent-active');
     document.querySelectorAll('#speedPills .pill-btn').forEach((b) => b.classList.toggle('active', b.dataset.scale === '1'));
 
@@ -989,9 +1011,9 @@
     document.getElementById('walkSpeedVal').textContent = '0';
     turnSlider.value = '0';
     turnAutoChk.checked = true;
-    document.getElementById('turnVal').textContent = '自动';
+    document.getElementById('turnVal').textContent = t('studio.autoVal');
     blushAutoChk.checked = true;
-    document.getElementById('blushVal').textContent = '自动';
+    document.getElementById('blushVal').textContent = t('studio.autoVal');
     blinkDurSlider.value = '150';
     document.getElementById('blinkDurVal').textContent = '150ms';
     gazeXSlider.value = '0';
@@ -1006,7 +1028,7 @@
       syncPhysicsSlidersFromPack(currentPack);
     }
     syncAllButtons();
-    appendLog('System', 'resetAll', '全部参数已重置');
+    appendLog('System', 'resetAll', t('studio.log.resetAll'));
   }
   document.getElementById('resetAllBtn').onclick = resetAll;
 
@@ -1047,12 +1069,12 @@
     document.querySelectorAll('[data-expr]').forEach((el) => el.classList.toggle('active', el.dataset.expr === curExpr));
   }
 
-  const GAZE_LABELS = {
-    suppressed: '眼睛层已抑制',
-    forward: '走路目视前方',
-    pose: '动作主导视线',
-    manual: '手动视线调试',
-    mouse: '空闲跟随鼠标',
+  const GAZE_KEY_MAP = {
+    suppressed: 'studio.gaze.suppressed',
+    forward: 'studio.gaze.forward',
+    pose: 'studio.gaze.pose',
+    manual: 'studio.gaze.manual',
+    mouse: 'studio.gaze.mouse',
   };
 
   let lastUiPose = '';
@@ -1201,18 +1223,33 @@
     }
     document.getElementById('tPose').textContent = t.pose;
     document.getElementById('tSpeed').textContent = String(Math.round(t.speed));
-    document.getElementById('tFacing').textContent = t.facing > 0 ? '右' : '左';
+    document.getElementById('tFacing').textContent = window.PAWGE_I18N.t(t.facing > 0 ? 'studio.facing.right' : 'studio.facing.left');
     document.getElementById('tExpr').textContent = t.expression;
     document.getElementById('tTurn').textContent = t.turn.toFixed(2);
     document.getElementById('tFps').textContent = String(t.fps);
 
     const lamp = document.getElementById('tEyeLamp');
     const lampText = document.getElementById('tEyeText');
-    const label = GAZE_LABELS[t.gazeSource] || '眼睛活跃';
+    const gazeKey = GAZE_KEY_MAP[t.gazeSource] || 'studio.gaze.active';
+    const label = window.PAWGE_I18N ? window.PAWGE_I18N.t(gazeKey) : gazeKey;
     lamp.className = t.eyesSuppressed ? 'eye-lamp suppressed' : 'eye-lamp active';
     lampText.textContent = label;
 
     requestAnimationFrame(uiLoop);
+  }
+
+  if (i18n) {
+    i18n.onChange(() => {
+      populatePackSelect();
+      renderPoseControls();
+      renderExprControls();
+      renderSceneButtons();
+      pauseBtn.textContent = t(pet.paused ? 'studio.resume' : 'studio.pause');
+      if (walkChaosBtn) walkChaosBtn.textContent = t(walkChaosTimer ? 'studio.face.walkChaosStop' : 'studio.face.walkChaos');
+      if (turnAutoChk.checked) document.getElementById('turnVal').textContent = t('studio.autoVal');
+      if (blushAutoChk.checked) document.getElementById('blushVal').textContent = t('studio.autoVal');
+      syncAllButtons();
+    });
   }
 
   populatePackSelect();

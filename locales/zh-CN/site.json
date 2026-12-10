@@ -1,0 +1,74 @@
+{
+  "site.meta.title": "Pawge — 让小生物住进网页",
+  "site.meta.desc": "纯离线 SVG 网页宠物组件。顺着页面台沿散步，密码输入前自觉转身捂眼。",
+
+  "nav.homeAria": "Pawge 首页",
+  "nav.top": "首页",
+  "nav.safety": "隐私避让",
+  "nav.studio": "Studio",
+  "lang.switchAria": "切换语言",
+
+  "hero.title": "让一只小生物，\n住进你的网页。",
+
+  "bar.scanning": "感知页面中…",
+  "bar.statsTpl": "{p} 台沿 · {z} 禁区 · {state}",
+  "bar.visShow": "透视台沿",
+  "bar.visHide": "收起透视",
+  "bar.hop": "跳上台沿",
+  "bar.ground": "回地面",
+  "bar.loadErr": "请先在根目录运行 npm run build",
+
+  "slot.title": "点我互动，或拎起放到页面元素上",
+
+  "state.platformStanding": "停在「{kind}」",
+  "state.climbCrest": "翻上「{kind}」",
+  "state.climbPause": "挂在边缘",
+  "state.climbDown": "爬下「{kind}」",
+  "state.climbUp": "爬上「{kind}」",
+  "state.jump": "跃向台沿",
+  "state.air": "下落中",
+  "state.drag": "被拎起",
+  "state.ground": "地面踱步",
+
+  "kind.heading": "标题",
+  "kind.quote": "引文",
+  "kind.image": "图片",
+  "kind.button": "按钮",
+  "kind.code": "代码块",
+  "kind.card": "卡片",
+  "kind.nav": "导航",
+  "kind.table": "表格",
+  "kind.platform": "台沿",
+
+  "safety.title": "遇到隐私信息，\n看它转身捂眼。",
+  "safety.quote": "“拎起来，放到这里试试。”",
+
+  "safety.labelSite": "普通输入",
+  "safety.placeholderSite": "任意内容",
+  "safety.labelPassword": "密码输入",
+  "safety.legendPay": "卡号样本",
+  "safety.labelCard": "卡号",
+  "safety.labelExpiry": "有效期",
+  "safety.labelCvc": "CVC",
+  "safety.labelCaptcha": "验证码 (P4W6)",
+  "safety.captchaAlt": "离线验证码 P4W6",
+  "safety.btnSubmit": "校验",
+  "safety.btnReset": "清空",
+  "safety.statusBadCaptcha": "样本验证码为 P4W6",
+  "safety.statusOk": "校验通过",
+  "safety.statusCleared": "已清空",
+
+  "adapters.tabScript": "Script",
+  "adapters.tabNpm": "npm",
+  "adapters.tabReact": "React",
+  "adapters.tabVue": "Vue",
+  "adapters.tabSvelte": "Svelte",
+  "adapters.tabAngular": "Angular",
+  "adapters.tabWordPress": "WordPress",
+
+  "copy.btn": "复制",
+  "copy.done": "已复制 ✓",
+  "copy.fallback": "Ctrl+C",
+
+  "footer.tagline": "FSL-1.1-ALv2 · 离线网页宠物"
+}

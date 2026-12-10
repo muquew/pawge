@@ -8,25 +8,10 @@
  * - inputExclusions: 所有非敏感普通输入控件外包框（永不落脚且阻止外层容器成为平台）
  */
 
+import { pawgeI18n } from '../../i18n/src/index.js';
+
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'LINK', 'META', 'BR', 'HR', 'OPTION']);
 const INPUT_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
-
-const KIND_LABELS = {
-  heading: '标题',
-  image: '图片',
-  button: '按钮',
-  code: '代码块',
-  quote: '引用',
-  card: '卡片',
-  nav: '导航',
-  table: '表头',
-};
-
-const RESTRICT_LABELS = {
-  password: '禁区 · 密码',
-  payment: '禁区 · 支付字段',
-  captcha: '禁区 · 验证码区',
-};
 
 const PAYMENT_RE = /(card[-_\s]?num|credit|debit|payment|billing|cvv|cvc|csc|expir|卡号|有效期|安全码|支付|银行卡)/i;
 const PASSWORD_RE = /(password|passwd|pwd|passcode|密码|口令)/i;
@@ -330,13 +315,23 @@ export class PagePerception {
     return {
       id,
       kind,
-      label: RESTRICT_LABELS[kind] || '禁区',
+      label: this.getZoneLabel(kind),
       el,
       docLeft: vpRect.left + sx,
       docTop: vpRect.top + sy,
       width: vpRect.width,
       height: vpRect.height,
     };
+  }
+
+  getKindLabel(kind) {
+    const key = `kind.${kind}`;
+    return pawgeI18n.has('core', key) ? pawgeI18n.t('core', key) : kind;
+  }
+
+  getZoneLabel(kind) {
+    const key = `zone.${kind}`;
+    return pawgeI18n.has('core', key) ? pawgeI18n.t('core', key) : pawgeI18n.t('core', 'zone.default');
   }
 
   scan() {
@@ -645,7 +640,7 @@ export class PagePerception {
       const plat = {
         id,
         kind: c.kind,
-        kindLabel: KIND_LABELS[c.kind] || c.kind,
+        kindLabel: this.getKindLabel(c.kind),
         el: c.el,
         docLeft: c.docBox.left,
         docTop: c.docBox.top,

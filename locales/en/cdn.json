@@ -1,0 +1,15 @@
+{
+  "err.detailParen": " ({detail})",
+  "err.notFoundBare": "[Pawge] Pet pack \"{raw}\" was not found at {resolvedUrl}{suffix}. Ensure packs are built (npm run build / node tools/pack/pack.mjs --all), serve packs/{raw}.petpack.json next to the script, or pass a full .petpack.json URL.",
+  "err.loadFailed": "[Pawge] Failed to load pet pack at {resolvedUrl}{suffix}. Check the URL, CORS headers, or ensure it points to a valid *.petpack.json file (for example packs/bookmark.petpack.json).",
+  "err.scriptNoExport": "script loaded without \"{packId}\"",
+  "err.scriptFailed": "offline pack script failed",
+  "err.invalidPack": "[Pawge] Invalid pet pack object: missing \"parts\" or \"expressions\"",
+  "err.mountRequirePetSpec": "[Pawge] Pawge.mount({ pet }) requires a pack ID (e.g. \"bookmark\"), .petpack.json URL, or pack object",
+  "err.networkFailed": "network error",
+  "err.invalidJson": "invalid JSON response",
+  "err.missingPartsOrExpr": "pack JSON missing parts or expressions",
+  "slot.title": "Click to interact, or drag onto page elements",
+  "err.mountRequirePet": "[Pawge] mount(options) requires \"pet\" (pack ID, URL, or object)",
+  "err.requireDom": "[Pawge] mount(options) requires a browser DOM environment"
+}

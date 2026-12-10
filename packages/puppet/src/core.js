@@ -8,6 +8,7 @@
 
 import { SpringValue, PhysicsChain } from './physics.js';
 import { BUILTIN_POSES, BUILTIN_INTERACTS } from './poses.js';
+import { pawgeI18n } from '../../i18n/src/index.js';
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -47,44 +48,6 @@ export function createEmptyPose() {
   };
 }
 
-const POSE_LABELS = {
-  stand: '站/走/跑',
-  sit: '坐下',
-  sleep_enter: '躺下',
-  sleep: '睡觉',
-  sleep_wake: '醒来',
-  drag: '被拎起',
-  climb: '贴边爬',
-  jump: '跳',
-  fall: '掉落',
-  land: '落地',
-  toss: '被抛飞',
-  peek: '扒边探头',
-  read: '专注阅读',
-  yawn_stretch: '打哈欠伸懒腰',
-  look_around: '四处看',
-  flutter: '微风飘舞',
-  happy_hop: '开心蹦',
-  startle: '受惊',
-  wave: '挥手打招呼',
-  groom_enter: '准备梳理',
-  groom: '梳理',
-  groom_exit: '收起梳理',
-  eat_enter: '准备吃喝',
-  eat: '吃喝',
-  eat_exit: '吃完擦嘴',
-  bounce_enter: '弹跳蓄力',
-  bounce: '韵律弹跳',
-  bounce_exit: '弹跳收势',
-  pounce_enter: '前扑蓄力',
-  pounce: '前扑',
-  pounce_exit: '前扑落地',
-  climb_edge: '侧身攀爬',
-  climb_hold: '攀爬停顿',
-  climb_crest: '翻身上台',
-  cover_eyes: '隐私捂眼',
-};
-
 const THREE_STAGE_POSES = {
   sleep: { enter: 'sleep_enter', exit: 'sleep_wake' },
   groom: { enter: 'groom_enter', exit: 'groom_exit' },
@@ -108,7 +71,8 @@ export class PetPuppetEngine {
 
     // 注册全套内置姿态
     Object.entries(BUILTIN_POSES).forEach(([name, fn], idx) => {
-      this.registerPose(name, fn, idx, POSE_LABELS[name] ?? name);
+      const k = `pose.${name}`;
+      this.registerPose(name, fn, idx, pawgeI18n.has('puppet', k) ? pawgeI18n.t('puppet', k) : name);
     });
     this.registerInteract('poke', BUILTIN_INTERACTS.poke, 0.42);
     this.registerInteract('pet', BUILTIN_INTERACTS.pet, 0.65);
@@ -292,7 +256,8 @@ export class PetPuppetEngine {
     this.renderer.mount(this.container, petPack);
     // 首帧立即同步求解并渲染，杜绝挂载瞬间未定位闪烁
     this.step(0);
-    this._emit('System', 'loadPet', `载入宠物包: ${petPack.name ?? petPack.id}`);
+    const packName = pawgeI18n.getLocale().startsWith('zh') ? (petPack.name ?? petPack.id) : petPack.id;
+    this._emit('System', 'loadPet', pawgeI18n.t('puppet', 'log.loadPet', { name: packName }));
     return this;
   }
 
@@ -325,7 +290,9 @@ export class PetPuppetEngine {
     this.inputs.pose = name;
     this.poseTime = 0;
     if (changed) {
-      this._emit('Body', 'setPose', `切换姿态 → ${name} (${this.poseMeta.get(name)?.label ?? name})`);
+      const k = `pose.${name}`;
+      const metaLabel = pawgeI18n.has('puppet', k) ? pawgeI18n.t('puppet', k) : (this.poseMeta.get(name)?.label ?? name);
+      this._emit('Body', 'setPose', pawgeI18n.t('puppet', 'log.setPose', { name, label: metaLabel }));
     }
     if (this.paused) this.step(0);
     return this;
@@ -371,7 +338,7 @@ export class PetPuppetEngine {
     if (dir !== this.inputs.facing) {
       this.inputs.facing = dir;
       this.facingSpring.target = dir;
-      this._emit('Body', 'setFacing', dir > 0 ? '朝右 (1)' : '朝左 (-1)');
+      this._emit('Body', 'setFacing', pawgeI18n.t('puppet', dir > 0 ? 'log.facingRight' : 'log.facingLeft'));
     }
     return this;
   }
@@ -389,7 +356,7 @@ export class PetPuppetEngine {
   triggerLand(impact) {
     if (impact !== undefined) this.setLandingImpact(impact);
     this.setPose('land');
-    this._emit('Body', 'triggerLand', `落地冲击力度 ${Math.round(this.inputs.landingImpact)}`);
+    this._emit('Body', 'triggerLand', pawgeI18n.t('puppet', 'log.triggerLand', { impact: Math.round(this.inputs.landingImpact) }));
     return this;
   }
 
@@ -400,7 +367,9 @@ export class PetPuppetEngine {
       this.inputs.expression = name;
       if (changed) {
         const cfg = this.expressionRegistry.get(name);
-        this._emit('Expression', 'setExpression', `切换表情 → ${cfg?.label ?? name}${cfg?.suppressEyes ? ' (触发眼睛抑制)' : ''}`);
+        const exprLabel = pawgeI18n.getLocale().startsWith('zh') ? (cfg?.label ?? name) : name;
+        const suffix = cfg?.suppressEyes ? pawgeI18n.t('puppet', 'log.eyesSuppressedSuffix') : '';
+        this._emit('Expression', 'setExpression', pawgeI18n.t('puppet', 'log.setExpression', { name: exprLabel, suffix }));
       }
       if (this.paused) this.step(0);
     }
@@ -431,24 +400,24 @@ export class PetPuppetEngine {
   triggerBlink() {
     const exprCfg = this.getExpressionConfig();
     if (this.currentPose.suppressEyes || exprCfg.suppressEyes) {
-      this._emit('Eyes', 'blinkIgnored', '当前处于睡眠/闭眼抑制态，忽略眨眼');
+      this._emit('Eyes', 'blinkIgnored', pawgeI18n.t('puppet', 'log.blinkSkipped'));
       return this;
     }
     this.blinkTimer = this.blinkDuration;
-    this._emit('Eyes', 'triggerBlink', `眨眼 (${Math.round(this.blinkDuration * 1000)}ms)`);
+    this._emit('Eyes', 'triggerBlink', pawgeI18n.t('puppet', 'log.triggerBlink', { ms: Math.round(this.blinkDuration * 1000) }));
     return this;
   }
 
   triggerDoubleBlink() {
     const exprCfg = this.getExpressionConfig();
     if (this.currentPose.suppressEyes || exprCfg.suppressEyes) {
-      this._emit('Eyes', 'blinkIgnored', '当前处于抑制态，忽略双眨');
+      this._emit('Eyes', 'blinkIgnored', pawgeI18n.t('puppet', 'log.doubleBlinkSkipped'));
       return this;
     }
     this.blinkTimer = this.blinkDuration;
     this.pendingBlinks = 1;
     this.pendingBlinkGap = 0.08;
-    this._emit('Eyes', 'triggerDoubleBlink', '双眨序列启动');
+    this._emit('Eyes', 'triggerDoubleBlink', pawgeI18n.t('puppet', 'log.triggerDoubleBlink'));
     return this;
   }
 
@@ -462,7 +431,7 @@ export class PetPuppetEngine {
       updaterFn: def.updaterFn,
     };
     this.clipRotSpring.impulse((Math.random() - 0.5) * 180);
-    this._emit('Interact', type, `叠加互动反馈 (${Math.round(def.duration * 1000)}ms)`);
+    this._emit('Interact', type, pawgeI18n.t('puppet', 'log.interact', { ms: Math.round(def.duration * 1000) }));
     return this;
   }
 
@@ -489,13 +458,13 @@ export class PetPuppetEngine {
 
   setTimeScale(scale) {
     this.timeScale = clamp(Number(scale) || 1, 0.1, 4);
-    this._emit('Playback', 'setTimeScale', `播放速度 ${this.timeScale}×`);
+    this._emit('Playback', 'setTimeScale', pawgeI18n.t('puppet', 'log.timeScale', { scale: this.timeScale }));
     return this;
   }
 
   setPaused(paused) {
     this.paused = Boolean(paused);
-    this._emit('Playback', this.paused ? 'pause' : 'resume', this.paused ? '已暂停' : '继续播放');
+    this._emit('Playback', this.paused ? 'pause' : 'resume', pawgeI18n.t('puppet', this.paused ? 'log.paused' : 'log.resumed'));
     return this;
   }
 
@@ -519,11 +488,14 @@ export class PetPuppetEngine {
   getRegisteredPoses() {
     const supported = Array.isArray(this.petPack?.supportedPoses) ? new Set(this.petPack.supportedPoses) : null;
     return this.poseIndexMap
-      .map((name, index) => ({
-        index,
-        name,
-        label: this.poseMeta.get(name)?.label ?? name,
-      }))
+      .map((name, index) => {
+        const k = `pose.${name}`;
+        return {
+          index,
+          name,
+          label: pawgeI18n.has('puppet', k) ? pawgeI18n.t('puppet', k) : (this.poseMeta.get(name)?.label ?? name),
+        };
+      })
       .filter((item) => !supported || supported.has(item.name));
   }
 
@@ -654,7 +626,7 @@ export class PetPuppetEngine {
       const next = targetPose.nextPose;
       this.inputs.pose = next;
       this.poseTime = 0;
-      this._emit('Body', 'autoTransition', `动作衔接 → ${next}`);
+      this._emit('Body', 'autoTransition', pawgeI18n.t('puppet', 'log.autoTransition', { next }));
     }
 
     // 手动 turn 滑杆覆盖

@@ -1,126 +1,188 @@
 /**
- * Pawge 官网宣传页交互与页面感知宠物接入脚本
- * - 木偶引擎通过公开 API PetPuppet.createPetPuppet 驱动
- * - 页面感知、平台行走/跳跃/边缘掉落/滚动与缩放跟随通过 PawgeCore.createPageWorld 驱动
+ * Pawge 官网交互脚本
+ * - 处理技术栈代码切换、剪切板复制、本地隐私样本校验与实时感知宠物联动
  */
 (function () {
   'use strict';
 
-  /* ==================== 1. 接入代码切换（含语法高亮） & 复制 & 样本表单 ==================== */
-  const SNIPPETS = {
+  const i18n = window.PAWGE_I18N;
+  const t = (key, params) => (i18n ? i18n.t(key, params) : key);
+  document.documentElement.classList.remove('i18n-cloak');
+
+  const STACK_SNIPPETS = {
     script: {
-      raw: `<!-- 一行引入，书签精灵立刻住在页面右下角 -->\n<script src="/pawge.min.js" data-pawge-pet="bookmark" defer></script>`,
-      html:
-        `<span class="tok-comment">&lt;!-- 一行引入，书签精灵立刻住在页面右下角 --&gt;</span>\n` +
-        `<span class="tok-tag">&lt;script</span> <span class="tok-attr">src</span>=<span class="tok-str">"/pawge.min.js"</span> <span class="tok-attr">data-pawge-pet</span>=<span class="tok-str">"bookmark"</span> <span class="tok-attr">defer</span><span class="tok-tag">&gt;&lt;/script&gt;</span>`,
+      raw: '<script src="/pawge.min.js" data-pawge-pet="bookmark" defer></script>',
+      html: `<span class="tok-tag">&lt;script</span> <span class="tok-attr">src</span>=<span class="tok-str">"/pawge.min.js"</span> <span class="tok-attr">data-pawge-pet</span>=<span class="tok-str">"bookmark"</span> <span class="tok-attr">defer</span><span class="tok-tag">&gt;&lt;/script&gt;</span>`,
     },
     npm: {
-      raw: `import { createPetPuppet } from 'pawge';\n\nconst pack = await fetch('/pets/bookmark.petpack.json').then((r) => r.json());\nconst pet = createPetPuppet(\n  document.getElementById('pet-host'),\n  pack\n);\n\npet.setPose('stand').setSpeed(44).setFacing(-1);\npet.setExpression('happy');`,
+      raw: `npm install pawge\n\nimport { mount } from 'pawge';\nimport bookmark from 'pawge/pets/bookmark';\n\nmount({ pet: bookmark, autonomy: true, spawn: 'bottom-right' });`,
       html:
-        `<span class="tok-kw">import</span> { createPetPuppet } <span class="tok-kw">from</span> <span class="tok-str">'pawge'</span>;\n\n` +
-        `<span class="tok-kw">const</span> pack = <span class="tok-kw">await</span> <span class="tok-fn">fetch</span>(<span class="tok-str">'/pets/bookmark.petpack.json'</span>)\n` +
-        `  .<span class="tok-fn">then</span>((r) =&gt; r.<span class="tok-fn">json</span>());\n` +
-        `<span class="tok-kw">const</span> pet = <span class="tok-fn">createPetPuppet</span>(\n` +
-        `  document.<span class="tok-fn">getElementById</span>(<span class="tok-str">'pet-host'</span>),\n` +
-        `  pack\n` +
-        `);\n\n` +
-        `pet.<span class="tok-fn">setPose</span>(<span class="tok-str">'stand'</span>).<span class="tok-fn">setSpeed</span>(44).<span class="tok-fn">setFacing</span>(-1);\n` +
-        `pet.<span class="tok-fn">setExpression</span>(<span class="tok-str">'happy'</span>);`,
+        `npm install pawge\n\n` +
+        `<span class="tok-kw">import</span> { mount } <span class="tok-kw">from</span> <span class="tok-str">'pawge'</span>;\n` +
+        `<span class="tok-kw">import</span> bookmark <span class="tok-kw">from</span> <span class="tok-str">'pawge/pets/bookmark'</span>;\n\n` +
+        `<span class="tok-fn">mount</span>({ pet: bookmark, autonomy: <span class="tok-kw">true</span>, spawn: <span class="tok-str">'bottom-right'</span> });`,
+    },
+    react: {
+      raw: `npm install pawge @pawge/react\n\nimport { PawgePet } from '@pawge/react';\nimport bookmark from 'pawge/pets/bookmark';\n\nexport function App() {\n  return <PawgePet pet={bookmark} autonomy spawn="bottom-right" />;\n}`,
+      html:
+        `npm install pawge @pawge/react\n\n` +
+        `<span class="tok-kw">import</span> { PawgePet } <span class="tok-kw">from</span> <span class="tok-str">'@pawge/react'</span>;\n` +
+        `<span class="tok-kw">import</span> bookmark <span class="tok-kw">from</span> <span class="tok-str">'pawge/pets/bookmark'</span>;\n\n` +
+        `<span class="tok-kw">export function</span> <span class="tok-fn">App</span>() {\n` +
+        `  <span class="tok-kw">return</span> &lt;<span class="tok-tag">PawgePet</span> <span class="tok-attr">pet</span>={bookmark} <span class="tok-attr">autonomy</span> <span class="tok-attr">spawn</span>=<span class="tok-str">"bottom-right"</span> /&gt;;\n}`,
+    },
+    vue: {
+      raw: `npm install pawge @pawge/vue\n\n<script setup>\nimport { PawgePet } from '@pawge/vue';\nimport bookmark from 'pawge/pets/bookmark';\n</script>\n\n<template>\n  <PawgePet :pet="bookmark" spawn="bottom-right" />\n</template>`,
+      html:
+        `npm install pawge @pawge/vue\n\n` +
+        `<span class="tok-tag">&lt;script setup&gt;</span>\n` +
+        `<span class="tok-kw">import</span> { PawgePet } <span class="tok-kw">from</span> <span class="tok-str">'@pawge/vue'</span>;\n` +
+        `<span class="tok-kw">import</span> bookmark <span class="tok-kw">from</span> <span class="tok-str">'pawge/pets/bookmark'</span>;\n` +
+        `<span class="tok-tag">&lt;/script&gt;</span>\n\n` +
+        `<span class="tok-tag">&lt;template&gt;</span>\n` +
+        `  &lt;<span class="tok-tag">PawgePet</span> <span class="tok-attr">:pet</span>=<span class="tok-str">"bookmark"</span> <span class="tok-attr">spawn</span>=<span class="tok-str">"bottom-right"</span> /&gt;\n` +
+        `<span class="tok-tag">&lt;/template&gt;</span>`,
+    },
+    svelte: {
+      raw: `npm install pawge @pawge/svelte\n\n<script>\n  import { PawgePet } from '@pawge/svelte';\n  import bookmark from 'pawge/pets/bookmark';\n</script>\n\n<PawgePet pet={bookmark} spawn="bottom-right" />`,
+      html:
+        `npm install pawge @pawge/svelte\n\n` +
+        `<span class="tok-tag">&lt;script&gt;</span>\n` +
+        `  <span class="tok-kw">import</span> { PawgePet } <span class="tok-kw">from</span> <span class="tok-str">'@pawge/svelte'</span>;\n` +
+        `  <span class="tok-kw">import</span> bookmark <span class="tok-kw">from</span> <span class="tok-str">'pawge/pets/bookmark'</span>;\n` +
+        `<span class="tok-tag">&lt;/script&gt;</span>\n\n` +
+        `&lt;<span class="tok-tag">PawgePet</span> <span class="tok-attr">pet</span>={bookmark} <span class="tok-attr">spawn</span>=<span class="tok-str">"bottom-right"</span> /&gt;`,
+    },
+    angular: {
+      raw: `npm install pawge @pawge/angular\n\nimport { PawgePetComponent } from '@pawge/angular';\n\n@Component({\n  standalone: true,\n  imports: [PawgePetComponent],\n  template: '<pawge-pet [pet]="pet" spawn="bottom-right" />',\n})`,
+      html:
+        `npm install pawge @pawge/angular\n\n` +
+        `<span class="tok-kw">import</span> { PawgePetComponent } <span class="tok-kw">from</span> <span class="tok-str">'@pawge/angular'</span>;\n\n` +
+        `@<span class="tok-fn">Component</span>({\n` +
+        `  standalone: <span class="tok-kw">true</span>,\n` +
+        `  imports: [PawgePetComponent],\n` +
+        `  template: <span class="tok-str">'&lt;pawge-pet [pet]="pet" spawn="bottom-right" /&gt;'</span>,\n})`,
+    },
+    wordpress: {
+      raw: `1. npm run build\n2. Upload packages/adapters/wordpress/dist/pawge.zip\n3. Settings -> Pawge`,
+      html:
+        `<span class="tok-comment"># WordPress (packages/adapters/wordpress/dist/pawge.zip)</span>\n` +
+        `1. Build: <span class="tok-str">npm run build</span>\n` +
+        `2. Upload <span class="tok-str">pawge.zip</span> -> Plugins -> Activate\n` +
+        `3. Configure in <span class="tok-str">Settings -> Pawge</span>`,
     },
   };
 
-  let currentSnippetKey = 'script';
-  const installCode = document.getElementById('installCode');
-  const copyBtn = document.getElementById('copySnippetBtn');
-
-  document.querySelectorAll('[data-snippet]').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      const key = tab.dataset.snippet;
-      if (!SNIPPETS[key]) return;
-      currentSnippetKey = key;
-      document.querySelectorAll('[data-snippet]').forEach((t) => {
-        const active = t === tab;
-        t.classList.toggle('active', active);
-        t.setAttribute('aria-selected', String(active));
-      });
-      if (installCode) {
-        installCode.innerHTML = SNIPPETS[key].html;
-      }
-    });
-  });
-
-  if (copyBtn && installCode) {
-    copyBtn.addEventListener('click', async () => {
-      const text = SNIPPETS[currentSnippetKey]?.raw || installCode.textContent || '';
+  function bindCopyButton(btn, getText) {
+    if (!btn) return;
+    let resetTimer = null;
+    btn.addEventListener('click', async () => {
       try {
-        await navigator.clipboard.writeText(text);
-        copyBtn.textContent = '已复制 ✓';
+        await navigator.clipboard.writeText(getText());
+        btn.textContent = t('copy.done');
       } catch (_) {
-        copyBtn.textContent = '请手动 Ctrl+C';
+        btn.textContent = t('copy.fallback');
       }
-      setTimeout(() => {
-        copyBtn.textContent = '复制代码';
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => {
+        btn.textContent = t('copy.btn');
       }, 1800);
     });
   }
 
+  let currentStack = 'script';
+  const adaptersCode = document.getElementById('adaptersCode');
+  const copyAdapterBtn = document.getElementById('copyAdapterBtn');
+
+  function renderStackSnippet(key) {
+    if (!STACK_SNIPPETS[key]) return;
+    currentStack = key;
+    document.querySelectorAll('[data-stack]').forEach((tab) => {
+      const active = tab.dataset.stack === key;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', String(active));
+    });
+    if (adaptersCode) {
+      adaptersCode.innerHTML = STACK_SNIPPETS[key].html;
+    }
+  }
+
+  document.querySelectorAll('[data-stack]').forEach((tab) => {
+    tab.addEventListener('click', () => renderStackSnippet(tab.dataset.stack));
+  });
+  renderStackSnippet('script');
+  bindCopyButton(copyAdapterBtn, () => STACK_SNIPPETS[currentStack]?.raw || '');
+
+  /* ==================== 本地敏感样本表单校验 ==================== */
   const demoForm = document.getElementById('demoSensitiveForm');
   const formStatus = document.getElementById('formStatus');
+  let lastStatusKey = '';
   if (demoForm && formStatus) {
     demoForm.addEventListener('submit', (e) => {
       e.preventDefault();
-      const captchaVal = String(demoForm.elements.captcha?.value || '').trim().toUpperCase();
-      if (captchaVal && captchaVal !== 'P4W6') {
-        formStatus.textContent = '演示提示：右侧本地示例验证码为 P4W6（未发起任何网络提交）。';
-        return;
-      }
-      formStatus.textContent = '演示检查通过：全部字段保持本地离线状态，未发起网络请求。';
+      const val = String(demoForm.elements.captcha?.value || '').trim().toUpperCase();
+      lastStatusKey = val && val !== 'P4W6' ? 'safety.statusBadCaptcha' : 'safety.statusOk';
+      formStatus.textContent = t(lastStatusKey);
     });
-
     demoForm.addEventListener('reset', () => {
-      formStatus.textContent = '已清空演示表单内容。';
+      lastStatusKey = 'safety.statusCleared';
+      formStatus.textContent = t(lastStatusKey);
     });
   }
 
-  /* ==================== 2. 通过对外公开入口 Pawge.mount 挂载书签精灵 ==================== */
-  if (!window.Pawge || typeof window.Pawge.mount !== 'function') return;
-
-  const toggleBtn = document.getElementById('togglePerceptionBtn');
+  /* ==================== 公开入口 Pawge.mount Live 绑定 ==================== */
   const statsEl = document.getElementById('perceptionStats');
-  const climbDownBtn = document.getElementById('climbDownBtn');
-  const walkOffEdgeBtn = document.getElementById('walkOffEdgeBtn');
-  const backGroundBtn = document.getElementById('backGroundBtn');
+  const toggleBtn = document.getElementById('togglePerceptionBtn');
+  const hopBtn = document.getElementById('hopLedgeBtn');
+  const groundBtn = document.getElementById('backGroundBtn');
 
-  let latestSnap = { mode: 'ground', platformLabel: null };
-
-  function describeMode(snap) {
-    if (snap.mode === 'platform') {
-      const prefix = `站在「${snap.platformLabel || '平台'}」上`;
-      return snap.brainState === 'platform_stay' && snap.brainDetail ? `${prefix} · ${snap.brainDetail}` : prefix;
-    }
-    if (snap.mode === 'climb') {
-      if (snap.climbPhase === 'crest') return `翻上「${snap.platformLabel || '平台'}」`;
-      if (snap.climbDir === 0 && snap.climbPhase === 'climb') return '攀爬停顿中';
-      if (snap.climbDir > 0) return `沿「${snap.platformLabel || '平台'}」侧边向下攀爬`;
-      return `沿「${snap.platformLabel || '平台'}」侧边向上攀爬`;
-    }
-    if (snap.mode === 'jump') return '跳跃腾空中';
-    if (snap.mode === 'air') return '重力下落中';
-    if (snap.mode === 'drag') return '被拎起';
-    if (snap.brainDetail) return snap.brainDetail;
-    return '地面巡逻';
+  if (!window.Pawge || typeof window.Pawge.mount !== 'function') {
+    if (statsEl) statsEl.textContent = t('bar.loadErr');
+    return;
   }
 
-  function refreshStatusText(world) {
-    const pCount = world ? world.perception.platforms.length : 0;
-    const zCount = world ? world.perception.restrictedZones.length : 0;
-    if (statsEl) {
-      statsEl.textContent = `${pCount} 平台 · ${zCount} 禁区 · ${describeMode(latestSnap)}`;
+  let latestSnap = { mode: 'ground', platformKind: null };
+  let overlayOpen = false;
+  let loadFailed = false;
+
+  function translateKind(kind) {
+    return t(`kind.${kind || 'platform'}`);
+  }
+
+  function describeState(snap) {
+    const kind = translateKind(snap.platformKind);
+    if (snap.mode === 'platform') return t('state.platformStanding', { kind });
+    if (snap.mode === 'climb') {
+      if (snap.climbPhase === 'crest') return t('state.climbCrest', { kind });
+      if (snap.climbDir === 0 && snap.climbPhase === 'climb') return t('state.climbPause');
+      return snap.climbDir > 0 ? t('state.climbDown', { kind }) : t('state.climbUp', { kind });
     }
-    const onPlatform = latestSnap.mode === 'platform';
-    if (climbDownBtn) climbDownBtn.disabled = !onPlatform;
-    if (walkOffEdgeBtn) walkOffEdgeBtn.disabled = !onPlatform;
-    if (backGroundBtn) backGroundBtn.disabled = latestSnap.mode === 'ground';
+    if (snap.mode === 'jump') return t('state.jump');
+    if (snap.mode === 'air') return t('state.air');
+    if (snap.mode === 'drag') return t('state.drag');
+    return t('state.ground');
+  }
+
+  function refreshBar(world) {
+    if (loadFailed) {
+      if (statsEl) statsEl.textContent = t('bar.loadErr');
+      return;
+    }
+    if (!world) return;
+    if (statsEl) {
+      statsEl.textContent = t('bar.statsTpl', {
+        p: world.perception.platforms.length,
+        z: world.perception.restrictedZones.length,
+        state: describeState(latestSnap),
+      });
+    }
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-pressed', String(overlayOpen));
+      toggleBtn.textContent = t(overlayOpen ? 'bar.visHide' : 'bar.visShow');
+    }
+    if (groundBtn) {
+      groundBtn.disabled = latestSnap.mode === 'ground';
+    }
   }
 
   const handle = window.Pawge.mount({
@@ -129,7 +191,7 @@
     spawn: 'bottom-right',
     onStateChange(snap) {
       latestSnap = snap;
-      if (handle.world) refreshStatusText(handle.world);
+      if (handle.world) refreshBar(handle.world);
     },
   });
 
@@ -137,43 +199,51 @@
     const world = handle.world;
     if (!world || handle.destroyed) return;
 
-    world.perception.onUpdate(() => refreshStatusText(world));
-    refreshStatusText(world);
+    world.perception.onUpdate(() => refreshBar(world));
+    refreshBar(world);
 
     if (toggleBtn) {
       toggleBtn.addEventListener('click', () => {
-        const active = world.overlay.toggle();
-        toggleBtn.setAttribute('aria-pressed', String(active));
+        overlayOpen = Boolean(world.overlay.toggle());
+        refreshBar(world);
       });
     }
 
-    document.querySelectorAll('[data-guide]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const action = btn.dataset.guide;
-        if (world.brain) {
-          world.brain.notifyManualCommand(btn.textContent.trim() || action, action === 'climb-image' || action === 'climb-down' ? 7.5 : 4.6);
-        }
-        if (action === 'low') {
-          world.walker.hopNearestLowPlatform();
-        } else if (action === 'climb-image') {
-          const heroImg = document.querySelector('.hero-showcase img');
-          world.walker.climbToPlatform(heroImg || 'image');
-        } else if (action === 'climb-down') {
-          world.walker.climbDownFromPlatform(null, { allowScroll: true });
-        } else if (action === 'edge') {
-          world.walker.walkOffEdge();
-        } else if (action === 'ground') {
-          world.walker.returnToGround();
-        } else {
-          world.walker.goToPlatform(action);
-        }
+    if (hopBtn) {
+      hopBtn.addEventListener('click', () => {
+        if (world.brain) world.brain.notifyManualCommand(t('bar.hop'), 4.6);
+        world.walker.hopNearestLowPlatform();
       });
-    });
+    }
 
-    // 便于无头调试台或自动化验证直接检查页面感知世界状态（仅只读/控制转发）
+    if (groundBtn) {
+      groundBtn.addEventListener('click', () => {
+        if (world.brain) world.brain.notifyManualCommand(t('bar.ground'), 4.6);
+        world.walker.returnToGround();
+      });
+    }
+
     window.__PAWGE_SITE_WORLD__ = world;
     window.__PAWGE_SITE_HANDLE__ = handle;
-  }).catch(() => {
-    if (statsEl) statsEl.textContent = '宠物包加载失败，请确认已运行 npm run build';
+  }).catch((err) => {
+    console.error('[Pawge site mount error]', err);
+    loadFailed = true;
+    refreshBar(null);
   });
+
+  if (i18n) {
+    i18n.onChange(() => {
+      if (lastStatusKey && formStatus) formStatus.textContent = t(lastStatusKey);
+      if (handle.world) {
+        if (handle.slotEl) {
+          handle.slotEl.title = t('slot.title');
+        }
+        if (handle.world.overlay && handle.world.overlay.visible) {
+          handle.world.overlay.rebuild();
+          handle.world.overlay.syncTransforms();
+        }
+      }
+      refreshBar(handle.world);
+    });
+  }
 })();

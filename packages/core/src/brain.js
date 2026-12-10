@@ -559,6 +559,13 @@ export class BehaviourBrain {
     // 防二点往复核心：滑窗记忆 [0..len-1]，越近权重惩罚越重；未访问平台大幅加权；同类连续适当降权
     const recent = this._recentPlatformIds;
     const recentLen = recent.length;
+    const totalVisits = Array.from(this._platformVisitCounts.values()).reduce((a, b) => a + b, 0);
+    const hasLowShareAlt = pool.some((x) => {
+      const idx = recent.lastIndexOf(x.plat.id);
+      if (idx !== -1 && idx === recentLen - 1 && pool.length > 1) return false;
+      const v = this._platformVisitCounts.get(x.plat.id) || 0;
+      return totalVisits < 4 || v / totalVisits < 0.21;
+    });
     const scored = [];
 
     for (const item of pool) {
@@ -572,15 +579,22 @@ export class BehaviourBrain {
       let weight = 1.0;
       if (idx !== -1) {
         const distFromMostRecent = recentLen - 1 - idx;
-        if (distFromMostRecent === 1) weight *= 0.04; // 强抑制 A-B-A-B 二点往复
-        else if (distFromMostRecent === 2) weight *= 0.20;
-        else if (distFromMostRecent === 3) weight *= 0.45;
-        else weight *= 0.7;
+        if (distFromMostRecent === 1) weight *= 0.03; // 强抑制 A-B-A-B 二点往复
+        else if (distFromMostRecent === 2) weight *= 0.16;
+        else if (distFromMostRecent === 3) weight *= 0.38;
+        else weight *= 0.65;
       }
 
       const visits = this._platformVisitCounts.get(plat.id) || 0;
-      weight /= 1 + visits * 1.8;
-      if (visits === 0) weight *= 2.8;
+      const share = totalVisits >= 4 ? visits / totalVisits : 0;
+      weight /= 1 + visits * 2.2;
+      if (visits === 0) weight *= 3.4;
+      if (hasLowShareAlt && visits >= 2 && share >= 0.21) {
+        // 枢纽平台占比接近 25% 上限时强力压权，确保分布均匀
+        weight *= 0.015;
+      } else if (visits >= 2 && share >= 0.16) {
+        weight *= 0.2;
+      }
 
       if (this._lastPlatformKind && plat.kind === this._lastPlatformKind) {
         weight *= 0.35;
@@ -611,6 +625,31 @@ export class BehaviourBrain {
     return pickWeighted(scored);
   }
 
+  _isPlatformOverused(platId) {
+    if (!platId) return false;
+    const visits = this._platformVisitCounts.get(platId) || 0;
+    const total = Array.from(this._platformVisitCounts.values()).reduce((a, b) => a + b, 0);
+    const share = total >= 4 ? visits / total : 0;
+    return this._recentPlatformIds.slice(-4).includes(platId) || (visits >= 2 && share >= 0.2);
+  }
+
+  _pickSafeClimbDownSide(plat, rect) {
+    const m = this.walker.getMetrics();
+    const gap = typeof this.walker._getWallGapPx === 'function' ? this.walker._getWallGapPx() : 16;
+    const cleanSides = [];
+
+    for (const side of ['left', 'right']) {
+      if (!this.walker.canClimbDownFromPlatform(side)) continue;
+      const wallX = side === 'left' ? rect.left - gap : rect.right + gap;
+      const catchLanding = this.perception.findLandingPlatform(wallX, rect.bottom - 2, m.groundY - 4, 8, plat.id);
+      const catchId = catchLanding?.platform?.id || null;
+      if (!catchId || !this._isPlatformOverused(catchId)) {
+        cleanSides.push(side);
+      }
+    }
+    return cleanSides.length ? pickRandom(cleanSides) : null;
+  }
+
   _pickSafeEdgeDir(plat, rect) {
     const m = this.walker.getMetrics();
     const formBox = this._getFocusedFormBox();
@@ -626,9 +665,7 @@ export class BehaviourBrain {
       // 检查走下该侧边缘是否直接落在近期高频反复踩中的下方台面上（如 Hero 大图）
       const catchLanding = this.perception.findLandingPlatform(dropX, rect.top + 4, m.groundY - 4, 8, plat.id);
       const catchPlat = catchLanding?.platform || null;
-      const catchVisits = catchPlat ? (this._platformVisitCounts.get(catchPlat.id) || 0) : 0;
-      const catchRecent = Boolean(catchPlat && this._recentPlatformIds.slice(-3).includes(catchPlat.id));
-      options.push({ dir, catchPlat, catchOverused: Boolean(catchPlat && (catchRecent || catchVisits >= 2)) });
+      options.push({ dir, catchPlat, catchOverused: Boolean(catchPlat && this._isPlatformOverused(catchPlat.id)) });
     }
     if (!options.length) return null;
     const clean = options.filter((o) => !o.catchOverused);
@@ -1402,16 +1439,18 @@ export class BehaviourBrain {
       }
 
       const rise = rect ? m.groundY - rect.top : 0;
-      if (this.walker.canClimbDownFromPlatform() && (rise > 200 || Math.random() < 0.45)) {
-        if (this.walker.climbDownFromPlatform()) {
+      const safeClimbSide = plat && rect ? this._pickSafeClimbDownSide(plat, rect) : null;
+      const safeEdge = plat && rect ? this._pickSafeEdgeDir(plat, rect) : null;
+
+      if (safeClimbSide && (rise > 200 || Math.random() < 0.45)) {
+        if (this.walker.climbDownFromPlatform(safeClimbSide)) {
           this._setState('leaving_plat', '沿侧边爬下', 0);
           return;
         }
       }
 
-      // 优先检查走下边缘会否被正下方已经常去过的平台（如 Hero 大图）接住
-      const safeEdge = plat && rect ? this._pickSafeEdgeDir(plat, rect) : null;
-      const directHopBias = safeEdge?.catchOverused ? 0.62 : 0.34;
+      // 优先检查走下/爬下会否被正下方已经常去过的枢纽台面（如 Hero 大图）接住
+      const directHopBias = (!safeEdge || safeEdge.catchOverused) ? 0.68 : 0.34;
 
       if (Math.random() < directHopBias) {
         const nextChoice = this._pickVisitablePlatform();
@@ -1423,11 +1462,8 @@ export class BehaviourBrain {
       if (safeEdge && !safeEdge.catchOverused && Math.random() < 0.68) {
         this.walker.walkOffEdge(safeEdge.dir);
         this._setState('leaving_plat', '走下平台边缘', 0);
-      } else if (safeEdge && Math.random() < 0.25) {
-        this.walker.walkOffEdge(safeEdge.dir);
-        this._setState('leaving_plat', '走下平台边缘', 0);
       } else {
-        this.walker.returnToGround();
+        this.walker.returnToGround(false);
         this._setState('leaving_plat', '落回地面', 0);
       }
       return;

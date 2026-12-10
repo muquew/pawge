@@ -1,3 +1,17 @@
+# Contributing to Pawge
+
+> **English Summary:** The full contributor guide below is written in Chinese. Key repository rules, build checks, and commit/PR conventions are summarized here for English-first contributors.
+
+- **Architecture & Dependencies:** Keep runtime packages (`packages/puppet`, `packages/core`, `packages/cdn`) zero-dependency and strictly offline. All scripts under `tools/` use ESM `.mjs` with Node built-ins only.
+- **Non-Bypassable Discipline:** Sensitive-zone protection (`cover_eyes` on password / payment / CAPTCHA), active-form yielding, modal yielding, pointer-drag yielding, and single-source versioning (`package.json` `"version"`) must never be weakened or bypassed.
+- **Documentation Language:** Bilingual (`README*.md`, `docs/GUIDE*.md`); English primary (`docs/PET_PUPPET_SPEC.md`, `docs/BRAIN_PLUGIN_SPEC.md`); Chinese-only (`docs/BRAND.md`, `tasks/`, PR bodies, and the full guide below). See [`docs/README.md`](./docs/README.md).
+- **Pre-PR Verification:** Run `npm run i18n:check`, `npm run build`, `npm run validate`, `npm test`, and `npm run version:check` before opening a PR.
+- **Commit & PR Format:**
+  - **Commit message & PR title:** English Conventional Commits — `<type>(<scope>): <subject>` (subject line `<= 72` chars, lowercase type such as `feat`, `fix`, `docs`, `refactor`, `build`, `chore`; include `Task: <n>` footer when tied to a task).
+  - **PR body:** Chinese 4-section template (摘要 / 改动说明 / 验证结果 / 给审查者的关注点).
+
+---
+
 # 提交与 PR 规范
 
 本仓库所有 commit message 的格式约定。PR 标题同此规范——squash 合并时

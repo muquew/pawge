@@ -1,118 +1,159 @@
-# 通用网页宠物木偶引擎与标准宠物包规范
+# Universal Web Pet Puppet Engine & Standard Pet Pack Specification
 
-## 1. 架构与职责边界
-
-系统采用**「通用表演引擎 + 纯数据宠物包」**彻底解耦的双层架构：
-
-1. **通用木偶运行时引擎（`dist/pet-engine.min.js`）**
-   - 零第三方依赖，包含 14 根标准骨骼正向运动学、2.5D 伪转身与前后遮挡切换、Verlet 柔性挂件物理链（丝带/尾巴/耳朵，带地面碰撞约束）、以及身体/表情/眼睛三层并行状态机。
-   - **只做表演，不做业务决策**：何时走、往哪走、何时睡觉、何时切换心情均由外部网页主程序通过标准 API 控制。
-2. **标准宠物包（`*.petpack.json`）**
-   - **一只宠物 = 一个独立 JSON 文件**（部件定义 + 骨骼枢轴 + 物理挂件参数 + 表情参数 + 支持动作列表）。
-   - 支持纯矢量 SVG 图元，也支持混合透明 WebP/PNG 切件（`tools/pack/pack.mjs` 打包时自动内联为单文件 Data URI）。
-3. **通用宠物调试与验收台（`apps/studio/`）**
-   - 与任何具体宠物解耦，用于导入任意 `.petpack.json` 进行多尺寸（80/120/240）、多底色（浅/深/彩）、慢放与单步帧检、参数热调、设计稿叠图比对、骨骼节点检查及一键导出定型包。
+> **Language & Authority:** This English document is the authoritative specification for Pawge pet packs (`*.petpack.json`) and the puppet engine. A preserved Chinese edition is available at [PET_PUPPET_SPEC.zh-CN.md](./PET_PUPPET_SPEC.zh-CN.md).
 
 ---
 
-## 2. 标准 14 根骨骼与 2.5D 遮挡机制
+## 1. Architecture & Responsibility Boundaries
 
-坐标系原点 `(0, 0)` 固定在角色**脚底地面中心**，方便落地对齐、跳跃阴影缩放与左右镜像翻转：
+Pawge uses a clean two-layer architecture — **"generic performance engine + pure-data pet pack"**:
+
+1. **Generic Puppet Runtime Engine (`dist/pet-engine.min.js`)**
+   - Zero external dependencies. Implements a 14-bone forward-kinematics rig, 2.5D pseudo-turn and depth occlusion switching, Verlet soft-body physics chains (ribbons, tails, or ears with floor clamping), and a three-layer parallel state machine (Body, Expression, Eye).
+   - **Performance only, no autonomous decisions:** When to walk, climb, sleep, or yield is orchestrated externally by the page runtime (`PageWalker` + `BehaviourBrain`) or host code via standard APIs.
+2. **Standard Pet Pack (`*.petpack.json`)**
+   - **One pet = one standalone JSON file** (visual part definitions, bone pivots, soft-chain tuning, expression presets, and supported pose list).
+   - Supports pure SVG vector primitives (`path`, `rect`, `circle`, `ellipse`) as well as transparent bitmap sprites (`type: "image"` with `.png` / `.webp` / `.svg`). During packing (`tools/pack/pack.mjs`), local images are inlined as Data URIs for single-file portability.
+   - *Note:* Bookmark Sprite (`pets/bookmark/`) is Pawge's built-in reference pet pack, not the Pawge brand itself.
+3. **Pawge Studio (`apps/studio/`)**
+   - Pet-agnostic inspection workbench. Load any `.petpack.json` to test `80` / `120` / `240` sizes, `light` / `dark` / `color` backdrops, slow-motion and single-frame stepping, live physics/2.5D sliders, reference-sheet overlays, bone pivot inspection, and single-file pack export.
+
+---
+
+## 2. Standard Rig, Coordinates, and 2.5D Occlusion
+
+The origin `(0, 0)` is anchored at the **center of the character's feet on the ground line**, simplifying landing alignment, jump shadow scaling, and horizontal facing flips (`facing: 1 | -1`).
 
 ```text
-root (01. 根节点：整体位移、挤压拉伸、左右镜像)
-├── shadow (02. 落地柔边阴影：贴地独立缩放)
-└── body (03. 一体化身体骨：控制整体倾斜、呼吸、摇摆与 2.5D 转身透视缩放)
-    ├── legL (04. 左腿骨，地面落地与步态前后层)
-    ├── legR (05. 右腿骨，turn=1 静态时远侧自动隐藏)
-    ├── armL (06. 左臂骨，随真实物理前后层级动态切槽)
-    ├── armR (07. 右臂骨，半转/侧面时远侧自动隐藏)
-    ├── face (08. 脸部骨，受 2.5D 转身视差、远眼收拢隐去与视线驱动)
-    ├── clip (09. 顶部挂件/回形针骨，前后双层夹在纸正反两面)
-    └── chains.<id>[0..N] (10~13. 柔性物理挂件链，随身体角点透视缩放，永不遮脸或压臂)
+root (overall position, squash/stretch, facing flip)
+├── shadow (soft ground ellipse; independent scale & opacity)
+└── body (unified torso/paper bone: tilt, breathing, sway, 2.5D turn projection)
+    ├── legL (left leg; depth-sorted behind/in front during stride)
+    ├── legR (right leg; far leg hides at turn=1 idle)
+    ├── armL (left arm; switches behind/front draw slot by pose & turn)
+    ├── armR (right arm; hides behind torso during 2.5D side turn)
+    ├── face (eyes, lids, brows, blush, mouth; parallax & eye convergence with turn)
+    ├── clip (top accessory/paperclip; split across clipBack behind & clipFront ahead)
+    └── chains.<id>[0..N] (Verlet soft chains anchored to upper-back corner, never over face)
 ```
 
-- **真实物理层级与 2.5D 遮挡（Draw Order）**：
-  - 绘制层级按物理前后纵深排列：`clipBack（纸后） → 物理挂件链（体侧/纸后） → 双腿（远腿→近腿，turn=1 静态时远腿隐藏） → 后景手臂槽（远臂及待机贴边手臂） → body 整纸本体 → 丝带结 → clipFront（纸前） → face（五官） → 前景手臂槽（转身近臂及前伸抬臂动作）`。
-  - 随着 2.5D `turn` 从 `0`（正面）转向 `0.5`（半转）与 `1.0`（真侧面），纸面宽度线性收缩、远侧手臂与远侧腿依物理透视隐去、远眼缩窄并向近眼收拢至侧面单眼、丝带结与物理锚点紧贴收窄后的背部边线。
+### Physical Draw Order & 2.5D Turn (`turn`: `0` .. `1`)
+
+Layers are composited back-to-front in physical depth order:
+
+`clipBack -> chains -> legs (far leg -> near leg; far leg hidden at turn=1 idle) -> back-arm slot -> body -> ribbon knot -> clipFront -> face -> front-arm slot`
+
+As `turn` interpolates from `0` (front-facing) through `0.5` (three-quarter) to `1.0` (side profile), paper thickness narrows cleanly, far-side limbs occlude behind `body`, the far eye compresses and converges toward a single profile eye, and physics chain anchors hug the shifted silhouette edge.
 
 ---
 
-## 3. 三层并行状态机与视线仲裁
+## 3. Three-Layer State Machine & Gaze Arbitration
 
-### Layer 1：身体层（Body Layer）
-- **基础姿态**：
-  - `stand`：根据 `speed (0~100)` 进行 **1D 连续混合**（`0` 待机微呼吸 → `50` 3/4 侧身慢走 → `100` 前倾快跑）。
-  - `sit`：坐姿轻晃，稳贴地面线。
-  - `sleep`：对外统一调用 `setPose('sleep')` 或 `sleep()`，内部自动执行 `sleep_enter`（平滑躺下）→ `sleep`（慢呼吸睡眠循环）；调用 `wake()` 或切回 `stand` 时自动执行 `sleep_wake`（伸懒腰起身）→ `stand`。
-  - `drag`：围绕顶部挂点单摆悬吊，身体纵向微拉长、四肢垂晃、挂件受拖拽速度惯性甩动。
-- **单次与日常动作**：`jump`（蓄力→腾空→自动衔接 `land` 缓冲→`stand`）、`fall`、`land`、`peek`、`read`、`yawn_stretch`（联动张嘴打哈欠→自动回 `stand`）、`look_around`、`wave`、`startle`（受惊弹起→自动回 `stand`）等。
-- **叠加互动层（Additive）**：`triggerInteract('pet' | 'poke')` 在当前任意姿态上叠加挤压回弹反馈，不打断主姿态。
+### Layer 1: Body Layer (`PetPuppetEngine.setPose`)
 
-### Layer 2：表情层（Expression Layer）
-- 所有眼皮开合、眉毛位移/角度、眼瞳缩放、腮红浓度均以 **~130ms 指数平滑插值**过渡，嘴型切换附带微弹性缩放，行走或运动中可随时独立变脸。
-- 标杆宠物「书签精灵」内置 10 种表情：`neutral`（平静）、`happy`（开心）、`sad`（难过）、`angry`（生气）、`surprised`（惊讶）、`sleepy`（困）、`shy`（害羞）、`dizzy`（晕眩）、`smug`（得意）、`thinking`（思考）。
+- **Core states:**
+  - `stand`: 1D continuous blend driven by `speed` (`0` = subtle breathing idle -> `50` = 3/4 stroll -> `100` = forward-leaning run).
+  - `sit`: Seated idle anchored cleanly on the ground line.
+  - `sleep`: Calling `setPose('sleep')` or `pet.sleep()` transitions through `sleep_enter` -> `sleep`; calling `pet.wake()` or returning to `stand` plays `sleep_wake` -> `stand`.
+  - `drag`: Suspended around the top anchor like a pendulum with stretch and chain inertia.
+  - `cover_eyes`: Privacy-yield posture turning away (`turn` + arm shield) when the user focuses a sensitive field (`password` / `payment` / `captcha`).
+- **Action & multi-stage poses:** Single-shot and three-stage loops automatically chain `*_enter` -> `*` -> `*_exit` (`groom`, `eat`, `bounce`, `pounce`, plus `jump` -> `fall` -> `land` -> `stand`).
+- **Additive layer:** `pet.triggerInteract('pet' | 'poke')` overlays squash/rebound feedback without interrupting the active pose.
 
-### Layer 3：眼睛层与视线优先级仲裁（Eye Layer）
-自动模式下（`gazeMode = 'auto'`）严格按以下优先级平滑弹簧过渡：
-1. **抑制态（最高优先级）**：处于睡眠或闭眼类表情（`sleepy` / `shy` / `dizzy`）时，自动锁定瞳孔并忽略外部 `triggerBlink()`，杜绝闭眼穿帮。
-2. **动作内生视线**：`stand` 且 `speed > 8` 行走/跑步时**自动目视行进前方**（不回头盯鼠标）；`read` 左右匀速扫行阅读；`look_around` 左右巡视；`climb` 抬头；`fall` 低头看地。
-3. **外部空闲视线**：待机、坐下、挥手等空闲状态下平滑跟随外部传入的 `setLook(x, y)`，并通过椭圆边界归一化保证四角极限位置瞳孔不出眶。
+### Layer 2: Expression Layer (`PetPuppetEngine.setExpression`)
+
+- Eyelids, brows, pupil scale, and blush blend smoothly (~130ms exponential interpolation) independently of body motion.
+- Valid `eyeStyle` values (enforced by [`tools/pack/validate.mjs`](../tools/pack/validate.mjs)):
+  - `open` | `closed_sleepy` | `closed_happy` | `dizzy`
+- Built-in `mouth` shapes:
+  - `smile` | `happy` | `sad` | `surprised` | `angry` | `cat` | `wavy` | `smug` | `thinking` (or custom entries defined under `parts.customMouths`).
+- The built-in `bookmark` starter pack ships **11 expressions**: `neutral`, `happy`, `sad`, `angry`, `surprised`, `sleepy`, `shy`, `dizzy`, `smug`, `thinking`, and `content`.
+
+### Layer 3: Eye Layer & Gaze Arbitration (`gazeMode = 'auto'`)
+
+1. **Suppressed (highest priority):** Sleeping poses or closed-eye expressions (`suppressEyes: true`, e.g., `sleepy`, `shy`, `dizzy`, or `cover_eyes`) lock pupils and ignore `triggerBlink()`.
+2. **Pose-driven gaze:** Walking/running (`stand` with `speed > 8`) looks forward; `read` scans side-to-side; `look_around` sweeps; `climb` looks upward; `fall` looks down.
+3. **Idle cursor tracking:** During idle/sit/wave states, eyes follow `setLook(x, y)` clamped inside an elliptical socket bound.
 
 ---
 
-## 4. 标准宠物包格式（`*.petpack.json`）
+## 4. Standard Pet Pack Schema (`*.petpack.json`)
+
+Validated directly against [`tools/pack/validate.mjs`](../tools/pack/validate.mjs).
+
+### Top-Level Fields
+
+| Field | Required | Type | Validation Rules & Notes |
+|---|---|---|---|
+| `id` | Yes | `string` | Matches `/^[a-z0-9_-]+$/`. Used as filename `<id>.petpack.json` and global pack cache key. |
+| `name` | Yes | `string` | Non-empty display name shown in Studio and host UIs. |
+| `description` | No | `string` | Short summary of the pet pack. |
+| `referenceImage` | No | `string` | Relative path to design sheet for Studio overlay comparison (stripped from production exports by `pack.mjs`). |
+| `viewBox` | Yes | `object` | `{ width, height, originX, originY }` — all finite numbers. Ground contact is `(originX, originY)` in SVG space. |
+| `palette` | Yes | `object` | Required: `body` (string), `stroke` (string), `strokeWidth` (number). Optional: `bodyShade`, `accent`, `accentDark`, `blush`. Parts can reference tokens such as `$body`, `$bodyShade`, `$stroke`, `$accent`, `$accentDark`, `$foldShade`, `$bodyFlat`. |
+| `rig` | Yes | `object` | Required pivots `{ x, y }`: `bodyPivot` (relative to ground origin) and `legLPivot`, `legRPivot`, `armLPivot`, `armRPivot`, `facePivot`, `clipPivot` (relative to `bodyPivot`), plus positive `eyeSpan`. Optional: `bodyHalfWidth`, `eyeY`, `mouthY`, `ribbonSide` (`1` or `-1`). |
+| `chains` | No | `object` | Map of chain IDs (`0..N` Verlet chains). Each requires `segments` (`1..12`), `widths` array (`length === segments + 1` if present), `restOffsets` array (`length === segments` if present), plus `segmentLength`, `anchorX`, `anchorY`, `gravity`, `damping`, `windScale`, `waveAmp`, `waveFreq`, `restStiffness`, `fill`, `shade`. |
+| `parts` | Yes | `object` | Required non-empty arrays: `body`, `armL`, `armR`, `legL`, `legR`. Optional: `clipBack`, `clipFront`, `customMouths`. Legacy `bodyLower` / `bodyUpper` slots are rejected. Each item is either `{ tag: "path" | "rect" | "circle" | "ellipse", attrs: { ... } }` or `{ type: "image", src: "./sprite.png", x, y, width, height }`. |
+| `expressions` | Yes | `array` | Non-empty array of expression presets. Must include an entry with `name: "neutral"`. Duplicate names are rejected. `eyeStyle` must be in `VALID_EYE_STYLES`; `mouth` must match `BUILTIN_MOUTHS` or `parts.customMouths`. |
+| `supportedPoses` | No | `string[]` | Non-empty string array that must include `"stand"`. Any pose outside the 35 built-in poses triggers a validator warning indicating runtime registration via `registerPose()` is required. |
+
+### 35 Built-In Poses (`BUILTIN_POSES`)
+
+- **Core & drag:** `stand`, `sit`, `sleep_enter`, `sleep`, `sleep_wake`, `drag`
+- **Physics & traversal:** `climb`, `climb_edge`, `climb_hold`, `climb_crest`, `jump`, `fall`, `land`, `toss`
+- **Ambient & character:** `peek`, `read`, `yawn_stretch`, `look_around`, `flutter`, `happy_hop`, `startle`, `wave`, `cover_eyes`
+- **Multi-stage loops:** `groom_enter`, `groom`, `groom_exit`, `eat_enter`, `eat`, `eat_exit`, `bounce_enter`, `bounce`, `bounce_exit`, `pounce_enter`, `pounce`, `pounce_exit`
+
+### Minimal Valid Example
+
+Copy this minimal pack into `my-pet.petpack.json` and run `node tools/pack/validate.mjs my-pet.petpack.json` — it passes validation as written:
 
 ```json
 {
-  "id": "pet_slug",
-  "name": "宠物显示名",
-  "description": "简介",
-  "viewBox": { "width": 260, "height": 260, "originX": 130, "originY": 224 },
+  "id": "paper-blob",
+  "name": "Paper Blob",
+  "viewBox": { "width": 200, "height": 200, "originX": 100, "originY": 176 },
   "palette": {
     "body": "#FEF1E9",
-    "bodyShade": "#F2DDD0",
     "stroke": "#3C3633",
-    "strokeWidth": 4.6,
-    "accent": "#EA6B58",
-    "accentDark": "#C84B3C",
-    "blush": "#F6A096"
+    "strokeWidth": 4
   },
   "rig": {
-    "bodyPivot": { "x": 0, "y": -32 },
-    "legLPivot": { "x": -20, "y": -4 },
-    "legRPivot": { "x": 20, "y": -4 },
-    "armLPivot": { "x": -43, "y": -56 },
-    "armRPivot": { "x": 43, "y": -56 },
-    "facePivot": { "x": 0, "y": -88 },
-    "clipPivot": { "x": 10.5, "y": -123 },
-    "eyeSpan": 19.5,
-    "eyeY": 0,
-    "mouthY": 14.5,
-    "ribbonSide": 1
+    "bodyPivot": { "x": 0, "y": -30 },
+    "legLPivot": { "x": -14, "y": -2 },
+    "legRPivot": { "x": 14, "y": -2 },
+    "armLPivot": { "x": -30, "y": -44 },
+    "armRPivot": { "x": 30, "y": -44 },
+    "facePivot": { "x": 0, "y": -72 },
+    "clipPivot": { "x": 0, "y": -108 },
+    "eyeSpan": 16,
+    "mouthY": 12
   },
-  "chains": {},
   "parts": {
-    "body": [],
-    "clipBack": [],
-    "clipFront": [],
-    "armL": [],
-    "armR": [],
-    "legL": [],
-    "legR": []
+    "body": [{ "tag": "rect", "attrs": { "x": -30, "y": -100, "width": 60, "height": 100, "rx": 14, "fill": "$body", "stroke": "$stroke", "stroke-width": 4 } }],
+    "armL": [{ "tag": "rect", "attrs": { "x": -8, "y": 0, "width": 10, "height": 24, "rx": 5, "fill": "$body", "stroke": "$stroke", "stroke-width": 3.5 } }],
+    "armR": [{ "tag": "rect", "attrs": { "x": -2, "y": 0, "width": 10, "height": 24, "rx": 5, "fill": "$body", "stroke": "$stroke", "stroke-width": 3.5 } }],
+    "legL": [{ "tag": "rect", "attrs": { "x": -6, "y": 0, "width": 12, "height": 28, "rx": 6, "fill": "$body", "stroke": "$stroke", "stroke-width": 3.5 } }],
+    "legR": [{ "tag": "rect", "attrs": { "x": -6, "y": 0, "width": 12, "height": 28, "rx": 6, "fill": "$body", "stroke": "$stroke", "stroke-width": 3.5 } }]
   },
   "expressions": [
-    { "name": "neutral", "label": "平静", "eyeStyle": "open", "mouth": "smile" }
+    { "name": "neutral", "label": "Neutral", "eyeStyle": "open", "mouth": "smile" }
   ],
-  "supportedPoses": ["stand", "sit", "sleep_enter", "sleep", "sleep_wake", "drag"]
+  "supportedPoses": ["stand", "sit", "sleep_enter", "sleep", "sleep_wake", "drag", "cover_eyes"]
 }
 ```
 
 ---
 
-## 5. 新增一只宠物的标准流水线
+## 5. Pet Authoring Pipeline
 
-1. 复制 `pets/_template/` 为 `pets/<new_id>/`，按设计稿填写 `petpack.json` 的配色、枢轴、部件路径与表情。
-2. 运行 `node tools/pack/validate.mjs pets/<new_id>/petpack.json` 校验完整性。
-3. 运行 `node tools/pack/pack.mjs --all` 生成 `dist/packs/<new_id>.petpack.json` 并更新调试台清单。
-4. 打开 `apps/studio/index.html`（或直接将 `.petpack.json` 拖入调试台窗口），在 80/120/240 尺寸与三底色下验收动作、调优物理手感，点击「导出包」定型交付。
+1. Copy [`pets/_template/`](../pets/_template/petpack.json) to `pets/<new_id>/` and populate `viewBox`, `palette`, `rig`, `parts`, and `expressions`.
+2. Validate schema and asset paths:
+   ```bash
+   node tools/pack/validate.mjs pets/<new_id>/petpack.json
+   ```
+3. Pack standalone assets (`dist/packs/<new_id>.petpack.json`, offline `.petpack.js` fallback, and Studio `manifest.js`):
+   ```bash
+   node tools/pack/pack.mjs --all
+   ```
+4. Open `apps/studio/index.html` (or drag your `.petpack.json` directly into Studio), verify animations across `80` / `120` / `240` px and light/dark/color backdrops, tune physics, and export the finalized `.petpack.json`.

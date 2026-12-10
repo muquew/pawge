@@ -55,7 +55,7 @@ export function createPageWorld({
     autoPatrol: false,
     spawn,
     onUserInteract(evt) {
-      if (brain) brain.notifyUserInteract(evt.phase, evt.type);
+      if (brain) brain.notifyUserInteract(evt.phase, evt.type, evt);
     },
     onStateChange(snap) {
       overlay.setActivePlatformId(snap.platformId);

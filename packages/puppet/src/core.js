@@ -21,8 +21,7 @@ export function createEmptyPose() {
   return {
     root: { x: 0, y: 0, rot: 0, scaleX: 1, scaleY: 1 },
     shadow: { scaleX: 1, opacity: 0.2 },
-    bodyLower: { x: 0, y: 0, rot: 0, scaleX: 1, scaleY: 1 },
-    bodyUpper: { x: 0, y: 0, rot: 0, scaleX: 1, scaleY: 1 },
+    body: { x: 0, y: 0, rot: 0, scaleX: 1, scaleY: 1 },
     legL: { x: 0, y: 0, rot: 0, scaleY: 1 },
     legR: { x: 0, y: 0, rot: 0, scaleY: 1 },
     armL: { x: 0, y: 0, rot: 0 },
@@ -30,11 +29,16 @@ export function createEmptyPose() {
     face: { x: 0, y: 0, rot: 0 },
     clip: { x: 0, y: 0, rot: 0 },
     turn: 0,
+    armLInFront: null,
+    armRInFront: null,
+    showFarArm: false,
+    farLegFaceFwd: false,
     windX: 0,
     windY: 0,
     gravityScale: 1,
     chainRestScale: 1,
     suppressEyes: false,
+    suppressedEyeStyle: 'closed_sleepy',
     nextPose: null,
     mouthOverride: null,
     gazeOverrideX: null,
@@ -622,9 +626,9 @@ export class PetPuppetEngine {
     // Layer 1: 身体层求解（按当前宠物 rig 动态计算悬挂高度，脱离具体宠物硬编码）
     const targetPose = createEmptyPose();
     const poseUpdater = this.poseRegistry.get(this.inputs.pose) ?? BUILTIN_POSES.stand;
-    const upperY = this.petPack?.rig?.bodyUpperPivot?.y ?? -90;
-    const clipY = this.petPack?.rig?.clipPivot?.y ?? -65;
-    const hangHeight = Math.abs(upperY + clipY);
+    const bodyY = this.petPack?.rig?.bodyPivot?.y ?? -32;
+    const clipY = this.petPack?.rig?.clipPivot?.y ?? -120;
+    const hangHeight = Math.abs(bodyY + clipY);
 
     poseUpdater(
       {
@@ -655,12 +659,23 @@ export class PetPuppetEngine {
     // 手动 turn 滑杆覆盖
     if (this.inputs.manualTurn !== null) {
       targetPose.turn = this.inputs.manualTurn;
+      if (this.inputs.pose === 'stand' && this.inputs.speed <= 5) {
+        const ribbonSide = this.petPack?.rig?.ribbonSide ?? 1;
+        const fwd = ribbonSide > 0 ? -1 : 1;
+        targetPose.armL.rot = lerp(targetPose.armL.rot, fwd < 0 ? -24 : 10, targetPose.turn);
+        targetPose.armR.rot = lerp(targetPose.armR.rot, fwd > 0 ? 24 : -10, targetPose.turn);
+      }
     }
 
     const blend = dt <= 0 ? 1 : 1 - Math.exp(-11 * dt);
     this._lerpPose(this.currentPose, targetPose, blend);
     this.currentPose.suppressEyes = targetPose.suppressEyes;
+    this.currentPose.suppressedEyeStyle = targetPose.suppressedEyeStyle ?? 'closed_sleepy';
     this.currentPose.mouthOverride = targetPose.mouthOverride ?? null;
+    this.currentPose.armLInFront = targetPose.armLInFront ?? null;
+    this.currentPose.armRInFront = targetPose.armRInFront ?? null;
+    this.currentPose.showFarArm = Boolean(targetPose.showFarArm);
+    this.currentPose.farLegFaceFwd = Boolean(targetPose.farLegFaceFwd);
     this.currentPose.windX = lerp(this.currentPose.windX, targetPose.windX, blend);
     this.currentPose.windY = lerp(this.currentPose.windY, targetPose.windY, blend);
     this.currentPose.gravityScale = lerp(this.currentPose.gravityScale, targetPose.gravityScale, blend);
@@ -681,7 +696,7 @@ export class PetPuppetEngine {
     const isDragging = this.inputs.pose === 'drag';
     this.clipRotSpring.target = isDragging
       ? clamp(-finalPose.root.rot * 0.72, -22, 22)
-      : clamp(finalPose.bodyUpper.rot * 0.35 - rootVy * 0.05, -18, 18);
+      : clamp(finalPose.body.rot * 0.35 - rootVy * 0.05, -18, 18);
     finalPose.clip.rot = this.clipRotSpring.step(dt);
 
     // Layer 2: 表情层（带 130ms 平滑插值 + 嘴型切换 Q 弹微缩放，告别生硬跳帧）
@@ -726,7 +741,8 @@ export class PetPuppetEngine {
     }
 
     const ribbonSide = this.petPack?.rig?.ribbonSide ?? 1;
-    const visualFlip = ribbonSide > 0 ? -this.inputs.facing : this.inputs.facing;
+    const visualFacing = ribbonSide > 0 ? -smoothFacing : smoothFacing;
+    const flipSign = visualFacing < 0 ? -1 : 1;
 
     // 视线优先级仲裁：抑制态 > 动作内生视线（走路看前/阅读扫行/攀爬抬头）> 外部鼠标视线；manual 模式除外
     let effLookX = lookX;
@@ -749,32 +765,32 @@ export class PetPuppetEngine {
     const smoothLookX = dt <= 0 ? effLookX : this.gazeOutX.step(dt);
     const smoothLookY = dt <= 0 ? effLookY : this.gazeOutY.step(dt);
 
-    const localLookX = (smoothLookX / 100) * (visualFlip < 0 ? -1 : 1);
+    const localLookX = (smoothLookX / 100) * flipSign;
     const localLookY = smoothLookY / 100;
 
-    // 2.5D 脸部偏移 = 走路侧身偏移 + 视线微转头联动（走路看前时不额外叠头歪，避免过头）
-    const turnOffsetX = -ribbonSide * finalPose.turn * 12;
+    // 眼神微转头联动（2.5D turn 脸部透视平移已由 renderer-svg 按纸面真实宽度连续投影）
     const headLookFactor = gazeSource === 'forward' ? 0.35 : 1;
-    finalPose.face.x += turnOffsetX + (eyesSuppressed ? 0 : localLookX * 4.5 * headLookFactor);
-    finalPose.face.y += eyesSuppressed ? 0 : localLookY * 3.0 * headLookFactor;
-    finalPose.bodyUpper.rot += eyesSuppressed ? 0 : localLookX * 2.4 * headLookFactor;
+    finalPose.face.x += eyesSuppressed ? 0 : localLookX * 4.0 * headLookFactor;
+    finalPose.face.y += eyesSuppressed ? 0 : localLookY * 2.8 * headLookFactor;
+    finalPose.body.rot += eyesSuppressed ? 0 : localLookX * 2.2 * headLookFactor;
 
     // 物理链更新（融合动作风阻 + 外部环境风力滑杆 + 拖拽速度）
     const chainStates = {};
     for (const [chainId, entry] of this.chains.entries()) {
       const cfg = entry.config;
       const anchor = this._computeChainAnchor(cfg, finalPose);
-      const localAmbientWind = this.inputs.ambientWindX * (visualFlip < 0 ? -1 : 1);
+      const localAmbientWind = this.inputs.ambientWindX * flipSign;
       const points = entry.chain.update(dt, anchor.x, anchor.y, {
         windX: finalPose.windX + localAmbientWind - this.inputs.externalVx * this.inputs.facing * 0.5,
         windY: finalPose.windY - this.inputs.externalVy * 0.4,
         time: this.time,
         gravityScale: finalPose.gravityScale,
         restStiffnessScale: finalPose.chainRestScale ?? 1,
+        ribbonSide,
         rootRot: finalPose.root.rot,
         rootY: finalPose.root.y,
-        floorY: -finalPose.root.y - 4,
-        floorWorldY: Math.abs(finalPose.root.rot) > 45 ? -10 : -4,
+        floorY: -finalPose.root.y - 10,
+        floorWorldY: Math.abs(finalPose.root.rot) > 45 ? -3 : -10,
       });
       chainStates[chainId] = points;
     }
@@ -788,7 +804,6 @@ export class PetPuppetEngine {
     this.telemetry.eyesSuppressed = eyesSuppressed;
     this.telemetry.gazeSource = gazeSource;
 
-    const visualFacing = ribbonSide > 0 ? -smoothFacing : smoothFacing;
     this.renderer.render({
       time: this.time,
       pose: finalPose,
@@ -810,26 +825,20 @@ export class PetPuppetEngine {
   }
 
   _computeChainAnchor(cfg, pose) {
-    const pivotLower = this.petPack?.rig?.bodyLowerPivot ?? { x: 0, y: -50 };
-    const pivotUpper = this.petPack?.rig?.bodyUpperPivot ?? { x: 0, y: -90 };
+    const pivotBody = this.petPack?.rig?.bodyPivot ?? { x: 0, y: -32 };
     const ribbonSide = this.petPack?.rig?.ribbonSide ?? 1;
-    let lx = (cfg.anchorX ?? 0) + ribbonSide * pose.turn * 4;
-    let ly = cfg.anchorY ?? 0;
+    const turn = clamp(pose.turn ?? 0, 0, 1);
+    const bodyWidthScale = 1 - 0.32 * Math.pow(turn, 0.92);
+    const ax = (cfg.anchorX ?? 0) * (pose.body.scaleX * bodyWidthScale) + ribbonSide * turn * 1.5;
+    const ay = (cfg.anchorY ?? 0) * pose.body.scaleY;
 
-    const radU = (pose.bodyUpper.rot * Math.PI) / 180;
-    const cosU = Math.cos(radU);
-    const sinU = Math.sin(radU);
-    let x = lx * cosU - ly * sinU + pivotUpper.x;
-    let y = lx * sinU + ly * cosU + pivotUpper.y;
-
-    const dxL = x - pivotLower.x;
-    const dyL = y - pivotLower.y;
-    const radL = (pose.bodyLower.rot * Math.PI) / 180;
-    const cosL = Math.cos(radL);
-    const sinL = Math.sin(radL);
-    x = dxL * cosL - dyL * sinL + pivotLower.x + pose.bodyLower.x;
-    y = dxL * sinL + dyL * cosL + pivotLower.y + pose.bodyLower.y;
-    return { x, y };
+    const rad = (pose.body.rot * Math.PI) / 180;
+    const cosB = Math.cos(rad);
+    const sinB = Math.sin(rad);
+    return {
+      x: ax * cosB - ay * sinB + pivotBody.x + pose.body.x,
+      y: ax * sinB + ay * cosB + pivotBody.y + pose.body.y,
+    };
   }
 
   _lerpPose(curr, target, t) {
@@ -842,8 +851,7 @@ export class PetPuppetEngine {
     };
     lerpObj(curr.root, target.root);
     lerpObj(curr.shadow, target.shadow);
-    lerpObj(curr.bodyLower, target.bodyLower);
-    lerpObj(curr.bodyUpper, target.bodyUpper);
+    lerpObj(curr.body, target.body);
     lerpObj(curr.legL, target.legL);
     lerpObj(curr.legR, target.legR);
     lerpObj(curr.armL, target.armL);
@@ -857,8 +865,7 @@ export class PetPuppetEngine {
     return {
       root: { ...p.root },
       shadow: { ...p.shadow },
-      bodyLower: { ...p.bodyLower },
-      bodyUpper: { ...p.bodyUpper },
+      body: { ...p.body },
       legL: { ...p.legL },
       legR: { ...p.legR },
       armL: { ...p.armL },
@@ -866,11 +873,16 @@ export class PetPuppetEngine {
       face: { ...p.face },
       clip: { ...p.clip },
       turn: p.turn,
+      armLInFront: p.armLInFront,
+      armRInFront: p.armRInFront,
+      showFarArm: p.showFarArm,
+      farLegFaceFwd: p.farLegFaceFwd,
       windX: p.windX,
       windY: p.windY,
       gravityScale: p.gravityScale,
       chainRestScale: p.chainRestScale,
       suppressEyes: p.suppressEyes,
+      suppressedEyeStyle: p.suppressedEyeStyle,
       mouthOverride: p.mouthOverride,
     };
   }

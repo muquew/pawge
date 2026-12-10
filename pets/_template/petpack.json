@@ -13,14 +13,13 @@
     "blush": "#F6A096"
   },
   "rig": {
-    "bodyLowerPivot": { "x": 0, "y": -50 },
-    "bodyUpperPivot": { "x": 0, "y": -90 },
-    "legLPivot": { "x": -18, "y": 18 },
-    "legRPivot": { "x": 18, "y": 18 },
-    "armLPivot": { "x": -40, "y": 10 },
-    "armRPivot": { "x": 40, "y": 10 },
-    "facePivot": { "x": 0, "y": -28 },
-    "clipPivot": { "x": 0, "y": -70 },
+    "bodyPivot": { "x": 0, "y": -32 },
+    "legLPivot": { "x": -18, "y": -4 },
+    "legRPivot": { "x": 18, "y": -4 },
+    "armLPivot": { "x": -40, "y": -56 },
+    "armRPivot": { "x": 40, "y": -56 },
+    "facePivot": { "x": 0, "y": -86 },
+    "clipPivot": { "x": 0, "y": -120 },
     "eyeSpan": 18,
     "eyeY": 0,
     "mouthY": 14,
@@ -28,14 +27,16 @@
   },
   "chains": {},
   "parts": {
-    "bodyLower": [{ "tag": "path", "attrs": { "d": "M -36 -40 L 36 -40 L 36 18 L -36 18 Z", "fill": "$body", "stroke": "$stroke", "stroke-width": "$sw" } }],
-    "bodyUpper": [{ "tag": "path", "attrs": { "d": "M -36 0 L -36 -65 Q -36 -72 -28 -72 L 28 -72 Q 36 -72 36 -65 L 36 0", "fill": "$body", "stroke": "$stroke", "stroke-width": "$sw" } }],
+    "body": [
+      { "tag": "path", "attrs": { "d": "M -40 8 L -38 -110 Q -38 -122 -26 -122 L 26 -122 Q 38 -122 38 -110 L 40 8 L 16 8 L 0 -10 L -16 8 Z", "fill": "$body", "stroke": "$stroke", "stroke-width": "$sw" } },
+      { "tag": "path", "attrs": { "d": "M -38 -56 L 38 -56", "fill": "none", "stroke": "$stroke", "stroke-width": 2.2, "opacity": 0.75 } }
+    ],
     "clipBack": [],
     "clipFront": [],
-    "armL": [{ "tag": "path", "attrs": { "d": "M 4 -4 L -24 12 C -28 16 -24 22 -18 19 L 6 8 Z", "fill": "$bodyFlat", "stroke": "$stroke", "stroke-width": 4 } }],
-    "armR": [{ "tag": "path", "attrs": { "d": "M -4 -4 L 24 12 C 28 16 24 22 18 19 L -6 8 Z", "fill": "$bodyFlat", "stroke": "$stroke", "stroke-width": 4 } }],
-    "legL": [{ "tag": "path", "attrs": { "d": "M -6 -4 L -6 24 C -6 28 -14 28 -14 31 L 4 31 L 6 -4 Z", "fill": "$body", "stroke": "$stroke", "stroke-width": 4 } }],
-    "legR": [{ "tag": "path", "attrs": { "d": "M -6 -4 L -4 31 L 14 31 C 14 28 6 28 6 24 L 6 -4 Z", "fill": "$body", "stroke": "$stroke", "stroke-width": 4 } }]
+    "armL": [{ "tag": "path", "attrs": { "d": "M 4 -4 L -24 14 C -28 18 -24 24 -18 21 L 6 8 Z", "fill": "$bodyFlat", "stroke": "$stroke", "stroke-width": 4 } }],
+    "armR": [{ "tag": "path", "attrs": { "d": "M -4 -4 L 24 14 C 28 18 24 24 18 21 L -6 8 Z", "fill": "$bodyFlat", "stroke": "$stroke", "stroke-width": 4 } }],
+    "legL": [{ "tag": "path", "attrs": { "d": "M -6 -4 L -6 28 C -6 32 -14 32 -14 36 L 6 36 L 6 -4 Z", "fill": "$body", "stroke": "$stroke", "stroke-width": 4 } }],
+    "legR": [{ "tag": "path", "attrs": { "d": "M -6 -4 L -6 36 L 14 36 C 14 32 6 32 6 28 L 6 -4 Z", "fill": "$body", "stroke": "$stroke", "stroke-width": 4 } }]
   },
   "expressions": [
     { "name": "neutral", "label": "平静", "eyeStyle": "open", "mouth": "smile" },

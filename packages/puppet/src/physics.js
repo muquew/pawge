@@ -162,17 +162,23 @@ export class PhysicsChain {
           curr.x -= dx * diff * 0.75;
           curr.y -= dy * diff * 0.75;
         }
-        // 世界空间地面碰撞约束：无论站立还是侧躺，丝带都轻轻搭在地面上，绝不穿透地面线
+        // 世界空间地面碰撞约束：无论站立还是侧躺，丝带都轻轻搭在地面上并向外侧自然铺开，防止向回折死角
+        const outDir = forces.ribbonSide ?? (this.restOffsets?.[0]?.x >= 0 ? 1 : -1);
         const worldY = rootY + curr.x * sinR + curr.y * cosR;
         if (worldY > floorWorldY) {
           const pen = worldY - floorWorldY;
           curr.x -= pen * sinR;
           curr.y -= pen * cosR;
+          if (Math.abs(rotRad) < 0.35) {
+            curr.x += outDir * Math.min(pen * 0.4, 2.2);
+          }
         }
         // 兼容直立局部平面安全约束
         if (Math.abs(rotRad) < 0.05 && forces.floorY !== undefined && curr.y > forces.floorY) {
           curr.y = forces.floorY;
-          curr.x += (curr.x >= prev.x ? 1 : -1) * 0.6;
+          if (curr.x * outDir < prev.x * outDir + 6) {
+            curr.x += outDir * 1.4;
+          }
         }
       }
     }

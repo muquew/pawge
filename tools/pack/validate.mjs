@@ -10,8 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { ROOT_DIR } from '../lib/paths.mjs';
 
 const REQUIRED_PIVOTS = [
-  'bodyLowerPivot',
-  'bodyUpperPivot',
+  'bodyPivot',
   'legLPivot',
   'legRPivot',
   'armLPivot',
@@ -20,7 +19,7 @@ const REQUIRED_PIVOTS = [
   'clipPivot',
 ];
 
-const REQUIRED_PARTS = ['bodyLower', 'bodyUpper', 'armL', 'armR', 'legL', 'legR'];
+const REQUIRED_PARTS = ['body', 'armL', 'armR', 'legL', 'legR'];
 const VALID_EYE_STYLES = new Set(['open', 'closed_sleepy', 'closed_happy', 'dizzy']);
 const BUILTIN_MOUTHS = new Set(['smile', 'happy', 'sad', 'surprised', 'angry', 'cat', 'wavy', 'smug', 'thinking']);
 const BUILTIN_POSES = new Set([
@@ -62,7 +61,7 @@ export function validatePetPack(pack, baseDir = null) {
     errors.push('palette 必须包含 body / stroke / strokeWidth');
   }
 
-  // 4. rig（14 根标准骨骼枢轴）
+  // 4. rig（标准一体骨骼枢轴：bodyPivot 为相对地面的身体根枢轴，其余四肢与五官枢轴相对 bodyPivot）
   const rig = pack.rig;
   if (!rig || typeof rig !== 'object') {
     errors.push('缺少 rig 骨骼枢轴配置');
@@ -84,6 +83,9 @@ export function validatePetPack(pack, baseDir = null) {
   if (!parts || typeof parts !== 'object') {
     errors.push('缺少 parts 部件定义');
   } else {
+    if (parts.bodyLower !== undefined || parts.bodyUpper !== undefined) {
+      errors.push('身体已统一为整片部件 parts.body，不得保留已废弃的 bodyLower / bodyUpper');
+    }
     for (const slot of REQUIRED_PARTS) {
       if (!Array.isArray(parts[slot]) || parts[slot].length === 0) {
         errors.push(`parts.${slot} 不能为空数组`);

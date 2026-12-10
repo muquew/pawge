@@ -3,12 +3,21 @@
  */
 (function () {
   const arena = document.getElementById('arena');
+  const floorLine = document.getElementById('floorLine');
+  const stagePropWall = document.getElementById('stagePropWall');
   const petSlot = document.getElementById('petSlot');
   const petActor = document.getElementById('petActor');
+  const centerPlumb = document.getElementById('centerPlumb');
   const refOverlay = document.getElementById('refOverlay');
+  const refFlipWrap = document.getElementById('refFlipWrap');
+  const refOverlayImg = document.getElementById('refOverlayImg');
   const dragVelBadge = document.getElementById('dragVelBadge');
   const logList = document.getElementById('logList');
   const packSelect = document.getElementById('packSelect');
+  let stageSizePx = 240;
+  let refBaseDir = '';
+  let refCropMode = '1';
+  let customRefUrl = null;
 
   const manifest = window.__PET_PACK_MANIFEST__ || [];
   const packsMap = window.__PET_PACKS__ || {};
@@ -83,21 +92,76 @@
     document.getElementById('waveAmpVal').textContent = String(defaultChainCfg.waveAmp);
   }
 
+  function syncFloorLine(sz = stageSizePx) {
+    stageSizePx = sz;
+    const vb = currentPack?.viewBox || { height: 260, originY: 224 };
+    const originY = vb.originY ?? vb.height * 0.86;
+    const bottomPx = 50 + sz * ((vb.height - originY) / vb.height);
+    floorLine.style.bottom = `${bottomPx.toFixed(1)}px`;
+    stagePropWall.style.bottom = `${bottomPx.toFixed(1)}px`;
+  }
+
+  function applyRefImageSrc(src, sheetName = '') {
+    const isTurnStrip = sheetName === '01-body-turn.webp' && !customRefUrl;
+    document.getElementById('refCropPills').style.display = isTurnStrip ? '' : 'none';
+    if (!src) {
+      refOverlayImg.removeAttribute('src');
+      refOverlay.classList.remove('show');
+      refOverlayChk.checked = false;
+      return;
+    }
+    refOverlayImg.onerror = () => {
+      refOverlayImg.removeAttribute('src');
+      refOverlay.classList.remove('show');
+      refOverlayChk.checked = false;
+    };
+    refOverlayImg.src = src;
+    applyRefCrop(isTurnStrip ? refCropMode : 'all');
+  }
+
+  function applyRefCrop(mode) {
+    if (mode !== 'all' && !customRefUrl && document.getElementById('refSheetSelect').value === '01-body-turn.webp') {
+      const idx = Number(mode);
+      const specs = [
+        { cx: 15.52, cy: 50.22, clip: 'inset(0 75% 0 0)', mirrorWhenLeft: false },
+        { cx: 36.66, cy: 50.22, clip: 'inset(0 50% 0 25%)', mirrorWhenLeft: false },
+        { cx: 63.74, cy: 50.82, clip: 'inset(0 26% 0 50%)', mirrorWhenLeft: true },
+        { cx: 82.58, cy: 50.55, clip: 'inset(0 0 0 75%)', mirrorWhenLeft: false },
+      ];
+      const spec = specs[idx] || specs[1];
+      const isFacingLeft = (pet?.inputs?.facing ?? -1) < 0;
+      const flip = spec.mirrorWhenLeft ? isFacingLeft : !isFacingLeft;
+      refFlipWrap.style.transform = flip ? 'scaleX(-1)' : '';
+      refOverlayImg.classList.add('crop-frame');
+      refOverlayImg.style.top = '49.23%';
+      refOverlayImg.style.transform = `translate(-${spec.cx}%, -${spec.cy}%)`;
+      refOverlayImg.style.clipPath = spec.clip;
+    } else {
+      refFlipWrap.style.transform = '';
+      refOverlayImg.classList.remove('crop-frame');
+      refOverlayImg.style.top = '';
+      refOverlayImg.style.transform = '';
+      refOverlayImg.style.clipPath = '';
+    }
+  }
+
   function applyPack(pack) {
     currentPack = JSON.parse(JSON.stringify(pack));
     pet.loadPet(currentPack);
+    syncFloorLine(stageSizePx);
 
+    customRefUrl = null;
     if (currentPack.referenceImage) {
-      refOverlay.src = currentPack.referenceImage;
-      refOverlay.onerror = () => {
-        refOverlay.removeAttribute('src');
-        refOverlay.classList.remove('show');
-        refOverlayChk.checked = false;
-      };
+      const parts = currentPack.referenceImage.split('/');
+      const fileName = parts[parts.length - 1] || '01-body-turn.webp';
+      refBaseDir = currentPack.referenceImage.slice(0, currentPack.referenceImage.length - fileName.length);
+      document.getElementById('refSheetRow').style.display = '';
+      document.getElementById('refSheetSelect').value = fileName;
+      applyRefImageSrc(currentPack.referenceImage, fileName);
     } else {
-      refOverlay.removeAttribute('src');
-      refOverlay.classList.remove('show');
-      refOverlayChk.checked = false;
+      refBaseDir = '';
+      document.getElementById('refSheetRow').style.display = 'none';
+      applyRefImageSrc('');
     }
 
     syncPhysicsSlidersFromPack(currentPack);
@@ -206,6 +270,7 @@
       const sz = Number(btn.dataset.size);
       petSlot.style.width = `${sz}px`;
       petSlot.style.height = `${sz}px`;
+      syncFloorLine(sz);
       appendLog('System', 'resize', `舞台尺寸 ${sz}×${sz}px`);
     };
   });
@@ -237,10 +302,12 @@
 
   /* ==================== 视觉对照区 ==================== */
   const refOverlayChk = document.getElementById('refOverlayChk');
+  const refSheetSelect = document.getElementById('refSheetSelect');
   const boneDebugChk = document.getElementById('boneDebugChk');
+  const centerPlumbChk = document.getElementById('centerPlumbChk');
 
   refOverlayChk.onchange = () => {
-    if (refOverlayChk.checked && !refOverlay.getAttribute('src')) {
+    if (refOverlayChk.checked && !refOverlayImg.getAttribute('src')) {
       refOverlayChk.checked = false;
       alert('当前宠物包未附带参考图，请先点击右侧「选择参考图」。');
       return;
@@ -248,10 +315,31 @@
     refOverlay.classList.toggle('show', refOverlayChk.checked);
     appendLog('System', 'refOverlay', refOverlayChk.checked ? '开启设计稿叠图' : '关闭设计稿叠图');
   };
+  refSheetSelect.onchange = () => {
+    if (!refBaseDir) return;
+    customRefUrl = null;
+    const sheetName = refSheetSelect.value;
+    applyRefImageSrc(`${refBaseDir}${sheetName}`, sheetName);
+    refOverlayChk.checked = true;
+    refOverlay.classList.add('show');
+    appendLog('System', 'refSheet', `切换参考页 → ${sheetName}`);
+  };
+  document.querySelectorAll('#refCropPills .pill-btn').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('#refCropPills .pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      refCropMode = btn.dataset.crop;
+      applyRefCrop(refCropMode);
+      if (!refOverlayChk.checked && refOverlayImg.getAttribute('src')) {
+        refOverlayChk.checked = true;
+        refOverlay.classList.add('show');
+      }
+    };
+  });
   document.getElementById('refFileInput').onchange = (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    refOverlay.src = URL.createObjectURL(file);
+    customRefUrl = URL.createObjectURL(file);
+    applyRefImageSrc(customRefUrl, file.name);
     refOverlayChk.checked = true;
     refOverlay.classList.add('show');
     appendLog('System', 'refImage', `已载入参考图: ${file.name}`);
@@ -259,6 +347,9 @@
   boneDebugChk.onchange = () => {
     pet.setDebugOverlay(boneDebugChk.checked);
     appendLog('System', 'boneDebug', boneDebugChk.checked ? '开启骨骼节点调试' : '关闭骨骼节点调试');
+  };
+  centerPlumbChk.onchange = () => {
+    centerPlumb.classList.toggle('show', centerPlumbChk.checked);
   };
   document.getElementById('refOpacitySlider').oninput = (e) => {
     const v = Number(e.target.value);
@@ -350,16 +441,24 @@
       exitExprApplied: false,
     };
     pounceTransfer = poseKey === 'pounce'
-      ? { facing: pet.inputs.facing < 0 ? -1 : 1, exitElapsed: 0, appliedShift: 0, totalShift: 44 }
+      ? { facing: pet.inputs.facing < 0 ? -1 : 1, exitElapsed: 0, appliedShift: 0, totalShift: 34 }
       : null;
     appendLog('Scene', '活气三段预览', poseKey);
     syncAllButtons();
   }
 
+  function syncWalkSpeedUI(v) {
+    walkSpeedSlider.value = String(v);
+    document.getElementById('walkSpeedVal').textContent = String(v);
+  }
+
   function triggerPoseAction(key) {
     clearSceneTimers();
     clearAlivePreview();
+    stopWalkChaos(false);
     isFalling = false;
+    syncWalkSpeedUI(0);
+    pet.setSpeed(0);
     if (key === 'wake') {
       if (pet.inputs.pose === 'sleep' || pet.inputs.pose === 'sleep_enter') pet.setPose('stand');
       else pet.setPose('sleep_wake');
@@ -466,6 +565,7 @@
     pet.setFacing(dir);
     faceLeftBtn.classList.toggle('active', dir < 0);
     faceRightBtn.classList.toggle('active', dir > 0);
+    applyRefCrop(refCropMode);
   }
   faceLeftBtn.onclick = () => setFacingUI(-1);
   faceRightBtn.onclick = () => setFacingUI(1);
@@ -508,22 +608,26 @@
 
   let walkChaosTimer = null;
   const walkChaosBtn = document.getElementById('walkChaosBtn');
+  function stopWalkChaos(resetSpeed = true) {
+    if (!walkChaosTimer) return;
+    clearInterval(walkChaosTimer);
+    walkChaosTimer = null;
+    walkChaosBtn.classList.remove('active');
+    walkChaosBtn.textContent = '行走乱序变脸';
+    if (resetSpeed) {
+      pet.setSpeed(0);
+      syncWalkSpeedUI(0);
+    }
+  }
   walkChaosBtn.onclick = () => {
     if (walkChaosTimer) {
-      clearInterval(walkChaosTimer);
-      walkChaosTimer = null;
-      walkChaosBtn.classList.remove('active');
-      walkChaosBtn.textContent = '行走乱序变脸';
-      pet.setSpeed(0);
-      walkSpeedSlider.value = '0';
-      document.getElementById('walkSpeedVal').textContent = '0';
+      stopWalkChaos(true);
       return;
     }
     walkChaosBtn.classList.add('active');
     walkChaosBtn.textContent = '停止变脸';
     pet.setPose('stand').setSpeed(52);
-    walkSpeedSlider.value = '52';
-    document.getElementById('walkSpeedVal').textContent = '52';
+    syncWalkSpeedUI(52);
     appendLog('Scene', 'walkChaos', '开始行走中每秒随机变脸验证');
     walkChaosTimer = setInterval(() => {
       const all = pet.getRegisteredExpressions();
@@ -619,10 +723,18 @@
   document.getElementById('headPetBtn').onclick = () => pet.triggerInteract('pet');
   document.getElementById('bodyPokeBtn').onclick = () => pet.triggerInteract('poke');
 
+  const propWallChk = document.getElementById('propWallChk');
+  propWallChk.onchange = () => {
+    stagePropWall.classList.toggle('show', propWallChk.checked);
+    appendLog('Scene', propWallChk.checked ? 'propWallOn' : 'propWallOff', propWallChk.checked ? '显示舞台测试墙台' : '隐藏舞台测试墙台');
+  };
+
   const companionChk = document.getElementById('companionChk');
   let companionTimer = 0;
   companionChk.onchange = () => {
+    clearSceneTimers();
     clearAlivePreview();
+    stopWalkChaos(false);
     companionTimer = 0.2;
     appendLog('Scene', companionChk.checked ? 'companionOn' : 'companionOff', companionChk.checked ? '开启自主陪伴' : '关闭自主陪伴');
   };
@@ -722,6 +834,28 @@
         });
       },
     },
+    {
+      id: 'climb_prop',
+      title: '爬上测试墙台 → 悬停 → 探头',
+      tag: 'climb → hold → crest → peek',
+      requires: ['climb_edge', 'climb_hold', 'climb_crest', 'peek'],
+      run() {
+        propWallChk.checked = true;
+        stagePropWall.classList.add('show');
+        setFacingUI(1);
+        syncWalkSpeedUI(0);
+        posX = 8;
+        posY = 0;
+        updateSlotPos();
+        pet.setSpeed(62).setPose('climb_edge').setExpression('neutral');
+        after(320, () => { posY = -48; updateSlotPos(); });
+        after(680, () => { posY = -92; updateSlotPos(); pet.setSpeed(0).setPose('climb_hold').setExpression('thinking'); });
+        after(1450, () => { posY = -126; updateSlotPos(); pet.setSpeed(56).setPose('climb_edge').setExpression('neutral'); });
+        after(1950, () => { posX = 48; posY = -148; updateSlotPos(); pet.setSpeed(0).setPose('climb_crest').setExpression('happy'); });
+        after(2550, () => { posX = 128; posY = -148; updateSlotPos(); pet.setPose('peek').setExpression('thinking'); });
+        after(4200, () => { startAirFall(48, 0, () => pet.setPose('stand').setExpression('neutral')); });
+      },
+    },
   ];
 
   function renderSceneButtons() {
@@ -735,6 +869,7 @@
       btn.onclick = () => {
         clearSceneTimers();
         clearAlivePreview();
+        stopWalkChaos(false);
         appendLog('Scene', '连招', s.title);
         s.run();
         syncAllButtons();
@@ -777,9 +912,11 @@
   });
 
   let pointerDownZone = 'body';
+  let wasSleepingOnDown = false;
   petSlot.addEventListener('pointerdown', (e) => {
     clearSceneTimers();
     clearAlivePreview();
+    wasSleepingOnDown = (pet.inputs.pose === 'sleep' || pet.inputs.pose === 'sleep_enter');
     const rect = petSlot.getBoundingClientRect();
     pointerDownZone = (e.clientY - rect.top) / rect.height < 0.54 ? 'head' : 'body';
     isDragging = true;
@@ -793,6 +930,7 @@
     dragStartPos = { x: posX, y: posY };
     lastDragMouse = { x: e.clientX, y: e.clientY, t: performance.now() };
     pet.setPose('drag');
+    syncWalkSpeedUI(0);
     syncAllButtons();
   });
 
@@ -806,15 +944,24 @@
     if (!movedDuringPointer) {
       posY = 0;
       updateSlotPos();
-      pet.setPose('stand');
-      pet.triggerInteract(pointerDownZone === 'head' ? 'pet' : 'poke');
+      syncWalkSpeedUI(0);
+      if (wasSleepingOnDown) {
+        pet.setSpeed(0).setExpression('surprised');
+        pet.wake();
+        pet.triggerInteract('poke');
+      } else {
+        pet.setSpeed(0).setPose('stand');
+        pet.triggerInteract(pointerDownZone === 'head' ? 'pet' : 'poke');
+      }
     } else if (posY < -10) {
       startAirFall(smoothDragVx * 0.22, smoothDragVy * 0.2);
     } else {
       posY = 0;
       updateSlotPos();
-      pet.setPose('stand');
+      syncWalkSpeedUI(0);
+      pet.setSpeed(0).setPose('stand');
     }
+    wasSleepingOnDown = false;
     syncAllButtons();
   });
 
@@ -825,12 +972,7 @@
     isFalling = false;
     fallVx = 0;
     fallVy = 0;
-    if (walkChaosTimer) {
-      clearInterval(walkChaosTimer);
-      walkChaosTimer = null;
-      walkChaosBtn.classList.remove('active');
-      walkChaosBtn.textContent = '行走乱序变脸';
-    }
+    stopWalkChaos(false);
     companionChk.checked = false;
     posX = 0;
     posY = 0;
@@ -943,26 +1085,30 @@
       updateSlotPos();
     }
 
-    if (companionChk.checked && !isDragging && !isFalling && !pet.paused) {
+    if (companionChk.checked && !isDragging && !isFalling && !pet.paused && !activePreviewTask) {
       companionTimer -= realDt;
       if (companionTimer <= 0) {
         const supported = new Set(pet.getRegisteredPoses().map((p) => p.name));
         const pool = ['walk', 'sit', 'sleep'];
-        if (supported.has('read')) pool.push('read');
-        if (supported.has('wave')) pool.push('wave');
+        ['read', 'wave', 'look_around', 'yawn_stretch', 'groom', 'eat', 'bounce', 'pounce'].forEach((k) => {
+          if (supported.has(k)) pool.push(k);
+        });
         const pick = pool[Math.floor(Math.random() * pool.length)];
 
         if (pick === 'walk') {
           setFacingUI(Math.random() < 0.5 ? -1 : 1);
           const spd = 38 + Math.round(Math.random() * 28);
           pet.setPose('stand').setSpeed(spd).setExpression('neutral');
-          walkSpeedSlider.value = String(spd);
-          document.getElementById('walkSpeedVal').textContent = String(spd);
+          syncWalkSpeedUI(spd);
           companionTimer = 2.4 + Math.random() * 2.0;
+        } else if (ALIVE_PREVIEW_POSES.has(pick)) {
+          startAlivePreview(pick);
+          companionTimer = 4.2 + Math.random() * 1.4;
         } else {
-          pet.setSpeed(0).setPose(pick).setExpression(pick === 'sleep' ? 'sleepy' : pick === 'read' ? 'thinking' : 'happy');
-          walkSpeedSlider.value = '0';
-          companionTimer = pick === 'sleep' ? 4.2 : 2.5 + Math.random() * 1.8;
+          const exprMap = { sleep: 'sleepy', yawn_stretch: 'sleepy', read: 'thinking', sit: 'content', wave: 'happy', look_around: 'neutral' };
+          pet.setSpeed(0).setPose(pick).setExpression(exprMap[pick] || 'happy');
+          syncWalkSpeedUI(0);
+          companionTimer = pick === 'sleep' ? 4.4 : pick === 'yawn_stretch' ? 2.2 : 2.6 + Math.random() * 1.8;
         }
         syncAllButtons();
       }

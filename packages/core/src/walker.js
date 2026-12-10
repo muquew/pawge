@@ -112,7 +112,7 @@ export class PageWalker {
     const slotW = this._slotW;
     const slotH = this._slotH;
     const feetXInSlot = slotW * ((vb.originX ?? vb.width * 0.5) / vb.width);
-    const feetYInSlot = slotH * (((vb.originY ?? vb.height * 0.86) + 3) / vb.height);
+    const feetYInSlot = slotH * ((vb.originY ?? vb.height * 0.86) / vb.height);
     const vw = window.innerWidth || 1280;
     const vh = window.innerHeight || 820;
     return {
@@ -1039,6 +1039,10 @@ export class PageWalker {
 
     const onPointerDown = (e) => {
       e.preventDefault();
+      const curState = typeof this.pet.getState === 'function' ? this.pet.getState() : null;
+      this._wasSleepingBeforeDrag = Boolean(
+        curState && (curState.pose === 'sleep' || curState.pose === 'sleep_enter')
+      );
       this.mode = 'drag';
       this.anchorPlatform = null;
       this.walkingOffEdge = false;
@@ -1075,6 +1079,8 @@ export class PageWalker {
 
       if (!this._dragMoved) {
         // 原地点击互动：尽量落回最近的表面/地面
+        const wasSleeping = Boolean(this._wasSleepingBeforeDrag);
+        this._wasSleepingBeforeDrag = false;
         const underPlat = this.perception.findLandingPlatform(this.feetX, this.feetY - 12, this.feetY + 14);
         if (underPlat) {
           this._landOnPlatform(underPlat.platform, underPlat.rect, this.feetX, 120);
@@ -1083,16 +1089,23 @@ export class PageWalker {
           this.feetY = curM.groundY;
           this._renderPosition();
         }
-        this.pet.setPose('stand').setSpeed(0).setExpression('happy');
-        this.pet.triggerInteract(this._downZone === 'head' ? 'pet' : 'poke');
+        if (wasSleeping) {
+          this.pet.setSpeed(0).setExpression('surprised');
+          if (typeof this.pet.wake === 'function') this.pet.wake();
+          this.pet.triggerInteract('poke');
+        } else {
+          this.pet.setPose('stand').setSpeed(0).setExpression('happy');
+          this.pet.triggerInteract(this._downZone === 'head' ? 'pet' : 'poke');
+        }
         this._idleMode = 'stand';
         this._modeTimer = 2.6;
         if (typeof this.onUserInteract === 'function') {
-          try { this.onUserInteract({ phase: 'end', type: 'click' }); } catch (_) {}
+          try { this.onUserInteract({ phase: 'end', type: 'click', wasSleeping }); } catch (_) {}
         }
         this._notifyState();
         return;
       }
+      this._wasSleepingBeforeDrag = false;
 
       if (this.feetY < curM.groundY - 8) {
         this._enterAir(clamp(this._dragVx * 0.22, -320, 320), Math.max(0, this._dragVy * 0.18));
@@ -1176,7 +1189,7 @@ export class PageWalker {
       }
       this.facing = diff >= 0 ? 1 : -1;
       this.pet.setFacing(this.facing).setPose('stand').setSpeed(76);
-      const step = this.facing * 240 * dt;
+      const step = this.facing * 98 * dt;
       if (Math.abs(step) >= Math.abs(diff)) {
         this.feetX = wallX;
         this._startLatchHopOrClimb(rect, m);
@@ -1230,7 +1243,7 @@ export class PageWalker {
       }
       this.facing = diff >= 0 ? 1 : -1;
       this.pet.setFacing(this.facing).setPose('stand').setSpeed(48);
-      const step = this.facing * 120 * dt;
+      const step = this.facing * 62 * dt;
       this.feetX = Math.abs(step) >= Math.abs(diff) ? destX : this.feetX + step;
       this.feetY = rect.top;
       this._renderPosition();
@@ -1342,6 +1355,7 @@ export class PageWalker {
       const endY = targetRect.top;
 
       if (j.elapsed < j.crouchDur) {
+        this.pet.setVelocity(0, 0);
         this._renderPosition();
         return;
       }
@@ -1350,6 +1364,14 @@ export class PageWalker {
       const u = clamp((j.elapsed - j.crouchDur) / airDur, 0, 1);
       const topPointY = Math.min(j.startY, endY) - j.peakLift;
       const controlY = 2 * topPointY - 0.5 * (j.startY + endY);
+
+      const vx = (endX - j.startX) / airDur;
+      const dYdU = 2 * (1 - u) * (controlY - j.startY) + 2 * u * (endY - controlY);
+      const vy = dYdU / airDur;
+      this.pet.setVelocity(vx, vy);
+      if (j.elapsed >= 0.72 && u < 0.94 && this.pet.getState?.().pose !== 'fall') {
+        this.pet.setPose('fall');
+      }
 
       this.feetX = lerp(j.startX, endX, u);
       this.feetY = (1 - u) * (1 - u) * j.startY + 2 * (1 - u) * u * controlY + u * u * endY;
@@ -1385,6 +1407,7 @@ export class PageWalker {
       }
 
       this.feetY = nextY;
+      this.pet.setVelocity(this._vx * 0.45, Math.min(this._vy, 900));
       this._renderPosition();
       return;
     }
@@ -1405,9 +1428,9 @@ export class PageWalker {
         return;
       }
       this.facing = dx >= 0 ? 1 : -1;
-      const speed = 78;
+      const speed = 76;
       this.pet.setFacing(this.facing).setPose('stand').setSpeed(speed);
-      const stepX = this.facing * 265 * dt;
+      const stepX = this.facing * (speed * 1.3) * dt;
       if (this.mode === 'platform' && this.anchorPlatform) {
         this.platformOffsetX += stepX;
         this._syncFromAnchorPlatform();
@@ -1428,7 +1451,7 @@ export class PageWalker {
 
       if (this.walkingOffEdge) {
         const spd = this.pet.getState().speed || 46;
-        this.platformOffsetX += this.walkOffDir * spd * 1.75 * dt;
+        this.platformOffsetX += this.walkOffDir * spd * 1.35 * dt;
         this.feetX = rect.left + this.platformOffsetX;
         this.feetY = rect.top;
         this._renderPosition();
@@ -1451,7 +1474,7 @@ export class PageWalker {
         } else {
           this.facing = diff >= 0 ? 1 : -1;
           this.pet.setFacing(this.facing).setPose('stand').setSpeed(wt.speed);
-          const step = this.facing * wt.speed * 1.6 * dt;
+          const step = this.facing * wt.speed * 1.25 * dt;
           if (Math.abs(step) >= Math.abs(diff)) {
             this.platformOffsetX = wt.target;
             this._walkTarget = null;
@@ -1492,7 +1515,7 @@ export class PageWalker {
 
         if (this._idleMode === 'walk') {
           const spd = this.pet.getState().speed;
-          this.platformOffsetX += this.facing * spd * 1.6 * dt;
+          this.platformOffsetX += this.facing * spd * 1.25 * dt;
           if (this.platformOffsetX >= this.anchorPlatform.standMaxOffset) {
             this.platformOffsetX = this.anchorPlatform.standMaxOffset;
             this.facing = -1;
@@ -1522,7 +1545,7 @@ export class PageWalker {
       } else {
         this.facing = diff >= 0 ? 1 : -1;
         this.pet.setFacing(this.facing).setPose('stand').setSpeed(wt.speed);
-        const step = this.facing * wt.speed * 1.65 * dt;
+        const step = this.facing * wt.speed * 1.25 * dt;
         if (Math.abs(step) >= Math.abs(diff)) {
           this.feetX = wt.target;
           this._walkTarget = null;
@@ -1554,7 +1577,7 @@ export class PageWalker {
 
       if (this._idleMode === 'walk') {
         const speed = this.pet.getState().speed;
-        this.feetX += this.facing * speed * 1.65 * dt;
+        this.feetX += this.facing * speed * 1.25 * dt;
         if (this.feetX >= m.maxGroundX) {
           this.feetX = m.maxGroundX;
           this.facing = -1;

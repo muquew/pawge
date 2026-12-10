@@ -68,7 +68,7 @@ Nothing here is released yet: no npm package, no public site.
 | 2 | Pet-pack standard + build tooling | ✅ Done — format, validator and packer in daily use since [task 02](./tasks/02-remove-shadow/) |
 | 3 | Page perception + physics: the pet lives on a real page | ✅ Done — perception and platforms in [task 04](./tasks/04-page-perception/), element-side climbing in [task 06](./tasks/06-climbing/) |
 | 4 | Behaviour brain: the pet decides what to do | ✅ Done — [task 05](./tasks/05-behaviour-brain/): the pet lives autonomously on the home page |
-| 5 | Integrations: script tag, npm, framework adapters, extension, WordPress | ⬜ Not started |
+| 5 | Integrations: script tag, npm, framework adapters, extension, WordPress | 🔨 In progress — the foundation (public entry + script tag) is [task 08](./tasks/08-public-entry/) |
 | 6 | Creative Workshop: make, exhibit and share pets | ⬜ Not started |
 | 7 | The three-page public site | 🔨 In progress — the home page is in ([task 03](./tasks/03-site-home/)) and doubles as the step-3/4 testbed; workshop and owner pages follow steps 6–7 |
 | 8 | Release | ⬜ Not started |

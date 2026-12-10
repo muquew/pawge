@@ -63,7 +63,7 @@ Pawge 正在从零重建，一步一审。目前没有发布任何东西：没�
 | 2 | 宠物包标准 + 构建工具 | ✅ 完成——格式、校验器、打包器自[任务 02](./tasks/02-remove-shadow/)起日常使用 |
 | 3 | 页面感知 + 物理：宠物活到真实页面上 | ✅ 完成——感知与平台在[任务 04](./tasks/04-page-perception/)，沿元素侧边攀爬在[任务 06](./tasks/06-climbing/) |
 | 4 | 行为大脑：宠物自己决定做什么 | ✅ 完成——[任务 05](./tasks/05-behaviour-brain/)：宠物在主页上自主生活 |
-| 5 | 接入方式：script 标签、npm、框架适配、扩展、WordPress | 🔨 进行中——底座已随[任务 08](./tasks/08-public-entry/)合并；npm 包形态与接口统一已随[任务 10](./tasks/10-npm-package/)合并；框架适配已随[任务 11](./tasks/11-framework-adapters/)合并；WordPress 插件是[任务 12](./tasks/12-wordpress-plugin/)；浏览器扩展经决定挂起（2026-12-10，它服务逛网页的普通用户、不是站长） |
+| 5 | 接入方式：script 标签、npm、框架适配、扩展、WordPress | ✅ 完成——底座[任务 08](./tasks/08-public-entry/)、npm 包与接口统一[任务 10](./tasks/10-npm-package/)、框架适配[任务 11](./tasks/11-framework-adapters/)、WordPress 插件[任务 12](./tasks/12-wordpress-plugin/)；浏览器扩展经决定挂起（2026-12-10） |
 | 6 | 创意工坊：制作、展览、分享宠物 | ⬜ 未开始 |
 | 7 | 官网三页 | 🔨 进行中——主页已入库（[任务 03](./tasks/03-site-home/)）并兼作第 3/4 步试验场；工坊页与站长页随第 6–7 步 |
 | 8 | 发布 | ⬜ 未开始 |

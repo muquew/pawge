@@ -64,13 +64,13 @@ Nothing here is released yet: no npm package, no public site.
 | Step | What | Status |
 | --- | --- | --- |
 | 0 | Repository skeleton | ✅ Done |
-| 1 | The puppet itself: engine + Studio console | 🔨 In progress — engine and console are in; the first pet's hand-drawn art swap is [task 01](./tasks/01-art-swap/) |
-| 2 | Pet-pack standard + build tooling | 🔨 Draft in place — format, validator and packer are in; finalised alongside step 1 |
-| 3 | Page perception + physics: the pet lives on a real page | 🔨 In progress — perception slice merged as [task 04](./tasks/04-page-perception/); climbing is [task 06](./tasks/06-climbing/) |
-| 4 | Behaviour brain: the pet decides what to do | 🔨 In progress — [task 05](./tasks/05-behaviour-brain/) |
+| 1 | The puppet itself: engine + Studio console | ✅ Done — engine, Studio and the bookmark pet's full action set are in; the pet's final art direction is still open (code-drawn art is a placeholder) |
+| 2 | Pet-pack standard + build tooling | ✅ Done — format, validator and packer in daily use since [task 02](./tasks/02-remove-shadow/) |
+| 3 | Page perception + physics: the pet lives on a real page | ✅ Done — perception and platforms in [task 04](./tasks/04-page-perception/), element-side climbing in [task 06](./tasks/06-climbing/) |
+| 4 | Behaviour brain: the pet decides what to do | ✅ Done — [task 05](./tasks/05-behaviour-brain/): the pet lives autonomously on the home page |
 | 5 | Integrations: script tag, npm, framework adapters, extension, WordPress | ⬜ Not started |
 | 6 | Creative Workshop: make, exhibit and share pets | ⬜ Not started |
-| 7 | The three-page public site | ⬜ Not started |
+| 7 | The three-page public site | 🔨 In progress — the home page is in ([task 03](./tasks/03-site-home/)) and doubles as the step-3/4 testbed; workshop and owner pages follow steps 6–7 |
 | 8 | Release | ⬜ Not started |
 
 ## Quick start

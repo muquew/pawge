@@ -29,15 +29,16 @@ function isEditableElement(el) {
 }
 
 export class BehaviourBrain {
-  constructor({ perception, walker, pet, onStateChange = null }) {
+  constructor({ perception, walker, pet, onStateChange = null, autonomy = true }) {
     this.perception = perception;
     this.walker = walker;
     this.pet = pet;
     this.onStateChange = onStateChange;
 
     this.enabled = true;
+    this.autonomy = Boolean(autonomy);
     this.state = 'ground_idle'; // 'paused' | 'ground_idle' | 'ground_walk' | 'visiting_jump' | 'visiting_climb' | 'platform_stay' | 'leaving_plat' | 'going_to_sleep' | 'sleeping' | 'yielding_form'
-    this.stateDetail = '地面小憩';
+    this.stateDetail = this.autonomy ? '地面小憩' : '静候陪伴';
 
     // 隐形内在节律 [0, 1]（绝不外显数值）
     this._energy = 0.74;
@@ -111,6 +112,10 @@ export class BehaviourBrain {
   }
 
   _isFormActive() {
+    if (isEditableElement(document.activeElement)) {
+      this._focusedInput = document.activeElement;
+      return true;
+    }
     if (this._focusedInput && this._focusedInput.isConnected && document.activeElement === this._focusedInput) {
       return true;
     }
@@ -359,7 +364,9 @@ export class BehaviourBrain {
     // 3. 若处于暂停 / 手动命令冷却期内，等待恢复
     if (this.state === 'paused') {
       if (this._elapsed >= this._cooldownUntil) {
-        if (this.walker.mode === 'platform') {
+        if (!this.autonomy) {
+          this._setState('ground_idle', '静候陪伴', 0);
+        } else if (this.walker.mode === 'platform') {
           this._enterPlatformStay();
         } else {
           this._enterGroundIdle(randRange(3.2, 5.2));
@@ -368,20 +375,25 @@ export class BehaviourBrain {
       return;
     }
 
-    // 4. 用户正在表单内输入 -> 持续保持不打扰避让态
+    // 4. 用户正在表单内输入 -> 持续保持不打扰避让态（纪律项：不随 autonomy 关闭）
     if (this._isFormActive()) {
       if (this.state !== 'yielding_form') {
         this._onFormFocused();
       }
       return;
     } else if (this.state === 'yielding_form') {
-      if (this.walker.mode === 'platform') {
+      if (!this.autonomy) {
+        this._setState('ground_idle', '静候陪伴', 0);
+      } else if (this.walker.mode === 'platform') {
         this._enterPlatformStay();
       } else {
         this._enterGroundIdle(randRange(2.5, 4.5));
       }
       return;
     }
+
+    // 若站长显式关闭自主行为，仅保留上述表单避让与拖拽让位，不主动探索/散步/睡觉
+    if (!this.autonomy) return;
 
     // 5. 若刚完成平台跳跃或攀爬到达，衔接进 platform_stay
     if (this.state === 'visiting_jump' || this.state === 'visiting_climb') {

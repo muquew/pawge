@@ -1,0 +1,8 @@
+{
+  "name": "@pawge/cdn",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "FSL-1.1-ALv2",
+  "description": "Pawge public single-file entry and script-tag auto-mount runtime."
+}

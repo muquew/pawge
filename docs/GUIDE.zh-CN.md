@@ -12,7 +12,7 @@
 
 ```html
 <script
-  src="https://unpkg.com/pawge/dist/pawge.min.js"
+  src="https://unpkg.com/@pawge/pawge/dist/pawge.min.js"
   data-pawge-pet="bookmark"
   data-pawge-spawn="bottom-right"
   data-pawge-autonomy="true"
@@ -42,11 +42,11 @@
 
 ## 2. 编程接口：`Pawge.mount(options)`
 
-CDN 全局 `window.Pawge.mount(options)` 与 npm 包 `import { mount } from 'pawge'` 共用完全一致的参数契约与返回值。
+CDN 全局 `window.Pawge.mount(options)` 与 npm 包 `import { mount } from '@pawge/pawge'` 共用完全一致的参数契约与返回值。
 
 ```js
-import { mount } from 'pawge';
-import bookmark from 'pawge/pets/bookmark';
+import { mount } from '@pawge/pawge';
+import bookmark from '@pawge/pawge/pets/bookmark';
 
 const handle = mount({
   pet: bookmark,
@@ -65,7 +65,7 @@ await handle.ready;
 
 | 参数 | 必填 | 类型 | 默认值 | 说明 |
 |---|---|---|---|---|
-| `pet` | 是 | `PetPack \| string` | — | 已解析的宠物包对象（如 `pawge/pets/bookmark`），或宠物包 URL / 短 ID 字符串。 |
+| `pet` | 是 | `PetPack \| string` | — | 已解析的宠物包对象（如 `@pawge/pawge/pets/bookmark`），或宠物包 URL / 短 ID 字符串。 |
 | `autonomy` | 否 | `boolean` | `true` | 是否开启自主漫游与作息动作；即使设为 `false`，隐私捂眼（`cover_eyes`）与拖拽交互依然生效。 |
 | `spawn` | 否 | `'bottom-right' \| 'bottom-left' \| 'bottom-center' \| 'left' \| 'center' \| { side?, x?, y?, facing? }` | `'bottom-right'` | 出生预设字符串，或精确对象配置（`side?: 'left' \| 'center' \| 'right'`、视口偏移 `x`/`y`、初始朝向 `facing?: -1 \| 1`）。 |
 | `container` | 否 | `HTMLElement \| null` | `document.body` | 舞台 `.pawge-pet-stage` 挂载的宿主元素（舞台默认使用视口固定定位）。 |
@@ -150,18 +150,18 @@ handle.destroy();
 | 导入路径 | 格式 | 内容 |
 |---|---|---|
 | `pawge` | ESM / CJS | 完整运行时（`mount`、`getInstances`、`destroyAll`、木偶引擎、感知、行走器、大脑）。 |
-| `pawge/pets/bookmark` | ESM / CJS | 默认书签精灵宠物包解析后对象（可零网络直接传入 `pet`）。 |
-| `pawge/pets/bookmark.petpack.json` | JSON | 标准 `.petpack.json` 原始文件。 |
+| `@pawge/pawge/pets/bookmark` | ESM / CJS | 默认书签精灵宠物包解析后对象（可零网络直接传入 `pet`）。 |
+| `@pawge/pawge/pets/bookmark.petpack.json` | JSON | 标准 `.petpack.json` 原始文件。 |
 | `pawge/dist/pawge.min.js` | 浏览器脚本 | 压缩单文件零依赖运行时。 |
 
 ### 官方框架适配（均原生兼容 SSR）
 
 React (`@pawge/react`)、Vue 3 (`@pawge/vue`)、Svelte (`@pawge/svelte`)、Angular (`@pawge/angular`) 均在客户端生命周期安全调用 `mount(options)`，支持完全相同的属性表（`pet`、`autonomy`、`spawn`、`container`、`size`、`onStateChange`）：
 
-- **React：** `npm install pawge @pawge/react` -> `<PawgePet pet={bookmark} spawn="bottom-right" />`
-- **Vue 3：** `npm install pawge @pawge/vue` -> `<PawgePet :pet="bookmark" spawn="bottom-right" />`
-- **Svelte：** `npm install pawge @pawge/svelte` -> `<PawgePet pet={bookmark} spawn="bottom-right" />`
-- **Angular（Standalone）：** `npm install pawge @pawge/angular` -> `<pawge-pet [pet]="pet" spawn="bottom-right" />`
+- **React：** `npm install @pawge/pawge @pawge/react` -> `<PawgePet pet={bookmark} spawn="bottom-right" />`
+- **Vue 3：** `npm install @pawge/pawge @pawge/vue` -> `<PawgePet :pet="bookmark" spawn="bottom-right" />`
+- **Svelte：** `npm install @pawge/pawge @pawge/svelte` -> `<PawgePet pet={bookmark} spawn="bottom-right" />`
+- **Angular（Standalone）：** `npm install @pawge/pawge @pawge/angular` -> `<pawge-pet [pet]="pet" spawn="bottom-right" />`
 - **WordPress：** 详见 [`packages/adapters/wordpress/README.md`](../packages/adapters/wordpress/README.md)。本地内置产物、零外部请求，后台「设置 -> Pawge」开箱配置。
 
 ---
@@ -185,7 +185,7 @@ React (`@pawge/react`)、Vue 3 (`@pawge/vue`)、Svelte (`@pawge/svelte`)、Angul
 
 ### 2. 宠物包报 HTTP 404 或 CORS 跨域失败
 - **短 ID 路径不匹配：** `data-pawge-pet="bookmark"` 会在 `pawge.min.js` 同级目录下拼接 `packs/bookmark.petpack.json`。若你将 `pawge.min.js` 单独拷贝到别处而未带 `packs/` 目录，请改为传入显式 URL（如 `data-pawge-pet="/static/bookmark.petpack.json"`）。
-- **跨域读取 JSON：** 运行时 `fetch()` 使用 `credentials: 'same-origin'`。跨域名托管 `.petpack.json` 时源站需返回正确的 `Access-Control-Allow-Origin` 响应头，或改用 npm 打包直接 `import bookmark from 'pawge/pets/bookmark'`。
+- **跨域读取 JSON：** 运行时 `fetch()` 使用 `credentials: 'same-origin'`。跨域名托管 `.petpack.json` 时源站需返回正确的 `Access-Control-Allow-Origin` 响应头，或改用 npm 打包直接 `import bookmark from '@pawge/pawge/pets/bookmark'`。
 
 ### 3. 宠物被顶栏遮挡或突然变半透明（`opacity: 0.28`）
 - **触发模态避让（`yielding_modal`）：** 当页面存在打开的 `<dialog open>`、`[aria-modal="true"]`、`[role="dialog"]` 或覆盖视口面积 `>= 65%` 的 `position: fixed` 元素时，Pawge 会自动降下舞台层级、设为 `opacity: 0.28` 并禁用 `pointer-events: none` 让出操作焦点。若某个全屏装饰背景误用了 `position: fixed`，给它加 `data-pawge-ignore` 即可排除。

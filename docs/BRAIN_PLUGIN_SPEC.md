@@ -150,7 +150,7 @@ type BrainDecisionIntent =
 When assembling the lower-level core runtime directly (via `pawge` exports or `createPageWorld` / `BehaviourBrain`), attach a synchronous `decisionProvider`:
 
 ```js
-import { BehaviourBrain } from 'pawge';
+import { BehaviourBrain } from '@pawge/pawge';
 
 const brain = new BehaviourBrain({
   perception,

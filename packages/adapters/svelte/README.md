@@ -5,7 +5,7 @@ Official Svelte adapter for [`pawge`](https://www.npmjs.com/package/pawge).
 ## Install
 
 ```bash
-npm install pawge @pawge/svelte
+npm install @pawge/pawge @pawge/svelte
 ```
 
 ## Usage
@@ -13,7 +13,7 @@ npm install pawge @pawge/svelte
 ```svelte
 <script lang="ts">
   import { PawgePet } from '@pawge/svelte';
-  import bookmark from 'pawge/pets/bookmark';
+  import bookmark from '@pawge/pawge/pets/bookmark';
 </script>
 
 <PawgePet pet={bookmark} spawn="bottom-right" />

@@ -29,18 +29,18 @@
 脚本标签，无需构建：
 
 ```html
-<script src="https://unpkg.com/pawge/dist/pawge.min.js" data-pawge-pet="bookmark" defer></script>
+<script src="https://unpkg.com/@pawge/pawge/dist/pawge.min.js" data-pawge-pet="bookmark" defer></script>
 ```
 
 npm，适用于打包项目：
 
 ```bash
-npm install pawge
+npm install @pawge/pawge
 ```
 
 ```js
-import { mount } from 'pawge';
-import bookmark from 'pawge/pets/bookmark';
+import { mount } from '@pawge/pawge';
+import bookmark from '@pawge/pawge/pets/bookmark';
 
 mount({ pet: bookmark });
 ```

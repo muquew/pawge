@@ -15,48 +15,48 @@
       html: `<span class="tok-tag">&lt;script</span> <span class="tok-attr">src</span>=<span class="tok-str">"/pawge.min.js"</span> <span class="tok-attr">data-pawge-pet</span>=<span class="tok-str">"bookmark"</span> <span class="tok-attr">defer</span><span class="tok-tag">&gt;&lt;/script&gt;</span>`,
     },
     npm: {
-      raw: `npm install pawge\n\nimport { mount } from 'pawge';\nimport bookmark from 'pawge/pets/bookmark';\n\nmount({ pet: bookmark, autonomy: true, spawn: 'bottom-right' });`,
+      raw: `npm install @pawge/pawge\n\nimport { mount } from '@pawge/pawge';\nimport bookmark from '@pawge/pawge/pets/bookmark';\n\nmount({ pet: bookmark, autonomy: true, spawn: 'bottom-right' });`,
       html:
-        `npm install pawge\n\n` +
+        `npm install @pawge/pawge\n\n` +
         `<span class="tok-kw">import</span> { mount } <span class="tok-kw">from</span> <span class="tok-str">'pawge'</span>;\n` +
-        `<span class="tok-kw">import</span> bookmark <span class="tok-kw">from</span> <span class="tok-str">'pawge/pets/bookmark'</span>;\n\n` +
+        `<span class="tok-kw">import</span> bookmark <span class="tok-kw">from</span> <span class="tok-str">'@pawge/pawge/pets/bookmark'</span>;\n\n` +
         `<span class="tok-fn">mount</span>({ pet: bookmark, autonomy: <span class="tok-kw">true</span>, spawn: <span class="tok-str">'bottom-right'</span> });`,
     },
     react: {
-      raw: `npm install pawge @pawge/react\n\nimport { PawgePet } from '@pawge/react';\nimport bookmark from 'pawge/pets/bookmark';\n\nexport function App() {\n  return <PawgePet pet={bookmark} autonomy spawn="bottom-right" />;\n}`,
+      raw: `npm install @pawge/pawge @pawge/react\n\nimport { PawgePet } from '@pawge/react';\nimport bookmark from '@pawge/pawge/pets/bookmark';\n\nexport function App() {\n  return <PawgePet pet={bookmark} autonomy spawn="bottom-right" />;\n}`,
       html:
-        `npm install pawge @pawge/react\n\n` +
+        `npm install @pawge/pawge @pawge/react\n\n` +
         `<span class="tok-kw">import</span> { PawgePet } <span class="tok-kw">from</span> <span class="tok-str">'@pawge/react'</span>;\n` +
-        `<span class="tok-kw">import</span> bookmark <span class="tok-kw">from</span> <span class="tok-str">'pawge/pets/bookmark'</span>;\n\n` +
+        `<span class="tok-kw">import</span> bookmark <span class="tok-kw">from</span> <span class="tok-str">'@pawge/pawge/pets/bookmark'</span>;\n\n` +
         `<span class="tok-kw">export function</span> <span class="tok-fn">App</span>() {\n` +
         `  <span class="tok-kw">return</span> &lt;<span class="tok-tag">PawgePet</span> <span class="tok-attr">pet</span>={bookmark} <span class="tok-attr">autonomy</span> <span class="tok-attr">spawn</span>=<span class="tok-str">"bottom-right"</span> /&gt;;\n}`,
     },
     vue: {
-      raw: `npm install pawge @pawge/vue\n\n<script setup>\nimport { PawgePet } from '@pawge/vue';\nimport bookmark from 'pawge/pets/bookmark';\n</script>\n\n<template>\n  <PawgePet :pet="bookmark" spawn="bottom-right" />\n</template>`,
+      raw: `npm install @pawge/pawge @pawge/vue\n\n<script setup>\nimport { PawgePet } from '@pawge/vue';\nimport bookmark from '@pawge/pawge/pets/bookmark';\n</script>\n\n<template>\n  <PawgePet :pet="bookmark" spawn="bottom-right" />\n</template>`,
       html:
-        `npm install pawge @pawge/vue\n\n` +
+        `npm install @pawge/pawge @pawge/vue\n\n` +
         `<span class="tok-tag">&lt;script setup&gt;</span>\n` +
         `<span class="tok-kw">import</span> { PawgePet } <span class="tok-kw">from</span> <span class="tok-str">'@pawge/vue'</span>;\n` +
-        `<span class="tok-kw">import</span> bookmark <span class="tok-kw">from</span> <span class="tok-str">'pawge/pets/bookmark'</span>;\n` +
+        `<span class="tok-kw">import</span> bookmark <span class="tok-kw">from</span> <span class="tok-str">'@pawge/pawge/pets/bookmark'</span>;\n` +
         `<span class="tok-tag">&lt;/script&gt;</span>\n\n` +
         `<span class="tok-tag">&lt;template&gt;</span>\n` +
         `  &lt;<span class="tok-tag">PawgePet</span> <span class="tok-attr">:pet</span>=<span class="tok-str">"bookmark"</span> <span class="tok-attr">spawn</span>=<span class="tok-str">"bottom-right"</span> /&gt;\n` +
         `<span class="tok-tag">&lt;/template&gt;</span>`,
     },
     svelte: {
-      raw: `npm install pawge @pawge/svelte\n\n<script>\n  import { PawgePet } from '@pawge/svelte';\n  import bookmark from 'pawge/pets/bookmark';\n</script>\n\n<PawgePet pet={bookmark} spawn="bottom-right" />`,
+      raw: `npm install @pawge/pawge @pawge/svelte\n\n<script>\n  import { PawgePet } from '@pawge/svelte';\n  import bookmark from '@pawge/pawge/pets/bookmark';\n</script>\n\n<PawgePet pet={bookmark} spawn="bottom-right" />`,
       html:
-        `npm install pawge @pawge/svelte\n\n` +
+        `npm install @pawge/pawge @pawge/svelte\n\n` +
         `<span class="tok-tag">&lt;script&gt;</span>\n` +
         `  <span class="tok-kw">import</span> { PawgePet } <span class="tok-kw">from</span> <span class="tok-str">'@pawge/svelte'</span>;\n` +
-        `  <span class="tok-kw">import</span> bookmark <span class="tok-kw">from</span> <span class="tok-str">'pawge/pets/bookmark'</span>;\n` +
+        `  <span class="tok-kw">import</span> bookmark <span class="tok-kw">from</span> <span class="tok-str">'@pawge/pawge/pets/bookmark'</span>;\n` +
         `<span class="tok-tag">&lt;/script&gt;</span>\n\n` +
         `&lt;<span class="tok-tag">PawgePet</span> <span class="tok-attr">pet</span>={bookmark} <span class="tok-attr">spawn</span>=<span class="tok-str">"bottom-right"</span> /&gt;`,
     },
     angular: {
-      raw: `npm install pawge @pawge/angular\n\nimport { PawgePetComponent } from '@pawge/angular';\n\n@Component({\n  standalone: true,\n  imports: [PawgePetComponent],\n  template: '<pawge-pet [pet]="pet" spawn="bottom-right" />',\n})`,
+      raw: `npm install @pawge/pawge @pawge/angular\n\nimport { PawgePetComponent } from '@pawge/angular';\n\n@Component({\n  standalone: true,\n  imports: [PawgePetComponent],\n  template: '<pawge-pet [pet]="pet" spawn="bottom-right" />',\n})`,
       html:
-        `npm install pawge @pawge/angular\n\n` +
+        `npm install @pawge/pawge @pawge/angular\n\n` +
         `<span class="tok-kw">import</span> { PawgePetComponent } <span class="tok-kw">from</span> <span class="tok-str">'@pawge/angular'</span>;\n\n` +
         `@<span class="tok-fn">Component</span>({\n` +
         `  standalone: <span class="tok-kw">true</span>,\n` +

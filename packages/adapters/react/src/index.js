@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { mount } from 'pawge';
+import { mount } from '@pawge/pawge';
 
 /**
  * Pawge React 适配组件（薄生命周期桥接，无额外 DOM 外壳，SSR 安全）

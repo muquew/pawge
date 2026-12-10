@@ -12,7 +12,7 @@ Add `dist/pawge.min.js` (or CDN URL) with a non-empty `data-pawge-pet` attribute
 
 ```html
 <script
-  src="https://unpkg.com/pawge/dist/pawge.min.js"
+  src="https://unpkg.com/@pawge/pawge/dist/pawge.min.js"
   data-pawge-pet="bookmark"
   data-pawge-spawn="bottom-right"
   data-pawge-autonomy="true"
@@ -42,11 +42,11 @@ Short `data-*` aliases are also accepted; canonical `data-pawge-*` takes precede
 
 ## 2. Programmatic API: `Pawge.mount(options)`
 
-Works identically via `window.Pawge.mount(options)` (CDN / single-file script) and `import { mount } from 'pawge'` (npm ESM/CJS).
+Works identically via `window.Pawge.mount(options)` (CDN / single-file script) and `import { mount } from '@pawge/pawge'` (npm ESM/CJS).
 
 ```js
-import { mount } from 'pawge';
-import bookmark from 'pawge/pets/bookmark';
+import { mount } from '@pawge/pawge';
+import bookmark from '@pawge/pawge/pets/bookmark';
 
 const handle = mount({
   pet: bookmark,
@@ -65,7 +65,7 @@ await handle.ready;
 
 | Option | Required | Type | Default | Description |
 |---|---|---|---|---|
-| `pet` | Yes | `PetPack \| string` | — | Parsed pet pack object (e.g. `pawge/pets/bookmark`) or URL / bare pack ID string. |
+| `pet` | Yes | `PetPack \| string` | — | Parsed pet pack object (e.g. `@pawge/pawge/pets/bookmark`) or URL / bare pack ID string. |
 | `autonomy` | No | `boolean` | `true` | Enables `BehaviourBrain` autonomy and idle roaming. Privacy yielding (`cover_eyes`) and drag handling remain active even when `false`. |
 | `spawn` | No | `'bottom-right' \| 'bottom-left' \| 'bottom-center' \| 'left' \| 'center' \| { side?, x?, y?, facing? }` | `'bottom-right'` | Starting position along the ground line, or an object with `side?: 'left' \| 'center' \| 'right'`, numeric viewport offsets `x` / `y`, and `facing?: -1 \| 1`. |
 | `container` | No | `HTMLElement \| null` | `document.body` | Host element where `.pawge-pet-stage` is appended (stage still positions in fixed viewport coordinates unless overridden). |
@@ -150,18 +150,18 @@ Lower-level constructors also exported on `Pawge` / `pawge` (see [`packages/pawg
 | Import Path | Format | Contents |
 |---|---|---|
 | `pawge` | ESM / CJS | Full runtime (`mount`, `getInstances`, `destroyAll`, puppet engine, perception, walker, brain). |
-| `pawge/pets/bookmark` | ESM / CJS | Parsed JSON object for the starter Bookmark Sprite pet pack. |
-| `pawge/pets/bookmark.petpack.json` | JSON | Standard `.petpack.json` asset for custom bundlers/static serving. |
+| `@pawge/pawge/pets/bookmark` | ESM / CJS | Parsed JSON object for the starter Bookmark Sprite pet pack. |
+| `@pawge/pawge/pets/bookmark.petpack.json` | JSON | Standard `.petpack.json` asset for custom bundlers/static serving. |
 | `pawge/dist/pawge.min.js` | Browser script | Minified zero-dependency single-file browser runtime. |
 
 ### Official Adapters (All SSR Safe)
 
 The React (`@pawge/react`), Vue 3 (`@pawge/vue`), Svelte (`@pawge/svelte`), and Angular (`@pawge/angular`) adapters wrap `mount(options)` cleanly inside client lifecycle hooks (`useEffect`, `onMounted`, `onMount`, `ngOnInit`/`ngOnChanges`/`ngOnDestroy`) and accept the exact same `PawgeMountOptions` (`pet`, `autonomy`, `spawn`, `container`, `size`, `onStateChange`):
 
-- **React:** `npm install pawge @pawge/react` -> `<PawgePet pet={bookmark} spawn="bottom-right" />`
-- **Vue 3:** `npm install pawge @pawge/vue` -> `<PawgePet :pet="bookmark" spawn="bottom-right" />`
-- **Svelte:** `npm install pawge @pawge/svelte` -> `<PawgePet pet={bookmark} spawn="bottom-right" />`
-- **Angular (Standalone):** `npm install pawge @pawge/angular` -> `<pawge-pet [pet]="pet" spawn="bottom-right" />`
+- **React:** `npm install @pawge/pawge @pawge/react` -> `<PawgePet pet={bookmark} spawn="bottom-right" />`
+- **Vue 3:** `npm install @pawge/pawge @pawge/vue` -> `<PawgePet :pet="bookmark" spawn="bottom-right" />`
+- **Svelte:** `npm install @pawge/pawge @pawge/svelte` -> `<PawgePet pet={bookmark} spawn="bottom-right" />`
+- **Angular (Standalone):** `npm install @pawge/pawge @pawge/angular` -> `<pawge-pet [pet]="pet" spawn="bottom-right" />`
 - **WordPress:** See [`packages/adapters/wordpress/README.md`](../packages/adapters/wordpress/README.md). Zero external requests; configured under `Settings -> Pawge`.
 
 ---
@@ -185,7 +185,7 @@ Pawge inspects semantic page structure purely in the browser without external re
 
 ### 2. Pet Pack Returns HTTP 404 or CORS Failure
 - **Bare ID path mismatch:** `data-pawge-pet="bookmark"` looks up `packs/bookmark.petpack.json` relative to the directory serving `pawge.min.js`. If your server hosts `pawge.min.js` alone without the `packs/` folder, pass the explicit URL (e.g. `data-pawge-pet="/assets/bookmark.petpack.json"`).
-- **Cross-origin JSON fetch:** `fetch()` uses `credentials: 'same-origin'`. Hosting `.petpack.json` on another domain requires `Access-Control-Allow-Origin` headers on that server — or import the pack object directly via npm (`import bookmark from 'pawge/pets/bookmark'`).
+- **Cross-origin JSON fetch:** `fetch()` uses `credentials: 'same-origin'`. Hosting `.petpack.json` on another domain requires `Access-Control-Allow-Origin` headers on that server — or import the pack object directly via npm (`import bookmark from '@pawge/pawge/pets/bookmark'`).
 
 ### 3. Pet Is Covered Behind Headers or Faded at 28% Opacity
 - **Modal overlay detection (`yielding_modal`):** When an open `<dialog open>`, `[aria-modal="true"]`, `[role="dialog"]`, or any fixed-position element covering `>= 65%` of the viewport is present, Pawge intentionally yields behind it (`opacity: 0.28`, `pointer-events: none`, stage `z-index` lowered below the overlay). If a non-modal decorative background wrapper is `position: fixed` and full-viewport, add `data-pawge-ignore` to that wrapper so Pawge ignores it as a backdrop.

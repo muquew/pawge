@@ -5,14 +5,14 @@ Official React adapter for [`pawge`](https://www.npmjs.com/package/pawge).
 ## Install
 
 ```bash
-npm install pawge @pawge/react
+npm install @pawge/pawge @pawge/react
 ```
 
 ## Usage
 
 ```tsx
 import { PawgePet } from '@pawge/react';
-import bookmark from 'pawge/pets/bookmark';
+import bookmark from '@pawge/pawge/pets/bookmark';
 
 export function App() {
   return <PawgePet pet={bookmark} autonomy spawn="bottom-right" />;

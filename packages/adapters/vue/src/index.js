@@ -1,5 +1,5 @@
 import { defineComponent, onMounted, onBeforeUnmount, watch } from 'vue';
-import { mount } from 'pawge';
+import { mount } from '@pawge/pawge';
 
 /**
  * Pawge Vue 3 适配组件（薄生命周期桥接，无额外 DOM 外壳，SSR/Nuxt 安全）

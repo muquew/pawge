@@ -1,4 +1,4 @@
-import { mount } from 'pawge';
+import { mount } from '@pawge/pawge';
 
 /**
  * Svelte 无打包器 Node SSR 导入兜底入口（确保无 DOM 环境直接 import 不抛错）

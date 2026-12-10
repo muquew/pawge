@@ -7,7 +7,7 @@ import {
   ɵɵNgOnChangesFeature,
   ɵsetClassMetadata,
 } from '@angular/core';
-import { mount } from 'pawge';
+import { mount } from '@pawge/pawge';
 
 function readPlatformId() {
   try {

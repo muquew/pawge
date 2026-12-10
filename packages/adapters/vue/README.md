@@ -5,7 +5,7 @@ Official Vue 3 adapter for [`pawge`](https://www.npmjs.com/package/pawge).
 ## Install
 
 ```bash
-npm install pawge @pawge/vue
+npm install @pawge/pawge @pawge/vue
 ```
 
 ## Usage
@@ -13,7 +13,7 @@ npm install pawge @pawge/vue
 ```vue
 <script setup lang="ts">
 import { PawgePet } from '@pawge/vue';
-import bookmark from 'pawge/pets/bookmark';
+import bookmark from '@pawge/pawge/pets/bookmark';
 </script>
 
 <template>

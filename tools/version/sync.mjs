@@ -97,15 +97,15 @@ for (const rel of PACKAGE_JSON_TARGETS) {
 
   if (PEER_PAWGE_TARGETS.includes(rel)) {
     totalChecks += 1;
-    const actualPeer = pkg.peerDependencies?.pawge;
+    const actualPeer = pkg.peerDependencies?.['@pawge/pawge'];
     if (actualPeer !== peerRange) {
       if (isCheck) {
-        drifts.push({ rel, field: '.peerDependencies.pawge', expected: peerRange, actual: actualPeer });
+        drifts.push({ rel, field: '.peerDependencies['@pawge/pawge']', expected: peerRange, actual: actualPeer });
       } else {
         pkg.peerDependencies = pkg.peerDependencies || {};
-        pkg.peerDependencies.pawge = peerRange;
+        pkg.peerDependencies['@pawge/pawge'] = peerRange;
         modified = true;
-        synced.push(`${rel} (.peerDependencies.pawge -> ${peerRange})`);
+        synced.push(`${rel} (.peerDependencies['@pawge/pawge'] -> ${peerRange})`);
       }
     }
   }

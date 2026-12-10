@@ -5,7 +5,7 @@ A general-purpose, page-aware web pet component library — one script tag or on
 ## Install
 
 ```bash
-npm install pawge
+npm install @pawge/pawge
 ```
 
 ## Usage (Unified `mount(options)` Interface)
@@ -13,8 +13,8 @@ npm install pawge
 ### ESM
 
 ```js
-import { mount } from 'pawge';
-import bookmark from 'pawge/pets/bookmark';
+import { mount } from '@pawge/pawge';
+import bookmark from '@pawge/pawge/pets/bookmark';
 
 const handle = mount({
   pet: bookmark,
@@ -26,8 +26,8 @@ const handle = mount({
 ### CommonJS
 
 ```js
-const { mount } = require('pawge');
-const bookmark = require('pawge/pets/bookmark');
+const { mount } = require('@pawge/pawge');
+const bookmark = require('@pawge/pawge/pets/bookmark');
 
 const handle = mount({ pet: bookmark });
 ```
@@ -35,7 +35,7 @@ const handle = mount({ pet: bookmark });
 ### Script Tag (CDN / Zero-Build)
 
 ```html
-<script src="https://unpkg.com/pawge/dist/pawge.min.js" data-pawge-pet="https://unpkg.com/pawge/dist/packs/bookmark.petpack.json" defer></script>
+<script src="https://unpkg.com/@pawge/pawge/dist/pawge.min.js" data-pawge-pet="https://unpkg.com/@pawge/pawge/dist/packs/bookmark.petpack.json" defer></script>
 ```
 
 Or programmatically via `window.Pawge.mount(options)` — the exact same options and handle contract as npm ESM/CJS.

@@ -5,7 +5,7 @@ Official Angular adapter for [`pawge`](https://www.npmjs.com/package/pawge).
 ## Install
 
 ```bash
-npm install pawge @pawge/angular
+npm install @pawge/pawge @pawge/angular
 ```
 
 ## Usage
@@ -13,7 +13,7 @@ npm install pawge @pawge/angular
 ```ts
 import { Component } from '@angular/core';
 import { PawgePetComponent } from '@pawge/angular';
-import bookmark from 'pawge/pets/bookmark';
+import bookmark from '@pawge/pawge/pets/bookmark';
 
 @Component({
   selector: 'app-root',

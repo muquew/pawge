@@ -11,8 +11,6 @@
   "bar.statsTpl": "{p} ledges · {z} zones · {state}",
   "bar.visShow": "See its world",
   "bar.visHide": "Hide overlay",
-  "bar.hop": "Hop ledge",
-  "bar.ground": "Ground",
   "bar.loadErr": "Run npm run build in repo root first.",
   "slot.title": "Click to interact, or drag onto page elements",
   "state.platformStanding": "standing on {kind}",

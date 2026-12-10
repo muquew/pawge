@@ -11,8 +11,6 @@
   "bar.statsTpl": "{p} 台沿 · {z} 禁区 · {state}",
   "bar.visShow": "看它眼中的页面",
   "bar.visHide": "收起透视",
-  "bar.hop": "跳上台沿",
-  "bar.ground": "回地面",
   "bar.loadErr": "请先在根目录运行 npm run build",
   "slot.title": "点我互动，或拎起放到页面元素上",
   "state.platformStanding": "停在「{kind}」",

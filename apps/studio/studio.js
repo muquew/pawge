@@ -268,7 +268,14 @@
 
   /* ==================== 1. 动作层 ==================== */
   const BASIC_POSE_KEYS = new Set(['stand', 'sit', 'sleep', 'drag']);
-  const INTERNAL_TRANSITION_KEYS = new Set(['sleep_enter', 'sleep_wake', 'fall', 'land']);
+  const INTERNAL_TRANSITION_KEYS = new Set([
+    'sleep_enter', 'sleep_wake',
+    'groom_enter', 'groom_exit',
+    'eat_enter', 'eat_exit',
+    'bounce_enter', 'bounce_exit',
+    'pounce_enter', 'pounce_exit',
+    'fall', 'land',
+  ]);
   const CUSTOM_POSE_LABELS = { jump: '跳一下' };
 
   let posX = 0;
@@ -298,7 +305,60 @@
     syncAllButtons();
   }
 
+  const ALIVE_PREVIEW_POSES = new Set(['groom', 'eat', 'bounce', 'pounce']);
+  let activePreviewTask = null;
+  let pounceTransfer = null;
+
+  function clearAlivePreview() {
+    activePreviewTask = null;
+    pounceTransfer = null;
+  }
+
+  function startAlivePreview(poseKey) {
+    const exprSet = new Set(pet.getRegisteredExpressions().map((e) => e.name));
+    const pickExpr = (...candidates) => candidates.find((c) => exprSet.has(c)) || 'neutral';
+    let startExpr = 'neutral';
+    let exitAfter = null;
+    let exitExpr = null;
+
+    if (poseKey === 'groom') {
+      startExpr = pickExpr('shy');
+      exitAfter = 2.8;
+    } else if (poseKey === 'eat') {
+      startExpr = pickExpr('content', 'happy');
+      exitAfter = 2.6;
+    } else if (poseKey === 'bounce') {
+      startExpr = pickExpr('happy');
+      exitAfter = 2.3;
+    } else if (poseKey === 'pounce') {
+      startExpr = pickExpr('surprised');
+      exitExpr = pickExpr('happy');
+    }
+
+    posY = 0;
+    updateSlotPos();
+    walkSpeedSlider.value = '0';
+    document.getElementById('walkSpeedVal').textContent = '0';
+    pet.setSpeed(0).setExpression(startExpr).setPose(poseKey);
+    activePreviewTask = {
+      poseKey,
+      elapsed: 0,
+      hasEnteredTarget: false,
+      exitAfter,
+      exitRequested: false,
+      exitExpr,
+      exitExprApplied: false,
+    };
+    pounceTransfer = poseKey === 'pounce'
+      ? { facing: pet.inputs.facing < 0 ? -1 : 1, exitElapsed: 0, appliedShift: 0, totalShift: 44 }
+      : null;
+    appendLog('Scene', '活气三段预览', poseKey);
+    syncAllButtons();
+  }
+
   function triggerPoseAction(key) {
+    clearSceneTimers();
+    clearAlivePreview();
     isFalling = false;
     if (key === 'wake') {
       if (pet.inputs.pose === 'sleep' || pet.inputs.pose === 'sleep_enter') pet.setPose('stand');
@@ -309,6 +369,13 @@
       posY = -46;
       updateSlotPos();
       pet.setPose('drag');
+    } else if (ALIVE_PREVIEW_POSES.has(key)) {
+      if (posY < -12) {
+        startAirFall(0, 0, () => startAlivePreview(key));
+        return;
+      }
+      startAlivePreview(key);
+      return;
     } else {
       if (posY < -12) {
         startAirFall(0, 0, () => pet.setPose(key));
@@ -356,6 +423,7 @@
   const walkSpeedSlider = document.getElementById('walkSpeedSlider');
   walkSpeedSlider.oninput = (e) => {
     const v = Number(e.target.value);
+    if (v > 0) clearAlivePreview();
     pet.setSpeed(v);
     if (v > 0 && pet.inputs.pose !== 'stand') pet.setPose('stand');
     document.getElementById('walkSpeedVal').textContent = String(v);
@@ -412,6 +480,7 @@
       btn.dataset.expr = name;
       btn.textContent = label;
       btn.onclick = () => {
+        clearAlivePreview();
         pet.setExpression(name);
         syncAllButtons();
       };
@@ -553,6 +622,7 @@
   const companionChk = document.getElementById('companionChk');
   let companionTimer = 0;
   companionChk.onchange = () => {
+    clearAlivePreview();
     companionTimer = 0.2;
     appendLog('Scene', companionChk.checked ? 'companionOn' : 'companionOff', companionChk.checked ? '开启自主陪伴' : '关闭自主陪伴');
   };
@@ -664,6 +734,7 @@
       btn.innerHTML = `${s.title} <span>${s.tag}</span>`;
       btn.onclick = () => {
         clearSceneTimers();
+        clearAlivePreview();
         appendLog('Scene', '连招', s.title);
         s.run();
         syncAllButtons();
@@ -707,6 +778,8 @@
 
   let pointerDownZone = 'body';
   petSlot.addEventListener('pointerdown', (e) => {
+    clearSceneTimers();
+    clearAlivePreview();
     const rect = petSlot.getBoundingClientRect();
     pointerDownZone = (e.clientY - rect.top) / rect.height < 0.54 ? 'head' : 'body';
     isDragging = true;
@@ -748,6 +821,7 @@
   /* ==================== 重置 & 快捷键 ==================== */
   function resetAll() {
     clearSceneTimers();
+    clearAlivePreview();
     isFalling = false;
     fallVx = 0;
     fallVy = 0;
@@ -821,6 +895,10 @@
       const isActive =
         (k === 'sleep' && (curPose === 'sleep' || curPose === 'sleep_enter')) ||
         (k === 'wake' && curPose === 'sleep_wake') ||
+        (k === 'groom' && curPose.startsWith('groom')) ||
+        (k === 'eat' && curPose.startsWith('eat')) ||
+        (k === 'bounce' && curPose.startsWith('bounce')) ||
+        (k === 'pounce' && curPose.startsWith('pounce')) ||
         k === curPose;
       el.classList.toggle('active', isActive);
     });
@@ -835,6 +913,8 @@
     mouse: '空闲跟随鼠标',
   };
 
+  let lastUiPose = '';
+  let lastUiExpr = '';
   let lastTs = performance.now();
   function uiLoop(now) {
     const realDt = Math.min((now - lastTs) / 1000, 0.05);
@@ -896,7 +976,83 @@
       updateSlotPos();
     }
 
+    if (activePreviewTask) {
+      const curPose = pet.inputs.pose;
+      const { poseKey } = activePreviewTask;
+      if (curPose.startsWith(poseKey)) {
+        if (!activePreviewTask.hasEnteredTarget) {
+          activePreviewTask.hasEnteredTarget = true;
+          activePreviewTask.elapsed = 0;
+        }
+        if (simDt > 0) {
+          activePreviewTask.elapsed += simDt;
+          if (
+            activePreviewTask.exitAfter != null &&
+            !activePreviewTask.exitRequested &&
+            activePreviewTask.elapsed >= activePreviewTask.exitAfter
+          ) {
+            activePreviewTask.exitRequested = true;
+            pet.setPose('stand');
+          }
+          if (
+            activePreviewTask.exitExpr &&
+            curPose === `${poseKey}_exit` &&
+            !activePreviewTask.exitExprApplied
+          ) {
+            activePreviewTask.exitExprApplied = true;
+            pet.setExpression(activePreviewTask.exitExpr);
+          }
+        }
+      } else if (activePreviewTask.hasEnteredTarget) {
+        if (curPose === 'stand') pet.setExpression('neutral');
+        activePreviewTask = null;
+      } else if (simDt > 0) {
+        activePreviewTask.elapsed += simDt;
+        if (activePreviewTask.elapsed > 1.5) activePreviewTask = null;
+      }
+    }
+
+    // 前扑收尾起立时同步将局部向前位移交接给舞台 posX，让宠物真正在新落点起身
+    if (pounceTransfer) {
+      const curPose = pet.inputs.pose;
+      if (curPose === 'pounce_exit') {
+        pounceTransfer.facing = pet.inputs.facing < 0 ? -1 : 1;
+        if (simDt > 0) pounceTransfer.exitElapsed += simDt;
+      } else if (curPose === 'stand' && pounceTransfer.exitElapsed > 0) {
+        pounceTransfer.exitElapsed = 1.38;
+      } else if (!curPose.startsWith('pounce')) {
+        pounceTransfer = null;
+      }
+
+      if (pounceTransfer && simDt > 0 && (curPose === 'pounce_exit' || curPose === 'stand')) {
+        const pExit = Math.min(1, pounceTransfer.exitElapsed / 1.38);
+        const returnPhase = Math.max(0, Math.min(1, (pExit - 0.72) / 0.28));
+        const easeBack = 1 - Math.pow(1 - returnPhase, 2);
+        const targetShift = pounceTransfer.totalShift * easeBack;
+        const blend = 1 - Math.exp(-11 * simDt);
+        const nextShift = pounceTransfer.appliedShift + (targetShift - pounceTransfer.appliedShift) * blend;
+        const deltaSvg = nextShift - pounceTransfer.appliedShift;
+        pounceTransfer.appliedShift = nextShift;
+
+        if (Math.abs(deltaSvg) > 1e-4) {
+          const vbW = currentPack?.viewBox?.width || 260;
+          const scale = (petSlot.clientWidth || 240) / vbW;
+          const maxRange = Math.max(70, arena.clientWidth / 2 - petSlot.clientWidth / 2 - 20);
+          posX = Math.max(-maxRange, Math.min(maxRange, posX + pounceTransfer.facing * deltaSvg * scale));
+          updateSlotPos();
+        }
+        if (returnPhase >= 1 && Math.abs(targetShift - nextShift) < 0.03) {
+          pounceTransfer = null;
+        }
+      }
+    }
+
     const t = pet.getTelemetry();
+    if (t.pose !== lastUiPose || t.expression !== lastUiExpr) {
+      lastUiPose = t.pose;
+      lastUiExpr = t.expression;
+      syncAllButtons();
+    }
     document.getElementById('tPose').textContent = t.pose;
     document.getElementById('tSpeed').textContent = String(Math.round(t.speed));
     document.getElementById('tFacing').textContent = t.facing > 0 ? '右' : '左';

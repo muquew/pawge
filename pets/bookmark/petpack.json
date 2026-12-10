@@ -306,11 +306,16 @@
     { "name": "shy", "label": "害羞", "eyeStyle": "closed_happy", "suppressEyes": true, "blush": 0.8, "mouth": "cat", "showBrow": false },
     { "name": "dizzy", "label": "晕眩", "eyeStyle": "dizzy", "suppressEyes": true, "blush": 0.2, "mouth": "wavy", "showBrow": false },
     { "name": "smug", "label": "得意", "eyeStyle": "open", "upperLid": 0.44, "lowerLid": 0.22, "lidFlat": true, "eyeScale": 1.0, "pupilScale": 0.94, "pupilOffsetX": 1.8, "blush": 0.32, "mouth": "smug", "showBrow": true, "asymBrow": true, "browY": -0.5, "browRot": 0 },
-    { "name": "thinking", "label": "思考", "eyeStyle": "open", "upperLid": 0.16, "lowerLid": 0.08, "eyeScale": 0.98, "pupilScale": 0.9, "pupilOffsetX": 2.6, "pupilOffsetY": -2.8, "blush": 0, "mouth": "thinking", "showBrow": true, "asymBrow": true, "browY": -1.2, "browRot": 0 }
+    { "name": "thinking", "label": "思考", "eyeStyle": "open", "upperLid": 0.16, "lowerLid": 0.08, "eyeScale": 0.98, "pupilScale": 0.9, "pupilOffsetX": 2.6, "pupilOffsetY": -2.8, "blush": 0, "mouth": "thinking", "showBrow": true, "asymBrow": true, "browY": -1.2, "browRot": 0 },
+    { "name": "content", "label": "满足", "eyeStyle": "open", "upperLid": 0, "lowerLid": 0.38, "eyeScale": 1.04, "pupilScale": 1.02, "blush": 0.42, "mouth": "happy", "showBrow": false }
   ],
   "supportedPoses": [
     "stand", "sit", "sleep_enter", "sleep", "sleep_wake", "drag",
     "jump", "fall", "land", "peek",
-    "read", "yawn_stretch", "look_around", "wave", "startle"
+    "read", "yawn_stretch", "look_around", "wave", "startle",
+    "groom_enter", "groom", "groom_exit",
+    "eat_enter", "eat", "eat_exit",
+    "bounce_enter", "bounce", "bounce_exit",
+    "pounce_enter", "pounce", "pounce_exit"
   ]
 }

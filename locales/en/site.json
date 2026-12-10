@@ -1,15 +1,12 @@
 {
   "site.meta.title": "Pawge — Tiny creatures for your webpage",
   "site.meta.desc": "Pure-offline SVG web pet component. Walks on headings, catches scroll gusts, covers eyes at passwords.",
-
   "nav.homeAria": "Pawge Home",
   "nav.top": "Overview",
   "nav.safety": "Privacy",
   "nav.studio": "Studio",
   "lang.switchAria": "Switch language",
-
   "hero.title": "Let a tiny creature\nlive in your webpage.",
-
   "bar.scanning": "Scanning…",
   "bar.statsTpl": "{p} ledges · {z} zones · {state}",
   "bar.visShow": "Show ledges",
@@ -17,19 +14,16 @@
   "bar.hop": "Hop ledge",
   "bar.ground": "Ground",
   "bar.loadErr": "Run npm run build in repo root first.",
-
   "slot.title": "Click to interact, or drag onto page elements",
-
-  "state.platformStanding": "on {kind}",
-  "state.climbCrest": "cresting {kind}",
-  "state.climbPause": "on edge",
-  "state.climbDown": "down {kind}",
-  "state.climbUp": "up {kind}",
-  "state.jump": "leaping",
+  "state.platformStanding": "standing on {kind}",
+  "state.climbCrest": "climbing onto {kind}",
+  "state.climbPause": "hanging on the edge",
+  "state.climbDown": "climbing down {kind}",
+  "state.climbUp": "climbing up {kind}",
+  "state.jump": "leaping to a ledge",
   "state.air": "falling",
-  "state.drag": "held",
+  "state.drag": "being carried",
   "state.ground": "patrolling",
-
   "kind.heading": "heading",
   "kind.quote": "quote",
   "kind.image": "image",
@@ -39,10 +33,8 @@
   "kind.nav": "nav",
   "kind.table": "table",
   "kind.platform": "ledge",
-
   "safety.title": "Private info?\nWatch it look away.",
   "safety.quote": "“Pick it up and drop it here.”",
-
   "safety.labelSite": "Text field",
   "safety.placeholderSite": "Anything",
   "safety.labelPassword": "Password",
@@ -57,7 +49,6 @@
   "safety.statusBadCaptcha": "Sample code is P4W6",
   "safety.statusOk": "Verified locally",
   "safety.statusCleared": "Cleared",
-
   "adapters.tabScript": "Script",
   "adapters.tabNpm": "npm",
   "adapters.tabReact": "React",
@@ -65,10 +56,18 @@
   "adapters.tabSvelte": "Svelte",
   "adapters.tabAngular": "Angular",
   "adapters.tabWordPress": "WordPress",
-
   "copy.btn": "Copy",
   "copy.done": "Copied ✓",
   "copy.fallback": "Ctrl+C",
-
-  "footer.tagline": "FSL-1.1-ALv2 · Offline web pet"
+  "footer.tagline": "FSL-1.1-ALv2 · Offline web pet",
+  "nav.features": "Features",
+  "theme.toggleAria": "Toggle dark mode",
+  "features.title": "The page is its world",
+  "features.lead": "Headings, buttons, cards, and images are where it lives.",
+  "features.f1.title": "Page perception",
+  "features.f1.body": "It senses where page elements actually are, walks and climbs on them, and follows as you scroll.",
+  "features.f2.title": "Privacy, without disturbance",
+  "features.f2.body": "It turns away at password and payment fields and fades behind modals — never in the way.",
+  "features.f3.title": "Behaviour and expression",
+  "features.f3.body": "Thirty-plus poses, eleven expressions, a day–night rhythm, and drag-and-poke interaction."
 }

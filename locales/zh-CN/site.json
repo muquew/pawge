@@ -62,12 +62,12 @@
   "footer.tagline": "FSL-1.1-ALv2 · 离线网页宠物",
   "nav.features": "特性",
   "theme.toggleAria": "切换深浅色",
-  "features.title": "它把页面，\n当作自己的世界。",
-  "features.lead": "标题是山脊，按钮是台阶，图片是晒太阳的好地方。",
-  "features.f1.title": "住在页面元素上",
-  "features.f1.body": "感知页面元素的真实位置，在上面散步、攀爬；你滚动，它随行。",
-  "features.f2.title": "懂礼貌",
-  "features.f2.body": "密码框前转身捂眼，弹窗时退到背景。永远不挡你的正事。",
-  "features.f3.title": "是活的",
-  "features.f3.body": "三十多种动作、昼夜作息、还有记性。可以拎，可以戳。"
+  "features.title": "页面即世界",
+  "features.lead": "标题、按钮、卡片、图片，都是它活动的场所。",
+  "features.f1.title": "页面感知",
+  "features.f1.body": "感知页面元素的真实位置，在其上行走、攀爬，并随页面滚动跟随移动。",
+  "features.f2.title": "隐私与不打扰",
+  "features.f2.body": "在密码与支付输入前转身避让，弹窗时退至背景，始终不干扰页面使用。",
+  "features.f3.title": "行为与表情",
+  "features.f3.body": "三十余种动作、十一种表情与昼夜作息，支持拖拽与点击互动。"
 }

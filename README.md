@@ -44,10 +44,10 @@ All attributes, options, and troubleshooting: [Integration Guide](./docs/GUIDE.m
 
 ## Why Pawge
 
-- **Lives on your elements.** It senses headings, buttons, cards, and images, then walks and climbs on them. Scroll, and it follows.
-- **Has manners.** Covers its eyes at password and payment fields, steps aside for forms, fades behind modals.
-- **Actually alive.** Thirty-plus poses, eleven expressions, a day–night rhythm, and a memory. Pick it up, poke it.
-- **Offline, zero dependencies.** No accounts, no cloud, no telemetry.
+- **Page perception.** Senses headings, buttons, cards, and images, then walks and climbs on them; follows as the page scrolls.
+- **Privacy, without disturbance.** Turns away at password and payment fields, steps aside for forms, fades behind modals.
+- **Behaviour and expression.** Thirty-plus poses, eleven expressions, a day–night rhythm, and memory of where it has been.
+- **Offline, zero dependencies.** No accounts, no cloud services, no telemetry.
 
 ## Integrations
 

@@ -1,0 +1,62 @@
+{
+  "name": "pawge",
+  "version": "0.1.0",
+  "description": "Pawge — a general-purpose, page-aware web pet component library. One script tag or one npm import, and a pet lives on your page.",
+  "license": "FSL-1.1-ALv2",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./types/index.d.ts",
+  "unpkg": "./dist/pawge.min.js",
+  "jsdelivr": "./dist/pawge.min.js",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./types/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./types/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./pets/bookmark": {
+      "import": {
+        "types": "./types/bookmark.d.ts",
+        "default": "./dist/pets/bookmark.mjs"
+      },
+      "require": {
+        "types": "./types/bookmark.d.cts",
+        "default": "./dist/pets/bookmark.cjs"
+      }
+    },
+    "./pets/bookmark.petpack.json": "./dist/packs/bookmark.petpack.json",
+    "./packs/bookmark.petpack.json": "./dist/packs/bookmark.petpack.json",
+    "./dist/pawge.js": "./dist/pawge.js",
+    "./dist/pawge.min.js": "./dist/pawge.min.js",
+    "./dist/packs/bookmark.petpack.json": "./dist/packs/bookmark.petpack.json",
+    "./dist/packs/bookmark.petpack.js": "./dist/packs/bookmark.petpack.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/",
+    "types/",
+    "LICENSE",
+    "README.md"
+  ],
+  "keywords": [
+    "pawge",
+    "web-pet",
+    "mascot",
+    "svg",
+    "puppet",
+    "dom-physics"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/muquew/pawge.git"
+  },
+  "scripts": {
+    "prepack": "node ../../tools/build-npm.mjs"
+  }
+}

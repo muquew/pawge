@@ -9,55 +9,10 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { assemblePawgeBody, lightMinify } from './lib/pawge-bundle.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
-
-const puppetFiles = [
-  'packages/puppet/src/physics.js',
-  'packages/puppet/src/poses.js',
-  'packages/puppet/src/core.js',
-  'packages/puppet/src/renderer-svg.js',
-  'packages/puppet/src/index.js',
-];
-
-const coreFiles = [
-  'packages/core/src/perception.js',
-  'packages/core/src/walker.js',
-  'packages/core/src/brain.js',
-  'packages/core/src/overlay.js',
-  'packages/core/src/index.js',
-];
-
-const cdnFiles = [
-  'packages/cdn/src/index.js',
-];
-
-function stripModuleSyntax(code) {
-  return code
-    .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
-    .replace(/^\s*export\s+\{[^}]*\}\s+from\s+['"][^'"]+['"];?\s*$/gm, '')
-    .replace(/\bexport\s+(class|function|const|let|var)\s+/g, '$1 ');
-}
-
-function readChunks(files) {
-  return files
-    .map((rel) => {
-      const raw = fs.readFileSync(path.join(rootDir, rel), 'utf8');
-      return `// ===== ${rel} =====\n${stripModuleSyntax(raw).trim()}\n`;
-    })
-    .join('\n');
-}
-
-function lightMinify(src) {
-  return src
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .split('\n')
-    .filter((line) => !/^\s*\/\//.test(line))
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .join('\n');
-}
 
 const bundle = `/*!
  * Pawge Public Single-File Runtime (Puppet + Page Perception + Walker + BehaviourBrain + Auto-Mount)
@@ -65,50 +20,7 @@ const bundle = `/*!
 (function (global) {
   'use strict';
 
-  const PetPuppet = (function () {
-${readChunks(puppetFiles)}
-    return {
-      createPetPuppet,
-      PetPuppetEngine,
-      SvgPuppetRenderer,
-      SpringValue,
-      PhysicsChain,
-    };
-  })();
-
-  const PawgeCore = (function () {
-${readChunks(coreFiles)}
-    return {
-      PagePerception,
-      scanPage,
-      PageWalker,
-      BehaviourBrain,
-      PerceptionOverlay,
-      createPageWorld,
-    };
-  })();
-
-  const Pawge = (function () {
-    const { createPetPuppet, PetPuppetEngine, SvgPuppetRenderer, SpringValue, PhysicsChain } = PetPuppet;
-    const { createPageWorld, PagePerception, scanPage, PageWalker, BehaviourBrain, PerceptionOverlay } = PawgeCore;
-${readChunks(cdnFiles)}
-    return {
-      mount,
-      getInstances,
-      destroyAll,
-      createPetPuppet,
-      createPageWorld,
-      PetPuppetEngine,
-      SvgPuppetRenderer,
-      SpringValue,
-      PhysicsChain,
-      PagePerception,
-      scanPage,
-      PageWalker,
-      BehaviourBrain,
-      PerceptionOverlay,
-    };
-  })();
+${assemblePawgeBody(rootDir)}
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = Pawge;

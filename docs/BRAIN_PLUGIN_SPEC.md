@@ -1,34 +1,38 @@
-# 自主行为大脑与外置决策插件边界规范（Brain Plugin Interface）
+# Autonomous Behaviour Brain & Plugin Interface Specification
 
-> 与 [PET_PUPPET_SPEC.md](./PET_PUPPET_SPEC.md) 的「通用表演引擎 + 纯数据宠物包」解耦思想一致，本文档定义网页行为大脑（`BehaviourBrain`）的**决策输入（Input）/ 高层意图输出（Output）**标准边界，为后续接入可选外置 AI 大脑插件预留清晰接口。当前仓库仅运行纯本地规则大脑，不包含任何 AI 模型代码或外部运行时依赖。
+> **Language & Authority:** This English document is the authoritative specification for `BehaviourBrain` decision boundaries. A preserved Chinese edition is available at [BRAIN_PLUGIN_SPEC.zh-CN.md](./BRAIN_PLUGIN_SPEC.zh-CN.md). For puppet & pack contracts, see [PET_PUPPET_SPEC.md](./PET_PUPPET_SPEC.md).
+
+This specification defines the **Decision Context (Input) / High-Level Intent (Output)** contract exposed by `BehaviourBrain`, allowing optional external decision providers (such as future skill or AI plugins) to plug in safely without bypassing page discipline. The repository itself runs purely on a deterministic, zero-dependency local rule brain with **no bundled AI models or external runtime network calls**.
 
 ---
 
-## 1. 分层与硬纪律外置边界
+## 1. Architecture & Non-Bypassable Discipline Boundary
 
 ```text
-┌────────────────────────────────────────────────────────────────┐
-│                  硬性礼貌与安全纪律层（不可旁路）                  │
-│  · restrictedZones（密码 / 支付 / 验证码禁区）                   │
-│  · inputExclusions（普通输入避让区）                             │
-│  · 表单聚焦避让与隐私捂眼（cover_eyes） / 拖拽即刻让位           │
-│  · 绝不劫持滚动条（allowScroll: false）与越屏防丢失回收          │
-└───────────────────────────────▲────────────────────────────────┘
-                                │ 过滤并执行合规意图（applyDecisionIntent）
-┌───────────────────────────────┴────────────────────────────────┐
-│               行为决策器（内置规则大脑 / 可选 AI 插件）            │
-│   读取 getDecisionContext()  ──▶  返回单次高层意图 DecisionIntent  │
-└────────────────────────────────────────────────────────────────┘
++-----------------------------------------------------------------------+
+|              Hard Politeness & Safety Discipline Layer                |
+|  - restrictedZones (password / payment / captcha: never stand or hop) |
+|  - inputExclusions (general inputs: yield & keep outer wrappers clear)|
+|  - Active form yield + privacy posture (`cover_eyes`)                 |
+|  - Modal dialog yield (`yielding_modal`: drop z-index & pause)        |
+|  - Instant yield on pointer drag + reduced-motion calm settling       |
+|  - Never hijack page scrollbars (allowScroll: false) + offscreen cap  |
++-----------------------------------^-----------------------------------+
+                                    | Validates & executes (`applyDecisionIntent`)
++-----------------------------------+-----------------------------------+
+|         Decision Source (Built-In Rule Brain / Optional Provider)     |
+|   Reads `getDecisionContext()` -> returns `BrainDecisionIntent | null`|
++-----------------------------------------------------------------------+
 ```
 
-- **不可旁路原则**：无论由内置规则大脑还是外置 `decisionProvider` 产出意图，都会经过 `BehaviourBrain.applyDecisionIntent(intent)` 与页面物理层的双重校验；若页面当前处于表单聚焦、敏感输入保护或用户拖拽期间，外置意图会被自动忽略，立即执行规则避让或 `cover_eyes` 隐私礼貌。
-- **零外部依赖回退**：若未挂载 `decisionProvider`、插件抛出异常或返回不合规目标（如落点进入禁区或平台不可达），自动无缝回退到内置规则大脑继续漫游。
+- **Cannot be bypassed:** Every intent returned by a custom `decisionProvider` or passed manually to `brain.applyDecisionIntent(intent)` is validated by both `BehaviourBrain` and `PagePerception` / `PageWalker`. During form focus, sensitive field interaction, open modals (`yielding_modal`), `prefers-reduced-motion: reduce`, or active pointer drag, external intents are ignored and safety yielding takes immediate precedence.
+- **Deterministic fallback:** If no `decisionProvider` is supplied, if the provider throws or returns `null`, or if the chosen target lands inside a restricted/excluded box or unreachable element, `BehaviourBrain` seamlessly falls back to its built-in rule engine.
 
 ---
 
-## 2. 标准决策输入：`BrainDecisionContext`
+## 2. Decision Input: `BrainDecisionContext`
 
-通过 `brain.getDecisionContext()` 导出或直接传入 `decisionProvider(context)`：
+Obtained via `brain.getDecisionContext()` or passed synchronously to `decisionProvider(context)`:
 
 ```ts
 interface BrainDecisionContext {
@@ -44,8 +48,8 @@ interface BrainDecisionContext {
     };
     platforms: Array<{
       id: string;
-      kind: string;       // 'heading' | 'button' | 'image' | 'code' | 'quote' | 'card' | ...
-      kindLabel: string;  // 中文类别标签
+      kind: 'heading' | 'button' | 'image' | 'code' | 'quote' | 'card' | string;
+      kindLabel: string;
       docTop: number;
       rect: {
         left: number;
@@ -82,46 +86,46 @@ interface BrainDecisionContext {
     facing: 1 | -1;
     pose: string;
     expression: string;
-    energy: number;            // 内部作息活力值 [0, 1]
-    recentPlatforms: string[]; // 最近访问平台 ID 滑动窗口（最新在末尾）
-    recentActions: string[];   // 最近执行的动作名滑动窗口
+    energy: number;            // Circadian energy level in [0, 1]
+    recentPlatforms: string[]; // Sliding window of recent platform IDs (newest last)
+    recentActions: string[];   // Sliding window of recent pose/action keys
   };
 
   userActivity: {
-    idleSec: number;           // 距上次用户交互（点击/滚动/按键/移动）秒数
-    formActive: boolean;       // 当前是否有可编辑输入框处于聚焦态
-    formSensitive: boolean;    // 聚焦控件是否命中敏感隐私区域
+    idleSec: number;           // Seconds since last click / scroll / key / pointer move
+    formActive: boolean;       // Whether an editable field currently holds focus
+    formSensitive: boolean;    // Whether the focused field hits a restricted zone
     sensitiveKind: 'password' | 'payment' | 'captcha' | 'input' | null;
-    localHour: number;         // 当前本地小时 [0, 24)（支持测试覆盖）
+    localHour: number;         // Effective local hour in [0, 24) (supports overrides)
   };
 }
 ```
 
 ---
 
-## 3. 标准行为输出：`BrainDecisionIntent`
+## 3. Decision Output: `BrainDecisionIntent`
 
-决策器只需返回声明式高层行为意图（不直接操纵 DOM、坐标插值或物理骨骼）：
+Providers emit declarative high-level intents rather than manipulating DOM nodes, coordinates, or bones directly:
 
 ```ts
 type BrainDecisionIntent =
   | {
       type: 'walk_ground';
-      targetX: number;       // 期望地面落点（将自动钳制在安全可视地面且绕开禁区）
-      speed?: number;        // 行走速度 [20, 75]
+      targetX: number;       // Clamped into [minGroundX, maxGroundX]; checked against blocks & focused forms
+      speed?: number;        // Walk speed clamped to [20, 75]
       expression?: string;
       reason?: string;
     }
   | {
       type: 'walk_platform';
-      offsetX: number;       // 当前平台内目标偏移（自动钳制在 standMinOffset..standMaxOffset）
-      speed?: number;        // 行走速度 [18, 48]
+      offsetX: number;       // Relative platform offset clamped to [standMinOffset, standMaxOffset]
+      speed?: number;        // Walk speed clamped to [18, 48]
       expression?: string;
     }
   | {
       type: 'jump_platform';
-      platformId: string;    // 目标平台 ID（需存在于 perception.platforms 且通过安全检查）
-      preferClimb?: boolean; // 是否优先侧边攀爬上台
+      platformId: string;    // Must exist in perception.platforms and pass reach/safety checks
+      preferClimb?: boolean; // Prefer climbing along a valid side edge when reachable
       reason?: string;
     }
   | {
@@ -130,34 +134,40 @@ type BrainDecisionIntent =
     }
   | {
       type: 'idle_action';
-      pose: string;          // 需在 pet.poseRegistry 中已注册，如 'sit' | 'groom' | 'eat' | 'read' | 'peek' | 'look_around' | 'bounce' | 'pounce' | 'wave' | 'yawn_stretch'（支持地面与平台态）
+      pose: string;          // Registered pose name, e.g. 'sit' | 'groom' | 'eat' | 'read' | 'peek' | 'look_around' | 'bounce' | 'pounce' | 'wave' | 'yawn_stretch'
       expression?: string;
-      durationSec?: number;  // 持续时长 [1.5, 7]
+      durationSec?: number;  // Duration clamped to [1.5, 7] seconds
       reason?: string;
     };
 ```
 
-> 注：`sleep` 与 `cover_eyes` 等作息/隐私姿态由内置昼夜节律与外层硬纪律层统一调度与约束，外部决策插件返回 `sleep`/`drag` 等受控姿态时会被 `applyDecisionIntent` 自动拒绝。
+> **Note:** Controlled discipline and circadian poses such as `sleep`, `drag`, and `cover_eyes` are governed exclusively by the circadian schedule, pointer drag handlers, and privacy discipline layer. Intents attempting to invoke controlled poses directly are rejected by `applyDecisionIntent`.
 
 ---
 
-## 4. 轻量挂载示例（可选扩展方式）
+## 4. Custom `decisionProvider` Example
+
+When assembling the lower-level core runtime directly (via `pawge` exports or `createPageWorld` / `BehaviourBrain`), attach a synchronous `decisionProvider`:
 
 ```js
-import { BehaviourBrain } from '@pawge/core';
+import { BehaviourBrain } from 'pawge';
 
 const brain = new BehaviourBrain({
   perception,
   walker,
   pet,
-  // 可选：同步返回决策意图或返回 null 交由内置规则大脑决策
+  // Return an intent, or return null to delegate back to Pawge's built-in rule brain.
   decisionProvider(ctx) {
     if (ctx.userActivity.formActive || ctx.userActivity.idleSec > 120) return null;
     const unvisitedHeading = ctx.perception.platforms.find(
       (p) => p.inViewport && p.kind === 'heading' && p.recentVisits === 0
     );
     if (unvisitedHeading && ctx.pet.mode === 'ground') {
-      return { type: 'jump_platform', platformId: unvisitedHeading.id, reason: '浏览未去过的标题' };
+      return {
+        type: 'jump_platform',
+        platformId: unvisitedHeading.id,
+        reason: 'Inspect unread heading',
+      };
     }
     return null;
   },
@@ -166,10 +176,16 @@ const brain = new BehaviourBrain({
 
 ---
 
-## 5. 作息时钟与行为验证钩子说明
+## 5. Circadian Rhythm & Clock Override Hooks
 
-为便于复现白天与深夜节律行为而无需修改系统时钟，`BehaviourBrain` 提供轻量时间读取钩子（优先级从高到低）：
-1. `brain.setLocalHourOverride(hourOrNull)`：覆盖当前小时（如 `2` 代表凌晨 02:00，`null` 恢复实时系统时间）。
-2. `window.__PAWGE_LOCAL_HOUR__`：页面级调试小时覆盖值（例如设为 `23` 或 `2`）。
-3. 构造函数可选参数 `getLocalHour: () => number`。
-4. 默认回退至 `new Date().getHours()`。
+By default, `BehaviourBrain` adjusts activity around local time:
+- **Daytime (`06:00–23:00`):** Keeps the pet awake and roaming; only allows brief ambient naps (`8–12s`) after extended user inactivity (`DAYTIME_IDLE_FOR_NAP_SEC = 480`, 8 minutes).
+- **Night (`23:00–06:00`):** Drains energy faster and enters longer sleep cycles (`24–38s`).
+- **Offscreen Watchdog:** Exploratory excursions above/below the current viewport are bounded (`OFFSCREEN_WATCHDOG_SEC = 7.5s`) before returning cleanly into view.
+
+To test day/night behavior without altering the OS clock, `BehaviourBrain` resolves the current hour in this precedence order (highest to lowest):
+
+1. `brain.setLocalHourOverride(hourOrNull)` — instance override in `[0, 24)` (e.g. `2` for `02:00`; `null` restores normal resolution).
+2. `window.__PAWGE_LOCAL_HOUR__` — page-wide numeric override for automated checks or Studio toggles.
+3. `getLocalHour()` constructor callback — custom clock provider.
+4. `new Date().getHours()` — system local hour fallback.

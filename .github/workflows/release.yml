@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   release:
@@ -25,13 +26,11 @@ jobs:
           npm run version:check
           npm test
           node tools/ci/pack-smoke.mjs
-      - name: Publish to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Publish to npm (trusted publishing)
         run: |
           for dir in packages/pawge packages/adapters/react packages/adapters/vue packages/adapters/svelte packages/adapters/angular; do
             echo "Publishing $dir"
-            (cd "$dir" && npm publish --access public --ignore-scripts)
+            (cd "$dir" && npm publish --access public --ignore-scripts --provenance)
           done
       - name: Create GitHub Release
         env:

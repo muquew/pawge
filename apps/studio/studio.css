@@ -18,19 +18,95 @@
 html, body { height: 100%; margin: 0; }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   background: var(--bg);
   color: var(--ink);
   display: grid;
-  grid-template-columns: 1fr 430px;
-  gap: 14px;
-  padding: 14px;
+  grid-template-columns: minmax(0, 1fr) 430px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px 14px;
+  padding: 12px 14px 14px;
   overflow: hidden;
+}
+
+.studio-header {
+  grid-column: 1 / -1;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-shadow: 0 4px 14px rgba(56, 50, 47, 0.04);
+}
+
+.studio-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.studio-brand-mark {
+  display: block;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 6.5px;
+  box-shadow: 0 1px 4px rgba(60, 54, 51, 0.14);
+}
+
+.studio-brand-name {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.studio-brand-tag {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.studio-brand-sub {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  padding-left: 4px;
+}
+
+.studio-header-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.studio-nav-link {
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fffcf7;
+  transition: color 0.12s, border-color 0.12s;
+}
+
+.studio-nav-link:hover {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 @media (max-width: 1020px) {
   body {
     grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
     overflow: auto;
     height: auto;
   }
@@ -45,7 +121,7 @@ body {
   flex-direction: column;
   overflow: hidden;
   box-shadow: 0 8px 26px rgba(56, 50, 47, 0.06);
-  min-height: 540px;
+  min-height: 500px;
 }
 
 .stage-toolbar {

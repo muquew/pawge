@@ -18,6 +18,8 @@ const KIND_LABELS = {
   code: '代码块',
   quote: '引用',
   card: '卡片',
+  nav: '导航',
+  table: '表头',
 };
 
 const RESTRICT_LABELS = {
@@ -69,15 +71,16 @@ function getInputHints(el) {
 }
 
 function classifyInputKind(el) {
-  const type = (el.getAttribute('type') || '').toLowerCase();
+  const type = (el.type || el.getAttribute('type') || '').toLowerCase();
   if (type === 'hidden' || type === 'submit' || type === 'button' || type === 'reset') {
     return null;
   }
+  if (type === 'password') return 'password';
   const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
   const hints = getInputHints(el);
 
   if (ac.includes('cc-') || PAYMENT_RE.test(hints)) return 'payment';
-  if (type === 'password' || ac.includes('password') || PASSWORD_RE.test(hints)) return 'password';
+  if (ac.includes('password') || PASSWORD_RE.test(hints)) return 'password';
   if (CAPTCHA_RE.test(hints)) return 'captcha';
   return 'input';
 }
@@ -122,11 +125,34 @@ function detectBackdropDark(el) {
   return false;
 }
 
-function isPinnedStickyHeader(el, rect) {
+function isInsideFixedSidebar(el) {
+  const vw = window.innerWidth || 1280;
+  const vh = window.innerHeight || 820;
   let cur = el;
   while (cur && cur.nodeType === 1) {
     const s = window.getComputedStyle(cur);
-    if (s.position === 'fixed') return true;
+    if (s.position === 'fixed') {
+      const r = cur.getBoundingClientRect();
+      return r.width >= 90 && r.width <= 360 && r.height >= vh * 0.35 && (r.left <= 60 || r.right >= vw - 60);
+    }
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
+function isPinnedStickyHeader(el, rect) {
+  const vw = window.innerWidth || 1280;
+  const vh = window.innerHeight || 820;
+  let cur = el;
+  while (cur && cur.nodeType === 1) {
+    const s = window.getComputedStyle(cur);
+    if (s.position === 'fixed') {
+      const r = cur.getBoundingClientRect();
+      // 允许固定左侧/右侧栏导航内部成为可用台面，屏蔽固定顶栏/底栏/全屏层
+      const isSidebar = r.width >= 90 && r.width <= 360 && r.height >= vh * 0.35 && (r.left <= 60 || r.right >= vw - 60);
+      if (isSidebar) return false;
+      return true;
+    }
     if (s.position === 'sticky') {
       const topVal = parseFloat(s.top);
       if (!Number.isNaN(topVal) && topVal <= 24 && rect.top <= 48) return true;
@@ -169,11 +195,13 @@ export class PagePerception {
   constructor(options = {}) {
     this.root = options.root || document.body;
     this.minPlatformWidth = options.minPlatformWidth ?? 44;
-    this.minHeadroomY = options.minHeadroomY ?? 48;
+    this.minHeadroomY = options.minHeadroomY ?? 36;
+    this.maxPlatforms = options.maxPlatforms ?? 24;
 
     this.platforms = [];
     this.restrictedZones = [];
     this.inputExclusions = [];
+    this.modalState = { active: false, minZIndex: null, topLayer: false, blockerCount: 0 };
 
     this._elToPlatform = new WeakMap();
     this._nextId = 1;
@@ -422,14 +450,14 @@ export class PagePerception {
     const candidates = [];
     const seenEls = new Set();
 
-    const pushCandidate = (el, kind, vpRect) => {
+    const pushCandidate = (el, kind, vpRect, minW = this.minPlatformWidth, minH = 14) => {
       if (!el || seenEls.has(el)) return;
       if (this._shouldSkipSubtree(el)) return;
       const st = window.getComputedStyle(el);
       if (!isElementVisible(el, st)) return;
 
       const rawRect = vpRect || el.getBoundingClientRect();
-      if (rawRect.width < this.minPlatformWidth || rawRect.height < 14) return;
+      if (rawRect.width < minW || rawRect.height < minH) return;
       if (isPinnedStickyHeader(el, rawRect)) return;
 
       // 任意含有输入类后代或位于表单敏感容器内部的元素，一律不作平台
@@ -445,11 +473,11 @@ export class PagePerception {
         kind === 'heading' || kind === 'quote'
           ? getTightTextOrElementRect(el, rawRect, st)
           : rawRect;
-      if (finalVp.width < this.minPlatformWidth) return;
+      if (finalVp.width < minW) return;
 
       const docTop = finalVp.top + sy;
       if (docTop < this.minHeadroomY) return;
-      if (kind === 'card' && finalVp.width > vw * 0.9) return;
+      if (kind === 'card' && (finalVp.width > vw * 0.9 || finalVp.height > 460)) return;
 
       const docBox = {
         left: finalVp.left + sx,
@@ -477,6 +505,8 @@ export class PagePerception {
         el,
         kind,
         docBox,
+        vpRect: finalVp,
+        isFixed: isInsideFixedSidebar(el),
         isDark: detectBackdropDark(el),
       });
     };
@@ -488,7 +518,17 @@ export class PagePerception {
       pushCandidate(el, 'code');
     });
 
-    this.root.querySelectorAll('h1, h2, h3, h4').forEach((el) => pushCandidate(el, 'heading'));
+    this.root.querySelectorAll('thead, table tr:first-child').forEach((el) => {
+      if (el.tagName === 'TR' && el.closest('thead')) return;
+      if (el.tagName === 'TR' && !el.querySelector('th')) return;
+      pushCandidate(el, 'table', null, 64, 18);
+    });
+
+    this.root.querySelectorAll('h1, h2, h3, h4, [class*="page-title"], [class*="panel-title"]').forEach((el) => {
+      if (!/^H[1-4]$/.test(el.tagName) && el.closest('header, footer')) return;
+      pushCandidate(el, 'heading');
+    });
+
     this.root.querySelectorAll('blockquote').forEach((el) => pushCandidate(el, 'quote'));
     this.root.querySelectorAll('img, figure').forEach((el) => {
       if (el.tagName === 'FIGURE' && el.querySelector('img')) {
@@ -514,19 +554,25 @@ export class PagePerception {
       pushCandidate(el, 'button');
     });
 
-    this.root.querySelectorAll('article, [class*="card"], [class*="plate"], [class*="callout"]').forEach((el) => {
-      // 若卡片顶部几乎紧贴完整大图或代码块，让位给内部的 img / code 平台避免 14px 双描边打架
+    // 侧栏与常规导航项（跳过页眉、页脚与代码块选项卡，避免压碎主页回归）
+    this.root.querySelectorAll('nav a, aside a, [role="navigation"] a, [role="tab"], [role="menuitem"], [class*="nav-item"], [class*="menu-item"]').forEach((el) => {
+      if (el.closest('header, footer, [class*="code-box"], [class*="code-block"]')) return;
+      pushCandidate(el, 'nav', null, 52, 22);
+    });
+
+    this.root.querySelectorAll('article, [class*="card"], [class*="plate"], [class*="callout"], [class*="panel"], [class*="widget"], [class*="tile"]').forEach((el) => {
+      // 若卡片顶部几乎紧贴完整大图或代码块/表头，让位给内部更精准台沿
       const rect = el.getBoundingClientRect();
-      const topMedia = el.querySelector('img, pre, [class*="code-box"]');
+      const topMedia = el.querySelector('img, pre, [class*="code-box"], thead');
       if (topMedia) {
         const mr = topMedia.getBoundingClientRect();
         if (mr.width >= rect.width * 0.68 && mr.top - rect.top <= 24) return;
       }
-      pushCandidate(el, 'card', rect);
+      pushCandidate(el, 'card', rect, 56, 30);
     });
 
-    // 3. 去重几乎重合的顶部台沿（保留更精准的媒体/代码块/按钮）
-    const priority = { code: 6, image: 5, button: 4, quote: 3, heading: 2, card: 1 };
+    // 3. 去重几乎重合的顶部台沿（保留更精准的媒体/代码块/表头/按钮）
+    const priority = { code: 7, table: 6, image: 5, button: 4, quote: 3, heading: 3, nav: 2, card: 1 };
     candidates.sort((a, b) => (priority[b.kind] || 0) - (priority[a.kind] || 0));
 
     const kept = [];
@@ -539,11 +585,60 @@ export class PagePerception {
       if (!dup) kept.push(c);
     }
 
-    // 4. 产出稳定 ID 的平台数据列表（按文档自上而下、从左到右排序）
-    kept.sort((a, b) => (a.docBox.top !== b.docBox.top ? a.docBox.top - b.docBox.top : a.docBox.left - b.docBox.left));
+    // 4. 密集网格按质量 + 可见性 + 类别多样性择优限流（普通/文章/深色/官网零损直通）
+    const vh = window.innerHeight || 820;
+    let curated = kept;
+    if (kept.length > this.maxPlatforms) {
+      const buckets = new Map();
+      const cellCounts = new Map();
+      for (const c of kept) {
+        const vpTop = c.vpRect.top;
+        const inViewScore = vpTop >= 48 && vpTop <= vh - 20 ? 3.5 : vpTop > vh - 20 && vpTop <= vh + 520 ? 1.8 : 0.4;
+        const widthScore = c.docBox.width >= 90 && c.docBox.width <= 760 ? 2.0 : c.docBox.width >= 64 ? 1.1 : 0.5;
+        const heightScore = c.docBox.height >= 26 ? 1.0 : 0.4;
+        const kindScore = (priority[c.kind] || 1) * 0.25;
+        c._quality = inViewScore + widthScore + heightScore + kindScore;
+        if (!buckets.has(c.kind)) buckets.set(c.kind, []);
+        buckets.get(c.kind).push(c);
+      }
+      for (const list of buckets.values()) {
+        list.sort((a, b) => b._quality - a._quality);
+      }
+
+      const selected = [];
+      const selectedSet = new Set();
+      const kindOrder = Array.from(buckets.keys());
+      let progress = true;
+      while (selected.length < this.maxPlatforms && progress) {
+        progress = false;
+        for (const k of kindOrder) {
+          if (selected.length >= this.maxPlatforms) break;
+          const list = buckets.get(k);
+          if (!list || !list.length) continue;
+          // 优先挑不在同一拥挤网格带内的元素，保障空间分散
+          let pickIdx = list.findIndex((item) => {
+            const cell = `${Math.floor(item.docBox.top / 220)}:${Math.floor(item.docBox.left / 260)}`;
+            return (cellCounts.get(cell) || 0) === 0;
+          });
+          if (pickIdx === -1) pickIdx = 0;
+          const chosen = list.splice(pickIdx, 1)[0];
+          if (chosen && !selectedSet.has(chosen)) {
+            selectedSet.add(chosen);
+            selected.push(chosen);
+            const cell = `${Math.floor(chosen.docBox.top / 220)}:${Math.floor(chosen.docBox.left / 260)}`;
+            cellCounts.set(cell, (cellCounts.get(cell) || 0) + 1);
+            progress = true;
+          }
+        }
+      }
+      curated = selected;
+    }
+
+    // 5. 产出稳定 ID 的平台数据列表（按文档自上而下、从左到右排序）
+    curated.sort((a, b) => (a.docBox.top !== b.docBox.top ? a.docBox.top - b.docBox.top : a.docBox.left - b.docBox.left));
 
     const newWeak = new WeakMap();
-    const platforms = kept.map((c) => {
+    const platforms = curated.map((c) => {
       const existing = this._elToPlatform.get(c.el);
       const id = existing ? existing.id : `plat-${this._nextId++}`;
       const pad = Math.min(22, Math.max(8, c.docBox.width * 0.12));
@@ -560,18 +655,76 @@ export class PagePerception {
         standMaxOffset: Math.max(pad, c.docBox.width - pad),
         tightDeltaX: c.docBox.tightDeltaX || 0,
         tightDeltaY: c.docBox.tightDeltaY || 0,
+        isFixed: Boolean(c.isFixed),
         isDark: c.isDark,
       };
       newWeak.set(c.el, plat);
       return plat;
     });
 
+    this.modalState = this.detectModalOverlay();
     this._elToPlatform = newWeak;
     this.platforms = platforms;
     this.restrictedZones = restrictedZones;
     this.inputExclusions = inputExclusions;
     this._emit();
     return this;
+  }
+
+  /**
+   * 检测当前页面是否存在激活的模态弹窗或全屏遮罩层
+   */
+  detectModalOverlay() {
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 820;
+    const rootEl = this.root || document.body;
+    if (!rootEl) return { active: false, minZIndex: null, topLayer: false, blockerCount: 0 };
+
+    let active = false;
+    let topLayer = false;
+    let minZIndex = null;
+    let blockerCount = 0;
+
+    const considerZ = (st) => {
+      const z = parseInt(st.zIndex, 10);
+      if (!Number.isNaN(z) && z >= 0) {
+        minZIndex = minZIndex === null ? z : Math.min(minZIndex, z);
+      }
+    };
+
+    const dialogs = document.querySelectorAll('dialog[open], [aria-modal="true"], [role="dialog"]');
+    for (const dlg of dialogs) {
+      if (this._shouldSkipSubtree(dlg)) continue;
+      const st = window.getComputedStyle(dlg);
+      if (!isElementVisible(dlg, st)) continue;
+      const r = dlg.getBoundingClientRect();
+      if (r.width < 120 || r.height < 80) continue;
+      active = true;
+      blockerCount += 1;
+      if (dlg.tagName === 'DIALOG' && dlg.hasAttribute('open')) topLayer = true;
+      considerZ(st);
+    }
+
+    // 扫描固定定位的全屏/大面积遮罩背景层
+    const candidates = rootEl.querySelectorAll('div, section, aside, [class*="modal"], [class*="backdrop"], [class*="overlay"], [class*="mask"], [class*="drawer"]');
+    for (const el of candidates) {
+      if (el.hasAttribute('data-pawge-ignore') || el.closest('[data-pawge-ignore]')) continue;
+      const st = window.getComputedStyle(el);
+      if (st.position !== 'fixed') continue;
+      if (!isElementVisible(el, st)) continue;
+      if (st.pointerEvents === 'none') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < vw * 0.65 || r.height < vh * 0.65) continue;
+      const lum = parseColorLuminance(st.backgroundColor);
+      const hasBg = lum !== null || (st.backgroundColor && st.backgroundColor !== 'transparent' && st.backgroundColor !== 'rgba(0, 0, 0, 0)');
+      const hasBlur = Boolean(st.backdropFilter && st.backdropFilter !== 'none');
+      if (!hasBg && !hasBlur) continue;
+      active = true;
+      blockerCount += 1;
+      considerZ(st);
+    }
+
+    return { active, minZIndex, topLayer, blockerCount };
   }
 
   getPlatformByEl(el) {
@@ -584,7 +737,8 @@ export class PagePerception {
    */
   getViewportRect(item, liveRead = false) {
     if (!item) return null;
-    if (liveRead && item.el && item.el.isConnected) {
+    if ((liveRead || item.isFixed) && item.el) {
+      if (!item.el.isConnected) return null;
       const r = item.el.getBoundingClientRect();
       const left = r.left + (item.tightDeltaX || 0);
       const top = r.top + (item.tightDeltaY || 0);
@@ -806,7 +960,7 @@ export class PagePerception {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['class', 'style', 'hidden'],
+        attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-modal', 'aria-hidden', 'disabled'],
       });
     }
     if (document.fonts && document.fonts.ready) {

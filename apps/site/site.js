@@ -9,10 +9,10 @@
   /* ==================== 1. 接入代码切换（含语法高亮） & 复制 & 样本表单 ==================== */
   const SNIPPETS = {
     script: {
-      raw: `<!-- 一行脚本，书签精灵立刻住在页面右下角 -->\n<script src="/pawge.min.js" data-pet="bookmark" defer></script>`,
+      raw: `<!-- 一行引入，书签精灵立刻住在页面右下角 -->\n<script src="/pawge.min.js" data-pawge-pet="bookmark" defer></script>`,
       html:
-        `<span class="tok-comment">&lt;!-- 一行脚本，书签精灵立刻住在页面右下角 --&gt;</span>\n` +
-        `<span class="tok-tag">&lt;script</span> <span class="tok-attr">src</span>=<span class="tok-str">"/pawge.min.js"</span> <span class="tok-attr">data-pet</span>=<span class="tok-str">"bookmark"</span> <span class="tok-attr">defer</span><span class="tok-tag">&gt;&lt;/script&gt;</span>`,
+        `<span class="tok-comment">&lt;!-- 一行引入，书签精灵立刻住在页面右下角 --&gt;</span>\n` +
+        `<span class="tok-tag">&lt;script</span> <span class="tok-attr">src</span>=<span class="tok-str">"/pawge.min.js"</span> <span class="tok-attr">data-pawge-pet</span>=<span class="tok-str">"bookmark"</span> <span class="tok-attr">defer</span><span class="tok-tag">&gt;&lt;/script&gt;</span>`,
     },
     npm: {
       raw: `import { createPetPuppet } from 'pawge';\n\nconst pack = await fetch('/pets/bookmark.petpack.json').then((r) => r.json());\nconst pet = createPetPuppet(\n  document.getElementById('pet-host'),\n  pack\n);\n\npet.setPose('stand').setSpeed(44).setFacing(-1);\npet.setExpression('happy');`,

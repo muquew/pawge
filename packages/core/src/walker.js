@@ -74,10 +74,15 @@ export class PageWalker {
     this._walkTarget = null; // { type: 'ground' | 'platform', target: number, speed: number }
     this._slotW = 116;
     this._slotH = 116;
-    this._reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this._motionMql = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    this._reducedMotion = Boolean(this._motionMql && this._motionMql.matches);
     this._idleMode = 'stand';
     this._modeTimer = 2.2;
     this._lastBackdrop = 'light';
+    this._modalYieldActive = false;
+    this._savedStageZ = '';
+    this._savedSlotOpacity = '';
+    this._savedSlotPointer = '';
 
     // 跳跃、攀爬与接近状态机
     this._approach = null; // { platform, targetOffsetX, afterWalk: 'jump' }
@@ -542,8 +547,51 @@ export class PageWalker {
     }, waitMs);
   }
 
+  _syncModalOverlay() {
+    if (!this.slotEl) return;
+    const ms = this.perception?.modalState;
+    const stage = this.slotEl.parentElement;
+    if (ms && ms.active) {
+      if (!this._modalYieldActive) {
+        this._modalYieldActive = true;
+        this._savedStageZ = stage ? (stage.style.zIndex || '') : '';
+        this._savedSlotOpacity = this.slotEl.style.opacity || '';
+        this._savedSlotPointer = this.slotEl.style.pointerEvents || '';
+      }
+      if (stage) {
+        stage.style.zIndex = ms.minZIndex !== null ? String(Math.max(0, ms.minZIndex - 1)) : '0';
+      }
+      this.slotEl.style.opacity = '0.28';
+      this.slotEl.style.pointerEvents = 'none';
+    } else if (this._modalYieldActive) {
+      this._modalYieldActive = false;
+      if (stage) stage.style.zIndex = this._savedStageZ;
+      this.slotEl.style.opacity = this._savedSlotOpacity;
+      this.slotEl.style.pointerEvents = this._savedSlotPointer;
+    }
+  }
+
+  _enterReducedMotionQuiet() {
+    this._walkTarget = null;
+    this._approach = null;
+    this._jump = null;
+    this._climb = null;
+    this._pendingClimb = null;
+    this._clickHop = null;
+    this.walkingOffEdge = false;
+    const m = this._getMetrics();
+    this.mode = 'ground';
+    this.anchorPlatform = null;
+    this.feetX = clamp(this.feetX || m.maxGroundX - 20, m.minGroundX, m.maxGroundX);
+    this.feetY = m.groundY;
+    this.pet.setVelocity(0, 0).setSpeed(0).setPose('stand').setExpression('neutral').setLook(0, 0);
+    this._renderPosition();
+    this._notifyState();
+  }
+
   _onLayoutUpdate() {
     this._refreshSlotSize();
+    this._syncModalOverlay();
     const m = this._getMetrics();
     if (this.mode === 'platform' && this.anchorPlatform) {
       const updated = this.perception.getPlatformByEl(this.anchorPlatform.el);
@@ -557,6 +605,10 @@ export class PageWalker {
           updated.standMaxOffset
         );
         const r = this.perception.getViewportRect(updated, true);
+        if (!r) {
+          this._enterAir(0, 12);
+          return;
+        }
         this.feetX = r.left + this.platformOffsetX;
         this.feetY = r.top;
         this._renderPosition();
@@ -1110,6 +1162,21 @@ export class PageWalker {
     }
 
     this._unsubPerception = this.perception.onUpdate(() => this._onLayoutUpdate());
+    this._syncModalOverlay();
+
+    const onMotionChange = (e) => {
+      this._reducedMotion = Boolean(e.matches);
+      if (this._reducedMotion) {
+        this._enterReducedMotionQuiet();
+      }
+    };
+    if (this._motionMql) {
+      if (typeof this._motionMql.addEventListener === 'function') {
+        this._motionMql.addEventListener('change', onMotionChange);
+      } else if (typeof this._motionMql.addListener === 'function') {
+        this._motionMql.addListener(onMotionChange);
+      }
+    }
 
     const onScroll = () => {
       if (this.mode === 'platform') {
@@ -1157,7 +1224,11 @@ export class PageWalker {
       const cy = rect.top + rect.height * 0.48;
       const lx = clamp(((e.clientX - cx) / 260) * 100, -100, 100);
       const ly = clamp(((e.clientY - cy) / 200) * 100, -100, 100);
-      this.pet.setLook(lx, ly);
+      if (this._reducedMotion) {
+        this.pet.setLook(lx * 0.18, ly * 0.18);
+      } else {
+        this.pet.setLook(lx, ly);
+      }
     };
 
     const onPointerDown = (e) => {
@@ -1251,7 +1322,19 @@ export class PageWalker {
           this._clickDizzyUntil = 0;
           this.pet.setSpeed(0).setExpression('surprised');
           if (typeof this.pet.wake === 'function') this.pet.wake();
-          this.pet.triggerInteract('poke');
+          if (!this._reducedMotion) this.pet.triggerInteract('poke');
+        } else if (this._reducedMotion) {
+          // 减少动态效果模式：原地保持安静站立 + 温和微笑眨眼，绝不弹跳或剧烈晃动
+          this._clickTimes = [];
+          this._clickHop = null;
+          this.pet.setSpeed(0).setPose('stand').setExpression('happy');
+          if (typeof this.pet.triggerBlink === 'function') this.pet.triggerBlink();
+          this._clickResetTimer = setTimeout(() => {
+            this._clickResetTimer = null;
+            if (this.mode !== 'drag') {
+              this.pet.setExpression('neutral');
+            }
+          }, 1200);
         } else {
           this._clickTimes = this._clickTimes.filter((t) => now - t <= 2200);
           this._clickTimes.push(now);
@@ -1312,7 +1395,15 @@ export class PageWalker {
       const throwVx = clamp(rawVx * 0.36, -540, 540);
       const throwVy = clamp(rawVy * 0.32, -620, 480);
 
-      if (this.feetY < curM.groundY - 8 || throwVy < -70) {
+      if (this._reducedMotion) {
+        this.mode = 'ground';
+        this.anchorPlatform = null;
+        this.feetX = clamp(this.feetX, curM.minGroundX, curM.maxGroundX);
+        this.feetY = curM.groundY;
+        this.pet.setVelocity(0, 0).setSpeed(0).setPose('stand').setExpression('neutral');
+        this._renderPosition();
+        this._notifyState();
+      } else if (this.feetY < curM.groundY - 8 || throwVy < -70) {
         this._enterAir(throwVx, throwVy);
       } else {
         this._landOnGround(Math.max(360, Math.abs(throwVx) * 0.85, throwVy));
@@ -1336,6 +1427,12 @@ export class PageWalker {
       () => this.slotEl.removeEventListener('pointerdown', onPointerDown),
       () => this.slotEl.removeEventListener('pointerup', finishDrag),
       () => this.slotEl.removeEventListener('pointercancel', finishDrag),
+      () => {
+        if (this._motionMql) {
+          if (typeof this._motionMql.removeEventListener === 'function') this._motionMql.removeEventListener('change', onMotionChange);
+          else if (typeof this._motionMql.removeListener === 'function') this._motionMql.removeListener(onMotionChange);
+        }
+      },
     ];
 
     const scheduleBlink = () => {
@@ -1839,6 +1936,13 @@ export class PageWalker {
   }
 
   destroy() {
+    if (this._modalYieldActive && this.slotEl) {
+      const stage = this.slotEl.parentElement;
+      if (stage) stage.style.zIndex = this._savedStageZ;
+      this.slotEl.style.opacity = this._savedSlotOpacity;
+      this.slotEl.style.pointerEvents = this._savedSlotPointer;
+      this._modalYieldActive = false;
+    }
     if (this._raf) cancelAnimationFrame(this._raf);
     if (this._blinkTimer) clearTimeout(this._blinkTimer);
     if (this._scrollWaitTimer) clearTimeout(this._scrollWaitTimer);

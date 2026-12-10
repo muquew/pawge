@@ -12,6 +12,10 @@ const activeHandles = [];
 const autoMountedScripts = new WeakSet();
 const loadedPackCache = new Map();
 let domAutoHookBound = false;
+const RUNTIME_SCRIPT_SRC =
+  typeof document !== 'undefined' && document.currentScript && document.currentScript.src
+    ? document.currentScript.src
+    : null;
 
 function whenDomReady() {
   if (typeof document === 'undefined') return Promise.resolve();
@@ -85,6 +89,50 @@ function extractPackId(url) {
   return m ? m[1] : null;
 }
 
+function isBarePackId(spec) {
+  return /^[a-z0-9][a-z0-9_-]*$/i.test(String(spec || '').trim());
+}
+
+function getRuntimeBaseUrl(scriptEl = null) {
+  if (scriptEl && scriptEl.src) return scriptEl.src;
+  if (RUNTIME_SCRIPT_SRC) return RUNTIME_SCRIPT_SRC;
+  if (typeof document !== 'undefined') {
+    const scripts = Array.from(document.querySelectorAll('script[src]'));
+    const pawgeScript = scripts.find((s) => /(?:^|\/)pawge(?:\.min)?\.js(?:[?#]|$)/i.test(s.getAttribute('src') || ''));
+    if (pawgeScript && pawgeScript.src) return pawgeScript.src;
+    if (document.baseURI) return document.baseURI;
+  }
+  return undefined;
+}
+
+function resolvePetSourceUrl(petSpec, baseHintUrl = null) {
+  const raw = String(petSpec).trim();
+  if (isBarePackId(raw)) {
+    const base = baseHintUrl || getRuntimeBaseUrl();
+    try {
+      return { raw, isBareId: true, resolvedUrl: new URL(`packs/${raw}.petpack.json`, base).href };
+    } catch (_) {
+      return { raw, isBareId: true, resolvedUrl: `packs/${raw}.petpack.json` };
+    }
+  }
+  return { raw, isBareId: false, resolvedUrl: resolveAbsoluteUrl(raw) };
+}
+
+function formatLoadError(raw, resolvedUrl, isBareId, detail = '') {
+  const suffix = detail ? `（${detail}）` : '';
+  if (isBareId) {
+    return (
+      `[Pawge] 未找到宠物包 "${raw}"，尝试加载 ${resolvedUrl}${suffix}。` +
+      `请确认已构建宠物包（npm run build / node tools/pack/pack.mjs --all），` +
+      `或确保脚本同目录下存在 packs/${raw}.petpack.json，也可直接传完整 .petpack.json URL。`
+    );
+  }
+  return (
+    `[Pawge] 宠物包加载失败：${resolvedUrl}${suffix}。` +
+    `请检查路径是否正确、跨域是否允许，或确认目标是有效的 *.petpack.json 文件（例如 packs/bookmark.petpack.json）。`
+  );
+}
+
 function resolveAbsoluteUrl(url) {
   try {
     return typeof document !== 'undefined' && document.baseURI ? new URL(url, document.baseURI).href : url;
@@ -93,7 +141,7 @@ function resolveAbsoluteUrl(url) {
   }
 }
 
-function loadPackScriptFallback(url, packId) {
+function loadPackScriptFallback(url, packId, isBareId = false, raw = url) {
   return new Promise((resolve, reject) => {
     const jsUrl = /\.petpack\.json(\?.*)?$/i.test(url)
       ? url.replace(/\.petpack\.json(\?.*)?$/i, '.petpack.js$1')
@@ -111,56 +159,65 @@ function loadPackScriptFallback(url, packId) {
       if (loaded) {
         resolve(loaded);
       } else {
-        reject(new Error(`[Pawge] 已加载 ${jsUrl}，但未找到宠物包 "${packId}"`));
+        reject(new Error(formatLoadError(raw, jsUrl, isBareId, `脚本已加载但未导出 "${packId}"`)));
       }
     };
     script.onerror = () => {
       script.remove();
-      reject(new Error(`[Pawge] 无法从本地脚本加载宠物包: ${jsUrl}`));
+      reject(new Error(formatLoadError(raw, jsUrl, isBareId, '本地离线脚本加载失败')));
     };
     (document.head || document.documentElement).appendChild(script);
   });
 }
 
-async function resolvePetPack(petOption) {
+async function resolvePetPack(petOption, baseHintUrl = null) {
   if (petOption && typeof petOption === 'object') {
     if (!petOption.parts || !petOption.expressions) {
-      throw new Error('[Pawge] 无效的宠物包对象，缺少 parts 或 expressions 字段');
+      throw new Error('[Pawge] 无效的宠物包对象：缺少 parts 或 expressions 字段');
     }
     return petOption;
   }
   if (typeof petOption !== 'string' || !petOption.trim()) {
-    throw new Error('[Pawge] Pawge.mount({ pet }) 需要传入宠物包对象或宠物包 JSON URL');
+    throw new Error('[Pawge] Pawge.mount({ pet }) 需要传入宠物包 ID（如 "bookmark"）、.petpack.json URL 或宠物包对象');
   }
 
-  const url = petOption.trim();
-  const absUrl = resolveAbsoluteUrl(url);
-  if (loadedPackCache.has(absUrl)) {
-    return loadedPackCache.get(absUrl);
+  const { raw, isBareId, resolvedUrl } = resolvePetSourceUrl(petOption, baseHintUrl);
+  if (loadedPackCache.has(resolvedUrl)) {
+    return loadedPackCache.get(resolvedUrl);
   }
-  const packId = extractPackId(url);
+  const packId = isBareId ? raw : extractPackId(resolvedUrl);
   if (typeof window !== 'undefined' && window.__PET_PACKS__ && packId && window.__PET_PACKS__[packId]) {
     const cached = window.__PET_PACKS__[packId];
-    loadedPackCache.set(absUrl, cached);
+    loadedPackCache.set(resolvedUrl, cached);
     return cached;
   }
 
   // file:// 直开环境通过同级 .petpack.js 离线加载，避免浏览器原生 fetch CORS 报错
   if (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:') {
-    const pack = await loadPackScriptFallback(url, packId);
-    loadedPackCache.set(absUrl, pack);
+    const pack = await loadPackScriptFallback(resolvedUrl, packId, isBareId, raw);
+    loadedPackCache.set(resolvedUrl, pack);
     return pack;
   }
 
-  const res = await fetch(url, { credentials: 'same-origin' });
+  let res;
+  try {
+    res = await fetch(resolvedUrl, { credentials: 'same-origin' });
+  } catch (networkErr) {
+    throw new Error(formatLoadError(raw, resolvedUrl, isBareId, networkErr?.message || '网络请求失败'));
+  }
   if (!res.ok) {
-    throw new Error(`[Pawge] 加载宠物包失败 (${res.status}): ${url}`);
+    throw new Error(formatLoadError(raw, resolvedUrl, isBareId, `HTTP ${res.status}`));
   }
-  const pack = await res.json();
+  let pack;
+  try {
+    pack = await res.json();
+  } catch (_) {
+    throw new Error(formatLoadError(raw, resolvedUrl, isBareId, '响应不是合法 JSON'));
+  }
   if (!pack || typeof pack !== 'object' || !pack.parts || !pack.expressions) {
-    throw new Error(`[Pawge] 宠物包格式不正确: ${url}`);
+    throw new Error(formatLoadError(raw, resolvedUrl, isBareId, '宠物包格式缺少 parts 或 expressions'));
   }
-  loadedPackCache.set(absUrl, pack);
+  loadedPackCache.set(resolvedUrl, pack);
   return pack;
 }
 
@@ -299,7 +356,8 @@ export function mount(options = {}) {
       readyPromise = whenDomReady().then(() => activate(options.pet));
     }
   } else {
-    readyPromise = Promise.all([resolvePetPack(options.pet), whenDomReady()])
+    const scriptHint = typeof options._scriptBase === 'string' ? options._scriptBase : null;
+    readyPromise = Promise.all([resolvePetPack(options.pet, scriptHint), whenDomReady()])
       .then(([pack]) => activate(pack))
       .catch((err) => {
         if (isDestroyed) return handle;
@@ -321,22 +379,27 @@ export function destroyAll() {
 
 function mountFromScriptTag(scriptEl) {
   if (!scriptEl || autoMountedScripts.has(scriptEl)) return null;
-  const petUrl = scriptEl.getAttribute('data-pawge-pet');
-  if (!petUrl || !petUrl.trim()) return null;
+  const petSpec = scriptEl.getAttribute('data-pawge-pet') || scriptEl.getAttribute('data-pet');
+  if (!petSpec || !petSpec.trim()) return null;
 
   autoMountedScripts.add(scriptEl);
-  const autoAttr = scriptEl.getAttribute('data-pawge-autonomy');
+  const autoAttr = scriptEl.getAttribute('data-pawge-autonomy') ?? scriptEl.getAttribute('data-autonomy');
   const autonomy = autoAttr === null ? true : !(autoAttr === 'false' || autoAttr === '0');
-  const spawn = scriptEl.getAttribute('data-pawge-spawn') || 'bottom-right';
-  const sizeAttr = scriptEl.getAttribute('data-pawge-size');
+  const spawn = scriptEl.getAttribute('data-pawge-spawn') || scriptEl.getAttribute('data-spawn') || 'bottom-right';
+  const sizeAttr = scriptEl.getAttribute('data-pawge-size') || scriptEl.getAttribute('data-size');
   const size = sizeAttr && !Number.isNaN(Number(sizeAttr)) ? Number(sizeAttr) : undefined;
+  const _scriptBase = getRuntimeBaseUrl(scriptEl);
 
-  return mount({ pet: petUrl.trim(), autonomy, spawn, size });
+  const handle = mount({ pet: petSpec.trim(), autonomy, spawn, size, _scriptBase });
+  handle.ready.catch((err) => {
+    console.error(err && err.message ? err.message : err);
+  });
+  return handle;
 }
 
 function scanAutoMountScripts() {
   if (typeof document === 'undefined') return;
-  document.querySelectorAll('script[data-pawge-pet]').forEach((el) => {
+  document.querySelectorAll('script[data-pawge-pet], script[data-pet]').forEach((el) => {
     mountFromScriptTag(el);
   });
 }

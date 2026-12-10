@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-<p align="center">[![npm](https://img.shields.io/npm/v/@pawge/pawge)](https://www.npmjs.com/package/@pawge/pawge)</p>
+<p align="center"><a href="https://www.npmjs.com/package/@pawge/pawge"><img alt="npm" src="https://img.shields.io/npm/v/@pawge/pawge" /></a></p>
 
 <p align="center">
   <strong>一行脚本，一只宠物住进你的网页。</strong>

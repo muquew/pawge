@@ -46,7 +46,7 @@ packages/
 pets/            pet packs — pure data, never code (bookmark, _template)
 apps/
   studio/        the Studio debug console — the future Workshop's inner core
-  workshop/      (step 6) gallery + creator
+  workshop/      (step 6, deferred) gallery + creator
   site/          the public site — its home page starts in task 03
 tools/           build / validate / pack scripts
 docs/            the pet-pack & puppet specification
@@ -64,13 +64,13 @@ Nothing here is released yet: no npm package, no public site.
 | Step | What | Status |
 | --- | --- | --- |
 | 0 | Repository skeleton | ✅ Done |
-| 1 | The puppet itself: engine + Studio console | ✅ Done — engine, Studio and the bookmark pet's full action set are in; the pet's final art direction is still open (code-drawn art is a placeholder) |
+| 1 | The puppet itself: engine + Studio console | ✅ Done — engine, Studio and the bookmark pet's full action set are in; final art: design package approved 2026-12-10, parts redraw is [task 14](./tasks/14-pet-art-redraw/) (code-drawn art is a placeholder until then) |
 | 2 | Pet-pack standard + build tooling | ✅ Done — format, validator and packer in daily use since [task 02](./tasks/02-remove-shadow/) |
 | 3 | Page perception + physics: the pet lives on a real page | ✅ Done — perception and platforms in [task 04](./tasks/04-page-perception/), element-side climbing in [task 06](./tasks/06-climbing/) |
 | 4 | Behaviour brain: the pet decides what to do | ✅ Done — [task 05](./tasks/05-behaviour-brain/): the pet lives autonomously on the home page |
 | 5 | Integrations: script tag, npm, framework adapters, extension, WordPress | ✅ Done — foundation [task 08](./tasks/08-public-entry/), npm package + unified interface [task 10](./tasks/10-npm-package/), framework adapters [task 11](./tasks/11-framework-adapters/), WordPress plugin [task 12](./tasks/12-wordpress-plugin/); the browser extension is suspended by decision (2026-12-10); repo tidy-up + single-source versioning is [task 13](./tasks/13-repo-tidy-version/) |
-| 6 | Creative Workshop: make, exhibit and share pets | ⬜ Not started |
-| 7 | The three-page public site | 🔨 In progress — the home page is in ([task 03](./tasks/03-site-home/)) and doubles as the step-3/4 testbed; workshop and owner pages follow steps 6–7 |
+| 6 | Creative Workshop: make, exhibit and share pets | ⏸ Deferred by decision (2026-12-10) — polish the single bookmark pet to perfection first (task 14); the workshop and the pet-production flow follow after |
+| 7 | The three-page public site | 🔨 In progress — the home page is in ([task 03](./tasks/03-site-home/)) and doubles as the step-3/4 testbed; the owner page follows step 7, the workshop page follows step 6 (deferred) |
 | 8 | Release | ⬜ Not started |
 
 ## Quick start

@@ -93,22 +93,40 @@ function buildRibbonPath(points, widths) {
   const rightCurve = buildSmoothCurve(rightCurvePts).replace(/^M\s+[-.\d]+\s+[-.\d]+/, '');
   body += rightCurve + ' Z';
 
-  // 暗面丝带折影（略微避开末端燕尾缺口，过渡更干净）
   const shadePts = points.slice(0, -1).map((p, i) => ({
     x: p.x * 0.45 + rightEdge[i].x * 0.55,
     y: p.y * 0.45 + rightEdge[i].y * 0.55,
   }));
-  // 亮面高光丝带（沿左侧自然受光带）
+  // 用丝带右外边界扩边闭合构造干净的双色明暗分割区块（配合 clipPath 裁剪后完美贴合外轮廓）
+  const outerShadePts = rightEdge.slice(0, -1).map((re, i) => ({
+    x: points[i].x + (re.x - points[i].x) * 1.45,
+    y: points[i].y + (re.y - points[i].y) * 1.45,
+  }));
+  const shadeArea =
+    shadePts.length >= 2
+      ? buildSmoothCurve(shadePts) +
+        buildSmoothCurve([...outerShadePts].reverse()).replace(/^M\s+/, ' L ') +
+        ' Z'
+      : '';
+  // 亮面高光丝带（沿左侧受光边缘）
   const hiPts = points.slice(0, -1).map((p, i) => ({
-    x: p.x * 0.52 + leftEdge[i].x * 0.48,
-    y: p.y * 0.52 + leftEdge[i].y * 0.48,
+    x: p.x * 0.42 + leftEdge[i].x * 0.58,
+    y: p.y * 0.42 + leftEdge[i].y * 0.58,
   }));
 
   return {
     body,
-    shade: buildSmoothCurve(shadePts),
+    shade: shadeArea,
     highlight: buildSmoothCurve(hiPts),
   };
+}
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
 }
 
 export class SvgPuppetRenderer {
@@ -117,7 +135,7 @@ export class SvgPuppetRenderer {
     this.petPack = null;
     this.svg = null;
     this.nodes = {};
-    this._nearArmInFront = false;
+    this._armDepth = { nearInFront: false, farInFront: false };
     this._uid = Math.random().toString(36).slice(2, 7);
   }
 
@@ -125,12 +143,15 @@ export class SvgPuppetRenderer {
     this.destroy();
     this.container = container;
     this.petPack = petPack;
-    this._nearArmInFront = false;
+    this._armDepth = { nearInFront: false, farInFront: false };
 
     const vb = petPack.viewBox ?? { width: 260, height: 260, originX: 130, originY: 224 };
     const palette = petPack.palette;
     const rig = petPack.rig;
     const parts = petPack.parts;
+    const ribbonSide = rig.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+    const nearSide = fwd < 0 ? 'L' : 'R';
 
     this.svg = el('svg', {
       viewBox: `0 0 ${vb.width} ${vb.height}`,
@@ -139,24 +160,47 @@ export class SvgPuppetRenderer {
       style: 'overflow: visible; user-select: none; display: block;',
     });
 
-    // 定义全局渐变与柔光（提升纸张、丝带、瞳孔、腮红质感）
-    this._buildDefs(palette);
+    // 定义全局渐变、物理链裁剪路径与柔光
+    const defs = this._buildDefs(palette);
 
     const stage = el('g', { transform: `translate(${vb.originX}, ${vb.originY})` }, this.svg);
 
     // 1. 根节点
     this.nodes.root = el('g', {}, stage);
 
-    // 3. 物理链背景层（丝带主飘带，在身体后方）
+    // 2. 纸后层：回形针后片（同步 bodyFrame 刚体位移与旋转，但始终渲染在最底层纸后）
+    this.nodes.backGroup = el('g', {}, this.nodes.root);
+    this.nodes.clipBack = el('g', {}, this.nodes.backGroup);
+    this._appendPart(this.nodes.clipBack, parts.clipBack, palette);
+
+    // 3. 物理挂件链层（位于身体/双腿/手臂之后，永不遮挡脸部、躯干与同侧手臂）
     this.nodes.chainsBack = el('g', {}, this.nodes.root);
     this.nodes.chainPaths = {};
     if (petPack.chains) {
       for (const [chainId, cfg] of Object.entries(petPack.chains)) {
+        const clipId = `ribbon-clip-${chainId}-${this._uid}`;
+        const clipNode = el('clipPath', { id: clipId }, defs);
+        const clipPathShape = el('path', {}, clipNode);
+
         const g = el('g', {}, this.nodes.chainsBack);
-        const bodyPath = el(
+        const innerClipped = el('g', { 'clip-path': `url(#${clipId})` }, g);
+        const fillPath = el('path', { fill: `url(#ribbon-grad-${this._uid})`, stroke: 'none' }, innerClipped);
+        const shadePath = el('path', { fill: cfg.shade ?? palette.accentDark, stroke: 'none', opacity: 0.72 }, innerClipped);
+        const hiPath = el(
           'path',
           {
-            fill: `url(#ribbon-grad-${this._uid})`,
+            fill: 'none',
+            stroke: '#FFA796',
+            'stroke-width': 2.6,
+            'stroke-linecap': 'round',
+            opacity: 0.45,
+          },
+          innerClipped
+        );
+        const strokePath = el(
+          'path',
+          {
+            fill: 'none',
             stroke: palette.stroke,
             'stroke-width': palette.strokeWidth,
             'stroke-linejoin': 'round',
@@ -164,83 +208,49 @@ export class SvgPuppetRenderer {
           },
           g
         );
-        const shadePath = el(
-          'path',
-          {
-            fill: 'none',
-            stroke: cfg.shade ?? palette.accentDark,
-            'stroke-width': 3.2,
-            'stroke-linecap': 'round',
-            opacity: 0.36,
-          },
-          g
-        );
-        const hiPath = el(
-          'path',
-          {
-            fill: 'none',
-            stroke: '#FFA796',
-            'stroke-width': 2.0,
-            'stroke-linecap': 'round',
-            opacity: 0.42,
-          },
-          g
-        );
-        this.nodes.chainPaths[chainId] = { bodyPath, shadePath, hiPath, config: cfg };
+        this.nodes.chainPaths[chainId] = { clipPathShape, fillPath, shadePath, hiPath, strokePath, config: cfg };
       }
     }
 
-    // 4. 下半身骨（负责腿部、后景手臂、以及下半身纸面）
-    this.nodes.bodyLower = el('g', {}, this.nodes.root);
-
-    // 双腿（位于下半身纸片之后）
-    this.nodes.legL = el('g', {}, this.nodes.bodyLower);
+    // 4. 双腿（位于身体下缘之后、物理链之前，按远近腿分层防止交叉透底）
+    this.nodes.legFarSlot = el('g', {}, this.nodes.root);
+    this.nodes.legNearSlot = el('g', {}, this.nodes.root);
+    this.nodes.legL = el('g', {}, nearSide === 'L' ? this.nodes.legNearSlot : this.nodes.legFarSlot);
     this._appendPart(this.nodes.legL, parts.legL, palette);
-
-    this.nodes.legR = el('g', {}, this.nodes.bodyLower);
+    this.nodes.legR = el('g', {}, nearSide === 'R' ? this.nodes.legNearSlot : this.nodes.legFarSlot);
     this._appendPart(this.nodes.legR, parts.legR, palette);
 
-    // 后景上半身代理容器（同步 bodyUpper 变换，但渲染在 bodyLower 之后！彻底杜绝手臂压住下半身轮廓的穿帮！）
-    this.nodes.bodyUpperBack = el('g', {}, this.nodes.bodyLower);
-
-    // 回形针背面段（夹在纸后）
-    this.nodes.clipBack = el('g', {}, this.nodes.bodyUpperBack);
-    this._appendPart(this.nodes.clipBack, parts.clipBack, palette);
-
-    // 后景手臂槽（待机时双臂都在此处，干净贴合在身体边缘后方）
-    this.nodes.armBackSlot = el('g', {}, this.nodes.bodyUpperBack);
+    // 5. 后景手臂容器（待机/跃起手臂贴在纸缘后方，且稳稳压在丝带链前面）
+    this.nodes.armBackGroup = el('g', {}, this.nodes.root);
+    this.nodes.armBackSlot = el('g', {}, this.nodes.armBackGroup);
     this.nodes.armL = el('g', {}, this.nodes.armBackSlot);
     this._appendPart(this.nodes.armL, parts.armL, palette);
     this.nodes.armR = el('g', {}, this.nodes.armBackSlot);
     this._appendPart(this.nodes.armR, parts.armR, palette);
 
-    // 身体下段视觉（在腿与后景手臂前面）
-    this.nodes.bodyLowerVisual = el('g', {}, this.nodes.bodyLower);
-    this._appendPart(this.nodes.bodyLowerVisual, parts.bodyLower, palette);
+    // 6. 一体化身体前景框架（平移 + 旋转；内部 bodyWidthWrap 单独承载 2.5D 纸宽缩放，确保手脚/回形针/结不被压扁）
+    this.nodes.bodyFrame = el('g', {}, this.nodes.root);
+    this.nodes.bodyWidthWrap = el('g', {}, this.nodes.bodyFrame);
+    this._appendPart(this.nodes.bodyWidthWrap, parts.body, palette);
 
-    // 5. 上半身骨（前景主体）
-    this.nodes.bodyUpper = el('g', {}, this.nodes.bodyLower);
-    this.nodes.bodyUpperVisual = el('g', {}, this.nodes.bodyUpper);
-    this._appendPart(this.nodes.bodyUpperVisual, parts.bodyUpper, palette);
-
-    // 丝带绳结
+    // 丝带绳结（紧扣纸角随纸宽同步追踪）
     if (parts.ribbonKnot) {
-      this.nodes.ribbonKnot = el('g', {}, this.nodes.bodyUpper);
+      this.nodes.ribbonKnot = el('g', {}, this.nodes.bodyFrame);
       this._appendPart(this.nodes.ribbonKnot, parts.ribbonKnot, palette);
     }
 
     // 回形针前景段（压在书签正面）
-    this.nodes.clipFront = el('g', {}, this.nodes.bodyUpper);
+    this.nodes.clipFront = el('g', {}, this.nodes.bodyFrame);
     this._appendPart(this.nodes.clipFront, parts.clipFront, palette);
 
-    // 6. 脸部骨
-    this.nodes.face = el('g', {}, this.nodes.bodyUpper);
+    // 7. 脸部骨（独立 2.5D 透视挤压与远眼隐藏）
+    this.nodes.face = el('g', {}, this.nodes.bodyFrame);
     this._buildFace(this.nodes.face, rig, palette, parts);
 
-    // 前景手臂槽（仅在 2.5D 侧身走路时，近侧手臂平滑切入此处）
-    this.nodes.armFrontSlot = el('g', {}, this.nodes.bodyUpper);
+    // 8. 前景手臂槽（侧身或伸手/理毛/坐姿撑地等物理前景手臂）
+    this.nodes.armFrontSlot = el('g', {}, this.nodes.bodyFrame);
 
-    // 7. 骨骼/枢轴/部件调试叠加层（默认隐藏，按宠物 viewBox 动态计算边界）
+    // 9. 骨骼/枢轴/部件调试叠加层
     this.nodes.debugLayer = el('g', { display: 'none', 'pointer-events': 'none' }, this.nodes.root);
     this._buildDebugLayer(this.nodes.debugLayer, vb);
 
@@ -295,6 +305,7 @@ export class SvgPuppetRenderer {
     const blushGrad = el('radialGradient', { id: `blush-grad-${id}`, cx: '50%', cy: '50%', r: '50%' }, defs);
     el('stop', { offset: '0%', 'stop-color': palette.blush, 'stop-opacity': '0.95' }, blushGrad);
     el('stop', { offset: '100%', 'stop-color': palette.blush, 'stop-opacity': '0' }, blushGrad);
+    return defs;
   }
 
   _appendPart(parent, partDef, palette) {
@@ -334,15 +345,15 @@ export class SvgPuppetRenderer {
     const eyeSpan = rig.eyeSpan ?? 19;
     const eyeY = rig.eyeY ?? 0;
 
-    // 柔焦腮红（始终可微弱呈现一点元气，开心/害羞时加深）
+    // 柔焦腮红（支持独立滑杆覆盖 0~100%；默认留一丝元气淡粉 0.24）
     this.nodes.blushL = el(
       'ellipse',
-      { cx: -eyeSpan - 7.5, cy: eyeY + 12.5, rx: 9.5, ry: 5.5, fill: `url(#blush-grad-${this._uid})`, opacity: 0.22 },
+      { cx: -eyeSpan - 7.5, cy: eyeY + 12.2, rx: 10.2, ry: 5.5, fill: `url(#blush-grad-${this._uid})`, opacity: 0.24 },
       faceGroup
     );
     this.nodes.blushR = el(
       'ellipse',
-      { cx: eyeSpan + 7.5, cy: eyeY + 12.5, rx: 9.5, ry: 5.5, fill: `url(#blush-grad-${this._uid})`, opacity: 0.22 },
+      { cx: eyeSpan + 7.5, cy: eyeY + 12.2, rx: 10.2, ry: 5.5, fill: `url(#blush-grad-${this._uid})`, opacity: 0.24 },
       faceGroup
     );
 
@@ -358,56 +369,37 @@ export class SvgPuppetRenderer {
       const clipId = `eye-clip-${side}-${this._uid}`;
       const defs = el('defs', {}, this.svg);
       const clipPath = el('clipPath', { id: clipId }, defs);
-      el('circle', { cx: 0, cy: 0, r: 12.6 }, clipPath);
+      el('circle', { cx: 0, cy: 0, r: 10.6 }, clipPath);
 
       // 眼白底
       el(
         'circle',
-        { cx: 0, cy: 0, r: 12.6, fill: '#FFFFFF', stroke: palette.stroke, 'stroke-width': 3.3 },
+        { cx: 0, cy: 0, r: 10.6, fill: '#FFFFFF', stroke: palette.stroke, 'stroke-width': 3.1 },
         openGroup
       );
 
       // 剪裁内部：深邃暖咖瞳孔 + 双高光 + 上下眼皮
       const inner = el('g', { 'clip-path': `url(#${clipId})` }, openGroup);
       const pupilGroup = el('g', {}, inner);
-      el('circle', { cx: 0.3, cy: 0.6, r: 9.4, fill: `url(#iris-grad-${this._uid})` }, pupilGroup);
-      el('path', { d: 'M -4.6 5.6 Q 0.3 8.8 5.2 5.6', fill: 'none', stroke: '#8A6F60', 'stroke-width': 1.8, 'stroke-linecap': 'round', opacity: 0.65 }, pupilGroup);
-      el('circle', { cx: -2.9, cy: -2.7, r: 3.0, fill: '#FFFFFF' }, pupilGroup);
-      el('circle', { cx: 3.1, cy: 2.8, r: 1.1, fill: '#FFFFFF', opacity: 0.9 }, pupilGroup);
+      el('circle', { cx: 0, cy: 0.5, r: 7.7, fill: `url(#iris-grad-${this._uid})` }, pupilGroup);
+      el('path', { d: 'M -4.0 4.6 Q 0 7.4 4.0 4.6', fill: 'none', stroke: '#8A6F60', 'stroke-width': 1.6, 'stroke-linecap': 'round', opacity: 0.65 }, pupilGroup);
+      el('circle', { cx: -2.4, cy: -2.3, r: 2.5, fill: '#FFFFFF' }, pupilGroup);
+      el('circle', { cx: 2.5, cy: 2.4, r: 0.95, fill: '#FFFFFF', opacity: 0.9 }, pupilGroup);
 
-      // 上眼皮（与暖米白纸色融合）
-      const upperLid = el(
-        'rect',
-        {
-          x: -20,
-          y: -28,
-          width: 40,
-          height: 17,
-          fill: palette.body,
-          stroke: palette.stroke,
-          'stroke-width': 3.1,
-        },
-        inner
-      );
-      // 下眼皮
-      const lowerLid = el(
-        'rect',
-        {
-          x: -20,
-          y: 13,
-          width: 40,
-          height: 14,
-          fill: palette.body,
-          stroke: palette.stroke,
-          'stroke-width': 2.7,
-        },
-        inner
-      );
+      // 上眼皮（无缝纸色遮罩 + 仅下沿柔弧细描边，彻底告别方框黑条切眼）
+      const upperLid = el('g', {}, inner);
+      el('path', { d: 'M -18 -30 L 18 -30 L 18 -11.4 Q 0 -9.8 -18 -11.4 Z', fill: palette.body, stroke: 'none' }, upperLid);
+      el('path', { d: 'M -13 -11.4 Q 0 -9.8 13 -11.4', fill: 'none', stroke: palette.stroke, 'stroke-width': 2.5, 'stroke-linecap': 'round' }, upperLid);
+
+      // 下眼皮（无缝纸色遮罩 + 仅上沿笑眼轻弧）
+      const lowerLid = el('g', {}, inner);
+      el('path', { d: 'M -18 26 L 18 26 L 18 12.2 Q 0 9.6 -18 12.2 Z', fill: palette.body, stroke: 'none' }, lowerLid);
+      el('path', { d: 'M -13 12.2 Q 0 9.6 13 12.2', fill: 'none', stroke: palette.stroke, 'stroke-width': 2.2, 'stroke-linecap': 'round' }, lowerLid);
 
       // 外眼眶粗描边
       el(
         'circle',
-        { cx: 0, cy: 0, r: 12.6, fill: 'none', stroke: palette.stroke, 'stroke-width': 3.3 },
+        { cx: 0, cy: 0, r: 10.6, fill: 'none', stroke: palette.stroke, 'stroke-width': 3.1 },
         openGroup
       );
 
@@ -416,10 +408,10 @@ export class SvgPuppetRenderer {
       el(
         'path',
         {
-          d: 'M -9.5 -1 Q 0 7.2 9.5 -1',
+          d: 'M -8.0 -0.8 Q 0 6.2 8.0 -0.8',
           fill: 'none',
           stroke: palette.stroke,
-          'stroke-width': 3.0,
+          'stroke-width': 2.8,
           'stroke-linecap': 'round',
         },
         closedSleepy
@@ -427,10 +419,10 @@ export class SvgPuppetRenderer {
       el(
         'path',
         {
-          d: sign < 0 ? 'M -9.5 -1 L -13.2 -3.6 M -6.2 2.2 L -9.2 5.4' : 'M 9.5 -1 L 13.2 -3.6 M 6.2 2.2 L 9.2 5.4',
+          d: sign < 0 ? 'M -8.0 -0.8 L -11.2 -3.2 M -5.2 2.0 L -7.8 4.8' : 'M 8.0 -0.8 L 11.2 -3.2 M 5.2 2.0 L 7.8 4.8',
           fill: 'none',
           stroke: palette.stroke,
-          'stroke-width': 2.2,
+          'stroke-width': 2.1,
           'stroke-linecap': 'round',
         },
         closedSleepy
@@ -441,37 +433,51 @@ export class SvgPuppetRenderer {
       el(
         'path',
         {
-          d: 'M -9 2.2 Q 0 -7.2 9 2.2',
+          d: 'M -7.6 1.8 Q 0 -6.2 7.6 1.8',
           fill: 'none',
           stroke: palette.stroke,
-          'stroke-width': 3.3,
+          'stroke-width': 3.1,
           'stroke-linecap': 'round',
         },
         closedHappy
       );
 
-      // 晕眩眼（清晰灵动螺旋蚊香眼）
+      // 晕眩眼（对照设计稿：左眼清晰螺旋 + 右眼斜叉 X）
       const dizzyEye = el('g', { display: 'none' }, eyeRoot);
-      el(
-        'path',
-        {
-          d: 'M 0 0 C 0 -3.2 4.0 -3.2 4.0 0 C 4.0 4.8 -4.8 4.8 -4.8 0 C -4.8 -6.6 7.0 -6.6 7.0 0 C 7.0 8.2 -8.2 8.2 -8.2 0.8',
-          fill: 'none',
-          stroke: palette.stroke,
-          'stroke-width': 2.9,
-          'stroke-linecap': 'round',
-        },
-        dizzyEye
-      );
+      if (side === 'L') {
+        el(
+          'path',
+          {
+            d: 'M 0 0 C 0 -2.8 3.5 -2.8 3.5 0 C 3.5 4.4 -4.4 4.4 -4.4 0 C -4.4 -6.0 6.4 -6.0 6.4 0 C 6.4 7.4 -7.4 7.4 -7.4 0.8',
+            fill: 'none',
+            stroke: palette.stroke,
+            'stroke-width': 2.8,
+            'stroke-linecap': 'round',
+          },
+          dizzyEye
+        );
+      } else {
+        el(
+          'path',
+          {
+            d: 'M -6.4 -6.4 L 6.4 6.4 M 6.4 -6.4 L -6.4 6.4',
+            fill: 'none',
+            stroke: palette.stroke,
+            'stroke-width': 3.0,
+            'stroke-linecap': 'round',
+          },
+          dizzyEye
+        );
+      }
 
       // 眉毛（难过八字眉 / 生气倒八字眉）
       const brow = el(
         'path',
         {
-          d: 'M -7.5 0 Q 0 -2 7.5 0',
+          d: 'M -6.4 0 Q 0 -1.8 6.4 0',
           fill: 'none',
           stroke: palette.stroke,
-          'stroke-width': 3.0,
+          'stroke-width': 2.8,
           'stroke-linecap': 'round',
           opacity: 0,
         },
@@ -493,21 +499,26 @@ export class SvgPuppetRenderer {
       };
     }
 
-    // 嘴巴容器
-    this.nodes.mouthGroup = el('g', { transform: `translate(0, ${rig.mouthY ?? 15.5})` }, faceGroup);
+    // 嘴巴容器（带纸边轮廓裁剪，侧面时紧贴前轮廓收口而不浮于脸中或穿边）
+    const mouthDefsEl = el('defs', {}, this.svg);
+    const mouthClipId = `mouth-clip-${this._uid}`;
+    const mouthClip = el('clipPath', { id: mouthClipId }, mouthDefsEl);
+    this.nodes.mouthClipRect = el('rect', { x: -42.4, y: -18, width: 84.8, height: 64 }, mouthClip);
+    const mouthWrap = el('g', { 'clip-path': `url(#${mouthClipId})` }, faceGroup);
+    this.nodes.mouthGroup = el('g', { transform: `translate(0, ${rig.mouthY ?? 15.5})` }, mouthWrap);
     this.nodes.mouths = {};
     const mouthDefs = {
-      smile: [{ tag: 'path', attrs: { d: 'M -6 -1.5 Q 0 5 6 -1.5', fill: 'none', stroke: '$stroke', 'stroke-width': 3.0 } }],
+      smile: [{ tag: 'path', attrs: { d: 'M -6.2 -1.2 Q 0 5.2 6.2 -1.2', fill: 'none', stroke: '$stroke', 'stroke-width': 3.0 } }],
       happy: [
-        { tag: 'path', attrs: { d: 'M -8 -2.2 Q 0 -0.8 8 -2.2 Q 7 8.5 0 8.5 Q -7 8.5 -8 -2.2 Z', fill: '#E56D60', stroke: '$stroke', 'stroke-width': 2.8 } },
-        { tag: 'path', attrs: { d: 'M -4.6 4.2 Q 0 1.8 4.6 4.2 Q 2.4 7.2 0 7.2 Q -2.4 7.2 -4.6 4.2 Z', fill: '#F8A99F', stroke: 'none' } },
+        { tag: 'path', attrs: { d: 'M -8.4 -2.0 Q 0 -0.2 8.4 -2.0 C 8.0 8.2 -8.0 8.2 -8.4 -2.0 Z', fill: '#E56D60', stroke: '$stroke', 'stroke-width': 2.8 } },
+        { tag: 'path', attrs: { d: 'M -4.8 3.4 Q 0 1.0 4.8 3.4 C 3.4 7.0 -3.4 7.0 -4.8 3.4 Z', fill: '#F8A99F', stroke: 'none' } },
       ],
-      sad: [{ tag: 'path', attrs: { d: 'M -6.5 3.8 Q 0 -3.2 6.5 3.8', fill: 'none', stroke: '$stroke', 'stroke-width': 3.0 } }],
-      surprised: [{ tag: 'ellipse', attrs: { cx: 0, cy: 1.8, rx: 3.8, ry: 5.0, fill: '#E56D60', stroke: '$stroke', 'stroke-width': 2.7 } }],
-      angry: [{ tag: 'path', attrs: { d: 'M -6.2 2.2 Q -2.2 -1.2 0 1 Q 2.2 -1.2 6.2 2.2', fill: 'none', stroke: '$stroke', 'stroke-width': 2.9 } }],
+      sad: [{ tag: 'path', attrs: { d: 'M -6.8 4.2 Q 0 -2.8 6.8 4.2', fill: 'none', stroke: '$stroke', 'stroke-width': 3.0 } }],
+      surprised: [{ tag: 'ellipse', attrs: { cx: 0, cy: 1.6, rx: 3.6, ry: 4.6, fill: '#E56D60', stroke: '$stroke', 'stroke-width': 2.7 } }],
+      angry: [{ tag: 'path', attrs: { d: 'M -6.4 3.4 Q 0 -2.6 6.4 3.4', fill: 'none', stroke: '$stroke', 'stroke-width': 3.0 } }],
       cat: [{ tag: 'path', attrs: { d: 'M -7.2 0 Q -3.6 4.8 0 0.6 Q 3.6 4.8 7.2 0', fill: 'none', stroke: '$stroke', 'stroke-width': 2.9 } }],
-      wavy: [{ tag: 'path', attrs: { d: 'M -7.2 1 Q -3.6 -2.6 0 1 Q 3.6 4.6 7.2 1', fill: 'none', stroke: '$stroke', 'stroke-width': 2.9 } }],
-      smug: [{ tag: 'path', attrs: { d: 'M -6.5 1.8 Q 1.0 4.5 7.5 -2.2', fill: 'none', stroke: '$stroke', 'stroke-width': 3.0 } }],
+      wavy: [{ tag: 'path', attrs: { d: 'M -7.6 1 Q -3.8 -2.6 0 1 Q 3.8 4.6 7.6 1', fill: 'none', stroke: '$stroke', 'stroke-width': 2.9 } }],
+      smug: [{ tag: 'path', attrs: { d: 'M -6.8 1.4 Q 1.0 4.6 7.6 -2.0', fill: 'none', stroke: '$stroke', 'stroke-width': 3.0 } }],
       thinking: [{ tag: 'path', attrs: { d: 'M -4.5 2.0 Q -0.5 0.5 3.5 2.2 Q 5.8 2.8 7.0 0.8', fill: 'none', stroke: '$stroke', 'stroke-width': 2.8 } }],
       ...(parts.customMouths ?? {}),
     };
@@ -538,99 +549,164 @@ export class SvgPuppetRenderer {
       `translate(${pose.root.x.toFixed(2)}, ${pose.root.y.toFixed(2)}) scale(${rootScaleX.toFixed(3)}, ${pose.root.scaleY.toFixed(3)}) rotate(${pose.root.rot.toFixed(2)})`
     );
 
-    // 3. 2.5D 透视参数
-    const turn = pose.turn;
-    const bodyWidthScale = 1 - turn * 0.15;
+    // 2.5D 透视与物理方向参数
+    const turn = clamp(pose.turn ?? 0, 0, 1);
+    const bodyWidthScale = 1 - 0.32 * Math.pow(turn, 0.92);
+    const fwd = ribbonSide > 0 ? -1 : 1; // 局部面对方向 (-1 = 向左，+1 = 向右)
+    const nearSide = fwd < 0 ? 'L' : 'R';
+    const farSide = fwd < 0 ? 'R' : 'L';
+    const pBody = rig.bodyPivot;
 
-    // 4. 下半身骨
-    const pLower = rig.bodyLowerPivot;
-    this.nodes.bodyLower.setAttribute(
+    // 2. 身体骨刚体框架 + 纸片独立宽度缩放
+    const bodyFrameTf = `translate(${(pBody.x + pose.body.x).toFixed(2)}, ${(pBody.y + pose.body.y).toFixed(2)}) rotate(${pose.body.rot.toFixed(2)})`;
+    this.nodes.backGroup.setAttribute('transform', bodyFrameTf);
+    this.nodes.armBackGroup.setAttribute('transform', bodyFrameTf);
+    this.nodes.bodyFrame.setAttribute('transform', bodyFrameTf);
+    this.nodes.bodyWidthWrap.setAttribute(
       'transform',
-      `translate(${(pLower.x + pose.bodyLower.x).toFixed(2)}, ${(pLower.y + pose.bodyLower.y).toFixed(2)}) rotate(${pose.bodyLower.rot.toFixed(2)}) scale(${(pose.bodyLower.scaleX * bodyWidthScale).toFixed(3)}, ${pose.bodyLower.scaleY.toFixed(3)})`
+      `scale(${(pose.body.scaleX * bodyWidthScale).toFixed(3)}, ${pose.body.scaleY.toFixed(3)})`
     );
 
-    // 腿部（行走时保持清晰步距，防止双脚内侧交叉重叠）
-    const legSpread = 1 - turn * 0.24;
+    // 3. 腿部（接地不随微倾悬浮；turn 越大两腿向中轴收拢，turn=1 静态时远侧腿完全隐藏，步态大步时自动显露）
+    const legSpread = 1 - 0.92 * Math.pow(turn, 0.85);
     const legLPivot = rig.legLPivot;
     const legRPivot = rig.legRPivot;
-    this.nodes.legL.setAttribute(
-      'transform',
-      `translate(${(legLPivot.x * legSpread + pose.legL.x).toFixed(2)}, ${(legLPivot.y + pose.legL.y).toFixed(2)}) rotate(${pose.legL.rot.toFixed(2)})`
+    const strideSep = Math.max(
+      Math.abs(pose.legL.rot - pose.legR.rot),
+      Math.abs(pose.legL.y - pose.legR.y) * 1.5,
+      Math.abs(pose.legL.x - pose.legR.x)
     );
-    this.nodes.legR.setAttribute(
-      'transform',
-      `translate(${(legRPivot.x * legSpread + pose.legR.x).toFixed(2)}, ${(legRPivot.y + pose.legR.y).toFixed(2)}) rotate(${pose.legR.rot.toFixed(2)})`
-    );
+    const hideWeight = turn > 0.7 ? clamp((turn - 0.7) / 0.2, 0, 1) * (1 - clamp(strideSep / 6, 0, 1)) : 0;
+    const farLegAlpha = pose.farLegFaceFwd ? 1 : 1 - hideWeight;
+    const flipFarFoot = Boolean(pose.farLegFaceFwd) || turn >= 0.34;
 
-    // 5. 上半身骨（前景主体 + 后景代理同步变换，确保后景手臂永远在下半身后面！）
-    const relUpperX = rig.bodyUpperPivot.x - pLower.x;
-    const relUpperY = rig.bodyUpperPivot.y - pLower.y;
-    const upperTf = `translate(${(relUpperX + pose.bodyUpper.x).toFixed(2)}, ${(relUpperY + pose.bodyUpper.y).toFixed(2)}) rotate(${pose.bodyUpper.rot.toFixed(2)}) scale(${pose.bodyUpper.scaleX.toFixed(3)}, ${pose.bodyUpper.scaleY.toFixed(3)})`;
-    this.nodes.bodyUpper.setAttribute('transform', upperTf);
-    this.nodes.bodyUpperBack.setAttribute('transform', upperTf);
-
-    // 手臂动态 Draw Order：正面/坐/睡双臂都在身体后层，走路侧身时近侧臂切至前景摆动
-    const nearArmInFront = turn > 0.25;
-    if (nearArmInFront !== this._nearArmInFront) {
-      this._nearArmInFront = nearArmInFront;
-      const nearArm = ribbonSide > 0 ? this.nodes.armR : this.nodes.armL;
-      const farArm = ribbonSide > 0 ? this.nodes.armL : this.nodes.armR;
-      if (nearArmInFront) {
-        this.nodes.armFrontSlot.appendChild(nearArm);
-        this.nodes.armBackSlot.appendChild(farArm);
+    for (const side of ['L', 'R']) {
+      const isFar = side === farSide;
+      const node = side === 'L' ? this.nodes.legL : this.nodes.legR;
+      const piv = side === 'L' ? legLPivot : legRPivot;
+      const pLeg = side === 'L' ? pose.legL : pose.legR;
+      const lx = pBody.x + pose.body.x + piv.x * legSpread + pLeg.x;
+      const ly = pBody.y + pose.body.y + piv.y + pLeg.y;
+      const sx = isFar && flipFarFoot ? -1 : 1;
+      node.setAttribute('transform', `translate(${lx.toFixed(2)}, ${ly.toFixed(2)}) rotate(${pLeg.rot.toFixed(2)}) scale(${sx}, 1)`);
+      if (isFar) {
+        node.setAttribute('display', farLegAlpha <= 0.02 ? 'none' : '');
+        node.setAttribute('opacity', farLegAlpha.toFixed(2));
       } else {
-        this.nodes.armBackSlot.appendChild(nearArm);
-        this.nodes.armBackSlot.appendChild(farArm);
+        node.setAttribute('display', '');
+        node.setAttribute('opacity', '1');
       }
     }
 
-    const armLPivot = rig.armLPivot;
-    const armRPivot = rig.armRPivot;
-    const armLPosX = armLPivot.x + (ribbonSide > 0 ? turn * 14 : turn * 20);
-    const armRPosX = armRPivot.x - (ribbonSide > 0 ? turn * 22 : turn * 14);
-    this.nodes.armL.setAttribute(
-      'transform',
-      `translate(${(armLPosX + pose.armL.x).toFixed(2)}, ${(armLPivot.y + pose.armL.y).toFixed(2)}) rotate(${pose.armL.rot.toFixed(2)})`
-    );
-    this.nodes.armR.setAttribute(
-      'transform',
-      `translate(${(armRPosX + pose.armR.x).toFixed(2)}, ${(armRPivot.y + pose.armR.y).toFixed(2)}) rotate(${pose.armR.rot.toFixed(2)})`
-    );
+    // 4. 手臂物理分层：正面/垂臂默认走纸后；转侧近臂与前伸/舔毛/坐姿撑地切到前景；半转至全侧面时远臂隐藏
+    const nearInFront = (nearSide === 'L' ? pose.armLInFront : pose.armRInFront) ?? (turn > 0.22);
+    const farInFront = (farSide === 'L' ? pose.armLInFront : pose.armRInFront) ?? false;
+    const nearArmNode = nearSide === 'L' ? this.nodes.armL : this.nodes.armR;
+    const farArmNode = farSide === 'L' ? this.nodes.armL : this.nodes.armR;
+    if (nearInFront !== this._armDepth.nearInFront || farInFront !== this._armDepth.farInFront) {
+      this._armDepth = { nearInFront, farInFront };
+      (nearInFront ? this.nodes.armFrontSlot : this.nodes.armBackSlot).appendChild(nearArmNode);
+      (farInFront ? this.nodes.armFrontSlot : this.nodes.armBackSlot).appendChild(farArmNode);
+    }
 
+    const farArmFade = (farInFront || pose.showFarArm) ? 1 : 1 - clamp((turn - 0.34) / 0.16, 0, 1);
+    const armTurnRatio = Math.pow(turn, 0.85);
+    for (const side of ['L', 'R']) {
+      const isNear = side === nearSide;
+      const node = side === 'L' ? this.nodes.armL : this.nodes.armR;
+      const piv = side === 'L' ? rig.armLPivot : rig.armRPivot;
+      const pArm = side === 'L' ? pose.armL : pose.armR;
+      const ax = (isNear ? lerp(piv.x, fwd * 2, armTurnRatio) : lerp(piv.x, -fwd * 6, turn)) + pArm.x;
+      const ay = piv.y * pose.body.scaleY + pArm.y;
+      node.setAttribute('transform', `translate(${ax.toFixed(2)}, ${ay.toFixed(2)}) rotate(${pArm.rot.toFixed(2)})`);
+      if (!isNear) {
+        node.setAttribute('display', farArmFade <= 0.02 ? 'none' : '');
+        node.setAttribute('opacity', farArmFade.toFixed(2));
+      } else {
+        node.setAttribute('display', '');
+        node.setAttribute('opacity', '1');
+      }
+    }
+
+    // 丝带绳结与挂件链锚点严格保持一致（紧抱缩窄后的背面纸角）
     if (this.nodes.ribbonKnot) {
-      this.nodes.ribbonKnot.setAttribute('transform', `translate(${(ribbonSide * turn * 3).toFixed(2)}, 0)`);
+      const firstChain = this.petPack.chains ? Object.values(this.petPack.chains)[0] : null;
+      const rawAx = firstChain?.anchorX ?? ribbonSide * 47.5;
+      const rawAy = firstChain?.anchorY ?? -117;
+      const dxKnot = rawAx * (pose.body.scaleX * bodyWidthScale) + ribbonSide * turn * 1.5 - rawAx;
+      const dyKnot = rawAy * pose.body.scaleY - rawAy;
+      this.nodes.ribbonKnot.setAttribute('transform', `translate(${dxKnot.toFixed(2)}, ${dyKnot.toFixed(2)})`);
     }
 
     const clipPivot = rig.clipPivot;
-    const clipTf = `translate(${(clipPivot.x - ribbonSide * turn * 4).toFixed(2)}, ${clipPivot.y.toFixed(2)}) rotate(${pose.clip.rot.toFixed(2)})`;
+    const clipX = clipPivot.x * (1 - turn * 0.78) - ribbonSide * turn * 1.5;
+    const clipY = clipPivot.y * pose.body.scaleY;
+    const clipTf = `translate(${clipX.toFixed(2)}, ${clipY.toFixed(2)}) rotate(${pose.clip.rot.toFixed(2)})`;
     this.nodes.clipBack.setAttribute('transform', clipTf);
     this.nodes.clipFront.setAttribute('transform', clipTf);
 
-    // 6. 顺滑 S 弯丝带渲染
+    // 5. 顺滑 S 弯双色矢量裁剪丝带渲染
     for (const [chainId, points] of Object.entries(chains)) {
       const entry = this.nodes.chainPaths[chainId];
       if (!entry) continue;
       const { body, shade, highlight } = buildRibbonPath(points, entry.config.widths);
-      entry.bodyPath.setAttribute('d', body);
+      entry.clipPathShape.setAttribute('d', body);
+      entry.fillPath.setAttribute('d', body);
       entry.shadePath.setAttribute('d', shade);
       entry.hiPath.setAttribute('d', highlight);
+      entry.strokePath.setAttribute('d', body);
     }
 
-    // 7. 脸部骨 + 表情层 + 眼睛层
+    // 6. 脸部 2.5D 透视投影（半转时远眼缩小并向近眼收拢不出脸；全侧面只留单眼贴前缘）
     const facePivot = rig.facePivot;
-    const faceScaleX = 1 - turn * 0.1;
     this.nodes.face.setAttribute(
       'transform',
-      `translate(${(facePivot.x + pose.face.x).toFixed(2)}, ${(facePivot.y + pose.face.y).toFixed(2)}) scale(${faceScaleX.toFixed(3)}, 1)`
+      `translate(${(facePivot.x + pose.face.x).toFixed(2)}, ${((facePivot.y + pose.face.y) * pose.body.scaleY).toFixed(2)})`
     );
 
-    // 柔焦腮红（支持独立滑杆覆盖 0~100%；默认留一丝元气淡粉 0.22）
-    const blushOpacity = expression._blushForced ? expression.blush : Math.max(0.22, expression.blush ?? 0);
-    this.nodes.blushL.setAttribute('opacity', blushOpacity.toFixed(2));
-    this.nodes.blushR.setAttribute('opacity', blushOpacity.toFixed(2));
+    const halfW = (rig.bodyHalfWidth ?? 46) * bodyWidthScale;
+    const eyeSpan = rig.eyeSpan ?? 19.5;
+    // 真实 3D 转头透视：朝左看时，右脸颊眼（camSide）面向镜头保持更大并在侧面保留；左轮廓外侧眼（outerSide）透视缩窄并先转至脑后
+    const camSide = fwd < 0 ? 'R' : 'L';
+    const outerSide = fwd < 0 ? 'L' : 'R';
+    const tFirst = clamp(turn / 0.5, 0, 1);
+    const tSecond = clamp((turn - 0.5) / 0.5, 0, 1);
 
-    const effectiveEyeStyle = pose.suppressEyes ? 'closed_sleepy' : (expression.eyeStyle ?? 'open');
-    // 椭圆安全边界归一化：确保对角线极限视线 (±100, ±100) 时瞳孔依然圆润贴合眼眶、不生硬切边
+    const outerStartX = fwd * eyeSpan;
+    const outerMidX = fwd * Math.max(8, halfW - 12.0);
+    const outerEndX = fwd * Math.max(7, halfW - 9.0);
+    const outerEyeX = turn <= 0.5
+      ? lerp(outerStartX, outerMidX, tFirst)
+      : lerp(outerMidX, outerEndX, clamp((turn - 0.5) / 0.14, 0, 1));
+    const outerEyeFade = 1 - clamp((turn - 0.48) / 0.06, 0, 1);
+    const outerScaleX = lerp(1, 0.56, tFirst) * lerp(1, 0.25, clamp((turn - 0.48) / 0.06, 0, 1));
+    const outerScaleY = lerp(1, 0.9, tFirst);
+
+    const camStartX = -fwd * eyeSpan;
+    const camMidX = -fwd * 2.0;
+    const camEndX = fwd * Math.max(8, halfW - 11.2);
+    const camEyeX = turn <= 0.5
+      ? lerp(camStartX, camMidX, tFirst)
+      : lerp(camMidX, camEndX, Math.pow(tSecond, 0.9));
+    const camScaleX = lerp(1, 0.88, tFirst) * lerp(1, 0.77, tSecond);
+    const camScaleY = lerp(1, 0.98, tFirst) * lerp(1, 0.96, tSecond);
+
+    const eyeY = rig.eyeY ?? 0;
+    const eyePos = {
+      [camSide]: { x: camEyeX, sx: camScaleX, sy: camScaleY, fade: 1 },
+      [outerSide]: { x: outerEyeX, sx: outerScaleX, sy: outerScaleY, fade: outerEyeFade },
+    };
+
+    // 柔焦腮红跟随眼睛立体位置与显隐
+    const blushOpacity = expression._blushForced ? expression.blush : Math.max(0.24, expression.blush ?? 0);
+    this.nodes.blushL.setAttribute('cx', (eyePos.L.x - 6.5 * eyePos.L.sx).toFixed(2));
+    this.nodes.blushL.setAttribute('cy', (eyeY + 12.0).toFixed(2));
+    this.nodes.blushL.setAttribute('opacity', (blushOpacity * eyePos.L.fade).toFixed(2));
+    this.nodes.blushR.setAttribute('cx', (eyePos.R.x + 6.5 * eyePos.R.sx).toFixed(2));
+    this.nodes.blushR.setAttribute('cy', (eyeY + 12.0).toFixed(2));
+    this.nodes.blushR.setAttribute('opacity', (blushOpacity * eyePos.R.fade).toFixed(2));
+
+    const effectiveEyeStyle = pose.suppressEyes ? (pose.suppressedEyeStyle || 'closed_sleepy') : (expression.eyeStyle ?? 'open');
     let gx = eyes.lookX;
     let gy = eyes.lookY;
     const gMag = Math.hypot(gx, gy);
@@ -638,92 +714,106 @@ export class SvgPuppetRenderer {
       gx /= gMag;
       gy /= gMag;
     }
-    const pupilDx = gx * 3.0 + (expression.pupilOffsetX ?? 0);
+    // 转侧时抑制反向后瞥（防止侧面时眼珠反贴耳后），并略向前缘引导聚焦
+    const gxAdj = gx * fwd < 0 ? gx * lerp(1, 0.2, clamp((turn - 0.35) / 0.5, 0, 1)) : gx;
+    const turnLookBias = fwd * 2.0 * Math.pow(turn, 0.9);
+    const pupilDx = gxAdj * 3.0 + turnLookBias + (expression.pupilOffsetX ?? 0);
     const pupilDy = gy * 2.4 + (expression.pupilOffsetY ?? 0);
 
     for (const side of ['L', 'R']) {
       const eye = this.nodes.eyes[side];
-      const perspScale = side === 'R' ? 1 - turn * 0.1 : 1;
-      const baseScale = (expression.eyeScale ?? 1) * perspScale;
+      const ep = eyePos[side];
+      eye.eyeRoot.setAttribute('display', ep.fade <= 0.02 ? 'none' : '');
+      eye.eyeRoot.setAttribute('opacity', ep.fade.toFixed(2));
+      eye.eyeRoot.setAttribute('transform', `translate(${ep.x.toFixed(2)}, ${eyeY.toFixed(2)}) scale(${ep.sx.toFixed(3)}, ${ep.sy.toFixed(3)})`);
 
+      const eScale = expression.eyeScale ?? 1;
       eye.openGroup.setAttribute('display', effectiveEyeStyle === 'open' ? '' : 'none');
       eye.closedSleepy.setAttribute('display', effectiveEyeStyle === 'closed_sleepy' ? '' : 'none');
       eye.closedHappy.setAttribute('display', effectiveEyeStyle === 'closed_happy' ? '' : 'none');
       eye.dizzyEye.setAttribute('display', effectiveEyeStyle === 'dizzy' ? '' : 'none');
 
       if (effectiveEyeStyle === 'open') {
-        eye.blinkWrap.setAttribute('transform', `scale(${baseScale.toFixed(3)}, ${(baseScale * eyes.blinkScaleY).toFixed(3)})`);
+        eye.blinkWrap.setAttribute('transform', `scale(${eScale.toFixed(3)}, ${(eScale * eyes.blinkScaleY).toFixed(3)})`);
         const pScale = expression.pupilScale ?? 1;
         eye.pupilGroup.setAttribute('transform', `translate(${pupilDx.toFixed(2)}, ${pupilDy.toFixed(2)}) scale(${pScale.toFixed(3)})`);
 
-        // 修正眼皮倾斜方向：lidFlat=true 时保持水平半眯（如得意表情）
-        const upperDrop = (expression.upperLid ?? 0) * 11.5;
+        const upperDrop = (expression.upperLid ?? 0) * 12.2;
         const lidTilt = expression.lidFlat ? 0 : -(expression.browRot ?? 0) * eye.sign * 0.72;
         eye.upperLid.setAttribute('transform', `translate(0, ${upperDrop.toFixed(2)}) rotate(${lidTilt.toFixed(2)})`);
-        const lowerRise = -(expression.lowerLid ?? 0) * 8;
+        const lowerRise = -(expression.lowerLid ?? 0) * 12.2;
         eye.lowerLid.setAttribute('transform', `translate(0, ${lowerRise.toFixed(2)})`);
-      } else if (effectiveEyeStyle === 'dizzy') {
+      } else if (effectiveEyeStyle === 'dizzy' && side === 'L') {
         eye.dizzyEye.setAttribute('transform', `rotate(${((frame.time * 240) % 360).toFixed(1)})`);
       }
 
       const showBrow = Boolean(expression.showBrow) && !pose.suppressEyes;
       eye.brow.setAttribute('opacity', showBrow ? '1' : '0');
       if (showBrow) {
-        const asymY = expression.asymBrow ? (side === 'R' ? -4.5 : 1.5) : 0;
+        const asymY = expression.asymBrow ? (side === 'R' ? -4.0 : 1.2) : 0;
         const asymRot = expression.asymBrow ? (side === 'R' ? -18 : 6) : 0;
-        const by = -13.2 + (expression.browY ?? 0) + asymY;
+        const by = -11.4 + (expression.browY ?? 0) + asymY;
         const brot = -(expression.browRot ?? 0) * eye.sign + asymRot;
         eye.brow.setAttribute('transform', `translate(0, ${by.toFixed(2)}) rotate(${brot.toFixed(2)})`);
       }
     }
 
-    // 嘴巴支持动作临时联动（如打哈欠张嘴）+ 切换时的柔和 Q 弹微缩放
+    // 嘴巴随 3D 转头连续跟进到前轮廓边沿（前半段跟随鼻梁中线，后半段直抵侧面轮廓线）
     const activeMouth = pose.suppressEyes
       ? (pose.mouthOverride ?? 'smile')
       : (pose.mouthOverride ?? expression.mouth ?? 'smile');
     const mouthPop = frame.mouthPop ?? 1;
+    const bodyHalfRef = (rig.bodyHalfWidth ?? 45) * 0.942;
+    const bodyInnerHalfW = bodyHalfRef * bodyWidthScale;
+    const faceBaseX = facePivot.x + pose.face.x;
+    if (this.nodes.mouthClipRect) {
+      this.nodes.mouthClipRect.setAttribute('x', (-bodyInnerHalfW - faceBaseX).toFixed(2));
+      this.nodes.mouthClipRect.setAttribute('width', Math.max(4, bodyInnerHalfW * 2).toFixed(2));
+    }
+    const mouthMidX = fwd * Math.min(11.4, bodyInnerHalfW * 0.36);
+    const mouthEndX = fwd * Math.max(6.5, bodyInnerHalfW - 2.1);
+    const mouthX = turn <= 0.5 ? lerp(0, mouthMidX, tFirst) : lerp(mouthMidX, mouthEndX, tSecond);
+    const mouthScaleX = mouthPop * lerp(1, 0.68, turn);
     this.nodes.mouthGroup.setAttribute(
       'transform',
-      `translate(0, ${(rig.mouthY ?? 15.5).toFixed(1)}) scale(${mouthPop.toFixed(3)}, ${(2 - mouthPop).toFixed(3)})`
+      `translate(${mouthX.toFixed(2)}, ${(rig.mouthY ?? 14.5).toFixed(1)}) scale(${mouthScaleX.toFixed(3)}, ${(2 - mouthPop).toFixed(3)})`
     );
     for (const [mName, mNode] of Object.entries(this.nodes.mouths)) {
       mNode.setAttribute('display', mName === activeMouth ? '' : 'none');
     }
 
-    // 8. 骨骼/枢轴/物理节点调试叠加层
+    // 7. 骨骼/枢轴/物理节点调试叠加层
     if (this.nodes.debugLayer) {
       const showDbg = Boolean(frame.debugOverlay);
       this.nodes.debugLayer.setAttribute('display', showDbg ? '' : 'none');
       if (showDbg) {
-        this._renderDebugOverlay(rig, pose, chains);
+        this._renderDebugOverlay(rig, pose, chains, bodyWidthScale);
       }
     }
   }
 
-  _renderDebugOverlay(rig, pose, chains) {
-    const pLower = { x: rig.bodyLowerPivot.x + pose.bodyLower.x, y: rig.bodyLowerPivot.y + pose.bodyLower.y };
-    const pUpper = { x: rig.bodyUpperPivot.x + pose.bodyLower.x + pose.bodyUpper.x, y: rig.bodyUpperPivot.y + pose.bodyLower.y + pose.bodyUpper.y };
-    const pLegL = { x: pLower.x + rig.legLPivot.x + pose.legL.x, y: pLower.y + rig.legLPivot.y + pose.legL.y };
-    const pLegR = { x: pLower.x + rig.legRPivot.x + pose.legR.x, y: pLower.y + rig.legRPivot.y + pose.legR.y };
-    const pArmL = { x: pUpper.x + rig.armLPivot.x + pose.armL.x, y: pUpper.y + rig.armLPivot.y + pose.armL.y };
-    const pArmR = { x: pUpper.x + rig.armRPivot.x + pose.armR.x, y: pUpper.y + rig.armRPivot.y + pose.armR.y };
-    const pFace = { x: pUpper.x + rig.facePivot.x + pose.face.x, y: pUpper.y + rig.facePivot.y + pose.face.y };
-    const pClip = { x: pUpper.x + rig.clipPivot.x, y: pUpper.y + rig.clipPivot.y };
+  _renderDebugOverlay(rig, pose, chains, bodyWidthScale = 1) {
+    const pBody = { x: rig.bodyPivot.x + pose.body.x, y: rig.bodyPivot.y + pose.body.y };
+    const legSpread = 1 - 0.92 * Math.pow(clamp(pose.turn ?? 0, 0, 1), 0.85);
+    const pLegL = { x: pBody.x + rig.legLPivot.x * legSpread + pose.legL.x, y: pBody.y + rig.legLPivot.y + pose.legL.y };
+    const pLegR = { x: pBody.x + rig.legRPivot.x * legSpread + pose.legR.x, y: pBody.y + rig.legRPivot.y + pose.legR.y };
+    const pArmL = { x: pBody.x + rig.armLPivot.x * bodyWidthScale + pose.armL.x, y: pBody.y + rig.armLPivot.y + pose.armL.y };
+    const pArmR = { x: pBody.x + rig.armRPivot.x * bodyWidthScale + pose.armR.x, y: pBody.y + rig.armRPivot.y + pose.armR.y };
+    const pFace = { x: pBody.x + rig.facePivot.x + pose.face.x, y: pBody.y + rig.facePivot.y + pose.face.y };
+    const pClip = { x: pBody.x + rig.clipPivot.x * bodyWidthScale, y: pBody.y + rig.clipPivot.y };
 
     const seg = (a, b) => `M ${a.x.toFixed(1)} ${a.y.toFixed(1)} L ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
     const bonePath = [
-      seg({ x: 0, y: 0 }, pLower),
-      seg(pLower, pLegL),
-      seg(pLower, pLegR),
-      seg(pLower, pUpper),
-      seg(pUpper, pArmL),
-      seg(pUpper, pArmR),
-      seg(pUpper, pFace),
-      seg(pUpper, pClip),
+      seg({ x: 0, y: 0 }, pBody),
+      seg(pBody, pLegL),
+      seg(pBody, pLegR),
+      seg(pBody, pArmL),
+      seg(pBody, pArmR),
+      seg(pBody, pFace),
+      seg(pBody, pClip),
     ].join(' ');
     this.nodes.dbgBones.setAttribute('d', bonePath);
 
-    // 遍历所有物理挂件链（不再硬编码 ribbon）
     const chainSegs = [];
     const chainNodes = [];
     if (chains) {
@@ -743,8 +833,7 @@ export class SvgPuppetRenderer {
     dots.innerHTML = '';
     const pivots = [
       ['root', 0, 0, '#00a8e8'],
-      ['lower', pLower.x, pLower.y, '#00a8e8'],
-      ['upper', pUpper.x, pUpper.y, '#00a8e8'],
+      ['body', pBody.x, pBody.y, '#00a8e8'],
       ['legL', pLegL.x, pLegL.y, '#00a8e8'],
       ['legR', pLegR.x, pLegR.y, '#00a8e8'],
       ['armL', pArmL.x, pArmL.y, '#00a8e8'],

@@ -162,14 +162,54 @@ body {
   position: absolute;
   left: 6%;
   right: 6%;
-  bottom: 72px;
+  bottom: 83px;
   height: 2px;
   background: linear-gradient(90deg, transparent, rgba(140, 125, 110, 0.55) 18%, rgba(140, 125, 110, 0.55) 82%, transparent);
   pointer-events: none;
+  transition: bottom 0.18s ease;
 }
 
 .stage-arena.bg-dark .floor-line {
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25) 18%, rgba(255, 255, 255, 0.25) 82%, transparent);
+}
+
+.stage-prop-wall {
+  position: absolute;
+  left: calc(50% + 28px);
+  bottom: 83px;
+  width: 132px;
+  height: 148px;
+  border-radius: 10px 10px 2px 2px;
+  border: 2px solid rgba(118, 98, 78, 0.42);
+  border-bottom: none;
+  background: linear-gradient(180deg, rgba(235, 223, 206, 0.78) 0%, rgba(212, 196, 174, 0.6) 100%);
+  box-shadow: inset 0 4px 0 rgba(255, 252, 246, 0.65), 0 8px 18px rgba(56, 50, 47, 0.08);
+  display: none;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 8px;
+  pointer-events: none;
+  z-index: 1;
+  transition: bottom 0.18s ease;
+}
+
+.stage-prop-wall.show { display: flex; }
+
+.stage-arena.bg-dark .stage-prop-wall {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: linear-gradient(180deg, rgba(64, 60, 74, 0.78) 0%, rgba(46, 43, 54, 0.66) 100%);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.12);
+}
+
+.prop-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(112, 92, 74, 0.78);
+  letter-spacing: 0.4px;
+}
+
+.stage-arena.bg-dark .prop-badge {
+  color: rgba(255, 255, 255, 0.56);
 }
 
 .pet-stage-slot {
@@ -181,10 +221,36 @@ body {
   transform: translateX(-50%);
   touch-action: none;
   cursor: grab;
+  z-index: 2;
   transition: width 0.18s ease, height 0.18s ease;
 }
 
 .pet-stage-slot.dragging { cursor: grabbing; }
+
+.center-plumb {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: none;
+  z-index: 4;
+}
+.center-plumb.show { display: block; }
+.center-plumb::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 4%;
+  bottom: 4%;
+  border-left: 1px dashed rgba(224, 98, 70, 0.52);
+}
+.center-plumb::after {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: 13.8%;
+  border-top: 1px dashed rgba(224, 98, 70, 0.52);
+}
 
 .pet-actor {
   width: 100%;
@@ -195,15 +261,34 @@ body {
 .ref-overlay {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+  overflow: hidden;
   pointer-events: none;
   opacity: 0.45;
   display: none;
   z-index: 3;
 }
 .ref-overlay.show { display: block; }
+.ref-flip-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: center center;
+}
+.ref-overlay img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.ref-overlay img.crop-frame {
+  position: absolute;
+  left: 50%;
+  top: 49.23%;
+  width: 261.1%;
+  height: auto;
+  max-width: none;
+  object-fit: unset;
+}
 
 /* 底部状态读数条 */
 .telemetry-bar {

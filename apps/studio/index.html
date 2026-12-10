@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
   <title>通用宠物木偶调试台</title>
   <link rel="stylesheet" href="./studio.css" />
 </head>
@@ -47,10 +48,18 @@
 
     <div class="stage-arena bg-light" id="arena">
       <div class="drag-vel-badge" id="dragVelBadge">vx: 0 · vy: 0</div>
-      <div class="floor-line"></div>
+      <div class="floor-line" id="floorLine"></div>
+      <div class="stage-prop-wall" id="stagePropWall" title="调试攀爬/探头/跳跃用的测试台面">
+        <span class="prop-badge">测试墙台</span>
+      </div>
       <div class="pet-stage-slot" id="petSlot" title="点头摸头 · 点身戳一下 · 拖拽拎起松手自由落体">
+        <div class="center-plumb" id="centerPlumb"></div>
         <div class="pet-actor" id="petActor"></div>
-        <img class="ref-overlay" id="refOverlay" alt="" />
+        <div class="ref-overlay" id="refOverlay">
+          <div class="ref-flip-wrap" id="refFlipWrap">
+            <img id="refOverlayImg" alt="" />
+          </div>
+        </div>
       </div>
     </div>
 
@@ -206,9 +215,14 @@
 
         <div class="group-box">
           <div class="group-head"><span>互动与连招测试</span>
-            <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--ink);">
-              <input type="checkbox" id="companionChk" /> 自主陪伴
-            </label>
+            <div style="display:inline-flex;align-items:center;gap:10px;">
+              <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:var(--ink);">
+                <input type="checkbox" id="propWallChk" /> 测试墙台
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:var(--ink);">
+                <input type="checkbox" id="companionChk" /> 自主陪伴
+              </label>
+            </div>
           </div>
           <div class="btn-grid cols-2">
             <button class="ctrl-btn secondary" id="headPetBtn">摸头（点头）</button>
@@ -229,6 +243,22 @@
               <input type="file" id="refFileInput" accept="image/*" style="display:none;" />
             </label>
           </div>
+          <div class="slider-row" id="refSheetRow">
+            <span>参考页</span>
+            <select class="pack-select" id="refSheetSelect" style="flex:1;">
+              <option value="01-body-turn.webp">01 · 转身四视图</option>
+              <option value="02-parts.webp">02 · 部件拆解</option>
+              <option value="03-expressions.webp">03 · 表情矩阵</option>
+              <option value="04-poses.webp">04 · 姿态参考</option>
+            </select>
+          </div>
+          <div class="pill-group" id="refCropPills" style="justify-content:space-between;">
+            <button class="pill-btn active" data-crop="1">正面</button>
+            <button class="pill-btn" data-crop="2">半转</button>
+            <button class="pill-btn" data-crop="3">侧面</button>
+            <button class="pill-btn" data-crop="0">背面</button>
+            <button class="pill-btn" data-crop="all">整张</button>
+          </div>
           <div class="slider-row">
             <span>叠加透明</span>
             <input type="range" id="refOpacitySlider" min="10" max="90" value="45" />
@@ -240,6 +270,9 @@
           <div class="group-head"><span>骨骼与物理节点检查</span></div>
           <div class="toggle-line">
             <label><input type="checkbox" id="boneDebugChk" /> 显示骨骼枢轴、边界与物理链节点</label>
+          </div>
+          <div class="toggle-line">
+            <label><input type="checkbox" id="centerPlumbChk" /> 显示中心铅垂线与脚底基准线</label>
           </div>
           <div class="legend-list">
             <div class="legend-item"><span class="legend-dot" style="background:#00a8e8;"></span>身体 / 四肢骨骼</div>

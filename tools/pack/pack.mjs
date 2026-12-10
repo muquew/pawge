@@ -51,8 +51,14 @@ function packOne(petDirArg) {
   }
 
   const packed = inlineImageAssets(rawPack, petDir);
-  // 生产导出包剥离本地调试参考图路径，保持 100% 纯净可移植；调试台加载包装保留参考图方便本地叠图
+  // 生产导出包剥离本地调试参考图路径，保持 100% 纯净可移植；调试台加载包装按 apps/studio/ 解析参考图路径
   const devPacked = JSON.parse(JSON.stringify(packed));
+  if (typeof devPacked.referenceImage === 'string' && !devPacked.referenceImage.startsWith('data:') && !devPacked.referenceImage.startsWith('http')) {
+    const absRef = path.resolve(petDir, devPacked.referenceImage);
+    if (fs.existsSync(absRef)) {
+      devPacked.referenceImage = path.relative(path.join(ROOT_DIR, 'apps', 'studio'), absRef).split(path.sep).join('/');
+    }
+  }
   delete packed.referenceImage;
 
   fs.mkdirSync(outDir, { recursive: true });

@@ -212,7 +212,7 @@ export class BehaviourBrain {
   /**
    * 外部通知：用户手动触发拖拽/点击
    */
-  notifyUserInteract(phase, type = 'drag') {
+  notifyUserInteract(phase, type = 'drag', meta = null) {
     if (phase === 'start') {
       this.walker.cancelWalk();
       if (this.state === 'sleeping') {
@@ -221,9 +221,14 @@ export class BehaviourBrain {
       this._setState('paused', '响应拖拽互动', 0);
       return;
     }
+    if (meta?.wasSleeping) {
+      this._sleepSubPhase = 'approach';
+      this._energy = Math.max(this._energy, 0.42);
+      this._happyWakeTimer = 2.0;
+    }
     const cool = type === 'click' ? 3.2 : 3.6;
     this._cooldownUntil = this._elapsed + cool;
-    this._setState('paused', '互动后小憩', cool);
+    this._setState('paused', meta?.wasSleeping ? '被轻拍唤醒' : '互动后小憩', cool);
   }
 
   /**
@@ -465,23 +470,44 @@ export class BehaviourBrain {
   }
 
   _enterGroundIdle(duration = 4.5) {
-    const choices = ['stand', 'look_around', 'look_around'];
+    const choices = ['stand', 'look_around', 'sit', 'groom', 'eat', 'bounce'];
     if (this._energy < 0.45 && this._lastGroundPose !== 'yawn_stretch') {
-      choices.push('yawn_stretch');
-    } else if (this._lastGroundPose !== 'wave' && Math.random() < 0.16) {
+      choices.push('yawn_stretch', 'yawn_stretch');
+    } else if (this._lastGroundPose !== 'wave' && Math.random() < 0.22) {
       choices.push('wave');
     }
     const filtered = choices.filter((c) => c !== this._lastGroundPose);
     const pose = pickRandom(filtered.length ? filtered : choices);
     this._lastGroundPose = pose;
 
-    const actualDur = pose === 'yawn_stretch' ? 2.4 : duration;
-    const expr = pose === 'wave' ? 'happy' : pose === 'yawn_stretch' ? 'sleepy' : 'neutral';
+    const actualDur =
+      pose === 'yawn_stretch'
+        ? 2.05
+        : pose === 'bounce'
+          ? randRange(2.8, 3.8)
+          : pose === 'groom' || pose === 'eat'
+            ? randRange(3.6, 5.2)
+            : duration;
+    const exprMap = {
+      wave: 'happy',
+      yawn_stretch: 'sleepy',
+      sit: 'content',
+      groom: 'content',
+      eat: 'happy',
+      bounce: 'happy',
+      look_around: 'neutral',
+      stand: 'neutral',
+    };
+    const expr = exprMap[pose] || 'neutral';
     this.pet.setSpeed(0).setPose(pose).setExpression(expr);
 
     const detailMap = {
       stand: '地面待机',
       look_around: '地面张望',
+      sit: '地面静坐',
+      groom: '理毛整理',
+      eat: '品尝小点心',
+      bounce: '开心蹦跳',
       yawn_stretch: '打哈欠伸懒腰',
       wave: '挥手致意',
     };
@@ -547,17 +573,33 @@ export class BehaviourBrain {
     this._platformSubTimer = Math.min(stayTotal * 0.55, randRange(4.2, 6.8));
 
     let pose = 'sit';
-    let expr = 'happy';
-    if ((plat.kind === 'heading' || plat.kind === 'quote' || plat.kind === 'code') && Math.random() < 0.52) {
+    let expr = 'content';
+    const roll = Math.random();
+    if ((plat.kind === 'heading' || plat.kind === 'quote' || plat.kind === 'code') && roll < 0.45) {
       pose = 'read';
       expr = 'thinking';
-    } else if (Math.random() < 0.3) {
+    } else if (roll < 0.64) {
+      pose = 'sit';
+      expr = 'content';
+    } else if (roll < 0.78) {
+      pose = 'groom';
+      expr = 'content';
+    } else if (roll < 0.9) {
+      pose = 'peek';
+      expr = 'thinking';
+    } else {
       pose = 'look_around';
       expr = 'neutral';
     }
 
     this.pet.setSpeed(0).setPose(pose).setExpression(expr);
-    const labelMap = { sit: '静坐晃脚', read: '阅读页面', look_around: '高处张望' };
+    const labelMap = {
+      sit: '静坐晃脚',
+      read: '阅读页面',
+      groom: '整理羽毛',
+      peek: '趴边探头',
+      look_around: '高处张望',
+    };
     this._setState('platform_stay', `在「${plat.kindLabel}」上${labelMap[pose] || '休憩'}`, stayTotal);
   }
 
@@ -602,8 +644,9 @@ export class BehaviourBrain {
       } else {
         this._platformPhase = 'pose';
         this._platformSubTimer = Math.max(2.5, this._stateTimer);
-        const nextPose = Math.random() < 0.65 ? 'sit' : 'look_around';
-        this.pet.setSpeed(0).setPose(nextPose).setExpression(nextPose === 'sit' ? 'happy' : 'neutral');
+        const nextPose = pickRandom(['sit', 'groom', 'peek', 'look_around']);
+        const exprMap = { sit: 'happy', groom: 'content', peek: 'thinking', look_around: 'neutral' };
+        this.pet.setSpeed(0).setPose(nextPose).setExpression(exprMap[nextPose] || 'neutral');
       }
     }
   }
@@ -630,7 +673,7 @@ export class BehaviourBrain {
         }
         // 到位后先舒展打个哈欠，再侧身入睡
         this._sleepSubPhase = 'yawn';
-        this._stateTimer = 2.2;
+        this._stateTimer = 2.02;
         this.pet.setSpeed(0).setPose('yawn_stretch').setExpression('sleepy');
         return;
       }

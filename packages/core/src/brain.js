@@ -36,7 +36,7 @@ export class BehaviourBrain {
     this.onStateChange = onStateChange;
 
     this.enabled = true;
-    this.state = 'ground_idle'; // 'paused' | 'ground_idle' | 'ground_walk' | 'visiting_jump' | 'platform_stay' | 'leaving_plat' | 'going_to_sleep' | 'sleeping' | 'yielding_form'
+    this.state = 'ground_idle'; // 'paused' | 'ground_idle' | 'ground_walk' | 'visiting_jump' | 'visiting_climb' | 'platform_stay' | 'leaving_plat' | 'going_to_sleep' | 'sleeping' | 'yielding_form'
     this.stateDetail = '地面小憩';
 
     // 隐形内在节律 [0, 1]（绝不外显数值）
@@ -49,6 +49,7 @@ export class BehaviourBrain {
     this._lastPlatformId = null;
     this._lastVisitAt = -10;
     this._cooldownUntil = 1.6;
+    this._climbPausedOnce = false;
     this._platformPhase = 'pose';
     this._platformSubTimer = 0;
     this._sleepSubPhase = 'approach'; // 'approach' | 'yawn' | 'sleeping' | 'waking' | 'happy_wake'
@@ -272,6 +273,9 @@ export class BehaviourBrain {
     if (this.state === 'visiting_jump') {
       this.walker.cancelWalk();
     }
+    if (this.state === 'visiting_climb') {
+      this.walker.abortClimbApproach();
+    }
 
     const box = this._getFocusedFormBox();
     if (!box) return;
@@ -325,10 +329,21 @@ export class BehaviourBrain {
       this._energy = clamp(this._energy - 0.014 * dt, 0, 1);
     }
 
-    // 1. 若用户拖拽、跳跃或空中下落中，行为大脑保持让位
+    // 1. 若用户拖拽、跳跃或空中下落中，行为大脑保持让位（攀爬大平台中途允许一次自然短暂停顿观望）
     if (this.walker.isBusy()) {
-      if (this.state === 'visiting_jump' && this.walker.mode === 'platform') {
+      if ((this.state === 'visiting_jump' || this.state === 'visiting_climb') && this.walker.mode === 'platform') {
         this._enterPlatformStay();
+      } else if (
+        this.state === 'visiting_climb' &&
+        this.walker.mode === 'climb' &&
+        !this._climbPausedOnce &&
+        this.walker._climb?.phase === 'climb' &&
+        this.walker._climb.dir < 0 &&
+        this.walker._climb.offsetY < (this.walker.perception.getViewportRect(this.walker._climb.platform, true)?.height ?? 0) * 0.62 &&
+        Math.random() < 0.25
+      ) {
+        this._climbPausedOnce = true;
+        this.walker.pauseClimb(0.85);
       }
       return;
     }
@@ -368,8 +383,9 @@ export class BehaviourBrain {
       return;
     }
 
-    // 5. 若刚完成平台跳跃到达，衔接进 platform_stay
-    if (this.state === 'visiting_jump') {
+    // 5. 若刚完成平台跳跃或攀爬到达，衔接进 platform_stay
+    if (this.state === 'visiting_jump' || this.state === 'visiting_climb') {
+      this._climbPausedOnce = false;
       if (this.walker.mode === 'platform') {
         this._enterPlatformStay();
       } else {
@@ -469,11 +485,24 @@ export class BehaviourBrain {
     const canVisit = this._elapsed - this._lastVisitAt >= 11;
     const visitTarget = canVisit ? this._pickVisitablePlatform() : null;
 
-    // 有节奏地决定是跳去拜访可见平台，还是地面散步、或是温和待机
+    // 有节奏地决定是跳去或爬去拜访可见平台，还是地面散步、或是温和待机
     const roll = Math.random();
     if (visitTarget && roll < 0.56) {
       this._lastPlatformId = visitTarget.id;
       this._lastVisitAt = this._elapsed;
+      const m = this.walker.getMetrics();
+      const vr = this.perception.getViewportRect(visitTarget, true);
+      const rise = vr ? m.groundY - vr.top : 0;
+      const climbOk = this.walker.canClimbToPlatform(visitTarget);
+
+      if (climbOk && (rise > 220 || (visitTarget.kind === 'image' && Math.random() < 0.72))) {
+        this._climbPausedOnce = false;
+        if (this.walker.climbToPlatform(visitTarget, { allowScroll: false })) {
+          this._setState('visiting_climb', `沿侧边爬上「${visitTarget.kindLabel}」`, 0);
+          return;
+        }
+      }
+
       const ok = this.walker.goToPlatform(visitTarget, { allowScroll: false });
       if (ok) {
         this._setState('visiting_jump', `前往「${visitTarget.kindLabel}」`, 0);
@@ -525,11 +554,20 @@ export class BehaviourBrain {
     this._platformSubTimer -= dt;
 
     if (this._stateTimer <= 0) {
-      // 离开当前平台：优先选择安全可走下的边缘；否则柔和回地面
+      // 离开当前平台：高台优先侧边攀爬而下，否则走下安全边缘或回地面
       const plat = this.walker.anchorPlatform;
       const rect = plat ? this.perception.getViewportRect(plat, true) : null;
-      const safeDir = plat && rect ? this._pickSafeEdgeDir(plat, rect) : null;
+      const m = this.walker.getMetrics();
+      const rise = rect ? m.groundY - rect.top : 0;
 
+      if (this.walker.canClimbDownFromPlatform() && (rise > 200 || Math.random() < 0.55)) {
+        if (this.walker.climbDownFromPlatform()) {
+          this._setState('leaving_plat', '沿侧边爬下', 0);
+          return;
+        }
+      }
+
+      const safeDir = plat && rect ? this._pickSafeEdgeDir(plat, rect) : null;
       if (safeDir !== null && Math.random() < 0.72) {
         this.walker.walkOffEdge(safeDir);
         this._setState('leaving_plat', '走下平台边缘', 0);

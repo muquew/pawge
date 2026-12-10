@@ -106,6 +106,7 @@
     const pet = window.PetPuppet.createPetPuppet(actor, pack);
     const toggleBtn = document.getElementById('togglePerceptionBtn');
     const statsEl = document.getElementById('perceptionStats');
+    const climbDownBtn = document.getElementById('climbDownBtn');
     const walkOffEdgeBtn = document.getElementById('walkOffEdgeBtn');
     const backGroundBtn = document.getElementById('backGroundBtn');
 
@@ -126,6 +127,12 @@
         const prefix = `站在「${snap.platformLabel || '平台'}」上`;
         return snap.brainState === 'platform_stay' && snap.brainDetail ? `${prefix} · ${snap.brainDetail}` : prefix;
       }
+      if (snap.mode === 'climb') {
+        if (snap.climbPhase === 'crest') return `翻上「${snap.platformLabel || '平台'}」`;
+        if (snap.climbDir === 0 && snap.climbPhase === 'climb') return '攀爬停顿中';
+        if (snap.climbDir > 0) return `沿「${snap.platformLabel || '平台'}」侧边向下攀爬`;
+        return `沿「${snap.platformLabel || '平台'}」侧边向上攀爬`;
+      }
       if (snap.mode === 'jump') return '跳跃腾空中';
       if (snap.mode === 'air') return '重力下落中';
       if (snap.mode === 'drag') return '被拎起';
@@ -140,6 +147,7 @@
         statsEl.textContent = `${pCount} 平台 · ${zCount} 禁区 · ${describeMode(latestSnap)}`;
       }
       const onPlatform = latestSnap.mode === 'platform';
+      if (climbDownBtn) climbDownBtn.disabled = !onPlatform;
       if (walkOffEdgeBtn) walkOffEdgeBtn.disabled = !onPlatform;
       if (backGroundBtn) backGroundBtn.disabled = latestSnap.mode === 'ground';
     }
@@ -158,10 +166,15 @@
       btn.addEventListener('click', () => {
         const action = btn.dataset.guide;
         if (world.brain) {
-          world.brain.notifyManualCommand(btn.textContent.trim() || action);
+          world.brain.notifyManualCommand(btn.textContent.trim() || action, action === 'climb-image' || action === 'climb-down' ? 7.5 : 4.6);
         }
         if (action === 'low') {
           world.walker.hopNearestLowPlatform();
+        } else if (action === 'climb-image') {
+          const heroImg = document.querySelector('.hero-showcase img');
+          world.walker.climbToPlatform(heroImg || 'image');
+        } else if (action === 'climb-down') {
+          world.walker.climbDownFromPlatform(null, { allowScroll: true });
         } else if (action === 'edge') {
           world.walker.walkOffEdge();
         } else if (action === 'ground') {

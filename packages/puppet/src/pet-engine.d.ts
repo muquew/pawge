@@ -5,7 +5,8 @@ export type BuiltinPoseName =
   | 'groom_enter' | 'groom' | 'groom_exit'
   | 'eat_enter' | 'eat' | 'eat_exit'
   | 'bounce_enter' | 'bounce' | 'bounce_exit'
-  | 'pounce_enter' | 'pounce' | 'pounce_exit';
+  | 'pounce_enter' | 'pounce' | 'pounce_exit'
+  | 'climb_edge' | 'climb_hold' | 'climb_crest';
 
 export type BuiltinExpressionName =
   | 'neutral' | 'happy' | 'sad' | 'angry' | 'surprised'

@@ -75,6 +75,9 @@ const POSE_LABELS = {
   pounce_enter: '前扑蓄力',
   pounce: '前扑',
   pounce_exit: '前扑落地',
+  climb_edge: '侧身攀爬',
+  climb_hold: '攀爬停顿',
+  climb_crest: '翻身上台',
 };
 
 const THREE_STAGE_POSES = {
@@ -132,6 +135,7 @@ export class PetPuppetEngine {
     this.time = 0;
     this.poseTime = 0;
     this.walkPhase = 0;
+    this.climbPhase = 0;
     this.facingSpring = new SpringValue(1, 220, 20);
     this.lookXSpring = new SpringValue(0, 140, 18);
     this.lookYSpring = new SpringValue(0, 140, 18);
@@ -606,6 +610,11 @@ export class PetPuppetEngine {
     const walkFreq = lerp(0, lerp(7.5, 13.5, Math.max(0, (speedNorm - 0.5) * 2)), Math.min(1, speedNorm * 2));
     this.walkPhase += dt * walkFreq;
 
+    const climbDir = this.inputs.externalVy > 10 ? -1 : 1;
+    const climbNorm = this.inputs.speed > 0 ? speedNorm : 0.42;
+    const climbFreq = lerp(4.4, 9.2, climbNorm);
+    this.climbPhase += dt * climbFreq * climbDir;
+
     const smoothFacing = this.facingSpring.step(dt);
     const lookX = this.lookXSpring.step(dt);
     const lookY = this.lookYSpring.step(dt);
@@ -624,6 +633,7 @@ export class PetPuppetEngine {
         dt,
         speed: this.inputs.speed,
         walkPhase: this.walkPhase,
+        climbPhase: this.climbPhase,
         facing: this.inputs.facing,
         ribbonSide: this.petPack?.rig?.ribbonSide ?? 1,
         hangHeight,

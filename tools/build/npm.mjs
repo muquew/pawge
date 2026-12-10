@@ -8,13 +8,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { PUBLIC_EXPORTS, assemblePawgeBody } from './lib/pawge-bundle.mjs';
+import { ROOT_DIR } from '../lib/paths.mjs';
+import { PUBLIC_EXPORTS, assemblePawgeBody } from '../lib/pawge-bundle.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
-const rootDistDir = path.join(rootDir, 'dist');
-const npmDistDir = path.join(rootDir, 'packages', 'pawge', 'dist');
+const rootDistDir = path.join(ROOT_DIR, 'dist');
+const npmDistDir = path.join(ROOT_DIR, 'packages', 'pawge', 'dist');
 
 function ensurePrerequisiteArtifacts() {
   const required = [
@@ -25,13 +23,13 @@ function ensurePrerequisiteArtifacts() {
   ];
   if (required.every((p) => fs.existsSync(p))) return;
 
-  execFileSync(process.execPath, [path.join(rootDir, 'tools', 'pack-pet.mjs'), '--all'], { stdio: 'inherit' });
-  execFileSync(process.execPath, [path.join(rootDir, 'tools', 'build-cdn.mjs')], { stdio: 'inherit' });
+  execFileSync(process.execPath, [path.join(ROOT_DIR, 'tools', 'pack', 'pack.mjs'), '--all'], { stdio: 'inherit' });
+  execFileSync(process.execPath, [path.join(ROOT_DIR, 'tools', 'build', 'cdn.mjs')], { stdio: 'inherit' });
 }
 
 ensurePrerequisiteArtifacts();
 
-const runtimeBody = assemblePawgeBody(rootDir);
+const runtimeBody = assemblePawgeBody(ROOT_DIR);
 const exportNames = PUBLIC_EXPORTS.map((name) => `  ${name},`).join('\n');
 
 const esmEntry = `/*!
@@ -84,7 +82,7 @@ const filesToWrite = [
 for (const [target, content] of filesToWrite) {
   fs.writeFileSync(target, content, 'utf8');
   if (target.endsWith('.cjs')) {
-    new vm.Script(content, { filename: path.relative(rootDir, target) });
+    new vm.Script(content, { filename: path.relative(ROOT_DIR, target) });
   } else {
     execFileSync(process.execPath, ['--check', target]);
   }

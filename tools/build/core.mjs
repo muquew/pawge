@@ -7,10 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { fileURLToPath } from 'node:url';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
+import { ROOT_DIR } from '../lib/paths.mjs';
+import { lightMinify, readChunks } from '../lib/pawge-bundle.mjs';
 
 const coreFiles = [
   'packages/core/src/perception.js',
@@ -20,27 +18,7 @@ const coreFiles = [
   'packages/core/src/index.js',
 ];
 
-function stripModuleSyntax(code) {
-  return code
-    .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
-    .replace(/^\s*export\s+\{[^}]*\}\s+from\s+['"][^'"]+['"];?\s*$/gm, '')
-    .replace(/\bexport\s+(class|function|const|let|var)\s+/g, '$1 ');
-}
-
-function lightMinify(src) {
-  return src
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .split('\n')
-    .filter((line) => !/^\s*\/\//.test(line))
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .join('\n');
-}
-
-const chunks = coreFiles.map((rel) => {
-  const raw = fs.readFileSync(path.join(rootDir, rel), 'utf8');
-  return `// ===== ${rel} =====\n${stripModuleSyntax(raw).trim()}\n`;
-});
+const chunks = readChunks(ROOT_DIR, coreFiles);
 
 const bundle = `/*!
  * Pawge Core Runtime (Page Perception + Platform Walker + Overlay)
@@ -48,7 +26,7 @@ const bundle = `/*!
 (function (global) {
   'use strict';
 
-${chunks.join('\n')}
+${chunks}
 
   const api = {
     PagePerception,
@@ -67,7 +45,7 @@ ${chunks.join('\n')}
 })(typeof window !== 'undefined' ? window : globalThis);
 `;
 
-const distDir = path.join(rootDir, 'dist');
+const distDir = path.join(ROOT_DIR, 'dist');
 fs.mkdirSync(distDir, { recursive: true });
 
 const devFile = path.join(distDir, 'pawge-core.js');

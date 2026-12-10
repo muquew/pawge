@@ -9,7 +9,7 @@
    - **只做表演，不做业务决策**：何时走、往哪走、何时睡觉、何时切换心情均由外部网页主程序通过标准 API 控制。
 2. **标准宠物包（`*.petpack.json`）**
    - **一只宠物 = 一个独立 JSON 文件**（部件定义 + 骨骼枢轴 + 物理挂件参数 + 表情参数 + 支持动作列表）。
-   - 支持纯矢量 SVG 图元，也支持混合透明 WebP/PNG 切件（`pack-pet.mjs` 打包时自动内联为单文件 Data URI）。
+   - 支持纯矢量 SVG 图元，也支持混合透明 WebP/PNG 切件（`tools/pack/pack.mjs` 打包时自动内联为单文件 Data URI）。
 3. **通用宠物调试与验收台（`apps/studio/`）**
    - 与任何具体宠物解耦，用于导入任意 `.petpack.json` 进行多尺寸（80/120/240）、多底色（浅/深/彩）、慢放与单步帧检、参数热调、设计稿叠图比对、骨骼节点检查及一键导出定型包。
 
@@ -114,6 +114,6 @@ root (01. 根节点：整体位移、挤压拉伸、左右镜像)
 ## 5. 新增一只宠物的标准流水线
 
 1. 复制 `pets/_template/` 为 `pets/<new_id>/`，按设计稿填写 `petpack.json` 的配色、枢轴、部件路径与表情。
-2. 运行 `node tools/validate-pack.mjs pets/<new_id>/petpack.json` 校验完整性。
-3. 运行 `node tools/pack-pet.mjs --all` 生成 `dist/packs/<new_id>.petpack.json` 并更新调试台清单。
+2. 运行 `node tools/pack/validate.mjs pets/<new_id>/petpack.json` 校验完整性。
+3. 运行 `node tools/pack/pack.mjs --all` 生成 `dist/packs/<new_id>.petpack.json` 并更新调试台清单。
 4. 打开 `apps/studio/index.html`（或直接将 `.petpack.json` 拖入调试台窗口），在 80/120/240 尺寸与三底色下验收动作、调优物理手感，点击「导出包」定型交付。

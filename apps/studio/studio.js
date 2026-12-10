@@ -16,7 +16,7 @@
   const initialPack = packsMap[firstPackId];
 
   if (!initialPack) {
-    alert('未找到任何已打包宠物包，请先运行 node tools/pack-pet.mjs --all');
+    alert('未找到任何已打包宠物包，请先运行 node tools/pack/pack.mjs --all');
     return;
   }
 

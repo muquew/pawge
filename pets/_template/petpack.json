@@ -1,7 +1,7 @@
 {
   "id": "template_pet",
   "name": "新宠物模板",
-  "description": "复制整个目录到 pets/<你的宠物id>/ 并替换部件与配置，运行 pack-pet.mjs 校验并打包。",
+  "description": "复制整个目录到 pets/<你的宠物id>/ 并替换部件与配置，运行 tools/pack/pack.mjs 校验并打包。",
   "viewBox": { "width": 260, "height": 260, "originX": 130, "originY": 224 },
   "palette": {
     "body": "#FFF8F0",

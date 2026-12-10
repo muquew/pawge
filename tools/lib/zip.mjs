@@ -1,33 +1,9 @@
 /**
- * Pawge WordPress 插件构建脚本（packages/adapters/wordpress/dist/）
- * - 自动拷贝仓库当前构建产出的 dist/pawge.min.js 与 dist/packs/bookmark.petpack.json
- * - 组装标准插件目录 packages/adapters/wordpress/dist/pawge/
- * - 生成可分发且跨平台零依赖的标准插件安装包 packages/adapters/wordpress/dist/pawge.zip
+ * 零依赖跨平台 PKZIP 归档生成器（使用 Node 内置 node:zlib）
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
-const rootDistDir = path.join(rootDir, 'dist');
-const wpPkgDir = path.join(rootDir, 'packages', 'adapters', 'wordpress');
-const wpDistDir = path.join(wpPkgDir, 'dist');
-const pluginStageDir = path.join(wpDistDir, 'pawge');
-const zipOutPath = path.join(wpDistDir, 'pawge.zip');
-
-function ensurePrerequisiteArtifacts() {
-  const required = [
-    path.join(rootDistDir, 'pawge.min.js'),
-    path.join(rootDistDir, 'packs', 'bookmark.petpack.json'),
-  ];
-  if (required.every((p) => fs.existsSync(p))) return;
-
-  execFileSync(process.execPath, [path.join(rootDir, 'tools', 'pack-pet.mjs'), '--all'], { stdio: 'inherit' });
-  execFileSync(process.execPath, [path.join(rootDir, 'tools', 'build-cdn.mjs')], { stdio: 'inherit' });
-}
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -41,7 +17,7 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
-function crc32(buf) {
+export function crc32(buf) {
   let crc = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
     crc = CRC_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
@@ -62,7 +38,7 @@ function toDosTimeDate(date) {
   return { dosTime, dosDate };
 }
 
-function collectFiles(dir, prefix) {
+export function collectFiles(dir, prefix) {
   const entries = [];
   for (const item of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const abs = path.join(dir, item.name);
@@ -76,12 +52,11 @@ function collectFiles(dir, prefix) {
   return entries;
 }
 
-function buildZipBuffer(entries) {
+export function buildZipBuffer(entries) {
   const localParts = [];
   const centralParts = [];
   let offset = 0;
-  const now = new Date();
-  const { dosTime, dosDate } = toDosTimeDate(now);
+  const { dosTime, dosDate } = toDosTimeDate(new Date());
 
   for (const entry of entries) {
     const raw = fs.readFileSync(entry.abs);
@@ -92,8 +67,8 @@ function buildZipBuffer(entries) {
     const local = Buffer.alloc(30 + nameBuf.length);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(0x0800, 6); // UTF-8 filename
-    local.writeUInt16LE(8, 8); // deflate
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(8, 8);
     local.writeUInt16LE(dosTime, 10);
     local.writeUInt16LE(dosDate, 12);
     local.writeUInt32LE(crc, 14);
@@ -105,7 +80,7 @@ function buildZipBuffer(entries) {
 
     const central = Buffer.alloc(46 + nameBuf.length);
     central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE((3 << 8) | 20, 4); // Unix attributes
+    central.writeUInt16LE((3 << 8) | 20, 4);
     central.writeUInt16LE(20, 6);
     central.writeUInt16LE(0x0800, 8);
     central.writeUInt16LE(8, 10);
@@ -141,23 +116,3 @@ function buildZipBuffer(entries) {
 
   return Buffer.concat([...localParts, centralBuf, eocd]);
 }
-
-ensurePrerequisiteArtifacts();
-
-fs.rmSync(wpDistDir, { recursive: true, force: true });
-fs.mkdirSync(path.join(pluginStageDir, 'assets', 'packs'), { recursive: true });
-
-fs.copyFileSync(path.join(wpPkgDir, 'src', 'pawge.php'), path.join(pluginStageDir, 'pawge.php'));
-fs.copyFileSync(path.join(wpPkgDir, 'src', 'uninstall.php'), path.join(pluginStageDir, 'uninstall.php'));
-fs.copyFileSync(path.join(wpPkgDir, 'src', 'readme.txt'), path.join(pluginStageDir, 'readme.txt'));
-fs.copyFileSync(path.join(wpPkgDir, 'LICENSE'), path.join(pluginStageDir, 'LICENSE'));
-
-// 严格拷贝仓库当前最新构建产物（不手抄、不外链）
-fs.copyFileSync(path.join(rootDistDir, 'pawge.min.js'), path.join(pluginStageDir, 'assets', 'pawge.min.js'));
-fs.copyFileSync(path.join(rootDistDir, 'packs', 'bookmark.petpack.json'), path.join(pluginStageDir, 'assets', 'packs', 'bookmark.petpack.json'));
-
-const entries = collectFiles(pluginStageDir, 'pawge');
-const zipBuf = buildZipBuffer(entries);
-fs.writeFileSync(zipOutPath, zipBuf);
-
-console.log(`WordPress  : packages/adapters/wordpress/dist/pawge.zip (${(zipBuf.length / 1024).toFixed(2)} KB | ${entries.length} files)`);

@@ -1,8 +1,8 @@
 /**
  * 标准宠物包导出与打包工具（一只宠物 = 一包部件 + 配置）
  * 用法：
- *   node tools/pack-pet.mjs pets/bookmark     # 打包指定宠物
- *   node tools/pack-pet.mjs --all             # 打包 pets/ 下全部正式宠物（跳过 _template）
+ *   node tools/pack/pack.mjs pets/bookmark     # 打包指定宠物
+ *   node tools/pack/pack.mjs --all             # 打包 pets/ 下全部正式宠物（跳过 _template）
  *
  * 产物：
  *   dist/packs/<id>.petpack.json  — 标准纯数据宠物包（供外部主程序直接加载）
@@ -12,12 +12,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { fileURLToPath } from 'node:url';
-import { validatePetPack } from './validate-pack.mjs';
+import { ROOT_DIR } from '../lib/paths.mjs';
+import { validatePetPack } from './validate.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
-const outDir = path.join(rootDir, 'dist', 'packs');
+const outDir = path.join(ROOT_DIR, 'dist', 'packs');
 
 function inlineImageAssets(pack, petDir) {
   const cloned = JSON.parse(JSON.stringify(pack));
@@ -39,7 +37,7 @@ function inlineImageAssets(pack, petDir) {
 }
 
 function packOne(petDirArg) {
-  const petDir = path.resolve(rootDir, petDirArg);
+  const petDir = path.resolve(ROOT_DIR, petDirArg);
   const manifestPath = path.join(petDir, 'petpack.json');
   if (!fs.existsSync(manifestPath)) {
     throw new Error(`找不到 ${manifestPath}`);
@@ -90,7 +88,7 @@ function writeManifest() {
 
 const arg = process.argv[2] || '--all';
 if (arg === '--all') {
-  const petsRoot = path.join(rootDir, 'pets');
+  const petsRoot = path.join(ROOT_DIR, 'pets');
   const dirs = fs.readdirSync(petsRoot, { withFileTypes: true })
     .filter((d) => d.isDirectory() && !d.name.startsWith('_'))
     .map((d) => path.join('pets', d.name));

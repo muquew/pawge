@@ -10,10 +10,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { validatePetPack } from './validate-pack.mjs';
+import { validatePetPack } from '../pack/validate.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
+const rootDir = path.resolve(__dirname, '../..');
 const require = createRequire(import.meta.url);
 
 // 1. 校验源码包与生产导出包

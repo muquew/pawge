@@ -8,11 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import { assemblePawgeBody, lightMinify } from './lib/pawge-bundle.mjs';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
+import { ROOT_DIR } from '../lib/paths.mjs';
+import { assemblePawgeBody, lightMinify } from '../lib/pawge-bundle.mjs';
 
 const bundle = `/*!
  * Pawge Public Single-File Runtime (Puppet + Page Perception + Walker + BehaviourBrain + Auto-Mount)
@@ -20,7 +17,7 @@ const bundle = `/*!
 (function (global) {
   'use strict';
 
-${assemblePawgeBody(rootDir)}
+${assemblePawgeBody(ROOT_DIR)}
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = Pawge;
@@ -36,7 +33,7 @@ const minBundle = '/*! Pawge Runtime */\n' + lightMinify(bundle);
 new vm.Script(bundle, { filename: 'dist/pawge.js' });
 new vm.Script(minBundle, { filename: 'dist/pawge.min.js' });
 
-const distDir = path.join(rootDir, 'dist');
+const distDir = path.join(ROOT_DIR, 'dist');
 fs.mkdirSync(distDir, { recursive: true });
 fs.writeFileSync(path.join(distDir, 'pawge.js'), bundle, 'utf8');
 fs.writeFileSync(path.join(distDir, 'pawge.min.js'), minBundle, 'utf8');

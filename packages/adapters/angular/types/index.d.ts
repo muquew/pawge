@@ -1,0 +1,41 @@
+import type { OnChanges, OnDestroy, OnInit, SimpleChanges } from '@angular/core';
+import type * as i0 from '@angular/core';
+import type { PawgeMountOptions } from 'pawge';
+
+export type PawgePetProps = PawgeMountOptions;
+
+export declare class PawgePetComponent implements OnInit, OnChanges, OnDestroy {
+  pet: PawgeMountOptions['pet'];
+  autonomy?: PawgeMountOptions['autonomy'];
+  spawn?: PawgeMountOptions['spawn'];
+  container?: PawgeMountOptions['container'];
+  size?: PawgeMountOptions['size'];
+  onStateChange?: PawgeMountOptions['onStateChange'];
+
+  ngOnInit(): void;
+  ngOnChanges(changes: SimpleChanges): void;
+  ngOnDestroy(): void;
+
+  static ɵfac: i0.ɵɵFactoryDeclaration<PawgePetComponent, never>;
+  static ɵcmp: i0.ɵɵComponentDeclaration<
+    PawgePetComponent,
+    'pawge-pet',
+    never,
+    {
+      pet: { alias: 'pet'; required: true };
+      autonomy: { alias: 'autonomy'; required: false };
+      spawn: { alias: 'spawn'; required: false };
+      container: { alias: 'container'; required: false };
+      size: { alias: 'size'; required: false };
+      onStateChange: { alias: 'onStateChange'; required: false };
+    },
+    {},
+    never,
+    never,
+    true,
+    never
+  >;
+}
+
+export { PawgePetComponent as PawgePet };
+export default PawgePetComponent;

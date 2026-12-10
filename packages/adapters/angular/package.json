@@ -1,0 +1,46 @@
+{
+  "name": "@pawge/angular",
+  "version": "0.1.0",
+  "description": "Official Angular adapter for Pawge — standalone PawgePetComponent bridging Pawge.mount(options) with SSR safety.",
+  "license": "FSL-1.1-ALv2",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./types/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./types/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/",
+    "types/",
+    "LICENSE",
+    "README.md"
+  ],
+  "peerDependencies": {
+    "pawge": "^0.1.0",
+    "@angular/core": ">=16.0.0"
+  },
+  "keywords": [
+    "pawge",
+    "angular",
+    "web-pet",
+    "mascot"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/muquew/pawge.git"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/build-adapters.mjs angular"
+  }
+}

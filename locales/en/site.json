@@ -63,11 +63,11 @@
   "nav.features": "Features",
   "theme.toggleAria": "Toggle dark mode",
   "features.title": "The page is\nits whole world.",
-  "features.lead": "Headings are ridges, buttons are steps, images are sunny spots. No layout changes on your side — it finds its own way around.",
+  "features.lead": "Headings are ridges, buttons are steps, images are sunny spots.",
   "features.f1.title": "Lives on your elements",
-  "features.f1.body": "It senses where headings, cards, buttons, and images actually are, then walks, climbs, and clambers over them. Scroll, and it follows. Change the layout, and it re-routes. Its world is whatever your page looks like.",
+  "features.f1.body": "It senses where your elements really are and walks and climbs on them. Scroll, and it follows.",
   "features.f2.title": "Has manners",
-  "features.f2.body": "Password, payment, or CAPTCHA field? It turns away and covers its eyes. Ordinary form? It steps aside. Modal open? It fades into the background. Reduced motion on? It sits quietly. Not disturbing you is built into its rules.",
+  "features.f2.body": "Covers its eyes at password fields, fades behind modals. Never in your way.",
   "features.f3.title": "Actually alive",
-  "features.f3.body": "Thirty-plus poses, eleven expressions, a day–night rhythm, and a memory — it will not pace the same spot forever. Pick it up, poke it: it hops, gets dizzy, dodges. Not an animated sticker. A little creature living in the page."
+  "features.f3.body": "Thirty-plus poses, a day–night rhythm, and a memory. Pick it up, poke it."
 }

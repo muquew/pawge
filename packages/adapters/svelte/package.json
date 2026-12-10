@@ -38,8 +38,11 @@
     "pawge",
     "svelte",
     "web-pet",
-    "mascot"
+    "page-aware",
+    "mascot",
+    "svg"
   ],
+  "homepage": "https://github.com/muquew/pawge/tree/main/packages/adapters/svelte#readme",
   "repository": {
     "type": "git",
     "url": "https://github.com/muquew/pawge.git"

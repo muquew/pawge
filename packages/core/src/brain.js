@@ -90,6 +90,7 @@ const DAYTIME_IDLE_FOR_NAP_SEC = 480; // 白天连续 8 分钟无任何用户交
 const OFFSCREEN_WATCHDOG_SEC = 3.0;   // 离屏（含慢滚出视口）最大滞留时限，超时后自然回归视口
 const OFFSCREEN_SCROLL_RETURN_SEC = 1.5; // 持续滚动中离屏超过此值提前回归，不等看门狗（长页连续滚动体感）
 const SCROLL_FOLLOW_DELAY_SEC = 0.8;  // 停滚后多久开始随行回归
+const TRANSIT_STILL_WATCHDOG_SEC = 4.0; // visiting_*/leaving_plat 移动无进展上限，超时放弃在途移动（状态必终止）
 
 export class BehaviourBrain {
   constructor({
@@ -137,6 +138,9 @@ export class BehaviourBrain {
     this._lastDaytimeNapAt = -300;
     this._cooldownUntil = 1.2;
     this._climbPausedOnce = false;
+    this._transitStillSince = null;
+    this._transitLastX = null;
+    this._transitLastY = null;
     this._platformPhase = 'pose';
     this._platformSubTimer = 0;
     this._sleepSubPhase = 'approach'; // 'approach' | 'yawn' | 'sleeping' | 'waking'
@@ -1273,6 +1277,48 @@ export class BehaviourBrain {
       if (this.state !== 'visiting_jump' && this.state !== 'leaving_plat') {
         this._returningToViewport = false;
       }
+    }
+
+    // 0. transit 无进展看门狗：visiting_*/leaving_plat 依赖 walker 推进，
+    // 目标不可达/布局变化等任何原因使位置长时间不动时，放弃在途移动回到
+    // 可决策状态，保证这些状态必终止（曾因贴边平台墙面超出地面可达界，
+    // approach_ground 原地卡死 visiting_climb 整轮 soak）。
+    // 豁免：拖拽（用户持有）、表单聚焦（避让优先）、显式无限攀爬暂停
+    // （pauseClimb(0)，dir=0 且无 holdTimer——调用方有意停住）。
+    if (this.state === 'visiting_jump' || this.state === 'visiting_climb' || this.state === 'leaving_plat') {
+      const c = this.walker._climb;
+      const explicitClimbHold = this.walker.mode === 'climb' && c?.phase === 'climb' && c.dir === 0 && !(c.holdTimer > 0);
+      if (this.walker.mode === 'drag' || explicitClimbHold || this._isFormActive()) {
+        this._transitStillSince = null;
+      } else if (
+        this._transitLastX === null ||
+        Math.abs(this.walker.feetX - this._transitLastX) >= 2 ||
+        Math.abs(this.walker.feetY - this._transitLastY) >= 2
+      ) {
+        this._transitLastX = this.walker.feetX;
+        this._transitLastY = this.walker.feetY;
+        this._transitStillSince = this._elapsed;
+      } else if (this._elapsed - this._transitStillSince >= TRANSIT_STILL_WATCHDOG_SEC) {
+        this._transitStillSince = null;
+        this._transitLastX = null;
+        this._transitLastY = null;
+        this._climbPausedOnce = false;
+        this._excursionActive = false;
+        const mode = this.walker.abortTransit();
+        if (mode === 'platform') {
+          this._enterPlatformStay();
+        } else if (mode === 'ground') {
+          this._enterGroundIdle(randRange(2.2, 3.8));
+        } else {
+          // 空中落回地面，借 leaving_plat 的着陆衔接进 ground_idle
+          this._setState('leaving_plat', coreT('brain.backToGround'), 0);
+        }
+        return;
+      }
+    } else {
+      this._transitStillSince = null;
+      this._transitLastX = null;
+      this._transitLastY = null;
     }
 
     // 1. 若用户拖拽、跳跃、攀爬或空中下落中，行为大脑保持让位；若正在表单/隐私区聚焦中且已着地，不被落地缓冲延迟避让

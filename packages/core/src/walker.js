@@ -287,7 +287,10 @@ export class PageWalker {
 
     for (const side of order) {
       const wallX = this._getWallFeetX(rect, side);
-      if (wallX < 20 || wallX > m.vw - 20) continue;
+      // 墙面落脚点必须在地面可达范围内（approach_ground 的行走被钳在
+      // [minGroundX, maxGroundX]，到达容差 6px）：贴视口边缘的平台外侧
+      // 墙面超出可达界时永远走不到，会卡死在 approach_ground。
+      if (wallX < m.minGroundX - 6 || wallX > m.maxGroundX + 6) continue;
 
       const bottomCap = Math.min(rect.bottom, m.groundY);
       if (this.perception.isVerticalSegmentBlocked(wallX, rect.top, bottomCap, 20, 10)) {
@@ -1123,6 +1126,45 @@ export class PageWalker {
     return false;
   }
 
+  /**
+   * 安全放弃一切在途移动（攀爬/跳跃走近/走下边缘/待滚动），回到可决策状态：
+   * 在台上则留在台上，地面则原地站立，空中/墙面则自然落回地面。
+   * 供大脑 transit 看门狗在移动长时间无进展时兜底，保证状态必终止。
+   */
+  abortTransit() {
+    this._approach = null;
+    this._pendingClimb = null;
+    this._walkTarget = null;
+    this.walkingOffEdge = false;
+    if (this._scrollWaitTimer) {
+      clearTimeout(this._scrollWaitTimer);
+      this._scrollWaitTimer = null;
+    }
+    if (this.mode === 'platform' && this.anchorPlatform) {
+      this._climb = null;
+      this._jump = null;
+      this.pet.setVelocity(0, 0).setSpeed(0).setPose('stand');
+      this._syncFromAnchorPlatform();
+      this._renderPosition();
+      this._notifyState();
+      return this.mode;
+    }
+    if (this.mode === 'ground') {
+      const m = this._getMetrics();
+      this._climb = null;
+      this._jump = null;
+      this.feetX = clamp(this.feetX, m.minGroundX, m.maxGroundX);
+      this.feetY = m.groundY;
+      this.pet.setVelocity(0, 0).setSpeed(0).setPose('stand');
+      this._renderPosition();
+      this._notifyState();
+      return this.mode;
+    }
+    // climb / jump / air：清掉在途结构后自然下落（_enterAir 一并清理）
+    this._enterAir(0, 45, true);
+    return this.mode;
+  }
+
   _handleScrollReaction() {
     const now = performance.now();
     const curY = window.scrollY || window.pageYOffset || 0;
@@ -1721,7 +1763,9 @@ export class PageWalker {
     const wallFacing = this._getWallFacing(c.side);
 
     if (c.phase === 'approach_ground') {
-      if (wallX < 18 || wallX > m.vw - 18 || this.perception.isHorizontalSegmentBlocked(this.feetX, wallX, m.groundY, 12, 16)) {
+      // 与 _pickClimbSide 同一可达界：布局变化把墙面推出地面可达范围时
+      // 立即放弃（行走钳制使目标不可达，继续走只会原地卡死）
+      if (wallX < m.minGroundX - 6 || wallX > m.maxGroundX + 6 || this.perception.isHorizontalSegmentBlocked(this.feetX, wallX, m.groundY, 12, 16)) {
         this.mode = 'ground';
         this._climb = null;
         this.pet.setVelocity(0, 0).setSpeed(0).setPose('stand');

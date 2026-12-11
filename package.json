@@ -1,1 +1,28 @@
-{"description":"Pawge — a general-purpose, page-aware web pet component library. One script tag or one npm import, and a pet lives on your page.","license":"FSL-1.1-ALv2","name":"pawge","private":true,"scripts":{"build":"node tools/build/i18n.mjs && node tools/build/engine.mjs && node tools/build/core.mjs && node tools/pack/pack.mjs --all && node tools/build/cdn.mjs && node tools/build/npm.mjs && node tools/build/adapters.mjs && node tools/build/wordpress.mjs","build:adapters":"node tools/build/adapters.mjs","build:cdn":"node tools/build/cdn.mjs","build:core":"node tools/build/core.mjs","build:engine":"node tools/build/engine.mjs","build:i18n":"node tools/build/i18n.mjs","build:npm":"node tools/build/npm.mjs","build:wp":"node tools/build/wordpress.mjs","i18n:check":"node tools/build/i18n.mjs --check","pack":"node tools/pack/pack.mjs --all","test":"node tools/test/verify.mjs","validate":"node tools/pack/validate.mjs --all","version:check":"node tools/version/sync.mjs --check","version:sync":"node tools/version/sync.mjs"},"version":"0.1.0","workspaces":["packages/*","packages/adapters/*","apps/*"]}
+{
+  "description": "Pawge — a general-purpose, page-aware web pet component library. One script tag or one npm import, and a pet lives on your page.",
+  "license": "FSL-1.1-ALv2",
+  "name": "pawge",
+  "private": true,
+  "scripts": {
+    "build": "node tools/build/i18n.mjs && node tools/build/engine.mjs && node tools/build/core.mjs && node tools/pack/pack.mjs --all && node tools/build/cdn.mjs && node tools/build/npm.mjs && node tools/build/adapters.mjs && node tools/build/wordpress.mjs",
+    "build:adapters": "node tools/build/adapters.mjs",
+    "build:cdn": "node tools/build/cdn.mjs",
+    "build:core": "node tools/build/core.mjs",
+    "build:engine": "node tools/build/engine.mjs",
+    "build:i18n": "node tools/build/i18n.mjs",
+    "build:npm": "node tools/build/npm.mjs",
+    "build:wp": "node tools/build/wordpress.mjs",
+    "i18n:check": "node tools/build/i18n.mjs --check",
+    "pack": "node tools/pack/pack.mjs --all",
+    "test": "node tools/test/verify.mjs",
+    "validate": "node tools/pack/validate.mjs --all",
+    "version:check": "node tools/version/sync.mjs --check",
+    "version:sync": "node tools/version/sync.mjs"
+  },
+  "version": "0.1.1",
+  "workspaces": [
+    "packages/*",
+    "packages/adapters/*",
+    "apps/*"
+  ]
+}

@@ -3,7 +3,7 @@
  * Plugin Name:       Pawge
  * Plugin URI:        https://github.com/muquew/pawge
  * Description:       A lightweight, page-aware web pet that lives on your WordPress site — zero external requests, zero tracking, and built-in privacy-zone avoidance.
- * Version:           0.1.0
+ * Version:           0.1.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Pawge Contributors
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PAWGE_VERSION', '0.1.0' );
+define( 'PAWGE_VERSION', '0.1.1' );
 define( 'PAWGE_PLUGIN_FILE', __FILE__ );
 define( 'PAWGE_OPTION_KEY', 'pawge_options' );
 

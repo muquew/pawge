@@ -82,7 +82,7 @@ await handle.ready;
 
 | Member | Type | Description |
 |---|---|---|
-| `handle.ready` | `Promise<PawgeHandle>` | Resolves once the pet pack is loaded, SVG puppet is rendered, and `PageWorld` is running. Rejects if pack validation/loading fails or `destroy()` ran before completion. |
+| `handle.ready` | `Promise<PawgeHandle>` | Resolves once the pet pack is loaded, SVG puppet is rendered, and `PageWorld` is running. Rejects if pack validation/loading fails. If `destroy()` ran before completion, it resolves with the destroyed handle. |
 | `handle.pet` | `PetPuppetEngine \| null` | Direct reference to the puppet engine once `ready`. |
 | `handle.world` | `PageWorld \| null` | Direct reference to `{ perception, walker, brain, overlay, destroy() }` once `ready`. |
 | `handle.slotEl` | `HTMLElement \| null` | The draggable `.pawge-pet-slot` container element once `ready`. |
@@ -179,7 +179,7 @@ Pawge inspects semantic page structure purely in the browser without external re
 ## 6. Troubleshooting
 
 ### 1. Pet Does Not Appear on the Page
-- **Check `data-pawge-pet` / `pet`:** Auto-mount ignores `<script>` tags without a non-empty `data-pawge-pet` or `data-pet`. Programmatic `mount({})` without `pet` rejects `handle.ready`.
+- **Check `data-pawge-pet` / `pet`:** Auto-mount ignores `<script>` tags without a non-empty `data-pawge-pet` or `data-pet`. Programmatic `mount({})` without `pet` throws synchronously.
 - **Check console for validation errors:** Packs must include `parts` (`body`, `armL`, `armR`, `legL`, `legR`) and `expressions` (including `neutral`). Validate custom packs with `node tools/pack/validate.mjs <file>`.
 - **Check `file://` offline fallback:** Opening an HTML file directly from disk via `file://` uses `<script>` loading of the sibling `.petpack.js` file (`bookmark.petpack.json` -> `bookmark.petpack.js`). Ensure `.petpack.js` sits next to `.petpack.json` or serve over HTTP/HTTPS (`npx serve`, VS Code Live Server, etc.).
 

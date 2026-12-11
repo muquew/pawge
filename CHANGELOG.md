@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.1 — 2026-12-11
+
+- Fix `@pawge/svelte` source entry importing the unpublished bare name
+  `pawge`; it now imports `@pawge/pawge`.
+- `data-pawge-zone` containers now register as forbidden zones on their
+  own: payment/password/captcha zones trigger the privacy manners,
+  ordinary zones trigger yielding, even with no standard input inside.
+- Type declarations completed (platform kinds, brain states, brain
+  decision provider); `spawn` object options all take effect.
+- Release automation hardened: rerunnable publish, tag/version check,
+  exact changelog extraction.
+- Documentation corrections across the guide, specs, and package READMEs.
+
 ## 0.1.0 — 2026-12-11
 
 First public release.

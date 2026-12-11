@@ -82,7 +82,7 @@ await handle.ready;
 
 | 成员 / 方法 | 类型 | 说明 |
 |---|---|---|
-| `handle.ready` | `Promise<PawgeHandle>` | 宠物包加载完成、SVG 木偶与 `PageWorld` 启动后 resolve；加载/校验失败或提前销毁时 reject。 |
+| `handle.ready` | `Promise<PawgeHandle>` | 宠物包加载完成、SVG 木偶与 `PageWorld` 启动后 resolve；加载/校验失败时 reject；提前销毁时以已销毁的 handle resolve。 |
 | `handle.pet` | `PetPuppetEngine \| null` | `ready` 后的底层木偶表演引擎实例。 |
 | `handle.world` | `PageWorld \| null` | `ready` 后的页面世界对象 `{ perception, walker, brain, overlay, destroy() }`。 |
 | `handle.slotEl` | `HTMLElement \| null` | 可拖拽的 `.pawge-pet-slot` 节点（`ready` 前为 `null`）。 |
@@ -179,7 +179,7 @@ React (`@pawge/react`)、Vue 3 (`@pawge/vue`)、Svelte (`@pawge/svelte`)、Angul
 ## 6. 常见问题排查
 
 ### 1. 页面上看不到宠物
-- **检查 `data-pawge-pet` / `pet`：** 自动挂载会跳过缺少或为空的 `data-pawge-pet`；调用 `mount({})` 时未传 `pet` 会使 `handle.ready` reject。
+- **检查 `data-pawge-pet` / `pet`：** 自动挂载会跳过缺少或为空的 `data-pawge-pet`；调用 `mount({})` 时未传 `pet` 会同步 throw。
 - **校验宠物包格式：** 宠物包必须包含合法 `parts`（`body`/`armL`/`armR`/`legL`/`legR`）与含 `neutral` 的 `expressions`。自定义包请先跑 `node tools/pack/validate.mjs <file>`。
 - **`file://` 本地直接双击打开：** 该协议会自动尝试加载同级 `.petpack.js`（例如把 `bookmark.petpack.json` 自动替换为 `bookmark.petpack.js`）。确保构建产出的 `.petpack.js` 与 JSON 在同目录，或改用本地静态服务器访问。
 

@@ -1,6 +1,6 @@
 {
   "name": "@pawge/react",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Official React adapter for Pawge — mounts Pawge.mount(options) cleanly with SSR safety.",
   "license": "FSL-1.1-ALv2",
   "type": "module",
@@ -27,7 +27,7 @@
     "README.md"
   ],
   "peerDependencies": {
-    "@pawge/pawge": "^0.1.0",
+    "@pawge/pawge": "^0.1.1",
     "react": ">=18.0.0"
   },
   "keywords": [

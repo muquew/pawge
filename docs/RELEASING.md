@@ -6,19 +6,20 @@ Pawge 的发布已全自动。正常发版不需要手动操作 npm 或 GitHub R
 
 1. 改根目录 `package.json` 的 `version`（单一版本源），运行 `npm run version:sync`
    同步到全部 17 处目标，再运行 `npm run version:check` 确认无漂移。
-2. 在 `CHANGELOG.md` 顶部按现有格式加一节：`## X.Y.Z — YYYY-MM-DD`，英文条目。
+2. 同步更新 `README.md` 与 `README.zh-CN.md` 的特性描述（新行为、新渠道），双语镜像。
+3. 在 `CHANGELOG.md` 顶部按现有格式加一节：`## X.Y.Z — YYYY-MM-DD`，英文条目。
    Release 工作流会精确按 `## X.Y.Z —` 边界提取这一节并校验非空，节缺失或为空会直接中断发版，不要改标题格式。
-3. 提交并推送到 `main`。CI（`.github/workflows/ci.yml`）自动跑构建、一致性、测试、包冒烟。
-4. 触发发布，二选一：
+4. 提交并推送到 `main`。CI（`.github/workflows/ci.yml`）自动跑构建、一致性、测试、包冒烟。
+5. 触发发布，二选一：
    - 推 tag `vX.Y.Z`（工作流会校验 `tag === v$VERSION`，必须与根 `package.json` 完全一致）；或
    - GitHub 网页 Actions → Release → Run workflow（`workflow_dispatch` **仅限在 `main` 分支触发**，其他分支会被 job 条件跳过）。
-5. `.github/workflows/release.yml` 自动完成（自带 `concurrency: release` 排队防并发且幂等可重跑）：
+6. `.github/workflows/release.yml` 自动完成（自带 `concurrency: release` 排队防并发且幂等可重跑）：
    - 构建 → 验证（`i18n:check` / `validate` / `version:check` / `test` / `pack-smoke.mjs`）→
    - 以 npm Trusted Publishing（OIDC，无 token）发布五个包
      （`@pawge/pawge`、`@pawge/react`、`@pawge/vue`、`@pawge/svelte`、`@pawge/angular`，
      逐包先查 `npm view <name>@<version> version`，已存在则跳过，未发布则以 `--access public --ignore-scripts --provenance` 发布）→
    - 若 GitHub Release `vX.Y.Z` 尚未存在，则用 `CHANGELOG.md` 对应节创建 Release。
-6. 发布后验证：`npm view @pawge/pawge version`、其余四包同理；
+7. 发布后验证：`npm view @pawge/pawge version`、其余四包同理；
    `https://unpkg.com/@pawge/pawge/dist/pawge.min.js` 应返回 200。
 
 五个包在 npm 上已逐个绑定 Trusted Publisher（GitHub Actions，

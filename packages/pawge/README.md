@@ -2,6 +2,15 @@
 
 A general-purpose, page-aware web pet component library — one script tag or one npm import, and a pet lives on your page.
 
+**[Live demo](https://muquew.github.io/pawge/)** · [Guide & API](https://github.com/muquew/pawge/blob/main/docs/GUIDE.md) · [GitHub](https://github.com/muquew/pawge)
+
+## Features
+
+- **Page perception.** Senses headings, buttons, cards, and images, then walks and climbs on them; explores the whole page and returns to view when its platform scrolls away.
+- **Privacy, without disturbance.** Turns away at password and payment fields, steps aside for forms, fades behind modals.
+- **Behaviour and expression.** Thirty-plus poses, eleven expressions, a day–night rhythm, and memory of where it has been. Click it and it turns to greet you; scroll fast and it startles.
+- **Offline, zero dependencies.** No accounts, no cloud services, no telemetry.
+
 ## Install
 
 ```bash

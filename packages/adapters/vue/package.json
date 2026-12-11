@@ -32,14 +32,18 @@
   },
   "keywords": [
     "pawge",
-    "vue",
-    "vue3",
     "web-pet",
-    "page-aware",
+    "virtual-pet",
+    "shimeji",
     "mascot",
-    "svg"
+    "page-aware",
+    "offline",
+    "privacy",
+    "zero-dependency",
+    "component-library",
+    "vue"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/main/packages/adapters/vue#readme",
+  "homepage": "https://muquew.github.io/pawge/",
   "repository": {
     "type": "git",
     "url": "https://github.com/muquew/pawge.git"

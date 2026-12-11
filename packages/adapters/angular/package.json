@@ -32,13 +32,18 @@
   },
   "keywords": [
     "pawge",
-    "angular",
     "web-pet",
-    "page-aware",
+    "virtual-pet",
+    "shimeji",
     "mascot",
-    "svg"
+    "page-aware",
+    "offline",
+    "privacy",
+    "zero-dependency",
+    "component-library",
+    "angular"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/main/packages/adapters/angular#readme",
+  "homepage": "https://muquew.github.io/pawge/",
   "repository": {
     "type": "git",
     "url": "https://github.com/muquew/pawge.git"

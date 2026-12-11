@@ -53,7 +53,17 @@ jobs:
               echo "Skipping ${PKG_NAME}@${PKG_VER} (already published)"
             else
               echo "Publishing ${PKG_NAME}@${PKG_VER} ($dir)"
-              (cd "$dir" && npm publish --access public --ignore-scripts --provenance)
+              for attempt in 1 2 3; do
+                if (cd "$dir" && npm publish --access public --ignore-scripts --provenance); then
+                  break
+                fi
+                if [ "$attempt" = 3 ]; then
+                  echo "Publishing ${PKG_NAME}@${PKG_VER} failed after 3 attempts"
+                  exit 1
+                fi
+                echo "Publish attempt $attempt failed (transparency log flake?), retrying in 20s"
+                sleep 20
+              done
             fi
           done
       - name: Create GitHub Release

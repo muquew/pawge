@@ -22,9 +22,9 @@
 
 ## 特性
 
-- **页面感知。** 感知标题、按钮、卡片、图片的真实位置，在其上行走、攀爬，并随页面滚动跟随移动。
+- **页面感知。** 感知标题、按钮、卡片、图片的真实位置，在其上行走、攀爬；探索整个页面不两点往返，台沿滚出视口后自己回来。
 - **隐私与不打扰。** 在密码与支付输入前转身避让，填表单时让到一旁，弹窗时退至背景。
-- **行为与表情。** 三十余种动作、十一种表情、昼夜作息，并记得自己去过哪里。
+- **行为与表情。** 三十余种动作、十一种表情、昼夜作息，并记得自己去过哪里。点它会转身打招呼，快速滚动会吓它一跳。
 - **离线与零依赖。** 无账号、无云服务、无遥测。
 
 ## 快速接入
@@ -48,7 +48,7 @@ import bookmark from '@pawge/pawge/pets/bookmark';
 mount({ pet: bookmark });
 ```
 
-框架适配器封装同一套 mount API：[`@pawge/react`](./packages/adapters/react/README.md) · [`@pawge/vue`](./packages/adapters/vue/README.md) · [`@pawge/svelte`](./packages/adapters/svelte/README.md) · [`@pawge/angular`](./packages/adapters/angular/README.md) · [WordPress 插件](./packages/adapters/wordpress/README.md)
+框架适配器封装同一套 mount API：[`@pawge/react`](./packages/adapters/react/README.md) · [`@pawge/vue`](./packages/adapters/vue/README.md) · [`@pawge/svelte`](./packages/adapters/svelte/README.md) · [`@pawge/angular`](./packages/adapters/angular/README.md) · [WordPress 插件](./packages/adapters/wordpress/README.md)（zip 在 [Releases](https://github.com/muquew/pawge/releases) 下载）
 
 全部属性、参数与常见问题：[接入指南](./docs/GUIDE.zh-CN.md)。
 

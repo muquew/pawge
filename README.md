@@ -22,9 +22,9 @@
 
 ## Features
 
-- **Page perception.** Senses headings, buttons, cards, and images, then walks and climbs on them; follows as the page scrolls.
+- **Page perception.** Senses headings, buttons, cards, and images, then walks and climbs on them; explores the whole page without looping between two spots, and returns to view when its platform scrolls away.
 - **Privacy, without disturbance.** Turns away at password and payment fields, steps aside for forms, fades behind modals.
-- **Behaviour and expression.** Thirty-plus poses, eleven expressions, a day–night rhythm, and memory of where it has been.
+- **Behaviour and expression.** Thirty-plus poses, eleven expressions, a day–night rhythm, and memory of where it has been. Click it and it turns to greet you; scroll fast and it startles.
 - **Offline, zero dependencies.** No accounts, no cloud services, no telemetry.
 
 ## Quickstart
@@ -48,7 +48,7 @@ import bookmark from '@pawge/pawge/pets/bookmark';
 mount({ pet: bookmark });
 ```
 
-Framework adapters wrap the same mount API: [`@pawge/react`](./packages/adapters/react/README.md) · [`@pawge/vue`](./packages/adapters/vue/README.md) · [`@pawge/svelte`](./packages/adapters/svelte/README.md) · [`@pawge/angular`](./packages/adapters/angular/README.md) · [WordPress plugin](./packages/adapters/wordpress/README.md)
+Framework adapters wrap the same mount API: [`@pawge/react`](./packages/adapters/react/README.md) · [`@pawge/vue`](./packages/adapters/vue/README.md) · [`@pawge/svelte`](./packages/adapters/svelte/README.md) · [`@pawge/angular`](./packages/adapters/angular/README.md) · [WordPress plugin](./packages/adapters/wordpress/README.md) (zip on [Releases](https://github.com/muquew/pawge/releases))
 
 All attributes, options, and troubleshooting: [Integration Guide](./docs/GUIDE.md).
 

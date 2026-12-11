@@ -23,7 +23,7 @@
 ## 分发渠道
 
 - [ ] 浏览器扩展（Manifest V3 单代码库；Chrome 上架 $5，li 暂缓）
-- [ ] WordPress 插件提交 wordpress.org（zip 已备）
+- [x] WordPress 插件手动分发（zip 挂 GitHub Release；FSL 非 GPL 兼容，不上 wordpress.org）
 - [ ] 包体积优化（li 暂停约束，待重提）
 
 ## 站点与文档

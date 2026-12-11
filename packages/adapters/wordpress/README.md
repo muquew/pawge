@@ -2,6 +2,13 @@
 
 零代码、零外部请求的 WordPress 官方薄壳适配插件。内置仓储构建产出的 `pawge.min.js` 与默认书签精灵宠物包，激活即可全站运行，停用即彻底无痕。
 
+## 下载安装
+
+从 [GitHub Releases](https://github.com/muquew/pawge/releases) 下载
+`pawge-wordpress-<版本>.zip`，在 WordPress 后台「插件 → 安装插件 →
+上传插件」上传启用即可。因许可证（FSL-1.1-ALv2）非 GPL 兼容，
+本插件不上 wordpress.org 目录，手动上传是官方分发方式。
+
 ## 构建产物
 
 在仓库根目录执行：
@@ -13,7 +20,7 @@ npm run build
 生成目录与可分发压缩包：
 
 - `packages/adapters/wordpress/dist/pawge/`（标准 WordPress 插件目录）
-- `packages/adapters/wordpress/dist/pawge.zip`（可直接上传至 WordPress 后台「插件 → 安装插件 → 上传插件」，或提交至 wordpress.org 目录）
+- `packages/adapters/wordpress/dist/pawge.zip`（可直接上传至 WordPress 后台「插件 → 安装插件 → 上传插件」）
 
 ## 包含特性
 

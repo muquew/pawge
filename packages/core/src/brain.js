@@ -87,7 +87,9 @@ const RECENT_PLATFORM_WINDOW = 5;
 const RECENT_KIND_WINDOW = 5;
 const RECENT_ACTION_WINDOW = 6;
 const DAYTIME_IDLE_FOR_NAP_SEC = 480; // 白天连续 8 分钟无任何用户交互才允许极低概率短暂小憩
-const OFFSCREEN_WATCHDOG_SEC = 6.5;   // 离屏（含慢滚出视口）最大滞留时限，超时后自然回归视口
+const OFFSCREEN_WATCHDOG_SEC = 3.0;   // 离屏（含慢滚出视口）最大滞留时限，超时后自然回归视口
+const OFFSCREEN_SCROLL_RETURN_SEC = 1.5; // 持续滚动中离屏超过此值提前回归，不等看门狗（长页连续滚动体感）
+const SCROLL_FOLLOW_DELAY_SEC = 0.8;  // 停滚后多久开始随行回归
 
 export class BehaviourBrain {
   constructor({
@@ -1229,22 +1231,35 @@ export class BehaviourBrain {
       this.state !== 'sleeping';
     const scrolledOutToFollow =
       this.walker.mode === 'platform' &&
-      scrollAge >= 1.2 &&
+      scrollAge >= SCROLL_FOLLOW_DELAY_SEC &&
       scrollAge <= 8.0 &&
       !this._isPetInViewport(16, 56);
+    // 持续滚动中：scrollAge 被滚动事件不断刷新，停滚随行路径永远不触发，
+    // 只能等看门狗——长页连续滚动时宠物被留在屏外数秒。离屏满 1.5s 且
+    // 仍在滚动即提前回归（含越屏探索停留：用户已滚走，探索让位于跟随）。
+    const scrollingNow = scrollAge <= 0.6;
 
     if (!this._isPetInViewport(16, 56) && this.walker.mode !== 'drag') {
       if (this._offscreenSince === null) this._offscreenSince = this._elapsed;
       const offscreenElapsed = this._elapsed - this._offscreenSince;
       const inActiveExcursionStay = this._excursionActive && this.state === 'platform_stay' && offscreenElapsed < OFFSCREEN_WATCHDOG_SEC;
+      const scrollDrivenReturn =
+        scrollingNow &&
+        this.state !== 'visiting_jump' &&
+        offscreenElapsed >= OFFSCREEN_SCROLL_RETURN_SEC;
       if (
         canReturnNow &&
         !this._returningToViewport &&
         this.state !== 'leaving_plat' &&
-        !inActiveExcursionStay &&
         (
-          (this.state !== 'visiting_jump' && scrolledOutToFollow) ||
-          offscreenElapsed >= OFFSCREEN_WATCHDOG_SEC
+          scrollDrivenReturn ||
+          (
+            !inActiveExcursionStay &&
+            (
+              (this.state !== 'visiting_jump' && scrolledOutToFollow) ||
+              offscreenElapsed >= OFFSCREEN_WATCHDOG_SEC
+            )
+          )
         )
       ) {
         this._beginReturnToViewport();

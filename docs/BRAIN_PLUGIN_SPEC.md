@@ -147,7 +147,7 @@ type BrainDecisionIntent =
 
 ## 4. Custom `decisionProvider` Example
 
-When assembling the lower-level core runtime directly (via `pawge` exports or `createPageWorld` / `BehaviourBrain`), attach a synchronous `decisionProvider`:
+When assembling the lower-level core runtime directly (via `@pawge/pawge` exports or `createPageWorld` / `BehaviourBrain`), attach a synchronous `decisionProvider`:
 
 ```js
 import { BehaviourBrain } from '@pawge/pawge';

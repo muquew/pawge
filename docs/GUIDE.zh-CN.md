@@ -90,7 +90,7 @@ await handle.ready;
 | `handle.getState()` | `() => WalkerSnapshot \| null` | 获取当前行走器快照；未就绪或已销毁时返回 `null`。 |
 | `handle.destroy()` | `() => void` | 停止动画循环、解除 DOM 监听并移除当前实例舞台节点；在 `ready` 完成前调用也可安全中止挂载。 |
 
-全局管理方法（位于 `Pawge` / `pawge` 导出上）：
+全局管理方法（位于 `window.Pawge` 上）：
 - `getInstances(): PawgeHandle[]`：返回当前所有活跃实例句柄副本。
 - `destroyAll(): void`：销毁全部当前挂载的 Pawge 实例。
 
@@ -138,21 +138,21 @@ off();
 handle.destroy();
 ```
 
-完整 TypeScript 类型声明见 [`packages/pawge/types/index.d.ts`](../packages/pawge/types/index.d.ts)，`pawge` 同时导出以下进阶模块供自定义装配：
+完整 TypeScript 类型声明见 [`packages/pawge/types/index.d.ts`](../packages/pawge/types/index.d.ts)，`window.Pawge` 同时导出以下进阶模块供自定义装配：
 `createPetPuppet`、`createPageWorld`、`scanPage`、`PetPuppetEngine`、`SvgPuppetRenderer`、`SpringValue`、`PhysicsChain`、`PagePerception`、`PageWalker`、`BehaviourBrain` 与 `PerceptionOverlay`。
 
 ---
 
 ## 4. 包导出、框架适配与 WordPress
 
-### `pawge` 核心包子路径
+### `@pawge/pawge` 核心包子路径
 
 | 导入路径 | 格式 | 内容 |
 |---|---|---|
-| `pawge` | ESM / CJS | 完整运行时（`mount`、`getInstances`、`destroyAll`、木偶引擎、感知、行走器、大脑）。 |
+| `@pawge/pawge` | ESM / CJS | 完整运行时（`mount`、`getInstances`、`destroyAll`、木偶引擎、感知、行走器、大脑）。 |
 | `@pawge/pawge/pets/bookmark` | ESM / CJS | 默认书签精灵宠物包解析后对象（可零网络直接传入 `pet`）。 |
 | `@pawge/pawge/pets/bookmark.petpack.json` | JSON | 标准 `.petpack.json` 原始文件。 |
-| `pawge/dist/pawge.min.js` | 浏览器脚本 | 压缩单文件零依赖运行时。 |
+| `@pawge/pawge/dist/pawge.min.js` | 浏览器脚本 | 压缩单文件零依赖运行时。 |
 
 ### 官方框架适配（均原生兼容 SSR）
 

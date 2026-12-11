@@ -90,7 +90,7 @@ await handle.ready;
 | `handle.getState()` | `() => WalkerSnapshot \| null` | Returns the current `PageWalker` snapshot, or `null` before `ready` / after `destroy()`. |
 | `handle.destroy()` | `() => void` | Tears down animation loop, DOM observers, and stage DOM nodes for this instance. Safe to call before `ready` resolves. |
 
-Runtime-wide helpers on `Pawge` / `pawge`:
+Runtime-wide helpers on `window.Pawge`:
 - `getInstances(): PawgeHandle[]` — returns a shallow copy of all currently active handles.
 - `destroyAll(): void` — calls `destroy()` on every active instance.
 
@@ -138,21 +138,21 @@ off();
 handle.destroy();
 ```
 
-Lower-level constructors also exported on `Pawge` / `pawge` (see [`packages/pawge/types/index.d.ts`](../packages/pawge/types/index.d.ts) for complete TypeScript definitions):
+Lower-level constructors also exported on `window.Pawge` (see [`packages/pawge/types/index.d.ts`](../packages/pawge/types/index.d.ts) for complete TypeScript definitions):
 `createPetPuppet`, `createPageWorld`, `scanPage`, `PetPuppetEngine`, `SvgPuppetRenderer`, `SpringValue`, `PhysicsChain`, `PagePerception`, `PageWalker`, `BehaviourBrain`, and `PerceptionOverlay`.
 
 ---
 
 ## 4. Package Exports, Framework Adapters & WordPress
 
-### Core `pawge` Subpath Exports
+### Core `@pawge/pawge` Subpath Exports
 
 | Import Path | Format | Contents |
 |---|---|---|
-| `pawge` | ESM / CJS | Full runtime (`mount`, `getInstances`, `destroyAll`, puppet engine, perception, walker, brain). |
+| `@pawge/pawge` | ESM / CJS | Full runtime (`mount`, `getInstances`, `destroyAll`, puppet engine, perception, walker, brain). |
 | `@pawge/pawge/pets/bookmark` | ESM / CJS | Parsed JSON object for the starter Bookmark Sprite pet pack. |
 | `@pawge/pawge/pets/bookmark.petpack.json` | JSON | Standard `.petpack.json` asset for custom bundlers/static serving. |
-| `pawge/dist/pawge.min.js` | Browser script | Minified zero-dependency single-file browser runtime. |
+| `@pawge/pawge/dist/pawge.min.js` | Browser script | Minified zero-dependency single-file browser runtime. |
 
 ### Official Adapters (All SSR Safe)
 

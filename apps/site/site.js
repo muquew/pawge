@@ -18,7 +18,7 @@
       raw: `npm install @pawge/pawge\n\nimport { mount } from '@pawge/pawge';\nimport bookmark from '@pawge/pawge/pets/bookmark';\n\nmount({ pet: bookmark, autonomy: true, spawn: 'bottom-right' });`,
       html:
         `npm install @pawge/pawge\n\n` +
-        `<span class="tok-kw">import</span> { mount } <span class="tok-kw">from</span> <span class="tok-str">'pawge'</span>;\n` +
+        `<span class="tok-kw">import</span> { mount } <span class="tok-kw">from</span> <span class="tok-str">'@pawge/pawge'</span>;\n` +
         `<span class="tok-kw">import</span> bookmark <span class="tok-kw">from</span> <span class="tok-str">'@pawge/pawge/pets/bookmark'</span>;\n\n` +
         `<span class="tok-fn">mount</span>({ pet: bookmark, autonomy: <span class="tok-kw">true</span>, spawn: <span class="tok-str">'bottom-right'</span> });`,
     },

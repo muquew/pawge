@@ -1,6 +1,6 @@
 # @pawge/vue
 
-Official Vue 3 adapter for [`pawge`](https://www.npmjs.com/package/pawge).
+Official Vue 3 adapter for [`@pawge/pawge`](https://www.npmjs.com/package/@pawge/pawge).
 
 ## Install
 

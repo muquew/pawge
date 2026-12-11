@@ -736,12 +736,32 @@ export class BehaviourBrain {
   notifyUserInteract(phase, type = 'drag', meta = null) {
     this._lastUserActivityAt = performance.now();
     this._userIdleTime = 0;
+    if (phase === 'scroll_react') {
+      if (this._isFormActive() || this.state === 'yielding_form' || this.state === 'yielding_modal' || this.state === 'sleeping') {
+        return;
+      }
+      if (this.state === 'platform_stay' || this.state === 'ground_idle' || this.state === 'ground_walk') {
+        this._cooldownUntil = Math.max(this._cooldownUntil, this._elapsed + 1.05);
+        this._setState('paused', coreT('brain.afterInteract'), 1.05);
+      }
+      return;
+    }
     if (phase === 'start') {
       this.walker.cancelWalk();
       if (this.state === 'sleeping') {
         this._sleepSubPhase = 'approach';
       }
-      this._setState('paused', coreT('brain.beingHeld'), 0);
+      if (!this._isFormActive() && this.state !== 'yielding_form') {
+        this._setState('paused', coreT('brain.beingHeld'), 0);
+      }
+      return;
+    }
+    if (this._isFormActive() || meta?.wasCoverEyes) {
+      if (this.state !== 'yielding_form') {
+        this._onFormFocused();
+      } else {
+        this._stepYieldingForm();
+      }
       return;
     }
     if (meta?.wasSleeping) {
@@ -750,7 +770,7 @@ export class BehaviourBrain {
       this._happyWakeTimer = 2.0;
       this._justWoke = true;
     }
-    const cool = type === 'click' ? 2.8 : 3.2;
+    const cool = type === 'click' ? 3.0 : 3.2;
     this._cooldownUntil = this._elapsed + cool;
     this._setState('paused', coreT(meta?.wasSleeping ? 'brain.wokenByTap' : 'brain.afterInteract'), cool);
   }
@@ -870,6 +890,9 @@ export class BehaviourBrain {
 
     this._lastTs = performance.now();
     this._record('init', coreT('brain.brainReady'));
+    if (this.walker.mode === 'platform' && this.autonomy && !this._reducedMotion) {
+      this._enterPlatformStay();
+    }
 
     const tick = (now) => {
       const dt = Math.min((now - this._lastTs) / 1000, 0.05);

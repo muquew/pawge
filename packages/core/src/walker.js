@@ -100,13 +100,22 @@ export class PageWalker {
     this._dragVx = 0;
     this._dragVy = 0;
 
-    // 点击 / 连点 / 落地缓冲 / 边缘回收状态
+    // 点击 / 连点 / 落地缓冲 / 边缘回收 / 急滚反馈状态
     this._clickTimes = [];
     this._clickDizzyUntil = 0;
     this._clickResetTimer = null;
+    this._clickWaveTimer = null;
     this._clickHop = null;
+    this._wasCoverEyesBeforeDrag = false;
+    this._lastPointerClient = null;
     this._landLockUntil = 0;
     this._edgeRecoverTimer = null;
+    this._scrollReactActive = false;
+    this._scrollReactUntil = 0;
+    this._scrollReactCooldownUntil = 0;
+    this._lastScrollY = typeof window !== 'undefined' ? window.scrollY || 0 : 0;
+    this._lastScrollAt = 0;
+    this._scrollBurstSamples = [];
     this._preDragMode = 'ground';
     this._preDragPlatform = null;
     this._preDragPlatOffset = 0;
@@ -1104,11 +1113,113 @@ export class PageWalker {
     return false;
   }
 
+  _handleScrollReaction() {
+    const now = performance.now();
+    const curY = window.scrollY || window.pageYOffset || 0;
+    const dy = curY - this._lastScrollY;
+    const dtSec = this._lastScrollAt > 0 ? Math.max(0.016, (now - this._lastScrollAt) / 1000) : 0.05;
+    this._lastScrollY = curY;
+    this._lastScrollAt = now;
+    if (Math.abs(dy) < 2) return;
+
+    // 统计 280ms 滚动窗内的累计位移与速率，区分慢速阅读与快速滑屏
+    this._scrollBurstSamples = this._scrollBurstSamples.filter((s) => now - s.t <= 280);
+    this._scrollBurstSamples.push({ t: now, dy });
+    let burstSum = 0;
+    let netBurst = 0;
+    for (const s of this._scrollBurstSamples) {
+      burstSum += Math.abs(s.dy);
+      netBurst += s.dy;
+    }
+    const firstT = this._scrollBurstSamples[0]?.t ?? now;
+    const spanSec = Math.max(0.05, (now - firstT) / 1000);
+    const burstRate = burstSum / spanSec;
+    const instRate = Math.abs(dy) / dtSec;
+
+    const isRapid =
+      (burstSum >= 240 && burstRate >= 1050) ||
+      (Math.abs(dy) >= 180 && instRate >= 1200);
+    if (!isRapid) return;
+
+    const curState = typeof this.pet.getState === 'function' ? this.pet.getState() : null;
+    const curPose = curState?.pose;
+    if (
+      this._reducedMotion ||
+      this._modalYieldActive ||
+      this.mode === 'drag' ||
+      this.mode === 'air' ||
+      this.mode === 'jump' ||
+      curPose === 'cover_eyes' ||
+      curPose === 'sleep' ||
+      curPose === 'sleep_enter' ||
+      curPose === 'drag' ||
+      now < this._clickDizzyUntil ||
+      now < this._scrollReactCooldownUntil
+    ) {
+      return;
+    }
+
+    const dir = (Math.abs(netBurst) >= 10 ? netBurst : dy) >= 0 ? 1 : -1;
+    this._scrollBurstSamples = [];
+    this._scrollReactActive = true;
+    this._scrollReactUntil = now + 950;
+    this._scrollReactCooldownUntil = now + 1200;
+
+    if (this.mode === 'climb') {
+      this.pet.setExpression('surprised');
+      return;
+    }
+
+    this.cancelWalk(true);
+    this._clickHop = null;
+    if (this._clickWaveTimer) {
+      clearTimeout(this._clickWaveTimer);
+      this._clickWaveTimer = null;
+    }
+    if (this._clickResetTimer) {
+      clearTimeout(this._clickResetTimer);
+      this._clickResetTimer = null;
+    }
+    this.pet
+      .setSpeed(0)
+      .setPose('startle', { immediate: true })
+      .setExpression('surprised')
+      .setVelocity(0, dir > 0 ? -520 : 480);
+    if (typeof this.onUserInteract === 'function') {
+      try { this.onUserInteract({ phase: 'scroll_react', direction: dir }); } catch (_) {}
+    }
+    this._notifyState();
+  }
+
   _resolveSpawn(m) {
-    const sp = this.spawn;
+    let sp = typeof this.spawn === 'function' ? this.spawn(m) : this.spawn;
     const defaultX = m.maxGroundX - Math.min(28, m.maxGroundX * 0.04);
     const leftX = m.minGroundX + Math.min(28, m.maxGroundX * 0.04);
     const centerX = clamp(Math.round(m.vw * 0.5), m.minGroundX, m.maxGroundX);
+
+    if (sp && typeof sp === 'object' && sp.platformSelector && this.perception?.platforms?.length) {
+      const plat = this.perception.platforms.find(
+        (p) => p.el && typeof p.el.matches === 'function' && p.el.matches(sp.platformSelector)
+      );
+      const rect = plat ? this.perception.getViewportRect(plat, true) : null;
+      const minTop = Math.max(sp.minHeadroom ?? 68, Math.round(m.slotH * 0.72));
+      if (rect && rect.width >= 40 && rect.height >= 12 && rect.top >= minTop && rect.top <= m.groundY - 36) {
+        const ratio = clamp(typeof sp.align === 'number' ? sp.align : 0.72, 0.1, 0.9);
+        const offsetX = clamp(
+          Math.round(lerp(plat.standMinOffset, plat.standMaxOffset, ratio)),
+          plat.standMinOffset,
+          plat.standMaxOffset
+        );
+        const candX = clamp(rect.left + offsetX, m.minGroundX, m.maxGroundX);
+        const adjOffset = clamp(candX - rect.left, plat.standMinOffset, plat.standMaxOffset);
+        if (!this.perception.isPointBlocked(candX, rect.top - 24, 16, 16)) {
+          const pf = sp.facing === 1 || sp.facing === -1 ? sp.facing : (candX < m.vw * 0.45 ? 1 : -1);
+          return { x: candX, y: rect.top, facing: pf, platform: plat, platformOffsetX: adjOffset };
+        }
+      }
+      sp = sp.fallback ?? 'bottom-center';
+    }
+
     let x = defaultX;
     let y = m.groundY;
     let facing = -1;
@@ -1158,12 +1269,26 @@ export class PageWalker {
 
   start() {
     this._refreshSlotSize();
+    this._lastScrollY = window.scrollY || window.pageYOffset || 0;
+    this._lastScrollAt = performance.now();
+    this._scrollBurstSamples = [];
     const m = this._getMetrics();
     const initPos = this._resolveSpawn(m);
     this.feetX = initPos.x;
     this.feetY = initPos.y;
     this.facing = initPos.facing;
-    if (initPos.y < m.groundY - 8) {
+    if (initPos.platform) {
+      this.mode = 'platform';
+      this.anchorPlatform = initPos.platform;
+      this.platformOffsetX = initPos.platformOffsetX;
+      this._syncFromAnchorPlatform();
+      this.pet.setFacing(this.facing).setPose('stand', { immediate: true }).setSpeed(0).setExpression('neutral');
+      if (typeof this.pet.step === 'function') {
+        for (let i = 0; i < 36; i++) this.pet.step(1 / 60);
+      }
+      this._renderPosition();
+      this._notifyState();
+    } else if (initPos.y < m.groundY - 8) {
       this.pet.setFacing(this.facing);
       if (typeof this.pet.step === 'function') {
         for (let i = 0; i < 36; i++) this.pet.step(1 / 60);
@@ -1207,10 +1332,12 @@ export class PageWalker {
       } else {
         this._syncBackdrop();
       }
+      this._handleScrollReaction();
     };
     const onResize = () => this._onLayoutUpdate();
 
     const onPointerMove = (e) => {
+      this._lastPointerClient = { x: e.clientX, y: e.clientY };
       if (this.mode === 'drag') {
         const now = performance.now();
         const dt = Math.max(0.008, (now - this._lastDragMouse.t) / 1000);
@@ -1227,7 +1354,12 @@ export class PageWalker {
 
         const dx = e.clientX - this._dragStartMouse.x;
         const dy = e.clientY - this._dragStartMouse.y;
-        if (Math.hypot(dx, dy) > 5) this._dragMoved = true;
+        if (Math.hypot(dx, dy) > 5) {
+          if (!this._dragMoved && this._wasCoverEyesBeforeDrag) {
+            this.pet.setSpeed(0).setPose('drag');
+          }
+          this._dragMoved = true;
+        }
 
         const curM = this._getMetrics();
         this.feetX = this._dragStartFeet.x + dx;
@@ -1251,18 +1383,25 @@ export class PageWalker {
 
     const onPointerDown = (e) => {
       e.preventDefault();
+      this._lastPointerClient = { x: e.clientX, y: e.clientY };
       const curState = typeof this.pet.getState === 'function' ? this.pet.getState() : null;
       this._wasSleepingBeforeDrag = Boolean(
         curState && (curState.pose === 'sleep' || curState.pose === 'sleep_enter')
       );
+      this._wasCoverEyesBeforeDrag = Boolean(curState && curState.pose === 'cover_eyes');
       this._preDragMode = this.mode;
       this._preDragPlatform = this.anchorPlatform;
       this._preDragPlatOffset = this.platformOffsetX;
       this._clickHop = null;
+      this._scrollReactActive = false;
       this._landLockUntil = 0;
       if (this._edgeRecoverTimer) {
         clearTimeout(this._edgeRecoverTimer);
         this._edgeRecoverTimer = null;
+      }
+      if (this._clickWaveTimer) {
+        clearTimeout(this._clickWaveTimer);
+        this._clickWaveTimer = null;
       }
       if (this._clickResetTimer) {
         clearTimeout(this._clickResetTimer);
@@ -1292,7 +1431,9 @@ export class PageWalker {
       this._dragStartMouse = { x: e.clientX, y: e.clientY };
       this._dragStartFeet = { x: this.feetX, y: this.feetY };
       this._lastDragMouse = { x: e.clientX, y: e.clientY, t: performance.now() };
-      this.pet.setSpeed(0).setPose('drag');
+      if (!this._wasCoverEyesBeforeDrag) {
+        this.pet.setSpeed(0).setPose('drag');
+      }
       if (typeof this.onUserInteract === 'function') {
         try { this.onUserInteract({ phase: 'start', type: 'drag' }); } catch (_) {}
       }
@@ -1309,7 +1450,9 @@ export class PageWalker {
       if (!this._dragMoved) {
         // 原地点击互动：先稳妥恢复点击前所在的台面或地面，绝不因点击掉下平台
         const wasSleeping = Boolean(this._wasSleepingBeforeDrag);
+        const wasCoverEyes = Boolean(this._wasCoverEyesBeforeDrag);
         this._wasSleepingBeforeDrag = false;
+        this._wasCoverEyesBeforeDrag = false;
         const prePlat = this._preDragMode === 'platform' && this._preDragPlatform
           ? (this.perception.getPlatformByEl(this._preDragPlatform.el) || this._preDragPlatform)
           : null;
@@ -1335,7 +1478,10 @@ export class PageWalker {
         }
         this._renderPosition();
 
-        if (wasSleeping) {
+        if (wasCoverEyes) {
+          this._clickHop = null;
+          this.pet.setSpeed(0).setPose('cover_eyes').setExpression('neutral');
+        } else if (wasSleeping) {
           this._clickTimes = [];
           this._clickDizzyUntil = 0;
           this.pet.setSpeed(0).setExpression('surprised');
@@ -1381,30 +1527,101 @@ export class PageWalker {
               }
             }, 1720);
           } else {
-            this.pet.setSpeed(0).setPose('bounce', { immediate: true }).setExpression('happy');
+            // 亲和回应：面向访客侧轻转、安全范围内微微靠近一两步，接着开心跳跃 + 持续招手致意后自然回稳
+            const ptrX = this._lastPointerClient?.x ?? this._dragStartMouse.x;
+            const dxPtr = ptrX - this.feetX;
+            const targetFacing = Math.abs(dxPtr) > 5 ? (dxPtr >= 0 ? 1 : -1) : this.facing;
+            const stepDist = Math.abs(dxPtr) > 5 ? clamp(Math.abs(dxPtr) * 0.7 + 10, 12, 26) : 16;
+
+            let stepMode = 'ground';
+            let startPos = this.feetX;
+            let targetPos = this.feetX;
+            if (this.mode === 'platform' && this.anchorPlatform) {
+              stepMode = 'platform';
+              startPos = this.platformOffsetX;
+              const pRect = this.perception.getViewportRect(this.anchorPlatform, true);
+              const candOffset = clamp(
+                this.platformOffsetX + targetFacing * stepDist,
+                this.anchorPlatform.standMinOffset,
+                this.anchorPlatform.standMaxOffset
+              );
+              const candX = pRect ? pRect.left + candOffset : this.feetX;
+              if (
+                pRect &&
+                candX >= curM.minGroundX &&
+                candX <= curM.maxGroundX &&
+                !this.perception.isPointBlocked(candX, pRect.top - 24, 16, 16)
+              ) {
+                targetPos = candOffset;
+              } else {
+                targetPos = this.platformOffsetX;
+              }
+            } else {
+              const candX = clamp(this.feetX + targetFacing * stepDist, curM.minGroundX, curM.maxGroundX);
+              if (
+                !this.perception.isPointBlocked(candX, curM.groundY - 24, 16, 16) &&
+                !this.perception.isHorizontalSegmentBlocked(this.feetX, candX, curM.groundY, 14, 16)
+              ) {
+                targetPos = candX;
+              }
+            }
+
+            this.facing = targetFacing;
+            this.pet
+              .setFacing(this.facing)
+              .setSpeed(0)
+              .setPose('happy_hop', { immediate: true })
+              .setExpression('happy')
+              .setLook(clamp(dxPtr * 1.4, -45, 45), -24);
             if (!this.pet.activeInteract) {
               this.pet.triggerInteract(this._downZone === 'head' ? 'pet' : 'poke');
             }
-            if (!this._clickHop) {
-              this._clickHop = { elapsed: 0, duration: 0.44, height: 24 };
-            }
+            this._clickHop = {
+              elapsed: 0,
+              duration: 0.42,
+              height: 22,
+              stepMode,
+              startPos,
+              targetPos,
+            };
+            this._clickWaveTimer = setTimeout(() => {
+              this._clickWaveTimer = null;
+              const st = typeof this.pet.getState === 'function' ? this.pet.getState() : null;
+              if (
+                this.mode !== 'drag' &&
+                !this._scrollReactActive &&
+                st?.pose !== 'cover_eyes' &&
+                performance.now() >= this._clickDizzyUntil
+              ) {
+                this.pet.setSpeed(0).setPose('wave').setExpression('happy').setLook(0, -18);
+                this._notifyState();
+              }
+            }, 520);
             this._clickResetTimer = setTimeout(() => {
               this._clickResetTimer = null;
-              if (this.mode !== 'drag' && performance.now() >= this._clickDizzyUntil) {
-                this.pet.setExpression('neutral');
+              const st = typeof this.pet.getState === 'function' ? this.pet.getState() : null;
+              if (
+                this.mode !== 'drag' &&
+                !this._scrollReactActive &&
+                st?.pose !== 'cover_eyes' &&
+                performance.now() >= this._clickDizzyUntil
+              ) {
+                this.pet.setSpeed(0).setPose('stand').setExpression('neutral').setLook(0, 0);
+                this._notifyState();
               }
-            }, 1250);
+            }, 2750);
           }
         }
         this._idleMode = 'stand';
         this._modeTimer = 2.6;
         if (typeof this.onUserInteract === 'function') {
-          try { this.onUserInteract({ phase: 'end', type: 'click', wasSleeping }); } catch (_) {}
+          try { this.onUserInteract({ phase: 'end', type: 'click', wasSleeping, wasCoverEyes }); } catch (_) {}
         }
         this._notifyState();
         return;
       }
       this._wasSleepingBeforeDrag = false;
+      this._wasCoverEyesBeforeDrag = false;
       this._clickTimes = [];
 
       const recentRelease = now - this._lastDragMouse.t < 110;
@@ -1662,6 +1879,25 @@ export class PageWalker {
   _step(dt) {
     const m = this._getMetrics();
 
+    if (this._scrollReactActive && performance.now() >= this._scrollReactUntil) {
+      this._scrollReactActive = false;
+      const curState = typeof this.pet.getState === 'function' ? this.pet.getState() : null;
+      const p = curState?.pose;
+      if (
+        this.mode !== 'drag' &&
+        p !== 'cover_eyes' &&
+        p !== 'sleep' &&
+        p !== 'sleep_enter' &&
+        performance.now() >= this._clickDizzyUntil
+      ) {
+        this.pet.setVelocity(0, 0).setExpression('neutral');
+        if (p === 'startle' || p === 'land') {
+          this.pet.setPose('stand');
+        }
+        this._notifyState();
+      }
+    }
+
     if (this.mode === 'jump' && this._jump) {
       const j = this._jump;
       j.elapsed += dt;
@@ -1708,6 +1944,17 @@ export class PageWalker {
       ch.elapsed += dt;
       const u = clamp(ch.elapsed / ch.duration, 0, 1);
       const lift = Math.sin(u * Math.PI) * ch.height;
+      if (typeof ch.startPos === 'number' && typeof ch.targetPos === 'number') {
+        const curPos = lerp(ch.startPos, ch.targetPos, u);
+        if (ch.stepMode === 'platform' && this.mode === 'platform' && this.anchorPlatform) {
+          this.platformOffsetX = curPos;
+        } else {
+          this.feetX = curPos;
+        }
+        const vx = (ch.targetPos - ch.startPos) / ch.duration;
+        const vy = -Math.cos(u * Math.PI) * ch.height * (Math.PI / ch.duration);
+        this.pet.setVelocity(vx * 0.45, vy * 0.35);
+      }
       if (this.mode === 'platform' && this.anchorPlatform) {
         this._syncFromAnchorPlatform();
         this.feetY -= lift;
@@ -1724,8 +1971,8 @@ export class PageWalker {
           this.feetY = m.groundY;
         }
         this._renderPosition();
-        this.pet.setVelocity(0, 0).setSpeed(0).triggerLand(40);
-        this._landLockUntil = performance.now() + 360;
+        this.pet.setVelocity(0, 0).setSpeed(0).triggerLand(26);
+        this._landLockUntil = performance.now() + 260;
         this._notifyState();
       }
       return;
@@ -1964,6 +2211,7 @@ export class PageWalker {
     if (this._raf) cancelAnimationFrame(this._raf);
     if (this._blinkTimer) clearTimeout(this._blinkTimer);
     if (this._scrollWaitTimer) clearTimeout(this._scrollWaitTimer);
+    if (this._clickWaveTimer) clearTimeout(this._clickWaveTimer);
     if (this._clickResetTimer) clearTimeout(this._clickResetTimer);
     if (this._edgeRecoverTimer) clearTimeout(this._edgeRecoverTimer);
     if (this._unsubPerception) this._unsubPerception();

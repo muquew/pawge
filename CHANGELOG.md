@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.2 — 2026-12-11
+
+- Visit diversity: no more two-platform A-B-A-B loops; the pet explores
+  more platform kinds across the page.
+- Slow-scroll return: if its platform scrolls out of view, the pet
+  returns to a visible platform or the ground instead of disappearing.
+- Presence and feedback: the demo pet spawns in view on a hero platform,
+  clicking it gets a friendly turn-and-hop response, and fast scrolling
+  visibly startles it.
+- WordPress plugin zip now attaches to every GitHub Release automatically.
+
 ## 0.1.1 — 2026-12-11
 
 - Fix `@pawge/svelte` source entry importing the unpublished bare name

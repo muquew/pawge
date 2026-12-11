@@ -1,6 +1,6 @@
 {
   "name": "@pawge/wordpress",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Official WordPress plugin adapter for Pawge — zero-config site-wide pet injection with native Settings page.",
   "license": "FSL-1.1-ALv2",

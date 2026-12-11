@@ -1,1 +1,1 @@
-{"description":"Pawge puppet engine — a generic, pet-agnostic code-puppet runtime (bones, SVG rendering, ribbon physics). Pets are pure data packs; the engine hardcodes none.","license":"FSL-1.1-ALv2","name":"@pawge/puppet","private":true,"type":"module","version":"0.1.1"}
+{"description":"Pawge puppet engine — a generic, pet-agnostic code-puppet runtime (bones, SVG rendering, ribbon physics). Pets are pure data packs; the engine hardcodes none.","license":"FSL-1.1-ALv2","name":"@pawge/puppet","private":true,"type":"module","version":"0.1.2"}

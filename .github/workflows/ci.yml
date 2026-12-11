@@ -67,3 +67,23 @@ jobs:
         run: npm run build
       - name: Pack contents
         run: node tools/ci/pack-smoke.mjs
+
+  types:
+    name: Type declarations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Check .d.ts syntax and references
+        run: >-
+          npx -y -p typescript@5 tsc --noEmit --strict --skipLibCheck
+          --module esnext --moduleResolution bundler --target es2022
+          packages/pawge/types/index.d.ts
+          packages/pawge/types/bookmark.d.ts
+          packages/adapters/react/types/index.d.ts
+          packages/adapters/vue/types/index.d.ts
+          packages/adapters/svelte/types/index.d.ts
+          packages/adapters/angular/types/index.d.ts
+          packages/puppet/src/pet-engine.d.ts

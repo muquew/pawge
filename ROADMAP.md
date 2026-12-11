@@ -24,7 +24,7 @@
 
 - [ ] 浏览器扩展（Manifest V3 单代码库；Chrome 上架 $5，li 暂缓）
 - [x] WordPress 插件手动分发（zip 挂 GitHub Release；FSL 非 GPL 兼容，不上 wordpress.org）
-- [ ] 包体积优化（li 暂停约束，待重提）
+- [ ] 包体积优化（任务 30 已发，gzip 66KB → 目标 ≤50KB）
 
 ## 站点与文档
 
@@ -34,7 +34,7 @@
 ## 运营
 
 - [ ] 推广：Show HN / Product Hunt / 社区
-- [ ] 全天 soak 测试（li 暂停，待放行）
+- [ ] 全天 soak（2026-12-11 已启动，每小时采样）
 
 ## 已完成
 

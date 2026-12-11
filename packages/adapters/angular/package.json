@@ -43,6 +43,9 @@
     "type": "git",
     "url": "https://github.com/muquew/pawge.git"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "prepack": "node ../../../tools/build/adapters.mjs angular"
   }

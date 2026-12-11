@@ -1,6 +1,6 @@
 # @pawge/angular
 
-Official Angular adapter for [`pawge`](https://www.npmjs.com/package/pawge).
+Official Angular adapter for [`@pawge/pawge`](https://www.npmjs.com/package/@pawge/pawge).
 
 ## Install
 

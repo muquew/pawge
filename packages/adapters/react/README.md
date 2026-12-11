@@ -1,6 +1,6 @@
 # @pawge/react
 
-Official React adapter for [`pawge`](https://www.npmjs.com/package/pawge).
+Official React adapter for [`@pawge/pawge`](https://www.npmjs.com/package/@pawge/pawge).
 
 ## Install
 

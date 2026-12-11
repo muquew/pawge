@@ -1,4 +1,4 @@
-# pawge
+# @pawge/pawge
 
 A general-purpose, page-aware web pet component library — one script tag or one npm import, and a pet lives on your page.
 

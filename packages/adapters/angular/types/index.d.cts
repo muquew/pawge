@@ -1,6 +1,6 @@
 import type { OnChanges, OnDestroy, OnInit, SimpleChanges } from '@angular/core';
 import type * as i0 from '@angular/core';
-import type { PawgeMountOptions } from 'pawge';
+import type { PawgeMountOptions } from '@pawge/pawge';
 
 export type PawgePetProps = PawgeMountOptions;
 

@@ -146,7 +146,7 @@ type BrainDecisionIntent =
 ## 4. 轻量挂载示例（可选扩展方式）
 
 ```js
-import { BehaviourBrain } from '@pawge/core';
+import { BehaviourBrain } from '@pawge/pawge';
 
 const brain = new BehaviourBrain({
   perception,

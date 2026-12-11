@@ -1,6 +1,6 @@
 <script>
   import { onMount, onDestroy } from 'svelte';
-  import { mount } from 'pawge';
+  import { mount } from '@pawge/pawge';
 
   export let pet;
   export let autonomy = undefined;

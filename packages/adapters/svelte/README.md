@@ -1,6 +1,6 @@
 # @pawge/svelte
 
-Official Svelte adapter for [`pawge`](https://www.npmjs.com/package/pawge).
+Official Svelte adapter for [`@pawge/pawge`](https://www.npmjs.com/package/@pawge/pawge).
 
 ## Install
 

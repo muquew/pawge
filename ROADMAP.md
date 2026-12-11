@@ -10,7 +10,7 @@
 - [ ] AI 大脑插件（接口已定义，见 docs/BRAIN_PLUGIN_SPEC.md）
 - [ ] 创作侧 AI 生成插件：工坊内置生成 + BYO-AI 规格
 - [ ] 摄影级 ML 抠图插件
-- [ ] petpack 版本字段（工坊/格式冻结前加入）
+- [x] petpack formatVersion 字段（=1，校验器强制）
 
 ## 创意工坊（step 6）
 
@@ -28,8 +28,8 @@
 
 ## 站点与文档
 
-- [ ] GUIDE 深度精简
-- [ ] 类型检查进 CI
+- [x] GUIDE 已精简至 196 行，无需再砍
+- [x] 类型检查进 CI（.d.ts tsc --noEmit）
 
 ## 运营
 

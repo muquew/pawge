@@ -85,7 +85,7 @@ Validated directly against [`tools/pack/validate.mjs`](../tools/pack/validate.mj
 
 | Field | Required | Type | Validation Rules & Notes |
 |---|---|---|---|
-| `id` | Yes | `string` | Matches `/^[a-z0-9_-]+$/`. Used as filename `<id>.petpack.json` and global pack cache key. |
+| `formatVersion` (currently `1`; the validator rejects other values), `id` | Yes | `string` | Matches `/^[a-z0-9_-]+$/`. Used as filename `<id>.petpack.json` and global pack cache key. |
 | `name` | Yes | `string` | Non-empty display name shown in Studio and host UIs. |
 | `description` | No | `string` | Short summary of the pet pack. |
 | `referenceImage` | No | `string` | Relative path to design sheet for Studio overlay comparison (stripped from production exports by `pack.mjs`). |

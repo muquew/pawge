@@ -42,6 +42,11 @@ export function validatePetPack(pack, baseDir = null) {
     return { valid: false, errors: ['宠物包根节点必须是 JSON 对象'], warnings };
   }
 
+  // 0. 格式版本
+  if (pack.formatVersion !== 1) {
+    errors.push(`formatVersion 必须为 1，当前为 ${JSON.stringify(pack.formatVersion)}`);
+  }
+
   // 1. 元信息
   if (typeof pack.id !== 'string' || !/^[a-z0-9_-]+$/.test(pack.id)) {
     errors.push(`id 必须为小写字母/数字/下划线/短横线，当前为 ${JSON.stringify(pack.id)}`);

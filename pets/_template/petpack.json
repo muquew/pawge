@@ -1,8 +1,14 @@
 {
+  "formatVersion": 1,
   "id": "template_pet",
   "name": "新宠物模板",
   "description": "复制整个目录到 pets/<你的宠物id>/ 并替换部件与配置，运行 tools/pack/pack.mjs 校验并打包。",
-  "viewBox": { "width": 260, "height": 260, "originX": 130, "originY": 224 },
+  "viewBox": {
+    "width": 260,
+    "height": 260,
+    "originX": 130,
+    "originY": 224
+  },
   "palette": {
     "body": "#FFF8F0",
     "bodyShade": "#F0DFD0",
@@ -13,13 +19,34 @@
     "blush": "#F6A096"
   },
   "rig": {
-    "bodyPivot": { "x": 0, "y": -32 },
-    "legLPivot": { "x": -18, "y": -4 },
-    "legRPivot": { "x": 18, "y": -4 },
-    "armLPivot": { "x": -40, "y": -56 },
-    "armRPivot": { "x": 40, "y": -56 },
-    "facePivot": { "x": 0, "y": -86 },
-    "clipPivot": { "x": 0, "y": -120 },
+    "bodyPivot": {
+      "x": 0,
+      "y": -32
+    },
+    "legLPivot": {
+      "x": -18,
+      "y": -4
+    },
+    "legRPivot": {
+      "x": 18,
+      "y": -4
+    },
+    "armLPivot": {
+      "x": -40,
+      "y": -56
+    },
+    "armRPivot": {
+      "x": 40,
+      "y": -56
+    },
+    "facePivot": {
+      "x": 0,
+      "y": -86
+    },
+    "clipPivot": {
+      "x": 0,
+      "y": -120
+    },
     "eyeSpan": 18,
     "eyeY": 0,
     "mouthY": 14,
@@ -28,25 +55,153 @@
   "chains": {},
   "parts": {
     "body": [
-      { "tag": "path", "attrs": { "d": "M -40 8 L -38 -110 Q -38 -122 -26 -122 L 26 -122 Q 38 -122 38 -110 L 40 8 L 16 8 L 0 -10 L -16 8 Z", "fill": "$body", "stroke": "$stroke", "stroke-width": "$sw" } },
-      { "tag": "path", "attrs": { "d": "M -38 -56 L 38 -56", "fill": "none", "stroke": "$stroke", "stroke-width": 2.2, "opacity": 0.75 } }
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -40 8 L -38 -110 Q -38 -122 -26 -122 L 26 -122 Q 38 -122 38 -110 L 40 8 L 16 8 L 0 -10 L -16 8 Z",
+          "fill": "$body",
+          "stroke": "$stroke",
+          "stroke-width": "$sw"
+        }
+      },
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -38 -56 L 38 -56",
+          "fill": "none",
+          "stroke": "$stroke",
+          "stroke-width": 2.2,
+          "opacity": 0.75
+        }
+      }
     ],
     "clipBack": [],
     "clipFront": [],
-    "armL": [{ "tag": "path", "attrs": { "d": "M 4 -4 L -24 14 C -28 18 -24 24 -18 21 L 6 8 Z", "fill": "$bodyFlat", "stroke": "$stroke", "stroke-width": 4 } }],
-    "armR": [{ "tag": "path", "attrs": { "d": "M -4 -4 L 24 14 C 28 18 24 24 18 21 L -6 8 Z", "fill": "$bodyFlat", "stroke": "$stroke", "stroke-width": 4 } }],
-    "legL": [{ "tag": "path", "attrs": { "d": "M -6 -4 L -6 28 C -6 32 -14 32 -14 36 L 6 36 L 6 -4 Z", "fill": "$body", "stroke": "$stroke", "stroke-width": 4 } }],
-    "legR": [{ "tag": "path", "attrs": { "d": "M -6 -4 L -6 36 L 14 36 C 14 32 6 32 6 28 L 6 -4 Z", "fill": "$body", "stroke": "$stroke", "stroke-width": 4 } }]
+    "armL": [
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M 4 -4 L -24 14 C -28 18 -24 24 -18 21 L 6 8 Z",
+          "fill": "$bodyFlat",
+          "stroke": "$stroke",
+          "stroke-width": 4
+        }
+      }
+    ],
+    "armR": [
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -4 -4 L 24 14 C 28 18 24 24 18 21 L -6 8 Z",
+          "fill": "$bodyFlat",
+          "stroke": "$stroke",
+          "stroke-width": 4
+        }
+      }
+    ],
+    "legL": [
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -6 -4 L -6 28 C -6 32 -14 32 -14 36 L 6 36 L 6 -4 Z",
+          "fill": "$body",
+          "stroke": "$stroke",
+          "stroke-width": 4
+        }
+      }
+    ],
+    "legR": [
+      {
+        "tag": "path",
+        "attrs": {
+          "d": "M -6 -4 L -6 36 L 14 36 C 14 32 6 32 6 28 L 6 -4 Z",
+          "fill": "$body",
+          "stroke": "$stroke",
+          "stroke-width": 4
+        }
+      }
+    ]
   },
   "expressions": [
-    { "name": "neutral", "label": "平静", "eyeStyle": "open", "mouth": "smile" },
-    { "name": "happy", "label": "开心", "eyeStyle": "open", "eyeScale": 1.06, "blush": 0.35, "mouth": "happy" },
-    { "name": "sad", "label": "难过", "eyeStyle": "open", "upperLid": 0.44, "mouth": "sad", "showBrow": true, "browY": 0.5, "browRot": -24 },
-    { "name": "angry", "label": "生气", "eyeStyle": "open", "upperLid": 0.38, "mouth": "angry", "showBrow": true, "browY": 3.5, "browRot": 24 },
-    { "name": "surprised", "label": "惊讶", "eyeStyle": "open", "eyeScale": 1.12, "pupilScale": 0.72, "mouth": "surprised", "showBrow": true, "browY": -4 },
-    { "name": "sleepy", "label": "困", "eyeStyle": "closed_sleepy", "suppressEyes": true, "blush": 0.18, "mouth": "smile" },
-    { "name": "shy", "label": "害羞", "eyeStyle": "closed_happy", "suppressEyes": true, "blush": 0.8, "mouth": "cat" },
-    { "name": "dizzy", "label": "晕眩", "eyeStyle": "dizzy", "suppressEyes": true, "mouth": "wavy" }
+    {
+      "name": "neutral",
+      "label": "平静",
+      "eyeStyle": "open",
+      "mouth": "smile"
+    },
+    {
+      "name": "happy",
+      "label": "开心",
+      "eyeStyle": "open",
+      "eyeScale": 1.06,
+      "blush": 0.35,
+      "mouth": "happy"
+    },
+    {
+      "name": "sad",
+      "label": "难过",
+      "eyeStyle": "open",
+      "upperLid": 0.44,
+      "mouth": "sad",
+      "showBrow": true,
+      "browY": 0.5,
+      "browRot": -24
+    },
+    {
+      "name": "angry",
+      "label": "生气",
+      "eyeStyle": "open",
+      "upperLid": 0.38,
+      "mouth": "angry",
+      "showBrow": true,
+      "browY": 3.5,
+      "browRot": 24
+    },
+    {
+      "name": "surprised",
+      "label": "惊讶",
+      "eyeStyle": "open",
+      "eyeScale": 1.12,
+      "pupilScale": 0.72,
+      "mouth": "surprised",
+      "showBrow": true,
+      "browY": -4
+    },
+    {
+      "name": "sleepy",
+      "label": "困",
+      "eyeStyle": "closed_sleepy",
+      "suppressEyes": true,
+      "blush": 0.18,
+      "mouth": "smile"
+    },
+    {
+      "name": "shy",
+      "label": "害羞",
+      "eyeStyle": "closed_happy",
+      "suppressEyes": true,
+      "blush": 0.8,
+      "mouth": "cat"
+    },
+    {
+      "name": "dizzy",
+      "label": "晕眩",
+      "eyeStyle": "dizzy",
+      "suppressEyes": true,
+      "mouth": "wavy"
+    }
   ],
-  "supportedPoses": ["stand", "sit", "sleep_enter", "sleep", "sleep_wake", "drag", "jump", "fall", "land", "peek", "wave"]
+  "supportedPoses": [
+    "stand",
+    "sit",
+    "sleep_enter",
+    "sleep",
+    "sleep_wake",
+    "drag",
+    "jump",
+    "fall",
+    "land",
+    "peek",
+    "wave"
+  ]
 }

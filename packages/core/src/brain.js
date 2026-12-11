@@ -1032,6 +1032,8 @@ export class BehaviourBrain {
 
     const info = this._inspectActiveForm();
     if (!info) return;
+    // 敏感聚焦全程捂眼：逃逸行走也保持 cover_eyes，不被 stand 抢占（任务 31）
+    this.walker.setWalkPoseOverride(info.sensitive ? 'cover_eyes' : null);
 
     const m = this.walker.getMetrics();
     if (this.walker.mode === 'platform') {
@@ -1081,6 +1083,7 @@ export class BehaviourBrain {
     }
     const info = this._inspectActiveForm();
     if (!info) return;
+    this.walker.setWalkPoseOverride(info.sensitive ? 'cover_eyes' : null);
 
     const m = this.walker.getMetrics();
     if (this.walker.mode === 'platform') {
@@ -1111,6 +1114,7 @@ export class BehaviourBrain {
   }
 
   _recoverFromFormYield() {
+    this.walker.setWalkPoseOverride(null);
     this._focusedFormSensitive = false;
     this._focusedFormKind = null;
     this.walker.cancelWalk();
@@ -1184,10 +1188,11 @@ export class BehaviourBrain {
       if (this.state !== 'yielding_modal') {
         this.walker.cancelWalk(true);
         this.walker.abortClimbApproach();
-        if (!this.walker.isBusy()) {
-          this.pet.setSpeed(0).setPose('sit').setExpression('neutral');
-        }
         this._setState('yielding_modal', coreT('brain.yieldModal'), 0);
+      }
+      // 持续状态 pose 每步重应用：进入时 busy（落地缓冲等）不再导致 sit 永久缺失
+      if (!this.walker.isBusy() && this.pet.inputs.pose !== 'sit') {
+        this.pet.setSpeed(0).setPose('sit').setExpression('neutral');
       }
       return;
     } else if (this.state === 'yielding_modal') {

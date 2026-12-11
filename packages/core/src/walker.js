@@ -72,6 +72,7 @@ export class PageWalker {
     this._ignorePlatformsDuringFall = false;
     this._ignorePlatformId = null;
     this._walkTarget = null; // { type: 'ground' | 'platform', target: number, speed: number }
+    this._walkPoseOverride = null; // 持续状态（如隐私捂眼）行走期间保持的 pose，brain 设置
     this._slotW = 116;
     this._slotH = 116;
     this._motionMql = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -170,6 +171,15 @@ export class PageWalker {
     this.autoPatrol = Boolean(enabled);
   }
 
+  // 持续状态行走 pose 覆盖：如敏感聚焦期间逃逸行走仍保持 cover_eyes，不被 stand 抢占
+  setWalkPoseOverride(pose) {
+    this._walkPoseOverride = pose || null;
+  }
+
+  _walkPose() {
+    return this._walkPoseOverride || 'stand';
+  }
+
   isLanding() {
     return performance.now() < this._landLockUntil;
   }
@@ -207,12 +217,12 @@ export class PageWalker {
     const goal = clamp(targetX, m.minGroundX, m.maxGroundX);
     if (Math.abs(goal - this.feetX) <= 6) {
       this._walkTarget = null;
-      this.pet.setSpeed(0).setPose('stand');
+      this.pet.setSpeed(0).setPose(this._walkPose());
       return true;
     }
     this.facing = goal >= this.feetX ? 1 : -1;
     this._walkTarget = { type: 'ground', target: goal, speed };
-    this.pet.setFacing(this.facing).setPose('stand').setSpeed(speed);
+    this.pet.setFacing(this.facing).setPose(this._walkPose()).setSpeed(speed);
     return true;
   }
 
@@ -221,12 +231,12 @@ export class PageWalker {
     const goal = clamp(offsetX, this.anchorPlatform.standMinOffset, this.anchorPlatform.standMaxOffset);
     if (Math.abs(goal - this.platformOffsetX) <= 5) {
       this._walkTarget = null;
-      this.pet.setSpeed(0).setPose('stand');
+      this.pet.setSpeed(0).setPose(this._walkPose());
       return true;
     }
     this.facing = goal >= this.platformOffsetX ? 1 : -1;
     this._walkTarget = { type: 'platform', target: goal, speed };
-    this.pet.setFacing(this.facing).setPose('stand').setSpeed(speed);
+    this.pet.setFacing(this.facing).setPose(this._walkPose()).setSpeed(speed);
     return true;
   }
 
@@ -2078,15 +2088,15 @@ export class PageWalker {
         if (Math.abs(diff) <= 4) {
           this.platformOffsetX = wt.target;
           this._walkTarget = null;
-          this.pet.setSpeed(0).setPose('stand');
+          this.pet.setSpeed(0).setPose(this._walkPose());
         } else {
           this.facing = diff >= 0 ? 1 : -1;
-          this.pet.setFacing(this.facing).setPose('stand').setSpeed(wt.speed);
+          this.pet.setFacing(this.facing).setPose(this._walkPose()).setSpeed(wt.speed);
           const step = this.facing * wt.speed * 1.25 * dt;
           if (Math.abs(step) >= Math.abs(diff)) {
             this.platformOffsetX = wt.target;
             this._walkTarget = null;
-            this.pet.setSpeed(0).setPose('stand');
+            this.pet.setSpeed(0).setPose(this._walkPose());
           } else {
             this.platformOffsetX += step;
           }
@@ -2149,15 +2159,15 @@ export class PageWalker {
       if (Math.abs(diff) <= 5) {
         this.feetX = wt.target;
         this._walkTarget = null;
-        this.pet.setSpeed(0).setPose('stand');
+        this.pet.setSpeed(0).setPose(this._walkPose());
       } else {
         this.facing = diff >= 0 ? 1 : -1;
-        this.pet.setFacing(this.facing).setPose('stand').setSpeed(wt.speed);
+        this.pet.setFacing(this.facing).setPose(this._walkPose()).setSpeed(wt.speed);
         const step = this.facing * wt.speed * 1.25 * dt;
         if (Math.abs(step) >= Math.abs(diff)) {
           this.feetX = wt.target;
           this._walkTarget = null;
-          this.pet.setSpeed(0).setPose('stand');
+          this.pet.setSpeed(0).setPose(this._walkPose());
         } else {
           this.feetX += step;
         }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.5 — 2026-12-11
+
+- Climb fix: a platform flush with the viewport edge could send the pet
+  to an unreachable wall foothold and leave it standing still. Wall
+  footholds must now be reachable (otherwise the other side is used),
+  and a transit watchdog recovers any stuck jump/climb/leaving state
+  after 4 seconds without progress.
+
 ## 0.1.4 — 2026-12-11
 
 - Scroll-follow fix: on long pages the pet now returns to view within

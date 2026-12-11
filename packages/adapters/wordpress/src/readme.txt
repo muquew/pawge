@@ -4,7 +4,7 @@ Tags: pet, mascot, svg, widget, interactive
 Requires at least: 6.0
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 0.1.4
+Stable tag: 0.1.5
 License: FSL-1.1-ALv2
 License URI: https://fsl.software/
 

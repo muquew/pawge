@@ -1113,20 +1113,38 @@ export class PageWalker {
     let y = m.groundY;
     let facing = -1;
 
-    if (sp === 'bottom-left' || sp === 'left' || (sp && typeof sp === 'object' && sp.side === 'left')) {
-      x = leftX;
-      facing = 1;
-    } else if (sp === 'bottom-center' || sp === 'center' || (sp && typeof sp === 'object' && sp.side === 'center')) {
-      x = centerX;
-      facing = -1;
-    } else if (sp && typeof sp === 'object') {
-      if (typeof sp.x === 'number' && !Number.isNaN(sp.x)) {
-        x = clamp(sp.x, m.minGroundX, m.maxGroundX);
+    if (typeof sp === 'string') {
+      if (sp === 'bottom-left' || sp === 'left') {
+        x = leftX;
+        facing = 1;
+      } else if (sp === 'bottom-center' || sp === 'center') {
+        x = centerX;
+        facing = -1;
       }
-      if (typeof sp.y === 'number' && !Number.isNaN(sp.y)) {
+    } else if (sp && typeof sp === 'object') {
+      if (sp.side === 'left') {
+        x = leftX;
+        facing = 1;
+      } else if (sp.side === 'center') {
+        x = centerX;
+        facing = -1;
+      } else if (sp.side === 'right') {
+        x = defaultX;
+        facing = -1;
+      }
+
+      if (typeof sp.x === 'number' && Number.isFinite(sp.x)) {
+        x = clamp(sp.x, m.minGroundX, m.maxGroundX);
+        if (sp.facing !== 1 && sp.facing !== -1) {
+          facing = x < m.vw * 0.4 ? 1 : -1;
+        }
+      }
+      if (typeof sp.y === 'number' && Number.isFinite(sp.y)) {
         y = clamp(sp.y, 48, m.groundY);
       }
-      facing = sp.facing === 1 || sp.facing === -1 ? sp.facing : (x < m.vw * 0.4 ? 1 : -1);
+      if (sp.facing === 1 || sp.facing === -1) {
+        facing = sp.facing;
+      }
     }
 
     if (this.perception && this.perception.isPointBlocked(x, y - 24, 16, 16)) {

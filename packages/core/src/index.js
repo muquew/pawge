@@ -23,6 +23,7 @@ export function createPageWorld({
   overlayHost = document.body,
   autonomous = true,
   spawn = 'bottom-right',
+  decisionProvider = null,
   onStateChange = null,
 }) {
   const perception = new PagePerception({ root });
@@ -73,6 +74,7 @@ export function createPageWorld({
     walker,
     pet,
     autonomy: Boolean(autonomous),
+    decisionProvider,
     onStateChange() {
       notifyMerged();
     },

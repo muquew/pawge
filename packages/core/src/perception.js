@@ -232,9 +232,10 @@ export class PagePerception {
     if (!this.platforms.some((p) => p.id === plat.id)) return false;
 
     const el = plat.el;
-    if (el.matches('form, fieldset, input, textarea, select') || el.querySelector(INPUT_SELECTOR)) {
+    if (el.matches('form, fieldset, input, textarea, select, [data-pawge-zone]') || el.querySelector(`${INPUT_SELECTOR}, [data-pawge-zone]`)) {
       return false;
     }
+    if (el.closest('[data-pawge-zone]')) return false;
     const formAncestor = el.closest('form');
     if (formAncestor && formAncestor.querySelector(INPUT_SELECTOR)) return false;
 
@@ -342,7 +343,9 @@ export class PagePerception {
     this._scanScrollX = sx;
     this._scanScrollY = sy;
 
-    // 1. 扫描所有输入类控件（区分敏感禁区 vs 普通输入排斥框）
+    // 1. 先扫描显式标注的 [data-pawge-zone] 区域（即使不含任何标准输入控件也独立注册），再扫描所有输入类控件
+    const SENSITIVE_ZONE_KINDS = new Set(['password', 'payment', 'captcha']);
+    const explicitZoneEls = Array.from(this.root.querySelectorAll('[data-pawge-zone]'));
     const inputNodes = Array.from(this.root.querySelectorAll(INPUT_SELECTOR));
     const claimedInputEls = new Set();
     const restrictedZones = [];
@@ -359,7 +362,7 @@ export class PagePerception {
         width: vpRect.width,
         height: vpRect.height,
       };
-      // 检查是否已被同类更大的禁区包裹
+      // 检查是否已被同类或更大的禁区包裹
       if (restrictedDocRects.some((r) => rectIntersects(r, docRect, -2) && r.width >= docRect.width && r.height >= docRect.height)) {
         return;
       }
@@ -367,6 +370,37 @@ export class PagePerception {
       allInputDocRects.push(docRect);
       restrictedZones.push(this._buildZoneItem(`zone-${this._nextId++}`, kind, el, vpRect, sx, sy));
     };
+
+    for (const zEl of explicitZoneEls) {
+      if (this._shouldSkipSubtree(zEl)) continue;
+      const st = window.getComputedStyle(zEl);
+      if (!isElementVisible(zEl, st)) continue;
+      const vpRect = zEl.getBoundingClientRect();
+      if (vpRect.width < 4 || vpRect.height < 4) continue;
+
+      const zoneKind = (zEl.getAttribute('data-pawge-zone') || '').trim().toLowerCase();
+      if (SENSITIVE_ZONE_KINDS.has(zoneKind)) {
+        addZone(zoneKind, zEl, vpRect);
+        zEl.querySelectorAll(INPUT_SELECTOR).forEach((inp) => claimedInputEls.add(inp));
+      } else {
+        const docRect = {
+          left: vpRect.left + sx,
+          top: vpRect.top + sy,
+          right: vpRect.right + sx,
+          bottom: vpRect.bottom + sy,
+          width: vpRect.width,
+          height: vpRect.height,
+        };
+        allInputDocRects.push(docRect);
+        inputExclusions.push({
+          el: zEl,
+          docLeft: docRect.left,
+          docTop: docRect.top,
+          width: docRect.width,
+          height: docRect.height,
+        });
+      }
+    }
 
     for (const inp of inputNodes) {
       if (this._shouldSkipSubtree(inp)) continue;
@@ -455,10 +489,11 @@ export class PagePerception {
       if (rawRect.width < minW || rawRect.height < minH) return;
       if (isPinnedStickyHeader(el, rawRect)) return;
 
-      // 任意含有输入类后代或位于表单敏感容器内部的元素，一律不作平台
-      if (el.matches('form, fieldset, input, textarea, select') || el.querySelector(INPUT_SELECTOR)) {
+      // 任意含有输入类后代或位于表单/显式标注容器内部的元素，一律不作平台
+      if (el.matches('form, fieldset, input, textarea, select, [data-pawge-zone]') || el.querySelector(`${INPUT_SELECTOR}, [data-pawge-zone]`)) {
         return;
       }
+      if (el.closest('[data-pawge-zone]')) return;
       const inInputForm = el.closest('form');
       if (inInputForm && inInputForm.querySelector(INPUT_SELECTOR)) {
         return;
@@ -796,9 +831,10 @@ export class PagePerception {
     if (!this.platforms.some((p) => p.id === plat.id)) return false;
 
     const el = plat.el;
-    if (el.matches('form, fieldset, input, textarea, select') || el.querySelector(INPUT_SELECTOR)) {
+    if (el.matches('form, fieldset, input, textarea, select, [data-pawge-zone]') || el.querySelector(`${INPUT_SELECTOR}, [data-pawge-zone]`)) {
       return false;
     }
+    if (el.closest('[data-pawge-zone]')) return false;
     const formAncestor = el.closest('form');
     if (formAncestor && formAncestor.querySelector(INPUT_SELECTOR)) return false;
 
@@ -909,6 +945,13 @@ export class PagePerception {
     if (matchedZone) {
       return { kind: matchedZone.kind, sensitive: true, zone: matchedZone };
     }
+    const explicitZoneEl = el.closest('[data-pawge-zone]');
+    if (explicitZoneEl && !explicitZoneEl.closest('[data-pawge-ignore]')) {
+      const zKind = (explicitZoneEl.getAttribute('data-pawge-zone') || '').trim().toLowerCase();
+      if (zKind === 'password' || zKind === 'payment' || zKind === 'captcha') {
+        return { kind: zKind, sensitive: true, zone: null };
+      }
+    }
     const kind = classifyInputKind(el);
     if (kind === 'password' || kind === 'payment' || kind === 'captcha') {
       return { kind, sensitive: true, zone: null };
@@ -955,7 +998,7 @@ export class PagePerception {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-modal', 'aria-hidden', 'disabled'],
+        attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-modal', 'aria-hidden', 'disabled', 'data-pawge-zone'],
       });
     }
     if (document.fonts && document.fonts.ready) {

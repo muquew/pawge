@@ -1,6 +1,6 @@
 {
   "name": "@pawge/vue",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Official Vue 3 adapter for Pawge — mounts Pawge.mount(options) cleanly with SSR safety.",
   "license": "FSL-1.1-ALv2",
   "type": "module",
@@ -27,7 +27,7 @@
     "README.md"
   ],
   "peerDependencies": {
-    "@pawge/pawge": "^0.1.3",
+    "@pawge/pawge": "^0.1.4",
     "vue": ">=3.0.0"
   },
   "keywords": [

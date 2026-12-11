@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4 — 2026-12-11
+
+- Scroll-follow fix: on long pages the pet now returns to view within
+  about 3 seconds when continuous scrolling leaves it behind
+  (previously up to 6.5 seconds).
+
 ## 0.1.3 — 2026-12-11
 
 - Privacy fix: cover_eyes now persists through the whole escape walk

@@ -30,7 +30,7 @@ Organization `muquew`、Repository `pawge`、Workflow `release.yml`、Allow npm 
 
 - 五包版本永远锁步一致，只发同一版本号。
 - 五包 `package.json` 均配置 `"publishConfig": { "access": "public" }` 与 `"repository.url": "https://github.com/muquew/pawge.git"`，Trusted Publishing 与 provenance 均依赖此配置。
-- 工作流使用 `actions/checkout@v5`、`actions/setup-node@v5` 并先 `npm install -g npm@latest`，因为 Trusted Publishing 需要 npm ≥ 11.5.1。
+- 工作流使用 `actions/checkout@v5`、`actions/setup-node@v5` 并先 `npm install -g npm@11`，因为 Trusted Publishing 需要 npm ≥ 11.5.1。
 - GitHub 账号只用 `muquew`。npm 账号 `muquew`（2FA 开启），组织 `pawge`。
 - `.github/workflows/*.yml` 不能经无 `workflow` 权限的 API/连接器推送，
   若遇拒绝推送须通过具备 `workflow` 权限的凭证或在 GitHub 网页 upload-replace 上传本地文件并核对一致；

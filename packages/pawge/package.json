@@ -1,6 +1,6 @@
 {
   "name": "@pawge/pawge",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Pawge — a general-purpose, page-aware web pet component library. One script tag or one npm import, and a pet lives on your page.",
   "license": "FSL-1.1-ALv2",
   "type": "module",

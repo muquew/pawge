@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3 — 2026-12-11
+
+- Privacy fix: cover_eyes now persists through the whole escape walk
+  when a password/payment field is focused — no mid-way peek.
+- Pet packs now carry `formatVersion: 1`; the validator enforces it.
+- npm metadata: homepage points to the live demo, richer keywords,
+  package README lists features.
+
 ## 0.1.2 — 2026-12-11
 
 - Visit diversity: no more two-platform A-B-A-B loops; the pet explores

@@ -4,11 +4,11 @@
 
 - **Architecture & Dependencies:** Keep runtime packages (`packages/puppet`, `packages/core`, `packages/cdn`) zero-dependency and strictly offline. All scripts under `tools/` use ESM `.mjs` with Node built-ins only.
 - **Non-Bypassable Discipline:** Sensitive-zone protection (`cover_eyes` on password / payment / CAPTCHA), active-form yielding, modal yielding, pointer-drag yielding, and single-source versioning (`package.json` `"version"`) must never be weakened or bypassed.
-- **Documentation Language:** Bilingual (`README*.md`, `docs/GUIDE*.md`); English primary (`docs/PET_PUPPET_SPEC.md`, `docs/BRAIN_PLUGIN_SPEC.md`); Chinese-only (`docs/BRAND.md`, `tasks/`, PR bodies, and the full guide below). See [`docs/README.md`](./docs/README.md).
+- **Documentation Language:** Bilingual (`README*.md`, `docs/GUIDE*.md`); English authoritative with preserved Chinese archive (`docs/PET_PUPPET_SPEC*.md`, `docs/BRAIN_PLUGIN_SPEC*.md`); Chinese-only (`docs/BRAND.md`, `docs/RELEASING.md`, `tasks/`, PR bodies, and the full guide below); English-only (`CHANGELOG.md`, commits, PR titles). See [`docs/README.md`](./docs/README.md).
 - **Pre-PR Verification:** Run `npm run i18n:check`, `npm run build`, `npm run validate`, `npm test`, and `npm run version:check` before opening a PR.
 - **Commit & PR Format:**
-  - **Commit message & PR title:** English Conventional Commits — `<type>(<scope>): <subject>` (subject line `<= 72` chars, lowercase type such as `feat`, `fix`, `docs`, `refactor`, `build`, `chore`; include `Task: <n>` footer when tied to a task).
-  - **PR body:** Chinese 4-section template (摘要 / 改动说明 / 验证结果 / 给审查者的关注点).
+  - **Commit message & PR title:** English Conventional Commits — `<type>(<scope>): <subject>` (subject line `<= 72` chars, lowercase type such as `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `chore`, `build`, `ci`, `revert`; include `Task: <n>` footer when tied to a task).
+  - **PR body:** Chinese 4-section template (做了什么 / 超范围部分 / 怎么自证 / 已知遗留).
 
 ---
 
@@ -46,6 +46,7 @@ PR 标题就是合并提交的标题。
 | `test` | 测试相关 |
 | `chore` | 杂务：目录规范化、版本同步、工具调整 |
 | `build` | 构建脚本、打包配置 |
+| `ci` | CI 与 GitHub Actions 工作流改动 |
 | `revert` | 回滚某次提交，正文写明回滚哪一个、为什么 |
 
 ## scope：影响的区域
@@ -201,7 +202,7 @@ squash 合并时它就是合并提交的标题，写的时候按"这行字会永
 
 ## 文档语言
 
-- `README.md` 英文 + `README.zh-CN.md` 中文，两份同步更新。
-- 任务书、PR 正文与评论、本文：中文。
-- 规格文档（如 `docs/PET_PUPPET_SPEC.md`）：中文为主，术语保留英文原名。
-- 提交信息与 PR 标题：英文（见上）。
+- **双语镜像**：`README.md` / `README.zh-CN.md`、`docs/GUIDE.md` / `docs/GUIDE.zh-CN.md`。
+- **英文权威 + 中文存档**：`docs/PET_PUPPET_SPEC.md`、`docs/BRAIN_PLUGIN_SPEC.md`（以英文主文档为准，对应 `.zh-CN.md` 保留原中文稿供对照）。
+- **单语中文**：`docs/BRAND.md`、`docs/RELEASING.md`、`tasks/` 任务书、PR 正文与评论、本文正文。
+- **单语英文**：`CHANGELOG.md`、commit 提交信息与 PR 标题。

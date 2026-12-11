@@ -13,5 +13,6 @@ First public release.
 - Framework adapters: `@pawge/react`, `@pawge/vue`, `@pawge/svelte`,
   `@pawge/angular`. Script-tag form via unpkg/jsDelivr, zero dependencies,
   fully offline.
-- Demo site and Studio debug console at https://muquew.github.io/pawge/
+- Demo site at https://muquew.github.io/pawge/ and Studio debug console at
+  https://muquew.github.io/pawge/apps/studio/
 - Bilingual docs (English / 简体中文): README and integration guide.

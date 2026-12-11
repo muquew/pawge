@@ -5,7 +5,7 @@ Pawge 的产品展示站与真实现场验证页，遵循 [Brand Identity](../..
 ## 页面构成
 
 - **[`index.html`](./index.html) · [`site.css`](./site.css) · [`site.js`](./site.js)**：
-  - **首屏即时感知与唯一多栈接入卡**：主主张 + 「跳上台沿 / 透视台沿 / 回地面」现场交互，配 Script / npm / React / Vue / Svelte / Angular / WordPress 一站切换代码卡与实时感知条。
+  - **首屏即时感知与唯一多栈接入卡**：主主张 + 「看它眼中的页面」透视开关，配 Script / npm / React / Vue / Svelte / Angular / WordPress 一站切换代码卡与实时感知条。
   - **隐私避让与引文落脚**：围绕可落脚引用框与本地样本表单（普通输入 / 密码框 / 卡号 / 离线验证码图 [`captcha-sample.svg`](./assets/captcha-sample.svg)）演示 `cover_eyes` 隐私避让。
 - **共享多语言与样式**：词源 [`../../locales/`](../../locales/manifest.json)、构建产物 `dist/i18n/site.js`、公共样式 [`common.css`](./common.css)。
 

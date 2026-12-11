@@ -45,6 +45,17 @@ function isEditableElement(el) {
   return !el.disabled;
 }
 
+function isMarkedZoneElement(el) {
+  if (!el || el.nodeType !== 1 || typeof el.closest !== 'function') return false;
+  const zoneEl = el.closest('[data-pawge-zone]');
+  if (!zoneEl || zoneEl.closest('[data-pawge-ignore]')) return false;
+  return true;
+}
+
+function isFormOrZoneTarget(el) {
+  return isEditableElement(el) || isMarkedZoneElement(el);
+}
+
 import { pawgeI18n } from '../../i18n/src/index.js';
 
 const coreT = (key, params) => pawgeI18n.t('core', key, params);
@@ -415,7 +426,7 @@ export class BehaviourBrain {
   }
 
   _isFormActive() {
-    if (isEditableElement(document.activeElement)) {
+    if (isFormOrZoneTarget(document.activeElement)) {
       this._focusedInput = document.activeElement;
       return true;
     }
@@ -427,12 +438,12 @@ export class BehaviourBrain {
 
   _inspectActiveForm() {
     const el = this._focusedInput && this._focusedInput.isConnected ? this._focusedInput : null;
-    const active = el || (isEditableElement(document.activeElement) ? document.activeElement : null);
+    const active = el || (isFormOrZoneTarget(document.activeElement) ? document.activeElement : null);
     if (!active) return null;
 
     const m = this.walker.getMetrics();
-    const container = active.closest('form') || active.closest('.demo-card, fieldset, .field') || active;
-    const rowEl = active.closest('.field, fieldset, .form-row, .form-group, .row, label') || active;
+    const container = active.closest('form') || active.closest('[data-pawge-zone], .demo-card, fieldset, .field') || active;
+    const rowEl = active.closest('[data-pawge-zone], .field, fieldset, .form-row, .form-group, .row, label') || active;
     const fr = container.getBoundingClientRect();
     const rr = rowEl.getBoundingClientRect();
     const ir = active.getBoundingClientRect();
@@ -795,18 +806,18 @@ export class BehaviourBrain {
 
     const onFocusIn = (e) => {
       markUserActive();
-      if (!isEditableElement(e.target)) return;
+      if (!isFormOrZoneTarget(e.target)) return;
       this._focusedInput = e.target;
       this._focusGraceUntil = performance.now() + 260;
       this._onFormFocused();
     };
 
     const onFocusOut = (e) => {
-      const next = e.relatedTarget || document.activeElement;
-      if (isEditableElement(next)) {
+      const next = e.relatedTarget;
+      if (next && isFormOrZoneTarget(next)) {
         this._focusedInput = next;
         this._focusGraceUntil = performance.now() + 220;
-      } else if (this._focusedInput && (e.target === this._focusedInput || !isEditableElement(document.activeElement))) {
+      } else if (this._focusedInput) {
         this._focusedInput = null;
         this._focusGraceUntil = performance.now() + 180;
       }
@@ -986,7 +997,14 @@ export class BehaviourBrain {
   _stepYieldingForm() {
     if (this.walker.mode === 'drag') return;
     if (this.walker._approach) this.walker.cancelWalk(true);
-    if (this.walker.isBusy()) return;
+    if (
+      this.walker.mode === 'air' ||
+      this.walker.mode === 'jump' ||
+      this.walker.mode === 'climb' ||
+      Boolean(this.walker._clickHop)
+    ) {
+      return;
+    }
     const info = this._inspectActiveForm();
     if (!info) return;
 
@@ -1138,8 +1156,15 @@ export class BehaviourBrain {
       this._offscreenSince = null;
     }
 
-    // 1. 若用户拖拽、跳跃或空中下落中，行为大脑保持让位（攀爬大平台中途允许一次自然短暂停顿观望）
-    if (this.walker.isBusy()) {
+    // 1. 若用户拖拽、跳跃、攀爬或空中下落中，行为大脑保持让位；若正在表单/隐私区聚焦中且已着地，不被落地缓冲延迟避让
+    const isTransitBusy =
+      this.walker.mode === 'drag' ||
+      this.walker.mode === 'air' ||
+      this.walker.mode === 'jump' ||
+      this.walker.mode === 'climb' ||
+      Boolean(this.walker._approach) ||
+      Boolean(this.walker._clickHop);
+    if (isTransitBusy || (this.walker.isBusy() && !this._isFormActive())) {
       if ((this.state === 'visiting_jump' || this.state === 'visiting_climb') && this.walker.mode === 'platform') {
         this._enterPlatformStay();
       } else if (

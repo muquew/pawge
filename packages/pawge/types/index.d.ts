@@ -6,7 +6,7 @@ export type BuiltinPoseName =
   | 'eat_enter' | 'eat' | 'eat_exit'
   | 'bounce_enter' | 'bounce' | 'bounce_exit'
   | 'pounce_enter' | 'pounce' | 'pounce_exit'
-  | 'climb_edge' | 'climb_hold' | 'climb_crest';
+  | 'climb_edge' | 'climb_hold' | 'climb_crest' | 'cover_eyes';
 
 export type BuiltinExpressionName =
   | 'neutral' | 'happy' | 'sad' | 'angry' | 'surprised'
@@ -162,7 +162,7 @@ export declare class PetPuppetEngine {
   getChainIds(): string[];
 }
 
-export type PlatformKind = 'heading' | 'image' | 'button' | 'code' | 'quote' | 'card';
+export type PlatformKind = 'heading' | 'image' | 'button' | 'code' | 'quote' | 'card' | 'table' | 'nav';
 export type RestrictedZoneKind = 'password' | 'payment' | 'captcha';
 
 export interface DetectedPlatform {
@@ -238,7 +238,8 @@ export type BrainStateName =
   | 'leaving_plat'
   | 'going_to_sleep'
   | 'sleeping'
-  | 'yielding_form';
+  | 'yielding_form'
+  | 'yielding_modal';
 
 export interface WalkerSnapshot {
   mode: WalkerMode;
@@ -310,18 +311,86 @@ export declare class PageWalker {
   destroy(): void;
 }
 
+export interface BrainDecisionContext {
+  perception: {
+    viewport: {
+      vw: number;
+      vh: number;
+      scrollX: number;
+      scrollY: number;
+      minGroundX: number;
+      maxGroundX: number;
+      groundY: number;
+    };
+    platforms: Array<{
+      id: string;
+      kind: PlatformKind | (string & {});
+      kindLabel: string;
+      docTop: number;
+      rect: ViewportRect;
+      inViewport: boolean;
+      climbable: boolean;
+      recentVisits: number;
+    }>;
+    restrictedZones: Array<{
+      id: string;
+      kind: RestrictedZoneKind;
+      docLeft: number;
+      docTop: number;
+      width: number;
+      height: number;
+    }>;
+    inputExclusions: Array<{
+      docLeft: number;
+      docTop: number;
+      width: number;
+      height: number;
+    }>;
+  };
+  pet: {
+    mode: WalkerMode;
+    feetX: number;
+    feetY: number;
+    facing: -1 | 1;
+    pose: string;
+    expression: string;
+    energy: number;
+    recentPlatforms: string[];
+    recentActions: string[];
+  };
+  userActivity: {
+    idleSec: number;
+    formActive: boolean;
+    formSensitive: boolean;
+    sensitiveKind: RestrictedZoneKind | 'input' | null;
+    localHour: number;
+  };
+}
+
+export type BrainDecisionIntent =
+  | { type: 'walk_ground'; targetX: number; speed?: number; expression?: string; reason?: string }
+  | { type: 'walk_platform'; offsetX: number; speed?: number; expression?: string }
+  | { type: 'jump_platform'; platformId: string; preferClimb?: boolean; reason?: string }
+  | { type: 'leave_platform'; reason?: string }
+  | { type: 'idle_action'; pose: string; expression?: string; durationSec?: number; reason?: string };
+
 export declare class BehaviourBrain {
   state: BrainStateName;
   stateDetail: string;
   enabled: boolean;
   autonomy: boolean;
+  localHourOverride: number | null;
+  decisionProvider: ((context: BrainDecisionContext) => BrainDecisionIntent | null | undefined) | null;
   constructor(options: {
     perception: PagePerception;
     walker: PageWalker;
     pet: PetPuppetEngine;
     onStateChange?: ((state: { state: BrainStateName; detail: string; formFocused: boolean; elapsedSec: number }) => void) | null;
     autonomy?: boolean;
+    getLocalHour?: (() => number) | null;
+    decisionProvider?: ((context: BrainDecisionContext) => BrainDecisionIntent | null | undefined) | null;
   });
+  setLocalHourOverride(hourOrNull: number | null): this;
   getState(): {
     state: BrainStateName;
     detail: string;
@@ -329,6 +398,8 @@ export declare class BehaviourBrain {
     elapsedSec: number;
   };
   getLog(): Array<{ sec: number; state: BrainStateName; action: string; detail: string }>;
+  getDecisionContext(): BrainDecisionContext;
+  applyDecisionIntent(intent: BrainDecisionIntent | null | undefined): boolean;
   notifyUserInteract(phase: 'start' | 'end', type?: 'drag' | 'click' | string): void;
   notifyManualCommand(label?: string, holdSec?: number): void;
   start(): void;
@@ -368,6 +439,7 @@ export interface CreatePageWorldOptions {
   overlayHost?: HTMLElement;
   autonomous?: boolean;
   spawn?: PawgeSpawnOption;
+  decisionProvider?: ((context: BrainDecisionContext) => BrainDecisionIntent | null | undefined) | null;
   onStateChange?: ((snapshot: PawgeStateSnapshot) => void) | null;
 }
 

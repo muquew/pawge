@@ -1,78 +1,96 @@
-# 任务 29：技能系统（大块，嵌套子任务）
+# 任务 29：技能系统（大块，嵌套子任务 29.1–29.4）
 
 宠物对页面元素施放技能：推断元素材质 → 选技能 → 喊名施法 →
-元素×材质反应 → 可链式触发。四个子任务并行，接口契约见各子任务书，
-以本文件的数据定义为准，子任务间不得私自改契约。
+粒子投射 → 元素×材质反应 → 可链式扩散。本文件是总规则与共享
+契约，四个子任务并行开发，接口以本文件为准，不得私自改契约；
+发现契约与实现冲突时在 PR 正文声明差异。
 
-## 共享契约
+## 一、元素与材质
 
 - 元素（10）：fire, water, electric, ice, wind, shadow, light,
-  gravity, sound, data。
+  gravity, sound, data。每种有主题色与粒子形态。
 - 材质（14）：paper, wood, stone, metal, glass, water, ice, plant,
   cloth, plastic, rubber, data, light, shadow。
 - 材质属性向量（0–1）：flammable, conductive, fragile, buoyant,
   magnetic, edible, living。
+
+## 二、共享数据契约
+
 - MaterialGuess = { material, confidence (0–1), props: 属性向量 }
-- SkillDef = { id, name: {en, zh-CN}, element, power (0–1),
-  cooldownMs, pose, line: {en, zh-CN}, particle: {color, shape, count},
+- SkillDef = { id, name: {en, 'zh-CN'}, element, power (0–1),
+  cooldownMs, pose, line: {en, 'zh-CN'},
+  particle: { color, shape, count },
   targetPreference?: { materials?: [], platformKinds?: [] } }
 - ReactionRule = { id, element | '*', material | '*',
   when?: (ctx) => boolean, effects: (ctx) => EffectDef[],
   chain?: (ctx) => { element, onNeighbor? } | null }
-- EffectDef = { kind, power, durationMs, delayMs? }，kind 取值：
-  burst, glow, shake, ripple, bloom, freeze, burn, shock, attract,
-  pixelate, shadow-stretch, sparkle, grow。
-- 红线：效果全在独立 overlay 层，pointer-events:none，绝不修改页面
-  DOM/样式，不拦截交互；禁区元素（隐私/表单/弹窗相关）永不作目标；
-  reduced-motion 关闭自主施法与喊名气泡。
+- EffectDef = { kind, power, durationMs, delayMs?, layer }，
+  kind 取值：burst, glow, shake, ripple, bloom, freeze, burn,
+  shock, attract, pixelate, shadow-stretch, sparkle, grow；
+  layer 取值：'element'（作用于元素本体）| 'overlay'（视觉层）。
 
-## 执行细则（四子任务共同遵守）
+## 三、反应作用方式（分级真实反应）
 
-- 分支名：`task/29.1-material-inference`、`task/29.2-reactions-effects`、
-  `task/29.3-brain-casting`、`task/29.4-studio-docs`；PR 标题英文，
-  正文按 CONTRIBUTING 模板，注明子任务号。
-- 合并顺序：29.1 → 29.2 → 29.3 → 29.4，后合者 rebase 并重跑验证；
-  接口对接以契约为准，合并时发现契约形状与实现不符，在 PR 正文
-  声明差异，不得静默改契约。
-- 施法 pose：使用 pack 已声明的 supportedPoses（优先 wave/bounce/
-  pounce 类），不得要求 pack 新增 pose；技能 pose 字段只能引用
-  已有 pose，缺失时回退 stand。
-- 技能名称/台词双语写在 pack 的 SkillDef 内，不进 locales/；
-  UI 文案（Studio、状态条）进 locales 并保持双语对称（i18n:check）。
-- 效果 overlay 层级：高于页面内容、低于宠物本体与气泡；
-  气泡高于宠物。粒子与效果同属 29.2 的 effects.js，29.3 只调用。
-- 性能红线：效果层单帧粒子上限 300，动画用 rAF，页面隐藏
-  （visibilitychange）时暂停；自主施法频率默认档位为活跃时约
-  每 2–5 分钟一次，skillFrequency: 'low' | 'normal' | 'high'
-  分别约 ×0.5 / ×1 / ×2.5。
-- `handle.castSkill(id?, target?)`：target 可选平台标识，缺省选
-  宠物所在/最近平台；返回是否成功施放。`onSkill` 回调载荷：
-  { skillId, element, targetMaterial, confidence, chained }。
-- 29.4 的 Studio 面板在 29.1–29.3 未合并时按契约形状开发，
-  合并前 rebase 核对真实 API；文档以合并后的真实 API 为准。
+效果分两层配合：
+- **本体层**：只允许改目标元素的 `transform`（晃动/缩放/位移）与
+  `filter`（色温/饱和度/短时辉光）。动前 snapshot 两属性 inline
+  原值；新 transform 与原值复合（追加，不覆盖）；播完逐字恢复。
+  恢复规则：元素已被移除则放弃；inline 值已被外部改写则以外部
+  最新值为准，只撤回我们写入的部分。绝不改布局属性（width/
+  height/margin/position 等）、绝不改 DOM 结构与文本。
+- **overlay 层**：宠物自己的透明画布层，粒子/涟漪/开花/电弧等
+  在此播放，锚定目标元素 rect，随滚动/缩放跟随，元素移除即清理。
+  pointer-events:none，层级高于页面内容、低于宠物本体；气泡最高。
+  打印时 overlay 隐藏。
+- **降级规则**（任一命中则该目标只走 overlay）：元素 transform
+  正在被外部动画驱动（采样两次变化）；含 fixed 定位后代；元素
+  面积超阈值时 filter 降级（transform 可保留）；配置
+  `skillEffects: 'visual'` 时全部降级，`'off'` 时无效果只喊名。
+- 禁区元素（隐私/表单/弹窗相关）永不作目标；正在被聚焦/悬停/
+  点击的元素不动作本体。
 
-## 施法全过程（整体机制，四子任务共同遵守）
+## 四、施法全过程（五阶段，顺序固定）
 
-一次施法是五个阶段，顺序固定：
+1. **选目标**：从感知平台中选（情境优先：所在平台材质与技能元素
+   契合/克制优先；防重复：最近施法过的平台降权）。禁区、视口外、
+   用户交互中的元素永不入选。
+2. **起手**：宠物转向目标，播放技能 pose（只能引用 pack 已声明的
+   supportedPoses，缺失回退 stand），喊名气泡出现约 1.5s。
+   隔空施法，宠物不移动到目标处。
+3. **投射**：粒子自宠物位置沿弧线飞向目标中心，400–700ms 按距离
+   缩放。期间目标滚出视口则粒子消散、施法中止、无效果、不进冷却。
+4. **命中与反应**：抵达瞬间按目标 MaterialGuess 查反应规则表，
+   效果强度 = power × confidence；本体层与 overlay 层按第三节执行。
+5. **链式与收尾**：规则带 chain 时扩散到感知邻居（距离阈值内），
+   新目标材质重新查表，深度 ≤3，每跳强度 ×0.7。宠物收尾表情，
+   技能进冷却，onSkill 回调触发。
+- 全程用户聚焦/点击目标时效果立即淡出让路：不打扰优先于表演。
 
-1. **选目标**：大脑从当前感知到的平台中选一个（情境优先：所在平台
-   材质与技能元素契合/克制者优先；防重复：最近施法过的平台降权）。
-   禁区元素、视口外平台、正在被用户交互的元素永不入选。
-2. **起手**：宠物转向目标，播放技能 pose，喊名气泡出现（1.5s）。
-   宠物不移动到目标处——隔空施法，距离即舞台。
-3. **投射**：粒子从宠物位置沿弧线飞向目标元素中心（约 400–700ms，
-   按距离缩放）。投射期间目标滚动出视口则粒子消散、施法中止，
-   不产生效果、不进冷却惩罚。
-4. **命中与反应**：粒子抵达瞬间，按目标的 MaterialGuess 查反应
-   规则表，效果在目标元素的矩形范围内播放（锚定元素 rect，
-   随滚动/缩放跟随，元素被移除则效果立即清理）。效果只存在于
-   overlay 层：看起来作用在元素上（辉光贴合轮廓、涟漪在表面
-   扩散、晃动是 overlay 描边/影子的晃动），页面元素本身的 DOM、
-   样式、布局、事件零改动。
-5. **链式与收尾**：规则带 chain 时，效果从目标扩散到相邻平台
-   （感知邻居，距离阈值内），新元素材质重新查表，深度 ≤3，
-   每跳强度衰减 0.7。宠物播放收尾表情（得意/开心），技能进冷却，
-   onSkill 回调触发。
+## 五、调度与配置
 
-目标元素在施法全程被用户聚焦/点击时，效果立即淡出让路——
-不打扰优先于表演完整。
+- 自主施法低频：默认档活跃时约每 2–5 分钟一次；
+  `skillFrequency: 'low'|'normal'|'high'` 约 ×0.5/×1/×2.5。
+  情境优先选技能；连点宠物小概率互动施法。
+- 隐私守护/表单让位/弹窗退避/睡眠/拖拽中不施法。
+- 配置：`skills`（默认开）、`speech`（默认开）、`skillFrequency`、
+  `skillEffects: 'real'|'visual'|'off'`（默认 'real'）。
+- API：`handle.castSkill(id?, target?)` 返回是否成功；
+  `onSkill` 载荷 { skillId, element, targetMaterial, confidence,
+  chained }。
+- reduced-motion：关闭自主施法、喊名气泡与晃动类本体效果。
+
+## 六、性能与红线
+
+- 效果层单帧粒子上限 300，rAF 驱动，visibilitychange 隐藏时暂停。
+- 不拦截任何页面交互；不改页面 DOM/文本/布局；卸载后零残留
+  （overlay 移除、本体属性已恢复）。
+- 技能名称/台词双语在 pack SkillDef 内，不进 locales/；
+  UI 文案进 locales 并保持双语对称（i18n:check）。
+- 不新增测试文件（需 li 批准）；不改版本号。
+
+## 七、执行细则
+
+- 分支：task/29.1-material-inference、task/29.2-reactions-effects、
+  task/29.3-brain-casting、task/29.4-studio-docs。
+- PR 标题英文，正文按 CONTRIBUTING 模板并注明子任务号。
+- 合并顺序 29.1 → 29.2 → 29.3 → 29.4，后合者 rebase 重跑验证。

@@ -22,11 +22,11 @@ Pawge uses a clean two-layer architecture — **"generic performance engine + pu
 
 ## 2. Standard Rig, Coordinates, and 2.5D Occlusion
 
-The origin `(0, 0)` is anchored at the **center of the character's feet on the ground line**, simplifying landing alignment, jump shadow scaling, and horizontal facing flips (`facing: 1 | -1`).
+The origin `(0, 0)` is anchored at the **center of the character's feet on the ground line**, simplifying landing alignment, jump scaling, and horizontal facing flips (`facing: 1 | -1`).
 
 ```text
 root (overall position, squash/stretch, facing flip)
-├── shadow (soft ground ellipse; independent scale & opacity)
+├── shadow (pose-computed ground shadow parameter { scaleX, opacity }; not drawn by built-in SvgPuppetRenderer)
 └── body (unified torso/paper bone: tilt, breathing, sway, 2.5D turn projection)
     ├── legL (left leg; depth-sorted behind/in front during stride)
     ├── legR (right leg; far leg hides at turn=1 idle)

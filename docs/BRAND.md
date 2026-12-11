@@ -49,8 +49,8 @@ Pawge 主标志刻画了一只**通用宠物扒着浏览器上沿探头**的剪�
 | [`assets/favicon.svg`](../assets/favicon.svg) | SVG 矢量（与珊瑚版一致） | 现代浏览器高精度标签页图标 |
 | [`assets/favicon-32x32.png`](../assets/favicon-32x32.png) | `32×32` PNG（圆角透明底） | 常规桌面端 PNG 兜底 |
 | [`assets/favicon-16x16.png`](../assets/favicon-16x16.png) | `16×16` PNG（圆角透明底） | 紧凑浏览器标签栏 PNG 兜底 |
-| [`assets/social-preview-en.png`](../assets/social-preview-en.png) | `1280×640` PNG（纸白点阵底 + 顶部珊瑚线 + 深色 Logo + 英文标语） | GitHub 仓库 Social Preview 与英文 OpenGraph / 海外社区分享封面 |
-| [`assets/social-preview-zh.png`](../assets/social-preview-zh.png) | `1280×640` PNG（纸白点阵底 + 顶部珊瑚线 + 深色 Logo + 中文标语） | 中文站点 `og:image` 与中文社区分享封面 |
+| [`assets/social-preview-en.png`](../assets/social-preview-en.png) | `1280×640` PNG（纸白点阵底 + 顶部珊瑚线 + 深色 Logo + 英文标语） | GitHub 仓库 Social Preview 与英文社区分享封面 |
+| [`assets/social-preview-zh.png`](../assets/social-preview-zh.png) | `1280×640` PNG（纸白点阵底 + 顶部珊瑚线 + 深色 Logo + 中文标语） | 中文社区分享封面（供后续站点按需接入） |
 | [`assets/readme-banner-light.svg`](../assets/readme-banner-light.svg) | 横版 `880×180` SVG（浅色卡片 + 珊瑚 Logo + Pawge 字标） | GitHub 浅色主题 README 头图 |
 | [`assets/readme-banner-dark.svg`](../assets/readme-banner-dark.svg) | 横版 `880×180` SVG（深色墨底 + 珊瑚 Logo + 纸白字标） | GitHub 深色主题 README 头图 |
 

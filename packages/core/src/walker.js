@@ -840,8 +840,8 @@ export class PageWalker {
     const m = this._getMetrics();
     this._climb = null;
     if (urgentVisible) {
-      if (this.feetY < -60) this.feetY = -48;
-      else if (this.feetY > m.groundY + 40) this.feetY = m.vh - 18;
+      if (this.feetY < -90) this.feetY = -90;
+      else if (this.feetY > m.vh + 90) this.feetY = m.vh + 60;
     }
     this._enterAir(0, urgentVisible ? 120 : 45, true);
     return true;

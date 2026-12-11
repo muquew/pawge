@@ -20,7 +20,11 @@ for (const [dir, required] of expectations) {
   const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
     cwd: join(root, dir), encoding: 'utf8',
   });
-  const files = JSON.parse(out)[0].files.map((f) => f.path);
+  // npm 版本间 pack --json 形状不同（数组或对象），且可能带通知前缀：容错解析。
+  const jsonStart = Math.min(...['[', '{'].map((c) => { const i = out.indexOf(c); return i === -1 ? Infinity : i; }));
+  const parsed = JSON.parse(out.slice(jsonStart));
+  const entry = Array.isArray(parsed) ? parsed[0] : parsed;
+  const files = (entry.files || []).map((f) => f.path);
   const missing = required.filter((r) => !files.includes(r));
   if (missing.length) {
     failed = true;

@@ -292,6 +292,9 @@
 
 /* ==================== 响应式断点 ==================== */
 @media (max-width: 960px) {
+  .hero-band {
+    padding-top: 108px;
+  }
   .hero-grid,
   .safety-grid {
     grid-template-columns: 1fr;
@@ -301,7 +304,7 @@
 
 @media (max-width: 640px) {
   .hero-band {
-    padding: 40px 0 36px;
+    padding: 98px 0 36px;
   }
   .hero-copy h1 {
     font-size: 2rem;

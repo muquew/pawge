@@ -198,7 +198,22 @@
   const handle = window.Pawge.mount({
     pet: '../../dist/packs/bookmark.petpack.json',
     autonomy: true,
-    spawn: 'bottom-right',
+    spawn: (metrics) => (
+      metrics.vw <= 960
+        ? {
+            platformSelector: 'h1',
+            align: 0.78,
+            facing: -1,
+            minHeadroom: 64,
+            fallback: 'bottom-center',
+          }
+        : {
+            platformSelector: '.code-card',
+            align: 0.76,
+            facing: -1,
+            fallback: 'bottom-center',
+          }
+    ),
     onStateChange(snap) {
       latestSnap = snap;
       if (handle.world) refreshBar(handle.world);

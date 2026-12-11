@@ -71,8 +71,10 @@ jobs:
             echo "Error: CHANGELOG.md section '## $VERSION' is missing or empty"
             exit 1
           fi
+          cp packages/adapters/wordpress/dist/pawge.zip "/tmp/pawge-wordpress-$VERSION.zip"
           if gh release view "v$VERSION" >/dev/null 2>&1; then
-            echo "GitHub Release v$VERSION already exists, skipping"
+            echo "GitHub Release v$VERSION already exists, uploading WordPress zip"
+            gh release upload "v$VERSION" "/tmp/pawge-wordpress-$VERSION.zip" --clobber
           else
-            gh release create "v$VERSION" --title "Pawge $VERSION" --notes-file /tmp/notes.md
+            gh release create "v$VERSION" --title "Pawge $VERSION" --notes-file /tmp/notes.md "/tmp/pawge-wordpress-$VERSION.zip"
           fi

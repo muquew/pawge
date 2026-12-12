@@ -12,6 +12,10 @@
 ## 要做的事
 1. Studio 技能面板：技能列表、手动施法、目标材质选择、反应
    预览、平台材质推断查看（材质+置信度，调 29.1 接口）。
+   cast 三段在动作面板的分组归本任务决定（29.3 不动
+   Studio）：参照 bounce/pounce，主体 cast 进活气预览、
+   cast_enter/cast_exit 进 INTERNAL_TRANSITION_KEYS，
+   保持现有分区不变。
 2. GUIDE 双语技能章节：施法机制、配置（含 skillEffects
    'visual'/'off' opt-out 说明）、API、pack 技能声明、
    本体层红线与降级说明、通用技能池与 cast pose。

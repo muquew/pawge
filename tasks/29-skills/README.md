@@ -60,8 +60,9 @@
   不许为了凑满 14 种硬编码映射。data/light/shadow 的信号先验：
   data ← code/pre/等宽字体/高链接密度/表格；light ← 高亮度背景/
   发光 box-shadow/渐变高光；shadow ← 深色背景/大面积投影/
-  低亮度。推不出的材质低置信度出现是正常结果，反应强度随
-  confidence 缩放（见第六节）。
+  低亮度。推不出的材质低置信度出现是正常结果；只有反应表
+  命中后果的强度随 confidence 缩放，作者编排效果不乘
+  confidence（见第三节强度语义、第六节）。
 
 ## 三、共享数据契约
 
@@ -76,6 +77,14 @@
   targetPreference?: { materials?: [], platformKinds?: [] } }
   校验器强制：effects 长度 1–3、kind 在原语表内、element 在
   10 系内；越界的 pack 校验失败，不静默降级。
+- **强度语义（定死，不许各自理解）**：顶层 `power` 是技能
+  总强度，单个原语 `power?` 是该原语的相对配比（缺省 1），
+  两者**相乘**：作者编排效果实际强度 =
+  SkillDef.power × 原语 power。作者编排是技能自身的出手表现，
+  与打中什么材质无关，**不乘 confidence**；只有反应表命中
+  后果乘 confidence：实际强度 =
+  SkillDef.power × ReactionRule 产出 EffectDef.power ×
+  confidence。链式每跳再 ×0.7（见第六节）。
 - ReactionRule（引擎层，作者不可见）= { id, element | '*',
   material | '*', when?: (ctx) => boolean,
   effects: (ctx) => EffectDef[],
@@ -121,11 +130,27 @@
   - `project(fromPt, toEl, particle, { onArrive, onAbort }) →
     { cancel() }`：粒子投射，目标滚出视口调 onAbort。
   - `applyEffects(el, effects, opts) → { cancel() }`：按 layer
-    分发本体/overlay，opts 含 { skillEffects, standingPlatform }；
-    cancel 立即淡出并恢复本体属性。
+    分发本体/overlay，opts 含 { skillEffects, bodyExempt }；
+    bodyExempt 是本体豁免目标集合（所站/所攀/正要跳往的平台，
+    见第五节），命中者只播 overlay。cancel 立即淡出并恢复
+    本体属性。
 - 29.3 在 29.1/29.2 合并前用桩函数开发（签名照上表，桩实现
   返回固定 MaterialGuess / 空 chain / 直接 onArrive），29.1、
   29.2 合并后由 29.3 负责把真实模块接上并联调收口（见第十节）。
+- **打包装配（必做，漏了技能代码进不了产物）**：
+  `dist/pawge.min.js` 不是按 import 自动打包，而是按
+  `tools/lib/pawge-bundle.mjs` 写死的 `CORE_FILES` 列表拼接
+  （import/export 语法被剥离后同作用域顺序执行）。新模块必须
+  手动加进该列表，最终顺序定死为：
+  `materials.js → perception.js → reactions.js → effects.js →
+  walker.js → brain.js → overlay.js → index.js`。
+  materials 必须在 perception 之前（perception 扫描时给平台
+  挂 materialGuess）；reactions/effects 必须在 brain 之前
+  （brain 调用）。分工：29.1 把 materials.js 加到列表首位，
+  29.2 把 reactions.js、effects.js 加到 perception.js 之后、
+  walker.js 之前；`tools/lib/pawge-bundle.mjs` 在两者的领地内
+  （只许改 CORE_FILES 列表）。gzip 增量只在模块进打包后才
+  有意义（见第九节）；验收须证明 dist 含新模块。
 
 ## 五、反应作用方式（分级真实反应）
 
@@ -142,8 +167,12 @@
   我们自己的样式写入（例如效果应用期间给目标打标记，mutation
   回调中过滤被标记目标的 style 变化）。此项由 29.2 负责，
   领地含 perception.js 的最小改动。
-- **脚下平台豁免**：宠物当前所站的平台永不做本体层效果
-  （只播 overlay），避免宠物随平台晃动漂移或被感知判离台。
+- **锚定平台豁免**：宠物所站、正在攀爬、以及正起跳/走近
+  准备跳往的目标平台，永不做本体层效果（只播 overlay），
+  避免宠物随平台晃动漂移、被感知判离台，或落点跟着晃。
+  29.3 把这三类平台经 applyEffects 的 bodyExempt 传入。
+  反过来：平台上有本体效果在播时，大脑不得选它作为跳跃或
+  攀爬目标，等效果结束再选。
 - **overlay 层**：宠物自己的透明画布层，粒子/涟漪/开花/电弧等
   在此播放，锚定目标 rect，随滚动/缩放跟随，目标移除即清理。
   pointer-events:none，层级高于页面内容、低于宠物本体；气泡最高。
@@ -151,31 +180,42 @@
 - **降级规则**（任一命中则该目标只走 overlay）：目标 transform
   正在被外部动画驱动（采样两次变化）；含 fixed 定位后代；目标
   面积超阈值时 filter 降级（transform 可保留）；配置
-  `skillEffects: 'visual'` 时全部降级，`'off'` 时无效果只喊名；
-  目标是宠物所站平台（见上）。
+  `skillEffects: 'visual'` 时全部降级，`'off'` 时无效果只喊名
+  （投射粒子也不飞，见第七节）；
+  目标是锚定平台（所站/所攀/正要跳往，见上）。
 - 禁区目标（隐私/表单/弹窗相关）永不作目标；正在被聚焦/悬停/
-  点击的目标不动作本体。
+  点击的目标不动作本体，效果播放中被聚焦/悬停/点击立即
+  淡出让路（与第六节同一规则）。
 
 ## 六、施法全过程（五阶段，顺序固定）
 
 1. **选目标**：从感知平台中选（情境优先：所在平台材质与技能属性
    契合/克制优先；防重复：最近施法过的平台降权）。禁区、视口外、
    用户交互中的目标永不入选。
-2. **起手**：宠物转向目标，播放技能 pose（只能引用 pack 已声明的
-   supportedPoses，缺失回退 stand），喊名气泡出现约 1.5s。
+2. **起手（蓄力约 0.5s）**：宠物转向目标，播放技能 pose
+   （只能引用 pack 已声明的 supportedPoses，缺失回退 stand；
+   cast 为三段式，时序见第八节），喊名气泡自起手开始出现、
+   共显示约 1.5s（与蓄力、投射重叠，不是先后串行）。
    隔空施法，宠物不移动到目标处。
-3. **投射**：粒子自宠物位置沿弧线飞向目标中心，400–700ms 按距离
-   缩放。期间目标滚出视口则粒子消散、施法中止、无效果、不进冷却。
-4. **命中与反应**：抵达瞬间先播技能的 effects 编排，再按目标
-   MaterialGuess 查反应规则表播命中后果；效果强度 =
-   power × confidence；本体层与 overlay 层按第五节执行。
+3. **投射**：释放帧（蓄力结束、前倾推出那一刻）粒子才射出，
+   自宠物位置沿弧线飞向目标中心，400–700ms 按距离缩放。
+   期间目标滚出视口则粒子消散、施法中止、无效果、不进冷却。
+4. **命中与反应**：抵达瞬间先播技能的 effects 编排（强度 =
+   SkillDef.power × 原语 power，不乘 confidence），再按目标
+   MaterialGuess 查反应规则表播命中后果（强度 =
+   SkillDef.power × 规则 EffectDef.power × confidence）；
+   本体层与 overlay 层按第五节执行。
 5. **链式与收尾**：规则带 chain 时扩散到邻居（物理决定，作者
    不可改）。邻居由 29.3 从感知平台列表计算：与当前目标中心距
-   ≤320px 的平台为候选，按距离升序取，逐个重新推断材质查表；
+   ≤320px 的平台为候选，按距离升序取；排除已命中过的目标、
+   视口外的、禁区的、用户正在交互（聚焦/悬停/点击）的；
+   材质直接读平台缓存的 materialGuess（29.1 已挂在平台对象
+   上），不重新推断，逐个查表；
    深度 ≤3，每跳强度 ×0.7；**单次施法受影响目标总数 ≤6
    （含主目标）**，超限截断。宠物收尾表情，技能进冷却，
    onSkill 回调触发。
-- 全程用户聚焦/点击目标时效果立即淡出让路：不打扰优先于表演。
+- 全程用户聚焦/悬停/点击目标时效果立即淡出让路（与第五节
+  同一规则）：不打扰优先于表演。
 
 ## 七、调度与配置
 
@@ -190,12 +230,23 @@
   SkillDef.weight）；连点宠物小概率互动施法。
 - 隐私守护/表单让位/弹窗退避/睡眠/拖拽中不施法。
 - 配置：`skills`（默认开）、`speech`（默认开）、`skillFrequency`、
-  `skillEffects: 'real'|'visual'|'off'`（默认 'real'；站长可
-  opt-out 到 'visual' 只播 overlay 或 'off' 只喊名，GUIDE 写明）。
+  `skillEffects: 'real'|'visual'|'off'`。**默认 'real' 是有意
+  决定、不是遗漏**：产品就是要真实反应；站长可 opt-out 到
+  'visual' 只播 overlay 或 'off' 只喊名，GUIDE 写明。
+  `'off'` 时投射粒子也不飞，只有喊名气泡（speech 关时连
+  气泡也没有，等于静默无事发生，但 castSkill 仍返回 true
+  并进冷却）。
 - API：`handle.castSkill(id?, target?)` 返回是否成功；
   `onSkill` 载荷 { skillId, element, targetMaterial, confidence,
   chained }。
 - reduced-motion：关闭自主施法、喊名气泡与晃动类本体效果。
+  手动 castSkill 仍可调用：只播 overlay（无气泡、无本体
+  晃动、投射粒子保留但不闪烁），返回 true 并进冷却；
+  不返回 false 拒绝站长显式调用。
+- 喊名气泡层级：气泡在宠物 stage 内、位于宠物本体之上，
+  但随宠物一起退让——弹窗出现时 stage z-index 降到遮罩
+  之下（现有 modal 让位机制），气泡跟着一起退，不许单独
+  浮在遮罩上面。
 - **防光敏红线**：glow/sparkle/burst 等闪烁类效果闪烁频率
   ≤3 次/秒（WCAG 2.3.1），辉光用平滑渐变不做硬开关。
 
@@ -209,24 +260,40 @@
   3. 微风拂过 / Gentle Breeze（wind）：台词「呼——」/ "Whoosh—"
   通用池 pose 用 cast（见下），power/cooldown/effects 取中档
   默认值，细节由 29.3 在代码中定义并在 PR 声明。
-- 新增一个通用施法 pose `cast`（packages/puppet poses，29.3
-  领地）：动作解读——蓄力段身体微后仰、丝带扬起，释放段前倾
-  推出；用于一切技能起手，表达"聚力—放出"。书签包
-  supportedPoses 声明 cast，六技能 pose 统一引用 cast（个别
-  技能可仍引用已有 pose）。pack 未声明 cast 时回退 stand。
+- 新增通用施法 pose 三段（packages/puppet poses，29.3 领地，
+  与 bounce/pounce 的 enter/主体/exit 模式一致）：
+  `cast_enter`（蓄力：身体微后仰、丝带扬起，约 0.5s）→
+  `cast`（释放：前倾推出，**投射粒子在进入 cast 的释放帧
+  射出**）→ `cast_exit`（收势回 stand）。动作解读：聚力—
+  放出—收势，用于一切技能起手。时序总览：起手进
+  cast_enter 的同时喊名气泡出现（共约 1.5s，与后续阶段
+  重叠）→ 约 0.5s 后进 cast、粒子射出 → 投射 400–700ms
+  命中 → cast_exit 收尾。书签包 supportedPoses 声明三段，
+  六技能 pose 统一引用 cast（个别技能可仍引用已有 pose）；
+  pack 未声明 cast 三段时回退 stand。动作名翻译进
+  `locales/{en,zh-CN}/puppet.json`（pose.cast_enter /
+  pose.cast / pose.cast_exit，29.3 领地），否则 Studio 只
+  显示英文原名。Studio 动作面板的分组归 29.4：29.3 不动
+  Studio，cast 三段放哪一组（参照 bounce/pounce：主体进
+  活气预览、enter/exit 进 INTERNAL_TRANSITION_KEYS）由 29.4
+  决定并保持现有分区不变。
 
 ## 九、性能、体积与红线
 
 - 效果层单帧粒子上限 300，rAF 驱动，visibilitychange 隐藏时暂停。
 - **体积预算**：技能系统新增代码使 `dist/pawge.min.js` 的 gzip
   增量 ≤10KB（以各 PR 报告与 main 的 gzip 差值为准，29.3 合并
-  时汇总四子任务总增量）。任务 30 的 gzip ≤50KB 目标在技能
-  合并后重新评估，不与本任务互相抵消。
+  时汇总四子任务总增量）。**gzip 增量只在新模块已加进
+  CORE_FILES 打包列表后才计数**（见第四节打包装配）；没进
+  打包时增量接近 0 是假象，不许拿来报预算。各 PR 验收须
+  证明 dist 含本任务新模块。任务 30 的 gzip ≤50KB 目标在
+  技能合并后重新评估，不与本任务互相抵消。
 - 不拦截任何页面交互；不改页面 DOM/文本/布局；卸载后零残留
   （overlay 移除、本体属性已恢复）。
 - 技能名称/台词双语在 pack SkillDef 内，不进 locales/；
-  施法状态等 UI 文案进 locales（29.3 负责 core 命名空间）并
-  保持双语对称（i18n:check）。
+  施法状态等 UI 文案进 locales（29.3 负责 core 命名空间）、
+  cast 三段动作名进 locales 的 puppet 命名空间（见第八节），
+  均保持双语对称（i18n:check）。
 - 不新增测试文件（需 li 批准）；不改版本号。验收用 scratch
   临时页面（不入库）。
 

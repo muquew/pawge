@@ -8,7 +8,10 @@
   `inferMaterial(el, { bias } = {}) → MaterialGuess`、
   `registerMaterial(def)`、`registerSignal(fn)`。
 - 领地：`packages/core/src/materials.js`（新建）；perception 最小
-  接入（平台对象挂 materialGuess）。
+  接入（平台对象挂 materialGuess，链式邻居直接读此缓存）；
+  `tools/lib/pawge-bundle.mjs`（只许改 CORE_FILES 列表，把
+  materials.js 加到首位、perception.js 之前，见总则第四节
+  打包装配——不加则技能代码进不了 dist）。
 
 ## 要做的事
 1. 14 种材质定义与属性向量（数据表）。
@@ -23,13 +26,17 @@
 4. pack 偏见接口：materialBias 分布修正（inferMaterial 的
    bias 入参，可选）。
 5. 材质与信号规则数据化，注册接口供插件扩展新材质/新信号。
-6. 自证：五类页面样本（article/dashboard/form/dark/code-docs，
+6. 打包装配：materials.js 进 CORE_FILES 首位后重新 build，
+   证明 dist 含 materials 模块；此后报告的 dist gzip 增量
+   才有效（总则第九节预算）。
+7. 自证：五类页面样本（article/dashboard/form/dark/code-docs，
    scratch 临时页）打印主要平台推断结果与置信度，贴 PR
-   说明合理性；报告本 PR 的 dist gzip 增量（总则第九节预算）。
+   说明合理性；报告本 PR 的 dist gzip 增量。
 
 ## 不许动
 - brain/walker 行为；不新增测试；不改版本号。
 
 ## 验收标准
 - build+test 通过；推断样本证据；平台可读 materialGuess；
-  接口签名与总则第四节一致。
+  接口签名与总则第四节一致；dist 含 materials 模块
+  （CORE_FILES 顺序 materials → perception）。

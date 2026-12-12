@@ -11,7 +11,11 @@
 - 领地：`packages/core/src/reactions.js`、
   `packages/core/src/effects.js`（均新建）；
   `packages/core/src/perception.js` 最小改动（感知自扰防护，
-  见下第 4 条）。
+  见下第 4 条）；
+  `tools/lib/pawge-bundle.mjs`（只许改 CORE_FILES 列表，把
+  reactions.js、effects.js 加到 perception.js 之后、
+  walker.js 之前，见总则第四节打包装配——不加则技能代码
+  进不了 dist，gzip 增量也会假性接近 0）。
 
 ## 要做的事
 1. 反应引擎：规则表匹配（专属优先）、when 条件、chain 返回
@@ -24,8 +28,12 @@
    EffectDef 的 layer 按总则第三节对照表（body/overlay）。
 3. 本体层执行器：transform/filter snapshot、复合、恢复，含
    总则第五节全部降级规则（外部动画采样、fixed 后代、面积
-   阈值、skillEffects 配置、宠物所站平台只走 overlay——
-   applyEffects 的 opts.standingPlatform 传入时本体效果跳过）。
+   阈值、skillEffects 配置、锚定平台只走 overlay——
+   applyEffects 的 opts.bodyExempt 传入所站/所攀/正要跳往
+   的平台集合时，命中者本体效果跳过）。强度语义按总则
+   第三节：作者编排 = SkillDef.power × 原语 power、不乘
+   confidence；命中后果再乘 confidence。聚焦/悬停/点击
+   目标立即淡出让路（总则第五、六节同一规则）。
 4. **感知自扰防护**：perception 的 MutationObserver 监听
    `style`，本体层逐帧写样式会触发平台重扫。让感知忽略我们
    自己的写入（效果期间标记目标，mutation 回调过滤被标记
@@ -36,7 +44,10 @@
    闪烁类 ≤3 次/秒（WCAG 2.3.1，总则第七节）。
 6. 投射粒子：project 接口，自宠物位置弧线飞向目标，目标滚出
    视口调 onAbort。
-7. 自证：scratch 样本页逐个触发效果截图；链式传导演示；
+7. 打包装配：reactions.js、effects.js 进 CORE_FILES
+   （perception 之后、walker 之前）后重新 build，证明 dist
+   含两模块；此后报告的 gzip 增量才有效。
+8. 自证：scratch 样本页逐个触发效果截图；链式传导演示；
    本体恢复前后 inline 样式对比贴 PR；**10×14 矩阵报告**
    （每组合命中的规则/effects 列表）贴 PR；报告 dist gzip 增量。
 
@@ -46,4 +57,5 @@
 
 ## 验收标准
 - build+test 通过；效果与恢复证据；降级规则各一例验证；
-  10×14 矩阵报告齐全；感知自扰防护证据。
+  10×14 矩阵报告齐全；感知自扰防护证据；dist 含
+  reactions/effects 模块（CORE_FILES 顺序正确）。

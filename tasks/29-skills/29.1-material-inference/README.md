@@ -1,9 +1,12 @@
 # 任务 29.1：材质推断引擎
 
-总规则与契约见 ../README.md 第一、二节。
+总规则与契约见 ../README.md 第一、二、三节（术语/属性与材质/
+数据契约/模块接口）。
 
 ## 依赖与领地
-- 依赖：无，与 29.2/29.3/29.4 并行。
+- 依赖：无，与 29.2/29.3/29.4 并行。导出接口以总则第三节为准：
+  `inferMaterial(el, { bias } = {}) → MaterialGuess`、
+  `registerMaterial(def)`、`registerSignal(fn)`。
 - 领地：`packages/core/src/materials.js`（新建）；perception 最小
   接入（平台对象挂 materialGuess）。
 
@@ -14,13 +17,19 @@
    （图片占比、链接密度、文本量、可编辑性、媒体类型）。
    输出 MaterialGuess（主材质+置信度+属性向量）。材质不是写死
    映射，任何一层都只是概率修正。
-3. pack 偏见接口：materialBias 分布修正（可选入参）。
-4. 材质与信号规则数据化，导出注册接口供插件扩展新材质/新信号。
-5. 自证：五类页面样本打印主要平台推断结果与置信度，贴 PR
-   说明合理性。
+3. 先验诚实（总则第一节）：water/ice/plant 在现有平台类型下
+   先验弱，只靠内容信号低置信度命中，不硬编码凑数；
+   data/light/shadow 按总则给定的信号先验实现。
+4. pack 偏见接口：materialBias 分布修正（inferMaterial 的
+   bias 入参，可选）。
+5. 材质与信号规则数据化，注册接口供插件扩展新材质/新信号。
+6. 自证：五类页面样本（article/dashboard/form/dark/code-docs，
+   scratch 临时页）打印主要平台推断结果与置信度，贴 PR
+   说明合理性；报告本 PR 的 dist gzip 增量（总则第八节预算）。
 
 ## 不许动
 - brain/walker 行为；不新增测试；不改版本号。
 
 ## 验收标准
-- build+test 通过；推断样本证据；平台可读 materialGuess。
+- build+test 通过；推断样本证据；平台可读 materialGuess；
+  接口签名与总则第三节一致。

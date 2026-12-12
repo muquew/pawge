@@ -14,7 +14,39 @@
 - **本体层 / overlay 层**：EffectDef 的 `layer` 取值
   `'body' | 'overlay'`。
 
-## 一、属性与材质
+## 一、三层边界（本系统的根本划分）
+
+技能系统分三层，边界不许跨：**作者做编排，不发明物理。**
+技能决定"打出去什么"，物理（属性×材质反应表）决定"打中之后
+发生什么"；链式行为由物理决定，作者不能改。
+
+### 引擎层（core，所有宠物共享，作者永不触碰）
+
+- 10 系、14 材质、材质属性向量、材质推断（见第二节）。
+- 10×14 反应表与兜底反应、13 种效果原语（见第三节）。
+- 投射、链式扩散、护栏、调度、安全红线（见第五至八节）。
+- 理由：这是"物理定律"。火烧纸在任何宠物身上都必须一样，
+  站长与访客才能形成预期；安全红线（不改布局、闪烁限制、
+  隐私豁免、不打扰）必须由引擎统一守，不能下放给作者。
+
+### 宠物包层（petpack SkillDef，作者定义）
+
+一个技能 = 系 + 1–3 个效果原语的组合（可调强度/时长）+
+双语名字/台词 + 施法 pose + 频率权重。换一只宠物，同一系
+可以有完全不同的名字、台词与效果配比，气质由此而来；但
+打中目标后发生什么，仍由引擎反应表决定。这一层就是未来
+工坊的创作面：选系、配效果、写台词、预览，全部数据化，
+不写代码。SkillDef 形状见第三节。
+
+### 不开放
+
+- 自定义材质、自定义反应规则、自定义效果代码，一律不开放。
+  理由：任意代码进 core 破坏离线零依赖与不打扰红线；反应表
+  膨胀吃体积预算；每只宠物物理规律不同，产品一致性散掉。
+- 新效果的唯一通道是向引擎提议新原语：加进 13 原语池后
+  所有宠物受益，不许每只宠物一份私货。
+
+## 二、属性与材质（引擎层）
 
 - 属性（10）：fire, water, electric, ice, wind, shadow, light,
   gravity, sound, data。每种有主题色与粒子形态。
@@ -29,20 +61,28 @@
   data ← code/pre/等宽字体/高链接密度/表格；light ← 高亮度背景/
   发光 box-shadow/渐变高光；shadow ← 深色背景/大面积投影/
   低亮度。推不出的材质低置信度出现是正常结果，反应强度随
-  confidence 缩放（见第五节）。
+  confidence 缩放（见第六节）。
 
-## 二、共享数据契约
+## 三、共享数据契约
 
 - MaterialGuess = { material, confidence (0–1), props: 属性向量 }
-- SkillDef = { id, name: {en, 'zh-CN'}, element, power (0–1),
-  cooldownMs, pose, line: {en, 'zh-CN'},
+  （引擎层产物，作者不可见、不可改。）
+- SkillDef（宠物包层，作者填写）= { id, name: {en, 'zh-CN'},
+  element, effects: [{ kind, power?, durationMs?, delayMs? }]
+  （1–3 个效果原语，kind 只能取下表 13 种；power/durationMs
+  为作者调的参数，缺省取原语默认值）, power (0–1), cooldownMs,
+  pose, weight?（频率权重，缺省 1）, line: {en, 'zh-CN'},
   particle: { color, shape, count },
   targetPreference?: { materials?: [], platformKinds?: [] } }
-- ReactionRule = { id, element | '*', material | '*',
-  when?: (ctx) => boolean, effects: (ctx) => EffectDef[],
+  校验器强制：effects 长度 1–3、kind 在原语表内、element 在
+  10 系内；越界的 pack 校验失败，不静默降级。
+- ReactionRule（引擎层，作者不可见）= { id, element | '*',
+  material | '*', when?: (ctx) => boolean,
+  effects: (ctx) => EffectDef[],
   chain?: (ctx) => { element, onNeighbor? } | null }
 - EffectDef = { kind, power, durationMs, delayMs?, layer }，
-  kind 与 layer 对照表（固定，改表须同步本文件）：
+  kind 与 layer 对照表（固定，改表须同步本文件；新增原语
+  走第一节"向引擎提议"通道）：
 
   | kind | layer | 说明 |
   |---|---|---|
@@ -60,14 +100,18 @@
   | shadow-stretch | overlay | 影子拉长 |
   | sparkle | overlay | 星点闪烁 |
 
-## 三、模块接口契约
+  SkillDef.effects 是作者的"出手编排"（投射抵达时先播的
+  原语组合）；ReactionRule.effects 是物理的"命中后果"。
+  两者都只能用这 13 种原语，layer 由表决定，作者不填。
+
+## 四、模块接口契约
 
 并行开发的对接面，函数签名以此为准（改签名走契约修改流程）：
 
 - `packages/core/src/materials.js`（29.1）：
   - `inferMaterial(el, { bias } = {}) → MaterialGuess`
-  - `registerMaterial(def)` / `registerSignal(fn)`：插件扩展
-    新材质/新信号的注册接口。
+  - `registerMaterial(def)` / `registerSignal(fn)`：引擎内部
+    扩展新材质/新信号的注册接口（不向宠物作者开放）。
 - `packages/core/src/reactions.js`（29.2）：
   - `resolveReaction(element, guess, ctx) → { effects: EffectDef[],
     chain: { element, onNeighbor? } | null }`
@@ -81,9 +125,9 @@
     cancel 立即淡出并恢复本体属性。
 - 29.3 在 29.1/29.2 合并前用桩函数开发（签名照上表，桩实现
   返回固定 MaterialGuess / 空 chain / 直接 onArrive），29.1、
-  29.2 合并后由 29.3 负责把真实模块接上并联调收口（见第九节）。
+  29.2 合并后由 29.3 负责把真实模块接上并联调收口（见第十节）。
 
-## 四、反应作用方式（分级真实反应）
+## 五、反应作用方式（分级真实反应）
 
 效果分两层配合：
 - **本体层**：只允许改目标的 `transform`（晃动/缩放/位移）与
@@ -112,7 +156,7 @@
 - 禁区目标（隐私/表单/弹窗相关）永不作目标；正在被聚焦/悬停/
   点击的目标不动作本体。
 
-## 五、施法全过程（五阶段，顺序固定）
+## 六、施法全过程（五阶段，顺序固定）
 
 1. **选目标**：从感知平台中选（情境优先：所在平台材质与技能属性
    契合/克制优先；防重复：最近施法过的平台降权）。禁区、视口外、
@@ -122,16 +166,18 @@
    隔空施法，宠物不移动到目标处。
 3. **投射**：粒子自宠物位置沿弧线飞向目标中心，400–700ms 按距离
    缩放。期间目标滚出视口则粒子消散、施法中止、无效果、不进冷却。
-4. **命中与反应**：抵达瞬间按目标 MaterialGuess 查反应规则表，
-   效果强度 = power × confidence；本体层与 overlay 层按第四节执行。
-5. **链式与收尾**：规则带 chain 时扩散到邻居。邻居由 29.3 从
-   感知平台列表计算：与当前目标中心距 ≤320px 的平台为候选，
-   按距离升序取，逐个重新推断材质查表；深度 ≤3，每跳强度
-   ×0.7；**单次施法受影响目标总数 ≤6（含主目标）**，超限截断。
-   宠物收尾表情，技能进冷却，onSkill 回调触发。
+4. **命中与反应**：抵达瞬间先播技能的 effects 编排，再按目标
+   MaterialGuess 查反应规则表播命中后果；效果强度 =
+   power × confidence；本体层与 overlay 层按第五节执行。
+5. **链式与收尾**：规则带 chain 时扩散到邻居（物理决定，作者
+   不可改）。邻居由 29.3 从感知平台列表计算：与当前目标中心距
+   ≤320px 的平台为候选，按距离升序取，逐个重新推断材质查表；
+   深度 ≤3，每跳强度 ×0.7；**单次施法受影响目标总数 ≤6
+   （含主目标）**，超限截断。宠物收尾表情，技能进冷却，
+   onSkill 回调触发。
 - 全程用户聚焦/点击目标时效果立即淡出让路：不打扰优先于表演。
 
-## 六、调度与配置
+## 七、调度与配置
 
 - **活跃**定义：页面 visible，且最近 3 分钟内有 scroll / pointer /
   key 输入，或宠物被点击过。不活跃不自主施法。
@@ -140,8 +186,8 @@
 - 自主施法低频：默认档活跃时约每 2–5 分钟一次；
   `skillFrequency: 'low'|'normal'|'high'` 约 ×0.5/×1/×2.5。
   **每小时上限**：low ≤10 次、normal ≤20 次、high ≤40 次
-  （滚动窗口计数，手动施法不计）。情境优先选技能；连点宠物
-  小概率互动施法。
+  （滚动窗口计数，手动施法不计）。情境优先选技能（叠加
+  SkillDef.weight）；连点宠物小概率互动施法。
 - 隐私守护/表单让位/弹窗退避/睡眠/拖拽中不施法。
 - 配置：`skills`（默认开）、`speech`（默认开）、`skillFrequency`、
   `skillEffects: 'real'|'visual'|'off'`（默认 'real'；站长可
@@ -153,22 +199,23 @@
 - **防光敏红线**：glow/sparkle/burst 等闪烁类效果闪烁频率
   ≤3 次/秒（WCAG 2.3.1），辉光用平滑渐变不做硬开关。
 
-## 七、通用技能池与施法动作
+## 八、通用技能池与施法动作
 
-- pack 未声明 skills 时用引擎通用池兜底，固定 3 个：
+- pack 未声明 skills 时用引擎通用池兜底，固定 3 个（本身也
+  遵守宠物包层格式：系 + effects 编排 + 双语名字/台词）：
   1. 轻敲 / Gentle Tap（sound）：台词「笃、笃。」/ "Tap, tap."
   2. 环绕光点 / Orbiting Sparks（light）：台词「亮起来。」/
      "Light up."
   3. 微风拂过 / Gentle Breeze（wind）：台词「呼——」/ "Whoosh—"
-  通用池 pose 用 cast（见下），power/cooldown 取中档默认值，
-  细节由 29.3 在代码中定义并在 PR 声明。
+  通用池 pose 用 cast（见下），power/cooldown/effects 取中档
+  默认值，细节由 29.3 在代码中定义并在 PR 声明。
 - 新增一个通用施法 pose `cast`（packages/puppet poses，29.3
   领地）：动作解读——蓄力段身体微后仰、丝带扬起，释放段前倾
   推出；用于一切技能起手，表达"聚力—放出"。书签包
   supportedPoses 声明 cast，六技能 pose 统一引用 cast（个别
   技能可仍引用已有 pose）。pack 未声明 cast 时回退 stand。
 
-## 八、性能、体积与红线
+## 九、性能、体积与红线
 
 - 效果层单帧粒子上限 300，rAF 驱动，visibilitychange 隐藏时暂停。
 - **体积预算**：技能系统新增代码使 `dist/pawge.min.js` 的 gzip
@@ -183,7 +230,7 @@
 - 不新增测试文件（需 li 批准）；不改版本号。验收用 scratch
   临时页面（不入库）。
 
-## 九、执行细则
+## 十、执行细则
 
 - 分支：task/29.1-material-inference、task/29.2-reactions-effects、
   task/29.3-brain-casting、task/29.4-studio-docs。

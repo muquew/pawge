@@ -4,7 +4,7 @@
 
 ## 依赖与领地
 - 依赖：无（按契约形状与接口签名开发，不等 29.1），与其余
-  子任务并行。导出接口以总则第三节为准：
+  子任务并行。导出接口以总则第四节为准：
   `resolveReaction(element, guess, ctx) → { effects, chain }`、
   `project(fromPt, toEl, particle, { onArrive, onAbort })`、
   `applyEffects(el, effects, opts) → { cancel() }`。
@@ -21,9 +21,9 @@
    水×植物生长、光×玻璃折射、重力×磁性吸引、数据×数据像素化、
    冰×水冻结、风×纸纷飞等），加属性向量兜底反应——10×14 任意
    组合都有可见反馈，resolveReaction 永不返回空 effects。
-   EffectDef 的 layer 按总则第二节对照表（body/overlay）。
+   EffectDef 的 layer 按总则第三节对照表（body/overlay）。
 3. 本体层执行器：transform/filter snapshot、复合、恢复，含
-   总则第四节全部降级规则（外部动画采样、fixed 后代、面积
+   总则第五节全部降级规则（外部动画采样、fixed 后代、面积
    阈值、skillEffects 配置、宠物所站平台只走 overlay——
    applyEffects 的 opts.standingPlatform 传入时本体效果跳过）。
 4. **感知自扰防护**：perception 的 MutationObserver 监听
@@ -33,7 +33,7 @@
    最小改动。自证：效果播放期间平台列表不重扫/不抖动。
 5. overlay 层：对照表中 7 种 overlay kind 全部实现，锚定 rect
    跟随滚动/缩放，粒子上限 300，隐藏暂停，打印隐藏，结束清理。
-   闪烁类 ≤3 次/秒（WCAG 2.3.1，总则第六节）。
+   闪烁类 ≤3 次/秒（WCAG 2.3.1，总则第七节）。
 6. 投射粒子：project 接口，自宠物位置弧线飞向目标，目标滚出
    视口调 onAbort。
 7. 自证：scratch 样本页逐个触发效果截图；链式传导演示；

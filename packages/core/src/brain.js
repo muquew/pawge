@@ -133,6 +133,7 @@ export class BehaviourBrain {
     this._actionCounts = new Map();
     this._consecutiveGroundBeats = 0;
     this._returningToViewport = false;
+    this._returnStartedAt = null;
     this._lastVisitAt = -6;
     this._lastExcursionAt = -30;
     this._lastDaytimeNapAt = -300;
@@ -1135,11 +1136,12 @@ export class BehaviourBrain {
     }
   }
 
-  _beginReturnToViewport() {
+  _beginReturnToViewport(forceGround = false) {
     this._excursionActive = false;
     this._returningToViewport = true;
+    this._returnStartedAt = this._elapsed;
     const currentlyOffscreen = !this._isPetInViewport();
-    const visibleChoice = this._pickVisitablePlatform({ forceInViewOnly: true });
+    const visibleChoice = forceGround ? null : this._pickVisitablePlatform({ forceInViewOnly: true });
     if (visibleChoice && visibleChoice.rect) {
       const cx = visibleChoice.rect.left + visibleChoice.rect.width * 0.5;
       const directJumpSafe = !currentlyOffscreen || Math.abs(cx - this.walker.feetX) <= 340;
@@ -1251,14 +1253,48 @@ export class BehaviourBrain {
         scrollingNow &&
         this.state !== 'visiting_jump' &&
         offscreenElapsed >= OFFSCREEN_SCROLL_RETURN_SEC;
+      // 离屏硬期限（护栏 census）：软回归被 canReturnNow/_returningToViewport
+      // 挡住的成员里，paused（快滚 startle 可被连续滚动反复刷新）、
+      // leaving_plat（step_to_edge/walkOffEdge 以 ~62px/s 横穿宽平台可达
+      // 十余秒，且位置在动、transit 无进展看门狗不触发——2026-12-12 soak
+      // 深色页 depth-50 离屏 13s 即此）、visiting_jump 的 approach 横穿、
+      // 已发起回归的 approach 横穿，时长都无上界。离屏满看门狗时限即
+      // 强制回归，绕过上述软护栏；仅豁免用户正持有/交互（drag 已在外层
+      // 排除、表单聚焦、模态让位）与睡眠（going_to_sleep/sleeping 本身
+      // 有界，醒后软回归接管）。已在 jump/air 中回归的不重复触发（有界
+      // ~1.1s）；approach 横穿超过 1.5s 仍离屏则放弃跳台、直接落回地面，
+      // 避免反复重发起 approach 原地打转。
+      const hardReturnExempt =
+        this._isFormActive() ||
+        this.state === 'yielding_form' ||
+        this.state === 'yielding_modal' ||
+        this.state === 'going_to_sleep' ||
+        this.state === 'sleeping';
+      const returnInFlight =
+        this._returningToViewport &&
+        (this.walker.mode === 'jump' || this.walker.mode === 'air');
+      const returnApproachStale =
+        this._returningToViewport &&
+        !returnInFlight &&
+        this._returnStartedAt !== null &&
+        this._elapsed - this._returnStartedAt >= 1.5;
+      if (
+        offscreenElapsed >= OFFSCREEN_WATCHDOG_SEC &&
+        !hardReturnExempt &&
+        !returnInFlight &&
+        (!this._returningToViewport || returnApproachStale)
+      ) {
+        this._beginReturnToViewport(returnApproachStale);
+        return;
+      }
       if (
         canReturnNow &&
         !this._returningToViewport &&
-        this.state !== 'leaving_plat' &&
         (
           scrollDrivenReturn ||
           (
             !inActiveExcursionStay &&
+            this.state !== 'leaving_plat' &&
             (
               (this.state !== 'visiting_jump' && scrolledOutToFollow) ||
               offscreenElapsed >= OFFSCREEN_WATCHDOG_SEC

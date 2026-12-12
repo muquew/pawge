@@ -1,5 +1,4 @@
 <p align="center">
-
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme-banner-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="./assets/readme-banner-light.svg" />
@@ -9,9 +8,7 @@
 
 <p align="center"><a href="https://www.npmjs.com/package/@pawge/pawge"><img alt="npm" src="https://img.shields.io/npm/v/@pawge/pawge" /></a></p>
 
-<p align="center">
-  <strong>One script tag, and a pet lives on your page.</strong>
-</p>
+<p align="center"><strong>One script tag, and a pet lives on your page.</strong></p>
 
 <p align="center">
   English · <a href="./README.zh-CN.md">简体中文</a> ·
@@ -22,9 +19,9 @@
 
 ## Features
 
-- **Page perception.** Senses headings, buttons, cards, and images, then walks and climbs on them; explores the whole page without looping between two spots, and returns to view when its platform scrolls away.
-- **Privacy, without disturbance.** Turns away at password and payment fields, steps aside for forms, fades behind modals.
-- **Behaviour and expression.** Thirty-plus poses, eleven expressions, a day–night rhythm, and memory of where it has been. Click it and it turns to greet you; scroll fast and it startles.
+- **Page perception.** Senses headings, buttons, cards, and images, walks and climbs on them, explores the whole page without looping between two spots, and returns to view when its platform scrolls away.
+- **Privacy, without disturbance.** Turns away at password and payment fields, steps aside for forms, and fades behind modals.
+- **Behaviour and expression.** Thirty-plus poses, eleven expressions, a day–night rhythm, and memory of where it has been; click it and it turns to greet you, scroll fast and it startles.
 - **Offline, zero dependencies.** No accounts, no cloud services, no telemetry.
 
 ## Quickstart
@@ -35,11 +32,7 @@ Script tag — no build step:
 <script src="https://unpkg.com/@pawge/pawge/dist/pawge.min.js" data-pawge-pet="bookmark" defer></script>
 ```
 
-npm — for bundled projects:
-
-```bash
-npm install @pawge/pawge
-```
+npm — for bundled projects (`npm install @pawge/pawge`):
 
 ```js
 import { mount } from '@pawge/pawge';
@@ -48,13 +41,11 @@ import bookmark from '@pawge/pawge/pets/bookmark';
 mount({ pet: bookmark });
 ```
 
-Framework adapters wrap the same mount API: [`@pawge/react`](./packages/adapters/react/README.md) · [`@pawge/vue`](./packages/adapters/vue/README.md) · [`@pawge/svelte`](./packages/adapters/svelte/README.md) · [`@pawge/angular`](./packages/adapters/angular/README.md) · [WordPress plugin](./packages/adapters/wordpress/README.md) (zip on [Releases](https://github.com/muquew/pawge/releases))
-
-All attributes, options, and troubleshooting: [Integration Guide](./docs/GUIDE.md).
+Framework adapters wrap the same mount API: [`@pawge/react`](./packages/adapters/react/README.md) · [`@pawge/vue`](./packages/adapters/vue/README.md) · [`@pawge/svelte`](./packages/adapters/svelte/README.md) · [`@pawge/angular`](./packages/adapters/angular/README.md) · [WordPress plugin](./packages/adapters/wordpress/README.md) (zip on [Releases](https://github.com/muquew/pawge/releases)). All attributes, options, and troubleshooting: [Integration Guide](./docs/GUIDE.md).
 
 ## Pet packs
 
-A pet is one pure-data `*.petpack.json` file — parts, rig, expressions. The engine hardcodes no character; `bookmark` is just the starter pet. Format: [PET_PUPPET_SPEC.md](./docs/PET_PUPPET_SPEC.md), template: [`pets/_template/`](./pets/_template/petpack.json).
+A pet is one pure-data `*.petpack.json` file (parts, rig, expressions); the engine hardcodes no character and `bookmark` is just the starter pet — see the [format spec](./docs/PET_PUPPET_SPEC.md) and [`pets/_template/`](./pets/_template/petpack.json).
 
 ## Roadmap
 

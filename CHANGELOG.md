@@ -2,11 +2,11 @@
 
 ## 0.1.6 — 2026-12-12
 
-- Offscreen hard deadline: if the pet stays out of view for 3 seconds
-  it now returns regardless of soft guards (scroll startle, platform
-  edge traversal, jump approach). Fixes a case where crossing a wide
-  platform at walking speed left the pet offscreen for ~13 seconds.
-  Form focus, modal yielding and sleep still exempt the return.
+- Offscreen hard deadline: if the pet stays out of view for 3 seconds it
+  now returns regardless of soft guards (scroll startle, platform edge
+  traversal, jump approach). Fixes a case where crossing a wide platform
+  at walking speed left the pet offscreen for ~13 seconds. Form focus,
+  modal yielding and sleep still exempt the return.
 
 ## 0.1.5 — 2026-12-11
 
@@ -19,8 +19,8 @@
 ## 0.1.4 — 2026-12-11
 
 - Scroll-follow fix: on long pages the pet now returns to view within
-  about 3 seconds when continuous scrolling leaves it behind
-  (previously up to 6.5 seconds).
+  about 3 seconds when continuous scrolling leaves it behind (previously
+  up to 6.5 seconds).
 
 ## 0.1.3 — 2026-12-11
 
@@ -39,7 +39,8 @@
 - Presence and feedback: the demo pet spawns in view on a hero platform,
   clicking it gets a friendly turn-and-hop response, and fast scrolling
   visibly startles it.
-- WordPress plugin zip now attaches to every GitHub Release automatically.
+- WordPress plugin zip now attaches to every GitHub Release
+  automatically.
 
 ## 0.1.1 — 2026-12-11
 
@@ -52,21 +53,24 @@
   decision provider); `spawn` object options all take effect.
 - Release automation hardened: rerunnable publish, tag/version check,
   exact changelog extraction.
-- Documentation corrections across the guide, specs, and package READMEs.
+- Documentation corrections across the guide, specs, and package
+  READMEs.
 
 ## 0.1.0 — 2026-12-11
 
 First public release.
 
-- `@pawge/pawge` — core library: page perception (headings, buttons, links,
-  images, cards become platforms), physics, and a rule-based behaviour brain
-  with circadian sleep, visit diversity, visible yielding, and privacy
-  manners (covers its eyes at password/payment/captcha fields).
-- Bookmark paper-spirit pet bundled as the default pet pack; pet appearance
-  is fully decoupled from the core (`.petpack.json` pure-data packs).
+- `@pawge/pawge` — core library: page perception (headings, buttons,
+  links, images, cards become platforms), physics, and a rule-based
+  behaviour brain with circadian sleep, visit diversity, visible
+  yielding, and privacy manners (covers its eyes at
+  password/payment/captcha fields).
+- Bookmark paper-spirit pet bundled as the default pet pack; pet
+  appearance is fully decoupled from the core (`.petpack.json` pure-data
+  packs).
 - Framework adapters: `@pawge/react`, `@pawge/vue`, `@pawge/svelte`,
-  `@pawge/angular`. Script-tag form via unpkg/jsDelivr, zero dependencies,
-  fully offline.
-- Demo site at https://muquew.github.io/pawge/ and Studio debug console at
-  https://muquew.github.io/pawge/apps/studio/
+  `@pawge/angular`. Script-tag form via unpkg/jsDelivr, zero
+  dependencies, fully offline.
+- Demo site at https://muquew.github.io/pawge/ and Studio debug console
+  at https://muquew.github.io/pawge/apps/studio/
 - Bilingual docs (English / 简体中文): README and integration guide.

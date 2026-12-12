@@ -19,7 +19,7 @@
     "version:check": "node tools/version/sync.mjs --check",
     "version:sync": "node tools/version/sync.mjs"
   },
-  "version": "0.1.5",
+  "version": "0.1.6",
   "workspaces": [
     "packages/*",
     "packages/adapters/*",

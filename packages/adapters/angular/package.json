@@ -1,6 +1,6 @@
 {
   "name": "@pawge/angular",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Official Angular adapter for Pawge — standalone PawgePetComponent bridging Pawge.mount(options) with SSR safety.",
   "license": "FSL-1.1-ALv2",
   "type": "module",
@@ -27,7 +27,7 @@
     "README.md"
   ],
   "peerDependencies": {
-    "@pawge/pawge": "^0.1.5",
+    "@pawge/pawge": "^0.1.6",
     "@angular/core": ">=16.0.0"
   },
   "keywords": [

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.6 — 2026-12-12
+
+- Offscreen hard deadline: if the pet stays out of view for 3 seconds
+  it now returns regardless of soft guards (scroll startle, platform
+  edge traversal, jump approach). Fixes a case where crossing a wide
+  platform at walking speed left the pet offscreen for ~13 seconds.
+  Form focus, modal yielding and sleep still exempt the return.
+
 ## 0.1.5 — 2026-12-11
 
 - Climb fix: a platform flush with the viewport edge could send the pet

@@ -6,7 +6,7 @@
 - 依赖：材质推断查看面板依赖 29.1 的 inferMaterial；技能
   面板与文档依赖 29.3 的配置/API 定稿。合并队列排最后，
   rebase 后以真实 API 定稿文档。
-- 领地：`apps/studio/`、`docs/GUIDE.md`、`docs/GUIDE.zh-CN.md`、
+- 领地：`apps/studio/`、`locales/{en,zh-CN}/studio.json`、`docs/GUIDE.md`、`docs/GUIDE.zh-CN.md`、
   `README.md`、`README.zh-CN.md`、`ROADMAP.md`。
 
 ## 要做的事

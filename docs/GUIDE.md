@@ -20,6 +20,10 @@ Short `data-*` aliases are accepted; canonical `data-pawge-*` wins when both are
 | `data-pawge-autonomy` | `data-autonomy` | `'true' \| 'false' \| '0' \| '1'` | `'true'` | Autonomous roaming, hopping, circadian sleep, idle poses. Only `'false'`/`'0'` disables it. |
 | `data-pawge-spawn` | `data-spawn` | `'bottom-right' \| 'bottom-left' \| 'bottom-center' \| 'left' \| 'center'` | `'bottom-right'` | Initial horizontal spawn preset on the ground line. |
 | `data-pawge-size` | `data-size` | `number` (`> 20`) | `116` (`98` at viewport `<= 600px`) | Square slot width/height in CSS px; `<= 20` or non-numeric falls back to the CSS default. |
+| `data-pawge-skills` | `data-skills` | `'true' \| 'false' \| '0' \| '1'` | `'true'` | Enable autonomous & interactive skill casting. |
+| `data-pawge-speech` | `data-speech` | `'true' \| 'false' \| '0' \| '1'` | `'true'` | Show ~1.5s speech bubble during casts (off under reduced motion). |
+| `data-pawge-skill-frequency` | `data-skill-frequency` | `'low' \| 'normal' \| 'high'` | `'normal'` | Autonomous cast cadence (`low: 10/h`, `normal: 20/h`, `high: 40/h`). |
+| `data-pawge-skill-effects` | `data-skill-effects` | `'real' \| 'visual' \| 'off'` | `'real'` | Host effect mode: `'real'` (graded body + overlay), `'visual'` (overlay only), `'off'` (speech/callback only). |
 
 - **Bare IDs** resolve as `packs/<id>.petpack.json` relative to the script's directory (`dist/pawge.min.js` → `dist/packs/bookmark.petpack.json`).
 - **No auto-mount:** omit `data-pawge-pet` (`<script src="./dist/pawge.min.js" defer></script>`) to only expose `window.Pawge`, then call `window.Pawge.mount(options)`.
@@ -53,6 +57,7 @@ await handle.ready;
 | `speech` | No | `boolean` | `true` | Show ~1.5s speech bubble when casting (`true` by default; disabled under reduced motion). |
 | `skillFrequency` | No | `'low' \| 'normal' \| 'high'` | `'normal'` | Autonomous casting frequency (`×0.5 / ×1 / ×2.5`; hourly caps 10 / 20 / 40). |
 | `skillEffects` | No | `'real' \| 'visual' \| 'off'` | `'real'` | `'real'` plays graded body+overlay effects, `'visual'` overlay only, `'off'` speech only. |
+| `materialBias` | No | `Record<string, number> \| null` | `null` | Additive score priors merged into `inferMaterial()` alongside `pack.materialBias`. |
 | `onSkill` | No | `(payload: OnSkillPayload) => void \| null` | `null` | Fires after a cast hits (`{ skillId, element, targetMaterial, confidence, chained }`). |
 | `onStateChange` | No | `(snapshot: PawgeStateSnapshot) => void \| null` | `null` | Fires when walker mode, platform anchor, or brain state changes. |
 
@@ -86,7 +91,7 @@ Runtime helpers on `window.Pawge`: `getInstances(): PawgeHandle[]` (shallow copy
 | `climbPhase` | `string \| null` | Climbing sub-phase when `mode === 'climb'`. |
 | `climbDir` | `number` | `-1` up, `1` down, `0` none. |
 | `climbSide` | `'left' \| 'right' \| null` | Edge side used while climbing. |
-| `brainState` | `string \| null` | `'paused' \| 'ground_idle' \| 'ground_walk' \| 'visiting_jump' \| 'visiting_climb' \| 'platform_stay' \| 'leaving_plat' \| 'going_to_sleep' \| 'sleeping' \| 'yielding_form' \| 'yielding_modal'`. |
+| `brainState` | `string \| null` | `'paused' \| 'ground_idle' \| 'ground_walk' \| 'visiting_jump' \| 'visiting_climb' \| 'platform_stay' \| 'leaving_plat' \| 'going_to_sleep' \| 'sleeping' \| 'casting_skill' \| 'yielding_form' \| 'yielding_modal'`. |
 | `brainDetail` | `string \| null` | Human-readable current activity. |
 
 After `handle.ready`, `handle.pet` / `handle.world` support manual control and events:
@@ -104,7 +109,7 @@ off();
 handle.destroy();
 ```
 
-Lower-level exports on `window.Pawge` (full types in [`packages/pawge/types/index.d.ts`](../packages/pawge/types/index.d.ts)): `createPetPuppet`, `createPageWorld`, `scanPage`, `PetPuppetEngine`, `SvgPuppetRenderer`, `SpringValue`, `PhysicsChain`, `PagePerception`, `PageWalker`, `BehaviourBrain`, `PerceptionOverlay`.
+Lower-level exports on `window.Pawge` (full types in [`packages/pawge/types/index.d.ts`](../packages/pawge/types/index.d.ts)): `createPetPuppet`, `createPageWorld`, `scanPage`, `inferMaterial`, `registerMaterial`, `registerSignal`, `resolveReaction`, `project`, `applyEffects`, `PetPuppetEngine`, `SvgPuppetRenderer`, `SpringValue`, `PhysicsChain`, `PagePerception`, `PageWalker`, `BehaviourBrain`, `PerceptionOverlay`.
 
 ## 4. Package Exports, Framework Adapters & WordPress
 
@@ -131,7 +136,33 @@ Perception runs entirely in-browser: no external requests, no mutation of page c
 - **Sensitive zones (`data-pawge-zone="payment"`, also `"password"` / `"captcha"`):** password inputs, `autocomplete="cc-*"` / billing keywords, and CAPTCHA labels are auto-detected. Wrap non-standard containers to register them as `restrictedZones` (`cover_eyes` on focus, landings blocked).
 - **Non-bypassable:** sensitive-field avoidance (`cover_eyes`), form-typing yielding, modal yielding, and drag yielding cannot be disabled via options.
 
-## 6. Troubleshooting
+## 6. Skill System & Element–Material Reactions
+
+Pawge's skill engine splits page perception, rule evaluation, and visual rendering across three decoupled layers inside `packages/core`:
+
+1. **Material Inference (`inferMaterial`):** Assigns every scanned `PagePlatform` a `materialGuess` across 14 materials (`paper`, `wood`, `stone`, `metal`, `glass`, `water`, `ice`, `plant`, `cloth`, `plastic`, `rubber`, `data`, `light`, `shadow`) and a 7-property vector (`flammable`, `conductive`, `fragile`, `buoyant`, `magnetic`, `edible`, `living`) from local DOM signals (tag/role, border/shadow, surface luminance, backdrop blur, background gradient, and pack `materialBias`). Extendable at runtime with `registerMaterial()` and `registerSignal()`.
+2. **Pure Reaction Matrix (`resolveReaction`):** Evaluates 10 elements (`fire`, `water`, `wind`, `electric`, `ice`, `light`, `dark`, `physical`, `nature`, `magnet`) against any inferred material cleanly with zero DOM side-effects, returning graded effect intensities and optional chain propagation (`<= 320px` distance, depth `<= 3`, total `<= 6` elements using cached `materialGuess` values).
+3. **Canvas Overlay & Safe Host Effects (`project` / `applyEffects`):** Renders parabolic projectiles and particle/ripple/shimmer overlays on a top-level transparent `<canvas>` (`data-pawge-ignore`, hidden in `@media print`, capped at 300 particles and `<= 2.5Hz` shimmer).
+
+### Five-Phase Casting & Autonomous Gates
+
+1. **Trigger & Target:** Autonomous casting activates after a 45-second startup delay while the user interacted within the last 3 minutes, subject to per-skill `cooldownMs` and hourly frequency caps (`low`: 10/h, `normal`: 20/h, `high`: 40/h); clicking the pet also has a small chance to cast. `handle.castSkill(skillId?, target?)` bypasses startup/frequency gates while strictly respecting privacy, modal, drag, and sleep guards.
+2. **Wind-up (`cast_enter`):** Faces the target and displays an optional ~1.5s speech bubble (`speech: true`) inside `.pawge-pet-stage`.
+3. **Flight (`cast`):** Fires a curved projectile (skipped when `skillEffects: 'off'`).
+4. **Impact & Chains:** Resolves the element–material reaction, plays effects, spreads eligible chains, and invokes `onSkill({ skillId, element, targetMaterial, confidence, chained })`.
+5. **Recovery (`cast_exit`):** Transitions cleanly back to `stand` / platform stay.
+
+### Opt-Out, Reduced Motion & Body-Layer Redlines
+
+- **`skillEffects` host opt-out:** Set `skillEffects: 'visual'` (`data-pawge-skill-effects="visual"`) to keep projectile and canvas overlays while disabling **all** inline style mutations on page elements, or `'off'` for speech/callback only without projectiles.
+- **`prefers-reduced-motion: reduce`:** Autonomous casting is disabled. Explicit manual `castSkill()` runs overlay-only with no speech bubble and no host DOM transforms.
+- **Body-layer redlines & automatic downgrades:** Effects never alter layout geometry (`width`, `height`, `margin`, `padding`). Transforms/filters never touch interactive inputs (`input`, `textarea`, `select`, `button`, `a[href]`, `[contenteditable]`), elements with active CSS/Web Animations, CSSOM-restricted nodes, elements mid-drag/climb/jump/stand (`bodyExempt`), or elements whose inline styles cannot be snapshotted cleanly; ineligible targets automatically downgrade to canvas overlay effects. During body effects, Pawge pauses platform crawling on `[data-pawge-fx-active]` targets and restores exact pre-cast inline styles on completion or interruption.
+
+### Declaring Skills in `.petpack.json` & Fallback Pool
+
+Packs may include a `skills` array (`1–3` effects per skill, bilingual `name` & `line`, `element`, `power`, `cooldownMs`, `pose` in `supportedPoses`, optional `targetPreference` & `particle`), validated by `tools/pack/validate.mjs`. Packs without `skills` automatically receive a 3-skill universal pool (`generic_tap`, `generic_sparks`, `generic_breeze`). Pets declaring `cast_enter`, `cast`, and `cast_exit` in `supportedPoses` play the full three-stage cast animation; others fall back gracefully to `stand` or the skill's `pose`.
+
+## 7. Troubleshooting
 
 ### 1. Pet does not appear
 - **Missing `pet`:** auto-mount ignores scripts without a non-empty `data-pawge-pet`/`data-pet`; `mount({})` without `pet` throws synchronously.

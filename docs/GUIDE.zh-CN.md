@@ -20,6 +20,10 @@
 | `data-pawge-autonomy` | `data-autonomy` | `'true' \| 'false' \| '0' \| '1'` | `'true'` | 自主漫游、跳跃、昼夜睡眠与日常动作；仅 `'false'`/`'0'` 时关闭。 |
 | `data-pawge-spawn` | `data-spawn` | `'bottom-right' \| 'bottom-left' \| 'bottom-center' \| 'left' \| 'center'` | `'bottom-right'` | 地面水平初始出生位置预设。 |
 | `data-pawge-size` | `data-size` | `number`（`> 20`） | `116`（视口 `<= 600px` 为 `98`） | 槽位正方形宽高（CSS 像素）；`<= 20` 或非数字时回退 CSS 默认尺寸。 |
+| `data-pawge-skills` | `data-skills` | `'true' \| 'false' \| '0' \| '1'` | `'true'` | 是否开启自主与交互技能施放。 |
+| `data-pawge-speech` | `data-speech` | `'true' \| 'false' \| '0' \| '1'` | `'true'` | 施法瞬间是否展示约 1.5s 喊名气泡（reduced-motion 下关闭）。 |
+| `data-pawge-skill-frequency` | `data-skill-frequency` | `'low' \| 'normal' \| 'high'` | `'normal'` | 自主施法频率（`low: 10/h`，`normal: 20/h`，`high: 40/h`）。 |
+| `data-pawge-skill-effects` | `data-skill-effects` | `'real' \| 'visual' \| 'off'` | `'real'` | 宿主特效分级：`'real'`（本体+overlay）、`'visual'`（仅 overlay）、`'off'`（仅气泡与回调）。 |
 
 - **短 ID 解析：** 按 `packs/<id>.petpack.json` 相对于脚本自身目录定位（`dist/pawge.min.js` → `dist/packs/bookmark.petpack.json`）。
 - **不自动挂载：** 不写 `data-pawge-pet`（`<script src="./dist/pawge.min.js" defer></script>`）时仅暴露 `window.Pawge`，随后手动调用 `window.Pawge.mount(options)`。
@@ -53,6 +57,7 @@ await handle.ready;
 | `speech` | 否 | `boolean` | `true` | 施法瞬间是否展示约 1.5s 喊名气泡（reduced-motion 下关闭）。 |
 | `skillFrequency` | 否 | `'low' \| 'normal' \| 'high'` | `'normal'` | 自主施法频率（`×0.5 / ×1 / ×2.5`；每小时上限 10 / 20 / 40）。 |
 | `skillEffects` | 否 | `'real' \| 'visual' \| 'off'` | `'real'` | `'real'` 为本体+overlay 分级反应，`'visual'` 仅 overlay，`'off'` 仅喊名。 |
+| `materialBias` | 否 | `Record<string, number> \| null` | `null` | 叠加至 `inferMaterial()` 的材质先验权重，与 `pack.materialBias` 合并生效。 |
 | `onSkill` | 否 | `(payload: OnSkillPayload) => void \| null` | `null` | 技能命中回调（`{ skillId, element, targetMaterial, confidence, chained }`）。 |
 | `onStateChange` | 否 | `(snapshot: PawgeStateSnapshot) => void \| null` | `null` | 行走模式、停留平台或大脑状态变化时触发。 |
 
@@ -86,7 +91,7 @@ await handle.ready;
 | `climbPhase` | `string \| null` | `mode === 'climb'` 时的攀爬子阶段。 |
 | `climbDir` | `number` | `-1` 向上、`1` 向下、`0` 无。 |
 | `climbSide` | `'left' \| 'right' \| null` | 攀爬所用平台边缘侧。 |
-| `brainState` | `string \| null` | `'paused' \| 'ground_idle' \| 'ground_walk' \| 'visiting_jump' \| 'visiting_climb' \| 'platform_stay' \| 'leaving_plat' \| 'going_to_sleep' \| 'sleeping' \| 'yielding_form' \| 'yielding_modal'`。 |
+| `brainState` | `string \| null` | `'paused' \| 'ground_idle' \| 'ground_walk' \| 'visiting_jump' \| 'visiting_climb' \| 'platform_stay' \| 'leaving_plat' \| 'going_to_sleep' \| 'sleeping' \| 'casting_skill' \| 'yielding_form' \| 'yielding_modal'`。 |
 | `brainDetail` | `string \| null` | 当前状态的人类可读描述。 |
 
 `handle.ready` 完成后，可经 `handle.pet` / `handle.world` 手动控制与订阅事件：
@@ -104,7 +109,7 @@ off();
 handle.destroy();
 ```
 
-`window.Pawge` 进阶导出（完整类型见 [`packages/pawge/types/index.d.ts`](../packages/pawge/types/index.d.ts)）：`createPetPuppet`、`createPageWorld`、`scanPage`、`PetPuppetEngine`、`SvgPuppetRenderer`、`SpringValue`、`PhysicsChain`、`PagePerception`、`PageWalker`、`BehaviourBrain`、`PerceptionOverlay`。
+`window.Pawge` 进阶导出（完整类型见 [`packages/pawge/types/index.d.ts`](../packages/pawge/types/index.d.ts)）：`createPetPuppet`、`createPageWorld`、`scanPage`、`inferMaterial`、`registerMaterial`、`registerSignal`、`resolveReaction`、`project`、`applyEffects`、`PetPuppetEngine`、`SvgPuppetRenderer`、`SpringValue`、`PhysicsChain`、`PagePerception`、`PageWalker`、`BehaviourBrain`、`PerceptionOverlay`。
 
 ## 4. 包导出、框架适配与 WordPress
 
@@ -131,7 +136,33 @@ handle.destroy();
 - **敏感区（`data-pawge-zone="payment"`，另支持 `"password"` / `"captcha"`）：** 密码框、`autocomplete="cc-*"` / 账单关键词与验证码标签会自动识别；自定义容器加此标注即可注册为 `restrictedZones`（聚焦时 `cover_eyes`，且禁止落脚）。
 - **不可关闭：** 敏感区捂眼避让（`cover_eyes`）、表单输入让位、模态弹窗让位与拖拽让位均不暴露关闭开关。
 
-## 6. 常见问题排查
+## 6. 技能系统与元素-材质反应
+
+Pawge 的技能体系在 `packages/core` 内严格拆分为三层，彼此解耦：
+
+1. **材质推断层（`inferMaterial`）：** 结合标签语义、边框阴影、表面明度、毛玻璃过滤、背景渐变及宠包 `materialBias`，在本地纯前端为每个感知平台推断 14 种材质（`paper`、`wood`、`stone`、`metal`、`glass`、`water`、`ice`、`plant`、`cloth`、`plastic`、`rubber`、`data`、`light`、`shadow`）与 7 维物理向量（`flammable`、`conductive`、`fragile`、`buoyant`、`magnetic`、`edible`、`living`）。宿主可通过 `registerMaterial()` / `registerSignal()` 运行时扩展。
+2. **纯反应矩阵层（`resolveReaction`）：** 10 种元素（`fire`、`water`、`wind`、`electric`、`ice`、`light`、`dark`、`physical`、`nature`、`magnet`）× 14 种材质的零副作用纯计算引擎，返回分级特效与连锁条件（读取平台缓存 `materialGuess`，中心距 `<= 320px` 升序、深度 `<= 3`、总数 `<= 6`）。
+3. **Canvas 与安全执行层（`project` / `applyEffects`）：** 负责抛物线弹道飞行、粒子/波纹/柔光叠加画布（标有 `data-pawge-ignore`、`@media print` 自动隐藏、同屏粒子 `<= 300`、闪烁 `<= 2.5Hz`）及分级宿主 DOM 效果与精确样式还原。
+
+### 五阶段施法与自主节流
+
+1. **决策与选靶：** 自主施法需满足页面启动满 45 秒、最近 3 分钟内有用户交互、单技能冷却结束且未达小时上限（`low: 10/h`、`normal: 20/h`、`high: 40/h`）；点击宠物也有小概率触发。调用 `handle.castSkill(skillId?, target?)` 可绕过冷启动与配额限制手动施法，但依然严格服从隐私聚焦、模态弹窗、拖拽与睡眠护栏。
+2. **前摇蓄力（`cast_enter`）：** 转向目标并在 `.pawge-pet-stage` 内弹出约 1.5 秒台词气泡（`speech: true`）。
+3. **弹道飞行（`cast`）：** 发射带元素主题粒子的抛物线投射物（`skillEffects: 'off'` 时跳过）。
+4. **命中与连锁：** 计算反应矩阵、执行分级特效与邻近平台连锁，并触发 `onSkill({ skillId, element, targetMaterial, confidence, chained })`。
+5. **收招归位（`cast_exit`）：** 平滑切回 `stand` 或继续平台停留。
+
+### 宿主降级开关、减少动态与本体红线
+
+- **`skillEffects` 宿主避让：** 设为 `'visual'`（`data-pawge-skill-effects="visual"`）时保留弹道与 Canvas overlay，禁止对任何页面元素做样式改动；设为 `'off'` 时仅喊名与回调，不挂载任何粒子与 overlay。
+- **`prefers-reduced-motion: reduce`：** 自动禁用自主施法；手动 `castSkill()` 仅走 overlay 视觉反馈，不弹出气泡、不动宿主元素。
+- **本体层安全红线与自动降级：** 绝不修改宿主几何盒模型（`width`、`height`、`margin`、`padding`）；禁止对可交互控件（`input`、`textarea`、`select`、`button`、`a[href]`、`[contenteditable]`）、正在运行动画的节点、CSSOM 不可达节点、宠物当前站立/攀爬/接近/跳跃平台（`bodyExempt`）施加 `transform`/`filter`，不具备精确快照还原条件的节点会自动降级为 overlay 表现；特效期间大脑会避开带有 `data-pawge-fx-active` 的平台，结束或取消时精确还原内联样式。
+
+### 宠物包 `skills` 声明与通用保底池
+
+宠物包可在 `.petpack.json` 中声明 `skills` 数组（含 `id`、双语 `name`/`line`、`element`、`power`、`cooldownMs`、`pose`、可选 `targetPreference` / `particle` 与 1–3 条 `effects`），由 `tools/pack/validate.mjs` 强校验；未声明专属技能的宠物包自动启用通用 3 技能保底池（`generic_tap`、`generic_sparks`、`generic_breeze`）。`supportedPoses` 含 `cast_enter`/`cast`/`cast_exit` 时播放完整三段施法动画，否则平滑回退至 `stand` 或指定姿态。
+
+## 7. 常见问题排查
 
 ### 1. 页面上看不到宠物
 - **缺少 `pet`：** 自动挂载会跳过 `data-pawge-pet`/`data-pet` 缺失或为空的脚本；`mount({})` 未传 `pet` 会同步 throw。

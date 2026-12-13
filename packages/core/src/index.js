@@ -8,7 +8,6 @@ import { PerceptionOverlay } from './overlay.js';
 import { pawgeI18n } from '../../i18n/src/index.js';
 
 export { PagePerception, scanPage } from './perception.js';
-export { inferMaterial, registerMaterial, registerSignal } from './materials.js';
 export { PageWalker } from './walker.js';
 export { BehaviourBrain } from './brain.js';
 export { PerceptionOverlay } from './overlay.js';
@@ -26,9 +25,8 @@ export function createPageWorld({
   spawn = 'bottom-right',
   decisionProvider = null,
   onStateChange = null,
-  materialBias = null,
 }) {
-  const perception = new PagePerception({ root, materialBias });
+  const perception = new PagePerception({ root });
   let walker = null;
   let brain = null;
 

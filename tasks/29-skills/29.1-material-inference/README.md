@@ -9,9 +9,9 @@
   `registerMaterial(def)`、`registerSignal(fn)`。
 - 领地：`packages/core/src/materials.js`（新建）；perception 最小
   接入（平台对象挂 materialGuess，链式邻居直接读此缓存）；
-  `tools/lib/pawge-bundle.mjs`（只许改 CORE_FILES 列表，把
-  materials.js 加到首位、perception.js 之前，见总则第四节
-  打包装配——不加则技能代码进不了 dist）。
+  `tools/lib/pawge-bundle.mjs`、`packages/core/src/index.js`、
+  `tools/build/core.mjs`（把 materials.js 加到 CORE_FILES 首位
+  并转发 inferMaterial/registerMaterial/registerSignal 导出，见总则第四节）。
 
 ## 要做的事
 1. 14 种材质定义与属性向量（数据表）。

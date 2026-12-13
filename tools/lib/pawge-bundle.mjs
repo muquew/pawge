@@ -14,6 +14,7 @@ export const PUPPET_FILES = [
 ];
 
 export const CORE_FILES = [
+  'packages/core/src/materials.js',
   'packages/core/src/perception.js',
   'packages/core/src/walker.js',
   'packages/core/src/brain.js',
@@ -37,6 +38,9 @@ export const PUBLIC_EXPORTS = [
   'PhysicsChain',
   'PagePerception',
   'scanPage',
+  'inferMaterial',
+  'registerMaterial',
+  'registerSignal',
   'PageWalker',
   'BehaviourBrain',
   'PerceptionOverlay',
@@ -103,6 +107,9 @@ ${readChunks(rootDir, PUPPET_FILES)}
   const PawgeCore = (function () {
 ${readChunks(rootDir, CORE_FILES)}
     return {
+      inferMaterial,
+      registerMaterial,
+      registerSignal,
       PagePerception,
       scanPage,
       PageWalker,
@@ -114,7 +121,7 @@ ${readChunks(rootDir, CORE_FILES)}
 
   const Pawge = (function () {
     const { createPetPuppet, PetPuppetEngine, SvgPuppetRenderer, SpringValue, PhysicsChain } = PetPuppet;
-    const { createPageWorld, PagePerception, scanPage, PageWalker, BehaviourBrain, PerceptionOverlay } = PawgeCore;
+    const { inferMaterial, registerMaterial, registerSignal, createPageWorld, PagePerception, scanPage, PageWalker, BehaviourBrain, PerceptionOverlay } = PawgeCore;
 ${readChunks(rootDir, CDN_FILES)}
     return {
 ${exportLines}

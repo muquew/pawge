@@ -23,9 +23,6 @@ ${assembleI18nRuntime(ROOT_DIR, ['core'])}
 ${chunks}
 
   const api = {
-    inferMaterial,
-    registerMaterial,
-    registerSignal,
     PagePerception,
     scanPage,
     PageWalker,

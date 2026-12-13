@@ -6,7 +6,6 @@ export type BuiltinPoseName =
   | 'eat_enter' | 'eat' | 'eat_exit'
   | 'bounce_enter' | 'bounce' | 'bounce_exit'
   | 'pounce_enter' | 'pounce' | 'pounce_exit'
-  | 'cast_enter' | 'cast' | 'cast_exit'
   | 'climb_edge' | 'climb_hold' | 'climb_crest' | 'cover_eyes';
 
 export type BuiltinExpressionName =
@@ -14,67 +13,6 @@ export type BuiltinExpressionName =
   | 'sleepy' | 'shy' | 'dizzy' | 'smug' | 'thinking' | 'content';
 
 export type GazeSource = 'suppressed' | 'forward' | 'pose' | 'manual' | 'mouse';
-
-export type SkillElement =
-  | 'fire' | 'water' | 'electric' | 'ice' | 'wind'
-  | 'shadow' | 'light' | 'gravity' | 'sound' | 'data';
-
-export type MaterialName =
-  | 'paper' | 'wood' | 'stone' | 'metal' | 'glass' | 'water' | 'ice'
-  | 'plant' | 'cloth' | 'plastic' | 'rubber' | 'data' | 'light' | 'shadow';
-
-export type EffectPrimitiveKind =
-  | 'shake' | 'grow' | 'attract' | 'glow' | 'freeze' | 'pixelate'
-  | 'burst' | 'ripple' | 'bloom' | 'burn' | 'shock' | 'shadow-stretch' | 'sparkle';
-
-export type SkillEffectsMode = 'real' | 'visual' | 'off';
-export type SkillFrequency = 'low' | 'normal' | 'high';
-
-export interface MaterialProps {
-  flammable: number;
-  conductive: number;
-  fragile: number;
-  buoyant: number;
-  magnetic: number;
-  edible: number;
-  living: number;
-}
-
-export interface MaterialGuess {
-  material: MaterialName | string;
-  confidence: number;
-  props: MaterialProps;
-}
-
-export interface EffectDef {
-  kind: EffectPrimitiveKind;
-  power: number;
-  durationMs: number;
-  delayMs?: number;
-  layer: 'body' | 'overlay';
-}
-
-export interface SkillDef {
-  id: string;
-  name: { en: string; 'zh-CN': string };
-  element: SkillElement;
-  power: number;
-  cooldownMs: number;
-  pose: string;
-  weight?: number;
-  line: { en: string; 'zh-CN': string };
-  particle: { color: string; shape?: string; count?: number };
-  effects: Array<{ kind: EffectPrimitiveKind; power?: number; durationMs?: number; delayMs?: number }>;
-  targetPreference?: { materials?: string[]; platformKinds?: PlatformKind[] };
-}
-
-export interface OnSkillPayload {
-  skillId: string;
-  element: SkillElement;
-  targetMaterial: string;
-  confidence: number;
-  chained: boolean;
-}
 
 export interface PetPack {
   id: string;
@@ -96,8 +34,6 @@ export interface PetPack {
   parts: Record<string, any[]>;
   expressions: Array<Record<string, any>>;
   supportedPoses?: string[];
-  materialBias?: Record<string, number>;
-  skills?: SkillDef[];
 }
 
 export interface PetTelemetry {
@@ -243,7 +179,6 @@ export interface DetectedPlatform {
   tightDeltaX: number;
   tightDeltaY: number;
   isDark: boolean;
-  materialGuess?: MaterialGuess;
 }
 
 export interface RestrictedZone {
@@ -304,8 +239,7 @@ export type BrainStateName =
   | 'going_to_sleep'
   | 'sleeping'
   | 'yielding_form'
-  | 'yielding_modal'
-  | 'casting_skill';
+  | 'yielding_modal';
 
 export interface WalkerSnapshot {
   mode: WalkerMode;
@@ -438,8 +372,7 @@ export type BrainDecisionIntent =
   | { type: 'walk_platform'; offsetX: number; speed?: number; expression?: string }
   | { type: 'jump_platform'; platformId: string; preferClimb?: boolean; reason?: string }
   | { type: 'leave_platform'; reason?: string }
-  | { type: 'idle_action'; pose: string; expression?: string; durationSec?: number; reason?: string }
-  | { type: 'cast_skill'; skillId?: string; platformId?: string };
+  | { type: 'idle_action'; pose: string; expression?: string; durationSec?: number; reason?: string };
 
 export declare class BehaviourBrain {
   state: BrainStateName;
@@ -467,8 +400,7 @@ export declare class BehaviourBrain {
   getLog(): Array<{ sec: number; state: BrainStateName; action: string; detail: string }>;
   getDecisionContext(): BrainDecisionContext;
   applyDecisionIntent(intent: BrainDecisionIntent | null | undefined): boolean;
-  castSkill(skillId?: string | null, explicitTarget?: Element | DetectedPlatform | string | null): boolean;
-  notifyUserInteract(phase: 'start' | 'end' | 'scroll_react', type?: 'drag' | 'click' | string): void;
+  notifyUserInteract(phase: 'start' | 'end', type?: 'drag' | 'click' | string): void;
   notifyManualCommand(label?: string, holdSec?: number): void;
   start(): void;
   step(dt: number): void;
@@ -496,7 +428,6 @@ export interface PageWorld {
   walker: PageWalker;
   brain: BehaviourBrain;
   overlay: PerceptionOverlay;
-  castSkill(skillId?: string | null, target?: Element | DetectedPlatform | string | null): boolean;
   destroy(): void;
 }
 
@@ -509,12 +440,6 @@ export interface CreatePageWorldOptions {
   autonomous?: boolean;
   spawn?: PawgeSpawnOption;
   decisionProvider?: ((context: BrainDecisionContext) => BrainDecisionIntent | null | undefined) | null;
-  materialBias?: Record<string, number> | null;
-  skills?: boolean;
-  speech?: boolean;
-  skillFrequency?: SkillFrequency;
-  skillEffects?: SkillEffectsMode;
-  onSkill?: ((payload: OnSkillPayload) => void) | null;
   onStateChange?: ((snapshot: PawgeStateSnapshot) => void) | null;
 }
 
@@ -529,16 +454,6 @@ export interface PawgeMountOptions {
   container?: HTMLElement | null;
   /** 宠物槽位宽高（像素，大于 20 时生效，默认 `116`） */
   size?: number;
-  /** 是否启用技能系统，默认 `true` */
-  skills?: boolean;
-  /** 是否显示施法喊名气泡，默认 `true` */
-  speech?: boolean;
-  /** 自主施法频率，默认 `'normal'` */
-  skillFrequency?: SkillFrequency;
-  /** 技能效果模式，默认 `'real'` */
-  skillEffects?: SkillEffectsMode;
-  /** 技能命中回调 */
-  onSkill?: ((payload: OnSkillPayload) => void) | null;
   /** 状态变化回调 */
   onStateChange?: ((snapshot: PawgeStateSnapshot) => void) | null;
 }
@@ -550,7 +465,6 @@ export interface PawgeHandle {
   readonly ready: Promise<PawgeHandle>;
   readonly destroyed: boolean;
   getState(): WalkerSnapshot | null;
-  castSkill(skillId?: string | null, target?: Element | DetectedPlatform | string | null): boolean;
   destroy(): void;
 }
 
@@ -560,12 +474,6 @@ export interface PawgeRuntime {
   destroyAll(): void;
   createPetPuppet(container: HTMLElement, petPack: PetPack): PetPuppetEngine;
   createPageWorld(options: CreatePageWorldOptions): PageWorld;
-  inferMaterial(el: Element, opts?: { bias?: Record<string, number>; kind?: string }): MaterialGuess;
-  registerMaterial(def: { name?: string; id?: string; props?: Partial<MaterialProps> | number[] }): boolean;
-  registerSignal(fn: (el: Element, scores: Record<string, number>, ctx: Record<string, any>) => void): boolean;
-  resolveReaction(element: SkillElement | string, guess: MaterialGuess, ctx?: Record<string, any>): { effects: EffectDef[]; chain: { element: SkillElement } | null };
-  project(fromPt: { x: number; y: number }, toEl: Element, particle?: { color?: string }, callbacks?: { onArrive?: () => void; onAbort?: () => void }): { cancel(): void };
-  applyEffects(el: Element, effects: EffectDef[], opts?: Record<string, any>): { cancel(): void };
   PetPuppetEngine: typeof PetPuppetEngine;
   SvgPuppetRenderer: typeof SvgPuppetRenderer;
   SpringValue: typeof SpringValue;
@@ -583,12 +491,6 @@ export declare function destroyAll(): void;
 export declare function createPetPuppet(container: HTMLElement, petPack: PetPack): PetPuppetEngine;
 export declare function createPageWorld(options: CreatePageWorldOptions): PageWorld;
 export declare function scanPage(options?: PagePerceptionOptions): PagePerception;
-export declare function inferMaterial(el: Element, opts?: { bias?: Record<string, number>; kind?: string }): MaterialGuess;
-export declare function registerMaterial(def: { name?: string; id?: string; props?: Partial<MaterialProps> | number[] }): boolean;
-export declare function registerSignal(fn: (el: Element, scores: Record<string, number>, ctx: Record<string, any>) => void): boolean;
-export declare function resolveReaction(element: SkillElement | string, guess: MaterialGuess, ctx?: Record<string, any>): { effects: EffectDef[]; chain: { element: SkillElement } | null };
-export declare function project(fromPt: { x: number; y: number }, toEl: Element, particle?: { color?: string }, callbacks?: { onArrive?: () => void; onAbort?: () => void }): { cancel(): void };
-export declare function applyEffects(el: Element, effects: EffectDef[], opts?: Record<string, any>): { cancel(): void };
 
 declare const Pawge: PawgeRuntime;
 export default Pawge;

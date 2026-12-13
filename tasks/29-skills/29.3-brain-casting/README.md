@@ -7,12 +7,11 @@
   **集成收口归本任务**：29.1、29.2 合并后换真实模块联调，
   再开 PR（合并顺序第三）。
 - 领地：`packages/core/src/brain.js`（调度与五阶段编排）、
-  `packages/core/src/index.js`（配置与 castSkill/onSkill 透传）、
-  `packages/cdn/src/`（配置/API 与 data-pawge-skill* 属性）、
+  `packages/cdn/src/`（配置/API）、
   `packages/pawge/types/index.d.ts`（及 .d.cts）与四个适配器
   `packages/adapters/{react,vue,svelte,angular}/types/` +
   适配器 props 透传新配置与 onSkill（CI 有类型检查，须全绿）、
-  `packages/puppet/src/poses.js` + `packages/puppet/src/core.js`（新增 cast 三段 pose 与 THREE_STAGE_POSES 映射）、
+  `packages/puppet/src/poses.js`（新增 cast 三段 pose）、
   `pets/bookmark/petpack.json`（技能集 + supportedPoses 加 cast）、
   `tools/pack/validate.mjs`（skills 字段校验）、
   `docs/PET_PUPPET_SPEC.md`（格式章节）、

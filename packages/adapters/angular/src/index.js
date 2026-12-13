@@ -26,11 +26,6 @@ export class PawgePetComponent {
   spawn;
   container;
   size;
-  skills;
-  speech;
-  skillFrequency;
-  skillEffects;
-  onSkill;
   onStateChange;
 
   platformId = readPlatformId();
@@ -69,24 +64,12 @@ export class PawgePetComponent {
     if (!this.pet) return;
 
     const cb = this.onStateChange;
-    const skCb = this.onSkill;
     this._handle = mount({
       pet: this.pet,
       autonomy: this.autonomy,
       spawn: this.spawn,
       container: this.container,
       size: this.size,
-      skills: this.skills,
-      speech: this.speech,
-      skillFrequency: this.skillFrequency,
-      skillEffects: this.skillEffects,
-      onSkill: typeof skCb === 'function'
-        ? (payload) => {
-            if (typeof this.onSkill === 'function') {
-              this.onSkill(payload);
-            }
-          }
-        : undefined,
       onStateChange: typeof cb === 'function'
         ? (snap) => {
             if (typeof this.onStateChange === 'function') {
@@ -110,11 +93,6 @@ export class PawgePetComponent {
       spawn: 'spawn',
       container: 'container',
       size: 'size',
-      skills: 'skills',
-      speech: 'speech',
-      skillFrequency: 'skillFrequency',
-      skillEffects: 'skillEffects',
-      onSkill: 'onSkill',
       onStateChange: 'onStateChange',
     },
     standalone: true,
@@ -138,11 +116,6 @@ export class PawgePetComponent {
         spawn: [{ type: Input }],
         container: [{ type: Input }],
         size: [{ type: Input }],
-        skills: [{ type: Input }],
-        speech: [{ type: Input }],
-        skillFrequency: [{ type: Input }],
-        skillEffects: [{ type: Input }],
-        onSkill: [{ type: Input }],
         onStateChange: [{ type: Input }],
       },
     );

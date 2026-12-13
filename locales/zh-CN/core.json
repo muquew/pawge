@@ -67,5 +67,6 @@
   "brain.sleepApproachNight": "深夜困倦回地面睡眠",
   "brain.sleepApproachNap": "安静小憩一会儿",
   "brain.sleepNight": "深夜安稳熟睡",
-  "brain.sleepNap": "短暂打个盹"
+  "brain.sleepNap": "短暂打个盹",
+  "brain.castingSkill": "施放「{name}」"
 }

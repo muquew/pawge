@@ -54,6 +54,7 @@ const THREE_STAGE_POSES = {
   eat: { enter: 'eat_enter', exit: 'eat_exit' },
   bounce: { enter: 'bounce_enter', exit: 'bounce_exit' },
   pounce: { enter: 'pounce_enter', exit: 'pounce_exit' },
+  cast: { enter: 'cast_enter', exit: 'cast_exit' },
 };
 
 export class PetPuppetEngine {

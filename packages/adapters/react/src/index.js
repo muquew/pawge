@@ -7,13 +7,26 @@ import { mount } from '@pawge/pawge';
  * Pawge React 适配组件（薄生命周期桥接，无额外 DOM 外壳，SSR 安全）
  */
 export function PawgePet(props) {
-  const { pet, autonomy, spawn, container, size, onStateChange } = props || {};
+  const { pet, autonomy, spawn, container, size, skills, speech, skillFrequency, skillEffects, onSkill, onStateChange } = props || {};
   const handleRef = useRef(null);
   const onStateChangeRef = useRef(onStateChange);
+  const onSkillRef = useRef(onSkill);
   onStateChangeRef.current = onStateChange;
+  onSkillRef.current = onSkill;
 
   const initialOptionsRef = useRef(null);
-  initialOptionsRef.current = { autonomy, spawn, container, size, hasCallback: typeof onStateChange === 'function' };
+  initialOptionsRef.current = {
+    autonomy,
+    spawn,
+    container,
+    size,
+    skills,
+    speech,
+    skillFrequency,
+    skillEffects,
+    hasSkillCb: typeof onSkill === 'function',
+    hasCallback: typeof onStateChange === 'function',
+  };
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined' || !pet) {
@@ -31,6 +44,17 @@ export function PawgePet(props) {
       spawn: opts.spawn,
       container: opts.container,
       size: opts.size,
+      skills: opts.skills,
+      speech: opts.speech,
+      skillFrequency: opts.skillFrequency,
+      skillEffects: opts.skillEffects,
+      onSkill: opts.hasSkillCb
+        ? (payload) => {
+            if (typeof onSkillRef.current === 'function') {
+              onSkillRef.current(payload);
+            }
+          }
+        : undefined,
       onStateChange: opts.hasCallback
         ? (snap) => {
             if (typeof onStateChangeRef.current === 'function') {

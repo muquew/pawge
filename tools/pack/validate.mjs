@@ -30,8 +30,16 @@ const BUILTIN_POSES = new Set([
   'eat_enter', 'eat', 'eat_exit',
   'bounce_enter', 'bounce', 'bounce_exit',
   'pounce_enter', 'pounce', 'pounce_exit',
+  'cast_enter', 'cast', 'cast_exit',
   'climb_edge', 'climb_hold', 'climb_crest',
   'cover_eyes',
+]);
+const VALID_SKILL_ELEMENTS = new Set([
+  'fire', 'water', 'electric', 'ice', 'wind', 'shadow', 'light', 'gravity', 'sound', 'data',
+]);
+const VALID_EFFECT_KINDS = new Set([
+  'shake', 'grow', 'attract', 'glow', 'freeze', 'pixelate',
+  'burst', 'ripple', 'bloom', 'burn', 'shock', 'shadow-stretch', 'sparkle',
 ]);
 
 export function validatePetPack(pack, baseDir = null) {
@@ -171,6 +179,58 @@ export function validatePetPack(pack, baseDir = null) {
           warnings.push(`supportedPoses 包含非内置姿态 "${p}"（需在运行时通过 registerPose 注册）`);
         }
       }
+    }
+  }
+
+  // 9. skills（可选技能清单强校验：越界直接失败，不静默降级）
+  if (pack.skills !== undefined) {
+    if (!Array.isArray(pack.skills)) {
+      errors.push('skills 若提供则必须为数组');
+    } else {
+      const supportedSet = Array.isArray(pack.supportedPoses) ? new Set(pack.supportedPoses) : null;
+      const skillIds = new Set();
+      pack.skills.forEach((sk, idx) => {
+        if (!sk || typeof sk !== 'object') {
+          errors.push(`skills[${idx}] 必须为对象`);
+          return;
+        }
+        if (!sk.id || typeof sk.id !== 'string') errors.push(`skills[${idx}] 缺少 id`);
+        else if (skillIds.has(sk.id)) errors.push(`skills 存在重复 id: ${sk.id}`);
+        else skillIds.add(sk.id);
+
+        if (!sk.name || typeof sk.name !== 'object' || !sk.name.en || !sk.name['zh-CN']) {
+          errors.push(`skills[${idx}] 缺少完整双语 name ({ en, 'zh-CN' })`);
+        }
+        if (!sk.line || typeof sk.line !== 'object' || !sk.line.en || !sk.line['zh-CN']) {
+          errors.push(`skills[${idx}] 缺少完整双语 line ({ en, 'zh-CN' })`);
+        }
+        if (!VALID_SKILL_ELEMENTS.has(sk.element)) {
+          errors.push(`skills[${idx}].element 越界: ${sk.element}`);
+        }
+        if (typeof sk.power !== 'number' || sk.power < 0 || sk.power > 1) {
+          errors.push(`skills[${idx}].power 必须在 [0, 1] 范围内`);
+        }
+        if (typeof sk.cooldownMs !== 'number' || sk.cooldownMs < 0) {
+          errors.push(`skills[${idx}].cooldownMs 必须为非负数字`);
+        }
+        if (!sk.pose || typeof sk.pose !== 'string') {
+          errors.push(`skills[${idx}] 缺少 pose`);
+        } else if (supportedSet && !supportedSet.has(sk.pose)) {
+          errors.push(`skills[${idx}].pose "${sk.pose}" 未包含在 supportedPoses 中`);
+        }
+        if (!sk.particle || typeof sk.particle !== 'object' || !sk.particle.color) {
+          errors.push(`skills[${idx}] 缺少合法 particle 描述`);
+        }
+        if (!Array.isArray(sk.effects) || sk.effects.length < 1 || sk.effects.length > 3) {
+          errors.push(`skills[${idx}].effects 必须包含 1–3 个效果原语`);
+        } else {
+          sk.effects.forEach((ef, eIdx) => {
+            if (!ef || !VALID_EFFECT_KINDS.has(ef.kind)) {
+              errors.push(`skills[${idx}].effects[${eIdx}].kind 越界: ${ef?.kind}`);
+            }
+          });
+        }
+      });
     }
   }
 

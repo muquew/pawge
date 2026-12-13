@@ -71,14 +71,16 @@ Validated by [`tools/pack/validate.mjs`](../tools/pack/validate.mjs).
 | `chains` | No | `object` | Map of chain IDs (`0..N` Verlet chains). Each requires `segments` (`1..12`), `widths` (`length === segments + 1` if present), `restOffsets` (`length === segments` if present), plus `segmentLength`, `anchorX`, `anchorY`, `gravity`, `damping`, `windScale`, `waveAmp`, `waveFreq`, `restStiffness`, `fill`, `shade`. |
 | `parts` | Yes | `object` | Required non-empty arrays: `body`, `armL`, `armR`, `legL`, `legR`. Optional: `clipBack`, `clipFront`, `customMouths`. Legacy `bodyLower` / `bodyUpper` are rejected. Each item: `{ tag: "path" \| "rect" \| "circle" \| "ellipse", attrs: { ... } }` or `{ type: "image", src: "./sprite.png", x, y, width, height }`. |
 | `expressions` | Yes | `array` | Non-empty; must include `name: "neutral"`; duplicate names rejected. `eyeStyle` must be in `VALID_EYE_STYLES`; `mouth` must match `BUILTIN_MOUTHS` or `parts.customMouths`. |
-| `supportedPoses` | No | `string[]` | Non-empty, must include `"stand"`. A pose outside the 35 built-ins warns that runtime registration via `registerPose()` is required. |
+| `supportedPoses` | No | `string[]` | Non-empty, must include `"stand"`. A pose outside the 38 built-ins warns that runtime registration via `registerPose()` is required. |
+| `skills` | No | `SkillDef[]` | Optional author skill list. Each requires `id`, bilingual `name`/`line` (`{ en, 'zh-CN' }`), valid `element`, `power` (`[0, 1]`), `cooldownMs`, `pose` (in `supportedPoses`), `particle`, and `effects` (`1–3` primitives). |
+| `materialBias` | No | `Record<string, number>` | Optional multiplier map nudging `inferMaterial()` distributions toward specific materials. |
 
-### 35 Built-In Poses (`BUILTIN_POSES`)
+### 38 Built-In Poses (`BUILTIN_POSES`)
 
 - **Core & drag:** `stand`, `sit`, `sleep_enter`, `sleep`, `sleep_wake`, `drag`
 - **Physics & traversal:** `climb`, `climb_edge`, `climb_hold`, `climb_crest`, `jump`, `fall`, `land`, `toss`
 - **Ambient & character:** `peek`, `read`, `yawn_stretch`, `look_around`, `flutter`, `happy_hop`, `startle`, `wave`, `cover_eyes`
-- **Multi-stage loops:** `groom_enter`, `groom`, `groom_exit`, `eat_enter`, `eat`, `eat_exit`, `bounce_enter`, `bounce`, `bounce_exit`, `pounce_enter`, `pounce`, `pounce_exit`
+- **Multi-stage loops:** `groom_enter`, `groom`, `groom_exit`, `eat_enter`, `eat`, `eat_exit`, `bounce_enter`, `bounce`, `bounce_exit`, `pounce_enter`, `pounce`, `pounce_exit`, `cast_enter`, `cast`, `cast_exit`
 
 ### Minimal Valid Example
 

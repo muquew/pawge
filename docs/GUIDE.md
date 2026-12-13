@@ -49,6 +49,11 @@ await handle.ready;
 | `spawn` | No | `'bottom-right' \| 'bottom-left' \| 'bottom-center' \| 'left' \| 'center' \| { side?, x?, y?, facing? }` | `'bottom-right'` | Ground-line preset, or object: `side?: 'left' \| 'center' \| 'right'`, viewport offsets `x`/`y`, `facing?: -1 \| 1`. |
 | `container` | No | `HTMLElement \| null` | `document.body` | Host for `.pawge-pet-stage` (stage still uses fixed viewport coordinates unless overridden). |
 | `size` | No | `number` | CSS default (`116` desktop / `98` mobile) | Slot width/height in CSS px, applied when numeric and `> 20`. |
+| `skills` | No | `boolean` | `true` | Enable autonomous & interactive skill casting (`true` by default). |
+| `speech` | No | `boolean` | `true` | Show ~1.5s speech bubble when casting (`true` by default; disabled under reduced motion). |
+| `skillFrequency` | No | `'low' \| 'normal' \| 'high'` | `'normal'` | Autonomous casting frequency (`×0.5 / ×1 / ×2.5`; hourly caps 10 / 20 / 40). |
+| `skillEffects` | No | `'real' \| 'visual' \| 'off'` | `'real'` | `'real'` plays graded body+overlay effects, `'visual'` overlay only, `'off'` speech only. |
+| `onSkill` | No | `(payload: OnSkillPayload) => void \| null` | `null` | Fires after a cast hits (`{ skillId, element, targetMaterial, confidence, chained }`). |
 | `onStateChange` | No | `(snapshot: PawgeStateSnapshot) => void \| null` | `null` | Fires when walker mode, platform anchor, or brain state changes. |
 
 ## 3. Lifecycle Handles, State Snapshots & Events
@@ -63,6 +68,7 @@ await handle.ready;
 | `handle.slotEl` | `HTMLElement \| null` | Draggable `.pawge-pet-slot` element, once `ready`. |
 | `handle.destroyed` | `boolean` | `true` after `handle.destroy()`. |
 | `handle.getState()` | `() => WalkerSnapshot \| null` | Current `PageWalker` snapshot; `null` before `ready` / after `destroy()`. |
+| `handle.castSkill(id?, target?)` | `(skillId?: string, target?: Element \| string) => boolean` | Manually trigger a skill cast; bypasses startup delay & frequency quota while obeying privacy/modal guards. |
 | `handle.destroy()` | `() => void` | Stops the animation loop and DOM observers, removes stage DOM. Safe before `ready`. |
 
 Runtime helpers on `window.Pawge`: `getInstances(): PawgeHandle[]` (shallow copy of active handles) and `destroyAll(): void` (destroys every active instance).

@@ -10,6 +10,11 @@ export declare class PawgePetComponent implements OnInit, OnChanges, OnDestroy {
   spawn?: PawgeMountOptions['spawn'];
   container?: PawgeMountOptions['container'];
   size?: PawgeMountOptions['size'];
+  skills?: PawgeMountOptions['skills'];
+  speech?: PawgeMountOptions['speech'];
+  skillFrequency?: PawgeMountOptions['skillFrequency'];
+  skillEffects?: PawgeMountOptions['skillEffects'];
+  onSkill?: PawgeMountOptions['onSkill'];
   onStateChange?: PawgeMountOptions['onStateChange'];
 
   ngOnInit(): void;
@@ -27,6 +32,11 @@ export declare class PawgePetComponent implements OnInit, OnChanges, OnDestroy {
       spawn: { alias: 'spawn'; required: false };
       container: { alias: 'container'; required: false };
       size: { alias: 'size'; required: false };
+      skills: { alias: 'skills'; required: false };
+      speech: { alias: 'speech'; required: false };
+      skillFrequency: { alias: 'skillFrequency'; required: false };
+      skillEffects: { alias: 'skillEffects'; required: false };
+      onSkill: { alias: 'onSkill'; required: false };
       onStateChange: { alias: 'onStateChange'; required: false };
     },
     {},

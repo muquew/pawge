@@ -9,6 +9,7 @@
  */
 
 import { pawgeI18n } from '../../i18n/src/index.js';
+import { inferMaterial } from './materials.js';
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'LINK', 'META', 'BR', 'HR', 'OPTION']);
 const INPUT_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
@@ -182,6 +183,7 @@ export class PagePerception {
     this.minPlatformWidth = options.minPlatformWidth ?? 44;
     this.minHeadroomY = options.minHeadroomY ?? 36;
     this.maxPlatforms = options.maxPlatforms ?? 24;
+    this.materialBias = options.materialBias ?? null;
 
     this.platforms = [];
     this.restrictedZones = [];
@@ -687,6 +689,7 @@ export class PagePerception {
         tightDeltaY: c.docBox.tightDeltaY || 0,
         isFixed: Boolean(c.isFixed),
         isDark: c.isDark,
+        materialGuess: inferMaterial(c.el, { bias: this.materialBias, kind: c.kind }),
       };
       newWeak.set(c.el, plat);
       return plat;

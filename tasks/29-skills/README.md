@@ -149,7 +149,11 @@
   （brain 调用）。分工：29.1 把 materials.js 加到列表首位，
   29.2 把 reactions.js、effects.js 加到 perception.js 之后、
   walker.js 之前；`tools/lib/pawge-bundle.mjs` 在两者的领地内
-  （只许改 CORE_FILES 列表）。gzip 增量只在模块进打包后才
+  （含 `CORE_FILES` 列表及 `PawgeCore`/`PUBLIC_EXPORTS` 对外导出），
+  同时需同步 `packages/core/src/index.js` 与 `tools/build/core.mjs`
+  的模块转发；新模块须使用内联具名导出（`export function`/`export const`），
+  禁止末尾 `export { ... }`，以兼容 `stripModuleSyntax`。
+  gzip 增量只在模块进打包后才
   有意义（见第九节）；验收须证明 dist 含新模块。
 
 ## 五、反应作用方式（分级真实反应）

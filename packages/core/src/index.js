@@ -29,14 +29,8 @@ export function createPageWorld({
   decisionProvider = null,
   onStateChange = null,
   materialBias = null,
-  skills = true,
-  speech = true,
-  skillFrequency = 'normal',
-  skillEffects = 'real',
-  onSkill = null,
 }) {
-  const bias = materialBias ?? petPack?.materialBias ?? null;
-  const perception = new PagePerception({ root, materialBias: bias });
+  const perception = new PagePerception({ root, materialBias });
   let walker = null;
   let brain = null;
 
@@ -83,14 +77,8 @@ export function createPageWorld({
     perception,
     walker,
     pet,
-    petPack,
     autonomy: Boolean(autonomous),
     decisionProvider,
-    skills,
-    speech,
-    skillFrequency,
-    skillEffects,
-    onSkill,
     onStateChange() {
       notifyMerged();
     },
@@ -102,9 +90,6 @@ export function createPageWorld({
     walker,
     brain,
     overlay,
-    castSkill(skillId, target) {
-      return brain ? brain.castSkill(skillId, target) : false;
-    },
     destroy() {
       if (brain) brain.destroy();
       walker.destroy();

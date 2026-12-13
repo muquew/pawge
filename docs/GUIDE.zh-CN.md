@@ -49,11 +49,6 @@ await handle.ready;
 | `spawn` | 否 | `'bottom-right' \| 'bottom-left' \| 'bottom-center' \| 'left' \| 'center' \| { side?, x?, y?, facing? }` | `'bottom-right'` | 地面出生预设，或对象配置：`side?: 'left' \| 'center' \| 'right'`、视口偏移 `x`/`y`、朝向 `facing?: -1 \| 1`。 |
 | `container` | 否 | `HTMLElement \| null` | `document.body` | 舞台 `.pawge-pet-stage` 的宿主元素（舞台默认使用视口固定定位，除非另行覆盖）。 |
 | `size` | 否 | `number` | CSS 默认值（桌面 `116` / 窄屏 `98`） | 槽位宽高（CSS 像素），数值且 `> 20` 时生效。 |
-| `skills` | 否 | `boolean` | `true` | 是否开启自主与交互技能施放，默认开启。 |
-| `speech` | 否 | `boolean` | `true` | 施法瞬间是否展示约 1.5s 喊名气泡（reduced-motion 下关闭）。 |
-| `skillFrequency` | 否 | `'low' \| 'normal' \| 'high'` | `'normal'` | 自主施法频率（`×0.5 / ×1 / ×2.5`；每小时上限 10 / 20 / 40）。 |
-| `skillEffects` | 否 | `'real' \| 'visual' \| 'off'` | `'real'` | `'real'` 为本体+overlay 分级反应，`'visual'` 仅 overlay，`'off'` 仅喊名。 |
-| `onSkill` | 否 | `(payload: OnSkillPayload) => void \| null` | `null` | 技能命中回调（`{ skillId, element, targetMaterial, confidence, chained }`）。 |
 | `onStateChange` | 否 | `(snapshot: PawgeStateSnapshot) => void \| null` | `null` | 行走模式、停留平台或大脑状态变化时触发。 |
 
 ## 3. 生命周期句柄、状态快照与事件
@@ -68,7 +63,6 @@ await handle.ready;
 | `handle.slotEl` | `HTMLElement \| null` | `ready` 后可拖拽的 `.pawge-pet-slot` 节点。 |
 | `handle.destroyed` | `boolean` | 调用过 `handle.destroy()` 后为 `true`。 |
 | `handle.getState()` | `() => WalkerSnapshot \| null` | 当前 `PageWalker` 快照；未就绪或已销毁时为 `null`。 |
-| `handle.castSkill(id?, target?)` | `(skillId?: string, target?: Element \| string) => boolean` | 手动触发一次施法（不受 45 秒冷启动与频率上限约束，但仍严格服从隐私/弹窗保护）。 |
 | `handle.destroy()` | `() => void` | 停止动画循环与 DOM 监听，移除舞台节点；在 `ready` 前调用亦安全。 |
 
 `window.Pawge` 全局方法：`getInstances(): PawgeHandle[]`（当前活跃句柄的浅拷贝）与 `destroyAll(): void`（销毁全部活跃实例）。

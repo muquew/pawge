@@ -16,8 +16,6 @@ export const PUPPET_FILES = [
 export const CORE_FILES = [
   'packages/core/src/materials.js',
   'packages/core/src/perception.js',
-  'packages/core/src/reactions.js',
-  'packages/core/src/effects.js',
   'packages/core/src/walker.js',
   'packages/core/src/brain.js',
   'packages/core/src/overlay.js',
@@ -43,13 +41,6 @@ export const PUBLIC_EXPORTS = [
   'inferMaterial',
   'registerMaterial',
   'registerSignal',
-  'resolveReaction',
-  'normalizeEffectList',
-  'getEffectLayer',
-  'ELEMENT_THEMES',
-  'EFFECT_LAYER_MAP',
-  'project',
-  'applyEffects',
   'PageWalker',
   'BehaviourBrain',
   'PerceptionOverlay',
@@ -119,13 +110,6 @@ ${readChunks(rootDir, CORE_FILES)}
       inferMaterial,
       registerMaterial,
       registerSignal,
-      resolveReaction,
-      normalizeEffectList,
-      getEffectLayer,
-      ELEMENT_THEMES,
-      EFFECT_LAYER_MAP,
-      project,
-      applyEffects,
       PagePerception,
       scanPage,
       PageWalker,
@@ -137,7 +121,7 @@ ${readChunks(rootDir, CORE_FILES)}
 
   const Pawge = (function () {
     const { createPetPuppet, PetPuppetEngine, SvgPuppetRenderer, SpringValue, PhysicsChain } = PetPuppet;
-    const { inferMaterial, registerMaterial, registerSignal, resolveReaction, normalizeEffectList, getEffectLayer, ELEMENT_THEMES, EFFECT_LAYER_MAP, project, applyEffects, createPageWorld, PagePerception, scanPage, PageWalker, BehaviourBrain, PerceptionOverlay } = PawgeCore;
+    const { inferMaterial, registerMaterial, registerSignal, createPageWorld, PagePerception, scanPage, PageWalker, BehaviourBrain, PerceptionOverlay } = PawgeCore;
 ${readChunks(rootDir, CDN_FILES)}
     return {
 ${exportLines}

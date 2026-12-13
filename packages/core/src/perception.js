@@ -993,11 +993,6 @@ export class PagePerception {
         for (const m of mutations) {
           const target = m.target && m.target.nodeType === 1 ? m.target : null;
           if (target && target.closest('[data-pawge-ignore]')) continue;
-          if (m.type === 'attributes' && m.attributeName === 'style' && target && target.hasAttribute('data-pawge-fx-active')) continue;
-          if (m.type === 'childList') {
-            const nodes = [...m.addedNodes, ...m.removedNodes];
-            if (nodes.length && nodes.every((n) => n.nodeType !== 1 || n.hasAttribute?.('data-pawge-ignore') || n.closest?.('[data-pawge-ignore]'))) continue;
-          }
           this.scheduleScan();
           break;
         }

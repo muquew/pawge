@@ -9,8 +9,6 @@ import { pawgeI18n } from '../../i18n/src/index.js';
 
 export { PagePerception, scanPage } from './perception.js';
 export { inferMaterial, registerMaterial, registerSignal } from './materials.js';
-export { resolveReaction, normalizeEffectList, getEffectLayer, ELEMENT_THEMES, EFFECT_LAYER_MAP } from './reactions.js';
-export { project, applyEffects } from './effects.js';
 export { PageWalker } from './walker.js';
 export { BehaviourBrain } from './brain.js';
 export { PerceptionOverlay } from './overlay.js';

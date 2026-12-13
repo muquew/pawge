@@ -178,7 +178,6 @@
     renderPoseControls();
     renderExprControls();
     renderSceneButtons();
-    if (typeof renderSkillStudio === 'function') renderSkillStudio();
     resetAll();
   }
 
@@ -257,13 +256,11 @@
   });
 
   /* ==================== Tab 切换 ==================== */
-  const skillTargetCard = document.getElementById('skillTargetCard');
   document.querySelectorAll('#tabNav .tab-btn').forEach((btn) => {
     btn.onclick = () => {
       const target = btn.dataset.tab;
       document.querySelectorAll('#tabNav .tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
       document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === target));
-      if (skillTargetCard) skillTargetCard.hidden = target !== 'skills';
     };
   });
 
@@ -378,7 +375,6 @@
     'eat_enter', 'eat_exit',
     'bounce_enter', 'bounce_exit',
     'pounce_enter', 'pounce_exit',
-    'cast_enter', 'cast_exit',
     'fall', 'land',
   ]);
 
@@ -409,7 +405,7 @@
     syncAllButtons();
   }
 
-  const ALIVE_PREVIEW_POSES = new Set(['groom', 'eat', 'bounce', 'pounce', 'cast']);
+  const ALIVE_PREVIEW_POSES = new Set(['groom', 'eat', 'bounce', 'pounce']);
   let activePreviewTask = null;
   let pounceTransfer = null;
 
@@ -437,10 +433,6 @@
     } else if (poseKey === 'pounce') {
       startExpr = pickExpr('surprised');
       exitExpr = pickExpr('happy');
-    } else if (poseKey === 'cast') {
-      startExpr = pickExpr('happy', 'smug');
-      exitAfter = 0.65;
-      exitExpr = pickExpr('content', 'happy');
     }
 
     posY = 0;
@@ -1004,13 +996,6 @@
     fallVy = 0;
     stopWalkChaos(false);
     companionChk.checked = false;
-    if (typeof activeSkillHandles !== 'undefined') {
-      while (activeSkillHandles.length) {
-        try { activeSkillHandles.pop().cancel(); } catch (_) {}
-      }
-    }
-    const sb = document.getElementById('studioSpeechBubble');
-    if (sb) sb.classList.remove('show');
     posX = 0;
     posY = 0;
     updateSlotPos();
@@ -1078,7 +1063,6 @@
         (k === 'eat' && curPose.startsWith('eat')) ||
         (k === 'bounce' && curPose.startsWith('bounce')) ||
         (k === 'pounce' && curPose.startsWith('pounce')) ||
-        (k === 'cast' && curPose.startsWith('cast')) ||
         k === curPose;
       el.classList.toggle('active', isActive);
     });
@@ -1128,7 +1112,7 @@
       if (companionTimer <= 0) {
         const supported = new Set(pet.getRegisteredPoses().map((p) => p.name));
         const pool = ['walk', 'sit', 'sleep'];
-        ['read', 'wave', 'look_around', 'yawn_stretch', 'groom', 'eat', 'bounce', 'pounce', 'cast'].forEach((k) => {
+        ['read', 'wave', 'look_around', 'yawn_stretch', 'groom', 'eat', 'bounce', 'pounce'].forEach((k) => {
           if (supported.has(k)) pool.push(k);
         });
         const pick = pool[Math.floor(Math.random() * pool.length)];
@@ -1260,7 +1244,6 @@
       renderPoseControls();
       renderExprControls();
       renderSceneButtons();
-      if (typeof renderSkillStudio === 'function') renderSkillStudio();
       pauseBtn.textContent = t(pet.paused ? 'studio.resume' : 'studio.pause');
       if (walkChaosBtn) walkChaosBtn.textContent = t(walkChaosTimer ? 'studio.face.walkChaosStop' : 'studio.face.walkChaos');
       if (turnAutoChk.checked) document.getElementById('turnVal').textContent = t('studio.autoVal');
@@ -1268,289 +1251,6 @@
       syncAllButtons();
     });
   }
-
-  /* ==================== 5. 技能调试与材质推断 ==================== */
-  const STUDIO_FALLBACK_SKILLS = [
-    { id: 'generic_tap', element: 'physical', power: 0.65, pose: 'wave', name: { en: 'Light Tap', 'zh-CN': '轻拍一下' }, line: { en: 'boop!', 'zh-CN': '啪嗒！' }, particle: { color: '#fcd34d' }, effects: [{ kind: 'shake', power: 0.65, durationMs: 420 }] },
-    { id: 'generic_sparks', element: 'electric', power: 0.72, pose: 'cast', name: { en: 'Mini Sparks', 'zh-CN': '小火花' }, line: { en: 'zap!', 'zh-CN': '噼啪！' }, particle: { color: '#facc15' }, effects: [{ kind: 'spark', power: 0.72, durationMs: 520 }] },
-    { id: 'generic_breeze', element: 'wind', power: 0.65, pose: 'cast', name: { en: 'Soft Breeze', 'zh-CN': '呼呼吹风' }, line: { en: 'whoosh~', 'zh-CN': '呼呼~' }, particle: { color: '#a7f3d0' }, effects: [{ kind: 'flutter', power: 0.65, durationMs: 560 }] },
-  ];
-  const STUDIO_MATERIALS = ['paper', 'wood', 'stone', 'metal', 'glass', 'water', 'ice', 'plant', 'cloth', 'plastic', 'rubber', 'data', 'light', 'shadow'];
-  const MATERIAL_SWATCHES = {
-    paper: 'linear-gradient(155deg,#fffef8 0%,#f5edd9 100%);color:#38322f;border-color:#d8cdb8',
-    wood: 'linear-gradient(155deg,#c9945a 0%,#9e6a38 100%);color:#fff8ee;border-color:#7d4e24',
-    stone: 'linear-gradient(155deg,#d6d3d1 0%,#a8a29e 100%);color:#1c1917;border-color:#78716c',
-    metal: 'linear-gradient(155deg,#e2e8f0 0%,#94a3b8 100%);color:#0f172a;border-color:#64748b',
-    glass: 'linear-gradient(155deg,rgba(224,242,254,.82),rgba(186,230,253,.55));color:#0c4a6e;border-color:#7dd3fc',
-    water: 'linear-gradient(155deg,#e0f2fe 0%,#38bdf8 100%);color:#082f49;border-color:#0284c7',
-    ice: 'linear-gradient(155deg,#ecfeff 0%,#a5f3fc 100%);color:#164e63;border-color:#22d3ee',
-    plant: 'linear-gradient(155deg,#dcfce7 0%,#86efac 100%);color:#14532d;border-color:#22c55e',
-    cloth: 'linear-gradient(155deg,#fce7f3 0%,#fbcfe8 100%);color:#831843;border-color:#f472b6',
-    plastic: 'linear-gradient(155deg,#f8fafc 0%,#e2e8f0 100%);color:#1e293b;border-color:#cbd5e1',
-    rubber: 'linear-gradient(155deg,#334155 0%,#1e293b 100%);color:#f8fafc;border-color:#475569',
-    data: 'linear-gradient(155deg,#0f172a 0%,#1e1b4b 100%);color:#a5f3fc;border-color:#38bdf8',
-    light: 'linear-gradient(155deg,#fef9c3 0%,#fde047 100%);color:#713f12;border-color:#eab308',
-    shadow: 'linear-gradient(155deg,#27272a 0%,#09090b 100%);color:#e4e4e7;border-color:#52525b',
-  };
-  const SAMPLE_DOM_SPECS = [
-    {
-      id: 'paper',
-      labelKey: 'studio.skills.samplePaper',
-      make: () => {
-        const d = document.createElement('div');
-        d.className = 'sample-dom-card card';
-        d.style.cssText = 'background:#fbf7ee;color:#3d352e;border:1px solid #dfd3bd;box-shadow:0 2px 6px rgba(0,0,0,.06)';
-        d.textContent = 'Reading Note · Paper Card';
-        return d;
-      },
-    },
-    {
-      id: 'code',
-      labelKey: 'studio.skills.sampleCode',
-      make: () => {
-        const p = document.createElement('pre');
-        p.className = 'sample-dom-card';
-        p.style.cssText = 'margin:0;background:#0d1117;color:#c9d1d9;border:1px solid #30363d;font-family:monospace';
-        p.innerHTML = '<code>const fx = castSkill("paper_whirl");</code>';
-        return p;
-      },
-    },
-    {
-      id: 'glass',
-      labelKey: 'studio.skills.sampleGlass',
-      make: () => {
-        const d = document.createElement('div');
-        d.className = 'sample-dom-card';
-        d.style.cssText = 'background:rgba(224,242,254,0.58);backdrop-filter:blur(10px);color:#0f172a;border:1px solid rgba(255,255,255,0.75)';
-        d.textContent = 'Frosted Overlay · Glass';
-        return d;
-      },
-    },
-    {
-      id: 'wood',
-      labelKey: 'studio.skills.sampleWood',
-      make: () => {
-        const d = document.createElement('div');
-        d.className = 'sample-dom-card';
-        d.style.cssText = 'background:#b67e46;color:#fff7eb;border:2px solid #8a5625;border-radius:6px';
-        d.textContent = 'Craft Desk · Warm Wood';
-        return d;
-      },
-    },
-    {
-      id: 'button',
-      labelKey: 'studio.skills.sampleButton',
-      make: () => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'sample-dom-card btn';
-        b.style.cssText = 'text-align:left;background:#3b82f6;color:#fff;border-radius:999px;border:1px solid #2563eb';
-        b.textContent = 'Interactive CTA <button>';
-        return b;
-      },
-    },
-  ];
-
-  let selectedSkillId = null;
-  let selectedMaterial = 'paper';
-  let selectedSampleId = 'paper';
-  let studioSpeechTimer = null;
-  const activeSkillHandles = [];
-
-  function getLangTag() {
-    return (i18n?.isZh?.() || String(document.documentElement.lang || '').startsWith('zh')) ? 'zh-CN' : 'en';
-  }
-
-  function getActiveSkillPool() {
-    const hasPackSkills = Array.isArray(currentPack?.skills) && currentPack.skills.length > 0;
-    return {
-      isFallback: !hasPackSkills,
-      pool: hasPackSkills ? currentPack.skills : STUDIO_FALLBACK_SKILLS,
-    };
-  }
-
-  function getSelectedSkill() {
-    const { pool } = getActiveSkillPool();
-    return pool.find((s) => s.id === selectedSkillId) || pool[0];
-  }
-
-  function showStudioBubble(text) {
-    const el = document.getElementById('studioSpeechBubble');
-    if (!el || !text) return;
-    if (studioSpeechTimer) clearTimeout(studioSpeechTimer);
-    const slotRect = petSlot.getBoundingClientRect();
-    const arenaRect = arena.getBoundingClientRect();
-    el.style.left = `${Math.round(slotRect.left - arenaRect.left + slotRect.width * 0.5)}px`;
-    el.style.top = `${Math.max(24, Math.round(slotRect.top - arenaRect.top + 8))}px`;
-    el.textContent = text;
-    el.classList.add('show');
-    studioSpeechTimer = setTimeout(() => el.classList.remove('show'), 1500);
-  }
-
-  function syncTargetCardVisual(confidence = 0.85) {
-    if (!skillTargetCard) return;
-    const sw = MATERIAL_SWATCHES[selectedMaterial] || MATERIAL_SWATCHES.paper;
-    skillTargetCard.setAttribute('style', `background:${sw}`);
-    document.getElementById('skillTargetTitle').textContent = t(`studio.material.${selectedMaterial}`);
-    document.getElementById('skillTargetMeta').textContent = `${t('studio.skills.confidence')}: ${Math.round(confidence * 100)}%`;
-  }
-
-  function updateReactionPreview() {
-    const core = window.PawgeCore;
-    const box = document.getElementById('skillReactionOut');
-    const skill = getSelectedSkill();
-    if (!core || !box || !skill) return;
-
-    const lang = getLangTag();
-    const skName = skill.name?.[lang] || skill.name?.en || skill.id;
-    const line = skill.line?.[lang] || skill.line?.en || skName;
-    document.getElementById('skillElemBadge').textContent = t(`studio.element.${skill.element}`);
-    document.getElementById('skillLinePreview').textContent = `"${line}"`;
-    document.getElementById('skillEffectsPreview').textContent = (skill.effects || []).map((e) => `${e.kind}(${Math.round((e.power ?? skill.power ?? 0.8) * 100)}%)`).join(', ') || '-';
-
-    const res = core.resolveReaction(skill.element, { material: selectedMaterial, confidence: 0.9, props: {} }, { power: skill.power ?? 0.8, confidence: 0.9, depth: 0 });
-    const effList = [...core.normalizeEffectList(skill.effects, skill.power ?? 0.8), ...res.effects];
-    const effSummary = effList.map((e) => `${e.kind}[${core.getEffectLayer(e.kind)}]`).join(' · ');
-    const chainLabel = res.chain ? `${t(`studio.element.${res.chain.element}`)} (<= 320px)` : t('studio.skills.noChain');
-    box.innerHTML =
-      `<div><strong>${t('studio.skills.reactionLayer')}:</strong> ${effSummary || '-'}</div>` +
-      `<div><strong>${t('studio.skills.reactionChain')}:</strong> ${chainLabel}</div>`;
-    syncTargetCardVisual(0.9);
-  }
-
-  function renderSampleInfer(syncMaterial = false) {
-    const core = window.PawgeCore;
-    const chips = document.getElementById('sampleElementChips');
-    const stage = document.getElementById('sampleHostStage');
-    const readout = document.getElementById('inferReadout');
-    if (!core || !chips || !stage || !readout) return;
-
-    chips.innerHTML = '';
-    SAMPLE_DOM_SPECS.forEach((sp) => {
-      const btn = document.createElement('button');
-      btn.className = `chip${sp.id === selectedSampleId ? ' active' : ''}`;
-      btn.textContent = t(sp.labelKey);
-      btn.onclick = () => {
-        selectedSampleId = sp.id;
-        renderSampleInfer(true);
-      };
-      chips.appendChild(btn);
-    });
-
-    const spec = SAMPLE_DOM_SPECS.find((s) => s.id === selectedSampleId) || SAMPLE_DOM_SPECS[0];
-    stage.innerHTML = '';
-    const sampleEl = spec.make();
-    stage.appendChild(sampleEl);
-    const guess = core.inferMaterial(sampleEl, { bias: currentPack?.materialBias });
-    if (syncMaterial) {
-      selectedMaterial = guess.material;
-      const sel = document.getElementById('skillMaterialSelect');
-      if (sel) sel.value = selectedMaterial;
-      updateReactionPreview();
-    }
-    const topProps = Object.entries(guess.props || {})
-      .filter(([, v]) => v >= 0.45)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4)
-      .map(([k, v]) => `${k}:${v.toFixed(2)}`)
-      .join(' · ') || 'neutral';
-    readout.innerHTML =
-      `<div><strong>${t('studio.skills.inferred')}:</strong> ${t(`studio.material.${guess.material}`)} · <strong>${t('studio.skills.confidence')}:</strong> ${Math.round(guess.confidence * 100)}%</div>` +
-      `<div><strong>${t('studio.skills.props')}:</strong> ${topProps}</div>`;
-  }
-
-  function renderSkillStudio() {
-    const core = window.PawgeCore;
-    const grid = document.getElementById('skillListGrid');
-    const note = document.getElementById('skillFallbackNote');
-    const matSel = document.getElementById('skillMaterialSelect');
-    if (!core || !grid || !matSel) return;
-
-    const { isFallback, pool } = getActiveSkillPool();
-    if (note) note.hidden = !isFallback;
-    if (!pool.some((s) => s.id === selectedSkillId)) selectedSkillId = pool[0]?.id || null;
-
-    const lang = getLangTag();
-    grid.innerHTML = '';
-    pool.forEach((sk) => {
-      const btn = document.createElement('button');
-      btn.className = `ctrl-btn${sk.id === selectedSkillId ? ' active' : ''}`;
-      btn.dataset.skillBtn = sk.id;
-      btn.textContent = sk.name?.[lang] || sk.name?.en || sk.id;
-      btn.onclick = () => {
-        selectedSkillId = sk.id;
-        grid.querySelectorAll('.ctrl-btn').forEach((b) => b.classList.toggle('active', b.dataset.skillBtn === sk.id));
-        updateReactionPreview();
-      };
-      grid.appendChild(btn);
-    });
-
-    matSel.innerHTML = '';
-    STUDIO_MATERIALS.forEach((m) => {
-      const opt = document.createElement('option');
-      opt.value = m;
-      opt.textContent = t(`studio.material.${m}`);
-      matSel.appendChild(opt);
-    });
-    matSel.value = selectedMaterial;
-    matSel.onchange = () => {
-      selectedMaterial = matSel.value;
-      updateReactionPreview();
-    };
-
-    updateReactionPreview();
-    renderSampleInfer(false);
-  }
-
-  function applyStudioHit(skill, fromPt = null) {
-    const core = window.PawgeCore;
-    if (!core || !skill || !skillTargetCard) return;
-    skillTargetCard.hidden = false;
-    const guess = { material: selectedMaterial, confidence: 0.9, props: {} };
-    const authorEffs = core.normalizeEffectList(skill.effects, skill.power ?? 0.8);
-    const res = core.resolveReaction(skill.element, guess, { power: skill.power ?? 0.8, confidence: 0.9, target: skillTargetCard, depth: 0 });
-    while (activeSkillHandles.length > 4) {
-      try { activeSkillHandles.shift().cancel(); } catch (_) {}
-    }
-    activeSkillHandles.push(core.applyEffects(skillTargetCard, [...authorEffs, ...res.effects], { skillEffects: 'real', petPt: fromPt }));
-    return { effs: [...authorEffs, ...res.effects], res };
-  }
-
-  document.getElementById('castSkillBtn').onclick = () => {
-    const core = window.PawgeCore;
-    const skill = getSelectedSkill();
-    if (!core || !skill || !skillTargetCard) return;
-    skillTargetCard.hidden = false;
-    const tr = skillTargetCard.getBoundingClientRect();
-    const sr = petSlot.getBoundingClientRect();
-    setFacingUI(tr.left + tr.width * 0.5 >= sr.left + sr.width * 0.5 ? 1 : -1);
-    const lang = getLangTag();
-    const skName = skill.name?.[lang] || skill.name?.en || skill.id;
-    const line = skill.line?.[lang] || skill.line?.en || skName;
-    showStudioBubble(line);
-    const supportedSet = new Set(pet.getRegisteredPoses().map((p) => p.name));
-    if (skill.pose === 'cast' && supportedSet.has('cast')) triggerPoseAction('cast');
-    else if (supportedSet.has(skill.pose)) triggerPoseAction(skill.pose);
-
-    const fromPt = { x: sr.left + sr.width * (pet.inputs.facing > 0 ? 0.65 : 0.35), y: sr.top + sr.height * 0.48 };
-    const particle = skill.particle || core.ELEMENT_THEMES[skill.element] || { color: '#fde047' };
-    setTimeout(() => {
-      core.project(fromPt, skillTargetCard, particle, {
-        onArrive: () => {
-          applyStudioHit(skill, fromPt);
-          appendLog('Scene', 'castSkill', t('studio.log.skillCast', { name: skName, mat: selectedMaterial, conf: 90 }));
-        },
-      });
-    }, 260);
-  };
-
-  document.getElementById('previewReactBtn').onclick = () => {
-    const skill = getSelectedSkill();
-    const hit = applyStudioHit(skill, null);
-    if (!hit) return;
-    const kinds = hit.effs.map((e) => e.kind).join(', ');
-    appendLog('Scene', 'reactionPreview', t('studio.log.skillPreview', { elem: skill.element, mat: selectedMaterial, kinds }));
-  };
 
   populatePackSelect();
   applyPack(initialPack);

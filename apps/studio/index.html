@@ -70,12 +70,6 @@
       <div class="stage-prop-wall" id="stagePropWall" data-i18n-title="studio.propWallTitle">
         <span class="prop-badge" data-i18n="studio.propWallBadge"></span>
       </div>
-      <div class="studio-skill-target" id="skillTargetCard" hidden>
-        <span class="prop-badge" data-i18n="studio.targetCard.badge"></span>
-        <div class="skill-target-title" id="skillTargetTitle">paper</div>
-        <div class="skill-target-meta" id="skillTargetMeta">conf 80%</div>
-      </div>
-      <div class="studio-speech-bubble" id="studioSpeechBubble"></div>
       <div class="pet-stage-slot" id="petSlot" data-i18n-title="studio.slotTitle">
         <div class="center-plumb" id="centerPlumb"></div>
         <div class="pet-actor" id="petActor"></div>
@@ -114,7 +108,6 @@
       <button class="tab-btn active" data-tab="body" data-i18n="studio.tab.body"></button>
       <button class="tab-btn" data-tab="face" data-i18n="studio.tab.face"></button>
       <button class="tab-btn" data-tab="physics" data-i18n="studio.tab.physics"></button>
-      <button class="tab-btn" data-tab="skills" data-i18n="studio.tab.skills"></button>
       <button class="tab-btn" data-tab="inspect" data-i18n="studio.tab.inspect"></button>
     </nav>
 
@@ -302,41 +295,6 @@
           </div>
         </div>
       </section>
-
-      <section class="tab-pane" data-pane="skills">
-        <div class="group-box">
-          <div class="group-head">
-            <span data-i18n="studio.skills.listTitle"></span>
-            <span class="skill-elem-pill" id="skillElemBadge">wind</span>
-          </div>
-          <div class="skill-note" id="skillFallbackNote" hidden data-i18n="studio.skills.fallbackNote"></div>
-          <div class="btn-grid cols-2" id="skillListGrid"></div>
-          <div class="skill-detail-card" id="skillDetailCard">
-            <div class="skill-detail-line"><strong data-i18n="studio.skills.speechTag"></strong>: <span id="skillLinePreview">-</span></div>
-            <div class="skill-detail-line"><strong data-i18n="studio.skills.effectsLabel"></strong>: <span id="skillEffectsPreview">-</span></div>
-          </div>
-          <div class="btn-grid cols-2">
-            <button class="ctrl-btn accent-btn" id="castSkillBtn" data-i18n="studio.skills.castBtn"></button>
-            <button class="ctrl-btn secondary" id="previewReactBtn" data-i18n="studio.skills.reactBtn"></button>
-          </div>
-        </div>
-
-        <div class="group-box">
-          <div class="group-head"><span data-i18n="studio.skills.matSelectTitle"></span></div>
-          <div class="slider-row">
-            <span data-i18n="studio.skills.materialLabel"></span>
-            <select class="pack-select" id="skillMaterialSelect" style="flex:1;"></select>
-          </div>
-          <div class="reaction-preview-box" id="skillReactionOut"></div>
-        </div>
-
-        <div class="group-box">
-          <div class="group-head"><span data-i18n="studio.skills.inferTitle"></span></div>
-          <div class="registry-chips" id="sampleElementChips"></div>
-          <div class="sample-host-stage" id="sampleHostStage"></div>
-          <div class="reaction-preview-box" id="inferReadout"></div>
-        </div>
-      </section>
     </div>
 
     <div class="log-dock">
@@ -350,7 +308,6 @@
 
   <script src="../../dist/i18n/studio.js"></script>
   <script src="../../dist/pet-engine.js"></script>
-  <script src="../../dist/pawge-core.js"></script>
   <script src="../../dist/packs/manifest.js"></script>
   <script src="./studio.js"></script>
 </body>

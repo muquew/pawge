@@ -5,7 +5,8 @@
 
 ## 产品本体
 
-- [ ] 包体积优化（任务 30 已排队，当前 gzip ~81KB → 目标 ≤50KB）
+- [ ] 技能系统（任务 29）：任务书已就绪（29.1–29.4 嵌套、三层边界定版），未开工
+- [ ] 包体积优化（任务 30 已排队，gzip 66KB → 目标 ≤50KB）
 - [ ] 第二只宠物：验证外观解耦与 petpack 流程通用性（暂缓）
 - [ ] AI 大脑插件（接口已定义，见 docs/BRAIN_PLUGIN_SPEC.md；暂缓）
 - [ ] 创作侧 AI 生成插件：工坊内置生成 + BYO-AI 规格（插件形态）
@@ -31,8 +32,7 @@
 ## 已完成
 
 - [x] 核心引擎：感知 + 物理 + 行为大脑（昼夜节律、隐私礼仪、可见让位）
-- [x] 技能系统（任务 29）：14 材质推断 + 10×14 反应矩阵 + 五阶段施法与 Studio 面板 + 双语指南
-- [x] 书签纸灵宠物（38 动作含三段 `cast`、11 表情、6 技能）；petpack formatVersion=1
+- [x] 书签纸灵宠物（31 动作、11 表情）；petpack formatVersion=1
 - [x] 五个 npm 包发布（@pawge/pawge + react/vue/svelte/angular），
   现 0.1.7；WordPress zip 挂 GitHub Release（不上 wordpress.org）
 - [x] 演示站 + Studio 上线 GitHub Pages

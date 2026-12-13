@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.7 — 2026-12-13
 
 - Relicensed from FSL-1.1-ALv2 to Apache-2.0. Earlier releases remain
   under FSL-1.1-ALv2 (each converting to Apache-2.0 two years after

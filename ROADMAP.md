@@ -1,7 +1,7 @@
 # Pawge 路线图
 
 做完一项打一个勾。顺序与取舍由 li 决定；细节设计先商量再写。
-当前版本 **0.1.6**（2026-12-12）。
+当前版本 **0.1.7**（2026-12-13）。
 
 ## 产品本体
 
@@ -34,7 +34,7 @@
 - [x] 核心引擎：感知 + 物理 + 行为大脑（昼夜节律、隐私礼仪、可见让位）
 - [x] 书签纸灵宠物（31 动作、11 表情）；petpack formatVersion=1
 - [x] 五个 npm 包发布（@pawge/pawge + react/vue/svelte/angular），
-  现 0.1.6；WordPress zip 挂 GitHub Release（不上 wordpress.org）
+  现 0.1.7；WordPress zip 挂 GitHub Release（不上 wordpress.org）
 - [x] 演示站 + Studio 上线 GitHub Pages
 - [x] CI 五组检查（含类型检查）；Release 全自动（Trusted Publishing）
 - [x] 并行任务协议

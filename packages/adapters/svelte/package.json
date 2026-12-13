@@ -1,6 +1,6 @@
 {
   "name": "@pawge/svelte",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Official Svelte adapter for Pawge — mounts Pawge.mount(options) cleanly with SSR safety.",
   "license": "Apache-2.0",
   "type": "module",
@@ -31,7 +31,7 @@
     "README.md"
   ],
   "peerDependencies": {
-    "@pawge/pawge": "^0.1.6",
+    "@pawge/pawge": "^0.1.7",
     "svelte": ">=4.0.0"
   },
   "keywords": [

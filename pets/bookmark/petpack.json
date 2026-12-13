@@ -509,9 +509,110 @@
     "pounce_enter",
     "pounce",
     "pounce_exit",
+    "cast_enter",
+    "cast",
+    "cast_exit",
     "climb_edge",
     "climb_hold",
     "climb_crest",
     "cover_eyes"
+  ],
+  "skills": [
+    {
+      "id": "paper_whirl",
+      "name": { "zh-CN": "纸屑旋风", "en": "Confetti Whirl" },
+      "element": "wind",
+      "power": 0.82,
+      "cooldownMs": 22000,
+      "pose": "cast",
+      "weight": 1.2,
+      "line": { "zh-CN": "卷起小旋风！", "en": "Swirl away!" },
+      "particle": { "color": "#94f3b8", "shape": "leaf", "count": 10 },
+      "effects": [
+        { "kind": "burst", "power": 0.85, "durationMs": 760 },
+        { "kind": "shake", "power": 0.72, "durationMs": 540 }
+      ],
+      "targetPreference": { "materials": ["paper", "cloth", "plant"], "platformKinds": ["card", "quote"] }
+    },
+    {
+      "id": "ink_lantern",
+      "name": { "zh-CN": "墨迹点亮", "en": "Ink Lantern" },
+      "element": "light",
+      "power": 0.8,
+      "cooldownMs": 20000,
+      "pose": "cast",
+      "weight": 1.1,
+      "line": { "zh-CN": "给你一点微光。", "en": "A warm glow for you." },
+      "particle": { "color": "#fde047", "shape": "star", "count": 10 },
+      "effects": [
+        { "kind": "glow", "power": 0.85, "durationMs": 880 },
+        { "kind": "sparkle", "power": 0.9, "durationMs": 920 }
+      ],
+      "targetPreference": { "materials": ["shadow", "glass", "paper"], "platformKinds": ["heading", "card"] }
+    },
+    {
+      "id": "ribbon_sweep",
+      "name": { "zh-CN": "丝带拂尘", "en": "Ribbon Sweep" },
+      "element": "wind",
+      "power": 0.74,
+      "cooldownMs": 18000,
+      "pose": "cast",
+      "weight": 1,
+      "line": { "zh-CN": "拂去灰尘~", "en": "Sweep it clean!" },
+      "particle": { "color": "#fda4af", "shape": "leaf", "count": 8 },
+      "effects": [
+        { "kind": "sparkle", "power": 0.75, "durationMs": 760 },
+        { "kind": "ripple", "power": 0.68, "durationMs": 720 }
+      ],
+      "targetPreference": { "materials": ["paper", "glass", "cloth"], "platformKinds": ["heading", "button"] }
+    },
+    {
+      "id": "origami_dart",
+      "name": { "zh-CN": "折纸飞镖", "en": "Origami Dart" },
+      "element": "shadow",
+      "power": 0.84,
+      "cooldownMs": 24000,
+      "pose": "cast",
+      "weight": 0.95,
+      "line": { "zh-CN": "折影一掷！", "en": "Origami dart!" },
+      "particle": { "color": "#818cf8", "shape": "wisp", "count": 9 },
+      "effects": [
+        { "kind": "shadow-stretch", "power": 0.82, "durationMs": 820 },
+        { "kind": "burst", "power": 0.68, "durationMs": 620 }
+      ],
+      "targetPreference": { "materials": ["shadow", "light", "stone"], "platformKinds": ["card", "image"] }
+    },
+    {
+      "id": "clip_magnet",
+      "name": { "zh-CN": "回形针磁吸", "en": "Clip Magnet" },
+      "element": "gravity",
+      "power": 0.82,
+      "cooldownMs": 24000,
+      "pose": "cast",
+      "weight": 0.95,
+      "line": { "zh-CN": "吸过来一点！", "en": "Pull closer!" },
+      "particle": { "color": "#a78bfa", "shape": "orb", "count": 9 },
+      "effects": [
+        { "kind": "attract", "power": 0.85, "durationMs": 800 },
+        { "kind": "ripple", "power": 0.72, "durationMs": 740 }
+      ],
+      "targetPreference": { "materials": ["metal", "data", "plastic"], "platformKinds": ["button", "code"] }
+    },
+    {
+      "id": "page_surge",
+      "name": { "zh-CN": "书页翻涌", "en": "Page Surge" },
+      "element": "data",
+      "power": 0.85,
+      "cooldownMs": 24000,
+      "pose": "cast",
+      "weight": 1.15,
+      "line": { "zh-CN": "整页翻涌起来！", "en": "Pages surging!" },
+      "particle": { "color": "#34d399", "shape": "bit", "count": 10 },
+      "effects": [
+        { "kind": "pixelate", "power": 0.8, "durationMs": 820 },
+        { "kind": "sparkle", "power": 0.82, "durationMs": 800 }
+      ],
+      "targetPreference": { "materials": ["data", "paper", "light"], "platformKinds": ["code", "table", "card"] }
+    }
   ]
 }

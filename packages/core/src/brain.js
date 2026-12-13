@@ -57,6 +57,51 @@ function isFormOrZoneTarget(el) {
 }
 
 import { pawgeI18n } from '../../i18n/src/index.js';
+import { inferMaterial } from './materials.js';
+import { resolveReaction, normalizeEffectList, ELEMENT_THEMES } from './reactions.js';
+import { project, applyEffects } from './effects.js';
+
+const GENERIC_SKILLS = [
+  {
+    id: 'generic_tap',
+    name: { 'zh-CN': '轻敲', en: 'Gentle Tap' },
+    element: 'sound',
+    power: 0.65,
+    cooldownMs: 18000,
+    pose: 'cast',
+    weight: 1,
+    line: { 'zh-CN': '笃、笃。', en: 'Tap, tap.' },
+    particle: { color: '#fb7185', shape: 'ring', count: 8 },
+    effects: [{ kind: 'ripple', power: 0.65, durationMs: 700 }],
+  },
+  {
+    id: 'generic_sparks',
+    name: { 'zh-CN': '环绕光点', en: 'Orbiting Sparks' },
+    element: 'light',
+    power: 0.65,
+    cooldownMs: 18000,
+    pose: 'cast',
+    weight: 1,
+    line: { 'zh-CN': '亮起来。', en: 'Light up.' },
+    particle: { color: '#fde047', shape: 'star', count: 8 },
+    effects: [{ kind: 'sparkle', power: 0.7, durationMs: 780 }],
+  },
+  {
+    id: 'generic_breeze',
+    name: { 'zh-CN': '微风拂过', en: 'Gentle Breeze' },
+    element: 'wind',
+    power: 0.65,
+    cooldownMs: 18000,
+    pose: 'cast',
+    weight: 1,
+    line: { 'zh-CN': '呼——', en: 'Whoosh—' },
+    particle: { color: '#94f3b8', shape: 'leaf', count: 8 },
+    effects: [{ kind: 'burst', power: 0.65, durationMs: 720 }],
+  },
+];
+
+const SKILL_HOURLY_LIMIT = { low: 10, normal: 20, high: 40 };
+const SKILL_FREQ_MULT = { low: 0.5, normal: 1, high: 2.5 };
 
 const coreT = (key, params) => pawgeI18n.t('core', key, params);
 
@@ -97,18 +142,39 @@ export class BehaviourBrain {
     perception,
     walker,
     pet,
+    petPack = null,
     onStateChange = null,
     autonomy = true,
     getLocalHour = null,
     decisionProvider = null,
+    skills = true,
+    speech = true,
+    skillFrequency = 'normal',
+    skillEffects = 'real',
+    onSkill = null,
   }) {
     this.perception = perception;
     this.walker = walker;
     this.pet = pet;
+    this.petPack = petPack;
     this.onStateChange = onStateChange;
     this.getLocalHour = typeof getLocalHour === 'function' ? getLocalHour : null;
     this.decisionProvider = typeof decisionProvider === 'function' ? decisionProvider : null;
     this.localHourOverride = null;
+    this.skillsEnabled = skills !== false;
+    this.speechEnabled = speech !== false;
+    this.skillFrequency = skillFrequency in SKILL_FREQ_MULT ? skillFrequency : 'normal';
+    this.skillEffects = skillEffects === 'visual' || skillEffects === 'off' ? skillEffects : 'real';
+    this.onSkill = typeof onSkill === 'function' ? onSkill : null;
+    this._skillPool = Array.isArray(petPack?.skills) && petPack.skills.length ? petPack.skills : GENERIC_SKILLS;
+    this._skillCooldowns = new Map();
+    this._hourlySkillTimes = [];
+    this._recentSkillTargets = [];
+    this._cast = null;
+    this._activeFxHandles = [];
+    this._bubbleEl = null;
+    this._bubbleTimer = 0;
+    this._pendingClickCast = false;
 
     this.enabled = true;
     this.autonomy = Boolean(autonomy);
@@ -175,6 +241,7 @@ export class BehaviourBrain {
     if (this._reducedMotion) this.stateDetail = coreT('brain.calmIdle');
     this._raf = 0;
     this._lastTs = performance.now();
+    this._nextSkillAt = 45 + this._pickSkillDelay();
     this._bound = [];
   }
 
@@ -399,6 +466,13 @@ export class BehaviourBrain {
       return true;
     }
 
+    if (intent.type === 'cast_skill') {
+      const targetElOrPlat = intent.platformId
+        ? this.perception.platforms.find((p) => p.id === intent.platformId)
+        : null;
+      return this.castSkill(intent.skillId || null, targetElOrPlat);
+    }
+
     if (intent.type === 'idle_action' && intent.pose) {
       const pose = intent.pose;
       if (!this.pet.poseRegistry?.has(pose) || pose === 'sleep' || pose === 'drag') return false;
@@ -584,6 +658,7 @@ export class BehaviourBrain {
 
     for (const p of this.perception.platforms) {
       if (!this.perception.isClimbablePlatform(p)) continue;
+      if (p.el && p.el.hasAttribute('data-pawge-fx-active')) continue;
       const r = this.perception.getViewportRect(p, true);
       if (!r || r.width < 56) continue;
       const cx = r.left + r.width * 0.5;
@@ -828,6 +903,9 @@ export class BehaviourBrain {
     }
     const cool = type === 'click' ? 3.0 : 3.2;
     this._cooldownUntil = this._elapsed + cool;
+    if (type === 'click' && !meta?.wasSleeping && !meta?.wasCoverEyes && this.skillsEnabled && this.autonomy && !this._reducedMotion && Math.random() < 0.14) {
+      this._pendingClickCast = true;
+    }
     this._setState('paused', coreT(meta?.wasSleeping ? 'brain.wokenByTap' : 'brain.afterInteract'), cool);
   }
 
@@ -1165,6 +1243,11 @@ export class BehaviourBrain {
     if (!this.enabled || dt <= 0) return;
     this._elapsed += dt;
     this._userIdleTime = Math.max(0, (performance.now() - this._lastUserActivityAt) / 1000);
+    if (this._bubbleTimer > 0) {
+      this._bubbleTimer -= dt;
+      this._syncBubblePos();
+      if (this._bubbleTimer <= 0) this._hideSpeechBubble();
+    }
 
     // 定期同步页面模态遮罩层状态（兼容 CSS class / 无 mutation 的浮层切换）
     this._modalCheckAccum += dt;
@@ -1180,13 +1263,16 @@ export class BehaviourBrain {
       }
     }
 
-    // 减少动态效果模式：安分停在原地/角落，不漫游不跳跃，仍响应聚焦密码框捂眼礼貌
+    // 减少动态效果模式：安分停在原地/角落，不漫游不跳跃，仍响应聚焦密码框捂眼礼貌与显式手动 castSkill
     if (this._reducedMotion) {
       if (this._isFormActive()) {
+        this._cancelCast(true);
         if (this.state !== 'yielding_form') this._onFormFocused();
         else this._stepYieldingForm();
       } else if (this.state === 'yielding_form') {
         this._recoverFromFormYield();
+      } else if (this._cast) {
+        this._stepCast(dt);
       }
       return;
     }
@@ -1407,6 +1493,7 @@ export class BehaviourBrain {
 
     // 4. 用户正在表单内输入 -> 持续保持可见安全避让与隐私捂眼（硬性纪律：不随 autonomy 关闭）
     if (this._isFormActive()) {
+      this._cancelCast(true);
       if (this.state !== 'yielding_form') {
         this._onFormFocused();
       } else {
@@ -1418,8 +1505,23 @@ export class BehaviourBrain {
       return;
     }
 
+    if (this._cast) {
+      this._stepCast(dt);
+      return;
+    }
+
     // 若站长显式关闭自主行为，仅保留上述表单避让与拖拽让位
     if (!this.autonomy) return;
+
+    // 4b. 自主低频施法调度（45s 启动延迟 + 活跃门控 + 小时上限）
+    if (this._pendingClickCast && (this.state === 'ground_idle' || this.state === 'platform_stay')) {
+      this._pendingClickCast = false;
+      if (this._tryAutoCast(true)) return;
+    }
+    if (this._elapsed >= this._nextSkillAt && (this.state === 'ground_idle' || this.state === 'platform_stay')) {
+      if (this._tryAutoCast(false)) return;
+      this._nextSkillAt = this._elapsed + 15;
+    }
 
     // 5. 若刚完成平台跳跃或攀爬到达，衔接进 platform_stay
     if (this.state === 'visiting_jump' || this.state === 'visiting_climb') {
@@ -1603,6 +1705,7 @@ export class BehaviourBrain {
 
   _beginVisitPlatform(plat, vr, preferClimb = null) {
     if (!plat || !vr) return false;
+    if (plat.el && plat.el.hasAttribute('data-pawge-fx-active')) return false;
     const m = this.walker.getMetrics();
     const isOffscreen = vr.top < 72 || vr.top > m.vh - 42;
     const rise = m.groundY - vr.top;
@@ -1919,7 +2022,368 @@ export class BehaviourBrain {
     }
   }
 
+  _pickSkillDelay() {
+    const mult = SKILL_FREQ_MULT[this.skillFrequency] || 1;
+    return randRange(120, 300) / mult;
+  }
+
+  _isPageActiveForSkill() {
+    if (typeof document !== 'undefined' && document.hidden) return false;
+    return performance.now() - this._lastUserActivityAt <= 180000;
+  }
+
+  _isTargetInteracting(el) {
+    if (!el || !el.isConnected) return true;
+    const act = document.activeElement;
+    if (act && (act === el || (el.contains && el.contains(act)))) return true;
+    try {
+      if (el.matches(':hover, :active, :focus-within')) return true;
+    } catch (_) {}
+    return false;
+  }
+
+  _isElBlockedForSkill(el) {
+    if (!el || !el.isConnected) return true;
+    if (el.closest('[data-pawge-zone], [data-pawge-ignore], form')) return true;
+    if (el.querySelector && el.querySelector('input, textarea, select, [data-pawge-zone]')) return true;
+    const r = el.getBoundingClientRect();
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 820;
+    if (r.width < 20 || r.height < 14 || r.bottom < 20 || r.top > vh - 12 || r.right < 12 || r.left > vw - 12) return true;
+    for (const rz of this.perception?.restrictedZones || []) {
+      const rx = rz.docLeft - (window.scrollX || 0);
+      const ry = rz.docTop - (window.scrollY || 0);
+      if (r.left < rx + rz.width + 6 && r.right > rx - 6 && r.top < ry + rz.height + 6 && r.bottom > ry - 6) return true;
+    }
+    return false;
+  }
+
+  _pickSkillTarget(skill, explicitTarget = null) {
+    if (explicitTarget) {
+      const rawEl = typeof explicitTarget === 'string'
+        ? document.querySelector(explicitTarget)
+        : (explicitTarget.el || explicitTarget);
+      if (!rawEl || this._isElBlockedForSkill(rawEl)) return null;
+      const matchedPlat = this.perception?.getPlatformByEl?.(rawEl) || null;
+      return { el: rawEl, plat: matchedPlat, rect: rawEl.getBoundingClientRect() };
+    }
+
+    const vh = window.innerHeight || 820;
+    const standingMat = this.walker.anchorPlatform?.materialGuess?.material || null;
+    const prefMats = skill?.targetPreference?.materials || [];
+    const prefKinds = skill?.targetPreference?.platformKinds || [];
+    const candidates = [];
+
+    for (const p of this.perception?.platforms || []) {
+      if (!p.el || this._isElBlockedForSkill(p.el) || this._isTargetInteracting(p.el)) continue;
+      const vr = this.perception.getViewportRect(p, true);
+      if (!vr || vr.top < 40 || vr.top > vh - 36) continue;
+      let w = 1;
+      const mat = p.materialGuess?.material;
+      if (mat && prefMats.includes(mat)) w *= 2.4;
+      if (prefKinds.includes(p.kind)) w *= 1.8;
+      if (standingMat && mat === standingMat) w *= 1.4;
+      const recIdx = this._recentSkillTargets.lastIndexOf(p.el);
+      if (recIdx !== -1) w *= 0.25;
+      candidates.push({ item: { el: p.el, plat: p, rect: vr }, weight: w });
+    }
+    return pickWeighted(candidates);
+  }
+
+  _selectContextualSkill(allowCooldownIgnore = false) {
+    const now = performance.now();
+    const standingMat = this.walker.anchorPlatform?.materialGuess?.material || null;
+    const entries = [];
+    for (const sk of this._skillPool) {
+      const cdUntil = this._skillCooldowns.get(sk.id) || 0;
+      if (!allowCooldownIgnore && now < cdUntil) continue;
+      let w = typeof sk.weight === 'number' && sk.weight > 0 ? sk.weight : 1;
+      if (standingMat && sk.targetPreference?.materials?.includes(standingMat)) w *= 2.2;
+      entries.push({ item: sk, weight: w });
+    }
+    return pickWeighted(entries);
+  }
+
+  _showSpeechBubble(text, ms = 1500) {
+    if (!this.speechEnabled || this._reducedMotion || !text || typeof document === 'undefined') return;
+    const stage = this.walker?.slotEl?.parentElement;
+    if (!stage) return;
+    if (!this._bubbleEl || !this._bubbleEl.isConnected) {
+      const b = document.createElement('div');
+      b.className = 'pawge-speech-bubble';
+      b.setAttribute('data-pawge-ignore', 'true');
+      b.style.cssText = 'position:absolute;z-index:2;pointer-events:none;transform:translate(-50%,-100%);padding:5px 10px;border-radius:12px;font:600 12px/1.35 system-ui,sans-serif;background:rgba(20,24,32,.9);color:#fff9f2;border:1px solid rgba(255,255,255,.16);box-shadow:0 6px 16px rgba(0,0,0,.22);white-space:nowrap;max-width:210px;overflow:hidden;text-overflow:ellipsis;transition:opacity .18s ease;';
+      stage.appendChild(b);
+      this._bubbleEl = b;
+    }
+    this._bubbleEl.textContent = text;
+    this._bubbleEl.style.opacity = '1';
+    this._bubbleTimer = ms / 1000;
+    this._syncBubblePos();
+  }
+
+  _syncBubblePos() {
+    if (!this._bubbleEl || !this.walker?.slotEl) return;
+    const r = this.walker.slotEl.getBoundingClientRect();
+    const vw = window.innerWidth || 1280;
+    const x = clamp(r.left + r.width * 0.5, 68, vw - 68);
+    const y = Math.max(8, r.top - 6);
+    this._bubbleEl.style.left = `${Math.round(x)}px`;
+    this._bubbleEl.style.top = `${Math.round(y)}px`;
+  }
+
+  _hideSpeechBubble() {
+    this._bubbleTimer = 0;
+    if (this._bubbleEl) {
+      this._bubbleEl.style.opacity = '0';
+    }
+  }
+
+  _tryAutoCast(fromClick = false) {
+    if (!this.skillsEnabled || !this.autonomy || this._reducedMotion) return false;
+    if (!fromClick && (this._elapsed < 45 || !this._isPageActiveForSkill())) return false;
+    const now = performance.now();
+    this._hourlySkillTimes = this._hourlySkillTimes.filter((t) => now - t <= 3600000);
+    const limit = SKILL_HOURLY_LIMIT[this.skillFrequency] || 20;
+    if (this._hourlySkillTimes.length >= limit) return false;
+    const sk = this._selectContextualSkill(false);
+    if (!sk) return false;
+    const ok = this.castSkill(sk.id, null, { isManual: false });
+    if (ok && !fromClick) {
+      this._hourlySkillTimes.push(now);
+      this._nextSkillAt = this._elapsed + this._pickSkillDelay();
+    }
+    return ok;
+  }
+
+  castSkill(skillId = null, explicitTarget = null, internalOpts = {}) {
+    const isManual = internalOpts?.isManual !== false;
+    if (!this.enabled || this._isFormActive() || this.state === 'yielding_form' || this.state === 'yielding_modal' || this.perception?.modalState?.active) {
+      return false;
+    }
+    if (this.walker.mode === 'drag' || this.state === 'sleeping' || this.state === 'going_to_sleep' || this._cast) {
+      return false;
+    }
+
+    const skill = skillId
+      ? this._skillPool.find((s) => s.id === skillId) || this._skillPool[0]
+      : this._selectContextualSkill(isManual) || this._skillPool[0];
+    if (!skill) return false;
+
+    const picked = this._pickSkillTarget(skill, explicitTarget);
+    if (!picked || !picked.el) return false;
+
+    const rect = picked.rect || picked.el.getBoundingClientRect();
+    const tx = rect.left + rect.width * 0.5;
+    const facing = tx >= this.walker.feetX ? 1 : -1;
+    this.walker.cancelWalk(true);
+    this.walker.facing = facing;
+    this.pet.setFacing(facing).setSpeed(0);
+
+    const hasCast = !this.petPack?.supportedPoses || (this.petPack.supportedPoses.includes('cast') && this.petPack.supportedPoses.includes('cast_enter'));
+    const useThreeStageCast = hasCast && (skill.pose === 'cast' || !this.pet.poseRegistry?.has(skill.pose));
+    if (useThreeStageCast) {
+      this.pet.setPose('cast_enter', { immediate: true });
+    } else if (this.pet.poseRegistry?.has(skill.pose) && (!this.petPack?.supportedPoses || this.petPack.supportedPoses.includes(skill.pose))) {
+      this.pet.setPose(skill.pose);
+    } else {
+      this.pet.setPose('stand');
+    }
+
+    const lang = pawgeI18n.getLocale().startsWith('zh') ? 'zh-CN' : 'en';
+    const skName = skill.name?.[lang] || skill.name?.en || skill.id;
+    const line = skill.line?.[lang] || skill.line?.en || skName;
+    if (!this._reducedMotion) {
+      this._showSpeechBubble(line, 1500);
+    }
+
+    this._recentSkillTargets.push(picked.el);
+    if (this._recentSkillTargets.length > 5) this._recentSkillTargets.shift();
+
+    const prevMode = this.walker.mode;
+    this._cast = {
+      phase: 'windup',
+      elapsed: 0,
+      windupDur: this._reducedMotion ? 0.12 : 0.48,
+      skill,
+      targetEl: picked.el,
+      targetPlat: picked.plat,
+      useThreeStageCast,
+      prevMode,
+      projHandle: null,
+    };
+    this._setState('casting_skill', coreT('brain.castingSkill', { name: skName }), 0);
+    return true;
+  }
+
+  _stepCast(dt) {
+    const c = this._cast;
+    if (!c) return;
+
+    if (this.walker.mode === 'drag' || this.perception?.modalState?.active || this._isTargetInteracting(c.targetEl)) {
+      this._cancelCast(true);
+      return;
+    }
+
+    c.elapsed += dt;
+    if (c.phase === 'windup' && c.elapsed >= c.windupDur) {
+      c.phase = 'flight';
+      if (c.useThreeStageCast && this.pet.poseRegistry?.has('cast')) {
+        this.pet.setPose('cast', { immediate: true });
+      }
+      if (this.skillEffects === 'off') {
+        const guess = c.targetPlat?.materialGuess || inferMaterial(c.targetEl, { bias: this.perception?.materialBias });
+        this._skillCooldowns.set(c.skill.id, performance.now() + (c.skill.cooldownMs ?? 15000));
+        this.onSkill?.({
+          skillId: c.skill.id,
+          element: c.skill.element,
+          targetMaterial: guess.material,
+          confidence: guess.confidence,
+          chained: false,
+        });
+        if (c.useThreeStageCast && this.pet.poseRegistry?.has('cast_exit')) {
+          this.pet.setPose('cast_exit', { immediate: true });
+        }
+        c.phase = 'recover';
+        c.recoverDur = 0.36;
+        c.elapsed = 0;
+        return;
+      }
+
+      const sr = this.walker.slotEl.getBoundingClientRect();
+      const fromPt = { x: sr.left + sr.width * (this.walker.facing > 0 ? 0.65 : 0.35), y: sr.top + sr.height * 0.48 };
+      const particle = c.skill.particle || ELEMENT_THEMES[c.skill.element] || { color: '#fde047' };
+      c.projHandle = project(fromPt, c.targetEl, particle, {
+        onArrive: () => this._onCastArrive(c, fromPt),
+        onAbort: () => this._cancelCast(false),
+      });
+    } else if (c.phase === 'recover' && c.elapsed >= (c.recoverDur || 0.38)) {
+      this._finishCastCleanup();
+    }
+  }
+
+  _onCastArrive(c, fromPt) {
+    if (this._cast !== c) return;
+    if (this._isFormActive() || this._isTargetInteracting(c.targetEl)) {
+      this._cancelCast(true);
+      return;
+    }
+
+    const bodyExempt = new Set([
+      this.walker.anchorPlatform?.el,
+      this.walker._climb?.platform?.el,
+      this.walker._approach?.platform?.el,
+      this.walker._jump?.targetPlatform?.el,
+    ].filter(Boolean));
+
+    const skill = c.skill;
+    const guess = c.targetPlat?.materialGuess || inferMaterial(c.targetEl, { bias: this.perception?.materialBias });
+    const authorEffs = normalizeEffectList(skill.effects, skill.power ?? 0.8);
+    const primaryRes = resolveReaction(skill.element, guess, {
+      power: skill.power ?? 0.8,
+      confidence: guess.confidence,
+      target: c.targetEl,
+      depth: 0,
+    });
+
+    const fxOpts = {
+      skillEffects: this.skillEffects,
+      reducedMotion: this._reducedMotion,
+      bodyExempt,
+      petPt: fromPt,
+    };
+    const h0 = applyEffects(c.targetEl, [...authorEffs, ...primaryRes.effects], fxOpts);
+    this._activeFxHandles.push(h0);
+
+    // 链式传播：仅使用感知平台缓存 materialGuess、中心距 <=320px 升序、深度 <=3、总数 <=6
+    let chained = false;
+    if (primaryRes.chain && this.skillEffects !== 'off') {
+      const hitEls = new Set([c.targetEl]);
+      const queue = [{ el: c.targetEl, element: primaryRes.chain.element, depth: 1 }];
+      while (queue.length && hitEls.size < 6) {
+        const cur = queue.shift();
+        if (cur.depth > 3) continue;
+        const cr = cur.el.getBoundingClientRect();
+        const cx = cr.left + cr.width * 0.5;
+        const cy = cr.top + cr.height * 0.5;
+        const neighbors = [];
+        for (const p of this.perception?.platforms || []) {
+          if (!p.el || hitEls.has(p.el) || this._isElBlockedForSkill(p.el) || this._isTargetInteracting(p.el)) continue;
+          const nr = this.perception.getViewportRect(p, true);
+          if (!nr || nr.top < 24 || nr.top > (window.innerHeight || 820) - 16) continue;
+          const dist = Math.hypot(nr.left + nr.width * 0.5 - cx, nr.top + nr.height * 0.5 - cy);
+          if (dist <= 320) neighbors.push({ plat: p, dist });
+        }
+        neighbors.sort((a, b) => a.dist - b.dist);
+        for (const { plat } of neighbors) {
+          if (hitEls.size >= 6) break;
+          hitEls.add(plat.el);
+          chained = true;
+          const nGuess = plat.materialGuess || { material: 'paper', confidence: 0.5, props: {} };
+          const nRes = resolveReaction(cur.element, nGuess, {
+            power: skill.power ?? 0.8,
+            confidence: nGuess.confidence,
+            target: plat.el,
+            depth: cur.depth,
+          });
+          this._activeFxHandles.push(applyEffects(plat.el, nRes.effects, fxOpts));
+          if (nRes.chain && cur.depth < 3) {
+            queue.push({ el: plat.el, element: nRes.chain.element, depth: cur.depth + 1 });
+          }
+        }
+      }
+    }
+
+    this._skillCooldowns.set(skill.id, performance.now() + (skill.cooldownMs ?? 15000));
+    this.onSkill?.({
+      skillId: skill.id,
+      element: skill.element,
+      targetMaterial: guess.material,
+      confidence: guess.confidence,
+      chained,
+    });
+
+    if (c.useThreeStageCast && this.pet.poseRegistry?.has('cast_exit')) {
+      this.pet.setPose('cast_exit', { immediate: true });
+    }
+    c.phase = 'recover';
+    c.recoverDur = 0.36;
+    c.elapsed = 0;
+  }
+
+  _cancelCast(cancelFx = true) {
+    const c = this._cast;
+    this._cast = null;
+    if (c?.projHandle) c.projHandle.cancel();
+    if (cancelFx) {
+      while (this._activeFxHandles.length) {
+        try { this._activeFxHandles.pop().cancel(); } catch (_) {}
+      }
+    }
+    this._hideSpeechBubble();
+    if (this.walker.mode !== 'drag' && !this._isFormActive() && this.state === 'casting_skill') {
+      this._finishCastCleanup(true);
+    }
+  }
+
+  _finishCastCleanup(skipPose = false) {
+    this._cast = null;
+    if (!skipPose && this.walker.mode !== 'drag' && !this._isFormActive()) {
+      this.pet.setSpeed(0).setPose('stand').setExpression('neutral');
+    }
+    if (!this.autonomy) {
+      this._setState('ground_idle', coreT('brain.standBy'), 0);
+    } else if (this.walker.mode === 'platform') {
+      this._enterPlatformStay();
+    } else {
+      this._enterGroundIdle(randRange(2.2, 3.6));
+    }
+  }
+
   destroy() {
+    this._cancelCast(true);
+    if (this._bubbleEl && this._bubbleEl.isConnected) this._bubbleEl.remove();
+    this._bubbleEl = null;
     if (this._raf) cancelAnimationFrame(this._raf);
     for (const off of this._bound) off();
     this._bound = [];

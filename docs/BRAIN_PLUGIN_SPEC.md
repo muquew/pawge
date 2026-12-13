@@ -73,7 +73,9 @@ type BrainDecisionIntent =
   | { type: 'leave_platform'; reason?: string }
   | { type: 'idle_action';   // pose: name registered in pet.poseRegistry, e.g. 'sit' | 'groom' | 'eat' | 'read' | 'peek' |
                               // 'look_around' | 'bounce' | 'pounce' | 'wave' | 'yawn_stretch'
-      pose: string; expression?: string; durationSec?: number; /* clamped [1.5, 7] */ reason?: string };
+      pose: string; expression?: string; durationSec?: number; /* clamped [1.5, 7] */ reason?: string }
+  | { type: 'cast_skill';    // skillId?: pack or generic skill ID; platformId?: target platform ID
+      skillId?: string; platformId?: string };
 ```
 
 > Controlled poses (`sleep`, `drag`, `cover_eyes`) belong exclusively to the circadian schedule, pointer-drag handlers, and privacy discipline; intents invoking them are rejected by `applyDecisionIntent`.

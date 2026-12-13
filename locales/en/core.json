@@ -67,5 +67,6 @@
   "brain.sleepApproachNight": "Getting sleepy at night",
   "brain.sleepApproachNap": "Taking a short nap",
   "brain.sleepNight": "Fast asleep",
-  "brain.sleepNap": "Napping"
+  "brain.sleepNap": "Napping",
+  "brain.castingSkill": "Casting {name}"
 }

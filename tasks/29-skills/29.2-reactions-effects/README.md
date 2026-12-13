@@ -12,10 +12,9 @@
   `packages/core/src/effects.js`（均新建）；
   `packages/core/src/perception.js` 最小改动（感知自扰防护，
   见下第 4 条）；
-  `tools/lib/pawge-bundle.mjs`（只许改 CORE_FILES 列表，把
-  reactions.js、effects.js 加到 perception.js 之后、
-  walker.js 之前，见总则第四节打包装配——不加则技能代码
-  进不了 dist，gzip 增量也会假性接近 0）。
+  `tools/lib/pawge-bundle.mjs`、`packages/core/src/index.js`、`tools/build/core.mjs`
+  （把 reactions.js、effects.js 加到 CORE_FILES 的 perception 之后、walker 之前并转发导出，
+  见总则第四节打包装配）。
 
 ## 要做的事
 1. 反应引擎：规则表匹配（专属优先）、when 条件、chain 返回

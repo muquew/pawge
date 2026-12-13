@@ -30,4 +30,4 @@ SSR safe (uses `PLATFORM_ID` + DOM checks so server rendering never touches brow
 
 ## License
 
-FSL-1.1-ALv2 — see [LICENSE](./LICENSE).
+Apache-2.0 — see [LICENSE](./LICENSE).

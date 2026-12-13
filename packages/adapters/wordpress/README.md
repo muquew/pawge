@@ -6,8 +6,8 @@
 
 从 [GitHub Releases](https://github.com/muquew/pawge/releases) 下载
 `pawge-wordpress-<版本>.zip`，在 WordPress 后台「插件 → 安装插件 →
-上传插件」上传启用即可。因许可证（FSL-1.1-ALv2）非 GPL 兼容，
-本插件不上 wordpress.org 目录，手动上传是官方分发方式。
+上传插件」上传启用即可。本插件以 Apache-2.0 开源（与 GPLv3 兼容），
+目前手动上传是官方分发方式，尚未上架 wordpress.org 目录。
 
 ## 构建产物
 

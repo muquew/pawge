@@ -5,8 +5,8 @@ Requires at least: 6.0
 Tested up to: 6.9
 Requires PHP: 7.4
 Stable tag: 0.1.6
-License: FSL-1.1-ALv2
-License URI: https://fsl.software/
+License: Apache-2.0
+License URI: https://www.apache.org/licenses/LICENSE-2.0
 
 Add a lightweight, page-aware web pet to your WordPress site with zero external requests and built-in privacy-zone avoidance.
 

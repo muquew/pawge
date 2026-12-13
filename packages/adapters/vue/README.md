@@ -25,4 +25,4 @@ SSR safe (Nuxt / `renderToString` ready; only mounts inside `onMounted` when DOM
 
 ## License
 
-FSL-1.1-ALv2 — see [LICENSE](./LICENSE).
+Apache-2.0 — see [LICENSE](./LICENSE).

@@ -27,4 +27,4 @@ Language and authority are marked per document; **Authoritative** files are the 
 | [tools/README.md](../tools/README.md) | 简体中文 | `tools/` 分层、`.mjs` 工具规矩、单版本源同步（`version:check` / `version:sync`）。 |
 | [apps/site/README.md](../apps/site/README.md) | 简体中文 | 官网演示与真实现场验证页构成、i18n 构建。 |
 | [packages/adapters/wordpress/README.md](../packages/adapters/wordpress/README.md) | 简体中文 | 零外链 WordPress 薄壳插件构建与后台设置。 |
-| [LICENSE](../LICENSE) | English | Functional Source License 1.1, Apache 2.0 Future License (`FSL-1.1-ALv2`). |
+| [LICENSE](../LICENSE) | English | Apache License 2.0 (`Apache-2.0`). |

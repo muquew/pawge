@@ -7,8 +7,8 @@
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Pawge Contributors
- * License:           FSL-1.1-ALv2
- * License URI:       https://fsl.software/
+ * License:           Apache-2.0
+ * License URI:       https://www.apache.org/licenses/LICENSE-2.0
  * Text Domain:       pawge
  */
 

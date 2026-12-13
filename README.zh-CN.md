@@ -59,4 +59,4 @@ mount({ pet: bookmark });
 
 ## 许可证
 
-[FSL-1.1-ALv2](./LICENSE)：可自由使用、学习、修改，包括用在商业网站上——但不能作为竞争性商业产品再分发。每个版本在发布两年后自动转为 Apache 2.0。
+[Apache-2.0](./LICENSE)：可自由使用、学习、修改、再分发，包括用在商业产品中。Pawge 名称与 logo 不在 Apache-2.0 授权范围内——fork 不能冒充官方 Pawge。

@@ -121,3 +121,7 @@ Task: 15
   `docs/BRAIN_PLUGIN_SPEC.md`（`.zh-CN.md` 为原中文稿对照）。
 - **单语中文**：`docs/BRAND.md`、`docs/RELEASING.md`、`tasks/`、
   PR 正文与评论、本文正文。**单语英文**：`CHANGELOG.md`、commit 与 PR 标题。
+
+## 许可证
+
+Pawge 以 [Apache-2.0](./LICENSE) 开源。提交贡献即同意其按相同许可分发（inbound = outbound）。Pawge 名称与 logo 不在授权范围内，fork 不能冒充官方 Pawge。

@@ -57,7 +57,7 @@
   "copy.btn": "复制",
   "copy.done": "已复制 ✓",
   "copy.fallback": "Ctrl+C",
-  "footer.tagline": "FSL-1.1-ALv2 · 离线网页宠物",
+  "footer.tagline": "Apache-2.0 · 离线网页宠物",
   "nav.features": "特性",
   "theme.toggleAria": "切换深浅色",
   "features.title": "页面即世界",

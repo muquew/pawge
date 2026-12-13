@@ -2,7 +2,7 @@
   "name": "@pawge/angular",
   "version": "0.1.6",
   "description": "Official Angular adapter for Pawge — standalone PawgePetComponent bridging Pawge.mount(options) with SSR safety.",
-  "license": "FSL-1.1-ALv2",
+  "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",

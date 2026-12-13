@@ -59,4 +59,4 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md). Local checks: `npm run build && npm te
 
 ## License
 
-[FSL-1.1-ALv2](./LICENSE): free to use, study, and modify, including on commercial sites — but not to redistribute as a competing commercial product. Each release converts to Apache 2.0 two years after publication.
+[Apache-2.0](./LICENSE): free to use, study, modify, and redistribute, including in commercial products. The Pawge name and logo are not licensed under Apache-2.0 — forks must not present themselves as the official Pawge.

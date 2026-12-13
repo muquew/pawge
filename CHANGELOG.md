@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Relicensed from FSL-1.1-ALv2 to Apache-2.0. Earlier releases remain
+  under FSL-1.1-ALv2 (each converting to Apache-2.0 two years after
+  publication, as before).
+
 ## 0.1.6 — 2026-12-12
 
 - Offscreen hard deadline: if the pet stays out of view for 3 seconds it

@@ -57,7 +57,7 @@
   "copy.btn": "Copy",
   "copy.done": "Copied ✓",
   "copy.fallback": "Ctrl+C",
-  "footer.tagline": "FSL-1.1-ALv2 · Offline web pet",
+  "footer.tagline": "Apache-2.0 · Offline web pet",
   "nav.features": "Features",
   "theme.toggleAria": "Toggle dark mode",
   "features.title": "The page is its world",

@@ -698,11 +698,11 @@ const BUILTIN_POSES = {
 
     const armSwing = lerp(24, 38, runWeight) * moveWeight;
     if (forwardSign < 0) {
-      out.armL.rot = lerp(2 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
-      out.armR.rot = lerp(-2 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
+      out.armL.rot = lerp(-16 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
+      out.armR.rot = lerp(16 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
     } else {
-      out.armR.rot = lerp(-2 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
-      out.armL.rot = lerp(2 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
+      out.armR.rot = lerp(16 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
+      out.armL.rot = lerp(-16 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
     }
 
     out.windX = ribbonSide * lerp(0, lerp(380, 760, runWeight), moveWeight);
@@ -793,8 +793,8 @@ const BUILTIN_POSES = {
     out.armR.y = lerp(0, -4, roll);
 
     out.windX = lerp(0, 160, roll);
-    out.windY = lerp(0, 640, roll);
-    out.chainRestScale = lerp(1, 0.02, roll);
+    out.windY = lerp(0, 300, roll);
+    out.chainRestScale = lerp(1, 0.3, roll);
     out.gravityScale = lerp(1, 1.35, roll);
     if (p >= 1) out.nextPose = 'sleep';
   },
@@ -838,8 +838,8 @@ const BUILTIN_POSES = {
     out.armR.y = -4;
 
     out.windX = 160;
-    out.windY = 640;
-    out.chainRestScale = 0.02;
+    out.windY = 300;
+    out.chainRestScale = 0.3;
     out.gravityScale = 1.35;
   },
 
@@ -3137,6 +3137,12 @@ class SvgPuppetRenderer {
 
     const stage = el('g', { transform: `translate(${vb.originX}, ${vb.originY})` }, this.svg);
 
+    // 0. 地面柔影（pose.shadow 数据此前从未渲染，宠物像贴纸浮着）
+    this.nodes.groundShadow = el('ellipse', {
+      cx: 0, cy: 5, rx: 46, ry: 8.5,
+      fill: `url(#shadow-grad-${this._uid})`, opacity: 0.2,
+    }, stage);
+
     // 1. 根节点
     this.nodes.root = el('g', {}, stage);
 
@@ -3273,6 +3279,11 @@ class SvgPuppetRenderer {
     el('stop', { offset: '70%', 'stop-color': '#3C332F' }, irisGrad);
     el('stop', { offset: '100%', 'stop-color': '#5E4B42' }, irisGrad);
 
+    const shadowGrad = el('radialGradient', { id: `shadow-grad-${id}`, cx: '50%', cy: '50%', r: '50%' }, defs);
+    el('stop', { offset: '0%', 'stop-color': '#4A3A32', 'stop-opacity': '0.55' }, shadowGrad);
+    el('stop', { offset: '70%', 'stop-color': '#4A3A32', 'stop-opacity': '0.28' }, shadowGrad);
+    el('stop', { offset: '100%', 'stop-color': '#4A3A32', 'stop-opacity': '0' }, shadowGrad);
+
     // 柔焦腮红渐变
     const blushGrad = el('radialGradient', { id: `blush-grad-${id}`, cx: '50%', cy: '50%', r: '50%' }, defs);
     el('stop', { offset: '0%', 'stop-color': palette.blush, 'stop-opacity': '0.95' }, blushGrad);
@@ -3320,12 +3331,12 @@ class SvgPuppetRenderer {
     // 柔焦腮红（支持独立滑杆覆盖 0~100%；默认留一丝元气淡粉 0.24）
     this.nodes.blushL = el(
       'ellipse',
-      { cx: -eyeSpan - 7.5, cy: eyeY + 12.2, rx: 10.2, ry: 5.5, fill: `url(#blush-grad-${this._uid})`, opacity: 0.24 },
+      { cx: -eyeSpan - 7.5, cy: eyeY + 13.5, rx: 11.5, ry: 6.2, fill: `url(#blush-grad-${this._uid})`, opacity: 0.36 },
       faceGroup
     );
     this.nodes.blushR = el(
       'ellipse',
-      { cx: eyeSpan + 7.5, cy: eyeY + 12.2, rx: 10.2, ry: 5.5, fill: `url(#blush-grad-${this._uid})`, opacity: 0.24 },
+      { cx: eyeSpan + 7.5, cy: eyeY + 13.5, rx: 11.5, ry: 6.2, fill: `url(#blush-grad-${this._uid})`, opacity: 0.36 },
       faceGroup
     );
 
@@ -3341,37 +3352,37 @@ class SvgPuppetRenderer {
       const clipId = `eye-clip-${side}-${this._uid}`;
       const defs = el('defs', {}, this.svg);
       const clipPath = el('clipPath', { id: clipId }, defs);
-      el('circle', { cx: 0, cy: 0, r: 10.6 }, clipPath);
+      el('circle', { cx: 0, cy: 0, r: 12.3 }, clipPath);
 
       // 眼白底
       el(
         'circle',
-        { cx: 0, cy: 0, r: 10.6, fill: '#FFFFFF', stroke: palette.stroke, 'stroke-width': 3.1 },
+        { cx: 0, cy: 0, r: 12.3, fill: '#FFFFFF', stroke: palette.stroke, 'stroke-width': 3.5 },
         openGroup
       );
 
       // 剪裁内部：深邃暖咖瞳孔 + 双高光 + 上下眼皮
       const inner = el('g', { 'clip-path': `url(#${clipId})` }, openGroup);
       const pupilGroup = el('g', {}, inner);
-      el('circle', { cx: 0, cy: 0.5, r: 7.7, fill: `url(#iris-grad-${this._uid})` }, pupilGroup);
-      el('path', { d: 'M -4.0 4.6 Q 0 7.4 4.0 4.6', fill: 'none', stroke: '#8A6F60', 'stroke-width': 1.6, 'stroke-linecap': 'round', opacity: 0.65 }, pupilGroup);
-      el('circle', { cx: -2.4, cy: -2.3, r: 2.5, fill: '#FFFFFF' }, pupilGroup);
-      el('circle', { cx: 2.5, cy: 2.4, r: 0.95, fill: '#FFFFFF', opacity: 0.9 }, pupilGroup);
+      el('circle', { cx: 0, cy: 0.6, r: 9.0, fill: `url(#iris-grad-${this._uid})` }, pupilGroup);
+      el('path', { d: 'M -4.6 5.4 Q 0 8.6 4.6 5.4', fill: 'none', stroke: '#8A6F60', 'stroke-width': 1.6, 'stroke-linecap': 'round', opacity: 0.65 }, pupilGroup);
+      el('circle', { cx: -2.8, cy: -2.7, r: 3.0, fill: '#FFFFFF' }, pupilGroup);
+      el('circle', { cx: 3.0, cy: 2.9, r: 1.15, fill: '#FFFFFF', opacity: 0.9 }, pupilGroup);
 
       // 上眼皮（无缝纸色遮罩 + 仅下沿柔弧细描边，彻底告别方框黑条切眼）
       const upperLid = el('g', {}, inner);
-      el('path', { d: 'M -18 -30 L 18 -30 L 18 -11.4 Q 0 -9.8 -18 -11.4 Z', fill: palette.body, stroke: 'none' }, upperLid);
-      el('path', { d: 'M -13 -11.4 Q 0 -9.8 13 -11.4', fill: 'none', stroke: palette.stroke, 'stroke-width': 2.5, 'stroke-linecap': 'round' }, upperLid);
+      el('path', { d: 'M -20 -32 L 20 -32 L 20 -13.2 Q 0 -11.4 -20 -13.2 Z', fill: palette.body, stroke: 'none' }, upperLid);
+      el('path', { d: 'M -15 -13.2 Q 0 -11.4 15 -13.2', fill: 'none', stroke: palette.stroke, 'stroke-width': 2.5, 'stroke-linecap': 'round' }, upperLid);
 
       // 下眼皮（无缝纸色遮罩 + 仅上沿笑眼轻弧）
       const lowerLid = el('g', {}, inner);
-      el('path', { d: 'M -18 26 L 18 26 L 18 12.2 Q 0 9.6 -18 12.2 Z', fill: palette.body, stroke: 'none' }, lowerLid);
-      el('path', { d: 'M -13 12.2 Q 0 9.6 13 12.2', fill: 'none', stroke: palette.stroke, 'stroke-width': 2.2, 'stroke-linecap': 'round' }, lowerLid);
+      el('path', { d: 'M -20 28 L 20 28 L 20 14.0 Q 0 11.2 -20 14.0 Z', fill: palette.body, stroke: 'none' }, lowerLid);
+      el('path', { d: 'M -15 14.0 Q 0 11.2 15 14.0', fill: 'none', stroke: palette.stroke, 'stroke-width': 2.2, 'stroke-linecap': 'round' }, lowerLid);
 
       // 外眼眶粗描边
       el(
         'circle',
-        { cx: 0, cy: 0, r: 10.6, fill: 'none', stroke: palette.stroke, 'stroke-width': 3.1 },
+        { cx: 0, cy: 0, r: 12.3, fill: 'none', stroke: palette.stroke, 'stroke-width': 3.5 },
         openGroup
       );
 
@@ -3480,7 +3491,7 @@ class SvgPuppetRenderer {
     this.nodes.mouthGroup = el('g', { transform: `translate(0, ${rig.mouthY ?? 15.5})` }, mouthWrap);
     this.nodes.mouths = {};
     const mouthDefs = {
-      smile: [{ tag: 'path', attrs: { d: 'M -6.2 -1.2 Q 0 5.2 6.2 -1.2', fill: 'none', stroke: '$stroke', 'stroke-width': 3.0 } }],
+      smile: [{ tag: 'path', attrs: { d: 'M -7.0 -1.4 Q 0 6.0 7.0 -1.4', fill: 'none', stroke: '$stroke', 'stroke-width': 3.0 } }],
       happy: [
         { tag: 'path', attrs: { d: 'M -8.4 -2.0 Q 0 -0.2 8.4 -2.0 C 8.0 8.2 -8.0 8.2 -8.4 -2.0 Z', fill: '#E56D60', stroke: '$stroke', 'stroke-width': 2.8 } },
         { tag: 'path', attrs: { d: 'M -4.8 3.4 Q 0 1.0 4.8 3.4 C 3.4 7.0 -3.4 7.0 -4.8 3.4 Z', fill: '#F8A99F', stroke: 'none' } },
@@ -3511,7 +3522,7 @@ class SvgPuppetRenderer {
     // 0. 暗色背景自适应柔和外微光（保证深色网页上深炭灰轮廓与回形针同样清晰）
     const darkMode = frame.backdropMode === 'dark';
     this.nodes.root.style.filter = darkMode
-      ? 'drop-shadow(0 0 2.4px rgba(255, 246, 236, 0.65)) drop-shadow(0 0 6px rgba(255, 246, 236, 0.25))'
+      ? 'drop-shadow(0 0 1.6px rgba(255, 246, 236, 0.45))'
       : '';
 
     // 1. 根节点
@@ -3521,9 +3532,17 @@ class SvgPuppetRenderer {
       `translate(${pose.root.x.toFixed(2)}, ${pose.root.y.toFixed(2)}) scale(${rootScaleX.toFixed(3)}, ${pose.root.scaleY.toFixed(3)}) rotate(${pose.root.rot.toFixed(2)})`
     );
 
+    if (this.nodes.groundShadow) {
+      const sh = pose.shadow ?? { scaleX: 1, opacity: 0.2 };
+      const lift = clamp(-pose.root.y, 0, 90);
+      this.nodes.groundShadow.setAttribute('cx', (pose.root.x * smoothFacing).toFixed(2));
+      this.nodes.groundShadow.setAttribute('rx', (46 * (sh.scaleX ?? 1) * (1 - lift / 260)).toFixed(2));
+      this.nodes.groundShadow.setAttribute('opacity', ((sh.opacity ?? 0.2) * (1 - lift / 160)).toFixed(3));
+    }
+
     // 2.5D 透视与物理方向参数
     const turn = clamp(pose.turn ?? 0, 0, 1);
-    const bodyWidthScale = 1 - 0.32 * Math.pow(turn, 0.92);
+    const bodyWidthScale = 1 - 0.24 * Math.pow(turn, 0.92);
     const fwd = ribbonSide > 0 ? -1 : 1; // 局部面对方向 (-1 = 向左，+1 = 向右)
     const nearSide = fwd < 0 ? 'L' : 'R';
     const farSide = fwd < 0 ? 'R' : 'L';
@@ -3677,12 +3696,12 @@ class SvgPuppetRenderer {
     };
 
     // 柔焦腮红跟随眼睛立体位置与显隐
-    const blushOpacity = expression._blushForced ? expression.blush : Math.max(0.24, expression.blush ?? 0);
+    const blushOpacity = expression._blushForced ? expression.blush : Math.max(0.36, expression.blush ?? 0);
     this.nodes.blushL.setAttribute('cx', (eyePos.L.x - 6.5 * eyePos.L.sx).toFixed(2));
-    this.nodes.blushL.setAttribute('cy', (eyeY + 12.0).toFixed(2));
+    this.nodes.blushL.setAttribute('cy', (eyeY + 13.5).toFixed(2));
     this.nodes.blushL.setAttribute('opacity', (blushOpacity * eyePos.L.fade).toFixed(2));
     this.nodes.blushR.setAttribute('cx', (eyePos.R.x + 6.5 * eyePos.R.sx).toFixed(2));
-    this.nodes.blushR.setAttribute('cy', (eyeY + 12.0).toFixed(2));
+    this.nodes.blushR.setAttribute('cy', (eyeY + 13.5).toFixed(2));
     this.nodes.blushR.setAttribute('opacity', (blushOpacity * eyePos.R.fade).toFixed(2));
 
     const effectiveEyeStyle = pose.suppressEyes ? (pose.suppressedEyeStyle || 'closed_sleepy') : (expression.eyeStyle ?? 'open');
@@ -3717,10 +3736,10 @@ class SvgPuppetRenderer {
         const pScale = expression.pupilScale ?? 1;
         eye.pupilGroup.setAttribute('transform', `translate(${pupilDx.toFixed(2)}, ${pupilDy.toFixed(2)}) scale(${pScale.toFixed(3)})`);
 
-        const upperDrop = (expression.upperLid ?? 0) * 12.2;
+        const upperDrop = (expression.upperLid ?? 0) * 14.0;
         const lidTilt = expression.lidFlat ? 0 : -(expression.browRot ?? 0) * eye.sign * 0.72;
         eye.upperLid.setAttribute('transform', `translate(0, ${upperDrop.toFixed(2)}) rotate(${lidTilt.toFixed(2)})`);
-        const lowerRise = -(expression.lowerLid ?? 0) * 12.2;
+        const lowerRise = -(expression.lowerLid ?? 0) * 14.0;
         eye.lowerLid.setAttribute('transform', `translate(0, ${lowerRise.toFixed(2)})`);
       } else if (effectiveEyeStyle === 'dizzy' && side === 'L') {
         eye.dizzyEye.setAttribute('transform', `rotate(${((frame.time * 240) % 360).toFixed(1)})`);
@@ -3731,7 +3750,7 @@ class SvgPuppetRenderer {
       if (showBrow) {
         const asymY = expression.asymBrow ? (side === 'R' ? -4.0 : 1.2) : 0;
         const asymRot = expression.asymBrow ? (side === 'R' ? -18 : 6) : 0;
-        const by = -11.4 + (expression.browY ?? 0) + asymY;
+        const by = -13.4 + (expression.browY ?? 0) + asymY;
         const brot = -(expression.browRot ?? 0) * eye.sign + asymRot;
         eye.brow.setAttribute('transform', `translate(0, ${by.toFixed(2)}) rotate(${brot.toFixed(2)})`);
       }

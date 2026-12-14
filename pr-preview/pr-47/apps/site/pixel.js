@@ -68,8 +68,8 @@
   const INK = '#263238', CORAL = '#ff6b5e', TONGUE = '#e2547a', TONGUE_D = '#b93a5c';
 
   /* ---------- sprite ---------- */
-  // 88x56 authored grid at 2x: room for an arched back, sagging belly,
-  // tapered hip, casque/snout planes and a big open spiral tail.
+  // 88x56 authored grid at 2x: long low torso (length ~1.5x depth),
+  // modest casque, tapered hip and an open spiral tail under the body.
   const GW = 88, GH = 56, SCALE = 2;
   const W = GW * SCALE, H = GH * SCALE; // 176 x 112 px pet
   /* ---------- gait: distance-driven, feet plant ----------
@@ -93,8 +93,8 @@
   const hash2 = (x, y) => { let n = (x * 73856093) ^ (y * 19349663); n = (n ^ (n >> 13)) * 1274126177; return ((n ^ (n >> 16)) >>> 0) % 100; };
 
   /* Anatomy notes (veiled/panther chameleon proportions, side view):
-   * laterally compressed DEEP body — back arches high, belly sags deep,
-   * length only ~1.25x depth; tall triangular CASQUE rising well above
+   * laterally compressed body, long and low — torso length ~1.5x its
+   * depth, gentle back arch; triangular CASQUE rising modestly above
    * the back line behind the eye; SHORT blunt snout (eye-to-tip shorter
    * than casque-to-eye); conical eye TURRETS with a small central
    * aperture; serrated dorsal crest + gular (throat) crest over an
@@ -124,29 +124,52 @@
     };
     const patK = pose.pattern == null ? 0 : pose.pattern;
 
-    /* ----- prehensile tail: thick base at the hip, long taper, open coil ----- */
+    /* ----- prehensile tail: thick muscular base at the hip tapering
+     * continuously to a fine tip; the distal half rests in an open
+     * spiral under/behind the body (visible hole), ringed segments,
+     * and the whole tail lags/sways with phase delay along its length
+     * so it trails movement instead of moving as a stiff hook. ----- */
     if (!pose.tailHide) {
       const curl = pose.tailCurl == null ? 0.75 : pose.tailCurl;
-      const sway = Math.sin(pose.t / 760) * 1.1 + (pose.tailSway || 0);
+      const sway = pose.tailSway || 0;
       const tailPts = [];
-      for (let i = 0; i <= 14; i++) {
-        const k = i / 14;
-        tailPts.push([25 - k * 12.5, 34.5 + by + Math.sin(k * 1.7) * 4.6 + k * 3.4 + sway * k]);
+      // proximal sweep: hip -> back and down in a smooth drooping curve
+      for (let i = 0; i <= 22; i++) {
+        const k = i / 22, e = k * k * (3 - 2 * k);
+        const lag = Math.sin(pose.t / 780 - k * 2.6) * 0.9 * k + sway * k * k;
+        tailPts.push([21.5 - e * 13.5 + lag * 0.4,
+                      33.8 + by + Math.sin(k * Math.PI * 0.62) * 5.2 + k * 1.6 + lag * 0.55]);
       }
-      const tcx = 11.8 + sway * 0.5, tcy = 44.6 + by;
-      const turns = 1.05 + curl * 0.9, r0 = 10.6 - curl * 1.6;
-      for (let i = 1; i <= 52; i++) {
-        const k = i / 52, a = -Math.PI * 0.52 + k * turns * Math.PI * 2;
-        const r = r0 * (1 - k * 0.66);
-        tailPts.push([tcx + Math.cos(a) * r, tcy + Math.sin(a) * r * 0.94]);
+      // distal spiral: open coil tucked under the hip, tip fine inside.
+      // curl opens/closes the coil (sleep tight, jump loose).
+      const tcx = 11.6 + sway * 0.35, tcy = 45.4 + by;
+      const turns = 0.85 + curl * 0.85, r0 = 8.6 - curl * 1.1;
+      for (let i = 1; i <= 64; i++) {
+        const k = i / 64, a = -Math.PI * 0.78 - k * turns * Math.PI * 2;
+        const r = r0 * (1 - k * 0.74);
+        const lag = Math.sin(pose.t / 780 - 2.6 - k * 3.4) * (0.5 + k * 1.1) + sway * (0.5 + k * 0.8);
+        tailPts.push([tcx + Math.cos(a) * r + lag * 0.45,
+                      tcy + Math.sin(a) * r * 0.92 + lag * 0.4]);
       }
-      tailPts.forEach((p, i) => { const w = Math.max(2.0, 5.4 - i * 0.058); px(p[0] - w / 2, p[1] - w / 2 + 0.8, w, w, P.outline); });
-      tailPts.forEach((p, i) => {
-        const w = Math.max(1.3, 4.5 - i * 0.052);
-        const band = (i % 11 === 5 || i % 11 === 6);
-        px(p[0] - w / 2, p[1] - w / 2, w, w, band ? P.bar : toneAt(p[0], 2));
-        if (w > 3.1) { px(p[0] - w / 2, p[1] - w / 2, w, 1.3, toneAt(p[0], 1)); px(p[0] - w / 2, p[1] + w / 2 - 1.2, w, 1.2, toneAt(p[0], 4)); }
-        if (i % 4 === 2 && w > 3.4) px(p[0] - 0.6, p[1] - 0.6, 1.3, 1.3, band ? P.barDeep : toneAt(p[0], 3));
+      const tailW = (i) => { const k = i / (tailPts.length - 1); return 1.15 + 5.3 * Math.pow(1 - k, 0.78); };
+      // outline pass (slightly wider, dropped for a soft underside edge)
+      tailPts.forEach((pt, i) => { const w = tailW(i) + 1.5; px(pt[0] - w / 2, pt[1] - w / 2 + 0.55, w, w, P.outline); });
+      tailPts.forEach((pt, i) => {
+        const k = i / (tailPts.length - 1), w = tailW(i);
+        const band = (i % 9 === 4 || i % 9 === 5);
+        px(pt[0] - w / 2, pt[1] - w / 2, w, w, band ? P.bar : toneAt(pt[0], 2));
+        if (w > 2.6) { // lit top ridge + shaded underside, tapering with the tail
+          px(pt[0] - w / 2, pt[1] - w / 2, w, Math.max(1, w * 0.3), toneAt(pt[0], 1));
+          px(pt[0] - w / 2, pt[1] + w / 2 - Math.max(1, w * 0.28), w, Math.max(1, w * 0.28), toneAt(pt[0], 4));
+        }
+        // segmented rings: dark tick across the tail every few segments
+        if (i % 6 === 3 && w > 1.9) {
+          const q = tailPts[Math.min(tailPts.length - 1, i + 1)];
+          const dx = q[0] - pt[0], dy = q[1] - pt[1], m = Math.hypot(dx, dy) || 1;
+          seg(pt[0] - dy / m * w * 0.42, pt[1] + dx / m * w * 0.42,
+              pt[0] + dy / m * w * 0.42, pt[1] - dx / m * w * 0.42, 1.15, band ? P.barDeep : toneAt(pt[0], 5));
+        }
+        if (i % 5 === 2 && w > 3.2) px(pt[0] - 0.6, pt[1] - 0.6, 1.3, 1.3, band ? P.barDeep : toneAt(pt[0], 3));
       });
     }
 
@@ -203,8 +226,8 @@
       px(fx - 4.5 + toeIn, toeY, 3.7 - toeIn, 1.1, toneAt(fx, ti - 1));
       px(fx + 1.1, toeY, 4.0 - toeIn, 1.1, toneAt(fx, ti - 1));
     };
-    foot(52.5, 36.5, 0.50, true, true);    // far front  (diagonal B)
-    foot(28.5, 35.5, 0.10, true, false);   // far hind   (diagonal A, offset)
+    foot(52, 35, 0.50, true, true);        // far front  (diagonal B)
+    foot(23, 34.5, 0.10, true, false);     // far hind   (diagonal A, offset)
 
     /* ----- body + head silhouette ----- */
     const aimDip = pose.aim ? 1.0 : 0;
@@ -212,17 +235,17 @@
     const puff = pose.puff || 0;            // display: throat fan + body inflate
     const gulp = pose.gulp || 0;            // swallow bulge travelling down throat
     const outline = [
-      [23, 34], [20.5, 27], [22.5, 20],              // tapered hip, diagonal rump
-      [28, 15], [36, 11.8], [44, 11],                // deep body, back arch peak
-      [51, 12.6], [54.5, 15.5],                      // shoulder -> neck notch
-      [55.5, 9], [57.5, 3.2], [61.5, 0.6],             // casque rear rise to high peak
-      [65, 2.6], [67.5, 7.5],                          // casque front slope
-      [71.5, 12], [75.5, 15.5],                      // forehead plane
-      [78.5, 17.5], [81, 19.6], [80.6, 22.6],          // SHORT blunt snout, nose, mouth
-      [77.5, 25.2], [72.5, 26.2],                    // recessed chin
-      [69, 30.5], [63.5, 35.5],                      // throat fan pouch -> chest
-      [54, 39.6], [44, 40.6],                        // belly sag, deepest mid-body
-      [35, 39.2], [27.5, 36.6],                      // belly tucks to hip
+      [18, 35], [15.5, 29], [17.5, 23],              // tapered hip, diagonal rump
+      [23, 18.5], [32, 15.8], [42, 15.2],            // long low back, gentle arch
+      [50, 16.4], [54, 19],                          // shoulder -> neck notch
+      [55, 13.5], [57.5, 8], [61, 5.8],              // casque rear rise to modest peak
+      [64.5, 7.8], [66.5, 12],                       // casque front slope
+      [70, 15.5], [74, 18],                          // forehead plane
+      [77.5, 20], [80, 22], [79.6, 24.8],            // SHORT blunt snout, nose, mouth
+      [76.5, 27], [71.5, 28],                        // recessed chin
+      [68, 32], [62, 36],                            // throat fan pouch -> chest
+      [53, 38.6], [43, 39.4],                        // belly, shallow sag mid-body
+      [34, 38.4], [24, 36.8],                        // belly tucks to hip
     ].map(([x, y]) => {
       const headK = x > 54 ? 1 : x > 44 ? 0.5 : 0.2;
       const fanK = (x > 58 && x < 76 && y > 24) ? 1 : 0;
@@ -250,7 +273,7 @@
         colBot[x] = y;
       }
     }
-    const bars = [30, 40, 49.5];
+    const bars = [25, 35, 45];
     for (let y = 1; y <= 48; y++) {
       const span = spans[y]; if (!span) continue;
       const [x0, x1] = span;
@@ -263,55 +286,55 @@
         if (y === top + 1 && x < 55) ti = Math.min(ti, 1);
         if (y >= bot - 2) ti = Math.max(ti, 4);
         // head planes: casque rear facet dark, front facet lit, snout lit
-        if (x >= 55 && y <= 13) ti += (x < 62.5 - (y - 2) * 0.3) ? 1 : -1;
-        if (x >= 70 && y <= 19 && y < top + 4) ti -= 1;
-        if (x >= 63 && x < 74 && y >= 22) ti += 1;  // jaw shade plane
+        if (x >= 55 && y <= 16) ti += (x < 62 - (y - 6) * 0.3) ? 1 : -1;
+        if (x >= 70 && y <= 21 && y < top + 4) ti -= 1;
+        if (x >= 63 && x < 74 && y >= 24) ti += 1;  // jaw shade plane
         // overlapping scale rows: crescent shadow at each row's lower edge
-        if (y >= 13 && y <= 37 && x < 56) {
+        if (y >= 17 && y <= 37 && x < 56) {
           const row = (y / 3.5) | 0, u = (x + (row % 2) * 2.2) % 4.4, v = y % 3.5;
           if (v > 2.4 && u > 0.3 && u < 4.1) ti += 1;
           else if (v < 0.6 && u > 1.4 && u < 3.0 && hash2(x, y) < 60) ti -= 1;
         }
-        if (x >= 55 && y <= 15 && ((x + y * 2) % 6 === 0)) ti += 1;
-        if (x >= 55 && y <= 9 && hash2(x, y) < 24) ti -= 1;
+        if (x >= 55 && y <= 17 && ((x + y * 2) % 6 === 0)) ti += 1;
+        if (x >= 55 && y <= 12 && hash2(x, y) < 24) ti -= 1;
         const hs = hash2(x * 3, y * 3);
         if (hs < 3) ti -= 1; else if (hs > 97) ti += 1;
         let c = toneAt(x, ti);
         // flank barring (slanted) / spots when pattern flips
-        if (y >= 15 && y <= 37 && x < 56) {
+        if (y >= 18 && y <= 37 && x < 56) {
           for (const bx of bars) {
-            const slant = (y - 25) * 0.15;
-            const half = 1.9 - Math.abs(y - 25) * 0.04;
+            const slant = (y - 27) * 0.15;
+            const half = 1.9 - Math.abs(y - 27) * 0.04;
             const d = Math.abs(x - (bx + slant));
             if (patK > 0.5) {
-              const sd = ((x - bx) / 3.3) ** 2 + ((y - 21) / 3.1) ** 2;
-              const sd2 = ((x - bx - 2) / 2.5) ** 2 + ((y - 30) / 2.5) ** 2;
+              const sd = ((x - bx) / 3.3) ** 2 + ((y - 23) / 3.1) ** 2;
+              const sd2 = ((x - bx - 2) / 2.5) ** 2 + ((y - 31) / 2.5) ** 2;
               if (sd < 1 || sd2 < 1) c = P.bar;
             } else if (d < half && hash2(bx | 0, y) > 14) c = d > half - 1.0 ? P.barDeep : P.bar;
-            const sd = ((x - bx - slant) / 1.7) ** 2 + ((y - 25) / 2.7) ** 2;
+            const sd = ((x - bx - slant) / 1.7) ** 2 + ((y - 27) / 2.7) ** 2;
             if (sd < 1) c = P.spot;
           }
         }
         // pale lateral stripe + dot row
-        if (x >= 23 && x <= 54) {
-          const sy = 26 + Math.round(Math.sin((x - 23) / 31 * Math.PI) * 1.5);
+        if (x >= 18 && x <= 54) {
+          const sy = 28 + Math.round(Math.sin((x - 18) / 36 * Math.PI) * 1.5);
           if (y === sy && x % 10 !== 9) c = P.stripe;
           if (y === sy + 2 && x % 6 === 2) c = P.stripe;
         }
         // belly plates
-        if (x < 58 && y >= bot - 5 && y > 31 && !(y === bot - 5 && (x % 2 === 0))) {
+        if (x < 58 && y >= bot - 5 && y > 32 && !(y === bot - 5 && (x % 2 === 0))) {
           c = (y % 3 === 0 || x % 5 === 0) ? P.bellyShade : P.belly;
           if (y >= bot - 2) c = P.bellyShade;
         }
         // throat fan pleats
-        if (x >= 61 && x <= 72 && y >= 26 && y <= 35 && ((x - y) % 4 === 0)) c = P.bar;
+        if (x >= 60 && x <= 71 && y >= 28 && y <= 36 && ((x - y) % 4 === 0)) c = P.bar;
         px(x, y, 1, 1, c);
       }
     }
     // dorsal crest: distinct serrated triangles swept back along the spine
     for (let i = 0; i < 11; i++) {
-      const x = 23.5 + i * 2.9, topY = (colTop[Math.round(x)] == null ? 14 : colTop[Math.round(x)]);
-      const hgt = 2.6 + Math.sin(i / 10 * Math.PI) * 2.3 + (pose.flash ? 1.2 : 0)
+      const x = 18.5 + i * 3.35, topY = (colTop[Math.round(x)] == null ? 17 : colTop[Math.round(x)]);
+      const hgt = 2.2 + Math.sin(i / 10 * Math.PI) * 1.8 + (pose.flash ? 1.2 : 0)
         + Math.sin(pose.t / 720 + i * 0.9) * 0.25;
       for (let r = 0; r < hgt; r++) {
         const w = Math.max(1.0, 3.4 - r * 1.05);
@@ -322,26 +345,26 @@
     // casque ridge: lit crest line peak -> forehead, dark rear edge
     for (let i = 0; i <= 8; i++) {
       const k = i / 8;
-      px(62 + k * 9 + lean, 2.2 + k * k * 11 + by + sitDrop, 1.6, 1.3, toneAt(66, 0));
-      px(61.4 - k * 4.6 + lean * 0.8, 2.6 + k * 9 + by + sitDrop, 1.4, 1.3, P.outline);
+      px(61.5 + k * 9 + lean, 7.2 + k * k * 9.5 + by + sitDrop, 1.6, 1.3, toneAt(66, 0));
+      px(60.6 - k * 4.6 + lean * 0.8, 7.6 + k * 7.5 + by + sitDrop, 1.4, 1.3, P.outline);
     }
     // gular crest: serrated throat fan edge, flares with puff
     const fan = (pose.flash ? 4.8 : 3.0) + puff * 2.4;
     for (let i = 0; i < 8; i++) {
-      const x = 60.5 + i * 1.75 + lean, botY = (colBot[Math.round(x)] == null ? 34 : colBot[Math.round(x)]);
+      const x = 59.5 + i * 1.75 + lean, botY = (colBot[Math.round(x)] == null ? 35 : colBot[Math.round(x)]);
       const hgt = fan - Math.abs(i - 3.5) * 0.5;
       px(x, botY, 1.5, hgt, P.crest); px(x, botY + hgt - 1, 1.5, 1, P.outline);
     }
     // mouth line (long, chameleon grin), jaw shade, nostril, canthal ridge
-    const mx = 80 + lean, my = 22.6 + by + sitDrop + aimDip;
+    const mx = 79.6 + lean, my = 24.8 + by + sitDrop + aimDip;
     for (let i = 0; i < 10; i++) px(mx - i, my - Math.sin(i / 10 * Math.PI) * 1.1, 1.2, 1.2, P.outline);
     px(mx - 9.5, my + 1.7, 8.5, 1, toneAt(mx - 4, 4));
     if (pose.mouthOpen) { px(mx - 7.2, my + 1, 7.4, 3.4, '#7c2d3e'); px(mx - 2.0, my + 2.4, 2.6, 2.0, TONGUE); px(mx - 7.2, my + 3.9, 7.4, 1, P.outline); }
     px(mx - 2.4, my - 3.6, 1.6, 1.6, P.outline);
     for (let i = 0; i < 6; i++) px(mx - 3 - i * 1.5, my - 5.2 - i * 0.9, 1.5, 1.2, toneAt(mx, 0));
     // neck crease + jaw plane line
-    for (let i = 0; i < 12; i++) px(54.6 + Math.sin(i / 11 * Math.PI) * 1.5 + lean * 0.5, 15 + i * 1.55 + by + sitDrop, 1.3, 1.5, toneAt(55, 5));
-    for (let i = 0; i < 8; i++) px(63 + i * 1.5 + lean, 23.8 - Math.sin(i / 7 * Math.PI) * 1.2 + by + sitDrop + aimDip * 0.5, 1.5, 1.2, toneAt(67, 4));
+    for (let i = 0; i < 12; i++) px(54.6 + Math.sin(i / 11 * Math.PI) * 1.5 + lean * 0.5, 18 + i * 1.4 + by + sitDrop, 1.3, 1.5, toneAt(55, 5));
+    for (let i = 0; i < 8; i++) px(63 + i * 1.5 + lean, 25.8 - Math.sin(i / 7 * Math.PI) * 1.2 + by + sitDrop + aimDip * 0.5, 1.5, 1.2, toneAt(67, 4));
 
     /* ----- conical turret eyes: scaled cone, tiny central aperture -----
      * The cone shading shifts with look direction so turret rotation
@@ -372,15 +395,15 @@
         if (lid > 0.08) px(ex - r, ey - r, r * 2, lid * r * 1.5, toneAt(ex, far ? 4 : 2));
       }
     };
-    eye(57.5 + lean * 0.6, 10.2 + by + sitDrop, 3.1, pose.eyeB, pose.lidB, true);  // far turret peeking past casque
-    eye(67.5 + lean, 15.2 + by + sitDrop + aimDip * 0.6, 7.1, pose.eyeA, pose.lidA, false);
-    for (let i = 0; i < 7; i++) px(62.5 + i * 1.6 + lean, 8.2 - Math.sin(i / 6 * Math.PI) * 1.3 + by + sitDrop, 1.7, 1.3, toneAt(66, 0));
+    eye(57 + lean * 0.6, 14 + by + sitDrop, 2.9, pose.eyeB, pose.lidB, true);  // far turret peeking past casque
+    eye(67 + lean, 18.2 + by + sitDrop + aimDip * 0.6, 6.6, pose.eyeA, pose.lidA, false);
+    for (let i = 0; i < 7; i++) px(62 + i * 1.6 + lean, 12 - Math.sin(i / 6 * Math.PI) * 1.3 + by + sitDrop, 1.7, 1.3, toneAt(66, 0));
 
     /* ----- near legs over body (front leg raises to hold the leaf) ----- */
     if (pose.armUp) {
       const k = pose.armK == null ? 1 : pose.armK;
-      const sx2 = 56 + lean, sy2 = 36 + by + sitDrop;
-      const hx = sx2 + (64 + lean - sx2) * k, hy2 = sy2 + (15 + by - sy2) * k + Math.sin(pose.t / 520) * 0.7 * k;
+      const sx2 = 55 + lean, sy2 = 35 + by + sitDrop;
+      const hx = sx2 + (64 + lean - sx2) * k, hy2 = sy2 + (17 + by - sy2) * k + Math.sin(pose.t / 520) * 0.7 * k;
       const ex2 = (sx2 + hx) / 2 + 4.5 * k, ey2 = (sy2 + hy2) / 2 + 2;
       seg(sx2, sy2 + 0.8, ex2, ey2 + 0.8, 6.2, P.outline); seg(ex2, ey2 + 0.8, hx, hy2 + 0.8, 4.6, P.outline);
       seg(sx2, sy2, ex2, ey2, 4.8, toneAt(sx2, 2)); seg(ex2, ey2, hx, hy2, 3.5, toneAt(sx2, 2));
@@ -388,8 +411,8 @@
       px(hx - 3.6, hy2 - 1.8, 3.6, 2.8, toneAt(hx, 4));   // toe pads gripping the stem
       px(hx + 0.8, hy2 - 1.8, 3.6, 2.8, toneAt(hx, 4));
       px(hx - 0.9, hy2 - 3.2, 2.2, 1.9, toneAt(hx, 3));
-    } else foot(55.5, 37.5, 0, false, true);      // near front (diagonal A)
-    foot(31.5, 36.5, 0.60, false, false);  // near hind  (diagonal B, offset)
+    } else foot(55, 36, 0, false, true);          // near front (diagonal A)
+    foot(26, 35.5, 0.60, false, false);    // near hind  (diagonal B, offset)
   }
 
   /* ---------- canvas & matter ---------- */
@@ -517,9 +540,9 @@
     shed:     { name: '蜕皮闪鳞 Skin Shed!' },
   };
   let casting = null; // {id, target, tx, ty, phase, t, grabbed, anchor, ...}
-  function mouthPos() { return { x: pet.x + pet.dir * 74, y: pet.y - 67 }; }
-  function eyePos() { return { x: pet.x + pet.dir * 47, y: pet.y - 82 }; }
-  function rearPos() { return { x: pet.x - pet.dir * 58, y: pet.y - 42 }; }
+  function mouthPos() { return { x: pet.x + pet.dir * 71, y: pet.y - 62 }; }
+  function eyePos() { return { x: pet.x + pet.dir * 46, y: pet.y - 76 }; }
+  function rearPos() { return { x: pet.x - pet.dir * 50, y: pet.y - 44 }; }
   function visiblePlats() {
     return platforms().filter((p) => p.y + p.h > scrollY && p.y < scrollY + innerHeight);
   }
@@ -1326,20 +1349,21 @@
         const x = rear.x + (tipX - rear.x) * kk - scrollX;
         const y = rear.y + (tipY - rear.y) * kk + Math.sin(kk * Math.PI) * sag * (casting.phase === 'reach' ? 1 : 0.22) - scrollY
           + Math.sin(now / 90 + kk * 7) * 1.3 * kk;
-        tube(x, y, 12.5 - kk * 6, i);
+        tube(x, y, 11.5 - kk * 8, i);
       }
       if (reachK > 0.8) {
         // coil wraps the corner: grows during reach, squeezes on grip
         const coilK = Math.min(1, (reachK - 0.8) / 0.2) * 0.7 + gripK * 0.3;
-        const loops = 2, steps = Math.round(26 * coilK);
-        for (let loop = 0; loop < loops; loop++) {
-          const rr = (22 - loop * 7.5) * (1 - gripK * 0.14);
-          for (let st = 0; st < steps; st++) {
-            const ang = (st / 26) * Math.PI * 2 + loop * 0.7 - Math.PI / 2;
-            const x = a.x - scrollX + Math.cos(ang) * rr;
-            const y = a.y - scrollY + Math.sin(ang) * rr * 0.74;
-            tube(x, y, 8.5 - loop * 2, st + loop * 3);
-          }
+        // one continuous spiral: radius and tube width shrink together
+        // so the coil visibly wraps and the fine tip tucks inside
+        const steps = Math.round(52 * coilK);
+        for (let st = 0; st < steps; st++) {
+          const kk2 = st / 52;
+          const ang = -Math.PI / 2 - kk2 * Math.PI * 4.1;
+          const rr = (23 - kk2 * 15) * (1 - gripK * 0.16);
+          const x = a.x - scrollX + Math.cos(ang) * rr;
+          const y = a.y - scrollY + Math.sin(ang) * rr * 0.74;
+          tube(x, y, 7.5 - kk2 * 4.6, st + 7);
         }
       }
     }

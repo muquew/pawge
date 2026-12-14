@@ -67,6 +67,7 @@
   "features.f2.body": "It turns away at password and payment fields and fades behind modals — never in the way.",
   "features.f3.title": "Behaviour and expression",
   "features.f3.body": "Thirty-plus poses, eleven expressions, a day–night rhythm, and drag-and-poke interaction.",
+  "hero.ctaPets": "Meet the pets",
   "hero.sub": "Pawge is an offline web-pet component library: one script tag, and it perceives your page, lives on its elements, and respects privacy.",
   "footer.github": "GitHub",
   "footer.docs": "Docs",

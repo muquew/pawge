@@ -67,6 +67,7 @@
   "features.f2.body": "在密码与支付输入前转身避让，弹窗时退至背景，始终不干扰页面使用。",
   "features.f3.title": "行为与表情",
   "features.f3.body": "三十余种动作、十一种表情与昼夜作息，支持拖拽与点击互动。",
+  "hero.ctaPets": "认识两只宠物",
   "hero.sub": "Pawge 是离线网页宠物组件库：一行脚本接入，它感知你的页面，在元素上生活，懂隐私、不打扰。",
   "footer.github": "GitHub",
   "footer.docs": "文档",

@@ -20,11 +20,22 @@
   <section class="hero">
     <p class="eyebrow">CODE-DRAWN · NO IMAGE ASSETS · ONE VISUAL LANGUAGE</p>
     <h1 data-platform>A pixel chameleon<br />lives on this page.</h1>
-    <p class="lede" data-platform>Every pixel of the chameleon is drawn in code. It rocks over headings, grips card edges, climbs walls — and shifts its skin to match whatever element it stands on. Its turret eyes move independently; one is watching your cursor. Click the pet, or cast a skill:</p>
+    <p class="lede" data-platform>Every pixel of the chameleon is drawn in code. It rocks over headings, grips card edges, climbs walls — and shifts its skin to match whatever element it stands on. Its turret eyes move independently; one is watching your cursor. Click the pet, drag it somewhere, or cast a skill:</p>
     <div class="cast-row">
       <button class="btn coral" data-platform data-cast="lash">Tongue Lash</button>
-      <button class="btn mint" data-platform data-cast="grab">Tongue Grab</button>
+      <button class="btn navy" data-platform data-cast="grab">Tongue Grab</button>
       <button class="btn sky" data-platform data-cast="flash">Color Flash</button>
+    </div>
+  </section>
+
+  <section class="perches" aria-label="Camouflage perches">
+    <p class="perch-label">CAMOUFLAGE PERCHES — DRAG IT ONTO ONE</p>
+    <div class="perch-row">
+      <div class="perch coral" data-platform><span>coral</span></div>
+      <div class="perch sky" data-platform><span>sky</span></div>
+      <div class="perch leaf" data-platform><span>leaf</span></div>
+      <div class="perch sun" data-platform><span>sun</span></div>
+      <div class="perch ink" data-platform><span>ink</span></div>
     </div>
   </section>
 
@@ -33,13 +44,13 @@
       <h2>Walks the DOM</h2>
       <p>Headings, cards, code blocks and buttons are its branches. Stand it on a coral button and it turns coral. Scroll fast and it freezes in a startle flash.</p>
     </article>
-    <article class="card tall" data-platform>
+    <article class="card tall" data-platform data-climb>
       <h2>Climbs &amp; jumps</h2>
       <p>Tall cards get climbed, zygodactyl feet gripping the edge, spiral tail balancing. Gaps get leapt, tail uncurling in the air.</p>
     </article>
     <article class="card" data-platform>
       <h2>Skills are matter</h2>
-      <p>No glowing dots. A sticky tongue, leaf fragments, tint ripples and threat color-flashes — the same pixel language as the pet itself.</p>
+      <p>No glowing dots. A sticky tongue, leaf fragments, tint stains and threat displays where the flank bars ignite — the same pixel language as the pet itself.</p>
     </article>
   </section>
 
@@ -55,8 +66,8 @@ cham.liveOn(document); // perception + brain + skills</code></pre>
 
   <section class="cards">
     <article class="card" data-platform>
-      <h2>Readable at 96px</h2>
-      <p>One arched silhouette, a spiral tail, a casque crest, two turret eyes looking two ways. If it reads small, it reads anywhere.</p>
+      <h2>One silhouette</h2>
+      <p>Arched back, casque crest, spiral tail, two turret eyes looking two ways. The shape has to read before any detail does.</p>
     </article>
     <article class="card" data-platform>
       <h2>Prototype only</h2>

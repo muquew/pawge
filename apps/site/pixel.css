@@ -81,3 +81,5 @@ body.casting .btn{opacity:.55; pointer-events:none}
   border:2px solid currentColor; border-bottom-width:3px; border-radius:3px; opacity:.85; vertical-align:2px;
 }
 .btn:focus-visible{outline:3px dashed var(--ink); outline-offset:3px}
+body.casting .btn.active{opacity:1; outline:3px dashed var(--ink); outline-offset:3px; transform:translate(2px,2px); box-shadow:2px 2px 0 var(--ink)}
+.pixel-bubble{max-width:calc(100vw - 16px); text-align:center}

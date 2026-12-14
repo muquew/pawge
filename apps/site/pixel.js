@@ -502,7 +502,7 @@
   /* ---------- pet & brain ---------- */
   const pet = {
     x: innerWidth - 190, y: 320, vx: 0, vy: 0, dir: -1, state: 'idle', plat: null,
-    targetX: 0, t: 0, nextThink: 0, castAt: performance.now() + 14000,
+    targetX: 0, t: 0, nextThink: 0, castAt: performance.now() + 18000, lastSkill: null,
     gait: 0, gaitBlend: 0, walkV: 0, turnT: 0, turnTo: null,
     fromX: 0, fromY: 0, toX: 0, toY: 0, dur: 0, climbPlat: null,
     mood: 'normal', moodUntil: 0, idleSince: performance.now(),
@@ -532,14 +532,15 @@
    * 蜕皮闪鳞 Skin Shed     — a shimmering shed skin peels off, drifts
    *                          away and dissolves into scale flakes     */
   const SKILLS = {
-    grab:     { name: '舌弹抓取 Tongue Grab!' },
-    camo:     { name: '变色伪装秀 Camouflage Show!' },
-    tailwrap: { name: '尾巴卷握 Tail Wrap!' },
-    search:   { name: '眼塔搜索 Turret Search!' },
-    shade:    { name: '叶伞遮阳 Leaf Shade!' },
-    shed:     { name: '蜕皮闪鳞 Skin Shed!' },
+    grab:     { name: '舌弹抓取！' },
+    camo:     { name: '变色伪装秀！' },
+    tailwrap: { name: '尾巴卷握！' },
+    search:   { name: '眼塔搜索！' },
+    shade:    { name: '叶伞遮阳！' },
+    shed:     { name: '蜕皮闪鳞！' },
   };
   let casting = null; // {id, target, tx, ty, phase, t, grabbed, anchor, ...}
+  let pendingCast = null; // skill waiting for honest approach travel
   function mouthPos() { return { x: pet.x + pet.dir * 71, y: pet.y - 62 }; }
   function eyePos() { return { x: pet.x + pet.dir * 46, y: pet.y - 76 }; }
   function rearPos() { return { x: pet.x - pet.dir * 50, y: pet.y - 44 }; }
@@ -547,24 +548,57 @@
     return platforms().filter((p) => p.y + p.h > scrollY && p.y < scrollY + innerHeight);
   }
   function castSkill(id) {
-    if (casting || reduced || !SKILLS[id] || pet.drag) return;
-    if (['climb', 'jump', 'crouch', 'fall'].includes(pet.state)) return;
+    if (casting || pendingCast || reduced || !SKILLS[id] || pet.drag) return;
+    if (['climb', 'jump', 'crouch', 'fall', 'turn'].includes(pet.state)) return;
+    // approach first: targeted skills are performed next to their target,
+    // never sniped across the page. Walk/climb there honestly, then cast.
+    if (['grab', 'search', 'tailwrap'].includes(id)) {
+      const dest = pickApproachDest(id);
+      if (dest) {
+        pendingCast = id;
+        document.body.classList.add('casting');
+        markActiveBtn(id);
+        pet.route = { dest: dest.plat, destX: dest.x };
+        pet.nextThink = performance.now() + 1e9;
+        planLeg();
+        return;
+      }
+    }
+    beginCast(id);
+  }
+  function pickApproachDest(id) {
+    const plats = visiblePlats();
+    if (!plats.length || !pet.plat) return null;
+    const cur = freshPlat(pet.plat) || pet.plat;
+    // prefer a neighbouring element at a similar height, close by
+    const cands = plats.filter((q) => q.el !== cur.el)
+      .map((q) => ({ q, d: Math.hypot(q.x + q.w / 2 - pet.x, (q.y - pet.y) * 1.6) }))
+      .filter((c) => c.d < 760)
+      .sort((a, b) => a.d - b.d);
+    if (!cands.length) return null;
+    const pick = cands[Math.random() < 0.7 ? 0 : Math.min(1, cands.length - 1)].q;
+    // stand on the near edge of the destination, facing back at the page;
+    // if already close (same/adjacent perch), no travel needed
+    const nearX = clamp(pet.x, pick.x + 56, pick.x + pick.w - 56);
+    const dist = Math.hypot(nearX - pet.x, pick.y - pet.y);
+    if (dist < 120 && Math.abs(pick.y - pet.y) < 90) return null;
+    return { plat: pick, x: nearX };
+  }
+  function markActiveBtn(id) {
+    document.querySelectorAll('[data-cast]').forEach((b) =>
+      b.classList.toggle('active', b.dataset.cast === id));
+  }
+  function beginCast(id) {
     pet.route = null; pet.legAfter = null;
+    markActiveBtn(id);
     pet.state = 'cast'; pet.t = 0;
     document.body.classList.add('casting');
-    say(SKILLS[id].name, 1900);
+    say(SKILLS[id].name, 1650);
 
     if (id === 'camo') {
       casting = { id, phase: 'camo', t: 0 };
-      pet.flashUntil = performance.now() + 2600; pet.flashStrength = 0.85;
+      pet.flashUntil = performance.now() + 2600; pet.flashStrength = 0.12;
       setMood('display', 2600);
-      addStain(pet.x, pet.y + 4, 86, rgbCss(mix(pet.color, [255, 255, 255], 0.35)), 0.22);
-      if (pet.plat) {
-        const el = pet.plat.el, prev = el.style.transform;
-        el.style.transition = 'transform .3s cubic-bezier(.2,2,.4,1)';
-        el.style.transform = 'scale(1.006)';
-        setTimeout(() => { el.style.transform = prev; setTimeout(() => { el.style.transition = ''; }, 320); }, 340);
-      }
       return;
     }
     if (id === 'shed') {
@@ -576,7 +610,7 @@
       // no tongue: it sits up and holds a leaf overhead with its front foot
       casting = { id, phase: 'shade', t: 0 };
       setMood('happy', 3400);
-      addStain(pet.x, pet.y + 4, 74, 'rgba(38,50,56,0.55)', 0.16);
+      
       return;
     }
     if (id === 'tailwrap') {
@@ -586,14 +620,14 @@
       for (const q of plats) {
         for (const cx of [q.x + 10, q.x + q.w - 10]) {
           const d = Math.hypot(cx - pet.x, q.y - (pet.y - 90));
-          if (d > 90 && d < 460 && q.y < pet.y + 60
+          if (d > 80 && d < 340 && q.y < pet.y + 60
             && cx > scrollX + 110 && cx < scrollX + innerWidth - 110
             && q.y > scrollY + 64 && q.y < scrollY + innerHeight - 60) corners.push({ q, cx, cy: q.y + 8, d });
         }
       }
       corners.sort((a, b) => (a.d + Math.abs(a.cx - (scrollX + innerWidth / 2)) * 0.55) - (b.d + Math.abs(b.cx - (scrollX + innerWidth / 2)) * 0.55));
       const pick = corners[0];
-      if (!pick) { pet.state = 'idle'; document.body.classList.remove('casting'); say('…', 700); return; }
+      if (!pick) { pet.state = 'idle'; document.body.classList.remove('casting'); markActiveBtn(null); say('…', 700); return; }
       pet.dir = pick.cx > pet.x ? 1 : -1;
       setMood('aim', 1600);
       casting = {
@@ -605,11 +639,11 @@
     }
     if (id === 'search') {
       const plats = visiblePlats().filter((p) => p.el.tagName !== 'BUTTON');
-      if (!plats.length) { pet.state = 'idle'; document.body.classList.remove('casting'); return; }
-      const near = plats.filter((q) => Math.hypot(q.x + q.w / 2 - pet.x, q.y - pet.y) < 620);
-      const pool = near.length ? near : plats;
-      const target = pool[Math.random() * pool.length | 0];
-      const tx = target.x + target.w * (0.25 + Math.random() * 0.5);
+      if (!plats.length) { pet.state = 'idle'; document.body.classList.remove('casting'); markActiveBtn(null); return; }
+      const near = plats.map((q) => ({ q, d: Math.hypot(clamp(pet.x, q.x, q.x + q.w) - pet.x, (q.y - pet.y) * 1.4) }))
+        .sort((a, b) => a.d - b.d);
+      const target = near[0].q;
+      const tx = clamp(pet.x + pet.dir * 170, target.x + 40, target.x + target.w - 40);
       const ty = target.y + Math.min(40, target.h / 2);
       pet.dir = tx > pet.x ? 1 : -1;
       setMood('aim', 2600);
@@ -618,36 +652,35 @@
     }
     // grab — the one tongue skill
     const plats = visiblePlats().filter((p) => p !== pet.plat);
-    if (!plats.length) { pet.state = 'idle'; document.body.classList.remove('casting'); return; }
-    const near = plats.filter((q) => { const d = Math.hypot(q.x + q.w / 2 - pet.x, q.y - pet.y); return d > 130 && d < 540; });
-    const pool = near.length ? near : plats;
-    const target = pool[Math.random() * pool.length | 0];
+    if (!plats.length) { pet.state = 'idle'; document.body.classList.remove('casting'); markActiveBtn(null); return; }
+    const near = plats.map((q) => ({ q, d: Math.hypot(clamp(pet.x, q.x, q.x + q.w) - pet.x, (q.y - pet.y) * 1.5) }))
+      .filter((c) => c.d > 90 && c.d < 430).sort((a, b) => a.d - b.d);
+    const target = near.length ? near[0].q : plats[0];
     pet.dir = (target.x + target.w / 2) > pet.x ? 1 : -1;
     setMood('aim', 1400);
     casting = {
       id, target, phase: 'aim', t: 0,
-      tx: target.x + target.w * (0.3 + Math.random() * 0.4),
-      ty: target.y + Math.min(36, target.h / 2),
+      tx: clamp(pet.x + pet.dir * 190, target.x + 26, target.x + target.w - 26),
+      ty: target.y + Math.min(30, target.h / 2),
     };
   }
   function tongueHit() {
     const c = casting;
     hitStop = 4;
     const cols = ['#58b368', '#8fd07a', '#3e8e4f', rgbCss(pet.color)];
-    spawn(c.tx, c.ty, 'leaf', 7, 2.2, cols, 2.4);
-    spawn(c.tx, c.ty, 'chip', 6, 2.4, cols);
-    addStain(c.tx, c.ty + 8, 44, rgbCss(mix(pet.color, [255, 255, 255], 0.3)), 0.26);
+    spawn(c.tx, c.ty, 'leaf', 4, 1.7, cols, 2.0);
+    spawn(c.tx, c.ty, 'chip', 4, 1.9, cols);
     const el = c.target.el, prev = el.style.transform;
     el.style.transition = 'transform .14s cubic-bezier(.2,2.2,.4,1)';
     const pull = Math.max(-26, Math.min(26, (pet.x - c.tx) * 0.12));
     el.style.transform = `translate(${pull}px, 3px) scale(0.994)`;
-    c.grabbed = { x: c.tx, y: c.ty, kind: Math.random() < 0.5 ? 'leaf' : 'star' };
+    c.grabbed = { x: c.tx, y: c.ty, kind: 'chip', color: rgbCss(sampleElementColor(c.target.el)) };
     setTimeout(() => { el.style.transform = prev; setTimeout(() => { el.style.transition = ''; }, 170); }, 190);
     setMood('happy', 1100);
   }
   function endCast() {
     casting = null; pet.state = 'idle'; pet.idleSince = performance.now();
-    document.body.classList.remove('casting');
+    document.body.classList.remove('casting'); markActiveBtn(null);
     pet.nextThink = performance.now() + 1500;
   }
 
@@ -853,7 +886,7 @@
   document.addEventListener('pointerdown', (e) => {
     const px = e.clientX + scrollX, py = e.clientY + scrollY;
     if (Math.abs(px - pet.x) < 58 && py > pet.y - H - 4 && py < pet.y + 6 && !reduced) {
-      pet.route = null; pet.legAfter = null; casting = null;
+      pet.route = null; pet.legAfter = null; casting = null; pendingCast = null; markActiveBtn(null); document.body.classList.remove('casting');
       pet.drag = { x: px, y: py, moved: 0, sx: px, sy: py };
       pet.state = 'drag'; pet.flashUntil = performance.now() + 500; pet.flashStrength = 0.3; setMood('surprised', 600);
     }
@@ -937,13 +970,18 @@
       if (pet.mood === 'sleepy') { pet.lidA = pet.lidB = 1; }
       if (casting && casting.phase === 'shade') { pet.lidA = Math.max(pet.lidA, 0.42); pet.lidB = Math.max(pet.lidB, 0.42); }
 
-      if (!startled && pet.state === 'idle' && pet.route && now > pet.routeAt) planLeg();
+      if (pendingCast && pet.state === 'idle' && !pet.route && !startled) {
+        const id = pendingCast; pendingCast = null; beginCast(id);
+      }
+      else if (!startled && pet.state === 'idle' && pet.route && now > pet.routeAt) planLeg();
       else if (!startled && now > pet.nextThink && pet.state === 'idle' && !pet.route) think(now);
       if (now > pet.castAt && pet.state === 'idle' && !pet.route && !pet.drag && !document.hidden
           && pet.y > scrollY + 90 && pet.y < scrollY + innerHeight - 30) {
-        const ids = Object.keys(SKILLS);
-        castSkill(ids[Math.random() * ids.length | 0]);
-        pet.castAt = now + 21000 + Math.random() * 11000;
+        const ids = Object.keys(SKILLS).filter((i) => i !== pet.lastSkill);
+        const pickId = ids[Math.random() * ids.length | 0];
+        pet.lastSkill = pickId;
+        castSkill(pickId);
+        pet.castAt = now + 26000 + Math.random() * 14000;
       }
       if (pet.state === 'idle' && now > pet.sleepAt && now - lastMouseT > 20000) {
         setMood('sleepy', 6000); pet.sleepAt = now + 60000; say('z z', 2200);
@@ -1078,9 +1116,9 @@
             spawn(c.tx, c.ty, 'chip', 5, 1.4, ['#ffb020', '#ffd166'], 1.6);
             const el = c.target.el, prev = el.style.boxShadow;
             el.style.transition = 'box-shadow .25s';
-            el.style.boxShadow = '0 0 0 4px #ffb020';
+            el.style.boxShadow = '0 0 0 3px #d99a35, 0 10px 24px rgba(217,154,53,.35)';
             setTimeout(() => { el.style.boxShadow = prev; setTimeout(() => { el.style.transition = ''; }, 280); }, 900);
-            setMood('happy', 1400); say('找到了！ Found it!', 1300);
+            setMood('happy', 1400); say('找到了！', 1300);
             endCast();
           }
         }
@@ -1111,7 +1149,7 @@
         }
         else if (c.phase === 'hang') {
           // whole body pendulum-swings, hanging by the coiled tail
-          const DUR = 156, kk = Math.min(1, c.t / DUR);
+          const DUR = 190, kk = Math.min(1, c.t / DUR);
           const liftRaw = Math.min(1, c.t / 46);
           const lift = liftRaw * liftRaw * (3 - 2 * liftRaw);
           const th = c.th0 * Math.cos(kk * Math.PI * 1.15) * (0.35 + 0.65 * lift);
@@ -1128,7 +1166,7 @@
             if (c.tugEl) { c.tugEl.style.transform = ''; setTimeout(() => { c.tugEl.style.transition = ''; }, 260); }
             spawn(a.x, a.y, 'leafB', 7, 1.8, ['#58b368', '#8fd07a'], 1.6);
             casting = null; pet.state = 'fall'; pet.vx *= 1.1; pet.vy = Math.min(pet.vy, 2);
-            document.body.classList.remove('casting');
+            document.body.classList.remove('casting'); markActiveBtn(null);
             pet.fallFromY = pet.y - 30;
             const below = platforms().filter((q) => pet.x > q.x - 12 && pet.x < q.x + q.w + 12 && q.y >= pet.y - 6)
               .sort((p1, p2) => p1.y - p2.y)[0];
@@ -1213,7 +1251,7 @@
       armK: shading ? Math.min(1, casting.t / 22) : 1,
       ripple: camoing ? (casting.t % 58) / 58 : null,
       ripplePal: camoing
-        ? palette(hslRgb(rgbHsl(pet.color)[0] + 100 + Math.floor(casting.t / 58) * 110, 0.76, 0.54), 0.45)
+        ? palette(hslRgb(rgbHsl(pet.color)[0] + [0, 24, -20][Math.floor(casting.t / 58) % 3], 0.45, 0.5), 0.2)
         : null,
       pattern: camoing ? (Math.floor(casting.t / 58) % 2) : 0,
       puff: camoing ? Math.sin(Math.min(1, casting.t / 176) * Math.PI) : 0,
@@ -1250,17 +1288,17 @@
       const sctx = sc.getContext('2d');
       sctx.drawImage(sprite, 0, 0);
       sctx.globalCompositeOperation = 'source-atop';
-      sctx.fillStyle = 'rgba(214,240,188,0.78)';
+      sctx.fillStyle = 'rgba(232,244,214,0.88)';
       sctx.fillRect(0, 0, GW, GH);
       // scale-chip speckle so the shell reads as skin, not a ghost
       sctx.fillStyle = 'rgba(120,170,95,0.55)';
-      for (let i = 0; i < 130; i++) sctx.fillRect((hash2(i, 7) / 100) * GW, (hash2(i, 13) / 100) * GH, 1.6, 1.2);
+      for (let i = 0; i < 260; i++) sctx.fillRect((hash2(i, 7) / 100) * GW, (hash2(i, 13) / 100) * GH, 1.6, 1.2);
       casting.shedCanvas = sc;
       const oc = document.createElement('canvas'); oc.width = GW; oc.height = GH;
       const octx = oc.getContext('2d');
       octx.drawImage(sprite, 0, 0);
       octx.globalCompositeOperation = 'source-in';
-      octx.fillStyle = 'rgba(46,74,44,0.9)';
+      octx.fillStyle = 'rgba(38,56,40,0.95)';
       octx.fillRect(0, 0, GW, GH);
       casting.shedOutline = oc;
     }
@@ -1282,11 +1320,11 @@
       const k = Math.min(1, (casting.t - 18) / 150);
       const peel = Math.min(1, k * 1.6);
       ctx.save();
-      ctx.globalAlpha = Math.max(0, 0.97 * (1 - Math.max(0, k - 0.55) * 1.9));
-      ctx.translate(-peel * 96, -Math.sin(peel * Math.PI * 0.72) * 74 + Math.sin(casting.t / 15) * 4 * k);
+      ctx.globalAlpha = Math.max(0, 0.92 * (1 - Math.max(0, k - 0.45) * 1.7));
+      ctx.translate(-peel * 74, -Math.sin(peel * Math.PI * 0.72) * 46 + Math.sin(casting.t / 15) * 4 * k);
       ctx.rotate(-peel * 0.42);
-      const scX = 1 - k * 0.22, scY = 1 + peel * 0.1 - k * 0.12;
-      for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]])
+      const scX = 1 - k * 0.34, scY = 1 + peel * 0.06 - k * 0.2;
+      for (const [dx, dy] of [[-4, 0], [4, 0], [0, -4], [0, 4], [-3, -3], [3, 3]])
         ctx.drawImage(casting.shedOutline, -W / 2 * scX + dx, -H * scY + dy, W * scX, H * scY);
       ctx.drawImage(casting.shedCanvas, -W / 2 * scX, -H * scY, W * scX, H * scY);
       ctx.restore(); ctx.globalAlpha = 1;
@@ -1297,19 +1335,19 @@
     if (shading) {
       const unfurl = Math.min(1, casting.t / 24);
       const grow = unfurl < 1 ? (1 + 2.7 * Math.pow(unfurl - 1, 3) + 1.7 * Math.pow(unfurl - 1, 2)) : 1; // easeOutBack
-      const swayA = Math.sin(now / 640) * 0.055 + pet.dir * -0.3;
+      const swayA = Math.sin(now / 640) * 0.045 + pet.dir * -0.16;
       const cxp = sx + pet.dir * 40, cyp = Math.max(76, sy - H - 16) + Math.sin(now / 520) * 2;
       // dithered shade pool on the element below
-      ctx.fillStyle = 'rgba(38,50,56,0.13)';
+      ctx.fillStyle = 'rgba(38,50,56,0.22)';
       for (let ry = 0; ry < 3; ry++) for (let rx = -72; rx < 72; rx += 6) {
         if (Math.abs(rx) > 72 - ry * 16) continue;
         if (((rx / 6 + ry) | 0) % 2 === 0) ctx.fillRect(sx + rx, sy - 5 + ry * 3, 6, 3);
       }
       ctx.save(); ctx.translate(cxp, cyp); ctx.rotate(swayA); ctx.scale(pet.dir * grow, grow);
-      const LW = 178, LH = 66;
+      const LW = 148, LH = 56;
       for (let ry = 0; ry < LH; ry += 3) {
         const v = ry / LH;                       // 0 tip-top .. 1 stem-bottom
-        const half = Math.sin(Math.pow(v, 0.72) * Math.PI * 0.92) * LW / 2;
+        const half = Math.pow(Math.sin(Math.pow(v, 0.62) * Math.PI * 0.94), 0.72) * LW / 2;
         const curl = Math.pow(Math.abs(v - 0.45), 2) * 26;  // leaf cups upward at edges
         for (let rx = -half; rx < half; rx += 3) {
           const edgeK = Math.abs(rx) / Math.max(1, half);
@@ -1323,8 +1361,8 @@
           ctx.fillRect(rx, y, 3, 3);
         }
       }
-      ctx.fillStyle = '#2f7a44'; ctx.fillRect(-2.5, LH / 2 - 4, 5, 26); // stem down to the foot
-      ctx.fillStyle = '#58b368'; ctx.fillRect(-2.5, LH / 2 - 4, 2, 26);
+      ctx.fillStyle = '#2f7a44'; ctx.fillRect(-2.5, LH / 2 - 4, 5, 24); // stem down to the raised foot
+      ctx.fillStyle = '#58b368'; ctx.fillRect(-2.5, LH / 2 - 4, 2, 24);
       ctx.restore();
     }
     /* ----- tail wrap: banded tail stretches out and coils the corner ----- */
@@ -1335,7 +1373,7 @@
       const rear = rearPos();
       const tipX = rear.x + (a.x - rear.x) * reachK;
       const tipY = rear.y + (a.y - rear.y) * reachK;
-      const sag = Math.sin(reachK * Math.PI) * 40;
+      const sag = Math.sin(reachK * Math.PI) * 58;
       const n = Math.max(6, Math.round(Math.hypot(tipX - rear.x, tipY - rear.y) / 4));
       const tube = (x, y, w, i) => {
         ctx.fillStyle = P.outline; ctx.fillRect(x - w / 2 - 1, y - w / 2 - 1, w + 2, w * 0.86 + 2);
@@ -1360,10 +1398,10 @@
         for (let st = 0; st < steps; st++) {
           const kk2 = st / 52;
           const ang = -Math.PI / 2 - kk2 * Math.PI * 4.1;
-          const rr = (23 - kk2 * 15) * (1 - gripK * 0.16);
+          const rr = (29 - kk2 * 19) * (1 - gripK * 0.16);
           const x = a.x - scrollX + Math.cos(ang) * rr;
           const y = a.y - scrollY + Math.sin(ang) * rr * 0.74;
-          tube(x, y, 7.5 - kk2 * 4.6, st + 7);
+          tube(x, y, 8.5 - kk2 * 5.2, st + 7);
         }
       }
     }
@@ -1373,29 +1411,40 @@
       const locking = casting.phase === 'lock';
       const k = locking ? 1 : Math.min(1, casting.t / 112);
       const sweep = Math.sin(casting.t / 11) * 130 * (1 - k * 0.85);
-      const fx = casting.tx + sweep, fy = casting.ty + Math.cos(casting.t / 14) * 46 * (1 - k);
-      // dashed sight-lines from each turret to the focus point (pixel dashes)
-      const sight = (ox, oy, tx2, ty2, alpha) => {
-        const d = Math.hypot(tx2 - ox, ty2 - oy), steps = Math.floor(d / 13);
-        ctx.fillStyle = `rgba(217,154,53,${alpha})`;
-        for (let i = 2; i < steps; i++) {
-          if (i % 2 === 0) continue;
-          const kk = i / steps;
-          ctx.fillRect(ox + (tx2 - ox) * kk - scrollX - 2.5, oy + (ty2 - oy) * kk - scrollY - 2.5, 5, 5);
-        }
-      };
-      sight(e.x, e.y, fx, fy, locking ? 0.95 : 0.72);
-      sight(e.x - pet.dir * 20, e.y - 12, casting.tx - sweep * 0.92, casting.ty - Math.cos(casting.t / 12) * 40 * (1 - k), locking ? 0.95 : 0.6);
+      const fx = casting.tx + sweep * 0.55, fy = casting.ty + Math.cos(casting.t / 14) * 30 * (1 - k);
+      // no sight-lines: the turret eyes themselves do the searching
       // focus brackets tighten onto the found spot
       const br = locking ? 34 - Math.min(1, casting.t / 12) * 9 : 50 - k * 14;
       const bx = (locking ? casting.tx : fx) - scrollX, byy = (locking ? casting.ty : fy) - scrollY;
-      ctx.fillStyle = '#b97a1e';
-      const L = 18, T = 5;
+      const L = 20, T = 6;
+      ctx.fillStyle = '#263238';
+      for (const [cx2, cy2, dx, dy] of [[-1, -1, 1, 1], [1, -1, -1, 1], [-1, 1, 1, -1], [1, 1, -1, -1]]) {
+        ctx.fillRect(bx + cx2 * br - (dx < 0 ? L : 0) - 2, byy + cy2 * br - T / 2 - 2, L + 4, T + 4);
+        ctx.fillRect(bx + cx2 * br - T / 2 - 2, byy + cy2 * br - (dy < 0 ? L : 0) - 2, T + 4, L + 4);
+      }
+      ctx.fillStyle = '#ffb020';
       for (const [cx2, cy2, dx, dy] of [[-1, -1, 1, 1], [1, -1, -1, 1], [-1, 1, 1, -1], [1, 1, -1, -1]]) {
         ctx.fillRect(bx + cx2 * br - (dx < 0 ? L : 0), byy + cy2 * br - T / 2, L, T);
         ctx.fillRect(bx + cx2 * br - T / 2, byy + cy2 * br - (dy < 0 ? L : 0), T, L);
       }
       if (locking) drawStamp({ x: bx, y: byy - 26, stamp: STAMPS.star, color: '#ffb020', size: 5, rot: Math.sin(now / 120) * 0.3, life: 1 });
+    }
+    /* ----- camo show: color ripple ring spreads over the element ----- */
+    if (camoing) {
+      const wave = (casting.t % 58) / 58;
+      const rr = 30 + wave * 120;
+      ctx.fillStyle = rgbCss(mix(pet.color, [255,255,255], 0.25));
+      for (let a = 0; a < Math.PI * 2; a += 0.16) {
+        if (((a * 10) | 0) % 2) continue;
+        ctx.globalAlpha = 0.5 * (1 - wave);
+        ctx.fillRect(sx + Math.cos(a) * rr - 3, sy - 4 + Math.sin(a) * rr * 0.22 - 2, 6, 4);
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (casting && casting.phase === 'aim') {
+      const pulse = 1 + Math.sin(now / 90) * 0.15;
+      drawStamp({ x: casting.tx - scrollX, y: casting.ty - scrollY - 8, stamp: STAMPS.chip,
+        color: rgbCss(sampleElementColor(casting.target.el)), size: 8 * pulse, rot: 0.2, life: 1 });
     }
     /* ----- tongue: only for Tongue Grab ----- */
     if (casting && ['extend', 'hold', 'retract'].includes(casting.phase)) {
@@ -1411,7 +1460,7 @@
         const x = m.x + (tipX - m.x) * kk - scrollX;
         const y = m.y + (tipY - m.y) * kk - Math.sin(kk * Math.PI) * 10 * k - scrollY
           + Math.sin(now / 55 + kk * 9) * 1.5 * kk;
-        const w = 12 - kk * 5.5;
+        const w = 10.5 - kk * 6;
         ctx.fillStyle = TONGUE_D; ctx.fillRect(x - w / 2 - 1, y - w / 2 - 0.5, w + 2, w * 0.8 + 1.5);
         ctx.fillStyle = TONGUE; ctx.fillRect(x - w / 2, y - w / 2, w, w * 0.8);
         ctx.fillStyle = 'rgba(255,214,224,0.85)'; ctx.fillRect(x - w / 2, y - w / 2, w, 2.2);
@@ -1422,8 +1471,8 @@
       drawStamp({ x: tipX - scrollX - 5, y: tipY - scrollY - 8, stamp: STAMPS.speck, color: '#ffd6e0', size: 4, rot: 0, life: 1 });
       if (casting.grabbed && casting.phase !== 'extend') {
         const swing = casting.phase === 'retract' ? Math.sin(casting.t / 3.2) * 7 : 0;
-        drawStamp({ x: tipX - scrollX + swing, y: tipY - scrollY + 16, stamp: STAMPS[casting.grabbed.kind],
-          color: casting.grabbed.kind === 'leaf' ? '#58b368' : '#ffb020', size: 8.5,
+        drawStamp({ x: tipX - scrollX + swing, y: tipY - scrollY + 18, stamp: STAMPS[casting.grabbed.kind],
+          color: casting.grabbed.color || '#ffb020', size: 10,
           rot: Math.sin(now / 90) * 0.4, life: 1 });
       }
     }
@@ -1431,7 +1480,8 @@
     if (now < bubbleUntil) {
       const bw = bubble.offsetWidth || 220;
       bubble.style.left = Math.max(8, Math.min(innerWidth - bw - 8, sx - bw / 2)) + 'px';
-      bubble.style.top = (sy - H - 46 < 64 ? sy - 64 : sy - H - 46) + 'px';
+      const lift = (casting && casting.phase === 'shade') ? 86 : 46;
+      bubble.style.top = (sy - H - lift < 64 ? sy - 64 : sy - H - lift) + 'px';
     } else { bubble.style.opacity = 0; bubble.style.transform = 'translateY(4px) scale(.92)'; }
   }
   requestAnimationFrame(frame);

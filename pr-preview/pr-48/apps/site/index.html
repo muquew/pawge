@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="i18n-cloak">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pawge</title>
+  <meta name="description" content="" />
+  <style>.i18n-cloak { opacity: 0; }</style>
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="../../assets/favicon-16x16.png" />
+  <link rel="stylesheet" href="./common.css" />
+  <link rel="stylesheet" href="./site.css" />
+</head>
+<body data-title-i18n="site.meta.title" data-desc-i18n="site.meta.desc">
+  <header class="site-header" data-pawge-ignore="true">
+    <div class="container header-inner">
+      <a class="brand" href="#top" data-i18n-aria-label="nav.homeAria">
+        <img class="brand-mark" src="../../assets/pawge-logo-coral.svg" width="32" height="32" alt="" aria-hidden="true" />
+        <span>Pawge</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#top" data-i18n="nav.top"></a>
+        <a href="#pets" data-i18n="nav.pets"></a>
+        <a href="#features" data-i18n="nav.features"></a>
+        <a href="#safety" data-i18n="nav.safety"></a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="theme-btn" id="themeToggle" data-i18n-aria-label="theme.toggleAria" aria-pressed="false">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        </button>
+        <div class="lang-switch" role="group" data-i18n-aria-label="lang.switchAria">
+          <button type="button" class="lang-btn active" data-lang-choice="zh-CN" aria-pressed="true">中文</button>
+          <button type="button" class="lang-btn" data-lang-choice="en" aria-pressed="false">EN</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ==================== 1. 首屏（核心主张 + 唯一接入卡片 + 实时感知台沿） ==================== -->
+    <section class="hero-band" aria-labelledby="hero-title">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1 id="hero-title" data-i18n="hero.title"></h1>
+          <p class="hero-sub" data-i18n="hero.sub"></p>
+          <div class="hero-actions" data-pawge-ignore="true">
+            <button type="button" class="strip-btn" id="togglePerceptionBtn" aria-pressed="false" data-i18n="bar.visShow"></button>
+          </div>
+        </div>
+
+        <div class="hero-stage-col">
+          <div class="code-card code-card--wrap" id="installCard">
+            <div class="code-card-head" data-pawge-ignore="true">
+              <div class="code-tabs" role="tablist" aria-label="Integration formats">
+                <button type="button" class="code-tab active" role="tab" aria-selected="true" data-stack="script" data-i18n="adapters.tabScript"></button>
+                <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="npm" data-i18n="adapters.tabNpm"></button>
+                <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="react" data-i18n="adapters.tabReact"></button>
+                <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="vue" data-i18n="adapters.tabVue"></button>
+                <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="svelte" data-i18n="adapters.tabSvelte"></button>
+                <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="angular" data-i18n="adapters.tabAngular"></button>
+                <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="wordpress" data-i18n="adapters.tabWordPress"></button>
+              </div>
+              <button type="button" class="copy-btn" id="copyAdapterBtn" data-i18n="copy.btn"></button>
+            </div>
+            <pre><code id="adaptersCode"></code></pre>
+          </div>
+
+          <div class="live-strip" data-pawge-ignore="true">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span id="perceptionStats" aria-live="polite" data-i18n="bar.scanning"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+<!-- ==================== 2. 双宠展示区（选宠 / 技能 / 动作 / 表情 / 栖木 / 昼夜） ==================== -->
+    <section class="pets-band" id="pets" aria-labelledby="pets-title">
+      <div class="container">
+        <div class="pets-head">
+          <h2 id="pets-title" data-i18n="pets.title"></h2>
+          <p class="pets-lead" data-i18n="pets.lead"></p>
+        </div>
+
+        <div class="pet-picker" role="tablist" data-i18n-aria-label="pets.pickAria" data-pawge-ignore="true">
+          <button type="button" class="pet-pick active" role="tab" aria-selected="true" data-pet-pick="bookmark">
+            <span class="pet-pick-name" data-i18n="pets.bookmark.name"></span>
+            <span class="pet-pick-desc" data-i18n="pets.bookmark.desc"></span>
+          </button>
+          <button type="button" class="pet-pick" role="tab" aria-selected="false" data-pet-pick="chameleon">
+            <span class="pet-pick-name" data-i18n="pets.chameleon.name"></span>
+            <span class="pet-pick-desc" data-i18n="pets.chameleon.desc"></span>
+          </button>
+        </div>
+
+        <div class="pets-stage" id="petsStage">
+          <article class="stage-card" id="stageCard" data-platform>
+            <h3 data-i18n="pets.stageTitle"></h3>
+            <p data-i18n="pets.stageBody"></p>
+          </article>
+          <p class="perch-label" data-i18n="pets.perchLabel"></p>
+          <div class="perch-row">
+            <div class="perch perch--coral" data-platform><span>coral</span></div>
+            <div class="perch perch--navy" data-platform><span>navy</span></div>
+            <div class="perch perch--leaf" data-platform><span>leaf</span></div>
+            <div class="perch perch--sun" data-platform><span>sun</span></div>
+            <div class="perch perch--ink" data-platform><span>ink</span></div>
+          </div>
+        </div>
+
+        <div class="pets-controls" data-pawge-ignore="true">
+          <div class="pets-control-row">
+            <span class="pets-control-label" data-i18n="pets.skills"></span>
+            <div class="pets-btns" id="petSkillBtns"></div>
+          </div>
+          <div class="pets-control-row">
+            <span class="pets-control-label" data-i18n="pets.actions"></span>
+            <div class="pets-btns" id="petActionBtns"></div>
+          </div>
+          <div class="pets-control-row">
+            <span class="pets-control-label" data-i18n="pets.expressions"></span>
+            <div class="pets-btns" id="petExprBtns"></div>
+          </div>
+          <div class="pets-control-row pets-control-row--meta">
+            <button type="button" class="strip-btn" id="petSummonBtn" data-i18n="pets.summon"></button>
+            <div class="daynight" role="group" aria-label="Day / night">
+              <button type="button" class="strip-btn active" id="petDayBtn" aria-pressed="true" data-i18n="pets.day"></button>
+              <button type="button" class="strip-btn" id="petNightBtn" aria-pressed="false" data-i18n="pets.night"></button>
+            </div>
+            <span class="pets-status" id="petStatus" role="status" aria-live="polite"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 特性（卡片即台沿） ==================== -->
+    <section class="features-band" id="features" aria-labelledby="features-title">
+      <div class="container">
+        <div class="features-head">
+          <h2 id="features-title" data-i18n="features.title"></h2>
+          <p class="features-lead" data-i18n="features.lead"></p>
+        </div>
+        <div class="features-grid">
+          <article class="feature-card">
+            <h3 data-i18n="features.f1.title"></h3>
+            <p data-i18n="features.f1.body"></p>
+          </article>
+          <article class="feature-card">
+            <h3 data-i18n="features.f2.title"></h3>
+            <p data-i18n="features.f2.body"></p>
+          </article>
+          <article class="feature-card">
+            <h3 data-i18n="features.f3.title"></h3>
+            <p data-i18n="features.f3.body"></p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. 隐私避让与引文落脚 ==================== -->
+    <section class="safety-band" id="safety" aria-labelledby="safety-title">
+      <div class="container safety-grid">
+        <div class="safety-copy">
+          <h2 id="safety-title" data-i18n="safety.title"></h2>
+          <blockquote data-i18n="safety.quote"></blockquote>
+        </div>
+
+        <form class="demo-form-card" id="demoSensitiveForm" novalidate>
+          <div class="form-row-2">
+            <div class="field">
+              <label for="siteName" data-i18n="safety.labelSite"></label>
+              <input id="siteName" name="siteName" type="text" autocomplete="organization" data-i18n-placeholder="safety.placeholderSite" />
+            </div>
+            <div class="field">
+              <label for="demoPassword" data-i18n="safety.labelPassword"></label>
+              <input id="demoPassword" name="demoPassword" type="password" autocomplete="current-password" placeholder="••••••••" />
+            </div>
+          </div>
+
+          <fieldset class="pay-fieldset">
+            <legend data-i18n="safety.legendPay"></legend>
+            <div class="form-row-3">
+              <div class="field">
+                <label for="cardNumber" data-i18n="safety.labelCard"></label>
+                <input id="cardNumber" name="cardNumber" type="text" inputmode="numeric" autocomplete="cc-number" placeholder="4242 4242 4242 4242" />
+              </div>
+              <div class="field">
+                <label for="cardExpiry" data-i18n="safety.labelExpiry"></label>
+                <input id="cardExpiry" name="cardExpiry" type="text" inputmode="numeric" autocomplete="cc-exp" placeholder="12 / 28" />
+              </div>
+              <div class="field">
+                <label for="cardCvc" data-i18n="safety.labelCvc"></label>
+                <input id="cardCvc" name="cardCvc" type="password" inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="000" />
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="field">
+            <label for="captchaInput" data-i18n="safety.labelCaptcha"></label>
+            <div class="captcha-row">
+              <input id="captchaInput" name="captcha" type="text" autocomplete="off" maxlength="6" placeholder="P4W6" />
+              <img class="captcha-img" src="./assets/captcha-sample.svg" width="140" height="46" data-i18n-alt="safety.captchaAlt" alt="P4W6" />
+              <div class="form-actions">
+                <button type="submit" class="btn-form-submit" data-i18n="safety.btnSubmit"></button>
+                <button type="reset" class="btn-form-clear" data-i18n="safety.btnReset"></button>
+              </div>
+            </div>
+          </div>
+
+          <p class="form-status" id="formStatus" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="../../assets/pawge-logo-coral.svg" width="22" height="22" alt="" aria-hidden="true" />
+        <span><strong>Pawge</strong> · <span data-i18n="footer.tagline"></span></span>
+      </div>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="https://github.com/muquew/pawge" data-i18n="footer.github"></a>
+        <a href="https://github.com/muquew/pawge/blob/main/docs/README.md" data-i18n="footer.docs"></a>
+        <a href="#pets" data-i18n="nav.pets"></a>
+        <a href="https://github.com/muquew/pawge/blob/main/LICENSE" data-i18n="footer.license"></a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="../../dist/i18n/site.js"></script>
+  <script src="../../dist/pawge.min.js"></script>
+  <script src="./site.js"></script>
+</body>
+</html>

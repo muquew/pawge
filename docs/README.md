@@ -14,6 +14,7 @@ Language and authority are marked per document; **Authoritative** files are the 
 | Document | Summary |
 |---|---|
 | [PET_PUPPET_SPEC.md](./PET_PUPPET_SPEC.md) / [PET_PUPPET_SPEC.zh-CN.md](./PET_PUPPET_SPEC.zh-CN.md) | 14-bone rig, 2.5D draw order, 3-layer state machine, `.petpack.json` schema, 35 built-in poses, minimal valid example. |
+| [PET_3D_SPEC.md](./PET_3D_SPEC.md) | 简体中文提案：3D `.glb` + Toon 2D 化渲染 + 程序化骨骼驱动与 `Shadow DOM` 深度遮挡技术方案（拟替代 2D 骨骼路线）。 |
 | [BRAIN_PLUGIN_SPEC.md](./BRAIN_PLUGIN_SPEC.md) / [BRAIN_PLUGIN_SPEC.zh-CN.md](./BRAIN_PLUGIN_SPEC.zh-CN.md) | Non-bypassable privacy/modal discipline boundary, `BrainDecisionContext`, `BrainDecisionIntent`, clock hooks. |
 
 ## Project Conventions, Brand & Tooling (Single Language)

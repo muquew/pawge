@@ -47,14 +47,25 @@ export interface SkillEffectDef {
   durationMs?: number;
   delayMs?: number;
 }
+export type CastPoseVariant =
+  | 'spin' | 'reach' | 'sweep' | 'fling' | 'magnet' | 'hop' | 'tap' | 'orbit' | 'breeze';
+export interface CastPoseDef {
+  variant: CastPoseVariant;
+  /** Pose strength multiplier, 0–1.5 (default 1). */
+  amplitude?: number;
+  /** Ribbon wind multiplier, -2–2 (default 1). */
+  wind?: number;
+}
 export interface SkillDef {
   id: string;
   name: { en: string; 'zh-CN': string };
+  description?: { en: string; 'zh-CN': string };
   element: SkillElement;
   effects: SkillEffectDef[];
   power: number;
   cooldownMs: number;
   pose: string;
+  castPose?: CastPoseDef;
   weight?: number;
   line: { en: string; 'zh-CN': string };
   particle: { color: string; shape: string; count: number };
@@ -174,6 +185,7 @@ export declare class PetPuppetEngine {
   step(dt: number): void;
 
   setPose(pose: BuiltinPoseName | (string & {}) | number, opts?: { immediate?: boolean }): this;
+  setCastPose(castPose: CastPoseDef | null): this;
   sleep(): this;
   wake(): this;
   getState(): {
@@ -591,6 +603,7 @@ export interface PawgeRuntime {
       color?: string;
       shape?: string;
       fromPt?: { x: number; y: number };
+      ring?: boolean;
     },
   ): { cancel(): void };
   project(
@@ -623,6 +636,7 @@ export declare function applyEffects(
     color?: string;
     shape?: string;
     fromPt?: { x: number; y: number };
+    ring?: boolean;
   },
 ): { cancel(): void };
 export declare function project(

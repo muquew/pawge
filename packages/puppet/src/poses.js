@@ -16,6 +16,194 @@ function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
+
+/**
+ * 施法姿态变体（数据驱动，作者在 SkillDef.castPose 里选 variant 并调 amplitude/wind）。
+ * 三段时序不变：cast_enter 蓄力 0.5s → cast 释放 0.55s（投射在释放帧射出）→ cast_exit 收势 0.5s；
+ * 变体只在基础 cast 姿态上叠加各自的身体语言，不 warp 已绘制部件，scale 保持适度。
+ * variant: spin 纸屑旋风 / reach 踮脚点亮 / sweep 丝带横扫 / fling 后仰甩出 /
+ *          magnet 磁吸前倾 / hop 跳跃翻涌 / tap 轻敲 / orbit 环绕 / breeze 迎风。
+ */
+function applyCastVariant(phase, p, ctx, out) {
+  const cp = ctx.castPose;
+  if (!cp || !cp.variant) return;
+  const A = clamp(cp.amplitude ?? 1, 0, 1.5);
+  if (A <= 0) return;
+  const W = clamp(cp.wind ?? 1, -2, 2);
+  const ribbonSide = ctx.ribbonSide ?? 1;
+  const fwd = ribbonSide > 0 ? -1 : 1;
+  const worldFwd = ctx.facing < 0 ? -1 : 1;
+  const ns = ribbonSide >= 0 ? 1 : -1; // 近侧臂向前转的符号
+  const near = ribbonSide >= 0 ? out.armL : out.armR;
+  const far = ribbonSide >= 0 ? out.armR : out.armL;
+  const e = phase === 'enter' ? 1 - Math.pow(1 - p, 2) : phase === 'exit' ? Math.pow(1 - p, 2) : 1;
+  const t = clamp(e * A, 0, 1);
+  const PI = Math.PI;
+  const sin = Math.sin;
+
+  switch (cp.variant) {
+    case 'spin': // 纸屑旋风：转身旋起、双臂风车、丝带盘旋
+      if (phase === 'cast') {
+        const sw = sin(p * PI * 2);
+        out.turn = clamp(out.turn + sin(p * PI) * 0.52 * A, 0, 1);
+        out.root.rot += fwd * sw * 16 * A;
+        out.root.y -= sin(p * PI) * 12 * A;
+        out.body.rot += fwd * sw * 10 * A;
+        out.armL.rot += sw * 85 * A;
+        out.armR.rot -= sw * 85 * A;
+        out.legL.rot += sw * 18 * A;
+        out.legR.rot -= sw * 18 * A;
+        out.windX = ribbonSide * (700 + 500 * sin(p * PI)) * W;
+        out.windY = -650 * W * sin(p * PI);
+      } else {
+        out.root.y += 4 * e * A;
+        out.armL.rot += 55 * e * A;
+        out.armR.rot -= 55 * e * A;
+        out.turn = clamp(out.turn + 0.18 * e * A, 0, 1);
+        out.windX += ribbonSide * 260 * e * W;
+        out.windY -= 260 * e * W;
+      }
+      break;
+    case 'reach': // 墨迹点亮：踮脚伸手向上、回形针发光
+      out.root.y -= 13 * e * A + (phase === 'cast' ? sin(p * PI * 2) * 2 * A : 0);
+      out.root.scaleY += 0.045 * e * A;
+      out.root.scaleX -= 0.02 * e * A;
+      out.armL.rot = lerp(out.armL.rot, 168, t);
+      out.armR.rot = lerp(out.armR.rot, -168, t);
+      out.armL.y -= 6 * e * A;
+      out.armR.y -= 6 * e * A;
+      out.legL.rot *= 1 - 0.7 * e;
+      out.legR.rot *= 1 - 0.7 * e;
+      out.legL.y += 5 * e * A;
+      out.legR.y += 5 * e * A;
+      out.face.y -= 4 * e * A;
+      out.clipGlow = e * A;
+      out.clip.y -= 3 * e * A;
+      out.shadow.scaleX -= 0.08 * e;
+      out.windY -= 120 * e * W;
+      out.gazeOverrideY = -42;
+      break;
+    case 'sweep': // 丝带拂尘：横臂大扫、丝带水平横摆
+      if (phase === 'cast') {
+        const arc = sin((p * 2 - 0.5) * PI);
+        out.root.x += worldFwd * sin(p * PI) * 14 * A;
+        out.root.rot += fwd * arc * 11 * A;
+        out.body.rot += fwd * arc * 7 * A;
+        near.rot = lerp(near.rot, ns * (95 + 55 * arc), clamp(A, 0, 1));
+        far.rot = lerp(far.rot, ns * 42, clamp(A, 0, 1));
+        out.turn = clamp(lerp(out.turn, 0.58 + 0.18 * sin(p * PI), clamp(A, 0, 1)), 0, 1);
+        out.windX = Math.cos(p * PI * 2) * 880 * W;
+        out.windY = -40 * W;
+      } else {
+        near.rot = lerp(near.rot, ns * 100, t);
+        out.root.rot += fwd * 6 * e * A;
+        out.windX = lerp(out.windX, ribbonSide * 520 * W, e);
+        out.windY = lerp(out.windY, -30 * W, e);
+      }
+      break;
+    case 'fling': // 折纸飞镖：蓄力后仰、释放猛地向前甩出
+      if (phase === 'enter') {
+        out.root.x -= worldFwd * 9 * e * A;
+        out.root.rot -= fwd * 11 * e * A;
+        out.body.rot -= fwd * 6 * e * A;
+        near.rot = lerp(near.rot, -ns * 135, t);
+        far.rot += ns * 30 * e * A;
+        out.windX -= ribbonSide * 180 * e * W;
+      } else if (phase === 'cast') {
+        const fling = 1 - Math.pow(1 - clamp(p / 0.38, 0, 1), 3);
+        out.root.x += worldFwd * lerp(-9, 17, fling) * A;
+        out.root.rot += fwd * lerp(-11, 15, fling) * A;
+        out.body.rot += fwd * 10 * fling * A;
+        near.rot = lerp(near.rot, lerp(-ns * 135, ns * 150, fling), clamp(A, 0, 1));
+        out.windX = ribbonSide * lerp(-200, 920, fling) * W;
+        out.windY = lerp(-160, -420, fling) * W;
+      } else {
+        out.root.x += worldFwd * 10 * e * A;
+        near.rot = lerp(near.rot, ns * 120, e * 0.6);
+      }
+      break;
+    case 'magnet': // 回形针磁吸：身体被吸向前、回形针颤动
+      out.root.x += worldFwd * 15 * e * A + (phase === 'cast' ? sin(ctx.time * 40) * 0.8 * A : 0);
+      out.root.rot += fwd * 10 * e * A;
+      out.body.rot += fwd * 6 * e * A;
+      near.rot = lerp(near.rot, ns * 118, t);
+      far.rot = lerp(far.rot, ns * 96, t);
+      out.legL.rot -= fwd * 12 * e * A;
+      out.legR.rot -= fwd * 8 * e * A;
+      out.clip.x += worldFwd * 3.5 * e * A;
+      out.clip.rot += sin(ctx.time * 52) * 4.5 * e * A;
+      out.clipGlow = 0.55 * e * A;
+      out.windX += ribbonSide * 300 * e * W;
+      break;
+    case 'hop': // 书页翻涌：小跳起、左右翻页式摇摆
+      if (phase === 'cast') {
+        const hop = sin(p * PI);
+        out.root.y -= 27 * hop * A;
+        out.shadow.scaleX -= 0.22 * hop;
+        out.shadow.opacity = Math.max(0.05, out.shadow.opacity - 0.07 * hop);
+        out.body.rot += sin(p * PI * 2) * 9 * A;
+        out.root.rot += sin(p * PI * 2 + 0.6) * 5 * A;
+        out.armL.rot += sin(p * PI * 2) * 48 * A;
+        out.armR.rot -= sin(p * PI * 2) * 48 * A;
+        out.legL.y -= 10 * hop * A;
+        out.legR.y -= 12 * hop * A;
+        out.windY = -520 * hop * W;
+        out.windX += ribbonSide * 220 * sin(p * PI * 2) * W;
+      } else if (phase === 'enter') {
+        out.root.y += 6 * e * A;
+        out.root.scaleY -= 0.05 * e * A;
+        out.armL.rot -= 34 * e * A;
+        out.armR.rot += 34 * e * A;
+      } else {
+        out.root.y += 3 * e * A;
+        out.root.scaleY -= 0.04 * e * A;
+      }
+      break;
+    case 'tap': // 通用·轻敲：近臂两下轻敲、身体小点头
+      if (phase === 'cast') {
+        const tap = sin(p * PI * 4);
+        out.body.rot += tap * 4 * A;
+        out.face.y += tap * 1.5 * A;
+        near.rot += ns * (35 + 30 * tap) * A;
+        out.root.y += Math.abs(sin(p * PI * 2)) * 2.5 * A;
+      } else {
+        near.rot += ns * 40 * e * A;
+      }
+      break;
+    case 'orbit': // 通用·环绕光点：双臂画圈、回形针微光
+      if (phase === 'cast') {
+        const o = p * PI * 2;
+        out.armL.rot += sin(o) * 65 * A;
+        out.armR.rot += sin(o + PI) * 65 * A;
+        out.root.x += Math.cos(o) * 5 * A;
+        out.root.y -= (0.5 + 0.5 * sin(o)) * 6 * A;
+        out.body.rot += Math.cos(o) * 6 * A;
+        out.clipGlow = 0.6 * A * (0.6 + 0.4 * sin(o));
+        out.windX = ribbonSide * 450 * W * sin(o);
+        out.windY = -350 * W;
+      } else {
+        out.armL.rot += 45 * e * A;
+        out.armR.rot -= 45 * e * A;
+        out.clipGlow = 0.5 * e * A;
+      }
+      break;
+    case 'breeze': // 通用·微风拂过：迎风前倾、双臂后拖、丝带扬起
+      out.root.rot += fwd * 7 * e * A;
+      out.root.x += worldFwd * 6 * e * A;
+      out.armL.rot -= 38 * e * A;
+      out.armR.rot += 38 * e * A;
+      out.windX = lerp(out.windX, ribbonSide * 780 * W, e);
+      out.windY = lerp(out.windY, -160 * W, e);
+      if (phase === 'cast') {
+        out.body.rot += sin(p * PI * 2) * 4 * A;
+        out.root.y -= sin(p * PI) * 4 * A;
+      }
+      break;
+    default:
+      break;
+  }
+}
+
 export const BUILTIN_POSES = {
   // 0: 站 / 走 / 跑（1D 速度连续混合；走路为真侧面 turn≈0.92~1.0）
   stand(ctx, out) {
@@ -1339,6 +1527,7 @@ export const BUILTIN_POSES = {
     out.gazeOverrideX = worldFwd * 84;
     out.gazeOverrideY = -6;
     out.gazeReason = 'pose';
+    applyCastVariant('enter', p, ctx, out);
     if (p >= 1) out.nextPose = 'cast';
   },
 
@@ -1386,6 +1575,7 @@ export const BUILTIN_POSES = {
     out.gazeOverrideX = worldFwd * 90;
     out.gazeOverrideY = 2;
     out.gazeReason = 'pose';
+    applyCastVariant('cast', p, ctx, out);
     if (p >= 1) out.nextPose = 'cast_exit';
   },
 
@@ -1413,6 +1603,7 @@ export const BUILTIN_POSES = {
     out.legR.rot = fwd * lerp(8, 0, ease);
     out.windX = ribbonSide * lerp(620, 60, ease);
     out.windY = lerp(-140, -20, ease);
+    applyCastVariant('exit', p, ctx, out);
     if (p >= 1) out.nextPose = 'stand';
   },
 

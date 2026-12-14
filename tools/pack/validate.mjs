@@ -218,7 +218,7 @@ export function validatePetPack(pack, baseDir = null) {
         } else {
           seenSkillIds.add(skill.id);
         }
-        for (const field of ['name', 'line']) {
+        for (const field of ['name', 'line', ...(skill.description !== undefined ? ['description'] : [])]) {
           const bag = skill[field];
           if (!bag || typeof bag.en !== 'string' || !bag.en.trim()
             || typeof bag['zh-CN'] !== 'string' || !bag['zh-CN'].trim()) {
@@ -259,6 +259,20 @@ export function validatePetPack(pack, baseDir = null) {
         }
         if (skill.weight !== undefined && (typeof skill.weight !== 'number' || skill.weight <= 0)) {
           errors.push(`${at}.weight 必须为正数`);
+        }
+        if (skill.castPose !== undefined) {
+          const CAST_VARIANTS = new Set(['spin', 'reach', 'sweep', 'fling', 'magnet', 'hop', 'tap', 'orbit', 'breeze']);
+          const cp = skill.castPose;
+          if (!cp || typeof cp !== 'object' || !CAST_VARIANTS.has(cp.variant)) {
+            errors.push(`${at}.castPose.variant 必须为 spin/reach/sweep/fling/magnet/hop/tap/orbit/breeze 之一`);
+          } else {
+            if (cp.amplitude !== undefined && (typeof cp.amplitude !== 'number' || cp.amplitude < 0 || cp.amplitude > 1.5)) {
+              errors.push(`${at}.castPose.amplitude 必须为 [0, 1.5] 数字`);
+            }
+            if (cp.wind !== undefined && (typeof cp.wind !== 'number' || cp.wind < -2 || cp.wind > 2)) {
+              errors.push(`${at}.castPose.wind 必须为 [-2, 2] 数字`);
+            }
+          }
         }
         if (!skill.particle || typeof skill.particle.color !== 'string'
           || typeof skill.particle.shape !== 'string'

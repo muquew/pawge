@@ -491,6 +491,10 @@
         "en": "Paper-Scrap Cyclone",
         "zh-CN": "纸屑旋风"
       },
+      "description": {
+        "en": "Spins in place, ribbon swirling, and paper scraps burst off the target.",
+        "zh-CN": "原地旋身、丝带盘旋，纸屑从目标上迸散开来。"
+      },
       "element": "wind",
       "effects": [
         {
@@ -507,6 +511,11 @@
       "power": 0.62,
       "cooldownMs": 90000,
       "pose": "cast",
+      "castPose": {
+        "variant": "spin",
+        "amplitude": 1,
+        "wind": 1.2
+      },
       "weight": 1.1,
       "line": {
         "en": "Up they go.",
@@ -534,6 +543,10 @@
         "en": "Ink Glow",
         "zh-CN": "墨迹点亮"
       },
+      "description": {
+        "en": "Rises on tiptoe and reaches up; the paperclip glows and the ink lights up.",
+        "zh-CN": "踮起脚尖伸手向上，回形针发光，墨迹被点亮。"
+      },
       "element": "light",
       "effects": [
         {
@@ -550,6 +563,11 @@
       "power": 0.58,
       "cooldownMs": 100000,
       "pose": "cast",
+      "castPose": {
+        "variant": "reach",
+        "amplitude": 1,
+        "wind": 0.5
+      },
       "weight": 1,
       "line": {
         "en": "A little brighter.",
@@ -577,6 +595,10 @@
         "en": "Ribbon Dust-Off",
         "zh-CN": "丝带拂尘"
       },
+      "description": {
+        "en": "Sweeps the ribbon sideways in a wide arc, dusting the target off.",
+        "zh-CN": "丝带横向大扫，拂去目标上的灰尘。"
+      },
       "element": "wind",
       "effects": [
         {
@@ -593,6 +615,11 @@
       "power": 0.5,
       "cooldownMs": 75000,
       "pose": "cast",
+      "castPose": {
+        "variant": "sweep",
+        "amplitude": 1,
+        "wind": 1.1
+      },
       "weight": 1,
       "line": {
         "en": "Dust off.",
@@ -610,6 +637,10 @@
         "en": "Origami Dart",
         "zh-CN": "折纸飞镖"
       },
+      "description": {
+        "en": "Leans back to wind up, then flings a paper dart forward.",
+        "zh-CN": "后仰蓄力，猛地向前甩出折纸飞镖。"
+      },
       "element": "shadow",
       "effects": [
         {
@@ -626,6 +657,11 @@
       "power": 0.6,
       "cooldownMs": 95000,
       "pose": "cast",
+      "castPose": {
+        "variant": "fling",
+        "amplitude": 1,
+        "wind": 1
+      },
       "weight": 0.9,
       "line": {
         "en": "Swoosh.",
@@ -648,6 +684,10 @@
         "en": "Paperclip Magnet",
         "zh-CN": "回形针磁吸"
       },
+      "description": {
+        "en": "Pulled toward the target as the trembling paperclip draws it closer.",
+        "zh-CN": "身体被吸向前，颤动的回形针把目标拉近。"
+      },
       "element": "gravity",
       "effects": [
         {
@@ -664,6 +704,11 @@
       "power": 0.66,
       "cooldownMs": 110000,
       "pose": "cast",
+      "castPose": {
+        "variant": "magnet",
+        "amplitude": 1,
+        "wind": 0.6
+      },
       "weight": 0.9,
       "line": {
         "en": "Come here.",
@@ -691,6 +736,10 @@
         "en": "Page Surge",
         "zh-CN": "书页翻涌"
       },
+      "description": {
+        "en": "Hops and sways like turning pages; the target ripples and bursts.",
+        "zh-CN": "小跳摇摆如书页翻动，目标随之翻涌迸散。"
+      },
       "element": "data",
       "effects": [
         {
@@ -707,6 +756,11 @@
       "power": 0.64,
       "cooldownMs": 105000,
       "pose": "cast",
+      "castPose": {
+        "variant": "hop",
+        "amplitude": 1,
+        "wind": 1
+      },
       "weight": 1,
       "line": {
         "en": "Pages turning.",

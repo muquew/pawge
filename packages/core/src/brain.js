@@ -99,21 +99,27 @@ const TRANSIT_STILL_WATCHDOG_SEC = 4.0; // visiting_*/leaving_plat 移动无进�
 export const GENERIC_SKILLS = [
   {
     id: 'gentle-tap', element: 'sound', power: 0.5, cooldownMs: 45000, pose: 'cast', weight: 1,
+    castPose: { variant: 'tap', amplitude: 1, wind: 0.6 },
     name: { en: 'Gentle Tap', 'zh-CN': '轻敲' },
+    description: { en: 'Two soft taps; ripples spread from the target.', 'zh-CN': '轻轻敲两下，目标泛起一圈圈涟漪。' },
     line: { en: 'Tap, tap.', 'zh-CN': '笃、笃。' },
     effects: [{ kind: 'ripple', power: 0.8, durationMs: 950 }],
     particle: { color: '#C49A8A', shape: 'ring', count: 5 },
   },
   {
     id: 'orbiting-sparks', element: 'light', power: 0.55, cooldownMs: 60000, pose: 'cast', weight: 1,
+    castPose: { variant: 'orbit', amplitude: 1, wind: 0.8 },
     name: { en: 'Orbiting Sparks', 'zh-CN': '环绕光点' },
+    description: { en: 'Arms circle and sparks orbit, lighting the target up.', 'zh-CN': '双臂画圈，光点环绕，把目标点亮。' },
     line: { en: 'Light up.', 'zh-CN': '亮起来。' },
     effects: [{ kind: 'sparkle', power: 0.85, durationMs: 1000 }, { kind: 'glow', power: 0.4, durationMs: 850 }],
     particle: { color: '#E0C078', shape: 'spark', count: 7 },
   },
   {
     id: 'gentle-breeze', element: 'wind', power: 0.5, cooldownMs: 50000, pose: 'cast', weight: 1,
+    castPose: { variant: 'breeze', amplitude: 1, wind: 1.2 },
     name: { en: 'Gentle Breeze', 'zh-CN': '微风拂过' },
+    description: { en: 'Leans into the wind as a breeze brushes the target.', 'zh-CN': '迎风前倾，一阵微风拂过目标。' },
     line: { en: 'Whoosh—', 'zh-CN': '呼——' },
     effects: [{ kind: 'burst', power: 0.7, durationMs: 850 }, { kind: 'shake', power: 0.35, durationMs: 650 }],
     particle: { color: '#A9BFA5', shape: 'petal', count: 8 },
@@ -2254,6 +2260,9 @@ export class BehaviourBrain {
     const usePose = (!supported || supported.includes(pose)) && this.pet.poseRegistry && this.pet.poseRegistry.has(pose)
       ? pose : 'stand';
     this.pet.setSpeed(0).setExpression('thinking');
+    if (typeof this.pet.setCastPose === 'function') {
+      this.pet.setCastPose(this._reducedMotion ? null : (skill.castPose || null));
+    }
     if (!this._reducedMotion) this.pet.setPose(usePose);
     else this.pet.setPose('stand');
     this._setState('casting', coreT('brain.casting', { name: this._skillText(skill, 'name') }), 0);
@@ -2290,13 +2299,14 @@ export class BehaviourBrain {
     });
   }
 
-  _applySkillEffects(cast, el, effectDefs, color, shape) {
+  _applySkillEffects(cast, el, effectDefs, color, shape, ring = false) {
     const mode = this._reducedMotion ? 'visual' : this.skillEffects;
     const handle = applyEffects(el, effectDefs, {
       skillEffects: mode,
       bodyExempt: this._bodyExemptEls(),
       color,
       shape,
+      ring,
       fromPt: { x: this.walker.feetX, y: this.walker.feetY - 52 },
     });
     cast.handles.push(handle);
@@ -2320,7 +2330,7 @@ export class BehaviourBrain {
       delayMs: fx.delayMs || 0,
       layer: FX_LAYER[fx.kind],
     }));
-    this._applySkillEffects(cast, cand.el, orchestration, color, shape);
+    this._applySkillEffects(cast, cand.el, orchestration, color, shape, true);
 
     // 物理命中后果：强度再乘 confidence；链式由反应表决定
     const reaction = resolveReaction(skill.element, cand.guess, {
@@ -2383,7 +2393,7 @@ export class BehaviourBrain {
       cast.chainTimers.push(setTimeout(() => {
         if (cast.cancelled) return;
         const style = ELEMENT_STYLE[item.element];
-        this._applySkillEffects(cast, item.cand.el, item.effects, style.color, style.shape);
+        this._applySkillEffects(cast, item.cand.el, item.effects, style.color, style.shape, true);
       }, 210 * (i + 1)));
     });
     return plan.length;
@@ -2419,6 +2429,7 @@ export class BehaviourBrain {
     if (this._casting !== cast) return;
     this._casting = null;
     for (const t of cast.timers) clearTimeout(t);
+    if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);
     if (aborted) this._hideShoutBubble();
     this.pet.setExpression('neutral');
     if (!this.autonomy) {
@@ -2445,6 +2456,7 @@ export class BehaviourBrain {
     for (const t of cast.chainTimers) clearTimeout(t);
     if (cast.projectile) cast.projectile.cancel();
     for (const h of cast.handles) h.cancel();
+    if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);
     this._hideShoutBubble();
   }
 

@@ -639,11 +639,18 @@ export class SvgPuppetRenderer {
     }
 
     const clipPivot = rig.clipPivot;
-    const clipX = clipPivot.x * (1 - turn * 0.78) - ribbonSide * turn * 1.5;
-    const clipY = clipPivot.y * pose.body.scaleY;
+    const clipX = clipPivot.x * (1 - turn * 0.78) - ribbonSide * turn * 1.5 + (pose.clip.x || 0);
+    const clipY = clipPivot.y * pose.body.scaleY + (pose.clip.y || 0);
     const clipTf = `translate(${clipX.toFixed(2)}, ${clipY.toFixed(2)}) rotate(${pose.clip.rot.toFixed(2)})`;
     this.nodes.clipBack.setAttribute('transform', clipTf);
     this.nodes.clipFront.setAttribute('transform', clipTf);
+    // 施法变体回形针发光（墨迹点亮/磁吸/环绕光点）：柔和金色 drop-shadow，随 clipGlow 渐入渐出
+    const clipGlow = clamp(pose.clipGlow ?? 0, 0, 1.5);
+    const clipFilter = clipGlow > 0.02
+      ? `drop-shadow(0 0 ${(3 + 5 * clipGlow).toFixed(1)}px rgba(224, 192, 120, ${(0.55 + 0.3 * Math.min(1, clipGlow)).toFixed(2)}))`
+      : '';
+    if (this.nodes.clipBack.style.filter !== clipFilter) this.nodes.clipBack.style.filter = clipFilter;
+    if (this.nodes.clipFront.style.filter !== clipFilter) this.nodes.clipFront.style.filter = clipFilter;
 
     // 5. 顺滑 S 弯双色矢量裁剪丝带渲染
     for (const [chainId, points] of Object.entries(chains)) {

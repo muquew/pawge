@@ -7072,14 +7072,14 @@ function psFillTextCentered(c, text, x, centerY, fontSize) {
 }
 
 /** 盖章落点：在目标四角里挑文字最少的一角（印章落在留白处，不压字）。 */
-function psPickStampSpot(el, elRect) {
+function psPickStampSpot(el, elRect, fromPt) {
   const insetX = 40;
   const insetY = 40;
   const cands = [
     { dx: elRect.width - insetX, dy: insetY, pref: 0 },
-    { dx: elRect.width - insetX, dy: elRect.height - insetY, pref: 0.12 },
-    { dx: insetX, dy: elRect.height - insetY, pref: 0.3 },
-    { dx: insetX, dy: insetY, pref: 0.45 },
+    { dx: elRect.width - insetX, dy: elRect.height - insetY, pref: 0.08 },
+    { dx: insetX, dy: elRect.height - insetY, pref: 0.16 },
+    { dx: insetX, dy: insetY, pref: 0.24 },
   ].filter((s) => s.dx > 30 && s.dx < elRect.width - 14 && s.dy > 24 && s.dy < elRect.height - 10);
   if (!cands.length) return { dx: elRect.width - 44, dy: Math.min(40, elRect.height / 2) };
   const lines = [];
@@ -7096,7 +7096,10 @@ function psPickStampSpot(el, elRect) {
       const oy = Math.max(0, Math.min(s.dy + 30, ln.y + ln.h) - Math.max(s.dy - 30, ln.y));
       overlap += ox * oy;
     }
-    const score = overlap / 900 + s.pref;
+    // 印章落在宠物手边的一角：隔着整张卡片飞过去盖章读作隔空施法
+    const near = fromPt
+      ? Math.hypot(elRect.left + s.dx - fromPt.x, elRect.top + s.dy - fromPt.y) / 480 : 0;
+    const score = overlap / 1100 + s.pref + near;
     if (!best || score < best.score) best = { ...s, score };
   }
   return best;
@@ -7166,9 +7169,34 @@ function playPageSkill(el, skill, opts = {}) {
     clone = psCloneSegments(el, elRect0);
     if (!clone) return null;
   }
-  const stampSpot = interaction === 'stamp' ? psPickStampSpot(el, elRect0) : null;
+  const stampSpot = interaction === 'stamp' ? psPickStampSpot(el, elRect0, fromPt) : null;
   const bg = psSampleBg(el);
-  const cornerSide = elRect0.right > (window.innerWidth || 1280) - 56 ? -1 : 1; // 1=右上角
+  // 折角折在宠物手边、且压字少的一角（贴视口缘时让开，避免被切掉）
+  let cornerSide = elRect0.right > (window.innerWidth || 1280) - 56 ? -1
+    : elRect0.left < 56 ? 1
+      : (fromPt.x < elRect0.left + elRect0.width / 2 ? -1 : 1); // 1=右上角 -1=左上角
+  if ((interaction === 'dog-ear' || interaction === 'corner-fold')
+    && elRect0.left >= 56 && elRect0.right <= (window.innerWidth || 1280) - 56) {
+    const foldS = Math.max(26, Math.min(48, Math.min(elRect0.width, elRect0.height) * 0.32));
+    const lines = [];
+    for (const node of psTextNodes(el, 30)) {
+      for (const rr of psRangeRects(node, 0, node.nodeValue.length)) {
+        lines.push({ x: rr.left - elRect0.left, y: rr.top - elRect0.top, w: rr.width, h: rr.height });
+      }
+    }
+    const cornerScore = (side) => {
+      const cx0 = side > 0 ? elRect0.width - foldS : 0;
+      let overlap = 0;
+      for (const ln of lines) {
+        const ox = Math.max(0, Math.min(cx0 + foldS, ln.x + ln.w) - Math.max(cx0, ln.x));
+        const oy = Math.max(0, Math.min(foldS, ln.y + ln.h) - Math.max(0, ln.y));
+        overlap += ox * oy;
+      }
+      const cornerX = elRect0.left + (side > 0 ? elRect0.width : 0);
+      return overlap / 700 + Math.abs(cornerX - fromPt.x) / 520;
+    };
+    cornerSide = cornerScore(1) <= cornerScore(-1) ? 1 : -1;
+  }
   const exemptEls = new Set();
   if (opts.bodyExempt) {
     for (const item of opts.bodyExempt) {
@@ -7239,48 +7267,78 @@ function playPageSkill(el, skill, opts = {}) {
       if (interaction === 'highlight' || interaction === 'underline') {
         const lx = r.left + line.dx;
         const ly = r.top + line.dy;
-        const sweep = reduced ? 1 : psSeg(p, 0.02, 0.24);
+        const sweep = reduced ? 1 : psSeg(p, 0.02, 0.26);
         const out = reduced ? 1 - psSeg(p, 0.78, 1) : 1 - psSeg(p, 0.8, 1);
         const alpha = Math.min(out, reduced ? enter : 1) * fadeK;
         const w = line.w * sweep;
+        // 从宠物所在一侧扫起：丝带扫到哪，笔痕长到哪
+        const sweepDir = fromPt.x > lx + line.w / 2 ? -1 : 1;
+        const sx0 = sweepDir > 0 ? lx : lx + line.w;
+        const sx1 = sx0 + sweepDir * w;
         if (w > 2 && alpha > 0.01) {
           c.save();
           if (interaction === 'highlight') {
-            const hh = Math.max(9, line.h * 0.74);
+            const hh = Math.max(9, line.h * 0.78);
             const y = ly + line.h - hh + 1;
-            c.globalAlpha = alpha * 0.42;
+            const dark = psIsDarkColor(bg);
+            const x0 = Math.min(sx0, sx1);
+            // 两遍笔触：先一层宽而淡的晕染（墨渗进纸纹），再一层实芯；
+            // 两端收尖（起笔/收笔的斜切），不是方头贴纸条。
+            const strokePath = (inset, grow) => {
+              c.beginPath();
+              const a = x0 - 3 + inset;
+              const b = x0 + w + 3 - inset;
+              c.moveTo(a, y + hh * 0.32 - grow);
+              for (let i = 1; i <= 6; i += 1) {
+                c.lineTo(a + (b - a) * (i / 6), y - grow + (fxSeeded(seed, i) - 0.5) * 2.6);
+              }
+              c.lineTo(b, y + hh * 0.68 + grow);
+              for (let i = 5; i >= 0; i -= 1) {
+                c.lineTo(a + (b - a) * (i / 6), y + hh + grow + (fxSeeded(seed, i + 20) - 0.5) * 2.6);
+              }
+              c.closePath();
+            };
+            c.globalAlpha = alpha * (dark ? 0.16 : 0.2);
             c.fillStyle = '#EFC65C';
-            // 手划的荧光笔：上下缘带轻微波浪
-            c.beginPath();
-            c.moveTo(lx - 3, y + 2);
-            for (let i = 1; i <= 6; i += 1) {
-              c.lineTo(lx - 3 + (w + 6) * (i / 6), y + (fxSeeded(seed, i) - 0.5) * 3);
-            }
-            c.lineTo(lx + w + 3, y + hh - 2);
-            for (let i = 5; i >= 0; i -= 1) {
-              c.lineTo(lx - 3 + (w + 6) * (i / 6), y + hh + (fxSeeded(seed, i + 20) - 0.5) * 3);
-            }
-            c.closePath();
+            strokePath(-2, 2.2);
             c.fill();
-            // 笔触收尾：末端一小段更浓的墨，读作荧光笔停顿处
+            c.globalAlpha = alpha * (dark ? 0.34 : 0.4);
+            strokePath(0, 0);
+            c.fill();
+            // 墨在下缘积聚的一道深线（荧光笔压痕）
+            c.globalAlpha = alpha * 0.22;
+            c.strokeStyle = '#C9932F';
+            c.lineWidth = 1.6;
+            c.lineCap = 'round';
+            c.beginPath();
+            c.moveTo(x0 + 2, y + hh - 1.5);
+            c.lineTo(x0 + Math.max(2, w - 2), y + hh - 2.5);
+            c.stroke();
+            // 扫动中的湿润笔尖：前端一小段更浓更亮，停下后即成收尾墨点
             c.globalAlpha = alpha * 0.3;
             c.fillStyle = '#D9A83C';
             c.beginPath();
-            c.ellipse(lx + w, y + hh / 2, 5, hh * 0.42, 0, 0, Math.PI * 2);
+            c.ellipse(sx1, y + hh / 2, 5, hh * 0.4, 0, 0, Math.PI * 2);
             c.fill();
           } else {
             // 划线是铅笔墨线，不是珊瑚红线（红线类已整类清除）
-            c.globalAlpha = alpha * 0.78;
-            c.strokeStyle = psIsDarkColor(bg) ? '#D8C9AE' : '#6B5B45';
-            c.lineWidth = 2.6;
-            c.lineCap = 'round';
-            c.beginPath();
+            // 铅笔线：主线 + 一道错开半毫米的淡影（笔尖两次蹭过纸面），
+            // 起收笔渐细靠分段描摹实现
             const y = ly + line.h + 3;
-            c.moveTo(lx, y);
-            for (let i = 1; i <= 8; i += 1) {
-              c.lineTo(lx + w * (i / 8), y + Math.sin(i * 1.7 + seed) * 1.1);
+            for (const pass of [{ dy: 1.1, a: 0.22, lw: 1.4 }, { dy: 0, a: 0.88, lw: 2.6 }]) {
+              c.globalAlpha = alpha * pass.a;
+              c.strokeStyle = psIsDarkColor(bg) ? '#D8C9AE' : '#6B5B45';
+              c.lineCap = 'round';
+              for (let i = 0; i < 8; i += 1) {
+                const t0 = i / 8;
+                const t1 = (i + 1) / 8;
+                c.lineWidth = pass.lw * (0.55 + 0.45 * Math.sin(Math.min(1, t0 * 1.15) * Math.PI * 0.72));
+                c.beginPath();
+                c.moveTo(sx0 + sweepDir * w * t0, y + pass.dy + Math.sin(i * 1.7 + seed) * 1.1);
+                c.lineTo(sx0 + sweepDir * w * t1, y + pass.dy + Math.sin((i + 1) * 1.7 + seed) * 1.1);
+                c.stroke();
+              }
             }
-            c.stroke();
           }
           c.restore();
         }
@@ -7293,7 +7351,10 @@ function playPageSkill(el, skill, opts = {}) {
         const f = Math.min(foldIn, foldOut) * fadeK;
         if (f <= 0.01) return true;
         const maxS = Math.max(26, Math.min(48, Math.min(r.width, r.height) * 0.32));
-        const s = maxS * fxEase(f);
+        // 折下去时先过冲一点再回弹定住（纸的弹性），不是线性长出来
+        const settle = reduced ? fxEase(f)
+          : fxEase(f) + Math.sin(Math.min(1, foldIn) * Math.PI) * 0.05 * foldOut;
+        const s = maxS * settle;
         const cxr = cornerSide > 0 ? r.right : r.left;
         const dir = cornerSide;
         const A = { x: cxr - dir * s, y: r.top };
@@ -7331,9 +7392,47 @@ function playPageSkill(el, skill, opts = {}) {
         c.lineTo(D.x, D.y);
         c.closePath();
         c.fill();
+        // 纸背纤维与透印的字影：折起的页角是纸，不是米色三角贴纸
+        c.save();
+        c.beginPath();
+        c.moveTo(A.x, A.y);
+        c.quadraticCurveTo(D.x - dir * s * 0.16, D.y - s * 0.16, B.x, B.y);
+        c.lineTo(D.x, D.y);
+        c.closePath();
+        c.clip();
+        c.globalAlpha = 0.1 * f;
+        c.strokeStyle = '#8A6D4A';
+        c.lineWidth = 2.2;
+        for (let i = 0; i < 3; i += 1) {
+          const gy = D.y - s * (0.22 + i * 0.2);
+          c.beginPath();
+          c.moveTo(Math.min(A.x, D.x) + 4, gy);
+          c.lineTo(Math.max(A.x, D.x) - 3 - i * 5, gy);
+          c.stroke();
+        }
+        c.globalAlpha = 0.16 * f;
+        c.fillStyle = '#FFFDF4';
+        for (let i = 0; i < 14; i += 1) {
+          const fx = Math.min(A.x, D.x) + fxSeeded(seed, i + 40) * s;
+          const fy = r.top + fxSeeded(seed, i + 60) * s;
+          c.fillRect(fx, fy, 2.4, 0.9);
+        }
+        // 卷起的尖端受光
+        const tipGrad = c.createRadialGradient(D.x, D.y, 1, D.x, D.y, s * 0.75);
+        tipGrad.addColorStop(0, 'rgba(255,253,244,0.55)');
+        tipGrad.addColorStop(1, 'rgba(255,253,244,0)');
+        c.globalAlpha = f;
+        c.fillStyle = tipGrad;
+        c.fillRect(Math.min(A.x, D.x) - 2, r.top - 2, s + 6, s + 6);
+        c.restore();
         c.globalAlpha = 0.55 * f;
         c.strokeStyle = FX_INK;
         c.lineWidth = 1.15;
+        c.beginPath();
+        c.moveTo(A.x, A.y);
+        c.quadraticCurveTo(D.x - dir * s * 0.16, D.y - s * 0.16, B.x, B.y);
+        c.lineTo(D.x, D.y);
+        c.closePath();
         c.stroke();
         c.globalAlpha = 0.35 * f;
         c.strokeStyle = '#8A6D4A';
@@ -7365,19 +7464,32 @@ function playPageSkill(el, skill, opts = {}) {
         const rad = 31;
         c.save();
         c.translate(pos.x, pos.y);
-        c.rotate(-0.16);
+        // 落印后角度微微回正定住（手腕松开的瞬间）
+        c.rotate(-0.19 + 0.045 * psSeg(p, 0.2, 0.42));
         c.scale(scale, scale * (1 - squash * 0.13));
         c.globalAlpha = alpha * 0.92;
         const stampInk = psIsDarkColor(bg) ? '#F08A76' : FX_CORAL_DARK;
-        c.strokeStyle = stampInk;
-        c.lineWidth = 3;
-        c.beginPath();
-        c.arc(0, 0, rad, 0, Math.PI * 2);
-        c.stroke();
-        c.lineWidth = 1.4;
-        c.beginPath();
-        c.arc(0, 0, rad - 5, 0, Math.PI * 2);
-        c.stroke();
+        // 印泥不是矢量圆：外圈分段描摹，粗细/浓淡随角度起伏，偶有缺口；
+        // 底下还有一道错开 1px 的淡影（盖章时手抖的双影）
+        const inkRing = (rr, lw, aMul, dx, dy) => {
+          c.strokeStyle = stampInk;
+          c.lineCap = 'round';
+          for (let i = 0; i < 28; i += 1) {
+            const a0 = (i / 28) * Math.PI * 2;
+            const a1 = ((i + 1.15) / 28) * Math.PI * 2;
+            const dens = 0.55 + fxSeeded(seed, i + Math.round(rr)) * 0.6;
+            if (fxSeeded(seed, i + 90) < 0.07) continue; // 印泥缺口
+            c.globalAlpha = alpha * 0.92 * aMul * Math.min(1, dens);
+            c.lineWidth = lw * (0.75 + fxSeeded(seed, i + 30) * 0.55);
+            c.beginPath();
+            c.arc(dx, dy, rr + (fxSeeded(seed, i + 50) - 0.5) * 1.1, a0, a1);
+            c.stroke();
+          }
+        };
+        inkRing(rad, 3, 0.32, 1.1, 0.8);
+        inkRing(rad, 3, 1, 0, 0);
+        inkRing(rad - 5, 1.4, 0.9, 0, 0);
+        c.globalAlpha = alpha * 0.92;
         c.fillStyle = stampInk;
         c.textAlign = 'center';
         c.textBaseline = 'middle';
@@ -7387,9 +7499,19 @@ function playPageSkill(el, skill, opts = {}) {
         try { c.letterSpacing = stampText.length <= 2 ? '3px' : '1px'; } catch (_) { /* older canvas */ }
         c.fillText(stampText, stampText.length <= 2 ? 1.5 : 0, 9);
         try { c.letterSpacing = '0px'; } catch (_) { /* ignore */ }
+        // 圈外溅出的小墨点（压印瞬间）
+        c.globalAlpha = alpha * 0.5;
+        c.fillStyle = stampInk;
+        for (let i = 0; i < 9; i += 1) {
+          const a = fxSeeded(seed, i + 120) * Math.PI * 2;
+          const d = rad + 2.5 + fxSeeded(seed, i + 140) * 5;
+          c.beginPath();
+          c.arc(Math.cos(a) * d, Math.sin(a) * d, 0.7 + fxSeeded(seed, i + 160) * 1.1, 0, Math.PI * 2);
+          c.fill();
+        }
         // 印泥不匀：几处浅色斑驳
         c.globalAlpha = alpha * 0.16;
-        c.fillStyle = FX_PAPER;
+        c.fillStyle = bg; // 斑驳透出的是纸面本身（暗底上不能是白斑）
         for (let i = 0; i < 7; i += 1) {
           const a = fxSeeded(seed, i) * Math.PI * 2;
           const d = fxSeeded(seed, i + 9) * rad * 0.85;
@@ -7425,7 +7547,7 @@ function playPageSkill(el, skill, opts = {}) {
           x: Math.max(54, Math.min((window.innerWidth || 1280) - 54, fromPt.x + facing * 46)),
           y: Math.max(64, Math.min((window.innerHeight || 820) - 48, fromPt.y + 4)),
         };
-        const playScale = Math.max(1.05, Math.min(1.5, 40 / Math.max(12, glyph.fontSize)));
+        const playScale = Math.max(1.05, Math.min(1.34, 35 / Math.max(12, glyph.fontSize)));
         let pos = { x: gx, y: gy };
         let scale = 1;
         let rot = 0;
@@ -7446,11 +7568,11 @@ function playPageSkill(el, skill, opts = {}) {
         } else if (p < 0.64) {
           const q = (p - 0.16) / 0.48;
           pos = {
-            x: hand.x + Math.sin(q * Math.PI * 4) * 15 * facing,
-            y: hand.y - Math.abs(Math.sin(q * Math.PI * 3)) * 19 - 4,
+            x: hand.x + Math.sin(q * Math.PI * 3) * 13 * facing,
+            y: hand.y - Math.abs(Math.sin(q * Math.PI * 2.5)) * 17 - 4,
           };
-          scale = playScale + Math.sin(q * Math.PI * 6) * 0.05;
-          rot = Math.sin(q * Math.PI * 4) * 0.3 * facing;
+          scale = playScale + Math.sin(q * Math.PI * 5) * 0.04;
+          rot = Math.sin(q * Math.PI * 3) * 0.24 * facing;
           patchK = 1;
           if (q > 0.15 && q < 0.9) {
             fxDrawPaperRing(c, pos.x, pos.y + 4, 17 + Math.sin(q * Math.PI * 6) * 3,
@@ -7471,9 +7593,17 @@ function playPageSkill(el, skill, opts = {}) {
         if (patchK > 0.01) {
           c.save();
           const pad = 2.5;
-          c.globalAlpha = patchK * fadeK * (mode === 'visual' ? 0.45 : 0.96);
-          c.fillStyle = bg;
-          c.fillRect(gx - glyph.w / 2 - pad, gy - glyph.h / 2 - pad, glyph.w + pad * 2, glyph.h + pad * 2);
+          // 补丁边缘羽化（径向渐变），不留方块贴纸边
+          const patchGrad = c.createRadialGradient(gx, gy, 1, gx, gy,
+            Math.max(glyph.w, glyph.h) * 0.78 + pad * 2);
+          patchGrad.addColorStop(0, bg);
+          patchGrad.addColorStop(0.78, bg);
+          // 羽化到同色透明（渐变到透明黑会在浅底上留一圈灰边）
+          patchGrad.addColorStop(1, bg.replace(/^rgb\(([^)]+)\)$/, 'rgba($1,0)'));
+          c.globalAlpha = patchK * fadeK * (mode === 'visual' ? 0.45 : 0.97);
+          c.fillStyle = patchGrad;
+          c.fillRect(gx - glyph.w / 2 - pad * 3, gy - glyph.h / 2 - pad * 3,
+            glyph.w + pad * 6, glyph.h + pad * 6);
           c.globalAlpha = patchK * fadeK * 0.15;
           c.fillStyle = glyph.color;
           c.font = glyph.font;
@@ -7497,8 +7627,27 @@ function playPageSkill(el, skill, opts = {}) {
           c.translate(pos.x, pos.y);
           c.rotate(rot);
           c.scale(scale, scale);
+          // 字是连一小片撕纸一起摘下来的：纸片衬底 + 撕口边，材质成立
+          const sw = glyph.w * 0.6 + 3.5;
+          const sh = glyph.h * 0.52 + 3;
+          c.globalAlpha = copyAlpha * fadeK * 0.96;
+          c.fillStyle = psIsDarkColor(bg) ? '#EFE6D4' : '#FFFDF6';
+          c.strokeStyle = 'rgba(60,54,51,0.38)';
+          c.lineWidth = 1 / Math.max(1, scale);
+          c.beginPath();
+          const j = (i) => (fxSeeded(seed, i + 200) - 0.5) * 3.2;
+          c.moveTo(-sw + j(1), -sh + j(2));
+          c.lineTo(-sw * 0.2, -sh + j(3));
+          c.lineTo(sw + j(4), -sh * 0.9 + j(5));
+          c.lineTo(sw * 0.94 + j(6), sh * 0.2);
+          c.lineTo(sw * 0.8 + j(7), sh + j(8));
+          c.lineTo(-sw * 0.1, sh * 0.9 + j(9));
+          c.lineTo(-sw + j(10), sh * 0.6);
+          c.closePath();
+          c.fill();
+          c.stroke();
           c.globalAlpha = copyAlpha * fadeK;
-          c.fillStyle = glyph.color;
+          c.fillStyle = psIsDarkColor(bg) ? '#3C3633' : glyph.color;
           c.font = glyph.font;
           c.textAlign = 'center';
           psFillTextCentered(c, glyph.ch, 0, 0, glyph.fontSize);
@@ -7531,8 +7680,10 @@ function playPageSkill(el, skill, opts = {}) {
           const lineSegs = clone.segments
             .filter((s) => Math.abs(s.dy - focusSeg.dy) < 5)
             .sort((a, b) => a.dx - b.dx);
-          const a = lineSegs[Math.floor(lineSegs.length * 0.22)] || focusSeg;
-          const b = lineSegs[Math.floor(lineSegs.length * 0.72)] || focusSeg;
+          let a = lineSegs[Math.floor(lineSegs.length * 0.22)] || focusSeg;
+          let b = lineSegs[Math.floor(lineSegs.length * 0.72)] || focusSeg;
+          // 从宠物所在一侧扫起，镜子不横穿整行才开始工作
+          if (fromPt.x > r.left + r.width / 2) { const tmp = a; a = b; b = tmp; }
           focus = {
             x: r.left + psLerp(a.dx + a.w / 2, b.dx + b.w / 2, fxEase(scan)),
             y: r.top + focusSeg.dy + focusSeg.h / 2,
@@ -7558,7 +7709,7 @@ function playPageSkill(el, skill, opts = {}) {
         };
         // 放大倍率按字号收敛：正文放大约 1.7 倍，大字只轻放大，不罩出半个字
         const avgFont = focusSeg ? focusSeg.fontSize : 16;
-        const zoomFull = Math.max(1.22, Math.min(1.75, 30 / Math.max(11, avgFont)));
+        const zoomFull = Math.max(1.2, Math.min(1.6, 27 / Math.max(11, avgFont)));
         const zoom = psLerp(1, zoomFull, fxEase(reveal));
         if (cloneAlpha > 0.01) {
           c.save();
@@ -7570,8 +7721,9 @@ function playPageSkill(el, skill, opts = {}) {
           c.globalAlpha = cloneAlpha * 0.98;
           c.fillStyle = bg;
           c.fillRect(center.x - rad, center.y - rad, rad * 2, rad * 2);
-          c.globalAlpha = cloneAlpha * 0.05;
-          c.fillStyle = '#FFFFFF';
+          // 暖色玻璃微 tint（纸面反光的温度，不是冷蓝镜面）
+          c.globalAlpha = cloneAlpha * 0.07;
+          c.fillStyle = '#FFF3DC';
           c.fillRect(center.x - rad, center.y - rad, rad * 2, rad * 2);
           if (clone.image && clone.image.complete && clone.image.naturalWidth) {
             const ix = r.left + clone.dx;
@@ -7599,8 +7751,15 @@ function playPageSkill(el, skill, opts = {}) {
               c.restore();
             }
           }
+          // 镜圈内侧的压影：玻璃坐在纸上的一圈接触阴影
+          c.globalAlpha = cloneAlpha * (psIsDarkColor(bg) ? 0.05 : 0.16);
+          c.strokeStyle = FX_INK;
+          c.lineWidth = 5;
+          c.beginPath();
+          c.arc(center.x, center.y, rad - 3.5, Math.PI * 0.55, Math.PI * 1.35);
+          c.stroke();
           // 镜面微光（纸面反光，不是发光）
-          c.globalAlpha = cloneAlpha * 0.1;
+          c.globalAlpha = cloneAlpha * (psIsDarkColor(bg) ? 0.05 : 0.1);
           c.fillStyle = '#FFFFFF';
           c.beginPath();
           c.ellipse(center.x - rad * 0.36, center.y - rad * 0.44, rad * 0.42, rad * 0.18, -0.6, 0, Math.PI * 2);
@@ -7611,7 +7770,7 @@ function playPageSkill(el, skill, opts = {}) {
         c.save();
         c.globalAlpha = ringAlpha;
         c.strokeStyle = psIsDarkColor(bg) ? '#E8DFD2' : FX_INK;
-        c.lineWidth = 3;
+        c.lineWidth = 2.4;
         c.beginPath();
         c.arc(center.x, center.y, rad, 0, Math.PI * 2);
         c.stroke();
@@ -7623,20 +7782,21 @@ function playPageSkill(el, skill, opts = {}) {
           c.stroke();
         }
         c.restore();
-        fxDrawClip(c, center.x, center.y - rad - 7, 8 + 7 * fxEase(reveal), 0.12, ringAlpha);
+        fxDrawClip(c, center.x, center.y - rad - 6, 7 + 6 * fxEase(reveal), 0.12, ringAlpha);
         return true;
       }
 
       if (interaction === 'bookmark-tie') {
-        const knotX = r.left + r.width * 0.78;
+        // 系在宠物手边的上缘位置，不是固定 78% 处隔空出现
+        const knotX = Math.max(r.left + 34, Math.min(r.left + r.width - 34, fromPt.x + facing * 74));
         const knotY = r.top;
         const grow = reduced ? enter : psSeg(p, 0.05, 0.22);
         const untie = reduced ? 1 - psSeg(p, 0.78, 1) : 1 - psSeg(p, 0.86, 1);
         const f = Math.min(grow, untie) * fadeK;
         if (f <= 0.01) return true;
         const sway = reduced ? 0 : Math.sin(t * 2.1) * 5 * (1 - psSeg(p, 0.3, 0.8) * 0.55);
-        const len = 68 * fxEase(f);
-        const wHalf = 9;
+        const len = 60 * fxEase(f);
+        const wHalf = 8;
         c.save();
         fxSoftShadow(c, knotX + sway * 0.5, knotY + len + 6, 15, 0.7 * f);
         // 垂在内容上缘的书签丝带（V 形缺口尾，与宠物尾巴同款）
@@ -7657,19 +7817,56 @@ function playPageSkill(el, skill, opts = {}) {
         c.strokeStyle = FX_CORAL_DARK;
         c.lineWidth = 1.3;
         c.stroke();
-        // 系在上缘的结 + 回形针
+        // 丝带织纹：两道沿边缝线 + 横向细纹，垂着的是布不是红纸条
+        if (len > 14) {
+          c.globalAlpha = 0.35 * f;
+          c.strokeStyle = '#FFF1E4';
+          c.lineWidth = 1;
+          c.setLineDash([3, 3]);
+          for (const off of [-wHalf + 2.6, wHalf - 2.6]) {
+            c.beginPath();
+            c.moveTo(knotX + off, knotY + 2);
+            c.quadraticCurveTo(knotX + off + sway * 0.4, knotY + len * 0.55,
+              knotX + off + sway, knotY + len - 8);
+            c.stroke();
+          }
+          c.setLineDash([]);
+          c.globalAlpha = 0.12 * f;
+          c.strokeStyle = FX_CORAL_DARK;
+          for (let i = 1; i <= 4; i += 1) {
+            const wy = knotY + (len * i) / 5;
+            const wx = knotX + sway * (i / 5) * 0.8;
+            c.beginPath();
+            c.moveTo(wx - wHalf + 1, wy);
+            c.lineTo(wx + wHalf - 1, wy);
+            c.stroke();
+          }
+        }
+        // 系在上缘的结：两个小环 + 中心压点，不是深红椭圆盖子
         c.globalAlpha = f;
+        c.fillStyle = FX_CORAL;
+        c.strokeStyle = FX_CORAL_DARK;
+        c.lineWidth = 1.2;
+        for (const dirS of [-1, 1]) {
+          c.beginPath();
+          c.ellipse(knotX + dirS * 7.5, knotY - 4, 7.5, 4.2, dirS * -0.5, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+        }
         c.fillStyle = FX_CORAL_DARK;
         c.beginPath();
-        c.ellipse(knotX, knotY - 2, 10, 6, 0, 0, Math.PI * 2);
+        c.ellipse(knotX, knotY - 3, 4.6, 3.6, 0, 0, Math.PI * 2);
         c.fill();
         c.restore();
-        fxDrawClip(c, knotX + 12, knotY - 8, 13, 0.5, f);
+        // 回形针夹住结心（与结同点，不悬空飘在旁边）
+        fxDrawClip(c, knotX + 3, knotY - 9, 11, 0.42, f);
         return true;
       }
 
       // tap-ripple：轻敲内容两下，涟漪从敲点扩散
-      const px = line ? r.left + line.dx + Math.min(92, line.w * 0.36) : r.left + r.width / 2;
+      const px = line
+        ? Math.max(r.left + line.dx + 24, Math.min(r.left + line.dx + line.w - 24, fromPt.x))
+        : r.left + r.width / 2;
       const py = line ? r.top + line.dy + line.h / 2 : r.top + r.height / 2;
       for (let i = 0; i < 2; i += 1) {
         const q = reduced ? psSeg(p, 0.05 + i * 0.3, 0.55 + i * 0.3) : psSeg(p, 0.08 + i * 0.3, 0.62 + i * 0.3);
@@ -10307,7 +10504,7 @@ class BehaviourBrain {
     this._recentCastPlatformIds = [];
     this._skillCastTimes = [];
     this._lastCastAt = -999;
-    this._nextSkillAt = 45 + randRange(0, 50); // 挂载后 45 秒内不自主施法
+    this._nextSkillAt = 30 + randRange(0, 40); // 挂载后先安顿半分钟，再考虑第一次自主施法
     this._bubbleEl = null;
     this._bubbleTimer = 0;
     this._clickCastTimer = 0;
@@ -12266,8 +12463,10 @@ class BehaviourBrain {
     // 否则技能总落在页面另一头，与宠物脱节（li 的核心批评）。
     const dx = cand.rect.left + cand.rect.width / 2 - this.walker.feetX;
     const dy = cand.rect.top + cand.rect.height / 2 - this.walker.feetY;
-    const dist = Math.hypot(dx, dy);
-    score *= 1 / (1 + Math.pow(dist / 520, 1.6));
+    // 纵向距离更“远”：宠物在地面时，头顶 500px 的标题后果再好看也与它脱节；
+    // 同层/近层内容优先，宁可对脚边的段落做事。
+    const dist = Math.hypot(dx, dy * 1.35);
+    score *= 1 / (1 + Math.pow(dist / 400, 1.9));
     return Math.max(0, score);
   }
 
@@ -12323,12 +12522,15 @@ class BehaviourBrain {
       bubble.setAttribute('data-pawge-ignore', 'true');
       bubble.setAttribute('aria-hidden', 'true');
       bubble.style.cssText = [
-        'position:absolute', 'left:50%', 'bottom:82%', 'transform:translate(-50%,4px)',
-        'display:flex', 'align-items:center', 'gap:6px', 'padding:4px 10px',
-        'background:rgba(255,250,243,0.96)', 'border:1.5px solid #3C3633', 'border-radius:999px',
-        'box-shadow:0 3px 10px rgba(60,54,51,0.16)', 'pointer-events:none', 'white-space:nowrap',
-        'font:600 12px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif', 'color:#3C3633',
-        'opacity:0', 'transition:opacity 180ms ease,transform 180ms ease', 'z-index:2',
+        'position:absolute', 'left:50%', 'bottom:82%', 'transform:translate(-50%,5px) scale(0.9)',
+        'display:flex', 'align-items:center', 'gap:6px', 'padding:5px 11px 5px 9px',
+        'background:linear-gradient(180deg,#FFFDF7,#FFF6E9)', 'border:1.5px solid #3C3633', 'border-radius:999px',
+        'box-shadow:0 1px 0 rgba(255,255,255,0.9) inset,0 4px 14px rgba(60,54,51,0.18),0 1px 3px rgba(60,54,51,0.14)',
+        'pointer-events:none', 'white-space:nowrap',
+        'font:600 12.5px/1.35 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif',
+        'letter-spacing:0.02em', 'color:#3C3633',
+        'opacity:0', 'transform-origin:50% 100%',
+        'transition:opacity 160ms ease,transform 260ms cubic-bezier(0.34,1.56,0.64,1)', 'z-index:2',
       ].join(';');
       slot.appendChild(bubble);
       this._bubbleEl = bubble;
@@ -12344,10 +12546,12 @@ class BehaviourBrain {
     nameEl.textContent = name;
     this._bubbleEl.append(dot, nameEl);
     if (line && line !== name) {
+      const sep = document.createElement('span');
+      sep.style.cssText = 'width:3px;height:3px;border-radius:50%;background:#C9BBA6;flex:none;';
       const lineEl = document.createElement('span');
       lineEl.textContent = line;
-      lineEl.style.cssText = 'font-weight:500;color:#8A7F78;font-size:11px;';
-      this._bubbleEl.appendChild(lineEl);
+      lineEl.style.cssText = 'font-weight:500;color:#8A7A68;font-size:11px;letter-spacing:0.01em;';
+      this._bubbleEl.append(sep, lineEl);
     }
     // 气泡不越出视口左右缘（宠物贴边时整体内移）
     const slotRect = slot.getBoundingClientRect();
@@ -12359,11 +12563,11 @@ class BehaviourBrain {
     requestAnimationFrame(() => {
       if (this._bubbleEl) {
         this._bubbleEl.style.opacity = '1';
-        this._bubbleEl.style.transform = 'translate(-50%,0)';
+        this._bubbleEl.style.transform = 'translate(-50%,0) scale(1)';
       }
     });
     clearTimeout(this._bubbleTimer);
-    this._bubbleTimer = setTimeout(() => this._hideShoutBubble(), 1500);
+    this._bubbleTimer = setTimeout(() => this._hideShoutBubble(), 1750);
   }
 
   _hideShoutBubble() {
@@ -12371,7 +12575,7 @@ class BehaviourBrain {
     this._bubbleTimer = 0;
     if (this._bubbleEl) {
       this._bubbleEl.style.opacity = '0';
-      this._bubbleEl.style.transform = 'translate(-50%,4px)';
+      this._bubbleEl.style.transform = 'translate(-50%,5px) scale(0.94)';
     }
   }
 
@@ -12425,12 +12629,14 @@ class BehaviourBrain {
 
     // 移动纪律：目标不在手边就先老老实实走/爬过去再施放，不隔空施法、
     // 不画牵引线。reduced-motion / skillEffects off 不旅行，原地温和处理。
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const dist = Math.hypot(cx - this.walker.feetX, cy - this.walker.feetY);
+    // 用边缘距离而不是中心距离：宽卡片中心远，但宠物站在它边上就是手边，
+    // 不该为了“接近中心”再绕行几秒。后果锚点也随宠物侧取。
+    const edgeDx = Math.max(rect.left - this.walker.feetX, 0, this.walker.feetX - rect.right);
+    const edgeDy = Math.max(rect.top - this.walker.feetY, 0, this.walker.feetY - rect.bottom);
+    const dist = Math.hypot(edgeDx, edgeDy);
     const onTarget = this.walker.mode === 'platform'
       && this.walker.anchorPlatform?.el === cand.el;
-    if (!this._reducedMotion && this.skillEffects !== 'off' && !onTarget && dist > 300) {
+    if (!this._reducedMotion && this.skillEffects !== 'off' && !onTarget && dist > 285) {
       cast.transit = { startedAt: this._elapsed, leg: 'approach' };
       this.pet.setSpeed(0).setExpression('thinking').setPose('stand');
       return true;
@@ -12459,33 +12665,62 @@ class BehaviourBrain {
     const rect = el.getBoundingClientRect();
     const m = w.getMetrics();
     if (w.mode === 'platform') {
-      if (w.anchorPlatform?.el === el) { cast.transit = null; this._beginCastRelease(cast); return; }
-      const dist = Math.hypot(rect.left + rect.width / 2 - w.feetX, rect.top + rect.height / 2 - w.feetY);
-      if (dist <= 260) { cast.transit = null; this._beginCastRelease(cast); return; }
+      if (w.anchorPlatform?.el === el
+        || (cast.transit.perchEl && w.anchorPlatform?.el === cast.transit.perchEl)) {
+        cast.transit = null; this._beginCastRelease(cast); return;
+      }
+      const edgeDx = Math.max(rect.left - w.feetX, 0, w.feetX - rect.right);
+      const edgeDy = Math.max(rect.top - w.feetY, 0, w.feetY - rect.bottom);
+      if (Math.hypot(edgeDx, edgeDy) <= 285) { cast.transit = null; this._beginCastRelease(cast); return; }
       cast.transit.leg = 'descend';
       w.returnToGround();
       return;
     }
     if (w.mode !== 'ground') return;
     if (w._walkTarget) return; // 正在走过去
-    // 目标高悬且可爬：爬上目标台再施放（站在内容边上做事）
+    // 目标在手够不着的高处：爬上目标台再施放（站在内容边上做事），
+    // 而不是站在地面隔空把后果扔上去。头顶空间不足（标题贴视口顶）时
+    // 退而爬上目标下方最近的台子，在近处施放。
     const plat = cand.plat || (this.perception.getPlatformByEl
       ? this.perception.getPlatformByEl(el) : null);
-    if (plat && rect.bottom < m.groundY - 330 && rect.top > 150
-      && this.perception.isClimbablePlatform(plat) && w.canClimbToPlatform(plat)) {
-      cast.transit.leg = 'climb';
-      if (w.climbToPlatform(plat, { allowScroll: false })) return;
+    if (rect.bottom < m.groundY - 150) {
+      if (plat && rect.top > 88
+        && this.perception.isClimbablePlatform(plat) && w.canClimbToPlatform(plat)) {
+        cast.transit.leg = 'climb';
+        if (w.climbToPlatform(plat, { allowScroll: false })) return;
+      }
+      if (!cast.transit.perchTried) {
+        cast.transit.perchTried = true;
+        let perch = null;
+        for (const p of this.perception.platforms || []) {
+          if (!p.el || p.el === el || el.contains(p.el) || p.el.contains(el)) continue;
+          const pr = p.el.getBoundingClientRect();
+          if (pr.top < rect.bottom + 36 || pr.top > rect.bottom + 200 || pr.top > m.groundY - 140 || pr.top < 88) continue;
+          const overlap = Math.min(pr.right, rect.right) - Math.max(pr.left, rect.left);
+          if (overlap < 90) continue;
+          if (!this.perception.isClimbablePlatform(p) || !w.canClimbToPlatform(p)) continue;
+          if (!perch || pr.top < perch.top) perch = { plat: p, top: pr.top };
+        }
+        if (perch) {
+          cast.transit.perchEl = perch.plat.el;
+          cast.transit.leg = 'climb-perch';
+          if (w.climbToPlatform(perch.plat, { allowScroll: false })) return;
+          cast.transit.perchEl = null;
+        }
+      }
     }
     const cx = rect.left + rect.width / 2;
     const side = w.feetX < cx ? -1 : 1;
-    const desiredX = clamp(cx + side * Math.min(150, rect.width / 2 + 60),
+    // 站到目标侧边（不是宽卡片正下方）：后果锚点随宠物侧取，距离最短
+    const desiredX = clamp(cx + side * (rect.width / 2 + 56),
       m.minGroundX, m.maxGroundX);
-    if (Math.abs(desiredX - w.feetX) > 64) {
+    if (Math.abs(desiredX - w.feetX) > 52) {
       cast.transit.leg = 'walk';
       const facing = desiredX >= w.feetX ? 1 : -1;
       w.facing = facing;
       this.pet.setFacing(facing);
-      if (w.walkToGroundX(desiredX, 92)) return;
+      // 赶去做事的步速：小跑接近（仍是老老实实走过去），不拖沓
+      if (w.walkToGroundX(desiredX, 138)) return;
       // 行走被拒（落地缓冲等）：下一拍重试，超时兜底在上方
       return;
     }
@@ -12519,7 +12754,7 @@ class BehaviourBrain {
     if (!this._reducedMotion) this.pet.setPose(usePose);
     else this.pet.setPose('stand');
     this._showShoutBubble(skill);
-    const windupMs = this._reducedMotion ? 140 : 500;
+    const windupMs = this._reducedMotion ? 140 : 430;
     cast.timers.push(setTimeout(() => this._releaseCast(cast), windupMs));
   }
 

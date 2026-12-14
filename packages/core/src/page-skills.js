@@ -64,6 +64,11 @@ const INTERACTION_TIMING = {
   'corner-fold': { durationMs: 4400, castMs: 1600 },
 };
 
+/** 技能时序（大脑/Studio 据此让施法姿态保持到互动主体完成，而不是 1 秒就站回去）。 */
+export function skillTiming(skill) {
+  return INTERACTION_TIMING[skillInteraction(skill)] || { durationMs: 2400, castMs: 1500 };
+}
+
 function psSeg(p, a, b) {
   return fxEase(fxClamp01((p - a) / Math.max(0.0001, b - a)));
 }
@@ -106,29 +111,37 @@ export function pageSkillSuitability(interaction, el) {
   const isHeading = /^H[1-6]$/.test(tag);
   const isCardish = tag === 'ARTICLE' || tag === 'SECTION' || tag === 'BLOCKQUOTE'
     || tag === 'PRE' || tag === 'FIGURE' || /card|panel|callout|tile|widget/i.test(String(el.className || ''));
+  // 代码块/等宽文本上划线摘字读起来像坏掉的选中态：文字类互动与折角绕开
+  // 它们（盖章/书签落在代码卡上仍然成立）。超大容器（整屏 section）一律
+  // 不成立：折角落在页面角落、印章盖在版块边缘都读不出“对这块内容做的事”。
+  const isCode = tag === 'PRE' || tag === 'CODE'
+    || /code|terminal|console|snippet/i.test(String(el.className || ''));
   switch (interaction) {
     case 'highlight':
     case 'underline':
-      if (textLen < 4 || w < 80) return 0;
+      if (textLen < 4 || w < 80 || w > 980 || h > 640 || isCode) return 0;
       return 0.62 + (isHeading ? 0.28 : 0) + (tag === 'P' || tag === 'BLOCKQUOTE' ? 0.12 : 0);
     case 'pluck-glyph':
-      if (textLen < 2 || w < 50) return 0;
+      if (textLen < 2 || w < 50 || w > 980 || h > 640 || isCode) return 0;
       return 0.55 + (isHeading ? 0.4 : 0) + (tag === 'P' ? 0.08 : 0);
     case 'magnify':
-      if ((textLen < 4 && !psHasImage(el)) || w < 90 || h < 26) return 0;
-      return 0.6 + (isHeading || tag === 'P' ? 0.2 : 0) + (psHasImage(el) ? 0.12 : 0);
+      if ((textLen < 4 && !psHasImage(el)) || w < 90 || w > 980 || h < 26 || h > 640 || isCode) return 0;
+      // 大标题字已经够大，放大镜罩上去只剩半个字：正文/小标题才是它的主场
+      return 0.6 + (tag === 'P' || tag === 'BLOCKQUOTE' ? 0.24 : 0)
+        + (/^H[3-6]$/.test(tag) ? 0.14 : 0) + (tag === 'H1' || tag === 'H2' ? -0.34 : 0)
+        + (psHasImage(el) ? 0.12 : 0);
     case 'dog-ear':
     case 'corner-fold':
-      if (w < 130 || h < 62) return 0;
+      if (w < 130 || w > 760 || h < 62 || h > 460 || isCode) return 0;
       return 0.6 + (isCardish ? 0.32 : 0);
     case 'stamp':
-      if (w < 90 || h < 46) return 0;
+      if (w < 90 || w > 900 || h < 46 || h > 560) return 0;
       return 0.62 + (isCardish ? 0.24 : 0) + (isHeading ? 0.08 : 0);
     case 'bookmark-tie':
-      if (w < 80 || h < 32) return 0;
+      if (w < 80 || w > 900 || h < 32 || h > 560) return 0;
       return 0.6 + (isHeading ? 0.26 : 0) + (isCardish ? 0.18 : 0);
     case 'tap-ripple':
-      if (w < 40 || h < 22) return 0;
+      if (w < 40 || w > 760 || h < 22 || h > 460) return 0;
       return 0.66;
     default:
       return 0;
@@ -363,32 +376,78 @@ function psBodyTouch(el, opts) {
 
 /* ---------------- 绘制小件 ---------------- */
 
-/** 丝带牵引：宠物手边到落点的一条珊瑚丝带（带垂度），把宠物和后果连起来。 */
+/**
+ * 丝带牵引：宠物手边到落点的一条细珊瑚丝带，把宠物和后果连起来。
+ * 只在近距离出现——远距离一条横贯页面的弦只会显得廉价，远目标靠
+ * 宠物朝向 + 气泡 + 落点本身的入场动画建立联系。
+ */
 function psDrawTether(c, from, to, alpha, sway = 0) {
   if (!from || alpha <= 0.01) return;
-  // 距离越远丝带越细越淡：连接感保留，但不横贯整个页面抢戏
   const dist = Math.hypot(to.x - from.x, to.y - from.y);
-  const distK = Math.max(0.22, Math.min(1, 1 - (dist - 400) / 750));
-  alpha *= distK;
+  const distK = fxClamp01(1 - (dist - 300) / 380); // 300px 内全显，680px 外消失
+  if (distK <= 0.02) return;
+  alpha *= distK * 0.62;
   const mx = (from.x + to.x) / 2 + sway;
-  const my = Math.max(from.y, to.y) + 26 + Math.abs(to.x - from.x) * 0.08;
+  const my = Math.max(from.y, to.y) + 12 + Math.abs(to.x - from.x) * 0.035;
   c.save();
   c.globalAlpha = alpha;
   c.strokeStyle = FX_CORAL;
-  c.lineWidth = 2 + 3 * distK;
+  c.lineWidth = 2.1;
   c.lineCap = 'round';
   c.beginPath();
   c.moveTo(from.x, from.y);
   c.quadraticCurveTo(mx, my, to.x, to.y);
   c.stroke();
-  c.globalAlpha = alpha * 0.55;
-  c.strokeStyle = FX_CORAL_DARK;
-  c.lineWidth = 1.4;
-  c.beginPath();
-  c.moveTo(from.x, from.y + 1.6);
-  c.quadraticCurveTo(mx, my + 1.6, to.x, to.y + 1.6);
-  c.stroke();
   c.restore();
+}
+
+/** 背景是否偏暗（决定镜圈/描边用墨色还是纸色）。 */
+function psIsDarkColor(color) {
+  const m = String(color || '').match(/rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/);
+  if (!m) return false;
+  const lum = (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255;
+  return lum < 0.42;
+}
+
+/**
+ * 按 range rect 的中心画一行字：canvas 的 middle 基线对 CJK/衬线字会偏高，
+ * 用 alphabetic 基线 + 0.36em 把字形中心对回 rect 中心（放大镜克隆与
+ * 摘字原位字影都靠这个对齐，否则放大字与原字错位一截）。
+ */
+function psFillTextCentered(c, text, x, centerY, fontSize) {
+  c.textBaseline = 'alphabetic';
+  c.fillText(text, x, centerY + fontSize * 0.36);
+}
+
+/** 盖章落点：在目标四角里挑文字最少的一角（印章落在留白处，不压字）。 */
+function psPickStampSpot(el, elRect) {
+  const insetX = 40;
+  const insetY = 40;
+  const cands = [
+    { dx: elRect.width - insetX, dy: insetY, pref: 0 },
+    { dx: elRect.width - insetX, dy: elRect.height - insetY, pref: 0.12 },
+    { dx: insetX, dy: elRect.height - insetY, pref: 0.3 },
+    { dx: insetX, dy: insetY, pref: 0.45 },
+  ].filter((s) => s.dx > 30 && s.dx < elRect.width - 14 && s.dy > 24 && s.dy < elRect.height - 10);
+  if (!cands.length) return { dx: elRect.width - 44, dy: Math.min(40, elRect.height / 2) };
+  const lines = [];
+  for (const node of psTextNodes(el, 30)) {
+    for (const r of psRangeRects(node, 0, node.nodeValue.length)) {
+      lines.push({ x: r.left - elRect.left, y: r.top - elRect.top, w: r.width, h: r.height });
+    }
+  }
+  let best = null;
+  for (const s of cands) {
+    let overlap = 0;
+    for (const ln of lines) {
+      const ox = Math.max(0, Math.min(s.dx + 30, ln.x + ln.w) - Math.max(s.dx - 30, ln.x));
+      const oy = Math.max(0, Math.min(s.dy + 30, ln.y + ln.h) - Math.max(s.dy - 30, ln.y));
+      overlap += ox * oy;
+    }
+    const score = overlap / 900 + s.pref;
+    if (!best || score < best.score) best = { ...s, score };
+  }
+  return best;
 }
 
 function psRoundRect(c, x, y, w, h, r) {
@@ -448,6 +507,7 @@ export function playPageSkill(el, skill, opts = {}) {
     clone = psCloneSegments(el, elRect0);
     if (!clone) return null;
   }
+  const stampSpot = interaction === 'stamp' ? psPickStampSpot(el, elRect0) : null;
   const bg = psSampleBg(el);
   const cornerSide = elRect0.right > (window.innerWidth || 1280) - 56 ? -1 : 1; // 1=右上角
   const exemptEls = new Set();
@@ -509,9 +569,9 @@ export function playPageSkill(el, skill, opts = {}) {
         if (w > 2 && alpha > 0.01) {
           c.save();
           if (interaction === 'highlight') {
-            const hh = Math.max(9, line.h * 0.66);
+            const hh = Math.max(9, line.h * 0.74);
             const y = ly + line.h - hh + 1;
-            c.globalAlpha = alpha * 0.52;
+            c.globalAlpha = alpha * 0.46;
             c.fillStyle = '#EFC65C';
             // 手划的荧光笔：上下缘带轻微波浪
             c.beginPath();
@@ -525,9 +585,12 @@ export function playPageSkill(el, skill, opts = {}) {
             }
             c.closePath();
             c.fill();
-            c.globalAlpha = alpha * 0.35;
-            c.fillStyle = FX_CORAL;
-            c.fillRect(lx - 3, y + hh - 2.5, w + 6, 2.5);
+            // 笔触收尾：末端一小段更浓的墨，读作荧光笔停顿处
+            c.globalAlpha = alpha * 0.3;
+            c.fillStyle = '#D9A83C';
+            c.beginPath();
+            c.ellipse(lx + w, y + hh / 2, 5, hh * 0.42, 0, 0, Math.PI * 2);
+            c.fill();
           } else {
             c.globalAlpha = alpha * 0.92;
             c.strokeStyle = FX_CORAL;
@@ -556,7 +619,7 @@ export function playPageSkill(el, skill, opts = {}) {
         const foldOut = reduced ? 1 - psSeg(p, 0.78, 1) : 1 - psSeg(p, 0.82, 1);
         const f = Math.min(foldIn, foldOut) * fadeK;
         if (f <= 0.01) return true;
-        const maxS = Math.max(28, Math.min(58, Math.min(r.width, r.height) * 0.36));
+        const maxS = Math.max(26, Math.min(48, Math.min(r.width, r.height) * 0.32));
         const s = maxS * fxEase(f);
         const cxr = cornerSide > 0 ? r.right : r.left;
         const dir = cornerSide;
@@ -564,34 +627,44 @@ export function playPageSkill(el, skill, opts = {}) {
         const B = { x: cxr, y: r.top + s };
         const D = { x: cxr - dir * s, y: r.top + s };
         c.save();
-        // 折起后露出的“下一页”暗角
-        c.globalAlpha = 0.2 * f;
+        // 折起后露出的“下一页”暗角（带圆角切口，不盖出方角贴纸感）
+        c.globalAlpha = 0.32 * f;
         c.fillStyle = '#8A6D4A';
         c.beginPath();
         c.moveTo(A.x, A.y);
-        c.lineTo(cxr, r.top);
+        c.lineTo(cxr - dir * 10, r.top);
+        c.quadraticCurveTo(cxr, r.top, cxr, r.top + 10);
         c.lineTo(B.x, B.y);
         c.closePath();
         c.fill();
-        // 翻折的页角（纸背）+ 折痕阴影
+        // 页角投在卡面上的软影
+        c.globalAlpha = 0.14 * f;
+        c.fillStyle = FX_INK;
+        c.beginPath();
+        c.moveTo(A.x - dir * 3, A.y + 5);
+        c.lineTo(B.x - dir * 3, B.y + 5);
+        c.lineTo(D.x - dir * 3, D.y + 5);
+        c.closePath();
+        c.fill();
+        // 翻折的页角（纸背，暖米色与卡面拉开层次）+ 折痕
         c.globalAlpha = 0.98 * f;
         const grad = c.createLinearGradient(A.x, A.y, D.x, D.y);
-        grad.addColorStop(0, FX_PAPER);
-        grad.addColorStop(1, FX_PAPER_SHADE);
+        grad.addColorStop(0, '#F7EBD4');
+        grad.addColorStop(1, '#E4CFA8');
         c.fillStyle = grad;
         c.beginPath();
         c.moveTo(A.x, A.y);
-        c.quadraticCurveTo(D.x - dir * s * 0.12, D.y - s * 0.12, B.x, B.y);
+        c.quadraticCurveTo(D.x - dir * s * 0.16, D.y - s * 0.16, B.x, B.y);
         c.lineTo(D.x, D.y);
         c.closePath();
         c.fill();
-        c.globalAlpha = 0.75 * f;
+        c.globalAlpha = 0.55 * f;
         c.strokeStyle = FX_INK;
-        c.lineWidth = 1.3;
+        c.lineWidth = 1.15;
         c.stroke();
-        c.globalAlpha = 0.28 * f;
-        c.strokeStyle = FX_CORAL_DARK;
-        c.lineWidth = 2.2;
+        c.globalAlpha = 0.35 * f;
+        c.strokeStyle = '#8A6D4A';
+        c.lineWidth = 1.6;
         c.beginPath();
         c.moveTo(A.x, A.y);
         c.lineTo(B.x, B.y);
@@ -612,14 +685,14 @@ export function playPageSkill(el, skill, opts = {}) {
         const out = reduced ? 1 - psSeg(p, 0.78, 1) : 1 - psSeg(p, 0.82, 1);
         const alpha = Math.min(press * 1.4, 1) * out * fadeK;
         if (alpha <= 0.01) return true;
-        const cx = Math.max(r.left + 34, r.right - 44);
-        const cy = r.top + Math.min(40, Math.max(30, r.height * 0.36));
+        const cx = r.left + stampSpot.dx;
+        const cy = r.top + stampSpot.dy;
         const travel = reduced ? 1 : psSeg(p, 0.02, 0.18);
         const pos = reduced ? { x: cx, y: cy } : psArc(fromPt, { x: cx, y: cy }, fxEase(travel), 46);
         const squash = !reduced && p > 0.16 && p < 0.34
           ? Math.sin(((p - 0.16) / 0.18) * Math.PI) : 0;
-        const scale = psLerp(1.65, 1, fxEase(travel)) * (1 + squash * 0.06);
-        const rad = 28;
+        const scale = psLerp(1.55, 1, fxEase(travel)) * (1 + squash * 0.06);
+        const rad = 31;
         c.save();
         c.translate(pos.x, pos.y);
         c.rotate(-0.16);
@@ -637,10 +710,12 @@ export function playPageSkill(el, skill, opts = {}) {
         c.fillStyle = FX_CORAL_DARK;
         c.textAlign = 'center';
         c.textBaseline = 'middle';
-        c.font = '700 13px system-ui, sans-serif';
-        c.fillText('★', 0, -11);
-        c.font = `700 ${stampText.length > 2 ? 11 : 15}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
-        c.fillText(stampText, 0, 8);
+        c.font = '700 11px system-ui, sans-serif';
+        c.fillText('★', 0, -13);
+        c.font = `700 ${stampText.length > 3 ? 11.5 : stampText.length > 2 ? 13 : 17}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+        try { c.letterSpacing = stampText.length <= 2 ? '3px' : '1px'; } catch (_) { /* older canvas */ }
+        c.fillText(stampText, stampText.length <= 2 ? 1.5 : 0, 9);
+        try { c.letterSpacing = '0px'; } catch (_) { /* ignore */ }
         // 印泥不匀：几处浅色斑驳
         c.globalAlpha = alpha * 0.16;
         c.fillStyle = FX_PAPER;
@@ -653,8 +728,14 @@ export function playPageSkill(el, skill, opts = {}) {
         }
         c.restore();
         if (!reduced && squash > 0) {
-          // 墨迹晕开一圈
-          fxDrawPaperRing(c, cx, cy, rad + 8 + squash * 14, squash * 0.4 * fadeK, FX_CORAL_DARK, seed, 1);
+          // 压印瞬间墨迹微微晕开（柔边光晕，不是手绘圈）
+          c.save();
+          c.globalAlpha = squash * 0.13 * fadeK;
+          c.fillStyle = FX_CORAL_DARK;
+          c.beginPath();
+          c.ellipse(cx, cy + 2, rad + 6 + squash * 10, rad * 0.82 + squash * 7, -0.16, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
           if (body) {
             body.apply(`scale(${(1 + squash * 0.005).toFixed(4)}, ${(1 - squash * 0.011).toFixed(4)})`,
               '', '50% 0%');
@@ -668,7 +749,9 @@ export function playPageSkill(el, skill, opts = {}) {
       if (interaction === 'pluck-glyph') {
         const gx = r.left + glyph.dx + glyph.w / 2;
         const gy = r.top + glyph.dy + glyph.h / 2;
-        const hand = { x: fromPt.x + facing * 14, y: fromPt.y - 6 };
+        // 字抱在宠物头侧上方玩，不压气泡；大字号标题的字不放大成巨字
+        const hand = { x: fromPt.x + facing * 46, y: fromPt.y + 4 };
+        const playScale = Math.max(1.05, Math.min(1.5, 40 / Math.max(12, glyph.fontSize)));
         let pos = { x: gx, y: gy };
         let scale = 1;
         let rot = 0;
@@ -676,22 +759,22 @@ export function playPageSkill(el, skill, opts = {}) {
         let patchK = 0;
         if (reduced) {
           patchK = holdAlpha;
-          pos = { x: gx + 30, y: gy - 22 };
-          scale = 1.18;
+          pos = { x: gx + glyph.w * 0.9 + 10, y: gy - glyph.h * 0.55 };
+          scale = Math.min(1.12, playScale);
           copyAlpha = holdAlpha;
         } else if (p < 0.16) {
           const k = fxEase(psSeg(p, 0.02, 0.16));
           pos = psArc({ x: gx, y: gy }, hand, k, 54);
-          scale = psLerp(1, 1.5, k);
+          scale = psLerp(1, playScale, k);
           patchK = k;
           rot = Math.sin(k * Math.PI) * 0.24 * facing;
         } else if (p < 0.64) {
           const q = (p - 0.16) / 0.48;
           pos = {
-            x: hand.x + Math.sin(q * Math.PI * 4) * 17 * facing,
-            y: hand.y - Math.abs(Math.sin(q * Math.PI * 3)) * 21 - 4,
+            x: hand.x + Math.sin(q * Math.PI * 4) * 15 * facing,
+            y: hand.y - Math.abs(Math.sin(q * Math.PI * 3)) * 19 - 4,
           };
-          scale = 1.5 + Math.sin(q * Math.PI * 6) * 0.07;
+          scale = playScale + Math.sin(q * Math.PI * 6) * 0.05;
           rot = Math.sin(q * Math.PI * 4) * 0.3 * facing;
           patchK = 1;
           if (q > 0.15 && q < 0.9) {
@@ -701,7 +784,7 @@ export function playPageSkill(el, skill, opts = {}) {
         } else if (p < 0.84) {
           const k = fxEase(psSeg(p, 0.64, 0.84));
           pos = psArc(hand, { x: gx, y: gy }, k, 48);
-          scale = psLerp(1.5, 1, k);
+          scale = psLerp(playScale, 1, k);
           patchK = 1 - psSeg(p, 0.78, 0.9);
           rot = Math.sin(k * Math.PI) * -0.2 * facing;
         } else {
@@ -715,16 +798,15 @@ export function playPageSkill(el, skill, opts = {}) {
           c.globalAlpha = patchK * fadeK * (mode === 'visual' ? 0.62 : 0.96);
           c.fillStyle = bg;
           c.fillRect(gx - glyph.w / 2 - pad, gy - glyph.h / 2 - pad, glyph.w + pad * 2, glyph.h + pad * 2);
-          c.globalAlpha = patchK * fadeK * 0.2;
+          c.globalAlpha = patchK * fadeK * 0.15;
           c.fillStyle = glyph.color;
           c.font = glyph.font;
           c.textAlign = 'center';
-          c.textBaseline = 'middle';
-          c.fillText(glyph.ch, gx, gy + 1);
-          c.globalAlpha = patchK * fadeK * 0.55;
+          psFillTextCentered(c, glyph.ch, gx, gy, glyph.fontSize);
+          c.globalAlpha = patchK * fadeK * 0.4;
           c.strokeStyle = FX_CORAL;
-          c.lineWidth = 1.2;
-          c.setLineDash([3, 3]);
+          c.lineWidth = 1.1;
+          c.setLineDash([2.5, 3.5]);
           c.strokeRect(gx - glyph.w / 2 - pad, gy - glyph.h / 2 - pad, glyph.w + pad * 2, glyph.h + pad * 2);
           c.restore();
         }
@@ -748,15 +830,15 @@ export function playPageSkill(el, skill, opts = {}) {
           c.fillStyle = glyph.color;
           c.font = glyph.font;
           c.textAlign = 'center';
-          c.textBaseline = 'middle';
-          c.fillText(glyph.ch, 0, 1);
+          psFillTextCentered(c, glyph.ch, 0, 0, glyph.fontSize);
           c.restore();
         }
         return true;
       }
 
       if (interaction === 'magnify') {
-        const rad = Math.max(60, Math.min(84, Math.max(r.height * 0.66, 62)));
+        const vw = window.innerWidth || 1280;
+        const rad = Math.max(50, Math.min(78, vw * 0.165, Math.max(r.height * 0.66, 60)));
         const travel = reduced ? 1 : psSeg(p, 0.02, 0.2);
         const scan = reduced ? 0.5 : psSeg(p, 0.18, 0.78);
         const out = reduced ? 1 - psSeg(p, 0.78, 1) : 1 - psSeg(p, 0.84, 1);
@@ -764,26 +846,41 @@ export function playPageSkill(el, skill, opts = {}) {
         if (alpha <= 0.01) return true;
         const focusSeg = clone.segments && clone.segments.length
           ? clone.segments[Math.floor(clone.segments.length / 3)] : null;
-        const focus = {
-          x: r.left + r.width * psLerp(0.34, 0.64, fxEase(scan)),
-          y: focusSeg
-            ? r.top + focusSeg.dy + focusSeg.h / 2
-            : r.top + Math.min(r.height * psLerp(0.38, 0.62, fxEase(scan)), r.height - 8),
-        };
+        // 焦点沿真实文字行扫描（取同一行的字段位置插值），镜心下永远有字，
+        // 不会出现一面空镜子罩在段落留白上。
+        let focus;
+        if (focusSeg) {
+          const lineSegs = clone.segments
+            .filter((s) => Math.abs(s.dy - focusSeg.dy) < 5)
+            .sort((a, b) => a.dx - b.dx);
+          const a = lineSegs[Math.floor(lineSegs.length * 0.22)] || focusSeg;
+          const b = lineSegs[Math.floor(lineSegs.length * 0.72)] || focusSeg;
+          focus = {
+            x: r.left + psLerp(a.dx + a.w / 2, b.dx + b.w / 2, fxEase(scan)),
+            y: r.top + focusSeg.dy + focusSeg.h / 2,
+          };
+        } else {
+          focus = {
+            x: r.left + r.width * psLerp(0.38, 0.6, fxEase(scan)),
+            y: r.top + Math.min(r.height * psLerp(0.38, 0.62, fxEase(scan)), r.height - 8),
+          };
+        }
         const center = reduced
           ? focus
           : psArc(fromPt, focus, fxEase(travel), 40);
-        const zoom = 1.7;
+        // 放大倍率按字号收敛：正文放大约 1.7 倍，大字只轻放大，不罩出半个字
+        const avgFont = focusSeg ? focusSeg.fontSize : 16;
+        const zoom = Math.max(1.22, Math.min(1.75, 30 / Math.max(11, avgFont)));
         c.save();
         fxSoftShadow(c, center.x, center.y + rad + 8, rad * 0.8, 0.8 * alpha);
         // 镜内：放大的内容克隆（真映射：镜心下的内容放大到镜心）
         c.beginPath();
         c.arc(center.x, center.y, rad, 0, Math.PI * 2);
         c.clip();
-        c.globalAlpha = alpha * 0.97;
+        c.globalAlpha = alpha * 0.98;
         c.fillStyle = bg;
         c.fillRect(center.x - rad, center.y - rad, rad * 2, rad * 2);
-        c.globalAlpha = alpha * 0.16;
+        c.globalAlpha = alpha * 0.05;
         c.fillStyle = '#FFFFFF';
         c.fillRect(center.x - rad, center.y - rad, rad * 2, rad * 2);
         if (clone.image && clone.image.complete && clone.image.naturalWidth) {
@@ -794,7 +891,6 @@ export function playPageSkill(el, skill, opts = {}) {
             center.x + (ix - focus.x) * zoom, center.y + (iy - focus.y) * zoom,
             clone.w * zoom, clone.h * zoom);
         } else {
-          c.textBaseline = 'middle';
           for (const seg of clone.segments) {
             const sx = r.left + seg.dx;
             const sy = r.top + seg.dy + seg.h / 2;
@@ -809,7 +905,7 @@ export function playPageSkill(el, skill, opts = {}) {
             c.fillStyle = seg.color;
             c.font = seg.font;
             c.textAlign = 'left';
-            c.fillText(seg.text, 0, 1);
+            psFillTextCentered(c, seg.text, 0, 0, seg.fontSize);
             c.restore();
           }
         }
@@ -820,11 +916,11 @@ export function playPageSkill(el, skill, opts = {}) {
         c.ellipse(center.x - rad * 0.36, center.y - rad * 0.44, rad * 0.42, rad * 0.18, -0.6, 0, Math.PI * 2);
         c.fill();
         c.restore();
-        // 回形针弯成的镜圈：双股铁丝 + 顶部小环 + 珊瑚结
+        // 回形针弯成的镜圈：双股铁丝 + 顶部小环 + 珊瑚结（暗底上换纸色铁丝）
         c.save();
         c.globalAlpha = alpha;
-        c.strokeStyle = FX_INK;
-        c.lineWidth = 3.2;
+        c.strokeStyle = psIsDarkColor(bg) ? '#E8DFD2' : FX_INK;
+        c.lineWidth = 3;
         c.beginPath();
         c.arc(center.x, center.y, rad, 0, Math.PI * 2);
         c.stroke();
@@ -894,8 +990,8 @@ export function playPageSkill(el, skill, opts = {}) {
       for (let i = 0; i < 2; i += 1) {
         const q = reduced ? psSeg(p, 0.05 + i * 0.3, 0.55 + i * 0.3) : psSeg(p, 0.08 + i * 0.3, 0.62 + i * 0.3);
         if (q <= 0 || q >= 1) continue;
-        fxDrawPaperRing(c, px, py, 12 + q * 58, (1 - q) * 0.95 * fadeK, accent, seed + i * 13, 0.62);
-        fxDrawPaperRing(c, px, py, 7 + q * 34, (1 - q) * 0.6 * fadeK, FX_CORAL, seed + i * 29, 0.62);
+        fxDrawPaperRing(c, px, py, 9 + q * 36, (1 - q) * 0.8 * fadeK, accent, seed + i * 13, 0.82);
+        fxDrawPaperRing(c, px, py, 5 + q * 20, (1 - q) * 0.45 * fadeK, FX_CORAL, seed + i * 29, 0.82);
       }
       const tapK = reduced ? 0 : Math.max(
         Math.sin(psSeg(p, 0.04, 0.2) * Math.PI),

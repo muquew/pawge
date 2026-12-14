@@ -308,6 +308,8 @@ export class PetPuppetEngine {
         variant: String(castPose.variant),
         amplitude: clamp(Number(castPose.amplitude ?? 1) || 0, 0, 1.5),
         wind: clamp(Number(castPose.wind ?? 1) || 0, -2, 2),
+        // 保持时长：页面互动播数秒时 cast 段停留到主体完成再收势
+        holdMs: clamp(Number(castPose.holdMs) || 0, 0, 6000),
       }
       : null;
     return this;

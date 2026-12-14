@@ -649,6 +649,7 @@ export interface PawgeRuntime {
   PAGE_INTERACTIONS: PageInteraction[];
   playPageSkill(el: Element, skill: SkillDef, opts?: PlayPageSkillOptions): PageSkillHandle | null;
   pageSkillSuitability(interaction: PageInteraction, el: Element): number;
+  skillTiming(skill: SkillDef): { durationMs: number; castMs: number };
 }
 
 export declare function mount(options: PawgeMountOptions): PawgeHandle;
@@ -686,6 +687,7 @@ export declare const GENERIC_SKILLS: SkillDef[];
 export declare const PAGE_INTERACTIONS: PageInteraction[];
 export declare function playPageSkill(el: Element, skill: SkillDef, opts?: PlayPageSkillOptions): PageSkillHandle | null;
 export declare function pageSkillSuitability(interaction: PageInteraction, el: Element): number;
+export declare function skillTiming(skill: SkillDef): { durationMs: number; castMs: number };
 
 declare const Pawge: PawgeRuntime;
 export default Pawge;

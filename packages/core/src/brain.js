@@ -59,7 +59,7 @@ function isFormOrZoneTarget(el) {
 import { pawgeI18n } from '../../i18n/src/index.js';
 import { inferMaterial } from './materials.js';
 import { ELEMENT_STYLE, SKILL_ELEMENTS } from './reactions.js';
-import { playPageSkill, pageSkillSuitability, skillInteraction, PAGE_INTERACTIONS } from './page-skills.js';
+import { playPageSkill, pageSkillSuitability, skillInteraction, skillTiming, PAGE_INTERACTIONS } from './page-skills.js';
 
 const coreT = (key, params) => pawgeI18n.t('core', key, params);
 
@@ -2127,9 +2127,12 @@ export class BehaviourBrain {
       score *= dist === 0 ? 0.3 : dist === 1 ? 0.55 : 0.8;
     }
     if (cand.plat && this.walker.anchorPlatform && cand.plat.id === this.walker.anchorPlatform.id) score *= 0.55;
+    // 后果要落在宠物“手边”才读作它做的事：距离惩罚要够强，
+    // 否则技能总落在页面另一头，与宠物脱节（li 的核心批评）。
     const dx = cand.rect.left + cand.rect.width / 2 - this.walker.feetX;
     const dy = cand.rect.top + cand.rect.height / 2 - this.walker.feetY;
-    score *= 1 / (1 + Math.hypot(dx, dy) / 1100);
+    const dist = Math.hypot(dx, dy);
+    score *= 1 / (1 + Math.pow(dist / 520, 1.6));
     return Math.max(0, score);
   }
 
@@ -2286,11 +2289,16 @@ export class BehaviourBrain {
     const pack = this.walker.petPack || {};
     const supported = Array.isArray(pack.supportedPoses) ? pack.supportedPoses : null;
     const pose = skill.pose || 'cast';
-    const usePose = (!supported || supported.includes(pose)) && this.pet.poseRegistry && this.pet.poseRegistry.has(pose)
-      ? pose : 'stand';
+    // 从蓄力段进入（cast_enter → cast 保持 → cast_exit），且保持时长覆盖
+    // 互动主体：摘字/放大镜播 3 秒多，宠物不能 1 秒就站回去发呆。
+    const enterPose = pose === 'cast' ? 'cast_enter' : pose;
+    const usePose = (!supported || supported.includes(enterPose)) && this.pet.poseRegistry && this.pet.poseRegistry.has(enterPose)
+      ? enterPose : 'stand';
     this.pet.setSpeed(0).setExpression('thinking');
     if (typeof this.pet.setCastPose === 'function') {
-      this.pet.setCastPose(this._reducedMotion ? null : (skill.castPose || null));
+      const holdMs = skillTiming(skill).castMs + 500;
+      this.pet.setCastPose(this._reducedMotion ? null
+        : { ...(skill.castPose || { variant: 'sweep', amplitude: 0.8, wind: 0.8 }), holdMs });
     }
     if (!this._reducedMotion) this.pet.setPose(usePose);
     else this.pet.setPose('stand');

@@ -967,7 +967,7 @@
       name.textContent = studioSkillText(skill, 'name');
       const sub = document.createElement('div');
       sub.className = 'skill-sub';
-      sub.textContent = `${skill.interaction || skill.element} · ${studioSkillText(skill, 'line')}`;
+      sub.textContent = studioSkillText(skill, 'line');
       meta.append(name, sub);
       const btn = document.createElement('button');
       btn.className = 'ctrl-btn secondary skill-cast-btn';
@@ -997,8 +997,13 @@
     updateSlotPos();
     syncWalkSpeedUI(0);
     setFacingUI(1);
-    if (typeof pet.setCastPose === 'function') pet.setCastPose(skill.castPose || null);
-    pet.setSpeed(0).setExpression('thinking').setPose(skill.pose || 'cast');
+    if (typeof pet.setCastPose === 'function') {
+      const timing = window.Pawge && window.Pawge.skillTiming ? window.Pawge.skillTiming(skill) : null;
+      pet.setCastPose({ ...(skill.castPose || { variant: 'sweep', amplitude: 0.8, wind: 0.8 }),
+        holdMs: timing ? timing.castMs + 500 : 2000 });
+    }
+    pet.setSpeed(0).setExpression('thinking')
+      .setPose((skill.pose || 'cast') === 'cast' ? 'cast_enter' : skill.pose);
     appendLog('Scene', t('studio.skills.cast'), studioSkillText(skill, 'name'));
     syncAllButtons();
 

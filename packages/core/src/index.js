@@ -20,7 +20,7 @@ export { inferMaterial, registerMaterial, registerSignal } from './materials.js'
 export { resolveReaction } from './reactions.js';
 export { project, applyEffects, hasBodyEffect } from './effects.js';
 export { GENERIC_SKILLS } from './brain.js';
-export { playPageSkill, pageSkillSuitability, skillInteraction, PAGE_INTERACTIONS } from './page-skills.js';
+export { playPageSkill, pageSkillSuitability, skillInteraction, skillTiming, PAGE_INTERACTIONS } from './page-skills.js';
 
 /**
  * 一站式在宿主页面挂载「页面感知 + 平台行走 + 自主行为大脑 + 感知可视化」完整运行时

@@ -187,11 +187,6 @@
   "studio.skills.cast": "施放",
   "studio.skills.hit": "命中",
   "studio.skills.aborted": "施法中止",
-  "studio.skills.samplesTitle": "材质样本",
-  "studio.skills.samplesNote": "先选一个样本目标，再对它施放技能。标签为推断材质与置信度。",
-  "studio.skills.sampleHeading": "安静的标题",
-  "studio.skills.sampleButton": "开始阅读",
-  "studio.skills.sampleCard": "一张带柔和投影的纸卡片。",
-  "studio.skills.sampleDark": "夜色里的深色面板。",
-  "studio.skills.sampleQuote": "“把页面当作宠物的世界。”"
+  "studio.skills.targetTitle": "技能靶心",
+  "studio.skills.targetHint": "点击技能，就会朝舞台中央的这个大目标施放。"
 }

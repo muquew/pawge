@@ -70,6 +70,10 @@
       <div class="stage-prop-wall" id="stagePropWall" data-i18n-title="studio.propWallTitle">
         <span class="prop-badge" data-i18n="studio.propWallBadge"></span>
       </div>
+      <div class="skill-stage-target" id="skillStageTarget" aria-hidden="true">
+        <h3 data-i18n="studio.skills.targetTitle"></h3>
+        <p data-i18n="studio.skills.targetHint"></p>
+      </div>
       <div class="pet-stage-slot" id="petSlot" data-i18n-title="studio.slotTitle">
         <div class="center-plumb" id="centerPlumb"></div>
         <div class="pet-actor" id="petActor"></div>
@@ -253,38 +257,9 @@
           <div class="group-head"><span data-i18n="studio.skills.title"></span></div>
           <p class="skill-note" id="skillFallbackNote" data-i18n="studio.skills.fallbackNote" hidden></p>
           <div class="skill-list" id="skillList"></div>
+          <div class="skill-desc" id="skillDesc"></div>
         </div>
 
-        <div class="group-box">
-          <div class="group-head"><span data-i18n="studio.skills.samplesTitle"></span></div>
-          <p class="skill-note" data-i18n="studio.skills.samplesNote"></p>
-          <div class="skill-samples" id="skillSamples">
-            <div class="skill-sample is-selected" data-sample>
-              <h3 class="sample-heading" data-i18n="studio.skills.sampleHeading"></h3>
-              <span class="sample-material"></span>
-            </div>
-            <div class="skill-sample" data-sample>
-              <pre class="sample-code">const pet = mount({ pet });</pre>
-              <span class="sample-material"></span>
-            </div>
-            <div class="skill-sample" data-sample>
-              <button type="button" class="sample-button" data-i18n="studio.skills.sampleButton"></button>
-              <span class="sample-material"></span>
-            </div>
-            <div class="skill-sample" data-sample>
-              <div class="sample-card" data-i18n="studio.skills.sampleCard"></div>
-              <span class="sample-material"></span>
-            </div>
-            <div class="skill-sample" data-sample>
-              <div class="sample-dark" data-i18n="studio.skills.sampleDark"></div>
-              <span class="sample-material"></span>
-            </div>
-            <div class="skill-sample" data-sample>
-              <blockquote class="sample-quote" data-i18n="studio.skills.sampleQuote"></blockquote>
-              <span class="sample-material"></span>
-            </div>
-          </div>
-        </div>
       </section>
 
       <section class="tab-pane" data-pane="inspect">

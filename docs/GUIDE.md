@@ -141,7 +141,7 @@ The pet occasionally casts a skill at a page element: it infers the target's mat
 - **`skillEffects: 'real'` (default, deliberate):** hit effects briefly touch the target itself — only `transform`/`filter`, snapshotted and restored verbatim, never layout, DOM, or text. Degrades to overlay-only particles when the target is externally animated, contains fixed descendants, is huge (filter only), is being interacted with, or is the platform the pet stands/climbs/is about to jump to. `'visual'` is overlay-only; `'off'` is shout-only (no projectile). Set `'visual'`/`'off'` to opt out.
 - **Manual casting:** `handle.castSkill(id?, target?)` returns whether the cast started; a projectile whose target scrolls away fizzles without cooldown or `onSkill`. `speech: false` hides the shout bubble; `skills: false` disables casting entirely.
 - **Reduced motion:** no autonomous casting, no bubble, no body shake; manual `castSkill` still works overlay-only and returns `true`.
-- **Preview:** Pawge Studio's Skills tab lists pack skills, casts them at material samples, and shows inferred material + confidence. Advanced exports `inferMaterial`, `resolveReaction`, `applyEffects`, `project`, and `GENERIC_SKILLS` are available on `window.Pawge`.
+- **Preview:** Pawge Studio's Skills tab lists pack skills with descriptions; clicking one casts it at the large target in the middle of the stage. Advanced exports `inferMaterial`, `resolveReaction`, `applyEffects`, `project`, and `GENERIC_SKILLS` are available on `window.Pawge`.
 
 
 ## 7. Troubleshooting

@@ -141,7 +141,7 @@ handle.destroy();
 - **`skillEffects: 'real'`（默认，有意决定）：** 命中效果会短暂作用于目标本体——只写 `transform`/`filter`，动前 snapshot、播完逐字恢复，绝不改布局、DOM 与文本。目标被外部动画驱动、含 fixed 后代、面积过大（仅 filter）、正被交互，或是宠物所站/所攀/正要跳往的平台时，降级为纯 overlay 粒子。`'visual'` 只播 overlay，`'off'` 只喊名（粒子不飞）；不想真实反应时改这两档 opt-out。
 - **手动施法：** `handle.castSkill(id?, target?)` 返回是否成功起手；目标滚出视口时粒子消散，不进冷却、不触发 `onSkill`。`speech: false` 关喊名气泡，`skills: false` 完全关闭施法。
 - **减少动态效果：** 不自主施法、无气泡、无本体晃动；手动 `castSkill` 仍可调用（只播 overlay，返回 `true`）。
-- **预览：** Pawge Studio 的技能页可列出包内技能、对材质样本手动施法，并查看推断材质与置信度。`window.Pawge` 还暴露 `inferMaterial`、`resolveReaction`、`applyEffects`、`project`、`GENERIC_SKILLS` 高级接口。
+- **预览：** Pawge Studio 的技能页列出包内技能与说明，点击任意技能即朝舞台中央的大靶心施放。`window.Pawge` 还暴露 `inferMaterial`、`resolveReaction`、`applyEffects`、`project`、`GENERIC_SKILLS` 高级接口。
 
 
 ## 7. 常见问题排查

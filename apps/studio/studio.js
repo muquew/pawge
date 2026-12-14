@@ -262,6 +262,13 @@
       const target = btn.dataset.tab;
       document.querySelectorAll('#tabNav .tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
       document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === target));
+      const stageTarget = document.getElementById('skillStageTarget');
+      if (stageTarget) stageTarget.classList.toggle('show', target === 'skills');
+      if (target !== 'skills' && typeof posX !== 'undefined' && posX !== 0) {
+        posX = 0;
+        posY = 0;
+        updateSlotPos();
+      }
     };
   });
 
@@ -907,8 +914,8 @@
 
 
   /* ==================== 技能面板 ==================== */
-  let selectedSampleEl = null;
   let studioCastBusy = false;
+  let selectedSkillId = null;
 
   function studioSkillText(skill, field) {
     const bag = skill[field] || {};
@@ -916,28 +923,40 @@
     return (zh ? bag['zh-CN'] || bag.en : bag.en || bag['zh-CN']) || skill.id;
   }
 
-  function refreshSampleMaterials() {
-    document.querySelectorAll('#skillSamples [data-sample]').forEach((sample) => {
-      const target = sample.firstElementChild;
-      const label = sample.querySelector('.sample-material');
-      if (!target || !label || !window.Pawge || !window.Pawge.inferMaterial) return;
-      const guess = window.Pawge.inferMaterial(target, { bias: currentPack.materialBias });
-      sample.dataset.material = guess.material;
-      label.textContent = `${guess.material} · ${Math.round(guess.confidence * 100)}%`;
-    });
+  function studioSkills() {
+    const declared = Array.isArray(currentPack.skills) && currentPack.skills.length ? currentPack.skills : null;
+    return { declared, skills: declared || (window.Pawge && window.Pawge.GENERIC_SKILLS) || [] };
+  }
+
+  function renderSkillDesc(skill) {
+    const desc = document.getElementById('skillDesc');
+    if (!desc || !skill) return;
+    desc.innerHTML = '';
+    const title = document.createElement('div');
+    title.className = 'skill-desc-name';
+    title.textContent = studioSkillText(skill, 'name');
+    const body = document.createElement('p');
+    body.className = 'skill-desc-body';
+    body.textContent = skill.description
+      ? studioSkillText(skill, 'description')
+      : studioSkillText(skill, 'line');
+    desc.append(title, body);
   }
 
   function renderSkills() {
     const list = document.getElementById('skillList');
     if (!list) return;
-    const declared = Array.isArray(currentPack.skills) && currentPack.skills.length ? currentPack.skills : null;
-    const skills = declared || (window.Pawge && window.Pawge.GENERIC_SKILLS) || [];
+    const { declared, skills } = studioSkills();
     const note = document.getElementById('skillFallbackNote');
     if (note) note.hidden = Boolean(declared);
+    if (!skills.some((sk) => sk.id === selectedSkillId)) {
+      selectedSkillId = skills.length ? skills[0].id : null;
+    }
     list.innerHTML = '';
     skills.forEach((skill) => {
       const row = document.createElement('div');
-      row.className = 'skill-row';
+      row.className = 'skill-row' + (skill.id === selectedSkillId ? ' is-selected' : '');
+      row.dataset.skillId = skill.id;
       const dot = document.createElement('span');
       dot.className = 'skill-dot';
       dot.style.background = (skill.particle && skill.particle.color) || '#c49a8a';
@@ -953,29 +972,32 @@
       const btn = document.createElement('button');
       btn.className = 'ctrl-btn secondary skill-cast-btn';
       btn.textContent = t('studio.skills.cast');
-      btn.onclick = () => studioCastSkill(skill);
+      btn.onclick = (e) => { e.stopPropagation(); studioCastSkill(skill); };
+      row.onclick = () => studioCastSkill(skill);
       row.append(dot, meta, btn);
       list.appendChild(row);
     });
-    refreshSampleMaterials();
+    renderSkillDesc(skills.find((sk) => sk.id === selectedSkillId) || skills[0]);
   }
 
   function studioCastSkill(skill) {
     if (studioCastBusy || !window.Pawge) return;
-    const sample = document.querySelector('#skillSamples .skill-sample.is-selected') || document.querySelector('#skillSamples [data-sample]');
-    const target = sample ? sample.firstElementChild : null;
+    const target = document.getElementById('skillStageTarget');
     if (!target) return;
+    selectedSkillId = skill.id;
+    renderSkills();
+    target.classList.add('show');
     studioCastBusy = true;
     clearSceneTimers();
     clearAlivePreview();
     stopWalkChaos(false);
+    // 宠物站到舞台左侧，朝中央的大靶心施放
+    posX = -Math.max(150, arena.clientWidth * 0.27);
     posY = 0;
     updateSlotPos();
     syncWalkSpeedUI(0);
-    const slotRect = petSlot.getBoundingClientRect();
-    const targetRect = target.getBoundingClientRect();
-    const facing = targetRect.left + targetRect.width / 2 >= slotRect.left + slotRect.width / 2 ? 1 : -1;
-    setFacingUI(facing);
+    setFacingUI(1);
+    if (typeof pet.setCastPose === 'function') pet.setCastPose(skill.castPose || null);
     pet.setSpeed(0).setExpression('thinking').setPose(skill.pose || 'cast');
     appendLog('Scene', t('studio.skills.cast'), studioSkillText(skill, 'name'));
     syncAllButtons();
@@ -998,7 +1020,7 @@
 
     setTimeout(() => {
       const rect = petSlot.getBoundingClientRect();
-      const fromPt = { x: rect.left + rect.width / 2 + facing * 30, y: rect.top + rect.height * 0.38 };
+      const fromPt = { x: rect.left + rect.width / 2 + 30, y: rect.top + rect.height * 0.38 };
       const style = { color: skill.particle && skill.particle.color, shape: skill.particle && skill.particle.shape, count: skill.particle && skill.particle.count };
       window.Pawge.project(fromPt, target, style, {
         onArrive() {
@@ -1009,12 +1031,12 @@
             durationMs: fx.durationMs || 900,
             delayMs: fx.delayMs || 0,
           }));
-          window.Pawge.applyEffects(target, orchestration, { color: style.color, shape: style.shape, fromPt });
+          window.Pawge.applyEffects(target, orchestration, { color: style.color, shape: style.shape, fromPt, ring: true });
           const reaction = window.Pawge.resolveReaction(skill.element, guess, {
             power: skill.power ?? 0.6, confidence: guess.confidence, target, depth: 0,
           });
           window.Pawge.applyEffects(target, reaction.effects, { color: style.color, shape: style.shape, fromPt });
-          appendLog('Scene', t('studio.skills.hit'), `${guess.material} · ${Math.round(guess.confidence * 100)}%`);
+          appendLog('Scene', t('studio.skills.hit'), studioSkillText(skill, 'name'));
           pet.setExpression('happy');
         },
         onAbort() {
@@ -1024,17 +1046,11 @@
     }, 500);
     setTimeout(() => {
       pet.setPose('stand').setExpression('neutral');
+      if (typeof pet.setCastPose === 'function') pet.setCastPose(null);
       studioCastBusy = false;
       syncAllButtons();
     }, 1750);
   }
-
-  document.querySelectorAll('#skillSamples [data-sample]').forEach((sample) => {
-    sample.addEventListener('click', () => {
-      document.querySelectorAll('#skillSamples [data-sample]').forEach((el) => el.classList.toggle('is-selected', el === sample));
-      selectedSampleEl = sample;
-    });
-  });
 
   /* ==================== 舞台鼠标互动 ==================== */
   window.addEventListener('pointermove', (e) => {

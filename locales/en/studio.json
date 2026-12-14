@@ -187,11 +187,6 @@
   "studio.skills.cast": "Cast",
   "studio.skills.hit": "Hit",
   "studio.skills.aborted": "Cast aborted",
-  "studio.skills.samplesTitle": "Material Samples",
-  "studio.skills.samplesNote": "Pick a sample target, then cast a skill at it. Labels show the inferred material and confidence.",
-  "studio.skills.sampleHeading": "A quiet heading",
-  "studio.skills.sampleButton": "Read now",
-  "studio.skills.sampleCard": "A paper card with a soft shadow.",
-  "studio.skills.sampleDark": "A dark panel at night.",
-  "studio.skills.sampleQuote": "“The page is the pet’s world.”"
+  "studio.skills.targetTitle": "Skill target",
+  "studio.skills.targetHint": "Skills are cast at this large target in the middle of the stage."
 }

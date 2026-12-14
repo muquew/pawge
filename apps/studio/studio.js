@@ -991,10 +991,19 @@
     clearSceneTimers();
     clearAlivePreview();
     stopWalkChaos(false);
-    // 宠物站到舞台左侧，朝中央的大靶心施放
-    posX = -Math.max(150, arena.clientWidth * 0.27);
+    // 宠物滑步站到舞台左侧，朝中央的大靶心施放（不瞬移）
+    const targetPosX = -Math.max(150, arena.clientWidth * 0.27);
     posY = 0;
-    updateSlotPos();
+    const slideFrom = posX;
+    const slideStart = performance.now();
+    const slide = (now) => {
+      const k = Math.min(1, (now - slideStart) / 380);
+      const e = 1 - Math.pow(1 - k, 3);
+      posX = slideFrom + (targetPosX - slideFrom) * e;
+      updateSlotPos();
+      if (k < 1 && studioCastBusy) requestAnimationFrame(slide);
+    };
+    requestAnimationFrame(slide);
     syncWalkSpeedUI(0);
     setFacingUI(1);
     if (typeof pet.setCastPose === 'function') {
@@ -1008,20 +1017,34 @@
     syncAllButtons();
 
     const bubble = document.createElement('div');
-    bubble.textContent = `${studioSkillText(skill, 'name')} ${studioSkillText(skill, 'line')}`;
-    bubble.style.cssText = 'position:absolute;left:50%;bottom:84%;transform:translate(-50%,4px);padding:4px 11px;'
-      + 'background:rgba(255,250,243,0.96);border:1.5px solid #3C3633;border-radius:999px;pointer-events:none;'
-      + 'white-space:nowrap;font:600 12px/1.35 system-ui,sans-serif;color:#3C3633;opacity:0;'
-      + 'transition:opacity 180ms ease,transform 180ms ease;box-shadow:0 3px 10px rgba(60,54,51,0.16);z-index:3;';
+    const dot = document.createElement('span');
+    dot.style.cssText = 'width:8px;height:10px;background:#FFFAF0;border:1.5px solid #3C3633;border-radius:2px;'
+      + `border-bottom:3px solid ${(skill.particle && skill.particle.color) || '#EA6B58'};`
+      + 'transform:rotate(-6deg);flex:none;';
+    const nameEl = document.createElement('span');
+    nameEl.textContent = studioSkillText(skill, 'name');
+    const sep = document.createElement('span');
+    sep.style.cssText = 'width:3px;height:3px;border-radius:50%;background:#C9BBA6;flex:none;';
+    const lineEl = document.createElement('span');
+    lineEl.textContent = studioSkillText(skill, 'line');
+    lineEl.style.cssText = 'font-weight:500;color:#8A7A68;font-size:11px;';
+    bubble.append(dot, nameEl, sep, lineEl);
+    bubble.style.cssText = 'position:absolute;left:50%;bottom:84%;transform:translate(-50%,5px) scale(0.9);'
+      + 'display:flex;align-items:center;gap:6px;padding:5px 11px 5px 9px;'
+      + 'background:linear-gradient(180deg,#FFFDF7,#FFF6E9);border:1.5px solid #3C3633;border-radius:999px;pointer-events:none;'
+      + 'white-space:nowrap;font:600 12.5px/1.35 system-ui,sans-serif;letter-spacing:0.02em;color:#3C3633;opacity:0;'
+      + 'transform-origin:50% 100%;'
+      + 'transition:opacity 160ms ease,transform 260ms cubic-bezier(0.34,1.56,0.64,1);'
+      + 'box-shadow:0 4px 14px rgba(60,54,51,0.18),0 1px 3px rgba(60,54,51,0.14);z-index:3;';
     petSlot.appendChild(bubble);
     requestAnimationFrame(() => {
       bubble.style.opacity = '1';
-      bubble.style.transform = 'translate(-50%,0)';
+      bubble.style.transform = 'translate(-50%,0) scale(1)';
     });
     setTimeout(() => {
       bubble.style.opacity = '0';
       setTimeout(() => bubble.remove(), 220);
-    }, 1500);
+    }, 1750);
 
     setTimeout(() => {
       const rect = petSlot.getBoundingClientRect();

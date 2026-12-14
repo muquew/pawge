@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg" />
+<title>Pawge Lab — 2D 骨骼内核</title>
+<style>
+  :root { --bg:#f4efe8; --card:#fffdf9; --ink:#38322f; --muted:#7f756d; --accent:#ea6b58; --border:#e5dbd0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:14px 20px 2px; }
+  h1 { margin:0; font-size:17px; }
+  header p { margin:4px 0 0; color:var(--muted); max-width:980px; }
+  .wrap { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:14px; padding:12px 20px; }
+  .stage { position:relative; height:420px; background:var(--card); border:1px solid var(--border); border-radius:14px; overflow:hidden; touch-action:none; }
+  .stage.dark { background:#2b2724; }
+  .ground { position:absolute; left:0; right:0; top:340px; border-top:1.5px solid #cfc3b6; }
+  .slot { position:absolute; width:200px; height:200px; cursor:grab; }
+  .slot.dragging { cursor:grabbing; }
+  .hint { position:absolute; left:12px; top:10px; color:var(--muted); font-size:12px; }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:12px; }
+  .panel h3 { margin:8px 0 6px; font-size:12px; color:var(--muted); font-weight:600; }
+  .btns { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; }
+  button { font:inherit; font-size:12px; border:1px solid var(--border); background:#fff; border-radius:7px; padding:6px 4px; cursor:pointer; color:var(--ink); }
+  button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.fb { color:var(--muted); border-style:dashed; }
+  label { display:flex; gap:8px; align-items:center; margin:6px 0; }
+  input[type=range] { flex:1; }
+  .meta { font:12px/1.6 ui-monospace,Menlo,monospace; color:var(--muted); white-space:pre-wrap; margin-top:8px; }
+  .gallery { padding:0 20px 28px; }
+  .gallery h2 { font-size:14px; margin:4px 0 8px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; }
+  .cell { position:relative; height:150px; background:var(--card); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  .cell.dark { background:#2b2724; }
+  .cell .pet { position:absolute; left:50%; bottom:18px; width:96px; height:96px; transform:translateX(-50%); }
+  .cell span { position:absolute; left:8px; top:6px; font-size:11px; color:var(--muted); }
+  .cell::after { content:''; position:absolute; left:8%; right:8%; bottom:26px; border-top:1px solid #d8ccbf; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Pawge Lab · 2D 骨骼内核</h1>
+  <p>新内核不认识任何具体宠物：骨骼、插槽、美术、动画、约束全部来自宠物包数据。这里加载的是内核测试用的「测试团子」（没有手、IK 腿、整条蒙皮的物理尾巴），它和书签纸灵结构完全不同，用来证明内核与宠物解耦；它不是产品形象。</p>
+</header>
+<div class="wrap">
+  <div class="stage" id="stage">
+    <div class="hint">拖动它甩尾巴 · 点它戳一下 · ←/→ 走路转身 · 鼠标移动看眼神</div>
+    <div class="ground"></div>
+    <div class="slot" id="slot"></div>
+  </div>
+  <div class="panel">
+    <h3>动作（契约；虚线 = 本宠物没有，按回退链执行）</h3>
+    <div class="btns" id="actions"></div>
+    <h3>表情</h3>
+    <div class="btns" id="exprs"></div>
+    <h3>控制</h3>
+    <label>速度 <input type="range" id="speed" min="0" max="100" value="0" /><span id="speedV">0</span></label>
+    <div class="btns">
+      <button id="faceL">朝左</button><button id="faceR">朝右</button><button id="bg">深色</button>
+    </div>
+    <div class="meta" id="meta"></div>
+  </div>
+</div>
+<div class="gallery">
+  <h2>全部动作 · 96px</h2>
+  <div class="grid" id="grid"></div>
+</div>
+<script src="../../dist/pawge-rig.js"></script>
+<script src="./lab.js"></script>
+</body>
+</html>

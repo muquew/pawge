@@ -41,7 +41,7 @@ root（整体位移、挤压拉伸、左右镜像）
 - `sleep`：`setPose('sleep')` / `pet.sleep()` 执行 `sleep_enter` -> `sleep`；`pet.wake()` / 切回 `stand` 执行 `sleep_wake` -> `stand`。
 - `drag`：围绕顶部挂点单摆悬吊，带拉伸与物理链惯性。
 - `cover_eyes`：隐私避让——敏感字段（`password` / `payment` / `captcha`）聚焦时转身（`turn` + 手臂遮挡）。
-- 多阶段动作自动衔接 `*_enter` -> `*` -> `*_exit`（`groom`、`eat`、`bounce`、`pounce`）；移动衔接 `jump` -> `fall` -> `land` -> `stand`。
+- 多阶段动作自动衔接 `*_enter` -> `*` -> `*_exit`（`groom`、`eat`、`bounce`、`pounce`、`cast`——后仰蓄力丝带扬起、前倾释放、收势）；移动衔接 `jump` -> `fall` -> `land` -> `stand`。
 - 叠加层：`pet.triggerInteract('pet' | 'poke')` 在当前姿态上叠加挤压回弹，不打断主姿态。
 
 ### Layer 2：表情层（`PetPuppetEngine.setExpression`）
@@ -71,14 +71,42 @@ root（整体位移、挤压拉伸、左右镜像）
 | `chains` | 否 | `object` | 物理链 ID 映射（`0..N` 条 Verlet 链）。每条必填 `segments`（`1..12`）、`widths`（若提供，`length === segments + 1`）、`restOffsets`（若提供，`length === segments`），以及 `segmentLength`、`anchorX`、`anchorY`、`gravity`、`damping`、`windScale`、`waveAmp`、`waveFreq`、`restStiffness`、`fill`、`shade`。 |
 | `parts` | 是 | `object` | 必填非空数组：`body`、`armL`、`armR`、`legL`、`legR`。可选：`clipBack`、`clipFront`、`customMouths`。旧字段 `bodyLower` / `bodyUpper` 被拒绝。每项为 `{ tag: "path" \| "rect" \| "circle" \| "ellipse", attrs: { ... } }` 或 `{ type: "image", src: "./sprite.png", x, y, width, height }`。 |
 | `expressions` | 是 | `array` | 非空；必须含 `name: "neutral"`；重名被拒绝。`eyeStyle` 须在 `VALID_EYE_STYLES` 内；`mouth` 须匹配 `BUILTIN_MOUTHS` 或 `parts.customMouths`。 |
-| `supportedPoses` | 否 | `string[]` | 非空且必须含 `"stand"`；超出 35 个内置动作的姿态会警告需在运行时经 `registerPose()` 注册。 |
+| `supportedPoses` | 否 | `string[]` | 非空且必须含 `"stand"`；超出 38 个内置动作的姿态会警告需在运行时经 `registerPose()` 注册。 |
+| `skills` | 否 | `SkillDef[]` | 技能集（见下）。不声明则使用引擎通用技能池。互动/属性/原语越界校验失败。 |
+| `materialBias` | 否 | `Record<MaterialName, number>` | 材质推断乘数修正（1 为中性，最大 4），体现这只宠物眼中的页面。 |
 
-### 35 个内置动作（`BUILTIN_POSES`）
+### 38 个内置动作（`BUILTIN_POSES`）
 
 - **基础与拖拽：** `stand`、`sit`、`sleep_enter`、`sleep`、`sleep_wake`、`drag`
 - **物理与移动：** `climb`、`climb_edge`、`climb_hold`、`climb_crest`、`jump`、`fall`、`land`、`toss`
 - **日常与性格：** `peek`、`read`、`yawn_stretch`、`look_around`、`flutter`、`happy_hop`、`startle`、`wave`、`cover_eyes`
-- **多阶段循环：** `groom_enter`、`groom`、`groom_exit`、`eat_enter`、`eat`、`eat_exit`、`bounce_enter`、`bounce`、`bounce_exit`、`pounce_enter`、`pounce`、`pounce_exit`
+- **多阶段循环：** `groom_enter`、`groom`、`groom_exit`、`eat_enter`、`eat`、`eat_exit`、`bounce_enter`、`bounce`、`bounce_exit`、`pounce_enter`、`pounce`、`pounce_exit`、`cast_enter`、`cast`、`cast_exit`
+
+### 技能（`SkillDef[]`）
+
+技能是页面互动：宠物对页面内容做一件看得见、能撤销的事——划重点、折页角、盖章、摘字、放大镜、系书签丝带——做完页面原样恢复。作者选择互动与呈现；引擎管目标适配（摘字要有标题、折角要有卡片）、禁区/隐私区排除、snapshot 恢复纪律与时序。自定义互动代码不开放——新互动只能作为引擎原语加入。
+
+```json
+{
+  "id": "highlight-mark",
+  "interaction": "highlight",
+  "name": { "en": "Highlight", "zh-CN": "划重点" },
+  "element": "light",
+  "power": 0.6, "cooldownMs": 80000, "pose": "cast", "weight": 1.15,
+  "castPose": { "variant": "sweep", "amplitude": 1, "wind": 1 },
+  "description": { "en": "Sweeps its ribbon along a line of text.", "zh-CN": "丝带扫过一行文字。" },
+  "line": { "en": "This is the key line.", "zh-CN": "这行是重点。" },
+  "particle": { "color": "#EFC65C", "shape": "ribbon", "count": 6 },
+  "targetPreference": { "materials": ["paper"], "platformKinds": ["heading", "quote"] }
+}
+```
+
+- `interaction`：`highlight`、`dog-ear`、`stamp`、`pluck-glyph`、`magnify`、`bookmark-tie`、`tap-ripple`、`underline`、`corner-fold` 之一。自带书签纸灵用前六个，通用池用后三个。
+- `element`（声明 `interaction` 时可选）：10 系之一——`fire`、`water`、`electric`、`ice`、`wind`、`shadow`、`light`、`gravity`、`sound`、`data`。决定墨色与选目标时的材质亲和。只声明 `element` + `effects`（13 种原语取 1–3 个）的旧技能仍可校验与运行：引擎按元素映射到页面互动（如 `data` → `pluck-glyph`、`gravity` → `bookmark-tie`）。
+- `mark`（可选，双语）：`interaction: "stamp"` 的印章文字（默认已阅 / READ）。
+- `pose` 必须在 `supportedPoses` 内声明（通常用 `cast`；运行时缺失回退 `stand`）。`name`/`line` 双语齐全；`weight` 影响自主选择权重，`targetPreference` 影响选目标偏好。
+- `castPose`（可选）在 `cast_enter`/`cast`/`cast_exit` 三段时序之上叠加每个技能自己的施法身体语言：`variant` 取 `spin`、`reach`（踮脚伸手）、`sweep`（丝带横扫）、`fling`、`magnet`（身体被吸向前+回形针颤动）、`hop`（小跳+翻页摇摆）、`tap`、`orbit`、`breeze`。`amplitude`（0–1.5）缩放姿态幅度，`wind`（-2–2）缩放丝带风力。`description`（可选，双语）在 Studio 技能页展示。
+- `particle.color` 决定互动的墨色/丝带点缀色；`particle.shape` 是物质母题名：`paper-scrap`、`ribbon`、`dart`、`clip`、`glyph`、`ink-drop`、`ink-bloom`、`ember-scrap`、`frost`、`static-scrap`、`paper-ring`、`ash-scrap`、`paper-petal`。
 
 ### 最小合法示例
 

@@ -8,6 +8,11 @@
   export let container = undefined;
   export let size = undefined;
   export let onStateChange = undefined;
+  export let skills = undefined;
+  export let speech = undefined;
+  export let skillFrequency = undefined;
+  export let skillEffects = undefined;
+  export let onSkill = undefined;
 
   let mounted = false;
   let activeHandle = null;
@@ -27,6 +32,15 @@
       spawn,
       container,
       size,
+      skills,
+      speech,
+      skillFrequency,
+      skillEffects,
+      onSkill: typeof onSkill === 'function'
+        ? (evt) => {
+            if (typeof onSkill === 'function') onSkill(evt);
+          }
+        : undefined,
       onStateChange: typeof onStateChange === 'function'
         ? (snap) => {
             if (typeof onStateChange === 'function') {

@@ -175,6 +175,7 @@
     }
 
     syncPhysicsSlidersFromPack(currentPack);
+    renderSkills();
     renderPoseControls();
     renderExprControls();
     renderSceneButtons();
@@ -261,6 +262,13 @@
       const target = btn.dataset.tab;
       document.querySelectorAll('#tabNav .tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
       document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === target));
+      const stageTarget = document.getElementById('skillStageTarget');
+      if (stageTarget) stageTarget.classList.toggle('show', target === 'skills');
+      if (target !== 'skills' && typeof posX !== 'undefined' && posX !== 0) {
+        posX = 0;
+        posY = 0;
+        updateSlotPos();
+      }
     };
   });
 
@@ -375,6 +383,7 @@
     'eat_enter', 'eat_exit',
     'bounce_enter', 'bounce_exit',
     'pounce_enter', 'pounce_exit',
+    'cast_enter', 'cast_exit',
     'fall', 'land',
   ]);
 
@@ -405,7 +414,7 @@
     syncAllButtons();
   }
 
-  const ALIVE_PREVIEW_POSES = new Set(['groom', 'eat', 'bounce', 'pounce']);
+  const ALIVE_PREVIEW_POSES = new Set(['groom', 'eat', 'bounce', 'pounce', 'cast']);
   let activePreviewTask = null;
   let pounceTransfer = null;
 
@@ -432,6 +441,9 @@
       exitAfter = 2.3;
     } else if (poseKey === 'pounce') {
       startExpr = pickExpr('surprised');
+      exitExpr = pickExpr('happy');
+    } else if (poseKey === 'cast') {
+      startExpr = pickExpr('thinking');
       exitExpr = pickExpr('happy');
     }
 
@@ -900,6 +912,171 @@
     });
   }
 
+
+  /* ==================== 技能面板 ==================== */
+  let studioCastBusy = false;
+  let selectedSkillId = null;
+
+  function studioSkillText(skill, field) {
+    const bag = skill[field] || {};
+    const zh = document.documentElement.lang && document.documentElement.lang.startsWith('zh');
+    return (zh ? bag['zh-CN'] || bag.en : bag.en || bag['zh-CN']) || skill.id;
+  }
+
+  function studioSkills() {
+    const declared = Array.isArray(currentPack.skills) && currentPack.skills.length ? currentPack.skills : null;
+    return { declared, skills: declared || (window.Pawge && window.Pawge.GENERIC_SKILLS) || [] };
+  }
+
+  function renderSkillDesc(skill) {
+    const desc = document.getElementById('skillDesc');
+    if (!desc || !skill) return;
+    desc.innerHTML = '';
+    const title = document.createElement('div');
+    title.className = 'skill-desc-name';
+    title.textContent = studioSkillText(skill, 'name');
+    const body = document.createElement('p');
+    body.className = 'skill-desc-body';
+    body.textContent = skill.description
+      ? studioSkillText(skill, 'description')
+      : studioSkillText(skill, 'line');
+    desc.append(title, body);
+  }
+
+  function renderSkills() {
+    const list = document.getElementById('skillList');
+    if (!list) return;
+    const { declared, skills } = studioSkills();
+    const note = document.getElementById('skillFallbackNote');
+    if (note) note.hidden = Boolean(declared);
+    if (!skills.some((sk) => sk.id === selectedSkillId)) {
+      selectedSkillId = skills.length ? skills[0].id : null;
+    }
+    list.innerHTML = '';
+    skills.forEach((skill) => {
+      const row = document.createElement('div');
+      row.className = 'skill-row' + (skill.id === selectedSkillId ? ' is-selected' : '');
+      row.dataset.skillId = skill.id;
+      const dot = document.createElement('span');
+      dot.className = 'skill-dot';
+      dot.style.background = (skill.particle && skill.particle.color) || '#c49a8a';
+      const meta = document.createElement('div');
+      meta.className = 'skill-meta';
+      const name = document.createElement('div');
+      name.className = 'skill-name';
+      name.textContent = studioSkillText(skill, 'name');
+      const sub = document.createElement('div');
+      sub.className = 'skill-sub';
+      sub.textContent = studioSkillText(skill, 'line');
+      meta.append(name, sub);
+      const btn = document.createElement('button');
+      btn.className = 'ctrl-btn secondary skill-cast-btn';
+      btn.textContent = t('studio.skills.cast');
+      btn.onclick = (e) => { e.stopPropagation(); studioCastSkill(skill); };
+      row.onclick = () => studioCastSkill(skill);
+      row.append(dot, meta, btn);
+      list.appendChild(row);
+    });
+    renderSkillDesc(skills.find((sk) => sk.id === selectedSkillId) || skills[0]);
+  }
+
+  function studioCastSkill(skill) {
+    if (studioCastBusy || !window.Pawge) return;
+    const target = document.getElementById('skillStageTarget');
+    if (!target) return;
+    selectedSkillId = skill.id;
+    renderSkills();
+    target.classList.add('show');
+    studioCastBusy = true;
+    clearSceneTimers();
+    clearAlivePreview();
+    stopWalkChaos(false);
+    // 宠物滑步站到舞台左侧，朝中央的大靶心施放（不瞬移）
+    const targetPosX = -Math.max(150, arena.clientWidth * 0.27);
+    posY = 0;
+    const slideFrom = posX;
+    const slideStart = performance.now();
+    const slide = (now) => {
+      const k = Math.min(1, (now - slideStart) / 380);
+      const e = 1 - Math.pow(1 - k, 3);
+      posX = slideFrom + (targetPosX - slideFrom) * e;
+      updateSlotPos();
+      if (k < 1 && studioCastBusy) requestAnimationFrame(slide);
+    };
+    requestAnimationFrame(slide);
+    syncWalkSpeedUI(0);
+    setFacingUI(1);
+    if (typeof pet.setCastPose === 'function') {
+      const timing = window.Pawge && window.Pawge.skillTiming ? window.Pawge.skillTiming(skill) : null;
+      pet.setCastPose({ ...(skill.castPose || { variant: 'sweep', amplitude: 0.8, wind: 0.8 }),
+        holdMs: timing ? timing.castMs + 500 : 2000 });
+    }
+    pet.setSpeed(0).setExpression('thinking')
+      .setPose((skill.pose || 'cast') === 'cast' ? 'cast_enter' : skill.pose);
+    appendLog('Scene', t('studio.skills.cast'), studioSkillText(skill, 'name'));
+    syncAllButtons();
+
+    const bubble = document.createElement('div');
+    const dot = document.createElement('span');
+    dot.style.cssText = 'width:8px;height:10px;background:#FFFAF0;border:1.5px solid #3C3633;border-radius:2px;'
+      + `border-bottom:3px solid ${(skill.particle && skill.particle.color) || '#EA6B58'};`
+      + 'transform:rotate(-6deg);flex:none;';
+    const nameEl = document.createElement('span');
+    nameEl.textContent = studioSkillText(skill, 'name');
+    const sep = document.createElement('span');
+    sep.style.cssText = 'width:3px;height:3px;border-radius:50%;background:#C9BBA6;flex:none;';
+    const lineEl = document.createElement('span');
+    lineEl.textContent = studioSkillText(skill, 'line');
+    lineEl.style.cssText = 'font-weight:500;color:#8A7A68;font-size:11px;';
+    bubble.append(dot, nameEl, sep, lineEl);
+    bubble.style.cssText = 'position:absolute;left:50%;bottom:84%;transform:translate(-50%,5px) scale(0.9);'
+      + 'display:flex;align-items:center;gap:6px;padding:5px 11px 5px 9px;'
+      + 'background:linear-gradient(180deg,#FFFDF7,#FFF6E9);border:1.5px solid #3C3633;border-radius:999px;pointer-events:none;'
+      + 'white-space:nowrap;font:600 12.5px/1.35 system-ui,sans-serif;letter-spacing:0.02em;color:#3C3633;opacity:0;'
+      + 'transform-origin:50% 100%;'
+      + 'transition:opacity 160ms ease,transform 260ms cubic-bezier(0.34,1.56,0.64,1);'
+      + 'box-shadow:0 4px 14px rgba(60,54,51,0.18),0 1px 3px rgba(60,54,51,0.14);z-index:3;';
+    petSlot.appendChild(bubble);
+    requestAnimationFrame(() => {
+      bubble.style.opacity = '1';
+      bubble.style.transform = 'translate(-50%,0) scale(1)';
+    });
+    setTimeout(() => {
+      bubble.style.opacity = '0';
+      setTimeout(() => bubble.remove(), 220);
+    }, 1750);
+
+    setTimeout(() => {
+      const rect = petSlot.getBoundingClientRect();
+      const fromPt = { x: rect.left + rect.width / 2 + 30, y: rect.top + rect.height * 0.38 };
+      // 页面互动直接落在靶心内容上（划线/折角/盖章/摘字/放大/系书签）
+      const handle = window.Pawge.playPageSkill
+        ? window.Pawge.playPageSkill(target, skill, {
+          skillEffects: 'real',
+          fromPt,
+          facing: 1,
+          locale: document.documentElement.lang || 'en',
+        })
+        : null;
+      if (handle) {
+        appendLog('Scene', t('studio.skills.hit'), studioSkillText(skill, 'name'));
+        pet.setExpression('happy');
+        setTimeout(() => {
+          pet.setPose('stand').setExpression('neutral');
+          if (typeof pet.setCastPose === 'function') pet.setCastPose(null);
+          studioCastBusy = false;
+          syncAllButtons();
+        }, handle.castMs);
+      } else {
+        appendLog('Scene', t('studio.skills.aborted'), studioSkillText(skill, 'name'));
+        pet.setPose('stand').setExpression('neutral');
+        if (typeof pet.setCastPose === 'function') pet.setCastPose(null);
+        studioCastBusy = false;
+        syncAllButtons();
+      }
+    }, 500);
+  }
+
   /* ==================== 舞台鼠标互动 ==================== */
   window.addEventListener('pointermove', (e) => {
     if (isDragging) {
@@ -1063,6 +1240,7 @@
         (k === 'eat' && curPose.startsWith('eat')) ||
         (k === 'bounce' && curPose.startsWith('bounce')) ||
         (k === 'pounce' && curPose.startsWith('pounce')) ||
+        (k === 'cast' && curPose.startsWith('cast')) ||
         k === curPose;
       el.classList.toggle('active', isActive);
     });
@@ -1241,6 +1419,7 @@
   if (i18n) {
     i18n.onChange(() => {
       populatePackSelect();
+      renderSkills();
       renderPoseControls();
       renderExprControls();
       renderSceneButtons();

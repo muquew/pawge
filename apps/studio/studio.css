@@ -456,7 +456,7 @@ body {
 
 .tab-nav {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 4px;
   padding: 8px;
   border-bottom: 1px solid var(--border);
@@ -754,3 +754,82 @@ body {
 .log-tag.Scene { background: #ede9fe; color: #6d28d9; }
 .log-tag.Playback, .log-tag.System { background: #e5e7eb; color: #374151; }
 .log-msg { color: var(--ink); word-break: break-all; }
+
+/* ==================== 技能面板 ==================== */
+.skill-note {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.skill-list { display: flex; flex-direction: column; gap: 6px; }
+.skill-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+}
+.skill-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.skill-meta { flex: 1; min-width: 0; }
+.skill-name { font-size: 13px; font-weight: 700; color: var(--ink); }
+.skill-sub {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.skill-cast-btn { flex: none; }
+.skill-row { cursor: pointer; }
+.skill-row:hover { border-color: #d8c9b8; }
+.skill-row.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.skill-desc {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fffaf3;
+}
+.skill-desc-name { font-size: 13px; font-weight: 700; color: var(--ink); }
+.skill-desc-body {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+/* 舞台中央大靶心：技能页显示，点击技能即朝它施放（不用 transform 居中，本体效果要写 transform） */
+.skill-stage-target {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  width: min(340px, 54%);
+  margin-left: calc(min(340px, 54%) / -2);
+  padding: 26px 28px;
+  border: 1.5px solid rgba(118, 98, 78, 0.4);
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fffdf8 0%, #f7ecdc 100%);
+  box-shadow: 0 14px 34px rgba(56, 50, 47, 0.14);
+  text-align: center;
+  pointer-events: none;
+  z-index: 1;
+  display: none;
+}
+.skill-stage-target.show { display: block; }
+.skill-stage-target h3 {
+  margin: 0;
+  font-family: Georgia, serif;
+  font-size: 24px;
+  color: var(--ink);
+}
+.skill-stage-target p {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}

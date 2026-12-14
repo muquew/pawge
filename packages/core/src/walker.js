@@ -1,7 +1,17 @@
 /**
  * Pawge Page Walker — 页面平台站立 / 行走 / 跳跃 / 边缘掉落 / 滚动跟随控制器
  * 严格只通过通用木偶引擎 (PetPuppet) 公开 API 驱动，零入侵引擎内部状态。
+ *
+ * 移动纪律（li：“想去哪就老老实实的走”）：一切长距离移动必须沿地面/
+ * 台面行走或沿侧边攀爬连续完成；跳跃只允许短间隙（横向 ≤170px、
+ * 上升 ≤150px、下落 ≤240px），且必须先走近起跳点。跨平台先诚实下降
+ * 到地面再走/爬过去；回地面/回视口/隐私避让同样不许瞬移钳位或长跳。
+ * 所有入口（自主、技能接近、公开 goToPlatform、点击台沿）共用这套路由。
  */
+const JUMP_MAX_DX = 170;
+const JUMP_MAX_RISE = 150;
+const JUMP_MAX_DROP = 240;
+const CLIMB_PREFER_RISE = 105;
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -90,6 +100,7 @@ export class PageWalker {
     this._jump = null;     // { startX, startY, targetPlatform, targetOffsetX, duration, crouchDur, elapsed, peakLift }
     this._climb = null;    // { phase, platform, side, dir, lastDir, offsetY, ... }
     this._pendingClimb = null;
+    this._pendingTravel = null; // { plat, opts } 下降到地面后继续前往的目标台
     this._scrollWaitTimer = null;
 
     // 拖拽态
@@ -165,6 +176,45 @@ export class PageWalker {
 
   getMetrics() {
     return this._getMetrics();
+  }
+
+  /** 短间隙跳跃是否成立（移动纪律的硬上限，所有起跳点共用） */
+  _jumpFeasible(fromX, fromY, landX, landY) {
+    return Math.abs(landX - fromX) <= JUMP_MAX_DX
+      && (fromY - landY) <= JUMP_MAX_RISE
+      && (landY - fromY) <= JUMP_MAX_DROP;
+  }
+
+  /** 取消一切待执行的跨台行程（拖拽/打断/显式回地面时） */
+  cancelTravel() {
+    this._pendingTravel = null;
+    this._pendingClimb = null;
+    this._approach = null;
+    if (this._scrollWaitTimer) {
+      clearTimeout(this._scrollWaitTimer);
+      this._scrollWaitTimer = null;
+    }
+  }
+
+  /**
+   * 从当前台面诚实下降到地面：能爬就沿侧边爬下；不能爬就走到边缘落下；
+   * 只有矮台（≤240px）才允许原地轻落。绝不瞬移钳位 feetY。
+   */
+  _descendToGround() {
+    if (this.mode === 'ground') return true;
+    if (this.mode === 'climb' && this._climb) {
+      if (this._climb.phase === 'approach_ground') return this.abortClimbApproach();
+      if (this._climb.phase === 'climb') return this.resumeClimb(1);
+      return true; // latch/crest/step_to_edge 进行中，落地后由 pending 接管
+    }
+    if (this.mode !== 'platform' || !this.anchorPlatform) return false;
+    const m = this._getMetrics();
+    const rect = this.perception.getViewportRect(this.anchorPlatform, true);
+    const height = rect ? m.groundY - rect.top : 0;
+    if (this.climbDownFromPlatform()) return true;
+    if (height > JUMP_MAX_DROP) return this.walkOffEdge();
+    this._enterAir(0, 45, true);
+    return true;
   }
 
   setAutoPatrol(enabled) {
@@ -349,13 +399,16 @@ export class PageWalker {
 
     const wallX = this._getWallFeetX(rect, c.side);
     if (c.phase === 'climb') {
-      c.offsetY = clamp(c.offsetY, 0, Math.max(8, rect.height));
-      if (rect.top >= m.groundY - 18) {
+      // offsetY 可大于元素高度：元素底边悬在地面上方时，宠物沿墙面从地面
+      // 一路爬到台沿（连续攀爬），不是跳到元素底边再爬
+      c.offsetY = clamp(c.offsetY, 0, Math.max(8, m.groundY - rect.top + 8));
+      if (rect.top >= m.groundY - 18 && c.dir > 0) {
         this._landOnGround(60);
         return false;
       }
       const nextY = rect.top + c.offsetY;
-      if (this.perception.isPointBlocked(wallX, clamp(nextY - 24, rect.top, m.groundY), 14, 14)) {
+      if (c.offsetY <= rect.height
+        && this.perception.isPointBlocked(wallX, clamp(nextY - 24, rect.top, m.groundY), 14, 14)) {
         this._enterAir(c.side === 'left' ? -45 : 45, 16, true);
         return false;
       }
@@ -484,7 +537,6 @@ export class PageWalker {
     this._approach = null;
     this._jump = null;
     this._climb = null;
-    this._pendingClimb = null;
     this._clickHop = null;
     this._vx = 0;
     this._vy = 0;
@@ -498,6 +550,26 @@ export class PageWalker {
     this._modeTimer = 2.2;
     this._renderPosition();
     this._notifyState();
+    // 下降途中落到下层台：行程未完，落地缓冲后继续下降/前往
+    if ((this._pendingTravel && this._pendingTravel.plat.id !== platform.id)
+      || (this._pendingClimb && this._pendingClimb.plat.id !== platform.id)) {
+      setTimeout(() => {
+        if (this.mode !== 'platform') return;
+        if (this._pendingTravel) {
+          const t = this._pendingTravel;
+          if (this.anchorPlatform?.id === t.plat.id) { this._pendingTravel = null; return; }
+          this._pendingTravel = null;
+          this.goToPlatform(t.plat, { ...t.opts, allowScroll: false, allowOffscreen: true });
+        } else if (this._pendingClimb) {
+          const t = this._pendingClimb;
+          this._pendingClimb = null;
+          this.climbToPlatform(t.plat, t.opts);
+        }
+      }, 520);
+      return;
+    }
+    this._pendingTravel = null;
+    this._pendingClimb = null;
     this._scheduleEdgeVisibilityRecovery();
   }
 
@@ -524,7 +596,17 @@ export class PageWalker {
     this._renderPosition();
     this._notifyState();
 
-    if (this._pendingClimb) {
+    if (this._pendingTravel) {
+      const pending = this._pendingTravel;
+      this._pendingTravel = null;
+      // 落地缓冲后继续走/爬过去（不抢滚动条）
+      setTimeout(() => {
+        if (this.mode === 'ground') {
+          this.goToPlatform(pending.plat,
+            { ...pending.opts, allowScroll: false, allowOffscreen: true });
+        }
+      }, 380);
+    } else if (this._pendingClimb) {
       const pending = this._pendingClimb;
       this._pendingClimb = null;
       this.climbToPlatform(pending.plat, pending.opts);
@@ -599,6 +681,7 @@ export class PageWalker {
     this._jump = null;
     this._climb = null;
     this._pendingClimb = null;
+    this._pendingTravel = null;
     this._clickHop = null;
     this.walkingOffEdge = false;
     const m = this._getMetrics();
@@ -677,18 +760,20 @@ export class PageWalker {
   }
 
   /**
-   * 从地面/当前位置跳到指定平台（如视口外则先平滑滚动到位再起跳）
+   * 前往指定平台（移动纪律路由）：同台走过去；短间隙先走近再跳；
+   * 高台沿侧边爬；跨台先诚实下降到地面，再走/爬过去。目标不可达
+   * （太高又不可爬）返回 false，绝不长跳硬凑。
    */
   goToPlatform(target, opts = {}) {
     const plat = this._resolvePlatformArg(target);
     if (!plat) return false;
+    if (this.mode === 'drag' || this.mode === 'air' || this.mode === 'jump') return false;
 
     const allowScroll = opts.allowScroll !== false;
     const allowOffscreen = Boolean(opts.allowOffscreen);
     this._approach = null;
-    this._jump = null;
-    this._climb = null;
     this._pendingClimb = null;
+    this._pendingTravel = null;
     this._walkTarget = null;
     this.walkingOffEdge = false;
     this.pet.setVelocity(0, 0);
@@ -698,9 +783,18 @@ export class PageWalker {
     }
 
     const r = this.perception.getViewportRect(plat, true);
+    if (!r || r.width < 28) return false;
     const vh = window.innerHeight || 820;
 
-    // 确保落地台沿处在一个舒服、完全可见的视口窗口内（自主决策时 allowScroll=false 不强行抢滚动条）
+    // 已在目标台上：沿台面走过去
+    if (this.mode === 'platform' && this.anchorPlatform?.id === plat.id) {
+      const goal = clamp(r.width * 0.5, plat.standMinOffset, plat.standMaxOffset);
+      if (Math.abs(goal - this.platformOffsetX) > 6) this.walkOnPlatformTo(goal, 44);
+      return true;
+    }
+
+    // 确保落地台沿处在可见窗口内（自主决策 allowScroll=false 不抢滚动条；
+    // allowOffscreen 的越屏探索也必须走/爬过去，不许跳出视口）
     if (r.top < 110 || r.top > vh - 56) {
       if (!allowScroll) {
         if (!allowOffscreen && (r.top < 72 || r.top > vh - 40)) return false;
@@ -711,18 +805,80 @@ export class PageWalker {
         window.scrollTo({ top: scrollTargetY, behavior: 'smooth' });
         this._scrollWaitTimer = setTimeout(() => {
           this._scrollWaitTimer = null;
-          this._startApproachOrJump(this.perception.getPlatformByEl(plat.el) || plat);
-        }, 320);
+          this.goToPlatform(this.perception.getPlatformByEl(plat.el) || plat,
+            { ...opts, allowScroll: false, allowOffscreen: true });
+        }, 420);
         return true;
       }
     }
+    return this._routeToPlatform(plat, opts);
+  }
 
-    this._startApproachOrJump(plat);
-    return true;
+  /** goToPlatform 的路由主体（视口检查已过） */
+  _routeToPlatform(plat, opts = {}) {
+    const r = this.perception.getViewportRect(plat, true);
+    if (!r || r.width < 28) return false;
+    const m = this._getMetrics();
+    const targetOffsetX = clamp(r.width * 0.5, plat.standMinOffset, plat.standMaxOffset);
+    const landVpX = r.left + targetOffsetX;
+
+    if (this.mode === 'platform' && this.anchorPlatform?.id !== plat.id) {
+      // 跨台：只有短间隙（相邻台沿）才允许直接跳；否则先下降到地面，
+      // 落地后由 _pendingTravel 继续走/爬过去。
+      const takeoff = this._takeoffPoint(landVpX, r.top);
+      if (takeoff && this._jumpFeasible(takeoff.x, this.feetY, landVpX, r.top)
+        && Math.abs(takeoff.x - this.feetX) <= 260) {
+        return this._startApproachOrJump(plat);
+      }
+      this._pendingTravel = { plat, opts };
+      if (!this._descendToGround()) { this._pendingTravel = null; return false; }
+      return true;
+    }
+
+    if (this.mode === 'climb') {
+      // 墙上：先爬下到地面，落地后继续前往
+      this._pendingTravel = { plat, opts };
+      if (!this._descendToGround()) { this._pendingTravel = null; return false; }
+      return true;
+    }
+
+    // 地面出发
+    const rise = m.groundY - r.top;
+    if (rise > CLIMB_PREFER_RISE && this.perception.isClimbablePlatform(plat)
+      && this.canClimbToPlatform(plat)) {
+      return this.climbToPlatform(plat, { allowScroll: false });
+    }
+    if (rise > JUMP_MAX_RISE) {
+      // 太高又爬不了：不成立（调用方换目标），绝不长跳
+      if (this.perception.isClimbablePlatform(plat)) {
+        return this.climbToPlatform(plat, { allowScroll: false });
+      }
+      return false;
+    }
+    return this._startApproachOrJump(plat);
+  }
+
+  /** 当前站立面内可达的起跳点（距落点约 95px，钳在地面/台面范围内） */
+  _takeoffPoint(landVpX, landY) {
+    const m = this._getMetrics();
+    const dir = this.feetX < landVpX ? -1 : 1;
+    let x = landVpX + dir * 95;
+    if (this.mode === 'ground') {
+      x = clamp(x, m.minGroundX, m.maxGroundX);
+    } else if (this.mode === 'platform' && this.anchorPlatform) {
+      const cur = this.perception.getViewportRect(this.anchorPlatform, true);
+      if (!cur) return null;
+      x = clamp(x, cur.left + this.anchorPlatform.standMinOffset,
+        cur.left + this.anchorPlatform.standMaxOffset);
+    } else {
+      return null;
+    }
+    return { x, y: this.feetY };
   }
 
   /**
-   * 演示从地面跳上可达的低矮平台（若当前滚动位置底部无低平台，先卷动使最近平台进入跳跃高度带）
+   * 演示从地面上到可达的低矮平台：走近起跳点再短跳（或爬），
+   * 若当前滚动位置无低平台，先卷动使最近平台进入可达高度带。
    */
   hopNearestLowPlatform() {
     if (this.mode !== 'ground') {
@@ -730,7 +886,7 @@ export class PageWalker {
       this._scrollWaitTimer = setTimeout(() => {
         this._scrollWaitTimer = null;
         this.hopNearestLowPlatform();
-      }, 420);
+      }, 900);
       return true;
     }
 
@@ -738,7 +894,7 @@ export class PageWalker {
     const reachable = this.perception.platforms.filter((p) => {
       const r = this.perception.getViewportRect(p);
       const rise = m.groundY - r.top;
-      return rise >= 38 && rise <= 235;
+      return rise >= 38 && rise <= JUMP_MAX_RISE;
     });
 
     if (reachable.length) {
@@ -747,69 +903,66 @@ export class PageWalker {
         const rb = this.perception.getViewportRect(b);
         return Math.abs(ra.left + ra.width * 0.5 - this.feetX) - Math.abs(rb.left + rb.width * 0.5 - this.feetX);
       });
-      this._startApproachOrJump(reachable[0]);
-      return true;
+      return this.goToPlatform(reachable[0], { allowScroll: false });
     }
 
-    // 仅选择可通过向下滚动带入底部跳跃高度带（docTop >= groundY - 220）的低矮可达平台
-    const minScrollableDocTop = m.groundY - 220;
+    const minScrollableDocTop = m.groundY - 160;
     const candidates = this.perception.platforms.filter((p) => p.docTop >= minScrollableDocTop);
     const fallback =
       candidates.find((p) => p.kind === 'button' || p.kind === 'code' || p.kind === 'heading' || p.kind === 'quote') ||
       candidates[0] ||
       this.perception.platforms[this.perception.platforms.length - 1];
     if (!fallback) return false;
-    const desiredScrollY = Math.max(0, fallback.docTop - (m.groundY - 155));
+    const desiredScrollY = Math.max(0, fallback.docTop - (m.groundY - 120));
     window.scrollTo({ top: desiredScrollY, behavior: 'smooth' });
     this._scrollWaitTimer = setTimeout(() => {
       this._scrollWaitTimer = null;
-      this._startApproachOrJump(this.perception.getPlatformByEl(fallback.el) || fallback);
-    }, 360);
+      this.goToPlatform(this.perception.getPlatformByEl(fallback.el) || fallback,
+        { allowScroll: false, allowOffscreen: true });
+    }, 460);
     return true;
   }
 
   _startApproachOrJump(plat) {
-    if (!plat) return;
+    if (!plat) return false;
     const r = this.perception.getViewportRect(plat, true);
-    if (!r || r.width < 28) return;
-
+    if (!r || r.width < 28) return false;
     const targetOffsetX = clamp(r.width * 0.5, plat.standMinOffset, plat.standMaxOffset);
     const landVpX = r.left + targetOffsetX;
-    const dx = Math.abs(landVpX - this.feetX);
 
-    if (dx > 340 && (this.mode === 'ground' || this.mode === 'platform')) {
-      const m = this._getMetrics();
-      let desiredStandX = landVpX + (this.feetX < landVpX ? -230 : 230);
-      if (this.mode === 'ground') {
-        desiredStandX = clamp(desiredStandX, m.minGroundX, m.maxGroundX);
-      } else if (this.anchorPlatform) {
-        const curRect = this.perception.getViewportRect(this.anchorPlatform, true);
-        desiredStandX = clamp(
-          desiredStandX,
-          curRect.left + this.anchorPlatform.standMinOffset,
-          curRect.left + this.anchorPlatform.standMaxOffset
-        );
+    // 先老老实实走到起跳点（距落点约 95px），再短跳；起跳点在当前
+    // 站立面内不可达或跳跃超限时改走下降+地面路由，绝不原地长跳。
+    const takeoff = this._takeoffPoint(landVpX, r.top);
+    if (!takeoff || !this._jumpFeasible(takeoff.x, this.feetY, landVpX, r.top)) {
+      if (this.mode === 'platform') {
+        this._pendingTravel = { plat, opts: { allowScroll: false, allowOffscreen: true } };
+        if (this._descendToGround()) return true;
+        this._pendingTravel = null;
       }
-      if (Math.abs(desiredStandX - this.feetX) > 18) {
-        this._approach = { platform: plat, targetOffsetX, takeoffX: desiredStandX };
-        return;
-      }
+      return false;
     }
-
-    this._launchJump(plat, targetOffsetX);
+    if (Math.abs(takeoff.x - this.feetX) > 12) {
+      this._approach = { platform: plat, targetOffsetX, takeoffX: takeoff.x };
+      this._notifyState();
+      return true;
+    }
+    return this._launchJump(plat, targetOffsetX);
   }
 
   _launchJump(plat, targetOffsetX) {
     const r = this.perception.getViewportRect(plat, true);
-    if (!r) return;
+    if (!r) return false;
     const landVpX = r.left + targetOffsetX;
+    // 硬守卫：任何调用方都不能突破短间隙上限
+    if (!this._jumpFeasible(this.feetX, this.feetY, landVpX, r.top)) return false;
     this.facing = landVpX >= this.feetX ? 1 : -1;
     this.pet.setFacing(this.facing).setSpeed(0).setPose('jump').setExpression('happy');
 
     const rise = Math.max(0, this.feetY - r.top);
-    const totalDur = clamp(0.88 + (rise > 240 ? (rise - 240) / 1400 : 0), 0.88, 1.12);
+    const dx = Math.abs(landVpX - this.feetX);
+    const totalDur = clamp(0.62 + dx / 520 + rise / 900, 0.62, 0.95);
     const crouchDur = 0.19;
-    const peakLift = clamp(46 + rise * 0.14, 46, 108);
+    const peakLift = clamp(38 + rise * 0.16 + dx * 0.08, 38, 84);
 
     this.mode = 'jump';
     this.anchorPlatform = null;
@@ -827,6 +980,7 @@ export class PageWalker {
       peakLift,
     };
     this._notifyState();
+    return true;
   }
 
   /**
@@ -834,8 +988,7 @@ export class PageWalker {
    */
   walkOffEdge(preferredDir = null) {
     if (this.mode !== 'platform' || !this.anchorPlatform) return false;
-    this._climb = null;
-    this._pendingClimb = null;
+    this._climb = null; // _pendingTravel/_pendingClimb 由调用方管理，下降后继续
     this.pet.setVelocity(0, 0);
     const r = this.perception.getViewportRect(this.anchorPlatform, true);
     const m = this._getMetrics();
@@ -856,17 +1009,17 @@ export class PageWalker {
     return true;
   }
 
+  /**
+   * 回到地面：诚实下降（爬下/走下边缘/矮台轻落），urgentVisible 也
+   * 不许瞬移钳位——离屏时沿墙爬下或走下边缘自然进入视口。
+   */
   returnToGround(urgentVisible = false) {
+    void urgentVisible;
     this._pendingClimb = null;
+    this._pendingTravel = null;
     if (this.mode === 'ground') return true;
-    const m = this._getMetrics();
-    this._climb = null;
-    if (urgentVisible) {
-      if (this.feetY < -90) this.feetY = -90;
-      else if (this.feetY > m.vh + 90) this.feetY = m.vh + 60;
-    }
-    this._enterAir(0, urgentVisible ? 120 : 45, true);
-    return true;
+    if (this.mode === 'air' || this.mode === 'jump' || this.mode === 'drag') return true;
+    return this._descendToGround();
   }
 
   /**
@@ -890,9 +1043,11 @@ export class PageWalker {
       this._scrollWaitTimer = null;
     }
 
-    if (this.mode === 'platform') {
+    if (this.mode === 'platform' || this.mode === 'climb') {
+      // 先诚实下降到地面，落地后由 _pendingClimb 继续爬目标台
+      this._pendingTravel = null;
       this._pendingClimb = { plat, opts };
-      this._enterAir(0, 45, true);
+      if (!this._descendToGround()) { this._pendingClimb = null; return false; }
       return true;
     }
     this._pendingClimb = null;
@@ -930,7 +1085,7 @@ export class PageWalker {
 
     const m = this._getMetrics();
     const wallX = this._getWallFeetX(rect, side);
-    const latchOffsetY = clamp(rect.height - 12, 16, rect.height - 4);
+    const latchOffsetY = clamp(m.groundY - rect.top, 16, 6000);
     const alreadyNearWall = Math.abs(wallX - this.feetX) <= 10;
 
     this.mode = 'climb';
@@ -972,28 +1127,18 @@ export class PageWalker {
     if (!c) return;
     const wallX = this._getWallFeetX(rect, c.side);
     const wallFacing = this._getWallFacing(c.side);
-    const latchY = Math.min(m.groundY, rect.top + c.latchOffsetY);
-    const rise = Math.max(0, this.feetY - latchY);
-
+    // 移动纪律：不跳上墙。从地面当前位置直接抓墙，沿墙面连续爬到台沿，
+    // 哪怕元素底边悬在半空——爬的是它侧边所在的墙面。
     this.facing = wallFacing;
     this.feetX = wallX;
-
-    if (rise <= 28) {
-      c.phase = 'climb';
-      c.dir = -1;
-      c.lastDir = -1;
-      c.offsetY = clamp(this.feetY - rect.top, 8, Math.max(12, rect.height - 6));
-      this.feetY = rect.top + c.offsetY;
-      this.pet.setFacing(wallFacing).setPose('climb_edge').setSpeed(62).setVelocity(0, -95).setExpression('neutral');
-    } else {
-      c.phase = 'latch_hop';
-      c.elapsed = 0;
-      c.duration = clamp(0.32 + rise / 650, 0.32, 0.52);
-      c.startX = this.feetX;
-      c.startY = this.feetY;
-      this.pet.setFacing(wallFacing).setPose('jump').setSpeed(0).setVelocity(0, 0).setExpression('happy');
-    }
+    this.feetY = Math.min(this.feetY, m.groundY);
+    c.phase = 'climb';
+    c.dir = -1;
+    c.lastDir = -1;
+    c.offsetY = clamp(this.feetY - rect.top, 4, Math.max(8, m.groundY - rect.top));
+    this.pet.setFacing(wallFacing).setPose('climb_edge').setSpeed(72).setVelocity(0, -120).setExpression('neutral');
     this._renderPosition();
+    this._notifyState();
   }
 
   /**
@@ -1042,7 +1187,7 @@ export class PageWalker {
     this._approach = null;
     this._jump = null;
     this._walkTarget = null;
-    this._pendingClimb = null;
+    // _pendingTravel/_pendingClimb 保留：爬下是跨台行程的一段
 
     this._climb = {
       phase: 'step_to_edge',
@@ -1134,6 +1279,7 @@ export class PageWalker {
   abortTransit() {
     this._approach = null;
     this._pendingClimb = null;
+    this._pendingTravel = null;
     this._walkTarget = null;
     this.walkingOffEdge = false;
     if (this._scrollWaitTimer) {
@@ -1160,7 +1306,11 @@ export class PageWalker {
       this._notifyState();
       return this.mode;
     }
-    // climb / jump / air：清掉在途结构后自然下落（_enterAir 一并清理）
+    // 墙上：沿墙爬下（不许松手长落）；jump/air 已在空中，自然落地
+    if (this.mode === 'climb' && this._climb?.phase === 'climb') {
+      this.resumeClimb(1);
+      return this.mode;
+    }
     this._enterAir(0, 45, true);
     return this.mode;
   }
@@ -1469,6 +1619,7 @@ export class PageWalker {
       this._jump = null;
       this._climb = null;
       this._pendingClimb = null;
+      this._pendingTravel = null;
       this._dragMoved = false;
       this._dragVx = 0;
       this._dragVy = 0;
@@ -1679,8 +1830,8 @@ export class PageWalker {
       const recentRelease = now - this._lastDragMouse.t < 110;
       const rawVx = Math.abs(this._dragVx) >= 40 ? this._dragVx : (recentRelease ? this._dragPeakVx * 0.72 : 0);
       const rawVy = Math.abs(this._dragVy) >= 40 ? this._dragVy : (recentRelease ? this._dragPeakVy * 0.72 : 0);
-      const throwVx = clamp(rawVx * 0.36, -540, 540);
-      const throwVy = clamp(rawVy * 0.32, -620, 480);
+      const throwVx = clamp(rawVx * 0.36, -430, 430);
+      const throwVy = clamp(rawVy * 0.32, -520, 480);
 
       if (this._reducedMotion) {
         this.mode = 'ground';
@@ -1881,7 +2032,7 @@ export class PageWalker {
       }
 
       if (c.dir < 0) {
-        c.offsetY -= 126 * dt;
+        c.offsetY -= 178 * dt;
         if (c.offsetY <= 4) {
           c.phase = 'crest';
           c.elapsed = 0;
@@ -1898,19 +2049,14 @@ export class PageWalker {
         return;
       }
 
-      c.offsetY += 120 * dt;
+      c.offsetY += 168 * dt;
       const nextY = rect.top + c.offsetY;
       if (nextY >= m.groundY) {
         this.feetX = wallX;
         this._landOnGround(90);
         return;
       }
-      if (c.offsetY >= Math.max(12, rect.height - 6)) {
-        this.feetX = wallX;
-        this.feetY = Math.min(m.groundY, rect.bottom);
-        this._enterAir(0, 52, false, plat.id);
-        return;
-      }
+      // 爬过元素底边后继续沿墙面爬到地面，不松手坠落
       if (this._syncFromClimb()) this._renderPosition();
       return;
     }
@@ -2034,7 +2180,7 @@ export class PageWalker {
 
     if (this.mode === 'air') {
       const prevY = this.feetY;
-      this._vy += 1550 * dt;
+      this._vy = Math.min(1150, this._vy + 1550 * dt);
       let nextY = prevY + this._vy * dt;
       const nextX = clamp(this.feetX + this._vx * dt, m.minGroundX, m.maxGroundX);
       if (nextX <= m.minGroundX || nextX >= m.maxGroundX) {
@@ -2086,7 +2232,11 @@ export class PageWalker {
       const ap = this._approach;
       const dx = ap.takeoffX - this.feetX;
       if (Math.abs(dx) <= 10) {
-        this._launchJump(ap.platform, ap.targetOffsetX);
+        this._approach = null;
+        if (!this._launchJump(ap.platform, ap.targetOffsetX)) {
+          // 目标在走近途中移远/升高：重新路由（走/爬/下降），不长跳
+          this.goToPlatform(ap.platform, { allowScroll: false, allowOffscreen: true });
+        }
         return;
       }
       this.facing = dx >= 0 ? 1 : -1;

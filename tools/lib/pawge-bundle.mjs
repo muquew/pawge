@@ -14,7 +14,11 @@ export const PUPPET_FILES = [
 ];
 
 export const CORE_FILES = [
+  'packages/core/src/materials.js',
   'packages/core/src/perception.js',
+  'packages/core/src/reactions.js',
+  'packages/core/src/effects.js',
+  'packages/core/src/page-skills.js',
   'packages/core/src/walker.js',
   'packages/core/src/brain.js',
   'packages/core/src/overlay.js',
@@ -40,6 +44,14 @@ export const PUBLIC_EXPORTS = [
   'PageWalker',
   'BehaviourBrain',
   'PerceptionOverlay',
+  'inferMaterial',
+  'resolveReaction',
+  'applyEffects',
+  'project',
+  'GENERIC_SKILLS',
+  'playPageSkill',
+  'pageSkillSuitability',
+  'PAGE_INTERACTIONS',
 ];
 
 export function stripModuleSyntax(code) {
@@ -109,12 +121,20 @@ ${readChunks(rootDir, CORE_FILES)}
       BehaviourBrain,
       PerceptionOverlay,
       createPageWorld,
+      inferMaterial,
+      resolveReaction,
+      applyEffects,
+      project,
+      GENERIC_SKILLS,
+      playPageSkill,
+      pageSkillSuitability,
+      PAGE_INTERACTIONS,
     };
   })();
 
   const Pawge = (function () {
     const { createPetPuppet, PetPuppetEngine, SvgPuppetRenderer, SpringValue, PhysicsChain } = PetPuppet;
-    const { createPageWorld, PagePerception, scanPage, PageWalker, BehaviourBrain, PerceptionOverlay } = PawgeCore;
+    const { createPageWorld, PagePerception, scanPage, PageWalker, BehaviourBrain, PerceptionOverlay, inferMaterial, resolveReaction, applyEffects, project, GENERIC_SKILLS, playPageSkill, pageSkillSuitability, PAGE_INTERACTIONS } = PawgeCore;
 ${readChunks(rootDir, CDN_FILES)}
     return {
 ${exportLines}

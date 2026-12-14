@@ -44,6 +44,7 @@
   "studio.tab.face": "表情与视线",
   "studio.tab.physics": "物理与场景",
   "studio.tab.inspect": "视觉对照",
+  "studio.tab.skills": "技能",
 
   "studio.body.basic": "基础姿态",
   "studio.body.faceLeft": "朝左 (-1)",
@@ -145,6 +146,7 @@
   "studio.pose.climb_hold": "攀爬停顿",
   "studio.pose.climb_crest": "翻身上台",
   "studio.pose.cover_eyes": "隐私捂眼",
+  "studio.pose.cast": "施法",
 
   "studio.expr.neutral": "平静",
   "studio.expr.happy": "开心",
@@ -178,5 +180,13 @@
   "studio.log.companionOn": "开启自主陪伴",
   "studio.log.companionOff": "关闭自主陪伴",
   "studio.log.combo": "连招",
-  "studio.log.resetAll": "全部参数已重置"
+  "studio.log.resetAll": "全部参数已重置",
+
+  "studio.skills.title": "宠物包技能",
+  "studio.skills.fallbackNote": "此宠物包未声明技能，页面运行时将使用引擎通用技能池。",
+  "studio.skills.cast": "施放",
+  "studio.skills.hit": "命中",
+  "studio.skills.aborted": "施法中止",
+  "studio.skills.targetTitle": "一张可以玩的页面",
+  "studio.skills.targetHint": "技能会对这张卡片做事：划重点、折页角、盖章、摘字、放大镜，或系上书签丝带。"
 }

@@ -6,13 +6,117 @@ export type BuiltinPoseName =
   | 'eat_enter' | 'eat' | 'eat_exit'
   | 'bounce_enter' | 'bounce' | 'bounce_exit'
   | 'pounce_enter' | 'pounce' | 'pounce_exit'
-  | 'climb_edge' | 'climb_hold' | 'climb_crest' | 'cover_eyes';
+  | 'climb_edge' | 'climb_hold' | 'climb_crest' | 'cover_eyes'
+  | 'cast_enter' | 'cast' | 'cast_exit';
 
 export type BuiltinExpressionName =
   | 'neutral' | 'happy' | 'sad' | 'angry' | 'surprised'
   | 'sleepy' | 'shy' | 'dizzy' | 'smug' | 'thinking' | 'content';
 
 export type GazeSource = 'suppressed' | 'forward' | 'pose' | 'manual' | 'mouse';
+
+export type SkillElement =
+  | 'fire' | 'water' | 'electric' | 'ice' | 'wind'
+  | 'shadow' | 'light' | 'gravity' | 'sound' | 'data';
+export type MaterialName =
+  | 'paper' | 'wood' | 'stone' | 'metal' | 'glass' | 'water' | 'ice' | 'plant'
+  | 'cloth' | 'plastic' | 'rubber' | 'data' | 'light' | 'shadow';
+export type EffectKind =
+  | 'shake' | 'grow' | 'attract' | 'glow' | 'freeze' | 'pixelate'
+  | 'burst' | 'ripple' | 'bloom' | 'burn' | 'shock' | 'shadow-stretch' | 'sparkle';
+export type SkillEffectsMode = 'real' | 'visual' | 'off';
+/** Page-interaction skills: the pet does a visible, reversible thing to page content. */
+export type PageInteraction =
+  | 'highlight' | 'dog-ear' | 'stamp' | 'pluck-glyph' | 'magnify' | 'bookmark-tie'
+  | 'tap-ripple' | 'underline' | 'corner-fold';
+export type SkillFrequency = 'low' | 'normal' | 'high';
+
+export interface MaterialProps {
+  flammable: number;
+  conductive: number;
+  fragile: number;
+  buoyant: number;
+  magnetic: number;
+  edible: number;
+  living: number;
+}
+export interface MaterialGuess {
+  material: MaterialName | (string & {});
+  confidence: number;
+  props: MaterialProps;
+}
+export interface SkillEffectDef {
+  kind: EffectKind;
+  power?: number;
+  durationMs?: number;
+  delayMs?: number;
+}
+export type CastPoseVariant =
+  | 'spin' | 'reach' | 'sweep' | 'fling' | 'magnet' | 'hop' | 'tap' | 'orbit' | 'breeze';
+export interface CastPoseDef {
+  variant: CastPoseVariant;
+  /** Pose strength multiplier, 0–1.5 (default 1). */
+  amplitude?: number;
+  /** Ribbon wind multiplier, -2–2 (default 1). */
+  wind?: number;
+}
+export interface SkillDef {
+  id: string;
+  name: { en: string; 'zh-CN': string };
+  description?: { en: string; 'zh-CN': string };
+  /**
+   * Page interaction the skill performs on its target (highlight a line,
+   * fold a corner, stamp, pluck a glyph, magnify, tie a bookmark ribbon…).
+   * Legacy skills without it are mapped from `element`.
+   */
+  interaction?: PageInteraction;
+  /** Ink/material affinity for target picking; required only for legacy skills. */
+  element?: SkillElement;
+  /** Legacy effect primitives; not needed when `interaction` is declared. */
+  effects?: SkillEffectDef[];
+  power: number;
+  cooldownMs: number;
+  pose: string;
+  castPose?: CastPoseDef;
+  weight?: number;
+  line: { en: string; 'zh-CN': string };
+  /** Stamp seal text for `interaction: 'stamp'` (default 已阅 / READ). */
+  mark?: { en: string; 'zh-CN': string };
+  particle?: { color: string; shape: string; count: number };
+  targetPreference?: { materials?: MaterialName[]; platformKinds?: PlatformKind[] };
+}
+export interface PageSkillHandle {
+  interaction: PageInteraction;
+  /** Total consequence duration; marks may outlast the cast pose. */
+  durationMs: number;
+  /** How long the pet holds its cast pose. */
+  castMs: number;
+  cancel(): void;
+}
+export interface PlayPageSkillOptions {
+  skillEffects?: SkillEffectsMode;
+  reducedMotion?: boolean;
+  fromPt?: { x: number; y: number };
+  facing?: -1 | 1;
+  locale?: string;
+  bodyExempt?: Iterable<Element | DetectedPlatform>;
+  stampText?: string;
+}
+export interface SkillCastEvent {
+  skillId: string;
+  element?: SkillElement;
+  interaction: PageInteraction;
+  targetMaterial: string;
+  confidence: number;
+  chained: number;
+}
+export interface EffectDef {
+  kind: EffectKind;
+  power: number;
+  durationMs: number;
+  delayMs?: number;
+  layer: 'body' | 'overlay';
+}
 
 export interface PetPack {
   id: string;
@@ -34,6 +138,8 @@ export interface PetPack {
   parts: Record<string, any[]>;
   expressions: Array<Record<string, any>>;
   supportedPoses?: string[];
+  skills?: SkillDef[];
+  materialBias?: Partial<Record<MaterialName, number>>;
 }
 
 export interface PetTelemetry {
@@ -111,6 +217,7 @@ export declare class PetPuppetEngine {
   step(dt: number): void;
 
   setPose(pose: BuiltinPoseName | (string & {}) | number, opts?: { immediate?: boolean }): this;
+  setCastPose(castPose: CastPoseDef | null): this;
   sleep(): this;
   wake(): this;
   getState(): {
@@ -179,6 +286,7 @@ export interface DetectedPlatform {
   tightDeltaX: number;
   tightDeltaY: number;
   isDark: boolean;
+  materialGuess: MaterialGuess;
 }
 
 export interface RestrictedZone {
@@ -239,7 +347,8 @@ export type BrainStateName =
   | 'going_to_sleep'
   | 'sleeping'
   | 'yielding_form'
-  | 'yielding_modal';
+  | 'yielding_modal'
+  | 'casting';
 
 export interface WalkerSnapshot {
   mode: WalkerMode;
@@ -330,6 +439,8 @@ export interface BrainDecisionContext {
       rect: ViewportRect;
       inViewport: boolean;
       climbable: boolean;
+      material: string | null;
+      materialConfidence: number | null;
       recentVisits: number;
     }>;
     restrictedZones: Array<{
@@ -358,6 +469,7 @@ export interface BrainDecisionContext {
     recentPlatforms: string[];
     recentActions: string[];
   };
+  skills: Array<{ id: string; element?: SkillElement; interaction: PageInteraction; cooldownReady: boolean }>;
   userActivity: {
     idleSec: number;
     formActive: boolean;
@@ -372,7 +484,8 @@ export type BrainDecisionIntent =
   | { type: 'walk_platform'; offsetX: number; speed?: number; expression?: string }
   | { type: 'jump_platform'; platformId: string; preferClimb?: boolean; reason?: string }
   | { type: 'leave_platform'; reason?: string }
-  | { type: 'idle_action'; pose: string; expression?: string; durationSec?: number; reason?: string };
+  | { type: 'idle_action'; pose: string; expression?: string; durationSec?: number; reason?: string }
+  | { type: 'cast_skill'; skillId?: string; platformId?: string; reason?: string };
 
 export declare class BehaviourBrain {
   state: BrainStateName;
@@ -389,7 +502,14 @@ export declare class BehaviourBrain {
     autonomy?: boolean;
     getLocalHour?: (() => number) | null;
     decisionProvider?: ((context: BrainDecisionContext) => BrainDecisionIntent | null | undefined) | null;
+    skills?: boolean;
+    speech?: boolean;
+    skillFrequency?: SkillFrequency;
+    skillEffects?: SkillEffectsMode;
+    onSkill?: ((event: SkillCastEvent) => void) | null;
   });
+  castSkill(id?: string | null, target?: DetectedPlatform | Element | null): boolean;
+  getSkills(): Array<SkillDef & { cooldownReady: boolean }>;
   setLocalHourOverride(hourOrNull: number | null): this;
   getState(): {
     state: BrainStateName;
@@ -428,6 +548,7 @@ export interface PageWorld {
   walker: PageWalker;
   brain: BehaviourBrain;
   overlay: PerceptionOverlay;
+  castSkill(id?: string | null, target?: DetectedPlatform | Element | null): boolean;
   destroy(): void;
 }
 
@@ -441,6 +562,11 @@ export interface CreatePageWorldOptions {
   spawn?: PawgeSpawnOption;
   decisionProvider?: ((context: BrainDecisionContext) => BrainDecisionIntent | null | undefined) | null;
   onStateChange?: ((snapshot: PawgeStateSnapshot) => void) | null;
+  skills?: boolean;
+  speech?: boolean;
+  skillFrequency?: SkillFrequency;
+  skillEffects?: SkillEffectsMode;
+  onSkill?: ((event: SkillCastEvent) => void) | null;
 }
 
 export interface PawgeMountOptions {
@@ -456,6 +582,16 @@ export interface PawgeMountOptions {
   size?: number;
   /** 状态变化回调 */
   onStateChange?: ((snapshot: PawgeStateSnapshot) => void) | null;
+  /** 是否开启技能系统，默认 `true` */
+  skills?: boolean;
+  /** 是否显示喊名气泡，默认 `true` */
+  speech?: boolean;
+  /** 自主施法频率，默认 `'normal'` */
+  skillFrequency?: SkillFrequency;
+  /** 命中效果层级：`'real'` 本体+overlay（默认）/ `'visual'` 仅 overlay / `'off'` 只喊名 */
+  skillEffects?: SkillEffectsMode;
+  /** 技能命中回调 */
+  onSkill?: ((event: SkillCastEvent) => void) | null;
 }
 
 export interface PawgeHandle {
@@ -465,6 +601,7 @@ export interface PawgeHandle {
   readonly ready: Promise<PawgeHandle>;
   readonly destroyed: boolean;
   getState(): WalkerSnapshot | null;
+  castSkill(id?: string | null, target?: DetectedPlatform | Element | null): boolean;
   destroy(): void;
 }
 
@@ -483,6 +620,36 @@ export interface PawgeRuntime {
   PageWalker: typeof PageWalker;
   BehaviourBrain: typeof BehaviourBrain;
   PerceptionOverlay: typeof PerceptionOverlay;
+  inferMaterial(el: Element, opts?: { bias?: Partial<Record<MaterialName, number>>; kind?: string }): MaterialGuess;
+  resolveReaction(
+    element: SkillElement,
+    guess: MaterialGuess,
+    ctx?: { power?: number; confidence?: number; target?: Element; depth?: number },
+  ): { effects: EffectDef[]; chain: { element: SkillElement; onNeighbor: ((guess: MaterialGuess) => boolean) | null } | null };
+  applyEffects(
+    el: Element,
+    effects: EffectDef[],
+    opts?: {
+      skillEffects?: SkillEffectsMode;
+      bodyExempt?: Iterable<Element | DetectedPlatform>;
+      element?: SkillElement;
+      color?: string;
+      shape?: string;
+      fromPt?: { x: number; y: number };
+      ring?: boolean;
+    },
+  ): { cancel(): void };
+  project(
+    fromPt: { x: number; y: number },
+    toEl: Element,
+    particle?: { element?: SkillElement; color?: string; shape?: string; count?: number },
+    callbacks?: { onArrive?: () => void; onAbort?: () => void },
+  ): { cancel(): void };
+  GENERIC_SKILLS: SkillDef[];
+  PAGE_INTERACTIONS: PageInteraction[];
+  playPageSkill(el: Element, skill: SkillDef, opts?: PlayPageSkillOptions): PageSkillHandle | null;
+  pageSkillSuitability(interaction: PageInteraction, el: Element): number;
+  skillTiming(skill: SkillDef): { durationMs: number; castMs: number };
 }
 
 export declare function mount(options: PawgeMountOptions): PawgeHandle;
@@ -491,6 +658,36 @@ export declare function destroyAll(): void;
 export declare function createPetPuppet(container: HTMLElement, petPack: PetPack): PetPuppetEngine;
 export declare function createPageWorld(options: CreatePageWorldOptions): PageWorld;
 export declare function scanPage(options?: PagePerceptionOptions): PagePerception;
+export declare function inferMaterial(el: Element, opts?: { bias?: Partial<Record<MaterialName, number>>; kind?: string }): MaterialGuess;
+export declare function resolveReaction(
+  element: SkillElement,
+  guess: MaterialGuess,
+  ctx?: { power?: number; confidence?: number; target?: Element; depth?: number },
+): { effects: EffectDef[]; chain: { element: SkillElement; onNeighbor: ((guess: MaterialGuess) => boolean) | null } | null };
+export declare function applyEffects(
+  el: Element,
+  effects: EffectDef[],
+  opts?: {
+    skillEffects?: SkillEffectsMode;
+    bodyExempt?: Iterable<Element | DetectedPlatform>;
+    element?: SkillElement;
+    color?: string;
+    shape?: string;
+    fromPt?: { x: number; y: number };
+    ring?: boolean;
+  },
+): { cancel(): void };
+export declare function project(
+  fromPt: { x: number; y: number },
+  toEl: Element,
+  particle?: { element?: SkillElement; color?: string; shape?: string; count?: number },
+  callbacks?: { onArrive?: () => void; onAbort?: () => void },
+): { cancel(): void };
+export declare const GENERIC_SKILLS: SkillDef[];
+export declare const PAGE_INTERACTIONS: PageInteraction[];
+export declare function playPageSkill(el: Element, skill: SkillDef, opts?: PlayPageSkillOptions): PageSkillHandle | null;
+export declare function pageSkillSuitability(interaction: PageInteraction, el: Element): number;
+export declare function skillTiming(skill: SkillDef): { durationMs: number; castMs: number };
 
 declare const Pawge: PawgeRuntime;
 export default Pawge;

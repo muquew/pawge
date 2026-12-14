@@ -30,6 +30,7 @@ export function createEmptyPose() {
     face: { x: 0, y: 0, rot: 0 },
     clip: { x: 0, y: 0, rot: 0 },
     turn: 0,
+    clipGlow: 0,
     armLInFront: null,
     armRInFront: null,
     showFarArm: false,
@@ -54,6 +55,7 @@ const THREE_STAGE_POSES = {
   eat: { enter: 'eat_enter', exit: 'eat_exit' },
   bounce: { enter: 'bounce_enter', exit: 'bounce_exit' },
   pounce: { enter: 'pounce_enter', exit: 'pounce_exit' },
+  cast: { enter: 'cast_enter', exit: 'cast_exit' },
 };
 
 export class PetPuppetEngine {
@@ -93,7 +95,8 @@ export class PetPuppetEngine {
       ambientWindX: 0,        // 外部环境风力（-600 ~ +600）
       debugOverlay: false,    // 骨骼/枢轴/边界调试模式
       backdropMode: 'light',  // 'light' | 'dark'（深色网页自动开启柔和微光轮廓）
-      gazeMode: 'auto',       // 'auto'（动作优先：走路看前/阅读扫行，空闲再跟鼠标）| 'manual'（强制使用外部视线）
+      gazeMode: 'auto',
+      castPose: null,       // SkillDef.castPose 变体（{variant, amplitude, wind}），施法三段叠加       // 'auto'（动作优先：走路看前/阅读扫行，空闲再跟鼠标）| 'manual'（强制使用外部视线）
     };
 
     // 播放控制
@@ -298,6 +301,20 @@ export class PetPuppetEngine {
     return this;
   }
 
+  /** 设置施法姿态变体（SkillDef.castPose）；传 null 清除，回到基础 cast 姿态 */
+  setCastPose(castPose) {
+    this.inputs.castPose = castPose && castPose.variant
+      ? {
+        variant: String(castPose.variant),
+        amplitude: clamp(Number(castPose.amplitude ?? 1) || 0, 0, 1.5),
+        wind: clamp(Number(castPose.wind ?? 1) || 0, -2, 2),
+        // 保持时长：页面互动播数秒时 cast 段停留到主体完成再收势
+        holdMs: clamp(Number(castPose.holdMs) || 0, 0, 6000),
+      }
+      : null;
+    return this;
+  }
+
   /** 语义化快捷接口：平滑躺下进入睡眠 */
   sleep() {
     return this.setPose('sleep');
@@ -323,6 +340,7 @@ export class PetPuppetEngine {
       lookY: this.inputs.lookY,
       gazeMode: this.inputs.gazeMode,
       backdropMode: this.inputs.backdropMode,
+      castPose: this.inputs.castPose ? this.inputs.castPose.variant : null,
       paused: this.paused,
       timeScale: this.timeScale,
     };
@@ -617,6 +635,7 @@ export class PetPuppetEngine {
         landingImpact: this.inputs.landingImpact,
         externalVx: this.inputs.externalVx,
         externalVy: this.inputs.externalVy,
+        castPose: this.inputs.castPose,
       },
       targetPose
     );
@@ -670,7 +689,7 @@ export class PetPuppetEngine {
     this.clipRotSpring.target = isDragging
       ? clamp(-finalPose.root.rot * 0.72, -22, 22)
       : clamp(finalPose.body.rot * 0.35 - rootVy * 0.05, -18, 18);
-    finalPose.clip.rot = this.clipRotSpring.step(dt);
+    finalPose.clip.rot = this.clipRotSpring.step(dt) + (this.currentPose.clip.rot || 0);
 
     // Layer 2: 表情层（带 130ms 平滑插值 + 嘴型切换 Q 弹微缩放，告别生硬跳帧）
     const targetExpr = { ...this.getExpressionConfig() };
@@ -832,6 +851,7 @@ export class PetPuppetEngine {
     lerpObj(curr.face, target.face);
     lerpObj(curr.clip, target.clip);
     curr.turn = lerp(curr.turn, target.turn, t);
+    curr.clipGlow = lerp(curr.clipGlow || 0, target.clipGlow || 0, t);
   }
 
   _clonePose(p) {
@@ -846,6 +866,7 @@ export class PetPuppetEngine {
       face: { ...p.face },
       clip: { ...p.clip },
       turn: p.turn,
+      clipGlow: p.clipGlow || 0,
       armLInFront: p.armLInFront,
       armRInFront: p.armRInFront,
       showFarArm: p.showFarArm,

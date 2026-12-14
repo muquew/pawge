@@ -54,6 +54,14 @@ export interface PetEvent {
   detail: string;
 }
 
+export type CastPoseVariant =
+  | 'spin' | 'reach' | 'sweep' | 'fling' | 'magnet' | 'hop' | 'tap' | 'orbit' | 'breeze';
+export interface CastPoseDef {
+  variant: CastPoseVariant;
+  amplitude?: number;
+  wind?: number;
+}
+
 export interface PetPuppetEngine {
   start(): this;
   stop(): this;
@@ -61,6 +69,7 @@ export interface PetPuppetEngine {
   step(dt: number): void;
 
   setPose(pose: BuiltinPoseName | (string & {}) | number, opts?: { immediate?: boolean }): this;
+  setCastPose(castPose: CastPoseDef | null): this;
   sleep(): this;
   wake(): this;
   getState(): {
@@ -73,6 +82,7 @@ export interface PetPuppetEngine {
     lookY: number;
     gazeMode: 'auto' | 'manual';
     backdropMode: 'light' | 'dark';
+    castPose: CastPoseVariant | null;
     paused: boolean;
     timeScale: number;
   };

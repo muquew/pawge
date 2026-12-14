@@ -16,6 +16,196 @@ function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
+
+/**
+ * 施法姿态变体（数据驱动，作者在 SkillDef.castPose 里选 variant 并调 amplitude/wind）。
+ * 三段时序不变：cast_enter 蓄力 0.5s → cast 释放 0.55s（投射在释放帧射出）→ cast_exit 收势 0.5s；
+ * 变体只在基础 cast 姿态上叠加各自的身体语言，不 warp 已绘制部件，scale 保持适度。
+ * variant: spin 旋身 / reach 踮脚伸手（折页角）/ sweep 丝带横扫（划重点/划线）/ fling 后仰甩出 /
+ *          magnet 被吸向前（摘字）/ hop 小跳（盖章/书签定位）/ tap 轻敲 / orbit 双臂画圈（放大镜）/ breeze 迎风。
+ */
+function applyCastVariant(phase, p, ctx, out) {
+  const cp = ctx.castPose;
+  if (!cp || !cp.variant) return;
+  // 保持期（释放后陪播）动作降幅：是“还在做这件事”，不是反复重放释放
+  const holding = phase === 'cast' && cp.holdMs > 550 && ctx.poseTime > 0.55;
+  const A = clamp(cp.amplitude ?? 1, 0, 1.5) * (holding ? 0.55 : 1);
+  if (A <= 0) return;
+  const W = clamp(cp.wind ?? 1, -2, 2);
+  const ribbonSide = ctx.ribbonSide ?? 1;
+  const fwd = ribbonSide > 0 ? -1 : 1;
+  const worldFwd = ctx.facing < 0 ? -1 : 1;
+  const ns = ribbonSide >= 0 ? 1 : -1; // 近侧臂向前转的符号
+  const near = ribbonSide >= 0 ? out.armL : out.armR;
+  const far = ribbonSide >= 0 ? out.armR : out.armL;
+  const e = phase === 'enter' ? 1 - Math.pow(1 - p, 2) : phase === 'exit' ? Math.pow(1 - p, 2) : 1;
+  const t = clamp(e * A, 0, 1);
+  const PI = Math.PI;
+  const sin = Math.sin;
+
+  switch (cp.variant) {
+    case 'spin': // 旋身：转身旋起、双臂风车、丝带盘旋
+      if (phase === 'cast') {
+        const sw = sin(p * PI * 2);
+        out.turn = clamp(out.turn + sin(p * PI) * 0.52 * A, 0, 1);
+        out.root.rot += fwd * sw * 16 * A;
+        out.root.y -= sin(p * PI) * 12 * A;
+        out.body.rot += fwd * sw * 10 * A;
+        out.armL.rot += sw * 85 * A;
+        out.armR.rot -= sw * 85 * A;
+        out.legL.rot += sw * 18 * A;
+        out.legR.rot -= sw * 18 * A;
+        out.windX = ribbonSide * (700 + 500 * sin(p * PI)) * W;
+        out.windY = -650 * W * sin(p * PI);
+      } else {
+        out.root.y += 4 * e * A;
+        out.armL.rot += 55 * e * A;
+        out.armR.rot -= 55 * e * A;
+        out.turn = clamp(out.turn + 0.18 * e * A, 0, 1);
+        out.windX += ribbonSide * 260 * e * W;
+        out.windY -= 260 * e * W;
+      }
+      break;
+    case 'reach': // 踮脚伸手向上（折页角/折角）、回形针微光
+      out.root.y -= 13 * e * A + (phase === 'cast' ? sin(p * PI * 2) * 2 * A : 0);
+      out.root.scaleY += 0.045 * e * A;
+      out.root.scaleX -= 0.02 * e * A;
+      out.armL.rot = lerp(out.armL.rot, 168, t);
+      out.armR.rot = lerp(out.armR.rot, -168, t);
+      out.armL.y -= 6 * e * A;
+      out.armR.y -= 6 * e * A;
+      out.legL.rot *= 1 - 0.7 * e;
+      out.legR.rot *= 1 - 0.7 * e;
+      out.legL.y += 5 * e * A;
+      out.legR.y += 5 * e * A;
+      out.face.y -= 4 * e * A;
+      out.clipGlow = e * A;
+      out.clip.y -= 3 * e * A;
+      out.shadow.scaleX -= 0.08 * e;
+      out.windY -= 120 * e * W;
+      out.gazeOverrideY = -42;
+      break;
+    case 'sweep': // 丝带横扫（划重点/划线）：横臂大扫、丝带水平横摆
+      if (phase === 'cast') {
+        const arc = sin((p * 2 - 0.5) * PI);
+        out.root.x += worldFwd * sin(p * PI) * 14 * A;
+        out.root.rot += fwd * arc * 11 * A;
+        out.body.rot += fwd * arc * 7 * A;
+        near.rot = lerp(near.rot, ns * (95 + 55 * arc), clamp(A, 0, 1));
+        far.rot = lerp(far.rot, ns * 42, clamp(A, 0, 1));
+        out.turn = clamp(lerp(out.turn, 0.58 + 0.18 * sin(p * PI), clamp(A, 0, 1)), 0, 1);
+        out.windX = Math.cos(p * PI * 2) * 880 * W;
+        out.windY = -40 * W;
+      } else {
+        near.rot = lerp(near.rot, ns * 100, t);
+        out.root.rot += fwd * 6 * e * A;
+        out.windX = lerp(out.windX, ribbonSide * 520 * W, e);
+        out.windY = lerp(out.windY, -30 * W, e);
+      }
+      break;
+    case 'fling': // 折纸飞镖：蓄力后仰、释放猛地向前甩出
+      if (phase === 'enter') {
+        out.root.x -= worldFwd * 9 * e * A;
+        out.root.rot -= fwd * 11 * e * A;
+        out.body.rot -= fwd * 6 * e * A;
+        near.rot = lerp(near.rot, -ns * 135, t);
+        far.rot += ns * 30 * e * A;
+        out.windX -= ribbonSide * 180 * e * W;
+      } else if (phase === 'cast') {
+        const fling = 1 - Math.pow(1 - clamp(p / 0.38, 0, 1), 3);
+        out.root.x += worldFwd * lerp(-9, 17, fling) * A;
+        out.root.rot += fwd * lerp(-11, 15, fling) * A;
+        out.body.rot += fwd * 10 * fling * A;
+        near.rot = lerp(near.rot, lerp(-ns * 135, ns * 150, fling), clamp(A, 0, 1));
+        out.windX = ribbonSide * lerp(-200, 920, fling) * W;
+        out.windY = lerp(-160, -420, fling) * W;
+      } else {
+        out.root.x += worldFwd * 10 * e * A;
+        near.rot = lerp(near.rot, ns * 120, e * 0.6);
+      }
+      break;
+    case 'magnet': // 被吸向前（摘字）：身体被吸向前、回形针颤动
+      out.root.x += worldFwd * 15 * e * A + (phase === 'cast' ? sin(ctx.time * 40) * 0.8 * A : 0);
+      out.root.rot += fwd * 10 * e * A;
+      out.body.rot += fwd * 6 * e * A;
+      near.rot = lerp(near.rot, ns * 118, t);
+      far.rot = lerp(far.rot, ns * 96, t);
+      out.legL.rot -= fwd * 12 * e * A;
+      out.legR.rot -= fwd * 8 * e * A;
+      out.clip.x += worldFwd * 3.5 * e * A;
+      out.clip.rot += sin(ctx.time * 52) * 4.5 * e * A;
+      out.clipGlow = 0.55 * e * A;
+      out.windX += ribbonSide * 300 * e * W;
+      break;
+    case 'hop': // 小跳翻页摇摆（盖章/书签定位）：小跳起、左右翻页式摇摆
+      if (phase === 'cast') {
+        const hop = sin(p * PI);
+        out.root.y -= 27 * hop * A;
+        out.shadow.scaleX -= 0.22 * hop;
+        out.shadow.opacity = Math.max(0.05, out.shadow.opacity - 0.07 * hop);
+        out.body.rot += sin(p * PI * 2) * 9 * A;
+        out.root.rot += sin(p * PI * 2 + 0.6) * 5 * A;
+        out.armL.rot += sin(p * PI * 2) * 48 * A;
+        out.armR.rot -= sin(p * PI * 2) * 48 * A;
+        out.legL.y -= 10 * hop * A;
+        out.legR.y -= 12 * hop * A;
+        out.windY = -520 * hop * W;
+        out.windX += ribbonSide * 220 * sin(p * PI * 2) * W;
+      } else if (phase === 'enter') {
+        out.root.y += 6 * e * A;
+        out.root.scaleY -= 0.05 * e * A;
+        out.armL.rot -= 34 * e * A;
+        out.armR.rot += 34 * e * A;
+      } else {
+        out.root.y += 3 * e * A;
+        out.root.scaleY -= 0.04 * e * A;
+      }
+      break;
+    case 'tap': // 通用·轻敲：近臂两下轻敲、身体小点头
+      if (phase === 'cast') {
+        const tap = sin(p * PI * 4);
+        out.body.rot += tap * 4 * A;
+        out.face.y += tap * 1.5 * A;
+        near.rot += ns * (35 + 30 * tap) * A;
+        out.root.y += Math.abs(sin(p * PI * 2)) * 2.5 * A;
+      } else {
+        near.rot += ns * 40 * e * A;
+      }
+      break;
+    case 'orbit': // 双臂画圈（放大镜）：双臂画圈、回形针微光
+      if (phase === 'cast') {
+        const o = p * PI * 2;
+        out.armL.rot += sin(o) * 65 * A;
+        out.armR.rot += sin(o + PI) * 65 * A;
+        out.root.x += Math.cos(o) * 5 * A;
+        out.root.y -= (0.5 + 0.5 * sin(o)) * 6 * A;
+        out.body.rot += Math.cos(o) * 6 * A;
+        out.clipGlow = 0.6 * A * (0.6 + 0.4 * sin(o));
+        out.windX = ribbonSide * 450 * W * sin(o);
+        out.windY = -350 * W;
+      } else {
+        out.armL.rot += 45 * e * A;
+        out.armR.rot -= 45 * e * A;
+        out.clipGlow = 0.5 * e * A;
+      }
+      break;
+    case 'breeze': // 迎风前倾：迎风前倾、双臂后拖、丝带扬起
+      out.root.rot += fwd * 7 * e * A;
+      out.root.x += worldFwd * 6 * e * A;
+      out.armL.rot -= 38 * e * A;
+      out.armR.rot += 38 * e * A;
+      out.windX = lerp(out.windX, ribbonSide * 780 * W, e);
+      out.windY = lerp(out.windY, -160 * W, e);
+      if (phase === 'cast') {
+        out.body.rot += sin(p * PI * 2) * 4 * A;
+        out.root.y -= sin(p * PI) * 4 * A;
+      }
+      break;
+    default:
+      break;
+  }
+}
+
 export const BUILTIN_POSES = {
   // 0: 站 / 走 / 跑（1D 速度连续混合；走路为真侧面 turn≈0.92~1.0）
   stand(ctx, out) {
@@ -62,11 +252,11 @@ export const BUILTIN_POSES = {
 
     const armSwing = lerp(24, 38, runWeight) * moveWeight;
     if (forwardSign < 0) {
-      out.armL.rot = lerp(2 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
-      out.armR.rot = lerp(-2 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
+      out.armL.rot = lerp(-16 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
+      out.armR.rot = lerp(16 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
     } else {
-      out.armR.rot = lerp(-2 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
-      out.armL.rot = lerp(2 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
+      out.armR.rot = lerp(16 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
+      out.armL.rot = lerp(-16 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
     }
 
     out.windX = ribbonSide * lerp(0, lerp(380, 760, runWeight), moveWeight);
@@ -157,8 +347,8 @@ export const BUILTIN_POSES = {
     out.armR.y = lerp(0, -4, roll);
 
     out.windX = lerp(0, 160, roll);
-    out.windY = lerp(0, 640, roll);
-    out.chainRestScale = lerp(1, 0.02, roll);
+    out.windY = lerp(0, 300, roll);
+    out.chainRestScale = lerp(1, 0.3, roll);
     out.gravityScale = lerp(1, 1.35, roll);
     if (p >= 1) out.nextPose = 'sleep';
   },
@@ -202,8 +392,8 @@ export const BUILTIN_POSES = {
     out.armR.y = -4;
 
     out.windX = 160;
-    out.windY = 640;
-    out.chainRestScale = 0.02;
+    out.windY = 300;
+    out.chainRestScale = 0.3;
     out.gravityScale = 1.35;
   },
 
@@ -1303,6 +1493,126 @@ export const BUILTIN_POSES = {
     out.windX = ribbonSide * 20;
     out.windY = -6;
   },
+  // 22a: 施法蓄力（动作解读：聚力——身体微后仰、双臂回收、丝带被气流扬起，约 0.5s）
+  cast_enter(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.5, 0, 1);
+    const c = 1 - Math.pow(1 - p, 2);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+    const worldFwd = ctx.facing < 0 ? -1 : 1;
+    const tremble = Math.sin(p * Math.PI * 6) * c * (1 - p) * 1.6;
+
+    out.turn = lerp(0, 0.34, c);
+    out.showFarArm = true;
+    out.root.x = -worldFwd * 7 * c;
+    out.root.y = 5 * c;
+    out.root.rot = -fwd * 7 * c + tremble;
+    out.root.scaleX = 1 + 0.03 * c;
+    out.root.scaleY = 1 - 0.045 * c;
+    out.shadow.scaleX = 1 + 0.12 * c;
+    out.body.rot = -fwd * 4 * c;
+    out.face.y = -2 * c;
+    out.legL.rot = -fwd * 14 * c;
+    out.legR.rot = -fwd * 9 * c;
+    out.legL.y = -4 * c;
+    out.legR.y = -3 * c;
+    out.armLInFront = true;
+    out.armRInFront = true;
+    out.armL.rot = lerp(0, -58, c);
+    out.armL.x = -5 * c;
+    out.armL.y = 3 * c;
+    out.armR.rot = lerp(0, 58, c);
+    out.armR.x = 5 * c;
+    out.armR.y = 3 * c;
+    out.windX = ribbonSide * 160 * c;
+    out.windY = -520 * c;
+    out.gazeOverrideX = worldFwd * 84;
+    out.gazeOverrideY = -6;
+    out.gazeReason = 'pose';
+    applyCastVariant('enter', p, ctx, out);
+    if (p >= 1) out.nextPose = 'cast';
+  },
+
+  // 22b: 施法释放（动作解读：放出——前倾推出、双臂向前送出；带 holdMs 时
+  // 停留在释放姿态陪互动主体播完，变体动作以约 1.1s 周期轻轻循环）
+  cast(ctx, out) {
+    const holdSec = clamp(((ctx.castPose && ctx.castPose.holdMs) || 0) / 1000, 0, 6);
+    const dur = Math.max(0.55, holdSec);
+    const p = clamp(ctx.poseTime / 0.55, 0, 1);
+    const variantP = holdSec > 0.55 ? (ctx.poseTime % 1.15) / 1.15 : p;
+    const push = Math.sin(clamp(p / 0.42, 0, 1) * Math.PI * 0.5);
+    const hold = 1 - clamp((p - 0.55) / 0.45, 0, 1) * 0.35;
+    const k = push * hold;
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+    const worldFwd = ctx.facing < 0 ? -1 : 1;
+
+    out.turn = lerp(0.34, 0.5, k);
+    out.showFarArm = true;
+    out.root.x = lerp(-worldFwd * 7, worldFwd * 12, k);
+    out.root.y = lerp(5, -3, k);
+    out.root.rot = fwd * lerp(-7, 11, k);
+    out.root.scaleX = 1 - 0.025 * k;
+    out.root.scaleY = 1 + 0.04 * k;
+    out.shadow.scaleX = 1.12 - 0.14 * k;
+    out.body.rot = fwd * lerp(-4, 6, k);
+    out.face.x = fwd * 2.5 * k;
+    out.legL.rot = fwd * 16 * k;
+    out.legR.rot = fwd * 8 * k;
+    out.armLInFront = true;
+    out.armRInFront = true;
+    if (ribbonSide >= 0) {
+      out.armL.rot = lerp(-58, 96, k);
+      out.armL.x = lerp(-5, -9, k);
+      out.armL.y = lerp(3, -6, k);
+      out.armR.rot = lerp(58, 74, k);
+      out.armR.x = lerp(5, -4, k);
+      out.armR.y = lerp(3, -3, k);
+    } else {
+      out.armR.rot = lerp(58, -96, k);
+      out.armR.x = lerp(5, 9, k);
+      out.armR.y = lerp(3, -6, k);
+      out.armL.rot = lerp(-58, -74, k);
+      out.armL.x = lerp(-5, 4, k);
+      out.armL.y = lerp(3, -3, k);
+    }
+    out.windX = ribbonSide * lerp(160, 620, k);
+    out.windY = lerp(-520, -140, k);
+    out.gazeOverrideX = worldFwd * 90;
+    out.gazeOverrideY = 2;
+    out.gazeReason = 'pose';
+    applyCastVariant('cast', variantP, ctx, out);
+    if (ctx.poseTime >= dur) out.nextPose = 'cast_exit';
+  },
+
+  // 22c: 施法收势（动作解读：收势——缓缓收回双臂、丝带落回，回到站立）
+  cast_exit(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.5, 0, 1);
+    const ease = 1 - Math.pow(1 - p, 2);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+    const worldFwd = ctx.facing < 0 ? -1 : 1;
+    const settle = Math.sin(p * Math.PI) * 2.2;
+
+    out.turn = lerp(0.5, 0, ease);
+    out.root.x = lerp(worldFwd * 12, 0, ease);
+    out.root.y = lerp(-3, 0, ease) + settle * 0.4;
+    out.root.rot = fwd * lerp(11, 0, ease);
+    out.root.scaleX = lerp(0.975, 1, ease);
+    out.root.scaleY = lerp(1.04, 1, ease);
+    out.body.rot = fwd * lerp(6, 0, ease);
+    out.armLInFront = p < 0.7;
+    out.armRInFront = p < 0.7;
+    out.armL.rot = lerp(ribbonSide >= 0 ? 96 : -74, 0, ease);
+    out.armR.rot = lerp(ribbonSide >= 0 ? 74 : -96, 0, ease);
+    out.legL.rot = fwd * lerp(16, 0, ease);
+    out.legR.rot = fwd * lerp(8, 0, ease);
+    out.windX = ribbonSide * lerp(620, 60, ease);
+    out.windY = lerp(-140, -20, ease);
+    applyCastVariant('exit', p, ctx, out);
+    if (p >= 1) out.nextPose = 'stand';
+  },
+
 };
 
 export const BUILTIN_INTERACTS = {

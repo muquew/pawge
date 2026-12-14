@@ -21,6 +21,7 @@
 
 - **Page perception.** Senses headings, buttons, cards, and images, walks and climbs on them, explores the whole page without looping between two spots, and returns to view when its platform scrolls away.
 - **Privacy, without disturbance.** Turns away at password and payment fields, steps aside for forms, and fades behind modals.
+- **Skills.** Occasionally it does something to the page itself: highlights a line, folds a card's corner, stamps it read, plucks a glyph out of a heading and puts it back, magnifies text with its paperclip, or ties its ribbon to an element as a bookmark. Every mark rests a few seconds, then the page is restored exactly. Fully configurable (`skills`, `speech`, `skillFrequency`, `skillEffects`), gentle by default.
 - **Behaviour and expression.** Thirty-plus poses, eleven expressions, a day–night rhythm, and memory of where it has been; click it and it turns to greet you, scroll fast and it startles.
 - **Offline, zero dependencies.** No accounts, no cloud services, no telemetry.
 
@@ -50,7 +51,7 @@ A pet is one pure-data `*.petpack.json` file (parts, rig, expressions); the engi
 ## Roadmap
 
 - Creative Workshop for sharing pet packs
-- Skills and optional AI brain plug-ins ([spec](./docs/BRAIN_PLUGIN_SPEC.md))
+- Optional AI brain plug-ins ([spec](./docs/BRAIN_PLUGIN_SPEC.md))
 - Browser extension
 
 ## Contributing

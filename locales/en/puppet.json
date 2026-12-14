@@ -34,6 +34,9 @@
   "pose.climb_hold": "Climb Pause",
   "pose.climb_crest": "Crest Ledge",
   "pose.cover_eyes": "Cover Eyes",
+  "pose.cast_enter": "Cast Wind-Up",
+  "pose.cast": "Cast",
+  "pose.cast_exit": "Cast Recover",
 
   "log.loadPet": "Loaded pet pack: {name}",
   "log.setPose": "Pose -> {name} ({label})",

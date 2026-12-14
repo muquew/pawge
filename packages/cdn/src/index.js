@@ -261,6 +261,11 @@ export function mount(options = {}) {
   }
 
   const autonomy = options.autonomy !== false;
+  const skills = options.skills !== false;
+  const speech = options.speech !== false;
+  const skillFrequency = ['low', 'normal', 'high'].includes(options.skillFrequency) ? options.skillFrequency : 'normal';
+  const skillEffects = ['real', 'visual', 'off'].includes(options.skillEffects) ? options.skillEffects : 'real';
+  const onSkill = typeof options.onSkill === 'function' ? options.onSkill : null;
   const spawn = options.spawn ?? 'bottom-right';
   const customContainer = options.container || null;
   const size = typeof options.size === 'number' ? options.size : null;
@@ -286,6 +291,11 @@ export function mount(options = {}) {
       autonomous: autonomy,
       spawn,
       onStateChange,
+      skills,
+      speech,
+      skillFrequency,
+      skillEffects,
+      onSkill,
     });
     return handle;
   };
@@ -309,6 +319,9 @@ export function mount(options = {}) {
     },
     getState() {
       return currentWorld ? currentWorld.walker.getSnapshot() : null;
+    },
+    castSkill(id = null, target = null) {
+      return currentWorld ? currentWorld.castSkill(id, target) : false;
     },
     destroy() {
       if (isDestroyed) return;
@@ -380,8 +393,16 @@ function mountFromScriptTag(scriptEl) {
   const sizeAttr = scriptEl.getAttribute('data-pawge-size') || scriptEl.getAttribute('data-size');
   const size = sizeAttr && !Number.isNaN(Number(sizeAttr)) ? Number(sizeAttr) : undefined;
   const _scriptBase = getRuntimeBaseUrl(scriptEl);
+  const boolAttr = (name) => {
+    const v = scriptEl.getAttribute(name);
+    return v === null ? undefined : !(v === 'false' || v === '0');
+  };
+  const skills = boolAttr('data-pawge-skills');
+  const speech = boolAttr('data-pawge-speech');
+  const skillFrequency = scriptEl.getAttribute('data-pawge-skill-frequency') || undefined;
+  const skillEffects = scriptEl.getAttribute('data-pawge-skill-effects') || undefined;
 
-  const handle = mount({ pet: petSpec.trim(), autonomy, spawn, size, _scriptBase });
+  const handle = mount({ pet: petSpec.trim(), autonomy, spawn, size, skills, speech, skillFrequency, skillEffects, _scriptBase });
   handle.ready.catch((err) => {
     console.error(err && err.message ? err.message : err);
   });

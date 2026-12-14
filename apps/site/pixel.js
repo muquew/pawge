@@ -72,6 +72,22 @@
   // tapered hip, casque/snout planes and a big open spiral tail.
   const GW = 88, GH = 56, SCALE = 2;
   const W = GW * SCALE, H = GH * SCALE; // 176 x 112 px pet
+  /* ---------- gait: distance-driven, feet plant ----------
+   * One gait cycle covers STRIDE world px; phase advances only from
+   * actual body travel, so a planted foot's world position is constant
+   * (no skating). Duty factor 0.62: deliberate chameleon walk, three
+   * feet down most of the time. Swing foot lifts, holds, places ahead;
+   * stance foot travels backward relative to the body at ground speed. */
+  const STRIDE = 46, DUTY = 0.62;
+  const REACH = STRIDE * DUTY / 2 / SCALE; // foot travel ±, grid units
+  function gaitStep(u) {
+    u = ((u % 1) + 1) % 1;
+    if (u < DUTY) return { rel: REACH * (1 - 2 * u / DUTY), lift: 0, planted: true };
+    const v = (u - DUTY) / (1 - DUTY);
+    const e = v * v * (3 - 2 * v);                       // ease out, hold, place
+    const lift = Math.pow(Math.sin(Math.PI * Math.min(1, v * 1.06)), 0.72) * 4.6;
+    return { rel: -REACH + 2 * REACH * e, lift, planted: false };
+  }
   const sprite = document.createElement('canvas'); sprite.width = GW; sprite.height = GH;
   const sg = sprite.getContext('2d');
   const hash2 = (x, y) => { let n = (x * 73856093) ^ (y * 19349663); n = (n ^ (n >> 13)) * 1274126177; return ((n ^ (n >> 16)) >>> 0) % 100; };
@@ -103,7 +119,7 @@
     /* ----- spiral tail: long tapered base sweeping into a big open coil ----- */
     if (!pose.tailHide) {
       const curl = pose.tailCurl == null ? 0.75 : pose.tailCurl;
-      const sway = Math.sin(pose.t / 760) * 1.2;
+      const sway = Math.sin(pose.t / 760) * 1.2 + (pose.tailSway || 0);
       const tailPts = [];
       for (let i = 0; i <= 12; i++) {
         const k = i / 12;
@@ -128,20 +144,36 @@
       });
     }
 
-    /* ----- legs UNDER the body: thigh tucked, shin near-vertical, grip feet ----- */
-    const gait = pose.gait || 0;
-    const foot = (hipX, hipY, phase, far, front) => {
-      const idleStep = (!pose.walking && !pose.dangle && !pose.sit && !pose.hang)
-        ? Math.pow(Math.max(0, Math.sin(pose.t / 1050 + phase * 2.3 + (far ? 1.7 : 0))), 10) : 0;
-      const lift = pose.walking ? Math.max(0, Math.sin(gait + phase)) * 4.4 : idleStep * 2.6;
-      const swing = pose.walking ? Math.cos(gait + phase) * 3.8 : idleStep * 1.8;
-      const hangSway = pose.hang ? Math.sin(pose.t / 340 + phase) * 3.2 : 0;
-      const fx = hipX + swing + hangSway + (pose.climb ? (far ? -2.4 : 2.4) : 0) + (pose.sit ? 2.5 : 0);
-      const fy = 52.4 - lift + (pose.dangle || pose.hang ? 2.6 + Math.sin(pose.t / 300 + phase) * 1.9 : 0) - (pose.sit ? 1.2 : 0);
-      // knee bows outward (front knee forward, hind knee back) — legs read as legs
-      const kx = hipX + (front ? 6.4 : -6.6) + swing * 0.4 + hangSway * 0.5;
-      const ky = hipY + 7.6 - lift * 0.5 + (pose.sit ? 1.8 : 0);
+    /* ----- legs UNDER the body: distance-driven gait, feet plant -----
+     * Diagonal pairs (near-front + far-hind, far-front + near-hind) with
+     * a small lateral-sequence offset so paired feet never lift together.
+     * gaitBlend ramps foot targets in/out so starts and stops settle
+     * instead of snapping between idle and stride poses. */
+    const gait = pose.gait || 0;             // cycles, advanced by travel
+    const blend = pose.gaitBlend == null ? (pose.walking ? 1 : 0) : pose.gaitBlend;
+    const foot = (hipX, hipY, phaseOff, far, front) => {
+      const step = gaitStep(gait + phaseOff);
+      const idleStep = (!pose.dangle && !pose.sit && !pose.hang)
+        ? Math.pow(Math.max(0, Math.sin(pose.t / 1050 + phaseOff * 6.1 + (far ? 1.7 : 0))), 10) : 0;
+      const hangSway = pose.hang ? Math.sin(pose.t / 340 + phaseOff * 6.28) * 3.2 : 0;
+      // climb: same cycle, travel axis runs up the wall; lift pulls the
+      // foot off the wall surface, planted feet grip (no slide)
+      const rel = step.rel * (pose.climb ? 0.92 : 1);
+      const lift = step.lift * (pose.climb ? 0.8 : 1);
+      const gaitFx = hipX + rel + (far ? -1.6 : 0.8);
+      const gaitFy = (far ? 51.1 : 52.4) - lift;
+      const idleFx = hipX + idleStep * 1.8 + hangSway + (pose.climb ? (far ? -2.4 : 2.4) : 0) + (pose.sit ? 2.5 : 0);
+      const idleFy = 52.4 - idleStep * 2.6
+        + (pose.dangle || pose.hang ? 2.6 + Math.sin(pose.t / 300 + phaseOff * 6.28) * 1.9 : 0)
+        - (pose.sit ? 1.2 : 0);
+      const fx = idleFx + (gaitFx - idleFx) * blend;
+      const fy = idleFy + (gaitFy - idleFy) * blend;
       const hy = hipY + by + (pose.sit ? 2.4 : 0);
+      // knee bows outward (front knee forward, hind knee back); it rises
+      // and folds as the foot lifts, straightens over a planted foot
+      const bow = (3.0 + lift * blend * 0.85) * (front ? 1 : -1);
+      const kx = (hipX + fx) / 2 + bow;
+      const ky = hy + (fy - hy) * 0.46 - lift * blend * 0.42;
       const ti = far ? 4 : 2, tiD = far ? 5 : 4;
       seg(hipX, hy + 1, kx, ky + 1, 8.2, P.outline); seg(kx, ky + 1, fx, fy - 0.4, 5.6, P.outline);
       seg(hipX, hy, kx, ky, 6.2, toneAt(hipX, ti)); disc(hipX, hy + 0.6, 3.2, toneAt(hipX, ti));
@@ -155,15 +187,20 @@
       seg(kx, ky, fx, fy - 1.2, 4.6, toneAt(kx, ti)); disc(kx, ky, 2.5, toneAt(kx, ti));
       seg(kx - 0.9, ky, fx - 0.9, fy - 1.6, 1.7, toneAt(kx, ti - 1));
       if (!far) px(kx - 2.2, ky - 2.6, 3.8, 1.5, toneAt(kx, 0));
-      // zygodactyl opposing toe groups + claw tips
+      // zygodactyl opposing toe groups + claw tips; toes splay flat when
+      // planted, curl under while the foot swings through the air
       const cd = toneAt(fx, tiD);
-      px(fx - 4.6, fy, 4.2, 2.4, cd); px(fx + 0.9, fy, 4.4, 2.4, cd);
-      px(fx - 5.4, fy + 1.8, 2.4, 1.9, cd); px(fx + 4.2, fy + 1.8, 2.4, 1.9, cd);
-      px(fx - 6.1, fy + 3.2, 1.5, 1.5, P.outline); px(fx + 5.7, fy + 3.2, 1.5, 1.5, P.outline);
-      px(fx - 4.2, fy, 3.6, 1.1, toneAt(fx, ti - 1)); px(fx + 1.3, fy, 3.8, 1.1, toneAt(fx, ti - 1));
+      const curl = step.planted ? 0 : Math.min(1, lift / 3.2) * blend;
+      const toeY = fy + curl * 1.1, toeIn = curl * 1.5;
+      px(fx - 4.6 + toeIn, toeY, 4.2 - toeIn, 2.4, cd); px(fx + 0.9, toeY, 4.4 - toeIn, 2.4, cd);
+      px(fx - 5.4 + toeIn, toeY + 1.8 - curl, 2.4, 1.9, cd); px(fx + 4.2 - toeIn, toeY + 1.8 - curl, 2.4, 1.9, cd);
+      px(fx - 6.1 + toeIn * 1.4, toeY + 3.2 - curl * 1.6, 1.5, 1.5, P.outline);
+      px(fx + 5.7 - toeIn * 1.4, toeY + 3.2 - curl * 1.6, 1.5, 1.5, P.outline);
+      px(fx - 4.2 + toeIn, toeY, 3.6 - toeIn, 1.1, toneAt(fx, ti - 1));
+      px(fx + 1.3, toeY, 3.8 - toeIn, 1.1, toneAt(fx, ti - 1));
     };
-    foot(56.5, 37.5, Math.PI, true, true);   // far front
-    foot(31.5, 36.5, 0, true, false);        // far hind
+    foot(56.5, 37.5, 0.50, true, true);    // far front  (diagonal B)
+    foot(31.5, 36.5, 0.10, true, false);   // far hind   (diagonal A, offset)
 
     /* ----- body + head: arched back, sagging belly, tapered hip,
            casque peak / eye turret / snout wedge as distinct planes ----- */
@@ -329,8 +366,8 @@
       px(hx - 3.4, hy2 - 1.6, 3.4, 2.6, toneAt(hx, 4));   // gripping toes on the stem
       px(hx + 0.6, hy2 - 1.6, 3.4, 2.6, toneAt(hx, 4));
       px(hx - 1, hy2 - 3, 2.2, 1.8, toneAt(hx, 3));
-    } else foot(59.5, 38.5, 0, false, true);
-    foot(34.5, 37.5, Math.PI, false, false);
+    } else foot(59.5, 38.5, 0, false, true);      // near front (diagonal A)
+    foot(34.5, 37.5, 0.60, false, false);  // near hind  (diagonal B, offset)
   }
 
   /* ---------- canvas & matter ---------- */
@@ -420,7 +457,8 @@
   const pet = {
     x: innerWidth - 190, y: 320, vx: 0, vy: 0, dir: -1, state: 'idle', plat: null,
     targetX: 0, t: 0, nextThink: 0, castAt: performance.now() + 11000,
-    gait: 0, fromX: 0, fromY: 0, toX: 0, toY: 0, dur: 0, climbPlat: null,
+    gait: 0, gaitBlend: 0, walkV: 0, turnT: 0, turnTo: null,
+    fromX: 0, fromY: 0, toX: 0, toY: 0, dur: 0, climbPlat: null,
     mood: 'normal', moodUntil: 0, idleSince: performance.now(),
     eyeA: { x: 0.4, y: 0 }, eyeB: { x: -0.5, y: -0.2 },
     eyeBT: 0, lidA: 0, lidB: 0, blinkAt: performance.now() + 2200,
@@ -604,9 +642,17 @@
     else pet.nextThink = performance.now() + 2600 + Math.random() * 3600;
   }
   function walkLeg(tx, after) {
+    const wantDir = tx >= pet.x ? 1 : -1;
+    if (Math.abs(tx - pet.x) >= 7 && wantDir !== pet.dir && pet.state !== 'turn') {
+      // turn around on the spot first (feet shuffle, body swings) —
+      // never an instant mirror flip
+      pet.state = 'turn'; pet.t = 0; pet.turnT = 0;
+      pet.turnTo = { tx, after: after || null, dir: wantDir };
+      return;
+    }
     pet.state = 'walk'; pet.t = 0;
     pet.targetX = tx; pet.legAfter = after || null;
-    pet.dir = tx >= pet.x ? 1 : -1;
+    pet.dir = wantDir;
     if (Math.abs(tx - pet.x) < 7) finishWalkLeg();
   }
   function finishWalkLeg() {
@@ -850,15 +896,30 @@
         setMood('sleepy', 6000); pet.sleepAt = now + 60000; say('z z', 2200);
       }
       pet.t += dt;
-      if (pet.state === 'walk' && !startled) {
-        pet.gait += 0.17 * dt;                        // rocking chameleon gait
-        const sp = 2.05 + Math.max(0, Math.sin(pet.gait * 2)) * 0.85;
-        pet.x += pet.dir * sp * dt; pet.vx = pet.dir * sp;
-        if (pet.plat) { pet.y = pet.plat.y; pet.groundY = pet.plat.y; }
-        if ((pet.dir > 0 && pet.x >= pet.targetX) || (pet.dir < 0 && pet.x <= pet.targetX)) {
-          pet.x = pet.targetX;
-          finishWalkLeg();
+      /* gait blend: feet ease between idle stance and stride targets */
+      const gaitTarget = (pet.state === 'walk' || pet.state === 'climb' || pet.state === 'turn') && !startled ? 1 : 0;
+      pet.gaitBlend += Math.max(-dt / 10, Math.min(dt / 10, gaitTarget - pet.gaitBlend));
+      if (pet.state === 'turn' && !startled) {
+        pet.turnT += dt;
+        pet.gait += dt * 0.028;                       // shuffling steps in place
+        if (pet.turnT >= 7 && pet.turnTo) pet.dir = pet.turnTo.dir;  // flip mid-turn, body edge-on
+        if (pet.turnT >= 15 && pet.turnTo) {
+          const { tx, after } = pet.turnTo; pet.turnTo = null;
+          walkLeg(tx, after);
         }
+      } else if (pet.state === 'walk' && !startled) {
+        /* deliberate pace with soft start/stop; phase advances from the
+         * distance actually travelled, so planted feet never skate */
+        const remain = pet.targetX - pet.x;
+        const cruise = 1.85;
+        const want = Math.min(cruise, Math.max(0.55, Math.abs(remain) / 26));
+        pet.walkV += Math.max(-0.09 * dt, Math.min(0.07 * dt, want - pet.walkV));
+        let dx = pet.dir * pet.walkV * dt;
+        if (Math.abs(dx) >= Math.abs(remain)) dx = remain;   // arrive, no snap
+        pet.x += dx; pet.vx = dx / Math.max(dt, 0.01);
+        pet.gait += Math.abs(dx) / STRIDE;
+        if (pet.plat) { pet.y = pet.plat.y; pet.groundY = pet.plat.y; }
+        if (dx === remain) { pet.walkV = Math.min(pet.walkV, 0.6); finishWalkLeg(); }
       } else if (pet.state === 'crouch') {
         if (pet.t > 13) startJump();
       } else if (pet.state === 'jump') {
@@ -910,9 +971,12 @@
         pet.dir = pet.vx >= 0 ? 1 : -1;
       } else if (pet.state === 'climb') {
         const kk = Math.min(1, pet.t / pet.dur);
-        pet.gait += 0.15 * dt;                        // deliberate grip-by-grip climb
-        pet.x = pet.toX;
-        pet.y = pet.fromY + (pet.toY - pet.fromY) * kk + Math.sin(pet.gait * 2) * 1.1;
+        const prevClimbY = pet.y;
+        pet.y = pet.fromY + (pet.toY - pet.fromY) * kk;
+        /* grip-by-grip: phase from vertical travel, planted feet hold
+         * their spot on the wall; body sways off the wall, not along it */
+        pet.gait += Math.abs(pet.y - prevClimbY) / (STRIDE * 0.92);
+        pet.x = pet.toX + Math.sin(pet.gait * Math.PI * 2) * 1.3;
         if (kk >= 1) {
           const dest = freshPlat(pet.climbPlat) || pet.climbPlat;
           pet.plat = dest; pet.y = dest.y; pet.groundY = dest.y;
@@ -1062,7 +1126,8 @@
     /* ----- sprite ----- */
     const flashK = flashing ? pet.flashStrength * (0.55 + 0.45 * Math.sin(now / 130)) : 0;
     const P = palette(pet.color, flashK);
-    const walking = pet.state === 'walk' && !startled;
+    const walking = (pet.state === 'walk' || pet.state === 'turn') && !startled;
+    const gaitAng = pet.gait * Math.PI * 2;
     const climbing = pet.state === 'climb';
     const camoing = casting && casting.phase === 'camo';
     const shading = casting && casting.phase === 'shade';
@@ -1091,18 +1156,19 @@
       armUp: shading,
       hang: hanging && casting.phase === 'hang',
       tailHide: !!hanging,
-      t: now, gait: pet.gait, walking: walking || climbing,
+      t: now, gait: pet.gait, gaitBlend: pet.gaitBlend, walking: walking || climbing,
+      tailSway: walking || climbing ? Math.sin(gaitAng + Math.PI) * 1.7 : 0,
       bob: reduced ? 0 : pet.state === 'idle' ? Math.sin(now / 520) * 0.55
-        : walking ? Math.abs(Math.sin(pet.gait)) * -0.9
+        : walking ? Math.abs(Math.cos(gaitAng)) * -0.8
         : pet.state === 'crouch' ? 1.9
         : casting && casting.phase === 'reach' ? 2.2 : 0,
-      rock: walking ? Math.sin(pet.gait) * 1.0
+      rock: walking ? Math.sin(gaitAng) * 1.0
         : searching ? Math.sin(casting.t / 13) * 0.55
         : pet.state === 'idle' ? Math.sin(now / 1500) * 0.35 : 0,
       tailCurl: pet.mood === 'sleepy' ? 1 : pet.state === 'jump' ? 0.22
         : pet.state === 'drag' || pet.state === 'fall' ? 0.92
         : climbing ? 0.88 + Math.sin(now / 800) * 0.08
-        : walking ? 0.62 + Math.sin(pet.gait * 0.5) * 0.14
+        : walking ? 0.62 + Math.sin(gaitAng * 0.5) * 0.14
         : pet.state === 'cast' ? 0.85
         : 0.72 + Math.sin(now / 1350) * 0.17,
       eyeA, eyeB, lidA: pet.lidA, lidB: pet.lidB,
@@ -1123,10 +1189,12 @@
     ctx.save();
     ctx.translate(Math.round(sx), Math.round(sy));
     if (climbing) ctx.rotate(pet.dir * -1.18);        // body up the wall
-    else if (walking && !reduced) ctx.rotate(Math.sin(pet.gait) * 0.035);
+    else if (walking && !reduced) ctx.rotate(Math.sin(gaitAng) * 0.03);
     else if (pet.state === 'jump') ctx.rotate(pet.dir * -0.10);
     else if (hanging && casting.phase === 'hang') ctx.rotate(Math.max(-0.55, Math.min(0.55, pet.vx * 0.05)) + pet.dir * 0.12);
-    ctx.scale(pet.dir, 1);
+    const turnSquash = pet.state === 'turn'
+      ? Math.max(0.16, Math.abs(Math.cos(Math.min(1, pet.turnT / 15) * Math.PI))) : 1;
+    ctx.scale(pet.dir * turnSquash, 1);
     ctx.imageSmoothingEnabled = false;
     if (shedding && casting.shedCanvas) {
       // ghost skin lifts off backwards, crumples and dissolves
@@ -1270,6 +1338,6 @@
   }
   requestAnimationFrame(frame);
 
-  window.__pixelPet = { pet, castSkill, platforms, SKILLS, adoptColor, sampleElementColor, setMood, planLeg, think };
+  window.__pixelPet = { pet, castSkill, platforms, SKILLS, adoptColor, sampleElementColor, setMood, planLeg, think, gaitStep, STRIDE, DUTY, walkLeg, startClimb };
 })();
 

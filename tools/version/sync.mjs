@@ -21,6 +21,7 @@ const PACKAGE_JSON_TARGETS = [
   'packages/adapters/wordpress/package.json',
   'packages/i18n/package.json',
   'packages/puppet/package.json',
+  'packages/rig/package.json',
   'packages/core/package.json',
   'packages/cdn/package.json',
 ];

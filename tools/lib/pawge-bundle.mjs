@@ -13,6 +13,16 @@ export const PUPPET_FILES = [
   'packages/puppet/src/index.js',
 ];
 
+export const RIG_FILES = [
+  'packages/rig/src/math.js',
+  'packages/rig/src/skeleton.js',
+  'packages/rig/src/animation.js',
+  'packages/rig/src/constraints.js',
+  'packages/rig/src/skin.js',
+  'packages/rig/src/renderer-svg.js',
+  'packages/rig/src/pet.js',
+];
+
 export const CORE_FILES = [
   'packages/core/src/perception.js',
   'packages/core/src/walker.js',

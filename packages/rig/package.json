@@ -1,0 +1,8 @@
+{
+  "name": "@pawge/rig",
+  "version": "0.1.7",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Pawge rig — a generic 2D skeletal runtime: pack-defined bones, slots and art, keyframed animation tracks, IK, rotation-only physics chains and skinned vector paths, rendered to SVG. Knows no particular pet."
+}

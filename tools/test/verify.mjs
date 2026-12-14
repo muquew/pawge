@@ -84,3 +84,95 @@ for (let i = 0; i < 115; i++) pet.step(1 / 60);
 assert.equal(pet.getState().pose, 'stand', '跳跃落地缓冲后应自动回到站立');
 
 console.log('✓ 全部交付级回归断言通过 (Schema / 首帧渲染 / 全动作无NaN / 睡眠三段 / 跳跃落地 / 视线仲裁 / 丝带防穿地)');
+
+// ===================================================================
+// 4. 通用 2D 骨骼内核（formatVersion 2）：契约、序列、IK、物理、镜像
+// ===================================================================
+const rig = require(path.join(rootDir, 'dist', 'pawge-rig.min.js'));
+const blobPath = path.join(rootDir, 'apps', 'lab', 'fixtures', 'test-blob.petpack.json');
+const blob = JSON.parse(fs.readFileSync(blobPath, 'utf8'));
+{
+  const res = validatePetPack(blob, path.dirname(blobPath));
+  assert.ok(res.valid, `测试团子 v2 校验未通过: ${res.errors.join('; ')}`);
+}
+const nullRenderer = { mount() {}, render() {}, destroy() {} };
+const rp = new rig.RigPet({}, blob, { renderer: nullRenderer });
+const finite = () => rp.sk.bones.every((b) => b.world.every(Number.isFinite));
+const boneAngle = (n) => { const b = rp.sk.findBone(n); return Math.atan2(b.world[1], b.world[0]) * 180 / Math.PI; };
+const run = (frames) => { for (let i = 0; i < frames; i++) rp.step(1 / 60); };
+
+// 全部契约动作（含本宠物没有、需回退的）与全部契约表情：无 NaN，回退结果是宠物真有的动作
+for (const a of Object.keys(rig.ACTION_FALLBACKS)) {
+  rp.setAction(a);
+  run(40);
+  assert.ok(finite(), `动作 ${a} 出现非有限值`);
+  assert.ok(rp.can(rp.getState().action), `动作 ${a} 回退到了宠物没有的动作 ${rp.getState().action}`);
+}
+for (const e of rig.CONTRACT_EXPRESSIONS) {
+  rp.setExpression(e).blink(2);
+  run(15);
+  assert.ok(finite(), `表情 ${e} 出现非有限值`);
+}
+
+// 进入/循环/退出与 then 衔接
+rp.setAction('stand', { immediate: true });
+run(10);
+rp.setAction('sleep');
+assert.equal(rp.getState().phase, 'enter', 'sleep 应先播放进入段');
+run(60);
+assert.equal(rp.getState().phase, 'loop', '进入段结束后应进入循环');
+assert.equal(rp.getState().eyesClosed, true, '睡眠由动作接管脸部，眼睛应视为闭合');
+rp.setAction('stand');
+assert.equal(rp.getState().phase, 'exit', '离开 sleep 应先播放退出段');
+run(50);
+assert.equal(rp.getState().action, 'stand', '退出段结束后应进入下一个动作');
+rp.setAction('jump');
+run(40);
+assert.equal(rp.getState().action, 'fall', 'jump 播完应经 then 自动转入 fall');
+
+// 走路：按速度切换循环片段与播放速率
+rp.setAction('stand').setSpeed(60);
+run(10);
+assert.equal(rp.getState().clip, 'walk', '速度超过阈值应播放 walk');
+rp.setSpeed(0);
+run(10);
+assert.equal(rp.getState().clip, 'idle', '速度归零应回到 idle');
+
+// IK：站立时脚尖落在目标上
+run(30);
+{
+  const shin = rp.sk.findBone('shinL');
+  const foot = rp.sk.findBone('footL');
+  const tipX = shin.world[0] * shin.length + shin.world[4];
+  const tipY = shin.world[1] * shin.length + shin.world[5];
+  const err = Math.hypot(tipX - foot.world[4], tipY - foot.world[5]);
+  assert.ok(err < 0.5, `IK 未到达目标 (误差 ${err.toFixed(2)})`);
+}
+
+// 物理：只旋转不拉伸；宠物被拎起时尾巴滞后下垂，停下后回弹到静止形状
+const tailLen = () => {
+  const bs = ['tail1', 'tail2', 'tail3', 'tail4'].map((n) => rp.sk.findBone(n));
+  return bs.map((b) => Math.hypot(b.world[0], b.world[1]) * b.length);
+};
+rp.setAction('drag').setGround(80);
+run(60);
+const len0 = tailLen();
+const rest = ['tail2', 'tail3', 'tail4'].map(boneAngle);
+rp.setVelocity(0, -500);
+run(18);
+const lifted = ['tail2', 'tail3', 'tail4'].map(boneAngle);
+assert.ok(lifted.some((a, i) => Math.abs(a - rest[i]) > 4), '拎起时尾巴应因惯性偏离静止形状');
+tailLen().forEach((l, i) => assert.ok(Math.abs(l - len0[i]) < 1e-6, '物理链不得改变骨骼长度'));
+rp.setVelocity(0, 0);
+run(240);
+const settled = ['tail2', 'tail3', 'tail4'].map(boneAngle);
+settled.forEach((a, i) => assert.ok(Math.abs(a - rest[i]) < 6, `停下后尾巴应回到静止形状 (${a.toFixed(1)} vs ${rest[i].toFixed(1)})`));
+
+// 镜像转身：物理点随镜像翻转，世界位置连续
+rp.setFacing(-1);
+run(1);
+assert.equal(rp.visual, -1, '无 turn 动画的宠物应立即镜像');
+run(30);
+assert.ok(finite(), '镜像后出现非有限值');
+
+console.log('✓ 2D 骨骼内核回归断言通过 (v2 校验 / 契约全动作与回退 / 进入-循环-退出 / then 衔接 / 速度切换 / IK / 物理不拉伸与回弹 / 镜像)');

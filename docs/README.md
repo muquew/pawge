@@ -13,7 +13,8 @@ Language and authority are marked per document; **Authoritative** files are the 
 
 | Document | Summary |
 |---|---|
-| [PET_PUPPET_SPEC.md](./PET_PUPPET_SPEC.md) / [PET_PUPPET_SPEC.zh-CN.md](./PET_PUPPET_SPEC.zh-CN.md) | 14-bone rig, 2.5D draw order, 3-layer state machine, `.petpack.json` schema, 35 built-in poses, minimal valid example. |
+| [PET_PACK_SPEC.md](./PET_PACK_SPEC.md) / [PET_PACK_SPEC.zh-CN.md](./PET_PACK_SPEC.zh-CN.md) | **v2 (replacing v1):** generic 2D skeletal runtime — pack-defined bones, slots, skinned paths, keyframe tracks, IK, physics chains, behaviour contract. |
+| [PET_PUPPET_SPEC.md](./PET_PUPPET_SPEC.md) / [PET_PUPPET_SPEC.zh-CN.md](./PET_PUPPET_SPEC.zh-CN.md) | v1 (being retired): 14-bone rig, 2.5D draw order, 3-layer state machine, `.petpack.json` schema, 35 built-in poses. |
 | [BRAIN_PLUGIN_SPEC.md](./BRAIN_PLUGIN_SPEC.md) / [BRAIN_PLUGIN_SPEC.zh-CN.md](./BRAIN_PLUGIN_SPEC.zh-CN.md) | Non-bypassable privacy/modal discipline boundary, `BrainDecisionContext`, `BrainDecisionIntent`, clock hooks. |
 
 ## Project Conventions, Brand & Tooling (Single Language)

@@ -1,0 +1,1451 @@
+{
+  "formatVersion": 2,
+  "id": "test-blob",
+  "name": {
+    "en": "Test Blob",
+    "zh-CN": "测试团子"
+  },
+  "description": "Kernel test fixture: no arms, IK legs, physics tail as one skinned path. Not a product pet.",
+  "canvas": {
+    "width": 220,
+    "height": 200,
+    "originX": 110,
+    "originY": 176
+  },
+  "facing": 1,
+  "palette": {
+    "body": "#BFE3D0",
+    "shade": "#94CBB0",
+    "ink": "#33403A",
+    "blush": "#F3A6A0",
+    "mouth": "#9C4A44"
+  },
+  "skeleton": {
+    "bones": [
+      {
+        "name": "root"
+      },
+      {
+        "name": "footL",
+        "parent": "root",
+        "x": -10,
+        "y": 0
+      },
+      {
+        "name": "footR",
+        "parent": "root",
+        "x": 10,
+        "y": 0
+      },
+      {
+        "name": "body",
+        "parent": "root",
+        "x": 0,
+        "y": -30
+      },
+      {
+        "name": "thighL",
+        "parent": "body",
+        "x": -10,
+        "y": 12,
+        "rotation": 90,
+        "length": 9
+      },
+      {
+        "name": "shinL",
+        "parent": "thighL",
+        "x": 9,
+        "length": 9
+      },
+      {
+        "name": "thighR",
+        "parent": "body",
+        "x": 10,
+        "y": 12,
+        "rotation": 90,
+        "length": 9
+      },
+      {
+        "name": "shinR",
+        "parent": "thighR",
+        "x": 9,
+        "length": 9
+      },
+      {
+        "name": "eyes",
+        "parent": "body",
+        "x": 4,
+        "y": -5
+      },
+      {
+        "name": "pupils",
+        "parent": "eyes"
+      },
+      {
+        "name": "tail1",
+        "parent": "body",
+        "x": -23,
+        "y": 8,
+        "rotation": 158,
+        "length": 15
+      },
+      {
+        "name": "tail2",
+        "parent": "tail1",
+        "x": 15,
+        "length": 14
+      },
+      {
+        "name": "tail3",
+        "parent": "tail2",
+        "x": 14,
+        "length": 13
+      },
+      {
+        "name": "tail4",
+        "parent": "tail3",
+        "x": 13,
+        "length": 11
+      }
+    ]
+  },
+  "slots": [
+    {
+      "name": "tail",
+      "bone": "tail1",
+      "attachment": "tail"
+    },
+    {
+      "name": "legL",
+      "bone": "thighL",
+      "attachment": "leg"
+    },
+    {
+      "name": "legR",
+      "bone": "thighR",
+      "attachment": "leg"
+    },
+    {
+      "name": "body",
+      "bone": "body",
+      "attachment": "body"
+    },
+    {
+      "name": "eyes",
+      "bone": "eyes",
+      "attachment": "open"
+    },
+    {
+      "name": "pupils",
+      "bone": "pupils",
+      "attachment": "open"
+    },
+    {
+      "name": "mouth",
+      "bone": "body",
+      "attachment": "smile"
+    }
+  ],
+  "attachments": {
+    "tail": {
+      "tail": {
+        "skin": [
+          "tail1",
+          "tail2",
+          "tail3",
+          "tail4"
+        ],
+        "parts": [
+          {
+            "attrs": {
+              "d": "M-21.1 -17.2 Q-25.8 -15.5 -28.1 -14.6 Q-30.5 -13.8 -32.8 -12.9 Q-35.2 -12.1 -37.4 -11.3 Q-39.6 -10.6 -41.8 -9.8 Q-44 -9.1 -46.2 -8.3 Q-48.5 -7.6 -50.5 -6.9 Q-52.6 -6.3 -54.7 -5.6 Q-56.8 -5 -58.8 -4.3 Q-60.9 -3.7 -62.7 -3.3 Q-64.5 -2.9 -66.3 -2.5 Q-68.2 -2.1 -70 -1.7 L-71.8 -1.3 Q-75.8 -0.6 -72.5 -3 Q-69.3 -4.9 -67.7 -5.9 Q-66.2 -6.9 -64.6 -7.9 Q-63 -8.9 -61 -9.9 Q-59.1 -10.8 -57.1 -11.7 Q-55.2 -12.7 -53.2 -13.7 Q-51.3 -14.7 -49.2 -15.7 Q-47.1 -16.7 -45 -17.7 Q-42.9 -18.7 -40.7 -19.6 Q-38.6 -20.6 -36.3 -21.6 Q-34.1 -22.7 -31.8 -23.7 Q-29.5 -24.8 -27.2 -25.8 L-24.9 -26.8 Z",
+              "fill": "$shade",
+              "stroke": "$ink",
+              "stroke-width": 2.6,
+              "stroke-linejoin": "round"
+            }
+          }
+        ]
+      }
+    },
+    "legL": {
+      "leg": {
+        "skin": [
+          "thighL",
+          "shinL"
+        ],
+        "parts": [
+          {
+            "attrs": {
+              "d": "M-13.6 -18 L-13.6 -0.8 Q-13.6 2.6 -10 2.6 L-5.8 2.6 Q-3.5999999999999996 2.6 -3.5999999999999996 0.6 Q-3.5999999999999996 -1.4 -6.4 -1.6 L-6.4 -18 Z",
+              "fill": "$body",
+              "stroke": "$ink",
+              "stroke-width": 2.6,
+              "stroke-linejoin": "round"
+            }
+          }
+        ]
+      }
+    },
+    "legR": {
+      "leg": {
+        "skin": [
+          "thighR",
+          "shinR"
+        ],
+        "parts": [
+          {
+            "attrs": {
+              "d": "M6.4 -18 L6.4 -0.8 Q6.4 2.6 10 2.6 L14.2 2.6 Q16.4 2.6 16.4 0.6 Q16.4 -1.4 13.6 -1.6 L13.6 -18 Z",
+              "fill": "$body",
+              "stroke": "$ink",
+              "stroke-width": 2.6,
+              "stroke-linejoin": "round"
+            }
+          }
+        ]
+      }
+    },
+    "body": {
+      "body": {
+        "parts": [
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M0 -27 C17 -27 28 -14 28 1 C28 16 16 22 0 22 C-16 22 -28 16 -28 1 C-28 -14 -17 -27 0 -27 Z",
+              "fill": "$body",
+              "stroke": "$ink",
+              "stroke-width": 2.8
+            }
+          },
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M-17 -16 C-12 -21 -5 -23 2 -23",
+              "fill": "none",
+              "stroke": "#FFFFFF",
+              "stroke-width": 2.6,
+              "stroke-linecap": "round",
+              "opacity": 0.75
+            }
+          },
+          {
+            "tag": "ellipse",
+            "attrs": {
+              "cx": -9,
+              "cy": 5,
+              "rx": 4.4,
+              "ry": 2.4,
+              "fill": "$blush",
+              "opacity": 0.6
+            }
+          },
+          {
+            "tag": "ellipse",
+            "attrs": {
+              "cx": 17,
+              "cy": 5,
+              "rx": 4.4,
+              "ry": 2.4,
+              "fill": "$blush",
+              "opacity": 0.6
+            }
+          }
+        ]
+      }
+    },
+    "eyes": {
+      "open": {
+        "parts": [
+          {
+            "tag": "ellipse",
+            "attrs": {
+              "cx": -9,
+              "cy": 0,
+              "rx": 5.6,
+              "ry": 6.6,
+              "fill": "#FFFFFF",
+              "stroke": "$ink",
+              "stroke-width": 2.2
+            }
+          },
+          {
+            "tag": "ellipse",
+            "attrs": {
+              "cx": 9,
+              "cy": 0,
+              "rx": 5.6,
+              "ry": 6.6,
+              "fill": "#FFFFFF",
+              "stroke": "$ink",
+              "stroke-width": 2.2
+            }
+          }
+        ]
+      },
+      "closed": {
+        "parts": [
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M-14 -0.5 Q-9 4 -4 -0.5",
+              "fill": "none",
+              "stroke": "$ink",
+              "stroke-width": 2.4,
+              "stroke-linecap": "round"
+            }
+          },
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M4 -0.5 Q9 4 14 -0.5",
+              "fill": "none",
+              "stroke": "$ink",
+              "stroke-width": 2.4,
+              "stroke-linecap": "round"
+            }
+          }
+        ]
+      },
+      "happy": {
+        "parts": [
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M-14 1.8 Q-9 -4.2 -4 1.8",
+              "fill": "none",
+              "stroke": "$ink",
+              "stroke-width": 2.4,
+              "stroke-linecap": "round"
+            }
+          },
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M4 1.8 Q9 -4.2 14 1.8",
+              "fill": "none",
+              "stroke": "$ink",
+              "stroke-width": 2.4,
+              "stroke-linecap": "round"
+            }
+          }
+        ]
+      },
+      "squeeze": {
+        "parts": [
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M-13 -3.5 L-6 0 L-13 3.5",
+              "fill": "none",
+              "stroke": "$ink",
+              "stroke-width": 2.4,
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round"
+            }
+          },
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M13 -3.5 L6 0 L13 3.5",
+              "fill": "none",
+              "stroke": "$ink",
+              "stroke-width": 2.4,
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round"
+            }
+          }
+        ]
+      }
+    },
+    "pupils": {
+      "open": {
+        "parts": [
+          {
+            "tag": "ellipse",
+            "attrs": {
+              "cx": -8.2,
+              "cy": 0.6,
+              "rx": 3.5,
+              "ry": 4.3,
+              "fill": "$ink"
+            }
+          },
+          {
+            "tag": "circle",
+            "attrs": {
+              "cx": -9.4,
+              "cy": -1.6,
+              "r": 1.3,
+              "fill": "#FFFFFF"
+            }
+          },
+          {
+            "tag": "ellipse",
+            "attrs": {
+              "cx": 9.8,
+              "cy": 0.6,
+              "rx": 3.5,
+              "ry": 4.3,
+              "fill": "$ink"
+            }
+          },
+          {
+            "tag": "circle",
+            "attrs": {
+              "cx": 8.6,
+              "cy": -1.6,
+              "r": 1.3,
+              "fill": "#FFFFFF"
+            }
+          }
+        ]
+      }
+    },
+    "mouth": {
+      "smile": {
+        "parts": [
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M0 5 Q4 8.5 8 5",
+              "fill": "none",
+              "stroke": "$ink",
+              "stroke-width": 2.2,
+              "stroke-linecap": "round"
+            }
+          }
+        ]
+      },
+      "open": {
+        "parts": [
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M-0.5 4.5 Q4 13 8.5 4.5 Z",
+              "fill": "$mouth",
+              "stroke": "$ink",
+              "stroke-width": 2,
+              "stroke-linejoin": "round"
+            }
+          }
+        ]
+      },
+      "o": {
+        "parts": [
+          {
+            "tag": "ellipse",
+            "attrs": {
+              "cx": 4,
+              "cy": 7,
+              "rx": 2.4,
+              "ry": 3,
+              "fill": "$mouth",
+              "stroke": "$ink",
+              "stroke-width": 1.8
+            }
+          }
+        ]
+      },
+      "flat": {
+        "parts": [
+          {
+            "tag": "path",
+            "attrs": {
+              "d": "M1.5 6.5 L6.5 6.5",
+              "fill": "none",
+              "stroke": "$ink",
+              "stroke-width": 2.2,
+              "stroke-linecap": "round"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "constraints": {
+    "ik": [
+      {
+        "name": "legL",
+        "bones": [
+          "thighL",
+          "shinL"
+        ],
+        "target": "footL",
+        "bend": 1
+      },
+      {
+        "name": "legR",
+        "bones": [
+          "thighR",
+          "shinR"
+        ],
+        "target": "footR",
+        "bend": 1
+      }
+    ],
+    "physics": [
+      {
+        "name": "tail",
+        "bones": [
+          "tail1",
+          "tail2",
+          "tail3",
+          "tail4"
+        ],
+        "gravity": 150,
+        "damping": 0.95,
+        "stiffness": 30,
+        "inertia": 1,
+        "limit": 40
+      }
+    ]
+  },
+  "look": [
+    {
+      "bone": "pupils",
+      "x": [
+        -2.2,
+        2.2
+      ],
+      "y": [
+        -1.8,
+        1.8
+      ]
+    }
+  ],
+  "animations": {
+    "idle": {
+      "duration": 2.4,
+      "bones": {
+        "body": {
+          "translate": [
+            [
+              0,
+              0,
+              0,
+              "smooth"
+            ],
+            [
+              1.2,
+              0,
+              1.2,
+              "smooth"
+            ],
+            [
+              2.4,
+              0,
+              0
+            ]
+          ],
+          "scale": [
+            [
+              0,
+              1,
+              1,
+              "smooth"
+            ],
+            [
+              1.2,
+              1.035,
+              0.965,
+              "smooth"
+            ],
+            [
+              2.4,
+              1,
+              1
+            ]
+          ]
+        },
+        "tail1": {
+          "rotate": [
+            [
+              0,
+              0,
+              "smooth"
+            ],
+            [
+              1.2,
+              -8,
+              "smooth"
+            ],
+            [
+              2.4,
+              0
+            ]
+          ]
+        }
+      }
+    },
+    "walk": {
+      "duration": 0.6,
+      "bones": {
+        "footL": {
+          "translate": [
+            [
+              0,
+              -7,
+              0,
+              "out"
+            ],
+            [
+              0.15,
+              0,
+              -6,
+              "in"
+            ],
+            [
+              0.3,
+              7,
+              0
+            ],
+            [
+              0.6,
+              -7,
+              0
+            ]
+          ]
+        },
+        "footR": {
+          "translate": [
+            [
+              0,
+              7,
+              0
+            ],
+            [
+              0.3,
+              -7,
+              0,
+              "out"
+            ],
+            [
+              0.45,
+              0,
+              -6,
+              "in"
+            ],
+            [
+              0.6,
+              7,
+              0
+            ]
+          ]
+        },
+        "body": {
+          "translate": [
+            [
+              0,
+              0,
+              2,
+              "smooth"
+            ],
+            [
+              0.15,
+              0,
+              0.2,
+              "smooth"
+            ],
+            [
+              0.3,
+              0,
+              2,
+              "smooth"
+            ],
+            [
+              0.45,
+              0,
+              0.2,
+              "smooth"
+            ],
+            [
+              0.6,
+              0,
+              2
+            ]
+          ],
+          "rotate": [
+            [
+              0,
+              4
+            ]
+          ]
+        }
+      }
+    },
+    "fall": {
+      "duration": 0.5,
+      "bones": {
+        "body": {
+          "scale": [
+            [
+              0,
+              0.94,
+              1.07,
+              "smooth"
+            ],
+            [
+              0.25,
+              0.97,
+              1.04,
+              "smooth"
+            ],
+            [
+              0.5,
+              0.94,
+              1.07
+            ]
+          ]
+        },
+        "footL": {
+          "translate": [
+            [
+              0,
+              -2,
+              -7
+            ]
+          ]
+        },
+        "footR": {
+          "translate": [
+            [
+              0,
+              3,
+              -5
+            ]
+          ]
+        }
+      },
+      "slots": {
+        "mouth": {
+          "attachment": [
+            [
+              0,
+              "o"
+            ]
+          ]
+        }
+      }
+    },
+    "drag": {
+      "duration": 1.4,
+      "bones": {
+        "body": {
+          "rotate": [
+            [
+              0,
+              -7,
+              "smooth"
+            ],
+            [
+              0.7,
+              7,
+              "smooth"
+            ],
+            [
+              1.4,
+              -7
+            ]
+          ]
+        },
+        "footL": {
+          "translate": [
+            [
+              0,
+              -1,
+              -4
+            ]
+          ]
+        },
+        "footR": {
+          "translate": [
+            [
+              0,
+              1,
+              -3
+            ]
+          ]
+        }
+      },
+      "slots": {
+        "mouth": {
+          "attachment": [
+            [
+              0,
+              "o"
+            ]
+          ]
+        }
+      }
+    },
+    "jump": {
+      "duration": 0.45,
+      "loop": false,
+      "bones": {
+        "body": {
+          "scale": [
+            [
+              0,
+              1,
+              1,
+              "out"
+            ],
+            [
+              0.18,
+              1.12,
+              0.86,
+              "in"
+            ],
+            [
+              0.3,
+              0.9,
+              1.12,
+              "out"
+            ],
+            [
+              0.45,
+              0.95,
+              1.05
+            ]
+          ],
+          "translate": [
+            [
+              0,
+              0,
+              0,
+              "out"
+            ],
+            [
+              0.18,
+              0,
+              5,
+              "in"
+            ],
+            [
+              0.3,
+              0,
+              -1
+            ],
+            [
+              0.45,
+              0,
+              -1
+            ]
+          ]
+        }
+      },
+      "slots": {
+        "eyes": {
+          "attachment": [
+            [
+              0.2,
+              "happy"
+            ]
+          ]
+        },
+        "pupils": {
+          "attachment": [
+            [
+              0.2,
+              null
+            ]
+          ]
+        },
+        "mouth": {
+          "attachment": [
+            [
+              0.2,
+              "open"
+            ]
+          ]
+        }
+      }
+    },
+    "land": {
+      "duration": 0.32,
+      "loop": false,
+      "bones": {
+        "body": {
+          "scale": [
+            [
+              0,
+              1.14,
+              0.84,
+              "out"
+            ],
+            [
+              0.32,
+              1,
+              1
+            ]
+          ],
+          "translate": [
+            [
+              0,
+              0,
+              5,
+              "out"
+            ],
+            [
+              0.32,
+              0,
+              0
+            ]
+          ]
+        }
+      }
+    },
+    "sleep_enter": {
+      "duration": 0.8,
+      "loop": false,
+      "bones": {
+        "body": {
+          "scale": [
+            [
+              0,
+              1,
+              1,
+              "smooth"
+            ],
+            [
+              0.8,
+              1.1,
+              0.86
+            ]
+          ],
+          "translate": [
+            [
+              0,
+              0,
+              0,
+              "smooth"
+            ],
+            [
+              0.8,
+              0,
+              4
+            ]
+          ]
+        },
+        "tail1": {
+          "rotate": [
+            [
+              0,
+              0,
+              "smooth"
+            ],
+            [
+              0.8,
+              -60
+            ]
+          ]
+        }
+      },
+      "slots": {
+        "eyes": {
+          "attachment": [
+            [
+              0,
+              "closed"
+            ]
+          ]
+        },
+        "pupils": {
+          "attachment": [
+            [
+              0,
+              null
+            ]
+          ]
+        },
+        "mouth": {
+          "attachment": [
+            [
+              0,
+              "flat"
+            ]
+          ]
+        }
+      }
+    },
+    "sleep": {
+      "duration": 3,
+      "bones": {
+        "body": {
+          "scale": [
+            [
+              0,
+              1.1,
+              0.86,
+              "smooth"
+            ],
+            [
+              1.5,
+              1.13,
+              0.83,
+              "smooth"
+            ],
+            [
+              3,
+              1.1,
+              0.86
+            ]
+          ],
+          "translate": [
+            [
+              0,
+              0,
+              4
+            ]
+          ]
+        },
+        "tail1": {
+          "rotate": [
+            [
+              0,
+              -60
+            ]
+          ]
+        }
+      },
+      "slots": {
+        "eyes": {
+          "attachment": [
+            [
+              0,
+              "closed"
+            ]
+          ]
+        },
+        "pupils": {
+          "attachment": [
+            [
+              0,
+              null
+            ]
+          ]
+        },
+        "mouth": {
+          "attachment": [
+            [
+              0,
+              "flat"
+            ]
+          ]
+        }
+      }
+    },
+    "sleep_wake": {
+      "duration": 0.6,
+      "loop": false,
+      "bones": {
+        "body": {
+          "scale": [
+            [
+              0,
+              1.1,
+              0.86,
+              "out"
+            ],
+            [
+              0.3,
+              0.95,
+              1.06,
+              "smooth"
+            ],
+            [
+              0.6,
+              1,
+              1
+            ]
+          ],
+          "translate": [
+            [
+              0,
+              0,
+              4,
+              "smooth"
+            ],
+            [
+              0.6,
+              0,
+              0
+            ]
+          ]
+        },
+        "tail1": {
+          "rotate": [
+            [
+              0,
+              -60,
+              "smooth"
+            ],
+            [
+              0.6,
+              0
+            ]
+          ]
+        }
+      },
+      "slots": {
+        "eyes": {
+          "attachment": [
+            [
+              0,
+              "closed"
+            ],
+            [
+              0.3,
+              "open"
+            ]
+          ]
+        },
+        "pupils": {
+          "attachment": [
+            [
+              0,
+              null
+            ],
+            [
+              0.3,
+              "open"
+            ]
+          ]
+        }
+      }
+    },
+    "cover_eyes": {
+      "duration": 0.9,
+      "bones": {
+        "body": {
+          "scale": [
+            [
+              0,
+              0.95,
+              1.03,
+              "smooth"
+            ],
+            [
+              0.45,
+              0.96,
+              1.02,
+              "smooth"
+            ],
+            [
+              0.9,
+              0.95,
+              1.03
+            ]
+          ],
+          "rotate": [
+            [
+              0,
+              -3,
+              "smooth"
+            ],
+            [
+              0.45,
+              -2,
+              "smooth"
+            ],
+            [
+              0.9,
+              -3
+            ]
+          ]
+        },
+        "tail1": {
+          "rotate": [
+            [
+              0,
+              120
+            ]
+          ]
+        },
+        "tail2": {
+          "rotate": [
+            [
+              0,
+              35
+            ]
+          ]
+        },
+        "tail3": {
+          "rotate": [
+            [
+              0,
+              30
+            ]
+          ]
+        }
+      },
+      "slots": {
+        "eyes": {
+          "attachment": [
+            [
+              0,
+              "squeeze"
+            ]
+          ]
+        },
+        "pupils": {
+          "attachment": [
+            [
+              0,
+              null
+            ]
+          ]
+        },
+        "mouth": {
+          "attachment": [
+            [
+              0,
+              "flat"
+            ]
+          ]
+        }
+      },
+      "order": [
+        [
+          0,
+          [
+            "legL",
+            "legR",
+            "body",
+            "eyes",
+            "pupils",
+            "mouth",
+            "tail"
+          ]
+        ]
+      ]
+    },
+    "blink": {
+      "duration": 0.12,
+      "loop": false,
+      "slots": {
+        "eyes": {
+          "attachment": [
+            [
+              0,
+              "closed"
+            ]
+          ]
+        },
+        "pupils": {
+          "attachment": [
+            [
+              0,
+              null
+            ]
+          ]
+        }
+      }
+    },
+    "face_neutral": {
+      "duration": 1,
+      "slots": {
+        "eyes": {
+          "attachment": [
+            [
+              0,
+              "open"
+            ]
+          ]
+        },
+        "pupils": {
+          "attachment": [
+            [
+              0,
+              "open"
+            ]
+          ]
+        },
+        "mouth": {
+          "attachment": [
+            [
+              0,
+              "smile"
+            ]
+          ]
+        }
+      }
+    },
+    "face_happy": {
+      "duration": 1,
+      "slots": {
+        "eyes": {
+          "attachment": [
+            [
+              0,
+              "happy"
+            ]
+          ]
+        },
+        "pupils": {
+          "attachment": [
+            [
+              0,
+              null
+            ]
+          ]
+        },
+        "mouth": {
+          "attachment": [
+            [
+              0,
+              "open"
+            ]
+          ]
+        }
+      }
+    },
+    "face_sleepy": {
+      "duration": 1,
+      "slots": {
+        "eyes": {
+          "attachment": [
+            [
+              0,
+              "closed"
+            ]
+          ]
+        },
+        "pupils": {
+          "attachment": [
+            [
+              0,
+              null
+            ]
+          ]
+        },
+        "mouth": {
+          "attachment": [
+            [
+              0,
+              "flat"
+            ]
+          ]
+        }
+      }
+    },
+    "face_surprised": {
+      "duration": 1,
+      "slots": {
+        "eyes": {
+          "attachment": [
+            [
+              0,
+              "open"
+            ]
+          ]
+        },
+        "pupils": {
+          "attachment": [
+            [
+              0,
+              "open"
+            ]
+          ]
+        },
+        "mouth": {
+          "attachment": [
+            [
+              0,
+              "o"
+            ]
+          ]
+        }
+      }
+    },
+    "react_poke": {
+      "duration": 0.36,
+      "loop": false,
+      "bones": {
+        "body": {
+          "scale": [
+            [
+              0,
+              1,
+              1,
+              "out"
+            ],
+            [
+              0.08,
+              1.12,
+              0.88,
+              "in"
+            ],
+            [
+              0.2,
+              0.96,
+              1.04,
+              "smooth"
+            ],
+            [
+              0.36,
+              1,
+              1
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "actions": {
+    "stand": {
+      "idle": "idle",
+      "walk": {
+        "anim": "walk",
+        "from": 4,
+        "rate": [
+          0.7,
+          1.6
+        ]
+      }
+    },
+    "fall": {
+      "anim": "fall"
+    },
+    "drag": {
+      "anim": "drag"
+    },
+    "jump": {
+      "anim": "jump",
+      "then": "fall"
+    },
+    "land": {
+      "anim": "land",
+      "then": "stand"
+    },
+    "sleep": {
+      "enter": "sleep_enter",
+      "anim": "sleep",
+      "exit": "sleep_wake",
+      "face": "action",
+      "look": false
+    },
+    "cover_eyes": {
+      "anim": "cover_eyes",
+      "face": "action",
+      "look": false
+    }
+  },
+  "expressions": {
+    "neutral": "face_neutral",
+    "happy": {
+      "anim": "face_happy",
+      "eyesClosed": true
+    },
+    "sleepy": {
+      "anim": "face_sleepy",
+      "eyesClosed": true
+    },
+    "surprised": "face_surprised"
+  },
+  "blink": "blink",
+  "reactions": {
+    "poke": "react_poke"
+  }
+}

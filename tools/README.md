@@ -33,7 +33,8 @@ tools/
 │   └── generate.mjs           # Logo / Favicon / Banner / 社交预览图生成
 ├── build/                     # 所有构建与打包产物生成脚本
 │   ├── i18n.mjs               # 多语言校验与网站/调试台切片 -> dist/i18n/
-│   ├── engine.mjs             # 通用木偶引擎 -> dist/pet-engine(.min).js
+│   ├── engine.mjs             # 通用木偶引擎（v1）-> dist/pet-engine(.min).js
+│   ├── rig.mjs                # 通用 2D 骨骼内核（v2）-> dist/pawge-rig(.min).js
 │   ├── core.mjs               # 页面感知与大脑 -> dist/pawge-core(.min).js
 │   ├── cdn.mjs                # 单文件门面 -> dist/pawge(.min).js
 │   ├── npm.mjs                # npm 核心包 -> packages/pawge/dist/
@@ -43,7 +44,8 @@ tools/
 │   └── pack-smoke.mjs         # 五个公开包 npm pack --dry-run 与 WordPress zip 冒烟检查
 ├── pack/                      # 标准宠物包 (*.petpack.json) 工具
 │   ├── pack.mjs               # 校验并内联贴图 -> dist/packs/
-│   └── validate.mjs           # Schema、骨骼枢轴、表情嘴型与资源完整性校验
+│   ├── validate.mjs           # 按 formatVersion 分派；v1 Schema、骨骼枢轴、表情嘴型与资源完整性校验
+│   └── validate-rig.mjs       # v2：骨骼/插槽/附件/动画/约束引用自洽 + 行为契约（必需动作、表情）
 ├── test/                      # 回归验证脚本
 │   └── verify.mjs             # 交付级回归断言（npm test 入口）
 ├── version/                   # 版本单一源管理

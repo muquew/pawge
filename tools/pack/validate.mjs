@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ROOT_DIR } from '../lib/paths.mjs';
+import { validateRigPack } from './validate-rig.mjs';
 
 const REQUIRED_PIVOTS = [
   'bodyPivot',
@@ -42,7 +43,10 @@ export function validatePetPack(pack, baseDir = null) {
     return { valid: false, errors: ['宠物包根节点必须是 JSON 对象'], warnings };
   }
 
-  // 0. 格式版本
+  // 0. 格式版本（2 = 通用 2D 骨骼内核，见 docs/PET_PACK_SPEC.md）
+  if (pack.formatVersion === 2) {
+    return validateRigPack(pack, baseDir);
+  }
   if (pack.formatVersion !== 1) {
     errors.push(`formatVersion 必须为 1，当前为 ${JSON.stringify(pack.formatVersion)}`);
   }
@@ -187,6 +191,10 @@ function runCliFile(filePath) {
     res.errors.forEach((e) => console.error(`  [ERR]  ${e}`));
     console.error(`校验失败（共 ${res.errors.length} 处错误）`);
     return false;
+  }
+  if (pack.formatVersion === 2) {
+    console.log(`校验通过 ✓  (${pack.id} · v2 · ${pack.skeleton.bones.length} 骨骼 · ${pack.slots.length} 插槽 · ${Object.keys(pack.animations).length} 动画 · ${Object.keys(pack.actions).length} 动作)`);
+    return true;
   }
   console.log(`校验通过 ✓  (${pack.id} · ${pack.name} · ${pack.expressions.length} 种表情 · ${Object.keys(pack.parts).length} 组部件)`);
   return true;

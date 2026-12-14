@@ -93,6 +93,8 @@ root（整体位移、挤压拉伸、左右镜像）
   "element": "wind",
   "effects": [{ "kind": "burst", "power": 0.8, "durationMs": 900 }],
   "power": 0.62, "cooldownMs": 90000, "pose": "cast", "weight": 1.1,
+  "castPose": { "variant": "spin", "amplitude": 1, "wind": 1.2 },
+  "description": { "en": "Spins in place, ribbon swirling.", "zh-CN": "原地旋身、丝带盘旋。" },
   "line": { "en": "Up they go.", "zh-CN": "起风啦。" },
   "particle": { "color": "#E3D5BE", "shape": "petal", "count": 9 },
   "targetPreference": { "materials": ["paper", "cloth"], "platformKinds": ["heading", "quote"] }
@@ -102,6 +104,7 @@ root（整体位移、挤压拉伸、左右镜像）
 - `element`：10 系之一——`fire`、`water`、`electric`、`ice`、`wind`、`shadow`、`light`、`gravity`、`sound`、`data`。
 - `effects`：13 种原语中取 1–3 个——本体层 `shake`、`grow`、`attract`、`glow`、`freeze`、`pixelate`；overlay 层 `burst`、`ripple`、`bloom`、`burn`、`shock`、`shadow-stretch`、`sparkle`。抵达时作为技能自身出手表现播放，强度 = `power` × 单原语 `power`。
 - `pose` 必须在 `supportedPoses` 内声明（通常用 `cast`；运行时缺失回退 `stand`）。`name`/`line` 双语齐全；`weight` 影响自主选择权重，`targetPreference` 影响选目标偏好。
+- `castPose`（可选）在 `cast_enter`/`cast`/`cast_exit` 三段时序之上叠加每个技能自己的施法身体语言：`variant` 取 `spin`（旋身+丝带盘旋）、`reach`（踮脚伸手+回形针发光）、`sweep`（丝带横扫）、`fling`（后仰蓄力向前甩出）、`magnet`（身体被吸向前+回形针颤动）、`hop`（小跳+翻页摇摆）、`tap`、`orbit`、`breeze`（后三为通用池）。`amplitude`（0–1.5）缩放姿态幅度，`wind`（-2–2）缩放丝带风力。`description`（可选，双语）在 Studio 技能页展示。
 - 命中反应来自引擎反应表（强度 × 材质置信度，链式每跳 ×0.7），对所有宠物一致。
 
 

@@ -600,6 +600,7 @@ export interface PawgeRuntime {
     opts?: {
       skillEffects?: SkillEffectsMode;
       bodyExempt?: Iterable<Element | DetectedPlatform>;
+      element?: SkillElement;
       color?: string;
       shape?: string;
       fromPt?: { x: number; y: number };
@@ -609,7 +610,7 @@ export interface PawgeRuntime {
   project(
     fromPt: { x: number; y: number },
     toEl: Element,
-    particle?: { color?: string; shape?: string; count?: number },
+    particle?: { element?: SkillElement; color?: string; shape?: string; count?: number },
     callbacks?: { onArrive?: () => void; onAbort?: () => void },
   ): { cancel(): void };
   GENERIC_SKILLS: SkillDef[];
@@ -633,6 +634,7 @@ export declare function applyEffects(
   opts?: {
     skillEffects?: SkillEffectsMode;
     bodyExempt?: Iterable<Element | DetectedPlatform>;
+    element?: SkillElement;
     color?: string;
     shape?: string;
     fromPt?: { x: number; y: number };
@@ -642,7 +644,7 @@ export declare function applyEffects(
 export declare function project(
   fromPt: { x: number; y: number },
   toEl: Element,
-  particle?: { color?: string; shape?: string; count?: number },
+  particle?: { element?: SkillElement; color?: string; shape?: string; count?: number },
   callbacks?: { onArrive?: () => void; onAbort?: () => void },
 ): { cancel(): void };
 export declare const GENERIC_SKILLS: SkillDef[];

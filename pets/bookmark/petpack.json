@@ -522,8 +522,8 @@
         "zh-CN": "起风啦。"
       },
       "particle": {
-        "color": "#E3D5BE",
-        "shape": "petal",
+        "color": "#D9C6A5",
+        "shape": "paper-scrap",
         "count": 9
       },
       "targetPreference": {
@@ -544,8 +544,8 @@
         "zh-CN": "墨迹点亮"
       },
       "description": {
-        "en": "Rises on tiptoe and reaches up; the paperclip glows and the ink lights up.",
-        "zh-CN": "踮起脚尖伸手向上，回形针发光，墨迹被点亮。"
+        "en": "Rises on tiptoe and reaches up; ink blooms on the target as light comes through the paper.",
+        "zh-CN": "踮起脚尖伸手向上，墨迹在目标上晕开，光透过纸面。"
       },
       "element": "light",
       "effects": [
@@ -574,8 +574,8 @@
         "zh-CN": "亮一点。"
       },
       "particle": {
-        "color": "#E0C078",
-        "shape": "spark",
+        "color": "#8A6D4A",
+        "shape": "ink-bloom",
         "count": 7
       },
       "targetPreference": {
@@ -627,7 +627,7 @@
       },
       "particle": {
         "color": "#EA6B58",
-        "shape": "petal",
+        "shape": "ribbon",
         "count": 6
       }
     },
@@ -668,8 +668,8 @@
         "zh-CN": "咻。"
       },
       "particle": {
-        "color": "#6B6470",
-        "shape": "shard",
+        "color": "#5C565E",
+        "shape": "dart",
         "count": 5
       },
       "targetPreference": {
@@ -715,8 +715,8 @@
         "zh-CN": "吸过来。"
       },
       "particle": {
-        "color": "#9A8AA6",
-        "shape": "ring",
+        "color": "#857791",
+        "shape": "clip",
         "count": 5
       },
       "targetPreference": {
@@ -767,8 +767,8 @@
         "zh-CN": "翻页啦。"
       },
       "particle": {
-        "color": "#7D9B8A",
-        "shape": "shard",
+        "color": "#6E8A7A",
+        "shape": "glyph",
         "count": 8
       },
       "targetPreference": {

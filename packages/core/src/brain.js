@@ -104,16 +104,16 @@ export const GENERIC_SKILLS = [
     description: { en: 'Two soft taps; ripples spread from the target.', 'zh-CN': '轻轻敲两下，目标泛起一圈圈涟漪。' },
     line: { en: 'Tap, tap.', 'zh-CN': '笃、笃。' },
     effects: [{ kind: 'ripple', power: 0.8, durationMs: 950 }],
-    particle: { color: '#C49A8A', shape: 'ring', count: 5 },
+    particle: { color: '#B98D7C', shape: 'paper-ring', count: 5 },
   },
   {
     id: 'orbiting-sparks', element: 'light', power: 0.55, cooldownMs: 60000, pose: 'cast', weight: 1,
     castPose: { variant: 'orbit', amplitude: 1, wind: 0.8 },
-    name: { en: 'Orbiting Sparks', 'zh-CN': '环绕光点' },
-    description: { en: 'Arms circle and sparks orbit, lighting the target up.', 'zh-CN': '双臂画圈，光点环绕，把目标点亮。' },
+    name: { en: 'Ink Bloom', 'zh-CN': '墨迹绽开' },
+    description: { en: 'Arms circle; ink blooms on the target as light comes through the paper.', 'zh-CN': '双臂画圈，墨迹在目标上晕开，光透过纸面。' },
     line: { en: 'Light up.', 'zh-CN': '亮起来。' },
     effects: [{ kind: 'sparkle', power: 0.85, durationMs: 1000 }, { kind: 'glow', power: 0.4, durationMs: 850 }],
-    particle: { color: '#E0C078', shape: 'spark', count: 7 },
+    particle: { color: '#B08D57', shape: 'ink-bloom', count: 7 },
   },
   {
     id: 'gentle-breeze', element: 'wind', power: 0.5, cooldownMs: 50000, pose: 'cast', weight: 1,
@@ -122,7 +122,7 @@ export const GENERIC_SKILLS = [
     description: { en: 'Leans into the wind as a breeze brushes the target.', 'zh-CN': '迎风前倾，一阵微风拂过目标。' },
     line: { en: 'Whoosh—', 'zh-CN': '呼——' },
     effects: [{ kind: 'burst', power: 0.7, durationMs: 850 }, { kind: 'shake', power: 0.35, durationMs: 650 }],
-    particle: { color: '#A9BFA5', shape: 'petal', count: 8 },
+    particle: { color: '#93A98B', shape: 'paper-scrap', count: 8 },
   },
 ];
 
@@ -2176,7 +2176,7 @@ export class BehaviourBrain {
     const line = this._skillText(skill, 'line');
     this._bubbleEl.innerHTML = '';
     const dot = document.createElement('span');
-    dot.style.cssText = `width:7px;height:7px;border-radius:50%;background:${color};flex:none;`;
+    dot.style.cssText = `width:8px;height:10px;background:#FFFAF0;border:1.5px solid #3C3633;border-bottom:3px solid ${color};border-radius:2px;transform:rotate(-6deg);flex:none;`;
     const nameEl = document.createElement('span');
     nameEl.textContent = name;
     this._bubbleEl.append(dot, nameEl);
@@ -2284,6 +2284,7 @@ export class BehaviourBrain {
     }
     const style = ELEMENT_STYLE[skill.element];
     const particle = {
+      element: skill.element,
       color: (skill.particle && skill.particle.color) || style.color,
       shape: (skill.particle && skill.particle.shape) || style.shape,
       count: (skill.particle && skill.particle.count) || 7,
@@ -2299,7 +2300,7 @@ export class BehaviourBrain {
     });
   }
 
-  _applySkillEffects(cast, el, effectDefs, color, shape, ring = false) {
+  _applySkillEffects(cast, el, effectDefs, color, shape, ring = false, element = null) {
     const mode = this._reducedMotion ? 'visual' : this.skillEffects;
     const handle = applyEffects(el, effectDefs, {
       skillEffects: mode,
@@ -2307,6 +2308,7 @@ export class BehaviourBrain {
       color,
       shape,
       ring,
+      element: element || cast.skill.element,
       fromPt: { x: this.walker.feetX, y: this.walker.feetY - 52 },
     });
     cast.handles.push(handle);
@@ -2345,7 +2347,7 @@ export class BehaviourBrain {
     const chained = this._planAndRunChain(cast, cand, reaction.chain);
     this._settleCast(cast, chained);
     this.pet.setExpression('happy');
-    cast.timers.push(setTimeout(() => this._finishCast(cast), 680));
+    cast.timers.push(setTimeout(() => this._finishCast(cast), 950));
   }
 
   _planAndRunChain(cast, mainCand, chain) {
@@ -2393,7 +2395,7 @@ export class BehaviourBrain {
       cast.chainTimers.push(setTimeout(() => {
         if (cast.cancelled) return;
         const style = ELEMENT_STYLE[item.element];
-        this._applySkillEffects(cast, item.cand.el, item.effects, style.color, style.shape, true);
+        this._applySkillEffects(cast, item.cand.el, item.effects, style.color, style.shape, true, item.element);
       }, 210 * (i + 1)));
     });
     return plan.length;

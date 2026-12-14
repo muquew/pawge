@@ -12,18 +12,20 @@ const FX_LAYER = {
 };
 const FX_KINDS = Object.keys(FX_LAYER);
 
-// 系主题色：与珊瑚红/炭灰/纸白调和的低饱和色，不用霓虹
+// 元素物质身份（呈现层）：每系是一种有形物质，色为低饱和墨色，与珊瑚/炭灰/纸白同调
+// fire=纸边余烬 water=墨滴 electric=静电裂纹 ice=霜晶 wind=纸屑
+// shadow=折纸飞镖 light=墨迹晕开 gravity=回形针 sound=纸环 data=字形碎片
 const ELEMENT_STYLE = {
-  fire:     { color: '#D97B5F', shape: 'petal' },
-  water:    { color: '#7FA8B8', shape: 'drop' },
-  electric: { color: '#D9B45B', shape: 'spark' },
-  ice:      { color: '#A8C8CC', shape: 'shard' },
-  wind:     { color: '#A9BFA5', shape: 'petal' },
-  shadow:   { color: '#6B6470', shape: 'dot' },
-  light:    { color: '#E0C078', shape: 'spark' },
-  gravity:  { color: '#9A8AA6', shape: 'ring' },
-  sound:    { color: '#C49A8A', shape: 'ring' },
-  data:     { color: '#7D9B8A', shape: 'shard' },
+  fire:     { color: '#C46A50', shape: 'ember-scrap' },
+  water:    { color: '#6E8B99', shape: 'ink-drop' },
+  electric: { color: '#7A5E28', shape: 'static-scrap' },
+  ice:      { color: '#8FA9AE', shape: 'frost' },
+  wind:     { color: '#93A98B', shape: 'paper-scrap' },
+  shadow:   { color: '#5C565E', shape: 'dart' },
+  light:    { color: '#B08D57', shape: 'ink-bloom' },
+  gravity:  { color: '#857791', shape: 'clip' },
+  sound:    { color: '#B98D7C', shape: 'paper-ring' },
+  data:     { color: '#6E8A7A', shape: 'glyph' },
 };
 const SKILL_ELEMENTS = Object.keys(ELEMENT_STYLE);
 

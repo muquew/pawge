@@ -1,5 +1,5 @@
 :root{
-  --ink:#263238; --paper:#fdf6e9; --mint:#2c3d63; --coral:#ff6b5e; --sky:#46598a; --sun:#9db8dd;
+  --ink:#263238; --paper:#fdf6e9; --navy:#2c3d63; --coral:#ff6b5e; --sky:#46598a; --sun:#9db8dd;
 }
 *{box-sizing:border-box}
 body{
@@ -15,11 +15,11 @@ body{
   padding:14px 28px; background:rgba(253,246,233,.92); border-bottom:3px solid var(--ink);
 }
 .brand{font-weight:800; font-size:20px; display:flex; gap:10px; align-items:center}
-.brand-mark{width:16px;height:16px;background:var(--mint);box-shadow:4px 4px 0 var(--coral),-4px -4px 0 var(--sun)}
+.brand-mark{width:16px;height:16px;background:var(--navy);box-shadow:4px 4px 0 var(--coral),-4px -4px 0 var(--sun)}
 .tag{font-size:11px; letter-spacing:.12em; background:var(--ink); color:var(--paper); padding:3px 8px}
 nav a{color:var(--ink); font-weight:700; margin-left:18px; text-decoration:none}
 main{max-width:1060px; margin:0 auto; padding:56px 28px 40px}
-.eyebrow{letter-spacing:.18em; font-size:12px; font-weight:800; color:var(--mint)}
+.eyebrow{letter-spacing:.18em; font-size:12px; font-weight:800; color:var(--navy)}
 h1{font-size:clamp(38px,6vw,64px); line-height:1.05; margin:10px 0 18px}
 .lede{font-size:19px; line-height:1.55; max-width:640px}
 .cast-row{display:flex; gap:14px; flex-wrap:wrap; margin:26px 0 10px}
@@ -31,7 +31,7 @@ h1{font-size:clamp(38px,6vw,64px); line-height:1.05; margin:10px 0 18px}
 .btn:hover{transform:translate(-1px,-1px); box-shadow:6px 6px 0 var(--ink)}
 .btn:active{transform:translate(3px,3px); box-shadow:2px 2px 0 var(--ink)}
 .btn.coral{background:var(--coral); color:#fff}
-.btn.mint{background:var(--mint); color:#fff}
+.btn.navy{background:var(--navy); color:#fff}
 .btn.sky{background:var(--sky); color:#fff}
 .cards{display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:22px; margin:44px 0}
 .card{
@@ -41,7 +41,7 @@ h1{font-size:clamp(38px,6vw,64px); line-height:1.05; margin:10px 0 18px}
 .card h2{margin:0 0 10px; font-size:22px}
 .card p{margin:0; line-height:1.55}
 .code{
-  background:var(--ink); color:#d3f9d8; border:3px solid var(--ink); box-shadow:7px 7px 0 var(--mint);
+  background:var(--ink); color:#d3f9d8; border:3px solid var(--ink); box-shadow:7px 7px 0 var(--navy);
   padding:24px; overflow:auto; font-size:15px; line-height:1.6;
 }
 footer{border-top:3px solid var(--ink); padding:22px 28px; font-weight:700; background:#fff}
@@ -51,3 +51,16 @@ footer{border-top:3px solid var(--ink); padding:22px 28px; font-weight:700; back
   padding:5px 10px; box-shadow:4px 4px 0 var(--ink); opacity:0; transition:opacity .15s;
 }
 @media (prefers-reduced-motion: reduce){ .btn{transition:none} }
+
+.perches{margin:40px 0 6px}
+.perch-label{letter-spacing:.16em;font-size:12px;font-weight:800;color:var(--navy);margin:0 0 12px}
+.perch-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px}
+.perch{height:74px;border:3px solid var(--ink);box-shadow:6px 6px 0 rgba(38,50,56,.9);display:flex;align-items:flex-end;padding:8px 12px}
+.perch span{font-family:ui-monospace,monospace;font-weight:800;font-size:13px;color:#fff;text-shadow:1px 1px 0 rgba(38,50,56,.55)}
+.perch.coral{background:#ff6b5e}.perch.sky{background:#46598a}.perch.leaf{background:#3f9e57}
+.perch.sun{background:#e8a13a}.perch.ink{background:#263238}
+body{-webkit-user-select:none;user-select:none}
+@media (max-width:560px){
+  .topbar{padding:12px 16px}.tag{display:none}nav a{margin-left:14px;white-space:nowrap}
+  main{padding:36px 18px 32px}.lede{font-size:17px}
+}

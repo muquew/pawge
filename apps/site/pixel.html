@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pawge Pixel Prototype</title>
+<link rel="icon" href="data:," />
+<link rel="stylesheet" href="./pixel.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark"></span> Pawge <span class="tag">PIXEL PROTOTYPE</span></div>
+  <nav>
+    <a href="./index.html">Site</a>
+    <a href="../studio/index.html">Studio</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <p class="eyebrow">CODE-DRAWN · NO IMAGE ASSETS · ONE VISUAL LANGUAGE</p>
+    <h1 data-platform>A pixel chameleon<br />lives on this page.</h1>
+    <p class="lede" data-platform>Every pixel of the chameleon is drawn in code. It rocks over headings, grips card edges, climbs walls — and shifts its skin to match whatever element it stands on. Its turret eyes move independently; one is watching your cursor. Six skills, six verbs — only one uses the tongue. Click the pet, drag it somewhere, or cast:</p>
+    <div class="cast-row">
+      <button class="btn coral" data-platform data-cast="grab">舌弹抓取<kbd>1</kbd><span>Tongue Grab</span></button>
+      <button class="btn navy" data-platform data-cast="camo">变色伪装秀<kbd>2</kbd><span>Camouflage Show</span></button>
+      <button class="btn sky" data-platform data-cast="tailwrap">尾巴卷握<kbd>3</kbd><span>Tail Wrap</span></button>
+      <button class="btn sun" data-platform data-cast="search">眼塔搜索<kbd>4</kbd><span>Turret Search</span></button>
+      <button class="btn leaf" data-platform data-cast="shade">叶伞遮阳<kbd>5</kbd><span>Leaf Shade</span></button>
+      <button class="btn ink" data-platform data-cast="shed">蜕皮闪鳞<kbd>6</kbd><span>Skin Shed</span></button>
+    </div>
+  </section>
+
+  <section class="perches" aria-label="Camouflage perches">
+    <p class="perch-label">CAMOUFLAGE PERCHES — DRAG IT ONTO ONE</p>
+    <div class="perch-row">
+      <div class="perch coral" data-platform><span>coral</span></div>
+      <div class="perch sky" data-platform><span>sky</span></div>
+      <div class="perch leaf" data-platform><span>leaf</span></div>
+      <div class="perch sun" data-platform><span>sun</span></div>
+      <div class="perch ink" data-platform><span>ink</span></div>
+    </div>
+  </section>
+
+  <section class="cards">
+    <article class="card" data-platform>
+      <h2>Walks the DOM</h2>
+      <p>Headings, cards, code blocks and buttons are its branches. Stand it on a coral button and it turns coral. Scroll fast and it freezes in a startle flash. Poke it and it blushes — poke it three times and it displays its throat fan and walks off. Between routes it sits, yawns, stretches and scratches its casque; leave it alone at night (23:00–06:00) and it curls up asleep.</p>
+    </article>
+    <article class="card tall" data-platform data-climb>
+      <h2>Climbs &amp; jumps</h2>
+      <p>Tall cards get climbed, zygodactyl feet gripping the edge, spiral tail balancing. Gaps get leapt, tail uncurling in the air.</p>
+    </article>
+    <article class="card" data-platform>
+      <h2>技能各有动词 · Skills are verbs</h2>
+      <p>舌弹抓取 Tongue Grab · 变色伪装秀 Camouflage Show · 尾巴卷握 Tail Wrap · 眼塔搜索 Turret Search · 叶伞遮阳 Leaf Shade · 蜕皮闪鳞 Skin Shed。No glowing dots — each skill lands on the page with a visible consequence.</p>
+    </article>
+  </section>
+
+  <section class="code-wrap">
+    <pre class="code" data-platform><code>// the whole pet is data + a tiny renderer
+const cham = definePixelPet({
+  species: 'chameleon', // spiral tail, casque, turret eyes
+  skin: 'match-element', // samples what it stands on
+  skills: ['tongue-grab', 'camo-show', 'tail-wrap',
+           'turret-search', 'leaf-shade', 'skin-shed'],
+});
+cham.liveOn(document); // perception + brain + skills</code></pre>
+  </section>
+
+  <section class="cards">
+    <article class="card" data-platform>
+      <h2>One silhouette</h2>
+      <p>Laterally compressed deep body, tall casque above the back line, short blunt snout, conical turret eyes, serrated dorsal and throat crests, fused toe pads gripping, open spiral tail. The shape has to read before any detail does.</p>
+    </article>
+    <article class="card" data-platform>
+      <h2>Prototype only</h2>
+      <p>This page explores a full pixel refactor. Nothing here is merged into the product yet — your call.</p>
+    </article>
+  </section>
+</main>
+
+<footer data-platform>Pawge pixel prototype — drawn entirely in code.</footer>
+<script src="./pixel.js"></script>
+</body>
+</html>

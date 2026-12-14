@@ -25,6 +25,9 @@
       <button class="btn coral" data-platform data-cast="lash">Tongue Lash</button>
       <button class="btn navy" data-platform data-cast="grab">Tongue Grab</button>
       <button class="btn sky" data-platform data-cast="flash">Color Flash</button>
+      <button class="btn sun" data-platform data-cast="swing">Tongue Swing</button>
+      <button class="btn leaf" data-platform data-cast="shade">Leaf Shade</button>
+      <button class="btn ink" data-platform data-cast="ripple">Color Ripple</button>
     </div>
   </section>
 
@@ -50,7 +53,7 @@
     </article>
     <article class="card" data-platform>
       <h2>Skills are matter</h2>
-      <p>No glowing dots. A sticky tongue, leaf fragments, tint stains and threat displays where the flank bars ignite — the same pixel language as the pet itself.</p>
+      <p>No glowing dots. A sticky tongue that lashes, grabs and swings the body across the page, a leaf held overhead for shade, tint stains, and color that ripples across skin and element alike — the same pixel language as the pet itself.</p>
     </article>
   </section>
 
@@ -59,7 +62,8 @@
 const cham = definePixelPet({
   species: 'chameleon', // spiral tail, casque, turret eyes
   skin: 'match-element', // samples what it stands on
-  skills: ['tongue-lash', 'tongue-grab', 'color-flash'],
+  skills: ['tongue-lash', 'tongue-grab', 'color-flash',
+           'tongue-swing', 'leaf-shade', 'color-ripple'],
 });
 cham.liveOn(document); // perception + brain + skills</code></pre>
   </section>

@@ -33,6 +33,9 @@ h1{font-size:clamp(38px,6vw,64px); line-height:1.05; margin:10px 0 18px}
 .btn.coral{background:var(--coral); color:#fff}
 .btn.navy{background:var(--navy); color:#fff}
 .btn.sky{background:var(--sky); color:#fff}
+.btn.sun{background:#e8a13a}
+.btn.leaf{background:#3f9e57; color:#fff}
+.btn.ink{background:var(--ink); color:#fff}
 .cards{display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:22px; margin:44px 0}
 .card{
   background:#fff; border:3px solid var(--ink); padding:22px; box-shadow:7px 7px 0 rgba(38,50,56,.9);

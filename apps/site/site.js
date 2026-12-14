@@ -201,14 +201,14 @@
     spawn: (metrics) => (
       metrics.vw <= 960
         ? {
-            platformSelector: 'h1',
+            platformSelector: '.stage-card',
             align: 0.78,
             facing: -1,
             minHeadroom: 64,
             fallback: 'bottom-center',
           }
         : {
-            platformSelector: '.code-card',
+            platformSelector: '.stage-card',
             align: 0.76,
             facing: -1,
             fallback: 'bottom-center',

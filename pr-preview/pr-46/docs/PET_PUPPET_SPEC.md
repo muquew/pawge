@@ -72,7 +72,7 @@ Validated by [`tools/pack/validate.mjs`](../tools/pack/validate.mjs).
 | `parts` | Yes | `object` | Required non-empty arrays: `body`, `armL`, `armR`, `legL`, `legR`. Optional: `clipBack`, `clipFront`, `customMouths`. Legacy `bodyLower` / `bodyUpper` are rejected. Each item: `{ tag: "path" \| "rect" \| "circle" \| "ellipse", attrs: { ... } }` or `{ type: "image", src: "./sprite.png", x, y, width, height }`. |
 | `expressions` | Yes | `array` | Non-empty; must include `name: "neutral"`; duplicate names rejected. `eyeStyle` must be in `VALID_EYE_STYLES`; `mouth` must match `BUILTIN_MOUTHS` or `parts.customMouths`. |
 | `supportedPoses` | No | `string[]` | Non-empty, must include `"stand"`. A pose outside the 38 built-ins warns that runtime registration via `registerPose()` is required. |
-| `skills` | No | `SkillDef[]` | Skill set (see below). Omit to use the engine generic pool. Out-of-range element/effect kinds fail validation. |
+| `skills` | No | `SkillDef[]` | Skill set (see below). Omit to use the engine generic pool. Out-of-range interaction/element/effect kinds fail validation. |
 | `materialBias` | No | `Record<MaterialName, number>` | Multiplier map (1 = neutral, max 4) biasing material inference for this pet. |
 
 ### 38 Built-In Poses (`BUILTIN_POSES`)
@@ -84,30 +84,29 @@ Validated by [`tools/pack/validate.mjs`](../tools/pack/validate.mjs).
 
 ### Skills (`SkillDef[]`)
 
-Authors orchestrate, the engine owns physics: a skill decides what is cast, the element×material reaction table decides what happens on hit, and chaining cannot be changed by authors. Custom materials, reaction rules, and effect code are not open — new effects enter only as engine primitives.
+A skill is a page interaction: the pet does a visible, reversible thing to page content — highlight a line, fold a corner, stamp, pluck a glyph, magnify, tie a bookmark ribbon — and the page is restored exactly afterwards. Authors choose the interaction and its presentation; the engine owns target suitability (a glyph needs a heading, a fold needs a card), forbidden/privacy-zone exclusion, snapshot-and-restore discipline, and timing. Custom interaction code is not open — new interactions enter only as engine primitives.
 
 ```json
 {
-  "id": "paper-scrap-cyclone",
-  "name": { "en": "Paper-Scrap Cyclone", "zh-CN": "纸屑旋风" },
-  "element": "wind",
-  "effects": [{ "kind": "burst", "power": 0.8, "durationMs": 900 }],
-  "power": 0.62, "cooldownMs": 90000, "pose": "cast", "weight": 1.1,
-  "castPose": { "variant": "spin", "amplitude": 1, "wind": 1.2 },
-  "description": { "en": "Spins in place, ribbon swirling.", "zh-CN": "原地旋身、丝带盘旋。" },
-  "line": { "en": "Up they go.", "zh-CN": "起风啦。" },
-  "particle": { "color": "#D9C6A5", "shape": "paper-scrap", "count": 9 },
-  "targetPreference": { "materials": ["paper", "cloth"], "platformKinds": ["heading", "quote"] }
+  "id": "highlight-mark",
+  "interaction": "highlight",
+  "name": { "en": "Highlight", "zh-CN": "划重点" },
+  "element": "light",
+  "power": 0.6, "cooldownMs": 80000, "pose": "cast", "weight": 1.15,
+  "castPose": { "variant": "sweep", "amplitude": 1, "wind": 1 },
+  "description": { "en": "Sweeps its ribbon along a line of text.", "zh-CN": "丝带扫过一行文字。" },
+  "line": { "en": "This is the key line.", "zh-CN": "这行是重点。" },
+  "particle": { "color": "#EFC65C", "shape": "ribbon", "count": 6 },
+  "targetPreference": { "materials": ["paper"], "platformKinds": ["heading", "quote"] }
 }
 ```
 
-- `element`: one of 10 — `fire`, `water`, `electric`, `ice`, `wind`, `shadow`, `light`, `gravity`, `sound`, `data`.
-- `effects`: 1–3 of the 13 primitives — body layer `shake`, `grow`, `attract`, `glow`, `freeze`, `pixelate`; overlay layer `burst`, `ripple`, `bloom`, `burn`, `shock`, `shadow-stretch`, `sparkle`. Played on arrival as the skill's own flourish; strength = `power` × per-effect `power`.
+- `interaction`: one of `highlight`, `dog-ear`, `stamp`, `pluck-glyph`, `magnify`, `bookmark-tie`, `tap-ripple`, `underline`, `corner-fold`. The bundled bookmark pet uses the first six; the generic pool uses the last three.
+- `element` (optional with `interaction`): one of 10 — `fire`, `water`, `electric`, `ice`, `wind`, `shadow`, `light`, `gravity`, `sound`, `data`. It sets ink colour and material affinity for target picking. Legacy skills that declare only `element` + `effects` (1–3 of the 13 primitives) still validate and run: the engine maps the element to a page interaction (e.g. `data` → `pluck-glyph`, `gravity` → `bookmark-tie`).
+- `mark` (optional, bilingual): seal text for `interaction: "stamp"` (default 已阅 / READ).
 - `pose` must be declared in `supportedPoses` (usually `cast`; missing at runtime falls back to `stand`). `name`/`line` are bilingual; `weight` biases autonomous choice; `targetPreference` biases target picking.
-- `castPose` (optional) picks the cast body language layered over the `cast_enter`/`cast`/`cast_exit` timing: `variant` is one of `spin` (body spin + ribbon swirl), `reach` (tiptoe reach-up), `sweep` (horizontal ribbon sweep), `fling` (lean-back windup, forward fling), `magnet` (pulled forward + clip tremble), `hop` (small hop + page-flip sway), `tap`, `orbit`, `breeze` (the generic-pool three). `amplitude` (0–1.5) scales the pose, `wind` (-2–2) scales ribbon wind. `description` (optional, bilingual) is shown in Studio's Skills tab.
-- `particle.shape` names the material object that flies and bursts: `paper-scrap`, `ribbon`, `dart`, `clip`, `glyph`, `ink-drop`, `ink-bloom`, `ember-scrap`, `frost`, `static-scrap`, `paper-ring`, `ash-scrap`, `paper-petal`. Omit or use a legacy name and the element's own material is used (wind = paper scraps, light = ink blooming, shadow = paper dart, gravity = paperclip, data = glyph fragments, fire = ember-curled paper edge, water = ink wash, electric = paper static, ice = frost crystals, sound = concentric paper rings).
-- Hit reactions come from the engine table (strength × material confidence, chain ×0.7 per hop) and are identical for every pet.
-
+- `castPose` (optional) picks the cast body language layered over the `cast_enter`/`cast`/`cast_exit` timing: `variant` is one of `spin`, `reach` (tiptoe reach-up), `sweep` (horizontal ribbon sweep), `fling`, `magnet` (pulled forward + clip tremble), `hop` (small hop + page-flip sway), `tap`, `orbit`, `breeze`. `amplitude` (0–1.5) scales the pose, `wind` (-2–2) scales ribbon wind. `description` (optional, bilingual) is shown in Studio's Skills tab.
+- `particle.color` tints the interaction's ink/ribbon accent; `particle.shape` names the material motif (`paper-scrap`, `ribbon`, `dart`, `clip`, `glyph`, `ink-drop`, `ink-bloom`, `ember-scrap`, `frost`, `static-scrap`, `paper-ring`, `ash-scrap`, `paper-petal`).
 
 ### Minimal Valid Example
 

@@ -967,7 +967,7 @@
       name.textContent = studioSkillText(skill, 'name');
       const sub = document.createElement('div');
       sub.className = 'skill-sub';
-      sub.textContent = `${skill.element} · ${studioSkillText(skill, 'line')} · ${skill.effects.map((fx) => fx.kind).join(' + ')}`;
+      sub.textContent = `${skill.interaction || skill.element} · ${studioSkillText(skill, 'line')}`;
       meta.append(name, sub);
       const btn = document.createElement('button');
       btn.className = 'ctrl-btn secondary skill-cast-btn';
@@ -1021,35 +1021,32 @@
     setTimeout(() => {
       const rect = petSlot.getBoundingClientRect();
       const fromPt = { x: rect.left + rect.width / 2 + 30, y: rect.top + rect.height * 0.38 };
-      const style = { element: skill.element, color: skill.particle && skill.particle.color, shape: skill.particle && skill.particle.shape, count: skill.particle && skill.particle.count };
-      window.Pawge.project(fromPt, target, style, {
-        onArrive() {
-          const guess = window.Pawge.inferMaterial(target, { bias: currentPack.materialBias });
-          const orchestration = skill.effects.map((fx) => ({
-            kind: fx.kind,
-            power: (skill.power ?? 0.6) * (fx.power ?? 1),
-            durationMs: fx.durationMs || 900,
-            delayMs: fx.delayMs || 0,
-          }));
-          window.Pawge.applyEffects(target, orchestration, { element: skill.element, color: style.color, shape: style.shape, fromPt, ring: true });
-          const reaction = window.Pawge.resolveReaction(skill.element, guess, {
-            power: skill.power ?? 0.6, confidence: guess.confidence, target, depth: 0,
-          });
-          window.Pawge.applyEffects(target, reaction.effects, { element: skill.element, color: style.color, shape: style.shape, fromPt });
-          appendLog('Scene', t('studio.skills.hit'), studioSkillText(skill, 'name'));
-          pet.setExpression('happy');
-        },
-        onAbort() {
-          appendLog('Scene', t('studio.skills.aborted'), studioSkillText(skill, 'name'));
-        },
-      });
+      // 页面互动直接落在靶心内容上（划线/折角/盖章/摘字/放大/系书签）
+      const handle = window.Pawge.playPageSkill
+        ? window.Pawge.playPageSkill(target, skill, {
+          skillEffects: 'real',
+          fromPt,
+          facing: 1,
+          locale: document.documentElement.lang || 'en',
+        })
+        : null;
+      if (handle) {
+        appendLog('Scene', t('studio.skills.hit'), studioSkillText(skill, 'name'));
+        pet.setExpression('happy');
+        setTimeout(() => {
+          pet.setPose('stand').setExpression('neutral');
+          if (typeof pet.setCastPose === 'function') pet.setCastPose(null);
+          studioCastBusy = false;
+          syncAllButtons();
+        }, handle.castMs);
+      } else {
+        appendLog('Scene', t('studio.skills.aborted'), studioSkillText(skill, 'name'));
+        pet.setPose('stand').setExpression('neutral');
+        if (typeof pet.setCastPose === 'function') pet.setCastPose(null);
+        studioCastBusy = false;
+        syncAllButtons();
+      }
     }, 500);
-    setTimeout(() => {
-      pet.setPose('stand').setExpression('neutral');
-      if (typeof pet.setCastPose === 'function') pet.setCastPose(null);
-      studioCastBusy = false;
-      syncAllButtons();
-    }, 1750);
   }
 
   /* ==================== 舞台鼠标互动 ==================== */

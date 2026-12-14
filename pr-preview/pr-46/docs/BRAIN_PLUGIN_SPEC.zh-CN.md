@@ -50,7 +50,7 @@ interface BrainDecisionContext {
     recentPlatforms: string[]; // 最近访问平台 ID，最新在末尾
     recentActions: string[];   // 最近动作名
   };
-  skills: Array<{ id: string; element: string; cooldownReady: boolean }>;
+  skills: Array<{ id: string; element?: string; interaction: string; cooldownReady: boolean }>;
   userActivity: {
     idleSec: number;           // 距上次点击/滚动/按键/指针移动的秒数
     formActive: boolean;       // 可编辑输入框处于聚焦态

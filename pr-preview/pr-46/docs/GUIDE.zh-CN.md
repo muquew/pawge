@@ -55,8 +55,8 @@ await handle.ready;
 | `onStateChange` | 否 | `(snapshot: PawgeStateSnapshot) => void \| null` | `null` | 行走模式、停留平台或大脑状态变化时触发。 |
 | `skills` / `speech` | 否 | `boolean` | `true` | 技能系统 / 施法喊名气泡（见 §6）。 |
 | `skillFrequency` | 否 | `'low' \| 'normal' \| 'high'` | `'normal'` | 自主施法频率与每小时上限。 |
-| `skillEffects` | 否 | `'real' \| 'visual' \| 'off'` | `'real'` | 命中效果层级；`'real'` 为有意默认值。 |
-| `onSkill` | 否 | `(event: SkillCastEvent) => void \| null` | `null` | 技能命中时触发，载荷 `{ skillId, element, targetMaterial, confidence, chained }`。 |
+| `skillEffects` | 否 | `'real' \| 'visual' \| 'off'` | `'real'` | 互动层级：完整互动 / 纯 overlay / 只喊名（见 §6）。 |
+| `onSkill` | 否 | `(event: SkillCastEvent) => void \| null` | `null` | 技能落下时触发，载荷 `{ skillId, element, interaction, targetMaterial, confidence, chained }`。 |
 
 ## 3. 生命周期句柄、状态快照与事件
 
@@ -135,14 +135,13 @@ handle.destroy();
 
 ## 6. 技能
 
-宠物会偶尔对页面目标施放技能：先推断目标材质（纸、数据、玻璃、影……来自语义、计算样式与内容信号），喊出技能名，一件有形的物质沿弧线飞出（纸屑、墨滴、丝带尖、回形针、折纸飞镖、字形碎片——每种元素都是宠物纸世界里的一种物质，绝不用发光的游戏粒子），目标按属性×材质物理作出反应——火让纸边焦卷带余烬、电像干纸静电一样裂响、光是墨迹晕开且光透过纸面，反应还可链式扩散到邻近目标（≤320px、深度 ≤3、单次至多 6 个目标、每跳 ×0.7）。技能在宠物包内声明（`skills: SkillDef[]`，见 [PET_PUPPET_SPEC](./PET_PUPPET_SPEC.zh-CN.md)）；未声明技能的包使用引擎通用池（轻敲、墨迹绽开、微风拂过）。自带书签纸灵有六个技能。
+技能是页面互动，不是朝元素扔特效：宠物会偶尔对页面内容本身做一件看得见、读得懂、能撤销的事，做完再把页面原样还回去。自带书签纸灵有六个——**划重点**（丝带扫过标题或一行文字，在字下留下荧光笔划痕）、**折页角**（把卡片一角折下来，停留片刻再抚平）、**盖章**（在元素一角盖下一枚小印章）、**摘字**（从标题里借走一个字，玩一会儿再原样放回）、**放大镜**（回形针弯成镜环缓缓扫过内容，镜下文字放大呈现）、**书签定位**（把丝带系在元素上缘作标记，垂一会儿再解开）。标记会在内容上停留数秒、随页面滚动跟着内容走，然后淡去或展开恢复。技能在宠物包内声明（`skills: SkillDef[]`，带 `interaction` 字段，见 [PET_PUPPET_SPEC](./PET_PUPPET_SPEC.zh-CN.md)）；未声明技能的包使用引擎通用池（轻敲、划线、折角）。材质推断（纸、数据、玻璃、影……）仍在底层作为选目标的物理，但呈现永远是与内容的互动本身。
 
-- **调度：** 自主施法低频——挂载后 45 秒内不施法，之后页面可见且近期有操作时约每 2–5 分钟一次，每小时封顶（`low` 10 / `normal` 20 / `high` 40）。隐私/表单让位、弹窗、睡眠、拖拽中永不施法；禁区、视口外、被悬停或聚焦的目标永不入选。连点宠物也可能触发施法。
-- **`skillEffects: 'real'`（默认，有意决定）：** 命中效果会短暂作用于目标本体——只写 `transform`/`filter`，动前 snapshot、播完逐字恢复，绝不改布局、DOM 与文本。目标被外部动画驱动、含 fixed 后代、面积过大（仅 filter）、正被交互，或是宠物所站/所攀/正要跳往的平台时，降级为纯 overlay 物质效果。`'visual'` 只播 overlay，`'off'` 只喊名（投射物不飞）；不想真实反应时改这两档 opt-out。
-- **手动施法：** `handle.castSkill(id?, target?)` 返回是否成功起手；目标滚出视口时投射物消散，不进冷却、不触发 `onSkill`。`speech: false` 关喊名气泡，`skills: false` 完全关闭施法。
-- **减少动态效果：** 不自主施法、无气泡、无本体晃动；手动 `castSkill` 仍可调用（只播 overlay，返回 `true`）。
-- **预览：** Pawge Studio 的技能页列出包内技能与说明，点击任意技能即朝舞台中央的大靶心施放。`window.Pawge` 还暴露 `inferMaterial`、`resolveReaction`、`applyEffects`、`project`、`GENERIC_SKILLS` 高级接口。
-
+- **调度：** 自主施法低频——挂载后 45 秒内不施法，之后页面可见且近期有操作时约每 2–5 分钟一次，每小时封顶（`low` 10 / `normal` 20 / `high` 40）。隐私/表单让位、弹窗、睡眠、拖拽中永不施法；禁区、视口外、被悬停或聚焦的目标永不入选，且技能只落在互动成立的内容上（摘字要有标题、折角要有卡片）。连点宠物也可能触发施法。
+- **`skillEffects: 'real'`（默认，有意决定）：** 完整互动。个别技能会短暂触碰目标本体——摘字时原行变淡、盖章时轻压、折角时微掀——只写 `transform`/`filter`/`transform-origin`，动前 snapshot、播完逐字恢复，绝不改布局、DOM 与文本。目标被外部动画驱动、含 fixed 后代、面积过大、正被交互，或是宠物所站/所攀/正要跳往的平台时，降级为纯 overlay。`'visual'` 只播 overlay（原内容永不被淡化或按压），`'off'` 只喊名；不想真实互动时改这两档 opt-out。
+- **手动施法：** `handle.castSkill(id?, target?)` 返回是否成功起手；目标在禁区/被悬停，或互动对该内容不成立时返回 `false`，不进冷却、不触发 `onSkill`。`speech: false` 关喊名气泡，`skills: false` 完全关闭施法。
+- **减少动态效果：** 不自主施法、无气泡、无丝带旅行；手动 `castSkill` 仍可调用（后果淡入淡出，返回 `true`）。
+- **预览：** Pawge Studio 的技能页列出包内技能与说明，点击任意技能即在舞台中央的卡片上表演。`window.Pawge` 还暴露 `playPageSkill`、`pageSkillSuitability`、`PAGE_INTERACTIONS`、`inferMaterial`、`resolveReaction`、`applyEffects`、`project`、`GENERIC_SKILLS` 高级接口。
 
 ## 7. 常见问题排查
 

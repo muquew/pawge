@@ -467,8 +467,8 @@ function lerp(a, b, t) {
  * 施法姿态变体（数据驱动，作者在 SkillDef.castPose 里选 variant 并调 amplitude/wind）。
  * 三段时序不变：cast_enter 蓄力 0.5s → cast 释放 0.55s（投射在释放帧射出）→ cast_exit 收势 0.5s；
  * 变体只在基础 cast 姿态上叠加各自的身体语言，不 warp 已绘制部件，scale 保持适度。
- * variant: spin 纸屑旋风 / reach 踮脚点亮 / sweep 丝带横扫 / fling 后仰甩出 /
- *          magnet 磁吸前倾 / hop 跳跃翻涌 / tap 轻敲 / orbit 环绕 / breeze 迎风。
+ * variant: spin 旋身 / reach 踮脚伸手（折页角）/ sweep 丝带横扫（划重点/划线）/ fling 后仰甩出 /
+ *          magnet 被吸向前（摘字）/ hop 小跳（盖章/书签定位）/ tap 轻敲 / orbit 双臂画圈（放大镜）/ breeze 迎风。
  */
 function applyCastVariant(phase, p, ctx, out) {
   const cp = ctx.castPose;
@@ -488,7 +488,7 @@ function applyCastVariant(phase, p, ctx, out) {
   const sin = Math.sin;
 
   switch (cp.variant) {
-    case 'spin': // 纸屑旋风：转身旋起、双臂风车、丝带盘旋
+    case 'spin': // 旋身：转身旋起、双臂风车、丝带盘旋
       if (phase === 'cast') {
         const sw = sin(p * PI * 2);
         out.turn = clamp(out.turn + sin(p * PI) * 0.52 * A, 0, 1);
@@ -510,7 +510,7 @@ function applyCastVariant(phase, p, ctx, out) {
         out.windY -= 260 * e * W;
       }
       break;
-    case 'reach': // 墨迹点亮：踮脚伸手向上、回形针发光
+    case 'reach': // 踮脚伸手向上（折页角/折角）、回形针微光
       out.root.y -= 13 * e * A + (phase === 'cast' ? sin(p * PI * 2) * 2 * A : 0);
       out.root.scaleY += 0.045 * e * A;
       out.root.scaleX -= 0.02 * e * A;
@@ -529,7 +529,7 @@ function applyCastVariant(phase, p, ctx, out) {
       out.windY -= 120 * e * W;
       out.gazeOverrideY = -42;
       break;
-    case 'sweep': // 丝带拂尘：横臂大扫、丝带水平横摆
+    case 'sweep': // 丝带横扫（划重点/划线）：横臂大扫、丝带水平横摆
       if (phase === 'cast') {
         const arc = sin((p * 2 - 0.5) * PI);
         out.root.x += worldFwd * sin(p * PI) * 14 * A;
@@ -568,7 +568,7 @@ function applyCastVariant(phase, p, ctx, out) {
         near.rot = lerp(near.rot, ns * 120, e * 0.6);
       }
       break;
-    case 'magnet': // 回形针磁吸：身体被吸向前、回形针颤动
+    case 'magnet': // 被吸向前（摘字）：身体被吸向前、回形针颤动
       out.root.x += worldFwd * 15 * e * A + (phase === 'cast' ? sin(ctx.time * 40) * 0.8 * A : 0);
       out.root.rot += fwd * 10 * e * A;
       out.body.rot += fwd * 6 * e * A;
@@ -581,7 +581,7 @@ function applyCastVariant(phase, p, ctx, out) {
       out.clipGlow = 0.55 * e * A;
       out.windX += ribbonSide * 300 * e * W;
       break;
-    case 'hop': // 书页翻涌：小跳起、左右翻页式摇摆
+    case 'hop': // 小跳翻页摇摆（盖章/书签定位）：小跳起、左右翻页式摇摆
       if (phase === 'cast') {
         const hop = sin(p * PI);
         out.root.y -= 27 * hop * A;
@@ -616,7 +616,7 @@ function applyCastVariant(phase, p, ctx, out) {
         near.rot += ns * 40 * e * A;
       }
       break;
-    case 'orbit': // 通用·环绕光点：双臂画圈、回形针微光
+    case 'orbit': // 双臂画圈（放大镜）：双臂画圈、回形针微光
       if (phase === 'cast') {
         const o = p * PI * 2;
         out.armL.rot += sin(o) * 65 * A;
@@ -633,7 +633,7 @@ function applyCastVariant(phase, p, ctx, out) {
         out.clipGlow = 0.5 * e * A;
       }
       break;
-    case 'breeze': // 通用·微风拂过：迎风前倾、双臂后拖、丝带扬起
+    case 'breeze': // 迎风前倾：迎风前倾、双臂后拖、丝带扬起
       out.root.rot += fwd * 7 * e * A;
       out.root.x += worldFwd * 6 * e * A;
       out.armL.rot -= 38 * e * A;

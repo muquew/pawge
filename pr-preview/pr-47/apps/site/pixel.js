@@ -5,6 +5,11 @@
  * Core mechanic: skin color shifts to match the element it stands on.
  * Six skills, six verbs, only one tongue: tongue grab, camouflage show,
  * tail-wrap hang, turret-eye search, leaf shade, skin shed.
+ * Full state set wired into the brain: idle acts (look / yawn / throat
+ * display / stretch / scratch), sit-rest, curled sleep (23:00-06:00
+ * local + nap after long idle), startle, poke/drag reactions, land,
+ * and drawn expressions (happy / surprised / sleepy / focused /
+ * display, blush, mouth shapes, color emotion, throat fan).
  */
 (function () {
   'use strict';
@@ -109,6 +114,11 @@
       for (let i = 0; i <= n; i++) px(x1 + (x2 - x1) * i / n - w / 2, y1 + (y2 - y1) * i / n - w / 2, w, w, c);
     };
     const bob = pose.bob || 0, rock = pose.rock || 0;
+    const sitK = pose.sit === true ? 1 : (pose.sit || 0);   // continuous: smooth sit/stand
+    const sleepK = pose.sleep || 0;                          // curled-up amount
+    const startleK = pose.startle || 0;                      // inflate + crest flare
+    const airK = pose.air || 0;                              // jump/fall leg tuck
+    const landK = pose.landK || 0;                           // landing recovery splay
     // Short-legged stance: the whole body/head drops DROP grid units
     // toward the feet, so belly clearance is ~1/4 of body depth (real
     // chameleon proportions) and both leg segments shorten. The tail
@@ -188,20 +198,23 @@
     const blend = pose.gaitBlend == null ? (pose.walking ? 1 : 0) : pose.gaitBlend;
     const foot = (hipX, hipY, phaseOff, far, front) => {
       const step = gaitStep(gait + phaseOff);
-      const idleStep = (!pose.dangle && !pose.sit && !pose.hang)
+      const idleStep = (!pose.dangle && sitK < 0.5 && !pose.hang && sleepK < 0.5)
         ? Math.pow(Math.max(0, Math.sin(pose.t / 1050 + phaseOff * 6.1 + (far ? 1.7 : 0))), 10) : 0;
       const hangSway = pose.hang ? Math.sin(pose.t / 340 + phaseOff * 6.28) * 3.2 : 0;
       const rel = step.rel * (pose.climb ? 0.92 : 1);
       const lift = step.lift * (pose.climb ? 0.8 : 1);
       const gaitFx = hipX + rel + (far ? -1.6 : 0.8);
       const gaitFy = (far ? 51.1 : 52.4) - lift;
-      const idleFx = hipX + idleStep * 1.8 + hangSway + (pose.climb ? (far ? -2.4 : 2.4) : 0) + (pose.sit ? 2.5 : 0);
+      const idleFx = hipX + idleStep * 1.8 + hangSway + (pose.climb ? (far ? -2.4 : 2.4) : 0)
+        + sitK * 2.5
+        + (front ? 1 : -1) * (landK * 2.4 + startleK * 1.7 + airK * 2.6)  // splay / tuck
+        - sleepK * (front ? 2.4 : -1.2);                                  // feet folded in sleep
       const idleFy = 52.4 - idleStep * 2.6
         + (pose.dangle || pose.hang ? 2.6 + Math.sin(pose.t / 300 + phaseOff * 6.28) * 1.9 : 0)
-        - (pose.sit ? 1.2 : 0);
+        - sitK * 1.2 - airK * 3.4 - sleepK * 2.5;
       const fx = idleFx + (gaitFx - idleFx) * blend;
       const fy = idleFy + (gaitFy - idleFy) * blend;
-      const hy = hipY + by + (pose.sit ? 2.4 : 0);
+      const hy = hipY + by + sitK * 2.4 + sleepK * 3.4;
       const bow = (2.7 + lift * blend * 0.7) * (front ? 1 : -1);
       const kx = (hipX + fx) / 2 + bow;
       const ky = hy + (fy - hy) * 0.44 - lift * blend * 0.42;
@@ -238,8 +251,10 @@
 
     /* ----- body + head silhouette ----- */
     const aimDip = pose.aim ? 1.0 : 0;
-    const sitDrop = pose.sit ? 2.6 : 0;
-    const puff = pose.puff || 0;            // display: throat fan + body inflate
+    const sitDrop = 2.6 * sitK + 4.4 * sleepK;
+    const headDx = -sleepK * 2.6 + startleK * 0.9;   // head tuck (sleep) / throw-up (startle)
+    const headDy = sleepK * 3.4 - startleK * 1.7;
+    const puff = (pose.puff || 0) + startleK * 0.55;  // display/startle: throat fan + inflate
     const gulp = pose.gulp || 0;            // swallow bulge travelling down throat
     const outline = [
       [18, 35], [15.5, 29], [17.5, 23],              // tapered hip, diagonal rump
@@ -258,8 +273,11 @@
       const fanK = (x > 58 && x < 76 && y > 24) ? 1 : 0;
       const puffY = puff * (y > 25 ? 2.6 : -1.5) * (x > 26 && x < 72 ? 1 : 0.3) + puff * fanK * 2.2;
       const gulpY = gulp * fanK * 2.4;
-      return [x + lean * headK + puff * fanK * 1.2,
-              y + by + sitDrop + puffY + gulpY + (x > 68 ? aimDip : 0)];
+      // sleep curls the head back/down toward the tail; startle throws it up
+      const curlX = -sleepK * (x > 54 ? 2.6 : x > 40 ? 0.8 : 0) + startleK * (x > 54 ? 0.9 : 0);
+      const curlY = sleepK * (x > 54 ? 3.4 : x > 40 ? 1.4 : -0.8) - startleK * (x > 54 ? 1.7 : 0.4);
+      return [x + lean * headK + puff * fanK * 1.2 + curlX,
+              y + by + sitDrop + puffY + gulpY + curlY + (x > 68 ? aimDip : 0)];
     });
     const rowSpan = (y) => {
       let lo = 1e9, hi = -1e9;
@@ -342,8 +360,8 @@
     // dorsal crest: distinct serrated triangles swept back along the spine
     for (let i = 0; i < 11; i++) {
       const x = 18.5 + i * 3.35, topY = (colTop[Math.round(x)] == null ? 17 : colTop[Math.round(x)]);
-      const hgt = 2.2 + Math.sin(i / 10 * Math.PI) * 1.8 + (pose.flash ? 1.2 : 0)
-        + Math.sin(pose.t / 720 + i * 0.9) * 0.25;
+      const hgt = (2.2 + Math.sin(i / 10 * Math.PI) * 1.8 + (pose.flash ? 1.2 : 0)
+        + Math.sin(pose.t / 720 + i * 0.9) * 0.25) * (1 - sleepK * 0.45) + startleK * 1.7;
       for (let r = 0; r < hgt; r++) {
         const w = Math.max(1.0, 3.4 - r * 1.05);
         px(x + (3.4 - w) / 2 - r * 0.45, topY - 1 - r, w, 1, r > hgt - 1.4 ? P.outline : P.crest);
@@ -353,26 +371,54 @@
     // casque ridge: lit crest line peak -> forehead, dark rear edge
     for (let i = 0; i <= 8; i++) {
       const k = i / 8;
-      px(61.5 + k * 9 + lean, 7.2 + k * k * 9.5 + by + sitDrop, 1.6, 1.3, toneAt(66, 0));
-      px(60.6 - k * 4.6 + lean * 0.8, 7.6 + k * 7.5 + by + sitDrop, 1.4, 1.3, P.outline);
+      px(61.5 + k * 9 + lean + headDx, 7.2 + k * k * 9.5 + by + sitDrop + headDy, 1.6, 1.3, toneAt(66, 0));
+      px(60.6 - k * 4.6 + lean * 0.8 + headDx, 7.6 + k * 7.5 + by + sitDrop + headDy, 1.4, 1.3, P.outline);
+    }
+    // throat fan membrane: a pleated dewlap drops under the chin on display
+    if (puff > 0.12) {
+      for (let x = 59; x <= 72; x++) {
+        const botY = colBot[Math.round(x + lean + headDx)] == null ? 35 + by + sitDrop : colBot[Math.round(x + lean + headDx)];
+        const depth = puff * Math.max(0, 6.2 - Math.abs(x - 65.5) * 0.62);
+        if (depth < 0.8) continue;
+        px(x + lean + headDx, botY - 0.5, 1.7, depth, (x % 3 === 0) ? P.barDeep : toneAt(x, 1));
+        px(x + lean + headDx, botY + depth - 1.2, 1.7, 1.2, P.outline);
+      }
     }
     // gular crest: serrated throat fan edge, flares with puff
     const fan = (pose.flash ? 4.8 : 3.0) + puff * 2.4;
     for (let i = 0; i < 8; i++) {
-      const x = 59.5 + i * 1.75 + lean, botY = (colBot[Math.round(x)] == null ? 35 : colBot[Math.round(x)]);
+      const x = 59.5 + i * 1.75 + lean + headDx, botY = (colBot[Math.round(x)] == null ? 35 : colBot[Math.round(x)]);
       const hgt = fan - Math.abs(i - 3.5) * 0.5;
       px(x, botY, 1.5, hgt, P.crest); px(x, botY + hgt - 1, 1.5, 1, P.outline);
     }
     // mouth line (long, chameleon grin), jaw shade, nostril, canthal ridge
-    const mx = 79.6 + lean, my = 24.8 + by + sitDrop + aimDip;
+    const mx = 79.6 + lean + headDx, my = 24.8 + by + sitDrop + headDy + aimDip;
     for (let i = 0; i < 10; i++) px(mx - i, my - Math.sin(i / 10 * Math.PI) * 1.1, 1.2, 1.2, P.outline);
     px(mx - 9.5, my + 1.7, 8.5, 1, toneAt(mx - 4, 4));
     if (pose.mouthOpen) { px(mx - 7.2, my + 1, 7.4, 3.4, '#7c2d3e'); px(mx - 2.0, my + 2.4, 2.6, 2.0, TONGUE); px(mx - 7.2, my + 3.9, 7.4, 1, P.outline); }
+    else if (pose.mouth === 'smile') {
+      // open grin + upturned corner: happy
+      px(mx - 6.4, my + 0.9, 6.2, 2.2, '#7c2d3e'); px(mx - 4.6, my + 2.2, 3.4, 1.4, TONGUE);
+      px(mx - 6.4, my + 3.0, 6.2, 1, P.outline); px(mx - 10.6, my - 1.9, 1.7, 1.7, P.outline); px(mx - 9.6, my - 1.0, 1.5, 1.5, P.outline);
+    } else if (pose.mouth === 'o') {
+      disc(mx - 3.4, my + 1.7, 2.1, P.outline); disc(mx - 3.4, my + 1.7, 1.45, '#7c2d3e'); px(mx - 4.1, my + 2.2, 1.6, 1.2, TONGUE);
+    } else if (pose.mouth === 'yawn') {
+      disc(mx - 4.4, my + 2.4, 3.2, P.outline); disc(mx - 4.4, my + 2.4, 2.5, '#7c2d3e');
+      px(mx - 6.2, my + 3.8, 3.8, 1.7, TONGUE); px(mx - 7.2, my + 5.6, 6.4, 1.1, P.outline);
+    } else if (pose.mouth === 'flat') {
+      px(mx - 9.5, my + 0.3, 9.5, 1.4, P.outline);   // focused: set jaw, no grin curve
+    }
+    // blush: dithered coral cheek patch (happy / poked / shade-napping)
+    if (pose.blush) {
+      for (let bx2 = 61; bx2 <= 67; bx2++) for (let by2 = 26; by2 <= 28; by2++) {
+        if (hash2(bx2 * 3, by2 * 7) < 44) px(bx2 + lean + headDx, by2 + by + sitDrop + headDy, 1.5, 1.3, '#ff9d8a');
+      }
+    }
     px(mx - 2.4, my - 3.6, 1.6, 1.6, P.outline);
     for (let i = 0; i < 6; i++) px(mx - 3 - i * 1.5, my - 5.2 - i * 0.9, 1.5, 1.2, toneAt(mx, 0));
     // neck crease + jaw plane line
-    for (let i = 0; i < 12; i++) px(54.6 + Math.sin(i / 11 * Math.PI) * 1.5 + lean * 0.5, 18 + i * 1.4 + by + sitDrop, 1.3, 1.5, toneAt(55, 5));
-    for (let i = 0; i < 8; i++) px(63 + i * 1.5 + lean, 25.8 - Math.sin(i / 7 * Math.PI) * 1.2 + by + sitDrop + aimDip * 0.5, 1.5, 1.2, toneAt(67, 4));
+    for (let i = 0; i < 12; i++) px(54.6 + Math.sin(i / 11 * Math.PI) * 1.5 + lean * 0.5 + headDx * 0.5, 18 + i * 1.4 + by + sitDrop + headDy * 0.6, 1.3, 1.5, toneAt(55, 5));
+    for (let i = 0; i < 8; i++) px(63 + i * 1.5 + lean + headDx, 25.8 - Math.sin(i / 7 * Math.PI) * 1.2 + by + sitDrop + headDy + aimDip * 0.5, 1.5, 1.2, toneAt(67, 4));
 
     /* ----- conical turret eyes: scaled cone, tiny central aperture -----
      * The cone shading shifts with look direction so turret rotation
@@ -391,27 +437,49 @@
       for (let a = 0; a < Math.PI * 2; a += 0.42) {
         px(ex + Math.cos(a) * r * 0.62, ey + Math.sin(a) * r * 0.62, 1.3, 1.3, toneAt(ex, far ? 4 : 3));
       }
-      if (lid > 0.55) {
-        px(ex - r * 0.85, ey - 0.4, r * 1.7, 1.7, P.outline);
-        px(ex - r * 0.85, ey - 2, r * 1.7, 1.3, toneAt(ex, 3));
+      if (lid > 0.8) {
+        // closed: curved lid seam (sleep / blink)
+        for (let a = Math.PI * 0.12; a <= Math.PI * 0.88; a += 0.16)
+          px(ex + Math.cos(a) * r * 0.82, ey + Math.sin(a) * r * 0.5 - r * 0.08, 1.8, 1.8, P.outline);
+        px(ex - r * 0.85, ey - r * 0.42, r * 1.7, 1.3, toneAt(ex, 3));
       } else {
         const pxp = ex + look.x * r * 0.5, pyp = ey + look.y * r * 0.5;
-        disc(pxp, pyp, Math.max(2.2, r * 0.42), P.outline);
-        disc(pxp, pyp, Math.max(1.8, r * 0.34), '#d99a35');
-        disc(pxp, pyp, Math.max(1.1, r * 0.2), '#1c1408');
+        const pupilK = pose.pupilK || 1;
+        disc(pxp, pyp, Math.max(2.2, r * 0.42 * pupilK), P.outline);
+        if (pose.expr === 'surprised') disc(pxp, pyp, Math.max(2.0, r * 0.38 * pupilK), '#fff8e6'); // wide white ring
+        disc(pxp, pyp, Math.max(1.8, r * 0.34 * pupilK), '#d99a35');
+        disc(pxp, pyp, Math.max(1.1, r * 0.2 * pupilK), '#1c1408');
         px(pxp - 1.0, pyp - 1.3, 1.4, 1.4, '#fff8e6');
-        if (lid > 0.08) px(ex - r, ey - r, r * 2, lid * r * 1.5, toneAt(ex, far ? 4 : 2));
+        if (lid > 0.08) px(ex - r, ey - r, r * 2, lid * r * 1.35, toneAt(ex, far ? 4 : 2)); // droop / half-blink
+        if (r > 4 && pose.expr === 'focused') {
+          // determined slanted brow-lid over the turret
+          for (let i = -r; i <= r; i += 1.4) {
+            const edgeY = ey - r * 0.98 + ((i + r) / (2 * r)) * r * 0.3;
+            px(ex + i, ey - r - 0.6, 1.7, Math.max(1, edgeY - (ey - r - 0.6)), toneAt(ex, 3));
+            px(ex + i, edgeY, 1.7, 1.2, P.outline);
+          }
+        }
+        if (r > 4 && pose.expr === 'happy') {
+          // happy squint: lower lid rises, ∩ arc over the pupil
+          px(ex - r * 0.82, ey + r * 0.5, r * 1.64, r * 0.52, toneAt(ex, 2));
+          for (let a = Math.PI * 1.12; a <= Math.PI * 1.88; a += 0.14)
+            px(ex + Math.cos(a) * r * 0.78, ey + Math.sin(a) * r * 0.46 + r * 0.42, 1.5, 1.5, P.outline);
+        }
       }
     };
-    eye(57 + lean * 0.6, 14 + by + sitDrop, 2.9, pose.eyeB, pose.lidB, true);  // far turret peeking past casque
-    eye(67 + lean, 18.2 + by + sitDrop + aimDip * 0.6, 6.6, pose.eyeA, pose.lidA, false);
-    for (let i = 0; i < 7; i++) px(62 + i * 1.6 + lean, 12 - Math.sin(i / 6 * Math.PI) * 1.3 + by + sitDrop, 1.7, 1.3, toneAt(66, 0));
+    eye(57 + lean * 0.6 + headDx * 0.8, 14 + by + sitDrop + headDy * 0.9, 2.9, pose.eyeB, pose.lidB, true);  // far turret peeking past casque
+    eye(67 + lean + headDx, 18.2 + by + sitDrop + headDy + aimDip * 0.6, 6.6, pose.eyeA, pose.lidA, false);
+    for (let i = 0; i < 7; i++) px(62 + i * 1.6 + lean + headDx, 12 - Math.sin(i / 6 * Math.PI) * 1.3 + by + sitDrop + headDy, 1.7, 1.3, toneAt(66, 0));
 
     /* ----- near legs over body (front leg raises to hold the leaf) ----- */
     if (pose.armUp) {
       const k = pose.armK == null ? 1 : pose.armK;
       const sx2 = 55 + lean, sy2 = 35 + by + sitDrop;
-      const hx = sx2 + (64 + lean - sx2) * k, hy2 = sy2 + (17 + by - sy2) * k + Math.sin(pose.t / 520) * 0.7 * k;
+      // one front foot, three verbs: hold the leaf / scratch the casque / stretch forward
+      let tx2 = 64 + lean, ty2 = 17 + by;
+      if (pose.armMode === 'scratch') { tx2 = 58.5 + lean + Math.sin(pose.t / 52) * 1.7; ty2 = 10.5 + by + sitDrop + Math.cos(pose.t / 52) * 1.3; }
+      else if (pose.armMode === 'stretch') { tx2 = 75 + lean; ty2 = 49.5; }
+      const hx = sx2 + (tx2 - sx2) * k, hy2 = sy2 + (ty2 - sy2) * k + Math.sin(pose.t / 520) * 0.7 * k;
       const ex2 = (sx2 + hx) / 2 + 4.5 * k, ey2 = (sy2 + hy2) / 2 + 2;
       seg(sx2, sy2 + 0.8, ex2, ey2 + 0.8, 6.2, P.outline); seg(ex2, ey2 + 0.8, hx, hy2 + 0.8, 4.6, P.outline);
       seg(sx2, sy2, ex2, ey2, 4.8, toneAt(sx2, 2)); seg(ex2, ey2, hx, hy2, 3.5, toneAt(sx2, 2));
@@ -518,7 +586,10 @@
     eyeBT: 0, lidA: 0, lidB: 0, blinkAt: performance.now() + 2200,
     color: NATURAL.slice(), colorTarget: NATURAL.slice(),
     flashUntil: 0, flashStrength: 1, startleUntil: 0, groundY: 320, drag: null, pendingJump: null,
-    sleepAt: performance.now() + 45000, route: null, routeAt: 0, legAfter: null, squash: 0,
+    sleepAt: 0, route: null, routeAt: 0, legAfter: null, squash: 0,
+    act: null, actT: 0, actDur: 0, actAt: performance.now() + 5000, lastAct: null,
+    sitUntil: 0, sitK: 0, sleepK: 0, sleepKind: null, sleepUntil: 0, zzzAt: 0,
+    pokeT: 0, pokeCount: 0, pokeAt: 0, landT: 0, gazeUntil: 0, gazeDir: 0,
   };
   const bubble = document.createElement('div');
   bubble.className = 'pixel-bubble'; document.body.appendChild(bubble);
@@ -526,6 +597,65 @@
   function say(text, ms) { bubble.textContent = text; bubble.style.opacity = 1; bubble.style.transform = 'translateY(0) scale(1)'; bubbleUntil = performance.now() + (ms || 1500); }
   function setMood(m, ms) { pet.mood = m; pet.moodUntil = performance.now() + ms; }
   function adoptColor() { pet.colorTarget = sampleElementColor(pet.plat && pet.plat.el); }
+
+  /* ---------- rest / sleep / idle acts ----------
+   * Sit-rest between routes; curled sleep at night (23:00-06:00 local,
+   * after 12s without interaction) and a nap after 75s untouched.
+   * Poke, drag, fast scroll, a cast, or the cursor coming close all
+   * wake it (groggy stretch first). Idle acts fill the pauses between
+   * routes so standing still still reads alive. */
+  let lastInteractT = performance.now();
+  const isNight = () => { const h = new Date().getHours(); return h >= 23 || h < 6; };
+  const ACT_DUR = { look: 95, yawn: 105, puff: 120, stretch: 115, scratch: 95 };
+  function startAct(name) {
+    if (!ACT_DUR[name]) return;
+    pet.act = name; pet.actT = 0; pet.actDur = ACT_DUR[name]; pet.lastAct = name;
+    if (name === 'puff') setMood('display', 2000);
+    if (name === 'yawn') setMood('sleepy', 1750);
+  }
+  function enterSit(ms) {
+    if (pet.state !== 'idle' && pet.state !== 'sit') return;
+    pet.state = 'sit'; pet.act = null; pet.route = null;
+    pet.sitUntil = performance.now() + (ms || 5200 + Math.random() * 4200);
+  }
+  function enterSleep(kind, ms) {
+    if (pet.state !== 'idle' && pet.state !== 'sit') return;
+    pet.state = 'sleep'; pet.act = null; pet.route = null; pet.sleepKind = kind;
+    pet.sleepUntil = performance.now() + (ms || (kind === 'night' ? 1e12 : 45000 + Math.random() * 30000));
+    pet.zzzAt = 0; setMood('sleepy', 1e9); say('z z', 2000);
+  }
+  function wake() {
+    if (pet.state !== 'sleep' && pet.state !== 'sit') return false;
+    const wasSleep = pet.state === 'sleep';
+    pet.state = 'idle'; pet.idleSince = performance.now();
+    pet.nextThink = performance.now() + 2800;
+    pet.actAt = performance.now() + 1000;
+    if (wasSleep) { pet.sleepKind = null; setMood('sleepy', 1900); startAct('stretch'); }
+    return wasSleep;
+  }
+  function pokeReact() {
+    const now = performance.now();
+    if (now - pet.pokeAt > 4200) pet.pokeCount = 0;
+    pet.pokeAt = now; pet.pokeCount++; pet.pokeT = 26; pet.act = null;
+    pet.eyeA = { x: 0, y: -0.4 }; pet.eyeB = { x: 0, y: -0.4 };
+    pet.flashUntil = now + 650; pet.flashStrength = 0.35; pet.squash = Math.max(pet.squash, 0.7);
+    pet.state = 'idle'; pet.idleSince = now;
+    if (pet.pokeCount >= 3) {
+      // poked once too often: throat-fan display, then it walks off
+      pet.pokeCount = 0; setMood('display', 2400); say('…！', 1100);
+      const plats = visiblePlats().filter((q) => !pet.plat || q.el !== pet.plat.el);
+      if (plats.length) {
+        plats.sort((a, b) => Math.hypot(b.x + b.w / 2 - pet.x, b.y - pet.y) - Math.hypot(a.x + a.w / 2 - pet.x, a.y - pet.y));
+        const dest = plats[0];
+        pet.route = { dest, destX: clamp(pet.x, dest.x + 56, dest.x + dest.w - 56) };
+        pet.nextThink = now + 1e9; pet.routeAt = now + 650;
+      } else pet.nextThink = now + 2400;
+    } else {
+      setMood('happy', 1500); say(['♪', '!', '…♪'][Math.random() * 3 | 0], 900);
+      spawn(pet.x, pet.y - 56, 'leafB', 9, 1.7, ['#58b368', CORAL], 2.2);
+      pet.nextThink = Math.max(pet.nextThink, now + 1900);
+    }
+  }
 
   /* ---------- skills: six distinct verbs, only ONE tongue ----------
    * 舌弹抓取 Tongue Grab   — tongue fires, grabs a prize off an element
@@ -555,9 +685,12 @@
   function visiblePlats() {
     return platforms().filter((p) => p.y + p.h > scrollY && p.y < scrollY + innerHeight);
   }
-  function castSkill(id) {
+  function castSkill(id, autonomous) {
     if (casting || pendingCast || reduced || !SKILLS[id] || pet.drag) return;
     if (['climb', 'jump', 'crouch', 'fall', 'turn'].includes(pet.state)) return;
+    if (!autonomous) lastInteractT = performance.now();
+    if (pet.state === 'sleep' || pet.state === 'sit') wake();  // an explicit cast wakes it
+    pet.act = null;
     // Ranged where nature is ranged: the tongue is a ballistic snipe and
     // turret eyes search at distance, so grab/search cast from wherever
     // the pet stands — no approach walk. Contact skills (tail wrap here;
@@ -706,7 +839,8 @@
   function endCast() {
     casting = null; pet.state = 'idle'; pet.idleSince = performance.now();
     document.body.classList.remove('casting'); markActiveBtn(null);
-    pet.nextThink = performance.now() + 1500;
+    pet.nextThink = performance.now() + 2400;
+    pet.actAt = performance.now() + 1600 + Math.random() * 2200;
   }
 
   /* ---------- locomotion: honest travel, no long hops ----------
@@ -743,7 +877,10 @@
     pet.state = 'idle'; pet.idleSince = performance.now();
     pet.legAfter = null;
     if (pet.route) pet.routeAt = performance.now() + 240; // brief pause, then next leg
-    else pet.nextThink = performance.now() + 2600 + Math.random() * 3600;
+    else {
+      pet.nextThink = performance.now() + 3400 + Math.random() * 3800;
+      pet.actAt = performance.now() + 2000 + Math.random() * 2600; // idle act in the pause
+    }
   }
   function walkLeg(tx, after) {
     const wantDir = tx >= pet.x ? 1 : -1;
@@ -899,6 +1036,7 @@
   function land(power) {
     spawn(pet.x, pet.y - 6, 'leafB', Math.round(6 * power), 1.4, ['#58b368', '#8fd07a'], 1.8);
     pet.squash = Math.min(1, 0.55 * power);
+    pet.landT = 22;   // landing beat: body drops, feet splay, then it recovers
     adoptColor();
   }
 
@@ -906,12 +1044,17 @@
   let mouseX = innerWidth / 2, mouseY = innerHeight / 2, lastMouseT = 0;
   addEventListener('pointermove', (e) => {
     mouseX = e.clientX; mouseY = e.clientY; lastMouseT = performance.now();
+    lastInteractT = lastMouseT;
     if (pet.drag) { pet.drag.x = e.clientX + scrollX; pet.drag.y = e.clientY + scrollY; }
+    else if (pet.state === 'sleep' && !reduced
+        && Math.hypot(mouseX - (pet.x - scrollX), mouseY - (pet.y - scrollY - 50)) < 150) wake();
   }, { passive: true });
   document.addEventListener('pointerdown', (e) => {
+    lastInteractT = performance.now();
     const px = e.clientX + scrollX, py = e.clientY + scrollY;
     if (Math.abs(px - pet.x) < 58 && py > pet.y - H - 4 && py < pet.y + 6 && !reduced) {
       pet.route = null; pet.legAfter = null; casting = null; pendingCast = null; markActiveBtn(null); document.body.classList.remove('casting');
+      pet.act = null; pet.sleepKind = null;
       pet.drag = { x: px, y: py, moved: 0, sx: px, sy: py };
       pet.state = 'drag'; pet.flashUntil = performance.now() + 500; pet.flashStrength = 0.3; setMood('surprised', 600);
     }
@@ -919,22 +1062,21 @@
   document.addEventListener('pointerup', () => {
     if (!pet.drag) return;
     const d = pet.drag; pet.drag = null;
-    if (d.moved < 8) { // poke: both eyes swivel to you, quick flash
-      pet.eyeA = { x: 0, y: -0.4 }; pet.eyeB = { x: 0, y: -0.4 };
-      pet.flashUntil = performance.now() + 650; pet.flashStrength = 0.35;
-      setMood('happy', 1200); say(['♪', '!', '…♪'][Math.random() * 3 | 0], 900);
-      spawn(pet.x, pet.y - 56, 'leafB', 9, 1.7, ['#58b368', CORAL], 2.2);
-      pet.state = 'idle'; pet.idleSince = performance.now();
-      pet.nextThink = performance.now() + 1700;
-    } else {
+    lastInteractT = performance.now();
+    if (d.moved < 8) pokeReact();   // poke: blush, squash-hop, happy (3rd poke: display + walk off)
+    else {
       pet.state = 'fall'; pet.vy = 1; pet.vx *= 0.6; pet.fallFromY = pet.y - 30; setMood('surprised', 800);
     }
   });
   let lastScrollY = scrollY, lastScrollT = performance.now();
   addEventListener('scroll', () => {
     const now = performance.now(), dy = Math.abs(scrollY - lastScrollY);
+    lastInteractT = now;
     if (dy > 260 && now - lastScrollT < 300 && pet.state !== 'cast' && !pet.drag && !reduced) {
+      if (pet.state === 'sleep' || pet.state === 'sit') wake();
+      pet.act = null;
       pet.startleUntil = now + 1100; pet.flashUntil = now + 700; pet.flashStrength = 0.5;
+      pet.gazeUntil = now + 950; pet.gazeDir = scrollY > lastScrollY ? 1 : -1;
       setMood('surprised', 900); say('!', 800);
       spawn(pet.x, pet.y - 46, 'leafB', 12, 2.2, ['#58b368', '#8fd07a'], 2.8);
     }
@@ -952,6 +1094,7 @@
     const plats = platforms();
     const h1 = plats.find((p) => p.el.tagName === 'H1') || plats[0];
     if (h1) { pet.plat = h1; pet.x = Math.min(h1.x + h1.w - 96, innerWidth - 104); pet.y = h1.y; pet.groundY = h1.y; adoptColor(); pet.color = pet.colorTarget.slice(); }
+    if (reduced && isNight()) { pet.state = 'sleep'; pet.sleepKind = 'night'; pet.sleepK = 1; }
   })();
 
   /* ---------- main loop ---------- */
@@ -969,47 +1112,96 @@
       /* skin color glides toward the element it stands on */
       const k = 1 - Math.pow(0.965, dt);
       pet.color = mix(pet.color, pet.colorTarget, k);
-      if (now > pet.moodUntil && pet.mood !== 'normal') pet.mood = 'normal';
+      if (now > pet.moodUntil && pet.mood !== 'normal' && pet.state !== 'sleep') pet.mood = 'normal';
+      if (pet.pokeT > 0) pet.pokeT -= dt;
+      if (pet.landT > 0) pet.landT -= dt;
+      /* sit / sleep posture eases in and out, never snaps */
+      const sitTarget = (pet.state === 'sit' || (casting && casting.phase === 'shade')) ? 1 : 0;
+      pet.sitK += Math.max(-dt / 13, Math.min(dt / 13, sitTarget - pet.sitK));
+      const sleepTarget = pet.state === 'sleep' ? 1 : 0;
+      pet.sleepK += Math.max(-dt / 26, Math.min(dt / 26, sleepTarget - pet.sleepK));
       /* blink: lids close over turrets, sometimes one at a time */
-      if (now > pet.blinkAt) {
+      if (pet.state !== 'sleep' && now > pet.blinkAt) {
         pet.blinkAt = now + 2000 + Math.random() * 3400;
         pet.lidA = 1; if (Math.random() < 0.6) pet.lidB = 1;
       }
       pet.lidA = Math.max(0, pet.lidA - 0.14 * dt);
       pet.lidB = Math.max(0, pet.lidB - 0.11 * dt);
-      /* near eye tracks cursor/target; far eye wanders on its own */
+      /* gaze: near turret tracks cursor/target; far turret wanders —
+       * unless the cursor is close (both converge, curious), it is
+       * falling/climbing (look where it is going), or startled by a
+       * scroll (look the way the page jumped) */
       let gx = pet.dir * 0.55, gy = 0.1;
+      const mouseDist = Math.hypot(mouseX - (pet.x - scrollX), mouseY - (pet.y - scrollY - 52));
       if (casting && casting.tx != null) {
         gx = Math.max(-1, Math.min(1, (casting.tx - pet.x) / 220)) * pet.dir;
         gy = Math.max(-0.8, Math.min(0.8, (casting.ty - (pet.y - 50)) / 200));
+      } else if (now < pet.gazeUntil) {
+        gx = 0.25; gy = pet.gazeDir * 0.8;
+      } else if (pet.state === 'fall' || pet.state === 'jump') {
+        gx = 0.72; gy = 0.78;
+      } else if (pet.state === 'climb') {
+        gx = 0.45; gy = -0.82;
+      } else if (pet.state === 'turn' && pet.turnTo) {
+        gx = 0.85; gy = 0;
       } else if (now - lastMouseT < 4500) {
         gx = Math.max(-1, Math.min(1, (mouseX - (pet.x - scrollX)) / 200)) * pet.dir;
         gy = Math.max(-0.8, Math.min(0.8, (mouseY - (pet.y - scrollY - 52)) / 190));
       }
       pet.eyeA.x += (gx - pet.eyeA.x) * 0.16 * dt;
       pet.eyeA.y += (gy - pet.eyeA.y) * 0.16 * dt;
-      if (now > pet.eyeBT) {
+      if (mouseDist < 300 && now - lastMouseT < 4500 && pet.state !== 'sleep') {
+        pet.eyeB.x += (gx - pet.eyeB.x) * 0.13 * dt;   // both turrets on you
+        pet.eyeB.y += (gy - pet.eyeB.y) * 0.13 * dt;
+        pet.eyeBT = now + 1400;
+      } else if (now > pet.eyeBT) {
         pet.eyeBT = now + 900 + Math.random() * 2200;
         pet.eyeB = { x: (Math.random() * 2 - 1) * 0.9, y: (Math.random() * 2 - 1) * 0.7 };
       }
-      if (pet.mood === 'sleepy') { pet.lidA = pet.lidB = 1; }
-      if (casting && casting.phase === 'shade') { pet.lidA = Math.max(pet.lidA, 0.42); pet.lidB = Math.max(pet.lidB, 0.42); }
+
+      /* ----- rest / sleep / idle-act brain ----- */
+      if (pet.act && pet.state === 'idle') {
+        pet.actT += dt;
+        if (pet.actT >= pet.actDur) { pet.act = null; pet.actAt = now + 6000 + Math.random() * 7000; }
+      }
+      const idleish = pet.state === 'idle' || pet.state === 'sit';
+      if (idleish && !pet.route && !pendingCast && !casting && !startled) {
+        if (isNight() && now - lastInteractT > 12000) enterSleep('night');
+        else if (now - lastInteractT > 75000 && now > pet.sleepAt) enterSleep('nap');
+      }
+      if (pet.state === 'sit' && now > pet.sitUntil) {
+        pet.state = 'idle'; pet.idleSince = now;
+        pet.nextThink = now + 900 + Math.random() * 1800;
+        pet.actAt = now + 1500;
+      }
+      if (pet.state === 'sleep') {
+        if (now > pet.zzzAt) { say('z z', 1900); pet.zzzAt = now + 4200; }
+        if (pet.sleepKind === 'nap' && now > pet.sleepUntil) { pet.sleepAt = now + 90000; wake(); }
+        else if (pet.sleepKind === 'night' && !isNight()) wake();   // morning stretch
+      }
+      if (pet.state === 'idle' && !pet.route && !pendingCast && !pet.act && !startled
+          && pet.landT <= 0 && now > pet.actAt && now - lastInteractT < 70000) {
+        const acts = ['look', 'yawn', 'puff', 'stretch', 'scratch'].filter((a) => a !== pet.lastAct);
+        startAct(acts[Math.random() * acts.length | 0]);
+      }
 
       if (pendingCast && pet.state === 'idle' && !pet.route && !startled) {
         const id = pendingCast; pendingCast = null; beginCast(id);
       }
-      else if (!startled && pet.state === 'idle' && pet.route && now > pet.routeAt) planLeg();
-      else if (!startled && now > pet.nextThink && pet.state === 'idle' && !pet.route) think(now);
-      if (now > pet.castAt && pet.state === 'idle' && !pet.route && !pet.drag && !document.hidden
+      else if (!startled && pet.state === 'idle' && pet.route && now > pet.routeAt && pet.landT <= 0) planLeg();
+      else if (!startled && now > pet.nextThink && pet.state === 'idle' && !pet.route && !pet.act && pet.landT <= 0) {
+        const hour = new Date().getHours();
+        const sitP = isNight() ? 0.5 : hour >= 21 ? 0.45 : 0.32;
+        if (!pendingCast && Math.random() < sitP) enterSit();
+        else think(now);
+      }
+      if (now > pet.castAt && pet.state === 'idle' && !pet.route && !pet.act && !pet.drag && !document.hidden
           && pet.y > scrollY + 90 && pet.y < scrollY + innerHeight - 30) {
         const ids = Object.keys(SKILLS).filter((i) => i !== pet.lastSkill);
         const pickId = ids[Math.random() * ids.length | 0];
         pet.lastSkill = pickId;
-        castSkill(pickId);
+        castSkill(pickId, true);
         pet.castAt = now + 26000 + Math.random() * 14000;
-      }
-      if (pet.state === 'idle' && now > pet.sleepAt && now - lastMouseT > 20000) {
-        setMood('sleepy', 6000); pet.sleepAt = now + 60000; say('z z', 2200);
       }
       pet.t += dt;
       /* gait blend: feet ease between idle stance and stride targets */
@@ -1237,9 +1429,6 @@
     }
 
     /* ----- sprite ----- */
-    const flashK = flashing ? pet.flashStrength * (0.55 + 0.45 * Math.sin(now / 130)) : 0;
-    const freshK = (casting && casting.phase === 'shed') ? Math.min(1, Math.max(0, (casting.t - 18) / 60)) : 0;
-    const P = palette(freshK ? hslRgb(rgbHsl(pet.color)[0], Math.min(0.85, rgbHsl(pet.color)[1] + 0.22 * freshK), Math.min(0.6, rgbHsl(pet.color)[2] + 0.05 * freshK)) : pet.color, flashK);
     const walking = (pet.state === 'walk' || pet.state === 'turn') && !startled;
     const gaitAng = pet.gait * Math.PI * 2;
     const climbing = pet.state === 'climb';
@@ -1248,6 +1437,43 @@
     const hanging = casting && ['hang', 'reach', 'grip'].includes(casting.phase);
     const searching = casting && ['search', 'lock'].includes(casting.phase);
     const shedding = casting && casting.phase === 'shed';
+    const sleeping = pet.state === 'sleep';
+    const actK = pet.act && pet.state === 'idle'
+      ? Math.sin(Math.min(1, pet.actT / pet.actDur) * Math.PI) : 0;
+    const startleK = startled ? Math.min(1, (pet.startleUntil - now) / 650) : 0;
+    const landK = pet.landT > 0 ? pet.landT / 22 : 0;
+    const pokeK = pet.pokeT > 0 ? Math.sin(Math.min(1, pet.pokeT / 26) * Math.PI) : 0;
+    /* expression: mood/state -> face. Every setMood in the brain and
+     * every skill phase lands here, so feelings are drawn, not stored. */
+    let expr = 'normal';
+    if (sleeping || pet.sleepK > 0.5) expr = 'sleepy';
+    else if (startled || pet.mood === 'surprised'
+        || pet.state === 'drag' || (pet.state === 'fall' && pet.vy > 6.5)) expr = 'surprised';
+    else if (pet.mood === 'happy' || shading || shedding || pokeK > 0.25) expr = 'happy';
+    else if (pet.mood === 'display' || pet.act === 'puff') expr = 'display';
+    else if (pet.mood === 'aim' || searching || pet.state === 'crouch'
+        || (casting && ['aim', 'extend', 'hold', 'reach', 'grip'].includes(casting.phase))) expr = 'focused';
+    else if (pet.mood === 'sleepy' || pet.act === 'yawn') expr = 'sleepy';
+    const mouth = expr === 'happy' ? 'smile'
+      : expr === 'surprised' ? 'o'
+      : pet.act === 'yawn' && actK > 0.25 ? 'yawn'
+      : expr === 'focused' ? 'flat' : null;
+    const blush = expr === 'happy' || shading;
+    const pupilK = expr === 'surprised' ? 1.35 : expr === 'focused' ? 0.72
+      : expr === 'happy' ? 0.9 : expr === 'sleepy' ? 0.85 : 1;
+    /* color emotion: skin saturation/lightness follows the feeling,
+     * on top of camouflage (sleep pales, happy/display saturate) */
+    const flashK = flashing ? pet.flashStrength * (0.55 + 0.45 * Math.sin(now / 130)) : 0;
+    const freshK = (casting && casting.phase === 'shed') ? Math.min(1, Math.max(0, (casting.t - 18) / 60)) : 0;
+    let baseCol = freshK ? hslRgb(rgbHsl(pet.color)[0], Math.min(0.85, rgbHsl(pet.color)[1] + 0.22 * freshK), Math.min(0.6, rgbHsl(pet.color)[2] + 0.05 * freshK)) : pet.color;
+    {
+      const [eh, es, el] = rgbHsl(baseCol);
+      if (sleeping || pet.sleepK > 0.3) baseCol = hslRgb(eh, es * (1 - 0.45 * pet.sleepK), el - 0.045 * pet.sleepK);
+      else if (expr === 'happy') baseCol = hslRgb(eh, Math.min(0.88, es + 0.08), el + 0.015);
+      else if (expr === 'display') baseCol = hslRgb(eh, Math.min(0.9, es + 0.12), el + 0.02);
+      else if (expr === 'surprised') baseCol = hslRgb(eh, es, el + 0.03);
+    }
+    const P = palette(baseCol, flashK);
     // turret search: eyes scan in opposite directions, then lock on target
     let eyeA = pet.eyeA, eyeB = pet.eyeB;
     if (searching) {
@@ -1265,28 +1491,70 @@
       const ly = Math.max(-0.8, Math.min(0.8, (casting.ty - (pet.y - 66)) / 200));
       eyeA = { x: lx, y: ly }; eyeB = { x: lx * 0.9, y: ly };
     }
+    if (pet.act === 'look' && pet.state === 'idle') {
+      // idle look-around: turrets sweep opposite ways, then converge
+      const sweep = Math.sin(pet.actT / 13) * (1 - Math.min(1, pet.actT / pet.actDur) * 0.75);
+      eyeA = { x: sweep, y: Math.cos(pet.actT / 17) * 0.45 };
+      eyeB = { x: -sweep * 0.9, y: -Math.cos(pet.actT / 15) * 0.5 };
+    }
+    /* lids: blink base + droop by feeling (sleep shut, sleepy/sit/shade
+     * half-mast, yawn squeezes shut at the peak) */
+    let lidA = pet.lidA, lidB = pet.lidB;
+    if (sleeping) { lidA = lidB = 1; }
+    else {
+      const droop = shading ? 0.42
+        : pet.act === 'yawn' ? actK * 0.78
+        : expr === 'sleepy' ? 0.6
+        : pet.state === 'sit' ? 0.3 + Math.sin(now / 2600) * 0.12
+        : expr === 'happy' ? 0.16 : 0;
+      lidA = Math.max(lidA, droop); lidB = Math.max(lidB, droop * 0.92);
+    }
     const aimK = casting && casting.phase === 'aim' ? Math.min(1, casting.t / 22) : 0;
     const gulpK = casting && casting.phase === 'gulp' ? Math.sin(Math.min(1, casting.t / 20) * Math.PI) : 0;
     const shiverK = shedding && casting.t < 24 ? Math.sin(casting.t * 2.4) * (1 - casting.t / 24) : 0;
     const lockK = casting && casting.phase === 'lock' ? Math.min(1, casting.t / 10) : 0;
+    const armAct = pet.act === 'scratch' || pet.act === 'stretch';
     sg.clearRect(0, 0, GW, GH);
     drawCham(sg, P, {
-      headX: -aimK * 1.6 + lockK * 1.8 + shiverK * 0.7,
+      headX: -aimK * 1.6 + lockK * 1.8 + shiverK * 0.7
+        + (pet.act === 'stretch' ? actK * 2.3 : 0)
+        + (pet.act === 'yawn' ? -actK * 1.3 : 0)
+        + (pet.act === 'look' ? Math.sin(pet.actT / 16) * 1.3 * actK : 0)
+        + pokeK * 1.1,
       gulp: gulpK,
-      armK: shading ? Math.min(1, casting.t / 22) : 1,
+      armK: shading ? Math.min(1, casting.t / 22)
+        : armAct ? Math.min(1, pet.actT / 16) * Math.min(1, (pet.actDur - pet.actT) / 14 + 0.25) : 1,
+      armMode: shading ? 'leaf' : pet.act,
       ripple: camoing ? (casting.t % 58) / 58 : null,
       ripplePal: camoing
         ? palette(hslRgb(rgbHsl(pet.color)[0] + [0, 24, -20][Math.floor(casting.t / 58) % 3], 0.45, 0.5), 0.2)
         : null,
       pattern: camoing ? (Math.floor(casting.t / 58) % 2) : 0,
-      puff: camoing ? Math.sin(Math.min(1, casting.t / 176) * Math.PI) : 0,
-      sit: shading,
-      armUp: shading,
+      puff: camoing ? Math.sin(Math.min(1, casting.t / 176) * Math.PI)
+        : pet.act === 'puff' ? actK * 0.95
+        : expr === 'display' ? 0.55
+        : sleeping ? 0.1 + Math.sin(now / 1500) * 0.07 : 0,
+      sit: pet.sitK,
+      sleep: pet.sleepK,
+      startle: startleK,
+      air: pet.state === 'jump' ? 0.75 : pet.state === 'fall' ? Math.min(1, pet.vy / 11) : 0,
+      landK,
+      expr, mouth, blush, pupilK,
+      armUp: shading || armAct,
       hang: hanging && casting.phase === 'hang',
       tailHide: !!hanging,
       t: now, gait: pet.gait, gaitBlend: pet.gaitBlend, walking: walking || climbing,
-      tailSway: walking || climbing ? Math.sin(gaitAng + Math.PI) * 1.7 : 0,
-      bob: reduced ? 0 : pet.state === 'idle' ? Math.sin(now / 520) * 0.55
+      tailSway: walking || climbing ? Math.sin(gaitAng + Math.PI) * 1.7
+        : sleeping ? Math.sin(now / 2100) * 0.5
+        : pet.act === 'stretch' ? -actK * 2.2 : 0,
+      bob: reduced ? 0
+        : sleeping ? Math.sin(now / 1500) * 0.7
+        : landK > 0 ? landK * 2.1
+        : pokeK > 0 ? -pokeK * 1.7
+        : pet.act === 'yawn' ? actK * 1.15
+        : pet.act === 'stretch' ? actK * 1.5
+        : pet.state === 'sit' ? Math.sin(now / 760) * 0.35
+        : pet.state === 'idle' ? Math.sin(now / 520) * 0.55 + (expr === 'happy' ? Math.abs(Math.sin(now / 190)) * -0.55 : 0)
         : walking ? Math.abs(Math.cos(gaitAng)) * -0.8
         : pet.state === 'crouch' ? 1.9
         : aimK ? aimK * 1.7
@@ -1295,14 +1563,22 @@
         : casting && ['reach', 'grip'].includes(casting.phase) ? 2.2 : 0,
       rock: walking ? Math.sin(gaitAng) * 1.0
         : searching ? Math.sin(casting.t / 13) * 0.55
-        : pet.state === 'idle' ? Math.sin(now / 1500) * 0.35 : 0,
-      tailCurl: pet.mood === 'sleepy' ? 1 : pet.state === 'jump' ? 0.22
+        : pet.act === 'look' ? Math.sin(pet.actT / 16) * 0.8
+        : pokeK > 0 ? Math.sin(pet.pokeT / 4.2) * pokeK * 1.1
+        : pet.state === 'idle' || pet.state === 'sit' ? Math.sin(now / 1500) * 0.35 : 0,
+      tailCurl: sleeping ? 1
+        : pet.state === 'sit' ? 0.92
+        : startled ? 0.98
+        : pet.act === 'stretch' ? 0.3
+        : pet.act === 'yawn' ? 0.9
+        : pet.state === 'crouch' ? 0.95
+        : pet.state === 'jump' ? 0.22
         : pet.state === 'drag' || pet.state === 'fall' ? 0.92
         : climbing ? 0.88 + Math.sin(now / 800) * 0.08
         : walking ? 0.62 + Math.sin(gaitAng * 0.5) * 0.14
         : pet.state === 'cast' ? 0.85
         : 0.72 + Math.sin(now / 1350) * 0.17,
-      eyeA, eyeB, lidA: pet.lidA, lidB: pet.lidB,
+      eyeA, eyeB, lidA, lidB,
       flash: flashing || camoing, aim: pet.state === 'cast',
       mouthOpen: !!(casting && ['extend', 'hold', 'retract'].includes(casting.phase) || (casting && casting.phase === 'aim' && casting.t > 14)),
       climb: climbing, dangle: pet.state === 'drag' || pet.state === 'fall',
@@ -1511,6 +1787,6 @@
   }
   requestAnimationFrame(frame);
 
-  window.__pixelPet = { pet, castSkill, platforms, SKILLS, adoptColor, sampleElementColor, setMood, planLeg, think, gaitStep, STRIDE, DUTY, walkLeg, startClimb };
+  window.__pixelPet = { pet, castSkill, platforms, SKILLS, adoptColor, sampleElementColor, setMood, planLeg, think, gaitStep, STRIDE, DUTY, walkLeg, startClimb, enterSit, enterSleep, wake, startAct, pokeReact, isNight };
 })();
 

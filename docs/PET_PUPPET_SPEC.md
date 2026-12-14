@@ -41,7 +41,7 @@ As `turn` goes `0` (front) -> `0.5` (three-quarter) -> `1.0` (side profile), pap
 - `sleep`: `setPose('sleep')` / `pet.sleep()` runs `sleep_enter` -> `sleep`; `pet.wake()` / returning to `stand` plays `sleep_wake` -> `stand`.
 - `drag`: suspended around the top anchor like a pendulum, with stretch and chain inertia.
 - `cover_eyes`: privacy yield — turns away (`turn` + arm shield) when a sensitive field (`password` / `payment` / `captcha`) is focused.
-- Multi-stage poses auto-chain `*_enter` -> `*` -> `*_exit` (`groom`, `eat`, `bounce`, `pounce`); traversal chains `jump` -> `fall` -> `land` -> `stand`.
+- Multi-stage poses auto-chain `*_enter` -> `*` -> `*_exit` (`groom`, `eat`, `bounce`, `pounce`, `cast` — wind-up leaning back with ribbon raised, release push, recover); traversal chains `jump` -> `fall` -> `land` -> `stand`.
 - Additive layer: `pet.triggerInteract('pet' | 'poke')` overlays squash/rebound without interrupting the active pose.
 
 ### Layer 2: Expression (`PetPuppetEngine.setExpression`)
@@ -71,14 +71,42 @@ Validated by [`tools/pack/validate.mjs`](../tools/pack/validate.mjs).
 | `chains` | No | `object` | Map of chain IDs (`0..N` Verlet chains). Each requires `segments` (`1..12`), `widths` (`length === segments + 1` if present), `restOffsets` (`length === segments` if present), plus `segmentLength`, `anchorX`, `anchorY`, `gravity`, `damping`, `windScale`, `waveAmp`, `waveFreq`, `restStiffness`, `fill`, `shade`. |
 | `parts` | Yes | `object` | Required non-empty arrays: `body`, `armL`, `armR`, `legL`, `legR`. Optional: `clipBack`, `clipFront`, `customMouths`. Legacy `bodyLower` / `bodyUpper` are rejected. Each item: `{ tag: "path" \| "rect" \| "circle" \| "ellipse", attrs: { ... } }` or `{ type: "image", src: "./sprite.png", x, y, width, height }`. |
 | `expressions` | Yes | `array` | Non-empty; must include `name: "neutral"`; duplicate names rejected. `eyeStyle` must be in `VALID_EYE_STYLES`; `mouth` must match `BUILTIN_MOUTHS` or `parts.customMouths`. |
-| `supportedPoses` | No | `string[]` | Non-empty, must include `"stand"`. A pose outside the 35 built-ins warns that runtime registration via `registerPose()` is required. |
+| `supportedPoses` | No | `string[]` | Non-empty, must include `"stand"`. A pose outside the 38 built-ins warns that runtime registration via `registerPose()` is required. |
+| `skills` | No | `SkillDef[]` | Skill set (see below). Omit to use the engine generic pool. Out-of-range interaction/element/effect kinds fail validation. |
+| `materialBias` | No | `Record<MaterialName, number>` | Multiplier map (1 = neutral, max 4) biasing material inference for this pet. |
 
-### 35 Built-In Poses (`BUILTIN_POSES`)
+### 38 Built-In Poses (`BUILTIN_POSES`)
 
 - **Core & drag:** `stand`, `sit`, `sleep_enter`, `sleep`, `sleep_wake`, `drag`
 - **Physics & traversal:** `climb`, `climb_edge`, `climb_hold`, `climb_crest`, `jump`, `fall`, `land`, `toss`
 - **Ambient & character:** `peek`, `read`, `yawn_stretch`, `look_around`, `flutter`, `happy_hop`, `startle`, `wave`, `cover_eyes`
-- **Multi-stage loops:** `groom_enter`, `groom`, `groom_exit`, `eat_enter`, `eat`, `eat_exit`, `bounce_enter`, `bounce`, `bounce_exit`, `pounce_enter`, `pounce`, `pounce_exit`
+- **Multi-stage loops:** `groom_enter`, `groom`, `groom_exit`, `eat_enter`, `eat`, `eat_exit`, `bounce_enter`, `bounce`, `bounce_exit`, `pounce_enter`, `pounce`, `pounce_exit`, `cast_enter`, `cast`, `cast_exit`
+
+### Skills (`SkillDef[]`)
+
+A skill is a page interaction: the pet does a visible, reversible thing to page content — highlight a line, fold a corner, stamp, pluck a glyph, magnify, tie a bookmark ribbon — and the page is restored exactly afterwards. Authors choose the interaction and its presentation; the engine owns target suitability (a glyph needs a heading, a fold needs a card), forbidden/privacy-zone exclusion, snapshot-and-restore discipline, and timing. Custom interaction code is not open — new interactions enter only as engine primitives.
+
+```json
+{
+  "id": "highlight-mark",
+  "interaction": "highlight",
+  "name": { "en": "Highlight", "zh-CN": "划重点" },
+  "element": "light",
+  "power": 0.6, "cooldownMs": 80000, "pose": "cast", "weight": 1.15,
+  "castPose": { "variant": "sweep", "amplitude": 1, "wind": 1 },
+  "description": { "en": "Sweeps its ribbon along a line of text.", "zh-CN": "丝带扫过一行文字。" },
+  "line": { "en": "This is the key line.", "zh-CN": "这行是重点。" },
+  "particle": { "color": "#EFC65C", "shape": "ribbon", "count": 6 },
+  "targetPreference": { "materials": ["paper"], "platformKinds": ["heading", "quote"] }
+}
+```
+
+- `interaction`: one of `highlight`, `dog-ear`, `stamp`, `pluck-glyph`, `magnify`, `bookmark-tie`, `tap-ripple`, `underline`, `corner-fold`. The bundled bookmark pet uses the first six; the generic pool uses the last three.
+- `element` (optional with `interaction`): one of 10 — `fire`, `water`, `electric`, `ice`, `wind`, `shadow`, `light`, `gravity`, `sound`, `data`. It sets ink colour and material affinity for target picking. Legacy skills that declare only `element` + `effects` (1–3 of the 13 primitives) still validate and run: the engine maps the element to a page interaction (e.g. `data` → `pluck-glyph`, `gravity` → `bookmark-tie`).
+- `mark` (optional, bilingual): seal text for `interaction: "stamp"` (default 已阅 / READ).
+- `pose` must be declared in `supportedPoses` (usually `cast`; missing at runtime falls back to `stand`). `name`/`line` are bilingual; `weight` biases autonomous choice; `targetPreference` biases target picking.
+- `castPose` (optional) picks the cast body language layered over the `cast_enter`/`cast`/`cast_exit` timing: `variant` is one of `spin`, `reach` (tiptoe reach-up), `sweep` (horizontal ribbon sweep), `fling`, `magnet` (pulled forward + clip tremble), `hop` (small hop + page-flip sway), `tap`, `orbit`, `breeze`. `amplitude` (0–1.5) scales the pose, `wind` (-2–2) scales ribbon wind. `description` (optional, bilingual) is shown in Studio's Skills tab.
+- `particle.color` tints the interaction's ink/ribbon accent; `particle.shape` names the material motif (`paper-scrap`, `ribbon`, `dart`, `clip`, `glyph`, `ink-drop`, `ink-bloom`, `ember-scrap`, `frost`, `static-scrap`, `paper-ring`, `ash-scrap`, `paper-petal`).
 
 ### Minimal Valid Example
 

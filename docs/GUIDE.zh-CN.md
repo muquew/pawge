@@ -20,6 +20,9 @@
 | `data-pawge-autonomy` | `data-autonomy` | `'true' \| 'false' \| '0' \| '1'` | `'true'` | 自主漫游、跳跃、昼夜睡眠与日常动作；仅 `'false'`/`'0'` 时关闭。 |
 | `data-pawge-spawn` | `data-spawn` | `'bottom-right' \| 'bottom-left' \| 'bottom-center' \| 'left' \| 'center'` | `'bottom-right'` | 地面水平初始出生位置预设。 |
 | `data-pawge-size` | `data-size` | `number`（`> 20`） | `116`（视口 `<= 600px` 为 `98`） | 槽位正方形宽高（CSS 像素）；`<= 20` 或非数字时回退 CSS 默认尺寸。 |
+| `data-pawge-skills` / `data-pawge-speech` | — | `'true' \| 'false' \| '0'` | `'true'` | 技能系统 / 施法喊名气泡开关（见 §6）。 |
+| `data-pawge-skill-frequency` | — | `'low' \| 'normal' \| 'high'` | `'normal'` | 自主施法频率（见 §6）。 |
+| `data-pawge-skill-effects` | — | `'real' \| 'visual' \| 'off'` | `'real'` | 命中效果层级（见 §6）。 |
 
 - **短 ID 解析：** 按 `packs/<id>.petpack.json` 相对于脚本自身目录定位（`dist/pawge.min.js` → `dist/packs/bookmark.petpack.json`）。
 - **不自动挂载：** 不写 `data-pawge-pet`（`<script src="./dist/pawge.min.js" defer></script>`）时仅暴露 `window.Pawge`，随后手动调用 `window.Pawge.mount(options)`。
@@ -50,6 +53,10 @@ await handle.ready;
 | `container` | 否 | `HTMLElement \| null` | `document.body` | 舞台 `.pawge-pet-stage` 的宿主元素（舞台默认使用视口固定定位，除非另行覆盖）。 |
 | `size` | 否 | `number` | CSS 默认值（桌面 `116` / 窄屏 `98`） | 槽位宽高（CSS 像素），数值且 `> 20` 时生效。 |
 | `onStateChange` | 否 | `(snapshot: PawgeStateSnapshot) => void \| null` | `null` | 行走模式、停留平台或大脑状态变化时触发。 |
+| `skills` / `speech` | 否 | `boolean` | `true` | 技能系统 / 施法喊名气泡（见 §6）。 |
+| `skillFrequency` | 否 | `'low' \| 'normal' \| 'high'` | `'normal'` | 自主施法频率与每小时上限。 |
+| `skillEffects` | 否 | `'real' \| 'visual' \| 'off'` | `'real'` | 互动层级：完整互动 / 纯 overlay / 只喊名（见 §6）。 |
+| `onSkill` | 否 | `(event: SkillCastEvent) => void \| null` | `null` | 技能落下时触发，载荷 `{ skillId, element, interaction, targetMaterial, confidence, chained }`。 |
 
 ## 3. 生命周期句柄、状态快照与事件
 
@@ -63,6 +70,7 @@ await handle.ready;
 | `handle.slotEl` | `HTMLElement \| null` | `ready` 后可拖拽的 `.pawge-pet-slot` 节点。 |
 | `handle.destroyed` | `boolean` | 调用过 `handle.destroy()` 后为 `true`。 |
 | `handle.getState()` | `() => WalkerSnapshot \| null` | 当前 `PageWalker` 快照；未就绪或已销毁时为 `null`。 |
+| `handle.castSkill(id?, target?)` | `(string \| null, DetectedPlatform \| Element \| null) => boolean` | 立即施放技能（省略时情境挑选）；冷却中或让位时返回 `false`。 |
 | `handle.destroy()` | `() => void` | 停止动画循环与 DOM 监听，移除舞台节点；在 `ready` 前调用亦安全。 |
 
 `window.Pawge` 全局方法：`getInstances(): PawgeHandle[]`（当前活跃句柄的浅拷贝）与 `destroyAll(): void`（销毁全部活跃实例）。
@@ -125,7 +133,17 @@ handle.destroy();
 - **敏感区（`data-pawge-zone="payment"`，另支持 `"password"` / `"captcha"`）：** 密码框、`autocomplete="cc-*"` / 账单关键词与验证码标签会自动识别；自定义容器加此标注即可注册为 `restrictedZones`（聚焦时 `cover_eyes`，且禁止落脚）。
 - **不可关闭：** 敏感区捂眼避让（`cover_eyes`）、表单输入让位、模态弹窗让位与拖拽让位均不暴露关闭开关。
 
-## 6. 常见问题排查
+## 6. 技能
+
+技能是页面互动，不是朝元素扔特效：宠物会偶尔对页面内容本身做一件看得见、读得懂、能撤销的事，做完再把页面原样还回去。自带书签纸灵有六个——**划重点**（丝带扫过标题或一行文字，在字下留下荧光笔划痕）、**折页角**（把卡片一角折下来，停留片刻再抚平）、**盖章**（在元素一角盖下一枚小印章）、**摘字**（从标题里借走一个字，玩一会儿再原样放回）、**放大镜**（回形针弯成镜环缓缓扫过内容，镜下文字放大呈现）、**书签定位**（把丝带系在元素上缘作标记，垂一会儿再解开）。标记会在内容上停留数秒、随页面滚动跟着内容走，然后淡去或展开恢复。技能在宠物包内声明（`skills: SkillDef[]`，带 `interaction` 字段，见 [PET_PUPPET_SPEC](./PET_PUPPET_SPEC.zh-CN.md)）；未声明技能的包使用引擎通用池（轻敲、划线、折角）。材质推断（纸、数据、玻璃、影……）仍在底层作为选目标的物理，但呈现永远是与内容的互动本身。
+
+- **调度：** 自主施法低频——挂载后 45 秒内不施法，之后页面可见且近期有操作时约每 2–5 分钟一次，每小时封顶（`low` 10 / `normal` 20 / `high` 40）。隐私/表单让位、弹窗、睡眠、拖拽中永不施法；禁区、视口外、被悬停或聚焦的目标永不入选，且技能只落在互动成立的内容上（摘字要有标题、折角要有卡片）。连点宠物也可能触发施法。
+- **`skillEffects: 'real'`（默认，有意决定）：** 完整互动。个别技能会短暂触碰目标本体——摘字时原行变淡、盖章时轻压、折角时微掀——只写 `transform`/`filter`/`transform-origin`，动前 snapshot、播完逐字恢复，绝不改布局、DOM 与文本。目标被外部动画驱动、含 fixed 后代、面积过大、正被交互，或是宠物所站/所攀/正要跳往的平台时，降级为纯 overlay。`'visual'` 只播 overlay（原内容永不被淡化或按压），`'off'` 只喊名；不想真实互动时改这两档 opt-out。
+- **手动施法：** `handle.castSkill(id?, target?)` 返回是否成功起手；目标在禁区/被悬停，或互动对该内容不成立时返回 `false`，不进冷却、不触发 `onSkill`。`speech: false` 关喊名气泡，`skills: false` 完全关闭施法。宠物会先走/爬到目标旁边再施放，绝不隔空施法。所有移动同理：长距离沿地面/台面行走或沿侧边攀爬连续完成，跳跃只跨短间隙且先走近起跳点。
+- **减少动态效果：** 不自主施法、无气泡、无丝带旅行；手动 `castSkill` 仍可调用（后果淡入淡出，返回 `true`）。
+- **预览：** Pawge Studio 的技能页列出包内技能与说明，点击任意技能即在舞台中央的卡片上表演。`window.Pawge` 还暴露 `playPageSkill`、`pageSkillSuitability`、`skillTiming`、`PAGE_INTERACTIONS`、`inferMaterial`、`resolveReaction`、`applyEffects`、`project`、`GENERIC_SKILLS` 高级接口。
+
+## 7. 常见问题排查
 
 ### 1. 页面上看不到宠物
 - **缺少 `pet`：** 自动挂载会跳过 `data-pawge-pet`/`data-pet` 缺失或为空的脚本；`mount({})` 未传 `pet` 会同步 throw。

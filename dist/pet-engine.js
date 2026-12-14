@@ -249,7 +249,7 @@ function createPawgeI18n(store = resolveHostStore()) {
 const pawgeI18n = createPawgeI18n();
 
 pawgeI18n.configure({ locales: ["zh-CN","en"], defaultLocale: "en", nodeFallback: "zh-CN" });
-pawgeI18n.register("puppet", {"zh-CN":{"pose.stand":"站/走/跑","pose.sit":"坐下","pose.sleep_enter":"躺下","pose.sleep":"睡觉","pose.sleep_wake":"醒来","pose.drag":"被拎起","pose.climb":"贴边爬","pose.jump":"跳","pose.fall":"掉落","pose.land":"落地","pose.toss":"被抛飞","pose.peek":"扒边探头","pose.read":"专注阅读","pose.yawn_stretch":"打哈欠伸懒腰","pose.look_around":"四处看","pose.flutter":"微风飘舞","pose.happy_hop":"开心蹦","pose.startle":"受惊","pose.wave":"挥手打招呼","pose.groom_enter":"准备梳理","pose.groom":"梳理","pose.groom_exit":"收起梳理","pose.eat_enter":"准备吃喝","pose.eat":"吃喝","pose.eat_exit":"吃完擦嘴","pose.bounce_enter":"弹跳蓄力","pose.bounce":"韵律弹跳","pose.bounce_exit":"弹跳收势","pose.pounce_enter":"前扑蓄力","pose.pounce":"前扑","pose.pounce_exit":"前扑落地","pose.climb_edge":"侧身攀爬","pose.climb_hold":"攀爬停顿","pose.climb_crest":"翻身上台","pose.cover_eyes":"隐私捂眼","log.loadPet":"载入宠物包: {name}","log.setPose":"切换姿态 → {name} ({label})","log.facingRight":"朝右 (1)","log.facingLeft":"朝左 (-1)","log.triggerLand":"落地冲击力度 {impact}","log.setExpression":"切换表情 → {name}{suffix}","log.eyesSuppressedSuffix":" (触发眼睛抑制)","log.blinkSkipped":"当前处于睡眠/闭眼抑制态，忽略眨眼","log.triggerBlink":"眨眼 ({ms}ms)","log.doubleBlinkSkipped":"当前处于抑制态，忽略双眨","log.triggerDoubleBlink":"双眨序列启动","log.interact":"叠加互动反馈 ({ms}ms)","log.timeScale":"播放速度 {scale}×","log.paused":"已暂停","log.resumed":"继续播放","log.autoTransition":"动作衔接 → {next}","err.invalidPetPackArg":"[PetPuppet] createPetPuppet(container, petPack) 需要传入标准宠物包对象 (.petpack.json)"},"en":{"pose.stand":"Stand / Walk","pose.sit":"Sit","pose.sleep_enter":"Lie down","pose.sleep":"Sleep","pose.sleep_wake":"Wake up","pose.drag":"Held / Drag","pose.climb":"Climb","pose.jump":"Jump","pose.fall":"Fall","pose.land":"Land","pose.toss":"Fling","pose.peek":"Edge Peek","pose.read":"Read","pose.yawn_stretch":"Yawn & Stretch","pose.look_around":"Look Around","pose.flutter":"Flutter","pose.happy_hop":"Happy Hop","pose.startle":"Startle","pose.wave":"Wave","pose.groom_enter":"Groom Enter","pose.groom":"Groom","pose.groom_exit":"Groom Exit","pose.eat_enter":"Snack Enter","pose.eat":"Snack","pose.eat_exit":"Snack Exit","pose.bounce_enter":"Bounce Enter","pose.bounce":"Bounce","pose.bounce_exit":"Bounce Exit","pose.pounce_enter":"Pounce Enter","pose.pounce":"Pounce","pose.pounce_exit":"Pounce Exit","pose.climb_edge":"Side Climb","pose.climb_hold":"Climb Pause","pose.climb_crest":"Crest Ledge","pose.cover_eyes":"Cover Eyes","log.loadPet":"Loaded pet pack: {name}","log.setPose":"Pose -> {name} ({label})","log.facingRight":"Right (1)","log.facingLeft":"Left (-1)","log.triggerLand":"Land impact {impact}","log.setExpression":"Expression -> {name}{suffix}","log.eyesSuppressedSuffix":" (eyes suppressed)","log.blinkSkipped":"Eyes suppressed; blink skipped","log.triggerBlink":"Blink ({ms}ms)","log.doubleBlinkSkipped":"Eyes suppressed; double blink skipped","log.triggerDoubleBlink":"Double blink","log.interact":"Interact overlay ({ms}ms)","log.timeScale":"Speed {scale}x","log.paused":"Paused","log.resumed":"Resumed","log.autoTransition":"Auto transition -> {next}","err.invalidPetPackArg":"[PetPuppet] createPetPuppet(container, petPack) requires a valid pet pack object (.petpack.json)"}});
+pawgeI18n.register("puppet", {"zh-CN":{"pose.stand":"站/走/跑","pose.sit":"坐下","pose.sleep_enter":"躺下","pose.sleep":"睡觉","pose.sleep_wake":"醒来","pose.drag":"被拎起","pose.climb":"贴边爬","pose.jump":"跳","pose.fall":"掉落","pose.land":"落地","pose.toss":"被抛飞","pose.peek":"扒边探头","pose.read":"专注阅读","pose.yawn_stretch":"打哈欠伸懒腰","pose.look_around":"四处看","pose.flutter":"微风飘舞","pose.happy_hop":"开心蹦","pose.startle":"受惊","pose.wave":"挥手打招呼","pose.groom_enter":"准备梳理","pose.groom":"梳理","pose.groom_exit":"收起梳理","pose.eat_enter":"准备吃喝","pose.eat":"吃喝","pose.eat_exit":"吃完擦嘴","pose.bounce_enter":"弹跳蓄力","pose.bounce":"韵律弹跳","pose.bounce_exit":"弹跳收势","pose.pounce_enter":"前扑蓄力","pose.pounce":"前扑","pose.pounce_exit":"前扑落地","pose.climb_edge":"侧身攀爬","pose.climb_hold":"攀爬停顿","pose.climb_crest":"翻身上台","pose.cover_eyes":"隐私捂眼","pose.cast_enter":"施法蓄力","pose.cast":"施法","pose.cast_exit":"施法收势","log.loadPet":"载入宠物包: {name}","log.setPose":"切换姿态 → {name} ({label})","log.facingRight":"朝右 (1)","log.facingLeft":"朝左 (-1)","log.triggerLand":"落地冲击力度 {impact}","log.setExpression":"切换表情 → {name}{suffix}","log.eyesSuppressedSuffix":" (触发眼睛抑制)","log.blinkSkipped":"当前处于睡眠/闭眼抑制态，忽略眨眼","log.triggerBlink":"眨眼 ({ms}ms)","log.doubleBlinkSkipped":"当前处于抑制态，忽略双眨","log.triggerDoubleBlink":"双眨序列启动","log.interact":"叠加互动反馈 ({ms}ms)","log.timeScale":"播放速度 {scale}×","log.paused":"已暂停","log.resumed":"继续播放","log.autoTransition":"动作衔接 → {next}","err.invalidPetPackArg":"[PetPuppet] createPetPuppet(container, petPack) 需要传入标准宠物包对象 (.petpack.json)"},"en":{"pose.stand":"Stand / Walk","pose.sit":"Sit","pose.sleep_enter":"Lie down","pose.sleep":"Sleep","pose.sleep_wake":"Wake up","pose.drag":"Held / Drag","pose.climb":"Climb","pose.jump":"Jump","pose.fall":"Fall","pose.land":"Land","pose.toss":"Fling","pose.peek":"Edge Peek","pose.read":"Read","pose.yawn_stretch":"Yawn & Stretch","pose.look_around":"Look Around","pose.flutter":"Flutter","pose.happy_hop":"Happy Hop","pose.startle":"Startle","pose.wave":"Wave","pose.groom_enter":"Groom Enter","pose.groom":"Groom","pose.groom_exit":"Groom Exit","pose.eat_enter":"Snack Enter","pose.eat":"Snack","pose.eat_exit":"Snack Exit","pose.bounce_enter":"Bounce Enter","pose.bounce":"Bounce","pose.bounce_exit":"Bounce Exit","pose.pounce_enter":"Pounce Enter","pose.pounce":"Pounce","pose.pounce_exit":"Pounce Exit","pose.climb_edge":"Side Climb","pose.climb_hold":"Climb Pause","pose.climb_crest":"Crest Ledge","pose.cover_eyes":"Cover Eyes","pose.cast_enter":"Cast Wind-Up","pose.cast":"Cast","pose.cast_exit":"Cast Recover","log.loadPet":"Loaded pet pack: {name}","log.setPose":"Pose -> {name} ({label})","log.facingRight":"Right (1)","log.facingLeft":"Left (-1)","log.triggerLand":"Land impact {impact}","log.setExpression":"Expression -> {name}{suffix}","log.eyesSuppressedSuffix":" (eyes suppressed)","log.blinkSkipped":"Eyes suppressed; blink skipped","log.triggerBlink":"Blink ({ms}ms)","log.doubleBlinkSkipped":"Eyes suppressed; double blink skipped","log.triggerDoubleBlink":"Double blink","log.interact":"Interact overlay ({ms}ms)","log.timeScale":"Speed {scale}x","log.paused":"Paused","log.resumed":"Resumed","log.autoTransition":"Auto transition -> {next}","err.invalidPetPackArg":"[PetPuppet] createPetPuppet(container, petPack) requires a valid pet pack object (.petpack.json)"}});
     return pawgeI18n;
   })();
 
@@ -462,6 +462,196 @@ function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
+
+/**
+ * 施法姿态变体（数据驱动，作者在 SkillDef.castPose 里选 variant 并调 amplitude/wind）。
+ * 三段时序不变：cast_enter 蓄力 0.5s → cast 释放 0.55s（投射在释放帧射出）→ cast_exit 收势 0.5s；
+ * 变体只在基础 cast 姿态上叠加各自的身体语言，不 warp 已绘制部件，scale 保持适度。
+ * variant: spin 旋身 / reach 踮脚伸手（折页角）/ sweep 丝带横扫（划重点/划线）/ fling 后仰甩出 /
+ *          magnet 被吸向前（摘字）/ hop 小跳（盖章/书签定位）/ tap 轻敲 / orbit 双臂画圈（放大镜）/ breeze 迎风。
+ */
+function applyCastVariant(phase, p, ctx, out) {
+  const cp = ctx.castPose;
+  if (!cp || !cp.variant) return;
+  // 保持期（释放后陪播）动作降幅：是“还在做这件事”，不是反复重放释放
+  const holding = phase === 'cast' && cp.holdMs > 550 && ctx.poseTime > 0.55;
+  const A = clamp(cp.amplitude ?? 1, 0, 1.5) * (holding ? 0.55 : 1);
+  if (A <= 0) return;
+  const W = clamp(cp.wind ?? 1, -2, 2);
+  const ribbonSide = ctx.ribbonSide ?? 1;
+  const fwd = ribbonSide > 0 ? -1 : 1;
+  const worldFwd = ctx.facing < 0 ? -1 : 1;
+  const ns = ribbonSide >= 0 ? 1 : -1; // 近侧臂向前转的符号
+  const near = ribbonSide >= 0 ? out.armL : out.armR;
+  const far = ribbonSide >= 0 ? out.armR : out.armL;
+  const e = phase === 'enter' ? 1 - Math.pow(1 - p, 2) : phase === 'exit' ? Math.pow(1 - p, 2) : 1;
+  const t = clamp(e * A, 0, 1);
+  const PI = Math.PI;
+  const sin = Math.sin;
+
+  switch (cp.variant) {
+    case 'spin': // 旋身：转身旋起、双臂风车、丝带盘旋
+      if (phase === 'cast') {
+        const sw = sin(p * PI * 2);
+        out.turn = clamp(out.turn + sin(p * PI) * 0.52 * A, 0, 1);
+        out.root.rot += fwd * sw * 16 * A;
+        out.root.y -= sin(p * PI) * 12 * A;
+        out.body.rot += fwd * sw * 10 * A;
+        out.armL.rot += sw * 85 * A;
+        out.armR.rot -= sw * 85 * A;
+        out.legL.rot += sw * 18 * A;
+        out.legR.rot -= sw * 18 * A;
+        out.windX = ribbonSide * (700 + 500 * sin(p * PI)) * W;
+        out.windY = -650 * W * sin(p * PI);
+      } else {
+        out.root.y += 4 * e * A;
+        out.armL.rot += 55 * e * A;
+        out.armR.rot -= 55 * e * A;
+        out.turn = clamp(out.turn + 0.18 * e * A, 0, 1);
+        out.windX += ribbonSide * 260 * e * W;
+        out.windY -= 260 * e * W;
+      }
+      break;
+    case 'reach': // 踮脚伸手向上（折页角/折角）、回形针微光
+      out.root.y -= 13 * e * A + (phase === 'cast' ? sin(p * PI * 2) * 2 * A : 0);
+      out.root.scaleY += 0.045 * e * A;
+      out.root.scaleX -= 0.02 * e * A;
+      out.armL.rot = lerp(out.armL.rot, 168, t);
+      out.armR.rot = lerp(out.armR.rot, -168, t);
+      out.armL.y -= 6 * e * A;
+      out.armR.y -= 6 * e * A;
+      out.legL.rot *= 1 - 0.7 * e;
+      out.legR.rot *= 1 - 0.7 * e;
+      out.legL.y += 5 * e * A;
+      out.legR.y += 5 * e * A;
+      out.face.y -= 4 * e * A;
+      out.clipGlow = e * A;
+      out.clip.y -= 3 * e * A;
+      out.shadow.scaleX -= 0.08 * e;
+      out.windY -= 120 * e * W;
+      out.gazeOverrideY = -42;
+      break;
+    case 'sweep': // 丝带横扫（划重点/划线）：横臂大扫、丝带水平横摆
+      if (phase === 'cast') {
+        const arc = sin((p * 2 - 0.5) * PI);
+        out.root.x += worldFwd * sin(p * PI) * 14 * A;
+        out.root.rot += fwd * arc * 11 * A;
+        out.body.rot += fwd * arc * 7 * A;
+        near.rot = lerp(near.rot, ns * (95 + 55 * arc), clamp(A, 0, 1));
+        far.rot = lerp(far.rot, ns * 42, clamp(A, 0, 1));
+        out.turn = clamp(lerp(out.turn, 0.58 + 0.18 * sin(p * PI), clamp(A, 0, 1)), 0, 1);
+        out.windX = Math.cos(p * PI * 2) * 880 * W;
+        out.windY = -40 * W;
+      } else {
+        near.rot = lerp(near.rot, ns * 100, t);
+        out.root.rot += fwd * 6 * e * A;
+        out.windX = lerp(out.windX, ribbonSide * 520 * W, e);
+        out.windY = lerp(out.windY, -30 * W, e);
+      }
+      break;
+    case 'fling': // 折纸飞镖：蓄力后仰、释放猛地向前甩出
+      if (phase === 'enter') {
+        out.root.x -= worldFwd * 9 * e * A;
+        out.root.rot -= fwd * 11 * e * A;
+        out.body.rot -= fwd * 6 * e * A;
+        near.rot = lerp(near.rot, -ns * 135, t);
+        far.rot += ns * 30 * e * A;
+        out.windX -= ribbonSide * 180 * e * W;
+      } else if (phase === 'cast') {
+        const fling = 1 - Math.pow(1 - clamp(p / 0.38, 0, 1), 3);
+        out.root.x += worldFwd * lerp(-9, 17, fling) * A;
+        out.root.rot += fwd * lerp(-11, 15, fling) * A;
+        out.body.rot += fwd * 10 * fling * A;
+        near.rot = lerp(near.rot, lerp(-ns * 135, ns * 150, fling), clamp(A, 0, 1));
+        out.windX = ribbonSide * lerp(-200, 920, fling) * W;
+        out.windY = lerp(-160, -420, fling) * W;
+      } else {
+        out.root.x += worldFwd * 10 * e * A;
+        near.rot = lerp(near.rot, ns * 120, e * 0.6);
+      }
+      break;
+    case 'magnet': // 被吸向前（摘字）：身体被吸向前、回形针颤动
+      out.root.x += worldFwd * 15 * e * A + (phase === 'cast' ? sin(ctx.time * 40) * 0.8 * A : 0);
+      out.root.rot += fwd * 10 * e * A;
+      out.body.rot += fwd * 6 * e * A;
+      near.rot = lerp(near.rot, ns * 118, t);
+      far.rot = lerp(far.rot, ns * 96, t);
+      out.legL.rot -= fwd * 12 * e * A;
+      out.legR.rot -= fwd * 8 * e * A;
+      out.clip.x += worldFwd * 3.5 * e * A;
+      out.clip.rot += sin(ctx.time * 52) * 4.5 * e * A;
+      out.clipGlow = 0.55 * e * A;
+      out.windX += ribbonSide * 300 * e * W;
+      break;
+    case 'hop': // 小跳翻页摇摆（盖章/书签定位）：小跳起、左右翻页式摇摆
+      if (phase === 'cast') {
+        const hop = sin(p * PI);
+        out.root.y -= 27 * hop * A;
+        out.shadow.scaleX -= 0.22 * hop;
+        out.shadow.opacity = Math.max(0.05, out.shadow.opacity - 0.07 * hop);
+        out.body.rot += sin(p * PI * 2) * 9 * A;
+        out.root.rot += sin(p * PI * 2 + 0.6) * 5 * A;
+        out.armL.rot += sin(p * PI * 2) * 48 * A;
+        out.armR.rot -= sin(p * PI * 2) * 48 * A;
+        out.legL.y -= 10 * hop * A;
+        out.legR.y -= 12 * hop * A;
+        out.windY = -520 * hop * W;
+        out.windX += ribbonSide * 220 * sin(p * PI * 2) * W;
+      } else if (phase === 'enter') {
+        out.root.y += 6 * e * A;
+        out.root.scaleY -= 0.05 * e * A;
+        out.armL.rot -= 34 * e * A;
+        out.armR.rot += 34 * e * A;
+      } else {
+        out.root.y += 3 * e * A;
+        out.root.scaleY -= 0.04 * e * A;
+      }
+      break;
+    case 'tap': // 通用·轻敲：近臂两下轻敲、身体小点头
+      if (phase === 'cast') {
+        const tap = sin(p * PI * 4);
+        out.body.rot += tap * 4 * A;
+        out.face.y += tap * 1.5 * A;
+        near.rot += ns * (35 + 30 * tap) * A;
+        out.root.y += Math.abs(sin(p * PI * 2)) * 2.5 * A;
+      } else {
+        near.rot += ns * 40 * e * A;
+      }
+      break;
+    case 'orbit': // 双臂画圈（放大镜）：双臂画圈、回形针微光
+      if (phase === 'cast') {
+        const o = p * PI * 2;
+        out.armL.rot += sin(o) * 65 * A;
+        out.armR.rot += sin(o + PI) * 65 * A;
+        out.root.x += Math.cos(o) * 5 * A;
+        out.root.y -= (0.5 + 0.5 * sin(o)) * 6 * A;
+        out.body.rot += Math.cos(o) * 6 * A;
+        out.clipGlow = 0.6 * A * (0.6 + 0.4 * sin(o));
+        out.windX = ribbonSide * 450 * W * sin(o);
+        out.windY = -350 * W;
+      } else {
+        out.armL.rot += 45 * e * A;
+        out.armR.rot -= 45 * e * A;
+        out.clipGlow = 0.5 * e * A;
+      }
+      break;
+    case 'breeze': // 迎风前倾：迎风前倾、双臂后拖、丝带扬起
+      out.root.rot += fwd * 7 * e * A;
+      out.root.x += worldFwd * 6 * e * A;
+      out.armL.rot -= 38 * e * A;
+      out.armR.rot += 38 * e * A;
+      out.windX = lerp(out.windX, ribbonSide * 780 * W, e);
+      out.windY = lerp(out.windY, -160 * W, e);
+      if (phase === 'cast') {
+        out.body.rot += sin(p * PI * 2) * 4 * A;
+        out.root.y -= sin(p * PI) * 4 * A;
+      }
+      break;
+    default:
+      break;
+  }
+}
+
 const BUILTIN_POSES = {
   // 0: 站 / 走 / 跑（1D 速度连续混合；走路为真侧面 turn≈0.92~1.0）
   stand(ctx, out) {
@@ -508,11 +698,11 @@ const BUILTIN_POSES = {
 
     const armSwing = lerp(24, 38, runWeight) * moveWeight;
     if (forwardSign < 0) {
-      out.armL.rot = lerp(2 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
-      out.armR.rot = lerp(-2 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
+      out.armL.rot = lerp(-16 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
+      out.armR.rot = lerp(16 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
     } else {
-      out.armR.rot = lerp(-2 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
-      out.armL.rot = lerp(2 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
+      out.armR.rot = lerp(16 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
+      out.armL.rot = lerp(-16 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
     }
 
     out.windX = ribbonSide * lerp(0, lerp(380, 760, runWeight), moveWeight);
@@ -603,8 +793,8 @@ const BUILTIN_POSES = {
     out.armR.y = lerp(0, -4, roll);
 
     out.windX = lerp(0, 160, roll);
-    out.windY = lerp(0, 640, roll);
-    out.chainRestScale = lerp(1, 0.02, roll);
+    out.windY = lerp(0, 300, roll);
+    out.chainRestScale = lerp(1, 0.3, roll);
     out.gravityScale = lerp(1, 1.35, roll);
     if (p >= 1) out.nextPose = 'sleep';
   },
@@ -648,8 +838,8 @@ const BUILTIN_POSES = {
     out.armR.y = -4;
 
     out.windX = 160;
-    out.windY = 640;
-    out.chainRestScale = 0.02;
+    out.windY = 300;
+    out.chainRestScale = 0.3;
     out.gravityScale = 1.35;
   },
 
@@ -1749,6 +1939,126 @@ const BUILTIN_POSES = {
     out.windX = ribbonSide * 20;
     out.windY = -6;
   },
+  // 22a: 施法蓄力（动作解读：聚力——身体微后仰、双臂回收、丝带被气流扬起，约 0.5s）
+  cast_enter(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.5, 0, 1);
+    const c = 1 - Math.pow(1 - p, 2);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+    const worldFwd = ctx.facing < 0 ? -1 : 1;
+    const tremble = Math.sin(p * Math.PI * 6) * c * (1 - p) * 1.6;
+
+    out.turn = lerp(0, 0.34, c);
+    out.showFarArm = true;
+    out.root.x = -worldFwd * 7 * c;
+    out.root.y = 5 * c;
+    out.root.rot = -fwd * 7 * c + tremble;
+    out.root.scaleX = 1 + 0.03 * c;
+    out.root.scaleY = 1 - 0.045 * c;
+    out.shadow.scaleX = 1 + 0.12 * c;
+    out.body.rot = -fwd * 4 * c;
+    out.face.y = -2 * c;
+    out.legL.rot = -fwd * 14 * c;
+    out.legR.rot = -fwd * 9 * c;
+    out.legL.y = -4 * c;
+    out.legR.y = -3 * c;
+    out.armLInFront = true;
+    out.armRInFront = true;
+    out.armL.rot = lerp(0, -58, c);
+    out.armL.x = -5 * c;
+    out.armL.y = 3 * c;
+    out.armR.rot = lerp(0, 58, c);
+    out.armR.x = 5 * c;
+    out.armR.y = 3 * c;
+    out.windX = ribbonSide * 160 * c;
+    out.windY = -520 * c;
+    out.gazeOverrideX = worldFwd * 84;
+    out.gazeOverrideY = -6;
+    out.gazeReason = 'pose';
+    applyCastVariant('enter', p, ctx, out);
+    if (p >= 1) out.nextPose = 'cast';
+  },
+
+  // 22b: 施法释放（动作解读：放出——前倾推出、双臂向前送出；带 holdMs 时
+  // 停留在释放姿态陪互动主体播完，变体动作以约 1.1s 周期轻轻循环）
+  cast(ctx, out) {
+    const holdSec = clamp(((ctx.castPose && ctx.castPose.holdMs) || 0) / 1000, 0, 6);
+    const dur = Math.max(0.55, holdSec);
+    const p = clamp(ctx.poseTime / 0.55, 0, 1);
+    const variantP = holdSec > 0.55 ? (ctx.poseTime % 1.15) / 1.15 : p;
+    const push = Math.sin(clamp(p / 0.42, 0, 1) * Math.PI * 0.5);
+    const hold = 1 - clamp((p - 0.55) / 0.45, 0, 1) * 0.35;
+    const k = push * hold;
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+    const worldFwd = ctx.facing < 0 ? -1 : 1;
+
+    out.turn = lerp(0.34, 0.5, k);
+    out.showFarArm = true;
+    out.root.x = lerp(-worldFwd * 7, worldFwd * 12, k);
+    out.root.y = lerp(5, -3, k);
+    out.root.rot = fwd * lerp(-7, 11, k);
+    out.root.scaleX = 1 - 0.025 * k;
+    out.root.scaleY = 1 + 0.04 * k;
+    out.shadow.scaleX = 1.12 - 0.14 * k;
+    out.body.rot = fwd * lerp(-4, 6, k);
+    out.face.x = fwd * 2.5 * k;
+    out.legL.rot = fwd * 16 * k;
+    out.legR.rot = fwd * 8 * k;
+    out.armLInFront = true;
+    out.armRInFront = true;
+    if (ribbonSide >= 0) {
+      out.armL.rot = lerp(-58, 96, k);
+      out.armL.x = lerp(-5, -9, k);
+      out.armL.y = lerp(3, -6, k);
+      out.armR.rot = lerp(58, 74, k);
+      out.armR.x = lerp(5, -4, k);
+      out.armR.y = lerp(3, -3, k);
+    } else {
+      out.armR.rot = lerp(58, -96, k);
+      out.armR.x = lerp(5, 9, k);
+      out.armR.y = lerp(3, -6, k);
+      out.armL.rot = lerp(-58, -74, k);
+      out.armL.x = lerp(-5, 4, k);
+      out.armL.y = lerp(3, -3, k);
+    }
+    out.windX = ribbonSide * lerp(160, 620, k);
+    out.windY = lerp(-520, -140, k);
+    out.gazeOverrideX = worldFwd * 90;
+    out.gazeOverrideY = 2;
+    out.gazeReason = 'pose';
+    applyCastVariant('cast', variantP, ctx, out);
+    if (ctx.poseTime >= dur) out.nextPose = 'cast_exit';
+  },
+
+  // 22c: 施法收势（动作解读：收势——缓缓收回双臂、丝带落回，回到站立）
+  cast_exit(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.5, 0, 1);
+    const ease = 1 - Math.pow(1 - p, 2);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+    const worldFwd = ctx.facing < 0 ? -1 : 1;
+    const settle = Math.sin(p * Math.PI) * 2.2;
+
+    out.turn = lerp(0.5, 0, ease);
+    out.root.x = lerp(worldFwd * 12, 0, ease);
+    out.root.y = lerp(-3, 0, ease) + settle * 0.4;
+    out.root.rot = fwd * lerp(11, 0, ease);
+    out.root.scaleX = lerp(0.975, 1, ease);
+    out.root.scaleY = lerp(1.04, 1, ease);
+    out.body.rot = fwd * lerp(6, 0, ease);
+    out.armLInFront = p < 0.7;
+    out.armRInFront = p < 0.7;
+    out.armL.rot = lerp(ribbonSide >= 0 ? 96 : -74, 0, ease);
+    out.armR.rot = lerp(ribbonSide >= 0 ? 74 : -96, 0, ease);
+    out.legL.rot = fwd * lerp(16, 0, ease);
+    out.legR.rot = fwd * lerp(8, 0, ease);
+    out.windX = ribbonSide * lerp(620, 60, ease);
+    out.windY = lerp(-140, -20, ease);
+    applyCastVariant('exit', p, ctx, out);
+    if (p >= 1) out.nextPose = 'stand';
+  },
+
 };
 
 const BUILTIN_INTERACTS = {
@@ -1807,6 +2117,7 @@ function createEmptyPose() {
     face: { x: 0, y: 0, rot: 0 },
     clip: { x: 0, y: 0, rot: 0 },
     turn: 0,
+    clipGlow: 0,
     armLInFront: null,
     armRInFront: null,
     showFarArm: false,
@@ -1831,6 +2142,7 @@ const THREE_STAGE_POSES = {
   eat: { enter: 'eat_enter', exit: 'eat_exit' },
   bounce: { enter: 'bounce_enter', exit: 'bounce_exit' },
   pounce: { enter: 'pounce_enter', exit: 'pounce_exit' },
+  cast: { enter: 'cast_enter', exit: 'cast_exit' },
 };
 
 class PetPuppetEngine {
@@ -1870,7 +2182,8 @@ class PetPuppetEngine {
       ambientWindX: 0,        // 外部环境风力（-600 ~ +600）
       debugOverlay: false,    // 骨骼/枢轴/边界调试模式
       backdropMode: 'light',  // 'light' | 'dark'（深色网页自动开启柔和微光轮廓）
-      gazeMode: 'auto',       // 'auto'（动作优先：走路看前/阅读扫行，空闲再跟鼠标）| 'manual'（强制使用外部视线）
+      gazeMode: 'auto',
+      castPose: null,       // SkillDef.castPose 变体（{variant, amplitude, wind}），施法三段叠加       // 'auto'（动作优先：走路看前/阅读扫行，空闲再跟鼠标）| 'manual'（强制使用外部视线）
     };
 
     // 播放控制
@@ -2075,6 +2388,20 @@ class PetPuppetEngine {
     return this;
   }
 
+  /** 设置施法姿态变体（SkillDef.castPose）；传 null 清除，回到基础 cast 姿态 */
+  setCastPose(castPose) {
+    this.inputs.castPose = castPose && castPose.variant
+      ? {
+        variant: String(castPose.variant),
+        amplitude: clamp(Number(castPose.amplitude ?? 1) || 0, 0, 1.5),
+        wind: clamp(Number(castPose.wind ?? 1) || 0, -2, 2),
+        // 保持时长：页面互动播数秒时 cast 段停留到主体完成再收势
+        holdMs: clamp(Number(castPose.holdMs) || 0, 0, 6000),
+      }
+      : null;
+    return this;
+  }
+
   /** 语义化快捷接口：平滑躺下进入睡眠 */
   sleep() {
     return this.setPose('sleep');
@@ -2100,6 +2427,7 @@ class PetPuppetEngine {
       lookY: this.inputs.lookY,
       gazeMode: this.inputs.gazeMode,
       backdropMode: this.inputs.backdropMode,
+      castPose: this.inputs.castPose ? this.inputs.castPose.variant : null,
       paused: this.paused,
       timeScale: this.timeScale,
     };
@@ -2394,6 +2722,7 @@ class PetPuppetEngine {
         landingImpact: this.inputs.landingImpact,
         externalVx: this.inputs.externalVx,
         externalVy: this.inputs.externalVy,
+        castPose: this.inputs.castPose,
       },
       targetPose
     );
@@ -2447,7 +2776,7 @@ class PetPuppetEngine {
     this.clipRotSpring.target = isDragging
       ? clamp(-finalPose.root.rot * 0.72, -22, 22)
       : clamp(finalPose.body.rot * 0.35 - rootVy * 0.05, -18, 18);
-    finalPose.clip.rot = this.clipRotSpring.step(dt);
+    finalPose.clip.rot = this.clipRotSpring.step(dt) + (this.currentPose.clip.rot || 0);
 
     // Layer 2: 表情层（带 130ms 平滑插值 + 嘴型切换 Q 弹微缩放，告别生硬跳帧）
     const targetExpr = { ...this.getExpressionConfig() };
@@ -2609,6 +2938,7 @@ class PetPuppetEngine {
     lerpObj(curr.face, target.face);
     lerpObj(curr.clip, target.clip);
     curr.turn = lerp(curr.turn, target.turn, t);
+    curr.clipGlow = lerp(curr.clipGlow || 0, target.clipGlow || 0, t);
   }
 
   _clonePose(p) {
@@ -2623,6 +2953,7 @@ class PetPuppetEngine {
       face: { ...p.face },
       clip: { ...p.clip },
       turn: p.turn,
+      clipGlow: p.clipGlow || 0,
       armLInFront: p.armLInFront,
       armRInFront: p.armRInFront,
       showFarArm: p.showFarArm,
@@ -2806,6 +3137,12 @@ class SvgPuppetRenderer {
 
     const stage = el('g', { transform: `translate(${vb.originX}, ${vb.originY})` }, this.svg);
 
+    // 0. 地面柔影（pose.shadow 数据此前从未渲染，宠物像贴纸浮着）
+    this.nodes.groundShadow = el('ellipse', {
+      cx: 0, cy: 5, rx: 46, ry: 8.5,
+      fill: `url(#shadow-grad-${this._uid})`, opacity: 0.2,
+    }, stage);
+
     // 1. 根节点
     this.nodes.root = el('g', {}, stage);
 
@@ -2942,6 +3279,11 @@ class SvgPuppetRenderer {
     el('stop', { offset: '70%', 'stop-color': '#3C332F' }, irisGrad);
     el('stop', { offset: '100%', 'stop-color': '#5E4B42' }, irisGrad);
 
+    const shadowGrad = el('radialGradient', { id: `shadow-grad-${id}`, cx: '50%', cy: '50%', r: '50%' }, defs);
+    el('stop', { offset: '0%', 'stop-color': '#4A3A32', 'stop-opacity': '0.55' }, shadowGrad);
+    el('stop', { offset: '70%', 'stop-color': '#4A3A32', 'stop-opacity': '0.28' }, shadowGrad);
+    el('stop', { offset: '100%', 'stop-color': '#4A3A32', 'stop-opacity': '0' }, shadowGrad);
+
     // 柔焦腮红渐变
     const blushGrad = el('radialGradient', { id: `blush-grad-${id}`, cx: '50%', cy: '50%', r: '50%' }, defs);
     el('stop', { offset: '0%', 'stop-color': palette.blush, 'stop-opacity': '0.95' }, blushGrad);
@@ -2989,12 +3331,12 @@ class SvgPuppetRenderer {
     // 柔焦腮红（支持独立滑杆覆盖 0~100%；默认留一丝元气淡粉 0.24）
     this.nodes.blushL = el(
       'ellipse',
-      { cx: -eyeSpan - 7.5, cy: eyeY + 12.2, rx: 10.2, ry: 5.5, fill: `url(#blush-grad-${this._uid})`, opacity: 0.24 },
+      { cx: -eyeSpan - 7.5, cy: eyeY + 13.5, rx: 11.5, ry: 6.2, fill: `url(#blush-grad-${this._uid})`, opacity: 0.36 },
       faceGroup
     );
     this.nodes.blushR = el(
       'ellipse',
-      { cx: eyeSpan + 7.5, cy: eyeY + 12.2, rx: 10.2, ry: 5.5, fill: `url(#blush-grad-${this._uid})`, opacity: 0.24 },
+      { cx: eyeSpan + 7.5, cy: eyeY + 13.5, rx: 11.5, ry: 6.2, fill: `url(#blush-grad-${this._uid})`, opacity: 0.36 },
       faceGroup
     );
 
@@ -3010,37 +3352,37 @@ class SvgPuppetRenderer {
       const clipId = `eye-clip-${side}-${this._uid}`;
       const defs = el('defs', {}, this.svg);
       const clipPath = el('clipPath', { id: clipId }, defs);
-      el('circle', { cx: 0, cy: 0, r: 10.6 }, clipPath);
+      el('circle', { cx: 0, cy: 0, r: 12.3 }, clipPath);
 
       // 眼白底
       el(
         'circle',
-        { cx: 0, cy: 0, r: 10.6, fill: '#FFFFFF', stroke: palette.stroke, 'stroke-width': 3.1 },
+        { cx: 0, cy: 0, r: 12.3, fill: '#FFFFFF', stroke: palette.stroke, 'stroke-width': 3.5 },
         openGroup
       );
 
       // 剪裁内部：深邃暖咖瞳孔 + 双高光 + 上下眼皮
       const inner = el('g', { 'clip-path': `url(#${clipId})` }, openGroup);
       const pupilGroup = el('g', {}, inner);
-      el('circle', { cx: 0, cy: 0.5, r: 7.7, fill: `url(#iris-grad-${this._uid})` }, pupilGroup);
-      el('path', { d: 'M -4.0 4.6 Q 0 7.4 4.0 4.6', fill: 'none', stroke: '#8A6F60', 'stroke-width': 1.6, 'stroke-linecap': 'round', opacity: 0.65 }, pupilGroup);
-      el('circle', { cx: -2.4, cy: -2.3, r: 2.5, fill: '#FFFFFF' }, pupilGroup);
-      el('circle', { cx: 2.5, cy: 2.4, r: 0.95, fill: '#FFFFFF', opacity: 0.9 }, pupilGroup);
+      el('circle', { cx: 0, cy: 0.6, r: 9.0, fill: `url(#iris-grad-${this._uid})` }, pupilGroup);
+      el('path', { d: 'M -4.6 5.4 Q 0 8.6 4.6 5.4', fill: 'none', stroke: '#8A6F60', 'stroke-width': 1.6, 'stroke-linecap': 'round', opacity: 0.65 }, pupilGroup);
+      el('circle', { cx: -2.8, cy: -2.7, r: 3.0, fill: '#FFFFFF' }, pupilGroup);
+      el('circle', { cx: 3.0, cy: 2.9, r: 1.15, fill: '#FFFFFF', opacity: 0.9 }, pupilGroup);
 
       // 上眼皮（无缝纸色遮罩 + 仅下沿柔弧细描边，彻底告别方框黑条切眼）
       const upperLid = el('g', {}, inner);
-      el('path', { d: 'M -18 -30 L 18 -30 L 18 -11.4 Q 0 -9.8 -18 -11.4 Z', fill: palette.body, stroke: 'none' }, upperLid);
-      el('path', { d: 'M -13 -11.4 Q 0 -9.8 13 -11.4', fill: 'none', stroke: palette.stroke, 'stroke-width': 2.5, 'stroke-linecap': 'round' }, upperLid);
+      el('path', { d: 'M -20 -32 L 20 -32 L 20 -13.2 Q 0 -11.4 -20 -13.2 Z', fill: palette.body, stroke: 'none' }, upperLid);
+      el('path', { d: 'M -15 -13.2 Q 0 -11.4 15 -13.2', fill: 'none', stroke: palette.stroke, 'stroke-width': 2.5, 'stroke-linecap': 'round' }, upperLid);
 
       // 下眼皮（无缝纸色遮罩 + 仅上沿笑眼轻弧）
       const lowerLid = el('g', {}, inner);
-      el('path', { d: 'M -18 26 L 18 26 L 18 12.2 Q 0 9.6 -18 12.2 Z', fill: palette.body, stroke: 'none' }, lowerLid);
-      el('path', { d: 'M -13 12.2 Q 0 9.6 13 12.2', fill: 'none', stroke: palette.stroke, 'stroke-width': 2.2, 'stroke-linecap': 'round' }, lowerLid);
+      el('path', { d: 'M -20 28 L 20 28 L 20 14.0 Q 0 11.2 -20 14.0 Z', fill: palette.body, stroke: 'none' }, lowerLid);
+      el('path', { d: 'M -15 14.0 Q 0 11.2 15 14.0', fill: 'none', stroke: palette.stroke, 'stroke-width': 2.2, 'stroke-linecap': 'round' }, lowerLid);
 
       // 外眼眶粗描边
       el(
         'circle',
-        { cx: 0, cy: 0, r: 10.6, fill: 'none', stroke: palette.stroke, 'stroke-width': 3.1 },
+        { cx: 0, cy: 0, r: 12.3, fill: 'none', stroke: palette.stroke, 'stroke-width': 3.5 },
         openGroup
       );
 
@@ -3149,7 +3491,7 @@ class SvgPuppetRenderer {
     this.nodes.mouthGroup = el('g', { transform: `translate(0, ${rig.mouthY ?? 15.5})` }, mouthWrap);
     this.nodes.mouths = {};
     const mouthDefs = {
-      smile: [{ tag: 'path', attrs: { d: 'M -6.2 -1.2 Q 0 5.2 6.2 -1.2', fill: 'none', stroke: '$stroke', 'stroke-width': 3.0 } }],
+      smile: [{ tag: 'path', attrs: { d: 'M -7.0 -1.4 Q 0 6.0 7.0 -1.4', fill: 'none', stroke: '$stroke', 'stroke-width': 3.0 } }],
       happy: [
         { tag: 'path', attrs: { d: 'M -8.4 -2.0 Q 0 -0.2 8.4 -2.0 C 8.0 8.2 -8.0 8.2 -8.4 -2.0 Z', fill: '#E56D60', stroke: '$stroke', 'stroke-width': 2.8 } },
         { tag: 'path', attrs: { d: 'M -4.8 3.4 Q 0 1.0 4.8 3.4 C 3.4 7.0 -3.4 7.0 -4.8 3.4 Z', fill: '#F8A99F', stroke: 'none' } },
@@ -3180,7 +3522,7 @@ class SvgPuppetRenderer {
     // 0. 暗色背景自适应柔和外微光（保证深色网页上深炭灰轮廓与回形针同样清晰）
     const darkMode = frame.backdropMode === 'dark';
     this.nodes.root.style.filter = darkMode
-      ? 'drop-shadow(0 0 2.4px rgba(255, 246, 236, 0.65)) drop-shadow(0 0 6px rgba(255, 246, 236, 0.25))'
+      ? 'drop-shadow(0 0 1.6px rgba(255, 246, 236, 0.45))'
       : '';
 
     // 1. 根节点
@@ -3190,9 +3532,17 @@ class SvgPuppetRenderer {
       `translate(${pose.root.x.toFixed(2)}, ${pose.root.y.toFixed(2)}) scale(${rootScaleX.toFixed(3)}, ${pose.root.scaleY.toFixed(3)}) rotate(${pose.root.rot.toFixed(2)})`
     );
 
+    if (this.nodes.groundShadow) {
+      const sh = pose.shadow ?? { scaleX: 1, opacity: 0.2 };
+      const lift = clamp(-pose.root.y, 0, 90);
+      this.nodes.groundShadow.setAttribute('cx', (pose.root.x * smoothFacing).toFixed(2));
+      this.nodes.groundShadow.setAttribute('rx', (46 * (sh.scaleX ?? 1) * (1 - lift / 260)).toFixed(2));
+      this.nodes.groundShadow.setAttribute('opacity', ((sh.opacity ?? 0.2) * (1 - lift / 160)).toFixed(3));
+    }
+
     // 2.5D 透视与物理方向参数
     const turn = clamp(pose.turn ?? 0, 0, 1);
-    const bodyWidthScale = 1 - 0.32 * Math.pow(turn, 0.92);
+    const bodyWidthScale = 1 - 0.24 * Math.pow(turn, 0.92);
     const fwd = ribbonSide > 0 ? -1 : 1; // 局部面对方向 (-1 = 向左，+1 = 向右)
     const nearSide = fwd < 0 ? 'L' : 'R';
     const farSide = fwd < 0 ? 'R' : 'L';
@@ -3280,11 +3630,18 @@ class SvgPuppetRenderer {
     }
 
     const clipPivot = rig.clipPivot;
-    const clipX = clipPivot.x * (1 - turn * 0.78) - ribbonSide * turn * 1.5;
-    const clipY = clipPivot.y * pose.body.scaleY;
+    const clipX = clipPivot.x * (1 - turn * 0.78) - ribbonSide * turn * 1.5 + (pose.clip.x || 0);
+    const clipY = clipPivot.y * pose.body.scaleY + (pose.clip.y || 0);
     const clipTf = `translate(${clipX.toFixed(2)}, ${clipY.toFixed(2)}) rotate(${pose.clip.rot.toFixed(2)})`;
     this.nodes.clipBack.setAttribute('transform', clipTf);
     this.nodes.clipFront.setAttribute('transform', clipTf);
+    // 施法变体回形针发光（墨迹点亮/磁吸/环绕光点）：柔和金色 drop-shadow，随 clipGlow 渐入渐出
+    const clipGlow = clamp(pose.clipGlow ?? 0, 0, 1.5);
+    const clipFilter = clipGlow > 0.02
+      ? `drop-shadow(0 0 ${(3 + 5 * clipGlow).toFixed(1)}px rgba(224, 192, 120, ${(0.55 + 0.3 * Math.min(1, clipGlow)).toFixed(2)}))`
+      : '';
+    if (this.nodes.clipBack.style.filter !== clipFilter) this.nodes.clipBack.style.filter = clipFilter;
+    if (this.nodes.clipFront.style.filter !== clipFilter) this.nodes.clipFront.style.filter = clipFilter;
 
     // 5. 顺滑 S 弯双色矢量裁剪丝带渲染
     for (const [chainId, points] of Object.entries(chains)) {
@@ -3339,12 +3696,12 @@ class SvgPuppetRenderer {
     };
 
     // 柔焦腮红跟随眼睛立体位置与显隐
-    const blushOpacity = expression._blushForced ? expression.blush : Math.max(0.24, expression.blush ?? 0);
+    const blushOpacity = expression._blushForced ? expression.blush : Math.max(0.36, expression.blush ?? 0);
     this.nodes.blushL.setAttribute('cx', (eyePos.L.x - 6.5 * eyePos.L.sx).toFixed(2));
-    this.nodes.blushL.setAttribute('cy', (eyeY + 12.0).toFixed(2));
+    this.nodes.blushL.setAttribute('cy', (eyeY + 13.5).toFixed(2));
     this.nodes.blushL.setAttribute('opacity', (blushOpacity * eyePos.L.fade).toFixed(2));
     this.nodes.blushR.setAttribute('cx', (eyePos.R.x + 6.5 * eyePos.R.sx).toFixed(2));
-    this.nodes.blushR.setAttribute('cy', (eyeY + 12.0).toFixed(2));
+    this.nodes.blushR.setAttribute('cy', (eyeY + 13.5).toFixed(2));
     this.nodes.blushR.setAttribute('opacity', (blushOpacity * eyePos.R.fade).toFixed(2));
 
     const effectiveEyeStyle = pose.suppressEyes ? (pose.suppressedEyeStyle || 'closed_sleepy') : (expression.eyeStyle ?? 'open');
@@ -3379,10 +3736,10 @@ class SvgPuppetRenderer {
         const pScale = expression.pupilScale ?? 1;
         eye.pupilGroup.setAttribute('transform', `translate(${pupilDx.toFixed(2)}, ${pupilDy.toFixed(2)}) scale(${pScale.toFixed(3)})`);
 
-        const upperDrop = (expression.upperLid ?? 0) * 12.2;
+        const upperDrop = (expression.upperLid ?? 0) * 14.0;
         const lidTilt = expression.lidFlat ? 0 : -(expression.browRot ?? 0) * eye.sign * 0.72;
         eye.upperLid.setAttribute('transform', `translate(0, ${upperDrop.toFixed(2)}) rotate(${lidTilt.toFixed(2)})`);
-        const lowerRise = -(expression.lowerLid ?? 0) * 12.2;
+        const lowerRise = -(expression.lowerLid ?? 0) * 14.0;
         eye.lowerLid.setAttribute('transform', `translate(0, ${lowerRise.toFixed(2)})`);
       } else if (effectiveEyeStyle === 'dizzy' && side === 'L') {
         eye.dizzyEye.setAttribute('transform', `rotate(${((frame.time * 240) % 360).toFixed(1)})`);
@@ -3393,7 +3750,7 @@ class SvgPuppetRenderer {
       if (showBrow) {
         const asymY = expression.asymBrow ? (side === 'R' ? -4.0 : 1.2) : 0;
         const asymRot = expression.asymBrow ? (side === 'R' ? -18 : 6) : 0;
-        const by = -11.4 + (expression.browY ?? 0) + asymY;
+        const by = -13.4 + (expression.browY ?? 0) + asymY;
         const brot = -(expression.browRot ?? 0) * eye.sign + asymRot;
         eye.brow.setAttribute('transform', `translate(0, ${by.toFixed(2)}) rotate(${brot.toFixed(2)})`);
       }

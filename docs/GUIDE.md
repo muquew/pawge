@@ -20,6 +20,9 @@ Short `data-*` aliases are accepted; canonical `data-pawge-*` wins when both are
 | `data-pawge-autonomy` | `data-autonomy` | `'true' \| 'false' \| '0' \| '1'` | `'true'` | Autonomous roaming, hopping, circadian sleep, idle poses. Only `'false'`/`'0'` disables it. |
 | `data-pawge-spawn` | `data-spawn` | `'bottom-right' \| 'bottom-left' \| 'bottom-center' \| 'left' \| 'center'` | `'bottom-right'` | Initial horizontal spawn preset on the ground line. |
 | `data-pawge-size` | `data-size` | `number` (`> 20`) | `116` (`98` at viewport `<= 600px`) | Square slot width/height in CSS px; `<= 20` or non-numeric falls back to the CSS default. |
+| `data-pawge-skills` / `data-pawge-speech` | — | `'true' \| 'false' \| '0'` | `'true'` | Skill system / cast shout bubble on-off (see §6). |
+| `data-pawge-skill-frequency` | — | `'low' \| 'normal' \| 'high'` | `'normal'` | Autonomous casting frequency (see §6). |
+| `data-pawge-skill-effects` | — | `'real' \| 'visual' \| 'off'` | `'real'` | Hit-effect layer (see §6). |
 
 - **Bare IDs** resolve as `packs/<id>.petpack.json` relative to the script's directory (`dist/pawge.min.js` → `dist/packs/bookmark.petpack.json`).
 - **No auto-mount:** omit `data-pawge-pet` (`<script src="./dist/pawge.min.js" defer></script>`) to only expose `window.Pawge`, then call `window.Pawge.mount(options)`.
@@ -50,6 +53,10 @@ await handle.ready;
 | `container` | No | `HTMLElement \| null` | `document.body` | Host for `.pawge-pet-stage` (stage still uses fixed viewport coordinates unless overridden). |
 | `size` | No | `number` | CSS default (`116` desktop / `98` mobile) | Slot width/height in CSS px, applied when numeric and `> 20`. |
 | `onStateChange` | No | `(snapshot: PawgeStateSnapshot) => void \| null` | `null` | Fires when walker mode, platform anchor, or brain state changes. |
+| `skills` / `speech` | No | `boolean` | `true` | Skill system / cast shout bubble (see §6). |
+| `skillFrequency` | No | `'low' \| 'normal' \| 'high'` | `'normal'` | Autonomous casting frequency and hourly cap. |
+| `skillEffects` | No | `'real' \| 'visual' \| 'off'` | `'real'` | Interaction layer: full interaction / overlay-only / shout-only (see §6). |
+| `onSkill` | No | `(event: SkillCastEvent) => void \| null` | `null` | Fires when a skill lands with `{ skillId, element, interaction, targetMaterial, confidence, chained }`. |
 
 ## 3. Lifecycle Handles, State Snapshots & Events
 
@@ -63,6 +70,7 @@ await handle.ready;
 | `handle.slotEl` | `HTMLElement \| null` | Draggable `.pawge-pet-slot` element, once `ready`. |
 | `handle.destroyed` | `boolean` | `true` after `handle.destroy()`. |
 | `handle.getState()` | `() => WalkerSnapshot \| null` | Current `PageWalker` snapshot; `null` before `ready` / after `destroy()`. |
+| `handle.castSkill(id?, target?)` | `(string \| null, DetectedPlatform \| Element \| null) => boolean` | Cast a skill now (context-picked when omitted); `false` when on cooldown or yielding. |
 | `handle.destroy()` | `() => void` | Stops the animation loop and DOM observers, removes stage DOM. Safe before `ready`. |
 
 Runtime helpers on `window.Pawge`: `getInstances(): PawgeHandle[]` (shallow copy of active handles) and `destroyAll(): void` (destroys every active instance).
@@ -109,7 +117,7 @@ Lower-level exports on `window.Pawge` (full types in [`packages/pawge/types/inde
 | `@pawge/pawge/pets/bookmark.petpack.json` | JSON | Raw `.petpack.json` for custom bundlers/static serving (alias: `@pawge/pawge/packs/bookmark.petpack.json`). |
 | `@pawge/pawge/dist/pawge.min.js` | Browser script | Minified zero-dependency single-file runtime (unminified: `@pawge/pawge/dist/pawge.js`; also `@pawge/pawge/package.json`). |
 
-Adapters (all SSR-safe) wrap `mount(options)` in client lifecycle hooks — React `useEffect`, Vue 3 `onMounted`, Svelte `onMount`, Angular `ngOnInit`/`ngOnChanges`/`ngOnDestroy` — and accept the same options (`pet`, `autonomy`, `spawn`, `container`, `size`, `onStateChange`):
+Adapters (all SSR-safe) wrap `mount(options)` in client lifecycle hooks — React `useEffect`, Vue 3 `onMounted`, Svelte `onMount`, Angular `ngOnInit`/`ngOnChanges`/`ngOnDestroy` — and accept the same options (`pet`, `autonomy`, `spawn`, `container`, `size`, `onStateChange`, `skills`, `speech`, `skillFrequency`, `skillEffects`, `onSkill`):
 
 - **React:** `npm install @pawge/pawge @pawge/react` → `<PawgePet pet={bookmark} spawn="bottom-right" />`
 - **Vue 3:** `npm install @pawge/pawge @pawge/vue` → `<PawgePet :pet="bookmark" spawn="bottom-right" />`
@@ -125,7 +133,17 @@ Perception runs entirely in-browser: no external requests, no mutation of page c
 - **Sensitive zones (`data-pawge-zone="payment"`, also `"password"` / `"captcha"`):** password inputs, `autocomplete="cc-*"` / billing keywords, and CAPTCHA labels are auto-detected. Wrap non-standard containers to register them as `restrictedZones` (`cover_eyes` on focus, landings blocked).
 - **Non-bypassable:** sensitive-field avoidance (`cover_eyes`), form-typing yielding, modal yielding, and drag yielding cannot be disabled via options.
 
-## 6. Troubleshooting
+## 6. Skills
+
+Skills are page interactions, not effects thrown at elements: the pet occasionally does a visible, readable, reversible thing to page content itself, then puts the page back exactly as it was. The bundled bookmark pet ships six — **Highlight** (its ribbon sweeps a heading or text line, leaving a highlighter stroke under the words), **Dog-Ear** (folds down a card's corner, then smooths it flat), **Read Stamp** (presses a small ink seal onto an element's corner), **Pluck a Glyph** (borrows one character out of a heading, plays with it, and returns it to its exact spot), **Paperclip Magnifier** (its paperclip bends into a ring that drifts over the content, enlarging what is under the lens), and **Bookmark Tie** (ties its ribbon to an element's top edge as a marker that hangs a while, then unties). Marks rest on the content for a few seconds — following it as the page scrolls — and then fade or unfold away. Skills are declared per pet pack (`skills: SkillDef[]` with an `interaction`, see [PET_PUPPET_SPEC](./PET_PUPPET_SPEC.md)); packs without skills use a built-in generic pool (Gentle Tap, Underline, Corner Fold). Material inference still runs underneath as physics for target picking (paper, data, glass, shadow, …), but the presentation is always the interaction with the content.
+
+- **Scheduling:** autonomous casting is rare — first cast no earlier than 45s after mount, then roughly every 2–5 minutes while the page is visible and recently used, capped per hour (`low` 10 / `normal` 20 / `high` 40). Never during privacy/form yielding, modals, sleep, or dragging; forbidden, offscreen, hovered, or focused targets are never chosen, and a skill only lands where its interaction makes sense (a glyph needs a heading, a fold needs a card). Repeatedly clicking the pet may trigger a cast.
+- **`skillEffects: 'real'` (default, deliberate):** the full interaction. A few skills briefly touch the target itself — the plucked glyph's line dims, a stamp press squashes, a folded corner lifts — writing only `transform`/`filter`/`transform-origin`, snapshotted and restored verbatim, never layout, DOM, or text. That touch degrades to overlay-only when the target is externally animated, contains fixed descendants, is huge, is being interacted with, or is the platform the pet stands/climbs/is about to jump to. `'visual'` is overlay-only (the original is never dimmed or pressed); `'off'` is shout-only. Set `'visual'`/`'off'` to opt out.
+- **Manual casting:** `handle.castSkill(id?, target?)` returns whether the cast started; it returns `false` when the target is forbidden/hovered or the interaction does not fit the content, without entering cooldown or firing `onSkill`. `speech: false` hides the shout bubble; `skills: false` disables casting entirely. The pet walks/climbs to the target before casting — it never casts across the page. Locomotion everywhere follows the same rule: long moves are walked or climbed continuously, jumps only cross short gaps after walking up to the takeoff point.
+- **Reduced motion:** no autonomous casting, no bubble, no travelling ribbon; manual `castSkill` still works as a gentle overlay fade and returns `true`.
+- **Preview:** Pawge Studio's Skills tab lists pack skills with descriptions; clicking one performs it on the card in the middle of the stage. Advanced exports `playPageSkill`, `pageSkillSuitability`, `skillTiming`, `PAGE_INTERACTIONS`, `inferMaterial`, `resolveReaction`, `applyEffects`, `project`, and `GENERIC_SKILLS` are available on `window.Pawge`.
+
+## 7. Troubleshooting
 
 ### 1. Pet does not appear
 - **Missing `pet`:** auto-mount ignores scripts without a non-empty `data-pawge-pet`/`data-pet`; `mount({})` without `pet` throws synchronously.

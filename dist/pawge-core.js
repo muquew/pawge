@@ -248,9 +248,228 @@ function createPawgeI18n(store = resolveHostStore()) {
 const pawgeI18n = createPawgeI18n();
 
 pawgeI18n.configure({ locales: ["zh-CN","en"], defaultLocale: "en", nodeFallback: "zh-CN" });
-pawgeI18n.register("core", {"zh-CN":{"kind.heading":"标题","kind.image":"图片","kind.button":"按钮","kind.code":"代码块","kind.quote":"引用","kind.card":"卡片","kind.nav":"导航","kind.table":"表头","zone.password":"禁区 · 密码","zone.payment":"禁区 · 支付字段","zone.captcha":"禁区 · 验证码区","zone.default":"禁区","overlay.platformTitle":"点击让宠物站到该「{label}」平台","cmd.stepOnto":"站上{label}","brain.idleRest":"地面小憩","brain.standBy":"静候陪伴","brain.calmIdle":"安分静待","brain.stroll":"地面漫步","brain.backToGround":"回到地面","brain.beingHeld":"响应拖拽互动","brain.wokenByTap":"被轻拍唤醒","brain.afterInteract":"互动后小憩","brain.manualDefault":"手动命令","brain.runningCmd":"执行{label}","brain.brainReady":"自主行为大脑就绪","brain.yieldPrivacy":"隐私守护：背转捂眼","brain.yieldInput":"礼貌避让输入","brain.yieldAsideCover":"退至安全可见位置捂眼","brain.yieldAside":"退至可见安全边缘","brain.yieldAwayCover":"退避敏感区域并捂眼","brain.yieldFormInput":"避让表单输入","brain.yieldPrepPrivacy":"准备隐私捂眼避让","brain.resumeNormal":"恢复正常活动","brain.returnToPlat":"返回视口「{label}」","brain.returnViewportGround":"回到视口地面","brain.yieldModal":"弹窗遮罩中静待","brain.idleStand":"地面待机","brain.idleLook":"地面张望","brain.idleSit":"地面静坐","brain.idleGroom":"理毛整理","brain.idleEat":"品尝小点心","brain.idleBounce":"开心蹦跳","brain.idlePounce":"跃起轻扑","brain.idleRead":"坐读随记","brain.idleStretch":"打哈欠伸懒腰","brain.idleWave":"挥手致意","brain.climbPlat":"沿侧边爬上「{label}」","brain.explorePlat":"探访更远处「{label}」","brain.hopPlat":"前往「{label}」","brain.patrolGround":"地面巡游","brain.actSit":"静坐晃脚","brain.actRead":"阅读页面","brain.actGroom":"整理羽毛","brain.actPeek":"趴边探头","brain.actLook":"高处张望","brain.actWave":"挥手问好","brain.actBounce":"欢快轻跳","brain.actDefault":"休憩","brain.stayFormat":"在「{label}」上{act}","brain.climbDown":"沿侧边爬下","brain.stepOffLedge":"走下平台边缘","brain.dropGround":"落回地面","brain.sleepApproachNight":"深夜困倦回地面睡眠","brain.sleepApproachNap":"安静小憩一会儿","brain.sleepNight":"深夜安稳熟睡","brain.sleepNap":"短暂打个盹"},"en":{"kind.heading":"Heading","kind.image":"Image","kind.button":"Button","kind.code":"Code","kind.quote":"Quote","kind.card":"Card","kind.nav":"Nav","kind.table":"Table","zone.password":"Zone · Password","zone.payment":"Zone · Payment","zone.captcha":"Zone · CAPTCHA","zone.default":"Restricted","overlay.platformTitle":"Click to step onto {label}","cmd.stepOnto":"Step onto {label}","brain.idleRest":"Resting on ground","brain.standBy":"Standing by","brain.calmIdle":"Calm idle","brain.stroll":"Strolling ground","brain.backToGround":"Back to ground","brain.beingHeld":"Being held","brain.wokenByTap":"Woken by tap","brain.afterInteract":"After interaction","brain.manualDefault":"Command","brain.runningCmd":"Running {label}","brain.brainReady":"Behavior brain ready","brain.yieldPrivacy":"Privacy: covering eyes","brain.yieldInput":"Yielding to input","brain.yieldAsideCover":"Stepping aside to cover eyes","brain.yieldAside":"Stepping aside","brain.yieldAwayCover":"Stepping away from sensitive field","brain.yieldFormInput":"Yielding to input","brain.yieldPrepPrivacy":"Preparing privacy yield","brain.resumeNormal":"Resuming normal activity","brain.returnToPlat":"Returning to {label}","brain.returnViewportGround":"Returning to ground","brain.yieldModal":"Quiet beneath modal","brain.idleStand":"Ground idle","brain.idleLook":"Looking around","brain.idleSit":"Sitting","brain.idleGroom":"Grooming","brain.idleEat":"Snacking","brain.idleBounce":"Bouncing","brain.idlePounce":"Pouncing","brain.idleRead":"Reading","brain.idleStretch":"Stretching","brain.idleWave":"Waving","brain.climbPlat":"Climbing {label}","brain.explorePlat":"Exploring {label}","brain.hopPlat":"Hopping to {label}","brain.patrolGround":"Patrolling ground","brain.actSit":"Sitting","brain.actRead":"Reading","brain.actGroom":"Grooming","brain.actPeek":"Peeking over","brain.actLook":"Looking out","brain.actWave":"Waving","brain.actBounce":"Bouncing","brain.actDefault":"Resting","brain.stayFormat":"{act} on {label}","brain.climbDown":"Climbing down","brain.stepOffLedge":"Stepping off ledge","brain.dropGround":"Dropping to ground","brain.sleepApproachNight":"Getting sleepy at night","brain.sleepApproachNap":"Taking a short nap","brain.sleepNight":"Fast asleep","brain.sleepNap":"Napping"}});
+pawgeI18n.register("core", {"zh-CN":{"kind.heading":"标题","kind.image":"图片","kind.button":"按钮","kind.code":"代码块","kind.quote":"引用","kind.card":"卡片","kind.nav":"导航","kind.table":"表头","zone.password":"禁区 · 密码","zone.payment":"禁区 · 支付字段","zone.captcha":"禁区 · 验证码区","zone.default":"禁区","overlay.platformTitle":"点击让宠物站到该「{label}」平台","cmd.stepOnto":"站上{label}","brain.idleRest":"地面小憩","brain.standBy":"静候陪伴","brain.calmIdle":"安分静待","brain.stroll":"地面漫步","brain.backToGround":"回到地面","brain.beingHeld":"响应拖拽互动","brain.wokenByTap":"被轻拍唤醒","brain.afterInteract":"互动后小憩","brain.manualDefault":"手动命令","brain.runningCmd":"执行{label}","brain.brainReady":"自主行为大脑就绪","brain.yieldPrivacy":"隐私守护：背转捂眼","brain.yieldInput":"礼貌避让输入","brain.yieldAsideCover":"退至安全可见位置捂眼","brain.yieldAside":"退至可见安全边缘","brain.yieldAwayCover":"退避敏感区域并捂眼","brain.yieldFormInput":"避让表单输入","brain.yieldPrepPrivacy":"准备隐私捂眼避让","brain.resumeNormal":"恢复正常活动","brain.returnToPlat":"返回视口「{label}」","brain.returnViewportGround":"回到视口地面","brain.yieldModal":"弹窗遮罩中静待","brain.idleStand":"地面待机","brain.idleLook":"地面张望","brain.idleSit":"地面静坐","brain.idleGroom":"理毛整理","brain.idleEat":"品尝小点心","brain.idleBounce":"开心蹦跳","brain.idlePounce":"跃起轻扑","brain.idleRead":"坐读随记","brain.idleStretch":"打哈欠伸懒腰","brain.idleWave":"挥手致意","brain.climbPlat":"沿侧边爬上「{label}」","brain.explorePlat":"探访更远处「{label}」","brain.hopPlat":"前往「{label}」","brain.patrolGround":"地面巡游","brain.actSit":"静坐晃脚","brain.actRead":"阅读页面","brain.actGroom":"整理羽毛","brain.actPeek":"趴边探头","brain.actLook":"高处张望","brain.actWave":"挥手问好","brain.actBounce":"欢快轻跳","brain.actDefault":"休憩","brain.stayFormat":"在「{label}」上{act}","brain.climbDown":"沿侧边爬下","brain.stepOffLedge":"走下平台边缘","brain.dropGround":"落回地面","brain.sleepApproachNight":"深夜困倦回地面睡眠","brain.sleepApproachNap":"安静小憩一会儿","brain.sleepNight":"深夜安稳熟睡","brain.sleepNap":"短暂打个盹","brain.casting":"施放{name}"},"en":{"kind.heading":"Heading","kind.image":"Image","kind.button":"Button","kind.code":"Code","kind.quote":"Quote","kind.card":"Card","kind.nav":"Nav","kind.table":"Table","zone.password":"Zone · Password","zone.payment":"Zone · Payment","zone.captcha":"Zone · CAPTCHA","zone.default":"Restricted","overlay.platformTitle":"Click to step onto {label}","cmd.stepOnto":"Step onto {label}","brain.idleRest":"Resting on ground","brain.standBy":"Standing by","brain.calmIdle":"Calm idle","brain.stroll":"Strolling ground","brain.backToGround":"Back to ground","brain.beingHeld":"Being held","brain.wokenByTap":"Woken by tap","brain.afterInteract":"After interaction","brain.manualDefault":"Command","brain.runningCmd":"Running {label}","brain.brainReady":"Behavior brain ready","brain.yieldPrivacy":"Privacy: covering eyes","brain.yieldInput":"Yielding to input","brain.yieldAsideCover":"Stepping aside to cover eyes","brain.yieldAside":"Stepping aside","brain.yieldAwayCover":"Stepping away from sensitive field","brain.yieldFormInput":"Yielding to input","brain.yieldPrepPrivacy":"Preparing privacy yield","brain.resumeNormal":"Resuming normal activity","brain.returnToPlat":"Returning to {label}","brain.returnViewportGround":"Returning to ground","brain.yieldModal":"Quiet beneath modal","brain.idleStand":"Ground idle","brain.idleLook":"Looking around","brain.idleSit":"Sitting","brain.idleGroom":"Grooming","brain.idleEat":"Snacking","brain.idleBounce":"Bouncing","brain.idlePounce":"Pouncing","brain.idleRead":"Reading","brain.idleStretch":"Stretching","brain.idleWave":"Waving","brain.climbPlat":"Climbing {label}","brain.explorePlat":"Exploring {label}","brain.hopPlat":"Hopping to {label}","brain.patrolGround":"Patrolling ground","brain.actSit":"Sitting","brain.actRead":"Reading","brain.actGroom":"Grooming","brain.actPeek":"Peeking over","brain.actLook":"Looking out","brain.actWave":"Waving","brain.actBounce":"Bouncing","brain.actDefault":"Resting","brain.stayFormat":"{act} on {label}","brain.climbDown":"Climbing down","brain.stepOffLedge":"Stepping off ledge","brain.dropGround":"Dropping to ground","brain.sleepApproachNight":"Getting sleepy at night","brain.sleepApproachNap":"Taking a short nap","brain.sleepNight":"Fast asleep","brain.sleepNap":"Napping","brain.casting":"Casting {name}"}});
     return pawgeI18n;
   })();
+
+// ===== packages/core/src/materials.js =====
+/**
+ * Pawge Materials — 目标材质推断（引擎层，作者不可见、不可改）
+ * 语义先验 + 计算样式信号 + 内容信号合成分布；water/ice/plant 先验诚实地弱，
+ * 只靠内容/色相信号低置信度命中，不硬编码凑满 14 种。
+ * bias 为乘数分布修正（{ material: multiplier }，1 为中性），来自宠物包 materialBias。
+ */
+
+// 属性向量顺序：flammable, conductive, fragile, buoyant, magnetic, edible, living
+const MAT_PROP_KEYS = ['flammable', 'conductive', 'fragile', 'buoyant', 'magnetic', 'edible', 'living'];
+const MAT_TABLE = {
+  paper:   [0.90, 0.00, 0.35, 0.55, 0.00, 0.15, 0.05],
+  wood:    [0.75, 0.00, 0.30, 0.70, 0.00, 0.05, 0.25],
+  stone:   [0.02, 0.05, 0.15, 0.02, 0.10, 0.00, 0.00],
+  metal:   [0.05, 0.95, 0.05, 0.02, 0.90, 0.00, 0.00],
+  glass:   [0.02, 0.10, 0.95, 0.05, 0.00, 0.00, 0.00],
+  water:   [0.00, 0.55, 0.10, 1.00, 0.00, 0.20, 0.30],
+  ice:     [0.05, 0.25, 0.80, 0.85, 0.00, 0.10, 0.05],
+  plant:   [0.65, 0.15, 0.45, 0.60, 0.00, 0.55, 0.95],
+  cloth:   [0.80, 0.00, 0.25, 0.50, 0.00, 0.05, 0.05],
+  plastic: [0.55, 0.05, 0.40, 0.65, 0.00, 0.00, 0.00],
+  rubber:  [0.45, 0.02, 0.10, 0.60, 0.00, 0.00, 0.00],
+  data:    [0.10, 0.70, 0.30, 0.30, 0.20, 0.00, 0.10],
+  light:   [0.05, 0.30, 0.20, 0.90, 0.00, 0.00, 0.15],
+  shadow:  [0.10, 0.10, 0.20, 0.40, 0.05, 0.00, 0.10],
+};
+const MAT_PRIOR = {
+  paper: 0.22, cloth: 0.08, plastic: 0.08, data: 0.06, glass: 0.05, metal: 0.04,
+  wood: 0.04, stone: 0.03, rubber: 0.03, light: 0.02, shadow: 0.02,
+  water: 0.01, ice: 0.01, plant: 0.01,
+};
+const matExtraSignals = [];
+
+/** 引擎内部扩展：注册新材质（不向宠物作者开放） */
+function registerMaterial(def) {
+  if (!def || !def.name || !Array.isArray(def.props)) return false;
+  MAT_TABLE[def.name] = MAT_PROP_KEYS.map((k, i) => {
+    const v = Array.isArray(def.props) ? def.props[i] : def.props[k];
+    return Math.max(0, Math.min(1, Number(v) || 0));
+  });
+  MAT_PRIOR[def.name] = Math.max(0, Number(def.prior) || 0.01);
+  return true;
+}
+
+/** 引擎内部扩展：注册新信号 fn(el, add, ctx)，add(material, weight) */
+function registerSignal(fn) {
+  if (typeof fn === 'function') matExtraSignals.push(fn);
+  return matExtraSignals.length;
+}
+
+function matProps(material) {
+  const row = MAT_TABLE[material] || MAT_TABLE.paper;
+  const out = {};
+  MAT_PROP_KEYS.forEach((k, i) => { out[k] = row[i]; });
+  return out;
+}
+
+function matParseRgb(str) {
+  if (!str) return null;
+  const m = String(str).match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)/i);
+  if (!m) return null;
+  const a = m[4] !== undefined ? parseFloat(m[4]) : 1;
+  if (a < 0.3) return null;
+  return { r: +m[1], g: +m[2], b: +m[3], a };
+}
+
+function matHueSat({ r, g, b }) {
+  const mx = Math.max(r, g, b) / 255;
+  const mn = Math.min(r, g, b) / 255;
+  const d = mx - mn;
+  let h = 0;
+  if (d > 0.001) {
+    if (mx === r / 255) h = ((g - b) / 255 / d) % 6;
+    else if (mx === g / 255) h = (b - r) / 255 / d + 2;
+    else h = (r - g) / 255 / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return { h, s: mx === 0 ? 0 : d / mx, v: mx, lum: 0.2126 * r / 255 + 0.7152 * g / 255 + 0.0722 * b / 255 };
+}
+
+const MAT_KEYWORDS = [
+  ['water', /(water|ocean|sea|lake|river|rain|wave|水|海|湖|河|雨|浪)/i, 0.22],
+  ['ice', /(ice|snow|frost|winter|冰|雪|霜|冬)/i, 0.22],
+  ['plant', /(leaf|leaves|plant|flower|tree|forest|garden|叶|花|树|草|森|园)/i, 0.22],
+  ['wood', /(wood|timber|木|竹)/i, 0.18],
+  ['stone', /(stone|rock|marble|石|岩)/i, 0.16],
+  ['metal', /(metal|steel|iron|chrome|金属|钢|铁)/i, 0.16],
+  ['glass', /(glass|crystal|玻璃|水晶)/i, 0.16],
+  ['paper', /(paper|book|note|letter|纸|书|信|页)/i, 0.16],
+];
+
+/**
+ * 推断目标材质。opts: { bias?, kind? }（kind 为感知平台类型，可选提示）
+ * 返回 { material, confidence, props }，confidence 诚实反映分布集中度。
+ */
+function inferMaterial(el, opts = {}) {
+  const scores = { ...MAT_PRIOR };
+  const add = (m, w) => { if (m in MAT_TABLE) scores[m] = (scores[m] || 0) + w; };
+  if (!el || el.nodeType !== 1 || typeof window === 'undefined') {
+    return { material: 'paper', confidence: 0.2, props: matProps('paper') };
+  }
+  const tag = el.tagName;
+  const cls = String(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className || '');
+  const role = el.getAttribute('role') || '';
+  const kind = opts.kind || '';
+
+  // —— 语义先验 ——
+  if (tag === 'PRE' || tag === 'CODE' || tag === 'KBD' || tag === 'SAMP' || kind === 'code') add('data', 1.15);
+  if (tag === 'TABLE' || tag === 'THEAD' || kind === 'table') { add('data', 0.75); add('metal', 0.12); }
+  if (tag === 'BLOCKQUOTE' || kind === 'quote') { add('paper', 0.55); add('cloth', 0.1); }
+  if (/^H[1-6]$/.test(tag) || kind === 'heading') { add('paper', 0.38); add('stone', 0.08); }
+  if (tag === 'IMG' || tag === 'FIGURE' || tag === 'VIDEO' || tag === 'CANVAS' || kind === 'image') {
+    add('glass', 0.42); add('light', 0.18);
+  }
+  if (tag === 'BUTTON' || role === 'button' || kind === 'button') {
+    add('plastic', 0.38); add('metal', 0.14); add('rubber', 0.1);
+  }
+  if (tag === 'A' || kind === 'nav') { add('data', 0.22); add('plastic', 0.12); }
+  if (kind === 'card') { add('paper', 0.3); add('plastic', 0.14); add('glass', 0.08); }
+  if (tag === 'HR') { add('metal', 0.2); add('wood', 0.15); }
+  if (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tag)) { add('glass', 0.25); add('paper', 0.2); }
+  if (/(btn|button|pill|chip|badge)/i.test(cls)) add('plastic', 0.18);
+  if (/(card|panel|paper|note|article|post)/i.test(cls)) add('paper', 0.22);
+  if (/(glass|frost|blur)/i.test(cls)) add('glass', 0.3);
+  if (/(dark|night|shadow)/i.test(cls)) add('shadow', 0.18);
+
+  // —— 计算样式信号 ——
+  let st = null;
+  try { st = window.getComputedStyle(el); } catch (_) {}
+  if (st) {
+    const bg = matParseRgb(st.backgroundColor);
+    if (bg) {
+      const { h, s, lum } = matHueSat(bg);
+      if (lum > 0.86 && s < 0.25) { add('paper', 0.34); add('light', 0.14); }
+      else if (lum < 0.16) { add('shadow', 0.42); add('stone', 0.1); }
+      else if (lum < 0.32) add('shadow', 0.2);
+      if (s > 0.32) {
+        if (h >= 185 && h <= 255) add('water', 0.16);       // 蓝色相：弱信号
+        else if (h >= 70 && h <= 165) add('plant', 0.16);   // 绿色相：弱信号
+        else if (h >= 15 && h <= 45 && lum < 0.55) add('wood', 0.18);
+        else if (h >= 255 && h <= 320) add('data', 0.1);
+      }
+      if (s < 0.08 && lum >= 0.32 && lum <= 0.72) { add('stone', 0.2); add('metal', 0.14); }
+    }
+    const bgImg = st.backgroundImage || '';
+    if (bgImg.includes('gradient')) { add('light', 0.22); add('glass', 0.12); }
+    if (bgImg.includes('url(')) {
+      add('glass', 0.14); add('light', 0.08);
+      for (const [m, re, w] of MAT_KEYWORDS) if (re.test(bgImg)) add(m, w);
+    }
+    const radius = parseFloat(st.borderTopLeftRadius) || 0;
+    const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { width: 0, height: 0 };
+    if (radius >= 18 || (rect.height > 0 && radius >= rect.height * 0.45)) { add('rubber', 0.2); add('plastic', 0.16); add('cloth', 0.06); }
+    else if (radius === 0) { add('stone', 0.08); add('paper', 0.06); }
+    const shadow = st.boxShadow || '';
+    if (shadow && shadow !== 'none') {
+      add('shadow', 0.16);
+      if (/inset/.test(shadow)) add('glass', 0.18);
+      const glow = matParseRgb(shadow);
+      if (glow && matHueSat(glow).s > 0.4) add('light', 0.18);
+    }
+    if (st.textShadow && st.textShadow !== 'none') add('light', 0.14);
+    const bw = parseFloat(st.borderTopWidth) || 0;
+    if (bw >= 1 && st.borderTopStyle === 'solid') { add('metal', 0.08); add('stone', 0.06); }
+    if (st.borderTopStyle === 'dashed' || st.borderTopStyle === 'dotted') { add('cloth', 0.16); add('paper', 0.1); }
+    if (parseFloat(st.opacity) < 0.92) add('glass', 0.3);
+    if (st.backdropFilter && st.backdropFilter !== 'none') add('glass', 0.45);
+    const font = (st.fontFamily || '').toLowerCase();
+    if (/(mono|consolas|courier|menlo)/.test(font)) add('data', 0.85);
+    else if (/(serif|georgia|times|song|ming)/.test(font) && !/sans/.test(font)) add('paper', 0.3);
+  }
+
+  // —— 内容信号 ——
+  const text = (el.textContent || '').slice(0, 600);
+  if (text.length > 220) add('paper', 0.3);
+  else if (text.length > 60) add('paper', 0.14);
+  const digits = (text.match(/\d/g) || []).length;
+  if (text.length > 8 && digits / text.length > 0.22) { add('data', 0.3); add('metal', 0.06); }
+  if (/[{}();=<>]{4,}/.test(text)) add('data', 0.35);
+  const label = `${el.getAttribute('alt') || ''} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`;
+  for (const [m, re, w] of MAT_KEYWORDS) {
+    if (re.test(label)) add(m, w + 0.08);
+    else if (text.length < 240 && re.test(text)) add(m, w * 0.7);
+  }
+  if (el.querySelectorAll) {
+    const links = el.querySelectorAll('a').length;
+    if (links >= 4) add('data', Math.min(0.4, links * 0.05));
+    const imgs = el.querySelectorAll('img, video, canvas').length;
+    if (imgs >= 1 && tag !== 'IMG') { add('glass', 0.12); add('light', 0.06); }
+    if (el.querySelector('pre, code, table')) add('data', 0.3);
+  }
+
+  for (const fn of matExtraSignals) {
+    try { fn(el, add, { kind, style: st }); } catch (_) {}
+  }
+
+  // —— 宠物包偏见（乘数修正）——
+  const bias = opts.bias;
+  if (bias && typeof bias === 'object') {
+    for (const [m, v] of Object.entries(bias)) {
+      if (m in scores && Number.isFinite(Number(v))) {
+        scores[m] *= Math.max(0.05, Math.min(4, Number(v)));
+      }
+    }
+  }
+
+  let best = 'paper';
+  let bestScore = -1;
+  let total = 0;
+  for (const [m, s] of Object.entries(scores)) {
+    total += s;
+    if (s > bestScore) { bestScore = s; best = m; }
+  }
+  const share = total > 0 ? bestScore / total : 0.2;
+  const confidence = Math.max(0.16, Math.min(0.9, 0.18 + share * 0.85));
+  return { material: best, confidence: Number(confidence.toFixed(3)), props: matProps(best) };
+}
 
 // ===== packages/core/src/perception.js =====
 /**
@@ -262,6 +481,7 @@ pawgeI18n.register("core", {"zh-CN":{"kind.heading":"标题","kind.image":"图�
  * - restrictedZones: 敏感输入禁区（password / payment / captcha，永不落脚）
  * - inputExclusions: 所有非敏感普通输入控件外包框（永不落脚且阻止外层容器成为平台）
  */
+
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'LINK', 'META', 'BR', 'HR', 'OPTION']);
 const INPUT_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
@@ -435,6 +655,8 @@ class PagePerception {
     this.minPlatformWidth = options.minPlatformWidth ?? 44;
     this.minHeadroomY = options.minHeadroomY ?? 36;
     this.maxPlatforms = options.maxPlatforms ?? 24;
+    this.materialBias = options.materialBias || null;
+    this._guessCache = new WeakMap();
 
     this.platforms = [];
     this.restrictedZones = [];
@@ -940,6 +1162,7 @@ class PagePerception {
         tightDeltaY: c.docBox.tightDeltaY || 0,
         isFixed: Boolean(c.isFixed),
         isDark: c.isDark,
+        materialGuess: this._materialGuessFor(c.el, c.kind),
       };
       newWeak.set(c.el, plat);
       return plat;
@@ -952,6 +1175,20 @@ class PagePerception {
     this.inputExclusions = inputExclusions;
     this._emit();
     return this;
+  }
+
+  _materialGuessFor(el, kind) {
+    const now = performance.now();
+    const cached = this._guessCache.get(el);
+    if (cached && now - cached.at < 20000) return cached.guess;
+    let guess;
+    try {
+      guess = inferMaterial(el, { kind, bias: this.materialBias });
+    } catch (_) {
+      guess = { material: 'paper', confidence: 0.2, props: {} };
+    }
+    this._guessCache.set(el, { guess, at: now });
+    return guess;
   }
 
   /**
@@ -1243,6 +1480,8 @@ class PagePerception {
         for (const m of mutations) {
           const target = m.target && m.target.nodeType === 1 ? m.target : null;
           if (target && target.closest('[data-pawge-ignore]')) continue;
+          // 技能本体效果逐帧写 transform/filter：忽略被标记目标的 style 自扰
+          if (m.type === 'attributes' && m.attributeName === 'style' && target && target.dataset && target.dataset.pawgeFx) continue;
           this.scheduleScan();
           break;
         }
@@ -1283,11 +1522,2757 @@ function scanPage(options = {}) {
   return new PagePerception(options).scan();
 }
 
+// ===== packages/core/src/reactions.js =====
+/**
+ * Pawge Reactions — 属性×材质反应表（引擎层物理，作者不可改）
+ * 专属规则优先，其次属性向量条件规则，最后按系兜底：10×14 永不返回空 effects。
+ * 强度语义：产出 EffectDef.power = 规则 power × ctx.power（技能总强度，链式已含 0.7^depth）
+ *           × ctx.confidence（材质置信度）。作者编排效果不经此表、不乘 confidence。
+ */
+
+const FX_LAYER = {
+  shake: 'body', grow: 'body', attract: 'body', glow: 'body', freeze: 'body', pixelate: 'body',
+  burst: 'overlay', ripple: 'overlay', bloom: 'overlay', burn: 'overlay', shock: 'overlay',
+  'shadow-stretch': 'overlay', sparkle: 'overlay',
+};
+const FX_KINDS = Object.keys(FX_LAYER);
+
+// 元素物质身份（呈现层）：每系是一种有形物质，色为低饱和墨色，与珊瑚/炭灰/纸白同调
+// fire=纸边余烬 water=墨滴 electric=静电裂纹 ice=霜晶 wind=纸屑
+// shadow=折纸飞镖 light=墨迹晕开 gravity=回形针 sound=纸环 data=字形碎片
+const ELEMENT_STYLE = {
+  fire:     { color: '#C46A50', shape: 'ember-scrap' },
+  water:    { color: '#6E8B99', shape: 'ink-drop' },
+  electric: { color: '#7A5E28', shape: 'static-scrap' },
+  ice:      { color: '#8FA9AE', shape: 'frost' },
+  wind:     { color: '#93A98B', shape: 'paper-scrap' },
+  shadow:   { color: '#5C565E', shape: 'dart' },
+  light:    { color: '#B08D57', shape: 'ink-bloom' },
+  gravity:  { color: '#857791', shape: 'clip' },
+  sound:    { color: '#B98D7C', shape: 'paper-ring' },
+  data:     { color: '#6E8A7A', shape: 'glyph' },
+};
+const SKILL_ELEMENTS = Object.keys(ELEMENT_STYLE);
+
+function fxDef(kind, power, durationMs, delayMs = 0) {
+  return { kind, power, durationMs, delayMs, layer: FX_LAYER[kind] || 'overlay' };
+}
+
+// 规则表：[element, material|'*'|prop条件, effects规格, chain?]
+// prop 条件写成 'prop:flammable>=0.6'；chain: [element, prop条件?]（邻居须满足才扩散）
+const REACTION_RULES = [
+  // 火
+  ['fire', 'prop:flammable>=0.6', [['burn', 0.9, 1100], ['glow', 0.55, 900]], ['fire', 'flammable>=0.6']],
+  ['fire', 'water', [['ripple', 0.8, 900], ['burst', 0.5, 700]]],
+  ['fire', 'ice', [['ripple', 0.85, 950], ['glow', 0.4, 800]], ['water', 'buoyant>=0.7']],
+  ['fire', 'metal', [['glow', 0.8, 1000], ['shake', 0.25, 500]]],
+  ['fire', 'glass', [['glow', 0.6, 900], ['sparkle', 0.5, 800]]],
+  ['fire', 'data', [['pixelate', 0.6, 800], ['burn', 0.35, 700]]],
+  ['fire', 'shadow', [['burn', 0.55, 900], ['shadow-stretch', 0.5, 900]]],
+  // 水
+  ['water', 'prop:living>=0.5', [['bloom', 0.9, 1200], ['grow', 0.5, 1000]], ['water', 'living>=0.5']],
+  ['water', 'paper', [['ripple', 0.7, 900], ['grow', 0.35, 900]]],
+  ['water', 'prop:conductive>=0.5', [['shock', 0.55, 700], ['ripple', 0.6, 850]], ['electric', 'conductive>=0.5']],
+  ['water', 'ice', [['ripple', 0.65, 900], ['sparkle', 0.35, 700]]],
+  ['water', 'fire', [['ripple', 0.8, 900]]],
+  // 电
+  ['electric', 'prop:conductive>=0.5', [['shock', 0.9, 800], ['glow', 0.5, 700]], ['electric', 'conductive>=0.5']],
+  ['electric', 'glass', [['sparkle', 0.7, 800], ['shake', 0.3, 450]]],
+  ['electric', 'paper', [['sparkle', 0.6, 750], ['burn', 0.3, 600]]],
+  ['electric', 'plant', [['shock', 0.45, 650], ['shake', 0.35, 500]]],
+  // 冰
+  ['ice', 'water', [['freeze', 0.9, 1300], ['ripple', 0.5, 900]], ['ice', 'buoyant>=0.7']],
+  ['ice', 'prop:living>=0.5', [['freeze', 0.7, 1200], ['sparkle', 0.4, 800]]],
+  ['ice', 'glass', [['freeze', 0.65, 1100], ['sparkle', 0.55, 850]]],
+  ['ice', 'metal', [['freeze', 0.6, 1100], ['shake', 0.2, 400]]],
+  // 风
+  ['wind', 'prop:buoyant>=0.5', [['shake', 0.55, 800], ['burst', 0.6, 850]], ['wind', 'buoyant>=0.62']],
+  ['wind', 'water', [['ripple', 0.85, 1000], ['burst', 0.35, 700]], ['wind', 'buoyant>=0.6']],
+  ['wind', 'shadow', [['shadow-stretch', 0.8, 1000], ['burst', 0.3, 650]]],
+  ['wind', 'stone', [['burst', 0.4, 700], ['shake', 0.15, 400]]],
+  // 影
+  ['shadow', 'light', [['shadow-stretch', 0.9, 1100], ['freeze', 0.45, 1000]], ['shadow', 'material:shadow']],
+  ['shadow', 'paper', [['shadow-stretch', 0.75, 1050], ['pixelate', 0.3, 700]]],
+  ['shadow', 'glass', [['shadow-stretch', 0.7, 1000], ['sparkle', 0.3, 700]]],
+  ['shadow', 'data', [['pixelate', 0.65, 850], ['shadow-stretch', 0.5, 900]]],
+  // 光
+  ['light', 'glass', [['sparkle', 0.9, 1000], ['glow', 0.6, 900]], ['light', 'material:glass']],
+  ['light', 'prop:living>=0.5', [['bloom', 0.85, 1200], ['grow', 0.45, 1000]], ['light', 'living>=0.5']],
+  ['light', 'shadow', [['burst', 0.7, 850], ['glow', 0.65, 900]], ['light', 'material:shadow']],
+  ['light', 'data', [['sparkle', 0.65, 850], ['pixelate', 0.4, 750]]],
+  ['light', 'ice', [['sparkle', 0.8, 950], ['glow', 0.45, 850]]],
+  // 重力
+  ['gravity', 'prop:magnetic>=0.5', [['attract', 0.9, 950], ['shake', 0.3, 550]], ['gravity', 'magnetic>=0.5']],
+  ['gravity', 'stone', [['shake', 0.5, 650], ['attract', 0.4, 800]]],
+  ['gravity', 'prop:buoyant>=0.5', [['attract', 0.65, 900], ['shake', 0.3, 550]]],
+  ['gravity', 'water', [['ripple', 0.75, 950], ['attract', 0.35, 800]]],
+  // 声
+  ['sound', 'prop:fragile>=0.7', [['shake', 0.6, 700], ['sparkle', 0.5, 750]], ['sound', 'fragile>=0.7']],
+  ['sound', 'metal', [['ripple', 0.65, 950], ['shake', 0.35, 600]], ['sound', 'conductive>=0.5']],
+  ['sound', 'water', [['ripple', 0.9, 1100]], ['sound', 'buoyant>=0.7']],
+  ['sound', 'stone', [['shake', 0.3, 550], ['burst', 0.3, 600]]],
+  // 数据
+  ['data', 'data', [['pixelate', 0.9, 1000], ['sparkle', 0.5, 800]], ['data', 'material:data']],
+  ['data', 'paper', [['pixelate', 0.65, 900], ['glow', 0.35, 750]]],
+  ['data', 'metal', [['pixelate', 0.6, 850], ['shock', 0.35, 600]]],
+  ['data', 'glass', [['pixelate', 0.6, 850], ['sparkle', 0.5, 800]]],
+  ['data', 'shadow', [['pixelate', 0.7, 900], ['shadow-stretch', 0.4, 850]]],
+];
+
+// 按系兜底：[overlayKind, 相关属性]，强度随属性向量缩放，再叠一层轻本体反馈
+const ELEMENT_FALLBACK = {
+  fire: ['burn', 'flammable'], water: ['ripple', 'buoyant'], electric: ['shock', 'conductive'],
+  ice: ['sparkle', 'fragile'], wind: ['burst', 'buoyant'], shadow: ['shadow-stretch', null],
+  light: ['sparkle', null], gravity: ['ripple', 'magnetic'], sound: ['ripple', 'fragile'],
+  data: ['pixelate', 'conductive'],
+};
+
+function fxPropTest(cond, guess) {
+  if (!cond) return true;
+  if (cond.startsWith('material:')) return guess.material === cond.slice(9);
+  const m = cond.match(/^(\w+)>=([\d.]+)$/);
+  if (!m) return true;
+  return (guess.props[m[1]] || 0) >= parseFloat(m[2]);
+}
+
+/**
+ * 查反应表。ctx: { power, confidence, target, depth }
+ * 返回 { effects: EffectDef[], chain: { element, onNeighbor } | null }，effects 永不为空。
+ */
+function resolveReaction(element, guess, ctx = {}) {
+  const el = SKILL_ELEMENTS.includes(element) ? element : 'wind';
+  const g = guess && guess.material ? guess : { material: 'paper', confidence: 0.3, props: matProps('paper') };
+  if (!g.props) g.props = matProps(g.material);
+  const scale = Math.max(0, Math.min(1.5, Number(ctx.power ?? 0.6)))
+    * Math.max(0.05, Math.min(1, Number(ctx.confidence ?? g.confidence ?? 0.5)));
+
+  for (const [rEl, rMat, specs, chainSpec] of REACTION_RULES) {
+    if (rEl !== el) continue;
+    const hit = rMat.startsWith('prop:')
+      ? fxPropTest(rMat.slice(5), g)
+      : rMat === '*' || rMat === g.material;
+    if (!hit) continue;
+    const effects = specs.map(([kind, p, dur], i) => fxDef(kind, p * scale, dur, i * 90));
+    let chain = null;
+    if (chainSpec && (ctx.depth || 0) < 3) {
+      const cond = chainSpec[1] || null;
+      chain = {
+        element: chainSpec[0],
+        onNeighbor: cond ? (ng) => fxPropTest(cond, ng && ng.props ? ng : { material: ng?.material, props: matProps(ng?.material) }) : null,
+      };
+    }
+    return { effects, chain };
+  }
+
+  const [kind, prop] = ELEMENT_FALLBACK[el];
+  const affinity = prop ? 0.45 + 0.55 * (g.props[prop] || 0) : 0.75;
+  const effects = [fxDef(kind, 0.7 * affinity * scale, 900)];
+  if (el === 'ice') effects.unshift(fxDef('freeze', 0.55 * scale, 1100));
+  else if (el === 'gravity') effects.unshift(fxDef('attract', 0.5 * scale, 850));
+  else effects.push(fxDef('shake', 0.22 * scale, 500, 60));
+  return { effects, chain: null };
+}
+
+// ===== packages/core/src/effects.js =====
+/**
+ * Pawge Effects — 13 种效果原语执行层（引擎层）
+ * 本体层只写 transform/filter：snapshot inline 原值、与原值复合、播完逐字恢复；
+ * 外部改写时以外部最新值为准，只撤回我们写入的后缀。overlay 层为自有透明画布，
+ * pointer-events:none、打印隐藏、粒子上限 300、rAF 驱动、页面隐藏暂停。
+ * 呈现走材料语言（与书签纸精灵同一世界）：纸屑折痕、墨迹晕染、丝带、回形针、
+ * 折纸飞镖、字形碎片、纸边余烬、霜晶、静电裂纹、纸环——有形物质而非发光粒子。
+ * 炭笔描边 + 暖白纸面 + 珊瑚/炭灰调色板，元素只作低饱和墨色点缀；无霓虹、无光晕、
+ * 无通用星芒。粒子更少更大，带翻滚、柔和投影、重量与落地淡出；平滑渐变（闪烁 ≤3 次/秒）。
+ */
+
+const FX_MAX_PARTICLES = 300;
+let fxCanvas = null;
+let fxCtx = null;
+let fxRaf = 0;
+let fxLastTs = 0;
+const fxAnims = new Set();       // overlay 效果 + 投射
+const fxBodyStates = new WeakMap(); // el -> 本体效果状态
+const fxBodyEls = new Set();      // 正在播本体效果的元素（供大脑避让跳跃目标）
+
+function fxClamp01(v) { return Math.max(0, Math.min(1, v)); }
+function fxEase(t) { return t * t * (3 - 2 * t); } // smoothstep
+function fxEnvelope(p) { return Math.sin(Math.PI * fxClamp01(p)); }
+function fxSeeded(seed, i) {
+  const x = Math.sin(seed * 127.1 + i * 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function fxEnsureCanvas() {
+  if (fxCanvas && fxCanvas.isConnected) return fxCanvas;
+  if (typeof document === 'undefined') return null;
+  if (!document.getElementById('pawge-fx-styles')) {
+    const style = document.createElement('style');
+    style.id = 'pawge-fx-styles';
+    style.textContent = '@media print { .pawge-fx-canvas { display: none !important; } }';
+    (document.head || document.documentElement).appendChild(style);
+  }
+  fxCanvas = document.createElement('canvas');
+  fxCanvas.className = 'pawge-fx-canvas';
+  fxCanvas.setAttribute('data-pawge-ignore', 'true');
+  fxCanvas.setAttribute('aria-hidden', 'true');
+  fxCanvas.style.cssText = 'position:fixed;inset:0;z-index:998;pointer-events:none;';
+  (document.body || document.documentElement).appendChild(fxCanvas);
+  fxCtx = fxCanvas.getContext('2d');
+  fxResizeCanvas();
+  window.addEventListener('resize', fxResizeCanvas, { passive: true });
+  document.addEventListener('visibilitychange', fxOnVisibility);
+  return fxCanvas;
+}
+function fxResizeCanvas() {
+  if (!fxCanvas) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  fxCanvas.width = Math.round((window.innerWidth || 0) * dpr);
+  fxCanvas.height = Math.round((window.innerHeight || 0) * dpr);
+  fxCanvas.style.width = `${window.innerWidth || 0}px`;
+  fxCanvas.style.height = `${window.innerHeight || 0}px`;
+  if (fxCtx) fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function fxOnVisibility() {
+  if (document.hidden) {
+    if (fxRaf) cancelAnimationFrame(fxRaf);
+    fxRaf = 0;
+  } else if (fxAnims.size || fxBodyEls.size) {
+    fxStartLoop();
+  }
+}
+function fxMaybeTeardown() {
+  if (fxAnims.size || fxBodyEls.size) return;
+  if (fxRaf) cancelAnimationFrame(fxRaf);
+  fxRaf = 0;
+  if (fxCanvas) {
+    fxCanvas.remove();
+    fxCanvas = null;
+    fxCtx = null;
+    window.removeEventListener('resize', fxResizeCanvas);
+    document.removeEventListener('visibilitychange', fxOnVisibility);
+  }
+}
+function fxStartLoop() {
+  if (fxRaf || typeof document === 'undefined' || document.hidden) return;
+  fxLastTs = performance.now();
+  const tick = (now) => {
+    fxRaf = 0;
+    const dt = Math.min(64, now - fxLastTs);
+    fxLastTs = now;
+    fxStep(now, dt);
+    if (fxAnims.size || fxBodyEls.size) {
+      fxRaf = requestAnimationFrame(tick);
+    } else {
+      fxMaybeTeardown();
+    }
+  };
+  fxRaf = requestAnimationFrame(tick);
+}
+function fxParticleCount() {
+  let n = 0;
+  for (const a of fxAnims) n += a.particleCount || 0;
+  return n;
+}
+
+/* ---------------- 本体层 ---------------- */
+
+function fxIsInteracting(el) {
+  if (!el || !el.isConnected) return false;
+  const ae = document.activeElement;
+  if (ae && ae !== document.body && (ae === el || el.contains(ae))) return true;
+  try { return el.matches(':hover') || el.matches(':active'); } catch (_) { return false; }
+}
+function fxHasFixedDescendant(el) {
+  if (window.getComputedStyle(el).position === 'fixed') return true;
+  const nodes = el.querySelectorAll ? el.querySelectorAll('*') : [];
+  const cap = Math.min(nodes.length, 160);
+  for (let i = 0; i < cap; i += 1) {
+    if (window.getComputedStyle(nodes[i]).position === 'fixed') return true;
+  }
+  return false;
+}
+function fxBodyDegraded(el, effect, opts) {
+  if (opts.skillEffects !== 'real') return true;
+  if (opts.bodyExemptEls && opts.bodyExemptEls.has(el)) return true;
+  if (fxIsInteracting(el)) return true;
+  if (el.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-pawge-zone]')) return true;
+  if (el.closest && el.closest('[data-pawge-zone]')) return true;
+  if (el.querySelector && el.querySelector('input, textarea, select, [data-pawge-zone]')) return true;
+  if (fxHasFixedDescendant(el)) return true;
+  const isFilter = effect.kind === 'glow' || effect.kind === 'freeze' || effect.kind === 'pixelate';
+  if (isFilter) {
+    const r = el.getBoundingClientRect();
+    if (r.width * r.height > 480000 || r.width > (window.innerWidth || 1280) * 0.92) return true;
+  }
+  return false;
+}
+
+let fxNormEl = null;
+function fxNormalizeStyleValue(prop, value) {
+  if (!value) return '';
+  try {
+    if (!fxNormEl) fxNormEl = document.createElement('div');
+    fxNormEl.style[prop] = '';
+    fxNormEl.style[prop] = value;
+    return fxNormEl.style[prop] || value;
+  } catch (_) {
+    return value;
+  }
+}
+
+function fxRestoreBody(el, state) {
+  if (el.isConnected) {
+    const strip = (prop, orig, written) => {
+      const cur = el.style[prop] || '';
+      // 浏览器规范化写入值（尾随零等），比较前先同样规范化
+      if (fxNormalizeStyleValue(prop, cur) === fxNormalizeStyleValue(prop, written)) el.style[prop] = orig;
+      else if (written && cur.endsWith(written.slice(orig ? orig.length : 0)) && orig !== cur) {
+        // 外部已改写：只撤回我们追加的后缀，保留外部最新值
+        const suffix = written.slice(orig ? orig.length : 0);
+        if (suffix && cur.endsWith(suffix)) el.style[prop] = cur.slice(0, cur.length - suffix.length).trim();
+      }
+    };
+    strip('transform', state.origTransform, state.writtenTransform);
+    strip('filter', state.origFilter, state.writtenFilter);
+    if (el.style.length === 0) el.removeAttribute('style');
+    if (el.dataset) delete el.dataset.pawgeFx;
+  }
+  fxBodyStates.delete(el);
+  fxBodyEls.delete(el);
+}
+
+function fxStepBody(el, state, now) {
+  if (!el.isConnected) { fxRestoreBody(el, state); return; }
+  // 外部动画采样：前两帧比对 computed transform，变化中则整组降级（只撤本体）
+  if (state.sampleUntil && now < state.sampleUntil) return;
+  if (state.sampleUntil) {
+    const cur = window.getComputedStyle(el).transform;
+    const animated = (el.getAnimations ? el.getAnimations().some((a) => a.playState === 'running') : false)
+      || (state.sampleTransform !== null && cur !== state.sampleTransform);
+    state.sampleUntil = 0;
+    if (animated) { fxRestoreBody(el, state); return; }
+  }
+  if (!state.fading && fxIsInteracting(el)) state.fading = now;
+  const fadeK = state.fading ? fxClamp01(1 - (now - state.fading) / 160) : 1;
+  if (fadeK <= 0) { fxRestoreBody(el, state); return; }
+
+  let tx = 0; let ty = 0; let rot = 0; let scale = 1; let skew = 0;
+  let bright = 1; let sat = 1; let hue = 0; let contrast = 1; let sepia = 0; let misreg = 0;
+  let alive = false;
+  for (const fx of state.effects) {
+    const p = (now - fx.start) / fx.durationMs;
+    if (p < 0) { alive = true; continue; }
+    if (p >= 1) continue;
+    alive = true;
+    const env = fxEnvelope(p) * fadeK;
+    const pw = Math.min(1.2, fx.power || 0.5);
+    const t = (now - fx.start) / 1000;
+    if (fx.kind === 'shake') {
+      // 被风吹的纸：低频摇摆 + 一角掀起（skew），不是高频嗡嗡抖
+      const sway = Math.sin(t * Math.PI * 2 * 2.8);
+      tx += sway * 5.6 * pw * env;
+      ty += -Math.abs(Math.sin(t * Math.PI * 2 * 1.4)) * 1.8 * pw * env;
+      rot += sway * 1.5 * pw * env;
+      skew += Math.sin(t * Math.PI * 2 * 2.8 + 0.9) * 2.0 * pw * env;
+    } else if (fx.kind === 'grow') {
+      // 纸面受潮鼓起 / 翘角：微放大 + 倾斜 + 剪切
+      scale *= 1 + 0.05 * Math.min(1, pw * 1.7) * env;
+      rot += -0.8 * pw * env;
+      skew += -1.3 * pw * env;
+      ty += -2 * pw * env;
+    } else if (fx.kind === 'attract' && fx.fromPt) {
+      // 被线牵住拉向宠物：位移 + 朝拉力方向倾斜绷紧
+      const r = el.getBoundingClientRect();
+      const dx = fx.fromPt.x - (r.left + r.width / 2);
+      const dy = fx.fromPt.y - (r.top + r.height / 2);
+      const d = Math.hypot(dx, dy) || 1;
+      const pull = Math.min(16, d * 0.11) * pw * env;
+      tx += (dx / d) * pull;
+      ty += (dy / d) * pull * 0.6;
+      rot += Math.sign(dx || 1) * 1.6 * pw * env;
+      skew += Math.sign(dx || 1) * 2.2 * pw * env;
+    } else if (fx.kind === 'glow') {
+      // 光透过纸面：提亮 + 暖黄纸色（sepia）+ 降对比，像背光的纸，不是发光
+      bright *= 1 + 0.17 * pw * env;
+      sepia += 0.3 * pw * env;
+      sat *= 1 - 0.1 * pw * env;
+      contrast *= 1 - 0.05 * pw * env;
+    } else if (fx.kind === 'freeze') {
+      // 纸变挺：去饱和泛青 + 僵直微倾定住
+      sat *= 1 - 0.38 * pw * env;
+      bright *= 1 + 0.05 * pw * env;
+      hue += -9 * pw * env;
+      contrast *= 1 + 0.05 * pw * env;
+      rot += 0.7 * pw * env;
+      scale *= 1 - 0.004 * pw * env;
+    } else if (fx.kind === 'pixelate') {
+      // 印刷错版：珊瑚/青灰双色版错位投影 + 墨色变淡（drop-shadow 仍属 filter）
+      contrast *= 1 + 0.2 * pw * env;
+      sat *= 1 - 0.28 * pw * env;
+      bright *= 1 + 0.03 * pw * env;
+      misreg += 2.4 * pw * env;
+      tx += Math.sin(t * Math.PI * 2 * 1.2) * 0.8 * pw * env;
+    }
+  }
+  if (!alive) { fxRestoreBody(el, state); return; } // 全部播完立即逐字恢复，不留残值
+  tx = Math.max(-6.5, Math.min(6.5, tx)); // 本体抖动上限 ±6px 量级
+  ty = Math.max(-4, Math.min(4, ty));
+  scale = Math.min(1.06, scale); // 放大上限 +6%
+  const parts = [];
+  if (Math.abs(tx) > 0.01 || Math.abs(ty) > 0.01) parts.push(`translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px)`);
+  if (Math.abs(rot) > 0.01) parts.push(`rotate(${rot.toFixed(2)}deg)`);
+  if (Math.abs(skew) > 0.01) parts.push(`skewX(${skew.toFixed(2)}deg)`);
+  if (Math.abs(scale - 1) > 0.0005) parts.push(`scale(${scale.toFixed(4)})`);
+  const suffix = parts.length ? ` ${parts.join(' ')}` : '';
+  state.writtenTransform = state.origTransform ? state.origTransform + suffix : suffix.trim();
+  el.style.transform = state.writtenTransform;
+  const fparts = [];
+  if (Math.abs(bright - 1) > 0.002) fparts.push(`brightness(${bright.toFixed(3)})`);
+  if (Math.abs(sat - 1) > 0.002) fparts.push(`saturate(${sat.toFixed(3)})`);
+  if (Math.abs(hue) > 0.2) fparts.push(`hue-rotate(${hue.toFixed(1)}deg)`);
+  if (Math.abs(contrast - 1) > 0.002) fparts.push(`contrast(${contrast.toFixed(3)})`);
+  if (sepia > 0.002) fparts.push(`sepia(${sepia.toFixed(3)})`);
+  if (misreg > 0.05) {
+    fparts.push(`drop-shadow(${misreg.toFixed(2)}px 0 rgba(200,75,60,0.42))`);
+    fparts.push(`drop-shadow(${(-misreg).toFixed(2)}px 0 rgba(110,140,145,0.42))`);
+  }
+  const fsuffix = fparts.length ? ` ${fparts.join(' ')}` : '';
+  state.writtenFilter = state.origFilter ? state.origFilter + fsuffix : fsuffix.trim();
+  el.style.filter = state.writtenFilter;
+}
+
+/** 平台/元素当前是否有本体效果在播（大脑据此不选它作跳跃/攀爬目标） */
+function hasBodyEffect(el) {
+  return Boolean(el && fxBodyEls.has(el));
+}
+
+
+/* ---------------- 材料语言绘制 ----------------
+ * 调色板与书签宠物同源：暖白纸面、炭笔描边、珊瑚丝带；元素色只作墨色点缀。
+ * 每种元素是一种有形物质，13 种原语都用这套物质说话，不用发光点/星芒/光环。
+ */
+
+const FX_PAPER = '#FFFAF0';
+const FX_PAPER_SHADE = '#F0E2CE';
+const FX_INK = '#3C3633';
+const FX_CORAL = '#EA6B58';
+const FX_CORAL_DARK = '#C84B3C';
+const FX_GLYPHS = ['¶', '§', '†', '‡', '&', 'a', 'g', '頁', '文', '*'];
+const FX_MATTER_SHAPES = new Set([
+  'paper-scrap', 'ribbon', 'dart', 'clip', 'glyph', 'ink-drop', 'ink-bloom',
+  'ember-scrap', 'frost', 'static-scrap', 'paper-ring', 'ash-scrap', 'paper-petal',
+]);
+
+function fxElementOf(anim) {
+  return anim.element && ELEMENT_STYLE[anim.element] ? anim.element : 'wind';
+}
+function fxTintOf(anim) {
+  return ELEMENT_STYLE[fxElementOf(anim)].color;
+}
+/** 作者 shape 是新材料名则用之；旧名（petal/spark/dot/shard/ring/drop）按元素物质兜底 */
+function fxMatterShape(element, shape) {
+  if (shape && FX_MATTER_SHAPES.has(shape)) return shape;
+  const style = ELEMENT_STYLE[element] || ELEMENT_STYLE.wind;
+  return style.shape;
+}
+function fxSoftShadow(c, x, y, w, alpha) {
+  if (alpha <= 0.01 || w <= 0) return;
+  c.save();
+  c.fillStyle = FX_INK;
+  c.globalAlpha = alpha * 0.16;
+  c.beginPath();
+  c.ellipse(x, y, w, Math.max(1.6, w * 0.24), 0, 0, Math.PI * 2);
+  c.fill();
+  c.globalAlpha = alpha * 0.1;
+  c.beginPath();
+  c.ellipse(x, y, w * 1.5, Math.max(2.2, w * 0.36), 0, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+}
+/** 不规则纸片路径（撕纸边），w/h 为半宽半高，seed 决定撕口形状 */
+function fxScrapPath(c, w, h, seed) {
+  const j = (i) => (fxSeeded(seed, i) - 0.5) * 0.34;
+  const pts = [
+    [-w * (1 + j(1)), -h * (0.82 + j(2))],
+    [-w * 0.25, -h * (1 + j(3))],
+    [w * (0.92 + j(4)), -h * (0.9 + j(5))],
+    [w * (1 + j(6)), h * 0.15],
+    [w * (0.8 + j(7)), h * (0.95 + j(8))],
+    [-w * 0.1, h * (0.85 + j(9))],
+    [-w * (0.95 + j(10)), h * (0.7 + j(11))],
+  ];
+  c.beginPath();
+  pts.forEach(([px, py], i) => { if (i === 0) c.moveTo(px, py); else c.lineTo(px, py); });
+  c.closePath();
+  return pts;
+}
+/** 纸屑：暖白纸面 + 炭笔描边 + 一道折痕；flip 模拟翻面（背面略暗） */
+function fxDrawScrap(c, x, y, size, rot, flip, alpha, tint, seed) {
+  const w = size;
+  const h = size * (0.62 + fxSeeded(seed, 21) * 0.3);
+  const back = flip < 0;
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.scale(Math.max(0.22, Math.abs(flip)), 1);
+  c.globalAlpha = alpha;
+  fxScrapPath(c, w, h, seed);
+  c.fillStyle = back ? FX_PAPER_SHADE : FX_PAPER;
+  c.fill();
+  c.strokeStyle = FX_INK;
+  c.globalAlpha = alpha * 0.82;
+  c.lineWidth = 1.35;
+  c.stroke();
+  // 折痕：对角一道浅线 + 折面微暗
+  c.globalAlpha = alpha * 0.85;
+  c.strokeStyle = tint;
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(-w * 0.85, h * 0.55);
+  c.lineTo(w * 0.55, -h * 0.8);
+  c.stroke();
+  c.globalAlpha = alpha * 0.16;
+  c.fillStyle = tint;
+  c.beginPath();
+  c.moveTo(-w * 0.85, h * 0.55);
+  c.lineTo(w * 0.55, -h * 0.8);
+  c.lineTo(w * 0.9, h * 0.7);
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+/** 丝带段：珊瑚色弯带，尾端 V 形缺口（与宠物尾巴同款） */
+function fxDrawRibbon(c, x, y, size, rot, alpha, seed) {
+  const bend = (fxSeeded(seed, 31) - 0.5) * size * 0.9;
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.globalAlpha = alpha;
+  c.beginPath();
+  c.moveTo(-size, -size * 0.3);
+  c.quadraticCurveTo(0, -size * 0.3 + bend, size, -size * 0.22);
+  c.lineTo(size * 0.72, 0);
+  c.lineTo(size, size * 0.3);
+  c.quadraticCurveTo(0, size * 0.3 + bend, -size, size * 0.3);
+  c.closePath();
+  c.fillStyle = '#EE7A64';
+  c.fill();
+  c.strokeStyle = FX_INK;
+  c.globalAlpha = alpha * 0.45;
+  c.lineWidth = 1.1;
+  c.stroke();
+  c.globalAlpha = alpha * 0.5;
+  c.strokeStyle = FX_CORAL_DARK;
+  c.beginPath();
+  c.moveTo(-size * 0.9, bend * 0.4);
+  c.quadraticCurveTo(0, bend, size * 0.8, bend * 0.3);
+  c.stroke();
+  c.restore();
+}
+/** 折纸飞镖：指向 +x，两翼折面一明一暗，鼻尖一点珊瑚 */
+function fxDrawDart(c, x, y, size, rot, alpha, tint) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.globalAlpha = alpha;
+  c.beginPath();
+  c.moveTo(size, 0);
+  c.lineTo(-size * 0.95, -size * 0.58);
+  c.lineTo(-size * 0.42, 0);
+  c.closePath();
+  c.fillStyle = FX_PAPER;
+  c.fill();
+  c.beginPath();
+  c.moveTo(size, 0);
+  c.lineTo(-size * 0.42, 0);
+  c.lineTo(-size * 0.95, size * 0.58);
+  c.closePath();
+  c.fillStyle = FX_PAPER_SHADE;
+  c.fill();
+  c.strokeStyle = FX_INK;
+  c.globalAlpha = alpha * 0.6;
+  c.lineWidth = 1.2;
+  c.lineJoin = 'round';
+  c.beginPath();
+  c.moveTo(size, 0);
+  c.lineTo(-size * 0.95, -size * 0.58);
+  c.lineTo(-size * 0.42, 0);
+  c.lineTo(-size * 0.95, size * 0.58);
+  c.closePath();
+  c.stroke();
+  c.beginPath();
+  c.moveTo(size, 0);
+  c.lineTo(-size * 0.42, 0);
+  c.stroke();
+  c.globalAlpha = alpha * 0.85;
+  c.fillStyle = tint || FX_CORAL;
+  c.beginPath();
+  c.moveTo(size, 0);
+  c.lineTo(size * 0.55, -size * 0.13);
+  c.lineTo(size * 0.55, size * 0.13);
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+/** 回形针：双圈钢丝，炭灰线 + 一道纸白高光 */
+function fxDrawClip(c, x, y, size, rot, alpha) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.lineCap = 'round';
+  const loop = (w, h, dx, style, lw, a) => {
+    c.globalAlpha = a;
+    c.strokeStyle = style;
+    c.lineWidth = lw;
+    c.beginPath();
+    c.moveTo(dx - w, h * 0.4);
+    c.lineTo(dx - w, -h + w * 0.55);
+    c.arc(dx - w + w * 0.55, -h + w * 0.55, w * 0.55, Math.PI, 0);
+    c.lineTo(dx + w * 0.1, h);
+    c.stroke();
+  };
+  loop(size * 0.62, size * 0.95, 0, '#6E6862', 2, alpha);
+  loop(size * 0.34, size * 0.68, size * 0.16, '#8A837C', 1.7, alpha);
+  loop(size * 0.62, size * 0.95, -0.8, FX_PAPER, 0.8, alpha * 0.5);
+  c.restore();
+}
+/** 字形碎片：小纸片上一个印刷字形 */
+function fxDrawGlyph(c, x, y, size, rot, alpha, tint, seed) {
+  fxDrawScrap(c, x, y, size * 0.92, rot, 1, alpha, tint, seed);
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.globalAlpha = alpha * 0.9;
+  c.fillStyle = FX_INK;
+  c.font = `600 ${Math.round(size * 1.25)}px Georgia, 'Times New Roman', serif`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(FX_GLYPHS[Math.floor(fxSeeded(seed, 41) * FX_GLYPHS.length) % FX_GLYPHS.length], 0, size * 0.06);
+  c.restore();
+}
+/** 墨滴：不规则泪滴形深墨，一点纸白反光 */
+function fxDrawInkDrop(c, x, y, size, rot, alpha, tint) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.globalAlpha = alpha * 0.92;
+  c.fillStyle = tint;
+  c.beginPath();
+  c.moveTo(0, -size * 1.15);
+  c.bezierCurveTo(size * 0.75, -size * 0.25, size * 0.72, size * 0.55, 0, size * 0.78);
+  c.bezierCurveTo(-size * 0.72, size * 0.55, -size * 0.75, -size * 0.25, 0, -size * 1.15);
+  c.fill();
+  c.globalAlpha = alpha * 0.55;
+  c.fillStyle = FX_PAPER;
+  c.beginPath();
+  c.ellipse(-size * 0.24, size * 0.12, size * 0.14, size * 0.24, 0.4, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+}
+/** 墨迹晕开：不规则墨团 + 细须，边缘比中心淡（洇纸感） */
+function fxDrawInkBloom(c, x, y, size, alpha, tint, seed, grow) {
+  const g = grow === undefined ? 1 : grow;
+  c.save();
+  c.translate(x, y);
+  for (let layer = 0; layer < 2; layer += 1) {
+    const rad = size * g * (layer === 0 ? 1 : 0.58);
+    c.globalAlpha = alpha * (layer === 0 ? 0.3 : 0.72);
+    c.fillStyle = tint;
+    c.beginPath();
+    for (let i = 0; i <= 14; i += 1) {
+      const a = (i / 14) * Math.PI * 2;
+      const rr = rad * (0.84 + fxSeeded(seed, i * 3 + layer * 50) * 0.3);
+      const px = Math.cos(a) * rr;
+      const py = Math.sin(a) * rr * 0.82;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.closePath();
+    c.fill();
+  }
+  c.globalAlpha = alpha * 0.28;
+  c.strokeStyle = tint;
+  c.lineWidth = 1;
+  for (let i = 0; i < 4; i += 1) {
+    const a = fxSeeded(seed, i + 90) * Math.PI * 2;
+    c.beginPath();
+    c.moveTo(Math.cos(a) * size * g * 0.5, Math.sin(a) * size * g * 0.42);
+    c.quadraticCurveTo(
+      Math.cos(a + 0.4) * size * g * 0.95, Math.sin(a + 0.4) * size * g * 0.8,
+      Math.cos(a + 0.15) * size * g * 1.12, Math.sin(a + 0.15) * size * g * 0.94,
+    );
+    c.stroke();
+  }
+  c.restore();
+}
+/** 纸边余烬：一边焦黑卷起的纸屑，焦边上几点暗红余烬（克制，不画火焰） */
+function fxDrawEmberScrap(c, x, y, size, rot, flip, alpha, seed) {
+  fxDrawScrap(c, x, y, size, rot, flip, alpha, '#C46A50', seed);
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.scale(Math.max(0.22, Math.abs(flip)), 1);
+  c.globalAlpha = alpha * 0.9;
+  c.fillStyle = '#4A3A33';
+  c.beginPath();
+  c.moveTo(-size * 0.95, size * 0.62);
+  for (let i = 0; i <= 5; i += 1) {
+    c.lineTo(-size * 0.95 + (i / 5) * size * 1.85, size * (0.62 - fxSeeded(seed, i + 60) * 0.34));
+  }
+  c.lineTo(size * 0.9, size * 0.72);
+  c.lineTo(-size * 0.9, size * 0.78);
+  c.closePath();
+  c.fill();
+  for (let i = 0; i < 4; i += 1) {
+    c.globalAlpha = alpha * (0.55 + fxSeeded(seed, i + 70) * 0.4);
+    c.fillStyle = i % 2 ? '#C46A50' : '#A85A44';
+    c.beginPath();
+    c.arc(-size * 0.7 + i * size * 0.45, size * 0.58, Math.max(0.9, size * 0.1), 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+}
+/** 霜晶：六臂枝状冰晶，青灰墨线（不是闪光星） */
+function fxDrawFrost(c, x, y, size, rot, alpha, tint, seed) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.strokeStyle = tint;
+  c.lineCap = 'round';
+  for (let arm = 0; arm < 6; arm += 1) {
+    const a = (arm / 6) * Math.PI * 2 + fxSeeded(seed, arm) * 0.2;
+    const len = size * (0.8 + fxSeeded(seed, arm + 10) * 0.35);
+    c.globalAlpha = alpha * 0.85;
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+    c.stroke();
+    c.lineWidth = 1;
+    for (const f of [0.45, 0.72]) {
+      const bx = Math.cos(a) * len * f;
+      const by = Math.sin(a) * len * f;
+      const bl = len * (0.34 - f * 0.14);
+      for (const s of [-1, 1]) {
+        const ba = a + s * 0.85;
+        c.beginPath();
+        c.moveTo(bx, by);
+        c.lineTo(bx + Math.cos(ba) * bl, by + Math.sin(ba) * bl);
+        c.stroke();
+      }
+    }
+  }
+  c.globalAlpha = alpha * 0.9;
+  c.fillStyle = FX_PAPER;
+  c.beginPath();
+  c.arc(0, 0, Math.max(1.2, size * 0.14), 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+}
+/** 静电裂纹：干纸静电式的细折线放射，赭石墨色 */
+function fxDrawStatic(c, x, y, size, rot, alpha, tint, seed) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.strokeStyle = tint;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  for (let i = 0; i < 4; i += 1) {
+    const a = (i / 4) * Math.PI * 2 + fxSeeded(seed, i + 5) * 0.9;
+    const len = size * (0.85 + fxSeeded(seed, i + 15) * 0.5);
+    c.globalAlpha = alpha * (0.75 - i * 0.1);
+    c.lineWidth = i === 0 ? 1.7 : 1.2;
+    c.beginPath();
+    let px = 0; let py = 0;
+    c.moveTo(0, 0);
+    for (let sgm = 1; sgm <= 3; sgm += 1) {
+      const f = sgm / 3;
+      const off = (fxSeeded(seed, i * 10 + sgm) - 0.5) * size * 0.55 * (sgm < 3 ? 1 : 0.3);
+      px = Math.cos(a) * len * f - Math.sin(a) * off;
+      py = Math.sin(a) * len * f + Math.cos(a) * off;
+      c.lineTo(px, py);
+    }
+    c.stroke();
+  }
+  c.restore();
+}
+/** 纸环：手绘感微颤的同心纸圈（声波是纸面震出来的圈） */
+function fxDrawPaperRing(c, x, y, rad, alpha, tint, seed, squash) {
+  const sq = squash === undefined ? 0.62 : squash;
+  for (let ring = 0; ring < 1; ring += 1) {
+    const rr = rad * (ring === 0 ? 1 : 0.78);
+    c.save();
+    c.globalAlpha = alpha * (ring === 0 ? 0.75 : 0.4);
+    c.strokeStyle = ring === 0 ? tint : FX_INK;
+    c.lineWidth = ring === 0 ? 1.8 : 1.1;
+    c.beginPath();
+    for (let i = 0; i <= 36; i += 1) {
+      const a = (i / 36) * Math.PI * 2;
+      const wob = 1 + Math.sin(a * 3 + seed) * 0.03 + Math.sin(a * 7 + seed * 2) * 0.018;
+      const px = x + Math.cos(a) * rr * wob;
+      const py = y + Math.sin(a) * rr * sq * wob;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.closePath();
+    c.stroke();
+    c.restore();
+  }
+}
+/** 折纸花瓣：尖瓣纸片 + 中折线（bloom 用） */
+function fxDrawPaperPetal(c, x, y, size, rot, alpha, tint) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.globalAlpha = alpha;
+  c.beginPath();
+  c.moveTo(0, -size);
+  c.quadraticCurveTo(size * 0.62, -size * 0.2, 0, size * 0.72);
+  c.quadraticCurveTo(-size * 0.62, -size * 0.2, 0, -size);
+  c.fillStyle = FX_PAPER;
+  c.fill();
+  c.strokeStyle = FX_INK;
+  c.globalAlpha = alpha * 0.5;
+  c.lineWidth = 1.1;
+  c.stroke();
+  c.globalAlpha = alpha * 0.65;
+  c.strokeStyle = tint;
+  c.beginPath();
+  c.moveTo(0, -size * 0.92);
+  c.lineTo(0, size * 0.62);
+  c.stroke();
+  c.restore();
+}
+/** 按物质名画一件东西；o: {rot, flip, alpha, tint, seed, grow} */
+function fxDrawMatter(c, shape, x, y, size, rot, alphaIn, oIn) {
+  const o = oIn || {};
+  const flip = o.flip === undefined ? 1 : o.flip;
+  const alpha = Math.max(0, Math.min(1, alphaIn === undefined ? 1 : alphaIn));
+  if (alpha <= 0.01 || size <= 0.4) return;
+  if (!o.noShadow && shape !== 'ink-bloom' && shape !== 'paper-ring' && shape !== 'frost' && shape !== 'static-scrap') {
+    fxSoftShadow(c, x + 2, y + size * 0.82, size * 0.72, alpha * 0.85);
+  }
+  if (shape === 'ribbon') fxDrawRibbon(c, x, y, size, rot, alpha, o.seed || 0);
+  else if (shape === 'dart') fxDrawDart(c, x, y, size, rot, alpha, o.tint);
+  else if (shape === 'clip') fxDrawClip(c, x, y, size, rot, alpha);
+  else if (shape === 'glyph') fxDrawGlyph(c, x, y, size, rot, alpha, o.tint, o.seed || 0);
+  else if (shape === 'ink-drop') fxDrawInkDrop(c, x, y, size * 0.72, rot, alpha, o.tint);
+  else if (shape === 'ink-bloom') fxDrawInkBloom(c, x, y, size, alpha, o.tint, o.seed || 0, o.grow);
+  else if (shape === 'ember-scrap') fxDrawEmberScrap(c, x, y, size, rot, flip, alpha, o.seed || 0);
+  else if (shape === 'ash-scrap') fxDrawScrap(c, x, y, size, rot, flip, alpha * 0.85, '#8A837C', o.seed || 0);
+  else if (shape === 'frost') fxDrawFrost(c, x, y, size, rot, alpha, o.tint, o.seed || 0);
+  else if (shape === 'static-scrap') fxDrawStatic(c, x, y, size, rot, alpha, o.tint, o.seed || 0);
+  else if (shape === 'paper-ring') fxDrawPaperRing(c, x, y, size, alpha, o.tint, o.seed || 0, 0.8);
+  else if (shape === 'paper-petal') fxDrawPaperPetal(c, x, y, size, rot, alpha, o.tint);
+  else fxDrawScrap(c, x, y, size, rot, flip, alpha, o.tint, o.seed || 0);
+}
+/** 空气纹：几道弯曲细线，风过纸面的痕迹 */
+function fxDrawAirStreaks(c, cx, cy, span, p, alpha, tint, seed) {
+  c.save();
+  c.strokeStyle = tint;
+  c.lineCap = 'round';
+  for (let i = 0; i < 4; i += 1) {
+    const y0 = cy + (i - 1.5) * span * 0.16 + (fxSeeded(seed, i) - 0.5) * 10;
+    const x0 = cx - span * (0.55 - p * 0.25) + fxSeeded(seed, i + 8) * span * 0.2;
+    const len = span * (0.4 + fxSeeded(seed, i + 16) * 0.3);
+    c.globalAlpha = alpha * (0.8 - i * 0.12);
+    c.lineWidth = 2.1 - i * 0.25;
+    c.beginPath();
+    c.moveTo(x0, y0);
+    c.quadraticCurveTo(x0 + len * 0.55, y0 - 9 - i * 2, x0 + len, y0 - 2);
+    c.stroke();
+  }
+  c.restore();
+}
+/** 墨洗晕染：水彩洇边的大团淡墨，边缘一圈深色洇线 */
+function fxDrawWashBleed(c, cx, cy, rad, alpha, tint, seed, squash) {
+  const sq = squash === undefined ? 0.55 : squash;
+  c.save();
+  c.translate(cx, cy);
+  c.scale(1, sq);
+  for (let layer = 0; layer < 2; layer += 1) {
+    const rr = rad * (layer === 0 ? 1 : 0.7);
+    c.globalAlpha = alpha * (layer === 0 ? 0.2 : 0.16);
+    c.fillStyle = tint;
+    const pts = [];
+    for (let i = 0; i < 14; i += 1) {
+      const a = (i / 14) * Math.PI * 2;
+      const r2 = rr * (0.82 + fxSeeded(seed, i * 2 + layer * 40) * 0.34);
+      pts.push([Math.cos(a) * r2, Math.sin(a) * r2]);
+    }
+    c.beginPath();
+    for (let i = 0; i < pts.length; i += 1) {
+      const cur = pts[i];
+      const nxt = pts[(i + 1) % pts.length];
+      const mxp = (cur[0] + nxt[0]) / 2;
+      const myp = (cur[1] + nxt[1]) / 2;
+      if (i === 0) c.moveTo(mxp, myp);
+      else c.quadraticCurveTo(cur[0], cur[1], mxp, myp);
+    }
+    c.quadraticCurveTo(pts[0][0], pts[0][1], (pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2);
+    c.closePath();
+    c.fill();
+    if (layer === 0) {
+      c.globalAlpha = alpha * 0.55;
+      c.strokeStyle = tint;
+      c.lineWidth = 1.6 / sq;
+      c.stroke();
+    }
+  }
+  c.restore();
+}
+/** 纸面透光：暖白纸色的一团柔边（背光的纸），不用发光渐变球 */
+function fxDrawTranslucency(c, cx, cy, rad, alpha, seed) {
+  c.save();
+  for (let i = 3; i >= 1; i -= 1) {
+    c.globalAlpha = alpha * 0.1;
+    c.fillStyle = '#F6E3C2';
+    c.beginPath();
+    c.ellipse(cx, cy, rad * (0.55 + i * 0.22), rad * (0.4 + i * 0.16), 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+}
+/** 书签剪影：标签形（底 V 缺口）的墨色影子，可拉长 */
+function fxDrawTagSilhouette(c, x, y, w, h, alpha, stretch) {
+  c.save();
+  c.translate(x, y);
+  c.scale(stretch || 1, 1);
+  c.globalAlpha = alpha;
+  c.fillStyle = '#45404A';
+  c.beginPath();
+  c.moveTo(-w / 2, -h);
+  c.lineTo(w / 2, -h);
+  c.lineTo(w / 2, 0);
+  c.lineTo(0, -h * 0.22);
+  c.lineTo(-w / 2, 0);
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+
+function fxDrawOverlay(c, anim, now) {
+  const el = anim.el;
+  if (!el.isConnected) return false;
+  const r = el.getBoundingClientRect();
+  const p = (now - anim.start) / anim.durationMs;
+  if (p < 0) return true;
+  if (p >= 1) return false;
+  const fadeK = anim.fading ? fxClamp01(1 - (now - anim.fading) / 160) : 1;
+  if (fadeK <= 0) return false;
+  if (!anim.fading && fxIsInteracting(el)) anim.fading = now;
+  const env = fxEnvelope(p) * fadeK;
+  const pw = Math.min(1.2, anim.power || 0.5);
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  const element = fxElementOf(anim);
+  const tint = fxTintOf(anim);
+  const shape = fxMatterShape(element, anim.shape);
+  const seed = anim.seed;
+  const t = (now - anim.start) / 1000;
+  const groundY = r.bottom + 5;
+
+  if (anim.kind === 'burst') {
+    // 有形物质迸散：抛出—翻滚—飘落—落地淡出，脚下有影
+    if (element === 'wind') fxDrawAirStreaks(c, cx, cy, Math.min(r.width + 70, 330), p, env, tint, seed);
+    if (element === 'electric') fxDrawStatic(c, cx, cy, 30 + pw * 22, seed, env * 0.8, tint, seed);
+    const n = anim.particleCount;
+    for (let i = 0; i < n; i += 1) {
+      const a = -Math.PI / 2 + (fxSeeded(seed, i) - 0.5) * Math.PI * 1.7;
+      const speed = (52 + fxSeeded(seed, i + 40) * 88) * (0.55 + pw * 0.75);
+      const e = fxEase(fxClamp01(p * 1.45));
+      const x = cx + Math.cos(a) * (14 + speed * e * 1.45)
+        + Math.sin(t * 3.1 + i * 2.3) * 4 * p;
+      const rise = Math.sin(Math.PI * fxClamp01(p * 1.05)) * (20 + fxSeeded(seed, i + 60) * 30) * (0.6 + pw * 0.6);
+      const fall = Math.pow(fxClamp01((p - 0.45) / 0.55), 2) * (groundY - cy) * 0.85;
+      const y = cy + Math.sin(a) * speed * e * 0.42 - rise + fall;
+      const landFade = 1 - fxEase(fxClamp01((p - 0.8) / 0.2));
+      const alpha = Math.min(1, p * 7) * landFade * fadeK * 0.96;
+      const size = 8.5 + fxSeeded(seed, i + 80) * 6.5;
+      const flip = Math.cos(t * (5 + fxSeeded(seed, i + 90) * 4) + i * 1.7);
+      const rot = a + p * (fxSeeded(seed, i + 100) - 0.5) * 7 + i;
+      fxSoftShadow(c, x, groundY, size * 0.8, alpha * (1 - fxClamp01((groundY - y) / 130)) * 0.9);
+      // 少数粒子换成同族物质（丝带段/灰烬/墨滴），不全是同一种
+      let s = shape;
+      if (i % 2 === 1) s = 'paper-scrap';
+      if (i % 5 === 4 && element === 'wind') s = 'ribbon';
+      else if (i % 5 === 4 && element === 'fire') s = 'ash-scrap';
+      else if (i % 5 === 4 && element === 'shadow') s = 'ink-bloom';
+      else if (i % 5 === 4 && element === 'data') s = 'paper-scrap';
+      fxDrawMatter(c, s, x, y, size, rot, alpha, { flip, tint, seed: seed + i * 13 });
+    }
+  } else if (anim.kind === 'ripple') {
+    const base = Math.max(30, Math.min(150, Math.max(r.width, r.height * 1.6) * 0.5));
+    if (element === 'water') {
+      // 墨洗洇开 + 几滴墨落下
+      fxDrawWashBleed(c, cx, groundY - 16, base * (0.3 + 0.7 * fxEase(p)) * (0.7 + pw * 0.45), env * 0.9, tint, seed, 0.45);
+      for (let i = 0; i < 4; i += 1) {
+        const dx = (fxSeeded(seed, i) - 0.5) * base * 1.3;
+        const dy = -fxEnvelope(fxClamp01(p * 1.2 - i * 0.08)) * (16 + fxSeeded(seed, i + 9) * 18);
+        fxDrawMatter(c, 'ink-drop', cx + dx, groundY - 8 + dy, 6, 0.2, env * 0.85, { tint, seed: seed + i });
+      }
+    } else if (element === 'data') {
+      // 翻页纹：一叠页边弧线自左向右扫过 + 右上角掀起
+      const sweep = fxEase(p);
+      c.save();
+      c.strokeStyle = tint;
+      c.lineCap = 'round';
+      for (let i = 0; i < 5; i += 1) {
+        const f = fxClamp01(sweep * 1.25 - i * 0.13);
+        if (f <= 0) continue;
+        const x0 = r.left + 6 + f * Math.min(r.width - 12, 300);
+        c.globalAlpha = env * (0.75 - i * 0.13);
+        c.lineWidth = 1.8 - i * 0.2;
+        c.beginPath();
+        c.moveTo(x0, r.top + 4);
+        c.quadraticCurveTo(x0 + 16 * Math.sin(f * Math.PI), cy, x0, r.bottom - 4);
+        c.stroke();
+      }
+      c.restore();
+      const lift = Math.sin(Math.PI * fxClamp01(p)) * (0.5 + pw * 0.7);
+      if (lift > 0.05) {
+        c.save();
+        c.globalAlpha = env * 0.95;
+        c.beginPath();
+        c.moveTo(r.right - 4, r.top + 4);
+        c.lineTo(r.right - 4 - 26 * lift, r.top + 4);
+        c.lineTo(r.right - 4, r.top + 4 + 26 * lift);
+        c.closePath();
+        c.fillStyle = FX_PAPER_SHADE;
+        c.fill();
+        c.strokeStyle = FX_INK;
+        c.globalAlpha = env * 0.5;
+        c.lineWidth = 1.1;
+        c.stroke();
+        c.restore();
+      }
+      for (let i = 0; i < 3; i += 1) {
+        const gx = r.left + fxSeeded(seed, i) * Math.min(r.width, 300);
+        fxDrawMatter(c, 'glyph', gx, r.top + 12 + fxSeeded(seed, i + 7) * 26 - p * 14,
+          7.5, (fxSeeded(seed, i + 3) - 0.5) * 0.9, env * 0.9, { tint, seed: seed + i * 7 });
+      }
+    } else if (element === 'gravity') {
+      // 一圈纸环向内收 + 回形针带着影子被吸向中心（线由 attract 伴随画）
+      fxDrawPaperRing(c, cx, cy, base * (1.05 - 0.5 * fxEase(p)) * (0.7 + pw * 0.4),
+        env * 0.85, tint, seed, 0.6);
+      for (let i = 0; i < 3; i += 1) {
+        const a = (i / 3) * Math.PI * 2 + 0.7 + (seed % 1);
+        const d0 = base * (1.0 - 0.62 * fxEase(p));
+        const x0 = cx + Math.cos(a) * d0;
+        const y0 = cy + Math.sin(a) * d0 * 0.6;
+        fxDrawMatter(c, 'clip', x0, y0, 11, a + Math.PI / 2, env, { tint, seed: seed + i });
+      }
+    } else if (element === 'sound') {
+      // 同心纸环一圈圈震开
+      for (let i = 0; i < 2; i += 1) {
+        const rp = fxClamp01(p * 1.35 - i * 0.24);
+        if (rp <= 0) continue;
+        fxDrawPaperRing(c, cx, cy, base * (0.3 + 1.0 * fxEase(rp)) * (0.7 + pw * 0.45),
+          (1 - rp) * 0.95 * fadeK, tint, seed + i * 3, 0.62);
+      }
+    } else if (element === 'ice') {
+      // 霜沿椭圆边缘结晶生长
+      fxDrawPaperRing(c, cx, cy, base * (0.4 + 0.75 * fxEase(p)), env * 0.7, tint, seed, 0.6);
+      const n = 7;
+      for (let i = 0; i < n; i += 1) {
+        const f = fxClamp01(p * 1.5 - (i / n) * 0.55);
+        if (f <= 0) continue;
+        const a = (i / n) * Math.PI * 2 + seed % 2;
+        const rr = base * (0.45 + 0.7 * fxEase(p)) * (0.75 + pw * 0.35);
+        fxDrawMatter(c, 'frost', cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.6,
+          6 + 7 * fxEase(f), a, env * 0.95, { tint, seed: seed + i * 11 });
+      }
+    } else if (element === 'light') {
+      fxDrawTranslucency(c, cx, cy, base * (0.5 + 0.7 * fxEase(p)), env, seed);
+      fxDrawPaperRing(c, cx, cy, base * (0.35 + 0.9 * fxEase(p)), env * 0.55, tint, seed, 0.62);
+    } else if (element === 'fire') {
+      fxDrawWashBleed(c, cx, groundY - 3, base * (0.4 + 0.8 * fxEase(p)), env * 0.8, '#8A5A44', seed);
+      for (let i = 0; i < 5; i += 1) {
+        const a = (i / 5) * Math.PI * 2 + seed % 2;
+        const rr = base * (0.5 + 0.65 * fxEase(p));
+        fxDrawMatter(c, 'ember-scrap', cx + Math.cos(a) * rr, groundY - 8 - Math.sin(Math.PI * p) * 14,
+          7.5, a + p * 2, env * 0.9, { tint, seed: seed + i * 9, flip: Math.cos(t * 4 + i) });
+      }
+    } else if (element === 'electric') {
+      fxDrawPaperRing(c, cx, cy, base * (0.35 + 0.9 * fxEase(p)), env * 0.6, tint, seed, 0.62);
+      for (let i = 0; i < 4; i += 1) {
+        const a = (i / 4) * Math.PI * 2 + seed % 2;
+        const rr = base * (0.45 + 0.7 * fxEase(p));
+        fxDrawMatter(c, 'static-scrap', cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.6,
+          11, a, env * 0.9, { tint, seed: seed + i * 17 });
+      }
+    } else if (element === 'shadow') {
+      fxDrawWashBleed(c, cx, groundY - 3, base * (0.4 + 0.9 * fxEase(p)), env * 0.9, '#45404A', seed);
+      fxDrawTagSilhouette(c, cx, groundY - 2, Math.min(r.width * 0.5, 90), 30 + pw * 18, env * 0.32, 1 + fxEase(p) * 0.9);
+    } else {
+      // wind 及其余：空气纹 + 纸环
+      fxDrawAirStreaks(c, cx, cy, Math.min(r.width + 80, 340), p, env, tint, seed);
+      for (let i = 0; i < 2; i += 1) {
+        const rp = fxClamp01(p * 1.3 - i * 0.2);
+        if (rp <= 0) continue;
+        fxDrawPaperRing(c, cx, groundY - 4, base * (0.35 + 0.95 * fxEase(rp)) * (0.7 + pw * 0.45),
+          (1 - rp) * 0.85 * fadeK, tint, seed + i, 0.3);
+      }
+    }
+  } else if (anim.kind === 'bloom') {
+    // 折纸花在目标顶边展开，中心一团墨
+    const bx = cx;
+    const by = r.top + Math.min(16, r.height * 0.3);
+    const open = fxEase(fxClamp01(p * 1.7)) * (1 - fxClamp01((p - 0.78) / 0.22));
+    if (element === 'light') fxDrawTranslucency(c, bx, by, 44 * open + 8, env * 0.8, seed);
+    else fxDrawWashBleed(c, bx, by + 8, 40 * open + 6, env * 0.7, tint, seed, 0.5);
+    const petals = Math.max(5, Math.min(8, anim.particleCount));
+    for (let i = 0; i < petals; i += 1) {
+      const a = -Math.PI / 2 + (i - (petals - 1) / 2) * (2.9 / petals) * open;
+      const dist = (10 + 13 * open) * (0.65 + pw * 0.55);
+      const px = bx + Math.cos(a) * dist;
+      const py = by + Math.sin(a) * dist * 0.85;
+      fxSoftShadow(c, px, by + 16, 7 * open, env * 0.6);
+      fxDrawMatter(c, 'paper-petal', px, py, (8 + pw * 4) * open + 0.1, a + Math.PI / 2,
+        env * 0.97, { tint: i % 2 ? '#D9A08C' : tint, seed: seed + i });
+    }
+    fxDrawInkBloom(c, bx, by, 8.5 * open + 0.1, env, element === 'light' ? '#8A6D4A' : tint, seed, 1);
+  } else if (anim.kind === 'burn') {
+    // 纸边余烬：目标底边一条焦黑卷边 + 卷起的焦纸屑 + 灰烬缓升（克制）
+    const span = Math.min(r.width * 0.86, 280);
+    const x0 = cx - span / 2;
+    const grow = fxEase(fxClamp01(p * 1.6));
+    c.save();
+    c.globalAlpha = env * 0.88;
+    c.fillStyle = '#4A3A33';
+    c.beginPath();
+    c.moveTo(x0, r.bottom + 2);
+    for (let i = 0; i <= 12; i += 1) {
+      const f = i / 12;
+      const hgt = (5 + fxSeeded(seed, i) * 9) * grow * (0.6 + pw * 0.6)
+        * (0.8 + 0.2 * Math.sin(t * Math.PI * 2 * 1.1 + i * 1.3));
+      c.lineTo(x0 + f * span, r.bottom + 2 - hgt);
+    }
+    c.lineTo(x0 + span, r.bottom + 3);
+    c.closePath();
+    c.fill();
+    for (let i = 0; i < 9; i += 1) {
+      const f = (i + fxSeeded(seed, i + 30)) / 9;
+      c.globalAlpha = env * (0.4 + 0.45 * (0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 0.9 + i * 2.1)));
+      c.fillStyle = i % 2 ? '#C46A50' : '#A85A44';
+      c.beginPath();
+      c.arc(x0 + f * span, r.bottom - 1 - fxSeeded(seed, i + 40) * 6 * grow, 2.1 + pw * 1.2, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.restore();
+    const n = anim.particleCount;
+    for (let i = 0; i < n; i += 1) {
+      const fx0 = x0 + fxSeeded(seed, i + 50) * span;
+      const rise = (t * 0.45 + fxSeeded(seed, i + 70)) % 1;
+      const y = r.bottom - 6 - rise * (34 + pw * 30);
+      const x = fx0 + Math.sin(t * 2.2 + i * 1.9) * 5 * rise;
+      const s = i % 3 === 0 ? 'ember-scrap' : 'ash-scrap';
+      fxDrawMatter(c, s, x, y, 7 + fxSeeded(seed, i + 80) * 4.5,
+        i + t * (0.8 + fxSeeded(seed, i) * 0.8), env * (1 - rise) * 0.95,
+        { tint, seed: seed + i * 13, flip: Math.cos(t * 3.4 + i * 2) });
+    }
+  } else if (anim.kind === 'shock') {
+    // 纸面静电：细裂纹在目标表面爬开 + 顶边纸毛竖起
+    const pulse = 0.6 + 0.4 * Math.sin(t * Math.PI * 2 * 1.5);
+    const span = Math.min(r.width * 0.88, 300);
+    for (let s = 0; s < 3; s += 1) {
+      const y0 = r.top + 8 + s * Math.min(22, Math.max(10, r.height * 0.36));
+      const reach = fxEase(fxClamp01(p * 1.5 - s * 0.14));
+      if (reach <= 0) continue;
+      c.save();
+      c.globalAlpha = env * pulse;
+      c.strokeStyle = tint;
+      c.lineWidth = 2.1;
+      c.lineJoin = 'round';
+      c.lineCap = 'round';
+      c.beginPath();
+      const segs = 7;
+      for (let i = 0; i <= segs; i += 1) {
+        const f = (i / segs) * reach;
+        const x = cx - span / 2 + f * span;
+        const y = y0 + (i % 2 ? -1 : 1) * (2.5 + fxSeeded(seed, s * 20 + i) * 4.5) * (0.5 + pw * 0.7);
+        if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.stroke();
+      c.globalAlpha = env * pulse * 0.4;
+      c.strokeStyle = FX_INK;
+      c.lineWidth = 0.9;
+      c.stroke();
+      c.restore();
+    }
+    for (let i = 0; i < 6; i += 1) {
+      const x = cx - span / 2 + (i / 5) * span + (fxSeeded(seed, i + 90) - 0.5) * 14;
+      fxDrawMatter(c, 'static-scrap', x, r.top + 4, 8 + pw * 4, -Math.PI / 2 + (fxSeeded(seed, i) - 0.5),
+        env * pulse * 0.85, { tint, seed: seed + i * 19 });
+    }
+  } else if (anim.kind === 'shadow-stretch') {
+    // 墨色书签剪影被拉长 + 飞镖影掠过 + 丝带影
+    const stretch = fxEase(p) * (0.5 + pw * 0.9);
+    fxDrawWashBleed(c, cx + Math.min(r.width, 300) * 0.16 * stretch, groundY - 2,
+      Math.min(r.width, 320) * (0.32 + 0.22 * stretch), env * 0.4, '#45404A', seed, 0.2);
+    fxDrawTagSilhouette(c, cx + Math.min(r.width, 300) * 0.2 * stretch, groundY - 1,
+      Math.min(r.width * 0.44, 92), 24 + pw * 13, env * 0.2, 1 + stretch * 1.15);
+    for (let i = 0; i < 3; i += 1) {
+      const f = fxClamp01(p * 1.25 - i * 0.16);
+      if (f <= 0) continue;
+      const x = r.left - 14 + fxEase(f) * (Math.min(r.width, 320) + 40);
+      const y = r.top + 12 + i * 13 - Math.sin(f * Math.PI) * 12;
+      c.save();
+      c.globalAlpha = env * (0.5 - i * 0.13);
+      c.translate(x, y + 10);
+      c.scale(1, 0.45);
+      fxDrawDart(c, 0, 0, 13 - i * 2, 0.06, 1, '#45404A');
+      c.restore();
+      fxDrawMatter(c, 'dart', x, y, 16 - i * 2.5, 0.06, env * (0.95 - i * 0.22),
+        { tint: '#45404A', seed: seed + i });
+    }
+  } else if (anim.kind === 'sparkle') {
+    // 旧名 sparkle，新义：元素物质在目标表面一处处绽开（墨晕/霜晶/静电/字形…），无星芒
+    if (element === 'light') fxDrawTranslucency(c, cx, cy, Math.min(r.width, 300) * 0.3, env * 0.7, seed);
+    const n = anim.particleCount;
+    for (let i = 0; i < n; i += 1) {
+      const x = r.left + (0.08 + fxSeeded(seed, i) * 0.84) * Math.min(r.width, 340);
+      const y = r.top + fxSeeded(seed, i + 50) * Math.min(r.height, 96);
+      const local = fxClamp01(p * 1.45 - fxSeeded(seed, i + 70) * 0.4);
+      if (local <= 0) continue;
+      const bloomK = Math.sin(Math.PI * fxClamp01(local));
+      const size = (7 + fxSeeded(seed, i + 80) * 6) * (0.35 + 0.85 * bloomK) * (0.65 + pw * 0.55);
+      fxSoftShadow(c, x, y + size * 0.9, size * 0.7, env * bloomK * 0.7);
+      fxDrawMatter(c, shape, x, y - local * 7, size, i * 1.3 + local * 0.8,
+        env * (0.35 + bloomK * 0.65),
+        { tint: element === 'light' ? '#6B5636' : tint, seed: seed + i * 23, grow: 0.4 + bloomK * 0.8, flip: Math.cos(t * 3 + i * 2) });
+    }
+  } else if (anim.kind === 'thread') {
+    // 绷紧的线：自宠物手边牵到目标，垂度随拉力消失，线上滑着回形针影
+    const from = anim.fromPt;
+    if (!from) return false;
+    const txp = cx - Math.sign(cx - from.x || 1) * Math.min(r.width / 2, 60);
+    const typ = r.top + Math.min(r.height / 2, 40);
+    const sag = (1 - fxEase(fxClamp01(p * 1.6))) * 26 + Math.sin(Math.PI * p) * 4;
+    const mx = (from.x + txp) / 2;
+    const my = (from.y + typ) / 2 + sag;
+    c.save();
+    c.globalAlpha = env * 0.55;
+    c.strokeStyle = FX_INK;
+    c.lineWidth = 1.1;
+    c.beginPath();
+    c.moveTo(from.x, from.y);
+    c.quadraticCurveTo(mx, my, txp, typ);
+    c.stroke();
+    c.restore();
+    for (let i = 0; i < 2; i += 1) {
+      const f = fxClamp01(fxEase(p) * 1.15 - i * 0.22);
+      if (f <= 0 || f >= 1) continue;
+      const x = (1 - f) * (1 - f) * from.x + 2 * (1 - f) * f * mx + f * f * txp;
+      const y = (1 - f) * (1 - f) * from.y + 2 * (1 - f) * f * my + f * f * typ;
+      fxSoftShadow(c, x, y + 13, 8, env * 0.8);
+      fxDrawMatter(c, 'clip', x, y, 13, Math.atan2(typ - from.y, txp - from.x) + Math.PI / 2,
+        env * 0.95, { tint, seed: seed + i });
+    }
+    fxSoftShadow(c, txp, typ + 14, 12, env);
+  } else if (anim.kind === 'wash') {
+    // glow 的 overlay 伴随：纸面透光 + 墨晕点亮
+    fxDrawTranslucency(c, cx, cy, Math.min(Math.max(r.width, 90), 300) * (0.26 + 0.14 * fxEase(p)), env * 0.85, seed);
+  } else if (anim.kind === 'frost-edge') {
+    // freeze 的 overlay 伴随：霜晶自四角向内结
+    const corners = [[r.left + 8, r.top + 8], [r.right - 8, r.top + 8], [r.left + 8, r.bottom - 6], [r.right - 8, r.bottom - 6]];
+    corners.forEach(([x, y], i) => {
+      const f = fxClamp01(p * 1.6 - i * 0.14);
+      if (f <= 0) return;
+      fxDrawMatter(c, 'frost', x, y, (9 + pw * 8) * fxEase(f), i * 1.7, env * 0.95,
+        { tint, seed: seed + i * 29 });
+    });
+  }
+  return true;
+}
+
+function fxStep(now) {
+  for (const el of [...fxBodyEls]) {
+    const state = fxBodyStates.get(el);
+    if (!state) { fxBodyEls.delete(el); continue; }
+    try { fxStepBody(el, state, now); } catch (_) { fxRestoreBody(el, state); }
+  }
+  if (fxCtx && fxCanvas) {
+    fxCtx.clearRect(0, 0, window.innerWidth || 0, window.innerHeight || 0);
+    for (const anim of [...fxAnims]) {
+      let alive = false;
+      try { alive = anim.draw(fxCtx, now); } catch (_) { alive = false; }
+      if (!alive) {
+        fxAnims.delete(anim);
+        if (anim.onDone) { try { anim.onDone(); } catch (_) {} }
+      }
+    }
+  } else {
+    for (const anim of [...fxAnims]) {
+      if (now >= anim.start + anim.durationMs) fxAnims.delete(anim);
+    }
+  }
+}
+
+const FX_OVERLAY_COUNT = { burst: 11, burn: 8, sparkle: 8, bloom: 7, shock: 6, ripple: 3, 'shadow-stretch': 1 };
+
+/** 命中印记：一圈手绘墨环 + 纸边 + 环上几件物质落下（替代扩散光环） */
+function fxDrawHitRing(c, anim, now) {
+  const el = anim.el;
+  if (!el.isConnected) return false;
+  const r = el.getBoundingClientRect();
+  const p = (now - anim.start) / anim.durationMs;
+  if (p < 0) return true;
+  if (p >= 1) return false;
+  if (!anim.fading && fxIsInteracting(el)) anim.fading = now;
+  const fadeK = anim.fading ? fxClamp01(1 - (now - anim.fading) / 160) : 1;
+  if (fadeK <= 0) return false;
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  const element = fxElementOf(anim);
+  const tint = fxTintOf(anim);
+  const shape = fxMatterShape(element, anim.shape);
+  const base = Math.max(30, Math.min(88, Math.max(r.width, r.height) * 0.3));
+  const rad = base * (0.35 + 0.85 * fxEase(p));
+  fxDrawPaperRing(c, cx, cy, rad, (1 - p) * 0.65 * fadeK, tint, anim.seed, 0.62);
+  for (let i = 0; i < 5; i += 1) {
+    const a = (i / 5) * Math.PI * 2 + anim.seed % 2;
+    const x = cx + Math.cos(a) * rad;
+    const y = cy + Math.sin(a) * rad * 0.62 + Math.pow(p, 2) * 16;
+    fxSoftShadow(c, x, r.bottom + 5, 6, (1 - p) * fadeK * 0.8);
+    fxDrawMatter(c, shape, x, y, 9, a + p * 2.4, (1 - p) * 0.95 * fadeK,
+      { tint, seed: anim.seed + i * 31, flip: Math.cos(p * 9 + i * 2) });
+  }
+  return true;
+}
+
+/**
+ * 应用一组 EffectDef。opts: { skillEffects, bodyExempt, element, color, shape, fromPt, ring }
+ * element 决定物质身份（纸屑/墨/丝带/回形针…）；ring=true 时额外播命中墨环。
+ * attract/glow/freeze 附带 overlay 伴随（绷线/透光/霜角），本体降级时仍可读。
+ * bodyExempt 为元素/平台（{el}）集合，命中者只播 overlay。cancel() 立即淡出并恢复本体。
+ */
+function applyEffects(el, effects, opts = {}) {
+  const noop = { cancel() {} };
+  if (!el || el.nodeType !== 1 || !Array.isArray(effects) || !effects.length) return noop;
+  const mode = opts.skillEffects || 'real';
+  if (mode === 'off') return noop;
+  const exemptEls = new Set();
+  const exempt = opts.bodyExempt;
+  if (exempt) {
+    for (const item of exempt) {
+      if (!item) continue;
+      exemptEls.add(item.nodeType === 1 ? item : item.el);
+    }
+  }
+  const normOpts = { skillEffects: mode, bodyExemptEls: exemptEls };
+  const now = performance.now();
+  const handles = [];
+  const bodyFx = [];
+  const element = opts.element && ELEMENT_STYLE[opts.element] ? opts.element : null;
+
+  const addOverlay = (kind, fx, start, durationMs, count) => {
+    fxEnsureCanvas();
+    const anim = {
+      kind, el, start, durationMs, power: fx ? fx.power : 0.7,
+      element: (fx && fx.element) || element,
+      color: (fx && fx.color) || opts.color || null,
+      shape: (fx && fx.shape) || opts.shape || null,
+      fromPt: opts.fromPt || null,
+      seed: Math.random() * 1000,
+      particleCount: Math.max(1, count),
+      fading: 0,
+      draw(c, tNow) { return fxDrawOverlay(c, anim, tNow); },
+    };
+    fxAnims.add(anim);
+    handles.push(anim);
+    return anim;
+  };
+
+  for (const fx of effects) {
+    if (!fx || !FX_LAYER[fx.kind]) continue;
+    const layer = FX_LAYER[fx.kind];
+    const start = now + (fx.delayMs || 0);
+    const durationMs = Math.max(120, fx.durationMs || 800);
+    if (layer === 'body') {
+      if (!fxBodyDegraded(el, fx, normOpts)) {
+        bodyFx.push({ kind: fx.kind, power: fx.power, start, durationMs, fromPt: opts.fromPt || null });
+      }
+      if (fx.kind === 'attract' && opts.fromPt) addOverlay('thread', fx, start, durationMs, 2);
+      else if (fx.kind === 'glow') addOverlay('wash', fx, start, durationMs, 1);
+      else if (fx.kind === 'freeze') addOverlay('frost-edge', fx, start, durationMs, 4);
+    } else {
+      const count = Math.min(FX_OVERLAY_COUNT[fx.kind] || 6, Math.max(0, FX_MAX_PARTICLES - fxParticleCount()));
+      if (count <= 0 && fx.kind !== 'ripple' && fx.kind !== 'shadow-stretch') continue;
+      addOverlay(fx.kind, fx, start, durationMs, count);
+    }
+  }
+
+  if (opts.ring && fxParticleCount() < FX_MAX_PARTICLES) {
+    fxEnsureCanvas();
+    const ringAnim = {
+      kind: 'hit-ring', el, start: now, durationMs: 700, power: 0.8,
+      element, color: opts.color || null, shape: opts.shape || null,
+      seed: Math.random() * 1000,
+      particleCount: 5, fading: 0,
+      draw(c, tNow) { return fxDrawHitRing(c, ringAnim, tNow); },
+    };
+    fxAnims.add(ringAnim);
+    handles.push(ringAnim);
+  }
+
+  let bodyState = null;
+  if (bodyFx.length) {
+    bodyState = fxBodyStates.get(el);
+    if (!bodyState) {
+      bodyState = {
+        origTransform: el.style.transform || '',
+        origFilter: el.style.filter || '',
+        writtenTransform: el.style.transform || '',
+        writtenFilter: el.style.filter || '',
+        effects: [],
+        fading: 0,
+        sampleUntil: now + 40,
+        sampleTransform: window.getComputedStyle(el).transform,
+      };
+      fxBodyStates.set(el, bodyState);
+      fxBodyEls.add(el);
+      if (el.dataset) el.dataset.pawgeFx = '1'; // 感知自扰防护标记
+    }
+    bodyState.effects.push(...bodyFx);
+  }
+  if (handles.length || bodyFx.length) fxStartLoop();
+
+  return {
+    cancel() {
+      const tNow = performance.now();
+      for (const anim of handles) if (!anim.fading) anim.fading = tNow;
+      if (bodyState && fxBodyStates.get(el) === bodyState && !bodyState.fading) {
+        bodyState.fading = tNow;
+      }
+      fxStartLoop();
+    },
+  };
+}
+
+/**
+ * 物质投射：一件有形的东西（折纸飞镖/纸屑/丝带尖/回形针/字形/墨滴…）沿弧线飞向目标，
+ * 身后几件小物质飘落，脚下柔和投影；500–780ms 按距离缩放，慢到看得清是什么。
+ * 目标滚出视口/被移除则消散并调 onAbort（不进冷却由调用方处理）。
+ */
+function project(fromPt, toEl, particle = {}, callbacks = {}) {
+  const noop = { cancel() {} };
+  if (!fromPt || !toEl || toEl.nodeType !== 1) return noop;
+  fxEnsureCanvas();
+  const r0 = toEl.getBoundingClientRect();
+  const dist = Math.hypot(r0.left + r0.width / 2 - fromPt.x, r0.top + r0.height / 2 - fromPt.y);
+  const durationMs = Math.max(500, Math.min(780, 460 + dist * 0.5));
+  const element = particle.element && ELEMENT_STYLE[particle.element] ? particle.element : null;
+  const shape = fxMatterShape(element || 'wind', particle.shape);
+  const tint = particle.color || (element ? ELEMENT_STYLE[element].color : '#B98D7C');
+  const trailCount = Math.max(2, Math.min(5, Math.round((particle.count || 6) / 2)));
+  const seed = Math.random() * 1000;
+  const mainSize = shape === 'dart' ? 22 : shape === 'clip' ? 16 : shape === 'ribbon' ? 20 : 16;
+  const anim = {
+    kind: 'projectile', el: toEl, start: performance.now(), durationMs,
+    particleCount: trailCount + 1, fading: 0, settled: false,
+    draw(c, now) {
+      if (anim.settled) return false;
+      if (!toEl.isConnected) { anim.settle('abort'); return false; }
+      const r = toEl.getBoundingClientRect();
+      const tx = r.left + r.width / 2;
+      const ty = r.top + Math.min(r.height / 2, 42);
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 820;
+      if (tx < -30 || tx > vw + 30 || ty < -30 || ty > vh + 30) { anim.settle('abort'); return false; }
+      const p = fxClamp01((now - anim.start) / durationMs);
+      const lift = Math.min(80, 30 + dist * 0.14);
+      const mx = (fromPt.x + tx) / 2;
+      const my = Math.min(fromPt.y, ty) - lift;
+      const posAt = (e) => ({
+        x: (1 - e) * (1 - e) * fromPt.x + 2 * (1 - e) * e * mx + e * e * tx,
+        y: (1 - e) * (1 - e) * fromPt.y + 2 * (1 - e) * e * my + e * e * ty,
+      });
+      const headE = fxEase(p);
+      const head = posAt(headE);
+      const ahead = posAt(Math.min(1, headE + 0.03));
+      const velA = Math.atan2(ahead.y - head.y, ahead.x - head.x);
+      const t = (now - anim.start) / 1000;
+      // 身后飘落的小物质（不是光点拖尾）：滞后、下落、翻滚、渐淡
+      for (let i = trailCount; i >= 1; i -= 1) {
+        const lagE = headE - i * 0.075;
+        if (lagE <= 0.01) continue;
+        const pt = posAt(lagE);
+        const drop = i * i * 2.6;
+        const alpha = 0.9 * (1 - i / (trailCount + 1)) * Math.min(1, p * 5);
+        let s = shape;
+        if (shape === 'dart') s = 'paper-scrap';
+        else if (shape === 'clip') s = i % 2 ? 'paper-scrap' : 'clip';
+        else if (shape === 'ribbon') s = i % 2 ? 'ribbon' : 'paper-scrap';
+        fxDrawMatter(c, s, pt.x + Math.sin(t * 4 + i * 2.1) * 3, pt.y + drop,
+          Math.max(6, mainSize * 0.62 - i * 1.4),
+          velA + i * 0.9 + t * 2, alpha,
+          { tint, seed: seed + i * 37, flip: Math.cos(t * 5 + i * 1.8) });
+      }
+      fxSoftShadow(c, head.x, Math.max(head.y + 16, r.bottom + 4), mainSize * 0.85, 0.85 * Math.min(1, p * 5));
+      const oriented = shape === 'dart' || shape === 'ribbon' || shape === 'clip' || shape === 'ink-drop';
+      const rot = oriented ? velA + (shape === 'ink-drop' ? Math.PI / 2 : 0)
+        : t * 3.2 + seed % 3;
+      const flip = shape === 'paper-scrap' || shape === 'ember-scrap' || shape === 'ash-scrap'
+        ? Math.cos(t * 6.5) : 1;
+      fxDrawMatter(c, shape, head.x, head.y, mainSize, rot, Math.min(1, p * 6) * 0.98, {
+        flip, tint, seed, grow: 0.7 + 0.5 * Math.sin(Math.PI * p),
+      });
+      if (p >= 1) { anim.settle('arrive'); return false; }
+      return true;
+    },
+    settle(how) {
+      if (anim.settled) return;
+      anim.settled = true;
+      const cb = how === 'arrive' ? callbacks.onArrive : callbacks.onAbort;
+      if (typeof cb === 'function') { try { cb(); } catch (_) {} }
+    },
+  };
+  fxAnims.add(anim);
+  fxStartLoop();
+  return {
+    cancel() {
+      anim.settled = true;
+      fxAnims.delete(anim);
+      fxMaybeTeardown();
+    },
+  };
+}
+
+// ===== packages/core/src/page-skills.js =====
+/**
+ * Pawge Page Skills — 页面互动技能执行层（引擎层）
+ *
+ * 技能不是朝元素扔特效，而是对页面内容做一件看得见、读得懂、能撤销的事：
+ * 划重点（荧光笔划过一行字）、折页角、盖章、摘字、放大镜、书签定位，
+ * 通用池则是轻敲涟漪、划线、折角。宠物先老老实实走/爬到内容旁边再施放
+ *（大脑负责接近），后果落在内容本身并停留数秒，再自行恢复。绝不画宠物
+ * 到目标的牵引线——横贯页面的珊瑚弦是 li 明确否掉的红线。
+ *
+ * 红线：
+ * - 绝不改布局 / DOM / 文本；后果画在自有 overlay 画布上，逐帧按目标实时
+ *   rect 对齐（滚动时标记跟着内容走），pointer-events:none、打印隐藏。
+ * - skillEffects 'real' 时个别技能会短暂触碰目标本体（摘字时原字变淡、
+ *   盖章时轻压、折角时微掀），只写 transform/filter/transform-origin，
+ *   动前 snapshot 内联原值、播完逐字恢复；外部改写则只撤回我们写入的值。
+ *   目标被悬停/聚焦/外部动画驱动/含 fixed 后代/过大/是宠物站立平台时
+ *   自动降级为纯 overlay。'visual' 永远纯 overlay（不淡化原内容）；
+ *   'off' 由大脑处理（只喊名）。reduced-motion 时无牵引旅行、后果淡入淡出。
+ * - 禁区/隐私区/表单目标由大脑选目标时排除，这里再兜底检查；播放中用户
+ *   开始与目标交互（悬停/聚焦）或目标被移除/尺寸剧变，立即淡出并恢复。
+ * - 所有动画为平滑渐变，闪烁远低于 3 次/秒。
+ *
+ * 材质推断（materials）与反应表（reactions）仍是底层物理：大脑用材质亲和
+ * 参与选目标，元素决定墨色；但呈现层不再是元素粒子命中。
+ */
+
+
+const PAGE_INTERACTIONS = [
+  'highlight', 'dog-ear', 'stamp', 'pluck-glyph', 'magnify', 'bookmark-tie',
+  'tap-ripple', 'underline', 'corner-fold',
+];
+
+// 旧包（只有 element/effects、没有 interaction）按元素映射到页面互动，
+// 旧技能定义继续可用，只是呈现从元素特效变成对内容做的事。
+const LEGACY_ELEMENT_INTERACTION = {
+  fire: 'highlight', water: 'underline', electric: 'tap-ripple', ice: 'magnify',
+  wind: 'corner-fold', shadow: 'stamp', light: 'highlight', gravity: 'bookmark-tie',
+  sound: 'tap-ripple', data: 'pluck-glyph',
+};
+
+function skillInteraction(skill) {
+  if (!skill) return null;
+  if (PAGE_INTERACTIONS.includes(skill.interaction)) return skill.interaction;
+  return LEGACY_ELEMENT_INTERACTION[skill.element] || 'tap-ripple';
+}
+
+// durationMs = 后果总时长（可长于施法姿态，标记停留时宠物已回到日常）；
+// castMs = 宠物保持施法姿态的时长。
+const INTERACTION_TIMING = {
+  highlight: { durationMs: 5200, castMs: 1900 },
+  'dog-ear': { durationMs: 4800, castMs: 1700 },
+  stamp: { durationMs: 4600, castMs: 1600 },
+  'pluck-glyph': { durationMs: 3900, castMs: 3400 },
+  magnify: { durationMs: 4800, castMs: 3100 },
+  'bookmark-tie': { durationMs: 6500, castMs: 2300 },
+  'tap-ripple': { durationMs: 2300, castMs: 1500 },
+  underline: { durationMs: 4400, castMs: 1700 },
+  'corner-fold': { durationMs: 4400, castMs: 1600 },
+};
+
+/** 技能时序（大脑/Studio 据此让施法姿态保持到互动主体完成，而不是 1 秒就站回去）。 */
+function skillTiming(skill) {
+  return INTERACTION_TIMING[skillInteraction(skill)] || { durationMs: 2400, castMs: 1500 };
+}
+
+function psSeg(p, a, b) {
+  return fxEase(fxClamp01((p - a) / Math.max(0.0001, b - a)));
+}
+function psLerp(a, b, t) { return a + (b - a) * t; }
+function psArc(a, b, t, lift) {
+  const mx = (a.x + b.x) / 2;
+  const my = Math.min(a.y, b.y) - lift;
+  const u = 1 - t;
+  return {
+    x: u * u * a.x + 2 * u * t * mx + t * t * b.x,
+    y: u * u * a.y + 2 * u * t * my + t * t * b.y,
+  };
+}
+function psIsZoneOrForm(el) {
+  if (!el || el.nodeType !== 1) return true;
+  if (el.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-pawge-zone]')) return true;
+  if (el.closest && el.closest('[data-pawge-zone], [data-pawge-ignore]')) return true;
+  return false;
+}
+function psTextOf(el) {
+  return ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
+}
+function psHasImage(el) {
+  return el.tagName === 'IMG' || Boolean(el.querySelector && el.querySelector('img'));
+}
+
+/**
+ * 某个页面互动对这个目标是否成立（0 = 不成立，大脑据此排除；>0 为适配度）。
+ * 只做廉价判断（尺寸/文本量/标签），精确几何在 playPageSkill 里准备，
+ * 准备失败同样返回 null 由大脑无冷却中止。
+ */
+function pageSkillSuitability(interaction, el) {
+  if (!el || el.nodeType !== 1 || !el.isConnected || psIsZoneOrForm(el)) return 0;
+  const r = el.getBoundingClientRect();
+  const w = r.width;
+  const h = r.height;
+  if (w < 24 || h < 12) return 0;
+  const textLen = psTextOf(el).length;
+  const tag = el.tagName;
+  const isHeading = /^H[1-6]$/.test(tag);
+  const isCardish = tag === 'ARTICLE' || tag === 'SECTION' || tag === 'BLOCKQUOTE'
+    || tag === 'PRE' || tag === 'FIGURE' || /card|panel|callout|tile|widget/i.test(String(el.className || ''));
+  // 代码块/等宽文本上划线摘字读起来像坏掉的选中态：文字类互动与折角绕开
+  // 它们（盖章/书签落在代码卡上仍然成立）。超大容器（整屏 section）一律
+  // 不成立：折角落在页面角落、印章盖在版块边缘都读不出“对这块内容做的事”。
+  const isCode = tag === 'PRE' || tag === 'CODE'
+    || /code|terminal|console|snippet/i.test(String(el.className || ''));
+  switch (interaction) {
+    case 'highlight':
+    case 'underline':
+      if (textLen < 4 || w < 80 || w > 980 || h > 640 || isCode) return 0;
+      return 0.62 + (isHeading ? 0.28 : 0) + (tag === 'P' || tag === 'BLOCKQUOTE' ? 0.12 : 0);
+    case 'pluck-glyph':
+      if (textLen < 2 || w < 50 || w > 980 || h > 640 || isCode) return 0;
+      return 0.55 + (isHeading ? 0.4 : 0) + (tag === 'P' ? 0.08 : 0);
+    case 'magnify':
+      if ((textLen < 4 && !psHasImage(el)) || w < 90 || w > 980 || h < 26 || h > 640 || isCode) return 0;
+      // 大标题字已经够大，放大镜罩上去只剩半个字：正文/小标题才是它的主场
+      return 0.6 + (tag === 'P' || tag === 'BLOCKQUOTE' ? 0.24 : 0)
+        + (/^H[3-6]$/.test(tag) ? 0.14 : 0) + (tag === 'H1' || tag === 'H2' ? -0.34 : 0)
+        + (psHasImage(el) ? 0.12 : 0);
+    case 'dog-ear':
+    case 'corner-fold':
+      if (w < 130 || w > 760 || h < 62 || h > 460 || isCode) return 0;
+      return 0.6 + (isCardish ? 0.32 : 0);
+    case 'stamp':
+      if (w < 90 || w > 900 || h < 46 || h > 560) return 0;
+      return 0.62 + (isCardish ? 0.24 : 0) + (isHeading ? 0.08 : 0);
+    case 'bookmark-tie':
+      if (w < 80 || w > 900 || h < 32 || h > 560) return 0;
+      return 0.6 + (isHeading ? 0.26 : 0) + (isCardish ? 0.18 : 0);
+    case 'tap-ripple':
+      if (w < 40 || w > 760 || h < 22 || h > 460) return 0;
+      return 0.66;
+    default:
+      return 0;
+  }
+}
+
+/* ---------------- 内容几何（文本行 / 字形 / 放大镜克隆） ---------------- */
+
+function psTextNodes(el, cap = 60) {
+  const out = [];
+  if (!el || typeof document === 'undefined' || !document.createTreeWalker) return out;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (!parent || /^(SCRIPT|STYLE|TEXTAREA|NOSCRIPT)$/.test(parent.tagName)) return NodeFilter.FILTER_REJECT;
+      if (parent.closest('[data-pawge-zone], [data-pawge-ignore], [aria-hidden="true"]')) return NodeFilter.FILTER_REJECT;
+      if (!node.nodeValue || node.nodeValue.trim().length < 2) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  let node = walker.nextNode();
+  while (node && out.length < cap) {
+    out.push(node);
+    node = walker.nextNode();
+  }
+  return out;
+}
+
+function psFontOf(parentEl) {
+  const cs = window.getComputedStyle(parentEl);
+  const size = parseFloat(cs.fontSize) || 16;
+  return {
+    size,
+    font: `${cs.fontStyle || 'normal'} ${cs.fontWeight || '400'} ${size}px ${cs.fontFamily || 'sans-serif'}`,
+    color: cs.color || FX_INK,
+    heading: Boolean(parentEl.closest && parentEl.closest('h1,h2,h3,h4,h5,h6')),
+  };
+}
+
+function psRangeRects(node, start, end) {
+  try {
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, end);
+    return [...range.getClientRects()].filter((r) => r.width > 4 && r.height > 5);
+  } catch (_) {
+    return [];
+  }
+}
+
+/** 挑一行最值得划的文字：标题优先、字号大、行宽适中。返回相对目标 rect 的偏移。 */
+function psPickTextLine(el, elRect) {
+  let best = null;
+  for (const node of psTextNodes(el)) {
+    const parent = node.parentElement;
+    const f = psFontOf(parent);
+    for (const r of psRangeRects(node, 0, node.nodeValue.length)) {
+      if (r.width < 64 || r.height < 9 || r.height > 72) continue;
+      if (r.bottom < 0 || r.top > (window.innerHeight || 820)) continue;
+      const score = (f.heading ? 90 : 0) + f.size * 2.2 + Math.min(r.width, 440) / 14
+        - Math.abs(r.top - elRect.top) / 60;
+      if (!best || score > best.score) {
+        best = {
+          score,
+          dx: r.left - elRect.left,
+          dy: r.top - elRect.top,
+          w: Math.min(r.width, 540),
+          h: r.height,
+          fontSize: f.size,
+        };
+      }
+    }
+  }
+  return best;
+}
+
+/** 摘一个字：标题里挑一个实字，拿到它的精确 rect / 字体 / 颜色。 */
+function psPickGlyph(el, elRect) {
+  const nodes = psTextNodes(el)
+    .map((node) => ({ node, f: psFontOf(node.parentElement) }))
+    .sort((a, b) => (b.f.heading - a.f.heading) || (b.f.size - a.f.size));
+  for (const { node, f } of nodes) {
+    const text = node.nodeValue;
+    const chars = [];
+    let idx = 0;
+    for (const ch of text) {
+      if (/[\p{L}\p{N}]/u.test(ch)) chars.push({ ch, start: idx, end: idx + ch.length });
+      idx += ch.length;
+    }
+    if (chars.length < 2) continue;
+    // 挑靠前三分之一处的一个字（读者一眼能发现少了它，又不摘首字）
+    const pick = chars[Math.min(chars.length - 1, Math.max(0, Math.floor(chars.length * 0.34)))];
+    const rects = psRangeRects(node, pick.start, pick.end);
+    if (!rects.length) continue;
+    const r = rects[0];
+    if (r.width < 5 || r.height < 9) continue;
+    return {
+      ch: pick.ch,
+      dx: r.left - elRect.left,
+      dy: r.top - elRect.top,
+      w: r.width,
+      h: r.height,
+      font: f.font,
+      fontSize: f.size,
+      color: f.color,
+    };
+  }
+  return null;
+}
+
+/** 放大镜克隆素材：逐词 rect + 文本（或图片），偏移相对目标 rect。 */
+function psCloneSegments(el, elRect) {
+  const img = el.tagName === 'IMG' ? el : (el.querySelector ? el.querySelector('img') : null);
+  if (img && img.getBoundingClientRect().width >= elRect.width * 0.55) {
+    const r = img.getBoundingClientRect();
+    return { image: img, dx: r.left - elRect.left, dy: r.top - elRect.top, w: r.width, h: r.height, segments: [] };
+  }
+  const segments = [];
+  for (const node of psTextNodes(el, 40)) {
+    const f = psFontOf(node.parentElement);
+    const text = node.nodeValue;
+    // CJK 逐字成段（整段中文是一个 token 会跨行、rect 失真），拉丁词整词成段
+    const tokens = [];
+    {
+      let i = 0;
+      while (i < text.length) {
+        const ch = text[i];
+        if (/\s/.test(ch)) { i += 1; continue; }
+        if (/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/.test(ch)) {
+          tokens.push({ text: ch, index: i });
+          i += 1;
+        } else {
+          let j = i;
+          while (j < text.length && !/[\s\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/.test(text[j])) j += 1;
+          tokens.push({ text: text.slice(i, j), index: i });
+          i = j;
+        }
+      }
+    }
+    for (const m of tokens) {
+      if (segments.length >= 240) break;
+      const rects = psRangeRects(node, m.index, m.index + m.text.length);
+      if (rects.length) {
+        const r = rects[0];
+        segments.push({
+          text: m.text,
+          dx: r.left - elRect.left,
+          dy: r.top - elRect.top,
+          w: r.width,
+          h: r.height,
+          font: f.font,
+          fontSize: f.size,
+          color: f.color,
+        });
+      }
+    }
+    if (segments.length >= 240) break;
+  }
+  return segments.length ? { image: null, segments } : null;
+}
+
+function psSampleBg(el) {
+  let cur = el;
+  while (cur && cur.nodeType === 1) {
+    const bg = window.getComputedStyle(cur).backgroundColor;
+    if (bg && bg !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(bg)) return bg;
+    cur = cur.parentElement;
+  }
+  return FX_PAPER;
+}
+
+/* ---------------- 本体触碰（snapshot 逐字恢复） ---------------- */
+
+let psNormEl = null;
+function psNormalizeStyleValue(prop, value) {
+  if (!value) return '';
+  try {
+    if (!psNormEl) psNormEl = document.createElement('div');
+    psNormEl.style[prop] = '';
+    psNormEl.style[prop] = value;
+    return psNormEl.style[prop] || value;
+  } catch (_) {
+    return value;
+  }
+}
+
+function psBodyTouch(el, opts) {
+  if (opts.skillEffects !== 'real' || opts.reducedMotion) return null;
+  if (opts.bodyExemptEls && opts.bodyExemptEls.has(el)) return null;
+  if (fxIsInteracting(el) || psIsZoneOrForm(el)) return null;
+  try {
+    if (el.getAnimations && el.getAnimations().some((a) => a.playState === 'running')) return null;
+  } catch (_) { /* ignore */ }
+  if (fxHasFixedDescendant(el)) return null;
+  const r = el.getBoundingClientRect();
+  if (r.width * r.height > 620000) return null;
+  const orig = {
+    transform: el.style.transform || '',
+    filter: el.style.filter || '',
+    transformOrigin: el.style.transformOrigin || '',
+  };
+  const written = { ...orig };
+  let restored = false;
+  return {
+    apply(transform, filter, origin) {
+      if (restored || !el.isConnected) return;
+      written.transform = orig.transform ? `${orig.transform} ${transform}`.trim() : transform;
+      written.filter = orig.filter ? `${orig.filter} ${filter}`.trim() : filter;
+      written.transformOrigin = origin || orig.transformOrigin;
+      el.style.transform = written.transform;
+      el.style.filter = written.filter;
+      if (origin) el.style.transformOrigin = origin;
+      if (el.dataset) el.dataset.pawgeFx = '1';
+    },
+    restore() {
+      if (restored) return;
+      restored = true;
+      if (!el.isConnected) return;
+      for (const prop of ['transform', 'filter', 'transformOrigin']) {
+        // 只在当前值仍是我们写入的值时逐字恢复；外部已改写则尊重外部最新值。
+        // 浏览器会规范化写入值（-0.380deg -> -0.38deg），比较前先同样规范化。
+        if (psNormalizeStyleValue(prop, el.style[prop] || '')
+          === psNormalizeStyleValue(prop, written[prop])) {
+          el.style[prop] = orig[prop];
+        }
+      }
+      if (el.style.length === 0) el.removeAttribute('style');
+      if (el.dataset) delete el.dataset.pawgeFx;
+    },
+  };
+}
+
+/* ---------------- 绘制小件 ---------------- */
+
+/** 背景是否偏暗（决定镜圈/描边用墨色还是纸色）。 */
+function psIsDarkColor(color) {
+  const m = String(color || '').match(/rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/);
+  if (!m) return false;
+  const lum = (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255;
+  return lum < 0.42;
+}
+
+/**
+ * 按 range rect 的中心画一行字：canvas 的 middle 基线对 CJK/衬线字会偏高，
+ * 用 alphabetic 基线 + 0.36em 把字形中心对回 rect 中心（放大镜克隆与
+ * 摘字原位字影都靠这个对齐，否则放大字与原字错位一截）。
+ */
+function psFillTextCentered(c, text, x, centerY, fontSize) {
+  c.textBaseline = 'alphabetic';
+  c.fillText(text, x, centerY + fontSize * 0.36);
+}
+
+/** 盖章落点：在目标四角里挑文字最少的一角（印章落在留白处，不压字）。 */
+function psPickStampSpot(el, elRect, fromPt) {
+  const insetX = 40;
+  const insetY = 40;
+  const cands = [
+    { dx: elRect.width - insetX, dy: insetY, pref: 0 },
+    { dx: elRect.width - insetX, dy: elRect.height - insetY, pref: 0.08 },
+    { dx: insetX, dy: elRect.height - insetY, pref: 0.16 },
+    { dx: insetX, dy: insetY, pref: 0.24 },
+  ].filter((s) => s.dx > 30 && s.dx < elRect.width - 14 && s.dy > 24 && s.dy < elRect.height - 10);
+  if (!cands.length) return { dx: elRect.width - 44, dy: Math.min(40, elRect.height / 2) };
+  const lines = [];
+  for (const node of psTextNodes(el, 30)) {
+    for (const r of psRangeRects(node, 0, node.nodeValue.length)) {
+      lines.push({ x: r.left - elRect.left, y: r.top - elRect.top, w: r.width, h: r.height });
+    }
+  }
+  let best = null;
+  for (const s of cands) {
+    let overlap = 0;
+    for (const ln of lines) {
+      const ox = Math.max(0, Math.min(s.dx + 30, ln.x + ln.w) - Math.max(s.dx - 30, ln.x));
+      const oy = Math.max(0, Math.min(s.dy + 30, ln.y + ln.h) - Math.max(s.dy - 30, ln.y));
+      overlap += ox * oy;
+    }
+    // 印章落在宠物手边的一角：隔着整张卡片飞过去盖章读作隔空施法
+    const near = fromPt
+      ? Math.hypot(elRect.left + s.dx - fromPt.x, elRect.top + s.dy - fromPt.y) / 480 : 0;
+    const score = overlap / 1100 + s.pref + near;
+    if (!best || score < best.score) best = { ...s, score };
+  }
+  return best;
+}
+
+function psRoundRect(c, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  c.beginPath();
+  c.moveTo(x + rr, y);
+  c.lineTo(x + w - rr, y);
+  c.quadraticCurveTo(x + w, y, x + w, y + rr);
+  c.lineTo(x + w, y + h - rr);
+  c.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  c.lineTo(x + rr, y + h);
+  c.quadraticCurveTo(x, y + h, x, y + h - rr);
+  c.lineTo(x, y + rr);
+  c.quadraticCurveTo(x, y, x + rr, y);
+  c.closePath();
+}
+
+/* ---------------- 主入口 ---------------- */
+
+// 同一元素同时只允许一个页面互动：新技能淡出旧标记。否则两个本体触碰
+// 的 snapshot 互相套娃，恢复顺序错了会留 transform/filter 残值。
+const psActiveByEl = new Map();
+
+/**
+ * 在目标元素上播放一个页面互动技能。
+ * opts: { skillEffects, reducedMotion, fromPt, facing, locale, bodyExempt, stampText }
+ * 成功返回 { cancel(), durationMs, castMs, interaction }；几何不成立返回 null
+ *（调用方据此无冷却中止，如目标没有可摘的字）。
+ */
+function playPageSkill(el, skill, opts = {}) {
+  if (!el || el.nodeType !== 1 || !el.isConnected || psIsZoneOrForm(el)) return null;
+  const interaction = skillInteraction(skill);
+  if (!interaction || pageSkillSuitability(interaction, el) <= 0) return null;
+  const mode = opts.skillEffects || 'real';
+  if (mode === 'off') return null;
+  const reduced = Boolean(opts.reducedMotion);
+  const timing = INTERACTION_TIMING[interaction];
+  const durationMs = reduced ? 1300 : timing.durationMs;
+  const castMs = reduced ? 800 : timing.castMs;
+  const elRect0 = el.getBoundingClientRect();
+  // 目标整块在视口外不成立：标记画在屏外只会在滚回时突然出现
+  if (elRect0.bottom < 0 || elRect0.top > (window.innerHeight || 820)
+    || elRect0.right < 0 || elRect0.left > (window.innerWidth || 1280)) return null;
+  const accent = (skill.particle && skill.particle.color)
+    || (ELEMENT_STYLE[skill.element] && ELEMENT_STYLE[skill.element].color) || FX_CORAL;
+  const fromPt = opts.fromPt || { x: elRect0.left - 40, y: elRect0.bottom + 30 };
+  const facing = opts.facing || 1;
+  const zh = String(opts.locale || '').startsWith('zh');
+  const seed = Math.random() * 1000;
+
+  // 几何准备（失败即不成立）
+  let line = null;
+  let glyph = null;
+  let clone = null;
+  if (interaction === 'highlight' || interaction === 'underline' || interaction === 'tap-ripple') {
+    line = psPickTextLine(el, elRect0);
+    if (!line && interaction !== 'tap-ripple') return null;
+  }
+  if (interaction === 'pluck-glyph') {
+    glyph = psPickGlyph(el, elRect0);
+    if (!glyph) return null;
+  }
+  if (interaction === 'magnify') {
+    clone = psCloneSegments(el, elRect0);
+    if (!clone) return null;
+  }
+  const stampSpot = interaction === 'stamp' ? psPickStampSpot(el, elRect0, fromPt) : null;
+  const bg = psSampleBg(el);
+  // 折角折在宠物手边、且压字少的一角（贴视口缘时让开，避免被切掉）
+  let cornerSide = elRect0.right > (window.innerWidth || 1280) - 56 ? -1
+    : elRect0.left < 56 ? 1
+      : (fromPt.x < elRect0.left + elRect0.width / 2 ? -1 : 1); // 1=右上角 -1=左上角
+  if ((interaction === 'dog-ear' || interaction === 'corner-fold')
+    && elRect0.left >= 56 && elRect0.right <= (window.innerWidth || 1280) - 56) {
+    const foldS = Math.max(26, Math.min(48, Math.min(elRect0.width, elRect0.height) * 0.32));
+    const lines = [];
+    for (const node of psTextNodes(el, 30)) {
+      for (const rr of psRangeRects(node, 0, node.nodeValue.length)) {
+        lines.push({ x: rr.left - elRect0.left, y: rr.top - elRect0.top, w: rr.width, h: rr.height });
+      }
+    }
+    const cornerScore = (side) => {
+      const cx0 = side > 0 ? elRect0.width - foldS : 0;
+      let overlap = 0;
+      for (const ln of lines) {
+        const ox = Math.max(0, Math.min(cx0 + foldS, ln.x + ln.w) - Math.max(cx0, ln.x));
+        const oy = Math.max(0, Math.min(foldS, ln.y + ln.h) - Math.max(0, ln.y));
+        overlap += ox * oy;
+      }
+      const cornerX = elRect0.left + (side > 0 ? elRect0.width : 0);
+      return overlap / 700 + Math.abs(cornerX - fromPt.x) / 520;
+    };
+    cornerSide = cornerScore(1) <= cornerScore(-1) ? 1 : -1;
+  }
+  const exemptEls = new Set();
+  if (opts.bodyExempt) {
+    for (const item of opts.bodyExempt) {
+      if (item) exemptEls.add(item.nodeType === 1 ? item : item.el);
+    }
+  }
+  // 先撤旧互动的本体触碰，再 snapshot，保证原值干净
+  const prevAnim = psActiveByEl.get(el);
+  if (prevAnim && !prevAnim.done) prevAnim.fadeOut();
+  const body = psBodyTouch(el, { skillEffects: mode, reducedMotion: reduced, bodyExemptEls: exemptEls });
+  const stampText = opts.stampText
+    || (skill.mark && (zh ? skill.mark['zh-CN'] || skill.mark.en : skill.mark.en || skill.mark['zh-CN']))
+    || (zh ? '已阅' : 'READ');
+
+  fxEnsureCanvas();
+  const anim = {
+    kind: `page-${interaction}`,
+    el,
+    start: performance.now(),
+    durationMs,
+    particleCount: 3,
+    fading: 0,
+    done: false,
+    vw0: window.innerWidth || 0,
+    vh0: window.innerHeight || 0,
+    fadeOut() {
+      if (anim.done) return;
+      if (!anim.fading) anim.fading = performance.now();
+      if (body) body.restore();
+      fxStartLoop();
+    },
+    draw(c, now) {
+      if (anim.done) return false;
+      const finish = () => {
+        anim.done = true;
+        if (psActiveByEl.get(el) === anim) psActiveByEl.delete(el);
+        if (body) body.restore();
+        return false;
+      };
+      if (!el.isConnected) return finish();
+      const r = el.getBoundingClientRect();
+      // 目标尺寸剧变（布局重排）时标记已对不齐，淡出恢复
+      if (Math.abs(r.width - elRect0.width) > 6 || Math.abs(r.height - elRect0.height) > 6) {
+        if (!anim.fading) anim.fading = now;
+      }
+      if (!anim.fading && (fxIsInteracting(el) || psIsZoneOrForm(el))) anim.fading = now;
+      // 视口尺寸变化（resize/旋转）后行/字形/克隆偏移可能已对不齐：淡出，
+      // 不留错位残影。目标整块滚出视口同样淡出，不在屏外继续画。
+      if (!anim.fading && (Math.abs((window.innerWidth || 0) - anim.vw0) > 2
+        || Math.abs((window.innerHeight || 0) - anim.vh0) > 2)) anim.fading = now;
+      if (!anim.fading && (r.bottom < -40 || r.top > (window.innerHeight || 820) + 40
+        || r.right < -40 || r.left > (window.innerWidth || 1280) + 40)) anim.fading = now;
+      let fadeK = 1;
+      if (anim.fading) {
+        fadeK = fxClamp01(1 - (now - anim.fading) / 200);
+        if (body) body.restore();
+        if (fadeK <= 0) return finish();
+      }
+      const p = fxClamp01((now - anim.start) / durationMs);
+      if (p >= 1 && !anim.fading) return finish();
+      // reduced-motion：后果直接淡入、停留、淡出，无旅行/摆动
+      const enter = reduced ? psSeg(p, 0, 0.18) : null;
+      const holdAlpha = reduced
+        ? Math.min(enter, 1 - psSeg(p, 0.78, 1)) * fadeK
+        : fadeK;
+      const t = (now - anim.start) / 1000;
+
+      if (interaction === 'highlight' || interaction === 'underline') {
+        const lx = r.left + line.dx;
+        const ly = r.top + line.dy;
+        const sweep = reduced ? 1 : psSeg(p, 0.02, 0.26);
+        const out = reduced ? 1 - psSeg(p, 0.78, 1) : 1 - psSeg(p, 0.8, 1);
+        const alpha = Math.min(out, reduced ? enter : 1) * fadeK;
+        const w = line.w * sweep;
+        // 从宠物所在一侧扫起：丝带扫到哪，笔痕长到哪
+        const sweepDir = fromPt.x > lx + line.w / 2 ? -1 : 1;
+        const sx0 = sweepDir > 0 ? lx : lx + line.w;
+        const sx1 = sx0 + sweepDir * w;
+        if (w > 2 && alpha > 0.01) {
+          c.save();
+          if (interaction === 'highlight') {
+            const hh = Math.max(9, line.h * 0.78);
+            const y = ly + line.h - hh + 1;
+            const dark = psIsDarkColor(bg);
+            const x0 = Math.min(sx0, sx1);
+            // 两遍笔触：先一层宽而淡的晕染（墨渗进纸纹），再一层实芯；
+            // 两端收尖（起笔/收笔的斜切），不是方头贴纸条。
+            const strokePath = (inset, grow) => {
+              c.beginPath();
+              const a = x0 - 3 + inset;
+              const b = x0 + w + 3 - inset;
+              c.moveTo(a, y + hh * 0.32 - grow);
+              for (let i = 1; i <= 6; i += 1) {
+                c.lineTo(a + (b - a) * (i / 6), y - grow + (fxSeeded(seed, i) - 0.5) * 2.6);
+              }
+              c.lineTo(b, y + hh * 0.68 + grow);
+              for (let i = 5; i >= 0; i -= 1) {
+                c.lineTo(a + (b - a) * (i / 6), y + hh + grow + (fxSeeded(seed, i + 20) - 0.5) * 2.6);
+              }
+              c.closePath();
+            };
+            c.globalAlpha = alpha * (dark ? 0.16 : 0.2);
+            c.fillStyle = '#EFC65C';
+            strokePath(-2, 2.2);
+            c.fill();
+            c.globalAlpha = alpha * (dark ? 0.34 : 0.4);
+            strokePath(0, 0);
+            c.fill();
+            // 墨在下缘积聚的一道深线（荧光笔压痕）
+            c.globalAlpha = alpha * 0.22;
+            c.strokeStyle = '#C9932F';
+            c.lineWidth = 1.6;
+            c.lineCap = 'round';
+            c.beginPath();
+            c.moveTo(x0 + 2, y + hh - 1.5);
+            c.lineTo(x0 + Math.max(2, w - 2), y + hh - 2.5);
+            c.stroke();
+            // 扫动中的湿润笔尖：前端一小段更浓更亮，停下后即成收尾墨点
+            c.globalAlpha = alpha * 0.3;
+            c.fillStyle = '#D9A83C';
+            c.beginPath();
+            c.ellipse(sx1, y + hh / 2, 5, hh * 0.4, 0, 0, Math.PI * 2);
+            c.fill();
+          } else {
+            // 划线是铅笔墨线，不是珊瑚红线（红线类已整类清除）
+            // 铅笔线：主线 + 一道错开半毫米的淡影（笔尖两次蹭过纸面），
+            // 起收笔渐细靠分段描摹实现
+            const y = ly + line.h + 3;
+            for (const pass of [{ dy: 1.1, a: 0.22, lw: 1.4 }, { dy: 0, a: 0.88, lw: 2.6 }]) {
+              c.globalAlpha = alpha * pass.a;
+              c.strokeStyle = psIsDarkColor(bg) ? '#D8C9AE' : '#6B5B45';
+              c.lineCap = 'round';
+              for (let i = 0; i < 8; i += 1) {
+                const t0 = i / 8;
+                const t1 = (i + 1) / 8;
+                c.lineWidth = pass.lw * (0.55 + 0.45 * Math.sin(Math.min(1, t0 * 1.15) * Math.PI * 0.72));
+                c.beginPath();
+                c.moveTo(sx0 + sweepDir * w * t0, y + pass.dy + Math.sin(i * 1.7 + seed) * 1.1);
+                c.lineTo(sx0 + sweepDir * w * t1, y + pass.dy + Math.sin((i + 1) * 1.7 + seed) * 1.1);
+                c.stroke();
+              }
+            }
+          }
+          c.restore();
+        }
+        return true;
+      }
+
+      if (interaction === 'dog-ear' || interaction === 'corner-fold') {
+        const foldIn = reduced ? enter : psSeg(p, 0.04, 0.24);
+        const foldOut = reduced ? 1 - psSeg(p, 0.78, 1) : 1 - psSeg(p, 0.82, 1);
+        const f = Math.min(foldIn, foldOut) * fadeK;
+        if (f <= 0.01) return true;
+        const maxS = Math.max(26, Math.min(48, Math.min(r.width, r.height) * 0.32));
+        // 折下去时先过冲一点再回弹定住（纸的弹性），不是线性长出来
+        const settle = reduced ? fxEase(f)
+          : fxEase(f) + Math.sin(Math.min(1, foldIn) * Math.PI) * 0.05 * foldOut;
+        const s = maxS * settle;
+        const cxr = cornerSide > 0 ? r.right : r.left;
+        const dir = cornerSide;
+        const A = { x: cxr - dir * s, y: r.top };
+        const B = { x: cxr, y: r.top + s };
+        const D = { x: cxr - dir * s, y: r.top + s };
+        c.save();
+        // 折起后露出的“下一页”暗角（带圆角切口，不盖出方角贴纸感）
+        c.globalAlpha = 0.22 * f;
+        c.fillStyle = '#8A6D4A';
+        c.beginPath();
+        c.moveTo(A.x, A.y);
+        c.lineTo(cxr - dir * 10, r.top);
+        c.quadraticCurveTo(cxr, r.top, cxr, r.top + 10);
+        c.lineTo(B.x, B.y);
+        c.closePath();
+        c.fill();
+        // 页角投在卡面上的软影
+        c.globalAlpha = 0.14 * f;
+        c.fillStyle = FX_INK;
+        c.beginPath();
+        c.moveTo(A.x - dir * 3, A.y + 5);
+        c.lineTo(B.x - dir * 3, B.y + 5);
+        c.lineTo(D.x - dir * 3, D.y + 5);
+        c.closePath();
+        c.fill();
+        // 翻折的页角（纸背，暖米色与卡面拉开层次）+ 折痕
+        c.globalAlpha = 0.98 * f;
+        const grad = c.createLinearGradient(A.x, A.y, D.x, D.y);
+        grad.addColorStop(0, '#F7EBD4');
+        grad.addColorStop(1, '#E4CFA8');
+        c.fillStyle = grad;
+        c.beginPath();
+        c.moveTo(A.x, A.y);
+        c.quadraticCurveTo(D.x - dir * s * 0.16, D.y - s * 0.16, B.x, B.y);
+        c.lineTo(D.x, D.y);
+        c.closePath();
+        c.fill();
+        // 纸背纤维与透印的字影：折起的页角是纸，不是米色三角贴纸
+        c.save();
+        c.beginPath();
+        c.moveTo(A.x, A.y);
+        c.quadraticCurveTo(D.x - dir * s * 0.16, D.y - s * 0.16, B.x, B.y);
+        c.lineTo(D.x, D.y);
+        c.closePath();
+        c.clip();
+        c.globalAlpha = 0.1 * f;
+        c.strokeStyle = '#8A6D4A';
+        c.lineWidth = 2.2;
+        for (let i = 0; i < 3; i += 1) {
+          const gy = D.y - s * (0.22 + i * 0.2);
+          c.beginPath();
+          c.moveTo(Math.min(A.x, D.x) + 4, gy);
+          c.lineTo(Math.max(A.x, D.x) - 3 - i * 5, gy);
+          c.stroke();
+        }
+        c.globalAlpha = 0.16 * f;
+        c.fillStyle = '#FFFDF4';
+        for (let i = 0; i < 14; i += 1) {
+          const fx = Math.min(A.x, D.x) + fxSeeded(seed, i + 40) * s;
+          const fy = r.top + fxSeeded(seed, i + 60) * s;
+          c.fillRect(fx, fy, 2.4, 0.9);
+        }
+        // 卷起的尖端受光
+        const tipGrad = c.createRadialGradient(D.x, D.y, 1, D.x, D.y, s * 0.75);
+        tipGrad.addColorStop(0, 'rgba(255,253,244,0.55)');
+        tipGrad.addColorStop(1, 'rgba(255,253,244,0)');
+        c.globalAlpha = f;
+        c.fillStyle = tipGrad;
+        c.fillRect(Math.min(A.x, D.x) - 2, r.top - 2, s + 6, s + 6);
+        c.restore();
+        c.globalAlpha = 0.55 * f;
+        c.strokeStyle = FX_INK;
+        c.lineWidth = 1.15;
+        c.beginPath();
+        c.moveTo(A.x, A.y);
+        c.quadraticCurveTo(D.x - dir * s * 0.16, D.y - s * 0.16, B.x, B.y);
+        c.lineTo(D.x, D.y);
+        c.closePath();
+        c.stroke();
+        c.globalAlpha = 0.35 * f;
+        c.strokeStyle = '#8A6D4A';
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.moveTo(A.x, A.y);
+        c.lineTo(B.x, B.y);
+        c.stroke();
+        c.restore();
+        if (body && !reduced) {
+          body.apply(`rotate(${(-0.38 * dir * f).toFixed(3)}deg) translateY(${(-1.6 * f).toFixed(2)}px)`,
+            '', `${cornerSide > 0 ? '100%' : '0%'} 0%`);
+        }
+        return true;
+      }
+
+      if (interaction === 'stamp') {
+        const press = reduced ? enter : psSeg(p, 0.06, 0.2);
+        const out = reduced ? 1 - psSeg(p, 0.78, 1) : 1 - psSeg(p, 0.82, 1);
+        const alpha = Math.min(press * 1.4, reduced ? 1 : psSeg(p, 0.02, 0.13)) * out * fadeK;
+        if (alpha <= 0.01) return true;
+        const cx = r.left + stampSpot.dx;
+        const cy = r.top + stampSpot.dy;
+        const travel = reduced ? 1 : psSeg(p, 0.02, 0.18);
+        const pos = reduced ? { x: cx, y: cy } : psArc(fromPt, { x: cx, y: cy }, fxEase(travel), 46);
+        const squash = !reduced && p > 0.16 && p < 0.34
+          ? Math.sin(((p - 0.16) / 0.18) * Math.PI) : 0;
+        const scale = psLerp(0.72, 1, fxEase(travel)) * (1 + squash * 0.06);
+        const rad = 31;
+        c.save();
+        c.translate(pos.x, pos.y);
+        // 落印后角度微微回正定住（手腕松开的瞬间）
+        c.rotate(-0.19 + 0.045 * psSeg(p, 0.2, 0.42));
+        c.scale(scale, scale * (1 - squash * 0.13));
+        c.globalAlpha = alpha * 0.92;
+        const stampInk = psIsDarkColor(bg) ? '#F08A76' : FX_CORAL_DARK;
+        // 印泥不是矢量圆：外圈分段描摹，粗细/浓淡随角度起伏，偶有缺口；
+        // 底下还有一道错开 1px 的淡影（盖章时手抖的双影）
+        const inkRing = (rr, lw, aMul, dx, dy) => {
+          c.strokeStyle = stampInk;
+          c.lineCap = 'round';
+          for (let i = 0; i < 28; i += 1) {
+            const a0 = (i / 28) * Math.PI * 2;
+            const a1 = ((i + 1.15) / 28) * Math.PI * 2;
+            const dens = 0.55 + fxSeeded(seed, i + Math.round(rr)) * 0.6;
+            if (fxSeeded(seed, i + 90) < 0.07) continue; // 印泥缺口
+            c.globalAlpha = alpha * 0.92 * aMul * Math.min(1, dens);
+            c.lineWidth = lw * (0.75 + fxSeeded(seed, i + 30) * 0.55);
+            c.beginPath();
+            c.arc(dx, dy, rr + (fxSeeded(seed, i + 50) - 0.5) * 1.1, a0, a1);
+            c.stroke();
+          }
+        };
+        inkRing(rad, 3, 0.32, 1.1, 0.8);
+        inkRing(rad, 3, 1, 0, 0);
+        inkRing(rad - 5, 1.4, 0.9, 0, 0);
+        c.globalAlpha = alpha * 0.92;
+        c.fillStyle = stampInk;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.font = '700 11px system-ui, sans-serif';
+        c.fillText('★', 0, -13);
+        c.font = `700 ${stampText.length > 3 ? 11.5 : stampText.length > 2 ? 13 : 17}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+        try { c.letterSpacing = stampText.length <= 2 ? '3px' : '1px'; } catch (_) { /* older canvas */ }
+        c.fillText(stampText, stampText.length <= 2 ? 1.5 : 0, 9);
+        try { c.letterSpacing = '0px'; } catch (_) { /* ignore */ }
+        // 圈外溅出的小墨点（压印瞬间）
+        c.globalAlpha = alpha * 0.5;
+        c.fillStyle = stampInk;
+        for (let i = 0; i < 9; i += 1) {
+          const a = fxSeeded(seed, i + 120) * Math.PI * 2;
+          const d = rad + 2.5 + fxSeeded(seed, i + 140) * 5;
+          c.beginPath();
+          c.arc(Math.cos(a) * d, Math.sin(a) * d, 0.7 + fxSeeded(seed, i + 160) * 1.1, 0, Math.PI * 2);
+          c.fill();
+        }
+        // 印泥不匀：几处浅色斑驳
+        c.globalAlpha = alpha * 0.16;
+        c.fillStyle = bg; // 斑驳透出的是纸面本身（暗底上不能是白斑）
+        for (let i = 0; i < 7; i += 1) {
+          const a = fxSeeded(seed, i) * Math.PI * 2;
+          const d = fxSeeded(seed, i + 9) * rad * 0.85;
+          c.beginPath();
+          c.arc(Math.cos(a) * d, Math.sin(a) * d, 2 + fxSeeded(seed, i + 17) * 4, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.restore();
+        if (!reduced && squash > 0) {
+          // 压印瞬间墨迹微微晕开（柔边光晕，不是手绘圈）
+          c.save();
+          c.globalAlpha = squash * 0.13 * fadeK;
+          c.fillStyle = FX_CORAL_DARK;
+          c.beginPath();
+          c.ellipse(cx, cy + 2, rad + 6 + squash * 10, rad * 0.82 + squash * 7, -0.16, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+          if (body) {
+            body.apply(`scale(${(1 + squash * 0.005).toFixed(4)}, ${(1 - squash * 0.011).toFixed(4)})`,
+              '', '50% 0%');
+          }
+        } else if (body && p >= 0.34) {
+          body.restore();
+        }
+        return true;
+      }
+
+      if (interaction === 'pluck-glyph') {
+        const gx = r.left + glyph.dx + glyph.w / 2;
+        const gy = r.top + glyph.dy + glyph.h / 2;
+        // 字抱在宠物头侧上方玩，不压气泡；大字号标题的字不放大成巨字
+        const hand = {
+          x: Math.max(54, Math.min((window.innerWidth || 1280) - 54, fromPt.x + facing * 46)),
+          y: Math.max(64, Math.min((window.innerHeight || 820) - 48, fromPt.y + 4)),
+        };
+        const playScale = Math.max(1.05, Math.min(1.34, 35 / Math.max(12, glyph.fontSize)));
+        let pos = { x: gx, y: gy };
+        let scale = 1;
+        let rot = 0;
+        let copyAlpha = 1;
+        let patchK = 0;
+        if (reduced) {
+          patchK = holdAlpha;
+          pos = { x: gx + glyph.w * 0.9 + 10, y: gy - glyph.h * 0.55 };
+          scale = Math.min(1.12, playScale);
+          copyAlpha = holdAlpha;
+        } else if (p < 0.16) {
+          const k = fxEase(psSeg(p, 0.02, 0.16));
+          pos = psArc({ x: gx, y: gy }, hand, k, 54);
+          scale = psLerp(1, playScale, k);
+          patchK = k;
+          copyAlpha = k; // 拷贝随原字变淡才显形，避免原位双绘变粗
+          rot = Math.sin(k * Math.PI) * 0.24 * facing;
+        } else if (p < 0.64) {
+          const q = (p - 0.16) / 0.48;
+          pos = {
+            x: hand.x + Math.sin(q * Math.PI * 3) * 13 * facing,
+            y: hand.y - Math.abs(Math.sin(q * Math.PI * 2.5)) * 17 - 4,
+          };
+          scale = playScale + Math.sin(q * Math.PI * 5) * 0.04;
+          rot = Math.sin(q * Math.PI * 3) * 0.24 * facing;
+          patchK = 1;
+          if (q > 0.15 && q < 0.9) {
+            fxDrawPaperRing(c, pos.x, pos.y + 4, 17 + Math.sin(q * Math.PI * 6) * 3,
+              0.28 * fadeK, '#8A6D4A', seed, 0.7);
+          }
+        } else if (p < 0.84) {
+          const k = fxEase(psSeg(p, 0.64, 0.84));
+          pos = psArc(hand, { x: gx, y: gy }, k, 48);
+          scale = psLerp(playScale, 1, k);
+          patchK = 1 - psSeg(p, 0.78, 0.9);
+          copyAlpha = 1 - psSeg(p, 0.8, 0.92);
+          rot = Math.sin(k * Math.PI) * -0.2 * facing;
+        } else {
+          patchK = 1 - psSeg(p, 0.84, 0.94);
+          copyAlpha = 1 - psSeg(p, 0.84, 0.92);
+        }
+        // 原字位置：纸色补丁 + 淡淡的字影，读作“这个字被摘走了”
+        if (patchK > 0.01) {
+          c.save();
+          const pad = 2.5;
+          // 补丁边缘羽化（径向渐变），不留方块贴纸边
+          const patchGrad = c.createRadialGradient(gx, gy, 1, gx, gy,
+            Math.max(glyph.w, glyph.h) * 0.78 + pad * 2);
+          patchGrad.addColorStop(0, bg);
+          patchGrad.addColorStop(0.78, bg);
+          // 羽化到同色透明（渐变到透明黑会在浅底上留一圈灰边）
+          patchGrad.addColorStop(1, bg.replace(/^rgb\(([^)]+)\)$/, 'rgba($1,0)'));
+          c.globalAlpha = patchK * fadeK * (mode === 'visual' ? 0.45 : 0.97);
+          c.fillStyle = patchGrad;
+          c.fillRect(gx - glyph.w / 2 - pad * 3, gy - glyph.h / 2 - pad * 3,
+            glyph.w + pad * 6, glyph.h + pad * 6);
+          c.globalAlpha = patchK * fadeK * 0.15;
+          c.fillStyle = glyph.color;
+          c.font = glyph.font;
+          c.textAlign = 'center';
+          psFillTextCentered(c, glyph.ch, gx, gy, glyph.fontSize);
+          c.restore(); // 不画珊瑚虚线框：字影本身已说明“被摘走了”
+        }
+        if (body && !reduced) {
+          if (p < 0.84) {
+            const dim = Math.min(psSeg(p, 0.04, 0.16), 1 - psSeg(p, 0.76, 0.9));
+            body.apply('', `opacity(${(1 - dim * 0.13).toFixed(3)}) saturate(${(1 - dim * 0.18).toFixed(3)})`, '');
+          } else {
+            body.restore();
+          }
+        }
+        // 被摘走的字本体（原字体/原颜色的拷贝）
+        if (copyAlpha > 0.01) {
+          c.save();
+          fxSoftShadow(c, pos.x, pos.y + glyph.fontSize * scale * 0.72, glyph.fontSize * scale * 0.5,
+            0.75 * copyAlpha * fadeK);
+          c.translate(pos.x, pos.y);
+          c.rotate(rot);
+          c.scale(scale, scale);
+          // 字是连一小片撕纸一起摘下来的：纸片衬底 + 撕口边，材质成立
+          const sw = glyph.w * 0.6 + 3.5;
+          const sh = glyph.h * 0.52 + 3;
+          c.globalAlpha = copyAlpha * fadeK * 0.96;
+          c.fillStyle = psIsDarkColor(bg) ? '#EFE6D4' : '#FFFDF6';
+          c.strokeStyle = 'rgba(60,54,51,0.38)';
+          c.lineWidth = 1 / Math.max(1, scale);
+          c.beginPath();
+          const j = (i) => (fxSeeded(seed, i + 200) - 0.5) * 3.2;
+          c.moveTo(-sw + j(1), -sh + j(2));
+          c.lineTo(-sw * 0.2, -sh + j(3));
+          c.lineTo(sw + j(4), -sh * 0.9 + j(5));
+          c.lineTo(sw * 0.94 + j(6), sh * 0.2);
+          c.lineTo(sw * 0.8 + j(7), sh + j(8));
+          c.lineTo(-sw * 0.1, sh * 0.9 + j(9));
+          c.lineTo(-sw + j(10), sh * 0.6);
+          c.closePath();
+          c.fill();
+          c.stroke();
+          c.globalAlpha = copyAlpha * fadeK;
+          c.fillStyle = psIsDarkColor(bg) ? '#3C3633' : glyph.color;
+          c.font = glyph.font;
+          c.textAlign = 'center';
+          psFillTextCentered(c, glyph.ch, 0, 0, glyph.fontSize);
+          c.restore();
+        }
+        return true;
+      }
+
+      if (interaction === 'magnify') {
+        // 时序（li 指出“放大镜提前显字”）：回形针环先以小闭环从宠物手边
+        // 飞到焦点——飞行途中镜内什么都不画；到达后环才展开，克隆文字随
+        // 展开淡入、倍率从 1 长到目标倍率。克隆只在镜心已落在焦点上时出现。
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 820;
+        const radFull = Math.max(50, Math.min(78, vw * 0.165, Math.max(r.height * 0.66, 60)));
+        const travel = reduced ? 1 : psSeg(p, 0.02, 0.2);
+        const reveal = reduced ? enter : psSeg(p, 0.2, 0.32);
+        const scan = reduced ? 0.5 : psSeg(p, 0.32, 0.82);
+        const out = reduced ? 1 - psSeg(p, 0.78, 1) : 1 - psSeg(p, 0.86, 1);
+        const ringAlpha = Math.min(reduced ? enter : travel * 2, 1) * out * fadeK;
+        const cloneAlpha = reveal * out * fadeK;
+        if (ringAlpha <= 0.01) return true;
+        const rad = radFull * (0.3 + 0.7 * fxEase(reveal));
+        const focusSeg = clone.segments && clone.segments.length
+          ? clone.segments[Math.floor(clone.segments.length / 3)] : null;
+        // 焦点沿真实文字行扫描（取同一行的字段位置插值），镜心下永远有字，
+        // 不会出现一面空镜子罩在段落留白上。
+        let focus;
+        if (focusSeg) {
+          const lineSegs = clone.segments
+            .filter((s) => Math.abs(s.dy - focusSeg.dy) < 5)
+            .sort((a, b) => a.dx - b.dx);
+          let a = lineSegs[Math.floor(lineSegs.length * 0.22)] || focusSeg;
+          let b = lineSegs[Math.floor(lineSegs.length * 0.72)] || focusSeg;
+          // 从宠物所在一侧扫起，镜子不横穿整行才开始工作
+          if (fromPt.x > r.left + r.width / 2) { const tmp = a; a = b; b = tmp; }
+          focus = {
+            x: r.left + psLerp(a.dx + a.w / 2, b.dx + b.w / 2, fxEase(scan)),
+            y: r.top + focusSeg.dy + focusSeg.h / 2,
+          };
+        } else {
+          focus = {
+            x: r.left + r.width * psLerp(0.38, 0.6, fxEase(scan)),
+            y: r.top + Math.min(r.height * psLerp(0.38, 0.62, fxEase(scan)), r.height - 8),
+          };
+        }
+        // 飞行终点是扫描起点；展开后镜心才跟随扫描焦点
+        const arrivePt = { x: focus.x, y: focus.y };
+        if (!reduced && travel < 1) {
+          // 扫描尚未开始时 focus 即扫描起点（scan=0），直接飞向它
+          arrivePt.x = focus.x; arrivePt.y = focus.y;
+        }
+        let center = reduced ? focus : psArc(fromPt, arrivePt, fxEase(travel), 40);
+        if (!reduced && travel >= 1) center = focus;
+        // 镜心钳在视口内，环与回形针不被视口边缘切掉
+        center = {
+          x: vw > radFull * 2 + 16 ? Math.max(radFull + 6, Math.min(vw - radFull - 6, center.x)) : center.x,
+          y: vh > radFull * 2 + 40 ? Math.max(radFull + 22, Math.min(vh - radFull - 8, center.y)) : center.y,
+        };
+        // 放大倍率按字号收敛：正文放大约 1.7 倍，大字只轻放大，不罩出半个字
+        const avgFont = focusSeg ? focusSeg.fontSize : 16;
+        const zoomFull = Math.max(1.2, Math.min(1.6, 27 / Math.max(11, avgFont)));
+        const zoom = psLerp(1, zoomFull, fxEase(reveal));
+        if (cloneAlpha > 0.01) {
+          c.save();
+          fxSoftShadow(c, center.x, center.y + rad + 8, rad * 0.8, 0.8 * cloneAlpha);
+          // 镜内：放大的内容克隆（真映射：焦点内容放大到镜心），严格裁剪在环内
+          c.beginPath();
+          c.arc(center.x, center.y, Math.max(1, rad - 1.5), 0, Math.PI * 2);
+          c.clip();
+          c.globalAlpha = cloneAlpha * 0.98;
+          c.fillStyle = bg;
+          c.fillRect(center.x - rad, center.y - rad, rad * 2, rad * 2);
+          // 暖色玻璃微 tint（纸面反光的温度，不是冷蓝镜面）
+          c.globalAlpha = cloneAlpha * 0.07;
+          c.fillStyle = '#FFF3DC';
+          c.fillRect(center.x - rad, center.y - rad, rad * 2, rad * 2);
+          if (clone.image && clone.image.complete && clone.image.naturalWidth) {
+            const ix = r.left + clone.dx;
+            const iy = r.top + clone.dy;
+            c.globalAlpha = cloneAlpha;
+            c.drawImage(clone.image,
+              center.x + (ix - focus.x) * zoom, center.y + (iy - focus.y) * zoom,
+              clone.w * zoom, clone.h * zoom);
+          } else {
+            for (const seg of clone.segments) {
+              const sx = r.left + seg.dx;
+              const sy = r.top + seg.dy + seg.h / 2;
+              const dx = center.x + (sx - focus.x) * zoom;
+              const dy = center.y + (sy - focus.y) * zoom;
+              if (dx < center.x - rad - seg.w * zoom || dx > center.x + rad + 10
+                || dy < center.y - rad - 24 || dy > center.y + rad + 24) continue;
+              c.save();
+              c.translate(dx, dy);
+              c.scale(zoom, zoom);
+              c.globalAlpha = cloneAlpha;
+              c.fillStyle = seg.color;
+              c.font = seg.font;
+              c.textAlign = 'left';
+              psFillTextCentered(c, seg.text, 0, 0, seg.fontSize);
+              c.restore();
+            }
+          }
+          // 镜圈内侧的压影：玻璃坐在纸上的一圈接触阴影
+          c.globalAlpha = cloneAlpha * (psIsDarkColor(bg) ? 0.05 : 0.16);
+          c.strokeStyle = FX_INK;
+          c.lineWidth = 5;
+          c.beginPath();
+          c.arc(center.x, center.y, rad - 3.5, Math.PI * 0.55, Math.PI * 1.35);
+          c.stroke();
+          // 镜面微光（纸面反光，不是发光）
+          c.globalAlpha = cloneAlpha * (psIsDarkColor(bg) ? 0.05 : 0.1);
+          c.fillStyle = '#FFFFFF';
+          c.beginPath();
+          c.ellipse(center.x - rad * 0.36, center.y - rad * 0.44, rad * 0.42, rad * 0.18, -0.6, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+        }
+        // 回形针弯成的镜圈：双股铁丝 + 顶部小环（暗底上换纸色铁丝）
+        c.save();
+        c.globalAlpha = ringAlpha;
+        c.strokeStyle = psIsDarkColor(bg) ? '#E8DFD2' : FX_INK;
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.arc(center.x, center.y, rad, 0, Math.PI * 2);
+        c.stroke();
+        if (rad > 26) {
+          c.lineWidth = 1.6;
+          c.globalAlpha = ringAlpha * 0.75;
+          c.beginPath();
+          c.arc(center.x + 2.5, center.y - 2, rad - 4.5, Math.PI * 0.15, Math.PI * 1.72);
+          c.stroke();
+        }
+        c.restore();
+        fxDrawClip(c, center.x, center.y - rad - 6, 7 + 6 * fxEase(reveal), 0.12, ringAlpha);
+        return true;
+      }
+
+      if (interaction === 'bookmark-tie') {
+        // 系在宠物手边的上缘位置，不是固定 78% 处隔空出现
+        const knotX = Math.max(r.left + 34, Math.min(r.left + r.width - 34, fromPt.x + facing * 74));
+        const knotY = r.top;
+        const grow = reduced ? enter : psSeg(p, 0.05, 0.22);
+        const untie = reduced ? 1 - psSeg(p, 0.78, 1) : 1 - psSeg(p, 0.86, 1);
+        const f = Math.min(grow, untie) * fadeK;
+        if (f <= 0.01) return true;
+        const sway = reduced ? 0 : Math.sin(t * 2.1) * 5 * (1 - psSeg(p, 0.3, 0.8) * 0.55);
+        const len = 60 * fxEase(f);
+        const wHalf = 8;
+        c.save();
+        fxSoftShadow(c, knotX + sway * 0.5, knotY + len + 6, 15, 0.7 * f);
+        // 垂在内容上缘的书签丝带（V 形缺口尾，与宠物尾巴同款）
+        const grad = c.createLinearGradient(knotX, knotY, knotX, knotY + len);
+        grad.addColorStop(0, '#EE7A64');
+        grad.addColorStop(1, FX_CORAL);
+        c.globalAlpha = 0.97 * f;
+        c.fillStyle = grad;
+        c.beginPath();
+        c.moveTo(knotX - wHalf, knotY - 3);
+        c.quadraticCurveTo(knotX - wHalf + sway * 0.4, knotY + len * 0.55, knotX - wHalf + sway, knotY + len);
+        c.lineTo(knotX + sway, knotY + len - 11);
+        c.lineTo(knotX + wHalf + sway, knotY + len);
+        c.quadraticCurveTo(knotX + wHalf + sway * 0.4, knotY + len * 0.55, knotX + wHalf, knotY - 3);
+        c.closePath();
+        c.fill();
+        c.globalAlpha = 0.5 * f;
+        c.strokeStyle = FX_CORAL_DARK;
+        c.lineWidth = 1.3;
+        c.stroke();
+        // 丝带织纹：两道沿边缝线 + 横向细纹，垂着的是布不是红纸条
+        if (len > 14) {
+          c.globalAlpha = 0.35 * f;
+          c.strokeStyle = '#FFF1E4';
+          c.lineWidth = 1;
+          c.setLineDash([3, 3]);
+          for (const off of [-wHalf + 2.6, wHalf - 2.6]) {
+            c.beginPath();
+            c.moveTo(knotX + off, knotY + 2);
+            c.quadraticCurveTo(knotX + off + sway * 0.4, knotY + len * 0.55,
+              knotX + off + sway, knotY + len - 8);
+            c.stroke();
+          }
+          c.setLineDash([]);
+          c.globalAlpha = 0.12 * f;
+          c.strokeStyle = FX_CORAL_DARK;
+          for (let i = 1; i <= 4; i += 1) {
+            const wy = knotY + (len * i) / 5;
+            const wx = knotX + sway * (i / 5) * 0.8;
+            c.beginPath();
+            c.moveTo(wx - wHalf + 1, wy);
+            c.lineTo(wx + wHalf - 1, wy);
+            c.stroke();
+          }
+        }
+        // 系在上缘的结：两个小环 + 中心压点，不是深红椭圆盖子
+        c.globalAlpha = f;
+        c.fillStyle = FX_CORAL;
+        c.strokeStyle = FX_CORAL_DARK;
+        c.lineWidth = 1.2;
+        for (const dirS of [-1, 1]) {
+          c.beginPath();
+          c.ellipse(knotX + dirS * 7.5, knotY - 4, 7.5, 4.2, dirS * -0.5, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+        }
+        c.fillStyle = FX_CORAL_DARK;
+        c.beginPath();
+        c.ellipse(knotX, knotY - 3, 4.6, 3.6, 0, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+        // 回形针夹住结心（与结同点，不悬空飘在旁边）
+        fxDrawClip(c, knotX + 3, knotY - 9, 11, 0.42, f);
+        return true;
+      }
+
+      // tap-ripple：轻敲内容两下，涟漪从敲点扩散
+      const px = line
+        ? Math.max(r.left + line.dx + 24, Math.min(r.left + line.dx + line.w - 24, fromPt.x))
+        : r.left + r.width / 2;
+      const py = line ? r.top + line.dy + line.h / 2 : r.top + r.height / 2;
+      for (let i = 0; i < 2; i += 1) {
+        const q = reduced ? psSeg(p, 0.05 + i * 0.3, 0.55 + i * 0.3) : psSeg(p, 0.08 + i * 0.3, 0.62 + i * 0.3);
+        if (q <= 0 || q >= 1) continue;
+        fxDrawPaperRing(c, px, py, 9 + q * 36, (1 - q) * 0.7 * fadeK,
+          psIsDarkColor(bg) ? '#D8C9AE' : '#8A6D4A', seed + i * 13, 0.82);
+      }
+      const tapK = reduced ? 0 : Math.max(
+        Math.sin(psSeg(p, 0.04, 0.2) * Math.PI),
+        Math.sin(psSeg(p, 0.34, 0.5) * Math.PI),
+      );
+      if (tapK > 0.02) {
+        c.save();
+        c.globalAlpha = 0.2 * tapK * fadeK;
+        c.fillStyle = FX_INK;
+        c.beginPath();
+        c.ellipse(px, py + 8, 20, 5, 0, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+      return true;
+    },
+  };
+  psActiveByEl.set(el, anim);
+  fxAnims.add(anim);
+  fxStartLoop();
+  return {
+    interaction,
+    durationMs,
+    castMs,
+    cancel() { anim.fadeOut(); },
+  };
+}
+
 // ===== packages/core/src/walker.js =====
 /**
  * Pawge Page Walker — 页面平台站立 / 行走 / 跳跃 / 边缘掉落 / 滚动跟随控制器
  * 严格只通过通用木偶引擎 (PetPuppet) 公开 API 驱动，零入侵引擎内部状态。
+ *
+ * 移动纪律（li：“想去哪就老老实实的走”）：一切长距离移动必须沿地面/
+ * 台面行走或沿侧边攀爬连续完成；跳跃只允许短间隙（横向 ≤170px、
+ * 上升 ≤150px、下落 ≤240px），且必须先走近起跳点。跨平台先诚实下降
+ * 到地面再走/爬过去；回地面/回视口/隐私避让同样不许瞬移钳位或长跳。
+ * 所有入口（自主、技能接近、公开 goToPlatform、点击台沿）共用这套路由。
  */
+const JUMP_MAX_DX = 170;
+const JUMP_MAX_RISE = 150;
+const JUMP_MAX_DROP = 240;
+const CLIMB_PREFER_RISE = 105;
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -1376,6 +4361,7 @@ class PageWalker {
     this._jump = null;     // { startX, startY, targetPlatform, targetOffsetX, duration, crouchDur, elapsed, peakLift }
     this._climb = null;    // { phase, platform, side, dir, lastDir, offsetY, ... }
     this._pendingClimb = null;
+    this._pendingTravel = null; // { plat, opts } 下降到地面后继续前往的目标台
     this._scrollWaitTimer = null;
 
     // 拖拽态
@@ -1451,6 +4437,45 @@ class PageWalker {
 
   getMetrics() {
     return this._getMetrics();
+  }
+
+  /** 短间隙跳跃是否成立（移动纪律的硬上限，所有起跳点共用） */
+  _jumpFeasible(fromX, fromY, landX, landY) {
+    return Math.abs(landX - fromX) <= JUMP_MAX_DX
+      && (fromY - landY) <= JUMP_MAX_RISE
+      && (landY - fromY) <= JUMP_MAX_DROP;
+  }
+
+  /** 取消一切待执行的跨台行程（拖拽/打断/显式回地面时） */
+  cancelTravel() {
+    this._pendingTravel = null;
+    this._pendingClimb = null;
+    this._approach = null;
+    if (this._scrollWaitTimer) {
+      clearTimeout(this._scrollWaitTimer);
+      this._scrollWaitTimer = null;
+    }
+  }
+
+  /**
+   * 从当前台面诚实下降到地面：能爬就沿侧边爬下；不能爬就走到边缘落下；
+   * 只有矮台（≤240px）才允许原地轻落。绝不瞬移钳位 feetY。
+   */
+  _descendToGround() {
+    if (this.mode === 'ground') return true;
+    if (this.mode === 'climb' && this._climb) {
+      if (this._climb.phase === 'approach_ground') return this.abortClimbApproach();
+      if (this._climb.phase === 'climb') return this.resumeClimb(1);
+      return true; // latch/crest/step_to_edge 进行中，落地后由 pending 接管
+    }
+    if (this.mode !== 'platform' || !this.anchorPlatform) return false;
+    const m = this._getMetrics();
+    const rect = this.perception.getViewportRect(this.anchorPlatform, true);
+    const height = rect ? m.groundY - rect.top : 0;
+    if (this.climbDownFromPlatform()) return true;
+    if (height > JUMP_MAX_DROP) return this.walkOffEdge();
+    this._enterAir(0, 45, true);
+    return true;
   }
 
   setAutoPatrol(enabled) {
@@ -1635,13 +4660,16 @@ class PageWalker {
 
     const wallX = this._getWallFeetX(rect, c.side);
     if (c.phase === 'climb') {
-      c.offsetY = clamp(c.offsetY, 0, Math.max(8, rect.height));
-      if (rect.top >= m.groundY - 18) {
+      // offsetY 可大于元素高度：元素底边悬在地面上方时，宠物沿墙面从地面
+      // 一路爬到台沿（连续攀爬），不是跳到元素底边再爬
+      c.offsetY = clamp(c.offsetY, 0, Math.max(8, m.groundY - rect.top + 8));
+      if (rect.top >= m.groundY - 18 && c.dir > 0) {
         this._landOnGround(60);
         return false;
       }
       const nextY = rect.top + c.offsetY;
-      if (this.perception.isPointBlocked(wallX, clamp(nextY - 24, rect.top, m.groundY), 14, 14)) {
+      if (c.offsetY <= rect.height
+        && this.perception.isPointBlocked(wallX, clamp(nextY - 24, rect.top, m.groundY), 14, 14)) {
         this._enterAir(c.side === 'left' ? -45 : 45, 16, true);
         return false;
       }
@@ -1770,7 +4798,6 @@ class PageWalker {
     this._approach = null;
     this._jump = null;
     this._climb = null;
-    this._pendingClimb = null;
     this._clickHop = null;
     this._vx = 0;
     this._vy = 0;
@@ -1784,6 +4811,26 @@ class PageWalker {
     this._modeTimer = 2.2;
     this._renderPosition();
     this._notifyState();
+    // 下降途中落到下层台：行程未完，落地缓冲后继续下降/前往
+    if ((this._pendingTravel && this._pendingTravel.plat.id !== platform.id)
+      || (this._pendingClimb && this._pendingClimb.plat.id !== platform.id)) {
+      setTimeout(() => {
+        if (this.mode !== 'platform') return;
+        if (this._pendingTravel) {
+          const t = this._pendingTravel;
+          if (this.anchorPlatform?.id === t.plat.id) { this._pendingTravel = null; return; }
+          this._pendingTravel = null;
+          this.goToPlatform(t.plat, { ...t.opts, allowScroll: false, allowOffscreen: true });
+        } else if (this._pendingClimb) {
+          const t = this._pendingClimb;
+          this._pendingClimb = null;
+          this.climbToPlatform(t.plat, t.opts);
+        }
+      }, 520);
+      return;
+    }
+    this._pendingTravel = null;
+    this._pendingClimb = null;
     this._scheduleEdgeVisibilityRecovery();
   }
 
@@ -1810,7 +4857,17 @@ class PageWalker {
     this._renderPosition();
     this._notifyState();
 
-    if (this._pendingClimb) {
+    if (this._pendingTravel) {
+      const pending = this._pendingTravel;
+      this._pendingTravel = null;
+      // 落地缓冲后继续走/爬过去（不抢滚动条）
+      setTimeout(() => {
+        if (this.mode === 'ground') {
+          this.goToPlatform(pending.plat,
+            { ...pending.opts, allowScroll: false, allowOffscreen: true });
+        }
+      }, 380);
+    } else if (this._pendingClimb) {
       const pending = this._pendingClimb;
       this._pendingClimb = null;
       this.climbToPlatform(pending.plat, pending.opts);
@@ -1885,6 +4942,7 @@ class PageWalker {
     this._jump = null;
     this._climb = null;
     this._pendingClimb = null;
+    this._pendingTravel = null;
     this._clickHop = null;
     this.walkingOffEdge = false;
     const m = this._getMetrics();
@@ -1963,18 +5021,20 @@ class PageWalker {
   }
 
   /**
-   * 从地面/当前位置跳到指定平台（如视口外则先平滑滚动到位再起跳）
+   * 前往指定平台（移动纪律路由）：同台走过去；短间隙先走近再跳；
+   * 高台沿侧边爬；跨台先诚实下降到地面，再走/爬过去。目标不可达
+   * （太高又不可爬）返回 false，绝不长跳硬凑。
    */
   goToPlatform(target, opts = {}) {
     const plat = this._resolvePlatformArg(target);
     if (!plat) return false;
+    if (this.mode === 'drag' || this.mode === 'air' || this.mode === 'jump') return false;
 
     const allowScroll = opts.allowScroll !== false;
     const allowOffscreen = Boolean(opts.allowOffscreen);
     this._approach = null;
-    this._jump = null;
-    this._climb = null;
     this._pendingClimb = null;
+    this._pendingTravel = null;
     this._walkTarget = null;
     this.walkingOffEdge = false;
     this.pet.setVelocity(0, 0);
@@ -1984,9 +5044,18 @@ class PageWalker {
     }
 
     const r = this.perception.getViewportRect(plat, true);
+    if (!r || r.width < 28) return false;
     const vh = window.innerHeight || 820;
 
-    // 确保落地台沿处在一个舒服、完全可见的视口窗口内（自主决策时 allowScroll=false 不强行抢滚动条）
+    // 已在目标台上：沿台面走过去
+    if (this.mode === 'platform' && this.anchorPlatform?.id === plat.id) {
+      const goal = clamp(r.width * 0.5, plat.standMinOffset, plat.standMaxOffset);
+      if (Math.abs(goal - this.platformOffsetX) > 6) this.walkOnPlatformTo(goal, 44);
+      return true;
+    }
+
+    // 确保落地台沿处在可见窗口内（自主决策 allowScroll=false 不抢滚动条；
+    // allowOffscreen 的越屏探索也必须走/爬过去，不许跳出视口）
     if (r.top < 110 || r.top > vh - 56) {
       if (!allowScroll) {
         if (!allowOffscreen && (r.top < 72 || r.top > vh - 40)) return false;
@@ -1997,18 +5066,80 @@ class PageWalker {
         window.scrollTo({ top: scrollTargetY, behavior: 'smooth' });
         this._scrollWaitTimer = setTimeout(() => {
           this._scrollWaitTimer = null;
-          this._startApproachOrJump(this.perception.getPlatformByEl(plat.el) || plat);
-        }, 320);
+          this.goToPlatform(this.perception.getPlatformByEl(plat.el) || plat,
+            { ...opts, allowScroll: false, allowOffscreen: true });
+        }, 420);
         return true;
       }
     }
+    return this._routeToPlatform(plat, opts);
+  }
 
-    this._startApproachOrJump(plat);
-    return true;
+  /** goToPlatform 的路由主体（视口检查已过） */
+  _routeToPlatform(plat, opts = {}) {
+    const r = this.perception.getViewportRect(plat, true);
+    if (!r || r.width < 28) return false;
+    const m = this._getMetrics();
+    const targetOffsetX = clamp(r.width * 0.5, plat.standMinOffset, plat.standMaxOffset);
+    const landVpX = r.left + targetOffsetX;
+
+    if (this.mode === 'platform' && this.anchorPlatform?.id !== plat.id) {
+      // 跨台：只有短间隙（相邻台沿）才允许直接跳；否则先下降到地面，
+      // 落地后由 _pendingTravel 继续走/爬过去。
+      const takeoff = this._takeoffPoint(landVpX, r.top);
+      if (takeoff && this._jumpFeasible(takeoff.x, this.feetY, landVpX, r.top)
+        && Math.abs(takeoff.x - this.feetX) <= 260) {
+        return this._startApproachOrJump(plat);
+      }
+      this._pendingTravel = { plat, opts };
+      if (!this._descendToGround()) { this._pendingTravel = null; return false; }
+      return true;
+    }
+
+    if (this.mode === 'climb') {
+      // 墙上：先爬下到地面，落地后继续前往
+      this._pendingTravel = { plat, opts };
+      if (!this._descendToGround()) { this._pendingTravel = null; return false; }
+      return true;
+    }
+
+    // 地面出发
+    const rise = m.groundY - r.top;
+    if (rise > CLIMB_PREFER_RISE && this.perception.isClimbablePlatform(plat)
+      && this.canClimbToPlatform(plat)) {
+      return this.climbToPlatform(plat, { allowScroll: false });
+    }
+    if (rise > JUMP_MAX_RISE) {
+      // 太高又爬不了：不成立（调用方换目标），绝不长跳
+      if (this.perception.isClimbablePlatform(plat)) {
+        return this.climbToPlatform(plat, { allowScroll: false });
+      }
+      return false;
+    }
+    return this._startApproachOrJump(plat);
+  }
+
+  /** 当前站立面内可达的起跳点（距落点约 95px，钳在地面/台面范围内） */
+  _takeoffPoint(landVpX, landY) {
+    const m = this._getMetrics();
+    const dir = this.feetX < landVpX ? -1 : 1;
+    let x = landVpX + dir * 95;
+    if (this.mode === 'ground') {
+      x = clamp(x, m.minGroundX, m.maxGroundX);
+    } else if (this.mode === 'platform' && this.anchorPlatform) {
+      const cur = this.perception.getViewportRect(this.anchorPlatform, true);
+      if (!cur) return null;
+      x = clamp(x, cur.left + this.anchorPlatform.standMinOffset,
+        cur.left + this.anchorPlatform.standMaxOffset);
+    } else {
+      return null;
+    }
+    return { x, y: this.feetY };
   }
 
   /**
-   * 演示从地面跳上可达的低矮平台（若当前滚动位置底部无低平台，先卷动使最近平台进入跳跃高度带）
+   * 演示从地面上到可达的低矮平台：走近起跳点再短跳（或爬），
+   * 若当前滚动位置无低平台，先卷动使最近平台进入可达高度带。
    */
   hopNearestLowPlatform() {
     if (this.mode !== 'ground') {
@@ -2016,7 +5147,7 @@ class PageWalker {
       this._scrollWaitTimer = setTimeout(() => {
         this._scrollWaitTimer = null;
         this.hopNearestLowPlatform();
-      }, 420);
+      }, 900);
       return true;
     }
 
@@ -2024,7 +5155,7 @@ class PageWalker {
     const reachable = this.perception.platforms.filter((p) => {
       const r = this.perception.getViewportRect(p);
       const rise = m.groundY - r.top;
-      return rise >= 38 && rise <= 235;
+      return rise >= 38 && rise <= JUMP_MAX_RISE;
     });
 
     if (reachable.length) {
@@ -2033,69 +5164,66 @@ class PageWalker {
         const rb = this.perception.getViewportRect(b);
         return Math.abs(ra.left + ra.width * 0.5 - this.feetX) - Math.abs(rb.left + rb.width * 0.5 - this.feetX);
       });
-      this._startApproachOrJump(reachable[0]);
-      return true;
+      return this.goToPlatform(reachable[0], { allowScroll: false });
     }
 
-    // 仅选择可通过向下滚动带入底部跳跃高度带（docTop >= groundY - 220）的低矮可达平台
-    const minScrollableDocTop = m.groundY - 220;
+    const minScrollableDocTop = m.groundY - 160;
     const candidates = this.perception.platforms.filter((p) => p.docTop >= minScrollableDocTop);
     const fallback =
       candidates.find((p) => p.kind === 'button' || p.kind === 'code' || p.kind === 'heading' || p.kind === 'quote') ||
       candidates[0] ||
       this.perception.platforms[this.perception.platforms.length - 1];
     if (!fallback) return false;
-    const desiredScrollY = Math.max(0, fallback.docTop - (m.groundY - 155));
+    const desiredScrollY = Math.max(0, fallback.docTop - (m.groundY - 120));
     window.scrollTo({ top: desiredScrollY, behavior: 'smooth' });
     this._scrollWaitTimer = setTimeout(() => {
       this._scrollWaitTimer = null;
-      this._startApproachOrJump(this.perception.getPlatformByEl(fallback.el) || fallback);
-    }, 360);
+      this.goToPlatform(this.perception.getPlatformByEl(fallback.el) || fallback,
+        { allowScroll: false, allowOffscreen: true });
+    }, 460);
     return true;
   }
 
   _startApproachOrJump(plat) {
-    if (!plat) return;
+    if (!plat) return false;
     const r = this.perception.getViewportRect(plat, true);
-    if (!r || r.width < 28) return;
-
+    if (!r || r.width < 28) return false;
     const targetOffsetX = clamp(r.width * 0.5, plat.standMinOffset, plat.standMaxOffset);
     const landVpX = r.left + targetOffsetX;
-    const dx = Math.abs(landVpX - this.feetX);
 
-    if (dx > 340 && (this.mode === 'ground' || this.mode === 'platform')) {
-      const m = this._getMetrics();
-      let desiredStandX = landVpX + (this.feetX < landVpX ? -230 : 230);
-      if (this.mode === 'ground') {
-        desiredStandX = clamp(desiredStandX, m.minGroundX, m.maxGroundX);
-      } else if (this.anchorPlatform) {
-        const curRect = this.perception.getViewportRect(this.anchorPlatform, true);
-        desiredStandX = clamp(
-          desiredStandX,
-          curRect.left + this.anchorPlatform.standMinOffset,
-          curRect.left + this.anchorPlatform.standMaxOffset
-        );
+    // 先老老实实走到起跳点（距落点约 95px），再短跳；起跳点在当前
+    // 站立面内不可达或跳跃超限时改走下降+地面路由，绝不原地长跳。
+    const takeoff = this._takeoffPoint(landVpX, r.top);
+    if (!takeoff || !this._jumpFeasible(takeoff.x, this.feetY, landVpX, r.top)) {
+      if (this.mode === 'platform') {
+        this._pendingTravel = { plat, opts: { allowScroll: false, allowOffscreen: true } };
+        if (this._descendToGround()) return true;
+        this._pendingTravel = null;
       }
-      if (Math.abs(desiredStandX - this.feetX) > 18) {
-        this._approach = { platform: plat, targetOffsetX, takeoffX: desiredStandX };
-        return;
-      }
+      return false;
     }
-
-    this._launchJump(plat, targetOffsetX);
+    if (Math.abs(takeoff.x - this.feetX) > 12) {
+      this._approach = { platform: plat, targetOffsetX, takeoffX: takeoff.x };
+      this._notifyState();
+      return true;
+    }
+    return this._launchJump(plat, targetOffsetX);
   }
 
   _launchJump(plat, targetOffsetX) {
     const r = this.perception.getViewportRect(plat, true);
-    if (!r) return;
+    if (!r) return false;
     const landVpX = r.left + targetOffsetX;
+    // 硬守卫：任何调用方都不能突破短间隙上限
+    if (!this._jumpFeasible(this.feetX, this.feetY, landVpX, r.top)) return false;
     this.facing = landVpX >= this.feetX ? 1 : -1;
     this.pet.setFacing(this.facing).setSpeed(0).setPose('jump').setExpression('happy');
 
     const rise = Math.max(0, this.feetY - r.top);
-    const totalDur = clamp(0.88 + (rise > 240 ? (rise - 240) / 1400 : 0), 0.88, 1.12);
+    const dx = Math.abs(landVpX - this.feetX);
+    const totalDur = clamp(0.62 + dx / 520 + rise / 900, 0.62, 0.95);
     const crouchDur = 0.19;
-    const peakLift = clamp(46 + rise * 0.14, 46, 108);
+    const peakLift = clamp(38 + rise * 0.16 + dx * 0.08, 38, 84);
 
     this.mode = 'jump';
     this.anchorPlatform = null;
@@ -2113,6 +5241,7 @@ class PageWalker {
       peakLift,
     };
     this._notifyState();
+    return true;
   }
 
   /**
@@ -2120,8 +5249,7 @@ class PageWalker {
    */
   walkOffEdge(preferredDir = null) {
     if (this.mode !== 'platform' || !this.anchorPlatform) return false;
-    this._climb = null;
-    this._pendingClimb = null;
+    this._climb = null; // _pendingTravel/_pendingClimb 由调用方管理，下降后继续
     this.pet.setVelocity(0, 0);
     const r = this.perception.getViewportRect(this.anchorPlatform, true);
     const m = this._getMetrics();
@@ -2142,17 +5270,17 @@ class PageWalker {
     return true;
   }
 
+  /**
+   * 回到地面：诚实下降（爬下/走下边缘/矮台轻落），urgentVisible 也
+   * 不许瞬移钳位——离屏时沿墙爬下或走下边缘自然进入视口。
+   */
   returnToGround(urgentVisible = false) {
+    void urgentVisible;
     this._pendingClimb = null;
+    this._pendingTravel = null;
     if (this.mode === 'ground') return true;
-    const m = this._getMetrics();
-    this._climb = null;
-    if (urgentVisible) {
-      if (this.feetY < -90) this.feetY = -90;
-      else if (this.feetY > m.vh + 90) this.feetY = m.vh + 60;
-    }
-    this._enterAir(0, urgentVisible ? 120 : 45, true);
-    return true;
+    if (this.mode === 'air' || this.mode === 'jump' || this.mode === 'drag') return true;
+    return this._descendToGround();
   }
 
   /**
@@ -2176,9 +5304,11 @@ class PageWalker {
       this._scrollWaitTimer = null;
     }
 
-    if (this.mode === 'platform') {
+    if (this.mode === 'platform' || this.mode === 'climb') {
+      // 先诚实下降到地面，落地后由 _pendingClimb 继续爬目标台
+      this._pendingTravel = null;
       this._pendingClimb = { plat, opts };
-      this._enterAir(0, 45, true);
+      if (!this._descendToGround()) { this._pendingClimb = null; return false; }
       return true;
     }
     this._pendingClimb = null;
@@ -2216,7 +5346,7 @@ class PageWalker {
 
     const m = this._getMetrics();
     const wallX = this._getWallFeetX(rect, side);
-    const latchOffsetY = clamp(rect.height - 12, 16, rect.height - 4);
+    const latchOffsetY = clamp(m.groundY - rect.top, 16, 6000);
     const alreadyNearWall = Math.abs(wallX - this.feetX) <= 10;
 
     this.mode = 'climb';
@@ -2258,28 +5388,18 @@ class PageWalker {
     if (!c) return;
     const wallX = this._getWallFeetX(rect, c.side);
     const wallFacing = this._getWallFacing(c.side);
-    const latchY = Math.min(m.groundY, rect.top + c.latchOffsetY);
-    const rise = Math.max(0, this.feetY - latchY);
-
+    // 移动纪律：不跳上墙。从地面当前位置直接抓墙，沿墙面连续爬到台沿，
+    // 哪怕元素底边悬在半空——爬的是它侧边所在的墙面。
     this.facing = wallFacing;
     this.feetX = wallX;
-
-    if (rise <= 28) {
-      c.phase = 'climb';
-      c.dir = -1;
-      c.lastDir = -1;
-      c.offsetY = clamp(this.feetY - rect.top, 8, Math.max(12, rect.height - 6));
-      this.feetY = rect.top + c.offsetY;
-      this.pet.setFacing(wallFacing).setPose('climb_edge').setSpeed(62).setVelocity(0, -95).setExpression('neutral');
-    } else {
-      c.phase = 'latch_hop';
-      c.elapsed = 0;
-      c.duration = clamp(0.32 + rise / 650, 0.32, 0.52);
-      c.startX = this.feetX;
-      c.startY = this.feetY;
-      this.pet.setFacing(wallFacing).setPose('jump').setSpeed(0).setVelocity(0, 0).setExpression('happy');
-    }
+    this.feetY = Math.min(this.feetY, m.groundY);
+    c.phase = 'climb';
+    c.dir = -1;
+    c.lastDir = -1;
+    c.offsetY = clamp(this.feetY - rect.top, 4, Math.max(8, m.groundY - rect.top));
+    this.pet.setFacing(wallFacing).setPose('climb_edge').setSpeed(72).setVelocity(0, -120).setExpression('neutral');
     this._renderPosition();
+    this._notifyState();
   }
 
   /**
@@ -2328,7 +5448,7 @@ class PageWalker {
     this._approach = null;
     this._jump = null;
     this._walkTarget = null;
-    this._pendingClimb = null;
+    // _pendingTravel/_pendingClimb 保留：爬下是跨台行程的一段
 
     this._climb = {
       phase: 'step_to_edge',
@@ -2420,6 +5540,7 @@ class PageWalker {
   abortTransit() {
     this._approach = null;
     this._pendingClimb = null;
+    this._pendingTravel = null;
     this._walkTarget = null;
     this.walkingOffEdge = false;
     if (this._scrollWaitTimer) {
@@ -2446,7 +5567,11 @@ class PageWalker {
       this._notifyState();
       return this.mode;
     }
-    // climb / jump / air：清掉在途结构后自然下落（_enterAir 一并清理）
+    // 墙上：沿墙爬下（不许松手长落）；jump/air 已在空中，自然落地
+    if (this.mode === 'climb' && this._climb?.phase === 'climb') {
+      this.resumeClimb(1);
+      return this.mode;
+    }
     this._enterAir(0, 45, true);
     return this.mode;
   }
@@ -2755,6 +5880,7 @@ class PageWalker {
       this._jump = null;
       this._climb = null;
       this._pendingClimb = null;
+      this._pendingTravel = null;
       this._dragMoved = false;
       this._dragVx = 0;
       this._dragVy = 0;
@@ -2965,8 +6091,8 @@ class PageWalker {
       const recentRelease = now - this._lastDragMouse.t < 110;
       const rawVx = Math.abs(this._dragVx) >= 40 ? this._dragVx : (recentRelease ? this._dragPeakVx * 0.72 : 0);
       const rawVy = Math.abs(this._dragVy) >= 40 ? this._dragVy : (recentRelease ? this._dragPeakVy * 0.72 : 0);
-      const throwVx = clamp(rawVx * 0.36, -540, 540);
-      const throwVy = clamp(rawVy * 0.32, -620, 480);
+      const throwVx = clamp(rawVx * 0.36, -430, 430);
+      const throwVy = clamp(rawVy * 0.32, -520, 480);
 
       if (this._reducedMotion) {
         this.mode = 'ground';
@@ -3167,7 +6293,7 @@ class PageWalker {
       }
 
       if (c.dir < 0) {
-        c.offsetY -= 126 * dt;
+        c.offsetY -= 178 * dt;
         if (c.offsetY <= 4) {
           c.phase = 'crest';
           c.elapsed = 0;
@@ -3184,19 +6310,14 @@ class PageWalker {
         return;
       }
 
-      c.offsetY += 120 * dt;
+      c.offsetY += 168 * dt;
       const nextY = rect.top + c.offsetY;
       if (nextY >= m.groundY) {
         this.feetX = wallX;
         this._landOnGround(90);
         return;
       }
-      if (c.offsetY >= Math.max(12, rect.height - 6)) {
-        this.feetX = wallX;
-        this.feetY = Math.min(m.groundY, rect.bottom);
-        this._enterAir(0, 52, false, plat.id);
-        return;
-      }
+      // 爬过元素底边后继续沿墙面爬到地面，不松手坠落
       if (this._syncFromClimb()) this._renderPosition();
       return;
     }
@@ -3320,7 +6441,7 @@ class PageWalker {
 
     if (this.mode === 'air') {
       const prevY = this.feetY;
-      this._vy += 1550 * dt;
+      this._vy = Math.min(1150, this._vy + 1550 * dt);
       let nextY = prevY + this._vy * dt;
       const nextX = clamp(this.feetX + this._vx * dt, m.minGroundX, m.maxGroundX);
       if (nextX <= m.minGroundX || nextX >= m.maxGroundX) {
@@ -3372,7 +6493,11 @@ class PageWalker {
       const ap = this._approach;
       const dx = ap.takeoffX - this.feetX;
       if (Math.abs(dx) <= 10) {
-        this._launchJump(ap.platform, ap.targetOffsetX);
+        this._approach = null;
+        if (!this._launchJump(ap.platform, ap.targetOffsetX)) {
+          // 目标在走近途中移远/升高：重新路由（走/爬/下降），不长跳
+          this.goToPlatform(ap.platform, { allowScroll: false, allowOffscreen: true });
+        }
         return;
       }
       this.facing = dx >= 0 ? 1 : -1;
@@ -3619,6 +6744,9 @@ function isFormOrZoneTarget(el) {
   return isEditableElement(el) || isMarkedZoneElement(el);
 }
 
+
+
+
 const coreT = (key, params) => pawgeI18n.t('core', key, params);
 
 const IDLE_DETAIL_KEYS = {
@@ -3653,6 +6781,55 @@ const OFFSCREEN_SCROLL_RETURN_SEC = 1.5; // 持续滚动中离屏超过此值提
 const SCROLL_FOLLOW_DELAY_SEC = 0.8;  // 停滚后多久开始随行回归
 const TRANSIT_STILL_WATCHDOG_SEC = 4.0; // visiting_*/leaving_plat 移动无进展上限，超时放弃在途移动（状态必终止）
 
+// 通用技能池：pack 未声明 skills 时兜底。技能是页面互动（对内容做一件事），
+// element 只决定墨色与材质亲和，不再是朝目标扔的元素特效。
+const GENERIC_SKILLS = [
+  {
+    id: 'gentle-tap', interaction: 'tap-ripple', element: 'sound', power: 0.5, cooldownMs: 45000, pose: 'cast', weight: 1,
+    castPose: { variant: 'tap', amplitude: 1, wind: 0.6 },
+    name: { en: 'Gentle Tap', 'zh-CN': '轻敲' },
+    description: { en: 'Taps the content twice; ripples spread from the tapped spot.', 'zh-CN': '在内容上轻轻敲两下，涟漪从敲点扩散开来。' },
+    line: { en: 'Tap, tap.', 'zh-CN': '笃、笃。' },
+    particle: { color: '#B98D7C', shape: 'paper-ring', count: 5 },
+  },
+  {
+    id: 'underline-sweep', interaction: 'underline', element: 'light', power: 0.55, cooldownMs: 60000, pose: 'cast', weight: 1,
+    castPose: { variant: 'sweep', amplitude: 0.9, wind: 0.9 },
+    name: { en: 'Underline', 'zh-CN': '划线' },
+    description: { en: 'Sweeps a pencil line under a line of text, then it fades away.', 'zh-CN': '在一段文字下划出一条铅笔线，停留片刻后淡去。' },
+    line: { en: 'This line.', 'zh-CN': '这一行。' },
+    particle: { color: '#EA6B58', shape: 'ribbon', count: 6 },
+  },
+  {
+    id: 'corner-fold', interaction: 'corner-fold', element: 'wind', power: 0.5, cooldownMs: 55000, pose: 'cast', weight: 1,
+    castPose: { variant: 'reach', amplitude: 0.9, wind: 0.7 },
+    name: { en: 'Corner Fold', 'zh-CN': '折角' },
+    description: { en: 'Folds down the corner of a card, then smooths it back flat.', 'zh-CN': '把卡片一角折下来，停留片刻再抚平回去。' },
+    line: { en: 'Mark this page.', 'zh-CN': '记下这一页。' },
+    particle: { color: '#D9C6A5', shape: 'paper-scrap', count: 5 },
+  },
+];
+
+const SKILL_FREQ_FACTOR = { low: 0.5, normal: 1, high: 2.5 };
+const SKILL_HOURLY_CAP = { low: 10, normal: 20, high: 40 };
+
+function skillAffinity(element, guess) {
+  const pr = guess.props || {};
+  switch (element) {
+    case 'fire': return pr.flammable || 0;
+    case 'water': return (pr.living || 0) * 0.7 + (pr.buoyant || 0) * 0.3;
+    case 'electric': return pr.conductive || 0;
+    case 'ice': return (pr.buoyant || 0) * 0.6 + (pr.fragile || 0) * 0.4;
+    case 'wind': return (pr.buoyant || 0) * 0.7 + (pr.fragile || 0) * 0.3;
+    case 'shadow': return guess.material === 'shadow' ? 1 : guess.material === 'light' ? 0.85 : 0.35;
+    case 'light': return (pr.living || 0) * 0.5 + (guess.material === 'glass' || guess.material === 'light' ? 0.5 : 0.15);
+    case 'gravity': return (pr.magnetic || 0) * 0.8 + (guess.material === 'stone' ? 0.3 : 0);
+    case 'sound': return pr.fragile || 0;
+    case 'data': return guess.material === 'data' ? 1 : (pr.conductive || 0) * 0.5;
+    default: return 0.3;
+  }
+}
+
 class BehaviourBrain {
   constructor({
     perception,
@@ -3662,6 +6839,11 @@ class BehaviourBrain {
     autonomy = true,
     getLocalHour = null,
     decisionProvider = null,
+    skills = true,
+    speech = true,
+    skillFrequency = 'normal',
+    skillEffects = 'real',
+    onSkill = null,
   }) {
     this.perception = perception;
     this.walker = walker;
@@ -3669,6 +6851,22 @@ class BehaviourBrain {
     this.onStateChange = onStateChange;
     this.getLocalHour = typeof getLocalHour === 'function' ? getLocalHour : null;
     this.decisionProvider = typeof decisionProvider === 'function' ? decisionProvider : null;
+    this.skillsEnabled = skills !== false;
+    this.speechEnabled = speech !== false;
+    this.skillFrequency = SKILL_FREQ_FACTOR[skillFrequency] ? skillFrequency : 'normal';
+    this.skillEffects = ['real', 'visual', 'off'].includes(skillEffects) ? skillEffects : 'real';
+    this.onSkill = typeof onSkill === 'function' ? onSkill : null;
+    this._casting = null;
+    this._skillCooldownUntil = new Map();
+    this._recentCastPlatformIds = [];
+    this._skillCastTimes = [];
+    this._lastCastAt = -999;
+    this._nextSkillAt = 30 + randRange(0, 40); // 挂载后先安顿半分钟，再考虑第一次自主施法
+    this._bubbleEl = null;
+    this._bubbleTimer = 0;
+    this._clickCastTimer = 0;
+    this._petClickTimes = [];
+    this._activeFxHandles = new Set();
     this.localHourOverride = null;
 
     this.enabled = true;
@@ -3848,6 +7046,7 @@ class BehaviourBrain {
       formFocused: this._isFormActive(),
       formSensitive: this._isFormActive() ? this._focusedFormSensitive : false,
       localHour: Number(this._getCurrentHour().toFixed(2)),
+      casting: Boolean(this._casting),
       visitedPlatforms: Array.from(this._platformVisitCounts.keys()),
       actionCounts: Object.fromEntries(this._actionCounts),
       elapsedSec: Number(this._elapsed.toFixed(1)),
@@ -3872,6 +7071,8 @@ class BehaviourBrain {
         rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
         inViewport: r.top >= 40 && r.top <= m.vh - 10,
         climbable: this.perception.isClimbablePlatform(p),
+        material: p.materialGuess ? p.materialGuess.material : null,
+        materialConfidence: p.materialGuess ? p.materialGuess.confidence : null,
         recentVisits: this._platformVisitCounts.get(p.id) || 0,
       });
     }
@@ -3893,6 +7094,7 @@ class BehaviourBrain {
         recentPlatforms: this._recentPlatformIds.slice(),
         recentActions: this._recentActions.slice(),
       },
+      skills: this.getSkills().map((sk) => ({ id: sk.id, element: sk.element, interaction: skillInteraction(sk), cooldownReady: sk.cooldownReady })),
       userActivity: {
         idleSec: Number(this._userIdleTime.toFixed(1)),
         formActive: this._isFormActive(),
@@ -3981,6 +7183,18 @@ class BehaviourBrain {
         return true;
       }
       return false;
+    }
+
+    if (intent.type === 'cast_skill') {
+      if (this._elapsed - this._lastCastAt < 30) return false;
+      const cap = SKILL_HOURLY_CAP[this.skillFrequency];
+      this._skillCastTimes = this._skillCastTimes.filter((t) => this._elapsed - t < 3600);
+      if (this._skillCastTimes.length >= cap) return false;
+      const target = intent.platformId
+        ? this.perception.platforms.find((p) => p.id === intent.platformId) || null
+        : null;
+      if (intent.platformId && !target) return false;
+      return this.castSkill(intent.skillId || null, target, { source: 'intent' });
     }
 
     return false;
@@ -4390,6 +7604,16 @@ class BehaviourBrain {
     const cool = type === 'click' ? 3.0 : 3.2;
     this._cooldownUntil = this._elapsed + cool;
     this._setState('paused', coreT(meta?.wasSleeping ? 'brain.wokenByTap' : 'brain.afterInteract'), cool);
+    if (type === 'click' && this.skillsEnabled && !this._reducedMotion) {
+      const nowMs = performance.now();
+      this._petClickTimes = this._petClickTimes.filter((t) => nowMs - t <= 2500);
+      this._petClickTimes.push(nowMs);
+      if (this._petClickTimes.length >= 3 && Math.random() < 0.35) {
+        this._petClickTimes = [];
+        clearTimeout(this._clickCastTimer);
+        this._clickCastTimer = setTimeout(() => this.castSkill(null, null, { source: 'click' }), 380);
+      }
+    }
   }
 
   /**
@@ -4698,26 +7922,25 @@ class BehaviourBrain {
   }
 
   _beginReturnToViewport(forceGround = false) {
+    void forceGround;
     this._excursionActive = false;
     this._returningToViewport = true;
     this._returnStartedAt = this._elapsed;
-    const currentlyOffscreen = !this._isPetInViewport();
-    const visibleChoice = forceGround ? null : this._pickVisitablePlatform({ forceInViewOnly: true });
-    if (visibleChoice && visibleChoice.rect) {
-      const cx = visibleChoice.rect.left + visibleChoice.rect.width * 0.5;
-      const directJumpSafe = !currentlyOffscreen || Math.abs(cx - this.walker.feetX) <= 340;
-      if (
-        directJumpSafe &&
-        (this.walker.feetY > this.walker.getMetrics().groundY + 12 || Math.random() < 0.65) &&
-        this.walker.goToPlatform(visibleChoice.plat, { allowScroll: false })
-      ) {
-        this._lastVisitAt = this._elapsed;
-        const pLabel = this.perception.getKindLabel ? this.perception.getKindLabel(visibleChoice.plat.kind) : visibleChoice.plat.kindLabel;
-        this._setState('visiting_jump', coreT('brain.returnToPlat', { label: pLabel }), 0);
-        return true;
-      }
+    // 移动纪律：回视口也老老实实走——在台上/墙上就爬下或走下边缘到
+    // 地面（地面永远在视口内），绝不朝可见台长跳或瞬移钳位。
+    if (this.walker.mode === 'platform' || this.walker.mode === 'climb') {
+      this.walker.returnToGround(true);
+      this._setState('leaving_plat', coreT('brain.returnViewportGround'), 0);
+      return true;
     }
-    this.walker.returnToGround(true);
+    if (this.walker.mode === 'ground') {
+      const m = this.walker.getMetrics();
+      const target = clamp(this.walker.feetX, m.minGroundX + 16, m.maxGroundX - 16);
+      if (Math.abs(target - this.walker.feetX) > 6) this.walker.walkToGroundX(target, 72);
+      this._setState('ground_walk', coreT('brain.returnViewportGround'), 2.4);
+      return true;
+    }
+    // air/jump 已在空中，自然落地即回视口
     this._setState('leaving_plat', coreT('brain.returnViewportGround'), 0);
     return true;
   }
@@ -4739,6 +7962,17 @@ class BehaviourBrain {
           this.walker._syncModalOverlay();
         }
       }
+    }
+
+    // 施法中：只响应打断（表单/弹窗/拖拽让路优先），其余行为暂停；
+    // 接近阶段驱动宠物走/爬到目标旁边再释放
+    if (this._casting) {
+      if (this._isFormActive() || this.perception?.modalState?.active || this.walker.mode === 'drag') {
+        this._cancelCast();
+      } else if (this._casting.transit) {
+        this._stepCastTransit(this._casting);
+      }
+      return;
     }
 
     // 减少动态效果模式：安分停在原地/角落，不漫游不跳跃，仍响应聚焦密码框捂眼礼貌
@@ -4833,7 +8067,9 @@ class BehaviourBrain {
         this.state === 'sleeping';
       const returnInFlight =
         this._returningToViewport &&
-        (this.walker.mode === 'jump' || this.walker.mode === 'air');
+        (this.walker.mode === 'jump' || this.walker.mode === 'air'
+          || this.walker.mode === 'climb' || Boolean(this.walker._approach)
+          || this.walker.walkingOffEdge || Boolean(this.walker._walkTarget));
       const returnApproachStale =
         this._returningToViewport &&
         !returnInFlight &&
@@ -4981,6 +8217,10 @@ class BehaviourBrain {
 
     // 若站长显式关闭自主行为，仅保留上述表单避让与拖拽让位
     if (!this.autonomy) return;
+
+    // 技能自主调度（低频；活跃/首施延迟/每小时上限在 _maybeAutonomousCast 内）
+    this._maybeAutonomousCast();
+    if (this._casting) return;
 
     // 5. 若刚完成平台跳跃或攀爬到达，衔接进 platform_stay
     if (this.state === 'visiting_jump' || this.state === 'visiting_climb') {
@@ -5164,13 +8404,14 @@ class BehaviourBrain {
 
   _beginVisitPlatform(plat, vr, preferClimb = null) {
     if (!plat || !vr) return false;
+    if (hasBodyEffect(plat.el)) return false; // 本体效果在播的平台不作跳跃/攀爬目标
     const m = this.walker.getMetrics();
     const isOffscreen = vr.top < 72 || vr.top > m.vh - 42;
     const rise = m.groundY - vr.top;
     const climbOk = !isOffscreen && this.walker.canClimbToPlatform(plat);
     const pLabel = this.perception.getKindLabel ? this.perception.getKindLabel(plat.kind) : plat.kindLabel;
 
-    const useClimb = preferClimb !== null ? preferClimb && climbOk : climbOk && (rise > 200 || Math.random() < 0.38);
+    const useClimb = preferClimb !== null ? preferClimb && climbOk : climbOk && (rise > 90 || Math.random() < 0.38);
     if (useClimb) {
       this._climbPausedOnce = false;
       if (this.walker.climbToPlatform(plat, { allowScroll: false })) {
@@ -5348,7 +8589,7 @@ class BehaviourBrain {
       const safeClimbSide = plat && rect ? this._pickSafeClimbDownSide(plat, rect) : null;
       const safeEdge = plat && rect ? this._pickSafeEdgeDir(plat, rect) : null;
 
-      if (safeClimbSide && (rise > 200 || Math.random() < 0.45)) {
+      if (safeClimbSide && (rise > 90 || Math.random() < 0.45)) {
         if (this.walker.climbDownFromPlatform(safeClimbSide)) {
           this._setState('leaving_plat', coreT('brain.climbDown'), 0);
           return;
@@ -5480,7 +8721,531 @@ class BehaviourBrain {
     }
   }
 
+  /* ==================== 技能系统 ==================== */
+
+  _skillPool() {
+    const pack = this.walker.petPack || {};
+    const declared = Array.isArray(pack.skills) ? pack.skills : [];
+    const valid = declared.filter((sk) => sk && typeof sk.id === 'string'
+      && (PAGE_INTERACTIONS.includes(sk.interaction) || SKILL_ELEMENTS.includes(sk.element)));
+    return valid.length ? valid : GENERIC_SKILLS;
+  }
+
+  getSkills() {
+    return this._skillPool().map((sk) => ({
+      ...sk,
+      cooldownReady: this._elapsed >= (this._skillCooldownUntil.get(sk.id) || 0),
+    }));
+  }
+
+  _skillText(skill, field) {
+    const bag = skill[field] || {};
+    const zh = pawgeI18n.getLocale && pawgeI18n.getLocale().startsWith('zh');
+    return (zh ? bag['zh-CN'] || bag.en : bag.en || bag['zh-CN']) || skill.id;
+  }
+
+  _skillTargetOk(platOrEl) {
+    if (!platOrEl) return null;
+    const plat = platOrEl.nodeType === 1 ? this.perception.getPlatformByEl(platOrEl) : platOrEl;
+    const el = platOrEl.nodeType === 1 ? platOrEl : platOrEl.el;
+    if (!el || !el.isConnected) return null;
+    if (el.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-pawge-zone]')) return null;
+    if (el.closest('[data-pawge-zone], [data-pawge-ignore], [aria-hidden="true"]')) return null;
+    if (el.querySelector && el.querySelector('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-pawge-zone]')) return null;
+    if (this.perception.classifyElement && this.perception.classifyElement(el).sensitive) return null;
+    const ae = document.activeElement;
+    if (ae && ae !== document.body && (ae === el || el.contains(ae))) return null;
+    try { if (el.matches(':hover') || el.matches(':active')) return null; } catch (_) {}
+    const rect = el.getBoundingClientRect();
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 820;
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    if (rect.width < 24 || rect.height < 12) return null;
+    if (cx < 4 || cx > vw - 4 || cy < 4 || cy > vh - 4) return null;
+    const guess = (plat && plat.materialGuess)
+      || inferMaterial(el, { kind: plat ? plat.kind : undefined, bias: (this.walker.petPack || {}).materialBias });
+    return { plat: plat || null, el, rect, guess };
+  }
+
+  _skillCandidates() {
+    const out = [];
+    const seen = new Set();
+    for (const plat of this.perception.platforms) {
+      const cand = this._skillTargetOk(plat);
+      if (cand) { out.push(cand); seen.add(cand.el); }
+    }
+    // 页面互动落在内容上：平台之外的标题/段落/列表/文章块也是候选
+    // （划重点要一行字、摘字要一个标题），同样过禁区/交互/视口检查。
+    try {
+      const blocks = document.querySelectorAll(
+        'h1, h2, h3, h4, p, li, blockquote, figcaption, article, section');
+      const extras = [];
+      for (const el of blocks) {
+        if (extras.length >= 160) break;
+        if (seen.has(el)) continue;
+        if (el.closest('header, footer, nav, form, a, button, [data-pawge-zone], [data-pawge-ignore]')) continue;
+        const text = (el.innerText || '').trim();
+        if (text.length < 4) continue;
+        const cand = this._skillTargetOk(el);
+        if (cand) extras.push(cand);
+      }
+      extras.sort((a, b) => {
+        const score = (c) => (/^H[1-6]$/.test(c.el.tagName) ? 3 : 0)
+          + Math.min(c.rect.width, 640) / 320 + Math.min(c.rect.height, 240) / 240;
+        return score(b) - score(a);
+      });
+      out.push(...extras.slice(0, 24));
+    } catch (_) { /* 无 DOM 环境时只用平台候选 */ }
+    return out;
+  }
+
+  _scoreSkillTarget(skill, cand) {
+    // 页面互动先看内容是否成立（摘字要有字、折角要有够大的卡片），
+    // 材质亲和只作次级偏好——技能的后果落在内容上，不是元素命中。
+    const suitability = pageSkillSuitability(skillInteraction(skill), cand.el);
+    if (suitability <= 0) return 0;
+    let score = 0.3 + suitability + skillAffinity(skill.element, cand.guess) * 0.35;
+    const pref = skill.targetPreference || {};
+    if (Array.isArray(pref.materials) && pref.materials.includes(cand.guess.material)) score += 0.85;
+    if (Array.isArray(pref.platformKinds) && cand.plat && pref.platformKinds.includes(cand.plat.kind)) score += 0.5;
+    const platId = cand.plat ? cand.plat.id : null;
+    const recentIdx = platId ? this._recentCastPlatformIds.lastIndexOf(platId) : -1;
+    if (recentIdx !== -1) {
+      const dist = this._recentCastPlatformIds.length - 1 - recentIdx;
+      score *= dist === 0 ? 0.3 : dist === 1 ? 0.55 : 0.8;
+    }
+    if (cand.plat && this.walker.anchorPlatform && cand.plat.id === this.walker.anchorPlatform.id) score *= 0.55;
+    // 后果要落在宠物“手边”才读作它做的事：距离惩罚要够强，
+    // 否则技能总落在页面另一头，与宠物脱节（li 的核心批评）。
+    const dx = cand.rect.left + cand.rect.width / 2 - this.walker.feetX;
+    const dy = cand.rect.top + cand.rect.height / 2 - this.walker.feetY;
+    // 纵向距离更“远”：宠物在地面时，头顶 500px 的标题后果再好看也与它脱节；
+    // 同层/近层内容优先，宁可对脚边的段落做事。
+    const dist = Math.hypot(dx, dy * 1.35);
+    score *= 1 / (1 + Math.pow(dist / 400, 1.9));
+    return Math.max(0, score);
+  }
+
+  _pickSkillAndTarget(skillId, candidates) {
+    const pool = this._skillPool().filter((sk) => this._elapsed >= (this._skillCooldownUntil.get(sk.id) || 0));
+    const skills = skillId ? pool.filter((sk) => sk.id === skillId) : pool;
+    if (!skills.length || !candidates.length) return null;
+    const entries = [];
+    for (const skill of skills) {
+      let best = 0;
+      for (const cand of candidates) best = Math.max(best, this._scoreSkillTarget(skill, cand));
+      if (best > 0) entries.push({ item: skill, weight: Math.max(0.05, (skill.weight || 1)) * best });
+    }
+    if (!entries.length) return null;
+    const skill = skillId ? skills[0] : pickWeighted(entries);
+    const targetEntries = candidates
+      .map((cand) => ({ item: cand, weight: Math.pow(this._scoreSkillTarget(skill, cand), 2) }))
+      .filter((e) => e.weight > 0);
+    if (!targetEntries.length) return null;
+    const target = pickWeighted(targetEntries);
+    return target ? { skill, target } : null;
+  }
+
+  _canCastNow() {
+    if (!this.skillsEnabled || this._casting) return false;
+    if (this.walker.mode !== 'ground' && this.walker.mode !== 'platform') return false;
+    if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge) return false;
+    if (['sleeping', 'going_to_sleep', 'yielding_form', 'yielding_modal', 'visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) return false;
+    if (this._isFormActive()) return false;
+    if (this.perception.modalState && this.perception.modalState.active) return false;
+    if (!this._isPetInViewport(48, 20)) return false;
+    return true;
+  }
+
+  _bodyExemptEls() {
+    const plats = [
+      this.walker.anchorPlatform,
+      this.walker._climb ? this.walker._climb.platform : null,
+      this.walker._approach ? this.walker._approach.platform : null,
+      this.walker._jump ? this.walker._jump.targetPlatform : null,
+      this.walker._pendingClimb ? this.walker._pendingClimb.platform : null,
+    ];
+    return plats.filter(Boolean);
+  }
+
+  _showShoutBubble(skill) {
+    if (!this.speechEnabled || this._reducedMotion) return;
+    const slot = this.walker.slotEl;
+    if (!slot) return;
+    if (!this._bubbleEl) {
+      const bubble = document.createElement('div');
+      bubble.className = 'pawge-skill-bubble';
+      bubble.setAttribute('data-pawge-ignore', 'true');
+      bubble.setAttribute('aria-hidden', 'true');
+      bubble.style.cssText = [
+        'position:absolute', 'left:50%', 'bottom:82%', 'transform:translate(-50%,5px) scale(0.9)',
+        'display:flex', 'align-items:center', 'gap:6px', 'padding:5px 11px 5px 9px',
+        'background:linear-gradient(180deg,#FFFDF7,#FFF6E9)', 'border:1.5px solid #3C3633', 'border-radius:999px',
+        'box-shadow:0 1px 0 rgba(255,255,255,0.9) inset,0 4px 14px rgba(60,54,51,0.18),0 1px 3px rgba(60,54,51,0.14)',
+        'pointer-events:none', 'white-space:nowrap',
+        'font:600 12.5px/1.35 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif',
+        'letter-spacing:0.02em', 'color:#3C3633',
+        'opacity:0', 'transform-origin:50% 100%',
+        'transition:opacity 160ms ease,transform 260ms cubic-bezier(0.34,1.56,0.64,1)', 'z-index:2',
+      ].join(';');
+      slot.appendChild(bubble);
+      this._bubbleEl = bubble;
+    }
+    const color = (skill.particle && skill.particle.color)
+      || (ELEMENT_STYLE[skill.element] && ELEMENT_STYLE[skill.element].color) || '#EA6B58';
+    const name = this._skillText(skill, 'name');
+    const line = this._skillText(skill, 'line');
+    this._bubbleEl.innerHTML = '';
+    const dot = document.createElement('span');
+    dot.style.cssText = `width:8px;height:10px;background:#FFFAF0;border:1.5px solid #3C3633;border-bottom:3px solid ${color};border-radius:2px;transform:rotate(-6deg);flex:none;`;
+    const nameEl = document.createElement('span');
+    nameEl.textContent = name;
+    this._bubbleEl.append(dot, nameEl);
+    if (line && line !== name) {
+      const sep = document.createElement('span');
+      sep.style.cssText = 'width:3px;height:3px;border-radius:50%;background:#C9BBA6;flex:none;';
+      const lineEl = document.createElement('span');
+      lineEl.textContent = line;
+      lineEl.style.cssText = 'font-weight:500;color:#8A7A68;font-size:11px;letter-spacing:0.01em;';
+      this._bubbleEl.append(sep, lineEl);
+    }
+    // 气泡不越出视口左右缘（宠物贴边时整体内移）
+    const slotRect = slot.getBoundingClientRect();
+    const bubbleW = this._bubbleEl.offsetWidth || 120;
+    const centerX = slotRect.left + slotRect.width / 2;
+    const vw = window.innerWidth || 1280;
+    const shift = clamp(centerX, bubbleW / 2 + 6, vw - bubbleW / 2 - 6) - centerX;
+    this._bubbleEl.style.marginLeft = `${shift.toFixed(1)}px`;
+    requestAnimationFrame(() => {
+      if (this._bubbleEl) {
+        this._bubbleEl.style.opacity = '1';
+        this._bubbleEl.style.transform = 'translate(-50%,0) scale(1)';
+      }
+    });
+    clearTimeout(this._bubbleTimer);
+    this._bubbleTimer = setTimeout(() => this._hideShoutBubble(), 1750);
+  }
+
+  _hideShoutBubble() {
+    clearTimeout(this._bubbleTimer);
+    this._bubbleTimer = 0;
+    if (this._bubbleEl) {
+      this._bubbleEl.style.opacity = '0';
+      this._bubbleEl.style.transform = 'translate(-50%,5px) scale(0.94)';
+    }
+  }
+
+  /**
+   * 施放技能。id 省略时情境选技能；target 可为平台对象或 DOM 元素，省略时情境选目标。
+   * 返回是否成功起手（目标内容不成立时中止，不进冷却、不触发 onSkill）。
+   */
+  castSkill(id = null, target = null, opts = {}) {
+    if (!this._canCastNow()) return false;
+    let skill = null;
+    let cand = null;
+    if (target) {
+      cand = this._skillTargetOk(target);
+      if (!cand) return false;
+      const pool = this._skillPool().filter((sk) => this._elapsed >= (this._skillCooldownUntil.get(sk.id) || 0));
+      if (id) {
+        skill = pool.find((sk) => sk.id === id) || null;
+        if (!skill) return false;
+        if (pageSkillSuitability(skillInteraction(skill), cand.el) <= 0) return false;
+      } else {
+        const entries = pool
+          .map((sk) => ({
+            item: sk,
+            weight: Math.max(0.05, sk.weight || 1) * this._scoreSkillTarget(sk, cand),
+          }))
+          .filter((e) => e.weight > 0);
+        if (!entries.length) return false;
+        skill = pickWeighted(entries);
+        if (!skill) return false;
+      }
+    } else {
+      const picked = this._pickSkillAndTarget(id, this._skillCandidates());
+      if (!picked) return false;
+      skill = picked.skill;
+      cand = picked.target;
+    }
+
+    const cast = {
+      skill, cand, source: opts.source || 'manual',
+      timers: [], handles: [], settled: false, cancelled: false, transit: null,
+    };
+    this._casting = cast;
+    this.walker.cancelWalk();
+    if (typeof this.walker.cancelTravel === 'function') this.walker.cancelTravel();
+    const rect = cand.el.getBoundingClientRect();
+    const facing = rect.left + rect.width / 2 >= this.walker.feetX ? 1 : -1;
+    this.walker.facing = facing;
+    this.pet.setFacing(facing);
+    this.pet.setLook(facing * 80, clamp((rect.top - this.walker.feetY) / 4, -42, 42));
+    this._setState('casting', coreT('brain.casting', { name: this._skillText(skill, 'name') }), 0);
+
+    // 移动纪律：目标不在手边就先老老实实走/爬过去再施放，不隔空施法、
+    // 不画牵引线。reduced-motion / skillEffects off 不旅行，原地温和处理。
+    // 用边缘距离而不是中心距离：宽卡片中心远，但宠物站在它边上就是手边，
+    // 不该为了“接近中心”再绕行几秒。后果锚点也随宠物侧取。
+    const edgeDx = Math.max(rect.left - this.walker.feetX, 0, this.walker.feetX - rect.right);
+    const edgeDy = Math.max(rect.top - this.walker.feetY, 0, this.walker.feetY - rect.bottom);
+    const dist = Math.hypot(edgeDx, edgeDy);
+    const onTarget = this.walker.mode === 'platform'
+      && this.walker.anchorPlatform?.el === cand.el;
+    if (!this._reducedMotion && this.skillEffects !== 'off' && !onTarget && dist > 285) {
+      cast.transit = { startedAt: this._elapsed, leg: 'approach' };
+      this.pet.setSpeed(0).setExpression('thinking').setPose('stand');
+      return true;
+    }
+    this._beginCastRelease(cast);
+    return true;
+  }
+
+  /** 接近阶段：下降→地面行走→（目标高且可爬时）爬上目标台，到达后释放 */
+  _stepCastTransit(cast) {
+    const { cand } = cast;
+    const el = cand.el;
+    const abort = () => {
+      cast.transit = null;
+      cast.settled = true;
+      this.walker.cancelWalk(true);
+      if (typeof this.walker.cancelTravel === 'function') this.walker.cancelTravel();
+      this._finishCast(cast, true);
+    };
+    if (!el.isConnected || this._elapsed - cast.transit.startedAt > 18) { abort(); return; }
+    try { if (el.matches(':hover') || el.matches(':active')) { abort(); return; } } catch (_) {}
+    const w = this.walker;
+    // 在途移动（爬/跳/走下边缘/落地缓冲/地面行走）未完，先等
+    if (w.mode === 'air' || w.mode === 'jump' || w.mode === 'climb'
+      || w._approach || w.walkingOffEdge || w.isLanding()) return;
+    const rect = el.getBoundingClientRect();
+    const m = w.getMetrics();
+    if (w.mode === 'platform') {
+      if (w.anchorPlatform?.el === el
+        || (cast.transit.perchEl && w.anchorPlatform?.el === cast.transit.perchEl)) {
+        cast.transit = null; this._beginCastRelease(cast); return;
+      }
+      const edgeDx = Math.max(rect.left - w.feetX, 0, w.feetX - rect.right);
+      const edgeDy = Math.max(rect.top - w.feetY, 0, w.feetY - rect.bottom);
+      if (Math.hypot(edgeDx, edgeDy) <= 285) { cast.transit = null; this._beginCastRelease(cast); return; }
+      cast.transit.leg = 'descend';
+      w.returnToGround();
+      return;
+    }
+    if (w.mode !== 'ground') return;
+    if (w._walkTarget) return; // 正在走过去
+    // 目标在手够不着的高处：爬上目标台再施放（站在内容边上做事），
+    // 而不是站在地面隔空把后果扔上去。头顶空间不足（标题贴视口顶）时
+    // 退而爬上目标下方最近的台子，在近处施放。
+    const plat = cand.plat || (this.perception.getPlatformByEl
+      ? this.perception.getPlatformByEl(el) : null);
+    if (rect.bottom < m.groundY - 150) {
+      if (plat && rect.top > 88
+        && this.perception.isClimbablePlatform(plat) && w.canClimbToPlatform(plat)) {
+        cast.transit.leg = 'climb';
+        if (w.climbToPlatform(plat, { allowScroll: false })) return;
+      }
+      if (!cast.transit.perchTried) {
+        cast.transit.perchTried = true;
+        let perch = null;
+        for (const p of this.perception.platforms || []) {
+          if (!p.el || p.el === el || el.contains(p.el) || p.el.contains(el)) continue;
+          const pr = p.el.getBoundingClientRect();
+          if (pr.top < rect.bottom + 36 || pr.top > rect.bottom + 200 || pr.top > m.groundY - 140 || pr.top < 88) continue;
+          const overlap = Math.min(pr.right, rect.right) - Math.max(pr.left, rect.left);
+          if (overlap < 90) continue;
+          if (!this.perception.isClimbablePlatform(p) || !w.canClimbToPlatform(p)) continue;
+          if (!perch || pr.top < perch.top) perch = { plat: p, top: pr.top };
+        }
+        if (perch) {
+          cast.transit.perchEl = perch.plat.el;
+          cast.transit.leg = 'climb-perch';
+          if (w.climbToPlatform(perch.plat, { allowScroll: false })) return;
+          cast.transit.perchEl = null;
+        }
+      }
+    }
+    const cx = rect.left + rect.width / 2;
+    const side = w.feetX < cx ? -1 : 1;
+    // 站到目标侧边（不是宽卡片正下方）：后果锚点随宠物侧取，距离最短
+    const desiredX = clamp(cx + side * (rect.width / 2 + 56),
+      m.minGroundX, m.maxGroundX);
+    if (Math.abs(desiredX - w.feetX) > 52) {
+      cast.transit.leg = 'walk';
+      const facing = desiredX >= w.feetX ? 1 : -1;
+      w.facing = facing;
+      this.pet.setFacing(facing);
+      // 赶去做事的步速：小跑接近（仍是老老实实走过去），不拖沓
+      if (w.walkToGroundX(desiredX, 138)) return;
+      // 行走被拒（落地缓冲等）：下一拍重试，超时兜底在上方
+      return;
+    }
+    cast.transit = null;
+    this._beginCastRelease(cast);
+  }
+
+  /** 到达手边后的释放：蓄力姿态 + 喊名气泡 + 风up 后落地互动 */
+  _beginCastRelease(cast) {
+    const { skill, cand } = cast;
+    this.walker.cancelWalk();
+    const rect = cand.el.getBoundingClientRect();
+    const facing = rect.left + rect.width / 2 >= this.walker.feetX ? 1 : -1;
+    this.walker.facing = facing;
+    this.pet.setFacing(facing);
+    this.pet.setLook(facing * 80, clamp((rect.top - this.walker.feetY) / 4, -42, 42));
+    const pack = this.walker.petPack || {};
+    const supported = Array.isArray(pack.supportedPoses) ? pack.supportedPoses : null;
+    const pose = skill.pose || 'cast';
+    // 从蓄力段进入（cast_enter → cast 保持 → cast_exit），且保持时长覆盖
+    // 互动主体：摘字/放大镜播 3 秒多，宠物不能 1 秒就站回去发呆。
+    const enterPose = pose === 'cast' ? 'cast_enter' : pose;
+    const usePose = (!supported || supported.includes(enterPose)) && this.pet.poseRegistry && this.pet.poseRegistry.has(enterPose)
+      ? enterPose : 'stand';
+    this.pet.setSpeed(0).setExpression('thinking');
+    if (typeof this.pet.setCastPose === 'function') {
+      const holdMs = skillTiming(skill).castMs + 500;
+      this.pet.setCastPose(this._reducedMotion ? null
+        : { ...(skill.castPose || { variant: 'sweep', amplitude: 0.8, wind: 0.8 }), holdMs });
+    }
+    if (!this._reducedMotion) this.pet.setPose(usePose);
+    else this.pet.setPose('stand');
+    this._showShoutBubble(skill);
+    const windupMs = this._reducedMotion ? 140 : 430;
+    cast.timers.push(setTimeout(() => this._releaseCast(cast), windupMs));
+  }
+
+  _releaseCast(cast) {
+    if (this._casting !== cast || cast.settled) return;
+    const { skill, cand } = cast;
+    if (this.skillEffects === 'off') {
+      // 只喊名：不对页面做任何事，仍进冷却并回调
+      this._settleCast(cast, 0);
+      cast.timers.push(setTimeout(() => this._finishCast(cast), 620));
+      return;
+    }
+    // 页面互动：后果直接落在内容上（划线/折角/盖章/摘字/放大/系书签），
+    // 从宠物手边出发、停留数秒再恢复；几何不成立则无冷却中止。
+    const handle = playPageSkill(cand.el, skill, {
+      skillEffects: this._reducedMotion ? 'visual' : this.skillEffects,
+      reducedMotion: this._reducedMotion,
+      fromPt: { x: this.walker.feetX + this.walker.facing * 26, y: this.walker.feetY - 64 },
+      facing: this.walker.facing,
+      locale: pawgeI18n.getLocale ? pawgeI18n.getLocale() : 'en',
+      bodyExempt: this._bodyExemptEls(),
+    });
+    if (!handle) {
+      cast.settled = true;
+      this._finishCast(cast, true);
+      return;
+    }
+    cast.handles.push(handle);
+    this._activeFxHandles.add(handle);
+    setTimeout(() => this._activeFxHandles.delete(handle), handle.durationMs + 600);
+    this._settleCast(cast, 0);
+    this.pet.setExpression('happy');
+    // 施法姿态保持到互动主体完成；标记类后果可在此之后继续停留再恢复
+    cast.timers.push(setTimeout(() => this._finishCast(cast), handle.castMs));
+  }
+
+  _settleCast(cast, chained) {
+    const { skill, cand } = cast;
+    cast.settled = true;
+    this._skillCooldownUntil.set(skill.id, this._elapsed + (skill.cooldownMs || 45000) / 1000);
+    this._lastCastAt = this._elapsed;
+    if (cand.plat) {
+      this._recentCastPlatformIds.push(cand.plat.id);
+      while (this._recentCastPlatformIds.length > 5) this._recentCastPlatformIds.shift();
+    }
+    if (cast.source === 'autonomous' || cast.source === 'intent') {
+      this._skillCastTimes.push(this._elapsed);
+    }
+    this._recordAction(`skill:${skill.id}`);
+    if (this.onSkill) {
+      try {
+        this.onSkill({
+          skillId: skill.id,
+          element: skill.element,
+          interaction: skillInteraction(skill),
+          targetMaterial: cand.guess.material,
+          confidence: cand.guess.confidence,
+          chained,
+        });
+      } catch (_) {}
+    }
+  }
+
+  _finishCast(cast, aborted = false) {
+    if (this._casting !== cast) return;
+    this._casting = null;
+    for (const t of cast.timers) clearTimeout(t);
+    if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);
+    if (aborted) this._hideShoutBubble();
+    this.pet.setExpression('neutral');
+    if (this.walker.mode === 'climb' || this.walker.mode === 'air'
+      || this.walker.mode === 'jump' || this.walker.walkingOffEdge) {
+      // 接近途中中止：诚实下降/落地后由 leaving_plat 衔接
+      this.walker.returnToGround();
+      this._setState('leaving_plat', coreT('brain.backToGround'), 0);
+    } else if (!this.autonomy) {
+      this.pet.setSpeed(0).setPose('stand');
+      this._setState('ground_idle', coreT('brain.standBy'), 0);
+    } else if (this.walker.mode === 'platform') {
+      // 先经 cast_exit 收势回 stand，再由 platform_stay 节拍接管选动作
+      this.pet.setSpeed(0).setPose('stand');
+      this._platformPhase = 'pose';
+      this._platformSubTimer = 3.2;
+      this._setState('platform_stay', coreT('brain.actDefault'), 5.2);
+    } else {
+      this.pet.setSpeed(0).setPose('stand');
+      this._setState('ground_idle', coreT('brain.idleRest'), randRange(2.4, 3.6));
+    }
+  }
+
+  _cancelCast() {
+    const cast = this._casting;
+    if (!cast) return;
+    this._casting = null;
+    cast.cancelled = true;
+    if (cast.transit) {
+      cast.transit = null;
+      this.walker.cancelWalk(true);
+      if (typeof this.walker.cancelTravel === 'function') this.walker.cancelTravel();
+      this.walker.returnToGround();
+    }
+    for (const t of cast.timers) clearTimeout(t);
+    for (const h of cast.handles) h.cancel();
+    if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);
+    this._hideShoutBubble();
+  }
+
+  _maybeAutonomousCast() {
+    if (!this.skillsEnabled || this._reducedMotion || this._casting) return;
+    if (this._elapsed < this._nextSkillAt) return;
+    if (this.state !== 'ground_idle' && this.state !== 'platform_stay') return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (this._userIdleTime >= 180) return; // 活跃定义：最近 3 分钟有输入
+    const cap = SKILL_HOURLY_CAP[this.skillFrequency];
+    this._skillCastTimes = this._skillCastTimes.filter((t) => this._elapsed - t < 3600);
+    const interval = () => randRange(120, 300) / SKILL_FREQ_FACTOR[this.skillFrequency];
+    if (this._skillCastTimes.length >= cap) {
+      this._nextSkillAt = this._elapsed + 300;
+      return;
+    }
+    if (this.castSkill(null, null, { source: 'autonomous' })) {
+      this._nextSkillAt = this._elapsed + interval();
+    } else {
+      this._nextSkillAt = this._elapsed + 45;
+    }
+  }
+
+
   destroy() {
+    this._cancelCast();
+    clearTimeout(this._clickCastTimer);
+    for (const h of this._activeFxHandles) h.cancel();
+    this._activeFxHandles.clear();
+    if (this._bubbleEl) { this._bubbleEl.remove(); this._bubbleEl = null; }
     if (this._raf) cancelAnimationFrame(this._raf);
     for (const off of this._bound) off();
     this._bound = [];
@@ -5745,6 +9510,11 @@ class PerceptionOverlay {
 
 
 
+
+
+
+
+
 /**
  * 一站式在宿主页面挂载「页面感知 + 平台行走 + 自主行为大脑 + 感知可视化」完整运行时
  */
@@ -5758,8 +9528,13 @@ function createPageWorld({
   spawn = 'bottom-right',
   decisionProvider = null,
   onStateChange = null,
+  skills = true,
+  speech = true,
+  skillFrequency = 'normal',
+  skillEffects = 'real',
+  onSkill = null,
 }) {
-  const perception = new PagePerception({ root });
+  const perception = new PagePerception({ root, materialBias: petPack ? petPack.materialBias : null });
   let walker = null;
   let brain = null;
 
@@ -5808,6 +9583,11 @@ function createPageWorld({
     pet,
     autonomy: Boolean(autonomous),
     decisionProvider,
+    skills,
+    speech,
+    skillFrequency,
+    skillEffects,
+    onSkill,
     onStateChange() {
       notifyMerged();
     },
@@ -5819,6 +9599,9 @@ function createPageWorld({
     walker,
     brain,
     overlay,
+    castSkill(id = null, target = null) {
+      return brain ? brain.castSkill(id, target) : false;
+    },
     destroy() {
       if (brain) brain.destroy();
       walker.destroy();
@@ -5836,6 +9619,14 @@ function createPageWorld({
     BehaviourBrain,
     PerceptionOverlay,
     createPageWorld,
+    inferMaterial,
+    resolveReaction,
+    applyEffects,
+    project,
+    GENERIC_SKILLS,
+    playPageSkill,
+    pageSkillSuitability,
+    PAGE_INTERACTIONS,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

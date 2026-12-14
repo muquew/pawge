@@ -110,7 +110,7 @@ export const GENERIC_SKILLS = [
     id: 'underline-sweep', interaction: 'underline', element: 'light', power: 0.55, cooldownMs: 60000, pose: 'cast', weight: 1,
     castPose: { variant: 'sweep', amplitude: 0.9, wind: 0.9 },
     name: { en: 'Underline', 'zh-CN': '划线' },
-    description: { en: 'Sweeps a coral line under a line of text, then it fades away.', 'zh-CN': '在一段文字下划出一条珊瑚线，停留片刻后淡去。' },
+    description: { en: 'Sweeps a pencil line under a line of text, then it fades away.', 'zh-CN': '在一段文字下划出一条铅笔线，停留片刻后淡去。' },
     line: { en: 'This line.', 'zh-CN': '这一行。' },
     particle: { color: '#EA6B58', shape: 'ribbon', count: 6 },
   },
@@ -1236,26 +1236,25 @@ export class BehaviourBrain {
   }
 
   _beginReturnToViewport(forceGround = false) {
+    void forceGround;
     this._excursionActive = false;
     this._returningToViewport = true;
     this._returnStartedAt = this._elapsed;
-    const currentlyOffscreen = !this._isPetInViewport();
-    const visibleChoice = forceGround ? null : this._pickVisitablePlatform({ forceInViewOnly: true });
-    if (visibleChoice && visibleChoice.rect) {
-      const cx = visibleChoice.rect.left + visibleChoice.rect.width * 0.5;
-      const directJumpSafe = !currentlyOffscreen || Math.abs(cx - this.walker.feetX) <= 340;
-      if (
-        directJumpSafe &&
-        (this.walker.feetY > this.walker.getMetrics().groundY + 12 || Math.random() < 0.65) &&
-        this.walker.goToPlatform(visibleChoice.plat, { allowScroll: false })
-      ) {
-        this._lastVisitAt = this._elapsed;
-        const pLabel = this.perception.getKindLabel ? this.perception.getKindLabel(visibleChoice.plat.kind) : visibleChoice.plat.kindLabel;
-        this._setState('visiting_jump', coreT('brain.returnToPlat', { label: pLabel }), 0);
-        return true;
-      }
+    // 移动纪律：回视口也老老实实走——在台上/墙上就爬下或走下边缘到
+    // 地面（地面永远在视口内），绝不朝可见台长跳或瞬移钳位。
+    if (this.walker.mode === 'platform' || this.walker.mode === 'climb') {
+      this.walker.returnToGround(true);
+      this._setState('leaving_plat', coreT('brain.returnViewportGround'), 0);
+      return true;
     }
-    this.walker.returnToGround(true);
+    if (this.walker.mode === 'ground') {
+      const m = this.walker.getMetrics();
+      const target = clamp(this.walker.feetX, m.minGroundX + 16, m.maxGroundX - 16);
+      if (Math.abs(target - this.walker.feetX) > 6) this.walker.walkToGroundX(target, 72);
+      this._setState('ground_walk', coreT('brain.returnViewportGround'), 2.4);
+      return true;
+    }
+    // air/jump 已在空中，自然落地即回视口
     this._setState('leaving_plat', coreT('brain.returnViewportGround'), 0);
     return true;
   }
@@ -1279,13 +1278,15 @@ export class BehaviourBrain {
       }
     }
 
-    // 施法中：只响应打断（表单/弹窗/拖拽让路优先），其余行为暂停
+    // 施法中：只响应打断（表单/弹窗/拖拽让路优先），其余行为暂停；
+    // 接近阶段驱动宠物走/爬到目标旁边再释放
     if (this._casting) {
       if (this._isFormActive() || this.perception?.modalState?.active || this.walker.mode === 'drag') {
         this._cancelCast();
-      } else {
-        return;
+      } else if (this._casting.transit) {
+        this._stepCastTransit(this._casting);
       }
+      return;
     }
 
     // 减少动态效果模式：安分停在原地/角落，不漫游不跳跃，仍响应聚焦密码框捂眼礼貌
@@ -1380,7 +1381,9 @@ export class BehaviourBrain {
         this.state === 'sleeping';
       const returnInFlight =
         this._returningToViewport &&
-        (this.walker.mode === 'jump' || this.walker.mode === 'air');
+        (this.walker.mode === 'jump' || this.walker.mode === 'air'
+          || this.walker.mode === 'climb' || Boolean(this.walker._approach)
+          || this.walker.walkingOffEdge || Boolean(this.walker._walkTarget));
       const returnApproachStale =
         this._returningToViewport &&
         !returnInFlight &&
@@ -1722,7 +1725,7 @@ export class BehaviourBrain {
     const climbOk = !isOffscreen && this.walker.canClimbToPlatform(plat);
     const pLabel = this.perception.getKindLabel ? this.perception.getKindLabel(plat.kind) : plat.kindLabel;
 
-    const useClimb = preferClimb !== null ? preferClimb && climbOk : climbOk && (rise > 200 || Math.random() < 0.38);
+    const useClimb = preferClimb !== null ? preferClimb && climbOk : climbOk && (rise > 90 || Math.random() < 0.38);
     if (useClimb) {
       this._climbPausedOnce = false;
       if (this.walker.climbToPlatform(plat, { allowScroll: false })) {
@@ -1900,7 +1903,7 @@ export class BehaviourBrain {
       const safeClimbSide = plat && rect ? this._pickSafeClimbDownSide(plat, rect) : null;
       const safeEdge = plat && rect ? this._pickSafeEdgeDir(plat, rect) : null;
 
-      if (safeClimbSide && (rise > 200 || Math.random() < 0.45)) {
+      if (safeClimbSide && (rise > 90 || Math.random() < 0.45)) {
         if (this.walker.climbDownFromPlatform(safeClimbSide)) {
           this._setState('leaving_plat', coreT('brain.climbDown'), 0);
           return;
@@ -2276,16 +2279,97 @@ export class BehaviourBrain {
 
     const cast = {
       skill, cand, source: opts.source || 'manual',
-      timers: [], handles: [], settled: false, cancelled: false,
+      timers: [], handles: [], settled: false, cancelled: false, transit: null,
     };
     this._casting = cast;
+    this.walker.cancelWalk();
+    if (typeof this.walker.cancelTravel === 'function') this.walker.cancelTravel();
+    const rect = cand.el.getBoundingClientRect();
+    const facing = rect.left + rect.width / 2 >= this.walker.feetX ? 1 : -1;
+    this.walker.facing = facing;
+    this.pet.setFacing(facing);
+    this.pet.setLook(facing * 80, clamp((rect.top - this.walker.feetY) / 4, -42, 42));
+    this._setState('casting', coreT('brain.casting', { name: this._skillText(skill, 'name') }), 0);
+
+    // 移动纪律：目标不在手边就先老老实实走/爬过去再施放，不隔空施法、
+    // 不画牵引线。reduced-motion / skillEffects off 不旅行，原地温和处理。
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dist = Math.hypot(cx - this.walker.feetX, cy - this.walker.feetY);
+    const onTarget = this.walker.mode === 'platform'
+      && this.walker.anchorPlatform?.el === cand.el;
+    if (!this._reducedMotion && this.skillEffects !== 'off' && !onTarget && dist > 300) {
+      cast.transit = { startedAt: this._elapsed, leg: 'approach' };
+      this.pet.setSpeed(0).setExpression('thinking').setPose('stand');
+      return true;
+    }
+    this._beginCastRelease(cast);
+    return true;
+  }
+
+  /** 接近阶段：下降→地面行走→（目标高且可爬时）爬上目标台，到达后释放 */
+  _stepCastTransit(cast) {
+    const { cand } = cast;
+    const el = cand.el;
+    const abort = () => {
+      cast.transit = null;
+      cast.settled = true;
+      this.walker.cancelWalk(true);
+      if (typeof this.walker.cancelTravel === 'function') this.walker.cancelTravel();
+      this._finishCast(cast, true);
+    };
+    if (!el.isConnected || this._elapsed - cast.transit.startedAt > 18) { abort(); return; }
+    try { if (el.matches(':hover') || el.matches(':active')) { abort(); return; } } catch (_) {}
+    const w = this.walker;
+    // 在途移动（爬/跳/走下边缘/落地缓冲/地面行走）未完，先等
+    if (w.mode === 'air' || w.mode === 'jump' || w.mode === 'climb'
+      || w._approach || w.walkingOffEdge || w.isLanding()) return;
+    const rect = el.getBoundingClientRect();
+    const m = w.getMetrics();
+    if (w.mode === 'platform') {
+      if (w.anchorPlatform?.el === el) { cast.transit = null; this._beginCastRelease(cast); return; }
+      const dist = Math.hypot(rect.left + rect.width / 2 - w.feetX, rect.top + rect.height / 2 - w.feetY);
+      if (dist <= 260) { cast.transit = null; this._beginCastRelease(cast); return; }
+      cast.transit.leg = 'descend';
+      w.returnToGround();
+      return;
+    }
+    if (w.mode !== 'ground') return;
+    if (w._walkTarget) return; // 正在走过去
+    // 目标高悬且可爬：爬上目标台再施放（站在内容边上做事）
+    const plat = cand.plat || (this.perception.getPlatformByEl
+      ? this.perception.getPlatformByEl(el) : null);
+    if (plat && rect.bottom < m.groundY - 330 && rect.top > 150
+      && this.perception.isClimbablePlatform(plat) && w.canClimbToPlatform(plat)) {
+      cast.transit.leg = 'climb';
+      if (w.climbToPlatform(plat, { allowScroll: false })) return;
+    }
+    const cx = rect.left + rect.width / 2;
+    const side = w.feetX < cx ? -1 : 1;
+    const desiredX = clamp(cx + side * Math.min(150, rect.width / 2 + 60),
+      m.minGroundX, m.maxGroundX);
+    if (Math.abs(desiredX - w.feetX) > 64) {
+      cast.transit.leg = 'walk';
+      const facing = desiredX >= w.feetX ? 1 : -1;
+      w.facing = facing;
+      this.pet.setFacing(facing);
+      if (w.walkToGroundX(desiredX, 92)) return;
+      // 行走被拒（落地缓冲等）：下一拍重试，超时兜底在上方
+      return;
+    }
+    cast.transit = null;
+    this._beginCastRelease(cast);
+  }
+
+  /** 到达手边后的释放：蓄力姿态 + 喊名气泡 + 风up 后落地互动 */
+  _beginCastRelease(cast) {
+    const { skill, cand } = cast;
     this.walker.cancelWalk();
     const rect = cand.el.getBoundingClientRect();
     const facing = rect.left + rect.width / 2 >= this.walker.feetX ? 1 : -1;
     this.walker.facing = facing;
     this.pet.setFacing(facing);
     this.pet.setLook(facing * 80, clamp((rect.top - this.walker.feetY) / 4, -42, 42));
-
     const pack = this.walker.petPack || {};
     const supported = Array.isArray(pack.supportedPoses) ? pack.supportedPoses : null;
     const pose = skill.pose || 'cast';
@@ -2302,12 +2386,9 @@ export class BehaviourBrain {
     }
     if (!this._reducedMotion) this.pet.setPose(usePose);
     else this.pet.setPose('stand');
-    this._setState('casting', coreT('brain.casting', { name: this._skillText(skill, 'name') }), 0);
     this._showShoutBubble(skill);
-
     const windupMs = this._reducedMotion ? 140 : 500;
     cast.timers.push(setTimeout(() => this._releaseCast(cast), windupMs));
-    return true;
   }
 
   _releaseCast(cast) {
@@ -2377,7 +2458,12 @@ export class BehaviourBrain {
     if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);
     if (aborted) this._hideShoutBubble();
     this.pet.setExpression('neutral');
-    if (!this.autonomy) {
+    if (this.walker.mode === 'climb' || this.walker.mode === 'air'
+      || this.walker.mode === 'jump' || this.walker.walkingOffEdge) {
+      // 接近途中中止：诚实下降/落地后由 leaving_plat 衔接
+      this.walker.returnToGround();
+      this._setState('leaving_plat', coreT('brain.backToGround'), 0);
+    } else if (!this.autonomy) {
       this.pet.setSpeed(0).setPose('stand');
       this._setState('ground_idle', coreT('brain.standBy'), 0);
     } else if (this.walker.mode === 'platform') {
@@ -2397,6 +2483,12 @@ export class BehaviourBrain {
     if (!cast) return;
     this._casting = null;
     cast.cancelled = true;
+    if (cast.transit) {
+      cast.transit = null;
+      this.walker.cancelWalk(true);
+      if (typeof this.walker.cancelTravel === 'function') this.walker.cancelTravel();
+      this.walker.returnToGround();
+    }
     for (const t of cast.timers) clearTimeout(t);
     for (const h of cast.handles) h.cancel();
     if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);

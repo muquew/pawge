@@ -7,10 +7,12 @@
  *
  *   node pets/bookmark/author.mjs [out.json]
  *
- * Design: a tall bookmark card with a dog-eared corner and a swallowtail
- * bottom, short legs under each tail, a coral tassel through a punched hole
- * (physics), big solid eyes. Three drawn views: front, three-quarter (walks,
- * faces right), back (privacy: it turns away).
+ * Design follows the approved sheets in pets/bookmark/design/: a pale paper
+ * card with a fold line and a V notch, a tilted paperclip on top, a coral
+ * ribbon tied at the top-right corner hanging to the floor (physics, one
+ * smooth skinned strip), ringed eyes, mitten hands and little boots. Three
+ * drawn views: front, three-quarter (walks; faces right, the ribbon swings to
+ * the back), back (privacy: it turns away).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -130,141 +132,224 @@ function bone(name, parent, wx, wy, wrot = 0, length = 0) {
 }
 const tipOf = (n) => { const b = W.get(n); return [b.x + Math.cos(b.rot * RAD) * b.length, b.y + Math.sin(b.rot * RAD) * b.length]; };
 
+// Proportions follow the approved design sheets (pets/bookmark/design/).
+const TOP = -112; // card top
+const BOT = -15; // card bottom (legs below)
+const CREASE = -57; // the fold line: the hinge between the two card bones
 bone('root', null, 0, 0);
-bone('footL', 'root', -11, 0);
-bone('footR', 'root', 11, 0);
-bone('hip', 'root', 0, -16, -90, 34); // lower card, pointing up
-bone('chest', 'hip', 0, -50, -90, 54); // upper card
-bone('face', 'chest', 0, -60, 0);
-bone('eyes', 'face', 0, -60, 0);
-bone('thighL', 'hip', -11, -15, 90, 7.5);
-bone('shinL', 'thighL', -11, -7.5, 90, 7.5);
-bone('thighR', 'hip', 11, -15, 90, 7.5);
-bone('shinR', 'thighR', 11, -7.5, 90, 7.5);
-bone('armL', 'chest', -26, -45, 108, 9);
-bone('handL', 'armL', ...tipOf('armL'), 100, 8);
-bone('armR', 'chest', 26, -45, 72, 9);
-bone('handR', 'armR', ...tipOf('armR'), 80, 8);
-bone('tas1', 'chest', -15, -96, -112, 9);
-bone('tas2', 'tas1', ...tipOf('tas1'), -178, 13);
-bone('tas3', 'tas2', ...tipOf('tas2'), 96, 16);
+bone('footL', 'root', -14, 0);
+bone('footR', 'root', 14, 0);
+bone('hip', 'root', 0, BOT, -90, BOT - CREASE); // lower card, pointing up
+bone('chest', 'hip', 0, CREASE, -90, CREASE - TOP); // upper card
+bone('face', 'chest', 0, -70, 0);
+bone('eyes', 'face', 0, -78, 0);
+bone('thighL', 'hip', -14, -16, 90, 8);
+bone('shinL', 'thighL', -14, -8, 90, 8);
+bone('thighR', 'hip', 14, -16, 90, 8);
+bone('shinR', 'thighR', 14, -8, 90, 8);
+bone('armL', 'chest', -28.5, -55, 116, 10);
+bone('handL', 'armL', ...tipOf('armL'), 104, 8);
+bone('armR', 'chest', 28.5, -55, 64, 10);
+bone('handR', 'armR', ...tipOf('armR'), 76, 8);
+bone('clip', 'chest', 8, TOP, 14); // paperclip, tilted like the sheet
+// ribbon: tied at the top-right corner, hangs to the floor in an S
+bone('knot', 'chest', 30, -108, 0);
+const RIB = [[28, 15], [64, 27], [102, 27], [80, 27], [98, 28]];
+let rp = [31, -107];
+RIB.forEach(([ang, len], i) => {
+  bone(`rib${i + 1}`, i ? `rib${i}` : 'knot', rp[0], rp[1], ang, len);
+  rp = tipOf(`rib${i + 1}`);
+});
 
 /* ------------------------------------------------------------ palette */
 const palette = {
-  paper: '#FFF8F0',
-  paperBack: '#F4E6D8',
-  edge: '#E6D2BE',
-  flap: '#EAD7C4',
-  ink: '#3A3330',
+  paper: '#FEF1E9',
+  paperShade: '#F3DED1',
+  paperBack: '#EFDACB',
+  edge: '#E4C9B7',
+  ink: '#3C3633',
   coral: '#EA6B58',
-  coralDark: '#C44B3B',
-  blush: '#F59C8E',
-  mouth: '#A8443A',
+  coralDark: '#C84B3C',
+  coralLight: '#F28A79',
+  blush: '#F6A096',
+  mouth: '#B4473C',
+  metal: '#A7AEB6',
+  metalDark: '#6E757D',
   shine: '#FFFFFF',
-  line: '#D9C3AE',
 };
-const SW = 3; // outline weight (canvas units; ~1.2px at 80px tall)
+const SW = 3.2;
 const stroke = { stroke: '$ink', 'stroke-width': SW, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
 
 /* ------------------------------------------------------------ art */
 const CARD_SKIN = ['hip', 'chest'];
 
-// Front card: dog-ear top right, swallowtail bottom.
+// Front card: rounded top-left, a small curl at the top-right where the ribbon
+// is tied, slightly wider at the bottom, V notch between the legs.
 const cardFront = subdiv(
-  'M-19 -104 L14 -104 L28 -90 L28 -34 Q28 -24 20 -21 L13 -9 Q11 -6.5 9.5 -9.5 L4 -20 Q0 -25 -4 -20 L-9.5 -9.5 Q-11 -6.5 -13 -9 L-20 -21 Q-28 -24 -28 -34 L-28 -95 Q-28 -104 -19 -104 Z',
+  `M-20 ${TOP} L25 ${TOP} Q29.5 ${TOP - 0.6} 29.6 ${TOP + 3} Q29.4 ${TOP + 5} 28.6 ${TOP + 5.6} L30 ${BOT} L9 ${BOT} L0 ${BOT - 11} L-9 ${BOT} L-30 ${BOT} L-28.6 ${TOP + 8} Q-28.6 ${TOP} -20 ${TOP} Z`,
 );
-const flapFront = 'M14 -104 L14.6 -91.2 Q14.8 -90 16 -90 L28 -90 Z';
-// Three-quarter (facing right): narrower, the near (left) edge shows its thickness.
+const creaseFront = subdiv(`M-29.2 ${CREASE} Q0 ${CREASE + 0.8} 29.2 ${CREASE}`);
+const creaseTicks = `M-29.2 ${CREASE} L-23 ${CREASE + 3} M29.2 ${CREASE} L23 ${CREASE + 3} M-29.2 ${CREASE - 0.6} L-25 ${CREASE - 2.4} M29.2 ${CREASE - 0.6} L25 ${CREASE - 2.4}`;
+const shadeFront = subdiv(`M20 ${TOP + 3} L27.6 ${TOP + 5.6} L29 ${BOT + 1} L21.6 ${BOT + 1} Z`);
+const shineFront = subdiv(`M-25 ${CREASE - 4} L-24.8 ${TOP + 9} Q-24.6 ${TOP + 4} -19 ${TOP + 4} L-4 ${TOP + 4}`);
+
+// Three-quarter (facing right): narrower, near (left) edge shows its thickness.
 const cardThree = subdiv(
-  'M-16 -104 L11 -104 L24 -91 L24 -34 Q24 -24 17 -21 L11 -9 Q9.2 -6.5 7.8 -9.5 L3 -20 Q-1 -25 -5 -20 L-10 -9.5 Q-11.5 -6.5 -13.5 -9 L-19.5 -21 Q-26 -24 -26 -34 L-26 -95 Q-26 -104 -17 -104 Z',
+  `M-17 ${TOP} L20.5 ${TOP} Q24.6 ${TOP - 0.4} 24.7 ${TOP + 3} Q24.6 ${TOP + 5} 23.8 ${TOP + 5.4} L25 ${BOT} L7.5 ${BOT} L-0.5 ${BOT - 10} L-8.5 ${BOT} L-28 ${BOT} L-26.6 ${TOP + 8} Q-26.6 ${TOP} -18 ${TOP} Z`,
 );
-const bandThree = subdiv('M-26 -95 Q-26 -104 -17 -104 L-14 -104 Q-22 -103 -22 -95 L-22 -34 Q-22 -25 -16.5 -22 L-19.5 -21 Q-26 -24 -26 -34 Z');
-const flapThree = 'M11 -104 L11.6 -92.2 Q11.8 -91 13 -91 L24 -91 Z';
+const bandThree = subdiv(`M-26.6 ${TOP + 8} Q-26.6 ${TOP} -18 ${TOP} L-15.5 ${TOP} Q-23 ${TOP + 0.5} -23 ${TOP + 8} L-24.2 ${BOT} L-28 ${BOT} Z`);
+const bandLine = subdiv(`M-23 ${TOP + 8} L-24.2 ${BOT}`);
+const creaseThree = subdiv(`M-23.6 ${CREASE} Q0 ${CREASE + 0.8} 24.4 ${CREASE}`);
 const cardBack = mirrorX(cardFront);
-const flapBack = mirrorX(flapFront);
+const creaseBack = mirrorX(creaseFront);
 
-const shineFront = subdiv('M-23.5 -40 L-23.5 -94 Q-23.5 -99.5 -18 -99.5 L-6 -99.5');
-const hole = (x) => ellipse(x, -96, 3, 3);
-
-const legs = {
-  front: (s) => capsule([[s * 11, -16], [s * 11, -7.5], [s * 11, -2.6]], 6.6, 6.2),
-  three: (s) => capsule([[s * 11, -16], [s * 11, -7.5], [s * 11, -2.6]], 6.6, 6.2),
+// Boots: front view toes point outward; three-quarter view toes point forward.
+const boot = (s, fwd) => {
+  const x = s * 14;
+  const t = fwd ? 1 : s; // toe direction
+  return subdiv(`M${x - 4.6 * t} -19 L${x - 4.3 * t} -1.5 Q${x - 4.3 * t} 0.8 ${x - 2 * t} 0.8 L${x + 6.6 * t} 0.8 Q${x + 9.4 * t} 0.8 ${x + 9 * t} -1.8 Q${x + 8.4 * t} -5 ${x + 4.2 * t} -5.2 L${x + 4.6 * t} -19 Z`, 5);
 };
-const footFront = (s) => `M${s * 11 - 5.4} -0.2 Q${s * 11 - 5.6} -5.4 ${s * 11} -5.4 Q${s * 11 + 5.6} -5.4 ${s * 11 + 5.4} -0.2 Q${s * 11 + 5.2} 1.4 ${s * 11 + 3.4} 1.4 L${s * 11 - 3.4} 1.4 Q${s * 11 - 5.2} 1.4 ${s * 11 - 5.4} -0.2 Z`;
-const footThree = (s) => `M${s * 11 - 4.2} -0.4 Q${s * 11 - 4.6} -5.4 ${s * 11 + 0.6} -5.6 Q${s * 11 + 5.4} -5.6 ${s * 11 + 7.6} -2 Q${s * 11 + 8.6} 1.4 ${s * 11 + 5.6} 1.4 L${s * 11 - 2.4} 1.4 Q${s * 11 - 4.2} 1.4 ${s * 11 - 4.2} -0.4 Z`;
+const bootCuff = (s, fwd) => {
+  const x = s * 14;
+  const t = fwd ? 1 : s;
+  return `M${x - 4.6 * t} -19 L${x + 4.6 * t} -19 L${x + 4.5 * t} -14.5 L${x - 4.5 * t} -14.5 Z`;
+};
 
+// Arms: short tubes; hands are little mittens with a thumb.
 const armArt = (name) => {
   const a = W.get(name);
   const h = name === 'armL' ? 'handL' : 'handR';
-  const pts = [[a.x, a.y], tipOf(name), tipOf(h)];
-  return { arm: capsule(pts, 5.4, 5), hand: ellipse(...tipOf(h), 4, 4) };
+  const s = name === 'armL' ? -1 : 1;
+  const [hx, hy] = tipOf(h);
+  const pts = [[a.x, a.y], tipOf(name), [hx, hy]];
+  const mitten = `M${hx - 3.8} ${hy - 1} Q${hx - 4.2} ${hy + 4.6} ${hx} ${hy + 4.6} Q${hx + 4.2} ${hy + 4.6} ${hx + 3.8} ${hy - 1} Q${hx + 3.2} ${hy - 3.6} ${hx} ${hy - 3.6} Q${hx - 3.2} ${hy - 3.6} ${hx - 3.8} ${hy - 1} Z`;
+  const thumb = `M${hx - s * 2.8} ${hy + 1} Q${hx - s * 6.4} ${hy + 0.6} ${hx - s * 5.2} ${hy + 3.6} Q${hx - s * 4.2} ${hy + 5} ${hx - s * 2} ${hy + 3.4}`;
+  return { arm: capsule(pts, 5.8, 5.4), hand: mitten, thumb };
 };
 
-// Tassel: cord loop through the hole, a knot, then the coral tassel head with fringe.
-const tas = [[-15, -96], tipOf('tas1'), tipOf('tas2')];
-const t3 = W.get('tas3');
-const tHead = [t3.x, t3.y];
-const tTip = tipOf('tas3');
-const tDir = [Math.cos(t3.rot * RAD), Math.sin(t3.rot * RAD)];
-const tN = [-tDir[1], tDir[0]];
-const along = (u, v) => [tHead[0] + tDir[0] * u + tN[0] * v, tHead[1] + tDir[1] * u + tN[1] * v];
-const pt = (p) => `${r2(p[0])} ${r2(p[1])}`;
-const tasselHead =
-  `M${pt(along(1, -2.6))} Q${pt(along(3, -5.2))} ${pt(along(6.5, -5.4))} L${pt(along(15, -5))} Q${pt(along(17.5, 0))} ${pt(along(15, 5))} L${pt(along(6.5, 5.4))} Q${pt(along(3, 5.2))} ${pt(along(1, 2.6))} Z`;
-const fringe = [-2.4, 0, 2.4].map((v) => `M${pt(along(7.5, v))} L${pt(along(14.2, v * 1.05))}`).join(' ');
-const knot = ellipse(...along(0.6, 0), 3.4, 3.4);
-const cord = capsule(tas.concat([along(0, 0)]), 2.8, 2.8, 2);
+// Paperclip: back loop (behind the card) + front loop (over it), tilted 14°.
+const rot = (d, ang, cx, cy) => tf(d, (x, y) => {
+  const c = Math.cos(ang * RAD);
+  const sn = Math.sin(ang * RAD);
+  return [cx + (x - cx) * c - (y - cy) * sn, cy + (x - cx) * sn + (y - cy) * c];
+});
+const clipBack = rot(`M1 ${TOP + 10} L1 ${TOP - 30} Q1 ${TOP - 40} 9.5 ${TOP - 40} Q18 ${TOP - 40} 18 ${TOP - 30} L18 ${TOP - 6}`, 14, 8, TOP);
+const clipFront = rot(`M15 ${TOP - 10} L15 ${TOP + 14} Q15 ${TOP + 21} 9.5 ${TOP + 21} Q4 ${TOP + 21} 4 ${TOP + 14} L4 ${TOP - 24} Q4 ${TOP - 31} 9.5 ${TOP - 31} Q14 ${TOP - 31} 14 ${TOP - 24} L14 ${TOP - 15}`, 14, 8, TOP);
+const metal = (d) => [
+  { attrs: { d, fill: 'none', stroke: '$metalDark', 'stroke-width': 5.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' } },
+  { attrs: { d, fill: 'none', stroke: '$metal', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' } },
+  { attrs: { d, fill: 'none', stroke: '$shine', 'stroke-width': 0.9, 'stroke-linecap': 'round', opacity: 0.85 } },
+];
+
+// Ribbon: one continuous two-tone strip along the rib bones, swallowtail end.
+const ribPts = [[31, -107], ...RIB.map((_, i) => tipOf(`rib${i + 1}`))];
+const ribW = [8, 12, 14.5, 15.5, 15, 14];
+function ribbonPath() {
+  const dense = [];
+  for (let i = 0; i < ribPts.length - 1; i++) {
+    for (let k = 0; k < 4; k++) {
+      const u = k / 4;
+      const a = ribPts[i];
+      const b = ribPts[i + 1];
+      dense.push({ p: [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], w: ribW[i] + (ribW[i + 1] - ribW[i]) * u });
+    }
+  }
+  dense.push({ p: ribPts[ribPts.length - 1], w: ribW[ribW.length - 1] });
+  const L = [];
+  const R = [];
+  dense.forEach((d, i) => {
+    const a = dense[Math.max(0, i - 1)].p;
+    const b = dense[Math.min(dense.length - 1, i + 1)].p;
+    let tx = b[0] - a[0];
+    let ty = b[1] - a[1];
+    const l = Math.hypot(tx, ty) || 1;
+    tx /= l; ty /= l;
+    L.push([d.p[0] - ty * d.w / 2, d.p[1] + tx * d.w / 2]);
+    R.push([d.p[0] + ty * d.w / 2, d.p[1] - tx * d.w / 2]);
+  });
+  const end = dense[dense.length - 1].p;
+  const pre = dense[dense.length - 2].p;
+  let ex = end[0] - pre[0];
+  let ey = end[1] - pre[1];
+  const el = Math.hypot(ex, ey) || 1;
+  ex /= el; ey /= el;
+  const notch = [end[0] - ex * 7, end[1] - ey * 7];
+  const f = (q) => `${r2(q[0])} ${r2(q[1])}`;
+  const smooth = (arr) => {
+    let d = '';
+    for (let i = 1; i < arr.length - 1; i++) d += ` Q${f(arr[i])} ${f([(arr[i][0] + arr[i + 1][0]) / 2, (arr[i][1] + arr[i + 1][1]) / 2])}`;
+    return d + ` L${f(arr[arr.length - 1])}`;
+  };
+  const body = `M${f(L[0])}` + smooth(L) + ` L${f(notch)} L${f(R[R.length - 1])}` + smooth([...R].reverse()) + ' Z';
+  const mid = dense.map((d, i) => [(d.p[0] * 0.4 + R[i][0] * 0.6), (d.p[1] * 0.4 + R[i][1] * 0.6)]);
+  const shade = `M${f(mid[0])}` + smooth(mid.slice(0, -1)) + ` L${f(R[R.length - 1])}` + smooth([...R].reverse()) + ' Z';
+  return { body, shade };
+}
+const ribbon = ribbonPath();
+const RIB_SKIN = ['knot', ...RIB.map((_, i) => `rib${i + 1}`)];
+const knotArt = [
+  `M31 -111 Q24 -116 23.5 -110 Q24 -104.5 30 -106.5 Z`,
+  `M31.5 -110.6 Q36 -117 39 -111.5 Q38.6 -106 32 -106.6 Z`,
+];
 
 /* faces: shapes centred on (0,0), placed per view ------------------- */
+// the sheet's eyes: white ring, big dark iris, two highlights; lashes on closed eyes
+const ring = (s, rx = 6.6, ry = 6.8) => [
+  { d: ellipse(0, 0, rx, ry), fill: '$shine', line: 2.2 },
+  { d: ellipse(0.6 * s, 0.8, rx * 0.72, ry * 0.74), fill: '$ink' },
+  { d: ellipse(-1.2 * s, -1.6, 1.8, 1.8), fill: '$shine' },
+  { d: ellipse(2 * s, 2.6, 0.8, 0.8), fill: '$shine' },
+];
+const lash = (s) => ({ d: `M${-5.6 * s} -1.2 L${-7.6 * s} -2.8 M${-5.2 * s} -2.6 L${-6.6 * s} -4.8`, fill: 'none', line: 1.6 });
 const EYE = {
-  open: (s) => [
-    { d: ellipse(0, 0, 4.7, 6), fill: '$ink' },
-    { d: ellipse(-1.4 * s, -2.3, 1.8, 1.8), fill: '$shine' },
-    { d: ellipse(1.7 * s, 2.2, 0.85, 0.85), fill: '$shine' },
-  ],
+  open: (s) => ring(s),
   wide: (s) => [
-    { d: ellipse(0, -0.3, 4.9, 6.2), fill: '$ink' },
-    { d: ellipse(-1.4 * s, -2.6, 1.9, 1.9), fill: '$shine' },
-    { d: ellipse(1.7 * s, 2.2, 0.9, 0.9), fill: '$shine' },
+    { d: ellipse(0, 0, 7, 7.2), fill: '$shine', line: 2.2 },
+    { d: ellipse(0, 0.4, 3.6, 3.8), fill: '$ink' },
+    { d: ellipse(-1, -0.8, 1.3, 1.3), fill: '$shine' },
+    { d: s > 0 ? 'M-6 -11 Q-1 -14.5 4 -11.6' : 'M6 -11 Q1 -14.5 -4 -11.6', fill: 'none', line: 2 },
   ],
   up: (s) => [
-    { d: ellipse(0, 0, 4.3, 5.5), fill: '$ink' },
-    { d: ellipse(-0.6 * s, -3.1, 1.7, 1.7), fill: '$shine' },
+    { d: ellipse(0, 0, 6.6, 6.8), fill: '$shine', line: 2.2 },
+    { d: ellipse(1.2 * s, -1.6, 4.4, 4.6), fill: '$ink' },
+    { d: ellipse(-0.2 * s, -3.4, 1.6, 1.6), fill: '$shine' },
   ],
-  closed: () => [{ d: 'M-4.5 -0.6 Q0 3.6 4.5 -0.6', fill: 'none', line: 2.4 }],
-  happy: () => [{ d: 'M-4.5 1.8 Q0 -3.8 4.5 1.8', fill: 'none', line: 2.4 }],
+  closed: (s) => [{ d: 'M-5.4 -0.4 Q0 4 5.4 -0.4', fill: 'none', line: 2.4 }, lash(s)],
+  happy: (s) => [{ d: 'M-5.4 2 Q0 -4.6 5.4 2', fill: 'none', line: 2.4 }, lash(s)],
   smug: (s) => [
-    { d: 'M-4.3 -0.4 Q-4.3 5.5 0 5.5 Q4.3 5.5 4.3 -0.4 Z', fill: '$ink' },
-    { d: 'M-5 -0.6 L5 -0.6', fill: 'none', line: 2.2 },
-    { d: ellipse(-1.2 * s, 1.6, 1.1, 1.1), fill: '$shine' },
+    { d: 'M-6.6 -1.2 L6.6 -1.2 Q6.6 6.8 0 6.8 Q-6.6 6.8 -6.6 -1.2 Z', fill: '$shine', line: 2.2 },
+    { d: `M${2.2 * s - 3.6} -1.2 L${2.2 * s + 3.6} -1.2 Q${2.2 * s + 3.6} 4.8 ${2.2 * s} 4.8 Q${2.2 * s - 3.6} 4.8 ${2.2 * s - 3.6} -1.2 Z`, fill: '$ink' },
+    { d: 'M-7.6 -1.4 L7.6 -1.4', fill: 'none', line: 3 },
+    ...(s < 0 ? [{ d: 'M-6 -9.6 Q0 -13.6 6.4 -9', fill: 'none', line: 2 }] : []),
   ],
   sad: (s) => [
-    ...EYE.open(s),
-    { d: s > 0 ? 'M-4.6 -8.4 L3.6 -11' : 'M4.6 -8.4 L-3.6 -11', fill: 'none', line: 2.2 },
+    ...ring(s).map((p, i) => (i === 1 ? { ...p, d: ellipse(0.6 * s, 1.8, 4.6, 4.8) } : p)),
+    { d: s > 0 ? 'M-6.8 -3.6 Q-1 -8.6 5.6 -6' : 'M6.8 -3.6 Q1 -8.6 -5.6 -6', fill: 'none', line: 2.2 },
   ],
   angry: (s) => [
-    { d: 'M-4.3 -1.6 L4.3 -1.6 Q4.3 5.5 0 5.5 Q-4.3 5.5 -4.3 -1.6 Z', fill: '$ink' },
-    { d: ellipse(-1.2 * s, 0.8, 1.2, 1.2), fill: '$shine' },
-    { d: s > 0 ? 'M-4.8 -6 L4 -3.2' : 'M4.8 -6 L-4 -3.2', fill: 'none', line: 2.4 },
+    ...ring(s),
+    { d: s > 0 ? 'M-7.6 -9.6 L5.6 -4.6' : 'M7.6 -9.6 L-5.6 -4.6', fill: 'none', line: 2.8 },
   ],
-  dizzy: () => [{ d: 'M0 0 Q2 -1.4 1.4 1.4 Q0 3.2 -2.2 1.4 Q-3.8 -1.6 -0.8 -3.6 Q3.4 -5 4.4 -0.6', fill: 'none', line: 2 }],
+  dizzy: (s) => (s > 0
+    ? [{ d: 'M0 0 Q2.2 -1.4 1.6 1.6 Q0 3.6 -2.6 1.6 Q-4.4 -1.8 -0.8 -4.2 Q4 -5.6 5.2 -0.6 Q5.6 4.6 0.4 6', fill: 'none', line: 2 }]
+    : [{ d: 'M-4.6 -4.6 L4.6 4.6 M4.6 -4.6 L-4.6 4.6', fill: 'none', line: 2.4 }]),
 };
 const MOUTH = {
-  smile: { d: 'M-3.2 -0.8 Q0 2.4 3.2 -0.8', fill: 'none', line: 2.1 },
-  small: { d: 'M-1.7 -0.2 Q0 1.2 1.7 -0.2', fill: 'none', line: 2 },
-  open: { d: 'M-3.7 -1.2 Q0 6 3.7 -1.2 Z', fill: '$mouth', line: 1.8 },
-  o: { d: ellipse(0, 0.6, 2.2, 2.8), fill: '$mouth', line: 1.8 },
-  flat: { d: 'M-2.6 0.4 L2.6 0.4', fill: 'none', line: 2.1 },
-  sad: { d: 'M-3 1.6 Q0 -1.6 3 1.6', fill: 'none', line: 2.1 },
-  wavy: { d: 'M-4 0.4 Q-2 -1.6 0 0.4 Q2 2.4 4 0.4', fill: 'none', line: 2 },
-  cat: { d: 'M-4 -0.8 Q-2 2.4 0 -0.2 Q2 2.4 4 -0.8', fill: 'none', line: 2 },
-  smug: { d: 'M-3.2 1 Q0.6 2.2 3.6 -1.6', fill: 'none', line: 2.1 },
+  smile: { d: 'M-4.4 -0.8 Q0 3.4 4.4 -0.8', fill: 'none', line: 2.2 },
+  small: { d: 'M-2 -0.2 Q0 1.4 2 -0.2', fill: 'none', line: 2 },
+  open: { d: 'M-4.6 -1.4 Q0 7 4.6 -1.4 Z', fill: '$mouth', line: 2 },
+  o: { d: ellipse(0, 0.6, 2, 2.6), fill: '$ink' },
+  flat: { d: 'M-3 0.4 L3 0.4', fill: 'none', line: 2.2 },
+  sad: { d: 'M-3.6 2 Q0 -1.8 3.6 2', fill: 'none', line: 2.2 },
+  wavy: { d: 'M-6 0.4 Q-4.5 -1.6 -3 0.4 Q-1.5 2.4 0 0.4 Q1.5 -1.6 3 0.4 Q4.5 2.4 6 0.4', fill: 'none', line: 2 },
+  cat: { d: 'M-4.4 -0.8 Q-2.2 2.6 0 -0.2 Q2.2 2.6 4.4 -0.8', fill: 'none', line: 2 },
+  smug: { d: 'M-5.4 -1 Q0 4 5.4 -1.6 M4.6 -2.6 L6.2 -0.6', fill: 'none', line: 2.2 },
 };
 
 // per-view placement of facial features
 const VIEW_FACE = {
-  front: { eyes: [[-10, -60, 1], [10, -60, 1]], mouth: [0, -51, 1], blush: [[-16.5, -52.5, 1], [16.5, -52.5, 1]] },
-  three: { eyes: [[2, -60, 1], [16.5, -60, 0.8]], mouth: [10, -51, 0.85], blush: [[-6, -52.5, 1], [21.5, -52.5, 0.55]] },
+  front: { eyes: [[-12.5, -78, 1], [12.5, -78, 1]], mouth: [0, -66, 1], blush: [[-19, -68.5, 1], [19, -68.5, 1]] },
+  three: { eyes: [[0, -78, 1], [16, -78, 0.74]], mouth: [9.5, -66, 0.85], blush: [[-8.5, -68.5, 1], [21.4, -68.5, 0.5]] },
 };
 
 function shapes(list, x, y, sx) {
@@ -285,32 +370,56 @@ function mouthAtt(view, kind) {
   return { skin: ['face'], parts: shapes([MOUTH[kind]], m[0], m[1], m[2]) };
 }
 function blushAtt(view) {
-  return { skin: ['face'], parts: VIEW_FACE[view].blush.map(([x, y, s]) => ({ attrs: { d: ellipse(x, y, 4.3 * s, 2.4), fill: '$blush' } })) };
+  return { skin: ['face'], parts: VIEW_FACE[view].blush.map(([x, y, s]) => ({ attrs: { d: ellipse(x, y, 5 * s, 2.8), fill: '$blush', opacity: 0.85 } })) };
 }
 
 const EYE_KINDS = Object.keys(EYE);
 const MOUTH_KINDS = Object.keys(MOUTH);
 const arms = { L: armArt('armL'), R: armArt('armR') };
+const limb = (skin, art) => ({
+  skin,
+  parts: [
+    { attrs: { d: art.arm, fill: '$paper', ...stroke } },
+    { attrs: { d: art.hand, fill: '$paper', ...stroke } },
+    { attrs: { d: art.thumb, fill: '$paper', ...stroke, 'stroke-width': 2.4 } },
+  ],
+});
+const legAtt = (s, fwd, skin) => ({
+  skin,
+  parts: [
+    { attrs: { d: boot(s, fwd), fill: '$paper', ...stroke } },
+    { attrs: { d: bootCuff(s, fwd), fill: '$paperShade' } },
+    { attrs: { d: boot(s, fwd), fill: 'none', ...stroke } },
+  ],
+});
 
 const attachments = {
-  legL: {
-    front: { skin: ['thighL', 'shinL'], parts: [{ attrs: { d: legs.front(-1), fill: '$paper', ...stroke } }, { attrs: { d: footFront(-1), fill: '$paper', ...stroke } }] },
-    three: { skin: ['thighL', 'shinL'], parts: [{ attrs: { d: legs.three(-1), fill: '$paper', ...stroke } }, { attrs: { d: footThree(-1), fill: '$paper', ...stroke } }] },
+  ribbon: {
+    on: {
+      skin: RIB_SKIN,
+      parts: [
+        { attrs: { d: ribbon.body, fill: '$coral', ...stroke, 'stroke-width': 2.8 } },
+        { attrs: { d: ribbon.shade, fill: '$coralDark', opacity: 0.55 } },
+        { attrs: { d: ribbon.body, fill: 'none', ...stroke, 'stroke-width': 2.8 } },
+      ],
+    },
   },
-  legR: {
-    front: { skin: ['thighR', 'shinR'], parts: [{ attrs: { d: legs.front(1), fill: '$paper', ...stroke } }, { attrs: { d: footFront(1), fill: '$paper', ...stroke } }] },
-    three: { skin: ['thighR', 'shinR'], parts: [{ attrs: { d: legs.three(1), fill: '$paper', ...stroke } }, { attrs: { d: footThree(1), fill: '$paper', ...stroke } }] },
-  },
-  armL: { arm: { skin: ['armL', 'handL'], parts: [{ attrs: { d: arms.L.arm, fill: '$paper', ...stroke } }, { attrs: { d: arms.L.hand, fill: '$paper', ...stroke } }] } },
-  armR: { arm: { skin: ['armR', 'handR'], parts: [{ attrs: { d: arms.R.arm, fill: '$paper', ...stroke } }, { attrs: { d: arms.R.hand, fill: '$paper', ...stroke } }] } },
+  clipBack: { on: { skin: ['clip'], parts: metal(clipBack) } },
+  clipFront: { on: { skin: ['clip'], parts: metal(clipFront) } },
+  legL: { front: legAtt(-1, false, ['thighL', 'shinL']), three: legAtt(-1, true, ['thighL', 'shinL']) },
+  legR: { front: legAtt(1, false, ['thighR', 'shinR']), three: legAtt(1, true, ['thighR', 'shinR']) },
+  armL: { arm: limb(['armL', 'handL'], arms.L) },
+  armR: { arm: limb(['armR', 'handR'], arms.R) },
   body: {
     front: {
       skin: CARD_SKIN,
       parts: [
         { attrs: { d: cardFront, fill: '$paper', ...stroke } },
-        { attrs: { d: shineFront, fill: 'none', stroke: '$shine', 'stroke-width': 2.4, 'stroke-linecap': 'round', opacity: 0.85 } },
-        { attrs: { d: flapFront, fill: '$flap', ...stroke, 'stroke-width': 2.2 } },
-        { attrs: { d: hole(-15), fill: '$edge', stroke: '$ink', 'stroke-width': 2 } },
+        { attrs: { d: shadeFront, fill: '$paperShade', opacity: 0.7 } },
+        { attrs: { d: shineFront, fill: 'none', stroke: '$shine', 'stroke-width': 2.4, 'stroke-linecap': 'round', opacity: 0.8 } },
+        { attrs: { d: cardFront, fill: 'none', ...stroke } },
+        { attrs: { d: creaseFront, fill: 'none', stroke: '$ink', 'stroke-width': 2.2, 'stroke-linecap': 'round' } },
+        { attrs: { d: creaseTicks, fill: 'none', stroke: '$ink', 'stroke-width': 1.7, 'stroke-linecap': 'round', opacity: 0.8 } },
       ],
     },
     three: {
@@ -318,57 +427,47 @@ const attachments = {
       parts: [
         { attrs: { d: cardThree, fill: '$paper', ...stroke } },
         { attrs: { d: bandThree, fill: '$edge' } },
-        { attrs: { d: subdiv('M-22 -95 L-22 -34 Q-22 -25 -16.5 -22'), fill: 'none', stroke: '$ink', 'stroke-width': 1.6, opacity: 0.55 } },
+        { attrs: { d: bandLine, fill: 'none', stroke: '$ink', 'stroke-width': 1.6, opacity: 0.6 } },
         { attrs: { d: cardThree, fill: 'none', ...stroke } },
-        { attrs: { d: flapThree, fill: '$flap', ...stroke, 'stroke-width': 2.2 } },
-        { attrs: { d: hole(-10), fill: '$edge', stroke: '$ink', 'stroke-width': 2 } },
+        { attrs: { d: creaseThree, fill: 'none', stroke: '$ink', 'stroke-width': 2.2, 'stroke-linecap': 'round' } },
       ],
     },
     back: {
       skin: CARD_SKIN,
       parts: [
         { attrs: { d: cardBack, fill: '$paperBack', ...stroke } },
-        { attrs: { d: subdiv('M-15 -80 L15 -80 M-15 -73 L15 -73 M-15 -66 L8 -66'), fill: 'none', stroke: '$line', 'stroke-width': 2.4, 'stroke-linecap': 'round' } },
-        { attrs: { d: flapBack, fill: '$paper', ...stroke, 'stroke-width': 2.2 } },
-        { attrs: { d: hole(-15), fill: '$edge', stroke: '$ink', 'stroke-width': 2 } },
+        { attrs: { d: creaseBack, fill: 'none', stroke: '$ink', 'stroke-width': 2.2, 'stroke-linecap': 'round' } },
       ],
     },
   },
+  knot: { on: { skin: ['knot'], parts: knotArt.map((d) => ({ attrs: { d, fill: '$coral', ...stroke, 'stroke-width': 2.4 } })).concat([{ attrs: { d: ellipse(31, -108.6, 3.4, 3.4), fill: '$coralDark', ...stroke, 'stroke-width': 2.4 } }]) } },
   blushF: { on: blushAtt('front') },
   blushT: { on: blushAtt('three') },
   eyesF: Object.fromEntries(EYE_KINDS.map((k) => [k, eyesAtt('front', k)])),
   eyesT: Object.fromEntries(EYE_KINDS.map((k) => [k, eyesAtt('three', k)])),
   mouthF: Object.fromEntries(MOUTH_KINDS.map((k) => [k, mouthAtt('front', k)])),
   mouthT: Object.fromEntries(MOUTH_KINDS.map((k) => [k, mouthAtt('three', k)])),
-  tassel: {
-    on: {
-      skin: ['tas1', 'tas2', 'tas3'],
-      parts: [
-        { attrs: { d: cord, fill: '$coralDark', stroke: '$ink', 'stroke-width': 1.6, 'stroke-linejoin': 'round' } },
-        { attrs: { d: tasselHead, fill: '$coral', ...stroke, 'stroke-width': 2.4 } },
-        { attrs: { d: fringe, fill: 'none', stroke: '$coralDark', 'stroke-width': 1.4, 'stroke-linecap': 'round' } },
-        { attrs: { d: knot, fill: '$coralDark', stroke: '$ink', 'stroke-width': 2 } },
-      ],
-    },
-  },
 };
 
 const slots = [
+  { name: 'clipBack', bone: 'clip', attachment: 'on' },
+  { name: 'ribbon', bone: 'rib1', attachment: 'on' },
   { name: 'armR', bone: 'armR', attachment: 'arm' },
   { name: 'legL', bone: 'thighL', attachment: 'front' },
   { name: 'legR', bone: 'thighR', attachment: 'front' },
   { name: 'armL', bone: 'armL', attachment: 'arm' },
   { name: 'body', bone: 'hip', attachment: 'front' },
+  { name: 'knot', bone: 'knot', attachment: 'on' },
   { name: 'blushF', bone: 'face', attachment: 'on' },
   { name: 'eyesF', bone: 'eyes', attachment: 'open' },
   { name: 'mouthF', bone: 'face', attachment: 'smile' },
   { name: 'blushT', bone: 'face', attachment: 'on' },
   { name: 'eyesT', bone: 'eyes', attachment: 'open' },
   { name: 'mouthT', bone: 'face', attachment: 'smile' },
-  { name: 'tassel', bone: 'tas1', attachment: 'on' },
+  { name: 'clipFront', bone: 'clip', attachment: 'on' },
 ];
 const ALL = slots.map((s) => s.name);
-const orderWith = (front) => [[0, [...ALL.filter((n) => !front.includes(n) && n !== 'tassel'), 'tassel', ...front]]];
+const orderWith = (front) => [[0, [...ALL.filter((n) => !front.includes(n)), ...front]]];
 
 /* ------------------------------------------------------------ views */
 const FACE_F = ['blushF', 'eyesF', 'mouthF'];
@@ -380,6 +479,13 @@ function view(v) {
   if (v === 'three') return { body: { attachment: [[0, 'three']] }, legL: { attachment: [[0, 'three']] }, legR: { attachment: [[0, 'three']] }, ...hide(FACE_F) };
   return { body: { attachment: [[0, 'back']] }, legL: { attachment: [[0, 'front']] }, legR: { attachment: [[0, 'front']] }, ...hide([...FACE_F, ...FACE_T]) };
 }
+// where the ribbon is tied in each view: top-right corner facing us, the
+// trailing (back) corner in the three-quarter view, mirrored on the back
+// (the knot's parent is the chest, whose local +y points along world +x)
+const KNOT_AT = { front: [0, 0], three: [0, -54], back: [0, -59] };
+// the ribbon's rest shape mirrored to trail behind (left) when the knot is at the back
+const RIB_BACK = { rib1: 124, rib2: -72, rib3: -76, rib4: 44, rib5: -36 };
+const ribRest = (v) => (v === 'front' ? {} : Object.fromEntries(Object.entries(RIB_BACK).map(([b, r]) => [b, { rotate: [[0, r]] }])));
 const face = (eyes, mouth) => ({
   eyesF: { attachment: [[0, eyes]] }, eyesT: { attachment: [[0, eyes]] },
   mouthF: { attachment: [[0, mouth]] }, mouthT: { attachment: [[0, mouth]] },
@@ -395,7 +501,7 @@ const clip = (duration, v, bonesTl, extra = {}) => ({
   duration,
   ik: viewIk(v),
   ...(extra.loop === false ? { loop: false } : {}),
-  bones: bonesTl,
+  bones: { knot: { translate: [[0, ...KNOT_AT[v]]] }, ...ribRest(v), ...bonesTl },
   slots: mergeSlots(extra.face ? face(...extra.face) : {}, extra.slots || {}, view(v)),
   ...(extra.order ? { order: orderWith(extra.order) } : {}),
 });
@@ -446,17 +552,17 @@ animations.sit = clip(2.8, 'three', {
 }, { order: ['legR', 'legL', 'armL'] });
 
 // sleeping: tipped over onto its side in the front view, legs tucked
-const lie = { hip: { rotate: hold(-90), translate: hold2(-2, -13.5) }, chest: { rotate: osc(3, 1, 2.5, 1) }, footL: { translate: hold2(21, -2) }, footR: { translate: hold2(3, -22) }, armL: { rotate: hold(-60) }, handL: { rotate: hold(-30) }, armR: { rotate: hold(40) } };
+const lie = { hip: { rotate: hold(-90), translate: hold2(-2, -16.5) }, chest: { rotate: osc(3, 1, 2.5, 1) }, footL: { translate: hold2(21, -2) }, footR: { translate: hold2(3, -22) }, armL: { rotate: hold(-60) }, handL: { rotate: hold(-30) }, armR: { rotate: hold(40) } };
 animations.sleep = clip(3, 'front', lie, { face: ['closed', 'small'] });
 animations.sleep_enter = clip(0.9, 'front', {
-  hip: { rotate: [[0, 0, 'in'], [0.35, -8, 'out'], [0.9, -90]], translate: [[0, 0, 0, 'smooth'], [0.35, 0, 5, 'smooth'], [0.9, -2, -13.5]] },
+  hip: { rotate: [[0, 0, 'in'], [0.35, -8, 'out'], [0.9, -90]], translate: [[0, 0, 0, 'smooth'], [0.35, 0, 5, 'smooth'], [0.9, -2, -16.5]] },
   footL: { translate: [[0, 0, 0, 'smooth'], [0.9, 21, -2]] },
   footR: { translate: [[0, 0, 0, 'smooth'], [0.9, 3, -22]] },
   armL: { rotate: [[0, 0, 'smooth'], [0.9, -60]] },
   armR: { rotate: [[0, 0, 'smooth'], [0.9, 40]] },
 }, { loop: false, slots: { eyesF: { attachment: [[0, 'happy'], [0.3, 'closed']] }, mouthF: { attachment: [[0, 'small']] } } });
 animations.sleep_wake = clip(0.8, 'front', {
-  hip: { rotate: [[0, -90, 'smooth'], [0.55, -6, 'out'], [0.8, 0]], translate: [[0, -2, -13.5, 'smooth'], [0.55, 0, 4, 'smooth'], [0.8, 0, 0]] },
+  hip: { rotate: [[0, -90, 'smooth'], [0.55, -6, 'out'], [0.8, 0]], translate: [[0, -2, -16.5, 'smooth'], [0.55, 0, 4, 'smooth'], [0.8, 0, 0]] },
   footL: { translate: [[0, 21, -2, 'smooth'], [0.55, 0, 0]] },
   footR: { translate: [[0, 3, -22, 'smooth'], [0.55, 0, 0]] },
   armL: { rotate: [[0, -60, 'smooth'], [0.5, 30, 'smooth'], [0.8, 0]] },
@@ -646,8 +752,8 @@ const pack = {
   formatVersion: 2,
   id: 'bookmark',
   name: { en: 'Bookmark Sprite', 'zh-CN': '书签纸灵' },
-  description: 'A bookmark come to life: dog-eared card, swallowtail feet, a coral tassel through its punched hole.',
-  canvas: { width: 220, height: 200, originX: 110, originY: 172 },
+  description: 'A bookmark come to life: a folded paper card with a paperclip and a coral ribbon.',
+  canvas: { width: 240, height: 220, originX: 116, originY: 186 },
   facing: 1,
   palette,
   skeleton: { bones },
@@ -659,9 +765,9 @@ const pack = {
       { name: 'legL', bones: ['thighL', 'shinL'], target: 'footL', bend: 1 },
       { name: 'legR', bones: ['thighR', 'shinR'], target: 'footR', bend: 1 },
     ],
-    physics: [{ name: 'tassel', bones: ['tas1', 'tas2', 'tas3'], gravity: 500, damping: 0.9, stiffness: 16, inertia: 1, limit: 50 }],
+    physics: [{ name: 'ribbon', bones: ['rib1', 'rib2', 'rib3', 'rib4', 'rib5'], gravity: 650, damping: 0.9, stiffness: 9, inertia: 1, limit: 48 }],
   },
-  look: [{ bone: 'eyes', x: [-2.2, 2.2], y: [-1.6, 1.4] }],
+  look: [{ bone: 'eyes', x: [-2, 2], y: [-1.4, 1.2] }],
   actions: {
     stand: { idle: 'idle', walk: { anim: 'walk', from: 4, rate: [0.75, 1.35] }, run: { anim: 'run', from: 62, rate: [0.9, 1.3] } },
     sit: { anim: 'sit' },

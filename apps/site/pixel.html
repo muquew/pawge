@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pawge Pixel Prototype</title>
+<link rel="icon" href="data:," />
+<link rel="stylesheet" href="./pixel.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark"></span> Pawge <span class="tag">PIXEL PROTOTYPE</span></div>
+  <nav>
+    <a href="./index.html">Site</a>
+    <a href="../studio/index.html">Studio</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <p class="eyebrow">CODE-DRAWN · NO IMAGE ASSETS · ONE VISUAL LANGUAGE</p>
+    <h1 data-platform>A tiny pixel creature<br />lives on this page.</h1>
+    <p class="lede" data-platform>Every pixel of the pet and its skills is drawn in code. It walks on headings, climbs cards, jumps between buttons, and casts pixel matter at page elements. Click the pet, or cast a skill:</p>
+    <div class="cast-row">
+      <button class="btn coral" data-platform data-cast="spark">Spark Star</button>
+      <button class="btn mint" data-platform data-cast="leaf">Leaf Swirl</button>
+      <button class="btn sky" data-platform data-cast="drop">Rain Drop</button>
+    </div>
+  </section>
+
+  <section class="cards">
+    <article class="card" data-platform>
+      <h2>Walks the DOM</h2>
+      <p>Headings, cards, code blocks and buttons are its platforms. Scroll fast and it startles; leave it alone and it explores.</p>
+    </article>
+    <article class="card tall" data-platform>
+      <h2>Climbs &amp; jumps</h2>
+      <p>Tall cards get climbed. Gaps get jumped, with squash on landing and stretch in the air — all in pixel space.</p>
+    </article>
+    <article class="card" data-platform>
+      <h2>Skills are matter</h2>
+      <p>No glowing dots. Stars, leaves and droplets are shaped pixels with weight, tumble and shadows — the same language as the pet.</p>
+    </article>
+  </section>
+
+  <section class="code-wrap">
+    <pre class="code" data-platform><code>// the whole pet is data + a tiny renderer
+const pico = definePixelPet({
+  palette: { body: '#fff3d6', ear: '#2ec4a6', scarf: '#ff6b5e' },
+  frames: ['idle', 'walk', 'climb', 'jump', 'cast'],
+});
+pico.liveOn(document); // perception + brain + skills</code></pre>
+  </section>
+
+  <section class="cards">
+    <article class="card" data-platform>
+      <h2>Readable at 64px</h2>
+      <p>Bold silhouette, three main colors, big eyes. If it reads small, it reads anywhere.</p>
+    </article>
+    <article class="card" data-platform>
+      <h2>Prototype only</h2>
+      <p>This page explores a full pixel refactor. Nothing here is merged into the product yet — your call.</p>
+    </article>
+  </section>
+</main>
+
+<footer data-platform>Pawge pixel prototype — drawn entirely in code.</footer>
+<script src="./pixel.js"></script>
+</body>
+</html>

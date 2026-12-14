@@ -3,8 +3,8 @@
  * No image assets. Signature spiral tail, casque crest, independently
  * rotating turret eyes, zygodactyl gripping feet, dorsal spines.
  * Core mechanic: skin color shifts to match the element it stands on.
- * Skills are tongue + skin work: lash, grab-pull, threat color-flash,
- * tongue-swing zipline, leaf-shade umbrella, camouflage color ripple.
+ * Six skills, six verbs, only one tongue: tongue grab, camouflage show,
+ * tail-wrap hang, turret-eye search, leaf shade, skin shed.
  */
 (function () {
   'use strict';
@@ -68,10 +68,10 @@
   const INK = '#263238', CORAL = '#ff6b5e', TONGUE = '#e2547a', TONGUE_D = '#b93a5c';
 
   /* ---------- sprite ---------- */
-  // 76x50 authored grid at 2x: room for scale texture, belly plates and
-  // a real spiral tail while staying crisp (integer scaling only).
-  const GW = 76, GH = 50, SCALE = 2;
-  const W = GW * SCALE, H = GH * SCALE; // 152 x 100 px pet
+  // 88x56 authored grid at 2x: room for an arched back, sagging belly,
+  // tapered hip, casque/snout planes and a big open spiral tail.
+  const GW = 88, GH = 56, SCALE = 2;
+  const W = GW * SCALE, H = GH * SCALE; // 176 x 112 px pet
   const sprite = document.createElement('canvas'); sprite.width = GW; sprite.height = GH;
   const sg = sprite.getContext('2d');
   const hash2 = (x, y) => { let n = (x * 73856093) ^ (y * 19349663); n = (n ^ (n >> 13)) * 1274126177; return ((n ^ (n >> 16)) >>> 0) % 100; };
@@ -88,93 +88,104 @@
     const lean = rock * 0.5;
     const tones = P.tones;
     const ripplePal = pose.ripplePal || null;
-    const waveX = pose.ripple == null ? -999 : -8 + pose.ripple * 92;
-    // pick a tone, letting the ripple wavefront swap in the ignited palette
+    const waveX = pose.ripple == null ? -999 : -10 + pose.ripple * 108;
     const toneAt = (x, ti) => {
       ti = Math.max(0, Math.min(5, ti));
       if (ripplePal) {
         const d = Math.abs(x - waveX);
-        if (d < 9.5 && (d < 6.5 || ((x | 0) + (ti & 1)) % 2 === 0)) return ripplePal.tones[ti];
+        if (d < 21 && (d < 15 || ((x | 0) + (ti & 1)) % 2 === 0)) return ripplePal.tones[ti];
       }
       return tones[ti];
     };
+    // camo show: pattern phase flips bars/stripe visibility as wave passes
+    const patK = pose.pattern == null ? 0 : pose.pattern;
 
-    /* ----- spiral tail: thick base, clear negative space, banded scales ----- */
-    const curl = pose.tailCurl == null ? 0.75 : pose.tailCurl;
-    const sway = Math.sin(pose.t / 760) * 1.1;
-    const tailPts = [];
-    for (let i = 0; i <= 10; i++) {
-      const k = i / 10;
-      tailPts.push([20 - k * 8.5, 29.5 + by + Math.sin(k * 1.6) * 4.6 + k * 6.4 + sway * k]);
+    /* ----- spiral tail: long tapered base sweeping into a big open coil ----- */
+    if (!pose.tailHide) {
+      const curl = pose.tailCurl == null ? 0.75 : pose.tailCurl;
+      const sway = Math.sin(pose.t / 760) * 1.2;
+      const tailPts = [];
+      for (let i = 0; i <= 12; i++) {
+        const k = i / 12;
+        // from hip (27,33) curving down-left, thinning as it goes
+        tailPts.push([27 - k * 13.5, 33 + by + Math.sin(k * 1.9) * 5.2 + k * 5.4 + sway * k]);
+      }
+      const tcx = 12.6 + sway * 0.5, tcy = 43.4 + by;
+      const turns = 1.05 + curl * 1.05, r0 = 11.6 - curl * 1.6;
+      for (let i = 1; i <= 46; i++) {
+        const k = i / 46, a = -Math.PI * 0.46 + k * turns * Math.PI * 2;
+        const r = r0 * (1 - k * 0.8);
+        tailPts.push([tcx + Math.cos(a) * r, tcy + Math.sin(a) * r * 0.92]);
+      }
+      tailPts.forEach((p, i) => { const w = Math.max(2.4, 6.7 - i * 0.088); px(p[0] - w / 2, p[1] - w / 2 + 1, w, w, P.outline); });
+      tailPts.forEach((p, i) => {
+        const w = Math.max(1.8, 5.9 - i * 0.082);
+        const band = (i % 10 === 4 || i % 10 === 5);
+        px(p[0] - w / 2, p[1] - w / 2, w, w, band ? P.bar : toneAt(p[0], 2));
+        if (w > 3.6) { px(p[0] - w / 2, p[1] - w / 2, w, 1.5, toneAt(p[0], 1)); px(p[0] - w / 2, p[1] + w / 2 - 1.3, w, 1.3, toneAt(p[0], 4)); }
+        if (i % 3 === 1 && w > 3.2) px(p[0] - 0.6, p[1] - 0.6, 1.4, 1.4, band ? P.barDeep : toneAt(p[0], 3));
+        if (i % 4 === 2 && w > 4.4) px(p[0] + w / 4, p[1] - w / 4, 1.3, 1.3, P.spot);
+      });
     }
-    const tcx = 10.2 + sway * 0.5, tcy = 38.2 + by;
-    const turns = 1.02 + curl * 1.18, r0 = 10.3 - curl * 1.7;
-    for (let i = 1; i <= 42; i++) {
-      const k = i / 42, a = -Math.PI * 0.52 + k * turns * Math.PI * 2;
-      const r = r0 * (1 - k * 0.82);
-      tailPts.push([tcx + Math.cos(a) * r, tcy + Math.sin(a) * r * 0.94]);
-    }
-    tailPts.forEach((p, i) => { const w = Math.max(2.2, 6.2 - i * 0.09); px(p[0] - w / 2, p[1] - w / 2 + 0.9, w, w, P.outline); });
-    tailPts.forEach((p, i) => {
-      const w = Math.max(1.7, 5.5 - i * 0.085);
-      const band = (i % 9 === 4 || i % 9 === 5);
-      px(p[0] - w / 2, p[1] - w / 2, w, w, band ? P.bar : toneAt(p[0], 2));
-      if (w > 3.4) { px(p[0] - w / 2, p[1] - w / 2, w, 1.4, toneAt(p[0], 1)); px(p[0] - w / 2, p[1] + w / 2 - 1.2, w, 1.2, toneAt(p[0], 4)); }
-      if (i % 3 === 1 && w > 3) px(p[0] - 0.5, p[1] - 0.5, 1.3, 1.3, band ? P.barDeep : toneAt(p[0], 3));
-      if (i % 4 === 2 && w > 4) px(p[0] + w / 4, p[1] - w / 4, 1.2, 1.2, P.spot);
-    });
 
-    /* ----- legs: muscled thigh, angled shin, zygodactyl grip + claws ----- */
+    /* ----- legs UNDER the body: thigh tucked, shin near-vertical, grip feet ----- */
     const gait = pose.gait || 0;
-    const foot = (hipX, phase, far) => {
-      const idleStep = (!pose.walking && !pose.dangle && !pose.sit)
+    const foot = (hipX, hipY, phase, far, front) => {
+      const idleStep = (!pose.walking && !pose.dangle && !pose.sit && !pose.hang)
         ? Math.pow(Math.max(0, Math.sin(pose.t / 1050 + phase * 2.3 + (far ? 1.7 : 0))), 10) : 0;
-      const lift = pose.walking ? Math.max(0, Math.sin(gait + phase)) * 4.2 : idleStep * 2.6;
-      const swing = pose.walking ? Math.cos(gait + phase) * 3.6 : idleStep * 1.8;
-      const fx = hipX + swing + (pose.climb ? (far ? -2.2 : 2.2) : 0) + (pose.sit ? 2.5 : 0);
-      const fy = 45.6 - lift + (pose.dangle ? 3.4 + Math.sin(pose.t / 300 + phase) * 1.8 : 0) - (pose.sit ? 1.2 : 0);
-      const front = hipX > 38;
-      const kx = hipX + (front ? 5.6 : -5.8) + swing * 0.45, ky = 38.6 + by - lift * 0.5 + (pose.sit ? 1.6 : 0);
-      const hy = 33.5 + by + (pose.sit ? 2.2 : 0);
+      const lift = pose.walking ? Math.max(0, Math.sin(gait + phase)) * 4.4 : idleStep * 2.6;
+      const swing = pose.walking ? Math.cos(gait + phase) * 3.8 : idleStep * 1.8;
+      const hangSway = pose.hang ? Math.sin(pose.t / 340 + phase) * 3.2 : 0;
+      const fx = hipX + swing + hangSway + (pose.climb ? (far ? -2.4 : 2.4) : 0) + (pose.sit ? 2.5 : 0);
+      const fy = 52.4 - lift + (pose.dangle || pose.hang ? 2.6 + Math.sin(pose.t / 300 + phase) * 1.9 : 0) - (pose.sit ? 1.2 : 0);
+      // knee bows outward (front knee forward, hind knee back) — legs read as legs
+      const kx = hipX + (front ? 6.4 : -6.6) + swing * 0.4 + hangSway * 0.5;
+      const ky = hipY + 7.6 - lift * 0.5 + (pose.sit ? 1.8 : 0);
+      const hy = hipY + by + (pose.sit ? 2.4 : 0);
       const ti = far ? 4 : 2, tiD = far ? 5 : 4;
-      // outline underlay
-      seg(hipX, hy + 1, kx, ky + 1, 7.6, P.outline); seg(kx, ky + 1, fx, fy - 0.4, 5.2, P.outline);
-      // thigh with top light and scale ticks
-      seg(hipX, hy, kx, ky, 6.6, toneAt(hipX, ti)); disc(hipX, hy + 0.6, 3.4, toneAt(hipX, ti));
-      seg(hipX - 0.6, hy - 1.8, kx - 0.6, ky - 1.8, 2.2, toneAt(hipX, ti - 1));
-      seg(hipX + 0.8, hy + 2.4, kx + 0.8, ky + 2.4, 2.0, toneAt(hipX, tiD));
+      seg(hipX, hy + 1, kx, ky + 1, 8.2, P.outline); seg(kx, ky + 1, fx, fy - 0.4, 5.6, P.outline);
+      seg(hipX, hy, kx, ky, 6.2, toneAt(hipX, ti)); disc(hipX, hy + 0.6, 3.2, toneAt(hipX, ti));
+      seg(hipX - 0.6, hy - 2, kx - 0.6, ky - 2, 2.4, toneAt(hipX, ti - 1));
+      seg(hipX + 0.8, hy + 2.6, kx + 0.8, ky + 2.6, 2.2, toneAt(hipX, tiD));
       for (let i = 1; i <= 3; i++) {
         const tx = hipX + (kx - hipX) * i / 4, ty = hy + (ky - hy) * i / 4;
-        px(tx - 1.6, ty - 0.6, 3.2, 1.1, toneAt(tx, tiD));
-        if (!far) px(tx - 0.6, ty - 2.2, 1.2, 1.2, P.spot);
+        px(tx - 1.8, ty - 0.6, 3.6, 1.2, toneAt(tx, tiD));
+        if (!far) px(tx - 0.6, ty - 2.4, 1.3, 1.3, P.spot);
       }
-      // shin
-      seg(kx, ky, fx, fy - 1.2, 4.2, toneAt(kx, ti)); disc(kx, ky, 2.2, toneAt(kx, ti));
-      seg(kx - 0.8, ky, fx - 0.8, fy - 1.6, 1.6, toneAt(kx, ti - 1));
-      if (!far) px(kx - 2, ky - 2.4, 3.4, 1.4, toneAt(kx, 0));
-      // opposing toe groups wrapping the branch, claw tips
+      seg(kx, ky, fx, fy - 1.2, 4.6, toneAt(kx, ti)); disc(kx, ky, 2.5, toneAt(kx, ti));
+      seg(kx - 0.9, ky, fx - 0.9, fy - 1.6, 1.7, toneAt(kx, ti - 1));
+      if (!far) px(kx - 2.2, ky - 2.6, 3.8, 1.5, toneAt(kx, 0));
+      // zygodactyl opposing toe groups + claw tips
       const cd = toneAt(fx, tiD);
-      px(fx - 4.2, fy, 3.8, 2.2, cd); px(fx + 0.8, fy, 4.0, 2.2, cd);
-      px(fx - 5.0, fy + 1.6, 2.2, 1.8, cd); px(fx + 3.8, fy + 1.6, 2.2, 1.8, cd);
-      px(fx - 5.6, fy + 3.0, 1.4, 1.4, P.outline); px(fx + 5.2, fy + 3.0, 1.4, 1.4, P.outline);
-      px(fx - 3.8, fy, 3.2, 1, toneAt(fx, ti - 1)); px(fx + 1.2, fy, 3.4, 1, toneAt(fx, ti - 1));
+      px(fx - 4.6, fy, 4.2, 2.4, cd); px(fx + 0.9, fy, 4.4, 2.4, cd);
+      px(fx - 5.4, fy + 1.8, 2.4, 1.9, cd); px(fx + 4.2, fy + 1.8, 2.4, 1.9, cd);
+      px(fx - 6.1, fy + 3.2, 1.5, 1.5, P.outline); px(fx + 5.7, fy + 3.2, 1.5, 1.5, P.outline);
+      px(fx - 4.2, fy, 3.6, 1.1, toneAt(fx, ti - 1)); px(fx + 1.3, fy, 3.8, 1.1, toneAt(fx, ti - 1));
     };
-    foot(50.5, Math.PI, true);   // far front
-    foot(26.5, 0, true);         // far hind
+    foot(56.5, 37.5, Math.PI, true, true);   // far front
+    foot(31.5, 36.5, 0, true, false);        // far hind
 
-    /* ----- body + head: one authored silhouette, textured per pixel ----- */
-    const aimDip = pose.aim ? 1.0 : 0;
-    const sitDrop = pose.sit ? 2.4 : 0;
+    /* ----- body + head: arched back, sagging belly, tapered hip,
+           casque peak / eye turret / snout wedge as distinct planes ----- */
+    const aimDip = pose.aim ? 1.1 : 0;
+    const sitDrop = pose.sit ? 2.6 : 0;
+    const puff = pose.puff || 0; // camo display: throat/body inflates
     const outline = [
-      [17.5, 30], [19, 21], [24, 15.8], [31, 12.8], [39, 11.8], [46, 12.4],
-      [51, 14.6],                                    // shoulder into neck dip
-      [53.5, 8], [57, 3.6], [61.5, 2.8], [65, 5.6],  // casque helmet, swept peak
-      [68, 9.6], [71.5, 12.8], [74, 15.6],           // forehead -> snout
-      [74.4, 18.6], [72, 21.4], [69, 22.8],          // nose, mouth, chin
-      [65, 27], [59.5, 31.5], [51, 35.4],            // throat pouch -> chest
-      [41, 37.8], [31, 37.6], [23.5, 36], [18.5, 33],
-    ].map(([x, y]) => [x + (x > 48 ? lean + (pose.aim ? 1.2 : 0) : lean * 0.3),
-                       y + by + sitDrop + (x > 62 ? aimDip : 0)]);
+      [23.5, 33], [21.5, 26], [24, 19.5],            // tapered rear, diagonal rump
+      [30, 14.5], [38, 11.2], [46, 10.2],            // back rising to its arch peak
+      [53, 11.6], [57, 15.2],                        // shoulder falls into neck notch
+      [58.5, 7], [62, 1.6], [66.5, 2.8], [69.5, 8],  // casque: tall swept-back helmet
+      [73.5, 12], [79, 15.2], [84, 18.6],            // forehead plane -> snout wedge
+      [85.6, 21.4], [81, 24.8], [75.5, 26.4],        // nose tip, mouth, recessed chin
+      [71, 32.5], [64, 38.2],                        // throat pouch swelling to chest
+      [55, 41.6], [45, 42.6],                        // belly sag (deepest mid-body)
+      [36, 40.4], [28.5, 36.8],                      // belly tucks up to the hip
+    ].map(([x, y]) => {
+      const headK = x > 56 ? 1 : x > 46 ? 0.5 : 0.22;
+      const puffY = puff * (y > 26 ? 2.2 : -1.4) * (x > 30 && x < 72 ? 1 : 0.3);
+      return [x + lean * headK + (pose.aim && x > 62 ? 1.3 : 0),
+              y + by + sitDrop + puffY + (x > 70 ? aimDip : 0)];
+    });
     const rowSpan = (y) => {
       let lo = 1e9, hi = -1e9;
       for (let i = 0; i < outline.length; i++) {
@@ -187,122 +198,139 @@
       return hi > lo ? [lo, hi] : null;
     };
     const spans = [], colTop = {}, colBot = {};
-    for (let y = 2; y <= 42; y++) {
+    for (let y = 1; y <= 48; y++) {
       const s = rowSpan(y + 0.5); spans[y] = s;
       if (s) for (let x = Math.ceil(s[0]); x <= s[1]; x++) {
         if (colTop[x] == null) colTop[x] = y;
         colBot[x] = y;
       }
     }
-    const bars = [26.5, 35.5, 44.5];
-    for (let y = 2; y <= 42; y++) {
+    const bars = [33, 43.5, 54];
+    for (let y = 1; y <= 48; y++) {
       const span = spans[y]; if (!span) continue;
       const [x0, x1] = span;
       for (let x = Math.floor(x0); x <= x1; x++) {
         const top = colTop[x] == null ? y : colTop[x], bot = colBot[x] == null ? y : colBot[x];
-        // selective outline all round
         if (x <= x0 + 0.7 || x >= x1 - 1.3 || y <= top + 0.4 || y >= bot - 0.4) { px(x, y, 1, 1, P.outline); continue; }
-        // vertical gradient with dithered tone boundaries
-        const t = (y - 3) / 36;
-        let ti = Math.round(t * 4.6 + (((x + y) % 2) ? 0.22 : -0.22));
-        if (y === top + 1 && x < 52) ti = Math.min(ti, 1);      // rim light on the back
-        if (y >= bot - 2) ti = Math.max(ti, 4);                 // underside shade
-        // overlapping scale rows: dark lower edge, pale crown speck
-        if (y >= 13 && y <= 33 && x < 56) {
+        const depth = Math.max(1, bot - top);
+        const t = (y - top) / depth;               // shade by local depth, follows taper
+        let ti = Math.round(t * 4.4 + (((x + y) % 2) ? 0.22 : -0.22));
+        if (y === top + 1 && x < 58) ti = Math.min(ti, 1);
+        if (y >= bot - 2) ti = Math.max(ti, 4);
+        // head planes: casque facet (dark rear / lit front), snout top facet lit
+        if (x >= 58 && y <= 14) ti += (x < 65 - (y - 3) * 0.35) ? 1 : -1;
+        if (x >= 72 && y <= 20 && y < top + 4) ti -= 1;
+        if (x >= 66 && x < 76 && y >= 22) ti += 1;  // jaw shade plane
+        // overlapping scale rows
+        if (y >= 13 && y <= 38 && x < 62) {
           const row = (y / 4) | 0, u = (x + (row % 2) * 2.5) % 5, v = y % 4;
           if (v === 3 && u > 0.4 && u < 4.4) ti += 1;
           else if (v === 0 && u > 1.6 && u < 3.2 && hash2(x, y) < 55) ti -= 1;
         }
-        // casque scale plates
-        if (x >= 52 && y <= 15 && ((x + y * 2) % 7 === 0)) ti += 1;
-        if (x >= 52 && y <= 8 && hash2(x, y) < 22) ti -= 1;
-        // fine speckle grain
+        if (x >= 58 && y <= 16 && ((x + y * 2) % 7 === 0)) ti += 1;
+        if (x >= 58 && y <= 9 && hash2(x, y) < 22) ti -= 1;
         const hs = hash2(x * 3, y * 3);
         if (hs < 3) ti -= 1; else if (hs > 97) ti += 1;
         let c = toneAt(x, ti);
-        // flank barring with shaded edge + pale spot core (ignites on flash)
-        if (y >= 15 && y <= 33 && x < 54) {
+        // flank barring: slanted, following the taper; pattern phase can
+        // swap bars for spots mid-camo-show
+        if (y >= 15 && y <= 38 && x < 60) {
           for (const bx of bars) {
-            const wob = Math.sin((y - 15) / 18 * Math.PI) * 1.6;
-            const half = 2.2 - Math.abs(y - 24) * 0.04;
-            const d = Math.abs(x - (bx + wob));
-            if (d < half) c = d > half - 1.1 ? P.barDeep : P.bar;
-            const sd = ((x - bx - wob) / 1.7) ** 2 + ((y - 24) / 2.6) ** 2;
+            const slant = (y - 26) * 0.16;
+            const half = 2.5 - Math.abs(y - 26) * 0.05;
+            const d = Math.abs(x - (bx + slant));
+            if (patK > 0.5) {
+              const sd = ((x - bx) / 3.4) ** 2 + ((y - 22) / 3.2) ** 2;
+              const sd2 = ((x - bx - 2) / 2.6) ** 2 + ((y - 31) / 2.6) ** 2;
+              if (sd < 1 || sd2 < 1) c = P.bar;
+            } else if (d < half) c = d > half - 1.2 ? P.barDeep : P.bar;
+            const sd = ((x - bx - slant) / 1.8) ** 2 + ((y - 26) / 2.8) ** 2;
             if (sd < 1) c = P.spot;
           }
         }
-        // pale lateral stripe, broken dashes + dot row beneath
-        if (x >= 20 && x <= 52) {
-          if (y === 25 && x % 10 !== 9) c = P.stripe;
-          if (y === 27 && x % 6 === 2) c = P.stripe;
+        // pale lateral stripe along the flank curve + dot row
+        if (x >= 24 && x <= 58) {
+          const sy = 27 + Math.round(Math.sin((x - 24) / 34 * Math.PI) * 1.6);
+          if (y === sy && x % 10 !== 9) c = P.stripe;
+          if (y === sy + 2 && x % 6 === 2) c = P.stripe;
         }
-        // belly plates: pale segmented underside
-        if (y >= 34 && x < 56 && !(y === 34 && (x % 2 === 0))) {
+        // belly plates: pale segmented underside following the sag
+        if (x < 62 && y >= bot - 5 && y > 32 && !(y === bot - 5 && (x % 2 === 0))) {
           c = (y % 3 === 0 || x % 5 === 0) ? P.bellyShade : P.belly;
           if (y >= bot - 2) c = P.bellyShade;
         }
-        // throat pouch blush of barring
-        if (x >= 58 && x <= 66 && y >= 24 && y <= 30 && ((x - y) % 5 === 0)) c = P.bar;
+        if (x >= 64 && x <= 73 && y >= 27 && y <= 34 && ((x - y) % 5 === 0)) c = P.bar;
         px(x, y, 1, 1, c);
       }
     }
-    // dorsal crest: serrated triangles riding the arch, lit edge + dark tip
-    for (let i = 0; i < 10; i++) {
-      const x = 20.5 + i * 3.3, topY = (colTop[Math.round(x)] == null ? 14 : colTop[Math.round(x)]);
-      const hgt = 1.9 + Math.sin(i / 9 * Math.PI) * 1.2 + (pose.flash ? 1.0 : 0)
+    // dorsal crest: serrated triangles riding the arch, tallest at the peak
+    for (let i = 0; i < 11; i++) {
+      const x = 24.5 + i * 3.2, topY = (colTop[Math.round(x)] == null ? 14 : colTop[Math.round(x)]);
+      const hgt = 1.8 + Math.sin(i / 10 * Math.PI) * 1.7 + (pose.flash ? 1.1 : 0)
         + Math.sin(pose.t / 720 + i * 0.9) * 0.28;
       for (let r = 0; r < hgt; r++) {
-        const w = Math.max(1.1, 3.4 - r * 1.05);
-        px(x + (3.4 - w) / 2, topY - 1 - r, w, 1, r > hgt - 1.5 ? P.outline : P.crest);
+        const w = Math.max(1.1, 3.6 - r * 1.1);
+        px(x + (3.6 - w) / 2 - r * 0.35, topY - 1 - r, w, 1, r > hgt - 1.5 ? P.outline : P.crest);
       }
       px(x + 0.4, topY - 1, 1, Math.max(1, hgt - 1.3), toneAt(x, 1));
     }
-    // gular (throat) crest serration, fans wider on display
-    const fan = pose.flash ? 4.2 : 2.6;
+    // gular (throat) crest serration
+    const fan = pose.flash ? 4.6 : 2.8;
     for (let i = 0; i < 7; i++) {
-      const x = 57.5 + i * 1.9 + lean, botY = (colBot[Math.round(x)] == null ? 30 : colBot[Math.round(x)]);
+      const x = 63.5 + i * 1.9 + lean, botY = (colBot[Math.round(x)] == null ? 34 : colBot[Math.round(x)]);
       const hgt = fan - Math.abs(i - 3) * 0.45;
       px(x, botY, 1.5, hgt, P.crest); px(x, botY + hgt - 1, 1.5, 1, P.outline);
     }
-    // mouth line with a slight grin, jaw shade, nostril; jaw drops to fire
-    const mx = 73.4 + lean + (pose.aim ? 1.2 : 0), my = 20.2 + by + sitDrop + aimDip;
-    for (let i = 0; i < 8; i++) px(mx - i, my - Math.sin(i / 8 * Math.PI) * 0.9, 1.2, 1.2, P.outline);
-    px(mx - 7.5, my + 1.6, 6.5, 1, toneAt(mx - 4, 4));
-    if (pose.mouthOpen) { px(mx - 5.6, my + 1, 5.8, 3, '#7c2d3e'); px(mx - 1.4, my + 2, 2.2, 1.8, TONGUE); px(mx - 5.6, my + 3.4, 5.8, 1, P.outline); }
-    px(mx - 2.2, my - 3.6, 1.5, 1.5, P.outline);
-    px(mx - 8.6, my - 4.4, 1.3, 1.3, P.spot); px(mx - 10.4, my - 2.6, 1.3, 1.3, P.spot);
+    // mouth line, jaw shade, nostril
+    const mx = 84.2 + lean + (pose.aim ? 1.3 : 0), my = 23.6 + by + sitDrop + aimDip;
+    for (let i = 0; i < 9; i++) px(mx - i, my - Math.sin(i / 9 * Math.PI) * 1.0, 1.2, 1.2, P.outline);
+    px(mx - 8.5, my + 1.8, 7.5, 1, toneAt(mx - 4, 4));
+    if (pose.mouthOpen) { px(mx - 6.4, my + 1, 6.6, 3.2, '#7c2d3e'); px(mx - 1.6, my + 2.2, 2.4, 1.9, TONGUE); px(mx - 6.4, my + 3.6, 6.6, 1, P.outline); }
+    px(mx - 2.6, my - 4.2, 1.6, 1.6, P.outline);
+    px(mx - 9.6, my - 5, 1.4, 1.4, P.spot); px(mx - 11.6, my - 3, 1.4, 1.4, P.spot);
+    // neck crease separates head from torso; jaw plane line under the eye
+    for (let i = 0; i < 12; i++) px(57.6 + Math.sin(i / 11 * Math.PI) * 1.6 + lean * 0.5, 15 + i * 1.55 + by + sitDrop, 1.3, 1.5, toneAt(58, 5));
+    for (let i = 0; i < 8; i++) px(66 + i * 1.5 + lean, 24.6 - Math.sin(i / 7 * Math.PI) * 1.2 + by + sitDrop, 1.5, 1.2, toneAt(70, 4));
 
-    /* ----- turret eyes: scaled cones, amber iris, gloss, roaming pupils ----- */
+    /* ----- turret eyes: big scaled cones, amber iris, roaming pupils ----- */
     const eye = (ex, ey, r, look, lid, far) => {
-      disc(ex, ey + 0.8, r + 1.1, P.outline);
-      disc(ex, ey, r + 0.7, toneAt(ex, far ? 4 : 3));
-      // scale ring around the turret
-      for (let a = 0; a < Math.PI * 2; a += 0.32) {
+      disc(ex, ey + 0.9, r + 1.2, P.outline);
+      disc(ex, ey, r + 0.8, toneAt(ex, far ? 4 : 3));
+      for (let a = 0; a < Math.PI * 2; a += 0.3) {
         const rx = ex + Math.cos(a) * (r - 0.4), ry = ey + Math.sin(a) * (r - 0.4);
-        px(rx, ry, 1.5, 1.5, ((a * 3) | 0) % 2 ? toneAt(ex, far ? 3 : 2) : toneAt(ex, far ? 5 : 4));
+        px(rx, ry, 1.6, 1.6, ((a * 3) | 0) % 2 ? toneAt(ex, far ? 3 : 2) : toneAt(ex, far ? 5 : 4));
       }
       disc(ex - r * 0.28, ey - r * 0.34, r * 0.74, toneAt(ex, far ? 2 : 1));
       disc(ex - r * 0.4, ey - r * 0.5, r * 0.4, toneAt(ex, far ? 1 : 0));
       if (lid > 0.55) {
-        px(ex - r * 0.85, ey - 0.4, r * 1.7, 1.6, P.outline);
-        px(ex - r * 0.85, ey - 1.8, r * 1.7, 1.2, toneAt(ex, 3));
+        px(ex - r * 0.85, ey - 0.4, r * 1.7, 1.7, P.outline);
+        px(ex - r * 0.85, ey - 2, r * 1.7, 1.3, toneAt(ex, 3));
       } else {
-        const pxp = ex + look.x * r * 0.5, pyp = ey + look.y * r * 0.5;
-        disc(pxp, pyp, Math.max(1.7, r * 0.46), '#c98a2d');       // amber iris
-        disc(pxp, pyp, Math.max(1.15, r * 0.3), '#1c1408');       // pupil
-        px(pxp - 1.1, pyp - 1.5, 1.5, 1.5, '#fff8e6');             // gloss
-        px(pxp + 0.7, pyp + 0.9, 1, 1, 'rgba(255,248,230,0.75)');
+        const pxp = ex + look.x * r * 0.52, pyp = ey + look.y * r * 0.52;
+        disc(pxp, pyp, Math.max(2.3, r * 0.58), P.outline);
+        disc(pxp, pyp, Math.max(2.0, r * 0.5), '#d99a35');
+        disc(pxp, pyp, Math.max(1.3, r * 0.32), '#1c1408');
+        px(pxp - 1.2, pyp - 1.6, 1.6, 1.6, '#fff8e6');
+        px(pxp + 0.8, pyp + 1, 1.1, 1.1, 'rgba(255,248,230,0.75)');
         if (lid > 0.08) px(ex - r, ey - r, r * 2, lid * r * 1.5, toneAt(ex, far ? 4 : 2));
       }
     };
-    eye(53.8 + lean * 0.6, 9.4 + by + sitDrop, 2.4, pose.eyeB, pose.lidB, true);  // far turret over casque
-    eye(62.4 + lean, 13.6 + by + sitDrop + aimDip * 0.6, 5.4, pose.eyeA, pose.lidA, false);
-    // brow ridge highlight above near eye
-    for (let i = 0; i < 7; i++) px(57.6 + i * 1.5 + lean, 7.4 - Math.sin(i / 6 * Math.PI) * 1.3 + by + sitDrop, 1.6, 1.2, toneAt(60, 0));
+    eye(59.5 + lean * 0.6, 9.8 + by + sitDrop, 2.7, pose.eyeB, pose.lidB, true);   // far turret over casque
+    eye(68.5 + lean, 14.6 + by + sitDrop + aimDip * 0.6, 6.8, pose.eyeA, pose.lidA, false);
+    for (let i = 0; i < 7; i++) px(64.5 + i * 1.6 + lean, 7.8 - Math.sin(i / 6 * Math.PI) * 1.4 + by + sitDrop, 1.7, 1.3, toneAt(68, 0));
 
-    /* ----- near legs over body ----- */
-    foot(52.5, 0, false);
-    foot(28.5, Math.PI, false);
+    /* ----- near legs over body (front leg raises to hold the leaf) ----- */
+    if (pose.armUp) {
+      const sx2 = 59 + lean, sy2 = 36 + by + sitDrop;
+      const hx = 66 + lean, hy2 = 16 + by + Math.sin(pose.t / 520) * 0.8;
+      seg(sx2, sy2 + 1, hx, hy2 + 1, 6.4, P.outline);
+      seg(sx2, sy2, hx, hy2, 5.2, toneAt(sx2, 2));
+      seg(sx2 - 1, sy2 - 1, hx - 1, hy2, 1.8, toneAt(sx2, 1));
+      px(hx - 3.4, hy2 - 1.6, 3.4, 2.6, toneAt(hx, 4));   // gripping toes on the stem
+      px(hx + 0.6, hy2 - 1.6, 3.4, 2.6, toneAt(hx, 4));
+      px(hx - 1, hy2 - 3, 2.2, 1.8, toneAt(hx, 3));
+    } else foot(59.5, 38.5, 0, false, true);
+    foot(34.5, 37.5, Math.PI, false, false);
   }
 
   /* ---------- canvas & matter ---------- */
@@ -407,77 +435,117 @@
   function setMood(m, ms) { pet.mood = m; pet.moodUntil = performance.now() + ms; }
   function adoptColor() { pet.colorTarget = sampleElementColor(pet.plat && pet.plat.el); }
 
+  /* ---------- skills: six distinct verbs, only ONE tongue ----------
+   * 舌弹抓取 Tongue Grab   — tongue fires, grabs a prize off an element
+   * 变色伪装秀 Camo Show   — hue wave + pattern flip across the skin,
+   *                          tint ripple into the element, ends recolored
+   * 尾巴卷握 Tail Wrap     — tail coils around an element corner, the
+   *                          whole body hangs and swings from it
+   * 眼塔搜索 Turret Search — turret eyes scan opposite ways, spotlight
+   *                          cone sweeps the page and locks onto a spot
+   * 叶伞遮阳 Leaf Shade    — front foot holds a leaf overhead, shade
+   *                          pool spreads on the element below
+   * 蜕皮闪鳞 Skin Shed     — a shimmering shed skin peels off, drifts
+   *                          away and dissolves into scale flakes     */
   const SKILLS = {
-    lash: { name: 'Tongue Lash!' },
-    grab: { name: 'Tongue Grab!' },
-    flash: { name: 'Color Flash!' },
-    swing: { name: 'Tongue Swing!' },
-    shade: { name: 'Leaf Shade!' },
-    ripple: { name: 'Color Ripple!' },
+    grab:     { name: '舌弹抓取 Tongue Grab!' },
+    camo:     { name: '变色伪装秀 Camouflage Show!' },
+    tailwrap: { name: '尾巴卷握 Tail Wrap!' },
+    search:   { name: '眼塔搜索 Turret Search!' },
+    shade:    { name: '叶伞遮阳 Leaf Shade!' },
+    shed:     { name: '蜕皮闪鳞 Skin Shed!' },
   };
-  let casting = null; // {id, target, tx, ty, phase, t, grabbed}
-  function mouthPos() { return { x: pet.x + pet.dir * 66, y: pet.y - 58 }; }
+  let casting = null; // {id, target, tx, ty, phase, t, grabbed, anchor, ...}
+  function mouthPos() { return { x: pet.x + pet.dir * 78, y: pet.y - 66 }; }
+  function eyePos() { return { x: pet.x + pet.dir * 52, y: pet.y - 80 }; }
+  function rearPos() { return { x: pet.x - pet.dir * 62, y: pet.y - 44 }; }
+  function visiblePlats() {
+    return platforms().filter((p) => p.y + p.h > scrollY && p.y < scrollY + innerHeight);
+  }
   function castSkill(id) {
     if (casting || reduced || !SKILLS[id] || pet.drag) return;
     if (['climb', 'jump', 'crouch', 'fall'].includes(pet.state)) return;
     pet.route = null; pet.legAfter = null;
-    if (id === 'flash' || id === 'ripple') {
-      pet.state = 'cast'; pet.t = 0; casting = { id, phase: id, t: 0 };
-      say(SKILLS[id].name);
-      const m = mouthPos();
-      if (id === 'flash') {
-        pet.flashUntil = performance.now() + 2100; pet.flashStrength = 1;
-        setMood('display', 2100);
-        spawn(m.x, m.y, 'leafB', 7, 1.7, ['#58b368', '#8fd07a'], 2.2);
-      } else {
-        // a wave of ignited color rolls across the skin and off into the
-        // element it stands on: dithered rings + a tint stain that blooms
-        setMood('happy', 2000);
-        for (let i = 0; i < 3; i++) rings.push({
-          x: pet.x, y: pet.y - 44, r: 26, w: 6 - i, life: 1, delay: i * 13,
-          color: rgbCss(hslRgb(rgbHsl(pet.color)[0] + 150, 0.75, 0.62)),
-        });
-        addStain(pet.x, pet.y + 4, 74, rgbCss(mix(pet.color, [255, 255, 255], 0.35)), 0.3);
-        spawn(pet.x, pet.y - 70, 'leafB', 10, 2.0, ['#58b368', '#8fd07a', CORAL], 2.6);
-        if (pet.plat) {
-          const el = pet.plat.el, prev = el.style.transform;
-          el.style.transition = 'transform .3s cubic-bezier(.2,2,.4,1)';
-          el.style.transform = 'scale(1.006)';
-          setTimeout(() => { el.style.transform = prev; setTimeout(() => { el.style.transition = ''; }, 320); }, 340);
+    pet.state = 'cast'; pet.t = 0;
+    say(SKILLS[id].name, 2100);
+
+    if (id === 'camo') {
+      casting = { id, phase: 'camo', t: 0 };
+      pet.flashUntil = performance.now() + 2600; pet.flashStrength = 0.85;
+      setMood('display', 2600);
+      const hue = rgbHsl(pet.color)[0] + 150;
+      for (let i = 0; i < 3; i++) rings.push({
+        x: pet.x, y: pet.y - 52, r: 30, w: 7 - i, life: 1, delay: 18 + i * 16,
+        color: rgbCss(hslRgb(hue + i * 55, 0.75, 0.62)),
+      });
+      addStain(pet.x, pet.y + 4, 86, rgbCss(mix(pet.color, [255, 255, 255], 0.35)), 0.3);
+      spawn(pet.x, pet.y - 84, 'leafB', 12, 2.0, ['#58b368', '#8fd07a', CORAL], 2.6);
+      if (pet.plat) {
+        const el = pet.plat.el, prev = el.style.transform;
+        el.style.transition = 'transform .3s cubic-bezier(.2,2,.4,1)';
+        el.style.transform = 'scale(1.006)';
+        setTimeout(() => { el.style.transform = prev; setTimeout(() => { el.style.transition = ''; }, 320); }, 340);
+      }
+      return;
+    }
+    if (id === 'shed') {
+      casting = { id, phase: 'shed', t: 0 };
+      setMood('happy', 2400);
+      return;
+    }
+    if (id === 'shade') {
+      // no tongue: it sits up and holds a leaf overhead with its front foot
+      casting = { id, phase: 'shade', t: 0 };
+      setMood('happy', 3400);
+      addStain(pet.x, pet.y + 4, 74, 'rgba(38,50,56,0.55)', 0.16);
+      return;
+    }
+    if (id === 'tailwrap') {
+      // coil the tail around the nearest element corner and hang from it
+      const plats = visiblePlats();
+      const corners = [];
+      for (const q of plats) {
+        for (const cx of [q.x + 10, q.x + q.w - 10]) {
+          const d = Math.hypot(cx - pet.x, q.y - (pet.y - 90));
+          if (d > 110 && q.y < pet.y + 40
+            && cx > scrollX + 150 && cx < scrollX + innerWidth - 150
+            && q.y > scrollY + 84) corners.push({ q, cx, cy: q.y + 8, d });
         }
       }
+      corners.sort((a, b) => a.d - b.d);
+      const pick = corners[0];
+      if (!pick) { pet.state = 'idle'; say('…', 700); return; }
+      pet.dir = pick.cx > pet.x ? 1 : -1;
+      setMood('aim', 1600);
+      casting = {
+        id, phase: 'reach', t: 0, target: pick.q,
+        anchor: { x: pick.cx, y: pick.cy },
+        fromX: pet.x, fromY: pet.y,
+      };
       return;
     }
-    if (id === 'swing') {
-      // anchor the tongue on a higher element and pendulum across the page
-      const plats = platforms().filter((q) => q !== pet.plat && q.y + q.h > scrollY - 80 && q.y < scrollY + innerHeight);
-      const cands = [];
-      for (const q of plats) {
-        const ax = Math.max(q.x + 26, Math.min(q.x + q.w - 26, pet.x + (Math.random() * 220 - 110)));
-        const d = Math.hypot(ax - pet.x, (q.y + 6) - (pet.y - 42));
-        if (d > 190 && d < 580) cands.push({ q, ax, d, above: q.y < pet.y - 60 });
-      }
-      if (!cands.length) { say('…', 700); return; }
-      cands.sort((a, b) => (b.above - a.above) || (a.d - b.d));
-      const pick = cands[Math.random() * Math.min(3, cands.length) | 0];
-      const target = pick.q, ax = pick.ax;
-      pet.dir = ax > pet.x ? 1 : -1;
-      pet.state = 'cast'; pet.t = 0; setMood('aim', 1400);
-      casting = { id, target, phase: 'aim', t: 0, tx: ax, ty: target.y + 6, anchor: { x: ax, y: target.y + 6 } };
-      say(SKILLS[id].name);
+    if (id === 'search') {
+      const plats = visiblePlats().filter((p) => p.el.tagName !== 'BUTTON');
+      if (!plats.length) { pet.state = 'idle'; return; }
+      const target = plats[Math.random() * plats.length | 0];
+      const tx = target.x + target.w * (0.25 + Math.random() * 0.5);
+      const ty = target.y + Math.min(40, target.h / 2);
+      pet.dir = tx > pet.x ? 1 : -1;
+      setMood('aim', 2600);
+      casting = { id, phase: 'search', t: 0, target, tx, ty };
       return;
     }
-    const plats = platforms().filter((p) => p !== pet.plat && p.y + p.h > scrollY && p.y < scrollY + innerHeight);
-    if (!plats.length) return;
+    // grab — the one tongue skill
+    const plats = visiblePlats().filter((p) => p !== pet.plat);
+    if (!plats.length) { pet.state = 'idle'; return; }
     const target = plats[Math.random() * plats.length | 0];
     pet.dir = (target.x + target.w / 2) > pet.x ? 1 : -1;
-    pet.state = 'cast'; pet.t = 0; setMood('aim', 1200);
+    setMood('aim', 1400);
     casting = {
       id, target, phase: 'aim', t: 0,
       tx: target.x + target.w * (0.3 + Math.random() * 0.4),
-      ty: target.y + Math.min(34, target.h / 2),
+      ty: target.y + Math.min(36, target.h / 2),
     };
-    say(SKILLS[id].name);
   }
   function tongueHit() {
     const c = casting;
@@ -485,17 +553,12 @@
     const cols = ['#58b368', '#8fd07a', '#3e8e4f', rgbCss(pet.color)];
     spawn(c.tx, c.ty, 'leaf', 9, 2.4, cols, 2.4);
     spawn(c.tx, c.ty, 'speck', 8, 2.8, cols);
-    addStain(c.tx, c.ty + 8, 40, rgbCss(mix(pet.color, [255, 255, 255], 0.3)), 0.26);
+    addStain(c.tx, c.ty + 8, 44, rgbCss(mix(pet.color, [255, 255, 255], 0.3)), 0.26);
     const el = c.target.el, prev = el.style.transform;
     el.style.transition = 'transform .14s cubic-bezier(.2,2.2,.4,1)';
-    if (c.id === 'grab') {
-      const pull = Math.max(-26, Math.min(26, (pet.x - c.tx) * 0.12));
-      el.style.transform = `translate(${pull}px, 3px) scale(0.994)`;
-      c.grabbed = { x: c.tx, y: c.ty, kind: Math.random() < 0.5 ? 'leaf' : 'star' };
-    } else if (c.id === 'shade') {
-      el.style.transform = 'translateY(3px) scale(0.996)';
-      c.grabbed = { x: c.tx, y: c.ty, kind: 'leaf', big: true };
-    } else el.style.transform = 'translateY(4px) scale(0.995)';
+    const pull = Math.max(-26, Math.min(26, (pet.x - c.tx) * 0.12));
+    el.style.transform = `translate(${pull}px, 3px) scale(0.994)`;
+    c.grabbed = { x: c.tx, y: c.ty, kind: Math.random() < 0.5 ? 'leaf' : 'star' };
     setTimeout(() => { el.style.transform = prev; setTimeout(() => { el.style.transition = ''; }, 170); }, 190);
     setMood('happy', 1100);
   }
@@ -860,64 +923,88 @@
         }
       } else if (pet.state === 'cast' && casting) {
         casting.t += dt;
-        if (casting.phase === 'aim' && casting.t > 16) { casting.phase = 'extend'; casting.t = 0; }
-        else if (casting.phase === 'extend' && casting.t >= 5) {
-          casting.t = 0;
-          if (casting.id === 'swing') {
-            // tongue bites the anchor; the element tugs, body leaves the perch
-            casting.phase = 'swing';
-            const a = casting.anchor;
-            casting.R = Math.max(120, Math.hypot(pet.x - a.x, (pet.y - 42) - a.y));
-            casting.th0 = Math.atan2(pet.x - a.x, (pet.y - 42) - a.y);
-            if (Math.abs(casting.th0) < 0.42) casting.th0 = (casting.th0 < 0 ? -1 : 1) * 0.42;
-            hitStop = 3;
+        const c = casting;
+        if (c.phase === 'aim' && c.t > 16) { c.phase = 'extend'; c.t = 0; }
+        else if (c.phase === 'extend' && c.t >= 5) { c.phase = 'hold'; c.t = 0; tongueHit(); }
+        else if (c.phase === 'hold' && c.t > 15) { c.phase = 'retract'; c.t = 0; }
+        else if (c.phase === 'retract' && c.t >= 10) endCast();
+        else if (c.phase === 'camo') {
+          // hue wave rolls over the skin three times, pattern flips midway,
+          // then the skin settles into the element's color (camouflage!)
+          if ((c.t | 0) % 26 === 0 && c.t < 120)
+            spawn(pet.x + (Math.random() * 110 - 55), pet.y - 96, 'leafB', 2, 1.1, ['#8fd07a', CORAL, '#ffd166'], 1.6);
+          if (c.t > 168) { adoptColor(); endCast(); }
+        }
+        else if (c.phase === 'shed') {
+          if (c.t > 14 && (c.t | 0) % 5 === 0)
+            spawn(pet.x + (Math.random() * 120 - 60), pet.y - 60 - Math.random() * 40,
+              'speck', 2, 0.7, ['#eaf6df', '#cfe8bd', '#ffffff'], 0.4);
+          if (c.t > 150) endCast();
+        }
+        else if (c.phase === 'shade') {
+          if ((c.t | 0) % 34 === 0) spawn(pet.x + (Math.random() * 100 - 50), pet.y - 132, 'leafB', 1, 0.5, ['#58b368', '#8fd07a'], 0.2);
+          if (c.t > 200) {
+            particles.push({ x: pet.x + pet.dir * 44, y: pet.y - 136, vx: pet.dir * 2.4, vy: -2.6, stamp: STAMPS.leaf,
+              color: '#58b368', size: 12, rot: 0.4, vr: 0.05, life: 1.6, decay: 0.008, grav: 0.05, flutter: true });
+            endCast();
+          }
+        }
+        else if (c.phase === 'search') {
+          if (c.t > 150) {
+            // found it: highlight stain blooms on the spot, element pulses
+            addStain(c.tx, c.ty + 6, 58, 'rgba(255,209,102,0.85)', 0.42);
+            spawn(c.tx, c.ty, 'star', 6, 1.6, ['#ffb020', '#ffd166'], 1.8);
+            const el = c.target.el, prev = el.style.boxShadow;
+            el.style.transition = 'box-shadow .25s';
+            el.style.boxShadow = '0 0 0 4px #ffb020';
+            setTimeout(() => { el.style.boxShadow = prev; setTimeout(() => { el.style.transition = ''; }, 280); }, 900);
+            setMood('happy', 1400); say('找到了！ Found it!', 1300);
+            endCast();
+          }
+        }
+        else if (c.phase === 'reach') {
+          // tail stretches out and coils around the corner; body crouches
+          if (c.t > 34) {
+            c.phase = 'hang'; c.t = 0; hitStop = 3;
+            const a = c.anchor;
+            c.R = Math.max(165, Math.min(255, Math.hypot(c.fromX - a.x, c.fromY - 44 - a.y)));
+            c.th0 = Math.atan2(c.fromX - a.x, (c.fromY - 44) - a.y);
+            c.th0 = Math.max(-0.82, Math.min(0.82, c.th0));
+            if (Math.abs(c.th0) < 0.5) c.th0 = (c.th0 < 0 ? -1 : 1) * 0.5;
             spawn(a.x, a.y, 'leaf', 8, 2.2, ['#58b368', '#8fd07a', '#3e8e4f'], 2.2);
-            addStain(a.x, a.y + 8, 36, rgbCss(mix(pet.color, [255, 255, 255], 0.3)), 0.24);
-            const el = casting.target.el;
+            addStain(a.x, a.y + 10, 40, rgbCss(mix(pet.color, [255, 255, 255], 0.3)), 0.24);
+            const el = c.target.el;
             el.style.transition = 'transform .25s ease-out';
             el.style.transform = 'translateY(4px)';
-            casting.tugEl = el;
-            setMood('happy', 2400);
-          } else { casting.phase = 'hold'; tongueHit(); }
+            c.tugEl = el;
+            setMood('happy', 2600);
+          }
         }
-        else if (casting.phase === 'swing') {
-          const DUR = 118, kk = Math.min(1, casting.t / DUR);
-          const th = casting.th0 * Math.cos(kk * Math.PI);       // pendulum: slow at both ends
-          const a = casting.anchor;
+        else if (c.phase === 'hang') {
+          // whole body pendulum-swings, hanging by the coiled tail
+          const DUR = 150, kk = Math.min(1, c.t / DUR);
+          const lift = Math.min(1, c.t / 42);            // tail pulls the body off the perch
+          const th = c.th0 * Math.cos(kk * Math.PI * 1.15) * (0.35 + 0.65 * lift);
+          const a = c.anchor;
+          const hangX = a.x + Math.sin(th) * c.R;
+          const hangY = a.y + Math.cos(th) * c.R + 46;
           const prevX = pet.x, prevY = pet.y;
-          pet.x = a.x + Math.sin(th) * casting.R;
-          pet.y = a.y + Math.cos(th) * casting.R + 42;
+          pet.x = c.fromX + (hangX - c.fromX) * lift;
+          pet.y = c.fromY + (hangY - c.fromY) * lift + Math.sin(lift * Math.PI) * 16;
           pet.vx = (pet.x - prevX) / Math.max(dt, 0.01);
           pet.vy = (pet.y - prevY) / Math.max(dt, 0.01);
           pet.dir = pet.vx >= 0 ? 1 : -1;
           if (kk >= 1) {
-            if (casting.tugEl) { casting.tugEl.style.transform = ''; setTimeout(() => { casting && (casting.tugEl.style.transition = ''); }, 260); }
+            if (c.tugEl) { c.tugEl.style.transform = ''; setTimeout(() => { c.tugEl.style.transition = ''; }, 260); }
             spawn(a.x, a.y, 'leafB', 7, 1.8, ['#58b368', '#8fd07a'], 1.6);
-            casting = null; pet.state = 'fall'; pet.vx *= 1.15; pet.vy = Math.min(pet.vy, 2); pet.fallFromY = pet.y - 30;
+            casting = null; pet.state = 'fall'; pet.vx *= 1.1; pet.vy = Math.min(pet.vy, 2);
+            pet.fallFromY = pet.y - 30;
             const below = platforms().filter((q) => pet.x > q.x - 12 && pet.x < q.x + q.w + 12 && q.y >= pet.y - 6)
               .sort((p1, p2) => p1.y - p2.y)[0];
             pet.groundY = below ? below.y : pet.y + 220;
             say('♪', 800);
           }
         }
-        else if (casting.phase === 'hold' && casting.t > 7) { casting.phase = 'retract'; casting.t = 0; }
-        else if (casting.phase === 'retract' && casting.t >= 9) {
-          if (casting.id === 'shade') {
-            casting.phase = 'shade'; casting.t = 0; setMood('happy', 3200);
-            addStain(pet.x, pet.y + 4, 66, 'rgba(38,50,56,0.55)', 0.16); // shade patch on the element
-          } else endCast();
-        }
-        else if (casting.phase === 'shade') {
-          if ((casting.t | 0) % 34 === 0) spawn(pet.x + (Math.random() * 90 - 45), pet.y - 118, 'leafB', 1, 0.5, ['#58b368', '#8fd07a'], 0.2);
-          if (casting.t > 185) {
-            // toss the leaf away; it flutters down and fades
-            particles.push({ x: pet.x, y: pet.y - 122, vx: pet.dir * 2.4, vy: -2.6, stamp: STAMPS.leaf,
-              color: '#58b368', size: 11, rot: 0.4, vr: 0.05, life: 1.6, decay: 0.008, grav: 0.05, flutter: true });
-            endCast();
-          }
-        }
-        else if (casting.phase === 'flash' && casting.t > 96) endCast();
-        else if (casting.phase === 'ripple' && casting.t > 118) endCast();
       }
     }
 
@@ -977,19 +1064,40 @@
     const P = palette(pet.color, flashK);
     const walking = pet.state === 'walk' && !startled;
     const climbing = pet.state === 'climb';
-    const rippling = casting && casting.phase === 'ripple';
+    const camoing = casting && casting.phase === 'camo';
     const shading = casting && casting.phase === 'shade';
-    const swinging = casting && casting.phase === 'swing';
+    const hanging = casting && (casting.phase === 'hang' || casting.phase === 'reach');
+    const searching = casting && casting.phase === 'search';
+    const shedding = casting && casting.phase === 'shed';
+    // turret search: eyes scan in opposite directions, then lock on target
+    let eyeA = pet.eyeA, eyeB = pet.eyeB;
+    if (searching) {
+      const k = Math.min(1, casting.t / 150);
+      const sweep = Math.sin(casting.t / 13) * (1 - k * 0.75);
+      const lockX = Math.max(-1, Math.min(1, (casting.tx - pet.x) / 260)) * pet.dir;
+      const lockY = Math.max(-0.8, Math.min(0.8, (casting.ty - (pet.y - 80)) / 220));
+      eyeA = { x: sweep + lockX * k * k, y: Math.cos(casting.t / 17) * 0.45 * (1 - k) + lockY * k };
+      eyeB = { x: -sweep * 0.9 + lockX * k * k, y: -Math.cos(casting.t / 15) * 0.5 * (1 - k) + lockY * k };
+    }
     sg.clearRect(0, 0, GW, GH);
     drawCham(sg, P, {
-      ripple: rippling ? (casting.t % 59) / 59 : null,
-      ripplePal: rippling ? palette(hslRgb(rgbHsl(pet.color)[0] + 150, 0.72, 0.52), 0) : null,
+      ripple: camoing ? (casting.t % 56) / 56 : null,
+      ripplePal: camoing
+        ? palette(hslRgb(rgbHsl(pet.color)[0] + 90 + (casting.t % 168) * 1.9, 0.74, 0.54), 0.4)
+        : null,
+      pattern: camoing ? (Math.floor(casting.t / 56) % 2) : 0,
+      puff: camoing ? Math.sin(Math.min(1, casting.t / 168) * Math.PI) : 0,
       sit: shading,
+      armUp: shading,
+      hang: hanging && casting.phase === 'hang',
+      tailHide: !!hanging,
       t: now, gait: pet.gait, walking: walking || climbing,
       bob: reduced ? 0 : pet.state === 'idle' ? Math.sin(now / 520) * 0.55
         : walking ? Math.abs(Math.sin(pet.gait)) * -0.9
-        : pet.state === 'crouch' ? 1.7 : 0,
+        : pet.state === 'crouch' ? 1.9
+        : casting && casting.phase === 'reach' ? 2.2 : 0,
       rock: walking ? Math.sin(pet.gait) * 1.0
+        : searching ? Math.sin(casting.t / 13) * 0.55
         : pet.state === 'idle' ? Math.sin(now / 1500) * 0.35 : 0,
       tailCurl: pet.mood === 'sleepy' ? 1 : pet.state === 'jump' ? 0.22
         : pet.state === 'drag' || pet.state === 'fall' ? 0.92
@@ -997,74 +1105,148 @@
         : walking ? 0.62 + Math.sin(pet.gait * 0.5) * 0.14
         : pet.state === 'cast' ? 0.85
         : 0.72 + Math.sin(now / 1350) * 0.17,
-      eyeA: pet.eyeA, eyeB: pet.eyeB, lidA: pet.lidA, lidB: pet.lidB,
-      flash: flashing, aim: pet.state === 'cast',
-      mouthOpen: !!(casting && ['extend', 'hold', 'retract', 'swing', 'shade'].includes(casting.phase)),
-      climb: climbing, dangle: pet.state === 'drag' || pet.state === 'fall' || swinging,
+      eyeA, eyeB, lidA: pet.lidA, lidB: pet.lidB,
+      flash: flashing || camoing, aim: pet.state === 'cast',
+      mouthOpen: !!(casting && ['extend', 'hold', 'retract'].includes(casting.phase)),
+      climb: climbing, dangle: pet.state === 'drag' || pet.state === 'fall',
     });
+    // shed skin: snapshot the fresh body, the old skin peels off it
+    if (shedding && !casting.shedCanvas) {
+      const sc = document.createElement('canvas'); sc.width = GW; sc.height = GH;
+      const sctx = sc.getContext('2d');
+      sctx.drawImage(sprite, 0, 0);
+      sctx.globalCompositeOperation = 'source-atop';
+      sctx.fillStyle = 'rgba(196,232,168,0.62)';
+      sctx.fillRect(0, 0, GW, GH);
+      casting.shedCanvas = sc;
+    }
     ctx.save();
     ctx.translate(Math.round(sx), Math.round(sy));
     if (climbing) ctx.rotate(pet.dir * -1.18);        // body up the wall
     else if (walking && !reduced) ctx.rotate(Math.sin(pet.gait) * 0.035);
     else if (pet.state === 'jump') ctx.rotate(pet.dir * -0.10);
-    else if (swinging) ctx.rotate(Math.max(-0.5, Math.min(0.5, pet.vx * 0.045)));
+    else if (hanging && casting.phase === 'hang') ctx.rotate(Math.max(-0.55, Math.min(0.55, pet.vx * 0.05)) + pet.dir * 0.12);
     ctx.scale(pet.dir, 1);
     ctx.imageSmoothingEnabled = false;
+    if (shedding && casting.shedCanvas) {
+      // ghost skin lifts off backwards, crumples and dissolves
+      const k = Math.min(1, casting.t / 150);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 0.96 * (1 - k * k * 0.85));
+      ctx.translate(-k * 84, -k * 62 + Math.sin(casting.t / 16) * 5);
+      ctx.rotate(-k * 0.38);
+      const sc2 = 1 + k * 0.12;
+      ctx.drawImage(casting.shedCanvas, -W / 2 * sc2, -H * sc2, W * sc2, H * sc2);
+      ctx.restore(); ctx.globalAlpha = 1;
+    }
     ctx.drawImage(sprite, -W / 2, -H, W, H);
     ctx.restore();
-
-    /* ----- leaf-shade canopy: a real leaf held overhead by the tongue ----- */
+    /* ----- leaf-shade canopy: held overhead by the raised front foot ----- */
     if (shading) {
       const swayA = Math.sin(now / 640) * 0.06 + pet.dir * -0.1;
-      const cxp = sx + pet.dir * 30, cyp = sy - H - 6 + Math.sin(now / 520) * 2;
-      // shade pool on the element below
-      ctx.fillStyle = 'rgba(38,50,56,0.13)';
-      ctx.fillRect(sx - 66, sy - 4, 132, 5); ctx.fillRect(sx - 48, sy - 8, 96, 4);
+      const cxp = sx + pet.dir * 42, cyp = Math.max(72, sy - H - 14) + Math.sin(now / 520) * 2;
+      ctx.fillStyle = 'rgba(38,50,56,0.15)';
+      ctx.fillRect(sx - 76, sy - 4, 152, 5); ctx.fillRect(sx - 56, sy - 8, 112, 4);
+      ctx.fillRect(sx - 36, sy - 11, 72, 3);
       ctx.save(); ctx.translate(cxp, cyp); ctx.rotate(swayA);
-      const LW = 196, LH = 58;
+      const LW = 220, LH = 64;
       for (let ry = 0; ry < LH; ry += 3) {
         const v = ry / LH, half = Math.sin(Math.min(1, v * 1.15) * Math.PI) * LW / 2 * (1 - v * 0.25);
         for (let rx = -half; rx < half; rx += 3) {
-          const edge = Math.abs(rx) > half - 7 || ry < 4 || ry > LH - 7;
+          const edge = Math.abs(rx) > half - 10 || ry < 6 || ry > LH - 10;
           const vein = Math.abs(rx) < 3 || (Math.abs(Math.abs(rx) - (LH - ry) * 1.5) < 3 && ry > 8);
-          ctx.fillStyle = edge ? '#2f7a44' : vein ? '#8fd07a'
+          ctx.fillStyle = edge ? '#1f5c33' : vein ? '#8fd07a'
             : ((rx / 3 + ry / 3) | 0) % 2 ? '#58b368' : '#4da65e';
           if (hash2(rx | 0, ry | 0) < 6) ctx.fillStyle = '#3e8e4f';
           ctx.fillRect(rx, ry - LH / 2, 3, 3);
         }
       }
-      ctx.fillStyle = '#2f7a44'; ctx.fillRect(-2, LH / 2 - 2, 5, 16); // stem
+      ctx.fillStyle = '#2f7a44'; ctx.fillRect(-2, LH / 2 - 2, 5, 20); // stem down to the foot
       ctx.restore();
-      // tongue holds the stem
-      const m = mouthPos();
-      const stemX = cxp, stemY = cyp + LH / 2 + 12;
-      const n = 16;
+    }
+    /* ----- tail wrap: banded tail stretches out and coils the corner ----- */
+    if (hanging) {
+      const a = casting.anchor;
+      const reachK = casting.phase === 'reach' ? easeOut(Math.min(1, casting.t / 34)) : 1;
+      const rear = rearPos();
+      const tipX = rear.x + (a.x - rear.x) * reachK;
+      const tipY = rear.y + (a.y - rear.y) * reachK;
+      const sag = Math.sin(reachK * Math.PI) * 44;
+      const n = Math.max(6, Math.round(Math.hypot(tipX - rear.x, tipY - rear.y) / 4));
       for (let i = 0; i <= n; i++) {
         const kk = i / n;
-        const x = m.x - scrollX + (stemX - (m.x - scrollX)) * kk;
-        const y = m.y - scrollY + (stemY - (m.y - scrollY)) * kk + Math.sin(kk * Math.PI) * 7;
-        const w = 7 - kk * 2.4;
-        ctx.fillStyle = TONGUE; ctx.fillRect(x - w / 2, y - w / 2, w, w * 0.8);
-        ctx.fillStyle = TONGUE_D; ctx.fillRect(x - w / 2, y + w * 0.14, w, 2);
+        const x = rear.x + (tipX - rear.x) * kk - scrollX;
+        const y = rear.y + (tipY - rear.y) * kk + Math.sin(kk * Math.PI) * sag * (casting.phase === 'reach' ? 1 : 0.25) - scrollY
+          + Math.sin(now / 90 + kk * 7) * 1.4 * kk;
+        const w = 13 - kk * 6.5;
+        ctx.fillStyle = (i % 7 === 3 || i % 7 === 4) ? P.barDeep : P.body;
+        ctx.fillRect(x - w / 2, y - w / 2, w, w * 0.86);
+        ctx.fillStyle = P.light; ctx.fillRect(x - w / 2, y - w / 2, w, 2.4);
+        ctx.fillStyle = P.deep; ctx.fillRect(x - w / 2, y + w * 0.28, w, 2.2);
+      }
+      if (reachK > 0.85) {
+        // two tight coils gripping the corner itself
+        for (let loop = 0; loop < 2; loop++) {
+          const rr = 21 - loop * 7;
+          for (let s = 0; s < 26; s++) {
+            const ang = (s / 26) * Math.PI * 2 + loop * 0.7;
+            const x = a.x - scrollX + Math.cos(ang) * rr;
+            const y = a.y - scrollY + Math.sin(ang) * rr * 0.72;
+            const w = 8.5 - loop * 2;
+            ctx.fillStyle = (s % 7 === 3) ? P.bar : P.body;
+            ctx.fillRect(x - w / 2, y - w / 2, w, w * 0.86);
+            ctx.fillStyle = P.light; ctx.fillRect(x - w / 2, y - w / 2, w, 2);
+          }
+        }
       }
     }
-    /* ----- tongue: the skill itself ----- */
-    if (casting && ['extend', 'hold', 'retract', 'swing'].includes(casting.phase)) {
+    /* ----- turret search: spotlight cone sweeps, then locks ----- */
+    if (searching) {
+      const e = eyePos();
+      const k = Math.min(1, casting.t / 150);
+      const sweepA = Math.sin(casting.t / 13) * 0.85 * (1 - k * 0.8);
+      const baseA = Math.atan2(casting.ty - e.y, casting.tx - e.x);
+      const ang = baseA + sweepA;
+      const dist = Math.hypot(casting.tx - e.x, casting.ty - e.y);
+      const len = Math.max(320, dist * (0.6 + 0.4 * k));
+      const endX = e.x + Math.cos(ang) * len, endY = e.y + Math.sin(ang) * len;
+      const spread = 0.16 + 0.1 * (1 - k);
+      // dithered warm cone (pixel light, not a glow gradient)
+      for (let i = 2; i <= 34; i++) {
+        const kk = i / 34;
+        const cxp2 = e.x + (endX - e.x) * kk - scrollX;
+        const cyp2 = e.y + (endY - e.y) * kk - scrollY;
+        const half = Math.tan(spread) * len * kk;
+        const pxA = -Math.sin(ang), pyA = Math.cos(ang);
+        for (let j = -half; j <= half; j += 7) {
+          if (((i + ((j / 7) | 0)) % 3 === 0) && kk > 0.55) continue;
+          ctx.fillStyle = `rgba(255,196,64,${(0.5 - kk * 0.28).toFixed(3)})`;
+          ctx.fillRect(cxp2 + pxA * j - 3.5, cyp2 + pyA * j - 3.5, 7, 7);
+        }
+      }
+      // lit pool where the cone lands; tightens as it locks
+      const poolR = 66 - k * 26;
+      ctx.fillStyle = 'rgba(255,196,64,0.55)';
+      ctx.fillRect(endX - scrollX - poolR, endY - scrollY - 5, poolR * 2, 10);
+      ctx.fillRect(endX - scrollX - poolR * 0.7, endY - scrollY - 11, poolR * 1.4, 6);
+      if (k > 0.72) drawStamp({ x: endX - scrollX, y: endY - scrollY - 18, stamp: STAMPS.star, color: '#ffb020', size: 5, rot: Math.sin(now / 120) * 0.3, life: 1 });
+    }
+    /* ----- tongue: only for Tongue Grab ----- */
+    if (casting && ['extend', 'hold', 'retract'].includes(casting.phase)) {
       const m = mouthPos();
       let k = 1;
       if (casting.phase === 'extend') k = easeOut(Math.min(1, casting.t / 5));
-      else if (casting.phase === 'retract') k = 1 - easeOut(Math.min(1, casting.t / 9));
-      const sag = casting.phase === 'swing' ? -2 : -14;
+      else if (casting.phase === 'retract') k = 1 - easeOut(Math.min(1, casting.t / 10));
+      const sag = -14;
       const tipX = m.x + (casting.tx - m.x) * k;
       const tipY = m.y + (casting.ty - m.y) * k + Math.sin(k * Math.PI) * sag * k;
-      // tapered pixel tongue with a sticky bulb tip
       const n = Math.max(4, Math.round(Math.hypot(tipX - m.x, tipY - m.y) / 3));
       for (let i = 0; i <= n; i++) {
         const kk = i / n;
         const x = m.x + (tipX - m.x) * kk - scrollX;
         const y = m.y + (tipY - m.y) * kk + Math.sin(kk * Math.PI) * sag * k - scrollY
           + Math.sin(now / 60 + kk * 9) * 1.6 * kk;
-        const w = 8 - kk * 3.6;
+        const w = 11 - kk * 5;
         ctx.fillStyle = TONGUE;
         ctx.fillRect(x - w / 2, y - w / 2, w, w * 0.8);
         ctx.fillStyle = TONGUE_D;
@@ -1072,18 +1254,17 @@
         ctx.fillStyle = 'rgba(255,214,224,0.8)';
         ctx.fillRect(x - w / 2, y - w / 2, w, 2);
       }
-      drawStamp({ x: tipX - scrollX, y: tipY - scrollY, stamp: STAMPS.drop, color: TONGUE, size: 5, rot: 0, life: 1 });
+      drawStamp({ x: tipX - scrollX, y: tipY - scrollY, stamp: STAMPS.drop, color: TONGUE, size: 5.5, rot: 0, life: 1 });
       drawStamp({ x: tipX - scrollX - 4, y: tipY - scrollY - 6, stamp: STAMPS.speck, color: '#ffd6e0', size: 4, rot: 0, life: 1 });
-      // grabbed prize rides the tongue back to the mouth
       if (casting.grabbed && casting.phase === 'retract') {
-        drawStamp({ x: tipX - scrollX, y: tipY - scrollY + 12, stamp: STAMPS[casting.grabbed.kind],
-          color: casting.grabbed.kind === 'leaf' ? '#58b368' : '#ffb020', size: casting.grabbed.big ? 11 : 6,
+        drawStamp({ x: tipX - scrollX, y: tipY - scrollY + 13, stamp: STAMPS[casting.grabbed.kind],
+          color: casting.grabbed.kind === 'leaf' ? '#58b368' : '#ffb020', size: 7,
           rot: Math.sin(now / 90) * 0.4, life: 1 });
       }
     }
 
     if (now < bubbleUntil) {
-      bubble.style.left = Math.max(8, Math.min(innerWidth - 150, sx - 40)) + 'px';
+      bubble.style.left = Math.max(8, Math.min(innerWidth - 300, sx - 90)) + 'px';
       bubble.style.top = Math.max(8, sy - H - 40) + 'px';
     } else bubble.style.opacity = 0;
   }

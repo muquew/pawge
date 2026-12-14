@@ -20,14 +20,14 @@
   <section class="hero">
     <p class="eyebrow">CODE-DRAWN · NO IMAGE ASSETS · ONE VISUAL LANGUAGE</p>
     <h1 data-platform>A pixel chameleon<br />lives on this page.</h1>
-    <p class="lede" data-platform>Every pixel of the chameleon is drawn in code. It rocks over headings, grips card edges, climbs walls — and shifts its skin to match whatever element it stands on. Its turret eyes move independently; one is watching your cursor. Click the pet, drag it somewhere, or cast a skill:</p>
+    <p class="lede" data-platform>Every pixel of the chameleon is drawn in code. It rocks over headings, grips card edges, climbs walls — and shifts its skin to match whatever element it stands on. Its turret eyes move independently; one is watching your cursor. Six skills, six verbs — only one uses the tongue. Click the pet, drag it somewhere, or cast:</p>
     <div class="cast-row">
-      <button class="btn coral" data-platform data-cast="lash">Tongue Lash</button>
-      <button class="btn navy" data-platform data-cast="grab">Tongue Grab</button>
-      <button class="btn sky" data-platform data-cast="flash">Color Flash</button>
-      <button class="btn sun" data-platform data-cast="swing">Tongue Swing</button>
-      <button class="btn leaf" data-platform data-cast="shade">Leaf Shade</button>
-      <button class="btn ink" data-platform data-cast="ripple">Color Ripple</button>
+      <button class="btn coral" data-platform data-cast="grab">舌弹抓取<span>Tongue Grab</span></button>
+      <button class="btn navy" data-platform data-cast="camo">变色伪装秀<span>Camouflage Show</span></button>
+      <button class="btn sky" data-platform data-cast="tailwrap">尾巴卷握<span>Tail Wrap</span></button>
+      <button class="btn sun" data-platform data-cast="search">眼塔搜索<span>Turret Search</span></button>
+      <button class="btn leaf" data-platform data-cast="shade">叶伞遮阳<span>Leaf Shade</span></button>
+      <button class="btn ink" data-platform data-cast="shed">蜕皮闪鳞<span>Skin Shed</span></button>
     </div>
   </section>
 
@@ -52,8 +52,8 @@
       <p>Tall cards get climbed, zygodactyl feet gripping the edge, spiral tail balancing. Gaps get leapt, tail uncurling in the air.</p>
     </article>
     <article class="card" data-platform>
-      <h2>Skills are matter</h2>
-      <p>No glowing dots. A sticky tongue that lashes, grabs and swings the body across the page, a leaf held overhead for shade, tint stains, and color that ripples across skin and element alike — the same pixel language as the pet itself.</p>
+      <h2>技能各有动词 · Skills are verbs</h2>
+      <p>舌弹抓取 Tongue Grab · 变色伪装秀 Camouflage Show · 尾巴卷握 Tail Wrap · 眼塔搜索 Turret Search · 叶伞遮阳 Leaf Shade · 蜕皮闪鳞 Skin Shed。No glowing dots — each skill lands on the page with a visible consequence.</p>
     </article>
   </section>
 
@@ -62,8 +62,8 @@
 const cham = definePixelPet({
   species: 'chameleon', // spiral tail, casque, turret eyes
   skin: 'match-element', // samples what it stands on
-  skills: ['tongue-lash', 'tongue-grab', 'color-flash',
-           'tongue-swing', 'leaf-shade', 'color-ripple'],
+  skills: ['tongue-grab', 'camo-show', 'tail-wrap',
+           'turret-search', 'leaf-shade', 'skin-shed'],
 });
 cham.liveOn(document); // perception + brain + skills</code></pre>
   </section>
@@ -71,7 +71,7 @@ cham.liveOn(document); // perception + brain + skills</code></pre>
   <section class="cards">
     <article class="card" data-platform>
       <h2>One silhouette</h2>
-      <p>Arched back, casque crest, spiral tail, two turret eyes looking two ways. The shape has to read before any detail does.</p>
+      <p>Arched back, sagging belly, tapered hip, casque peak, snout wedge, spiral tail, two turret eyes looking two ways. The shape has to read before any detail does.</p>
     </article>
     <article class="card" data-platform>
       <h2>Prototype only</h2>

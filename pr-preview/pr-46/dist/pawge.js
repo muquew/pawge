@@ -464,6 +464,194 @@ function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
+
+/**
+ * 施法姿态变体（数据驱动，作者在 SkillDef.castPose 里选 variant 并调 amplitude/wind）。
+ * 三段时序不变：cast_enter 蓄力 0.5s → cast 释放 0.55s（投射在释放帧射出）→ cast_exit 收势 0.5s；
+ * 变体只在基础 cast 姿态上叠加各自的身体语言，不 warp 已绘制部件，scale 保持适度。
+ * variant: spin 纸屑旋风 / reach 踮脚点亮 / sweep 丝带横扫 / fling 后仰甩出 /
+ *          magnet 磁吸前倾 / hop 跳跃翻涌 / tap 轻敲 / orbit 环绕 / breeze 迎风。
+ */
+function applyCastVariant(phase, p, ctx, out) {
+  const cp = ctx.castPose;
+  if (!cp || !cp.variant) return;
+  const A = clamp(cp.amplitude ?? 1, 0, 1.5);
+  if (A <= 0) return;
+  const W = clamp(cp.wind ?? 1, -2, 2);
+  const ribbonSide = ctx.ribbonSide ?? 1;
+  const fwd = ribbonSide > 0 ? -1 : 1;
+  const worldFwd = ctx.facing < 0 ? -1 : 1;
+  const ns = ribbonSide >= 0 ? 1 : -1; // 近侧臂向前转的符号
+  const near = ribbonSide >= 0 ? out.armL : out.armR;
+  const far = ribbonSide >= 0 ? out.armR : out.armL;
+  const e = phase === 'enter' ? 1 - Math.pow(1 - p, 2) : phase === 'exit' ? Math.pow(1 - p, 2) : 1;
+  const t = clamp(e * A, 0, 1);
+  const PI = Math.PI;
+  const sin = Math.sin;
+
+  switch (cp.variant) {
+    case 'spin': // 纸屑旋风：转身旋起、双臂风车、丝带盘旋
+      if (phase === 'cast') {
+        const sw = sin(p * PI * 2);
+        out.turn = clamp(out.turn + sin(p * PI) * 0.52 * A, 0, 1);
+        out.root.rot += fwd * sw * 16 * A;
+        out.root.y -= sin(p * PI) * 12 * A;
+        out.body.rot += fwd * sw * 10 * A;
+        out.armL.rot += sw * 85 * A;
+        out.armR.rot -= sw * 85 * A;
+        out.legL.rot += sw * 18 * A;
+        out.legR.rot -= sw * 18 * A;
+        out.windX = ribbonSide * (700 + 500 * sin(p * PI)) * W;
+        out.windY = -650 * W * sin(p * PI);
+      } else {
+        out.root.y += 4 * e * A;
+        out.armL.rot += 55 * e * A;
+        out.armR.rot -= 55 * e * A;
+        out.turn = clamp(out.turn + 0.18 * e * A, 0, 1);
+        out.windX += ribbonSide * 260 * e * W;
+        out.windY -= 260 * e * W;
+      }
+      break;
+    case 'reach': // 墨迹点亮：踮脚伸手向上、回形针发光
+      out.root.y -= 13 * e * A + (phase === 'cast' ? sin(p * PI * 2) * 2 * A : 0);
+      out.root.scaleY += 0.045 * e * A;
+      out.root.scaleX -= 0.02 * e * A;
+      out.armL.rot = lerp(out.armL.rot, 168, t);
+      out.armR.rot = lerp(out.armR.rot, -168, t);
+      out.armL.y -= 6 * e * A;
+      out.armR.y -= 6 * e * A;
+      out.legL.rot *= 1 - 0.7 * e;
+      out.legR.rot *= 1 - 0.7 * e;
+      out.legL.y += 5 * e * A;
+      out.legR.y += 5 * e * A;
+      out.face.y -= 4 * e * A;
+      out.clipGlow = e * A;
+      out.clip.y -= 3 * e * A;
+      out.shadow.scaleX -= 0.08 * e;
+      out.windY -= 120 * e * W;
+      out.gazeOverrideY = -42;
+      break;
+    case 'sweep': // 丝带拂尘：横臂大扫、丝带水平横摆
+      if (phase === 'cast') {
+        const arc = sin((p * 2 - 0.5) * PI);
+        out.root.x += worldFwd * sin(p * PI) * 14 * A;
+        out.root.rot += fwd * arc * 11 * A;
+        out.body.rot += fwd * arc * 7 * A;
+        near.rot = lerp(near.rot, ns * (95 + 55 * arc), clamp(A, 0, 1));
+        far.rot = lerp(far.rot, ns * 42, clamp(A, 0, 1));
+        out.turn = clamp(lerp(out.turn, 0.58 + 0.18 * sin(p * PI), clamp(A, 0, 1)), 0, 1);
+        out.windX = Math.cos(p * PI * 2) * 880 * W;
+        out.windY = -40 * W;
+      } else {
+        near.rot = lerp(near.rot, ns * 100, t);
+        out.root.rot += fwd * 6 * e * A;
+        out.windX = lerp(out.windX, ribbonSide * 520 * W, e);
+        out.windY = lerp(out.windY, -30 * W, e);
+      }
+      break;
+    case 'fling': // 折纸飞镖：蓄力后仰、释放猛地向前甩出
+      if (phase === 'enter') {
+        out.root.x -= worldFwd * 9 * e * A;
+        out.root.rot -= fwd * 11 * e * A;
+        out.body.rot -= fwd * 6 * e * A;
+        near.rot = lerp(near.rot, -ns * 135, t);
+        far.rot += ns * 30 * e * A;
+        out.windX -= ribbonSide * 180 * e * W;
+      } else if (phase === 'cast') {
+        const fling = 1 - Math.pow(1 - clamp(p / 0.38, 0, 1), 3);
+        out.root.x += worldFwd * lerp(-9, 17, fling) * A;
+        out.root.rot += fwd * lerp(-11, 15, fling) * A;
+        out.body.rot += fwd * 10 * fling * A;
+        near.rot = lerp(near.rot, lerp(-ns * 135, ns * 150, fling), clamp(A, 0, 1));
+        out.windX = ribbonSide * lerp(-200, 920, fling) * W;
+        out.windY = lerp(-160, -420, fling) * W;
+      } else {
+        out.root.x += worldFwd * 10 * e * A;
+        near.rot = lerp(near.rot, ns * 120, e * 0.6);
+      }
+      break;
+    case 'magnet': // 回形针磁吸：身体被吸向前、回形针颤动
+      out.root.x += worldFwd * 15 * e * A + (phase === 'cast' ? sin(ctx.time * 40) * 0.8 * A : 0);
+      out.root.rot += fwd * 10 * e * A;
+      out.body.rot += fwd * 6 * e * A;
+      near.rot = lerp(near.rot, ns * 118, t);
+      far.rot = lerp(far.rot, ns * 96, t);
+      out.legL.rot -= fwd * 12 * e * A;
+      out.legR.rot -= fwd * 8 * e * A;
+      out.clip.x += worldFwd * 3.5 * e * A;
+      out.clip.rot += sin(ctx.time * 52) * 4.5 * e * A;
+      out.clipGlow = 0.55 * e * A;
+      out.windX += ribbonSide * 300 * e * W;
+      break;
+    case 'hop': // 书页翻涌：小跳起、左右翻页式摇摆
+      if (phase === 'cast') {
+        const hop = sin(p * PI);
+        out.root.y -= 27 * hop * A;
+        out.shadow.scaleX -= 0.22 * hop;
+        out.shadow.opacity = Math.max(0.05, out.shadow.opacity - 0.07 * hop);
+        out.body.rot += sin(p * PI * 2) * 9 * A;
+        out.root.rot += sin(p * PI * 2 + 0.6) * 5 * A;
+        out.armL.rot += sin(p * PI * 2) * 48 * A;
+        out.armR.rot -= sin(p * PI * 2) * 48 * A;
+        out.legL.y -= 10 * hop * A;
+        out.legR.y -= 12 * hop * A;
+        out.windY = -520 * hop * W;
+        out.windX += ribbonSide * 220 * sin(p * PI * 2) * W;
+      } else if (phase === 'enter') {
+        out.root.y += 6 * e * A;
+        out.root.scaleY -= 0.05 * e * A;
+        out.armL.rot -= 34 * e * A;
+        out.armR.rot += 34 * e * A;
+      } else {
+        out.root.y += 3 * e * A;
+        out.root.scaleY -= 0.04 * e * A;
+      }
+      break;
+    case 'tap': // 通用·轻敲：近臂两下轻敲、身体小点头
+      if (phase === 'cast') {
+        const tap = sin(p * PI * 4);
+        out.body.rot += tap * 4 * A;
+        out.face.y += tap * 1.5 * A;
+        near.rot += ns * (35 + 30 * tap) * A;
+        out.root.y += Math.abs(sin(p * PI * 2)) * 2.5 * A;
+      } else {
+        near.rot += ns * 40 * e * A;
+      }
+      break;
+    case 'orbit': // 通用·环绕光点：双臂画圈、回形针微光
+      if (phase === 'cast') {
+        const o = p * PI * 2;
+        out.armL.rot += sin(o) * 65 * A;
+        out.armR.rot += sin(o + PI) * 65 * A;
+        out.root.x += Math.cos(o) * 5 * A;
+        out.root.y -= (0.5 + 0.5 * sin(o)) * 6 * A;
+        out.body.rot += Math.cos(o) * 6 * A;
+        out.clipGlow = 0.6 * A * (0.6 + 0.4 * sin(o));
+        out.windX = ribbonSide * 450 * W * sin(o);
+        out.windY = -350 * W;
+      } else {
+        out.armL.rot += 45 * e * A;
+        out.armR.rot -= 45 * e * A;
+        out.clipGlow = 0.5 * e * A;
+      }
+      break;
+    case 'breeze': // 通用·微风拂过：迎风前倾、双臂后拖、丝带扬起
+      out.root.rot += fwd * 7 * e * A;
+      out.root.x += worldFwd * 6 * e * A;
+      out.armL.rot -= 38 * e * A;
+      out.armR.rot += 38 * e * A;
+      out.windX = lerp(out.windX, ribbonSide * 780 * W, e);
+      out.windY = lerp(out.windY, -160 * W, e);
+      if (phase === 'cast') {
+        out.body.rot += sin(p * PI * 2) * 4 * A;
+        out.root.y -= sin(p * PI) * 4 * A;
+      }
+      break;
+    default:
+      break;
+  }
+}
+
 const BUILTIN_POSES = {
   // 0: 站 / 走 / 跑（1D 速度连续混合；走路为真侧面 turn≈0.92~1.0）
   stand(ctx, out) {
@@ -1787,6 +1975,7 @@ const BUILTIN_POSES = {
     out.gazeOverrideX = worldFwd * 84;
     out.gazeOverrideY = -6;
     out.gazeReason = 'pose';
+    applyCastVariant('enter', p, ctx, out);
     if (p >= 1) out.nextPose = 'cast';
   },
 
@@ -1834,6 +2023,7 @@ const BUILTIN_POSES = {
     out.gazeOverrideX = worldFwd * 90;
     out.gazeOverrideY = 2;
     out.gazeReason = 'pose';
+    applyCastVariant('cast', p, ctx, out);
     if (p >= 1) out.nextPose = 'cast_exit';
   },
 
@@ -1861,6 +2051,7 @@ const BUILTIN_POSES = {
     out.legR.rot = fwd * lerp(8, 0, ease);
     out.windX = ribbonSide * lerp(620, 60, ease);
     out.windY = lerp(-140, -20, ease);
+    applyCastVariant('exit', p, ctx, out);
     if (p >= 1) out.nextPose = 'stand';
   },
 
@@ -1922,6 +2113,7 @@ function createEmptyPose() {
     face: { x: 0, y: 0, rot: 0 },
     clip: { x: 0, y: 0, rot: 0 },
     turn: 0,
+    clipGlow: 0,
     armLInFront: null,
     armRInFront: null,
     showFarArm: false,
@@ -1986,7 +2178,8 @@ class PetPuppetEngine {
       ambientWindX: 0,        // 外部环境风力（-600 ~ +600）
       debugOverlay: false,    // 骨骼/枢轴/边界调试模式
       backdropMode: 'light',  // 'light' | 'dark'（深色网页自动开启柔和微光轮廓）
-      gazeMode: 'auto',       // 'auto'（动作优先：走路看前/阅读扫行，空闲再跟鼠标）| 'manual'（强制使用外部视线）
+      gazeMode: 'auto',
+      castPose: null,       // SkillDef.castPose 变体（{variant, amplitude, wind}），施法三段叠加       // 'auto'（动作优先：走路看前/阅读扫行，空闲再跟鼠标）| 'manual'（强制使用外部视线）
     };
 
     // 播放控制
@@ -2191,6 +2384,18 @@ class PetPuppetEngine {
     return this;
   }
 
+  /** 设置施法姿态变体（SkillDef.castPose）；传 null 清除，回到基础 cast 姿态 */
+  setCastPose(castPose) {
+    this.inputs.castPose = castPose && castPose.variant
+      ? {
+        variant: String(castPose.variant),
+        amplitude: clamp(Number(castPose.amplitude ?? 1) || 0, 0, 1.5),
+        wind: clamp(Number(castPose.wind ?? 1) || 0, -2, 2),
+      }
+      : null;
+    return this;
+  }
+
   /** 语义化快捷接口：平滑躺下进入睡眠 */
   sleep() {
     return this.setPose('sleep');
@@ -2216,6 +2421,7 @@ class PetPuppetEngine {
       lookY: this.inputs.lookY,
       gazeMode: this.inputs.gazeMode,
       backdropMode: this.inputs.backdropMode,
+      castPose: this.inputs.castPose ? this.inputs.castPose.variant : null,
       paused: this.paused,
       timeScale: this.timeScale,
     };
@@ -2510,6 +2716,7 @@ class PetPuppetEngine {
         landingImpact: this.inputs.landingImpact,
         externalVx: this.inputs.externalVx,
         externalVy: this.inputs.externalVy,
+        castPose: this.inputs.castPose,
       },
       targetPose
     );
@@ -2563,7 +2770,7 @@ class PetPuppetEngine {
     this.clipRotSpring.target = isDragging
       ? clamp(-finalPose.root.rot * 0.72, -22, 22)
       : clamp(finalPose.body.rot * 0.35 - rootVy * 0.05, -18, 18);
-    finalPose.clip.rot = this.clipRotSpring.step(dt);
+    finalPose.clip.rot = this.clipRotSpring.step(dt) + (this.currentPose.clip.rot || 0);
 
     // Layer 2: 表情层（带 130ms 平滑插值 + 嘴型切换 Q 弹微缩放，告别生硬跳帧）
     const targetExpr = { ...this.getExpressionConfig() };
@@ -2725,6 +2932,7 @@ class PetPuppetEngine {
     lerpObj(curr.face, target.face);
     lerpObj(curr.clip, target.clip);
     curr.turn = lerp(curr.turn, target.turn, t);
+    curr.clipGlow = lerp(curr.clipGlow || 0, target.clipGlow || 0, t);
   }
 
   _clonePose(p) {
@@ -2739,6 +2947,7 @@ class PetPuppetEngine {
       face: { ...p.face },
       clip: { ...p.clip },
       turn: p.turn,
+      clipGlow: p.clipGlow || 0,
       armLInFront: p.armLInFront,
       armRInFront: p.armRInFront,
       showFarArm: p.showFarArm,
@@ -3396,11 +3605,18 @@ class SvgPuppetRenderer {
     }
 
     const clipPivot = rig.clipPivot;
-    const clipX = clipPivot.x * (1 - turn * 0.78) - ribbonSide * turn * 1.5;
-    const clipY = clipPivot.y * pose.body.scaleY;
+    const clipX = clipPivot.x * (1 - turn * 0.78) - ribbonSide * turn * 1.5 + (pose.clip.x || 0);
+    const clipY = clipPivot.y * pose.body.scaleY + (pose.clip.y || 0);
     const clipTf = `translate(${clipX.toFixed(2)}, ${clipY.toFixed(2)}) rotate(${pose.clip.rot.toFixed(2)})`;
     this.nodes.clipBack.setAttribute('transform', clipTf);
     this.nodes.clipFront.setAttribute('transform', clipTf);
+    // 施法变体回形针发光（墨迹点亮/磁吸/环绕光点）：柔和金色 drop-shadow，随 clipGlow 渐入渐出
+    const clipGlow = clamp(pose.clipGlow ?? 0, 0, 1.5);
+    const clipFilter = clipGlow > 0.02
+      ? `drop-shadow(0 0 ${(3 + 5 * clipGlow).toFixed(1)}px rgba(224, 192, 120, ${(0.55 + 0.3 * Math.min(1, clipGlow)).toFixed(2)}))`
+      : '';
+    if (this.nodes.clipBack.style.filter !== clipFilter) this.nodes.clipBack.style.filter = clipFilter;
+    if (this.nodes.clipFront.style.filter !== clipFilter) this.nodes.clipFront.style.filter = clipFilter;
 
     // 5. 顺滑 S 弯双色矢量裁剪丝带渲染
     for (const [chainId, points] of Object.entries(chains)) {
@@ -5077,7 +5293,8 @@ function resolveReaction(element, guess, ctx = {}) {
  * 本体层只写 transform/filter：snapshot inline 原值、与原值复合、播完逐字恢复；
  * 外部改写时以外部最新值为准，只撤回我们写入的后缀。overlay 层为自有透明画布，
  * pointer-events:none、打印隐藏、粒子上限 300、rAF 驱动、页面隐藏暂停。
- * 呈现克制：少量柔粒子、低饱和色、小幅本体动作、平滑渐变（闪烁 ≤3 次/秒）。
+ * 呈现醒目但不刺眼：粒子约双倍并带拖尾、命中扩散环、本体抖动 ±6px/放大 +6% 上限、
+ * 低饱和色、平滑渐变（闪烁 ≤3 次/秒）。
  */
 
 const FX_MAX_PARTICLES = 300;
@@ -5251,32 +5468,36 @@ function fxStepBody(el, state, now) {
     const pw = Math.min(1.2, fx.power || 0.5);
     const t = (now - fx.start) / 1000;
     if (fx.kind === 'shake') {
-      tx += Math.sin(t * Math.PI * 2 * 7) * 2.6 * pw * env;
-      rot += Math.sin(t * Math.PI * 2 * 7 + 0.6) * 0.5 * pw * env;
+      tx += Math.sin(t * Math.PI * 2 * 7) * 8 * pw * env;
+      ty += Math.cos(t * Math.PI * 2 * 7) * 2.4 * pw * env;
+      rot += Math.sin(t * Math.PI * 2 * 7 + 0.6) * 1.1 * pw * env;
     } else if (fx.kind === 'grow') {
-      scale *= 1 + 0.032 * pw * env;
+      scale *= 1 + 0.06 * Math.min(1, pw * 1.7) * env;
     } else if (fx.kind === 'attract' && fx.fromPt) {
       const r = el.getBoundingClientRect();
       const dx = fx.fromPt.x - (r.left + r.width / 2);
       const dy = fx.fromPt.y - (r.top + r.height / 2);
       const d = Math.hypot(dx, dy) || 1;
-      const pull = Math.min(11, d * 0.08) * pw * env;
+      const pull = Math.min(16, d * 0.11) * pw * env;
       tx += (dx / d) * pull;
       ty += (dy / d) * pull * 0.6;
     } else if (fx.kind === 'glow') {
-      bright *= 1 + 0.16 * pw * env;
-      sat *= 1 + 0.1 * pw * env;
+      bright *= 1 + 0.24 * pw * env;
+      sat *= 1 + 0.16 * pw * env;
     } else if (fx.kind === 'freeze') {
-      sat *= 1 - 0.42 * pw * env;
-      bright *= 1 + 0.07 * pw * env;
-      hue += -14 * pw * env;
+      sat *= 1 - 0.55 * pw * env;
+      bright *= 1 + 0.1 * pw * env;
+      hue += -18 * pw * env;
     } else if (fx.kind === 'pixelate') {
-      contrast *= 1 + 0.22 * pw * env;
-      sat *= 1 - 0.3 * pw * env;
-      bright *= 1 + 0.04 * pw * env;
+      contrast *= 1 + 0.3 * pw * env;
+      sat *= 1 - 0.4 * pw * env;
+      bright *= 1 + 0.06 * pw * env;
     }
   }
   if (!alive && !state.fading) { fxRestoreBody(el, state); return; }
+  tx = Math.max(-6.5, Math.min(6.5, tx)); // 本体抖动上限 ±6px 量级
+  ty = Math.max(-4, Math.min(4, ty));
+  scale = Math.min(1.06, scale); // 放大上限 +6%
   const parts = [];
   if (Math.abs(tx) > 0.01 || Math.abs(ty) > 0.01) parts.push(`translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px)`);
   if (Math.abs(rot) > 0.01) parts.push(`rotate(${rot.toFixed(2)}deg)`);
@@ -5365,20 +5586,31 @@ function fxDrawOverlay(c, anim, now) {
     const n = anim.particleCount;
     for (let i = 0; i < n; i += 1) {
       const a = fxSeeded(seed, i) * Math.PI * 2;
-      const dist = (14 + fxSeeded(seed, i + 40) * 30) * pw * fxEase(p);
+      const dist = (20 + fxSeeded(seed, i + 40) * 46) * pw * fxEase(p);
       const x = cx + Math.cos(a) * dist * 1.4;
-      const y = cy + Math.sin(a) * dist * 0.7 - p * 16;
-      fxDrawShape(c, anim.shape || 'dot', x, y, 2.4 + fxSeeded(seed, i + 80) * 2.2, a + p * 2, env * 0.75, color);
-    }
-  } else if (anim.kind === 'ripple') {
-    for (let i = 0; i < 2; i += 1) {
-      const rp = fxClamp01(p * 1.25 - i * 0.22);
-      if (rp <= 0) continue;
-      const rw = (Math.min(r.width, 340) / 2 + 8) * (0.35 + 0.75 * fxEase(rp)) * (0.7 + pw * 0.45);
+      const y = cy + Math.sin(a) * dist * 0.7 - p * 22;
+      // 拖尾：沿飞出方向回拖一条渐隐线
       c.save();
-      c.globalAlpha = (1 - rp) * 0.5 * fadeK;
+      c.globalAlpha = env * 0.4;
       c.strokeStyle = color;
       c.lineWidth = 1.6;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(x - Math.cos(a) * 13 * fxEase(p), y - Math.sin(a) * 7 * fxEase(p) + 5);
+      c.lineTo(x, y);
+      c.stroke();
+      c.restore();
+      fxDrawShape(c, anim.shape || 'dot', x, y, 3.4 + fxSeeded(seed, i + 80) * 3.2, a + p * 2, env * 0.9, color);
+    }
+  } else if (anim.kind === 'ripple') {
+    for (let i = 0; i < 3; i += 1) {
+      const rp = fxClamp01(p * 1.3 - i * 0.18);
+      if (rp <= 0) continue;
+      const rw = (Math.min(r.width, 340) / 2 + 8) * (0.35 + 0.85 * fxEase(rp)) * (0.7 + pw * 0.45);
+      c.save();
+      c.globalAlpha = (1 - rp) * 0.65 * fadeK;
+      c.strokeStyle = color;
+      c.lineWidth = 2.2;
       c.beginPath();
       c.ellipse(cx, r.bottom - 2, rw, Math.max(5, rw * 0.22), 0, 0, Math.PI * 2);
       c.stroke();
@@ -5388,32 +5620,33 @@ function fxDrawOverlay(c, anim, now) {
     const bx = cx;
     const by = r.top + Math.min(14, r.height * 0.3);
     const open = fxEase(fxClamp01(p * 1.6)) * (1 - fxClamp01((p - 0.75) / 0.25));
-    for (let i = 0; i < 5; i += 1) {
-      const a = -Math.PI / 2 + (i - 2) * 0.62 * open;
-      const px = bx + Math.cos(a) * 11 * open * (0.6 + pw * 0.5);
-      const py = by + Math.sin(a) * 11 * open * (0.6 + pw * 0.5);
-      fxDrawShape(c, 'petal', px, py, 5.5 * open + 0.1, a + Math.PI / 2, env * 0.8, i % 2 ? '#E8B4A6' : color);
+    const petals = Math.max(5, Math.min(10, anim.particleCount));
+    for (let i = 0; i < petals; i += 1) {
+      const a = -Math.PI / 2 + (i - (petals - 1) / 2) * (3.1 / petals) * open;
+      const px = bx + Math.cos(a) * 15 * open * (0.6 + pw * 0.5);
+      const py = by + Math.sin(a) * 15 * open * (0.6 + pw * 0.5);
+      fxDrawShape(c, 'petal', px, py, 7 * open + 0.1, a + Math.PI / 2, env * 0.9, i % 2 ? '#E8B4A6' : color);
     }
-    fxDrawShape(c, 'dot', bx, by, 3.2 * open + 0.1, 0, env * 0.9, '#E0C078');
+    fxDrawShape(c, 'dot', bx, by, 4.2 * open + 0.1, 0, env * 0.95, '#E0C078');
   } else if (anim.kind === 'burn') {
     const n = anim.particleCount;
     const span = Math.min(r.width * 0.8, 260);
     for (let i = 0; i < n; i += 1) {
       const fx0 = cx - span / 2 + (n === 1 ? span / 2 : (i / (n - 1)) * span) + (fxSeeded(seed, i) - 0.5) * 12;
       const rise = ((t * 0.55 + fxSeeded(seed, i + 30)) % 1);
-      const y = r.bottom - 4 - rise * (26 + pw * 22);
+      const y = r.bottom - 4 - rise * (36 + pw * 30);
       const flick = 0.75 + 0.25 * Math.sin(t * Math.PI * 2 * 1.8 + i * 1.7); // ≤2Hz 平滑
-      fxDrawShape(c, 'petal', fx0 + Math.sin(t * 3 + i) * 2, y, (3.4 - rise * 1.6) * flick, 0, env * (1 - rise) * 0.65, i % 3 ? color : '#E8B4A6');
+      fxDrawShape(c, 'petal', fx0 + Math.sin(t * 3 + i) * 2, y, (4.8 - rise * 2.2) * flick, 0, env * (1 - rise) * 0.8, i % 3 ? color : '#E8B4A6');
     }
   } else if (anim.kind === 'shock') {
     const pulse = 0.55 + 0.45 * Math.sin(t * Math.PI * 2 * 2.2); // ≤3Hz
-    for (let s = 0; s < 2; s += 1) {
+    for (let s = 0; s < 3; s += 1) {
       const y0 = r.top + 6 + s * Math.min(20, r.height * 0.4);
       const span = Math.min(r.width * 0.85, 300);
       c.save();
       c.globalAlpha = env * pulse * 0.75;
       c.strokeStyle = color;
-      c.lineWidth = 1.5;
+      c.lineWidth = 2.1;
       c.lineJoin = 'round';
       c.beginPath();
       const segs = 6;
@@ -5441,7 +5674,7 @@ function fxDrawOverlay(c, anim, now) {
       const x = r.left + fxSeeded(seed, i) * r.width;
       const y = r.top + fxSeeded(seed, i + 50) * Math.min(r.height, 90);
       const tw = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 1.4 + i * 2.1); // ≤3Hz
-      fxDrawShape(c, 'spark', x, y - p * 8, 3 + tw * 3.4 * pw, i, env * (0.35 + tw * 0.55), color);
+      fxDrawShape(c, 'spark', x, y - p * 12, 4.2 + tw * 4.6 * pw, i, env * (0.45 + tw * 0.55), color);
     }
   }
   return true;
@@ -5470,10 +5703,41 @@ function fxStep(now) {
   }
 }
 
-const FX_OVERLAY_COUNT = { burst: 12, burn: 8, sparkle: 7, bloom: 6, shock: 4, ripple: 2, 'shadow-stretch': 1 };
+const FX_OVERLAY_COUNT = { burst: 24, burn: 16, sparkle: 14, bloom: 10, shock: 6, ripple: 3, 'shadow-stretch': 1 };
+
+/** 命中扩散环：自目标中心向外扩的双圈椭圆环（overlay 层，随交互淡出） */
+function fxDrawHitRing(c, anim, now) {
+  const el = anim.el;
+  if (!el.isConnected) return false;
+  const r = el.getBoundingClientRect();
+  const p = (now - anim.start) / anim.durationMs;
+  if (p < 0) return true;
+  if (p >= 1) return false;
+  if (!anim.fading && fxIsInteracting(el)) anim.fading = now;
+  const fadeK = anim.fading ? fxClamp01(1 - (now - anim.fading) / 160) : 1;
+  if (fadeK <= 0) return false;
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  const base = Math.max(26, Math.min(190, Math.max(r.width, r.height) * 0.55));
+  for (let i = 0; i < 2; i += 1) {
+    const rp = fxClamp01(p * 1.35 - i * 0.22);
+    if (rp <= 0) continue;
+    const rad = base * (0.25 + 1.05 * fxEase(rp));
+    c.save();
+    c.globalAlpha = (1 - rp) * (i === 0 ? 0.75 : 0.45) * fadeK;
+    c.strokeStyle = anim.color;
+    c.lineWidth = i === 0 ? 2.6 : 1.8;
+    c.beginPath();
+    c.ellipse(cx, cy, rad, Math.max(8, rad * 0.62), 0, 0, Math.PI * 2);
+    c.stroke();
+    c.restore();
+  }
+  return true;
+}
 
 /**
- * 应用一组 EffectDef。opts: { skillEffects: 'real'|'visual'|'off', bodyExempt, color, shape, fromPt }
+ * 应用一组 EffectDef。opts: { skillEffects: 'real'|'visual'|'off', bodyExempt, color, shape, fromPt, ring }
+ * ring=true 时额外播一圈命中扩散环（调用方每命中只传一次，避免双环）。
  * bodyExempt 为元素/平台（{el}）集合，命中者只播 overlay。cancel() 立即淡出并恢复本体。
  */
 function applyEffects(el, effects, opts = {}) {
@@ -5521,6 +5785,18 @@ function applyEffects(el, effects, opts = {}) {
     }
   }
 
+  if (opts.ring && fxParticleCount() < FX_MAX_PARTICLES) {
+    fxEnsureCanvas();
+    const ringAnim = {
+      kind: 'hit-ring', el, start: now, durationMs: 620, power: 0.8,
+      color: opts.color || '#C49A8A', shape: 'ring', seed: 0,
+      particleCount: 1, fading: 0,
+      draw(c, tNow) { return fxDrawHitRing(c, ringAnim, tNow); },
+    };
+    fxAnims.add(ringAnim);
+    handles.push(ringAnim);
+  }
+
   let bodyState = null;
   if (bodyFx.length) {
     bodyState = fxBodyStates.get(el);
@@ -5566,7 +5842,7 @@ function project(fromPt, toEl, particle = {}, callbacks = {}) {
   const r0 = toEl.getBoundingClientRect();
   const dist = Math.hypot(r0.left + r0.width / 2 - fromPt.x, r0.top + r0.height / 2 - fromPt.y);
   const durationMs = Math.max(400, Math.min(700, 380 + dist * 0.45));
-  const count = Math.max(1, Math.min(particle.count || 7, 14, FX_MAX_PARTICLES - fxParticleCount()));
+  const count = Math.max(1, Math.min((particle.count || 7) * 2, 24, FX_MAX_PARTICLES - fxParticleCount()));
   const anim = {
     kind: 'projectile', el: toEl, start: performance.now(), durationMs,
     particleCount: count, fading: 0, settled: false,
@@ -5581,19 +5857,43 @@ function project(fromPt, toEl, particle = {}, callbacks = {}) {
       if (tx < -30 || tx > vw + 30 || ty < -30 || ty > vh + 30) { anim.settle('abort'); return false; }
       const p = fxClamp01((now - anim.start) / durationMs);
       const lift = Math.min(90, 34 + dist * 0.16);
+      const mx = (fromPt.x + tx) / 2;
+      const my = Math.min(fromPt.y, ty) - lift;
+      const posAt = (e) => ({
+        x: (1 - e) * (1 - e) * fromPt.x + 2 * (1 - e) * e * mx + e * e * tx,
+        y: (1 - e) * (1 - e) * fromPt.y + 2 * (1 - e) * e * my + e * e * ty,
+      });
+      // 拖尾弧线：沿已飞路径画渐隐轨迹
+      const headE = fxEase(p);
+      if (headE > 0.04) {
+        c.save();
+        c.strokeStyle = particle.color || '#C49A8A';
+        c.lineCap = 'round';
+        for (let sgm = 0; sgm < 3; sgm += 1) {
+          const e0 = Math.max(0, headE - 0.3 + sgm * 0.1);
+          const e1 = Math.min(headE, e0 + 0.1);
+          if (e1 <= e0) continue;
+          c.globalAlpha = 0.1 + sgm * 0.14;
+          c.lineWidth = 1.4 + sgm * 1.1;
+          c.beginPath();
+          for (let s = 0; s <= 6; s += 1) {
+            const pt = posAt(e0 + (e1 - e0) * (s / 6));
+            if (s === 0) c.moveTo(pt.x, pt.y); else c.lineTo(pt.x, pt.y);
+          }
+          c.stroke();
+        }
+        c.restore();
+      }
       for (let i = 0; i < count; i += 1) {
-        const lag = i * 0.045;
+        const lag = i * 0.028;
         const lp = fxClamp01((p - lag) / (1 - lag || 1));
         if (lp <= 0) continue;
         const e = fxEase(lp);
-        const mx = (fromPt.x + tx) / 2;
-        const my = Math.min(fromPt.y, ty) - lift;
-        const x = (1 - e) * (1 - e) * fromPt.x + 2 * (1 - e) * e * mx + e * e * tx;
-        const y = (1 - e) * (1 - e) * fromPt.y + 2 * (1 - e) * e * my + e * e * ty;
-        const wob = Math.sin(lp * Math.PI * 3 + i * 1.9) * 5 * (1 - lp);
-        const alpha = (i === 0 ? 0.95 : 0.55 * (1 - i / count)) * Math.min(1, lp * 6);
-        fxDrawShape(c, particle.shape || 'dot', x + wob, y + wob * 0.4,
-          (i === 0 ? 4.6 : 3.2 - i * 0.14), lp * 4 + i, alpha, particle.color || '#C49A8A');
+        const pt = posAt(e);
+        const wob = Math.sin(lp * Math.PI * 3 + i * 1.9) * 6 * (1 - lp);
+        const alpha = (i === 0 ? 0.98 : 0.7 * (1 - i / count)) * Math.min(1, lp * 6);
+        fxDrawShape(c, particle.shape || 'dot', pt.x + wob, pt.y + wob * 0.4,
+          Math.max(1.6, i === 0 ? 6.2 : 4.6 - i * 0.16), lp * 4 + i, alpha, particle.color || '#C49A8A');
       }
       if (p >= 1) { anim.settle('arrive'); return false; }
       return true;
@@ -7993,21 +8293,27 @@ const TRANSIT_STILL_WATCHDOG_SEC = 4.0; // visiting_*/leaving_plat 移动无进�
 const GENERIC_SKILLS = [
   {
     id: 'gentle-tap', element: 'sound', power: 0.5, cooldownMs: 45000, pose: 'cast', weight: 1,
+    castPose: { variant: 'tap', amplitude: 1, wind: 0.6 },
     name: { en: 'Gentle Tap', 'zh-CN': '轻敲' },
+    description: { en: 'Two soft taps; ripples spread from the target.', 'zh-CN': '轻轻敲两下，目标泛起一圈圈涟漪。' },
     line: { en: 'Tap, tap.', 'zh-CN': '笃、笃。' },
     effects: [{ kind: 'ripple', power: 0.8, durationMs: 950 }],
     particle: { color: '#C49A8A', shape: 'ring', count: 5 },
   },
   {
     id: 'orbiting-sparks', element: 'light', power: 0.55, cooldownMs: 60000, pose: 'cast', weight: 1,
+    castPose: { variant: 'orbit', amplitude: 1, wind: 0.8 },
     name: { en: 'Orbiting Sparks', 'zh-CN': '环绕光点' },
+    description: { en: 'Arms circle and sparks orbit, lighting the target up.', 'zh-CN': '双臂画圈，光点环绕，把目标点亮。' },
     line: { en: 'Light up.', 'zh-CN': '亮起来。' },
     effects: [{ kind: 'sparkle', power: 0.85, durationMs: 1000 }, { kind: 'glow', power: 0.4, durationMs: 850 }],
     particle: { color: '#E0C078', shape: 'spark', count: 7 },
   },
   {
     id: 'gentle-breeze', element: 'wind', power: 0.5, cooldownMs: 50000, pose: 'cast', weight: 1,
+    castPose: { variant: 'breeze', amplitude: 1, wind: 1.2 },
     name: { en: 'Gentle Breeze', 'zh-CN': '微风拂过' },
+    description: { en: 'Leans into the wind as a breeze brushes the target.', 'zh-CN': '迎风前倾，一阵微风拂过目标。' },
     line: { en: 'Whoosh—', 'zh-CN': '呼——' },
     effects: [{ kind: 'burst', power: 0.7, durationMs: 850 }, { kind: 'shake', power: 0.35, durationMs: 650 }],
     particle: { color: '#A9BFA5', shape: 'petal', count: 8 },
@@ -10148,6 +10454,9 @@ class BehaviourBrain {
     const usePose = (!supported || supported.includes(pose)) && this.pet.poseRegistry && this.pet.poseRegistry.has(pose)
       ? pose : 'stand';
     this.pet.setSpeed(0).setExpression('thinking');
+    if (typeof this.pet.setCastPose === 'function') {
+      this.pet.setCastPose(this._reducedMotion ? null : (skill.castPose || null));
+    }
     if (!this._reducedMotion) this.pet.setPose(usePose);
     else this.pet.setPose('stand');
     this._setState('casting', coreT('brain.casting', { name: this._skillText(skill, 'name') }), 0);
@@ -10184,13 +10493,14 @@ class BehaviourBrain {
     });
   }
 
-  _applySkillEffects(cast, el, effectDefs, color, shape) {
+  _applySkillEffects(cast, el, effectDefs, color, shape, ring = false) {
     const mode = this._reducedMotion ? 'visual' : this.skillEffects;
     const handle = applyEffects(el, effectDefs, {
       skillEffects: mode,
       bodyExempt: this._bodyExemptEls(),
       color,
       shape,
+      ring,
       fromPt: { x: this.walker.feetX, y: this.walker.feetY - 52 },
     });
     cast.handles.push(handle);
@@ -10214,7 +10524,7 @@ class BehaviourBrain {
       delayMs: fx.delayMs || 0,
       layer: FX_LAYER[fx.kind],
     }));
-    this._applySkillEffects(cast, cand.el, orchestration, color, shape);
+    this._applySkillEffects(cast, cand.el, orchestration, color, shape, true);
 
     // 物理命中后果：强度再乘 confidence；链式由反应表决定
     const reaction = resolveReaction(skill.element, cand.guess, {
@@ -10277,7 +10587,7 @@ class BehaviourBrain {
       cast.chainTimers.push(setTimeout(() => {
         if (cast.cancelled) return;
         const style = ELEMENT_STYLE[item.element];
-        this._applySkillEffects(cast, item.cand.el, item.effects, style.color, style.shape);
+        this._applySkillEffects(cast, item.cand.el, item.effects, style.color, style.shape, true);
       }, 210 * (i + 1)));
     });
     return plan.length;
@@ -10313,6 +10623,7 @@ class BehaviourBrain {
     if (this._casting !== cast) return;
     this._casting = null;
     for (const t of cast.timers) clearTimeout(t);
+    if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);
     if (aborted) this._hideShoutBubble();
     this.pet.setExpression('neutral');
     if (!this.autonomy) {
@@ -10339,6 +10650,7 @@ class BehaviourBrain {
     for (const t of cast.chainTimers) clearTimeout(t);
     if (cast.projectile) cast.projectile.cancel();
     for (const h of cast.handles) h.cancel();
+    if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);
     this._hideShoutBubble();
   }
 

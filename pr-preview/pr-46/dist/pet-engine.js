@@ -462,6 +462,194 @@ function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
+
+/**
+ * 施法姿态变体（数据驱动，作者在 SkillDef.castPose 里选 variant 并调 amplitude/wind）。
+ * 三段时序不变：cast_enter 蓄力 0.5s → cast 释放 0.55s（投射在释放帧射出）→ cast_exit 收势 0.5s；
+ * 变体只在基础 cast 姿态上叠加各自的身体语言，不 warp 已绘制部件，scale 保持适度。
+ * variant: spin 纸屑旋风 / reach 踮脚点亮 / sweep 丝带横扫 / fling 后仰甩出 /
+ *          magnet 磁吸前倾 / hop 跳跃翻涌 / tap 轻敲 / orbit 环绕 / breeze 迎风。
+ */
+function applyCastVariant(phase, p, ctx, out) {
+  const cp = ctx.castPose;
+  if (!cp || !cp.variant) return;
+  const A = clamp(cp.amplitude ?? 1, 0, 1.5);
+  if (A <= 0) return;
+  const W = clamp(cp.wind ?? 1, -2, 2);
+  const ribbonSide = ctx.ribbonSide ?? 1;
+  const fwd = ribbonSide > 0 ? -1 : 1;
+  const worldFwd = ctx.facing < 0 ? -1 : 1;
+  const ns = ribbonSide >= 0 ? 1 : -1; // 近侧臂向前转的符号
+  const near = ribbonSide >= 0 ? out.armL : out.armR;
+  const far = ribbonSide >= 0 ? out.armR : out.armL;
+  const e = phase === 'enter' ? 1 - Math.pow(1 - p, 2) : phase === 'exit' ? Math.pow(1 - p, 2) : 1;
+  const t = clamp(e * A, 0, 1);
+  const PI = Math.PI;
+  const sin = Math.sin;
+
+  switch (cp.variant) {
+    case 'spin': // 纸屑旋风：转身旋起、双臂风车、丝带盘旋
+      if (phase === 'cast') {
+        const sw = sin(p * PI * 2);
+        out.turn = clamp(out.turn + sin(p * PI) * 0.52 * A, 0, 1);
+        out.root.rot += fwd * sw * 16 * A;
+        out.root.y -= sin(p * PI) * 12 * A;
+        out.body.rot += fwd * sw * 10 * A;
+        out.armL.rot += sw * 85 * A;
+        out.armR.rot -= sw * 85 * A;
+        out.legL.rot += sw * 18 * A;
+        out.legR.rot -= sw * 18 * A;
+        out.windX = ribbonSide * (700 + 500 * sin(p * PI)) * W;
+        out.windY = -650 * W * sin(p * PI);
+      } else {
+        out.root.y += 4 * e * A;
+        out.armL.rot += 55 * e * A;
+        out.armR.rot -= 55 * e * A;
+        out.turn = clamp(out.turn + 0.18 * e * A, 0, 1);
+        out.windX += ribbonSide * 260 * e * W;
+        out.windY -= 260 * e * W;
+      }
+      break;
+    case 'reach': // 墨迹点亮：踮脚伸手向上、回形针发光
+      out.root.y -= 13 * e * A + (phase === 'cast' ? sin(p * PI * 2) * 2 * A : 0);
+      out.root.scaleY += 0.045 * e * A;
+      out.root.scaleX -= 0.02 * e * A;
+      out.armL.rot = lerp(out.armL.rot, 168, t);
+      out.armR.rot = lerp(out.armR.rot, -168, t);
+      out.armL.y -= 6 * e * A;
+      out.armR.y -= 6 * e * A;
+      out.legL.rot *= 1 - 0.7 * e;
+      out.legR.rot *= 1 - 0.7 * e;
+      out.legL.y += 5 * e * A;
+      out.legR.y += 5 * e * A;
+      out.face.y -= 4 * e * A;
+      out.clipGlow = e * A;
+      out.clip.y -= 3 * e * A;
+      out.shadow.scaleX -= 0.08 * e;
+      out.windY -= 120 * e * W;
+      out.gazeOverrideY = -42;
+      break;
+    case 'sweep': // 丝带拂尘：横臂大扫、丝带水平横摆
+      if (phase === 'cast') {
+        const arc = sin((p * 2 - 0.5) * PI);
+        out.root.x += worldFwd * sin(p * PI) * 14 * A;
+        out.root.rot += fwd * arc * 11 * A;
+        out.body.rot += fwd * arc * 7 * A;
+        near.rot = lerp(near.rot, ns * (95 + 55 * arc), clamp(A, 0, 1));
+        far.rot = lerp(far.rot, ns * 42, clamp(A, 0, 1));
+        out.turn = clamp(lerp(out.turn, 0.58 + 0.18 * sin(p * PI), clamp(A, 0, 1)), 0, 1);
+        out.windX = Math.cos(p * PI * 2) * 880 * W;
+        out.windY = -40 * W;
+      } else {
+        near.rot = lerp(near.rot, ns * 100, t);
+        out.root.rot += fwd * 6 * e * A;
+        out.windX = lerp(out.windX, ribbonSide * 520 * W, e);
+        out.windY = lerp(out.windY, -30 * W, e);
+      }
+      break;
+    case 'fling': // 折纸飞镖：蓄力后仰、释放猛地向前甩出
+      if (phase === 'enter') {
+        out.root.x -= worldFwd * 9 * e * A;
+        out.root.rot -= fwd * 11 * e * A;
+        out.body.rot -= fwd * 6 * e * A;
+        near.rot = lerp(near.rot, -ns * 135, t);
+        far.rot += ns * 30 * e * A;
+        out.windX -= ribbonSide * 180 * e * W;
+      } else if (phase === 'cast') {
+        const fling = 1 - Math.pow(1 - clamp(p / 0.38, 0, 1), 3);
+        out.root.x += worldFwd * lerp(-9, 17, fling) * A;
+        out.root.rot += fwd * lerp(-11, 15, fling) * A;
+        out.body.rot += fwd * 10 * fling * A;
+        near.rot = lerp(near.rot, lerp(-ns * 135, ns * 150, fling), clamp(A, 0, 1));
+        out.windX = ribbonSide * lerp(-200, 920, fling) * W;
+        out.windY = lerp(-160, -420, fling) * W;
+      } else {
+        out.root.x += worldFwd * 10 * e * A;
+        near.rot = lerp(near.rot, ns * 120, e * 0.6);
+      }
+      break;
+    case 'magnet': // 回形针磁吸：身体被吸向前、回形针颤动
+      out.root.x += worldFwd * 15 * e * A + (phase === 'cast' ? sin(ctx.time * 40) * 0.8 * A : 0);
+      out.root.rot += fwd * 10 * e * A;
+      out.body.rot += fwd * 6 * e * A;
+      near.rot = lerp(near.rot, ns * 118, t);
+      far.rot = lerp(far.rot, ns * 96, t);
+      out.legL.rot -= fwd * 12 * e * A;
+      out.legR.rot -= fwd * 8 * e * A;
+      out.clip.x += worldFwd * 3.5 * e * A;
+      out.clip.rot += sin(ctx.time * 52) * 4.5 * e * A;
+      out.clipGlow = 0.55 * e * A;
+      out.windX += ribbonSide * 300 * e * W;
+      break;
+    case 'hop': // 书页翻涌：小跳起、左右翻页式摇摆
+      if (phase === 'cast') {
+        const hop = sin(p * PI);
+        out.root.y -= 27 * hop * A;
+        out.shadow.scaleX -= 0.22 * hop;
+        out.shadow.opacity = Math.max(0.05, out.shadow.opacity - 0.07 * hop);
+        out.body.rot += sin(p * PI * 2) * 9 * A;
+        out.root.rot += sin(p * PI * 2 + 0.6) * 5 * A;
+        out.armL.rot += sin(p * PI * 2) * 48 * A;
+        out.armR.rot -= sin(p * PI * 2) * 48 * A;
+        out.legL.y -= 10 * hop * A;
+        out.legR.y -= 12 * hop * A;
+        out.windY = -520 * hop * W;
+        out.windX += ribbonSide * 220 * sin(p * PI * 2) * W;
+      } else if (phase === 'enter') {
+        out.root.y += 6 * e * A;
+        out.root.scaleY -= 0.05 * e * A;
+        out.armL.rot -= 34 * e * A;
+        out.armR.rot += 34 * e * A;
+      } else {
+        out.root.y += 3 * e * A;
+        out.root.scaleY -= 0.04 * e * A;
+      }
+      break;
+    case 'tap': // 通用·轻敲：近臂两下轻敲、身体小点头
+      if (phase === 'cast') {
+        const tap = sin(p * PI * 4);
+        out.body.rot += tap * 4 * A;
+        out.face.y += tap * 1.5 * A;
+        near.rot += ns * (35 + 30 * tap) * A;
+        out.root.y += Math.abs(sin(p * PI * 2)) * 2.5 * A;
+      } else {
+        near.rot += ns * 40 * e * A;
+      }
+      break;
+    case 'orbit': // 通用·环绕光点：双臂画圈、回形针微光
+      if (phase === 'cast') {
+        const o = p * PI * 2;
+        out.armL.rot += sin(o) * 65 * A;
+        out.armR.rot += sin(o + PI) * 65 * A;
+        out.root.x += Math.cos(o) * 5 * A;
+        out.root.y -= (0.5 + 0.5 * sin(o)) * 6 * A;
+        out.body.rot += Math.cos(o) * 6 * A;
+        out.clipGlow = 0.6 * A * (0.6 + 0.4 * sin(o));
+        out.windX = ribbonSide * 450 * W * sin(o);
+        out.windY = -350 * W;
+      } else {
+        out.armL.rot += 45 * e * A;
+        out.armR.rot -= 45 * e * A;
+        out.clipGlow = 0.5 * e * A;
+      }
+      break;
+    case 'breeze': // 通用·微风拂过：迎风前倾、双臂后拖、丝带扬起
+      out.root.rot += fwd * 7 * e * A;
+      out.root.x += worldFwd * 6 * e * A;
+      out.armL.rot -= 38 * e * A;
+      out.armR.rot += 38 * e * A;
+      out.windX = lerp(out.windX, ribbonSide * 780 * W, e);
+      out.windY = lerp(out.windY, -160 * W, e);
+      if (phase === 'cast') {
+        out.body.rot += sin(p * PI * 2) * 4 * A;
+        out.root.y -= sin(p * PI) * 4 * A;
+      }
+      break;
+    default:
+      break;
+  }
+}
+
 const BUILTIN_POSES = {
   // 0: 站 / 走 / 跑（1D 速度连续混合；走路为真侧面 turn≈0.92~1.0）
   stand(ctx, out) {
@@ -1785,6 +1973,7 @@ const BUILTIN_POSES = {
     out.gazeOverrideX = worldFwd * 84;
     out.gazeOverrideY = -6;
     out.gazeReason = 'pose';
+    applyCastVariant('enter', p, ctx, out);
     if (p >= 1) out.nextPose = 'cast';
   },
 
@@ -1832,6 +2021,7 @@ const BUILTIN_POSES = {
     out.gazeOverrideX = worldFwd * 90;
     out.gazeOverrideY = 2;
     out.gazeReason = 'pose';
+    applyCastVariant('cast', p, ctx, out);
     if (p >= 1) out.nextPose = 'cast_exit';
   },
 
@@ -1859,6 +2049,7 @@ const BUILTIN_POSES = {
     out.legR.rot = fwd * lerp(8, 0, ease);
     out.windX = ribbonSide * lerp(620, 60, ease);
     out.windY = lerp(-140, -20, ease);
+    applyCastVariant('exit', p, ctx, out);
     if (p >= 1) out.nextPose = 'stand';
   },
 
@@ -1920,6 +2111,7 @@ function createEmptyPose() {
     face: { x: 0, y: 0, rot: 0 },
     clip: { x: 0, y: 0, rot: 0 },
     turn: 0,
+    clipGlow: 0,
     armLInFront: null,
     armRInFront: null,
     showFarArm: false,
@@ -1984,7 +2176,8 @@ class PetPuppetEngine {
       ambientWindX: 0,        // 外部环境风力（-600 ~ +600）
       debugOverlay: false,    // 骨骼/枢轴/边界调试模式
       backdropMode: 'light',  // 'light' | 'dark'（深色网页自动开启柔和微光轮廓）
-      gazeMode: 'auto',       // 'auto'（动作优先：走路看前/阅读扫行，空闲再跟鼠标）| 'manual'（强制使用外部视线）
+      gazeMode: 'auto',
+      castPose: null,       // SkillDef.castPose 变体（{variant, amplitude, wind}），施法三段叠加       // 'auto'（动作优先：走路看前/阅读扫行，空闲再跟鼠标）| 'manual'（强制使用外部视线）
     };
 
     // 播放控制
@@ -2189,6 +2382,18 @@ class PetPuppetEngine {
     return this;
   }
 
+  /** 设置施法姿态变体（SkillDef.castPose）；传 null 清除，回到基础 cast 姿态 */
+  setCastPose(castPose) {
+    this.inputs.castPose = castPose && castPose.variant
+      ? {
+        variant: String(castPose.variant),
+        amplitude: clamp(Number(castPose.amplitude ?? 1) || 0, 0, 1.5),
+        wind: clamp(Number(castPose.wind ?? 1) || 0, -2, 2),
+      }
+      : null;
+    return this;
+  }
+
   /** 语义化快捷接口：平滑躺下进入睡眠 */
   sleep() {
     return this.setPose('sleep');
@@ -2214,6 +2419,7 @@ class PetPuppetEngine {
       lookY: this.inputs.lookY,
       gazeMode: this.inputs.gazeMode,
       backdropMode: this.inputs.backdropMode,
+      castPose: this.inputs.castPose ? this.inputs.castPose.variant : null,
       paused: this.paused,
       timeScale: this.timeScale,
     };
@@ -2508,6 +2714,7 @@ class PetPuppetEngine {
         landingImpact: this.inputs.landingImpact,
         externalVx: this.inputs.externalVx,
         externalVy: this.inputs.externalVy,
+        castPose: this.inputs.castPose,
       },
       targetPose
     );
@@ -2561,7 +2768,7 @@ class PetPuppetEngine {
     this.clipRotSpring.target = isDragging
       ? clamp(-finalPose.root.rot * 0.72, -22, 22)
       : clamp(finalPose.body.rot * 0.35 - rootVy * 0.05, -18, 18);
-    finalPose.clip.rot = this.clipRotSpring.step(dt);
+    finalPose.clip.rot = this.clipRotSpring.step(dt) + (this.currentPose.clip.rot || 0);
 
     // Layer 2: 表情层（带 130ms 平滑插值 + 嘴型切换 Q 弹微缩放，告别生硬跳帧）
     const targetExpr = { ...this.getExpressionConfig() };
@@ -2723,6 +2930,7 @@ class PetPuppetEngine {
     lerpObj(curr.face, target.face);
     lerpObj(curr.clip, target.clip);
     curr.turn = lerp(curr.turn, target.turn, t);
+    curr.clipGlow = lerp(curr.clipGlow || 0, target.clipGlow || 0, t);
   }
 
   _clonePose(p) {
@@ -2737,6 +2945,7 @@ class PetPuppetEngine {
       face: { ...p.face },
       clip: { ...p.clip },
       turn: p.turn,
+      clipGlow: p.clipGlow || 0,
       armLInFront: p.armLInFront,
       armRInFront: p.armRInFront,
       showFarArm: p.showFarArm,
@@ -3394,11 +3603,18 @@ class SvgPuppetRenderer {
     }
 
     const clipPivot = rig.clipPivot;
-    const clipX = clipPivot.x * (1 - turn * 0.78) - ribbonSide * turn * 1.5;
-    const clipY = clipPivot.y * pose.body.scaleY;
+    const clipX = clipPivot.x * (1 - turn * 0.78) - ribbonSide * turn * 1.5 + (pose.clip.x || 0);
+    const clipY = clipPivot.y * pose.body.scaleY + (pose.clip.y || 0);
     const clipTf = `translate(${clipX.toFixed(2)}, ${clipY.toFixed(2)}) rotate(${pose.clip.rot.toFixed(2)})`;
     this.nodes.clipBack.setAttribute('transform', clipTf);
     this.nodes.clipFront.setAttribute('transform', clipTf);
+    // 施法变体回形针发光（墨迹点亮/磁吸/环绕光点）：柔和金色 drop-shadow，随 clipGlow 渐入渐出
+    const clipGlow = clamp(pose.clipGlow ?? 0, 0, 1.5);
+    const clipFilter = clipGlow > 0.02
+      ? `drop-shadow(0 0 ${(3 + 5 * clipGlow).toFixed(1)}px rgba(224, 192, 120, ${(0.55 + 0.3 * Math.min(1, clipGlow)).toFixed(2)}))`
+      : '';
+    if (this.nodes.clipBack.style.filter !== clipFilter) this.nodes.clipBack.style.filter = clipFilter;
+    if (this.nodes.clipFront.style.filter !== clipFilter) this.nodes.clipFront.style.filter = clipFilter;
 
     // 5. 顺滑 S 弯双色矢量裁剪丝带渲染
     for (const [chainId, points] of Object.entries(chains)) {

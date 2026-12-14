@@ -6,7 +6,11 @@
   const slot = document.getElementById('slot');
   const meta = document.getElementById('meta');
   const GROUND = 340;
-  const SLOT_H = 200;
+  const SLOT_H = 260;
+  const PACKS = [
+    { id: 'bookmark', label: '书签纸灵', src: './fixtures/bookmark.petpack.json' },
+    { id: 'test-blob', label: '测试团子', src: './fixtures/test-blob.petpack.json' },
+  ];
   const pets = [];
   let main = null;
   let pack = null;
@@ -214,10 +218,24 @@
     f.text().then((t) => load(JSON.parse(t))).catch((err) => alert(err.message));
   });
 
-  const src = new URLSearchParams(location.search).get('pack') || './fixtures/test-blob.petpack.json';
-  fetch(src)
-    .then((r) => r.json())
-    .then((p) => { load(p); requestAnimationFrame(frame); })
-    .catch(() => { meta.textContent = '无法加载宠物包：请通过 http 打开本页（例如 npx serve），或把 .petpack.json 拖进页面。'; requestAnimationFrame(frame); });
+  const packBox = document.getElementById('packs');
+  function open(entry) {
+    return fetch(entry.src)
+      .then((r) => r.json())
+      .then((p) => {
+        load(p);
+        packBox.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.pack === entry.id));
+      })
+      .catch(() => { meta.textContent = '无法加载宠物包：请通过 http 打开本页（例如 npx serve），或把 .petpack.json 拖进页面。'; });
+  }
+  for (const entry of PACKS) {
+    const b = document.createElement('button');
+    b.textContent = entry.label;
+    b.dataset.pack = entry.id;
+    b.onclick = () => open(entry);
+    packBox.appendChild(b);
+  }
+  const want = new URLSearchParams(location.search).get('pack');
+  open(PACKS.find((p) => p.id === want) || PACKS[0]).then(() => requestAnimationFrame(frame));
   window.__lab = { get main() { return main; }, pets, st };
 })();

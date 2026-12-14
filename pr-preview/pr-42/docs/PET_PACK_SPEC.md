@@ -75,6 +75,7 @@ SVG-like 2D: `x` right, `y` down, rotations in degrees, positive = clockwise on 
 - Bone values are **deltas on the setup pose**: rotation and translation add, scale multiplies.
 - Keys are `[t, value…, ease?]`, sorted, within `0..duration`. `ease` shapes the segment to the next key: `linear` (default) · `step` · `smooth` · `in` · `out` · `[x1, y1, x2, y2]` cubic Bézier.
 - `order` keys list **every** slot back to front.
+- `ik` keys `[t, mix, bend]` override an IK constraint per clip (`mix` eases, `bend` steps) — e.g. legs bow outward in a front view but bend forward in a side view.
 
 ### 4.1 Tracks
 

@@ -114,6 +114,7 @@ class Skeleton {
     }
     this.setupOrder = this.slots.map((_, i) => i);
     this.order = this.setupOrder.slice();
+    this.ikState = new Map(); // per-frame IK overrides from animation: name -> { mix, bend }
     this.resetDeltas();
     this.updateWorld();
     this.setupWorld = this.bones.map((b) => b.world.slice());
@@ -133,6 +134,7 @@ class Skeleton {
       s.alpha = 1;
     }
     this.order = this.setupOrder;
+    this.ikState.clear();
   }
 
   /** setup + deltas -> local pose -> world matrices (bones are parent-first). */
@@ -167,6 +169,7 @@ class Skeleton {
  *     bones:  { <bone>: { rotate: [[t, deg, ease?]...], translate: [[t, x, y, ease?]...], scale: [[t, sx, sy, ease?]...] } },
  *     slots:  { <slot>: { attachment: [[t, name|null]...], alpha: [[t, a, ease?]...] } },
  *     order:  [[t, [slot, slot, ...]]...],      // full back-to-front draw order
+ *     ik:     { <constraint>: [[t, mix, bend]...] },  // mix eases, bend steps
  *     events: [[t, name]...] }
  * Bone values are deltas on the setup pose (rotation/translation add, scale
  * multiplies). `ease` shapes the segment from that key to the next one.
@@ -258,6 +261,11 @@ class Animation {
         alpha: tl.alpha?.length ? compileChannel(tl.alpha, 1) : null,
       });
     }
+    this.ik = Object.entries(data.ik || {}).map(([name, keys]) => ({
+      name,
+      mix: compileChannel(keys.map((k) => [k[0], k[1], 'linear']), 1),
+      bend: keys.map((k) => [k[0], k[2]]),
+    }));
     this.order = (data.order || []).map(([t, names]) => [t, names.map((n) => skeleton.slotIndex.get(n)).filter((i) => i != null)]);
     this.events = (data.events || []).slice().sort((a, b) => a[0] - b[0]);
   }
@@ -280,7 +288,9 @@ class Animation {
       slots.set(tl.index, p);
     }
     const order = this.order.length ? sampleDiscrete(this.order, time) : null;
-    return { bones, slots, order };
+    const ik = new Map();
+    for (const tl of this.ik) ik.set(tl.name, { mix: sampleChannel(tl.mix, time)[0], bend: sampleDiscrete(tl.bend, time) });
+    return { bones, slots, order, ik };
   }
 }
 
@@ -305,12 +315,19 @@ function blendPoses(from, to, a) {
     const p = from.slots.get(k) || {};
     const q = to.slots.get(k) || {};
     const o = {};
-    if ('att' in q && (a >= 0.5 || !('att' in p))) o.att = q.att;
-    else if ('att' in p) o.att = p.att;
+    // discrete switch at the midpoint; a side that does not key the
+    // attachment leaves it to lower tracks instead of forcing a value
+    const side = a >= 0.5 ? q : p;
+    if ('att' in side) o.att = side.att;
     if ('alpha' in p || 'alpha' in q) o.alpha = lerp(p.alpha ?? 1, q.alpha ?? 1, a);
     slots.set(k, o);
   }
-  return { bones, slots, order: a >= 0.5 ? (to.order || from.order) : (from.order || to.order) };
+  const ik = new Map(from.ik || []);
+  for (const [k, q] of to.ik || []) {
+    const p = ik.get(k);
+    ik.set(k, p ? { mix: lerp(p.mix, q.mix, a), bend: a >= 0.5 ? q.bend : p.bend } : q);
+  }
+  return { bones, slots, order: a >= 0.5 ? (to.order || from.order) : (from.order || to.order), ik };
 }
 
 /**
@@ -399,7 +416,7 @@ class AnimationState {
   }
 
   _sampleTrack(tr) {
-    const empty = { bones: new Map(), slots: new Map(), order: null };
+    const empty = { bones: new Map(), slots: new Map(), order: null, ik: new Map() };
     const cur = tr.entry ? tr.entry.anim.sample(this._localTime(tr.entry)) : empty;
     if (!tr.from) return cur;
     const prev = tr.from.anim.sample(this._localTime(tr.from));
@@ -434,6 +451,7 @@ class AnimationState {
         if (p.alpha != null) s.alpha = tr.additive ? s.alpha * p.alpha : p.alpha;
       }
       if (pose.order && !tr.additive) sk.order = completeOrder(pose.order, sk.setupOrder);
+      if (!tr.additive) for (const [k, v] of pose.ik || []) sk.ikState.set(k, v);
     }
   }
 }
@@ -486,7 +504,10 @@ class IkConstraint {
 
   apply(sk) {
     const { parent, child, target } = this;
-    if (!parent || !child || !target || this.mix <= 0) return;
+    const over = sk.ikState?.get(this.name);
+    const mix = over ? over.mix : this.mix;
+    const bend = over ? (over.bend === -1 ? -1 : 1) : this.bend;
+    if (!parent || !child || !target || mix <= 0) return;
     const P = origin(parent);
     const C = origin(child);
     const E = tip(child);
@@ -497,14 +518,14 @@ class IkConstraint {
     const dist = clamp(Math.hypot(T[0] - P[0], T[1] - P[1]), Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3);
     const toT = angleTo(P, T);
     const cosA = clamp((l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist), -1, 1);
-    const elbowDeg = toT - this.bend * (Math.acos(cosA) / RAD);
-    rotateToward(sk, parent, C, elbowDeg, this.mix);
+    const elbowDeg = toT - bend * (Math.acos(cosA) / RAD);
+    rotateToward(sk, parent, C, elbowDeg, mix);
     const C2 = origin(child);
     const reach = [P[0] + Math.cos(toT * RAD) * dist, P[1] + Math.sin(toT * RAD) * dist];
     // child's own tip direction, measured in world space
     const E2 = tip(child);
     const have = angleTo(C2, E2);
-    child.rot += wrapDeg(angleTo(C2, reach) - have) * this.mix;
+    child.rot += wrapDeg(angleTo(C2, reach) - have) * mix;
     sk.refreshWorld();
   }
 }

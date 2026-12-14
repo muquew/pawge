@@ -6667,8 +6667,9 @@ function project(fromPt, toEl, particle = {}, callbacks = {}) {
  *
  * 技能不是朝元素扔特效，而是对页面内容做一件看得见、读得懂、能撤销的事：
  * 划重点（荧光笔划过一行字）、折页角、盖章、摘字、放大镜、书签定位，
- * 通用池则是轻敲涟漪、划线、折角。每个技能都从宠物手边出发（丝带牵引 /
- * 印章飞落 / 回形针环移过去），后果落在内容本身并停留数秒，再自行恢复。
+ * 通用池则是轻敲涟漪、划线、折角。宠物先老老实实走/爬到内容旁边再施放
+ *（大脑负责接近），后果落在内容本身并停留数秒，再自行恢复。绝不画宠物
+ * 到目标的牵引线——横贯页面的珊瑚弦是 li 明确否掉的红线。
  *
  * 红线：
  * - 绝不改布局 / DOM / 文本；后果画在自有 overlay 画布上，逐帧按目标实时
@@ -7033,31 +7034,6 @@ function psBodyTouch(el, opts) {
 
 /* ---------------- 绘制小件 ---------------- */
 
-/**
- * 丝带牵引：宠物手边到落点的一条细珊瑚丝带，把宠物和后果连起来。
- * 只在近距离出现——远距离一条横贯页面的弦只会显得廉价，远目标靠
- * 宠物朝向 + 气泡 + 落点本身的入场动画建立联系。
- */
-function psDrawTether(c, from, to, alpha, sway = 0) {
-  if (!from || alpha <= 0.01) return;
-  const dist = Math.hypot(to.x - from.x, to.y - from.y);
-  const distK = fxClamp01(1 - (dist - 300) / 380); // 300px 内全显，680px 外消失
-  if (distK <= 0.02) return;
-  alpha *= distK * 0.62;
-  const mx = (from.x + to.x) / 2 + sway;
-  const my = Math.max(from.y, to.y) + 12 + Math.abs(to.x - from.x) * 0.035;
-  c.save();
-  c.globalAlpha = alpha;
-  c.strokeStyle = FX_CORAL;
-  c.lineWidth = 2.1;
-  c.lineCap = 'round';
-  c.beginPath();
-  c.moveTo(from.x, from.y);
-  c.quadraticCurveTo(mx, my, to.x, to.y);
-  c.stroke();
-  c.restore();
-}
-
 /** 背景是否偏暗（决定镜圈/描边用墨色还是纸色）。 */
 function psIsDarkColor(color) {
   const m = String(color || '').match(/rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/);
@@ -7124,6 +7100,10 @@ function psRoundRect(c, x, y, w, h, r) {
 
 /* ---------------- 主入口 ---------------- */
 
+// 同一元素同时只允许一个页面互动：新技能淡出旧标记。否则两个本体触碰
+// 的 snapshot 互相套娃，恢复顺序错了会留 transform/filter 残值。
+const psActiveByEl = new Map();
+
 /**
  * 在目标元素上播放一个页面互动技能。
  * opts: { skillEffects, reducedMotion, fromPt, facing, locale, bodyExempt, stampText }
@@ -7141,6 +7121,9 @@ function playPageSkill(el, skill, opts = {}) {
   const durationMs = reduced ? 1300 : timing.durationMs;
   const castMs = reduced ? 800 : timing.castMs;
   const elRect0 = el.getBoundingClientRect();
+  // 目标整块在视口外不成立：标记画在屏外只会在滚回时突然出现
+  if (elRect0.bottom < 0 || elRect0.top > (window.innerHeight || 820)
+    || elRect0.right < 0 || elRect0.left > (window.innerWidth || 1280)) return null;
   const accent = (skill.particle && skill.particle.color)
     || (ELEMENT_STYLE[skill.element] && ELEMENT_STYLE[skill.element].color) || FX_CORAL;
   const fromPt = opts.fromPt || { x: elRect0.left - 40, y: elRect0.bottom + 30 };
@@ -7173,6 +7156,9 @@ function playPageSkill(el, skill, opts = {}) {
       if (item) exemptEls.add(item.nodeType === 1 ? item : item.el);
     }
   }
+  // 先撤旧互动的本体触碰，再 snapshot，保证原值干净
+  const prevAnim = psActiveByEl.get(el);
+  if (prevAnim && !prevAnim.done) prevAnim.fadeOut();
   const body = psBodyTouch(el, { skillEffects: mode, reducedMotion: reduced, bodyExemptEls: exemptEls });
   const stampText = opts.stampText
     || (skill.mark && (zh ? skill.mark['zh-CN'] || skill.mark.en : skill.mark.en || skill.mark['zh-CN']))
@@ -7187,10 +7173,19 @@ function playPageSkill(el, skill, opts = {}) {
     particleCount: 3,
     fading: 0,
     done: false,
+    vw0: window.innerWidth || 0,
+    vh0: window.innerHeight || 0,
+    fadeOut() {
+      if (anim.done) return;
+      if (!anim.fading) anim.fading = performance.now();
+      if (body) body.restore();
+      fxStartLoop();
+    },
     draw(c, now) {
       if (anim.done) return false;
       const finish = () => {
         anim.done = true;
+        if (psActiveByEl.get(el) === anim) psActiveByEl.delete(el);
         if (body) body.restore();
         return false;
       };
@@ -7201,6 +7196,12 @@ function playPageSkill(el, skill, opts = {}) {
         if (!anim.fading) anim.fading = now;
       }
       if (!anim.fading && (fxIsInteracting(el) || psIsZoneOrForm(el))) anim.fading = now;
+      // 视口尺寸变化（resize/旋转）后行/字形/克隆偏移可能已对不齐：淡出，
+      // 不留错位残影。目标整块滚出视口同样淡出，不在屏外继续画。
+      if (!anim.fading && (Math.abs((window.innerWidth || 0) - anim.vw0) > 2
+        || Math.abs((window.innerHeight || 0) - anim.vh0) > 2)) anim.fading = now;
+      if (!anim.fading && (r.bottom < -40 || r.top > (window.innerHeight || 820) + 40
+        || r.right < -40 || r.left > (window.innerWidth || 1280) + 40)) anim.fading = now;
       let fadeK = 1;
       if (anim.fading) {
         fadeK = fxClamp01(1 - (now - anim.fading) / 200);
@@ -7221,14 +7222,14 @@ function playPageSkill(el, skill, opts = {}) {
         const ly = r.top + line.dy;
         const sweep = reduced ? 1 : psSeg(p, 0.02, 0.24);
         const out = reduced ? 1 - psSeg(p, 0.78, 1) : 1 - psSeg(p, 0.8, 1);
-        const alpha = Math.min(out, 1) * fadeK;
+        const alpha = Math.min(out, reduced ? enter : 1) * fadeK;
         const w = line.w * sweep;
         if (w > 2 && alpha > 0.01) {
           c.save();
           if (interaction === 'highlight') {
             const hh = Math.max(9, line.h * 0.74);
             const y = ly + line.h - hh + 1;
-            c.globalAlpha = alpha * 0.46;
+            c.globalAlpha = alpha * 0.42;
             c.fillStyle = '#EFC65C';
             // 手划的荧光笔：上下缘带轻微波浪
             c.beginPath();
@@ -7249,9 +7250,10 @@ function playPageSkill(el, skill, opts = {}) {
             c.ellipse(lx + w, y + hh / 2, 5, hh * 0.42, 0, 0, Math.PI * 2);
             c.fill();
           } else {
-            c.globalAlpha = alpha * 0.92;
-            c.strokeStyle = FX_CORAL;
-            c.lineWidth = 3.4;
+            // 划线是铅笔墨线，不是珊瑚红线（红线类已整类清除）
+            c.globalAlpha = alpha * 0.78;
+            c.strokeStyle = psIsDarkColor(bg) ? '#D8C9AE' : '#6B5B45';
+            c.lineWidth = 2.6;
             c.lineCap = 'round';
             c.beginPath();
             const y = ly + line.h + 3;
@@ -7262,11 +7264,6 @@ function playPageSkill(el, skill, opts = {}) {
             c.stroke();
           }
           c.restore();
-        }
-        if (!reduced && sweep < 1) {
-          const tip = { x: lx + w, y: ly + line.h * 0.72 };
-          psDrawTether(c, fromPt, tip, 0.85 * fadeK * (1 - psSeg(p, 0.2, 0.27)));
-          fxDrawRibbon(c, tip.x + 8, tip.y, 17, 0.25, 0.95 * fadeK, seed);
         }
         return true;
       }
@@ -7285,7 +7282,7 @@ function playPageSkill(el, skill, opts = {}) {
         const D = { x: cxr - dir * s, y: r.top + s };
         c.save();
         // 折起后露出的“下一页”暗角（带圆角切口，不盖出方角贴纸感）
-        c.globalAlpha = 0.32 * f;
+        c.globalAlpha = 0.22 * f;
         c.fillStyle = '#8A6D4A';
         c.beginPath();
         c.moveTo(A.x, A.y);
@@ -7331,16 +7328,13 @@ function playPageSkill(el, skill, opts = {}) {
           body.apply(`rotate(${(-0.38 * dir * f).toFixed(3)}deg) translateY(${(-1.6 * f).toFixed(2)}px)`,
             '', `${cornerSide > 0 ? '100%' : '0%'} 0%`);
         }
-        if (!reduced && p < 0.3) {
-          psDrawTether(c, fromPt, D, 0.8 * fadeK * (1 - psSeg(p, 0.22, 0.3)));
-        }
         return true;
       }
 
       if (interaction === 'stamp') {
         const press = reduced ? enter : psSeg(p, 0.06, 0.2);
         const out = reduced ? 1 - psSeg(p, 0.78, 1) : 1 - psSeg(p, 0.82, 1);
-        const alpha = Math.min(press * 1.4, 1) * out * fadeK;
+        const alpha = Math.min(press * 1.4, reduced ? 1 : psSeg(p, 0.02, 0.13)) * out * fadeK;
         if (alpha <= 0.01) return true;
         const cx = r.left + stampSpot.dx;
         const cy = r.top + stampSpot.dy;
@@ -7348,14 +7342,15 @@ function playPageSkill(el, skill, opts = {}) {
         const pos = reduced ? { x: cx, y: cy } : psArc(fromPt, { x: cx, y: cy }, fxEase(travel), 46);
         const squash = !reduced && p > 0.16 && p < 0.34
           ? Math.sin(((p - 0.16) / 0.18) * Math.PI) : 0;
-        const scale = psLerp(1.55, 1, fxEase(travel)) * (1 + squash * 0.06);
+        const scale = psLerp(0.72, 1, fxEase(travel)) * (1 + squash * 0.06);
         const rad = 31;
         c.save();
         c.translate(pos.x, pos.y);
         c.rotate(-0.16);
         c.scale(scale, scale * (1 - squash * 0.13));
         c.globalAlpha = alpha * 0.92;
-        c.strokeStyle = FX_CORAL_DARK;
+        const stampInk = psIsDarkColor(bg) ? '#F08A76' : FX_CORAL_DARK;
+        c.strokeStyle = stampInk;
         c.lineWidth = 3;
         c.beginPath();
         c.arc(0, 0, rad, 0, Math.PI * 2);
@@ -7364,7 +7359,7 @@ function playPageSkill(el, skill, opts = {}) {
         c.beginPath();
         c.arc(0, 0, rad - 5, 0, Math.PI * 2);
         c.stroke();
-        c.fillStyle = FX_CORAL_DARK;
+        c.fillStyle = stampInk;
         c.textAlign = 'center';
         c.textBaseline = 'middle';
         c.font = '700 11px system-ui, sans-serif';
@@ -7407,7 +7402,10 @@ function playPageSkill(el, skill, opts = {}) {
         const gx = r.left + glyph.dx + glyph.w / 2;
         const gy = r.top + glyph.dy + glyph.h / 2;
         // 字抱在宠物头侧上方玩，不压气泡；大字号标题的字不放大成巨字
-        const hand = { x: fromPt.x + facing * 46, y: fromPt.y + 4 };
+        const hand = {
+          x: Math.max(54, Math.min((window.innerWidth || 1280) - 54, fromPt.x + facing * 46)),
+          y: Math.max(64, Math.min((window.innerHeight || 820) - 48, fromPt.y + 4)),
+        };
         const playScale = Math.max(1.05, Math.min(1.5, 40 / Math.max(12, glyph.fontSize)));
         let pos = { x: gx, y: gy };
         let scale = 1;
@@ -7424,6 +7422,7 @@ function playPageSkill(el, skill, opts = {}) {
           pos = psArc({ x: gx, y: gy }, hand, k, 54);
           scale = psLerp(1, playScale, k);
           patchK = k;
+          copyAlpha = k; // 拷贝随原字变淡才显形，避免原位双绘变粗
           rot = Math.sin(k * Math.PI) * 0.24 * facing;
         } else if (p < 0.64) {
           const q = (p - 0.16) / 0.48;
@@ -7436,13 +7435,14 @@ function playPageSkill(el, skill, opts = {}) {
           patchK = 1;
           if (q > 0.15 && q < 0.9) {
             fxDrawPaperRing(c, pos.x, pos.y + 4, 17 + Math.sin(q * Math.PI * 6) * 3,
-              0.3 * fadeK, accent, seed, 0.7);
+              0.28 * fadeK, '#8A6D4A', seed, 0.7);
           }
         } else if (p < 0.84) {
           const k = fxEase(psSeg(p, 0.64, 0.84));
           pos = psArc(hand, { x: gx, y: gy }, k, 48);
           scale = psLerp(playScale, 1, k);
           patchK = 1 - psSeg(p, 0.78, 0.9);
+          copyAlpha = 1 - psSeg(p, 0.8, 0.92);
           rot = Math.sin(k * Math.PI) * -0.2 * facing;
         } else {
           patchK = 1 - psSeg(p, 0.84, 0.94);
@@ -7452,7 +7452,7 @@ function playPageSkill(el, skill, opts = {}) {
         if (patchK > 0.01) {
           c.save();
           const pad = 2.5;
-          c.globalAlpha = patchK * fadeK * (mode === 'visual' ? 0.62 : 0.96);
+          c.globalAlpha = patchK * fadeK * (mode === 'visual' ? 0.45 : 0.96);
           c.fillStyle = bg;
           c.fillRect(gx - glyph.w / 2 - pad, gy - glyph.h / 2 - pad, glyph.w + pad * 2, glyph.h + pad * 2);
           c.globalAlpha = patchK * fadeK * 0.15;
@@ -7460,12 +7460,7 @@ function playPageSkill(el, skill, opts = {}) {
           c.font = glyph.font;
           c.textAlign = 'center';
           psFillTextCentered(c, glyph.ch, gx, gy, glyph.fontSize);
-          c.globalAlpha = patchK * fadeK * 0.4;
-          c.strokeStyle = FX_CORAL;
-          c.lineWidth = 1.1;
-          c.setLineDash([2.5, 3.5]);
-          c.strokeRect(gx - glyph.w / 2 - pad, gy - glyph.h / 2 - pad, glyph.w + pad * 2, glyph.h + pad * 2);
-          c.restore();
+          c.restore(); // 不画珊瑚虚线框：字影本身已说明“被摘走了”
         }
         if (body && !reduced) {
           if (p < 0.84) {
@@ -7494,13 +7489,20 @@ function playPageSkill(el, skill, opts = {}) {
       }
 
       if (interaction === 'magnify') {
+        // 时序（li 指出“放大镜提前显字”）：回形针环先以小闭环从宠物手边
+        // 飞到焦点——飞行途中镜内什么都不画；到达后环才展开，克隆文字随
+        // 展开淡入、倍率从 1 长到目标倍率。克隆只在镜心已落在焦点上时出现。
         const vw = window.innerWidth || 1280;
-        const rad = Math.max(50, Math.min(78, vw * 0.165, Math.max(r.height * 0.66, 60)));
+        const vh = window.innerHeight || 820;
+        const radFull = Math.max(50, Math.min(78, vw * 0.165, Math.max(r.height * 0.66, 60)));
         const travel = reduced ? 1 : psSeg(p, 0.02, 0.2);
-        const scan = reduced ? 0.5 : psSeg(p, 0.18, 0.78);
-        const out = reduced ? 1 - psSeg(p, 0.78, 1) : 1 - psSeg(p, 0.84, 1);
-        const alpha = Math.min(travel * 1.6, 1) * out * fadeK;
-        if (alpha <= 0.01) return true;
+        const reveal = reduced ? enter : psSeg(p, 0.2, 0.32);
+        const scan = reduced ? 0.5 : psSeg(p, 0.32, 0.82);
+        const out = reduced ? 1 - psSeg(p, 0.78, 1) : 1 - psSeg(p, 0.86, 1);
+        const ringAlpha = Math.min(reduced ? enter : travel * 2, 1) * out * fadeK;
+        const cloneAlpha = reveal * out * fadeK;
+        if (ringAlpha <= 0.01) return true;
+        const rad = radFull * (0.3 + 0.7 * fxEase(reveal));
         const focusSeg = clone.segments && clone.segments.length
           ? clone.segments[Math.floor(clone.segments.length / 3)] : null;
         // 焦点沿真实文字行扫描（取同一行的字段位置插值），镜心下永远有字，
@@ -7522,76 +7524,87 @@ function playPageSkill(el, skill, opts = {}) {
             y: r.top + Math.min(r.height * psLerp(0.38, 0.62, fxEase(scan)), r.height - 8),
           };
         }
-        const center = reduced
-          ? focus
-          : psArc(fromPt, focus, fxEase(travel), 40);
+        // 飞行终点是扫描起点；展开后镜心才跟随扫描焦点
+        const arrivePt = { x: focus.x, y: focus.y };
+        if (!reduced && travel < 1) {
+          // 扫描尚未开始时 focus 即扫描起点（scan=0），直接飞向它
+          arrivePt.x = focus.x; arrivePt.y = focus.y;
+        }
+        let center = reduced ? focus : psArc(fromPt, arrivePt, fxEase(travel), 40);
+        if (!reduced && travel >= 1) center = focus;
+        // 镜心钳在视口内，环与回形针不被视口边缘切掉
+        center = {
+          x: vw > radFull * 2 + 16 ? Math.max(radFull + 6, Math.min(vw - radFull - 6, center.x)) : center.x,
+          y: vh > radFull * 2 + 40 ? Math.max(radFull + 22, Math.min(vh - radFull - 8, center.y)) : center.y,
+        };
         // 放大倍率按字号收敛：正文放大约 1.7 倍，大字只轻放大，不罩出半个字
         const avgFont = focusSeg ? focusSeg.fontSize : 16;
-        const zoom = Math.max(1.22, Math.min(1.75, 30 / Math.max(11, avgFont)));
-        c.save();
-        fxSoftShadow(c, center.x, center.y + rad + 8, rad * 0.8, 0.8 * alpha);
-        // 镜内：放大的内容克隆（真映射：镜心下的内容放大到镜心）
-        c.beginPath();
-        c.arc(center.x, center.y, rad, 0, Math.PI * 2);
-        c.clip();
-        c.globalAlpha = alpha * 0.98;
-        c.fillStyle = bg;
-        c.fillRect(center.x - rad, center.y - rad, rad * 2, rad * 2);
-        c.globalAlpha = alpha * 0.05;
-        c.fillStyle = '#FFFFFF';
-        c.fillRect(center.x - rad, center.y - rad, rad * 2, rad * 2);
-        if (clone.image && clone.image.complete && clone.image.naturalWidth) {
-          const ix = r.left + clone.dx;
-          const iy = r.top + clone.dy;
-          c.globalAlpha = alpha;
-          c.drawImage(clone.image,
-            center.x + (ix - focus.x) * zoom, center.y + (iy - focus.y) * zoom,
-            clone.w * zoom, clone.h * zoom);
-        } else {
-          for (const seg of clone.segments) {
-            const sx = r.left + seg.dx;
-            const sy = r.top + seg.dy + seg.h / 2;
-            const dx = center.x + (sx - focus.x) * zoom;
-            const dy = center.y + (sy - focus.y) * zoom;
-            if (dx < center.x - rad - 90 || dx > center.x + rad + 10
-              || dy < center.y - rad - 24 || dy > center.y + rad + 24) continue;
-            c.save();
-            c.translate(dx, dy);
-            c.scale(zoom, zoom);
-            c.globalAlpha = alpha;
-            c.fillStyle = seg.color;
-            c.font = seg.font;
-            c.textAlign = 'left';
-            psFillTextCentered(c, seg.text, 0, 0, seg.fontSize);
-            c.restore();
+        const zoomFull = Math.max(1.22, Math.min(1.75, 30 / Math.max(11, avgFont)));
+        const zoom = psLerp(1, zoomFull, fxEase(reveal));
+        if (cloneAlpha > 0.01) {
+          c.save();
+          fxSoftShadow(c, center.x, center.y + rad + 8, rad * 0.8, 0.8 * cloneAlpha);
+          // 镜内：放大的内容克隆（真映射：焦点内容放大到镜心），严格裁剪在环内
+          c.beginPath();
+          c.arc(center.x, center.y, Math.max(1, rad - 1.5), 0, Math.PI * 2);
+          c.clip();
+          c.globalAlpha = cloneAlpha * 0.98;
+          c.fillStyle = bg;
+          c.fillRect(center.x - rad, center.y - rad, rad * 2, rad * 2);
+          c.globalAlpha = cloneAlpha * 0.05;
+          c.fillStyle = '#FFFFFF';
+          c.fillRect(center.x - rad, center.y - rad, rad * 2, rad * 2);
+          if (clone.image && clone.image.complete && clone.image.naturalWidth) {
+            const ix = r.left + clone.dx;
+            const iy = r.top + clone.dy;
+            c.globalAlpha = cloneAlpha;
+            c.drawImage(clone.image,
+              center.x + (ix - focus.x) * zoom, center.y + (iy - focus.y) * zoom,
+              clone.w * zoom, clone.h * zoom);
+          } else {
+            for (const seg of clone.segments) {
+              const sx = r.left + seg.dx;
+              const sy = r.top + seg.dy + seg.h / 2;
+              const dx = center.x + (sx - focus.x) * zoom;
+              const dy = center.y + (sy - focus.y) * zoom;
+              if (dx < center.x - rad - seg.w * zoom || dx > center.x + rad + 10
+                || dy < center.y - rad - 24 || dy > center.y + rad + 24) continue;
+              c.save();
+              c.translate(dx, dy);
+              c.scale(zoom, zoom);
+              c.globalAlpha = cloneAlpha;
+              c.fillStyle = seg.color;
+              c.font = seg.font;
+              c.textAlign = 'left';
+              psFillTextCentered(c, seg.text, 0, 0, seg.fontSize);
+              c.restore();
+            }
           }
+          // 镜面微光（纸面反光，不是发光）
+          c.globalAlpha = cloneAlpha * 0.1;
+          c.fillStyle = '#FFFFFF';
+          c.beginPath();
+          c.ellipse(center.x - rad * 0.36, center.y - rad * 0.44, rad * 0.42, rad * 0.18, -0.6, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
         }
-        // 镜面微光（纸面反光，不是发光）
-        c.globalAlpha = alpha * 0.1;
-        c.fillStyle = '#FFFFFF';
-        c.beginPath();
-        c.ellipse(center.x - rad * 0.36, center.y - rad * 0.44, rad * 0.42, rad * 0.18, -0.6, 0, Math.PI * 2);
-        c.fill();
-        c.restore();
-        // 回形针弯成的镜圈：双股铁丝 + 顶部小环 + 珊瑚结（暗底上换纸色铁丝）
+        // 回形针弯成的镜圈：双股铁丝 + 顶部小环（暗底上换纸色铁丝）
         c.save();
-        c.globalAlpha = alpha;
+        c.globalAlpha = ringAlpha;
         c.strokeStyle = psIsDarkColor(bg) ? '#E8DFD2' : FX_INK;
         c.lineWidth = 3;
         c.beginPath();
         c.arc(center.x, center.y, rad, 0, Math.PI * 2);
         c.stroke();
-        c.lineWidth = 1.6;
-        c.globalAlpha = alpha * 0.75;
-        c.beginPath();
-        c.arc(center.x + 2.5, center.y - 2, rad - 4.5, Math.PI * 0.15, Math.PI * 1.72);
-        c.stroke();
-        c.restore();
-        fxDrawClip(c, center.x, center.y - rad - 7, 15, 0.12, alpha);
-        fxDrawRibbon(c, center.x + 13, center.y - rad - 3, 13, 0.5, alpha * 0.95, seed);
-        if (!reduced && travel < 1) {
-          psDrawTether(c, fromPt, { x: center.x, y: center.y - rad }, 0.7 * fadeK * (1 - travel));
+        if (rad > 26) {
+          c.lineWidth = 1.6;
+          c.globalAlpha = ringAlpha * 0.75;
+          c.beginPath();
+          c.arc(center.x + 2.5, center.y - 2, rad - 4.5, Math.PI * 0.15, Math.PI * 1.72);
+          c.stroke();
         }
+        c.restore();
+        fxDrawClip(c, center.x, center.y - rad - 7, 8 + 7 * fxEase(reveal), 0.12, ringAlpha);
         return true;
       }
 
@@ -7633,11 +7646,6 @@ function playPageSkill(el, skill, opts = {}) {
         c.fill();
         c.restore();
         fxDrawClip(c, knotX + 12, knotY - 8, 13, 0.5, f);
-        if (!reduced && p < 0.46) {
-          const tetherK = Math.min(psSeg(p, 0.02, 0.16), 1 - psSeg(p, 0.34, 0.46));
-          const swing = Math.sin(t * 3.4) * 26 * psSeg(p, 0.14, 0.3) * (1 - psSeg(p, 0.3, 0.44));
-          psDrawTether(c, fromPt, { x: knotX, y: knotY - 2 }, 0.88 * fadeK * tetherK, swing);
-        }
         return true;
       }
 
@@ -7647,16 +7655,14 @@ function playPageSkill(el, skill, opts = {}) {
       for (let i = 0; i < 2; i += 1) {
         const q = reduced ? psSeg(p, 0.05 + i * 0.3, 0.55 + i * 0.3) : psSeg(p, 0.08 + i * 0.3, 0.62 + i * 0.3);
         if (q <= 0 || q >= 1) continue;
-        fxDrawPaperRing(c, px, py, 9 + q * 36, (1 - q) * 0.8 * fadeK, accent, seed + i * 13, 0.82);
-        fxDrawPaperRing(c, px, py, 5 + q * 20, (1 - q) * 0.45 * fadeK, FX_CORAL, seed + i * 29, 0.82);
+        fxDrawPaperRing(c, px, py, 9 + q * 36, (1 - q) * 0.7 * fadeK,
+          psIsDarkColor(bg) ? '#D8C9AE' : '#8A6D4A', seed + i * 13, 0.82);
       }
       const tapK = reduced ? 0 : Math.max(
         Math.sin(psSeg(p, 0.04, 0.2) * Math.PI),
         Math.sin(psSeg(p, 0.34, 0.5) * Math.PI),
       );
       if (tapK > 0.02) {
-        psDrawTether(c, fromPt, { x: px, y: py - 6 }, 0.75 * tapK * fadeK);
-        fxDrawRibbon(c, px + 6, py - 12 - tapK * 4, 14, 0.7, 0.95 * tapK * fadeK, seed);
         c.save();
         c.globalAlpha = 0.2 * tapK * fadeK;
         c.fillStyle = FX_INK;
@@ -7668,18 +7674,14 @@ function playPageSkill(el, skill, opts = {}) {
       return true;
     },
   };
+  psActiveByEl.set(el, anim);
   fxAnims.add(anim);
   fxStartLoop();
   return {
     interaction,
     durationMs,
     castMs,
-    cancel() {
-      if (anim.done) return;
-      if (!anim.fading) anim.fading = performance.now();
-      if (body) body.restore();
-      fxStartLoop();
-    },
+    cancel() { anim.fadeOut(); },
   };
 }
 
@@ -7687,7 +7689,17 @@ function playPageSkill(el, skill, opts = {}) {
 /**
  * Pawge Page Walker — 页面平台站立 / 行走 / 跳跃 / 边缘掉落 / 滚动跟随控制器
  * 严格只通过通用木偶引擎 (PetPuppet) 公开 API 驱动，零入侵引擎内部状态。
+ *
+ * 移动纪律（li：“想去哪就老老实实的走”）：一切长距离移动必须沿地面/
+ * 台面行走或沿侧边攀爬连续完成；跳跃只允许短间隙（横向 ≤170px、
+ * 上升 ≤150px、下落 ≤240px），且必须先走近起跳点。跨平台先诚实下降
+ * 到地面再走/爬过去；回地面/回视口/隐私避让同样不许瞬移钳位或长跳。
+ * 所有入口（自主、技能接近、公开 goToPlatform、点击台沿）共用这套路由。
  */
+const JUMP_MAX_DX = 170;
+const JUMP_MAX_RISE = 150;
+const JUMP_MAX_DROP = 240;
+const CLIMB_PREFER_RISE = 105;
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -7776,6 +7788,7 @@ class PageWalker {
     this._jump = null;     // { startX, startY, targetPlatform, targetOffsetX, duration, crouchDur, elapsed, peakLift }
     this._climb = null;    // { phase, platform, side, dir, lastDir, offsetY, ... }
     this._pendingClimb = null;
+    this._pendingTravel = null; // { plat, opts } 下降到地面后继续前往的目标台
     this._scrollWaitTimer = null;
 
     // 拖拽态
@@ -7851,6 +7864,45 @@ class PageWalker {
 
   getMetrics() {
     return this._getMetrics();
+  }
+
+  /** 短间隙跳跃是否成立（移动纪律的硬上限，所有起跳点共用） */
+  _jumpFeasible(fromX, fromY, landX, landY) {
+    return Math.abs(landX - fromX) <= JUMP_MAX_DX
+      && (fromY - landY) <= JUMP_MAX_RISE
+      && (landY - fromY) <= JUMP_MAX_DROP;
+  }
+
+  /** 取消一切待执行的跨台行程（拖拽/打断/显式回地面时） */
+  cancelTravel() {
+    this._pendingTravel = null;
+    this._pendingClimb = null;
+    this._approach = null;
+    if (this._scrollWaitTimer) {
+      clearTimeout(this._scrollWaitTimer);
+      this._scrollWaitTimer = null;
+    }
+  }
+
+  /**
+   * 从当前台面诚实下降到地面：能爬就沿侧边爬下；不能爬就走到边缘落下；
+   * 只有矮台（≤240px）才允许原地轻落。绝不瞬移钳位 feetY。
+   */
+  _descendToGround() {
+    if (this.mode === 'ground') return true;
+    if (this.mode === 'climb' && this._climb) {
+      if (this._climb.phase === 'approach_ground') return this.abortClimbApproach();
+      if (this._climb.phase === 'climb') return this.resumeClimb(1);
+      return true; // latch/crest/step_to_edge 进行中，落地后由 pending 接管
+    }
+    if (this.mode !== 'platform' || !this.anchorPlatform) return false;
+    const m = this._getMetrics();
+    const rect = this.perception.getViewportRect(this.anchorPlatform, true);
+    const height = rect ? m.groundY - rect.top : 0;
+    if (this.climbDownFromPlatform()) return true;
+    if (height > JUMP_MAX_DROP) return this.walkOffEdge();
+    this._enterAir(0, 45, true);
+    return true;
   }
 
   setAutoPatrol(enabled) {
@@ -8035,13 +8087,16 @@ class PageWalker {
 
     const wallX = this._getWallFeetX(rect, c.side);
     if (c.phase === 'climb') {
-      c.offsetY = clamp(c.offsetY, 0, Math.max(8, rect.height));
-      if (rect.top >= m.groundY - 18) {
+      // offsetY 可大于元素高度：元素底边悬在地面上方时，宠物沿墙面从地面
+      // 一路爬到台沿（连续攀爬），不是跳到元素底边再爬
+      c.offsetY = clamp(c.offsetY, 0, Math.max(8, m.groundY - rect.top + 8));
+      if (rect.top >= m.groundY - 18 && c.dir > 0) {
         this._landOnGround(60);
         return false;
       }
       const nextY = rect.top + c.offsetY;
-      if (this.perception.isPointBlocked(wallX, clamp(nextY - 24, rect.top, m.groundY), 14, 14)) {
+      if (c.offsetY <= rect.height
+        && this.perception.isPointBlocked(wallX, clamp(nextY - 24, rect.top, m.groundY), 14, 14)) {
         this._enterAir(c.side === 'left' ? -45 : 45, 16, true);
         return false;
       }
@@ -8170,7 +8225,6 @@ class PageWalker {
     this._approach = null;
     this._jump = null;
     this._climb = null;
-    this._pendingClimb = null;
     this._clickHop = null;
     this._vx = 0;
     this._vy = 0;
@@ -8184,6 +8238,26 @@ class PageWalker {
     this._modeTimer = 2.2;
     this._renderPosition();
     this._notifyState();
+    // 下降途中落到下层台：行程未完，落地缓冲后继续下降/前往
+    if ((this._pendingTravel && this._pendingTravel.plat.id !== platform.id)
+      || (this._pendingClimb && this._pendingClimb.plat.id !== platform.id)) {
+      setTimeout(() => {
+        if (this.mode !== 'platform') return;
+        if (this._pendingTravel) {
+          const t = this._pendingTravel;
+          if (this.anchorPlatform?.id === t.plat.id) { this._pendingTravel = null; return; }
+          this._pendingTravel = null;
+          this.goToPlatform(t.plat, { ...t.opts, allowScroll: false, allowOffscreen: true });
+        } else if (this._pendingClimb) {
+          const t = this._pendingClimb;
+          this._pendingClimb = null;
+          this.climbToPlatform(t.plat, t.opts);
+        }
+      }, 520);
+      return;
+    }
+    this._pendingTravel = null;
+    this._pendingClimb = null;
     this._scheduleEdgeVisibilityRecovery();
   }
 
@@ -8210,7 +8284,17 @@ class PageWalker {
     this._renderPosition();
     this._notifyState();
 
-    if (this._pendingClimb) {
+    if (this._pendingTravel) {
+      const pending = this._pendingTravel;
+      this._pendingTravel = null;
+      // 落地缓冲后继续走/爬过去（不抢滚动条）
+      setTimeout(() => {
+        if (this.mode === 'ground') {
+          this.goToPlatform(pending.plat,
+            { ...pending.opts, allowScroll: false, allowOffscreen: true });
+        }
+      }, 380);
+    } else if (this._pendingClimb) {
       const pending = this._pendingClimb;
       this._pendingClimb = null;
       this.climbToPlatform(pending.plat, pending.opts);
@@ -8285,6 +8369,7 @@ class PageWalker {
     this._jump = null;
     this._climb = null;
     this._pendingClimb = null;
+    this._pendingTravel = null;
     this._clickHop = null;
     this.walkingOffEdge = false;
     const m = this._getMetrics();
@@ -8363,18 +8448,20 @@ class PageWalker {
   }
 
   /**
-   * 从地面/当前位置跳到指定平台（如视口外则先平滑滚动到位再起跳）
+   * 前往指定平台（移动纪律路由）：同台走过去；短间隙先走近再跳；
+   * 高台沿侧边爬；跨台先诚实下降到地面，再走/爬过去。目标不可达
+   * （太高又不可爬）返回 false，绝不长跳硬凑。
    */
   goToPlatform(target, opts = {}) {
     const plat = this._resolvePlatformArg(target);
     if (!plat) return false;
+    if (this.mode === 'drag' || this.mode === 'air' || this.mode === 'jump') return false;
 
     const allowScroll = opts.allowScroll !== false;
     const allowOffscreen = Boolean(opts.allowOffscreen);
     this._approach = null;
-    this._jump = null;
-    this._climb = null;
     this._pendingClimb = null;
+    this._pendingTravel = null;
     this._walkTarget = null;
     this.walkingOffEdge = false;
     this.pet.setVelocity(0, 0);
@@ -8384,9 +8471,18 @@ class PageWalker {
     }
 
     const r = this.perception.getViewportRect(plat, true);
+    if (!r || r.width < 28) return false;
     const vh = window.innerHeight || 820;
 
-    // 确保落地台沿处在一个舒服、完全可见的视口窗口内（自主决策时 allowScroll=false 不强行抢滚动条）
+    // 已在目标台上：沿台面走过去
+    if (this.mode === 'platform' && this.anchorPlatform?.id === plat.id) {
+      const goal = clamp(r.width * 0.5, plat.standMinOffset, plat.standMaxOffset);
+      if (Math.abs(goal - this.platformOffsetX) > 6) this.walkOnPlatformTo(goal, 44);
+      return true;
+    }
+
+    // 确保落地台沿处在可见窗口内（自主决策 allowScroll=false 不抢滚动条；
+    // allowOffscreen 的越屏探索也必须走/爬过去，不许跳出视口）
     if (r.top < 110 || r.top > vh - 56) {
       if (!allowScroll) {
         if (!allowOffscreen && (r.top < 72 || r.top > vh - 40)) return false;
@@ -8397,18 +8493,80 @@ class PageWalker {
         window.scrollTo({ top: scrollTargetY, behavior: 'smooth' });
         this._scrollWaitTimer = setTimeout(() => {
           this._scrollWaitTimer = null;
-          this._startApproachOrJump(this.perception.getPlatformByEl(plat.el) || plat);
-        }, 320);
+          this.goToPlatform(this.perception.getPlatformByEl(plat.el) || plat,
+            { ...opts, allowScroll: false, allowOffscreen: true });
+        }, 420);
         return true;
       }
     }
+    return this._routeToPlatform(plat, opts);
+  }
 
-    this._startApproachOrJump(plat);
-    return true;
+  /** goToPlatform 的路由主体（视口检查已过） */
+  _routeToPlatform(plat, opts = {}) {
+    const r = this.perception.getViewportRect(plat, true);
+    if (!r || r.width < 28) return false;
+    const m = this._getMetrics();
+    const targetOffsetX = clamp(r.width * 0.5, plat.standMinOffset, plat.standMaxOffset);
+    const landVpX = r.left + targetOffsetX;
+
+    if (this.mode === 'platform' && this.anchorPlatform?.id !== plat.id) {
+      // 跨台：只有短间隙（相邻台沿）才允许直接跳；否则先下降到地面，
+      // 落地后由 _pendingTravel 继续走/爬过去。
+      const takeoff = this._takeoffPoint(landVpX, r.top);
+      if (takeoff && this._jumpFeasible(takeoff.x, this.feetY, landVpX, r.top)
+        && Math.abs(takeoff.x - this.feetX) <= 260) {
+        return this._startApproachOrJump(plat);
+      }
+      this._pendingTravel = { plat, opts };
+      if (!this._descendToGround()) { this._pendingTravel = null; return false; }
+      return true;
+    }
+
+    if (this.mode === 'climb') {
+      // 墙上：先爬下到地面，落地后继续前往
+      this._pendingTravel = { plat, opts };
+      if (!this._descendToGround()) { this._pendingTravel = null; return false; }
+      return true;
+    }
+
+    // 地面出发
+    const rise = m.groundY - r.top;
+    if (rise > CLIMB_PREFER_RISE && this.perception.isClimbablePlatform(plat)
+      && this.canClimbToPlatform(plat)) {
+      return this.climbToPlatform(plat, { allowScroll: false });
+    }
+    if (rise > JUMP_MAX_RISE) {
+      // 太高又爬不了：不成立（调用方换目标），绝不长跳
+      if (this.perception.isClimbablePlatform(plat)) {
+        return this.climbToPlatform(plat, { allowScroll: false });
+      }
+      return false;
+    }
+    return this._startApproachOrJump(plat);
+  }
+
+  /** 当前站立面内可达的起跳点（距落点约 95px，钳在地面/台面范围内） */
+  _takeoffPoint(landVpX, landY) {
+    const m = this._getMetrics();
+    const dir = this.feetX < landVpX ? -1 : 1;
+    let x = landVpX + dir * 95;
+    if (this.mode === 'ground') {
+      x = clamp(x, m.minGroundX, m.maxGroundX);
+    } else if (this.mode === 'platform' && this.anchorPlatform) {
+      const cur = this.perception.getViewportRect(this.anchorPlatform, true);
+      if (!cur) return null;
+      x = clamp(x, cur.left + this.anchorPlatform.standMinOffset,
+        cur.left + this.anchorPlatform.standMaxOffset);
+    } else {
+      return null;
+    }
+    return { x, y: this.feetY };
   }
 
   /**
-   * 演示从地面跳上可达的低矮平台（若当前滚动位置底部无低平台，先卷动使最近平台进入跳跃高度带）
+   * 演示从地面上到可达的低矮平台：走近起跳点再短跳（或爬），
+   * 若当前滚动位置无低平台，先卷动使最近平台进入可达高度带。
    */
   hopNearestLowPlatform() {
     if (this.mode !== 'ground') {
@@ -8416,7 +8574,7 @@ class PageWalker {
       this._scrollWaitTimer = setTimeout(() => {
         this._scrollWaitTimer = null;
         this.hopNearestLowPlatform();
-      }, 420);
+      }, 900);
       return true;
     }
 
@@ -8424,7 +8582,7 @@ class PageWalker {
     const reachable = this.perception.platforms.filter((p) => {
       const r = this.perception.getViewportRect(p);
       const rise = m.groundY - r.top;
-      return rise >= 38 && rise <= 235;
+      return rise >= 38 && rise <= JUMP_MAX_RISE;
     });
 
     if (reachable.length) {
@@ -8433,69 +8591,66 @@ class PageWalker {
         const rb = this.perception.getViewportRect(b);
         return Math.abs(ra.left + ra.width * 0.5 - this.feetX) - Math.abs(rb.left + rb.width * 0.5 - this.feetX);
       });
-      this._startApproachOrJump(reachable[0]);
-      return true;
+      return this.goToPlatform(reachable[0], { allowScroll: false });
     }
 
-    // 仅选择可通过向下滚动带入底部跳跃高度带（docTop >= groundY - 220）的低矮可达平台
-    const minScrollableDocTop = m.groundY - 220;
+    const minScrollableDocTop = m.groundY - 160;
     const candidates = this.perception.platforms.filter((p) => p.docTop >= minScrollableDocTop);
     const fallback =
       candidates.find((p) => p.kind === 'button' || p.kind === 'code' || p.kind === 'heading' || p.kind === 'quote') ||
       candidates[0] ||
       this.perception.platforms[this.perception.platforms.length - 1];
     if (!fallback) return false;
-    const desiredScrollY = Math.max(0, fallback.docTop - (m.groundY - 155));
+    const desiredScrollY = Math.max(0, fallback.docTop - (m.groundY - 120));
     window.scrollTo({ top: desiredScrollY, behavior: 'smooth' });
     this._scrollWaitTimer = setTimeout(() => {
       this._scrollWaitTimer = null;
-      this._startApproachOrJump(this.perception.getPlatformByEl(fallback.el) || fallback);
-    }, 360);
+      this.goToPlatform(this.perception.getPlatformByEl(fallback.el) || fallback,
+        { allowScroll: false, allowOffscreen: true });
+    }, 460);
     return true;
   }
 
   _startApproachOrJump(plat) {
-    if (!plat) return;
+    if (!plat) return false;
     const r = this.perception.getViewportRect(plat, true);
-    if (!r || r.width < 28) return;
-
+    if (!r || r.width < 28) return false;
     const targetOffsetX = clamp(r.width * 0.5, plat.standMinOffset, plat.standMaxOffset);
     const landVpX = r.left + targetOffsetX;
-    const dx = Math.abs(landVpX - this.feetX);
 
-    if (dx > 340 && (this.mode === 'ground' || this.mode === 'platform')) {
-      const m = this._getMetrics();
-      let desiredStandX = landVpX + (this.feetX < landVpX ? -230 : 230);
-      if (this.mode === 'ground') {
-        desiredStandX = clamp(desiredStandX, m.minGroundX, m.maxGroundX);
-      } else if (this.anchorPlatform) {
-        const curRect = this.perception.getViewportRect(this.anchorPlatform, true);
-        desiredStandX = clamp(
-          desiredStandX,
-          curRect.left + this.anchorPlatform.standMinOffset,
-          curRect.left + this.anchorPlatform.standMaxOffset
-        );
+    // 先老老实实走到起跳点（距落点约 95px），再短跳；起跳点在当前
+    // 站立面内不可达或跳跃超限时改走下降+地面路由，绝不原地长跳。
+    const takeoff = this._takeoffPoint(landVpX, r.top);
+    if (!takeoff || !this._jumpFeasible(takeoff.x, this.feetY, landVpX, r.top)) {
+      if (this.mode === 'platform') {
+        this._pendingTravel = { plat, opts: { allowScroll: false, allowOffscreen: true } };
+        if (this._descendToGround()) return true;
+        this._pendingTravel = null;
       }
-      if (Math.abs(desiredStandX - this.feetX) > 18) {
-        this._approach = { platform: plat, targetOffsetX, takeoffX: desiredStandX };
-        return;
-      }
+      return false;
     }
-
-    this._launchJump(plat, targetOffsetX);
+    if (Math.abs(takeoff.x - this.feetX) > 12) {
+      this._approach = { platform: plat, targetOffsetX, takeoffX: takeoff.x };
+      this._notifyState();
+      return true;
+    }
+    return this._launchJump(plat, targetOffsetX);
   }
 
   _launchJump(plat, targetOffsetX) {
     const r = this.perception.getViewportRect(plat, true);
-    if (!r) return;
+    if (!r) return false;
     const landVpX = r.left + targetOffsetX;
+    // 硬守卫：任何调用方都不能突破短间隙上限
+    if (!this._jumpFeasible(this.feetX, this.feetY, landVpX, r.top)) return false;
     this.facing = landVpX >= this.feetX ? 1 : -1;
     this.pet.setFacing(this.facing).setSpeed(0).setPose('jump').setExpression('happy');
 
     const rise = Math.max(0, this.feetY - r.top);
-    const totalDur = clamp(0.88 + (rise > 240 ? (rise - 240) / 1400 : 0), 0.88, 1.12);
+    const dx = Math.abs(landVpX - this.feetX);
+    const totalDur = clamp(0.62 + dx / 520 + rise / 900, 0.62, 0.95);
     const crouchDur = 0.19;
-    const peakLift = clamp(46 + rise * 0.14, 46, 108);
+    const peakLift = clamp(38 + rise * 0.16 + dx * 0.08, 38, 84);
 
     this.mode = 'jump';
     this.anchorPlatform = null;
@@ -8513,6 +8668,7 @@ class PageWalker {
       peakLift,
     };
     this._notifyState();
+    return true;
   }
 
   /**
@@ -8520,8 +8676,7 @@ class PageWalker {
    */
   walkOffEdge(preferredDir = null) {
     if (this.mode !== 'platform' || !this.anchorPlatform) return false;
-    this._climb = null;
-    this._pendingClimb = null;
+    this._climb = null; // _pendingTravel/_pendingClimb 由调用方管理，下降后继续
     this.pet.setVelocity(0, 0);
     const r = this.perception.getViewportRect(this.anchorPlatform, true);
     const m = this._getMetrics();
@@ -8542,17 +8697,17 @@ class PageWalker {
     return true;
   }
 
+  /**
+   * 回到地面：诚实下降（爬下/走下边缘/矮台轻落），urgentVisible 也
+   * 不许瞬移钳位——离屏时沿墙爬下或走下边缘自然进入视口。
+   */
   returnToGround(urgentVisible = false) {
+    void urgentVisible;
     this._pendingClimb = null;
+    this._pendingTravel = null;
     if (this.mode === 'ground') return true;
-    const m = this._getMetrics();
-    this._climb = null;
-    if (urgentVisible) {
-      if (this.feetY < -90) this.feetY = -90;
-      else if (this.feetY > m.vh + 90) this.feetY = m.vh + 60;
-    }
-    this._enterAir(0, urgentVisible ? 120 : 45, true);
-    return true;
+    if (this.mode === 'air' || this.mode === 'jump' || this.mode === 'drag') return true;
+    return this._descendToGround();
   }
 
   /**
@@ -8576,9 +8731,11 @@ class PageWalker {
       this._scrollWaitTimer = null;
     }
 
-    if (this.mode === 'platform') {
+    if (this.mode === 'platform' || this.mode === 'climb') {
+      // 先诚实下降到地面，落地后由 _pendingClimb 继续爬目标台
+      this._pendingTravel = null;
       this._pendingClimb = { plat, opts };
-      this._enterAir(0, 45, true);
+      if (!this._descendToGround()) { this._pendingClimb = null; return false; }
       return true;
     }
     this._pendingClimb = null;
@@ -8616,7 +8773,7 @@ class PageWalker {
 
     const m = this._getMetrics();
     const wallX = this._getWallFeetX(rect, side);
-    const latchOffsetY = clamp(rect.height - 12, 16, rect.height - 4);
+    const latchOffsetY = clamp(m.groundY - rect.top, 16, 6000);
     const alreadyNearWall = Math.abs(wallX - this.feetX) <= 10;
 
     this.mode = 'climb';
@@ -8658,28 +8815,18 @@ class PageWalker {
     if (!c) return;
     const wallX = this._getWallFeetX(rect, c.side);
     const wallFacing = this._getWallFacing(c.side);
-    const latchY = Math.min(m.groundY, rect.top + c.latchOffsetY);
-    const rise = Math.max(0, this.feetY - latchY);
-
+    // 移动纪律：不跳上墙。从地面当前位置直接抓墙，沿墙面连续爬到台沿，
+    // 哪怕元素底边悬在半空——爬的是它侧边所在的墙面。
     this.facing = wallFacing;
     this.feetX = wallX;
-
-    if (rise <= 28) {
-      c.phase = 'climb';
-      c.dir = -1;
-      c.lastDir = -1;
-      c.offsetY = clamp(this.feetY - rect.top, 8, Math.max(12, rect.height - 6));
-      this.feetY = rect.top + c.offsetY;
-      this.pet.setFacing(wallFacing).setPose('climb_edge').setSpeed(62).setVelocity(0, -95).setExpression('neutral');
-    } else {
-      c.phase = 'latch_hop';
-      c.elapsed = 0;
-      c.duration = clamp(0.32 + rise / 650, 0.32, 0.52);
-      c.startX = this.feetX;
-      c.startY = this.feetY;
-      this.pet.setFacing(wallFacing).setPose('jump').setSpeed(0).setVelocity(0, 0).setExpression('happy');
-    }
+    this.feetY = Math.min(this.feetY, m.groundY);
+    c.phase = 'climb';
+    c.dir = -1;
+    c.lastDir = -1;
+    c.offsetY = clamp(this.feetY - rect.top, 4, Math.max(8, m.groundY - rect.top));
+    this.pet.setFacing(wallFacing).setPose('climb_edge').setSpeed(72).setVelocity(0, -120).setExpression('neutral');
     this._renderPosition();
+    this._notifyState();
   }
 
   /**
@@ -8728,7 +8875,7 @@ class PageWalker {
     this._approach = null;
     this._jump = null;
     this._walkTarget = null;
-    this._pendingClimb = null;
+    // _pendingTravel/_pendingClimb 保留：爬下是跨台行程的一段
 
     this._climb = {
       phase: 'step_to_edge',
@@ -8820,6 +8967,7 @@ class PageWalker {
   abortTransit() {
     this._approach = null;
     this._pendingClimb = null;
+    this._pendingTravel = null;
     this._walkTarget = null;
     this.walkingOffEdge = false;
     if (this._scrollWaitTimer) {
@@ -8846,7 +8994,11 @@ class PageWalker {
       this._notifyState();
       return this.mode;
     }
-    // climb / jump / air：清掉在途结构后自然下落（_enterAir 一并清理）
+    // 墙上：沿墙爬下（不许松手长落）；jump/air 已在空中，自然落地
+    if (this.mode === 'climb' && this._climb?.phase === 'climb') {
+      this.resumeClimb(1);
+      return this.mode;
+    }
     this._enterAir(0, 45, true);
     return this.mode;
   }
@@ -9155,6 +9307,7 @@ class PageWalker {
       this._jump = null;
       this._climb = null;
       this._pendingClimb = null;
+      this._pendingTravel = null;
       this._dragMoved = false;
       this._dragVx = 0;
       this._dragVy = 0;
@@ -9365,8 +9518,8 @@ class PageWalker {
       const recentRelease = now - this._lastDragMouse.t < 110;
       const rawVx = Math.abs(this._dragVx) >= 40 ? this._dragVx : (recentRelease ? this._dragPeakVx * 0.72 : 0);
       const rawVy = Math.abs(this._dragVy) >= 40 ? this._dragVy : (recentRelease ? this._dragPeakVy * 0.72 : 0);
-      const throwVx = clamp(rawVx * 0.36, -540, 540);
-      const throwVy = clamp(rawVy * 0.32, -620, 480);
+      const throwVx = clamp(rawVx * 0.36, -430, 430);
+      const throwVy = clamp(rawVy * 0.32, -520, 480);
 
       if (this._reducedMotion) {
         this.mode = 'ground';
@@ -9567,7 +9720,7 @@ class PageWalker {
       }
 
       if (c.dir < 0) {
-        c.offsetY -= 126 * dt;
+        c.offsetY -= 178 * dt;
         if (c.offsetY <= 4) {
           c.phase = 'crest';
           c.elapsed = 0;
@@ -9584,19 +9737,14 @@ class PageWalker {
         return;
       }
 
-      c.offsetY += 120 * dt;
+      c.offsetY += 168 * dt;
       const nextY = rect.top + c.offsetY;
       if (nextY >= m.groundY) {
         this.feetX = wallX;
         this._landOnGround(90);
         return;
       }
-      if (c.offsetY >= Math.max(12, rect.height - 6)) {
-        this.feetX = wallX;
-        this.feetY = Math.min(m.groundY, rect.bottom);
-        this._enterAir(0, 52, false, plat.id);
-        return;
-      }
+      // 爬过元素底边后继续沿墙面爬到地面，不松手坠落
       if (this._syncFromClimb()) this._renderPosition();
       return;
     }
@@ -9720,7 +9868,7 @@ class PageWalker {
 
     if (this.mode === 'air') {
       const prevY = this.feetY;
-      this._vy += 1550 * dt;
+      this._vy = Math.min(1150, this._vy + 1550 * dt);
       let nextY = prevY + this._vy * dt;
       const nextX = clamp(this.feetX + this._vx * dt, m.minGroundX, m.maxGroundX);
       if (nextX <= m.minGroundX || nextX >= m.maxGroundX) {
@@ -9772,7 +9920,11 @@ class PageWalker {
       const ap = this._approach;
       const dx = ap.takeoffX - this.feetX;
       if (Math.abs(dx) <= 10) {
-        this._launchJump(ap.platform, ap.targetOffsetX);
+        this._approach = null;
+        if (!this._launchJump(ap.platform, ap.targetOffsetX)) {
+          // 目标在走近途中移远/升高：重新路由（走/爬/下降），不长跳
+          this.goToPlatform(ap.platform, { allowScroll: false, allowOffscreen: true });
+        }
         return;
       }
       this.facing = dx >= 0 ? 1 : -1;
@@ -10071,7 +10223,7 @@ const GENERIC_SKILLS = [
     id: 'underline-sweep', interaction: 'underline', element: 'light', power: 0.55, cooldownMs: 60000, pose: 'cast', weight: 1,
     castPose: { variant: 'sweep', amplitude: 0.9, wind: 0.9 },
     name: { en: 'Underline', 'zh-CN': '划线' },
-    description: { en: 'Sweeps a coral line under a line of text, then it fades away.', 'zh-CN': '在一段文字下划出一条珊瑚线，停留片刻后淡去。' },
+    description: { en: 'Sweeps a pencil line under a line of text, then it fades away.', 'zh-CN': '在一段文字下划出一条铅笔线，停留片刻后淡去。' },
     line: { en: 'This line.', 'zh-CN': '这一行。' },
     particle: { color: '#EA6B58', shape: 'ribbon', count: 6 },
   },
@@ -11197,26 +11349,25 @@ class BehaviourBrain {
   }
 
   _beginReturnToViewport(forceGround = false) {
+    void forceGround;
     this._excursionActive = false;
     this._returningToViewport = true;
     this._returnStartedAt = this._elapsed;
-    const currentlyOffscreen = !this._isPetInViewport();
-    const visibleChoice = forceGround ? null : this._pickVisitablePlatform({ forceInViewOnly: true });
-    if (visibleChoice && visibleChoice.rect) {
-      const cx = visibleChoice.rect.left + visibleChoice.rect.width * 0.5;
-      const directJumpSafe = !currentlyOffscreen || Math.abs(cx - this.walker.feetX) <= 340;
-      if (
-        directJumpSafe &&
-        (this.walker.feetY > this.walker.getMetrics().groundY + 12 || Math.random() < 0.65) &&
-        this.walker.goToPlatform(visibleChoice.plat, { allowScroll: false })
-      ) {
-        this._lastVisitAt = this._elapsed;
-        const pLabel = this.perception.getKindLabel ? this.perception.getKindLabel(visibleChoice.plat.kind) : visibleChoice.plat.kindLabel;
-        this._setState('visiting_jump', coreT('brain.returnToPlat', { label: pLabel }), 0);
-        return true;
-      }
+    // 移动纪律：回视口也老老实实走——在台上/墙上就爬下或走下边缘到
+    // 地面（地面永远在视口内），绝不朝可见台长跳或瞬移钳位。
+    if (this.walker.mode === 'platform' || this.walker.mode === 'climb') {
+      this.walker.returnToGround(true);
+      this._setState('leaving_plat', coreT('brain.returnViewportGround'), 0);
+      return true;
     }
-    this.walker.returnToGround(true);
+    if (this.walker.mode === 'ground') {
+      const m = this.walker.getMetrics();
+      const target = clamp(this.walker.feetX, m.minGroundX + 16, m.maxGroundX - 16);
+      if (Math.abs(target - this.walker.feetX) > 6) this.walker.walkToGroundX(target, 72);
+      this._setState('ground_walk', coreT('brain.returnViewportGround'), 2.4);
+      return true;
+    }
+    // air/jump 已在空中，自然落地即回视口
     this._setState('leaving_plat', coreT('brain.returnViewportGround'), 0);
     return true;
   }
@@ -11240,13 +11391,15 @@ class BehaviourBrain {
       }
     }
 
-    // 施法中：只响应打断（表单/弹窗/拖拽让路优先），其余行为暂停
+    // 施法中：只响应打断（表单/弹窗/拖拽让路优先），其余行为暂停；
+    // 接近阶段驱动宠物走/爬到目标旁边再释放
     if (this._casting) {
       if (this._isFormActive() || this.perception?.modalState?.active || this.walker.mode === 'drag') {
         this._cancelCast();
-      } else {
-        return;
+      } else if (this._casting.transit) {
+        this._stepCastTransit(this._casting);
       }
+      return;
     }
 
     // 减少动态效果模式：安分停在原地/角落，不漫游不跳跃，仍响应聚焦密码框捂眼礼貌
@@ -11341,7 +11494,9 @@ class BehaviourBrain {
         this.state === 'sleeping';
       const returnInFlight =
         this._returningToViewport &&
-        (this.walker.mode === 'jump' || this.walker.mode === 'air');
+        (this.walker.mode === 'jump' || this.walker.mode === 'air'
+          || this.walker.mode === 'climb' || Boolean(this.walker._approach)
+          || this.walker.walkingOffEdge || Boolean(this.walker._walkTarget));
       const returnApproachStale =
         this._returningToViewport &&
         !returnInFlight &&
@@ -11683,7 +11838,7 @@ class BehaviourBrain {
     const climbOk = !isOffscreen && this.walker.canClimbToPlatform(plat);
     const pLabel = this.perception.getKindLabel ? this.perception.getKindLabel(plat.kind) : plat.kindLabel;
 
-    const useClimb = preferClimb !== null ? preferClimb && climbOk : climbOk && (rise > 200 || Math.random() < 0.38);
+    const useClimb = preferClimb !== null ? preferClimb && climbOk : climbOk && (rise > 90 || Math.random() < 0.38);
     if (useClimb) {
       this._climbPausedOnce = false;
       if (this.walker.climbToPlatform(plat, { allowScroll: false })) {
@@ -11861,7 +12016,7 @@ class BehaviourBrain {
       const safeClimbSide = plat && rect ? this._pickSafeClimbDownSide(plat, rect) : null;
       const safeEdge = plat && rect ? this._pickSafeEdgeDir(plat, rect) : null;
 
-      if (safeClimbSide && (rise > 200 || Math.random() < 0.45)) {
+      if (safeClimbSide && (rise > 90 || Math.random() < 0.45)) {
         if (this.walker.climbDownFromPlatform(safeClimbSide)) {
           this._setState('leaving_plat', coreT('brain.climbDown'), 0);
           return;
@@ -12237,16 +12392,97 @@ class BehaviourBrain {
 
     const cast = {
       skill, cand, source: opts.source || 'manual',
-      timers: [], handles: [], settled: false, cancelled: false,
+      timers: [], handles: [], settled: false, cancelled: false, transit: null,
     };
     this._casting = cast;
+    this.walker.cancelWalk();
+    if (typeof this.walker.cancelTravel === 'function') this.walker.cancelTravel();
+    const rect = cand.el.getBoundingClientRect();
+    const facing = rect.left + rect.width / 2 >= this.walker.feetX ? 1 : -1;
+    this.walker.facing = facing;
+    this.pet.setFacing(facing);
+    this.pet.setLook(facing * 80, clamp((rect.top - this.walker.feetY) / 4, -42, 42));
+    this._setState('casting', coreT('brain.casting', { name: this._skillText(skill, 'name') }), 0);
+
+    // 移动纪律：目标不在手边就先老老实实走/爬过去再施放，不隔空施法、
+    // 不画牵引线。reduced-motion / skillEffects off 不旅行，原地温和处理。
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dist = Math.hypot(cx - this.walker.feetX, cy - this.walker.feetY);
+    const onTarget = this.walker.mode === 'platform'
+      && this.walker.anchorPlatform?.el === cand.el;
+    if (!this._reducedMotion && this.skillEffects !== 'off' && !onTarget && dist > 300) {
+      cast.transit = { startedAt: this._elapsed, leg: 'approach' };
+      this.pet.setSpeed(0).setExpression('thinking').setPose('stand');
+      return true;
+    }
+    this._beginCastRelease(cast);
+    return true;
+  }
+
+  /** 接近阶段：下降→地面行走→（目标高且可爬时）爬上目标台，到达后释放 */
+  _stepCastTransit(cast) {
+    const { cand } = cast;
+    const el = cand.el;
+    const abort = () => {
+      cast.transit = null;
+      cast.settled = true;
+      this.walker.cancelWalk(true);
+      if (typeof this.walker.cancelTravel === 'function') this.walker.cancelTravel();
+      this._finishCast(cast, true);
+    };
+    if (!el.isConnected || this._elapsed - cast.transit.startedAt > 18) { abort(); return; }
+    try { if (el.matches(':hover') || el.matches(':active')) { abort(); return; } } catch (_) {}
+    const w = this.walker;
+    // 在途移动（爬/跳/走下边缘/落地缓冲/地面行走）未完，先等
+    if (w.mode === 'air' || w.mode === 'jump' || w.mode === 'climb'
+      || w._approach || w.walkingOffEdge || w.isLanding()) return;
+    const rect = el.getBoundingClientRect();
+    const m = w.getMetrics();
+    if (w.mode === 'platform') {
+      if (w.anchorPlatform?.el === el) { cast.transit = null; this._beginCastRelease(cast); return; }
+      const dist = Math.hypot(rect.left + rect.width / 2 - w.feetX, rect.top + rect.height / 2 - w.feetY);
+      if (dist <= 260) { cast.transit = null; this._beginCastRelease(cast); return; }
+      cast.transit.leg = 'descend';
+      w.returnToGround();
+      return;
+    }
+    if (w.mode !== 'ground') return;
+    if (w._walkTarget) return; // 正在走过去
+    // 目标高悬且可爬：爬上目标台再施放（站在内容边上做事）
+    const plat = cand.plat || (this.perception.getPlatformByEl
+      ? this.perception.getPlatformByEl(el) : null);
+    if (plat && rect.bottom < m.groundY - 330 && rect.top > 150
+      && this.perception.isClimbablePlatform(plat) && w.canClimbToPlatform(plat)) {
+      cast.transit.leg = 'climb';
+      if (w.climbToPlatform(plat, { allowScroll: false })) return;
+    }
+    const cx = rect.left + rect.width / 2;
+    const side = w.feetX < cx ? -1 : 1;
+    const desiredX = clamp(cx + side * Math.min(150, rect.width / 2 + 60),
+      m.minGroundX, m.maxGroundX);
+    if (Math.abs(desiredX - w.feetX) > 64) {
+      cast.transit.leg = 'walk';
+      const facing = desiredX >= w.feetX ? 1 : -1;
+      w.facing = facing;
+      this.pet.setFacing(facing);
+      if (w.walkToGroundX(desiredX, 92)) return;
+      // 行走被拒（落地缓冲等）：下一拍重试，超时兜底在上方
+      return;
+    }
+    cast.transit = null;
+    this._beginCastRelease(cast);
+  }
+
+  /** 到达手边后的释放：蓄力姿态 + 喊名气泡 + 风up 后落地互动 */
+  _beginCastRelease(cast) {
+    const { skill, cand } = cast;
     this.walker.cancelWalk();
     const rect = cand.el.getBoundingClientRect();
     const facing = rect.left + rect.width / 2 >= this.walker.feetX ? 1 : -1;
     this.walker.facing = facing;
     this.pet.setFacing(facing);
     this.pet.setLook(facing * 80, clamp((rect.top - this.walker.feetY) / 4, -42, 42));
-
     const pack = this.walker.petPack || {};
     const supported = Array.isArray(pack.supportedPoses) ? pack.supportedPoses : null;
     const pose = skill.pose || 'cast';
@@ -12263,12 +12499,9 @@ class BehaviourBrain {
     }
     if (!this._reducedMotion) this.pet.setPose(usePose);
     else this.pet.setPose('stand');
-    this._setState('casting', coreT('brain.casting', { name: this._skillText(skill, 'name') }), 0);
     this._showShoutBubble(skill);
-
     const windupMs = this._reducedMotion ? 140 : 500;
     cast.timers.push(setTimeout(() => this._releaseCast(cast), windupMs));
-    return true;
   }
 
   _releaseCast(cast) {
@@ -12338,7 +12571,12 @@ class BehaviourBrain {
     if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);
     if (aborted) this._hideShoutBubble();
     this.pet.setExpression('neutral');
-    if (!this.autonomy) {
+    if (this.walker.mode === 'climb' || this.walker.mode === 'air'
+      || this.walker.mode === 'jump' || this.walker.walkingOffEdge) {
+      // 接近途中中止：诚实下降/落地后由 leaving_plat 衔接
+      this.walker.returnToGround();
+      this._setState('leaving_plat', coreT('brain.backToGround'), 0);
+    } else if (!this.autonomy) {
       this.pet.setSpeed(0).setPose('stand');
       this._setState('ground_idle', coreT('brain.standBy'), 0);
     } else if (this.walker.mode === 'platform') {
@@ -12358,6 +12596,12 @@ class BehaviourBrain {
     if (!cast) return;
     this._casting = null;
     cast.cancelled = true;
+    if (cast.transit) {
+      cast.transit = null;
+      this.walker.cancelWalk(true);
+      if (typeof this.walker.cancelTravel === 'function') this.walker.cancelTravel();
+      this.walker.returnToGround();
+    }
     for (const t of cast.timers) clearTimeout(t);
     for (const h of cast.handles) h.cancel();
     if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);

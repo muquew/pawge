@@ -43,10 +43,13 @@
     <!-- ==================== 1. 首屏（核心主张 + 唯一接入卡片 + 实时感知台沿） ==================== -->
     <section class="hero-band" aria-labelledby="hero-title">
       <div class="container hero-grid">
+        <p class="sec-label" data-pawge-ignore="true"><span class="sec-no">01</span><span data-i18n="nav.top"></span></p>
         <div class="hero-copy">
+          <p class="hero-kicker" data-pawge-ignore="true">paw + page · Apache-2.0 · offline</p>
           <h1 id="hero-title" data-i18n="hero.title"></h1>
           <p class="hero-sub" data-i18n="hero.sub"></p>
           <div class="hero-actions" data-pawge-ignore="true">
+            <a class="strip-btn strip-btn--primary" href="#pets" data-i18n="hero.ctaPets"></a>
             <button type="button" class="strip-btn" id="togglePerceptionBtn" aria-pressed="false" data-i18n="bar.visShow"></button>
           </div>
         </div>
@@ -80,6 +83,7 @@
 <!-- ==================== 2. 双宠展示区（选宠 / 技能 / 动作 / 表情 / 栖木 / 昼夜） ==================== -->
     <section class="pets-band" id="pets" aria-labelledby="pets-title">
       <div class="container">
+        <p class="sec-label" data-pawge-ignore="true"><span class="sec-no">02</span><span data-i18n="nav.pets"></span></p>
         <div class="pets-head">
           <h2 id="pets-title" data-i18n="pets.title"></h2>
           <p class="pets-lead" data-i18n="pets.lead"></p>
@@ -87,10 +91,12 @@
 
         <div class="pet-picker" role="tablist" data-i18n-aria-label="pets.pickAria" data-pawge-ignore="true">
           <button type="button" class="pet-pick active" role="tab" aria-selected="true" data-pet-pick="bookmark">
+            <span class="pet-pick-tag" aria-hidden="true">A · petpack / puppet</span>
             <span class="pet-pick-name" data-i18n="pets.bookmark.name"></span>
             <span class="pet-pick-desc" data-i18n="pets.bookmark.desc"></span>
           </button>
           <button type="button" class="pet-pick" role="tab" aria-selected="false" data-pet-pick="chameleon">
+            <span class="pet-pick-tag" aria-hidden="true">B · petpack / pixel</span>
             <span class="pet-pick-name" data-i18n="pets.chameleon.name"></span>
             <span class="pet-pick-desc" data-i18n="pets.chameleon.desc"></span>
           </button>
@@ -139,6 +145,7 @@
     <!-- ==================== 3. 特性（卡片即台沿） ==================== -->
     <section class="features-band" id="features" aria-labelledby="features-title">
       <div class="container">
+        <p class="sec-label" data-pawge-ignore="true"><span class="sec-no">03</span><span data-i18n="nav.features"></span></p>
         <div class="features-head">
           <h2 id="features-title" data-i18n="features.title"></h2>
           <p class="features-lead" data-i18n="features.lead"></p>
@@ -163,6 +170,7 @@
     <!-- ==================== 4. 隐私避让与引文落脚 ==================== -->
     <section class="safety-band" id="safety" aria-labelledby="safety-title">
       <div class="container safety-grid">
+        <p class="sec-label" data-pawge-ignore="true"><span class="sec-no">04</span><span data-i18n="nav.safety"></span></p>
         <div class="safety-copy">
           <h2 id="safety-title" data-i18n="safety.title"></h2>
           <blockquote data-i18n="safety.quote"></blockquote>

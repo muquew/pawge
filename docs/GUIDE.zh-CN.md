@@ -20,6 +20,9 @@
 | `data-pawge-autonomy` | `data-autonomy` | `'true' \| 'false' \| '0' \| '1'` | `'true'` | 自主漫游、跳跃、昼夜睡眠与日常动作；仅 `'false'`/`'0'` 时关闭。 |
 | `data-pawge-spawn` | `data-spawn` | `'bottom-right' \| 'bottom-left' \| 'bottom-center' \| 'left' \| 'center'` | `'bottom-right'` | 地面水平初始出生位置预设。 |
 | `data-pawge-size` | `data-size` | `number`（`> 20`） | `116`（视口 `<= 600px` 为 `98`） | 槽位正方形宽高（CSS 像素）；`<= 20` 或非数字时回退 CSS 默认尺寸。 |
+| `data-pawge-skills` / `data-pawge-speech` | — | `'true' \| 'false' \| '0'` | `'true'` | 技能系统 / 施法喊名气泡开关（见 §6）。 |
+| `data-pawge-skill-frequency` | — | `'low' \| 'normal' \| 'high'` | `'normal'` | 自主施法频率（见 §6）。 |
+| `data-pawge-skill-effects` | — | `'real' \| 'visual' \| 'off'` | `'real'` | 命中效果层级（见 §6）。 |
 
 - **短 ID 解析：** 按 `packs/<id>.petpack.json` 相对于脚本自身目录定位（`dist/pawge.min.js` → `dist/packs/bookmark.petpack.json`）。
 - **不自动挂载：** 不写 `data-pawge-pet`（`<script src="./dist/pawge.min.js" defer></script>`）时仅暴露 `window.Pawge`，随后手动调用 `window.Pawge.mount(options)`。
@@ -50,6 +53,10 @@ await handle.ready;
 | `container` | 否 | `HTMLElement \| null` | `document.body` | 舞台 `.pawge-pet-stage` 的宿主元素（舞台默认使用视口固定定位，除非另行覆盖）。 |
 | `size` | 否 | `number` | CSS 默认值（桌面 `116` / 窄屏 `98`） | 槽位宽高（CSS 像素），数值且 `> 20` 时生效。 |
 | `onStateChange` | 否 | `(snapshot: PawgeStateSnapshot) => void \| null` | `null` | 行走模式、停留平台或大脑状态变化时触发。 |
+| `skills` / `speech` | 否 | `boolean` | `true` | 技能系统 / 施法喊名气泡（见 §6）。 |
+| `skillFrequency` | 否 | `'low' \| 'normal' \| 'high'` | `'normal'` | 自主施法频率与每小时上限。 |
+| `skillEffects` | 否 | `'real' \| 'visual' \| 'off'` | `'real'` | 命中效果层级；`'real'` 为有意默认值。 |
+| `onSkill` | 否 | `(event: SkillCastEvent) => void \| null` | `null` | 技能命中时触发，载荷 `{ skillId, element, targetMaterial, confidence, chained }`。 |
 
 ## 3. 生命周期句柄、状态快照与事件
 
@@ -63,6 +70,7 @@ await handle.ready;
 | `handle.slotEl` | `HTMLElement \| null` | `ready` 后可拖拽的 `.pawge-pet-slot` 节点。 |
 | `handle.destroyed` | `boolean` | 调用过 `handle.destroy()` 后为 `true`。 |
 | `handle.getState()` | `() => WalkerSnapshot \| null` | 当前 `PageWalker` 快照；未就绪或已销毁时为 `null`。 |
+| `handle.castSkill(id?, target?)` | `(string \| null, DetectedPlatform \| Element \| null) => boolean` | 立即施放技能（省略时情境挑选）；冷却中或让位时返回 `false`。 |
 | `handle.destroy()` | `() => void` | 停止动画循环与 DOM 监听，移除舞台节点；在 `ready` 前调用亦安全。 |
 
 `window.Pawge` 全局方法：`getInstances(): PawgeHandle[]`（当前活跃句柄的浅拷贝）与 `destroyAll(): void`（销毁全部活跃实例）。
@@ -125,7 +133,18 @@ handle.destroy();
 - **敏感区（`data-pawge-zone="payment"`，另支持 `"password"` / `"captcha"`）：** 密码框、`autocomplete="cc-*"` / 账单关键词与验证码标签会自动识别；自定义容器加此标注即可注册为 `restrictedZones`（聚焦时 `cover_eyes`，且禁止落脚）。
 - **不可关闭：** 敏感区捂眼避让（`cover_eyes`）、表单输入让位、模态弹窗让位与拖拽让位均不暴露关闭开关。
 
-## 6. 常见问题排查
+## 6. 技能
+
+宠物会偶尔对页面目标施放技能：先推断目标材质（纸、数据、玻璃、影……来自语义、计算样式与内容信号），喊出技能名，粒子沿弧线飞出，目标按属性×材质物理作出反应——火烧纸、电沿金属与数据传导、光照玻璃闪烁，反应还可链式扩散到邻近目标（≤320px、深度 ≤3、单次至多 6 个目标、每跳 ×0.7）。技能在宠物包内声明（`skills: SkillDef[]`，见 [PET_PUPPET_SPEC](./PET_PUPPET_SPEC.zh-CN.md)）；未声明技能的包使用引擎通用池（轻敲、环绕光点、微风拂过）。自带书签纸灵有六个技能。
+
+- **调度：** 自主施法低频——挂载后 45 秒内不施法，之后页面可见且近期有操作时约每 2–5 分钟一次，每小时封顶（`low` 10 / `normal` 20 / `high` 40）。隐私/表单让位、弹窗、睡眠、拖拽中永不施法；禁区、视口外、被悬停或聚焦的目标永不入选。连点宠物也可能触发施法。
+- **`skillEffects: 'real'`（默认，有意决定）：** 命中效果会短暂作用于目标本体——只写 `transform`/`filter`，动前 snapshot、播完逐字恢复，绝不改布局、DOM 与文本。目标被外部动画驱动、含 fixed 后代、面积过大（仅 filter）、正被交互，或是宠物所站/所攀/正要跳往的平台时，降级为纯 overlay 粒子。`'visual'` 只播 overlay，`'off'` 只喊名（粒子不飞）；不想真实反应时改这两档 opt-out。
+- **手动施法：** `handle.castSkill(id?, target?)` 返回是否成功起手；目标滚出视口时粒子消散，不进冷却、不触发 `onSkill`。`speech: false` 关喊名气泡，`skills: false` 完全关闭施法。
+- **减少动态效果：** 不自主施法、无气泡、无本体晃动；手动 `castSkill` 仍可调用（只播 overlay，返回 `true`）。
+- **预览：** Pawge Studio 的技能页可列出包内技能、对材质样本手动施法，并查看推断材质与置信度。`window.Pawge` 还暴露 `inferMaterial`、`resolveReaction`、`applyEffects`、`project`、`GENERIC_SKILLS` 高级接口。
+
+
+## 7. 常见问题排查
 
 ### 1. 页面上看不到宠物
 - **缺少 `pet`：** 自动挂载会跳过 `data-pawge-pet`/`data-pet` 缺失或为空的脚本；`mount({})` 未传 `pet` 会同步 throw。

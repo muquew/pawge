@@ -41,7 +41,7 @@ As `turn` goes `0` (front) -> `0.5` (three-quarter) -> `1.0` (side profile), pap
 - `sleep`: `setPose('sleep')` / `pet.sleep()` runs `sleep_enter` -> `sleep`; `pet.wake()` / returning to `stand` plays `sleep_wake` -> `stand`.
 - `drag`: suspended around the top anchor like a pendulum, with stretch and chain inertia.
 - `cover_eyes`: privacy yield — turns away (`turn` + arm shield) when a sensitive field (`password` / `payment` / `captcha`) is focused.
-- Multi-stage poses auto-chain `*_enter` -> `*` -> `*_exit` (`groom`, `eat`, `bounce`, `pounce`); traversal chains `jump` -> `fall` -> `land` -> `stand`.
+- Multi-stage poses auto-chain `*_enter` -> `*` -> `*_exit` (`groom`, `eat`, `bounce`, `pounce`, `cast` — wind-up leaning back with ribbon raised, release push, recover); traversal chains `jump` -> `fall` -> `land` -> `stand`.
 - Additive layer: `pet.triggerInteract('pet' | 'poke')` overlays squash/rebound without interrupting the active pose.
 
 ### Layer 2: Expression (`PetPuppetEngine.setExpression`)
@@ -71,14 +71,39 @@ Validated by [`tools/pack/validate.mjs`](../tools/pack/validate.mjs).
 | `chains` | No | `object` | Map of chain IDs (`0..N` Verlet chains). Each requires `segments` (`1..12`), `widths` (`length === segments + 1` if present), `restOffsets` (`length === segments` if present), plus `segmentLength`, `anchorX`, `anchorY`, `gravity`, `damping`, `windScale`, `waveAmp`, `waveFreq`, `restStiffness`, `fill`, `shade`. |
 | `parts` | Yes | `object` | Required non-empty arrays: `body`, `armL`, `armR`, `legL`, `legR`. Optional: `clipBack`, `clipFront`, `customMouths`. Legacy `bodyLower` / `bodyUpper` are rejected. Each item: `{ tag: "path" \| "rect" \| "circle" \| "ellipse", attrs: { ... } }` or `{ type: "image", src: "./sprite.png", x, y, width, height }`. |
 | `expressions` | Yes | `array` | Non-empty; must include `name: "neutral"`; duplicate names rejected. `eyeStyle` must be in `VALID_EYE_STYLES`; `mouth` must match `BUILTIN_MOUTHS` or `parts.customMouths`. |
-| `supportedPoses` | No | `string[]` | Non-empty, must include `"stand"`. A pose outside the 35 built-ins warns that runtime registration via `registerPose()` is required. |
+| `supportedPoses` | No | `string[]` | Non-empty, must include `"stand"`. A pose outside the 38 built-ins warns that runtime registration via `registerPose()` is required. |
+| `skills` | No | `SkillDef[]` | Skill set (see below). Omit to use the engine generic pool. Out-of-range element/effect kinds fail validation. |
+| `materialBias` | No | `Record<MaterialName, number>` | Multiplier map (1 = neutral, max 4) biasing material inference for this pet. |
 
-### 35 Built-In Poses (`BUILTIN_POSES`)
+### 38 Built-In Poses (`BUILTIN_POSES`)
 
 - **Core & drag:** `stand`, `sit`, `sleep_enter`, `sleep`, `sleep_wake`, `drag`
 - **Physics & traversal:** `climb`, `climb_edge`, `climb_hold`, `climb_crest`, `jump`, `fall`, `land`, `toss`
 - **Ambient & character:** `peek`, `read`, `yawn_stretch`, `look_around`, `flutter`, `happy_hop`, `startle`, `wave`, `cover_eyes`
-- **Multi-stage loops:** `groom_enter`, `groom`, `groom_exit`, `eat_enter`, `eat`, `eat_exit`, `bounce_enter`, `bounce`, `bounce_exit`, `pounce_enter`, `pounce`, `pounce_exit`
+- **Multi-stage loops:** `groom_enter`, `groom`, `groom_exit`, `eat_enter`, `eat`, `eat_exit`, `bounce_enter`, `bounce`, `bounce_exit`, `pounce_enter`, `pounce`, `pounce_exit`, `cast_enter`, `cast`, `cast_exit`
+
+### Skills (`SkillDef[]`)
+
+Authors orchestrate, the engine owns physics: a skill decides what is cast, the element×material reaction table decides what happens on hit, and chaining cannot be changed by authors. Custom materials, reaction rules, and effect code are not open — new effects enter only as engine primitives.
+
+```json
+{
+  "id": "paper-scrap-cyclone",
+  "name": { "en": "Paper-Scrap Cyclone", "zh-CN": "纸屑旋风" },
+  "element": "wind",
+  "effects": [{ "kind": "burst", "power": 0.8, "durationMs": 900 }],
+  "power": 0.62, "cooldownMs": 90000, "pose": "cast", "weight": 1.1,
+  "line": { "en": "Up they go.", "zh-CN": "起风啦。" },
+  "particle": { "color": "#E3D5BE", "shape": "petal", "count": 9 },
+  "targetPreference": { "materials": ["paper", "cloth"], "platformKinds": ["heading", "quote"] }
+}
+```
+
+- `element`: one of 10 — `fire`, `water`, `electric`, `ice`, `wind`, `shadow`, `light`, `gravity`, `sound`, `data`.
+- `effects`: 1–3 of the 13 primitives — body layer `shake`, `grow`, `attract`, `glow`, `freeze`, `pixelate`; overlay layer `burst`, `ripple`, `bloom`, `burn`, `shock`, `shadow-stretch`, `sparkle`. Played on arrival as the skill's own flourish; strength = `power` × per-effect `power`.
+- `pose` must be declared in `supportedPoses` (usually `cast`; missing at runtime falls back to `stand`). `name`/`line` are bilingual; `weight` biases autonomous choice; `targetPreference` biases target picking.
+- Hit reactions come from the engine table (strength × material confidence, chain ×0.7 per hop) and are identical for every pet.
+
 
 ### Minimal Valid Example
 

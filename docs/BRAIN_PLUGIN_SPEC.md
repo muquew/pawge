@@ -34,7 +34,9 @@ interface BrainDecisionContext {
       kindLabel: string;
       docTop: number;
       rect: { left: number; top: number; right: number; bottom: number; width: number; height: number };
-      inViewport: boolean; climbable: boolean; recentVisits: number;
+      inViewport: boolean; climbable: boolean;
+      material: string | null; materialConfidence: number | null;
+      recentVisits: number;
     }>;
     restrictedZones: Array<{ id: string; kind: 'password' | 'payment' | 'captcha';
                              docLeft: number; docTop: number; width: number; height: number }>;
@@ -48,6 +50,7 @@ interface BrainDecisionContext {
     recentPlatforms: string[]; // recent platform IDs, newest last
     recentActions: string[];   // recent pose/action keys
   };
+  skills: Array<{ id: string; element: string; cooldownReady: boolean }>;
   userActivity: {
     idleSec: number;           // seconds since last click / scroll / key / pointer move
     formActive: boolean;       // an editable field holds focus
@@ -73,10 +76,15 @@ type BrainDecisionIntent =
   | { type: 'leave_platform'; reason?: string }
   | { type: 'idle_action';   // pose: name registered in pet.poseRegistry, e.g. 'sit' | 'groom' | 'eat' | 'read' | 'peek' |
                               // 'look_around' | 'bounce' | 'pounce' | 'wave' | 'yawn_stretch'
-      pose: string; expression?: string; durationSec?: number; /* clamped [1.5, 7] */ reason?: string };
+      pose: string; expression?: string; durationSec?: number; /* clamped [1.5, 7] */ reason?: string }
+  | { type: 'cast_skill';   // skillId from context.skills (omit = context-picked);
+      skillId?: string;     // platformId from context.perception.platforms (omit = context-picked)
+      platformId?: string; reason?: string };
 ```
 
 > Controlled poses (`sleep`, `drag`, `cover_eyes`) belong exclusively to the circadian schedule, pointer-drag handlers, and privacy discipline; intents invoking them are rejected by `applyDecisionIntent`.
+>
+> `cast_skill` goes through the same casting guards as autonomous casting: skill cooldown, a 30s minimum gap between intent casts, the hourly cap for the configured `skillFrequency`, and all safety yielding (form/privacy focus, modal, sleep, drag, reduced motion for autonomous paths) — an intent can never cast at a forbidden, offscreen, hovered, or focused target, and cannot bypass `skills: false` or `skillEffects` configuration.
 
 ## 4. Custom `decisionProvider` Example
 

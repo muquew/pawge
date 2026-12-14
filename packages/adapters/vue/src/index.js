@@ -13,6 +13,11 @@ export const PawgePet = defineComponent({
     container: { type: Object, default: undefined },
     size: { type: Number, default: undefined },
     onStateChange: { type: Function, default: undefined },
+    skills: { type: Boolean, default: undefined },
+    speech: { type: Boolean, default: undefined },
+    skillFrequency: { type: String, default: undefined },
+    skillEffects: { type: String, default: undefined },
+    onSkill: { type: Function, default: undefined },
   },
   setup(props) {
     let activeHandle = null;
@@ -35,6 +40,15 @@ export const PawgePet = defineComponent({
         spawn: props.spawn,
         container: props.container,
         size: props.size,
+        skills: props.skills,
+        speech: props.speech,
+        skillFrequency: props.skillFrequency,
+        skillEffects: props.skillEffects,
+        onSkill: typeof props.onSkill === 'function'
+          ? (evt) => {
+              if (typeof props.onSkill === 'function') props.onSkill(evt);
+            }
+          : undefined,
         onStateChange: typeof props.onStateChange === 'function'
           ? (snap) => {
               if (typeof props.onStateChange === 'function') {

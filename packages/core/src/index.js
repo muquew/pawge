@@ -5,12 +5,20 @@ import { PagePerception, scanPage } from './perception.js';
 import { PageWalker } from './walker.js';
 import { BehaviourBrain } from './brain.js';
 import { PerceptionOverlay } from './overlay.js';
+import { inferMaterial, registerMaterial, registerSignal } from './materials.js';
+import { resolveReaction } from './reactions.js';
+import { project, applyEffects, hasBodyEffect } from './effects.js';
+import { GENERIC_SKILLS } from './brain.js';
 import { pawgeI18n } from '../../i18n/src/index.js';
 
 export { PagePerception, scanPage } from './perception.js';
 export { PageWalker } from './walker.js';
 export { BehaviourBrain } from './brain.js';
 export { PerceptionOverlay } from './overlay.js';
+export { inferMaterial, registerMaterial, registerSignal } from './materials.js';
+export { resolveReaction } from './reactions.js';
+export { project, applyEffects, hasBodyEffect } from './effects.js';
+export { GENERIC_SKILLS } from './brain.js';
 
 /**
  * 一站式在宿主页面挂载「页面感知 + 平台行走 + 自主行为大脑 + 感知可视化」完整运行时
@@ -25,8 +33,13 @@ export function createPageWorld({
   spawn = 'bottom-right',
   decisionProvider = null,
   onStateChange = null,
+  skills = true,
+  speech = true,
+  skillFrequency = 'normal',
+  skillEffects = 'real',
+  onSkill = null,
 }) {
-  const perception = new PagePerception({ root });
+  const perception = new PagePerception({ root, materialBias: petPack ? petPack.materialBias : null });
   let walker = null;
   let brain = null;
 
@@ -75,6 +88,11 @@ export function createPageWorld({
     pet,
     autonomy: Boolean(autonomous),
     decisionProvider,
+    skills,
+    speech,
+    skillFrequency,
+    skillEffects,
+    onSkill,
     onStateChange() {
       notifyMerged();
     },
@@ -86,6 +104,9 @@ export function createPageWorld({
     walker,
     brain,
     overlay,
+    castSkill(id = null, target = null) {
+      return brain ? brain.castSkill(id, target) : false;
+    },
     destroy() {
       if (brain) brain.destroy();
       walker.destroy();

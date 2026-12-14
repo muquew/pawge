@@ -41,7 +41,7 @@ root（整体位移、挤压拉伸、左右镜像）
 - `sleep`：`setPose('sleep')` / `pet.sleep()` 执行 `sleep_enter` -> `sleep`；`pet.wake()` / 切回 `stand` 执行 `sleep_wake` -> `stand`。
 - `drag`：围绕顶部挂点单摆悬吊，带拉伸与物理链惯性。
 - `cover_eyes`：隐私避让——敏感字段（`password` / `payment` / `captcha`）聚焦时转身（`turn` + 手臂遮挡）。
-- 多阶段动作自动衔接 `*_enter` -> `*` -> `*_exit`（`groom`、`eat`、`bounce`、`pounce`）；移动衔接 `jump` -> `fall` -> `land` -> `stand`。
+- 多阶段动作自动衔接 `*_enter` -> `*` -> `*_exit`（`groom`、`eat`、`bounce`、`pounce`、`cast`——后仰蓄力丝带扬起、前倾释放、收势）；移动衔接 `jump` -> `fall` -> `land` -> `stand`。
 - 叠加层：`pet.triggerInteract('pet' | 'poke')` 在当前姿态上叠加挤压回弹，不打断主姿态。
 
 ### Layer 2：表情层（`PetPuppetEngine.setExpression`）
@@ -71,14 +71,39 @@ root（整体位移、挤压拉伸、左右镜像）
 | `chains` | 否 | `object` | 物理链 ID 映射（`0..N` 条 Verlet 链）。每条必填 `segments`（`1..12`）、`widths`（若提供，`length === segments + 1`）、`restOffsets`（若提供，`length === segments`），以及 `segmentLength`、`anchorX`、`anchorY`、`gravity`、`damping`、`windScale`、`waveAmp`、`waveFreq`、`restStiffness`、`fill`、`shade`。 |
 | `parts` | 是 | `object` | 必填非空数组：`body`、`armL`、`armR`、`legL`、`legR`。可选：`clipBack`、`clipFront`、`customMouths`。旧字段 `bodyLower` / `bodyUpper` 被拒绝。每项为 `{ tag: "path" \| "rect" \| "circle" \| "ellipse", attrs: { ... } }` 或 `{ type: "image", src: "./sprite.png", x, y, width, height }`。 |
 | `expressions` | 是 | `array` | 非空；必须含 `name: "neutral"`；重名被拒绝。`eyeStyle` 须在 `VALID_EYE_STYLES` 内；`mouth` 须匹配 `BUILTIN_MOUTHS` 或 `parts.customMouths`。 |
-| `supportedPoses` | 否 | `string[]` | 非空且必须含 `"stand"`；超出 35 个内置动作的姿态会警告需在运行时经 `registerPose()` 注册。 |
+| `supportedPoses` | 否 | `string[]` | 非空且必须含 `"stand"`；超出 38 个内置动作的姿态会警告需在运行时经 `registerPose()` 注册。 |
+| `skills` | 否 | `SkillDef[]` | 技能集（见下）。不声明则使用引擎通用技能池。属性/原语越界校验失败。 |
+| `materialBias` | 否 | `Record<MaterialName, number>` | 材质推断乘数修正（1 为中性，最大 4），体现这只宠物眼中的页面。 |
 
-### 35 个内置动作（`BUILTIN_POSES`）
+### 38 个内置动作（`BUILTIN_POSES`）
 
 - **基础与拖拽：** `stand`、`sit`、`sleep_enter`、`sleep`、`sleep_wake`、`drag`
 - **物理与移动：** `climb`、`climb_edge`、`climb_hold`、`climb_crest`、`jump`、`fall`、`land`、`toss`
 - **日常与性格：** `peek`、`read`、`yawn_stretch`、`look_around`、`flutter`、`happy_hop`、`startle`、`wave`、`cover_eyes`
-- **多阶段循环：** `groom_enter`、`groom`、`groom_exit`、`eat_enter`、`eat`、`eat_exit`、`bounce_enter`、`bounce`、`bounce_exit`、`pounce_enter`、`pounce`、`pounce_exit`
+- **多阶段循环：** `groom_enter`、`groom`、`groom_exit`、`eat_enter`、`eat`、`eat_exit`、`bounce_enter`、`bounce`、`bounce_exit`、`pounce_enter`、`pounce`、`pounce_exit`、`cast_enter`、`cast`、`cast_exit`
+
+### 技能（`SkillDef[]`）
+
+作者做编排，引擎管物理：技能决定打出去什么，属性×材质反应表决定打中之后发生什么，链式行为作者不能改。自定义材质、自定义反应、自定义效果代码不开放——新效果只能作为引擎原语加入。
+
+```json
+{
+  "id": "paper-scrap-cyclone",
+  "name": { "en": "Paper-Scrap Cyclone", "zh-CN": "纸屑旋风" },
+  "element": "wind",
+  "effects": [{ "kind": "burst", "power": 0.8, "durationMs": 900 }],
+  "power": 0.62, "cooldownMs": 90000, "pose": "cast", "weight": 1.1,
+  "line": { "en": "Up they go.", "zh-CN": "起风啦。" },
+  "particle": { "color": "#E3D5BE", "shape": "petal", "count": 9 },
+  "targetPreference": { "materials": ["paper", "cloth"], "platformKinds": ["heading", "quote"] }
+}
+```
+
+- `element`：10 系之一——`fire`、`water`、`electric`、`ice`、`wind`、`shadow`、`light`、`gravity`、`sound`、`data`。
+- `effects`：13 种原语中取 1–3 个——本体层 `shake`、`grow`、`attract`、`glow`、`freeze`、`pixelate`；overlay 层 `burst`、`ripple`、`bloom`、`burn`、`shock`、`shadow-stretch`、`sparkle`。抵达时作为技能自身出手表现播放，强度 = `power` × 单原语 `power`。
+- `pose` 必须在 `supportedPoses` 内声明（通常用 `cast`；运行时缺失回退 `stand`）。`name`/`line` 双语齐全；`weight` 影响自主选择权重，`targetPreference` 影响选目标偏好。
+- 命中反应来自引擎反应表（强度 × 材质置信度，链式每跳 ×0.7），对所有宠物一致。
+
 
 ### 最小合法示例
 

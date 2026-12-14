@@ -108,6 +108,7 @@
       <button class="tab-btn active" data-tab="body" data-i18n="studio.tab.body"></button>
       <button class="tab-btn" data-tab="face" data-i18n="studio.tab.face"></button>
       <button class="tab-btn" data-tab="physics" data-i18n="studio.tab.physics"></button>
+      <button class="tab-btn" data-tab="skills" data-i18n="studio.tab.skills"></button>
       <button class="tab-btn" data-tab="inspect" data-i18n="studio.tab.inspect"></button>
     </nav>
 
@@ -246,6 +247,46 @@
         </div>
       </section>
 
+
+      <section class="tab-pane" data-pane="skills">
+        <div class="group-box">
+          <div class="group-head"><span data-i18n="studio.skills.title"></span></div>
+          <p class="skill-note" id="skillFallbackNote" data-i18n="studio.skills.fallbackNote" hidden></p>
+          <div class="skill-list" id="skillList"></div>
+        </div>
+
+        <div class="group-box">
+          <div class="group-head"><span data-i18n="studio.skills.samplesTitle"></span></div>
+          <p class="skill-note" data-i18n="studio.skills.samplesNote"></p>
+          <div class="skill-samples" id="skillSamples">
+            <div class="skill-sample is-selected" data-sample>
+              <h3 class="sample-heading" data-i18n="studio.skills.sampleHeading"></h3>
+              <span class="sample-material"></span>
+            </div>
+            <div class="skill-sample" data-sample>
+              <pre class="sample-code">const pet = mount({ pet });</pre>
+              <span class="sample-material"></span>
+            </div>
+            <div class="skill-sample" data-sample>
+              <button type="button" class="sample-button" data-i18n="studio.skills.sampleButton"></button>
+              <span class="sample-material"></span>
+            </div>
+            <div class="skill-sample" data-sample>
+              <div class="sample-card" data-i18n="studio.skills.sampleCard"></div>
+              <span class="sample-material"></span>
+            </div>
+            <div class="skill-sample" data-sample>
+              <div class="sample-dark" data-i18n="studio.skills.sampleDark"></div>
+              <span class="sample-material"></span>
+            </div>
+            <div class="skill-sample" data-sample>
+              <blockquote class="sample-quote" data-i18n="studio.skills.sampleQuote"></blockquote>
+              <span class="sample-material"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="tab-pane" data-pane="inspect">
         <div class="group-box">
           <div class="group-head"><span data-i18n="studio.inspect.refTitle"></span></div>
@@ -308,6 +349,7 @@
 
   <script src="../../dist/i18n/studio.js"></script>
   <script src="../../dist/pet-engine.js"></script>
+  <script src="../../dist/pawge.js"></script>
   <script src="../../dist/packs/manifest.js"></script>
   <script src="./studio.js"></script>
 </body>

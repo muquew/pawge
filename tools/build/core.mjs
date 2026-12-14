@@ -29,6 +29,11 @@ ${chunks}
     BehaviourBrain,
     PerceptionOverlay,
     createPageWorld,
+    inferMaterial,
+    resolveReaction,
+    applyEffects,
+    project,
+    GENERIC_SKILLS,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

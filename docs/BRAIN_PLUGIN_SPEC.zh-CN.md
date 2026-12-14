@@ -34,7 +34,9 @@ interface BrainDecisionContext {
       kindLabel: string;  // 中文类别标签
       docTop: number;
       rect: { left: number; top: number; right: number; bottom: number; width: number; height: number };
-      inViewport: boolean; climbable: boolean; recentVisits: number;
+      inViewport: boolean; climbable: boolean;
+      material: string | null; materialConfidence: number | null;
+      recentVisits: number;
     }>;
     restrictedZones: Array<{ id: string; kind: 'password' | 'payment' | 'captcha';
                              docLeft: number; docTop: number; width: number; height: number }>;
@@ -48,6 +50,7 @@ interface BrainDecisionContext {
     recentPlatforms: string[]; // 最近访问平台 ID，最新在末尾
     recentActions: string[];   // 最近动作名
   };
+  skills: Array<{ id: string; element: string; cooldownReady: boolean }>;
   userActivity: {
     idleSec: number;           // 距上次点击/滚动/按键/指针移动的秒数
     formActive: boolean;       // 可编辑输入框处于聚焦态
@@ -73,10 +76,15 @@ type BrainDecisionIntent =
   | { type: 'leave_platform'; reason?: string }
   | { type: 'idle_action';   // pose 为 pet.poseRegistry 中已注册的动作名，如 'sit' | 'groom' | 'eat' | 'read' | 'peek' |
                               // 'look_around' | 'bounce' | 'pounce' | 'wave' | 'yawn_stretch'
-      pose: string; expression?: string; durationSec?: number; /* 钳制 [1.5, 7] */ reason?: string };
+      pose: string; expression?: string; durationSec?: number; /* 钳制 [1.5, 7] */ reason?: string }
+  | { type: 'cast_skill';   // skillId 取自 context.skills（省略 = 情境挑选）；
+      skillId?: string;     // platformId 取自 context.perception.platforms（省略 = 情境挑选）
+      platformId?: string; reason?: string };
 ```
 
 > 受控姿态（`sleep`、`drag`、`cover_eyes`）只由昼夜节律、指针拖拽处理与隐私纪律层调度；意图直接调用会被 `applyDecisionIntent` 拒绝。
+>
+> `cast_skill` 走与自主施法相同的护栏：技能冷却、意图施法至少间隔 30 秒、按 `skillFrequency` 配置的每小时上限，以及全部安全让位（表单/隐私聚焦、弹窗、睡眠、拖拽；自主路径的减少动态效果）——意图永不能对禁区、视口外、被悬停或聚焦的目标施法，也不能绕过 `skills: false` 或 `skillEffects` 配置。
 
 ## 4. 自定义 `decisionProvider` 示例
 

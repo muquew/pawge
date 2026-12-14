@@ -34,6 +34,9 @@
   "pose.climb_hold": "攀爬停顿",
   "pose.climb_crest": "翻身上台",
   "pose.cover_eyes": "隐私捂眼",
+  "pose.cast_enter": "施法蓄力",
+  "pose.cast": "施法",
+  "pose.cast_exit": "施法收势",
 
   "log.loadPet": "载入宠物包: {name}",
   "log.setPose": "切换姿态 → {name} ({label})",

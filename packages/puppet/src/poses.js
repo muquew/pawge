@@ -1303,6 +1303,119 @@ export const BUILTIN_POSES = {
     out.windX = ribbonSide * 20;
     out.windY = -6;
   },
+  // 22a: 施法蓄力（动作解读：聚力——身体微后仰、双臂回收、丝带被气流扬起，约 0.5s）
+  cast_enter(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.5, 0, 1);
+    const c = 1 - Math.pow(1 - p, 2);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+    const worldFwd = ctx.facing < 0 ? -1 : 1;
+    const tremble = Math.sin(p * Math.PI * 6) * c * (1 - p) * 1.6;
+
+    out.turn = lerp(0, 0.34, c);
+    out.showFarArm = true;
+    out.root.x = -worldFwd * 7 * c;
+    out.root.y = 5 * c;
+    out.root.rot = -fwd * 7 * c + tremble;
+    out.root.scaleX = 1 + 0.03 * c;
+    out.root.scaleY = 1 - 0.045 * c;
+    out.shadow.scaleX = 1 + 0.12 * c;
+    out.body.rot = -fwd * 4 * c;
+    out.face.y = -2 * c;
+    out.legL.rot = -fwd * 14 * c;
+    out.legR.rot = -fwd * 9 * c;
+    out.legL.y = -4 * c;
+    out.legR.y = -3 * c;
+    out.armLInFront = true;
+    out.armRInFront = true;
+    out.armL.rot = lerp(0, -58, c);
+    out.armL.x = -5 * c;
+    out.armL.y = 3 * c;
+    out.armR.rot = lerp(0, 58, c);
+    out.armR.x = 5 * c;
+    out.armR.y = 3 * c;
+    out.windX = ribbonSide * 160 * c;
+    out.windY = -520 * c;
+    out.gazeOverrideX = worldFwd * 84;
+    out.gazeOverrideY = -6;
+    out.gazeReason = 'pose';
+    if (p >= 1) out.nextPose = 'cast';
+  },
+
+  // 22b: 施法释放（动作解读：放出——前倾推出、双臂向前送出，投射粒子在此帧射出）
+  cast(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.55, 0, 1);
+    const push = Math.sin(clamp(p / 0.42, 0, 1) * Math.PI * 0.5);
+    const hold = 1 - clamp((p - 0.55) / 0.45, 0, 1) * 0.35;
+    const k = push * hold;
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+    const worldFwd = ctx.facing < 0 ? -1 : 1;
+
+    out.turn = lerp(0.34, 0.5, k);
+    out.showFarArm = true;
+    out.root.x = lerp(-worldFwd * 7, worldFwd * 12, k);
+    out.root.y = lerp(5, -3, k);
+    out.root.rot = fwd * lerp(-7, 11, k);
+    out.root.scaleX = 1 - 0.025 * k;
+    out.root.scaleY = 1 + 0.04 * k;
+    out.shadow.scaleX = 1.12 - 0.14 * k;
+    out.body.rot = fwd * lerp(-4, 6, k);
+    out.face.x = fwd * 2.5 * k;
+    out.legL.rot = fwd * 16 * k;
+    out.legR.rot = fwd * 8 * k;
+    out.armLInFront = true;
+    out.armRInFront = true;
+    if (ribbonSide >= 0) {
+      out.armL.rot = lerp(-58, 96, k);
+      out.armL.x = lerp(-5, -9, k);
+      out.armL.y = lerp(3, -6, k);
+      out.armR.rot = lerp(58, 74, k);
+      out.armR.x = lerp(5, -4, k);
+      out.armR.y = lerp(3, -3, k);
+    } else {
+      out.armR.rot = lerp(58, -96, k);
+      out.armR.x = lerp(5, 9, k);
+      out.armR.y = lerp(3, -6, k);
+      out.armL.rot = lerp(-58, -74, k);
+      out.armL.x = lerp(-5, 4, k);
+      out.armL.y = lerp(3, -3, k);
+    }
+    out.windX = ribbonSide * lerp(160, 620, k);
+    out.windY = lerp(-520, -140, k);
+    out.gazeOverrideX = worldFwd * 90;
+    out.gazeOverrideY = 2;
+    out.gazeReason = 'pose';
+    if (p >= 1) out.nextPose = 'cast_exit';
+  },
+
+  // 22c: 施法收势（动作解读：收势——缓缓收回双臂、丝带落回，回到站立）
+  cast_exit(ctx, out) {
+    const p = clamp(ctx.poseTime / 0.5, 0, 1);
+    const ease = 1 - Math.pow(1 - p, 2);
+    const ribbonSide = ctx.ribbonSide ?? 1;
+    const fwd = ribbonSide > 0 ? -1 : 1;
+    const worldFwd = ctx.facing < 0 ? -1 : 1;
+    const settle = Math.sin(p * Math.PI) * 2.2;
+
+    out.turn = lerp(0.5, 0, ease);
+    out.root.x = lerp(worldFwd * 12, 0, ease);
+    out.root.y = lerp(-3, 0, ease) + settle * 0.4;
+    out.root.rot = fwd * lerp(11, 0, ease);
+    out.root.scaleX = lerp(0.975, 1, ease);
+    out.root.scaleY = lerp(1.04, 1, ease);
+    out.body.rot = fwd * lerp(6, 0, ease);
+    out.armLInFront = p < 0.7;
+    out.armRInFront = p < 0.7;
+    out.armL.rot = lerp(ribbonSide >= 0 ? 96 : -74, 0, ease);
+    out.armR.rot = lerp(ribbonSide >= 0 ? 74 : -96, 0, ease);
+    out.legL.rot = fwd * lerp(16, 0, ease);
+    out.legR.rot = fwd * lerp(8, 0, ease);
+    out.windX = ribbonSide * lerp(620, 60, ease);
+    out.windY = lerp(-140, -20, ease);
+    if (p >= 1) out.nextPose = 'stand';
+  },
+
 };
 
 export const BUILTIN_INTERACTS = {

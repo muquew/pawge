@@ -481,6 +481,254 @@
       "showBrow": false
     }
   ],
+  "materialBias": {
+    "paper": 1.2
+  },
+  "skills": [
+    {
+      "id": "paper-scrap-cyclone",
+      "name": {
+        "en": "Paper-Scrap Cyclone",
+        "zh-CN": "纸屑旋风"
+      },
+      "element": "wind",
+      "effects": [
+        {
+          "kind": "burst",
+          "power": 0.8,
+          "durationMs": 900
+        },
+        {
+          "kind": "shake",
+          "power": 0.4,
+          "durationMs": 700
+        }
+      ],
+      "power": 0.62,
+      "cooldownMs": 90000,
+      "pose": "cast",
+      "weight": 1.1,
+      "line": {
+        "en": "Up they go.",
+        "zh-CN": "起风啦。"
+      },
+      "particle": {
+        "color": "#E3D5BE",
+        "shape": "petal",
+        "count": 9
+      },
+      "targetPreference": {
+        "materials": [
+          "paper",
+          "cloth"
+        ],
+        "platformKinds": [
+          "heading",
+          "quote"
+        ]
+      }
+    },
+    {
+      "id": "ink-glow",
+      "name": {
+        "en": "Ink Glow",
+        "zh-CN": "墨迹点亮"
+      },
+      "element": "light",
+      "effects": [
+        {
+          "kind": "sparkle",
+          "power": 0.85,
+          "durationMs": 1000
+        },
+        {
+          "kind": "glow",
+          "power": 0.45,
+          "durationMs": 900
+        }
+      ],
+      "power": 0.58,
+      "cooldownMs": 100000,
+      "pose": "cast",
+      "weight": 1,
+      "line": {
+        "en": "A little brighter.",
+        "zh-CN": "亮一点。"
+      },
+      "particle": {
+        "color": "#E0C078",
+        "shape": "spark",
+        "count": 7
+      },
+      "targetPreference": {
+        "materials": [
+          "data",
+          "paper"
+        ],
+        "platformKinds": [
+          "code",
+          "heading"
+        ]
+      }
+    },
+    {
+      "id": "ribbon-dust-off",
+      "name": {
+        "en": "Ribbon Dust-Off",
+        "zh-CN": "丝带拂尘"
+      },
+      "element": "wind",
+      "effects": [
+        {
+          "kind": "burst",
+          "power": 0.55,
+          "durationMs": 800
+        },
+        {
+          "kind": "shadow-stretch",
+          "power": 0.3,
+          "durationMs": 850
+        }
+      ],
+      "power": 0.5,
+      "cooldownMs": 75000,
+      "pose": "cast",
+      "weight": 1,
+      "line": {
+        "en": "Dust off.",
+        "zh-CN": "拂一拂。"
+      },
+      "particle": {
+        "color": "#EA6B58",
+        "shape": "petal",
+        "count": 6
+      }
+    },
+    {
+      "id": "origami-dart",
+      "name": {
+        "en": "Origami Dart",
+        "zh-CN": "折纸飞镖"
+      },
+      "element": "shadow",
+      "effects": [
+        {
+          "kind": "shadow-stretch",
+          "power": 0.8,
+          "durationMs": 1000
+        },
+        {
+          "kind": "shake",
+          "power": 0.35,
+          "durationMs": 550
+        }
+      ],
+      "power": 0.6,
+      "cooldownMs": 95000,
+      "pose": "cast",
+      "weight": 0.9,
+      "line": {
+        "en": "Swoosh.",
+        "zh-CN": "咻。"
+      },
+      "particle": {
+        "color": "#6B6470",
+        "shape": "shard",
+        "count": 5
+      },
+      "targetPreference": {
+        "materials": [
+          "paper"
+        ]
+      }
+    },
+    {
+      "id": "paperclip-magnet",
+      "name": {
+        "en": "Paperclip Magnet",
+        "zh-CN": "回形针磁吸"
+      },
+      "element": "gravity",
+      "effects": [
+        {
+          "kind": "attract",
+          "power": 0.85,
+          "durationMs": 950
+        },
+        {
+          "kind": "ripple",
+          "power": 0.4,
+          "durationMs": 850
+        }
+      ],
+      "power": 0.66,
+      "cooldownMs": 110000,
+      "pose": "cast",
+      "weight": 0.9,
+      "line": {
+        "en": "Come here.",
+        "zh-CN": "吸过来。"
+      },
+      "particle": {
+        "color": "#9A8AA6",
+        "shape": "ring",
+        "count": 5
+      },
+      "targetPreference": {
+        "materials": [
+          "metal",
+          "data"
+        ],
+        "platformKinds": [
+          "button",
+          "table"
+        ]
+      }
+    },
+    {
+      "id": "page-surge",
+      "name": {
+        "en": "Page Surge",
+        "zh-CN": "书页翻涌"
+      },
+      "element": "data",
+      "effects": [
+        {
+          "kind": "pixelate",
+          "power": 0.7,
+          "durationMs": 950
+        },
+        {
+          "kind": "burst",
+          "power": 0.5,
+          "durationMs": 850
+        }
+      ],
+      "power": 0.64,
+      "cooldownMs": 105000,
+      "pose": "cast",
+      "weight": 1,
+      "line": {
+        "en": "Pages turning.",
+        "zh-CN": "翻页啦。"
+      },
+      "particle": {
+        "color": "#7D9B8A",
+        "shape": "shard",
+        "count": 8
+      },
+      "targetPreference": {
+        "materials": [
+          "data",
+          "paper"
+        ],
+        "platformKinds": [
+          "code",
+          "card"
+        ]
+      }
+    }
+  ],
   "supportedPoses": [
     "stand",
     "sit",
@@ -512,6 +760,9 @@
     "climb_edge",
     "climb_hold",
     "climb_crest",
-    "cover_eyes"
+    "cover_eyes",
+    "cast_enter",
+    "cast",
+    "cast_exit"
   ]
 }

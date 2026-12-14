@@ -9,6 +9,7 @@
  */
 
 import { pawgeI18n } from '../../i18n/src/index.js';
+import { inferMaterial } from './materials.js';
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'LINK', 'META', 'BR', 'HR', 'OPTION']);
 const INPUT_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
@@ -182,6 +183,8 @@ export class PagePerception {
     this.minPlatformWidth = options.minPlatformWidth ?? 44;
     this.minHeadroomY = options.minHeadroomY ?? 36;
     this.maxPlatforms = options.maxPlatforms ?? 24;
+    this.materialBias = options.materialBias || null;
+    this._guessCache = new WeakMap();
 
     this.platforms = [];
     this.restrictedZones = [];
@@ -687,6 +690,7 @@ export class PagePerception {
         tightDeltaY: c.docBox.tightDeltaY || 0,
         isFixed: Boolean(c.isFixed),
         isDark: c.isDark,
+        materialGuess: this._materialGuessFor(c.el, c.kind),
       };
       newWeak.set(c.el, plat);
       return plat;
@@ -699,6 +703,20 @@ export class PagePerception {
     this.inputExclusions = inputExclusions;
     this._emit();
     return this;
+  }
+
+  _materialGuessFor(el, kind) {
+    const now = performance.now();
+    const cached = this._guessCache.get(el);
+    if (cached && now - cached.at < 20000) return cached.guess;
+    let guess;
+    try {
+      guess = inferMaterial(el, { kind, bias: this.materialBias });
+    } catch (_) {
+      guess = { material: 'paper', confidence: 0.2, props: {} };
+    }
+    this._guessCache.set(el, { guess, at: now });
+    return guess;
   }
 
   /**
@@ -990,6 +1008,8 @@ export class PagePerception {
         for (const m of mutations) {
           const target = m.target && m.target.nodeType === 1 ? m.target : null;
           if (target && target.closest('[data-pawge-ignore]')) continue;
+          // 技能本体效果逐帧写 transform/filter：忽略被标记目标的 style 自扰
+          if (m.type === 'attributes' && m.attributeName === 'style' && target && target.dataset && target.dataset.pawgeFx) continue;
           this.scheduleScan();
           break;
         }

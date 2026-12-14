@@ -44,6 +44,7 @@
   "studio.tab.face": "Face & Eyes",
   "studio.tab.physics": "Physics & Scenes",
   "studio.tab.inspect": "Inspect",
+  "studio.tab.skills": "Skills",
 
   "studio.body.basic": "Core Poses",
   "studio.body.faceLeft": "Left (-1)",
@@ -145,6 +146,7 @@
   "studio.pose.climb_hold": "Climb Pause",
   "studio.pose.climb_crest": "Crest Ledge",
   "studio.pose.cover_eyes": "Cover Eyes",
+  "studio.pose.cast": "Cast",
 
   "studio.expr.neutral": "Neutral",
   "studio.expr.happy": "Happy",
@@ -178,5 +180,18 @@
   "studio.log.companionOn": "Auto idle enabled",
   "studio.log.companionOff": "Auto idle disabled",
   "studio.log.combo": "Sequence",
-  "studio.log.resetAll": "All controls reset"
+  "studio.log.resetAll": "All controls reset",
+
+  "studio.skills.title": "Pack Skills",
+  "studio.skills.fallbackNote": "This pack declares no skills, so the engine generic pool applies in the page runtime.",
+  "studio.skills.cast": "Cast",
+  "studio.skills.hit": "Hit",
+  "studio.skills.aborted": "Cast aborted",
+  "studio.skills.samplesTitle": "Material Samples",
+  "studio.skills.samplesNote": "Pick a sample target, then cast a skill at it. Labels show the inferred material and confidence.",
+  "studio.skills.sampleHeading": "A quiet heading",
+  "studio.skills.sampleButton": "Read now",
+  "studio.skills.sampleCard": "A paper card with a soft shadow.",
+  "studio.skills.sampleDark": "A dark panel at night.",
+  "studio.skills.sampleQuote": "“The page is the pet’s world.”"
 }

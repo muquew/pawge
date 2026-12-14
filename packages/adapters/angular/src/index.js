@@ -27,6 +27,11 @@ export class PawgePetComponent {
   container;
   size;
   onStateChange;
+  skills;
+  speech;
+  skillFrequency;
+  skillEffects;
+  onSkill;
 
   platformId = readPlatformId();
   _handle = null;
@@ -70,6 +75,15 @@ export class PawgePetComponent {
       spawn: this.spawn,
       container: this.container,
       size: this.size,
+      skills: this.skills,
+      speech: this.speech,
+      skillFrequency: this.skillFrequency,
+      skillEffects: this.skillEffects,
+      onSkill: typeof this.onSkill === 'function'
+        ? (evt) => {
+            if (typeof this.onSkill === 'function') this.onSkill(evt);
+          }
+        : undefined,
       onStateChange: typeof cb === 'function'
         ? (snap) => {
             if (typeof this.onStateChange === 'function') {
@@ -94,6 +108,11 @@ export class PawgePetComponent {
       container: 'container',
       size: 'size',
       onStateChange: 'onStateChange',
+      skills: 'skills',
+      speech: 'speech',
+      skillFrequency: 'skillFrequency',
+      skillEffects: 'skillEffects',
+      onSkill: 'onSkill',
     },
     standalone: true,
     features: [ɵɵNgOnChangesFeature],
@@ -117,6 +136,11 @@ export class PawgePetComponent {
         container: [{ type: Input }],
         size: [{ type: Input }],
         onStateChange: [{ type: Input }],
+        skills: [{ type: Input }],
+        speech: [{ type: Input }],
+        skillFrequency: [{ type: Input }],
+        skillEffects: [{ type: Input }],
+        onSkill: [{ type: Input }],
       },
     );
   }

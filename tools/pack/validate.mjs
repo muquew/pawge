@@ -32,7 +32,21 @@ const BUILTIN_POSES = new Set([
   'pounce_enter', 'pounce', 'pounce_exit',
   'climb_edge', 'climb_hold', 'climb_crest',
   'cover_eyes',
+  'cast_enter', 'cast', 'cast_exit',
 ]);
+
+const SKILL_ELEMENTS = new Set([
+  'fire', 'water', 'electric', 'ice', 'wind', 'shadow', 'light', 'gravity', 'sound', 'data',
+]);
+const EFFECT_KINDS = new Set([
+  'shake', 'grow', 'attract', 'glow', 'freeze', 'pixelate',
+  'burst', 'ripple', 'bloom', 'burn', 'shock', 'shadow-stretch', 'sparkle',
+]);
+const MATERIAL_NAMES = new Set([
+  'paper', 'wood', 'stone', 'metal', 'glass', 'water', 'ice', 'plant',
+  'cloth', 'plastic', 'rubber', 'data', 'light', 'shadow',
+]);
+const PLATFORM_KINDS = new Set(['heading', 'image', 'button', 'code', 'quote', 'card', 'table', 'nav']);
 
 export function validatePetPack(pack, baseDir = null) {
   const errors = [];
@@ -171,6 +185,102 @@ export function validatePetPack(pack, baseDir = null) {
           warnings.push(`supportedPoses 包含非内置姿态 "${p}"（需在运行时通过 registerPose 注册）`);
         }
       }
+    }
+  }
+
+  // 9. skills（可选技能集；越界即校验失败，不静默降级）
+  if (pack.materialBias !== undefined) {
+    if (!pack.materialBias || typeof pack.materialBias !== 'object' || Array.isArray(pack.materialBias)) {
+      errors.push('materialBias 必须为 { material: multiplier } 对象');
+    } else {
+      for (const [m, v] of Object.entries(pack.materialBias)) {
+        if (!MATERIAL_NAMES.has(m)) errors.push(`materialBias 包含未知材质 "${m}"`);
+        if (typeof v !== 'number' || !(v > 0) || v > 4) errors.push(`materialBias.${m} 必须为 (0, 4] 的乘数`);
+      }
+    }
+  }
+  if (pack.skills !== undefined) {
+    if (!Array.isArray(pack.skills) || pack.skills.length === 0) {
+      errors.push('skills 若提供则必须为非空数组（不声明则使用引擎通用技能池）');
+    } else {
+      const seenSkillIds = new Set();
+      const supported = Array.isArray(pack.supportedPoses) ? new Set(pack.supportedPoses) : null;
+      pack.skills.forEach((skill, idx) => {
+        const at = `skills[${idx}]`;
+        if (!skill || typeof skill !== 'object') {
+          errors.push(`${at} 必须为对象`);
+          return;
+        }
+        if (typeof skill.id !== 'string' || !/^[a-z0-9_-]+$/.test(skill.id)) {
+          errors.push(`${at}.id 必须为小写字母/数字/下划线/短横线`);
+        } else if (seenSkillIds.has(skill.id)) {
+          errors.push(`skills 存在重复 id: ${skill.id}`);
+        } else {
+          seenSkillIds.add(skill.id);
+        }
+        for (const field of ['name', 'line']) {
+          const bag = skill[field];
+          if (!bag || typeof bag.en !== 'string' || !bag.en.trim()
+            || typeof bag['zh-CN'] !== 'string' || !bag['zh-CN'].trim()) {
+            errors.push(`${at}.${field} 必须包含双语 { en, 'zh-CN' } 非空字符串`);
+          }
+        }
+        if (!SKILL_ELEMENTS.has(skill.element)) {
+          errors.push(`${at}.element 必须为 10 系之一，当前为 ${JSON.stringify(skill.element)}`);
+        }
+        if (!Array.isArray(skill.effects) || skill.effects.length < 1 || skill.effects.length > 3) {
+          errors.push(`${at}.effects 必须为 1–3 个效果原语`);
+        } else {
+          skill.effects.forEach((fx, fi) => {
+            if (!fx || !EFFECT_KINDS.has(fx.kind)) {
+              errors.push(`${at}.effects[${fi}].kind 必须为 13 种原语之一，当前为 ${JSON.stringify(fx && fx.kind)}`);
+            }
+            if (fx && fx.power !== undefined && (typeof fx.power !== 'number' || fx.power < 0 || fx.power > 2)) {
+              errors.push(`${at}.effects[${fi}].power 必须为 [0, 2] 数字`);
+            }
+            if (fx && fx.durationMs !== undefined && (typeof fx.durationMs !== 'number' || fx.durationMs < 0 || fx.durationMs > 5000)) {
+              errors.push(`${at}.effects[${fi}].durationMs 必须为 [0, 5000] 数字`);
+            }
+            if (fx && fx.delayMs !== undefined && (typeof fx.delayMs !== 'number' || fx.delayMs < 0 || fx.delayMs > 3000)) {
+              errors.push(`${at}.effects[${fi}].delayMs 必须为 [0, 3000] 数字`);
+            }
+          });
+        }
+        if (typeof skill.power !== 'number' || skill.power < 0 || skill.power > 1) {
+          errors.push(`${at}.power 必须为 [0, 1] 数字`);
+        }
+        if (typeof skill.cooldownMs !== 'number' || skill.cooldownMs < 0) {
+          errors.push(`${at}.cooldownMs 必须为非负数字`);
+        }
+        if (typeof skill.pose !== 'string' || !skill.pose) {
+          errors.push(`${at}.pose 必须为非空字符串`);
+        } else if (supported && !supported.has(skill.pose)) {
+          errors.push(`${at}.pose "${skill.pose}" 不在 supportedPoses 内`);
+        }
+        if (skill.weight !== undefined && (typeof skill.weight !== 'number' || skill.weight <= 0)) {
+          errors.push(`${at}.weight 必须为正数`);
+        }
+        if (!skill.particle || typeof skill.particle.color !== 'string'
+          || typeof skill.particle.shape !== 'string'
+          || typeof skill.particle.count !== 'number' || skill.particle.count < 1 || skill.particle.count > 24) {
+          errors.push(`${at}.particle 必须包含 { color, shape, count(1–24) }`);
+        }
+        const pref = skill.targetPreference;
+        if (pref !== undefined) {
+          if (!pref || typeof pref !== 'object') {
+            errors.push(`${at}.targetPreference 必须为对象`);
+          } else {
+            if (pref.materials !== undefined
+              && (!Array.isArray(pref.materials) || pref.materials.some((m) => !MATERIAL_NAMES.has(m)))) {
+              errors.push(`${at}.targetPreference.materials 包含未知材质`);
+            }
+            if (pref.platformKinds !== undefined
+              && (!Array.isArray(pref.platformKinds) || pref.platformKinds.some((k) => !PLATFORM_KINDS.has(k)))) {
+              errors.push(`${at}.targetPreference.platformKinds 包含未知平台类型`);
+            }
+          }
+        }
+      });
     }
   }
 

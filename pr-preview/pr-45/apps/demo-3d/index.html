@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pawge 3D GLB 实装原型 · Q版小骷髅</title>
+<style>
+  :root {
+    --bg: #f6f1ea;
+    --card: #fffdf9;
+    --ink: #2f2a26;
+    --muted: #786e66;
+    --border: #e4d8ca;
+    --accent: #ea6b58;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 185vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    padding-bottom: 140px;
+  }
+  header.site-nav {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    height: 58px;
+    padding: 0 28px;
+    background: rgba(255, 253, 249, 0.92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .brand { font-weight: 800; font-size: 16px; display: flex; align-items: center; gap: 10px; }
+  .pill-tag { font-size: 11px; padding: 2px 9px; border-radius: 999px; background: #fde8e4; color: var(--accent); font-weight: 700; }
+  .nav-actions { display: flex; gap: 8px; align-items: center; }
+  .btn {
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--ink);
+    border-radius: 9px;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform .1s, border-color .15s, background .15s;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  main.page {
+    max-width: 1040px;
+    margin: 148px auto 34px;
+    padding: 0 24px;
+    display: grid;
+    grid-template-columns: 1.2fr 0.85fr;
+    gap: 24px;
+    align-items: start;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px 24px;
+    box-shadow: 0 8px 24px rgba(56, 50, 47, 0.05);
+    position: relative;
+  }
+  .card h2 { margin: 0 0 8px; font-size: 19px; }
+  .card p { margin: 0 0 14px; font-size: 14px; line-height: 1.65; color: var(--muted); }
+  .cta-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .click-counter { font-size: 12px; color: var(--muted); font-family: ui-monospace, monospace; }
+
+  .tall-occluder {
+    margin-top: 28px;
+    background: linear-gradient(155deg, #2d2926, #3d3632);
+    color: #fff8f0;
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
+    position: relative;
+    z-index: 40;
+  }
+  .tall-occluder p { color: #d6ccc2; }
+
+  .form-card { margin-top: 26px; }
+  .field-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+  .field-row label { font-size: 12px; font-weight: 700; color: var(--muted); }
+  .field-row input {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 9px 12px;
+    font-size: 14px;
+    outline: none;
+    background: #fff;
+  }
+  .field-row input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(234,107,88,.15); }
+
+  .hud-dock {
+    position: fixed;
+    left: 18px;
+    bottom: 18px;
+    z-index: 70;
+    background: rgba(255, 253, 249, 0.94);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 10px 14px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.1);
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    max-width: calc(100vw - 36px);
+    font-size: 12px;
+  }
+  .hud-status {
+    font-family: ui-monospace, Consolas, monospace;
+    color: var(--muted);
+    padding-left: 6px;
+    border-left: 1px solid var(--border);
+  }
+  .loading-banner {
+    position: fixed;
+    top: 74px;
+    right: 22px;
+    z-index: 80;
+    background: #2f2a26;
+    color: #fff9f2;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    box-shadow: 0 6px 18px rgba(0,0,0,.18);
+  }
+  #pawge-3d-host {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 50;
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+  <header class="site-nav" data-occluder="nav">
+    <div class="brand">
+      <span>Pawge 3D GLB 原型实验室</span>
+      <span class="pill-tag">22 骨骼实机驱动</span>
+    </div>
+    <div class="nav-actions">
+      <button class="btn" id="navTestBtn">点我测试穿透</button>
+      <span class="click-counter" id="navClicks">页面点击: 0</span>
+    </div>
+  </header>
+
+  <div class="loading-banner" id="loadingBanner">正在加载 14.4MB 原型高模并初始化 22 根骨骼…</div>
+
+  <main class="page">
+    <div>
+      <section class="card" data-platform="hero" id="platHero">
+        <h2>真实踩上网页卡片 &amp; 360° 转身</h2>
+        <p>
+          下面每张卡片的顶部边缘都是真实物理落脚线。透明全屏 WebGL 画布默认 <code>pointer-events: none</code>，
+          你可以随时点旁边或它脚下的按钮；只有鼠标真正指到小骷髅身上时，才接管点击戳一戳或拎起来拖走。
+        </p>
+        <div class="cta-row">
+          <button class="btn primary" id="heroActionBtn">召唤它跳到这里</button>
+          <button class="btn" id="passBtn">正常点我测试透传</button>
+          <span class="click-counter" id="passCount">透传点击: 0</span>
+        </div>
+      </section>
+
+      <section class="card form-card" data-platform="form" id="platForm">
+        <h2>隐私表单礼貌避让测试</h2>
+        <p>点进下面密码框试试：小骷髅会立刻转过身背对输入框、不偷看你的输入。</p>
+        <div class="field-row">
+          <label for="pwInput">密码 / 隐私字段（聚焦触发转身避让）</label>
+          <input id="pwInput" type="password" placeholder="点这里输入，小骷髅会立刻转身背对…" />
+        </div>
+      </section>
+    </div>
+
+    <div>
+      <section class="card" data-platform="side" id="platSide">
+        <h2>高台卡片（可跳跃登台）</h2>
+        <p>滚轮快速上下滚动网页，看它跟着卡片同步移动并触发脊柱和手臂的惯性摇晃。</p>
+        <div class="cta-row">
+          <button class="btn" id="sideHopBtn">让它跳上这张卡</button>
+        </div>
+      </section>
+
+      <section class="tall-occluder" data-occluder="card" id="occluderCard">
+        <h2 style="margin:0 0 8px;font-size:18px;">遮挡层卡片（真景深测试）</h2>
+        <p style="margin:0 0 12px;font-size:13.5px;line-height:1.6;">
+          这张深色卡片被标记为高层遮挡体（Depth Mask）。点击下方按钮让小骷髅钻到它“背后”探头——它的下半身会被卡片边缘真实裁切掉，而不是永远浮在贴纸顶层。
+        </p>
+        <button class="btn" id="peekBehindBtn">钻到卡片背后探头</button>
+      </section>
+    </div>
+  </main>
+
+  <div class="hud-dock">
+    <button class="btn primary" id="toggleStyleBtn">当前: Toon 描边</button>
+    <button class="btn" id="toggleAutoBtn">自主漫游: 开</button>
+    <button class="btn" id="jumpNextBtn">跳去下一张卡</button>
+    <button class="btn" id="waveBtn">招手打招呼</button>
+    <span class="hud-status" id="hudStatus">状态: 初始化中</span>
+  </div>
+
+  <div id="pawge-3d-host"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const PET_HEIGHT_PX = 132;
+const host = document.getElementById('pawge-3d-host');
+const shadowRoot = host.attachShadow({ mode: 'open' });
+const canvas = document.createElement('canvas');
+canvas.style.cssText = 'width:100%;height:100%;display:block;pointer-events:none;';
+shadowRoot.appendChild(canvas);
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+
+const scene = new THREE.Scene();
+let cam = null;
+function syncCamera() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  renderer.setSize(vw, vh, false);
+  // Orthographic camera: 1 unit = 1 CSS pixel, origin at top-left, +X right, -Y down (so y=0 at top, y=-vh at bottom)
+  cam = new THREE.OrthographicCamera(0, vw, 0, -vh, 1, 1200);
+  cam.position.set(0, 0, 500);
+  cam.lookAt(0, 0, 0);
+}
+syncCamera();
+window.addEventListener('resize', syncCamera);
+
+// Lights
+const amb = new THREE.AmbientLight(0xffffff, 1.35);
+scene.add(amb);
+const dir = new THREE.DirectionalLight(0xfff9f0, 1.55);
+dir.position.set(220, 420, 360);
+scene.add(dir);
+
+// Contact shadow plane
+const shCanvas = document.createElement('canvas'); shCanvas.width = 64; shCanvas.height = 64;
+const shCtx = shCanvas.getContext('2d');
+const grd = shCtx.createRadialGradient(32, 32, 2, 32, 32, 30);
+grd.addColorStop(0, 'rgba(42,35,30,0.34)');
+grd.addColorStop(1, 'rgba(42,35,30,0)');
+shCtx.fillStyle = grd; shCtx.fillRect(0, 0, 64, 64);
+const contactShadow = new THREE.Mesh(
+  new THREE.PlaneGeometry(76, 36),
+  new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shCanvas), transparent: true, depthWrite: false })
+);
+contactShadow.rotation.x = -Math.PI * 0.42;
+scene.add(contactShadow);
+
+// Depth-only DOM occluder planes (invisible, write depth in front of pet when active)
+const occluderGroup = new THREE.Group();
+scene.add(occluderGroup);
+const depthOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true });
+const navOccMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), depthOnlyMat);
+const cardOccMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), depthOnlyMat);
+navOccMesh.renderOrder = -10;
+cardOccMesh.renderOrder = -10;
+occluderGroup.add(navOccMesh, cardOccMesh);
+
+// Container hierarchy: worldGroup moves to (feetX, -feetY, worldZ); yawGroup rotates facing
+const worldGroup = new THREE.Group();
+const yawGroup = new THREE.Group();
+worldGroup.add(yawGroup);
+scene.add(worldGroup);
+
+let petRoot = null;
+const bones = {};
+const restQuats = new Map();
+const pbrMaterials = [];
+const toonMaterials = [];
+const outlineMeshes = [];
+let styleMode = 'toon'; // 'toon' | 'pbr'
+
+const gradMap = new THREE.DataTexture(new Uint8Array([195, 255]), 2, 1, THREE.RedFormat);
+gradMap.minFilter = THREE.NearestFilter;
+gradMap.magFilter = THREE.NearestFilter;
+gradMap.needsUpdate = true;
+
+function applyStyleMode() {
+  if (!petRoot) return;
+  let idx = 0;
+  petRoot.traverse((o) => {
+    if (o.isMesh && !o.userData.isOutline) {
+      o.material = styleMode === 'toon' ? toonMaterials[idx] : pbrMaterials[idx];
+      idx++;
+    }
+  });
+  outlineMeshes.forEach((ol) => { ol.visible = styleMode === 'toon'; });
+  document.getElementById('toggleStyleBtn').textContent = styleMode === 'toon' ? '当前: Toon 描边' : '当前: 原始 PBR';
+}
+
+const loader = new GLTFLoader();
+loader.load('./skeleton-chibi.glb', (gltf) => {
+  petRoot = gltf.scene;
+  const box = new THREE.Box3().setFromObject(petRoot);
+  const size = new THREE.Vector3(); box.getSize(size);
+  const scale = PET_HEIGHT_PX / (size.y || 1);
+  petRoot.scale.setScalar(scale);
+  petRoot.userData.baseScale = scale;
+  petRoot.position.y = -box.min.y * scale;
+  yawGroup.add(petRoot);
+
+  const srcMeshes = [];
+  petRoot.traverse((o) => {
+    if (o.isBone) {
+      bones[o.name] = o;
+      restQuats.set(o.name, o.quaternion.clone());
+    }
+    if (o.isMesh && o.material) srcMeshes.push(o);
+  });
+  srcMeshes.forEach((o) => {
+    pbrMaterials.push(o.material);
+    const tMat = new THREE.MeshToonMaterial({ map: o.material.map || null, color: 0xffffff, gradientMap: gradMap });
+    toonMaterials.push(tMat);
+    o.material = tMat;
+
+    const olMat = new THREE.MeshBasicMaterial({ color: 0x3a322d, side: THREE.BackSide });
+    olMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n  transformed += normalize(normal) * 0.0045;'
+      );
+    };
+    const ol = o.isSkinnedMesh
+      ? new THREE.SkinnedMesh(o.geometry, olMat)
+      : new THREE.Mesh(o.geometry, olMat);
+    ol.userData.isOutline = true;
+    if (o.isSkinnedMesh && o.skeleton) ol.bind(o.skeleton, o.bindMatrix);
+    outlineMeshes.push(ol);
+    if (o.parent) o.parent.add(ol);
+  });
+
+  document.getElementById('loadingBanner').style.display = 'none';
+  window.__DEMO_LOADED = true;
+  applyStyleMode();
+});
+
+// Anatomical rotation helper: applies world/character-root axis delta into bone's parent local space
+const _tmpParentQ = new THREE.Quaternion();
+const _tmpAxis = new THREE.Vector3();
+const _tmpDelta = new THREE.Quaternion();
+function rotateBoneCharAxis(boneName, charAxis, angle) {
+  const b = bones[boneName];
+  if (!b || !b.parent || Math.abs(angle) < 1e-5) return;
+  // Convert character-local axis to world axis via yawGroup
+  _tmpAxis.copy(charAxis).applyQuaternion(yawGroup.quaternion).normalize();
+  b.parent.updateWorldMatrix(true, false);
+  b.parent.getWorldQuaternion(_tmpParentQ);
+  _tmpAxis.applyQuaternion(_tmpParentQ.invert()).normalize();
+  _tmpDelta.setFromAxisAngle(_tmpAxis, angle);
+  b.quaternion.premultiply(_tmpDelta);
+}
+
+// World/Platform state
+const state = {
+  x: 280,
+  y: window.innerHeight - 16,
+  z: 0,
+  vx: 0,
+  vy: 0,
+  yaw: 0.28,
+  targetYaw: 0.28,
+  mode: 'ground', // 'ground' | 'platform' | 'jump' | 'drag' | 'peek_behind'
+  anchorEl: null,
+  anchorAlign: 0.5,
+  walkTarget: null, // { type: 'ground' | 'plat', x, el, align }
+  jump: null,
+  autoEnabled: true,
+  nextDecisionIn: 1.4,
+  waveTimer: 0,
+  pokeTimer: 0,
+  landSquash: 0,
+  trickTimer: 0,
+  trickMode: '',
+  privacyActive: false,
+  walkCycle: 0,
+  scrollInertia: 0,
+  mouseX: window.innerWidth * 0.5,
+  mouseY: window.innerHeight * 0.35,
+  hoveringPet: false,
+  dragging: false,
+  dragOffsetX: 0,
+  dragOffsetY: 0,
+};
+
+function getAnchorFeetPos(el, align) {
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width * align, y: r.top };
+}
+
+function pickRandomPlatform() {
+  const els = Array.from(document.querySelectorAll('[data-platform]'));
+  const visible = els.filter((el) => {
+    const r = el.getBoundingClientRect();
+    return r.top > 75 && r.top < window.innerHeight - 60;
+  });
+  if (!visible.length) return null;
+  const chosen = visible[Math.floor(Math.random() * visible.length)];
+  return { el: chosen, align: 0.25 + Math.random() * 0.5 };
+}
+
+function jumpToPlatform(el, align = 0.5) {
+  const dst = getAnchorFeetPos(el, align);
+  state.mode = 'jump';
+  state.anchorEl = null;
+  state.z = 0;
+  state.jump = {
+    sx: state.x, sy: state.y,
+    el, align,
+    t: 0,
+    dur: 0.62,
+  };
+  state.targetYaw = dst.x >= state.x ? 1.15 : -1.15;
+  updateHud('跳跃登台');
+}
+
+function jumpToGround(tx) {
+  const gy = window.innerHeight - 16;
+  state.mode = 'jump';
+  state.anchorEl = null;
+  state.z = 0;
+  state.jump = { sx: state.x, sy: state.y, tx, ty: gy, t: 0, dur: 0.58 };
+  state.targetYaw = tx >= state.x ? 1.15 : -1.15;
+  updateHud('跳回地面');
+}
+
+function goPeekBehindOccluder() {
+  const card = document.getElementById('occluderCard');
+  const r = card.getBoundingClientRect();
+  state.mode = 'peek_behind';
+  state.anchorEl = null;
+  state.jump = null;
+  state.walkTarget = null;
+  // Stand just behind the left/top-left corner of the dark occluder card (negative Z so occluder hides lower/half body!)
+  state.x = r.left + 44;
+  state.y = r.top + 70;
+  state.z = -90;
+  state.targetYaw = -0.35;
+  state.nextDecisionIn = 4.0;
+  updateHud('卡片背后探头 (真实Z遮挡)');
+}
+
+function updateHud(msg) {
+  document.getElementById('hudStatus').textContent = '状态: ' + msg;
+}
+
+// Raycaster for exact mesh hit detection (zero blocking when cursor is outside mesh)
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+function hitTestPet(clientX, clientY) {
+  if (!petRoot || !cam) return false;
+  ndc.x = (clientX / window.innerWidth) * 2 - 1;
+  ndc.y = -(clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(ndc, cam);
+  const targets = [];
+  petRoot.traverse((o) => { if (o.isMesh && !o.userData.isOutline) targets.push(o); });
+  return raycaster.intersectObjects(targets, false).length > 0;
+}
+
+window.addEventListener('pointermove', (e) => {
+  state.mouseX = e.clientX;
+  state.mouseY = e.clientY;
+  if (state.dragging) {
+    state.x = e.clientX - state.dragOffsetX;
+    state.y = e.clientY - state.dragOffsetY;
+    state.vx = e.movementX * 4;
+    return;
+  }
+  const hit = hitTestPet(e.clientX, e.clientY);
+  if (hit !== state.hoveringPet) {
+    state.hoveringPet = hit;
+    canvas.style.pointerEvents = hit ? 'auto' : 'none';
+    canvas.style.cursor = hit ? 'grab' : 'default';
+  }
+});
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!hitTestPet(e.clientX, e.clientY)) return;
+  e.preventDefault();
+  state.dragging = true;
+  state.mode = 'drag';
+  state.anchorEl = null;
+  state.z = 0;
+  state.jump = null;
+  state.walkTarget = null;
+  state.dragOffsetX = e.clientX - state.x;
+  state.dragOffsetY = e.clientY - state.y;
+  canvas.style.cursor = 'grabbing';
+  canvas.setPointerCapture(e.pointerId);
+  state.pokeTimer = 0.55;
+  updateHud('拎起拖拽中');
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (!state.dragging) return;
+  state.dragging = false;
+  canvas.style.cursor = state.hoveringPet ? 'grab' : 'default';
+  // Drop onto platform below or ground
+  const plats = Array.from(document.querySelectorAll('[data-platform]'));
+  let landed = null;
+  for (const el of plats) {
+    const r = el.getBoundingClientRect();
+    if (state.x >= r.left + 12 && state.x <= r.right - 12 && state.y <= r.top + 36) {
+      if (!landed || r.top < landed.r.top) landed = { el, r };
+    }
+  }
+  if (landed) {
+    const align = THREE.MathUtils.clamp((state.x - landed.r.left) / landed.r.width, 0.1, 0.9);
+    jumpToPlatform(landed.el, align);
+  } else {
+    jumpToGround(THREE.MathUtils.clamp(state.x, 70, window.innerWidth - 70));
+  }
+});
+
+// Scroll inertia coupling + platform scroll lock
+let lastScrollY = window.scrollY;
+window.addEventListener('scroll', () => {
+  const dy = window.scrollY - lastScrollY;
+  lastScrollY = window.scrollY;
+  state.scrollInertia = THREE.MathUtils.clamp(state.scrollInertia + dy * 0.015, -0.55, 0.55);
+}, { passive: true });
+
+// Privacy form focus check
+const pwInput = document.getElementById('pwInput');
+pwInput.addEventListener('focus', () => {
+  state.privacyActive = true;
+  state.targetYaw = Math.PI; // Turn back completely away from user/input!
+  updateHud('隐私输入框聚焦 → 背身避让');
+});
+pwInput.addEventListener('blur', () => {
+  state.privacyActive = false;
+  updateHud('恢复待机');
+});
+
+// UI Wiring
+let navClicks = 0, passClicks = 0;
+document.getElementById('navTestBtn').onclick = () => { document.getElementById('navClicks').textContent = `页面点击: ${++navClicks}`; };
+document.getElementById('passBtn').onclick = () => { document.getElementById('passCount').textContent = `透传点击: ${++passClicks}`; };
+document.getElementById('heroActionBtn').onclick = () => jumpToPlatform(document.getElementById('platHero'), 0.65);
+document.getElementById('sideHopBtn').onclick = () => jumpToPlatform(document.getElementById('platSide'), 0.45);
+document.getElementById('peekBehindBtn').onclick = () => goPeekBehindOccluder();
+document.getElementById('toggleStyleBtn').onclick = () => { styleMode = styleMode === 'toon' ? 'pbr' : 'toon'; applyStyleMode(); };
+document.getElementById('toggleAutoBtn').onclick = (e) => {
+  state.autoEnabled = !state.autoEnabled;
+  e.target.textContent = `自主漫游: ${state.autoEnabled ? '开' : '关'}`;
+};
+document.getElementById('jumpNextBtn').onclick = () => {
+  const c = pickRandomPlatform();
+  if (c) jumpToPlatform(c.el, c.align);
+};
+document.getElementById('waveBtn').onclick = () => { state.waveTimer = 1.6; state.targetYaw = 0.15; updateHud('招手打招呼'); };
+
+// Exposed helpers for quick automated verification
+window.__DEMO = { state, jumpToPlatform, goPeekBehindOccluder, get boneNames() { return Object.keys(bones); } };
+
+// Main 60fps loop
+let lastT = performance.now();
+function tick(now) {
+  requestAnimationFrame(tick);
+  const dt = Math.min((now - lastT) / 1000, 0.05);
+  lastT = now;
+
+  // Update DOM Depth Occluders (nav bar + dark card sit at Z=20 while pet at z=0 gets occluded behind them, and peek_behind sits at Z=-90!)
+  const navRect = document.querySelector('.site-nav').getBoundingClientRect();
+  navOccMesh.scale.set(navRect.width, navRect.height, 1);
+  navOccMesh.position.set(navRect.left + navRect.width * 0.5, -(navRect.top + navRect.height * 0.5), 40);
+
+  const occRect = document.getElementById('occluderCard').getBoundingClientRect();
+  cardOccMesh.scale.set(occRect.width, occRect.height, 1);
+  cardOccMesh.position.set(occRect.left + occRect.width * 0.5, -(occRect.top + occRect.height * 0.5), -30);
+
+  // Locomotion step
+  let speed = 0;
+  if (state.mode === 'jump' && state.jump) {
+    const j = state.jump;
+    j.t += dt / j.dur;
+    const p = Math.min(1, j.t);
+    const dst = j.el ? getAnchorFeetPos(j.el, j.align) : { x: j.tx, y: j.ty };
+    const arc = Math.sin(p * Math.PI) * 78;
+    state.x = THREE.MathUtils.lerp(j.sx, dst.x, p);
+    state.y = THREE.MathUtils.lerp(j.sy, dst.y, p) - arc;
+    speed = 90;
+    if (p >= 1) {
+      state.jump = null;
+      state.landSquash = 1.0;
+      if (j.el) {
+        state.mode = 'platform';
+        state.anchorEl = j.el;
+        state.anchorAlign = j.align;
+        updateHud('停留在卡片上');
+      } else {
+        state.mode = 'ground';
+        updateHud('地面漫游');
+      }
+      state.nextDecisionIn = 2.6 + Math.random() * 2.4;
+    }
+  } else if (state.mode === 'platform' && state.anchorEl) {
+    const r = state.anchorEl.getBoundingClientRect();
+    if (state.walkTarget && state.walkTarget.el === state.anchorEl) {
+      const diff = state.walkTarget.align - state.anchorAlign;
+      const step = (75 / Math.max(120, r.width)) * dt;
+      if (Math.abs(diff) <= step) {
+        state.anchorAlign = state.walkTarget.align;
+        state.walkTarget = null;
+      } else {
+        state.anchorAlign += Math.sign(diff) * step;
+        state.targetYaw = Math.sign(diff) * 1.25;
+        speed = 75;
+      }
+    }
+    const pos = getAnchorFeetPos(state.anchorEl, state.anchorAlign);
+    state.x = pos.x;
+    state.y = pos.y;
+  } else if (state.mode === 'ground') {
+    state.y = window.innerHeight - 16;
+    if (state.walkTarget && state.walkTarget.type === 'ground') {
+      const diff = state.walkTarget.x - state.x;
+      const step = 88 * dt;
+      if (Math.abs(diff) <= step) {
+        state.x = state.walkTarget.x;
+        state.walkTarget = null;
+      } else {
+        state.x += Math.sign(diff) * step;
+        state.targetYaw = Math.sign(diff) * 1.25;
+        speed = 88;
+      }
+    }
+  } else if (state.mode === 'peek_behind') {
+    const r = document.getElementById('occluderCard').getBoundingClientRect();
+    state.x = r.left + 44;
+    state.y = r.top + 70;
+  }
+
+  // Autonomous decisions
+  if (state.autoEnabled && !state.dragging && state.mode !== 'jump' && !state.privacyActive) {
+    state.nextDecisionIn -= dt;
+    if (state.nextDecisionIn <= 0) {
+      state.nextDecisionIn = 2.4 + Math.random() * 2.5;
+      if (state.mode === 'peek_behind') {
+        jumpToPlatform(document.getElementById('platSide'), 0.4);
+      } else if (state.mode === 'platform' && state.anchorEl) {
+        const roll = Math.random();
+        if (roll < 0.45) {
+          state.walkTarget = { type: 'plat', el: state.anchorEl, align: 0.18 + Math.random() * 0.64 };
+          updateHud('卡片散步');
+        } else if (roll < 0.8) {
+          const c = pickRandomPlatform();
+          if (c) jumpToPlatform(c.el, c.align);
+        } else {
+          jumpToGround(120 + Math.random() * (window.innerWidth - 240));
+        }
+      } else if (state.mode === 'ground') {
+        const roll = Math.random();
+        if (roll < 0.5) {
+          const c = pickRandomPlatform();
+          if (c) jumpToPlatform(c.el, c.align);
+        } else {
+          state.walkTarget = { type: 'ground', x: 100 + Math.random() * (window.innerWidth - 200) };
+          updateHud('地面巡逻');
+        }
+      }
+    }
+  }
+
+  // Smooth facing yaw toward mouse when idle, or walking dir, or back when privacy
+  if (!speed && state.mode !== 'jump' && !state.dragging) {
+    if (state.privacyActive) {
+      state.targetYaw = Math.PI;
+    } else if (state.mode === 'peek_behind') {
+      state.targetYaw = -0.35;
+    } else {
+      const dx = (state.mouseX - state.x) / 260;
+      state.targetYaw = THREE.MathUtils.clamp(dx * 0.65, -0.7, 0.7);
+    }
+  }
+  // Shortest-angle lerp
+  let yawDiff = ((state.targetYaw - state.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+  state.yaw += yawDiff * Math.min(1, dt * 8);
+
+  // Decay timers & inertia
+  state.scrollInertia *= Math.pow(0.06, dt);
+  if (state.waveTimer > 0) state.waveTimer = Math.max(0, state.waveTimer - dt);
+  if (state.pokeTimer > 0) state.pokeTimer = Math.max(0, state.pokeTimer - dt);
+
+  worldGroup.position.set(state.x, -state.y, state.z);
+  yawGroup.rotation.y = state.yaw;
+
+  // Ground contact shadow aligned to actual floor or platform below
+  let shadowY = window.innerHeight - 16;
+  if (state.anchorEl) shadowY = state.y;
+  else if (state.jump?.el) shadowY = state.jump.el.getBoundingClientRect().top;
+  const heightAbove = Math.max(0, shadowY - state.y);
+  const shScale = Math.max(0.35, 1 - heightAbove / 180);
+  contactShadow.visible = state.mode !== 'peek_behind';
+  contactShadow.position.set(state.x, -shadowY + 2, state.z - 2);
+  contactShadow.scale.set(shScale, shScale, 1);
+
+  // Landing squash-stretch decay & walk step bounce
+  if (state.landSquash > 0) state.landSquash = Math.max(0, state.landSquash - dt * 4.2);
+  if (state.trickTimer > 0) state.trickTimer = Math.max(0, state.trickTimer - dt);
+  if (state.autoEnabled && !state.dragging && state.mode !== 'jump' && !state.privacyActive && !speed && state.trickTimer <= 0 && Math.random() < dt * 0.45) {
+    state.trickMode = ['wave', 'hop', 'shiver'][Math.floor(Math.random() * 3)];
+    state.trickTimer = state.trickMode === 'wave' ? 1.5 : 0.9;
+    if (state.trickMode === 'wave') state.waveTimer = Math.max(state.waveTimer, 1.4);
+  }
+
+  // Procedural Skeletal Drive (using true shoulder bone_6/bone_10 + knee bone_16/bone_20 + hip/spine)
+  if (petRoot && bones['tripoRoot']) {
+    for (const [name, q] of restQuats) bones[name].quaternion.copy(q);
+
+    const tSec = now * 0.001;
+    const isMoving = speed > 5 && state.mode !== 'jump';
+    if (isMoving) state.walkCycle += dt * 12;
+
+    const hopOff = (state.trickTimer > 0 && state.trickMode === 'hop')
+      ? Math.sin((1 - state.trickTimer / 0.9) * Math.PI) * 26
+      : 0;
+    const stepBounce = isMoving ? Math.abs(Math.sin(state.walkCycle)) * 6 : 0;
+    const baseScale = petRoot.userData.baseScale || petRoot.scale.x;
+    const sq = Math.sin(state.landSquash * Math.PI) * 0.16;
+    petRoot.scale.set(baseScale * (1 + sq * 0.55), baseScale * (1 - sq), baseScale * (1 + sq * 0.55));
+    worldGroup.position.y = -(state.y - stepBounce - hopOff);
+
+    petRoot.updateMatrixWorld(true);
+
+    const idleSlow = Math.sin(tSec * 2.6);
+    const idleFast = Math.sin(tSec * 5.2);
+    const swayX = isMoving ? Math.cos(state.walkCycle) * 0.08 : Math.sin(tSec * 1.7) * 0.06;
+    const stride = isMoving ? Math.sin(state.walkCycle) : 0;
+    const liftL = isMoving ? Math.max(0, Math.cos(state.walkCycle)) : 0;
+    const liftR = isMoving ? Math.max(0, -Math.cos(state.walkCycle)) : 0;
+    const shiver = (state.trickTimer > 0 && state.trickMode === 'shiver') ? Math.sin(tSec * 42) * 0.18 : 0;
+
+    // Pelvis & Spine: breathing, weight-shift sway, scroll inertia, landing crouch
+    const crouch = Math.sin(state.landSquash * Math.PI) * 0.32;
+    const spinePitch = idleSlow * 0.09 + state.scrollInertia * 0.7 + (state.mode === 'jump' ? 0.22 : 0) + crouch;
+    rotateBoneCharAxis('tripoSpine_0', new THREE.Vector3(0, 0, 1), swayX + shiver * 0.3);
+    rotateBoneCharAxis('tripoSpine_0', new THREE.Vector3(0, 1, 0), isMoving ? -stride * 0.14 : idleSlow * 0.08);
+    rotateBoneCharAxis('tripoSpine_1', new THREE.Vector3(1, 0, 0), spinePitch * 0.45);
+    rotateBoneCharAxis('tripoSpine_2', new THREE.Vector3(1, 0, 0), spinePitch * 0.55);
+    rotateBoneCharAxis('tripoSpine_3', new THREE.Vector3(1, 0, 0), idleFast * 0.05);
+
+    // Head LookAt cursor + playful tilt (privacy forces head down/away)
+    let headYaw = 0, headPitch = 0, headTilt = Math.sin(tSec * 1.4) * 0.09;
+    if (!state.privacyActive) {
+      const dx = THREE.MathUtils.clamp((state.mouseX - state.x) / 240, -1, 1);
+      const dy = THREE.MathUtils.clamp((state.mouseY - (state.y - 88)) / 210, -1, 1);
+      headYaw = dx * 0.55 - state.yaw * 0.35;
+      headPitch = dy * 0.35 + idleSlow * 0.08;
+      headTilt += -dx * 0.14 + shiver * 0.5;
+    } else {
+      headPitch = 0.28;
+    }
+    rotateBoneCharAxis('tripoHead_0', new THREE.Vector3(0, 1, 0), THREE.MathUtils.clamp(headYaw, -0.75, 0.75));
+    rotateBoneCharAxis('tripoHead_0', new THREE.Vector3(1, 0, 0), headPitch);
+    rotateBoneCharAxis('tripoHead_0', new THREE.Vector3(0, 0, 1), headTilt);
+
+    // Legs: Hip (1_*_Limb_0) + Knee/Shin (bone_16 / bone_20)
+    if (state.dragging) {
+      const flail = Math.sin(tSec * 14) * 0.55;
+      rotateBoneCharAxis('tripo1_Left_Limb_0', new THREE.Vector3(1, 0, 0), -0.35 + flail);
+      rotateBoneCharAxis('tripo1_Right_Limb_0', new THREE.Vector3(1, 0, 0), -0.35 - flail);
+      rotateBoneCharAxis('bone_16', new THREE.Vector3(1, 0, 0), 0.75 + Math.max(0, flail) * 0.4);
+      rotateBoneCharAxis('bone_20', new THREE.Vector3(1, 0, 0), 0.75 + Math.max(0, -flail) * 0.4);
+    } else if (state.mode === 'jump' || hopOff > 2) {
+      rotateBoneCharAxis('tripo1_Left_Limb_0', new THREE.Vector3(1, 0, 0), -0.58);
+      rotateBoneCharAxis('tripo1_Right_Limb_0', new THREE.Vector3(1, 0, 0), -0.38);
+      rotateBoneCharAxis('bone_16', new THREE.Vector3(1, 0, 0), 1.05);
+      rotateBoneCharAxis('bone_20', new THREE.Vector3(1, 0, 0), 0.85);
+    } else if (isMoving) {
+      rotateBoneCharAxis('tripo1_Left_Limb_0', new THREE.Vector3(1, 0, 0), stride * 0.72);
+      rotateBoneCharAxis('tripo1_Right_Limb_0', new THREE.Vector3(1, 0, 0), -stride * 0.72);
+      rotateBoneCharAxis('bone_16', new THREE.Vector3(1, 0, 0), liftL * 0.95);
+      rotateBoneCharAxis('bone_20', new THREE.Vector3(1, 0, 0), liftR * 0.95);
+    } else {
+      // Relaxed idle weight shift & crouch knee bend
+      const kneeL = crouch * 0.7 + Math.max(0, swayX) * 0.9;
+      const kneeR = crouch * 0.7 + Math.max(0, -swayX) * 0.9;
+      rotateBoneCharAxis('tripo1_Left_Limb_0', new THREE.Vector3(1, 0, 0), -kneeL * 0.55);
+      rotateBoneCharAxis('tripo1_Right_Limb_0', new THREE.Vector3(1, 0, 0), -kneeR * 0.55);
+      rotateBoneCharAxis('bone_16', new THREE.Vector3(1, 0, 0), kneeL);
+      rotateBoneCharAxis('bone_20', new THREE.Vector3(1, 0, 0), kneeR);
+    }
+
+    // Arms: True Shoulders (bone_6 / bone_10) + Forearm Elbows (tripo0_Left_Limb_0 / tripo0_Right_Limb_0)
+    const isWaving = state.waveTimer > 0;
+    const isJumping = state.mode === 'jump' || hopOff > 2;
+    const baseRelax = 0.14; // Pull arms slightly closer without clipping thighs
+    const armSwing = isMoving ? stride * 0.65 : idleSlow * 0.14;
+
+    if (isWaving) {
+      const waveOsc = Math.sin(tSec * 14) * 0.38;
+      // Lift Left shoulder (bone_6) out & up cleanly beside the head (+Z rotates +X arm UP)
+      rotateBoneCharAxis('bone_6', new THREE.Vector3(0, 0, 1), 1.42 + waveOsc * 0.35);
+      rotateBoneCharAxis('tripo0_Left_Limb_0', new THREE.Vector3(0, 0, 1), 0.35 + waveOsc);
+      rotateBoneCharAxis('bone_9', new THREE.Vector3(0, 0, 1), waveOsc * 0.5);
+      // Right arm relaxed beside thigh
+      rotateBoneCharAxis('bone_10', new THREE.Vector3(0, 0, 1), baseRelax);
+      rotateBoneCharAxis('tripo0_Right_Limb_0', new THREE.Vector3(0, 0, 1), 0.15);
+    } else if (state.dragging || isJumping) {
+      const flailA = state.dragging ? Math.sin(tSec * 16) * 0.45 : 0;
+      rotateBoneCharAxis('bone_6', new THREE.Vector3(0, 0, 1), 1.55 + flailA);
+      rotateBoneCharAxis('bone_10', new THREE.Vector3(0, 0, 1), -1.55 + flailA);
+      rotateBoneCharAxis('tripo0_Left_Limb_0', new THREE.Vector3(0, 0, 1), 0.45);
+      rotateBoneCharAxis('tripo0_Right_Limb_0', new THREE.Vector3(0, 0, 1), -0.45);
+    } else {
+      rotateBoneCharAxis('bone_6', new THREE.Vector3(0, 0, 1), -baseRelax + idleFast * 0.08 + shiver);
+      rotateBoneCharAxis('bone_6', new THREE.Vector3(1, 0, 0), -armSwing);
+      rotateBoneCharAxis('tripo0_Left_Limb_0', new THREE.Vector3(1, 0, 0), isMoving ? Math.max(0, -stride) * 0.45 : 0.2);
+
+      rotateBoneCharAxis('bone_10', new THREE.Vector3(0, 0, 1), baseRelax - idleFast * 0.08 - shiver);
+      rotateBoneCharAxis('bone_10', new THREE.Vector3(1, 0, 0), armSwing);
+      rotateBoneCharAxis('tripo0_Right_Limb_0', new THREE.Vector3(1, 0, 0), isMoving ? Math.max(0, stride) * 0.45 : 0.2);
+    }
+  }
+
+  renderer.render(scene, cam);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

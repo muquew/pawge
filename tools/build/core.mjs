@@ -34,6 +34,9 @@ ${chunks}
     applyEffects,
     project,
     GENERIC_SKILLS,
+    playPageSkill,
+    pageSkillSuitability,
+    PAGE_INTERACTIONS,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

@@ -187,6 +187,6 @@
   "studio.skills.cast": "Cast",
   "studio.skills.hit": "Hit",
   "studio.skills.aborted": "Cast aborted",
-  "studio.skills.targetTitle": "Skill target",
-  "studio.skills.targetHint": "Skills are cast at this large target in the middle of the stage."
+  "studio.skills.targetTitle": "A page to play with",
+  "studio.skills.targetHint": "Skills act on this card: highlight a line, fold its corner, stamp it, pluck a glyph, magnify it, or tie a bookmark ribbon to it."
 }

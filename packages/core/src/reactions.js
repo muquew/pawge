@@ -5,7 +5,7 @@
  *           × ctx.confidence（材质置信度）。作者编排效果不经此表、不乘 confidence。
  */
 
-const FX_LAYER = {
+export const FX_LAYER = {
   shake: 'body', grow: 'body', attract: 'body', glow: 'body', freeze: 'body', pixelate: 'body',
   burst: 'overlay', ripple: 'overlay', bloom: 'overlay', burn: 'overlay', shock: 'overlay',
   'shadow-stretch': 'overlay', sparkle: 'overlay',
@@ -15,7 +15,7 @@ const FX_KINDS = Object.keys(FX_LAYER);
 // 元素物质身份（呈现层）：每系是一种有形物质，色为低饱和墨色，与珊瑚/炭灰/纸白同调
 // fire=纸边余烬 water=墨滴 electric=静电裂纹 ice=霜晶 wind=纸屑
 // shadow=折纸飞镖 light=墨迹晕开 gravity=回形针 sound=纸环 data=字形碎片
-const ELEMENT_STYLE = {
+export const ELEMENT_STYLE = {
   fire:     { color: '#C46A50', shape: 'ember-scrap' },
   water:    { color: '#6E8B99', shape: 'ink-drop' },
   electric: { color: '#7A5E28', shape: 'static-scrap' },
@@ -27,7 +27,7 @@ const ELEMENT_STYLE = {
   sound:    { color: '#B98D7C', shape: 'paper-ring' },
   data:     { color: '#6E8A7A', shape: 'glyph' },
 };
-const SKILL_ELEMENTS = Object.keys(ELEMENT_STYLE);
+export const SKILL_ELEMENTS = Object.keys(ELEMENT_STYLE);
 
 function fxDef(kind, power, durationMs, delayMs = 0) {
   return { kind, power, durationMs, delayMs, layer: FX_LAYER[kind] || 'overlay' };

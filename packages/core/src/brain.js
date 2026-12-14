@@ -58,8 +58,8 @@ function isFormOrZoneTarget(el) {
 
 import { pawgeI18n } from '../../i18n/src/index.js';
 import { inferMaterial } from './materials.js';
-import { resolveReaction, ELEMENT_STYLE, SKILL_ELEMENTS, FX_LAYER } from './reactions.js';
-import { project, applyEffects, hasBodyEffect } from './effects.js';
+import { ELEMENT_STYLE, SKILL_ELEMENTS } from './reactions.js';
+import { playPageSkill, pageSkillSuitability, skillInteraction, PAGE_INTERACTIONS } from './page-skills.js';
 
 const coreT = (key, params) => pawgeI18n.t('core', key, params);
 
@@ -95,34 +95,32 @@ const OFFSCREEN_SCROLL_RETURN_SEC = 1.5; // 持续滚动中离屏超过此值提
 const SCROLL_FOLLOW_DELAY_SEC = 0.8;  // 停滚后多久开始随行回归
 const TRANSIT_STILL_WATCHDOG_SEC = 4.0; // visiting_*/leaving_plat 移动无进展上限，超时放弃在途移动（状态必终止）
 
-// 通用技能池：pack 未声明 skills 时兜底（本身遵守宠物包层格式）
+// 通用技能池：pack 未声明 skills 时兜底。技能是页面互动（对内容做一件事），
+// element 只决定墨色与材质亲和，不再是朝目标扔的元素特效。
 export const GENERIC_SKILLS = [
   {
-    id: 'gentle-tap', element: 'sound', power: 0.5, cooldownMs: 45000, pose: 'cast', weight: 1,
+    id: 'gentle-tap', interaction: 'tap-ripple', element: 'sound', power: 0.5, cooldownMs: 45000, pose: 'cast', weight: 1,
     castPose: { variant: 'tap', amplitude: 1, wind: 0.6 },
     name: { en: 'Gentle Tap', 'zh-CN': '轻敲' },
-    description: { en: 'Two soft taps; ripples spread from the target.', 'zh-CN': '轻轻敲两下，目标泛起一圈圈涟漪。' },
+    description: { en: 'Taps the content twice; ripples spread from the tapped spot.', 'zh-CN': '在内容上轻轻敲两下，涟漪从敲点扩散开来。' },
     line: { en: 'Tap, tap.', 'zh-CN': '笃、笃。' },
-    effects: [{ kind: 'ripple', power: 0.8, durationMs: 950 }],
     particle: { color: '#B98D7C', shape: 'paper-ring', count: 5 },
   },
   {
-    id: 'orbiting-sparks', element: 'light', power: 0.55, cooldownMs: 60000, pose: 'cast', weight: 1,
-    castPose: { variant: 'orbit', amplitude: 1, wind: 0.8 },
-    name: { en: 'Ink Bloom', 'zh-CN': '墨迹绽开' },
-    description: { en: 'Arms circle; ink blooms on the target as light comes through the paper.', 'zh-CN': '双臂画圈，墨迹在目标上晕开，光透过纸面。' },
-    line: { en: 'Light up.', 'zh-CN': '亮起来。' },
-    effects: [{ kind: 'sparkle', power: 0.85, durationMs: 1000 }, { kind: 'glow', power: 0.4, durationMs: 850 }],
-    particle: { color: '#B08D57', shape: 'ink-bloom', count: 7 },
+    id: 'underline-sweep', interaction: 'underline', element: 'light', power: 0.55, cooldownMs: 60000, pose: 'cast', weight: 1,
+    castPose: { variant: 'sweep', amplitude: 0.9, wind: 0.9 },
+    name: { en: 'Underline', 'zh-CN': '划线' },
+    description: { en: 'Sweeps a coral line under a line of text, then it fades away.', 'zh-CN': '在一段文字下划出一条珊瑚线，停留片刻后淡去。' },
+    line: { en: 'This line.', 'zh-CN': '这一行。' },
+    particle: { color: '#EA6B58', shape: 'ribbon', count: 6 },
   },
   {
-    id: 'gentle-breeze', element: 'wind', power: 0.5, cooldownMs: 50000, pose: 'cast', weight: 1,
-    castPose: { variant: 'breeze', amplitude: 1, wind: 1.2 },
-    name: { en: 'Gentle Breeze', 'zh-CN': '微风拂过' },
-    description: { en: 'Leans into the wind as a breeze brushes the target.', 'zh-CN': '迎风前倾，一阵微风拂过目标。' },
-    line: { en: 'Whoosh—', 'zh-CN': '呼——' },
-    effects: [{ kind: 'burst', power: 0.7, durationMs: 850 }, { kind: 'shake', power: 0.35, durationMs: 650 }],
-    particle: { color: '#93A98B', shape: 'paper-scrap', count: 8 },
+    id: 'corner-fold', interaction: 'corner-fold', element: 'wind', power: 0.5, cooldownMs: 55000, pose: 'cast', weight: 1,
+    castPose: { variant: 'reach', amplitude: 0.9, wind: 0.7 },
+    name: { en: 'Corner Fold', 'zh-CN': '折角' },
+    description: { en: 'Folds down the corner of a card, then smooths it back flat.', 'zh-CN': '把卡片一角折下来，停留片刻再抚平回去。' },
+    line: { en: 'Mark this page.', 'zh-CN': '记下这一页。' },
+    particle: { color: '#D9C6A5', shape: 'paper-scrap', count: 5 },
   },
 ];
 
@@ -410,7 +408,7 @@ export class BehaviourBrain {
         recentPlatforms: this._recentPlatformIds.slice(),
         recentActions: this._recentActions.slice(),
       },
-      skills: this.getSkills().map((sk) => ({ id: sk.id, element: sk.element, cooldownReady: sk.cooldownReady })),
+      skills: this.getSkills().map((sk) => ({ id: sk.id, element: sk.element, interaction: skillInteraction(sk), cooldownReady: sk.cooldownReady })),
       userActivity: {
         idleSec: Number(this._userIdleTime.toFixed(1)),
         formActive: this._isFormActive(),
@@ -2040,9 +2038,7 @@ export class BehaviourBrain {
     const pack = this.walker.petPack || {};
     const declared = Array.isArray(pack.skills) ? pack.skills : [];
     const valid = declared.filter((sk) => sk && typeof sk.id === 'string'
-      && SKILL_ELEMENTS.includes(sk.element)
-      && Array.isArray(sk.effects) && sk.effects.length >= 1 && sk.effects.length <= 3
-      && sk.effects.every((fx) => fx && FX_LAYER[fx.kind]));
+      && (PAGE_INTERACTIONS.includes(sk.interaction) || SKILL_ELEMENTS.includes(sk.element)));
     return valid.length ? valid : GENERIC_SKILLS;
   }
 
@@ -2065,7 +2061,7 @@ export class BehaviourBrain {
     const el = platOrEl.nodeType === 1 ? platOrEl : platOrEl.el;
     if (!el || !el.isConnected) return null;
     if (el.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-pawge-zone]')) return null;
-    if (el.closest('[data-pawge-zone]')) return null;
+    if (el.closest('[data-pawge-zone], [data-pawge-ignore], [aria-hidden="true"]')) return null;
     if (el.querySelector && el.querySelector('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-pawge-zone]')) return null;
     if (this.perception.classifyElement && this.perception.classifyElement(el).sensitive) return null;
     const ae = document.activeElement;
@@ -2085,15 +2081,42 @@ export class BehaviourBrain {
 
   _skillCandidates() {
     const out = [];
+    const seen = new Set();
     for (const plat of this.perception.platforms) {
       const cand = this._skillTargetOk(plat);
-      if (cand) out.push(cand);
+      if (cand) { out.push(cand); seen.add(cand.el); }
     }
+    // 页面互动落在内容上：平台之外的标题/段落/列表/文章块也是候选
+    // （划重点要一行字、摘字要一个标题），同样过禁区/交互/视口检查。
+    try {
+      const blocks = document.querySelectorAll(
+        'h1, h2, h3, h4, p, li, blockquote, figcaption, article, section');
+      const extras = [];
+      for (const el of blocks) {
+        if (extras.length >= 160) break;
+        if (seen.has(el)) continue;
+        if (el.closest('header, footer, nav, form, a, button, [data-pawge-zone], [data-pawge-ignore]')) continue;
+        const text = (el.innerText || '').trim();
+        if (text.length < 4) continue;
+        const cand = this._skillTargetOk(el);
+        if (cand) extras.push(cand);
+      }
+      extras.sort((a, b) => {
+        const score = (c) => (/^H[1-6]$/.test(c.el.tagName) ? 3 : 0)
+          + Math.min(c.rect.width, 640) / 320 + Math.min(c.rect.height, 240) / 240;
+        return score(b) - score(a);
+      });
+      out.push(...extras.slice(0, 24));
+    } catch (_) { /* 无 DOM 环境时只用平台候选 */ }
     return out;
   }
 
   _scoreSkillTarget(skill, cand) {
-    let score = 0.55 + skillAffinity(skill.element, cand.guess);
+    // 页面互动先看内容是否成立（摘字要有字、折角要有够大的卡片），
+    // 材质亲和只作次级偏好——技能的后果落在内容上，不是元素命中。
+    const suitability = pageSkillSuitability(skillInteraction(skill), cand.el);
+    if (suitability <= 0) return 0;
+    let score = 0.3 + suitability + skillAffinity(skill.element, cand.guess) * 0.35;
     const pref = skill.targetPreference || {};
     if (Array.isArray(pref.materials) && pref.materials.includes(cand.guess.material)) score += 0.85;
     if (Array.isArray(pref.platformKinds) && cand.plat && pref.platformKinds.includes(cand.plat.kind)) score += 0.5;
@@ -2107,7 +2130,7 @@ export class BehaviourBrain {
     const dx = cand.rect.left + cand.rect.width / 2 - this.walker.feetX;
     const dy = cand.rect.top + cand.rect.height / 2 - this.walker.feetY;
     score *= 1 / (1 + Math.hypot(dx, dy) / 1100);
-    return Math.max(0.02, score);
+    return Math.max(0, score);
   }
 
   _pickSkillAndTarget(skillId, candidates) {
@@ -2118,13 +2141,14 @@ export class BehaviourBrain {
     for (const skill of skills) {
       let best = 0;
       for (const cand of candidates) best = Math.max(best, this._scoreSkillTarget(skill, cand));
-      entries.push({ item: skill, weight: Math.max(0.05, (skill.weight || 1)) * best });
+      if (best > 0) entries.push({ item: skill, weight: Math.max(0.05, (skill.weight || 1)) * best });
     }
+    if (!entries.length) return null;
     const skill = skillId ? skills[0] : pickWeighted(entries);
-    const targetEntries = candidates.map((cand) => ({
-      item: cand,
-      weight: Math.pow(this._scoreSkillTarget(skill, cand), 2),
-    }));
+    const targetEntries = candidates
+      .map((cand) => ({ item: cand, weight: Math.pow(this._scoreSkillTarget(skill, cand), 2) }))
+      .filter((e) => e.weight > 0);
+    if (!targetEntries.length) return null;
     const target = pickWeighted(targetEntries);
     return target ? { skill, target } : null;
   }
@@ -2171,7 +2195,8 @@ export class BehaviourBrain {
       slot.appendChild(bubble);
       this._bubbleEl = bubble;
     }
-    const color = (skill.particle && skill.particle.color) || ELEMENT_STYLE[skill.element].color;
+    const color = (skill.particle && skill.particle.color)
+      || (ELEMENT_STYLE[skill.element] && ELEMENT_STYLE[skill.element].color) || '#EA6B58';
     const name = this._skillText(skill, 'name');
     const line = this._skillText(skill, 'line');
     this._bubbleEl.innerHTML = '';
@@ -2214,7 +2239,7 @@ export class BehaviourBrain {
 
   /**
    * 施放技能。id 省略时情境选技能；target 可为平台对象或 DOM 元素，省略时情境选目标。
-   * 返回是否成功起手（投射中止时不进冷却、不触发 onSkill）。
+   * 返回是否成功起手（目标内容不成立时中止，不进冷却、不触发 onSkill）。
    */
   castSkill(id = null, target = null, opts = {}) {
     if (!this._canCastNow()) return false;
@@ -2227,11 +2252,15 @@ export class BehaviourBrain {
       if (id) {
         skill = pool.find((sk) => sk.id === id) || null;
         if (!skill) return false;
+        if (pageSkillSuitability(skillInteraction(skill), cand.el) <= 0) return false;
       } else {
-        const entries = pool.map((sk) => ({
-          item: sk,
-          weight: Math.max(0.05, sk.weight || 1) * this._scoreSkillTarget(sk, cand),
-        }));
+        const entries = pool
+          .map((sk) => ({
+            item: sk,
+            weight: Math.max(0.05, sk.weight || 1) * this._scoreSkillTarget(sk, cand),
+          }))
+          .filter((e) => e.weight > 0);
+        if (!entries.length) return false;
         skill = pickWeighted(entries);
         if (!skill) return false;
       }
@@ -2244,7 +2273,7 @@ export class BehaviourBrain {
 
     const cast = {
       skill, cand, source: opts.source || 'manual',
-      timers: [], chainTimers: [], handles: [], projectile: null, settled: false, cancelled: false,
+      timers: [], handles: [], settled: false, cancelled: false,
     };
     this._casting = cast;
     this.walker.cancelWalk();
@@ -2277,128 +2306,33 @@ export class BehaviourBrain {
     if (this._casting !== cast || cast.settled) return;
     const { skill, cand } = cast;
     if (this.skillEffects === 'off') {
-      // 只喊名：无投射、无效果，仍进冷却并回调
+      // 只喊名：不对页面做任何事，仍进冷却并回调
       this._settleCast(cast, 0);
       cast.timers.push(setTimeout(() => this._finishCast(cast), 620));
       return;
     }
-    const style = ELEMENT_STYLE[skill.element];
-    const particle = {
-      element: skill.element,
-      color: (skill.particle && skill.particle.color) || style.color,
-      shape: (skill.particle && skill.particle.shape) || style.shape,
-      count: (skill.particle && skill.particle.count) || 7,
-    };
-    const fromPt = { x: this.walker.feetX + this.walker.facing * 24, y: this.walker.feetY - 62 };
-    cast.projectile = project(fromPt, cand.el, particle, {
-      onArrive: () => this._hitCast(cast),
-      onAbort: () => {
-        if (this._casting !== cast) return;
-        cast.settled = true;
-        this._finishCast(cast, true);
-      },
-    });
-  }
-
-  _applySkillEffects(cast, el, effectDefs, color, shape, ring = false, element = null) {
-    const mode = this._reducedMotion ? 'visual' : this.skillEffects;
-    const handle = applyEffects(el, effectDefs, {
-      skillEffects: mode,
+    // 页面互动：后果直接落在内容上（划线/折角/盖章/摘字/放大/系书签），
+    // 从宠物手边出发、停留数秒再恢复；几何不成立则无冷却中止。
+    const handle = playPageSkill(cand.el, skill, {
+      skillEffects: this._reducedMotion ? 'visual' : this.skillEffects,
+      reducedMotion: this._reducedMotion,
+      fromPt: { x: this.walker.feetX + this.walker.facing * 26, y: this.walker.feetY - 64 },
+      facing: this.walker.facing,
+      locale: pawgeI18n.getLocale ? pawgeI18n.getLocale() : 'en',
       bodyExempt: this._bodyExemptEls(),
-      color,
-      shape,
-      ring,
-      element: element || cast.skill.element,
-      fromPt: { x: this.walker.feetX, y: this.walker.feetY - 52 },
     });
+    if (!handle) {
+      cast.settled = true;
+      this._finishCast(cast, true);
+      return;
+    }
     cast.handles.push(handle);
     this._activeFxHandles.add(handle);
-    setTimeout(() => this._activeFxHandles.delete(handle), 2600);
-    return handle;
-  }
-
-  _hitCast(cast) {
-    if (this._casting !== cast || cast.settled) return;
-    const { skill, cand } = cast;
-    const style = ELEMENT_STYLE[skill.element];
-    const color = (skill.particle && skill.particle.color) || style.color;
-    const shape = (skill.particle && skill.particle.shape) || style.shape;
-
-    // 作者编排先播：强度 = SkillDef.power × 原语 power，不乘 confidence
-    const orchestration = skill.effects.map((fx) => ({
-      kind: fx.kind,
-      power: (skill.power ?? 0.6) * (fx.power ?? 1),
-      durationMs: fx.durationMs || 900,
-      delayMs: fx.delayMs || 0,
-      layer: FX_LAYER[fx.kind],
-    }));
-    this._applySkillEffects(cast, cand.el, orchestration, color, shape, true);
-
-    // 物理命中后果：强度再乘 confidence；链式由反应表决定
-    const reaction = resolveReaction(skill.element, cand.guess, {
-      power: skill.power ?? 0.6,
-      confidence: cand.guess.confidence,
-      target: cand.el,
-      depth: 0,
-    });
-    const reactionFx = reaction.effects.map((fx) => ({ ...fx, delayMs: (fx.delayMs || 0) + 70 }));
-    this._applySkillEffects(cast, cand.el, reactionFx, color, shape);
-
-    const chained = this._planAndRunChain(cast, cand, reaction.chain);
-    this._settleCast(cast, chained);
+    setTimeout(() => this._activeFxHandles.delete(handle), handle.durationMs + 600);
+    this._settleCast(cast, 0);
     this.pet.setExpression('happy');
-    cast.timers.push(setTimeout(() => this._finishCast(cast), 950));
-  }
-
-  _planAndRunChain(cast, mainCand, chain) {
-    if (!chain) return 0;
-    const { skill } = cast;
-    const visited = new Set([mainCand.el]);
-    const plan = [];
-    const queue = [{ cand: mainCand, chain, depth: 0 }];
-    while (queue.length && plan.length < 4) {
-      const node = queue.shift();
-      if (!node.chain || node.depth >= 3) continue;
-      const parentRect = node.cand.el.getBoundingClientRect();
-      const pcx = parentRect.left + parentRect.width / 2;
-      const pcy = parentRect.top + parentRect.height / 2;
-      const neighbors = [];
-      for (const plat of this.perception.platforms) {
-        if (visited.has(plat.el)) continue;
-        const cand = this._skillTargetOk(plat);
-        if (!cand) continue;
-        const cx = cand.rect.left + cand.rect.width / 2;
-        const cy = cand.rect.top + cand.rect.height / 2;
-        const dist = Math.hypot(cx - pcx, cy - pcy);
-        if (dist > 320) continue;
-        if (node.chain.onNeighbor && !node.chain.onNeighbor(cand.guess)) continue;
-        neighbors.push({ cand, dist });
-      }
-      neighbors.sort((a, b) => a.dist - b.dist);
-      neighbors.length = Math.min(neighbors.length, 2); // 每跳至多扩散两个邻居，保持克制
-      for (const { cand } of neighbors) {
-        if (plan.length >= 4 || visited.has(cand.el)) continue;
-        visited.add(cand.el);
-        const depth = node.depth + 1;
-        const powerScale = Math.pow(0.7, depth);
-        const reaction = resolveReaction(node.chain.element, cand.guess, {
-          power: (skill.power ?? 0.6) * powerScale,
-          confidence: cand.guess.confidence,
-          target: cand.el,
-          depth,
-        });
-        plan.push({ cand, element: node.chain.element, effects: reaction.effects, depth });
-        queue.push({ cand, chain: reaction.chain, depth });
-      }
-    }
-    plan.forEach((item, i) => {
-      cast.chainTimers.push(setTimeout(() => {
-        if (cast.cancelled) return;
-        const style = ELEMENT_STYLE[item.element];
-        this._applySkillEffects(cast, item.cand.el, item.effects, style.color, style.shape, true, item.element);
-      }, 210 * (i + 1)));
-    });
-    return plan.length;
+    // 施法姿态保持到互动主体完成；标记类后果可在此之后继续停留再恢复
+    cast.timers.push(setTimeout(() => this._finishCast(cast), handle.castMs));
   }
 
   _settleCast(cast, chained) {
@@ -2419,6 +2353,7 @@ export class BehaviourBrain {
         this.onSkill({
           skillId: skill.id,
           element: skill.element,
+          interaction: skillInteraction(skill),
           targetMaterial: cand.guess.material,
           confidence: cand.guess.confidence,
           chained,
@@ -2455,8 +2390,6 @@ export class BehaviourBrain {
     this._casting = null;
     cast.cancelled = true;
     for (const t of cast.timers) clearTimeout(t);
-    for (const t of cast.chainTimers) clearTimeout(t);
-    if (cast.projectile) cast.projectile.cancel();
     for (const h of cast.handles) h.cancel();
     if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);
     this._hideShoutBubble();

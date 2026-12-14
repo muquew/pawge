@@ -14,19 +14,19 @@ let fxCanvas = null;
 let fxCtx = null;
 let fxRaf = 0;
 let fxLastTs = 0;
-const fxAnims = new Set();       // overlay 效果 + 投射
+export const fxAnims = new Set();       // overlay 效果 + 投射
 const fxBodyStates = new WeakMap(); // el -> 本体效果状态
 const fxBodyEls = new Set();      // 正在播本体效果的元素（供大脑避让跳跃目标）
 
-function fxClamp01(v) { return Math.max(0, Math.min(1, v)); }
-function fxEase(t) { return t * t * (3 - 2 * t); } // smoothstep
+export function fxClamp01(v) { return Math.max(0, Math.min(1, v)); }
+export function fxEase(t) { return t * t * (3 - 2 * t); } // smoothstep
 function fxEnvelope(p) { return Math.sin(Math.PI * fxClamp01(p)); }
-function fxSeeded(seed, i) {
+export function fxSeeded(seed, i) {
   const x = Math.sin(seed * 127.1 + i * 311.7) * 43758.5453;
   return x - Math.floor(x);
 }
 
-function fxEnsureCanvas() {
+export function fxEnsureCanvas() {
   if (fxCanvas && fxCanvas.isConnected) return fxCanvas;
   if (typeof document === 'undefined') return null;
   if (!document.getElementById('pawge-fx-styles')) {
@@ -76,7 +76,7 @@ function fxMaybeTeardown() {
     document.removeEventListener('visibilitychange', fxOnVisibility);
   }
 }
-function fxStartLoop() {
+export function fxStartLoop() {
   if (fxRaf || typeof document === 'undefined' || document.hidden) return;
   fxLastTs = performance.now();
   const tick = (now) => {
@@ -100,13 +100,13 @@ function fxParticleCount() {
 
 /* ---------------- 本体层 ---------------- */
 
-function fxIsInteracting(el) {
+export function fxIsInteracting(el) {
   if (!el || !el.isConnected) return false;
   const ae = document.activeElement;
   if (ae && ae !== document.body && (ae === el || el.contains(ae))) return true;
   try { return el.matches(':hover') || el.matches(':active'); } catch (_) { return false; }
 }
-function fxHasFixedDescendant(el) {
+export function fxHasFixedDescendant(el) {
   if (window.getComputedStyle(el).position === 'fixed') return true;
   const nodes = el.querySelectorAll ? el.querySelectorAll('*') : [];
   const cap = Math.min(nodes.length, 160);
@@ -131,11 +131,25 @@ function fxBodyDegraded(el, effect, opts) {
   return false;
 }
 
+let fxNormEl = null;
+function fxNormalizeStyleValue(prop, value) {
+  if (!value) return '';
+  try {
+    if (!fxNormEl) fxNormEl = document.createElement('div');
+    fxNormEl.style[prop] = '';
+    fxNormEl.style[prop] = value;
+    return fxNormEl.style[prop] || value;
+  } catch (_) {
+    return value;
+  }
+}
+
 function fxRestoreBody(el, state) {
   if (el.isConnected) {
     const strip = (prop, orig, written) => {
       const cur = el.style[prop] || '';
-      if (cur === written) el.style[prop] = orig;
+      // 浏览器规范化写入值（尾随零等），比较前先同样规范化
+      if (fxNormalizeStyleValue(prop, cur) === fxNormalizeStyleValue(prop, written)) el.style[prop] = orig;
       else if (written && cur.endsWith(written.slice(orig ? orig.length : 0)) && orig !== cur) {
         // 外部已改写：只撤回我们追加的后缀，保留外部最新值
         const suffix = written.slice(orig ? orig.length : 0);
@@ -144,9 +158,7 @@ function fxRestoreBody(el, state) {
     };
     strip('transform', state.origTransform, state.writtenTransform);
     strip('filter', state.origFilter, state.writtenFilter);
-    if (!state.origTransform && !state.origFilter && !el.style.transform && !el.style.filter) {
-      el.removeAttribute('style');
-    }
+    if (el.style.length === 0) el.removeAttribute('style');
     if (el.dataset) delete el.dataset.pawgeFx;
   }
   fxBodyStates.delete(el);
@@ -264,11 +276,11 @@ export function hasBodyEffect(el) {
  * 每种元素是一种有形物质，13 种原语都用这套物质说话，不用发光点/星芒/光环。
  */
 
-const FX_PAPER = '#FFFAF0';
-const FX_PAPER_SHADE = '#F0E2CE';
-const FX_INK = '#3C3633';
-const FX_CORAL = '#EA6B58';
-const FX_CORAL_DARK = '#C84B3C';
+export const FX_PAPER = '#FFFAF0';
+export const FX_PAPER_SHADE = '#F0E2CE';
+export const FX_INK = '#3C3633';
+export const FX_CORAL = '#EA6B58';
+export const FX_CORAL_DARK = '#C84B3C';
 const FX_GLYPHS = ['¶', '§', '†', '‡', '&', 'a', 'g', '頁', '文', '*'];
 const FX_MATTER_SHAPES = new Set([
   'paper-scrap', 'ribbon', 'dart', 'clip', 'glyph', 'ink-drop', 'ink-bloom',
@@ -287,7 +299,7 @@ function fxMatterShape(element, shape) {
   const style = ELEMENT_STYLE[element] || ELEMENT_STYLE.wind;
   return style.shape;
 }
-function fxSoftShadow(c, x, y, w, alpha) {
+export function fxSoftShadow(c, x, y, w, alpha) {
   if (alpha <= 0.01 || w <= 0) return;
   c.save();
   c.fillStyle = FX_INK;
@@ -354,7 +366,7 @@ function fxDrawScrap(c, x, y, size, rot, flip, alpha, tint, seed) {
   c.restore();
 }
 /** 丝带段：珊瑚色弯带，尾端 V 形缺口（与宠物尾巴同款） */
-function fxDrawRibbon(c, x, y, size, rot, alpha, seed) {
+export function fxDrawRibbon(c, x, y, size, rot, alpha, seed) {
   const bend = (fxSeeded(seed, 31) - 0.5) * size * 0.9;
   c.save();
   c.translate(x, y);
@@ -427,7 +439,7 @@ function fxDrawDart(c, x, y, size, rot, alpha, tint) {
   c.restore();
 }
 /** 回形针：双圈钢丝，炭灰线 + 一道纸白高光 */
-function fxDrawClip(c, x, y, size, rot, alpha) {
+export function fxDrawClip(c, x, y, size, rot, alpha) {
   c.save();
   c.translate(x, y);
   c.rotate(rot);
@@ -608,7 +620,7 @@ function fxDrawStatic(c, x, y, size, rot, alpha, tint, seed) {
   c.restore();
 }
 /** 纸环：手绘感微颤的同心纸圈（声波是纸面震出来的圈） */
-function fxDrawPaperRing(c, x, y, rad, alpha, tint, seed, squash) {
+export function fxDrawPaperRing(c, x, y, rad, alpha, tint, seed, squash) {
   const sq = squash === undefined ? 0.62 : squash;
   for (let ring = 0; ring < 1; ring += 1) {
     const rr = rad * (ring === 0 ? 1 : 0.78);

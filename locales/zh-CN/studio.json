@@ -187,6 +187,6 @@
   "studio.skills.cast": "施放",
   "studio.skills.hit": "命中",
   "studio.skills.aborted": "施法中止",
-  "studio.skills.targetTitle": "技能靶心",
-  "studio.skills.targetHint": "点击技能，就会朝舞台中央的这个大目标施放。"
+  "studio.skills.targetTitle": "一张可以玩的页面",
+  "studio.skills.targetHint": "技能会对这张卡片做事：划重点、折页角、盖章、摘字、放大镜，或系上书签丝带。"
 }

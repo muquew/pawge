@@ -25,6 +25,10 @@ export type EffectKind =
   | 'shake' | 'grow' | 'attract' | 'glow' | 'freeze' | 'pixelate'
   | 'burst' | 'ripple' | 'bloom' | 'burn' | 'shock' | 'shadow-stretch' | 'sparkle';
 export type SkillEffectsMode = 'real' | 'visual' | 'off';
+/** Page-interaction skills: the pet does a visible, reversible thing to page content. */
+export type PageInteraction =
+  | 'highlight' | 'dog-ear' | 'stamp' | 'pluck-glyph' | 'magnify' | 'bookmark-tie'
+  | 'tap-ripple' | 'underline' | 'corner-fold';
 export type SkillFrequency = 'low' | 'normal' | 'high';
 
 export interface MaterialProps {
@@ -60,20 +64,48 @@ export interface SkillDef {
   id: string;
   name: { en: string; 'zh-CN': string };
   description?: { en: string; 'zh-CN': string };
-  element: SkillElement;
-  effects: SkillEffectDef[];
+  /**
+   * Page interaction the skill performs on its target (highlight a line,
+   * fold a corner, stamp, pluck a glyph, magnify, tie a bookmark ribbon…).
+   * Legacy skills without it are mapped from `element`.
+   */
+  interaction?: PageInteraction;
+  /** Ink/material affinity for target picking; required only for legacy skills. */
+  element?: SkillElement;
+  /** Legacy effect primitives; not needed when `interaction` is declared. */
+  effects?: SkillEffectDef[];
   power: number;
   cooldownMs: number;
   pose: string;
   castPose?: CastPoseDef;
   weight?: number;
   line: { en: string; 'zh-CN': string };
-  particle: { color: string; shape: string; count: number };
+  /** Stamp seal text for `interaction: 'stamp'` (default 已阅 / READ). */
+  mark?: { en: string; 'zh-CN': string };
+  particle?: { color: string; shape: string; count: number };
   targetPreference?: { materials?: MaterialName[]; platformKinds?: PlatformKind[] };
+}
+export interface PageSkillHandle {
+  interaction: PageInteraction;
+  /** Total consequence duration; marks may outlast the cast pose. */
+  durationMs: number;
+  /** How long the pet holds its cast pose. */
+  castMs: number;
+  cancel(): void;
+}
+export interface PlayPageSkillOptions {
+  skillEffects?: SkillEffectsMode;
+  reducedMotion?: boolean;
+  fromPt?: { x: number; y: number };
+  facing?: -1 | 1;
+  locale?: string;
+  bodyExempt?: Iterable<Element | DetectedPlatform>;
+  stampText?: string;
 }
 export interface SkillCastEvent {
   skillId: string;
-  element: SkillElement;
+  element?: SkillElement;
+  interaction: PageInteraction;
   targetMaterial: string;
   confidence: number;
   chained: number;
@@ -437,7 +469,7 @@ export interface BrainDecisionContext {
     recentPlatforms: string[];
     recentActions: string[];
   };
-  skills: Array<{ id: string; element: SkillElement; cooldownReady: boolean }>;
+  skills: Array<{ id: string; element?: SkillElement; interaction: PageInteraction; cooldownReady: boolean }>;
   userActivity: {
     idleSec: number;
     formActive: boolean;
@@ -614,6 +646,9 @@ export interface PawgeRuntime {
     callbacks?: { onArrive?: () => void; onAbort?: () => void },
   ): { cancel(): void };
   GENERIC_SKILLS: SkillDef[];
+  PAGE_INTERACTIONS: PageInteraction[];
+  playPageSkill(el: Element, skill: SkillDef, opts?: PlayPageSkillOptions): PageSkillHandle | null;
+  pageSkillSuitability(interaction: PageInteraction, el: Element): number;
 }
 
 export declare function mount(options: PawgeMountOptions): PawgeHandle;
@@ -648,6 +683,9 @@ export declare function project(
   callbacks?: { onArrive?: () => void; onAbort?: () => void },
 ): { cancel(): void };
 export declare const GENERIC_SKILLS: SkillDef[];
+export declare const PAGE_INTERACTIONS: PageInteraction[];
+export declare function playPageSkill(el: Element, skill: SkillDef, opts?: PlayPageSkillOptions): PageSkillHandle | null;
+export declare function pageSkillSuitability(interaction: PageInteraction, el: Element): number;
 
 declare const Pawge: PawgeRuntime;
 export default Pawge;

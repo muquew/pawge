@@ -72,7 +72,7 @@ root（整体位移、挤压拉伸、左右镜像）
 | `parts` | 是 | `object` | 必填非空数组：`body`、`armL`、`armR`、`legL`、`legR`。可选：`clipBack`、`clipFront`、`customMouths`。旧字段 `bodyLower` / `bodyUpper` 被拒绝。每项为 `{ tag: "path" \| "rect" \| "circle" \| "ellipse", attrs: { ... } }` 或 `{ type: "image", src: "./sprite.png", x, y, width, height }`。 |
 | `expressions` | 是 | `array` | 非空；必须含 `name: "neutral"`；重名被拒绝。`eyeStyle` 须在 `VALID_EYE_STYLES` 内；`mouth` 须匹配 `BUILTIN_MOUTHS` 或 `parts.customMouths`。 |
 | `supportedPoses` | 否 | `string[]` | 非空且必须含 `"stand"`；超出 38 个内置动作的姿态会警告需在运行时经 `registerPose()` 注册。 |
-| `skills` | 否 | `SkillDef[]` | 技能集（见下）。不声明则使用引擎通用技能池。属性/原语越界校验失败。 |
+| `skills` | 否 | `SkillDef[]` | 技能集（见下）。不声明则使用引擎通用技能池。互动/属性/原语越界校验失败。 |
 | `materialBias` | 否 | `Record<MaterialName, number>` | 材质推断乘数修正（1 为中性，最大 4），体现这只宠物眼中的页面。 |
 
 ### 38 个内置动作（`BUILTIN_POSES`）
@@ -84,30 +84,29 @@ root（整体位移、挤压拉伸、左右镜像）
 
 ### 技能（`SkillDef[]`）
 
-作者做编排，引擎管物理：技能决定打出去什么，属性×材质反应表决定打中之后发生什么，链式行为作者不能改。自定义材质、自定义反应、自定义效果代码不开放——新效果只能作为引擎原语加入。
+技能是页面互动：宠物对页面内容做一件看得见、能撤销的事——划重点、折页角、盖章、摘字、放大镜、系书签丝带——做完页面原样恢复。作者选择互动与呈现；引擎管目标适配（摘字要有标题、折角要有卡片）、禁区/隐私区排除、snapshot 恢复纪律与时序。自定义互动代码不开放——新互动只能作为引擎原语加入。
 
 ```json
 {
-  "id": "paper-scrap-cyclone",
-  "name": { "en": "Paper-Scrap Cyclone", "zh-CN": "纸屑旋风" },
-  "element": "wind",
-  "effects": [{ "kind": "burst", "power": 0.8, "durationMs": 900 }],
-  "power": 0.62, "cooldownMs": 90000, "pose": "cast", "weight": 1.1,
-  "castPose": { "variant": "spin", "amplitude": 1, "wind": 1.2 },
-  "description": { "en": "Spins in place, ribbon swirling.", "zh-CN": "原地旋身、丝带盘旋。" },
-  "line": { "en": "Up they go.", "zh-CN": "起风啦。" },
-  "particle": { "color": "#D9C6A5", "shape": "paper-scrap", "count": 9 },
-  "targetPreference": { "materials": ["paper", "cloth"], "platformKinds": ["heading", "quote"] }
+  "id": "highlight-mark",
+  "interaction": "highlight",
+  "name": { "en": "Highlight", "zh-CN": "划重点" },
+  "element": "light",
+  "power": 0.6, "cooldownMs": 80000, "pose": "cast", "weight": 1.15,
+  "castPose": { "variant": "sweep", "amplitude": 1, "wind": 1 },
+  "description": { "en": "Sweeps its ribbon along a line of text.", "zh-CN": "丝带扫过一行文字。" },
+  "line": { "en": "This is the key line.", "zh-CN": "这行是重点。" },
+  "particle": { "color": "#EFC65C", "shape": "ribbon", "count": 6 },
+  "targetPreference": { "materials": ["paper"], "platformKinds": ["heading", "quote"] }
 }
 ```
 
-- `element`：10 系之一——`fire`、`water`、`electric`、`ice`、`wind`、`shadow`、`light`、`gravity`、`sound`、`data`。
-- `effects`：13 种原语中取 1–3 个——本体层 `shake`、`grow`、`attract`、`glow`、`freeze`、`pixelate`；overlay 层 `burst`、`ripple`、`bloom`、`burn`、`shock`、`shadow-stretch`、`sparkle`。抵达时作为技能自身出手表现播放，强度 = `power` × 单原语 `power`。
+- `interaction`：`highlight`、`dog-ear`、`stamp`、`pluck-glyph`、`magnify`、`bookmark-tie`、`tap-ripple`、`underline`、`corner-fold` 之一。自带书签纸灵用前六个，通用池用后三个。
+- `element`（声明 `interaction` 时可选）：10 系之一——`fire`、`water`、`electric`、`ice`、`wind`、`shadow`、`light`、`gravity`、`sound`、`data`。决定墨色与选目标时的材质亲和。只声明 `element` + `effects`（13 种原语取 1–3 个）的旧技能仍可校验与运行：引擎按元素映射到页面互动（如 `data` → `pluck-glyph`、`gravity` → `bookmark-tie`）。
+- `mark`（可选，双语）：`interaction: "stamp"` 的印章文字（默认已阅 / READ）。
 - `pose` 必须在 `supportedPoses` 内声明（通常用 `cast`；运行时缺失回退 `stand`）。`name`/`line` 双语齐全；`weight` 影响自主选择权重，`targetPreference` 影响选目标偏好。
-- `castPose`（可选）在 `cast_enter`/`cast`/`cast_exit` 三段时序之上叠加每个技能自己的施法身体语言：`variant` 取 `spin`（旋身+丝带盘旋）、`reach`（踮脚伸手）、`sweep`（丝带横扫）、`fling`（后仰蓄力向前甩出）、`magnet`（身体被吸向前+回形针颤动）、`hop`（小跳+翻页摇摆）、`tap`、`orbit`、`breeze`（后三为通用池）。`amplitude`（0–1.5）缩放姿态幅度，`wind`（-2–2）缩放丝带风力。`description`（可选，双语）在 Studio 技能页展示。
-- `particle.shape` 是飞出与迸散的物质名：`paper-scrap`、`ribbon`、`dart`、`clip`、`glyph`、`ink-drop`、`ink-bloom`、`ember-scrap`、`frost`、`static-scrap`、`paper-ring`、`ash-scrap`、`paper-petal`。省略或用旧名时按元素自身物质兜底（风=纸屑、光=墨迹晕开、影=折纸飞镖、重力=回形针、数据=字形碎片、火=纸边余烬卷边、水=墨洗晕染、电=干纸静电、冰=霜晶、声=同心纸环）。
-- 命中反应来自引擎反应表（强度 × 材质置信度，链式每跳 ×0.7），对所有宠物一致。
-
+- `castPose`（可选）在 `cast_enter`/`cast`/`cast_exit` 三段时序之上叠加每个技能自己的施法身体语言：`variant` 取 `spin`、`reach`（踮脚伸手）、`sweep`（丝带横扫）、`fling`、`magnet`（身体被吸向前+回形针颤动）、`hop`（小跳+翻页摇摆）、`tap`、`orbit`、`breeze`。`amplitude`（0–1.5）缩放姿态幅度，`wind`（-2–2）缩放丝带风力。`description`（可选，双语）在 Studio 技能页展示。
+- `particle.color` 决定互动的墨色/丝带点缀色；`particle.shape` 是物质母题名：`paper-scrap`、`ribbon`、`dart`、`clip`、`glyph`、`ink-drop`、`ink-bloom`、`ember-scrap`、`frost`、`static-scrap`、`paper-ring`、`ash-scrap`、`paper-petal`。
 
 ### 最小合法示例
 

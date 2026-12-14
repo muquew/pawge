@@ -38,6 +38,10 @@ const BUILTIN_POSES = new Set([
 const SKILL_ELEMENTS = new Set([
   'fire', 'water', 'electric', 'ice', 'wind', 'shadow', 'light', 'gravity', 'sound', 'data',
 ]);
+const PAGE_INTERACTIONS = new Set([
+  'highlight', 'dog-ear', 'stamp', 'pluck-glyph', 'magnify', 'bookmark-tie',
+  'tap-ripple', 'underline', 'corner-fold',
+]);
 const EFFECT_KINDS = new Set([
   'shake', 'grow', 'attract', 'glow', 'freeze', 'pixelate',
   'burst', 'ripple', 'bloom', 'burn', 'shock', 'shadow-stretch', 'sparkle',
@@ -218,18 +222,28 @@ export function validatePetPack(pack, baseDir = null) {
         } else {
           seenSkillIds.add(skill.id);
         }
-        for (const field of ['name', 'line', ...(skill.description !== undefined ? ['description'] : [])]) {
+        for (const field of ['name', 'line',
+          ...(skill.description !== undefined ? ['description'] : []),
+          ...(skill.mark !== undefined ? ['mark'] : [])]) {
           const bag = skill[field];
           if (!bag || typeof bag.en !== 'string' || !bag.en.trim()
             || typeof bag['zh-CN'] !== 'string' || !bag['zh-CN'].trim()) {
             errors.push(`${at}.${field} 必须包含双语 { en, 'zh-CN' } 非空字符串`);
           }
         }
-        if (!SKILL_ELEMENTS.has(skill.element)) {
-          errors.push(`${at}.element 必须为 10 系之一，当前为 ${JSON.stringify(skill.element)}`);
+        const hasInteraction = skill.interaction !== undefined;
+        if (hasInteraction && !PAGE_INTERACTIONS.has(skill.interaction)) {
+          errors.push(`${at}.interaction 必须为页面互动之一（highlight/dog-ear/stamp/pluck-glyph/magnify/bookmark-tie/tap-ripple/underline/corner-fold），当前为 ${JSON.stringify(skill.interaction)}`);
         }
-        if (!Array.isArray(skill.effects) || skill.effects.length < 1 || skill.effects.length > 3) {
-          errors.push(`${at}.effects 必须为 1–3 个效果原语`);
+        if (skill.element !== undefined && !SKILL_ELEMENTS.has(skill.element)) {
+          errors.push(`${at}.element 必须为 10 系之一，当前为 ${JSON.stringify(skill.element)}`);
+        } else if (skill.element === undefined && !hasInteraction) {
+          errors.push(`${at} 必须声明 interaction（页面互动）或 element（旧式元素技能）之一`);
+        }
+        if (skill.effects === undefined && hasInteraction) {
+          // 页面互动技能不需要效果原语：后果由 interaction 本身定义
+        } else if (!Array.isArray(skill.effects) || skill.effects.length < 1 || skill.effects.length > 3) {
+          errors.push(`${at}.effects 必须为 1–3 个效果原语（声明 interaction 时可省略）`);
         } else {
           skill.effects.forEach((fx, fi) => {
             if (!fx || !EFFECT_KINDS.has(fx.kind)) {
@@ -274,10 +288,12 @@ export function validatePetPack(pack, baseDir = null) {
             }
           }
         }
-        if (!skill.particle || typeof skill.particle.color !== 'string'
-          || typeof skill.particle.shape !== 'string'
-          || typeof skill.particle.count !== 'number' || skill.particle.count < 1 || skill.particle.count > 24) {
-          errors.push(`${at}.particle 必须包含 { color, shape, count(1–24) }`);
+        if (skill.particle !== undefined || !hasInteraction) {
+          if (!skill.particle || typeof skill.particle.color !== 'string'
+            || typeof skill.particle.shape !== 'string'
+            || typeof skill.particle.count !== 'number' || skill.particle.count < 1 || skill.particle.count > 24) {
+            errors.push(`${at}.particle 必须包含 { color, shape, count(1–24) }（声明 interaction 时可省略）`);
+          }
         }
         const pref = skill.targetPreference;
         if (pref !== undefined) {

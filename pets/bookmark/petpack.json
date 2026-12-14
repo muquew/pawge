@@ -486,301 +486,254 @@
   },
   "skills": [
     {
-      "id": "paper-scrap-cyclone",
-      "name": {
-        "en": "Paper-Scrap Cyclone",
-        "zh-CN": "纸屑旋风"
-      },
-      "description": {
-        "en": "Spins in place, ribbon swirling, and paper scraps burst off the target.",
-        "zh-CN": "原地旋身、丝带盘旋，纸屑从目标上迸散开来。"
-      },
-      "element": "wind",
-      "effects": [
-        {
-          "kind": "burst",
-          "power": 0.8,
-          "durationMs": 900
-        },
-        {
-          "kind": "shake",
-          "power": 0.4,
-          "durationMs": 700
-        }
-      ],
-      "power": 0.62,
-      "cooldownMs": 90000,
-      "pose": "cast",
       "castPose": {
-        "variant": "spin",
         "amplitude": 1,
-        "wind": 1.2
+        "variant": "sweep",
+        "wind": 1
       },
-      "weight": 1.1,
+      "cooldownMs": 80000,
+      "description": {
+        "en": "Sweeps its ribbon along a heading or a line of text, leaving a highlighter stroke under the words for a few seconds.",
+        "zh-CN": "丝带扫过标题或一行文字，在字下留下一道荧光笔划痕，停留数秒后淡去。"
+      },
+      "element": "light",
+      "id": "highlight-mark",
+      "interaction": "highlight",
       "line": {
-        "en": "Up they go.",
-        "zh-CN": "起风啦。"
+        "en": "This is the key line.",
+        "zh-CN": "这行是重点。"
+      },
+      "name": {
+        "en": "Highlight",
+        "zh-CN": "划重点"
       },
       "particle": {
-        "color": "#D9C6A5",
-        "shape": "paper-scrap",
-        "count": 9
+        "color": "#EFC65C",
+        "count": 6,
+        "shape": "ribbon"
       },
+      "pose": "cast",
+      "power": 0.6,
       "targetPreference": {
         "materials": [
-          "paper",
-          "cloth"
+          "paper"
         ],
         "platformKinds": [
           "heading",
           "quote"
         ]
-      }
+      },
+      "weight": 1.15
     },
     {
-      "id": "ink-glow",
-      "name": {
-        "en": "Ink Glow",
-        "zh-CN": "墨迹点亮"
-      },
-      "description": {
-        "en": "Rises on tiptoe and reaches up; ink blooms on the target as light comes through the paper.",
-        "zh-CN": "踮起脚尖伸手向上，墨迹在目标上晕开，光透过纸面。"
-      },
-      "element": "light",
-      "effects": [
-        {
-          "kind": "sparkle",
-          "power": 0.85,
-          "durationMs": 1000
-        },
-        {
-          "kind": "glow",
-          "power": 0.45,
-          "durationMs": 900
-        }
-      ],
-      "power": 0.58,
-      "cooldownMs": 100000,
-      "pose": "cast",
       "castPose": {
-        "variant": "reach",
         "amplitude": 1,
-        "wind": 0.5
+        "variant": "reach",
+        "wind": 0.7
       },
-      "weight": 1,
+      "cooldownMs": 90000,
+      "description": {
+        "en": "Folds down the corner of a card or quote to mark the place, then smooths it back flat.",
+        "zh-CN": "把卡片或引文的一角折下来记下位置，停留片刻再抚平回去。"
+      },
+      "element": "wind",
+      "id": "dog-ear",
+      "interaction": "dog-ear",
       "line": {
-        "en": "A little brighter.",
-        "zh-CN": "亮一点。"
+        "en": "Fold it, remember it.",
+        "zh-CN": "折个角，记下。"
+      },
+      "name": {
+        "en": "Dog-Ear",
+        "zh-CN": "折页角"
       },
       "particle": {
-        "color": "#8A6D4A",
-        "shape": "ink-bloom",
-        "count": 7
+        "color": "#D9C6A5",
+        "count": 5,
+        "shape": "paper-scrap"
       },
+      "pose": "cast",
+      "power": 0.55,
       "targetPreference": {
         "materials": [
-          "data",
           "paper"
         ],
         "platformKinds": [
-          "code",
-          "heading"
+          "card",
+          "quote",
+          "code"
         ]
-      }
+      },
+      "weight": 1
     },
     {
-      "id": "ribbon-dust-off",
-      "name": {
-        "en": "Ribbon Dust-Off",
-        "zh-CN": "丝带拂尘"
-      },
-      "description": {
-        "en": "Sweeps the ribbon sideways in a wide arc, dusting the target off.",
-        "zh-CN": "丝带横向大扫，拂去目标上的灰尘。"
-      },
-      "element": "wind",
-      "effects": [
-        {
-          "kind": "burst",
-          "power": 0.55,
-          "durationMs": 800
-        },
-        {
-          "kind": "shadow-stretch",
-          "power": 0.3,
-          "durationMs": 850
-        }
-      ],
-      "power": 0.5,
-      "cooldownMs": 75000,
-      "pose": "cast",
       "castPose": {
-        "variant": "sweep",
-        "amplitude": 1,
-        "wind": 1.1
+        "amplitude": 0.9,
+        "variant": "hop",
+        "wind": 0.8
       },
-      "weight": 1,
-      "line": {
-        "en": "Dust off.",
-        "zh-CN": "拂一拂。"
-      },
-      "particle": {
-        "color": "#EA6B58",
-        "shape": "ribbon",
-        "count": 6
-      }
-    },
-    {
-      "id": "origami-dart",
-      "name": {
-        "en": "Origami Dart",
-        "zh-CN": "折纸飞镖"
-      },
+      "cooldownMs": 95000,
       "description": {
-        "en": "Leans back to wind up, then flings a paper dart forward.",
-        "zh-CN": "后仰蓄力，猛地向前甩出折纸飞镖。"
+        "en": "Presses a small ink seal onto the corner of an element; the seal blooms, rests, and fades.",
+        "zh-CN": "在元素一角盖下一枚小印章，印泥晕开，停留片刻后淡去。"
       },
       "element": "shadow",
-      "effects": [
-        {
-          "kind": "shadow-stretch",
-          "power": 0.8,
-          "durationMs": 1000
-        },
-        {
-          "kind": "shake",
-          "power": 0.35,
-          "durationMs": 550
-        }
-      ],
-      "power": 0.6,
-      "cooldownMs": 95000,
-      "pose": "cast",
-      "castPose": {
-        "variant": "fling",
-        "amplitude": 1,
-        "wind": 1
-      },
-      "weight": 0.9,
+      "id": "read-stamp",
+      "interaction": "stamp",
       "line": {
-        "en": "Swoosh.",
-        "zh-CN": "咻。"
+        "en": "Read and stamped.",
+        "zh-CN": "已阅，盖章。"
       },
-      "particle": {
-        "color": "#5C565E",
-        "shape": "dart",
-        "count": 5
+      "mark": {
+        "en": "READ",
+        "zh-CN": "已阅"
       },
-      "targetPreference": {
-        "materials": [
-          "paper"
-        ]
-      }
-    },
-    {
-      "id": "paperclip-magnet",
       "name": {
-        "en": "Paperclip Magnet",
-        "zh-CN": "回形针磁吸"
-      },
-      "description": {
-        "en": "Pulled toward the target as the trembling paperclip draws it closer.",
-        "zh-CN": "身体被吸向前，颤动的回形针把目标拉近。"
-      },
-      "element": "gravity",
-      "effects": [
-        {
-          "kind": "attract",
-          "power": 0.85,
-          "durationMs": 950
-        },
-        {
-          "kind": "ripple",
-          "power": 0.4,
-          "durationMs": 850
-        }
-      ],
-      "power": 0.66,
-      "cooldownMs": 110000,
-      "pose": "cast",
-      "castPose": {
-        "variant": "magnet",
-        "amplitude": 1,
-        "wind": 0.6
-      },
-      "weight": 0.9,
-      "line": {
-        "en": "Come here.",
-        "zh-CN": "吸过来。"
+        "en": "Read Stamp",
+        "zh-CN": "盖章"
       },
       "particle": {
-        "color": "#857791",
-        "shape": "clip",
-        "count": 5
+        "color": "#C84B3C",
+        "count": 6,
+        "shape": "ink-bloom"
       },
+      "pose": "cast",
+      "power": 0.6,
       "targetPreference": {
         "materials": [
-          "metal",
+          "paper",
           "data"
         ],
         "platformKinds": [
-          "button",
-          "table"
+          "card",
+          "heading",
+          "quote"
         ]
-      }
+      },
+      "weight": 1
     },
     {
-      "id": "page-surge",
-      "name": {
-        "en": "Page Surge",
-        "zh-CN": "书页翻涌"
+      "castPose": {
+        "amplitude": 1,
+        "variant": "magnet",
+        "wind": 0.6
       },
+      "cooldownMs": 110000,
       "description": {
-        "en": "Hops and sways like turning pages; the target ripples and bursts.",
-        "zh-CN": "小跳摇摆如书页翻动，目标随之翻涌迸散。"
+        "en": "Plucks one character out of a heading, plays with it for a moment, then puts it back exactly where it was.",
+        "zh-CN": "从标题里摘下一个字，抱着玩一会儿，再原样放回原来的位置。"
       },
       "element": "data",
-      "effects": [
-        {
-          "kind": "pixelate",
-          "power": 0.7,
-          "durationMs": 950
-        },
-        {
-          "kind": "burst",
-          "power": 0.5,
-          "durationMs": 850
-        }
-      ],
-      "power": 0.64,
-      "cooldownMs": 105000,
-      "pose": "cast",
-      "castPose": {
-        "variant": "hop",
-        "amplitude": 1,
-        "wind": 1
-      },
-      "weight": 1,
+      "id": "pluck-glyph",
+      "interaction": "pluck-glyph",
       "line": {
-        "en": "Pages turning.",
-        "zh-CN": "翻页啦。"
+        "en": "Borrowing this glyph.",
+        "zh-CN": "借这个字玩一下。"
+      },
+      "name": {
+        "en": "Pluck a Glyph",
+        "zh-CN": "摘字"
       },
       "particle": {
         "color": "#6E8A7A",
-        "shape": "glyph",
-        "count": 8
+        "count": 6,
+        "shape": "glyph"
       },
+      "pose": "cast",
+      "power": 0.62,
       "targetPreference": {
         "materials": [
           "data",
           "paper"
         ],
         "platformKinds": [
+          "heading"
+        ]
+      },
+      "weight": 0.95
+    },
+    {
+      "castPose": {
+        "amplitude": 1,
+        "variant": "orbit",
+        "wind": 0.8
+      },
+      "cooldownMs": 100000,
+      "description": {
+        "en": "Its paperclip bends into a magnifying ring that drifts slowly over the content, enlarging what is under the lens.",
+        "zh-CN": "头上的回形针弯成放大镜环，缓缓扫过内容，镜下的文字被放大呈现。"
+      },
+      "element": "gravity",
+      "id": "clip-magnifier",
+      "interaction": "magnify",
+      "line": {
+        "en": "Let me look closer.",
+        "zh-CN": "放大看看。"
+      },
+      "name": {
+        "en": "Paperclip Magnifier",
+        "zh-CN": "放大镜"
+      },
+      "particle": {
+        "color": "#857791",
+        "count": 5,
+        "shape": "clip"
+      },
+      "pose": "cast",
+      "power": 0.58,
+      "targetPreference": {
+        "materials": [
+          "data",
+          "paper"
+        ],
+        "platformKinds": [
+          "heading",
           "code",
           "card"
         ]
-      }
+      },
+      "weight": 1
+    },
+    {
+      "castPose": {
+        "amplitude": 1.1,
+        "variant": "hop",
+        "wind": 1.2
+      },
+      "cooldownMs": 120000,
+      "description": {
+        "en": "Ties its ribbon to the top edge of an element as a bookmark marker; it hangs there a while, then unties itself.",
+        "zh-CN": "把丝带系在元素上缘作书签标记，垂一会儿再自己解开。"
+      },
+      "element": "wind",
+      "id": "bookmark-tie",
+      "interaction": "bookmark-tie",
+      "line": {
+        "en": "Marked for later.",
+        "zh-CN": "先记在这里。"
+      },
+      "name": {
+        "en": "Bookmark Tie",
+        "zh-CN": "书签定位"
+      },
+      "particle": {
+        "color": "#EA6B58",
+        "count": 6,
+        "shape": "ribbon"
+      },
+      "pose": "cast",
+      "power": 0.6,
+      "targetPreference": {
+        "materials": [
+          "paper"
+        ],
+        "platformKinds": [
+          "heading",
+          "card",
+          "quote"
+        ]
+      },
+      "weight": 1
     }
   ],
   "supportedPoses": [

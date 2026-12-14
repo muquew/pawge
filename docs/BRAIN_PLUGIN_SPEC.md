@@ -50,7 +50,7 @@ interface BrainDecisionContext {
     recentPlatforms: string[]; // recent platform IDs, newest last
     recentActions: string[];   // recent pose/action keys
   };
-  skills: Array<{ id: string; element: string; cooldownReady: boolean }>;
+  skills: Array<{ id: string; element?: string; interaction: string; cooldownReady: boolean }>;
   userActivity: {
     idleSec: number;           // seconds since last click / scroll / key / pointer move
     formActive: boolean;       // an editable field holds focus

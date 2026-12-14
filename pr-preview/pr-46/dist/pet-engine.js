@@ -473,7 +473,9 @@ function lerp(a, b, t) {
 function applyCastVariant(phase, p, ctx, out) {
   const cp = ctx.castPose;
   if (!cp || !cp.variant) return;
-  const A = clamp(cp.amplitude ?? 1, 0, 1.5);
+  // 保持期（释放后陪播）动作降幅：是“还在做这件事”，不是反复重放释放
+  const holding = phase === 'cast' && cp.holdMs > 550 && ctx.poseTime > 0.55;
+  const A = clamp(cp.amplitude ?? 1, 0, 1.5) * (holding ? 0.55 : 1);
   if (A <= 0) return;
   const W = clamp(cp.wind ?? 1, -2, 2);
   const ribbonSide = ctx.ribbonSide ?? 1;
@@ -1977,9 +1979,13 @@ const BUILTIN_POSES = {
     if (p >= 1) out.nextPose = 'cast';
   },
 
-  // 22b: 施法释放（动作解读：放出——前倾推出、双臂向前送出，投射粒子在此帧射出）
+  // 22b: 施法释放（动作解读：放出——前倾推出、双臂向前送出；带 holdMs 时
+  // 停留在释放姿态陪互动主体播完，变体动作以约 1.1s 周期轻轻循环）
   cast(ctx, out) {
+    const holdSec = clamp(((ctx.castPose && ctx.castPose.holdMs) || 0) / 1000, 0, 6);
+    const dur = Math.max(0.55, holdSec);
     const p = clamp(ctx.poseTime / 0.55, 0, 1);
+    const variantP = holdSec > 0.55 ? (ctx.poseTime % 1.15) / 1.15 : p;
     const push = Math.sin(clamp(p / 0.42, 0, 1) * Math.PI * 0.5);
     const hold = 1 - clamp((p - 0.55) / 0.45, 0, 1) * 0.35;
     const k = push * hold;
@@ -2021,8 +2027,8 @@ const BUILTIN_POSES = {
     out.gazeOverrideX = worldFwd * 90;
     out.gazeOverrideY = 2;
     out.gazeReason = 'pose';
-    applyCastVariant('cast', p, ctx, out);
-    if (p >= 1) out.nextPose = 'cast_exit';
+    applyCastVariant('cast', variantP, ctx, out);
+    if (ctx.poseTime >= dur) out.nextPose = 'cast_exit';
   },
 
   // 22c: 施法收势（动作解读：收势——缓缓收回双臂、丝带落回，回到站立）
@@ -2389,6 +2395,8 @@ class PetPuppetEngine {
         variant: String(castPose.variant),
         amplitude: clamp(Number(castPose.amplitude ?? 1) || 0, 0, 1.5),
         wind: clamp(Number(castPose.wind ?? 1) || 0, -2, 2),
+        // 保持时长：页面互动播数秒时 cast 段停留到主体完成再收势
+        holdMs: clamp(Number(castPose.holdMs) || 0, 0, 6000),
       }
       : null;
     return this;

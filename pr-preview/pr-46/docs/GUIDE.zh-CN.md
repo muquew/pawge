@@ -141,7 +141,7 @@ handle.destroy();
 - **`skillEffects: 'real'`（默认，有意决定）：** 完整互动。个别技能会短暂触碰目标本体——摘字时原行变淡、盖章时轻压、折角时微掀——只写 `transform`/`filter`/`transform-origin`，动前 snapshot、播完逐字恢复，绝不改布局、DOM 与文本。目标被外部动画驱动、含 fixed 后代、面积过大、正被交互，或是宠物所站/所攀/正要跳往的平台时，降级为纯 overlay。`'visual'` 只播 overlay（原内容永不被淡化或按压），`'off'` 只喊名；不想真实互动时改这两档 opt-out。
 - **手动施法：** `handle.castSkill(id?, target?)` 返回是否成功起手；目标在禁区/被悬停，或互动对该内容不成立时返回 `false`，不进冷却、不触发 `onSkill`。`speech: false` 关喊名气泡，`skills: false` 完全关闭施法。
 - **减少动态效果：** 不自主施法、无气泡、无丝带旅行；手动 `castSkill` 仍可调用（后果淡入淡出，返回 `true`）。
-- **预览：** Pawge Studio 的技能页列出包内技能与说明，点击任意技能即在舞台中央的卡片上表演。`window.Pawge` 还暴露 `playPageSkill`、`pageSkillSuitability`、`PAGE_INTERACTIONS`、`inferMaterial`、`resolveReaction`、`applyEffects`、`project`、`GENERIC_SKILLS` 高级接口。
+- **预览：** Pawge Studio 的技能页列出包内技能与说明，点击任意技能即在舞台中央的卡片上表演。`window.Pawge` 还暴露 `playPageSkill`、`pageSkillSuitability`、`skillTiming`、`PAGE_INTERACTIONS`、`inferMaterial`、`resolveReaction`、`applyEffects`、`project`、`GENERIC_SKILLS` 高级接口。
 
 ## 7. 常见问题排查
 

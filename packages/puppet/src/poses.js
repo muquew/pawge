@@ -252,11 +252,11 @@ export const BUILTIN_POSES = {
 
     const armSwing = lerp(24, 38, runWeight) * moveWeight;
     if (forwardSign < 0) {
-      out.armL.rot = lerp(2 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
-      out.armR.rot = lerp(-2 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
+      out.armL.rot = lerp(-16 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
+      out.armR.rot = lerp(16 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
     } else {
-      out.armR.rot = lerp(-2 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
-      out.armL.rot = lerp(2 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
+      out.armR.rot = lerp(16 - breathLag * 3.5, 18 - stepSin * armSwing, moveWeight);
+      out.armL.rot = lerp(-16 + breathLag * 3.5, -18 + stepSin * armSwing, moveWeight);
     }
 
     out.windX = ribbonSide * lerp(0, lerp(380, 760, runWeight), moveWeight);
@@ -347,8 +347,8 @@ export const BUILTIN_POSES = {
     out.armR.y = lerp(0, -4, roll);
 
     out.windX = lerp(0, 160, roll);
-    out.windY = lerp(0, 640, roll);
-    out.chainRestScale = lerp(1, 0.02, roll);
+    out.windY = lerp(0, 300, roll);
+    out.chainRestScale = lerp(1, 0.3, roll);
     out.gravityScale = lerp(1, 1.35, roll);
     if (p >= 1) out.nextPose = 'sleep';
   },
@@ -392,8 +392,8 @@ export const BUILTIN_POSES = {
     out.armR.y = -4;
 
     out.windX = 160;
-    out.windY = 640;
-    out.chainRestScale = 0.02;
+    out.windY = 300;
+    out.chainRestScale = 0.3;
     out.gravityScale = 1.35;
   },
 

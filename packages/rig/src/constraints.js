@@ -39,7 +39,10 @@ export class IkConstraint {
 
   apply(sk) {
     const { parent, child, target } = this;
-    if (!parent || !child || !target || this.mix <= 0) return;
+    const over = sk.ikState?.get(this.name);
+    const mix = over ? over.mix : this.mix;
+    const bend = over ? (over.bend === -1 ? -1 : 1) : this.bend;
+    if (!parent || !child || !target || mix <= 0) return;
     const P = origin(parent);
     const C = origin(child);
     const E = tip(child);
@@ -50,14 +53,14 @@ export class IkConstraint {
     const dist = clamp(Math.hypot(T[0] - P[0], T[1] - P[1]), Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3);
     const toT = angleTo(P, T);
     const cosA = clamp((l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist), -1, 1);
-    const elbowDeg = toT - this.bend * (Math.acos(cosA) / RAD);
-    rotateToward(sk, parent, C, elbowDeg, this.mix);
+    const elbowDeg = toT - bend * (Math.acos(cosA) / RAD);
+    rotateToward(sk, parent, C, elbowDeg, mix);
     const C2 = origin(child);
     const reach = [P[0] + Math.cos(toT * RAD) * dist, P[1] + Math.sin(toT * RAD) * dist];
     // child's own tip direction, measured in world space
     const E2 = tip(child);
     const have = angleTo(C2, E2);
-    child.rot += wrapDeg(angleTo(C2, reach) - have) * this.mix;
+    child.rot += wrapDeg(angleTo(C2, reach) - have) * mix;
     sk.refreshWorld();
   }
 }

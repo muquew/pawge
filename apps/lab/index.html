@@ -16,7 +16,7 @@
   .stage { position:relative; height:420px; background:var(--card); border:1px solid var(--border); border-radius:14px; overflow:hidden; touch-action:none; }
   .stage.dark { background:#2b2724; }
   .ground { position:absolute; left:0; right:0; top:340px; border-top:1.5px solid #cfc3b6; }
-  .slot { position:absolute; width:200px; height:200px; cursor:grab; }
+  .slot { position:absolute; cursor:grab; }
   .slot.dragging { cursor:grabbing; }
   .hint { position:absolute; left:12px; top:10px; color:var(--muted); font-size:12px; }
   .panel { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:12px; }
@@ -35,21 +35,23 @@
   .cell.dark { background:#2b2724; }
   .cell .pet { position:absolute; left:50%; bottom:18px; width:96px; height:96px; transform:translateX(-50%); }
   .cell span { position:absolute; left:8px; top:6px; font-size:11px; color:var(--muted); }
-  .cell::after { content:''; position:absolute; left:8%; right:8%; bottom:26px; border-top:1px solid #d8ccbf; }
+  .cell::after { content:''; position:absolute; left:8%; right:8%; bottom:31px; border-top:1px solid #d8ccbf; }
 </style>
 </head>
 <body>
 <header>
   <h1>Pawge Lab · 2D 骨骼内核</h1>
-  <p>新内核不认识任何具体宠物：骨骼、插槽、美术、动画、约束全部来自宠物包数据。这里加载的是内核测试用的「测试团子」（没有手、IK 腿、整条蒙皮的物理尾巴），它和书签纸灵结构完全不同，用来证明内核与宠物解耦；它不是产品形象。</p>
+  <p>新内核不认识任何具体宠物：骨骼、插槽、美术、动画、约束全部来自宠物包数据。默认加载新版「书签纸灵」；「测试团子」是内核测试用的另一种结构（没有手、带物理尾巴），同一个内核、零改动即可运行，用来证明内核与宠物解耦，它不是产品形象。</p>
 </header>
 <div class="wrap">
   <div class="stage" id="stage">
-    <div class="hint">拖动它甩尾巴 · 点它戳一下 · ←/→ 走路转身 · 鼠标移动看眼神</div>
+    <div class="hint">拖动它看流苏/尾巴摆动 · 点它戳一下 · ←/→ 走路转身 · 鼠标移动看眼神</div>
     <div class="ground"></div>
     <div class="slot" id="slot"></div>
   </div>
   <div class="panel">
+    <h3>宠物包</h3>
+    <div class="btns" id="packs"></div>
     <h3>动作（契约；虚线 = 本宠物没有，按回退链执行）</h3>
     <div class="btns" id="actions"></div>
     <h3>表情</h3>

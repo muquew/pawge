@@ -6,6 +6,7 @@
  *     bones:  { <bone>: { rotate: [[t, deg, ease?]...], translate: [[t, x, y, ease?]...], scale: [[t, sx, sy, ease?]...] } },
  *     slots:  { <slot>: { attachment: [[t, name|null]...], alpha: [[t, a, ease?]...] } },
  *     order:  [[t, [slot, slot, ...]]...],      // full back-to-front draw order
+ *     ik:     { <constraint>: [[t, mix, bend]...] },  // mix eases, bend steps
  *     events: [[t, name]...] }
  * Bone values are deltas on the setup pose (rotation/translation add, scale
  * multiplies). `ease` shapes the segment from that key to the next one.
@@ -98,6 +99,11 @@ export class Animation {
         alpha: tl.alpha?.length ? compileChannel(tl.alpha, 1) : null,
       });
     }
+    this.ik = Object.entries(data.ik || {}).map(([name, keys]) => ({
+      name,
+      mix: compileChannel(keys.map((k) => [k[0], k[1], 'linear']), 1),
+      bend: keys.map((k) => [k[0], k[2]]),
+    }));
     this.order = (data.order || []).map(([t, names]) => [t, names.map((n) => skeleton.slotIndex.get(n)).filter((i) => i != null)]);
     this.events = (data.events || []).slice().sort((a, b) => a[0] - b[0]);
   }
@@ -120,7 +126,9 @@ export class Animation {
       slots.set(tl.index, p);
     }
     const order = this.order.length ? sampleDiscrete(this.order, time) : null;
-    return { bones, slots, order };
+    const ik = new Map();
+    for (const tl of this.ik) ik.set(tl.name, { mix: sampleChannel(tl.mix, time)[0], bend: sampleDiscrete(tl.bend, time) });
+    return { bones, slots, order, ik };
   }
 }
 
@@ -145,12 +153,19 @@ function blendPoses(from, to, a) {
     const p = from.slots.get(k) || {};
     const q = to.slots.get(k) || {};
     const o = {};
-    if ('att' in q && (a >= 0.5 || !('att' in p))) o.att = q.att;
-    else if ('att' in p) o.att = p.att;
+    // discrete switch at the midpoint; a side that does not key the
+    // attachment leaves it to lower tracks instead of forcing a value
+    const side = a >= 0.5 ? q : p;
+    if ('att' in side) o.att = side.att;
     if ('alpha' in p || 'alpha' in q) o.alpha = lerp(p.alpha ?? 1, q.alpha ?? 1, a);
     slots.set(k, o);
   }
-  return { bones, slots, order: a >= 0.5 ? (to.order || from.order) : (from.order || to.order) };
+  const ik = new Map(from.ik || []);
+  for (const [k, q] of to.ik || []) {
+    const p = ik.get(k);
+    ik.set(k, p ? { mix: lerp(p.mix, q.mix, a), bend: a >= 0.5 ? q.bend : p.bend } : q);
+  }
+  return { bones, slots, order: a >= 0.5 ? (to.order || from.order) : (from.order || to.order), ik };
 }
 
 /**
@@ -239,7 +254,7 @@ export class AnimationState {
   }
 
   _sampleTrack(tr) {
-    const empty = { bones: new Map(), slots: new Map(), order: null };
+    const empty = { bones: new Map(), slots: new Map(), order: null, ik: new Map() };
     const cur = tr.entry ? tr.entry.anim.sample(this._localTime(tr.entry)) : empty;
     if (!tr.from) return cur;
     const prev = tr.from.anim.sample(this._localTime(tr.from));
@@ -274,6 +289,7 @@ export class AnimationState {
         if (p.alpha != null) s.alpha = tr.additive ? s.alpha * p.alpha : p.alpha;
       }
       if (pose.order && !tr.additive) sk.order = completeOrder(pose.order, sk.setupOrder);
+      if (!tr.additive) for (const [k, v] of pose.ik || []) sk.ikState.set(k, v);
     }
   }
 }

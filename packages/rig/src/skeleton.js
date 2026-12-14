@@ -42,6 +42,7 @@ export class Skeleton {
     }
     this.setupOrder = this.slots.map((_, i) => i);
     this.order = this.setupOrder.slice();
+    this.ikState = new Map(); // per-frame IK overrides from animation: name -> { mix, bend }
     this.resetDeltas();
     this.updateWorld();
     this.setupWorld = this.bones.map((b) => b.world.slice());
@@ -61,6 +62,7 @@ export class Skeleton {
       s.alpha = 1;
     }
     this.order = this.setupOrder;
+    this.ikState.clear();
   }
 
   /** setup + deltas -> local pose -> world matrices (bones are parent-first). */

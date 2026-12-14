@@ -175,4 +175,19 @@ assert.equal(rp.visual, -1, '无 turn 动画的宠物应立即镜像');
 run(30);
 assert.ok(finite(), '镜像后出现非有限值');
 
+// 新书签纸灵（v2）：校验 + 全契约动作与表情无非有限值
+{
+  const bmPath = path.join(rootDir, 'apps', 'lab', 'fixtures', 'bookmark.petpack.json');
+  const bm = JSON.parse(fs.readFileSync(bmPath, 'utf8'));
+  const res = validatePetPack(bm, path.dirname(bmPath));
+  assert.ok(res.valid, `书签纸灵 v2 校验未通过: ${res.errors.join('; ')}`);
+  const bp = new rig.RigPet({}, bm, { renderer: nullRenderer });
+  for (const a of Object.keys(rig.ACTION_FALLBACKS)) {
+    bp.setAction(a).setSpeed(a === 'stand' ? 70 : 0);
+    for (let i = 0; i < 40; i++) bp.step(1 / 60);
+    assert.ok(bp.sk.bones.every((b) => b.world.every(Number.isFinite)), `书签纸灵动作 ${a} 出现非有限值`);
+  }
+  for (const e of rig.CONTRACT_EXPRESSIONS) { bp.setExpression(e); for (let i = 0; i < 10; i++) bp.step(1 / 60); }
+}
+
 console.log('✓ 2D 骨骼内核回归断言通过 (v2 校验 / 契约全动作与回退 / 进入-循环-退出 / then 衔接 / 速度切换 / IK / 物理不拉伸与回弹 / 镜像)');

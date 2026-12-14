@@ -175,6 +175,15 @@ export function validateRigPack(pack, baseDir = null) {
       }
     }
     if (a.events) checkKeys(a.events, null, `${where}.events`, dur);
+    const ikNames = new Set((pack.constraints?.ik || []).map((k) => k.name));
+    for (const [n, keys] of Object.entries(a.ik || {})) {
+      if (!ikNames.has(n)) err(`${where}.ik.${n}: IK 约束不存在`);
+      checkKeys(keys, null, `${where}.ik.${n}`, dur);
+      for (const k of keys || []) {
+        if (!isNum(k[1]) || k[1] < 0 || k[1] > 1) err(`${where}.ik.${n}: mix 必须在 0..1`);
+        if (k[2] !== 1 && k[2] !== -1) err(`${where}.ik.${n}: bend 只能是 1 或 -1`);
+      }
+    }
   }
   const animOk = (n, where) => {
     if (typeof n !== 'string' || !anims[n]) err(`${where} 引用了不存在的动画 "${n}"`);

@@ -19,12 +19,12 @@
 <main>
   <section class="hero">
     <p class="eyebrow">CODE-DRAWN · NO IMAGE ASSETS · ONE VISUAL LANGUAGE</p>
-    <h1 data-platform>A tiny pixel creature<br />lives on this page.</h1>
-    <p class="lede" data-platform>Every pixel of the pet and its skills is drawn in code. It walks on headings, climbs cards, jumps between buttons, and casts pixel matter at page elements. Click the pet, or cast a skill:</p>
+    <h1 data-platform>A pixel ink blob<br />lives on this page.</h1>
+    <p class="lede" data-platform>Every pixel of the ink blob and its skills is drawn in code. It waddles over headings leaving ink footprints, smears up cards, splashes when you scroll fast, and flings ink at page elements. Click the pet, or cast a skill:</p>
     <div class="cast-row">
-      <button class="btn coral" data-platform data-cast="spark">Spark Star</button>
-      <button class="btn mint" data-platform data-cast="leaf">Leaf Swirl</button>
-      <button class="btn sky" data-platform data-cast="drop">Rain Drop</button>
+      <button class="btn coral" data-platform data-cast="splash">Ink Splash</button>
+      <button class="btn mint" data-platform data-cast="ripple">Ink Ripple</button>
+      <button class="btn sky" data-platform data-cast="glyph">Glyph Burst</button>
     </div>
   </section>
 
@@ -39,23 +39,23 @@
     </article>
     <article class="card" data-platform>
       <h2>Skills are matter</h2>
-      <p>No glowing dots. Stars, leaves and droplets are shaped pixels with weight, tumble and shadows — the same language as the pet.</p>
+      <p>No glowing dots. Splashes, ripples, glyph fragments and fading ink wash — the same liquid language as the pet itself.</p>
     </article>
   </section>
 
   <section class="code-wrap">
     <pre class="code" data-platform><code>// the whole pet is data + a tiny renderer
-const pico = definePixelPet({
-  palette: { body: '#fff3d6', ear: '#2ec4a6', scarf: '#ff6b5e' },
+const ink = definePixelPet({
+  palette: { body: '#1e2a44', rim: '#46598a', hi: '#9db8dd' },
   frames: ['idle', 'walk', 'climb', 'jump', 'cast'],
 });
-pico.liveOn(document); // perception + brain + skills</code></pre>
+ink.liveOn(document); // perception + brain + skills</code></pre>
   </section>
 
   <section class="cards">
     <article class="card" data-platform>
       <h2>Readable at 64px</h2>
-      <p>Bold silhouette, three main colors, big eyes. If it reads small, it reads anywhere.</p>
+      <p>One ink silhouette, big paper-white eyes, a curling droplet tip. If it reads small, it reads anywhere.</p>
     </article>
     <article class="card" data-platform>
       <h2>Prototype only</h2>

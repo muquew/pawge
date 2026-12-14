@@ -65,7 +65,7 @@ const INTERACTION_TIMING = {
   'corner-fold': { durationMs: 4400, castMs: 1600 },
 };
 
-/** 技能时序（大脑/Studio 据此让施法姿态保持到互动主体完成，而不是 1 秒就站回去）。 */
+/** 技能时序（大脑据此让施法姿态保持到互动主体完成，而不是 1 秒就站回去）。 */
 export function skillTiming(skill) {
   return INTERACTION_TIMING[skillInteraction(skill)] || { durationMs: 2400, castMs: 1500 };
 }

@@ -85,6 +85,60 @@ export function validatePetPack(pack, baseDir = null) {
     errors.push('palette 必须包含 body / stroke / strokeWidth');
   }
 
+  // 3b. renderer：'svg'（默认，parts+rig 木偶）或 'pixel'（程序绘制，无 parts/rig）
+  if (pack.renderer !== undefined && pack.renderer !== 'svg' && pack.renderer !== 'pixel') {
+    errors.push(`renderer 必须为 'svg' 或 'pixel'，当前为 ${JSON.stringify(pack.renderer)}`);
+  }
+  if (pack.renderer === 'pixel') {
+    if (typeof pack.species !== 'string' || !pack.species.trim()) {
+      errors.push('pixel 宠物包必须声明 species（如 "chameleon"）');
+    }
+    const exprNames = Array.isArray(pack.expressions)
+      ? pack.expressions.map((e) => e && e.name).filter(Boolean) : [];
+    if (!exprNames.length || !exprNames.includes('neutral')) {
+      errors.push('pixel 宠物包 expressions 必须为非空数组且包含 "neutral"');
+    }
+    if (new Set(exprNames).size !== exprNames.length) {
+      errors.push('expressions 存在重复名称');
+    }
+    const poses = Array.isArray(pack.supportedPoses) ? pack.supportedPoses : [];
+    if (!poses.includes('stand')) {
+      errors.push('pixel 宠物包 supportedPoses 必须包含 "stand"');
+    }
+    if (!Array.isArray(pack.skills) || pack.skills.length === 0) {
+      errors.push('pixel 宠物包 skills 必须为非空数组');
+    } else {
+      const seen = new Set();
+      pack.skills.forEach((skill, idx) => {
+        const at = `skills[${idx}]`;
+        if (!skill || typeof skill.id !== 'string' || !/^[a-z0-9_-]+$/.test(skill.id)) {
+          errors.push(`${at}.id 必须为小写字母/数字/下划线/短横线`);
+        } else if (seen.has(skill.id)) errors.push(`skills 存在重复 id: ${skill.id}`);
+        else seen.add(skill.id);
+        if (typeof skill.verb !== 'string' || !/^[a-z0-9_-]+$/.test(skill.verb)) {
+          errors.push(`${at}.verb 必须为像素渲染器技能动词（小写字母/数字/下划线/短横线）`);
+        }
+        for (const field of ['name', 'line', ...(skill.description !== undefined ? ['description'] : [])]) {
+          const bag = skill[field];
+          if (!bag || typeof bag.en !== 'string' || !bag.en.trim()
+            || typeof bag['zh-CN'] !== 'string' || !bag['zh-CN'].trim()) {
+            errors.push(`${at}.${field} 必须包含双语 { en, 'zh-CN' } 非空字符串`);
+          }
+        }
+        if (typeof skill.power !== 'number' || skill.power < 0 || skill.power > 1) {
+          errors.push(`${at}.power 必须为 [0, 1] 数字`);
+        }
+        if (typeof skill.cooldownMs !== 'number' || skill.cooldownMs < 0) {
+          errors.push(`${at}.cooldownMs 必须为非负数字`);
+        }
+        if (typeof skill.pose !== 'string' || (poses.length && !poses.includes(skill.pose))) {
+          errors.push(`${at}.pose 必须在 supportedPoses 内`);
+        }
+      });
+    }
+    return { valid: errors.length === 0, errors, warnings };
+  }
+
   // 4. rig（标准一体骨骼枢轴：bodyPivot 为相对地面的身体根枢轴，其余四肢与五官枢轴相对 bodyPivot）
   const rig = pack.rig;
   if (!rig || typeof rig !== 'object') {
@@ -328,7 +382,9 @@ function runCliFile(filePath) {
     console.error(`校验失败（共 ${res.errors.length} 处错误）`);
     return false;
   }
-  console.log(`校验通过 ✓  (${pack.id} · ${pack.name} · ${pack.expressions.length} 种表情 · ${Object.keys(pack.parts).length} 组部件)`);
+  console.log(pack.renderer === 'pixel'
+      ? `校验通过 ✓  (${pack.id} · ${pack.name} · pixel · ${pack.expressions.length} 种表情 · ${pack.skills.length} 个技能)`
+      : `校验通过 ✓  (${pack.id} · ${pack.name} · ${pack.expressions.length} 种表情 · ${Object.keys(pack.parts).length} 组部件)`);
   return true;
 }
 

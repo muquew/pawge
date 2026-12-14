@@ -7,7 +7,7 @@
  * 产物：
  *   dist/packs/<id>.petpack.json  — 标准纯数据宠物包（供外部主程序直接加载）
  *   dist/packs/<id>.petpack.js    — 浏览器本地加载包装
- *   dist/packs/manifest.js        — 宠物包清单（调试台自动发现全部已打包宠物，零硬编码）
+ *   dist/packs/manifest.js        — 宠物包清单（全部已打包宠物，零硬编码）
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -51,12 +51,12 @@ function packOne(petDirArg) {
   }
 
   const packed = inlineImageAssets(rawPack, petDir);
-  // 生产导出包剥离本地调试参考图路径，保持 100% 纯净可移植；调试台加载包装按 apps/studio/ 解析参考图路径
+  // 生产导出包剥离本地调试参考图路径，保持 100% 纯净可移植；.petpack.js 包装按 apps/site/ 解析参考图路径
   const devPacked = JSON.parse(JSON.stringify(packed));
   if (typeof devPacked.referenceImage === 'string' && !devPacked.referenceImage.startsWith('data:') && !devPacked.referenceImage.startsWith('http')) {
     const absRef = path.resolve(petDir, devPacked.referenceImage);
     if (fs.existsSync(absRef)) {
-      devPacked.referenceImage = path.relative(path.join(ROOT_DIR, 'apps', 'studio'), absRef).split(path.sep).join('/');
+      devPacked.referenceImage = path.relative(path.join(ROOT_DIR, 'apps', 'site'), absRef).split(path.sep).join('/');
     }
   }
   delete packed.referenceImage;

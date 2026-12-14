@@ -8,7 +8,7 @@
 
 1. **木偶运行时引擎（`dist/pet-engine.min.js`）**——零依赖；14 根骨骼正向运动学、2.5D 伪转身与前后遮挡切换、Verlet 柔性物理链（丝带/尾巴/耳朵，带地面约束）、身体/表情/眼睛三层并行状态机。只做表演：何时走、攀爬、睡觉、避让由外部网页运行时（`PageWalker` + `BehaviourBrain`）或宿主代码经标准 API 决定。
 2. **宠物包（`*.petpack.json`）**——一只宠物 = 一个独立 JSON 文件（部件、骨骼枢轴、物理链参数、表情预设、支持动作列表）。部件为 SVG 矢量图元（`path`、`rect`、`circle`、`ellipse`）或透明位图切件（`type: "image"`，`.png` / `.webp` / `.svg`）；打包（`tools/pack/pack.mjs`）时本地图片内联为 Data URI。内置 `bookmark` 包（`pets/bookmark/`）是参考宠物，不是 Pawge 品牌本身。
-3. **Pawge Studio（`apps/studio/`）**——与具体宠物解耦的验收台：导入任意 `.petpack.json`，在 `80` / `120` / `240` 尺寸与 `light` / `dark` / `color` 底色下检查，慢放与单步帧检、物理/2.5D 参数热调、设计稿叠图、骨骼枢轴检查、单文件导出。
+3. **像素渲染器（`packages/puppet/src/renderer-pixel.js`）**——与 SVG 木偶并列的一等渲染器：声明 `renderer: 'pixel'` 的宠物包（如 `pets/chameleon/`）由代码程序绘制，自带感知、步态、变色、大脑与动词技能；`mount()` 按包的 renderer 路由。像素包声明 `species`、`palette`、`expressions`、`supportedPoses` 与 `skills`（每项带渲染器 `verb`），不声明 `rig`/`parts`。
 
 ## 2. 标准骨骼、坐标与 2.5D 遮挡
 
@@ -62,9 +62,9 @@ root（整体位移、挤压拉伸、左右镜像）
 |---|---|---|---|
 | `formatVersion` | 是 | `number` | 必须为 `1`，其他值被校验器拒绝。 |
 | `id` | 是 | `string` | 匹配 `/^[a-z0-9_-]+$/`；用作文件名 `<id>.petpack.json` 与全局包缓存键。 |
-| `name` | 是 | `string` | 非空显示名（Studio 与宿主 UI）。 |
+| `name` | 是 | `string` | 非空显示名（宿主 UI）。 |
 | `description` | 否 | `string` | 简短介绍。 |
-| `referenceImage` | 否 | `string` | 设计稿相对路径，供 Studio 叠图比对；`pack.mjs` 导出生产包时剥离。 |
+| `referenceImage` | 否 | `string` | 设计稿相对路径，供设计稿叠图比对；`pack.mjs` 导出生产包时剥离。 |
 | `viewBox` | 是 | `object` | `{ width, height, originX, originY }` 均为有限数字；地面接触点为 SVG 空间 `(originX, originY)`。 |
 | `palette` | 是 | `object` | 必填：`body`、`stroke`（字符串）、`strokeWidth`（数字）。可选：`bodyShade`、`accent`、`accentDark`、`blush`。部件可引用 `$body`、`$bodyShade`、`$stroke`、`$accent`、`$accentDark`、`$foldShade`、`$bodyFlat`。 |
 | `rig` | 是 | `object` | 必填枢轴 `{ x, y }`：`bodyPivot`（相对地面原点）；`legLPivot`、`legRPivot`、`armLPivot`、`armRPivot`、`facePivot`、`clipPivot`（相对 `bodyPivot`）；正数 `eyeSpan`。可选：`bodyHalfWidth`、`eyeY`、`mouthY`、`ribbonSide`（`1` 或 `-1`）。 |
@@ -105,7 +105,7 @@ root（整体位移、挤压拉伸、左右镜像）
 - `element`（声明 `interaction` 时可选）：10 系之一——`fire`、`water`、`electric`、`ice`、`wind`、`shadow`、`light`、`gravity`、`sound`、`data`。决定墨色与选目标时的材质亲和。只声明 `element` + `effects`（13 种原语取 1–3 个）的旧技能仍可校验与运行：引擎按元素映射到页面互动（如 `data` → `pluck-glyph`、`gravity` → `bookmark-tie`）。
 - `mark`（可选，双语）：`interaction: "stamp"` 的印章文字（默认已阅 / READ）。
 - `pose` 必须在 `supportedPoses` 内声明（通常用 `cast`；运行时缺失回退 `stand`）。`name`/`line` 双语齐全；`weight` 影响自主选择权重，`targetPreference` 影响选目标偏好。
-- `castPose`（可选）在 `cast_enter`/`cast`/`cast_exit` 三段时序之上叠加每个技能自己的施法身体语言：`variant` 取 `spin`、`reach`（踮脚伸手）、`sweep`（丝带横扫）、`fling`、`magnet`（身体被吸向前+回形针颤动）、`hop`（小跳+翻页摇摆）、`tap`、`orbit`、`breeze`。`amplitude`（0–1.5）缩放姿态幅度，`wind`（-2–2）缩放丝带风力。`description`（可选，双语）在 Studio 技能页展示。
+- `castPose`（可选）在 `cast_enter`/`cast`/`cast_exit` 三段时序之上叠加每个技能自己的施法身体语言：`variant` 取 `spin`、`reach`（踮脚伸手）、`sweep`（丝带横扫）、`fling`、`magnet`（身体被吸向前+回形针颤动）、`hop`（小跳+翻页摇摆）、`tap`、`orbit`、`breeze`。`amplitude`（0–1.5）缩放姿态幅度，`wind`（-2–2）缩放丝带风力。`description`（可选，双语）在演示站展示区展示。
 - `particle.color` 决定互动的墨色/丝带点缀色；`particle.shape` 是物质母题名：`paper-scrap`、`ribbon`、`dart`、`clip`、`glyph`、`ink-drop`、`ink-bloom`、`ember-scrap`、`frost`、`static-scrap`、`paper-ring`、`ash-scrap`、`paper-petal`。
 
 ### 最小合法示例
@@ -140,5 +140,5 @@ root（整体位移、挤压拉伸、左右镜像）
 
 1. 复制 [`pets/_template/`](../pets/_template/petpack.json) 为 `pets/<new_id>/`，填写 `viewBox`、`palette`、`rig`、`parts`、`expressions`。
 2. 校验：`node tools/pack/validate.mjs pets/<new_id>/petpack.json`
-3. 打包（`dist/packs/<new_id>.petpack.json`、离线 `.petpack.js` 回退、Studio `manifest.js`）：`node tools/pack/pack.mjs --all`
-4. 打开 `apps/studio/index.html`（或将 `.petpack.json` 拖入 Studio），在 `80` / `120` / `240` px 与浅/深/彩底色下验收、调物理、导出定型 `.petpack.json`。
+3. 打包（`dist/packs/<new_id>.petpack.json`、离线 `.petpack.js` 回退、`manifest.js`）：`node tools/pack/pack.mjs --all`
+4. 在演示站（`apps/site/` 展示区）或任意页面用 `Pawge.mount({ pet: '<new_id>' })` 挂载，实机验收动作、表情与技能，再发布定型 `.petpack.json`。

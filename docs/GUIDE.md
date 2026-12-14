@@ -47,7 +47,7 @@ await handle.ready;
 
 | Option | Required | Type | Default | Description |
 |---|---|---|---|---|
-| `pet` | Yes | `PetPack \| string` | — | Parsed pack object (e.g. `@pawge/pawge/pets/bookmark`), URL, or bare pack ID. |
+| `pet` | No | `PetPack \| string` | `'bookmark'` | Parsed pack object (e.g. `@pawge/pawge/pets/bookmark`), URL, or bare pack ID (`'bookmark'` / `'chameleon'`). Omit for the bookmark sprite. |
 | `autonomy` | No | `boolean` | `true` | `BehaviourBrain` roaming/idle behaviour. Privacy yielding (`cover_eyes`) and dragging stay active when `false`. |
 | `spawn` | No | `'bottom-right' \| 'bottom-left' \| 'bottom-center' \| 'left' \| 'center' \| { side?, x?, y?, facing? }` | `'bottom-right'` | Ground-line preset, or object: `side?: 'left' \| 'center' \| 'right'`, viewport offsets `x`/`y`, `facing?: -1 \| 1`. |
 | `container` | No | `HTMLElement \| null` | `document.body` | Host for `.pawge-pet-stage` (stage still uses fixed viewport coordinates unless overridden). |
@@ -65,8 +65,8 @@ await handle.ready;
 | Member | Type | Description |
 |---|---|---|
 | `handle.ready` | `Promise<PawgeHandle>` | Resolves once the pack is loaded, the SVG puppet rendered, and `PageWorld` running; rejects on load/validation failure. Destroying first resolves with the destroyed handle. |
-| `handle.pet` | `PetPuppetEngine \| null` | Puppet engine, once `ready`. |
-| `handle.world` | `PageWorld \| null` | `{ perception, walker, brain, overlay, destroy() }`, once `ready`. |
+| `handle.pet` | `PetPuppetEngine \| PixelPetHandle \| null` | Puppet engine (SVG pets) or pixel-pet handle (chameleon: `castSkill`/`startAct`/`setMood`/`setDayNight`/`goToElement`), once `ready`. |
+| `handle.world` | `PageWorld \| null` | `{ perception, walker, brain, overlay, destroy() }` for SVG pets; `null` for pixel pets, which run their own perception/brain. |
 | `handle.slotEl` | `HTMLElement \| null` | Draggable `.pawge-pet-slot` element, once `ready`. |
 | `handle.destroyed` | `boolean` | `true` after `handle.destroy()`. |
 | `handle.getState()` | `() => WalkerSnapshot \| null` | Current `PageWalker` snapshot; `null` before `ready` / after `destroy()`. |
@@ -115,6 +115,7 @@ Lower-level exports on `window.Pawge` (full types in [`packages/pawge/types/inde
 | `@pawge/pawge` | ESM / CJS | Full runtime: `mount`, `getInstances`, `destroyAll`, puppet engine, perception, walker, brain. |
 | `@pawge/pawge/pets/bookmark` | ESM / CJS | Parsed Bookmark Sprite pack object; pass directly as `pet`, no network needed. |
 | `@pawge/pawge/pets/bookmark.petpack.json` | JSON | Raw `.petpack.json` for custom bundlers/static serving (alias: `@pawge/pawge/packs/bookmark.petpack.json`). |
+| `@pawge/pawge/pets/chameleon` | ESM / CJS | Parsed Pixel Chameleon pack (`renderer: 'pixel'`); same `mount` API, camouflage skin, six verb skills. Raw JSON at `@pawge/pawge/pets/chameleon.petpack.json`. |
 | `@pawge/pawge/dist/pawge.min.js` | Browser script | Minified zero-dependency single-file runtime (unminified: `@pawge/pawge/dist/pawge.js`; also `@pawge/pawge/package.json`). |
 
 Adapters (all SSR-safe) wrap `mount(options)` in client lifecycle hooks — React `useEffect`, Vue 3 `onMounted`, Svelte `onMount`, Angular `ngOnInit`/`ngOnChanges`/`ngOnDestroy` — and accept the same options (`pet`, `autonomy`, `spawn`, `container`, `size`, `onStateChange`, `skills`, `speech`, `skillFrequency`, `skillEffects`, `onSkill`):
@@ -141,13 +142,13 @@ Skills are page interactions, not effects thrown at elements: the pet occasional
 - **`skillEffects: 'real'` (default, deliberate):** the full interaction. A few skills briefly touch the target itself — the plucked glyph's line dims, a stamp press squashes, a folded corner lifts — writing only `transform`/`filter`/`transform-origin`, snapshotted and restored verbatim, never layout, DOM, or text. That touch degrades to overlay-only when the target is externally animated, contains fixed descendants, is huge, is being interacted with, or is the platform the pet stands/climbs/is about to jump to. `'visual'` is overlay-only (the original is never dimmed or pressed); `'off'` is shout-only. Set `'visual'`/`'off'` to opt out.
 - **Manual casting:** `handle.castSkill(id?, target?)` returns whether the cast started; it returns `false` when the target is forbidden/hovered or the interaction does not fit the content, without entering cooldown or firing `onSkill`. `speech: false` hides the shout bubble; `skills: false` disables casting entirely. The pet walks/climbs to the target before casting — it never casts across the page. Locomotion everywhere follows the same rule: long moves are walked or climbed continuously, jumps only cross short gaps after walking up to the takeoff point.
 - **Reduced motion:** no autonomous casting, no bubble, no travelling ribbon; manual `castSkill` still works as a gentle overlay fade and returns `true`.
-- **Preview:** Pawge Studio's Skills tab lists pack skills with descriptions; clicking one performs it on the card in the middle of the stage. Advanced exports `playPageSkill`, `pageSkillSuitability`, `skillTiming`, `PAGE_INTERACTIONS`, `inferMaterial`, `resolveReaction`, `applyEffects`, `project`, and `GENERIC_SKILLS` are available on `window.Pawge`.
+- **Preview:** the demo site's pet showcase lists both pets' skills; clicking one performs it on the stage card (the pet is called to the stage first if it cannot cast from where it stands). Advanced exports `playPageSkill`, `pageSkillSuitability`, `skillTiming`, `PAGE_INTERACTIONS`, `inferMaterial`, `resolveReaction`, `applyEffects`, `project`, and `GENERIC_SKILLS` are available on `window.Pawge`.
 
 ## 7. Troubleshooting
 
 ### 1. Pet does not appear
-- **Missing `pet`:** auto-mount ignores scripts without a non-empty `data-pawge-pet`/`data-pet`; `mount({})` without `pet` throws synchronously.
-- **Invalid pack:** packs need `parts` (`body`, `armL`, `armR`, `legL`, `legR`) and `expressions` including `neutral`; check the console and validate with `node tools/pack/validate.mjs <file>`.
+- **Missing `pet`:** auto-mount ignores scripts without a non-empty `data-pawge-pet`/`data-pet`; programmatic `mount({})` defaults to the bookmark sprite.
+- **Invalid pack:** SVG packs need `parts` (`body`, `armL`, `armR`, `legL`, `legR`) and `expressions` including `neutral`; pixel packs (`renderer: 'pixel'`) need `species`, `expressions`, and verb `skills`. Check the console and validate with `node tools/pack/validate.mjs <file>`.
 - **`file://` fallback:** direct disk opens load the sibling `.petpack.js` (`bookmark.petpack.json` → `bookmark.petpack.js`); keep it beside the JSON or serve over HTTP/HTTPS (e.g. `npx serve`, VS Code Live Server).
 
 ### 2. Pack returns 404 or CORS failure

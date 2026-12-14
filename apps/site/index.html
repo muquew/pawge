@@ -22,9 +22,9 @@
 
       <nav class="site-nav" aria-label="Primary">
         <a href="#top" data-i18n="nav.top"></a>
+        <a href="#pets" data-i18n="nav.pets"></a>
         <a href="#features" data-i18n="nav.features"></a>
         <a href="#safety" data-i18n="nav.safety"></a>
-        <a href="../studio/index.html" data-i18n="nav.studio"></a>
       </nav>
 
       <div class="header-actions">
@@ -77,7 +77,66 @@
     </section>
 
 
-    <!-- ==================== 2. 特性（卡片即台沿） ==================== -->
+<!-- ==================== 2. 双宠展示区（选宠 / 技能 / 动作 / 表情 / 栖木 / 昼夜） ==================== -->
+    <section class="pets-band" id="pets" aria-labelledby="pets-title">
+      <div class="container">
+        <div class="pets-head">
+          <h2 id="pets-title" data-i18n="pets.title"></h2>
+          <p class="pets-lead" data-i18n="pets.lead"></p>
+        </div>
+
+        <div class="pet-picker" role="tablist" data-i18n-aria-label="pets.pickAria" data-pawge-ignore="true">
+          <button type="button" class="pet-pick active" role="tab" aria-selected="true" data-pet-pick="bookmark">
+            <span class="pet-pick-name" data-i18n="pets.bookmark.name"></span>
+            <span class="pet-pick-desc" data-i18n="pets.bookmark.desc"></span>
+          </button>
+          <button type="button" class="pet-pick" role="tab" aria-selected="false" data-pet-pick="chameleon">
+            <span class="pet-pick-name" data-i18n="pets.chameleon.name"></span>
+            <span class="pet-pick-desc" data-i18n="pets.chameleon.desc"></span>
+          </button>
+        </div>
+
+        <div class="pets-stage" id="petsStage">
+          <article class="stage-card" id="stageCard" data-platform>
+            <h3 data-i18n="pets.stageTitle"></h3>
+            <p data-i18n="pets.stageBody"></p>
+          </article>
+          <p class="perch-label" data-i18n="pets.perchLabel"></p>
+          <div class="perch-row">
+            <div class="perch perch--coral" data-platform><span>coral</span></div>
+            <div class="perch perch--navy" data-platform><span>navy</span></div>
+            <div class="perch perch--leaf" data-platform><span>leaf</span></div>
+            <div class="perch perch--sun" data-platform><span>sun</span></div>
+            <div class="perch perch--ink" data-platform><span>ink</span></div>
+          </div>
+        </div>
+
+        <div class="pets-controls" data-pawge-ignore="true">
+          <div class="pets-control-row">
+            <span class="pets-control-label" data-i18n="pets.skills"></span>
+            <div class="pets-btns" id="petSkillBtns"></div>
+          </div>
+          <div class="pets-control-row">
+            <span class="pets-control-label" data-i18n="pets.actions"></span>
+            <div class="pets-btns" id="petActionBtns"></div>
+          </div>
+          <div class="pets-control-row">
+            <span class="pets-control-label" data-i18n="pets.expressions"></span>
+            <div class="pets-btns" id="petExprBtns"></div>
+          </div>
+          <div class="pets-control-row pets-control-row--meta">
+            <button type="button" class="strip-btn" id="petSummonBtn" data-i18n="pets.summon"></button>
+            <div class="daynight" role="group" aria-label="Day / night">
+              <button type="button" class="strip-btn active" id="petDayBtn" aria-pressed="true" data-i18n="pets.day"></button>
+              <button type="button" class="strip-btn" id="petNightBtn" aria-pressed="false" data-i18n="pets.night"></button>
+            </div>
+            <span class="pets-status" id="petStatus" role="status" aria-live="polite"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 特性（卡片即台沿） ==================== -->
     <section class="features-band" id="features" aria-labelledby="features-title">
       <div class="container">
         <div class="features-head">
@@ -101,7 +160,7 @@
       </div>
     </section>
 
-    <!-- ==================== 3. 隐私避让与引文落脚 ==================== -->
+    <!-- ==================== 4. 隐私避让与引文落脚 ==================== -->
     <section class="safety-band" id="safety" aria-labelledby="safety-title">
       <div class="container safety-grid">
         <div class="safety-copy">
@@ -166,7 +225,7 @@
       <nav class="footer-links" aria-label="Footer">
         <a href="https://github.com/muquew/pawge" data-i18n="footer.github"></a>
         <a href="https://github.com/muquew/pawge/blob/main/docs/README.md" data-i18n="footer.docs"></a>
-        <a href="../studio/index.html" data-i18n="nav.studio"></a>
+        <a href="#pets" data-i18n="nav.pets"></a>
         <a href="https://github.com/muquew/pawge/blob/main/LICENSE" data-i18n="footer.license"></a>
       </nav>
     </div>

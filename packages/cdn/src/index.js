@@ -161,9 +161,15 @@ function loadPackScriptFallback(url, packId, isBareId = false, raw = url) {
   });
 }
 
+function isValidPack(pack) {
+  if (!pack || typeof pack !== 'object') return false;
+  if (pack.renderer === 'pixel') return Array.isArray(pack.skills) && Array.isArray(pack.expressions);
+  return Boolean(pack.parts && pack.expressions);
+}
+
 async function resolvePetPack(petOption, baseHintUrl = null) {
   if (petOption && typeof petOption === 'object') {
-    if (!petOption.parts || !petOption.expressions) {
+    if (!isValidPack(petOption)) {
       throw new Error(pawgeI18n.t('cdn', 'err.invalidPack'));
     }
     return petOption;
@@ -205,7 +211,7 @@ async function resolvePetPack(petOption, baseHintUrl = null) {
   } catch (_) {
     throw new Error(formatLoadError(raw, resolvedUrl, isBareId, pawgeI18n.t('cdn', 'err.invalidJson')));
   }
-  if (!pack || typeof pack !== 'object' || !pack.parts || !pack.expressions) {
+  if (!isValidPack(pack)) {
     throw new Error(formatLoadError(raw, resolvedUrl, isBareId, pawgeI18n.t('cdn', 'err.missingPartsOrExpr')));
   }
   loadedPackCache.set(resolvedUrl, pack);
@@ -245,7 +251,7 @@ function createStageNodes(hostEl, size) {
 /**
  * 在当前网页挂载一只 Pawge 宠物
  * @param {object} options
- * @param {object|string} options.pet 宠物包对象或宠物包 .petpack.json URL
+ * @param {object|string} [options.pet='bookmark'] 宠物包对象、裸包 id（如 'bookmark' / 'chameleon'）或 .petpack.json URL；省略时默认 bookmark
  * @param {boolean} [options.autonomy=true] 是否开启自主探索/生活，默认开启
  * @param {string|object} [options.spawn='bottom-right'] 出生位置，默认页面右下地面
  * @param {HTMLElement} [options.container] 舞台宿主元素，默认 document.body
@@ -253,9 +259,10 @@ function createStageNodes(hostEl, size) {
  * @param {function} [options.onStateChange] 状态变化回调
  */
 export function mount(options = {}) {
-  if (!options || !options.pet) {
+  if (!options || typeof options !== 'object') {
     throw new Error(pawgeI18n.t('cdn', 'err.mountRequirePet'));
   }
+  const petOption = options.pet == null || options.pet === '' ? 'bookmark' : options.pet;
   if (typeof document === 'undefined') {
     throw new Error(pawgeI18n.t('cdn', 'err.requireDom'));
   }
@@ -278,6 +285,18 @@ export function mount(options = {}) {
 
   const activate = (pack) => {
     if (isDestroyed) return handle;
+    if (pack.renderer === 'pixel') {
+      // Pixel pets draw themselves on a fixed canvas and run their own
+      // perception/brain; no SVG stage, slot, or page world.
+      currentPet = createPetPuppet(null, pack, {
+        autonomy, skills, speech,
+        locale: options.locale,
+        spawnSelector: options.spawnSelector,
+        platformSelector: options.platformSelector,
+        onCastChange: options.onCastChange,
+      });
+      return handle;
+    }
     const hostEl = customContainer || document.body || document.documentElement;
     ensureCdnStyles();
     stageNodes = createStageNodes(hostEl, size);
@@ -318,10 +337,14 @@ export function mount(options = {}) {
       return isDestroyed;
     },
     getState() {
-      return currentWorld ? currentWorld.walker.getSnapshot() : null;
+      if (currentWorld) return currentWorld.walker.getSnapshot();
+      return currentPet && typeof currentPet.getState === 'function' ? currentPet.getState() : null;
     },
     castSkill(id = null, target = null) {
-      return currentWorld ? currentWorld.castSkill(id, target) : false;
+      if (currentWorld) return currentWorld.castSkill(id, target);
+      return currentPet && typeof currentPet.castSkill === 'function'
+        ? Boolean(currentPet.castSkill(id))
+        : false;
     },
     destroy() {
       if (isDestroyed) return;
@@ -348,20 +371,20 @@ export function mount(options = {}) {
   activeHandles.push(handle);
 
   // 若直接传入宠物包对象且 body 已就绪，则同步完成挂载；若在 <head> 内早于 body 调用则等 body 就绪
-  if (typeof options.pet === 'object') {
-    if (!options.pet.parts || !options.pet.expressions) {
+  if (typeof petOption === 'object') {
+    if (!isValidPack(petOption)) {
       handle.destroy();
       throw new Error(pawgeI18n.t('cdn', 'err.invalidPack'));
     }
     if (customContainer || document.body) {
-      activate(options.pet);
+      activate(petOption);
       readyPromise = Promise.resolve(handle);
     } else {
-      readyPromise = whenDomReady().then(() => activate(options.pet));
+      readyPromise = whenDomReady().then(() => activate(petOption));
     }
   } else {
     const scriptHint = typeof options._scriptBase === 'string' ? options._scriptBase : null;
-    readyPromise = Promise.all([resolvePetPack(options.pet, scriptHint), whenDomReady()])
+    readyPromise = Promise.all([resolvePetPack(petOption, scriptHint), whenDomReady()])
       .then(([pack]) => activate(pack))
       .catch((err) => {
         if (isDestroyed) return handle;

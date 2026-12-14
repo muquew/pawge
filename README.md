@@ -23,6 +23,7 @@
 - **Privacy, without disturbance.** Turns away at password and payment fields, steps aside for forms, and fades behind modals.
 - **Skills.** Occasionally it does something to the page itself: highlights a line, folds a card's corner, stamps it read, plucks a glyph out of a heading and puts it back, magnifies text with its paperclip, or ties its ribbon to an element as a bookmark. Every mark rests a few seconds, then the page is restored exactly. Fully configurable (`skills`, `speech`, `skillFrequency`, `skillEffects`), gentle by default.
 - **Behaviour and expression.** Thirty-plus poses, eleven expressions, a day–night rhythm, and memory of where it has been; click it and it turns to greet you, scroll fast and it startles.
+- **Two pets.** The bookmark sprite (default) and a code-drawn pixel chameleon that shifts its skin to match whatever it stands on — `mount({ pet: 'chameleon' })`, or omit `pet` for the bookmark. Both live on the [demo page](https://muquew.github.io/pawge/) with a showcase for their skills, actions, and expressions.
 - **Offline, zero dependencies.** No accounts, no cloud services, no telemetry.
 
 ## Quickstart
@@ -39,14 +40,14 @@ npm — for bundled projects (`npm install @pawge/pawge`):
 import { mount } from '@pawge/pawge';
 import bookmark from '@pawge/pawge/pets/bookmark';
 
-mount({ pet: bookmark });
+mount({ pet: bookmark }); // or mount({ pet: 'chameleon' }); omit pet for the bookmark
 ```
 
 Framework adapters wrap the same mount API: [`@pawge/react`](./packages/adapters/react/README.md) · [`@pawge/vue`](./packages/adapters/vue/README.md) · [`@pawge/svelte`](./packages/adapters/svelte/README.md) · [`@pawge/angular`](./packages/adapters/angular/README.md) · [WordPress plugin](./packages/adapters/wordpress/README.md) (zip on [Releases](https://github.com/muquew/pawge/releases)). All attributes, options, and troubleshooting: [Integration Guide](./docs/GUIDE.md).
 
 ## Pet packs
 
-A pet is one pure-data `*.petpack.json` file (parts, rig, expressions); the engine hardcodes no character and `bookmark` is just the starter pet — see the [format spec](./docs/PET_PUPPET_SPEC.md) and [`pets/_template/`](./pets/_template/petpack.json).
+A pet is one pure-data `*.petpack.json` file; the engine hardcodes no character. Two ship in [`pets/`](./pets/): `bookmark` (SVG puppet: parts, rig, expressions) and `chameleon` (pixel renderer: drawn in code, camouflage skin). See the [format spec](./docs/PET_PUPPET_SPEC.md) and [`pets/_template/`](./pets/_template/petpack.json).
 
 ## Roadmap
 

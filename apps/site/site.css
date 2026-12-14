@@ -424,3 +424,99 @@
   margin: 0 0 26px;
   max-width: 480px;
 }
+
+/* ==================== 双宠展示区 ==================== */
+.pets-band {
+  padding: 72px 0 64px;
+  background: var(--cream);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.pets-head { max-width: 680px; margin-bottom: 28px; }
+.pets-head h2 {
+  font-size: 2.4rem; line-height: 1.18; letter-spacing: -0.01em;
+  margin: 0 0 14px; white-space: pre-line;
+}
+.pets-lead { color: var(--ink-muted); margin: 0; font-size: 1.05rem; }
+.pet-picker {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px;
+}
+.pet-pick {
+  appearance: none; text-align: left; font-family: inherit; cursor: pointer;
+  background: var(--surface); color: var(--ink);
+  border: 1px solid var(--border); border-radius: var(--radius-card);
+  padding: 18px 20px; transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.pet-pick:hover { border-color: var(--border-strong); }
+.pet-pick.active {
+  border-color: var(--coral);
+  box-shadow: 0 0 0 1px var(--coral), 0 12px 28px -18px rgba(60, 54, 51, 0.35);
+}
+.pet-pick-name { display: block; font-size: 1.15rem; font-weight: 800; margin-bottom: 6px; }
+.pet-pick-desc { display: block; color: var(--ink-muted); font-size: 0.94rem; line-height: 1.55; }
+.pets-stage {
+  background: var(--paper); border: 1px solid var(--border);
+  border-radius: var(--radius-card); padding: 26px 28px 22px;
+  transition: background-color 0.5s ease;
+}
+.pets-stage.night { background: #232030; border-color: #3A3550; }
+.pets-stage.night .stage-card { background: #2E2A42; border-color: #453F63; color: #EDE9FF; }
+.pets-stage.night .stage-card p { color: #B9B2D9; }
+.pets-stage.night .perch-label { color: #B9B2D9; }
+.stage-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 20px 22px; max-width: 640px;
+}
+.stage-card h3 { margin: 0 0 8px; font-size: 1.25rem; }
+.stage-card p { margin: 0; color: var(--ink-muted); line-height: 1.6; }
+.perch-label {
+  margin: 22px 0 10px; font-size: 12px; font-weight: 800;
+  letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft);
+}
+.perch-row {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px;
+}
+.perch {
+  height: 72px; border-radius: 10px; display: flex; align-items: flex-end;
+  padding: 8px 12px; border: 1px solid rgba(38, 50, 56, 0.25);
+}
+.perch span {
+  font-family: var(--font-mono); font-weight: 800; font-size: 13px; color: #fff;
+  text-shadow: 1px 1px 0 rgba(38, 50, 56, 0.55);
+}
+.perch--coral { background: #ff6b5e; }
+.perch--navy { background: #46598a; }
+.perch--leaf { background: #3f9e57; }
+.perch--sun { background: #e8a13a; }
+.perch--ink { background: #263238; }
+.pets-controls { margin-top: 18px; display: flex; flex-direction: column; gap: 12px; }
+.pets-control-row { display: flex; align-items: flex-start; gap: 14px; }
+.pets-control-label {
+  flex: 0 0 76px; padding-top: 7px; font-size: 12px; font-weight: 800;
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft);
+}
+.pets-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.pets-btn {
+  appearance: none; font-family: inherit; font-size: 13.5px; font-weight: 650;
+  padding: 7px 14px; border-radius: var(--radius-pill); cursor: pointer;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border-strong);
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.pets-btn:hover { border-color: var(--ink); background: var(--cream); }
+.pets-btn.casting { background: var(--coral); border-color: var(--coral); color: #fff; }
+.pets-control-row--meta { align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.daynight { display: inline-flex; gap: 8px; }
+.daynight .strip-btn.active { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.pets-status { font-size: 13px; font-weight: 600; color: var(--coral-text); }
+@media (max-width: 860px) {
+  .perch-row { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 640px) {
+  .pets-band { padding: 48px 0 44px; }
+  .pets-head h2 { font-size: 1.9rem; }
+  .pet-picker { grid-template-columns: 1fr; }
+  .pets-stage { padding: 20px 18px 18px; }
+  .perch-row { grid-template-columns: repeat(2, 1fr); }
+  .pets-control-row { flex-direction: column; gap: 8px; }
+  .pets-control-label { flex: none; padding-top: 0; }
+}

@@ -1,7 +1,7 @@
 {
   "name": "@pawge/pawge",
   "version": "0.1.7",
-  "description": "Pawge — a general-purpose, page-aware web pet component library. One script tag or one npm import, and a pet lives on your page.",
+  "description": "Pawge \u2014 a general-purpose, page-aware web pet component library. One script tag or one npm import, and a pet lives on your page.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -30,12 +30,26 @@
         "default": "./dist/pets/bookmark.cjs"
       }
     },
+    "./pets/chameleon": {
+      "import": {
+        "types": "./types/chameleon.d.ts",
+        "default": "./dist/pets/chameleon.mjs"
+      },
+      "require": {
+        "types": "./types/chameleon.d.cts",
+        "default": "./dist/pets/chameleon.cjs"
+      }
+    },
     "./pets/bookmark.petpack.json": "./dist/packs/bookmark.petpack.json",
     "./packs/bookmark.petpack.json": "./dist/packs/bookmark.petpack.json",
+    "./pets/chameleon.petpack.json": "./dist/packs/chameleon.petpack.json",
+    "./packs/chameleon.petpack.json": "./dist/packs/chameleon.petpack.json",
     "./dist/pawge.js": "./dist/pawge.js",
     "./dist/pawge.min.js": "./dist/pawge.min.js",
     "./dist/packs/bookmark.petpack.json": "./dist/packs/bookmark.petpack.json",
     "./dist/packs/bookmark.petpack.js": "./dist/packs/bookmark.petpack.js",
+    "./dist/packs/chameleon.petpack.json": "./dist/packs/chameleon.petpack.json",
+    "./dist/packs/chameleon.petpack.js": "./dist/packs/chameleon.petpack.js",
     "./package.json": "./package.json"
   },
   "files": [

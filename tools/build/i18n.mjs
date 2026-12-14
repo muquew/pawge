@@ -1,6 +1,6 @@
 /**
  * Pawge 多语言应用端打包与单一源一致性校验工具
- * - `node tools/build/i18n.mjs`          校验 locales/ 并生成 dist/i18n/{site,studio}.js
+ * - `node tools/build/i18n.mjs`          校验 locales/ 并生成 dist/i18n/site.js
  * - `node tools/build/i18n.mjs --check`  仅校验全仓 locales/、占位符及 HTML 零中文泄露（不写入）
  */
 import fs from 'node:fs';
@@ -24,7 +24,7 @@ if (isCheck) {
 const outDir = path.join(ROOT_DIR, 'dist', 'i18n');
 fs.mkdirSync(outDir, { recursive: true });
 
-for (const appName of ['site', 'studio']) {
+for (const appName of ['site']) {
   const bundle = `/*!
  * Pawge App i18n Runtime + "${appName}" Slice
  */

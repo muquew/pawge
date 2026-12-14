@@ -10,6 +10,7 @@ export const PUPPET_FILES = [
   'packages/puppet/src/poses.js',
   'packages/puppet/src/core.js',
   'packages/puppet/src/renderer-svg.js',
+  'packages/puppet/src/renderer-pixel.js',
   'packages/puppet/src/index.js',
 ];
 
@@ -37,6 +38,7 @@ export const PUBLIC_EXPORTS = [
   'createPageWorld',
   'PetPuppetEngine',
   'SvgPuppetRenderer',
+  'createPixelPet',
   'SpringValue',
   'PhysicsChain',
   'PagePerception',
@@ -105,6 +107,7 @@ export function assemblePawgeBody(rootDir) {
 ${readChunks(rootDir, PUPPET_FILES)}
     return {
       createPetPuppet,
+      createPixelPet,
       PetPuppetEngine,
       SvgPuppetRenderer,
       SpringValue,
@@ -133,7 +136,7 @@ ${readChunks(rootDir, CORE_FILES)}
   })();
 
   const Pawge = (function () {
-    const { createPetPuppet, PetPuppetEngine, SvgPuppetRenderer, SpringValue, PhysicsChain } = PetPuppet;
+    const { createPetPuppet, createPixelPet, PetPuppetEngine, SvgPuppetRenderer, SpringValue, PhysicsChain } = PetPuppet;
     const { createPageWorld, PagePerception, scanPage, PageWalker, BehaviourBrain, PerceptionOverlay, inferMaterial, resolveReaction, applyEffects, project, GENERIC_SKILLS, playPageSkill, pageSkillSuitability, PAGE_INTERACTIONS } = PawgeCore;
 ${readChunks(rootDir, CDN_FILES)}
     return {

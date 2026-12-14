@@ -118,6 +118,6 @@ const brain = new BehaviourBrain({
 小时解析优先级（由高到低），便于不改系统时钟复现昼夜行为：
 
 1. `brain.setLocalHourOverride(hourOrNull)`——实例覆盖，`[0, 24)`（`2` 代表 `02:00`；`null` 恢复正常解析）。
-2. `window.__PAWGE_LOCAL_HOUR__`——页面级数值覆盖（自动检查、Studio 开关）。
+2. `window.__PAWGE_LOCAL_HOUR__`——页面级数值覆盖（自动检查、演示开关）。
 3. 构造函数回调 `getLocalHour()`——自定义时钟。
 4. `new Date().getHours()`——系统本地小时。

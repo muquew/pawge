@@ -1021,7 +1021,7 @@
     setTimeout(() => {
       const rect = petSlot.getBoundingClientRect();
       const fromPt = { x: rect.left + rect.width / 2 + 30, y: rect.top + rect.height * 0.38 };
-      const style = { color: skill.particle && skill.particle.color, shape: skill.particle && skill.particle.shape, count: skill.particle && skill.particle.count };
+      const style = { element: skill.element, color: skill.particle && skill.particle.color, shape: skill.particle && skill.particle.shape, count: skill.particle && skill.particle.count };
       window.Pawge.project(fromPt, target, style, {
         onArrive() {
           const guess = window.Pawge.inferMaterial(target, { bias: currentPack.materialBias });
@@ -1031,11 +1031,11 @@
             durationMs: fx.durationMs || 900,
             delayMs: fx.delayMs || 0,
           }));
-          window.Pawge.applyEffects(target, orchestration, { color: style.color, shape: style.shape, fromPt, ring: true });
+          window.Pawge.applyEffects(target, orchestration, { element: skill.element, color: style.color, shape: style.shape, fromPt, ring: true });
           const reaction = window.Pawge.resolveReaction(skill.element, guess, {
             power: skill.power ?? 0.6, confidence: guess.confidence, target, depth: 0,
           });
-          window.Pawge.applyEffects(target, reaction.effects, { color: style.color, shape: style.shape, fromPt });
+          window.Pawge.applyEffects(target, reaction.effects, { element: skill.element, color: style.color, shape: style.shape, fromPt });
           appendLog('Scene', t('studio.skills.hit'), studioSkillText(skill, 'name'));
           pet.setExpression('happy');
         },

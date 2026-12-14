@@ -96,7 +96,7 @@ Authors orchestrate, the engine owns physics: a skill decides what is cast, the 
   "castPose": { "variant": "spin", "amplitude": 1, "wind": 1.2 },
   "description": { "en": "Spins in place, ribbon swirling.", "zh-CN": "原地旋身、丝带盘旋。" },
   "line": { "en": "Up they go.", "zh-CN": "起风啦。" },
-  "particle": { "color": "#E3D5BE", "shape": "petal", "count": 9 },
+  "particle": { "color": "#D9C6A5", "shape": "paper-scrap", "count": 9 },
   "targetPreference": { "materials": ["paper", "cloth"], "platformKinds": ["heading", "quote"] }
 }
 ```
@@ -104,7 +104,8 @@ Authors orchestrate, the engine owns physics: a skill decides what is cast, the 
 - `element`: one of 10 — `fire`, `water`, `electric`, `ice`, `wind`, `shadow`, `light`, `gravity`, `sound`, `data`.
 - `effects`: 1–3 of the 13 primitives — body layer `shake`, `grow`, `attract`, `glow`, `freeze`, `pixelate`; overlay layer `burst`, `ripple`, `bloom`, `burn`, `shock`, `shadow-stretch`, `sparkle`. Played on arrival as the skill's own flourish; strength = `power` × per-effect `power`.
 - `pose` must be declared in `supportedPoses` (usually `cast`; missing at runtime falls back to `stand`). `name`/`line` are bilingual; `weight` biases autonomous choice; `targetPreference` biases target picking.
-- `castPose` (optional) picks the cast body language layered over the `cast_enter`/`cast`/`cast_exit` timing: `variant` is one of `spin` (body spin + ribbon swirl), `reach` (tiptoe reach-up + clip glow), `sweep` (horizontal ribbon sweep), `fling` (lean-back windup, forward fling), `magnet` (pulled forward + clip tremble), `hop` (small hop + page-flip sway), `tap`, `orbit`, `breeze` (the generic-pool three). `amplitude` (0–1.5) scales the pose, `wind` (-2–2) scales ribbon wind. `description` (optional, bilingual) is shown in Studio's Skills tab.
+- `castPose` (optional) picks the cast body language layered over the `cast_enter`/`cast`/`cast_exit` timing: `variant` is one of `spin` (body spin + ribbon swirl), `reach` (tiptoe reach-up), `sweep` (horizontal ribbon sweep), `fling` (lean-back windup, forward fling), `magnet` (pulled forward + clip tremble), `hop` (small hop + page-flip sway), `tap`, `orbit`, `breeze` (the generic-pool three). `amplitude` (0–1.5) scales the pose, `wind` (-2–2) scales ribbon wind. `description` (optional, bilingual) is shown in Studio's Skills tab.
+- `particle.shape` names the material object that flies and bursts: `paper-scrap`, `ribbon`, `dart`, `clip`, `glyph`, `ink-drop`, `ink-bloom`, `ember-scrap`, `frost`, `static-scrap`, `paper-ring`, `ash-scrap`, `paper-petal`. Omit or use a legacy name and the element's own material is used (wind = paper scraps, light = ink blooming, shadow = paper dart, gravity = paperclip, data = glyph fragments, fire = ember-curled paper edge, water = ink wash, electric = paper static, ice = frost crystals, sound = concentric paper rings).
 - Hit reactions come from the engine table (strength × material confidence, chain ×0.7 per hop) and are identical for every pet.
 
 

@@ -13,7 +13,8 @@ export default defineProject({
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright(),
+      // 无 GPU 的 CI 上 Firefox 无头模式默认禁用 WebGL：强制开启软件渲染（其余引擎忽略该选项）
+      provider: playwright({ launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disabled': false } } }),
       instances: browsers.map((browser) => ({ browser })),
       screenshotFailures: false,
     },

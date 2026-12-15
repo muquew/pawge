@@ -20,6 +20,9 @@
       "path": "./packages/dom-sandbox"
     },
     {
+      "path": "./packages/audio"
+    },
+    {
       "path": "./packages/kit-skills"
     },
     {

@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "emitDeclarationOnly": true,
+    "outDir": "node_modules/.cache/tsc",
+    "rootDir": "."
+  },
+  "include": ["src", "test"],
+  "references": [{ "path": "../contracts" }, { "path": "../testkit" }]
+}

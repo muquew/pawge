@@ -156,6 +156,7 @@ export class PagePerception {
     this.minHeadroomY = options.minHeadroomY ?? 36;
     this.maxPlatforms = options.maxPlatforms ?? 24;
     this.materialBias = options.materialBias || null;
+    this.platformSelector = options.platformSelector || null;
     this._guessCache = new WeakMap();
 
     this.platforms = [];
@@ -592,6 +593,23 @@ export class PagePerception {
       pushCandidate(el, 'card', rect, 56, 30);
     });
 
+    if (this.platformSelector) {
+      try {
+        this.root.querySelectorAll(this.platformSelector).forEach((el) => {
+          const tag = el.tagName;
+          const kind = /^H[1-4]$/.test(tag) ? 'heading'
+            : tag === 'PRE' ? 'code'
+              : tag === 'BLOCKQUOTE' ? 'quote'
+                : (tag === 'IMG' || tag === 'FIGURE') ? 'image'
+                  : (tag === 'BUTTON' || el.getAttribute('role') === 'button') ? 'button'
+                    : (tag === 'LI') ? 'list'
+                      : (tag === 'A' || el.getAttribute('role') === 'tab') ? 'nav'
+                        : 'card';
+          pushCandidate(el, kind, null, 52, 18);
+        });
+      } catch (_) {}
+    }
+
     // 3. 去重几乎重合的顶部台沿（保留更精准的媒体/代码块/表头/按钮）
     const priority = { code: 7, table: 6, image: 5, button: 4, quote: 3, heading: 3, nav: 2, list: 2, card: 1 };
     candidates.sort((a, b) => (priority[b.kind] || 0) - (priority[a.kind] || 0));
@@ -980,6 +998,15 @@ export class PagePerception {
       if (allPay) return { kind: 'payment', sensitive: true, zone: null };
     }
     return { kind: kind || 'input', sensitive: false, zone: null };
+  }
+
+  /**
+   * 当前焦点的输入控件是否属于敏感隐私区域
+   */
+  isSensitiveFocused() {
+    const ae = typeof document !== 'undefined' ? document.activeElement : null;
+    if (!ae || ae === document.body) return false;
+    return Boolean(this.classifyElement(ae).sensitive);
   }
 
   scheduleScan() {

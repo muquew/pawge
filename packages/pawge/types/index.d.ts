@@ -551,13 +551,39 @@ export declare class PerceptionOverlay {
   destroy(): void;
 }
 
-export interface PageWorld {
+export type RendererMode = 'svg' | 'pixel';
+export type BehaviorStrategyName = 'page-world' | 'pixel-native';
+
+export interface WorldBase {
+  kind: 'page-world' | 'pixel-world';
+  rendererMode: RendererMode;
+  behaviorStrategy: BehaviorStrategyName;
   perception: PagePerception;
+  walker: PageWalker | null;
+  brain: BehaviourBrain | null;
+  overlay: PerceptionOverlay;
+  getState(): PawgeStateSnapshot | ReturnType<PixelPetHandle['getState']> | null;
+  castSkill(id?: string | null, target?: DetectedPlatform | Element | null): boolean;
+  goToElement(target: PlatformKind | DetectedPlatform | Element | string, opts?: Record<string, any>): boolean;
+  setDayNight(mode: 'day' | 'night' | null): void;
+  destroy(): void;
+}
+
+export interface PageWorld extends WorldBase {
+  kind: 'page-world';
+  rendererMode: 'svg';
+  behaviorStrategy: 'page-world';
   walker: PageWalker;
   brain: BehaviourBrain;
-  overlay: PerceptionOverlay;
-  castSkill(id?: string | null, target?: DetectedPlatform | Element | null): boolean;
-  destroy(): void;
+}
+
+export interface PixelWorld extends WorldBase {
+  kind: 'pixel-world';
+  rendererMode: 'pixel';
+  behaviorStrategy: 'pixel-native';
+  walker: null;
+  brain: null;
+  pet: PixelPetHandle;
 }
 
 export interface CreatePageWorldOptions {
@@ -596,9 +622,33 @@ export interface PixelPetHandle {
   destroy(): void;
 }
 
+export interface CreatePixelWorldOptions {
+  pet?: PixelPetHandle | null;
+  createPixelPet?: ((petPack: PetPack, options?: Record<string, any>) => PixelPetHandle) | null;
+  petPack: PetPack;
+  root?: HTMLElement;
+  overlayHost?: HTMLElement;
+  autonomous?: boolean;
+  spawnSelector?: string | null;
+  platformSelector?: string | null;
+  locale?: string | null;
+  skills?: boolean;
+  speech?: boolean;
+  skillFrequency?: SkillFrequency;
+  skillEffects?: SkillEffectsMode;
+  onSkill?: ((event: SkillCastEvent) => void) | null;
+  onStateChange?: ((snapshot: PawgeStateSnapshot) => void) | null;
+  onCastChange?: ((skillVerb: string | null) => void) | null;
+  reducedMotion?: boolean | null;
+}
+
 export interface PawgeMountOptions {
   /** 宠物包对象、裸包 id（如 'bookmark' / 'chameleon'）或 `.petpack.json` URL；省略默认 'bookmark' */
   pet?: PetPack | string;
+  /** Render mode override: 'svg' | 'pixel' */
+  rendererMode?: RendererMode;
+  /** Behavior strategy override: 'page-world' | 'pixel-native' */
+  behaviorStrategy?: BehaviorStrategyName;
   /** Pixel pets: spawn platform selector / platform selector / locale */
   spawnSelector?: string;
   platformSelector?: string;
@@ -628,8 +678,8 @@ export interface PawgeMountOptions {
 
 export interface PawgeHandle {
   readonly pet: PetPuppetEngine | PixelPetHandle | null;
-  /** Page world for SVG pets; null for pixel pets (own perception/brain) */
-  readonly world: PageWorld | null;
+  /** Unified World instance for both SVG and Pixel pets */
+  readonly world: WorldBase | null;
   readonly slotEl: HTMLElement | null;
   readonly ready: Promise<PawgeHandle>;
   readonly destroyed: boolean;
@@ -645,6 +695,10 @@ export interface PawgeRuntime {
   createPetPuppet(container: HTMLElement | null, petPack: PetPack, options?: Record<string, any>): PetPuppetEngine | PixelPetHandle;
   createPixelPet(petPack: PetPack, options?: Record<string, any>): PixelPetHandle;
   createPageWorld(options: CreatePageWorldOptions): PageWorld;
+  createPixelWorld(options: CreatePixelWorldOptions): PixelWorld;
+  createWorld(options: (CreatePageWorldOptions | CreatePixelWorldOptions) & { rendererMode?: RendererMode; behaviorStrategy?: BehaviorStrategyName }): WorldBase;
+  resolveWorldStrategy(petPack: PetPack | null | undefined, options?: { rendererMode?: RendererMode; behaviorStrategy?: BehaviorStrategyName }): { rendererMode: RendererMode; behaviorStrategy: BehaviorStrategyName };
+  WORLD_STRATEGIES: Record<BehaviorStrategyName, { strategy: BehaviorStrategyName; renderer: RendererMode }>;
   PetPuppetEngine: typeof PetPuppetEngine;
   SvgPuppetRenderer: typeof SvgPuppetRenderer;
   SpringValue: typeof SpringValue;
@@ -692,6 +746,10 @@ export declare function destroyAll(): void;
 export declare function createPetPuppet(container: HTMLElement | null, petPack: PetPack, options?: Record<string, any>): PetPuppetEngine | PixelPetHandle;
 export declare function createPixelPet(petPack: PetPack, options?: Record<string, any>): PixelPetHandle;
 export declare function createPageWorld(options: CreatePageWorldOptions): PageWorld;
+export declare function createPixelWorld(options: CreatePixelWorldOptions): PixelWorld;
+export declare function createWorld(options: (CreatePageWorldOptions | CreatePixelWorldOptions) & { rendererMode?: RendererMode; behaviorStrategy?: BehaviorStrategyName }): WorldBase;
+export declare function resolveWorldStrategy(petPack: PetPack | null | undefined, options?: { rendererMode?: RendererMode; behaviorStrategy?: BehaviorStrategyName }): { rendererMode: RendererMode; behaviorStrategy: BehaviorStrategyName };
+export declare const WORLD_STRATEGIES: Record<BehaviorStrategyName, { strategy: BehaviorStrategyName; renderer: RendererMode }>;
 export declare function scanPage(options?: PagePerceptionOptions): PagePerception;
 export declare function inferMaterial(el: Element, opts?: { bias?: Partial<Record<MaterialName, number>>; kind?: string }): MaterialGuess;
 export declare function resolveReaction(

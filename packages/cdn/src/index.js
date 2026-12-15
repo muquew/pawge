@@ -4,8 +4,8 @@
  * - 依赖注入驱动 @pawge/puppet 与 @pawge/core，零外链依赖
  * - 纪律项（敏感禁区避让、表单打字让位、拖拽让位）永久生效，不暴露关闭开关
  */
-import { createPetPuppet } from '../../puppet/src/index.js';
-import { createPageWorld } from '../../core/src/index.js';
+import { createPetPuppet, createPixelPet } from '../../puppet/src/index.js';
+import { createWorld, resolveWorldStrategy } from '../../core/src/index.js';
 import { pawgeI18n } from '../../i18n/src/index.js';
 
 const CDN_STYLE_ID = 'pawge-cdn-styles';
@@ -283,31 +283,63 @@ export function mount(options = {}) {
   let currentWorld = null;
   let stageNodes = null;
 
+  const MOUNT_STRATEGIES = {
+    svg: (pack, opts) => {
+      const hostEl = opts.customContainer || document.body || document.documentElement;
+      ensureCdnStyles();
+      const nodes = createStageNodes(hostEl, opts.size);
+      const pet = createPetPuppet(nodes.actorEl, pack);
+      const world = createWorld({
+        behaviorStrategy: opts.behaviorStrategy,
+        slotEl: nodes.slotEl,
+        pet,
+        petPack: pack,
+        root: document.body || hostEl,
+        overlayHost: document.body || hostEl,
+        autonomous: opts.autonomy,
+        spawn: opts.spawn,
+        onStateChange: opts.onStateChange,
+        skills: opts.skills,
+        speech: opts.speech,
+        skillFrequency: opts.skillFrequency,
+        skillEffects: opts.skillEffects,
+        onSkill: opts.onSkill,
+      });
+      return { pet, world, stageNodes: nodes };
+    },
+    pixel: (pack, opts) => {
+      const hostEl = opts.customContainer || document.body || document.documentElement;
+      const world = createWorld({
+        behaviorStrategy: opts.behaviorStrategy,
+        createPixelPet,
+        petPack: pack,
+        root: document.body || hostEl,
+        overlayHost: document.body || hostEl,
+        autonomous: opts.autonomy,
+        skills: opts.skills,
+        speech: opts.speech,
+        skillFrequency: opts.skillFrequency,
+        skillEffects: opts.skillEffects,
+        onSkill: opts.onSkill,
+        onStateChange: opts.onStateChange,
+        onCastChange: opts.onCastChange,
+        locale: opts.locale,
+        spawnSelector: opts.spawnSelector,
+        platformSelector: opts.platformSelector,
+      });
+      return { pet: world.pet, world, stageNodes: null };
+    },
+  };
+
   const activate = (pack) => {
     if (isDestroyed) return handle;
-    if (pack.renderer === 'pixel') {
-      // Pixel pets draw themselves on a fixed canvas and run their own
-      // perception/brain; no SVG stage, slot, or page world.
-      currentPet = createPetPuppet(null, pack, {
-        autonomy, skills, speech,
-        locale: options.locale,
-        spawnSelector: options.spawnSelector,
-        platformSelector: options.platformSelector,
-        onCastChange: options.onCastChange,
-      });
-      return handle;
-    }
-    const hostEl = customContainer || document.body || document.documentElement;
-    ensureCdnStyles();
-    stageNodes = createStageNodes(hostEl, size);
-    currentPet = createPetPuppet(stageNodes.actorEl, pack);
-    currentWorld = createPageWorld({
-      slotEl: stageNodes.slotEl,
-      pet: currentPet,
-      petPack: pack,
-      root: document.body || hostEl,
-      overlayHost: document.body || hostEl,
-      autonomous: autonomy,
+    const { rendererMode, behaviorStrategy } = resolveWorldStrategy(pack, options);
+    const strategy = MOUNT_STRATEGIES[rendererMode] || MOUNT_STRATEGIES.svg;
+    const mounted = strategy(pack, {
+      behaviorStrategy,
+      customContainer,
+      size,
+      autonomy,
       spawn,
       onStateChange,
       skills,
@@ -315,7 +347,14 @@ export function mount(options = {}) {
       skillFrequency,
       skillEffects,
       onSkill,
+      onCastChange: options.onCastChange,
+      locale: options.locale,
+      spawnSelector: options.spawnSelector,
+      platformSelector: options.platformSelector,
     });
+    currentPet = mounted.pet;
+    currentWorld = mounted.world;
+    stageNodes = mounted.stageNodes;
     return handle;
   };
 
@@ -337,7 +376,7 @@ export function mount(options = {}) {
       return isDestroyed;
     },
     getState() {
-      if (currentWorld) return currentWorld.walker.getSnapshot();
+      if (currentWorld) return currentWorld.getState();
       return currentPet && typeof currentPet.getState === 'function' ? currentPet.getState() : null;
     },
     castSkill(id = null, target = null) {

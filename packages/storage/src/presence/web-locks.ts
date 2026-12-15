@@ -17,7 +17,10 @@ export const PRESENCE_CHANNEL = 'pawge_presence';
 export const HIDE_RELEASE_MS = 1000;
 /** 两次移交请求的最小间隔 */
 export const REQUEST_INTERVAL_MS = 3000;
-/** 拿到锁后等待交接消息的时间：用来发现“交接包是给别人的”而让出 */
+/**
+ * 拿到锁后等待交接消息的时间：用来发现“交接包是给别人的”而让出。
+ * 只在近期有人发过移交请求时才等；关闭或崩溃接管时没有在途的移交，拿到锁即接管。
+ */
 export const ACQUIRE_SETTLE_MS = 16;
 /** 定向交接包的有效期 */
 const HANDOFF_TTL_MS = 1500;
@@ -72,6 +75,8 @@ export class WebLocksPresenceAdapter implements PresenceAdapter {
   #release: (() => void) | null = null;
   #hideTimer: ReturnType<typeof setTimeout> | null = null;
   #lastRequestAt = -Infinity;
+  /** 最近一次看到（任何标签页发出的）移交请求的时刻 */
+  #lastRequestSeenAt = -Infinity;
   #handingOff = false;
   /** 最近收到的定向交接包 */
   #handoff: { readonly to: string; readonly at: number; readonly bundle: RoamingHandoffBundle | null } | null = null;
@@ -145,6 +150,7 @@ export class WebLocksPresenceAdapter implements PresenceAdapter {
     const now = this.#now();
     if (now - this.#lastRequestAt < REQUEST_INTERVAL_MS) return false;
     this.#lastRequestAt = now;
+    this.#lastRequestSeenAt = now;
     this.#post({ type: 'request', from: this.id, centerX: this.#centerX() });
     this.#enqueue();
     return true;
@@ -235,8 +241,11 @@ export class WebLocksPresenceAdapter implements PresenceAdapter {
       .request(this.#lockName, { signal: ac.signal }, async () => {
         if (this.#waiting === ac) this.#waiting = null;
         if (this.#suspended || this.#disposed || ac.signal.aborted) return;
-        // 稍等一拍：看看是否有定向给别人的交接包
-        await new Promise((res) => setTimeout(res, ACQUIRE_SETTLE_MS));
+        // 有在途移交时稍等一拍：看看交接包是不是给别人的
+        if (this.#now() - this.#lastRequestSeenAt < TRANSFER_OUT_TIMEOUT_MS + HANDOFF_TTL_MS) {
+          await new Promise((res) => setTimeout(res, ACQUIRE_SETTLE_MS));
+          if (this.#halted()) return;
+        }
         const h = this.#handoff;
         if (h && h.to !== this.id && this.#now() - h.at < HANDOFF_TTL_MS) {
           // 交接包不是给我的：让出锁，排回队尾
@@ -305,6 +314,7 @@ export class WebLocksPresenceAdapter implements PresenceAdapter {
       if (data.to === this.id && this.#primary) this.#deliver(data.bundle);
       return;
     }
+    this.#lastRequestSeenAt = this.#now();
     if (this.#primary && !this.#handingOff) void this.#handOff(data.from, data.centerX);
   }
 

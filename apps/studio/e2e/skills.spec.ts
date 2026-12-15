@@ -115,7 +115,7 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
     const before = await page.evaluate(() => {
       const s = window.__pawgeStudio;
       if (!s) throw new Error('studio missing');
-      return JSON.stringify(s.domSnapshot());
+      return s.domSnapshot();
     });
     const stats = await page.evaluate(async () => {
       const s = window.__pawgeStudio;
@@ -129,12 +129,12 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
     expect(stats.timeouts).toBe(0);
     expect(stats.started).toBeGreaterThanOrEqual(95);
     expect(pageErrors).toEqual([]);
-    const after = await page.evaluate(async () => {
+    const diff = await page.evaluate(async (snap) => {
       const s = window.__pawgeStudio;
       if (!s) throw new Error('studio missing');
       await s.pawge.unmount();
-      return JSON.stringify(s.domSnapshot());
-    });
-    expect(after).toBe(before);
+      return s.domDiff(snap);
+    }, before);
+    expect(diff).toEqual([]);
   });
 });

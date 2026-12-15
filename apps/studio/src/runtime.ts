@@ -19,7 +19,7 @@ import { createDomSandbox } from '@pawge/dom-sandbox';
 import { createPerception } from '@pawge/perception';
 import { createPawgeWith, type PawgeSdkInstance } from '@pawge/sdk';
 import { createStage } from '@pawge/stage';
-import { createFakeRuntime, takeDomSnapshot, type DomSnapshot } from '@pawge/testkit';
+import { createFakeRuntime, diffDomSnapshots, takeDomSnapshot, type DomSnapshot } from '@pawge/testkit';
 import { runChaos, type ChaosOptions, type ChaosStats } from './chaos.js';
 import { createStudioPet } from './studio-pet.js';
 
@@ -192,8 +192,15 @@ export interface StudioRuntime {
   nextSkillEnd(slotId: string, timeoutMs: number): Promise<SkillLogEntry | null>;
   grabInterrupt(slotId?: string): void;
   domSnapshot(): DomSnapshot;
+  /** 与给定快照逐项比较，返回人能读懂的差异（空数组表示恒等） */
+  domDiff(before: DomSnapshot): string[];
   /** 混沌注入器（蓝图 9.2 第 5 条） */
   chaos(opts: ChaosOptions): Promise<ChaosStats>;
+}
+
+/** 舞台宿主与 Studio 自身的高频区域不属于“宿主页面”，零残留比较时跳过 */
+function skipVolatile(el: Element): boolean {
+  return el.tagName.toLowerCase() === 'pawge-stage-host' || el.hasAttribute('data-studio-volatile');
 }
 
 export function createStudioRuntime(): StudioRuntime {
@@ -351,6 +358,7 @@ export function createStudioRuntime(): StudioRuntime {
     chaos(opts) {
       return runChaos(this, opts);
     },
-    domSnapshot: () => takeDomSnapshot(document, (el) => el.tagName.toLowerCase() === 'pawge-stage-host' || el.hasAttribute('data-studio-volatile')),
+    domSnapshot: () => takeDomSnapshot(document, skipVolatile),
+    domDiff: (before) => diffDomSnapshots(before, takeDomSnapshot(document, skipVolatile)),
   };
 }

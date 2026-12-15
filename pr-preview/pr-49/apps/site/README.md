@@ -5,9 +5,10 @@ Pawge 的产品展示站与真实现场验证页，遵循 [Brand Identity](../..
 ## 页面构成
 
 - **[`index.html`](./index.html) · [`site.css`](./site.css) · [`site.js`](./site.js)**：
-  - **首屏双宠栖息台与交互控制坞**：非对称首屏直接呈现书签纸灵（SVG 木偶）与像素变色龙（Code Pixel），内含常驻宠物控制台（技能 / 动作 / 表情 / 招回舞台）、实时感知读数、可逆技能体验卡（`#skillStage`）与变色栖木色块；同时点击页面中任意宠物仍可弹出快捷浮盘。
-  - **隐私退让演示区**（`#manners`）：对比普通输入框、密码框与支付安全区（`data-pawge-zone="payment"`），演示两只宠物的不可关闭隐私捂眼与动作中止护栏。
-  - **一行接入代码卡**（`#install`）：支持 Script / npm / React / Vue / Svelte / Angular / WordPress 一站切换，包名随所选宠物实时同步。
+  - **宣传首屏与双宠互动控制台**：暖纸网格与粗墨像素描边风格，左侧核心主张与实时感知状态条，右侧集成宠物切换、技能/动作/表情面板与直接点击宠物呼出的快捷浮盘。
+  - **真实现场舞台与拟态栖木**（`#playground`）：提供可逆 DOM 技能落脚卡片 `#skillStage`、像素风景插画、4 块拟态变色栖木与三项核心特性卡，并接入统一 `World` (`PerceptionOverlay`) 感知透视。
+  - **隐私退让演示区**（`#manners`）：对比普通输入框、密码框与支付/验证码保护区，演示双宠不可关闭的隐私捂眼与模态让位护栏。
+  - **一行接入代码卡**（`#install`）：支持 Script / npm / React / Vue / Svelte / Angular / WordPress 一站切换，包名随所选宠物同步更新。
 - **共享多语言与样式**：词源 [`../../locales/`](../../locales/manifest.json)、构建产物 `dist/i18n/site.js`、公共样式 [`common.css`](./common.css)。
 
 ## 运行方式

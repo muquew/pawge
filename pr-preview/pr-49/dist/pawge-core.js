@@ -997,6 +997,7 @@ class PagePerception {
     this.minHeadroomY = options.minHeadroomY ?? 36;
     this.maxPlatforms = options.maxPlatforms ?? 24;
     this.materialBias = options.materialBias || null;
+    this.platformSelector = options.platformSelector || null;
     this._guessCache = new WeakMap();
 
     this.platforms = [];
@@ -1433,6 +1434,23 @@ class PagePerception {
       pushCandidate(el, 'card', rect, 56, 30);
     });
 
+    if (this.platformSelector) {
+      try {
+        this.root.querySelectorAll(this.platformSelector).forEach((el) => {
+          const tag = el.tagName;
+          const kind = /^H[1-4]$/.test(tag) ? 'heading'
+            : tag === 'PRE' ? 'code'
+              : tag === 'BLOCKQUOTE' ? 'quote'
+                : (tag === 'IMG' || tag === 'FIGURE') ? 'image'
+                  : (tag === 'BUTTON' || el.getAttribute('role') === 'button') ? 'button'
+                    : (tag === 'LI') ? 'list'
+                      : (tag === 'A' || el.getAttribute('role') === 'tab') ? 'nav'
+                        : 'card';
+          pushCandidate(el, kind, null, 52, 18);
+        });
+      } catch (_) {}
+    }
+
     // 3. 去重几乎重合的顶部台沿（保留更精准的媒体/代码块/表头/按钮）
     const priority = { code: 7, table: 6, image: 5, button: 4, quote: 3, heading: 3, nav: 2, list: 2, card: 1 };
     candidates.sort((a, b) => (priority[b.kind] || 0) - (priority[a.kind] || 0));
@@ -1821,6 +1839,15 @@ class PagePerception {
       if (allPay) return { kind: 'payment', sensitive: true, zone: null };
     }
     return { kind: kind || 'input', sensitive: false, zone: null };
+  }
+
+  /**
+   * 当前焦点的输入控件是否属于敏感隐私区域
+   */
+  isSensitiveFocused() {
+    const ae = typeof document !== 'undefined' ? document.activeElement : null;
+    if (!ae || ae === document.body) return false;
+    return Boolean(this.classifyElement(ae).sensitive);
   }
 
   scheduleScan() {
@@ -10100,6 +10127,20 @@ class PerceptionOverlay {
 
 
 
+const WORLD_STRATEGIES = Object.freeze({
+  'page-world': Object.freeze({ strategy: 'page-world', renderer: 'svg' }),
+  'pixel-native': Object.freeze({ strategy: 'pixel-native', renderer: 'pixel' }),
+});
+
+function resolveWorldStrategy(petPack, options = {}) {
+  const rendererMode = (options.rendererMode || (petPack && petPack.renderer) || 'svg') === 'pixel'
+    ? 'pixel'
+    : 'svg';
+  const behaviorStrategy = options.behaviorStrategy
+    || (rendererMode === 'pixel' ? 'pixel-native' : 'page-world');
+  return { rendererMode, behaviorStrategy };
+}
+
 /**
  * 一站式在宿主页面挂载「页面感知 + 平台行走 + 自主行为大脑 + 感知可视化」完整运行时
  */
@@ -10180,12 +10221,30 @@ function createPageWorld({
   brain.start();
 
   return {
+    kind: 'page-world',
+    rendererMode: 'svg',
+    behaviorStrategy: 'page-world',
     perception,
     walker,
     brain,
     overlay,
+    getState() {
+      const snap = walker ? walker.getSnapshot() : {};
+      return {
+        ...snap,
+        brainState: brain ? brain.state : null,
+        brainDetail: brain ? brain.stateDetail : null,
+      };
+    },
     castSkill(id = null, target = null) {
       return brain ? brain.castSkill(id, target) : false;
+    },
+    goToElement(target, opts = {}) {
+      return walker ? walker.goToPlatform(target, opts) : false;
+    },
+    setDayNight(mode) {
+      if (!brain) return;
+      brain.setLocalHourOverride(mode === 'night' ? 23 : mode === 'day' ? 12 : null);
     },
     destroy() {
       if (brain) brain.destroy();
@@ -10196,6 +10255,154 @@ function createPageWorld({
   };
 }
 
+/**
+ * Pixel 渲染宠物与共享 PagePerception + PerceptionOverlay 的统一 World 底座封装
+ */
+function createPixelWorld({
+  pet = null,
+  createPixelPet = null,
+  petPack,
+  root = document.body,
+  overlayHost = document.body,
+  autonomous = true,
+  spawnSelector = null,
+  platformSelector = null,
+  locale = null,
+  skills = true,
+  speech = true,
+  skillFrequency = 'normal',
+  skillEffects = 'real',
+  onSkill = null,
+  onStateChange = null,
+  onCastChange = null,
+  reducedMotion = null,
+}) {
+  const perception = new PagePerception({
+    root,
+    minPlatformWidth: 52,
+    materialBias: petPack ? petPack.materialBias : null,
+    platformSelector: platformSelector || (petPack && petPack.platformSelector) || null,
+  });
+  let pixelPet = pet || null;
+
+  const overlay = new PerceptionOverlay({
+    perception,
+    hostEl: overlayHost,
+    onPlatformClick(plat) {
+      if (pixelPet && typeof pixelPet.goToElement === 'function') {
+        pixelPet.goToElement(plat.el);
+      }
+    },
+  });
+
+  perception.observe();
+
+  const worldAdapter = {
+    getPlatforms() {
+      const sx = typeof window !== 'undefined' ? (window.scrollX || 0) : 0;
+      const sy = typeof window !== 'undefined' ? (window.scrollY || 0) : 0;
+      const out = [];
+      for (const p of perception.platforms) {
+        if (!p || !p.el || !p.el.isConnected || p.width < 52 || p.height < 16) continue;
+        const r = p.isFixed ? perception.getViewportRect(p, true) : null;
+        out.push({
+          id: p.id,
+          el: p.el,
+          x: r ? r.left + sx : p.docLeft,
+          y: r ? r.top + sy : p.docTop,
+          w: r ? r.width : p.width,
+          h: r ? r.height : p.height,
+          climbLeft: p.climbLeft,
+          climbRight: p.climbRight,
+          surface: p.surface,
+          materialGuess: p.materialGuess,
+        });
+      }
+      return out;
+    },
+    isSensitiveFocused() {
+      return perception.isSensitiveFocused();
+    },
+    detectModalOverlay() {
+      const ms = perception.detectModalOverlay();
+      return {
+        active: Boolean(ms.active),
+        minZ: ms.minZIndex != null ? ms.minZIndex : (ms.active ? 1000 : null),
+      };
+    },
+    getMaterial(el) {
+      const p = perception.getPlatformByEl(el);
+      return p && p.materialGuess ? p.materialGuess.material : null;
+    },
+    onActivePlatformChange(platId) {
+      overlay.setActivePlatformId(platId || null);
+    },
+  };
+
+  if (!pixelPet && typeof createPixelPet === 'function') {
+    pixelPet = createPixelPet(petPack, {
+      autonomy: Boolean(autonomous),
+      skills,
+      speech,
+      skillFrequency,
+      skillEffects,
+      onSkill,
+      onStateChange,
+      onCastChange,
+      locale,
+      spawnSelector,
+      platformSelector,
+      reducedMotion,
+      world: worldAdapter,
+    });
+  }
+
+  return {
+    kind: 'pixel-world',
+    rendererMode: 'pixel',
+    behaviorStrategy: 'pixel-native',
+    perception,
+    walker: null,
+    brain: null,
+    overlay,
+    pet: pixelPet,
+    getState() {
+      return pixelPet && typeof pixelPet.getState === 'function' ? pixelPet.getState() : null;
+    },
+    castSkill(id = null) {
+      return pixelPet && typeof pixelPet.castSkill === 'function'
+        ? Boolean(pixelPet.castSkill(id))
+        : false;
+    },
+    goToElement(target) {
+      return pixelPet && typeof pixelPet.goToElement === 'function'
+        ? Boolean(pixelPet.goToElement(target))
+        : false;
+    },
+    setDayNight(mode) {
+      if (pixelPet && typeof pixelPet.setDayNight === 'function') {
+        pixelPet.setDayNight(mode);
+      }
+    },
+    destroy() {
+      if (pixelPet && typeof pixelPet.destroy === 'function') pixelPet.destroy();
+      overlay.destroy();
+      perception.destroy();
+    },
+  };
+}
+
+const WORLD_FACTORIES = {
+  'page-world': createPageWorld,
+  'pixel-native': createPixelWorld,
+};
+
+function createWorld(options = {}) {
+  const { behaviorStrategy } = resolveWorldStrategy(options.petPack, options);
+  const factory = WORLD_FACTORIES[behaviorStrategy] || createPageWorld;
+  return factory(options);
+}
+
 
   const api = {
     PagePerception,
@@ -10204,6 +10411,10 @@ function createPageWorld({
     BehaviourBrain,
     PerceptionOverlay,
     createPageWorld,
+    createPixelWorld,
+    createWorld,
+    resolveWorldStrategy,
+    WORLD_STRATEGIES,
     inferMaterial,
     resolveReaction,
     applyEffects,

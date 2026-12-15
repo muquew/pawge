@@ -1,6 +1,6 @@
 /**
- * Pawge site controller — manages the docked pet showcase, direct pet-click
- * quick wheel, camouflage perches, privacy feedback, and live snippets.
+ * Pawge showcase controller — unified World overlay, synchronized pet deck & wheel,
+ * camouflage color perches, privacy feedback, and framework snippets.
  */
 (function () {
   'use strict';
@@ -39,6 +39,7 @@
   let currentStack = STACKS[0];
   const codeTabs = document.getElementById('codeTabs');
   const adaptersCode = document.getElementById('adaptersCode');
+  const worldCodePet = document.getElementById('worldCodePet');
   function renderStack() {
     if (codeTabs) {
       codeTabs.textContent = '';
@@ -54,6 +55,7 @@
       }
     }
     if (adaptersCode) adaptersCode.textContent = snippetFor(currentStack, selectedPet);
+    if (worldCodePet) worldCodePet.textContent = selectedPet;
   }
   renderStack();
 
@@ -72,11 +74,13 @@
     });
   }
 
-  /* ================= privacy focus demo feedback ================= */
+  /* ================= privacy focus & sample form feedback ================= */
   const demoForm = document.getElementById('demoSensitiveForm');
   const privacyStatus = document.getElementById('privacyStatus');
+  const formStatus = document.getElementById('formStatus');
   let privacyStateKey = 'safety.statusIdle';
   let privacyBadgeState = 'idle';
+  let formStatusKey = '';
   function updatePrivacyStatus(el) {
     if (!privacyStatus) return;
     if (!el || !demoForm || !demoForm.contains(el)) {
@@ -95,6 +99,17 @@
   if (demoForm) {
     demoForm.addEventListener('focusin', (e) => updatePrivacyStatus(e.target));
     demoForm.addEventListener('focusout', () => setTimeout(() => updatePrivacyStatus(document.activeElement), 0));
+    demoForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = (document.getElementById('captchaInput')?.value || '').trim().toUpperCase();
+      formStatusKey = val === 'P4W6' ? 'safety.statusOk' : 'safety.statusBadCaptcha';
+      if (formStatus) formStatus.textContent = t(formStatusKey);
+    });
+    demoForm.addEventListener('reset', () => {
+      formStatusKey = 'safety.statusCleared';
+      if (formStatus) formStatus.textContent = t(formStatusKey);
+      updatePrivacyStatus(null);
+    });
   }
 
   /* ================= theme ================= */
@@ -119,7 +134,7 @@
     return;
   }
 
-  /* ================= mount both pets ================= */
+  /* ================= mount both pets on unified World ================= */
   const statsEl = document.getElementById('perceptionStats');
   const xrayBtn = document.getElementById('xrayBtn');
   const skillStage = document.getElementById('skillStage');
@@ -154,6 +169,14 @@
     if (xrayBtn) xrayBtn.setAttribute('aria-pressed', String(overlayOpen));
   }
 
+  function syncOverlayVisibility() {
+    for (const { id } of PETS) {
+      const w = handles[id] && handles[id].world;
+      if (w && w.overlay) w.overlay.setVisible(overlayOpen && id === selectedPet);
+    }
+    if (xrayBtn) xrayBtn.setAttribute('aria-pressed', String(overlayOpen));
+  }
+
   const handles = {};
   handles.bookmark = window.Pawge.mount({
     pet: PETS[0].packUrl,
@@ -175,6 +198,7 @@
     pet: PETS[1].packUrl,
     autonomy: true,
     spawnSelector: '.swatch--sage',
+    platformSelector: '.stage-card, .camo-card, .swatch, .code-perch, .pillar-card, .hero-copy h1, .code-card, button, figure',
     onCastChange(verb) {
       activeCastVerb = verb || null;
       syncCastingHighlight();
@@ -184,10 +208,7 @@
   handles.bookmark.ready.then(() => {
     const world = handles.bookmark.world;
     if (!world || handles.bookmark.destroyed) return;
-    world.perception.onUpdate(() => {
-      refreshBar(world);
-      if (overlayOpen) renderChamDebug();
-    });
+    world.perception.onUpdate(() => refreshBar(world));
     refreshBar(world);
     window.__PAWGE_SITE_WORLD__ = world;
     window.__PAWGE_SITE_HANDLE__ = handles.bookmark;
@@ -199,58 +220,38 @@
 
   handles.chameleon.ready.then(() => {
     window.__PAWGE_CHAMELEON_HANDLE__ = handles.chameleon;
+    syncOverlayVisibility();
   }).catch((err) => console.error('[Pawge chameleon mount error]', err));
 
-  /* ================= X-ray perception overlay ================= */
-  let chamDebugEl = null;
-  function renderChamDebug() {
-    if (chamDebugEl) { chamDebugEl.remove(); chamDebugEl = null; }
-    if (!overlayOpen || !handles.chameleon.pet) return;
-    chamDebugEl = document.createElement('div');
-    chamDebugEl.className = 'cham-debug';
-    chamDebugEl.setAttribute('data-pawge-ignore', 'true');
-    for (const q of handles.chameleon.pet.platforms()) {
-      const box = document.createElement('i');
-      box.style.left = `${q.x}px`;
-      box.style.top = `${q.y}px`;
-      box.style.width = `${q.w}px`;
-      box.style.height = `${q.h}px`;
-      const tag = document.createElement('b');
-      tag.textContent = q.el.tagName.toLowerCase();
-      box.appendChild(tag);
-      chamDebugEl.appendChild(box);
-    }
-    document.body.appendChild(chamDebugEl);
-  }
   if (xrayBtn) {
     xrayBtn.addEventListener('click', () => {
-      const world = handles.bookmark.world;
-      overlayOpen = world ? Boolean(world.overlay.toggle()) : !overlayOpen;
-      renderChamDebug();
-      refreshBar(world);
+      overlayOpen = !overlayOpen;
+      syncOverlayVisibility();
+      refreshBar(handles.bookmark.world);
     });
-    addEventListener('resize', () => { if (overlayOpen) renderChamDebug(); });
   }
 
   /* ================= camouflage color perches ================= */
   document.querySelectorAll('[data-swatch]').forEach((btn) => {
     btn.addEventListener('click', () => {
       selectPet('chameleon', false);
-      if (handles.chameleon.pet) handles.chameleon.pet.goToElement(btn);
+      if (handles.chameleon.world) handles.chameleon.world.goToElement(btn);
     });
   });
 
-  /* ================= summon + day/night ================= */
+  /* ================= summon + day/night (via unified World API) ================= */
   function summonSelected() {
     if (skillStage) skillStage.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const h = handles[selectedPet];
+    if (!h || !h.world) return;
     if (selectedPet === 'chameleon') {
-      const firstSwatch = document.querySelector('.swatch--coral') || skillStage;
-      if (handles.chameleon.pet) handles.chameleon.pet.goToElement(firstSwatch);
-    } else if (handles.bookmark.world) {
-      const plats = handles.bookmark.world.perception.platforms;
+      const target = document.querySelector('.swatch--coral') || skillStage;
+      h.world.goToElement(target);
+    } else {
+      const plats = h.world.perception.platforms;
       const plat = plats.find((q) => q.el === skillStage)
         || plats.find((q) => skillStage && q.el && skillStage.contains(q.el));
-      if (plat) handles.bookmark.world.walker.goToPlatform(plat);
+      if (plat) h.world.goToElement(plat);
     }
   }
   const summonBtn = document.getElementById('summonBtn');
@@ -267,8 +268,14 @@
     dayNightBtn.addEventListener('click', () => {
       night = !night;
       renderDayNight();
-      if (handles.chameleon.pet) handles.chameleon.pet.setDayNight(night ? 'night' : 'day');
-      if (handles.bookmark.pet) { if (night) handles.bookmark.pet.sleep(); else handles.bookmark.pet.wake(); }
+      for (const { id } of PETS) {
+        const h = handles[id];
+        if (h && h.world) h.world.setDayNight(night ? 'night' : 'day');
+        if (id === 'bookmark' && h && h.pet) {
+          if (night) h.pet.sleep();
+          else h.pet.wake();
+        }
+      }
     });
   }
   renderDayNight();
@@ -457,6 +464,7 @@
     selectedPet = id;
     setPetStatus('');
     renderStack();
+    if (overlayOpen) syncOverlayVisibility();
     if (changed && id === 'bookmark' && handles.bookmark.pet) {
       handles.bookmark.pet.setExpression('happy');
     }
@@ -521,16 +529,16 @@
       renderStack();
       renderDayNight();
       if (privacyStatus) privacyStatus.textContent = t(privacyStateKey);
-      const world = handles.bookmark.world;
-      if (world) {
-        if (handles.bookmark.slotEl) handles.bookmark.slotEl.title = t('slot.title');
-        if (world.overlay && world.overlay.visible) {
-          world.overlay.rebuild();
-          world.overlay.syncTransforms();
+      if (formStatus) formStatus.textContent = formStatusKey ? t(formStatusKey) : '';
+      for (const { id } of PETS) {
+        const w = handles[id] && handles[id].world;
+        if (w && w.overlay && w.overlay.visible) {
+          w.overlay.rebuild();
+          w.overlay.syncTransforms();
         }
       }
-      if (overlayOpen) renderChamDebug();
-      refreshBar(world);
+      if (handles.bookmark.slotEl) handles.bookmark.slotEl.title = t('slot.title');
+      refreshBar(handles.bookmark.world);
     });
   }
 })();

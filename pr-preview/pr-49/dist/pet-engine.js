@@ -4267,6 +4267,7 @@ function createPixelPet(pack, options = {}) {
   const onSkill = typeof options.onSkill === 'function' ? options.onSkill : null;
   const onStateChange = typeof options.onStateChange === 'function' ? options.onStateChange : null;
   const onCastChange = typeof options.onCastChange === 'function' ? options.onCastChange : null;
+  const world = options.world || null;
   const abort = new AbortController();
   const signal = abort.signal;
   let destroyed = false;
@@ -4867,6 +4868,9 @@ function createPixelPet(pack, options = {}) {
     || (pack && pack.platformSelector)
     || '[data-platform], h1, h2, h3, h4, pre, blockquote, article, figure, img, table, button, [role="tab"], nav a, li';
   function platforms() {
+    if (world && typeof world.getPlatforms === 'function') {
+      return world.getPlatforms();
+    }
     const list = [];
     const seen = new Set();
     document.querySelectorAll(platformSelector).forEach((el) => {
@@ -5215,6 +5219,9 @@ function createPixelPet(pack, options = {}) {
     for (const t of [...activeHostTouches]) t.restore();
   }
   function isSensitiveFocused() {
+    if (world && typeof world.isSensitiveFocused === 'function') {
+      return Boolean(world.isSensitiveFocused());
+    }
     const ae = document.activeElement;
     if (!ae || ae === document.body) return false;
     if (ae.matches && ae.matches('input[type="password"], [autocomplete^="cc-"], [data-pawge-zone], [data-pawge-zone] *')) return true;
@@ -5222,6 +5229,9 @@ function createPixelPet(pack, options = {}) {
     return /password|passwd|passcode|cvc|cvv|card|captcha/.test(cls);
   }
   function detectModalOverlay() {
+    if (world && typeof world.detectModalOverlay === 'function') {
+      return world.detectModalOverlay();
+    }
     const dlg = document.querySelector('dialog[open], [aria-modal="true"], [role="dialog"]:not([hidden])');
     if (dlg) {
       const r = dlg.getBoundingClientRect();
@@ -5235,6 +5245,7 @@ function createPixelPet(pack, options = {}) {
   let privacyYield = false;
   let modalYield = false;
   let lastStateKey = '';
+  let lastPlatId = null;
 
   let casting = null; // {id, target, tx, ty, phase, t, grabbed, anchor, ...}
   let pendingCast = null; // skill waiting for honest approach travel
@@ -5246,13 +5257,16 @@ function createPixelPet(pack, options = {}) {
   }
   function emitSkillDone(id, targetPlat = null) {
     const meta = SKILLS[id];
+    const targetMaterial = (targetPlat && targetPlat.materialGuess && targetPlat.materialGuess.material)
+      || (world && typeof world.getMaterial === 'function' ? world.getMaterial(targetPlat ? targetPlat.el : null) : null)
+      || null;
     if (onSkill && meta) {
       try {
         onSkill({
           skillId: meta.id,
           element: meta.raw?.element || meta.verb,
           interaction: meta.verb,
-          targetMaterial: null,
+          targetMaterial,
           confidence: 1,
           chained: false,
         });
@@ -5757,8 +5771,15 @@ function createPixelPet(pack, options = {}) {
       if (pet.state !== 'drag' && pet.state !== 'fall' && pet.state !== 'sleep') pet.state = 'idle';
     }
     const frozen = hitStop > 0; if (frozen) hitStop--;
+    const curPlatId = pet.plat ? (pet.plat.id || null) : null;
+    if (curPlatId !== lastPlatId) {
+      lastPlatId = curPlatId;
+      if (world && typeof world.onActivePlatformChange === 'function') {
+        try { world.onActivePlatformChange(curPlatId); } catch (_) {}
+      }
+    }
     if (onStateChange) {
-      const sk = `${modalYield ? 'yielding_modal' : privacyYield ? 'yielding_form' : pet.state}|${pet.plat ? 1 : 0}`;
+      const sk = `${modalYield ? 'yielding_modal' : privacyYield ? 'yielding_form' : pet.state}|${curPlatId || (pet.plat ? 1 : 0)}`;
       if (sk !== lastStateKey) {
         lastStateKey = sk;
         try {
@@ -5766,6 +5787,7 @@ function createPixelPet(pack, options = {}) {
             mode: modalYield ? 'yielding_modal' : privacyYield ? 'yielding_form' : pet.state,
             brainState: modalYield ? 'yielding_modal' : privacyYield ? 'yielding_form' : pet.state,
             x: pet.x, y: pet.y, dir: pet.dir, mood: pet.mood,
+            platformId: curPlatId,
             platformEl: pet.plat ? pet.plat.el : null,
           });
         } catch (_) {}
@@ -6468,8 +6490,10 @@ function createPixelPet(pack, options = {}) {
     isNight,
     getState() {
       return {
-        mode: pet.state, x: pet.x, y: pet.y, dir: pet.dir,
+        mode: modalYield ? 'yielding_modal' : privacyYield ? 'yielding_form' : pet.state,
+        x: pet.x, y: pet.y, dir: pet.dir,
         mood: pet.mood, casting: casting ? casting.id : null,
+        platformId: pet.plat ? (pet.plat.id || null) : null,
         platformEl: pet.plat ? pet.plat.el : null,
         color: pet.color.map(Math.round),
         colorTarget: pet.colorTarget.map(Math.round),
@@ -6478,10 +6502,15 @@ function createPixelPet(pack, options = {}) {
     goToElement(el) {
       const dest = platforms().find((q) => q.el === el)
         || platforms().find((q) => el && q.el.contains(el));
-      if (!dest || pet.drag || casting) return false;
+      if (!dest || pet.drag || isSensitiveFocused() || detectModalOverlay().active) return false;
+      if (casting || pendingCast) {
+        casting = null; pendingCast = null; markActiveBtn(null); restoreAllHostTouches();
+        if (pet.state === 'cast') pet.state = 'idle';
+      }
       if (pet.state === 'sleep' || pet.state === 'sit') wake();
       pet.act = null;
-      pet.route = { dest, destX: clamp(pet.x, dest.x + 56, dest.x + dest.w - 56) };
+      const pad = Math.min(56, Math.max(12, dest.w * 0.25));
+      pet.route = { dest, destX: clamp(pet.x, dest.x + pad, dest.x + dest.w - pad) };
       pet.nextThink = performance.now() + 1e9;
       planLeg();
       return true;
@@ -6492,6 +6521,7 @@ function createPixelPet(pack, options = {}) {
       if (nightOverride === false) wake();
     },
     destroy() {
+      if (destroyed) return;
       destroyed = true;
       restoreAllHostTouches();
       abort.abort();

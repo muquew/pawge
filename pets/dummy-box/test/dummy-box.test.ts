@@ -118,15 +118,17 @@ describe('dummy-box 行为', () => {
     again.unmount();
   });
 
-  it('宿主指令：say 用词典键显示气泡，未知技能指令返回 false', async () => {
+  it('宿主指令：say 用词典键显示气泡，未知技能指令返回 false，缺省点播招牌技能', async () => {
     const pet = createDummyBox();
     const fw = createFakeWorld();
     await pet.mount(fw.world);
     drivePet(pet, fw, { fps: 60, seconds: 2 });
     expect(pet.onDirectorCommand({ type: 'say', textOrKey: 'line.hello.first' }, fw.world)).toBe(true);
     expect(fw.bubbles.at(-1)).toMatchObject({ key: 'line.hello.first' });
-    expect(pet.onDirectorCommand({ type: 'castSkill', origin: 'user' }, fw.world)).toBe(false);
-    expect(pet.getSkills()).toEqual([]);
+    expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'no-such-skill', origin: 'user' }, fw.world)).toBe(false);
+    // 不指定技能即点播招牌技能（press）
+    expect(pet.onDirectorCommand({ type: 'castSkill', origin: 'user' }, fw.world)).toBe(true);
+    expect(pet.getSkills().map((s) => s.id)).toEqual(['press', 'tilt', 'bump', 'fold', 'pluck', 'lift', 'lens', 'mark']);
     pet.unmount();
   });
 

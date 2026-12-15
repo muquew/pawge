@@ -12,7 +12,9 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsdown"
   },
@@ -21,6 +23,7 @@
     "@pawge/vocab": "workspace:*"
   },
   "devDependencies": {
-    "@pawge/testkit": "workspace:*"
+    "@pawge/testkit": "workspace:*",
+    "@vitest/browser-playwright": "5.1.2"
   }
 }

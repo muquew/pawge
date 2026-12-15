@@ -5,6 +5,7 @@ import { BoxLocomotion } from './locomotion.js';
 import { BoxMind } from './mind.js';
 import { BoxPipeline } from './pipeline.js';
 import { BoxPuppet } from './puppet.js';
+import { createDummySkills } from './skills.js';
 
 /**
  * 灰盒宠物的组装清单（蓝图 2.2、2.3 第 3 条）：四个纯代码插拔件经 createModularPet 粘合。
@@ -17,7 +18,7 @@ export const DUMMY_CONFIG: ModularPetConfig = {
   createLocomotion: () => new BoxLocomotion({ heightPx: DUMMY_CHARACTER.heightPx }),
   createMind: () => new BoxMind(),
   createRenderPipeline: () => new BoxPipeline(),
-  skills: [],
+  skills: createDummySkills(),
 };
 
 /** 工厂：每次返回全新实例（内核按槽位创建） */

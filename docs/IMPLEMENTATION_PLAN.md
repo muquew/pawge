@@ -176,6 +176,13 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 
 - 内容：`DomElasticReactor`、`PaperCornerFolder`、`PhysicalGlyphToy`、`RegionLiftActor`、`LensMagnifier`、`PlatformDecalProjector`（8.5），各含完整降级分支与光敏校验；`dummy-box` 新增 8 个最小技能（每动词一个，`trigger: 'both'`）。
 - 验收：每个组件在每档 `allowedTier` 下的表现录制像素采样断言；锚定平台上只允许 `press` / `bump` 的规则测试；`effectOffset` 使宠物随按钮下沉不离台。
+- 实现说明：
+  - 统一入口 `createSkillEffects(ctx)`：一次施放共用一个效果会话（惰性打开，打扰配额在此执行），按“施放许可 × 目标能力 × 材质”裁决每个动词的实际等级；租约被拒或中途让位（用户触碰、策略收紧、宿主改写）时当帧切到下一级分支收尾，绝不空转。
+  - 合成层效果全部逐帧 `lease.set()` 驱动（弹簧、翻折量、镜片位置都随宠物物理实时变化），不用一次性 `play()`；材质弹簧取自反应表，振幅再乘体重系数 `heightPx / 72`。
+  - 不形变的材质（玻璃、地面）即使允许合成也只在覆盖层表现（流光、印记）。
+  - 测试在 Vitest Browser Mode 下跑：覆盖层在真实画布上逐帧采样像素，合成层断言替身沙箱记录的样式，代理体断言每帧位姿（归位最后一帧与原位中心对齐后才释放）。
+  - `effectOffset` 让宠物随按钮下沉不离台：需要真实感知 + 沙箱 + 运动三者联动，放到 P2.4 的 Studio 端到端用例里验收。
+  - 放大镜按蓝图对真实元素施加 `scale` + 圆形 `clip-path`，镜片以外的部分在表演期间不可见；这是 T1 单元素的固有限制，留作最终汇报的设计确认项。
 
 ### P2.4 Studio 技能检视台与 Chaos Monkey
 

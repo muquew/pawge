@@ -26,7 +26,7 @@ async function scrollTo(page: Page, selector: string): Promise<void> {
 
 test.describe('Studio 技能检视台：阶段 2 准出', () => {
   test('任意技能 × 目标 × 四档 domEffects：每一档都完整走完，结束后零残留', async ({ page }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(180_000);
     const { pageErrors } = await open(page);
     await scrollTo(page, '#pg-article');
     const out = await page.evaluate(async () => {

@@ -28,7 +28,7 @@
 
 1. **全地形攻克现代复杂网页拓扑**：原生支持 SPA 嵌套局部滚动容器（`overflow: auto/scroll`）、`position: sticky` 动态吸附切换、触控板双指缩放（`visualViewport`）、CSS `transform` 祖先、Open Shadow DOM、跨域 `<iframe>` 拖拽防吞事件、右下角客服浮窗智能出生避让以及单页无刷新路由跳转。
 2. **高表现力且虚拟 DOM 零冲突的网页互动技能**：宠物能真实踩瘪按钮、吐舌拉拽标签、折弯卡片纸角、把标题里的单字抠出来当球颠再磁吸塞回原位；底层采用**零宿主节点增删、零宿主属性写入的四级效果通道**（覆盖层绘制 → Web Animations 合成效果 → Custom Highlight 隐字 + 代理体 → 永不触碰的禁区，详见第 5 章），即便 React 18/19 或 Vue 3 正在同步重渲染，或用户突袭框选复制（`Ctrl+C`），也保证 **0 框架报错、0ms 抢占与字节级无损复原**。
-3. **内外双层彻底正交解耦**：宿主底座六大子域严禁横向互引；宠物模块内部同样遵循**躯体表现（Puppet）⊥ 空间运动（Locomotion）⊥ 大脑决策（Mind）⊥ 技能协程（Skills）**的正交协议，彻底杜绝跨层读写私有字段。
+3. **内外双层彻底正交解耦**：宿主底座五个同级子域严禁横向互引、只经微内核接线；宠物模块内部同样遵循**躯体表现（Puppet）⊥ 空间运动（Locomotion）⊥ 大脑决策（Mind）⊥ 技能协程（Skills）**的正交协议，彻底杜绝跨层读写私有字段。
 4. **鲜活且跨窗口/跨站点连贯的生命感**：120Hz 固定步长帧率无关物理、四维内驱、五维性格、连贯叙事习惯链、防死循环探索记忆、多宠同屏并坐防重叠与相遇社交、零外链程序化微音效；并在十开标签页时支持崩溃安全的**“单灵魂跨窗口漫游”**。
 5. **生产级容错、严苛 CSP 免疫与故障自熔断**：纯内存矢量/点阵绘制路径天然免疫 `img-src 'none'` 等严苛 CSP；任一宠物运行期抛错，槽位级熔断器在**出错当帧**回滚其全部租约，`3s` 内累计 `3` 次即跳闸卸载该槽位（第 7.3 节），绝不污染宿主 `window.onerror` / Sentry，也不波及同屏健康宠物。
 6. **双向宿主协同与可观测性**：既支持 MV3 浏览器扩展零配合注入第三方站点，也支持站长通过声明式 `data-pawge-*` 地标与命令式 `PawgeDirector` API 编排站点交互向导，并内置零日志刷屏的结构化环形诊断遥测。
@@ -38,13 +38,13 @@
 采用**“微内核正交底座 + 按需组合工具包 + 代码化自治宠物”**架构，并在宏观与微观两个层级同时锁死边界：
 
 #### 第一层：宿主底座六域正交（杜绝大泥球 Runtime）
-底座按单一职责拆分为六个独立包，**仅通过 `@pawge/contracts` 纯类型契约与微内核持有的不透明句柄 `EntityId` 通信**：
+底座按单一职责拆分为六个独立包，**仅通过 `@pawge/contracts` 纯类型契约与微内核持有的不透明句柄 `EntityId` 通信**；六个包彼此之间没有任何 `import`，由 `@pawge/sdk` 在组装根按第 1.5 节装配：
 - **`@pawge/perception`（空间感知域）**：纯只读扫描宿主 DOM，通过窄接口向微内核注册 `EntityId <-> Element`，输出不可变快照 `PageSnapshot`。**零 DOM 写入、零画布感知、零存储感知。**
 - **`@pawge/dom-sandbox`（宿主 DOM 事务沙箱域）**：以租约事务管理宠物对宿主元素的一切视觉影响——合成层效果一律经 **Web Animations API（WAAPI）** 施加（不写 `style` 属性、不增删节点、取消即瞬时复原）；单字抠取走 Custom Highlight 隐字 + 画布代理；整块搬运走代理体（画布复绘或计算样式内联克隆）。内核为每个宠物槽位包装受限视图 `SlotDomSandbox`（宠物只能操作与回滚自身租约，绝不能越权终止其他宠物租约）。
 - **`@pawge/stage`（隔离舞台与穿透输入域）**：Shadow DOM 视口容器、**按内容包围盒自适应的分层槽位画布（Surface）分配与回收**、`visualViewport` 对齐、动态模态框层级退让、可插拔 UI 浮层（`StageChromeProvider`）、跨域 `iframe` 安全的 `hitTest` 捕获穿透手势及四级帧率调度器。**零宿主 DOM 扫描、零宿主 DOM 修改、不耦合任何具体宠物的内部渲染分层。**
-- **`@pawge/storage`（版本化记忆与灵魂漫游域）**：信封版本化按宠隔离存储、Schema 迁移管线、JSON 导入导出，以及双后端可插拔的多标签 `PresenceCoordinator`（同源 Web Locks 协调 + 扩展跨站 Background 协调）。
+- **`@pawge/storage`（版本化记忆与灵魂漫游域）**：信封版本化按宠隔离存储、Schema 迁移管线、JSON 导入导出，以及多标签漫游契约 `PresenceAdapter` 的同源后端 `WebLocksPresenceAdapter`（扩展跨站后端 `ExtensionRuntimePresenceAdapter` 由 `apps/extension` 实现并注入，第 6.2 节）。
 - **`@pawge/audio`（程序化微音效域）**：零外部音频强依赖的 Web Audio 合成器与音效总线，统一管控用户手势解锁、活跃媒体自动避让静音与后台静默。
-- **`@pawge/core`（微内核编排域）**：唯一持有 `ElementRegistry`（`EntityId <-> WeakRef<Element>`）与根 `DomSandboxController`，负责顶层窗口守卫、6 步原子热切换事务、槽位故障熔断器（`SlotCircuitBreaker`）、环形诊断遥测与 i18n 回退。
+- **`@pawge/core`（微内核编排域）**：唯一持有 `ElementRegistry`（`EntityId <-> WeakRef<Element>`）与根 `DomSandboxController`，负责顶层窗口守卫、各底座子域的装配接线、6 步原子热切换事务、安全裁决（`SafetyGovernor`）、槽位故障熔断器（`SlotCircuitBreaker`）、环形诊断遥测与 i18n 回退。
 
 #### 第二层：宠物内部四维正交（根除渲染/物理/大脑/技能缠绕）
 在顶层 `PetModule` 极简契约之下，`@pawge/contracts` 提供标准可选的**宠内四维正交协议**：
@@ -58,30 +58,30 @@
 ### 1.3 严格有向无环依赖图（DAG）
 
 ```text
-                        ┌──────────────────────┐
-                        │   @pawge/contracts   │ (纯 TS 类型与正交协议，0 运行时代码)
-                        └──────────┬───────────┘
-         ┌──────────────┬──────────┼──────────┬──────────────┬──────────────┐
-         ▼              ▼          ▼          ▼              ▼              ▼
-  @pawge/perception  @pawge/stage  @pawge/dom-sandbox  @pawge/storage  @pawge/audio  @pawge/kit-*
-  (只读空间采样)    (Shadow舞台/手势) (宿主DOM事务租约)  (版本化存储/漫游) (WebAudio总线) (render-2d/3d,
-         │              │          │          │              │           motion, brain,
-         └──────────────┴──────────┼──────────┴──────────────┘           skills)
-                                   ▼                                        │
-                             @pawge/core                                    ▼
-                    (微内核装配 / ElementRegistry /                   pets/<pet-id>
-                     多槽生命周期 / 故障熔断 / 遥测)                 (自治宠物模块包)
-                                   │                                        │
-                                   └───────────────────┬────────────────────┘
-                                                       ▼
-                                        @pawge/sdk  &  apps/extension
-                                        (ESM / 单标签IIFE / 框架组件 / MV3扩展)
+                              ┌──────────────────────┐
+                              │   @pawge/contracts   │ (纯 TS 类型与正交协议，0 运行时代码)
+                              └──────────┬───────────┘
+      ┌────────────┬────────────┬────────┼────────┬────────────┬────────────┬──────────────┐
+      ▼            ▼            ▼        ▼        ▼            ▼            ▼              ▼
+ perception      stage     dom-sandbox storage   audio        core        kit-*        testkit
+ (只读空间采样) (Shadow舞台/手势) (DOM租约) (存储/漫游) (WebAudio) (微内核：只依赖  (render-2d/3d, (契约一致性
+      │            │            │        │        │       契约，经工厂注入  motion, brain,  测试套件)
+      │            │            │        │        │        五域实现)       skills)
+      │            │            │        │        │            │            │
+      │            │            │        │        │            │            ▼
+      │            │            │        │        │            │      pets/<pet-id>
+      └────────────┴────────────┴────┬───┴────────┴────────────┘            │
+                                     ▼                                      │
+                         @pawge/sdk（组装根：选择各域实现注入 core）◄───────────┘
+                                     │
+                                     ▼
+                   框架封装（React / Vue / Svelte / Web Component）与 apps/extension
 ```
 
 **编译期 ESLint 硬禁令**：
-1. 五个同级底座子域（`perception`、`stage`、`dom-sandbox`、`storage`、`audio`）之间**严禁横向互相 `import`**，彼此只经 `core` 装配接线（例如 `stage` 的按下命中先经 `core` 转调 `dom-sandbox` 的 `preemptAtPoint`）；`core` 是唯一可依赖其余五域的底座包。
+1. 五个同级底座子域（`perception`、`stage`、`dom-sandbox`、`storage`、`audio`）之间**严禁横向互相 `import`**，彼此只经 `core` 运行时接线（例如 `stage` 的按下命中先经 `core` 转调 `dom-sandbox` 的 `preemptAtPoint`）。`core` 自身**也不 import 这五个包**，只依赖 `@pawge/contracts`，由组装根 `@pawge/sdk` 通过 `PawgeRuntimeModules` 工厂把具体实现注入（第 1.5 节）；因此任何一个底座子域都能被替换为另一实现而不改动 `core`。
 2. 五个工具包（`kit-render-2d`、`kit-render-3d`、`kit-motion`、`kit-brain`、`kit-skills`）之间**严禁硬绑定互引**：`kit-skills` 的 `createModularPet` 只通过 `@pawge/contracts` 中的工厂接口（`createPuppet` / `createLocomotion` / `createMind` / `createRenderPipeline`）接收其余工具包的实例，组装发生在宠物包内。
-3. 除 `core`、`perception`、`dom-sandbox` 外，任何包与宠物代码严禁持有宿主网页裸 `Element` 引用。
+3. 除 `core`、`perception`、`dom-sandbox` 外，任何包与宠物代码严禁持有宿主网页裸 `Element` 引用（`sdk` 只把 `PawgeDirector` 收到的 `Element` 原样转交 `core` 登记，不保留引用）。
 4. 工具包与宠物包严禁依赖 `core` / `stage` 等底座运行时，只依赖 `@pawge/contracts`；宠物运行所需的一切底座能力都经 `PetWorld` 注入。
 
 ### 1.4 单帧确定性管线与跨层契约总表
@@ -93,7 +93,7 @@
 4. **槽位隔离步进与渲染（Per-Slot Step，受 `SlotCircuitBreaker` 保护）**：
    - 分发手势事件 `onInteraction` 与宿主指令 `onDirectorCommand`；
    - 执行 `pet.update(dt, world)`（内核先算好本帧 `world.safety` 裁决；采用 `createModularPet` 的标准宠物在内部按 `应用安全裁决 -> Mind -> SkillCoroutine -> Locomotion(120Hz固定子步) -> RenderPipeline 分层合成` 推进；纯自定义 `PetModule` 则自由掌控自身 `world.surfaces`，但仍受内核安全裁决与隐私面纱约束，见第 7.2 节）；
-   - 依据 `getPaintBounds()` 重定位/按需扩缩该槽位的分层画布（仅改 CSS `transform`，移动走合成线程零重绘）。
+   - 画布的定位与扩缩只发生在宠物（或其 `RenderPipeline`）调用 `SlotSurface.begin(contentBounds)` 时：尺寸不变只改 CSS `transform`（合成线程移动、零重绘），越出 32px 网格才重分配；内核不在步进之后另行移动画布，调试模式下核对 `body` 层 `rect` 覆盖 `getPaintBounds()`。
 5. **浮层定位与空闲提交（Chrome & Idle Commit）**：对齐多宠气泡与菜单坐标，裁决下一帧节能帧率档位；空闲时间片消费感知脏区队列做增量重扫（第 4.4 节）或节流落盘。
 
 | 契约组 | 生产方 | 消费方 | 所属章节 |
@@ -102,13 +102,55 @@
 | `PuppetAdapter` / `LocomotionAdapter` / `MindAdapter` / `SkillDefinition` / `RenderPipeline` / `ModularPetConfig` | `kit-*` / 宠物模块 | `createModularPet` / 宠物模块 | 第 2.2 节 |
 | `CharacterSpec` / 标准姿态、表情、接触标记词表 | 宠物模块 | 全部躯体后端 / `kit-skills` / Studio | 第 2.4 节 |
 | `StageController` / `StageInteractionEvent` / `StageChromeProvider` | `stage` / 宿主定制 | `core` / 宠物模块 / `stage` | 第 3.2 - 3.3 节 |
-| `PerceptionController` / `ElementRegistrar` / `PageSnapshot` / `EntityId` | `perception` / `core` | `core` / 宠物模块 / `dom-sandbox` | 第 4.3 节 |
+| `PerceptionController` / `ElementRegistrar` / `ElementResolver` / `LeaseGeometryView` / `PageSnapshot` / `EntityId` | `perception` / `core` | `core` / 宠物模块 / `dom-sandbox` | 第 4.3 节 |
 | `DomSandboxController` / `SlotDomSandbox` / `EffectLease` 族 | `dom-sandbox` | `core` / 宠物模块 / `kit-skills` | 第 5.4 节 |
 | `SafetyVerdict` / `SafetyGovernor` | `core` | 宠物模块 / `kit-skills` | 第 7.2 节 |
-| `MaterialResponse` / `SkillTrigger` / `SkillFrequency` | `kit-skills` / `core` | 宠物模块 / Studio / 浮层菜单 | 第 5.7 - 5.8 节 |
-| `RenderBackend` / 美术资产格式（`RigPack` / `PixelPack` / `AtlasPack` / glTF） | `kit-render-2d` / `kit-render-3d` | 宠物模块 / Studio | 第 8.1 - 8.2 节 |
+| `InteractionVerb` / `MaterialResponse` / `SkillFrequency` / `DomFxSession` | `kit-skills` / `dom-sandbox` | 宠物模块 / Studio / 浮层菜单 | 第 5.4、5.7 - 5.8 节 |
+| 躯体后端（`PuppetAdapter` 的五种实现）/ 美术资产格式（`RigPack` / `PixelPack` / `AtlasPack` / glTF） | `kit-render-2d` / `kit-render-3d` | 宠物模块 / Studio | 第 2.3、8.1 - 8.2 节 |
 | `ScopedStorage` / `StorageBackend` / `PresenceAdapter` / `RoamingHandoffBundle` | `storage` / `extension` | 宠物模块 / `core` | 第 6.1 - 6.2 节 |
 | `PawgeInstance` / `PawgeDirector` / `PawgeEventMap` / `PawgeDiagnostics` | `core` / `sdk` | 宿主网页 / 框架组件 / MV3 扩展 | 第 7.4 节 |
+| `PawgeRuntimeModules`（组装根注入契约） | `sdk` / `apps/extension` | `core` | 第 1.5 节 |
+
+
+### 1.5 可插拔点总表与装配契约
+
+解耦的检验标准只有一条：**替换任何一个实现，不需要改动其他任何包**。为此全系统只允许通过下表列出的插拔点扩展或替换行为；每个插拔点都只依赖 `@pawge/contracts`，并在 `@pawge/testkit` 中有对应的契约一致性测试套件，第三方实现跑通该套件即视为合规。
+
+| 插拔点 | 契约 | 官方默认实现 | 谁来替换 | 章节 |
+| --- | --- | --- | --- | --- |
+| 底座五域 | `PawgeRuntimeModules` 中的五个工厂 | `@pawge/stage` 等五个包 | 测试替身、特殊宿主（经 `createPawgeWith`） | 本节 |
+| 浮层外观 | `StageChromeProvider` | 默认气泡与菜单 | 站长 | 3.2 |
+| 存储后端 | `StorageBackend` | IndexedDB / localStorage / 内存 / 扩展存储 | 站长、扩展 | 6.1 |
+| 漫游后端 | `PresenceAdapter` | `WebLocksPresenceAdapter` / `ExtensionRuntimePresenceAdapter` | 扩展、站长 | 6.2 |
+| 宠物 | `PetModule` | 官方三只宠物 | 站长选择、宠物作者实现 | 2.1 |
+| 躯体 | `PuppetAdapter` | 五种躯体后端 | 宠物作者 | 2.2 - 2.4 |
+| 渲染管线 | `RenderPipeline` | `Canvas2DPipeline` / `WebGLBodyPipeline` | 宠物作者 | 2.2、8.1 - 8.2 |
+| 运动 | `LocomotionAdapter` | `kit-motion` | 宠物作者 | 2.2、8.3 |
+| 大脑 | `MindAdapter`（含可选异步 `plan()`，用于外接 AI） | `kit-brain` | 宠物作者 | 2.2、8.4 |
+| 技能 | `SkillDefinition` | `kit-skills` 六大组件编排的技能 | 宠物作者 | 2.2、5.7 - 5.9 |
+| 词典 | `PetMeta.locales` 与底座词典 | 中英双语 | 宠物作者、站长（覆盖底座文案） | 7.5 |
+
+**刻意不开放的点**（引擎内部同样按插件结构组织，但不接受外部实现，理由是保证全体宠物共享同一套物理与安全承诺）：材质推断信号与材质反应表（第 5.7 节）、安全裁决（第 7.2 节）、效果通道与打扰配额（第 5.2、5.4 节）、模态与悬浮挂件识别规则（第 3.4、4.1 节）。这些只能通过修订本蓝图、向引擎提交新规则来扩展。
+
+```ts
+/** 组装根注入给 core 的底座实现；core 只认这些接口，不 import 任何实现包 */
+export interface PawgeRuntimeModules {
+  createStage(opts: { readonly zIndex: number; readonly shadowMode: 'closed' | 'open'; readonly styleNonce: string | null; readonly chrome: StageChromeProvider }): StageController;
+  createPerception(deps: { readonly registrar: ElementRegistrar; readonly leases: LeaseGeometryView }): PerceptionController;
+  createDomSandbox(deps: { readonly resolver: ElementResolver; readonly proxyHost: HTMLElement }): DomSandboxController;
+  createStorage(backend: StorageBackend): {
+    scoped(petId: string, schemaVersion: number, migrate: ((raw: unknown, from: number) => unknown) | null): ScopedStorage;
+  };
+  createPresence(mode: 'roaming' | 'independent'): PresenceAdapter | null; // independent 时返回 null
+  createAudio(): {
+    busFor(slotId: string): AudioBus;
+    setSignals(s: { readonly muted: boolean; readonly pageVisible: boolean; readonly reducedMotion: boolean; readonly mediaPlaying: boolean }): void;
+    dispose(): Promise<void>;
+  };
+}
+```
+
+`@pawge/sdk` 提供两个入口：`createPawge(options)` 使用官方默认模块（绝大多数站长只用它）；`createPawgeWith(modules, options)` 接受自定义 `PawgeRuntimeModules`，供测试、无头环境与特殊宿主使用。浏览器扩展同样只是另一个组装根：它复用全部底座包，只把存储后端与漫游后端换成扩展实现。
 
 ---
 
@@ -164,9 +206,11 @@ export interface PetSkillMeta {
   readonly descKey?: string | undefined;
   readonly cooldownSec?: number | undefined;
   /** 该技能用到的最高效果等级（第 5.2 节）；菜单据此在 domEffects 受限时标注“简化表现” */
-  readonly maxTier: 'overlay' | 'composite' | 'proxy';
+  readonly maxTier: EffectTier;
   /** 触发方式（第 5.8 节）：'auto' 仅自主、'user' 仅用户点选、'both' 两者皆可 */
   readonly trigger: 'auto' | 'user' | 'both';
+  /** 招牌技能：双击宠物时点播它（每只宠物至多一个） */
+  readonly signature?: boolean | undefined;
   /** 用户点选时是否进入选目标模式（第 5.8 节）；false 表示宠物自行挑选最合适目标 */
   readonly userTargeting?: boolean | undefined;
   /** 用于菜单与技能盘的图标名（取自宠物 locales 之外的内置图标集或宠物自绘） */
@@ -179,7 +223,7 @@ export interface PetMeta {
   /** 宠物所依据的契约主版本；内核只加载主版本一致的宠物，否则发 ERR_PET_INCOMPATIBLE（第 7.8 节） */
   readonly apiVersion: number;
   readonly schemaVersion: number; // 持久化记忆 Schema 版本（整数 >= 1）
-  readonly renderMode: 'canvas2d' | 'webgl2'; // 默认方案的渲染载体；多方案见 CharacterSpec.variants（第 2.4 节）
+  readonly renderMode: 'canvas2d' | 'webgl2'; // 默认方案的渲染载体，必须等于默认 variant 的 renderMode（第 2.4 节）
   readonly defaultLocale: string;
   readonly locales?: Readonly<Record<string, Readonly<Record<string, string>>>> | undefined;
   readonly previewUrl?: string | undefined;
@@ -278,6 +322,8 @@ export interface PetWorld {
     readonly x?: number | undefined;
     readonly y?: number | undefined;
     readonly facing?: -1 | 1 | undefined;
+    /** 宠物确认已进入的安全模式（第 7.2 节）；完全自治宠物靠它通过合规检查 */
+    readonly safetyAck?: SafetyMode | undefined;
   }): void;
 }
 
@@ -286,17 +332,23 @@ export interface PetModule {
   preload?(): Promise<void>;
   migrateMemory?(raw: unknown, fromSchemaVersion: number): unknown;
   mount(world: PetWorld): Promise<void> | void;
-  update(dt: number, world: PetWorld): void; // dt 硬钳制 <= 0.05s
+  update(dt: number, world: PetWorld): void; // dt 单位秒，内核硬钳制 <= 1/15 s（与最低帧率档 sleep 15fps 一致，第 8.3 节）
   onResize?(viewport: PetWorld['viewport']): void;
   onInteraction(event: StageInteractionEvent, world: PetWorld): void;
   onDirectorCommand?(cmd: PetDirectorCommand, world: PetWorld): boolean;
   getSkills?(): ReadonlyArray<PetSkillMeta>;
   onResetMemory?(): void;
   getInspectState?(): PetInspectState;
+  /** 命中检测须同时覆盖躯体与技能前景道具（createModularPet 自动合并 SkillRenderLayer.hitTestProp） */
   hitTest(x: number, y: number): boolean;
   getBounds?(): Rect2D | null;
   /** 绘制包围盒（可大于碰撞盒：丝带、尾巴、施法外扩），用于 body 层画布定位与扩缩 */
   getPaintBounds(): Rect2D | null;
+  /** 可选美术方案（第 2.4 节）；缺省视为只有一套方案，renderMode 取 meta.renderMode */
+  readonly variants?: ReadonlyArray<{ readonly id: string; readonly nameKey: string; readonly renderMode: 'canvas2d' | 'webgl2' }> | undefined;
+  readonly activeVariant?: string | undefined;
+  /** 在内核已按新 renderMode 准备好 body 层之后调用（第 7.1 节）；只换躯体与渲染管线，不动大脑与记忆 */
+  setVariant?(variantId: string, world: PetWorld): Promise<void> | void;
   unmount(): Promise<void> | void;
 }
 ```
@@ -312,15 +364,16 @@ export interface PuppetFrameInput {
   readonly vy: number;
   readonly facing: -1 | 1;
   readonly turnTarget?: number | undefined; // [-1, 1] 2.5D 转身目标
-  readonly pose: string;
+  readonly pose: string;        // 已由 createModularPet 按 CharacterSpec.fallback 与 capabilities 解析为后端支持的姿态
   readonly gaitPhase: number;
   readonly expression: string;
   readonly gazeTarget: { readonly x: number; readonly y: number } | null;
   readonly blinkMode: 'fast' | 'normal' | 'slow';
   readonly chainMoodScale: { readonly stiffness: number; readonly amplitude: number };
+  /** 整体拟态目标色（sRGB 0-255）；后端把它按色板令牌映射混合（第 2.4 节第 5 条），null 表示还原 */
   readonly paletteOverride?: readonly [number, number, number] | null | undefined;
   readonly squashStretch: { readonly sx: number; readonly sy: number; readonly tiltRad: number };
-  readonly groundDistancePx: number; // 用于计算接触阴影浓淡
+  readonly groundDistancePx: number; // 供 RenderPipeline 统一绘制接触阴影（第 2.4 节第 2 条）
 }
 
 /** 躯体后端声明自己实际支持的词表子集（第 2.4 节），技能与大脑据此选择或回退 */
@@ -437,6 +490,13 @@ export interface SkillDefinition {
   execute(ctx: SkillExecutionContext): Promise<void>;
 }
 
+export interface SkillReadiness {
+  readonly meta: PetSkillMeta;
+  readonly ready: boolean;
+  readonly bestTargetId: EntityId | null;
+  readonly score: number; // scoreSuitability 结果，[0, 1]
+}
+
 /** 4. 纯大脑决策契约 */
 export type BrainDecision =
   | { readonly type: 'pose'; readonly pose: string; readonly expression: string; readonly gaze: { readonly x: number; readonly y: number } | null; readonly durationSec: number }
@@ -462,7 +522,8 @@ export interface MindAdapter {
     readonly peers: ReadonlyArray<PetPeerInfo>;
     readonly localHour: number;
     readonly reducedMotion: boolean;
-    readonly availableSkills: ReadonlyArray<SkillDefinition>;
+    /** 技能就绪表：由 SkillRunner 综合冷却、SkillFrequency、静默时机、打扰配额与安全裁决算好（第 5.8 节）；大脑只选不执行 */
+    readonly availableSkills: ReadonlyArray<SkillReadiness>;
   }): {
     readonly decision: BrainDecision | null;
     readonly interruptPriority: 0 | 1 | 2 | 3;
@@ -496,8 +557,7 @@ export interface RenderPipeline {
     readonly decals: ReadonlyArray<{ readonly spec: WorldDecalSpec; readonly ageSec: number; readonly alpha: number }>;
     readonly props: ReadonlyArray<SkillRenderLayer>;
     readonly viewport: PetWorld['viewport'];
-    readonly veil: number; // 隐私面纱不透明度系数（1 = 正常）
-  }): void;
+  }): void; // 隐私面纱由舞台以槽位容器 opacity 统一施加（第 7.2 节），管线无需感知
   dispose(): void;
 }
 
@@ -517,7 +577,7 @@ export interface ModularPetConfig {
 
 ### 2.3 美术后端矩阵、CSP 免疫分级与灰盒先行策略
 
-**底座不押注单一美术方案**：`PuppetAdapter` 是唯一渲染契约，`kit-render-2d` / `kit-render-3d` 并列提供五种可互换的躯体后端，每只宠物按角色气质自选（或在 Studio 中并排对比后再定）。五种后端共享同一套姿态名、表情名、接触标记与 `getPaintBounds()` 语义，因此 Locomotion / Mind / Skills 对后端零感知，同一只角色可在不同后端间迁移而不改一行行为代码。
+**底座不押注单一美术方案**：`PuppetAdapter` 是唯一渲染契约，`kit-render-2d` / `kit-render-3d` 并列提供五种可互换的躯体后端，每只宠物按角色气质自选（或在 Studio 中并排对比后再定）。五种后端共享第 2.4 节 `CharacterSpec` 定义的姿态、表情、接触标记词表与 `getPaintBounds()` 语义，因此 Locomotion / Mind / Skills 对后端零感知，同一只角色可在不同后端间迁移而不改一行行为代码。
 
 | 后端 | 资产形态 | 制作工具链 | 转身与形变 | 适合的角色 |
 | --- | --- | --- | --- | --- |
@@ -525,7 +585,7 @@ export interface ModularPetConfig {
 | **2D 骨骼绑定**（`RigPuppet`，`RigPack` JSON） | 骨骼树、插槽、矢量附件（含蒙皮路径）、关键帧轨道、IK、物理链 | SVG（Figma / Illustrator 导出部件）→ Studio 绑骨与时间轴 | 多视角手绘切换；蒙皮路径平滑弯曲、零接缝 | 手绘风、需要设计师参与的旗舰角色 |
 | **位打包像素**（`PixelPuppet`，`PixelPack`） | 索引色位图帧 + 调色板 + 部件锚点 | Aseprite JSON 导入 / Studio 像素编辑 | 帧切换 + 运行时调色板插值 | 像素风角色（变色龙） |
 | **图集序列帧**（`AtlasPuppet`，`AtlasPack`） | 打包图集 + 帧表 + 锚点 | 任意绘图软件 / 3D 预渲染 | 逐帧手绘 | 需要极致手绘细节的角色 |
-| **3D 平面化渲染**（`kit-render-3d`，glTF 2.0 `.glb`） | 网格、骨骼、动画片段、形态键 | Blender → glTF | 真 3D 任意角度；Toon 着色 + 描边呈现 2D 观感 | 需要连续转身、翻面、折纸等立体动作的角色 |
+| **3D 平面化渲染**（`ToonGltfPuppet`，glTF 2.0 `.glb`） | 网格、骨骼、动画片段、形态键 | Blender → glTF | 真 3D 任意角度；Toon 着色 + 描边呈现 2D 观感 | 需要连续转身、翻面、折纸等立体动作的角色 |
 
 所有后端的物理链（丝带、尾巴、耳朵）统一由 `kit-motion` 的 Verlet 链提供“只旋转不拉伸”的二级运动，后端只负责把链节姿态画出来（矢量蒙皮、像素分段或 3D 骨骼）。
 
@@ -545,7 +605,7 @@ export type CorePose =
   | 'sit' | 'lie' | 'sleep' | 'dragged' | 'thrown' | 'dizzy'
   | 'peek' | 'coverEyes' | 'turnAway' | 'interrupted';
 export type ActionPose =
-  | 'wave' | 'cheer' | 'stretch' | 'look' | 'read'
+  | 'wave' | 'cheer' | 'stretch' | 'look' | 'read' | 'shrug'
   | 'windup' | 'stomp' | 'press' | 'push' | 'pull' | 'grab' | 'carry' | 'toss' | 'catch' | 'kick' | 'lick';
 
 export type CoreExpression =
@@ -560,7 +620,7 @@ export interface CharacterSpec {
   readonly id: string;                 // 与 PetMeta.id 一致
   readonly heightPx: number;           // scale = 1 时的站立高度，取值 56 - 96，基准 72
   readonly footAnchor: 'bottomCenter'; // 所有后端统一以脚底中心为原点
-  readonly palette: {                  // 语义色板令牌：后端只按令牌取色，便于调色板覆盖与主题适配
+  readonly palette: {                  // 语义色板令牌（CSS 颜色字符串）：后端只按令牌取色，便于调色板覆盖与主题适配
     readonly base: string; readonly accent: string; readonly outline: string; readonly shade: string;
   };
   readonly poses: ReadonlyArray<CorePose | ActionPose | `x-${string}`>;            // x- 前缀为宠物私有姿态
@@ -573,7 +633,7 @@ export interface CharacterSpec {
     readonly nameKey: string;
     readonly renderMode: 'canvas2d' | 'webgl2';
   }>;
-  readonly defaultVariant: string;
+  readonly defaultVariant: string;     // 其 renderMode 必须等于 PetMeta.renderMode
 }
 ```
 
@@ -599,8 +659,8 @@ export interface CharacterSpec {
 
 ```text
 <pawge-stage-host>                                      # all: initial; position: fixed; inset: 0; pointer-events: none; z-index: 2147483000
-  #shadow-root (mode: closed | open)
-    adoptedStyleSheets (回退带 host nonce 的 <style>)
+  #shadow-root (mode: closed | open，默认 closed)
+    adoptedStyleSheets (仅本 Shadow 内回退为带 styleNonce 的 <style>；宿主 document 永不插入 <style>)
     <div class="pawge-viewport">                        # transform/size 实时对齐 window.visualViewport
       <div class="pawge-sandbox-proxies" />             # DomSandbox 代理体层（计算样式内联克隆 / 单字遮罩回退）
       <div class="pawge-slot" data-slot="0">            # 槽位 0：按层叠顺序排列的自适应小画布，均 position:absolute + translate3d 定位
@@ -637,8 +697,13 @@ export interface BubbleRenderPayload {
 export interface ContextMenuAction {
   readonly id: string;
   readonly label: string;
+  readonly icon?: string | undefined;
   readonly disabled?: boolean | undefined;
-  readonly onSelect: () => void;
+  readonly disabledReason?: string | undefined;   // 置灰原因，读屏与悬停提示可见
+  readonly checked?: boolean | undefined;         // 单选 / 开关项
+  readonly progress?: number | undefined;         // [0, 1] 冷却进度（技能盘）
+  readonly children?: ReadonlyArray<ContextMenuAction> | undefined; // 子菜单
+  readonly onSelect?: (() => void) | undefined;   // 有 children 时可省略
 }
 
 export interface StageChromeProvider {
@@ -658,15 +723,35 @@ export interface StageController {
   setModalYield(active: boolean, modalMinZIndex: number | null): void;
   setVisible(visible: boolean): void;
   setSlotFrameRate(slotId: string, tier: 'active' | 'idle' | 'sleep'): void;
+  /** 隐私面纱：以槽位容器 CSS opacity 施加，1 为正常（第 7.2 节） */
+  setSlotVeil(slotId: string, opacity: number): void;
+  /** 选目标模式（第 5.8 节）：显示拦截层与候选高亮，返回用户选中的 EntityId，取消时为 null */
+  pickTarget(candidates: ReadonlyArray<{ readonly id: EntityId; readonly rect: Rect2D; readonly ok: true | { readonly reason: string } }>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal }): Promise<EntityId | null>;
+  /** 经 .pawge-live 区域朗读（仅站长 announce 时使用） */
+  announce(text: string): void;
   dispose(): void;
 }
 ```
+
+**标准菜单**（`core` 组装、`StageChromeProvider` 渲染，站长可经 `chrome` 选项替换外观但不能删去“隐藏”与“静音”）：
+
+| 一级项 | 内容 |
+| --- | --- |
+| 抚摸 / 叫过来 | 等价于对宠物 `pet` 手势 / 让宠物走到指针或焦点附近 |
+| 技能 | 技能盘（第 5.8 节）：图标、名称、冷却进度、“简化表现”标注与置灰原因 |
+| 睡觉 / 叫醒 | 切换睡眠 |
+| 外观 | 美术方案（`variants` 多于一套时出现） |
+| 设置 | 活跃度（`SkillFrequency`）、效果深度（不超过站长上限）、静音、技能名气泡开关 |
+| 隐藏 | 本次会话隐藏；扩展下另有“在本站关闭” |
+| 记忆 | 导出 / 导入 / 清零（带二次确认） |
 
 ### 3.3 跨域 `<iframe>` 安全的零侵入穿透管线与语义手势
 
 1. **常态 100% 穿透**：`<pawge-stage-host>` 与所有 `<canvas>` 常态保持 `pointer-events: none`。
 2. **按下命中与跨域 `<iframe>` 防吞事件锁（关键浏览器陷阱防护）**：
-   - `window` 捕获阶段 `pointerdown` 先触发 `domSandbox.preemptAtPoint(x, y)` 让路检查，再按槽位叠放逆序执行 `getBounds()` + `pet.hitTest(x, y)`（含技能前景道具 `hitTestProp`）。
+   - `window` 捕获阶段 `pointerdown` 先经 `core` 触发 `DomSandboxController.preemptAtPoint(x, y)` 让路检查，再按槽位叠放逆序执行 `getBounds()` + `pet.hitTest(x, y)`（宠物的 `hitTest` 已覆盖其技能前景道具）。
+   - **按在宠物身上的那一次指针序列归 Pawge 独占**：宠物画布对指针透明，按下事件的真实目标是宠物身下的宿主元素。命中宠物时，舞台对该 `pointerdown` 及其后的兼容事件 `mousedown` 调用 `preventDefault()` + `stopImmediatePropagation()`（阻止宿主收到按下、阻止焦点转移与文本选择开始），并登记一次性标记，在随后同一指针的 `click` / `auxclick` / `contextmenu` 到达宿主前于捕获阶段吞掉。这是 Pawge 唯一会拦截的宿主事件：只拦截用户明确按在宠物像素上的那一串，未命中时所有事件原样放行。
+   - **悬停检测节流**：`pointermove` 以被动监听接收，命中检测合并到每帧至多一次，桌面悬停与抚摸手势由此得出，不拦截任何移动事件。
    - **一旦命中宠物并进入拖拽（`grabStart`）**：立即临时将 `.pawge-viewport` 置为 `pointer-events: auto` 并调用 `viewportEl.setPointerCapture(e.pointerId)`，在 `pointerup` / `pointercancel` / `lostpointercapture` / `window.blur` 任一事件触发时**立即复位 `pointer-events: none`**！
    - **触屏拖拽与页面滚动的仲裁**：触屏上浏览器会把手指在宠物上的移动当成页面滚动并发出 `pointercancel`。舞台在 `window` 捕获阶段注册**唯一一个**非被动 `touchstart` 监听，处理函数只做 O(槽位数) 的包围盒比较：命中宠物（或技能道具）时 `preventDefault()` 阻止本次滚动与长按选字，未命中则立即返回、不做任何事。这样触屏可以拎起宠物，而页面其余位置的滚动手感不受影响；`touchstart` 处理耗时计入诊断，`> 1ms` 记 `warn`。
    - **为什么必须这样做**：若不开启拖拽期瞬态捕获屏障，当用户拎着宠物滑过页面内嵌的跨域 `<iframe>`（如 YouTube 视频框、CodeSandbox、广告位）上方时，跨域 `iframe` 会彻底吞掉外部 `window` 的 `pointermove` 与 `pointerup`，导致宠物永远黏在鼠标上无法松手。该机制既保证常态 100% 穿透，又彻底消灭跨域 `iframe` 吞事件死锁。
@@ -692,12 +777,12 @@ export type StageInteractionEvent =
 
 1. **原生 `#top-layer` 与自定义 CSS 模态框双轨退让**：
    - 浏览器原生 `<dialog>:modal` 与 `:fullscreen` 位于 `#top-layer`，天然压在一切 `z-index` 之上 -> 舞台立即回滚 DOM 租约、收起气泡、暂停主动技能；
-   - 宿主自定义 DOM 弹窗（如 React/Radix/AntD 的 `role="dialog"` + `z-index: 1000` 遮罩）在普通层叠上下文中原本低于舞台 `2147483000` -> 感知层测得 `modalMinZIndex` 后，舞台**自动将 `<pawge-stage-host>` 的 `z-index` 动态退让至 `Math.max(0, modalMinZIndex - 1)`**，让宠物真实退到弹窗半透明黑幕后方安静待命（而非像幽灵一样浮在结账弹窗正中间），弹窗关闭后立即恢复原层级！
+   - 宿主自定义 DOM 弹窗（如 React/Radix/AntD 的 `role="dialog"` + `z-index: 1000` 遮罩）在普通层叠上下文中原本低于舞台 `2147483000` -> 感知层测得 `modalMinZIndex`（取弹窗遮罩所在根层叠上下文的有效 `z-index`，即沿祖先链找到挂在根层叠上下文上的那一层）后，舞台**自动将 `<pawge-stage-host>` 的 `z-index` 动态退让至 `Math.max(0, modalMinZIndex - 1)`**，让宠物真实退到弹窗半透明黑幕后方安静待命（而非像幽灵一样浮在结账弹窗正中间），弹窗关闭后立即恢复原层级！
 2. **四级动态帧率与 `prefers-reduced-motion`**：`active (60fps)` / `idle (30fps)` / `sleep (15fps)` / `hidden (0fps)`，全系统统一使用这四个档名（宠物经 `requestFrameRate` 只能申请前三档，`hidden` 由舞台在页面隐藏、最小化、全屏或 `setVisible(false)` 时强制进入）；系统开启减动效时同步 `reducedMotion: true` 切入安静栖息态。
 
 ### 3.5 无障碍与键盘可达
 
-1. **不干扰辅助技术**：`.pawge-viewport` 中的槽位、代理体与选目标层一律 `aria-hidden="true"`、全部画布 `role="presentation"`，宠物与特效永不进入可访问性树、永不抢焦点；**`aria-hidden` 不加在 `<pawge-stage-host>` 本身**，否则其中的控制菜单与朗读区也会对辅助技术隐身；DOM 沙箱效果不改变宿主元素的可访问名称、角色与焦点顺序（第 5 章保证零属性写入）。
+1. **不干扰辅助技术**：`.pawge-viewport` 中的槽位、代理体与选目标拦截层一律 `aria-hidden="true"`、全部画布 `role="presentation"`，宠物与特效永不进入可访问性树、永不抢焦点；**`aria-hidden` 不加在 `<pawge-stage-host>` 本身**，否则其中的控制菜单与朗读区也会对辅助技术隐身；DOM 沙箱效果不改变宿主元素的可访问名称、角色与焦点顺序（第 5 章保证零属性写入）。
 2. **键盘可达的控制菜单**：右键 / 长按菜单为 `role="menu"` + `role="menuitem"`，打开时焦点移入、方向键遍历、`Esc` 关闭并把焦点还给打开前的元素；SDK 提供可选全局快捷键（`PawgeOptions.hotkeys`，默认关闭）用于隐藏 / 召回宠物与打开菜单；快捷键只在焦点不在可编辑区时生效。宠物本身可经菜单项“抚摸 / 叫过来 / 让它睡觉”完成全部核心互动，键盘用户不缺任何能力。
 3. **气泡文本**：气泡默认不朗读；站长可通过 `PawgeDirector.say(..., { announce: true })` 经 Shadow 内 `aria-live="polite"` 区域播报引导语。
 
@@ -707,10 +792,10 @@ export type StageInteractionEvent =
 
 ### 4.1 只读、读写分离、8ms 预算与智能出生选址支持
 
-1. 绝对只读：零 DOM 写操作；严禁读取任何表单控件 `.value` 与可编辑区内容；宿主文本**不进入快照**——仅当技能需要时由 DOM 沙箱按单字 `Range` 即时读取用于绘制代理（第 5.3 节），用后即弃，永不存储、永不外发；跳过 `<pawge-stage-host>`、`[data-pawge-fx]` 与 `[data-pawge-ignore]`。
-2. 空闲只读批处理与读写分离：在空闲回调中合并读取 `getBoundingClientRect` 与 `getComputedStyle`，最多扫描 `600` 候选节点，耗时 `>= 8ms` 即截断。Pawge 自身从不写入影响布局的属性（第 5 章的效果只作用于合成层属性），因此读取不会因 Pawge 而触发额外回流；若宿主自身已使布局失效，首次读取会冲刷一次布局，这部分耗时计入 8ms 预算并据此截断。
+1. 绝对只读：零 DOM 写操作；严禁读取任何表单控件 `.value` 与可编辑区内容；宿主文本**不进入快照**——仅当技能需要时由 DOM 沙箱按单字 `Range` 即时读取用于绘制代理（第 5.3 节），用后即弃，永不存储、永不外发；跳过 `<pawge-stage-host>` 与 `[data-pawge-ignore]` 子树。
+2. 空闲只读批处理与读写分离：在空闲回调（`requestIdleCallback`；不支持的引擎以“下一帧 rAF 之后的 `setTimeout(0)`”模拟，同样受 8ms 预算约束）中合并读取 `getBoundingClientRect` 与 `getComputedStyle`，最多扫描 `600` 候选节点，耗时 `>= 8ms` 即截断。Pawge 自身从不写入影响布局的属性（第 5 章的效果只作用于合成层属性），因此读取不会因 Pawge 而触发额外回流；若宿主自身已使布局失效，首次读取会冲刷一次布局，这部分耗时计入 8ms 预算并据此截断。
 3. **右下/左下悬浮挂件识别（防出生撞车）**：识别紧贴视口底角的 `fixed` 小型悬浮球/客服气泡（如 Intercom/Crisp/回到顶部按钮，面积 `< 12%` 视口）归入 `avoidZones`（`reason: 'floatingWidget'`），供 `LocomotionAdapter.spawn()` 自动避开，绝不出生在网站客服按钮头上。
-4. **敏感分级（只看结构，不读内容）**：`sensitiveInput` 判定为 `input[type=password]`、`autocomplete` 取 `cc-*` / `one-time-code` / `current-password` / `new-password`、`inputmode="numeric"` 且位于 `form` 内带支付或验证语义的 `name` / `id`（如 `card`、`cvc`、`otp`、`pin`）、`[data-pawge-sensitive]` 及其后代；其余 `input` / `textarea` / `select` / `[contenteditable]` / 富文本编辑器根节点归 `input`。`isTyping` 只由“焦点位于可编辑区且 `1.5s` 内有 `keydown`”推出，从不读取按键值与输入内容。
+4. **敏感分级（只看结构，不读内容）**：`sensitiveInput` 判定为 `input[type=password]`、`autocomplete` 取 `cc-*` / `one-time-code` / `current-password` / `new-password`、`inputmode="numeric"` 且位于 `form` 内带支付或验证语义的 `name` / `id`（如 `card`、`cvc`、`otp`、`pin`）、`[data-pawge-sensitive]` 及其后代；其余 `input` / `textarea` / `select` / `[contenteditable]` / 富文本编辑器根节点归 `input`；当前获得焦点或正被指针按住的交互元素（链接、按钮、`summary`、`[tabindex]`）在交互期间归 `activeControl`。`isTyping` 只由“焦点位于可编辑区且 `1.5s` 内有 `keydown`”推出，从不读取按键值与输入内容。
 
 ### 4.2 五大复杂网页拓扑攻克机制
 
@@ -756,7 +841,7 @@ export interface PageSnapshot {
     readonly walkableSegments: ReadonlyArray<readonly [number, number]>;
     readonly semantic: PlatformSemantic;
     readonly material: PlatformMaterial;
-    readonly materialSource: 'inferred' | 'declared'; // declared 来自 data-pawge-material
+    readonly materialSource: 'inferred' | 'declared' | 'fallback'; // declared 来自 data-pawge-material；fallback 为推断不出时的保守 paper（第 5.7 节）
     readonly surfaceColor: readonly [number, number, number, number]; // [R, G, B, A]
     readonly borderRadius: number;
     readonly climbLeft: boolean;
@@ -766,7 +851,7 @@ export interface PageSnapshot {
     readonly effectOffset: { readonly dx: number; readonly dy: number; readonly rotRad: number } | null; // 本平台正承受的 T1 效果位移（第 4.4 节）
     readonly hostCue: string | null;  // 来自 data-pawge-cue
     readonly domCapabilities: {
-      readonly canComposite: boolean;            // T1：可见、非禁区
+      readonly canComposite: boolean;            // T1：可见、非禁区、子树无 fixed / sticky 后代（变换会改变它们的定位基准）、面积 <= 35% 视口
       readonly canClip: boolean;                 // T1 clip-path：宿主自身无 clip-path
       readonly canLiftGlyph: boolean;            // T2 文字：非可编辑、含可见文字、Highlight API 可用（或纯色背景回退）
       readonly liftRegion: 'paint' | 'clone' | null; // T2 整块：可复绘 / 可内联克隆 / 不可
@@ -787,6 +872,8 @@ export interface PageSnapshot {
     readonly idleMs: number;
     readonly pageVisible: boolean;
     readonly routeJustChanged: boolean;
+    readonly hasSelection: boolean; // 页面存在非折叠选区（只判断有无，从不读取选中内容）
+    readonly msSinceScroll: number;
   };
 }
 
@@ -794,6 +881,17 @@ export interface PageSnapshot {
 export interface ElementRegistrar {
   register(el: Element): EntityId;
   sweepDisconnected(): void;
+}
+
+/** 微内核注入给 @pawge/dom-sandbox 的句柄解析器：沙箱只能经此由 EntityId 取回元素，已断开的元素返回 null */
+export interface ElementResolver {
+  resolve(id: EntityId): Element | null;
+}
+
+/** 微内核注入给 @pawge/perception 的租约几何只读视图（数据源是 dom-sandbox，经 core 转接，见第 4.4 节） */
+export interface LeaseGeometryView {
+  isFrozen(id: EntityId): boolean;
+  effectOffset(id: EntityId): { readonly dx: number; readonly dy: number; readonly rotRad: number } | null;
 }
 
 export interface PerceptionController {
@@ -819,7 +917,7 @@ export interface PerceptionController {
 
 所有观察器回调只做 O(1) 标记，不读布局；读取统一在空闲批处理中完成。
 
-**自身效果不污染几何**：T1 合成效果会改变 `getBoundingClientRect()` 的结果（`transform` 计入包围盒）。感知层从 `core` 获得“当前持有合成租约的 `EntityId` 集合”（经内核注入的只读查询，不 import `dom-sandbox`）：这些实体在租约期间**冻结为签发租约前的布局几何**，不重测、不因此标脏；平台在快照中额外带 `effectOffset`（宠物所站平台被踩下沉时的实时位移），由 Locomotion 叠加，使宠物随按钮一起下沉而不会被判离台。租约释放后该实体补测一次。
+**自身效果不污染几何**：T1 合成效果会改变 `getBoundingClientRect()` 的结果（`transform` 计入包围盒）。感知层经内核注入的 `LeaseGeometryView`（第 4.3 节，不 import `dom-sandbox`）获知哪些实体正持有合成租约：这些实体在租约期间**冻结为签发租约前的布局几何**，不重测、不因此标脏；平台在快照中额外带 `effectOffset`（宠物所站平台被踩下沉时的实时位移），由 Locomotion 叠加，使宠物随按钮一起下沉而不会被判离台。租约释放后该实体补测一次。
 
 ### 4.5 声明式站点地标（`data-pawge-*`）
 
@@ -851,13 +949,18 @@ export interface PerceptionController {
 
 由此宿主 DOM 树、属性、框架虚拟 DOM、事件流、焦点、滚动位置、可访问性树**全程零改动**；React / Vue 任意时刻同步重渲染都不会与 Pawge 冲突，因为它们根本看不到 Pawge 的存在。
 
+全书仅有以下三处明确列出的例外，均不进入框架对账、均可当帧撤销：
+1. 文字租约期间向 `document`（及目标所在 Open Shadow Root）的 `adoptedStyleSheets` **追加**一张隐字表，并在 `CSS.highlights` 注册一个名为 `pawge-hidden` 的高亮（第 5.3 节）；
+2. 用户按在宠物像素上的那一次指针序列被 Pawge 独占，不传给宠物身下的宿主元素（第 3.3 节）；
+3. 选目标模式期间，舞台拦截层接住指针事件，宿主收不到（第 5.8 节）。
+
 ### 5.2 四级效果通道
 
 | 等级 | 通道 | 技术 | 典型表现 | 适用条件（感知层预检，见 `domCapabilities`） |
 | --- | --- | --- | --- | --- |
 | **T0 覆盖层**（`overlay`） | 只画在自有画布上 | `fxUnder` / `fxOver` 层绘制，几何跟随平台实时裁剪 | 荧光划线、阅读盖章、脚印、像素蜕皮、聚光、长舌头、墨点 | 任何可见平台（始终可用，零风险） |
 | **T1 合成效果**（`composite`） | 作用于宿主元素本体 | WAAPI 保持型效果：`new Animation(new KeyframeEffect(el, frame, { duration: 0, fill: 'forwards', composite }))`，每帧 `effect.setKeyframes()` 实时更新；`transform` 系属性用 `composite: 'add'` 叠加在宿主自身变换之上 | 按钮被踩下沉回弹、卡片被拽倾斜、标题被顶得晃动、卡角被折起（`clip-path` 裁去纸角 + `fxOver` 画出翻起的纸背）、放大镜（对原元素施加 `scale` + 圆形 `clip-path`，放大的是真实内容） | 元素可见、非禁区；`clip-path` 仅当宿主自身无 `clip-path`；宿主以 `!important` 锁定同一属性时自动降级（见 5.5） |
-| **T2 代理体**（`proxy`） | 原物隐形留位 + 代理体移动 | 文字：Custom Highlight 隐去单字 + 画布按原字体绘制代理字块；整块：原元素经 T1 `opacity: 0` 隐形（占位不变、零回流）+ 代理体 | 把标题里的一个字抠出来颠球再磁吸归位、叼走一枚徽章再放回 | 文字：非可编辑、非禁区；整块：子树小而“可复绘”（5.3 节） |
+| **T2 代理体**（`proxy`） | 原物隐形留位 + 代理体移动 | 文字：Custom Highlight 隐去单字 + 画布按原字体绘制代理字块；整块：原元素以同一个整块租约内部的 WAAPI `opacity: 0` 隐形（占位不变、零回流，不另占合成租约）+ 代理体 | 把标题里的一个字抠出来颠球再磁吸归位、叼走一枚徽章再放回 | 文字：非可编辑、非禁区；整块：子树小而“可复绘”（5.3 节） |
 | **禁区**（永不） | — | — | 修改表单值、派发合成事件（点击 / 聚焦 / 提交）、导航、改变宿主滚动位置、增删或移动宿主节点、改写属性与内联样式 | 一律拒绝，无例外 |
 
 **降级阶梯**：技能声明 `maxTier`，运行时按 `allowedTier`（策略 × 减动效 × 目标能力 × 安全裁决）逐级降到 `proxy → composite → overlay → 纯姿态表演`，每一级都有完整表现，绝不空转或报错。
@@ -872,13 +975,14 @@ export interface PerceptionController {
 
 **整块代理（`liftRegion`）**，按优先级选择：
 1. **画布复绘（`paint`）**：感知层判定为“简单盒”（纯色或线性渐变背景、边框、圆角、阴影、≤ 12 个后代且只含文字与内联 SVG 图标）时，直接读取计算样式在画布上复绘——零 DOM、CSP 最高级安全、可随物理任意变形。
-2. **样式内联克隆（`clone`）**：子树 ≤ 40 节点且不含 `video` / `canvas` / `iframe` / 表单控件时，深克隆并把每个节点的视觉相关计算样式序列化为克隆节点的内联样式（克隆体位于 Shadow 层，页面 CSS 无法作用其中，因此必须内联），去除 `id` / `name` / 事件属性、置 `inert` 与 `aria-hidden`；`<img>` 复用已加载的 `currentSrc`。克隆体放入 `.pawge-sandbox-proxies`，原元素绝不移动或重挂载。
+2. **样式内联克隆（`clone`）**：子树 ≤ 40 节点且不含 `video` / `canvas` / `iframe` / `object` / 表单控件 / 自定义元素（标签名含连字符，克隆会在 Pawge 的 Shadow 内触发其构造逻辑）/ 引用外部符号的 SVG `<use>` 时，深克隆并：移除 `script` / `style` / `link` / `template` 节点，移除全部 `id` / `name` / `on*` / `href` / `src`（`<img>` 除外）/ `style` 属性；再把每个节点的视觉相关计算样式经 CSSOM `style.setProperty()` 写回克隆节点（克隆体位于 Shadow 层，页面 CSS 无法作用其中，因此必须内联；CSSOM 写入不受 CSP `style-src` 内联限制）；置 `inert` 与 `aria-hidden`；`<img>` 复用已加载的 `currentSrc`。克隆体放入 `.pawge-sandbox-proxies`，原元素绝不移动或重挂载。
 3. 两者都不满足：该元素不提供整块代理，技能降级到 T1。
 
 ### 5.4 槽位权限隔离与完整契约
 
 - 微内核持有根控制器 `DomSandboxController`，向每个槽位仅注入绑定 `slotId` 的受限门面 **`SlotDomSandbox`**：宠物只能创建与回滚自身租约。
-- 同一 `EntityId` 同一时刻**互斥租约**（不同槽位、不同通道一律互斥），避免多宠并发改写同一元素；单槽位并发租约上限 4。
+- 同一 `EntityId` 同一时刻**互斥租约**（不同槽位、不同通道一律互斥），避免多宠并发改写同一元素。
+- **效果会话与打扰配额**：一次技能对宿主元素的全部作用必须在一个 `DomFxSession` 内完成（会话内至多 `4` 个租约，例如“踩下按钮 + 抠走其上一个字”）。`DomSandboxController` 是全页唯一能看到所有槽位租约的地方，因此打扰配额在这里统一执行：全页同一时刻至多 `1` 个打开的会话；自主会话（`origin: 'auto'`）每 `60s` 滑动窗口至多 `4` 个；用户点播会话不计入每分钟上限，但仍须等待当前会话结束。纯 T0 覆盖层技能不打开会话、不占配额。
 
 ```ts
 export type DomEffectsPolicy = 'full' | 'composite-only' | 'overlay-only' | 'off';
@@ -934,17 +1038,33 @@ export interface RegionLease extends EffectLease {
   moveProxy(cx: number, cy: number, rotationRad: number, scale: number, ctx?: CanvasRenderingContext2D): void;
 }
 
+export type FxSessionDenial = 'quota' | 'busy' | 'policy' | 'safety';
+
+export interface DomFxSession {
+  readonly origin: 'auto' | 'user';
+  canLease(targetId: EntityId, kind: 'composite' | 'clip' | 'glyph' | 'region'): boolean;
+  composite(targetId: EntityId, opts: { readonly maxDurationMs: number }): CompositeLease | null;
+  liftGlyph(targetId: EntityId, opts?: { readonly prefer?: 'start' | 'end' | 'nearPoint' | undefined; readonly x?: number | undefined; readonly y?: number | undefined; readonly maxDurationMs?: number | undefined }): GlyphLease | null;
+  liftRegion(targetId: EntityId, opts: { readonly maxDurationMs: number }): RegionLease | null;
+  /** 释放会话内全部租约并归还配额；signal 中止时自动调用 */
+  close(): void;
+}
+
 export interface SlotDomSandbox {
   readonly policy: DomEffectsPolicy;
-  canLease(targetId: EntityId, kind: 'composite' | 'clip' | 'glyph' | 'region'): boolean;
-  composite(targetId: EntityId, opts: { readonly maxDurationMs: number; readonly signal?: AbortSignal | undefined }): CompositeLease | null;
-  liftGlyph(targetId: EntityId, opts?: { readonly prefer?: 'start' | 'end' | 'nearPoint' | undefined; readonly x?: number | undefined; readonly y?: number | undefined; readonly maxDurationMs?: number | undefined; readonly signal?: AbortSignal | undefined }): GlyphLease | null;
-  liftRegion(targetId: EntityId, opts: { readonly maxDurationMs: number; readonly signal?: AbortSignal | undefined }): RegionLease | null;
+  /** 打开效果会话；被拒时给出原因与建议重试时间（用户点播据此排队并提示“稍等”） */
+  openSession(opts: { readonly origin: 'auto' | 'user'; readonly signal: AbortSignal }):
+    | { readonly ok: true; readonly session: DomFxSession }
+    | { readonly ok: false; readonly reason: FxSessionDenial; readonly retryAfterMs: number | null };
+  /** 不打开会话的只读预检：当前是否有可能打开（供技能就绪表与菜单置灰使用） */
+  sessionAvailable(origin: 'auto' | 'user'): boolean;
   rollbackMine(reason?: RollbackReason): void;
 }
 
 export interface DomSandboxController {
   readonly activeLeaseCount: number;
+  /** 供 core 转接给感知层的 LeaseGeometryView 数据源（第 4.3 - 4.4 节） */
+  readonly geometry: LeaseGeometryView;
   createSlotView(slotId: string): SlotDomSandbox;
   setPolicy(policy: DomEffectsPolicy): void;
   preemptAtPoint(x: number, y: number): boolean;
@@ -1014,7 +1134,7 @@ export interface MaterialResponse {
 规则：
 
 1. **语义决定能抠什么**：`pluck` 只对 `semantic` 为 `heading` 或 `text` 且材质为 `paper` 的平台开放；`code` 永不抠字。
-2. **站长可纠正**：推断置信度低或站长不满意时，用 `data-pawge-material` 覆盖（第 4.5 节）。推断不出的元素归 `paper` 的保守子集（只开放 `bump` 与 `mark`）。
+2. **站长可纠正**：推断置信度低或站长不满意时，用 `data-pawge-material` 覆盖（第 4.5 节）。推断不出的元素记为 `material: 'paper'`、`materialSource: 'fallback'`，只开放 `bump` 与 `mark` 两个动词。
 3. **动作驱动强度**：表中弹性参数是上限；实际位移由宠物物理驱动（落地速度、拖拽距离、体重系数 `heightPx / 72`），同一按钮被小宠物踩和被大宠物踩深浅不同。
 4. **锚定平台规则**：宠物站在、正在攀爬或正要跳往的平台，只有 `press` 与 `bump` 允许作用于它（宠物随之一起下沉，见第 4.4 节 `effectOffset`）；其余动词需要宠物先离开该平台。平台正承受效果时，大脑不得把它选为新的跳跃或攀爬目标。
 
@@ -1022,19 +1142,25 @@ export interface MaterialResponse {
 
 技能既是宠物自主生活的一部分，也是用户可以主动“点播”的玩法。两条路径共享同一个技能实现与全部安全约束。
 
+```ts
+export type SkillFrequency = 'off' | 'rare' | 'normal' | 'lively';
+```
+
 **一、自主施放（默认路径）**
 
 1. 由大脑 `performSignatureSkill` 意图（第 8.4 节）在效用分胜出时发起；`SkillFrequency` 决定单宠两次自主技能的最短间隔：`off`（从不）/ `rare`（`180s`）/ `normal`（`45s`，默认）/ `lively`（`20s`），并在此基础上叠加各技能自身 `cooldownSec`。
-2. **页面级打扰配额**（由 `core` 统一计数，跨全部宠物）：同一时刻最多 `1` 个 T1 / T2 效果在作用宿主元素；每分钟最多 `4` 次作用宿主元素的技能；T0 覆盖层技能不占配额。
-3. **静默时机**：以下任一成立时不发起自主技能（用户点播不受此限）：用户正在打字、`800ms` 内有滚动、页面存在非空文本选区、指针距目标 `< 120px`（用户可能正要点它）、目标在播放中的媒体附近、安全裁决非 `normal`。
+2. **页面级打扰配额**（由 `DomSandboxController` 以效果会话统一执行，跨全部宠物，第 5.4 节）：同一时刻至多 `1` 个技能在作用宿主元素；自主技能每分钟至多 `4` 次作用宿主元素；T0 覆盖层技能不占配额。
+3. **静默时机**：以下任一成立时不发起自主技能（用户点播不受此限）：`signals.isTyping`、`signals.msSinceScroll < 800`、`signals.hasSelection`、指针距目标 `< 120px`（用户可能正要点它）、目标与 `reason: 'video'` 的回避区相交、安全裁决非 `normal`。
+4. **就绪表**：`SkillRunner` 每次大脑步进前把以上条件、技能冷却与 `sessionAvailable('auto')` 汇总为 `SkillReadiness[]` 交给大脑（第 2.2 节），大脑只在 `ready` 的技能中挑选，因此任何大脑实现都不会突破频率与配额。
 
 **二、用户点播（菜单 / 技能盘）**
 
-1. **入口**：右键或长按宠物打开菜单，“技能”分组即技能盘：列出 `trigger` 为 `user` / `both` 的技能，显示图标、名称、冷却进度；当前 `domEffects` 策略或安全裁决使该技能只能降级时标注“简化表现”，完全不可用时置灰并给出原因。双击宠物等同于点播它的招牌技能。
+1. **入口**：右键或长按宠物打开菜单，“技能”分组即技能盘：列出 `trigger` 为 `user` / `both` 的技能，显示图标、名称、冷却进度；当前 `domEffects` 策略或安全裁决使该技能只能降级时标注“简化表现”，完全不可用时置灰并给出原因。双击清醒的宠物等同于点播它的招牌技能（`signature: true`）；双击熟睡的宠物只唤醒它。
 2. **目标选择**：`userTargeting: false` 的技能由宠物自动挑最合适目标（按 5.6 节打分）。`userTargeting: true` 的技能进入**选目标模式**：
    - 舞台的 `.pawge-target-layer` 临时置 `pointer-events: auto` 覆盖视口，宿主在此期间收不到任何指针事件，因此用户的选择点击绝不会误触页面上的链接或按钮；
    - 指针悬停时在覆盖层画出可选目标的高亮框（按材质反应表过滤，不可选的元素显示禁止光标与一句原因），宠物同时转头看向当前高亮目标；
-   - 单击确定目标；`Esc`、右键、点击宠物本身或 `8s` 无操作即取消，拦截层立即撤销；键盘用户可用 `Tab` / 方向键在可选目标间切换、`Enter` 确认。
+   - 单击确定目标；`Esc`、右键、点击宠物本身或 `8s` 无操作即取消，拦截层立即撤销（期间仅 `Esc` 一个按键被 Pawge 截获）；
+   - **键盘选目标**不走拦截层（它对辅助技术隐藏），而在浮层菜单里展开一个可访问的候选列表（`role="listbox"`）：每个候选以“序号 + 语义 + 材质”命名（如“目标 3 / 12：标题，纸”，从不读取页面文字），方向键切换时覆盖层同步高亮对应元素，`Enter` 确认、`Esc` 返回。
 3. **点播优先**：用户点播不受 `SkillFrequency` 与静默时机限制，但仍受冷却、打扰配额（超额时排队等待并在气泡里提示“稍等”）、安全裁决与禁区约束。
 
 **三、反馈**
@@ -1110,10 +1236,10 @@ export interface StorageBackend {
 
 1. **作用域**：SDK 模式下记忆存放在宿主站点源下（键前缀 `pawge:v1:<petId>:`），因此同一只宠物在不同站点各有一份独立记忆，这是浏览器同源隔离的必然结果，也是隐私上更安全的默认；扩展模式统一存放在 `chrome.storage.local`，宠物跨站共享同一份记忆。
 2. **后端选择**：`storage: 'auto'` 依次尝试 IndexedDB → localStorage → 内存，降级时发 `ERR_STORAGE_FALLBACK`（`recoverable: true`）；内存后端在页面关闭后遗忘一切，宠物照常生活。
-3. **多标签写入**：只有持有漫游主权（`isPrimaryActive`）的标签页写记忆；其余标签页只读。写入一律经 `put(..., expectedRevision)` 比较写入，冲突时重读、合并（数值取较新、计数取较大）后重试，绝不互相覆盖。
+3. **多标签写入**：`roaming` 模式下只有持有漫游主权（`isPrimaryActive`）的标签页写记忆，其余标签页只读；`independent` 模式下各标签页都会写。写入一律经 `put(..., expectedRevision)` 比较写入，冲突时重读、合并（数值取较新、计数取较大）后重试，绝不互相覆盖。
 4. **落盘节奏**：空闲时间片节流写入（至多每 `15s` 一次），`pagehide` / `visibilitychange: hidden` / 热切换 / 卸载时立即 `onFlush`。
 
-### 6.2 双后端跨窗口/跨站点灵魂漫游协调器（`PresenceCoordinator`）
+### 6.2 双后端跨窗口/跨站点灵魂漫游（`PresenceAdapter`）
 
 为彻底解决“同源多标签页”与“MV3 扩展跨不同域名标签页”两套浏览器隔离模型的漫游问题，抽象统一的 `PresenceAdapter` 契约并提供两套原生后端：
 
@@ -1140,13 +1266,15 @@ export interface PresenceAdapter {
 }
 ```
 
+**主权规则**（两种后端一致）：持锁者即主权页。主权页在页面隐藏超过 `1s` 后主动释放；可见且获得焦点的标签页在没有主权页时立即接管，在有主权页时发出移交请求，由主权页在下一帧以 `roamExit` 走出边缘后释放；同时有多个可见窗口时，主权停留在最近获得焦点者，不来回抢夺（移交请求之间至少间隔 `3s`）。
+
 `presenceMode` 默认 `'roaming'`：同一浏览器里一只宠物同一时刻只活在一个标签页。非主权标签页不挂槽位画布、不跑感知扫描（零开销），只保留舞台壳与一个微型“它在别处”状态，供菜单显示“叫它过来”（点击即请求主权移交）。`'independent'` 下每个标签页各自运行一只独立实例，互不协调，适用于站长希望每页都有宠物的场景。
 
 1. **网页 SDK 同源后端（`WebLocksPresenceAdapter`）**：
    - 结合 **Web Locks API（`navigator.locks`）** + `BroadcastChannel('pawge_presence')`：当用户从并排窗口 A 切至窗口 B 时，窗口 A 收到礼貌移交信号驱动宠物迈出屏幕边缘（`roamExit`）并主动释放锁，窗口 B 接锁驱动宠物跃入（`roamEnter`）；
    - **崩溃与强关标签秒级自愈**：若活跃标签页直接被 `Ctrl+W` 关闭或崩溃，浏览器内核在 `0ms` 内自动释放其持有的 `navigator.locks`，剩余可见窗口在 `< 50ms` 内无阻塞接管灵魂，**绝不出现心跳死锁丢宠**！
 2. **MV3 浏览器扩展跨站后端（`ExtensionRuntimePresenceAdapter`）**：
-   - 因 `BroadcastChannel` 与 `navigator.locks` 受同源策略限制无法跨 `github.com` 与 `developer.mozilla.org` 通信，扩展态由 **Background Service Worker** 统一监听 `chrome.tabs.onActivated` 与 `chrome.windows.onFocusChanged`，通过 `chrome.runtime.Port` 长连接跨任意不同域名标签页调度唯一活跃灵魂进出场，共享 `chrome.storage.local` 实时内驱状态。
+   - 因 `BroadcastChannel` 与 `navigator.locks` 受同源策略限制无法跨 `github.com` 与 `developer.mozilla.org` 通信，扩展态由扩展后台（Chromium 为 Service Worker，Firefox 为事件页，第 7.7 节）统一监听 `chrome.tabs.onActivated` 与 `chrome.windows.onFocusChanged`，通过 `chrome.runtime.Port` 长连接跨任意不同域名标签页调度唯一活跃灵魂进出场，共享 `chrome.storage.local` 实时内驱状态。
 
 ### 6.3 零外链程序化微音效总线（`@pawge/audio`）
 
@@ -1162,13 +1290,13 @@ export interface PresenceAdapter {
 
 `loadPet(newPet, slotId)` 严格按 6 步事务执行：
 1. 后台加载模块，校验 `meta.apiVersion`（不兼容发 `ERR_PET_INCOMPATIBLE` 中止），并完成 `await newPet.preload?.()`（期间旧宠照常运行；失败直接发可恢复 `error` 中止）；
-2. 同步执行旧槽位 `domSandbox.rollbackMine('unmount')` -> 触发旧宠 `onFlush` 落盘 -> 调用 `await oldPet.unmount()`；
+2. 同步执行 `DomSandboxController.rollbackSlot(slotId, 'unmount')` -> 触发旧宠 `onFlush` 落盘 -> 调用 `await oldPet.unmount()`；
 3. 按新旧 `renderMode` 复用或重建该槽位的 `body` 层画布（`renderMode` 相同则复用，不同则换上下文），`fxUnder` / `fxOver` 一律回收待新宠按需申请；
 4. 读取信封存储并运行 `newPet.migrateMemory?.()`，注入专属 `PetWorld` 调用 `await newPet.mount(world)`；
 5. 若 `mount()` 抛错：回滚新宠残留，按旧 `renderMode` 重建 `body` 层并重新挂载 `oldPet` 确保不丢宠，发出 `ERR_PET_LOAD_FAILED`；
 6. 挂载成功恢复主循环并发出 `petLoaded` 事件。
 
-同一宠物切换美术方案（`setVariant`，第 2.4 节）走同一事务，但第 4 步不重读记忆、不重建大脑与运动状态，只换躯体与 `RenderPipeline`，宠物在原地换装继续生活。
+同一宠物切换美术方案（`PawgeInstance.setVariant`，第 2.4 节）走简化事务：回滚该槽位租约 -> 按新方案的 `renderMode` 复用或重建 `body` 层 -> 调用 `pet.setVariant(variantId, world)`（只换躯体与 `RenderPipeline`，不重读记忆、不重建大脑与运动状态）；失败则按旧方案重建并发 `ERR_PET_LOAD_FAILED`（`recoverable: true`），宠物在原地换装继续生活。
 
 ### 7.2 不可绕过的安全裁决（`SafetyGovernor`）
 
@@ -1191,13 +1319,24 @@ export interface SafetyVerdict {
 }
 ```
 
+多种条件同时成立时按 `avertGaze > yieldModal > dragged > yieldInput > quiet > normal` 取最高者。各模式的能力开关：
+
+| 模式 | `allowSkills` | `allowDomEffects` | 说明 |
+| --- | --- | --- | --- |
+| `normal` | 是 | 是 | — |
+| `avertGaze` | 否 | 否 | 进行中的技能立即中止，全部租约释放 |
+| `yieldModal` | 否 | 否 | 同上；舞台层级同时退让（第 3.4 节） |
+| `dragged` | 否 | 否 | 拎起即中止技能 |
+| `yieldInput` | 是（仅 T0 覆盖层） | 否 | 不打扰正在输入的人 |
+| `quiet` | 是（仅 T0 覆盖层） | 否 | 减动效时只保留静态印记 |
+
 1. **模块化宠物**：`createModularPet` 在 Mind 之前执行裁决——`avertGaze` 直接下发“背身 / 捂眼 + 撤离 `avoidRects`”指令并屏蔽 Mind 决策，`allowSkills: false` 时中止进行中的技能协程。任何自定义或 AI 大脑都无法绕过。
-2. **完全自治宠物**：内核同样下发裁决；若宠物在 `300ms` 内未进入合规状态（其 `getInspectState().stance` / `action` 未响应，或 `getBounds()` 仍与 `avoidRects` 相交），舞台对该槽位施加**隐私面纱**——画布淡出至 `opacity: 0.15` 并禁用其全部 DOM 租约，直到合规或裁决解除。
+2. **完全自治宠物**：内核同样下发裁决；合规判定为“`300ms` 内经 `emitState({ safetyAck })` 确认了当前模式，且 `getBounds()` 不与 `avoidRects` 相交”。不合规时舞台以 `setSlotVeil(slotId, 0.15)` 对该槽位施加**隐私面纱**，并禁用其全部 DOM 租约，直到合规或裁决解除。
 3. 裁决期间 `SlotDomSandbox` 自动收紧到对应策略（`avertGaze` / `yieldModal` 时全部租约立即释放）。
 
 ### 7.3 槽位级故障隔离熔断器（`SlotCircuitBreaker`）
 
-所有进入 `PetModule` 的调用（`update`、`onInteraction`、`onDirectorCommand`、`hitTest`、`onResize`）均由槽位独立错误边界包裹：
+所有进入 `PetModule` 的调用（`mount`、`update`、`onInteraction`、`onDirectorCommand`、`hitTest`、`getBounds`、`getPaintBounds`、`getInspectState`、`onResize`、`setVariant`、`unmount`）均由槽位独立错误边界包裹，异步调用的拒绝同样被捕获：
 - 捕获同步或异步协程异常后立即写入内部环形诊断缓冲区，**绝不向外泄漏未捕获异常污染宿主网站全局 `window.onerror` / `unhandledrejection`**；
 - 异常**当帧**立即执行该槽位 `rollbackMine('fault-circuit')` 保护宿主 DOM，并跳过该槽位本帧剩余步骤（单次异常不卸载，下一帧照常尝试）；
 - 同一槽位在 `3s` 滑动窗口内累计 `3` 次异常即跳闸隔离（自动卸载该故障槽位、销毁其画布并发出单次 `ERR_PET_RUNTIME_FAULT`），宿主网页与同屏其余宠物零感知继续运行。
@@ -1232,6 +1371,8 @@ export interface PawgeEventMap {
   readonly interaction: { readonly slotId: string; readonly petId: string; readonly event: StageInteractionEvent };
   readonly skill: { readonly slotId: string; readonly petId: string; readonly skillId: string; readonly stage: 'start' | 'complete' | 'aborted' };
   readonly stateChange: { readonly slotId: string; readonly petId: string; readonly action: string; readonly expression: string };
+  readonly variantChange: { readonly slotId: string; readonly petId: string; readonly variant: string };
+  readonly presence: { readonly primary: boolean };
   readonly error: PawgeError;
 }
 
@@ -1249,15 +1390,15 @@ export interface PawgeDiagnostics {
 export interface PawgeOptions {
   readonly pet?: PetInput | undefined;
   readonly pets?: ReadonlyArray<PetInput> | undefined;
-  readonly locale?: string | undefined;
+  readonly locale?: string | undefined; // 默认取 navigator.language，按 7.5 节回退链匹配
   readonly scale?: number | undefined; // 0.5 - 2.0，默认 1.0
   readonly zIndex?: number | undefined; // 默认 2147483000
-  readonly shadowMode?: 'closed' | 'open' | undefined;
+  readonly shadowMode?: 'closed' | 'open' | undefined; // 默认 'closed'；'open' 仅供调试与自动化测试
   readonly styleNonce?: string | undefined; // 极端不支持 adoptedStyleSheets 环境下的 CSP nonce 回退
   readonly allowIframe?: boolean | undefined; // 默认 false，防止误注入第三方子 iframe
   readonly domEffects?: DomEffectsPolicy | undefined; // 默认 'full'
   readonly presenceMode?: 'roaming' | 'independent' | undefined; // 默认 'roaming'（第 6.2 节）
-  readonly skillFrequency?: 'off' | 'rare' | 'normal' | 'lively' | undefined; // 默认 'normal'（第 5.8 节）
+  readonly skillFrequency?: SkillFrequency | undefined; // 默认 'normal'（第 5.8 节）
   readonly hotkeys?: { readonly toggleVisible?: string | undefined; readonly openMenu?: string | undefined } | false | undefined; // 默认 false（第 3.5 节）
   readonly muted?: boolean | undefined; // 默认 true：站点默认静音，需站长显式开启或用户在菜单中开启
   readonly storage?: 'auto' | 'indexeddb' | 'localstorage' | 'memory' | undefined;
@@ -1289,7 +1430,7 @@ export interface PawgeInstance {
   setLocale(locale: string): Promise<void>;
   setScale(scale: number): void;
   setDomEffects(policy: DomEffectsPolicy): void;
-  setSkillFrequency(freq: NonNullable<PawgeOptions['skillFrequency']>): void;
+  setSkillFrequency(freq: SkillFrequency): void;
   setVariant(slotId: string, variantId: string): Promise<void>; // 切换美术方案（第 2.4 节）
   updatePrivacy(partial: NonNullable<PawgeOptions['privacy']>): void;
   clearMemory(petId?: string): Promise<void>;
@@ -1334,7 +1475,7 @@ export interface PawgeInstance {
 1. **权限最小化**：`storage`、`tabs`（只用于漫游时识别活跃标签，不读 URL 与标题）与内容脚本注入；不申请 `history`、`cookies`、`webRequest`、`clipboardRead`，不含任何远程代码。主机权限默认按需（`activeTab` 加用户在 Popup 中一键“在所有网站启用”后才请求 `<all_urls>`）。
 2. **跨浏览器**：同一份代码构建 Chromium（后台为 Service Worker）、Firefox（后台为事件页 `background.scripts`）与 Safari（Web Extension 包装）三个目标；`ExtensionRuntimePresenceAdapter` 只依赖三者共有的 `runtime.Port` 与 `storage.local`。
 3. **Popup 控制台**：宠物选择与美术方案切换、静音、活跃度、效果深度、本站关闭 / 仅本次关闭、记忆导出 / 导入 / 清零、诊断面板（与 `getDiagnostics()` 同源）。
-4. **按站点规则**：用户可按域名关闭、降低效果深度或静音；站点 `<meta name="pawge" content="off">` 与用户规则同时生效，取更保守者。
+4. **按站点规则**：用户可按域名关闭、降低效果深度或静音；站点 `<meta name="pawge" content="off">` 与用户规则同时生效，取更保守者。站点规则是用户自己写下的设置，单独存放在扩展的设置区，只含用户主动添加的主机名，从不自动记录浏览过的站点，也不进入宠物记忆（第 11.3 节）。
 
 ### 7.8 宠物的分发、加载与兼容
 
@@ -1350,7 +1491,7 @@ export interface PawgeInstance {
 ### 8.1 2D 渲染、分层合成管线与四种 2D 躯体后端（`@pawge/kit-render-2d`）
 
 1. **分层 Canvas 2D 标准合成器（`Canvas2DPipeline`，实现 `RenderPipeline` 契约；合成逻辑留在 2D 工具包而非污染 `stage`）**：按第 2.1 节的三层自适应画布分五步落位，每层只在自身包围盒内工作：
-   - **Pass 1（每层：按需扩缩、清除与像素栅格对齐）**：`SlotSurface.begin()` 按本帧内容包围盒扩缩画布、`clearRect` 脏区并预置视口坐标变换（`dpr` 上限 `2`）；像素风模式自动 `imageSmoothingEnabled = false` 并将角色渲染原点按逻辑像素倍率 `round(basePixelScale * viewport.scale)` 取整吸附，消灭亚像素游走闪烁；
+   - **Pass 1（每层：按需扩缩、清除与像素栅格对齐）**：`SlotSurface.begin()` 按本帧内容包围盒扩缩画布、`clearRect` 脏区并预置视口坐标变换（`dpr` 上限 `2`）；像素风模式自动 `imageSmoothingEnabled = false` 并将角色渲染原点按逻辑像素倍率 `round(PixelPack.pixelScale * viewport.scale)`（`pixelScale` 为资产声明的每逻辑像素屏幕像素数）取整吸附，消灭亚像素游走闪烁；
    - **Pass 2（`fxUnder` 层：随页驻留印记）**：渲染 `spawnDecal` 驻留池中尚未过期的 `WorldDecalSpec`（荧光笔划线、印章、蜕皮），自动裁剪在目标 `platform.rect`（跟随嵌套滚动裁剪，技能结束宠物走开后仍按 `ttlSec` 平滑渐隐）；池空即回收该层；
    - **Pass 3（`body` 层：接触阴影、躯体与探头局部遮挡）**：先按 `groundDistancePx` 绘制统一接触阴影（第 2.4 节），再执行 `PuppetAdapter.render2D`；若 `peekOccluderId !== null`，紧接着仅对该目标卡片执行圆角 `destination-out` 擦除（只裁躲在卡后的躯体）；
    - **Pass 4（`fxOver` 层：前景跨屏道具与近景粒子）**：执行 `SkillRenderLayer.renderForegroundProps`（跨屏长舌头、翻起的纸角、弹跳字块）与近景粒子池；无内容即回收该层；
@@ -1369,13 +1510,13 @@ export interface PawgeInstance {
 
 ### 8.3 帧率无关空间运动与寻路包（`@pawge/kit-motion`）
 
-1. **120Hz 固定子步物理累加器与基准手感参数**（`FIXED_DT = 1/120s`，单帧上限 6 子步 + 线性渲染插值，确保 `15fps..240Hz` 任意帧率下弹道与弹簧阻尼 100% 恒等）：
+1. **120Hz 固定子步物理累加器与基准手感参数**（`FIXED_DT = 1/120s`，内核已把 `dt` 钳制到 `<= 1/15 s`，故单帧至多 8 子步；线性渲染插值，确保 `15fps..240Hz` 任意帧率下弹道与弹簧阻尼 100% 恒等；超过 `1/15 s` 的卡顿按慢放处理而非跳帧）：
 
 | 物理参数 | 基准值（随 `viewport.scale` 等比缩放位移量） | 物理语义 |
 | --- | --- | --- |
 | `gravityPx` | `1800 px/s²` | 跳跃与自由落体重力加速度 |
 | `walkSpeedPx` / `runSpeedPx` / `climbSpeedPx` | `95` / `220` / `80 px/s` | 常规步行 / 奔跑撤离 / 实边攀爬速度 |
-| `maxJumpHeightPx` | `2.2 * petHeightPx * scale` | 单次常规起跳最大垂直高度 |
+| `maxJumpHeightPx` | `2.2 * CharacterSpec.heightPx * scale` | 单次常规起跳最大垂直高度 |
 | `airDrag` / `wallBounce` / `floorBounce` | `0.015` / `0.42` / `0.25` | 抛掷空阻 / 视口侧壁反弹 / 高速落地（`vy > 650`）二次小弹跳 |
 | `squashStiffness` / `dragSwingGain` | `180`（临界阻尼 `2*sqrt(k)`） / `0.00045` | 落地挤压拉伸刚度 / 拖拽水平加速度钟摆增益（钳制 `±0.66 rad`） |
 
@@ -1395,7 +1536,7 @@ export interface PawgeInstance {
 | 触发源 | `energy` | `mood` | `affinity` | `curiosity` | 刺激池与特殊状态效果 |
 | --- | --- | --- | --- | --- | --- |
 | `tap` | `+0.5` | `+2` | `+0.3` | `+4` | `arousal +15`（熟睡被点醒另 `annoyance +8`，3s 内连戳 `>= 4` 次触发不耐烦微表情） |
-| `doubleTap` | `+1` | `+5` | `+0.6` | `+6` | `warmth +25`，唤醒睡眠并赋予 `120s` 唤醒保护期，高概率触发开心姿态或招牌技能 |
+| `doubleTap` | `+1` | `+5` | `+0.6` | `+6` | `warmth +25`；熟睡时只唤醒并赋予 `120s` 唤醒保护期，清醒时由 `SkillRunner` 点播招牌技能（第 5.8 节），招牌技能不可用时播放开心姿态 |
 | `pet`（每 1s） | `+0.5` | `+6 * intensity` | `+1.2 * intensity` | `-2` | `warmth +30`、`annoyance -20`（熟睡轻抚不吵醒，触发呼噜微音效） |
 | `grabStart` / 轻放 | `-1` | `0` | `+0.2` | `+2` | 拎起 `arousal +35`；轻放（`< 500 px/s`）`arousal -10` |
 | 剧烈抛掷（`>= 1100 px/s`） | `-4` | `-12` | `-1.5` | `-5` | `annoyance +45`，落地触发 `dizzy` 眩晕 `2.6s` |
@@ -1408,7 +1549,7 @@ export interface PawgeInstance {
    - 严格受 **P0（拖拽抛掷） > P1（离屏回归；捂眼背身、禁区撤离与弹窗退让由内核 `SafetyGovernor` 强制执行，大脑只需在此级让路而不重复实现） > P2（手势反馈 / 同伴 `< 260px` 转向挥手音符社交 / `hostCue` 彩蛋） > P3（习惯链 / 巡逻 / 睡眠 / 专属技能）** 四级打断仲裁。
 
 ### 8.5 可打断技能协程与深度网页特效包（`@pawge/kit-skills`）
-- **`SkillRunner` + `createModularPet`**：以 `AbortController` 驱动五阶段技能协程，经 `RenderPipeline` 契约（不直接 import 渲染工具包）把技能道具与上限 16 个的 FIFO `WorldDecal` 驻留池交给分层合成；内置材质推断、材质反应表与选目标过滤（第 5.7 - 5.8 节），自主频率由 `SkillFrequency` 控制，页面级打扰配额向 `core` 申请；技能按 `allowedTier` 沿 `proxy → composite → overlay → 纯姿态表演` 逐级降级，租约被拒或中途让位时自动切换到下一级分支，绝不报错空转；
+- **`SkillRunner` + `createModularPet`**：以 `AbortController` 驱动五阶段技能协程，经 `RenderPipeline` 契约（不直接 import 渲染工具包）把技能道具与上限 16 个的 FIFO `WorldDecal` 驻留池交给分层合成；内置材质推断、材质反应表与选目标过滤（第 5.7 - 5.8 节），自主频率由 `SkillFrequency` 控制，作用宿主元素前经 `world.domSandbox.openSession()` 取得效果会话（页面级打扰配额在此执行），并向大脑提供 `SkillReadiness` 就绪表；技能按 `allowedTier` 沿 `proxy → composite → overlay → 纯姿态表演` 逐级降级，租约被拒或中途让位时自动切换到下一级分支，绝不报错空转；
 - **六大高表现力网页互动组件**（即第 5.7 节八个互动动词的引擎实现，按第 5.2 节效果通道分级，均内置降级分支）：
   1. `DomElasticReactor`（`press` / `tilt` / `bump`，T1：WAAPI `translate`/`scale` 叠加，按钮与卡片被踩下沉、被舌头拉拽后弹性回位，下沉深度由宠物落地速度驱动）；
   2. `PaperCornerFolder`（`fold`，T1 + T0：WAAPI `clip-path` 真切卡片顶角，`fxOver` 同步绘制翻起纸背与投影，翻折角度由拖拽距离驱动）；
@@ -1435,16 +1576,17 @@ pawge/
     stage/              # Shadow 多槽画布容器、跨屏 DPI/visualViewport 对齐、跨域 iframe 拖拽锁、弹窗退让、浮层与节能调度
     storage/            # 信封版本化存储、迁移管线、WebLocks 同源多宠小队漫游后端
     audio/              # 零外链单实例 Web Audio 微音效合成总线与四重静音礼仪
-    core/               # 微内核装配、ElementRegistry、6 步原子热切换、槽位故障熔断器、遥测、Director API
+    core/               # 微内核（只依赖 contracts）：ElementRegistry、运行时接线、SafetyGovernor、6 步原子热切换、槽位故障熔断器、遥测、Director API
     kit-render-2d/      # 分层 2D 合成器；程序化矢量 / 2D 骨骼（RigPack）/ 位打包像素（PixelPack）/ 图集（AtlasPack）四种躯体后端；遮挡、视线、调色板、粒子与 Alpha 拾取
     kit-render-3d/      # glTF 平面化渲染：Toon 着色、平滑法线描边、骨骼与形态键、WebGL 恢复
     kit-motion/         # 120Hz 固定子步物理、智能出生、多宠防重叠、实边攀爬、局部滚动 A* 与双模回归
     kit-brain/          # 四维内驱、防往复探索记忆、RoutineChain 习惯链、内驱物理联动、Utility AI 与 P0-P3
-    kit-skills/         # AbortSignal 五阶段技能协程机、createModularPet（含 SafetyGovernor 接入）与六大网页互动组件
-    sdk/                # ESM、声明式 data-* IIFE、React / Vue / Svelte / WebComponent 薄封装
+    kit-skills/         # AbortSignal 五阶段技能协程机、createModularPet（应用内核安全裁决）、材质推断与反应表、技能就绪表与六大网页互动组件
+    sdk/                # 组装根（createPawge / createPawgeWith）、ESM、声明式 data-* IIFE、React / Vue / Svelte / WebComponent 薄封装
+    testkit/            # 各插拔点的契约一致性测试套件（第 1.5 节），供官方与第三方实现共用
   pets/
     dummy-box/          # 四维正交灰盒验证宠物
-    bookmark/           # 1.0 旗舰矢量宠物：书签精灵（躯体后端在 Studio 并排对比后选定；立体折角、真字颠球、荧光划线、盖章）
+    bookmark/           # 1.0 旗舰宠物：书签精灵（美术方案在 Studio 并排对比后选定；立体折角、真字颠球、荧光划线、盖章）
     chameleon/          # 1.0 旗舰位打包像素风宠物：像素变色龙（炮塔眼、实时取色伪装、跨屏吐舌拽按钮、蜕皮）
   apps/
     studio/             # Pet Studio 全栈可视化调试与 Chaos Monkey 混沌压测工作台
@@ -1456,9 +1598,9 @@ pawge/
     BLUEPRINT_0_TO_1.md # 本架构蓝图
 ```
 
-- 宠物包只依赖 `@pawge/contracts` 与所选 `kit-*`；
+- 宠物包只依赖 `@pawge/contracts` 与所选 `kit-*`；`core` 只依赖 `@pawge/contracts`；只有 `@pawge/sdk` 与 `apps/extension` 两个组装根可以同时依赖多个实现包；
 - 全部库包声明 `"sideEffects": false` 与显式 ESM `exports`；
-- ESLint `boundaries` 硬锁第 1.3 节 DAG；隐私静态规则全仓封禁 `.value`、`document.cookie`、`navigator.clipboard` 与非授权运行时网络调用。
+- ESLint `boundaries` 硬锁第 1.3 节 DAG；隐私静态规则全仓封禁对宿主元素的 `.value`、`.textContent`、`.innerText`、`.innerHTML` 读取，以及 `document.cookie`、`navigator.clipboard`、`fetch` / `XMLHttpRequest` / `WebSocket` / `sendBeacon`；唯一豁免是 `dom-sandbox` 内的单字读取模块（经 `Range.toString()` 读取一个字符），该模块由白名单列名并要求代码审查。
 
 ### 9.2 Pet Studio 全栈工作台（`apps/studio`）
 
@@ -1470,7 +1612,7 @@ pawge/
 
 ### 9.3 三层自动化验证矩阵
 
-1. **单元与契约测试（Vitest）**：各包零耦合独立测试——全部躯体后端对 `CharacterSpec` 必备姿态与接触标记的覆盖断言、材质反应表与选目标过滤、打扰配额计数、嵌套裁剪栈与 `sticky` 几何补偿、`120Hz` 子步在不同输入帧率下的弹道一致性断言、防往复探索权重、`CSS.highlights` 抠字与 WAAPI 合成租约零 DOM / 零属性变动断言、分层画布按需分配与回收断言、跨版本存储迁移、熔断器“出错当帧回滚、`3s` 内 `3` 次跳闸”断言。
+1. **单元与契约测试（Vitest）**：每个官方实现都必须跑通 `@pawge/testkit` 中对应插拔点的一致性套件（第 1.5 节）；各包零耦合独立测试——全部躯体后端对 `CharacterSpec` 必备姿态与接触标记的覆盖断言、材质反应表与选目标过滤、打扰配额计数、嵌套裁剪栈与 `sticky` 几何补偿、`120Hz` 子步在不同输入帧率下的弹道一致性断言、防往复探索权重、`CSS.highlights` 抠字与 WAAPI 合成租约零 DOM / 零属性变动断言、分层画布按需分配与回收断言、跨版本存储迁移、熔断器“出错当帧回滚、`3s` 内 `3` 次跳闸”断言。
 2. **跨引擎真实浏览器回归（Playwright — Chromium / WebKit / Firefox）**：空白 100% 穿透、拖拽横跨跨域 `iframe` 不粘连、分层渲染管线 `destination-out` 像素采样断言、局部滚动裁剪与滑落、自定义弹窗 `z-index` 退居幕后、严苛 CSP（`img-src 'none'; style-src 'self'`）零报错挂载断言、触屏在宠物上拖拽不滚动页面且在空白处滚动不受影响、选目标模式期间宿主零指针事件、宿主重设 `adoptedStyleSheets` 后文字租约干净释放、打印输出与原页面一致、SDK 与扩展同页共存只出现一个舞台。
 3. **混沌与长稳压测（Chaos & Soak Suite）**：高频虚拟 DOM 重渲染下连续 100 次深度 DOM 技能与突袭框选复制 **0 框架异常、100% 原文复制、卸载后宿主 DOM 树与样式快照 100% 恒等**；连续 30 次异构热切换与挂载卸载零内存/监听器增长。
 
@@ -1486,11 +1628,11 @@ pawge/
 ## 10. 从 0 到 1.0 实施路线（六阶段交付闭环）
 
 ### 阶段 0：工程地基、全量可编译正交契约与灰盒木偶
-- **核心交付**：初始化 pnpm Monorepo、TS 严格配置（含 `exactOptionalPropertyTypes`）与 ESLint DAG/隐私静态守卫；落定 `@pawge/contracts` 全部跨层与宠内四维契约（含 `RenderPipeline`、`CharacterSpec` 标准词表与 `apiVersion`）；按第 9.4 节归档旧实现并清空主分支；编写纯代码四维正交灰盒宠物 `pets/dummy-box`。
+- **核心交付**：初始化 pnpm Monorepo、TS 严格配置（含 `exactOptionalPropertyTypes`）与 ESLint DAG/隐私静态守卫；落定 `@pawge/contracts` 全部跨层与宠内四维契约（含 `RenderPipeline`、`CharacterSpec` 标准词表与 `apiVersion`）；按第 9.4 节归档旧实现并清空主分支；编写纯代码四维正交灰盒宠物 `pets/dummy-box`（自带最小躯体、运动、大脑与渲染管线实现，只依赖 `@pawge/contracts`，不依赖任何 `kit-*`，使阶段 1、2 可在工具包落地前独立验证）。
 - **准出红线**：全仓类型编译与边界 Lint 零告警，`dummy-box` 通过契约测试。
 
 ### 阶段 1：多槽隔离舞台、复杂拓扑感知与微内核熔断闭环
-- **核心交付**：实现 `@pawge/stage`（多槽独立画布、跨显示器 DPI 与 `visualViewport` 对齐、跨域 `iframe` 安全拖拽锁、鼠触分流手势、双轨弹窗层级退让、可插拔浮层与四级节能）、`@pawge/perception`（嵌套滚动容器树、`sticky`、Open Shadow DOM、活跃媒体、客服球避让、色彩材质与敏感分级）及 `@pawge/core` 微内核（`ElementRegistry`、`SlotCircuitBreaker` 熔断器与诊断遥测）；搭建 `apps/studio` 复杂拓扑试验场。
+- **核心交付**：实现 `@pawge/stage`（多槽独立画布、跨显示器 DPI 与 `visualViewport` 对齐、跨域 `iframe` 安全拖拽锁、鼠触分流手势、双轨弹窗层级退让、可插拔浮层与四级节能）、`@pawge/perception`（嵌套滚动容器树、`sticky`、Open Shadow DOM、活跃媒体、客服球避让、色彩材质与敏感分级）及 `@pawge/core` 微内核（`ElementRegistry`、`SafetyGovernor` 安全裁决、`SlotCircuitBreaker` 熔断器与诊断遥测）；搭建 `apps/studio` 复杂拓扑试验场。
 - **准出红线**：复杂嵌套滚动、跨域 `iframe` 拖拽穿越、自定义弹窗幕后退让与严苛 CSP 场景 Playwright 回归全绿；单次扫描 `<= 8ms`；故障注入后当帧回滚租约、`3s` 内 `3` 次异常跳闸卸载该槽位，宿主 `window.onerror` 为 `0`。
 
 ### 阶段 2：独立零插节点 DOM 事务沙箱与五阶段可打断技能引擎
@@ -1503,14 +1645,14 @@ pawge/
 
 ### 阶段 4：双旗舰异构 1.0 宠物与招牌深度网页技能精修
 - **核心交付**：
-  1. **矢量旗舰宠 `pets/bookmark`（书签精灵）**：先在 Studio 后端对比台以同一角色并排比较 2D 骨骼、程序化矢量与 3D 平面化渲染三种后端，选定后精修；细腻纸片回形针与情绪飘带物理，实装真实卡片立体裁切折角、零插节点标题真字抠取颠球磁吸归位、随局部滚动裁剪的荧光划线与阅读盖章，高 `studious` 伴读性格与纸张沙沙微音效。
+  1. **旗舰宠 `pets/bookmark`（书签精灵）**：先在 Studio 后端对比台以同一角色并排比较 2D 骨骼、程序化矢量与 3D 平面化渲染三种后端，选定后精修；细腻纸片回形针与情绪飘带物理，实装真实卡片立体裁切折角、零插节点标题真字抠取颠球磁吸归位、随局部滚动裁剪的荧光划线与阅读盖章，高 `studious` 伴读性格与纸张沙沙微音效。
   2. **位打包像素风旗舰宠 `pets/chameleon`（像素变色龙）**：独立炮塔眼、丰富微表情余韵与运行时调色板插值，实装实时取色拟态伪装、跨屏吐舌拉拽真实按钮弹震、平台像素蜕皮，高 `curious` 探索性格与吐舌弹射微音效。
   3. 完整调校双宠 CSP `img-src 'none'` 纯内存渲染、多语言词典、同屏并坐社交与 6 步原子热切换；落地第 5.9 节两只旗舰的全部技能与降级链；Studio 对比台中未当选但达标的方案作为可切换皮肤保留在 `variants` 中。
 - **准出红线**：外观审美、微动作生命感与网页互动冲击力达 1.0 正式交付品质，异构共存与高频热切换零串扰、零泄漏。
 
 ### 阶段 5：全形态 SDK、宿主协同门户站、MV3 跨站漫游扩展与多后端终验（1.0 GA）
 - **核心交付**：完成 `@pawge/sdk`（ESM、单标签 `data-*` IIFE、`PawgeDirector` 协同 API、React/Vue/Svelte/WebComponent 封装）、`apps/site` 1.0 官方交互门户与接入文档站、`apps/extension` Manifest V3 扩展（Chromium / Firefox / Safari 三目标，含 `ExtensionRuntimePresenceAdapter` 跨域名单灵魂漫游、完整 Popup 控制台与站长 SDK 共存握手，第 7.6 - 7.7 节）；`tools/create-pawge-pet` 脚手架；验证五种躯体后端均通过同一 `PuppetAdapter` 契约与全部回归套件。
-- **准出红线**：Chromium / WebKit / Firefox 三大引擎 Playwright + Chaos & Soak 全绿，主流重型生产网站实测稳定 60fps、后台 0 占用，隐私与零残留上线审计 100% 通过。
+- **准出红线**：Chromium / WebKit / Firefox 三大引擎 Playwright + Chaos & Soak 全绿，iOS Safari 与 Android Chrome 真机走查通过，主流重型生产网站实测稳定 60fps、后台 0 占用，隐私与零残留上线审计 100% 通过。
 
 ---
 
@@ -1524,16 +1666,16 @@ pawge/
 
 ### 11.2 宿主零破坏、虚拟 DOM 100% 免疫与故障自熔断红线
 - 常态空白区 `pointer-events` 100% 穿透，拖拽期瞬态捕获锁确保横跨跨域 `<iframe>` 不丢事件、松手即刻恢复穿透；子 `<iframe>` 默认零误注。
-- 对宿主 DOM 的一切视觉联动必须 **100% 经由槽位隔离的 `SlotDomSandbox` 的四级效果通道执行**：严禁增删、移动或重挂载宿主节点，严禁写入宿主属性与内联样式，严禁派发合成事件、改变焦点或宿主滚动位置；用户点击/聚焦/选字复制必须 **`0ms` 同步抢占无损放行**，租约结束或卸载后宿主 DOM 必须 **100% 字节级零残留复原**。
+- 对宿主 DOM 的一切视觉联动必须 **100% 经由槽位隔离的 `SlotDomSandbox` 的四级效果通道执行**：严禁增删、移动或重挂载宿主节点，严禁写入宿主属性与内联样式，严禁派发合成事件、改变焦点或宿主滚动位置；仅允许第 5.1 节列明的三处例外；
+- 技能对宿主的作用受页面级打扰配额约束（同一时刻至多 `1` 个效果会话，自主会话每分钟至多 `4` 个），满足光敏安全限制（第 5.4 - 5.5 节）；用户点击/聚焦/选字复制必须 **`0ms` 同步抢占无损放行**，租约结束或卸载后宿主 DOM 必须 **100% 字节级零残留复原**。
 - 任一宠物异常必须由 `SlotCircuitBreaker` 捕获并在出错当帧回滚其租约，`3s` 滑动窗口内累计 `3` 次即跳闸卸载该槽位，严禁向宿主全局抛出未捕获错误。
 
 ### 11.3 隐私绝对禁区与本地数据透明红线
-- 全仓严禁读取任何输入控件 `.value`、可编辑区内容、密码、表单内容、`Cookie`、剪贴板，严禁持久化任何 URL / 路径 / 页面文本；技能绘制代理字块时可在内存中即时读取单个可见字符，用后即弃；严禁对输入控件与 `[data-pawge-sensitive]` 签发任何 DOM 租约。
+- 全仓严禁读取任何输入控件 `.value`、可编辑区内容、密码、表单内容、`Cookie`、剪贴板，严禁持久化任何 URL / 路径 / 页面文本（唯一例外：扩展中用户主动添加的站点规则主机名，第 7.7 节）；技能绘制代理字块时可在内存中即时读取单个可见字符，用后即弃；严禁对输入控件与 `[data-pawge-sensitive]` 签发任何 DOM 租约。
 - 隐私礼仪由内核 `SafetyGovernor` 统一裁决（第 7.2 节），任何宠物与大脑实现均不可绕过。
 - 核心运行时与官方宠物默认**零网络外发**；持久化存储仅保存版本化脱敏数值摘要，支持一键 JSON 导出透明审计与内存/存储同步彻底清零。
 
 ### 11.4 严苛 CSP 免疫、无障碍与全环境静默降级基线
-- 技能对宿主的作用受页面级打扰配额约束（同一时刻至多 `1` 个 T1 / T2 效果，每分钟至多 `4` 次），满足光敏安全限制（第 5.5 节）。
 - 程序化矢量、2D 骨骼与位打包像素后端必须保持**零外部图片请求、零 `blob:/data:` 依赖**的纯 Canvas 内存绘制能力，在 `img-src 'none'` 等严苛 CSP 站点 100% 正常渲染；图集与 glTF 后端以构建期内联二进制直接解码。
 - 原生响应 `prefers-reduced-motion: reduce`、宿主活跃音视频自动静音避让、默认静音、自定义弹窗动态层级退居幕后及 `domEffects` 四级管控（`full` / `composite-only` / `overlay-only` / `off`）；舞台与画布不进入可访问性树，控制菜单键盘可达（第 3.5 节）；任何受限环境优雅降级，绝不导致宿主网页功能受损或白屏。
 
@@ -1548,6 +1690,7 @@ pawge/
 | `adoptedStyleSheets` | 73 | 16.4 | 101 | 带 `styleNonce` 的 `<style>` 回退 |
 | Web Locks（同源漫游） | 69 | 15.4 | 96 | `presenceMode` 退化为 `independent` |
 | `visualViewport` | 61 | 13 | 91 | 不做缩放对齐 |
+| `requestIdleCallback` | 47 | 运行时特性检测（旧版不支持） | 55 | 以 rAF 后 `setTimeout(0)` 模拟，同样受 8ms 预算约束 |
 | WebGL2（3D 方案） | 56 | 15 | 51 | 该宠物切换到其 2D 美术方案；无 2D 方案时不加载并发 `ERR_SURFACE_UNAVAILABLE` |
 
 移动端：iOS Safari 与 Android Chrome 为一等公民，触屏手势、长按菜单与 `visualViewport` 对齐均纳入 Playwright 移动设备回归。

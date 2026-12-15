@@ -23,7 +23,7 @@
 - **Privacy, without disturbance.** Turns away at password and payment fields, steps aside for forms, and fades behind modals.
 - **Skills.** Occasionally it does something to the page itself: highlights a line, folds a card's corner, stamps it read, plucks a glyph out of a heading and puts it back, magnifies text with its paperclip, or ties its ribbon to an element as a bookmark. Every mark rests a few seconds, then the page is restored exactly. Fully configurable (`skills`, `speech`, `skillFrequency`, `skillEffects`), gentle by default.
 - **Behaviour and expression.** Thirty-plus poses, eleven expressions, a day–night rhythm, and memory of where it has been; click it and it turns to greet you, scroll fast and it startles.
-- **Two pets.** The bookmark sprite (default) and a code-drawn pixel chameleon that shifts its skin to match whatever it stands on — `mount({ pet: 'chameleon' })`, or omit `pet` for the bookmark. Both live on the [demo page](https://muquew.github.io/pawge/) with a showcase for their skills, actions, and expressions.
+- **Two pets.** The bookmark sprite (default) and a code-drawn pixel chameleon whose camouflage skill recolors its skin to its surroundings — `mount({ pet: 'chameleon' })`, or omit `pet` for the bookmark. Both live on the [demo page](https://muquew.github.io/pawge/); click a pet for its skills, actions, and expressions.
 - **Offline, zero dependencies.** No accounts, no cloud services, no telemetry.
 
 ## Quickstart

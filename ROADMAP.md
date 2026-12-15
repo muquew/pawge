@@ -35,7 +35,7 @@
 - [x] 书签纸灵宠物（31 动作、11 表情）；petpack formatVersion=1
 - [x] 五个 npm 包发布（@pawge/pawge + react/vue/svelte/angular），
   现 0.1.7；WordPress zip 挂 GitHub Release（不上 wordpress.org）
-- [x] 演示站上线 GitHub Pages（单页：双宠展示区含技能/动作/表情/栖木/昼夜）
+- [x] 演示站上线 GitHub Pages（单页文章：双宠同住，点宠技能盘含技能/动作/表情，透视/昼夜）
 - [x] CI 五组检查（含类型检查）；Release 全自动（Trusted Publishing）
 - [x] 并行任务协议
 - [x] 真实体验打磨第一轮（0.1.2）；全天 soak（2026-12-11 启动，

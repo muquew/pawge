@@ -23,6 +23,9 @@
       "path": "./packages/kit-skills"
     },
     {
+      "path": "./packages/kit-motion"
+    },
+    {
       "path": "./packages/testkit"
     },
     {

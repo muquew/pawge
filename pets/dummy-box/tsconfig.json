@@ -4,8 +4,29 @@
     "emitDeclarationOnly": true,
     "outDir": "node_modules/.cache/tsc",
     "rootDir": ".",
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["src", "test"],
-  "references": [{ "path": "../../packages/contracts" }, { "path": "../../packages/vocab" }, { "path": "../../packages/testkit" }, { "path": "../../packages/kit-skills" }]
+  "include": [
+    "src",
+    "test"
+  ],
+  "references": [
+    {
+      "path": "../../packages/contracts"
+    },
+    {
+      "path": "../../packages/vocab"
+    },
+    {
+      "path": "../../packages/testkit"
+    },
+    {
+      "path": "../../packages/kit-skills"
+    },
+    {
+      "path": "../../packages/kit-motion"
+    }
+  ]
 }

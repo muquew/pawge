@@ -24,6 +24,7 @@
     "@pawge/kit-skills": "workspace:*"
   },
   "devDependencies": {
+    "@pawge/kit-motion": "workspace:*",
     "@pawge/testkit": "workspace:*"
   }
 }

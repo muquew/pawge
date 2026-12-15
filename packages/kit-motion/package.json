@@ -1,0 +1,27 @@
+{
+  "name": "@pawge/kit-motion",
+  "version": "0.0.0",
+  "description": "帧率无关空间运动与寻路包：120Hz 固定子步物理、智能出生、多宠软排斥、四段攀爬、嵌套滚动感知 A*、离屏回归与 Verlet 物理链（蓝图 8.3）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@pawge/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown"
+  },
+  "dependencies": {
+    "@pawge/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@pawge/testkit": "workspace:*"
+  }
+}

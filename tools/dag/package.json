@@ -1,0 +1,7 @@
+{
+  "name": "@pawge/dag",
+  "private": true,
+  "type": "module",
+  "description": "依赖有向无环图的唯一来源（蓝图 1.3、9.1），供 ESLint 边界规则与依赖检查共用",
+  "exports": { ".": "./dag.mjs" }
+}

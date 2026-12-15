@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>跨域子框架</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <main id="frame-main">
+      <h2>跨域 iframe（另一端口即另一来源）</h2>
+      <button id="frame-button" type="button">子框架按钮</button>
+      <p>指针事件计数：<output id="frame-count">0</output></p>
+    </main>
+    <script type="module" src="/src/frame.ts"></script>
+  </body>
+</html>

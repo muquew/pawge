@@ -1616,19 +1616,24 @@ pawge/
 2. **跨引擎真实浏览器回归（Playwright — Chromium / WebKit / Firefox）**：空白 100% 穿透、拖拽横跨跨域 `iframe` 不粘连、分层渲染管线 `destination-out` 像素采样断言、局部滚动裁剪与滑落、自定义弹窗 `z-index` 退居幕后、严苛 CSP（`img-src 'none'; style-src 'self'`）零报错挂载断言、触屏在宠物上拖拽不滚动页面且在空白处滚动不受影响、选目标模式期间宿主零指针事件、宿主重设 `adoptedStyleSheets` 后文字租约干净释放、打印输出与原页面一致、SDK 与扩展同页共存只出现一个舞台。
 3. **混沌与长稳压测（Chaos & Soak Suite）**：高频虚拟 DOM 重渲染下连续 100 次深度 DOM 技能与突袭框选复制 **0 框架异常、100% 原文复制、卸载后宿主 DOM 树与样式快照 100% 恒等**；连续 30 次异构热切换与挂载卸载零内存/监听器增长。
 
-### 9.4 落地方式：在原仓库以全新工程重建
+### 9.4 落地方式：孤儿分支从零搭建，完成后替换为 `main`
 
-1. **归档旧实现**：在 `muquew/pawge` 上为现有代码打标签 `legacy-final` 并保留只读分支 `legacy`，旧代码不再修改，仅供查阅经验。
-2. **全新起步**：主分支以一次“清空旧工程、导入本蓝图”的提交开始，随后按第 10 章顺序在同一仓库内搭建第 9.1 节的 Monorepo；旧代码不迁移、不复用，需要的经验以本蓝图为准重新实现。
-3. **包与站点**：新包沿用 `@pawge/*` 作用域；正式发布前不对外发布任何 npm 版本，首个公开版本即 `1.0.0`。发布 1.0 时，旧的 `@pawge/pawge` 与旧框架适配包标记为 `deprecated` 并指向 `@pawge/sdk`；GitHub Pages 站点在 1.0 发布当天整体替换为 `apps/site`。
-4. **文档**：本蓝图是唯一规范；实现中发现蓝图有误或缺漏，先改蓝图再改代码，同一个 PR 内完成。
+1. **建立干净分支**：在 `muquew/pawge` 上用 `git switch --orphan next` 新建一条与旧历史无关的分支，首个提交只包含 `docs/BLUEPRINT_0_TO_1.md` 一个文件。旧代码不迁移、不复用，需要的经验以本蓝图为准重新实现。
+2. **在 `next` 上从零搭建**：按第 10 章各阶段顺序在 `next` 上搭建第 9.1 节的 Monorepo；所有 PR 以 `next` 为目标分支，CI 工作流也在 `next` 上从零编写（旧 `main` 上的工作流不会作用于 `next` 的 PR，需要在 `next` 上自带）。旧 `main` 在此期间冻结，只读不改。
+3. **切换为主分支**（1.0 准出后一次完成）：
+   - 在 GitHub 仓库设置中把旧 `main` 改名为 `legacy`，并为其最后一个提交打标签 `legacy-final`；
+   - 把 `next` 改名为 `main` 并设为默认分支（GitHub 改名会自动把指向旧名的未合并 PR 改指新名，并保留重定向）；
+   - 按新 `main` 重新配置分支保护规则与 GitHub Pages 发布来源；
+   - 本地克隆需执行一次 `git fetch` 与 `git branch -m` 跟随改名。
+4. **包与站点**：新包沿用 `@pawge/*` 作用域；切换前不对外发布任何 npm 版本，首个公开版本即 `1.0.0`。发布 1.0 时，旧的 `@pawge/pawge` 与旧框架适配包标记为 `deprecated` 并指向 `@pawge/sdk`；GitHub Pages 站点在切换当天整体替换为 `apps/site`。
+5. **文档**：本蓝图是唯一规范；实现中发现蓝图有误或缺漏，先改蓝图再改代码，同一个 PR 内完成。
 
 ---
 
 ## 10. 从 0 到 1.0 实施路线（六阶段交付闭环）
 
 ### 阶段 0：工程地基、全量可编译正交契约与灰盒木偶
-- **核心交付**：初始化 pnpm Monorepo、TS 严格配置（含 `exactOptionalPropertyTypes`）与 ESLint DAG/隐私静态守卫；落定 `@pawge/contracts` 全部跨层与宠内四维契约（含 `RenderPipeline`、`CharacterSpec` 标准词表与 `apiVersion`）；按第 9.4 节归档旧实现并清空主分支；编写纯代码四维正交灰盒宠物 `pets/dummy-box`（自带最小躯体、运动、大脑与渲染管线实现，只依赖 `@pawge/contracts`，不依赖任何 `kit-*`，使阶段 1、2 可在工具包落地前独立验证）。
+- **核心交付**：初始化 pnpm Monorepo、TS 严格配置（含 `exactOptionalPropertyTypes`）与 ESLint DAG/隐私静态守卫；落定 `@pawge/contracts` 全部跨层与宠内四维契约（含 `RenderPipeline`、`CharacterSpec` 标准词表与 `apiVersion`）；按第 9.4 节建立只含本蓝图的孤儿分支 `next` 并在其上开工；编写纯代码四维正交灰盒宠物 `pets/dummy-box`（自带最小躯体、运动、大脑与渲染管线实现，只依赖 `@pawge/contracts`，不依赖任何 `kit-*`，使阶段 1、2 可在工具包落地前独立验证）。
 - **准出红线**：全仓类型编译与边界 Lint 零告警，`dummy-box` 通过契约测试。
 
 ### 阶段 1：多槽隔离舞台、复杂拓扑感知与微内核熔断闭环

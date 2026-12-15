@@ -27,6 +27,7 @@
     "@pawge/kit-brain": "workspace:*",
     "@pawge/kit-motion": "workspace:*",
     "@pawge/kit-render-2d": "workspace:*",
+    "@pawge/kit-render-3d": "workspace:*",
     "@pawge/testkit": "workspace:*"
   }
 }

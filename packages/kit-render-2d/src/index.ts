@@ -12,3 +12,32 @@ export { PaletteRemapper, parseColor, toCss, mix, type PaletteOptions, type Pale
 export { SpriteAnimator, type SpriteClip } from './sprite.js';
 export { HitTestHelper, HIT_SIZE, HIT_ALPHA } from './hit-test.js';
 export { union, intersects } from './geometry.js';
+
+// —— 躯体后端（P3.4）——
+export { PuppetBase, type ChainAnchor, type ChainSlot, type LocalBox, type PuppetBaseOptions } from './puppets/puppet-base.js';
+export { ClipClock, type ClipTiming } from './puppets/clip-clock.js';
+export { RestChain, createRestChain } from './puppets/chains.js';
+export { parsePath, tracePath, type PathCommand } from './puppets/path.js';
+export type { FrameClip } from './puppets/frame-clips.js';
+export { ProceduralVectorPuppet, createProceduralVectorPuppet, createSoftBody, type ProceduralVectorPuppetOptions, type VectorBody, type VectorDrawState } from './puppets/vector-puppet.js';
+export { RigPuppet, createRigPuppet, type RigPuppetOptions } from './puppets/rig/rig-puppet.js';
+export {
+  validateRigPack,
+  loadRigPack,
+  type RigPackV1,
+  type RigBone,
+  type RigSlot,
+  type RigView,
+  type RigAttachment,
+  type RigClip,
+  type RigBoneTrack,
+  type RigIk,
+  type RigChain,
+  type RigKey1,
+  type RigKey2,
+  type RigEase,
+} from './puppets/rig/rig-pack.js';
+export { PixelPuppet, createPixelPuppet, type PixelPuppetOptions } from './puppets/pixel/pixel-puppet.js';
+export { validatePixelPack, loadPixelPack, decodePixelFrame, encodePixelFrame, type PixelPackV1, type PixelColor, type PixelOverlay, type PixelChain } from './puppets/pixel/pixel-pack.js';
+export { AtlasPuppet, createAtlasPuppet, type AtlasPuppetOptions } from './puppets/atlas/atlas-puppet.js';
+export { validateAtlasPack, loadAtlasPack, type AtlasPackV1, type AtlasFrame, type AtlasOverlay } from './puppets/atlas/atlas-pack.js';

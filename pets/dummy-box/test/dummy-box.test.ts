@@ -34,7 +34,8 @@ describe('dummy-box 长时运行（阶段 0 准出）', () => {
         expect(paint === null || isFiniteRect(paint)).toBe(true);
         pet.unmount();
       });
-    });
+      // 144fps × 600s 是 86400 帧的纯 CPU 模拟：CI 共享机上约 6s，超过 Vitest 默认的 5s
+    }, 60_000);
   }
 });
 

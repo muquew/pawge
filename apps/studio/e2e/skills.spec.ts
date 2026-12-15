@@ -5,16 +5,18 @@ import { expect, test, type Page } from '@playwright/test';
  * 技能 × 目标 × 档位的降级链、effectOffset 让宠物随按钮下沉不离台、混沌套件（100 次深度技能）。
  */
 
-async function open(page: Page): Promise<{ pageErrors: string[] }> {
+async function open(page: Page): Promise<{ pageErrors: string[]; warnings: string[] }> {
   const pageErrors: string[] = [];
+  const warnings: string[] = [];
   page.on('pageerror', (e) => pageErrors.push(e.message));
   page.on('console', (m) => {
     if (m.type() === 'error') pageErrors.push(`console: ${m.text()}`);
+    else if (m.type() === 'warning') warnings.push(m.text());
   });
   await page.goto('/');
   await page.waitForFunction(() => window.__pawgeStudio !== undefined);
   await page.evaluate(() => window.__pawgeStudio?.ready);
-  return { pageErrors };
+  return { pageErrors, warnings };
 }
 
 async function scrollTo(page: Page, selector: string): Promise<void> {
@@ -27,13 +29,14 @@ async function scrollTo(page: Page, selector: string): Promise<void> {
 test.describe('Studio 技能检视台：阶段 2 准出', () => {
   test('任意技能 × 目标 × 四档 domEffects：每一档都完整走完，结束后零残留', async ({ page }) => {
     test.setTimeout(180_000);
-    const { pageErrors } = await open(page);
+    const { pageErrors, warnings } = await open(page);
     await scrollTo(page, '#pg-article');
     const out = await page.evaluate(async () => {
       const s = window.__pawgeStudio;
       if (!s) throw new Error('studio missing');
       const slot = [...s.pets.keys()][0] ?? '';
       const results: string[] = [];
+      const notes: string[] = [];
       const cases: Array<[string, string]> = [['bump', '#pg-card-1'], ['tilt', '#pg-card-2'], ['lens', '#pg-code'], ['mark', '#pg-card-1']];
       for (const [skill, sel] of cases) {
         for (const policy of ['full', 'composite-only', 'overlay-only', 'off'] as const) {
@@ -43,13 +46,19 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
           const end = s.nextSkillEnd(slot, 30_000);
           const ok = el !== null && s.castSkill(slot, skill, el);
           const r = ok ? await end : null;
-          results.push(`${skill}/${policy}:${ok ? (r?.stage ?? 'timeout') : 'rejected'}`);
+          const stage = ok ? (r?.stage ?? 'timeout') : 'rejected';
+          results.push(`${skill}/${policy}:${stage}`);
+          // 失败时留下现场（姿态、安全裁决）供 CI 日志定位，不参与断言
+          if (stage !== 'complete' && stage !== 'rejected') {
+            const st = s.pets.get(slot)?.getInspectState?.();
+            notes.push(`${skill}/${policy}: ${JSON.stringify(st ?? null).slice(0, 400)}`);
+          }
           // 冷却与配额：Studio 用点播，等冷却结束再试下一档
           await new Promise((res) => setTimeout(res, 50));
         }
       }
       s.setPolicy('full');
-      return { results, leases: s.sandbox()?.activeLeaseCount ?? -1, issues: s.sandbox()?.issues ?? ['no sandbox'], csp: s.cspViolations };
+      return { results, notes, leases: s.sandbox()?.activeLeaseCount ?? -1, issues: s.sandbox()?.issues ?? ['no sandbox'], csp: s.cspViolations };
     });
     expect(out.leases).toBe(0);
     expect(out.issues).toEqual([]);
@@ -57,7 +66,8 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
     expect(pageErrors).toEqual([]);
     // 每个用例至少第一档完整走完；冷却期内的后续档位可能被拒（点播受冷却约束），但绝不超时
     expect(out.results.filter((r) => r.endsWith('timeout'))).toEqual([]);
-    for (const skill of ['bump', 'tilt', 'lens', 'mark']) expect(out.results).toContain(`${skill}/full:complete`);
+    const context = `\nresults: ${out.results.join(', ')}\nnotes: ${out.notes.join('\n')}\nwarnings: ${warnings.slice(-20).join('\n')}`;
+    for (const skill of ['bump', 'tilt', 'lens', 'mark']) expect(out.results, context).toContain(`${skill}/full:complete`);
   });
 
   test('effectOffset：宠物站在按钮上被踩下沉时随之下沉，脚不离台', async ({ page }) => {

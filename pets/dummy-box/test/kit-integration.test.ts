@@ -1,7 +1,7 @@
 import type { ModularPetConfig } from '@pawge/contracts';
 import { createLifeMind } from '@pawge/kit-brain';
-import { createMotionLocomotion } from '@pawge/kit-motion';
-import { createCanvas2DPipeline } from '@pawge/kit-render-2d';
+import { createMotionLocomotion, createVerletChain } from '@pawge/kit-motion';
+import { createCanvas2DPipeline, createProceduralVectorPuppet } from '@pawge/kit-render-2d';
 import { createModularPet } from '@pawge/kit-skills';
 import { createFakeWorld, describePetModuleConformance, drivePet, withSeededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
@@ -13,6 +13,10 @@ import { DUMMY_CHARACTER, DUMMY_CONFIG, DUMMY_PERSONALITY } from '../src/index.j
  */
 const REPLACEMENTS: ReadonlyArray<readonly [string, ModularPetConfig]> = [
   ['kit-render-2d', { ...DUMMY_CONFIG, createRenderPipeline: () => createCanvas2DPipeline() }],
+  [
+    'kit-render-2d 矢量躯体 + kit-motion 物理链',
+    { ...DUMMY_CONFIG, createRenderPipeline: () => createCanvas2DPipeline(), createPuppet: () => createProceduralVectorPuppet({ character: DUMMY_CHARACTER, chainFactory: createVerletChain }) },
+  ],
   ['kit-motion', { ...DUMMY_CONFIG, createLocomotion: () => createMotionLocomotion({ heightPx: DUMMY_CHARACTER.heightPx }) }],
   ['kit-brain', { ...DUMMY_CONFIG, createMind: () => createLifeMind({ personality: DUMMY_PERSONALITY, schedule: 'balanced', heightPx: DUMMY_CHARACTER.heightPx }) }],
   [

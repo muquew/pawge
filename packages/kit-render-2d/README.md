@@ -1,6 +1,6 @@
 # @pawge/kit-render-2d
 
-2D 渲染包（蓝图 8.1）。只依赖 `@pawge/contracts`，与其他工具包互不引用。本 PR（P3.3）交付管线与共享助手，四种躯体后端在 P3.4 加入。
+2D 渲染包（蓝图 8.1）。只依赖 `@pawge/contracts`，与其他工具包互不引用。包含分层合成管线、共享助手与四种可互换的 2D 躯体后端。
 
 ## 用法
 
@@ -24,6 +24,23 @@ createRenderPipeline: () => createCanvas2DPipeline({ particles, pixelScale: 3 /*
 | `SpriteAnimator` | 帧序列播放（循环、单次、停在末帧） |
 | `HitTestHelper` | 128×128 离屏缓冲，alpha > 16 视为命中 |
 
+## 四种躯体后端
+
+全部实现 `PuppetAdapter`，共享 `PuppetBase`：姿态回退、片段时钟与接触标记、冲量弹簧、视线 / 表情 / 调色板三助手、世界变换、包围盒、物理链与像素级拾取都在基类，后端只负责“在局部坐标里怎么画”（脚底中心为原点、默认朝右）。
+
+| 后端 | 资产 | 要点 |
+| --- | --- | --- |
+| `ProceduralVectorPuppet` | 纯代码 `VectorBody` | 不传 `body` 时用内置的 `createSoftBody()`（软团子），实现全部必备与动作姿态、12 种表情 |
+| `RigPuppet` | `RigPack` JSON | 骨骼树、插槽、刚性路径 / 椭圆 / 蒙皮路径附件、关键帧轨道（线性 / 阶跃 / 平滑）与交叉淡化、按片段切换弯向的两骨 IK、多视角附件（`turn: 'views'`）、表情与眨眼的插槽替换、视线骨骼 |
+| `PixelPuppet` | `PixelPack` | 位打包索引色帧（1 / 2 / 4 / 8 位）、令牌色 + 明暗偏移或固定色、表情 / 眨眼 / 瞳孔叠加层；加载时预编成按颜色分组的横向像素段，绘制零分配、整像素对齐 |
+| `AtlasPuppet` | `AtlasPack` | 内联图集经 `createImageBitmap(Blob)` 解码（零 URL），解码前画剪影占位；可选 `source-atop` 着色拟态 |
+
+物理链（丝带、尾巴）按契约 `PhysicsChainFactory` 注入：宠物包组装时传 `kit-motion` 的 `createVerletChain`，不传则用静止链 `createRestChain`。三种资产格式各有 `validate*` / `load*`，返回或抛出全部问题，Studio 导入与运行时加载共用。
+
+```ts
+createPuppet: () => createRigPuppet({ character, pack: RIG_PACK, chainFactory: createVerletChain })
+```
+
 ## 测试
 
-`vitest` Browser Mode（真实 Chromium Canvas）：管线一致性套件、遮挡擦除像素采样、静止时只剩 `body` 层、粒子池零分配与覆盖、各助手数值。
+`vitest` Browser Mode（真实 Canvas）：管线一致性套件、遮挡擦除像素采样、静止时只剩 `body` 层、粒子池零分配与覆盖、各助手数值；四个后端各过 `describePuppetConformance`，另测标记次数与帧率无关、姿态回退、镜像、像素级拾取、IK 到达与弯向、蒙皮连续变形、多视角、交叉淡化、像素整格与调色板插值、图集零网络请求，以及三种资产格式的校验。

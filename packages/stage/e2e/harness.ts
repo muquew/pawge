@@ -25,7 +25,7 @@ export const HOST = 'http://host.pawge.test';
 export const OTHER = 'http://other.pawge.test';
 
 /** 严格 CSP + Trusted Types（蓝图 11.4）：只放行带 nonce 的脚本与样式 */
-export const STRICT_CSP: string = `default-src 'none'; script-src 'nonce-${NONCE}'; style-src 'nonce-${NONCE}'; img-src 'none'; frame-src ${OTHER}; require-trusted-types-for 'script'; trusted-types 'none'`;
+export const STRICT_CSP: string = `default-src 'none'; script-src 'nonce-${NONCE}'; style-src 'nonce-${NONCE}'; img-src 'self'; frame-src ${OTHER}; require-trusted-types-for 'script'; trusted-types 'none'`;
 
 export interface PageOptions {
   readonly csp?: boolean;

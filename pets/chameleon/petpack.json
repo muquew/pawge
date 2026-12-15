@@ -5,6 +5,12 @@
   "description": "A code-drawn green pixel chameleon: spiral tail, casque, independently rotating turret eyes. Green by default; casting camouflage takes the color of its surroundings and keeps it until the next cast. No image assets — the pixel renderer draws every pixel.",
   "renderer": "pixel",
   "species": "chameleon",
+  "personality": {
+    "curious": 0.85,
+    "playful": 0.65,
+    "studious": 0.45,
+    "social": 0.55
+  },
   "viewBox": {
     "width": 176,
     "height": 112,
@@ -38,24 +44,19 @@
     "scratch"
   ],
   "expressions": [
-    {
-      "name": "neutral"
-    },
-    {
-      "name": "happy"
-    },
-    {
-      "name": "surprised"
-    },
-    {
-      "name": "sleepy"
-    },
-    {
-      "name": "focused"
-    },
-    {
-      "name": "display"
-    }
+    { "name": "neutral" },
+    { "name": "happy" },
+    { "name": "content" },
+    { "name": "sad" },
+    { "name": "angry" },
+    { "name": "surprised" },
+    { "name": "sleepy" },
+    { "name": "shy" },
+    { "name": "dizzy" },
+    { "name": "smug" },
+    { "name": "thinking" },
+    { "name": "focused" },
+    { "name": "display" }
   ],
   "skills": [
     {

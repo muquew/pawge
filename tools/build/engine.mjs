@@ -23,8 +23,11 @@ ${readChunks(ROOT_DIR, PUPPET_FILES)}
 
   const api = {
     createPetPuppet,
+    createPixelPet,
     PetPuppetEngine,
     SvgPuppetRenderer,
+    PixelPuppetRenderer,
+    PixelPuppetActor,
     SpringValue,
     PhysicsChain,
   };

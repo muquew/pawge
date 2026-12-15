@@ -1,5 +1,8 @@
 import type {
+  DomEffectsPolicy,
+  DomSandboxController,
   ElementRegistrar,
+  ElementResolver,
   EntityId,
   PageSnapshot,
   PawgeRuntimeModules,
@@ -7,24 +10,32 @@ import type {
   PetModule,
   PetWorld,
   Rect2D,
+  RollbackReason,
   SlotSurface,
   SlotSurfaces,
   StageController,
 } from '@pawge/contracts';
+import { createDomSandbox } from '@pawge/dom-sandbox';
 import { createPerception } from '@pawge/perception';
-import { createDummyBox } from '@pawge/pet-dummy-box';
 import { createPawgeWith, type PawgeSdkInstance } from '@pawge/sdk';
 import { createStage } from '@pawge/stage';
-import { createFakeRuntime, type FakeDomSandbox } from '@pawge/testkit';
+import { createFakeRuntime, takeDomSnapshot, type DomSnapshot } from '@pawge/testkit';
+import { runChaos, type ChaosOptions, type ChaosStats } from './chaos.js';
+import { createStudioPet } from './studio-pet.js';
 
-/** 可注入帧异常的宠物外壳（混沌注入器与阶段 1 熔断准出用） */
+/** 可注入帧异常、可模拟拎起打断的宠物外壳（混沌注入器与熔断准出用） */
 export interface FaultablePet extends PetModule {
   injectFaults(count: number): void;
   readonly pendingFaults: number;
+  /** 模拟用户拎起再松手（打断进行中的技能），不经指针事件 */
+  grabInterrupt(): void;
+  /** 模拟把宠物拎到 (x, y)（脚底位置）后松手，让它落到下方的平台上 */
+  dropAt(x: number, y: number): void;
 }
 
 export function faultable(inner: PetModule): FaultablePet {
   let pending = 0;
+  let lastWorld: PetWorld | null = null;
   const pet: FaultablePet = {
     meta: inner.meta,
     get variants() {
@@ -39,8 +50,35 @@ export function faultable(inner: PetModule): FaultablePet {
     injectFaults(count) {
       pending += count;
     },
-    mount: (world: PetWorld) => inner.mount(world),
+    grabInterrupt() {
+      const world = lastWorld;
+      const b = inner.getBounds?.() ?? null;
+      if (!world || !b) return;
+      const x = b.x + b.width / 2;
+      const y = b.y + b.height / 2;
+      inner.onInteraction({ type: 'grabStart', x, y }, world);
+      window.setTimeout(() => {
+        if (lastWorld) inner.onInteraction({ type: 'throwRelease', x, y, vx: 0, vy: 0 }, lastWorld);
+      }, 120);
+    },
+    dropAt(x, y) {
+      const world = lastWorld;
+      const b = inner.getBounds?.() ?? null;
+      if (!world || !b) return;
+      const cx = b.x + b.width / 2;
+      const cy = b.y + b.height / 2;
+      inner.onInteraction({ type: 'grabStart', x: cx, y: cy }, world);
+      inner.onInteraction({ type: 'dragMove', x, y: y - b.height / 2, dx: x - cx, dy: y - b.height / 2 - cy }, world);
+      window.setTimeout(() => {
+        if (lastWorld) inner.onInteraction({ type: 'throwRelease', x, y: y - b.height / 2, vx: 0, vy: 0 }, lastWorld);
+      }, 80);
+    },
+    mount: (world: PetWorld) => {
+      lastWorld = world;
+      return inner.mount(world);
+    },
     update(dt, world) {
+      lastWorld = world;
       if (pending > 0) {
         pending--;
         throw new Error('studio injected fault');
@@ -50,7 +88,10 @@ export function faultable(inner: PetModule): FaultablePet {
     onInteraction: (event, world) => inner.onInteraction(event, world),
     hitTest: (x, y) => inner.hitTest(x, y),
     getPaintBounds: () => inner.getPaintBounds(),
-    unmount: () => inner.unmount(),
+    unmount: () => {
+      lastWorld = null;
+      return inner.unmount();
+    },
   };
   if (inner.preload) pet.preload = inner.preload.bind(inner);
   if (inner.migrateMemory) pet.migrateMemory = inner.migrateMemory.bind(inner);
@@ -72,7 +113,62 @@ export interface SurfaceInfo {
   readonly rect: Rect2D;
 }
 
-/** 试验场运行时：真实舞台与感知，其余三域用 testkit 替身（阶段 1；沙箱阶段 2、存储音频漫游阶段 3 换成正式实现） */
+/** 真实沙箱外面的记录层：收紧、回滚与自检问题都记下来，供检视台与端到端用例断言（不改变沙箱行为） */
+export interface SandboxProbe extends DomSandboxController {
+  readonly restricted: Map<string, RollbackReason>;
+  readonly rollbacks: Array<{ readonly scope: 'slot' | 'all'; readonly slotId?: string | undefined; readonly reason: RollbackReason }>;
+  readonly issues: string[];
+  readonly policy: DomEffectsPolicy;
+}
+
+function probeSandbox(real: DomSandboxController, issues: string[]): SandboxProbe {
+  const restricted = new Map<string, RollbackReason>();
+  const rollbacks: SandboxProbe['rollbacks'] = [];
+  let policy: DomEffectsPolicy = 'full';
+  return {
+    restricted,
+    rollbacks,
+    issues,
+    get policy() {
+      return policy;
+    },
+    get activeLeaseCount() {
+      return real.activeLeaseCount;
+    },
+    get geometry() {
+      return real.geometry;
+    },
+    createSlotView: (slotId) => real.createSlotView(slotId),
+    setPolicy(p) {
+      policy = p;
+      real.setPolicy(p);
+    },
+    preemptAtPoint: (x, y) => real.preemptAtPoint(x, y),
+    rollbackSlot(slotId, reason = 'skill-aborted') {
+      rollbacks.push({ scope: 'slot', slotId, reason });
+      real.rollbackSlot(slotId, reason);
+    },
+    restrictSlot(slotId, on, reason) {
+      if (on) restricted.set(slotId, reason);
+      else restricted.delete(slotId);
+      real.restrictSlot(slotId, on, reason);
+    },
+    rollbackAll(reason = 'unmount') {
+      rollbacks.push({ scope: 'all', reason });
+      real.rollbackAll(reason);
+    },
+    dispose: () => real.dispose(),
+  };
+}
+
+export interface SkillLogEntry {
+  readonly ts: number;
+  readonly slotId: string;
+  readonly skillId: string;
+  readonly stage: 'start' | 'complete' | 'aborted';
+}
+
+/** 试验场运行时：真实舞台、感知与 DOM 沙箱；存储、音频与漫游仍用 testkit 替身（阶段 3 换成正式实现） */
 export interface StudioRuntime {
   readonly pawge: PawgeSdkInstance;
   readonly pets: Map<string, FaultablePet>;
@@ -82,8 +178,22 @@ export interface StudioRuntime {
   snapshot(): PageSnapshot | null;
   idOf(el: Element): EntityId | null;
   surfaces(): SurfaceInfo[];
-  sandbox(): FakeDomSandbox | null;
+  sandbox(): SandboxProbe | null;
   stage(): StageController | null;
+  /** 由实体句柄取回元素（只读） */
+  resolve(id: EntityId): Element | null;
+  /** 以站长编排（用户点播）施放：target 为 null 时由宠物自选最合适目标 */
+  castSkill(slotId: string, skillId: string, target: EntityId | Element | null): boolean;
+  /** 选目标模式走查：用舞台的选目标层（含键盘）挑一个候选，再施放 */
+  walkTarget(slotId: string, skillId: string): Promise<EntityId | null>;
+  setPolicy(policy: DomEffectsPolicy): void;
+  readonly skillLog: SkillLogEntry[];
+  /** 等某个槽位的下一次技能结束（complete 或 aborted）；超时返回 null */
+  nextSkillEnd(slotId: string, timeoutMs: number): Promise<SkillLogEntry | null>;
+  grabInterrupt(slotId?: string): void;
+  domSnapshot(): DomSnapshot;
+  /** 混沌注入器（蓝图 9.2 第 5 条） */
+  chaos(opts: ChaosOptions): Promise<ChaosStats>;
 }
 
 export function createStudioRuntime(): StudioRuntime {
@@ -91,6 +201,9 @@ export function createStudioRuntime(): StudioRuntime {
   let perception: PerceptionController | null = null;
   let registrar: ElementRegistrar | null = null;
   let stage: StageController | null = null;
+  let resolver: ElementResolver | null = null;
+  let sandbox: SandboxProbe | null = null;
+  const sandboxIssues: string[] = [];
   const slotSurfaces = new Map<string, { surfaces: SlotSurfaces; acquired: Set<SlotSurface> }>();
 
   const modules: PawgeRuntimeModules = {
@@ -125,6 +238,19 @@ export function createStudioRuntime(): StudioRuntime {
       stage = s;
       return s;
     },
+    createDomSandbox(deps) {
+      resolver = deps.resolver;
+      const real = createDomSandbox({
+        resolver: deps.resolver,
+        proxyHost: deps.proxyHost,
+        selfCheck: true,
+        onDiagnostic: (e) => {
+          sandboxIssues.push(`${e.level} ${e.code} ${e.detail}`);
+        },
+      });
+      sandbox = probeSandbox(real, sandboxIssues);
+      return sandbox;
+    },
     createPerception(deps) {
       registrar = deps.registrar;
       perception = createPerception(deps);
@@ -134,12 +260,21 @@ export function createStudioRuntime(): StudioRuntime {
 
   const pawge = createPawgeWith(modules, { shadowMode: 'open', presenceMode: 'independent', storage: 'memory', muted: true, maxPets: 8 });
   const pets = new Map<string, FaultablePet>();
+  const skillLog: SkillLogEntry[] = [];
+  const waiters = new Set<(e: SkillLogEntry) => void>();
+  pawge.on('skill', (e) => {
+    const entry: SkillLogEntry = { ts: performance.now(), slotId: e.slotId, skillId: e.skillId, stage: e.stage };
+    skillLog.push(entry);
+    if (skillLog.length > 500) skillLog.splice(0, skillLog.length - 500);
+    for (const w of [...waiters]) w(entry);
+  });
+  const resolveEl = (id: EntityId): Element | null => resolver?.resolve(id) ?? null;
 
   return {
     pawge,
     pets,
     async addDummy() {
-      const pet = faultable(createDummyBox());
+      const pet = faultable(createStudioPet());
       try {
         const slotId = await pawge.addPet(pet);
         pets.set(slotId, pet);
@@ -171,13 +306,51 @@ export function createStudioRuntime(): StudioRuntime {
       }
       return out;
     },
-    sandbox: () => {
-      try {
-        return fake.sandbox();
-      } catch {
-        return null;
-      }
-    },
+    sandbox: () => sandbox,
     stage: () => stage,
+    resolve: resolveEl,
+    castSkill(slotId, skillId, target) {
+      const el = target === null ? undefined : typeof target === 'string' ? resolveEl(target) : target;
+      if (target !== null && !el) return false;
+      return pawge.director.castSkill(skillId, el ? { slotId, target: el } : { slotId });
+    },
+    async walkTarget(slotId, skillId) {
+      const pet = pets.get(slotId);
+      const st = stage;
+      const snap = perception?.getSnapshot();
+      if (!pet?.getTargetCandidates || !st || !snap) return null;
+      const cands = pet.getTargetCandidates(skillId).flatMap((c) => {
+        const p = snap.platforms.find((x) => x.id === c.id);
+        return p ? [{ id: c.id, rect: p.rect, ok: c.ok === true ? (true as const) : { reason: c.ok.reasonKey } }] : [];
+      });
+      const picked = await st.pickTarget(cands, { timeoutMs: 30_000, signal: new AbortController().signal });
+      if (picked !== null) this.castSkill(slotId, skillId, picked);
+      return picked;
+    },
+    setPolicy: (p) => pawge.setDomEffects(p),
+    skillLog,
+    nextSkillEnd(slotId, timeoutMs) {
+      return new Promise((resolve) => {
+        const done = (e: SkillLogEntry | null): void => {
+          waiters.delete(onEntry);
+          window.clearTimeout(timer);
+          resolve(e);
+        };
+        const onEntry = (e: SkillLogEntry): void => {
+          if (e.slotId === slotId && e.stage !== 'start') done(e);
+        };
+        const timer = window.setTimeout(() => done(null), timeoutMs);
+        waiters.add(onEntry);
+      });
+    },
+    grabInterrupt(slotId) {
+      const id = slotId ?? [...pets.keys()][0];
+      if (id !== undefined) pets.get(id)?.grabInterrupt();
+    },
+    // 工作台自身（控制面板、调试叠加）与高频变化的计数不属于宿主页的“恒等”范围
+    chaos(opts) {
+      return runChaos(this, opts);
+    },
+    domSnapshot: () => takeDomSnapshot(document, (el) => el.tagName.toLowerCase() === 'pawge-stage-host' || el.hasAttribute('data-studio-volatile')),
   };
 }

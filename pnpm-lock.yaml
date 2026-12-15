@@ -71,6 +71,12 @@ importers:
       '@pawge/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@pawge/dom-sandbox':
+        specifier: workspace:*
+        version: link:../../packages/dom-sandbox
+      '@pawge/kit-skills':
+        specifier: workspace:*
+        version: link:../../packages/kit-skills
       '@pawge/perception':
         specifier: workspace:*
         version: link:../../packages/perception

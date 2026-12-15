@@ -552,6 +552,13 @@ export declare class PerceptionOverlay {
   destroy(): void;
 }
 
+export interface PetDrives {
+  energy: number;
+  curiosity: number;
+  mood: number;
+  affinity: number;
+}
+
 export type RendererMode = 'svg' | 'pixel';
 export type BehaviorStrategyName = 'page-world' | 'pixel-native';
 
@@ -560,10 +567,12 @@ export interface WorldBase {
   rendererMode: RendererMode;
   behaviorStrategy: BehaviorStrategyName;
   perception: PagePerception;
-  walker: PageWalker | null;
+  walker: PageWalker | PixelWalker | null;
   brain: BehaviourBrain | null;
   overlay: PerceptionOverlay;
-  getState(): PawgeStateSnapshot | ReturnType<PixelPetHandle['getState']> | null;
+  bubble?: SpeechBubble;
+  getState(): PawgeStateSnapshot | null;
+  getDrives?(): PetDrives | null;
   castSkill(id?: string | null, target?: DetectedPlatform | Element | null): boolean;
   goToElement(target: PlatformKind | DetectedPlatform | Element | string, opts?: Record<string, any>): boolean;
   setDayNight(mode: 'day' | 'night' | null): void;
@@ -582,9 +591,9 @@ export interface PixelWorld extends WorldBase {
   kind: 'pixel-world';
   rendererMode: 'pixel';
   behaviorStrategy: 'pixel-native';
-  walker: null;
-  brain: null;
-  pet: PixelPetHandle;
+  walker: PixelWalker;
+  brain: BehaviourBrain;
+  pet: PixelPuppetActor;
 }
 
 export interface CreatePageWorldOptions {
@@ -605,24 +614,81 @@ export interface CreatePageWorldOptions {
   onCastChange?: ((skillId: string | null) => void) | null;
 }
 
-export interface PixelPetHandle {
-  pack: PetPack;
-  pet: Record<string, any>;
-  skills: string[];
-  castSkill(id: string): boolean;
-  startAct(name: string): void;
-  setMood(mood: string, ms: number): void;
-  enterSit(ms?: number): void;
-  enterSleep(kind?: string, ms?: number): void;
-  wake(): boolean;
-  poke(): void;
-  say(text: string, ms?: number): void;
-  isNight(): boolean;
-  getState(): { mode: string; x: number; y: number; dir: number; mood: string; casting: string | null; platformEl: Element | null };
-  goToElement(el: Element): boolean;
-  setDayNight(mode: 'day' | 'night' | null): void;
+export declare class PixelPuppetRenderer {
+  constructor(pack?: PetPack | null);
+  naturalColor: number[];
+  canvas: HTMLCanvasElement | null;
+  setLayer(zIndex?: number, opacity?: number): void;
+  spawnParticles(x: number, y: number, kind: string, n: number, power: number, colors: string[], up?: number): void;
+  addStain(x: number, y: number, r: number, color: string, alpha: number): void;
   destroy(): void;
 }
+
+export declare class PixelPuppetActor {
+  constructor(pack?: PetPack | null, options?: Record<string, any>);
+  pack: PetPack | null;
+  color: number[];
+  colorTarget: number[];
+  start(): this;
+  stop(): this;
+  destroy(): void;
+  step(dtSec?: number, now?: number): void;
+  setPose(poseName: string): this;
+  setExpression(expr: BuiltinExpressionName | (string & {})): this;
+  setFacing(dir: -1 | 1): this;
+  setSpeed(speed: number): this;
+  setGazeMode(mode: 'auto' | 'manual'): this;
+  setLook(x: number, y: number): this;
+  setBackdropMode(mode: 'light' | 'dark'): this;
+  setBlushOverride(val: number | null): this;
+  setPosition(x: number, y: number, groundY?: number | null): this;
+  setColorTarget(rgb: number[]): this;
+  resetColor(): this;
+  sleep(): this;
+  wake(): this;
+  triggerInteract(type?: 'poke' | 'pet' | (string & {})): this;
+  hitTest(vpX: number, vpY: number): boolean;
+  getRegisteredPoses(): Array<{ index: number; name: string; label: string }>;
+  getRegisteredExpressions(): Array<{ index: number; name: string }>;
+  getState(): Record<string, any>;
+  getTelemetry(): PetTelemetry;
+  onEvent(cb: (evt: PetEvent) => void): () => void;
+}
+
+export declare class PixelWalker {
+  mode: WalkerMode;
+  feetX: number;
+  feetY: number;
+  facing: -1 | 1;
+  anchorPlatform: DetectedPlatform | null;
+  constructor(options: {
+    pet: PixelPuppetActor;
+    petPack: PetPack;
+    perception: PagePerception;
+    onStateChange?: ((snapshot: Record<string, any>) => void) | null;
+    onUserInteract?: ((evt: { phase: string; type: string; annoyed?: boolean }) => void) | null;
+    spawnSelector?: string | null;
+  });
+  getMetrics(): Record<string, number>;
+  getSnapshot(): Record<string, any>;
+  goToPlatform(target: PlatformKind | DetectedPlatform | Element | string, opts?: Record<string, any>): boolean;
+  isBusy(): boolean;
+  start(): this;
+  destroy(): void;
+}
+
+export declare class SpeechBubble {
+  show(text: string, anchor?: HTMLElement | { x: number; y: number; topLift?: number } | null, durationMs?: number): void;
+  hide(): void;
+  destroy(): void;
+}
+
+export declare class PixelSkillPerformer {
+  constructor(options: { actor: PixelPuppetActor; walker: PixelWalker; perception: PagePerception; bubble?: SpeechBubble | null });
+  cancel(): void;
+}
+
+export type PixelPetHandle = PixelPuppetActor;
 
 export interface CreatePixelWorldOptions {
   pet?: PixelPetHandle | null;
@@ -679,13 +745,13 @@ export interface PawgeMountOptions {
 }
 
 export interface PawgeHandle {
-  readonly pet: PetPuppetEngine | PixelPetHandle | null;
+  readonly pet: PetPuppetEngine | PixelPuppetActor | null;
   /** Unified World instance for both SVG and Pixel pets */
   readonly world: WorldBase | null;
   readonly slotEl: HTMLElement | null;
   readonly ready: Promise<PawgeHandle>;
   readonly destroyed: boolean;
-  getState(): WalkerSnapshot | ReturnType<PixelPetHandle['getState']> | null;
+  getState(): PawgeStateSnapshot | null;
   castSkill(id?: string | null, target?: DetectedPlatform | Element | null): boolean;
   destroy(): void;
 }
@@ -703,13 +769,18 @@ export interface PawgeRuntime {
   WORLD_STRATEGIES: Record<BehaviorStrategyName, { strategy: BehaviorStrategyName; renderer: RendererMode }>;
   PetPuppetEngine: typeof PetPuppetEngine;
   SvgPuppetRenderer: typeof SvgPuppetRenderer;
+  PixelPuppetRenderer: typeof PixelPuppetRenderer;
+  PixelPuppetActor: typeof PixelPuppetActor;
   SpringValue: typeof SpringValue;
   PhysicsChain: typeof PhysicsChain;
   PagePerception: typeof PagePerception;
   scanPage(options?: PagePerceptionOptions): PagePerception;
   PageWalker: typeof PageWalker;
+  PixelWalker: typeof PixelWalker;
   BehaviourBrain: typeof BehaviourBrain;
   PerceptionOverlay: typeof PerceptionOverlay;
+  SpeechBubble: typeof SpeechBubble;
+  PixelSkillPerformer: typeof PixelSkillPerformer;
   inferMaterial(el: Element, opts?: { bias?: Partial<Record<MaterialName, number>>; kind?: string }): MaterialGuess;
   resolveReaction(
     element: SkillElement,

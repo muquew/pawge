@@ -92,9 +92,38 @@ assert.equal(pet.getState().pose, 'stand', '跳跃落地缓冲后应自动回到
 // 3. 验证 Core / World 策略解耦与契约导出
 const coreApi = require(path.join(rootDir, 'dist', 'pawge-core.min.js'));
 const chameleonPack = JSON.parse(fs.readFileSync(path.join(rootDir, 'dist', 'packs', 'chameleon.petpack.json'), 'utf8'));
+
+// 验证 PixelPuppetActor 纯木偶契约（无 DOM 感知/寻路/大脑依赖，全姿态 × 全13种表情无 NaN）
+assert.equal(typeof api.PixelPuppetActor, 'function', 'dist/pet-engine.min.js 应导出纯木偶 PixelPuppetActor');
+const pixelActor = api.createPetPuppet(null, chameleonPack);
+assert.equal(pixelActor instanceof api.PixelPuppetActor, true, 'createPetPuppet 对 pixel 包应返回纯 PixelPuppetActor');
+assert.equal(pixelActor.getRegisteredExpressions().length, 13, 'PixelPuppetActor 应支持 13 种扩展表情');
+for (const p of pixelActor.getRegisteredPoses()) {
+  pixelActor.setPose(p.name);
+  for (let i = 0; i < 6; i++) pixelActor.step(1 / 60, i * 16.7);
+  const st = pixelActor.getState();
+  assert.ok(!Number.isNaN(st.x) && !Number.isNaN(st.y), `PixelPuppetActor 姿态 ${p.name} 出现 NaN`);
+}
+for (const e of pixelActor.getRegisteredExpressions()) {
+  pixelActor.setExpression(e.name);
+  pixelActor.step(1 / 60, 120);
+  assert.equal(pixelActor.getState().expression, e.name, `PixelPuppetActor 表情应切换到 ${e.name}`);
+}
+pixelActor.sleep();
+assert.equal(pixelActor.getTelemetry().eyesSuppressed, true, 'PixelPuppetActor 睡眠时眼睛应处于抑制态');
+pixelActor.setColorTarget([255, 107, 94]);
+assert.deepEqual(pixelActor.colorTarget, [255, 107, 94], 'setColorTarget 应设置目标肤色');
+pixelActor.resetColor();
+assert.deepEqual(pixelActor.colorTarget, pixelActor.naturalColor, 'resetColor 应回归自然绿');
+pixelActor.destroy();
+
+// 验证 Core / World 策略解耦与契约导出
 assert.equal(typeof coreApi.createWorld, 'function', '应导出统一 createWorld 工厂');
 assert.equal(typeof coreApi.createPageWorld, 'function', '应导出 createPageWorld');
 assert.equal(typeof coreApi.createPixelWorld, 'function', '应导出 createPixelWorld');
+assert.equal(typeof coreApi.PixelWalker, 'function', '应导出 PixelWalker');
+assert.equal(typeof coreApi.PixelSkillPerformer, 'function', '应导出 PixelSkillPerformer');
+assert.equal(typeof coreApi.SpeechBubble, 'function', '应导出统一 SpeechBubble');
 assert.equal(typeof coreApi.resolveWorldStrategy, 'function', '应导出 resolveWorldStrategy');
 assert.deepEqual(
   coreApi.resolveWorldStrategy(bookmarkPack),
@@ -112,4 +141,4 @@ assert.deepEqual(
   '应允许显式覆盖 behaviorStrategy 实现与 renderer 解耦'
 );
 
-console.log('✓ 全部交付级回归断言通过 (Schema / 首帧渲染 / 全动作无NaN / 睡眠三段 / 跳跃落地 / 视线仲裁 / 丝带防穿地 / World策略解耦)');
+console.log('✓ 全部交付级回归断言通过 (Schema / SVG与Pixel纯木偶双引擎 / 睡眠与表情 / 视线仲裁 / 丝带防穿地 / World三层解耦)');

@@ -32,18 +32,28 @@ function describeNode(node: Node, depth: number, out: string[], shadowRoots: Sha
   for (const c of el.childNodes) describeNode(c, depth + 1, out, shadowRoots, skip);
 }
 
-function sheetIds(sheets: ReadonlyArray<CSSStyleSheet> | undefined, ids: WeakMap<CSSStyleSheet, number>, next: { n: number }): string {
-  return (sheets ?? [])
-    .map((s) => {
-      let id = ids.get(s);
-      if (id === undefined) ids.set(s, (id = ++next.n));
-      return `sheet#${String(id)}`;
-    })
-    .join(',');
+/**
+ * 样式表按内容记指纹（规则文本的 FNV-1a 哈希 + 规则数）。不用对象身份：WebKit 会在 GC 后为同一张
+ * 样式表重建 JS 包装对象，按包装对象记身份会把“没变”误判成“换了一张表”。
+ */
+function sheetFingerprint(sheet: CSSStyleSheet): string {
+  let text = '';
+  try {
+    for (const r of sheet.cssRules) text += r.cssText + '\n';
+  } catch {
+    text = '(unreadable)';
+  }
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `sheet(${h.toString(16)}:${String(sheet.cssRules.length)})`;
 }
 
-const sheetIdMap = new WeakMap<CSSStyleSheet, number>();
-const sheetCounter = { n: 0 };
+function sheetIds(sheets: ReadonlyArray<CSSStyleSheet> | undefined): string {
+  return (sheets ?? []).map(sheetFingerprint).join(',');
+}
 
 /**
  * @param root 默认 document
@@ -53,7 +63,7 @@ export function takeDomSnapshot(root: Document = document, skip: (el: Element) =
   const out: string[] = [];
   const shadowRoots: ShadowRoot[] = [];
   describeNode(root.documentElement, 0, out, shadowRoots, skip);
-  const adoptedSheets = [`document: ${sheetIds(root.adoptedStyleSheets, sheetIdMap, sheetCounter)}`, ...shadowRoots.map((sr, i) => `shadow#${String(i)}: ${sheetIds(sr.adoptedStyleSheets, sheetIdMap, sheetCounter)}`)];
+  const adoptedSheets = [`document: ${sheetIds(root.adoptedStyleSheets)}`, ...shadowRoots.map((sr, i) => `shadow#${String(i)}: ${sheetIds(sr.adoptedStyleSheets)}`)];
   const cssNs = (globalThis as { CSS?: { highlights?: Map<string, unknown> } }).CSS;
   const highlights = cssNs?.highlights ? [...cssNs.highlights.keys()].sort() : [];
   const animations: string[] = [];

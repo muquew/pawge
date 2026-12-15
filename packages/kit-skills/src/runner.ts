@@ -1,0 +1,559 @@
+/**
+ * SkillRunner（蓝图 5.6、5.8、8.5）：以 AbortController 驱动五阶段技能协程，提供 SkillExecutionContext 全部成员；
+ * 汇总冷却、SkillFrequency、静默时机、打扰配额与安全裁决为就绪表；道具层与印记池交给 RenderPipeline。
+ *
+ * 时间只随 step(dt) 前进（宠物被暂停、降帧或隐藏时技能也同步停住），协程里的一切等待都在 step 中结算。
+ */
+import type {
+  ContactMarker,
+  EffectTier,
+  EntityId,
+  LocomotionAdapter,
+  LocomotionSnapshot,
+  PageSnapshot,
+  PetSkillMeta,
+  PetWorld,
+  PuppetAdapter,
+  SkillDefinition,
+  SkillExecutionContext,
+  SkillReadiness,
+  SkillRenderLayer,
+  WorldDecalSpec,
+} from '@pawge/contracts';
+import { DecalPool } from './decals.js';
+import { responseFor, skillCanTarget, type VerbContext, type VerbRejection } from './materials.js';
+import { minAutoIntervalSec, quietReason } from './quiet.js';
+import { allowedTierFor, degradedTo, environmentCap, tierRank } from './tier.js';
+
+type Platform = PageSnapshot['platforms'][number];
+
+/** 点播排队（打扰配额被占用时）最长等待 */
+export const USER_QUEUE_TIMEOUT_SEC = 10;
+/** 躯体不支持某个接触标记时，waitForMarker 以该延时代替（效果仍与动作大致同步） */
+export const MARKER_FALLBACK_SEC = 0.25;
+/** 中止后协程须在该时长（真实时间）内结算，否则按故障处理 */
+export const ABORT_SETTLE_LIMIT_SEC = 2;
+/** 失败反馈（摊手 / 歪头）的时长 */
+export const SHRUG_SEC = 1.4;
+
+export type SkillLifecycle = 'start' | 'complete' | 'aborted';
+
+export interface SkillRunnerOptions {
+  readonly skills: ReadonlyArray<SkillDefinition>;
+  readonly locomotion: LocomotionAdapter;
+  /** 当前躯体（换皮后会变） */
+  readonly puppet: () => PuppetAdapter;
+  readonly onLifecycle?: ((skillId: string, stage: SkillLifecycle) => void) | undefined;
+  /** 真实时钟（毫秒），用于判定中止后是否按时结算；默认 performance.now */
+  readonly now?: (() => number) | undefined;
+}
+
+interface Waiter {
+  readonly at: number;
+  readonly resolve: () => void;
+}
+interface ArrivalWaiter {
+  readonly deadline: number;
+  readonly resolve: (ok: boolean) => void;
+}
+interface MarkerWaiter {
+  readonly marker: ContactMarker;
+  readonly deadline: number;
+  /** 躯体不支持该标记时的替代到时 */
+  readonly fallbackAt: number | null;
+  readonly resolve: (ok: boolean) => void;
+  readonly off: () => void;
+}
+
+interface Run {
+  readonly def: SkillDefinition;
+  readonly controller: AbortController;
+  readonly origin: 'auto' | 'user';
+  readonly targetId: EntityId | null;
+  readonly tier: EffectTier;
+  stage: string;
+  readonly layers: Set<SkillRenderLayer>;
+  readonly decals: WorldDecalSpec[];
+  pose: { readonly pose: string; readonly expression: string | undefined } | null;
+  palette: readonly [number, number, number] | null;
+  readonly waiters: Waiter[];
+  readonly arrivals: ArrivalWaiter[];
+  readonly markers: MarkerWaiter[];
+  /** 协程 Promise 已结算 */
+  settled: boolean;
+  /** 效果已复原、生命周期已上报（中止时当帧完成，不等协程退栈） */
+  tornDown: boolean;
+  /** 中止时刻（真实时钟） */
+  abortedAt: number | null;
+  readonly world: PetWorld;
+}
+
+interface Pending {
+  readonly def: SkillDefinition;
+  readonly targetId: EntityId | null;
+  readonly since: number;
+}
+
+export interface CastRequest {
+  readonly skillId?: string | undefined;
+  readonly targetId?: EntityId | null | undefined;
+  readonly origin: 'auto' | 'user';
+}
+
+export type CastOutcome = 'started' | 'queued' | 'rejected';
+
+export class SkillRunner {
+  readonly #skills: ReadonlyArray<SkillDefinition>;
+  readonly #loco: LocomotionAdapter;
+  readonly #puppet: () => PuppetAdapter;
+  readonly #onLifecycle: SkillRunnerOptions['onLifecycle'];
+  readonly #now: () => number;
+  readonly #decals = new DecalPool();
+  #t = 0;
+  #run: Run | null = null;
+  /** 上一个协程（已中止、尚未结算）：新协程等它结算后再开始，绝不并行 */
+  #draining: Run | null = null;
+  #pending: Pending | null = null;
+  readonly #lastUse = new Map<string, number>();
+  #lastAuto = Number.NEGATIVE_INFINITY;
+  #shrugUntil = 0;
+  #fault: unknown = null;
+  #disposed = false;
+
+  constructor(opts: SkillRunnerOptions) {
+    this.#skills = opts.skills;
+    this.#loco = opts.locomotion;
+    this.#puppet = opts.puppet;
+    this.#onLifecycle = opts.onLifecycle;
+    this.#now = opts.now ?? (() => performance.now());
+  }
+
+  get skills(): ReadonlyArray<SkillDefinition> {
+    return this.#skills;
+  }
+
+  get metas(): ReadonlyArray<PetSkillMeta> {
+    return this.#skills.map((s) => s.meta);
+  }
+
+  /** 当前协程（供 inspect 与姿态覆盖） */
+  get active(): { readonly id: string; readonly stage: string; readonly origin: 'auto' | 'user'; readonly tier: EffectTier } | null {
+    const r = this.#run;
+    return r ? { id: r.def.meta.id, stage: r.stage, origin: r.origin, tier: r.tier } : null;
+  }
+
+  /** 协程设置的姿态 / 表情覆盖；失败反馈期间为摊手 */
+  get poseOverride(): { readonly pose: string; readonly expression: string | undefined } | null {
+    if (this.#run?.pose) return this.#run.pose;
+    if (this.#t < this.#shrugUntil) return { pose: 'shrug', expression: 'sad' };
+    return null;
+  }
+
+  get paletteOverride(): readonly [number, number, number] | null {
+    return this.#run?.palette ?? null;
+  }
+
+  get props(): ReadonlyArray<SkillRenderLayer> {
+    return this.#run ? [...this.#run.layers] : [];
+  }
+
+  get decals(): ReturnType<DecalPool['view']> {
+    return this.#decals.view();
+  }
+
+  hitTestProp(x: number, y: number): boolean {
+    for (const l of this.props) if (l.hitTestProp?.(x, y) === true) return true;
+    return false;
+  }
+
+  /** 协程内抛出的非中止异常：宠物在下一次 update 中重新抛出，交给内核的槽位熔断器 */
+  takeFault(): unknown {
+    const f = this.#fault;
+    this.#fault = null;
+    return f;
+  }
+
+  // —— 就绪表与菜单 ——
+
+  #verbCtx(world: PetWorld, loco: LocomotionSnapshot): VerbContext {
+    const ids = new Set<EntityId>();
+    if (loco.anchorPlatformId !== null) ids.add(loco.anchorPlatformId);
+    return { viewportArea: world.viewport.width * world.viewport.height, anchoredIds: ids };
+  }
+
+  #cooldownLeft(def: SkillDefinition): number {
+    const last = this.#lastUse.get(def.meta.id);
+    if (last === undefined) return 0;
+    return Math.max(0, (def.meta.cooldownSec ?? 0) - (this.#t - last));
+  }
+
+  /** 技能的最佳目标（经材质反应表过滤）；不需要目标的技能可返回 null 目标 */
+  #bestTarget(def: SkillDefinition, snapshot: PageSnapshot, loco: LocomotionSnapshot, vctx: VerbContext): { targetId: EntityId | null; score: number } {
+    let r: { readonly targetId: EntityId | null; readonly score: number };
+    try {
+      r = def.scoreSuitability(snapshot, loco);
+    } catch (err) {
+      this.#fault ??= err;
+      return { targetId: null, score: 0 };
+    }
+    const score = Number.isFinite(r.score) ? Math.max(0, Math.min(1, r.score)) : 0;
+    if (r.targetId === null) return { targetId: null, score };
+    const p = snapshot.platforms.find((q) => q.id === r.targetId);
+    if (!p || skillCanTarget(def.verbs, p, vctx) !== true) return { targetId: null, score: 0 };
+    return { targetId: r.targetId, score };
+  }
+
+  #envTier(def: SkillDefinition, world: PetWorld): EffectTier {
+    return environmentCap({ maxTier: def.meta.maxTier, policy: world.domSandbox.policy, reducedMotion: world.viewport.reducedMotion, safety: world.safety });
+  }
+
+  /** 供大脑的就绪表（5.8 第一部分第 4 条）：只列自主可用的技能 */
+  readiness(world: PetWorld, snapshot: PageSnapshot, loco: LocomotionSnapshot): SkillReadiness[] {
+    const vctx = this.#verbCtx(world, loco);
+    const freqOk = this.#t - this.#lastAuto >= minAutoIntervalSec(world.prefs.skillFrequency);
+    const out: SkillReadiness[] = [];
+    for (const def of this.#skills) {
+      if (def.meta.trigger === 'user') continue;
+      const best = this.#bestTarget(def, snapshot, loco, vctx);
+      const needsDom = tierRank(this.#envTier(def, world)) > tierRank('overlay');
+      const ready =
+        !this.#disposed &&
+        this.#run === null &&
+        this.#draining === null &&
+        this.#pending === null &&
+        freqOk &&
+        world.safety.allowSkills &&
+        loco.stance !== 'dragged' &&
+        this.#cooldownLeft(def) === 0 &&
+        best.score > 0 &&
+        quietReason(snapshot, world.safety, best.targetId) === null &&
+        (!needsDom || world.domSandbox.sessionAvailable('auto'));
+      out.push({ meta: def.meta, ready, bestTargetId: best.targetId, score: best.score });
+    }
+    return out;
+  }
+
+  /** 技能盘实时状态（5.8 第二部分第 1 条） */
+  states(world: PetWorld): Array<{ id: string; ready: boolean; cooldownRemainingSec: number; degradedTo: EffectTier | 'pose' | null; disabledReasonKey: string | null }> {
+    return this.#skills.map((def) => {
+      const cd = this.#cooldownLeft(def);
+      let reason: string | null = null;
+      if (!world.safety.allowSkills) reason = 'kit.skill.blocked';
+      else if (cd > 0) reason = 'kit.skill.cooldown';
+      return {
+        id: def.meta.id,
+        ready: reason === null,
+        cooldownRemainingSec: cd,
+        degradedTo: degradedTo({ maxTier: def.meta.maxTier, policy: world.domSandbox.policy, reducedMotion: world.viewport.reducedMotion, safety: world.safety }),
+        disabledReasonKey: reason,
+      };
+    });
+  }
+
+  /** 选目标模式候选（5.8 第二部分第 2 条）：材质反应表过滤之后再交给技能自己的 canTarget */
+  candidates(skillId: string, world: PetWorld, snapshot: PageSnapshot, loco: LocomotionSnapshot): Array<{ id: EntityId; ok: true | { reasonKey: string } }> {
+    const def = this.#skills.find((s) => s.meta.id === skillId);
+    if (!def) return [];
+    const vctx = this.#verbCtx(world, loco);
+    return snapshot.platforms.map((p) => {
+      const byMaterial: true | VerbRejection = skillCanTarget(def.verbs, p, vctx);
+      if (byMaterial !== true) return { id: p.id, ok: { reasonKey: byMaterial } };
+      let own: true | { readonly reasonKey: string };
+      try {
+        own = def.canTarget?.(p.id, snapshot) ?? true;
+      } catch (err) {
+        this.#fault ??= err;
+        own = { reasonKey: 'kit.target.unavailable' };
+      }
+      return { id: p.id, ok: own === true ? true : { reasonKey: own.reasonKey } };
+    });
+  }
+
+  // —— 施放 ——
+
+  /**
+   * 发起施放。自主施放须已在就绪表中（大脑只能从 ready 的技能里选）；用户点播不受频率与静默时机限制，
+   * 但仍受冷却、安全裁决与配额约束（配额被占时排队，并在气泡里提示“稍等”）。
+   */
+  cast(req: CastRequest, world: PetWorld, snapshot: PageSnapshot, loco: LocomotionSnapshot): CastOutcome {
+    if (this.#disposed) return 'rejected';
+    const def = req.skillId === undefined ? this.#skills.find((s) => s.meta.signature === true) : this.#skills.find((s) => s.meta.id === req.skillId);
+    if (!def) return 'rejected';
+    if (req.origin === 'user' && def.meta.trigger === 'auto') return 'rejected';
+    if (req.origin === 'auto' && def.meta.trigger === 'user') return 'rejected';
+    const vctx = this.#verbCtx(world, loco);
+    if (req.origin === 'auto') {
+      const r = this.readiness(world, snapshot, loco).find((x) => x.meta.id === def.meta.id);
+      if (r?.ready !== true) return 'rejected';
+      const target = req.targetId !== undefined && req.targetId !== null && this.#validTarget(def, req.targetId, snapshot, vctx) ? req.targetId : r.bestTargetId;
+      this.#begin(def, target, 'auto', world, snapshot);
+      return 'started';
+    }
+    if (!world.safety.allowSkills || this.#cooldownLeft(def) > 0 || loco.stance === 'dragged') {
+      this.#shrug(world, 'kit.skill.blocked');
+      return 'rejected';
+    }
+    let target: EntityId | null;
+    if (req.targetId !== undefined && req.targetId !== null) {
+      if (!this.#validTarget(def, req.targetId, snapshot, vctx)) {
+        this.#shrug(world, 'kit.skill.noTarget');
+        return 'rejected';
+      }
+      target = req.targetId;
+    } else {
+      const best = this.#bestTarget(def, snapshot, loco, vctx);
+      if (best.score <= 0) {
+        this.#shrug(world, 'kit.skill.noTarget');
+        return 'rejected';
+      }
+      target = best.targetId;
+    }
+    // 点播优先：让出自己正在进行的技能
+    if (this.#run) this.abort();
+    const needsDom = tierRank(this.#envTier(def, world)) > tierRank('overlay');
+    if (this.#draining !== null || (needsDom && !world.domSandbox.sessionAvailable('user'))) {
+      this.#pending = { def, targetId: target, since: this.#t };
+      this.#say(world, 'kit.skill.wait', 1500);
+      return 'queued';
+    }
+    this.#begin(def, target, 'user', world, snapshot);
+    return 'started';
+  }
+
+  #validTarget(def: SkillDefinition, id: EntityId, snapshot: PageSnapshot, vctx: VerbContext): boolean {
+    const p = snapshot.platforms.find((q) => q.id === id);
+    if (!p || skillCanTarget(def.verbs, p, vctx) !== true) return false;
+    try {
+      return (def.canTarget?.(id, snapshot) ?? true) === true;
+    } catch (err) {
+      this.#fault ??= err;
+      return false;
+    }
+  }
+
+  #begin(def: SkillDefinition, targetId: EntityId | null, origin: 'auto' | 'user', world: PetWorld, snapshot: PageSnapshot): void {
+    const platform: Platform | null = targetId === null ? null : snapshot.platforms.find((p) => p.id === targetId) ?? null;
+    const tier = allowedTierFor({ maxTier: def.meta.maxTier, policy: world.domSandbox.policy, reducedMotion: world.viewport.reducedMotion, safety: world.safety, verbs: def.verbs, platform });
+    const controller = new AbortController();
+    const run: Run = {
+      def, controller, origin, targetId, tier, stage: 'approach',
+      layers: new Set(), decals: [], pose: null, palette: null,
+      waiters: [], arrivals: [], markers: [], settled: false, tornDown: false, abortedAt: null, world,
+    };
+    this.#run = run;
+    if (origin === 'auto') this.#lastAuto = this.#t;
+    controller.signal.addEventListener('abort', () => this.#settleWaiters(run), { once: true });
+    const ctx = this.#context(run, world, platform);
+    if (world.prefs.skillNameBubble) this.#say(world, def.meta.nameKey, 1600);
+    this.#onLifecycle?.(def.meta.id, 'start');
+    let execution: Promise<void>;
+    try {
+      execution = Promise.resolve(def.execute(ctx));
+    } catch (err) {
+      execution = Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
+    void execution.then(
+      () => this.#finish(run, null),
+      (err: unknown) => this.#finish(run, err),
+    );
+  }
+
+  #context(run: Run, world: PetWorld, platform: Platform | null): SkillExecutionContext {
+    const signal = run.controller.signal;
+    const puppet = this.#puppet();
+    return {
+      signal,
+      world,
+      locomotion: this.#loco,
+      puppet,
+      targetPlatformId: run.targetId,
+      origin: run.origin,
+      response: platform ? responseFor(platform) : null,
+      allowedTier: run.tier,
+      setStage: (stage) => {
+        if (!signal.aborted) run.stage = stage;
+      },
+      setPoseAndExpr: (pose, expression) => {
+        if (!signal.aborted) run.pose = { pose, expression };
+      },
+      setPaletteOverride: (rgb) => {
+        if (!signal.aborted) run.palette = rgb;
+      },
+      registerRenderLayer: (layer) => {
+        if (signal.aborted) return () => undefined;
+        run.layers.add(layer);
+        return () => run.layers.delete(layer);
+      },
+      spawnDecal: (spec) => {
+        if (signal.aborted) return () => undefined;
+        run.decals.push(spec);
+        return this.#decals.add(spec);
+      },
+      waitSeconds: (sec) => {
+        if (signal.aborted) return Promise.resolve();
+        return new Promise<void>((resolve) => run.waiters.push({ at: this.#t + Math.max(0, sec), resolve }));
+      },
+      waitUntilArrived: (timeoutSec) => {
+        if (signal.aborted) return Promise.resolve(false);
+        return new Promise<boolean>((resolve) => run.arrivals.push({ deadline: this.#t + Math.max(0, timeoutSec), resolve }));
+      },
+      waitForMarker: (marker, timeoutSec) => {
+        if (signal.aborted) return Promise.resolve(false);
+        return new Promise<boolean>((resolve) => {
+          const supported = puppet.capabilities.markers.includes(marker) && typeof puppet.onMarker === 'function';
+          let w: MarkerWaiter | null = null;
+          const off = supported
+            ? (puppet.onMarker?.((m) => {
+                if (m !== marker || !w) return;
+                this.#dropMarker(run, w);
+                resolve(true);
+              }) ?? (() => undefined))
+            : () => undefined;
+          w = { marker, deadline: this.#t + Math.max(0, timeoutSec), fallbackAt: supported ? null : this.#t + Math.min(MARKER_FALLBACK_SEC, timeoutSec), resolve, off };
+          run.markers.push(w);
+        });
+      },
+    };
+  }
+
+  #dropMarker(run: Run, w: MarkerWaiter): void {
+    const i = run.markers.indexOf(w);
+    if (i >= 0) run.markers.splice(i, 1);
+    w.off();
+  }
+
+  #settleWaiters(run: Run): void {
+    for (const w of run.waiters.splice(0)) w.resolve();
+    for (const a of run.arrivals.splice(0)) a.resolve(false);
+    for (const m of run.markers.splice(0)) {
+      m.off();
+      m.resolve(false);
+    }
+  }
+
+  /** 复原效果并上报生命周期：幂等；中止时当帧执行，不等协程退栈（5.6：让位即刻、零残留） */
+  #teardown(run: Run, stage: Exclude<SkillLifecycle, 'start'>): void {
+    if (run.tornDown) return;
+    run.tornDown = true;
+    this.#settleWaiters(run);
+    run.layers.clear();
+    run.pose = null;
+    run.palette = null;
+    this.#decals.release(run.decals);
+    // 技能忘了关会话或释放租约时兜底回滚（只影响本槽位）
+    try {
+      run.world.domSandbox.rollbackMine(stage === 'aborted' ? 'skill-aborted' : 'completed');
+    } catch {
+      // 世界已过期（宠物已卸载）
+    }
+    this.#lastUse.set(run.def.meta.id, this.#t);
+    this.#onLifecycle?.(run.def.meta.id, stage);
+  }
+
+  #finish(run: Run, err: unknown): void {
+    if (run.settled) return;
+    run.settled = true;
+    const aborted = run.controller.signal.aborted;
+    if (!aborted) run.controller.abort();
+    this.#teardown(run, aborted || err !== null ? 'aborted' : 'complete');
+    if (this.#run === run) this.#run = null;
+    if (this.#draining === run) this.#draining = null;
+    if (err !== null && !aborted && !this.#disposed) this.#fault ??= err;
+  }
+
+  /** 中止当前协程（用户拎起、安全裁决、点播让位、卸载）：效果当帧复原；协程退栈前不开始新协程 */
+  abort(): void {
+    const run = this.#run;
+    if (!run) return;
+    this.#run = null;
+    if (!run.settled) {
+      this.#draining = run;
+      run.abortedAt = this.#now();
+    }
+    run.controller.abort();
+    this.#teardown(run, 'aborted');
+  }
+
+  /** 推进技能时间：结算到期的等待，按安全裁决与拎起中止协程，处理点播队列 */
+  step(dt: number, world: PetWorld, snapshot: PageSnapshot, loco: LocomotionSnapshot): void {
+    if (this.#disposed) return;
+    this.#t += dt;
+    this.#decals.step(dt);
+    const run = this.#run;
+    if (run) {
+      if (!world.safety.allowSkills || loco.stance === 'dragged') this.abort();
+      else {
+        for (let i = run.waiters.length - 1; i >= 0; i--) {
+          const w = run.waiters[i];
+          if (w && w.at <= this.#t) {
+            run.waiters.splice(i, 1);
+            w.resolve();
+          }
+        }
+        const arrived = !loco.inTransit && loco.stance !== 'airborne';
+        for (let i = run.arrivals.length - 1; i >= 0; i--) {
+          const a = run.arrivals[i];
+          if (!a) continue;
+          if (arrived || a.deadline <= this.#t) {
+            run.arrivals.splice(i, 1);
+            a.resolve(arrived);
+          }
+        }
+        for (const m of [...run.markers]) {
+          if (m.fallbackAt !== null && m.fallbackAt <= this.#t) {
+            this.#dropMarker(run, m);
+            m.resolve(true);
+          } else if (m.deadline <= this.#t) {
+            this.#dropMarker(run, m);
+            m.resolve(false);
+          }
+        }
+      }
+    }
+    const drain = this.#draining;
+    if (drain && drain.abortedAt !== null && this.#now() - drain.abortedAt > ABORT_SETTLE_LIMIT_SEC * 1000) {
+      // 技能无视中止信号：按故障处理（交给槽位熔断器），并腾出位置
+      this.#fault ??= new Error(`skill ${drain.def.meta.id} did not settle within ${String(ABORT_SETTLE_LIMIT_SEC)}s after abort`);
+      this.#finish(drain, null);
+    }
+    const pending = this.#pending;
+    if (pending && this.#run === null && this.#draining === null) {
+      const needsDom = tierRank(this.#envTier(pending.def, world)) > tierRank('overlay');
+      if (!world.safety.allowSkills || this.#t - pending.since > USER_QUEUE_TIMEOUT_SEC) {
+        this.#pending = null;
+        this.#shrug(world, 'kit.skill.blocked');
+      } else if (!needsDom || world.domSandbox.sessionAvailable('user')) {
+        this.#pending = null;
+        this.#begin(pending.def, pending.targetId, 'user', world, snapshot);
+      }
+    }
+  }
+
+  #shrug(world: PetWorld, key: string): void {
+    this.#shrugUntil = this.#t + SHRUG_SEC;
+    this.#say(world, key, 1800);
+  }
+
+  #say(world: PetWorld, key: string, durationMs: number): void {
+    let b: ReturnType<PuppetAdapter['getBounds']>;
+    try {
+      b = this.#puppet().getBounds();
+    } catch {
+      b = null; // 躯体尚未挂载或已卸载
+    }
+    if (!b) return;
+    world.bubble.show(b.x + b.width / 2, b.y, { key, durationMs });
+  }
+
+  /** 清空印记池（如访客关闭特效） */
+  clearDecals(): void {
+    this.#decals.clear();
+  }
+
+  dispose(): void {
+    this.#pending = null;
+    this.abort();
+    this.#disposed = true;
+    this.#decals.clear();
+  }
+}

@@ -349,6 +349,8 @@ export interface PetWorld {
     readonly facing?: -1 | 1 | undefined;
     /** 宠物确认已进入的安全模式（第 7.2 节）；完全自治宠物靠它通过合规检查 */
     readonly safetyAck?: SafetyMode | undefined;
+    /** 技能生命周期：内核据此发出 skill 事件（第 7.4 节）；createModularPet 自动上报 */
+    readonly skillEvent?: { readonly skillId: string; readonly stage: 'start' | 'complete' | 'aborted' } | undefined;
   }): void;
 }
 

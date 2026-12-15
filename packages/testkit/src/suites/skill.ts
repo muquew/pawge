@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createFakeSkillContext } from '../fake-skill-context.js';
 import { createFakeWorld } from '../fake-world.js';
 import { createSnapshot } from '../snapshot.js';
+import { seededRandom } from './util.js';
 
 export interface SkillConformanceOptions {
   readonly create: () => SkillDefinition;
@@ -58,7 +59,10 @@ export function describeSkillConformance(name: string, opts: SkillConformanceOpt
     }
 
     it('任意时刻中止都确定性退栈：0.2s 内结算且零残留', async () => {
-      for (const abortAt of [0, 0.05, 0.3, 0.8, 1.5, 3, 6]) {
+      // 固定刻度 + 种子随机的毫秒级时刻（实施计划 P2.2：任意毫秒中止）
+      const rnd = seededRandom(0x5eed);
+      const randomTimes = Array.from({ length: 12 }, () => Math.round(rnd() * 6000) / 1000);
+      for (const abortAt of [0, 0.001, 0.05, 0.3, 0.8, 1.5, 3, 6, ...randomTimes]) {
         for (const tier of ['proxy', 'composite'] as EffectTier[]) {
           const s = opts.create();
           const fw = createFakeWorld({ snapshot: snap });

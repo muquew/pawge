@@ -1,0 +1,302 @@
+import { withPlatform } from '@pawge/testkit';
+import { SKILL_FREQUENCY_MIN_INTERVAL_SEC } from '@pawge/vocab';
+import { describe, expect, it } from 'vitest';
+import { ABORT_SETTLE_LIMIT_SEC, MARKER_FALLBACK_SEC, USER_QUEUE_TIMEOUT_SEC } from '../src/index.js';
+import { id, rig, testSkill } from './helpers.js';
+
+const NORMAL_GAP = SKILL_FREQUENCY_MIN_INTERVAL_SEC.normal;
+
+function residue(r: ReturnType<typeof rig>): { leases: number; props: number; active: boolean } {
+  return { leases: r.fw.sandbox.activeLeaseCount, props: r.runner.props.length, active: r.runner.active !== null };
+}
+const CLEAN = { leases: 0, props: 0, active: false };
+
+describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', () => {
+  it('自主施放：只在就绪时开始，完整走完后零残留、上报 start → complete，并进入冷却', async () => {
+    const s = testSkill('poke', { meta: { cooldownSec: 5 } });
+    const r = rig([s]);
+    expect(r.ready('poke')).toBe(true);
+    expect(r.cast({ skillId: 'poke', origin: 'auto' })).toBe('started');
+    expect(r.runner.active?.id).toBe('poke');
+    expect(r.fw.sandbox.activeLeaseCount).toBe(1);
+    expect(r.runner.props.length).toBe(1);
+    expect(r.runner.poseOverride?.pose).toBe('crouch');
+    expect(r.ready('poke')).toBe(false); // 进行中不再就绪
+    await r.run(1.2);
+    expect(residue(r)).toEqual(CLEAN);
+    expect(r.events).toEqual([['poke', 'start'], ['poke', 'complete']]);
+    expect(s.seenTiers).toEqual(['composite']);
+    expect(r.runner.states(r.fw.world)[0]).toMatchObject({ ready: false, disabledReasonKey: 'kit.skill.cooldown' });
+    expect(r.runner.states(r.fw.world)[0]?.cooldownRemainingSec).toBeGreaterThan(3.5);
+    // 印记在协程结束后开始渐隐
+    expect(r.runner.decals[0]?.alpha).toBeLessThan(1);
+    await r.run(2.1);
+    expect(r.runner.decals.length).toBe(0);
+  });
+
+  it('技能名气泡与 skillNameBubble 偏好', () => {
+    const r = rig([testSkill('a'), testSkill('b')]);
+    r.cast({ skillId: 'a', origin: 'user' });
+    expect(r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'skill.a')).toBe(true);
+    r.runner.abort();
+    const q = rig([testSkill('a')]);
+    q.fw.setPrefs({ skillNameBubble: false });
+    q.cast({ skillId: 'a', origin: 'user' });
+    expect(q.fw.bubbles).toEqual([]);
+  });
+
+  it(`SkillFrequency：两次自主技能之间至少隔 ${String(NORMAL_GAP)}s（normal）；off 永不自主；点播不受限`, async () => {
+    const r = rig([testSkill('a'), testSkill('b')]);
+    expect(r.cast({ skillId: 'a', origin: 'auto' })).toBe('started');
+    await r.run(1.2);
+    expect(r.ready('b')).toBe(false);
+    expect(r.cast({ skillId: 'b', origin: 'auto' })).toBe('rejected');
+    expect(r.cast({ skillId: 'b', origin: 'user' })).toBe('started');
+    await r.run(1.2);
+    await r.run(NORMAL_GAP - 2.4);
+    expect(r.ready('b')).toBe(true);
+    r.fw.setPrefs({ skillFrequency: 'off' });
+    expect(r.ready('b')).toBe(false);
+    expect(r.cast({ skillId: 'b', origin: 'user' })).toBe('started');
+  });
+
+  it('静默时机：打字、刚滚动、有选区、指针靠近目标时不就绪；点播照常', () => {
+    const r = rig([testSkill('a')]);
+    r.fw.snapshot = { ...r.fw.snapshot, signals: { ...r.fw.snapshot.signals, isTyping: true } };
+    expect(r.ready('a')).toBe(false);
+    r.fw.snapshot = { ...r.fw.snapshot, signals: { ...r.fw.snapshot.signals, isTyping: false, msSinceScroll: 100 } };
+    expect(r.ready('a')).toBe(false);
+    r.fw.snapshot = { ...r.fw.snapshot, signals: { ...r.fw.snapshot.signals, msSinceScroll: 10_000, pointer: { x: 300, y: 300, speed: 0, insideViewport: true } } };
+    expect(r.ready('a')).toBe(false);
+    expect(r.cast({ skillId: 'a', origin: 'user' })).toBe('started');
+  });
+
+  it('trigger：user-only 技能不进就绪表，auto-only 技能不能点播', () => {
+    const r = rig([testSkill('u', { meta: { trigger: 'user' } }), testSkill('x', { meta: { trigger: 'auto' } })]);
+    const ids = r.runner.readiness(r.fw.world, r.fw.snapshot, r.loco.getState()).map((x) => x.meta.id);
+    expect(ids).toEqual(['x']);
+    expect(r.cast({ skillId: 'x', origin: 'user' })).toBe('rejected');
+    expect(r.cast({ skillId: 'u', origin: 'auto' })).toBe('rejected');
+  });
+
+  it('适配度为 0 或目标被材质反应表排除时不就绪', () => {
+    const r = rig([testSkill('zero', { score: 0 }), testSkill('glass', { verbs: ['fold'], target: 'code' })]);
+    expect(r.ready('zero')).toBe(false);
+    // code 材质不支持 fold：目标被过滤，分数归零
+    expect(r.ready('glass')).toBe(false);
+  });
+});
+
+describe('打扰配额与会话（蓝图 5.5 第 1 条、5.8）', () => {
+  it('自主会话配额用尽时需要 DOM 的技能不就绪，纯覆盖层技能不受影响', () => {
+    const r = rig([testSkill('dom'), testSkill('ink', { meta: { maxTier: 'overlay' }, verbs: ['mark'] })]);
+    for (let i = 0; i < 4; i++) r.fw.sandbox.autoSessionStarts.push(r.fw.nowMs());
+    expect(r.fw.world.domSandbox.sessionAvailable('auto')).toBe(false);
+    expect(r.ready('dom')).toBe(false);
+    expect(r.ready('ink')).toBe(true);
+  });
+
+  it('点播遇到会话被占：排队并说“稍等”，空出后自动开始', async () => {
+    const r = rig([testSkill('a')]);
+    r.fw.sandbox.openSessionSlot = 'slot-other';
+    expect(r.cast({ skillId: 'a', origin: 'user' })).toBe('queued');
+    expect(r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'kit.skill.wait')).toBe(true);
+    await r.run(0.5);
+    expect(r.runner.active).toBeNull();
+    r.fw.sandbox.openSessionSlot = null;
+    await r.run(0.1);
+    expect(r.runner.active?.id).toBe('a');
+    expect(r.runner.active?.origin).toBe('user');
+  });
+
+  it(`排队超过 ${String(USER_QUEUE_TIMEOUT_SEC)}s 放弃并摊手`, async () => {
+    const r = rig([testSkill('a')]);
+    r.fw.sandbox.openSessionSlot = 'slot-other';
+    expect(r.cast({ skillId: 'a', origin: 'user' })).toBe('queued');
+    await r.run(USER_QUEUE_TIMEOUT_SEC + 0.2);
+    expect(r.runner.active).toBeNull();
+    expect(r.runner.poseOverride?.pose).toBe('shrug');
+    expect(r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'kit.skill.blocked')).toBe(true);
+    r.fw.sandbox.openSessionSlot = null;
+    await r.run(0.2);
+    expect(r.runner.active).toBeNull();
+  });
+
+  it('安全裁决禁止技能时：不就绪、点播被拒并摊手；进行中的技能被中止且零残留', async () => {
+    const r = rig([testSkill('a', { durationSec: 3 })]);
+    r.fw.setSafety('avertGaze');
+    expect(r.ready('a')).toBe(false);
+    expect(r.cast({ skillId: 'a', origin: 'user' })).toBe('rejected');
+    expect(r.runner.poseOverride?.pose).toBe('shrug');
+    r.fw.setSafety('normal');
+    await r.run(2);
+    expect(r.cast({ skillId: 'a', origin: 'user' })).toBe('started');
+    await r.run(0.5);
+    r.fw.setSafety('yieldModal');
+    await r.run(0.1);
+    expect(residue(r)).toEqual(CLEAN);
+    expect(r.events.at(-1)).toEqual(['a', 'aborted']);
+  });
+
+  it('被拎起即中止', async () => {
+    const r = rig([testSkill('a', { durationSec: 3 })]);
+    r.cast({ skillId: 'a', origin: 'user' });
+    await r.run(0.3);
+    r.loco.beginDrag(0, 0);
+    await r.run(0.1);
+    expect(residue(r)).toEqual(CLEAN);
+    expect(r.ready('a')).toBe(false);
+  });
+});
+
+describe('降级：技能拿到的 allowedTier', () => {
+  it('domEffects、减动效与安全模式逐级压低；覆盖层等级不签发租约', async () => {
+    const s = testSkill('a', { meta: { maxTier: 'proxy' }, verbs: ['press', 'pluck'], target: 'heading' });
+    const r = rig([s]);
+    const once = async (): Promise<void> => {
+      r.cast({ skillId: 'a', origin: 'user' });
+      await r.run(1.2);
+    };
+    await once();
+    r.fw.sandbox.setPolicy('composite-only');
+    await once();
+    r.fw.sandbox.setPolicy('full');
+    r.fw.setViewport({ reducedMotion: true });
+    await once();
+    r.fw.setViewport({ reducedMotion: false });
+    r.fw.setSafety('quiet');
+    await once();
+    r.fw.setSafety('normal');
+    r.fw.sandbox.setPolicy('off');
+    await once();
+    expect(s.seenTiers).toEqual(['proxy', 'composite', 'overlay', 'overlay', 'overlay']);
+    expect(r.fw.sandbox.leases.length).toBe(2);
+    expect(r.runner.states(r.fw.world)[0]?.degradedTo).toBe('overlay');
+  });
+
+  it('目标能力参与：不能合成的平台把技能压到覆盖层', async () => {
+    const s = testSkill('a');
+    const r = rig([s]);
+    r.fw.snapshot = withPlatform(r.fw.snapshot, id('card-a'), { domCapabilities: { canComposite: false, canClip: false, canLiftGlyph: false, liftRegion: null } });
+    r.cast({ skillId: 'a', origin: 'user' });
+    await r.run(1.2);
+    expect(s.seenTiers).toEqual(['overlay']);
+  });
+});
+
+describe('中止（蓝图 5.6）', () => {
+  it('任意时刻中止都在当帧腾出位置、零残留，并上报 aborted', async () => {
+    for (const at of [0, 0.01, 0.1, 0.37, 0.5, 0.99]) {
+      const r = rig([testSkill('a')]);
+      r.cast({ skillId: 'a', origin: 'user' });
+      await r.run(at);
+      r.runner.abort();
+      // 效果当帧复原，不等协程退栈
+      expect(residue(r), `中止于 ${String(at)}s（同步）`).toEqual(CLEAN);
+      await r.run(1 / 30);
+      expect(residue(r), `中止于 ${String(at)}s`).toEqual(CLEAN);
+      expect(r.events, `中止于 ${String(at)}s`).toEqual([['a', 'start'], ['a', 'aborted']]);
+    }
+  });
+
+  it('点播让位：新点播中止自己正在进行的技能，等旧协程结算后再开始，绝不并行', async () => {
+    const r = rig([testSkill('a', { durationSec: 3 }), testSkill('b', { target: 'card-b' })]);
+    r.cast({ skillId: 'a', origin: 'user' });
+    await r.run(0.2);
+    expect(r.cast({ skillId: 'b', origin: 'user' })).toBe('queued');
+    await r.run(0.1);
+    expect(r.runner.active?.id).toBe('b');
+    expect(r.fw.sandbox.activeLeaseCount).toBe(1);
+    expect(r.events.map((e) => e.join(':'))).toEqual(['a:start', 'a:aborted', 'b:start']);
+  });
+
+  it(`无视中止信号的技能：${String(ABORT_SETTLE_LIMIT_SEC)}s 后按故障处理并强制回滚`, async () => {
+    const stubborn = testSkill('stubborn', {
+      execute: async (ctx) => {
+        const s = ctx.world.domSandbox.openSession({ origin: ctx.origin, signal: new AbortController().signal });
+        if (s.ok && ctx.targetPlatformId !== null) s.session.composite(ctx.targetPlatformId, { maxDurationMs: 25_000 });
+        await new Promise<void>(() => undefined); // 永不结算
+      },
+    });
+    const r = rig([stubborn]);
+    r.cast({ skillId: 'stubborn', origin: 'user' });
+    await r.run(0.1);
+    r.runner.abort();
+    await r.run(ABORT_SETTLE_LIMIT_SEC + 0.2);
+    const fault = r.runner.takeFault();
+    expect(fault).toBeInstanceOf(Error);
+    expect(r.runner.takeFault()).toBeNull();
+    expect(r.fw.sandbox.rollbacks.some((x) => x.reason === 'skill-aborted')).toBe(true);
+    expect(r.events.at(-1)).toEqual(['stubborn', 'aborted']);
+  });
+
+  it('协程抛出的异常交给内核的槽位熔断器', async () => {
+    const r = rig([testSkill('boom', { execute: () => Promise.reject(new Error('boom')) })]);
+    r.cast({ skillId: 'boom', origin: 'user' });
+    await r.run(0.05);
+    expect((r.runner.takeFault() as Error).message).toBe('boom');
+    expect(r.runner.active).toBeNull();
+  });
+
+  it('dispose 中止一切并拒绝新施放', async () => {
+    const r = rig([testSkill('a', { durationSec: 3 })]);
+    r.cast({ skillId: 'a', origin: 'user' });
+    r.runner.dispose();
+    await r.run(0.1);
+    expect(residue(r)).toEqual(CLEAN);
+    expect(r.cast({ skillId: 'a', origin: 'user' })).toBe('rejected');
+    expect(r.runner.decals.length).toBe(0);
+  });
+});
+
+describe('接触标记与目标选择', () => {
+  it('躯体支持的标记按事件到达；不支持的标记以短延时代替；超时返回 false', async () => {
+    const got: Array<[string, boolean]> = [];
+    const s = testSkill('m', {
+      execute: async (ctx) => {
+        got.push(['handHit', await ctx.waitForMarker('handHit', 1)]);
+        got.push(['grabClose', await ctx.waitForMarker('grabClose', 1)]);
+      },
+    });
+    const r = rig([s]);
+    r.cast({ skillId: 'm', origin: 'user' });
+    await r.run(0.1);
+    r.puppet.emit('handHit');
+    await r.run(1.1); // grabClose 由替身支持但不发出：超时
+    expect(got).toEqual([['handHit', true], ['grabClose', false]]);
+
+    const partial = rig([s]);
+    (partial.puppet.capabilities as { markers: unknown }).markers = [];
+    got.length = 0;
+    partial.cast({ skillId: 'm', origin: 'user' });
+    await partial.run(MARKER_FALLBACK_SEC * 2 + 0.1);
+    expect(got).toEqual([['handHit', true], ['grabClose', true]]);
+  });
+
+  it('选目标候选：先过材质反应表，再交技能自己的 canTarget', () => {
+    const s = testSkill('p', { verbs: ['pluck'], canTarget: (pid) => (pid === id('card-a') ? { reasonKey: 'skill.p.tooShort' } : true) });
+    const r = rig([s]);
+    const c = Object.fromEntries(r.runner.candidates('p', r.fw.world, r.fw.snapshot, r.loco.getState()).map((x) => [x.id, x.ok]));
+    expect(c[id('heading')]).toBe(true);
+    expect(c[id('card-a')]).toEqual({ reasonKey: 'skill.p.tooShort' });
+    expect(c[id('code')]).toEqual({ reasonKey: 'kit.target.material' });
+    expect(c[id('ground')]).toEqual({ reasonKey: 'kit.target.material' });
+    expect(r.runner.candidates('nope', r.fw.world, r.fw.snapshot, r.loco.getState())).toEqual([]);
+  });
+
+  it('点播指定的目标不合法：摊手并说明', () => {
+    const r = rig([testSkill('p', { verbs: ['pluck'] })]);
+    expect(r.cast({ skillId: 'p', targetId: id('code'), origin: 'user' })).toBe('rejected');
+    expect(r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'kit.skill.noTarget')).toBe(true);
+  });
+
+  it('锚定平台规则：宠物站在卡片上时，卡片只能被 press / bump', () => {
+    const r = rig([testSkill('fold', { verbs: ['fold'] }), testSkill('press', { verbs: ['press'] })]);
+    r.loco.navigateToPlatform(id('card-a'));
+    const fold = Object.fromEntries(r.runner.candidates('fold', r.fw.world, r.fw.snapshot, r.loco.getState()).map((x) => [x.id, x.ok]));
+    const press = Object.fromEntries(r.runner.candidates('press', r.fw.world, r.fw.snapshot, r.loco.getState()).map((x) => [x.id, x.ok]));
+    expect(fold[id('card-a')]).toEqual({ reasonKey: 'kit.target.anchored' });
+    expect(fold[id('card-b')]).toBe(true);
+    expect(press[id('card-a')]).toBe(true);
+  });
+});

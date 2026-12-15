@@ -973,6 +973,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (patch.y !== undefined && Number.isFinite(patch.y)) st.y = patch.y;
     if (patch.facing !== undefined) st.facing = patch.facing;
     if (patch.safetyAck !== undefined) slot.compliance.acknowledge(patch.safetyAck);
+    if (patch.skillEvent !== undefined && slot.meta) this.#events.emit('skill', { slotId: slot.id, petId: slot.meta.id, skillId: patch.skillEvent.skillId, stage: patch.skillEvent.stage });
     if (changed && slot.meta) this.#events.emit('stateChange', { slotId: slot.id, petId: slot.meta.id, action: st.action, expression: st.expression });
   }
 

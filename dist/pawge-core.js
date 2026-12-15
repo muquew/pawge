@@ -997,6 +997,7 @@ class PagePerception {
     this.minHeadroomY = options.minHeadroomY ?? 36;
     this.maxPlatforms = options.maxPlatforms ?? 24;
     this.materialBias = options.materialBias || null;
+    this.platformSelector = options.platformSelector || null;
     this._guessCache = new WeakMap();
 
     this.platforms = [];
@@ -1433,6 +1434,23 @@ class PagePerception {
       pushCandidate(el, 'card', rect, 56, 30);
     });
 
+    if (this.platformSelector) {
+      try {
+        this.root.querySelectorAll(this.platformSelector).forEach((el) => {
+          const tag = el.tagName;
+          const kind = /^H[1-4]$/.test(tag) ? 'heading'
+            : tag === 'PRE' ? 'code'
+              : tag === 'BLOCKQUOTE' ? 'quote'
+                : (tag === 'IMG' || tag === 'FIGURE') ? 'image'
+                  : (tag === 'BUTTON' || el.getAttribute('role') === 'button') ? 'button'
+                    : (tag === 'LI') ? 'list'
+                      : (tag === 'A' || el.getAttribute('role') === 'tab') ? 'nav'
+                        : 'card';
+          pushCandidate(el, kind, null, 52, 18);
+        });
+      } catch (_) {}
+    }
+
     // 3. 去重几乎重合的顶部台沿（保留更精准的媒体/代码块/表头/按钮）
     const priority = { code: 7, table: 6, image: 5, button: 4, quote: 3, heading: 3, nav: 2, list: 2, card: 1 };
     candidates.sort((a, b) => (priority[b.kind] || 0) - (priority[a.kind] || 0));
@@ -1821,6 +1839,15 @@ class PagePerception {
       if (allPay) return { kind: 'payment', sensitive: true, zone: null };
     }
     return { kind: kind || 'input', sensitive: false, zone: null };
+  }
+
+  /**
+   * 当前焦点的输入控件是否属于敏感隐私区域
+   */
+  isSensitiveFocused() {
+    const ae = typeof document !== 'undefined' ? document.activeElement : null;
+    if (!ae || ae === document.body) return false;
+    return Boolean(this.classifyElement(ae).sensitive);
   }
 
   scheduleScan() {
@@ -3703,6 +3730,11 @@ function psCloneSegments(el, elRect) {
   return segments.length ? { image: null, segments } : null;
 }
 
+function psTransparentOf(color) {
+  const m = String(color || '').match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/);
+  return m ? `rgba(${m[1]},${m[2]},${m[3]},0)` : 'rgba(255,255,255,0)';
+}
+
 function psSampleBg(el) {
   let cur = el;
   while (cur && cur.nodeType === 1) {
@@ -4321,8 +4353,8 @@ function playPageSkill(el, skill, opts = {}) {
             Math.max(glyph.w, glyph.h) * 0.78 + pad * 2);
           patchGrad.addColorStop(0, bg);
           patchGrad.addColorStop(0.78, bg);
-          // 羽化到同色透明（渐变到透明黑会在浅底上留一圈灰边）
-          patchGrad.addColorStop(1, bg.replace(/^rgb\(([^)]+)\)$/, 'rgba($1,0)'));
+          // 羽化到同色透明（渐变到透明黑会在浅底上留一圈灰边；兼容 rgb 与 rgba）
+          patchGrad.addColorStop(1, psTransparentOf(bg));
           c.globalAlpha = patchK * fadeK * (mode === 'visual' ? 0.45 : 0.97);
           c.fillStyle = patchGrad;
           c.fillRect(gx - glyph.w / 2 - pad * 3, gy - glyph.h / 2 - pad * 3,
@@ -7388,6 +7420,7 @@ class BehaviourBrain {
     skillFrequency = 'normal',
     skillEffects = 'real',
     onSkill = null,
+    onCastChange = null,
   }) {
     this.perception = perception;
     this.walker = walker;
@@ -7400,7 +7433,9 @@ class BehaviourBrain {
     this.skillFrequency = SKILL_FREQ_FACTOR[skillFrequency] ? skillFrequency : 'normal';
     this.skillEffects = ['real', 'visual', 'off'].includes(skillEffects) ? skillEffects : 'real';
     this.onSkill = typeof onSkill === 'function' ? onSkill : null;
+    this.onCastChange = typeof onCastChange === 'function' ? onCastChange : null;
     this._casting = null;
+    this._queuedManualCast = null;
     this._skillCooldownUntil = new Map();
     this._recentCastPlatformIds = [];
     this._skillCastTimes = [];
@@ -8752,6 +8787,7 @@ class BehaviourBrain {
 
     // 4. 用户正在表单内输入 -> 持续保持可见安全避让与隐私捂眼（硬性纪律：不随 autonomy 关闭）
     if (this._isFormActive()) {
+      this._queuedManualCast = null;
       if (this.state !== 'yielding_form') {
         this._onFormFocused();
       } else {
@@ -8760,6 +8796,13 @@ class BehaviourBrain {
       return;
     } else if (this.state === 'yielding_form') {
       this._recoverFromFormYield();
+      return;
+    }
+
+    if (this._queuedManualCast) {
+      const q = this._queuedManualCast;
+      this._queuedManualCast = null;
+      this.castSkill(q.id, q.target, q.opts);
       return;
     }
 
@@ -9375,8 +9418,8 @@ class BehaviourBrain {
     return Math.max(0, score);
   }
 
-  _pickSkillAndTarget(skillId, candidates) {
-    const pool = this._skillPool().filter((sk) => this._elapsed >= (this._skillCooldownUntil.get(sk.id) || 0));
+  _pickSkillAndTarget(skillId, candidates, ignoreCooldown = false) {
+    const pool = this._skillPool().filter((sk) => ignoreCooldown || this._elapsed >= (this._skillCooldownUntil.get(sk.id) || 0));
     const skills = skillId ? pool.filter((sk) => sk.id === skillId) : pool;
     if (!skills.length || !candidates.length) return null;
     const entries = [];
@@ -9395,13 +9438,18 @@ class BehaviourBrain {
     return target ? { skill, target } : null;
   }
 
-  _canCastNow() {
-    if (!this.skillsEnabled || this._casting) return false;
-    if (this.walker.mode !== 'ground' && this.walker.mode !== 'platform') return false;
-    if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge) return false;
-    if (['sleeping', 'going_to_sleep', 'yielding_form', 'yielding_modal', 'visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) return false;
+  _canCastNow(isManual = false) {
+    if (!this.skillsEnabled) return false;
     if (this._isFormActive()) return false;
     if (this.perception.modalState && this.perception.modalState.active) return false;
+    if (this.walker.mode === 'drag') return false;
+    if (isManual) return true;
+    if (this._casting) return false;
+    if (this.walker.mode !== 'ground' && this.walker.mode !== 'platform') return false;
+    if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge) return false;
+    if (['sleeping', 'going_to_sleep', 'yielding_form', 'yielding_modal', 'visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) {
+      return false;
+    }
     if (!this._isPetInViewport(48, 20)) return false;
     return true;
   }
@@ -9489,13 +9537,30 @@ class BehaviourBrain {
    * 返回是否成功起手（目标内容不成立时中止，不进冷却、不触发 onSkill）。
    */
   castSkill(id = null, target = null, opts = {}) {
-    if (!this._canCastNow()) return false;
+    const isManual = !opts?.source || opts.source === 'manual';
+    if (!this._canCastNow(isManual)) return false;
+    if (isManual) {
+      this._queuedManualCast = null;
+      if (this._casting) this._cancelCast();
+      if (this.state === 'sleeping' || this.state === 'going_to_sleep') {
+        if (typeof this.pet.wake === 'function') this.pet.wake();
+      }
+      if (this.walker.mode === 'air' || this.walker.mode === 'jump' || this.walker.mode === 'climb') {
+        this._queuedManualCast = { id, target, opts };
+        if (typeof this.walker.abortTransit === 'function') this.walker.abortTransit();
+        return true;
+      }
+      if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge
+        || ['visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) {
+        if (typeof this.walker.abortTransit === 'function') this.walker.abortTransit();
+      }
+    }
     let skill = null;
     let cand = null;
     if (target) {
       cand = this._skillTargetOk(target);
       if (!cand) return false;
-      const pool = this._skillPool().filter((sk) => this._elapsed >= (this._skillCooldownUntil.get(sk.id) || 0));
+      const pool = this._skillPool().filter((sk) => isManual || this._elapsed >= (this._skillCooldownUntil.get(sk.id) || 0));
       if (id) {
         skill = pool.find((sk) => sk.id === id) || null;
         if (!skill) return false;
@@ -9512,7 +9577,7 @@ class BehaviourBrain {
         if (!skill) return false;
       }
     } else {
-      const picked = this._pickSkillAndTarget(id, this._skillCandidates());
+      const picked = this._pickSkillAndTarget(id, this._skillCandidates(), isManual);
       if (!picked) return false;
       skill = picked.skill;
       cand = picked.target;
@@ -9523,6 +9588,9 @@ class BehaviourBrain {
       timers: [], handles: [], settled: false, cancelled: false, transit: null,
     };
     this._casting = cast;
+    if (this.onCastChange) {
+      try { this.onCastChange(skill.id); } catch (_) {}
+    }
     this.walker.cancelWalk();
     if (typeof this.walker.cancelTravel === 'function') this.walker.cancelTravel();
     const rect = cand.el.getBoundingClientRect();
@@ -9726,6 +9794,9 @@ class BehaviourBrain {
   _finishCast(cast, aborted = false) {
     if (this._casting !== cast) return;
     this._casting = null;
+    if (this.onCastChange) {
+      try { this.onCastChange(null); } catch (_) {}
+    }
     for (const t of cast.timers) clearTimeout(t);
     if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);
     if (aborted) this._hideShoutBubble();
@@ -9755,6 +9826,9 @@ class BehaviourBrain {
     if (!cast) return;
     this._casting = null;
     cast.cancelled = true;
+    if (this.onCastChange) {
+      try { this.onCastChange(null); } catch (_) {}
+    }
     if (cast.transit) {
       cast.transit = null;
       this.walker.cancelWalk(true);
@@ -9789,6 +9863,7 @@ class BehaviourBrain {
 
 
   destroy() {
+    this._queuedManualCast = null;
     this._cancelCast();
     clearTimeout(this._clickCastTimer);
     for (const h of this._activeFxHandles) h.cancel();
@@ -10063,6 +10138,20 @@ class PerceptionOverlay {
 
 
 
+const WORLD_STRATEGIES = Object.freeze({
+  'page-world': Object.freeze({ strategy: 'page-world', renderer: 'svg' }),
+  'pixel-native': Object.freeze({ strategy: 'pixel-native', renderer: 'pixel' }),
+});
+
+function resolveWorldStrategy(petPack, options = {}) {
+  const rendererMode = (options.rendererMode || (petPack && petPack.renderer) || 'svg') === 'pixel'
+    ? 'pixel'
+    : 'svg';
+  const behaviorStrategy = options.behaviorStrategy
+    || (rendererMode === 'pixel' ? 'pixel-native' : 'page-world');
+  return { rendererMode, behaviorStrategy };
+}
+
 /**
  * 一站式在宿主页面挂载「页面感知 + 平台行走 + 自主行为大脑 + 感知可视化」完整运行时
  */
@@ -10081,6 +10170,7 @@ function createPageWorld({
   skillFrequency = 'normal',
   skillEffects = 'real',
   onSkill = null,
+  onCastChange = null,
 }) {
   const perception = new PagePerception({ root, materialBias: petPack ? petPack.materialBias : null });
   let walker = null;
@@ -10136,6 +10226,7 @@ function createPageWorld({
     skillFrequency,
     skillEffects,
     onSkill,
+    onCastChange,
     onStateChange() {
       notifyMerged();
     },
@@ -10143,12 +10234,36 @@ function createPageWorld({
   brain.start();
 
   return {
+    kind: 'page-world',
+    rendererMode: 'svg',
+    behaviorStrategy: 'page-world',
     perception,
     walker,
     brain,
     overlay,
+    getState() {
+      const snap = walker ? walker.getSnapshot() : {};
+      return {
+        ...snap,
+        brainState: brain ? brain.state : null,
+        brainDetail: brain ? brain.stateDetail : null,
+      };
+    },
     castSkill(id = null, target = null) {
       return brain ? brain.castSkill(id, target) : false;
+    },
+    goToElement(target, opts = {}) {
+      return walker ? walker.goToPlatform(target, opts) : false;
+    },
+    setDayNight(mode) {
+      if (brain) brain.setLocalHourOverride(mode === 'night' ? 23 : mode === 'day' ? 12 : null);
+      if (pet) {
+        if (mode === 'night' && brain && brain.state !== 'yielding_form' && brain.state !== 'yielding_modal') {
+          if (typeof pet.sleep === 'function') pet.sleep();
+        } else if (mode === 'day') {
+          if (typeof pet.wake === 'function') pet.wake();
+        }
+      }
     },
     destroy() {
       if (brain) brain.destroy();
@@ -10159,6 +10274,154 @@ function createPageWorld({
   };
 }
 
+/**
+ * Pixel 渲染宠物与共享 PagePerception + PerceptionOverlay 的统一 World 底座封装
+ */
+function createPixelWorld({
+  pet = null,
+  createPixelPet = null,
+  petPack,
+  root = document.body,
+  overlayHost = document.body,
+  autonomous = true,
+  spawnSelector = null,
+  platformSelector = null,
+  locale = null,
+  skills = true,
+  speech = true,
+  skillFrequency = 'normal',
+  skillEffects = 'real',
+  onSkill = null,
+  onStateChange = null,
+  onCastChange = null,
+  reducedMotion = null,
+}) {
+  const perception = new PagePerception({
+    root,
+    minPlatformWidth: 52,
+    materialBias: petPack ? petPack.materialBias : null,
+    platformSelector: platformSelector || (petPack && petPack.platformSelector) || null,
+  });
+  let pixelPet = pet || null;
+
+  const overlay = new PerceptionOverlay({
+    perception,
+    hostEl: overlayHost,
+    onPlatformClick(plat) {
+      if (pixelPet && typeof pixelPet.goToElement === 'function') {
+        pixelPet.goToElement(plat.el);
+      }
+    },
+  });
+
+  perception.observe();
+
+  const worldAdapter = {
+    getPlatforms() {
+      const sx = typeof window !== 'undefined' ? (window.scrollX || 0) : 0;
+      const sy = typeof window !== 'undefined' ? (window.scrollY || 0) : 0;
+      const out = [];
+      for (const p of perception.platforms) {
+        if (!p || !p.el || !p.el.isConnected || p.width < 52 || p.height < 16) continue;
+        const r = p.isFixed ? perception.getViewportRect(p, true) : null;
+        out.push({
+          id: p.id,
+          el: p.el,
+          x: r ? r.left + sx : p.docLeft,
+          y: r ? r.top + sy : p.docTop,
+          w: r ? r.width : p.width,
+          h: r ? r.height : p.height,
+          climbLeft: p.climbLeft,
+          climbRight: p.climbRight,
+          surface: p.surface,
+          materialGuess: p.materialGuess,
+        });
+      }
+      return out;
+    },
+    isSensitiveFocused() {
+      return perception.isSensitiveFocused();
+    },
+    detectModalOverlay() {
+      const ms = perception.detectModalOverlay();
+      return {
+        active: Boolean(ms.active),
+        minZ: ms.minZIndex != null ? ms.minZIndex : (ms.active ? 1000 : null),
+      };
+    },
+    getMaterial(el) {
+      const p = perception.getPlatformByEl(el);
+      return p && p.materialGuess ? p.materialGuess.material : null;
+    },
+    onActivePlatformChange(platId) {
+      overlay.setActivePlatformId(platId || null);
+    },
+  };
+
+  if (!pixelPet && typeof createPixelPet === 'function') {
+    pixelPet = createPixelPet(petPack, {
+      autonomy: Boolean(autonomous),
+      skills,
+      speech,
+      skillFrequency,
+      skillEffects,
+      onSkill,
+      onStateChange,
+      onCastChange,
+      locale,
+      spawnSelector,
+      platformSelector,
+      reducedMotion,
+      world: worldAdapter,
+    });
+  }
+
+  return {
+    kind: 'pixel-world',
+    rendererMode: 'pixel',
+    behaviorStrategy: 'pixel-native',
+    perception,
+    walker: null,
+    brain: null,
+    overlay,
+    pet: pixelPet,
+    getState() {
+      return pixelPet && typeof pixelPet.getState === 'function' ? pixelPet.getState() : null;
+    },
+    castSkill(id = null) {
+      return pixelPet && typeof pixelPet.castSkill === 'function'
+        ? Boolean(pixelPet.castSkill(id))
+        : false;
+    },
+    goToElement(target) {
+      return pixelPet && typeof pixelPet.goToElement === 'function'
+        ? Boolean(pixelPet.goToElement(target))
+        : false;
+    },
+    setDayNight(mode) {
+      if (pixelPet && typeof pixelPet.setDayNight === 'function') {
+        pixelPet.setDayNight(mode);
+      }
+    },
+    destroy() {
+      if (pixelPet && typeof pixelPet.destroy === 'function') pixelPet.destroy();
+      overlay.destroy();
+      perception.destroy();
+    },
+  };
+}
+
+const WORLD_FACTORIES = {
+  'page-world': createPageWorld,
+  'pixel-native': createPixelWorld,
+};
+
+function createWorld(options = {}) {
+  const { behaviorStrategy } = resolveWorldStrategy(options.petPack, options);
+  const factory = WORLD_FACTORIES[behaviorStrategy] || createPageWorld;
+  return factory(options);
+}
+
 
   const api = {
     PagePerception,
@@ -10167,6 +10430,10 @@ function createPageWorld({
     BehaviourBrain,
     PerceptionOverlay,
     createPageWorld,
+    createPixelWorld,
+    createWorld,
+    resolveWorldStrategy,
+    WORLD_STRATEGIES,
     inferMaterial,
     resolveReaction,
     applyEffects,

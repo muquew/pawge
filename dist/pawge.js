@@ -4264,7 +4264,12 @@ function createPixelPet(pack, options = {}) {
   const autonomy = options.autonomy !== false;
   const skillsOn = options.skills !== false;
   const speechOn = options.speech !== false;
+  const fxMode = ['real', 'visual', 'off'].includes(options.skillEffects) ? options.skillEffects : 'real';
+  const freqFactor = { low: 0.5, normal: 1, high: 2.5 }[options.skillFrequency] || 1;
+  const onSkill = typeof options.onSkill === 'function' ? options.onSkill : null;
+  const onStateChange = typeof options.onStateChange === 'function' ? options.onStateChange : null;
   const onCastChange = typeof options.onCastChange === 'function' ? options.onCastChange : null;
+  const world = options.world || null;
   const abort = new AbortController();
   const signal = abort.signal;
   let destroyed = false;
@@ -4865,6 +4870,9 @@ function createPixelPet(pack, options = {}) {
     || (pack && pack.platformSelector)
     || '[data-platform], h1, h2, h3, h4, pre, blockquote, article, figure, img, table, button, [role="tab"], nav a, li';
   function platforms() {
+    if (world && typeof world.getPlatforms === 'function') {
+      return world.getPlatforms();
+    }
     const list = [];
     const seen = new Set();
     document.querySelectorAll(platformSelector).forEach((el) => {
@@ -5150,18 +5158,97 @@ function createPixelPet(pack, options = {}) {
    *                          pool spreads on the element below
    * 蜕皮闪鳞 Skin Shed     — a shimmering shed skin peels off, drifts
    *                          away and dissolves into scale flakes     */
-  const locale = options.locale
+  const getLocale = () => options.locale
     || (document.documentElement.lang && document.documentElement.lang.startsWith('zh') ? 'zh-CN' : 'en');
   const SKILLS = {};
   const SKILL_ALIAS = {};
   for (const s of (pack && Array.isArray(pack.skills) ? pack.skills : [])) {
     const verb = s.verb || s.id;
-    const line = (s.line && (s.line[locale] || s.line.en))
-      || ((s.name && (s.name[locale] || s.name.en)) || verb) + (locale === 'zh-CN' ? '！' : '!');
-    SKILLS[verb] = { name: line, id: s.id };
+    SKILLS[verb] = {
+      id: s.id,
+      verb,
+      raw: s,
+      getName: () => {
+        const loc = getLocale();
+        return (s.line && (s.line[loc] || s.line.en))
+          || ((s.name && (s.name[loc] || s.name.en)) || verb) + (loc === 'zh-CN' ? '！' : '!');
+      },
+    };
     SKILL_ALIAS[s.id] = verb;
     SKILL_ALIAS[verb] = verb;
   }
+
+  /* ---------- host DOM touch safety + privacy / modal guards ---------- */
+  const activeHostTouches = new Set();
+  function canTouchHostEl(el) {
+    if (fxMode !== 'real' || reduced || !el || !el.isConnected) return false;
+    const ae = document.activeElement;
+    if (ae && ae !== document.body && (ae === el || el.contains(ae))) return false;
+    try { if (el.matches(':hover, :active')) return false; } catch (_) {}
+    if (el.closest('form, [data-pawge-zone], [data-pawge-ignore]')) return false;
+    if (el.querySelector && el.querySelector('input, textarea, select, [data-pawge-zone]')) return false;
+    return true;
+  }
+  function touchHostStyle(el, prop, value, transitionCss, restoreDelayMs = 0) {
+    if (!canTouchHostEl(el)) return null;
+    const origProp = el.style[prop] || '';
+    const origTrans = el.style.transition || '';
+    let restored = false;
+    let timer = 0;
+    let transTimer = 0;
+    const restore = () => {
+      if (restored) return;
+      restored = true;
+      clearTimeout(timer);
+      clearTimeout(transTimer);
+      activeHostTouches.delete(entry);
+      if (!el.isConnected) return;
+      el.style[prop] = origProp;
+      transTimer = setTimeout(() => {
+        if (!el.isConnected) return;
+        el.style.transition = origTrans;
+        if (el.style.length === 0) el.removeAttribute('style');
+      }, 260);
+    };
+    const entry = { restore };
+    activeHostTouches.add(entry);
+    if (transitionCss) el.style.transition = transitionCss;
+    el.style[prop] = value;
+    if (restoreDelayMs > 0) timer = setTimeout(restore, restoreDelayMs);
+    return entry;
+  }
+  function restoreAllHostTouches() {
+    for (const t of [...activeHostTouches]) t.restore();
+  }
+  function isSensitiveFocused() {
+    if (world && typeof world.isSensitiveFocused === 'function') {
+      return Boolean(world.isSensitiveFocused());
+    }
+    const ae = document.activeElement;
+    if (!ae || ae === document.body) return false;
+    if (ae.matches && ae.matches('input[type="password"], [autocomplete^="cc-"], [data-pawge-zone], [data-pawge-zone] *')) return true;
+    const cls = `${ae.name || ''} ${ae.id || ''} ${ae.placeholder || ''}`.toLowerCase();
+    return /password|passwd|passcode|cvc|cvv|card|captcha/.test(cls);
+  }
+  function detectModalOverlay() {
+    if (world && typeof world.detectModalOverlay === 'function') {
+      return world.detectModalOverlay();
+    }
+    const dlg = document.querySelector('dialog[open], [aria-modal="true"], [role="dialog"]:not([hidden])');
+    if (dlg) {
+      const r = dlg.getBoundingClientRect();
+      if (r.width >= 120 && r.height >= 80) {
+        const z = parseInt(getComputedStyle(dlg).zIndex, 10);
+        return { active: true, minZ: Number.isFinite(z) ? z : 1000 };
+      }
+    }
+    return { active: false, minZ: null };
+  }
+  let privacyYield = false;
+  let modalYield = false;
+  let lastStateKey = '';
+  let lastPlatId = null;
+
   let casting = null; // {id, target, tx, ty, phase, t, grabbed, anchor, ...}
   let pendingCast = null; // skill waiting for honest approach travel
   function mouthPos() { return { x: pet.x + pet.dir * 71, y: pet.y - 50 }; }
@@ -5170,13 +5257,62 @@ function createPixelPet(pack, options = {}) {
   function visiblePlats() {
     return platforms().filter((p) => p.y + p.h > scrollY && p.y < scrollY + innerHeight);
   }
+  function emitSkillDone(id, targetPlat = null) {
+    const meta = SKILLS[id];
+    const targetMaterial = (targetPlat && targetPlat.materialGuess && targetPlat.materialGuess.material)
+      || (world && typeof world.getMaterial === 'function' ? world.getMaterial(targetPlat ? targetPlat.el : null) : null)
+      || null;
+    if (onSkill && meta) {
+      try {
+        onSkill({
+          skillId: meta.id,
+          element: meta.raw?.element || meta.verb,
+          interaction: meta.verb,
+          targetMaterial,
+          confidence: 1,
+          chained: false,
+        });
+      } catch (_) {}
+    }
+  }
   function castSkill(id, autonomous) {
     id = SKILL_ALIAS[id] || id;
-    if (!skillsOn || casting || pendingCast || reduced || !SKILLS[id] || pet.drag) return false;
-    if (['climb', 'jump', 'crouch', 'fall', 'turn'].includes(pet.state)) return false;
-    if (!autonomous) lastInteractT = performance.now();
+    if (!skillsOn || !SKILLS[id] || pet.drag) return false;
+    if (isSensitiveFocused() || detectModalOverlay().active) return false;
+    if (reduced && autonomous) return false;
+    if (autonomous) {
+      if (casting || pendingCast) return false;
+      if (['climb', 'jump', 'crouch', 'fall', 'turn'].includes(pet.state)) return false;
+    } else {
+      lastInteractT = performance.now();
+      if (casting || pendingCast) {
+        casting = null; pendingCast = null; markActiveBtn(null); restoreAllHostTouches();
+        if (pet.state === 'cast') pet.state = 'idle';
+      }
+      if (['climb', 'jump', 'fall'].includes(pet.state)) {
+        pendingCast = id;
+        markActiveBtn(id);
+        return true;
+      }
+      if (['turn', 'crouch', 'walk'].includes(pet.state)) {
+        pet.turnTo = null; pet.pendingJump = null; pet.route = null; pet.legAfter = null;
+        pet.state = 'idle';
+      }
+    }
     if (pet.state === 'sleep' || pet.state === 'sit') wake();  // an explicit cast wakes it
     pet.act = null;
+    if (fxMode === 'off') {
+      say(SKILLS[id].getName(), 1550);
+      emitSkillDone(id, pet.plat);
+      return true;
+    }
+    if (reduced) {
+      // reduced motion: manual camo/say runs gently without DOM/ballistic travel
+      if (id === 'camo') { castCamoColor(); pet.color = pet.colorTarget.slice(); }
+      say(SKILLS[id].getName(), 1550);
+      emitSkillDone(id, pet.plat);
+      return true;
+    }
     // Ranged where nature is ranged: the tongue is a ballistic snipe and
     // turret eyes search at distance, so grab/search cast from wherever
     // the pet stands — no approach walk. Contact skills (tail wrap here;
@@ -5221,7 +5357,7 @@ function createPixelPet(pack, options = {}) {
     pet.route = null; pet.legAfter = null;
     markActiveBtn(id);
     pet.state = 'cast'; pet.t = 0;
-    say(SKILLS[id].name, 1650);
+    say(SKILLS[id].getName(), 1650);
 
     if (id === 'camo') {
       castCamoColor();
@@ -5244,7 +5380,7 @@ function createPixelPet(pack, options = {}) {
     }
     if (id === 'tailwrap') {
       // coil the tail around the nearest element corner and hang from it
-      const plats = visiblePlats();
+      const plats = visiblePlats().length ? visiblePlats() : platforms();
       const corners = [];
       for (const q of plats) {
         const cornerXs = [];
@@ -5272,7 +5408,8 @@ function createPixelPet(pack, options = {}) {
     if (id === 'search') {
       // turret eyes work at range: lock onto a spot a few hundred px
       // away (prefer ~400px, on another element), never the perch underfoot
-      const plats = visiblePlats().filter((p) => p.el.tagName !== 'BUTTON');
+      const basePlats = visiblePlats().length ? visiblePlats() : platforms();
+      const plats = basePlats.filter((p) => p.el.tagName !== 'BUTTON');
       if (!plats.length) { pet.state = 'idle'; markActiveBtn(null); return; }
       const cands = plats.map((q) => {
         const side = (q.x + q.w / 2) >= pet.x ? 1 : -1;
@@ -5294,7 +5431,8 @@ function createPixelPet(pack, options = {}) {
     // tongue shoots ~1.5-2x body length, so the prize is picked a few
     // hundred px away (prefer ~460px from the mouth) on another element
     // and taken from a standstill, no approach walk.
-    const plats = visiblePlats().filter((p) => !pet.plat || p.el !== pet.plat.el);
+    const allPlats = visiblePlats().length ? visiblePlats() : platforms();
+    const plats = allPlats.filter((p) => !pet.plat || p.el !== pet.plat.el);
     if (!plats.length) { pet.state = 'idle'; markActiveBtn(null); return; }
     const cands = plats.map((q) => {
       const side = (q.x + q.w / 2) >= pet.x ? 1 : -1;
@@ -5316,19 +5454,20 @@ function createPixelPet(pack, options = {}) {
     const cols = ['#58b368', '#8fd07a', '#3e8e4f', rgbCss(pet.color)];
     spawn(c.tx, c.ty, 'leaf', 4, 1.7, cols, 2.0);
     spawn(c.tx, c.ty, 'chip', 4, 1.9, cols);
-    const el = c.target.el, prev = el.style.transform;
-    el.style.transition = 'transform .14s cubic-bezier(.2,2.2,.4,1)';
     const pull = Math.max(-26, Math.min(26, (pet.x - c.tx) * 0.12));
-    el.style.transform = `translate(${pull}px, 3px) scale(0.994)`;
+    touchHostStyle(c.target.el, 'transform', `translate(${pull}px, 3px) scale(0.994)`,
+      'transform .14s cubic-bezier(.2,2.2,.4,1)', 190);
     c.grabbed = { x: c.tx, y: c.ty, kind: 'chip', color: rgbCss(sampleElementColor(c.target.el)) };
-    setTimeout(() => { el.style.transform = prev; setTimeout(() => { el.style.transition = ''; }, 170); }, 190);
     setMood('happy', 1100);
   }
   function endCast() {
+    const doneId = casting ? casting.id : null;
+    const donePlat = casting ? casting.target : null;
     casting = null; pet.state = 'idle'; pet.idleSince = performance.now();
     markActiveBtn(null);
     pet.nextThink = performance.now() + 2400;
     pet.actAt = performance.now() + 1600 + Math.random() * 2200;
+    if (doneId) emitSkillDone(doneId, donePlat);
   }
 
   /* ---------- locomotion: honest travel, no long hops ----------
@@ -5344,6 +5483,7 @@ function createPixelPet(pack, options = {}) {
    * Jumps are capped short-gap legs inside a walked route, with crouch
    * anticipation, an arc, and a landing. Nothing teleports. */
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const insetOf = (w, maxPad = 44) => Math.min(maxPad, Math.max(8, w * 0.28));
   function freshPlat(plat) {
     if (!plat) return null;
     return platforms().find((q) => q.el === plat.el) || null;
@@ -5359,7 +5499,8 @@ function createPixelPet(pack, options = {}) {
     if (pool.length > 1 && pet.plat && dest.el === pet.plat.el && Math.random() < 0.7) {
       dest = pool[Math.random() * pool.length | 0];
     }
-    const destX = dest.x + 64 + Math.random() * Math.max(10, dest.w - 128);
+    const tPad = insetOf(dest.w, 64);
+    const destX = dest.x + tPad + Math.random() * Math.max(4, dest.w - tPad * 2);
     pet.route = { dest, destX };
     pet.nextThink = now + 4000 + Math.random() * 4000;
     planLeg();
@@ -5469,19 +5610,22 @@ function createPixelPet(pack, options = {}) {
     pet.plat = cur;
     const dest = nextPerch(cur, finalDest);
     if (!dest) { pet.route = null; legDone(); return; }
+    const dPad = insetOf(dest.w, 44);
     const destX = dest.el === finalDest.el
-      ? clamp(pet.route.destX, dest.x + 44, dest.x + dest.w - 44)
-      : clamp(pet.x, dest.x + 44, dest.x + dest.w - 44);
+      ? clamp(pet.route.destX, dest.x + dPad, dest.x + dest.w - dPad)
+      : clamp(pet.x, dest.x + dPad, dest.x + dest.w - dPad);
     if (dest.el === finalDest.el) pet.route.destX = destX;
     if (cur.el === dest.el) {
       if (Math.abs(pet.x - destX) < 9) { pet.route = null; legDone(); }
       else walkLeg(destX);
       return;
     }
-    const spanLo = cur.x + 36, spanHi = cur.x + cur.w - 36;
+    const cPad = insetOf(cur.w, 36);
+    const spanLo = cur.x + cPad, spanHi = cur.x + cur.w - cPad;
     if (dest.y > pet.y + 46) {
       // below: walk to a drop point over/near the destination, then drop
-      const dropX = clamp(pet.x, dest.x + 40, dest.x + dest.w - 40);
+      const dropPad = insetOf(dest.w, 40);
+      const dropX = clamp(pet.x, dest.x + dropPad, dest.x + dest.w - dropPad);
       const walkTo = clamp(dropX, spanLo, spanHi);
       const vx = clamp((dest.x + dest.w / 2 - walkTo) * 0.0035, -1.9, 1.9);
       if (Math.abs(pet.x - walkTo) > 10) walkLeg(walkTo, { kind: 'drop', vx });
@@ -5496,7 +5640,8 @@ function createPixelPet(pack, options = {}) {
       const bottomGap = pet.y - (dest.y + dest.h);
       const spanGap = Math.max(dest.x - (cur.x + cur.w), cur.x - (dest.x + dest.w));
       if ((!walls.length || bottomGap > 165) && pet.y - dest.y <= 165 && spanGap <= 165) {
-        const landX = clamp(pet.x, dest.x + 46, dest.x + dest.w - 46);
+        const landPad = insetOf(dest.w, 46);
+        const landX = clamp(pet.x, dest.x + landPad, dest.x + dest.w - landPad);
         const edgeX = clamp(landX, spanLo, spanHi);
         const jump = { kind: 'jump', tx: landX, ty: dest.y, after: 'replan', plat: dest };
         if (Math.abs(pet.x - edgeX) > 10) walkLeg(edgeX, jump);
@@ -5570,7 +5715,8 @@ function createPixelPet(pack, options = {}) {
     lastInteractT = performance.now();
     const px = e.clientX + scrollX, py = e.clientY + scrollY;
     if (Math.abs(px - pet.x) < 58 && py > pet.y - H - 4 && py < pet.y + 6 && !reduced) {
-      pet.route = null; pet.legAfter = null; casting = null; pendingCast = null; markActiveBtn(null); 
+      pet.route = null; pet.legAfter = null; casting = null; pendingCast = null; markActiveBtn(null);
+      restoreAllHostTouches();
       pet.act = null; pet.sleepKind = null;
       pet.drag = { x: px, y: py, moved: 0, sx: px, sy: py };
       pet.state = 'drag'; pet.flashUntil = performance.now() + 500; pet.flashStrength = 0.3; setMood('surprised', 600);
@@ -5605,7 +5751,12 @@ function createPixelPet(pack, options = {}) {
     const spawnEl = options.spawnSelector ? document.querySelector(options.spawnSelector) : null;
     const h1 = plats.find((p) => spawnEl && p.el === spawnEl)
       || plats.find((p) => p.el.tagName === 'H1') || plats[0];
-    if (h1) { pet.plat = h1; pet.x = Math.min(h1.x + h1.w - 96, innerWidth - 104); pet.y = h1.y; pet.groundY = h1.y; pet.color = NATURAL.slice(); pet.colorTarget = NATURAL.slice(); }
+    if (h1) {
+      pet.plat = h1;
+      const cx = h1.w > 190 ? Math.min(h1.x + h1.w - 96, innerWidth - 104) : (h1.x + h1.w * 0.5);
+      pet.x = clamp(cx, h1.x + Math.min(44, h1.w * 0.4), h1.x + h1.w - Math.min(44, h1.w * 0.4));
+      pet.y = h1.y; pet.groundY = h1.y; pet.color = NATURAL.slice(); pet.colorTarget = NATURAL.slice();
+    }
     if (reduced && isNight()) { pet.state = 'sleep'; pet.sleepKind = 'night'; pet.sleepK = 1; }
   })();
 
@@ -5617,11 +5768,43 @@ function createPixelPet(pack, options = {}) {
     rafId = requestAnimationFrame(frame);
     const dt = Math.min(3, (now - lastNow) / 16.7); lastNow = now;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const modal = detectModalOverlay();
+    modalYield = modal.active;
+    privacyYield = !modalYield && isSensitiveFocused();
+    canvas.style.opacity = modalYield ? '0.28' : '1';
+    canvas.style.zIndex = modalYield ? String(Math.max(1, modal.minZ - 1)) : '998';
+    if ((privacyYield || modalYield) && (casting || pendingCast || pet.route)) {
+      casting = null; pendingCast = null; pet.route = null; pet.legAfter = null;
+      markActiveBtn(null); restoreAllHostTouches();
+      if (pet.state !== 'drag' && pet.state !== 'fall' && pet.state !== 'sleep') pet.state = 'idle';
+    }
     const frozen = hitStop > 0; if (frozen) hitStop--;
+    const curPlatId = pet.plat ? (pet.plat.id || null) : null;
+    if (curPlatId !== lastPlatId) {
+      lastPlatId = curPlatId;
+      if (world && typeof world.onActivePlatformChange === 'function') {
+        try { world.onActivePlatformChange(curPlatId); } catch (_) {}
+      }
+    }
+    if (onStateChange) {
+      const sk = `${modalYield ? 'yielding_modal' : privacyYield ? 'yielding_form' : pet.state}|${curPlatId || (pet.plat ? 1 : 0)}`;
+      if (sk !== lastStateKey) {
+        lastStateKey = sk;
+        try {
+          onStateChange({
+            mode: modalYield ? 'yielding_modal' : privacyYield ? 'yielding_form' : pet.state,
+            brainState: modalYield ? 'yielding_modal' : privacyYield ? 'yielding_form' : pet.state,
+            x: pet.x, y: pet.y, dir: pet.dir, mood: pet.mood,
+            platformId: curPlatId,
+            platformEl: pet.plat ? pet.plat.el : null,
+          });
+        } catch (_) {}
+      }
+    }
     const flashing = now < pet.flashUntil;
     const startled = now < pet.startleUntil;
 
-    if (!reduced && !frozen) {
+    if (!reduced && !frozen && !privacyYield && !modalYield) {
       /* skin glides toward the resident color: green by default,
        * changed only by casting camouflage, then persistent */
       const k = 1 - Math.pow(0.94, dt);
@@ -5715,7 +5898,7 @@ function createPixelPet(pack, options = {}) {
         const pickId = ids[Math.random() * ids.length | 0];
         pet.lastSkill = pickId;
         castSkill(pickId, true);
-        pet.castAt = now + 26000 + Math.random() * 14000;
+        pet.castAt = now + (26000 + Math.random() * 14000) / freqFactor;
       }
       pet.t += dt;
       /* gait blend: feet ease between idle stance and stride targets */
@@ -5845,11 +6028,9 @@ function createPixelPet(pack, options = {}) {
           if (c.t > 42) {
             addStain(c.tx, c.ty + 6, 54, 'rgba(255,209,102,0.8)', 0.36);
             spawn(c.tx, c.ty, 'chip', 5, 1.4, ['#ffb020', '#ffd166'], 1.6);
-            const el = c.target.el, prev = el.style.boxShadow;
-            el.style.transition = 'box-shadow .25s';
-            el.style.boxShadow = '0 0 0 3px #d99a35, 0 10px 24px rgba(217,154,53,.35)';
-            setTimeout(() => { el.style.boxShadow = prev; setTimeout(() => { el.style.transition = ''; }, 280); }, 900);
-            setMood('happy', 1400); say('找到了！', 1300);
+            touchHostStyle(c.target.el, 'boxShadow', '0 0 0 3px #d99a35, 0 10px 24px rgba(217,154,53,.35)',
+              'box-shadow .25s', 900);
+            setMood('happy', 1400); say(getLocale() === 'zh-CN' ? '找到了！' : 'Found it!', 1300);
             endCast();
           }
         }
@@ -5860,10 +6041,7 @@ function createPixelPet(pack, options = {}) {
             const a = c.anchor;
             spawn(a.x, a.y, 'leaf', 6, 1.9, ['#58b368', '#8fd07a', '#3e8e4f'], 2.0);
             addStain(a.x, a.y + 10, 40, rgbCss(mix(pet.color, [255, 255, 255], 0.3)), 0.22);
-            const el = c.target.el;
-            el.style.transition = 'transform .25s ease-out';
-            el.style.transform = 'translateY(4px)';
-            c.tugEl = el;
+            c.tugTouch = touchHostStyle(c.target.el, 'transform', 'translateY(4px)', 'transform .25s ease-out', 0);
           }
         }
         else if (c.phase === 'grip') {
@@ -5894,10 +6072,11 @@ function createPixelPet(pack, options = {}) {
           pet.vy = (pet.y - prevY) / Math.max(dt, 0.01);
           pet.dir = pet.vx >= 0 ? 1 : -1;
           if (kk >= 1) {
-            if (c.tugEl) { c.tugEl.style.transform = ''; setTimeout(() => { c.tugEl.style.transition = ''; }, 260); }
+            if (c.tugTouch) c.tugTouch.restore();
             spawn(a.x, a.y, 'leafB', 7, 1.8, ['#58b368', '#8fd07a'], 1.6);
             casting = null; pet.state = 'fall'; pet.vx *= 1.1; pet.vy = Math.min(pet.vy, 2);
             markActiveBtn(null);
+            emitSkillDone('tailwrap', c.target);
             pet.fallFromY = pet.y - 30;
             const below = platforms().filter((q) => pet.x > q.x - 12 && pet.x < q.x + q.w + 12 && q.y >= pet.y - 6)
               .sort((p1, p2) => p1.y - p2.y)[0];
@@ -6014,7 +6193,7 @@ function createPixelPet(pack, options = {}) {
     /* lids: blink base + droop by feeling (sleep shut, sleepy/sit/shade
      * half-mast, yawn squeezes shut at the peak) */
     let lidA = pet.lidA, lidB = pet.lidB;
-    if (sleeping) { lidA = lidB = 1; }
+    if (sleeping || privacyYield) { lidA = lidB = 1; }
     else {
       const droop = shading ? 0.42
         : pet.act === 'yawn' ? actK * 0.78
@@ -6319,8 +6498,10 @@ function createPixelPet(pack, options = {}) {
     isNight,
     getState() {
       return {
-        mode: pet.state, x: pet.x, y: pet.y, dir: pet.dir,
+        mode: modalYield ? 'yielding_modal' : privacyYield ? 'yielding_form' : pet.state,
+        x: pet.x, y: pet.y, dir: pet.dir,
         mood: pet.mood, casting: casting ? casting.id : null,
+        platformId: pet.plat ? (pet.plat.id || null) : null,
         platformEl: pet.plat ? pet.plat.el : null,
         color: pet.color.map(Math.round),
         colorTarget: pet.colorTarget.map(Math.round),
@@ -6329,10 +6510,15 @@ function createPixelPet(pack, options = {}) {
     goToElement(el) {
       const dest = platforms().find((q) => q.el === el)
         || platforms().find((q) => el && q.el.contains(el));
-      if (!dest || pet.drag || casting) return false;
+      if (!dest || pet.drag || isSensitiveFocused() || detectModalOverlay().active) return false;
+      if (casting || pendingCast) {
+        casting = null; pendingCast = null; markActiveBtn(null); restoreAllHostTouches();
+        if (pet.state === 'cast') pet.state = 'idle';
+      }
       if (pet.state === 'sleep' || pet.state === 'sit') wake();
       pet.act = null;
-      pet.route = { dest, destX: clamp(pet.x, dest.x + 56, dest.x + dest.w - 56) };
+      const pad = Math.min(56, Math.max(12, dest.w * 0.25));
+      pet.route = { dest, destX: clamp(pet.x, dest.x + pad, dest.x + dest.w - pad) };
       pet.nextThink = performance.now() + 1e9;
       planLeg();
       return true;
@@ -6343,7 +6529,9 @@ function createPixelPet(pack, options = {}) {
       if (nightOverride === false) wake();
     },
     destroy() {
+      if (destroyed) return;
       destroyed = true;
+      restoreAllHostTouches();
       abort.abort();
       cancelAnimationFrame(rafId);
       canvas.remove();
@@ -7135,6 +7323,7 @@ class PagePerception {
     this.minHeadroomY = options.minHeadroomY ?? 36;
     this.maxPlatforms = options.maxPlatforms ?? 24;
     this.materialBias = options.materialBias || null;
+    this.platformSelector = options.platformSelector || null;
     this._guessCache = new WeakMap();
 
     this.platforms = [];
@@ -7571,6 +7760,23 @@ class PagePerception {
       pushCandidate(el, 'card', rect, 56, 30);
     });
 
+    if (this.platformSelector) {
+      try {
+        this.root.querySelectorAll(this.platformSelector).forEach((el) => {
+          const tag = el.tagName;
+          const kind = /^H[1-4]$/.test(tag) ? 'heading'
+            : tag === 'PRE' ? 'code'
+              : tag === 'BLOCKQUOTE' ? 'quote'
+                : (tag === 'IMG' || tag === 'FIGURE') ? 'image'
+                  : (tag === 'BUTTON' || el.getAttribute('role') === 'button') ? 'button'
+                    : (tag === 'LI') ? 'list'
+                      : (tag === 'A' || el.getAttribute('role') === 'tab') ? 'nav'
+                        : 'card';
+          pushCandidate(el, kind, null, 52, 18);
+        });
+      } catch (_) {}
+    }
+
     // 3. 去重几乎重合的顶部台沿（保留更精准的媒体/代码块/表头/按钮）
     const priority = { code: 7, table: 6, image: 5, button: 4, quote: 3, heading: 3, nav: 2, list: 2, card: 1 };
     candidates.sort((a, b) => (priority[b.kind] || 0) - (priority[a.kind] || 0));
@@ -7959,6 +8165,15 @@ class PagePerception {
       if (allPay) return { kind: 'payment', sensitive: true, zone: null };
     }
     return { kind: kind || 'input', sensitive: false, zone: null };
+  }
+
+  /**
+   * 当前焦点的输入控件是否属于敏感隐私区域
+   */
+  isSensitiveFocused() {
+    const ae = typeof document !== 'undefined' ? document.activeElement : null;
+    if (!ae || ae === document.body) return false;
+    return Boolean(this.classifyElement(ae).sensitive);
   }
 
   scheduleScan() {
@@ -9841,6 +10056,11 @@ function psCloneSegments(el, elRect) {
   return segments.length ? { image: null, segments } : null;
 }
 
+function psTransparentOf(color) {
+  const m = String(color || '').match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/);
+  return m ? `rgba(${m[1]},${m[2]},${m[3]},0)` : 'rgba(255,255,255,0)';
+}
+
 function psSampleBg(el) {
   let cur = el;
   while (cur && cur.nodeType === 1) {
@@ -10459,8 +10679,8 @@ function playPageSkill(el, skill, opts = {}) {
             Math.max(glyph.w, glyph.h) * 0.78 + pad * 2);
           patchGrad.addColorStop(0, bg);
           patchGrad.addColorStop(0.78, bg);
-          // 羽化到同色透明（渐变到透明黑会在浅底上留一圈灰边）
-          patchGrad.addColorStop(1, bg.replace(/^rgb\(([^)]+)\)$/, 'rgba($1,0)'));
+          // 羽化到同色透明（渐变到透明黑会在浅底上留一圈灰边；兼容 rgb 与 rgba）
+          patchGrad.addColorStop(1, psTransparentOf(bg));
           c.globalAlpha = patchK * fadeK * (mode === 'visual' ? 0.45 : 0.97);
           c.fillStyle = patchGrad;
           c.fillRect(gx - glyph.w / 2 - pad * 3, gy - glyph.h / 2 - pad * 3,
@@ -13526,6 +13746,7 @@ class BehaviourBrain {
     skillFrequency = 'normal',
     skillEffects = 'real',
     onSkill = null,
+    onCastChange = null,
   }) {
     this.perception = perception;
     this.walker = walker;
@@ -13538,7 +13759,9 @@ class BehaviourBrain {
     this.skillFrequency = SKILL_FREQ_FACTOR[skillFrequency] ? skillFrequency : 'normal';
     this.skillEffects = ['real', 'visual', 'off'].includes(skillEffects) ? skillEffects : 'real';
     this.onSkill = typeof onSkill === 'function' ? onSkill : null;
+    this.onCastChange = typeof onCastChange === 'function' ? onCastChange : null;
     this._casting = null;
+    this._queuedManualCast = null;
     this._skillCooldownUntil = new Map();
     this._recentCastPlatformIds = [];
     this._skillCastTimes = [];
@@ -14890,6 +15113,7 @@ class BehaviourBrain {
 
     // 4. 用户正在表单内输入 -> 持续保持可见安全避让与隐私捂眼（硬性纪律：不随 autonomy 关闭）
     if (this._isFormActive()) {
+      this._queuedManualCast = null;
       if (this.state !== 'yielding_form') {
         this._onFormFocused();
       } else {
@@ -14898,6 +15122,13 @@ class BehaviourBrain {
       return;
     } else if (this.state === 'yielding_form') {
       this._recoverFromFormYield();
+      return;
+    }
+
+    if (this._queuedManualCast) {
+      const q = this._queuedManualCast;
+      this._queuedManualCast = null;
+      this.castSkill(q.id, q.target, q.opts);
       return;
     }
 
@@ -15513,8 +15744,8 @@ class BehaviourBrain {
     return Math.max(0, score);
   }
 
-  _pickSkillAndTarget(skillId, candidates) {
-    const pool = this._skillPool().filter((sk) => this._elapsed >= (this._skillCooldownUntil.get(sk.id) || 0));
+  _pickSkillAndTarget(skillId, candidates, ignoreCooldown = false) {
+    const pool = this._skillPool().filter((sk) => ignoreCooldown || this._elapsed >= (this._skillCooldownUntil.get(sk.id) || 0));
     const skills = skillId ? pool.filter((sk) => sk.id === skillId) : pool;
     if (!skills.length || !candidates.length) return null;
     const entries = [];
@@ -15533,13 +15764,18 @@ class BehaviourBrain {
     return target ? { skill, target } : null;
   }
 
-  _canCastNow() {
-    if (!this.skillsEnabled || this._casting) return false;
-    if (this.walker.mode !== 'ground' && this.walker.mode !== 'platform') return false;
-    if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge) return false;
-    if (['sleeping', 'going_to_sleep', 'yielding_form', 'yielding_modal', 'visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) return false;
+  _canCastNow(isManual = false) {
+    if (!this.skillsEnabled) return false;
     if (this._isFormActive()) return false;
     if (this.perception.modalState && this.perception.modalState.active) return false;
+    if (this.walker.mode === 'drag') return false;
+    if (isManual) return true;
+    if (this._casting) return false;
+    if (this.walker.mode !== 'ground' && this.walker.mode !== 'platform') return false;
+    if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge) return false;
+    if (['sleeping', 'going_to_sleep', 'yielding_form', 'yielding_modal', 'visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) {
+      return false;
+    }
     if (!this._isPetInViewport(48, 20)) return false;
     return true;
   }
@@ -15627,13 +15863,30 @@ class BehaviourBrain {
    * 返回是否成功起手（目标内容不成立时中止，不进冷却、不触发 onSkill）。
    */
   castSkill(id = null, target = null, opts = {}) {
-    if (!this._canCastNow()) return false;
+    const isManual = !opts?.source || opts.source === 'manual';
+    if (!this._canCastNow(isManual)) return false;
+    if (isManual) {
+      this._queuedManualCast = null;
+      if (this._casting) this._cancelCast();
+      if (this.state === 'sleeping' || this.state === 'going_to_sleep') {
+        if (typeof this.pet.wake === 'function') this.pet.wake();
+      }
+      if (this.walker.mode === 'air' || this.walker.mode === 'jump' || this.walker.mode === 'climb') {
+        this._queuedManualCast = { id, target, opts };
+        if (typeof this.walker.abortTransit === 'function') this.walker.abortTransit();
+        return true;
+      }
+      if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge
+        || ['visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) {
+        if (typeof this.walker.abortTransit === 'function') this.walker.abortTransit();
+      }
+    }
     let skill = null;
     let cand = null;
     if (target) {
       cand = this._skillTargetOk(target);
       if (!cand) return false;
-      const pool = this._skillPool().filter((sk) => this._elapsed >= (this._skillCooldownUntil.get(sk.id) || 0));
+      const pool = this._skillPool().filter((sk) => isManual || this._elapsed >= (this._skillCooldownUntil.get(sk.id) || 0));
       if (id) {
         skill = pool.find((sk) => sk.id === id) || null;
         if (!skill) return false;
@@ -15650,7 +15903,7 @@ class BehaviourBrain {
         if (!skill) return false;
       }
     } else {
-      const picked = this._pickSkillAndTarget(id, this._skillCandidates());
+      const picked = this._pickSkillAndTarget(id, this._skillCandidates(), isManual);
       if (!picked) return false;
       skill = picked.skill;
       cand = picked.target;
@@ -15661,6 +15914,9 @@ class BehaviourBrain {
       timers: [], handles: [], settled: false, cancelled: false, transit: null,
     };
     this._casting = cast;
+    if (this.onCastChange) {
+      try { this.onCastChange(skill.id); } catch (_) {}
+    }
     this.walker.cancelWalk();
     if (typeof this.walker.cancelTravel === 'function') this.walker.cancelTravel();
     const rect = cand.el.getBoundingClientRect();
@@ -15864,6 +16120,9 @@ class BehaviourBrain {
   _finishCast(cast, aborted = false) {
     if (this._casting !== cast) return;
     this._casting = null;
+    if (this.onCastChange) {
+      try { this.onCastChange(null); } catch (_) {}
+    }
     for (const t of cast.timers) clearTimeout(t);
     if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);
     if (aborted) this._hideShoutBubble();
@@ -15893,6 +16152,9 @@ class BehaviourBrain {
     if (!cast) return;
     this._casting = null;
     cast.cancelled = true;
+    if (this.onCastChange) {
+      try { this.onCastChange(null); } catch (_) {}
+    }
     if (cast.transit) {
       cast.transit = null;
       this.walker.cancelWalk(true);
@@ -15927,6 +16189,7 @@ class BehaviourBrain {
 
 
   destroy() {
+    this._queuedManualCast = null;
     this._cancelCast();
     clearTimeout(this._clickCastTimer);
     for (const h of this._activeFxHandles) h.cancel();
@@ -16201,6 +16464,20 @@ class PerceptionOverlay {
 
 
 
+const WORLD_STRATEGIES = Object.freeze({
+  'page-world': Object.freeze({ strategy: 'page-world', renderer: 'svg' }),
+  'pixel-native': Object.freeze({ strategy: 'pixel-native', renderer: 'pixel' }),
+});
+
+function resolveWorldStrategy(petPack, options = {}) {
+  const rendererMode = (options.rendererMode || (petPack && petPack.renderer) || 'svg') === 'pixel'
+    ? 'pixel'
+    : 'svg';
+  const behaviorStrategy = options.behaviorStrategy
+    || (rendererMode === 'pixel' ? 'pixel-native' : 'page-world');
+  return { rendererMode, behaviorStrategy };
+}
+
 /**
  * 一站式在宿主页面挂载「页面感知 + 平台行走 + 自主行为大脑 + 感知可视化」完整运行时
  */
@@ -16219,6 +16496,7 @@ function createPageWorld({
   skillFrequency = 'normal',
   skillEffects = 'real',
   onSkill = null,
+  onCastChange = null,
 }) {
   const perception = new PagePerception({ root, materialBias: petPack ? petPack.materialBias : null });
   let walker = null;
@@ -16274,6 +16552,7 @@ function createPageWorld({
     skillFrequency,
     skillEffects,
     onSkill,
+    onCastChange,
     onStateChange() {
       notifyMerged();
     },
@@ -16281,12 +16560,36 @@ function createPageWorld({
   brain.start();
 
   return {
+    kind: 'page-world',
+    rendererMode: 'svg',
+    behaviorStrategy: 'page-world',
     perception,
     walker,
     brain,
     overlay,
+    getState() {
+      const snap = walker ? walker.getSnapshot() : {};
+      return {
+        ...snap,
+        brainState: brain ? brain.state : null,
+        brainDetail: brain ? brain.stateDetail : null,
+      };
+    },
     castSkill(id = null, target = null) {
       return brain ? brain.castSkill(id, target) : false;
+    },
+    goToElement(target, opts = {}) {
+      return walker ? walker.goToPlatform(target, opts) : false;
+    },
+    setDayNight(mode) {
+      if (brain) brain.setLocalHourOverride(mode === 'night' ? 23 : mode === 'day' ? 12 : null);
+      if (pet) {
+        if (mode === 'night' && brain && brain.state !== 'yielding_form' && brain.state !== 'yielding_modal') {
+          if (typeof pet.sleep === 'function') pet.sleep();
+        } else if (mode === 'day') {
+          if (typeof pet.wake === 'function') pet.wake();
+        }
+      }
     },
     destroy() {
       if (brain) brain.destroy();
@@ -16297,6 +16600,154 @@ function createPageWorld({
   };
 }
 
+/**
+ * Pixel 渲染宠物与共享 PagePerception + PerceptionOverlay 的统一 World 底座封装
+ */
+function createPixelWorld({
+  pet = null,
+  createPixelPet = null,
+  petPack,
+  root = document.body,
+  overlayHost = document.body,
+  autonomous = true,
+  spawnSelector = null,
+  platformSelector = null,
+  locale = null,
+  skills = true,
+  speech = true,
+  skillFrequency = 'normal',
+  skillEffects = 'real',
+  onSkill = null,
+  onStateChange = null,
+  onCastChange = null,
+  reducedMotion = null,
+}) {
+  const perception = new PagePerception({
+    root,
+    minPlatformWidth: 52,
+    materialBias: petPack ? petPack.materialBias : null,
+    platformSelector: platformSelector || (petPack && petPack.platformSelector) || null,
+  });
+  let pixelPet = pet || null;
+
+  const overlay = new PerceptionOverlay({
+    perception,
+    hostEl: overlayHost,
+    onPlatformClick(plat) {
+      if (pixelPet && typeof pixelPet.goToElement === 'function') {
+        pixelPet.goToElement(plat.el);
+      }
+    },
+  });
+
+  perception.observe();
+
+  const worldAdapter = {
+    getPlatforms() {
+      const sx = typeof window !== 'undefined' ? (window.scrollX || 0) : 0;
+      const sy = typeof window !== 'undefined' ? (window.scrollY || 0) : 0;
+      const out = [];
+      for (const p of perception.platforms) {
+        if (!p || !p.el || !p.el.isConnected || p.width < 52 || p.height < 16) continue;
+        const r = p.isFixed ? perception.getViewportRect(p, true) : null;
+        out.push({
+          id: p.id,
+          el: p.el,
+          x: r ? r.left + sx : p.docLeft,
+          y: r ? r.top + sy : p.docTop,
+          w: r ? r.width : p.width,
+          h: r ? r.height : p.height,
+          climbLeft: p.climbLeft,
+          climbRight: p.climbRight,
+          surface: p.surface,
+          materialGuess: p.materialGuess,
+        });
+      }
+      return out;
+    },
+    isSensitiveFocused() {
+      return perception.isSensitiveFocused();
+    },
+    detectModalOverlay() {
+      const ms = perception.detectModalOverlay();
+      return {
+        active: Boolean(ms.active),
+        minZ: ms.minZIndex != null ? ms.minZIndex : (ms.active ? 1000 : null),
+      };
+    },
+    getMaterial(el) {
+      const p = perception.getPlatformByEl(el);
+      return p && p.materialGuess ? p.materialGuess.material : null;
+    },
+    onActivePlatformChange(platId) {
+      overlay.setActivePlatformId(platId || null);
+    },
+  };
+
+  if (!pixelPet && typeof createPixelPet === 'function') {
+    pixelPet = createPixelPet(petPack, {
+      autonomy: Boolean(autonomous),
+      skills,
+      speech,
+      skillFrequency,
+      skillEffects,
+      onSkill,
+      onStateChange,
+      onCastChange,
+      locale,
+      spawnSelector,
+      platformSelector,
+      reducedMotion,
+      world: worldAdapter,
+    });
+  }
+
+  return {
+    kind: 'pixel-world',
+    rendererMode: 'pixel',
+    behaviorStrategy: 'pixel-native',
+    perception,
+    walker: null,
+    brain: null,
+    overlay,
+    pet: pixelPet,
+    getState() {
+      return pixelPet && typeof pixelPet.getState === 'function' ? pixelPet.getState() : null;
+    },
+    castSkill(id = null) {
+      return pixelPet && typeof pixelPet.castSkill === 'function'
+        ? Boolean(pixelPet.castSkill(id))
+        : false;
+    },
+    goToElement(target) {
+      return pixelPet && typeof pixelPet.goToElement === 'function'
+        ? Boolean(pixelPet.goToElement(target))
+        : false;
+    },
+    setDayNight(mode) {
+      if (pixelPet && typeof pixelPet.setDayNight === 'function') {
+        pixelPet.setDayNight(mode);
+      }
+    },
+    destroy() {
+      if (pixelPet && typeof pixelPet.destroy === 'function') pixelPet.destroy();
+      overlay.destroy();
+      perception.destroy();
+    },
+  };
+}
+
+const WORLD_FACTORIES = {
+  'page-world': createPageWorld,
+  'pixel-native': createPixelWorld,
+};
+
+function createWorld(options = {}) {
+  const { behaviorStrategy } = resolveWorldStrategy(options.petPack, options);
+  const factory = WORLD_FACTORIES[behaviorStrategy] || createPageWorld;
+  return factory(options);
+}
+
     return {
       PagePerception,
       scanPage,
@@ -16304,6 +16755,10 @@ function createPageWorld({
       BehaviourBrain,
       PerceptionOverlay,
       createPageWorld,
+      createPixelWorld,
+      createWorld,
+      resolveWorldStrategy,
+      WORLD_STRATEGIES,
       inferMaterial,
       resolveReaction,
       applyEffects,
@@ -16317,7 +16772,26 @@ function createPageWorld({
 
   const Pawge = (function () {
     const { createPetPuppet, createPixelPet, PetPuppetEngine, SvgPuppetRenderer, SpringValue, PhysicsChain } = PetPuppet;
-    const { createPageWorld, PagePerception, scanPage, PageWalker, BehaviourBrain, PerceptionOverlay, inferMaterial, resolveReaction, applyEffects, project, GENERIC_SKILLS, playPageSkill, pageSkillSuitability, PAGE_INTERACTIONS } = PawgeCore;
+    const {
+      createPageWorld,
+      createPixelWorld,
+      createWorld,
+      resolveWorldStrategy,
+      WORLD_STRATEGIES,
+      PagePerception,
+      scanPage,
+      PageWalker,
+      BehaviourBrain,
+      PerceptionOverlay,
+      inferMaterial,
+      resolveReaction,
+      applyEffects,
+      project,
+      GENERIC_SKILLS,
+      playPageSkill,
+      pageSkillSuitability,
+      PAGE_INTERACTIONS,
+    } = PawgeCore;
 // ===== packages/cdn/src/index.js =====
 /**
  * Pawge 对外底座入口（@pawge/cdn）
@@ -16603,31 +17077,64 @@ function mount(options = {}) {
   let currentWorld = null;
   let stageNodes = null;
 
+  const MOUNT_STRATEGIES = {
+    svg: (pack, opts) => {
+      const hostEl = opts.customContainer || document.body || document.documentElement;
+      ensureCdnStyles();
+      const nodes = createStageNodes(hostEl, opts.size);
+      const pet = createPetPuppet(nodes.actorEl, pack);
+      const world = createWorld({
+        behaviorStrategy: opts.behaviorStrategy,
+        slotEl: nodes.slotEl,
+        pet,
+        petPack: pack,
+        root: document.body || hostEl,
+        overlayHost: document.body || hostEl,
+        autonomous: opts.autonomy,
+        spawn: opts.spawn,
+        onStateChange: opts.onStateChange,
+        skills: opts.skills,
+        speech: opts.speech,
+        skillFrequency: opts.skillFrequency,
+        skillEffects: opts.skillEffects,
+        onSkill: opts.onSkill,
+        onCastChange: opts.onCastChange,
+      });
+      return { pet, world, stageNodes: nodes };
+    },
+    pixel: (pack, opts) => {
+      const hostEl = opts.customContainer || document.body || document.documentElement;
+      const world = createWorld({
+        behaviorStrategy: opts.behaviorStrategy,
+        createPixelPet,
+        petPack: pack,
+        root: document.body || hostEl,
+        overlayHost: document.body || hostEl,
+        autonomous: opts.autonomy,
+        skills: opts.skills,
+        speech: opts.speech,
+        skillFrequency: opts.skillFrequency,
+        skillEffects: opts.skillEffects,
+        onSkill: opts.onSkill,
+        onStateChange: opts.onStateChange,
+        onCastChange: opts.onCastChange,
+        locale: opts.locale,
+        spawnSelector: opts.spawnSelector,
+        platformSelector: opts.platformSelector,
+      });
+      return { pet: world.pet, world, stageNodes: null };
+    },
+  };
+
   const activate = (pack) => {
     if (isDestroyed) return handle;
-    if (pack.renderer === 'pixel') {
-      // Pixel pets draw themselves on a fixed canvas and run their own
-      // perception/brain; no SVG stage, slot, or page world.
-      currentPet = createPetPuppet(null, pack, {
-        autonomy, skills, speech,
-        locale: options.locale,
-        spawnSelector: options.spawnSelector,
-        platformSelector: options.platformSelector,
-        onCastChange: options.onCastChange,
-      });
-      return handle;
-    }
-    const hostEl = customContainer || document.body || document.documentElement;
-    ensureCdnStyles();
-    stageNodes = createStageNodes(hostEl, size);
-    currentPet = createPetPuppet(stageNodes.actorEl, pack);
-    currentWorld = createPageWorld({
-      slotEl: stageNodes.slotEl,
-      pet: currentPet,
-      petPack: pack,
-      root: document.body || hostEl,
-      overlayHost: document.body || hostEl,
-      autonomous: autonomy,
+    const { rendererMode, behaviorStrategy } = resolveWorldStrategy(pack, options);
+    const strategy = MOUNT_STRATEGIES[rendererMode] || MOUNT_STRATEGIES.svg;
+    const mounted = strategy(pack, {
+      behaviorStrategy,
+      customContainer,
+      size,
+      autonomy,
       spawn,
       onStateChange,
       skills,
@@ -16635,7 +17142,14 @@ function mount(options = {}) {
       skillFrequency,
       skillEffects,
       onSkill,
+      onCastChange: options.onCastChange,
+      locale: options.locale,
+      spawnSelector: options.spawnSelector,
+      platformSelector: options.platformSelector,
     });
+    currentPet = mounted.pet;
+    currentWorld = mounted.world;
+    stageNodes = mounted.stageNodes;
     return handle;
   };
 
@@ -16657,7 +17171,7 @@ function mount(options = {}) {
       return isDestroyed;
     },
     getState() {
-      if (currentWorld) return currentWorld.walker.getSnapshot();
+      if (currentWorld) return currentWorld.getState();
       return currentPet && typeof currentPet.getState === 'function' ? currentPet.getState() : null;
     },
     castSkill(id = null, target = null) {
@@ -16785,6 +17299,10 @@ initAutoMount();
       destroyAll,
       createPetPuppet,
       createPageWorld,
+      createPixelWorld,
+      createWorld,
+      resolveWorldStrategy,
+      WORLD_STRATEGIES,
       PetPuppetEngine,
       SvgPuppetRenderer,
       createPixelPet,

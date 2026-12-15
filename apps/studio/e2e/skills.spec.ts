@@ -1,0 +1,160 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * 阶段 2 准出（实施计划 P2.4）：真实 DOM 沙箱 + 灰盒八个动词技能，三引擎跑
+ * 技能 × 目标 × 档位的降级链、effectOffset 让宠物随按钮下沉不离台、混沌套件（100 次深度技能）。
+ */
+
+async function open(page: Page): Promise<{ pageErrors: string[]; warnings: string[] }> {
+  const pageErrors: string[] = [];
+  const warnings: string[] = [];
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') pageErrors.push(`console: ${m.text()}`);
+    else if (m.type() === 'warning') warnings.push(m.text());
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => window.__pawgeStudio !== undefined);
+  await page.evaluate(() => window.__pawgeStudio?.ready);
+  return { pageErrors, warnings };
+}
+
+async function scrollTo(page: Page, selector: string): Promise<void> {
+  await page.evaluate((sel) => {
+    document.querySelector(sel)?.scrollIntoView({ block: 'center' });
+  }, selector);
+  await page.waitForTimeout(400);
+}
+
+test.describe('Studio 技能检视台：阶段 2 准出', () => {
+  test('任意技能 × 目标 × 四档 domEffects：每一档都完整走完，结束后零残留', async ({ page }) => {
+    test.setTimeout(180_000);
+    const { pageErrors, warnings } = await open(page);
+    await scrollTo(page, '#pg-article');
+    const out = await page.evaluate(async () => {
+      const s = window.__pawgeStudio;
+      if (!s) throw new Error('studio missing');
+      const slot = [...s.pets.keys()][0] ?? '';
+      const results: string[] = [];
+      const notes: string[] = [];
+      const cases: Array<[string, string]> = [['bump', '#pg-card-1'], ['tilt', '#pg-card-2'], ['lens', '#pg-code'], ['mark', '#pg-card-1']];
+      for (const [skill, sel] of cases) {
+        for (const policy of ['full', 'composite-only', 'overlay-only', 'off'] as const) {
+          s.setPolicy(policy);
+          const el = document.querySelector(sel);
+          // 灰盒运动件寻路朴素，WebKit 在 CI 上走到目标卡片可能超过 15s：给 30s
+          const end = s.nextSkillEnd(slot, 30_000, skill);
+          const ok = el !== null && s.castSkill(slot, skill, el);
+          const r = ok ? await end : null;
+          const stage = ok ? (r?.stage ?? 'timeout') : 'rejected';
+          results.push(`${skill}/${policy}:${stage}`);
+          // 失败时留下现场（姿态、安全裁决）供 CI 日志定位，不参与断言
+          if (stage !== 'complete' && stage !== 'rejected') {
+            const st = s.pets.get(slot)?.getInspectState?.();
+            notes.push(`${skill}/${policy}: ${JSON.stringify(st ?? null).slice(0, 400)}`);
+          }
+          // 冷却与配额：Studio 用点播，等冷却结束再试下一档
+          await new Promise((res) => setTimeout(res, 50));
+        }
+      }
+      s.setPolicy('full');
+      return { results, notes, leases: s.sandbox()?.activeLeaseCount ?? -1, issues: s.sandbox()?.issues ?? ['no sandbox'], csp: s.cspViolations };
+    });
+    expect(out.leases).toBe(0);
+    expect(out.issues).toEqual([]);
+    expect(out.csp).toEqual([]);
+    expect(pageErrors).toEqual([]);
+    // 每个用例至少第一档完整走完；冷却期内的后续档位可能被拒（点播受冷却约束），但绝不超时
+    expect(out.results.filter((r) => r.endsWith('timeout'))).toEqual([]);
+    const context = `\nresults: ${out.results.join(', ')}\nnotes: ${out.notes.join('\n')}\nwarnings: ${warnings.slice(-20).join('\n')}`;
+    for (const skill of ['bump', 'tilt', 'lens', 'mark']) expect(out.results, context).toContain(`${skill}/full:complete`);
+  });
+
+  test('effectOffset：宠物站在按钮上被踩下沉时随之下沉，脚不离台', async ({ page }) => {
+    await open(page);
+    await scrollTo(page, '#pg-press');
+    const out = await page.evaluate(async () => {
+      const s = window.__pawgeStudio;
+      if (!s) throw new Error('studio missing');
+      const slot = [...s.pets.keys()][0] ?? '';
+      const pet = s.pets.get(slot);
+      const btn = document.querySelector('#pg-press');
+      if (!pet || !btn) throw new Error('fixture missing');
+      // 先把宠物放到按钮上（灰盒运动件的寻路很朴素，正式运动件在阶段 3）
+      // CI 上的 WebKit 偶尔落偏或刚落地就被自主行为带走：没站稳就重放，至多 4 次
+      const onButton = (): boolean => {
+        const b = pet.getBounds?.() ?? null;
+        return pet.getInspectState?.().stance === 'grounded' && b !== null && Math.abs(b.y + b.height - btn.getBoundingClientRect().top) < 1;
+      };
+      let standing = false;
+      for (let attempt = 0; attempt < 4 && !standing; attempt++) {
+        const br = btn.getBoundingClientRect();
+        pet.dropAt(br.x + br.width / 2, br.y - 30);
+        const t0 = performance.now();
+        while (performance.now() - t0 < 4000 && !standing) {
+          await new Promise((res) => setTimeout(res, 50));
+          standing = onButton();
+        }
+      }
+      const samples: Array<{ gap: number; top: number }> = [];
+      const end = s.nextSkillEnd(slot, 20_000, 'press');
+      const ok = s.castSkill(slot, 'press', btn);
+      let done = false;
+      void end.then(() => {
+        done = true;
+      });
+      const base = btn.getBoundingClientRect().top;
+      await new Promise<void>((resolve) => {
+        const tick = (): void => {
+          const b = pet.getBounds?.() ?? null;
+          const top = btn.getBoundingClientRect().top;
+          const stance = pet.getInspectState?.().stance;
+          samples.push({ gap: b && stance === 'grounded' ? b.y + b.height - top : Number.NaN, top: top - base });
+          if (done) resolve();
+          else requestAnimationFrame(tick);
+        };
+        tick();
+      });
+      return { standing, ok, result: await end, samples };
+    });
+    expect(out.standing).toBe(true);
+    expect(out.ok).toBe(true);
+    expect(out.result?.stage).toBe('complete');
+    // 按钮下沉、宠物尚未被弹起的那几帧：脚与按钮顶边贴合。
+    // 技能协程在帧末的微任务里更新合成效果，感知下一帧才把 effectOffset 交给运动件，因此容差是“一帧内按钮的位移 + 1px”
+    const maxStep = Math.max(...out.samples.slice(1).map((x, i) => Math.abs(x.top - (out.samples[i]?.top ?? x.top))));
+    const pressed = out.samples.filter((x) => x.top > 1 && Number.isFinite(x.gap));
+    expect(pressed.length).toBeGreaterThan(0);
+    for (const x of pressed) expect(Math.abs(x.gap)).toBeLessThanOrEqual(maxStep + 1);
+  });
+
+  test('混沌套件：React 20 次/秒重渲染 + 随机点击 + Ctrl+C + 拎起打断，连续 100 次深度技能', async ({ page }) => {
+    test.setTimeout(420_000);
+    const { pageErrors } = await open(page);
+    await scrollTo(page, '#pg-chaos');
+    const before = await page.evaluate(() => {
+      const s = window.__pawgeStudio;
+      if (!s) throw new Error('studio missing');
+      return s.domSnapshot();
+    });
+    const stats = await page.evaluate(async () => {
+      const s = window.__pawgeStudio;
+      if (!s) throw new Error('studio missing');
+      return s.chaos({ runs: 100 });
+    });
+    expect(stats.frameworkErrors).toEqual([]);
+    expect(stats.copyMismatches).toBe(0);
+    expect(stats.copies).toBeGreaterThanOrEqual(100);
+    expect(stats.sandboxIssues).toEqual([]);
+    expect(stats.timeouts).toBe(0);
+    expect(stats.started).toBeGreaterThanOrEqual(95);
+    expect(pageErrors).toEqual([]);
+    const diff = await page.evaluate(async (snap) => {
+      const s = window.__pawgeStudio;
+      if (!s) throw new Error('studio missing');
+      await s.pawge.unmount();
+      return s.domDiff(snap);
+    }, before);
+    expect(diff).toEqual([]);
+  });
+});

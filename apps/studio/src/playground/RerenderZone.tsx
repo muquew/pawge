@@ -12,7 +12,7 @@ export function RerenderZone({ running }: { readonly running: boolean }): JSX.El
   return (
     <section id="pg-rerender" className="pg-section">
       <h2>React 高频重渲染区</h2>
-      <div className="pg-rerender-grid">
+      <div className="pg-rerender-grid" data-studio-volatile="">
         {Array.from({ length: 6 }, (_, i) => (
           <h4 key={`${String(i)}-${String(tick % 2)}`} className="pg-card pg-rerender-item" id={`pg-rerender-${String(i)}`}>
             第 {i + 1} 项 · 渲染 {tick}

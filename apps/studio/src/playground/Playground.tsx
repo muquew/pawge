@@ -1,4 +1,5 @@
 import type { JSX } from 'react';
+import { ChaosZone } from './ChaosZone.js';
 import { IframeBand } from './IframeBand.js';
 import { Modals } from './Modals.js';
 import { RerenderZone } from './RerenderZone.js';
@@ -43,6 +44,7 @@ export function Playground({ rerender }: { readonly rerender: boolean }): JSX.El
         <Modals />
         <VideoBox />
         <RerenderZone running={rerender} />
+        <ChaosZone running={rerender} />
         <footer className="pg-footer">页脚：地面以下没有平台。</footer>
       </main>
       <button type="button" className="pg-chatball" id="pg-chatball" aria-label="客服">

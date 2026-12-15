@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="i18n-cloak">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pawge</title>
+  <meta name="description" content="" />
+  <style>.i18n-cloak { opacity: 0; }</style>
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="../../assets/favicon-16x16.png" />
+  <link rel="stylesheet" href="./common.css" />
+  <link rel="stylesheet" href="./site.css" />
+</head>
+<body data-title-i18n="site.meta.title" data-desc-i18n="site.meta.desc">
+  <header class="topbar" data-pawge-ignore="true">
+    <a class="brand" href="#top" data-i18n-aria-label="nav.homeAria">
+      <img class="brand-mark" src="../../assets/pawge-logo-coral.svg" alt="" width="32" height="32" />
+      <span>Pawge</span>
+    </a>
+    <nav class="topnav" aria-label="Main">
+      <a href="#habitat" data-i18n="nav.habitat"></a>
+      <a href="#manners" data-i18n="nav.manners"></a>
+      <a href="#install" data-i18n="nav.install"></a>
+    </nav>
+    <div class="header-actions">
+      <button type="button" class="pill-btn" id="dayNightBtn" aria-pressed="false" data-i18n="pets.night"></button>
+      <button type="button" class="pill-btn" id="xrayBtn" aria-pressed="false" data-i18n="bar.xray"></button>
+      <button type="button" class="icon-btn" id="themeToggle" data-i18n-aria-label="theme.toggleAria" aria-pressed="false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+      <div class="lang-switch" role="group" data-i18n-aria-label="lang.switchAria">
+        <button type="button" class="lang-btn active" data-lang-choice="zh-CN" aria-pressed="true">中文</button>
+        <button type="button" class="lang-btn" data-lang-choice="en" aria-pressed="false">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero-stage" id="habitat">
+      <div class="hero-copy">
+        <h1 id="hero-title" data-i18n="hero.title"></h1>
+        <p class="hero-lede" id="lede" data-i18n="hero.sub"></p>
+
+        <div class="quick-bar" data-pawge-ignore="true">
+          <a class="cta-primary" href="#install" data-i18n="hero.ctaInstall"></a>
+          <span class="live-status" id="perceptionStats" aria-live="polite" data-i18n="bar.scanning"></span>
+        </div>
+
+        <div class="pet-dock" id="petDock" data-pawge-ignore="true">
+          <div class="dock-head">
+            <div class="pet-switcher" role="tablist" aria-label="Pets">
+              <button type="button" class="pet-pill active" data-select-pet="bookmark" role="tab" aria-selected="true">
+                <span class="pet-dot pet-dot--coral" aria-hidden="true"></span>
+                <span data-i18n="pets.bookmark.name"></span>
+                <em class="pet-tag" data-i18n="pets.bookmark.tag"></em>
+              </button>
+              <button type="button" class="pet-pill" data-select-pet="chameleon" role="tab" aria-selected="false">
+                <span class="pet-dot pet-dot--leaf" aria-hidden="true"></span>
+                <span data-i18n="pets.chameleon.name"></span>
+                <em class="pet-tag" data-i18n="pets.chameleon.tag"></em>
+              </button>
+            </div>
+            <button type="button" class="summon-link" id="summonBtn" data-i18n="dock.summon"></button>
+          </div>
+          <p class="dock-desc" id="dockDesc"></p>
+
+          <div class="dock-tabs" role="tablist">
+            <button type="button" class="dock-tab active" data-dock-cat="skills" role="tab" aria-selected="true" data-i18n="pets.skills"></button>
+            <button type="button" class="dock-tab" data-dock-cat="actions" role="tab" aria-selected="false" data-i18n="pets.actions"></button>
+            <button type="button" class="dock-tab" data-dock-cat="expressions" role="tab" aria-selected="false" data-i18n="pets.expressions"></button>
+          </div>
+          <div class="dock-items" id="dockItems"></div>
+          <p class="dock-status" id="petStatus" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="habitat-column">
+        <article class="reading-card" id="skillStage" data-platform>
+          <h3 id="stageCardHeading" data-i18n="stage.cardHeading"></h3>
+          <p id="stageCardBody" data-i18n="stage.cardBody"></p>
+        </article>
+
+        <div class="camo-panel">
+          <p class="camo-hint" data-pawge-ignore="true" data-i18n="dock.camoHint"></p>
+          <div class="camo-swatches">
+            <button type="button" class="swatch-perch swatch--coral" data-platform data-swatch="#EA6B58" data-i18n="stage.swatchCoral"></button>
+            <button type="button" class="swatch-perch swatch--cobalt" data-platform data-swatch="#2D5A88" data-i18n="stage.swatchCobalt"></button>
+            <button type="button" class="swatch-perch swatch--sage" data-platform data-swatch="#3F9E57" data-i18n="stage.swatchSage"></button>
+            <button type="button" class="swatch-perch swatch--amber" data-platform data-swatch="#D98A2B" data-i18n="stage.swatchAmber"></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="manners">
+      <div class="band-head">
+        <h2 data-i18n="manners.title"></h2>
+        <p data-i18n="manners.desc"></p>
+      </div>
+      <form class="privacy-grid" id="demoSensitiveForm" novalidate>
+        <div class="field">
+          <label for="siteName" data-i18n="safety.labelSite"></label>
+          <input id="siteName" name="siteName" type="text" autocomplete="off" data-i18n-placeholder="safety.placeholderSite" />
+        </div>
+        <div class="field">
+          <label for="demoPassword" data-i18n="safety.labelPassword"></label>
+          <input id="demoPassword" name="demoPassword" type="password" autocomplete="current-password" placeholder="••••••••" />
+        </div>
+        <div class="field" data-pawge-zone="payment">
+          <label for="cardNumber" data-i18n="safety.labelPay"></label>
+          <input id="cardNumber" name="cardNumber" type="text" inputmode="numeric" autocomplete="cc-number" placeholder="4242 4242 4242 4242" />
+        </div>
+      </form>
+      <p class="privacy-status" id="privacyStatus" data-pawge-ignore="true" role="status" aria-live="polite" data-i18n="safety.statusIdle"></p>
+    </section>
+
+    <section class="band" id="install">
+      <div class="band-head">
+        <h2 data-i18n="install.title"></h2>
+        <p data-i18n="install.sub"></p>
+      </div>
+      <div class="code-card" id="installCard">
+        <div class="code-card-head" data-pawge-ignore="true">
+          <div class="code-tabs" id="codeTabs" role="tablist" aria-label="Integration formats"></div>
+          <button type="button" class="copy-btn" id="copyAdapterBtn" data-i18n="copy.btn"></button>
+        </div>
+        <pre><code id="adaptersCode"></code></pre>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" data-pawge-ignore="true">
+    <div class="footer-inner">
+      <span class="footer-brand">
+        <img class="brand-mark brand-mark--small" src="../../assets/pawge-logo-coral.svg" alt="" width="22" height="22" />
+        <span data-i18n="footer.note"></span>
+      </span>
+      <nav class="footer-links" aria-label="Links">
+        <a href="https://github.com/muquew/pawge" data-i18n="footer.github"></a>
+        <a href="https://github.com/muquew/pawge/blob/main/docs/GUIDE.md" data-i18n="footer.docs"></a>
+        <a href="https://github.com/muquew/pawge/blob/main/LICENSE" data-i18n="footer.license"></a>
+      </nav>
+    </div>
+  </footer>
+
+  <!-- Quick skill wheel beside a clicked pet on the page -->
+  <div class="wheel" id="petWheel" data-pawge-ignore="true" hidden role="dialog" aria-label="Pet">
+    <div class="wheel-head">
+      <strong id="wheelName"></strong>
+      <span id="wheelDesc"></span>
+    </div>
+    <div class="wheel-sectors" role="tablist">
+      <button type="button" class="wheel-sector active" data-wheel-cat="skills" role="tab" aria-selected="true" data-i18n="pets.skills"></button>
+      <button type="button" class="wheel-sector" data-wheel-cat="actions" role="tab" aria-selected="false" data-i18n="pets.actions"></button>
+      <button type="button" class="wheel-sector" data-wheel-cat="expressions" role="tab" aria-selected="false" data-i18n="pets.expressions"></button>
+    </div>
+    <div class="wheel-items" id="wheelItems"></div>
+  </div>
+
+  <script src="../../dist/i18n/site.js"></script>
+  <script src="../../dist/pawge.min.js"></script>
+  <script src="./site.js"></script>
+</body>
+</html>

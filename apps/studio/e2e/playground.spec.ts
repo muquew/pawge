@@ -120,10 +120,12 @@ test.describe('Studio 试验场：阶段 1 准出', () => {
     await page.mouse.down();
     await page.mouse.move(frameBox.x + frameBox.width * 0.3, across.y, { steps: 15 });
     await page.mouse.move(across.x, across.y, { steps: 15 });
-    const during = await petRect(page);
+    // 宠物按帧跟随指针：给几帧追上，再断言它确实被拖到了 iframe 上方
+    await expect.poll(async () => {
+      const r = await petRect(page);
+      return r ? Math.abs(r.x + r.width / 2 - across.x) : Number.POSITIVE_INFINITY;
+    }, { timeout: 2000 }).toBeLessThan(60);
     await page.mouse.up();
-    expect(during).not.toBeNull();
-    if (during) expect(Math.abs(during.x + during.width / 2 - across.x)).toBeLessThan(60);
     await expect(frame.locator('#frame-count')).toHaveText('0');
     // 松手后舞台复位为完全穿透：子框架重新能收到指针
     await page.mouse.move(frameBox.x + 20, frameBox.y + 20);

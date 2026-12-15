@@ -7,7 +7,7 @@
   const pawgeI18n = (function () {
 // ===== packages/i18n/src/index.js =====
 /**
- * Pawge 统一国际化运行时内核（全仓库单一实现，供 puppet / core / cdn / site / studio 共用）
+ * Pawge 统一国际化运行时内核（全仓库单一实现，供 puppet / core / cdn / site 共用）
  * - 浏览器环境通过 globalThis.__PAWGE_I18N_STORE__ 共享单一状态与词表（各端按需注入自己的命名空间切片）
  * - 纯零第三方依赖，支持浏览器 <html lang> / navigator.language / localStorage 与 Node 无 DOM 回退
  */
@@ -248,9 +248,378 @@ function createPawgeI18n(store = resolveHostStore()) {
 const pawgeI18n = createPawgeI18n();
 
 pawgeI18n.configure({ locales: ["zh-CN","en"], defaultLocale: "en", nodeFallback: "zh-CN" });
-pawgeI18n.register("core", {"zh-CN":{"kind.heading":"标题","kind.image":"图片","kind.button":"按钮","kind.code":"代码块","kind.quote":"引用","kind.card":"卡片","kind.nav":"导航","kind.table":"表头","zone.password":"禁区 · 密码","zone.payment":"禁区 · 支付字段","zone.captcha":"禁区 · 验证码区","zone.default":"禁区","overlay.platformTitle":"点击让宠物站到该「{label}」平台","cmd.stepOnto":"站上{label}","brain.idleRest":"地面小憩","brain.standBy":"静候陪伴","brain.calmIdle":"安分静待","brain.stroll":"地面漫步","brain.backToGround":"回到地面","brain.beingHeld":"响应拖拽互动","brain.wokenByTap":"被轻拍唤醒","brain.afterInteract":"互动后小憩","brain.manualDefault":"手动命令","brain.runningCmd":"执行{label}","brain.brainReady":"自主行为大脑就绪","brain.yieldPrivacy":"隐私守护：背转捂眼","brain.yieldInput":"礼貌避让输入","brain.yieldAsideCover":"退至安全可见位置捂眼","brain.yieldAside":"退至可见安全边缘","brain.yieldAwayCover":"退避敏感区域并捂眼","brain.yieldFormInput":"避让表单输入","brain.yieldPrepPrivacy":"准备隐私捂眼避让","brain.resumeNormal":"恢复正常活动","brain.returnToPlat":"返回视口「{label}」","brain.returnViewportGround":"回到视口地面","brain.yieldModal":"弹窗遮罩中静待","brain.idleStand":"地面待机","brain.idleLook":"地面张望","brain.idleSit":"地面静坐","brain.idleGroom":"理毛整理","brain.idleEat":"品尝小点心","brain.idleBounce":"开心蹦跳","brain.idlePounce":"跃起轻扑","brain.idleRead":"坐读随记","brain.idleStretch":"打哈欠伸懒腰","brain.idleWave":"挥手致意","brain.climbPlat":"沿侧边爬上「{label}」","brain.explorePlat":"探访更远处「{label}」","brain.hopPlat":"前往「{label}」","brain.patrolGround":"地面巡游","brain.actSit":"静坐晃脚","brain.actRead":"阅读页面","brain.actGroom":"整理羽毛","brain.actPeek":"趴边探头","brain.actLook":"高处张望","brain.actWave":"挥手问好","brain.actBounce":"欢快轻跳","brain.actDefault":"休憩","brain.stayFormat":"在「{label}」上{act}","brain.climbDown":"沿侧边爬下","brain.stepOffLedge":"走下平台边缘","brain.dropGround":"落回地面","brain.sleepApproachNight":"深夜困倦回地面睡眠","brain.sleepApproachNap":"安静小憩一会儿","brain.sleepNight":"深夜安稳熟睡","brain.sleepNap":"短暂打个盹","brain.casting":"施放{name}"},"en":{"kind.heading":"Heading","kind.image":"Image","kind.button":"Button","kind.code":"Code","kind.quote":"Quote","kind.card":"Card","kind.nav":"Nav","kind.table":"Table","zone.password":"Zone · Password","zone.payment":"Zone · Payment","zone.captcha":"Zone · CAPTCHA","zone.default":"Restricted","overlay.platformTitle":"Click to step onto {label}","cmd.stepOnto":"Step onto {label}","brain.idleRest":"Resting on ground","brain.standBy":"Standing by","brain.calmIdle":"Calm idle","brain.stroll":"Strolling ground","brain.backToGround":"Back to ground","brain.beingHeld":"Being held","brain.wokenByTap":"Woken by tap","brain.afterInteract":"After interaction","brain.manualDefault":"Command","brain.runningCmd":"Running {label}","brain.brainReady":"Behavior brain ready","brain.yieldPrivacy":"Privacy: covering eyes","brain.yieldInput":"Yielding to input","brain.yieldAsideCover":"Stepping aside to cover eyes","brain.yieldAside":"Stepping aside","brain.yieldAwayCover":"Stepping away from sensitive field","brain.yieldFormInput":"Yielding to input","brain.yieldPrepPrivacy":"Preparing privacy yield","brain.resumeNormal":"Resuming normal activity","brain.returnToPlat":"Returning to {label}","brain.returnViewportGround":"Returning to ground","brain.yieldModal":"Quiet beneath modal","brain.idleStand":"Ground idle","brain.idleLook":"Looking around","brain.idleSit":"Sitting","brain.idleGroom":"Grooming","brain.idleEat":"Snacking","brain.idleBounce":"Bouncing","brain.idlePounce":"Pouncing","brain.idleRead":"Reading","brain.idleStretch":"Stretching","brain.idleWave":"Waving","brain.climbPlat":"Climbing {label}","brain.explorePlat":"Exploring {label}","brain.hopPlat":"Hopping to {label}","brain.patrolGround":"Patrolling ground","brain.actSit":"Sitting","brain.actRead":"Reading","brain.actGroom":"Grooming","brain.actPeek":"Peeking over","brain.actLook":"Looking out","brain.actWave":"Waving","brain.actBounce":"Bouncing","brain.actDefault":"Resting","brain.stayFormat":"{act} on {label}","brain.climbDown":"Climbing down","brain.stepOffLedge":"Stepping off ledge","brain.dropGround":"Dropping to ground","brain.sleepApproachNight":"Getting sleepy at night","brain.sleepApproachNap":"Taking a short nap","brain.sleepNight":"Fast asleep","brain.sleepNap":"Napping","brain.casting":"Casting {name}"}});
+pawgeI18n.register("core", {"zh-CN":{"kind.heading":"标题","kind.image":"图片","kind.button":"按钮","kind.code":"代码块","kind.quote":"引用","kind.card":"卡片","kind.nav":"导航","kind.table":"表头","kind.list":"列表","zone.password":"禁区 · 密码","zone.payment":"禁区 · 支付字段","zone.captcha":"禁区 · 验证码区","zone.default":"禁区","overlay.platformTitle":"点击让宠物站到该「{label}」平台","cmd.stepOnto":"站上{label}","brain.idleRest":"地面小憩","brain.standBy":"静候陪伴","brain.calmIdle":"安分静待","brain.stroll":"地面漫步","brain.backToGround":"回到地面","brain.beingHeld":"响应拖拽互动","brain.wokenByTap":"被轻拍唤醒","brain.afterInteract":"互动后小憩","brain.manualDefault":"手动命令","brain.runningCmd":"执行{label}","brain.brainReady":"自主行为大脑就绪","brain.yieldPrivacy":"隐私守护：背转捂眼","brain.yieldInput":"礼貌避让输入","brain.yieldAsideCover":"退至安全可见位置捂眼","brain.yieldAside":"退至可见安全边缘","brain.yieldAwayCover":"退避敏感区域并捂眼","brain.yieldFormInput":"避让表单输入","brain.yieldPrepPrivacy":"准备隐私捂眼避让","brain.resumeNormal":"恢复正常活动","brain.returnToPlat":"返回视口「{label}」","brain.returnViewportGround":"回到视口地面","brain.yieldModal":"弹窗遮罩中静待","brain.idleStand":"地面待机","brain.idleLook":"地面张望","brain.idleSit":"地面静坐","brain.idleGroom":"理毛整理","brain.idleEat":"品尝小点心","brain.idleBounce":"开心蹦跳","brain.idlePounce":"跃起轻扑","brain.idleRead":"坐读随记","brain.idleStretch":"打哈欠伸懒腰","brain.idleWave":"挥手致意","brain.climbPlat":"沿侧边爬上「{label}」","brain.explorePlat":"探访更远处「{label}」","brain.hopPlat":"前往「{label}」","brain.patrolGround":"地面巡游","brain.actSit":"静坐晃脚","brain.actRead":"阅读页面","brain.actGroom":"整理羽毛","brain.actPeek":"趴边探头","brain.actLook":"高处张望","brain.actWave":"挥手问好","brain.actBounce":"欢快轻跳","brain.actDefault":"休憩","brain.stayFormat":"在「{label}」上{act}","brain.climbDown":"沿侧边爬下","brain.stepOffLedge":"走下平台边缘","brain.dropGround":"落回地面","brain.sleepApproachNight":"深夜困倦回地面睡眠","brain.sleepApproachNap":"安静小憩一会儿","brain.sleepNight":"深夜安稳熟睡","brain.sleepNap":"短暂打个盹","brain.casting":"施放{name}"},"en":{"kind.heading":"Heading","kind.image":"Image","kind.button":"Button","kind.code":"Code","kind.quote":"Quote","kind.card":"Card","kind.nav":"Nav","kind.table":"Table","kind.list":"List","zone.password":"Zone · Password","zone.payment":"Zone · Payment","zone.captcha":"Zone · CAPTCHA","zone.default":"Restricted","overlay.platformTitle":"Click to step onto {label}","cmd.stepOnto":"Step onto {label}","brain.idleRest":"Resting on ground","brain.standBy":"Standing by","brain.calmIdle":"Calm idle","brain.stroll":"Strolling ground","brain.backToGround":"Back to ground","brain.beingHeld":"Being held","brain.wokenByTap":"Woken by tap","brain.afterInteract":"After interaction","brain.manualDefault":"Command","brain.runningCmd":"Running {label}","brain.brainReady":"Behavior brain ready","brain.yieldPrivacy":"Privacy: covering eyes","brain.yieldInput":"Yielding to input","brain.yieldAsideCover":"Stepping aside to cover eyes","brain.yieldAside":"Stepping aside","brain.yieldAwayCover":"Stepping away from sensitive field","brain.yieldFormInput":"Yielding to input","brain.yieldPrepPrivacy":"Preparing privacy yield","brain.resumeNormal":"Resuming normal activity","brain.returnToPlat":"Returning to {label}","brain.returnViewportGround":"Returning to ground","brain.yieldModal":"Quiet beneath modal","brain.idleStand":"Ground idle","brain.idleLook":"Looking around","brain.idleSit":"Sitting","brain.idleGroom":"Grooming","brain.idleEat":"Snacking","brain.idleBounce":"Bouncing","brain.idlePounce":"Pouncing","brain.idleRead":"Reading","brain.idleStretch":"Stretching","brain.idleWave":"Waving","brain.climbPlat":"Climbing {label}","brain.explorePlat":"Exploring {label}","brain.hopPlat":"Hopping to {label}","brain.patrolGround":"Patrolling ground","brain.actSit":"Sitting","brain.actRead":"Reading","brain.actGroom":"Grooming","brain.actPeek":"Peeking over","brain.actLook":"Looking out","brain.actWave":"Waving","brain.actBounce":"Bouncing","brain.actDefault":"Resting","brain.stayFormat":"{act} on {label}","brain.climbDown":"Climbing down","brain.stepOffLedge":"Stepping off ledge","brain.dropGround":"Dropping to ground","brain.sleepApproachNight":"Getting sleepy at night","brain.sleepApproachNap":"Taking a short nap","brain.sleepNight":"Fast asleep","brain.sleepNap":"Napping","brain.casting":"Casting {name}"}});
     return pawgeI18n;
   })();
+
+// ===== packages/puppet/src/visible-surface.js =====
+/**
+ * Visible-surface assessment — the single mechanism deciding whether a
+ * DOM element has an edge a human can actually see.
+ *
+ * A platform needs a visibly solid TOP to stand on. Climbing a side
+ * needs that SIDE to be visibly solid too. Text glyphs make a top
+ * (stand on the tight text rect) but never a wall: a transparent
+ * heading/li/nav-link has no visible side edge, so nothing may climb
+ * its bounding-box sides. A wrapper/container with no surface of its
+ * own (transparent article/div/figure/table/panel) is not a platform
+ * at all — its visible children may be. Pseudo-element-only paint is
+ * not counted (its geometry is not the element box), and neither is
+ * paint clipped away by an overflow ancestor, faded out by ancestor
+ * opacity, or rotated so the box edge is not the painted edge.
+ *
+ * Shared by core perception (bookmark) and the pixel renderer
+ * (chameleon): bundled into both scopes by tools/lib/pawge-bundle.mjs.
+ */
+
+function parseCssColor(css) {
+  if (!css) return null;
+  const m = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[/,]\s*([\d.]+%?))?\s*\)/i.exec(css);
+  if (!m) return null;
+  let a = m[4] === undefined ? 1 : parseFloat(m[4]);
+  if (m[4] && m[4].endsWith('%')) a /= 100;
+  return { r: +m[1], g: +m[2], b: +m[3], a };
+}
+
+function colorDistance(c1, c2) {
+  if (!c1 || !c2) return 999;
+  return Math.hypot(c1.r - c2.r, c1.g - c2.g, c1.b - c2.b);
+}
+
+function compositeOver(fg, bg) {
+  if (!fg) return bg;
+  if (!bg || fg.a >= 1) return { r: fg.r, g: fg.g, b: fg.b, a: 1 };
+  return {
+    r: fg.r * fg.a + bg.r * (1 - fg.a),
+    g: fg.g * fg.a + bg.g * (1 - fg.a),
+    b: fg.b * fg.a + bg.b * (1 - fg.a),
+    a: 1,
+  };
+}
+
+/** Nearest ancestor paint behind el (for contrast checks), or null. */
+function backdropColor(el) {
+  let cur = el.parentElement;
+  while (cur && cur.nodeType === 1) {
+    const s = getComputedStyle(cur);
+    if (s.backgroundImage && s.backgroundImage !== 'none') return { image: true, el: cur };
+    const bg = parseCssColor(s.backgroundColor);
+    if (bg && bg.a >= 0.92) return { ...bg, el: cur };
+    if (bg && bg.a > 0.05) {
+      const under = backdropColor(cur);
+      if (under && !under.image) return compositeOver(bg, under);
+      return under;
+    }
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
+function borderSideVisible(style, side) {
+  const w = parseFloat(style[`border${side}Width`]) || 0;
+  const st = style[`border${side}Style`];
+  if (w < 1 || !st || st === 'none' || st === 'hidden') return false;
+  const c = parseCssColor(style[`border${side}Color`]);
+  return Boolean(c && c.a >= 0.15);
+}
+
+function backgroundImageVisible(style) {
+  const img = style.backgroundImage;
+  if (!img || img === 'none') return false;
+  if (/url\(/.test(img)) return true;
+  // gradient: visible only if some stop actually paints
+  const stops = [...img.matchAll(/rgba?\([^)]+\)/g)].map((m) => parseCssColor(m[0]));
+  if (!stops.length) return true; // named-color gradient etc.
+  return stops.some((c) => c && c.a >= 0.12);
+}
+
+function shadowVisible(style) {
+  const sh = style.boxShadow;
+  if (!sh || sh === 'none') return false;
+  const colors = [...sh.matchAll(/rgba?\([^)]+\)/g)].map((m) => parseCssColor(m[0]));
+  if (!colors.length) return true;
+  return colors.some((c) => c && c.a >= 0.12);
+}
+
+function outlineVisible(style) {
+  const w = parseFloat(style.outlineWidth) || 0;
+  if (w < 1 || !style.outlineStyle || style.outlineStyle === 'none') return false;
+  const c = parseCssColor(style.outlineColor);
+  return !c || c.a >= 0.15;
+}
+
+function isMediaElement(el) {
+  const tag = (el.tagName || '').toUpperCase();
+  if (tag === 'IMG') return el.naturalWidth > 0 || Boolean(el.currentSrc || el.src);
+  if (tag === 'CANVAS' || tag === 'VIDEO' || tag === 'PICTURE') return true;
+  if (tag === 'SVG') return el.childElementCount > 0;
+  return false;
+}
+
+/**
+ * Ancestor chain must actually paint the element: no display:none,
+ * visibility hidden/collapse, near-zero effective opacity (own +
+ * ancestors + filter opacity), content-visibility hidden, fully
+ * clipped clip-path, or rotation that moves the painted edge away
+ * from the bounding box.
+ */
+function chainPaints(el, style) {
+  let opacity = 1;
+  let cur = el;
+  let first = true;
+  while (cur && cur.nodeType === 1) {
+    const s = first ? style : getComputedStyle(cur);
+    first = false;
+    if (s.display === 'none') return false;
+    if (cur === el && (s.visibility === 'hidden' || s.visibility === 'collapse')) return false;
+    if (s.contentVisibility === 'hidden') return false;
+    const o = parseFloat(s.opacity);
+    if (!Number.isNaN(o)) opacity *= o;
+    const fo = /opacity\(\s*([\d.]+%?)\s*\)/.exec(s.filter || '');
+    if (fo) {
+      let v = parseFloat(fo[1]);
+      if (fo[1].endsWith('%')) v /= 100;
+      opacity *= v;
+    }
+    if (opacity < 0.08) return false;
+    const clip = s.clipPath || '';
+    if (/inset\(\s*(?:100%|5[0-9]%)/.test(clip) || /circle\(\s*0/.test(clip)) return false;
+    const t = s.transform;
+    if (t && t !== 'none') {
+      const m = /matrix\(([^)]+)\)/.exec(t);
+      if (m) {
+        const [a, b, c, d] = m[1].split(',').map(Number);
+        // rotation/skew: painted edge is not the box edge
+        if (Math.abs(b) > 0.04 || Math.abs(c) > 0.04) return false;
+        if (Math.abs(a) < 0.05 || Math.abs(d) < 0.05) return false; // scaled away
+      } else if (/rotate|skew/.test(t)) return false;
+    }
+    cur = cur.parentElement;
+  }
+  return true;
+}
+
+/**
+ * Intersect rect with overflow-clipping ancestors. Returns the visible
+ * part plus which edges survived unclipped.
+ */
+function clipRect(el, rect) {
+  let { left, top, right, bottom } = rect;
+  let cur = el.parentElement;
+  while (cur && cur.nodeType === 1) {
+    const s = getComputedStyle(cur);
+    const clipX = /hidden|clip|scroll|auto/.test(s.overflowX || '');
+    const clipY = /hidden|clip|scroll|auto/.test(s.overflowY || '');
+    if (clipX || clipY) {
+      const cr = cur.getBoundingClientRect();
+      if (clipX) { left = Math.max(left, cr.left); right = Math.min(right, cr.right); }
+      if (clipY) { top = Math.max(top, cr.top); bottom = Math.min(bottom, cr.bottom); }
+    }
+    cur = cur.parentElement;
+  }
+  return {
+    left, top, right, bottom,
+    width: right - left, height: bottom - top,
+    topClipped: top > rect.top + 3,
+    leftClipped: left > rect.left + 3,
+    rightClipped: right < rect.right - 3,
+  };
+}
+
+function tightTextRect(el, rawRect) {
+  if (!(el.textContent || '').trim()) return null;
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const tr = range.getBoundingClientRect();
+    if (tr.width < 24 || tr.height < 10) return null;
+    const left = Math.max(rawRect.left, tr.left - 4);
+    const right = Math.min(rawRect.right, tr.right + 4);
+    const top = Math.max(rawRect.top, tr.top - 1);
+    const bottom = Math.min(rawRect.bottom, tr.bottom + 1);
+    if (right - left < 24 || bottom - top < 10) return null;
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
+  } catch (_) {
+    return null;
+  }
+}
+
+function textPaints(style) {
+  const fill = parseCssColor(style.webkitTextFillColor || '');
+  if (fill) return fill.a >= 0.15;
+  const c = parseCssColor(style.color);
+  if (c && c.a >= 0.15) return true;
+  // gradient-clipped text paints even with transparent color
+  return /text/.test(style.webkitBackgroundClip || '') && backgroundImageVisible(style);
+}
+
+/**
+ * Table head/row: the cells paint the surface. Rect is the row; sides
+ * are climbable only where the end cells paint to the edge (bg or
+ * side border).
+ */
+function tableRowSurface(el) {
+  let row = null;
+  if (el.tagName === 'TR') row = el;
+  else if (el.tagName === 'THEAD') row = el.querySelector('tr');
+  else if (el.tagName === 'TABLE') row = el.querySelector('thead tr, tr');
+  if (!row) return null;
+  const cells = [...row.children].filter((c) => c.tagName === 'TH' || c.tagName === 'TD');
+  if (!cells.length) return null;
+  const cellPaints = (cell) => {
+    const s = getComputedStyle(cell);
+    const bg = parseCssColor(s.backgroundColor);
+    return Boolean(
+      (bg && bg.a >= 0.25) || backgroundImageVisible(s) ||
+      borderSideVisible(s, 'Top') || borderSideVisible(s, 'Bottom')
+    );
+  };
+  if (!cells.some(cellPaints)) return null;
+  const rr = row.getBoundingClientRect();
+  const sidePaints = (cell, side) => {
+    const s = getComputedStyle(cell);
+    const bg = parseCssColor(s.backgroundColor);
+    return Boolean((bg && bg.a >= 0.25) || backgroundImageVisible(s) || borderSideVisible(s, side));
+  };
+  return {
+    rect: { left: rr.left, top: rr.top, right: rr.right, bottom: rr.bottom, width: rr.width, height: rr.height },
+    climbLeft: sidePaints(cells[0], 'Left'),
+    climbRight: sidePaints(cells[cells.length - 1], 'Right'),
+    reason: 'table-cells',
+  };
+}
+
+/**
+ * Assess whether el has a visibly solid top (stand) and sides (climb).
+ * options.textStand: glyphs may form the top (heading/list/nav/button/
+ * quote/code). Containers pass false — children do not lend edges.
+ * Returns { rect, climbLeft, climbRight, reason } or null.
+ */
+function assessVisibleSurface(el, options = {}) {
+  if (!el || el.nodeType !== 1 || !el.isConnected) return null;
+  const style = getComputedStyle(el);
+  if (!chainPaints(el, style)) return null;
+  const raw = el.getBoundingClientRect();
+  if (raw.width < 24 || raw.height < 8) return null;
+
+  let surface = null;
+
+  if (el.tagName === 'TABLE' || el.tagName === 'THEAD' || el.tagName === 'TR') {
+    surface = tableRowSurface(el);
+    if (!surface) return null;
+  } else if (isMediaElement(el)) {
+    surface = {
+      rect: { left: raw.left, top: raw.top, right: raw.right, bottom: raw.bottom, width: raw.width, height: raw.height },
+      climbLeft: true, climbRight: true, reason: 'media',
+    };
+  } else {
+    // figure/wrapper whose top is a media child: the media is the surface
+    const mediaChild = el.querySelector(':scope > img, :scope > canvas, :scope > video, :scope > picture img, :scope > svg');
+    let mediaSurface = null;
+    if (mediaChild && isMediaElement(mediaChild)) {
+      const mr = mediaChild.getBoundingClientRect();
+      if (mr.width >= raw.width * 0.7 && mr.top - raw.top <= 24 && mr.height >= 18) {
+        mediaSurface = {
+          rect: { left: mr.left, top: mr.top, right: mr.right, bottom: mr.bottom, width: mr.width, height: mr.height },
+          climbLeft: true, climbRight: true, reason: 'media-child',
+        };
+      }
+    }
+
+    const bg = parseCssColor(style.backgroundColor);
+    const bgImg = backgroundImageVisible(style);
+    const borders = {
+      top: borderSideVisible(style, 'Top'),
+      left: borderSideVisible(style, 'Left'),
+      right: borderSideVisible(style, 'Right'),
+      bottom: borderSideVisible(style, 'Bottom'),
+    };
+    const anyBorder = borders.top || borders.left || borders.right || borders.bottom;
+    const shadow = shadowVisible(style);
+    const outline = outlineVisible(style);
+
+    // Own painted box: bg/image that actually contrasts with what is
+    // behind it, or a border/outline tracing the box. A bg identical
+    // to the backdrop with no border/shadow has no visible edge.
+    let boxPaints = false;
+    if (bgImg) boxPaints = true;
+    else if (bg && bg.a >= 0.25) {
+      const behind = backdropColor(el);
+      if (!behind || behind.image) boxPaints = bg.a >= 0.92 || anyBorder || shadow;
+      else {
+        const composited = compositeOver(bg, behind);
+        boxPaints = colorDistance(composited, behind) >= 18 || anyBorder || shadow || outline;
+      }
+    }
+    if (outline) boxPaints = true;
+
+    // Same paint as the backdrop: this element's own edge is
+    // invisible, but the backdrop box may be the visible surface
+    // (e.g. a dark <pre> inside a bordered dark code card — stand
+    // and climb on the card, not on the pre's phantom sides).
+    if (!boxPaints && bg && bg.a >= 0.25 && !anyBorder && !outline) {
+      const behind = backdropColor(el);
+      if (behind && behind.el && !behind.image
+        && colorDistance(compositeOver(bg, behind), behind) < 18) {
+        const bs = getComputedStyle(behind.el);
+        const bb = {
+          left: borderSideVisible(bs, 'Left'), right: borderSideVisible(bs, 'Right'),
+          top: borderSideVisible(bs, 'Top'),
+        };
+        if (bb.top || shadowVisible(bs)) {
+          const br = behind.el.getBoundingClientRect();
+          if (br.width >= raw.width && br.height >= raw.height) {
+            surface = {
+              rect: { left: br.left, top: br.top, right: br.right, bottom: br.bottom, width: br.width, height: br.height },
+              climbLeft: bb.left, climbRight: bb.right, reason: 'backdrop-box',
+            };
+          }
+        }
+      }
+    }
+
+    if (surface) {
+      // backdrop-box surface already decided
+    } else if (boxPaints) {
+      surface = {
+        rect: { left: raw.left, top: raw.top, right: raw.right, bottom: raw.bottom, width: raw.width, height: raw.height },
+        // A painted box face is a wall on both sides; a lone top
+        // border is only a ledge line, sides need their own border.
+        climbLeft: bgImg || (bg && bg.a >= 0.25) || outline || borders.left,
+        climbRight: bgImg || (bg && bg.a >= 0.25) || outline || borders.right,
+        reason: bgImg ? 'background-image' : 'painted-box',
+      };
+    } else if (mediaSurface) {
+      surface = mediaSurface;
+    } else if (borders.top) {
+      // ledge line across the top; sides only where bordered
+      surface = {
+        rect: { left: raw.left, top: raw.top, right: raw.right, bottom: raw.bottom, width: raw.width, height: raw.height },
+        climbLeft: borders.left, climbRight: borders.right, reason: 'top-border',
+      };
+    } else if (options.textStand && textPaints(style)) {
+      const tr = tightTextRect(el, raw);
+      if (!tr) return null;
+      // Glyphs are a perch, never a wall.
+      surface = { rect: tr, climbLeft: false, climbRight: false, reason: 'text' };
+    } else {
+      return null;
+    }
+  }
+
+  // Overflow ancestors may clip the painted edge away.
+  const clipped = clipRect(el, surface.rect);
+  if (clipped.width < 24 || clipped.height < 10 || clipped.topClipped) return null;
+  return {
+    rect: {
+      left: clipped.left, top: clipped.top, right: clipped.right, bottom: clipped.bottom,
+      width: clipped.width, height: clipped.height,
+    },
+    climbLeft: surface.climbLeft && !clipped.leftClipped,
+    climbRight: surface.climbRight && !clipped.rightClipped,
+    reason: surface.reason,
+  };
+}
 
 // ===== packages/core/src/materials.js =====
 /**
@@ -477,10 +846,11 @@ function inferMaterial(el, opts = {}) {
  * 从零设计：只依赖标准 DOM 与 CSS 几何信息，零引擎硬编码、零外链依赖。
  *
  * 输出两类核心空间数据（统一以文档坐标 docLeft/docTop 为基准，支持零回流视口投影）：
- * - platforms: 可站立元素集合（heading / image / button / code / quote / card）
+ * - platforms: 可站立元素集合（heading / image / button / code / quote / card / nav / table / list）
  * - restrictedZones: 敏感输入禁区（password / payment / captcha，永不落脚）
  * - inputExclusions: 所有非敏感普通输入控件外包框（永不落脚且阻止外层容器成为平台）
  */
+
 
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'LINK', 'META', 'BR', 'HR', 'OPTION']);
@@ -620,35 +990,6 @@ function isPinnedStickyHeader(el, rect) {
   return false;
 }
 
-function getTightTextOrElementRect(el, rawRect, style) {
-  const hasVisibleBox =
-    parseColorLuminance(style.backgroundColor) !== null ||
-    parseFloat(style.borderTopWidth) > 0;
-  if (hasVisibleBox) return rawRect;
-
-  try {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const tr = range.getBoundingClientRect();
-    if (tr.width >= 24 && tr.height >= 10) {
-      const padX = 10;
-      const left = Math.max(rawRect.left, tr.left - padX);
-      const right = Math.min(rawRect.right, tr.right + padX);
-      const top = Math.max(rawRect.top, tr.top - 2);
-      const bottom = Math.min(rawRect.bottom, tr.bottom + 2);
-      return {
-        left,
-        top,
-        right,
-        bottom,
-        width: Math.max(24, right - left),
-        height: Math.max(12, bottom - top),
-      };
-    }
-  } catch (_) {}
-  return rawRect;
-}
-
 class PagePerception {
   constructor(options = {}) {
     this.root = options.root || document.body;
@@ -698,13 +1039,18 @@ class PagePerception {
   /**
    * 判断平台或 DOM 元素是否允许攀爬（禁止任何表单控件、敏感禁区或其内部元素）
    */
-  isClimbablePlatform(platOrEl) {
+  isClimbablePlatform(platOrEl, side = null) {
     if (!platOrEl) return false;
     const plat = typeof platOrEl === 'object' && platOrEl.nodeType === 1
       ? this.getPlatformByEl(platOrEl)
       : platOrEl;
     if (!plat || !plat.el || !plat.el.isConnected) return false;
     if (!this.platforms.some((p) => p.id === plat.id)) return false;
+    // Only a visibly solid side is a wall. Text tops and transparent
+    // containers have no climbable side (see visible-surface.js).
+    if (side === 'left' && !plat.climbLeft) return false;
+    if (side === 'right' && !plat.climbRight) return false;
+    if (!side && !plat.climbLeft && !plat.climbRight) return false;
 
     const el = plat.el;
     if (el.matches('form, fieldset, input, textarea, select, [data-pawge-zone]') || el.querySelector(`${INPUT_SELECTOR}, [data-pawge-zone]`)) {
@@ -964,6 +1310,15 @@ class PagePerception {
       if (rawRect.width < minW || rawRect.height < minH) return;
       if (isPinnedStickyHeader(el, rawRect)) return;
 
+      // Visible-surface gate (shared with the pixel pet): a platform
+      // needs a top a human can see. Glyphs may form the top for
+      // text kinds but never a climbable wall; transparent wrappers
+      // (article/panel/figure/table with no paint of their own) are
+      // not platforms — their visible children are.
+      const textStand = ['heading', 'quote', 'list', 'nav', 'button', 'code'].includes(kind);
+      const surface = assessVisibleSurface(el, { textStand });
+      if (!surface) return;
+
       // 任意含有输入类后代或位于表单/显式标注容器内部的元素，一律不作平台
       if (el.matches('form, fieldset, input, textarea, select, [data-pawge-zone]') || el.querySelector(`${INPUT_SELECTOR}, [data-pawge-zone]`)) {
         return;
@@ -974,11 +1329,8 @@ class PagePerception {
         return;
       }
 
-      const finalVp =
-        kind === 'heading' || kind === 'quote'
-          ? getTightTextOrElementRect(el, rawRect, st)
-          : rawRect;
-      if (finalVp.width < minW) return;
+      const finalVp = surface.rect;
+      if (finalVp.width < minW || finalVp.height < 10) return;
 
       const docTop = finalVp.top + sy;
       if (docTop < this.minHeadroomY) return;
@@ -1013,6 +1365,9 @@ class PagePerception {
         vpRect: finalVp,
         isFixed: isInsideFixedSidebar(el),
         isDark: detectBackdropDark(el),
+        climbLeft: surface.climbLeft,
+        climbRight: surface.climbRight,
+        surface: surface.reason,
       });
     };
 
@@ -1035,6 +1390,7 @@ class PagePerception {
     });
 
     this.root.querySelectorAll('blockquote').forEach((el) => pushCandidate(el, 'quote'));
+    this.root.querySelectorAll('li').forEach((el) => pushCandidate(el, 'list', null, 64, 20));
     this.root.querySelectorAll('img, figure').forEach((el) => {
       if (el.tagName === 'FIGURE' && el.querySelector('img')) {
         const img = el.querySelector('img');
@@ -1047,6 +1403,7 @@ class PagePerception {
 
     this.root.querySelectorAll('button, [role="button"], a').forEach((el) => {
       if (el.closest('[class*="code-box"], [class*="code-block"]')) return;
+      if (el.getAttribute('role') === 'tab' || el.getAttribute('role') === 'menuitem') return; // nav kind below
       if (el.tagName === 'A') {
         const s = window.getComputedStyle(el);
         const cls = el.className || '';
@@ -1077,7 +1434,7 @@ class PagePerception {
     });
 
     // 3. 去重几乎重合的顶部台沿（保留更精准的媒体/代码块/表头/按钮）
-    const priority = { code: 7, table: 6, image: 5, button: 4, quote: 3, heading: 3, nav: 2, card: 1 };
+    const priority = { code: 7, table: 6, image: 5, button: 4, quote: 3, heading: 3, nav: 2, list: 2, card: 1 };
     candidates.sort((a, b) => (priority[b.kind] || 0) - (priority[a.kind] || 0));
 
     const kept = [];
@@ -1162,6 +1519,9 @@ class PagePerception {
         tightDeltaY: c.docBox.tightDeltaY || 0,
         isFixed: Boolean(c.isFixed),
         isDark: c.isDark,
+        climbLeft: Boolean(c.climbLeft),
+        climbRight: Boolean(c.climbRight),
+        surface: c.surface,
         materialGuess: this._materialGuessFor(c.el, c.kind),
       };
       newWeak.set(c.el, plat);
@@ -1263,13 +1623,14 @@ class PagePerception {
       const left = r.left + (item.tightDeltaX || 0);
       const top = r.top + (item.tightDeltaY || 0);
       const width = item.width > 0 ? Math.min(r.width, item.width) : r.width;
+      const height = item.height > 0 ? Math.min(r.height, item.height) : r.height;
       return {
         left,
         top,
         right: left + width,
-        bottom: top + r.height,
+        bottom: top + height,
         width,
-        height: r.height,
+        height,
       };
     }
     const sx = window.scrollX || 0;
@@ -1312,13 +1673,18 @@ class PagePerception {
   /**
    * 判断平台或 DOM 元素是否允许攀爬（禁止任何表单控件、敏感禁区或其内部元素）
    */
-  isClimbablePlatform(platOrEl) {
+  isClimbablePlatform(platOrEl, side = null) {
     if (!platOrEl) return false;
     const plat = typeof platOrEl === 'object' && platOrEl.nodeType === 1
       ? this.getPlatformByEl(platOrEl)
       : platOrEl;
     if (!plat || !plat.el || !plat.el.isConnected) return false;
     if (!this.platforms.some((p) => p.id === plat.id)) return false;
+    // Only a visibly solid side is a wall. Text tops and transparent
+    // containers have no climbable side (see visible-surface.js).
+    if (side === 'left' && !plat.climbLeft) return false;
+    if (side === 'right' && !plat.climbRight) return false;
+    if (!side && !plat.climbLeft && !plat.climbRight) return false;
 
     const el = plat.el;
     if (el.matches('form, fieldset, input, textarea, select, [data-pawge-zone]') || el.querySelector(`${INPUT_SELECTOR}, [data-pawge-zone]`)) {
@@ -3098,7 +3464,7 @@ const INTERACTION_TIMING = {
   'corner-fold': { durationMs: 4400, castMs: 1600 },
 };
 
-/** 技能时序（大脑/Studio 据此让施法姿态保持到互动主体完成，而不是 1 秒就站回去）。 */
+/** 技能时序（大脑据此让施法姿态保持到互动主体完成，而不是 1 秒就站回去）。 */
 function skillTiming(skill) {
   return INTERACTION_TIMING[skillInteraction(skill)] || { durationMs: 2400, castMs: 1500 };
 }
@@ -4268,6 +4634,8 @@ function playPageSkill(el, skill, opts = {}) {
  * 上升 ≤150px、下落 ≤240px），且必须先走近起跳点。跨平台先诚实下降
  * 到地面再走/爬过去；回地面/回视口/隐私避让同样不许瞬移钳位或长跳。
  * 所有入口（自主、技能接近、公开 goToPlatform、点击台沿）共用这套路由。
+ * 攀爬只沿看得见的侧边段：透明文字/容器没有墙面，元素底边以下
+ * 没有墙面延长线——够不着底边就短跳抓墙或换目标，爬下到底边松手落下。
  */
 const JUMP_MAX_DX = 170;
 const JUMP_MAX_RISE = 150;
@@ -4587,7 +4955,7 @@ class PageWalker {
     return side === 'left' ? 1 : -1;
   }
 
-  _pickClimbSide(plat, rect, preferredSide = null, direction = 'up') {
+  _pickClimbSide(plat, rect, preferredSide = null, direction = 'up', fromY = null) {
     if (!plat || !rect || !this.perception.isClimbablePlatform(plat)) return null;
     const m = this._getMetrics();
     const midX = rect.left + rect.width * 0.5;
@@ -4597,6 +4965,11 @@ class PageWalker {
       : [closer, closer === 'left' ? 'right' : 'left'];
 
     for (const side of order) {
+      if (!this.perception.isClimbablePlatform(plat, side)) continue;
+      // Up from the ground, the wall segment itself must be reachable:
+      // its bottom edge within a short latch jump of the ground. Below
+      // the bottom edge there is no wall to climb.
+      if (direction === 'up' && (fromY ?? m.groundY) - rect.bottom > JUMP_MAX_RISE) continue;
       const wallX = this._getWallFeetX(rect, side);
       // 墙面落脚点必须在地面可达范围内（approach_ground 的行走被钳在
       // [minGroundX, maxGroundX]，到达容差 6px）：贴视口边缘的平台外侧
@@ -4633,7 +5006,78 @@ class PageWalker {
     const plat = this._resolvePlatformArg(target);
     if (!plat || !this.perception.isClimbablePlatform(plat)) return false;
     const rect = this.perception.getViewportRect(plat, true);
-    return Boolean(rect && this._pickClimbSide(plat, rect, preferredSide, 'up'));
+    const fromY = this.mode === 'platform' ? this.feetY : null;
+    return Boolean(rect && this._pickClimbSide(plat, rect, preferredSide, 'up', fromY));
+  }
+
+  /** Honest leg between two perch rects: drop, short jump, or climb
+   *  a visibly solid wall whose bottom is within latch reach. */
+  _legKind(aRect, bPlat, bRect) {
+    if (!aRect || !bRect) return null;
+    const overlap = Math.min(aRect.right, bRect.right) - Math.max(aRect.left, bRect.left);
+    if (bRect.top > aRect.top + 46) return overlap > -170 ? 'drop' : null;
+    const spanGap = Math.max(bRect.left - aRect.right, aRect.left - bRect.right);
+    if (aRect.top - bRect.top <= JUMP_MAX_RISE && spanGap <= JUMP_MAX_DX) return 'jump';
+    if (bRect.top < aRect.top - 20 && aRect.top - bRect.bottom <= JUMP_MAX_RISE) {
+      for (const side of ['left', 'right']) {
+        if (!this.perception.isClimbablePlatform(bPlat, side)) continue;
+        const wallX = this._getWallFeetX(bRect, side);
+        if (wallX >= aRect.left - 175 && wallX <= aRect.right + 175) return 'climb';
+      }
+    }
+    return null;
+  }
+
+  _startRect() {
+    const m = this._getMetrics();
+    if (this.mode === 'platform' && this.anchorPlatform) {
+      return { plat: this.anchorPlatform, rect: this.perception.getViewportRect(this.anchorPlatform, true) };
+    }
+    return { plat: null, rect: { left: m.minGroundX, right: m.maxGroundX, top: m.groundY, bottom: m.groundY, width: m.maxGroundX - m.minGroundX, height: 0 } };
+  }
+
+  /** BFS over platforms; returns the first perch on an honest route. */
+  _nextPerch(target, fromGround = false) {
+    if (!target) return null;
+    const m = this._getMetrics();
+    const start = fromGround
+      ? { plat: null, rect: { left: m.minGroundX, right: m.maxGroundX, top: m.groundY, bottom: m.groundY, width: m.maxGroundX - m.minGroundX, height: 0 } }
+      : this._startRect();
+    if (start.plat && start.plat.id === target.id) return target;
+    const nodes = this.perception.platforms
+      .map((plat) => ({ plat, rect: this.perception.getViewportRect(plat, true) }))
+      .filter((n) => n.rect && n.rect.width >= 28);
+    const prev = new Map();
+    const queue = [{ plat: start.plat, rect: start.rect, id: start.plat ? start.plat.id : '__ground' }];
+    const startId = queue[0].id;
+    const seen = new Set([startId]);
+    while (queue.length) {
+      const a = queue.shift();
+      for (const b of nodes) {
+        if (seen.has(b.plat.id)) continue;
+        const kind = a.plat === null && b.rect.top > m.groundY + 46
+          ? null // ground is the viewport floor; below it is offscreen
+          : this._legKind(a.rect, b.plat, b.rect);
+        if (!kind) continue;
+        seen.add(b.plat.id);
+        prev.set(b.plat.id, a.id);
+        if (b.plat.id === target.id) {
+          let node = b.plat.id;
+          while (prev.get(node) && prev.get(node) !== startId
+            && !(start.plat && prev.get(node) === start.plat.id)) node = prev.get(node);
+          return nodes.find((n) => n.plat.id === node)?.plat || target;
+        }
+        queue.push({ plat: b.plat, rect: b.rect, id: b.plat.id });
+      }
+    }
+    return null;
+  }
+
+  canReachPlatform(target) {
+    const plat = this._resolvePlatformArg(target);
+    if (!plat) return false;
+    if (this.mode === 'platform' && this.anchorPlatform?.id === plat.id) return true;
+    return Boolean(this._nextPerch(plat) || this._nextPerch(plat, true));
   }
 
   canClimbDownFromPlatform(preferredSide = null) {
@@ -4646,7 +5090,7 @@ class PageWalker {
     if (this.mode !== 'climb' || !this._climb) return false;
     const c = this._climb;
     const updated = this.perception.getPlatformByEl(c.platform.el) || c.platform;
-    if (!this.perception.isClimbablePlatform(updated)) {
+    if (!this.perception.isClimbablePlatform(updated, c.side)) {
       this._enterAir(0, 12);
       return false;
     }
@@ -4660,32 +5104,24 @@ class PageWalker {
 
     const wallX = this._getWallFeetX(rect, c.side);
     if (c.phase === 'climb') {
-      // offsetY 可大于元素高度：元素底边悬在地面上方时，宠物沿墙面从地面
-      // 一路爬到台沿（连续攀爬），不是跳到元素底边再爬
-      c.offsetY = clamp(c.offsetY, 0, Math.max(8, m.groundY - rect.top + 8));
-      if (rect.top >= m.groundY - 18 && c.dir > 0) {
-        this._landOnGround(60);
-        return false;
-      }
+      // The wall is only the element's visible side segment
+      // [top, bottom]. Never climb its extension into empty air.
+      c.offsetY = clamp(c.offsetY, 0, Math.max(8, rect.height));
       const nextY = rect.top + c.offsetY;
-      if (c.offsetY <= rect.height
-        && this.perception.isPointBlocked(wallX, clamp(nextY - 24, rect.top, m.groundY), 14, 14)) {
+      if (this.perception.isPointBlocked(wallX, clamp(nextY - 24, rect.top, m.groundY), 14, 14)) {
         this._enterAir(c.side === 'left' ? -45 : 45, 16, true);
         return false;
       }
       this.feetX = wallX;
-      if (nextY >= m.groundY) {
-        this.feetY = m.groundY;
-        if (c.dir > 0) {
-          this._landOnGround(80);
-          return false;
-        }
-        c.offsetY = m.groundY - rect.top;
-      } else {
-        this.feetY = nextY;
+      this.feetY = Math.min(nextY, m.groundY);
+      if (nextY >= m.groundY && c.dir > 0) {
+        this._landOnGround(80);
+        return false;
       }
     } else if (c.phase === 'step_to_edge') {
       this.feetY = rect.top;
+    } else if (c.phase === 'approach_platform') {
+      this.feetY = c.fromTop;
     } else if (c.phase === 'approach_ground') {
       this.feetY = m.groundY;
     } else if (c.phase === 'latch_hop' || c.phase === 'descend_latch' || c.phase === 'crest') {
@@ -5075,8 +5511,28 @@ class PageWalker {
     return this._routeToPlatform(plat, opts);
   }
 
-  /** goToPlatform 的路由主体（视口检查已过） */
   _routeToPlatform(plat, opts = {}) {
+    if ((this.mode === 'ground' || this.mode === 'platform')
+      && this.anchorPlatform?.id !== plat.id) {
+      const next = this._nextPerch(plat);
+      if (next && next.id !== plat.id) {
+        this._pendingTravel = { plat, opts };
+        if (this._routeDirect(next, opts)) return true;
+        this._pendingTravel = null;
+        return false;
+      }
+      if (!next && this.mode === 'platform' && this._nextPerch(plat, true)) {
+        this._pendingTravel = { plat, opts };
+        if (!this._descendToGround()) { this._pendingTravel = null; return false; }
+        return true;
+      }
+      if (!next) return false;
+    }
+    return this._routeDirect(plat, opts);
+  }
+
+  /** goToPlatform 的单段路由主体（视口检查已过） */
+  _routeDirect(plat, opts = {}) {
     const r = this.perception.getViewportRect(plat, true);
     if (!r || r.width < 28) return false;
     const m = this._getMetrics();
@@ -5091,7 +5547,14 @@ class PageWalker {
         && Math.abs(takeoff.x - this.feetX) <= 260) {
         return this._startApproachOrJump(plat);
       }
-      this._pendingTravel = { plat, opts };
+      const curRect = this.perception.getViewportRect(this.anchorPlatform, true);
+      const leg = this._legKind(curRect, plat, r);
+      if (leg === 'climb') return this._beginClimbFromPlatform(plat, opts);
+      if (leg === 'drop') {
+        const dir = (r.left + r.width / 2) >= this.feetX ? 1 : -1;
+        return this.walkOffEdge(dir);
+      }
+      if (!this._pendingTravel) this._pendingTravel = { plat, opts };
       if (!this._descendToGround()) { this._pendingTravel = null; return false; }
       return true;
     }
@@ -5304,6 +5767,10 @@ class PageWalker {
       this._scrollWaitTimer = null;
     }
 
+    if (this.mode === 'platform' && this.anchorPlatform?.id !== plat.id
+      && this.canClimbToPlatform(plat)) {
+      return this._beginClimbFromPlatform(plat, opts);
+    }
     if (this.mode === 'platform' || this.mode === 'climb') {
       // 先诚实下降到地面，落地后由 _pendingClimb 继续爬目标台
       this._pendingTravel = null;
@@ -5317,14 +5784,14 @@ class PageWalker {
     const m = this._getMetrics();
     if (!r) return false;
 
-    if (r.top < 84 || r.bottom > m.groundY - 12) {
+    if (r.top < 84 || r.bottom > m.groundY - 12 || m.groundY - r.bottom > JUMP_MAX_RISE) {
       if (!allowScroll) {
         if (r.top < 64 || r.top >= m.groundY - 40) return false;
+        if (m.groundY - r.bottom > JUMP_MAX_RISE) return false;
       } else {
-        const minTop = r.height + 190 <= m.groundY ? 150 : 88;
-        const desiredTop = r.height <= m.vh - 180
-          ? clamp(Math.round((m.vh - r.height) * 0.68), minTop, Math.max(minTop, m.groundY - r.height - 48))
-          : 96;
+        // Scroll so the visible wall's bottom edge is within a short
+        // latch jump of the ground — no climbing air below the element.
+        const desiredTop = clamp(m.groundY - 110 - r.height, 88, Math.max(88, m.groundY - r.height - 48));
         const scrollTargetY = Math.max(0, plat.docTop - desiredTop);
         window.scrollTo({ top: scrollTargetY, behavior: 'smooth' });
         this._scrollWaitTimer = setTimeout(() => {
@@ -5346,7 +5813,7 @@ class PageWalker {
 
     const m = this._getMetrics();
     const wallX = this._getWallFeetX(rect, side);
-    const latchOffsetY = clamp(m.groundY - rect.top, 16, 6000);
+    const latchOffsetY = clamp(Math.min(m.groundY, rect.bottom - 6) - rect.top, 16, 6000);
     const alreadyNearWall = Math.abs(wallX - this.feetX) <= 10;
 
     this.mode = 'climb';
@@ -5383,20 +5850,74 @@ class PageWalker {
     return true;
   }
 
+  _beginClimbFromPlatform(plat, opts = {}) {
+    const rect = this.perception.getViewportRect(plat, true);
+    const side = this._pickClimbSide(plat, rect, opts.side || null, 'up', this.feetY);
+    if (!side || !this.anchorPlatform) return false;
+    const curRect = this.perception.getViewportRect(this.anchorPlatform, true);
+    const wallX = this._getWallFeetX(rect, side);
+    const destX = clamp(wallX,
+      curRect.left + this.anchorPlatform.standMinOffset,
+      curRect.left + this.anchorPlatform.standMaxOffset);
+    this.mode = 'climb';
+    this._approach = null;
+    this._jump = null;
+    this._walkTarget = null;
+    this.walkingOffEdge = false;
+    this._climb = {
+      phase: 'approach_platform',
+      platform: plat,
+      side,
+      dir: -1,
+      lastDir: -1,
+      offsetY: clamp(this.feetY - rect.top, 12, Math.max(12, rect.height)),
+      elapsed: 0,
+      duration: 0.38,
+      startX: this.feetX,
+      startY: this.feetY,
+      fromTop: this.feetY,
+      fromPlat: this.anchorPlatform,
+      destX,
+      latchOffsetY: clamp(Math.min(this.feetY, rect.bottom - 6) - rect.top, 12, Math.max(12, rect.height)),
+      targetOffsetX: side === 'left' ? plat.standMinOffset : plat.standMaxOffset,
+      holdTimer: 0,
+      nextDir: -1,
+    };
+    this._notifyState();
+    return true;
+  }
+
   _startLatchHopOrClimb(rect, m) {
     const c = this._climb;
     if (!c) return;
     const wallX = this._getWallFeetX(rect, c.side);
     const wallFacing = this._getWallFacing(c.side);
-    // 移动纪律：不跳上墙。从地面当前位置直接抓墙，沿墙面连续爬到台沿，
-    // 哪怕元素底边悬在半空——爬的是它侧边所在的墙面。
+    // 移动纪律：只爬看得见的侧边段。底边贴地直接抓墙；底边悬空
+    // （已由 _pickClimbSide 保证在短跳范围内）先短跳抓到底边，
+    // 绝不沿墙面延长线爬空气。
     this.facing = wallFacing;
+    const fromY = c.fromTop ?? m.groundY;
+    this.anchorPlatform = null;
+    if (fromY - rect.bottom > 10) {
+      c.phase = 'latch_hop';
+      c.elapsed = 0;
+      c.duration = 0.38;
+      c.startX = this.feetX;
+      c.startY = fromY;
+      c.latchOffsetY = clamp(rect.bottom - 8 - rect.top, 12, Math.max(12, rect.height - 4));
+      c.dir = -1;
+      c.lastDir = -1;
+      this.pet.setVelocity(0, 0).setFacing(wallFacing).setPose('jump').setSpeed(62).setExpression('neutral');
+      this._renderPosition();
+      this._notifyState();
+      return;
+    }
     this.feetX = wallX;
-    this.feetY = Math.min(this.feetY, m.groundY);
+    this.feetY = Math.min(this.feetY, fromY);
     c.phase = 'climb';
     c.dir = -1;
     c.lastDir = -1;
-    c.offsetY = clamp(this.feetY - rect.top, 4, Math.max(8, m.groundY - rect.top));
+    c.offsetY = clamp(this.feetY - rect.top, 4, Math.max(8, rect.height));
     this.pet.setFacing(wallFacing).setPose('climb_edge').setSpeed(72).setVelocity(0, -120).setExpression('neutral');
     this._renderPosition();
     this._notifyState();
@@ -6160,7 +6681,7 @@ class PageWalker {
     const c = this._climb;
     if (!c) return;
     const plat = this.perception.getPlatformByEl(c.platform.el) || c.platform;
-    if (!this.perception.isClimbablePlatform(plat)) {
+    if (!this.perception.isClimbablePlatform(plat, c.side)) {
       this._enterAir(0, 12);
       return;
     }
@@ -6201,6 +6722,22 @@ class PageWalker {
         this.feetY = m.groundY;
         this._renderPosition();
       }
+      return;
+    }
+
+    if (c.phase === 'approach_platform') {
+      const diff = c.destX - this.feetX;
+      this.feetY = c.fromTop;
+      if (Math.abs(diff) <= 6) {
+        this.feetX = c.destX;
+        this._startLatchHopOrClimb(rect, m);
+        return;
+      }
+      this.facing = diff >= 0 ? 1 : -1;
+      this.pet.setFacing(this.facing).setPose('stand').setSpeed(76);
+      const step = this.facing * 98 * dt;
+      this.feetX = Math.abs(step) >= Math.abs(diff) ? c.destX : this.feetX + step;
+      this._renderPosition();
       return;
     }
 
@@ -6317,7 +6854,14 @@ class PageWalker {
         this._landOnGround(90);
         return;
       }
-      // 爬过元素底边后继续沿墙面爬到地面，不松手坠落
+      if (c.offsetY >= rect.height - 4) {
+        // Bottom of the visible wall: let go and drop honestly
+        // instead of climbing the wall's invisible extension.
+        this.feetX = wallX;
+        this.feetY = rect.bottom - 4;
+        this._enterAir(c.side === 'left' ? -30 : 30, 40, false, plat.id);
+        return;
+      }
       if (this._syncFromClimb()) this._renderPosition();
       return;
     }
@@ -7358,7 +7902,6 @@ class BehaviourBrain {
     const excursion = [];
 
     for (const p of this.perception.platforms) {
-      if (!this.perception.isClimbablePlatform(p)) continue;
       const r = this.perception.getViewportRect(p, true);
       if (!r || r.width < 56) continue;
       const cx = r.left + r.width * 0.5;
@@ -7367,6 +7910,11 @@ class BehaviourBrain {
       if (formBox && (this._doesRectOverlapBox(r, formBox) || this._isXInsideBox(cx, formBox))) continue;
 
       if (r.top >= 72 && r.top <= m.vh - 42) {
+        // Reachable honestly from the ground: climb a visible wall
+        // whose bottom is in latch range, or a short jump onto the
+        // top. Text tops qualify by jump/drop only, never by climbing
+        // an invisible side.
+        if (!this.walker.canReachPlatform(p)) continue;
         inView.push({ plat: p, rect: r, isExcursion: false });
       } else if (includeExcursion && ((r.top > m.vh - 42 && r.top <= m.vh + 680) || (r.top >= -340 && r.top < 72))) {
         excursion.push({ plat: p, rect: r, isExcursion: true });

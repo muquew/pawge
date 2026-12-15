@@ -17,6 +17,8 @@
     { "path": "../../packages/perception" },
     { "path": "../../packages/sdk" },
     { "path": "../../packages/testkit" },
+    { "path": "../../packages/dom-sandbox" },
+    { "path": "../../packages/kit-skills" },
     { "path": "../../pets/dummy-box" }
   ]
 }

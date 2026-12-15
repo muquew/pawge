@@ -21,6 +21,7 @@ import {
   STORM_CALM_MS,
   STORM_RECORDS_PER_SEC,
   STORM_SUSTAIN_MS,
+  SCAN_FINISH_RESERVE_MS,
 } from './constants.js';
 import { IdleRunner } from './idle.js';
 import { detectModal, type ModalState } from './modal.js';
@@ -82,6 +83,8 @@ export class DomPerception implements PerceptionController {
   readonly #scanDurations: number[] = [];
   #fullRequested = true;
   #passFresh = false;
+  /** 遍历已完成、收尾工作尚未做（上一片时间不够） */
+  #finishPending = false;
   #winX: number;
   #winY: number;
   #winDirty = false;
@@ -461,6 +464,7 @@ export class DomPerception implements PerceptionController {
   #idleTask(deadline: number): boolean {
     if (this.#disposed) return false;
     const t0 = this.#now();
+    const scanDeadline = deadline - SCAN_FINISH_RESERVE_MS;
     this.#reconcileScroll();
     this.#checkStormRecovery(t0);
     if (this.#fullRequested) {
@@ -472,11 +476,14 @@ export class DomPerception implements PerceptionController {
     for (const root of this.#dirtyRoots) this.#scanner.enqueueSubtree(root);
     this.#dirtyRoots.clear();
     for (const e of this.#entities.values()) {
-      if (this.#now() >= deadline) break;
+      if (this.#now() >= scanDeadline) break;
       if (e.dirty && e.near) this.#scanner.remeasure(e);
     }
-    const more = this.#scanner.step(deadline);
-    if (!more) {
+    const more = this.#scanner.step(scanDeadline);
+    if (!more) this.#finishPending = true;
+    // 收尾放在本片剩余时间里做；不够就留到下一片
+    if (this.#finishPending && this.#now() < deadline - SCAN_FINISH_RESERVE_MS / 2) {
+      this.#finishPending = false;
       this.#finishPass();
       // 局部补扫结束后也刷新模态 / 应用型判断（dialog 打开、遮罩插入都只是局部变更）
       if (this.#pageStateDirty) this.#refreshPageState();
@@ -490,7 +497,7 @@ export class DomPerception implements PerceptionController {
         break;
       }
     }
-    return more || pendingDirty || this.#fullRequested || this.#dirtyRoots.size > 0 || this.#degradedAt !== null;
+    return more || this.#finishPending || pendingDirty || this.#fullRequested || this.#dirtyRoots.size > 0 || this.#degradedAt !== null;
   }
 
   #finishPass(): void {

@@ -2,11 +2,13 @@ import type { PawgeDiagnostics } from '@pawge/contracts';
 import type { JSX } from 'react';
 import { useEffect, useState } from 'react';
 import type { StudioRuntime } from './runtime.js';
+import { SkillInspector } from './SkillInspector.js';
 
 export interface DebugFlags {
   readonly platforms: boolean;
   readonly avoidZones: boolean;
   readonly surfaces: boolean;
+  readonly materials: boolean;
   readonly rerender: boolean;
 }
 
@@ -26,7 +28,7 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
   const [open, setOpen] = useState(true);
   const toggle = (key: keyof DebugFlags): void => onFlags({ ...flags, [key]: !flags[key] });
   return (
-    <aside className="studio-panel" data-pawge-ignore="" aria-label="Studio 控制面板">
+    <aside className="studio-panel" data-pawge-ignore="" data-studio-volatile="" aria-label="Studio 控制面板">
       <header>
         <strong>Pawge Studio</strong>
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -55,14 +57,15 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
           </section>
           <section>
             <h3>调试叠加</h3>
-            {(['platforms', 'avoidZones', 'surfaces', 'rerender'] as const).map((k) => (
+            {(['platforms', 'materials', 'avoidZones', 'surfaces', 'rerender'] as const).map((k) => (
               <label key={k}>
                 <input type="checkbox" checked={flags[k]} onChange={() => toggle(k)} /> {LABELS[k]}
               </label>
             ))}
           </section>
+          <SkillInspector runtime={runtime} />
           <section>
-            <h3>混沌注入</h3>
+            <h3>熔断</h3>
             <button type="button" id="studio-fault" onClick={() => runtime.injectFaults(3)}>
               给第一只注入 3 次帧异常
             </button>
@@ -101,5 +104,6 @@ const LABELS: Readonly<Record<keyof DebugFlags, string>> = {
   platforms: '平台与可站立段',
   avoidZones: '回避区',
   surfaces: '分层画布包围盒',
+  materials: '材质、可用动词与 DOM 能力',
   rerender: 'React 高频重渲染区运行',
 };

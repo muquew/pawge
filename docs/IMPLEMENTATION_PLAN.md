@@ -1,0 +1,252 @@
+# Pawge 1.0 实施计划
+
+> 本文件把 `docs/BLUEPRINT_0_TO_1.md`（下称“蓝图”）第 10 章的六个阶段拆成可逐个合入 `next` 的 PR，写明每个 PR 的内容、依赖与验收标准。蓝图是唯一规范；本计划只回答“按什么顺序、以什么标准做完”。计划与蓝图冲突时以蓝图为准，并按第 0.3 节先修蓝图。
+
+---
+
+## 0. 总则
+
+### 0.1 分支与 PR 流程
+
+- 目标分支一律为 `next`（蓝图 9.4）。每个 PR 只做一件事，标题以计划编号开头，例如 `[P0.2] contracts: 全量契约`。
+- 每个 PR 合入前必须满足：本 PR 的验收标准全部通过；全仓 `pnpm check`（类型、Lint、单元测试、构建）零告警；CI 全绿；PR 内附一条中文总结评论（做了什么、验收如何证明、对蓝图的修订、遗留到后续 PR 的事项）。
+- 阶段准出（蓝图第 10 章的“准出红线”）由每个阶段最后一个 PR 统一验证，并在该 PR 的总结评论中逐条给出证据（测试名、CI 运行链接、数值）。
+
+### 0.2 完成定义（所有 PR 通用）
+
+1. 公共 API 与蓝图契约逐字一致（名称、可选性、只读性、联合成员）。契约的唯一来源是 `@pawge/contracts`，实现包不得重新声明契约类型。
+2. 每个实现插拔点的官方实现都跑通 `@pawge/testkit` 中对应的一致性套件（蓝图 1.5、9.3）。
+3. 新增运行时代码满足：模块顶层不访问 `window` / `document`（7.5 SSR 安全）；不使用 `innerHTML` / `insertAdjacentHTML` / `eval` / 字符串定时器（2.3）；不注册 `unload` / `beforeunload`（11.1）；隐私静态规则零豁免（唯一白名单见 9.1）。
+4. 资源生命周期对称：每个 `addEventListener` / 观察器 / 定时器 / rAF / 锁 / 通道 / 音频节点都有对应释放路径，并由“挂载-卸载零残留”测试覆盖（见 0.5 的 `leakGuard`）。
+5. 文档同步：包 `README.md` 写清职责、依赖与插拔点；对外选项变化同步到 `apps/site` 配置参考（阶段 5 前先记在包 README）。
+
+### 0.3 蓝图修订规则
+
+实现中发现蓝图有误或缺漏，在同一个 PR 内先改蓝图再改代码（蓝图 9.4 第 5 条），PR 总结评论里单列“蓝图修订”一节。只涉及工程细节的修订直接做；改变产品行为（用户看得到的表现、默认值、隐私承诺、范围）的修订先在项目线程里请用户拍板。
+
+### 0.4 工具链选型（工程决定，阶段 0 落定后不再更换）
+
+| 项 | 选型 | 理由 |
+| --- | --- | --- |
+| 运行时 | Node 22 LTS，`engines` 锁定，`.nvmrc` | 与 CI 一致 |
+| 包管理 | pnpm 10 workspace，`packageManager` 字段锁版本 | 蓝图 9.1 |
+| 语言 | TypeScript 6.0.x，`strict` + `exactOptionalPropertyTypes` + `noUncheckedIndexedAccess` + `verbatimModuleSyntax` + `isolatedDeclarations`，项目引用（`composite`） | typescript-eslint 当前只支持到 `<6.1`；`isolatedDeclarations` 让声明文件可并行生成 |
+| 库构建 | tsdown（ESM、`.d.ts`、`sideEffects: false`、显式 `exports`），配 publint + `@arethetypeswrong/core` 校验产物 | 蓝图 9.1 包要求 |
+| Lint | ESLint flat config + typescript-eslint + `eslint-plugin-boundaries`（DAG）+ 自写 `@pawge/eslint-plugin`（隐私与 CSP 规则） | 蓝图 1.3、9.1 |
+| 单元测试 | Vitest（`happy-dom` 环境做纯逻辑；涉及布局、WAAPI、Highlight、Canvas 的测试走 Vitest Browser Mode + Playwright Chromium） | 真实浏览器 API 不可模拟 |
+| 端到端 | Playwright（Chromium / WebKit / Firefox + iPhone / Pixel 设备描述），CI 中安装三引擎 | 蓝图 9.3 第 2 层 |
+| Studio | Vite + React 19（Studio 自身需要 React 来做“高频同步重渲染压测区”） | 蓝图 9.2 |
+| 官方站点 | Astro 静态输出（路径式中英双语、无 JS 可读、全部脚本外链以满足严格 CSP） | 蓝图 9.5 |
+| 扩展 | 自建 Vite 多入口构建 + 三目标 manifest 生成脚本（不引入扩展框架，避免框架注入额外权限或远程代码） | 蓝图 7.7 |
+| 版本 | Changesets，1.0 前不发布（蓝图 9.4 第 4 条），只用于汇总变更日志 | |
+| CI | GitHub Actions，工作流写在 `next` 上（蓝图 9.4 第 2 条） | |
+
+### 0.5 全仓共用的测试设施（阶段 0 建立，后续各包复用）
+
+- `leakGuard`：包装 `addEventListener`、`MutationObserver`、`ResizeObserver`、`IntersectionObserver`、`setTimeout`/`setInterval`、`requestAnimationFrame`、`requestIdleCallback`、`BroadcastChannel`、`navigator.locks.request` 的计数器，断言挂载-卸载后全部归零。
+- `domSnapshot`：对宿主 DOM 树做“字节级”快照（节点、属性、内联样式、`adoptedStyleSheets`、`CSS.highlights`、`getAnimations()`），用于零残留断言（蓝图 5.5 第 8 条、9.3）。
+- `fixedClock` / `frameDriver`：可控时钟与按指定帧率推进的帧驱动，用于跨帧率一致性断言。
+- `cspPage`：Playwright 夹具，以 `img-src 'none'; style-src 'self'; script-src 'self'; require-trusted-types-for 'script'` 启动测试页。
+
+---
+
+## 1. 阶段 0 的蓝图补全清单（随 P0.2 一并修订蓝图）
+
+通读蓝图后发现以下契约缺口。它们都属于工程细节（不改变用户可见行为），在 P0.2 内修订蓝图并写入契约：
+
+| 编号 | 缺口 | 修订方案 |
+| --- | --- | --- |
+| G1 | `StageController` 没有把手势、右键菜单与帧节拍交给 `core` 的出口；`PawgeRuntimeModules.createStage` 也拿不到命中检测与抢占回调，`core` 无法实现 1.4 第 1、4 步与 3.3 的调用链 | `createStage` 增加 `hooks: StageHooks`（`preemptAtPoint`、`hitTestSlots`（返回叠放最上层命中的槽位）、`onInteraction(slotId, event)`、`onMenuRequest(slotId \| null, x, y, via)`、`onFrame(frame)`）；`StageController` 增加 `showBubble` / `hideBubble` / `openMenu` / `closeMenu`（转交 `StageChromeProvider`）与只读 `viewport` 信息 |
+| G2 | 四级帧率调度器归 `stage`，但没有约定多槽位不同档位如何驱动同一帧管线 | 舞台只跑一个 rAF，节拍取各槽位最高档；`onFrame` 携带“本帧到期的槽位列表与各自 dt”；`hidden` 时停 rAF（11.1 零占用） |
+| G3 | `DomSandboxController` 缺少按槽位收紧的入口，无法实现 7.2 第 2、3 条（安全裁决与隐私面纱期间禁用某槽位租约） | 增加 `setSlotRestriction(slotId, 'none' \| 'overlay-only' \| 'deny-all')`，收紧时按 `RollbackReason` 即时释放 |
+| G4 | 1.4 第 2 步要求快照与本帧滚动对齐，但 `PerceptionController` 只有 `getSnapshot()`，无帧对齐语义 | 增加 `beginFrame(nowMs): PageSnapshot`：应用累积滚动增量与 `effectOffset`，返回本帧不可变快照；空闲重扫仍由感知层自行调度 |
+| G5 | 材质推断的归属前后不一：4.3 由感知层输出 `material`，5.7 / 8.5 写成 `kit-skills` 内置“材质推断” | 推断（读计算样式）归 `perception`，反应表与动词过滤归 `kit-skills`；修订 1.5、5.7、8.5 的措辞，两者仍同属“刻意不开放的点” |
+| G6 | 阶段 1 准出要求“故障注入后当帧回滚租约”，但 `dom-sandbox` 阶段 2 才实现；`testkit` 只列了存储、音频、漫游三个替身 | `testkit` 增加可记录调用的 `FakeStage`、`FakePerception`、`FakeDomSandbox` 替身（阶段 1 的 core 测试与熔断准出靠它们） |
+| G7 | `@pawge/contracts` 规定“0 运行时代码”，但词表（姿态、表情、标记、错误码、舞台标签名）需要在运行时被枚举校验 | `contracts` 仍保持 0 运行时；运行时词表常量放到新包 `@pawge/vocab`（只依赖 `contracts`，`satisfies` 契约类型保证同步），并加入 DAG |
+| G8 | 底座词典（熔断提示、菜单项、选目标提示等）的归属未写明 | 归 `core`（`core/locales/*.json`），站长覆盖经 `PawgeOptions.messages`（新增可选项），构建期与宠物词典一起对账（7.5） |
+
+另：`Studio` 使用 React 只限 `apps/studio`；库包零框架依赖。
+
+---
+
+## 2. 包依赖与实施顺序
+
+```text
+contracts ─► vocab ─► testkit
+    │
+    ├─► stage ─┐
+    ├─► perception ─┤
+    ├─► dom-sandbox ─┤
+    ├─► storage ─┤      ┌─► sdk ─► 框架封装 / apps/site
+    ├─► audio ─┤      │
+    ├─► core ──────────┘
+    │
+    └─► kit-motion, kit-brain, kit-render-2d, kit-render-3d, kit-skills ─► pets/* ─► sdk(官方宠物入口)
+apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依赖 pets/dummy-box 模板
+```
+
+关键路径：`contracts` → `testkit` → `dummy-box` → `stage`/`perception`/`core` → `sdk` 骨架 → `dom-sandbox` → `kit-skills` → `kit-motion`/`kit-brain`/`kit-render-2d` → 旗舰宠物 → 扩展与站点。`storage`、`audio`、`kit-render-3d` 可与其他包并行。
+
+---
+
+## 3. 阶段 0：工程地基、全量契约与灰盒木偶
+
+### P0.1 工程地基
+
+- 内容：根 `package.json`、`pnpm-workspace.yaml`、`tsconfig.base.json`（第 0.4 节全部严格选项）、`.nvmrc`、`.editorconfig`、`.gitignore`、`LICENSE`（沿用旧仓库许可证）、`README.md`（中英，指向蓝图与本计划）；ESLint flat config：`boundaries` 元素类型按 9.1 目录划分并锁死 1.3 的四条禁令，`@pawge/eslint-plugin` 实现 9.1 隐私规则（封禁 `.value` / `.textContent` / `.innerText` / `.innerHTML` 读取、`document.cookie`、`navigator.clipboard`、`fetch` / `XMLHttpRequest` / `WebSocket` / `sendBeacon`）与 CSP 规则（封禁 `innerHTML`、`insertAdjacentHTML`、`eval`、`new Function`、字符串定时器、`unload` / `beforeunload` 监听、模块顶层访问 `window` / `document`），白名单仅 `packages/dom-sandbox/src/glyph-read.ts`；Vitest 工作区配置；Changesets；CI 工作流（安装、`pnpm check`、Playwright 三引擎缓存）。
+- 验收：`pnpm install && pnpm check` 在空仓通过；为每条 Lint 禁令各放一个必须报错的反例夹具（`tools/lint-fixtures/`），CI 断言它们确实报错；CI 在 PR 上运行。
+
+### P0.2 `@pawge/contracts` 与 `@pawge/vocab`
+
+- 内容：逐节落定蓝图 2.1、2.2、2.4、3.2、3.3、4.3、5.4、5.7、5.8、6.1、6.2、7.2、7.4、1.5 的全部类型，按域分文件（`pet.ts`、`modular.ts`、`character.ts`、`stage.ts`、`perception.ts`、`sandbox.ts`、`skills.ts`、`storage.ts`、`presence.ts`、`audio.ts`、`safety.ts`、`sdk.ts`、`runtime.ts`）；第 1 节 G1–G8 的修订同时写入蓝图与契约；`API_VERSION = 1` 以类型字面量 `ApiVersion = 1` 表达；`@pawge/vocab` 导出姿态、表情、接触标记、动词、材质、错误码、安全模式优先级等运行时常量，全部以 `satisfies` 约束到契约类型。
+- 验收：`tsc --noEmit` 在 `exactOptionalPropertyTypes` 下零错误；`contracts` 构建产物只有 `.d.ts` 与空 `index.js`（断言 0 运行时代码）；类型测试（`expectTypeOf`）覆盖每个联合类型的穷尽性与可选成员行为；`vocab` 测试断言词表与契约联合类型一一对应（新增成员遗漏即编译失败）。
+
+### P0.3 `@pawge/testkit`
+
+- 内容：各插拔点一致性套件骨架（`describePetModuleConformance`、`describePuppetConformance`、`describeLocomotionConformance`、`describeMindConformance`、`describeSkillConformance`、`describeRenderPipelineConformance`、`describeStorageBackendConformance`、`describePresenceConformance`、`describeChromeProviderConformance`、`describeRuntimeModulesConformance`），每个套件先写入契约本身可直接推出的断言（见第 9 节总表），随实现阶段逐步加深；测试替身：`MemoryStorageBackend`、`SilentAudio`、`NullPresence`（蓝图原列），以及 G6 的 `FakeStage`、`FakePerception`、`FakeDomSandbox`；`createFakeWorld()`（拼装可控 `PetWorld`）；第 0.5 节的 `leakGuard`、`domSnapshot`、`fixedClock`、`frameDriver`。
+- 验收：每个套件对一个故意违规的样例实现至少报出一条失败（自测“套件能抓错”）；替身自身跑通对应套件（例如 `MemoryStorageBackend` 通过存储后端套件）。
+
+### P0.4 `pets/dummy-box` 灰盒宠物
+
+- 内容：只依赖 `contracts` 与 `vocab`，自带最小实现：`BoxPuppet`（纯色圆角盒，实现全部必备姿态的可辨差异、表情以眼睛形状区分、按时间点发出接触标记）、`BoxLocomotion`（重力、落台、步行、跳台、拖拽抛掷、视口侧壁；不做 A*，攀爬用直上直下）、`BoxMind`（在平台间随机巡逻、对手势做最小反馈）、`BoxPipeline`（三层 2D 合成的最小版：阴影、躯体、前景）；`CharacterSpec` 按 2.5.1 灰盒参数；中英词典。
+- 验收：通过 `PetModule`、`Puppet`、`Locomotion`、`Mind`、`RenderPipeline` 五个一致性套件；在 `createFakeWorld()` 中以 15/30/60/144 fps 各运行 600 秒模拟时间无异常、无 NaN、始终在视口内或处于离屏回归中。
+- **阶段 0 准出**：全仓类型编译与边界 Lint 零告警；`dummy-box` 通过契约测试。
+
+---
+
+## 4. 阶段 1：舞台、感知、微内核与组装根骨架
+
+### P1.1 `@pawge/stage`
+
+- 内容：3.1 Shadow 结构（`:host` `!important` 样式、`adoptedStyleSheets` 与 `styleNonce` 回退、打印隐藏）；`SlotSurfaces`（32px 网格、translate3d 定位、`dpr` 上限 2、DPI 自重绑 `matchMedia`、`fxUnder`/`fxOver` 惰性申请与回收、WebGL2 上下文）；3.3 输入管线（捕获阶段命中、按下序列独占与 `click`/`auxclick`/`contextmenu` 吞掉、被动悬停节流、拖拽瞬态捕获与五种复位、唯一非被动 `touchstart`、鼠触分流阈值、双击、抚摸检测）；3.4 模态退让与四级帧率调度（G2）；3.5 无障碍（`aria-hidden`、`role="presentation"`、菜单 `role="menu"` 键盘遍历与焦点归还、`aria-live`）；默认 `StageChromeProvider`（气泡防重叠、菜单、技能盘进度、子菜单、`listbox` 选目标）；`pickTarget` 拦截层；隐私面纱 `setSlotVeil`；单例握手（3.1 第 3 条）。
+- 验收：`describeChromeProviderConformance` 通过；Playwright：空白处点击/滚动/选字 100% 到达宿主；按在宠物上的序列宿主零事件；拖拽横穿跨域 iframe 松手即放开（三引擎）；触屏在宠物上拖不滚页、在空白处正常滚动；`dpr` 切换后画布物理像素正确；严格 CSP + Trusted Types 下挂载零报错；`hidden` 档 0 rAF；`leakGuard` 归零。
+
+### P1.2 `@pawge/perception`
+
+- 内容：4.1 只读空闲批处理（600 候选、8ms 截断、`requestIdleCallback` 回退）；敏感分级与 `isTyping`；4.2 五大拓扑（滚动容器树与 O(k) 增量、`sticky`、Open Shadow 递归与 closed 盒、活跃媒体、SPA 路由代数）；4.3 快照全部字段（含 `domCapabilities` 预检与材质推断，G5）；4.4 五类脏区信号、变更风暴降级、应用型页面判定、`LeaseGeometryView` 冻结；4.5 全部 `data-pawge-*`；`beginFrame`（G4）。
+- 验收：Vitest Browser Mode 夹具页覆盖每种拓扑并断言几何（误差 ≤ 0.5px）；`sticky` 两态切换；嵌套滚动后被裁平台 `walkableSegments` 归零；扫描 P95 ≤ 8ms（2000 节点夹具，CI 记录数值）；隐私：`Object.defineProperty` 拦截 `value`/`textContent`/`innerText` 读取，整个扫描期间读取次数为 0；变更风暴夹具（每秒 1 万次变更）触发降级并在平息后恢复。
+
+### P1.3 `@pawge/core` 微内核
+
+- 内容：`ElementRegistry`（`WeakRef`、`sweepDisconnected`）；1.4 五步帧管线；槽位管理与 `maxPets`（`ERR_SLOT_LIMIT`）；7.1 六步热切换与 `setVariant` 简化事务；7.2 `SafetyGovernor`（优先级、能力开关、自治宠物 300ms 合规与面纱）；7.3 `SlotCircuitBreaker`（全部入口包裹、异步拒绝捕获、当帧回滚、3s/3 次跳闸、跳闸气泡与“重新召唤”、二次跳闸不再提供）；环形诊断（50 条）；i18n 回退链与底座词典（G8）；标准菜单组装（3.2 表）；技能盘与选目标调用链（5.8）；`PawgeDirector`（7.4）；事件总线（`PawgeEventMap`）。只 import `contracts` 与 `vocab`。
+- 验收：全部用 testkit 替身测试：熔断（同步抛错、异步拒绝、`onFlush` 回调抛错）当帧调用 `rollbackSlot('fault-circuit')`、3s 内第 3 次跳闸、宿主 `window.onerror` / `unhandledrejection` 计数为 0、同屏健康槽位帧数不受影响；热切换六步顺序断言（调用序列快照）与 `mount` 失败回滚旧宠；安全裁决优先级真值表全覆盖；`describeRuntimeModulesConformance` 对替身通过。
+
+### P1.4 `@pawge/sdk` 组装根骨架
+
+- 内容：`createPawgeWith(modules, options)`；`PawgeOptions` 解析与默认值（7.4）；顶层窗口守卫（`ERR_IFRAME_SKIPPED`）；挂载幂等与引用计数（7.5）；`privacy.disabledDomains`；存储、音频、漫游暂用 testkit 替身（`createPawge` 在阶段 3 接入正式实现）。
+- 验收：React StrictMode 式“挂载→卸载→再挂载”只有一个舞台；SSR：Node 中 `import` 全部包不抛错；重复加载两份 SDK 发 `ERR_STAGE_CONFLICT`。
+
+### P1.5 `apps/studio`：复杂拓扑试验场
+
+- 内容：Vite + React 工作台壳（面板布局、宠物选择、调试开关）；9.2 第 1 条试验场页（吸顶栏、`sticky` 分组、双栏独立滚动、Open Shadow 组件、跨域 iframe 拖拽带（本地第二端口模拟跨域）、客服球、敏感框、原生与自定义弹窗、播放中视频、React 高频重渲染区）；分层画布包围盒叠加显示。
+- 验收：Playwright 以试验场为夹具跑 P1.1、P1.2 的回归。
+- **阶段 1 准出**（在 P1.5 总结中逐条举证）：复杂嵌套滚动、跨域 iframe 拖拽穿越、自定义弹窗幕后退让、严苛 CSP 四类场景三引擎全绿；单次扫描 ≤ 8ms；故障注入当帧回滚、3s 内 3 次跳闸卸载该槽位，宿主 `window.onerror` 为 0。
+
+---
+
+## 5. 阶段 2：DOM 事务沙箱与技能引擎
+
+### P2.1 `@pawge/dom-sandbox`
+
+- 内容：根控制器与槽位门面、`setSlotRestriction`（G3）；互斥租约；`DomFxSession`（每会话 ≤ 4 租约、全页 1 会话、自主 60s 滑窗 ≤ 4、点播排队与 `retryAfterMs`）；T1 `CompositeLease`（WAAPI 保持型效果、`composite: 'add'`、独立变换属性回退 `transform`、`play()`）；T2 `GlyphLease`（`TreeWalker` + `Intl.Segmenter` 字素、活动 `Range`、共享 `Highlight`、`adoptedStyleSheets` 只追加与被挤掉检测、Open Shadow 引用计数、纯色遮罩回退、适用条件判定）；T2 `RegionLease`（画布复绘与样式内联克隆的全部过滤规则）；5.5 全部八条（禁碰名单、六类用户事件抢占、元素级 `MutationObserver`、`!important` 覆盖与 `oncancel`、环境变化、时限、光敏频率校验、复原自检）；`glyph-read.ts` 为唯一隐私白名单模块。
+- 验收：一致性与零残留：每种租约签发→释放后 `domSnapshot` 与签发前恒等；React 19 / Vue 3 夹具组件每秒 20 次同步重渲染期间签发并持有租约，框架零报错，租约以 `host-mutation` 让位；`Ctrl+C` 复制内容与原文逐字节一致；宿主重设 `adoptedStyleSheets` 后文字租约以 `host-override` 干净释放；`preemptAtPoint` 同步回滚（同一事件回调内断言）；三引擎降级路径（Firefox 无 Highlight 时走遮罩或降级）。
+
+### P2.2 `@pawge/kit-skills`：技能机与 `createModularPet`
+
+- 内容：`SkillRunner`（`AbortController` 五阶段协程、`SkillExecutionContext` 全部成员、`waitForMarker`、渲染层与 16 个 FIFO 印记池、`allowedTier` 计算与降级阶梯）；`createModularPet`（2.2 组装、1.4 第 4 步内部顺序：安全裁决→Mind→技能→运动 120Hz→管线；变体切换；`getSkillStates`、`getTargetCandidates`；首次见面引导与菜单小红点状态）；材质反应表与动词过滤（5.7 全部四条规则，含锚定平台规则）；`SkillFrequency` 与静默时机（5.8）；`SkillReadiness` 就绪表；双击招牌技能。
+- 验收：`describeSkillConformance`：任意毫秒 abort 后无残留租约、无残留渲染层、协程 Promise 结算；降级阶梯在四档 `domEffects` × 减动效 × 安全模式组合下都走到一个有完整表现的分支（真值表测试）；打扰配额计数测试；`dummy-box` 改为经 `createModularPet` 组装后仍通过阶段 0 全部套件。
+
+### P2.3 `kit-skills` 六大互动组件 + `dummy-box` 每动词最小技能
+
+- 内容：`DomElasticReactor`、`PaperCornerFolder`、`PhysicalGlyphToy`、`RegionLiftActor`、`LensMagnifier`、`PlatformDecalProjector`（8.5），各含完整降级分支与光敏校验；`dummy-box` 新增 8 个最小技能（每动词一个，`trigger: 'both'`）。
+- 验收：每个组件在每档 `allowedTier` 下的表现录制像素采样断言；锚定平台上只允许 `press` / `bump` 的规则测试；`effectOffset` 使宠物随按钮下沉不离台。
+
+### P2.4 Studio 技能检视台与 Chaos Monkey
+
+- 内容：9.2 第 4、5 条（材质与可用动词逐平台标注、任意技能 × 目标 × 档位一键施放与降级链演示、选目标与键盘选目标走查、混沌注入器）。
+- **阶段 2 准出**：Chaos 套件（React 每秒 20 次重渲染被抠字标题 + 随机点击 + `Ctrl+C` + 拎起打断，连续 100 次深度技能）0 框架报错、复制 100% 完整、卸载后 `domSnapshot` 恒等，三引擎跑通。
+
+---
+
+## 6. 阶段 3：运动、大脑、渲染后端、存储、漫游与音频
+
+各 PR 之间无相互依赖，可并行；每个 PR 都以“替换 `dummy-box` 中对应自带实现后 `dummy-box` 仍通过全部套件”作为集成验收（替换只发生在测试组装中，`dummy-box` 正式代码保持自带实现，供脚手架模板使用）。
+
+| PR | 包 | 内容要点（均以蓝图对应章节为准） | 验收要点 |
+| --- | --- | --- | --- |
+| P3.1 | `kit-motion` | 8.3：120Hz 累加器与插值、基准参数表、`SmartSpawnSolver`、72px 软排斥与预约栖息点、Verlet 物理链（只旋转不拉伸、情绪耦合）、四段攀爬、滚动感知 A*、2.5s 离屏回归、拖拽钟摆、`effectOffset` 叠加、`peek` | `describeLocomotionConformance`；15/30/60/144/240fps 弹道逐点一致（误差 ≤ 0.5px）；出生不落在 `avoidZones`；多宠不重叠 |
+| P3.2 | `kit-brain` | 8.4 全部数值：四维内驱微分、性格、交互响应表、刺激池、作息曲线三模板、离线补算、防往复记忆、`RoutineChain`、10 意图 Utility AI（迟滞、Softmax）、P0–P3 仲裁、社交与久别重逢、可选 `plan()` 的超时与丢弃规则 | `describeMindConformance`；数值表逐项单测；24h 模拟零死循环（同一意图连续占用上限断言）；`plan()` 返回不就绪技能被丢弃 |
+| P3.3 | `kit-render-2d`（管线与共享助手） | `Canvas2DPipeline` 五个 Pass、`createFxLayers()`、`GazeAndTurnSolver`、`ExpressionBlender`、`PaletteRemapper`、`SpriteAnimator`、`ParticlePool`（零 GC）、`HitTestHelper` | `describeRenderPipelineConformance`；`destination-out` 遮挡像素采样；静止时只剩 `body` 层 |
+| P3.4 | `kit-render-2d`（四种躯体后端） | `ProceduralVectorPuppet`、`RigPuppet` + `RigPack` 格式与校验、`PixelPuppet` + `PixelPack`（位打包、调色板插值、像素吸附）、`AtlasPuppet` + `AtlasPack`（构建期内联、`createImageBitmap`） | 四个后端各通过 `describePuppetConformance`（必备姿态、标记、回退链、`getPaintBounds` 语义）；严格 CSP 下零图片请求 |
+| P3.5 | `kit-render-3d` | `WebGLBodyPipeline`（接收 `fx`）、`ToonGltfPuppet`（`.glb` 内联、Toon 着色、法线描边、骨骼、形态键、深度遮挡面片、射线 hitTest、上下文丢失恢复） | `describePuppetConformance`；`webglcontextlost` 注入后恢复；底座与 2D 包零 three 依赖（依赖图断言） |
+| P3.6 | `storage` | 6.1 信封、三后端与 `auto` 回退、修订号比较写入与合并、迁移管线、导入校验全部规则、落盘节奏；6.2 `WebLocksPresenceAdapter`、主权规则、同标签接力 `sessionStorage`、bfcache 友好 | `describeStorageBackendConformance`、`describePresenceConformance`；Playwright 多页：强关主权页后 `< 50ms` 接管；bfcache 资格断言（`pageshow.persisted`）；导入畸形包全部拒收且原记忆不变 |
+| P3.7 | `audio` | 6.3：单 `AudioContext` 惰性生命周期、九个配方、全局约束（-18 dBFS、4 复音、60ms 间隔、±4% 抖动）、四重静音、宠物音色 | `OfflineAudioContext` 渲染断言峰值与时长；静音信号真值表；`unmount` 后 `close()` |
+| P3.8 | `sdk` 接入正式实现 + Studio 美术台与多宠台 | `createPawge` 使用正式五域；Studio 9.2 第 2、3 条（帧率模拟、24h 滑块、缩放模拟、后端对比台、SVG / Aseprite / glTF 导入与 `RigPack` 编辑器） | Studio 对比台能并排展示四种 2D 后端的 `dummy-box` 化身 |
+
+- **阶段 3 准出**：跨刷新率物理一致；24h 自主生活零死循环零卡死；强关漫游主权页 `< 50ms` 接管；跨版本迁移与重置防回写全绿。
+
+---
+
+## 7. 阶段 4：两只旗舰宠物
+
+### P4.1 书签精灵后端选型
+
+- 内容：按蓝图 2.4 第 8 条与第 10 章阶段 4，在 Studio 对比台以同一角色并排做 2D 骨骼、程序化矢量、3D 平面化三套候选，按 2.4 美术底座八条约束自检。
+- **需用户拍板**：选定哪套为 `defaultVariant`、哪些保留为皮肤（审美决定）。届时在线程中给出对比截图与录屏并发决策卡。
+
+### P4.2 `pets/bookmark` 完整实现
+
+- 内容：2.5 全部角色设定、私有姿态与表情、台词（每键 ≥ 2 条变体，中英）、六个技能（5.9）及降级链、音色、伴读性格。
+- 验收：通过全部宠物套件；每个技能在四档 `domEffects` 下都有完整表演；双主题与三档尺寸剪影检查通过。
+
+### P4.3 `pets/chameleon` 完整实现
+
+- 内容：`PixelPuppet` 方案、炮塔眼、调色板插值拟态、六个技能、怕生性格、`tongue` 招牌音。
+- 验收：同 P4.2。
+
+### P4.4 异构共存与热切换精修
+
+- 内容：双宠同屏并坐与社交、6 步热切换循环 30 次、`img-src 'none'` 纯内存渲染复核、多语言词典构建期对账。
+- **阶段 4 准出**：异构共存与高频热切换零串扰、零泄漏（`leakGuard` 30 轮归零）；外观与生命感由用户验收（在线程中提交演示录屏）。
+
+---
+
+## 8. 阶段 5：全形态 SDK、站点、扩展与终验
+
+| PR | 内容 | 验收要点 |
+| --- | --- | --- |
+| P5.1 | `sdk` 全形态：ESM 入口、`<script data-pets>` IIFE、`PawgeDirector` 完整、热键、`appPages`、React / Vue / Svelte / `<pawge-companion>` 封装（引用计数卸载） | 各框架示例应用 Playwright 冒烟；IIFE 在严格 CSP 页挂载 |
+| P5.2 | `apps/extension`：引导脚本 + 动态加载运行时、`ExtensionRuntimePresenceAdapter`、扩展存储后端、Popup 全部控制、按站点规则、与站长 SDK 握手（7.6）、三目标构建与 manifest 权限最小化 | Playwright 加载 Chromium 扩展：跨域名标签切换灵魂漫游、`url`/`title` 访问静态规则报错、同页与 SDK 共存只有一个舞台；Firefox 用 `web-ext` 冒烟；Safari 产出包装工程 |
+| P5.3 | `apps/site`：9.5 全部页面、严格 CSP 与 Trusted Types、无 JS 可读、WCAG 2.2 AA | axe 自动检查零严重问题；CSP 报告零违规；Lighthouse 无障碍 ≥ 95 |
+| P5.4 | `tools/create-pawge-pet` 与 `@pawge/studio` 发布形态（`pawge studio` 命令） | 脚手架生成的宠物开箱通过 testkit 套件 |
+| P5.5 | 终验：五种躯体后端同契约回归、三引擎 + 移动设备 Playwright 全量、Chaos & Soak、隐私与零残留审计清单、性能基线（60fps、后台 0 占用） | 第 10 章阶段 5 准出全部举证；真机走查（iOS Safari、Android Chrome）需用户协助 |
+
+阶段 5 之后（不在 1.0 实现范围内、需用户另行确认才执行）：9.4 第 3、4 条的分支改名、默认分支切换、`legacy-final` 标签、npm 首发 `1.0.0` 与旧包 `deprecated`、GitHub Pages 切换。
+
+---
+
+## 9. 一致性套件总表（`@pawge/testkit`）
+
+| 套件 | 插拔点 | 核心断言 | 首次可用 | 被谁跑 |
+| --- | --- | --- | --- | --- |
+| `describePetModuleConformance` | `PetModule` | 生命周期顺序、`dt` 钳制下不 NaN、`hitTest` 覆盖道具、`getPaintBounds ⊇ getBounds`、`emitState` 必填字段、`unmount` 后零残留 | P0.3 | 全部宠物 |
+| `describePuppetConformance` | `PuppetAdapter` | 必备姿态全覆盖、回退链终于 `CorePose`、标记按声明时间发出、`capabilities` 与实际一致、`dispose` 零残留 | P0.3 | 五种后端、灰盒 |
+| `describeLocomotionConformance` | `LocomotionAdapter` | 跨帧率弹道一致、出生避让、不穿台、拖拽/抛掷/侧壁、离屏回归 ≤ 2.5s | P0.3 | `kit-motion`、灰盒 |
+| `describeMindConformance` | `MindAdapter` | 记忆序列化往返、只在 `ready` 技能中选、`plan()` 失败不僵住、长时模拟无死循环 | P0.3 | `kit-brain`、灰盒 |
+| `describeSkillConformance` | `SkillDefinition` | 任意时刻 abort 零残留、降级阶梯每级有表现、遵守锚定平台规则 | P0.3（P2.2 加深） | 全部技能 |
+| `describeRenderPipelineConformance` | `RenderPipeline` | 层按需申请与回收、阴影由管线绘制、遮挡擦除 | P0.3 | 2D / 3D 管线、灰盒 |
+| `describeStorageBackendConformance` | `StorageBackend` | 比较写入语义、`keys` 前缀、并发冲突 | P0.3 | 四种后端 |
+| `describePresenceConformance` | `PresenceAdapter` | 单主权、移交间隔 ≥ 3s、隐藏 1s 释放、`dispose` 释放锁 | P0.3 | 两种后端 |
+| `describeChromeProviderConformance` | `StageChromeProvider` | 气泡与菜单生命周期、键盘可达、零 `innerHTML` | P0.3 | 默认浮层、站长自定义 |
+| `describeRuntimeModulesConformance` | `PawgeRuntimeModules` | 五个工厂的契约行为与释放 | P0.3 | 官方模块、测试替身、扩展组装根 |
+
+---
+
+## 10. 需要用户拍板的点（已知）
+
+1. P4.1：书签精灵的默认美术方案与保留皮肤。
+2. P4.4：两只旗舰的外观与生命感验收。
+3. P5.5：真机走查需要用户的设备。
+4. 1.0 之后的分支改名与发布（蓝图 9.4 第 3、4 条）。
+
+其余均为工程决定，按本计划与蓝图直接推进。

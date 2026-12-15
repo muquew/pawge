@@ -1,0 +1,97 @@
+// 同源副本：与 packages/kit-render-2d/src/palette.ts 的正文逐字一致（工具包之间不互引，蓝图 1.3）。改动须两边同步，pnpm deps:check 会比对。
+import type { CharacterSpec } from '@pawge/contracts';
+
+export type Rgb = readonly [number, number, number];
+export type PaletteToken = keyof CharacterSpec['palette'];
+
+/** 解析 #rgb / #rrggbb / rgb(r, g, b) 颜色串（色板令牌只允许这三种写法） */
+export function parseColor(css: string): Rgb {
+  const s = css.trim();
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s);
+  if (hex?.[1]) {
+    const raw = hex[1];
+    const h = raw.length === 3 ? `${raw.charAt(0)}${raw.charAt(0)}${raw.charAt(1)}${raw.charAt(1)}${raw.charAt(2)}${raw.charAt(2)}` : raw;
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(s);
+  if (rgb?.[1] && rgb[2] && rgb[3]) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+  throw new Error(`无法解析的色板令牌：${css}`);
+}
+
+export function toCss(c: Rgb, alpha = 1): string {
+  const r = Math.round(c[0]);
+  const g = Math.round(c[1]);
+  const b = Math.round(c[2]);
+  return alpha >= 1 ? `rgb(${String(r)},${String(g)},${String(b)})` : `rgba(${String(r)},${String(g)},${String(b)},${String(alpha)})`;
+}
+
+export function mix(a: Rgb, b: Rgb, t: number): Rgb {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+
+function luminance(c: Rgb): number {
+  return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+}
+
+export interface PaletteOptions {
+  /** 拟态变色的过渡时长（秒），默认 0.4 */
+  readonly transitionSec?: number | undefined;
+}
+
+/**
+ * 运行时调色板映射（蓝图 2.4 第 5 条、8.1 第 3 条）：后端只按 base / accent / outline / shade 令牌取色；
+ * 整体拟态（paletteOverride）把每个令牌按自身明度映射到目标色的明暗变体，并在 transitionSec 内平滑过渡；
+ * 暗色主题只微调描边，不改资产。
+ */
+export class PaletteRemapper {
+  readonly #base: Readonly<Record<PaletteToken, Rgb>>;
+  readonly #sec: number;
+  #current: Record<PaletteToken, Rgb>;
+  #target: Rgb | null = null;
+  #theme: 'light' | 'dark' = 'light';
+  #css: Record<PaletteToken, string>;
+
+  constructor(palette: CharacterSpec['palette'], opts: PaletteOptions = {}) {
+    this.#base = { base: parseColor(palette.base), accent: parseColor(palette.accent), outline: parseColor(palette.outline), shade: parseColor(palette.shade) };
+    this.#sec = opts.transitionSec ?? 0.4;
+    this.#current = { ...this.#base };
+    this.#css = this.#toCss();
+  }
+
+  /** 每帧调用：override 为 null 表示还原 */
+  step(dt: number, override: Rgb | null | undefined, theme: 'light' | 'dark'): void {
+    this.#target = override ?? null;
+    this.#theme = theme;
+    const k = this.#sec > 0 ? 1 - Math.exp(-dt / (this.#sec / 3)) : 1;
+    for (const t of ['base', 'accent', 'outline', 'shade'] as const) this.#current[t] = mix(this.#current[t], this.#goal(t), k);
+    this.#css = this.#toCss();
+  }
+
+  /** 当前令牌颜色（CSS 串，已缓存，不在绘制时拼接） */
+  css(token: PaletteToken): string {
+    return this.#css[token];
+  }
+
+  rgb(token: PaletteToken): Rgb {
+    return this.#current[token];
+  }
+
+  /** 目标拟态色下该令牌应有的颜色：保持令牌之间的明暗关系 */
+  #goal(token: PaletteToken): Rgb {
+    const src = this.#base[token];
+    let out: Rgb = src;
+    if (this.#target) {
+      const l = luminance(src);
+      const baseL = luminance(this.#base.base);
+      const rel = l - baseL; // 相对主色更亮 / 更暗
+      out = rel >= 0 ? mix(this.#target, [255, 255, 255], Math.min(0.8, rel * 1.2)) : mix(this.#target, [0, 0, 0], Math.min(0.8, -rel * 1.2));
+      if (token === 'outline') out = mix(this.#target, [0, 0, 0], 0.55);
+    }
+    if (this.#theme === 'dark' && token === 'outline') out = mix(out, [255, 255, 255], 0.18);
+    return out;
+  }
+
+  #toCss(): Record<PaletteToken, string> {
+    return { base: toCss(this.#current.base), accent: toCss(this.#current.accent), outline: toCss(this.#current.outline), shade: toCss(this.#current.shade) };
+  }
+}

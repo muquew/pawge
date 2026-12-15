@@ -9,7 +9,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TEST_EXTRA_ALLOW, elementForDir } from './dag.mjs';
+import { FORBIDDEN_THIRD_PARTY, SHARED_COPIES, TEST_EXTRA_ALLOW, elementForDir } from './dag.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const GROUPS = ['packages', 'pets', 'apps', 'tools'];
@@ -59,5 +59,40 @@ for (const [name, { dir, pkg }] of byName) {
   check(pkg.optionalDependencies, self.allow, 'optionalDependencies');
   check(pkg.devDependencies, [...self.allow, ...TEST_EXTRA_ALLOW], 'devDependencies');
 }
+// 第三方依赖禁令
+for (const [name, { dir, pkg }] of byName) {
+  for (const rule of FORBIDDEN_THIRD_PARTY) {
+    if (rule.allowIn.includes(dir)) continue;
+    for (const field of ['dependencies', 'peerDependencies', 'optionalDependencies', 'devDependencies']) {
+      if (pkg[field]?.[rule.dep] !== undefined) {
+        console.error(`✗ ${name} 的 ${field} 不得依赖 ${rule.dep}：${rule.reason}`);
+        failures++;
+      }
+    }
+  }
+}
+
+// 同源副本比对
+/** @param {string} text */
+const body = (text) =>
+  text
+    .split('\n')
+    .filter((line, i) => !(i === 0 && line.startsWith('//')) && !line.startsWith('import '))
+    .join('\n')
+    .trim();
+for (const { source, copy } of SHARED_COPIES) {
+  const a = path.join(root, source);
+  const b = path.join(root, copy);
+  if (!existsSync(a) || !existsSync(b)) {
+    console.error(`✗ 同源副本缺失：${source} ↔ ${copy}`);
+    failures++;
+    continue;
+  }
+  if (body(await readFile(a, 'utf8')) !== body(await readFile(b, 'utf8'))) {
+    console.error(`✗ 同源副本不一致：${copy} 与 ${source} 正文不同，请同步修改`);
+    failures++;
+  }
+}
+
 console.log(failures ? `依赖检查失败：${failures} 处` : `依赖检查通过（${byName.size} 个工作区包）`);
 process.exitCode = failures ? 1 : 0;

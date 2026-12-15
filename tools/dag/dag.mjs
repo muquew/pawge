@@ -30,6 +30,19 @@ export const ELEMENTS = [
   { type: 'tool', pattern: 'tools/*', allow: ['contracts', 'vocab', 'testkit', 'pet'], note: '仓库工具与脚手架' },
 ];
 
+/**
+ * 第三方依赖禁令（实施计划 P3.5）：底座、2D 包与其余工具包零 three 依赖；
+ * 3D 平面化渲染自带最小 WebGL2 渲染器，同样不引入 three，因此禁令对全部工作区包生效。
+ * @type {ReadonlyArray<{ dep: string; allowIn: readonly string[]; reason: string }>}
+ */
+export const FORBIDDEN_THIRD_PARTY = [{ dep: 'three', allowIn: [], reason: '底座与渲染工具包不依赖 three（kit-render-3d 自带最小 WebGL2 渲染器）' }];
+
+/**
+ * 工具包之间不互引，少量纯函数助手以同源副本形式存在。正文（去掉开头注释行与 import 行）必须逐字一致。
+ * @type {ReadonlyArray<{ source: string; copy: string }>}
+ */
+export const SHARED_COPIES = ['gaze', 'expression', 'palette'].map((n) => ({ source: `packages/kit-render-2d/src/${n}.ts`, copy: `packages/kit-render-3d/src/shared/${n}.ts` }));
+
 /** 测试文件可以额外依赖 testkit（一致性套件与替身），但生产代码不行 */
 export const TEST_FILE_GLOBS = ['**/*.test.ts', '**/*.test.tsx', '**/test/**', '**/e2e/**', '**/__tests__/**'];
 export const TEST_EXTRA_ALLOW = ['testkit'];

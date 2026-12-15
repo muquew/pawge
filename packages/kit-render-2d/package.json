@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@pawge/testkit": "workspace:*",
+    "@pawge/vocab": "workspace:*",
     "@vitest/browser-playwright": "5.1.2"
   }
 }

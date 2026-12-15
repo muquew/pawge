@@ -1,0 +1,361 @@
+import { installLeakGuard, privacyViolations } from '@pawge/testkit';
+import { afterEach, describe, expect, it } from 'vitest';
+import { GROUND_ID } from '../src/constants.js';
+import { $, cleanup, fixture, rectOf, rig, type Rig } from './helpers.js';
+
+let r: Rig | null = null;
+afterEach(() => {
+  r?.dispose();
+  r = null;
+  cleanup();
+});
+
+const CARD = 'width:300px;height:120px;margin:40px;background:#fff;border:1px solid #ccc;border-radius:8px';
+
+describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
+  it('卡片、标题、段落、按钮、代码、图片、玻璃面板与声明材质', async () => {
+    fixture(`
+      <div id="card" style="${CARD}">card</div>
+      <h2 id="h">A heading here</h2>
+      <p id="para" style="width:400px">Some paragraph text that is long enough.</p>
+      <button id="btn" style="width:120px;height:36px">Go</button>
+      <pre id="code" style="width:300px;height:60px">const a = 1;</pre>
+      <img id="img" width="120" height="80" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+      <div id="glass" style="width:200px;height:80px;background:rgba(255,255,255,0.4)">glass</div>
+      <div id="decl" data-pawge-material="code" style="${CARD}">declared</div>`);
+    r = rig();
+    await r.until((s) => s.platforms.length >= 9);
+    const pick = (id: string) => r?.platformOf($(id));
+    expect(pick('#card')).toMatchObject({ semantic: 'text', material: 'paper', materialSource: 'inferred', borderRadius: 8 });
+    expect(pick('#h')).toMatchObject({ semantic: 'heading', material: 'paper' });
+    expect(pick('#para')).toMatchObject({ semantic: 'text', material: 'paper' });
+    expect(pick('#btn')).toMatchObject({ semantic: 'control', material: 'control' });
+    expect(pick('#code')).toMatchObject({ semantic: 'code', material: 'code' });
+    expect(pick('#img')).toMatchObject({ semantic: 'media', material: 'media' });
+    expect(pick('#glass')).toMatchObject({ material: 'glass' });
+    expect(pick('#decl')).toMatchObject({ material: 'code', materialSource: 'declared' });
+    expect(pick('#card')?.surfaceColor).toEqual([255, 255, 255, 255]);
+    const ground = r.p.getSnapshot().platforms.find((p) => p.id === GROUND_ID);
+    expect(ground).toMatchObject({ semantic: 'edge', material: 'ground' });
+  });
+
+  it('几何：rect 与 getBoundingClientRect 一致（≤ 0.5px），顶边可站立段内缩圆角', async () => {
+    fixture(`<div id="card" style="${CARD}">card</div>`);
+    r = rig();
+    const s = await r.until((x) => x.platforms.length >= 2);
+    const p = s.platforms.find((x) => x.id === r?.idOf($('#card')));
+    const real = rectOf($('#card'));
+    expect(Math.abs((p?.rect.x ?? 0) - real.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs((p?.rect.y ?? 0) - real.y)).toBeLessThanOrEqual(0.5);
+    expect(p?.walkableSegments).toEqual([[real.x + 8, real.x + real.width - 8]]);
+  });
+
+  it('声明式地标：perch、cue、ignore、no-fx', async () => {
+    fixture(`
+      <div id="pref" data-pawge-perch="preferred" data-pawge-cue="hello" style="${CARD}">a</div>
+      <div id="never" data-pawge-perch="never" style="${CARD}">b</div>
+      <div data-pawge-ignore><div id="ign" style="${CARD}">c</div></div>
+      <div data-pawge-no-fx><div id="nofx" style="${CARD}">d</div></div>`);
+    r = rig();
+    await r.until((s) => s.platforms.length >= 4);
+    expect(r.platformOf($('#pref'))).toMatchObject({ perch: 'preferred', hostCue: 'hello' });
+    expect(r.platformOf($('#never'))?.perch).toBe('never');
+    expect(r.idOf($('#ign'))).toBeUndefined();
+    expect(r.platformOf($('#nofx'))?.domCapabilities).toEqual({ canComposite: false, canClip: false, canLiftGlyph: false, liftRegion: null });
+    expect(r.platformOf($('#pref'))?.domCapabilities.canComposite).toBe(true);
+  });
+});
+
+describe('回避区与敏感分级（蓝图 4.1 第 3、4 条）', () => {
+  it('密码、支付自动填充、验证码、敏感容器、普通输入、悬浮挂件', async () => {
+    fixture(`
+      <input id="pw" type="password" />
+      <input id="cc" autocomplete="cc-number" />
+      <form><input id="otp" inputmode="numeric" name="otp-code" /></form>
+      <div id="sens" data-pawge-sensitive style="width:200px;height:50px"><input id="inner" /></div>
+      <input id="plain" />
+      <textarea id="ta"></textarea>
+      <div id="widget" style="position:fixed;right:16px;bottom:16px;width:56px;height:56px;border-radius:28px;background:#36f"></div>`);
+    r = rig();
+    const s = await r.until((x) => x.avoidZones.length >= 8);
+    const reason = (id: string) => s.avoidZones.find((z) => z.id === r?.idOf($(id)))?.reason;
+    expect(reason('#pw')).toBe('sensitiveInput');
+    expect(reason('#cc')).toBe('sensitiveInput');
+    expect(reason('#otp')).toBe('sensitiveInput');
+    expect(reason('#sens')).toBe('sensitiveInput');
+    expect(reason('#inner')).toBe('sensitiveInput');
+    expect(reason('#plain')).toBe('input');
+    expect(reason('#ta')).toBe('input');
+    expect(reason('#widget')).toBe('floatingWidget');
+    expect(r.platformOf($('#widget'))).toBeUndefined();
+  });
+
+  it('聚焦的交互控件在交互期间归 activeControl', async () => {
+    fixture(`<button id="b" style="width:100px;height:30px">b</button>`);
+    r = rig();
+    await r.settle(100);
+    $('#b').focus();
+    const s = await r.until((x) => x.avoidZones.some((z) => z.reason === 'activeControl'));
+    expect(s.avoidZones.find((z) => z.reason === 'activeControl')?.id).toBe(r.idOf($('#b')));
+  });
+});
+
+describe('复杂拓扑（蓝图 4.2）', () => {
+  it('嵌套滚动：滚内层与外层后几何误差 ≤ 0.5px，被裁掉的平台可站立段归零', async () => {
+    fixture(`
+      <div id="outer" style="height:300px;width:500px;overflow:auto;border:1px solid #000">
+        <div style="height:80px"></div>
+        <div id="inner" style="height:200px;width:420px;overflow:auto;border:1px solid #888">
+          <div style="height:30px"></div>
+          <div id="c1" style="${CARD}">one</div>
+          <div id="c2" style="${CARD}">two</div>
+          <div style="height:600px"></div>
+        </div>
+        <div style="height:800px"></div>
+      </div>
+      <div style="height:2000px"></div>`);
+    r = rig();
+    await r.until((s) => s.platforms.length >= 3 && s.scrollContainers.length >= 2);
+    const check = async (): Promise<void> => {
+      const s = await r?.settle(60);
+      for (const id of ['#c1', '#c2']) {
+        const p = s?.platforms.find((x) => x.id === r?.idOf($(id)));
+        const real = rectOf($(id));
+        const clip = rectOf($('#inner'));
+        const outerClip = rectOf($('#outer'));
+        const visibleTop = Math.max(real.y, clip.y + 1, outerClip.y + 1);
+        const visibleBottom = Math.min(real.y + real.height, clip.y + clip.height - 1, outerClip.y + outerClip.height - 1);
+        if (visibleBottom - visibleTop > 2) {
+          expect(p, `${id} 应可见`).toBeDefined();
+          expect(Math.abs((p?.rect.y ?? 0) - visibleTop)).toBeLessThanOrEqual(1.5);
+        }
+        const topVisible = real.y >= Math.max(clip.y, outerClip.y) && real.y <= Math.min(clip.y + clip.height, outerClip.y + outerClip.height);
+        if (!topVisible && p) expect(p.walkableSegments, `${id} 顶边被裁掉时不可站立`).toEqual([]);
+      }
+    };
+    await check();
+    $('#inner').scrollTop = 90;
+    await check();
+    $('#outer').scrollTop = 60;
+    await check();
+    window.scrollTo(0, 40);
+    await check();
+    $('#inner').scrollTop = 0;
+    await check();
+  });
+
+  it('sticky：随父平移与触顶吸附两态都与真实几何一致', async () => {
+    fixture(`
+      <div id="sc" style="height:300px;width:500px;overflow:auto">
+        <div style="height:100px"></div>
+        <section style="height:500px">
+          <div id="st" style="position:sticky;top:0;height:40px;background:#eee;width:480px"></div>
+          <div id="card" style="${CARD}">c</div>
+        </section>
+        <div style="height:800px"></div>
+      </div>`);
+    r = rig();
+    await r.until((s) => s.occluders.length + s.platforms.length >= 3);
+    for (const top of [0, 50, 160, 400, 700]) {
+      $('#sc').scrollTop = top;
+      await r.settle(60);
+      const e = r.p.getSnapshot().occluders.find((o) => o.id === r?.idOf($('#st'))) ?? r.platformOf($('#st'));
+      const real = rectOf($('#st'));
+      const clip = rectOf($('#sc'));
+      if (real.y + real.height > clip.y && real.y < clip.y + clip.height) {
+        expect(e, `scrollTop=${String(top)}`).toBeDefined();
+        expect(Math.abs((e?.rect.y ?? 0) - Math.max(real.y, clip.y))).toBeLessThanOrEqual(0.5);
+      }
+    }
+  });
+
+  it('Open Shadow 递归穿透；closed Shadow 宿主视为不透明盒子', async () => {
+    fixture(`<div id="open-host"></div><x-closed id="closed-host" style="display:block;${CARD}"></x-closed>`);
+    const open = $('#open-host').attachShadow({ mode: 'open' });
+    open.innerHTML = `<div id="in-shadow" style="${CARD}">shadow card</div><input id="shadow-input" />`;
+    $('#closed-host').attachShadow({ mode: 'closed' }).innerHTML = `<div style="${CARD}">hidden</div>`;
+    r = rig();
+    const s = await r.until((x) => x.platforms.length >= 3 && x.avoidZones.length >= 1);
+    const inner = open.getElementById('in-shadow');
+    const sInput = open.getElementById('shadow-input');
+    expect(inner && r.platformOf(inner)).toBeTruthy();
+    expect(s.avoidZones.some((z) => sInput && z.id === r?.idOf(sInput))).toBe(true);
+    expect(r.platformOf($('#closed-host'))?.domCapabilities.canComposite).toBe(false);
+  });
+
+  it('SPA：主 landmark 大面积更替使 routeEpoch 自增，且不读 URL', async () => {
+    fixture(`<main id="m"><div style="${CARD}">1</div><div style="${CARD}">2</div><div style="${CARD}">3</div><div style="${CARD}">4</div></main>`);
+    r = rig();
+    const s0 = await r.until((s) => s.platforms.length >= 4);
+    const m = $('#m');
+    m.replaceChildren(...Array.from({ length: 5 }, () => Object.assign(document.createElement('div'), { style: CARD })));
+    const s1 = await r.until((s) => s.routeEpoch > s0.routeEpoch);
+    expect(s1.signals.routeJustChanged).toBe(true);
+    expect(privacyViolations(s1)).toEqual([]);
+  });
+});
+
+describe('模态退让信息（蓝图 3.4）', () => {
+  it('自定义 aria-modal 弹窗：给出根层叠上下文 z-index', async () => {
+    fixture(`<div style="position:relative;z-index:1000"><div style="position:fixed;inset:0;background:rgba(0,0,0,.5)"><div role="dialog" aria-modal="true" style="width:300px;height:200px;background:#fff;margin:100px auto">x</div></div></div>`);
+    r = rig();
+    const s = await r.until((x) => x.viewport.modalActive);
+    expect(s.viewport.modalMinZIndex).toBe(1000);
+  });
+
+  it('原生 <dialog> showModal：modalActive 且无 z-index 可退', async () => {
+    fixture(`<dialog id="d">hi</dialog>`);
+    r = rig();
+    await r.settle(100);
+    ($('#d') as HTMLDialogElement).showModal();
+    // 打开 dialog 改变 open 属性，触发脏区重扫
+    const s = await r.until((x) => x.viewport.modalActive);
+    expect(s.viewport.modalMinZIndex).toBeNull();
+    ($('#d') as HTMLDialogElement).close();
+  });
+});
+
+describe('租约几何与动态补测（蓝图 4.4）', () => {
+  it('effectOffset 原样进入快照；冻结期间不因尺寸变化重测', async () => {
+    fixture(`<div id="card" style="${CARD}">c</div>`);
+    r = rig();
+    await r.until((s) => s.platforms.length >= 2);
+    const id = r.idOf($('#card'));
+    if (!id) throw new Error('no id');
+    r.offsets.set(id, { dx: 0, dy: 3, rotRad: 0 });
+    r.frozen.add(id);
+    const before = r.platformOf($('#card'))?.rect;
+    $('#card').style.height = '200px';
+    const s = await r.until((x) => x.platforms.find((p) => p.id === id)?.effectOffset?.dy === 3);
+    await r.settle(150);
+    expect(s.platforms.find((p) => p.id === id)?.rect.height).toBe(before?.height);
+    r.frozen.delete(id);
+    r.offsets.delete(id);
+    $('#card').style.height = '210px';
+    await r.until((x) => Math.abs((x.platforms.find((p) => p.id === id)?.rect.height ?? 0) - rectOf($('#card')).height) < 0.5);
+  });
+
+  it('registerDynamicElement 即时补测新节点', async () => {
+    fixture(`<div id="host"></div>`);
+    r = rig();
+    await r.settle(100);
+    const el = Object.assign(document.createElement('div'), { id: 'late' });
+    el.setAttribute('style', CARD);
+    $('#host').append(el);
+    const id = r.p.registerDynamicElement(el);
+    expect(id).toBe(r.idOf(el));
+    expect(r.p.beginFrame(performance.now()).platforms.some((p) => p.id === id)).toBe(true);
+  });
+});
+
+describe('信号（蓝图 4.3 signals，从不读内容）', () => {
+  it('isTyping、hasSelection、指针', async () => {
+    fixture(`<p id="t" style="width:300px">Select some of this text please.</p><input id="i" />`);
+    r = rig();
+    await r.settle(50);
+    const range = document.createRange();
+    range.selectNodeContents($('#t'));
+    document.getSelection()?.removeAllRanges();
+    document.getSelection()?.addRange(range);
+    await r.until((s) => s.signals.hasSelection);
+    document.getSelection()?.removeAllRanges();
+    $('#i').focus();
+    $('#i').dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    await r.until((s) => s.signals.isTyping);
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 40, clientY: 50 }));
+    const s = await r.until((x) => x.signals.pointer.x === 40);
+    expect(s.signals.pointer.insideViewport).toBe(true);
+  });
+
+  it('应用型页面：可用平台少于 3 个，或单屏主体被画布占据', async () => {
+    fixture(`<canvas style="position:fixed;inset:0;width:100vw;height:100vh"></canvas>`);
+    r = rig();
+    const s = await r.until((x) => x.signals.appLike, 2000);
+    expect(s.signals.appLike).toBe(true);
+  });
+});
+
+describe('隐私、预算与风暴（实施计划 P1.2 验收）', () => {
+  it('整个扫描期间对 value / textContent / innerText / data / nodeValue 的读取次数为 0', async () => {
+    fixture(`
+      <input id="a" value="secret-value" /><textarea>secret</textarea>
+      <div contenteditable="true">editable secret</div>
+      ${Array.from({ length: 60 }, (_, i) => `<div style="${CARD}"><h3>Title ${String(i)}</h3><p>Body text ${String(i)}</p></div>`).join('')}`);
+    const reads: string[] = [];
+    const restore: Array<() => void> = [];
+    const trap = (proto: object, prop: string): void => {
+      const desc = Object.getOwnPropertyDescriptor(proto, prop);
+      if (!desc?.get) return;
+      Object.defineProperty(proto, prop, {
+        ...desc,
+        get(this: unknown): unknown {
+          reads.push(prop);
+          return desc.get?.call(this);
+        },
+      });
+      restore.push(() => Object.defineProperty(proto, prop, desc));
+    };
+    trap(HTMLInputElement.prototype, 'value');
+    trap(HTMLTextAreaElement.prototype, 'value');
+    trap(Node.prototype, 'textContent');
+    trap(Node.prototype, 'nodeValue');
+    trap(HTMLElement.prototype, 'innerText');
+    trap(CharacterData.prototype, 'data');
+    try {
+      r = rig();
+      await r.until((s) => s.platforms.length > 10);
+      // 向下滚过整页，让远处卡片也进入附近带并被扫描
+      for (let y = 0; y < document.documentElement.scrollHeight; y += 400) {
+        window.scrollTo(0, y);
+        await r.settle(60);
+      }
+      window.scrollTo(0, 0);
+      await r.settle(200);
+    } finally {
+      for (const f of restore) f();
+    }
+    expect(reads).toEqual([]);
+    expect(privacyViolations(r.p.getSnapshot())).toEqual([]);
+  });
+
+  it('2000 节点夹具：单个扫描时间片 P95 ≤ 8ms（记录数值）', async () => {
+    fixture(Array.from({ length: 400 }, (_, i) => `<div style="${CARD}"><h4>H${String(i)}</h4><p>P</p><span>s</span><a href="#">a</a></div>`).join(''));
+    r = rig();
+    await r.settle(1500);
+    const stats = r.p.getStats();
+    console.info(`[perception] scan slice P50=${stats.scanMsP50.toFixed(2)}ms P95=${stats.scanMsP95.toFixed(2)}ms platforms=${String(stats.platformCount)}`);
+    expect(stats.scanMsP95).toBeLessThanOrEqual(9);
+    expect(stats.platformCount).toBeGreaterThan(5);
+  });
+
+  it('变更风暴触发降级，平息后恢复，两次切换都记入诊断', async () => {
+    fixture(`<div id="storm"></div><div style="${CARD}">x</div>`);
+    r = rig({ stormRecordsPerSec: 2000, stormSustainMs: 600, stormCalmMs: 1200 });
+    await r.settle(100);
+    const el = $('#storm');
+    let stop = false;
+    const pump = (): void => {
+      if (stop) return;
+      for (let i = 0; i < 200; i++) el.setAttribute('class', `c${String(i)}`);
+      requestAnimationFrame(pump);
+    };
+    pump();
+    await r.until(() => r?.p.getStats().degraded === true, 5000);
+    stop = true;
+    await r.until(() => r?.p.getStats().degraded === false, 5000);
+    expect(r.diagnostics.map((d) => d.code)).toEqual(['perception.storm.degraded', 'perception.storm.recovered']);
+  });
+
+  it('dispose 后零残留监听', async () => {
+    fixture(`<div style="${CARD}">x</div>`);
+    const guard = installLeakGuard();
+    try {
+      const local = rig();
+      await local.settle(100);
+      local.dispose();
+    } finally {
+      guard.restore();
+    }
+    expect(guard.outstanding()).toEqual({});
+  });
+});

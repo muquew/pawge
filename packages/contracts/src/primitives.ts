@@ -7,3 +7,10 @@ export interface Rect2D {
   readonly width: number;
   readonly height: number;
 }
+
+/** 底座各域上报给 core 环形诊断的一条记录（实施计划 G9、G10） */
+export interface DiagnosticEntry {
+  readonly level: 'info' | 'warn' | 'fault';
+  readonly code: string;
+  readonly detail: string;
+}

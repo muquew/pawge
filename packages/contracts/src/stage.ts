@@ -1,6 +1,6 @@
 /** 舞台、可插拔浮层、舞台回调与语义手势（蓝图 3.2、3.3；StageHooks 等为实施计划 G1、G2 补全）。 */
 import type { PetMeta } from './pet.js';
-import type { EntityId, Rect2D } from './primitives.js';
+import type { DiagnosticEntry, EntityId, Rect2D } from './primitives.js';
 import type { SlotSurfaces } from './surface.js';
 
 export interface BubbleRenderPayload {
@@ -67,7 +67,7 @@ export interface StageHooks {
   /** 舞台统一监听的页面生命周期：core 据此回滚租约、落盘与暂停（第 3.1 节第 4 条、6.1 节第 5 条、6.2 节 bfcache） */
   onLifecycle(event: 'beforeprint' | 'afterprint' | 'pagehide' | 'pageshow' | 'hidden' | 'visible'): void;
   /** 舞台自身的诊断（如 touchstart 处理超过 1ms 记 warn），由 core 写入环形诊断 */
-  onDiagnostic(entry: { readonly level: 'info' | 'warn' | 'fault'; readonly code: string; readonly detail: string }): void;
+  onDiagnostic(entry: DiagnosticEntry): void;
   /** 站长开启的全局快捷键被按下（焦点在可编辑区时不触发，第 3.5 节）；如何响应由 core 决定 */
   onHotkey(action: 'toggleVisible' | 'openMenu'): void;
 }

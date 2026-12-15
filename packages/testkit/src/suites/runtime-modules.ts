@@ -45,6 +45,7 @@ export function describeRuntimeModulesConformance(name: string, opts: RuntimeMod
           return id;
         }, sweepDisconnected: () => undefined },
         leases: sandbox.geometry,
+        onDiagnostic: () => undefined,
       });
       const surfaces = stage.allocateSlotSurfaces('slot-0', 'canvas2d');
       expect(surfaces.body.layer).toBe('body');

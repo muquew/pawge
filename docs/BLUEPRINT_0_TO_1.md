@@ -137,7 +137,7 @@
 /** 组装根注入给 core 的底座实现；core 只认这些接口，不 import 任何实现包 */
 export interface PawgeRuntimeModules {
   createStage(opts: { readonly zIndex: number; readonly shadowMode: 'closed' | 'open'; readonly styleNonce: string | null; readonly chrome: StageChromeProvider; readonly hooks: StageHooks; readonly hotkeys: { readonly toggleVisible: string | null; readonly openMenu: string | null } | null }): StageController;
-  createPerception(deps: { readonly registrar: ElementRegistrar; readonly leases: LeaseGeometryView }): PerceptionController;
+  createPerception(deps: { readonly registrar: ElementRegistrar; readonly leases: LeaseGeometryView; readonly onDiagnostic: (entry: DiagnosticEntry) => void }): PerceptionController;
   createDomSandbox(deps: { readonly resolver: ElementResolver; readonly proxyHost: HTMLElement }): DomSandboxController;
   createStorage(backend: StorageBackend): {
     scoped(petId: string, schemaVersion: number, migrate: ((raw: unknown, from: number) => unknown) | null): ScopedStorage;
@@ -200,6 +200,13 @@ export interface Rect2D {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+}
+
+/** 底座各域上报给 core 环形诊断的一条记录 */
+export interface DiagnosticEntry {
+  readonly level: 'info' | 'warn' | 'fault';
+  readonly code: string;
+  readonly detail: string;
 }
 
 export interface PetSkillMeta {
@@ -830,7 +837,7 @@ export interface StageHooks {
   /** 舞台统一监听的页面生命周期：core 据此回滚租约、落盘与暂停（第 3.1 节第 4 条、6.1 节第 5 条、6.2 节 bfcache） */
   onLifecycle(event: 'beforeprint' | 'afterprint' | 'pagehide' | 'pageshow' | 'hidden' | 'visible'): void;
   /** 舞台自身的诊断（如 touchstart 处理超过 1ms 记 warn），由 core 写入环形诊断 */
-  onDiagnostic(entry: { readonly level: 'info' | 'warn' | 'fault'; readonly code: string; readonly detail: string }): void;
+  onDiagnostic(entry: DiagnosticEntry): void;
   /** 站长开启的全局快捷键被按下（焦点在可编辑区时不触发，第 3.5 节）；如何响应由 core 决定 */
   onHotkey(action: 'toggleVisible' | 'openMenu'): void;
 }
@@ -1021,11 +1028,20 @@ export interface LeaseGeometryView {
   effectOffset(id: EntityId): { readonly dx: number; readonly dy: number; readonly rotRad: number } | null;
 }
 
+export interface PerceptionStats {
+  readonly scanMsP50: number;
+  readonly scanMsP95: number;
+  readonly platformCount: number;
+  readonly degraded: boolean;
+}
+
 export interface PerceptionController {
   /** 1.4 第 2 步：应用本帧累积的滚动增量与 effectOffset，返回与本帧对齐的不可变快照（空闲重扫由感知层自行调度） */
   beginFrame(nowMs: number): PageSnapshot;
   getSnapshot(): PageSnapshot;
   registerDynamicElement(el: Element): EntityId | null; // 供 PawgeDirector 即时补测新节点
+  /** 供 PawgeDiagnostics 汇总：扫描耗时分位数（毫秒）、当前平台数、是否处于变更风暴降级 */
+  getStats(): PerceptionStats;
   pause(): void;
   resume(): void;
   dispose(): void;

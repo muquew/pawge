@@ -1,4 +1,4 @@
-import type { ElementRegistrar, EntityId, LeaseGeometryView, PageSnapshot, PerceptionController } from '@pawge/contracts';
+import type { ElementRegistrar, EntityId, LeaseGeometryView, PageSnapshot, PerceptionController, PerceptionStats } from '@pawge/contracts';
 import { createSnapshot } from '../snapshot.js';
 
 /**
@@ -39,6 +39,10 @@ export class FakePerception implements PerceptionController {
     if (!this.#registrar) return null;
     this.registered.push(el);
     return this.#registrar.register(el);
+  }
+
+  getStats(): PerceptionStats {
+    return { scanMsP50: 0, scanMsP95: 0, platformCount: this.snapshot.platforms.length, degraded: false };
   }
 
   pause(): void {

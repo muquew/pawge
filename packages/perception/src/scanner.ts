@@ -1,0 +1,384 @@
+import type { ElementRegistrar, EntityId, LeaseGeometryView } from '@pawge/contracts';
+import { STAGE_HOST_TAG } from '@pawge/vocab';
+import {
+  avoidReasonOf,
+  background,
+  borderRadius,
+  clipsContent,
+  domCapabilitiesOf,
+  hasVisualBox,
+  isRendered,
+  isScroller,
+  materialOf,
+  semanticOf,
+  surfaceColorOf,
+  type StyleView,
+} from './classify.js';
+import type { RGBA } from './color.js';
+import {
+  FLOATING_WIDGET_EDGE_PX,
+  FLOATING_WIDGET_MAX_AREA,
+  FRONT_OCCLUDER_MAX_AREA,
+  MAX_CANDIDATES,
+  MIN_PLATFORM_HEIGHT,
+  MIN_PLATFORM_WIDTH,
+  NEAR_VIEWPORT_RATIO,
+} from './constants.js';
+import { recomputeClip, type Entity, type PlatformInfo, type Scroller } from './model.js';
+
+const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'HEAD', 'TITLE', 'BASE', 'SOURCE', 'TRACK', 'PARAM', 'BR', 'WBR', 'OPTION', 'OPTGROUP', 'DATALIST', 'MAP', 'AREA', 'SLOT']);
+/** 不需要底色边框也算平台的块级语义元素 */
+const BLOCK_PLATFORM_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'IMG', 'SVG', 'PICTURE', 'CANVAS', 'TABLE', 'FIGURE', 'BUTTON', 'SUMMARY', 'DT', 'DD', 'HR']);
+const REPLACED = new Set(['IMG', 'SVG', 'CANVAS', 'PICTURE', 'VIDEO', 'IFRAME', 'OBJECT', 'EMBED']);
+
+interface Ctx {
+  readonly scroller: Scroller | null;
+  readonly fixed: boolean;
+  readonly sensitive: boolean;
+  readonly noFx: boolean;
+  readonly inInput: boolean;
+  readonly sticky: Entity | null;
+  /** 最近的平台祖先顶边：顶边重合的子元素不再重复登记 */
+  readonly platformTop: { readonly y: number; readonly x0: number; readonly x1: number } | null;
+}
+
+interface Frame {
+  readonly el: Element;
+  readonly ctx: Ctx;
+}
+
+export interface ScanWorld {
+  readonly registrar: ElementRegistrar;
+  readonly leases: LeaseGeometryView;
+  readonly entities: Map<EntityId, Entity>;
+  readonly scrollers: Map<EntityId, Scroller>;
+  readonly byElement: WeakMap<Element, Entity>;
+  readonly scrollerByElement: WeakMap<Element, Scroller>;
+  readonly overlays: Set<Element>;
+  readonly viewport: () => { readonly width: number; readonly height: number };
+  readonly highlightApi: boolean;
+  /** 观察新登记的实体（ResizeObserver 等） */
+  readonly observe: (el: Element) => void;
+}
+
+const ROOT_CTX: Ctx = { scroller: null, fixed: false, sensitive: false, noFx: false, inInput: false, sticky: null, platformTop: null };
+
+function parentAcrossShadow(el: Element): Element | null {
+  if (el.parentElement) return el.parentElement;
+  const root = el.getRootNode();
+  return root instanceof ShadowRoot ? root.host : null;
+}
+
+/**
+ * 只读、可分片的深度优先扫描器（蓝图 4.1、4.2）：
+ * 每片在截止时间前停下，下次从栈中续扫；一轮最多测量 600 个候选；
+ * 穿透 Open Shadow，跳过舞台宿主与 [data-pawge-ignore]；远离视口的小元素整棵跳过。
+ */
+export class Scanner {
+  readonly #w: ScanWorld;
+  readonly #win: Window;
+  readonly #now: () => number;
+  #stack: Frame[] = [];
+  #measured = 0;
+  #pass = 0;
+  #pageBg: RGBA = [255, 255, 255, 255];
+  readonly #styles = new WeakMap<Element, CSSStyleDeclaration>();
+
+  constructor(win: Window, now: () => number, world: ScanWorld) {
+    this.#win = win;
+    this.#now = now;
+    this.#w = world;
+  }
+
+  get pass(): number {
+    return this.#pass;
+  }
+
+  get running(): boolean {
+    return this.#stack.length > 0;
+  }
+
+  get pageBackground(): RGBA {
+    return this.#pageBg;
+  }
+
+  /** 开始一轮全量扫描（已有一轮在跑时重来） */
+  startFull(): void {
+    const doc = this.#win.document;
+    this.#pass++;
+    this.#measured = 0;
+    this.#stack = [];
+    this.#pageBg = this.#computePageBg();
+    const body = doc.body as Element | null;
+    if (body) this.#stack.push({ el: body, ctx: ROOT_CTX });
+  }
+
+  /** 只重扫某个子树（脏区），不开新的一轮 */
+  enqueueSubtree(root: Element): void {
+    if (!root.isConnected || this.#skipped(root)) return;
+    this.#stack.push({ el: root, ctx: this.#contextFor(root) });
+  }
+
+  /** 推进扫描直到截止时间；返回是否还有剩余 */
+  step(deadline: number): boolean {
+    const vp = this.#w.viewport();
+    while (this.#stack.length > 0) {
+      if (this.#now() >= deadline) return true;
+      if (this.#measured >= MAX_CANDIDATES) {
+        this.#stack = [];
+        return false;
+      }
+      const frame = this.#stack.pop();
+      if (!frame?.el.isConnected) continue;
+      this.#visit(frame, vp);
+    }
+    return false;
+  }
+
+  /** 重测单个实体（ResizeObserver、过渡结束、租约释放后） */
+  remeasure(e: Entity): void {
+    const el = e.ref.deref();
+    if (!el?.isConnected) return;
+    if (this.#w.leases.isFrozen(e.id)) return; // 租约期间冻结为签发前几何（4.4）
+    const r = el.getBoundingClientRect();
+    e.layout.x = r.x;
+    e.layout.y = r.y;
+    e.layout.width = r.width;
+    e.layout.height = r.height;
+    e.dirty = false;
+    const s = this.#w.scrollerByElement.get(el);
+    if (s) this.#measureScroller(s, el, r);
+  }
+
+  #computePageBg(): RGBA {
+    const doc = this.#win.document;
+    for (const el of [doc.body as Element | null, doc.documentElement]) {
+      if (!el) continue;
+      const bg = background(this.#style(el));
+      if (bg[3] >= 217) return bg;
+    }
+    return this.#win.matchMedia('(prefers-color-scheme: dark)').matches && this.#style(doc.documentElement).colorScheme.includes('dark') ? [18, 18, 18, 255] : [255, 255, 255, 255];
+  }
+
+  #style(el: Element): CSSStyleDeclaration {
+    let s = this.#styles.get(el);
+    if (!s) {
+      s = this.#win.getComputedStyle(el); // 计算样式对象是活的，可以缓存引用
+      this.#styles.set(el, s);
+    }
+    return s;
+  }
+
+  #skipped(el: Element): boolean {
+    return SKIP_TAGS.has(el.tagName.toUpperCase()) || el.localName === STAGE_HOST_TAG || el.hasAttribute('data-pawge-ignore') || el.hasAttribute('hidden');
+  }
+
+  /** 为脏子树根重建继承上下文：沿祖先向上找最近的滚动容器与限制标记 */
+  #contextFor(el: Element): Ctx {
+    let scroller: Scroller | null = null;
+    let fixed = false;
+    let sensitive = false;
+    let noFx = false;
+    let inInput = false;
+    for (let cur = parentAcrossShadow(el), depth = 0; cur && depth < 64; cur = parentAcrossShadow(cur), depth++) {
+      scroller ??= this.#w.scrollerByElement.get(cur) ?? null;
+      if (cur.hasAttribute('data-pawge-sensitive')) sensitive = true;
+      if (cur.hasAttribute('data-pawge-no-fx')) noFx = true;
+      if (cur instanceof HTMLElement && cur.isContentEditable) inInput = true;
+      if (!fixed && this.#style(cur).position === 'fixed') fixed = true;
+    }
+    let sticky: Entity | null = null;
+    for (let cur = parentAcrossShadow(el), depth = 0; cur && depth < 64 && !sticky; cur = parentAcrossShadow(cur), depth++) {
+      const e = this.#w.byElement.get(cur);
+      if (e?.sticky === true) sticky = e;
+    }
+    return { scroller, fixed, sensitive, noFx, inInput, sticky, platformTop: null };
+  }
+
+  #visit(frame: Frame, vp: { readonly width: number; readonly height: number }): void {
+    const { el, ctx } = frame;
+    if (this.#skipped(el)) return;
+    const r = el.getBoundingClientRect();
+    const tag = el.tagName.toUpperCase();
+    if (r.width === 0 && r.height === 0) {
+      // display: contents 的元素自身无盒但子元素可见
+      if (el.childElementCount > 0 && this.#style(el).display === 'contents') this.#pushChildren(el, ctx);
+      else if (el.shadowRoot) this.#pushChildren(el, ctx);
+      return;
+    }
+    const nearY = vp.height * NEAR_VIEWPORT_RATIO;
+    const far = r.bottom < -nearY || r.top > vp.height + nearY || r.right < -vp.width * 0.5 || r.left > vp.width * 1.5;
+    if (far && !ctx.fixed) {
+      // 远离视口：小元素连同子树一起跳过；大容器继续向下找靠近视口的部分
+      if (r.height < vp.height * 2 && r.width < vp.width * 2) return;
+      this.#pushChildren(el, ctx);
+      return;
+    }
+    const style = this.#style(el);
+    this.#measured++;
+    if (!isRendered(style)) {
+      if (style.visibility === 'hidden' && style.display !== 'none') this.#pushChildren(el, ctx);
+      return;
+    }
+    const fixed = ctx.fixed || style.position === 'fixed';
+    const sensitive = ctx.sensitive || el.hasAttribute('data-pawge-sensitive');
+    const noFx = ctx.noFx || el.hasAttribute('data-pawge-no-fx');
+    // 敏感容器自身已整体回避；其中的输入控件一律升级为 sensitiveInput
+    const ownAvoid = avoidReasonOf(el, false);
+    const avoid = ctx.sensitive && ownAvoid === 'input' ? 'sensitiveInput' : ownAvoid;
+    const area = r.width * r.height;
+    const vpArea = vp.width * vp.height;
+
+    // 滚动 / 裁剪容器
+    let scroller = ctx.scroller;
+    if (clipsContent(style) && tag !== 'BODY' && tag !== 'HTML' && !REPLACED.has(tag)) scroller = this.#ensureScroller(el, r, style, ctx);
+
+    const floating = fixed && area < vpArea * FLOATING_WIDGET_MAX_AREA && r.bottom >= vp.height - FLOATING_WIDGET_EDGE_PX && (r.left <= FLOATING_WIDGET_EDGE_PX || r.right >= vp.width - FLOATING_WIDGET_EDGE_PX) && r.top > vp.height * 0.5;
+    const isOverlay = fixed && r.width >= vp.width * 0.85 && r.height >= vp.height * 0.85 && background(style)[3] >= 38 && avoid === null;
+    if (isOverlay) this.#w.overlays.add(el);
+
+    const isPlatformCandidate =
+      avoid === null &&
+      !floating &&
+      !ctx.inInput &&
+      tag !== 'BODY' &&
+      r.width >= MIN_PLATFORM_WIDTH &&
+      r.height >= MIN_PLATFORM_HEIGHT &&
+      !isOverlay &&
+      (style.display !== 'inline' || REPLACED.has(tag)) &&
+      (BLOCK_PLATFORM_TAGS.has(tag) || hasVisualBox(style) || el.hasAttribute('data-pawge-perch') || el.hasAttribute('data-pawge-material') || el.hasAttribute('data-pawge-cue') || el.getAttribute('role') === 'button') &&
+      !(r.width >= vp.width * 0.95 && r.height >= vp.height * 0.9 && !hasVisualBox(style));
+    const duplicate = ctx.platformTop !== null && Math.abs(ctx.platformTop.y - r.top) < 3 && r.left >= ctx.platformTop.x0 - 1 && r.right <= ctx.platformTop.x1 + 1;
+
+    const sticky = style.position === 'sticky';
+    const bg = background(style);
+    const front = el.getAttribute('data-pawge-occluder') === 'front' || ((fixed || sticky) && area <= vpArea * FRONT_OCCLUDER_MAX_AREA && bg[3] >= 217 && r.width >= vp.width * 0.4);
+    const peekable = isPlatformCandidate && bg[3] >= 217 && r.height >= 48 && r.width >= 64 && !fixed;
+
+    let entity: Entity | null = null;
+    if (avoid !== null || floating || (isPlatformCandidate && !duplicate) || front || peekable || sticky) {
+      entity = this.#ensureEntity(el, r, ctx.scroller, fixed, sticky, ctx.sticky);
+      entity.avoid = floating ? 'floatingWidget' : avoid;
+      entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, sensitive || noFx || ctx.inInput, vp) : null;
+      entity.occluder = front || peekable ? { zOrder: this.#zOrder(style, fixed), alwaysFront: front, borderRadius: borderRadius(style) } : null;
+    }
+
+    const childCtx: Ctx = {
+      scroller,
+      fixed,
+      sensitive,
+      noFx,
+      inInput: ctx.inInput || avoid === 'input' || avoid === 'sensitiveInput',
+      sticky: sticky && entity ? entity : ctx.sticky,
+      platformTop: entity?.platform ? { y: r.top, x0: r.left, x1: r.right } : ctx.platformTop,
+    };
+    if (tag === 'SVG' || tag === 'VIDEO' || tag === 'AUDIO' || tag === 'CANVAS' || tag === 'IFRAME' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    this.#pushChildren(el, childCtx);
+  }
+
+  #pushChildren(el: Element, ctx: Ctx): void {
+    // 逆序入栈，保证按文档顺序出栈（祖先先于后代，滚动容器先于其内容）
+    const shadow = el.shadowRoot; // 只有 open 的 Shadow 可读；closed 的宿主整体视为不透明盒子
+    if (shadow) for (let c = shadow.lastElementChild; c; c = c.previousElementSibling) this.#stack.push({ el: c, ctx });
+    for (let c = el.lastElementChild; c; c = c.previousElementSibling) this.#stack.push({ el: c, ctx });
+  }
+
+  #ensureEntity(el: Element, r: DOMRect, scroller: Scroller | null, fixed: boolean, sticky: boolean, stickyHost: Entity | null): Entity {
+    let e = this.#w.byElement.get(el);
+    if (!e) {
+      const id = this.#w.registrar.register(el);
+      e = { id, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, occluder: null, avoid: null, near: true, dirty: false, seenPass: this.#pass, stickyHost };
+      this.#w.byElement.set(el, e);
+      this.#w.entities.set(id, e);
+      this.#w.observe(el);
+    } else {
+      if (e.scrollParent !== scroller) {
+        e.scrollParent?.entities.delete(e);
+        e.scrollParent = scroller;
+      }
+      if (!this.#w.leases.isFrozen(e.id)) {
+        e.layout.x = r.x;
+        e.layout.y = r.y;
+        e.layout.width = r.width;
+        e.layout.height = r.height;
+      }
+      e.fixed = fixed;
+      e.sticky = sticky;
+      e.stickyHost = stickyHost;
+      e.seenPass = this.#pass;
+      e.dirty = false;
+    }
+    scroller?.entities.add(e);
+    return e;
+  }
+
+  #ensureScroller(el: Element, r: DOMRect, style: StyleView, ctx: Ctx): Scroller {
+    let s = this.#w.scrollerByElement.get(el);
+    if (!s) {
+      const id = this.#w.registrar.register(el);
+      s = {
+        id,
+        ref: new WeakRef(el),
+        parent: ctx.scroller,
+        fixed: ctx.fixed || style.position === 'fixed',
+        layout: { x: r.x, y: r.y, width: r.width, height: r.height },
+        inset: { l: 0, t: 0, w: r.width, h: r.height },
+        scrollLeft: el.scrollLeft,
+        scrollTop: el.scrollTop,
+        clip: { x: r.x, y: r.y, width: r.width, height: r.height },
+        scrollable: isScroller(style),
+        children: new Set(),
+        entities: new Set(),
+        scrollDirty: false,
+      };
+      ctx.scroller?.children.add(s);
+      this.#w.scrollerByElement.set(el, s);
+      this.#w.scrollers.set(id, s);
+      this.#w.observe(el);
+    }
+    this.#measureScroller(s, el, r);
+    return s;
+  }
+
+  #measureScroller(s: Scroller, el: Element, r: DOMRect): void {
+    s.layout.x = r.x;
+    s.layout.y = r.y;
+    s.layout.width = r.width;
+    s.layout.height = r.height;
+    s.inset = { l: el.clientLeft, t: el.clientTop, w: el.clientWidth || r.width, h: el.clientHeight || r.height };
+    s.scrollLeft = el.scrollLeft;
+    s.scrollTop = el.scrollTop;
+    s.scrollDirty = false;
+    recomputeClip(s);
+  }
+
+  #zOrder(style: StyleView, fixed: boolean): number {
+    const z = Number.parseInt(style.zIndex, 10);
+    return (Number.isFinite(z) ? z : 0) + (fixed ? 1 : 0);
+  }
+
+  #platformInfo(el: Element, style: CSSStyleDeclaration, r: DOMRect, restricted: boolean, vp: { readonly width: number; readonly height: number }): PlatformInfo {
+    const semantic = semanticOf(el, style);
+    const mat = materialOf(el, style, semantic);
+    const surface = surfaceColorOf(el, (e) => this.#style(e), this.#pageBg);
+    const perchAttr = el.getAttribute('data-pawge-perch');
+    return {
+      semantic,
+      material: mat.material,
+      materialSource: mat.source,
+      surfaceColor: surface,
+      borderRadius: borderRadius(style),
+      perch: perchAttr === 'preferred' || perchAttr === 'never' ? perchAttr : 'normal',
+      hostCue: el.getAttribute('data-pawge-cue'),
+      domCapabilities: domCapabilitiesOf(el, style, semantic, {
+        area: r.width * r.height,
+        viewportArea: vp.width * vp.height,
+        restricted,
+        styleOf: (e) => this.#style(e),
+        highlightApi: this.#w.highlightApi,
+        solidBackground: surface[3] >= 250,
+      }),
+      climbable: r.height >= 40 && r.width >= 48,
+    };
+  }
+}

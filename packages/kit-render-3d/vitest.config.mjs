@@ -18,6 +18,7 @@ export default defineProject({
         launchOptions: {
           firefoxUserPrefs: {
             'webgl.force-enabled': true,
+            'webgl.forbid-software': false,
             'webgl.disabled': false,
             'webgl.enable-webgl2': true,
             'webgl.out-of-process': false,

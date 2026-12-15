@@ -1,0 +1,8 @@
+{
+  "name": "@pawge/eslint-plugin",
+  "private": true,
+  "type": "module",
+  "description": "Pawge 仓库专用 ESLint 规则：隐私禁区、CSP 安全与 SSR 安全（蓝图 2.3、7.5、9.1、11.1、11.3）",
+  "exports": { ".": "./index.mjs" },
+  "peerDependencies": { "eslint": "^10.0.0" }
+}

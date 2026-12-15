@@ -1,0 +1,84 @@
+// @ts-check
+import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
+import boundaries from 'eslint-plugin-boundaries';
+import globals from 'globals';
+import pawge from '@pawge/eslint-plugin';
+import { ELEMENTS, TEST_EXTRA_ALLOW, TEST_FILE_GLOBS } from './tools/dag/dag.mjs';
+
+/** 运行时代码：库包、宠物与应用（Studio 与站点的构建脚本除外） */
+const RUNTIME_TS = ['packages/**/*.{ts,tsx}', 'pets/**/*.{ts,tsx}', 'apps/**/*.{ts,tsx}', 'tools/lint-fixtures/cases/**/*.{ts,tsx}'];
+/** 隐私规则唯一豁免（蓝图 9.1：经 Range.toString() 读取一个字符，需代码审查） */
+const PRIVACY_ALLOWLIST = ['packages/dom-sandbox/src/glyph-read.ts'];
+
+const boundaryElements = ELEMENTS.map((e) => ({ type: e.type, pattern: e.pattern }));
+const boundaryPolicies = ELEMENTS.map((e) => ({
+  from: { element: { type: e.type } },
+  allow: { to: { element: { types: e.allow } } },
+}));
+
+export default tseslint.config(
+  {
+    ignores: ['**/node_modules/**', '**/dist/**', '**/coverage/**', '**/.astro/**', 'tools/lint-fixtures/cases/**'],
+  },
+  js.configs.recommended,
+  {
+    files: ['**/*.{js,mjs,cjs}'],
+    languageOptions: { globals: { ...globals.node } },
+  },
+  {
+    files: ['**/*.{ts,tsx}'],
+    extends: [...tseslint.configs.strictTypeChecked],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    rules: {
+      '@typescript-eslint/consistent-type-imports': 'error',
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
+    },
+  },
+  {
+    files: RUNTIME_TS,
+    plugins: { pawge, boundaries },
+    settings: {
+      'boundaries/elements': boundaryElements,
+      'boundaries/include': ['packages/**', 'pets/**', 'apps/**', 'tools/**'],
+      'import/resolver': { typescript: { alwaysTryTypes: true, conditionNames: ['@pawge/source', 'types', 'import', 'default'] } },
+    },
+    rules: {
+      'pawge/no-host-content-read': 'error',
+      'pawge/no-network': 'error',
+      'pawge/no-unsafe-html': 'error',
+      'pawge/no-unload': 'error',
+      'pawge/no-toplevel-browser-globals': 'error',
+      'boundaries/dependencies': ['error', { default: 'disallow', policies: boundaryPolicies }],
+    },
+  },
+  {
+    // 蓝图 11.1：核心底座与全部 2D 工具包零 Three.js 依赖，只有 3D 工具包（及选用它的宠物与应用）可以引入
+    files: ['packages/**/*.{ts,tsx}', 'tools/lint-fixtures/cases/packages/**/*.{ts,tsx}'],
+    ignores: ['packages/kit-render-3d/**', 'tools/lint-fixtures/cases/packages/kit-render-3d/**'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [{ regex: '^three($|/)', message: '只有 @pawge/kit-render-3d 可以依赖 three（蓝图 11.1）。' }] }],
+    },
+  },
+  {
+    files: TEST_FILE_GLOBS,
+    rules: {
+      'boundaries/dependencies': ['error', {
+        default: 'disallow',
+        policies: ELEMENTS.map((e) => ({
+          from: { element: { type: e.type } },
+          allow: { to: { element: { types: [...e.allow, ...TEST_EXTRA_ALLOW] } } },
+        })),
+      }],
+      // 测试可以在模块顶层准备 DOM 夹具
+      'pawge/no-toplevel-browser-globals': 'off',
+    },
+  },
+  {
+    files: PRIVACY_ALLOWLIST,
+    rules: { 'pawge/no-host-content-read': 'off' },
+  },
+);

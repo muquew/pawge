@@ -1,0 +1,6 @@
+{
+  "name": "@pawge/lint-fixtures",
+  "private": true,
+  "type": "module",
+  "description": "每条 Lint 禁令的反例与正例夹具；verify.mjs 断言反例确实报错、正例零误报（实施计划 P0.1）"
+}

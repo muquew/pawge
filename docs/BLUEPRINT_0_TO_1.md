@@ -934,7 +934,9 @@ export interface PerceptionController {
 
 **变更风暴降级**：在线文档、表格、行情页等宿主可能每秒产生数万条 DOM 变更。当 `MutationObserver` 记录数连续 `2s` 超过每秒 `5000` 条时，感知层断开全文档子树观察，改为“只观察已登记实体 + 每 `2s` 一次空闲增量重扫”的粗粒度模式，风暴平息 `10s` 后恢复；切换记入诊断。
 
-**应用型页面**：当页面主体是单屏应用而非文档（根滚动高度不超过视口 `1.1` 倍，且单个 `canvas` / 地图 / 编辑器容器占可见区 `> 60%`），或可用平台少于 `3` 个时，`signals.appLike = true`。此时宠物默认在视口底边与侧边栖息与巡游，不登上应用画布区域，自主技能频率按 `rare` 处理，避免遮挡在线编辑器、地图等工作区。
+**应用型页面**：当页面主体是单屏应用而非文档（根滚动高度不超过视口 `1.1` 倍，且单个 `canvas` / 地图 / 编辑器容器占可见区 `> 60%`），或可用平台少于 `3` 个时，`signals.appLike = true`。如何处理取决于是谁装的宠物：
+- **浏览器扩展**（访客自己的宠物进入别人的网站）：默认在应用型页面上**不出现**，宠物留在“它在别处”状态，用户可在 Popup 中对单个站点改为允许。
+- **站长 SDK**：站长在自己的页面上主动安装了宠物，判断应由站长做，因此默认照常出现；站长可用 `appPages` 选项改为 `'hide'`（不出现）或 `'edge'`（只在边缘栖息、低频活动）。
 
 **自身效果不污染几何**：T1 合成效果会改变 `getBoundingClientRect()` 的结果（`transform` 计入包围盒）。感知层经内核注入的 `LeaseGeometryView`（第 4.3 节，不 import `dom-sandbox`）获知哪些实体正持有合成租约：这些实体在租约期间**冻结为签发租约前的布局几何**，不重测、不因此标脏；平台在快照中额外带 `effectOffset`（宠物所站平台被踩下沉时的实时位移），由 Locomotion 叠加，使宠物随按钮一起下沉而不会被判离台。租约释放后该实体补测一次。
 
@@ -1419,7 +1421,11 @@ export interface PawgeDiagnostics {
 
 export interface PawgeOptions {
   readonly pet?: PetInput | undefined;
-  readonly pets?: ReadonlyArray<PetInput> | undefined; // 同屏至多 4 只，超出的忽略并记入诊断
+  readonly pets?: ReadonlyArray<PetInput> | undefined;
+  /** 同屏宠物上限，默认 4，站长可调高；不设硬上限，超过 8 只时诊断给出性能告警。页面级打扰配额与宠物数量无关，宠物再多也不会更频繁地触碰页面 */
+  readonly maxPets?: number | undefined;
+  /** 应用型页面（第 4.4 节）的处理方式，SDK 默认 'normal'；扩展固定按 'hide' 起步，用户可按站点放开 */
+  readonly appPages?: 'normal' | 'edge' | 'hide' | undefined;
   readonly locale?: string | undefined; // 默认取 navigator.language，按 7.5 节回退链匹配
   readonly scale?: number | undefined; // 0.5 - 2.0，默认 1.0
   readonly zIndex?: number | undefined; // 默认 2147483000

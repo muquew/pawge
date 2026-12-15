@@ -11,7 +11,15 @@ const RUNTIME_TS = ['packages/**/*.{ts,tsx}', 'pets/**/*.{ts,tsx}', 'apps/**/*.{
 /** 隐私规则唯一豁免（蓝图 9.1：经 Range.toString() 读取一个字符，需代码审查） */
 const PRIVACY_ALLOWLIST = ['packages/dom-sandbox/src/glyph-read.ts'];
 
+/** testkit 只用于测试，从不进入运行时产物；它需要逐字比较宿主 DOM 以断言零残留 */
+const TEST_ONLY_PACKAGES = ['packages/testkit/**'];
+
 const boundaryElements = ELEMENTS.map((e) => ({ type: e.type, pattern: e.pattern }));
+const BOUNDARY_SETTINGS = {
+  'boundaries/elements': boundaryElements,
+  'boundaries/include': ['packages/**', 'pets/**', 'apps/**', 'tools/**'],
+  'import/resolver': { typescript: { alwaysTryTypes: true, conditionNames: ['@pawge/source', 'types', 'import', 'default'] } },
+};
 const boundaryPolicies = ELEMENTS.map((e) => ({
   from: { element: { type: e.type } },
   allow: { to: { element: { types: e.allow } } },
@@ -36,16 +44,13 @@ export default tseslint.config(
       '@typescript-eslint/consistent-type-imports': 'error',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
+      '@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }],
     },
   },
   {
     files: RUNTIME_TS,
     plugins: { pawge, boundaries },
-    settings: {
-      'boundaries/elements': boundaryElements,
-      'boundaries/include': ['packages/**', 'pets/**', 'apps/**', 'tools/**'],
-      'import/resolver': { typescript: { alwaysTryTypes: true, conditionNames: ['@pawge/source', 'types', 'import', 'default'] } },
-    },
+    settings: BOUNDARY_SETTINGS,
     rules: {
       'pawge/no-host-content-read': 'error',
       'pawge/no-network': 'error',
@@ -65,6 +70,8 @@ export default tseslint.config(
   },
   {
     files: TEST_FILE_GLOBS,
+    plugins: { pawge, boundaries },
+    settings: BOUNDARY_SETTINGS,
     rules: {
       'boundaries/dependencies': ['error', {
         default: 'disallow',
@@ -81,6 +88,10 @@ export default tseslint.config(
     // 契约签名逐字取自蓝图（如 ScopedStorage.readState<T>()），由调用方指定 T，属于有意设计
     files: ['packages/contracts/src/**/*.ts'],
     rules: { '@typescript-eslint/no-unnecessary-type-parameters': 'off' },
+  },
+  {
+    files: TEST_ONLY_PACKAGES,
+    rules: { 'pawge/no-host-content-read': 'off' },
   },
   {
     files: PRIVACY_ALLOWLIST,

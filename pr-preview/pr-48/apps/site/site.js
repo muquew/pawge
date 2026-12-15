@@ -1,10 +1,10 @@
 /**
  * Pawge site script.
- * IA: stage hero -> selected-pet showcase -> perception world -> install
- * -> manners. There is no pet selector: clicking a roaming pet selects
- * it (poke/drag keep working), and the showcase, install snippets and
- * selected-name tag follow. Showcase buttons and the world table are
- * derived from the real pet packs at runtime — no duplicated lists.
+ * The page is one article; both pets live in it. There is no selector
+ * and no fixed panel: clicking a pet selects it and opens its skill
+ * wheel beside it (技能/动作/表情 sectors, items derived from the real
+ * pet pack). Summon, day/night and the perception X-ray live in the
+ * top bar. Install snippets follow the selected pet.
  */
 (function () {
   'use strict';
@@ -22,6 +22,8 @@
   ];
   const packs = {};   // id -> petpack json (loaded below)
   let selectedPet = PETS[0].id;
+  let wheelCat = 'skills';
+  let wheelOpen = false;
 
   /* ================= install snippets (follow the selected pet) ================= */
   function snippetFor(stack, pet) {
@@ -50,7 +52,7 @@
         tab.className = 'code-tab' + (stack === currentStack ? ' active' : '');
         tab.setAttribute('role', 'tab');
         tab.setAttribute('aria-selected', String(stack === currentStack));
-        tab.textContent = t(`adapters.tab${stack[0].toUpperCase()}${stack.slice(1)}`);
+        tab.textContent = t(`adapters.tab${stack === 'wordpress' ? 'WordPress' : stack[0].toUpperCase() + stack.slice(1)}`);
         tab.addEventListener('click', () => { currentStack = stack; renderStack(); });
         codeTabs.appendChild(tab);
       }
@@ -71,7 +73,7 @@
     });
   }
 
-  /* ================= world widgets: real buttons, real tabs ================= */
+  /* ================= article widgets: real buttons, real tabs ================= */
   let worldClicks = 0;
   const worldBtnCount = document.getElementById('worldBtnCount');
   function renderWorldCount() {
@@ -95,7 +97,7 @@
   });
   renderTab();
 
-  /* ================= privacy sample form ================= */
+  /* ================= privacy form woven into the article ================= */
   const demoForm = document.getElementById('demoSensitiveForm');
   const formStatus = document.getElementById('formStatus');
   let lastStatusKey = '';
@@ -132,9 +134,9 @@
     return;
   }
 
-  /* ================= mount both pets ================= */
+  /* ================= mount both pets into the article ================= */
   const statsEl = document.getElementById('perceptionStats');
-  const toggleBtn = document.getElementById('togglePerceptionBtn');
+  const xrayBtn = document.getElementById('xrayBtn');
   let latestSnap = { mode: 'ground', platformKind: null };
   let overlayOpen = false;
   let loadFailed = false;
@@ -162,20 +164,16 @@
         state: describeState(latestSnap),
       });
     }
-    if (toggleBtn) {
-      toggleBtn.setAttribute('aria-pressed', String(overlayOpen));
-      toggleBtn.textContent = t(overlayOpen ? 'bar.visHide' : 'bar.visShow');
-    }
+    if (xrayBtn) xrayBtn.setAttribute('aria-pressed', String(overlayOpen));
   }
 
-  const stageCard = document.getElementById('stageCard');
-  const stageEl = document.getElementById('petsStage');
+  const skillStage = document.getElementById('skillStage');
   const handles = {};
   handles.bookmark = window.Pawge.mount({
     pet: PETS[0].packUrl,
     autonomy: true,
     spawn: (metrics) => ({
-      platformSelector: '.stage-card',
+      platformSelector: '#lede',
       align: metrics.vw <= 960 ? 0.78 : 0.76,
       facing: -1,
       ...(metrics.vw <= 960 ? { minHeadroom: 64 } : {}),
@@ -191,7 +189,7 @@
     autonomy: true,
     spawnSelector: '#hero-title',
     onCastChange(verb) {
-      document.querySelectorAll('#petSkillBtns .pets-btn').forEach((b) => {
+      document.querySelectorAll('#wheelItems .pets-btn').forEach((b) => {
         b.classList.toggle('casting', Boolean(verb) && b.dataset.skill === verb);
       });
     },
@@ -211,7 +209,7 @@
   handles.chameleon.ready.then(() => { window.__PAWGE_CHAMELEON_HANDLE__ = handles.chameleon; })
     .catch((err) => console.error('[Pawge chameleon mount error]', err));
 
-  /* ================= perception debug: both pets' platforms ================= */
+  /* ================= perception X-ray: both pets' platforms/walls ================= */
   let chamDebugEl = null;
   function renderChamDebug() {
     if (chamDebugEl) { chamDebugEl.remove(); chamDebugEl = null; }
@@ -230,8 +228,8 @@
     }
     document.body.appendChild(chamDebugEl);
   }
-  if (toggleBtn) {
-    toggleBtn.addEventListener('click', () => {
+  if (xrayBtn) {
+    xrayBtn.addEventListener('click', () => {
       const world = handles.bookmark.world;
       overlayOpen = world ? Boolean(world.overlay.toggle()) : !overlayOpen;
       renderChamDebug();
@@ -240,7 +238,38 @@
     addEventListener('resize', () => { if (overlayOpen) renderChamDebug(); });
   }
 
-  /* ================= showcase derived from pet packs ================= */
+  /* ================= top bar: summon + day/night ================= */
+  function summonSelected() {
+    if (skillStage) skillStage.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (selectedPet === 'chameleon') {
+      if (handles.chameleon.pet) handles.chameleon.pet.goToElement(skillStage);
+    } else if (handles.bookmark.world) {
+      const plats = handles.bookmark.world.perception.platforms;
+      const plat = plats.find((q) => q.el === skillStage)
+        || plats.find((q) => skillStage && q.el && skillStage.contains(q.el));
+      if (plat) handles.bookmark.world.walker.goToPlatform(plat);
+    }
+  }
+  const summonBtn = document.getElementById('summonBtn');
+  if (summonBtn) summonBtn.addEventListener('click', () => { setPetStatus(''); summonSelected(); });
+
+  const dayNightBtn = document.getElementById('dayNightBtn');
+  let night = false;
+  function renderDayNight() {
+    if (!dayNightBtn) return;
+    dayNightBtn.setAttribute('aria-pressed', String(night));
+    dayNightBtn.textContent = t(night ? 'pets.day' : 'pets.night');
+  }
+  if (dayNightBtn) dayNightBtn.addEventListener('click', () => {
+    night = !night;
+    renderDayNight();
+    if (handles.chameleon.pet) handles.chameleon.pet.setDayNight(night ? 'night' : 'day');
+    if (handles.bookmark.pet) { if (night) handles.bookmark.pet.sleep(); else handles.bookmark.pet.wake(); }
+  });
+  renderDayNight();
+
+  /* ================= skill wheel beside the pet ================= */
+  const wheel = document.getElementById('petWheel');
   const petStatus = document.getElementById('petStatus');
   function setPetStatus(key) { if (petStatus) petStatus.textContent = key ? t(key) : ''; }
   // actions = authored poses minus engine locomotion/transition states
@@ -250,21 +279,11 @@
     return (pack.supportedPoses || []).filter((pose) =>
       !ENGINE_POSES.has(pose) && !/_(enter|exit)$/.test(pose) && !pose.startsWith('cast_'));
   }
-  function summonSelected() {
-    if (selectedPet === 'chameleon') {
-      if (handles.chameleon.pet) handles.chameleon.pet.goToElement(stageCard);
-    } else if (handles.bookmark.world) {
-      const plats = handles.bookmark.world.perception.platforms;
-      const plat = plats.find((q) => q.el === stageCard)
-        || plats.find((q) => stageCard && q.el && stageCard.contains(q.el));
-      if (plat) handles.bookmark.world.walker.goToPlatform(plat);
-    }
-  }
   function castSelectedSkill(id) {
     const ok = selectedPet === 'bookmark'
-      ? handles.bookmark.castSkill(id, stageCard)
+      ? handles.bookmark.castSkill(id, skillStage)
       : handles.chameleon.castSkill(id);
-    if (!ok) summonSelected(); // travelling/cooldown: bring it to the stage
+    if (!ok) summonSelected(); // travelling/cooldown: bring it to the stage paragraph
     setPetStatus(ok ? '' : 'pets.castRetry');
   }
   function runSelectedAction(name) {
@@ -288,44 +307,58 @@
       handles.chameleon.pet.setMood(name === 'neutral' ? 'normal' : name, name === 'neutral' ? 0 : 2800);
     }
   }
-  function fillButtons(elId, items, onPick) {
-    const host = document.getElementById(elId);
+  const labelOf = (key, fallback) => {
+    const v = t(key);
+    return v === key ? fallback : v;
+  };
+  function wheelItems() {
+    const pack = packs[selectedPet];
+    if (!pack) return [];
+    if (wheelCat === 'skills') {
+      return (pack.skills || []).map((s) => ({
+        id: s.verb || s.id,
+        label: (s.name && (s.name[lang()] || s.name.en)) || s.id,
+        run: castSelectedSkill,
+      }));
+    }
+    if (wheelCat === 'actions') {
+      return packActions(pack).map((pose) => ({
+        id: pose, label: labelOf(`pets.act.${pose}`, pose), run: runSelectedAction,
+      }));
+    }
+    return (pack.expressions || []).map((e) => {
+      const name = typeof e === 'string' ? e : e.name;
+      return { id: name, label: labelOf(`pets.expr.${name}`, name), run: runSelectedExpression };
+    });
+  }
+  function renderWheel() {
+    if (!wheel) return;
+    const nameEl = document.getElementById('wheelName');
+    const descEl = document.getElementById('wheelDesc');
+    if (nameEl) nameEl.textContent = t(`pets.${selectedPet}.name`);
+    if (descEl) descEl.textContent = t(`pets.${selectedPet}.desc`);
+    wheel.querySelectorAll('[data-wheel-cat]').forEach((btn) => {
+      const active = btn.dataset.wheelCat === wheelCat;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    const host = document.getElementById('wheelItems');
     if (!host) return;
     host.textContent = '';
-    for (const item of items) {
+    for (const item of wheelItems()) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'pets-btn';
       btn.dataset.skill = item.id;
       btn.textContent = item.label;
-      btn.addEventListener('click', () => onPick(item.id));
+      btn.addEventListener('click', () => item.run(item.id));
       host.appendChild(btn);
     }
   }
-  const labelOf = (key, fallback) => {
-    const v = t(key);
-    return v === key ? fallback : v;
-  };
-  function renderShowcase() {
-    const nameEl = document.getElementById('petName');
-    const descEl = document.getElementById('petDesc');
-    const tagEl = document.getElementById('petPanelTag');
-    if (nameEl) nameEl.textContent = t(`pets.${selectedPet}.name`);
-    if (descEl) descEl.textContent = t(`pets.${selectedPet}.desc`);
-    const pack = packs[selectedPet];
-    if (tagEl) tagEl.textContent = pack ? `${t('pets.selected')} · ${pack.renderer || 'puppet'}` : t('pets.selected');
-    if (!pack) return;
-    fillButtons('petSkillBtns', (pack.skills || []).map((s) => ({
-      id: s.verb || s.id,
-      label: (s.name && (s.name[lang()] || s.name.en)) || s.id,
-    })), castSelectedSkill);
-    fillButtons('petActionBtns', packActions(pack).map((pose) => ({
-      id: pose, label: labelOf(`pets.act.${pose}`, pose),
-    })), runSelectedAction);
-    fillButtons('petExprBtns', (pack.expressions || []).map((e) => {
-      const name = typeof e === 'string' ? e : e.name;
-      return { id: name, label: labelOf(`pets.expr.${name}`, name) };
-    }), runSelectedExpression);
+  if (wheel) {
+    wheel.querySelectorAll('[data-wheel-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => { wheelCat = btn.dataset.wheelCat; setPetStatus(''); renderWheel(); });
+    });
   }
   function renderPetTable() {
     const body = document.getElementById('petTableBody');
@@ -349,31 +382,17 @@
   for (const { id, packUrl } of PETS) {
     fetch(packUrl).then((r) => r.json()).then((pack) => {
       packs[id] = pack;
-      renderShowcase();
+      renderWheel();
       renderPetTable();
     }).catch((err) => console.error('[Pawge pack load]', id, err));
   }
-  renderShowcase();
+  renderWheel();
 
-  const summonBtn = document.getElementById('petSummonBtn');
-  if (summonBtn) summonBtn.addEventListener('click', () => { setPetStatus(''); summonSelected(); });
-  const dayBtn = document.getElementById('petDayBtn');
-  const nightBtn = document.getElementById('petNightBtn');
-  function setStageDayNight(night) {
-    if (stageEl) stageEl.classList.toggle('night', night);
-    if (dayBtn) { dayBtn.classList.toggle('active', !night); dayBtn.setAttribute('aria-pressed', String(!night)); }
-    if (nightBtn) { nightBtn.classList.toggle('active', night); nightBtn.setAttribute('aria-pressed', String(night)); }
-    if (handles.chameleon.pet) handles.chameleon.pet.setDayNight(night ? 'night' : 'day');
-    if (handles.bookmark.pet) { if (night) handles.bookmark.pet.sleep(); else handles.bookmark.pet.wake(); }
-  }
-  if (dayBtn) dayBtn.addEventListener('click', () => setStageDayNight(false));
-  if (nightBtn) nightBtn.addEventListener('click', () => setStageDayNight(true));
-
-  /* ================= click a pet = select it =================
+  /* ================= click a pet = select it + open its wheel =================
    * Selection listens on pointerdown but never prevents default: the
    * pets' own poke (on click) and drag handling run exactly as before.
-   * The selected pet wears a name tag; the panel follows. */
-  const selectedTag = document.getElementById('selectedTag');
+   * The wheel is anchored below/beside the pet and follows it; tapping
+   * anywhere else closes it. Dragging the pet closes it too. */
   function petBox(id) {
     if (id === 'chameleon') {
       const pet = handles.chameleon.pet && handles.chameleon.pet.pet;
@@ -385,22 +404,32 @@
     const r = slot.getBoundingClientRect();
     return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
   }
-  function selectPet(id) {
+  function closeWheel() {
+    wheelOpen = false;
+    if (wheel) wheel.hidden = true;
+  }
+  function openWheel() {
+    wheelOpen = true;
+    renderWheel();
+    if (wheel) wheel.hidden = false;
+  }
+  function selectPet(id, open) {
     if (!PETS.some((p) => p.id === id)) return;
     const changed = id !== selectedPet;
     selectedPet = id;
     setPetStatus('');
-    renderShowcase();
     renderStack();
-    if (selectedTag) selectedTag.textContent = t(`pets.${id}.name`);
     if (changed && id === 'bookmark' && handles.bookmark.pet) {
       handles.bookmark.pet.setExpression('happy');
     }
     window.__PAWGE_SELECTED_PET__ = id;
+    if (open) openWheel(); else renderWheel();
   }
   window.__PAWGE_SELECTED_PET__ = selectedPet;
-  if (selectedTag) selectedTag.textContent = t(`pets.${selectedPet}.name`);
+  window.__PAWGE_WHEEL_OPEN__ = () => wheelOpen;
+  let downAt = null;
   document.addEventListener('pointerdown', (e) => {
+    if (wheel && !wheel.hidden && wheel.contains(e.target)) return;
     let best = null, bestDist = Infinity;
     for (const { id } of PETS) {
       const box = petBox(id);
@@ -409,30 +438,62 @@
       const dist = Math.hypot(e.clientX - (box.left + box.right) / 2, e.clientY - (box.top + box.bottom) / 2);
       if (dist < bestDist) { bestDist = dist; best = id; }
     }
-    if (best) selectPet(best);
-  }, { passive: true });
-  (function followTag() {
-    requestAnimationFrame(followTag);
-    if (!selectedTag) return;
-    const box = petBox(selectedPet);
-    if (!box) { selectedTag.classList.remove('on'); return; }
-    const cx = (box.left + box.right) / 2;
-    const onScreen = box.bottom > 0 && box.top < innerHeight && cx > -60 && cx < innerWidth + 60;
-    selectedTag.classList.toggle('on', onScreen);
-    if (onScreen) {
-      selectedTag.style.left = `${Math.max(56, Math.min(innerWidth - 56, cx))}px`;
-      selectedTag.style.top = `${Math.max(40, box.top - 10)}px`;
+    if (best) {
+      downAt = { x: e.clientX, y: e.clientY };
+      selectPet(best, true);
+    } else {
+      downAt = null;
+      closeWheel();
     }
+  }, { passive: true });
+  document.addEventListener('pointermove', (e) => {
+    if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 10) {
+      downAt = null;
+      closeWheel(); // it's a drag, not a tap
+    }
+  }, { passive: true });
+  document.addEventListener('pointerup', () => { downAt = null; }, { passive: true });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeWheel(); });
+
+  /* Anchor the wheel at the pet: below it by default (so it never sits
+   * on the headline), flipped above near the viewport bottom, clamped
+   * horizontally. Follows the pet while open; closes if it leaves. */
+  (function followWheel() {
+    requestAnimationFrame(followWheel);
+    if (!wheel || !wheelOpen) return;
+    const box = petBox(selectedPet);
+    if (!box) { closeWheel(); return; }
+    const cx = (box.left + box.right) / 2;
+    if (box.bottom < 0 || box.top > innerHeight || cx < -80 || cx > innerWidth + 80) {
+      closeWheel();
+      return;
+    }
+    const w = wheel.offsetWidth;
+    const h = wheel.offsetHeight;
+    const left = Math.max(12, Math.min(innerWidth - w - 12, cx - w / 2));
+    let top = box.bottom + 14;
+    if (top + h > innerHeight - 12) top = box.top - h - 14;
+    top = Math.max(76, Math.min(innerHeight - h - 12, top));
+    // never cover the headline: if the pet is up on it, drop below it
+    const h1 = document.getElementById('hero-title');
+    if (h1) {
+      const hr = h1.getBoundingClientRect();
+      if (top < hr.bottom + 8 && top + h > hr.top && left < hr.right && left + w > hr.left) {
+        top = Math.min(innerHeight - h - 12, hr.bottom + 12);
+      }
+    }
+    wheel.style.left = `${left}px`;
+    wheel.style.top = `${top}px`;
   })();
 
   if (i18n) {
     i18n.onChange(() => {
-      renderShowcase();
+      renderWheel();
       renderPetTable();
       renderStack();
       renderTab();
       renderWorldCount();
-      if (selectedTag) selectedTag.textContent = t(`pets.${selectedPet}.name`);
+      renderDayNight();
       if (lastStatusKey && formStatus) formStatus.textContent = t(lastStatusKey);
       const world = handles.bookmark.world;
       if (world) {

@@ -73,6 +73,7 @@ export function createSnapshot(init: SnapshotInit = {}): PageSnapshot {
       pageVisible: true,
       routeJustChanged: false,
       hasSelection: false,
+      focusedAvoidZoneId: null,
       appLike: false,
       msSinceScroll: 10_000,
       ...init.signals,

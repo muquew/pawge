@@ -98,6 +98,33 @@ describe('回避区与敏感分级（蓝图 4.1 第 3、4 条）', () => {
     const s = await r.until((x) => x.avoidZones.some((z) => z.reason === 'activeControl'));
     expect(s.avoidZones.find((z) => z.reason === 'activeControl')?.id).toBe(r.idOf($('#b')));
   });
+
+  it('focusedAvoidZoneId 指向焦点所在的输入类回避区（含敏感容器内的输入框与 shadow 内输入框）', async () => {
+    fixture(`
+      <input id="pw" type="password" style="width:200px;height:30px" />
+      <input id="q" type="search" style="width:200px;height:30px" />
+      <div id="host"></div>`);
+    const root = $('#host').attachShadow({ mode: 'open' });
+    const inner = document.createElement('input');
+    inner.style.cssText = 'width:200px;height:30px';
+    root.append(inner);
+    r = rig();
+    await r.until((x) => x.avoidZones.length >= 3);
+    expect(r.p.getSnapshot().signals.focusedAvoidZoneId).toBeNull();
+    $('#pw').focus();
+    let s = await r.until((x) => x.signals.focusedAvoidZoneId !== null);
+    expect(s.signals.focusedAvoidZoneId).toBe(r.idOf($('#pw')));
+    expect(s.avoidZones.find((z) => z.id === s.signals.focusedAvoidZoneId)?.reason).toBe('sensitiveInput');
+    $('#q').focus();
+    s = await r.until((x) => x.signals.focusedAvoidZoneId === r?.idOf($('#q')));
+    expect(s.avoidZones.find((z) => z.id === s.signals.focusedAvoidZoneId)?.reason).toBe('input');
+    inner.focus();
+    s = await r.until((x) => x.signals.focusedAvoidZoneId === r?.idOf(inner));
+    $('#q').blur();
+    inner.blur();
+    s = await r.until((x) => x.signals.focusedAvoidZoneId === null);
+    expect(s.signals.focusedAvoidZoneId).toBeNull();
+  });
 });
 
 describe('复杂拓扑（蓝图 4.2）', () => {
@@ -320,6 +347,9 @@ describe('隐私、预算与风暴（实施计划 P1.2 验收）', () => {
 
   it('2000 节点夹具：单个扫描时间片 P95 ≤ 8ms（记录数值）', async () => {
     fixture(Array.from({ length: 400 }, (_, i) => `<div style="${CARD}"><h4>H${String(i)}</h4><p>P</p><span>s</span><a href="#">a</a></div>`).join(''));
+    // 夹具刚插入的首次整页布局是宿主页面自己的成本（真实页面在加载时已完成），不计入感知的扫描时间片
+    document.body.getBoundingClientRect();
+    await new Promise((res) => requestAnimationFrame(() => res(undefined)));
     r = rig();
     await r.settle(1500);
     const stats = r.p.getStats();

@@ -32,6 +32,7 @@ export const CHROME_CSS = `
 .pawge-menuitem-label { flex: 1; }
 .pawge-menuitem-check { width: 1em; text-align: center; }
 .pawge-menuitem-arrow { opacity: 0.6; }
+.pawge-menuitem-badge { width: 7px; height: 7px; border-radius: 50%; background: #e5484d; margin-inline-start: 6px; flex: none; }
 .pawge-menuitem-progress { position: absolute; left: 10px; right: 10px; bottom: 2px; height: 2px; border-radius: 1px; background: rgba(64, 132, 255, 0.25); }
 .pawge-menuitem-progress > span { display: block; height: 100%; border-radius: 1px; background: rgba(64, 132, 255, 0.9); }
 .pawge-listbox { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); max-height: 40%; overflow: auto; padding: 4px; border-radius: 10px; font: 13px/1.3 system-ui, sans-serif; color: #1d2230; background: #fff; box-shadow: 0 6px 24px rgba(0,0,0,0.22); pointer-events: auto; }

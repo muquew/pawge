@@ -47,6 +47,7 @@ describe('契约类型', () => {
         case 'hostCue':
         case 'roamExit':
         case 'roamEnter':
+        case 'rest':
           return cmd.type;
         default:
           return assertNever(cmd);

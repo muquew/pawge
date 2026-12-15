@@ -1,0 +1,777 @@
+import type { EntityId, PawgeEventMap } from '@pawge/contracts';
+import { createFakeRuntime, createSnapshot, describeRuntimeModulesConformance, entityId, platform } from '@pawge/testkit';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BREAKER_TRIP_COUNT, createPawgeKernel, PRIVACY_VEIL_OPACITY } from '../src/index.js';
+import { config, flushMicrotasks, harness, ProbePet, setMode, traceRuntime, type Harness } from './helpers.js';
+
+const hostErrors: string[] = [];
+const onError = (e: ErrorEvent): void => {
+  hostErrors.push(`error:${e.message}`);
+};
+const onRejection = (e: PromiseRejectionEvent): void => {
+  hostErrors.push(`rejection:${String(e.reason)}`);
+};
+
+beforeEach(() => {
+  hostErrors.length = 0;
+  window.addEventListener('error', onError);
+  window.addEventListener('unhandledrejection', onRejection);
+});
+
+afterEach(() => {
+  window.removeEventListener('error', onError);
+  window.removeEventListener('unhandledrejection', onRejection);
+  // 任何用例都不允许把宠物的异常漏给宿主（蓝图 7.3、11.2）
+  expect(hostErrors).toEqual([]);
+});
+
+describeRuntimeModulesConformance('testkit 全替身（core 测试所用）', { create: () => createFakeRuntime().modules, requiresDom: true });
+
+describe('挂载幂等（蓝图 7.5）', () => {
+  it('重复 mount 只有一个舞台；挂载 → 卸载 → 再挂载（StrictMode）只留一个舞台', async () => {
+    const rt = createFakeRuntime();
+    let stages = 0;
+    const createStage = rt.modules.createStage.bind(rt.modules);
+    const modules = { ...rt.modules, createStage: (o: Parameters<typeof createStage>[0]) => (stages++, createStage(o)) };
+    const kernel = createPawgeKernel(modules, config());
+    await Promise.all([kernel.mount(), kernel.mount()]);
+    expect(stages).toBe(1);
+    // StrictMode：不等 mount 完成就卸载，再挂载
+    const m = kernel.unmount().then(() => kernel.mount());
+    await m;
+    expect(stages).toBe(2);
+    expect(rt.stage().disposed).toBe(false);
+    expect(kernel.getStatus().mounted).toBe(true);
+    await kernel.unmount();
+    await kernel.unmount();
+    expect(rt.stage().disposed).toBe(true);
+    expect(kernel.getStatus().mounted).toBe(false);
+  });
+
+  it('挂载中途卸载：不留第二个舞台，也不加载宠物', async () => {
+    const rt = createFakeRuntime();
+    const log: string[] = [];
+    const kernel = createPawgeKernel(rt.modules, config({ pets: [new ProbePet(log)] }));
+    const mounting = kernel.mount();
+    const unmounting = kernel.unmount();
+    await Promise.all([mounting, unmounting]);
+    expect(rt.stage().disposed).toBe(true);
+    expect(log.filter((l) => l.endsWith('.mount'))).toEqual([]);
+  });
+
+  it('舞台冲突发出可恢复的 ERR_STAGE_CONFLICT 并保持未挂载', async () => {
+    const rt = createFakeRuntime();
+    const modules = {
+      ...rt.modules,
+      createStage: () => {
+        throw Object.assign(new Error('another stage'), { code: 'ERR_STAGE_CONFLICT' });
+      },
+    };
+    const kernel = createPawgeKernel(modules, config());
+    const errors: PawgeEventMap['error'][] = [];
+    kernel.on('error', (e) => errors.push(e));
+    await kernel.mount();
+    expect(errors.map((e) => [e.code, e.recoverable])).toEqual([['ERR_STAGE_CONFLICT', true]]);
+    expect(kernel.getStatus().mounted).toBe(false);
+  });
+
+  it('privacy.disabledDomains 匹配当前主机（含子域）时不挂载', async () => {
+    const rt = createFakeRuntime();
+    const kernel = createPawgeKernel(rt.modules, config({ hostname: 'docs.example.test', privacy: { pausePerception: false, disabledDomains: ['example.test'] } }));
+    await kernel.mount();
+    expect(kernel.getStatus().mounted).toBe(false);
+  });
+
+  it('配置里的宠物在挂载时依次加载并发出 ready', async () => {
+    const rt = createFakeRuntime();
+    const log: string[] = [];
+    const kernel = createPawgeKernel(rt.modules, config({ pets: [new ProbePet(log, { id: 'a' }), () => Promise.resolve(new ProbePet(log, { id: 'b' }))] }));
+    const ready: string[][] = [];
+    kernel.on('ready', (r) => ready.push([...r.slotIds]));
+    await kernel.mount();
+    expect(ready).toEqual([['slot-1', 'slot-2']]);
+    expect(kernel.getStatus().slots.map((s) => s.petId)).toEqual(['a', 'b']);
+    await kernel.unmount();
+    expect(log.filter((l) => l.endsWith('unmount'))).toEqual(['a.unmount', 'b.unmount']);
+  });
+});
+
+describe('6 步热切换事务（蓝图 7.1）', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await harness();
+  });
+  afterEach(async () => {
+    await h.kernel.unmount();
+  });
+
+  it('调用顺序：预加载 -> 回滚旧租约 -> 旧宠落盘 -> 卸载旧宠 -> 复用 body 层 -> 挂载新宠', async () => {
+    await h.kernel.loadPet(new ProbePet(h.log, { id: 'old' }));
+    h.frames(2);
+    traceRuntime(h);
+    h.log.length = 0;
+    const events: string[] = [];
+    h.kernel.on('petRemoved', (e) => events.push(`removed:${e.petId}`));
+    h.kernel.on('petLoaded', (e) => events.push(`loaded:${e.petId}`));
+    await h.kernel.loadPet(new ProbePet(h.log, { id: 'next' }), 'slot-1');
+    expect(h.log).toEqual(['next.preload', 'sandbox.rollback(slot-1,unmount)', 'old.flush', 'old.unmount', 'next.mount']);
+    expect(events).toEqual(['removed:old', 'loaded:next']);
+  });
+
+  it('renderMode 不同则重建 body 层', async () => {
+    await h.kernel.loadPet(new ProbePet(h.log, { id: 'old' }));
+    traceRuntime(h);
+    h.log.length = 0;
+    await h.kernel.loadPet(new ProbePet(h.log, { id: 'gl', renderMode: 'webgl2' }), 'slot-1');
+    expect(h.log).toEqual(['gl.preload', 'sandbox.rollback(slot-1,unmount)', 'old.flush', 'old.unmount', 'stage.release(slot-1)', 'stage.allocate(slot-1,webgl2)', 'gl.mount']);
+  });
+
+  it('mount 失败：回滚新宠，按旧 renderMode 重建 body 层并重新挂载旧宠，发 ERR_PET_LOAD_FAILED', async () => {
+    const old = new ProbePet(h.log, { id: 'old' });
+    await h.kernel.loadPet(old);
+    traceRuntime(h);
+    h.log.length = 0;
+    const bad = new ProbePet(h.log, { id: 'bad', renderMode: 'webgl2' });
+    bad.failMount = true;
+    await expect(h.kernel.loadPet(bad, 'slot-1')).rejects.toMatchObject({ code: 'ERR_PET_LOAD_FAILED', recoverable: true });
+    expect(h.log).toEqual([
+      'bad.preload', 'sandbox.rollback(slot-1,unmount)', 'old.flush', 'old.unmount',
+      'stage.release(slot-1)', 'stage.allocate(slot-1,webgl2)', 'bad.mount', 'bad.unmount',
+      'sandbox.rollback(slot-1,unmount)', 'stage.release(slot-1)', 'stage.allocate(slot-1,canvas2d)', 'old.mount',
+    ]);
+    expect(h.errors.map((e) => e.code)).toEqual(['ERR_PET_LOAD_FAILED']);
+    expect(h.kernel.getStatus().slots).toMatchObject([{ slotId: 'slot-1', petId: 'old', healthy: true }]);
+    const before = old.updates;
+    h.frames(3);
+    expect(old.updates).toBe(before + 3);
+  });
+
+  it('apiVersion 不一致发 ERR_PET_INCOMPATIBLE，旧宠不受影响', async () => {
+    await h.kernel.loadPet(new ProbePet(h.log, { id: 'old' }));
+    h.log.length = 0;
+    await expect(h.kernel.loadPet(new ProbePet(h.log, { id: 'future', apiVersion: 99 }), 'slot-1')).rejects.toMatchObject({ code: 'ERR_PET_INCOMPATIBLE' });
+    expect(h.log).toEqual([]);
+    expect(h.kernel.getStatus().slots[0]?.petId).toBe('old');
+  });
+
+  it('预加载失败直接中止，旧宠照常运行', async () => {
+    await h.kernel.loadPet(new ProbePet(h.log, { id: 'old' }));
+    const bad = new ProbePet(h.log, { id: 'slow' });
+    bad.failPreload = true;
+    await expect(h.kernel.loadPet(bad, 'slot-1')).rejects.toMatchObject({ code: 'ERR_PET_LOAD_FAILED' });
+    expect(h.log).not.toContain('old.unmount');
+  });
+
+  it('非法 id 与保留 id 被拒绝', async () => {
+    await expect(h.kernel.addPet(new ProbePet(h.log, { id: 'Bad_Id' }))).rejects.toMatchObject({ code: 'ERR_PET_INCOMPATIBLE' });
+    await expect(h.kernel.addPet(new ProbePet(h.log, { id: 'pawge' }))).rejects.toMatchObject({ code: 'ERR_PET_INCOMPATIBLE' });
+    expect(h.kernel.getStatus().slots).toEqual([]);
+  });
+
+  it('maxPets：达到上限时 addPet 以 ERR_SLOT_LIMIT 拒绝，不挤掉已有宠物', async () => {
+    const h2 = await harness({ maxPets: 2 });
+    await h2.kernel.addPet(new ProbePet(h2.log, { id: 'a' }));
+    await h2.kernel.addPet(new ProbePet(h2.log, { id: 'b' }));
+    await expect(h2.kernel.addPet(new ProbePet(h2.log, { id: 'c' }))).rejects.toMatchObject({ code: 'ERR_SLOT_LIMIT', recoverable: true });
+    expect(h2.kernel.getStatus().slots.map((s) => s.petId)).toEqual(['a', 'b']);
+    await h2.kernel.unmount();
+  });
+
+  it('setVariant：简化事务只换躯体，失败按旧方案重建并发可恢复错误', async () => {
+    const pet = new ProbePet(h.log, { id: 'v', variants: [{ id: 'a', nameKey: 'v.a', renderMode: 'canvas2d' }, { id: 'b', nameKey: 'v.b', renderMode: 'webgl2' }] });
+    await h.kernel.loadPet(pet);
+    traceRuntime(h);
+    h.log.length = 0;
+    const changes: string[] = [];
+    h.kernel.on('variantChange', (e) => changes.push(e.variant));
+    await h.kernel.setVariant('slot-1', 'b');
+    expect(h.log).toEqual(['sandbox.rollback(slot-1,unmount)', 'stage.release(slot-1)', 'stage.allocate(slot-1,webgl2)', 'v.setVariant:b']);
+    expect(changes).toEqual(['b']);
+    h.log.length = 0;
+    pet.failVariant = true;
+    await h.kernel.setVariant('slot-1', 'a');
+    expect(h.log).toEqual(['sandbox.rollback(slot-1,unmount)', 'stage.release(slot-1)', 'stage.allocate(slot-1,canvas2d)', 'v.setVariant:a', 'stage.release(slot-1)', 'stage.allocate(slot-1,webgl2)']);
+    expect(h.errors).toMatchObject([{ code: 'ERR_PET_LOAD_FAILED', recoverable: true }]);
+    expect(h.log).not.toContain('v.unmount');
+  });
+
+  it('removePet：回滚、落盘、卸载、回收画布并发出 petRemoved', async () => {
+    await h.kernel.addPet(new ProbePet(h.log, { id: 'a' }));
+    traceRuntime(h);
+    h.log.length = 0;
+    await h.kernel.removePet('slot-1');
+    expect(h.log).toEqual(['sandbox.rollback(slot-1,unmount)', 'a.flush', 'a.unmount', 'stage.release(slot-1)']);
+    expect(h.kernel.getStatus().slots).toEqual([]);
+  });
+});
+
+describe('槽位熔断（蓝图 7.3）', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await harness();
+  });
+  afterEach(async () => {
+    await h.kernel.unmount();
+  });
+
+  it('update 同步抛错：当帧以 fault-circuit 回滚该槽位，下一帧照常尝试', async () => {
+    const pet = new ProbePet(h.log);
+    await h.kernel.addPet(pet);
+    let boom = true;
+    pet.failUpdate = () => {
+      const b = boom;
+      boom = false;
+      return b;
+    };
+    const sandbox = h.rt.sandbox();
+    h.frames(1);
+    expect(sandbox.rollbacks).toContainEqual({ scope: 'slot', slotId: 'slot-1', reason: 'fault-circuit' });
+    expect(h.kernel.getDiagnostics().recentEvents.some((e) => e.level === 'fault' && e.code === 'pet.update')).toBe(true);
+    h.frames(2);
+    expect(pet.updates).toBe(3);
+    expect(h.kernel.getStatus().slots[0]?.healthy).toBe(true);
+  });
+
+  it('异步拒绝（onInteraction 返回被拒 Promise）与 onFlush 回调抛错同样被捕获计数，3s 内第 3 次跳闸', async () => {
+    const pet = new ProbePet(h.log);
+    await h.kernel.addPet(pet);
+    pet.asyncInteractionFault = true;
+    const stage = h.rt.stage();
+    stage.interact('slot-1', { type: 'tap', x: 110, y: 110 });
+    h.frames(1);
+    await flushMicrotasks();
+    pet.world?.onFlush(() => {
+      throw new Error('flush boom');
+    });
+    stage.lifecycle('hidden');
+    await flushMicrotasks();
+    stage.lifecycle('visible');
+    expect(h.kernel.getStatus().slots[0]?.healthy).toBe(true);
+    pet.failUpdate = () => true;
+    h.frames(1);
+    await flushMicrotasks();
+    expect(h.kernel.getStatus().slots[0]).toMatchObject({ healthy: false });
+    expect(h.errors.filter((e) => e.code === 'ERR_PET_RUNTIME_FAULT')).toHaveLength(1);
+    expect(stage.calls).toContainEqual({ op: 'release', slotId: 'slot-1' });
+    expect(stage.calls.some((c) => c.op === 'showBubble' && c.payload.slotId === 'slot-1')).toBe(true);
+    expect(h.log).toContain('probe.unmount');
+  });
+
+  it('间隔超过 3s 的偶发异常不会跳闸', async () => {
+    const pet = new ProbePet(h.log);
+    await h.kernel.addPet(pet);
+    let n = 0;
+    pet.failUpdate = () => ++n % 200 === 0; // 每 200 帧（约 3.3s）一次
+    h.frames(200 * (BREAKER_TRIP_COUNT + 2));
+    expect(h.kernel.getStatus().slots[0]?.healthy).toBe(true);
+  });
+
+  it('跳闸只影响故障槽位：同屏健康槽位帧数不受影响', async () => {
+    const bad = new ProbePet(h.log, { id: 'bad' });
+    const good = new ProbePet(h.log, { id: 'good' });
+    await h.kernel.addPet(bad);
+    await h.kernel.addPet(good);
+    bad.failUpdate = () => true;
+    h.frames(30);
+    expect(good.updates).toBe(30);
+    expect(bad.updates).toBe(BREAKER_TRIP_COUNT);
+    expect(h.kernel.getStatus().slots.map((s) => [s.petId, s.healthy])).toEqual([['bad', false], ['good', true]]);
+  });
+
+  it('跳闸后菜单保留“重新召唤”；同一会话第二次跳闸后不再提供', async () => {
+    const make = (): ProbePet => {
+      const p = new ProbePet(h.log, { id: 'flaky' });
+      p.failUpdate = () => true;
+      return p;
+    };
+    let current = make();
+    await h.kernel.addPet(() => Promise.resolve((current = make())));
+    const stage = h.rt.stage();
+    h.frames(5);
+    stage.requestMenu(null, 10, 10);
+    expect(stage.selectMenu(['resummon:slot-1'])).toBe(true);
+    await flushMicrotasks();
+    await flushMicrotasks();
+    expect(h.kernel.getStatus().slots[0]?.healthy).toBe(true);
+    current.failUpdate = () => true;
+    h.frames(5);
+    expect(h.kernel.getStatus().slots[0]?.healthy).toBe(false);
+    stage.requestMenu(null, 10, 10);
+    expect(stage.selectMenu(['resummon:slot-1'])).toBe(false);
+    expect(h.errors.filter((e) => e.code === 'ERR_PET_RUNTIME_FAULT').map((e) => e.recoverable)).toEqual([true, false]);
+  });
+
+  it('宿主事件处理函数抛错不打断内核，记入诊断', async () => {
+    h.kernel.on('petLoaded', () => {
+      throw new Error('host bug');
+    });
+    await h.kernel.addPet(new ProbePet(h.log));
+    expect(h.kernel.getDiagnostics().recentEvents.some((e) => e.code === 'event.handler')).toBe(true);
+  });
+});
+
+describe('帧管线（蓝图 1.4）', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await harness();
+  });
+  afterEach(async () => {
+    await h.kernel.unmount();
+  });
+
+  it('dt 硬钳制 <= 1/15 s；手势在 update 之前分发', async () => {
+    const pet = new ProbePet(h.log);
+    await h.kernel.addPet(pet);
+    h.frames(1, 0.5);
+    expect(pet.dts.at(-1)).toBeCloseTo(1 / 15, 6);
+    h.rt.stage().interact('slot-1', { type: 'tap', x: 1, y: 2 });
+    expect(pet.interactions).toEqual([]);
+    h.frames(1);
+    expect(pet.interactions).toEqual([{ type: 'tap', x: 1, y: 2 }]);
+  });
+
+  it('命中检测按叠放逆序，后加入者在上', async () => {
+    await h.kernel.addPet(new ProbePet(h.log, { id: 'a' }));
+    await h.kernel.addPet(new ProbePet(h.log, { id: 'b' }));
+    expect(h.rt.stage().pointerDown(110, 110)).toEqual({ preempted: false, slotId: 'slot-2' });
+    expect(h.rt.stage().pointerDown(5, 5).slotId).toBeNull();
+  });
+
+  it('模态变化只在切换时通知舞台退让', async () => {
+    await h.kernel.addPet(new ProbePet(h.log));
+    const p = h.rt.perception();
+    p.snapshot = { ...p.snapshot, viewport: { ...p.snapshot.viewport, modalActive: true, modalMinZIndex: 900 } };
+    h.frames(3);
+    const yields = h.rt.stage().calls.filter((c) => c.op === 'modalYield');
+    expect(yields).toEqual([{ op: 'modalYield', active: true, modalMinZIndex: 900 }]);
+    p.snapshot = { ...p.snapshot, viewport: { ...p.snapshot.viewport, modalActive: false, modalMinZIndex: null } };
+    h.frames(3);
+    expect(h.rt.stage().calls.filter((c) => c.op === 'modalYield')).toHaveLength(2);
+  });
+
+  it('拖拽期间帧率档强制为 active，松手后回到宠物申请的档位', async () => {
+    const pet = new ProbePet(h.log);
+    await h.kernel.addPet(pet);
+    h.frames(1);
+    pet.world?.requestFrameRate('sleep');
+    const stage = h.rt.stage();
+    expect(stage.frameRates.get('slot-1')).toBe('sleep');
+    stage.interact('slot-1', { type: 'grabStart', x: 0, y: 0 });
+    expect(stage.frameRates.get('slot-1')).toBe('active');
+    stage.interact('slot-1', { type: 'throwRelease', x: 0, y: 0, vx: 0, vy: 0 });
+    expect(stage.frameRates.get('slot-1')).toBe('sleep');
+  });
+
+  it('页面隐藏：回滚全部租约、暂停感知、落盘；恢复后感知继续', async () => {
+    await h.kernel.addPet(new ProbePet(h.log));
+    const stage = h.rt.stage();
+    stage.lifecycle('hidden');
+    await flushMicrotasks();
+    expect(h.rt.sandbox().rollbacks).toContainEqual({ scope: 'all', reason: 'hidden' });
+    expect(h.rt.perception().paused).toBe(true);
+    expect(h.log).toContain('probe.flush');
+    stage.lifecycle('visible');
+    expect(h.rt.perception().paused).toBe(false);
+  });
+
+  it('旧世界在宠物卸载后失效：迟到的 emitState / onFlush 不影响新宠', async () => {
+    const old = new ProbePet(h.log, { id: 'old' });
+    await h.kernel.loadPet(old);
+    const staleWorld = old.world;
+    await h.kernel.loadPet(new ProbePet(h.log, { id: 'next' }), 'slot-1');
+    staleWorld?.emitState({ action: 'ghost', expression: 'sad' });
+    h.log.length = 0;
+    staleWorld?.onFlush(() => {
+      h.log.push('ghost.flush');
+    });
+    h.rt.stage().lifecycle('hidden');
+    await flushMicrotasks();
+    expect(h.log).toEqual(['next.flush']);
+    expect(h.kernel.getStatus().slots[0]?.action).not.toBe('ghost');
+  });
+
+  it('诊断：环形缓冲上限 50 条，带帧率与感知统计', async () => {
+    await h.kernel.addPet(new ProbePet(h.log));
+    for (let i = 0; i < 80; i++) h.rt.stage().hooks.onDiagnostic({ level: 'info', code: `n${String(i)}`, detail: '' });
+    h.frames(30);
+    const d = h.kernel.getDiagnostics();
+    expect(d.recentEvents).toHaveLength(50);
+    expect(d.recentEvents.at(-1)?.code).toBe('n79');
+    expect(d.measuredFps).toBeGreaterThan(55);
+    expect(d.fpsTier).toBe('active');
+  });
+});
+
+describe('安全裁决与隐私面纱（蓝图 7.2）', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await harness();
+  });
+  afterEach(async () => {
+    await h.kernel.unmount();
+  });
+
+  it('合规宠物（300ms 内 safetyAck）不施加面纱；裁决期间沙箱按槽位收紧', async () => {
+    const pet = new ProbePet(h.log, { bounds: { x: 10, y: 10, width: 20, height: 20 } });
+    await h.kernel.addPet(pet);
+    setMode(h, 'avertGaze');
+    h.frames(30);
+    expect(pet.world?.safety.mode).toBe('avertGaze');
+    expect(h.rt.stage().veils.get('slot-1') ?? 1).toBe(1);
+    expect(h.rt.sandbox().restricted.get('slot-1')).toBe('user-preempt');
+    setMode(h, 'normal');
+    h.frames(2);
+    expect(h.rt.sandbox().restricted.has('slot-1')).toBe(false);
+  });
+
+  it('不确认模式的自治宠物：300ms 后施加 0.15 面纱，裁决解除后撤销', async () => {
+    const pet = new ProbePet(h.log, { ack: false });
+    await h.kernel.addPet(pet);
+    setMode(h, 'yieldModal');
+    h.frames(10); // ~167ms：仍在宽限期
+    expect(h.rt.stage().veils.get('slot-1') ?? 1).toBe(1);
+    h.frames(20);
+    expect(h.rt.stage().veils.get('slot-1')).toBe(PRIVACY_VEIL_OPACITY);
+    setMode(h, 'normal');
+    h.frames(1);
+    expect(h.rt.stage().veils.get('slot-1')).toBe(1);
+  });
+
+  it('确认了模式但躯体压在敏感框上：同样施加面纱', async () => {
+    const pet = new ProbePet(h.log, { bounds: { x: 320, y: 290, width: 40, height: 40 } });
+    await h.kernel.addPet(pet);
+    setMode(h, 'avertGaze');
+    h.frames(30);
+    expect(h.rt.stage().veils.get('slot-1')).toBe(PRIVACY_VEIL_OPACITY);
+    pet.bounds = { x: 10, y: 10, width: 20, height: 20 };
+    h.frames(1);
+    expect(h.rt.stage().veils.get('slot-1')).toBe(1);
+  });
+
+  it('拎起只影响被拎的槽位', async () => {
+    const a = new ProbePet(h.log, { id: 'a' });
+    const b = new ProbePet(h.log, { id: 'b' });
+    await h.kernel.addPet(a);
+    await h.kernel.addPet(b);
+    h.rt.stage().interact('slot-1', { type: 'grabStart', x: 0, y: 0 });
+    h.frames(1);
+    expect(a.world?.safety.mode).toBe('dragged');
+    expect(b.world?.safety.mode).toBe('normal');
+  });
+});
+
+describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await harness();
+  });
+  afterEach(async () => {
+    await h.kernel.unmount();
+  });
+
+  const skills = [
+    { id: 'poke', nameKey: 'skill.poke', maxTier: 'overlay' as const, trigger: 'both' as const, signature: true },
+    { id: 'zap', nameKey: 'skill.zap', maxTier: 'composite' as const, trigger: 'user' as const, userTargeting: true, cooldownSec: 10 },
+    { id: 'auto', nameKey: 'skill.auto', maxTier: 'overlay' as const, trigger: 'auto' as const },
+  ];
+
+  it('标准菜单一级项齐全，“隐藏”与“设置 → 静音”永远存在', async () => {
+    await h.kernel.addPet(new ProbePet(h.log, { skills, variants: [{ id: 'a', nameKey: 'v.a', renderMode: 'canvas2d' }, { id: 'b', nameKey: 'v.b', renderMode: 'canvas2d' }] }));
+    const stage = h.rt.stage();
+    stage.requestMenu('slot-1', 110, 110);
+    const menu = stage.calls.filter((c) => c.op === 'openMenu').at(-1);
+    if (menu?.op !== 'openMenu') throw new Error('menu not opened');
+    expect(menu.items.map((i) => i.id)).toEqual(['pet', 'call', 'skills', 'rest', 'appearance', 'settings', 'hide', 'memory']);
+    const skillItems = menu.items.find((i) => i.id === 'skills')?.children?.map((i) => [i.id, i.label]);
+    expect(skillItems).toEqual([['skill:poke', 'Poke'], ['skill:zap', 'Zap']]);
+    const settings = menu.items.find((i) => i.id === 'settings')?.children?.map((i) => i.id);
+    expect(settings).toEqual(['frequency', 'effects', 'muted', 'skillBubble']);
+    stage.requestMenu(null, 5, 5);
+    const general = stage.calls.filter((c) => c.op === 'openMenu').at(-1);
+    if (general?.op !== 'openMenu') throw new Error('menu not opened');
+    expect(general.items.map((i) => i.id)).toEqual(['settings', 'hide']);
+  });
+
+  it('技能项首次显示小红点，打开过一次后不再显示（存于宠物记忆）', async () => {
+    await h.kernel.addPet(new ProbePet(h.log, { skills }));
+    await flushMicrotasks();
+    const stage = h.rt.stage();
+    const badge = (): boolean | undefined => {
+      stage.requestMenu('slot-1', 0, 0);
+      const m = stage.calls.filter((c) => c.op === 'openMenu').at(-1);
+      return m?.op === 'openMenu' ? m.items.find((i) => i.id === 'skills')?.badge : undefined;
+    };
+    expect(badge()).toBe(true);
+    expect(badge()).toBe(false);
+    await flushMicrotasks();
+    await h.kernel.loadPet(new ProbePet(h.log, { skills }), 'slot-1');
+    await flushMicrotasks();
+    expect(badge()).toBe(false);
+  });
+
+  it('首次见面：宠物落地后显示一次引导气泡', async () => {
+    await h.kernel.addPet(new ProbePet(h.log));
+    await flushMicrotasks();
+    h.frames(3);
+    const hints = h.rt.stage().calls.filter((c) => c.op === 'showBubble' && c.payload.text.startsWith('Click me'));
+    expect(hints).toHaveLength(1);
+  });
+
+  it('选目标链：候选 -> 舞台 pickTarget -> castSkill（origin: user）', async () => {
+    const t1 = entityId('t1');
+    const t2 = entityId('t2');
+    const pet = new ProbePet(h.log, { skills, candidates: [{ id: t1, ok: true }, { id: t2, ok: { reasonKey: 'reason.far' } }] });
+    await h.kernel.addPet(pet);
+    const p = h.rt.perception();
+    p.snapshot = createSnapshot({ platforms: [platform('t1', { x: 0, y: 500, width: 200, height: 40 }), platform('t2', { x: 300, y: 500, width: 200, height: 40 })] });
+    h.frames(1);
+    const stage = h.rt.stage();
+    stage.nextPick = t1;
+    stage.requestMenu('slot-1', 0, 0);
+    expect(stage.selectMenu(['skills', 'skill:zap'])).toBe(true);
+    await flushMicrotasks();
+    const pick = stage.calls.find((c) => c.op === 'pickTarget');
+    expect(pick?.op === 'pickTarget' ? pick.candidates.map((c) => c.id) : []).toEqual([t1, t2]);
+    expect(pet.commands.at(-1)).toEqual({ type: 'castSkill', skillId: 'zap', targetId: t1, origin: 'user' });
+  });
+
+  it('不需要选目标的技能直接交给宠物；安全裁决不允许技能时不施放并给出原因', async () => {
+    const pet = new ProbePet(h.log, { skills, ack: true });
+    await h.kernel.addPet(pet);
+    const stage = h.rt.stage();
+    stage.requestMenu('slot-1', 0, 0);
+    stage.selectMenu(['skills', 'skill:poke']);
+    expect(pet.commands.at(-1)).toEqual({ type: 'castSkill', skillId: 'poke', targetId: undefined, origin: 'user' });
+    setMode(h, 'yieldModal');
+    h.frames(1);
+    stage.requestMenu('slot-1', 0, 0);
+    const m = stage.calls.filter((c) => c.op === 'openMenu').at(-1);
+    const poke = m?.op === 'openMenu' ? m.items.find((i) => i.id === 'skills')?.children?.[0] : undefined;
+    expect(poke).toMatchObject({ disabled: true, disabledReason: 'Not now' });
+  });
+
+  it('设置：访客效果深度不能超过站长上限，选择后落盘并作用于沙箱', async () => {
+    const h2 = await harness({ domEffects: 'composite-only' });
+    await h2.kernel.addPet(new ProbePet(h2.log));
+    const stage = h2.rt.stage();
+    stage.requestMenu('slot-1', 0, 0);
+    const m = stage.calls.filter((c) => c.op === 'openMenu').at(-1);
+    const effects = m?.op === 'openMenu' ? m.items.find((i) => i.id === 'settings')?.children?.find((i) => i.id === 'effects')?.children?.map((i) => i.id) : [];
+    expect(effects).toEqual(['effects:composite-only', 'effects:overlay-only', 'effects:off']);
+    stage.selectMenu(['settings', 'effects', 'effects:off']);
+    expect(h2.rt.sandbox().policy).toBe('off');
+    expect(h2.kernel.getStatus().domEffects).toBe('off');
+    // 站长放宽上限，访客的选择仍然生效（取更严者）
+    h2.kernel.setDomEffects('full');
+    expect(h2.rt.sandbox().policy).toBe('off');
+    await h2.kernel.unmount();
+    // 偏好跨挂载保留
+    await h2.kernel.mount();
+    expect(h2.kernel.getStatus().domEffects).toBe('off');
+    await h2.kernel.unmount();
+  });
+
+  it('访客偏好经 world.prefs 传给宠物（活跃度、技能名气泡）', async () => {
+    const pet = new ProbePet(h.log);
+    await h.kernel.addPet(pet);
+    expect(pet.world?.prefs).toEqual({ skillFrequency: 'normal', skillNameBubble: true, edgeOnly: false });
+    const stage = h.rt.stage();
+    stage.requestMenu('slot-1', 0, 0);
+    stage.selectMenu(['settings', 'frequency', 'frequency:lively']);
+    stage.requestMenu('slot-1', 0, 0);
+    stage.selectMenu(['settings', 'skillBubble']);
+    expect(pet.world?.prefs).toEqual({ skillFrequency: 'lively', skillNameBubble: false, edgeOnly: false });
+  });
+
+  it('睡觉 / 叫醒交给宠物；隐藏回滚租约并隐藏舞台', async () => {
+    const pet = new ProbePet(h.log);
+    await h.kernel.addPet(pet);
+    const stage = h.rt.stage();
+    stage.requestMenu('slot-1', 0, 0);
+    stage.selectMenu(['rest']);
+    expect(pet.commands.at(-1)).toEqual({ type: 'rest', asleep: true });
+    stage.requestMenu('slot-1', 0, 0);
+    stage.selectMenu(['hide']);
+    expect(stage.visible).toBe(false);
+    expect(h.rt.sandbox().rollbacks).toContainEqual({ scope: 'all', reason: 'hidden' });
+  });
+
+  it('记忆：导出经舞台下载；导入无效包发 ERR_MEMORY_IMPORT_INVALID；清零需二次确认并重置宠物', async () => {
+    const pet = new ProbePet(h.log);
+    let resets = 0;
+    pet.onResetMemory = (): void => {
+      resets++;
+    };
+    await h.kernel.addPet(pet);
+    await pet.world?.storage.writeState({ n: 1 });
+    const stage = h.rt.stage();
+    stage.requestMenu('slot-1', 0, 0);
+    stage.selectMenu(['memory', 'memory:export']);
+    await flushMicrotasks();
+    const saved = stage.calls.find((c) => c.op === 'saveFile');
+    expect(saved?.op === 'saveFile' ? JSON.parse(saved.content) : null).toMatchObject({ state: { n: 1 } });
+    stage.nextFile = '{not json';
+    stage.requestMenu('slot-1', 0, 0);
+    stage.selectMenu(['memory', 'memory:import']);
+    await flushMicrotasks();
+    expect(h.errors.map((e) => e.code)).toContain('ERR_MEMORY_IMPORT_INVALID');
+    stage.requestMenu('slot-1', 0, 0);
+    expect(stage.selectMenu(['memory', 'memory:clear'])).toBe(false); // 一级“清零”只展开确认
+    expect(stage.selectMenu(['memory', 'memory:clear', 'memory:clear:confirm'])).toBe(true);
+    await flushMicrotasks();
+    expect(resets).toBe(1);
+    expect(await pet.world?.storage.readState()).toBeNull();
+  });
+
+  it('快捷键：toggleVisible 切换可见，openMenu 以键盘方式打开菜单', async () => {
+    await h.kernel.addPet(new ProbePet(h.log));
+    const stage = h.rt.stage();
+    stage.hotkey('toggleVisible');
+    expect(stage.visible).toBe(false);
+    stage.hotkey('toggleVisible');
+    expect(stage.visible).toBe(true);
+    stage.hotkey('openMenu');
+    expect(stage.calls.at(-1)).toMatchObject({ op: 'openMenu', via: 'keyboard' });
+  });
+});
+
+describe('PawgeDirector（蓝图 7.4）', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await harness();
+  });
+  afterEach(async () => {
+    await h.kernel.unmount();
+  });
+
+  it('goToElement 经感知即时登记并下发 goToPlatform', async () => {
+    const pet = new ProbePet(h.log);
+    await h.kernel.addPet(pet);
+    const el = document.createElement('section');
+    el.id = 'target';
+    document.body.append(el);
+    expect(h.kernel.director.goToElement('#target')).toBe(true);
+    expect(h.rt.perception().registered).toEqual([el]);
+    expect(pet.commands.at(-1)).toMatchObject({ type: 'goToPlatform' });
+    expect(h.kernel.director.goToElement('#missing')).toBe(false);
+    expect(h.kernel.director.goToElement('::bad selector')).toBe(false);
+    el.remove();
+  });
+
+  it('castSkill 缺省施放招牌技能，origin 为 user；不接受 auto 技能', async () => {
+    const pet = new ProbePet(h.log, { skills: [{ id: 'a', nameKey: 'x', maxTier: 'overlay', trigger: 'user' }, { id: 'sig', nameKey: 'y', maxTier: 'overlay', trigger: 'both', signature: true }, { id: 'bg', nameKey: 'z', maxTier: 'overlay', trigger: 'auto' }] });
+    await h.kernel.addPet(pet);
+    expect(h.kernel.director.castSkill()).toBe(true);
+    expect(pet.commands.at(-1)).toEqual({ type: 'castSkill', skillId: 'sig', targetId: undefined, origin: 'user' });
+    expect(h.kernel.director.castSkill('bg')).toBe(false);
+  });
+
+  it('say：宠物不处理时由内核显示气泡；announce 经舞台朗读', async () => {
+    const pet = new ProbePet(h.log, { onDirector: false });
+    await h.kernel.addPet(pet);
+    h.kernel.director.say('pet.name', { announce: true });
+    const stage = h.rt.stage();
+    expect(stage.calls.some((c) => c.op === 'showBubble' && c.payload.text === 'Probe')).toBe(true);
+    expect(stage.calls).toContainEqual({ op: 'announce', text: 'Probe' });
+  });
+
+  it('emitCue 广播给全部健康槽位', async () => {
+    const a = new ProbePet(h.log, { id: 'a' });
+    const b = new ProbePet(h.log, { id: 'b' });
+    await h.kernel.addPet(a);
+    await h.kernel.addPet(b);
+    h.kernel.director.emitCue('celebrate');
+    expect([a.commands.at(-1), b.commands.at(-1)]).toEqual([
+      { type: 'hostCue', cueId: 'celebrate', targetId: null },
+      { type: 'hostCue', cueId: 'celebrate', targetId: null },
+    ]);
+  });
+});
+
+describe('应用型页面（蓝图 4.4）', () => {
+  it("appPages: 'hide' 在应用型页面持续 2s 后隐藏宠物并收紧沙箱，离开后恢复", async () => {
+    const h = await harness({ appPages: 'hide' });
+    const pet = new ProbePet(h.log);
+    await h.kernel.addPet(pet);
+    const p = h.rt.perception();
+    p.snapshot = { ...p.snapshot, signals: { ...p.snapshot.signals, appLike: true } };
+    h.frames(60);
+    expect(h.rt.stage().veils.get('slot-1') ?? 1).toBe(1);
+    h.frames(90);
+    expect(h.rt.stage().veils.get('slot-1')).toBe(0);
+    expect(h.rt.sandbox().restricted.has('slot-1')).toBe(true);
+    const frozen = pet.updates;
+    h.frames(10);
+    expect(pet.updates).toBe(frozen);
+    p.snapshot = { ...p.snapshot, signals: { ...p.snapshot.signals, appLike: false } };
+    h.frames(150);
+    expect(h.rt.stage().veils.get('slot-1')).toBe(1);
+    expect(pet.updates).toBeGreaterThan(frozen);
+    await h.kernel.unmount();
+  });
+
+  it("appPages: 'edge' 经 prefs.edgeOnly 告诉宠物，并把活跃度压到偶尔", async () => {
+    const h = await harness({ appPages: 'edge', skillFrequency: 'lively' });
+    const pet = new ProbePet(h.log);
+    await h.kernel.addPet(pet);
+    const p = h.rt.perception();
+    p.snapshot = { ...p.snapshot, signals: { ...p.snapshot.signals, appLike: true } };
+    h.frames(150);
+    expect(pet.world?.prefs).toMatchObject({ edgeOnly: true, skillFrequency: 'rare' });
+    await h.kernel.unmount();
+  });
+});
+
+describe('杂项', () => {
+  it('pause 跳过步进并把帧率降到 sleep；resume 恢复', async () => {
+    const h = await harness();
+    const pet = new ProbePet(h.log);
+    await h.kernel.addPet(pet);
+    h.kernel.pause();
+    h.frames(5);
+    expect(pet.updates).toBe(0);
+    expect(h.rt.stage().frameRates.get('slot-1')).toBe('sleep');
+    h.kernel.resume();
+    h.frames(5);
+    expect(pet.updates).toBeGreaterThan(0);
+    await h.kernel.unmount();
+  });
+
+  it('setScale 钳制到 [0.5, 2] 并通知宠物 onResize', async () => {
+    const h = await harness();
+    const pet = new ProbePet(h.log);
+    const sizes: number[] = [];
+    pet.onResize = (vp): void => {
+      sizes.push(vp.scale);
+    };
+    await h.kernel.addPet(pet);
+    h.kernel.setScale(5);
+    h.kernel.setScale(0.1);
+    expect(sizes.slice(-2)).toEqual([2, 0.5]);
+    await h.kernel.unmount();
+  });
+
+  it('同伴信息不含自己', async () => {
+    const h = await harness();
+    const a = new ProbePet(h.log, { id: 'a' });
+    await h.kernel.addPet(a);
+    await h.kernel.addPet(new ProbePet(h.log, { id: 'b' }));
+    h.frames(1);
+    expect(a.world?.getPeers().map((x) => x.petId)).toEqual(['b']);
+    await h.kernel.unmount();
+  });
+
+  it('EntityId 登记处：同一元素同一 id，断开后解析为 null 并被清扫', async () => {
+    const { ElementRegistry } = await import('../src/index.js');
+    const reg = new ElementRegistry();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const id: EntityId = reg.register(el);
+    expect(reg.register(el)).toBe(id);
+    expect(reg.resolve(id)).toBe(el);
+    el.remove();
+    expect(reg.resolve(id)).toBeNull();
+    reg.sweepDisconnected();
+    expect(reg.size).toBe(0);
+  });
+});

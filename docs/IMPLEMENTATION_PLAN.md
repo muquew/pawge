@@ -63,9 +63,10 @@
 | G5 | 材质推断的归属前后不一：4.3 由感知层输出 `material`，5.7 / 8.5 写成 `kit-skills` 内置“材质推断” | 推断（读计算样式）归 `perception`，反应表与动词过滤归 `kit-skills`；修订 1.5、5.7、8.5 的措辞，两者仍同属“刻意不开放的点” |
 | G6 | 阶段 1 准出要求“故障注入后当帧回滚租约”，但 `dom-sandbox` 阶段 2 才实现；`testkit` 只列了存储、音频、漫游三个替身 | `testkit` 增加可记录调用的 `FakeStage`、`FakePerception`、`FakeDomSandbox` 替身（阶段 1 的 core 测试与熔断准出靠它们） |
 | G7 | `@pawge/contracts` 规定“0 运行时代码”，但词表（姿态、表情、标记、错误码、舞台标签名）需要在运行时被枚举校验 | `contracts` 仍保持 0 运行时；运行时词表常量放到新包 `@pawge/vocab`（只依赖 `contracts`，`satisfies` 契约类型保证同步），并加入 DAG |
-| G8 | 底座词典（熔断提示、菜单项、选目标提示等）的归属未写明 | 归 `core`（`core/locales/*.json`），站长覆盖经 `PawgeOptions.messages`（新增可选项），构建期与宠物词典一起对账（7.5） |
+| G8 | 底座词典（熔断提示、菜单项、选目标提示等）的归属未写明 | 归 `core`（`core/src/locales/*.ts`：英文为键集合基准，其余语言以 `Record<BaseMessageKey, string>` 标注，缺键或多键即编译失败，比运行时 JSON 对账更早），站长覆盖经 `PawgeOptions.messages`（新增可选项），构建期与宠物词典一起对账（7.5） |
 | G9 | 舞台的 `touchstart` 耗时诊断（3.3）与全局快捷键（3.5、`PawgeOptions.hotkeys`）没有通往 `core` 的出口；效果层“无存活效果自动回收”未约定由谁、何时调用 `releaseIdle` | `StageHooks` 增加 `onDiagnostic(entry)` 与 `onHotkey('toggleVisible' \| 'openMenu')`；`createStage` 增加 `hotkeys` 选项；`releaseIdle` 约定为回收持续 200ms 未申请的效果层、由舞台每拍在 `onFrame` 之后调用、重复调用无副作用 |
 | G10 | `PawgeDiagnostics` 需要感知扫描耗时分位数、平台数与变更风暴降级的诊断（4.4、7.4），但 `PerceptionController` 与 `createPerception` 都没有出口 | `PerceptionController.getStats()` 返回 `PerceptionStats`（`scanMsP50`、`scanMsP95`、`platformCount`、`degraded`）；`createPerception` 的依赖增加 `onDiagnostic`；诊断记录统一为 `DiagnosticEntry` 类型（`StageHooks.onDiagnostic` 同用） |
+| G11 | 实现内核时发现的五处缺口：菜单“睡觉 / 叫醒”没有对应指令；`SkillFrequency` 与“技能名气泡”开关、`appPages: 'edge'` 无法传到宠物；`avertGaze` 需要“焦点在敏感框内”，快照只给出回避区不给焦点；菜单小红点无字段；记忆导入导出需要文件下载与选择，而内核不碰 DOM | `PetDirectorCommand` 增加 `{ type: 'rest'; asleep }`；`PetWorld.prefs`（`skillFrequency`、`skillNameBubble`、`edgeOnly`）；`signals.focusedAvoidZoneId`（感知层沿焦点祖先链比对已登记回避区，只比对身份）；`ContextMenuAction.badge`；`StageController.saveFile` / `openFile`。另定两条约定：宠物 id `pawge` 保留给内核存放访客偏好，宠物作用域内 `pawge:` 前缀的键保留给内核（首次引导状态）；宠物显示名取宠物词典键 `pet.name`，缺省为 `meta.id`。首次见面引导改由 `core` 统一负责（原列在 P2.2 的 `createModularPet`） |
 
 另：`Studio` 使用 React 只限 `apps/studio`；库包零框架依赖。
 
@@ -155,7 +156,7 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 
 ### P2.2 `@pawge/kit-skills`：技能机与 `createModularPet`
 
-- 内容：`SkillRunner`（`AbortController` 五阶段协程、`SkillExecutionContext` 全部成员、`waitForMarker`、渲染层与 16 个 FIFO 印记池、`allowedTier` 计算与降级阶梯）；`createModularPet`（2.2 组装、1.4 第 4 步内部顺序：安全裁决→Mind→技能→运动 120Hz→管线；变体切换；`getSkillStates`、`getTargetCandidates`；首次见面引导与菜单小红点状态）；材质反应表与动词过滤（5.7 全部四条规则，含锚定平台规则）；`SkillFrequency` 与静默时机（5.8）；`SkillReadiness` 就绪表；双击招牌技能。
+- 内容：`SkillRunner`（`AbortController` 五阶段协程、`SkillExecutionContext` 全部成员、`waitForMarker`、渲染层与 16 个 FIFO 印记池、`allowedTier` 计算与降级阶梯）；`createModularPet`（2.2 组装、1.4 第 4 步内部顺序：安全裁决→Mind→技能→运动 120Hz→管线；变体切换；`getSkillStates`、`getTargetCandidates`）；材质反应表与动词过滤（5.7 全部四条规则，含锚定平台规则）；`SkillFrequency` 与静默时机（5.8）；`SkillReadiness` 就绪表；双击招牌技能。
 - 验收：`describeSkillConformance`：任意毫秒 abort 后无残留租约、无残留渲染层、协程 Promise 结算；降级阶梯在四档 `domEffects` × 减动效 × 安全模式组合下都走到一个有完整表现的分支（真值表测试）；打扰配额计数测试；`dummy-box` 改为经 `createModularPet` 组装后仍通过阶段 0 全部套件。
 
 ### P2.3 `kit-skills` 六大互动组件 + `dummy-box` 每动词最小技能

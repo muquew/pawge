@@ -259,6 +259,8 @@ export type PetDirectorCommand =
   | { readonly type: 'castSkill'; readonly skillId?: string | undefined; readonly targetId?: EntityId | undefined; readonly origin: 'auto' | 'user' }
   | { readonly type: 'say'; readonly textOrKey: string; readonly durationMs?: number | undefined; readonly expression?: string | undefined }
   | { readonly type: 'hostCue'; readonly cueId: string; readonly targetId: EntityId | null }
+  /** 菜单“睡觉 / 叫醒”（第 3.2 节）：宠物以 emitState({ stance }) 反映结果 */
+  | { readonly type: 'rest'; readonly asleep: boolean }
   | { readonly type: 'roamExit'; readonly edge: 'left' | 'right'; readonly targetExitYRatio?: number | undefined }
   | { readonly type: 'roamEnter'; readonly handoff: RoamingSlotHandoff };
 
@@ -301,6 +303,14 @@ export interface PetWorld {
     readonly modalActive: boolean;
   };
   readonly clock: { now(): number; localHour(): number };
+  /** 访客偏好的生效值（站长默认值叠加访客菜单覆盖，第 5.8 节第四部分）；每帧可能变化 */
+  readonly prefs: {
+    readonly skillFrequency: SkillFrequency;
+    /** 起手时是否在头顶显示技能名气泡（菜单“设置”可关闭） */
+    readonly skillNameBubble: boolean;
+    /** 应用型页面且站长选了 appPages: 'edge'（第 4.4 节）：只在视口边缘栖息、低频活动 */
+    readonly edgeOnly: boolean;
+  };
   /** 内核安全裁决（隐私禁区、弹窗、拖拽等不可绕过状态），每帧更新；见第 7.2 节 */
   readonly safety: SafetyVerdict;
   getSnapshot(): PageSnapshot;
@@ -792,6 +802,7 @@ export interface ContextMenuAction {
   readonly checked?: boolean | undefined;         // 单选 / 开关项
   readonly progress?: number | undefined;         // [0, 1] 冷却进度（技能盘）
   readonly children?: ReadonlyArray<ContextMenuAction> | undefined; // 子菜单
+  readonly badge?: boolean | undefined;           // 小红点（首次引导，第 5.8 节第三部分）
   readonly onSelect?: (() => void) | undefined;   // 有 children 时可省略
 }
 
@@ -862,6 +873,10 @@ export interface StageController {
   pickTarget(candidates: ReadonlyArray<{ readonly id: EntityId; readonly rect: Rect2D; readonly ok: true | { readonly reason: string } }>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal }): Promise<EntityId | null>;
   /** 经 .pawge-live 区域朗读（仅站长 announce 时使用） */
   announce(text: string): void;
+  /** 菜单“记忆 → 导出”：以下载方式把文本交给用户（第 6.1 节） */
+  saveFile(filename: string, mime: string, content: string): void;
+  /** 菜单“记忆 → 导入”：须在菜单项的 onSelect 内同步调用（用户手势）；用户取消或读取失败时为 null */
+  openFile(accept: string): Promise<string | null>;
   dispose(): void;
 }
 ```
@@ -1008,6 +1023,8 @@ export interface PageSnapshot {
     readonly hasSelection: boolean; // 页面存在非折叠选区（只判断有无，从不读取选中内容）
     readonly appLike: boolean;      // 应用型页面（第 4.4 节）
     readonly msSinceScroll: number;
+    /** 焦点所在的回避区（reason 为 sensitiveInput 或 input），供安全裁决判定 avertGaze / yieldInput（第 7.2 节）；只比对元素身份，从不读取输入内容 */
+    readonly focusedAvoidZoneId: EntityId | null;
   };
 }
 
@@ -1322,7 +1339,7 @@ export type SkillFrequency = 'off' | 'rare' | 'normal' | 'lively';
 
 **三、反馈与可发现性**
 
-**首次见面引导**：某只宠物在一个存储作用域内第一次出现时，出生落地后用一个气泡提示一次“点我、拖我、右键（触屏长按）看看我会什么”，并在菜单的“技能”项上显示一次小红点；之后不再提示（状态存于该宠物记忆）。
+**首次见面引导**：某只宠物在一个存储作用域内第一次出现时，出生落地后用一个气泡提示一次“点我、拖我、右键（触屏长按）看看我会什么”，并在菜单的“技能”项上显示一次小红点；之后不再提示（状态存于该宠物记忆）。引导由 `core` 统一负责（文案在底座词典，落地以 `emitState` 的 `stance: 'grounded'` 判定，状态存于该宠物作用域内的保留键 `pawge:onboarding`），对任何 `PetModule` 都生效，宠物无需实现。
 
 1. 起手时宠物头顶短暂显示技能名气泡（可在菜单关闭）；技能结束发出 `skill` 事件（第 7.4 节）。
 2. 无合适目标、租约被拒或中途让位时，宠物做“摊手 / 歪头”小表演并用一句台词说明（“这里没有能折的纸角”），绝不静默失败。
@@ -1677,6 +1694,7 @@ export interface PawgeInstance {
 3. **契约版本**：`@pawge/contracts` 遵循语义化版本，`PetMeta.apiVersion` 记录宠物所依据的契约主版本；内核只加载主版本一致的宠物，次版本新增的能力一律以可选成员出现，旧宠物无需改动即可运行。
 4. **创作工具对第三方开放**：Pet Studio 同时以 `@pawge/studio` 包发布，宠物作者在自己的仓库中运行 `pawge studio` 即可获得与官方相同的复杂拓扑试验场、后端对比台、技能检视台与混沌注入器；`@pawge/testkit` 一致性套件同样可在第三方仓库运行。
 5. **宠物脚手架**：`pnpm create pawge-pet` 生成基于 `dummy-box` 的模板（角色规格、灰盒躯体、默认运动与大脑、一个示例技能、Studio 预览配置），新宠物从灰盒起步，再按 2.4 节流程选定美术方案。
+6. **保留名**：宠物 id `pawge` 保留给内核（存放访客菜单偏好），宠物作用域内以 `pawge:` 开头的存储键保留给内核（首次引导状态），宠物不得使用；宠物的显示名取它词典里的 `pet.name` 键（“重新召唤”等底座文案引用），缺省时用 `meta.id`。
 
 ---
 

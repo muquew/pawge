@@ -566,7 +566,7 @@ export class DomPerception implements PerceptionController {
     this.#frameId++;
     const vp = this.#viewportSize();
     const pageVisible = this.#win.document.visibilityState !== 'hidden';
-    const signals = this.#signals.read(pageVisible, this.#appLike);
+    const signals = this.#signals.read(pageVisible, this.#appLike, this.#focusedAvoidZone());
     const prev = this.#snapshot;
     const geometryChanged = this.#offsetsChanged() || this.#builtVersion !== this.#geomVersion || prev === null || prev.viewport.width !== vp.width || prev.viewport.height !== vp.height;
     const viewport: PageSnapshot['viewport'] = {
@@ -657,6 +657,19 @@ export class DomPerception implements PerceptionController {
     };
   }
 
+
+  /** 焦点所在的输入类回避区：沿祖先链（穿透 Shadow 宿主）比对已登记实体，O(深度)，不读布局 */
+  #focusedAvoidZone(): EntityId | null {
+    let el = this.#signals.focused();
+    for (let i = 0; el && i < 32; i++) {
+      const e = this.#byElement.get(el);
+      if (e && (e.avoid === 'sensitiveInput' || e.avoid === 'input')) return e.id;
+      const parent: Element | null = el.parentElement;
+      const root = el.getRootNode();
+      el = parent ?? (root instanceof ShadowRoot ? root.host : null);
+    }
+    return null;
+  }
 
   /** 每帧变化的回避区：正在播放的视频核心区与正在交互的控件 */
   #avoidZones(playing: boolean): PageSnapshot['avoidZones'] {

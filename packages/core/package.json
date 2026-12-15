@@ -1,0 +1,26 @@
+{
+  "name": "@pawge/core",
+  "version": "0.0.0",
+  "description": "微内核：槽位与帧管线编排、热切换事务、安全裁决、槽位熔断、环形诊断、底座词典与标准菜单（蓝图第 1.4、7.1 - 7.5 节）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@pawge/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsdown"
+  },
+  "dependencies": {
+    "@pawge/contracts": "workspace:*",
+    "@pawge/vocab": "workspace:*"
+  },
+  "devDependencies": {
+    "@pawge/testkit": "workspace:*"
+  }
+}

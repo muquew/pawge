@@ -1,0 +1,1367 @@
+import type {
+  ContextMenuAction,
+  DiagnosticEntry,
+  DomEffectsPolicy,
+  DomSandboxController,
+  EntityId,
+  PageSnapshot,
+  PawgeDiagnostics,
+  PawgeDirector,
+  PawgeError,
+  PawgeEventMap,
+  PawgeInstance,
+  PawgeOptions,
+  PawgeRuntimeModules,
+  PerceptionController,
+  PetDirectorCommand,
+  PetInput,
+  PetMeta,
+  PetModule,
+  PetPeerInfo,
+  PetSkillMeta,
+  PetWorld,
+  PresenceAdapter,
+  ScopedStorage,
+  SkillFrequency,
+  StageController,
+  StageFrame,
+  StageHooks,
+  StageInteractionEvent,
+  StageViewportInfo,
+} from '@pawge/contracts';
+import { API_VERSION, MAX_DT_SEC } from '@pawge/vocab';
+import { FAULT, SlotCircuitBreaker } from './breaker.js';
+import { KERNEL_ITEM_PREFIX, KERNEL_STORAGE_ID, PET_COUNT_WARN, PET_ID_PATTERN, PawgeFailure, type KernelConfig } from './config.js';
+import { DiagnosticsRing, FpsMeter, describeError } from './diagnostics.js';
+import { createDirector } from './director.js';
+import { EventBus } from './events.js';
+import { BaseI18n, petTranslate } from './i18n.js';
+import { buildMenu, type MenuContext } from './menu.js';
+import { loadPrefs, lowerFrequency, policiesWithin, savePrefs, stricterPolicy, type VisitorPrefs } from './prefs.js';
+import { ElementRegistry } from './registry.js';
+import { PRIVACY_VEIL_OPACITY, RESTRICT_REASON, computeVerdict } from './safety.js';
+import { Slot, enqueue, type FrameTier } from './slot.js';
+import { createWorld, type WorldHost } from './world.js';
+
+type StorageFactory = ReturnType<PawgeRuntimeModules['createStorage']>;
+type AudioModule = ReturnType<PawgeRuntimeModules['createAudio']>;
+type EmitStatePatch = Parameters<PetWorld['emitState']>[0];
+
+/** 选目标模式超时（蓝图 5.8） */
+export const PICK_TARGET_TIMEOUT_MS = 8000;
+/** 跳闸提示气泡时长 */
+const FAULT_BUBBLE_MS = 6000;
+/** 首次引导气泡时长 */
+const HINT_BUBBLE_MS = 6000;
+/** 定期落盘间隔（蓝图 1.4 第 5 步“节流落盘”） */
+const FLUSH_INTERVAL_MS = 60_000;
+/** 应用型页面判定的迟滞：连续保持该时长才切换，避免闪烁 */
+const APP_LIKE_HYSTERESIS_MS = 2000;
+/** 同一会话内允许自动提供“重新召唤”的跳闸次数（蓝图 7.3：第二次跳闸后不再提供） */
+const RESUMMON_MAX_TRIPS = 1;
+const INTERACTION_QUEUE_CAP = 32;
+const ONBOARDING_KEY = `${KERNEL_ITEM_PREFIX}onboarding`;
+
+interface Onboarding {
+  readonly hinted: boolean;
+  readonly badgeSeen: boolean;
+}
+
+interface Runtime {
+  readonly stage: StageController;
+  readonly sandbox: DomSandboxController;
+  readonly perception: PerceptionController;
+  readonly storage: StorageFactory;
+  readonly presence: PresenceAdapter | null;
+  readonly audio: AudioModule;
+  readonly kernelStore: ScopedStorage;
+}
+
+function hostMatches(hostname: string, domains: ReadonlyArray<string>): boolean {
+  const h = hostname.toLowerCase();
+  return domains.some((d) => {
+    const x = d.toLowerCase().replace(/^\.+/, '');
+    return x !== '' && (h === x || h.endsWith(`.${x}`));
+  });
+}
+
+function clampScale(s: number): number {
+  return Number.isFinite(s) ? Math.min(2, Math.max(0.5, s)) : 1;
+}
+
+function clampDt(dt: number): number {
+  return Number.isFinite(dt) && dt > 0 ? Math.min(dt, MAX_DT_SEC) : 0;
+}
+
+/**
+ * 微内核（蓝图 1.4、7.1 - 7.4）：只认 PawgeRuntimeModules 注入的接口，编排五步帧管线、槽位事务、
+ * 安全裁决、熔断与诊断，对外实现 PawgeInstance。
+ */
+export class PawgeKernel implements PawgeInstance, WorldHost {
+  readonly director: PawgeDirector;
+  readonly #modules: PawgeRuntimeModules;
+  readonly #config: KernelConfig;
+  readonly #registry = new ElementRegistry();
+  readonly #events: EventBus;
+  readonly #diag: DiagnosticsRing;
+  readonly #fps = new FpsMeter();
+  readonly #breaker: SlotCircuitBreaker;
+  readonly #i18n: BaseI18n;
+  readonly #slots = new Map<string, Slot>();
+  readonly #stores = new Map<string, ScopedStorage>();
+  readonly #metas = new Map<string, PetMeta>();
+  readonly #trips = new Map<string, number>();
+  #rt: Runtime | null = null;
+  #mounting: Promise<void> | null = null;
+  #epoch = 0;
+  #slotSeq = 0;
+  #paused = false;
+  #visible = true;
+  #pageVisible = true;
+  #scale: number;
+  #siteEffects: DomEffectsPolicy;
+  #siteFrequency: SkillFrequency;
+  #siteMuted: boolean;
+  #privacy: KernelConfig['privacy'];
+  #visitor: VisitorPrefs = {};
+  #frameNow: number;
+  #snapshot: PageSnapshot | null = null;
+  #viewport: PetWorld['viewport'] | null = null;
+  #modalKey = 'false:null';
+  #audioKey = '';
+  #primary = true;
+  #appLike = false;
+  #appLikeSince = 0;
+  #appLikeRaw = false;
+  #lastFlush = 0;
+  #pick: AbortController | null = null;
+
+  constructor(modules: PawgeRuntimeModules, config: KernelConfig) {
+    this.#modules = modules;
+    this.#config = config;
+    this.#scale = clampScale(config.scale);
+    this.#siteEffects = config.domEffects;
+    this.#siteFrequency = config.skillFrequency;
+    this.#siteMuted = config.muted;
+    this.#privacy = config.privacy;
+    this.#frameNow = this.#clock();
+    this.#diag = new DiagnosticsRing(() => this.#frameNow);
+    this.#events = new EventBus((event, err) => this.#record({ level: 'warn', code: 'event.handler', detail: `${event}: ${describeError(err)}` }));
+    this.#i18n = new BaseI18n(config.locale, config.messages);
+    this.#breaker = new SlotCircuitBreaker({
+      now: () => this.#frameNow,
+      onFault: (slotId, op, err, counted) => this.#onFault(slotId, op, err, counted),
+      onTrip: (slotId) => this.#trip(slotId),
+    });
+    this.director = createDirector(this);
+  }
+
+  #clock(): number {
+    return this.#config.now?.() ?? performance.now();
+  }
+
+  // ———————————————————— 生命周期 ————————————————————
+
+  mount(): Promise<void> {
+    if (this.#rt) return Promise.resolve();
+    this.#mounting ??= this.#doMount().finally(() => {
+      this.#mounting = null;
+    });
+    return this.#mounting;
+  }
+
+  async #doMount(): Promise<void> {
+    const epoch = ++this.#epoch;
+    if (hostMatches(this.#config.hostname, this.#privacy.disabledDomains)) {
+      this.#record({ level: 'info', code: 'mount.disabledDomain', detail: 'privacy.disabledDomains matched' });
+      return;
+    }
+    let stage: StageController;
+    try {
+      stage = this.#modules.createStage({
+        zIndex: this.#config.zIndex,
+        shadowMode: this.#config.shadowMode,
+        styleNonce: this.#config.styleNonce,
+        chrome: this.#config.chrome,
+        hooks: this.#hooks(),
+        hotkeys: this.#config.hotkeys,
+      });
+    } catch (err) {
+      const code = (err as { code?: unknown } | null)?.code;
+      if (code === 'ERR_STAGE_CONFLICT') {
+        this.#error({ code: 'ERR_STAGE_CONFLICT', recoverable: true, message: describeError(err) });
+        return;
+      }
+      throw err;
+    }
+    const sandbox = this.#modules.createDomSandbox({ resolver: this.#registry, proxyHost: stage.proxyHostElement });
+    const perception = this.#modules.createPerception({ registrar: this.#registry, leases: sandbox.geometry, onDiagnostic: (e) => this.#record(e) });
+    const storage = this.#modules.createStorage(this.#config.storageBackend);
+    const presence = this.#modules.createPresence(this.#config.presenceMode);
+    const audio = this.#modules.createAudio();
+    const kernelStore = storage.scoped(KERNEL_STORAGE_ID, 1, null);
+    const rt: Runtime = { stage, sandbox, perception, storage, presence, audio, kernelStore };
+    this.#visitor = await loadPrefs(kernelStore);
+    if (epoch !== this.#epoch) {
+      // 挂载途中被卸载（StrictMode 的“挂载 → 卸载”）：就地拆除，不留第二个舞台
+      await this.#teardown(rt);
+      return;
+    }
+    this.#rt = rt;
+    this.#pageVisible = stage.viewport.pageVisible;
+    this.#visible = true;
+    this.#paused = false;
+    this.#rebuildViewport(stage.viewport);
+    sandbox.setPolicy(this.#effectivePolicy());
+    if (this.#privacy.pausePerception) perception.pause();
+    this.#primary = presence?.isPrimaryActive ?? true;
+    this.#syncAudio(true);
+    this.#lastFlush = this.#frameNow;
+    for (const input of this.#config.pets) {
+      try {
+        await this.addPet(input);
+      } catch {
+        // 失败已作为 error 事件发出；其余宠物照常加载
+      }
+      if (epoch !== this.#epoch) return;
+    }
+    this.#events.emit('ready', { slotIds: [...this.#slots.keys()] });
+  }
+
+  async unmount(): Promise<void> {
+    this.#epoch++;
+    if (this.#mounting) await this.#mounting.catch(() => undefined);
+    const rt = this.#rt;
+    if (!rt) return;
+    this.#pick?.abort();
+    this.#pick = null;
+    for (const slot of [...this.#slots.values()]) await this.#dropSlot(slot, false);
+    this.#rt = null;
+    await this.#teardown(rt);
+    this.#registry.clear();
+    this.#snapshot = null;
+    this.#viewport = null;
+    this.#modalKey = 'false:null';
+    this.#audioKey = '';
+    this.#appLike = false;
+    this.#appLikeRaw = false;
+    this.#fps.reset();
+  }
+
+  async #teardown(rt: Runtime): Promise<void> {
+    rt.sandbox.rollbackAll('unmount');
+    rt.sandbox.dispose();
+    rt.perception.dispose();
+    rt.presence?.dispose();
+    try {
+      await rt.audio.dispose();
+    } catch (err) {
+      this.#record({ level: 'warn', code: 'audio.dispose', detail: describeError(err) });
+    }
+    rt.stage.dispose();
+  }
+
+  pause(): void {
+    if (this.#paused) return;
+    this.#paused = true;
+    this.#rt?.sandbox.rollbackAll('host-cancel');
+    for (const s of this.#slots.values()) this.#applyTier(s);
+  }
+
+  resume(): void {
+    if (!this.#paused) return;
+    this.#paused = false;
+    for (const s of this.#slots.values()) this.#applyTier(s);
+  }
+
+  setVisible(visible: boolean): void {
+    this.#visible = visible;
+    const rt = this.#rt;
+    if (!rt) return;
+    if (!visible) {
+      rt.sandbox.rollbackAll('hidden');
+      for (const s of this.#slots.values()) this.#hideBubble(s);
+      void this.#flushAll();
+    }
+    rt.stage.setVisible(visible);
+    this.#fps.reset();
+  }
+
+  setMuted(muted: boolean): void {
+    this.#siteMuted = muted;
+    this.#syncAudio(true);
+  }
+
+  setLocale(locale: string): Promise<void> {
+    this.#i18n.locale = locale;
+    return Promise.resolve();
+  }
+
+  setScale(scale: number): void {
+    this.#scale = clampScale(scale);
+    const rt = this.#rt;
+    if (rt) this.#onViewport(rt.stage.viewport);
+  }
+
+  setDomEffects(policy: DomEffectsPolicy): void {
+    this.#siteEffects = policy;
+    this.#rt?.sandbox.setPolicy(this.#effectivePolicy());
+  }
+
+  setSkillFrequency(freq: SkillFrequency): void {
+    this.#siteFrequency = freq;
+  }
+
+  updatePrivacy(partial: NonNullable<PawgeOptions['privacy']>): void {
+    this.#privacy = {
+      pausePerception: partial.pausePerception ?? this.#privacy.pausePerception,
+      disabledDomains: partial.disabledDomains ?? this.#privacy.disabledDomains,
+    };
+    const rt = this.#rt;
+    if (!rt) return;
+    if (this.#privacy.pausePerception) rt.perception.pause();
+    else if (this.#pageVisible) rt.perception.resume();
+    if (hostMatches(this.#config.hostname, this.#privacy.disabledDomains)) void this.unmount();
+  }
+
+  on<K extends keyof PawgeEventMap>(event: K, handler: (payload: PawgeEventMap[K]) => void): () => void {
+    return this.#events.on(event, handler);
+  }
+
+  // ———————————————————— 槽位事务（蓝图 7.1） ————————————————————
+
+  async loadPet(pet: PetInput, slotId?: string): Promise<string> {
+    await this.mount();
+    if (!this.#rt) throw this.#fail({ code: 'ERR_PET_LOAD_FAILED', recoverable: true, slotId, message: 'Pawge is not mounted' }, false);
+    const slot = slotId === undefined ? this.#firstSlot() ?? this.#newSlot() : this.#slots.get(slotId) ?? this.#newSlot(slotId);
+    return enqueue(slot, () => this.#load(slot, pet));
+  }
+
+  async addPet(pet: PetInput): Promise<string> {
+    await this.mount();
+    if (!this.#rt) throw this.#fail({ code: 'ERR_PET_LOAD_FAILED', recoverable: true, message: 'Pawge is not mounted' }, false);
+    const count = [...this.#slots.values()].filter((s) => s.status !== 'tripped').length;
+    if (count >= this.#config.maxPets) {
+      throw this.#fail({ code: 'ERR_SLOT_LIMIT', recoverable: true, message: `maxPets (${String(this.#config.maxPets)}) reached` });
+    }
+    const slot = this.#newSlot();
+    try {
+      return await enqueue(slot, () => this.#load(slot, pet));
+    } catch (err) {
+      if (slot.status === 'empty') this.#slots.delete(slot.id);
+      throw err;
+    }
+  }
+
+  async removePet(slotId: string): Promise<void> {
+    const slot = this.#slots.get(slotId);
+    if (!slot) return;
+    await enqueue(slot, () => this.#dropSlot(slot, true));
+  }
+
+  async setVariant(slotId: string, variantId: string): Promise<void> {
+    const slot = this.#slots.get(slotId);
+    if (!slot) return;
+    await enqueue(slot, () => this.#swapVariant(slot, variantId));
+  }
+
+  #firstSlot(): Slot | undefined {
+    return [...this.#slots.values()][0];
+  }
+
+  #newSlot(id?: string): Slot {
+    const slotId = id ?? `slot-${String(++this.#slotSeq)}`;
+    const slot = new Slot(slotId);
+    this.#slots.set(slotId, slot);
+    return slot;
+  }
+
+  async #resolve(input: PetInput, slotId: string): Promise<PetModule> {
+    try {
+      return typeof input === 'function' ? await input() : input;
+    } catch (err) {
+      throw this.#fail({ code: 'ERR_PET_LOAD_FAILED', recoverable: true, slotId, message: `pet module failed to load: ${describeError(err)}` });
+    }
+  }
+
+  #validate(pet: PetModule, slotId: string): PetMeta {
+    const meta = (pet as Partial<PetModule>).meta;
+    if (!meta || typeof meta.id !== 'string') throw this.#fail({ code: 'ERR_PET_INCOMPATIBLE', recoverable: true, slotId, message: 'pet module has no meta' });
+    const petId = meta.id;
+    if (meta.apiVersion !== API_VERSION) {
+      throw this.#fail({ code: 'ERR_PET_INCOMPATIBLE', recoverable: true, slotId, petId, message: `pet apiVersion ${String(meta.apiVersion)} != ${String(API_VERSION)}` });
+    }
+    if (!PET_ID_PATTERN.test(petId) || petId === KERNEL_STORAGE_ID) {
+      throw this.#fail({ code: 'ERR_PET_INCOMPATIBLE', recoverable: true, slotId, petId, message: `invalid pet id "${petId}"` });
+    }
+    if (!Number.isInteger(meta.schemaVersion) || meta.schemaVersion < 1) {
+      throw this.#fail({ code: 'ERR_PET_INCOMPATIBLE', recoverable: true, slotId, petId, message: 'schemaVersion must be an integer >= 1' });
+    }
+    return meta;
+  }
+
+  #renderModeOf(pet: PetModule, meta: PetMeta): PetMeta['renderMode'] {
+    const variants = pet.variants ?? [];
+    const active = pet.activeVariant ?? variants[0]?.id;
+    return variants.find((v) => v.id === active)?.renderMode ?? meta.renderMode;
+  }
+
+  #storeFor(meta: PetMeta, pet: PetModule | null, slotId: string): ScopedStorage {
+    const rt = this.#requireRt();
+    let store = this.#stores.get(meta.id);
+    if (!store) {
+      const migrate = pet?.migrateMemory
+        ? (raw: unknown, from: number): unknown => {
+            const r = this.#breaker.call(slotId, 'migrateMemory', () => pet.migrateMemory?.(raw, from));
+            if (r === FAULT) throw new Error('migrateMemory failed');
+            return r;
+          }
+        : null;
+      store = rt.storage.scoped(meta.id, meta.schemaVersion, migrate);
+      this.#stores.set(meta.id, store);
+    }
+    return store;
+  }
+
+  #requireRt(): Runtime {
+    const rt = this.#rt;
+    if (!rt) throw new PawgeFailure({ code: 'ERR_PET_LOAD_FAILED', recoverable: true, message: 'Pawge is not mounted' });
+    return rt;
+  }
+
+  /** 6 步原子热切换（蓝图 7.1） */
+  async #load(slot: Slot, input: PetInput): Promise<string> {
+    const rt = this.#requireRt();
+    // 1. 后台加载、校验契约主版本、预加载；期间旧宠照常运行
+    const pet = await this.#resolve(input, slot.id);
+    const meta = this.#validate(pet, slot.id);
+    if (pet.preload) {
+      const r = await this.#breaker.callAsync(slot.id, 'preload', () => pet.preload?.(), false);
+      if (r === FAULT) throw this.#fail({ code: 'ERR_PET_LOAD_FAILED', recoverable: true, slotId: slot.id, petId: meta.id, message: 'preload failed' });
+    }
+    if (this.#rt !== rt) throw this.#fail({ code: 'ERR_PET_LOAD_FAILED', recoverable: true, slotId: slot.id, petId: meta.id, message: 'unmounted during load' }, false);
+
+    // 2. 回滚旧宠租约 -> 旧宠落盘 -> 卸载旧宠
+    const old = slot.live ? { pet: slot.pet, meta: slot.meta, input: slot.input, renderMode: slot.renderMode } : null;
+    if (old) {
+      rt.sandbox.rollbackSlot(slot.id, 'unmount');
+      await this.#flushSlot(slot);
+      await this.#breaker.callAsync(slot.id, 'unmount', () => old.pet?.unmount(), false);
+      this.#hideBubble(slot);
+      slot.generation++;
+      slot.pet = null;
+      slot.status = 'empty';
+      this.#events.emit('petRemoved', { slotId: slot.id, petId: old.meta?.id ?? '' });
+    }
+    this.#breaker.reset(slot.id);
+
+    // 3. 按 renderMode 复用或重建 body 层；效果层回收待新宠按需申请
+    const renderMode = this.#renderModeOf(pet, meta);
+    this.#prepareSurfaces(slot, renderMode);
+
+    // 4. 记忆与世界，挂载新宠
+    const mounted = await this.#mountInto(slot, pet, meta, input);
+    if (mounted) {
+      // 6. 恢复主循环并发出 petLoaded
+      this.#events.emit('petLoaded', { slotId: slot.id, petId: meta.id });
+      if (this.#slots.size > PET_COUNT_WARN) this.#record({ level: 'warn', code: 'slots.many', detail: `${String(this.#slots.size)} pets on screen` });
+      void this.#startOnboarding(slot, meta);
+      return slot.id;
+    }
+
+    // 5. 挂载失败：回滚新宠残留，按旧 renderMode 重建 body 层并重新挂载旧宠，确保不丢宠
+    rt.sandbox.rollbackSlot(slot.id, 'unmount');
+    const failure = this.#fail({ code: 'ERR_PET_LOAD_FAILED', recoverable: true, slotId: slot.id, petId: meta.id, message: 'mount failed' });
+    if (old?.pet && old.meta && old.renderMode) {
+      this.#prepareSurfaces(slot, old.renderMode);
+      const back = await this.#mountInto(slot, old.pet, old.meta, old.input);
+      if (back) this.#events.emit('petLoaded', { slotId: slot.id, petId: old.meta.id });
+      else this.#releaseSurfaces(slot);
+    } else {
+      this.#releaseSurfaces(slot);
+    }
+    throw failure;
+  }
+
+  #prepareSurfaces(slot: Slot, renderMode: PetMeta['renderMode']): void {
+    const rt = this.#requireRt();
+    if (slot.surfaces && slot.renderMode === renderMode) {
+      slot.surfaces.releaseIdle();
+      return;
+    }
+    if (slot.surfaces) rt.stage.releaseSlotSurfaces(slot.id);
+    slot.surfaces = rt.stage.allocateSlotSurfaces(slot.id, renderMode);
+    slot.renderMode = renderMode;
+    slot.appliedTier = 'active';
+    slot.appliedVeil = 1;
+  }
+
+  #releaseSurfaces(slot: Slot): void {
+    if (slot.surfaces) this.#rt?.stage.releaseSlotSurfaces(slot.id);
+    slot.surfaces = null;
+    slot.renderMode = null;
+    slot.appliedTier = null;
+  }
+
+  async #mountInto(slot: Slot, pet: PetModule, meta: PetMeta, input: PetInput | null): Promise<boolean> {
+    const rt = this.#requireRt();
+    slot.generation++;
+    slot.resetForPet();
+    slot.pet = pet;
+    slot.meta = meta;
+    slot.input = input;
+    slot.storage = this.#storeFor(meta, pet, slot.id);
+    slot.sandbox ??= rt.sandbox.createSlotView(slot.id);
+    slot.audio ??= rt.audio.busFor(slot.id);
+    this.#metas.set(meta.id, meta);
+    const world = createWorld(this, slot, meta);
+    slot.world = world;
+    const r = await this.#breaker.callAsync(slot.id, 'mount', () => pet.mount(world), false);
+    if (r === FAULT || this.#rt !== rt) {
+      await this.#breaker.callAsync(slot.id, 'unmount', () => pet.unmount(), false);
+      slot.generation++;
+      slot.pet = null;
+      slot.meta = null;
+      slot.world = null;
+      slot.status = 'empty';
+      return false;
+    }
+    slot.status = 'live';
+    this.#applyTier(slot);
+    if (this.#viewport) this.#breaker.call(slot.id, 'onResize', () => pet.onResize?.(this.viewport()));
+    return true;
+  }
+
+  async #swapVariant(slot: Slot, variantId: string): Promise<void> {
+    const rt = this.#rt;
+    const pet = slot.pet;
+    const meta = slot.meta;
+    if (!rt || !slot.live || !pet || !meta || !pet.setVariant) return;
+    const variant = (pet.variants ?? []).find((v) => v.id === variantId);
+    if (!variant || variant.id === pet.activeVariant) return;
+    const oldMode = slot.renderMode ?? meta.renderMode;
+    rt.sandbox.rollbackSlot(slot.id, 'unmount');
+    this.#prepareSurfaces(slot, variant.renderMode);
+    const world = slot.world;
+    if (!world) return;
+    const r = await this.#breaker.callAsync(slot.id, 'setVariant', () => pet.setVariant?.(variantId, world), false);
+    if (r === FAULT) {
+      this.#prepareSurfaces(slot, oldMode);
+      this.#error({ code: 'ERR_PET_LOAD_FAILED', recoverable: true, slotId: slot.id, petId: meta.id, message: `variant ${variantId} failed` });
+      return;
+    }
+    this.#events.emit('variantChange', { slotId: slot.id, petId: meta.id, variant: variantId });
+  }
+
+  async #dropSlot(slot: Slot, emit: boolean): Promise<void> {
+    const rt = this.#rt;
+    const pet = slot.pet;
+    const petId = slot.meta?.id ?? '';
+    if (rt) rt.sandbox.rollbackSlot(slot.id, 'unmount');
+    if (pet && slot.status === 'live') {
+      await this.#flushSlot(slot);
+      await this.#breaker.callAsync(slot.id, 'unmount', () => pet.unmount(), false);
+    }
+    this.#hideBubble(slot);
+    slot.generation++;
+    slot.pet = null;
+    slot.world = null;
+    slot.status = 'empty';
+    this.#releaseSurfaces(slot);
+    this.#slots.delete(slot.id);
+    if (emit && pet) this.#events.emit('petRemoved', { slotId: slot.id, petId });
+  }
+
+  // ———————————————————— 熔断（蓝图 7.3） ————————————————————
+
+  #onFault(slotId: string, op: string, err: unknown, counted: boolean): void {
+    this.#record({ level: 'fault', code: `pet.${op}`, detail: `${slotId}: ${describeError(err)}` });
+    // 当帧回滚该槽位租约，保护宿主 DOM
+    if (counted) this.#rt?.sandbox.rollbackSlot(slotId, 'fault-circuit');
+  }
+
+  #trip(slotId: string): void {
+    const slot = this.#slots.get(slotId);
+    const rt = this.#rt;
+    if (!slot || !rt) return;
+    const pet = slot.pet;
+    const meta = slot.meta;
+    const anchor = { x: slot.state.x, y: slot.state.y };
+    slot.generation++;
+    slot.status = 'tripped';
+    slot.pet = null;
+    slot.world = null;
+    rt.sandbox.rollbackSlot(slotId, 'fault-circuit');
+    this.#releaseSurfaces(slot);
+    if (pet) {
+      // 卸载失败不再计数（已跳闸）；异步拒绝同样吞掉
+      void this.#breaker.callAsync(slotId, 'unmount', () => pet.unmount(), false);
+    }
+    const petId = meta?.id ?? '';
+    this.#trips.set(petId, (this.#trips.get(petId) ?? 0) + 1);
+    this.#error({ code: 'ERR_PET_RUNTIME_FAULT', recoverable: (this.#trips.get(petId) ?? 0) <= RESUMMON_MAX_TRIPS, slotId, petId, message: `${petId} tripped the circuit breaker` });
+    rt.stage.showBubble(
+      { slotId, anchorX: anchor.x, anchorY: anchor.y, text: this.#i18n.t('fault.resting'), theme: this.#theme(), durationMs: FAULT_BUBBLE_MS },
+      this.#peerAnchors(slot),
+    );
+  }
+
+  #resummonable(): Slot[] {
+    return [...this.#slots.values()].filter((s) => s.status === 'tripped' && s.input !== null && (this.#trips.get(s.meta?.id ?? '') ?? 0) <= RESUMMON_MAX_TRIPS);
+  }
+
+  #resummon(slot: Slot): void {
+    const input = slot.input;
+    if (!input || slot.status !== 'tripped') return;
+    this.#rt?.stage.hideBubble(slot.id);
+    void enqueue(slot, () => this.#load(slot, input)).catch(() => undefined);
+  }
+
+  // ———————————————————— 舞台回调与帧管线（蓝图 1.4） ————————————————————
+
+  #hooks(): StageHooks {
+    return {
+      preemptAtPoint: (x, y) => this.#rt?.sandbox.preemptAtPoint(x, y) ?? false,
+      hitTestSlots: (x, y) => this.#hitTest(x, y),
+      onInteraction: (slotId, event) => this.#onInteraction(slotId, event),
+      onMenuRequest: (req) => this.#openMenu(req.slotId, req.x, req.y, req.via),
+      onFrame: (frame) => this.#onFrame(frame),
+      onViewportChange: (vp) => this.#onViewport(vp),
+      onLifecycle: (ev) => this.#onLifecycle(ev),
+      onDiagnostic: (entry) => this.#record(entry),
+      onHotkey: (action) => this.#onHotkey(action),
+    };
+  }
+
+  #steppable(slot: Slot): boolean {
+    return slot.live && this.#visible && !this.#paused && this.#primary && !this.#appHidden();
+  }
+
+  /** 按槽位叠放逆序（后加入者在上）做 getBounds + hitTest，O(槽位数) */
+  #hitTest(x: number, y: number): string | null {
+    if (!this.#visible || this.#appHidden()) return null;
+    const slots = [...this.#slots.values()].reverse();
+    for (const slot of slots) {
+      const pet = slot.pet;
+      if (!slot.live || !pet) continue;
+      const b = this.#breaker.call(slot.id, 'getBounds', () => pet.getBounds?.() ?? pet.getPaintBounds());
+      if (b === FAULT || b === null) continue;
+      if (x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height) continue;
+      const hit = this.#breaker.call(slot.id, 'hitTest', () => pet.hitTest(x, y));
+      if (hit === true) return slot.id;
+    }
+    return null;
+  }
+
+  #onInteraction(slotId: string, event: StageInteractionEvent): void {
+    const slot = this.#slots.get(slotId);
+    if (!slot?.live) return;
+    if (event.type === 'grabStart') slot.dragged = true;
+    if (event.type === 'throwRelease') slot.dragged = false;
+    if (slot.interactions.length >= INTERACTION_QUEUE_CAP) slot.interactions.shift();
+    slot.interactions.push(event);
+    this.#applyTier(slot);
+    const pet = slot.pet;
+    const meta = slot.meta;
+    if (pet && meta) this.#events.emit('interaction', { slotId, petId: meta.id, event });
+  }
+
+  #onFrame(frame: StageFrame): void {
+    const rt = this.#rt;
+    if (!rt) return;
+    this.#frameNow = frame.nowMs;
+    this.#fps.tick(frame.nowMs);
+    // 第 2 步：滚动树增量同步，取与本帧对齐的快照
+    const snap = rt.perception.beginFrame(frame.nowMs);
+    this.#snapshot = snap;
+    // 第 3 步：模态与可见区同步
+    const modalKey = `${String(snap.viewport.modalActive)}:${String(snap.viewport.modalMinZIndex)}`;
+    if (modalKey !== this.#modalKey) {
+      this.#modalKey = modalKey;
+      rt.stage.setModalYield(snap.viewport.modalActive, snap.viewport.modalMinZIndex);
+    }
+    this.#refreshViewportFromSnapshot(snap);
+    this.#syncAudio(false);
+    this.#syncPresence(rt);
+    this.#syncAppLike(snap, frame.nowMs);
+    // 第 4 步：到期槽位隔离步进
+    for (const due of frame.dueSlots) {
+      const slot = this.#slots.get(due.slotId);
+      if (slot) this.#stepSlot(slot, due.dt, snap);
+    }
+    // 第 5 步：浮层与节流落盘
+    this.#expireBubbles(frame.nowMs);
+    if (frame.nowMs - this.#lastFlush >= FLUSH_INTERVAL_MS) {
+      this.#lastFlush = frame.nowMs;
+      void this.#flushAll();
+    }
+  }
+
+  #stepSlot(slot: Slot, rawDt: number, snap: PageSnapshot): void {
+    const rt = this.#rt;
+    const pet = slot.pet;
+    const world = slot.world;
+    if (!rt || !pet || !world || !this.#steppable(slot)) return;
+    const vp = rt.stage.viewport;
+    // 先算本帧安全裁决（蓝图 7.2）
+    const verdict = computeVerdict({ snapshot: snap, reducedMotion: vp.reducedMotion, pageVisible: vp.pageVisible, dragged: slot.dragged }, slot.verdict);
+    slot.verdict = verdict;
+    slot.compliance.observe(verdict.mode, this.#frameNow);
+    this.#applyRestriction(slot);
+    // 分发手势
+    while (slot.interactions.length > 0) {
+      const ev = slot.interactions.shift();
+      if (!ev) break;
+      if (this.#breaker.call(slot.id, 'onInteraction', () => pet.onInteraction(ev, world)) === FAULT) return;
+      if (!slot.live) return;
+    }
+    // 步进
+    if (this.#breaker.call(slot.id, 'update', () => pet.update(clampDt(rawDt), world)) === FAULT) return;
+    if (!slot.live) return;
+    // 合规检查与隐私面纱
+    const b = this.#breaker.call(slot.id, 'getBounds', () => pet.getBounds?.() ?? null);
+    if (b === FAULT) return;
+    slot.bounds = b;
+    const violating = slot.compliance.violates(this.#frameNow, b, verdict.avoidRects);
+    if (violating !== slot.violating) {
+      slot.violating = violating;
+      this.#record({ level: violating ? 'warn' : 'info', code: violating ? 'safety.veil.on' : 'safety.veil.off', detail: `${slot.id}: ${verdict.mode}` });
+      this.#applyRestriction(slot);
+    }
+    this.#applyVeil(slot);
+    this.#maybeShowHint(slot);
+  }
+
+  #applyRestriction(slot: Slot): void {
+    const rt = this.#rt;
+    if (!rt) return;
+    const verdict = slot.verdict;
+    const restricted = (verdict !== null && !verdict.allowDomEffects) || slot.violating || this.#appHidden();
+    if (restricted === slot.restricted) return;
+    slot.restricted = restricted;
+    rt.sandbox.restrictSlot(slot.id, restricted, RESTRICT_REASON[verdict?.mode ?? 'normal']);
+  }
+
+  #applyVeil(slot: Slot): void {
+    const rt = this.#rt;
+    if (!rt || !slot.surfaces) return;
+    const veil = this.#appHidden() ? 0 : slot.violating ? PRIVACY_VEIL_OPACITY : 1;
+    if (veil === slot.appliedVeil) return;
+    slot.appliedVeil = veil;
+    rt.stage.setSlotVeil(slot.id, veil);
+  }
+
+  #applyTier(slot: Slot): void {
+    const rt = this.#rt;
+    if (!rt || !slot.surfaces) return;
+    const tier: FrameTier = slot.dragged ? 'active' : this.#paused || this.#appHidden() || !this.#primary ? 'sleep' : slot.requestedTier;
+    if (tier === slot.appliedTier) return;
+    slot.appliedTier = tier;
+    rt.stage.setSlotFrameRate(slot.id, tier);
+  }
+
+  #onViewport(vp: StageViewportInfo): void {
+    const prevVisible = this.#pageVisible;
+    this.#pageVisible = vp.pageVisible;
+    this.#rebuildViewport(vp);
+    if (prevVisible !== vp.pageVisible) this.#syncAudio(true);
+    for (const slot of this.#slots.values()) {
+      const pet = slot.pet;
+      if (slot.live && pet?.onResize) this.#breaker.call(slot.id, 'onResize', () => pet.onResize?.(this.viewport()));
+    }
+  }
+
+  #onLifecycle(ev: Parameters<StageHooks['onLifecycle']>[0]): void {
+    const rt = this.#rt;
+    if (!rt) return;
+    switch (ev) {
+      case 'hidden':
+      case 'pagehide':
+        this.#pageVisible = false;
+        rt.sandbox.rollbackAll('hidden');
+        rt.perception.pause();
+        this.#fps.reset();
+        void this.#flushAll();
+        break;
+      case 'visible':
+      case 'pageshow':
+        this.#pageVisible = true;
+        if (!this.#privacy.pausePerception) rt.perception.resume();
+        this.#fps.reset();
+        break;
+      case 'beforeprint':
+        rt.sandbox.rollbackAll('hidden');
+        break;
+      case 'afterprint':
+        break;
+    }
+    this.#syncAudio(true);
+  }
+
+  #onHotkey(action: 'toggleVisible' | 'openMenu'): void {
+    if (action === 'toggleVisible') {
+      this.setVisible(!this.#visible);
+      return;
+    }
+    const slot = [...this.#slots.values()].find((s) => s.live) ?? null;
+    const vp = this.#rt?.stage.viewport;
+    const x = slot ? slot.state.x : (vp?.width ?? 0) / 2;
+    const y = slot ? slot.state.y : (vp?.height ?? 0) / 2;
+    this.#openMenu(slot?.id ?? null, x, y, 'keyboard');
+  }
+
+  #syncAudio(force: boolean): void {
+    const rt = this.#rt;
+    if (!rt) return;
+    const signals = {
+      muted: this.#effectiveMuted(),
+      pageVisible: this.#pageVisible,
+      reducedMotion: rt.stage.viewport.reducedMotion,
+      mediaPlaying: this.#snapshot?.signals.activeMediaPlaying ?? false,
+    };
+    const key = `${String(signals.muted)}${String(signals.pageVisible)}${String(signals.reducedMotion)}${String(signals.mediaPlaying)}`;
+    if (!force && key === this.#audioKey) return;
+    this.#audioKey = key;
+    rt.audio.setSignals(signals);
+  }
+
+  #syncPresence(rt: Runtime): void {
+    const primary = rt.presence?.isPrimaryActive ?? true;
+    if (primary === this.#primary) return;
+    this.#primary = primary;
+    this.#events.emit('presence', { primary });
+    if (!primary) rt.sandbox.rollbackAll('hidden');
+    for (const s of this.#slots.values()) this.#applyTier(s);
+  }
+
+  #syncAppLike(snap: PageSnapshot, now: number): void {
+    if (this.#config.appPages === 'normal') return;
+    const raw = snap.signals.appLike;
+    if (raw !== this.#appLikeRaw) {
+      this.#appLikeRaw = raw;
+      this.#appLikeSince = now;
+    }
+    if (raw === this.#appLike || now - this.#appLikeSince < APP_LIKE_HYSTERESIS_MS) return;
+    this.#appLike = raw;
+    this.#record({ level: 'info', code: 'page.appLike', detail: `${String(raw)} (${this.#config.appPages})` });
+    for (const s of this.#slots.values()) {
+      this.#applyRestriction(s);
+      this.#applyVeil(s);
+      this.#applyTier(s);
+    }
+  }
+
+  #appHidden(): boolean {
+    return this.#config.appPages === 'hide' && this.#appLike;
+  }
+
+  // ———————————————————— WorldHost ————————————————————
+
+  #rebuildViewport(vp: StageViewportInfo): void {
+    this.#viewport = {
+      width: vp.width,
+      height: vp.height,
+      dpr: vp.dpr,
+      scale: this.#scale,
+      visible: vp.visible,
+      pinchScale: vp.pinchScale,
+      reducedMotion: vp.reducedMotion,
+      theme: this.#snapshot?.viewport.theme ?? 'light',
+      modalActive: this.#snapshot?.viewport.modalActive ?? false,
+    };
+  }
+
+  #refreshViewportFromSnapshot(snap: PageSnapshot): void {
+    const v = this.#viewport;
+    if (v && (v.theme !== snap.viewport.theme || v.modalActive !== snap.viewport.modalActive)) {
+      this.#viewport = { ...v, theme: snap.viewport.theme, modalActive: snap.viewport.modalActive };
+    }
+  }
+
+  viewport(): PetWorld['viewport'] {
+    if (!this.#viewport) this.#rebuildViewport(this.#requireRt().stage.viewport);
+    return this.#viewport as PetWorld['viewport'];
+  }
+
+  prefs(): PetWorld['prefs'] {
+    const edgeOnly = this.#config.appPages === 'edge' && this.#appLike;
+    const freq = this.#effectiveFrequency();
+    return { skillFrequency: edgeOnly ? lowerFrequency(freq, 'rare') : freq, skillNameBubble: this.#visitor.skillNameBubble ?? true, edgeOnly };
+  }
+
+  now(): number {
+    return this.#frameNow;
+  }
+
+  localHour(): number {
+    if (this.#config.localHour) return this.#config.localHour();
+    const d = new Date();
+    return d.getHours() + d.getMinutes() / 60;
+  }
+
+  snapshot(): PageSnapshot {
+    return this.#snapshot ?? this.#requireRt().perception.getSnapshot();
+  }
+
+  peersOf(slot: Slot): ReadonlyArray<PetPeerInfo> {
+    const out: PetPeerInfo[] = [];
+    for (const s of this.#slots.values()) {
+      if (s === slot || !s.live || !s.meta) continue;
+      const st = s.state;
+      out.push({ slotId: s.id, petId: s.meta.id, x: st.x, y: st.y, facing: st.facing, stance: st.stance, anchorPlatformId: st.anchorPlatformId, action: st.action, expression: st.expression, bounds: s.bounds });
+    }
+    return out;
+  }
+
+  locale(): string {
+    return this.#i18n.locale;
+  }
+
+  showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number): void {
+    const rt = this.#rt;
+    if (!rt || !this.#visible) return;
+    slot.bubbleAnchor = { x, y };
+    slot.bubbleUntil = this.#frameNow + durationMs;
+    rt.stage.showBubble({ slotId: slot.id, anchorX: x, anchorY: y, text, icon, theme: this.#theme(), durationMs }, this.#peerAnchors(slot));
+  }
+
+  hideBubble(slot: Slot): void {
+    this.#hideBubble(slot);
+  }
+
+  #hideBubble(slot: Slot): void {
+    if (slot.bubbleAnchor === null) return;
+    slot.bubbleAnchor = null;
+    this.#rt?.stage.hideBubble(slot.id);
+  }
+
+  #expireBubbles(now: number): void {
+    for (const s of this.#slots.values()) if (s.bubbleAnchor !== null && now >= s.bubbleUntil) s.bubbleAnchor = null;
+  }
+
+  #peerAnchors(slot: Slot): Array<{ x: number; y: number }> {
+    const out: Array<{ x: number; y: number }> = [];
+    for (const s of this.#slots.values()) if (s !== slot && s.bubbleAnchor) out.push(s.bubbleAnchor);
+    return out;
+  }
+
+  requestFrameRate(slot: Slot, tier: FrameTier): void {
+    slot.requestedTier = tier;
+    this.#applyTier(slot);
+  }
+
+  emitState(slot: Slot, patch: EmitStatePatch): void {
+    const st = slot.state;
+    const changed = patch.action !== st.action || patch.expression !== st.expression;
+    st.action = patch.action;
+    st.expression = patch.expression;
+    if (patch.stance !== undefined) st.stance = patch.stance;
+    if (patch.anchorPlatformId !== undefined) st.anchorPlatformId = patch.anchorPlatformId;
+    if (patch.intent !== undefined) st.intent = patch.intent;
+    if (patch.x !== undefined && Number.isFinite(patch.x)) st.x = patch.x;
+    if (patch.y !== undefined && Number.isFinite(patch.y)) st.y = patch.y;
+    if (patch.facing !== undefined) st.facing = patch.facing;
+    if (patch.safetyAck !== undefined) slot.compliance.acknowledge(patch.safetyAck);
+    if (changed && slot.meta) this.#events.emit('stateChange', { slotId: slot.id, petId: slot.meta.id, action: st.action, expression: st.expression });
+  }
+
+  #theme(): 'light' | 'dark' {
+    return this.#snapshot?.viewport.theme ?? 'light';
+  }
+
+  // ———————————————————— 首次引导（蓝图 5.8 第三部分） ————————————————————
+
+  async #startOnboarding(slot: Slot, meta: PetMeta): Promise<void> {
+    const store = slot.storage;
+    const gen = slot.generation;
+    if (!store) return;
+    let state: Onboarding = { hinted: false, badgeSeen: false };
+    try {
+      const raw = await store.getItem<Partial<Onboarding>>(ONBOARDING_KEY);
+      if (raw) state = { hinted: raw.hinted === true, badgeSeen: raw.badgeSeen === true };
+    } catch {
+      // 读失败按首次处理：多提示一次好过永远不提示
+    }
+    if (slot.generation !== gen || slot.meta?.id !== meta.id) return;
+    slot.hintPending = !state.hinted;
+    slot.badge = !state.badgeSeen;
+  }
+
+  #saveOnboarding(slot: Slot): void {
+    const store = slot.storage;
+    if (!store) return;
+    void store.setItem<Onboarding>(ONBOARDING_KEY, { hinted: !slot.hintPending, badgeSeen: !slot.badge }).catch(() => undefined);
+  }
+
+  #maybeShowHint(slot: Slot): void {
+    if (!slot.hintPending || slot.state.stance !== 'grounded') return;
+    slot.hintPending = false;
+    const b = slot.bounds;
+    this.showBubble(slot, b ? b.x + b.width / 2 : slot.state.x, b ? b.y : slot.state.y, this.#i18n.t('onboarding.hint'), undefined, HINT_BUBBLE_MS);
+    this.#saveOnboarding(slot);
+  }
+
+  // ———————————————————— 菜单与技能盘（蓝图 3.2、5.8） ————————————————————
+
+  #openMenu(slotId: string | null, x: number, y: number, via: 'pointer' | 'keyboard'): void {
+    const rt = this.#rt;
+    if (!rt) return;
+    const slot = slotId === null ? null : this.#slots.get(slotId) ?? null;
+    const items: ContextMenuAction[] = buildMenu(this.#menuContext(), slot);
+    rt.stage.openMenu(x, y, items, { theme: this.#theme(), via });
+  }
+
+  #menuContext(): MenuContext {
+    return {
+      t: (key, params) => this.#i18n.t(key, params),
+      petText: (slot, key) => (slot.meta ? petTranslate(slot.meta.locales, this.#i18n.locale, slot.meta.defaultLocale, key) : null),
+      petName: (slot) => this.#petName(slot),
+      skills: (slot) => this.#skillsOf(slot),
+      skillStates: (slot) => {
+        const pet = slot.pet;
+        if (!pet?.getSkillStates) return [];
+        const r = this.#breaker.call(slot.id, 'getSkillStates', () => pet.getSkillStates?.() ?? []);
+        return r === FAULT ? [] : r;
+      },
+      allowSkills: (slot) => slot.verdict?.allowSkills ?? true,
+      frequency: this.#effectiveFrequency(),
+      effects: this.#effectivePolicy(),
+      effectOptions: policiesWithin(this.#siteEffects),
+      muted: this.#effectiveMuted(),
+      skillBubble: this.#visitor.skillNameBubble ?? true,
+      resummonable: this.#resummonable(),
+      visible: this.#visible,
+      elsewhere: !this.#primary,
+      act: {
+        pet: (slot) => {
+          const b = slot.bounds;
+          this.#onInteraction(slot.id, { type: 'pet', intensity: 1, x: b ? b.x + b.width / 2 : slot.state.x, y: b ? b.y + b.height / 2 : slot.state.y });
+        },
+        call: (slot) => {
+          const vp = this.#rt?.stage.viewport;
+          const pointer = this.#snapshot?.signals.pointer;
+          const x = pointer?.insideViewport === true ? pointer.x : (vp?.width ?? 0) / 2;
+          const y = pointer?.insideViewport === true ? pointer.y : (vp?.height ?? 0) / 2;
+          this.command(slot, { type: 'goToPoint', x, y });
+        },
+        castSkill: (slot, skillId) => {
+          void this.castUserSkill(slot, skillId, null);
+        },
+        rest: (slot, asleep) => {
+          this.command(slot, { type: 'rest', asleep });
+        },
+        setVariant: (slot, id) => {
+          void this.setVariant(slot.id, id);
+        },
+        setFrequency: (f) => this.#setVisitor({ skillFrequency: f }),
+        setEffects: (p) => {
+          this.#setVisitor({ domEffects: p });
+          this.#rt?.sandbox.setPolicy(this.#effectivePolicy());
+        },
+        setMuted: (m) => {
+          this.#setVisitor({ muted: m });
+          this.#syncAudio(true);
+        },
+        setSkillBubble: (on) => this.#setVisitor({ skillNameBubble: on }),
+        hide: () => this.setVisible(false),
+        show: () => this.setVisible(true),
+        exportMemory: (slot) => {
+          const petId = slot.meta?.id;
+          if (!petId) return;
+          void this.exportMemory(petId).then((json) => this.#rt?.stage.saveFile(`pawge-${petId}-memory.json`, 'application/json', json));
+        },
+        importMemory: (slot) => {
+          const petId = slot.meta?.id;
+          const rt = this.#rt;
+          if (!petId || !rt) return;
+          // 必须在菜单项点击回调内同步发起文件选择（用户手势）
+          void rt.stage.openFile('application/json,.json').then(async (json) => {
+            if (json === null) return;
+            const ok = await this.importMemory(petId, json);
+            this.#notice(slot, ok ? 'memory.import.done' : 'memory.import.invalid');
+          });
+        },
+        clearMemory: (slot) => {
+          const petId = slot.meta?.id;
+          if (!petId) return;
+          void this.clearMemory(petId).then(() => this.#notice(slot, 'memory.cleared'));
+        },
+        resummon: (slot) => this.#resummon(slot),
+        skillsMenuSeen: (slot) => {
+          slot.badge = false;
+          this.#saveOnboarding(slot);
+        },
+      },
+    };
+  }
+
+  #notice(slot: Slot, key: 'memory.import.done' | 'memory.import.invalid' | 'memory.cleared' | 'skill.wait' | 'menu.skill.noTarget' | 'menu.skill.blocked'): void {
+    const target = this.#slots.get(slot.id);
+    if (!target) return;
+    const b = target.bounds;
+    this.showBubble(target, b ? b.x + b.width / 2 : target.state.x, b ? b.y : target.state.y, this.#i18n.t(key), undefined, 2500);
+  }
+
+  #petName(slot: Slot): string {
+    const meta = slot.meta;
+    if (!meta) return '';
+    return petTranslate(meta.locales, this.#i18n.locale, meta.defaultLocale, 'pet.name') ?? meta.id;
+  }
+
+  #skillsOf(slot: Slot): ReadonlyArray<PetSkillMeta> {
+    const pet = slot.pet;
+    if (!pet?.getSkills || !slot.live) return [];
+    const r = this.#breaker.call(slot.id, 'getSkills', () => pet.getSkills?.() ?? []);
+    return r === FAULT ? [] : r;
+  }
+
+  #setVisitor(patch: VisitorPrefs): void {
+    this.#visitor = { ...this.#visitor, ...patch };
+    const rt = this.#rt;
+    if (rt) void savePrefs(rt.kernelStore, this.#visitor);
+  }
+
+  #effectivePolicy(): DomEffectsPolicy {
+    return this.#visitor.domEffects ? stricterPolicy(this.#siteEffects, this.#visitor.domEffects) : this.#siteEffects;
+  }
+
+  #effectiveFrequency(): SkillFrequency {
+    return this.#visitor.skillFrequency ?? this.#siteFrequency;
+  }
+
+  #effectiveMuted(): boolean {
+    return this.#visitor.muted ?? this.#siteMuted;
+  }
+
+  // ———————————————————— 指令通道（供菜单与 PawgeDirector 使用） ————————————————————
+
+  /** 交给宠物一条指令；返回宠物是否接受（未实现 onDirectorCommand 或出错视为不接受） */
+  command(slot: Slot, cmd: PetDirectorCommand): boolean {
+    const pet = slot.pet;
+    const world = slot.world;
+    if (!slot.live || !pet?.onDirectorCommand || !world) return false;
+    const r = this.#breaker.call(slot.id, 'onDirectorCommand', () => pet.onDirectorCommand?.(cmd, world) ?? false);
+    return r === true;
+  }
+
+  /** 技能点播调用链（蓝图 5.8 第二部分第 3 条）：候选 -> 舞台选目标 -> castSkill 指令 */
+  async castUserSkill(slot: Slot, skillId: string, target: EntityId | null): Promise<boolean> {
+    const rt = this.#rt;
+    const pet = slot.pet;
+    if (!rt || !slot.live || !pet) return false;
+    if (slot.verdict?.allowSkills === false) {
+      this.#notice(slot, 'menu.skill.blocked');
+      return false;
+    }
+    const meta = this.#skillsOf(slot).find((s) => s.id === skillId);
+    if (!meta || meta.trigger === 'auto') return false;
+    if (target !== null || meta.userTargeting !== true) {
+      return this.command(slot, { type: 'castSkill', skillId, targetId: target ?? undefined, origin: 'user' });
+    }
+    const cands = this.#breaker.call(slot.id, 'getTargetCandidates', () => pet.getTargetCandidates?.(skillId) ?? []);
+    if (cands === FAULT) return false;
+    const snap = this.snapshot();
+    const withRects = cands.flatMap((c) => {
+      const p = snap.platforms.find((x) => x.id === c.id);
+      if (!p) return [];
+      const ok: true | { readonly reason: string } = c.ok === true ? true : { reason: (slot.meta && petTranslate(slot.meta.locales, this.#i18n.locale, slot.meta.defaultLocale, c.ok.reasonKey)) ?? this.#i18n.t('menu.skill.blocked') };
+      return [{ id: c.id, rect: p.rect, ok }];
+    });
+    if (!withRects.some((c) => c.ok === true)) {
+      this.#notice(slot, 'menu.skill.noTarget');
+      return false;
+    }
+    this.#pick?.abort();
+    const ac = new AbortController();
+    this.#pick = ac;
+    const gen = slot.generation;
+    let picked: EntityId | null;
+    try {
+      picked = await rt.stage.pickTarget(withRects, { timeoutMs: PICK_TARGET_TIMEOUT_MS, signal: ac.signal });
+    } catch (err) {
+      this.#record({ level: 'warn', code: 'stage.pickTarget', detail: describeError(err) });
+      picked = null;
+    }
+    if (this.#pick === ac) this.#pick = null;
+    if (picked === null || slot.generation !== gen) return false;
+    return this.command(slot, { type: 'castSkill', skillId, targetId: picked, origin: 'user' });
+  }
+
+  /** 供 PawgeDirector：按 slotId 取槽位，缺省为第一个健康槽位 */
+  slotFor(slotId: string | undefined): Slot | null {
+    if (slotId !== undefined) {
+      const s = this.#slots.get(slotId);
+      return s?.live === true ? s : null;
+    }
+    return [...this.#slots.values()].find((s) => s.live) ?? null;
+  }
+
+  liveSlots(): Slot[] {
+    return [...this.#slots.values()].filter((s) => s.live);
+  }
+
+  skillsOf(slot: Slot): ReadonlyArray<PetSkillMeta> {
+    return this.#skillsOf(slot);
+  }
+
+  /** 由选择器或元素即时登记 EntityId（PawgeDirector.goToElement / castSkill target / emitCue） */
+  registerTarget(target: string | Element): EntityId | null {
+    const rt = this.#rt;
+    if (!rt) return null;
+    let el: Element | null;
+    if (typeof target === 'string') {
+      try {
+        el = rt.stage.proxyHostElement.ownerDocument.querySelector(target);
+      } catch {
+        el = null;
+      }
+    } else {
+      el = target;
+    }
+    if (!el) return null;
+    return rt.perception.registerDynamicElement(el);
+  }
+
+  translateForSlot(slot: Slot, textOrKey: string): string {
+    const meta = slot.meta;
+    return (meta && petTranslate(meta.locales, this.#i18n.locale, meta.defaultLocale, textOrKey)) ?? textOrKey;
+  }
+
+  announce(text: string): void {
+    this.#rt?.stage.announce(text);
+  }
+
+  // ———————————————————— 记忆 ————————————————————
+
+  #storeById(petId: string): ScopedStorage | null {
+    const known = this.#stores.get(petId);
+    if (known) return known;
+    const rt = this.#rt;
+    if (!rt || !PET_ID_PATTERN.test(petId) || petId === KERNEL_STORAGE_ID) return null;
+    const meta = this.#metas.get(petId);
+    const store = rt.storage.scoped(petId, meta?.schemaVersion ?? 1, null);
+    this.#stores.set(petId, store);
+    return store;
+  }
+
+  async clearMemory(petId?: string): Promise<void> {
+    const ids = petId === undefined ? [...new Set([...this.#stores.keys()])] : [petId];
+    for (const id of ids) {
+      const store = this.#storeById(id);
+      if (!store) continue;
+      await store.clear();
+      for (const slot of this.#slots.values()) {
+        const pet = slot.pet;
+        if (slot.live && pet && slot.meta?.id === id) {
+          this.#breaker.call(slot.id, 'onResetMemory', () => pet.onResetMemory?.());
+          slot.hintPending = false;
+          slot.badge = false;
+        }
+      }
+    }
+  }
+
+  async exportMemory(petId: string): Promise<string> {
+    const store = this.#storeById(petId);
+    if (!store) throw this.#fail({ code: 'ERR_MEMORY_IMPORT_INVALID', recoverable: true, petId, message: 'unknown pet or not mounted' }, false);
+    return store.exportBundle();
+  }
+
+  async importMemory(petId: string, bundleJson: string): Promise<boolean> {
+    const store = this.#storeById(petId);
+    let ok: boolean;
+    try {
+      ok = store !== null && (await store.importBundle(bundleJson));
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      this.#error({ code: 'ERR_MEMORY_IMPORT_INVALID', recoverable: true, petId, message: 'memory bundle rejected' });
+      return false;
+    }
+    // 已在场的该宠物按 7.1 事务重新装入，读入新记忆
+    for (const slot of [...this.#slots.values()]) {
+      const input = slot.input;
+      if (slot.live && slot.meta?.id === petId && input) await enqueue(slot, () => this.#load(slot, input)).catch(() => undefined);
+    }
+    return true;
+  }
+
+  async #flushSlot(slot: Slot): Promise<void> {
+    for (const h of [...slot.flushHandlers]) await this.#breaker.callAsync(slot.id, 'onFlush', () => h());
+  }
+
+  async #flushAll(): Promise<void> {
+    for (const slot of [...this.#slots.values()]) if (slot.live) await this.#flushSlot(slot);
+  }
+
+  // ———————————————————— 诊断与状态 ————————————————————
+
+  #record(entry: DiagnosticEntry): void {
+    this.#diag.push(entry);
+  }
+
+  #error(e: PawgeError): void {
+    this.#record({ level: e.code === 'ERR_PET_RUNTIME_FAULT' ? 'fault' : 'warn', code: e.code, detail: e.message });
+    this.#events.emit('error', e);
+  }
+
+  /** 构造失败对象；emit 为 true 时同时发 error 事件 */
+  #fail(e: PawgeError, emit = true): PawgeFailure {
+    const f = new PawgeFailure(e);
+    if (emit) this.#error(f.toJSON());
+    return f;
+  }
+
+  getDiagnostics(): PawgeDiagnostics {
+    const rt = this.#rt;
+    const stats = rt?.perception.getStats();
+    let tier: PawgeDiagnostics['fpsTier'] = 'sleep';
+    if (!rt || !this.#pageVisible || !this.#visible) tier = 'hidden';
+    else {
+      for (const s of this.#slots.values()) {
+        if (s.appliedTier === 'active') tier = 'active';
+        else if (s.appliedTier === 'idle' && tier !== 'active') tier = 'idle';
+      }
+    }
+    return {
+      fpsTier: tier,
+      measuredFps: this.#fps.fps,
+      perceptionScanMsP50: stats?.scanMsP50 ?? 0,
+      perceptionScanMsP95: stats?.scanMsP95 ?? 0,
+      platformCount: stats?.platformCount ?? 0,
+      activeDomLeases: rt?.sandbox.activeLeaseCount ?? 0,
+      presencePrimary: this.#primary,
+      recentEvents: this.#diag.snapshot(),
+    };
+  }
+
+  getStatus(): ReturnType<PawgeInstance['getStatus']> {
+    return {
+      mounted: this.#rt !== null,
+      paused: this.#paused,
+      visible: this.#visible,
+      muted: this.#effectiveMuted(),
+      domEffects: this.#effectivePolicy(),
+      presencePrimary: this.#primary,
+      slots: [...this.#slots.values()].map((s) => {
+        const variants = s.pet?.variants ?? [];
+        return {
+          slotId: s.id,
+          petId: s.meta?.id ?? '',
+          healthy: s.live,
+          action: s.state.action,
+          expression: s.state.expression,
+          skills: this.#skillsOf(s),
+          variant: s.pet?.activeVariant ?? variants[0]?.id ?? 'default',
+          variants: variants.map((v) => v.id),
+        };
+      }),
+    };
+  }
+}
+
+/** 组装根入口：以注入的底座实现与已解析配置创建内核实例（尚未挂载） */
+export function createPawgeKernel(modules: PawgeRuntimeModules, config: KernelConfig): PawgeKernel {
+  return new PawgeKernel(modules, config);
+}

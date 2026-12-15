@@ -21,6 +21,9 @@
     },
     {
       "path": "./pets/dummy-box"
+    },
+    {
+      "path": "./packages/core"
     }
   ]
 }

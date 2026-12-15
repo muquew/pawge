@@ -54,6 +54,7 @@ export function createPageWorld({
   skillFrequency = 'normal',
   skillEffects = 'real',
   onSkill = null,
+  onCastChange = null,
 }) {
   const perception = new PagePerception({ root, materialBias: petPack ? petPack.materialBias : null });
   let walker = null;
@@ -109,6 +110,7 @@ export function createPageWorld({
     skillFrequency,
     skillEffects,
     onSkill,
+    onCastChange,
     onStateChange() {
       notifyMerged();
     },
@@ -138,8 +140,14 @@ export function createPageWorld({
       return walker ? walker.goToPlatform(target, opts) : false;
     },
     setDayNight(mode) {
-      if (!brain) return;
-      brain.setLocalHourOverride(mode === 'night' ? 23 : mode === 'day' ? 12 : null);
+      if (brain) brain.setLocalHourOverride(mode === 'night' ? 23 : mode === 'day' ? 12 : null);
+      if (pet) {
+        if (mode === 'night' && brain && brain.state !== 'yielding_form' && brain.state !== 'yielding_modal') {
+          if (typeof pet.sleep === 'function') pet.sleep();
+        } else if (mode === 'day') {
+          if (typeof pet.wake === 'function') pet.wake();
+        }
+      }
     },
     destroy() {
       if (brain) brain.destroy();

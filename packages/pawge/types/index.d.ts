@@ -515,6 +515,7 @@ export declare class BehaviourBrain {
     skillFrequency?: SkillFrequency;
     skillEffects?: SkillEffectsMode;
     onSkill?: ((event: SkillCastEvent) => void) | null;
+    onCastChange?: ((skillId: string | null) => void) | null;
   });
   castSkill(id?: string | null, target?: DetectedPlatform | Element | null): boolean;
   getSkills(): Array<SkillDef & { cooldownReady: boolean }>;
@@ -601,6 +602,7 @@ export interface CreatePageWorldOptions {
   skillFrequency?: SkillFrequency;
   skillEffects?: SkillEffectsMode;
   onSkill?: ((event: SkillCastEvent) => void) | null;
+  onCastChange?: ((skillId: string | null) => void) | null;
 }
 
 export interface PixelPetHandle {

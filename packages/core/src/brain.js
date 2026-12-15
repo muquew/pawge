@@ -158,6 +158,7 @@ export class BehaviourBrain {
     skillFrequency = 'normal',
     skillEffects = 'real',
     onSkill = null,
+    onCastChange = null,
   }) {
     this.perception = perception;
     this.walker = walker;
@@ -170,6 +171,7 @@ export class BehaviourBrain {
     this.skillFrequency = SKILL_FREQ_FACTOR[skillFrequency] ? skillFrequency : 'normal';
     this.skillEffects = ['real', 'visual', 'off'].includes(skillEffects) ? skillEffects : 'real';
     this.onSkill = typeof onSkill === 'function' ? onSkill : null;
+    this.onCastChange = typeof onCastChange === 'function' ? onCastChange : null;
     this._casting = null;
     this._queuedManualCast = null;
     this._skillCooldownUntil = new Map();
@@ -2324,6 +2326,9 @@ export class BehaviourBrain {
       timers: [], handles: [], settled: false, cancelled: false, transit: null,
     };
     this._casting = cast;
+    if (this.onCastChange) {
+      try { this.onCastChange(skill.id); } catch (_) {}
+    }
     this.walker.cancelWalk();
     if (typeof this.walker.cancelTravel === 'function') this.walker.cancelTravel();
     const rect = cand.el.getBoundingClientRect();
@@ -2527,6 +2532,9 @@ export class BehaviourBrain {
   _finishCast(cast, aborted = false) {
     if (this._casting !== cast) return;
     this._casting = null;
+    if (this.onCastChange) {
+      try { this.onCastChange(null); } catch (_) {}
+    }
     for (const t of cast.timers) clearTimeout(t);
     if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);
     if (aborted) this._hideShoutBubble();
@@ -2556,6 +2564,9 @@ export class BehaviourBrain {
     if (!cast) return;
     this._casting = null;
     cast.cancelled = true;
+    if (this.onCastChange) {
+      try { this.onCastChange(null); } catch (_) {}
+    }
     if (cast.transit) {
       cast.transit = null;
       this.walker.cancelWalk(true);

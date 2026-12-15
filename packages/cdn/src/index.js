@@ -304,6 +304,7 @@ export function mount(options = {}) {
         skillFrequency: opts.skillFrequency,
         skillEffects: opts.skillEffects,
         onSkill: opts.onSkill,
+        onCastChange: opts.onCastChange,
       });
       return { pet, world, stageNodes: nodes };
     },

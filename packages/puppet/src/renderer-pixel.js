@@ -1250,6 +1250,7 @@ export function createPixelPet(pack, options = {}) {
    * Jumps are capped short-gap legs inside a walked route, with crouch
    * anticipation, an arc, and a landing. Nothing teleports. */
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const insetOf = (w, maxPad = 44) => Math.min(maxPad, Math.max(8, w * 0.28));
   function freshPlat(plat) {
     if (!plat) return null;
     return platforms().find((q) => q.el === plat.el) || null;
@@ -1265,7 +1266,8 @@ export function createPixelPet(pack, options = {}) {
     if (pool.length > 1 && pet.plat && dest.el === pet.plat.el && Math.random() < 0.7) {
       dest = pool[Math.random() * pool.length | 0];
     }
-    const destX = dest.x + 64 + Math.random() * Math.max(10, dest.w - 128);
+    const tPad = insetOf(dest.w, 64);
+    const destX = dest.x + tPad + Math.random() * Math.max(4, dest.w - tPad * 2);
     pet.route = { dest, destX };
     pet.nextThink = now + 4000 + Math.random() * 4000;
     planLeg();
@@ -1375,19 +1377,22 @@ export function createPixelPet(pack, options = {}) {
     pet.plat = cur;
     const dest = nextPerch(cur, finalDest);
     if (!dest) { pet.route = null; legDone(); return; }
+    const dPad = insetOf(dest.w, 44);
     const destX = dest.el === finalDest.el
-      ? clamp(pet.route.destX, dest.x + 44, dest.x + dest.w - 44)
-      : clamp(pet.x, dest.x + 44, dest.x + dest.w - 44);
+      ? clamp(pet.route.destX, dest.x + dPad, dest.x + dest.w - dPad)
+      : clamp(pet.x, dest.x + dPad, dest.x + dest.w - dPad);
     if (dest.el === finalDest.el) pet.route.destX = destX;
     if (cur.el === dest.el) {
       if (Math.abs(pet.x - destX) < 9) { pet.route = null; legDone(); }
       else walkLeg(destX);
       return;
     }
-    const spanLo = cur.x + 36, spanHi = cur.x + cur.w - 36;
+    const cPad = insetOf(cur.w, 36);
+    const spanLo = cur.x + cPad, spanHi = cur.x + cur.w - cPad;
     if (dest.y > pet.y + 46) {
       // below: walk to a drop point over/near the destination, then drop
-      const dropX = clamp(pet.x, dest.x + 40, dest.x + dest.w - 40);
+      const dropPad = insetOf(dest.w, 40);
+      const dropX = clamp(pet.x, dest.x + dropPad, dest.x + dest.w - dropPad);
       const walkTo = clamp(dropX, spanLo, spanHi);
       const vx = clamp((dest.x + dest.w / 2 - walkTo) * 0.0035, -1.9, 1.9);
       if (Math.abs(pet.x - walkTo) > 10) walkLeg(walkTo, { kind: 'drop', vx });
@@ -1402,7 +1407,8 @@ export function createPixelPet(pack, options = {}) {
       const bottomGap = pet.y - (dest.y + dest.h);
       const spanGap = Math.max(dest.x - (cur.x + cur.w), cur.x - (dest.x + dest.w));
       if ((!walls.length || bottomGap > 165) && pet.y - dest.y <= 165 && spanGap <= 165) {
-        const landX = clamp(pet.x, dest.x + 46, dest.x + dest.w - 46);
+        const landPad = insetOf(dest.w, 46);
+        const landX = clamp(pet.x, dest.x + landPad, dest.x + dest.w - landPad);
         const edgeX = clamp(landX, spanLo, spanHi);
         const jump = { kind: 'jump', tx: landX, ty: dest.y, after: 'replan', plat: dest };
         if (Math.abs(pet.x - edgeX) > 10) walkLeg(edgeX, jump);

@@ -18,7 +18,7 @@
   let selectedPet = PETS[0].id;
   let activeCat = 'skills';
   let wheelOpen = false;
-  let activeCastVerb = null;
+  const castByPet = { bookmark: null, chameleon: null };
 
   /* ================= install snippets ================= */
   function snippetFor(stack, pet) {
@@ -177,6 +177,29 @@
     if (xrayBtn) xrayBtn.setAttribute('aria-pressed', String(overlayOpen));
   }
 
+  const camoColorChip = document.getElementById('camoColorChip');
+  const camoResetBtn = document.getElementById('camoResetBtn');
+  let lastChipBg = '';
+  function syncCamoChip() {
+    if (!camoColorChip || !handles.chameleon || !handles.chameleon.pet) return;
+    const st = handles.chameleon.pet.getState();
+    if (st && Array.isArray(st.color) && st.color.length >= 3) {
+      const next = `rgb(${st.color[0]}, ${st.color[1]}, ${st.color[2]})`;
+      if (next !== lastChipBg) {
+        lastChipBg = next;
+        camoColorChip.style.background = next;
+      }
+    }
+  }
+  if (camoResetBtn) {
+    camoResetBtn.addEventListener('click', () => {
+      if (handles.chameleon && handles.chameleon.pet && typeof handles.chameleon.pet.resetColor === 'function') {
+        handles.chameleon.pet.resetColor();
+        syncCamoChip();
+      }
+    });
+  }
+
   const handles = {};
   handles.bookmark = window.Pawge.mount({
     pet: PETS[0].packUrl,
@@ -192,6 +215,10 @@
       latestSnap = snap;
       if (handles.bookmark.world) refreshBar(handles.bookmark.world);
     },
+    onCastChange(id) {
+      castByPet.bookmark = id || null;
+      syncCastingHighlight();
+    },
   });
 
   handles.chameleon = window.Pawge.mount({
@@ -200,8 +227,12 @@
     spawnSelector: '.swatch--sage',
     platformSelector: '.stage-card, .camo-card, .swatch, .code-perch, .pillar-card, .hero-copy h1, .code-card, button, figure',
     onCastChange(verb) {
-      activeCastVerb = verb || null;
+      castByPet.chameleon = verb || null;
       syncCastingHighlight();
+      syncCamoChip();
+    },
+    onSkill() {
+      syncCamoChip();
     },
   });
 
@@ -221,6 +252,7 @@
   handles.chameleon.ready.then(() => {
     window.__PAWGE_CHAMELEON_HANDLE__ = handles.chameleon;
     syncOverlayVisibility();
+    syncCamoChip();
   }).catch((err) => console.error('[Pawge chameleon mount error]', err));
 
   if (xrayBtn) {
@@ -271,10 +303,6 @@
       for (const { id } of PETS) {
         const h = handles[id];
         if (h && h.world) h.world.setDayNight(night ? 'night' : 'day');
-        if (id === 'bookmark' && h && h.pet) {
-          if (night) h.pet.sleep();
-          else h.pet.wake();
-        }
       }
     });
   }
@@ -370,8 +398,9 @@
   }
 
   function syncCastingHighlight() {
+    const activeCast = castByPet[selectedPet] || null;
     document.querySelectorAll('#dockItems .dock-btn, #wheelItems .pets-btn').forEach((b) => {
-      b.classList.toggle('casting', Boolean(activeCastVerb) && b.dataset.skill === activeCastVerb);
+      b.classList.toggle('casting', Boolean(activeCast) && b.dataset.skill === activeCast);
     });
   }
 
@@ -505,6 +534,7 @@
 
   (function followWheel() {
     requestAnimationFrame(followWheel);
+    if (handles.chameleon && handles.chameleon.pet) syncCamoChip();
     if (!wheel || !wheelOpen) return;
     const box = petBox(selectedPet);
     if (!box) { closeWheel(); return; }

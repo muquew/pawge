@@ -34,17 +34,42 @@ async function petRect(page: Page, slotId = 'slot-1'): Promise<Rect | null> {
   return page.evaluate((id) => window.__pawgeStudio?.surfaces().find((s) => s.slotId === id && s.layer === 'body')?.rect ?? null, slotId);
 }
 
-/** 等宠物停稳（两次采样间隔 200ms，位移 ≤ 2px）再取位置：按下时宠物若正在走动，指针会落空 */
-async function stillPetRect(page: Page, slotId = 'slot-1'): Promise<Rect> {
-  let last: Rect | null = null;
-  for (let i = 0; i < 40; i++) {
-    const r = await petRect(page, slotId);
-    if (r && last && Math.abs(r.x - last.x) <= 2 && Math.abs(r.y - last.y) <= 2) return r;
-    last = r;
-    await page.waitForTimeout(200);
+/** 宠物躯体碰撞盒中心（取自宠物本身，而不是对齐到 32px 网格、含阴影与外扩的画布矩形） */
+async function petCenter(page: Page, slotId = 'slot-1'): Promise<{ x: number; y: number } | null> {
+  return page.evaluate((id) => {
+    const pets = window.__pawgeStudio?.pets;
+    const b = (pets?.get(id) ?? [...(pets?.values() ?? [])][0])?.getBounds?.() ?? null;
+    return b ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null;
+  }, slotId);
+}
+
+async function petStance(page: Page, slotId = 'slot-1'): Promise<string | null> {
+  return page.evaluate((id) => {
+    const pets = window.__pawgeStudio?.pets;
+    return (pets?.get(id) ?? [...(pets?.values() ?? [])][0])?.getInspectState?.().stance ?? null;
+  }, slotId);
+}
+
+/**
+ * 按住宠物并确认已被拎起：宠物可能正在走动，按下与取位置之间有往返延迟，
+ * 没拎起就松开重试（最多 5 次），避免指针落空导致的偶发失败。
+ */
+async function grabPet(page: Page, slotId = 'slot-1'): Promise<{ x: number; y: number }> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const c = await petCenter(page, slotId);
+    if (!c) throw new Error('pet not on stage');
+    await page.mouse.move(c.x, c.y);
+    await page.mouse.down();
+    await page.mouse.move(c.x + 4, c.y, { steps: 2 });
+    try {
+      await expect.poll(() => petStance(page, slotId), { timeout: 600 }).toBe('dragged');
+      return { x: c.x + 4, y: c.y };
+    } catch {
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+    }
   }
-  if (!last) throw new Error('pet not on stage');
-  return last;
+  throw new Error('could not grab pet after 5 attempts');
 }
 
 async function hostErrors(page: Page): Promise<string[]> {
@@ -129,13 +154,10 @@ test.describe('Studio 试验场：阶段 1 准出', () => {
     await settle(page, 1200);
     const frame = page.frameLocator('#pg-frame');
     await expect(frame.locator('#frame-count')).toHaveText('0');
-    const pet = await stillPetRect(page);
     const frameBox = await page.locator('#pg-frame').boundingBox();
     if (!frameBox) throw new Error('no frame');
-    const start = { x: pet.x + pet.width / 2, y: pet.y + pet.height / 2 };
     const across = { x: frameBox.x + frameBox.width * 0.7, y: frameBox.y + frameBox.height / 2 };
-    await page.mouse.move(start.x, start.y);
-    await page.mouse.down();
+    await grabPet(page);
     await page.mouse.move(frameBox.x + frameBox.width * 0.3, across.y, { steps: 15 });
     await page.mouse.move(across.x, across.y, { steps: 15 });
     // 宠物按帧跟随指针：给几帧追上，再断言它确实被拖到了 iframe 上方

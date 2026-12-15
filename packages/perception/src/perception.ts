@@ -190,7 +190,7 @@ export class DomPerception implements PerceptionController {
 
   registerDynamicElement(el: Element): EntityId | null {
     if (this.#disposed || !el.isConnected) return null;
-    this.#syncScroll();
+    this.#reconcileScroll();
     this.#scanner.enqueueSubtree(el);
     this.#scanner.step(this.#now() + 4); // 即时补测：栈顶就是它，先测它
     this.#geomVersion++;
@@ -358,6 +358,16 @@ export class DomPerception implements PerceptionController {
 
   // —— 滚动树增量同步 ——
 
+  /**
+   * 重测之前强制对齐全部滚动位置：程序化设置 scrollTop 后布局立即生效，而 scroll 事件要到下一次刷新才派发
+   * （Firefox 尤其晚于空闲回调）。若先按新布局重测、再收到事件补位移，同一段滚动会被算两次。
+   */
+  #reconcileScroll(): void {
+    this.#winDirty = true;
+    for (const s of this.#scrollers.values()) s.scrollDirty = true;
+    this.#syncScroll();
+  }
+
   #syncScroll(): void {
     const now = this.#now();
     if (this.#winDirty) {
@@ -434,7 +444,7 @@ export class DomPerception implements PerceptionController {
   #idleTask(deadline: number): boolean {
     if (this.#disposed) return false;
     const t0 = this.#now();
-    this.#syncScroll();
+    this.#reconcileScroll();
     this.#checkStormRecovery(t0);
     if (this.#fullRequested) {
       this.#fullRequested = false;

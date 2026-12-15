@@ -38,6 +38,10 @@ export const PUBLIC_EXPORTS = [
   'destroyAll',
   'createPetPuppet',
   'createPageWorld',
+  'createPixelWorld',
+  'createWorld',
+  'resolveWorldStrategy',
+  'WORLD_STRATEGIES',
   'PetPuppetEngine',
   'SvgPuppetRenderer',
   'createPixelPet',
@@ -126,6 +130,10 @@ ${readChunks(rootDir, CORE_FILES)}
       BehaviourBrain,
       PerceptionOverlay,
       createPageWorld,
+      createPixelWorld,
+      createWorld,
+      resolveWorldStrategy,
+      WORLD_STRATEGIES,
       inferMaterial,
       resolveReaction,
       applyEffects,
@@ -139,7 +147,26 @@ ${readChunks(rootDir, CORE_FILES)}
 
   const Pawge = (function () {
     const { createPetPuppet, createPixelPet, PetPuppetEngine, SvgPuppetRenderer, SpringValue, PhysicsChain } = PetPuppet;
-    const { createPageWorld, PagePerception, scanPage, PageWalker, BehaviourBrain, PerceptionOverlay, inferMaterial, resolveReaction, applyEffects, project, GENERIC_SKILLS, playPageSkill, pageSkillSuitability, PAGE_INTERACTIONS } = PawgeCore;
+    const {
+      createPageWorld,
+      createPixelWorld,
+      createWorld,
+      resolveWorldStrategy,
+      WORLD_STRATEGIES,
+      PagePerception,
+      scanPage,
+      PageWalker,
+      BehaviourBrain,
+      PerceptionOverlay,
+      inferMaterial,
+      resolveReaction,
+      applyEffects,
+      project,
+      GENERIC_SKILLS,
+      playPageSkill,
+      pageSkillSuitability,
+      PAGE_INTERACTIONS,
+    } = PawgeCore;
 ${readChunks(rootDir, CDN_FILES)}
     return {
 ${exportLines}

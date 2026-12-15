@@ -16,8 +16,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '../..');
 const require = createRequire(import.meta.url);
 
-// 1. 校验源码包与生产导出包
-for (const rel of ['pets/bookmark/petpack.json', 'pets/_template/petpack.json', 'dist/packs/bookmark.petpack.json']) {
+// 1. 校验源码包与生产导出包（含 SVG 与 Pixel 宠物包）
+for (const rel of [
+  'pets/bookmark/petpack.json',
+  'pets/chameleon/petpack.json',
+  'pets/_template/petpack.json',
+  'dist/packs/bookmark.petpack.json',
+  'dist/packs/chameleon.petpack.json',
+]) {
   const abs = path.join(rootDir, rel);
   assert.ok(fs.existsSync(abs), `缺少文件: ${rel}`);
   const pack = JSON.parse(fs.readFileSync(abs, 'utf8'));
@@ -83,4 +89,27 @@ pet.setPose('jump');
 for (let i = 0; i < 115; i++) pet.step(1 / 60);
 assert.equal(pet.getState().pose, 'stand', '跳跃落地缓冲后应自动回到站立');
 
-console.log('✓ 全部交付级回归断言通过 (Schema / 首帧渲染 / 全动作无NaN / 睡眠三段 / 跳跃落地 / 视线仲裁 / 丝带防穿地)');
+// 3. 验证 Core / World 策略解耦与契约导出
+const coreApi = require(path.join(rootDir, 'dist', 'pawge-core.min.js'));
+const chameleonPack = JSON.parse(fs.readFileSync(path.join(rootDir, 'dist', 'packs', 'chameleon.petpack.json'), 'utf8'));
+assert.equal(typeof coreApi.createWorld, 'function', '应导出统一 createWorld 工厂');
+assert.equal(typeof coreApi.createPageWorld, 'function', '应导出 createPageWorld');
+assert.equal(typeof coreApi.createPixelWorld, 'function', '应导出 createPixelWorld');
+assert.equal(typeof coreApi.resolveWorldStrategy, 'function', '应导出 resolveWorldStrategy');
+assert.deepEqual(
+  coreApi.resolveWorldStrategy(bookmarkPack),
+  { rendererMode: 'svg', behaviorStrategy: 'page-world' },
+  'SVG 宠物包应解析为 svg + page-world'
+);
+assert.deepEqual(
+  coreApi.resolveWorldStrategy(chameleonPack),
+  { rendererMode: 'pixel', behaviorStrategy: 'pixel-native' },
+  'Pixel 宠物包应解析为 pixel + pixel-native'
+);
+assert.deepEqual(
+  coreApi.resolveWorldStrategy(chameleonPack, { behaviorStrategy: 'page-world' }),
+  { rendererMode: 'pixel', behaviorStrategy: 'page-world' },
+  '应允许显式覆盖 behaviorStrategy 实现与 renderer 解耦'
+);
+
+console.log('✓ 全部交付级回归断言通过 (Schema / 首帧渲染 / 全动作无NaN / 睡眠三段 / 跳跃落地 / 视线仲裁 / 丝带防穿地 / World策略解耦)');

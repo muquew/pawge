@@ -31,7 +31,12 @@ export function createPixelPet(pack, options = {}) {
   const autonomy = options.autonomy !== false;
   const skillsOn = options.skills !== false;
   const speechOn = options.speech !== false;
+  const fxMode = ['real', 'visual', 'off'].includes(options.skillEffects) ? options.skillEffects : 'real';
+  const freqFactor = { low: 0.5, normal: 1, high: 2.5 }[options.skillFrequency] || 1;
+  const onSkill = typeof options.onSkill === 'function' ? options.onSkill : null;
+  const onStateChange = typeof options.onStateChange === 'function' ? options.onStateChange : null;
   const onCastChange = typeof options.onCastChange === 'function' ? options.onCastChange : null;
+  const world = options.world || null;
   const abort = new AbortController();
   const signal = abort.signal;
   let destroyed = false;
@@ -632,6 +637,9 @@ export function createPixelPet(pack, options = {}) {
     || (pack && pack.platformSelector)
     || '[data-platform], h1, h2, h3, h4, pre, blockquote, article, figure, img, table, button, [role="tab"], nav a, li';
   function platforms() {
+    if (world && typeof world.getPlatforms === 'function') {
+      return world.getPlatforms();
+    }
     const list = [];
     const seen = new Set();
     document.querySelectorAll(platformSelector).forEach((el) => {
@@ -917,18 +925,97 @@ export function createPixelPet(pack, options = {}) {
    *                          pool spreads on the element below
    * 蜕皮闪鳞 Skin Shed     — a shimmering shed skin peels off, drifts
    *                          away and dissolves into scale flakes     */
-  const locale = options.locale
+  const getLocale = () => options.locale
     || (document.documentElement.lang && document.documentElement.lang.startsWith('zh') ? 'zh-CN' : 'en');
   const SKILLS = {};
   const SKILL_ALIAS = {};
   for (const s of (pack && Array.isArray(pack.skills) ? pack.skills : [])) {
     const verb = s.verb || s.id;
-    const line = (s.line && (s.line[locale] || s.line.en))
-      || ((s.name && (s.name[locale] || s.name.en)) || verb) + (locale === 'zh-CN' ? '！' : '!');
-    SKILLS[verb] = { name: line, id: s.id };
+    SKILLS[verb] = {
+      id: s.id,
+      verb,
+      raw: s,
+      getName: () => {
+        const loc = getLocale();
+        return (s.line && (s.line[loc] || s.line.en))
+          || ((s.name && (s.name[loc] || s.name.en)) || verb) + (loc === 'zh-CN' ? '！' : '!');
+      },
+    };
     SKILL_ALIAS[s.id] = verb;
     SKILL_ALIAS[verb] = verb;
   }
+
+  /* ---------- host DOM touch safety + privacy / modal guards ---------- */
+  const activeHostTouches = new Set();
+  function canTouchHostEl(el) {
+    if (fxMode !== 'real' || reduced || !el || !el.isConnected) return false;
+    const ae = document.activeElement;
+    if (ae && ae !== document.body && (ae === el || el.contains(ae))) return false;
+    try { if (el.matches(':hover, :active')) return false; } catch (_) {}
+    if (el.closest('form, [data-pawge-zone], [data-pawge-ignore]')) return false;
+    if (el.querySelector && el.querySelector('input, textarea, select, [data-pawge-zone]')) return false;
+    return true;
+  }
+  function touchHostStyle(el, prop, value, transitionCss, restoreDelayMs = 0) {
+    if (!canTouchHostEl(el)) return null;
+    const origProp = el.style[prop] || '';
+    const origTrans = el.style.transition || '';
+    let restored = false;
+    let timer = 0;
+    let transTimer = 0;
+    const restore = () => {
+      if (restored) return;
+      restored = true;
+      clearTimeout(timer);
+      clearTimeout(transTimer);
+      activeHostTouches.delete(entry);
+      if (!el.isConnected) return;
+      el.style[prop] = origProp;
+      transTimer = setTimeout(() => {
+        if (!el.isConnected) return;
+        el.style.transition = origTrans;
+        if (el.style.length === 0) el.removeAttribute('style');
+      }, 260);
+    };
+    const entry = { restore };
+    activeHostTouches.add(entry);
+    if (transitionCss) el.style.transition = transitionCss;
+    el.style[prop] = value;
+    if (restoreDelayMs > 0) timer = setTimeout(restore, restoreDelayMs);
+    return entry;
+  }
+  function restoreAllHostTouches() {
+    for (const t of [...activeHostTouches]) t.restore();
+  }
+  function isSensitiveFocused() {
+    if (world && typeof world.isSensitiveFocused === 'function') {
+      return Boolean(world.isSensitiveFocused());
+    }
+    const ae = document.activeElement;
+    if (!ae || ae === document.body) return false;
+    if (ae.matches && ae.matches('input[type="password"], [autocomplete^="cc-"], [data-pawge-zone], [data-pawge-zone] *')) return true;
+    const cls = `${ae.name || ''} ${ae.id || ''} ${ae.placeholder || ''}`.toLowerCase();
+    return /password|passwd|passcode|cvc|cvv|card|captcha/.test(cls);
+  }
+  function detectModalOverlay() {
+    if (world && typeof world.detectModalOverlay === 'function') {
+      return world.detectModalOverlay();
+    }
+    const dlg = document.querySelector('dialog[open], [aria-modal="true"], [role="dialog"]:not([hidden])');
+    if (dlg) {
+      const r = dlg.getBoundingClientRect();
+      if (r.width >= 120 && r.height >= 80) {
+        const z = parseInt(getComputedStyle(dlg).zIndex, 10);
+        return { active: true, minZ: Number.isFinite(z) ? z : 1000 };
+      }
+    }
+    return { active: false, minZ: null };
+  }
+  let privacyYield = false;
+  let modalYield = false;
+  let lastStateKey = '';
+  let lastPlatId = null;
+
   let casting = null; // {id, target, tx, ty, phase, t, grabbed, anchor, ...}
   let pendingCast = null; // skill waiting for honest approach travel
   function mouthPos() { return { x: pet.x + pet.dir * 71, y: pet.y - 50 }; }
@@ -937,13 +1024,62 @@ export function createPixelPet(pack, options = {}) {
   function visiblePlats() {
     return platforms().filter((p) => p.y + p.h > scrollY && p.y < scrollY + innerHeight);
   }
+  function emitSkillDone(id, targetPlat = null) {
+    const meta = SKILLS[id];
+    const targetMaterial = (targetPlat && targetPlat.materialGuess && targetPlat.materialGuess.material)
+      || (world && typeof world.getMaterial === 'function' ? world.getMaterial(targetPlat ? targetPlat.el : null) : null)
+      || null;
+    if (onSkill && meta) {
+      try {
+        onSkill({
+          skillId: meta.id,
+          element: meta.raw?.element || meta.verb,
+          interaction: meta.verb,
+          targetMaterial,
+          confidence: 1,
+          chained: false,
+        });
+      } catch (_) {}
+    }
+  }
   function castSkill(id, autonomous) {
     id = SKILL_ALIAS[id] || id;
-    if (!skillsOn || casting || pendingCast || reduced || !SKILLS[id] || pet.drag) return false;
-    if (['climb', 'jump', 'crouch', 'fall', 'turn'].includes(pet.state)) return false;
-    if (!autonomous) lastInteractT = performance.now();
+    if (!skillsOn || !SKILLS[id] || pet.drag) return false;
+    if (isSensitiveFocused() || detectModalOverlay().active) return false;
+    if (reduced && autonomous) return false;
+    if (autonomous) {
+      if (casting || pendingCast) return false;
+      if (['climb', 'jump', 'crouch', 'fall', 'turn'].includes(pet.state)) return false;
+    } else {
+      lastInteractT = performance.now();
+      if (casting || pendingCast) {
+        casting = null; pendingCast = null; markActiveBtn(null); restoreAllHostTouches();
+        if (pet.state === 'cast') pet.state = 'idle';
+      }
+      if (['climb', 'jump', 'fall'].includes(pet.state)) {
+        pendingCast = id;
+        markActiveBtn(id);
+        return true;
+      }
+      if (['turn', 'crouch', 'walk'].includes(pet.state)) {
+        pet.turnTo = null; pet.pendingJump = null; pet.route = null; pet.legAfter = null;
+        pet.state = 'idle';
+      }
+    }
     if (pet.state === 'sleep' || pet.state === 'sit') wake();  // an explicit cast wakes it
     pet.act = null;
+    if (fxMode === 'off') {
+      say(SKILLS[id].getName(), 1550);
+      emitSkillDone(id, pet.plat);
+      return true;
+    }
+    if (reduced) {
+      // reduced motion: manual camo/say runs gently without DOM/ballistic travel
+      if (id === 'camo') { castCamoColor(); pet.color = pet.colorTarget.slice(); }
+      say(SKILLS[id].getName(), 1550);
+      emitSkillDone(id, pet.plat);
+      return true;
+    }
     // Ranged where nature is ranged: the tongue is a ballistic snipe and
     // turret eyes search at distance, so grab/search cast from wherever
     // the pet stands — no approach walk. Contact skills (tail wrap here;
@@ -988,7 +1124,7 @@ export function createPixelPet(pack, options = {}) {
     pet.route = null; pet.legAfter = null;
     markActiveBtn(id);
     pet.state = 'cast'; pet.t = 0;
-    say(SKILLS[id].name, 1650);
+    say(SKILLS[id].getName(), 1650);
 
     if (id === 'camo') {
       castCamoColor();
@@ -1011,7 +1147,7 @@ export function createPixelPet(pack, options = {}) {
     }
     if (id === 'tailwrap') {
       // coil the tail around the nearest element corner and hang from it
-      const plats = visiblePlats();
+      const plats = visiblePlats().length ? visiblePlats() : platforms();
       const corners = [];
       for (const q of plats) {
         const cornerXs = [];
@@ -1039,7 +1175,8 @@ export function createPixelPet(pack, options = {}) {
     if (id === 'search') {
       // turret eyes work at range: lock onto a spot a few hundred px
       // away (prefer ~400px, on another element), never the perch underfoot
-      const plats = visiblePlats().filter((p) => p.el.tagName !== 'BUTTON');
+      const basePlats = visiblePlats().length ? visiblePlats() : platforms();
+      const plats = basePlats.filter((p) => p.el.tagName !== 'BUTTON');
       if (!plats.length) { pet.state = 'idle'; markActiveBtn(null); return; }
       const cands = plats.map((q) => {
         const side = (q.x + q.w / 2) >= pet.x ? 1 : -1;
@@ -1061,7 +1198,8 @@ export function createPixelPet(pack, options = {}) {
     // tongue shoots ~1.5-2x body length, so the prize is picked a few
     // hundred px away (prefer ~460px from the mouth) on another element
     // and taken from a standstill, no approach walk.
-    const plats = visiblePlats().filter((p) => !pet.plat || p.el !== pet.plat.el);
+    const allPlats = visiblePlats().length ? visiblePlats() : platforms();
+    const plats = allPlats.filter((p) => !pet.plat || p.el !== pet.plat.el);
     if (!plats.length) { pet.state = 'idle'; markActiveBtn(null); return; }
     const cands = plats.map((q) => {
       const side = (q.x + q.w / 2) >= pet.x ? 1 : -1;
@@ -1083,19 +1221,20 @@ export function createPixelPet(pack, options = {}) {
     const cols = ['#58b368', '#8fd07a', '#3e8e4f', rgbCss(pet.color)];
     spawn(c.tx, c.ty, 'leaf', 4, 1.7, cols, 2.0);
     spawn(c.tx, c.ty, 'chip', 4, 1.9, cols);
-    const el = c.target.el, prev = el.style.transform;
-    el.style.transition = 'transform .14s cubic-bezier(.2,2.2,.4,1)';
     const pull = Math.max(-26, Math.min(26, (pet.x - c.tx) * 0.12));
-    el.style.transform = `translate(${pull}px, 3px) scale(0.994)`;
+    touchHostStyle(c.target.el, 'transform', `translate(${pull}px, 3px) scale(0.994)`,
+      'transform .14s cubic-bezier(.2,2.2,.4,1)', 190);
     c.grabbed = { x: c.tx, y: c.ty, kind: 'chip', color: rgbCss(sampleElementColor(c.target.el)) };
-    setTimeout(() => { el.style.transform = prev; setTimeout(() => { el.style.transition = ''; }, 170); }, 190);
     setMood('happy', 1100);
   }
   function endCast() {
+    const doneId = casting ? casting.id : null;
+    const donePlat = casting ? casting.target : null;
     casting = null; pet.state = 'idle'; pet.idleSince = performance.now();
     markActiveBtn(null);
     pet.nextThink = performance.now() + 2400;
     pet.actAt = performance.now() + 1600 + Math.random() * 2200;
+    if (doneId) emitSkillDone(doneId, donePlat);
   }
 
   /* ---------- locomotion: honest travel, no long hops ----------
@@ -1111,6 +1250,7 @@ export function createPixelPet(pack, options = {}) {
    * Jumps are capped short-gap legs inside a walked route, with crouch
    * anticipation, an arc, and a landing. Nothing teleports. */
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const insetOf = (w, maxPad = 44) => Math.min(maxPad, Math.max(8, w * 0.28));
   function freshPlat(plat) {
     if (!plat) return null;
     return platforms().find((q) => q.el === plat.el) || null;
@@ -1126,7 +1266,8 @@ export function createPixelPet(pack, options = {}) {
     if (pool.length > 1 && pet.plat && dest.el === pet.plat.el && Math.random() < 0.7) {
       dest = pool[Math.random() * pool.length | 0];
     }
-    const destX = dest.x + 64 + Math.random() * Math.max(10, dest.w - 128);
+    const tPad = insetOf(dest.w, 64);
+    const destX = dest.x + tPad + Math.random() * Math.max(4, dest.w - tPad * 2);
     pet.route = { dest, destX };
     pet.nextThink = now + 4000 + Math.random() * 4000;
     planLeg();
@@ -1236,19 +1377,22 @@ export function createPixelPet(pack, options = {}) {
     pet.plat = cur;
     const dest = nextPerch(cur, finalDest);
     if (!dest) { pet.route = null; legDone(); return; }
+    const dPad = insetOf(dest.w, 44);
     const destX = dest.el === finalDest.el
-      ? clamp(pet.route.destX, dest.x + 44, dest.x + dest.w - 44)
-      : clamp(pet.x, dest.x + 44, dest.x + dest.w - 44);
+      ? clamp(pet.route.destX, dest.x + dPad, dest.x + dest.w - dPad)
+      : clamp(pet.x, dest.x + dPad, dest.x + dest.w - dPad);
     if (dest.el === finalDest.el) pet.route.destX = destX;
     if (cur.el === dest.el) {
       if (Math.abs(pet.x - destX) < 9) { pet.route = null; legDone(); }
       else walkLeg(destX);
       return;
     }
-    const spanLo = cur.x + 36, spanHi = cur.x + cur.w - 36;
+    const cPad = insetOf(cur.w, 36);
+    const spanLo = cur.x + cPad, spanHi = cur.x + cur.w - cPad;
     if (dest.y > pet.y + 46) {
       // below: walk to a drop point over/near the destination, then drop
-      const dropX = clamp(pet.x, dest.x + 40, dest.x + dest.w - 40);
+      const dropPad = insetOf(dest.w, 40);
+      const dropX = clamp(pet.x, dest.x + dropPad, dest.x + dest.w - dropPad);
       const walkTo = clamp(dropX, spanLo, spanHi);
       const vx = clamp((dest.x + dest.w / 2 - walkTo) * 0.0035, -1.9, 1.9);
       if (Math.abs(pet.x - walkTo) > 10) walkLeg(walkTo, { kind: 'drop', vx });
@@ -1263,7 +1407,8 @@ export function createPixelPet(pack, options = {}) {
       const bottomGap = pet.y - (dest.y + dest.h);
       const spanGap = Math.max(dest.x - (cur.x + cur.w), cur.x - (dest.x + dest.w));
       if ((!walls.length || bottomGap > 165) && pet.y - dest.y <= 165 && spanGap <= 165) {
-        const landX = clamp(pet.x, dest.x + 46, dest.x + dest.w - 46);
+        const landPad = insetOf(dest.w, 46);
+        const landX = clamp(pet.x, dest.x + landPad, dest.x + dest.w - landPad);
         const edgeX = clamp(landX, spanLo, spanHi);
         const jump = { kind: 'jump', tx: landX, ty: dest.y, after: 'replan', plat: dest };
         if (Math.abs(pet.x - edgeX) > 10) walkLeg(edgeX, jump);
@@ -1337,7 +1482,8 @@ export function createPixelPet(pack, options = {}) {
     lastInteractT = performance.now();
     const px = e.clientX + scrollX, py = e.clientY + scrollY;
     if (Math.abs(px - pet.x) < 58 && py > pet.y - H - 4 && py < pet.y + 6 && !reduced) {
-      pet.route = null; pet.legAfter = null; casting = null; pendingCast = null; markActiveBtn(null); 
+      pet.route = null; pet.legAfter = null; casting = null; pendingCast = null; markActiveBtn(null);
+      restoreAllHostTouches();
       pet.act = null; pet.sleepKind = null;
       pet.drag = { x: px, y: py, moved: 0, sx: px, sy: py };
       pet.state = 'drag'; pet.flashUntil = performance.now() + 500; pet.flashStrength = 0.3; setMood('surprised', 600);
@@ -1372,7 +1518,12 @@ export function createPixelPet(pack, options = {}) {
     const spawnEl = options.spawnSelector ? document.querySelector(options.spawnSelector) : null;
     const h1 = plats.find((p) => spawnEl && p.el === spawnEl)
       || plats.find((p) => p.el.tagName === 'H1') || plats[0];
-    if (h1) { pet.plat = h1; pet.x = Math.min(h1.x + h1.w - 96, innerWidth - 104); pet.y = h1.y; pet.groundY = h1.y; pet.color = NATURAL.slice(); pet.colorTarget = NATURAL.slice(); }
+    if (h1) {
+      pet.plat = h1;
+      const cx = h1.w > 190 ? Math.min(h1.x + h1.w - 96, innerWidth - 104) : (h1.x + h1.w * 0.5);
+      pet.x = clamp(cx, h1.x + Math.min(44, h1.w * 0.4), h1.x + h1.w - Math.min(44, h1.w * 0.4));
+      pet.y = h1.y; pet.groundY = h1.y; pet.color = NATURAL.slice(); pet.colorTarget = NATURAL.slice();
+    }
     if (reduced && isNight()) { pet.state = 'sleep'; pet.sleepKind = 'night'; pet.sleepK = 1; }
   })();
 
@@ -1384,11 +1535,43 @@ export function createPixelPet(pack, options = {}) {
     rafId = requestAnimationFrame(frame);
     const dt = Math.min(3, (now - lastNow) / 16.7); lastNow = now;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const modal = detectModalOverlay();
+    modalYield = modal.active;
+    privacyYield = !modalYield && isSensitiveFocused();
+    canvas.style.opacity = modalYield ? '0.28' : '1';
+    canvas.style.zIndex = modalYield ? String(Math.max(1, modal.minZ - 1)) : '998';
+    if ((privacyYield || modalYield) && (casting || pendingCast || pet.route)) {
+      casting = null; pendingCast = null; pet.route = null; pet.legAfter = null;
+      markActiveBtn(null); restoreAllHostTouches();
+      if (pet.state !== 'drag' && pet.state !== 'fall' && pet.state !== 'sleep') pet.state = 'idle';
+    }
     const frozen = hitStop > 0; if (frozen) hitStop--;
+    const curPlatId = pet.plat ? (pet.plat.id || null) : null;
+    if (curPlatId !== lastPlatId) {
+      lastPlatId = curPlatId;
+      if (world && typeof world.onActivePlatformChange === 'function') {
+        try { world.onActivePlatformChange(curPlatId); } catch (_) {}
+      }
+    }
+    if (onStateChange) {
+      const sk = `${modalYield ? 'yielding_modal' : privacyYield ? 'yielding_form' : pet.state}|${curPlatId || (pet.plat ? 1 : 0)}`;
+      if (sk !== lastStateKey) {
+        lastStateKey = sk;
+        try {
+          onStateChange({
+            mode: modalYield ? 'yielding_modal' : privacyYield ? 'yielding_form' : pet.state,
+            brainState: modalYield ? 'yielding_modal' : privacyYield ? 'yielding_form' : pet.state,
+            x: pet.x, y: pet.y, dir: pet.dir, mood: pet.mood,
+            platformId: curPlatId,
+            platformEl: pet.plat ? pet.plat.el : null,
+          });
+        } catch (_) {}
+      }
+    }
     const flashing = now < pet.flashUntil;
     const startled = now < pet.startleUntil;
 
-    if (!reduced && !frozen) {
+    if (!reduced && !frozen && !privacyYield && !modalYield) {
       /* skin glides toward the resident color: green by default,
        * changed only by casting camouflage, then persistent */
       const k = 1 - Math.pow(0.94, dt);
@@ -1482,7 +1665,7 @@ export function createPixelPet(pack, options = {}) {
         const pickId = ids[Math.random() * ids.length | 0];
         pet.lastSkill = pickId;
         castSkill(pickId, true);
-        pet.castAt = now + 26000 + Math.random() * 14000;
+        pet.castAt = now + (26000 + Math.random() * 14000) / freqFactor;
       }
       pet.t += dt;
       /* gait blend: feet ease between idle stance and stride targets */
@@ -1612,11 +1795,9 @@ export function createPixelPet(pack, options = {}) {
           if (c.t > 42) {
             addStain(c.tx, c.ty + 6, 54, 'rgba(255,209,102,0.8)', 0.36);
             spawn(c.tx, c.ty, 'chip', 5, 1.4, ['#ffb020', '#ffd166'], 1.6);
-            const el = c.target.el, prev = el.style.boxShadow;
-            el.style.transition = 'box-shadow .25s';
-            el.style.boxShadow = '0 0 0 3px #d99a35, 0 10px 24px rgba(217,154,53,.35)';
-            setTimeout(() => { el.style.boxShadow = prev; setTimeout(() => { el.style.transition = ''; }, 280); }, 900);
-            setMood('happy', 1400); say('找到了！', 1300);
+            touchHostStyle(c.target.el, 'boxShadow', '0 0 0 3px #d99a35, 0 10px 24px rgba(217,154,53,.35)',
+              'box-shadow .25s', 900);
+            setMood('happy', 1400); say(getLocale() === 'zh-CN' ? '找到了！' : 'Found it!', 1300);
             endCast();
           }
         }
@@ -1627,10 +1808,7 @@ export function createPixelPet(pack, options = {}) {
             const a = c.anchor;
             spawn(a.x, a.y, 'leaf', 6, 1.9, ['#58b368', '#8fd07a', '#3e8e4f'], 2.0);
             addStain(a.x, a.y + 10, 40, rgbCss(mix(pet.color, [255, 255, 255], 0.3)), 0.22);
-            const el = c.target.el;
-            el.style.transition = 'transform .25s ease-out';
-            el.style.transform = 'translateY(4px)';
-            c.tugEl = el;
+            c.tugTouch = touchHostStyle(c.target.el, 'transform', 'translateY(4px)', 'transform .25s ease-out', 0);
           }
         }
         else if (c.phase === 'grip') {
@@ -1661,10 +1839,11 @@ export function createPixelPet(pack, options = {}) {
           pet.vy = (pet.y - prevY) / Math.max(dt, 0.01);
           pet.dir = pet.vx >= 0 ? 1 : -1;
           if (kk >= 1) {
-            if (c.tugEl) { c.tugEl.style.transform = ''; setTimeout(() => { c.tugEl.style.transition = ''; }, 260); }
+            if (c.tugTouch) c.tugTouch.restore();
             spawn(a.x, a.y, 'leafB', 7, 1.8, ['#58b368', '#8fd07a'], 1.6);
             casting = null; pet.state = 'fall'; pet.vx *= 1.1; pet.vy = Math.min(pet.vy, 2);
             markActiveBtn(null);
+            emitSkillDone('tailwrap', c.target);
             pet.fallFromY = pet.y - 30;
             const below = platforms().filter((q) => pet.x > q.x - 12 && pet.x < q.x + q.w + 12 && q.y >= pet.y - 6)
               .sort((p1, p2) => p1.y - p2.y)[0];
@@ -1781,7 +1960,7 @@ export function createPixelPet(pack, options = {}) {
     /* lids: blink base + droop by feeling (sleep shut, sleepy/sit/shade
      * half-mast, yawn squeezes shut at the peak) */
     let lidA = pet.lidA, lidB = pet.lidB;
-    if (sleeping) { lidA = lidB = 1; }
+    if (sleeping || privacyYield) { lidA = lidB = 1; }
     else {
       const droop = shading ? 0.42
         : pet.act === 'yawn' ? actK * 0.78
@@ -2086,8 +2265,10 @@ export function createPixelPet(pack, options = {}) {
     isNight,
     getState() {
       return {
-        mode: pet.state, x: pet.x, y: pet.y, dir: pet.dir,
+        mode: modalYield ? 'yielding_modal' : privacyYield ? 'yielding_form' : pet.state,
+        x: pet.x, y: pet.y, dir: pet.dir,
         mood: pet.mood, casting: casting ? casting.id : null,
+        platformId: pet.plat ? (pet.plat.id || null) : null,
         platformEl: pet.plat ? pet.plat.el : null,
         color: pet.color.map(Math.round),
         colorTarget: pet.colorTarget.map(Math.round),
@@ -2096,10 +2277,15 @@ export function createPixelPet(pack, options = {}) {
     goToElement(el) {
       const dest = platforms().find((q) => q.el === el)
         || platforms().find((q) => el && q.el.contains(el));
-      if (!dest || pet.drag || casting) return false;
+      if (!dest || pet.drag || isSensitiveFocused() || detectModalOverlay().active) return false;
+      if (casting || pendingCast) {
+        casting = null; pendingCast = null; markActiveBtn(null); restoreAllHostTouches();
+        if (pet.state === 'cast') pet.state = 'idle';
+      }
       if (pet.state === 'sleep' || pet.state === 'sit') wake();
       pet.act = null;
-      pet.route = { dest, destX: clamp(pet.x, dest.x + 56, dest.x + dest.w - 56) };
+      const pad = Math.min(56, Math.max(12, dest.w * 0.25));
+      pet.route = { dest, destX: clamp(pet.x, dest.x + pad, dest.x + dest.w - pad) };
       pet.nextThink = performance.now() + 1e9;
       planLeg();
       return true;
@@ -2110,7 +2296,9 @@ export function createPixelPet(pack, options = {}) {
       if (nightOverride === false) wake();
     },
     destroy() {
+      if (destroyed) return;
       destroyed = true;
+      restoreAllHostTouches();
       abort.abort();
       cancelAnimationFrame(rafId);
       canvas.remove();

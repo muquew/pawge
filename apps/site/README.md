@@ -5,9 +5,10 @@ Pawge 的产品展示站与真实现场验证页，遵循 [Brand Identity](../..
 ## 页面构成
 
 - **[`index.html`](./index.html) · [`site.css`](./site.css) · [`site.js`](./site.js)**：
-  - **首屏即时感知与唯一多栈接入卡**：主主张 + 「看它眼中的页面」透视开关，配 Script / npm / React / Vue / Svelte / Angular / WordPress 一站切换代码卡与实时感知条。
-  - **双宠展示区**（`#pets`）：书签纸灵与像素变色龙同时活在页面上；选宠后可触发各自技能/动作/表情，舞台卡片与彩色栖木是普通页面元素（变色龙站上去变色），另有召唤与昼夜舞台切换。
-  - **隐私避让与引文落脚**：围绕可落脚引用框与本地样本表单（普通输入 / 密码框 / 卡号 / 离线验证码图 [`captcha-sample.svg`](./assets/captcha-sample.svg)）演示 `cover_eyes` 隐私避让。
+  - **宣传首屏与双宠互动控制台**：暖纸网格与粗墨像素描边风格，左侧核心主张与实时感知状态条，右侧集成宠物切换、技能/动作/表情面板与直接点击宠物呼出的快捷浮盘。
+  - **真实现场舞台与拟态栖木**（`#playground`）：提供可逆 DOM 技能落脚卡片 `#skillStage`、像素风景插画、4 块拟态变色栖木与三项核心特性卡，并接入统一 `World` (`PerceptionOverlay`) 感知透视。
+  - **隐私退让演示区**（`#manners`）：对比普通输入框、密码框与支付/验证码保护区，演示双宠不可关闭的隐私捂眼与模态让位护栏。
+  - **一行接入代码卡**（`#install`）：支持 Script / npm / React / Vue / Svelte / Angular / WordPress 一站切换，包名随所选宠物同步更新。
 - **共享多语言与样式**：词源 [`../../locales/`](../../locales/manifest.json)、构建产物 `dist/i18n/site.js`、公共样式 [`common.css`](./common.css)。
 
 ## 运行方式

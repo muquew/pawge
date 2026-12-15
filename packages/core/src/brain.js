@@ -158,6 +158,7 @@ export class BehaviourBrain {
     skillFrequency = 'normal',
     skillEffects = 'real',
     onSkill = null,
+    onCastChange = null,
   }) {
     this.perception = perception;
     this.walker = walker;
@@ -170,7 +171,9 @@ export class BehaviourBrain {
     this.skillFrequency = SKILL_FREQ_FACTOR[skillFrequency] ? skillFrequency : 'normal';
     this.skillEffects = ['real', 'visual', 'off'].includes(skillEffects) ? skillEffects : 'real';
     this.onSkill = typeof onSkill === 'function' ? onSkill : null;
+    this.onCastChange = typeof onCastChange === 'function' ? onCastChange : null;
     this._casting = null;
+    this._queuedManualCast = null;
     this._skillCooldownUntil = new Map();
     this._recentCastPlatformIds = [];
     this._skillCastTimes = [];
@@ -1522,6 +1525,7 @@ export class BehaviourBrain {
 
     // 4. 用户正在表单内输入 -> 持续保持可见安全避让与隐私捂眼（硬性纪律：不随 autonomy 关闭）
     if (this._isFormActive()) {
+      this._queuedManualCast = null;
       if (this.state !== 'yielding_form') {
         this._onFormFocused();
       } else {
@@ -1530,6 +1534,13 @@ export class BehaviourBrain {
       return;
     } else if (this.state === 'yielding_form') {
       this._recoverFromFormYield();
+      return;
+    }
+
+    if (this._queuedManualCast) {
+      const q = this._queuedManualCast;
+      this._queuedManualCast = null;
+      this.castSkill(q.id, q.target, q.opts);
       return;
     }
 
@@ -2145,8 +2156,8 @@ export class BehaviourBrain {
     return Math.max(0, score);
   }
 
-  _pickSkillAndTarget(skillId, candidates) {
-    const pool = this._skillPool().filter((sk) => this._elapsed >= (this._skillCooldownUntil.get(sk.id) || 0));
+  _pickSkillAndTarget(skillId, candidates, ignoreCooldown = false) {
+    const pool = this._skillPool().filter((sk) => ignoreCooldown || this._elapsed >= (this._skillCooldownUntil.get(sk.id) || 0));
     const skills = skillId ? pool.filter((sk) => sk.id === skillId) : pool;
     if (!skills.length || !candidates.length) return null;
     const entries = [];
@@ -2165,13 +2176,18 @@ export class BehaviourBrain {
     return target ? { skill, target } : null;
   }
 
-  _canCastNow() {
-    if (!this.skillsEnabled || this._casting) return false;
-    if (this.walker.mode !== 'ground' && this.walker.mode !== 'platform') return false;
-    if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge) return false;
-    if (['sleeping', 'going_to_sleep', 'yielding_form', 'yielding_modal', 'visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) return false;
+  _canCastNow(isManual = false) {
+    if (!this.skillsEnabled) return false;
     if (this._isFormActive()) return false;
     if (this.perception.modalState && this.perception.modalState.active) return false;
+    if (this.walker.mode === 'drag') return false;
+    if (isManual) return true;
+    if (this._casting) return false;
+    if (this.walker.mode !== 'ground' && this.walker.mode !== 'platform') return false;
+    if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge) return false;
+    if (['sleeping', 'going_to_sleep', 'yielding_form', 'yielding_modal', 'visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) {
+      return false;
+    }
     if (!this._isPetInViewport(48, 20)) return false;
     return true;
   }
@@ -2259,13 +2275,30 @@ export class BehaviourBrain {
    * 返回是否成功起手（目标内容不成立时中止，不进冷却、不触发 onSkill）。
    */
   castSkill(id = null, target = null, opts = {}) {
-    if (!this._canCastNow()) return false;
+    const isManual = !opts?.source || opts.source === 'manual';
+    if (!this._canCastNow(isManual)) return false;
+    if (isManual) {
+      this._queuedManualCast = null;
+      if (this._casting) this._cancelCast();
+      if (this.state === 'sleeping' || this.state === 'going_to_sleep') {
+        if (typeof this.pet.wake === 'function') this.pet.wake();
+      }
+      if (this.walker.mode === 'air' || this.walker.mode === 'jump' || this.walker.mode === 'climb') {
+        this._queuedManualCast = { id, target, opts };
+        if (typeof this.walker.abortTransit === 'function') this.walker.abortTransit();
+        return true;
+      }
+      if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge
+        || ['visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) {
+        if (typeof this.walker.abortTransit === 'function') this.walker.abortTransit();
+      }
+    }
     let skill = null;
     let cand = null;
     if (target) {
       cand = this._skillTargetOk(target);
       if (!cand) return false;
-      const pool = this._skillPool().filter((sk) => this._elapsed >= (this._skillCooldownUntil.get(sk.id) || 0));
+      const pool = this._skillPool().filter((sk) => isManual || this._elapsed >= (this._skillCooldownUntil.get(sk.id) || 0));
       if (id) {
         skill = pool.find((sk) => sk.id === id) || null;
         if (!skill) return false;
@@ -2282,7 +2315,7 @@ export class BehaviourBrain {
         if (!skill) return false;
       }
     } else {
-      const picked = this._pickSkillAndTarget(id, this._skillCandidates());
+      const picked = this._pickSkillAndTarget(id, this._skillCandidates(), isManual);
       if (!picked) return false;
       skill = picked.skill;
       cand = picked.target;
@@ -2293,6 +2326,9 @@ export class BehaviourBrain {
       timers: [], handles: [], settled: false, cancelled: false, transit: null,
     };
     this._casting = cast;
+    if (this.onCastChange) {
+      try { this.onCastChange(skill.id); } catch (_) {}
+    }
     this.walker.cancelWalk();
     if (typeof this.walker.cancelTravel === 'function') this.walker.cancelTravel();
     const rect = cand.el.getBoundingClientRect();
@@ -2496,6 +2532,9 @@ export class BehaviourBrain {
   _finishCast(cast, aborted = false) {
     if (this._casting !== cast) return;
     this._casting = null;
+    if (this.onCastChange) {
+      try { this.onCastChange(null); } catch (_) {}
+    }
     for (const t of cast.timers) clearTimeout(t);
     if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);
     if (aborted) this._hideShoutBubble();
@@ -2525,6 +2564,9 @@ export class BehaviourBrain {
     if (!cast) return;
     this._casting = null;
     cast.cancelled = true;
+    if (this.onCastChange) {
+      try { this.onCastChange(null); } catch (_) {}
+    }
     if (cast.transit) {
       cast.transit = null;
       this.walker.cancelWalk(true);
@@ -2559,6 +2601,7 @@ export class BehaviourBrain {
 
 
   destroy() {
+    this._queuedManualCast = null;
     this._cancelCast();
     clearTimeout(this._clickCastTimer);
     for (const h of this._activeFxHandles) h.cancel();

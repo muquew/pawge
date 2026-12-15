@@ -304,6 +304,11 @@ function psCloneSegments(el, elRect) {
   return segments.length ? { image: null, segments } : null;
 }
 
+function psTransparentOf(color) {
+  const m = String(color || '').match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/);
+  return m ? `rgba(${m[1]},${m[2]},${m[3]},0)` : 'rgba(255,255,255,0)';
+}
+
 function psSampleBg(el) {
   let cur = el;
   while (cur && cur.nodeType === 1) {
@@ -922,8 +927,8 @@ export function playPageSkill(el, skill, opts = {}) {
             Math.max(glyph.w, glyph.h) * 0.78 + pad * 2);
           patchGrad.addColorStop(0, bg);
           patchGrad.addColorStop(0.78, bg);
-          // 羽化到同色透明（渐变到透明黑会在浅底上留一圈灰边）
-          patchGrad.addColorStop(1, bg.replace(/^rgb\(([^)]+)\)$/, 'rgba($1,0)'));
+          // 羽化到同色透明（渐变到透明黑会在浅底上留一圈灰边；兼容 rgb 与 rgba）
+          patchGrad.addColorStop(1, psTransparentOf(bg));
           c.globalAlpha = patchK * fadeK * (mode === 'visual' ? 0.45 : 0.97);
           c.fillStyle = patchGrad;
           c.fillRect(gx - glyph.w / 2 - pad * 3, gy - glyph.h / 2 - pad * 3,

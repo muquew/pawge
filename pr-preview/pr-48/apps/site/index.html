@@ -21,8 +21,9 @@
     </a>
     <nav class="topnav" aria-label="Primary">
       <a href="#pets" data-i18n="nav.pets"></a>
-      <a href="#install" data-i18n="nav.features"></a>
-      <a href="#safety" data-i18n="nav.safety"></a>
+      <a href="#world" data-i18n="nav.world"></a>
+      <a href="#install" data-i18n="nav.install"></a>
+      <a href="#manners" data-i18n="nav.manners"></a>
     </nav>
     <div class="header-actions">
       <button type="button" class="icon-btn" id="themeToggle" data-i18n-aria-label="theme.toggleAria" aria-pressed="false">
@@ -36,116 +37,164 @@
   </header>
 
   <main id="top">
-    <!-- ============ 首屏即舞台：文案 → 选宠 → 技能 → 栖木 → 舞台 ============ -->
-    <section class="hero" id="pets" aria-labelledby="hero-title">
-      <p class="eyebrow" data-pawge-ignore="true">PAW + PAGE · APACHE-2.0 · OFFLINE · NO IMAGE ASSETS</p>
+    <!-- 1. Stage hero: the pets live here; clicking one selects it -->
+    <section class="hero" aria-labelledby="hero-title">
+      <p class="eyebrow" data-pawge-ignore="true">PAW + PAGE · APACHE-2.0 · OFFLINE</p>
       <h1 id="hero-title" data-i18n="hero.title"></h1>
-      <p class="lede" data-platform data-i18n="hero.sub"></p>
-      <p class="hero-note" data-platform data-i18n="pets.lead"></p>
+      <p class="lede" data-i18n="hero.sub"></p>
+      <p class="hero-hint" data-pawge-ignore="true"><span class="hint-dot" aria-hidden="true"></span><span data-i18n="hero.hint"></span></p>
+    </section>
 
-      <div class="pet-picker" role="tablist" data-i18n-aria-label="pets.pickAria" data-pawge-ignore="true">
-        <button type="button" class="pet-pick active" role="tab" aria-selected="true" data-pet-pick="bookmark">
-          <span class="pet-pick-tag" aria-hidden="true">A · PETPACK / PUPPET</span>
-          <span class="pet-pick-name" data-i18n="pets.bookmark.name"></span>
-          <span class="pet-pick-desc" data-i18n="pets.bookmark.desc"></span>
-        </button>
-        <button type="button" class="pet-pick" role="tab" aria-selected="false" data-pet-pick="chameleon">
-          <span class="pet-pick-tag" aria-hidden="true">B · PETPACK / PIXEL</span>
-          <span class="pet-pick-name" data-i18n="pets.chameleon.name"></span>
-          <span class="pet-pick-desc" data-i18n="pets.chameleon.desc"></span>
-        </button>
-      </div>
-
-      <p class="row-label" data-pawge-ignore="true"><span data-i18n="pets.skills"></span></p>
-      <div class="cast-row" id="petSkillBtns" data-pawge-ignore="true"></div>
-
-      <div class="stage" id="petsStage">
-        <article class="stage-card" id="stageCard" data-platform>
-          <h2 data-i18n="pets.stageTitle"></h2>
-          <p data-i18n="pets.stageBody"></p>
-        </article>
-        <p class="perch-label" data-i18n="pets.perchLabel"></p>
-        <div class="perch-row">
-          <div class="perch perch--coral" data-platform><span>coral</span></div>
-          <div class="perch perch--navy" data-platform><span>navy</span></div>
-          <div class="perch perch--leaf" data-platform><span>leaf</span></div>
-          <div class="perch perch--sun" data-platform><span>sun</span></div>
-          <div class="perch perch--ink" data-platform><span>ink</span></div>
+    <!-- 2. Showcase: only the selected pet; selection = clicking the pet -->
+    <section class="showcase" id="pets" aria-labelledby="petName">
+      <p class="eyebrow" data-pawge-ignore="true" data-i18n="pets.eyebrow"></p>
+      <div class="pet-panel" id="petPanel">
+        <div class="pet-panel-head">
+          <h2 id="petName"></h2>
+          <span class="pet-panel-tag" id="petPanelTag" data-pawge-ignore="true"></span>
         </div>
-      </div>
-
-      <div class="play-rows" data-pawge-ignore="true">
-        <div class="play-row">
-          <span class="row-label row-label--inline" data-i18n="pets.actions"></span>
-          <div class="chip-row" id="petActionBtns"></div>
+        <p class="pet-desc" id="petDesc"></p>
+        <p class="row-label" data-pawge-ignore="true"><span data-i18n="pets.skills"></span></p>
+        <div class="cast-row" id="petSkillBtns" data-pawge-ignore="true"></div>
+        <div class="stage" id="petsStage">
+          <article class="stage-card" id="stageCard">
+            <p data-i18n="pets.stageBody"></p>
+          </article>
         </div>
-        <div class="play-row">
-          <span class="row-label row-label--inline" data-i18n="pets.expressions"></span>
-          <div class="chip-row" id="petExprBtns"></div>
-        </div>
-        <div class="play-row play-row--meta">
-          <button type="button" class="chunk-btn" id="petSummonBtn" data-i18n="pets.summon"></button>
-          <div class="daynight" role="group" aria-label="Day / night">
-            <button type="button" class="chunk-btn active" id="petDayBtn" aria-pressed="true" data-i18n="pets.day"></button>
-            <button type="button" class="chunk-btn" id="petNightBtn" aria-pressed="false" data-i18n="pets.night"></button>
+        <div class="play-rows" data-pawge-ignore="true">
+          <div class="play-row">
+            <p class="row-label" data-i18n="pets.actions"></p>
+            <div class="chip-row" id="petActionBtns"></div>
           </div>
-          <span class="pets-status" id="petStatus" role="status" aria-live="polite"></span>
+          <div class="play-row">
+            <p class="row-label" data-i18n="pets.expressions"></p>
+            <div class="chip-row" id="petExprBtns"></div>
+          </div>
+          <div class="play-row play-row--meta">
+            <button type="button" class="chunk-btn" id="petSummonBtn" data-i18n="pets.summon"></button>
+            <div class="daynight" role="group" aria-label="Day / night">
+              <button type="button" class="chunk-btn active" id="petDayBtn" aria-pressed="true" data-i18n="pets.day"></button>
+              <button type="button" class="chunk-btn" id="petNightBtn" aria-pressed="false" data-i18n="pets.night"></button>
+            </div>
+            <span class="pets-status" id="petStatus" role="status" aria-live="polite"></span>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- ============ 安装：安静收尾 ============ -->
-    <section class="install" id="install" aria-labelledby="features-title">
-      <p class="eyebrow" data-pawge-ignore="true">INSTALL</p>
-      <h2 id="features-title" data-platform data-i18n="features.title"></h2>
-      <p class="section-lede" data-platform data-i18n="features.lead"></p>
-
-      <div class="code-card" id="installCard">
-        <div class="code-card-head" data-pawge-ignore="true">
-          <div class="code-tabs" role="tablist" aria-label="Integration formats">
-            <button type="button" class="code-tab active" role="tab" aria-selected="true" data-stack="script" data-i18n="adapters.tabScript"></button>
-            <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="npm" data-i18n="adapters.tabNpm"></button>
-            <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="react" data-i18n="adapters.tabReact"></button>
-            <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="vue" data-i18n="adapters.tabVue"></button>
-            <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="svelte" data-i18n="adapters.tabSvelte"></button>
-            <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="angular" data-i18n="adapters.tabAngular"></button>
-            <button type="button" class="code-tab" role="tab" aria-selected="false" data-stack="wordpress" data-i18n="adapters.tabWordPress"></button>
-          </div>
-          <button type="button" class="copy-btn" id="copyAdapterBtn" data-i18n="copy.btn"></button>
-        </div>
-        <pre><code id="adaptersCode"></code></pre>
-      </div>
-
+    <!-- 3. Perception world: real elements, every perceived kind -->
+    <section class="world" id="world" aria-labelledby="world-title">
+      <p class="eyebrow" data-pawge-ignore="true" data-i18n="world.eyebrow"></p>
+      <h2 id="world-title" data-i18n="world.title"></h2>
+      <p class="section-lede" data-i18n="world.sub"></p>
       <div class="live-strip" data-pawge-ignore="true">
         <span class="live-dot" aria-hidden="true"></span>
         <span id="perceptionStats" aria-live="polite" data-i18n="bar.scanning"></span>
         <button type="button" class="chunk-btn chunk-btn--small" id="togglePerceptionBtn" aria-pressed="false" data-i18n="bar.visShow"></button>
       </div>
-
-      <div class="cards">
-        <article class="card" data-platform>
-          <h3 data-i18n="features.f1.title"></h3>
-          <p data-i18n="features.f1.body"></p>
+      <div class="world-grid">
+        <article class="world-cell story">
+          <span class="kind-tag" data-pawge-ignore="true">H3 · H4 · LIST</span>
+          <h3 data-i18n="world.story.h3"></h3>
+          <h4 data-i18n="world.story.h4"></h4>
+          <p><span data-i18n="world.story.p"></span> <a href="#world" data-i18n="world.story.link"></a></p>
+          <ul class="world-list">
+            <li data-i18n="world.story.li1"></li>
+            <li data-i18n="world.story.li2"></li>
+            <li data-i18n="world.story.li3"></li>
+          </ul>
         </article>
-        <article class="card" data-platform>
-          <h3 data-i18n="features.f2.title"></h3>
-          <p data-i18n="features.f2.body"></p>
+        <figure class="world-cell world-figure">
+          <span class="kind-tag" data-pawge-ignore="true">FIGURE · IMG</span>
+          <img id="worldImg" width="640" height="400" data-i18n-alt="world.fig.alt" alt=""
+            src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27640%27%20height%3D%27400%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27s%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%232a9db8%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23bfe8d8%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%27640%27%20height%3D%27400%27%20fill%3D%27url%28%23s%29%27%2F%3E%3Ccircle%20cx%3D%27500%27%20cy%3D%2792%27%20r%3D%2752%27%20fill%3D%27%23ff6b5e%27%2F%3E%3Cpath%20d%3D%27M0%20400%20L180%20170%20L330%20400%20Z%27%20fill%3D%27%232c3d63%27%2F%3E%3Cpath%20d%3D%27M220%20400%20L420%20200%20L640%20400%20Z%27%20fill%3D%27%2346598a%27%2F%3E%3Cpath%20d%3D%27M0%20400%20L0%20330%20Q200%20280%20400%20330%20T640%20320%20L640%20400%20Z%27%20fill%3D%27%233f9e57%27%2F%3E%3Crect%20x%3D%2770%27%20y%3D%27250%27%20width%3D%2714%27%20height%3D%2760%27%20fill%3D%27%23263238%27%2F%3E%3Ccircle%20cx%3D%2777%27%20cy%3D%27232%27%20r%3D%2738%27%20fill%3D%27%232e7d46%27%2F%3E%3C%2Fsvg%3E" />
+          <figcaption data-i18n="world.fig.cap"></figcaption>
+        </figure>
+        <div class="world-cell world-gradient card" id="worldGradient" data-platform>
+          <span class="kind-tag" data-pawge-ignore="true">GRADIENT</span>
+          <strong data-i18n="world.grad"></strong>
+        </div>
+        <blockquote class="world-cell world-quote">
+          <span class="kind-tag" data-pawge-ignore="true">BLOCKQUOTE</span>
+          <span data-i18n="world.quote"></span>
+        </blockquote>
+        <div class="world-cell world-code-wrap">
+          <span class="kind-tag" data-pawge-ignore="true">PRE</span>
+          <pre class="world-code" id="worldCode"><code><span data-i18n="world.code"></span>
+mount({ pet: '<span id="worldCodePet">bookmark</span>' })</code></pre>
+        </div>
+        <div class="world-cell world-table-wrap">
+          <span class="kind-tag" data-pawge-ignore="true">TABLE</span>
+          <table class="world-table" id="worldTable">
+            <caption data-i18n="world.table.cap"></caption>
+            <thead><tr>
+              <th scope="col" data-i18n="world.table.pet"></th>
+              <th scope="col" data-i18n="world.table.renderer"></th>
+              <th scope="col" data-i18n="world.table.skills"></th>
+              <th scope="col" data-i18n="world.table.exprs"></th>
+              <th scope="col" data-i18n="world.table.poses"></th>
+            </tr></thead>
+            <tbody id="petTableBody"></tbody>
+          </table>
+        </div>
+        <div class="world-cell world-btns">
+          <span class="kind-tag" data-pawge-ignore="true">BUTTON</span>
+          <p class="world-cell-label" data-i18n="world.btns.label"></p>
+          <div class="btn-group" role="group">
+            <button type="button" class="world-btn world-btn--coral" data-world-btn data-i18n="world.btn.a"></button>
+            <button type="button" class="world-btn world-btn--navy" data-world-btn data-i18n="world.btn.b"></button>
+            <button type="button" class="world-btn world-btn--leaf" data-world-btn data-i18n="world.btn.c"></button>
+          </div>
+          <p class="world-btn-count" id="worldBtnCount" aria-live="polite"></p>
+        </div>
+        <nav class="world-cell world-tabs" aria-label="World tabs">
+          <span class="kind-tag" data-pawge-ignore="true">NAV · TABS</span>
+          <div class="tab-row" role="tablist">
+            <button type="button" class="world-tab active" role="tab" aria-selected="true" data-world-tab="a" data-i18n="world.tab.a"></button>
+            <button type="button" class="world-tab" role="tab" aria-selected="false" data-world-tab="b" data-i18n="world.tab.b"></button>
+            <button type="button" class="world-tab" role="tab" aria-selected="false" data-world-tab="c" data-i18n="world.tab.c"></button>
+          </div>
+          <p class="tab-panel" id="worldTabPanel" role="tabpanel"></p>
+        </nav>
+        <article class="world-cell card">
+          <span class="kind-tag" data-pawge-ignore="true">CARD</span>
+          <h3 data-i18n="world.card1.title"></h3>
+          <p data-i18n="world.card1.body"></p>
         </article>
-        <article class="card" data-platform>
-          <h3 data-i18n="features.f3.title"></h3>
-          <p data-i18n="features.f3.body"></p>
+        <article class="world-cell card">
+          <span class="kind-tag" data-pawge-ignore="true">CARD</span>
+          <h3 data-i18n="world.card2.title"></h3>
+          <p data-i18n="world.card2.body"></p>
         </article>
       </div>
     </section>
 
-    <!-- ============ 隐私避让 ============ -->
-    <section class="safety" id="safety" aria-labelledby="safety-title">
-      <div class="safety-copy">
-        <p class="eyebrow" data-pawge-ignore="true">PRIVACY</p>
-        <h2 id="safety-title" data-platform data-i18n="safety.title"></h2>
-        <blockquote data-platform data-i18n="safety.quote"></blockquote>
+    <!-- 4. Install -->
+    <section class="install" id="install" aria-labelledby="install-title">
+      <p class="eyebrow" data-pawge-ignore="true" data-i18n="install.eyebrow"></p>
+      <h2 id="install-title" data-i18n="install.title"></h2>
+      <p class="section-lede" data-i18n="install.sub"></p>
+      <div class="code-card" id="installCard">
+        <div class="code-card-head" data-pawge-ignore="true">
+          <div class="code-tabs" id="codeTabs" role="tablist" aria-label="Integration formats"></div>
+          <button type="button" class="copy-btn" id="copyAdapterBtn" data-i18n="copy.btn"></button>
+        </div>
+        <pre><code id="adaptersCode"></code></pre>
       </div>
+    </section>
 
+    <!-- 5. Manners / privacy -->
+    <section class="manners" id="manners" aria-labelledby="manners-title">
+      <div class="manners-copy">
+        <p class="eyebrow" data-pawge-ignore="true" data-i18n="manners.eyebrow"></p>
+        <h2 id="manners-title" data-i18n="manners.title"></h2>
+        <p class="section-lede" data-i18n="manners.sub"></p>
+        <ul class="manners-list">
+          <li data-i18n="manners.li1"></li>
+          <li data-i18n="manners.li2"></li>
+          <li data-i18n="manners.li3"></li>
+        </ul>
+      </div>
       <form class="demo-form-card" id="demoSensitiveForm" novalidate>
         <div class="form-row-2">
           <div class="field">
@@ -157,7 +206,6 @@
             <input id="demoPassword" name="demoPassword" type="password" autocomplete="current-password" placeholder="••••••••" />
           </div>
         </div>
-
         <fieldset class="pay-fieldset">
           <legend data-i18n="safety.legendPay"></legend>
           <div class="form-row-3">
@@ -175,7 +223,6 @@
             </div>
           </div>
         </fieldset>
-
         <div class="field">
           <label for="captchaInput" data-i18n="safety.labelCaptcha"></label>
           <div class="captcha-row">
@@ -187,13 +234,12 @@
             </div>
           </div>
         </div>
-
         <p class="form-status" id="formStatus" role="status" aria-live="polite"></p>
       </form>
     </section>
   </main>
 
-  <footer class="site-footer" data-platform>
+  <footer class="site-footer">
     <div class="footer-inner">
       <span class="footer-brand"><span class="brand-mark" aria-hidden="true"></span><strong>Pawge</strong> · <span data-i18n="footer.tagline"></span></span>
       <nav class="footer-links" aria-label="Footer">
@@ -204,6 +250,8 @@
       </nav>
     </div>
   </footer>
+
+  <div class="selected-tag" id="selectedTag" data-pawge-ignore="true" aria-hidden="true"></div>
 
   <script src="../../dist/i18n/site.js"></script>
   <script src="../../dist/pawge.min.js"></script>

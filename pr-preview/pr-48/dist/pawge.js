@@ -249,7 +249,7 @@ const pawgeI18n = createPawgeI18n();
 
 pawgeI18n.configure({ locales: ["zh-CN","en"], defaultLocale: "en", nodeFallback: "zh-CN" });
 pawgeI18n.register("puppet", {"zh-CN":{"pose.stand":"站/走/跑","pose.sit":"坐下","pose.sleep_enter":"躺下","pose.sleep":"睡觉","pose.sleep_wake":"醒来","pose.drag":"被拎起","pose.climb":"贴边爬","pose.jump":"跳","pose.fall":"掉落","pose.land":"落地","pose.toss":"被抛飞","pose.peek":"扒边探头","pose.read":"专注阅读","pose.yawn_stretch":"打哈欠伸懒腰","pose.look_around":"四处看","pose.flutter":"微风飘舞","pose.happy_hop":"开心蹦","pose.startle":"受惊","pose.wave":"挥手打招呼","pose.groom_enter":"准备梳理","pose.groom":"梳理","pose.groom_exit":"收起梳理","pose.eat_enter":"准备吃喝","pose.eat":"吃喝","pose.eat_exit":"吃完擦嘴","pose.bounce_enter":"弹跳蓄力","pose.bounce":"韵律弹跳","pose.bounce_exit":"弹跳收势","pose.pounce_enter":"前扑蓄力","pose.pounce":"前扑","pose.pounce_exit":"前扑落地","pose.climb_edge":"侧身攀爬","pose.climb_hold":"攀爬停顿","pose.climb_crest":"翻身上台","pose.cover_eyes":"隐私捂眼","pose.cast_enter":"施法蓄力","pose.cast":"施法","pose.cast_exit":"施法收势","log.loadPet":"载入宠物包: {name}","log.setPose":"切换姿态 → {name} ({label})","log.facingRight":"朝右 (1)","log.facingLeft":"朝左 (-1)","log.triggerLand":"落地冲击力度 {impact}","log.setExpression":"切换表情 → {name}{suffix}","log.eyesSuppressedSuffix":" (触发眼睛抑制)","log.blinkSkipped":"当前处于睡眠/闭眼抑制态，忽略眨眼","log.triggerBlink":"眨眼 ({ms}ms)","log.doubleBlinkSkipped":"当前处于抑制态，忽略双眨","log.triggerDoubleBlink":"双眨序列启动","log.interact":"叠加互动反馈 ({ms}ms)","log.timeScale":"播放速度 {scale}×","log.paused":"已暂停","log.resumed":"继续播放","log.autoTransition":"动作衔接 → {next}","err.invalidPetPackArg":"[PetPuppet] createPetPuppet(container, petPack) 需要传入标准宠物包对象 (.petpack.json)"},"en":{"pose.stand":"Stand / Walk","pose.sit":"Sit","pose.sleep_enter":"Lie down","pose.sleep":"Sleep","pose.sleep_wake":"Wake up","pose.drag":"Held / Drag","pose.climb":"Climb","pose.jump":"Jump","pose.fall":"Fall","pose.land":"Land","pose.toss":"Fling","pose.peek":"Edge Peek","pose.read":"Read","pose.yawn_stretch":"Yawn & Stretch","pose.look_around":"Look Around","pose.flutter":"Flutter","pose.happy_hop":"Happy Hop","pose.startle":"Startle","pose.wave":"Wave","pose.groom_enter":"Groom Enter","pose.groom":"Groom","pose.groom_exit":"Groom Exit","pose.eat_enter":"Snack Enter","pose.eat":"Snack","pose.eat_exit":"Snack Exit","pose.bounce_enter":"Bounce Enter","pose.bounce":"Bounce","pose.bounce_exit":"Bounce Exit","pose.pounce_enter":"Pounce Enter","pose.pounce":"Pounce","pose.pounce_exit":"Pounce Exit","pose.climb_edge":"Side Climb","pose.climb_hold":"Climb Pause","pose.climb_crest":"Crest Ledge","pose.cover_eyes":"Cover Eyes","pose.cast_enter":"Cast Wind-Up","pose.cast":"Cast","pose.cast_exit":"Cast Recover","log.loadPet":"Loaded pet pack: {name}","log.setPose":"Pose -> {name} ({label})","log.facingRight":"Right (1)","log.facingLeft":"Left (-1)","log.triggerLand":"Land impact {impact}","log.setExpression":"Expression -> {name}{suffix}","log.eyesSuppressedSuffix":" (eyes suppressed)","log.blinkSkipped":"Eyes suppressed; blink skipped","log.triggerBlink":"Blink ({ms}ms)","log.doubleBlinkSkipped":"Eyes suppressed; double blink skipped","log.triggerDoubleBlink":"Double blink","log.interact":"Interact overlay ({ms}ms)","log.timeScale":"Speed {scale}x","log.paused":"Paused","log.resumed":"Resumed","log.autoTransition":"Auto transition -> {next}","err.invalidPetPackArg":"[PetPuppet] createPetPuppet(container, petPack) requires a valid pet pack object (.petpack.json)"}});
-pawgeI18n.register("core", {"zh-CN":{"kind.heading":"标题","kind.image":"图片","kind.button":"按钮","kind.code":"代码块","kind.quote":"引用","kind.card":"卡片","kind.nav":"导航","kind.table":"表头","zone.password":"禁区 · 密码","zone.payment":"禁区 · 支付字段","zone.captcha":"禁区 · 验证码区","zone.default":"禁区","overlay.platformTitle":"点击让宠物站到该「{label}」平台","cmd.stepOnto":"站上{label}","brain.idleRest":"地面小憩","brain.standBy":"静候陪伴","brain.calmIdle":"安分静待","brain.stroll":"地面漫步","brain.backToGround":"回到地面","brain.beingHeld":"响应拖拽互动","brain.wokenByTap":"被轻拍唤醒","brain.afterInteract":"互动后小憩","brain.manualDefault":"手动命令","brain.runningCmd":"执行{label}","brain.brainReady":"自主行为大脑就绪","brain.yieldPrivacy":"隐私守护：背转捂眼","brain.yieldInput":"礼貌避让输入","brain.yieldAsideCover":"退至安全可见位置捂眼","brain.yieldAside":"退至可见安全边缘","brain.yieldAwayCover":"退避敏感区域并捂眼","brain.yieldFormInput":"避让表单输入","brain.yieldPrepPrivacy":"准备隐私捂眼避让","brain.resumeNormal":"恢复正常活动","brain.returnToPlat":"返回视口「{label}」","brain.returnViewportGround":"回到视口地面","brain.yieldModal":"弹窗遮罩中静待","brain.idleStand":"地面待机","brain.idleLook":"地面张望","brain.idleSit":"地面静坐","brain.idleGroom":"理毛整理","brain.idleEat":"品尝小点心","brain.idleBounce":"开心蹦跳","brain.idlePounce":"跃起轻扑","brain.idleRead":"坐读随记","brain.idleStretch":"打哈欠伸懒腰","brain.idleWave":"挥手致意","brain.climbPlat":"沿侧边爬上「{label}」","brain.explorePlat":"探访更远处「{label}」","brain.hopPlat":"前往「{label}」","brain.patrolGround":"地面巡游","brain.actSit":"静坐晃脚","brain.actRead":"阅读页面","brain.actGroom":"整理羽毛","brain.actPeek":"趴边探头","brain.actLook":"高处张望","brain.actWave":"挥手问好","brain.actBounce":"欢快轻跳","brain.actDefault":"休憩","brain.stayFormat":"在「{label}」上{act}","brain.climbDown":"沿侧边爬下","brain.stepOffLedge":"走下平台边缘","brain.dropGround":"落回地面","brain.sleepApproachNight":"深夜困倦回地面睡眠","brain.sleepApproachNap":"安静小憩一会儿","brain.sleepNight":"深夜安稳熟睡","brain.sleepNap":"短暂打个盹","brain.casting":"施放{name}"},"en":{"kind.heading":"Heading","kind.image":"Image","kind.button":"Button","kind.code":"Code","kind.quote":"Quote","kind.card":"Card","kind.nav":"Nav","kind.table":"Table","zone.password":"Zone · Password","zone.payment":"Zone · Payment","zone.captcha":"Zone · CAPTCHA","zone.default":"Restricted","overlay.platformTitle":"Click to step onto {label}","cmd.stepOnto":"Step onto {label}","brain.idleRest":"Resting on ground","brain.standBy":"Standing by","brain.calmIdle":"Calm idle","brain.stroll":"Strolling ground","brain.backToGround":"Back to ground","brain.beingHeld":"Being held","brain.wokenByTap":"Woken by tap","brain.afterInteract":"After interaction","brain.manualDefault":"Command","brain.runningCmd":"Running {label}","brain.brainReady":"Behavior brain ready","brain.yieldPrivacy":"Privacy: covering eyes","brain.yieldInput":"Yielding to input","brain.yieldAsideCover":"Stepping aside to cover eyes","brain.yieldAside":"Stepping aside","brain.yieldAwayCover":"Stepping away from sensitive field","brain.yieldFormInput":"Yielding to input","brain.yieldPrepPrivacy":"Preparing privacy yield","brain.resumeNormal":"Resuming normal activity","brain.returnToPlat":"Returning to {label}","brain.returnViewportGround":"Returning to ground","brain.yieldModal":"Quiet beneath modal","brain.idleStand":"Ground idle","brain.idleLook":"Looking around","brain.idleSit":"Sitting","brain.idleGroom":"Grooming","brain.idleEat":"Snacking","brain.idleBounce":"Bouncing","brain.idlePounce":"Pouncing","brain.idleRead":"Reading","brain.idleStretch":"Stretching","brain.idleWave":"Waving","brain.climbPlat":"Climbing {label}","brain.explorePlat":"Exploring {label}","brain.hopPlat":"Hopping to {label}","brain.patrolGround":"Patrolling ground","brain.actSit":"Sitting","brain.actRead":"Reading","brain.actGroom":"Grooming","brain.actPeek":"Peeking over","brain.actLook":"Looking out","brain.actWave":"Waving","brain.actBounce":"Bouncing","brain.actDefault":"Resting","brain.stayFormat":"{act} on {label}","brain.climbDown":"Climbing down","brain.stepOffLedge":"Stepping off ledge","brain.dropGround":"Dropping to ground","brain.sleepApproachNight":"Getting sleepy at night","brain.sleepApproachNap":"Taking a short nap","brain.sleepNight":"Fast asleep","brain.sleepNap":"Napping","brain.casting":"Casting {name}"}});
+pawgeI18n.register("core", {"zh-CN":{"kind.heading":"标题","kind.image":"图片","kind.button":"按钮","kind.code":"代码块","kind.quote":"引用","kind.card":"卡片","kind.nav":"导航","kind.table":"表头","kind.list":"列表","zone.password":"禁区 · 密码","zone.payment":"禁区 · 支付字段","zone.captcha":"禁区 · 验证码区","zone.default":"禁区","overlay.platformTitle":"点击让宠物站到该「{label}」平台","cmd.stepOnto":"站上{label}","brain.idleRest":"地面小憩","brain.standBy":"静候陪伴","brain.calmIdle":"安分静待","brain.stroll":"地面漫步","brain.backToGround":"回到地面","brain.beingHeld":"响应拖拽互动","brain.wokenByTap":"被轻拍唤醒","brain.afterInteract":"互动后小憩","brain.manualDefault":"手动命令","brain.runningCmd":"执行{label}","brain.brainReady":"自主行为大脑就绪","brain.yieldPrivacy":"隐私守护：背转捂眼","brain.yieldInput":"礼貌避让输入","brain.yieldAsideCover":"退至安全可见位置捂眼","brain.yieldAside":"退至可见安全边缘","brain.yieldAwayCover":"退避敏感区域并捂眼","brain.yieldFormInput":"避让表单输入","brain.yieldPrepPrivacy":"准备隐私捂眼避让","brain.resumeNormal":"恢复正常活动","brain.returnToPlat":"返回视口「{label}」","brain.returnViewportGround":"回到视口地面","brain.yieldModal":"弹窗遮罩中静待","brain.idleStand":"地面待机","brain.idleLook":"地面张望","brain.idleSit":"地面静坐","brain.idleGroom":"理毛整理","brain.idleEat":"品尝小点心","brain.idleBounce":"开心蹦跳","brain.idlePounce":"跃起轻扑","brain.idleRead":"坐读随记","brain.idleStretch":"打哈欠伸懒腰","brain.idleWave":"挥手致意","brain.climbPlat":"沿侧边爬上「{label}」","brain.explorePlat":"探访更远处「{label}」","brain.hopPlat":"前往「{label}」","brain.patrolGround":"地面巡游","brain.actSit":"静坐晃脚","brain.actRead":"阅读页面","brain.actGroom":"整理羽毛","brain.actPeek":"趴边探头","brain.actLook":"高处张望","brain.actWave":"挥手问好","brain.actBounce":"欢快轻跳","brain.actDefault":"休憩","brain.stayFormat":"在「{label}」上{act}","brain.climbDown":"沿侧边爬下","brain.stepOffLedge":"走下平台边缘","brain.dropGround":"落回地面","brain.sleepApproachNight":"深夜困倦回地面睡眠","brain.sleepApproachNap":"安静小憩一会儿","brain.sleepNight":"深夜安稳熟睡","brain.sleepNap":"短暂打个盹","brain.casting":"施放{name}"},"en":{"kind.heading":"Heading","kind.image":"Image","kind.button":"Button","kind.code":"Code","kind.quote":"Quote","kind.card":"Card","kind.nav":"Nav","kind.table":"Table","kind.list":"List","zone.password":"Zone · Password","zone.payment":"Zone · Payment","zone.captcha":"Zone · CAPTCHA","zone.default":"Restricted","overlay.platformTitle":"Click to step onto {label}","cmd.stepOnto":"Step onto {label}","brain.idleRest":"Resting on ground","brain.standBy":"Standing by","brain.calmIdle":"Calm idle","brain.stroll":"Strolling ground","brain.backToGround":"Back to ground","brain.beingHeld":"Being held","brain.wokenByTap":"Woken by tap","brain.afterInteract":"After interaction","brain.manualDefault":"Command","brain.runningCmd":"Running {label}","brain.brainReady":"Behavior brain ready","brain.yieldPrivacy":"Privacy: covering eyes","brain.yieldInput":"Yielding to input","brain.yieldAsideCover":"Stepping aside to cover eyes","brain.yieldAside":"Stepping aside","brain.yieldAwayCover":"Stepping away from sensitive field","brain.yieldFormInput":"Yielding to input","brain.yieldPrepPrivacy":"Preparing privacy yield","brain.resumeNormal":"Resuming normal activity","brain.returnToPlat":"Returning to {label}","brain.returnViewportGround":"Returning to ground","brain.yieldModal":"Quiet beneath modal","brain.idleStand":"Ground idle","brain.idleLook":"Looking around","brain.idleSit":"Sitting","brain.idleGroom":"Grooming","brain.idleEat":"Snacking","brain.idleBounce":"Bouncing","brain.idlePounce":"Pouncing","brain.idleRead":"Reading","brain.idleStretch":"Stretching","brain.idleWave":"Waving","brain.climbPlat":"Climbing {label}","brain.explorePlat":"Exploring {label}","brain.hopPlat":"Hopping to {label}","brain.patrolGround":"Patrolling ground","brain.actSit":"Sitting","brain.actRead":"Reading","brain.actGroom":"Grooming","brain.actPeek":"Peeking over","brain.actLook":"Looking out","brain.actWave":"Waving","brain.actBounce":"Bouncing","brain.actDefault":"Resting","brain.stayFormat":"{act} on {label}","brain.climbDown":"Climbing down","brain.stepOffLedge":"Stepping off ledge","brain.dropGround":"Dropping to ground","brain.sleepApproachNight":"Getting sleepy at night","brain.sleepApproachNap":"Taking a short nap","brain.sleepNight":"Fast asleep","brain.sleepNap":"Napping","brain.casting":"Casting {name}"}});
 pawgeI18n.register("cdn", {"zh-CN":{"err.detailParen":"（{detail}）","err.notFoundBare":"[Pawge] 未找到宠物包 \"{raw}\"，尝试加载 {resolvedUrl}{suffix}。请确认已构建宠物包（npm run build / node tools/pack/pack.mjs --all），或确保脚本同目录下存在 packs/{raw}.petpack.json，也可直接传完整 .petpack.json URL。","err.loadFailed":"[Pawge] 宠物包加载失败：{resolvedUrl}{suffix}。请检查路径是否正确、跨域是否允许，或确认目标是有效的 *.petpack.json 文件（例如 packs/bookmark.petpack.json）。","err.scriptNoExport":"脚本已加载但未导出 \"{packId}\"","err.scriptFailed":"本地离线脚本加载失败","err.invalidPack":"[Pawge] 无效的宠物包对象：缺少 parts 或 expressions 字段","err.mountRequirePetSpec":"[Pawge] Pawge.mount({ pet }) 需要传入宠物包 ID（如 \"bookmark\"）、.petpack.json URL 或宠物包对象","err.networkFailed":"网络请求失败","err.invalidJson":"响应不是合法 JSON","err.missingPartsOrExpr":"宠物包格式缺少 parts 或 expressions","slot.title":"点我互动，或拎起来放上页面元素","err.mountRequirePet":"[Pawge] mount(options) 必须提供 pet（宠物包对象或 URL）","err.requireDom":"[Pawge] mount(options) 仅可在浏览器 DOM 环境调用"},"en":{"err.detailParen":" ({detail})","err.notFoundBare":"[Pawge] Pet pack \"{raw}\" was not found at {resolvedUrl}{suffix}. Ensure packs are built (npm run build / node tools/pack/pack.mjs --all), serve packs/{raw}.petpack.json next to the script, or pass a full .petpack.json URL.","err.loadFailed":"[Pawge] Failed to load pet pack at {resolvedUrl}{suffix}. Check the URL, CORS headers, or ensure it points to a valid *.petpack.json file (for example packs/bookmark.petpack.json).","err.scriptNoExport":"script loaded without \"{packId}\"","err.scriptFailed":"offline pack script failed","err.invalidPack":"[Pawge] Invalid pet pack object: missing \"parts\" or \"expressions\"","err.mountRequirePetSpec":"[Pawge] Pawge.mount({ pet }) requires a pack ID (e.g. \"bookmark\"), .petpack.json URL, or pack object","err.networkFailed":"network error","err.invalidJson":"invalid JSON response","err.missingPartsOrExpr":"pack JSON missing parts or expressions","slot.title":"Click to interact, or drag onto page elements","err.mountRequirePet":"[Pawge] mount(options) requires \"pet\" (pack ID, URL, or object)","err.requireDom":"[Pawge] mount(options) requires a browser DOM environment"}});
     return pawgeI18n;
   })();
@@ -3927,8 +3927,13 @@ function createPixelPet(pack, options = {}) {
   // complementary hue, the way a real panther chameleon displays.
   function palette(base, flashK) {
     let [h, s, l] = rgbHsl(base);
-    s = Math.max(0.42, Math.min(0.78, s));
-    l = Math.max(0.36, Math.min(0.58, l));
+    // Camouflage must be able to go pale (white card), dark (code block)
+    // or near-neutral (ink heading) — only clamp enough to stay readable.
+    // Pattern contrast flips direction with lightness so barring/stripe
+    // survive on pale and dark skins alike.
+    s = Math.max(0.14, Math.min(0.8, s));
+    l = Math.max(0.2, Math.min(0.68, l));
+    const dir = l > 0.55 ? -1 : 1; // pattern steps away from the base tone
     const fk = flashK || 0;
     const barHue = h + 150 * fk;
     const tones = [
@@ -3941,14 +3946,14 @@ function createPixelPet(pack, options = {}) {
     ];
     return {
       tones,
-      outline: rgbCss(hslRgb(h, Math.min(0.65, s * 0.85), 0.14)),
+      outline: rgbCss(hslRgb(h, Math.min(0.65, Math.max(0.18, s * 0.85)), Math.min(0.3, Math.max(0.1, l - 0.34)))),
       deep: tones[4], body: tones[2], light: tones[1],
       belly: rgbCss(hslRgb(h - 14, s * 0.38, Math.min(0.8, l + 0.26))),
       bellyShade: rgbCss(hslRgb(h - 8, s * 0.5, Math.min(0.62, l + 0.1))),
-      bar: rgbCss(hslRgb(barHue, Math.min(0.88, s + 0.22 * fk), l - 0.06 + 0.24 * fk)),
-      barDeep: rgbCss(hslRgb(barHue, Math.min(0.9, s + 0.18 * fk), l - 0.15 + 0.2 * fk)),
-      stripe: rgbCss(hslRgb(h - 16, s * 0.45, Math.min(0.78, l + 0.17 + 0.08 * fk))),
-      spot: rgbCss(hslRgb(h - 20, s * 0.38, Math.min(0.82, l + 0.26 + 0.06 * fk))),
+      bar: rgbCss(hslRgb(barHue, Math.min(0.88, s + 0.1 + 0.22 * fk), l + dir * 0.13 + 0.24 * fk)),
+      barDeep: rgbCss(hslRgb(barHue, Math.min(0.9, s + 0.14 + 0.18 * fk), l + dir * 0.22 + 0.2 * fk)),
+      stripe: rgbCss(hslRgb(h - 16, Math.max(0.1, s * 0.5), l - dir * 0.14 + 0.08 * fk)),
+      spot: rgbCss(hslRgb(h - 20, Math.max(0.08, s * 0.42), l - dir * 0.2 + 0.06 * fk)),
       crest: rgbCss(hslRgb(h + 10 * fk, s, l - 0.09)),
     };
   }
@@ -4485,12 +4490,13 @@ function createPixelPet(pack, options = {}) {
   /* ---------- perception + color sampling ---------- */
   const platformSelector = options.platformSelector
     || (pack && pack.platformSelector)
-    || '[data-platform], h1, h2, h3, pre, blockquote, article';
+    || '[data-platform], h1, h2, h3, h4, pre, blockquote, article, figure, img, table, button, [role="tab"], nav a, li';
   function platforms() {
     const list = [];
     const seen = new Set();
     document.querySelectorAll(platformSelector).forEach((el) => {
       if (seen.has(el) || el.closest('[data-pawge-ignore]')) return;
+      if (el.closest('form, [data-pawge-zone]')) return; // never perch on form/privacy areas
       seen.add(el);
       const r = el.getBoundingClientRect();
       if (r.width < 60 || r.height < 18) return;
@@ -4500,27 +4506,155 @@ function createPixelPet(pack, options = {}) {
   }
   function parseColor(css) {
     const m = /rgba?\(([^)]+)\)/.exec(css || ''); if (!m) return null;
-    const p = m[1].split(',').map(Number);
-    if (p.length > 3 && p[3] < 0.25) return null;
-    return p.slice(0, 3);
+    const p = m[1].replace(/\//g, ' ').split(/[\s,]+/).filter(Boolean).map(Number);
+    if (p.length < 3 || p.some(Number.isNaN)) return null;
+    return { rgb: p.slice(0, 3), a: p.length > 3 ? p[3] : 1 };
   }
+  const over = (fg, bg) => fg.a >= 1 ? fg.rgb : mix(bg, fg.rgb, Math.max(0, Math.min(1, fg.a)));
+  // every color stop of a gradient (computed style normalizes to rgb/rgba)
+  function gradientColor(bgImage) {
+    if (!bgImage || !/gradient\(/.test(bgImage)) return null;
+    const stops = [...bgImage.matchAll(/rgba?\([^)]+\)/g)]
+      .map((m) => parseColor(m[0])).filter((c) => c && c.a > 0.05);
+    if (!stops.length) return null;
+    const w = stops.reduce((n, c) => n + c.a, 0);
+    return stops.reduce((acc, c) => acc.map((v, i) => v + c.rgb[i] * c.a / w), [0, 0, 0]);
+  }
+  // dominant color of an image/canvas/video/svg: small offscreen draw,
+  // saturation-weighted bucket vote so a colorful subject beats backdrop.
+  const imgColorCache = new WeakMap();
+  function imageColor(el) {
+    const src = el.currentSrc || el.src || '';
+    const hit = imgColorCache.get(el);
+    if (hit && hit.src === src) return hit.rgb;
+    let rgb = null;
+    try {
+      const c = document.createElement('canvas'); c.width = 24; c.height = 24;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(el, 0, 0, 24, 24);
+      const d = g.getImageData(0, 0, 24, 24).data;
+      const buckets = new Map(); let tr = 0, tg = 0, tb = 0, tn = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 128) continue;
+        const px = [d[i], d[i + 1], d[i + 2]];
+        tr += px[0]; tg += px[1]; tb += px[2]; tn++;
+        const key = px.map((v) => v >> 5).join(',');
+        const sat = rgbHsl(px)[1];
+        const b = buckets.get(key) || { w: 0, r: 0, g: 0, b: 0 };
+        const wgt = 0.35 + sat; b.w += wgt; b.r += px[0] * wgt; b.g += px[1] * wgt; b.b += px[2] * wgt;
+        buckets.set(key, b);
+      }
+      if (tn) {
+        let best = null;
+        for (const b of buckets.values()) if (!best || b.w > best.w) best = b;
+        const dom = [best.r / best.w, best.g / best.w, best.b / best.w];
+        rgb = mix(dom, [tr / tn, tg / tn, tb / tn], 0.35); // dominant, averaged
+      }
+    } catch (_) { rgb = null; } // tainted / not loaded yet: caller falls back
+    if (rgb) imgColorCache.set(el, { src, rgb });
+    return rgb;
+  }
+  // background-image: url(...) loads async; re-adopt once it lands.
+  const bgImgCache = new Map();
+  function bgImageColor(bgImage) {
+    const m = /url\(["']?([^"')]+)["']?\)/.exec(bgImage || '');
+    if (!m) return null;
+    if (bgImgCache.has(m[1])) return bgImgCache.get(m[1]);
+    bgImgCache.set(m[1], null);
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => { bgImgCache.set(m[1], imageColor(im)); adoptColor(); };
+    im.src = m[1];
+    return null;
+  }
+  /**
+   * Dominant color of ANY element it stands on. Candidates compete by
+   * coverage x saturation: the element's own surface (bg composited over
+   * ancestors, gradient stops, bg image), its border and text, a media
+   * child (image average), and saturated descendant accents (a coral
+   * button inside a white card tints, never replaces, the card color).
+   */
   function sampleElementColor(el) {
-    if (!el) return NATURAL;
+    if (!el) return NATURAL.slice();
     const cs = getComputedStyle(el);
-    const bg = parseColor(cs.backgroundColor);
-    const [bh, bs, bl] = bg ? rgbHsl(bg) : [0, 0, 1];
-    let pick = null;
-    if (bg && bs > 0.22 && bl > 0.16 && bl < 0.9) pick = bg;         // saturated surface: match it
-    else {                                                             // pale surface: borrow accent
-      const border = parseColor(cs.borderTopColor), fg = parseColor(cs.color);
-      pick = (border && rgbHsl(border)[1] > 0.25) ? border
-        : (fg && rgbHsl(fg)[1] > 0.2) ? fg
-        : bg ? mix(bg, NATURAL, 0.55) : NATURAL;
+    const rect = el.getBoundingClientRect();
+    const area = Math.max(1, rect.width * rect.height);
+    const cands = []; // {rgb, w}
+    const add = (rgb, w, src) => { if (rgb && w > 0) cands.push({ rgb, w, src }); };
+    // media: the picture IS the surface
+    const media = /^(IMG|CANVAS|VIDEO)$/.test(el.tagName) ? el
+      : el.querySelector(':scope > img, :scope > canvas, :scope > video, :scope > picture img');
+    if (media) {
+      const mr = media.getBoundingClientRect();
+      add(imageColor(media), 0.25 + 2.2 * Math.min(1, (mr.width * mr.height) / area));
     }
-    // keep a chameleon identity: blend toward natural green, clamp liveliness
-    let c = mix(pick, NATURAL, bs > 0.3 ? 0.05 : 0.26);
-    let [h, s, l] = rgbHsl(c);
-    return hslRgb(h, Math.max(0.42, Math.min(0.78, s)), Math.max(0.37, Math.min(0.58, l)));
+    // own surface: gradient / bg-image over bg color over ancestor chain
+    let surface = null;
+    const grad = gradientColor(cs.backgroundImage);
+    const bgImg = grad ? null : bgImageColor(cs.backgroundImage);
+    const ownBg = parseColor(cs.backgroundColor);
+    if (grad || bgImg) surface = grad || bgImg;
+    if (ownBg && ownBg.a > 0.03) surface = surface ? over({ rgb: surface, a: 0.85 }, ownBg.rgb) : null;
+    if (!surface || (ownBg && ownBg.a < 1)) {
+      let anc = el.parentElement, under = null;
+      while (anc && !under) {
+        const acs = getComputedStyle(anc);
+        under = gradientColor(acs.backgroundImage) || bgImageColor(acs.backgroundImage);
+        const abg = parseColor(acs.backgroundColor);
+        if (!under && abg && abg.a > 0.03) under = abg.rgb;
+        anc = anc.parentElement;
+      }
+      under = under || [255, 255, 255];
+      surface = surface ? surface : (ownBg && ownBg.a > 0.03 ? over(ownBg, under) : under);
+    }
+    const surfaceSat = rgbHsl(surface)[1] * Math.sin(Math.PI * Math.min(0.98, Math.max(0.02, rgbHsl(surface)[2])));
+    const ownSurface = Boolean(grad || bgImg || (ownBg && ownBg.a > 0.5));
+    // an inherited backdrop (transparent heading/li) is not the element's
+    // own color — its text is. Only an owned surface dominates.
+    add(surface, media ? 0.35 : ownSurface ? 1.6 : 0.35, 'surface');
+    // border + text: what a heading/button actually shows
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+      const bw = parseFloat(cs[`border${side}Width`]) || 0;
+      const bc = parseColor(cs[`border${side}Color`]);
+      if (bw > 0 && bc && bc.a > 0.1) add(over(bc, surface), 0.22 + Math.min(0.5, bw / 6), 'accent');
+    }
+    const fg = parseColor(cs.color);
+    const isTexty = /^(H1|H2|H3|H4|H5|H6|A|BUTTON|LI|BLOCKQUOTE|PRE|TD|TH)$/.test(el.tagName)
+      || (el.textContent || '').trim().length > 0;
+    if (fg && fg.a > 0.1) add(over(fg, surface), isTexty ? 0.85 : 0.25, 'text');
+    // descendant accents, area-weighted (bounded scan)
+    let accentW = 0;
+    const kids = el.querySelectorAll('*');
+    for (let i = 0; i < Math.min(kids.length, 48); i++) {
+      const k = kids[i];
+      if (k.closest('[data-pawge-ignore]')) continue;
+      const kcs = getComputedStyle(k);
+      const kr = k.getBoundingClientRect();
+      const frac = Math.min(1, (kr.width * kr.height) / area);
+      if (frac < 0.01) continue;
+      const kGrad = gradientColor(kcs.backgroundImage);
+      const kBg = parseColor(kcs.backgroundColor);
+      const kCol = kGrad || (kBg && kBg.a > 0.5 ? kBg.rgb : null);
+      if (kCol && rgbHsl(kCol)[1] * Math.sin(Math.PI * Math.min(0.98, Math.max(0.02, rgbHsl(kCol)[2]))) > 0.18) { add(kCol, 1.6 * Math.sqrt(frac), 'accent'); accentW += frac; }
+    }
+    // box-shadow color is part of how the element reads (coral quote shadow)
+    const shadow = parseColor((cs.boxShadow || '').match(/rgba?\([^)]+\)/)?.[0]);
+    if (shadow && shadow.a > 0.1) add(over(shadow, surface), 0.55, 'accent');
+    // score: coverage, boosted when saturated and the surface is neutral.
+    // Effective saturation fades near white/black, where hue is meaningless
+    // (cream paper must not read as saturated amber).
+    const effSat = (rgb) => { const [, ss, ll] = rgbHsl(rgb); return ss * Math.sin(Math.PI * Math.min(0.98, Math.max(0.02, ll))); };
+    let best = null, bestScore = -1;
+    for (const c of cands) {
+      const sat = effSat(c.rgb);
+      const score = c.w * (0.55 + sat) * (surfaceSat < 0.18 && sat > 0.18 ? 1.5 : 1);
+      if (score > bestScore) { bestScore = score; best = c; }
+    }
+    let pick = best ? best.rgb : surface;
+    // an accent winner on a neutral surface reads as a tint of that surface
+    if (best && best.src === 'accent' && surfaceSat < 0.18 && !media) pick = mix(surface, pick, 0.62);
+    const [h, s, l] = rgbHsl(pick);
+    const sOut = s < 0.06 ? s : Math.max(0.16, Math.min(0.8, s * (0.15 + 0.85 * Math.sin(Math.PI * Math.min(0.98, Math.max(0.02, l))))));
+    return hslRgb(h, sOut, Math.max(0.24, Math.min(0.66, l)));
   }
 
   /* ---------- pet & brain ---------- */
@@ -5057,7 +5191,9 @@ function createPixelPet(pack, options = {}) {
 
     if (!reduced && !frozen) {
       /* skin color glides toward the element it stands on */
-      const k = 1 - Math.pow(0.965, dt);
+      if (pet.plat && (pet.state === 'idle' || pet.state === 'sit' || pet.state === 'sleep')
+          && now - (pet.colorAt || 0) > 1600) { pet.colorAt = now; adoptColor(); }
+      const k = 1 - Math.pow(0.94, dt);
       pet.color = mix(pet.color, pet.colorTarget, k);
       if (now > pet.moodUntil && pet.mood !== 'normal' && pet.state !== 'sleep') pet.mood = 'normal';
       if (pet.pokeT > 0) pet.pokeT -= dt;
@@ -5747,12 +5883,15 @@ function createPixelPet(pack, options = {}) {
     poke: pokeReact,
     say,
     platforms,
+    sampleElementColor,
     isNight,
     getState() {
       return {
         mode: pet.state, x: pet.x, y: pet.y, dir: pet.dir,
         mood: pet.mood, casting: casting ? casting.id : null,
         platformEl: pet.plat ? pet.plat.el : null,
+        color: pet.color.map(Math.round),
+        colorTarget: pet.colorTarget.map(Math.round),
       };
     },
     goToElement(el) {
@@ -6044,7 +6183,7 @@ function inferMaterial(el, opts = {}) {
  * 从零设计：只依赖标准 DOM 与 CSS 几何信息，零引擎硬编码、零外链依赖。
  *
  * 输出两类核心空间数据（统一以文档坐标 docLeft/docTop 为基准，支持零回流视口投影）：
- * - platforms: 可站立元素集合（heading / image / button / code / quote / card）
+ * - platforms: 可站立元素集合（heading / image / button / code / quote / card / nav / table / list）
  * - restrictedZones: 敏感输入禁区（password / payment / captcha，永不落脚）
  * - inputExclusions: 所有非敏感普通输入控件外包框（永不落脚且阻止外层容器成为平台）
  */
@@ -6602,6 +6741,7 @@ class PagePerception {
     });
 
     this.root.querySelectorAll('blockquote').forEach((el) => pushCandidate(el, 'quote'));
+    this.root.querySelectorAll('li').forEach((el) => pushCandidate(el, 'list', null, 64, 20));
     this.root.querySelectorAll('img, figure').forEach((el) => {
       if (el.tagName === 'FIGURE' && el.querySelector('img')) {
         const img = el.querySelector('img');
@@ -6614,6 +6754,7 @@ class PagePerception {
 
     this.root.querySelectorAll('button, [role="button"], a').forEach((el) => {
       if (el.closest('[class*="code-box"], [class*="code-block"]')) return;
+      if (el.getAttribute('role') === 'tab' || el.getAttribute('role') === 'menuitem') return; // nav kind below
       if (el.tagName === 'A') {
         const s = window.getComputedStyle(el);
         const cls = el.className || '';
@@ -6644,7 +6785,7 @@ class PagePerception {
     });
 
     // 3. 去重几乎重合的顶部台沿（保留更精准的媒体/代码块/表头/按钮）
-    const priority = { code: 7, table: 6, image: 5, button: 4, quote: 3, heading: 3, nav: 2, card: 1 };
+    const priority = { code: 7, table: 6, image: 5, button: 4, quote: 3, heading: 3, nav: 2, list: 2, card: 1 };
     candidates.sort((a, b) => (priority[b.kind] || 0) - (priority[a.kind] || 0));
 
     const kept = [];

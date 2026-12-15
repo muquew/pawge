@@ -4816,7 +4816,7 @@ function createPixelPet(pack, options = {}) {
   if (!document.getElementById('pawge-pixel-styles')) {
     const style = document.createElement('style');
     style.id = 'pawge-pixel-styles';
-    style.textContent = '.pawge-pixel-bubble{position:fixed;z-index:1000;pointer-events:none;font-weight:700;letter-spacing:.01em;font-size:12.5px;line-height:1.3;background:linear-gradient(180deg,#fffdf8,#f7f1e6);color:#1f242d;border:1.5px solid #263238;border-radius:999px;padding:5px 12px;box-shadow:0 6px 18px rgba(31,36,45,.16);opacity:0;transition:opacity .14s ease,transform .18s cubic-bezier(.2,1.6,.4,1);transform:translateY(4px) scale(.92);white-space:nowrap;max-width:calc(100vw - 16px);text-align:center}.pawge-pixel-bubble::after{content:"";position:absolute;left:50%;bottom:-6px;width:9px;height:9px;background:#f7f1e6;border-right:1.5px solid #263238;border-bottom:1.5px solid #263238;transform:translateX(-50%) rotate(45deg)}';
+    style.textContent = '.pawge-pixel-bubble{position:fixed;z-index:1000;pointer-events:none;font-weight:800;letter-spacing:.02em;font-size:13.5px;line-height:1.25;background:#fff;color:#263238;border:3px solid #263238;padding:6px 12px 7px;box-shadow:4px 4px 0 #263238;opacity:0;transition:opacity .14s ease,transform .18s cubic-bezier(.2,1.6,.4,1);transform:translateY(4px) scale(.92);white-space:nowrap;max-width:calc(100vw - 16px);text-align:center}.pawge-pixel-bubble::after{content:"";position:absolute;left:50%;bottom:-9px;width:10px;height:10px;background:#fff;border-right:3px solid #263238;border-bottom:3px solid #263238;transform:translateX(-50%) rotate(45deg)}';
     (document.head || document.documentElement).appendChild(style);
   }
   const ctx = canvas.getContext('2d');
@@ -5263,11 +5263,28 @@ function createPixelPet(pack, options = {}) {
   }
   function castSkill(id, autonomous) {
     id = SKILL_ALIAS[id] || id;
-    if (!skillsOn || casting || pendingCast || !SKILLS[id] || pet.drag) return false;
+    if (!skillsOn || !SKILLS[id] || pet.drag) return false;
     if (isSensitiveFocused() || detectModalOverlay().active) return false;
     if (reduced && autonomous) return false;
-    if (['climb', 'jump', 'crouch', 'fall', 'turn'].includes(pet.state)) return false;
-    if (!autonomous) lastInteractT = performance.now();
+    if (autonomous) {
+      if (casting || pendingCast) return false;
+      if (['climb', 'jump', 'crouch', 'fall', 'turn'].includes(pet.state)) return false;
+    } else {
+      lastInteractT = performance.now();
+      if (casting || pendingCast) {
+        casting = null; pendingCast = null; markActiveBtn(null); restoreAllHostTouches();
+        if (pet.state === 'cast') pet.state = 'idle';
+      }
+      if (['climb', 'jump', 'fall'].includes(pet.state)) {
+        pendingCast = id;
+        markActiveBtn(id);
+        return true;
+      }
+      if (['turn', 'crouch', 'walk'].includes(pet.state)) {
+        pet.turnTo = null; pet.pendingJump = null; pet.route = null; pet.legAfter = null;
+        pet.state = 'idle';
+      }
+    }
     if (pet.state === 'sleep' || pet.state === 'sit') wake();  // an explicit cast wakes it
     pet.act = null;
     if (fxMode === 'off') {
@@ -5349,7 +5366,7 @@ function createPixelPet(pack, options = {}) {
     }
     if (id === 'tailwrap') {
       // coil the tail around the nearest element corner and hang from it
-      const plats = visiblePlats();
+      const plats = visiblePlats().length ? visiblePlats() : platforms();
       const corners = [];
       for (const q of plats) {
         const cornerXs = [];
@@ -5377,7 +5394,8 @@ function createPixelPet(pack, options = {}) {
     if (id === 'search') {
       // turret eyes work at range: lock onto a spot a few hundred px
       // away (prefer ~400px, on another element), never the perch underfoot
-      const plats = visiblePlats().filter((p) => p.el.tagName !== 'BUTTON');
+      const basePlats = visiblePlats().length ? visiblePlats() : platforms();
+      const plats = basePlats.filter((p) => p.el.tagName !== 'BUTTON');
       if (!plats.length) { pet.state = 'idle'; markActiveBtn(null); return; }
       const cands = plats.map((q) => {
         const side = (q.x + q.w / 2) >= pet.x ? 1 : -1;
@@ -5399,7 +5417,8 @@ function createPixelPet(pack, options = {}) {
     // tongue shoots ~1.5-2x body length, so the prize is picked a few
     // hundred px away (prefer ~460px from the mouth) on another element
     // and taken from a standstill, no approach walk.
-    const plats = visiblePlats().filter((p) => !pet.plat || p.el !== pet.plat.el);
+    const allPlats = visiblePlats().length ? visiblePlats() : platforms();
+    const plats = allPlats.filter((p) => !pet.plat || p.el !== pet.plat.el);
     if (!plats.length) { pet.state = 'idle'; markActiveBtn(null); return; }
     const cands = plats.map((q) => {
       const side = (q.x + q.w / 2) >= pet.x ? 1 : -1;
@@ -13677,6 +13696,7 @@ class BehaviourBrain {
     this.skillEffects = ['real', 'visual', 'off'].includes(skillEffects) ? skillEffects : 'real';
     this.onSkill = typeof onSkill === 'function' ? onSkill : null;
     this._casting = null;
+    this._queuedManualCast = null;
     this._skillCooldownUntil = new Map();
     this._recentCastPlatformIds = [];
     this._skillCastTimes = [];
@@ -15028,6 +15048,7 @@ class BehaviourBrain {
 
     // 4. 用户正在表单内输入 -> 持续保持可见安全避让与隐私捂眼（硬性纪律：不随 autonomy 关闭）
     if (this._isFormActive()) {
+      this._queuedManualCast = null;
       if (this.state !== 'yielding_form') {
         this._onFormFocused();
       } else {
@@ -15036,6 +15057,13 @@ class BehaviourBrain {
       return;
     } else if (this.state === 'yielding_form') {
       this._recoverFromFormYield();
+      return;
+    }
+
+    if (this._queuedManualCast) {
+      const q = this._queuedManualCast;
+      this._queuedManualCast = null;
+      this.castSkill(q.id, q.target, q.opts);
       return;
     }
 
@@ -15672,15 +15700,17 @@ class BehaviourBrain {
   }
 
   _canCastNow(isManual = false) {
-    if (!this.skillsEnabled || this._casting) return false;
-    if (this.walker.mode !== 'ground' && this.walker.mode !== 'platform') return false;
-    if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge) return false;
-    const blocked = isManual
-      ? ['yielding_form', 'yielding_modal', 'visiting_jump', 'visiting_climb', 'leaving_plat']
-      : ['sleeping', 'going_to_sleep', 'yielding_form', 'yielding_modal', 'visiting_jump', 'visiting_climb', 'leaving_plat'];
-    if (blocked.includes(this.state)) return false;
+    if (!this.skillsEnabled) return false;
     if (this._isFormActive()) return false;
     if (this.perception.modalState && this.perception.modalState.active) return false;
+    if (this.walker.mode === 'drag') return false;
+    if (isManual) return true;
+    if (this._casting) return false;
+    if (this.walker.mode !== 'ground' && this.walker.mode !== 'platform') return false;
+    if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge) return false;
+    if (['sleeping', 'going_to_sleep', 'yielding_form', 'yielding_modal', 'visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) {
+      return false;
+    }
     if (!this._isPetInViewport(48, 20)) return false;
     return true;
   }
@@ -15770,8 +15800,21 @@ class BehaviourBrain {
   castSkill(id = null, target = null, opts = {}) {
     const isManual = !opts?.source || opts.source === 'manual';
     if (!this._canCastNow(isManual)) return false;
-    if (isManual && (this.state === 'sleeping' || this.state === 'going_to_sleep')) {
-      if (typeof this.pet.wake === 'function') this.pet.wake();
+    if (isManual) {
+      this._queuedManualCast = null;
+      if (this._casting) this._cancelCast();
+      if (this.state === 'sleeping' || this.state === 'going_to_sleep') {
+        if (typeof this.pet.wake === 'function') this.pet.wake();
+      }
+      if (this.walker.mode === 'air' || this.walker.mode === 'jump' || this.walker.mode === 'climb') {
+        this._queuedManualCast = { id, target, opts };
+        if (typeof this.walker.abortTransit === 'function') this.walker.abortTransit();
+        return true;
+      }
+      if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge
+        || ['visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) {
+        if (typeof this.walker.abortTransit === 'function') this.walker.abortTransit();
+      }
     }
     let skill = null;
     let cand = null;
@@ -16072,6 +16115,7 @@ class BehaviourBrain {
 
 
   destroy() {
+    this._queuedManualCast = null;
     this._cancelCast();
     clearTimeout(this._clickCastTimer);
     for (const h of this._activeFxHandles) h.cancel();

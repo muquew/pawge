@@ -7406,6 +7406,7 @@ class BehaviourBrain {
     this.skillEffects = ['real', 'visual', 'off'].includes(skillEffects) ? skillEffects : 'real';
     this.onSkill = typeof onSkill === 'function' ? onSkill : null;
     this._casting = null;
+    this._queuedManualCast = null;
     this._skillCooldownUntil = new Map();
     this._recentCastPlatformIds = [];
     this._skillCastTimes = [];
@@ -8757,6 +8758,7 @@ class BehaviourBrain {
 
     // 4. 用户正在表单内输入 -> 持续保持可见安全避让与隐私捂眼（硬性纪律：不随 autonomy 关闭）
     if (this._isFormActive()) {
+      this._queuedManualCast = null;
       if (this.state !== 'yielding_form') {
         this._onFormFocused();
       } else {
@@ -8765,6 +8767,13 @@ class BehaviourBrain {
       return;
     } else if (this.state === 'yielding_form') {
       this._recoverFromFormYield();
+      return;
+    }
+
+    if (this._queuedManualCast) {
+      const q = this._queuedManualCast;
+      this._queuedManualCast = null;
+      this.castSkill(q.id, q.target, q.opts);
       return;
     }
 
@@ -9401,15 +9410,17 @@ class BehaviourBrain {
   }
 
   _canCastNow(isManual = false) {
-    if (!this.skillsEnabled || this._casting) return false;
-    if (this.walker.mode !== 'ground' && this.walker.mode !== 'platform') return false;
-    if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge) return false;
-    const blocked = isManual
-      ? ['yielding_form', 'yielding_modal', 'visiting_jump', 'visiting_climb', 'leaving_plat']
-      : ['sleeping', 'going_to_sleep', 'yielding_form', 'yielding_modal', 'visiting_jump', 'visiting_climb', 'leaving_plat'];
-    if (blocked.includes(this.state)) return false;
+    if (!this.skillsEnabled) return false;
     if (this._isFormActive()) return false;
     if (this.perception.modalState && this.perception.modalState.active) return false;
+    if (this.walker.mode === 'drag') return false;
+    if (isManual) return true;
+    if (this._casting) return false;
+    if (this.walker.mode !== 'ground' && this.walker.mode !== 'platform') return false;
+    if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge) return false;
+    if (['sleeping', 'going_to_sleep', 'yielding_form', 'yielding_modal', 'visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) {
+      return false;
+    }
     if (!this._isPetInViewport(48, 20)) return false;
     return true;
   }
@@ -9499,8 +9510,21 @@ class BehaviourBrain {
   castSkill(id = null, target = null, opts = {}) {
     const isManual = !opts?.source || opts.source === 'manual';
     if (!this._canCastNow(isManual)) return false;
-    if (isManual && (this.state === 'sleeping' || this.state === 'going_to_sleep')) {
-      if (typeof this.pet.wake === 'function') this.pet.wake();
+    if (isManual) {
+      this._queuedManualCast = null;
+      if (this._casting) this._cancelCast();
+      if (this.state === 'sleeping' || this.state === 'going_to_sleep') {
+        if (typeof this.pet.wake === 'function') this.pet.wake();
+      }
+      if (this.walker.mode === 'air' || this.walker.mode === 'jump' || this.walker.mode === 'climb') {
+        this._queuedManualCast = { id, target, opts };
+        if (typeof this.walker.abortTransit === 'function') this.walker.abortTransit();
+        return true;
+      }
+      if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge
+        || ['visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) {
+        if (typeof this.walker.abortTransit === 'function') this.walker.abortTransit();
+      }
     }
     let skill = null;
     let cand = null;
@@ -9801,6 +9825,7 @@ class BehaviourBrain {
 
 
   destroy() {
+    this._queuedManualCast = null;
     this._cancelCast();
     clearTimeout(this._clickCastTimer);
     for (const h of this._activeFxHandles) h.cancel();

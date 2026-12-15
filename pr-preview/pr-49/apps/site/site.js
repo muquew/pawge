@@ -303,10 +303,13 @@
     if (selectedPet === 'bookmark') {
       ok = (isElInView(skillStage) && handles.bookmark.castSkill(id, skillStage))
         || handles.bookmark.castSkill(id, null);
+      if (!ok && skillStage) {
+        skillStage.scrollIntoView({ behavior: 'auto', block: 'center' });
+        ok = handles.bookmark.castSkill(id, skillStage);
+      }
     } else {
       ok = handles.chameleon.castSkill(id);
     }
-    if (!ok) summonSelected();
     setPetStatus(ok ? '' : 'pets.castRetry');
   }
 

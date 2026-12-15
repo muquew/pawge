@@ -552,7 +552,8 @@ export interface MindAdapter {
   plan?(ctx: {
     readonly snapshot: PageSnapshot;
     readonly loco: LocomotionSnapshot;
-    readonly availableSkills: ReadonlyArray<PetSkillMeta>;
+    /** 与 step 相同的技能就绪表：外接大脑同样只能在 ready 的技能中挑选，返回不就绪技能的决策会被丢弃 */
+    readonly availableSkills: ReadonlyArray<SkillReadiness>;
     readonly signal: AbortSignal;
   }): Promise<BrainDecision | null>;
 }
@@ -1225,7 +1226,7 @@ export interface MaterialResponse {
 1. **语义决定能抠什么**：`pluck` 只对 `semantic` 为 `heading` 或 `text` 且材质为 `paper` 的平台开放；`code` 永不抠字。
 2. **站长可纠正**：推断置信度低或站长不满意时，用 `data-pawge-material` 覆盖（第 4.5 节）。推断不出的元素记为 `material: 'paper'`、`materialSource: 'fallback'`，只开放 `bump` 与 `mark` 两个动词。
 3. **动作驱动强度**：表中弹性参数是上限；实际位移由宠物物理驱动（落地速度、拖拽距离、体重系数 `heightPx / 72`），同一按钮被小宠物踩和被大宠物踩深浅不同。
-4. **锚定平台规则**：宠物站在、正在攀爬或正要跳往的平台，只有 `press` 与 `bump` 允许作用于它（宠物随之一起下沉，见第 4.4 节 `effectOffset`）；其余动词需要宠物先离开该平台。平台正承受效果时，大脑不得把它选为新的跳跃或攀爬目标。
+4. **锚定平台规则**：宠物站在、正在攀爬或正要跳往的平台，作用于宿主元素的动词只允许 `press` 与 `bump`（宠物随之一起下沉，见第 4.4 节 `effectOffset`）；`mark` 只画在覆盖层、不动元素，因此不受限（脚印、蜕皮、拟态都发生在脚下平台）；其余动词需要宠物先离开该平台。平台正承受效果时，大脑不得把它选为新的跳跃或攀爬目标。
 
 ### 5.8 技能与用户的交互：何时放、谁来选、怎么反馈
 
@@ -1329,7 +1330,8 @@ export interface StorageBackend {
 1. **作用域**：SDK 模式下记忆存放在宿主站点源下（键前缀 `pawge:v1:<petId>:`），因此同一只宠物在不同站点各有一份独立记忆，这是浏览器同源隔离的必然结果，也是隐私上更安全的默认（同一源下的多个站点，如同一 GitHub Pages 用户域下的不同项目，会共享这份记忆，站长可用 `storageNamespace` 选项区分）；扩展模式统一存放在 `chrome.storage.local`，宠物跨站共享同一份记忆。
 2. **后端选择**：`storage: 'auto'` 依次尝试 IndexedDB → localStorage → 内存，降级时发 `ERR_STORAGE_FALLBACK`（`recoverable: true`）；内存后端在页面关闭后遗忘一切，宠物照常生活。
 3. **多标签写入**：`roaming` 模式下只有持有漫游主权（`isPrimaryActive`）的标签页写记忆，其余标签页只读；`independent` 模式下各标签页都会写。写入一律经 `put(..., expectedRevision)` 比较写入，冲突时重读、合并（数值取较新、计数取较大）后重试，绝不互相覆盖。
-4. **落盘节奏**：空闲时间片节流写入（至多每 `15s` 一次），`pagehide` / `visibilitychange: hidden` / 热切换 / 卸载时立即 `onFlush`。
+4. **导入即不可信输入**：`importBundle` / `importMemory` 的 JSON 一律当作外部数据处理：整包上限 `256 KB`、对象嵌套至多 `8` 层、只接受与信封结构一致的数值 / 布尔 / 枚举字符串字段（字符串单个上限 `64` 字符），`petId` 必须与目标宠物一致，`schemaVersion` 高于当前宠物时拒绝；不合规时整包拒收、原记忆保持不变，并发 `ERR_MEMORY_IMPORT_INVALID`。合规后先经 `migrateMemory` 升级，再以新修订号原子写入。
+5. **落盘节奏**：空闲时间片节流写入（至多每 `15s` 一次），`pagehide` / `visibilitychange: hidden` / 热切换 / 卸载时立即 `onFlush`。
 
 ### 6.2 双后端跨窗口/跨站点灵魂漫游（`PresenceAdapter`）
 
@@ -1447,7 +1449,7 @@ export interface SafetyVerdict {
 
 ### 7.3 槽位级故障隔离熔断器（`SlotCircuitBreaker`）
 
-所有进入 `PetModule` 的调用（`mount`、`update`、`onInteraction`、`onDirectorCommand`、`hitTest`、`getBounds`、`getPaintBounds`、`getInspectState`、`onResize`、`setVariant`、`unmount`）均由槽位独立错误边界包裹，异步调用的拒绝同样被捕获：
+所有进入 `PetModule` 的调用（`preload`、`migrateMemory`、`mount`、`update`、`onInteraction`、`onDirectorCommand`、`getSkills`、`getSkillStates`、`getTargetCandidates`、`hitTest`、`getBounds`、`getPaintBounds`、`getInspectState`、`onResize`、`setVariant`、`onResetMemory`、`unmount`，以及宠物经 `onFlush` 注册的回调）均由槽位独立错误边界包裹，异步调用的拒绝同样被捕获：
 - 捕获同步或异步协程异常后立即写入内部环形诊断缓冲区，**绝不向外泄漏未捕获异常污染宿主网站全局 `window.onerror` / `unhandledrejection`**；
 - 异常**当帧**立即执行该槽位 `rollbackMine('fault-circuit')` 保护宿主 DOM，并跳过该槽位本帧剩余步骤（单次异常不卸载，下一帧照常尝试）；
 - 同一槽位在 `3s` 滑动窗口内累计 `3` 次异常即跳闸隔离（自动卸载该故障槽位、销毁其画布并发出单次 `ERR_PET_RUNTIME_FAULT`），宿主网页与同屏其余宠物零感知继续运行。
@@ -1466,7 +1468,9 @@ export type PawgeErrorCode =
   | 'ERR_PET_RUNTIME_FAULT'
   | 'ERR_SURFACE_UNAVAILABLE'
   | 'ERR_DOM_LEASE_DENIED'
-  | 'ERR_STORAGE_FALLBACK';
+  | 'ERR_STORAGE_FALLBACK'
+  | 'ERR_SLOT_LIMIT'          // 已达 maxPets：addPet 以此拒绝，不挤掉已有宠物
+  | 'ERR_MEMORY_IMPORT_INVALID';
 
 export interface PawgeError {
   readonly code: PawgeErrorCode;
@@ -1502,7 +1506,7 @@ export interface PawgeDiagnostics {
 export interface PawgeOptions {
   readonly pet?: PetInput | undefined;
   readonly pets?: ReadonlyArray<PetInput> | undefined;
-  /** 同屏宠物上限，默认 4，站长可调高；不设硬上限，超过 8 只时诊断给出性能告警。页面级打扰配额与宠物数量无关，宠物再多也不会更频繁地触碰页面 */
+  /** 同屏宠物上限，默认 4，站长可调高；不设硬上限，超过 8 只时诊断给出性能告警；达到上限后 `addPet` 以 `ERR_SLOT_LIMIT` 拒绝，不挤掉已有宠物。页面级打扰配额与宠物数量无关，宠物再多也不会更频繁地触碰页面 */
   readonly maxPets?: number | undefined;
   /** 应用型页面（第 4.4 节）的处理方式，SDK 默认 'normal'；扩展固定按 'hide' 起步，用户可按站点放开 */
   readonly appPages?: 'normal' | 'edge' | 'hide' | undefined;
@@ -1707,7 +1711,7 @@ pawge/
     sdk/                # 组装根（createPawge / createPawgeWith）、ESM、声明式 data-* IIFE、React / Vue / Svelte / WebComponent 薄封装
     testkit/            # 各插拔点的契约一致性测试套件（第 1.5 节），供官方与第三方实现共用
   pets/
-    dummy-box/          # 四维正交灰盒验证宠物
+    dummy-box/          # 四维正交灰盒验证宠物（自带最小躯体 / 运动 / 大脑 / 管线；阶段 2 起经 kit-skills 组装，见第 10 章）
     bookmark/           # 1.0 旗舰宠物：书签精灵（美术方案在 Studio 并排对比后选定；立体折角、真字颠球、荧光划线、盖章）
     chameleon/          # 1.0 旗舰位打包像素风宠物：像素变色龙（炮塔眼、实时取色伪装、跨屏吐舌拽按钮、蜕皮）
   apps/
@@ -1774,11 +1778,11 @@ pawge/
 ## 10. 从 0 到 1.0 实施路线（六阶段交付闭环）
 
 ### 阶段 0：工程地基、全量可编译正交契约与灰盒木偶
-- **核心交付**：初始化 pnpm Monorepo、TS 严格配置（含 `exactOptionalPropertyTypes`）与 ESLint DAG/隐私静态守卫；落定 `@pawge/contracts` 全部跨层与宠内四维契约（含 `RenderPipeline`、`CharacterSpec` 标准词表与 `apiVersion`）；按第 9.4 节建立只含本蓝图的孤儿分支 `next` 并在其上开工；编写纯代码四维正交灰盒宠物 `pets/dummy-box`（自带最小躯体、运动、大脑与渲染管线实现，只依赖 `@pawge/contracts`，不依赖任何 `kit-*`，使阶段 1、2 可在工具包落地前独立验证）。
+- **核心交付**：初始化 pnpm Monorepo、TS 严格配置（含 `exactOptionalPropertyTypes`）与 ESLint DAG/隐私静态守卫；落定 `@pawge/contracts` 全部跨层与宠内四维契约（含 `RenderPipeline`、`CharacterSpec` 标准词表与 `apiVersion`）；按第 9.4 节建立只含本蓝图的孤儿分支 `next` 并在其上开工；建立 `@pawge/testkit`（第 1.5 节各插拔点的一致性套件骨架，以及内存存储、静默音频、空漫游三个测试替身）；编写纯代码四维正交灰盒宠物 `pets/dummy-box`（自带最小躯体、运动、大脑与渲染管线实现，只依赖 `@pawge/contracts`，不依赖任何 `kit-*`，使阶段 1、2 可在工具包落地前独立验证；阶段 2 起改由 `createModularPet` 组装并加入每个动词一个的最小技能，此时只新增对 `kit-skills` 的依赖，躯体、运动、大脑与管线仍用自带实现）。
 - **准出红线**：全仓类型编译与边界 Lint 零告警，`dummy-box` 通过契约测试。
 
 ### 阶段 1：多槽隔离舞台、复杂拓扑感知与微内核熔断闭环
-- **核心交付**：实现 `@pawge/stage`（多槽独立画布、跨显示器 DPI 与 `visualViewport` 可见区跟踪、跨域 `iframe` 安全拖拽锁、鼠触分流手势、双轨弹窗层级退让、可插拔浮层与四级节能）、`@pawge/perception`（嵌套滚动容器树、`sticky`、Open Shadow DOM、活跃媒体、客服球避让、色彩材质与敏感分级）及 `@pawge/core` 微内核（`ElementRegistry`、`SafetyGovernor` 安全裁决、`SlotCircuitBreaker` 熔断器与诊断遥测）；搭建 `apps/studio` 复杂拓扑试验场。
+- **核心交付**：实现 `@pawge/stage`（多槽独立画布、跨显示器 DPI 与 `visualViewport` 可见区跟踪、跨域 `iframe` 安全拖拽锁、鼠触分流手势、双轨弹窗层级退让、可插拔浮层与四级节能）、`@pawge/perception`（嵌套滚动容器树、`sticky`、Open Shadow DOM、活跃媒体、客服球避让、色彩材质与敏感分级）及 `@pawge/core` 微内核（`ElementRegistry`、`SafetyGovernor` 安全裁决、`SlotCircuitBreaker` 熔断器与诊断遥测）；建立 `@pawge/sdk` 的组装根骨架 `createPawgeWith`（存储、音频与漫游暂用 `testkit` 替身，阶段 3 换成正式实现，`core` 无需改动）；搭建 `apps/studio` 复杂拓扑试验场。
 - **准出红线**：复杂嵌套滚动、跨域 `iframe` 拖拽穿越、自定义弹窗幕后退让与严苛 CSP 场景 Playwright 回归全绿；单次扫描 `<= 8ms`；故障注入后当帧回滚租约、`3s` 内 `3` 次异常跳闸卸载该槽位，宿主 `window.onerror` 为 `0`。
 
 ### 阶段 2：独立零插节点 DOM 事务沙箱与五阶段可打断技能引擎

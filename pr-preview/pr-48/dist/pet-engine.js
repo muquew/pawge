@@ -253,6 +253,375 @@ pawgeI18n.register("puppet", {"zh-CN":{"pose.stand":"站/走/跑","pose.sit":"�
     return pawgeI18n;
   })();
 
+// ===== packages/puppet/src/visible-surface.js =====
+/**
+ * Visible-surface assessment — the single mechanism deciding whether a
+ * DOM element has an edge a human can actually see.
+ *
+ * A platform needs a visibly solid TOP to stand on. Climbing a side
+ * needs that SIDE to be visibly solid too. Text glyphs make a top
+ * (stand on the tight text rect) but never a wall: a transparent
+ * heading/li/nav-link has no visible side edge, so nothing may climb
+ * its bounding-box sides. A wrapper/container with no surface of its
+ * own (transparent article/div/figure/table/panel) is not a platform
+ * at all — its visible children may be. Pseudo-element-only paint is
+ * not counted (its geometry is not the element box), and neither is
+ * paint clipped away by an overflow ancestor, faded out by ancestor
+ * opacity, or rotated so the box edge is not the painted edge.
+ *
+ * Shared by core perception (bookmark) and the pixel renderer
+ * (chameleon): bundled into both scopes by tools/lib/pawge-bundle.mjs.
+ */
+
+function parseCssColor(css) {
+  if (!css) return null;
+  const m = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[/,]\s*([\d.]+%?))?\s*\)/i.exec(css);
+  if (!m) return null;
+  let a = m[4] === undefined ? 1 : parseFloat(m[4]);
+  if (m[4] && m[4].endsWith('%')) a /= 100;
+  return { r: +m[1], g: +m[2], b: +m[3], a };
+}
+
+function colorDistance(c1, c2) {
+  if (!c1 || !c2) return 999;
+  return Math.hypot(c1.r - c2.r, c1.g - c2.g, c1.b - c2.b);
+}
+
+function compositeOver(fg, bg) {
+  if (!fg) return bg;
+  if (!bg || fg.a >= 1) return { r: fg.r, g: fg.g, b: fg.b, a: 1 };
+  return {
+    r: fg.r * fg.a + bg.r * (1 - fg.a),
+    g: fg.g * fg.a + bg.g * (1 - fg.a),
+    b: fg.b * fg.a + bg.b * (1 - fg.a),
+    a: 1,
+  };
+}
+
+/** Nearest ancestor paint behind el (for contrast checks), or null. */
+function backdropColor(el) {
+  let cur = el.parentElement;
+  while (cur && cur.nodeType === 1) {
+    const s = getComputedStyle(cur);
+    if (s.backgroundImage && s.backgroundImage !== 'none') return { image: true, el: cur };
+    const bg = parseCssColor(s.backgroundColor);
+    if (bg && bg.a >= 0.92) return { ...bg, el: cur };
+    if (bg && bg.a > 0.05) {
+      const under = backdropColor(cur);
+      if (under && !under.image) return compositeOver(bg, under);
+      return under;
+    }
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
+function borderSideVisible(style, side) {
+  const w = parseFloat(style[`border${side}Width`]) || 0;
+  const st = style[`border${side}Style`];
+  if (w < 1 || !st || st === 'none' || st === 'hidden') return false;
+  const c = parseCssColor(style[`border${side}Color`]);
+  return Boolean(c && c.a >= 0.15);
+}
+
+function backgroundImageVisible(style) {
+  const img = style.backgroundImage;
+  if (!img || img === 'none') return false;
+  if (/url\(/.test(img)) return true;
+  // gradient: visible only if some stop actually paints
+  const stops = [...img.matchAll(/rgba?\([^)]+\)/g)].map((m) => parseCssColor(m[0]));
+  if (!stops.length) return true; // named-color gradient etc.
+  return stops.some((c) => c && c.a >= 0.12);
+}
+
+function shadowVisible(style) {
+  const sh = style.boxShadow;
+  if (!sh || sh === 'none') return false;
+  const colors = [...sh.matchAll(/rgba?\([^)]+\)/g)].map((m) => parseCssColor(m[0]));
+  if (!colors.length) return true;
+  return colors.some((c) => c && c.a >= 0.12);
+}
+
+function outlineVisible(style) {
+  const w = parseFloat(style.outlineWidth) || 0;
+  if (w < 1 || !style.outlineStyle || style.outlineStyle === 'none') return false;
+  const c = parseCssColor(style.outlineColor);
+  return !c || c.a >= 0.15;
+}
+
+function isMediaElement(el) {
+  const tag = (el.tagName || '').toUpperCase();
+  if (tag === 'IMG') return el.naturalWidth > 0 || Boolean(el.currentSrc || el.src);
+  if (tag === 'CANVAS' || tag === 'VIDEO' || tag === 'PICTURE') return true;
+  if (tag === 'SVG') return el.childElementCount > 0;
+  return false;
+}
+
+/**
+ * Ancestor chain must actually paint the element: no display:none,
+ * visibility hidden/collapse, near-zero effective opacity (own +
+ * ancestors + filter opacity), content-visibility hidden, fully
+ * clipped clip-path, or rotation that moves the painted edge away
+ * from the bounding box.
+ */
+function chainPaints(el, style) {
+  let opacity = 1;
+  let cur = el;
+  let first = true;
+  while (cur && cur.nodeType === 1) {
+    const s = first ? style : getComputedStyle(cur);
+    first = false;
+    if (s.display === 'none') return false;
+    if (cur === el && (s.visibility === 'hidden' || s.visibility === 'collapse')) return false;
+    if (s.contentVisibility === 'hidden') return false;
+    const o = parseFloat(s.opacity);
+    if (!Number.isNaN(o)) opacity *= o;
+    const fo = /opacity\(\s*([\d.]+%?)\s*\)/.exec(s.filter || '');
+    if (fo) {
+      let v = parseFloat(fo[1]);
+      if (fo[1].endsWith('%')) v /= 100;
+      opacity *= v;
+    }
+    if (opacity < 0.08) return false;
+    const clip = s.clipPath || '';
+    if (/inset\(\s*(?:100%|5[0-9]%)/.test(clip) || /circle\(\s*0/.test(clip)) return false;
+    const t = s.transform;
+    if (t && t !== 'none') {
+      const m = /matrix\(([^)]+)\)/.exec(t);
+      if (m) {
+        const [a, b, c, d] = m[1].split(',').map(Number);
+        // rotation/skew: painted edge is not the box edge
+        if (Math.abs(b) > 0.04 || Math.abs(c) > 0.04) return false;
+        if (Math.abs(a) < 0.05 || Math.abs(d) < 0.05) return false; // scaled away
+      } else if (/rotate|skew/.test(t)) return false;
+    }
+    cur = cur.parentElement;
+  }
+  return true;
+}
+
+/**
+ * Intersect rect with overflow-clipping ancestors. Returns the visible
+ * part plus which edges survived unclipped.
+ */
+function clipRect(el, rect) {
+  let { left, top, right, bottom } = rect;
+  let cur = el.parentElement;
+  while (cur && cur.nodeType === 1) {
+    const s = getComputedStyle(cur);
+    const clipX = /hidden|clip|scroll|auto/.test(s.overflowX || '');
+    const clipY = /hidden|clip|scroll|auto/.test(s.overflowY || '');
+    if (clipX || clipY) {
+      const cr = cur.getBoundingClientRect();
+      if (clipX) { left = Math.max(left, cr.left); right = Math.min(right, cr.right); }
+      if (clipY) { top = Math.max(top, cr.top); bottom = Math.min(bottom, cr.bottom); }
+    }
+    cur = cur.parentElement;
+  }
+  return {
+    left, top, right, bottom,
+    width: right - left, height: bottom - top,
+    topClipped: top > rect.top + 3,
+    leftClipped: left > rect.left + 3,
+    rightClipped: right < rect.right - 3,
+  };
+}
+
+function tightTextRect(el, rawRect) {
+  if (!(el.textContent || '').trim()) return null;
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const tr = range.getBoundingClientRect();
+    if (tr.width < 24 || tr.height < 10) return null;
+    const left = Math.max(rawRect.left, tr.left - 4);
+    const right = Math.min(rawRect.right, tr.right + 4);
+    const top = Math.max(rawRect.top, tr.top - 1);
+    const bottom = Math.min(rawRect.bottom, tr.bottom + 1);
+    if (right - left < 24 || bottom - top < 10) return null;
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
+  } catch (_) {
+    return null;
+  }
+}
+
+function textPaints(style) {
+  const fill = parseCssColor(style.webkitTextFillColor || '');
+  if (fill) return fill.a >= 0.15;
+  const c = parseCssColor(style.color);
+  if (c && c.a >= 0.15) return true;
+  // gradient-clipped text paints even with transparent color
+  return /text/.test(style.webkitBackgroundClip || '') && backgroundImageVisible(style);
+}
+
+/**
+ * Table head/row: the cells paint the surface. Rect is the row; sides
+ * are climbable only where the end cells paint to the edge (bg or
+ * side border).
+ */
+function tableRowSurface(el) {
+  let row = null;
+  if (el.tagName === 'TR') row = el;
+  else if (el.tagName === 'THEAD') row = el.querySelector('tr');
+  else if (el.tagName === 'TABLE') row = el.querySelector('thead tr, tr');
+  if (!row) return null;
+  const cells = [...row.children].filter((c) => c.tagName === 'TH' || c.tagName === 'TD');
+  if (!cells.length) return null;
+  const cellPaints = (cell) => {
+    const s = getComputedStyle(cell);
+    const bg = parseCssColor(s.backgroundColor);
+    return Boolean(
+      (bg && bg.a >= 0.25) || backgroundImageVisible(s) ||
+      borderSideVisible(s, 'Top') || borderSideVisible(s, 'Bottom')
+    );
+  };
+  if (!cells.some(cellPaints)) return null;
+  const rr = row.getBoundingClientRect();
+  const sidePaints = (cell, side) => {
+    const s = getComputedStyle(cell);
+    const bg = parseCssColor(s.backgroundColor);
+    return Boolean((bg && bg.a >= 0.25) || backgroundImageVisible(s) || borderSideVisible(s, side));
+  };
+  return {
+    rect: { left: rr.left, top: rr.top, right: rr.right, bottom: rr.bottom, width: rr.width, height: rr.height },
+    climbLeft: sidePaints(cells[0], 'Left'),
+    climbRight: sidePaints(cells[cells.length - 1], 'Right'),
+    reason: 'table-cells',
+  };
+}
+
+/**
+ * Assess whether el has a visibly solid top (stand) and sides (climb).
+ * options.textStand: glyphs may form the top (heading/list/nav/button/
+ * quote/code). Containers pass false — children do not lend edges.
+ * Returns { rect, climbLeft, climbRight, reason } or null.
+ */
+function assessVisibleSurface(el, options = {}) {
+  if (!el || el.nodeType !== 1 || !el.isConnected) return null;
+  const style = getComputedStyle(el);
+  if (!chainPaints(el, style)) return null;
+  const raw = el.getBoundingClientRect();
+  if (raw.width < 24 || raw.height < 8) return null;
+
+  let surface = null;
+
+  if (el.tagName === 'TABLE' || el.tagName === 'THEAD' || el.tagName === 'TR') {
+    surface = tableRowSurface(el);
+    if (!surface) return null;
+  } else if (isMediaElement(el)) {
+    surface = {
+      rect: { left: raw.left, top: raw.top, right: raw.right, bottom: raw.bottom, width: raw.width, height: raw.height },
+      climbLeft: true, climbRight: true, reason: 'media',
+    };
+  } else {
+    // figure/wrapper whose top is a media child: the media is the surface
+    const mediaChild = el.querySelector(':scope > img, :scope > canvas, :scope > video, :scope > picture img, :scope > svg');
+    let mediaSurface = null;
+    if (mediaChild && isMediaElement(mediaChild)) {
+      const mr = mediaChild.getBoundingClientRect();
+      if (mr.width >= raw.width * 0.7 && mr.top - raw.top <= 24 && mr.height >= 18) {
+        mediaSurface = {
+          rect: { left: mr.left, top: mr.top, right: mr.right, bottom: mr.bottom, width: mr.width, height: mr.height },
+          climbLeft: true, climbRight: true, reason: 'media-child',
+        };
+      }
+    }
+
+    const bg = parseCssColor(style.backgroundColor);
+    const bgImg = backgroundImageVisible(style);
+    const borders = {
+      top: borderSideVisible(style, 'Top'),
+      left: borderSideVisible(style, 'Left'),
+      right: borderSideVisible(style, 'Right'),
+      bottom: borderSideVisible(style, 'Bottom'),
+    };
+    const anyBorder = borders.top || borders.left || borders.right || borders.bottom;
+    const shadow = shadowVisible(style);
+    const outline = outlineVisible(style);
+
+    // Own painted box: bg/image that actually contrasts with what is
+    // behind it, or a border/outline tracing the box. A bg identical
+    // to the backdrop with no border/shadow has no visible edge.
+    let boxPaints = false;
+    if (bgImg) boxPaints = true;
+    else if (bg && bg.a >= 0.25) {
+      const behind = backdropColor(el);
+      if (!behind || behind.image) boxPaints = bg.a >= 0.92 || anyBorder || shadow;
+      else {
+        const composited = compositeOver(bg, behind);
+        boxPaints = colorDistance(composited, behind) >= 18 || anyBorder || shadow || outline;
+      }
+    }
+    if (outline) boxPaints = true;
+
+    // Same paint as the backdrop: this element's own edge is
+    // invisible, but the backdrop box may be the visible surface
+    // (e.g. a dark <pre> inside a bordered dark code card — stand
+    // and climb on the card, not on the pre's phantom sides).
+    if (!boxPaints && bg && bg.a >= 0.25 && !anyBorder && !outline) {
+      const behind = backdropColor(el);
+      if (behind && behind.el && !behind.image
+        && colorDistance(compositeOver(bg, behind), behind) < 18) {
+        const bs = getComputedStyle(behind.el);
+        const bb = {
+          left: borderSideVisible(bs, 'Left'), right: borderSideVisible(bs, 'Right'),
+          top: borderSideVisible(bs, 'Top'),
+        };
+        if (bb.top || shadowVisible(bs)) {
+          const br = behind.el.getBoundingClientRect();
+          if (br.width >= raw.width && br.height >= raw.height) {
+            surface = {
+              rect: { left: br.left, top: br.top, right: br.right, bottom: br.bottom, width: br.width, height: br.height },
+              climbLeft: bb.left, climbRight: bb.right, reason: 'backdrop-box',
+            };
+          }
+        }
+      }
+    }
+
+    if (surface) {
+      // backdrop-box surface already decided
+    } else if (boxPaints) {
+      surface = {
+        rect: { left: raw.left, top: raw.top, right: raw.right, bottom: raw.bottom, width: raw.width, height: raw.height },
+        // A painted box face is a wall on both sides; a lone top
+        // border is only a ledge line, sides need their own border.
+        climbLeft: bgImg || (bg && bg.a >= 0.25) || outline || borders.left,
+        climbRight: bgImg || (bg && bg.a >= 0.25) || outline || borders.right,
+        reason: bgImg ? 'background-image' : 'painted-box',
+      };
+    } else if (mediaSurface) {
+      surface = mediaSurface;
+    } else if (borders.top) {
+      // ledge line across the top; sides only where bordered
+      surface = {
+        rect: { left: raw.left, top: raw.top, right: raw.right, bottom: raw.bottom, width: raw.width, height: raw.height },
+        climbLeft: borders.left, climbRight: borders.right, reason: 'top-border',
+      };
+    } else if (options.textStand && textPaints(style)) {
+      const tr = tightTextRect(el, raw);
+      if (!tr) return null;
+      // Glyphs are a perch, never a wall.
+      surface = { rect: tr, climbLeft: false, climbRight: false, reason: 'text' };
+    } else {
+      return null;
+    }
+  }
+
+  // Overflow ancestors may clip the painted edge away.
+  const clipped = clipRect(el, surface.rect);
+  if (clipped.width < 24 || clipped.height < 10 || clipped.topClipped) return null;
+  return {
+    rect: {
+      left: clipped.left, top: clipped.top, right: clipped.right, bottom: clipped.bottom,
+      width: clipped.width, height: clipped.height,
+    },
+    climbLeft: surface.climbLeft && !clipped.leftClipped,
+    climbRight: surface.climbRight && !clipped.rightClipped,
+    reason: surface.reason,
+  };
+}
+
 // ===== packages/puppet/src/physics.js =====
 /**
  * 通用木偶引擎 - 弹簧/Verlet 物理链系统
@@ -3871,7 +4240,10 @@ class SvgPuppetRenderer {
  * the public handle shape (castSkill / getState / destroy) matches.
  * No image assets. Signature spiral tail, casque crest, independently
  * rotating turret eyes, zygodactyl gripping feet, dorsal spines.
- * Core mechanic: skin color shifts to match the element it stands on.
+ * Identity color is green. Camouflage is a cast skill: casting it
+ * takes the color of the current surroundings and that color stays
+ * resident until the next cast (or resetColor) — walking around
+ * never recolors it on its own.
  * Six skills, six verbs, only one tongue: tongue grab, camouflage show,
  * tail-wrap hang, turret-eye search, leaf shade, skin shed.
  * Full state set wired into the brain: idle acts (look / yawn / throat
@@ -3882,6 +4254,7 @@ class SvgPuppetRenderer {
  * Locomotion is honest everywhere: it walks/climbs to wherever it
  * goes; jumps only cross short gaps after walking to the takeoff.
  */
+
 function createPixelPet(pack, options = {}) {
   const reduced = options.reducedMotion != null
     ? Boolean(options.reducedMotion)
@@ -4496,11 +4869,33 @@ function createPixelPet(pack, options = {}) {
       if (seen.has(el) || el.closest('[data-pawge-ignore]')) return;
       if (el.closest('form, [data-pawge-zone]')) return; // never perch on form/privacy areas
       seen.add(el);
-      const r = el.getBoundingClientRect();
+      // Visible-surface gate (shared with core perception): stand only
+      // on a top a human can see; climb only a visibly solid side.
+      // Text glyphs are a perch, never a wall; transparent wrappers
+      // are not platforms at all.
+      const textStand = /^(H1|H2|H3|H4|PRE|BLOCKQUOTE|LI|BUTTON|A)$/.test(el.tagName)
+        || el.getAttribute('role') === 'tab';
+      const surface = assessVisibleSurface(el, { textStand });
+      if (!surface) return;
+      const r = surface.rect;
       if (r.width < 60 || r.height < 18) return;
-      list.push({ el, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height });
+      list.push({
+        el, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height,
+        climbLeft: surface.climbLeft, climbRight: surface.climbRight,
+        surface: surface.reason,
+      });
     });
-    return list;
+    // Dedupe coincident tops (figure wrapping its img): keep the
+    // tighter surface.
+    return list.filter((q, i) => !list.some((o, j) => j !== i
+      && Math.abs(o.y - q.y) <= 4 && Math.abs(o.x - q.x) <= 8
+      && (o.h < q.h || (o.h === q.h && j < i))));
+  }
+  function visibleWalls(dest) {
+    const walls = [];
+    if (dest.climbLeft) walls.push(dest.x - 16);
+    if (dest.climbRight) walls.push(dest.x + dest.w + 16);
+    return walls;
   }
   function parseColor(css) {
     const m = /rgba?\(([^)]+)\)/.exec(css || ''); if (!m) return null;
@@ -4560,7 +4955,7 @@ function createPixelPet(pack, options = {}) {
     if (bgImgCache.has(m[1])) return bgImgCache.get(m[1]);
     bgImgCache.set(m[1], null);
     const im = new Image(); im.crossOrigin = 'anonymous';
-    im.onload = () => { bgImgCache.set(m[1], imageColor(im)); adoptColor(); };
+    im.onload = () => { bgImgCache.set(m[1], imageColor(im)); };
     im.src = m[1];
     return null;
   }
@@ -4676,7 +5071,11 @@ function createPixelPet(pack, options = {}) {
   let bubbleUntil = 0;
   function say(text, ms) { if (!speechOn) return; bubble.textContent = text; bubble.style.opacity = 1; bubble.style.transform = 'translateY(0) scale(1)'; bubbleUntil = performance.now() + (ms || 1500); }
   function setMood(m, ms) { pet.mood = m; pet.moodUntil = performance.now() + ms; }
-  function adoptColor() { pet.colorTarget = sampleElementColor(pet.plat && pet.plat.el); }
+  // Camouflage is cast, not ambient: only the camo skill changes the
+  // resident color (to the current surroundings); it then persists
+  // until the next cast or an explicit reset. Default is green.
+  function castCamoColor() { pet.colorTarget = sampleElementColor(pet.plat && pet.plat.el); }
+  function resetColor() { pet.colorTarget = NATURAL.slice(); }
 
   /* ---------- rest / sleep / idle acts ----------
    * Sit-rest between routes; curled sleep at night (23:00-06:00 local,
@@ -4823,6 +5222,7 @@ function createPixelPet(pack, options = {}) {
     say(SKILLS[id].name, 1650);
 
     if (id === 'camo') {
+      castCamoColor();
       casting = { id, phase: 'camo', t: 0 };
       pet.flashUntil = performance.now() + 2600; pet.flashStrength = 0.12;
       setMood('display', 2600);
@@ -4845,7 +5245,10 @@ function createPixelPet(pack, options = {}) {
       const plats = visiblePlats();
       const corners = [];
       for (const q of plats) {
-        for (const cx of [q.x + 10, q.x + q.w - 10]) {
+        const cornerXs = [];
+        if (q.climbLeft) cornerXs.push(q.x + 10);
+        if (q.climbRight) cornerXs.push(q.x + q.w - 10);
+        for (const cx of cornerXs) {
           const d = Math.hypot(cx - pet.x, q.y - (pet.y - 78));
           if (d > 80 && d < 340 && q.y < pet.y + 60
             && cx > scrollX + 110 && cx < scrollX + innerWidth - 110
@@ -4946,7 +5349,10 @@ function createPixelPet(pack, options = {}) {
   function think(now) {
     const plats = platforms(); if (!plats.length) return;
     const visible = plats.filter((q) => q.y + q.h > scrollY && q.y < scrollY + innerHeight);
-    const pool = visible.length ? visible : plats;
+    const cur = freshPlat(pet.plat);
+    const reachable = (visible.length ? visible : plats)
+      .filter((q) => !cur || q.el === cur.el || nextPerch(cur, q));
+    const pool = reachable.length ? reachable : (cur ? [cur] : plats);
     let dest = pool[Math.random() * pool.length | 0];
     if (pool.length > 1 && pet.plat && dest.el === pet.plat.el && Math.random() < 0.7) {
       dest = pool[Math.random() * pool.length | 0];
@@ -5009,6 +5415,7 @@ function createPixelPet(pack, options = {}) {
     pet.plat = null;
   }
   function startClimb(dest) {
+    pet.y = clamp(pet.y, dest.y, dest.y + dest.h);
     pet.state = 'climb'; pet.t = 0;
     pet.climbPlat = dest;
     pet.fromX = pet.x; pet.fromY = pet.y; pet.toX = pet.x; pet.toY = dest.y;
@@ -5020,10 +5427,14 @@ function createPixelPet(pack, options = {}) {
     if (a.el === b.el) return true;
     const overlap = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
     if (b.y > a.y + 46) return overlap > -140;                       // drop down
-    if (b.y < a.y - 46) {                                            // climb up
-      if (a.y - (b.y + b.h) > 310) return false;                     // wall base too far above us
-      const walls = [b.x - 16, b.x + b.w + 16];
-      return walls.some((w) => w >= a.x - 175 && w <= a.x + a.w + 175);
+    if (b.y < a.y - 46) {                                            // up
+      // Short jump straight onto the top (text tops included).
+      const spanGap = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
+      if (a.y - b.y <= 165 && spanGap <= 165) return true;
+      // Or climb a visibly solid wall whose bottom edge is within a
+      // short latch jump — never the wall's extension into air.
+      if (a.y - (b.y + b.h) > 165) return false;
+      return visibleWalls(b).some((w) => w >= a.x - 175 && w <= a.x + a.w + 175);
     }
     const gap = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
     return gap <= 165;                                               // short gap jump
@@ -5041,7 +5452,7 @@ function createPixelPet(pack, options = {}) {
         if (!prev.has(b.el) && legFeasible(a, b)) { prev.set(b.el, a.el); queue.push(b); }
       }
     }
-    if (!prev.has(dest.el)) return dest; // no stepped path: direct leg logic
+    if (!prev.has(dest.el)) return null; // no honest path: caller stays/chooses else
     let node = dest.el;
     while (prev.get(node) && prev.get(node) !== cur.el) node = prev.get(node);
     return byEl.get(node) || dest;
@@ -5055,6 +5466,7 @@ function createPixelPet(pack, options = {}) {
     if (!cur) { pet.route = null; legDone(); return; }
     pet.plat = cur;
     const dest = nextPerch(cur, finalDest);
+    if (!dest) { pet.route = null; legDone(); return; }
     const destX = dest.el === finalDest.el
       ? clamp(pet.route.destX, dest.x + 44, dest.x + dest.w - 44)
       : clamp(pet.x, dest.x + 44, dest.x + dest.w - 44);
@@ -5075,21 +5487,42 @@ function createPixelPet(pack, options = {}) {
       return;
     }
     if (dest.y < pet.y - 46) {
-      // above: walk to its wall and climb. Prefer a wall reachable on foot.
-      const walls = [dest.x - 16, dest.x + dest.w + 16];
+      // Above. Options, in order: short jump onto the top; climb a
+      // visibly solid wall (latch-jumping to its bottom edge first if
+      // floating). A text top has no wall — jump or nothing.
+      const walls = visibleWalls(dest);
+      const bottomGap = pet.y - (dest.y + dest.h);
+      const spanGap = Math.max(dest.x - (cur.x + cur.w), cur.x - (dest.x + dest.w));
+      if ((!walls.length || bottomGap > 165) && pet.y - dest.y <= 165 && spanGap <= 165) {
+        const landX = clamp(pet.x, dest.x + 46, dest.x + dest.w - 46);
+        const edgeX = clamp(landX, spanLo, spanHi);
+        const jump = { kind: 'jump', tx: landX, ty: dest.y, after: 'replan', plat: dest };
+        if (Math.abs(pet.x - edgeX) > 10) walkLeg(edgeX, jump);
+        else startCrouch(jump);
+        return;
+      }
+      if (!walls.length || bottomGap > 165) { pet.route = null; legDone(); return; }
       const walkable = walls.filter((w) => w >= spanLo - 6 && w <= spanHi + 6);
       const wallX = walkable.length
         ? walkable.sort((a, b) => Math.abs(a - pet.x) - Math.abs(b - pet.x))[0]
         : walls.sort((a, b) => Math.abs(a - pet.x) - Math.abs(b - pet.x))[0];
       if (walkable.length) {
-        if (Math.abs(pet.x - wallX) > 11) walkLeg(clamp(wallX, spanLo, spanHi), { kind: 'climb', dest });
+        if (bottomGap > 10) {
+          // floating wall: walk under its bottom corner, short jump
+          // latch onto the visible side, then climb it
+          const jump = { kind: 'jump', tx: wallX, ty: dest.y + dest.h - 10, after: 'climb', plat: dest };
+          const edgeX = clamp(wallX, spanLo, spanHi);
+          if (Math.abs(pet.x - edgeX) > 10) walkLeg(edgeX, jump);
+          else startCrouch(jump);
+        } else if (Math.abs(pet.x - wallX) > 11) walkLeg(clamp(wallX, spanLo, spanHi), { kind: 'climb', dest });
         else startClimb(dest);
       } else {
         const edgeX = clamp(wallX, spanLo, spanHi);
         const gap = Math.abs(wallX - edgeX);
         if (gap <= 175) {
-          // wall just past our edge: walk there, short jump onto the wall, climb
-          const jump = { kind: 'jump', tx: wallX, ty: clamp(pet.y - 16, dest.y + 30, dest.y + dest.h + 44), after: 'climb', plat: dest };
+          // wall just past our edge: walk there, short jump onto the
+          // visible wall segment, climb
+          const jump = { kind: 'jump', tx: wallX, ty: clamp(pet.y - 16, dest.y + 30, dest.y + dest.h - 8), after: 'climb', plat: dest };
           if (Math.abs(pet.x - edgeX) > 10) walkLeg(edgeX, jump);
           else startCrouch(jump);
         } else {
@@ -5120,7 +5553,6 @@ function createPixelPet(pack, options = {}) {
     spawn(pet.x, pet.y - 6, 'leafB', Math.round(6 * power), 1.4, ['#58b368', '#8fd07a'], 1.8);
     pet.squash = Math.min(1, 0.55 * power);
     pet.landT = 22;   // landing beat: body drops, feet splay, then it recovers
-    adoptColor();
   }
 
   /* ---------- interaction ---------- */
@@ -5171,7 +5603,7 @@ function createPixelPet(pack, options = {}) {
     const spawnEl = options.spawnSelector ? document.querySelector(options.spawnSelector) : null;
     const h1 = plats.find((p) => spawnEl && p.el === spawnEl)
       || plats.find((p) => p.el.tagName === 'H1') || plats[0];
-    if (h1) { pet.plat = h1; pet.x = Math.min(h1.x + h1.w - 96, innerWidth - 104); pet.y = h1.y; pet.groundY = h1.y; adoptColor(); pet.color = pet.colorTarget.slice(); }
+    if (h1) { pet.plat = h1; pet.x = Math.min(h1.x + h1.w - 96, innerWidth - 104); pet.y = h1.y; pet.groundY = h1.y; pet.color = NATURAL.slice(); pet.colorTarget = NATURAL.slice(); }
     if (reduced && isNight()) { pet.state = 'sleep'; pet.sleepKind = 'night'; pet.sleepK = 1; }
   })();
 
@@ -5188,9 +5620,8 @@ function createPixelPet(pack, options = {}) {
     const startled = now < pet.startleUntil;
 
     if (!reduced && !frozen) {
-      /* skin color glides toward the element it stands on */
-      if (pet.plat && (pet.state === 'idle' || pet.state === 'sit' || pet.state === 'sleep')
-          && now - (pet.colorAt || 0) > 1600) { pet.colorAt = now; adoptColor(); }
+      /* skin glides toward the resident color: green by default,
+       * changed only by casting camouflage, then persistent */
       const k = 1 - Math.pow(0.94, dt);
       pet.color = mix(pet.color, pet.colorTarget, k);
       if (now > pet.moodUntil && pet.mood !== 'normal' && pet.state !== 'sleep') pet.mood = 'normal';
@@ -5348,7 +5779,7 @@ function createPixelPet(pack, options = {}) {
           // safety net only (footer spans the page, so this should not fire):
           // fall onto the lowest element rather than teleporting to the top
           const all = platforms().sort((a, b) => b.y - a.y);
-          if (all.length) { pet.plat = all[0]; pet.x = clamp(pet.x, all[0].x + 50, all[0].x + all[0].w - 50); pet.y = all[0].y; pet.groundY = pet.y; pet.route = null; legDone(); adoptColor(); }
+          if (all.length) { pet.plat = all[0]; pet.x = clamp(pet.x, all[0].x + 50, all[0].x + all[0].w - 50); pet.y = all[0].y; pet.groundY = pet.y; pet.route = null; legDone(); }
         }
       } else if (pet.state === 'drag' && pet.drag) {
         const d = pet.drag;
@@ -5385,7 +5816,7 @@ function createPixelPet(pack, options = {}) {
         else if (c.phase === 'camo') {
           // hue wave rolls tail->head three times, pattern flips behind it,
           // throat fan displays; then skin settles into the element color
-          if (c.t > 176) { adoptColor(); endCast(); }
+          if (c.t > 176) { endCast(); } // color stays resident until next cast/reset
         }
         else if (c.phase === 'shed') {
           // 0-20 shiver/crack, 20-104 shell peels back, 104-168 drift+dissolve
@@ -5882,6 +6313,7 @@ function createPixelPet(pack, options = {}) {
     say,
     platforms,
     sampleElementColor,
+    resetColor,
     isNight,
     getState() {
       return {

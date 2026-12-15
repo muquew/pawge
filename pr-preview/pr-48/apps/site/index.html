@@ -15,9 +15,8 @@
 <body data-title-i18n="site.meta.title" data-desc-i18n="site.meta.desc">
   <header class="topbar" data-pawge-ignore="true">
     <a class="brand" href="#top" data-i18n-aria-label="nav.homeAria">
-      <span class="brand-mark" aria-hidden="true"></span>
+      <img class="brand-mark" src="../../assets/pawge-logo-coral.svg" alt="" width="34" height="34" />
       <span>Pawge</span>
-      <span class="brand-tag">OFFLINE WEB PET</span>
     </a>
     <nav class="topnav" aria-label="Primary">
       <a href="#pets" data-i18n="nav.pets"></a>
@@ -39,7 +38,6 @@
   <main id="top">
     <!-- 1. Stage hero: the pets live here; clicking one selects it -->
     <section class="hero" aria-labelledby="hero-title">
-      <p class="eyebrow" data-pawge-ignore="true">PAW + PAGE · APACHE-2.0 · OFFLINE</p>
       <h1 id="hero-title" data-i18n="hero.title"></h1>
       <p class="lede" data-i18n="hero.sub"></p>
       <p class="hero-hint" data-pawge-ignore="true"><span class="hint-dot" aria-hidden="true"></span><span data-i18n="hero.hint"></span></p>
@@ -114,10 +112,6 @@
           <span class="kind-tag" data-pawge-ignore="true">GRADIENT</span>
           <strong data-i18n="world.grad"></strong>
         </div>
-        <blockquote class="world-cell world-quote">
-          <span class="kind-tag" data-pawge-ignore="true">BLOCKQUOTE</span>
-          <span data-i18n="world.quote"></span>
-        </blockquote>
         <div class="world-cell world-code-wrap">
           <span class="kind-tag" data-pawge-ignore="true">PRE</span>
           <pre class="world-code" id="worldCode"><code><span data-i18n="world.code"></span>
@@ -138,34 +132,21 @@ mount({ pet: '<span id="worldCodePet">bookmark</span>' })</code></pre>
           </table>
         </div>
         <div class="world-cell world-btns">
-          <span class="kind-tag" data-pawge-ignore="true">BUTTON</span>
+          <span class="kind-tag" data-pawge-ignore="true">BUTTON · NAV</span>
           <p class="world-cell-label" data-i18n="world.btns.label"></p>
           <div class="btn-group" role="group">
             <button type="button" class="world-btn world-btn--coral" data-world-btn data-i18n="world.btn.a"></button>
             <button type="button" class="world-btn world-btn--navy" data-world-btn data-i18n="world.btn.b"></button>
             <button type="button" class="world-btn world-btn--leaf" data-world-btn data-i18n="world.btn.c"></button>
           </div>
-          <p class="world-btn-count" id="worldBtnCount" aria-live="polite"></p>
-        </div>
-        <nav class="world-cell world-tabs" aria-label="World tabs">
-          <span class="kind-tag" data-pawge-ignore="true">NAV · TABS</span>
           <div class="tab-row" role="tablist">
             <button type="button" class="world-tab active" role="tab" aria-selected="true" data-world-tab="a" data-i18n="world.tab.a"></button>
             <button type="button" class="world-tab" role="tab" aria-selected="false" data-world-tab="b" data-i18n="world.tab.b"></button>
             <button type="button" class="world-tab" role="tab" aria-selected="false" data-world-tab="c" data-i18n="world.tab.c"></button>
           </div>
           <p class="tab-panel" id="worldTabPanel" role="tabpanel"></p>
-        </nav>
-        <article class="world-cell card">
-          <span class="kind-tag" data-pawge-ignore="true">CARD</span>
-          <h3 data-i18n="world.card1.title"></h3>
-          <p data-i18n="world.card1.body"></p>
-        </article>
-        <article class="world-cell card">
-          <span class="kind-tag" data-pawge-ignore="true">CARD</span>
-          <h3 data-i18n="world.card2.title"></h3>
-          <p data-i18n="world.card2.body"></p>
-        </article>
+          <p class="world-btn-count" id="worldBtnCount" aria-live="polite"></p>
+        </div>
       </div>
     </section>
 
@@ -189,11 +170,6 @@ mount({ pet: '<span id="worldCodePet">bookmark</span>' })</code></pre>
         <p class="eyebrow" data-pawge-ignore="true" data-i18n="manners.eyebrow"></p>
         <h2 id="manners-title" data-i18n="manners.title"></h2>
         <p class="section-lede" data-i18n="manners.sub"></p>
-        <ul class="manners-list">
-          <li data-i18n="manners.li1"></li>
-          <li data-i18n="manners.li2"></li>
-          <li data-i18n="manners.li3"></li>
-        </ul>
       </div>
       <form class="demo-form-card" id="demoSensitiveForm" novalidate>
         <div class="form-row-2">
@@ -241,7 +217,7 @@ mount({ pet: '<span id="worldCodePet">bookmark</span>' })</code></pre>
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <span class="footer-brand"><span class="brand-mark" aria-hidden="true"></span><strong>Pawge</strong> · <span data-i18n="footer.tagline"></span></span>
+      <span class="footer-brand"><img class="brand-mark brand-mark--small" src="../../assets/pawge-logo-coral.svg" alt="" width="24" height="24" /><strong>Pawge</strong> · <span data-i18n="footer.tagline"></span></span>
       <nav class="footer-links" aria-label="Footer">
         <a href="https://github.com/muquew/pawge" data-i18n="footer.github"></a>
         <a href="https://github.com/muquew/pawge/blob/main/docs/README.md" data-i18n="footer.docs"></a>

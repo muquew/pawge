@@ -84,7 +84,13 @@
 
         <div class="habitat-side">
           <div class="camo-card">
-            <h3 data-i18n="camo.title"></h3>
+            <div class="camo-head">
+              <h3 data-i18n="camo.title"></h3>
+              <div class="camo-live-wrap" data-pawge-ignore="true">
+                <span class="camo-live" id="camoColorChip" data-i18n-aria-label="camo.liveAria"></span>
+                <button type="button" class="camo-reset" id="camoResetBtn" data-i18n="camo.reset"></button>
+              </div>
+            </div>
             <div class="camo-swatches">
               <button type="button" class="swatch swatch--coral" data-swatch="coral" data-i18n="camo.coral"></button>
               <button type="button" class="swatch swatch--sun" data-swatch="amber" data-i18n="camo.amber"></button>

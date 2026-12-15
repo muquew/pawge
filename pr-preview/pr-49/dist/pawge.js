@@ -5483,6 +5483,7 @@ function createPixelPet(pack, options = {}) {
    * Jumps are capped short-gap legs inside a walked route, with crouch
    * anticipation, an arc, and a landing. Nothing teleports. */
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const insetOf = (w, maxPad = 44) => Math.min(maxPad, Math.max(8, w * 0.28));
   function freshPlat(plat) {
     if (!plat) return null;
     return platforms().find((q) => q.el === plat.el) || null;
@@ -5498,7 +5499,8 @@ function createPixelPet(pack, options = {}) {
     if (pool.length > 1 && pet.plat && dest.el === pet.plat.el && Math.random() < 0.7) {
       dest = pool[Math.random() * pool.length | 0];
     }
-    const destX = dest.x + 64 + Math.random() * Math.max(10, dest.w - 128);
+    const tPad = insetOf(dest.w, 64);
+    const destX = dest.x + tPad + Math.random() * Math.max(4, dest.w - tPad * 2);
     pet.route = { dest, destX };
     pet.nextThink = now + 4000 + Math.random() * 4000;
     planLeg();
@@ -5608,19 +5610,22 @@ function createPixelPet(pack, options = {}) {
     pet.plat = cur;
     const dest = nextPerch(cur, finalDest);
     if (!dest) { pet.route = null; legDone(); return; }
+    const dPad = insetOf(dest.w, 44);
     const destX = dest.el === finalDest.el
-      ? clamp(pet.route.destX, dest.x + 44, dest.x + dest.w - 44)
-      : clamp(pet.x, dest.x + 44, dest.x + dest.w - 44);
+      ? clamp(pet.route.destX, dest.x + dPad, dest.x + dest.w - dPad)
+      : clamp(pet.x, dest.x + dPad, dest.x + dest.w - dPad);
     if (dest.el === finalDest.el) pet.route.destX = destX;
     if (cur.el === dest.el) {
       if (Math.abs(pet.x - destX) < 9) { pet.route = null; legDone(); }
       else walkLeg(destX);
       return;
     }
-    const spanLo = cur.x + 36, spanHi = cur.x + cur.w - 36;
+    const cPad = insetOf(cur.w, 36);
+    const spanLo = cur.x + cPad, spanHi = cur.x + cur.w - cPad;
     if (dest.y > pet.y + 46) {
       // below: walk to a drop point over/near the destination, then drop
-      const dropX = clamp(pet.x, dest.x + 40, dest.x + dest.w - 40);
+      const dropPad = insetOf(dest.w, 40);
+      const dropX = clamp(pet.x, dest.x + dropPad, dest.x + dest.w - dropPad);
       const walkTo = clamp(dropX, spanLo, spanHi);
       const vx = clamp((dest.x + dest.w / 2 - walkTo) * 0.0035, -1.9, 1.9);
       if (Math.abs(pet.x - walkTo) > 10) walkLeg(walkTo, { kind: 'drop', vx });
@@ -5635,7 +5640,8 @@ function createPixelPet(pack, options = {}) {
       const bottomGap = pet.y - (dest.y + dest.h);
       const spanGap = Math.max(dest.x - (cur.x + cur.w), cur.x - (dest.x + dest.w));
       if ((!walls.length || bottomGap > 165) && pet.y - dest.y <= 165 && spanGap <= 165) {
-        const landX = clamp(pet.x, dest.x + 46, dest.x + dest.w - 46);
+        const landPad = insetOf(dest.w, 46);
+        const landX = clamp(pet.x, dest.x + landPad, dest.x + dest.w - landPad);
         const edgeX = clamp(landX, spanLo, spanHi);
         const jump = { kind: 'jump', tx: landX, ty: dest.y, after: 'replan', plat: dest };
         if (Math.abs(pet.x - edgeX) > 10) walkLeg(edgeX, jump);
@@ -13740,6 +13746,7 @@ class BehaviourBrain {
     skillFrequency = 'normal',
     skillEffects = 'real',
     onSkill = null,
+    onCastChange = null,
   }) {
     this.perception = perception;
     this.walker = walker;
@@ -13752,6 +13759,7 @@ class BehaviourBrain {
     this.skillFrequency = SKILL_FREQ_FACTOR[skillFrequency] ? skillFrequency : 'normal';
     this.skillEffects = ['real', 'visual', 'off'].includes(skillEffects) ? skillEffects : 'real';
     this.onSkill = typeof onSkill === 'function' ? onSkill : null;
+    this.onCastChange = typeof onCastChange === 'function' ? onCastChange : null;
     this._casting = null;
     this._queuedManualCast = null;
     this._skillCooldownUntil = new Map();
@@ -15906,6 +15914,9 @@ class BehaviourBrain {
       timers: [], handles: [], settled: false, cancelled: false, transit: null,
     };
     this._casting = cast;
+    if (this.onCastChange) {
+      try { this.onCastChange(skill.id); } catch (_) {}
+    }
     this.walker.cancelWalk();
     if (typeof this.walker.cancelTravel === 'function') this.walker.cancelTravel();
     const rect = cand.el.getBoundingClientRect();
@@ -16109,6 +16120,9 @@ class BehaviourBrain {
   _finishCast(cast, aborted = false) {
     if (this._casting !== cast) return;
     this._casting = null;
+    if (this.onCastChange) {
+      try { this.onCastChange(null); } catch (_) {}
+    }
     for (const t of cast.timers) clearTimeout(t);
     if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);
     if (aborted) this._hideShoutBubble();
@@ -16138,6 +16152,9 @@ class BehaviourBrain {
     if (!cast) return;
     this._casting = null;
     cast.cancelled = true;
+    if (this.onCastChange) {
+      try { this.onCastChange(null); } catch (_) {}
+    }
     if (cast.transit) {
       cast.transit = null;
       this.walker.cancelWalk(true);
@@ -16479,6 +16496,7 @@ function createPageWorld({
   skillFrequency = 'normal',
   skillEffects = 'real',
   onSkill = null,
+  onCastChange = null,
 }) {
   const perception = new PagePerception({ root, materialBias: petPack ? petPack.materialBias : null });
   let walker = null;
@@ -16534,6 +16552,7 @@ function createPageWorld({
     skillFrequency,
     skillEffects,
     onSkill,
+    onCastChange,
     onStateChange() {
       notifyMerged();
     },
@@ -16563,8 +16582,14 @@ function createPageWorld({
       return walker ? walker.goToPlatform(target, opts) : false;
     },
     setDayNight(mode) {
-      if (!brain) return;
-      brain.setLocalHourOverride(mode === 'night' ? 23 : mode === 'day' ? 12 : null);
+      if (brain) brain.setLocalHourOverride(mode === 'night' ? 23 : mode === 'day' ? 12 : null);
+      if (pet) {
+        if (mode === 'night' && brain && brain.state !== 'yielding_form' && brain.state !== 'yielding_modal') {
+          if (typeof pet.sleep === 'function') pet.sleep();
+        } else if (mode === 'day') {
+          if (typeof pet.wake === 'function') pet.wake();
+        }
+      }
     },
     destroy() {
       if (brain) brain.destroy();
@@ -17073,6 +17098,7 @@ function mount(options = {}) {
         skillFrequency: opts.skillFrequency,
         skillEffects: opts.skillEffects,
         onSkill: opts.onSkill,
+        onCastChange: opts.onCastChange,
       });
       return { pet, world, stageNodes: nodes };
     },

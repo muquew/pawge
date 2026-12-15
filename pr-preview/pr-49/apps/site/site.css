@@ -163,24 +163,31 @@ main { max-width: 1080px; }
   font-family: inherit;
   font-weight: 850;
   font-size: 13.5px;
-  color: #fff;
+  color: var(--ink);
+  background: var(--paper);
   border: 3px solid var(--line);
   padding: 8px 4px;
   cursor: pointer;
   box-shadow: 3px 3px 0 var(--ink);
-  opacity: .55;
-  transition: transform .08s, box-shadow .08s, opacity .12s;
+  transition: transform .08s, box-shadow .08s, background-color .12s, color .12s;
 }
-.deck-cat[data-dock-cat="skills"] { background: var(--coral); }
-.deck-cat[data-dock-cat="actions"] { background: var(--navy); }
-.deck-cat[data-dock-cat="expressions"] { background: var(--leaf); }
-.deck-cat.active { opacity: 1; transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.deck-cat[data-dock-cat="skills"] { border-bottom: 5px solid var(--coral); }
+.deck-cat[data-dock-cat="actions"] { border-bottom: 5px solid var(--navy); }
+.deck-cat[data-dock-cat="expressions"] { border-bottom: 5px solid var(--leaf); }
+.deck-cat.active {
+  color: #fff;
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+.deck-cat[data-dock-cat="skills"].active { background: var(--coral); border-bottom-color: var(--line); }
+.deck-cat[data-dock-cat="actions"].active { background: var(--navy); border-bottom-color: var(--line); }
+.deck-cat[data-dock-cat="expressions"].active { background: var(--leaf); border-bottom-color: var(--line); }
 
 .deck-items {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  min-height: 78px;
+  min-height: 84px;
   align-content: flex-start;
 }
 .dock-btn {
@@ -275,11 +282,46 @@ main { max-width: 1080px; }
   box-shadow: var(--hard);
   padding: 20px;
 }
+.camo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
 .camo-card h3 {
-  margin: 0 0 14px;
+  margin: 0;
   font-size: 18px;
   font-weight: 850;
 }
+.camo-live-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.camo-live {
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--line);
+  background: var(--leaf);
+  box-shadow: 2px 2px 0 var(--ink);
+  flex-shrink: 0;
+}
+.camo-reset {
+  appearance: none;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2.5px solid var(--line);
+  padding: 3px 9px;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--ink);
+  transition: transform .08s, box-shadow .08s;
+}
+.camo-reset:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ink); }
+.camo-reset:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
 
 .camo-swatches {
   display: grid;
@@ -513,18 +555,25 @@ main { max-width: 1080px; }
   font-family: inherit;
   font-weight: 850;
   font-size: 15px;
-  color: #fff;
+  color: var(--ink);
+  background: var(--paper);
   border: 3px solid var(--line);
   padding: 10px 4px;
   cursor: pointer;
   box-shadow: 4px 4px 0 var(--ink);
-  transition: transform .08s, box-shadow .08s, opacity .12s;
-  opacity: .55;
+  transition: transform .08s, box-shadow .08s, background-color .12s, color .12s;
 }
-.wheel-sector[data-wheel-cat="skills"] { background: var(--coral); }
-.wheel-sector[data-wheel-cat="actions"] { background: var(--navy); }
-.wheel-sector[data-wheel-cat="expressions"] { background: var(--leaf); }
-.wheel-sector.active { opacity: 1; transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--ink); }
+.wheel-sector[data-wheel-cat="skills"] { border-bottom: 5px solid var(--coral); }
+.wheel-sector[data-wheel-cat="actions"] { border-bottom: 5px solid var(--navy); }
+.wheel-sector[data-wheel-cat="expressions"] { border-bottom: 5px solid var(--leaf); }
+.wheel-sector.active {
+  color: #fff;
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+.wheel-sector[data-wheel-cat="skills"].active { background: var(--coral); border-bottom-color: var(--line); }
+.wheel-sector[data-wheel-cat="actions"].active { background: var(--navy); border-bottom-color: var(--line); }
+.wheel-sector[data-wheel-cat="expressions"].active { background: var(--leaf); border-bottom-color: var(--line); }
 .wheel-items { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
 .wheel-items .pets-btn {
   appearance: none;

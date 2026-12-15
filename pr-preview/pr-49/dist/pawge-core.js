@@ -7420,6 +7420,7 @@ class BehaviourBrain {
     skillFrequency = 'normal',
     skillEffects = 'real',
     onSkill = null,
+    onCastChange = null,
   }) {
     this.perception = perception;
     this.walker = walker;
@@ -7432,6 +7433,7 @@ class BehaviourBrain {
     this.skillFrequency = SKILL_FREQ_FACTOR[skillFrequency] ? skillFrequency : 'normal';
     this.skillEffects = ['real', 'visual', 'off'].includes(skillEffects) ? skillEffects : 'real';
     this.onSkill = typeof onSkill === 'function' ? onSkill : null;
+    this.onCastChange = typeof onCastChange === 'function' ? onCastChange : null;
     this._casting = null;
     this._queuedManualCast = null;
     this._skillCooldownUntil = new Map();
@@ -9586,6 +9588,9 @@ class BehaviourBrain {
       timers: [], handles: [], settled: false, cancelled: false, transit: null,
     };
     this._casting = cast;
+    if (this.onCastChange) {
+      try { this.onCastChange(skill.id); } catch (_) {}
+    }
     this.walker.cancelWalk();
     if (typeof this.walker.cancelTravel === 'function') this.walker.cancelTravel();
     const rect = cand.el.getBoundingClientRect();
@@ -9789,6 +9794,9 @@ class BehaviourBrain {
   _finishCast(cast, aborted = false) {
     if (this._casting !== cast) return;
     this._casting = null;
+    if (this.onCastChange) {
+      try { this.onCastChange(null); } catch (_) {}
+    }
     for (const t of cast.timers) clearTimeout(t);
     if (typeof this.pet.setCastPose === 'function') this.pet.setCastPose(null);
     if (aborted) this._hideShoutBubble();
@@ -9818,6 +9826,9 @@ class BehaviourBrain {
     if (!cast) return;
     this._casting = null;
     cast.cancelled = true;
+    if (this.onCastChange) {
+      try { this.onCastChange(null); } catch (_) {}
+    }
     if (cast.transit) {
       cast.transit = null;
       this.walker.cancelWalk(true);
@@ -10159,6 +10170,7 @@ function createPageWorld({
   skillFrequency = 'normal',
   skillEffects = 'real',
   onSkill = null,
+  onCastChange = null,
 }) {
   const perception = new PagePerception({ root, materialBias: petPack ? petPack.materialBias : null });
   let walker = null;
@@ -10214,6 +10226,7 @@ function createPageWorld({
     skillFrequency,
     skillEffects,
     onSkill,
+    onCastChange,
     onStateChange() {
       notifyMerged();
     },
@@ -10243,8 +10256,14 @@ function createPageWorld({
       return walker ? walker.goToPlatform(target, opts) : false;
     },
     setDayNight(mode) {
-      if (!brain) return;
-      brain.setLocalHourOverride(mode === 'night' ? 23 : mode === 'day' ? 12 : null);
+      if (brain) brain.setLocalHourOverride(mode === 'night' ? 23 : mode === 'day' ? 12 : null);
+      if (pet) {
+        if (mode === 'night' && brain && brain.state !== 'yielding_form' && brain.state !== 'yielding_modal') {
+          if (typeof pet.sleep === 'function') pet.sleep();
+        } else if (mode === 'day') {
+          if (typeof pet.wake === 'function') pet.wake();
+        }
+      }
     },
     destroy() {
       if (brain) brain.destroy();

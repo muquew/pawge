@@ -34,6 +34,19 @@ async function petRect(page: Page, slotId = 'slot-1'): Promise<Rect | null> {
   return page.evaluate((id) => window.__pawgeStudio?.surfaces().find((s) => s.slotId === id && s.layer === 'body')?.rect ?? null, slotId);
 }
 
+/** 等宠物停稳（两次采样间隔 200ms，位移 ≤ 2px）再取位置：按下时宠物若正在走动，指针会落空 */
+async function stillPetRect(page: Page, slotId = 'slot-1'): Promise<Rect> {
+  let last: Rect | null = null;
+  for (let i = 0; i < 40; i++) {
+    const r = await petRect(page, slotId);
+    if (r && last && Math.abs(r.x - last.x) <= 2 && Math.abs(r.y - last.y) <= 2) return r;
+    last = r;
+    await page.waitForTimeout(200);
+  }
+  if (!last) throw new Error('pet not on stage');
+  return last;
+}
+
 async function hostErrors(page: Page): Promise<string[]> {
   return page.evaluate(() => (window as unknown as { __hostErrors: string[] }).__hostErrors);
 }
@@ -116,8 +129,7 @@ test.describe('Studio 试验场：阶段 1 准出', () => {
     await settle(page, 1200);
     const frame = page.frameLocator('#pg-frame');
     await expect(frame.locator('#frame-count')).toHaveText('0');
-    const pet = await petRect(page);
-    if (!pet) throw new Error('pet not on stage');
+    const pet = await stillPetRect(page);
     const frameBox = await page.locator('#pg-frame').boundingBox();
     if (!frameBox) throw new Error('no frame');
     const start = { x: pet.x + pet.width / 2, y: pet.y + pet.height / 2 };

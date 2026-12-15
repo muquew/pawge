@@ -19,8 +19,12 @@ export interface GlSlotSurfaces extends SlotSurfaces {
 export function createGlSurfaces(dpr = 1): GlSlotSurfaces {
   const canvas = document.createElement('canvas');
   document.body.append(canvas);
+  let why = '';
+  canvas.addEventListener('webglcontextcreationerror', (e: Event) => {
+    why = (e as Event & { readonly statusMessage?: string }).statusMessage ?? '';
+  });
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true });
-  if (!gl) throw new Error('WebGL2 不可用');
+  if (!gl) throw new Error(`WebGL2 不可用：${why || '无原因'}`);
   const fx = createFakeSurfaces('canvas2d', dpr);
   let rect: Rect2D = { x: 0, y: 0, width: 0, height: 0 };
   let physW = -1;

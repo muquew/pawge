@@ -1,0 +1,142 @@
+import { createFakeWorld, drivePet, isFiniteRect, withSeededRandom } from '@pawge/testkit';
+import { describe, expect, it } from 'vitest';
+import { createDummyBox } from '../src/index.js';
+
+describe('dummy-box 长时运行（阶段 0 准出）', () => {
+  for (const fps of [15, 30, 60, 144]) {
+    it(`${String(fps)}fps 自主生活 600s：数值有限、始终回到可见区、不陷入单一行为`, async () => {
+      await withSeededRandom(fps, async () => {
+        const pet = createDummyBox();
+        const fw = createFakeWorld();
+        await pet.mount(fw.world);
+        const vp = fw.world.viewport;
+        const actions = new Set<string>();
+        let offscreenFrames = 0;
+        let longestOffscreen = 0;
+        drivePet(pet, fw, {
+          fps,
+          seconds: 600,
+          onFrame: () => {
+            const s = fw.states.at(-1);
+            if (!s) return;
+            actions.add(s.action);
+            const x = s.x ?? 0;
+            const y = s.y ?? 0;
+            expect(Number.isFinite(x) && Number.isFinite(y)).toBe(true);
+            const inside = x >= -1 && x <= vp.width + 1 && y >= 0 && y <= vp.height + 1;
+            offscreenFrames = inside ? 0 : offscreenFrames + 1;
+            longestOffscreen = Math.max(longestOffscreen, offscreenFrames / fps);
+          },
+        });
+        expect(longestOffscreen).toBeLessThan(5);
+        expect(actions.size).toBeGreaterThanOrEqual(3);
+        const paint = pet.getPaintBounds();
+        expect(paint === null || isFiniteRect(paint)).toBe(true);
+        pet.unmount();
+      });
+    });
+  }
+});
+
+describe('dummy-box 行为', () => {
+  it('敏感输入聚焦时捂眼并回报 safetyAck（蓝图 7.2）', async () => {
+    const pet = createDummyBox();
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    drivePet(pet, fw, { fps: 60, seconds: 3 });
+    fw.setSafety('avertGaze');
+    drivePet(pet, fw, { fps: 60, seconds: 1 });
+    const s = fw.states.at(-1);
+    expect(s?.safetyAck).toBe('avertGaze');
+    if (s?.stance === 'grounded') expect(s.action).toBe('coverEyes');
+    pet.unmount();
+  });
+
+  it('必须远离的区域：站在上面时会走开', async () => {
+    await withSeededRandom(5, async () => {
+      const pet = createDummyBox();
+      const fw = createFakeWorld();
+      await pet.mount(fw.world);
+      drivePet(pet, fw, { fps: 60, seconds: 4 });
+      const b = pet.getBounds();
+      expect(b).not.toBeNull();
+      if (!b) return;
+      const zone = { x: b.x - 20, y: b.y - 20, width: b.width + 40, height: b.height + 40 };
+      fw.setSafety('yieldInput', [zone]);
+      drivePet(pet, fw, { fps: 60, seconds: 6 });
+      const after = pet.getBounds();
+      expect(after).not.toBeNull();
+      if (after) expect(after.x + after.width <= zone.x || after.x >= zone.x + zone.width).toBe(true);
+      pet.unmount();
+    });
+  });
+
+  it('拎起、拖动、抛出：跟手并最终落地', async () => {
+    const pet = createDummyBox();
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    drivePet(pet, fw, { fps: 60, seconds: 3 });
+    const b = pet.getBounds();
+    if (!b) throw new Error('无包围盒');
+    const cx = b.x + b.width / 2;
+    const cy = b.y + b.height / 2;
+    pet.onInteraction({ type: 'grabStart', x: cx, y: cy }, fw.world);
+    drivePet(pet, fw, { fps: 60, seconds: 0.1 });
+    expect(fw.states.at(-1)?.stance).toBe('dragged');
+    pet.onInteraction({ type: 'dragMove', x: cx + 200, y: cy - 200, dx: 200, dy: -200 }, fw.world);
+    drivePet(pet, fw, { fps: 60, seconds: 0.1 });
+    expect(Math.abs((fw.states.at(-1)?.x ?? 0) - (cx + 200))).toBeLessThan(20);
+    pet.onInteraction({ type: 'throwRelease', x: cx + 200, y: cy - 200, vx: 1600, vy: -300 }, fw.world);
+    drivePet(pet, fw, { fps: 60, seconds: 0.05 });
+    expect(fw.states.at(-1)?.stance).toBe('airborne');
+    expect(fw.bubbles.some((x) => x !== 'hide' && x.key === 'line.thrown.dizzy')).toBe(true);
+    drivePet(pet, fw, { fps: 60, seconds: 8 });
+    expect(['grounded', 'climbing']).toContain(fw.states.at(-1)?.stance);
+    pet.unmount();
+  });
+
+  it('记忆经 onFlush 落盘，重新挂载后恢复', async () => {
+    const pet = createDummyBox();
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    drivePet(pet, fw, { fps: 60, seconds: 1 });
+    for (let i = 0; i < 3; i++) pet.onInteraction({ type: 'tap', x: 0, y: 0 }, fw.world);
+    await fw.flush();
+    pet.unmount();
+    const saved = await fw.storage.readState<{ interactions: number }>();
+    expect(saved?.interactions).toBe(3);
+
+    const again = createDummyBox();
+    await again.mount(fw.world);
+    await fw.flush();
+    expect((await fw.storage.readState<{ interactions: number }>())?.interactions).toBe(3);
+    again.onResetMemory();
+    await fw.flush();
+    expect((await fw.storage.readState<{ interactions: number }>())?.interactions).toBe(0);
+    again.unmount();
+  });
+
+  it('宿主指令：say 用词典键显示气泡，未知技能指令返回 false', async () => {
+    const pet = createDummyBox();
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    drivePet(pet, fw, { fps: 60, seconds: 2 });
+    expect(pet.onDirectorCommand({ type: 'say', textOrKey: 'line.hello.first' }, fw.world)).toBe(true);
+    expect(fw.bubbles.at(-1)).toMatchObject({ key: 'line.hello.first' });
+    expect(pet.onDirectorCommand({ type: 'castSkill', origin: 'user' }, fw.world)).toBe(false);
+    expect(pet.getSkills()).toEqual([]);
+    pet.unmount();
+  });
+
+  it('空闲时请求降帧，移动时恢复 active', async () => {
+    await withSeededRandom(9, async () => {
+      const pet = createDummyBox();
+      const fw = createFakeWorld();
+      await pet.mount(fw.world);
+      drivePet(pet, fw, { fps: 60, seconds: 60 });
+      expect(fw.frameRateRequests).toContain('idle');
+      expect(fw.frameRateRequests).toContain('active');
+      pet.unmount();
+    });
+  });
+});

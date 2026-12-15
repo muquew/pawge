@@ -84,6 +84,19 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  pets/dummy-box:
+    dependencies:
+      '@pawge/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@pawge/vocab':
+        specifier: workspace:*
+        version: link:../../packages/vocab
+    devDependencies:
+      '@pawge/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+
   tools/dag: {}
 
   tools/eslint-plugin:

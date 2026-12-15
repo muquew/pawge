@@ -54,13 +54,32 @@ export function describeRenderPipelineConformance(name: string, opts: RenderPipe
       const { surfaces, pipeline, puppet, loco } = setup();
       if ((opts.renderMode ?? 'canvas2d') !== 'canvas2d') return;
       let puppetCallIndex = -1;
-      const orig = puppet.render2D?.bind(puppet);
-      const spy: PuppetAdapter = Object.assign(Object.create(puppet) as PuppetAdapter, {
-        render2D(ctx: CanvasRenderingContext2D, vp: typeof TEST_VIEWPORT) {
-          puppetCallIndex = surfaces.body.recorder.calls.length;
-          orig?.(ctx, vp);
+      // 用转发对象而不是原型继承做探针：实现可能使用 #私有字段，原型继承的对象读不到它们
+      const spy: PuppetAdapter = {
+        capabilities: puppet.capabilities,
+        mount: (vp, gl) => {
+          puppet.mount(vp, gl);
         },
-      });
+        resize: (vp) => {
+          puppet.resize(vp);
+        },
+        triggerImpulse: (kind, intensity) => {
+          puppet.triggerImpulse(kind, intensity);
+        },
+        step: (dt, input) => {
+          puppet.step(dt, input);
+        },
+        render2D: (ctx, vp) => {
+          puppetCallIndex = surfaces.body.recorder.calls.length;
+          puppet.render2D?.(ctx, vp);
+        },
+        hitTest: (x, y) => puppet.hitTest(x, y),
+        getBounds: () => puppet.getBounds(),
+        getPaintBounds: () => puppet.getPaintBounds(),
+        dispose: () => {
+          puppet.dispose();
+        },
+      };
       surfaces.body.recorder.reset();
       pipeline.render({ puppet: spy, loco: { ...loco, groundDistancePx: 0 }, snapshot: snap, decals: [], props: [], viewport: TEST_VIEWPORT });
       expect(puppetCallIndex).toBeGreaterThan(0);

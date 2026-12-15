@@ -1,4 +1,20 @@
 {
   "files": [],
-  "references": [{ "path": "./tools" }, { "path": "./packages/contracts" }, { "path": "./packages/vocab" }, { "path": "./packages/testkit" }]
+  "references": [
+    {
+      "path": "./tools"
+    },
+    {
+      "path": "./packages/contracts"
+    },
+    {
+      "path": "./packages/vocab"
+    },
+    {
+      "path": "./packages/testkit"
+    },
+    {
+      "path": "./pets/dummy-box"
+    }
+  ]
 }

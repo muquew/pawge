@@ -468,7 +468,12 @@ export class SkillRunner {
     this.#run = null;
     if (!run.settled) {
       this.#draining = run;
-      run.abortedAt = this.#now();
+      // 看门狗从“协程拿到结算机会”起计时：中止信号要经微任务才能传到 await 处。
+      // 同步驱动的模拟（测试里一口气推进数百秒）期间微任务不会运行，不能把这段真实时间算作技能拖延。
+      run.abortedAt = null;
+      queueMicrotask(() => {
+        if (!run.settled) run.abortedAt = this.#now();
+      });
     }
     run.controller.abort();
     this.#teardown(run, 'aborted');

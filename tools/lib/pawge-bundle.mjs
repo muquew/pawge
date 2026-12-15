@@ -6,6 +6,7 @@ import path from 'node:path';
 import { I18N_RUNTIME_ENTRY, compileI18nInitStatements } from './i18n.mjs';
 
 export const PUPPET_FILES = [
+  'packages/puppet/src/visible-surface.js',
   'packages/puppet/src/physics.js',
   'packages/puppet/src/poses.js',
   'packages/puppet/src/core.js',
@@ -15,6 +16,7 @@ export const PUPPET_FILES = [
 ];
 
 export const CORE_FILES = [
+  'packages/puppet/src/visible-surface.js',
   'packages/core/src/materials.js',
   'packages/core/src/perception.js',
   'packages/core/src/reactions.js',

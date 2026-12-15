@@ -8,7 +8,10 @@
  * the public handle shape (castSkill / getState / destroy) matches.
  * No image assets. Signature spiral tail, casque crest, independently
  * rotating turret eyes, zygodactyl gripping feet, dorsal spines.
- * Core mechanic: skin color shifts to match the element it stands on.
+ * Identity color is green. Camouflage is a cast skill: casting it
+ * takes the color of the current surroundings and that color stays
+ * resident until the next cast (or resetColor) — walking around
+ * never recolors it on its own.
  * Six skills, six verbs, only one tongue: tongue grab, camouflage show,
  * tail-wrap hang, turret-eye search, leaf shade, skin shed.
  * Full state set wired into the brain: idle acts (look / yawn / throat
@@ -19,6 +22,8 @@
  * Locomotion is honest everywhere: it walks/climbs to wherever it
  * goes; jumps only cross short gaps after walking to the takeoff.
  */
+import { assessVisibleSurface } from './visible-surface.js';
+
 export function createPixelPet(pack, options = {}) {
   const reduced = options.reducedMotion != null
     ? Boolean(options.reducedMotion)
@@ -633,11 +638,33 @@ export function createPixelPet(pack, options = {}) {
       if (seen.has(el) || el.closest('[data-pawge-ignore]')) return;
       if (el.closest('form, [data-pawge-zone]')) return; // never perch on form/privacy areas
       seen.add(el);
-      const r = el.getBoundingClientRect();
+      // Visible-surface gate (shared with core perception): stand only
+      // on a top a human can see; climb only a visibly solid side.
+      // Text glyphs are a perch, never a wall; transparent wrappers
+      // are not platforms at all.
+      const textStand = /^(H1|H2|H3|H4|PRE|BLOCKQUOTE|LI|BUTTON|A)$/.test(el.tagName)
+        || el.getAttribute('role') === 'tab';
+      const surface = assessVisibleSurface(el, { textStand });
+      if (!surface) return;
+      const r = surface.rect;
       if (r.width < 60 || r.height < 18) return;
-      list.push({ el, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height });
+      list.push({
+        el, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height,
+        climbLeft: surface.climbLeft, climbRight: surface.climbRight,
+        surface: surface.reason,
+      });
     });
-    return list;
+    // Dedupe coincident tops (figure wrapping its img): keep the
+    // tighter surface.
+    return list.filter((q, i) => !list.some((o, j) => j !== i
+      && Math.abs(o.y - q.y) <= 4 && Math.abs(o.x - q.x) <= 8
+      && (o.h < q.h || (o.h === q.h && j < i))));
+  }
+  function visibleWalls(dest) {
+    const walls = [];
+    if (dest.climbLeft) walls.push(dest.x - 16);
+    if (dest.climbRight) walls.push(dest.x + dest.w + 16);
+    return walls;
   }
   function parseColor(css) {
     const m = /rgba?\(([^)]+)\)/.exec(css || ''); if (!m) return null;
@@ -697,7 +724,7 @@ export function createPixelPet(pack, options = {}) {
     if (bgImgCache.has(m[1])) return bgImgCache.get(m[1]);
     bgImgCache.set(m[1], null);
     const im = new Image(); im.crossOrigin = 'anonymous';
-    im.onload = () => { bgImgCache.set(m[1], imageColor(im)); adoptColor(); };
+    im.onload = () => { bgImgCache.set(m[1], imageColor(im)); };
     im.src = m[1];
     return null;
   }
@@ -813,7 +840,11 @@ export function createPixelPet(pack, options = {}) {
   let bubbleUntil = 0;
   function say(text, ms) { if (!speechOn) return; bubble.textContent = text; bubble.style.opacity = 1; bubble.style.transform = 'translateY(0) scale(1)'; bubbleUntil = performance.now() + (ms || 1500); }
   function setMood(m, ms) { pet.mood = m; pet.moodUntil = performance.now() + ms; }
-  function adoptColor() { pet.colorTarget = sampleElementColor(pet.plat && pet.plat.el); }
+  // Camouflage is cast, not ambient: only the camo skill changes the
+  // resident color (to the current surroundings); it then persists
+  // until the next cast or an explicit reset. Default is green.
+  function castCamoColor() { pet.colorTarget = sampleElementColor(pet.plat && pet.plat.el); }
+  function resetColor() { pet.colorTarget = NATURAL.slice(); }
 
   /* ---------- rest / sleep / idle acts ----------
    * Sit-rest between routes; curled sleep at night (23:00-06:00 local,
@@ -960,6 +991,7 @@ export function createPixelPet(pack, options = {}) {
     say(SKILLS[id].name, 1650);
 
     if (id === 'camo') {
+      castCamoColor();
       casting = { id, phase: 'camo', t: 0 };
       pet.flashUntil = performance.now() + 2600; pet.flashStrength = 0.12;
       setMood('display', 2600);
@@ -982,7 +1014,10 @@ export function createPixelPet(pack, options = {}) {
       const plats = visiblePlats();
       const corners = [];
       for (const q of plats) {
-        for (const cx of [q.x + 10, q.x + q.w - 10]) {
+        const cornerXs = [];
+        if (q.climbLeft) cornerXs.push(q.x + 10);
+        if (q.climbRight) cornerXs.push(q.x + q.w - 10);
+        for (const cx of cornerXs) {
           const d = Math.hypot(cx - pet.x, q.y - (pet.y - 78));
           if (d > 80 && d < 340 && q.y < pet.y + 60
             && cx > scrollX + 110 && cx < scrollX + innerWidth - 110
@@ -1083,7 +1118,10 @@ export function createPixelPet(pack, options = {}) {
   function think(now) {
     const plats = platforms(); if (!plats.length) return;
     const visible = plats.filter((q) => q.y + q.h > scrollY && q.y < scrollY + innerHeight);
-    const pool = visible.length ? visible : plats;
+    const cur = freshPlat(pet.plat);
+    const reachable = (visible.length ? visible : plats)
+      .filter((q) => !cur || q.el === cur.el || nextPerch(cur, q));
+    const pool = reachable.length ? reachable : (cur ? [cur] : plats);
     let dest = pool[Math.random() * pool.length | 0];
     if (pool.length > 1 && pet.plat && dest.el === pet.plat.el && Math.random() < 0.7) {
       dest = pool[Math.random() * pool.length | 0];
@@ -1146,6 +1184,7 @@ export function createPixelPet(pack, options = {}) {
     pet.plat = null;
   }
   function startClimb(dest) {
+    pet.y = clamp(pet.y, dest.y, dest.y + dest.h);
     pet.state = 'climb'; pet.t = 0;
     pet.climbPlat = dest;
     pet.fromX = pet.x; pet.fromY = pet.y; pet.toX = pet.x; pet.toY = dest.y;
@@ -1157,10 +1196,14 @@ export function createPixelPet(pack, options = {}) {
     if (a.el === b.el) return true;
     const overlap = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
     if (b.y > a.y + 46) return overlap > -140;                       // drop down
-    if (b.y < a.y - 46) {                                            // climb up
-      if (a.y - (b.y + b.h) > 310) return false;                     // wall base too far above us
-      const walls = [b.x - 16, b.x + b.w + 16];
-      return walls.some((w) => w >= a.x - 175 && w <= a.x + a.w + 175);
+    if (b.y < a.y - 46) {                                            // up
+      // Short jump straight onto the top (text tops included).
+      const spanGap = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
+      if (a.y - b.y <= 165 && spanGap <= 165) return true;
+      // Or climb a visibly solid wall whose bottom edge is within a
+      // short latch jump — never the wall's extension into air.
+      if (a.y - (b.y + b.h) > 165) return false;
+      return visibleWalls(b).some((w) => w >= a.x - 175 && w <= a.x + a.w + 175);
     }
     const gap = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
     return gap <= 165;                                               // short gap jump
@@ -1178,7 +1221,7 @@ export function createPixelPet(pack, options = {}) {
         if (!prev.has(b.el) && legFeasible(a, b)) { prev.set(b.el, a.el); queue.push(b); }
       }
     }
-    if (!prev.has(dest.el)) return dest; // no stepped path: direct leg logic
+    if (!prev.has(dest.el)) return null; // no honest path: caller stays/chooses else
     let node = dest.el;
     while (prev.get(node) && prev.get(node) !== cur.el) node = prev.get(node);
     return byEl.get(node) || dest;
@@ -1192,6 +1235,7 @@ export function createPixelPet(pack, options = {}) {
     if (!cur) { pet.route = null; legDone(); return; }
     pet.plat = cur;
     const dest = nextPerch(cur, finalDest);
+    if (!dest) { pet.route = null; legDone(); return; }
     const destX = dest.el === finalDest.el
       ? clamp(pet.route.destX, dest.x + 44, dest.x + dest.w - 44)
       : clamp(pet.x, dest.x + 44, dest.x + dest.w - 44);
@@ -1212,21 +1256,42 @@ export function createPixelPet(pack, options = {}) {
       return;
     }
     if (dest.y < pet.y - 46) {
-      // above: walk to its wall and climb. Prefer a wall reachable on foot.
-      const walls = [dest.x - 16, dest.x + dest.w + 16];
+      // Above. Options, in order: short jump onto the top; climb a
+      // visibly solid wall (latch-jumping to its bottom edge first if
+      // floating). A text top has no wall — jump or nothing.
+      const walls = visibleWalls(dest);
+      const bottomGap = pet.y - (dest.y + dest.h);
+      const spanGap = Math.max(dest.x - (cur.x + cur.w), cur.x - (dest.x + dest.w));
+      if ((!walls.length || bottomGap > 165) && pet.y - dest.y <= 165 && spanGap <= 165) {
+        const landX = clamp(pet.x, dest.x + 46, dest.x + dest.w - 46);
+        const edgeX = clamp(landX, spanLo, spanHi);
+        const jump = { kind: 'jump', tx: landX, ty: dest.y, after: 'replan', plat: dest };
+        if (Math.abs(pet.x - edgeX) > 10) walkLeg(edgeX, jump);
+        else startCrouch(jump);
+        return;
+      }
+      if (!walls.length || bottomGap > 165) { pet.route = null; legDone(); return; }
       const walkable = walls.filter((w) => w >= spanLo - 6 && w <= spanHi + 6);
       const wallX = walkable.length
         ? walkable.sort((a, b) => Math.abs(a - pet.x) - Math.abs(b - pet.x))[0]
         : walls.sort((a, b) => Math.abs(a - pet.x) - Math.abs(b - pet.x))[0];
       if (walkable.length) {
-        if (Math.abs(pet.x - wallX) > 11) walkLeg(clamp(wallX, spanLo, spanHi), { kind: 'climb', dest });
+        if (bottomGap > 10) {
+          // floating wall: walk under its bottom corner, short jump
+          // latch onto the visible side, then climb it
+          const jump = { kind: 'jump', tx: wallX, ty: dest.y + dest.h - 10, after: 'climb', plat: dest };
+          const edgeX = clamp(wallX, spanLo, spanHi);
+          if (Math.abs(pet.x - edgeX) > 10) walkLeg(edgeX, jump);
+          else startCrouch(jump);
+        } else if (Math.abs(pet.x - wallX) > 11) walkLeg(clamp(wallX, spanLo, spanHi), { kind: 'climb', dest });
         else startClimb(dest);
       } else {
         const edgeX = clamp(wallX, spanLo, spanHi);
         const gap = Math.abs(wallX - edgeX);
         if (gap <= 175) {
-          // wall just past our edge: walk there, short jump onto the wall, climb
-          const jump = { kind: 'jump', tx: wallX, ty: clamp(pet.y - 16, dest.y + 30, dest.y + dest.h + 44), after: 'climb', plat: dest };
+          // wall just past our edge: walk there, short jump onto the
+          // visible wall segment, climb
+          const jump = { kind: 'jump', tx: wallX, ty: clamp(pet.y - 16, dest.y + 30, dest.y + dest.h - 8), after: 'climb', plat: dest };
           if (Math.abs(pet.x - edgeX) > 10) walkLeg(edgeX, jump);
           else startCrouch(jump);
         } else {
@@ -1257,7 +1322,6 @@ export function createPixelPet(pack, options = {}) {
     spawn(pet.x, pet.y - 6, 'leafB', Math.round(6 * power), 1.4, ['#58b368', '#8fd07a'], 1.8);
     pet.squash = Math.min(1, 0.55 * power);
     pet.landT = 22;   // landing beat: body drops, feet splay, then it recovers
-    adoptColor();
   }
 
   /* ---------- interaction ---------- */
@@ -1308,7 +1372,7 @@ export function createPixelPet(pack, options = {}) {
     const spawnEl = options.spawnSelector ? document.querySelector(options.spawnSelector) : null;
     const h1 = plats.find((p) => spawnEl && p.el === spawnEl)
       || plats.find((p) => p.el.tagName === 'H1') || plats[0];
-    if (h1) { pet.plat = h1; pet.x = Math.min(h1.x + h1.w - 96, innerWidth - 104); pet.y = h1.y; pet.groundY = h1.y; adoptColor(); pet.color = pet.colorTarget.slice(); }
+    if (h1) { pet.plat = h1; pet.x = Math.min(h1.x + h1.w - 96, innerWidth - 104); pet.y = h1.y; pet.groundY = h1.y; pet.color = NATURAL.slice(); pet.colorTarget = NATURAL.slice(); }
     if (reduced && isNight()) { pet.state = 'sleep'; pet.sleepKind = 'night'; pet.sleepK = 1; }
   })();
 
@@ -1325,9 +1389,8 @@ export function createPixelPet(pack, options = {}) {
     const startled = now < pet.startleUntil;
 
     if (!reduced && !frozen) {
-      /* skin color glides toward the element it stands on */
-      if (pet.plat && (pet.state === 'idle' || pet.state === 'sit' || pet.state === 'sleep')
-          && now - (pet.colorAt || 0) > 1600) { pet.colorAt = now; adoptColor(); }
+      /* skin glides toward the resident color: green by default,
+       * changed only by casting camouflage, then persistent */
       const k = 1 - Math.pow(0.94, dt);
       pet.color = mix(pet.color, pet.colorTarget, k);
       if (now > pet.moodUntil && pet.mood !== 'normal' && pet.state !== 'sleep') pet.mood = 'normal';
@@ -1485,7 +1548,7 @@ export function createPixelPet(pack, options = {}) {
           // safety net only (footer spans the page, so this should not fire):
           // fall onto the lowest element rather than teleporting to the top
           const all = platforms().sort((a, b) => b.y - a.y);
-          if (all.length) { pet.plat = all[0]; pet.x = clamp(pet.x, all[0].x + 50, all[0].x + all[0].w - 50); pet.y = all[0].y; pet.groundY = pet.y; pet.route = null; legDone(); adoptColor(); }
+          if (all.length) { pet.plat = all[0]; pet.x = clamp(pet.x, all[0].x + 50, all[0].x + all[0].w - 50); pet.y = all[0].y; pet.groundY = pet.y; pet.route = null; legDone(); }
         }
       } else if (pet.state === 'drag' && pet.drag) {
         const d = pet.drag;
@@ -1522,7 +1585,7 @@ export function createPixelPet(pack, options = {}) {
         else if (c.phase === 'camo') {
           // hue wave rolls tail->head three times, pattern flips behind it,
           // throat fan displays; then skin settles into the element color
-          if (c.t > 176) { adoptColor(); endCast(); }
+          if (c.t > 176) { endCast(); } // color stays resident until next cast/reset
         }
         else if (c.phase === 'shed') {
           // 0-20 shiver/crack, 20-104 shell peels back, 104-168 drift+dissolve
@@ -2019,6 +2082,7 @@ export function createPixelPet(pack, options = {}) {
     say,
     platforms,
     sampleElementColor,
+    resetColor,
     isNight,
     getState() {
       return {

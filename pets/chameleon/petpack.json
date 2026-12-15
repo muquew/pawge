@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "id": "chameleon",
   "name": "Pixel Chameleon",
-  "description": "A code-drawn pixel chameleon: spiral tail, casque, independently rotating turret eyes, and skin that shifts to match the element it stands on. No image assets — the pixel renderer draws every pixel.",
+  "description": "A code-drawn green pixel chameleon: spiral tail, casque, independently rotating turret eyes. Green by default; casting camouflage takes the color of its surroundings and keeps it until the next cast. No image assets — the pixel renderer draws every pixel.",
   "renderer": "pixel",
   "species": "chameleon",
   "viewBox": {
@@ -86,8 +86,8 @@
         "zh-CN": "变色伪装秀"
       },
       "description": {
-        "en": "A hue wave rolls over its skin and it settles into the colour of whatever it stands on.",
-        "zh-CN": "色浪滚过全身，最后稳稳变成脚下元素的颜色。"
+        "en": "A hue wave rolls over its skin and it takes the colour of its surroundings, keeping it until the next cast.",
+        "zh-CN": "色浪滚过全身，变成周围元素的颜色，并一直保持到下次施放。"
       },
       "line": {
         "en": "Camouflage Show!",

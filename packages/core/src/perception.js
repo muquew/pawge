@@ -10,6 +10,7 @@
 
 import { pawgeI18n } from '../../i18n/src/index.js';
 import { inferMaterial } from './materials.js';
+import { assessVisibleSurface } from '../../puppet/src/visible-surface.js';
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'LINK', 'META', 'BR', 'HR', 'OPTION']);
 const INPUT_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
@@ -148,35 +149,6 @@ function isPinnedStickyHeader(el, rect) {
   return false;
 }
 
-function getTightTextOrElementRect(el, rawRect, style) {
-  const hasVisibleBox =
-    parseColorLuminance(style.backgroundColor) !== null ||
-    parseFloat(style.borderTopWidth) > 0;
-  if (hasVisibleBox) return rawRect;
-
-  try {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const tr = range.getBoundingClientRect();
-    if (tr.width >= 24 && tr.height >= 10) {
-      const padX = 10;
-      const left = Math.max(rawRect.left, tr.left - padX);
-      const right = Math.min(rawRect.right, tr.right + padX);
-      const top = Math.max(rawRect.top, tr.top - 2);
-      const bottom = Math.min(rawRect.bottom, tr.bottom + 2);
-      return {
-        left,
-        top,
-        right,
-        bottom,
-        width: Math.max(24, right - left),
-        height: Math.max(12, bottom - top),
-      };
-    }
-  } catch (_) {}
-  return rawRect;
-}
-
 export class PagePerception {
   constructor(options = {}) {
     this.root = options.root || document.body;
@@ -226,13 +198,18 @@ export class PagePerception {
   /**
    * 判断平台或 DOM 元素是否允许攀爬（禁止任何表单控件、敏感禁区或其内部元素）
    */
-  isClimbablePlatform(platOrEl) {
+  isClimbablePlatform(platOrEl, side = null) {
     if (!platOrEl) return false;
     const plat = typeof platOrEl === 'object' && platOrEl.nodeType === 1
       ? this.getPlatformByEl(platOrEl)
       : platOrEl;
     if (!plat || !plat.el || !plat.el.isConnected) return false;
     if (!this.platforms.some((p) => p.id === plat.id)) return false;
+    // Only a visibly solid side is a wall. Text tops and transparent
+    // containers have no climbable side (see visible-surface.js).
+    if (side === 'left' && !plat.climbLeft) return false;
+    if (side === 'right' && !plat.climbRight) return false;
+    if (!side && !plat.climbLeft && !plat.climbRight) return false;
 
     const el = plat.el;
     if (el.matches('form, fieldset, input, textarea, select, [data-pawge-zone]') || el.querySelector(`${INPUT_SELECTOR}, [data-pawge-zone]`)) {
@@ -492,6 +469,15 @@ export class PagePerception {
       if (rawRect.width < minW || rawRect.height < minH) return;
       if (isPinnedStickyHeader(el, rawRect)) return;
 
+      // Visible-surface gate (shared with the pixel pet): a platform
+      // needs a top a human can see. Glyphs may form the top for
+      // text kinds but never a climbable wall; transparent wrappers
+      // (article/panel/figure/table with no paint of their own) are
+      // not platforms — their visible children are.
+      const textStand = ['heading', 'quote', 'list', 'nav', 'button', 'code'].includes(kind);
+      const surface = assessVisibleSurface(el, { textStand });
+      if (!surface) return;
+
       // 任意含有输入类后代或位于表单/显式标注容器内部的元素，一律不作平台
       if (el.matches('form, fieldset, input, textarea, select, [data-pawge-zone]') || el.querySelector(`${INPUT_SELECTOR}, [data-pawge-zone]`)) {
         return;
@@ -502,11 +488,8 @@ export class PagePerception {
         return;
       }
 
-      const finalVp =
-        kind === 'heading' || kind === 'quote'
-          ? getTightTextOrElementRect(el, rawRect, st)
-          : rawRect;
-      if (finalVp.width < minW) return;
+      const finalVp = surface.rect;
+      if (finalVp.width < minW || finalVp.height < 10) return;
 
       const docTop = finalVp.top + sy;
       if (docTop < this.minHeadroomY) return;
@@ -541,6 +524,9 @@ export class PagePerception {
         vpRect: finalVp,
         isFixed: isInsideFixedSidebar(el),
         isDark: detectBackdropDark(el),
+        climbLeft: surface.climbLeft,
+        climbRight: surface.climbRight,
+        surface: surface.reason,
       });
     };
 
@@ -692,6 +678,9 @@ export class PagePerception {
         tightDeltaY: c.docBox.tightDeltaY || 0,
         isFixed: Boolean(c.isFixed),
         isDark: c.isDark,
+        climbLeft: Boolean(c.climbLeft),
+        climbRight: Boolean(c.climbRight),
+        surface: c.surface,
         materialGuess: this._materialGuessFor(c.el, c.kind),
       };
       newWeak.set(c.el, plat);
@@ -793,13 +782,14 @@ export class PagePerception {
       const left = r.left + (item.tightDeltaX || 0);
       const top = r.top + (item.tightDeltaY || 0);
       const width = item.width > 0 ? Math.min(r.width, item.width) : r.width;
+      const height = item.height > 0 ? Math.min(r.height, item.height) : r.height;
       return {
         left,
         top,
         right: left + width,
-        bottom: top + r.height,
+        bottom: top + height,
         width,
-        height: r.height,
+        height,
       };
     }
     const sx = window.scrollX || 0;
@@ -842,13 +832,18 @@ export class PagePerception {
   /**
    * 判断平台或 DOM 元素是否允许攀爬（禁止任何表单控件、敏感禁区或其内部元素）
    */
-  isClimbablePlatform(platOrEl) {
+  isClimbablePlatform(platOrEl, side = null) {
     if (!platOrEl) return false;
     const plat = typeof platOrEl === 'object' && platOrEl.nodeType === 1
       ? this.getPlatformByEl(platOrEl)
       : platOrEl;
     if (!plat || !plat.el || !plat.el.isConnected) return false;
     if (!this.platforms.some((p) => p.id === plat.id)) return false;
+    // Only a visibly solid side is a wall. Text tops and transparent
+    // containers have no climbable side (see visible-surface.js).
+    if (side === 'left' && !plat.climbLeft) return false;
+    if (side === 'right' && !plat.climbRight) return false;
+    if (!side && !plat.climbLeft && !plat.climbRight) return false;
 
     const el = plat.el;
     if (el.matches('form, fieldset, input, textarea, select, [data-pawge-zone]') || el.querySelector(`${INPUT_SELECTOR}, [data-pawge-zone]`)) {

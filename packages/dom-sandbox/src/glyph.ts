@@ -1,0 +1,163 @@
+/**
+ * T2 文字租约（蓝图 5.3 文字代理、5.4 GlyphLease）：Custom Highlight 隐去单字，技能在 fxOver 层按原字体重画代理字块。
+ * 无 Highlight API 时，仅在目标背景为纯色时于代理层放同色遮罩片（受滚动树裁剪）。
+ */
+import type { EntityId, GlyphLease, Rect2D } from '@pawge/contracts';
+import { composedParent } from './forbidden.js';
+import type { GlyphLocation } from './glyph-read.js';
+import type { HiddenGlyphStyles } from './highlight.js';
+import { LeaseBase, toRect2D, type LeaseHost } from './lease-base.js';
+
+export interface Typography {
+  readonly font: string;
+  readonly color: string;
+  readonly fontSizePx: number;
+  readonly letterSpacing: string;
+}
+
+/** 计算样式 → canvas font 简写（Firefox 的计算样式不提供 font 简写，统一自行拼装） */
+export function typographyOf(style: CSSStyleDeclaration): Typography {
+  const caps = style.fontVariantCaps === 'small-caps' ? 'small-caps ' : '';
+  const stretch = style.fontStretch !== '' && style.fontStretch !== 'normal' && style.fontStretch !== '100%' ? `${style.fontStretch} ` : '';
+  const font = `${style.fontStyle} ${caps}${style.fontWeight} ${stretch}${style.fontSize} ${style.fontFamily}`.replace(/\s+/g, ' ').trim();
+  const fill = style.getPropertyValue('-webkit-text-fill-color');
+  return { font, color: fill !== '' ? fill : style.color, fontSizePx: parseFloat(style.fontSize) || 16, letterSpacing: style.letterSpacing };
+}
+
+/** 纯色背景：沿祖先找到第一个不透明背景色；途中遇到背景图则不是纯色 */
+export function solidBackdropOf(el: Element, view: Window & typeof globalThis): string | null {
+  for (let cur: Element | null = el; cur; cur = composedParent(cur)) {
+    const cs = view.getComputedStyle(cur);
+    if (cs.backgroundImage !== 'none' && cs.backgroundImage !== '') return null;
+    const m = /rgba?\(([^)]+)\)/.exec(cs.backgroundColor);
+    if (m?.[1]) {
+      const parts = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+      const a = parts[3] ?? 1;
+      if (a >= 0.999) return cs.backgroundColor;
+      if (a > 0.001) return null; // 半透明叠在别的颜色上，无法确定最终颜色
+    }
+  }
+  // 一路透明到根：浏览器画布默认白色（深色配色方案下无法确定）
+  return view.matchMedia('(prefers-color-scheme: dark)').matches ? null : 'rgb(255, 255, 255)';
+}
+
+export class GlyphLeaseImpl extends LeaseBase implements GlyphLease {
+  readonly tier = 'proxy' as const;
+  readonly kind = 'glyph' as const;
+  readonly char: string;
+  readonly typography: Typography;
+  readonly #range: Range;
+  readonly #scope: Document | ShadowRoot;
+  readonly #styles: HiddenGlyphStyles | null;
+  #mask: HTMLElement | null = null;
+  readonly #scrollers: Element[] = [];
+
+  constructor(init: {
+    readonly id: string; readonly targetId: EntityId; readonly slotId: string; readonly sessionId: number; readonly el: Element; readonly host: LeaseHost; readonly maxDurationMs: number;
+    readonly location: GlyphLocation;
+    /** 有 Highlight API 时传入；否则 mask 为纯色背景色 */
+    readonly styles: HiddenGlyphStyles | null;
+    readonly maskColor: string | null;
+  }) {
+    super(init);
+    const view = init.host.view;
+    this.#range = init.location.range;
+    this.char = init.location.char;
+    this.typography = typographyOf(view.getComputedStyle(init.location.parent));
+    const root = init.location.parent.getRootNode();
+    this.#scope = root instanceof view.ShadowRoot ? root : init.el.ownerDocument;
+    this.#styles = init.styles;
+    if (init.styles) init.styles.hide(this.#range, this.#scope);
+    else if (init.maskColor !== null) {
+      const doc = init.host.proxyHost.ownerDocument;
+      const mask = doc.createElement('div');
+      mask.style.setProperty('position', 'absolute');
+      mask.style.setProperty('pointer-events', 'none');
+      mask.style.setProperty('background', init.maskColor);
+      this.#mask = mask;
+      for (let cur = composedParent(init.location.parent); cur; cur = composedParent(cur)) {
+        const cs = view.getComputedStyle(cur);
+        if (/(auto|scroll|hidden|clip)/.test(cs.overflowX + cs.overflowY)) this.#scrollers.push(cur);
+      }
+      this.#placeMask();
+      init.host.proxyHost.append(mask);
+    }
+    this.arm(init.maxDurationMs);
+  }
+
+  #placeMask(): void {
+    const mask = this.#mask;
+    if (!mask) return;
+    const r = this.#range.getBoundingClientRect();
+    let left = r.left;
+    let top = r.top;
+    let right = r.right;
+    let bottom = r.bottom;
+    for (const s of this.#scrollers) {
+      const c = s.getBoundingClientRect();
+      left = Math.max(left, c.left);
+      top = Math.max(top, c.top);
+      right = Math.min(right, c.right);
+      bottom = Math.min(bottom, c.bottom);
+    }
+    const visible = right > left && bottom > top;
+    mask.style.setProperty('display', visible ? 'block' : 'none');
+    mask.style.setProperty('left', `${String(left)}px`);
+    mask.style.setProperty('top', `${String(top)}px`);
+    mask.style.setProperty('width', `${String(Math.max(0, right - left))}px`);
+    mask.style.setProperty('height', `${String(Math.max(0, bottom - top))}px`);
+  }
+
+  getCurrentOriginRect(): Rect2D | null {
+    if (!this.active) return null;
+    if (this.#range.collapsed) {
+      this.revoke('host-mutation');
+      return null;
+    }
+    return toRect2D(this.#range.getBoundingClientRect());
+  }
+
+  drawProxy(ctx: CanvasRenderingContext2D, cx: number, cy: number, rotationRad: number, scale: number): void {
+    if (!this.active) return;
+    const t = this.typography;
+    ctx.save();
+    ctx.font = t.font;
+    ctx.fillStyle = t.color;
+    const spacing = ctx as CanvasRenderingContext2D & { letterSpacing?: string };
+    if ('letterSpacing' in spacing && t.letterSpacing !== 'normal') spacing.letterSpacing = t.letterSpacing;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    const m = ctx.measureText(this.char);
+    const asc = m.fontBoundingBoxAscent;
+    const desc = m.fontBoundingBoxDescent;
+    ctx.translate(cx, cy);
+    if (rotationRad !== 0) ctx.rotate(rotationRad);
+    if (scale !== 1) ctx.scale(scale, scale);
+    // 原文中 Range 的矩形是“上沿 = 基线 - 字体上升，下沿 = 基线 + 字体下降”，以此把基线放回原处
+    ctx.fillText(this.char, -m.width / 2, (asc - desc) / 2);
+    ctx.restore();
+  }
+
+  protected override check(): boolean {
+    if (this.#range.collapsed) {
+      this.revoke('host-mutation');
+      return false;
+    }
+    if (this.#styles && !this.#styles.intact(this.#scope)) {
+      this.revoke('host-override');
+      return false;
+    }
+    this.#placeMask();
+    return true;
+  }
+
+  get scope(): Document | ShadowRoot {
+    return this.#scope;
+  }
+
+  protected teardown(): void {
+    if (this.#styles) this.#styles.unhide(this.#range, this.#scope);
+    this.#mask?.remove();
+    this.#mask = null;
+  }
+}

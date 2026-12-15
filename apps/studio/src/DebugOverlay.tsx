@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import { useEffect, useRef } from 'react';
+import { MATERIAL_RESPONSES, responseFor } from '@pawge/kit-skills';
 import type { DebugFlags } from './ControlPanel.js';
 import type { StudioRuntime } from './runtime.js';
 
@@ -24,7 +25,7 @@ export function DebugOverlay({ runtime, flags }: { readonly runtime: StudioRunti
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      if (!flags.platforms && !flags.avoidZones && !flags.surfaces) return;
+      if (!flags.platforms && !flags.materials && !flags.avoidZones && !flags.surfaces) return;
       const snap = runtime.snapshot();
       ctx.lineWidth = 1;
       if (snap && flags.platforms) {
@@ -45,6 +46,24 @@ export function DebugOverlay({ runtime, flags }: { readonly runtime: StudioRunti
           ctx.fillText(p.material, p.rect.x + 2, p.rect.y + 11);
         }
       }
+      if (snap && flags.materials) {
+        // 材质推断结果与材质反应表（蓝图 9.2 第 4 条）：材质（推断或回退）、可用动词、DOM 能力
+        ctx.font = '10px system-ui';
+        for (const p of snap.platforms) {
+          if (p.rect.width < 24 || p.rect.height <= 0) continue;
+          const verbs = responseFor(p).verbs.join(' ');
+          const c = p.domCapabilities;
+          const caps = [c.canComposite ? 'T1' : '', c.canClip ? 'clip' : '', c.canLiftGlyph ? 'glyph' : '', c.liftRegion ?? ''].filter(Boolean).join('·');
+          const label = `${p.material}${p.materialSource === 'fallback' ? '?' : ''} | ${verbs} | ${caps || '—'}`;
+          const w = Math.min(p.rect.width, ctx.measureText(label).width + 6);
+          ctx.fillStyle = p.materialSource === 'fallback' ? 'rgba(178, 106, 0, 0.85)' : 'rgba(24, 40, 72, 0.82)';
+          ctx.fillRect(p.rect.x, p.rect.y - 14, w, 13);
+          ctx.fillStyle = '#fff';
+          ctx.fillText(label, p.rect.x + 3, p.rect.y - 4, w - 6);
+          ctx.strokeStyle = MATERIAL_RESPONSES[p.material].spring.stiffness > 0 ? 'rgba(31, 111, 235, 0.35)' : 'rgba(120, 120, 120, 0.35)';
+          ctx.strokeRect(p.rect.x + 0.5, p.rect.y + 0.5, p.rect.width, p.rect.height);
+        }
+      }
       if (snap && flags.avoidZones) {
         for (const z of snap.avoidZones) {
           ctx.fillStyle = z.reason === 'sensitiveInput' ? 'rgba(229, 72, 77, 0.25)' : 'rgba(245, 159, 0, 0.2)';
@@ -63,5 +82,5 @@ export function DebugOverlay({ runtime, flags }: { readonly runtime: StudioRunti
     draw();
     return () => cancelAnimationFrame(raf);
   }, [runtime, flags]);
-  return <canvas ref={ref} className="studio-overlay" data-pawge-ignore="" aria-hidden="true" />;
+  return <canvas ref={ref} className="studio-overlay" data-pawge-ignore="" data-studio-volatile="" aria-hidden="true" />;
 }

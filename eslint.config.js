@@ -14,6 +14,9 @@ const PRIVACY_ALLOWLIST = ['packages/dom-sandbox/src/glyph-read.ts'];
 /** testkit 只用于测试，从不进入运行时产物；它需要逐字比较宿主 DOM 以断言零残留 */
 const TEST_ONLY_PACKAGES = ['packages/testkit/**'];
 
+/** Studio 本身就是宿主页（试验场与工作台）：它读的是自己的表单控件与夹具文字（混沌注入器校验复制完整性），不进入任何 Pawge 产物 */
+const HOST_APPS = ['apps/studio/**'];
+
 const boundaryElements = ELEMENTS.map((e) => ({ type: e.type, pattern: e.pattern }));
 const BOUNDARY_SETTINGS = {
   'boundaries/elements': boundaryElements,
@@ -92,7 +95,7 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-unnecessary-type-parameters': 'off' },
   },
   {
-    files: TEST_ONLY_PACKAGES,
+    files: [...TEST_ONLY_PACKAGES, ...HOST_APPS],
     rules: { 'pawge/no-host-content-read': 'off' },
   },
   {

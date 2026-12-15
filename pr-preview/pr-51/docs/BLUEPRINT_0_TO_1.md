@@ -272,7 +272,7 @@ export type SynthSoundPreset = 'step' | 'hop' | 'land' | 'pop' | 'chirp' | 'purr
 export interface AudioBus {
   readonly muted: boolean;
   readonly effectiveSilent: boolean; // muted || 页面隐藏 || 宿主音视频播放中 || reducedMotion
-  playPreset(preset: SynthSoundPreset, opts?: { readonly volume?: number | undefined; readonly pitchJitter?: number | undefined }): void;
+  playPreset(preset: SynthSoundPreset, opts?: { readonly volume?: number | undefined; readonly pitch?: number | undefined; readonly brightness?: number | undefined }): void; // 配方与音色见第 6.3 节
   playTone(freqHz: number, durationMs: number, opts?: { readonly type?: OscillatorType | undefined; readonly volume?: number | undefined }): void;
 }
 
@@ -661,6 +661,71 @@ export interface CharacterSpec {
 6. **姿态回退**：后端在 `capabilities` 中声明实际支持的子集；缺失姿态沿 `fallback` 链回退到必备姿态，绝不出现空帧或 T 字姿态。
 7. **多方案并存与切换**：`variants` 中的每套方案都是完整实现；用户可在菜单中切换方案，内核按 7.1 节热切换事务重建 `body` 层（`renderMode` 不同则换上下文），行为、记忆与技能保持不变。
 8. **方案选型流程**：新角色先用灰盒躯体跑通全部行为与技能，再在 Studio 后端对比台并排评审候选方案（第 9.2 节），选定的方案进入 `variants` 并成为 `defaultVariant`，其余候选可保留为可选皮肤。
+
+
+### 2.5 旗舰角色档案
+
+三只官方宠物的完整角色设定。数值直接写入各自的 `CharacterSpec` 与 `kit-brain` 配置，台词写入 `meta.locales`。
+
+#### 2.5.1 性格、作息与体型
+
+| 宠物 | `curious` | `playful` | `studious` | `social` | `shy` | 作息模板 | `heightPx` | 一句话设定 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `bookmark` 书签精灵 | `0.55` | `0.45` | `0.95` | `0.60` | `0.35` | `day` | `72` | 夹在书页间长大的纸片精灵，爱读、爱整理，安静而认真，偶尔得意 |
+| `chameleon` 像素变色龙 | `0.95` | `0.75` | `0.30` | `0.40` | `0.65` | `balanced` | `64` | 好奇心旺盛又有点怕生的像素小龙，喜欢躲起来观察，被发现会害羞 |
+| `dummy-box` 灰盒 | `0.50` | `0.50` | `0.50` | `0.50` | `0.50` | `balanced` | `72` | 测试用，无个性，所有参数取中值 |
+
+性格对行为的主要影响（`kit-brain` 效用加权，第 8.4 节）：书签精灵的“探访有趣元素”偏向 `heading` / `text`，打字时更常进入伴读观察，招牌技能是“读完盖章”；变色龙的“躲卡片后偷看”权重最高，被连戳或高速抛掷后更容易进入 `shy` 表情并伪装定格，招牌技能是“拟态变色”。
+
+#### 2.5.2 私有姿态与表情
+
+| 宠物 | 私有姿态（回退目标） | 私有表情（回退目标） |
+| --- | --- | --- |
+| `bookmark` | `x-curlSleep` 卷成纸卷睡觉（`sleep`）、`x-standInCard` 像书签一样插在卡片边沿立正（`sit`）、`x-adjustClip` 扶正头顶回形针（`stretch`）、`x-pageTurn` 像翻书页一样转身（`turnAway`） | `x-proud` 盖完章的得意（`happy`）、`x-squint` 凑近看小字（`focused`） |
+| `chameleon` | `x-tongueShot` 弹射吐舌（`lick`）、`x-camoFreeze` 伪装定格（`idle`）、`x-eyeSwivel` 两只眼各看一边（`look`）、`x-tailHang` 用尾巴卷住边缘倒挂（`hang`） | `x-sneaky` 伪装中偷笑（`happy`）、`x-blep` 舌尖露在外面（`curious`） |
+
+两只旗舰都实现全部必备姿态与第 5.9 节技能用到的可选姿态：书签精灵需要 `windup` `stomp` `press` `pull` `grab` `toss` `catch` `read` `wave` `shrug`；变色龙需要 `windup` `lick` `pull` `grab` `carry` `stomp` `look` `wave` `shrug`。
+
+#### 2.5.3 台词表
+
+台词以 i18n 键存放，每个键至少两条变体随机选用，中英双语齐备；以下为每个键的首条。台词只在气泡中显示，绝不引用页面文字。
+
+| 键 | 书签精灵（中 / 英） | 像素变色龙（中 / 英） |
+| --- | --- | --- |
+| `line.hello.first` | 你好呀，我在这页住下啦 / Hi! I'll be staying on this page. | ……你看得见我？ / ...You can see me? |
+| `line.hello.again` | 欢迎回来，上次读到哪儿了？ / Welcome back. Where were we? | 又是你！我记得你 / It's you again! I remember. |
+| `line.hint.first` | 点我、拖我，右键（长按）看看我会什么 / Tap me, drag me, right-click (or long-press) to see what I can do. | 同左 / same |
+| `line.petted` | 嘿嘿，纸边要被你摸皱啦 / Hehe, you'll crease my edges. | 咕噜…… / Purr... |
+| `line.poked.annoyed` | 别戳啦，在看书呢 / Hey, I'm reading here. | 再戳我就变成墙了 / Poke again and I'll turn into the wall. |
+| `line.thrown.dizzy` | 我的页码全乱了…… / My page numbers are all mixed up... | 天、天在转…… / The sky is spinning... |
+| `line.wake` | 唔……刚夹在书里睡着了 / Mm... fell asleep between the pages. | 我没睡！我在伪装！ / I wasn't asleep! I was camouflaged! |
+| `line.sleep` | 我先合上一会儿 / I'll close my covers for a bit. | 隐身休息中 / Going invisible for a nap. |
+| `line.skill.noTarget` | 这里没有能{verb}的地方呢 / Nothing here I can {verb}. | 找不到可以{verb}的东西 / Can't find anything to {verb}. |
+| `line.skill.wait` | 稍等，上一个还没收拾完 / One moment, still tidying up the last one. | 等等，我舌头还没收回来 / Wait, my tongue's still out. |
+| `line.skill.interrupted` | 好好，不碰了 / Okay, okay, hands off. | 吓我一跳！ / You startled me! |
+| `line.peer.greet` | 你也在读这页吗？ / Reading this page too? | 嘘，你别暴露我 / Shh, don't give me away. |
+| `line.route.new` | 新的一页！ / A new page! | 新地方，先躲起来看看 / New place. Hiding first. |
+| `line.roam.leave` | 我去隔壁那页看看 / I'll check the next page. | 我溜了 / Slipping away. |
+| `line.privacy.cover` | 我不看，我不看 / I'm not looking, I promise. | 闭眼了！两只都闭了！ / Eyes shut! Both of them! |
+
+技能名与起手喊名（`skill.<id>.name` / `skill.<id>.call`）：
+
+| 宠物 | 技能 id | 名称 | 起手喊名 |
+| --- | --- | --- | --- |
+| `bookmark` | `press-key` | 踩键回弹 / Key Stomp | 嘿咻！ / Heave-ho! |
+| | `fold-corner` | 折个书签角 / Dog-ear | 记住这一页！ / Marking this page! |
+| | `pluck-glyph` | 抠字颠球 / Letter Juggle | 借个字玩玩 / Borrowing a letter! |
+| | `highlight` | 荧光划线 / Highlighter | 这句重要 / This one matters. |
+| | `stamp` | 读完盖章 / Read Stamp | 啪！已读 / Stamp! Read. |
+| | `magnifier` | 放大镜 / Magnifier | 让我仔细看看 / Let me take a closer look. |
+| `chameleon` | `camouflage` | 拟态变色 / Camouflage | 你看不见我 / You can't see me. |
+| | `tongue-pull` | 吐舌拽按钮 / Tongue Tug | 嗖—— / Thwip! |
+| | `tongue-glyph` | 舌卷一个字 / Letter Snatch | 这个字归我了 / This letter is mine. |
+| | `badge-carry` | 叼走小徽章 / Badge Heist | 借走一下下 / Just borrowing it. |
+| | `card-hop` | 跳踩卡片 / Card Hop | 嘿！ / Hup! |
+| | `shed` | 蜕皮 / Shed | 换件新衣服 / New outfit! |
+
+舞台级提示（不属于任何宠物，存放在底座词典）：熔断提示“它有点不舒服，先去休息了 / It's not feeling well and is taking a rest.”、菜单项“重新召唤 / Call it back”、选目标提示“点一个目标，Esc 取消 / Pick a target, Esc to cancel.”。
 
 ---
 
@@ -1213,9 +1278,9 @@ export type SkillFrequency = 'off' | 'rare' | 'normal' | 'lively';
 | | 折个书签角 | `fold` | `paper` 卡片右上角 | T1 + T0 | both（选目标） |
 | | 抠字颠球 | `pluck` | `heading` | T2 | both（选目标） |
 | | 荧光划线 | `mark` | `text` 段落行 | T0 | auto |
-| | 读完盖章 | `mark` | `heading` / 段落末尾 | T0 | auto |
+| | 读完盖章（招牌） | `mark` | `heading` / 段落末尾 | T0 | both |
 | | 放大镜 | `lens` | `text` / `code` | T1 | user（选目标） |
-| `chameleon` 像素变色龙 | 拟态变色 | 调色板覆盖（不触碰宿主） | 所站平台 `surfaceColor` | T0 | both |
+| `chameleon` 像素变色龙 | 拟态变色（招牌） | 调色板覆盖（不触碰宿主） | 所站平台 `surfaceColor` | T0 | both |
 | | 吐舌拽按钮 | `tilt` | `control` | T1 | both（选目标） |
 | | 舌卷一个字 | `pluck` | `heading` | T2 | both（选目标） |
 | | 叼走小徽章 | `lift` | 小 `media` / `control` | T2 | user（选目标） |
@@ -1223,7 +1288,7 @@ export type SkillFrequency = 'off' | 'rare' | 'normal' | 'lively';
 | | 蜕皮 | `mark` | 所站平台 | T0 | auto |
 | `dummy-box` 灰盒 | 每个动词一个最小技能 | 全部 | 全部材质 | 各自上限 | both |
 
-每个技能都实现完整降级链（5.2 节），`domEffects: 'off'` 时仍以姿态与 T0 覆盖层完成一段完整表演。
+技能 id、名称与起手喊名见第 2.5.3 节。每个技能都实现完整降级链（5.2 节），`domEffects: 'off'` 时仍以姿态与 T0 覆盖层完成一段完整表演。
 
 ---
 
@@ -1312,6 +1377,21 @@ export interface PresenceAdapter {
 - **全局单实例 `AudioContext` 惰性生命周期**：浏览器严格限制单进程 `AudioContext` 数量上限；总线仅在首次获用户手势解锁且实际需要发声时创建**唯一一个**共享 `AudioContext`，纯代码节点实时合成（脚步、跳跃、纸角翻折沙沙声、气泡轻响、变色龙吐舌声、呼噜声），并在全量 `unmount` 时显式调用 `await audioCtx.close()` 归还操作系统音频线程。
 - **默认静音**：SDK 默认 `muted: true`（站长主动开启才发声）；MV3 扩展由用户在 Popup 中自行开关。
 - **四重静音礼仪**：`muted === true`、标签页非可见（`!pageVisible`）、系统开启 `prefers-reduced-motion`、或感知层检测到**宿主页面正在播放音视频（`signals.activeMediaPlaying === true`）**时，`effectiveSilent` 自动置 `true`，100% 不打扰用户观影或办公。
+- **声音设计**：全部音效由振荡器与噪声源实时合成，无采样文件。统一约束：主音量峰值不超过 `-18 dBFS`；同时发声至多 `4` 个；同一音效两次触发间隔至少 `60ms`；除呼噜外单个音效不超过 `400ms`；每次触发加入 `±4%` 随机音高抖动，避免机械重复感。
+
+| 音效 | 用途 | 合成配方 | 时长 | 默认音量 |
+| --- | --- | --- | --- | --- |
+| `step` | 脚步（每个 `footDown`，步行时每两步一次） | 白噪声经带通 `1.8 kHz`（Q `1.2`）+ 指数衰减包络 | `35ms` | `0.15` |
+| `hop` | 起跳 | 正弦波 `320 → 560 Hz` 上滑 + 轻噪声 | `90ms` | `0.25` |
+| `land` | 落地（音量随落地速度） | 正弦波 `140 Hz` 短冲击 + 低通噪声 `600 Hz` | `80ms` | `0.30` |
+| `pop` | 按钮回弹、气泡出现 | 三角波 `880 Hz` 极短包络 + `1320 Hz` 泛音 | `60ms` | `0.25` |
+| `chirp` | 打招呼、玻璃流光、好奇 | 正弦波 `1.2 → 2.0 kHz` 快速上滑两次 | `140ms` | `0.20` |
+| `purr` | 抚摸、熟睡轻抚 | 锯齿波 `38 Hz` 经低通 `220 Hz`，`22 Hz` 振幅调制，抚摸持续时循环 | 抚摸期间，单次至多 `2s` | `0.18` |
+| `rustle` | 纸张翻动、折角、书签精灵转身 | 粉噪声经高通 `2.5 kHz`，三段随机颗粒包络 | `180ms` | `0.20` |
+| `tongue` | 变色龙吐舌、收舌 | 正弦波 `200 → 900 Hz` 弹性上滑（收舌反向）+ 湿润短噪声 | `120ms` | `0.25` |
+| `stamp` | 盖章、重踩 | 正弦波 `95 Hz` 冲击 + 中频噪声 `1 kHz` 短爆 | `110ms` | `0.30` |
+
+- **宠物音色**：宠物经 `playPreset(preset, { pitch, brightness })` 叠加自己的音色。书签精灵 `pitch: 1.0`、`brightness: 1.2`（纸感更亮，脚步与 `rustle` 偏高频）；变色龙 `pitch: 1.25`、`brightness: 0.8`（更轻更软，`tongue` 是招牌音）；灰盒 `pitch: 1.0`、`brightness: 1.0`。
 
 ---
 
@@ -1632,7 +1712,7 @@ pawge/
     chameleon/          # 1.0 旗舰位打包像素风宠物：像素变色龙（炮塔眼、实时取色伪装、跨屏吐舌拽按钮、蜕皮）
   apps/
     studio/             # Pet Studio 全栈可视化调试与 Chaos Monkey 混沌压测工作台（同时以 @pawge/studio 发布给第三方作者）
-    site/               # 1.0 官方交互体验门户与接入文档站
+    site/               # 1.0 官方站点（第 9.5 节）
     extension/          # Manifest V3 跨站单灵魂漫游浏览器扩展（含 Background 跨源漫游后端）
   tools/
     create-pawge-pet/   # 宠物脚手架（第 7.8 节）
@@ -1669,6 +1749,25 @@ pawge/
    - 本地克隆需执行一次 `git fetch` 与 `git branch -m` 跟随改名。
 4. **包与站点**：新包沿用 `@pawge/*` 作用域；切换前不对外发布任何 npm 版本，首个公开版本即 `1.0.0`。发布 1.0 时，旧的 `@pawge/pawge` 与旧框架适配包标记为 `deprecated` 并指向 `@pawge/sdk`；GitHub Pages 站点在切换当天整体替换为 `apps/site`。
 5. **文档**：本蓝图是唯一规范；实现中发现蓝图有误或缺漏，先改蓝图再改代码，同一个 PR 内完成。
+
+
+### 9.5 官方站点（`apps/site`）
+
+官方站点本身就是 Pawge 的第一个真实宿主：它用正式发布的 SDK、在最严格的设置下运行，访客在这里第一次见到宠物。
+
+**全站约束**：纯静态站点，中英双语（路径前缀 `/zh/`、`/en/`，按浏览器语言首访跳转并可切换）；自身启用严苛 CSP（`default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'`）与 Trusted Types，以此证明 Pawge 能在这种环境下运行；零第三方脚本、零统计分析、零 Cookie；文档页在禁用 JavaScript 时完整可读；无障碍达到 WCAG 2.2 AA。
+
+| 页面 | 路径 | 内容 |
+| --- | --- | --- |
+| 首页 | `/` | 两只旗舰宠物住在一篇真实排版的文章页上（标题、段落、卡片、按钮、代码块、图片、小徽章一应俱全），8 个互动动词都有可用目标；顶部一条控制栏可切换宠物、美术方案、效果深度与静音；首屏给出一行安装代码与“装进我的网站 / 安装浏览器扩展”两个入口 |
+| 宠物图鉴 | `/pets/`、`/pets/<id>/` | 每只宠物一页：角色设定、性格五维图、作息、全部技能（每个技能一张可直接点播的演示卡片，并能切换效果深度对比降级表现）、美术方案并排切换 |
+| 快速开始 | `/docs/start/` | 单标签脚本接入、npm 接入、React / Vue / Svelte / Web Component 示例、服务端渲染注意事项、常见问题 |
+| 配置参考 | `/docs/reference/` | `PawgeOptions` 全部选项、`data-pawge-*` 地标、`PawgeDirector` 编排 API、事件表、诊断字段、错误码 |
+| 宠物创作 | `/docs/create/` | 脚手架、`CharacterSpec` 与标准词表、用工具包组装、Studio 使用、一致性测试、发布到 npm |
+| 浏览器扩展 | `/extension/` | 各浏览器商店入口、权限逐项说明、按站点规则、与站长宠物共存的规则 |
+| 隐私与安全 | `/privacy/` | Pawge 读什么、从不读什么、存什么；CSP 与 Trusted Types 兼容；零网络外发；记忆导出与清零 |
+| 试验场 | `/playground/` | Studio 复杂拓扑试验场的公开精简版：吸顶栏、内嵌滚动区、跨域 iframe、自定义弹窗、密码框、播放中的视频，访客可亲眼看宠物如何避让与退让 |
+| 更新日志 | `/changelog/` | 版本记录 |
 
 ---
 

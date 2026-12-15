@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "emitDeclarationOnly": true,
+    "outDir": "node_modules/.cache/tsc",
+    "rootDir": ".",
+    "types": ["node"]
+  },
+  "include": ["src", "test"],
+  "references": [
+    { "path": "../contracts" },
+    { "path": "../vocab" },
+    { "path": "../core" },
+    { "path": "../stage" },
+    { "path": "../perception" },
+    { "path": "../testkit" }
+  ]
+}

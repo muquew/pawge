@@ -1,4 +1,5 @@
 import type { PawgeRuntimeModules, StorageBackend } from '@pawge/contracts';
+import { MemoryStorageBackend } from './memory-storage.js';
 import { FakeDomSandbox } from './fake-dom-sandbox.js';
 import { FakePerception } from './fake-perception.js';
 import { FakeStage } from './fake-stage.js';
@@ -19,6 +20,8 @@ export interface FakeRuntime {
   readonly presence: () => NullPresence | null;
   readonly storages: Map<string, MemoryScopedStorage>;
   readonly backends: StorageBackend[];
+  /** createStorageBackend 收到的偏好与命名空间 */
+  readonly backendRequests: Array<{ readonly preference: string; readonly namespace: string | null }>;
 }
 
 function lazy<T>(name: string): { get(): T; set(v: T): void } {
@@ -42,7 +45,12 @@ export function createFakeRuntime(): FakeRuntime {
   let presence: NullPresence | null = null;
   const storages = new Map<string, MemoryScopedStorage>();
   const backends: StorageBackend[] = [];
+  const backendRequests: FakeRuntime['backendRequests'] = [];
   const modules: PawgeRuntimeModules = {
+    createStorageBackend(preference, namespace) {
+      backendRequests.push({ preference, namespace });
+      return new MemoryStorageBackend();
+    },
     createStage(opts) {
       const s = new FakeStage({ hooks: opts.hooks, chrome: opts.chrome, zIndex: opts.zIndex });
       stage.set(s);
@@ -90,5 +98,6 @@ export function createFakeRuntime(): FakeRuntime {
     presence: () => presence,
     storages,
     backends,
+    backendRequests,
   };
 }

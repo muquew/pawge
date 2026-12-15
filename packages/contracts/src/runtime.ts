@@ -12,6 +12,11 @@ export interface PawgeRuntimeModules {
   createStage(opts: { readonly zIndex: number; readonly shadowMode: 'closed' | 'open'; readonly styleNonce: string | null; readonly chrome: StageChromeProvider; readonly hooks: StageHooks; readonly hotkeys: { readonly toggleVisible: string | null; readonly openMenu: string | null } | null }): StageController;
   createPerception(deps: { readonly registrar: ElementRegistrar; readonly leases: LeaseGeometryView; readonly onDiagnostic: (entry: DiagnosticEntry) => void }): PerceptionController;
   createDomSandbox(deps: { readonly resolver: ElementResolver; readonly proxyHost: HTMLElement }): DomSandboxController;
+  /**
+   * 按偏好创建物理存储后端（第 6.1 节）：'auto' 依次尝试 IndexedDB、localStorage、内存；namespace 为键前缀附加段。
+   * 返回后端的 kind 与偏好不符（含 'auto' 落到内存）时，内核发 ERR_STORAGE_FALLBACK。扩展组装根返回扩展存储后端。
+   */
+  createStorageBackend(preference: 'auto' | 'indexeddb' | 'localstorage' | 'memory', namespace: string | null): StorageBackend;
   createStorage(backend: StorageBackend): {
     scoped(petId: string, schemaVersion: number, migrate: ((raw: unknown, from: number) => unknown) | null): ScopedStorage;
   };

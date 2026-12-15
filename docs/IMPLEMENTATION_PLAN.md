@@ -67,6 +67,7 @@
 | G9 | 舞台的 `touchstart` 耗时诊断（3.3）与全局快捷键（3.5、`PawgeOptions.hotkeys`）没有通往 `core` 的出口；效果层“无存活效果自动回收”未约定由谁、何时调用 `releaseIdle` | `StageHooks` 增加 `onDiagnostic(entry)` 与 `onHotkey('toggleVisible' \| 'openMenu')`；`createStage` 增加 `hotkeys` 选项；`releaseIdle` 约定为回收持续 200ms 未申请的效果层、由舞台每拍在 `onFrame` 之后调用、重复调用无副作用 |
 | G10 | `PawgeDiagnostics` 需要感知扫描耗时分位数、平台数与变更风暴降级的诊断（4.4、7.4），但 `PerceptionController` 与 `createPerception` 都没有出口 | `PerceptionController.getStats()` 返回 `PerceptionStats`（`scanMsP50`、`scanMsP95`、`platformCount`、`degraded`）；`createPerception` 的依赖增加 `onDiagnostic`；诊断记录统一为 `DiagnosticEntry` 类型（`StageHooks.onDiagnostic` 同用） |
 | G11 | 实现内核时发现的五处缺口：菜单“睡觉 / 叫醒”没有对应指令；`SkillFrequency` 与“技能名气泡”开关、`appPages: 'edge'` 无法传到宠物；`avertGaze` 需要“焦点在敏感框内”，快照只给出回避区不给焦点；菜单小红点无字段；记忆导入导出需要文件下载与选择，而内核不碰 DOM | `PetDirectorCommand` 增加 `{ type: 'rest'; asleep }`；`PetWorld.prefs`（`skillFrequency`、`skillNameBubble`、`edgeOnly`）；`signals.focusedAvoidZoneId`（感知层沿焦点祖先链比对已登记回避区，只比对身份）；`ContextMenuAction.badge`；`StageController.saveFile` / `openFile`。另定两条约定：宠物 id `pawge` 保留给内核存放访客偏好，宠物作用域内 `pawge:` 前缀的键保留给内核（首次引导状态）；宠物显示名取宠物词典键 `pet.name`，缺省为 `meta.id`。首次见面引导改由 `core` 统一负责（原列在 P2.2 的 `createModularPet`） |
+| G12 | `PawgeOptions.storage` / `storageNamespace` 选择物理后端，但 `PawgeRuntimeModules.createStorage(backend)` 要求调用方先拿到后端：`createPawgeWith` 的自定义模块无从得知该用哪个后端，扩展又要换成自己的后端 | `PawgeRuntimeModules` 增加 `createStorageBackend(preference, namespace)`；内核挂载时按配置创建后端，返回的 `kind` 与偏好不符（含 `'auto'` 落到内存）时发可恢复的 `ERR_STORAGE_FALLBACK`。顶层窗口守卫与 `disabledDomains` 一样放在内核（配置项 `frame`、`allowIframe`），组装根只负责读取环境 |
 
 另：`Studio` 使用 React 只限 `apps/studio`；库包零框架依赖。
 
@@ -136,7 +137,7 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 
 ### P1.4 `@pawge/sdk` 组装根骨架
 
-- 内容：`createPawgeWith(modules, options)`；`PawgeOptions` 解析与默认值（7.4）；顶层窗口守卫（`ERR_IFRAME_SKIPPED`）；挂载幂等与引用计数（7.5）；`privacy.disabledDomains`；存储、音频、漫游暂用 testkit 替身（`createPawge` 在阶段 3 接入正式实现）。
+- 内容：`createPawgeWith(modules, options)`；`PawgeOptions` 解析与默认值（7.4）；浮层合成（部分覆盖沿用默认、`chrome: false` 为静默浮层）；顶层窗口守卫（`ERR_IFRAME_SKIPPED`）；挂载幂等与引用计数（7.5）；`privacy.disabledDomains`。sdk 生产代码不能依赖 testkit（DAG），因此使用官方默认模块的 `createPawge` 推迟到 P3.8 五域齐备后提供，阶段 1、2 的 Studio 与测试经 `createPawgeWith` 注入替身。
 - 验收：React StrictMode 式“挂载→卸载→再挂载”只有一个舞台；SSR：Node 中 `import` 全部包不抛错；重复加载两份 SDK 发 `ERR_STAGE_CONFLICT`。
 
 ### P1.5 `apps/studio`：复杂拓扑试验场

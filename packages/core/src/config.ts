@@ -1,4 +1,4 @@
-import type { DomEffectsPolicy, PawgeError, PawgeErrorCode, PetInput, SkillFrequency, StageChromeProvider, StorageBackend } from '@pawge/contracts';
+import type { DomEffectsPolicy, PawgeError, PawgeErrorCode, PetInput, SkillFrequency, StageChromeProvider } from '@pawge/contracts';
 import type { Dictionaries } from './i18n.js';
 
 /**
@@ -21,11 +21,15 @@ export interface KernelConfig {
   readonly skillFrequency: SkillFrequency;
   readonly hotkeys: { readonly toggleVisible: string | null; readonly openMenu: string | null } | null;
   readonly muted: boolean;
-  readonly storageBackend: StorageBackend;
+  readonly storage: 'auto' | 'indexeddb' | 'localstorage' | 'memory';
+  readonly storageNamespace: string | null;
   readonly chrome: StageChromeProvider;
   readonly privacy: { readonly pausePerception: boolean; readonly disabledDomains: ReadonlyArray<string> };
   /** 当前页面主机名（disabledDomains 匹配用）；组装根读取，内核不碰 location */
   readonly hostname: string;
+  /** 当前文档是否为顶层窗口；子框架中且未开启 allowIframe 时不挂载，发 ERR_IFRAME_SKIPPED（蓝图 7.4、7.6 第 3 条） */
+  readonly frame: 'top' | 'child';
+  readonly allowIframe: boolean;
   readonly debug: boolean;
   /** 可注入的时钟（测试与无头环境）；默认 performance.now / 本地时间 */
   readonly now?: (() => number) | undefined;

@@ -172,6 +172,10 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
 
   async #doMount(): Promise<void> {
     const epoch = ++this.#epoch;
+    if (this.#config.frame === 'child' && !this.#config.allowIframe) {
+      this.#error({ code: 'ERR_IFRAME_SKIPPED', recoverable: true, message: 'not mounted inside a child frame (allowIframe: false)' });
+      return;
+    }
     if (hostMatches(this.#config.hostname, this.#privacy.disabledDomains)) {
       this.#record({ level: 'info', code: 'mount.disabledDomain', detail: 'privacy.disabledDomains matched' });
       return;
@@ -196,7 +200,12 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     }
     const sandbox = this.#modules.createDomSandbox({ resolver: this.#registry, proxyHost: stage.proxyHostElement });
     const perception = this.#modules.createPerception({ registrar: this.#registry, leases: sandbox.geometry, onDiagnostic: (e) => this.#record(e) });
-    const storage = this.#modules.createStorage(this.#config.storageBackend);
+    const backend = this.#modules.createStorageBackend(this.#config.storage, this.#config.storageNamespace);
+    const wanted = this.#config.storage;
+    if (wanted === 'auto' ? backend.kind === 'memory' : backend.kind !== wanted) {
+      this.#error({ code: 'ERR_STORAGE_FALLBACK', recoverable: true, message: `storage "${wanted}" unavailable, using ${backend.kind}` });
+    }
+    const storage = this.#modules.createStorage(backend);
     const presence = this.#modules.createPresence(this.#config.presenceMode);
     const audio = this.#modules.createAudio();
     const kernelStore = storage.scoped(KERNEL_STORAGE_ID, 1, null);
@@ -679,6 +688,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (modalKey !== this.#modalKey) {
       this.#modalKey = modalKey;
       rt.stage.setModalYield(snap.viewport.modalActive, snap.viewport.modalMinZIndex);
+      // 蓝图 3.4：模态出现时收起气泡（租约由各槽位的 yieldModal 裁决收紧释放）
+      if (snap.viewport.modalActive) for (const s of this.#slots.values()) this.#hideBubble(s);
     }
     this.#refreshViewportFromSnapshot(snap);
     this.#syncAudio(false);

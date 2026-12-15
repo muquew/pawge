@@ -188,8 +188,11 @@ export interface StudioRuntime {
   walkTarget(slotId: string, skillId: string): Promise<EntityId | null>;
   setPolicy(policy: DomEffectsPolicy): void;
   readonly skillLog: SkillLogEntry[];
-  /** 等某个槽位的下一次技能结束（complete 或 aborted）；超时返回 null */
-  nextSkillEnd(slotId: string, timeoutMs: number): Promise<SkillLogEntry | null>;
+  /**
+   * 等某个槽位的下一次技能结束（complete 或 aborted）；超时返回 null。
+   * 给出 skillId 时只认该技能：点播会让出槽位上正在进行的自主技能，那次让位的 aborted 不算本次施放的结局。
+   */
+  nextSkillEnd(slotId: string, timeoutMs: number, skillId?: string): Promise<SkillLogEntry | null>;
   grabInterrupt(slotId?: string): void;
   domSnapshot(): DomSnapshot;
   /** 与给定快照逐项比较，返回人能读懂的差异（空数组表示恒等） */
@@ -336,7 +339,7 @@ export function createStudioRuntime(): StudioRuntime {
     },
     setPolicy: (p) => pawge.setDomEffects(p),
     skillLog,
-    nextSkillEnd(slotId, timeoutMs) {
+    nextSkillEnd(slotId, timeoutMs, skillId) {
       return new Promise((resolve) => {
         const done = (e: SkillLogEntry | null): void => {
           waiters.delete(onEntry);
@@ -344,7 +347,7 @@ export function createStudioRuntime(): StudioRuntime {
           resolve(e);
         };
         const onEntry = (e: SkillLogEntry): void => {
-          if (e.slotId === slotId && e.stage !== 'start') done(e);
+          if (e.slotId === slotId && e.stage !== 'start' && (skillId === undefined || e.skillId === skillId)) done(e);
         };
         const timer = window.setTimeout(() => done(null), timeoutMs);
         waiters.add(onEntry);

@@ -99,7 +99,7 @@ export async function runChaos(runtime: StudioRuntime, opts: ChaosOptions): Prom
       // 刚被拎起或正在落地时点播会被拒（宠物不在地上）：稍等再试，不计入本次
       let end: Promise<SkillLogEntry | null> | null = null;
       for (let tries = 0; tries < 40 && end === null; tries++) {
-        const pending = runtime.nextSkillEnd(slotId, 8000);
+        const pending = runtime.nextSkillEnd(slotId, 8000, CHAOS_SKILL_ID);
         if (runtime.castSkill(slotId, CHAOS_SKILL_ID, el)) end = pending;
         else await new Promise((r) => window.setTimeout(r, 100));
       }

@@ -43,7 +43,7 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
           s.setPolicy(policy);
           const el = document.querySelector(sel);
           // 灰盒运动件寻路朴素，WebKit 在 CI 上走到目标卡片可能超过 15s：给 30s
-          const end = s.nextSkillEnd(slot, 30_000);
+          const end = s.nextSkillEnd(slot, 30_000, skill);
           const ok = el !== null && s.castSkill(slot, skill, el);
           const r = ok ? await end : null;
           const stage = ok ? (r?.stage ?? 'timeout') : 'rejected';
@@ -90,7 +90,7 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
         if (pet.getInspectState?.().stance === 'grounded' && b && Math.abs(b.y + b.height - btn.getBoundingClientRect().top) < 1) break;
       }
       const samples: Array<{ gap: number; top: number }> = [];
-      const end = s.nextSkillEnd(slot, 20_000);
+      const end = s.nextSkillEnd(slot, 20_000, 'press');
       const ok = s.castSkill(slot, 'press', btn);
       let done = false;
       void end.then(() => {

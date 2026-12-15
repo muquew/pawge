@@ -1,0 +1,175 @@
+import type { PaletteToken } from '../../palette.js';
+import { validateFrameClips, type FrameClip } from '../frame-clips.js';
+
+/**
+ * PixelPack v1：位打包索引色像素资产（蓝图 2.3、8.1 第 2 条）。Studio 从 Aseprite JSON 导入或像素编辑导出。
+ * 帧数据是 base64 编码的位流：行优先、每像素 bitsPerPixel 位、高位在前、整帧连续（不按行补齐）。
+ * 索引 0 永远透明；其余索引在 palette 中映射到色板令牌（可带明暗偏移）或固定色，
+ * 因此运行时调色板插值（变色龙拟态、主题微调）只改令牌颜色，不碰资产（蓝图 2.4 第 5 条）。
+ */
+export interface PixelPackV1 {
+  readonly format: 'pawge-pixel';
+  readonly version: 1;
+  /** 帧画布尺寸（逻辑像素） */
+  readonly width: number;
+  readonly height: number;
+  /** 每逻辑像素的屏幕像素数（scale = 1 时）；管线据此做原点吸附（蓝图 8.1 Pass 1） */
+  readonly pixelScale: number;
+  /** 脚底中心在帧画布中的位置（逻辑像素） */
+  readonly anchor: { readonly x: number; readonly y: number };
+  readonly bitsPerPixel: 1 | 2 | 4 | 8;
+  /** 下标 = 索引 - 1（索引 0 为透明，不在表中） */
+  readonly palette: ReadonlyArray<PixelColor>;
+  readonly frames: ReadonlyArray<string>;
+  readonly clips: Readonly<Record<string, FrameClip>>;
+  /** 表情叠加层：帧号 + 相对五官原点的偏移；叠在躯体帧之上 */
+  readonly expressions?: Readonly<Record<string, PixelOverlay>> | undefined;
+  readonly blink?: PixelOverlay | undefined;
+  /** 眼珠叠加层：按视线整像素平移，最大 range 像素 */
+  readonly pupils?: (PixelOverlay & { readonly range: number }) | undefined;
+  readonly chains?: ReadonlyArray<PixelChain> | undefined;
+}
+
+/** 令牌色（tone ∈ [-1, 1]：负值向黑、正值向白混合）或固定色 */
+export type PixelColor = { readonly token: PaletteToken; readonly tone?: number | undefined } | { readonly color: string };
+
+export interface PixelOverlay {
+  readonly frame: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** 像素物理链：链节按整像素方块绘制 */
+export interface PixelChain {
+  readonly id: string;
+  /** 链根在帧画布中的位置（逻辑像素） */
+  readonly x: number;
+  readonly y: number;
+  readonly angle: number;
+  readonly segments: number;
+  readonly segmentLength: number;
+  readonly restAngle: number;
+  readonly stiffness: number;
+  readonly damping: number;
+  readonly gravityScale: number;
+  readonly maxBend: number;
+  /** 方块边长（逻辑像素）：根部与尖端 */
+  readonly size: readonly [number, number];
+  readonly token: PaletteToken;
+  readonly layer: 'back' | 'front';
+}
+
+const TOKENS = new Set(['base', 'accent', 'outline', 'shade']);
+
+function finite(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+function base64Length(s: string): number {
+  const clean = s.replace(/=+$/, '');
+  return Math.floor((clean.length * 3) / 4);
+}
+
+export function validatePixelPack(raw: unknown): string[] {
+  const p: string[] = [];
+  if (typeof raw !== 'object' || raw === null) return ['PixelPack 必须是对象'];
+  const r = raw as Record<string, unknown>;
+  if (r['format'] !== 'pawge-pixel') p.push('format 必须是 "pawge-pixel"');
+  if (r['version'] !== 1) p.push('version 必须是 1');
+  for (const k of ['width', 'height'] as const) if (!Number.isInteger(r[k]) || (r[k] as number) <= 0 || (r[k] as number) > 256) p.push(`${k} 必须是 1 - 256 的整数`);
+  if (!finite(r['pixelScale']) || r['pixelScale'] <= 0) p.push('pixelScale 必须是正数');
+  const anchor = r['anchor'] as Record<string, unknown> | undefined;
+  if (!anchor || !finite(anchor['x']) || !finite(anchor['y'])) p.push('anchor 必须包含 x / y');
+  const bpp = r['bitsPerPixel'];
+  if (bpp !== 1 && bpp !== 2 && bpp !== 4 && bpp !== 8) p.push('bitsPerPixel 必须是 1 / 2 / 4 / 8');
+  const palette = Array.isArray(r['palette']) ? (r['palette'] as unknown[]) : (p.push('palette 必须是数组'), []);
+  if (typeof bpp === 'number' && palette.length > (1 << bpp) - 1) p.push(`palette 最多 ${String((1 << bpp) - 1)} 色（索引 0 为透明）`);
+  palette.forEach((c, i) => {
+    if (typeof c !== 'object' || c === null) return void p.push(`palette[${String(i)}] 必须是对象`);
+    const o = c as Record<string, unknown>;
+    if ('token' in o) {
+      if (!TOKENS.has(String(o['token']))) p.push(`palette[${String(i)}] 的 token 必须是色板令牌`);
+      if (o['tone'] !== undefined && (!finite(o['tone']) || o['tone'] < -1 || o['tone'] > 1)) p.push(`palette[${String(i)}] 的 tone 必须在 [-1, 1]`);
+    } else if (typeof o['color'] !== 'string' || !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(o['color'])) p.push(`palette[${String(i)}] 必须声明 token 或 #rgb / #rrggbb 固定色`);
+  });
+  const frames = Array.isArray(r['frames']) ? (r['frames'] as unknown[]) : (p.push('frames 必须是数组'), []);
+  const need = typeof bpp === 'number' && Number.isInteger(r['width']) && Number.isInteger(r['height']) ? Math.ceil(((r['width'] as number) * (r['height'] as number) * bpp) / 8) : 0;
+  frames.forEach((f, i) => {
+    if (typeof f !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(f)) p.push(`frames[${String(i)}] 必须是 base64 字符串`);
+    else if (need > 0 && base64Length(f) < need) p.push(`frames[${String(i)}] 数据不足：需要 ${String(need)} 字节`);
+  });
+  p.push(...validateFrameClips(r['clips'], frames.length, 'PixelPack'));
+  const overlay = (where: string, o: unknown, extra = false): void => {
+    if (typeof o !== 'object' || o === null) return void p.push(`${where} 必须是对象`);
+    const v = o as Record<string, unknown>;
+    if (!Number.isInteger(v['frame']) || (v['frame'] as number) < 0 || (v['frame'] as number) >= frames.length) p.push(`${where} 引用了不存在的帧`);
+    if (!finite(v['x']) || !finite(v['y'])) p.push(`${where} 必须包含 x / y`);
+    if (extra && (!finite(v['range']) || v['range'] < 0)) p.push(`${where} 的 range 必须是非负数`);
+  };
+  if (r['expressions'] !== undefined) {
+    if (typeof r['expressions'] !== 'object' || r['expressions'] === null) p.push('expressions 必须是对象');
+    else for (const [e, o] of Object.entries(r['expressions'])) overlay(`表情 ${e}`, o);
+  }
+  if (r['blink'] !== undefined) overlay('blink', r['blink']);
+  if (r['pupils'] !== undefined) overlay('pupils', r['pupils'], true);
+  if (r['chains'] !== undefined) {
+    if (!Array.isArray(r['chains'])) p.push('chains 必须是数组');
+    else
+      for (const c of r['chains'] as unknown[]) {
+        const o = (c ?? {}) as Record<string, unknown>;
+        const w = `物理链 ${String(o['id'])}`;
+        if (typeof o['id'] !== 'string') p.push('物理链缺少 id');
+        for (const k of ['x', 'y', 'angle', 'segmentLength', 'restAngle', 'stiffness', 'damping', 'gravityScale', 'maxBend'] as const) if (!finite(o[k])) p.push(`${w} 的 ${k} 必须是有限数`);
+        if (!Number.isInteger(o['segments']) || (o['segments'] as number) < 1) p.push(`${w} 的 segments 必须是正整数`);
+        if (!Array.isArray(o['size']) || o['size'].length !== 2) p.push(`${w} 的 size 必须是 [根, 尖]`);
+        if (!TOKENS.has(String(o['token']))) p.push(`${w} 的 token 必须是色板令牌`);
+        if (o['layer'] !== 'back' && o['layer'] !== 'front') p.push(`${w} 的 layer 必须是 back 或 front`);
+      }
+  }
+  return p;
+}
+
+export function loadPixelPack(raw: unknown): PixelPackV1 {
+  const problems = validatePixelPack(raw);
+  if (problems.length > 0) throw new Error(`PixelPack 不合格：\n- ${problems.join('\n- ')}`);
+  return raw as PixelPackV1;
+}
+
+function decodeBase64(s: string): Uint8Array {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function encodeBase64(bytes: Uint8Array): string {
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+/** 解包一帧为索引数组（长度 width × height） */
+export function decodePixelFrame(data: string, width: number, height: number, bpp: 1 | 2 | 4 | 8): Uint8Array {
+  const bytes = decodeBase64(data);
+  const out = new Uint8Array(width * height);
+  const mask = (1 << bpp) - 1;
+  for (let i = 0; i < out.length; i++) {
+    const bit = i * bpp;
+    const byte = bytes[bit >> 3] ?? 0;
+    const shift = 8 - bpp - (bit & 7);
+    out[i] = (byte >> shift) & mask;
+  }
+  return out;
+}
+
+/** 把索引数组位打包为 base64（Studio 导出与测试夹具用） */
+export function encodePixelFrame(indices: ArrayLike<number>, bpp: 1 | 2 | 4 | 8): string {
+  const bytes = new Uint8Array(Math.ceil((indices.length * bpp) / 8));
+  const mask = (1 << bpp) - 1;
+  for (let i = 0; i < indices.length; i++) {
+    const bit = i * bpp;
+    const shift = 8 - bpp - (bit & 7);
+    bytes[bit >> 3] = (bytes[bit >> 3] ?? 0) | (((indices[i] ?? 0) & mask) << shift);
+  }
+  return encodeBase64(bytes);
+}

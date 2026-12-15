@@ -32,6 +32,9 @@
       "path": "./packages/kit-render-2d"
     },
     {
+      "path": "./packages/kit-render-3d"
+    },
+    {
       "path": "./packages/testkit"
     },
     {

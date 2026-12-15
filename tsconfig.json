@@ -17,6 +17,9 @@
       "path": "./packages/perception"
     },
     {
+      "path": "./packages/dom-sandbox"
+    },
+    {
       "path": "./packages/testkit"
     },
     {

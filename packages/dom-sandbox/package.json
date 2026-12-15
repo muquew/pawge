@@ -1,0 +1,34 @@
+{
+  "name": "@pawge/dom-sandbox",
+  "version": "0.0.0",
+  "description": "事务化 DOM 交互沙箱域：效果会话与打扰配额、WAAPI 合成租约、Custom Highlight 文字租约、整块代理、冲突抢占与零残留回滚（蓝图第 5 章）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@pawge/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown"
+  },
+  "dependencies": {
+    "@pawge/contracts": "workspace:*",
+    "@pawge/vocab": "workspace:*"
+  },
+  "devDependencies": {
+    "@pawge/testkit": "workspace:*",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitest/browser-playwright": "5.1.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vue": "3.5.47"
+  }
+}

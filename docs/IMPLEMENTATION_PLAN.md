@@ -153,6 +153,11 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 ### P2.1 `@pawge/dom-sandbox`
 
 - 内容：根控制器与槽位门面、`setSlotRestriction`（G3）；互斥租约；`DomFxSession`（每会话 ≤ 4 租约、全页 1 会话、自主 60s 滑窗 ≤ 4、点播排队与 `retryAfterMs`）；T1 `CompositeLease`（WAAPI 保持型效果、`composite: 'add'`、独立变换属性回退 `transform`、`play()`）；T2 `GlyphLease`（`TreeWalker` + `Intl.Segmenter` 字素、活动 `Range`、共享 `Highlight`、`adoptedStyleSheets` 只追加与被挤掉检测、Open Shadow 引用计数、纯色遮罩回退、适用条件判定）；T2 `RegionLease`（画布复绘与样式内联克隆的全部过滤规则）；5.5 全部八条（禁碰名单、六类用户事件抢占、元素级 `MutationObserver`、`!important` 覆盖与 `oncancel`、环境变化、时限、光敏频率校验、复原自检）；`glyph-read.ts` 为唯一隐私白名单模块。
+- 实现说明（不改契约，均在蓝图语义之内）：
+  - 变换系属性（`translate` / `rotate` / `scale` / `transform`）统一折算成一条 `transform` 函数列表，以 `composite: 'add'` 追加在宿主变换之后；宿主的独立变换属性与自身 transition 原样保留，`transformOrigin` 用一对平移包住自身变换实现，不改写宿主的 `transform-origin`。亮度系属性（`opacity` / `filter` / `clip-path`）以 `replace` 施加。
+  - 光敏校验的“大幅翻转”按极值计：亮度相对上一个极值变化 ≥ 0.5 记一次，同向继续变化时极值跟着推进，因此小步慢爬累计的大变化同样计入；超限的值被收拢（不拒绝），大面积目标只能缓变。
+  - 含 SVG 图标的简单盒改用样式内联克隆（画布复绘无法在严格 CSP 下安全栅格化 SVG）；克隆体内引用本页符号的 `<use href="#id">` 被换成符号内容的副本，因为 Shadow 中无法跨树解析 `#id`。
+  - 工厂选项（非契约）：`selfCheck`（复原自检，残留记入诊断 `DOM_SANDBOX_RESIDUE`）、`onDiagnostic`、`highlightApi: false`（强制走纯色遮罩回退，供 Studio 降级演示与测试）。
 - 验收：一致性与零残留：每种租约签发→释放后 `domSnapshot` 与签发前恒等；React 19 / Vue 3 夹具组件每秒 20 次同步重渲染期间签发并持有租约，框架零报错，租约以 `host-mutation` 让位；`Ctrl+C` 复制内容与原文逐字节一致；宿主重设 `adoptedStyleSheets` 后文字租约以 `host-override` 干净释放；`preemptAtPoint` 同步回滚（同一事件回调内断言）；三引擎降级路径（Firefox 无 Highlight 时走遮罩或降级）。
 
 ### P2.2 `@pawge/kit-skills`：技能机与 `createModularPet`

@@ -1,0 +1,715 @@
+import type { BrainDecision, EntityId, LocomotionSnapshot, MindAdapter, PageSnapshot, PlatformSemantic, Rect2D, StageInteractionEvent, SynthSoundPreset } from '@pawge/contracts';
+import { addAffinity, catchUpOffline, clamp100, evolveDrives, INITIAL_DRIVES, physicsCoupling, settleAffinity, type Activity, type AffinityLedger, type Drives } from './drives.js';
+import { ExploreMemory, scorePlatforms } from './explore.js';
+import { BUILTIN_INTENTS, nearPeer, type BuiltinIntentId, type IntentContext, type IntentDefinition } from './intents.js';
+import { favoriteOf, freshLedger, MAX_REMEMBERED_PEERS, parseMemory, type MindMemoryV1 } from './memory.js';
+import { normalizePersonality, type Personality } from './personality.js';
+import { BUILTIN_ROUTINES, type RoutineChain, type RoutineRun } from './routines.js';
+import { scheduleCurve, type ScheduleCurve, type ScheduleTemplate } from './schedule.js';
+import { bump, decayStimuli, type Stimuli } from './stimuli.js';
+
+export interface LifeMindConfig {
+  readonly personality?: Partial<Personality> | undefined;
+  /** 作息模板（蓝图 2.5.1）或自定义曲线 */
+  readonly schedule?: ScheduleTemplate | ScheduleCurve | undefined;
+  /** 碰撞身高（scale = 1），用于判断是否压在回避区上；默认 72 */
+  readonly heightPx?: number | undefined;
+  /** 长期偏好语义（×1.25）；缺省时从历史到访次数学出来 */
+  readonly favoriteSemantic?: PlatformSemantic | undefined;
+  /** 各语义的额外兴趣倍率（宠物个性化，例如书签精灵偏 heading / text） */
+  readonly interests?: Partial<Readonly<Record<PlatformSemantic, number>>> | undefined;
+  /** 追加的自定义意图（可扩展 Utility AI） */
+  readonly intents?: ReadonlyArray<IntentDefinition> | undefined;
+  /** 关掉某些内置意图 */
+  readonly disableIntents?: ReadonlyArray<BuiltinIntentId> | undefined;
+  /** 追加的习惯链；builtinRoutines: false 时不带内置链 */
+  readonly routines?: ReadonlyArray<RoutineChain> | undefined;
+  readonly builtinRoutines?: boolean | undefined;
+  /** 离开多久回来算“久别重逢”（小时），默认 4 */
+  readonly reunionAfterHours?: number | undefined;
+  readonly random?: (() => number) | undefined;
+}
+
+/** Utility AI 决策周期（蓝图 8.4：2.8 – 5.0s） */
+export const TICK_MIN_SEC = 2.8;
+export const TICK_MAX_SEC = 5.0;
+/** 当前意图的迟滞加分与 Softmax 温度 */
+export const HYSTERESIS = 0.12;
+export const SOFTMAX_T = 0.12;
+/** 同一非睡眠意图连续占用的上限（秒）：超过后该意图得分打三折，杜绝死循环 */
+export const MAX_STREAK_SEC = 150;
+/** 同伴问候距离与冷却 */
+export const GREET_RANGE_PX = 260;
+export const GREET_COOLDOWN_SEC = 90;
+/** 同伴“久别重逢”的间隔 */
+export const PEER_REUNION_MS = 86_400_000;
+/** 台词冷却：任意两句之间至少隔这么久，避免话痨 */
+export const LINE_COOLDOWN_SEC = 15;
+export const DIZZY_SEC = 2.6;
+export const WAKE_PROTECT_SEC = 120;
+export const HARD_THROW_SPEED = 1100;
+export const GENTLE_RELEASE_SPEED = 500;
+export const FIRST_HELLO_DELAY_SEC = 7.5;
+/** 熟睡最长时长：到点无论如何醒来 */
+export const MAX_SLEEP_SEC: number = 10 * 3600;
+
+type StepCtx = Parameters<MindAdapter['step']>[1];
+type StepOut = ReturnType<MindAdapter['step']>;
+type Platform = PageSnapshot['platforms'][number];
+
+interface Pending {
+  readonly decision: BrainDecision;
+  readonly id: string;
+  readonly say?: string | undefined;
+  readonly sound?: SynthSoundPreset | undefined;
+}
+
+interface Current {
+  readonly id: string;
+  readonly decision: BrainDecision;
+  t: number;
+  readonly hold: number;
+  readonly routine: RoutineRun | null;
+}
+
+/**
+ * 灵动大脑（蓝图 8.4）：四维内驱 + 五维性格 + 刺激池 + 作息 + 防往复记忆 + RoutineChain + 10 意图 Utility AI，
+ * 按 P0（拖拽抛掷）> P1（离屏回归 / 安全让路）> P2（手势反馈、同伴社交、hostCue、重逢）> P3（习惯链、巡逻、睡眠、技能）仲裁。
+ */
+export class LifeMind implements MindAdapter {
+  readonly #p: Personality;
+  readonly #curve: ScheduleCurve;
+  readonly #heightPx: number;
+  readonly #favoriteFixed: PlatformSemantic | null;
+  readonly #interests: Partial<Readonly<Record<PlatformSemantic, number>>>;
+  readonly #intents: ReadonlyArray<IntentDefinition>;
+  readonly #routines: ReadonlyArray<RoutineChain>;
+  readonly #reunionMs: number;
+  readonly #random: () => number;
+
+  #drives: Drives = { ...INITIAL_DRIVES };
+  #ledger: AffinityLedger = freshLedger(0);
+  #stimuli: Stimuli = { arousal: 0, annoyance: 0, warmth: 0 };
+  #semanticCounts: Partial<Record<PlatformSemantic, number>> = {};
+  #peerMemory: Record<string, number> = {};
+  #reunions = 0;
+  readonly #explore = new ExploreMemory();
+
+  #nowMs = 0;
+  #t = 0;
+  #tick = 1;
+  #current: Current | null = null;
+  #streak: { id: string; since: number } | null = null;
+  #pending: Pending[] = [];
+  #asleep = false;
+  #sleptSec = 0;
+  #wakeProtect = 0;
+  #dizzyPending = false;
+  #dizzy = 0;
+  #reaction: { expr: string; t: number } | null = null;
+  #taps: number[] = [];
+  #lastPetAt = -10;
+  #lastLineAt = -LINE_COOLDOWN_SEC;
+  #greeted = new Map<string, number>();
+  #typing = false;
+  #routeEpoch = -1;
+  #lastAnchor: EntityId | null = null;
+  #firstMeet = false;
+  #reunionPending = false;
+  #cueTarget: EntityId | null = null;
+  #scores: Array<{ id: string; score: number }> = [];
+
+  constructor(config: LifeMindConfig = {}) {
+    this.#p = normalizePersonality(config.personality);
+    this.#curve = scheduleCurve(config.schedule ?? 'balanced');
+    this.#heightPx = config.heightPx ?? 72;
+    this.#favoriteFixed = config.favoriteSemantic ?? null;
+    this.#interests = config.interests ?? {};
+    const disabled = new Set<string>(config.disableIntents ?? []);
+    this.#intents = [...BUILTIN_INTENTS.filter((i) => !disabled.has(i.id)), ...(config.intents ?? [])];
+    this.#routines = [...(config.builtinRoutines === false ? [] : BUILTIN_ROUTINES), ...(config.routines ?? [])];
+    this.#reunionMs = (config.reunionAfterHours ?? 4) * 3_600_000;
+    const random = config.random;
+    this.#random = random ?? (() => Math.random());
+  }
+
+  // ───────────── 记忆 ─────────────
+
+  restoreMemory(data: unknown, nowMs: number): void {
+    const mem = parseMemory(data);
+    this.#nowMs = nowMs;
+    this.#resetTransient();
+    if (!mem) {
+      this.#drives = { ...INITIAL_DRIVES };
+      this.#ledger = freshLedger(nowMs);
+      this.#semanticCounts = {};
+      this.#peerMemory = {};
+      this.#reunions = 0;
+      this.#firstMeet = true;
+      return;
+    }
+    this.#drives = { ...mem.drives };
+    this.#ledger = { peak: mem.affinityPeak, lastInteractionMs: mem.lastInteractionMs, decayedDays: mem.decayedDays };
+    this.#semanticCounts = { ...mem.semanticCounts };
+    this.#peerMemory = { ...mem.peers };
+    this.#reunions = mem.reunions;
+    const offlineMs = nowMs - mem.lastSeenMs;
+    catchUpOffline(this.#drives, this.#ledger, offlineMs / 1000, nowMs);
+    if (offlineMs >= this.#reunionMs) {
+      this.#reunionPending = true;
+      this.#reunions++;
+    }
+  }
+
+  serializeMemory(nowMs: number): unknown {
+    const r = (v: number): number => Math.round(v * 1000) / 1000;
+    const mem: MindMemoryV1 = {
+      v: 1,
+      drives: { energy: r(this.#drives.energy), mood: r(this.#drives.mood), affinity: r(this.#drives.affinity), curiosity: r(this.#drives.curiosity) },
+      affinityPeak: r(Math.max(this.#ledger.peak, this.#drives.affinity)),
+      lastInteractionMs: Math.round(this.#ledger.lastInteractionMs),
+      decayedDays: this.#ledger.decayedDays,
+      lastSeenMs: Math.round(nowMs),
+      semanticCounts: { ...this.#semanticCounts },
+      peers: { ...this.#peerMemory },
+      reunions: this.#reunions,
+    };
+    return mem;
+  }
+
+  resetMemory(): void {
+    this.#drives = { ...INITIAL_DRIVES };
+    this.#ledger = freshLedger(this.#nowMs);
+    this.#semanticCounts = {};
+    this.#peerMemory = {};
+    this.#reunions = 0;
+    this.#resetTransient();
+    this.#firstMeet = true;
+  }
+
+  #resetTransient(): void {
+    this.#stimuli = { arousal: 0, annoyance: 0, warmth: 0 };
+    this.#t = 0;
+    this.#tick = 1;
+    this.#current = null;
+    this.#streak = null;
+    this.#pending = [];
+    this.#asleep = false;
+    this.#sleptSec = 0;
+    this.#wakeProtect = 0;
+    this.#dizzyPending = false;
+    this.#dizzy = 0;
+    this.#reaction = null;
+    this.#taps = [];
+    this.#greeted.clear();
+    this.#firstMeet = false;
+    this.#reunionPending = false;
+    this.#cueTarget = null;
+  }
+
+  // ───────────── 外部输入：交互响应表（蓝图 8.4 第 2 条） ─────────────
+
+  onInteraction(event: StageInteractionEvent, _loco: LocomotionSnapshot): void {
+    const d = this.#drives;
+    const now = this.#nowMs;
+    const wasAsleep = this.#asleep;
+    switch (event.type) {
+      case 'tap': {
+        d.energy = clamp100(d.energy + 0.5);
+        d.mood = clamp100(d.mood + 2);
+        d.curiosity = clamp100(d.curiosity + 4);
+        addAffinity(d, this.#ledger, 0.3, now);
+        bump(this.#stimuli, 'arousal', 15);
+        if (wasAsleep) {
+          bump(this.#stimuli, 'annoyance', 8);
+          this.#wake('line.wake');
+          break;
+        }
+        this.#taps = this.#taps.filter((t) => this.#t - t < 3);
+        this.#taps.push(this.#t);
+        if (this.#taps.length >= 4) {
+          // 3 秒内连戳 ≥ 4 次：不耐烦微表情（怕生的性格改为害羞）
+          this.#taps = [];
+          this.#react(this.#p.shy > 0.6 ? 'shy' : 'annoyed', 2);
+          bump(this.#stimuli, 'annoyance', 20);
+          this.#push({ id: 'pokedAnnoyed', decision: { type: 'pose', pose: this.#p.shy > 0.6 ? 'turnAway' : 'shrug', expression: this.#p.shy > 0.6 ? 'shy' : 'annoyed', gaze: null, durationSec: 1.6 }, say: 'line.poked.annoyed' });
+        } else {
+          this.#react(this.#p.shy > 0.7 ? 'shy' : 'surprised', 1);
+          this.#push({ id: 'tapLook', decision: { type: 'pose', pose: 'look', expression: 'surprised', gaze: { x: event.x, y: event.y }, durationSec: 1.1 } });
+        }
+        break;
+      }
+      case 'doubleTap':
+        d.energy = clamp100(d.energy + 1);
+        d.mood = clamp100(d.mood + 5);
+        d.curiosity = clamp100(d.curiosity + 6);
+        addAffinity(d, this.#ledger, 0.6, now);
+        bump(this.#stimuli, 'warmth', 25);
+        if (wasAsleep) {
+          // 熟睡时双击只唤醒，并给 120s 唤醒保护期（招牌技能由 createModularPet 点播）
+          this.#wakeProtect = WAKE_PROTECT_SEC;
+          this.#wake('line.wake');
+        } else this.#react('happy', 1.5);
+        break;
+      case 'pet': {
+        // 按秒结算：摸摸事件可能每帧都来
+        if (this.#t - this.#lastPetAt < 1) break;
+        this.#lastPetAt = this.#t;
+        const k = Math.min(1, Math.max(0, event.intensity));
+        d.energy = clamp100(d.energy + 0.5);
+        d.mood = clamp100(d.mood + 6 * k);
+        d.curiosity = clamp100(d.curiosity - 2);
+        addAffinity(d, this.#ledger, 1.2 * k, now);
+        bump(this.#stimuli, 'warmth', 30);
+        bump(this.#stimuli, 'annoyance', -20);
+        if (wasAsleep) {
+          // 熟睡时轻抚不吵醒，只打呼噜
+          this.#pending.push({ id: 'purr', decision: { type: 'sleep' }, sound: 'purr' });
+        } else {
+          this.#react('love', 1.5);
+          if (this.#random() < 0.35) this.#push({ id: 'petted', decision: { type: 'pose', pose: 'idle', expression: 'love', gaze: null, durationSec: 1.2 }, say: 'line.petted', sound: 'purr' });
+        }
+        break;
+      }
+      case 'grabStart':
+        d.energy = clamp100(d.energy - 1);
+        d.curiosity = clamp100(d.curiosity + 2);
+        addAffinity(d, this.#ledger, 0.2, now);
+        bump(this.#stimuli, 'arousal', 35);
+        this.#asleep = false;
+        this.#current = null;
+        this.#react('surprised', 1);
+        break;
+      case 'throwRelease': {
+        const speed = Math.hypot(event.vx, event.vy);
+        if (speed >= HARD_THROW_SPEED) {
+          d.energy = clamp100(d.energy - 4);
+          d.mood = clamp100(d.mood - 12);
+          d.curiosity = clamp100(d.curiosity - 5);
+          addAffinity(d, this.#ledger, -1.5, now);
+          bump(this.#stimuli, 'annoyance', 45);
+          this.#dizzyPending = true;
+        } else if (speed < GENTLE_RELEASE_SPEED) {
+          bump(this.#stimuli, 'arousal', -10);
+        }
+        break;
+      }
+      case 'hoverStart':
+      case 'hoverEnd':
+      case 'dragMove':
+        break;
+      default:
+        break;
+    }
+  }
+
+  onHostCue(_cue: string, platformId: EntityId | null): void {
+    // hostCue 彩蛋属 P2：站长指定的平台就走过去，到了欢呼；没有平台就原地挥手
+    this.#wake(null);
+    if (platformId !== null) {
+      this.#cueTarget = platformId;
+      this.#pending.push({ id: 'hostCue', decision: { type: 'navigate', targetPlatformId: platformId, speed: 'walk', expression: 'curious' } });
+    } else this.#pending.push({ id: 'hostCue', decision: { type: 'pose', pose: 'wave', expression: 'happy', gaze: null, durationSec: 2 }, sound: 'chirp' });
+  }
+
+  // ───────────── 帧推进 ─────────────
+
+  step(dt: number, ctx: StepCtx): StepOut {
+    this.#t += dt;
+    this.#nowMs += dt * 1000;
+    const snap = ctx.snapshot;
+    this.#explore.sync(snap.routeEpoch);
+    const c = this.#curve(ctx.localHour);
+    const loco = ctx.loco;
+    const signals = snap.signals;
+
+    // 用户打字：好感缓慢累积、好奇心下降一次（开始打字那一刻）
+    if (signals.isTyping && !this.#typing) this.#drives.curiosity = clamp100(this.#drives.curiosity - 3);
+    this.#typing = signals.isTyping;
+    if (this.#typing) addAffinity(this.#drives, this.#ledger, 0.02 * dt, this.#nowMs);
+
+    // 切新路由：好奇心瞬时 +12，偶尔感叹一句
+    let routeChanged = false;
+    if (this.#routeEpoch !== snap.routeEpoch) {
+      if (this.#routeEpoch >= 0) {
+        routeChanged = true;
+        this.#drives.curiosity = clamp100(this.#drives.curiosity + 12);
+        if (this.#random() < 0.3 + this.#p.curious * 0.4) this.#pending.push({ id: 'routeNew', decision: { type: 'pose', pose: 'look', expression: 'curious', gaze: null, durationSec: 1.5 }, say: 'line.route.new' });
+      }
+      this.#routeEpoch = snap.routeEpoch;
+    }
+
+    const moving = Math.abs(loco.vx) > 5 || loco.stance !== 'grounded' || loco.inTransit;
+    const activity: Activity = this.#asleep ? 'sleep' : this.#current?.decision.type === 'pose' && this.#current.decision.pose === 'lie' ? 'nap' : moving ? 'move' : 'still';
+    evolveDrives(this.#drives, dt, activity, c, this.#p, !moving && !this.#asleep, routeChanged || signals.routeJustChanged);
+    settleAffinity(this.#drives, this.#ledger, this.#nowMs);
+    decayStimuli(this.#stimuli, dt);
+    this.#wakeProtect = Math.max(0, this.#wakeProtect - dt);
+    this.#dizzy = Math.max(0, this.#dizzy - dt);
+    if (this.#reaction) {
+      this.#reaction.t -= dt;
+      if (this.#reaction.t <= 0) this.#reaction = null;
+    }
+    if (this.#asleep) this.#sleptSec += dt;
+
+    this.#trackVisit(snap, loco);
+    this.#trackPeers(ctx);
+
+    // 被用力抛出后落地：晕 2.6s
+    if (this.#dizzyPending && loco.stance === 'grounded') {
+      this.#dizzyPending = false;
+      this.#dizzy = DIZZY_SEC;
+      this.#pending.unshift({ id: 'dizzy', decision: { type: 'pose', pose: 'dizzy', expression: 'dizzy', gaze: null, durationSec: DIZZY_SEC } });
+    }
+
+    const ictx = this.#intentContext(ctx, c);
+    let decision: BrainDecision | null = null;
+    let priority: 0 | 1 | 2 | 3;
+    let say: string | null = null;
+    let sound: SynthSoundPreset | null = null;
+
+    if (loco.stance === 'dragged') {
+      priority = 0; // P0：拖拽抛掷期间大脑不出决策
+    } else if (loco.offscreenDurationSec > 0) {
+      priority = 1; // P1：离屏回归由运动层负责，大脑让路（捂眼、撤离、弹窗退让由内核 SafetyGovernor 强制）
+    } else {
+      const p2 = this.#p2(ictx);
+      if (p2) {
+        priority = 2;
+        decision = p2.decision;
+        say = p2.say ?? null;
+        sound = p2.sound ?? null;
+        if (p2.decision.type !== 'sleep' || p2.id !== 'purr') this.#current = { id: p2.id, decision: p2.decision, t: 0, hold: holdOf(p2.decision), routine: null };
+        if (p2.id === 'purr') decision = null;
+      } else {
+        priority = 3;
+        const p3 = this.#p3(dt, ictx);
+        decision = p3?.decision ?? null;
+        say = p3?.say ?? null;
+      }
+    }
+
+    if (decision?.type === 'sleep' && !this.#asleep) {
+      this.#asleep = true;
+      this.#sleptSec = 0;
+      if (say === null && this.#random() < 0.5) say = 'line.sleep';
+    }
+    if (say !== null && this.#t - this.#lastLineAt < LINE_COOLDOWN_SEC) say = null;
+    if (say !== null) this.#lastLineAt = this.#t;
+
+    const coupling = physicsCoupling(this.#drives);
+    const expression = this.#expression();
+    const current = this.#current;
+    return {
+      decision,
+      interruptPriority: priority,
+      expression,
+      blinkMode: this.#asleep ? 'slow' : coupling.blink,
+      chainMoodScale: { stiffness: coupling.stiffness, amplitude: coupling.amplitude * (ctx.reducedMotion ? 0.3 : 1) },
+      say: say === null ? null : { key: say, durationMs: 2600 },
+      sound,
+      inspect: {
+        action: this.#asleep ? 'sleep' : (current?.routine ? (current.routine.chain.beats[current.routine.index]?.id ?? current.id) : current?.id) ?? 'idle',
+        expression,
+        intent: this.#asleep ? 'sleep' : current?.id ?? 'idle',
+        activeRoutine: current?.routine ? current.routine.chain.beats.slice(current.routine.index).map((b) => b.id) : undefined,
+        drives: { ...this.#drives },
+        stimuli: { ...this.#stimuli },
+        scheduleFactor: c,
+        intentScores: this.#scores,
+      },
+    };
+  }
+
+  // ───────────── P2：手势反馈、hostCue、同伴社交、重逢 ─────────────
+
+  #p2(ctx: IntentContext): Pending | null {
+    const next = this.#pending.shift();
+    if (next) return next;
+    const loco = ctx.loco;
+    if (this.#asleep || loco.stance !== 'grounded') return null;
+
+    // 久别重逢（访客回来）与初次见面（在内核的引导气泡之后）
+    if (this.#reunionPending && this.#t > 1.5) {
+      this.#reunionPending = false;
+      this.#drives.mood = clamp100(this.#drives.mood + 8);
+      bump(this.#stimuli, 'warmth', 30);
+      this.#react('joy', 2.5);
+      return { id: 'reunion', decision: { type: 'pose', pose: 'cheer', expression: 'joy', gaze: null, durationSec: 2.2 }, say: 'line.hello.again', sound: 'chirp' };
+    }
+    if (this.#firstMeet && this.#t >= FIRST_HELLO_DELAY_SEC) {
+      this.#firstMeet = false;
+      return { id: 'hello', decision: { type: 'pose', pose: 'wave', expression: 'happy', gaze: null, durationSec: 2 }, say: 'line.hello.first' };
+    }
+
+    // hostCue 目标到达后欢呼
+    if (this.#cueTarget !== null && loco.anchorPlatformId === this.#cueTarget && !loco.inTransit) {
+      this.#cueTarget = null;
+      return { id: 'hostCue', decision: { type: 'pose', pose: 'cheer', expression: 'happy', gaze: null, durationSec: 1.8 }, sound: 'chirp' };
+    }
+
+    // 同伴 < 260px：转向挥手、啾鸣（P2 社交）；隔一天以上再见是“老朋友重逢”
+    const peer = nearPeer(ctx, GREET_RANGE_PX);
+    if (peer && this.#random() < 0.2 + this.#p.social * 0.8) {
+      const last = this.#greeted.get(peer.slotId);
+      if (last === undefined || this.#t - last > GREET_COOLDOWN_SEC) {
+        this.#greeted.set(peer.slotId, this.#t);
+        const metBefore = this.#peerMemory[peer.petId];
+        const longAgo = metBefore !== undefined && this.#nowMs - metBefore >= PEER_REUNION_MS;
+        this.#rememberPeer(peer.petId);
+        bump(this.#stimuli, 'warmth', longAgo ? 25 : 10);
+        this.#drives.mood = clamp100(this.#drives.mood + (longAgo ? 6 : 2));
+        return {
+          id: 'greetPeer',
+          decision: { type: 'pose', pose: longAgo ? 'cheer' : 'wave', expression: longAgo ? 'joy' : 'happy', gaze: { x: peer.x, y: peer.y - this.#heightPx * 0.6 }, durationSec: longAgo ? 2.2 : 1.6 },
+          say: this.#random() < this.#p.social * 0.6 ? 'line.peer.greet' : undefined,
+          sound: 'chirp',
+        };
+      }
+    }
+    return null;
+  }
+
+  // ───────────── P3：习惯链与 Utility AI ─────────────
+
+  #p3(dt: number, ctx: IntentContext): { decision: BrainDecision; say?: string | undefined } | null {
+    if (this.#asleep) {
+      // 熟睡：体力回满且作息允许、或白天体力够了、或睡满上限时醒来
+      const c = ctx.schedule;
+      const e = this.#drives.energy;
+      if ((e >= 98 && c >= 0.6) || (c >= 0.95 && e >= 70) || this.#sleptSec >= MAX_SLEEP_SEC) {
+        this.#asleep = false;
+        this.#current = null;
+        this.#tick = 2;
+        return { decision: { type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.6 }, say: 'line.wake' };
+      }
+      return null;
+    }
+
+    const cur = this.#current;
+    let done = true;
+    if (cur) {
+      cur.t += dt;
+      done = this.#finished(cur, ctx);
+      if (done && cur.routine) {
+        const beat = this.#advanceRoutine(cur.routine, ctx);
+        if (beat) return { decision: beat };
+      }
+      if (done) this.#current = null;
+    }
+
+    this.#tick -= dt;
+    if (this.#tick > 0 && !done) return null;
+    if (this.#tick > 0 && done && cur === null) return null;
+    this.#tick = TICK_MIN_SEC + this.#random() * (TICK_MAX_SEC - TICK_MIN_SEC);
+    return this.#chooseUtility(ctx, done ? null : (this.#current?.id ?? null));
+  }
+
+  #finished(cur: Current, ctx: IntentContext): boolean {
+    if (cur.t >= cur.hold) return true;
+    const d = cur.decision;
+    if (d.type === 'navigate' && cur.t > 0.5) return ctx.loco.anchorPlatformId === d.targetPlatformId && !ctx.loco.inTransit;
+    if (d.type === 'wanderPlatform' && cur.t > 0.5) return !ctx.loco.inTransit;
+    return false;
+  }
+
+  #advanceRoutine(run: RoutineRun, ctx: IntentContext): BrainDecision | null {
+    while (run.index + 1 < run.chain.beats.length) {
+      run.index++;
+      const beat = run.chain.beats[run.index];
+      const d = beat?.decide(ctx, run) ?? null;
+      if (beat && d) {
+        this.#current = { id: `routine:${run.chain.id}`, decision: d, t: 0, hold: beat.holdSec(ctx), routine: run };
+        return d;
+      }
+    }
+    return null;
+  }
+
+  #chooseUtility(ctx: IntentContext, currentId: string | null): { decision: BrainDecision } | null {
+    type Cand = { id: string; score: number; intent: IntentDefinition | null; routine: RoutineChain | null };
+    const cands: Cand[] = [];
+    const streakPenalty = (id: string): number => (this.#streak?.id === id && id !== 'sleep' && this.#t - this.#streak.since > MAX_STREAK_SEC ? 0.3 : 1);
+    for (const intent of this.#intents) {
+      let s = intent.score(ctx);
+      if (!(s > 0) || !Number.isFinite(s)) continue;
+      if (intent.id === currentId) s += HYSTERESIS;
+      cands.push({ id: intent.id, score: s * streakPenalty(intent.id), intent, routine: null });
+    }
+    for (const r of this.#routines) {
+      const id = `routine:${r.id}`;
+      let s = r.score(ctx);
+      if (!(s > 0) || !Number.isFinite(s)) continue;
+      if (id === currentId) s += HYSTERESIS;
+      cands.push({ id, score: s * streakPenalty(id), intent: null, routine: r });
+    }
+    cands.sort((a, b) => b.score - a.score);
+    this.#scores = cands.map((x) => ({ id: x.id, score: Math.round(x.score * 1000) / 1000 }));
+    const top = cands.slice(0, 3);
+    while (top.length > 0) {
+      const pick = softmax(top, this.#random);
+      if (!pick) return null;
+      if (pick.id === currentId) return null; // 迟滞胜出：继续当前意图
+      const out = this.#start(pick, ctx);
+      if (out) {
+        if (this.#streak?.id !== pick.id) this.#streak = { id: pick.id, since: this.#t };
+        return { decision: out };
+      }
+      top.splice(top.indexOf(pick), 1);
+    }
+    return null;
+  }
+
+  #start(c: { id: string; intent: IntentDefinition | null; routine: RoutineChain | null }, ctx: IntentContext): BrainDecision | null {
+    if (c.intent) {
+      const d = c.intent.decide(ctx);
+      if (d) this.#current = { id: c.id, decision: d, t: 0, hold: c.intent.holdSec(ctx), routine: null };
+      return d;
+    }
+    if (c.routine) {
+      const run: RoutineRun = { chain: c.routine, index: -1, memo: new Map() };
+      return this.#advanceRoutine(run, ctx);
+    }
+    return null;
+  }
+
+  // ───────────── 观察 ─────────────
+
+  #trackVisit(snap: PageSnapshot, loco: LocomotionSnapshot): void {
+    const id = loco.anchorPlatformId;
+    if (id === this.#lastAnchor || loco.stance !== 'grounded' || loco.inTransit) return;
+    this.#lastAnchor = id;
+    const p = id === null ? null : snap.platforms.find((q) => q.id === id) ?? null;
+    if (!p) return;
+    const isNew = this.#explore.visit(p);
+    if (p.semantic !== 'edge') this.#semanticCounts[p.semantic] = (this.#semanticCounts[p.semantic] ?? 0) + 1;
+    // 完成新平台探访：好奇心 -16
+    if (isNew && p.semantic !== 'edge') this.#drives.curiosity = clamp100(this.#drives.curiosity - 16);
+  }
+
+  #trackPeers(ctx: StepCtx): void {
+    // 同屏相遇就记住对方种类与时间（每分钟刷新一次即可）
+    if (Math.floor(this.#t / 60) === Math.floor((this.#t - 1e-9) / 60) && this.#t > 1e-9) return;
+    for (const p of ctx.peers) if (Math.hypot(p.x - ctx.loco.x, p.y - ctx.loco.y) < GREET_RANGE_PX * 2) this.#rememberPeer(p.petId);
+  }
+
+  #rememberPeer(petId: string): void {
+    if (!/^[a-z][a-z0-9-]{0,63}$/.test(petId)) return;
+    this.#peerMemory[petId] = this.#nowMs;
+    const keys = Object.keys(this.#peerMemory);
+    if (keys.length > MAX_REMEMBERED_PEERS) {
+      const oldest = keys.reduce((a, b) => ((this.#peerMemory[a] ?? 0) <= (this.#peerMemory[b] ?? 0) ? a : b));
+      const { [oldest]: _drop, ...rest } = this.#peerMemory;
+      this.#peerMemory = rest;
+    }
+  }
+
+  // ───────────── 工具 ─────────────
+
+  #intentContext(ctx: StepCtx, c: number): IntentContext {
+    const h = this.#heightPx;
+    const bodyRect = (x: number, y: number): Rect2D => ({ x: x - h * 0.375, y: y - h, width: h * 0.75, height: h });
+    const favorite = this.#favoriteFixed ?? favoriteOf(this.#semanticCounts);
+    return {
+      snapshot: ctx.snapshot,
+      loco: ctx.loco,
+      peers: ctx.peers,
+      localHour: ctx.localHour,
+      reducedMotion: ctx.reducedMotion,
+      availableSkills: ctx.availableSkills,
+      drives: this.#drives,
+      stimuli: this.#stimuli,
+      personality: this.#p,
+      schedule: c,
+      typing: this.#typing,
+      wakeProtected: this.#wakeProtect > 0,
+      explore: this.#explore,
+      random: this.#random,
+      bodyRect,
+      pickInterestingPlatform: (): Platform | null => {
+        const scored = scorePlatforms(ctx.snapshot, this.#explore, { personality: this.#p, favoriteSemantic: favorite, interests: this.#interests, here: { x: ctx.loco.x, y: ctx.loco.y }, anchorId: ctx.loco.anchorPlatformId, bodyRect });
+        const top = scored.slice(0, 5);
+        const total = top.reduce((s, x) => s + x.score, 0);
+        if (!(total > 0)) return null;
+        let r = this.#random() * total;
+        for (const x of top) {
+          r -= x.score;
+          if (r <= 0) return x.platform;
+        }
+        return top[0]?.platform ?? null;
+      },
+      anchor: (): Platform | null => {
+        const id = ctx.loco.anchorPlatformId;
+        return id === null ? null : (ctx.snapshot.platforms.find((p) => p.id === id) ?? null);
+      },
+    };
+  }
+
+  #push(p: Pending): void {
+    if (this.#pending.length < 4) this.#pending.push(p);
+  }
+
+  #react(expr: string, sec: number): void {
+    this.#reaction = { expr, t: sec };
+  }
+
+  #wake(line: string | null): void {
+    if (!this.#asleep) return;
+    this.#asleep = false;
+    this.#current = null;
+    this.#push({ id: 'wake', decision: { type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.4 }, say: line ?? undefined });
+  }
+
+  #expression(): string {
+    const d = this.#drives;
+    const s = this.#stimuli;
+    if (this.#dizzy > 0) return 'dizzy';
+    if (this.#reaction) return this.#reaction.expr;
+    if (this.#asleep) return 'sleepy';
+    if (s.annoyance > 45) return this.#p.shy > 0.6 ? 'shy' : 'annoyed';
+    if (s.warmth > 45) return 'love';
+    if (s.arousal > 45) return 'surprised';
+    if (d.energy < 30) return 'sleepy';
+    if (this.#typing && this.#p.studious >= 0.7) return 'focused';
+    if (d.mood > 78) return 'happy';
+    if (d.mood < 38) return 'sad';
+    if (d.curiosity > 75) return 'curious';
+    return 'neutral';
+  }
+}
+
+function holdOf(d: BrainDecision): number {
+  switch (d.type) {
+    case 'pose':
+      return d.durationSec;
+    case 'peek':
+      return d.durationSec + 1;
+    case 'navigate':
+      return 25;
+    case 'wanderPlatform':
+      return 8;
+    case 'castSkill':
+      return 6;
+    case 'sleep':
+      return 60;
+  }
+}
+
+/** 前三名的 Softmax 抽样（温度 0.12） */
+function softmax<T extends { readonly score: number }>(items: ReadonlyArray<T>, random: () => number): T | null {
+  if (items.length === 0) return null;
+  const max = Math.max(...items.map((i) => i.score));
+  const w = items.map((i) => Math.exp((i.score - max) / SOFTMAX_T));
+  const total = w.reduce((a, b) => a + b, 0);
+  let r = random() * total;
+  for (let i = 0; i < items.length; i++) {
+    r -= w[i] ?? 0;
+    if (r <= 0) return items[i] ?? null;
+  }
+  return items.at(-1) ?? null;
+}
+
+/** 工厂：宠物配置里 createMind: () => createLifeMind({ personality, schedule }) */
+export function createLifeMind(config: LifeMindConfig = {}): LifeMind {
+  return new LifeMind(config);
+}

@@ -26,6 +26,9 @@
       "path": "./packages/kit-motion"
     },
     {
+      "path": "./packages/kit-brain"
+    },
+    {
       "path": "./packages/testkit"
     },
     {

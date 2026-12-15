@@ -71,6 +71,7 @@
 | G13 | 蓝图 7.4 定义了 `skill` 事件（start / complete / aborted），但 `PetModule` 没有任何途径把技能生命周期告诉内核：内核不理解技能内部，只能轮询 `getInspectState()`，而且分不清完成与中止 | `PetWorld.emitState` 的 patch 增加可选 `skillEvent: { skillId, stage }`，内核收到即发出 `skill` 事件；`createModularPet` 由 `SkillRunner` 自动上报，自定义宠物按需调用 |
 
 | G14 | 2.3 规定所有后端的物理链由 `kit-motion` 提供，但工具包之间不能互引，躯体后端拿不到链 | 契约增加 `PhysicsChainSpec` / `PhysicsChainRoot` / `PhysicsChain` / `PhysicsChainFactory`；`kit-motion` 导出 `createVerletChain`，宠物包组装时注入躯体后端（P3.1 修订） |
+| G15 | 2.5.3 台词表里的摸摸、连戳、入睡、醒来、同伴问候、新页面、久别重逢等台词由大脑的情绪与事件触发，但 `MindAdapter.step` 没有说话或发声的出口；`interruptPriority` 的数字方向也没写明，`createModularPet` 与 8.4 的 P0 > P3 相反 | `step` 输出增加可选 `say`（词典键）与 `sound`（微音效预设），`createModularPet` 负责显示与播放；`interruptPriority` 约定为 P 级别本身（0 最紧急），≤ 2 的决策可打断正在进行的技能（P3.2 修订） |
 另：`Studio` 使用 React 只限 `apps/studio`；库包零框架依赖。
 
 ---
@@ -212,6 +213,13 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
   - 向上跳不从目标台面正下方穿板，而是从目标侧边起跳落到台沿上。
   - 物理链按 G14 经契约注入躯体后端；链的根节点按子步发生时刻在两帧之间插值，使链尖轨迹与帧率无关。
   - 集成验收：`pets/dummy-box/test/kit-integration.test.ts` 维护“正式实现替换表”，每个阶段 3 PR 往表里加一行；dummy-box 换上 `kit-motion` 后通过宠物一致性套件与 600s 自主生活。
+
+- P3.2 实现说明：
+  - G15：大脑经 `step` 输出 `say` / `sound`，`createModularPet` 负责显示台词（词典里没有的键静默忽略）与播放音效；`interruptPriority` 明确为 P 级别（0 最紧急），≤ 2 的决策可打断技能（此前 `createModularPet` 的方向与 8.4 相反，已改正，灰盒大脑同步调整）。
+  - 熟睡时轻抚与悬停不再叫醒宠物（`createModularPet` 原先任何手势都会叫醒，与 8.4 交互响应表不符）。
+  - 首次见面的 `line.hello.first` 在内核引导气泡（6s）之后再说，避免两个气泡互相覆盖；离开 ≥ 4 小时回来说 `line.hello.again`。
+  - “同一意图连续占用上限”定为 150s（睡眠除外，睡眠另有 10h 上限）：超过后该意图得分打三折，24h 模拟断言没有任何非睡眠意图连续占用超过上限。
+  - 外接大脑的 `plan()` 超时与丢弃规则已在 P2.2 的 `createModularPet` 实现并测试；`LifeMind` 本身不实现 `plan()`（官方宠物不联网，第 11.3 节）。
 
 - **阶段 3 准出**：跨刷新率物理一致；24h 自主生活零死循环零卡死；强关漫游主权页 `< 50ms` 接管；跨版本迁移与重置防回写全绿。
 

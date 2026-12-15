@@ -1,0 +1,103 @@
+import type { StageViewportInfo } from '@pawge/contracts';
+
+function same(a: StageViewportInfo, b: StageViewportInfo): boolean {
+  return (
+    a.width === b.width &&
+    a.height === b.height &&
+    a.dpr === b.dpr &&
+    a.pinchScale === b.pinchScale &&
+    a.reducedMotion === b.reducedMotion &&
+    a.pageVisible === b.pageVisible &&
+    a.visible.x === b.visible.x &&
+    a.visible.y === b.visible.y &&
+    a.visible.width === b.visible.width &&
+    a.visible.height === b.visible.height
+  );
+}
+
+/** 读取当前视口信息；坐标以布局视口为准（蓝图第 2 章不变量） */
+export function measureViewport(win: Window): StageViewportInfo {
+  const doc = win.document;
+  const width = doc.documentElement.clientWidth || win.innerWidth;
+  const height = doc.documentElement.clientHeight || win.innerHeight;
+  const vv = win.visualViewport;
+  const visible = vv ? { x: vv.offsetLeft, y: vv.offsetTop, width: vv.width, height: vv.height } : { x: 0, y: 0, width, height };
+  return {
+    width,
+    height,
+    dpr: win.devicePixelRatio || 1,
+    visible,
+    pinchScale: vv?.scale ?? 1,
+    reducedMotion: win.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    pageVisible: doc.visibilityState !== 'hidden',
+  };
+}
+
+/**
+ * 视口跟踪（蓝图 3.1 第 2 条）：resize、visualViewport、一次性自重绑的 matchMedia(resolution)、减动效与页面可见性。
+ * 只在值真正变化时回调。
+ */
+export class ViewportTracker {
+  readonly #win: Window;
+  readonly #onChange: (info: StageViewportInfo, prev: StageViewportInfo) => void;
+  readonly #ac = new AbortController();
+  /** MediaQueryList 的监听显式移除：部分环境不支持以 signal 注销它们 */
+  readonly #mqls: Array<() => void> = [];
+  #dprUnbind: (() => void) | null = null;
+  #info: StageViewportInfo;
+
+  constructor(win: Window, onChange: (info: StageViewportInfo, prev: StageViewportInfo) => void) {
+    this.#win = win;
+    this.#onChange = onChange;
+    this.#info = measureViewport(win);
+    const signal = this.#ac.signal;
+    const update = (): void => {
+      this.refresh();
+    };
+    win.addEventListener('resize', update, { passive: true, signal });
+    win.visualViewport?.addEventListener('resize', update, { passive: true, signal });
+    win.visualViewport?.addEventListener('scroll', update, { passive: true, signal });
+    const rm = win.matchMedia('(prefers-reduced-motion: reduce)');
+    rm.addEventListener('change', update);
+    this.#mqls.push(() => {
+      rm.removeEventListener('change', update);
+    });
+    win.document.addEventListener('visibilitychange', update, { signal });
+    this.#bindDpr();
+  }
+
+  get info(): StageViewportInfo {
+    return this.#info;
+  }
+
+  refresh(): void {
+    const next = measureViewport(this.#win);
+    if (same(next, this.#info)) return;
+    const prev = this.#info;
+    this.#info = next;
+    if (next.dpr !== prev.dpr) this.#bindDpr();
+    this.#onChange(next, prev);
+  }
+
+  dispose(): void {
+    this.#ac.abort();
+    for (const off of this.#mqls) off();
+    this.#dprUnbind?.();
+    this.#dprUnbind = null;
+  }
+
+  /** matchMedia(resolution) 只在离开当前 dpr 时触发一次，因此每次触发后按新 dpr 重新绑定 */
+  #bindDpr(): void {
+    this.#dprUnbind?.();
+    const mq = this.#win.matchMedia(`(resolution: ${String(this.#info.dpr)}dppx)`);
+    const onChange = (): void => {
+      this.#dprUnbind?.();
+      this.#dprUnbind = null;
+      this.refresh();
+    };
+    mq.addEventListener('change', onChange);
+    this.#dprUnbind = () => {
+      mq.removeEventListener('change', onChange);
+    };
+  }
+}

@@ -182,6 +182,10 @@ export class FakeStage implements StageController {
     this.hooks.onLifecycle(event);
   }
 
+  hotkey(action: Parameters<StageHooks['onHotkey']>[0]): void {
+    this.hooks.onHotkey(action);
+  }
+
   resize(patch: Partial<StageViewportInfo>): void {
     this.viewport = { ...this.viewport, ...patch };
     this.hooks.onViewportChange(this.viewport);

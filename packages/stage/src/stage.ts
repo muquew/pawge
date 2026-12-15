@@ -1,0 +1,322 @@
+import type {
+  BubbleRenderPayload,
+  ContextMenuAction,
+  EntityId,
+  PetMeta,
+  PawgeRuntimeModules,
+  StageChromeProvider,
+  StageController,
+  StageHooks,
+  StageViewportInfo,
+} from '@pawge/contracts';
+import { API_VERSION } from '@pawge/vocab';
+import { HANDSHAKE_EVENT } from './constants.js';
+import { buildStageDom, findExistingStage, type StageDom } from './host.js';
+import { InputPipeline } from './input.js';
+import { FrameScheduler, type FrameClock, type StageTier } from './scheduler.js';
+import { DomSlotSurfaces } from './surfaces.js';
+import { pickTarget, type TargetCandidate } from './target-picker.js';
+import { ViewportTracker } from './viewport.js';
+
+export type StageOptions = Parameters<PawgeRuntimeModules['createStage']>[0];
+
+/** 测试与特殊宿主可替换的环境 */
+export interface StageEnv {
+  readonly window: Window;
+  readonly clock?: FrameClock | undefined;
+  readonly now?: (() => number) | undefined;
+}
+
+export class StageConflictError extends Error {
+  readonly code = 'ERR_STAGE_CONFLICT' as const;
+  readonly recoverable = true;
+}
+
+/** 握手协议（蓝图 3.1 第 3 条、7.6）：detail 一律为 JSON 字符串，跨扩展隔离世界也能读取 */
+export interface HandshakeQuery {
+  readonly type: 'query';
+  readonly nonce: string;
+}
+export interface HandshakeReply {
+  readonly type: 'reply';
+  readonly nonce: string;
+  readonly apiVersion: number;
+  /** 是否接受访客宠物（扩展把用户自己的宠物交给站长舞台托管）；1.0 的舞台由组装根决定 */
+  readonly guestPets: boolean;
+}
+
+/**
+ * 询问页面上已有的舞台（扩展与 SDK 共存时使用）；无舞台或超时返回 null。
+ */
+export function queryExistingStage(win: Window, timeoutMs = 300): Promise<HandshakeReply | null> {
+  if (!findExistingStage(win.document)) return Promise.resolve(null);
+  const nonce = Math.random().toString(36).slice(2);
+  return new Promise((resolve) => {
+    const ac = new AbortController();
+    const timer = setTimeout(() => {
+      ac.abort();
+      resolve(null);
+    }, timeoutMs);
+    win.document.addEventListener(HANDSHAKE_EVENT, (e) => {
+      const msg = parseHandshake(e);
+      if (msg?.type === 'reply' && msg.nonce === nonce) {
+        clearTimeout(timer);
+        ac.abort();
+        resolve(msg);
+      }
+    }, { signal: ac.signal });
+    win.document.dispatchEvent(new CustomEvent(HANDSHAKE_EVENT, { detail: JSON.stringify({ type: 'query', nonce } satisfies HandshakeQuery) }));
+  });
+}
+
+function parseHandshake(e: Event): HandshakeQuery | HandshakeReply | null {
+  const detail = (e as CustomEvent<unknown>).detail;
+  if (typeof detail !== 'string') return null;
+  try {
+    const v = JSON.parse(detail) as unknown;
+    if (typeof v === 'object' && v !== null && 'type' in v && 'nonce' in v) return v as HandshakeQuery | HandshakeReply;
+  } catch {
+    // 非本协议的事件
+  }
+  return null;
+}
+
+interface Slot {
+  readonly surfaces: DomSlotSurfaces;
+}
+
+/**
+ * DOM 舞台（蓝图第 3 章）：StageController 的官方实现。
+ * 只负责采集、归一化与呈现；一切判断与编排经 StageHooks 交回 core。
+ */
+export class DomStage implements StageController {
+  readonly proxyHostElement: HTMLElement;
+  readonly #win: Window;
+  readonly #dom: StageDom;
+  readonly #hooks: StageHooks;
+  readonly #chrome: StageChromeProvider;
+  readonly #baseZ: number;
+  readonly #now: () => number;
+  readonly #slots = new Map<string, Slot>();
+  readonly #scheduler: FrameScheduler;
+  readonly #viewport: ViewportTracker;
+  readonly #input: InputPipeline;
+  readonly #ac = new AbortController();
+  #visible = true;
+  #modalYield = false;
+  #picking = 0;
+  #disposed = false;
+
+  constructor(opts: StageOptions, env: StageEnv) {
+    const win = env.window;
+    const doc = win.document;
+    if (findExistingStage(doc)) throw new StageConflictError('页面上已有 Pawge 舞台（同页单舞台，蓝图 7.6）');
+    this.#win = win;
+    this.#hooks = opts.hooks;
+    this.#chrome = opts.chrome;
+    this.#baseZ = opts.zIndex;
+    this.#now = env.now ?? (() => win.performance.now());
+    this.#dom = buildStageDom(doc, opts);
+    this.proxyHostElement = this.#dom.proxiesEl;
+
+    const clock: FrameClock = env.clock ?? {
+      requestFrame: (cb) => win.requestAnimationFrame(cb),
+      cancelFrame: (h) => {
+        win.cancelAnimationFrame(h);
+      },
+    };
+    this.#scheduler = new FrameScheduler(
+      clock,
+      (frame) => {
+        try {
+          this.#hooks.onFrame(frame);
+        } finally {
+          for (const { slotId } of frame.dueSlots) this.#slots.get(slotId)?.surfaces.releaseIdle();
+        }
+      },
+      (now) => {
+        this.#input.onAnimationFrame(now);
+      },
+    );
+    this.#viewport = new ViewportTracker(win, (info, prev) => {
+      this.#onViewport(info, prev);
+    });
+    this.#input = new InputPipeline({
+      win,
+      viewportEl: this.#dom.viewportEl,
+      hooks: opts.hooks,
+      hotkeys: opts.hotkeys,
+      now: this.#now,
+      interactive: () => this.#visible && !this.#modalYield && this.#picking === 0 && this.#viewport.info.pageVisible,
+      isChromeTarget: (path) => path.includes(this.#dom.chromeLayer) || path.includes(this.#dom.targetLayer),
+    });
+    this.#chrome.mount(this.#dom.chromeLayer);
+    this.#layoutChrome(this.#viewport.info);
+    this.#listenLifecycle();
+  }
+
+  get viewport(): StageViewportInfo {
+    return this.#viewport.info;
+  }
+
+  /** 当前整体帧率档（诊断用） */
+  get frameTier(): StageTier {
+    return this.#scheduler.tier;
+  }
+
+  /** 舞台宿主元素（测试与诊断用） */
+  get hostElement(): HTMLElement {
+    return this.#dom.host;
+  }
+
+  showBubble(payload: BubbleRenderPayload, peerAnchors: ReadonlyArray<{ readonly x: number; readonly y: number }>): void {
+    const p = this.#toChrome(payload.anchorX, payload.anchorY);
+    this.#chrome.showBubble({ ...payload, anchorX: p.x, anchorY: p.y }, peerAnchors.map((a) => this.#toChrome(a.x, a.y)));
+  }
+
+  hideBubble(slotId: string): void {
+    this.#chrome.hideBubble(slotId);
+  }
+
+  openMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, opts: { readonly theme: 'light' | 'dark'; readonly via: 'pointer' | 'keyboard' }): void {
+    // 键盘打开时没有指针位置：放在可见区中央偏上
+    const vis = this.#viewport.info.visible;
+    const at = opts.via === 'keyboard' && !Number.isFinite(x) ? { x: vis.x + vis.width / 2, y: vis.y + vis.height / 3 } : { x, y };
+    const p = this.#toChrome(at.x, at.y);
+    this.#chrome.openContextMenu(p.x, p.y, items, opts.theme);
+  }
+
+  closeMenu(): void {
+    this.#chrome.closeContextMenu();
+  }
+
+  allocateSlotSurfaces(slotId: string, renderMode: PetMeta['renderMode']): DomSlotSurfaces {
+    this.releaseSlotSurfaces(slotId);
+    const container = this.#dom.createSlotContainer(slotId);
+    const surfaces = new DomSlotSurfaces(container, renderMode, {
+      dpr: () => this.#viewport.info.dpr,
+      now: this.#now,
+      viewport: () => this.#viewport.info,
+    });
+    this.#slots.set(slotId, { surfaces });
+    this.#scheduler.addSlot(slotId, 'active');
+    return surfaces;
+  }
+
+  releaseSlotSurfaces(slotId: string): void {
+    const slot = this.#slots.get(slotId);
+    if (!slot) return;
+    this.#slots.delete(slotId);
+    this.#scheduler.removeSlot(slotId);
+    slot.surfaces.destroy();
+  }
+
+  setModalYield(active: boolean, modalMinZIndex: number | null): void {
+    this.#modalYield = active;
+    this.#dom.setZIndex(active && modalMinZIndex !== null ? Math.max(0, modalMinZIndex - 1) : this.#baseZ);
+    if (active) this.#input.reset();
+  }
+
+  setVisible(visible: boolean): void {
+    if (visible === this.#visible) return;
+    this.#visible = visible;
+    this.#dom.viewportEl.toggleAttribute('data-hidden', !visible);
+    if (!visible) {
+      this.#input.reset();
+      this.#chrome.closeContextMenu();
+    }
+    this.#syncRunning();
+  }
+
+  setSlotFrameRate(slotId: string, tier: 'active' | 'idle' | 'sleep'): void {
+    this.#scheduler.setTier(slotId, tier);
+  }
+
+  setSlotVeil(slotId: string, opacity: number): void {
+    const slot = this.#slots.get(slotId);
+    if (slot) slot.surfaces.container.style.opacity = opacity >= 1 ? '' : String(Math.max(0, opacity));
+  }
+
+  async pickTarget(candidates: ReadonlyArray<TargetCandidate>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal }): Promise<EntityId | null> {
+    this.#picking++;
+    this.#input.reset();
+    try {
+      return await pickTarget({ layer: this.#dom.targetLayer, chromeLayer: this.#dom.chromeLayer, labelFor: (c, i) => (c.ok === true ? String(i + 1) : `${String(i + 1)} · ${c.ok.reason}`) }, candidates, opts);
+    } finally {
+      this.#picking--;
+    }
+  }
+
+  announce(text: string): void {
+    const live = this.#dom.liveEl;
+    // 先清空再写入，保证同一句话重复播报也会被读出
+    live.textContent = '';
+    this.#win.setTimeout(() => {
+      if (!this.#disposed) live.textContent = text;
+    }, 50);
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    this.#ac.abort();
+    this.#input.dispose();
+    this.#scheduler.dispose();
+    this.#viewport.dispose();
+    for (const id of [...this.#slots.keys()]) this.releaseSlotSurfaces(id);
+    this.#chrome.dispose();
+    this.#dom.destroy();
+  }
+
+  #syncRunning(): void {
+    this.#scheduler.setRunning(this.#visible && this.#viewport.info.pageVisible);
+  }
+
+  #toChrome(x: number, y: number): { x: number; y: number } {
+    const v = this.#viewport.info;
+    return { x: (x - v.visible.x) * v.pinchScale, y: (y - v.visible.y) * v.pinchScale };
+  }
+
+  /** 浮层层跟随可见区，并以 1 / pinchScale 反向缩放：双指放大时菜单文字不跟着变大（蓝图 3.1） */
+  #layoutChrome(v: StageViewportInfo): void {
+    const s = this.#dom.chromeLayer.style;
+    s.width = `${String(v.visible.width * v.pinchScale)}px`;
+    s.height = `${String(v.visible.height * v.pinchScale)}px`;
+    s.transform = `translate(${String(v.visible.x)}px, ${String(v.visible.y)}px) scale(${String(1 / v.pinchScale)})`;
+  }
+
+  #onViewport(info: StageViewportInfo, prev: StageViewportInfo): void {
+    if (info.dpr !== prev.dpr) for (const slot of this.#slots.values()) slot.surfaces.setDpr(info.dpr);
+    this.#layoutChrome(info);
+    if (info.pageVisible !== prev.pageVisible) {
+      if (!info.pageVisible) this.#input.reset();
+      this.#syncRunning();
+    }
+    this.#hooks.onViewportChange(info);
+  }
+
+  #listenLifecycle(): void {
+    const win = this.#win;
+    const signal = this.#ac.signal;
+    for (const type of ['beforeprint', 'afterprint', 'pagehide', 'pageshow'] as const) {
+      win.addEventListener(type, () => {
+        this.#hooks.onLifecycle(type);
+      }, { signal });
+    }
+    win.document.addEventListener('visibilitychange', () => {
+      this.#viewport.refresh();
+      this.#hooks.onLifecycle(win.document.visibilityState === 'hidden' ? 'hidden' : 'visible');
+    }, { signal });
+    win.document.addEventListener(HANDSHAKE_EVENT, (e) => {
+      const msg = parseHandshake(e);
+      if (msg?.type !== 'query') return;
+      const reply: HandshakeReply = { type: 'reply', nonce: msg.nonce, apiVersion: API_VERSION, guestPets: false };
+      win.document.dispatchEvent(new CustomEvent(HANDSHAKE_EVENT, { detail: JSON.stringify(reply) }));
+    }, { signal });
+  }
+}
+
+/** PawgeRuntimeModules.createStage 的官方实现 */
+export function createStage(opts: StageOptions, env: StageEnv = { window: globalThis.window }): StageController {
+  return new DomStage(opts, env);
+}

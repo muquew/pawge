@@ -11,6 +11,9 @@
       "path": "./packages/vocab"
     },
     {
+      "path": "./packages/stage"
+    },
+    {
       "path": "./packages/testkit"
     },
     {

@@ -80,8 +80,9 @@ export default tseslint.config(
           allow: { to: { element: { types: [...e.allow, ...TEST_EXTRA_ALLOW] } } },
         })),
       }],
-      // 测试可以在模块顶层准备 DOM 夹具
+      // 测试可以在模块顶层准备 DOM 夹具；测试代码不进入任何产物，可以读取夹具内容做断言
       'pawge/no-toplevel-browser-globals': 'off',
+      'pawge/no-host-content-read': 'off',
     },
   },
   {

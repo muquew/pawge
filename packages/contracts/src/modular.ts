@@ -1,0 +1,230 @@
+/** 宠物内部四维正交契约：Puppet ⊥ Locomotion ⊥ Skill ⊥ Mind，以及分层合成管线（蓝图 2.2）。 */
+import type { CharacterSpec, ContactMarker } from './character.js';
+import type { PageSnapshot } from './perception.js';
+import type { PetInspectState, PetMeta, PetPeerInfo, PetSkillMeta, PetWorld } from './pet.js';
+import type { EntityId, Rect2D } from './primitives.js';
+import type { InteractionVerb, MaterialResponse } from './skills.js';
+import type { StageInteractionEvent } from './stage.js';
+import type { SlotSurfaces } from './surface.js';
+
+/** 1. 纯躯体木偶契约：只负责躯体微物理步进与向传入的 2D/WebGL 上下文绘制自身（不自行清屏或抢占全局遮挡） */
+export interface PuppetFrameInput {
+  readonly x: number;
+  readonly y: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly facing: -1 | 1;
+  readonly turnTarget?: number | undefined; // [-1, 1] 2.5D 转身目标
+  readonly pose: string;        // 已由 createModularPet 按 CharacterSpec.fallback 与 capabilities 解析为后端支持的姿态
+  readonly gaitPhase: number;
+  readonly expression: string;
+  readonly gazeTarget: { readonly x: number; readonly y: number } | null;
+  readonly blinkMode: 'fast' | 'normal' | 'slow';
+  readonly chainMoodScale: { readonly stiffness: number; readonly amplitude: number };
+  /** 整体拟态目标色（sRGB 0-255）；后端把它按色板令牌映射混合（第 2.4 节第 5 条），null 表示还原 */
+  readonly paletteOverride?: readonly [number, number, number] | null | undefined;
+  readonly squashStretch: { readonly sx: number; readonly sy: number; readonly tiltRad: number };
+  readonly groundDistancePx: number; // 供 RenderPipeline 统一绘制接触阴影（第 2.4 节第 2 条）
+}
+
+/** 躯体后端声明自己实际支持的词表子集（第 2.4 节），技能与大脑据此选择或回退 */
+export interface PuppetCapabilities {
+  readonly poses: ReadonlyArray<string>;
+  readonly expressions: ReadonlyArray<string>;
+  readonly markers: ReadonlyArray<ContactMarker>;
+  readonly turn: 'flip' | 'views' | 'continuous'; // 镜像翻转 / 多视角切换 / 3D 连续转身
+  readonly paletteOverride: boolean;
+}
+
+export interface PuppetAdapter {
+  readonly capabilities: PuppetCapabilities;
+  /** 躯体不持有画布：绘制上下文由 RenderPipeline 逐帧传入；WebGL2 后端在 mount 时拿到 gl 以上传网格与纹理 */
+  mount(viewport: PetWorld['viewport'], gl?: WebGL2RenderingContext): void;
+  resize(viewport: PetWorld['viewport']): void;
+  triggerImpulse(kind: 'poke' | 'pet' | 'land' | 'startle', intensity?: number): void;
+  step(dt: number, input: PuppetFrameInput): void;
+  /** 2D 木偶向槽位 body 层绘制躯体（ctx 已预置视口坐标变换，纳入分层遮挡合成）；3D 木偶向 body 层 WebGL2 上下文渲染并接收生效遮挡框 */
+  render2D?(ctx: CanvasRenderingContext2D, viewport: PetWorld['viewport']): void;
+  renderWebGL2?(gl: WebGL2RenderingContext, surfaceRect: Rect2D, activeOccluders: ReadonlyArray<{ readonly rect: Rect2D; readonly borderRadius: number }>, viewport: PetWorld['viewport']): void;
+  hitTest(x: number, y: number): boolean;
+  getBounds(): Rect2D | null;
+  getPaintBounds(): Rect2D | null;
+  /** 动画接触标记（如 'footDown' / 'handHit' / 'tongueReach'），供技能把宿主效果对齐到躯体动作的确切帧 */
+  onMarker?(cb: (marker: ContactMarker) => void): () => void;
+  dispose(): void;
+}
+
+/** 2. 纯空间运动契约：内置 120Hz 固定子步刚体物理、A* 寻路、实边攀爬、同伴软排斥与智能出生选址 */
+export interface LocomotionSnapshot {
+  readonly x: number;
+  readonly y: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly facing: -1 | 1;
+  readonly gaitPhase: number;
+  readonly stance: 'grounded' | 'climbing' | 'airborne' | 'dragged';
+  readonly groundDistancePx: number;
+  readonly anchorPlatformId: EntityId | null;
+  readonly scrollParentId: EntityId | null;
+  readonly peekOccluderId: EntityId | null; // 非空时仅对该卡片激活 2.5D 躯体遮挡
+  readonly inTransit: boolean;
+  readonly offscreenDurationSec: number;
+  readonly squashStretch: { readonly sx: number; readonly sy: number; readonly tiltRad: number };
+}
+
+export interface LocomotionAdapter {
+  spawn(snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void;
+  getState(): LocomotionSnapshot;
+  moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined }): boolean;
+  navigateToPlatform(platformId: EntityId, opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined }): boolean;
+  enterPeek(occluderId: EntityId): boolean;
+  exitPeek(): void;
+  hop(impulseVy?: number, vx?: number): void;
+  beginDrag(x: number, y: number): void;
+  moveDrag(x: number, y: number, dx: number, dy: number): void;
+  releaseDrag(vx: number, vy: number): void;
+  abortTransit(): void;
+  step(dt: number, snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): LocomotionSnapshot;
+}
+
+/** 3. 五阶段可打断技能协程契约：严格分离“施法在途瞬态道具”与“施法后驻留世界的随页印记” */
+export interface WorldDecalSpec {
+  readonly id?: string | undefined;
+  readonly platformId: EntityId;
+  readonly ttlSec: number; // 技能协程结束后继续在目标平台上驻留并渐隐的时长（上限池 16 个 FIFO，unmount/关闭特效即刻清空）
+  /** 绘制于 fxUnder 层，ctx 已预置视口坐标并裁剪到 platformRect（随嵌套滚动实时更新） */
+  render(ctx: CanvasRenderingContext2D, platformRect: Rect2D, ageSec: number, alpha: number): void;
+}
+
+export interface SkillRenderLayer {
+  /** 绘制于 fxOver 层（躯体之上）；返回本帧内容包围盒，供画布按需扩缩，返回 null 表示本帧无内容 */
+  renderForegroundProps?(ctx: CanvasRenderingContext2D, snapshot: PageSnapshot, viewport: PetWorld['viewport']): Rect2D | null;
+  hitTestProp?(x: number, y: number): boolean; // 允许用户点击/拍打正在把玩的刚体字块或长舌头
+}
+
+/** 技能使用的效果通道等级（第 5.2 节）；声明所需最高等级，环境不允许时协程自动走更低等级分支 */
+export type EffectTier = 'overlay' | 'composite' | 'proxy';
+
+export interface SkillExecutionContext {
+  readonly signal: AbortSignal;
+  readonly world: PetWorld;
+  readonly locomotion: LocomotionAdapter;
+  readonly puppet: PuppetAdapter;
+  readonly targetPlatformId: EntityId | null;
+  /** 本次施放来源：自主或用户点播（第 5.8 节） */
+  readonly origin: 'auto' | 'user';
+  /** 目标平台的材质反应（弹性上限、音色、印记风格），由引擎查表给出 */
+  readonly response: MaterialResponse | null;
+  setStage(stage: 'approach' | 'windup' | 'sustain' | 'resolve'): void;
+  setPoseAndExpr(pose: string, expression?: string): void;
+  setPaletteOverride(rgb: readonly [number, number, number] | null): void;
+  /** 注册施法期间瞬态前景道具（长舌头/手中字块），协程结束或 abort 自动销毁 */
+  registerRenderLayer(layer: SkillRenderLayer): () => void;
+  /** 投射施法完成后继续驻留平台表面的随页印记（荧光划线/印章/蜕皮），独立按 ttlSec 渐隐消散 */
+  spawnDecal(decal: WorldDecalSpec): () => void;
+  /** 当前允许的最高效果等级（受 domEffects 策略、减动效、目标能力与安全裁决共同决定） */
+  readonly allowedTier: EffectTier;
+  waitSeconds(sec: number): Promise<void>;
+  waitUntilArrived(timeoutSec: number): Promise<boolean>;
+  /** 等待躯体动画发出指定接触标记，使“脚落下的那一帧”按钮才下沉 */
+  waitForMarker(marker: ContactMarker, timeoutSec: number): Promise<boolean>;
+}
+
+export interface SkillDefinition {
+  readonly meta: PetSkillMeta;          // meta.maxTier 即该技能最高效果等级
+  /** 用到的互动动词（第 5.7 节）；引擎据材质反应表判断某个平台能否作为目标 */
+  readonly verbs: ReadonlyArray<InteractionVerb>;
+  /** 自主施放或自动选目标时调用：返回最佳目标与效用分 */
+  scoreSuitability(snapshot: PageSnapshot, loco: LocomotionSnapshot): { readonly targetId: EntityId | null; readonly score: number };
+  /** 选目标模式下逐个过滤候选（在材质反应表过滤之后），返回 false 时附带给用户看的原因键 */
+  canTarget?(platformId: EntityId, snapshot: PageSnapshot): true | { readonly reasonKey: string };
+  execute(ctx: SkillExecutionContext): Promise<void>;
+}
+
+export interface SkillReadiness {
+  readonly meta: PetSkillMeta;
+  readonly ready: boolean;
+  readonly bestTargetId: EntityId | null;
+  readonly score: number; // scoreSuitability 结果，[0, 1]
+}
+
+/** 4. 纯大脑决策契约 */
+export type BrainDecision =
+  | { readonly type: 'pose'; readonly pose: string; readonly expression: string; readonly gaze: { readonly x: number; readonly y: number } | null; readonly durationSec: number }
+  | { readonly type: 'navigate'; readonly targetPlatformId: EntityId; readonly speed?: 'walk' | 'run' | undefined; readonly expression?: string | undefined }
+  | { readonly type: 'wanderPlatform'; readonly offsetRatio: number; readonly speed?: 'walk' | 'run' | undefined }
+  | { readonly type: 'peek'; readonly occluderId: EntityId; readonly durationSec: number }
+  | { readonly type: 'castSkill'; readonly skillId: string; readonly targetPlatformId: EntityId | null }
+  | { readonly type: 'sleep' };
+
+/**
+ * 大脑只产出“想做什么”。隐私禁区回避、弹窗退让、拖拽等不可绕过行为由内核 SafetyGovernor 裁决（第 7.2 节），
+ * 在 Mind 之前执行并可覆盖其决策——任何自定义或 AI 大脑都无法绕过。
+ */
+export interface MindAdapter {
+  restoreMemory(data: unknown, nowMs: number): void;
+  serializeMemory(nowMs: number): unknown;
+  resetMemory(): void;
+  onInteraction(event: StageInteractionEvent, loco: LocomotionSnapshot): void;
+  onHostCue(cue: string, platformId: EntityId | null): void;
+  step(dt: number, ctx: {
+    readonly snapshot: PageSnapshot;
+    readonly loco: LocomotionSnapshot;
+    readonly peers: ReadonlyArray<PetPeerInfo>;
+    readonly localHour: number;
+    readonly reducedMotion: boolean;
+    /** 技能就绪表：由 SkillRunner 综合冷却、SkillFrequency、静默时机、打扰配额与安全裁决算好（第 5.8 节）；大脑只选不执行 */
+    readonly availableSkills: ReadonlyArray<SkillReadiness>;
+  }): {
+    readonly decision: BrainDecision | null;
+    readonly interruptPriority: 0 | 1 | 2 | 3;
+    readonly expression: string;
+    readonly blinkMode: 'fast' | 'normal' | 'slow';
+    readonly chainMoodScale: { readonly stiffness: number; readonly amplitude: number };
+    readonly inspect: Omit<PetInspectState, 'position' | 'stance'>;
+  };
+  /**
+   * 可选异步规划（外接 AI 大脑等）：由 createModularPet 按节奏调用，结果在后续 step 中被采纳；
+   * 超时、断网、非法输出或 signal 中止时一律忽略，宠物继续按同步 step 生活，绝不僵住。
+   * 隐私由构造保证：传入的快照只有几何、语义、材质与信号，不含任何页面文字、URL 或输入内容，外接大脑即使把它发往网络也泄露不了页面内容。
+   * 外接大脑的网络请求属于宠物作者与站长的选择，官方宠物不使用（第 11.3 节）。
+   */
+  plan?(ctx: {
+    readonly snapshot: PageSnapshot;
+    readonly loco: LocomotionSnapshot;
+    /** 与 step 相同的技能就绪表：外接大脑同样只能在 ready 的技能中挑选，返回不就绪技能的决策会被丢弃 */
+    readonly availableSkills: ReadonlyArray<SkillReadiness>;
+    readonly signal: AbortSignal;
+  }): Promise<BrainDecision | null>;
+}
+
+/**
+ * 5. 分层合成管线契约：把躯体、印记池与技能道具按 fxUnder / body / fxOver 落到槽位画布（第 8.1 节）。
+ * 由 kit-render-2d 提供 Canvas2DPipeline，kit-render-3d 提供 WebGLBodyPipeline（body 用 WebGL2，fx 层仍走 2D）。
+ */
+export interface RenderPipeline {
+  /** 返回 body 层的 WebGL2 上下文（2D 管线为 null），createModularPet 随后把它交给 PuppetAdapter.mount */
+  mount(surfaces: SlotSurfaces, viewport: PetWorld['viewport']): { readonly gl: WebGL2RenderingContext | null };
+  render(frame: {
+    readonly puppet: PuppetAdapter;
+    readonly loco: LocomotionSnapshot;
+    readonly snapshot: PageSnapshot;
+    readonly decals: ReadonlyArray<{ readonly spec: WorldDecalSpec; readonly ageSec: number; readonly alpha: number }>;
+    readonly props: ReadonlyArray<SkillRenderLayer>;
+    readonly viewport: PetWorld['viewport'];
+  }): void; // 隐私面纱由舞台以槽位容器 opacity 统一施加（第 7.2 节），管线无需感知
+  dispose(): void;
+}
+
+/** 四维正交零耦合组装配置：由 @pawge/kit-skills 的 createModularPet(config) 粘合为标准 PetModule */
+export interface ModularPetConfig {
+  readonly meta: PetMeta;
+  readonly character: CharacterSpec; // 第 2.4 节
+  readonly createPuppet: (variantId: string) => PuppetAdapter;
+  readonly createLocomotion: () => LocomotionAdapter;
+  readonly createMind: () => MindAdapter;
+  readonly createRenderPipeline: () => RenderPipeline;
+  readonly skills?: ReadonlyArray<SkillDefinition> | undefined;
+  readonly preload?: (() => Promise<void>) | undefined;
+  readonly migrateMemory?: ((raw: unknown, fromSchemaVersion: number) => unknown) | undefined;
+}

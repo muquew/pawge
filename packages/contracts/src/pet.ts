@@ -1,0 +1,173 @@
+/** 顶层宠物模块与世界上下文契约（蓝图 2.1）。 */
+import type { EffectTier } from './modular.js';
+import type { PageSnapshot } from './perception.js';
+import type { RoamingSlotHandoff } from './presence.js';
+import type { EntityId, Rect2D } from './primitives.js';
+import type { SafetyMode, SafetyVerdict } from './safety.js';
+import type { SlotDomSandbox } from './sandbox.js';
+import type { StageInteractionEvent } from './stage.js';
+import type { ScopedStorage } from './storage.js';
+import type { SlotSurfaces } from './surface.js';
+
+export interface PetSkillMeta {
+  readonly id: string;
+  readonly nameKey: string;
+  readonly descKey?: string | undefined;
+  readonly cooldownSec?: number | undefined;
+  /** 该技能用到的最高效果等级（第 5.2 节）；菜单据此在 domEffects 受限时标注“简化表现” */
+  readonly maxTier: EffectTier;
+  /** 触发方式（第 5.8 节）：'auto' 仅自主、'user' 仅用户点选、'both' 两者皆可 */
+  readonly trigger: 'auto' | 'user' | 'both';
+  /** 招牌技能：双击宠物时点播它（每只宠物至多一个） */
+  readonly signature?: boolean | undefined;
+  /** 用户点选时是否进入选目标模式（第 5.8 节）；false 表示宠物自行挑选最合适目标 */
+  readonly userTargeting?: boolean | undefined;
+  /** 用于菜单与技能盘的图标名（取自宠物 locales 之外的内置图标集或宠物自绘） */
+  readonly icon?: string | undefined;
+}
+
+export interface PetMeta {
+  readonly id: string; // ^[a-z0-9]+(-[a-z0-9]+)*$
+  readonly version: string;
+  /** 宠物所依据的契约主版本；内核只加载主版本一致的宠物，否则发 ERR_PET_INCOMPATIBLE（第 7.8 节） */
+  readonly apiVersion: number;
+  readonly schemaVersion: number; // 持久化记忆 Schema 版本（整数 >= 1）
+  readonly renderMode: 'canvas2d' | 'webgl2'; // 默认方案的渲染载体，必须等于默认 variant 的 renderMode（第 2.4 节）
+  readonly defaultLocale: string;
+  readonly locales?: Readonly<Record<string, Readonly<Record<string, string>>>> | undefined;
+  readonly previewUrl?: string | undefined;
+}
+
+export type PetStance = 'grounded' | 'climbing' | 'airborne' | 'dragged' | 'sleeping';
+
+export interface PetPeerInfo {
+  readonly slotId: string;
+  readonly petId: string;
+  readonly x: number;
+  readonly y: number;
+  readonly facing: -1 | 1;
+  readonly stance: PetStance;
+  readonly anchorPlatformId: EntityId | null;
+  readonly action: string;
+  readonly expression: string;
+  readonly bounds: Rect2D | null;
+}
+
+export type PetDirectorCommand =
+  | { readonly type: 'goToPlatform'; readonly targetId: EntityId }
+  | { readonly type: 'goToPoint'; readonly x: number; readonly y: number }
+  | { readonly type: 'castSkill'; readonly skillId?: string | undefined; readonly targetId?: EntityId | undefined; readonly origin: 'auto' | 'user' }
+  | { readonly type: 'say'; readonly textOrKey: string; readonly durationMs?: number | undefined; readonly expression?: string | undefined }
+  | { readonly type: 'hostCue'; readonly cueId: string; readonly targetId: EntityId | null }
+  | { readonly type: 'roamExit'; readonly edge: 'left' | 'right'; readonly targetExitYRatio?: number | undefined }
+  | { readonly type: 'roamEnter'; readonly handoff: RoamingSlotHandoff };
+
+export interface PetInspectState {
+  readonly action: string;
+  readonly expression: string;
+  readonly stance: PetStance;
+  readonly position: { readonly x: number; readonly y: number; readonly facing: -1 | 1 };
+  readonly intent?: string | undefined;
+  readonly activeRoutine?: ReadonlyArray<string> | undefined;
+  readonly activeSkill?: { readonly id: string; readonly stage: string } | null | undefined;
+  readonly drives?: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number } | undefined;
+  readonly stimuli?: { readonly arousal: number; readonly annoyance: number; readonly warmth: number } | undefined;
+  readonly scheduleFactor?: number | undefined;
+  readonly intentScores?: ReadonlyArray<{ readonly id: string; readonly score: number }> | undefined;
+}
+
+export type SynthSoundPreset = 'step' | 'hop' | 'land' | 'pop' | 'chirp' | 'purr' | 'rustle' | 'tongue' | 'stamp';
+
+export interface AudioBus {
+  readonly muted: boolean;
+  readonly effectiveSilent: boolean; // muted || 页面隐藏 || 宿主音视频播放中 || reducedMotion
+  playPreset(preset: SynthSoundPreset, opts?: { readonly volume?: number | undefined; readonly pitch?: number | undefined; readonly brightness?: number | undefined }): void; // 配方与音色见第 6.3 节
+  playTone(freqHz: number, durationMs: number, opts?: { readonly type?: OscillatorType | undefined; readonly volume?: number | undefined }): void;
+}
+
+export interface PetWorld {
+  readonly slotId: string;
+  readonly surfaces: SlotSurfaces;
+  readonly viewport: {
+    readonly width: number;
+    readonly height: number;
+    readonly dpr: number;
+    readonly scale: number;
+    /** 可见区域：visualViewport 相对布局视口的矩形与缩放倍率（未缩放时等于 {0, 0, width, height} 与 1） */
+    readonly visible: Rect2D;
+    readonly pinchScale: number;
+    readonly reducedMotion: boolean;
+    readonly theme: 'light' | 'dark';
+    readonly modalActive: boolean;
+  };
+  readonly clock: { now(): number; localHour(): number };
+  /** 内核安全裁决（隐私禁区、弹窗、拖拽等不可绕过状态），每帧更新；见第 7.2 节 */
+  readonly safety: SafetyVerdict;
+  getSnapshot(): PageSnapshot;
+  getPeers(): ReadonlyArray<PetPeerInfo>;
+  readonly domSandbox: SlotDomSandbox; // 仅限操作与回滚当前槽位自身的租约
+  readonly storage: ScopedStorage;
+  readonly audio: AudioBus;
+  readonly bubble: {
+    show(anchorX: number, anchorY: number, opts: {
+      readonly key?: string | undefined;
+      readonly text?: string | undefined;
+      readonly icon?: string | undefined;
+      readonly durationMs?: number | undefined;
+    }): void;
+    hide(): void;
+  };
+  readonly i18n: {
+    t(key: string, params?: Readonly<Record<string, string | number>>): string;
+    getLocale(): string;
+  };
+  onFlush(handler: () => Promise<void> | void): () => void;
+  requestFrameRate(mode: 'active' | 'idle' | 'sleep'): void;
+  emitState(patch: {
+    readonly action: string;
+    readonly expression: string;
+    readonly stance?: PetStance | undefined;
+    readonly anchorPlatformId?: EntityId | null | undefined;
+    readonly intent?: string | undefined;
+    readonly x?: number | undefined;
+    readonly y?: number | undefined;
+    readonly facing?: -1 | 1 | undefined;
+    /** 宠物确认已进入的安全模式（第 7.2 节）；完全自治宠物靠它通过合规检查 */
+    readonly safetyAck?: SafetyMode | undefined;
+  }): void;
+}
+
+export interface PetModule {
+  readonly meta: PetMeta;
+  preload?(): Promise<void>;
+  migrateMemory?(raw: unknown, fromSchemaVersion: number): unknown;
+  mount(world: PetWorld): Promise<void> | void;
+  update(dt: number, world: PetWorld): void; // dt 单位秒，内核硬钳制 <= 1/15 s（与最低帧率档 sleep 15fps 一致，第 8.3 节）
+  onResize?(viewport: PetWorld['viewport']): void;
+  onInteraction(event: StageInteractionEvent, world: PetWorld): void;
+  onDirectorCommand?(cmd: PetDirectorCommand, world: PetWorld): boolean;
+  getSkills?(): ReadonlyArray<PetSkillMeta>;
+  /** 技能盘所需的实时状态（第 5.8 节）；createModularPet 由 SkillRunner 的就绪表生成 */
+  getSkillStates?(): ReadonlyArray<{
+    readonly id: string;
+    readonly ready: boolean;
+    readonly cooldownRemainingSec: number;
+    readonly degradedTo: EffectTier | 'pose' | null; // 当前环境下会降级到的等级，null 表示完整表现
+    readonly disabledReasonKey: string | null;
+  }>;
+  /** 选目标模式的候选表（第 5.8 节）：内核拿到后交给 StageController.pickTarget，选中后以 castSkill 指令回传 */
+  getTargetCandidates?(skillId: string): ReadonlyArray<{ readonly id: EntityId; readonly ok: true | { readonly reasonKey: string } }>;
+  onResetMemory?(): void;
+  getInspectState?(): PetInspectState;
+  /** 命中检测须同时覆盖躯体与技能前景道具（createModularPet 自动合并 SkillRenderLayer.hitTestProp） */
+  hitTest(x: number, y: number): boolean;
+  getBounds?(): Rect2D | null;
+  /** 绘制包围盒（可大于碰撞盒：丝带、尾巴、施法外扩），用于 body 层画布定位与扩缩 */
+  getPaintBounds(): Rect2D | null;
+  /** 可选美术方案（第 2.4 节）；缺省视为只有一套方案，renderMode 取 meta.renderMode */
+  readonly variants?: ReadonlyArray<{ readonly id: string; readonly nameKey: string; readonly renderMode: 'canvas2d' | 'webgl2' }> | undefined;
+  readonly activeVariant?: string | undefined;
+  /** 在内核已按新 renderMode 准备好 body 层之后调用（第 7.1 节）；只换躯体与渲染管线，不动大脑与记忆 */
+  setVariant?(variantId: string, world: PetWorld): Promise<void> | void;
+  unmount(): Promise<void> | void;
+}

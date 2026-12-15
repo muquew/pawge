@@ -52,13 +52,13 @@
 
 ## 1. 阶段 0 的蓝图补全清单（随 P0.2 一并修订蓝图）
 
-通读蓝图后发现以下契约缺口。它们都属于工程细节（不改变用户可见行为），在 P0.2 内修订蓝图并写入契约：
+通读蓝图后发现以下契约缺口。它们都属于工程细节（不改变用户可见行为），已在 P0.2 内修订蓝图并写入契约：
 
 | 编号 | 缺口 | 修订方案 |
 | --- | --- | --- |
-| G1 | `StageController` 没有把手势、右键菜单与帧节拍交给 `core` 的出口；`PawgeRuntimeModules.createStage` 也拿不到命中检测与抢占回调，`core` 无法实现 1.4 第 1、4 步与 3.3 的调用链 | `createStage` 增加 `hooks: StageHooks`（`preemptAtPoint`、`hitTestSlots`（返回叠放最上层命中的槽位）、`onInteraction(slotId, event)`、`onMenuRequest(slotId \| null, x, y, via)`、`onFrame(frame)`）；`StageController` 增加 `showBubble` / `hideBubble` / `openMenu` / `closeMenu`（转交 `StageChromeProvider`）与只读 `viewport` 信息 |
+| G1 | `StageController` 没有把手势、右键菜单与帧节拍交给 `core` 的出口；`PawgeRuntimeModules.createStage` 也拿不到命中检测与抢占回调，`core` 无法实现 1.4 第 1、4 步与 3.3 的调用链 | `createStage` 增加 `hooks: StageHooks`（`preemptAtPoint`、`hitTestSlots`（返回叠放最上层命中的槽位）、`onInteraction(slotId, event)`、`onMenuRequest`、`onFrame`、`onViewportChange`、`onLifecycle`）；`StageController` 增加 `showBubble` / `hideBubble` / `openMenu` / `closeMenu`（转交 `StageChromeProvider`）与只读 `viewport`（`StageViewportInfo`） |
 | G2 | 四级帧率调度器归 `stage`，但没有约定多槽位不同档位如何驱动同一帧管线 | 舞台只跑一个 rAF，节拍取各槽位最高档；`onFrame` 携带“本帧到期的槽位列表与各自 dt”；`hidden` 时停 rAF（11.1 零占用） |
-| G3 | `DomSandboxController` 缺少按槽位收紧的入口，无法实现 7.2 第 2、3 条（安全裁决与隐私面纱期间禁用某槽位租约） | 增加 `setSlotRestriction(slotId, 'none' \| 'overlay-only' \| 'deny-all')`，收紧时按 `RollbackReason` 即时释放 |
+| G3 | `DomSandboxController` 缺少按槽位收紧的入口，无法实现 7.2 第 2、3 条（安全裁决与隐私面纱期间禁用某槽位租约） | 增加 `restrictSlot(slotId, restricted, reason)`：收紧时按 `reason` 即时释放该槽位全部租约，并以 `'safety'` 拒绝新会话（T0 覆盖层技能不经沙箱，因此无需区分“仅覆盖层”档） |
 | G4 | 1.4 第 2 步要求快照与本帧滚动对齐，但 `PerceptionController` 只有 `getSnapshot()`，无帧对齐语义 | 增加 `beginFrame(nowMs): PageSnapshot`：应用累积滚动增量与 `effectOffset`，返回本帧不可变快照；空闲重扫仍由感知层自行调度 |
 | G5 | 材质推断的归属前后不一：4.3 由感知层输出 `material`，5.7 / 8.5 写成 `kit-skills` 内置“材质推断” | 推断（读计算样式）归 `perception`，反应表与动词过滤归 `kit-skills`；修订 1.5、5.7、8.5 的措辞，两者仍同属“刻意不开放的点” |
 | G6 | 阶段 1 准出要求“故障注入后当帧回滚租约”，但 `dom-sandbox` 阶段 2 才实现；`testkit` 只列了存储、音频、漫游三个替身 | `testkit` 增加可记录调用的 `FakeStage`、`FakePerception`、`FakeDomSandbox` 替身（阶段 1 的 core 测试与熔断准出靠它们） |

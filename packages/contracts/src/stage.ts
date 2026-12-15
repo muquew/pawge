@@ -1,0 +1,100 @@
+/** 舞台、可插拔浮层、舞台回调与语义手势（蓝图 3.2、3.3；StageHooks 等为实施计划 G1、G2 补全）。 */
+import type { PetMeta } from './pet.js';
+import type { EntityId, Rect2D } from './primitives.js';
+import type { SlotSurfaces } from './surface.js';
+
+export interface BubbleRenderPayload {
+  readonly slotId: string;
+  readonly anchorX: number;
+  readonly anchorY: number;
+  readonly text: string;
+  readonly icon?: string | undefined;
+  readonly theme: 'light' | 'dark';
+  readonly durationMs: number;
+}
+
+export interface ContextMenuAction {
+  readonly id: string;
+  readonly label: string;
+  readonly icon?: string | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly disabledReason?: string | undefined;   // 置灰原因，读屏与悬停提示可见
+  readonly checked?: boolean | undefined;         // 单选 / 开关项
+  readonly progress?: number | undefined;         // [0, 1] 冷却进度（技能盘）
+  readonly children?: ReadonlyArray<ContextMenuAction> | undefined; // 子菜单
+  readonly onSelect?: (() => void) | undefined;   // 有 children 时可省略
+}
+
+export interface StageChromeProvider {
+  mount(hostLayer: HTMLElement): void;
+  showBubble(payload: BubbleRenderPayload, peerAnchors: ReadonlyArray<{ x: number; y: number }>): void;
+  hideBubble(slotId: string): void;
+  openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark'): void;
+  closeContextMenu(): void;
+  dispose(): void;
+}
+
+/** 舞台测得的视口信息（坐标系见第 2 章开头的唯一不变量） */
+export interface StageViewportInfo {
+  readonly width: number;
+  readonly height: number;
+  readonly dpr: number;
+  /** visualViewport 相对布局视口的可见矩形；不支持时等于 {0, 0, width, height} */
+  readonly visible: Rect2D;
+  readonly pinchScale: number;
+  readonly reducedMotion: boolean;
+  readonly pageVisible: boolean;
+}
+
+/** 四级帧率调度器的一拍：舞台只跑一个 rAF，节拍取各槽位最高档；hidden 档停掉 rAF（第 3.4 节、11.1） */
+export interface StageFrame {
+  readonly nowMs: number;
+  /** 本拍到期的槽位与各自距上次步进的真实间隔（秒，未钳制；内核再钳制到 <= 1/15 s） */
+  readonly dueSlots: ReadonlyArray<{ readonly slotId: string; readonly dt: number }>;
+}
+
+/** core 注入给舞台的回调：舞台只负责采集与归一化，判断与编排一律交回 core（第 1.4、3.3 节） */
+export interface StageHooks {
+  /** 1.4 第 1 步：捕获阶段 pointerdown 先经此让路（core 转调 DomSandboxController.preemptAtPoint），返回是否回滚了租约 */
+  preemptAtPoint(x: number, y: number): boolean;
+  /** 按槽位叠放逆序执行 getBounds + hitTest，返回命中的槽位；须为 O(槽位数)，touchstart 仲裁与悬停检测都调用它 */
+  hitTestSlots(x: number, y: number): string | null;
+  onInteraction(slotId: string, event: StageInteractionEvent): void;
+  /** 右键 / 长按 / 快捷键请求打开菜单；slotId 为 null 表示不针对具体宠物（如“它在别处”状态） */
+  onMenuRequest(request: { readonly slotId: string | null; readonly x: number; readonly y: number; readonly via: 'pointer' | 'keyboard' }): void;
+  onFrame(frame: StageFrame): void;
+  onViewportChange(viewport: StageViewportInfo): void;
+  /** 舞台统一监听的页面生命周期：core 据此回滚租约、落盘与暂停（第 3.1 节第 4 条、6.1 节第 5 条、6.2 节 bfcache） */
+  onLifecycle(event: 'beforeprint' | 'afterprint' | 'pagehide' | 'pageshow' | 'hidden' | 'visible'): void;
+}
+
+export interface StageController {
+  readonly proxyHostElement: HTMLElement; // 注入给 DomSandboxController 的 .pawge-sandbox-proxies 隔离层
+  readonly viewport: StageViewportInfo;
+  /** 浮层转交（StageChromeProvider 渲染）：文本与菜单项由 core 组装，舞台负责定位、1 / pinchScale 反向缩放与焦点管理 */
+  showBubble(payload: BubbleRenderPayload, peerAnchors: ReadonlyArray<{ readonly x: number; readonly y: number }>): void;
+  hideBubble(slotId: string): void;
+  openMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, opts: { readonly theme: 'light' | 'dark'; readonly via: 'pointer' | 'keyboard' }): void;
+  closeMenu(): void;
+  /** 为槽位创建分层自适应画布组（body 常驻，fxUnder/fxOver 惰性创建与回收） */
+  allocateSlotSurfaces(slotId: string, renderMode: PetMeta['renderMode']): SlotSurfaces;
+  releaseSlotSurfaces(slotId: string): void;
+  setModalYield(active: boolean, modalMinZIndex: number | null): void;
+  setVisible(visible: boolean): void;
+  setSlotFrameRate(slotId: string, tier: 'active' | 'idle' | 'sleep'): void;
+  /** 隐私面纱：以槽位容器 CSS opacity 施加，1 为正常（第 7.2 节） */
+  setSlotVeil(slotId: string, opacity: number): void;
+  /** 选目标模式（第 5.8 节）：显示拦截层与候选高亮，返回用户选中的 EntityId，取消时为 null */
+  pickTarget(candidates: ReadonlyArray<{ readonly id: EntityId; readonly rect: Rect2D; readonly ok: true | { readonly reason: string } }>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal }): Promise<EntityId | null>;
+  /** 经 .pawge-live 区域朗读（仅站长 announce 时使用） */
+  announce(text: string): void;
+  dispose(): void;
+}
+
+export type StageInteractionEvent =
+  | { readonly type: 'hoverStart' | 'hoverEnd'; readonly x: number; readonly y: number }
+  | { readonly type: 'tap' | 'doubleTap'; readonly x: number; readonly y: number }
+  | { readonly type: 'pet'; readonly intensity: number; readonly x: number; readonly y: number }
+  | { readonly type: 'grabStart'; readonly x: number; readonly y: number }
+  | { readonly type: 'dragMove'; readonly x: number; readonly y: number; readonly dx: number; readonly dy: number }
+  | { readonly type: 'throwRelease'; readonly x: number; readonly y: number; readonly vx: number; readonly vy: number };

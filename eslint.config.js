@@ -78,6 +78,11 @@ export default tseslint.config(
     },
   },
   {
+    // 契约签名逐字取自蓝图（如 ScopedStorage.readState<T>()），由调用方指定 T，属于有意设计
+    files: ['packages/contracts/src/**/*.ts'],
+    rules: { '@typescript-eslint/no-unnecessary-type-parameters': 'off' },
+  },
+  {
     files: PRIVACY_ALLOWLIST,
     rules: { 'pawge/no-host-content-read': 'off' },
   },

@@ -1763,12 +1763,12 @@ pawge/
 
 | 页面 | 路径 | 内容 |
 | --- | --- | --- |
-| 首页 | `/` | 两只旗舰宠物住在一篇真实排版的文章页上（标题、段落、卡片、按钮、代码块、图片、小徽章一应俱全），8 个互动动词都有可用目标；顶部一条控制栏可切换宠物、美术方案、效果深度与静音；首屏给出一行安装代码与“装进我的网站 / 安装浏览器扩展”两个入口 |
+| 首页 | `/` | 两只旗舰宠物住在一篇真实排版的文章页上（标题、段落、卡片、按钮、代码块、图片、小徽章一应俱全），8 个互动动词都有可用目标；顶部一条控制栏可切换宠物、美术方案、效果深度与静音；首屏给出一行安装代码与“装进我的网站 / 试用浏览器扩展”两个入口 |
 | 宠物图鉴 | `/pets/`、`/pets/<id>/` | 每只宠物一页：角色设定、性格五维图、作息、全部技能（每个技能一张可直接点播的演示卡片，并能切换效果深度对比降级表现）、美术方案并排切换 |
 | 快速开始 | `/docs/start/` | 单标签脚本接入、npm 接入、React / Vue / Svelte / Web Component 示例、服务端渲染注意事项、常见问题 |
 | 配置参考 | `/docs/reference/` | `PawgeOptions` 全部选项、`data-pawge-*` 地标、`PawgeDirector` 编排 API、事件表、诊断字段、错误码 |
 | 宠物创作 | `/docs/create/` | 脚手架、`CharacterSpec` 与标准词表、用工具包组装、Studio 使用、一致性测试、发布到 npm |
-| 浏览器扩展 | `/extension/` | 各浏览器商店入口、权限逐项说明、按站点规则、与站长宠物共存的规则 |
+| 浏览器扩展 | `/extension/` | 构建包下载与开发者模式安装步骤（商店上架不在 1.0 范围内）、权限逐项说明、按站点规则、与站长宠物共存的规则 |
 | 隐私与安全 | `/privacy/` | Pawge 读什么、从不读什么、存什么；CSP 与 Trusted Types 兼容；零网络外发；记忆导出与清零 |
 | 试验场 | `/playground/` | Studio 复杂拓扑试验场的公开精简版：吸顶栏、内嵌滚动区、跨域 iframe、自定义弹窗、密码框、播放中的视频，访客可亲眼看宠物如何避让与退让 |
 | 更新日志 | `/changelog/` | 版本记录 |
@@ -1801,7 +1801,7 @@ pawge/
 - **准出红线**：外观审美、微动作生命感与网页互动冲击力达 1.0 正式交付品质，异构共存与高频热切换零串扰、零泄漏。
 
 ### 阶段 5：全形态 SDK、宿主协同门户站、MV3 跨站漫游扩展与多后端终验（1.0 GA）
-- **核心交付**：完成 `@pawge/sdk`（ESM、单标签 `data-*` IIFE、`PawgeDirector` 协同 API、React/Vue/Svelte/WebComponent 封装）、`apps/site` 1.0 官方交互门户与接入文档站、`apps/extension` Manifest V3 扩展（Chromium / Firefox / Safari 三目标，含 `ExtensionRuntimePresenceAdapter` 跨域名单灵魂漫游、完整 Popup 控制台与站长 SDK 共存握手，第 7.6 - 7.7 节）；`tools/create-pawge-pet` 脚手架；验证五种躯体后端均通过同一 `PuppetAdapter` 契约与全部回归套件。
+- **核心交付**：完成 `@pawge/sdk`（ESM、单标签 `data-*` IIFE、`PawgeDirector` 协同 API、React/Vue/Svelte/WebComponent 封装）、`apps/site` 1.0 官方交互门户与接入文档站、`apps/extension` Manifest V3 扩展（Chromium / Firefox / Safari 三目标，含 `ExtensionRuntimePresenceAdapter` 跨域名单灵魂漫游、完整 Popup 控制台与站长 SDK 共存握手，第 7.6 - 7.7 节；1.0 只产出三个目标的可安装构建包，供开发者模式加载，各浏览器商店上架不在 1.0 范围内）；`tools/create-pawge-pet` 脚手架；验证五种躯体后端均通过同一 `PuppetAdapter` 契约与全部回归套件。
 - **准出红线**：Chromium / WebKit / Firefox 三大引擎 Playwright + Chaos & Soak 全绿，iOS Safari 与 Android Chrome 真机走查通过，主流重型生产网站实测稳定 60fps、后台 0 占用，隐私与零残留上线审计 100% 通过。
 
 ---

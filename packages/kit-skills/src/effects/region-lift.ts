@@ -1,0 +1,154 @@
+/**
+ * RegionLiftActor（蓝图 8.5 第 4 项；动词 lift）：
+ * T2 用整块租约让原元素隐形留位，代理体（画布复绘或样式内联克隆）被宠物叼起、晃一晃再放回原位。
+ * 合成层等级退为“被拽得一倾”，覆盖层画出被拎起时的轮廓光圈。
+ */
+import type { EntityId, Rect2D, RegionLease } from '@pawge/contracts';
+import { OVERLAY_DARK, OVERLAY_LIGHT, center, clamp, easeInOutCubic, easeOutCubic, quadBezier, type EffectOutcome, type Point2D, type SkillEffects, type VerbTier } from './core.js';
+import { DomElasticReactor } from './elastic.js';
+
+export interface LiftOptions {
+  readonly targetId?: EntityId | null | undefined;
+  /** 叼着走的秒数 */
+  readonly carrySec?: number | undefined;
+  /** 叼住点：缺省为宠物头顶；给函数时每帧取值 */
+  readonly anchor?: (() => Point2D) | undefined;
+}
+
+const PICK_SEC = 0.4;
+const PUT_SEC = 0.55;
+
+export class RegionLiftActor {
+  readonly #fx: SkillEffects;
+
+  constructor(fx: SkillEffects) {
+    this.#fx = fx;
+  }
+
+  async play(o: LiftOptions = {}): Promise<EffectOutcome> {
+    const fx = this.#fx;
+    const id = o.targetId === undefined ? fx.ctx.targetPlatformId : o.targetId;
+    let tier: VerbTier = fx.tierFor('lift', id);
+    if (tier === 'pose' || id === null) return fx.poseOnly(0.6);
+    const carrySec = clamp(o.carrySec ?? 1.4, 0.2, 6);
+    let lease: RegionLease | null = null;
+    if (tier === 'proxy') {
+      lease = fx.region(id, Math.ceil((PICK_SEC + carrySec + PUT_SEC + 1.5) * 1000));
+      if (!lease) tier = 'composite';
+    }
+    if (!lease) {
+      if (tier === 'composite') {
+        const r = await new DomElasticReactor(fx).play({ verb: 'tilt', targetId: id, strength: 0.9 });
+        if (r.tier !== 'pose' || r.aborted) return fx.outcome(r.tier);
+      }
+      return this.#halo(id);
+    }
+    return this.#carry(lease, o.anchor ?? (() => fx.head()), carrySec);
+  }
+
+  async #carry(lease: RegionLease, anchor: () => Point2D, carrySec: number): Promise<EffectOutcome> {
+    const fx = this.#fx;
+    const o0 = lease.getCurrentOriginRect();
+    if (!o0) {
+      lease.release();
+      return fx.outcome('overlay');
+    }
+    const pose = { x: center(o0).x, y: center(o0).y, rot: 0, scale: 1 };
+    const paint = lease.strategy === 'paint';
+    const removeLayer = paint
+      ? fx.layer({
+          renderForegroundProps: (ctx2d) => {
+            if (!lease.active) return null;
+            lease.moveProxy(pose.x, pose.y, pose.rot, pose.scale, ctx2d);
+            const ext = Math.hypot(o0.width, o0.height) * 0.6 * pose.scale + 6;
+            return { x: pose.x - ext, y: pose.y - ext, width: ext * 2, height: ext * 2 };
+          },
+        })
+      : null;
+    fx.ctx.puppet.triggerImpulse('poke', 0.6);
+    fx.sound('pop', 0.4);
+    let putFrom: Point2D | null = null;
+    const st = { done: false };
+    const total = PICK_SEC + carrySec + PUT_SEC;
+    await fx.frames(total + 0.5, (_dt, t) => {
+      if (!lease.active) return false;
+      const origin = lease.getCurrentOriginRect();
+      if (!origin) return false;
+      const home = center(origin);
+      const a = anchor();
+      const held = { x: a.x, y: a.y - origin.height / 2 + 4 };
+      if (t < PICK_SEC) {
+        const k = easeOutCubic(t / PICK_SEC);
+        const p = quadBezier(home, held, 30, k);
+        pose.x = p.x;
+        pose.y = p.y;
+        pose.scale = 1 + 0.06 * k;
+        pose.rot = 0.12 * k;
+      } else if (t < PICK_SEC + carrySec) {
+        const u = t - PICK_SEC;
+        pose.x = held.x;
+        pose.y = held.y + Math.sin(u * 9) * 2;
+        pose.rot = 0.12 * Math.cos(u * 7.5);
+        pose.scale = 1.06;
+      } else {
+        putFrom ??= { x: pose.x, y: pose.y };
+        const k = easeInOutCubic((t - PICK_SEC - carrySec) / PUT_SEC);
+        const p = quadBezier(putFrom, home, 40, k);
+        pose.x = p.x;
+        pose.y = p.y;
+        pose.rot *= 1 - k;
+        pose.scale = 1 + 0.06 * (1 - k);
+        if (k >= 1) {
+          pose.x = home.x;
+          pose.y = home.y;
+          pose.rot = 0;
+          pose.scale = 1;
+          st.done = true;
+        }
+      }
+      if (!paint) lease.moveProxy(pose.x, pose.y, pose.rot, pose.scale);
+      return !st.done;
+    });
+    if (st.done && !fx.aborted) await fx.ctx.waitSeconds(0);
+    lease.release();
+    removeLayer?.();
+    if (st.done) fx.ctx.puppet.triggerImpulse('land', 0.3);
+    return fx.outcome(st.done ? 'proxy' : 'overlay');
+  }
+
+  async #halo(id: EntityId): Promise<EffectOutcome> {
+    const fx = this.#fx;
+    let k = 0;
+    const removeLayer = fx.layer({
+      renderForegroundProps: (ctx2d) => {
+        const r = fx.rectOf(id);
+        return r ? drawLiftHalo(ctx2d, r, k) : null;
+      },
+    });
+    await fx.frames(0.9, (_dt, t) => {
+      k = t / 0.9;
+      return t < 0.9;
+    });
+    removeLayer();
+    return fx.outcome('overlay');
+  }
+}
+
+/** 覆盖层：被拎起时一圈虚线轮廓光圈，先扩后收 */
+export function drawLiftHalo(ctx: CanvasRenderingContext2D, r: Rect2D, k: number): Rect2D | null {
+  if (k >= 1) return null;
+  const grow = 4 + 6 * Math.sin(Math.PI * k);
+  ctx.save();
+  ctx.globalAlpha = Math.sin(Math.PI * Math.min(1, k * 1.2));
+  ctx.setLineDash([6, 4]);
+  ctx.lineDashOffset = -k * 40;
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = OVERLAY_DARK;
+  ctx.strokeRect(r.x - grow, r.y - grow, r.width + grow * 2, r.height + grow * 2);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = OVERLAY_LIGHT;
+  ctx.strokeRect(r.x - grow, r.y - grow, r.width + grow * 2, r.height + grow * 2);
+  ctx.restore();
+  const e = grow + 4;
+  return { x: r.x - e, y: r.y - e, width: r.width + e * 2, height: r.height + e * 2 };
+}

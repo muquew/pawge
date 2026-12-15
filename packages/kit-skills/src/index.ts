@@ -11,3 +11,5 @@ export { QUIET_AFTER_SCROLL_MS, QUIET_POINTER_PX, quietReason, minAutoIntervalSe
 export { DecalPool, DECAL_POOL_LIMIT } from './decals.js';
 export { KIT_SKILL_LOCALES, withKitLocales } from './locales.js';
 export { resolvePose, resolveExpression } from './pose.js';
+export * from './effects/index.js';
+export { pickTarget } from './target.js';

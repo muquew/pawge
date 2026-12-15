@@ -9,3 +9,4 @@ export { BoxLocomotion, type BoxLocomotionOptions } from './locomotion.js';
 export { BoxMind } from './mind.js';
 export { BoxPipeline } from './pipeline.js';
 export { DUMMY_CONFIG, createDummyBox } from './pet.js';
+export { createDummySkills } from './skills.js';

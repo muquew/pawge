@@ -1,0 +1,292 @@
+import { entityId, withPlatform } from '@pawge/testkit';
+import { describe, expect, it } from 'vitest';
+import { Spring, elasticStyle, foldClipPath, lensStyle, pickTarget } from '../src/index.js';
+import { effectRig, num, richSnapshot, transformsOf } from './effects-helpers.js';
+
+const CLEAN = (r: ReturnType<typeof effectRig>): void => {
+  expect(r.fw.sandbox.activeLeaseCount, '残留租约').toBe(0);
+  expect(r.fc.liveLayers.size, '残留道具层').toBe(0);
+};
+
+describe('弹簧与样式（纯函数）', () => {
+  it('材质弹簧：峰值归一为 1、回摆后静止；硬材质回得更快；stiffness 0 不形变', () => {
+    const paper = new Spring(140, 12);
+    const control = new Spring(420, 20);
+    expect(paper.at(paper.peakSec)).toBeCloseTo(1, 5);
+    expect(paper.at(paper.settleSec + 0.01)).toBe(0);
+    expect(control.settleSec).toBeLessThan(paper.settleSec);
+    expect(Math.min(...Array.from({ length: 60 }, (_, i) => paper.at(i / 60)))).toBeLessThan(0); // 有回摆
+    expect(new Spring(0, 0).at(0.1)).toBe(0);
+  });
+
+  it('press 只下沉不左右移；tilt 绕接触点旋转；bump 横向晃', () => {
+    const rect = { x: 100, y: 200, width: 200, height: 40 };
+    const p = elasticStyle('press', 1, 4, { x: 150, y: 200 }, rect, 1);
+    expect(p.translate).toBe('0px 4.00px');
+    expect(p.transformOrigin).toBe('50.0px 100%');
+    const t = elasticStyle('tilt', 1, 0.1, { x: 120, y: 200 }, rect, -1);
+    expect(t.rotate).toBe('-0.1000rad');
+    expect(t.transformOrigin).toBe('20.0px 0.0px');
+    expect(elasticStyle('bump', -1, 2, { x: 0, y: 0 }, rect, 1).translate).toBe('-2.00px 0px');
+  });
+
+  it('折角 clip-path 只切掉一个三角；放大镜局部半径 × 倍率 = 屏幕半径', () => {
+    expect(foldClipPath(200, 100, 'top-right', 30)).toBe('polygon(0.0px 0.0px, 170.0px 0.0px, 200.0px 30.0px, 200.0px 100.0px, 0.0px 100.0px)');
+    const l = lensStyle({ x: 50, y: 20 }, 40, 2);
+    expect(l.clipPath).toBe('circle(20.00px at 50.0px 20.0px)');
+    expect(l.scale).toBe('2.0000');
+  });
+});
+
+describe('DomElasticReactor（press / tilt / bump）', () => {
+  it('composite：按钮被踩下沉后回弹，宠物被弹起；结束零残留', async () => {
+    const r = effectRig('composite', 'button');
+    const out = await r.play((fx) => fx.press({ strength: 1, rebound: true }));
+    expect(out).toEqual({ tier: 'composite', degraded: false, aborted: false });
+    const ys = transformsOf(r).map((s) => num(s['translate'], /^0px (-?[\d.]+)px$/));
+    expect(Math.max(...ys)).toBeGreaterThan(3); // control 上限 4px
+    expect(Math.max(...ys)).toBeLessThanOrEqual(4.001);
+    expect(Math.min(...ys)).toBeLessThan(0); // 回弹过头
+    expect(r.fc.ctx.locomotion).toBeDefined();
+    CLEAN(r);
+  });
+
+  it('体重系数缩放力度：小宠物踩得浅', async () => {
+    const big = effectRig('composite', 'card-a');
+    await big.play((fx) => fx.press({ strength: 1 }));
+    const small = effectRig('composite', 'card-a');
+    const fxSmall = small.fx;
+    Object.defineProperty(fxSmall, 'massFactor', { value: 0.5 });
+    await small.play((fx) => fx.press({ strength: 1 }));
+    const depth = (r: ReturnType<typeof effectRig>): number => Math.max(...transformsOf(r).map((s) => num(s['translate'], /^0px (-?[\d.]+)px$/)));
+    expect(depth(small)).toBeLessThan(depth(big) * 0.6);
+  });
+
+  it('tilt / bump 在合成层分别产生旋转与横移', async () => {
+    const t = effectRig('composite', 'card-b');
+    await t.play((fx) => fx.tilt({ strength: 1, direction: -1 }));
+    expect(Math.min(...transformsOf(t).map((s) => num(s['rotate'], /^(-?[\d.]+)rad$/)))).toBeLessThan(-0.05);
+    const b = effectRig('composite', 'code');
+    await b.play((fx) => fx.bump({ strength: 1 }));
+    const xs = transformsOf(b).map((s) => num(s['translate'], /^(-?[\d.]+)px 0px$/));
+    expect(Math.max(...xs)).toBeGreaterThan(1);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(2.001); // code 只做 ≤ 2px 晃动
+  });
+
+  it('overlay：不签发租约，冲击波纹画在覆盖层', async () => {
+    const r = effectRig('overlay', 'button');
+    const out = await r.play((fx) => fx.press());
+    expect(out.tier).toBe('overlay');
+    expect(r.fw.sandbox.leases).toHaveLength(0);
+    expect(r.maxInk).toBeGreaterThan(20);
+    CLEAN(r);
+  });
+
+  it('玻璃不形变：即使允许合成也只画一道流光', async () => {
+    const r = effectRig('composite', 'glass');
+    const out = await r.play((fx) => fx.bump());
+    expect(out.tier).toBe('overlay');
+    expect(out.degraded).toBe(true);
+    expect(r.fw.sandbox.leases).toHaveLength(0);
+    expect(r.maxInk).toBeGreaterThan(20);
+  });
+
+  it('pose：没有目标或材质不允许时只做姿态表演', async () => {
+    const none = effectRig('proxy', null);
+    expect((await none.play((fx) => fx.press())).tier).toBe('pose');
+    expect(none.maxInk).toBe(0);
+    const ground = effectRig('proxy', 'ground');
+    expect((await ground.play((fx) => fx.tilt())).tier).toBe('pose');
+    expect(ground.fw.sandbox.leases).toHaveLength(0);
+  });
+
+  it('会话被拒（策略收紧）：自动落到覆盖层', async () => {
+    const r = effectRig('composite', 'card-a');
+    r.fw.sandbox.setPolicy('overlay-only');
+    const out = await r.play((fx) => fx.press());
+    expect(out.tier).toBe('overlay');
+    expect(r.maxInk).toBeGreaterThan(0);
+  });
+
+  it('中途让位（用户触碰）：合成效果当帧复原，剩余时间在覆盖层收尾', async () => {
+    const r = effectRig('composite', 'card-a');
+    const out = await r.play((fx) => fx.tilt({ strength: 1 }), [{ at: 0.1, run: () => r.fw.sandbox.rollbackAll('user-preempt') }]);
+    expect(out.tier).toBe('overlay');
+    expect(r.fw.sandbox.leases[0]?.revokedWith).toBe('user-preempt');
+    expect(r.inkAfter(0.12)).toBeGreaterThan(0);
+    CLEAN(r);
+  });
+});
+
+describe('PaperCornerFolder（fold）', () => {
+  it('composite：clip-path 切角并在覆盖层画出纸背；松手后回落、零残留', async () => {
+    const r = effectRig('composite', 'card-a');
+    const out = await r.play((fx) => fx.fold({ corner: 'top-right', holdSec: 0.5 }));
+    expect(out.tier).toBe('composite');
+    const clips = transformsOf(r).map((s) => s['clipPath']).filter((c): c is string => typeof c === 'string');
+    expect(clips.some((c) => c.startsWith('polygon('))).toBe(true);
+    expect(r.fw.sandbox.leases[0]?.kind).toBe('composite');
+    expect(r.maxInk).toBeGreaterThan(20);
+    CLEAN(r);
+  });
+
+  it('翻折大小由 pull 驱动：pull 越大切得越多', async () => {
+    const legOf = async (pull: number): Promise<number> => {
+      const r = effectRig('composite', 'card-a');
+      await r.play((fx) => fx.fold({ pull, holdSec: 0.3 }));
+      return Math.max(...transformsOf(r).map((s) => num(s['clipPath'], /polygon\(0\.0px 0\.0px, ([\d.]+)px/)).map((x) => 360 - x).filter(Number.isFinite));
+    };
+    const small = await legOf(0.3);
+    const large = await legOf(1);
+    expect(large).toBeGreaterThan(small * 2);
+    expect(large).toBeLessThanOrEqual(72.01); // 卡片短边 180 × 40%
+  });
+
+  it('overlay：只画纸背，不签发租约；不支持 fold 的材质只做姿态', async () => {
+    const r = effectRig('overlay', 'card-a');
+    expect((await r.play((fx) => fx.fold({ holdSec: 0.2 }))).tier).toBe('overlay');
+    expect(r.fw.sandbox.leases).toHaveLength(0);
+    expect(r.maxInk).toBeGreaterThan(20);
+    const code = effectRig('composite', 'code');
+    expect((await code.play((fx) => fx.fold())).tier).toBe('pose');
+  });
+
+  it('宿主不能裁剪（canClip=false）时 fold 落到覆盖层', async () => {
+    const snap = withPlatform(richSnapshot(), entityId('card-a'), { domCapabilities: { canComposite: true, canClip: false, canLiftGlyph: true, liftRegion: 'paint' } });
+    const r = effectRig('composite', 'card-a', snap);
+    expect((await r.play((fx) => fx.fold({ holdSec: 0.2 }))).tier).toBe('overlay');
+    expect(r.fw.sandbox.leases).toHaveLength(0);
+  });
+});
+
+describe('PhysicalGlyphToy（pluck）', () => {
+  it('proxy：字块颠球后磁吸归位，最后一帧与原位像素对齐才释放隐字', async () => {
+    const r = effectRig('proxy', 'heading');
+    const out = await r.play((fx) => fx.pluck({ juggles: 2 }));
+    expect(out.tier).toBe('proxy');
+    const rec = r.fw.sandbox.leases[0];
+    expect(rec?.kind).toBe('glyph');
+    const poses = rec?.proxyPoses ?? [];
+    expect(poses.length).toBeGreaterThan(10);
+    const last = poses.at(-1);
+    // 默认快照的标题矩形中心
+    expect(last?.x).toBeCloseTo(120 + 520 / 2, 6);
+    expect(last?.y).toBeCloseTo(120 + 48 / 2, 6);
+    expect(last?.rotationRad).toBe(0);
+    expect(last?.scale).toBe(1);
+    // 颠球时离开过原位：替身躯体的头顶在 y = 720
+    expect(Math.max(...poses.map((p) => p.y))).toBeGreaterThan(650);
+    expect(rec?.revokedWith).toBe('completed');
+    CLEAN(r);
+  });
+
+  it('composite：退为标题被顶得晃一晃；overlay：迸出星点；code 不可抠', async () => {
+    const c = effectRig('composite', 'heading');
+    expect((await c.play((fx) => fx.pluck())).tier).toBe('composite');
+    expect(c.fw.sandbox.leases.every((l) => l.kind === 'composite')).toBe(true);
+    const o = effectRig('overlay', 'heading');
+    expect((await o.play((fx) => fx.pluck())).tier).toBe('overlay');
+    expect(o.maxInk).toBeGreaterThan(20);
+    const code = effectRig('proxy', 'code');
+    expect((await code.play((fx) => fx.pluck())).tier).toBe('pose');
+  });
+
+  it('复制或触碰让字块当帧消失，不再绘制', async () => {
+    const r = effectRig('proxy', 'heading');
+    const out = await r.play((fx) => fx.pluck({ juggles: 4 }), [{ at: 0.3, run: () => r.fw.sandbox.rollbackAll('user-preempt') }]);
+    expect(out.tier).toBe('overlay');
+    const n = r.fw.sandbox.leases[0]?.proxyPoses.length ?? 0;
+    expect(n).toBeGreaterThan(0);
+    expect(n).toBeLessThan(14);
+    CLEAN(r);
+  });
+});
+
+describe('RegionLiftActor（lift）', () => {
+  it('proxy：徽章被叼起、晃一晃再放回原位', async () => {
+    const r = effectRig('proxy', 'badge');
+    const out = await r.play((fx) => fx.lift({ carrySec: 0.6 }));
+    expect(out.tier).toBe('proxy');
+    const poses = r.fw.sandbox.leases[0]?.proxyPoses ?? [];
+    const home = { x: 1040 + 24, y: 140 + 24 };
+    expect(Math.max(...poses.map((p) => Math.hypot(p.x - home.x, p.y - home.y)))).toBeGreaterThan(100);
+    expect(Math.max(...poses.map((p) => Math.abs(p.rotationRad)))).toBeGreaterThan(0.05);
+    const last = poses.at(-1);
+    expect(last?.x).toBeCloseTo(home.x, 6);
+    expect(last?.y).toBeCloseTo(home.y, 6);
+    CLEAN(r);
+  });
+
+  it('大图不可叼（media lift < 4% 视口）；composite 退为倾斜，overlay 画轮廓光圈', async () => {
+    const c = effectRig('composite', 'badge');
+    expect((await c.play((fx) => fx.lift())).tier).toBe('composite');
+    expect(transformsOf(c).some((s) => typeof s['rotate'] === 'string')).toBe(true);
+    const o = effectRig('overlay', 'badge');
+    expect((await o.play((fx) => fx.lift())).tier).toBe('overlay');
+    expect(o.maxInk).toBeGreaterThan(20);
+    expect(pickTarget(['lift'], richSnapshot(), { ...c.fc.ctx.locomotion.getState() }).targetId).not.toBeNull();
+  });
+});
+
+describe('LensMagnifier（lens）', () => {
+  it('composite：对真实元素施加放大与圆形裁剪，镜框画在覆盖层', async () => {
+    const r = effectRig('composite', 'code');
+    const out = await r.play((fx) => fx.magnify({ durationSec: 1 }));
+    expect(out.tier).toBe('composite');
+    const styles = transformsOf(r);
+    expect(styles.some((s) => typeof s['clipPath'] === 'string' && s['clipPath'].startsWith('circle('))).toBe(true);
+    expect(Math.max(...styles.map((s) => Number(s['scale'])))).toBeGreaterThan(1.7);
+    expect(r.maxInk).toBeGreaterThan(20);
+    CLEAN(r);
+  });
+
+  it('overlay：只画镜框；玻璃不可放大', async () => {
+    const r = effectRig('overlay', 'code');
+    expect((await r.play((fx) => fx.magnify({ durationSec: 0.8 }))).tier).toBe('overlay');
+    expect(r.fw.sandbox.leases).toHaveLength(0);
+    expect(r.maxInk).toBeGreaterThan(20);
+    const g = effectRig('composite', 'glass');
+    expect((await g.play((fx) => fx.magnify())).tier).toBe('pose');
+  });
+});
+
+describe('PlatformDecalProjector（mark）', () => {
+  it('任何等级都只画覆盖层：印记交给驻留池，贴合平台', async () => {
+    for (const tier of ['proxy', 'composite', 'overlay'] as const) {
+      for (const kind of ['highlight', 'stamp', 'footprint', 'shed', 'ink', 'scuff', 'shine'] as const) {
+        const r = effectRig(tier, 'card-a');
+        const out = await r.play((fx) => fx.mark({ kind, drawSec: 0.2 }));
+        expect(out.tier, kind).toBe('overlay');
+        expect(r.fw.sandbox.leases, kind).toHaveLength(0);
+        expect(r.fc.decals.length, kind).toBe(1);
+        expect(r.maxInk, kind).toBeGreaterThan(kind === 'shine' ? 3 : 8);
+      }
+    }
+  });
+
+  it('缺省印记取材质表；地面也能留脚印；没有目标只做姿态', async () => {
+    const r = effectRig('overlay', 'button');
+    await r.play((fx) => fx.mark({ drawSec: 0.1 }));
+    expect(r.maxInk).toBeGreaterThan(0);
+    const g = effectRig('overlay', 'ground');
+    expect((await g.play((fx) => fx.mark({ kind: 'footprint', drawSec: 0.1 }))).tier).toBe('overlay');
+    const none = effectRig('overlay', null);
+    expect((await none.play((fx) => fx.mark())).tier).toBe('pose');
+  });
+});
+
+describe('pickTarget：锚定平台规则（5.7 规则 4）', () => {
+  it('宠物站在卡片上时，fold / lift 不选这张卡；press 显式允许时可以', () => {
+    const snap = richSnapshot();
+    const loco = effectRig('overlay', null).fc.ctx.locomotion;
+    loco.navigateToPlatform(entityId('card-a'));
+    const state = loco.getState();
+    const near = (p: { id: string }): number => (p.id === entityId('card-a') ? 1 : 0.1);
+    expect(pickTarget(['fold'], snap, state, { prefer: near }).targetId).not.toBe(entityId('card-a'));
+    expect(pickTarget(['press'], snap, state, { prefer: near, allowAnchored: true }).targetId).toBe(entityId('card-a'));
+    expect(pickTarget(['pluck'], snap, state).targetId).toBe(entityId('heading'));
+    // 正承受效果的平台不被选为目标
+    const busy = withPlatform(snap, entityId('heading'), { effectOffset: { dx: 0, dy: 2, rotRad: 0 } });
+    expect(pickTarget(['pluck'], busy, state).targetId).not.toBe(entityId('heading'));
+  });
+});

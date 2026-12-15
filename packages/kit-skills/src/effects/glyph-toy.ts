@@ -1,0 +1,182 @@
+/**
+ * PhysicalGlyphToy（蓝图 8.5 第 3 项；动词 pluck）：
+ * T2 用文字租约隐去原字，覆盖层按原字体画刚体字块，在宠物头顶颠球，再沿贝塞尔磁吸归位；
+ * 与原位像素对齐后才释放隐字，视觉无缝。合成层等级退为“标题被顶得晃一晃”，覆盖层画字块迸出的星点。
+ */
+import type { EntityId, GlyphLease, Rect2D } from '@pawge/contracts';
+import { OVERLAY_DARK, OVERLAY_LIGHT, center, clamp, easeInOutCubic, quadBezier, type EffectOutcome, type Point2D, type SkillEffects, type VerbTier } from './core.js';
+import { DomElasticReactor } from './elastic.js';
+
+export interface PluckOptions {
+  readonly targetId?: EntityId | null | undefined;
+  readonly prefer?: 'start' | 'end' | 'nearPoint' | undefined;
+  /** prefer 为 nearPoint 时的视口坐标 */
+  readonly point?: Point2D | undefined;
+  /** 颠球次数 */
+  readonly juggles?: number | undefined;
+}
+
+export const GLYPH_GRAVITY = 1500;
+export const GLYPH_POP_VY = -520;
+const RETURN_SEC = 0.6;
+const MAX_TOY_SEC = 9;
+
+export class PhysicalGlyphToy {
+  readonly #fx: SkillEffects;
+
+  constructor(fx: SkillEffects) {
+    this.#fx = fx;
+  }
+
+  async play(o: PluckOptions = {}): Promise<EffectOutcome> {
+    const fx = this.#fx;
+    const id = o.targetId === undefined ? fx.ctx.targetPlatformId : o.targetId;
+    let tier: VerbTier = fx.tierFor('pluck', id);
+    if (tier === 'pose' || id === null) return fx.poseOnly(0.6);
+    let lease: GlyphLease | null = null;
+    if (tier === 'proxy') {
+      lease = fx.glyph(id, { prefer: o.prefer, x: o.point?.x, y: o.point?.y, maxDurationMs: (MAX_TOY_SEC + 1) * 1000 });
+      if (!lease) tier = 'composite';
+    }
+    if (!lease) {
+      // 降级：合成层把标题顶得晃一晃；覆盖层迸出星点
+      if (tier === 'composite') {
+        const r = await new DomElasticReactor(fx).play({ verb: 'bump', targetId: id, strength: 0.8 });
+        if (r.tier !== 'pose' || r.aborted) return fx.outcome(r.tier);
+      }
+      return this.#sparkle(id);
+    }
+    return this.#juggle(lease, Math.round(clamp(o.juggles ?? 3, 1, 8)));
+  }
+
+  async #juggle(lease: GlyphLease, juggles: number): Promise<EffectOutcome> {
+    const fx = this.#fx;
+    const o0 = lease.getCurrentOriginRect();
+    if (!o0) {
+      lease.release();
+      return fx.outcome('overlay');
+    }
+    const size = { w: o0.width, h: o0.height };
+    const start = center(o0);
+    const state = { x: start.x, y: start.y, vx: 0, vy: GLYPH_POP_VY * 0.8, rot: 0, vr: 0, scale: 1 };
+    let bounces = 0;
+    let returnFrom: Point2D | null = null;
+    let returnT = 0;
+    let rotFrom = 0;
+    const st = { done: false };
+    const removeLayer = fx.layer({
+      renderForegroundProps: (ctx2d) => {
+        if (!lease.active) return null;
+        lease.drawProxy(ctx2d, state.x, state.y, state.rot, state.scale);
+        const ext = Math.max(size.w, size.h) * 0.9 * state.scale + 4;
+        return { x: state.x - ext, y: state.y - ext, width: ext * 2, height: ext * 2 };
+      },
+      // 访客可以拍打正在颠的字块
+      hitTestProp: (x, y) => lease.active && Math.abs(x - state.x) <= size.w / 2 + 6 && Math.abs(y - state.y) <= size.h / 2 + 6,
+    });
+    fx.sound('pop', 0.45);
+    await fx.frames(MAX_TOY_SEC, (dt) => {
+      if (!lease.active) return false; // 用户触碰、复制或宿主改写：字已当帧复原
+      const origin = lease.getCurrentOriginRect();
+      if (!origin) return false;
+      if (returnFrom === null) {
+        const head = fx.head();
+        // 宠物追着字块挪头：水平方向轻微吸向头顶
+        state.vx += (head.x - state.x) * 4 * dt;
+        state.vx *= Math.exp(-2 * dt);
+        state.vy += GLYPH_GRAVITY * dt;
+        state.x += state.vx * dt;
+        state.y += state.vy * dt;
+        state.vr *= Math.exp(-1.5 * dt);
+        state.rot += state.vr * dt;
+        const catchY = head.y - size.h / 2;
+        if (state.vy > 0 && state.y >= catchY) {
+          state.y = catchY;
+          bounces++;
+          fx.ctx.puppet.triggerImpulse('poke', 0.5);
+          fx.sound('pop', 0.3);
+          if (bounces >= juggles) {
+            returnFrom = { x: state.x, y: state.y };
+            rotFrom = state.rot;
+            returnT = 0;
+          } else {
+            state.vy = GLYPH_POP_VY * (0.85 + 0.1 * Math.sin(bounces * 2.3));
+            state.vx += (start.x - state.x) * 0.6 + 40 * Math.sin(bounces * 1.7);
+            state.vr += 6 * Math.sin(bounces * 2.9);
+          }
+        }
+        return true;
+      }
+      // 磁吸归位：终点取原位的实时中心（页面可能已滚动），最后一帧精确对齐
+      returnT += dt;
+      const k = easeInOutCubic(returnT / RETURN_SEC);
+      const to = center(origin);
+      const p = quadBezier(returnFrom, to, 60, k);
+      state.x = p.x;
+      state.y = p.y;
+      state.rot = rotFrom * (1 - k);
+      state.scale = 1 + 0.15 * Math.sin(Math.PI * k);
+      if (returnT >= RETURN_SEC) {
+        state.x = to.x;
+        state.y = to.y;
+        state.rot = 0;
+        state.scale = 1;
+        st.done = true;
+        return false;
+      }
+      return true;
+    });
+    // 像素对齐的那一帧已画出，下一帧释放隐字：原字在原位重新显示
+    if (st.done && !fx.aborted) await fx.ctx.waitSeconds(0);
+    lease.release();
+    removeLayer();
+    return fx.outcome(st.done ? 'proxy' : 'overlay');
+  }
+
+  async #sparkle(id: EntityId): Promise<EffectOutcome> {
+    const fx = this.#fx;
+    let k = 0;
+    const removeLayer = fx.layer({
+      renderForegroundProps: (ctx2d) => {
+        const r = fx.rectOf(id);
+        return r ? drawSparkles(ctx2d, r, k) : null;
+      },
+    });
+    fx.sound('chirp', 0.35);
+    await fx.frames(0.8, (_dt, t) => {
+      k = t / 0.8;
+      return t < 0.8;
+    });
+    removeLayer();
+    return fx.outcome('overlay');
+  }
+}
+
+/** 覆盖层：从文字上方迸出的五角星点，上升并淡出 */
+export function drawSparkles(ctx: CanvasRenderingContext2D, r: Rect2D, k: number): Rect2D | null {
+  if (k >= 1) return null;
+  const n = 5;
+  const span = Math.min(r.width, 160);
+  const x0 = r.x + Math.min(24, r.width / 4);
+  ctx.save();
+  ctx.globalAlpha = 1 - k;
+  for (let i = 0; i < n; i++) {
+    const x = x0 + (span * i) / (n - 1);
+    const y = r.y + r.height * 0.3 - 30 * k - 10 * Math.sin(i * 1.9);
+    const s = 5 + 3 * Math.sin(i * 2.7 + k * 6);
+    ctx.beginPath();
+    for (let j = 0; j < 10; j++) {
+      const a = -Math.PI / 2 + (j * Math.PI) / 5;
+      const rr = j % 2 === 0 ? s : s * 0.45;
+      ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    ctx.fillStyle = OVERLAY_LIGHT;
+    ctx.strokeStyle = OVERLAY_DARK;
+    ctx.lineWidth = 1.5;
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+  return { x: x0 - 12, y: r.y - 50, width: span + 24, height: r.height + 60 };
+}

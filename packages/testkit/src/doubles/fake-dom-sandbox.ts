@@ -23,6 +23,8 @@ export interface FakeLeaseRecord {
   readonly slotId: string;
   readonly kind: 'composite' | 'glyph' | 'region';
   readonly styles: CompositeStyle[];
+  /** 代理体（字块 / 整块）每次绘制或移动时的位姿（视口坐标中心） */
+  readonly proxyPoses: Array<{ readonly x: number; readonly y: number; readonly rotationRad: number; readonly scale: number }>;
   revokedWith: RollbackReason | null;
 }
 
@@ -120,7 +122,7 @@ export class FakeDomSandbox implements DomSandboxController {
       return !this.leases.some((l) => l.lease.active && l.lease.targetId === targetId);
     };
     const add = (kind: FakeLeaseRecord['kind'], targetId: EntityId): FakeLeaseRecord => {
-      const partial: Omit<FakeLeaseRecord, 'lease'> & { lease?: FakeLease } = { slotId, kind, styles: [], revokedWith: null };
+      const partial: Omit<FakeLeaseRecord, 'lease'> & { lease?: FakeLease } = { slotId, kind, styles: [], proxyPoses: [], revokedWith: null };
       const rec = partial as FakeLeaseRecord;
       rec.lease = new FakeLease(`lease-${String(++this.#seq)}`, targetId, kind, rec, this.#opts.rectOf?.(targetId) ?? null);
       this.leases.push(rec);
@@ -245,11 +247,15 @@ export class FakeLease implements CompositeLease, GlyphLease, RegionLease {
     return this.#active ? this.#rect : null;
   }
 
-  drawProxy(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
+  drawProxy(ctx: CanvasRenderingContext2D, cx: number, cy: number, rotationRad = 0, scale = 1): void {
+    if (!this.#active) return;
+    this.#rec.proxyPoses.push({ x: cx, y: cy, rotationRad, scale });
     ctx.fillText(this.char, cx, cy);
   }
 
   moveProxy(cx: number, cy: number, rotationRad: number, scale: number, ctx?: CanvasRenderingContext2D): void {
+    if (!this.#active) return;
+    this.#rec.proxyPoses.push({ x: cx, y: cy, rotationRad, scale });
     if (ctx && this.#rect) {
       ctx.save();
       ctx.translate(cx, cy);

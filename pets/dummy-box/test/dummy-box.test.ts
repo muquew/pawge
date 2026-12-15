@@ -90,8 +90,10 @@ describe('dummy-box 行为', () => {
     drivePet(pet, fw, { fps: 60, seconds: 0.05 });
     expect(fw.states.at(-1)?.stance).toBe('airborne');
     expect(fw.bubbles.some((x) => x !== 'hide' && x.key === 'line.thrown.dizzy')).toBe(true);
+    // 大脑在落地后随时可能再起跳，所以断言“抛出后曾经落地”，而不是看最后一帧
+    const from = fw.states.length;
     drivePet(pet, fw, { fps: 60, seconds: 8 });
-    expect(['grounded', 'climbing']).toContain(fw.states.at(-1)?.stance);
+    expect(fw.states.slice(from).some((s) => s.stance === 'grounded' || s.stance === 'climbing')).toBe(true);
     pet.unmount();
   });
 

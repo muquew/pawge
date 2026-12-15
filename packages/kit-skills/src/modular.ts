@@ -1,0 +1,496 @@
+/**
+ * createModularPet（蓝图 2.2、1.4 第 4 步、8.5）：把 Puppet ⊥ Locomotion ⊥ Mind ⊥ RenderPipeline 与技能组粘合为标准 PetModule。
+ * 每帧内部顺序：应用安全裁决 → Mind → SkillCoroutine → Locomotion（120Hz 子步由运动件自理）→ RenderPipeline 分层合成。
+ */
+import type {
+  BrainDecision,
+  LocomotionAdapter,
+  LocomotionSnapshot,
+  MindAdapter,
+  ModularPetConfig,
+  PageSnapshot,
+  PetDirectorCommand,
+  PetInspectState,
+  PetMeta,
+  PetModule,
+  PetSkillMeta,
+  PetStance,
+  PetWorld,
+  PuppetAdapter,
+  Rect2D,
+  RenderPipeline,
+  SafetyMode,
+  SkillReadiness,
+  StageInteractionEvent,
+} from '@pawge/contracts';
+import { withKitLocales } from './locales.js';
+import { resolveExpression, resolvePose } from './pose.js';
+import { SkillRunner, type SkillLifecycle } from './runner.js';
+
+type MindOut = ReturnType<MindAdapter['step']>;
+
+/** 安全模式对应的强制姿态（蓝图 7.2）：模块化宠物据此确认 safetyAck */
+export const SAFETY_POSE: Readonly<Partial<Record<SafetyMode, { readonly pose: string; readonly expression: string }>>> = Object.freeze({
+  avertGaze: { pose: 'coverEyes', expression: 'shy' },
+  yieldModal: { pose: 'turnAway', expression: 'neutral' },
+  quiet: { pose: 'sit', expression: 'sleepy' },
+});
+
+/** 可选异步规划（外接大脑）：调用间隔与超时（蓝图 2.2 MindAdapter.plan） */
+export const PLAN_INTERVAL_SEC = 8;
+export const PLAN_TIMEOUT_MS = 5000;
+/** 抛出速度超过该值（px/s）算“被用力抛出” */
+export const THROWN_DIZZY_SPEED = 1200;
+/** 约定台词键：被用力抛出后的台词（宠物词典里没有就不说） */
+export const THROWN_DIZZY_LINE = 'line.thrown.dizzy';
+/** 大脑决策打断正在进行的技能所需的优先级（P3，紧急） */
+export const SKILL_INTERRUPT_PRIORITY = 3;
+
+function overlaps(a: Rect2D, b: Rect2D): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+export class ModularPet implements PetModule {
+  readonly meta: PetMeta;
+  readonly variants: PetModule['variants'];
+  readonly #config: ModularPetConfig;
+  #variant: string;
+  #puppet: PuppetAdapter | null = null;
+  #pipeline: RenderPipeline | null = null;
+  readonly #loco: LocomotionAdapter;
+  readonly #mind: MindAdapter;
+  readonly #runner: SkillRunner;
+  #world: PetWorld | null = null;
+  #ls: LocomotionSnapshot | null = null;
+  #mindOut: MindOut | null = null;
+  #pose: { pose: string; expression: string | null; remaining: number } | null = null;
+  #peekTimer = 0;
+  #landTimer = 0;
+  #wasAirborne = false;
+  #sleeping = false;
+  #intent = 'settle';
+  #lastFrameRate: 'active' | 'idle' | 'sleep' | null = null;
+  #unsubscribeFlush: (() => void) | null = null;
+  readonly #skillEvents: Array<{ skillId: string; stage: SkillLifecycle }> = [];
+  #planTimer = 0;
+  #plan: AbortController | null = null;
+  #planned: BrainDecision | null = null;
+  #readiness: ReadonlyArray<SkillReadiness> = [];
+
+  constructor(config: ModularPetConfig) {
+    this.#config = config;
+    this.meta = { ...config.meta, locales: withKitLocales(config.meta.locales, config.meta.defaultLocale) };
+    this.variants = config.character.variants;
+    this.#variant = config.character.defaultVariant;
+    this.#loco = config.createLocomotion();
+    this.#mind = config.createMind();
+    this.#runner = new SkillRunner({
+      skills: config.skills ?? [],
+      locomotion: this.#loco,
+      puppet: () => this.#requirePuppet(),
+      onLifecycle: (skillId, stage) => this.#skillEvents.push({ skillId, stage }),
+    });
+  }
+
+  get activeVariant(): string {
+    return this.#variant;
+  }
+
+  /** 测试与 Studio 用：内部技能机 */
+  get runner(): SkillRunner {
+    return this.#runner;
+  }
+
+  #requirePuppet(): PuppetAdapter {
+    if (!this.#puppet) throw new Error(`${this.meta.id}: puppet not mounted`);
+    return this.#puppet;
+  }
+
+  preload(): Promise<void> {
+    return this.#config.preload?.() ?? Promise.resolve();
+  }
+
+  migrateMemory(raw: unknown, fromSchemaVersion: number): unknown {
+    return this.#config.migrateMemory ? this.#config.migrateMemory(raw, fromSchemaVersion) : raw;
+  }
+
+  #mountBody(world: PetWorld): void {
+    const pipeline = this.#config.createRenderPipeline();
+    const { gl } = pipeline.mount(world.surfaces, world.viewport);
+    const puppet = this.#config.createPuppet(this.#variant);
+    if (gl) puppet.mount(world.viewport, gl);
+    else puppet.mount(world.viewport);
+    this.#pipeline = pipeline;
+    this.#puppet = puppet;
+  }
+
+  async mount(world: PetWorld): Promise<void> {
+    this.#world = world;
+    this.#mountBody(world);
+    this.#mind.restoreMemory(await world.storage.readState<unknown>(), world.clock.now());
+    this.#loco.spawn(world.getSnapshot(), world.getPeers(), world.viewport);
+    this.#ls = this.#loco.getState();
+    this.#unsubscribeFlush = world.onFlush(() => world.storage.writeState(this.#mind.serializeMemory(world.clock.now())));
+  }
+
+  update(dt: number, world: PetWorld): void {
+    this.#world = world;
+    const fault = this.#runner.takeFault();
+    if (fault !== null) throw fault instanceof Error ? fault : new Error('skill fault', { cause: fault });
+    const puppet = this.#requirePuppet();
+    const snapshot = world.getSnapshot();
+    const peers = world.getPeers();
+    const viewport = world.viewport;
+    const safety = world.safety;
+    const prev = this.#ls ?? this.#loco.getState();
+    const forced = SAFETY_POSE[safety.mode];
+
+    // 1. 安全裁决（先于大脑，不可绕过）
+    if (safety.avoidRects.length > 0) this.#avoid(safety.avoidRects, viewport.width);
+
+    // 2. 大脑：只在就绪表中选技能
+    this.#readiness = this.#runner.readiness(world, snapshot, prev);
+    const mind = this.#mind.step(dt, { snapshot, loco: prev, peers, localHour: world.clock.localHour(), reducedMotion: viewport.reducedMotion, availableSkills: this.#readiness });
+    this.#mindOut = mind;
+    const blocked = forced !== undefined || prev.stance === 'dragged';
+    const planned = this.#takePlanned();
+    const decision = mind.decision ?? planned;
+    if (decision && !blocked) {
+      const busy = this.#runner.active !== null;
+      if (!busy || mind.interruptPriority >= SKILL_INTERRUPT_PRIORITY) {
+        if (busy && decision.type !== 'castSkill') this.#runner.abort();
+        this.#apply(decision, snapshot, prev);
+      }
+    }
+    this.#schedulePlan(dt, snapshot, prev);
+
+    // 3. 技能协程
+    this.#runner.step(dt, world, snapshot, prev);
+
+    // 4. 运动
+    const ls = this.#loco.step(dt, snapshot, peers, viewport);
+    this.#ls = ls;
+    if (this.#wasAirborne && ls.stance === 'grounded') {
+      this.#landTimer = 0.18;
+      puppet.triggerImpulse('land', Math.min(1, Math.abs(prev.vy) / 900));
+    }
+    this.#wasAirborne = ls.stance === 'airborne';
+    this.#landTimer = Math.max(0, this.#landTimer - dt);
+    if (this.#peekTimer > 0) {
+      this.#peekTimer -= dt;
+      if (this.#peekTimer <= 0) this.#loco.exitPeek();
+    }
+    if (this.#pose) {
+      this.#pose.remaining -= dt;
+      if (this.#pose.remaining <= 0) this.#pose = null;
+    }
+
+    // 5. 姿态解析与合成
+    const caps = puppet.capabilities;
+    const skillPose = this.#runner.poseOverride;
+    const wanted = this.#wantedPose(ls, forced, skillPose?.pose ?? null);
+    const pose = resolvePose(wanted, this.#config.character, caps);
+    const expression = resolveExpression(forced?.expression ?? skillPose?.expression ?? this.#pose?.expression ?? mind.expression, caps);
+    puppet.step(dt, {
+      x: ls.x,
+      y: ls.y,
+      vx: ls.vx,
+      vy: ls.vy,
+      facing: ls.facing,
+      pose,
+      gaitPhase: ls.gaitPhase,
+      expression,
+      gazeTarget: safety.mode === 'avertGaze' ? null : snapshot.signals.pointer.insideViewport ? { x: snapshot.signals.pointer.x, y: snapshot.signals.pointer.y } : null,
+      blinkMode: mind.blinkMode,
+      chainMoodScale: mind.chainMoodScale,
+      paletteOverride: caps.paletteOverride ? this.#runner.paletteOverride : null,
+      squashStretch: ls.squashStretch,
+      groundDistancePx: ls.groundDistancePx,
+    });
+    this.#pipeline?.render({ puppet, loco: ls, snapshot, decals: this.#runner.decals, props: this.#runner.props, viewport });
+
+    // 6. 帧率档与状态上报
+    const active = this.#runner.active !== null;
+    const rate = this.#sleeping && !active ? 'sleep' : !active && ls.stance === 'grounded' && Math.abs(ls.vx) < 1 && !ls.inTransit ? 'idle' : 'active';
+    if (rate !== this.#lastFrameRate) {
+      this.#lastFrameRate = rate;
+      world.requestFrameRate(rate);
+    }
+    const stance: PetStance = this.#sleeping && ls.stance === 'grounded' ? 'sleeping' : ls.stance;
+    const base = { action: pose, expression, stance, anchorPlatformId: ls.anchorPlatformId, intent: this.#intent, x: ls.x, y: ls.y, facing: ls.facing, safetyAck: safety.mode };
+    const events = this.#skillEvents.splice(0);
+    if (events.length === 0) world.emitState(base);
+    else for (const e of events) world.emitState({ ...base, skillEvent: e });
+  }
+
+  onResize(viewport: PetWorld['viewport']): void {
+    this.#puppet?.resize(viewport);
+  }
+
+  onInteraction(event: StageInteractionEvent, world: PetWorld): void {
+    this.#world = world;
+    const ls = this.#ls ?? this.#loco.getState();
+    this.#mind.onInteraction(event, ls);
+    const puppet = this.#puppet;
+    const wasSleeping = this.#sleeping;
+    this.#sleeping = false;
+    switch (event.type) {
+      case 'tap':
+        puppet?.triggerImpulse('poke', 0.7);
+        break;
+      case 'doubleTap':
+        // 双击清醒的宠物点播招牌技能；双击熟睡的宠物只唤醒它（5.8 第二部分第 1 条）
+        if (wasSleeping) {
+          this.#pose = { pose: 'stretch', expression: 'sleepy', remaining: 1.2 };
+          break;
+        }
+        puppet?.triggerImpulse('startle', 1);
+        if (this.#runner.skills.some((s) => s.meta.signature === true && s.meta.trigger !== 'auto')) {
+          this.#runner.cast({ origin: 'user' }, world, world.getSnapshot(), ls);
+        } else if (ls.stance === 'grounded') this.#loco.hop();
+        break;
+      case 'pet':
+        puppet?.triggerImpulse('pet', event.intensity);
+        break;
+      case 'grabStart':
+        this.#pose = null;
+        this.#runner.abort();
+        this.#loco.beginDrag(event.x, event.y);
+        break;
+      case 'dragMove':
+        this.#loco.moveDrag(event.x, event.y, event.dx, event.dy);
+        break;
+      case 'throwRelease':
+        this.#loco.releaseDrag(event.vx, event.vy);
+        // 约定台词键：宠物词典里有 line.thrown.dizzy 时，被用力抛出会晕乎乎地说一句
+        if (Math.hypot(event.vx, event.vy) > THROWN_DIZZY_SPEED && this.#hasLine(THROWN_DIZZY_LINE)) this.#say(world, THROWN_DIZZY_LINE, 1800);
+        break;
+      default:
+        break;
+    }
+  }
+
+  onDirectorCommand(cmd: PetDirectorCommand, world: PetWorld): boolean {
+    this.#world = world;
+    const ls = this.#ls ?? this.#loco.getState();
+    switch (cmd.type) {
+      case 'goToPoint':
+        this.#intent = 'director';
+        this.#runner.abort();
+        return this.#loco.moveToPoint(cmd.x);
+      case 'goToPlatform':
+        this.#intent = 'director';
+        this.#runner.abort();
+        return this.#loco.navigateToPlatform(cmd.targetId);
+      case 'castSkill': {
+        this.#sleeping = false;
+        const outcome = this.#runner.cast({ skillId: cmd.skillId, targetId: cmd.targetId ?? null, origin: cmd.origin }, world, world.getSnapshot(), ls);
+        return outcome !== 'rejected';
+      }
+      case 'say':
+        this.#say(world, cmd.textOrKey, cmd.durationMs);
+        if (cmd.expression !== undefined) this.#pose = { pose: 'idle', expression: cmd.expression, remaining: (cmd.durationMs ?? 2500) / 1000 };
+        return true;
+      case 'hostCue':
+        this.#mind.onHostCue(cmd.cueId, cmd.targetId);
+        return true;
+      case 'rest':
+        return this.#rest(cmd.asleep);
+      case 'roamExit':
+      case 'roamEnter':
+        return false;
+    }
+  }
+
+  getSkills(): ReadonlyArray<PetSkillMeta> {
+    return this.#runner.metas;
+  }
+
+  getSkillStates(): ReturnType<SkillRunner['states']> {
+    const world = this.#world;
+    return world ? this.#runner.states(world) : [];
+  }
+
+  getTargetCandidates(skillId: string): ReturnType<SkillRunner['candidates']> {
+    const world = this.#world;
+    if (!world) return [];
+    return this.#runner.candidates(skillId, world, world.getSnapshot(), this.#ls ?? this.#loco.getState());
+  }
+
+  onResetMemory(): void {
+    this.#mind.resetMemory();
+  }
+
+  getInspectState(): PetInspectState {
+    const ls = this.#ls ?? this.#loco.getState();
+    const inspect = this.#mindOut?.inspect ?? { action: 'idle', expression: 'neutral' };
+    const active = this.#runner.active;
+    return { ...inspect, stance: ls.stance, position: { x: ls.x, y: ls.y, facing: ls.facing }, activeSkill: active ? { id: active.id, stage: active.stage } : null };
+  }
+
+  hitTest(x: number, y: number): boolean {
+    return this.#puppet?.hitTest(x, y) === true || this.#runner.hitTestProp(x, y);
+  }
+
+  getBounds(): Rect2D | null {
+    return this.#puppet?.getBounds() ?? null;
+  }
+
+  getPaintBounds(): Rect2D | null {
+    return this.#puppet?.getPaintBounds() ?? null;
+  }
+
+  /** 换皮（第 7.1 节）：只换躯体与渲染管线，不动大脑、运动与记忆；进行中的技能让位 */
+  setVariant(variantId: string, world: PetWorld): void {
+    if (!this.variants?.some((v) => v.id === variantId)) throw new Error(`${this.meta.id}: unknown variant ${variantId}`);
+    this.#runner.abort();
+    this.#pipeline?.dispose();
+    this.#puppet?.dispose();
+    this.#pipeline = null;
+    this.#puppet = null;
+    this.#variant = variantId;
+    this.#mountBody(world);
+  }
+
+  unmount(): void {
+    this.#plan?.abort();
+    this.#plan = null;
+    this.#runner.dispose();
+    this.#unsubscribeFlush?.();
+    this.#unsubscribeFlush = null;
+    this.#pipeline?.dispose();
+    this.#puppet?.dispose();
+    this.#pipeline = null;
+    this.#puppet = null;
+    this.#world = null;
+  }
+
+  // —— 内部 ——
+
+  #apply(decision: BrainDecision, snapshot: PageSnapshot, loco: LocomotionSnapshot): void {
+    const world = this.#world;
+    this.#intent = decision.type;
+    this.#sleeping = false;
+    switch (decision.type) {
+      case 'pose':
+        this.#pose = { pose: decision.pose, expression: decision.expression, remaining: decision.durationSec };
+        break;
+      case 'navigate':
+        this.#pose = null;
+        this.#loco.navigateToPlatform(decision.targetPlatformId);
+        break;
+      case 'wanderPlatform': {
+        this.#pose = null;
+        const anchor = loco.anchorPlatformId;
+        const seg = anchor === null ? undefined : snapshot.platforms.find((p) => p.id === anchor)?.walkableSegments[0];
+        if (seg) this.#loco.moveToPoint(seg[0] + (seg[1] - seg[0]) * decision.offsetRatio, { speed: decision.speed });
+        break;
+      }
+      case 'peek':
+        if (this.#loco.enterPeek(decision.occluderId)) this.#peekTimer = decision.durationSec;
+        break;
+      case 'castSkill':
+        if (world) this.#runner.cast({ skillId: decision.skillId, targetId: decision.targetPlatformId, origin: 'auto' }, world, snapshot, loco);
+        break;
+      case 'sleep':
+        this.#pose = { pose: 'sleep', expression: 'sleepy', remaining: 30 };
+        this.#sleeping = true;
+        break;
+    }
+  }
+
+  /** 外接大脑的异步规划：按节奏调用、超时或中止即放弃；结果只在下一次步进时、且技能仍就绪才采纳 */
+  #schedulePlan(dt: number, snapshot: PageSnapshot, loco: LocomotionSnapshot): void {
+    const plan = this.#mind.plan?.bind(this.#mind);
+    if (!plan || this.#plan) return;
+    this.#planTimer -= dt;
+    if (this.#planTimer > 0) return;
+    this.#planTimer = PLAN_INTERVAL_SEC;
+    const ac = new AbortController();
+    this.#plan = ac;
+    const timer = setTimeout(() => ac.abort(), PLAN_TIMEOUT_MS);
+    let result: Promise<BrainDecision | null>;
+    try {
+      result = plan({ snapshot, loco, availableSkills: this.#readiness, signal: ac.signal });
+    } catch {
+      result = Promise.resolve(null);
+    }
+    void result.then(
+      (d) => {
+        if (!ac.signal.aborted && this.#plan === ac) this.#planned = d;
+      },
+      () => undefined,
+    ).finally(() => {
+      clearTimeout(timer);
+      if (this.#plan === ac) this.#plan = null;
+    });
+  }
+
+  #takePlanned(): BrainDecision | null {
+    const d = this.#planned;
+    this.#planned = null;
+    if (!d) return null;
+    if (d.type === 'castSkill') {
+      // 外接大脑同样只能在 ready 的技能中挑选，返回不就绪技能的决策被丢弃
+      const r = this.#readiness.find((x) => x.meta.id === d.skillId);
+      if (r?.ready !== true) return null;
+    }
+    return d;
+  }
+
+  #rest(asleep: boolean): boolean {
+    if (asleep) {
+      this.#runner.abort();
+      this.#intent = 'sleep';
+      this.#pose = { pose: 'sleep', expression: 'sleepy', remaining: 600 };
+      this.#sleeping = true;
+    } else {
+      this.#sleeping = false;
+      this.#pose = { pose: 'stretch', expression: 'sleepy', remaining: 1.2 };
+    }
+    return true;
+  }
+
+  /** 躯体压在必须远离的区域上时，走向视口中离它更远的一侧 */
+  #avoid(rects: ReadonlyArray<Rect2D>, width: number): void {
+    const b = this.#puppet?.getBounds() ?? null;
+    const ls = this.#ls;
+    if (!b || !ls || ls.inTransit || ls.stance !== 'grounded') return;
+    const hit = rects.find((r) => overlaps(r, b));
+    if (!hit) return;
+    this.#runner.abort();
+    const left = hit.x - b.width;
+    const right = hit.x + hit.width + b.width;
+    this.#loco.moveToPoint(left > 0 && (ls.x < hit.x + hit.width / 2 || right > width) ? left : right, { speed: 'run' });
+  }
+
+  /** 物理状态优先，其次安全强制姿态，再其次技能协程，最后大脑 / 指令的姿态 */
+  #wantedPose(ls: LocomotionSnapshot, forced: { readonly pose: string } | undefined, skillPose: string | null): string {
+    if (ls.stance === 'dragged') return 'dragged';
+    if (forced) return forced.pose;
+    if (skillPose !== null) return skillPose;
+    if (ls.stance === 'climbing') return 'climb';
+    if (ls.stance === 'airborne') return Math.hypot(ls.vx, ls.vy) > 1200 ? 'thrown' : ls.vy < 0 ? 'jump' : 'fall';
+    if (this.#landTimer > 0) return 'land';
+    if (ls.peekOccluderId !== null) return 'peek';
+    if (Math.abs(ls.vx) > 150) return 'run';
+    if (Math.abs(ls.vx) > 5) return 'walk';
+    return this.#pose?.pose ?? 'idle';
+  }
+
+  #hasLine(key: string): boolean {
+    return Object.hasOwn(this.meta.locales?.[this.meta.defaultLocale] ?? {}, key);
+  }
+
+  #say(world: PetWorld, textOrKey: string, durationMs?: number): void {
+    const b = this.#puppet?.getBounds() ?? null;
+    if (!b) return;
+    const known = this.#hasLine(textOrKey);
+    world.bubble.show(b.x + b.width / 2, b.y, known ? { key: textOrKey, durationMs } : { text: textOrKey, durationMs });
+  }
+}
+
+/** 把四维插拔件与技能组粘合为标准 PetModule（每次调用返回全新实例） */
+export function createModularPet(config: ModularPetConfig): ModularPet {
+  return new ModularPet(config);
+}

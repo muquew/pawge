@@ -1,0 +1,171 @@
+import type { BrainDecision, MindAdapter, SkillDefinition } from '@pawge/contracts';
+import { createModularPet } from '@pawge/kit-skills';
+import { createFakeWorld, describePetModuleConformance, describeSkillConformance, entityId, withSeededRandom, type FakeWorld } from '@pawge/testkit';
+import { describe, expect, it } from 'vitest';
+import { BoxMind, DUMMY_CHARACTER, DUMMY_CONFIG } from '../src/index.js';
+
+/** 经 createModularPet 组装的灰盒 + 一个按压技能：验证粘合层把技能、安全裁决与内核事件串起来 */
+function pressSkill(opts: { signature?: boolean; durationSec?: number } = {}): SkillDefinition {
+  return {
+    meta: { id: 'press', nameKey: 'skill.press', maxTier: 'composite', trigger: 'both', cooldownSec: 2, signature: opts.signature ?? true },
+    verbs: ['press'],
+    scoreSuitability: () => ({ targetId: entityId('card-a'), score: 0.9 }),
+    async execute(ctx) {
+      ctx.setStage('windup');
+      ctx.setPoseAndExpr('press', 'happy');
+      const off = ctx.registerRenderLayer({ renderForegroundProps: () => null });
+      const s = ctx.allowedTier === 'overlay' || ctx.targetPlatformId === null ? null : ctx.world.domSandbox.openSession({ origin: ctx.origin, signal: ctx.signal });
+      try {
+        if (s?.ok && ctx.targetPlatformId !== null) s.session.composite(ctx.targetPlatformId, { maxDurationMs: 4000 });
+        ctx.setStage('sustain');
+        await ctx.waitSeconds(opts.durationSec ?? 1);
+      } finally {
+        if (s?.ok) s.session.close();
+        off();
+      }
+    },
+  };
+}
+
+function skilledBox(skills: ReadonlyArray<SkillDefinition> = [pressSkill()], mind?: () => MindAdapter): ReturnType<typeof createModularPet> {
+  return createModularPet({ ...DUMMY_CONFIG, skills, ...(mind ? { createMind: mind } : {}) });
+}
+
+async function run(pet: ReturnType<typeof createModularPet>, fw: FakeWorld, seconds: number, fps = 60): Promise<void> {
+  const dt = 1 / fps;
+  for (let t = 0; t < seconds - 1e-9; t += dt) {
+    fw.advance(dt);
+    pet.update(dt, fw.world);
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  }
+}
+
+describePetModuleConformance('dummy-box + 技能（createModularPet）', { create: () => skilledBox(), character: DUMMY_CHARACTER });
+describeSkillConformance('dummy-box press', { create: () => pressSkill() });
+
+describe('createModularPet 粘合层（实施计划 P2.2）', () => {
+  it('双击清醒的宠物点播招牌技能；技能生命周期经 emitState.skillEvent 上报', async () => {
+    const pet = skilledBox();
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    await run(pet, fw, 0.5);
+    pet.onInteraction({ type: 'doubleTap', x: 0, y: 0 }, fw.world);
+    await run(pet, fw, 0.1);
+    expect(pet.getInspectState().activeSkill?.id).toBe('press');
+    expect(fw.sandbox.activeLeaseCount).toBe(1);
+    await run(pet, fw, 1.5);
+    const events = fw.states.flatMap((s) => (s.skillEvent ? [`${s.skillEvent.skillId}:${s.skillEvent.stage}`] : []));
+    expect(events).toEqual(['press:start', 'press:complete']);
+    expect(fw.sandbox.activeLeaseCount).toBe(0);
+    expect(pet.getSkillStates()[0]).toMatchObject({ id: 'press', disabledReasonKey: 'kit.skill.cooldown' });
+    pet.unmount();
+  });
+
+  it('双击熟睡的宠物只唤醒它，不点播技能', async () => {
+    const pet = skilledBox();
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    await run(pet, fw, 0.3);
+    expect(pet.onDirectorCommand({ type: 'rest', asleep: true }, fw.world)).toBe(true);
+    await run(pet, fw, 0.3);
+    expect(fw.lastState().stance).toBe('sleeping');
+    pet.onInteraction({ type: 'doubleTap', x: 0, y: 0 }, fw.world);
+    await run(pet, fw, 0.2);
+    expect(pet.getInspectState().activeSkill).toBeNull();
+    expect(fw.lastState().stance).not.toBe('sleeping');
+    pet.unmount();
+  });
+
+  it('拎起与安全裁决打断技能：当帧零残留并上报 aborted；安全强制姿态压过技能姿态', async () => {
+    const pet = skilledBox([pressSkill({ durationSec: 5 })]);
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    await run(pet, fw, 0.3);
+    expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'press', origin: 'user' }, fw.world)).toBe(true);
+    await run(pet, fw, 0.3);
+    expect(fw.lastState().action).toBe('press');
+    fw.setSafety('avertGaze');
+    await run(pet, fw, 1 / 60);
+    expect(fw.sandbox.activeLeaseCount).toBe(0);
+    expect(pet.getInspectState().activeSkill).toBeNull();
+    expect(fw.states.at(-1)?.safetyAck).toBe('avertGaze');
+    fw.setSafety('normal');
+    await run(pet, fw, 2.5);
+    expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'press', origin: 'user' }, fw.world)).toBe(true);
+    await run(pet, fw, 0.2);
+    pet.onInteraction({ type: 'grabStart', x: 200, y: 700 }, fw.world);
+    await run(pet, fw, 1 / 60);
+    expect(fw.sandbox.activeLeaseCount).toBe(0);
+    const stages = fw.states.flatMap((s) => (s.skillEvent ? [s.skillEvent.stage] : []));
+    expect(stages).toEqual(['start', 'aborted', 'start', 'aborted']);
+    pet.unmount();
+  });
+
+  it('大脑只能在就绪表里选技能；外接规划返回不就绪的技能被丢弃', async () => {
+    const plans: Array<ReadonlyArray<string>> = [];
+    let answer: BrainDecision | null = { type: 'castSkill', skillId: 'press', targetPlatformId: entityId('card-a') };
+    const mind = (): MindAdapter => {
+      const base = new BoxMind();
+      return Object.assign(base, {
+        step: (dt: number, ctx: Parameters<MindAdapter['step']>[1]) => {
+          const out = BoxMind.prototype.step.call(base, dt, ctx);
+          return { ...out, decision: null };
+        },
+        plan: (ctx: Parameters<NonNullable<MindAdapter['plan']>>[0]) => {
+          plans.push(ctx.availableSkills.filter((s) => s.ready).map((s) => s.meta.id));
+          return Promise.resolve(answer);
+        },
+      });
+    };
+    const pet = skilledBox([pressSkill()], mind);
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    fw.setPrefs({ skillFrequency: 'lively' });
+    await run(pet, fw, 0.2);
+    expect(plans[0]).toEqual(['press']);
+    expect(pet.getInspectState().activeSkill?.id).toBe('press');
+    await run(pet, fw, 1.5);
+    // 第二次规划时技能在冷却：返回它会被丢弃
+    answer = { type: 'castSkill', skillId: 'press', targetPlatformId: entityId('card-a') };
+    fw.snapshot = { ...fw.snapshot, signals: { ...fw.snapshot.signals, isTyping: true } };
+    await run(pet, fw, 8.5);
+    expect(plans.length).toBeGreaterThanOrEqual(2);
+    expect(plans[1]).toEqual([]);
+    const starts = fw.states.filter((s) => s.skillEvent?.stage === 'start').length;
+    expect(starts).toBe(1);
+    pet.unmount();
+  });
+
+  it('选目标候选与技能表经 PetModule 暴露；未知技能指令返回 false', async () => {
+    const pet = skilledBox();
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    await run(pet, fw, 0.1);
+    expect(pet.getSkills().map((s) => s.id)).toEqual(['press']);
+    const c = Object.fromEntries(pet.getTargetCandidates('press').map((x) => [x.id, x.ok]));
+    expect(c[entityId('card-a')]).toBe(true);
+    expect(c[entityId('ground')]).toEqual({ reasonKey: 'kit.target.material' });
+    expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'nope', origin: 'user' }, fw.world)).toBe(false);
+    // 引擎文案并入宠物词典
+    expect(pet.meta.locales?.[pet.meta.defaultLocale]?.['kit.skill.wait']).toBeTruthy();
+    pet.unmount();
+  });
+
+  it('自主生活 300s：技能会被自主施放，且任何时刻租约都不越过会话上限、结束后零残留', async () => {
+    await withSeededRandom(11, async () => {
+      const pet = skilledBox();
+      const fw = createFakeWorld();
+      fw.setPrefs({ skillFrequency: 'lively' });
+      await pet.mount(fw.world);
+      let maxLeases = 0;
+      for (let t = 0; t < 300; t += 1) {
+        await run(pet, fw, 1, 30);
+        maxLeases = Math.max(maxLeases, fw.sandbox.activeLeaseCount);
+      }
+      expect(fw.states.some((s) => s.skillEvent?.stage === 'start')).toBe(true);
+      expect(maxLeases).toBeLessThanOrEqual(1);
+      pet.unmount();
+      expect(fw.sandbox.activeLeaseCount).toBe(0);
+    });
+  });
+});

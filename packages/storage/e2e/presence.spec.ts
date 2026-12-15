@@ -21,15 +21,6 @@ function events(page: Page): Promise<Array<{ type: string; tab: string; at: numb
   return page.evaluate(() => (window as unknown as { __events: Array<{ type: string; tab: string; at: number }> }).__events);
 }
 
-/**
- * 引擎差异：Playwright 下 Firefox 只有前台标签页可见，Chromium 与 WebKit 的每个页面都可见。
- * 隐藏的标签页按设计不排队，所以用例先用 bringToFront 把要测的标签页放到前台，再断言主权。
- */
-async function front(page: Page): Promise<void> {
-  await page.bringToFront();
-  await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('visible');
-}
-
 function median(xs: readonly number[]): number {
   const s = [...xs].sort((a, b) => a - b);
   return s[Math.floor(s.length / 2)] ?? Number.NaN;
@@ -46,7 +37,6 @@ test.describe('同源多标签页漫游', () => {
       const flags = await Promise.all(tabs.map((t) => isPrimary(t)));
       return tabs.filter((_, i) => flags[i]);
     };
-    if (tabs[0]) await front(tabs[0]);
     for (let round = 0; round < 3; round++) {
       await expect.poll(async () => (await primaries()).length, { timeout: 5000 }).toBe(1);
       const [primary] = await primaries();
@@ -93,9 +83,7 @@ test.describe('同源多标签页漫游', () => {
     await routeHost(context);
     const a = await openTab(context, 'a');
     const b = await openTab(context, 'b');
-    await front(a);
     await expect.poll(() => isPrimary(a), { timeout: 5000 }).toBe(true);
-    await front(b);
     // 无头浏览器的焦点事件不可靠：直接走与焦点相同的请求入口（菜单“叫它过来”）
     expect(await b.evaluate(() => window.__e2e.presence.requestPrimary())).toBe(true);
     await expect.poll(() => isPrimary(b)).toBe(true);
@@ -105,7 +93,6 @@ test.describe('同源多标签页漫游', () => {
     expect(received[0]?.slots[0]?.petId).toBe('dummy-box');
     expect(await a.evaluate(() => window.__e2e.edges)).toHaveLength(1);
     // 叫回去；3s 内 b 的第二次请求被拒（防止来回瞬移）
-    await front(a);
     expect(await a.evaluate(() => window.__e2e.presence.requestPrimary())).toBe(true);
     await expect.poll(() => isPrimary(a)).toBe(true);
     expect(await b.evaluate(() => window.__e2e.presence.requestPrimary())).toBe(false);
@@ -117,11 +104,9 @@ test.describe('同源多标签页漫游', () => {
     await routeHost(context);
     const a = await openTab(context, 'a');
     const b = await openTab(context, 'b');
-    await front(a);
     await expect.poll(() => isPrimary(a), { timeout: 5000 }).toBe(true);
     expect(await a.evaluate(() => (window as unknown as { __unloadListeners: number }).__unloadListeners)).toBe(0);
     await a.goto(`${await host()}/away.html`);
-    await front(b);
     await expect.poll(() => isPrimary(b), { timeout: 5000 }).toBe(true);
     const locks = await b.evaluate(async () => {
       const q = await navigator.locks.query();
@@ -131,7 +116,6 @@ test.describe('同源多标签页漫游', () => {
     await a.goBack();
     await a.waitForFunction(() => typeof window.__e2e === 'object');
     await b.close();
-    await front(a);
     await expect.poll(() => isPrimary(a), { timeout: 5000 }).toBe(true);
   });
 

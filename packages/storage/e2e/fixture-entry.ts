@@ -22,6 +22,10 @@ declare global {
 }
 
 const tab = new URLSearchParams(location.search).get('tab') ?? '?';
+
+// 各引擎在 Playwright 下对后台标签页的可见性处理不同（Firefox 只有前台可见，另两个全部可见）。
+// 多页用例测的是锁与移交协议，统一把页面视为可见；隐藏时的让位规则由单测覆盖。
+Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
 // 测试频道同样要在 pagehide 时关闭：打开的 BroadcastChannel 会让页面失去往返缓存资格
 let test = new BroadcastChannel('pawge_test');
 // 先于适配器注册：页面隐藏时先报时间戳，再由适配器释放锁

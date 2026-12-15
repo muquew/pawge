@@ -102,16 +102,18 @@ describe('九个合成配方（OfflineAudioContext 渲染）', () => {
     const r = rig({ seconds: 3 });
     r.audio.setSignals(AUDIBLE);
     const bus = r.audio.busFor('a');
+    // 离线上下文的时钟渲染前停在 0：用可写的 currentTime 模拟“抚摸时刻”，排程按绝对时间写进自动化曲线
+    let fake = 0;
+    Object.defineProperty(r.ctx, 'currentTime', { get: () => fake });
     bus.playPreset('purr');
-    // 渲染途中每 0.4s 再抚摸一次，持续到 1.6s（离线上下文用 suspend(t) 让时钟走到该时刻）；续长被封顶在 2s
-    const offlineSuspend = OfflineAudioContext.prototype.suspend.bind(r.ctx);
+    // 每 0.4s 再抚摸一次，持续到 1.6s；续长被封顶在 2s
     for (let t = 0.4; t < 1.9; t += 0.4) {
-      void offlineSuspend(Math.round(t * 1000) / 1000).then(() => {
-        r.clock += 400;
-        bus.playPreset('purr');
-        void OfflineAudioContext.prototype.resume.call(r.ctx);
-      });
+      fake = Math.round(t * 1000) / 1000;
+      r.clock += 400;
+      bus.playPreset('purr');
+      expect(r.audio.activeVoices).toBe(1);
     }
+    fake = 0;
     const s = stats(await r.ctx.startRendering());
     expect(s.lastAudibleSec).toBeGreaterThan(PURR_MAX_SEC - 0.15);
     expect(s.lastAudibleSec).toBeLessThanOrEqual(PURR_MAX_SEC + 0.03);

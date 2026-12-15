@@ -38,7 +38,7 @@ describe('T2 文字租约（蓝图 5.3 文字代理）', () => {
     const rect = l?.getCurrentOriginRect();
     expect(rect?.width).toBeGreaterThan(5);
     l?.release();
-    expect(document.adoptedStyleSheets).toEqual([hostSheet]);
+    expect([...document.adoptedStyleSheets]).toEqual([hostSheet]);
     expect(highlightNames()).not.toContain('pawge-hidden');
     await flushObservers();
     expect(diffDomSnapshots(before, takeDomSnapshot())).toEqual([]);
@@ -124,14 +124,14 @@ describe('T2 文字租约（蓝图 5.3 文字代理）', () => {
     document.adoptedStyleSheets = [frameworkSheet];
     await frames(2);
     expect(why).toBe('host-override');
-    expect(document.adoptedStyleSheets).toEqual([frameworkSheet]);
+    expect([...document.adoptedStyleSheets]).toEqual([frameworkSheet]);
     expect(highlightNames()).not.toContain('pawge-hidden');
     // 之后的新租约照常追加，不改动宿主表
     const l2 = s.liftGlyph(r.id($('#h2')));
     expect(l2).not.toBeNull();
     expect(document.adoptedStyleSheets[0]).toBe(frameworkSheet);
     l2?.release();
-    expect(document.adoptedStyleSheets).toEqual([frameworkSheet]);
+    expect([...document.adoptedStyleSheets]).toEqual([frameworkSheet]);
     document.adoptedStyleSheets = [];
   });
 

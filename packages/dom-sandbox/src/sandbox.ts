@@ -135,6 +135,10 @@ export class DomSandbox implements DomSandboxController {
       view.addEventListener(type, onPreempt, { capture: true, passive: true });
       this.#cleanup.push(() => view.removeEventListener(type, onPreempt, { capture: true }));
     }
+    // selectionchange 的目标是 document：再在 document 上直接监听一次（重复调用幂等）
+    const doc = this.#doc;
+    doc.addEventListener('selectionchange', onPreempt, { passive: true });
+    this.#cleanup.push(() => doc.removeEventListener('selectionchange', onPreempt));
     // 5.5 第 6 条：pagehide 兜底全清（不阻止 bfcache）
     const onPageHide = (): void => this.rollbackAll('hidden');
     view.addEventListener('pagehide', onPageHide);
@@ -173,6 +177,8 @@ export class DomSandbox implements DomSandboxController {
   }
 
   #tick(): void {
+    // 选区兜底：个别引擎 selectionchange 派发迟或不经 window 捕获，逐帧再核一次选区是否触及租约
+    this.#preemptBySelection();
     for (const lease of [...this.#leases]) lease.frame();
     this.#wake();
   }
@@ -358,12 +364,8 @@ export class DomSandbox implements DomSandboxController {
     if (this.#leases.size === 0) return;
     const touched = new Set<LeaseBase>();
     if (e.type === 'selectionchange' || e.type === 'copy') {
-      const sel = this.#doc.getSelection();
-      if (!sel || sel.isCollapsed) return;
-      for (let i = 0; i < sel.rangeCount; i++) {
-        const r = sel.getRangeAt(i);
-        for (const l of this.#leases) if (r.intersectsNode(l.el)) touched.add(l);
-      }
+      this.#preemptBySelection();
+      return;
     } else {
       const target = e.composedPath()[0];
       if (!(target instanceof this.#view.Node)) return;
@@ -372,6 +374,19 @@ export class DomSandbox implements DomSandboxController {
       for (const l of this.#leases) {
         if (composedContains(l.el, target) || (!broad && composedContains(target, l.el))) touched.add(l);
       }
+    }
+    this.#preempt(touched);
+  }
+
+  /** 选区（非折叠）触及的租约整会话让位：复制、拖选时原文必须原样可见 */
+  #preemptBySelection(): void {
+    if (this.#leases.size === 0) return;
+    const sel = this.#doc.getSelection();
+    if (!sel || sel.isCollapsed) return;
+    const touched = new Set<LeaseBase>();
+    for (let i = 0; i < sel.rangeCount; i++) {
+      const r = sel.getRangeAt(i);
+      for (const l of this.#leases) if (r.intersectsNode(l.el)) touched.add(l);
     }
     this.#preempt(touched);
   }

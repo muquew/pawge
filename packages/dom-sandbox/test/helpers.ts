@@ -92,6 +92,9 @@ export function cleanup(): void {
   stageHost = null;
   root?.remove();
   root = null;
+  // 用例失败时也不把宿主表、选区带进下一个用例
+  document.adoptedStyleSheets = [];
+  document.getSelection()?.removeAllRanges();
   window.scrollTo(0, 0);
 }
 

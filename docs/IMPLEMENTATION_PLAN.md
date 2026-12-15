@@ -221,6 +221,12 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
   - “同一意图连续占用上限”定为 150s（睡眠除外，睡眠另有 10h 上限）：超过后该意图得分打三折，24h 模拟断言没有任何非睡眠意图连续占用超过上限。
   - 外接大脑的 `plan()` 超时与丢弃规则已在 P2.2 的 `createModularPet` 实现并测试；`LifeMind` 本身不实现 `plan()`（官方宠物不联网，第 11.3 节）。
 
+- P3.3 实现说明：
+  - 效果层（`fxUnder` / `fxOver`）独立成 `createFxLayers()`，`Canvas2DPipeline` 与 3D 的 `WebGLBodyPipeline` 共用，保证同一宠物换后端时道具与粒子表现一致。
+  - 遮挡终裁顺序：先擦探头目标卡片（只擦 `peek` 指定的那一张），再擦与各层相交的 `alwaysFront` 吸顶元素；均为 `destination-out` 圆角矩形，按元素圆角擦除。
+  - 粒子样式字符串在每批发射时预先算好，绘制阶段不拼字符串，保证零分配。
+  - 集成验收：替换表新增 `kit-render-2d` 一行（dummy-box 换上 `Canvas2DPipeline` 仍通过宠物套件与 600s 自主生活）。
+
 - **阶段 3 准出**：跨刷新率物理一致；24h 自主生活零死循环零卡死；强关漫游主权页 `< 50ms` 接管；跨版本迁移与重置防回写全绿。
 
 ---

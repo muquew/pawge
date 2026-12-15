@@ -29,6 +29,9 @@
       "path": "./packages/kit-brain"
     },
     {
+      "path": "./packages/kit-render-2d"
+    },
+    {
       "path": "./packages/testkit"
     },
     {

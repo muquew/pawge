@@ -178,6 +178,19 @@ importers:
         specifier: workspace:*
         version: link:../testkit
 
+  packages/kit-render-2d:
+    dependencies:
+      '@pawge/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+    devDependencies:
+      '@pawge/testkit':
+        specifier: workspace:*
+        version: link:../testkit
+      '@vitest/browser-playwright':
+        specifier: 5.1.2
+        version: 5.1.2(playwright@1.63.0)(vite@8.4.3(@types/node@22.20.8)(yaml@2.9.1))(vitest@5.1.2)
+
   packages/kit-skills:
     dependencies:
       '@pawge/contracts':
@@ -291,6 +304,9 @@ importers:
       '@pawge/kit-motion':
         specifier: workspace:*
         version: link:../../packages/kit-motion
+      '@pawge/kit-render-2d':
+        specifier: workspace:*
+        version: link:../../packages/kit-render-2d
       '@pawge/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit

@@ -30,6 +30,9 @@
     },
     {
       "path": "../../packages/kit-brain"
+    },
+    {
+      "path": "../../packages/kit-render-2d"
     }
   ]
 }

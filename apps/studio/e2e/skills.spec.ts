@@ -81,13 +81,20 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
       const btn = document.querySelector('#pg-press');
       if (!pet || !btn) throw new Error('fixture missing');
       // 先把宠物放到按钮上（灰盒运动件的寻路很朴素，正式运动件在阶段 3）
-      const br = btn.getBoundingClientRect();
-      pet.dropAt(br.x + br.width / 2, br.y - 30);
-      const t0 = performance.now();
-      while (performance.now() - t0 < 5000) {
-        await new Promise((res) => setTimeout(res, 50));
+      // CI 上的 WebKit 偶尔落偏或刚落地就被自主行为带走：没站稳就重放，至多 4 次
+      const onButton = (): boolean => {
         const b = pet.getBounds?.() ?? null;
-        if (pet.getInspectState?.().stance === 'grounded' && b && Math.abs(b.y + b.height - btn.getBoundingClientRect().top) < 1) break;
+        return pet.getInspectState?.().stance === 'grounded' && b !== null && Math.abs(b.y + b.height - btn.getBoundingClientRect().top) < 1;
+      };
+      let standing = false;
+      for (let attempt = 0; attempt < 4 && !standing; attempt++) {
+        const br = btn.getBoundingClientRect();
+        pet.dropAt(br.x + br.width / 2, br.y - 30);
+        const t0 = performance.now();
+        while (performance.now() - t0 < 4000 && !standing) {
+          await new Promise((res) => setTimeout(res, 50));
+          standing = onButton();
+        }
       }
       const samples: Array<{ gap: number; top: number }> = [];
       const end = s.nextSkillEnd(slot, 20_000, 'press');
@@ -108,8 +115,9 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
         };
         tick();
       });
-      return { ok, result: await end, samples };
+      return { standing, ok, result: await end, samples };
     });
+    expect(out.standing).toBe(true);
     expect(out.ok).toBe(true);
     expect(out.result?.stage).toBe('complete');
     // 按钮下沉、宠物尚未被弹起的那几帧：脚与按钮顶边贴合。

@@ -1,0 +1,33 @@
+{
+  "name": "@pawge/studio",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pet Studio：复杂拓扑试验场与宠物工作台（蓝图 9.2）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "e2e": "vite build && playwright test"
+  },
+  "dependencies": {
+    "@pawge/contracts": "workspace:*",
+    "@pawge/core": "workspace:*",
+    "@pawge/perception": "workspace:*",
+    "@pawge/pet-dummy-box": "workspace:*",
+    "@pawge/sdk": "workspace:*",
+    "@pawge/stage": "workspace:*",
+    "@pawge/testkit": "workspace:*",
+    "@pawge/vocab": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.3"
+  }
+}

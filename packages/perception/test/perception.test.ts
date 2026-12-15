@@ -196,6 +196,27 @@ describe('复杂拓扑（蓝图 4.2）', () => {
     }
   });
 
+  it('滚动发现：从未测过的远处元素与输入框，滚到附近后被登记（窗口与内层滚动容器）', async () => {
+    fixture(`
+      <div style="height:${String(window.innerHeight * 4)}px"></div>
+      <div id="far-card" style="${CARD}">far</div>
+      <input id="far-input" type="password" />
+      <div id="inner-sc" style="height:200px;width:500px;overflow:auto">
+        <div style="height:${String(window.innerHeight * 3)}px"></div>
+        <div id="deep-card" style="${CARD}">deep</div>
+      </div>
+      <div style="height:400px"></div>`);
+    r = rig();
+    await r.until((s) => s.platforms.length >= 1);
+    await r.settle(200);
+    expect(r.platformOf($('#far-card'))).toBeUndefined();
+    $('#far-card').scrollIntoView({ block: 'center' });
+    const s = await r.until((x) => x.platforms.some((p) => p.id === r?.idOf($('#far-card'))) && x.avoidZones.length >= 1);
+    expect(s.avoidZones.some((z) => z.reason === 'sensitiveInput')).toBe(true);
+    $('#inner-sc').scrollTop = window.innerHeight * 3 - 60;
+    await r.until((x) => x.platforms.some((p) => p.id === r?.idOf($('#deep-card'))));
+  });
+
   it('Open Shadow 递归穿透；closed Shadow 宿主视为不透明盒子', async () => {
     fixture(`<div id="open-host"></div><x-closed id="closed-host" style="display:block;${CARD}"></x-closed>`);
     const open = $('#open-host').attachShadow({ mode: 'open' });

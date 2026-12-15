@@ -1,0 +1,192 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * 阶段 1 准出回归（实施计划 P1.5）：以 Studio 复杂拓扑试验场为夹具，三引擎跑
+ * 严苛 CSP、嵌套滚动、跨域 iframe 拖拽穿越、两类弹窗退让、敏感框、故障注入熔断与扫描预算。
+ */
+
+interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+async function open(page: Page, query = ''): Promise<{ pageErrors: string[] }> {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') pageErrors.push(`console: ${m.text()}`);
+  });
+  await page.addInitScript(() => {
+    const w = window as unknown as { __hostErrors: string[] };
+    w.__hostErrors = [];
+    window.addEventListener('error', (e) => w.__hostErrors.push(`error:${e.message}`));
+    window.addEventListener('unhandledrejection', (e) => w.__hostErrors.push(`rejection:${String(e.reason)}`));
+  });
+  await page.goto(`/${query}`);
+  await page.waitForFunction(() => window.__pawgeStudio !== undefined);
+  await page.evaluate(() => window.__pawgeStudio?.ready);
+  return { pageErrors };
+}
+
+async function petRect(page: Page, slotId = 'slot-1'): Promise<Rect | null> {
+  return page.evaluate((id) => window.__pawgeStudio?.surfaces().find((s) => s.slotId === id && s.layer === 'body')?.rect ?? null, slotId);
+}
+
+async function hostErrors(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as unknown as { __hostErrors: string[] }).__hostErrors);
+}
+
+async function settle(page: Page, ms: number): Promise<void> {
+  await page.waitForTimeout(ms);
+}
+
+test.describe('Studio 试验场：阶段 1 准出', () => {
+  test('严苛 CSP 下挂载：零违规、零页面错误；React 高频重渲染期间单次扫描 P95 ≤ 8ms', async ({ page }) => {
+    const { pageErrors } = await open(page);
+    await settle(page, 3000);
+    const result = await page.evaluate(() => {
+      const s = window.__pawgeStudio;
+      if (!s) throw new Error('studio missing');
+      return { csp: s.cspViolations, diag: s.pawge.getDiagnostics(), hosts: document.querySelectorAll('pawge-stage-host').length, status: s.pawge.getStatus() };
+    });
+    expect(result.csp).toEqual([]);
+    expect(pageErrors).toEqual([]);
+    expect(await hostErrors(page)).toEqual([]);
+    expect(result.hosts).toBe(1);
+    expect(result.status.slots).toMatchObject([{ slotId: 'slot-1', petId: 'dummy-box', healthy: true }]);
+    expect(result.diag.platformCount).toBeGreaterThan(8);
+    test.info().annotations.push({ type: 'scan', description: `P50=${result.diag.perceptionScanMsP50.toFixed(2)}ms P95=${result.diag.perceptionScanMsP95.toFixed(2)}ms` });
+    expect(result.diag.perceptionScanMsP95).toBeLessThanOrEqual(8);
+  });
+
+  test('嵌套滚动：滚动独立栏与页面后，快照几何与真实几何一致', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => document.getElementById('pg-twin')?.scrollIntoView({ block: 'center' }));
+    await settle(page, 800);
+    const check = async (): Promise<void> => {
+      await settle(page, 300);
+      const diffs = await page.evaluate(() => {
+        const s = window.__pawgeStudio;
+        const snap = s?.snapshot();
+        if (!s || !snap) throw new Error('no snapshot');
+        const col = document.getElementById('pg-col-left')?.getBoundingClientRect();
+        if (!col) throw new Error('no column');
+        const out: number[] = [];
+        for (const el of document.querySelectorAll('#pg-col-left .pg-col-card')) {
+          const r = el.getBoundingClientRect();
+          const top = Math.max(r.top, col.top + 1);
+          const bottom = Math.min(r.bottom, col.bottom - 1);
+          if (bottom - top < 4 || r.top < 0 || r.bottom > window.innerHeight) continue;
+          const id = s.idOf(el);
+          const p = snap.platforms.find((x) => x.id === id);
+          if (!p) continue;
+          out.push(Math.abs(p.rect.y - top));
+        }
+        return out;
+      });
+      expect(diffs.length).toBeGreaterThan(0);
+      for (const d of diffs) expect(d).toBeLessThanOrEqual(1.5);
+    };
+    await check();
+    await page.evaluate(() => {
+      const col = document.getElementById('pg-col-left');
+      if (col) col.scrollTop = 180;
+    });
+    await check();
+    await page.mouse.wheel(0, 120);
+    await check();
+    await page.evaluate(() => {
+      const col = document.getElementById('pg-col-left');
+      if (col) col.scrollTop = 40;
+    });
+    await check();
+  });
+
+  test('拖拽宠物横穿跨域 iframe：子框架收不到指针事件，松手即放开', async ({ page }) => {
+    const { pageErrors } = await open(page);
+    await page.evaluate(() => document.getElementById('pg-iframe')?.scrollIntoView({ block: 'center' }));
+    await settle(page, 1200);
+    const frame = page.frameLocator('#pg-frame');
+    await expect(frame.locator('#frame-count')).toHaveText('0');
+    const pet = await petRect(page);
+    if (!pet) throw new Error('pet not on stage');
+    const frameBox = await page.locator('#pg-frame').boundingBox();
+    if (!frameBox) throw new Error('no frame');
+    const start = { x: pet.x + pet.width / 2, y: pet.y + pet.height / 2 };
+    const across = { x: frameBox.x + frameBox.width * 0.7, y: frameBox.y + frameBox.height / 2 };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(frameBox.x + frameBox.width * 0.3, across.y, { steps: 15 });
+    await page.mouse.move(across.x, across.y, { steps: 15 });
+    // 宠物按帧跟随指针：给几帧追上，再断言它确实被拖到了 iframe 上方
+    await expect.poll(async () => {
+      const r = await petRect(page);
+      return r ? Math.abs(r.x + r.width / 2 - across.x) : Number.POSITIVE_INFINITY;
+    }, { timeout: 2000 }).toBeLessThan(60);
+    await page.mouse.up();
+    await expect(frame.locator('#frame-count')).toHaveText('0');
+    // 松手后舞台复位为完全穿透：子框架重新能收到指针
+    await page.mouse.move(frameBox.x + 20, frameBox.y + 20);
+    await page.mouse.move(frameBox.x + 60, frameBox.y + 40, { steps: 5 });
+    await expect.poll(async () => Number(await frame.locator('#frame-count').textContent())).toBeGreaterThan(0);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('自定义弹窗：舞台退到弹窗黑幕之后，关闭后恢复层级', async ({ page }) => {
+    await open(page);
+    const z = (): Promise<string> => page.evaluate(() => { const el = document.querySelector<HTMLElement>('pawge-stage-host'); return el ? getComputedStyle(el).zIndex : ''; });
+    expect(await z()).toBe('2147483000');
+    await page.click('#pg-open-custom');
+    await expect.poll(z).toBe('999');
+    await page.click('#pg-close-custom');
+    await expect.poll(z).toBe('2147483000');
+  });
+
+  test('原生 dialog：模态生效，宠物退让并收紧沙箱；关闭后恢复', async ({ page }) => {
+    await open(page);
+    await settle(page, 500);
+    await page.click('#pg-open-dialog');
+    await expect.poll(() => page.evaluate(() => window.__pawgeStudio?.snapshot()?.viewport.modalActive)).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__pawgeStudio?.sandbox()?.restricted.get('slot-1') ?? null)).toBe('modal');
+    await page.click('#pg-close-dialog');
+    await expect.poll(() => page.evaluate(() => window.__pawgeStudio?.sandbox()?.restricted.has('slot-1'))).toBe(false);
+  });
+
+  test('敏感框聚焦：安全裁决进入 avertGaze（沙箱按槽位收紧），失焦后解除', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => document.getElementById('pg-forms')?.scrollIntoView({ block: 'center' }));
+    await settle(page, 800);
+    await page.focus('#pg-password');
+    await expect.poll(() => page.evaluate(() => window.__pawgeStudio?.snapshot()?.signals.focusedAvoidZoneId ?? null)).not.toBeNull();
+    await expect.poll(() => page.evaluate(() => window.__pawgeStudio?.sandbox()?.restricted.get('slot-1') ?? null)).toBe('user-preempt');
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await expect.poll(() => page.evaluate(() => window.__pawgeStudio?.sandbox()?.restricted.has('slot-1'))).toBe(false);
+  });
+
+  test('故障注入：每次异常当帧回滚，3s 内第 3 次跳闸卸载该槽位；同屏另一只照常，宿主 onerror 为 0', async ({ page }) => {
+    const { pageErrors } = await open(page, '?pets=2');
+    await settle(page, 500);
+    const t0 = Date.now();
+    await page.evaluate(() => window.__pawgeStudio?.injectFaults(3, 'slot-1'));
+    await expect.poll(() => page.evaluate(() => window.__pawgeStudio?.pawge.getStatus().slots.map((s) => s.healthy)), { timeout: 3000 }).toEqual([false, true]);
+    expect(Date.now() - t0).toBeLessThan(3000);
+    const result = await page.evaluate(() => {
+      const s = window.__pawgeStudio;
+      return {
+        rollbacks: s?.sandbox()?.rollbacks.filter((r) => r.reason === 'fault-circuit' && r.slotId === 'slot-1').length ?? 0,
+        surfaces: s?.surfaces().map((x) => x.slotId) ?? [],
+        faults: s?.pawge.getDiagnostics().recentEvents.filter((e) => e.level === 'fault').length ?? 0,
+      };
+    });
+    expect(result.rollbacks).toBeGreaterThanOrEqual(3);
+    expect(result.surfaces).not.toContain('slot-1');
+    expect(result.faults).toBeGreaterThanOrEqual(3);
+    // 另一只照常活动
+    const before = await petRect(page, 'slot-2');
+    expect(before).not.toBeNull();
+    expect(await hostErrors(page)).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+});

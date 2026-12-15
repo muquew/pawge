@@ -82,7 +82,8 @@ export class BoxMind implements MindAdapter {
     if (this.#moodTimer === 0) this.#moodExpr = 'neutral';
     this.#timer -= dt;
     let decision: BrainDecision | null = null;
-    let interruptPriority: 0 | 1 | 2 | 3 = 0;
+    // P 级别（G15）：hostCue 属 P2，日常随机决策属 P3
+    let interruptPriority: 0 | 1 | 2 | 3 = 3;
     if (this.#pending) {
       decision = this.#pending;
       this.#pending = null;
@@ -91,7 +92,7 @@ export class BoxMind implements MindAdapter {
     } else if (this.#timer <= 0) {
       decision = this.#decide(ctx);
       this.#timer = 2 + Math.random() * 4;
-      interruptPriority = 1;
+      interruptPriority = 3;
     }
     if (decision) this.#lastIntent = decision.type;
     const expression = this.#moodExpr;
@@ -105,7 +106,7 @@ export class BoxMind implements MindAdapter {
         action: this.#lastIntent,
         expression,
         intent: this.#lastIntent,
-        drives: { energy: 0.5, mood: 0.5, affinity: Math.min(1, this.#memory.interactions / 100), curiosity: 0.5 },
+        drives: { energy: 50, mood: 50, affinity: Math.min(100, this.#memory.interactions), curiosity: 50 },
       },
     };
   }

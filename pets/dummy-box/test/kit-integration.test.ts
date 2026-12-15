@@ -1,9 +1,10 @@
 import type { ModularPetConfig } from '@pawge/contracts';
+import { createLifeMind } from '@pawge/kit-brain';
 import { createMotionLocomotion } from '@pawge/kit-motion';
 import { createModularPet } from '@pawge/kit-skills';
 import { createFakeWorld, describePetModuleConformance, drivePet, withSeededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { DUMMY_CHARACTER, DUMMY_CONFIG } from '../src/index.js';
+import { DUMMY_CHARACTER, DUMMY_CONFIG, DUMMY_PERSONALITY } from '../src/index.js';
 
 /**
  * 阶段 3 集成验收（实施计划第 6 章）：把 dummy-box 的自带插拔件逐一换成正式工具包实现后，
@@ -11,6 +12,15 @@ import { DUMMY_CHARACTER, DUMMY_CONFIG } from '../src/index.js';
  */
 const REPLACEMENTS: ReadonlyArray<readonly [string, ModularPetConfig]> = [
   ['kit-motion', { ...DUMMY_CONFIG, createLocomotion: () => createMotionLocomotion({ heightPx: DUMMY_CHARACTER.heightPx }) }],
+  ['kit-brain', { ...DUMMY_CONFIG, createMind: () => createLifeMind({ personality: DUMMY_PERSONALITY, schedule: 'balanced', heightPx: DUMMY_CHARACTER.heightPx }) }],
+  [
+    'kit-motion + kit-brain',
+    {
+      ...DUMMY_CONFIG,
+      createLocomotion: () => createMotionLocomotion({ heightPx: DUMMY_CHARACTER.heightPx }),
+      createMind: () => createLifeMind({ personality: DUMMY_PERSONALITY, schedule: 'balanced', heightPx: DUMMY_CHARACTER.heightPx }),
+    },
+  ],
 ];
 
 for (const [kit, config] of REPLACEMENTS) {

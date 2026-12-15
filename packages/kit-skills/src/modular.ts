@@ -43,8 +43,8 @@ export const PLAN_TIMEOUT_MS = 5000;
 export const THROWN_DIZZY_SPEED = 1200;
 /** 约定台词键：被用力抛出后的台词（宠物词典里没有就不说） */
 export const THROWN_DIZZY_LINE = 'line.thrown.dizzy';
-/** 大脑决策打断正在进行的技能所需的优先级（P3，紧急） */
-export const SKILL_INTERRUPT_PRIORITY = 3;
+/** 大脑决策能打断正在进行的技能的最低紧急度：P0–P2（手势反馈、同伴社交、hostCue）可以，P3 的日常决策不行（蓝图 8.4、实施计划 G15） */
+export const SKILL_INTERRUPT_PRIORITY = 2;
 
 function overlaps(a: Rect2D, b: Rect2D): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -157,12 +157,15 @@ export class ModularPet implements PetModule {
     const decision = mind.decision ?? planned;
     if (decision && !blocked) {
       const busy = this.#runner.active !== null;
-      if (!busy || mind.interruptPriority >= SKILL_INTERRUPT_PRIORITY) {
+      if (!busy || mind.interruptPriority <= SKILL_INTERRUPT_PRIORITY) {
         if (busy && decision.type !== 'castSkill') this.#runner.abort();
         this.#apply(decision, snapshot, prev);
       }
     }
     this.#schedulePlan(dt, snapshot, prev);
+    // 大脑想说的台词与微音效（G15）：词典里没有的键静默忽略，音效经 AudioBus 的静音礼仪
+    if (mind.say && this.#hasLine(mind.say.key)) this.#say(world, mind.say.key, mind.say.durationMs);
+    if (mind.sound) world.audio.playPreset(mind.sound);
 
     // 3. 技能协程
     this.#runner.step(dt, world, snapshot, prev);
@@ -233,7 +236,8 @@ export class ModularPet implements PetModule {
     this.#mind.onInteraction(event, ls);
     const puppet = this.#puppet;
     const wasSleeping = this.#sleeping;
-    this.#sleeping = false;
+    // 熟睡时轻抚与悬停不吵醒（蓝图 8.4 交互响应表），其余手势都会叫醒
+    if (event.type !== 'pet' && event.type !== 'hoverStart' && event.type !== 'hoverEnd') this.#sleeping = false;
     switch (event.type) {
       case 'tap':
         puppet?.triggerImpulse('poke', 0.7);

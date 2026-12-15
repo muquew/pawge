@@ -1,7 +1,7 @@
 /** 宠物内部四维正交契约：Puppet ⊥ Locomotion ⊥ Skill ⊥ Mind，以及分层合成管线（蓝图 2.2）。 */
 import type { CharacterSpec, ContactMarker } from './character.js';
 import type { PageSnapshot } from './perception.js';
-import type { PetInspectState, PetMeta, PetPeerInfo, PetSkillMeta, PetWorld } from './pet.js';
+import type { PetInspectState, PetMeta, PetPeerInfo, PetSkillMeta, PetWorld, SynthSoundPreset } from './pet.js';
 import type { EntityId, Rect2D } from './primitives.js';
 import type { InteractionVerb, MaterialResponse } from './skills.js';
 import type { StageInteractionEvent } from './stage.js';
@@ -211,10 +211,15 @@ export interface MindAdapter {
     readonly availableSkills: ReadonlyArray<SkillReadiness>;
   }): {
     readonly decision: BrainDecision | null;
+    /** 本次决策所属的打断级别（第 8.4 节）：0 = P0 拖拽抛掷 … 3 = P3 习惯链 / 巡逻 / 睡眠 / 专属技能；数字越小越紧急，≤ 2 的决策可以打断正在进行的技能 */
     readonly interruptPriority: 0 | 1 | 2 | 3;
     readonly expression: string;
     readonly blinkMode: 'fast' | 'normal' | 'slow';
     readonly chainMoodScale: { readonly stiffness: number; readonly amplitude: number };
+    /** 想说的台词（宠物词典键，第 2.5.3 节）；词典里没有该键时 createModularPet 静默忽略 */
+    readonly say?: { readonly key: string; readonly durationMs?: number | undefined } | null | undefined;
+    /** 想发出的微音效（如熟睡被轻抚的呼噜、社交挥手的啾鸣），经 AudioBus 的四重静音礼仪 */
+    readonly sound?: SynthSoundPreset | null | undefined;
     readonly inspect: Omit<PetInspectState, 'position' | 'stance'>;
   };
   /**

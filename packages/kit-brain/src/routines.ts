@@ -1,0 +1,75 @@
+import type { BrainDecision } from '@pawge/contracts';
+import type { IntentContext } from './intents.js';
+
+/** 习惯链的一拍：产出一个决策，保持 holdSec 秒（导航到达即提前结束）后进入下一拍 */
+export interface RoutineBeat {
+  readonly id: string;
+  decide(ctx: IntentContext, chain: RoutineRun): BrainDecision | null;
+  holdSec(ctx: IntentContext): number;
+}
+
+/** 多拍连贯习惯链（蓝图 8.4 第 4 条 RoutineChain）：作为 P3 候选与意图一起打分 */
+export interface RoutineChain {
+  readonly id: string;
+  score(ctx: IntentContext): number;
+  readonly beats: ReadonlyArray<RoutineBeat>;
+}
+
+/** 一次正在执行的习惯链；beats 之间可通过 memo 传递目标 */
+export interface RoutineRun {
+  readonly chain: RoutineChain;
+  index: number;
+  readonly memo: Map<string, unknown>;
+}
+
+const visit: RoutineBeat = {
+  id: 'visit',
+  decide: (ctx, run) => {
+    const target = ctx.pickInterestingPlatform();
+    if (!target) return null;
+    run.memo.set('target', target.id);
+    return { type: 'navigate', targetPlatformId: target.id, speed: 'walk', expression: 'curious' };
+  },
+  holdSec: () => 25,
+};
+
+/** 内置习惯链 */
+export const BUILTIN_ROUTINES: ReadonlyArray<RoutineChain> = [
+  {
+    // 伴读：走到一段文字或标题旁 → 读一会儿 → 有就绪技能就顺手施放 → 伸懒腰
+    id: 'readingSession',
+    score: (ctx) => (ctx.drives.energy > 30 ? 0.05 + ctx.personality.studious * 0.4 : 0) * Math.min(1, ctx.schedule),
+    beats: [
+      visit,
+      { id: 'read', decide: (ctx) => ({ type: 'pose', pose: 'read', expression: 'focused', gaze: null, durationSec: 4 + ctx.random() * 4 }), holdSec: () => 6 },
+      {
+        id: 'celebrate',
+        decide: (ctx) => {
+          const s = ctx.availableSkills.find((r) => r.ready && r.meta.trigger !== 'user' && r.meta.signature === true);
+          return s ? { type: 'castSkill', skillId: s.meta.id, targetPlatformId: s.bestTargetId } : { type: 'pose', pose: 'stretch', expression: 'happy', gaze: null, durationSec: 1.6 };
+        },
+        holdSec: () => 4,
+      },
+    ],
+  },
+  {
+    // 歇脚：伸懒腰 → 坐下 → 东张西望
+    id: 'stretchBreak',
+    score: (ctx) => 0.06 + (1 - ctx.drives.energy / 100) * 0.25,
+    beats: [
+      { id: 'stretch', decide: () => ({ type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.6 }), holdSec: () => 1.8 },
+      { id: 'sit', decide: (ctx) => ({ type: 'pose', pose: 'sit', expression: 'neutral', gaze: null, durationSec: 4 + ctx.random() * 3 }), holdSec: () => 5 },
+      { id: 'look', decide: () => ({ type: 'pose', pose: 'look', expression: 'curious', gaze: null, durationSec: 2.4 }), holdSec: () => 2.5 },
+    ],
+  },
+  {
+    // 入睡：打哈欠伸懒腰 → 趴下 → 睡着
+    id: 'bedtime',
+    score: (ctx) => (ctx.wakeProtected ? 0 : Math.max(0, (0.9 - ctx.schedule) / 0.55) * 0.6 + Math.max(0, (30 - ctx.drives.energy) / 30) * 0.4),
+    beats: [
+      { id: 'yawn', decide: () => ({ type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.8 }), holdSec: () => 2 },
+      { id: 'lie', decide: () => ({ type: 'pose', pose: 'lie', expression: 'sleepy', gaze: null, durationSec: 4 }), holdSec: () => 4 },
+      { id: 'sleep', decide: () => ({ type: 'sleep' }), holdSec: () => 60 },
+    ],
+  },
+];

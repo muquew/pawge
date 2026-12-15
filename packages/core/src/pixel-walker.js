@@ -215,6 +215,65 @@ export class PixelWalker {
     );
   }
 
+  // ---- 统一 LocomotionAdapter 公共契约（与 PageWalker 对齐，供 BehaviourBrain 调用）----
+
+  isPlatformOnly() {
+    return true;
+  }
+
+  hasWalkTarget() {
+    return this._state === 'walk' || this._state === 'turn';
+  }
+
+  hasPendingTransit() {
+    return Boolean(this._route || this._legAfter || this._pendingJump || this.walkingOffEdge);
+  }
+
+  isTransitBusy() {
+    return (
+      this.mode === 'drag'
+      || this.mode === 'air'
+      || this.mode === 'jump'
+      || this.mode === 'climb'
+      || Boolean(this._route)
+      || Boolean(this._pendingJump)
+    );
+  }
+
+  isInFlightTransit() {
+    return this.isTransitBusy() || this.walkingOffEdge || this.hasWalkTarget();
+  }
+
+  clearApproach() {
+    if (this._route) {
+      this._route = null;
+      this.cancelWalk(true);
+    }
+  }
+
+  isManualClimbHold() {
+    return false;
+  }
+
+  tryMidClimbPause() {
+    return false;
+  }
+
+  getWallGapPx() {
+    return 16;
+  }
+
+  syncModalOverlay() {}
+
+  getActivePlatformRefs() {
+    return [
+      this.anchorPlatform?._raw || this.anchorPlatform,
+      this._climbPlat?._raw || this._climbPlat,
+      this._jumpPlat?._raw || this._jumpPlat,
+      this._route?.dest?._raw || this._route?.dest,
+    ].filter(Boolean);
+  }
+
   setAutoPatrol() {}
 
   setWalkPoseOverride(pose) {

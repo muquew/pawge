@@ -251,6 +251,72 @@ export class PageWalker {
     );
   }
 
+  // ---- 统一 LocomotionAdapter 公共契约（供 BehaviourBrain 无耦合调用）----
+
+  isPlatformOnly() {
+    return false;
+  }
+
+  hasWalkTarget() {
+    return Boolean(this._walkTarget);
+  }
+
+  hasPendingTransit() {
+    return Boolean(this._approach || this._clickHop || this.walkingOffEdge);
+  }
+
+  isTransitBusy() {
+    return (
+      this.mode === 'drag' ||
+      this.mode === 'air' ||
+      this.mode === 'jump' ||
+      this.mode === 'climb' ||
+      Boolean(this._approach) ||
+      Boolean(this._clickHop)
+    );
+  }
+
+  isInFlightTransit() {
+    return this.isTransitBusy() || this.walkingOffEdge || Boolean(this._walkTarget);
+  }
+
+  clearApproach() {
+    if (this._approach) this.cancelWalk(true);
+  }
+
+  isManualClimbHold() {
+    const c = this._climb;
+    return this.mode === 'climb' && c?.phase === 'climb' && c.dir === 0 && !(c.holdTimer > 0);
+  }
+
+  tryMidClimbPause(maxRatio = 0.62, chance = 0.25, durationSec = 0.85) {
+    const c = this._climb;
+    if (this.mode !== 'climb' || !c || c.phase !== 'climb' || !(c.dir < 0)) return false;
+    const vr = this.perception?.getViewportRect(c.platform, true);
+    if (!(c.offsetY < (vr?.height ?? 0) * maxRatio)) return false;
+    if (Math.random() >= chance) return false;
+    this.pauseClimb(durationSec);
+    return true;
+  }
+
+  getWallGapPx() {
+    return this._getWallGapPx();
+  }
+
+  syncModalOverlay() {
+    this._syncModalOverlay();
+  }
+
+  getActivePlatformRefs() {
+    return [
+      this.anchorPlatform,
+      this._climb ? this._climb.platform : null,
+      this._approach ? this._approach.platform : null,
+      this._jump ? this._jump.targetPlatform : null,
+      this._pendingClimb ? this._pendingClimb.platform : null,
+    ].filter(Boolean);
+  }
+
   cancelWalk(clearApproach = false) {
     this._walkTarget = null;
     if (clearApproach) {

@@ -140,5 +140,11 @@ assert.deepEqual(
   { rendererMode: 'pixel', behaviorStrategy: 'page-world' },
   '应允许显式覆盖 behaviorStrategy 实现与 renderer 解耦'
 );
+assert.ok(
+  bookmarkPack.personality && bookmarkPack.personality.studious > 0.8 && bookmarkPack.personality.curious !== chameleonPack.personality.curious,
+  'Bookmark 宠物包应配置明确且与变色龙有差异化的 personality'
+);
+const brainSrc = fs.readFileSync(path.join(rootDir, 'packages/core/src/brain.js'), 'utf8');
+assert.equal(/walker\._/.test(brainSrc), false, 'BehaviourBrain 不得再直接刺探 walker._* 私有字段');
 
-console.log('✓ 全部交付级回归断言通过 (Schema / SVG与Pixel纯木偶双引擎 / 睡眠与表情 / 视线仲裁 / 丝带防穿地 / World三层解耦)');
+console.log('✓ 全部交付级回归断言通过 (Schema / SVG与Pixel纯木偶双引擎 / 睡眠与表情 / 视线仲裁 / 丝带防穿地 / World三层解耦 / 零walker私有刺探)');

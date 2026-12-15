@@ -124,6 +124,7 @@ export function createPageWorld({
   skillEffects = 'real',
   onSkill = null,
   onCastChange = null,
+  behaviorStrategy = 'page-world',
 }) {
   const perception = new PagePerception({ root, materialBias: petPack ? petPack.materialBias : null });
   const bubble = new SpeechBubble();
@@ -193,7 +194,7 @@ export function createPageWorld({
   return buildWorldHandle({
     kind: 'page-world',
     rendererMode: 'svg',
-    behaviorStrategy: 'page-world',
+    behaviorStrategy,
     perception,
     walker,
     brain,
@@ -224,6 +225,7 @@ export function createPixelWorld({
   onStateChange = null,
   onCastChange = null,
   reducedMotion = null,
+  behaviorStrategy = 'pixel-native',
 }) {
   const perception = new PagePerception({
     root,
@@ -276,6 +278,7 @@ export function createPixelWorld({
 
   const skillPerformer = new PixelSkillPerformer({ actor, walker, perception, bubble });
 
+  const resolvedSkillFreq = behaviorStrategy === 'page-world' && skillFrequency === 'normal' ? 'high' : skillFrequency;
   brain = new BehaviourBrain({
     perception,
     walker,
@@ -284,7 +287,7 @@ export function createPixelWorld({
     decisionProvider,
     skills,
     speech,
-    skillFrequency,
+    skillFrequency: resolvedSkillFreq,
     skillEffects,
     onSkill,
     onCastChange,
@@ -300,7 +303,7 @@ export function createPixelWorld({
   return buildWorldHandle({
     kind: 'pixel-world',
     rendererMode: 'pixel',
-    behaviorStrategy: 'pixel-native',
+    behaviorStrategy,
     perception,
     walker,
     brain,
@@ -317,7 +320,11 @@ const WORLD_FACTORIES = {
 };
 
 export function createWorld(options = {}) {
-  const { behaviorStrategy } = resolveWorldStrategy(options.petPack, options);
+  const { rendererMode, behaviorStrategy } = resolveWorldStrategy(options.petPack, options);
+  const nextOpts = { ...options, behaviorStrategy };
+  if (rendererMode === 'pixel') {
+    return createPixelWorld(nextOpts);
+  }
   const factory = WORLD_FACTORIES[behaviorStrategy] || createPageWorld;
-  return factory(options);
+  return factory(nextOpts);
 }

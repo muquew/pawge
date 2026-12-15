@@ -238,6 +238,10 @@ export class BehaviourBrain {
       affinity: clamp(Number(savedMem?.affinity ?? 0.42), 0, 1),
     };
     this._interactionsCount = Number(savedMem?.interactions || 0);
+    this._prevLastSeenAt = Number(savedMem?.lastSeenAt || 0);
+    this._kindMemory = savedMem?.kindCounts && typeof savedMem.kindCounts === 'object' ? { ...savedMem.kindCounts } : {};
+    this._favoriteKind = typeof savedMem?.favoriteKind === 'string' ? savedMem.favoriteKind : null;
+    this._moodPhysBand = 'normal';
     this._lastMemFlushAt = 0;
     this._afterglowTimer = 0;
     this._afterglowExpr = 'neutral';
@@ -384,6 +388,16 @@ export class BehaviourBrain {
     this._platformVisitCounts.set(plat.id, (this._platformVisitCounts.get(plat.id) || 0) + 1);
     if (plat.kind) {
       this._kindVisitCounts.set(plat.kind, (this._kindVisitCounts.get(plat.kind) || 0) + 1);
+      this._kindMemory[plat.kind] = (this._kindMemory[plat.kind] || 0) + 1;
+      let topKind = this._favoriteKind;
+      let topCount = topKind ? (this._kindMemory[topKind] || 0) : 0;
+      for (const [k, cnt] of Object.entries(this._kindMemory)) {
+        if (cnt > topCount) {
+          topCount = cnt;
+          topKind = k;
+        }
+      }
+      this._favoriteKind = topKind;
       this._recentPlatformKinds.push(plat.kind);
       while (this._recentPlatformKinds.length > RECENT_KIND_WINDOW) {
         this._recentPlatformKinds.shift();
@@ -448,7 +462,36 @@ export class BehaviourBrain {
     writePetMemory(this._petId, {
       affinity: Number(this.drives.affinity.toFixed(3)),
       interactions: this._interactionsCount,
+      lastSeenAt: Date.now(),
+      favoriteKind: this._favoriteKind,
+      kindCounts: this._kindMemory,
     });
+  }
+
+  _syncMoodPhysics() {
+    const band = (this.drives.mood > 0.78 && this._energy >= 0.45)
+      ? 'high'
+      : (this.drives.mood < 0.38 || this._energy < 0.35)
+        ? 'low'
+        : 'normal';
+    if (band === this._moodPhysBand) return;
+    this._moodPhysBand = band;
+    if (typeof this.pet.setBlinkSpeed === 'function') {
+      this.pet.setBlinkSpeed(band === 'low' ? 'slow' : band === 'high' ? 'fast' : 'normal');
+    }
+    if (typeof this.pet.setPhysicsConfig === 'function') {
+      const base = this.walker?.petPack?.chains?.ribbon;
+      if (base) {
+        const baseStiff = Number(base.restStiffness ?? 30);
+        const baseAmp = Number(base.waveAmp ?? 32);
+        const cfg = band === 'high'
+          ? { restStiffness: baseStiff * 1.25, waveAmp: baseAmp * 1.3 }
+          : band === 'low'
+            ? { restStiffness: baseStiff * 0.72, waveAmp: baseAmp * 0.65 }
+            : { restStiffness: baseStiff, waveAmp: baseAmp };
+        this.pet.setPhysicsConfig('ribbon', cfg);
+      }
+    }
   }
 
   _updateDrives(dt, sleepProfile) {
@@ -464,6 +507,7 @@ export class BehaviourBrain {
       this.drives.curiosity = clamp(this.drives.curiosity - 0.008 * dt, 0.1, 1);
     }
     this.drives.energy = this._energy;
+    this._syncMoodPhysics();
 
     if (this._afterglowTimer > 0) {
       this._afterglowTimer -= dt;
@@ -992,6 +1036,7 @@ export class BehaviourBrain {
 
       if (isExcursion && kindVisits === 0) weight *= 1.4;
       else if (isExcursion) weight *= 0.85;
+      if (this._favoriteKind && plat.kind === this._favoriteKind) weight *= 1.28;
       scored.push({ item, weight: Math.max(0.01, weight) });
     }
 
@@ -1020,7 +1065,7 @@ export class BehaviourBrain {
 
   _pickSafeClimbDownSide(plat, rect) {
     const m = this.walker.getMetrics();
-    const gap = typeof this.walker._getWallGapPx === 'function' ? this.walker._getWallGapPx() : 16;
+    const gap = typeof this.walker.getWallGapPx === 'function' ? this.walker.getWallGapPx() : 16;
     const cleanSides = [];
 
     for (const side of ['left', 'right']) {
@@ -1262,6 +1307,18 @@ export class BehaviourBrain {
     if (this.walker.mode === 'platform' && this.autonomy && !this._reducedMotion) {
       this._enterPlatformStay();
     }
+    if (this._prevLastSeenAt > 0 && Date.now() - this._prevLastSeenAt >= 3600_000 && !this._reducedMotion) {
+      this.drives.mood = clamp(this.drives.mood + 0.08, 0.2, 1);
+      this._setMoodExpr('happy', 3.4);
+      this.pet.setPose(this.platformOnly ? 'puff' : 'wave');
+      if (this.speechEnabled && this.bubble) {
+        const vp = typeof this.walker.getViewportFeet === 'function'
+          ? this.walker.getViewportFeet()
+          : { x: this.walker.feetX, y: this.walker.feetY };
+        this.bubble.show('♪', this.walker.slotEl || { x: vp.x, y: vp.y - 104 }, 1400);
+      }
+    }
+    this._flushMemory(true);
 
     const tick = (now) => {
       const dt = Math.min((now - this._lastTs) / 1000, 0.05);
@@ -1404,12 +1461,11 @@ export class BehaviourBrain {
 
   _stepYieldingForm() {
     if (this.walker.mode === 'drag') return;
-    if (this.walker._approach) this.walker.cancelWalk(true);
+    if (typeof this.walker.clearApproach === 'function') this.walker.clearApproach();
     if (
-      this.walker.mode === 'air' ||
-      this.walker.mode === 'jump' ||
-      this.walker.mode === 'climb' ||
-      Boolean(this.walker._clickHop)
+      typeof this.walker.isTransitBusy === 'function'
+        ? this.walker.isTransitBusy()
+        : (this.walker.mode === 'air' || this.walker.mode === 'jump' || this.walker.mode === 'climb')
     ) {
       return;
     }
@@ -1432,14 +1488,15 @@ export class BehaviourBrain {
           return;
         }
       }
-      if (!this.walker._walkTarget) {
+      const hasWalk = typeof this.walker.hasWalkTarget === 'function' && this.walker.hasWalkTarget();
+      if (!hasWalk) {
         this._applyPrivacyPose(info);
       }
       return;
     }
 
     if (this.walker.mode === 'ground') {
-      if (this.walker._walkTarget) return;
+      if (typeof this.walker.hasWalkTarget === 'function' && this.walker.hasWalkTarget()) return;
       if (!this._reducedMotion && this._isFormThreatAtGround(info, m)) {
         const escapeX = this._pickVisibleFormYieldX(info, m);
         if (Math.abs(escapeX - this.walker.feetX) > 14 && this.walker.walkToGroundX(escapeX, 94)) {
@@ -1512,8 +1569,8 @@ export class BehaviourBrain {
       const prev = this.perception.modalState || { active: false, minZIndex: null };
       if (ms.active !== prev.active || ms.minZIndex !== prev.minZIndex) {
         this.perception.modalState = ms;
-        if (typeof this.walker._syncModalOverlay === 'function') {
-          this.walker._syncModalOverlay();
+        if (typeof this.walker.syncModalOverlay === 'function') {
+          this.walker.syncModalOverlay();
         }
       }
     }
@@ -1622,9 +1679,9 @@ export class BehaviourBrain {
         this.state === 'sleeping';
       const returnInFlight =
         this._returningToViewport &&
-        (this.walker.mode === 'jump' || this.walker.mode === 'air'
-          || this.walker.mode === 'climb' || Boolean(this.walker._approach)
-          || this.walker.walkingOffEdge || Boolean(this.walker._walkTarget));
+        (typeof this.walker.isInFlightTransit === 'function'
+          ? this.walker.isInFlightTransit()
+          : (this.walker.mode === 'jump' || this.walker.mode === 'air' || this.walker.mode === 'climb' || this.walker.walkingOffEdge));
       const returnApproachStale =
         this._returningToViewport &&
         !returnInFlight &&
@@ -1674,8 +1731,7 @@ export class BehaviourBrain {
     // 豁免：拖拽（用户持有）、表单聚焦（避让优先）、显式无限攀爬暂停
     // （pauseClimb(0)，dir=0 且无 holdTimer——调用方有意停住）。
     if (this.state === 'visiting_jump' || this.state === 'visiting_climb' || this.state === 'leaving_plat') {
-      const c = this.walker._climb;
-      const explicitClimbHold = this.walker.mode === 'climb' && c?.phase === 'climb' && c.dir === 0 && !(c.holdTimer > 0);
+      const explicitClimbHold = typeof this.walker.isManualClimbHold === 'function' && this.walker.isManualClimbHold();
       if (this.walker.mode === 'drag' || explicitClimbHold || this._isFormActive()) {
         this._transitStillSince = null;
       } else if (
@@ -1710,13 +1766,9 @@ export class BehaviourBrain {
     }
 
     // 1. 若用户拖拽、跳跃、攀爬或空中下落中，行为大脑保持让位；若正在表单/隐私区聚焦中且已着地，不被落地缓冲延迟避让
-    const isTransitBusy =
-      this.walker.mode === 'drag' ||
-      this.walker.mode === 'air' ||
-      this.walker.mode === 'jump' ||
-      this.walker.mode === 'climb' ||
-      Boolean(this.walker._approach) ||
-      Boolean(this.walker._clickHop);
+    const isTransitBusy = typeof this.walker.isTransitBusy === 'function'
+      ? this.walker.isTransitBusy()
+      : (this.walker.mode === 'drag' || this.walker.mode === 'air' || this.walker.mode === 'jump' || this.walker.mode === 'climb');
     if (isTransitBusy || (this.walker.isBusy() && !this._isFormActive())) {
       if ((this.state === 'visiting_jump' || this.state === 'visiting_climb') && this.walker.mode === 'platform') {
         this._enterPlatformStay();
@@ -1724,13 +1776,10 @@ export class BehaviourBrain {
         this.state === 'visiting_climb' &&
         this.walker.mode === 'climb' &&
         !this._climbPausedOnce &&
-        this.walker._climb?.phase === 'climb' &&
-        this.walker._climb.dir < 0 &&
-        this.walker._climb.offsetY < (this.walker.perception.getViewportRect(this.walker._climb.platform, true)?.height ?? 0) * 0.62 &&
-        Math.random() < 0.25
+        typeof this.walker.tryMidClimbPause === 'function' &&
+        this.walker.tryMidClimbPause(0.62, 0.25, 0.85)
       ) {
         this._climbPausedOnce = true;
-        this.walker.pauseClimb(0.85);
       }
       return;
     }
@@ -1844,7 +1893,7 @@ export class BehaviourBrain {
     // 11. 地面行走中
     if (this.state === 'ground_walk') {
       this._stateTimer -= dt;
-      if (!this.walker._walkTarget || this._stateTimer <= 0) {
+      if (!(typeof this.walker.hasWalkTarget === 'function' && this.walker.hasWalkTarget()) || this._stateTimer <= 0) {
         this.walker.cancelWalk();
         this.pet.setSpeed(0).setPose('stand');
         this._chooseNextGroundAction();
@@ -2088,7 +2137,12 @@ export class BehaviourBrain {
       weighted.push({ item: pose, weight: w });
     }
     const chosen = pickWeighted(weighted) || candidates[0] || 'look_around';
-    if (chosen === 'stretch' && candidates.includes('look')) this._routineQueue.push('look');
+    if (chosen === 'stretch' && candidates.includes('look')) {
+      this._routineQueue.push('look');
+      if (this.platformOnly && this.drives.curiosity > 0.65 && this.skillsEnabled) {
+        this._routineQueue.push('skill:camo');
+      }
+    }
     return chosen;
   }
 
@@ -2212,7 +2266,7 @@ export class BehaviourBrain {
       return;
     }
 
-    if (this._platformSubTimer <= 0 && !this.walker._walkTarget) {
+    if (this._platformSubTimer <= 0 && !(typeof this.walker.hasWalkTarget === 'function' && this.walker.hasWalkTarget())) {
       if (this.decisionProvider) {
         try {
           const intent = this.decisionProvider(this.getDecisionContext());
@@ -2234,6 +2288,12 @@ export class BehaviourBrain {
       } else {
         this._platformPhase = 'pose';
         this._platformSubTimer = Math.max(2.2, this._stateTimer);
+        if (this._routineQueue[0] === 'skill:camo') {
+          this._routineQueue.shift();
+          if (plat && this.skillsEnabled && this.castSkill('camo', plat, { source: 'autonomous' })) {
+            return;
+          }
+        }
         const nextPose = plat ? this._pickPlatformStayPose(plat) : pickRandom(['sit', 'groom', 'peek', 'look_around']);
         this._recordAction(nextPose);
         const exprMap = { sit: 'happy', groom: 'content', peek: 'thinking', look_around: 'neutral', read: 'thinking', wave: 'happy', bounce: 'happy' };
@@ -2257,7 +2317,7 @@ export class BehaviourBrain {
 
     if (this._sleepSubPhase === 'approach') {
       this._stateTimer -= dt;
-      if (this.platformOnly || !this.walker._walkTarget || this._stateTimer <= 0) {
+      if (this.platformOnly || !(typeof this.walker.hasWalkTarget === 'function' && this.walker.hasWalkTarget()) || this._stateTimer <= 0) {
         this.walker.cancelWalk();
         if (!this.platformOnly) {
           const restX = this._pickSafeGroundX(48, 30);
@@ -2456,7 +2516,7 @@ export class BehaviourBrain {
     if (isManual) return true;
     if (this._casting) return false;
     if (this.walker.mode !== 'ground' && this.walker.mode !== 'platform') return false;
-    if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge) return false;
+    if (typeof this.walker.hasPendingTransit === 'function' && this.walker.hasPendingTransit()) return false;
     if (['sleeping', 'going_to_sleep', 'yielding_form', 'yielding_modal', 'visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) {
       return false;
     }
@@ -2465,14 +2525,10 @@ export class BehaviourBrain {
   }
 
   _bodyExemptEls() {
-    const plats = [
-      this.walker.anchorPlatform,
-      this.walker._climb ? this.walker._climb.platform : null,
-      this.walker._approach ? this.walker._approach.platform : null,
-      this.walker._jump ? this.walker._jump.targetPlatform : null,
-      this.walker._pendingClimb ? this.walker._pendingClimb.platform : null,
-    ];
-    return plats.filter(Boolean);
+    if (typeof this.walker.getActivePlatformRefs === 'function') {
+      return this.walker.getActivePlatformRefs();
+    }
+    return this.walker.anchorPlatform ? [this.walker.anchorPlatform] : [];
   }
 
   _showShoutBubble(skill) {
@@ -2513,7 +2569,7 @@ export class BehaviourBrain {
         if (typeof this.walker.abortTransit === 'function') this.walker.abortTransit();
         return true;
       }
-      if (this.walker._approach || this.walker._clickHop || this.walker.walkingOffEdge
+      if ((typeof this.walker.hasPendingTransit === 'function' && this.walker.hasPendingTransit())
         || ['visiting_jump', 'visiting_climb', 'leaving_plat'].includes(this.state)) {
         if (typeof this.walker.abortTransit === 'function') this.walker.abortTransit();
       }

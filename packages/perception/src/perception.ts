@@ -87,6 +87,8 @@ export class DomPerception implements PerceptionController {
   #winDirty = false;
   #lastSync: number;
   #scrolled = false;
+  /** 上一轮全量扫描以来累计的滚动位移：从未测过的远处元素只有全量扫描才能发现 */
+  #scrollTravel = 0;
   #geomVersion = 0;
   #builtVersion = -1;
   #routeEpoch = 0;
@@ -392,6 +394,7 @@ export class DomPerception implements PerceptionController {
           recomputeClip(s);
         }
         this.#signals.noteScroll(dy, now - this.#lastSync);
+        this.#scrollTravel += Math.abs(dx) + Math.abs(dy);
         this.#geomVersion++;
       }
     }
@@ -407,9 +410,23 @@ export class DomPerception implements PerceptionController {
       if (dx === 0 && dy === 0) continue;
       translateSubtree(s, dx, dy);
       recomputeClip(s);
+      this.#scrollTravel += Math.abs(dx) + Math.abs(dy);
       this.#geomVersion++;
     }
     this.#lastSync = now;
+    this.#maybeDiscover();
+  }
+
+  /**
+   * 滚动发现（蓝图 4.4 可见性一行）：IntersectionObserver 只能盯住已登记的实体，扫描又会整棵跳过远离视口的子树，
+   * 因此累计滚动超过“附近”边距的一半时补一轮全量扫描，把新进入附近的元素登记进来。正在跑全量时不打断它，位移留到下一轮。
+   */
+  #maybeDiscover(): void {
+    if (this.#scrollTravel < this.#viewportSize().height * NEAR_VIEWPORT_RATIO * 0.5) return;
+    if (this.#fullRequested || (this.#passFresh && this.#scanner.running)) return;
+    this.#scrollTravel = 0;
+    this.#fullRequested = true;
+    this.#idle.schedule();
   }
 
   /** sticky 两态（随父平移 / 触顶吸附）以重测为准，并把吸附带来的额外位移交给它的子树（蓝图 4.2 第 2 条） */

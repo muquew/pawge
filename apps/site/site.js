@@ -349,26 +349,16 @@
   }
 
   function runSelectedAction(name) {
-    if (selectedPet === 'bookmark') {
-      const pet = handles.bookmark.pet;
-      if (!pet) return;
-      if (name === 'sleep') pet.sleep();
-      else pet.setPose(name);
-    } else {
-      const pet = handles.chameleon.pet;
-      if (!pet) return;
-      if (name === 'sit') pet.enterSit(6000);
-      else if (name === 'sleep') pet.enterSleep('nap', 20000);
-      else pet.startAct(name);
-    }
+    const pet = handles[selectedPet] && handles[selectedPet].pet;
+    if (!pet) return;
+    if (name === 'sleep') pet.sleep();
+    else pet.setPose(name);
   }
 
   function runSelectedExpression(name) {
-    if (selectedPet === 'bookmark') {
-      if (handles.bookmark.pet) handles.bookmark.pet.setExpression(name);
-    } else if (handles.chameleon.pet) {
-      handles.chameleon.pet.setMood(name === 'neutral' ? 'normal' : name, name === 'neutral' ? 0 : 2800);
-    }
+    const pet = handles[selectedPet] && handles[selectedPet].pet;
+    if (!pet) return;
+    pet.setExpression(name);
   }
 
   const labelOf = (key, fallback) => {
@@ -469,9 +459,9 @@
   /* ================= click pet -> select & open wheel ================= */
   function petBox(id) {
     if (id === 'chameleon') {
-      const pet = handles.chameleon.pet && handles.chameleon.pet.pet;
-      if (!pet) return null;
-      return { left: pet.x - scrollX - 88, right: pet.x - scrollX + 88, top: pet.y - scrollY - 112, bottom: pet.y - scrollY + 6 };
+      const st = handles.chameleon.pet && handles.chameleon.pet.getState();
+      if (!st) return null;
+      return { left: st.x - scrollX - 88, right: st.x - scrollX + 88, top: st.y - scrollY - 112, bottom: st.y - scrollY + 6 };
     }
     const slot = handles.bookmark.slotEl;
     if (!slot) return null;

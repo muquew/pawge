@@ -45,6 +45,9 @@
     },
     {
       "path": "./apps/studio"
+    },
+    {
+      "path": "./packages/storage"
     }
   ]
 }

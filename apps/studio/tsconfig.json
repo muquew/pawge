@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "emitDeclarationOnly": true,
+    "outDir": "node_modules/.cache/tsc",
+    "rootDir": ".",
+    "jsx": "react-jsx",
+    "isolatedDeclarations": false,
+    "types": ["node", "vite/client"]
+  },
+  "include": ["src", "e2e"],
+  "references": [
+    { "path": "../../packages/contracts" },
+    { "path": "../../packages/vocab" },
+    { "path": "../../packages/core" },
+    { "path": "../../packages/stage" },
+    { "path": "../../packages/perception" },
+    { "path": "../../packages/sdk" },
+    { "path": "../../packages/testkit" },
+    { "path": "../../pets/dummy-box" }
+  ]
+}

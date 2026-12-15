@@ -2,6 +2,9 @@ import { createFakeWorld, drivePet, isFiniteRect, withSeededRandom } from '@pawg
 import { describe, expect, it } from 'vitest';
 import { createDummyBox } from '../src/index.js';
 
+/** 144fps × 600s 是 8.6 万帧的同步模拟，CI 上约 5s，超过 Vitest 默认 5s 时限；这是计算量，不是挂起 */
+const LONG_RUN_TIMEOUT_MS = 60_000;
+
 describe('dummy-box 长时运行（阶段 0 准出）', () => {
   for (const fps of [15, 30, 60, 144]) {
     it(`${String(fps)}fps 自主生活 600s：数值有限、始终回到可见区、不陷入单一行为`, async () => {
@@ -34,7 +37,7 @@ describe('dummy-box 长时运行（阶段 0 准出）', () => {
         expect(paint === null || isFiniteRect(paint)).toBe(true);
         pet.unmount();
       });
-    });
+    }, LONG_RUN_TIMEOUT_MS);
   }
 });
 

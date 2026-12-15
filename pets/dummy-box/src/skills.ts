@@ -36,7 +36,7 @@ async function approach(ctx: SkillExecutionContext, plan: VerbPlan): Promise<voi
   const p = ctx.world.getSnapshot().platforms.find((q) => q.id === id);
   if (!p) return;
   const ok = plan.approach === 'onto' ? ctx.locomotion.navigateToPlatform(id) : ctx.locomotion.moveToPoint(p.rect.x + p.rect.width / 2);
-  if (ok) await ctx.waitUntilArrived(6);
+  if (ok) await ctx.waitUntilArrived(10);
 }
 
 function verbSkill(plan: VerbPlan): SkillDefinition {

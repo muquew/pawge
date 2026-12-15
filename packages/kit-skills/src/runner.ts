@@ -490,7 +490,8 @@ export class SkillRunner {
             w.resolve();
           }
         }
-        const arrived = !loco.inTransit && loco.stance !== 'airborne';
+        // 到达 = 不在途且双脚落地（攀爬、腾空都还在路上）
+        const arrived = !loco.inTransit && loco.stance === 'grounded';
         for (let i = run.arrivals.length - 1; i >= 0; i--) {
           const a = run.arrivals[i];
           if (!a) continue;

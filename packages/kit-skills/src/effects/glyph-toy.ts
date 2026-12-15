@@ -14,6 +14,8 @@ export interface PluckOptions {
   readonly point?: Point2D | undefined;
   /** 颠球次数 */
   readonly juggles?: number | undefined;
+  /** 接字点（视口坐标，每帧取值）；缺省为宠物头顶 */
+  readonly catchAt?: (() => Point2D) | undefined;
 }
 
 export const GLYPH_GRAVITY = 1500;
@@ -46,10 +48,10 @@ export class PhysicalGlyphToy {
       }
       return this.#sparkle(id);
     }
-    return this.#juggle(lease, Math.round(clamp(o.juggles ?? 3, 1, 8)));
+    return this.#juggle(lease, Math.round(clamp(o.juggles ?? 3, 1, 8)), o.catchAt ?? (() => fx.head()));
   }
 
-  async #juggle(lease: GlyphLease, juggles: number): Promise<EffectOutcome> {
+  async #juggle(lease: GlyphLease, juggles: number, catchAt: () => Point2D): Promise<EffectOutcome> {
     const fx = this.#fx;
     const o0 = lease.getCurrentOriginRect();
     if (!o0) {
@@ -80,7 +82,7 @@ export class PhysicalGlyphToy {
       const origin = lease.getCurrentOriginRect();
       if (!origin) return false;
       if (returnFrom === null) {
-        const head = fx.head();
+        const head = catchAt();
         // 宠物追着字块挪头：水平方向轻微吸向头顶
         state.vx += (head.x - state.x) * 4 * dt;
         state.vx *= Math.exp(-2 * dt);

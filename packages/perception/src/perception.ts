@@ -1,0 +1,685 @@
+import type {
+  DiagnosticEntry,
+  ElementRegistrar,
+  EntityId,
+  LeaseGeometryView,
+  PageSnapshot,
+  PawgeRuntimeModules,
+  PerceptionController,
+  PerceptionStats,
+  Rect2D,
+} from '@pawge/contracts';
+import { themeOf } from './classify.js';
+import {
+  APP_DOMINANT_AREA,
+  APP_MIN_PLATFORMS,
+  APP_SCROLL_RATIO,
+  DEGRADED_RESCAN_MS,
+  GROUND_ID,
+  MAX_STICKY_REMEASURE,
+  NEAR_VIEWPORT_RATIO,
+  STORM_CALM_MS,
+  STORM_RECORDS_PER_SEC,
+  STORM_SUSTAIN_MS,
+} from './constants.js';
+import { IdleRunner } from './idle.js';
+import { detectModal, type ModalState } from './modal.js';
+import { clipOf, intersect, recomputeClip, translateSubtree, walkableSegments, type Entity, type Scroller } from './model.js';
+import { Scanner } from './scanner.js';
+import { SignalTracker } from './signals.js';
+
+export type PerceptionDeps = Parameters<PawgeRuntimeModules['createPerception']>[0];
+
+export interface PerceptionTuning {
+  readonly stormRecordsPerSec: number;
+  readonly stormSustainMs: number;
+  readonly stormCalmMs: number;
+}
+
+export interface PerceptionEnv {
+  readonly window: Window;
+  readonly now?: (() => number) | undefined;
+  /** 只供测试缩短风暴判定窗口 */
+  readonly tuning?: Partial<PerceptionTuning> | undefined;
+}
+
+type Platform = PageSnapshot['platforms'][number];
+
+const ATTRIBUTE_FILTER = ['class', 'style', 'hidden', 'open', 'aria-modal', 'data-pawge-perch', 'data-pawge-cue', 'data-pawge-sensitive', 'data-pawge-no-fx', 'data-pawge-ignore', 'data-pawge-occluder', 'data-pawge-material'];
+const KNOWN_PAWGE_ATTRS = new Set(['data-pawge-perch', 'data-pawge-cue', 'data-pawge-sensitive', 'data-pawge-no-fx', 'data-pawge-ignore', 'data-pawge-occluder', 'data-pawge-material']);
+const GROUND = GROUND_ID as EntityId;
+const DOMINANT = 'canvas, iframe, [role="application"], [contenteditable=""], [contenteditable="true"], .monaco-editor, .cm-editor, .ProseMirror, .leaflet-container, .mapboxgl-map, .maplibregl-map';
+
+function percentile(sorted: ReadonlyArray<number>, p: number): number {
+  if (sorted.length === 0) return 0;
+  return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? 0;
+}
+
+/**
+ * 空间感知控制器（蓝图第 4 章）：只读、读写分离；观察器回调只做 O(1) 标记，
+ * 一切布局读取都在 8ms 空闲时间片里完成；beginFrame 只消费滚动增量并组装快照。
+ */
+export class DomPerception implements PerceptionController {
+  readonly #win: Window;
+  readonly #now: () => number;
+  readonly #registrar: ElementRegistrar;
+  readonly #leases: LeaseGeometryView;
+  readonly #diag: (e: DiagnosticEntry) => void;
+  readonly #tuning: PerceptionTuning;
+  readonly #entities = new Map<EntityId, Entity>();
+  readonly #scrollers = new Map<EntityId, Scroller>();
+  readonly #byElement = new WeakMap<Element, Entity>();
+  readonly #scrollerByElement = new WeakMap<Element, Scroller>();
+  readonly #overlays = new Set<Element>();
+  readonly #scanner: Scanner;
+  readonly #idle: IdleRunner;
+  readonly #signals: SignalTracker;
+  readonly #ac = new AbortController();
+  readonly #mo: MutationObserver;
+  readonly #ro: ResizeObserver | null;
+  readonly #io: IntersectionObserver | null;
+  readonly #dirtyRoots = new Set<Element>();
+  readonly #scanDurations: number[] = [];
+  #fullRequested = true;
+  #passFresh = false;
+  #winX: number;
+  #winY: number;
+  #winDirty = false;
+  #lastSync: number;
+  #scrolled = false;
+  #geomVersion = 0;
+  #builtVersion = -1;
+  #routeEpoch = 0;
+  #modal: ModalState = { active: false, minZIndex: null };
+  #pageStateDirty = false;
+  #appLike = false;
+  #frameId = 0;
+  #snapshot: PageSnapshot | null = null;
+  #lastOffsets = new Map<EntityId, string>();
+  #paused = false;
+  #disposed = false;
+  #needsSweep = false;
+  #staticAvoid: Array<PageSnapshot['avoidZones'][number]> = [];
+  // 变更风暴
+  #stormBucketStart = 0;
+  #stormCount = 0;
+  #stormOverSince: number | null = null;
+  #degradedAt: number | null = null;
+  #lastDegradedRescan = 0;
+
+  constructor(deps: PerceptionDeps, env: PerceptionEnv) {
+    const win = env.window as Window & typeof globalThis;
+    this.#win = win;
+    this.#now = env.now ?? (() => win.performance.now());
+    this.#registrar = deps.registrar;
+    this.#leases = deps.leases;
+    this.#diag = deps.onDiagnostic;
+    this.#tuning = { stormRecordsPerSec: STORM_RECORDS_PER_SEC, stormSustainMs: STORM_SUSTAIN_MS, stormCalmMs: STORM_CALM_MS, ...env.tuning };
+    this.#winX = win.scrollX;
+    this.#winY = win.scrollY;
+    this.#lastSync = this.#now();
+    const highlightApi = typeof (win as Window & { CSS?: { highlights?: unknown } }).CSS?.highlights !== 'undefined' && typeof (win as Window & { Highlight?: unknown }).Highlight === 'function';
+
+    this.#ro = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver((entries) => {
+      for (const en of entries) this.#markDirty(en.target);
+      this.#idle.schedule();
+    }) : null;
+    this.#io = typeof win.IntersectionObserver === 'function' ? new win.IntersectionObserver((entries) => {
+      for (const en of entries) {
+        const e = this.#byElement.get(en.target);
+        if (!e) continue;
+        if (en.isIntersecting && !e.near) e.dirty = true; // 回到附近时补测
+        e.near = en.isIntersecting;
+        this.#geomVersion++;
+      }
+      this.#idle.schedule();
+    }, { rootMargin: `${String(NEAR_VIEWPORT_RATIO * 100)}%` }) : null;
+
+    this.#scanner = new Scanner(win, this.#now, {
+      registrar: this.#registrar,
+      leases: this.#leases,
+      entities: this.#entities,
+      scrollers: this.#scrollers,
+      byElement: this.#byElement,
+      scrollerByElement: this.#scrollerByElement,
+      overlays: this.#overlays,
+      viewport: () => this.#viewportSize(),
+      highlightApi,
+      observe: (el) => {
+        this.#ro?.observe(el);
+        this.#io?.observe(el);
+      },
+    });
+    this.#idle = new IdleRunner(win, this.#now, (deadline) => this.#idleTask(deadline));
+    this.#signals = new SignalTracker(win, this.#now);
+    this.#signals.onRouteChange = () => {
+      this.#routeEpoch++;
+      this.#fullRequested = true;
+      this.#idle.schedule();
+    };
+    this.#signals.onMediaChange = () => {
+      this.#geomVersion++;
+    };
+
+    this.#mo = new win.MutationObserver((records) => {
+      this.#onMutations(records);
+    });
+    this.#observeDocument();
+    this.#listen();
+    this.#idle.schedule();
+  }
+
+  beginFrame(nowMs: number): PageSnapshot {
+    if (this.#disposed || this.#paused) return this.getSnapshot();
+    this.#syncScroll();
+    if (this.#scrolled) {
+      this.#scrolled = false;
+      this.#remeasureSticky();
+    }
+    const snap = this.#build(nowMs);
+    this.#snapshot = snap;
+    return snap;
+  }
+
+  getSnapshot(): PageSnapshot {
+    if (this.#snapshot) return this.#snapshot;
+    const snap = this.#build(this.#now());
+    this.#snapshot = snap;
+    return snap;
+  }
+
+  registerDynamicElement(el: Element): EntityId | null {
+    if (this.#disposed || !el.isConnected) return null;
+    this.#reconcileScroll();
+    this.#scanner.enqueueSubtree(el);
+    this.#scanner.step(this.#now() + 4); // 即时补测：栈顶就是它，先测它
+    this.#geomVersion++;
+    if (this.#scanner.running) this.#idle.schedule();
+    return this.#byElement.get(el)?.id ?? this.#registrar.register(el);
+  }
+
+  getStats(): PerceptionStats {
+    const sorted = [...this.#scanDurations].sort((a, b) => a - b);
+    let platforms = 0;
+    for (const e of this.#entities.values()) if (e.platform && e.near) platforms++;
+    return { scanMsP50: percentile(sorted, 0.5), scanMsP95: percentile(sorted, 0.95), platformCount: platforms, degraded: this.#degradedAt !== null };
+  }
+
+  pause(): void {
+    this.#paused = true;
+    this.#idle.pause();
+  }
+
+  resume(): void {
+    if (!this.#paused) return;
+    this.#paused = false;
+    this.#idle.resume();
+    this.#fullRequested = true; // 隐藏期间页面可能变了很多
+    this.#idle.schedule();
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    this.#ac.abort();
+    this.#mo.disconnect();
+    this.#ro?.disconnect();
+    this.#io?.disconnect();
+    this.#idle.dispose();
+    this.#signals.dispose();
+    this.#entities.clear();
+    this.#scrollers.clear();
+    this.#overlays.clear();
+    this.#dirtyRoots.clear();
+  }
+
+  // —— 观察与标脏（只做 O(1) 标记，不读布局） ——
+
+  #observeDocument(): void {
+    this.#mo.observe(this.#win.document, { subtree: true, childList: true, attributes: true, attributeFilter: ATTRIBUTE_FILTER });
+  }
+
+  #listen(): void {
+    const win = this.#win;
+    const doc = win.document;
+    const signal = this.#ac.signal;
+    doc.addEventListener('scroll', (e) => {
+      const t = e.target;
+      if (t === doc || t === doc.documentElement || t === doc.body || t === win) {
+        this.#winDirty = true;
+      } else if (t instanceof Element) {
+        const s = this.#scrollerByElement.get(t);
+        if (s) s.scrollDirty = true;
+        else this.#dirtyRoots.add(t); // 尚未登记的滚动容器：补扫
+      }
+      this.#scrolled = true;
+    }, { capture: true, passive: true, signal });
+    win.addEventListener('scroll', () => {
+      this.#winDirty = true;
+      this.#scrolled = true;
+    }, { passive: true, signal });
+    for (const type of ['transitionend', 'animationend'] as const) {
+      doc.addEventListener(type, (e) => {
+        if (e.target instanceof Element) this.#markDirty(e.target);
+        this.#idle.schedule();
+      }, { capture: true, passive: true, signal });
+    }
+    win.addEventListener('resize', () => {
+      this.#fullRequested = true;
+      this.#idle.schedule();
+    }, { passive: true, signal });
+    const fonts = (doc as Partial<Pick<Document, 'fonts'>>).fonts;
+    fonts?.addEventListener('loadingdone', () => {
+      for (const e of this.#entities.values()) e.dirty = true;
+      this.#idle.schedule();
+    }, { signal });
+  }
+
+  #markDirty(el: Element): void {
+    const e = this.#byElement.get(el);
+    if (e) e.dirty = true;
+    const s = this.#scrollerByElement.get(el);
+    if (s) this.#dirtyRoots.add(el);
+  }
+
+  #onMutations(records: MutationRecord[]): void {
+    const now = this.#now();
+    this.#countStorm(records.length, now);
+    for (const r of records) {
+      const target = r.target instanceof Element ? r.target : r.target.parentElement;
+      if (!target) continue;
+      if (r.type === 'attributes' && r.attributeName?.startsWith('data-pawge-') === true && !KNOWN_PAWGE_ATTRS.has(r.attributeName)) continue;
+      if (r.type === 'childList') {
+        this.#detectRouteSwap(target, r);
+        if (r.removedNodes.length > 0) this.#needsSweep = true;
+      }
+      this.#pageStateDirty = true;
+      this.#dirtyRoots.add(target);
+    }
+    if (this.#dirtyRoots.size > 64) {
+      this.#dirtyRoots.clear();
+      this.#fullRequested = true;
+    }
+    this.#idle.schedule();
+  }
+
+
+  /** 主 landmark 容器大面积节点更替视为切页（蓝图 4.2 第 5 条），不读取任何 URL */
+  #detectRouteSwap(target: Element, r: MutationRecord): void {
+    const isMain = target.tagName === 'MAIN' || target.getAttribute('role') === 'main' || target === this.#win.document.body;
+    if (!isMain) return;
+    const changed = r.addedNodes.length + r.removedNodes.length;
+    const removedMain = [...r.removedNodes].some((n) => n instanceof Element && (n.tagName === 'MAIN' || n.getAttribute('role') === 'main'));
+    if (removedMain || (target.tagName !== 'BODY' && changed >= Math.max(4, target.childElementCount))) this.#signals.markRoute();
+  }
+
+  #countStorm(n: number, now: number): void {
+    if (now - this.#stormBucketStart >= 1000) {
+      const rate = (this.#stormCount * 1000) / Math.max(1, now - this.#stormBucketStart);
+      this.#stormBucketStart = now;
+      this.#stormCount = 0;
+      if (rate > this.#tuning.stormRecordsPerSec) this.#stormOverSince ??= now - 1000;
+      else this.#stormOverSince = null;
+    }
+    this.#stormCount += n;
+    if (this.#degradedAt === null && this.#stormOverSince !== null && now - this.#stormOverSince >= this.#tuning.stormSustainMs) this.#degrade(now);
+  }
+
+  /** 变更风暴降级（蓝图 4.4）：断开全文档观察，只观察已登记实体并每 2s 粗粒度重扫 */
+  #degrade(now: number): void {
+    this.#degradedAt = now;
+    this.#lastDegradedRescan = now;
+    this.#mo.disconnect();
+    for (const e of this.#entities.values()) {
+      const el = e.ref.deref();
+      if (el) this.#mo.observe(el, { attributes: true, attributeFilter: ATTRIBUTE_FILTER, childList: true });
+    }
+    this.#dirtyRoots.clear();
+    this.#diag({ level: 'warn', code: 'perception.storm.degraded', detail: `>${String(this.#tuning.stormRecordsPerSec)} mutations/s for ${String(this.#tuning.stormSustainMs)}ms` });
+  }
+
+  #checkStormRecovery(now: number): void {
+    if (this.#degradedAt === null) return;
+    if (now - this.#lastDegradedRescan >= DEGRADED_RESCAN_MS) {
+      this.#lastDegradedRescan = now;
+      this.#fullRequested = true;
+    }
+    if (now - this.#degradedAt >= this.#tuning.stormCalmMs) {
+      this.#degradedAt = null;
+      this.#stormOverSince = null;
+      this.#stormCount = 0;
+      this.#stormBucketStart = now;
+      this.#mo.disconnect();
+      this.#observeDocument();
+      this.#fullRequested = true;
+      this.#diag({ level: 'info', code: 'perception.storm.recovered', detail: 'full subtree observation restored' });
+    }
+  }
+
+  // —— 滚动树增量同步 ——
+
+  /**
+   * 重测之前强制对齐全部滚动位置：程序化设置 scrollTop 后布局立即生效，而 scroll 事件要到下一次刷新才派发
+   * （Firefox 尤其晚于空闲回调）。若先按新布局重测、再收到事件补位移，同一段滚动会被算两次。
+   */
+  #reconcileScroll(): void {
+    this.#winDirty = true;
+    for (const s of this.#scrollers.values()) s.scrollDirty = true;
+    this.#syncScroll();
+  }
+
+  #syncScroll(): void {
+    const now = this.#now();
+    if (this.#winDirty) {
+      this.#winDirty = false;
+      const x = this.#win.scrollX;
+      const y = this.#win.scrollY;
+      const dx = x - this.#winX;
+      const dy = y - this.#winY;
+      this.#winX = x;
+      this.#winY = y;
+      if (dx !== 0 || dy !== 0) {
+        for (const e of this.#entities.values()) {
+          if (e.fixed || e.scrollParent !== null) continue;
+          e.layout.x -= dx;
+          e.layout.y -= dy;
+        }
+        for (const s of this.#scrollers.values()) {
+          if (s.parent !== null || s.fixed) continue;
+          s.layout.x -= dx;
+          s.layout.y -= dy;
+          translateSubtree(s, dx, dy);
+          recomputeClip(s);
+        }
+        this.#signals.noteScroll(dy, now - this.#lastSync);
+        this.#geomVersion++;
+      }
+    }
+    for (const s of this.#scrollers.values()) {
+      if (!s.scrollDirty) continue;
+      s.scrollDirty = false;
+      const el = s.ref.deref();
+      if (!el) continue;
+      const dx = el.scrollLeft - s.scrollLeft;
+      const dy = el.scrollTop - s.scrollTop;
+      s.scrollLeft += dx;
+      s.scrollTop += dy;
+      if (dx === 0 && dy === 0) continue;
+      translateSubtree(s, dx, dy);
+      recomputeClip(s);
+      this.#geomVersion++;
+    }
+    this.#lastSync = now;
+  }
+
+  /** sticky 两态（随父平移 / 触顶吸附）以重测为准，并把吸附带来的额外位移交给它的子树（蓝图 4.2 第 2 条） */
+  #remeasureSticky(): void {
+    let n = 0;
+    const moved = new Map<Entity, { dx: number; dy: number }>();
+    for (const e of this.#entities.values()) {
+      if (!e.sticky || !e.near || n >= MAX_STICKY_REMEASURE) continue;
+      const el = e.ref.deref();
+      if (!el?.isConnected) continue;
+      n++;
+      const r = el.getBoundingClientRect();
+      const dx = r.x - e.layout.x;
+      const dy = r.y - e.layout.y;
+      if (dx === 0 && dy === 0) continue;
+      e.layout.x = r.x;
+      e.layout.y = r.y;
+      moved.set(e, { dx, dy });
+    }
+    if (moved.size === 0) return;
+    for (const e of this.#entities.values()) {
+      const d = e.stickyHost ? moved.get(e.stickyHost) : undefined;
+      if (!d) continue;
+      e.layout.x += d.dx;
+      e.layout.y += d.dy;
+    }
+    this.#geomVersion++;
+  }
+
+  // —— 空闲批处理 ——
+
+  #idleTask(deadline: number): boolean {
+    if (this.#disposed) return false;
+    const t0 = this.#now();
+    this.#reconcileScroll();
+    this.#checkStormRecovery(t0);
+    if (this.#fullRequested) {
+      this.#fullRequested = false;
+      this.#overlays.clear();
+      this.#scanner.startFull();
+      this.#passFresh = true;
+    }
+    for (const root of this.#dirtyRoots) this.#scanner.enqueueSubtree(root);
+    this.#dirtyRoots.clear();
+    for (const e of this.#entities.values()) {
+      if (this.#now() >= deadline) break;
+      if (e.dirty && e.near) this.#scanner.remeasure(e);
+    }
+    const more = this.#scanner.step(deadline);
+    if (!more) {
+      this.#finishPass();
+      // 局部补扫结束后也刷新模态 / 应用型判断（dialog 打开、遮罩插入都只是局部变更）
+      if (this.#pageStateDirty) this.#refreshPageState();
+    }
+    this.#geomVersion++;
+    this.#recordScan(this.#now() - t0);
+    let pendingDirty = false;
+    for (const e of this.#entities.values()) {
+      if (e.dirty && e.near && !this.#leases.isFrozen(e.id)) {
+        pendingDirty = true;
+        break;
+      }
+    }
+    return more || pendingDirty || this.#fullRequested || this.#dirtyRoots.size > 0 || this.#degradedAt !== null;
+  }
+
+  #finishPass(): void {
+    if (this.#passFresh) {
+      this.#passFresh = false;
+      // 本轮没再见到的实体（已移除、已远离或不再符合条件）淘汰，回到附近时重新发现
+      for (const [id, e] of this.#entities) {
+        if (e.seenPass >= this.#scanner.pass || this.#leases.isFrozen(id)) continue;
+        this.#evict(e);
+      }
+      this.#refreshPageState();
+    }
+    if (this.#needsSweep) {
+      this.#needsSweep = false;
+      for (const e of this.#entities.values()) if (!e.ref.deref()?.isConnected) this.#evict(e);
+      for (const s of this.#scrollers.values()) {
+        if (s.ref.deref()?.isConnected === true) continue;
+        this.#scrollers.delete(s.id);
+        s.parent?.children.delete(s);
+      }
+      this.#registrar.sweepDisconnected();
+      this.#refreshPageState();
+    }
+  }
+
+  #evict(e: Entity): void {
+    this.#entities.delete(e.id);
+    e.scrollParent?.entities.delete(e);
+    const el = e.ref.deref();
+    if (el) {
+      this.#byElement.delete(el);
+      this.#ro?.unobserve(el);
+      this.#io?.unobserve(el);
+    }
+  }
+
+  #refreshPageState(): void {
+    this.#pageStateDirty = false;
+    this.#modal = detectModal(this.#win.document, [...this.#overlays]);
+    this.#appLike = this.#computeAppLike();
+  }
+
+  /** 应用型页面（蓝图 4.4）：单屏应用主体，或可用平台少于 3 个 */
+  #computeAppLike(): boolean {
+    const vp = this.#viewportSize();
+    let platforms = 0;
+    for (const e of this.#entities.values()) if (e.platform && e.near) platforms++;
+    if (platforms < APP_MIN_PLATFORMS) return true;
+    const doc = this.#win.document;
+    const scrollH = Math.max(doc.documentElement.scrollHeight, (doc.body as HTMLElement | null)?.scrollHeight ?? 0);
+    if (scrollH > vp.height * APP_SCROLL_RATIO) return false;
+    let el = doc.elementFromPoint(vp.width / 2, vp.height / 2);
+    for (let i = 0; el && i < 12; i++, el = el.parentElement) {
+      if (!el.matches(DOMINANT)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width * r.height > vp.width * vp.height * APP_DOMINANT_AREA) return true;
+    }
+    return false;
+  }
+
+  #recordScan(ms: number): void {
+    this.#scanDurations.push(ms);
+    if (this.#scanDurations.length > 128) this.#scanDurations.shift();
+  }
+
+  // —— 快照组装 ——
+
+  #viewportSize(): { width: number; height: number } {
+    const de = this.#win.document.documentElement;
+    return { width: de.clientWidth || this.#win.innerWidth, height: de.clientHeight || this.#win.innerHeight };
+  }
+
+  #offsetsChanged(): boolean {
+    let changed = false;
+    const next = new Map<EntityId, string>();
+    for (const e of this.#entities.values()) {
+      if (!e.platform) continue;
+      const o = this.#leases.effectOffset(e.id);
+      if (!o) continue;
+      const key = `${String(o.dx)},${String(o.dy)},${String(o.rotRad)}`;
+      next.set(e.id, key);
+      if (this.#lastOffsets.get(e.id) !== key) changed = true;
+    }
+    if (next.size !== this.#lastOffsets.size) changed = true;
+    this.#lastOffsets = next;
+    return changed;
+  }
+
+  #build(nowMs: number): PageSnapshot {
+    this.#frameId++;
+    const vp = this.#viewportSize();
+    const pageVisible = this.#win.document.visibilityState !== 'hidden';
+    const signals = this.#signals.read(pageVisible, this.#appLike);
+    const prev = this.#snapshot;
+    const geometryChanged = this.#offsetsChanged() || this.#builtVersion !== this.#geomVersion || prev === null || prev.viewport.width !== vp.width || prev.viewport.height !== vp.height;
+    const viewport: PageSnapshot['viewport'] = {
+      width: vp.width,
+      height: vp.height,
+      dpr: this.#win.devicePixelRatio || 1,
+      theme: themeOf(this.#scanner.pageBackground),
+      modalActive: this.#modal.active,
+      modalMinZIndex: this.#modal.minZIndex,
+    };
+    if (!geometryChanged) {
+      return { ...prev, frameId: this.#frameId, timestamp: nowMs, routeEpoch: this.#routeEpoch, viewport, avoidZones: this.#avoidZones(signals.activeMediaPlaying), signals };
+    }
+    this.#builtVersion = this.#geomVersion;
+    const platforms: Platform[] = [];
+    const occluders: Array<PageSnapshot['occluders'][number]> = [];
+    const walls: Array<PageSnapshot['walls'][number]> = [
+      { side: 'left', x: 0, top: 0, bottom: vp.height },
+      { side: 'right', x: vp.width, top: 0, bottom: vp.height },
+    ];
+    const staticAvoid: Array<PageSnapshot['avoidZones'][number]> = [];
+    for (const e of this.#entities.values()) {
+      if (!e.near) continue;
+      const clip = clipOf(e.scrollParent);
+      const visible = intersect(e.layout, clip);
+      if (e.platform && visible.width > 0 && visible.height > 0) {
+        const p = e.platform;
+        const segs = walkableSegments(visible, e.layout, clip, p.borderRadius);
+        const climbLeft = p.climbable && !e.fixed && e.layout.x >= clip.x && e.layout.x <= clip.x + clip.width;
+        const climbRight = p.climbable && !e.fixed && e.layout.x + e.layout.width >= clip.x && e.layout.x + e.layout.width <= clip.x + clip.width;
+        platforms.push({
+          id: e.id,
+          scrollParentId: e.scrollParent?.id ?? null,
+          rect: visible,
+          walkableSegments: segs,
+          semantic: p.semantic,
+          material: p.material,
+          materialSource: p.materialSource,
+          surfaceColor: p.surfaceColor,
+          borderRadius: p.borderRadius,
+          climbLeft,
+          climbRight,
+          isFixed: e.fixed,
+          perch: p.perch,
+          effectOffset: this.#leases.effectOffset(e.id),
+          hostCue: p.hostCue,
+          domCapabilities: p.domCapabilities,
+        });
+        if (climbLeft) walls.push({ side: 'left', x: e.layout.x, top: visible.y, bottom: visible.y + visible.height, platformId: e.id });
+        if (climbRight) walls.push({ side: 'right', x: e.layout.x + e.layout.width, top: visible.y, bottom: visible.y + visible.height, platformId: e.id });
+      }
+      if (e.occluder && visible.width > 0 && visible.height > 0) {
+        occluders.push({ id: e.id, scrollParentId: e.scrollParent?.id ?? null, rect: visible, borderRadius: e.occluder.borderRadius, zOrder: e.occluder.zOrder, alwaysFront: e.occluder.alwaysFront });
+      }
+      if (e.avoid && e.avoid !== 'video' && visible.width > 0 && visible.height > 0) staticAvoid.push({ id: e.id, rect: visible, reason: e.avoid });
+    }
+    platforms.push({
+      id: GROUND,
+      scrollParentId: null,
+      rect: { x: 0, y: vp.height, width: vp.width, height: 0 },
+      walkableSegments: [[0, vp.width]],
+      semantic: 'edge',
+      material: 'ground',
+      materialSource: 'inferred',
+      surfaceColor: this.#scanner.pageBackground,
+      borderRadius: 0,
+      climbLeft: false,
+      climbRight: false,
+      isFixed: true,
+      perch: 'normal',
+      effectOffset: null,
+      hostCue: null,
+      domCapabilities: { canComposite: false, canClip: false, canLiftGlyph: false, liftRegion: null },
+    });
+    this.#staticAvoid = staticAvoid;
+    const scrollContainers = [...this.#scrollers.values()].map((s) => ({ id: s.id, parentId: s.parent?.id ?? null, clipRect: s.clip, scrollLeft: s.scrollLeft, scrollTop: s.scrollTop }));
+    return {
+      frameId: this.#frameId,
+      timestamp: nowMs,
+      routeEpoch: this.#routeEpoch,
+      viewport,
+      scrollContainers,
+      platforms,
+      walls,
+      occluders: occluders.sort((a, b) => a.zOrder - b.zOrder),
+      avoidZones: this.#avoidZones(signals.activeMediaPlaying),
+      signals,
+    };
+  }
+
+
+  /** 每帧变化的回避区：正在播放的视频核心区与正在交互的控件 */
+  #avoidZones(playing: boolean): PageSnapshot['avoidZones'] {
+    const out = [...this.#staticAvoid];
+    if (playing) {
+      for (const m of this.#signals.media) {
+        if (!(m instanceof HTMLVideoElement) || m.paused || m.muted) continue;
+        const r = m.getBoundingClientRect();
+        if (r.width < 8 || r.height < 8) continue;
+        const e = this.#byElement.get(m);
+        out.push({ id: e?.id ?? this.#registrar.register(m), rect: { x: r.x + r.width * 0.1, y: r.y + r.height * 0.1, width: r.width * 0.8, height: r.height * 0.8 }, reason: 'video' });
+      }
+    }
+    const ctl = this.#signals.activeControl();
+    if (ctl) {
+      const r: Rect2D = ctl.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) out.push({ id: this.#byElement.get(ctl)?.id ?? this.#registrar.register(ctl), rect: { x: r.x, y: r.y, width: r.width, height: r.height }, reason: 'activeControl' });
+    }
+    return out;
+  }
+}
+
+/** PawgeRuntimeModules.createPerception 的官方实现 */
+export function createPerception(deps: PerceptionDeps, env: PerceptionEnv = { window: globalThis.window }): PerceptionController {
+  return new DomPerception(deps, env);
+}

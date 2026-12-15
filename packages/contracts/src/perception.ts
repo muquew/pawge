@@ -86,11 +86,20 @@ export interface LeaseGeometryView {
   effectOffset(id: EntityId): { readonly dx: number; readonly dy: number; readonly rotRad: number } | null;
 }
 
+export interface PerceptionStats {
+  readonly scanMsP50: number;
+  readonly scanMsP95: number;
+  readonly platformCount: number;
+  readonly degraded: boolean;
+}
+
 export interface PerceptionController {
   /** 1.4 第 2 步：应用本帧累积的滚动增量与 effectOffset，返回与本帧对齐的不可变快照（空闲重扫由感知层自行调度） */
   beginFrame(nowMs: number): PageSnapshot;
   getSnapshot(): PageSnapshot;
   registerDynamicElement(el: Element): EntityId | null; // 供 PawgeDirector 即时补测新节点
+  /** 供 PawgeDiagnostics 汇总：扫描耗时分位数（毫秒）、当前平台数、是否处于变更风暴降级 */
+  getStats(): PerceptionStats;
   pause(): void;
   resume(): void;
   dispose(): void;

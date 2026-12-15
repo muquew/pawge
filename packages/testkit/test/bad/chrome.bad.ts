@@ -9,7 +9,6 @@ const create = (): StageChromeProvider => {
       host = h;
     },
     showBubble(p) {
-      // eslint-disable-next-line pawge/no-unsafe-html -- 故意违规的夹具
       if (host) host.innerHTML = `<div>${p.text}</div>`;
     },
     hideBubble: () => undefined,

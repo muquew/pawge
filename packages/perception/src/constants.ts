@@ -1,0 +1,45 @@
+/** 感知层阈值（蓝图第 4 章）。集中在此，便于 Studio 展示与测试引用。 */
+
+/** 单个空闲时间片的扫描预算（毫秒），达到即截断 */
+export const SCAN_BUDGET_MS = 8;
+/** 一轮全量扫描最多测量的候选节点数 */
+export const MAX_CANDIDATES = 600;
+/** 平台的最小尺寸（CSS 像素） */
+export const MIN_PLATFORM_WIDTH = 48;
+export const MIN_PLATFORM_HEIGHT = 16;
+/** walkableSegments 中短于该值的段丢弃 */
+export const MIN_SEGMENT_PX = 12;
+/** 距视口多远以内的元素算“附近”（以视口高度为单位，对应 IntersectionObserver rootMargin 50%） */
+export const NEAR_VIEWPORT_RATIO = 0.5;
+/** 悬浮挂件：面积小于视口该比例、贴近底角 */
+export const FLOATING_WIDGET_MAX_AREA = 0.12;
+export const FLOATING_WIDGET_EDGE_PX = 160;
+/** T1 合成效果允许的最大面积（视口占比） */
+export const COMPOSITE_MAX_AREA = 0.35;
+/** 常前遮挡体（吸顶栏等）最大面积 */
+export const FRONT_OCCLUDER_MAX_AREA = 0.35;
+/** isTyping：焦点在可编辑区且该时长内有 keydown */
+export const TYPING_WINDOW_MS = 1500;
+/** 变更风暴：每秒超过该条数并持续 STORM_SUSTAIN_MS 即降级，平息 STORM_CALM_MS 后恢复 */
+export const STORM_RECORDS_PER_SEC = 5000;
+export const STORM_SUSTAIN_MS = 2000;
+export const STORM_CALM_MS = 10_000;
+/** 降级期间粗粒度增量重扫的间隔 */
+export const DEGRADED_RESCAN_MS = 2000;
+/** 路由变更后 signals.routeJustChanged 保持为真的时长 */
+export const ROUTE_CHANGED_WINDOW_MS = 1500;
+/** 应用型页面判定（蓝图 4.4） */
+export const APP_SCROLL_RATIO = 1.1;
+export const APP_DOMINANT_AREA = 0.6;
+export const APP_MIN_PLATFORMS = 3;
+/** 每帧最多重测的 sticky 节点数 */
+export const MAX_STICKY_REMEASURE = 16;
+/** 整块代理判定（蓝图 5.3） */
+export const PAINT_MAX_DESCENDANTS = 12;
+export const CLONE_MAX_NODES = 40;
+/** 敏感输入的 name / id 关键词（只看属性名，不读值） */
+export const SENSITIVE_NAME_PATTERN: RegExp = /(card|cc-?num|cvc|cvv|csc|otp|pin|passcode|one-?time|security-?code|verif)/i;
+/** 不能单字抠取的复杂文字（按 lang 前缀判断；实际字符由 dom-sandbox 在签发时复核） */
+export const COMPLEX_SCRIPT_LANGS: ReadonlySet<string> = new Set(['ar', 'fa', 'ur', 'ps', 'he', 'yi', 'hi', 'mr', 'ne', 'bn', 'pa', 'gu', 'or', 'ta', 'te', 'kn', 'ml', 'si', 'th', 'lo', 'km', 'my', 'bo']);
+/** 平台合成 id：视口底边地面 */
+export const GROUND_ID: string = 'pawge:ground';

@@ -87,6 +87,40 @@ export interface LocomotionAdapter {
   step(dt: number, snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): LocomotionSnapshot;
 }
 
+/**
+ * 物理链（第 2.3 节）：丝带、尾巴、耳朵的“只旋转不拉伸”二级运动统一由 kit-motion 的 Verlet 链提供，
+ * 躯体后端只负责把链节画出来。工具包彼此不互引，宠物包组装时把 PhysicsChainFactory 注入躯体后端（实施计划 G14）。
+ */
+export interface PhysicsChainSpec {
+  readonly segments: number;          // 链节数（不含根节点）
+  readonly segmentLengthPx: number;   // 每节长度（已按 viewport.scale 换算）
+  readonly restAngleRad: number;      // 静止时每节相对上一节的弯曲角（首节相对根方向）
+  readonly stiffness: number;         // 回复静止形状的角刚度，[0, 1]，每 120Hz 子步回复的比例
+  readonly damping: number;           // 速度保留率，[0, 1]
+  readonly gravityScale: number;      // 受重力比例（重力基准 1800 px/s²，调用方按 viewport.scale 换算后传入）
+  readonly maxBendRad: number;        // 相邻两节的最大弯折角
+}
+
+export interface PhysicsChainRoot {
+  readonly x: number;
+  readonly y: number;
+  readonly angleRad: number; // 根节点朝向（首节静止方向的基准）
+}
+
+export interface PhysicsChain {
+  reset(root: PhysicsChainRoot): void;
+  /** 以 120Hz 固定子步推进；mood 即 PuppetFrameInput.chainMoodScale（情绪耦合，第 8.4 节） */
+  step(dt: number, root: PhysicsChainRoot, mood: { readonly stiffness: number; readonly amplitude: number }): void;
+  /** 给链节施加一次速度冲量（被戳、落地） */
+  impulse(vx: number, vy: number): void;
+  /** 含根节点的链节坐标，长度为 segments + 1 */
+  readonly nodes: ReadonlyArray<{ readonly x: number; readonly y: number }>;
+  /** 每节的绝对朝向角，长度为 segments */
+  readonly angles: ReadonlyArray<number>;
+}
+
+export type PhysicsChainFactory = (spec: PhysicsChainSpec) => PhysicsChain;
+
 /** 3. 五阶段可打断技能协程契约：严格分离“施法在途瞬态道具”与“施法后驻留世界的随页印记” */
 export interface WorldDecalSpec {
   readonly id?: string | undefined;

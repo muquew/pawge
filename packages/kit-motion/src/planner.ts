@@ -1,0 +1,283 @@
+import type { EntityId, PageSnapshot } from '@pawge/contracts';
+import { clamp } from './math.js';
+import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, CLIMB_REACH_RATIO, JUMP_CLEARANCE_RATIO, MAX_JUMP_DISTANCE_RATIO, type MotionParams } from './params.js';
+import { surfacesOf, type Surface } from './surfaces.js';
+
+/**
+ * 路径步骤。所有横坐标都记成“相对平台 rect.x 的偏移”，执行时按当帧快照换算：
+ * 页面或嵌套容器滚动时，路径跟着平台一起移动，不必每帧重算 A*。
+ */
+export type PathStep =
+  | { readonly kind: 'walk'; readonly platformId: EntityId; readonly dx: number }
+  | { readonly kind: 'jump'; readonly fromId: EntityId; readonly takeoffDx: number; readonly toId: EntityId; readonly landDx: number; readonly drop: boolean }
+  | { readonly kind: 'climb'; readonly fromId: EntityId; readonly toId: EntityId; readonly side: -1 | 1 }
+  /** 沿视口侧壁爬到目标台面略高处，再侧跃上去（桌面宠物经典的爬屏幕边） */
+  | { readonly kind: 'wallClimb'; readonly fromId: EntityId; readonly wall: 'left' | 'right'; readonly toId: EntityId; readonly landDx: number };
+
+export interface PlanRequest {
+  readonly snapshot: PageSnapshot;
+  readonly startPlatformId: EntityId;
+  readonly startX: number;
+  readonly goalPlatformId: EntityId;
+  readonly goalX: number;
+  readonly halfWidth: number;
+  readonly heightPx: number; // 已乘 scale
+  readonly scale: number;
+  readonly params: MotionParams;
+  readonly preferClimb: boolean;
+}
+
+interface Edge {
+  readonly to: number;
+  readonly takeoffX: number;
+  readonly landX: number;
+  readonly cost: number;
+  readonly step: (fromRectX: number, toRectX: number) => PathStep;
+}
+
+/** 跨滚动容器的代价：目标可能随时被滚走（蓝图 8.3“嵌套滚动感知 A*”） */
+const CROSS_SCROLL_COST = 0.8;
+const SCROLLING_COST = 1.5;
+const JUMP_OVERHEAD_SEC = 0.45;
+const DROP_OVERHEAD_SEC = 0.2;
+/** 爬墙侧跃：在目标台面上方多少（× 身高）处离墙，以及侧跃弧线的净空 */
+export const WALL_LEAP_RISE_RATIO = 0.3;
+export const WALL_LEAP_CLEARANCE_RATIO = 0.25;
+
+/** 落体从高度差 h（向下为正）所需时间 */
+function fallTime(h: number, g: number): number {
+  return Math.sqrt((2 * Math.max(0, h)) / g);
+}
+
+/**
+ * 一次受控跳跃的弹道：起跳点 (x0, y0) → 落点 (x1, y1)，弧顶比两者中更高的一点再高出 clearance。
+ * 返回初速度与飞行时间；超出单次起跳高度上限时返回 null。
+ */
+export function solveJump(x0: number, y0: number, x1: number, y1: number, g: number, clearance: number, maxRise: number): { vx: number; vy: number; time: number } | null {
+  const rise = Math.max(0, y0 - y1) + clearance; // 从起跳点算起的弧顶高度
+  if (rise > maxRise + 1e-6) return null;
+  const vy = -Math.sqrt(2 * g * rise);
+  const tUp = -vy / g;
+  const tDown = fallTime(rise + (y1 - y0), g);
+  const time = tUp + tDown;
+  return { vx: (x1 - x0) / time, vy, time };
+}
+
+/** 嵌套滚动感知 A*：节点是台面区段，边是步行、走下台沿、跳跃与四段攀爬 */
+export function planPath(req: PlanRequest): PathStep[] | null {
+  const { snapshot, params } = req;
+  const surfaces = surfacesOf(snapshot);
+  const start = surfaces.findIndex((s) => s.platform.id === req.startPlatformId && req.startX >= s.x0 - 1 && req.startX <= s.x1 + 1);
+  const startIdx = start >= 0 ? start : surfaces.findIndex((s) => s.platform.id === req.startPlatformId);
+  if (startIdx < 0) return null;
+  const goalIdxs = new Set<number>();
+  surfaces.forEach((s, i) => {
+    if (s.platform.id === req.goalPlatformId) goalIdxs.add(i);
+  });
+  if (goalIdxs.size === 0) return null;
+
+  const g = params.gravityPx * req.scale;
+  const walk = params.walkSpeedPx * req.scale;
+  const run = params.runSpeedPx * req.scale;
+  const climb = params.climbSpeedPx * req.scale;
+  const maxRise = params.maxJumpHeightRatio * req.heightPx;
+  const clearance = JUMP_CLEARANCE_RATIO * req.heightPx;
+  const maxDist = MAX_JUMP_DISTANCE_RATIO * req.heightPx;
+  const reach = CLIMB_REACH_RATIO * req.heightPx;
+  const hw = req.halfWidth;
+  const scrolling = snapshot.signals.msSinceScroll < 300;
+
+  const scrollPenalty = (a: Surface, b: Surface): number =>
+    (a.platform.scrollParentId !== b.platform.scrollParentId ? CROSS_SCROLL_COST : 0) + (scrolling && b.platform.scrollParentId !== null ? SCROLLING_COST : 0);
+
+  /** 从 a 的 x 处以水平速度 vx 落下，途中是否先撞上别的台面 */
+  const firstHit = (a: Surface, x: number, vx: number, vy0: number, targetY: number): number => {
+    let hit = -1;
+    let hitT = Infinity;
+    for (let i = 0; i < surfaces.length; i++) {
+      const s = surfaces[i];
+      if (!s || s === a || s.y <= a.y - 0.5 || s.y > targetY + 0.5) continue;
+      // y(t) = a.y + vy0 t + g t²/2 = s.y，取下落段的解
+      const disc = vy0 * vy0 + 2 * g * (s.y - a.y);
+      if (disc < 0) continue;
+      const t = (-vy0 + Math.sqrt(disc)) / g;
+      const xt = x + vx * t;
+      if (xt >= s.x0 && xt <= s.x1 && t < hitT) {
+        hitT = t;
+        hit = i;
+      }
+    }
+    return hit;
+  };
+
+  // 视口侧壁（不属于任何元素的墙）：从贴墙的台面爬上去
+  const viewportWalls = snapshot.walls.filter((w) => w.platformId === undefined);
+
+  const edgesOf = (ai: number): Edge[] => {
+    const a = surfaces[ai];
+    if (!a) return [];
+    const out: Edge[] = [];
+    for (let bi = 0; bi < surfaces.length; bi++) {
+      const b = surfaces[bi];
+      if (!b || bi === ai) continue;
+      const penalty = scrollPenalty(a, b);
+      const aId = a.platform.id;
+      const bId = b.platform.id;
+
+      // 1. 走下台沿：以步行速度离开边缘自由下落，第一块接住的台面就是 b
+      if (b.y > a.y + 2) {
+        for (const dir of [-1, 1] as const) {
+          const edge = dir < 0 ? a.x0 : a.x1;
+          const vx = dir * walk;
+          if (firstHit(a, edge, vx, 0, b.y) !== bi) continue;
+          const landX = edge + vx * fallTime(b.y - a.y, g);
+          out.push({
+            to: bi,
+            takeoffX: edge,
+            landX,
+            cost: DROP_OVERHEAD_SEC + fallTime(b.y - a.y, g) + penalty,
+            step: (ra, rb) => ({ kind: 'jump', fromId: aId, takeoffDx: edge - ra, toId: bId, landDx: landX - rb, drop: true }),
+          });
+        }
+      }
+
+      // 2. 四段攀爬：b 在上方，且 b 的侧壁底端够得着 a 的台面
+      if (b.y < a.y - 4) {
+        const bottom = b.platform.rect.y + b.platform.rect.height;
+        if (bottom >= a.y - reach) {
+          for (const side of [-1, 1] as const) {
+            if (side < 0 ? !b.platform.climbLeft : !b.platform.climbRight) continue;
+            const wallX = side < 0 ? b.platform.rect.x : b.platform.rect.x + b.platform.rect.width;
+            const baseX = wallX + side * hw * 0.6;
+            if (baseX < a.x0 || baseX > a.x1) continue;
+            const crestX = clamp(wallX - side * hw, b.x0, b.x1);
+            const height = a.y - b.y;
+            const cost = (CLIMB_LATCH_SEC + height / climb + CLIMB_CREST_SEC) * (req.preferClimb ? 0.5 : 1) + penalty;
+            out.push({ to: bi, takeoffX: baseX, landX: crestX, cost, step: () => ({ kind: 'climb', fromId: aId, toId: bId, side }) });
+          }
+        }
+      }
+
+      // 2b. 爬视口侧壁再侧跃：b 在上方，离墙不远
+      if (b.y < a.y - 4) {
+        for (const w of viewportWalls) {
+          const inward = w.side === 'left' ? 1 : -1;
+          const baseX = w.x + inward * hw * 0.6;
+          if (baseX < a.x0 || baseX > a.x1 || a.y < w.top || a.y > w.bottom + 1) continue;
+          const leapY = b.y - WALL_LEAP_RISE_RATIO * req.heightPx;
+          if (leapY < w.top) continue;
+          const near = inward > 0 ? b.x0 : b.x1;
+          const lx = b.x1 - b.x0 < hw * 2 ? (b.x0 + b.x1) / 2 : near + inward * hw;
+          const hugX = w.x + inward * hw * 0.35;
+          if ((lx - hugX) * inward < 0 || Math.abs(lx - hugX) > maxDist) continue;
+          const leap = solveJump(hugX, leapY, lx, b.y, g, WALL_LEAP_CLEARANCE_RATIO * req.heightPx, Infinity);
+          if (!leap) continue;
+          const cost = CLIMB_LATCH_SEC + (a.y - leapY) / climb + JUMP_OVERHEAD_SEC + leap.time + penalty;
+          const wall = w.side;
+          out.push({ to: bi, takeoffX: baseX, landX: lx, cost, step: (_ra, rb) => ({ kind: 'wallClimb', fromId: aId, wall, toId: bId, landDx: lx - rb }) });
+        }
+      }
+
+      // 3. 跳跃：向上不能穿过目标台面本身（从目标侧边起跳），向下 / 平跳从最近的边起跳
+      const candidates: Array<readonly [number, number]> = [];
+      if (b.y < a.y - 4) {
+        if (b.x0 - hw * 1.2 >= a.x0) candidates.push([b.x0 - hw * 1.2, b.x0 + hw]);
+        if (b.x1 + hw * 1.2 <= a.x1) candidates.push([b.x1 + hw * 1.2, b.x1 - hw]);
+        if (b.x1 < a.x0) candidates.push([a.x0 + hw * 0.5, b.x1 - hw]);
+        if (b.x0 > a.x1) candidates.push([a.x1 - hw * 0.5, b.x0 + hw]);
+      } else if (b.x1 < a.x0 || b.x0 > a.x1) {
+        const right = b.x0 > a.x1;
+        candidates.push(right ? [a.x1 - hw * 0.5, b.x0 + hw] : [a.x0 + hw * 0.5, b.x1 - hw]);
+      }
+      for (const [tx0, lx0] of candidates) {
+        const tx = clamp(tx0, a.x0, a.x1);
+        const lx = b.x1 - b.x0 < hw * 2 ? (b.x0 + b.x1) / 2 : clamp(lx0, b.x0 + hw * 0.5, b.x1 - hw * 0.5);
+        if (Math.abs(lx - tx) > maxDist) continue;
+        const sol = solveJump(tx, a.y, lx, b.y, g, clearance, maxRise);
+        if (!sol) continue;
+        out.push({
+          to: bi,
+          takeoffX: tx,
+          landX: lx,
+          cost: JUMP_OVERHEAD_SEC + sol.time + Math.abs(lx - tx) / run + penalty,
+          step: (ra, rb) => ({ kind: 'jump', fromId: aId, takeoffDx: tx - ra, toId: bId, landDx: lx - rb, drop: false }),
+        });
+      }
+    }
+    return out;
+  };
+
+  // A*：状态是“台面 + 入口横坐标”，入口坐标随最优前驱更新
+  const n = surfaces.length;
+  const gScore = new Float64Array(n).fill(Infinity);
+  const entryX = new Float64Array(n);
+  const prev = new Int32Array(n).fill(-1);
+  const prevEdge: Array<Edge | null> = new Array<Edge | null>(n).fill(null);
+  const closed = new Uint8Array(n);
+  gScore[startIdx] = 0;
+  entryX[startIdx] = req.startX;
+  const h = (i: number): number => {
+    const s = surfaces[i];
+    if (!s) return 0;
+    const gx = clamp(req.goalX, s.x0, s.x1);
+    return Math.abs(gx - req.goalX) / (run * 4);
+  };
+  const open = new Set<number>([startIdx]);
+  let found = -1;
+  let bestFinal = Infinity;
+  while (open.size > 0) {
+    let cur = -1;
+    let curF = Infinity;
+    for (const i of open) {
+      const f = (gScore[i] ?? Infinity) + h(i);
+      if (f < curF) {
+        curF = f;
+        cur = i;
+      }
+    }
+    if (cur < 0 || curF >= bestFinal) break;
+    open.delete(cur);
+    closed[cur] = 1;
+    const curG = gScore[cur] ?? Infinity;
+    const cx = entryX[cur] ?? 0;
+    if (goalIdxs.has(cur)) {
+      const final = curG + Math.abs(req.goalX - cx) / walk;
+      if (final < bestFinal) {
+        bestFinal = final;
+        found = cur;
+      }
+      continue;
+    }
+    for (const e of edgesOf(cur)) {
+      if (closed[e.to]) continue;
+      const cand = curG + Math.abs(e.takeoffX - cx) / walk + e.cost;
+      if (cand < (gScore[e.to] ?? Infinity)) {
+        gScore[e.to] = cand;
+        entryX[e.to] = e.landX;
+        prev[e.to] = cur;
+        prevEdge[e.to] = e;
+        open.add(e.to);
+      }
+    }
+  }
+  if (found < 0) return null;
+
+  const chain: number[] = [];
+  for (let i = found; i >= 0; i = prev[i] ?? -1) chain.unshift(i);
+  const steps: PathStep[] = [];
+  for (let k = 1; k < chain.length; k++) {
+    const ai = chain[k - 1];
+    const bi = chain[k];
+    if (ai === undefined || bi === undefined) return null;
+    const a = surfaces[ai];
+    const b = surfaces[bi];
+    const e = prevEdge[bi];
+    if (!a || !b || !e) return null;
+    steps.push({ kind: 'walk', platformId: a.platform.id, dx: e.takeoffX - a.platform.rect.x });
+    steps.push(e.step(a.platform.rect.x, b.platform.rect.x));
+  }
+  const last = surfaces[found];
+  if (!last) return null;
+  steps.push({ kind: 'walk', platformId: last.platform.id, dx: clamp(req.goalX, last.x0, last.x1) - last.platform.rect.x });
+  return steps;
+}

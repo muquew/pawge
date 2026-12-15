@@ -158,6 +158,16 @@ importers:
         specifier: 3.5.47
         version: 3.5.47(typescript@6.0.3)
 
+  packages/kit-motion:
+    dependencies:
+      '@pawge/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+    devDependencies:
+      '@pawge/testkit':
+        specifier: workspace:*
+        version: link:../testkit
+
   packages/kit-skills:
     dependencies:
       '@pawge/contracts':
@@ -265,6 +275,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/vocab
     devDependencies:
+      '@pawge/kit-motion':
+        specifier: workspace:*
+        version: link:../../packages/kit-motion
       '@pawge/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit

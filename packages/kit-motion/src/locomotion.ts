@@ -1,0 +1,863 @@
+import type { EntityId, LocomotionAdapter, LocomotionSnapshot, PageSnapshot, PetPeerInfo, PetWorld } from '@pawge/contracts';
+import { clamp } from './math.js';
+import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, FIXED_DT, JUMP_CLEARANCE_RATIO, MAX_THROW_SPEED, MOTION_PARAMS, type MotionParams } from './params.js';
+import { planPath, solveJump, WALL_LEAP_CLEARANCE_RATIO, WALL_LEAP_RISE_RATIO, type PathStep } from './planner.js';
+import { reservePerch, SmartSpawnSolver } from './spawn.js';
+import { findPlatform, nearestStandX, segmentAt, standable, surfaceBelow, surfacesOf, type Platform } from './surfaces.js';
+
+export interface MotionLocomotionOptions {
+  /** CharacterSpec.heightPx（scale = 1 时的站立高度） */
+  readonly heightPx: number;
+  /** 碰撞身宽 / 身高，默认 0.75 */
+  readonly widthRatio?: number | undefined;
+  /** 覆盖基准手感参数（宠物个性化调手感用；默认即蓝图 8.3 表格） */
+  readonly params?: Partial<MotionParams> | undefined;
+  /** 随机源（出生选址、软排斥抖动）；测试可注入种子随机 */
+  readonly random?: (() => number) | undefined;
+}
+
+type Stance = LocomotionSnapshot['stance'];
+
+interface Phys {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: -1 | 1;
+  gait: number;
+  stance: Stance;
+  anchor: EntityId | null;
+  squash: number;
+  squashV: number;
+  tilt: number;
+  tiltV: number;
+}
+
+type Nav =
+  | { readonly kind: 'point'; readonly x: number; readonly speed: number }
+  | { readonly kind: 'platform'; readonly id: EntityId; readonly anchorRatio: number; readonly preferClimb: boolean; readonly speed: number; readonly exactX: number | null; replans: number };
+
+interface Flight {
+  /** 受控跳跃的目标平台；被抛出或自由下落时为 null */
+  readonly targetId: EntityId | null;
+  /** 被用户抛出：受空阻、可高速落地二次弹跳 */
+  readonly thrown: boolean;
+}
+
+interface Climb {
+  phase: 'latch' | 'climb' | 'crest';
+  t: number;
+  readonly toId: EntityId;
+  /** 元素侧壁：-1 爬左壁（人在墙左侧），1 爬右壁 */
+  readonly side: -1 | 1;
+  /** 爬视口侧壁时：墙在哪边、侧跃落点相对目标 rect.x 的偏移；crest 段换成侧跃 */
+  readonly wall: { readonly which: 'left' | 'right'; readonly landDx: number } | null;
+}
+
+/** 导航失败后最多重新规划的次数（目标被滚走、落到意外台面等） */
+const MAX_REPLANS = 4;
+/** 软排斥推开同伴的速度（px/s，× scale） */
+const REPEL_SPEED = 40;
+/** 拖拽跟手：每个 120Hz 子步向指针收敛的比例 */
+const DRAG_FOLLOW = 0.7;
+/** 拖拽钟摆的弹簧（欠阻尼，松手后余摆） */
+const SWING_K = 90;
+const SWING_C = 2 * Math.sqrt(SWING_K) * 0.35;
+const DRAG_SMOOTH = 1 - Math.exp(-FIXED_DT / 0.1);
+
+/**
+ * 帧率无关空间运动（蓝图 8.3）：120Hz 固定子步 + 线性插值；智能出生、多宠 72px 软排斥与预约栖息点、
+ * 四段攀爬（approach → latch → climb → crest）、嵌套滚动感知 A*、受控跳跃弹道、拖拽钟摆、
+ * 抛掷空阻与侧壁 / 地面反弹、effectOffset 叠加、探头与 2.5s 离屏双模回归（从侧边跳回 / 从上方落回）。
+ */
+export class MotionLocomotion implements LocomotionAdapter {
+  readonly #heightPx: number;
+  readonly #widthRatio: number;
+  readonly #p: MotionParams;
+  readonly #random: () => number;
+  readonly #spawner = new SmartSpawnSolver();
+  #cur: Phys = blank();
+  #prev: Phys = blank();
+  #acc = 0;
+  #scale = 1;
+  #snap: PageSnapshot | null = null;
+  #peers: ReadonlyArray<PetPeerInfo> = [];
+  #nav: Nav | null = null;
+  #path: PathStep[] = [];
+  #flight: Flight | null = null;
+  #climb: Climb | null = null;
+  #pendingHop: { vy: number; vx: number } | null = null;
+  #dragTarget: { x: number; y: number } | null = null;
+  #dragVx = 0;
+  #peek: EntityId | null = null;
+  #pendingPeek: EntityId | null = null;
+  #offscreen = 0;
+  #anchorRect: { x: number; width: number } | null = null;
+  #lastOut: LocomotionSnapshot | null = null;
+
+  constructor(opts: MotionLocomotionOptions) {
+    this.#heightPx = opts.heightPx;
+    this.#widthRatio = opts.widthRatio ?? 0.75;
+    this.#p = { ...MOTION_PARAMS, ...opts.params };
+    this.#random = opts.random ?? Math.random;
+  }
+
+  // ───────────── 尺寸换算 ─────────────
+
+  #h(): number {
+    return this.#heightPx * this.#scale;
+  }
+
+  #hw(): number {
+    return (this.#heightPx * this.#widthRatio * this.#scale) / 2;
+  }
+
+  #spacing(): number {
+    return this.#p.peerSpacingPx * this.#scale;
+  }
+
+  // ───────────── 指令 ─────────────
+
+  spawn(snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void {
+    this.#snap = snapshot;
+    this.#peers = peers;
+    this.#scale = viewport.scale;
+    const pt = this.#spawner.solve({
+      snapshot,
+      peers,
+      viewport,
+      bodyWidth: this.#hw() * 2,
+      bodyHeight: this.#h(),
+      spacing: this.#spacing(),
+      random: this.#random,
+    });
+    this.#cur = { ...blank(), x: pt.x, y: pt.y, facing: this.#random() < 0.5 ? -1 : 1, stance: 'grounded', anchor: pt.platformId };
+    this.#prev = { ...this.#cur };
+    this.#acc = 0;
+    this.#nav = null;
+    this.#path = [];
+    this.#flight = null;
+    this.#climb = null;
+    this.#pendingHop = null;
+    this.#dragTarget = null;
+    this.#peek = null;
+    this.#pendingPeek = null;
+    this.#offscreen = 0;
+    this.#anchorRect = null;
+    this.#lastOut = this.#output(1);
+  }
+
+  getState(): LocomotionSnapshot {
+    return this.#lastOut ?? this.#output(1);
+  }
+
+  moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined }): boolean {
+    if (this.#cur.stance === 'dragged') return false;
+    this.#clearPeek();
+    this.#path = [];
+    this.#nav = { kind: 'point', x, speed: opts?.speed === 'run' ? this.#p.runSpeedPx : this.#p.walkSpeedPx };
+    return true;
+  }
+
+  navigateToPlatform(platformId: EntityId, opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined }): boolean {
+    const target = findPlatform(this.#snap, platformId);
+    if (!target || !standable(target) || this.#cur.stance === 'dragged') return false;
+    this.#clearPeek();
+    return this.#beginNav(target, opts?.anchorRatio ?? 0.5, opts?.preferClimb ?? false, null);
+  }
+
+  enterPeek(occluderId: EntityId): boolean {
+    const snap = this.#snap;
+    const occ = snap?.occluders.find((o) => o.id === occluderId);
+    if (!snap || !occ || this.#cur.stance === 'dragged') return false;
+    const h = this.#h();
+    const hw = this.#hw();
+    // 站位：身体约七成藏在卡片后、头从侧边探出；脚下台面必须让卡片挡住至少 35% 身高
+    let best: { p: Platform; x: number; d: number } | null = null;
+    for (const p of snap.platforms) {
+      if (!standable(p)) continue;
+      const y = p.rect.y;
+      if (y - occ.rect.y < h * 0.35 || y > occ.rect.y + occ.rect.height + 2) continue;
+      for (const x of [occ.rect.x + hw * 0.4, occ.rect.x + occ.rect.width - hw * 0.4]) {
+        if (segmentAt(p, x) < 0) continue;
+        const d = Math.abs(x - this.#cur.x) + Math.abs(y - this.#cur.y);
+        if (!best || d < best.d) best = { p, x, d };
+      }
+    }
+    if (!best) return false;
+    if (best.p.id === this.#cur.anchor && Math.abs(best.x - this.#cur.x) < 1 && this.#cur.stance === 'grounded') {
+      this.#peek = occluderId;
+      this.#cur.facing = best.x < occ.rect.x + occ.rect.width / 2 ? -1 : 1;
+      return true;
+    }
+    if (!this.#beginNav(best.p, 0.5, false, best.x)) return false;
+    this.#pendingPeek = occluderId;
+    return true;
+  }
+
+  exitPeek(): void {
+    const occ = this.#snap?.occluders.find((o) => o.id === this.#peek);
+    this.#clearPeek();
+    if (occ && this.#cur.stance === 'grounded') {
+      const outward = this.#cur.x < occ.rect.x + occ.rect.width / 2 ? -1 : 1;
+      this.moveToPoint(this.#cur.x + outward * this.#hw() * 1.6);
+    }
+  }
+
+  hop(impulseVy?: number, vx?: number): void {
+    this.#pendingHop = { vy: impulseVy ?? -560 * Math.sqrt(this.#scale), vx: vx ?? this.#cur.vx };
+  }
+
+  beginDrag(x: number, y: number): void {
+    this.#nav = null;
+    this.#path = [];
+    this.#climb = null;
+    this.#flight = null;
+    this.#clearPeek();
+    this.#cur.stance = 'dragged';
+    this.#cur.anchor = null;
+    this.#anchorRect = null;
+    this.#dragTarget = { x, y: y + this.#h() * 0.5 };
+    this.#dragVx = 0;
+  }
+
+  moveDrag(x: number, y: number, _dx?: number, _dy?: number): void {
+    if (this.#cur.stance !== 'dragged') return;
+    this.#dragTarget = { x, y: y + this.#h() * 0.5 };
+  }
+
+  releaseDrag(vx: number, vy: number): void {
+    if (this.#cur.stance !== 'dragged') return;
+    this.#dragTarget = null;
+    this.#cur.stance = 'airborne';
+    this.#cur.vx = clamp(vx, -MAX_THROW_SPEED, MAX_THROW_SPEED);
+    this.#cur.vy = clamp(vy, -MAX_THROW_SPEED, MAX_THROW_SPEED);
+    this.#flight = { targetId: null, thrown: true };
+  }
+
+  abortTransit(): void {
+    this.#nav = null;
+    this.#path = [];
+    this.#pendingPeek = null;
+    if (this.#cur.stance === 'climbing') this.#fall(false);
+    this.#climb = null;
+    if (this.#flight) this.#flight = { targetId: null, thrown: this.#flight.thrown };
+  }
+
+  // ───────────── 帧推进 ─────────────
+
+  step(dt: number, snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): LocomotionSnapshot {
+    this.#snap = snapshot;
+    this.#peers = peers;
+    this.#scale = viewport.scale;
+    this.#acc += Math.max(0, dt);
+    while (this.#acc >= FIXED_DT - 1e-9) {
+      this.#prev = { ...this.#cur };
+      this.#substep(snapshot, viewport);
+      this.#acc -= FIXED_DT;
+    }
+    // 拖拽是直接操控：输出最新子步，不插值，避免跟手慢一个子步
+    const alpha = this.#cur.stance === 'dragged' ? 1 : clamp(this.#acc / FIXED_DT, 0, 1);
+    this.#lastOut = this.#output(alpha);
+    return this.#lastOut;
+  }
+
+  #substep(snap: PageSnapshot, vp: PetWorld['viewport']): void {
+    const s = this.#cur;
+    if (this.#pendingHop) {
+      if (s.stance === 'grounded') {
+        this.#launch(this.#pendingHop.vx, this.#pendingHop.vy, null, false);
+        this.#path = [];
+      }
+      this.#pendingHop = null;
+    }
+
+    switch (s.stance) {
+      case 'dragged':
+        this.#dragStep();
+        break;
+      case 'climbing':
+        this.#climbStep(snap);
+        break;
+      case 'grounded':
+        this.#groundStep(snap, vp);
+        break;
+      case 'airborne':
+        this.#flyStep(snap, vp);
+        break;
+    }
+
+    if (s.stance === 'airborne') this.#walls(vp);
+    this.#springs();
+    this.#watchdog(snap, vp);
+  }
+
+  // ───────────── 地面：步行、路径执行、软排斥 ─────────────
+
+  #groundStep(snap: PageSnapshot, vp: PetWorld['viewport']): void {
+    const s = this.#cur;
+    const anchor = findPlatform(snap, s.anchor);
+    if (s.anchor !== null) {
+      if (!anchor || segmentAt(anchor, s.x, 1) < 0) {
+        // 脚下的台面消失或被滚出裁剪框：自然下落
+        this.#anchorRect = null;
+        this.#fall(false);
+        return;
+      }
+      // 平台随页面 / 嵌套容器滚动平移时，宠物跟着一起走（宽度变化说明裁剪框在变，此时不跟随横移）
+      if (this.#anchorRect && Math.abs(this.#anchorRect.width - anchor.rect.width) < 0.5) s.x += anchor.rect.x - this.#anchorRect.x;
+      this.#anchorRect = { x: anchor.rect.x, width: anchor.rect.width };
+      s.y = anchor.rect.y;
+    } else {
+      s.y = Math.min(s.y, vp.height);
+    }
+
+    const target = this.#walkTarget(snap, anchor, vp);
+    if (s.stance !== 'grounded') return; // 路径执行中起跳或开始攀爬
+    if (target === null) {
+      s.vx = 0;
+      this.#repel(anchor);
+    } else {
+      const d = target.x - s.x;
+      const stepPx = target.speed * this.#scale * FIXED_DT;
+      if (Math.abs(d) <= stepPx) {
+        s.x = target.x;
+        s.vx = 0;
+        this.#arrived(snap, anchor);
+      } else {
+        s.vx = Math.sign(d) * target.speed * this.#scale;
+        s.facing = d < 0 ? -1 : 1;
+        s.x += s.vx * FIXED_DT;
+        this.#advanceGait(stepPx);
+      }
+    }
+    if (anchor && segmentAt(anchor, s.x, 1) < 0) this.#fall(false);
+  }
+
+  /** 当前子步的步行目标；路径到了起跳 / 攀爬点时直接切换姿态并返回 null */
+  #walkTarget(snap: PageSnapshot, anchor: Platform | null, vp: PetWorld['viewport']): { x: number; speed: number } | null {
+    const s = this.#cur;
+    const nav = this.#nav;
+    if (!nav) return null;
+    if (nav.kind === 'point') {
+      if (!anchor) return { x: clamp(nav.x, this.#hw(), vp.width - this.#hw()), speed: nav.speed };
+      const seg = anchor.walkableSegments[Math.max(0, segmentAt(anchor, s.x, 1))];
+      const lo = seg ? seg[0] : anchor.rect.x;
+      const hi = seg ? seg[1] : anchor.rect.x + anchor.rect.width;
+      return { x: clamp(nav.x, lo, hi), speed: nav.speed };
+    }
+    if (this.#path.length === 0 && !this.#replan(snap)) return null;
+    const step = this.#path[0];
+    if (!step || !anchor) {
+      if (!anchor) this.#replan(snap);
+      return null;
+    }
+    const speed = nav.speed;
+    switch (step.kind) {
+      case 'walk': {
+        if (step.platformId !== anchor.id) return this.#replan(snap) ? this.#walkTarget(snap, anchor, vp) : null;
+        return { x: anchor.rect.x + step.dx, speed };
+      }
+      case 'jump': {
+        if (step.fromId !== anchor.id) return this.#replan(snap) ? this.#walkTarget(snap, anchor, vp) : null;
+        const tx = anchor.rect.x + step.takeoffDx;
+        if (Math.abs(tx - s.x) > speed * this.#scale * FIXED_DT + 0.01) return { x: tx, speed };
+        this.#takeoff(snap, step);
+        return null;
+      }
+      case 'climb': {
+        if (step.fromId !== anchor.id) return this.#replan(snap) ? this.#walkTarget(snap, anchor, vp) : null;
+        const to = findPlatform(snap, step.toId);
+        if (!to) return this.#replan(snap) ? this.#walkTarget(snap, anchor, vp) : null;
+        const wallX = step.side < 0 ? to.rect.x : to.rect.x + to.rect.width;
+        const baseX = wallX + step.side * this.#hw() * 0.6;
+        if (Math.abs(baseX - s.x) > speed * this.#scale * FIXED_DT + 0.01) return { x: baseX, speed };
+        s.x = baseX;
+        s.vx = 0;
+        s.facing = step.side < 0 ? 1 : -1;
+        s.stance = 'climbing';
+        s.anchor = null;
+        this.#anchorRect = null;
+        this.#climb = { phase: 'latch', t: 0, toId: step.toId, side: step.side, wall: null };
+        return null;
+      }
+      case 'wallClimb': {
+        if (step.fromId !== anchor.id || !findPlatform(snap, step.toId)) return this.#replan(snap) ? this.#walkTarget(snap, anchor, vp) : null;
+        const inward = step.wall === 'left' ? 1 : -1;
+        const baseX = this.#wallX(snap, step.wall, vp) + inward * this.#hw() * 0.6;
+        if (Math.abs(baseX - s.x) > speed * this.#scale * FIXED_DT + 0.01) return { x: baseX, speed };
+        s.x = baseX;
+        s.vx = 0;
+        s.facing = inward > 0 ? -1 : 1;
+        s.stance = 'climbing';
+        s.anchor = null;
+        this.#anchorRect = null;
+        // side 记成“墙在宠物哪一侧”的反方向，使贴墙位置公式与元素侧壁一致
+        this.#climb = { phase: 'latch', t: 0, toId: step.toId, side: inward > 0 ? 1 : -1, wall: { which: step.wall, landDx: step.landDx } };
+        return null;
+      }
+    }
+  }
+
+  #arrived(snap: PageSnapshot, anchor: Platform | null): void {
+    const nav = this.#nav;
+    if (!nav) return;
+    if (nav.kind === 'point') {
+      this.#nav = null;
+      return;
+    }
+    const step = this.#path[0];
+    if (step?.kind === 'walk') this.#path.shift();
+    if (this.#path.length === 0 && anchor?.id === nav.id) {
+      this.#nav = null;
+      if (this.#pendingPeek !== null) {
+        const occ = snap.occluders.find((o) => o.id === this.#pendingPeek);
+        this.#peek = occ ? this.#pendingPeek : null;
+        if (occ) this.#cur.facing = this.#cur.x < occ.rect.x + occ.rect.width / 2 ? -1 : 1;
+        this.#pendingPeek = null;
+      }
+    }
+  }
+
+  #takeoff(snap: PageSnapshot, step: Extract<PathStep, { kind: 'jump' }>): void {
+    const s = this.#cur;
+    const to = findPlatform(snap, step.toId);
+    if (!to) {
+      this.#replan(snap);
+      return;
+    }
+    const landX = to.rect.x + step.landDx;
+    if (step.drop) {
+      const dir = landX < s.x ? -1 : 1;
+      s.facing = dir;
+      this.#launch(dir * this.#p.walkSpeedPx * this.#scale, 0, step.toId, false);
+    } else {
+      const g = this.#p.gravityPx * this.#scale;
+      const sol = solveJump(s.x, s.y, landX, to.rect.y, g, JUMP_CLEARANCE_RATIO * this.#h(), this.#p.maxJumpHeightRatio * this.#h());
+      if (!sol) {
+        this.#replan(snap);
+        return;
+      }
+      s.facing = sol.vx < 0 ? -1 : 1;
+      this.#launch(sol.vx, sol.vy, step.toId, false);
+      s.squashV += 3; // 起跳拉伸
+    }
+    this.#path.shift();
+  }
+
+  #launch(vx: number, vy: number, targetId: EntityId | null, thrown: boolean): void {
+    const s = this.#cur;
+    s.stance = 'airborne';
+    s.anchor = null;
+    this.#anchorRect = null;
+    s.vx = vx;
+    s.vy = vy;
+    this.#flight = { targetId, thrown };
+  }
+
+  #fall(thrown: boolean): void {
+    const s = this.#cur;
+    s.stance = 'airborne';
+    s.anchor = null;
+    this.#anchorRect = null;
+    if (s.vy < 0) s.vy = 0;
+    this.#flight = { targetId: null, thrown };
+  }
+
+  /** 空闲时与同台同伴保持 72px × scale：慢慢挪开，不越出台面 */
+  #repel(anchor: Platform | null): void {
+    const s = this.#cur;
+    if (!anchor) return;
+    const spacing = this.#spacing();
+    let push = 0;
+    for (const peer of this.#peers) {
+      if (peer.anchorPlatformId !== anchor.id) continue;
+      const d = s.x - peer.x;
+      if (Math.abs(d) >= spacing) continue;
+      // 完全重合时用随机方向打破对称
+      const dir = d === 0 ? (this.#random() < 0.5 ? -1 : 1) : Math.sign(d);
+      push += dir * (1 - Math.abs(d) / spacing);
+    }
+    if (push === 0) return;
+    const seg = anchor.walkableSegments[Math.max(0, segmentAt(anchor, s.x, 1))];
+    if (!seg) return;
+    const v = Math.sign(push) * REPEL_SPEED * this.#scale;
+    const nx = clamp(s.x + v * FIXED_DT, seg[0] + this.#hw() * 0.5, seg[1] - this.#hw() * 0.5);
+    if (nx !== s.x) {
+      this.#advanceGait(Math.abs(nx - s.x));
+      s.facing = nx < s.x ? -1 : 1;
+      s.x = nx;
+    }
+  }
+
+  // ───────────── 导航 ─────────────
+
+  #beginNav(target: Platform, anchorRatio: number, preferClimb: boolean, exactX: number | null): boolean {
+    const s = this.#cur;
+    const goalX = exactX ?? this.#perchX(target, anchorRatio);
+    const dist = Math.hypot(goalX - s.x, target.rect.y - s.y);
+    const speed = dist > this.#p.runDistancePx * this.#scale ? this.#p.runSpeedPx : this.#p.walkSpeedPx;
+    this.#nav = { kind: 'platform', id: target.id, anchorRatio, preferClimb, speed, exactX, replans: 0 };
+    this.#path = [];
+    if (s.stance !== 'grounded') return true; // 落地 / 爬完后再规划
+    if (this.#snap && this.#plan(this.#snap)) return true;
+    this.#nav = null;
+    return false;
+  }
+
+  /** 按 anchorRatio 取目标点，再为同台同伴预约错位栖息点 */
+  #perchX(target: Platform, ratio: number): number {
+    const hw = this.#hw();
+    let best: readonly [number, number] | null = null;
+    for (const seg of target.walkableSegments) if (!best || seg[1] - seg[0] > best[1] - best[0]) best = seg;
+    const [a, b] = best ?? [target.rect.x, target.rect.x + target.rect.width];
+    const lo = a + hw * 0.5;
+    const hi = b - hw * 0.5;
+    const desired = lo <= hi ? lo + (hi - lo) * clamp(ratio, 0, 1) : (a + b) / 2;
+    const peerXs = this.#peers.filter((p) => p.anchorPlatformId === target.id).map((p) => p.x);
+    return reservePerch(desired, lo, hi, peerXs, this.#spacing());
+  }
+
+  #plan(snap: PageSnapshot): boolean {
+    const nav = this.#nav;
+    const s = this.#cur;
+    if (nav?.kind !== 'platform') return false;
+    const target = findPlatform(snap, nav.id);
+    if (!target || !standable(target)) return false;
+    const goalX = nav.exactX ?? this.#perchX(target, nav.anchorRatio);
+    if (s.anchor === null) {
+      // 站在虚拟地面（快照里没有任何台面）：只能原地等
+      return false;
+    }
+    const path = planPath({
+      snapshot: snap,
+      startPlatformId: s.anchor,
+      startX: s.x,
+      goalPlatformId: nav.id,
+      goalX,
+      halfWidth: this.#hw(),
+      heightPx: this.#h(),
+      scale: this.#scale,
+      params: this.#p,
+      preferClimb: nav.preferClimb,
+    });
+    if (!path) return false;
+    this.#path = path;
+    return true;
+  }
+
+  #replan(snap: PageSnapshot): boolean {
+    const nav = this.#nav;
+    if (nav?.kind !== 'platform') return false;
+    nav.replans++;
+    if (nav.replans > MAX_REPLANS || !this.#plan(snap)) {
+      this.#nav = null;
+      this.#path = [];
+      this.#pendingPeek = null;
+      return false;
+    }
+    return true;
+  }
+
+  // ───────────── 攀爬：latch → climb → crest ─────────────
+
+  #climbStep(snap: PageSnapshot): void {
+    const s = this.#cur;
+    const c = this.#climb;
+    const to = c ? findPlatform(snap, c.toId) : null;
+    if (!c || !to) {
+      this.#climb = null;
+      this.#fall(false);
+      return;
+    }
+    const wallX = c.wall ? this.#wallX(snap, c.wall.which, null) : c.side < 0 ? to.rect.x : to.rect.x + to.rect.width;
+    const hugX = wallX + c.side * this.#hw() * 0.35;
+    const topY = c.wall ? to.rect.y - WALL_LEAP_RISE_RATIO * this.#h() : to.rect.y;
+    c.t += FIXED_DT;
+    s.vx = 0;
+    s.facing = c.side < 0 ? 1 : -1;
+    switch (c.phase) {
+      case 'latch': {
+        const u = Math.min(1, c.t / CLIMB_LATCH_SEC);
+        s.x += (hugX - s.x) * u;
+        s.vy = 0;
+        if (c.t >= CLIMB_LATCH_SEC) {
+          c.phase = 'climb';
+          c.t = 0;
+        }
+        break;
+      }
+      case 'climb': {
+        const v = this.#p.climbSpeedPx * this.#scale;
+        s.x = hugX;
+        s.vy = -v;
+        s.y -= v * FIXED_DT;
+        this.#advanceGait(v * FIXED_DT);
+        if (s.y <= topY) {
+          s.y = topY;
+          s.vy = 0;
+          if (c.wall) {
+            this.#leapFromWall(snap, c, to);
+            return;
+          }
+          c.phase = 'crest';
+          c.t = 0;
+        }
+        break;
+      }
+      case 'crest': {
+        const crestX = nearestStandX(to, wallX - c.side * this.#hw(), this.#hw() * 0.5);
+        const u = Math.min(1, c.t / CLIMB_CREST_SEC);
+        const e = u * u * (3 - 2 * u);
+        s.x = hugX + (crestX - hugX) * e;
+        s.y = to.rect.y;
+        if (u >= 1) {
+          s.stance = 'grounded';
+          s.anchor = to.id;
+          this.#anchorRect = { x: to.rect.x, width: to.rect.width };
+          this.#climb = null;
+          s.facing = c.side < 0 ? 1 : -1;
+          const step = this.#path[0];
+          if (step?.kind === 'climb') this.#path.shift();
+        }
+        break;
+      }
+    }
+  }
+
+  /** 视口侧壁的横坐标：优先取快照里的墙，没有时退回布局视口边 */
+  #wallX(snap: PageSnapshot, which: 'left' | 'right', vp: PetWorld['viewport'] | null): number {
+    const w = snap.walls.find((q) => q.platformId === undefined && q.side === which);
+    if (w) return w.x;
+    return which === 'left' ? 0 : (vp?.width ?? snap.viewport.width);
+  }
+
+  #leapFromWall(snap: PageSnapshot, c: Climb, to: Platform): void {
+    const s = this.#cur;
+    this.#climb = null;
+    const landX = to.rect.x + (c.wall?.landDx ?? 0);
+    const sol = solveJump(s.x, s.y, landX, to.rect.y, this.#p.gravityPx * this.#scale, WALL_LEAP_CLEARANCE_RATIO * this.#h(), Infinity);
+    const step = this.#path[0];
+    if (step?.kind === 'wallClimb') this.#path.shift();
+    if (!sol) {
+      this.#fall(false);
+      return;
+    }
+    s.facing = sol.vx < 0 ? -1 : 1;
+    this.#launch(sol.vx, sol.vy, to.id, false);
+    if (!findPlatform(snap, to.id)) this.#path = [];
+  }
+
+  // ───────────── 空中：受控跳跃、自由下落、抛掷 ─────────────
+
+  #flyStep(snap: PageSnapshot, vp: PetWorld['viewport']): void {
+    const s = this.#cur;
+    const flight = this.#flight;
+    const prevY = s.y;
+    s.vy += this.#p.gravityPx * this.#scale * FIXED_DT;
+    if (flight?.thrown) s.vx *= 1 - this.#p.airDrag;
+    s.x += s.vx * FIXED_DT;
+    s.y += s.vy * FIXED_DT;
+    if (s.vy <= 0) return;
+    let best: Platform | null = null;
+    for (const p of snap.platforms) {
+      const top = p.rect.y;
+      if (top < prevY - 0.001 || top > s.y || !standable(p)) continue;
+      if (segmentAt(p, s.x) < 0) continue;
+      if (!best || top < best.rect.y) best = p;
+    }
+    if (best) {
+      const impact = s.vy;
+      s.y = best.rect.y;
+      s.squashV -= Math.min(6, impact / 150);
+      if (flight?.thrown && impact > this.#p.floorBounceMinVy) {
+        s.vy = -impact * this.#p.floorBounce;
+        return;
+      }
+      s.vy = 0;
+      s.vx = 0;
+      s.stance = 'grounded';
+      s.anchor = best.id;
+      this.#anchorRect = { x: best.rect.x, width: best.rect.width };
+      this.#flight = null;
+      const nav = this.#nav;
+      if (nav?.kind === 'platform') {
+        // 受控跳跃落到预定台面就继续路径，否则（被挡、被滚走、刚被抛下）重新规划
+        if (!(flight?.targetId === best.id && this.#path.length > 0)) {
+          this.#path = [];
+          if (!this.#plan(snap)) this.#replan(snap);
+        }
+      }
+      return;
+    }
+    if (snap.platforms.length === 0 && s.y >= vp.height) {
+      // 快照里没有任何台面（页面尚未扫描完等异常）：落在视口底边的虚拟地面
+      s.y = vp.height;
+      s.vy = 0;
+      s.vx = 0;
+      s.stance = 'grounded';
+      s.anchor = null;
+      this.#flight = null;
+    }
+  }
+
+  #walls(vp: PetWorld['viewport']): void {
+    // 侧壁只约束视口内的身体；已经飞出视口的交给离屏回归
+    const s = this.#cur;
+    const half = this.#hw();
+    const bounce = this.#p.wallBounce;
+    if (s.x - half < 0 && s.x > -half && s.vx < 0) {
+      s.x = half;
+      s.vx = -s.vx * bounce;
+    } else if (s.x + half > vp.width && s.x < vp.width + half && s.vx > 0) {
+      s.x = vp.width - half;
+      s.vx = -s.vx * bounce;
+    }
+  }
+
+  // ───────────── 拖拽与弹簧 ─────────────
+
+  #dragStep(): void {
+    const s = this.#cur;
+    const t = this.#dragTarget;
+    if (!t) return;
+    const nx = s.x + (t.x - s.x) * DRAG_FOLLOW;
+    const ny = s.y + (t.y - s.y) * DRAG_FOLLOW;
+    const vx = (nx - s.x) / FIXED_DT;
+    // 指针采样是阶跃的：先把拖拽速度低通（τ = 0.1s），再取加速度驱动钟摆
+    const smoothed = this.#dragVx + (vx - this.#dragVx) * DRAG_SMOOTH;
+    const ax = (smoothed - this.#dragVx) / FIXED_DT;
+    this.#dragVx = smoothed;
+    s.vx = vx;
+    s.vy = (ny - s.y) / FIXED_DT;
+    s.x = nx;
+    s.y = ny;
+    // 钟摆：手向右加速，身体向后荡（蓝图 8.3 dragSwingGain，钳制 ±0.66 rad）
+    const target = clamp(ax * this.#p.dragSwingGain, -this.#p.dragSwingMaxRad, this.#p.dragSwingMaxRad);
+    s.tiltV += (SWING_K * (target - s.tilt) - SWING_C * s.tiltV) * FIXED_DT;
+  }
+
+  #springs(): void {
+    const s = this.#cur;
+    // 落地挤压拉伸：临界阻尼弹簧（squashStiffness 180，阻尼 2√k）
+    const k = this.#p.squashStiffness;
+    const c = 2 * Math.sqrt(k);
+    s.squashV += (-(s.squash - 1) * k - s.squashV * c) * FIXED_DT;
+    s.squash += s.squashV * FIXED_DT;
+    if (s.stance !== 'dragged') s.tiltV += (-SWING_K * s.tilt - SWING_C * s.tiltV) * FIXED_DT;
+    s.tilt = clamp(s.tilt + s.tiltV * FIXED_DT, -this.#p.dragSwingMaxRad, this.#p.dragSwingMaxRad);
+  }
+
+  #advanceGait(px: number): void {
+    const s = this.#cur;
+    s.gait = (s.gait + px / (this.#h() * 0.6)) % 1;
+  }
+
+  #clearPeek(): void {
+    this.#peek = null;
+    this.#pendingPeek = null;
+  }
+
+  // ───────────── 离屏看门狗与双模回归 ─────────────
+
+  #watchdog(snap: PageSnapshot, vp: PetWorld['viewport']): void {
+    const s = this.#cur;
+    const vis = vp.visible;
+    const out = s.x < vis.x || s.x > vis.x + vis.width || s.y - this.#h() > vis.y + vis.height || s.y < vis.y;
+    if (!out || s.stance === 'dragged') {
+      this.#offscreen = 0;
+      return;
+    }
+    this.#offscreen += FIXED_DT;
+    if (this.#offscreen < this.#p.offscreenReturnSec) return;
+    this.#offscreen = 0;
+    this.#nav = null;
+    this.#path = [];
+    this.#climb = null;
+    this.#clearPeek();
+    if (!this.#hopBackIn(snap, vp)) this.#dropBackIn(vp);
+  }
+
+  /** 模式一：从水平方向离开的，从最近的侧边跳回可见区内的台面 */
+  #hopBackIn(snap: PageSnapshot, vp: PetWorld['viewport']): boolean {
+    const s = this.#cur;
+    const vis = vp.visible;
+    const left = s.x < vis.x;
+    const right = s.x > vis.x + vis.width;
+    if (!left && !right) return false;
+    const hw = this.#hw();
+    const h = this.#h();
+    const edgeX = left ? vis.x : vis.x + vis.width;
+    const inward = left ? 1 : -1;
+    const landX = edgeX + inward * hw * 3;
+    let target: Platform | null = null;
+    for (const surf of surfacesOf(snap)) {
+      if (landX < surf.x0 || landX > surf.x1) continue;
+      if (surf.y - h < vis.y || surf.y > vis.y + vis.height) continue;
+      if (!target || surf.y > target.rect.y) target = surf.platform;
+    }
+    if (!target) return false;
+    const startX = edgeX - inward * hw;
+    const startY = target.rect.y;
+    const g = this.#p.gravityPx * this.#scale;
+    const sol = solveJump(startX, startY, landX, target.rect.y, g, h * 0.9, Infinity);
+    if (!sol) return false;
+    s.x = startX;
+    s.y = startY;
+    s.facing = inward > 0 ? 1 : -1;
+    this.#prev = { ...s };
+    this.#launch(sol.vx, sol.vy, target.id, false);
+    return true;
+  }
+
+  /** 模式二：被滚走或掉出底边的，从可见区顶边原地落回 */
+  #dropBackIn(vp: PetWorld['viewport']): void {
+    const s = this.#cur;
+    const vis = vp.visible;
+    const hw = this.#hw();
+    s.x = clamp(s.x, vis.x + hw, vis.x + vis.width - hw);
+    s.y = vis.y;
+    s.vx = 0;
+    s.vy = 0;
+    this.#prev = { ...s };
+    this.#fall(false);
+  }
+
+  // ───────────── 输出 ─────────────
+
+  #output(alpha: number): LocomotionSnapshot {
+    const a = this.#prev;
+    const b = this.#cur;
+    const lerp = (u: number, v: number): number => u + (v - u) * alpha;
+    const anchorPlat = findPlatform(this.#snap, b.anchor);
+    // 所站平台正被踩下沉时叠加它的实时位移，宠物随之下沉、不被判离台（蓝图 4.4）
+    const offset = b.stance === 'grounded' ? anchorPlat?.effectOffset ?? null : null;
+    const ground = surfaceBelow(this.#snap, b.x, b.y);
+    const squash = clamp(b.squash, 0.6, 1.4);
+    return {
+      x: lerp(a.x, b.x) + (offset?.dx ?? 0),
+      y: lerp(a.y, b.y) + (offset?.dy ?? 0),
+      vx: b.vx,
+      vy: b.vy,
+      facing: b.facing,
+      gaitPhase: b.gait,
+      stance: b.stance,
+      groundDistancePx: ground === null ? 0 : Math.max(0, ground.rect.y - b.y),
+      anchorPlatformId: b.anchor,
+      scrollParentId: anchorPlat?.scrollParentId ?? null,
+      peekOccluderId: this.#peek,
+      inTransit: this.#nav !== null || this.#path.length > 0 || b.stance === 'climbing' || (this.#flight?.targetId ?? null) !== null,
+      offscreenDurationSec: this.#offscreen,
+      squashStretch: { sx: 1 / Math.sqrt(squash), sy: squash, tiltRad: b.tilt },
+    };
+  }
+}
+
+function blank(): Phys {
+  return { x: 0, y: 0, vx: 0, vy: 0, facing: 1, gait: 0, stance: 'airborne', anchor: null, squash: 1, squashV: 0, tilt: 0, tiltV: 0 };
+}
+
+/** 工厂：宠物配置里 createLocomotion: () => createMotionLocomotion({ heightPx }) */
+export function createMotionLocomotion(opts: MotionLocomotionOptions): MotionLocomotion {
+  return new MotionLocomotion(opts);
+}

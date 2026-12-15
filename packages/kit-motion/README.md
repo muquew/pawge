@@ -1,0 +1,26 @@
+# @pawge/kit-motion
+
+帧率无关空间运动与寻路包（蓝图 8.3）。只依赖 `@pawge/contracts`，与其他工具包互不引用。
+
+## 提供什么
+
+| 导出 | 作用 |
+| --- | --- |
+| `createMotionLocomotion({ heightPx })` | `LocomotionAdapter` 的官方实现，填进 `ModularPetConfig.createLocomotion` |
+| `createVerletChain` | `PhysicsChainFactory`：只旋转不拉伸的 Verlet 物理链，宠物包组装时注入躯体后端（实施计划 G14） |
+| `SmartSpawnSolver` / `reservePerch` | 智能出生选址与多宠错位栖息点 |
+| `planPath` / `solveJump` | 嵌套滚动感知 A* 与受控跳跃弹道（供 Studio 可视化与自定义运动复用） |
+| `MOTION_PARAMS` | 蓝图 8.3 的基准手感参数表 |
+
+## 行为要点
+
+- 120Hz 固定子步 + 线性插值：15 – 240fps 下弹道逐点一致；超过 1/15s 的卡顿由内核钳制为慢放。
+- 寻路图的节点是台面区段，边有四种：走下台沿、跳跃（不从目标正下方穿板）、四段攀爬（`approach → latch → climb → crest`，元素侧壁底端要够得着）、爬视口侧壁再侧跃。跨滚动容器与正在滚动的容器有额外代价；路径坐标相对平台记录，滚动时随平台平移。
+- 出生只在可见区内、避开全部回避区与同伴；导航目标为同台同伴预约 ≥ 72px × scale 的错位点，空闲时软排斥慢慢挪开。
+- 所站平台的 `effectOffset` 叠加到输出位置，宠物随按钮一起下沉且不离台。
+- 离屏 2.5s 后双模回归：从水平方向离开的，从最近侧边跳回；被滚走或掉出底边的，从可见区顶边落回。
+- 拖拽时按低通后的水平加速度驱动钟摆（±0.66 rad），松手后余摆衰减。
+
+## 插拔
+
+宠物可以只换掉手感参数（`params`），也可以整体换成自己的 `LocomotionAdapter`；测试用 `@pawge/testkit` 的 `describeLocomotionConformance`。

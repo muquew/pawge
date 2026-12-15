@@ -473,6 +473,40 @@ export interface LocomotionAdapter {
   step(dt: number, snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): LocomotionSnapshot;
 }
 
+/**
+ * 物理链（第 2.3 节）：丝带、尾巴、耳朵的“只旋转不拉伸”二级运动统一由 kit-motion 的 Verlet 链提供，
+ * 躯体后端只负责把链节画出来。工具包彼此不互引，宠物包组装时把 PhysicsChainFactory 注入躯体后端（实施计划 G14）。
+ */
+export interface PhysicsChainSpec {
+  readonly segments: number;          // 链节数（不含根节点）
+  readonly segmentLengthPx: number;   // 每节长度（已按 viewport.scale 换算）
+  readonly restAngleRad: number;      // 静止时每节相对上一节的弯曲角（首节相对根方向）
+  readonly stiffness: number;         // 回复静止形状的角刚度，[0, 1]，每 120Hz 子步回复的比例
+  readonly damping: number;           // 速度保留率，[0, 1]
+  readonly gravityScale: number;      // 受重力比例（重力基准 1800 px/s²，调用方按 viewport.scale 换算后传入）
+  readonly maxBendRad: number;        // 相邻两节的最大弯折角
+}
+
+export interface PhysicsChainRoot {
+  readonly x: number;
+  readonly y: number;
+  readonly angleRad: number; // 根节点朝向（首节静止方向的基准）
+}
+
+export interface PhysicsChain {
+  reset(root: PhysicsChainRoot): void;
+  /** 以 120Hz 固定子步推进；mood 即 PuppetFrameInput.chainMoodScale（情绪耦合，第 8.4 节） */
+  step(dt: number, root: PhysicsChainRoot, mood: { readonly stiffness: number; readonly amplitude: number }): void;
+  /** 给链节施加一次速度冲量（被戳、落地） */
+  impulse(vx: number, vy: number): void;
+  /** 含根节点的链节坐标，长度为 segments + 1 */
+  readonly nodes: ReadonlyArray<{ readonly x: number; readonly y: number }>;
+  /** 每节的绝对朝向角，长度为 segments */
+  readonly angles: ReadonlyArray<number>;
+}
+
+export type PhysicsChainFactory = (spec: PhysicsChainSpec) => PhysicsChain;
+
 /** 3. 五阶段可打断技能协程契约：严格分离“施法在途瞬态道具”与“施法后驻留世界的随页印记” */
 export interface WorldDecalSpec {
   readonly id?: string | undefined;
@@ -628,7 +662,7 @@ export interface ModularPetConfig {
 | **图集序列帧**（`AtlasPuppet`，`AtlasPack`） | 打包图集 + 帧表 + 锚点 | 任意绘图软件 / 3D 预渲染 | 逐帧手绘 | 需要极致手绘细节的角色 |
 | **3D 平面化渲染**（`ToonGltfPuppet`，glTF 2.0 `.glb`） | 网格、骨骼、动画片段、形态键 | Blender → glTF | 真 3D 任意角度；Toon 着色 + 描边呈现 2D 观感 | 需要连续转身、翻面、折纸等立体动作的角色 |
 
-所有后端的物理链（丝带、尾巴、耳朵）统一由 `kit-motion` 的 Verlet 链提供“只旋转不拉伸”的二级运动，后端只负责把链节姿态画出来（矢量蒙皮、像素分段或 3D 骨骼）。
+所有后端的物理链（丝带、尾巴、耳朵）统一由 `kit-motion` 的 Verlet 链提供“只旋转不拉伸”的二级运动，后端只负责把链节姿态画出来（矢量蒙皮、像素分段或 3D 骨骼）。工具包彼此不互引，因此链的形状由契约 `PhysicsChain` / `PhysicsChainFactory` 约定，宠物包组装时把 `kit-motion` 的 `createVerletChain` 作为工厂注入躯体后端。
 
 **CSP 免疫分级**：
 1. **最高级（零外部资源）**：程序化矢量、2D 骨骼、位打包像素后端全部以数值几何 / 调色板向 `<canvas>` 绘制，结合 `adoptedStyleSheets` 注入 Shadow 样式——**全程零 `<img>`、零 `blob:`、零 `data:` URL、零内联 `<style>`**，在 `img-src 'none'; style-src 'self'; connect-src 'none'` 的超严苛站点照常渲染。全部运行时代码只用 `createElement` / `textContent` / CSSOM 构建节点与样式，从不使用 `innerHTML`、`insertAdjacentHTML`、`eval` 或字符串形式的定时器，因此在启用 Trusted Types（`require-trusted-types-for 'script'`）的站点上同样零报错。

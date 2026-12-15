@@ -230,6 +230,23 @@ describe('中止（蓝图 5.6）', () => {
     expect(r.events.at(-1)).toEqual(['stubborn', 'aborted']);
   });
 
+  it('看门狗从协程拿到结算机会起计时：同步推进期间（微任务未运行）流逝的真实时间不算技能拖延', async () => {
+    const honest = testSkill('honest');
+    const r = rig([honest]);
+    r.cast({ skillId: 'honest', origin: 'user' });
+    await r.run(0.1);
+    r.runner.abort();
+    // 同步连推 5 秒（模拟测试驱动一口气跑完长时模拟）：期间没有任何微任务检查点
+    for (let i = 0; i < 300; i++) {
+      r.fw.advance(1 / 60);
+      r.runner.step(1 / 60, r.fw.world, r.fw.snapshot, r.loco.getState());
+    }
+    expect(r.runner.takeFault()).toBeNull();
+    await r.run(0.1);
+    expect(r.runner.takeFault()).toBeNull();
+    expect(r.events.at(-1)).toEqual(['honest', 'aborted']);
+  });
+
   it('协程抛出的异常交给内核的槽位熔断器', async () => {
     const r = rig([testSkill('boom', { execute: () => Promise.reject(new Error('boom')) })]);
     r.cast({ skillId: 'boom', origin: 'user' });

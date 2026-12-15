@@ -227,6 +227,14 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
   - 粒子样式字符串在每批发射时预先算好，绘制阶段不拼字符串，保证零分配。
   - 集成验收：替换表新增 `kit-render-2d` 一行（dummy-box 换上 `Canvas2DPipeline` 仍通过宠物套件与 600s 自主生活）。
 
+- P3.4 实现说明：
+  - 四个后端共享 `PuppetBase`，契约之外只新增工具包内部的资产格式（`RigPack` / `PixelPack` / `AtlasPack` v1），三者各有完整校验器，Studio 导入（P3.8）复用。
+  - 接触标记统一由片段时钟发出：步态类片段（walk / run / climb）的片段时间直接取运动层的 `gaitPhase`，因此落脚标记次数与帧率无关（测试覆盖 30 / 60 / 144fps）。
+  - 视线偏移在基类换算到角色局部空间（朝左镜像时水平取反），后端不必关心朝向。
+  - 像素后端的像素块边长取 `round(pixelScale × scale)` 屏幕像素，与管线 Pass 1 的原点吸附一致；像素风关闭挤压形变与倾斜，冲量改为整像素弹跳。
+  - 图集后端的“构建期内联”在资产层面表现为 `image.data` 只接受 base64 / ArrayBuffer，校验器拒收 URL 与 `data:`；构建插件随 Studio 导出（P3.8）提供。
+  - 集成验收：替换表新增“矢量躯体 + kit-motion 物理链”一行。
+
 - **阶段 3 准出**：跨刷新率物理一致；24h 自主生活零死循环零卡死；强关漫游主权页 `< 50ms` 接管；跨版本迁移与重置防回写全绿。
 
 ---

@@ -65,6 +65,19 @@ importers:
 
   packages/contracts: {}
 
+  packages/core:
+    dependencies:
+      '@pawge/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@pawge/vocab':
+        specifier: workspace:*
+        version: link:../vocab
+    devDependencies:
+      '@pawge/testkit':
+        specifier: workspace:*
+        version: link:../testkit
+
   packages/perception:
     dependencies:
       '@pawge/contracts':

@@ -22,6 +22,7 @@ export interface ContextMenuAction {
   readonly checked?: boolean | undefined;         // 单选 / 开关项
   readonly progress?: number | undefined;         // [0, 1] 冷却进度（技能盘）
   readonly children?: ReadonlyArray<ContextMenuAction> | undefined; // 子菜单
+  readonly badge?: boolean | undefined;           // 小红点（首次引导，第 5.8 节第三部分）
   readonly onSelect?: (() => void) | undefined;   // 有 children 时可省略
 }
 
@@ -92,6 +93,10 @@ export interface StageController {
   pickTarget(candidates: ReadonlyArray<{ readonly id: EntityId; readonly rect: Rect2D; readonly ok: true | { readonly reason: string } }>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal }): Promise<EntityId | null>;
   /** 经 .pawge-live 区域朗读（仅站长 announce 时使用） */
   announce(text: string): void;
+  /** 菜单“记忆 → 导出”：以下载方式把文本交给用户（第 6.1 节） */
+  saveFile(filename: string, mime: string, content: string): void;
+  /** 菜单“记忆 → 导入”：须在菜单项的 onSelect 内同步调用（用户手势）；用户取消或读取失败时为 null */
+  openFile(accept: string): Promise<string | null>;
   dispose(): void;
 }
 

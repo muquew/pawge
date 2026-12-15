@@ -237,6 +237,12 @@ export class DefaultChrome implements StageChromeProvider {
       label.className = 'pawge-menuitem-label';
       label.textContent = action.label;
       item.append(check, label);
+      if (action.badge === true) {
+        const dot = doc.createElement('span');
+        dot.className = 'pawge-menuitem-badge';
+        dot.setAttribute('aria-hidden', 'true');
+        item.append(dot);
+      }
       if (hasChildren) {
         const arrow = doc.createElement('span');
         arrow.className = 'pawge-menuitem-arrow';

@@ -1,0 +1,85 @@
+import type { PageSnapshot, PetMeta, PetPeerInfo, PetWorld, SafetyVerdict } from '@pawge/contracts';
+import { MISSING_TEXT_ICON, petTranslate } from './i18n.js';
+import type { FrameTier, Slot } from './slot.js';
+
+type EmitStatePatch = Parameters<PetWorld['emitState']>[0];
+
+/** 内核为 PetWorld 提供的全部能力；世界对象本身只做转发与“过期世界”拦截 */
+export interface WorldHost {
+  viewport(): PetWorld['viewport'];
+  prefs(): PetWorld['prefs'];
+  now(): number;
+  localHour(): number;
+  snapshot(): PageSnapshot;
+  peersOf(slot: Slot): ReadonlyArray<PetPeerInfo>;
+  locale(): string;
+  showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number): void;
+  hideBubble(slot: Slot): void;
+  requestFrameRate(slot: Slot, tier: FrameTier): void;
+  emitState(slot: Slot, patch: EmitStatePatch): void;
+}
+
+const NORMAL_VERDICT: SafetyVerdict = Object.freeze({ mode: 'normal', avoidRects: Object.freeze([]), allowSkills: true, allowDomEffects: true });
+export const DEFAULT_BUBBLE_MS = 3200;
+
+/**
+ * 为一次装入构造专属 PetWorld（蓝图 2.1）。generation 在装入时固定：宠物卸载后仍持有的旧世界引用，
+ * 其写操作一律静默失效，不会影响同槽位的新宠物。
+ */
+export function createWorld(host: WorldHost, slot: Slot, meta: PetMeta): PetWorld {
+  const gen = slot.generation;
+  const current = (): boolean => slot.generation === gen;
+  const surfaces = slot.surfaces;
+  const sandbox = slot.sandbox;
+  const storage = slot.storage;
+  const audio = slot.audio;
+  if (!surfaces || !sandbox || !storage || !audio) throw new Error('slot resources not ready');
+  const t = (key: string, params?: Readonly<Record<string, string | number>>): string =>
+    petTranslate(meta.locales, host.locale(), meta.defaultLocale, key, params) ?? MISSING_TEXT_ICON;
+  return {
+    slotId: slot.id,
+    get surfaces() {
+      return slot.surfaces ?? surfaces;
+    },
+    get viewport() {
+      return host.viewport();
+    },
+    clock: { now: () => host.now(), localHour: () => host.localHour() },
+    get prefs() {
+      return host.prefs();
+    },
+    get safety() {
+      return slot.verdict ?? NORMAL_VERDICT;
+    },
+    getSnapshot: () => host.snapshot(),
+    getPeers: () => host.peersOf(slot),
+    domSandbox: sandbox,
+    storage,
+    audio,
+    bubble: {
+      show(anchorX, anchorY, opts) {
+        if (!current()) return;
+        const text = opts.key !== undefined ? t(opts.key) : opts.text ?? '';
+        if (text === '' && opts.icon === undefined) return;
+        host.showBubble(slot, anchorX, anchorY, text, opts.icon, opts.durationMs ?? DEFAULT_BUBBLE_MS);
+      },
+      hide() {
+        if (current()) host.hideBubble(slot);
+      },
+    },
+    i18n: { t, getLocale: () => host.locale() },
+    onFlush(handler) {
+      if (!current()) return () => undefined;
+      slot.flushHandlers.add(handler);
+      return () => {
+        slot.flushHandlers.delete(handler);
+      };
+    },
+    requestFrameRate(mode) {
+      if (current()) host.requestFrameRate(slot, mode);
+    },
+    emitState(patch) {
+      if (current()) host.emitState(slot, patch);
+    },
+  };
+}

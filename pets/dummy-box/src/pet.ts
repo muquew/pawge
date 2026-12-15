@@ -188,6 +188,8 @@ export class DummyBoxPet implements PetModule {
       case 'hostCue':
         this.#mind.onHostCue(cmd.cueId, cmd.targetId);
         return true;
+      case 'rest':
+        return this.#rest(cmd.asleep);
       case 'castSkill':
       case 'roamExit':
       case 'roamEnter':
@@ -260,6 +262,19 @@ export class DummyBoxPet implements PetModule {
         this.#sleeping = true;
         break;
     }
+  }
+
+  /** 菜单“睡觉 / 叫醒”（蓝图 3.2）：睡下一直睡到被叫醒或大脑下一次决策 */
+  #rest(asleep: boolean): boolean {
+    if (asleep) {
+      this.#intent = 'sleep';
+      this.#pose = { pose: 'sleep', expression: 'sleepy', remaining: 600 };
+      this.#sleeping = true;
+    } else {
+      this.#sleeping = false;
+      this.#pose = { pose: 'stretch', expression: 'sleepy', remaining: 1.2 };
+    }
+    return true;
   }
 
   /** 若躯体压在必须远离的区域上，走向视口中离它更远的一侧 */

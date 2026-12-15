@@ -37,6 +37,7 @@ export interface FakeWorld {
   nowMs(): number;
   setSafety(mode: SafetyMode, avoidRects?: ReadonlyArray<Rect2D>): void;
   setViewport(patch: Partial<PetWorld['viewport']>): void;
+  setPrefs(patch: Partial<PetWorld['prefs']>): void;
   /** 最近一次 emitState 的累积状态 */
   lastState(): { action: string; expression: string; stance?: PetStance | undefined; x?: number | undefined; y?: number | undefined; anchorPlatformId?: EntityId | null | undefined };
   flush(): Promise<void>;
@@ -76,6 +77,7 @@ export function createFakeWorld(opts: FakeWorldOptions = {}): FakeWorld {
     theme: 'light',
     modalActive: false,
   };
+  let prefs: PetWorld['prefs'] = { skillFrequency: 'normal', skillNameBubble: true, edgeOnly: false };
   const messages = opts.messages ?? {};
   const world: PetWorld = {
     slotId,
@@ -84,6 +86,9 @@ export function createFakeWorld(opts: FakeWorldOptions = {}): FakeWorld {
       return viewport;
     },
     clock: { now: () => now, localHour: () => opts.localHour ?? 14 },
+    get prefs() {
+      return prefs;
+    },
     get safety() {
       return safety;
     },
@@ -141,6 +146,9 @@ export function createFakeWorld(opts: FakeWorldOptions = {}): FakeWorld {
     },
     setViewport(patch) {
       viewport = { ...viewport, ...patch };
+    },
+    setPrefs(patch) {
+      prefs = { ...prefs, ...patch };
     },
     lastState() {
       const acc: ReturnType<FakeWorld['lastState']> = { action: '', expression: '' };

@@ -66,6 +66,8 @@ export interface PageSnapshot {
     readonly hasSelection: boolean; // 页面存在非折叠选区（只判断有无，从不读取选中内容）
     readonly appLike: boolean;      // 应用型页面（第 4.4 节）
     readonly msSinceScroll: number;
+    /** 焦点所在的回避区（reason 为 sensitiveInput 或 input），供安全裁决判定 avertGaze / yieldInput（第 7.2 节）；只比对元素身份，从不读取输入内容 */
+    readonly focusedAvoidZoneId: EntityId | null;
   };
 }
 

@@ -247,6 +247,47 @@ export class DomStage implements StageController {
     }
   }
 
+  saveFile(filename: string, mime: string, content: string): void {
+    if (this.#disposed) return;
+    const doc = this.#win.document;
+    const url = URL.createObjectURL(new Blob([content], { type: mime }));
+    const a = doc.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.hidden = true;
+    this.#dom.chromeLayer.append(a);
+    a.click();
+    a.remove();
+    // 下载在点击后异步开始；稍后再撤销对象 URL
+    this.#win.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  openFile(accept: string): Promise<string | null> {
+    if (this.#disposed) return Promise.resolve(null);
+    const doc = this.#win.document;
+    const input = doc.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.hidden = true;
+    this.#dom.chromeLayer.append(input);
+    return new Promise<string | null>((resolve) => {
+      const done = (v: string | null): void => {
+        input.remove();
+        resolve(v);
+      };
+      input.addEventListener('change', () => {
+        const file = input.files?.[0];
+        if (!file) {
+          done(null);
+          return;
+        }
+        file.text().then(done, () => done(null));
+      }, { once: true });
+      input.addEventListener('cancel', () => done(null), { once: true });
+      input.click(); // 须在用户手势内同步调用（菜单项 onSelect）
+    });
+  }
+
   announce(text: string): void {
     const live = this.#dom.liveEl;
     // 先清空再写入，保证同一句话重复播报也会被读出

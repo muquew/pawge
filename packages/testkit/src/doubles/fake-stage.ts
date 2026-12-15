@@ -35,6 +35,8 @@ export type FakeStageCall =
   | { readonly op: 'openMenu'; readonly x: number; readonly y: number; readonly items: ReadonlyArray<ContextMenuAction>; readonly via: 'pointer' | 'keyboard' }
   | { readonly op: 'closeMenu' }
   | { readonly op: 'announce'; readonly text: string }
+  | { readonly op: 'saveFile'; readonly filename: string; readonly mime: string; readonly content: string }
+  | { readonly op: 'openFile'; readonly accept: string }
   | { readonly op: 'pickTarget'; readonly candidates: ReadonlyArray<{ readonly id: EntityId; readonly rect: Rect2D }> }
   | { readonly op: 'dispose' };
 
@@ -51,6 +53,8 @@ export class FakeStage implements StageController {
   visible = true;
   menuOpen = false;
   disposed = false;
+  /** 下一次 openFile 的回答（模拟用户选中的文件内容；null 为取消） */
+  nextFile: string | null = null;
   /** 下一次 pickTarget 的回答；函数形式可按候选决定 */
   nextPick: EntityId | null | ((ids: ReadonlyArray<EntityId>) => EntityId | null) = null;
   #nowMs = 0;
@@ -134,6 +138,13 @@ export class FakeStage implements StageController {
   }
   announce(text: string): void {
     this.calls.push({ op: 'announce', text });
+  }
+  saveFile(filename: string, mime: string, content: string): void {
+    this.calls.push({ op: 'saveFile', filename, mime, content });
+  }
+  openFile(accept: string): Promise<string | null> {
+    this.calls.push({ op: 'openFile', accept });
+    return Promise.resolve(this.nextFile);
   }
   dispose(): void {
     this.disposed = true;

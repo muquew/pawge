@@ -7,6 +7,7 @@ import type { SafetyMode, SafetyVerdict } from './safety.js';
 import type { SlotDomSandbox } from './sandbox.js';
 import type { StageInteractionEvent } from './stage.js';
 import type { ScopedStorage } from './storage.js';
+import type { SkillFrequency } from './skills.js';
 import type { SlotSurfaces } from './surface.js';
 
 export interface PetSkillMeta {
@@ -59,6 +60,8 @@ export type PetDirectorCommand =
   | { readonly type: 'castSkill'; readonly skillId?: string | undefined; readonly targetId?: EntityId | undefined; readonly origin: 'auto' | 'user' }
   | { readonly type: 'say'; readonly textOrKey: string; readonly durationMs?: number | undefined; readonly expression?: string | undefined }
   | { readonly type: 'hostCue'; readonly cueId: string; readonly targetId: EntityId | null }
+  /** 菜单“睡觉 / 叫醒”（第 3.2 节）：宠物以 emitState({ stance }) 反映结果 */
+  | { readonly type: 'rest'; readonly asleep: boolean }
   | { readonly type: 'roamExit'; readonly edge: 'left' | 'right'; readonly targetExitYRatio?: number | undefined }
   | { readonly type: 'roamEnter'; readonly handoff: RoamingSlotHandoff };
 
@@ -101,6 +104,14 @@ export interface PetWorld {
     readonly modalActive: boolean;
   };
   readonly clock: { now(): number; localHour(): number };
+  /** 访客偏好的生效值（站长默认值叠加访客菜单覆盖，第 5.8 节第四部分）；每帧可能变化 */
+  readonly prefs: {
+    readonly skillFrequency: SkillFrequency;
+    /** 起手时是否在头顶显示技能名气泡（菜单“设置”可关闭） */
+    readonly skillNameBubble: boolean;
+    /** 应用型页面且站长选了 appPages: 'edge'（第 4.4 节）：只在视口边缘栖息、低频活动 */
+    readonly edgeOnly: boolean;
+  };
   /** 内核安全裁决（隐私禁区、弹窗、拖拽等不可绕过状态），每帧更新；见第 7.2 节 */
   readonly safety: SafetyVerdict;
   getSnapshot(): PageSnapshot;

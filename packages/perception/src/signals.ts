@@ -145,7 +145,12 @@ export class SignalTracker {
     return false;
   }
 
-  read(pageVisible: boolean, appLike: boolean): Signals {
+  /** 当前焦点元素（穿透 Shadow）；只用于身份比对 */
+  focused(): Element | null {
+    return deepActive(this.#win.document);
+  }
+
+  read(pageVisible: boolean, appLike: boolean, focusedAvoidZoneId: Signals['focusedAvoidZoneId']): Signals {
     const t = this.#now();
     const sinceScroll = t - this.#lastScroll;
     if (sinceScroll > 200) this.#scrollVel = 0;
@@ -161,6 +166,7 @@ export class SignalTracker {
       hasSelection: this.#hasSelection,
       appLike,
       msSinceScroll: Number.isFinite(sinceScroll) ? sinceScroll : 1e9,
+      focusedAvoidZoneId,
     };
   }
 

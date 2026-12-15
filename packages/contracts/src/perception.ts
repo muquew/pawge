@@ -1,0 +1,97 @@
+/** 页面空间感知快照与内核注入的窄接口（蓝图 4.3；beginFrame 为实施计划 G4 补全）。 */
+import type { EntityId, Rect2D } from './primitives.js';
+
+export type PlatformSemantic = 'text' | 'heading' | 'code' | 'media' | 'control' | 'edge';
+export type PlatformMaterial = 'paper' | 'code' | 'glass' | 'media' | 'control' | 'ground';
+
+export interface ScrollContainerSnapshot {
+  readonly id: EntityId;
+  readonly parentId: EntityId | null; // 构成嵌套滚动树（null 表示直接隶属顶层 window 文档流）
+  readonly clipRect: Rect2D;
+  readonly scrollLeft: number;
+  readonly scrollTop: number;
+}
+
+export interface PageSnapshot {
+  readonly frameId: number;
+  readonly timestamp: number;
+  readonly routeEpoch: number; // 每次 SPA 路由切换自增，纯数字零 URL 隐私泄露
+  readonly viewport: {
+    readonly width: number;
+    readonly height: number;
+    readonly dpr: number;
+    readonly theme: 'light' | 'dark';
+    readonly modalActive: boolean;
+    readonly modalMinZIndex: number | null; // 供舞台动态下调 z-index 退至自定义弹窗遮罩后方
+  };
+  readonly scrollContainers: ReadonlyArray<ScrollContainerSnapshot>;
+  readonly platforms: ReadonlyArray<{
+    readonly id: EntityId;
+    readonly scrollParentId: EntityId | null;
+    readonly rect: Rect2D; // 已与全部祖先 clipRect 求交后的真实可见框
+    readonly walkableSegments: ReadonlyArray<readonly [number, number]>;
+    readonly semantic: PlatformSemantic;
+    readonly material: PlatformMaterial;
+    readonly materialSource: 'inferred' | 'declared' | 'fallback'; // declared 来自 data-pawge-material；fallback 为推断不出时的保守 paper（第 5.7 节）
+    readonly surfaceColor: readonly [number, number, number, number]; // [R, G, B, A]
+    readonly borderRadius: number;
+    readonly climbLeft: boolean;
+    readonly climbRight: boolean;
+    readonly isFixed: boolean;
+    readonly perch: 'preferred' | 'normal' | 'never'; // 来自 data-pawge-perch
+    readonly effectOffset: { readonly dx: number; readonly dy: number; readonly rotRad: number } | null; // 本平台正承受的 T1 效果位移（第 4.4 节）
+    readonly hostCue: string | null;  // 来自 data-pawge-cue
+    readonly domCapabilities: {
+      readonly canComposite: boolean;            // T1：可见、非禁区、子树无 fixed / sticky 后代（变换会改变它们的定位基准）、面积 <= 35% 视口
+      readonly canClip: boolean;                 // T1 clip-path：宿主自身无 clip-path
+      readonly canLiftGlyph: boolean;            // T2 文字：见第 5.3 节适用条件
+      readonly liftRegion: 'paint' | 'clone' | null; // T2 整块：可复绘 / 可内联克隆 / 不可
+    };
+  }>;
+  readonly walls: ReadonlyArray<{ readonly side: 'left' | 'right'; readonly x: number; readonly top: number; readonly bottom: number; readonly platformId?: EntityId | undefined }>;
+  readonly occluders: ReadonlyArray<{ readonly id: EntityId; readonly scrollParentId: EntityId | null; readonly rect: Rect2D; readonly borderRadius: number; readonly zOrder: number; readonly alwaysFront: boolean }>;
+  readonly avoidZones: ReadonlyArray<{
+    readonly id: EntityId;
+    readonly rect: Rect2D;
+    readonly reason: 'sensitiveInput' | 'input' | 'video' | 'activeControl' | 'floatingWidget';
+  }>;
+  readonly signals: {
+    readonly pointer: { readonly x: number; readonly y: number; readonly speed: number; readonly insideViewport: boolean };
+    readonly scrollVelocityY: number;
+    readonly isTyping: boolean;
+    readonly activeMediaPlaying: boolean;
+    readonly idleMs: number;
+    readonly pageVisible: boolean;
+    readonly routeJustChanged: boolean;
+    readonly hasSelection: boolean; // 页面存在非折叠选区（只判断有无，从不读取选中内容）
+    readonly appLike: boolean;      // 应用型页面（第 4.4 节）
+    readonly msSinceScroll: number;
+  };
+}
+
+/** 微内核注入给 @pawge/perception 的极窄单向句柄登记器 */
+export interface ElementRegistrar {
+  register(el: Element): EntityId;
+  sweepDisconnected(): void;
+}
+
+/** 微内核注入给 @pawge/dom-sandbox 的句柄解析器：沙箱只能经此由 EntityId 取回元素，已断开的元素返回 null */
+export interface ElementResolver {
+  resolve(id: EntityId): Element | null;
+}
+
+/** 微内核注入给 @pawge/perception 的租约几何只读视图（数据源是 dom-sandbox，经 core 转接，见第 4.4 节） */
+export interface LeaseGeometryView {
+  isFrozen(id: EntityId): boolean;
+  effectOffset(id: EntityId): { readonly dx: number; readonly dy: number; readonly rotRad: number } | null;
+}
+
+export interface PerceptionController {
+  /** 1.4 第 2 步：应用本帧累积的滚动增量与 effectOffset，返回与本帧对齐的不可变快照（空闲重扫由感知层自行调度） */
+  beginFrame(nowMs: number): PageSnapshot;
+  getSnapshot(): PageSnapshot;
+  registerDynamicElement(el: Element): EntityId | null; // 供 PawgeDirector 即时补测新节点
+  pause(): void;
+  resume(): void;
+  dispose(): void;
+}

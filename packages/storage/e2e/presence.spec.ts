@@ -29,7 +29,9 @@ async function settledPair(context: BrowserContext): Promise<[Page, Page]> {
   const a = await openTab(context, 'a');
   const b = await openTab(context, 'b');
   await expect.poll(async () => Number(await isPrimary(a)) + Number(await isPrimary(b)), { timeout: 5000 }).toBe(1);
-  await a.waitForTimeout(200);
+  // 等过 3s 请求间隔：焦点触发的请求不影响用例里的手动请求
+  await a.waitForTimeout(3100);
+  await expect.poll(async () => Number(await isPrimary(a)) + Number(await isPrimary(b)), { timeout: 5000 }).toBe(1);
   return (await isPrimary(a)) ? [a, b] : [b, a];
 }
 

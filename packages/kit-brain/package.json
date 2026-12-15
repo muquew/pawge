@@ -1,0 +1,27 @@
+{
+  "name": "@pawge/kit-brain",
+  "version": "0.0.0",
+  "description": "灵动大脑与生命包：四维内驱与五维性格、刺激池、作息曲线、离线补算、防往复记忆、RoutineChain 习惯链、10 意图 Utility AI、P0–P3 仲裁、双宠社交与久别重逢（蓝图 8.4）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@pawge/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown"
+  },
+  "dependencies": {
+    "@pawge/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@pawge/testkit": "workspace:*"
+  }
+}

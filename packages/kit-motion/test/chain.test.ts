@@ -1,0 +1,106 @@
+import type { PhysicsChainSpec } from '@pawge/contracts';
+import { seededRandom } from '@pawge/testkit';
+import { describe, expect, it } from 'vitest';
+import { createVerletChain, reservePerch } from '../src/index.js';
+
+const spec: PhysicsChainSpec = { segments: 6, segmentLengthPx: 8, restAngleRad: 0.15, stiffness: 0.08, damping: 0.96, gravityScale: 0.4, maxBendRad: 0.9 };
+const calm = { stiffness: 1, amplitude: 1 };
+
+function segLengths(nodes: ReadonlyArray<{ x: number; y: number }>): number[] {
+  const out: number[] = [];
+  for (let i = 1; i < nodes.length; i++) {
+    const a = nodes[i - 1];
+    const b = nodes[i];
+    if (a && b) out.push(Math.hypot(b.x - a.x, b.y - a.y));
+  }
+  return out;
+}
+
+describe('VerletChain：只旋转不拉伸', () => {
+  it('剧烈随机甩动 20 秒，每节长度恒等、相邻弯折不超限、数值有限', () => {
+    const rnd = seededRandom(5);
+    const chain = createVerletChain(spec);
+    chain.reset({ x: 0, y: 0, angleRad: Math.PI });
+    let x = 0;
+    let y = 0;
+    for (let i = 0; i < 60 * 20; i++) {
+      x += (rnd() - 0.5) * 80;
+      y += (rnd() - 0.5) * 80;
+      chain.step(1 / 60, { x, y, angleRad: Math.PI + (rnd() - 0.5) }, { stiffness: 0.5 + rnd(), amplitude: 0.5 + rnd() });
+      if (i % 7 === 0) chain.impulse((rnd() - 0.5) * 900, (rnd() - 0.5) * 900);
+      for (const len of segLengths(chain.nodes)) expect(Math.abs(len - 8)).toBeLessThan(1e-6);
+      const angs = chain.angles;
+      for (let k = 1; k < angs.length; k++) {
+        let d = (angs[k] ?? 0) - (angs[k - 1] ?? 0);
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        expect(Math.abs(d)).toBeLessThanOrEqual(0.9 + 1e-6);
+      }
+      for (const n of chain.nodes) expect(Number.isFinite(n.x) && Number.isFinite(n.y)).toBe(true);
+    }
+    expect(chain.nodes.length).toBe(7);
+    expect(chain.angles.length).toBe(6);
+  });
+
+  it('根节点在 30 / 60 / 144 fps 下做同样的运动，链尖轨迹一致', () => {
+    const tip = (fps: number): Array<{ x: number; y: number }> => {
+      const c = createVerletChain(spec);
+      c.reset({ x: 0, y: 0, angleRad: Math.PI });
+      const out: Array<{ x: number; y: number }> = [];
+      for (let i = 1; i <= fps * 3; i++) {
+        const t = i / fps;
+        c.step(1 / fps, { x: Math.sin(t * 4) * 60, y: 0, angleRad: Math.PI }, calm);
+        if (Number.isInteger((i * 6) / fps)) {
+          const n = c.nodes[c.nodes.length - 1];
+          if (n) out.push({ x: n.x, y: n.y });
+        }
+      }
+      return out;
+    };
+    const base = tip(60);
+    for (const fps of [30, 144]) {
+      const other = tip(fps);
+      base.forEach((p, i) => {
+        const q = other[i];
+        expect(q).toBeDefined();
+        // 根节点只在帧时刻被采样、帧间线性插值，低帧率看到的正弦更“折线”，因此允许 1.5px（链长 48px）的采样误差
+        if (q) expect(Math.hypot(p.x - q.x, p.y - q.y), `${String(fps)}fps #${String(i)}`).toBeLessThan(1.5);
+      });
+    }
+  });
+
+  it('情绪耦合：amplitude 高时根节点急停后的甩尾幅度更大，刚度高时回正更快', () => {
+    const swing = (mood: { stiffness: number; amplitude: number }): { peak: number; settle: number } => {
+      const c = createVerletChain(spec);
+      c.reset({ x: 0, y: 0, angleRad: Math.PI });
+      for (let i = 0; i < 30; i++) c.step(1 / 60, { x: -i * 8, y: 0, angleRad: Math.PI }, mood);
+      const stopX = -29 * 8;
+      let peak = 0;
+      let settle = 0;
+      for (let i = 0; i < 240; i++) {
+        c.step(1 / 60, { x: stopX, y: 0, angleRad: Math.PI }, mood);
+        const tipNode = c.nodes[c.nodes.length - 1];
+        const dev = Math.abs((tipNode?.x ?? 0) - stopX + 45);
+        peak = Math.max(peak, dev);
+        if (dev > 3) settle = i;
+      }
+      return { peak, settle };
+    };
+    const happy = swing({ stiffness: 1.25, amplitude: 1.3 });
+    const tired = swing({ stiffness: 0.72, amplitude: 0.65 });
+    expect(happy.peak).toBeGreaterThan(tired.peak);
+    const stiff = swing({ stiffness: 1.25, amplitude: 1 });
+    const soft = swing({ stiffness: 0.72, amplitude: 1 });
+    expect(stiff.settle).toBeLessThanOrEqual(soft.settle);
+  });
+});
+
+describe('reservePerch：多宠预约错位栖息点', () => {
+  it('期望点被占时向两侧找最近的空位；整段挤不下时退回期望点', () => {
+    expect(reservePerch(500, 300, 800, [], 72)).toBe(500);
+    const x = reservePerch(500, 300, 800, [500, 560], 72);
+    expect(Math.min(Math.abs(x - 500), Math.abs(x - 560))).toBeGreaterThanOrEqual(71.5);
+    expect(Math.abs(x - 500)).toBeLessThan(90);
+    expect(reservePerch(320, 300, 340, [320], 72)).toBe(320);
+  });
+});

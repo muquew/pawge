@@ -1,0 +1,13 @@
+/**
+ * @pawge/kit-brain —— 灵动大脑与生命包（蓝图 8.4）。只依赖契约；
+ * 宠物包把 createLifeMind 填进 ModularPetConfig.createMind。
+ */
+export { LifeMind, createLifeMind, type LifeMindConfig, TICK_MIN_SEC, TICK_MAX_SEC, HYSTERESIS, SOFTMAX_T, MAX_STREAK_SEC, GREET_RANGE_PX, DIZZY_SEC, WAKE_PROTECT_SEC } from './mind.js';
+export { BUILTIN_INTENTS, type BuiltinIntentId, type IntentContext, type IntentDefinition } from './intents.js';
+export { BUILTIN_ROUTINES, type RoutineBeat, type RoutineChain, type RoutineRun } from './routines.js';
+export { INITIAL_DRIVES, physicsCoupling, evolveDrives, catchUpOffline, settleAffinity, addAffinity, type Drives, type Activity, type AffinityLedger } from './drives.js';
+export { STIMULI_HALF_LIFE, decayStimuli, type Stimuli } from './stimuli.js';
+export { scheduleCurve, SCHEDULE_MIN, SCHEDULE_MAX, type ScheduleCurve, type ScheduleTemplate } from './schedule.js';
+export { ExploreMemory, scorePlatforms, semanticAffinity } from './explore.js';
+export { parseMemory, type MindMemoryV1 } from './memory.js';
+export { NEUTRAL_PERSONALITY, normalizePersonality, type Personality } from './personality.js';

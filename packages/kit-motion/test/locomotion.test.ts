@@ -1,0 +1,283 @@
+import type { EntityId, LocomotionSnapshot, PageSnapshot } from '@pawge/contracts';
+import { createSnapshot, entityId, platform, rectsIntersect, seededRandom, withPlatform } from '@pawge/testkit';
+import { describe, expect, it } from 'vitest';
+import { createMotionLocomotion, type MotionLocomotion } from '../src/index.js';
+import { peer, runUntil, viewportFor } from './helpers.js';
+
+const ground = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+const box = platform('box', { x: 600, y: 500, width: 300, height: 300 });
+const id = (s: string): EntityId => entityId(s);
+
+function make(seed = 1): MotionLocomotion {
+  return createMotionLocomotion({ heightPx: 72, random: seededRandom(seed) });
+}
+
+function settle(l: MotionLocomotion, snap: PageSnapshot, vp = viewportFor(snap)): LocomotionSnapshot {
+  return runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 }).state;
+}
+
+describe('MotionLocomotion：四段攀爬与导航', () => {
+  it('走到侧壁 → 扣住 → 攀爬 → 翻上，最终锚定在台面', () => {
+    const snap = createSnapshot({ platforms: [ground, box] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    expect(l.navigateToPlatform(id('box'))).toBe(true);
+    const ys: number[] = [];
+    const r = runUntil(l, snap, vp, (s) => {
+      if (s.stance === 'climbing') ys.push(s.y);
+      return s.anchorPlatformId === id('box') && !s.inTransit;
+    });
+    expect(r.ok).toBe(true);
+    expect(r.stances.has('climbing')).toBe(true);
+    expect(r.state.y).toBeCloseTo(500, 3);
+    // 攀爬段严格单调上升，速度 80px/s
+    for (let i = 1; i < ys.length; i++) expect(ys[i] ?? 0).toBeLessThanOrEqual((ys[i - 1] ?? 0) + 1e-6);
+  });
+
+  it('爬视口侧壁、侧跃上悬空的卡片', () => {
+    const snap = createSnapshot();
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    expect(l.navigateToPlatform(id('heading'))).toBe(true);
+    const r = runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('heading') && !s.inTransit, { maxSec: 40 });
+    expect(r.ok).toBe(true);
+    expect(r.stances.has('climbing')).toBe(true);
+    expect(r.stances.has('airborne')).toBe(true);
+  });
+
+  it('不可达目标返回 false；perch: never 的平台拒绝导航', () => {
+    const snap = createSnapshot({ platforms: [ground, platform('sky', { x: 600, y: 100, width: 100, height: 10 }, { climbLeft: false, climbRight: false }), platform('never', { x: 100, y: 700, width: 100, height: 100 }, { perch: 'never' })], walls: [] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    expect(l.navigateToPlatform(id('sky'))).toBe(false);
+    expect(l.navigateToPlatform(id('never'))).toBe(false);
+    expect(l.getState().inTransit).toBe(false);
+  });
+
+  it('abortTransit：攀爬途中松手掉回地面', () => {
+    const snap = createSnapshot({ platforms: [ground, box] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    l.navigateToPlatform(id('box'));
+    const r = runUntil(l, snap, vp, (s) => s.stance === 'climbing' && s.y < 700);
+    expect(r.ok).toBe(true);
+    l.abortTransit();
+    const end = runUntil(l, snap, vp, (s) => s.stance === 'grounded', { maxSec: 3 });
+    expect(end.state.anchorPlatformId).toBe(id('ground'));
+    expect(end.state.inTransit).toBe(false);
+  });
+});
+
+describe('MotionLocomotion：帧率无关（蓝图 8.3、9.3）', () => {
+  it('含攀爬、侧跃、走下台沿的完整导航在 15 / 30 / 60 / 144 / 240 fps 下每 1/3 秒逐点一致（≤ 0.5px）', () => {
+    const snap = createSnapshot();
+    const trace = (fps: number): LocomotionSnapshot[] => {
+      const l = make(11);
+      const vp = viewportFor(snap);
+      l.spawn(snap, [], vp);
+      const out: LocomotionSnapshot[] = [];
+      const per = fps / 3;
+      for (let i = 1; i <= fps * 36; i++) {
+        const t = (i - 1) / fps;
+        if (Math.abs(t - 1) < 1e-9) l.navigateToPlatform(id('card-a'));
+        if (Math.abs(t - 20) < 1e-9) l.navigateToPlatform(id('code'));
+        if (Math.abs(t - 28) < 1e-9) l.hop();
+        const s = l.step(1 / fps, snap, [], vp);
+        if (Number.isInteger(i / per)) out.push(s);
+      }
+      return out;
+    };
+    const baseline = trace(60);
+    expect(new Set(baseline.map((s) => s.stance)).size).toBeGreaterThanOrEqual(3);
+    for (const fps of [15, 30, 144, 240]) {
+      const other = trace(fps);
+      expect(other.length).toBe(baseline.length);
+      baseline.forEach((a, i) => {
+        const b = other[i];
+        expect(b).toBeDefined();
+        if (!b) return;
+        expect(Math.abs(a.x - b.x), `${String(fps)}fps 第 ${String(i)} 个采样点 x`).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(a.y - b.y), `${String(fps)}fps 第 ${String(i)} 个采样点 y`).toBeLessThanOrEqual(0.5);
+      });
+    }
+  });
+});
+
+describe('MotionLocomotion：出生与多宠', () => {
+  it('出生避开全部回避区，且与已有同伴相距 ≥ 72px', () => {
+    const snap = createSnapshot({
+      avoidZones: [
+        { id: id('w'), rect: { x: 1160, y: 680, width: 100, height: 100 }, reason: 'floatingWidget' },
+        { id: id('v'), rect: { x: 0, y: 600, width: 700, height: 200 }, reason: 'video' },
+      ],
+    });
+    const vp = viewportFor(snap);
+    for (let seed = 1; seed <= 40; seed++) {
+      const a = make(seed);
+      a.spawn(snap, [], vp);
+      const sa = a.step(1 / 60, snap, [], vp);
+      const b = make(seed + 100);
+      b.spawn(snap, [peer('a', sa)], vp);
+      const sb = b.step(1 / 60, snap, [peer('a', sa)], vp);
+      for (const s of [sa, sb]) {
+        const body = { x: s.x - 27, y: s.y - 72, width: 54, height: 72 };
+        for (const z of snap.avoidZones) expect(rectsIntersect(body, z.rect), `seed ${String(seed)}`).toBe(false);
+      }
+      if (sa.anchorPlatformId === sb.anchorPlatformId) expect(Math.abs(sa.x - sb.x)).toBeGreaterThanOrEqual(72 - 0.5);
+    }
+  });
+
+  it('三只宠物前往同一张卡片：预约错位栖息点 + 软排斥，最终两两相距 ≥ 72px', () => {
+    const wide = platform('wide', { x: 300, y: 600, width: 500, height: 200 });
+    const snap = createSnapshot({ platforms: [ground, wide] });
+    const vp = viewportFor(snap);
+    const pets = [make(1), make(2), make(3)];
+    const states: LocomotionSnapshot[] = [];
+    pets.forEach((l, i) => {
+      l.spawn(snap, [], vp);
+      states[i] = l.step(1 / 60, snap, [], vp);
+    });
+    const peersOf = (i: number): ReturnType<typeof peer>[] => states.flatMap((s, j) => (j === i ? [] : [peer(String(j), s)]));
+    for (let f = 0; f < 60 * 40; f++) {
+      pets.forEach((l, i) => {
+        if (f === 60 + i * 120) l.navigateToPlatform(id('wide'), { anchorRatio: 0.5 });
+        states[i] = l.step(1 / 60, snap, peersOf(i), vp);
+      });
+    }
+    for (const s of states) expect(s.anchorPlatformId).toBe(id('wide'));
+    for (let i = 0; i < states.length; i++) {
+      for (let j = i + 1; j < states.length; j++) expect(Math.abs((states[i]?.x ?? 0) - (states[j]?.x ?? 0))).toBeGreaterThanOrEqual(72 - 1);
+    }
+  });
+});
+
+describe('MotionLocomotion：滚动、effectOffset 与探头', () => {
+  it('所站平台随嵌套容器滚动平移时，宠物随之移动；被滚出裁剪框后掉下', () => {
+    const scroller = id('sc');
+    const shelf = (dx: number, dy: number): ReturnType<typeof platform> =>
+      platform('shelf', { x: 400 + dx, y: 600 + dy, width: 300, height: 200 }, { scrollParentId: scroller, walkableSegments: dy < -300 ? [] : [[400 + dx, 700 + dx]] });
+    let snap = createSnapshot({ platforms: [ground, shelf(0, 0)] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    l.navigateToPlatform(id('shelf'));
+    const on = runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('shelf') && !s.inTransit);
+    expect(on.ok).toBe(true);
+    const x0 = runUntil(l, snap, vp, () => false, { maxSec: 0.2 }).state.x;
+    // 横向滚动 40px、纵向 60px：宠物跟着平移
+    snap = createSnapshot({ platforms: [ground, shelf(-40, -60)] });
+    const s1 = runUntil(l, snap, vp, () => false, { maxSec: 0.2 }).state;
+    expect(s1.x).toBeCloseTo(x0 - 40, 3);
+    expect(s1.y).toBeCloseTo(540, 3);
+    // 台面整个滚出裁剪框：自然下落到地面
+    snap = createSnapshot({ platforms: [ground, shelf(-40, -400)] });
+    const s2 = runUntil(l, snap, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('ground'), { maxSec: 3 });
+    expect(s2.ok).toBe(true);
+  });
+
+  it('effectOffset：所站按钮被踩下沉时宠物输出位置同步下沉，仍锚定在按钮上', () => {
+    const btn = platform('btn', { x: 500, y: 760, width: 120, height: 40 }, { semantic: 'control', material: 'control' });
+    let snap = createSnapshot({ platforms: [ground, btn] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    l.navigateToPlatform(id('btn'));
+    const on = runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('btn') && !s.inTransit);
+    expect(on.ok).toBe(true);
+    const rest = runUntil(l, snap, vp, () => false, { maxSec: 0.2 }).state;
+    snap = withPlatform(snap, id('btn'), { effectOffset: { dx: 1, dy: 6, rotRad: 0 } });
+    const s = l.step(1 / 60, snap, [], vp);
+    expect(s.y).toBeCloseTo(760 + 6, 3);
+    expect(s.x).toBeCloseTo(rest.x + 1, 3);
+    expect(s.anchorPlatformId).toBe(id('btn'));
+  });
+
+  it('enterPeek：走到卡片侧边、身体约七成藏在卡后，peekOccluderId 生效；exitPeek 后走出来', () => {
+    const occ = { id: id('card'), scrollParentId: null, rect: { x: 600, y: 700, width: 240, height: 100 }, borderRadius: 8, zOrder: 1, alwaysFront: false };
+    const snap = createSnapshot({ platforms: [ground], occluders: [occ] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    expect(l.enterPeek(id('card'))).toBe(true);
+    const r = runUntil(l, snap, vp, (s) => s.peekOccluderId === id('card'));
+    expect(r.ok).toBe(true);
+    const s = r.state;
+    const body = { x: s.x - 27, w: 54 };
+    const hidden = Math.max(0, Math.min(body.x + body.w, occ.rect.x + occ.rect.width) - Math.max(body.x, occ.rect.x)) / body.w;
+    expect(hidden).toBeGreaterThan(0.6);
+    expect(hidden).toBeLessThan(0.8);
+    l.exitPeek();
+    const out = runUntil(l, snap, vp, (q) => !q.inTransit, { maxSec: 3 });
+    expect(out.state.peekOccluderId).toBeNull();
+    expect(l.enterPeek(id('missing'))).toBe(false);
+  });
+});
+
+describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
+  it('拖拽中水平加速使身体后荡（钳制 ±0.66 rad），松手后余摆衰减到 0', () => {
+    const snap = createSnapshot({ platforms: [ground] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    l.step(1 / 60, snap, [], vp);
+    l.beginDrag(400, 400);
+    let maxTilt = 0;
+    for (let i = 0; i < 30; i++) {
+      l.moveDrag(400 + i * 20, 400, 20, 0);
+      const s = l.step(1 / 60, snap, [], vp);
+      maxTilt = Math.max(maxTilt, s.squashStretch.tiltRad);
+      expect(Math.abs(s.squashStretch.tiltRad)).toBeLessThanOrEqual(0.66 + 1e-9);
+    }
+    expect(maxTilt).toBeGreaterThan(0.05);
+    l.releaseDrag(0, 0);
+    const end = runUntil(l, snap, vp, (s) => s.stance === 'grounded', { maxSec: 3 });
+    const later = runUntil(l, snap, vp, () => false, { maxSec: 1.5 }).state;
+    expect(end.ok).toBe(true);
+    expect(Math.abs(later.squashStretch.tiltRad)).toBeLessThan(0.01);
+  });
+
+  it('被抛出左侧视口：2.5s 后从最近侧边跳回台面', () => {
+    const snap = createSnapshot({ platforms: [ground] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    l.step(1 / 60, snap, [], vp);
+    l.beginDrag(10, 500);
+    l.moveDrag(-200, 500, -210, 0);
+    l.step(1 / 60, snap, [], vp);
+    l.releaseDrag(-2000, -100);
+    let sawOffscreen = 0;
+    const r = runUntil(l, snap, vp, (s) => {
+      sawOffscreen = Math.max(sawOffscreen, s.offscreenDurationSec);
+      return s.x >= 0 && s.stance === 'grounded' && s.offscreenDurationSec === 0 && sawOffscreen > 2;
+    }, { maxSec: 8 });
+    expect(r.ok).toBe(true);
+    expect(sawOffscreen).toBeGreaterThanOrEqual(2.4);
+    expect(r.state.x).toBeLessThan(300);
+  });
+
+  it('所站平台被滚到可见区之上：2.5s 后从可见区顶边落回', () => {
+    const high = platform('high', { x: 300, y: 700, width: 300, height: 100 });
+    let snap = createSnapshot({ platforms: [ground, high] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    l.navigateToPlatform(id('high'));
+    expect(runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('high') && !s.inTransit).ok).toBe(true);
+    snap = createSnapshot({ platforms: [ground, platform('high', { x: 300, y: -200, width: 300, height: 100 })] });
+    const r = runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('ground') && s.stance === 'grounded', { maxSec: 6 });
+    expect(r.ok).toBe(true);
+  });
+});

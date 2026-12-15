@@ -23,6 +23,15 @@
       "path": "./packages/kit-skills"
     },
     {
+      "path": "./packages/kit-motion"
+    },
+    {
+      "path": "./packages/kit-brain"
+    },
+    {
+      "path": "./packages/kit-render-2d"
+    },
+    {
       "path": "./packages/testkit"
     },
     {

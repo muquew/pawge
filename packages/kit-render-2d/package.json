@@ -1,0 +1,28 @@
+{
+  "name": "@pawge/kit-render-2d",
+  "version": "0.0.0",
+  "description": "2D 渲染包：Canvas2DPipeline 五步分层合成、createFxLayers、视线与侧转、表情混合、调色板映射、精灵动画、零 GC 粒子池与像素级拾取，以及四种 2D 躯体后端（蓝图 8.1）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@pawge/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown"
+  },
+  "dependencies": {
+    "@pawge/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@pawge/testkit": "workspace:*",
+    "@vitest/browser-playwright": "5.1.2"
+  }
+}

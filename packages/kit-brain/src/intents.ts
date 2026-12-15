@@ -1,0 +1,201 @@
+import type { BrainDecision, LocomotionSnapshot, PageSnapshot, PetPeerInfo, Rect2D, SkillReadiness } from '@pawge/contracts';
+import type { Drives } from './drives.js';
+import type { ExploreMemory } from './explore.js';
+import type { Personality } from './personality.js';
+import type { Stimuli } from './stimuli.js';
+
+type Platform = PageSnapshot['platforms'][number];
+
+/** 意图打分与决策时可读的大脑状态（只读视图） */
+export interface IntentContext {
+  readonly snapshot: PageSnapshot;
+  readonly loco: LocomotionSnapshot;
+  readonly peers: ReadonlyArray<PetPeerInfo>;
+  readonly localHour: number;
+  readonly reducedMotion: boolean;
+  readonly availableSkills: ReadonlyArray<SkillReadiness>;
+  readonly drives: Readonly<Drives>;
+  readonly stimuli: Readonly<Stimuli>;
+  readonly personality: Personality;
+  /** 作息活力 C(h) */
+  readonly schedule: number;
+  readonly typing: boolean;
+  readonly wakeProtected: boolean;
+  readonly explore: ExploreMemory;
+  readonly random: () => number;
+  /** 宠物身体框（脚底中心原点） */
+  bodyRect(x: number, y: number): Rect2D;
+  /** 按兴趣打分后抽一个想去的平台 */
+  pickInterestingPlatform(): Platform | null;
+  /** 站着的平台（没有则 null） */
+  anchor(): Platform | null;
+}
+
+/**
+ * 可扩展 Utility AI 的意图（蓝图 8.4 第 4 条）。宠物可以在配置里追加自己的意图，
+ * 与内置 10 个意图一起打分、享受同样的迟滞与 Softmax 抽样。
+ */
+export interface IntentDefinition {
+  readonly id: string;
+  /** 效用分，通常在 [0, 1]；≤ 0 表示此刻不考虑 */
+  score(ctx: IntentContext): number;
+  /** 产出决策；返回 null 表示虽然得分但此刻做不了（例如没有可去的平台） */
+  decide(ctx: IntentContext): BrainDecision | null;
+  /** 决策后保持多久再重新评估（秒）；导航类在到达后提前结束 */
+  holdSec(ctx: IntentContext): number;
+}
+
+export type BuiltinIntentId =
+  | 'evadeAvoidZone' | 'sleep' | 'restSit' | 'patrolPlatform' | 'visitInterestingElement'
+  | 'peekOccluder' | 'performSignatureSkill' | 'greetPeer' | 'followPointer' | 'idleObserve';
+
+function overlaps(a: Rect2D, b: Rect2D): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+const e = (d: Readonly<Drives>): number => d.energy / 100;
+
+/** 离自身最近的同伴（< 260px，蓝图 8.4 第 4 条 P2 社交距离） */
+export function nearPeer(ctx: IntentContext, range = 260): PetPeerInfo | null {
+  let best: PetPeerInfo | null = null;
+  let bestD = range;
+  for (const p of ctx.peers) {
+    const d = Math.hypot(p.x - ctx.loco.x, p.y - ctx.loco.y);
+    if (d < bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  return best;
+}
+
+function readySkill(ctx: IntentContext): SkillReadiness | null {
+  let best: SkillReadiness | null = null;
+  for (const s of ctx.availableSkills) {
+    if (!s.ready || s.meta.trigger === 'user') continue;
+    const sig = s.meta.signature === true ? 0.25 : 0;
+    if (!best || s.score + sig > best.score + (best.meta.signature === true ? 0.25 : 0)) best = s;
+  }
+  return best;
+}
+
+function gazeAtPointer(ctx: IntentContext): { x: number; y: number } | null {
+  const p = ctx.snapshot.signals.pointer;
+  return p.insideViewport ? { x: p.x, y: p.y } : null;
+}
+
+/** 内置 10 大基础意图 */
+export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: BuiltinIntentId }> = [
+  {
+    id: 'evadeAvoidZone',
+    score: (ctx) => {
+      const body = ctx.bodyRect(ctx.loco.x, ctx.loco.y);
+      return ctx.snapshot.avoidZones.some((z) => overlaps(body, z.rect)) ? 1.2 : 0;
+    },
+    decide: (ctx) => {
+      const target = ctx.pickInterestingPlatform();
+      return target ? { type: 'navigate', targetPlatformId: target.id, speed: 'run', expression: 'shy' } : null;
+    },
+    holdSec: () => 8,
+  },
+  {
+    id: 'sleep',
+    score: (ctx) => {
+      if (ctx.wakeProtected) return 0;
+      const night = Math.max(0, (1.0 - ctx.schedule) / 0.62);
+      const tired = Math.max(0, (40 - ctx.drives.energy) / 40);
+      return Math.min(1.1, night * 0.75 + tired * 0.8) * (ctx.typing ? 0.5 : 1);
+    },
+    decide: () => ({ type: 'sleep' }),
+    holdSec: () => 60,
+  },
+  {
+    id: 'restSit',
+    score: (ctx) => 0.12 + (1 - e(ctx.drives)) * 0.45 + (ctx.schedule < 0.8 ? 0.1 : 0),
+    decide: (ctx) => {
+      const tired = ctx.drives.energy < 50;
+      return { type: 'pose', pose: tired ? 'lie' : 'sit', expression: tired ? 'sleepy' : 'neutral', gaze: gazeAtPointer(ctx), durationSec: 5 + ctx.random() * 7 };
+    },
+    holdSec: () => 6,
+  },
+  {
+    id: 'patrolPlatform',
+    score: (ctx) => (ctx.anchor() ? 0.12 + ctx.personality.playful * 0.25 + e(ctx.drives) * 0.2 : 0) * ctx.schedule,
+    decide: (ctx) => ({ type: 'wanderPlatform', offsetRatio: 0.1 + ctx.random() * 0.8, speed: ctx.drives.energy > 80 && ctx.random() < 0.25 ? 'run' : 'walk' }),
+    holdSec: () => 4,
+  },
+  {
+    id: 'visitInterestingElement',
+    score: (ctx) => (0.15 + (ctx.drives.curiosity / 100) * 0.45 + ctx.personality.curious * 0.2) * Math.min(1, ctx.schedule) * (ctx.drives.energy < 20 ? 0.3 : 1),
+    decide: (ctx) => {
+      const target = ctx.pickInterestingPlatform();
+      if (!target) return null;
+      return { type: 'navigate', targetPlatformId: target.id, speed: ctx.drives.energy > 85 && ctx.random() < 0.3 ? 'run' : 'walk', expression: 'curious' };
+    },
+    holdSec: () => 20,
+  },
+  {
+    id: 'peekOccluder',
+    score: (ctx) => {
+      if (ctx.reducedMotion || !ctx.snapshot.occluders.some((o) => !o.alwaysFront)) return 0;
+      return 0.05 + ctx.personality.shy * 0.35 + ctx.personality.curious * 0.1 + (ctx.stimuli.annoyance / 100) * 0.3;
+    },
+    decide: (ctx) => {
+      const options = ctx.snapshot.occluders.filter((o) => !o.alwaysFront);
+      const occ = options[Math.floor(ctx.random() * options.length)];
+      return occ ? { type: 'peek', occluderId: occ.id, durationSec: 3 + ctx.random() * 4 } : null;
+    },
+    holdSec: () => 8,
+  },
+  {
+    id: 'performSignatureSkill',
+    score: (ctx) => {
+      const s = readySkill(ctx);
+      if (!s || ctx.drives.energy < 25) return 0;
+      // 用户打字时压低“喧哗”的技能（蓝图 8.4 交互响应表）
+      return (0.2 + ctx.personality.playful * 0.35 + s.score * 0.3) * (ctx.typing ? 0.35 : 1) * Math.min(1, ctx.schedule);
+    },
+    decide: (ctx) => {
+      const s = readySkill(ctx);
+      return s ? { type: 'castSkill', skillId: s.meta.id, targetPlatformId: s.bestTargetId } : null;
+    },
+    holdSec: () => 6,
+  },
+  {
+    id: 'greetPeer',
+    score: (ctx) => (nearPeer(ctx, 420) ? 0.1 + ctx.personality.social * 0.45 : 0),
+    decide: (ctx) => {
+      const p = nearPeer(ctx, 420);
+      if (!p) return null;
+      return p.anchorPlatformId !== null && p.anchorPlatformId !== ctx.loco.anchorPlatformId
+        ? { type: 'navigate', targetPlatformId: p.anchorPlatformId, speed: 'walk', expression: 'happy' }
+        : { type: 'pose', pose: 'wave', expression: 'happy', gaze: { x: p.x, y: p.y - 40 }, durationSec: 1.8 };
+    },
+    holdSec: () => 6,
+  },
+  {
+    id: 'followPointer',
+    score: (ctx) => {
+      const ptr = ctx.snapshot.signals.pointer;
+      if (!ptr.insideViewport || ptr.speed < 40 || !ctx.anchor()) return 0;
+      return (0.1 + ctx.personality.playful * 0.35) * (ctx.typing ? 0.2 : 1) * Math.min(1, ctx.schedule);
+    },
+    decide: (ctx) => {
+      const a = ctx.anchor();
+      const seg = a?.walkableSegments[0];
+      if (!seg) return null;
+      const ratio = (ctx.snapshot.signals.pointer.x - seg[0]) / Math.max(1, seg[1] - seg[0]);
+      return { type: 'wanderPlatform', offsetRatio: Math.min(0.95, Math.max(0.05, ratio)), speed: 'walk' };
+    },
+    holdSec: () => 3,
+  },
+  {
+    id: 'idleObserve',
+    score: (ctx) => 0.15 + ctx.personality.studious * 0.2 + (ctx.typing ? 0.25 + ctx.personality.studious * 0.35 : 0),
+    decide: (ctx) => {
+      const reading = ctx.typing || ctx.random() < ctx.personality.studious * 0.5;
+      return { type: 'pose', pose: reading ? 'read' : 'look', expression: reading ? 'focused' : 'curious', gaze: gazeAtPointer(ctx), durationSec: 3 + ctx.random() * 4 };
+    },
+    holdSec: () => 4,
+  },
+];

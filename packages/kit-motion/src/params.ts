@@ -1,0 +1,63 @@
+/**
+ * 基准手感参数（蓝图 8.3 表格）。位移类量在使用时乘以 viewport.scale；
+ * 全局视口坐标本身从不乘除 scale（蓝图第 2 章坐标不变量）。
+ */
+export interface MotionParams {
+  /** 跳跃与自由落体重力加速度，px/s² */
+  readonly gravityPx: number;
+  readonly walkSpeedPx: number;
+  readonly runSpeedPx: number;
+  readonly climbSpeedPx: number;
+  /** 单次常规起跳最大垂直高度 = 该倍数 × heightPx × scale */
+  readonly maxJumpHeightRatio: number;
+  /** 抛掷空阻：每个 120Hz 子步的水平速度衰减比例（只作用于被抛出的飞行，受控跳跃不受影响） */
+  readonly airDrag: number;
+  readonly wallBounce: number;
+  readonly floorBounce: number;
+  /** 落地速度超过该值（px/s）才触发二次小弹跳 */
+  readonly floorBounceMinVy: number;
+  readonly squashStiffness: number;
+  readonly dragSwingGain: number;
+  readonly dragSwingMaxRad: number;
+  /** 多宠软排斥距离 = 该值 × scale */
+  readonly peerSpacingPx: number;
+  /** 离屏超过该秒数后回归 */
+  readonly offscreenReturnSec: number;
+  /** 步行 / 奔跑的自动选择阈值：导航直线距离超过它就跑 */
+  readonly runDistancePx: number;
+}
+
+export const MOTION_PARAMS: MotionParams = {
+  gravityPx: 1800,
+  walkSpeedPx: 95,
+  runSpeedPx: 220,
+  climbSpeedPx: 80,
+  maxJumpHeightRatio: 2.2,
+  airDrag: 0.015,
+  wallBounce: 0.42,
+  floorBounce: 0.25,
+  floorBounceMinVy: 650,
+  squashStiffness: 180,
+  dragSwingGain: 0.00045,
+  dragSwingMaxRad: 0.66,
+  peerSpacingPx: 72,
+  offscreenReturnSec: 2.5,
+  runDistancePx: 400,
+};
+
+/** 固定物理子步（蓝图 8.3）：内核已把 dt 钳制到 ≤ 1/15s，故单帧至多 8 子步 */
+export const FIXED_DT: number = 1 / 120;
+
+/** 抛掷速度上限，防止异常指针采样把宠物甩出数千像素 */
+export const MAX_THROW_SPEED: number = 2400;
+
+/** 四段攀爬中“扣住”与“翻上”两段的时长（秒） */
+export const CLIMB_LATCH_SEC: number = 0.18;
+export const CLIMB_CREST_SEC: number = 0.32;
+
+/** 跳跃弧线在必需高度之上额外留出的净空（× heightPx × scale） */
+export const JUMP_CLEARANCE_RATIO: number = 0.35;
+/** 单次跳跃的最大水平距离（× heightPx × scale） */
+export const MAX_JUMP_DISTANCE_RATIO: number = 6;
+/** 攀爬时元素侧壁底端离起点台面的最大悬空（× heightPx × scale），超过就够不着 */
+export const CLIMB_REACH_RATIO: number = 0.6;

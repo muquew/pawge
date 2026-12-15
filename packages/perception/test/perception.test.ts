@@ -347,6 +347,9 @@ describe('隐私、预算与风暴（实施计划 P1.2 验收）', () => {
 
   it('2000 节点夹具：单个扫描时间片 P95 ≤ 8ms（记录数值）', async () => {
     fixture(Array.from({ length: 400 }, (_, i) => `<div style="${CARD}"><h4>H${String(i)}</h4><p>P</p><span>s</span><a href="#">a</a></div>`).join(''));
+    // 夹具刚插入的首次整页布局是宿主页面自己的成本（真实页面在加载时已完成），不计入感知的扫描时间片
+    document.body.getBoundingClientRect();
+    await new Promise((res) => requestAnimationFrame(() => res(undefined)));
     r = rig();
     await r.settle(1500);
     const stats = r.p.getStats();

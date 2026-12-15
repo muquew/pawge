@@ -1,0 +1,30 @@
+{
+  "name": "@pawge/testkit",
+  "version": "0.0.0",
+  "description": "Pawge 各插拔点的契约一致性测试套件与测试替身（蓝图 1.5、9.3）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@pawge/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsdown"
+  },
+  "dependencies": {
+    "@pawge/contracts": "workspace:*",
+    "@pawge/vocab": "workspace:*"
+  },
+  "peerDependencies": {
+    "vitest": "^5.0.0"
+  },
+  "devDependencies": {
+    "happy-dom": "^21.0.4",
+    "vitest": "^5.1.2"
+  }
+}

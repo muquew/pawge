@@ -21,7 +21,7 @@ export interface ScopedStorage {
 export interface StorageBackend {
   readonly kind: 'indexeddb' | 'localstorage' | 'memory' | 'extension';
   get(key: string): Promise<StorageEnvelope | null>;
-  /** 带修订号的比较写入：expectedRevision 不匹配时返回 false，调用方重读合并后再写 */
+  /** 带修订号的比较写入：expectedRevision 为 null 表示“仅当键不存在时写入”；与现存修订号不匹配时返回 false，调用方重读合并后再写 */
   put(key: string, envelope: StorageEnvelope, expectedRevision: number | null): Promise<boolean>;
   delete(key: string): Promise<void>;
   keys(prefix: string): Promise<ReadonlyArray<string>>;

@@ -136,7 +136,7 @@
 ```ts
 /** 组装根注入给 core 的底座实现；core 只认这些接口，不 import 任何实现包 */
 export interface PawgeRuntimeModules {
-  createStage(opts: { readonly zIndex: number; readonly shadowMode: 'closed' | 'open'; readonly styleNonce: string | null; readonly chrome: StageChromeProvider; readonly hooks: StageHooks }): StageController;
+  createStage(opts: { readonly zIndex: number; readonly shadowMode: 'closed' | 'open'; readonly styleNonce: string | null; readonly chrome: StageChromeProvider; readonly hooks: StageHooks; readonly hotkeys: { readonly toggleVisible: string | null; readonly openMenu: string | null } | null }): StageController;
   createPerception(deps: { readonly registrar: ElementRegistrar; readonly leases: LeaseGeometryView }): PerceptionController;
   createDomSandbox(deps: { readonly resolver: ElementResolver; readonly proxyHost: HTMLElement }): DomSandboxController;
   createStorage(backend: StorageBackend): {
@@ -185,6 +185,7 @@ export interface SlotSurfaces {
   readonly body: SlotSurface;
   /** 惰性申请；无存活效果时自动回收，返回的引用在回收后失效 */
   acquire(layer: 'fxUnder' | 'fxOver'): SlotSurface;
+  /** 回收持续 200ms 未申请的效果层；舞台在每拍 onFrame 之后对到期槽位调用，重复调用无副作用 */
   releaseIdle(): void;
 }
 ```
@@ -828,6 +829,10 @@ export interface StageHooks {
   onViewportChange(viewport: StageViewportInfo): void;
   /** 舞台统一监听的页面生命周期：core 据此回滚租约、落盘与暂停（第 3.1 节第 4 条、6.1 节第 5 条、6.2 节 bfcache） */
   onLifecycle(event: 'beforeprint' | 'afterprint' | 'pagehide' | 'pageshow' | 'hidden' | 'visible'): void;
+  /** 舞台自身的诊断（如 touchstart 处理超过 1ms 记 warn），由 core 写入环形诊断 */
+  onDiagnostic(entry: { readonly level: 'info' | 'warn' | 'fault'; readonly code: string; readonly detail: string }): void;
+  /** 站长开启的全局快捷键被按下（焦点在可编辑区时不触发，第 3.5 节）；如何响应由 core 决定 */
+  onHotkey(action: 'toggleVisible' | 'openMenu'): void;
 }
 
 export interface StageController {

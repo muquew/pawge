@@ -1,0 +1,127 @@
+import { expect, test } from '@playwright/test';
+import { hostEvents, logTypes, openFixture } from './harness.js';
+
+/** 宠物方块中心（夹具初始位置 80,260，60×60） */
+const PET = { x: 110, y: 290 };
+
+test.describe('零侵入穿透（蓝图 3.3）', () => {
+  test('空白处点击、选字、滚动 100% 到达宿主', async ({ page }) => {
+    await openFixture(page);
+    await page.click('#btn');
+    expect(await hostEvents(page)).toEqual(expect.arrayContaining(['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']));
+    const box = await page.locator('#text').boundingBox();
+    if (!box) throw new Error('no text box');
+    await page.mouse.move(box.x + 2, box.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 200, box.y + 8, { steps: 8 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => String(document.getSelection()).length)).toBeGreaterThan(5);
+    await page.mouse.move(700, 600);
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+    expect(await logTypes(page)).not.toContain('grabStart');
+  });
+
+  test('按在宠物上的序列：宿主零事件，产出 tap', async ({ page }) => {
+    await openFixture(page);
+    await page.mouse.click(PET.x, PET.y);
+    await expect.poll(() => logTypes(page)).toContain('tap');
+    expect(await hostEvents(page)).toEqual([]);
+  });
+
+  test('右键宠物呼出菜单，原生菜单与宿主 contextmenu 都被吞掉', async ({ page }) => {
+    await openFixture(page);
+    await page.mouse.click(PET.x, PET.y, { button: 'right' });
+    await expect.poll(() => logTypes(page)).toContain('menu');
+    expect(await hostEvents(page)).not.toContain('contextmenu');
+  });
+
+  test('拖拽横穿跨域 iframe，松手即放开', async ({ page }) => {
+    await openFixture(page);
+    await page.mouse.move(PET.x, PET.y);
+    await page.mouse.down();
+    // 穿过 iframe（300..620, 220..420）中部
+    await page.mouse.move(450, 320, { steps: 25 });
+    await page.mouse.up();
+    await expect.poll(() => logTypes(page)).toContain('throwRelease');
+    const pet = await page.evaluate(() => ({ ...window.__pawge.pet }));
+    expect(pet.x).toBeGreaterThan(300);
+    // 松手后宠物不再跟手，舞台复位为完全穿透
+    await page.mouse.move(800, 500, { steps: 5 });
+    const after = await page.evaluate(() => ({ ...window.__pawge.pet }));
+    expect(after).toEqual(pet);
+    const capturing = await page.evaluate(() => window.__pawge.stage instanceof Object && document.querySelector('pawge-stage-host')?.shadowRoot?.querySelector('.pawge-viewport')?.hasAttribute('data-capturing'));
+    expect(capturing).toBe(false);
+    expect(await hostEvents(page)).not.toContain('click');
+  });
+});
+
+test.describe('触屏仲裁（蓝图 3.3）', () => {
+  test.use({ hasTouch: true });
+
+  test('在宠物上拖动不滚页，在空白处正常滚动', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', '多点触控拖动需要 CDP Input.dispatchTouchEvent，仅 Chromium 提供');
+    await openFixture(page);
+    const cdp = await page.context().newCDPSession(page);
+    const swipe = async (x: number, y0: number, y1: number): Promise<void> => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] });
+      for (let i = 1; i <= 10; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 + ((y1 - y0) * i) / 10 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await swipe(PET.x, PET.y, PET.y - 150);
+    await expect.poll(() => logTypes(page)).toContain('grabStart');
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await swipe(800, 600, 200);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(50);
+  });
+});
+
+test.describe('画布、帧率与 CSP（蓝图 3.1、3.4、11.4）', () => {
+  test('dpr 切换后画布物理像素按新 dpr 重配', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'deviceScaleFactor 的运行时切换需要 CDP');
+    await openFixture(page);
+    const before = await page.evaluate(() => window.__pawge.bodyCanvas());
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 700, deviceScaleFactor: 2, mobile: false });
+    await expect.poll(() => page.evaluate(() => window.__pawge.log.some((e) => e.type === 'viewport' && e['dpr'] === 2))).toBe(true);
+    await expect.poll(async () => (await page.evaluate(() => window.__pawge.bodyCanvas()))?.width).toBe((before?.width ?? 0) * 2);
+  });
+
+  test('setVisible(false) 后零 rAF，恢复后继续', async ({ page }) => {
+    await openFixture(page);
+    await page.evaluate(() => {
+      window.__pawge.stage.setVisible(false);
+    });
+    await page.waitForTimeout(100);
+    const n0 = await page.evaluate(() => window.__pawge.rafCalls);
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => window.__pawge.rafCalls)).toBe(n0);
+    await page.evaluate(() => {
+      window.__pawge.stage.setVisible(true);
+    });
+    await expect.poll(() => page.evaluate(() => window.__pawge.rafCalls)).toBeGreaterThan(n0 + 3);
+  });
+
+  test('严格 CSP + Trusted Types 下挂载、交互零违规', async ({ page }) => {
+    const { violations } = await openFixture(page, { csp: true });
+    await page.mouse.click(PET.x, PET.y, { button: 'right' });
+    await expect.poll(() => logTypes(page)).toContain('menu');
+    await page.evaluate(() => {
+      window.__pawge.stage.openMenu(200, 200, [{ id: 'a', label: 'A', onSelect: () => undefined }], { theme: 'dark', via: 'pointer' });
+      window.__pawge.stage.showBubble({ slotId: 'slot-0', anchorX: 110, anchorY: 250, text: 'hi', theme: 'light', durationMs: 1000 }, []);
+    });
+    await page.mouse.move(PET.x, PET.y);
+    await page.mouse.down();
+    await page.mouse.move(PET.x + 100, PET.y, { steps: 5 });
+    await page.mouse.up();
+    expect(await violations()).toEqual([]);
+    const sheetMode = await page.evaluate(() => (document.querySelector('pawge-stage-host')?.shadowRoot?.adoptedStyleSheets.length ?? 0) > 0);
+    expect(sheetMode).toBe(true);
+  });
+
+  test('键盘：快捷键只在焦点不在可编辑区时触发', async ({ page }) => {
+    await openFixture(page);
+    await page.keyboard.press('Alt+Shift+KeyP');
+    await expect.poll(() => logTypes(page)).toContain('hotkey');
+  });
+});

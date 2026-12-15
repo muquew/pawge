@@ -1,0 +1,29 @@
+{
+  "name": "@pawge/stage",
+  "version": "0.0.0",
+  "description": "舞台域：Shadow DOM 舞台、分层自适应槽位画布、零侵入穿透输入与语义手势、可插拔浮层、四级帧率调度（蓝图第 3 章）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@pawge/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsdown",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@pawge/contracts": "workspace:*",
+    "@pawge/vocab": "workspace:*"
+  },
+  "devDependencies": {
+    "@pawge/testkit": "workspace:*",
+    "@playwright/test": "1.63.0",
+    "rolldown": "^1.5.0"
+  }
+}

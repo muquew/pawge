@@ -1,0 +1,326 @@
+import type { BubbleRenderPayload, ContextMenuAction, StageChromeProvider } from '@pawge/contracts';
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const GAP = 10;
+const EDGE = 8;
+
+function overlap(a: Box, b: Box): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+/**
+ * 默认浮层（蓝图 3.2、3.5）：气泡防重叠、键盘可达的 role="menu" 菜单（子菜单、勾选项、置灰原因、技能盘冷却进度）。
+ * 收到的坐标已由舞台换算到浮层层的局部坐标（已含 visualViewport 偏移与 1 / pinchScale 反向缩放）。
+ * 全部文本经 textContent 写入，不使用任何 HTML 字符串。
+ */
+export class DefaultChrome implements StageChromeProvider {
+  #layer: HTMLElement | null = null;
+  #doc: Document | null = null;
+  readonly #bubbles = new Map<string, { el: HTMLElement; box: Box; timer: ReturnType<typeof setTimeout> | null; removeTimer: ReturnType<typeof setTimeout> | null }>();
+  #menu: { root: HTMLElement; ac: AbortController; restore: Element | null } | null = null;
+
+  mount(hostLayer: HTMLElement): void {
+    this.#layer = hostLayer;
+    this.#doc = hostLayer.ownerDocument;
+  }
+
+  showBubble(payload: BubbleRenderPayload, peerAnchors: ReadonlyArray<{ x: number; y: number }>): void {
+    const layer = this.#layer;
+    const doc = this.#doc;
+    if (!layer || !doc) return;
+    this.#dropBubble(payload.slotId, true);
+    const el = doc.createElement('div');
+    el.className = 'pawge-bubble';
+    el.dataset['theme'] = payload.theme;
+    el.dataset['slot'] = payload.slotId;
+    el.setAttribute('aria-hidden', 'true'); // 3.5 第 3 条：气泡默认不朗读
+    if (payload.icon !== undefined) {
+      const icon = doc.createElement('span');
+      icon.className = 'pawge-bubble-icon';
+      icon.textContent = payload.icon;
+      el.append(icon);
+    }
+    el.append(doc.createTextNode(payload.text));
+    layer.append(el);
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const box = this.#place(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors);
+    el.style.left = `${String(box.x)}px`;
+    el.style.top = `${String(box.y)}px`;
+    el.style.setProperty('--tail-x', `${String(Math.min(Math.max(payload.anchorX - box.x, 12), Math.max(12, w - 12)))}px`);
+    el.setAttribute('data-shown', '');
+    const timer = payload.durationMs > 0 ? setTimeout(() => {
+      this.hideBubble(payload.slotId);
+    }, payload.durationMs) : null;
+    this.#bubbles.set(payload.slotId, { el, box, timer, removeTimer: null });
+  }
+
+  hideBubble(slotId: string): void {
+    this.#dropBubble(slotId, false);
+  }
+
+  openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark'): void {
+    const layer = this.#layer;
+    const doc = this.#doc;
+    if (!layer || !doc) return;
+    this.closeContextMenu();
+    const restore = doc.activeElement;
+    const ac = new AbortController();
+    // 主菜单与子菜单都放在同一个容器里，空白处判定只需看事件路径是否经过它
+    const root = doc.createElement('div');
+    root.className = 'pawge-menu-host';
+    layer.append(root);
+    const main = this.#buildMenu(doc, root, items, theme, ac.signal, null);
+    root.append(main);
+    this.#position(main, x, y);
+    this.#menu = { root, ac, restore };
+    // 空白处按下即关，并放行该事件（蓝图 3.1 结构图注释）
+    doc.defaultView?.addEventListener('pointerdown', (e) => {
+      if (!e.composedPath().includes(root)) this.closeContextMenu();
+    }, { capture: true, signal: ac.signal });
+    this.#focusFirst(main);
+  }
+
+  closeContextMenu(): void {
+    const m = this.#menu;
+    if (!m) return;
+    this.#menu = null;
+    m.ac.abort();
+    const hadFocus = m.root.contains(this.#activeInLayer());
+    m.root.remove();
+    if (hadFocus && m.restore instanceof HTMLElement && m.restore.isConnected) m.restore.focus({ preventScroll: true });
+  }
+
+  dispose(): void {
+    this.closeContextMenu();
+    for (const id of [...this.#bubbles.keys()]) this.#dropBubble(id, true);
+    this.#layer = null;
+    this.#doc = null;
+  }
+
+  // —— 气泡 ——
+
+  #place(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>): Box {
+    const layer = this.#layer;
+    const W = layer?.offsetWidth ?? 0;
+    const box: Box = { x: ax - w / 2, y: ay - h - GAP, w, h };
+    // 不遮住其他宠物：气泡盖住同伴锚点时横向让开
+    for (const p of peers) {
+      if (p.x >= box.x && p.x <= box.x + w && p.y >= box.y && p.y <= box.y + h + GAP) {
+        const toLeft = box.x + w - p.x + GAP;
+        const toRight = p.x - box.x + GAP;
+        box.x += toLeft < toRight ? -toLeft : toRight;
+      }
+    }
+    // 与其他气泡错开：向上堆叠
+    for (let i = 0; i < 6; i++) {
+      const hit = [...this.#bubbles].find(([id, b]) => id !== slotId && b.removeTimer === null && overlap(box, b.box));
+      if (!hit) break;
+      box.y = hit[1].box.y - h - 6;
+    }
+    if (W > 0) box.x = Math.min(Math.max(EDGE, box.x), Math.max(EDGE, W - w - EDGE));
+    if (box.y < EDGE) box.y = ay + GAP * 2; // 顶部放不下时放到锚点下方
+    return box;
+  }
+
+  #dropBubble(slotId: string, immediate: boolean): void {
+    const b = this.#bubbles.get(slotId);
+    if (!b) return;
+    if (b.timer !== null) clearTimeout(b.timer);
+    b.timer = null;
+    if (immediate) {
+      if (b.removeTimer !== null) clearTimeout(b.removeTimer);
+      b.el.remove();
+      this.#bubbles.delete(slotId);
+      return;
+    }
+    if (b.removeTimer !== null) return;
+    b.el.removeAttribute('data-shown');
+    b.removeTimer = setTimeout(() => {
+      b.el.remove();
+      if (this.#bubbles.get(slotId) === b) this.#bubbles.delete(slotId);
+    }, 160);
+  }
+
+  // —— 菜单 ——
+
+  #activeInLayer(): Element | null {
+    const root = this.#layer?.getRootNode();
+    if (root && 'activeElement' in root) return (root as ShadowRoot | Document).activeElement;
+    return null;
+  }
+
+  #position(menu: HTMLElement, x: number, y: number): void {
+    const layer = this.#layer;
+    const W = layer?.offsetWidth ?? 0;
+    const H = layer?.offsetHeight ?? 0;
+    const w = menu.offsetWidth;
+    const h = menu.offsetHeight;
+    const left = W > 0 && x + w > W - EDGE ? Math.max(EDGE, x - w) : x;
+    const top = H > 0 && y + h > H - EDGE ? Math.max(EDGE, H - h - EDGE) : y;
+    menu.style.left = `${String(left)}px`;
+    menu.style.top = `${String(top)}px`;
+  }
+
+  #focusFirst(menu: HTMLElement): void {
+    const first = this.#items(menu).find((i) => i.getAttribute('aria-disabled') !== 'true') ?? this.#items(menu)[0];
+    (first ?? menu).focus({ preventScroll: true });
+  }
+
+  #items(menu: HTMLElement): HTMLElement[] {
+    return [...menu.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.classList.contains('pawge-menuitem'));
+  }
+
+  #buildMenu(doc: Document, container: HTMLElement, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark', signal: AbortSignal, parentItem: HTMLElement | null, parentLabel: string | null = null): HTMLElement {
+    const menu = doc.createElement('div');
+    menu.className = 'pawge-menu';
+    menu.dataset['theme'] = theme;
+    menu.setAttribute('role', 'menu');
+    menu.tabIndex = -1;
+    if (parentLabel !== null) menu.setAttribute('aria-label', parentLabel);
+    let openChild: { menu: HTMLElement; item: HTMLElement } | null = null;
+    const closeChild = (): void => {
+      if (!openChild) return;
+      openChild.item.setAttribute('aria-expanded', 'false');
+      openChild.menu.remove();
+      openChild = null;
+    };
+    const openSub = (item: HTMLElement, action: ContextMenuAction, focus: boolean): void => {
+      if (openChild?.item === item) return;
+      closeChild();
+      const sub = this.#buildMenu(doc, container, action.children ?? [], theme, signal, item, action.label);
+      container.append(sub);
+      const r = { x: menu.offsetLeft + menu.offsetWidth - 4, y: menu.offsetTop + item.offsetTop };
+      this.#position(sub, r.x, r.y);
+      item.setAttribute('aria-expanded', 'true');
+      openChild = { menu: sub, item };
+      sub.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          closeChild();
+          item.focus({ preventScroll: true });
+        }
+      }, { signal });
+      if (focus) this.#focusFirst(sub);
+    };
+
+    for (const action of items) {
+      const item = doc.createElement('div');
+      item.className = 'pawge-menuitem';
+      item.tabIndex = -1;
+      item.dataset['id'] = action.id;
+      const hasChildren = (action.children?.length ?? 0) > 0;
+      item.setAttribute('role', action.checked !== undefined ? 'menuitemcheckbox' : 'menuitem');
+      if (action.checked !== undefined) item.setAttribute('aria-checked', String(action.checked));
+      if (hasChildren) {
+        item.setAttribute('aria-haspopup', 'menu');
+        item.setAttribute('aria-expanded', 'false');
+      }
+      if (action.disabled === true) {
+        item.setAttribute('aria-disabled', 'true');
+        if (action.disabledReason !== undefined) {
+          item.title = action.disabledReason;
+          item.setAttribute('aria-description', action.disabledReason);
+        }
+      }
+      const check = doc.createElement('span');
+      check.className = 'pawge-menuitem-check';
+      check.textContent = action.checked === true ? '✓' : action.icon ?? '';
+      const label = doc.createElement('span');
+      label.className = 'pawge-menuitem-label';
+      label.textContent = action.label;
+      item.append(check, label);
+      if (hasChildren) {
+        const arrow = doc.createElement('span');
+        arrow.className = 'pawge-menuitem-arrow';
+        arrow.textContent = '›';
+        arrow.setAttribute('aria-hidden', 'true');
+        item.append(arrow);
+      }
+      if (action.progress !== undefined) {
+        const bar = doc.createElement('div');
+        bar.className = 'pawge-menuitem-progress';
+        bar.setAttribute('aria-hidden', 'true');
+        const fill = doc.createElement('span');
+        fill.style.width = `${String(Math.round(Math.min(1, Math.max(0, action.progress)) * 100))}%`;
+        bar.append(fill);
+        item.append(bar);
+        item.setAttribute('aria-valuenow', String(Math.round(action.progress * 100)));
+      }
+      const activate = (viaKeyboard: boolean): void => {
+        if (action.disabled === true) return;
+        if (hasChildren) {
+          openSub(item, action, viaKeyboard);
+          return;
+        }
+        this.closeContextMenu();
+        action.onSelect?.();
+      };
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        activate(false);
+      }, { signal });
+      item.addEventListener('pointerenter', () => {
+        item.focus({ preventScroll: true });
+        if (hasChildren) openSub(item, action, false);
+        else closeChild();
+      }, { signal });
+      item.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ' || (e.key === 'ArrowRight' && hasChildren)) {
+          e.preventDefault();
+          e.stopPropagation();
+          activate(true);
+        }
+      }, { signal });
+      menu.append(item);
+    }
+
+    menu.addEventListener('keydown', (e) => {
+      const list = this.#items(menu);
+      const current = list.indexOf(this.#activeInLayer() as HTMLElement);
+      let next: number;
+      switch (e.key) {
+        case 'ArrowDown':
+          next = (current + 1) % list.length;
+          break;
+        case 'ArrowUp':
+          next = (current - 1 + list.length) % list.length;
+          break;
+        case 'Home':
+          next = 0;
+          break;
+        case 'End':
+          next = list.length - 1;
+          break;
+        case 'Escape':
+          if (!parentItem) {
+            e.preventDefault();
+            this.closeContextMenu();
+          }
+          return;
+        case 'Tab':
+          e.preventDefault();
+          if (!parentItem) this.closeContextMenu();
+          return;
+        default:
+          return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      closeChild();
+      list[next]?.focus({ preventScroll: true });
+    }, { signal });
+    return menu;
+  }
+}
+
+export function createDefaultChrome(): StageChromeProvider {
+  return new DefaultChrome();
+}

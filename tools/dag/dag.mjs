@@ -31,7 +31,7 @@ export const ELEMENTS = [
 ];
 
 /** 测试文件可以额外依赖 testkit（一致性套件与替身），但生产代码不行 */
-export const TEST_FILE_GLOBS = ['**/*.test.ts', '**/*.test.tsx', '**/test/**', '**/__tests__/**'];
+export const TEST_FILE_GLOBS = ['**/*.test.ts', '**/*.test.tsx', '**/test/**', '**/e2e/**', '**/__tests__/**'];
 export const TEST_EXTRA_ALLOW = ['testkit'];
 
 /**

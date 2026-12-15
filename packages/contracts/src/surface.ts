@@ -16,5 +16,6 @@ export interface SlotSurfaces {
   readonly body: SlotSurface;
   /** 惰性申请；无存活效果时自动回收，返回的引用在回收后失效 */
   acquire(layer: 'fxUnder' | 'fxOver'): SlotSurface;
+  /** 回收持续 200ms 未申请的效果层；舞台在每拍 onFrame 之后对到期槽位调用，重复调用无副作用 */
   releaseIdle(): void;
 }

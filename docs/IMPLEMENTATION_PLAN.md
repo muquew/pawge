@@ -64,6 +64,7 @@
 | G6 | 阶段 1 准出要求“故障注入后当帧回滚租约”，但 `dom-sandbox` 阶段 2 才实现；`testkit` 只列了存储、音频、漫游三个替身 | `testkit` 增加可记录调用的 `FakeStage`、`FakePerception`、`FakeDomSandbox` 替身（阶段 1 的 core 测试与熔断准出靠它们） |
 | G7 | `@pawge/contracts` 规定“0 运行时代码”，但词表（姿态、表情、标记、错误码、舞台标签名）需要在运行时被枚举校验 | `contracts` 仍保持 0 运行时；运行时词表常量放到新包 `@pawge/vocab`（只依赖 `contracts`，`satisfies` 契约类型保证同步），并加入 DAG |
 | G8 | 底座词典（熔断提示、菜单项、选目标提示等）的归属未写明 | 归 `core`（`core/locales/*.json`），站长覆盖经 `PawgeOptions.messages`（新增可选项），构建期与宠物词典一起对账（7.5） |
+| G9 | 舞台的 `touchstart` 耗时诊断（3.3）与全局快捷键（3.5、`PawgeOptions.hotkeys`）没有通往 `core` 的出口；效果层“无存活效果自动回收”未约定由谁、何时调用 `releaseIdle` | `StageHooks` 增加 `onDiagnostic(entry)` 与 `onHotkey('toggleVisible' \| 'openMenu')`；`createStage` 增加 `hotkeys` 选项；`releaseIdle` 约定为回收持续 200ms 未申请的效果层、由舞台每拍在 `onFrame` 之后调用、重复调用无副作用 |
 
 另：`Studio` 使用 React 只限 `apps/studio`；库包零框架依赖。
 

@@ -1,0 +1,361 @@
+import { describeChromeProviderConformance, installLeakGuard } from '@pawge/testkit';
+import { STAGE_HOST_TAG } from '@pawge/vocab';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DefaultChrome } from '../src/chrome.js';
+import { StageConflictError, queryExistingStage } from '../src/stage.js';
+import { surfaceRectFor } from '../src/surfaces.js';
+import { makeStage, pointer, stubCanvas } from './helpers.js';
+
+let restoreCanvas: () => void = () => undefined;
+beforeEach(() => {
+  restoreCanvas = stubCanvas();
+});
+afterEach(() => {
+  restoreCanvas();
+  document.querySelectorAll(STAGE_HOST_TAG).forEach((el) => {
+    el.remove();
+  });
+});
+
+describeChromeProviderConformance('DefaultChrome', { create: () => new DefaultChrome() });
+
+describe('Shadow 结构与单例（蓝图 3.1、3.5）', () => {
+  it('宿主挂在 documentElement 上，结构与无障碍属性正确', () => {
+    const s = makeStage();
+    const host = document.querySelector(STAGE_HOST_TAG);
+    expect(host?.parentElement).toBe(document.documentElement);
+    expect(host?.hasAttribute('aria-hidden')).toBe(false);
+    const root = s.root();
+    const vp = root.querySelector('.pawge-viewport');
+    expect(vp).not.toBeNull();
+    expect(root.querySelector('.pawge-sandbox-proxies')?.getAttribute('aria-hidden')).toBe('true');
+    expect(root.querySelector('.pawge-target-layer')?.getAttribute('aria-hidden')).toBe('true');
+    expect(root.querySelector('.pawge-live')?.getAttribute('aria-live')).toBe('polite');
+    s.stage.allocateSlotSurfaces('slot-0', 'canvas2d');
+    const slot = root.querySelector('.pawge-slot[data-slot="slot-0"]');
+    expect(slot?.getAttribute('aria-hidden')).toBe('true');
+    expect(slot?.querySelector('canvas')?.getAttribute('role')).toBe('presentation');
+    expect(s.stage.proxyHostElement.className).toBe('pawge-sandbox-proxies');
+    s.stage.dispose();
+    expect(document.querySelector(STAGE_HOST_TAG)).toBeNull();
+  });
+
+  it('页面上已有舞台时以 ERR_STAGE_CONFLICT 拒绝', () => {
+    const a = makeStage();
+    expect(() => makeStage()).toThrow(StageConflictError);
+    a.stage.dispose();
+    makeStage().stage.dispose();
+  });
+
+  it('握手：后到者能询问到先到者的版本与能力', async () => {
+    const s = makeStage();
+    const reply = await queryExistingStage(window, 200);
+    expect(reply).toMatchObject({ type: 'reply', apiVersion: 1, guestPets: false });
+    s.stage.dispose();
+    expect(await queryExistingStage(window, 50)).toBeNull();
+  });
+
+  it('样式：:host 规则含 !important 与打印隐藏；模态退让动态改 z-index 并可恢复', () => {
+    const s = makeStage();
+    const root = s.root();
+    const text = (): string => {
+      const sheets = root.adoptedStyleSheets.length > 0 ? root.adoptedStyleSheets.map((sh) => [...sh.cssRules].map((r) => r.cssText).join('\n')) : [...root.querySelectorAll('style')].map((el) => el.textContent);
+      return sheets.join('\n');
+    };
+    expect(text()).toContain('2147483000');
+    expect(text()).toMatch(/@media print/);
+    s.stage.setModalYield(true, 1000);
+    expect(text()).toContain('z-index: 999');
+    s.stage.setModalYield(false, null);
+    expect(text()).toContain('2147483000');
+    s.stage.dispose();
+  });
+});
+
+describe('分层画布（蓝图 2.1、3.1）', () => {
+  it('包围盒外扩 16px 并对齐 32px 网格；无效或完全出屏时为空', () => {
+    const vp = { width: 1280, height: 800 };
+    expect(surfaceRectFor({ x: 100, y: 100, width: 40, height: 60 }, vp)).toEqual({ x: 64, y: 64, width: 96, height: 128 });
+    expect(surfaceRectFor({ x: Number.NaN, y: 0, width: 1, height: 1 }, vp).width).toBe(0);
+    expect(surfaceRectFor({ x: 5000, y: 0, width: 10, height: 10 }, vp).width).toBe(0);
+  });
+
+  it('body 常驻，效果层惰性创建、按 fxUnder → body → fxOver 排列、闲置 200ms 后回收', () => {
+    const s = makeStage();
+    const surf = s.stage.allocateSlotSurfaces('slot-0', 'canvas2d');
+    const container = s.root().querySelector('.pawge-slot');
+    surf.acquire('fxOver');
+    surf.acquire('fxUnder');
+    expect([...(container?.querySelectorAll('canvas') ?? [])].map((c) => c.dataset['layer'])).toEqual(['fxUnder', 'body', 'fxOver']);
+    s.advance(100);
+    surf.releaseIdle();
+    expect(surf.liveLayers().length).toBe(2);
+    surf.acquire('fxOver');
+    s.advance(150);
+    surf.releaseIdle();
+    surf.releaseIdle(); // 重复调用无副作用
+    expect(surf.liveLayers()).toEqual(['fxOver']);
+    s.stage.dispose();
+  });
+
+  it('begin 设置画布物理像素（dpr 上限 2）与 translate3d 定位，返回已预置视口变换的上下文', () => {
+    const s = makeStage();
+    const surf = s.stage.allocateSlotSurfaces('slot-0', 'canvas2d');
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 3 });
+    surf.setDpr(3);
+    const ctx = surf.body.begin({ x: 100, y: 100, width: 40, height: 60 }) as CanvasRenderingContext2D;
+    expect(surf.body.dpr).toBe(2);
+    expect(surf.body.canvas.width).toBe(96 * 2);
+    expect(surf.body.canvas.style.transform).toBe('translate3d(64px, 64px, 0)');
+    expect(ctx).toBeDefined();
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1 });
+    s.stage.dispose();
+  });
+});
+
+describe('穿透输入管线（蓝图 3.3）', () => {
+  it('未命中宠物：事件原样到达宿主，且先经过让路检查', () => {
+    const s = makeStage();
+    const got: string[] = [];
+    const onHost = (e: Event): void => {
+      got.push(e.type);
+    };
+    for (const t of ['pointerdown', 'mousedown', 'click']) document.body.addEventListener(t, onHost);
+    const e = pointer('pointerdown', { clientX: 10, clientY: 10 });
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(e.defaultPrevented).toBe(false);
+    expect(got).toEqual(['pointerdown', 'mousedown', 'click']);
+    expect(s.log.preempts).toEqual([{ x: 10, y: 10 }]);
+    for (const t of ['pointerdown', 'mousedown', 'click']) document.body.removeEventListener(t, onHost);
+    s.stage.dispose();
+  });
+
+  it('按在宠物上：pointerdown / mousedown / pointerup / click 都不到达宿主，产出 tap', () => {
+    const s = makeStage({}, (x) => (x > 100 ? 'slot-0' : null));
+    s.stage.allocateSlotSurfaces('slot-0', 'canvas2d');
+    const got: string[] = [];
+    const onHost = (e: Event): void => {
+      got.push(e.type);
+    };
+    for (const t of ['pointerdown', 'mousedown', 'pointerup', 'click', 'contextmenu']) document.body.addEventListener(t, onHost);
+    const down = pointer('pointerdown', { clientX: 200, clientY: 200 });
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    s.advance(50);
+    pointer('pointerup', { clientX: 200, clientY: 200 });
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(down.defaultPrevented).toBe(true);
+    expect(got).toEqual([]);
+    expect(s.log.interactions.map((i) => i.event.type)).toEqual(['tap']);
+    // 序列结束后的普通点击照常到达
+    s.advance(600);
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(got).toEqual(['click']);
+    for (const t of ['pointerdown', 'mousedown', 'pointerup', 'click', 'contextmenu']) document.body.removeEventListener(t, onHost);
+    s.stage.dispose();
+  });
+
+  it('右键宠物：请求菜单，浏览器原生菜单被吞掉', () => {
+    const s = makeStage({}, () => 'slot-0');
+    pointer('pointerdown', { clientX: 50, clientY: 60, button: 2 });
+    const ctx = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    document.body.dispatchEvent(ctx);
+    expect(ctx.defaultPrevented).toBe(true);
+    expect(s.log.menus).toEqual([{ slotId: 'slot-0', x: 50, y: 60, via: 'pointer' }]);
+    s.stage.dispose();
+  });
+
+  it('拖拽：开启瞬态捕获，松手 / 失焦后立即复位 pointer-events', () => {
+    const s = makeStage({}, () => 'slot-0');
+    const vp = s.root().querySelector('.pawge-viewport');
+    pointer('pointerdown', { clientX: 100, clientY: 100 });
+    pointer('pointermove', { clientX: 120, clientY: 100 });
+    expect(vp?.hasAttribute('data-capturing')).toBe(true);
+    expect(s.log.interactions.map((i) => i.event.type)).toEqual(['grabStart', 'dragMove']);
+    window.dispatchEvent(new Event('blur'));
+    expect(vp?.hasAttribute('data-capturing')).toBe(false);
+    expect(s.log.interactions.at(-1)?.event).toMatchObject({ type: 'throwRelease', vx: 0, vy: 0 });
+    s.stage.dispose();
+  });
+
+  it('唯一的非被动 touchstart：只在命中宠物时阻止默认行为', () => {
+    const s = makeStage({}, (x) => (x > 100 ? 'slot-0' : null));
+    const touch = (x: number): TouchEvent => {
+      const t = new TouchEvent('touchstart', { bubbles: true, cancelable: true, changedTouches: [{ clientX: x, clientY: 10, identifier: 1, target: document.body } as unknown as Touch] });
+      document.body.dispatchEvent(t);
+      return t;
+    };
+    expect(touch(10).defaultPrevented).toBe(false);
+    expect(touch(200).defaultPrevented).toBe(true);
+    s.stage.dispose();
+  });
+
+  it('悬停检测合并到每帧至多一次', () => {
+    let calls = 0;
+    const s = makeStage({}, () => {
+      calls++;
+      return 'slot-0';
+    });
+    s.stage.allocateSlotSurfaces('slot-0', 'canvas2d');
+    for (let i = 0; i < 10; i++) pointer('pointermove', { clientX: 100 + i, clientY: 100 });
+    s.frame();
+    expect(calls).toBe(1);
+    expect(s.log.interactions.map((i) => i.event.type)).toEqual(['hoverStart']);
+    s.stage.dispose();
+  });
+
+  it('快捷键：焦点在可编辑区时不触发', () => {
+    const s = makeStage({ hotkeys: { toggleVisible: 'Alt+Shift+P', openMenu: null } });
+    const press = (): void => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'P', altKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+    };
+    press();
+    expect(s.log.hotkeys).toEqual(['toggleVisible']);
+    const input = document.createElement('input');
+    document.body.append(input);
+    input.focus();
+    press();
+    expect(s.log.hotkeys).toEqual(['toggleVisible']);
+    input.remove();
+    s.stage.dispose();
+  });
+});
+
+describe('帧率、可见性与生命周期（蓝图 3.4、11.1）', () => {
+  it('隐藏时停 rAF，恢复后继续；页面生命周期转交 core', () => {
+    const s = makeStage();
+    s.stage.allocateSlotSurfaces('slot-0', 'canvas2d');
+    expect(s.rafPending).toBe(true);
+    s.frame();
+    expect(s.log.frames.length).toBe(1);
+    s.stage.setVisible(false);
+    expect(s.rafPending).toBe(false);
+    expect(s.stage.frameTier).toBe('hidden');
+    s.stage.setVisible(true);
+    expect(s.rafPending).toBe(true);
+    window.dispatchEvent(new Event('beforeprint'));
+    window.dispatchEvent(new Event('pagehide'));
+    expect(s.log.lifecycle).toEqual(['beforeprint', 'pagehide']);
+    s.stage.dispose();
+  });
+
+  it('隐私面纱以槽位容器 opacity 施加', () => {
+    const s = makeStage();
+    s.stage.allocateSlotSurfaces('slot-0', 'canvas2d');
+    s.stage.setSlotVeil('slot-0', 0.2);
+    const slot = s.root().querySelector<HTMLElement>('.pawge-slot');
+    expect(slot?.style.opacity).toBe('0.2');
+    s.stage.setSlotVeil('slot-0', 1);
+    expect(slot?.style.opacity).toBe('');
+    s.stage.dispose();
+  });
+
+  it('销毁后零残留：监听器、定时器、DOM', () => {
+    const guard = installLeakGuard();
+    try {
+      const s = makeStage({ chrome: new DefaultChrome(), hotkeys: { toggleVisible: 'Alt+P', openMenu: 'Alt+M' } });
+      const surf = s.stage.allocateSlotSurfaces('slot-0', 'canvas2d');
+      surf.acquire('fxOver');
+      s.stage.showBubble({ slotId: 'slot-0', anchorX: 100, anchorY: 100, text: 'hi', theme: 'light', durationMs: 3000 }, []);
+      s.stage.openMenu(10, 10, [{ id: 'a', label: 'A', onSelect: () => undefined }], { theme: 'light', via: 'pointer' });
+      s.stage.dispose();
+      expect(document.querySelector(STAGE_HOST_TAG)).toBeNull();
+    } finally {
+      guard.restore();
+      expect(guard.outstanding(), guard.listeners().join(', ')).toEqual({});
+    }
+  });
+});
+
+describe('DefaultChrome 键盘与焦点（蓝图 3.5）', () => {
+  it('打开时焦点移入，方向键遍历，Esc 关闭并把焦点还给打开前的元素', () => {
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const before = document.createElement('button');
+    document.body.append(before);
+    before.focus();
+    const chrome = new DefaultChrome();
+    chrome.mount(layer);
+    chrome.openContextMenu(10, 10, [
+      { id: 'a', label: 'A', onSelect: () => undefined },
+      { id: 'b', label: 'B', disabled: true, disabledReason: '冷却中' },
+      { id: 'c', label: 'C', children: [{ id: 'c1', label: 'C1', onSelect: () => undefined }] },
+    ], 'light');
+    const items = [...layer.querySelectorAll<HTMLElement>('.pawge-menuitem')];
+    expect(document.activeElement).toBe(items[0]);
+    items[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.activeElement).toBe(items[1]);
+    expect(items[1]?.getAttribute('aria-disabled')).toBe('true');
+    expect(items[1]?.title).toBe('冷却中');
+    items[1]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    items[2]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(items[2]?.getAttribute('aria-expanded')).toBe('true');
+    expect(layer.querySelectorAll('[role="menu"]').length).toBe(2);
+    (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.activeElement).toBe(items[2]);
+    items[2]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(layer.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(before);
+    chrome.dispose();
+    before.remove();
+    layer.remove();
+  });
+
+  it('空白处按下即关闭菜单，且不拦截该事件', () => {
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const chrome = new DefaultChrome();
+    chrome.mount(layer);
+    chrome.openContextMenu(10, 10, [{ id: 'a', label: 'A', onSelect: () => undefined }], 'light');
+    const e = pointer('pointerdown', { clientX: 500, clientY: 500 });
+    expect(e.defaultPrevented).toBe(false);
+    expect(layer.querySelector('[role="menu"]')).toBeNull();
+    chrome.dispose();
+    layer.remove();
+  });
+});
+
+describe('选目标模式（蓝图 5.8）', () => {
+  const cands = [
+    { id: 'p1' as never, rect: { x: 10, y: 10, width: 100, height: 40 }, ok: true as const },
+    { id: 'p2' as never, rect: { x: 10, y: 100, width: 100, height: 40 }, ok: { reason: '太远了' } },
+    { id: 'p3' as never, rect: { x: 10, y: 200, width: 100, height: 40 }, ok: true as const },
+  ];
+
+  it('点中可选候选返回其 id，拦截层随即复原', async () => {
+    const s = makeStage();
+    const p = s.stage.pickTarget(cands, { timeoutMs: 5000, signal: new AbortController().signal });
+    const boxes = s.root().querySelectorAll<HTMLElement>('.pawge-target');
+    expect(boxes.length).toBe(3);
+    expect(s.root().querySelector('.pawge-target-layer')?.hasAttribute('data-active')).toBe(true);
+    boxes[1]?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    boxes[2]?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    expect(await p).toBe('p3');
+    expect(s.root().querySelector('.pawge-target-layer')?.hasAttribute('data-active')).toBe(false);
+    expect(s.root().querySelector('.pawge-listbox')).toBeNull();
+    s.stage.dispose();
+  });
+
+  it('键盘：listbox 方向键 + Enter；不可选项跳不过去也选不中', async () => {
+    const s = makeStage();
+    const p = s.stage.pickTarget(cands, { timeoutMs: 5000, signal: new AbortController().signal });
+    const lb = s.root().querySelector<HTMLElement>('[role="listbox"]');
+    expect(lb?.querySelector('[aria-disabled="true"]')?.getAttribute('aria-description')).toBe('太远了');
+    lb?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    lb?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    lb?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    lb?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(await p).toBe('p3');
+    s.stage.dispose();
+  });
+
+  it('中止与超时返回 null', async () => {
+    const s = makeStage();
+    const ac = new AbortController();
+    const p = s.stage.pickTarget(cands, { timeoutMs: 5000, signal: ac.signal });
+    ac.abort();
+    expect(await p).toBeNull();
+    expect(await s.stage.pickTarget(cands, { timeoutMs: 5, signal: new AbortController().signal })).toBeNull();
+    s.stage.dispose();
+  });
+});

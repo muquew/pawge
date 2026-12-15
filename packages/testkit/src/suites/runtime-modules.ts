@@ -16,6 +16,8 @@ export const NOOP_HOOKS: StageHooks = {
   onFrame: () => undefined,
   onViewportChange: () => undefined,
   onLifecycle: () => undefined,
+  onDiagnostic: () => undefined,
+  onHotkey: () => undefined,
 };
 
 export const NOOP_CHROME: StageChromeProvider = {
@@ -33,7 +35,7 @@ export function describeRuntimeModulesConformance(name: string, opts: RuntimeMod
   describe(`PawgeRuntimeModules 一致性：${name}`, () => {
     it.skipIf(skipDom)('舞台、感知、沙箱可创建并按依赖顺序释放', () => {
       const m = opts.create();
-      const stage = m.createStage({ zIndex: 2147483000, shadowMode: 'open', styleNonce: null, chrome: NOOP_CHROME, hooks: NOOP_HOOKS });
+      const stage = m.createStage({ zIndex: 2147483000, shadowMode: 'open', styleNonce: null, chrome: NOOP_CHROME, hooks: NOOP_HOOKS, hotkeys: null });
       const ids = new Map<string, Element>();
       const sandbox = m.createDomSandbox({ resolver: { resolve: (id) => ids.get(id) ?? null }, proxyHost: stage.proxyHostElement });
       const perception = m.createPerception({

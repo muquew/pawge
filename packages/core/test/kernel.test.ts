@@ -82,6 +82,31 @@ describe('挂载幂等（蓝图 7.5）', () => {
     expect(kernel.getStatus().mounted).toBe(false);
   });
 
+  it('子框架中默认不挂载，发 ERR_IFRAME_SKIPPED；allowIframe 时照常挂载', async () => {
+    const rt = createFakeRuntime();
+    const kernel = createPawgeKernel(rt.modules, config({ frame: 'child' }));
+    const errors: string[] = [];
+    kernel.on('error', (e) => errors.push(e.code));
+    await kernel.mount();
+    expect(errors).toEqual(['ERR_IFRAME_SKIPPED']);
+    expect(kernel.getStatus().mounted).toBe(false);
+    const allowed = createPawgeKernel(createFakeRuntime().modules, config({ frame: 'child', allowIframe: true }));
+    await allowed.mount();
+    expect(allowed.getStatus().mounted).toBe(true);
+    await allowed.unmount();
+  });
+
+  it('存储后端按偏好创建；拿不到所选后端时发可恢复的 ERR_STORAGE_FALLBACK', async () => {
+    const rt = createFakeRuntime();
+    const kernel = createPawgeKernel(rt.modules, config({ storage: 'auto', storageNamespace: 'site-a' }));
+    const errors: Array<[string, boolean]> = [];
+    kernel.on('error', (e) => errors.push([e.code, e.recoverable]));
+    await kernel.mount();
+    expect(rt.backendRequests).toEqual([{ preference: 'auto', namespace: 'site-a' }]);
+    expect(errors).toEqual([['ERR_STORAGE_FALLBACK', true]]);
+    await kernel.unmount();
+  });
+
   it('配置里的宠物在挂载时依次加载并发出 ready', async () => {
     const rt = createFakeRuntime();
     const log: string[] = [];

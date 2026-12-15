@@ -1,5 +1,5 @@
 import type { EntityId, PawgeError, PetDirectorCommand, PetMeta, PetModule, PetSkillMeta, PetWorld, Rect2D, SafetyMode, StageInteractionEvent } from '@pawge/contracts';
-import { createFakeRuntime, MemoryStorageBackend, NOOP_CHROME, type FakeRuntime } from '@pawge/testkit';
+import { createFakeRuntime, NOOP_CHROME, type FakeRuntime } from '@pawge/testkit';
 import { API_VERSION } from '@pawge/vocab';
 import { createPawgeKernel, type KernelConfig, type PawgeKernel } from '../src/index.js';
 
@@ -157,10 +157,13 @@ export function config(over: Partial<KernelConfig> = {}): KernelConfig {
     skillFrequency: 'normal',
     hotkeys: null,
     muted: true,
-    storageBackend: new MemoryStorageBackend(),
+    storage: 'memory',
+    storageNamespace: null,
     chrome: NOOP_CHROME,
     privacy: { pausePerception: false, disabledDomains: [] },
     hostname: 'example.test',
+    frame: 'top',
+    allowIframe: false,
     debug: false,
     localHour: () => 14,
     now: () => 0,

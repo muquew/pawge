@@ -1,6 +1,5 @@
 import type { PawgeRuntimeModules, StageChromeProvider, StageHooks } from '@pawge/contracts';
 import { describe, expect, it } from 'vitest';
-import { MemoryStorageBackend } from '../doubles/memory-storage.js';
 
 export interface RuntimeModulesConformanceOptions {
   readonly create: () => PawgeRuntimeModules;
@@ -60,9 +59,19 @@ export function describeRuntimeModulesConformance(name: string, opts: RuntimeMod
       stage.dispose();
     });
 
+    it('存储后端工厂：memory 偏好返回 memory 后端；auto 总能返回一个可用后端', async () => {
+      const m = opts.create();
+      const mem = m.createStorageBackend('memory', null);
+      expect(mem.kind).toBe('memory');
+      expect(await mem.put('k', { petId: 'p', schemaVersion: 1, updatedAt: 0, revision: 1, payload: 1 }, null)).toBe(true);
+      expect(await mem.get('k')).toMatchObject({ revision: 1 });
+      const auto = m.createStorageBackend('auto', 'ns');
+      expect(['indexeddb', 'localstorage', 'memory', 'extension']).toContain(auto.kind);
+    });
+
     it('存储工厂返回按宠隔离的作用域存储', async () => {
       const m = opts.create();
-      const storage = m.createStorage(new MemoryStorageBackend());
+      const storage = m.createStorage(m.createStorageBackend('memory', null));
       const a = storage.scoped('pet-a', 1, null);
       const b = storage.scoped('pet-b', 1, null);
       await a.writeState({ n: 1 });

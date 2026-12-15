@@ -17,6 +17,9 @@
       "path": "./packages/perception"
     },
     {
+      "path": "./packages/kit-skills"
+    },
+    {
       "path": "./packages/testkit"
     },
     {

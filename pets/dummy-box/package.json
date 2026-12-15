@@ -1,7 +1,7 @@
 {
   "name": "@pawge/pet-dummy-box",
   "version": "0.0.0",
-  "description": "四维正交灰盒验证宠物：纯代码躯体、运动、大脑与管线，只依赖契约（蓝图 2.3 第 3 条、10 阶段 0）",
+  "description": "四维正交灰盒验证宠物：纯代码躯体、运动、大脑与管线，经 createModularPet 组装（蓝图 2.3 第 3 条、10 阶段 0）",
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -12,13 +12,16 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsdown"
   },
   "dependencies": {
     "@pawge/contracts": "workspace:*",
-    "@pawge/vocab": "workspace:*"
+    "@pawge/vocab": "workspace:*",
+    "@pawge/kit-skills": "workspace:*"
   },
   "devDependencies": {
     "@pawge/testkit": "workspace:*"

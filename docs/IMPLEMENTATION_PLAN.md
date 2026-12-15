@@ -68,6 +68,7 @@
 | G10 | `PawgeDiagnostics` 需要感知扫描耗时分位数、平台数与变更风暴降级的诊断（4.4、7.4），但 `PerceptionController` 与 `createPerception` 都没有出口 | `PerceptionController.getStats()` 返回 `PerceptionStats`（`scanMsP50`、`scanMsP95`、`platformCount`、`degraded`）；`createPerception` 的依赖增加 `onDiagnostic`；诊断记录统一为 `DiagnosticEntry` 类型（`StageHooks.onDiagnostic` 同用） |
 | G11 | 实现内核时发现的五处缺口：菜单“睡觉 / 叫醒”没有对应指令；`SkillFrequency` 与“技能名气泡”开关、`appPages: 'edge'` 无法传到宠物；`avertGaze` 需要“焦点在敏感框内”，快照只给出回避区不给焦点；菜单小红点无字段；记忆导入导出需要文件下载与选择，而内核不碰 DOM | `PetDirectorCommand` 增加 `{ type: 'rest'; asleep }`；`PetWorld.prefs`（`skillFrequency`、`skillNameBubble`、`edgeOnly`）；`signals.focusedAvoidZoneId`（感知层沿焦点祖先链比对已登记回避区，只比对身份）；`ContextMenuAction.badge`；`StageController.saveFile` / `openFile`。另定两条约定：宠物 id `pawge` 保留给内核存放访客偏好，宠物作用域内 `pawge:` 前缀的键保留给内核（首次引导状态）；宠物显示名取宠物词典键 `pet.name`，缺省为 `meta.id`。首次见面引导改由 `core` 统一负责（原列在 P2.2 的 `createModularPet`） |
 | G12 | `PawgeOptions.storage` / `storageNamespace` 选择物理后端，但 `PawgeRuntimeModules.createStorage(backend)` 要求调用方先拿到后端：`createPawgeWith` 的自定义模块无从得知该用哪个后端，扩展又要换成自己的后端 | `PawgeRuntimeModules` 增加 `createStorageBackend(preference, namespace)`；内核挂载时按配置创建后端，返回的 `kind` 与偏好不符（含 `'auto'` 落到内存）时发可恢复的 `ERR_STORAGE_FALLBACK`。顶层窗口守卫与 `disabledDomains` 一样放在内核（配置项 `frame`、`allowIframe`），组装根只负责读取环境 |
+| G13 | 蓝图 7.4 定义了 `skill` 事件（start / complete / aborted），但 `PetModule` 没有任何途径把技能生命周期告诉内核：内核不理解技能内部，只能轮询 `getInspectState()`，而且分不清完成与中止 | `PetWorld.emitState` 的 patch 增加可选 `skillEvent: { skillId, stage }`，内核收到即发出 `skill` 事件；`createModularPet` 由 `SkillRunner` 自动上报，自定义宠物按需调用 |
 
 另：`Studio` 使用 React 只限 `apps/studio`；库包零框架依赖。
 
@@ -159,6 +160,12 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 
 - 内容：`SkillRunner`（`AbortController` 五阶段协程、`SkillExecutionContext` 全部成员、`waitForMarker`、渲染层与 16 个 FIFO 印记池、`allowedTier` 计算与降级阶梯）；`createModularPet`（2.2 组装、1.4 第 4 步内部顺序：安全裁决→Mind→技能→运动 120Hz→管线；变体切换；`getSkillStates`、`getTargetCandidates`）；材质反应表与动词过滤（5.7 全部四条规则，含锚定平台规则）；`SkillFrequency` 与静默时机（5.8）；`SkillReadiness` 就绪表；双击招牌技能。
 - 验收：`describeSkillConformance`：任意毫秒 abort 后无残留租约、无残留渲染层、协程 Promise 结算；降级阶梯在四档 `domEffects` × 减动效 × 安全模式组合下都走到一个有完整表现的分支（真值表测试）；打扰配额计数测试；`dummy-box` 改为经 `createModularPet` 组装后仍通过阶段 0 全部套件。
+- 实现说明：
+  - 技能时间只随 `step(dt)` 前进（宠物降帧、暂停时技能同步停住）；中止时效果、道具层、印记释放与 `rollbackMine` 当帧完成，不等协程退栈，新协程要等旧协程结算后才开始；中止后 2s（真实时间）仍未结算按故障交给槽位熔断器。
+  - 自主施放只能选就绪表中 `ready` 的技能（频率、静默时机、冷却、安全裁决、配额、适配度、材质过滤全部满足）；外接大脑 `plan()` 的结果同样经就绪表复核，不就绪即丢弃。
+  - 点播不受频率与静默时机限制；会话被占时排队并提示“稍等”，10s 内未轮到则摊手放弃。
+  - 引擎通用台词与原因文案（`kit.skill.*`、`kit.target.*`）由 `createModularPet` 并入宠物词典，宠物同名键优先。约定台词键 `line.thrown.dizzy`：词典里有就在被用力抛出后说。
+  - G13：技能生命周期经 `emitState` 的 `skillEvent` 上报给内核。
 
 ### P2.3 `kit-skills` 六大互动组件 + `dummy-box` 每动词最小技能
 

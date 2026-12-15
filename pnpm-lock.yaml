@@ -78,6 +78,19 @@ importers:
         specifier: workspace:*
         version: link:../testkit
 
+  packages/kit-skills:
+    dependencies:
+      '@pawge/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@pawge/vocab':
+        specifier: workspace:*
+        version: link:../vocab
+    devDependencies:
+      '@pawge/testkit':
+        specifier: workspace:*
+        version: link:../testkit
+
   packages/perception:
     dependencies:
       '@pawge/contracts':
@@ -162,6 +175,9 @@ importers:
       '@pawge/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@pawge/kit-skills':
+        specifier: workspace:*
+        version: link:../../packages/kit-skills
       '@pawge/vocab':
         specifier: workspace:*
         version: link:../../packages/vocab

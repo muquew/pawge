@@ -62,8 +62,13 @@ export function createPixelPet(pack, options = {}) {
   // complementary hue, the way a real panther chameleon displays.
   function palette(base, flashK) {
     let [h, s, l] = rgbHsl(base);
-    s = Math.max(0.42, Math.min(0.78, s));
-    l = Math.max(0.36, Math.min(0.58, l));
+    // Camouflage must be able to go pale (white card), dark (code block)
+    // or near-neutral (ink heading) — only clamp enough to stay readable.
+    // Pattern contrast flips direction with lightness so barring/stripe
+    // survive on pale and dark skins alike.
+    s = Math.max(0.14, Math.min(0.8, s));
+    l = Math.max(0.2, Math.min(0.68, l));
+    const dir = l > 0.55 ? -1 : 1; // pattern steps away from the base tone
     const fk = flashK || 0;
     const barHue = h + 150 * fk;
     const tones = [
@@ -76,14 +81,14 @@ export function createPixelPet(pack, options = {}) {
     ];
     return {
       tones,
-      outline: rgbCss(hslRgb(h, Math.min(0.65, s * 0.85), 0.14)),
+      outline: rgbCss(hslRgb(h, Math.min(0.65, Math.max(0.18, s * 0.85)), Math.min(0.3, Math.max(0.1, l - 0.34)))),
       deep: tones[4], body: tones[2], light: tones[1],
       belly: rgbCss(hslRgb(h - 14, s * 0.38, Math.min(0.8, l + 0.26))),
       bellyShade: rgbCss(hslRgb(h - 8, s * 0.5, Math.min(0.62, l + 0.1))),
-      bar: rgbCss(hslRgb(barHue, Math.min(0.88, s + 0.22 * fk), l - 0.06 + 0.24 * fk)),
-      barDeep: rgbCss(hslRgb(barHue, Math.min(0.9, s + 0.18 * fk), l - 0.15 + 0.2 * fk)),
-      stripe: rgbCss(hslRgb(h - 16, s * 0.45, Math.min(0.78, l + 0.17 + 0.08 * fk))),
-      spot: rgbCss(hslRgb(h - 20, s * 0.38, Math.min(0.82, l + 0.26 + 0.06 * fk))),
+      bar: rgbCss(hslRgb(barHue, Math.min(0.88, s + 0.1 + 0.22 * fk), l + dir * 0.13 + 0.24 * fk)),
+      barDeep: rgbCss(hslRgb(barHue, Math.min(0.9, s + 0.14 + 0.18 * fk), l + dir * 0.22 + 0.2 * fk)),
+      stripe: rgbCss(hslRgb(h - 16, Math.max(0.1, s * 0.5), l - dir * 0.14 + 0.08 * fk)),
+      spot: rgbCss(hslRgb(h - 20, Math.max(0.08, s * 0.42), l - dir * 0.2 + 0.06 * fk)),
       crest: rgbCss(hslRgb(h + 10 * fk, s, l - 0.09)),
     };
   }
@@ -620,12 +625,13 @@ export function createPixelPet(pack, options = {}) {
   /* ---------- perception + color sampling ---------- */
   const platformSelector = options.platformSelector
     || (pack && pack.platformSelector)
-    || '[data-platform], h1, h2, h3, pre, blockquote, article';
+    || '[data-platform], h1, h2, h3, h4, pre, blockquote, article, figure, img, table, button, [role="tab"], nav a, li';
   function platforms() {
     const list = [];
     const seen = new Set();
     document.querySelectorAll(platformSelector).forEach((el) => {
       if (seen.has(el) || el.closest('[data-pawge-ignore]')) return;
+      if (el.closest('form, [data-pawge-zone]')) return; // never perch on form/privacy areas
       seen.add(el);
       const r = el.getBoundingClientRect();
       if (r.width < 60 || r.height < 18) return;
@@ -635,27 +641,155 @@ export function createPixelPet(pack, options = {}) {
   }
   function parseColor(css) {
     const m = /rgba?\(([^)]+)\)/.exec(css || ''); if (!m) return null;
-    const p = m[1].split(',').map(Number);
-    if (p.length > 3 && p[3] < 0.25) return null;
-    return p.slice(0, 3);
+    const p = m[1].replace(/\//g, ' ').split(/[\s,]+/).filter(Boolean).map(Number);
+    if (p.length < 3 || p.some(Number.isNaN)) return null;
+    return { rgb: p.slice(0, 3), a: p.length > 3 ? p[3] : 1 };
   }
+  const over = (fg, bg) => fg.a >= 1 ? fg.rgb : mix(bg, fg.rgb, Math.max(0, Math.min(1, fg.a)));
+  // every color stop of a gradient (computed style normalizes to rgb/rgba)
+  function gradientColor(bgImage) {
+    if (!bgImage || !/gradient\(/.test(bgImage)) return null;
+    const stops = [...bgImage.matchAll(/rgba?\([^)]+\)/g)]
+      .map((m) => parseColor(m[0])).filter((c) => c && c.a > 0.05);
+    if (!stops.length) return null;
+    const w = stops.reduce((n, c) => n + c.a, 0);
+    return stops.reduce((acc, c) => acc.map((v, i) => v + c.rgb[i] * c.a / w), [0, 0, 0]);
+  }
+  // dominant color of an image/canvas/video/svg: small offscreen draw,
+  // saturation-weighted bucket vote so a colorful subject beats backdrop.
+  const imgColorCache = new WeakMap();
+  function imageColor(el) {
+    const src = el.currentSrc || el.src || '';
+    const hit = imgColorCache.get(el);
+    if (hit && hit.src === src) return hit.rgb;
+    let rgb = null;
+    try {
+      const c = document.createElement('canvas'); c.width = 24; c.height = 24;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(el, 0, 0, 24, 24);
+      const d = g.getImageData(0, 0, 24, 24).data;
+      const buckets = new Map(); let tr = 0, tg = 0, tb = 0, tn = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 128) continue;
+        const px = [d[i], d[i + 1], d[i + 2]];
+        tr += px[0]; tg += px[1]; tb += px[2]; tn++;
+        const key = px.map((v) => v >> 5).join(',');
+        const sat = rgbHsl(px)[1];
+        const b = buckets.get(key) || { w: 0, r: 0, g: 0, b: 0 };
+        const wgt = 0.35 + sat; b.w += wgt; b.r += px[0] * wgt; b.g += px[1] * wgt; b.b += px[2] * wgt;
+        buckets.set(key, b);
+      }
+      if (tn) {
+        let best = null;
+        for (const b of buckets.values()) if (!best || b.w > best.w) best = b;
+        const dom = [best.r / best.w, best.g / best.w, best.b / best.w];
+        rgb = mix(dom, [tr / tn, tg / tn, tb / tn], 0.35); // dominant, averaged
+      }
+    } catch (_) { rgb = null; } // tainted / not loaded yet: caller falls back
+    if (rgb) imgColorCache.set(el, { src, rgb });
+    return rgb;
+  }
+  // background-image: url(...) loads async; re-adopt once it lands.
+  const bgImgCache = new Map();
+  function bgImageColor(bgImage) {
+    const m = /url\(["']?([^"')]+)["']?\)/.exec(bgImage || '');
+    if (!m) return null;
+    if (bgImgCache.has(m[1])) return bgImgCache.get(m[1]);
+    bgImgCache.set(m[1], null);
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => { bgImgCache.set(m[1], imageColor(im)); adoptColor(); };
+    im.src = m[1];
+    return null;
+  }
+  /**
+   * Dominant color of ANY element it stands on. Candidates compete by
+   * coverage x saturation: the element's own surface (bg composited over
+   * ancestors, gradient stops, bg image), its border and text, a media
+   * child (image average), and saturated descendant accents (a coral
+   * button inside a white card tints, never replaces, the card color).
+   */
   function sampleElementColor(el) {
-    if (!el) return NATURAL;
+    if (!el) return NATURAL.slice();
     const cs = getComputedStyle(el);
-    const bg = parseColor(cs.backgroundColor);
-    const [bh, bs, bl] = bg ? rgbHsl(bg) : [0, 0, 1];
-    let pick = null;
-    if (bg && bs > 0.22 && bl > 0.16 && bl < 0.9) pick = bg;         // saturated surface: match it
-    else {                                                             // pale surface: borrow accent
-      const border = parseColor(cs.borderTopColor), fg = parseColor(cs.color);
-      pick = (border && rgbHsl(border)[1] > 0.25) ? border
-        : (fg && rgbHsl(fg)[1] > 0.2) ? fg
-        : bg ? mix(bg, NATURAL, 0.55) : NATURAL;
+    const rect = el.getBoundingClientRect();
+    const area = Math.max(1, rect.width * rect.height);
+    const cands = []; // {rgb, w}
+    const add = (rgb, w, src) => { if (rgb && w > 0) cands.push({ rgb, w, src }); };
+    // media: the picture IS the surface
+    const media = /^(IMG|CANVAS|VIDEO)$/.test(el.tagName) ? el
+      : el.querySelector(':scope > img, :scope > canvas, :scope > video, :scope > picture img');
+    if (media) {
+      const mr = media.getBoundingClientRect();
+      add(imageColor(media), 0.25 + 2.2 * Math.min(1, (mr.width * mr.height) / area));
     }
-    // keep a chameleon identity: blend toward natural green, clamp liveliness
-    let c = mix(pick, NATURAL, bs > 0.3 ? 0.05 : 0.26);
-    let [h, s, l] = rgbHsl(c);
-    return hslRgb(h, Math.max(0.42, Math.min(0.78, s)), Math.max(0.37, Math.min(0.58, l)));
+    // own surface: gradient / bg-image over bg color over ancestor chain
+    let surface = null;
+    const grad = gradientColor(cs.backgroundImage);
+    const bgImg = grad ? null : bgImageColor(cs.backgroundImage);
+    const ownBg = parseColor(cs.backgroundColor);
+    if (grad || bgImg) surface = grad || bgImg;
+    if (ownBg && ownBg.a > 0.03) surface = surface ? over({ rgb: surface, a: 0.85 }, ownBg.rgb) : null;
+    if (!surface || (ownBg && ownBg.a < 1)) {
+      let anc = el.parentElement, under = null;
+      while (anc && !under) {
+        const acs = getComputedStyle(anc);
+        under = gradientColor(acs.backgroundImage) || bgImageColor(acs.backgroundImage);
+        const abg = parseColor(acs.backgroundColor);
+        if (!under && abg && abg.a > 0.03) under = abg.rgb;
+        anc = anc.parentElement;
+      }
+      under = under || [255, 255, 255];
+      surface = surface ? surface : (ownBg && ownBg.a > 0.03 ? over(ownBg, under) : under);
+    }
+    const surfaceSat = rgbHsl(surface)[1] * Math.sin(Math.PI * Math.min(0.98, Math.max(0.02, rgbHsl(surface)[2])));
+    const ownSurface = Boolean(grad || bgImg || (ownBg && ownBg.a > 0.5));
+    // an inherited backdrop (transparent heading/li) is not the element's
+    // own color — its text is. Only an owned surface dominates.
+    add(surface, media ? 0.35 : ownSurface ? 1.6 : 0.35, 'surface');
+    // border + text: what a heading/button actually shows
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+      const bw = parseFloat(cs[`border${side}Width`]) || 0;
+      const bc = parseColor(cs[`border${side}Color`]);
+      if (bw > 0 && bc && bc.a > 0.1) add(over(bc, surface), 0.22 + Math.min(0.5, bw / 6), 'accent');
+    }
+    const fg = parseColor(cs.color);
+    const isTexty = /^(H1|H2|H3|H4|H5|H6|A|BUTTON|LI|BLOCKQUOTE|PRE|TD|TH)$/.test(el.tagName)
+      || (el.textContent || '').trim().length > 0;
+    if (fg && fg.a > 0.1) add(over(fg, surface), isTexty ? 0.85 : 0.25, 'text');
+    // descendant accents, area-weighted (bounded scan)
+    let accentW = 0;
+    const kids = el.querySelectorAll('*');
+    for (let i = 0; i < Math.min(kids.length, 48); i++) {
+      const k = kids[i];
+      if (k.closest('[data-pawge-ignore]')) continue;
+      const kcs = getComputedStyle(k);
+      const kr = k.getBoundingClientRect();
+      const frac = Math.min(1, (kr.width * kr.height) / area);
+      if (frac < 0.01) continue;
+      const kGrad = gradientColor(kcs.backgroundImage);
+      const kBg = parseColor(kcs.backgroundColor);
+      const kCol = kGrad || (kBg && kBg.a > 0.5 ? kBg.rgb : null);
+      if (kCol && rgbHsl(kCol)[1] * Math.sin(Math.PI * Math.min(0.98, Math.max(0.02, rgbHsl(kCol)[2]))) > 0.18) { add(kCol, 1.6 * Math.sqrt(frac), 'accent'); accentW += frac; }
+    }
+    // box-shadow color is part of how the element reads (coral quote shadow)
+    const shadow = parseColor((cs.boxShadow || '').match(/rgba?\([^)]+\)/)?.[0]);
+    if (shadow && shadow.a > 0.1) add(over(shadow, surface), 0.55, 'accent');
+    // score: coverage, boosted when saturated and the surface is neutral.
+    // Effective saturation fades near white/black, where hue is meaningless
+    // (cream paper must not read as saturated amber).
+    const effSat = (rgb) => { const [, ss, ll] = rgbHsl(rgb); return ss * Math.sin(Math.PI * Math.min(0.98, Math.max(0.02, ll))); };
+    let best = null, bestScore = -1;
+    for (const c of cands) {
+      const sat = effSat(c.rgb);
+      const score = c.w * (0.55 + sat) * (surfaceSat < 0.18 && sat > 0.18 ? 1.5 : 1);
+      if (score > bestScore) { bestScore = score; best = c; }
+    }
+    let pick = best ? best.rgb : surface;
+    // an accent winner on a neutral surface reads as a tint of that surface
+    if (best && best.src === 'accent' && surfaceSat < 0.18 && !media) pick = mix(surface, pick, 0.62);
+    const [h, s, l] = rgbHsl(pick);
+    const sOut = s < 0.06 ? s : Math.max(0.16, Math.min(0.8, s * (0.15 + 0.85 * Math.sin(Math.PI * Math.min(0.98, Math.max(0.02, l))))));
+    return hslRgb(h, sOut, Math.max(0.24, Math.min(0.66, l)));
   }
 
   /* ---------- pet & brain ---------- */
@@ -1192,7 +1326,9 @@ export function createPixelPet(pack, options = {}) {
 
     if (!reduced && !frozen) {
       /* skin color glides toward the element it stands on */
-      const k = 1 - Math.pow(0.965, dt);
+      if (pet.plat && (pet.state === 'idle' || pet.state === 'sit' || pet.state === 'sleep')
+          && now - (pet.colorAt || 0) > 1600) { pet.colorAt = now; adoptColor(); }
+      const k = 1 - Math.pow(0.94, dt);
       pet.color = mix(pet.color, pet.colorTarget, k);
       if (now > pet.moodUntil && pet.mood !== 'normal' && pet.state !== 'sleep') pet.mood = 'normal';
       if (pet.pokeT > 0) pet.pokeT -= dt;
@@ -1882,12 +2018,15 @@ export function createPixelPet(pack, options = {}) {
     poke: pokeReact,
     say,
     platforms,
+    sampleElementColor,
     isNight,
     getState() {
       return {
         mode: pet.state, x: pet.x, y: pet.y, dir: pet.dir,
         mood: pet.mood, casting: casting ? casting.id : null,
         platformEl: pet.plat ? pet.plat.el : null,
+        color: pet.color.map(Math.round),
+        colorTarget: pet.colorTarget.map(Math.round),
       };
     },
     goToElement(el) {

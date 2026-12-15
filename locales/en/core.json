@@ -7,15 +7,13 @@
   "kind.card": "Card",
   "kind.nav": "Nav",
   "kind.table": "Table",
-
+  "kind.list": "List",
   "zone.password": "Zone · Password",
   "zone.payment": "Zone · Payment",
   "zone.captcha": "Zone · CAPTCHA",
   "zone.default": "Restricted",
-
   "overlay.platformTitle": "Click to step onto {label}",
   "cmd.stepOnto": "Step onto {label}",
-
   "brain.idleRest": "Resting on ground",
   "brain.standBy": "Standing by",
   "brain.calmIdle": "Calm idle",

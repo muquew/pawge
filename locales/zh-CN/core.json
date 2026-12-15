@@ -7,15 +7,13 @@
   "kind.card": "卡片",
   "kind.nav": "导航",
   "kind.table": "表头",
-
+  "kind.list": "列表",
   "zone.password": "禁区 · 密码",
   "zone.payment": "禁区 · 支付字段",
   "zone.captcha": "禁区 · 验证码区",
   "zone.default": "禁区",
-
   "overlay.platformTitle": "点击让宠物站到该「{label}」平台",
   "cmd.stepOnto": "站上{label}",
-
   "brain.idleRest": "地面小憩",
   "brain.standBy": "静候陪伴",
   "brain.calmIdle": "安分静待",

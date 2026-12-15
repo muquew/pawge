@@ -3,7 +3,7 @@
  * 从零设计：只依赖标准 DOM 与 CSS 几何信息，零引擎硬编码、零外链依赖。
  *
  * 输出两类核心空间数据（统一以文档坐标 docLeft/docTop 为基准，支持零回流视口投影）：
- * - platforms: 可站立元素集合（heading / image / button / code / quote / card）
+ * - platforms: 可站立元素集合（heading / image / button / code / quote / card / nav / table / list）
  * - restrictedZones: 敏感输入禁区（password / payment / captcha，永不落脚）
  * - inputExclusions: 所有非敏感普通输入控件外包框（永不落脚且阻止外层容器成为平台）
  */
@@ -563,6 +563,7 @@ export class PagePerception {
     });
 
     this.root.querySelectorAll('blockquote').forEach((el) => pushCandidate(el, 'quote'));
+    this.root.querySelectorAll('li').forEach((el) => pushCandidate(el, 'list', null, 64, 20));
     this.root.querySelectorAll('img, figure').forEach((el) => {
       if (el.tagName === 'FIGURE' && el.querySelector('img')) {
         const img = el.querySelector('img');
@@ -575,6 +576,7 @@ export class PagePerception {
 
     this.root.querySelectorAll('button, [role="button"], a').forEach((el) => {
       if (el.closest('[class*="code-box"], [class*="code-block"]')) return;
+      if (el.getAttribute('role') === 'tab' || el.getAttribute('role') === 'menuitem') return; // nav kind below
       if (el.tagName === 'A') {
         const s = window.getComputedStyle(el);
         const cls = el.className || '';
@@ -605,7 +607,7 @@ export class PagePerception {
     });
 
     // 3. 去重几乎重合的顶部台沿（保留更精准的媒体/代码块/表头/按钮）
-    const priority = { code: 7, table: 6, image: 5, button: 4, quote: 3, heading: 3, nav: 2, card: 1 };
+    const priority = { code: 7, table: 6, image: 5, button: 4, quote: 3, heading: 3, nav: 2, list: 2, card: 1 };
     candidates.sort((a, b) => (priority[b.kind] || 0) - (priority[a.kind] || 0));
 
     const kept = [];

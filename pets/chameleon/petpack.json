@@ -20,7 +20,7 @@
     "accentDark": "#e2547a",
     "blush": "#ffb3a0"
   },
-  "platformSelector": "[data-platform], h1, h2, h3, pre, blockquote, article",
+  "platformSelector": "[data-platform], h1, h2, h3, h4, pre, blockquote, article, figure, img, table, button, [role=\"tab\"], nav a, li",
   "supportedPoses": [
     "stand",
     "walk",

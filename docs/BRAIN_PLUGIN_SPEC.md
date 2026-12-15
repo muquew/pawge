@@ -118,6 +118,6 @@ const brain = new BehaviourBrain({
 Hour resolution precedence (highest first), for testing day/night without changing the OS clock:
 
 1. `brain.setLocalHourOverride(hourOrNull)` — instance override in `[0, 24)` (`2` = `02:00`; `null` restores normal resolution).
-2. `window.__PAWGE_LOCAL_HOUR__` — page-wide numeric override (automated checks, Studio toggles).
+2. `window.__PAWGE_LOCAL_HOUR__` — page-wide numeric override (automated checks, demo toggles).
 3. `getLocalHour()` constructor callback — custom clock provider.
 4. `new Date().getHours()` — system local hour.

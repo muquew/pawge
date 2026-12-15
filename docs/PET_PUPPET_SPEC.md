@@ -8,7 +8,7 @@ Two layers: **generic performance engine + pure-data pet pack**.
 
 1. **Puppet runtime engine (`dist/pet-engine.min.js`)** — zero dependencies; 14-bone forward-kinematics rig, 2.5D pseudo-turn with depth-occlusion switching, Verlet soft-body chains (ribbons, tails, ears; floor-clamped), and a three-layer parallel state machine (Body, Expression, Eye). Performance only: when to walk, climb, sleep, or yield is decided externally by the page runtime (`PageWalker` + `BehaviourBrain`) or host code via standard APIs.
 2. **Pet pack (`*.petpack.json`)** — one pet = one standalone JSON file (parts, bone pivots, soft-chain tuning, expression presets, supported poses). Parts are SVG vector primitives (`path`, `rect`, `circle`, `ellipse`) or transparent bitmap sprites (`type: "image"`, `.png` / `.webp` / `.svg`); packing (`tools/pack/pack.mjs`) inlines local images as Data URIs. The built-in `bookmark` pack (`pets/bookmark/`) is a reference pet, not the Pawge brand.
-3. **Pawge Studio (`apps/studio/`)** — pet-agnostic workbench: load any `.petpack.json`, test `80` / `120` / `240` sizes on `light` / `dark` / `color` backdrops, slow-motion and single-frame stepping, live physics/2.5D sliders, reference-sheet overlays, bone-pivot inspection, single-file pack export.
+3. **Pixel renderer (`packages/puppet/src/renderer-pixel.js`)** — first-class alongside the SVG puppet: packs declaring `renderer: 'pixel'` (e.g. `pets/chameleon/`) are drawn procedurally in code and carry their own perception, gait, camouflage, brain, and verb skills; `mount()` routes by pack renderer. Pixel packs declare `species`, `palette`, `expressions`, `supportedPoses`, and `skills` (each with a renderer `verb`) instead of `rig`/`parts`.
 
 ## 2. Standard Rig, Coordinates, and 2.5D Occlusion
 
@@ -62,9 +62,9 @@ Validated by [`tools/pack/validate.mjs`](../tools/pack/validate.mjs).
 |---|---|---|---|
 | `formatVersion` | Yes | `number` | Must be `1`; the validator rejects any other value. |
 | `id` | Yes | `string` | Matches `/^[a-z0-9_-]+$/`; filename `<id>.petpack.json` and global pack cache key. |
-| `name` | Yes | `string` | Non-empty display name (Studio, host UIs). |
+| `name` | Yes | `string` | Non-empty display name (host UIs). |
 | `description` | No | `string` | Short summary. |
-| `referenceImage` | No | `string` | Relative path to design sheet for Studio overlay; stripped from production exports by `pack.mjs`. |
+| `referenceImage` | No | `string` | Relative path to design sheet for design-sheet overlay; stripped from production exports by `pack.mjs`. |
 | `viewBox` | Yes | `object` | `{ width, height, originX, originY }`, all finite numbers; ground contact is `(originX, originY)` in SVG space. |
 | `palette` | Yes | `object` | Required: `body`, `stroke` (strings), `strokeWidth` (number). Optional: `bodyShade`, `accent`, `accentDark`, `blush`. Parts may reference `$body`, `$bodyShade`, `$stroke`, `$accent`, `$accentDark`, `$foldShade`, `$bodyFlat`. |
 | `rig` | Yes | `object` | Required pivots `{ x, y }`: `bodyPivot` (relative to ground origin); `legLPivot`, `legRPivot`, `armLPivot`, `armRPivot`, `facePivot`, `clipPivot` (relative to `bodyPivot`); positive `eyeSpan`. Optional: `bodyHalfWidth`, `eyeY`, `mouthY`, `ribbonSide` (`1` or `-1`). |
@@ -105,7 +105,7 @@ A skill is a page interaction: the pet does a visible, reversible thing to page 
 - `element` (optional with `interaction`): one of 10 — `fire`, `water`, `electric`, `ice`, `wind`, `shadow`, `light`, `gravity`, `sound`, `data`. It sets ink colour and material affinity for target picking. Legacy skills that declare only `element` + `effects` (1–3 of the 13 primitives) still validate and run: the engine maps the element to a page interaction (e.g. `data` → `pluck-glyph`, `gravity` → `bookmark-tie`).
 - `mark` (optional, bilingual): seal text for `interaction: "stamp"` (default 已阅 / READ).
 - `pose` must be declared in `supportedPoses` (usually `cast`; missing at runtime falls back to `stand`). `name`/`line` are bilingual; `weight` biases autonomous choice; `targetPreference` biases target picking.
-- `castPose` (optional) picks the cast body language layered over the `cast_enter`/`cast`/`cast_exit` timing: `variant` is one of `spin`, `reach` (tiptoe reach-up), `sweep` (horizontal ribbon sweep), `fling`, `magnet` (pulled forward + clip tremble), `hop` (small hop + page-flip sway), `tap`, `orbit`, `breeze`. `amplitude` (0–1.5) scales the pose, `wind` (-2–2) scales ribbon wind. `description` (optional, bilingual) is shown in Studio's Skills tab.
+- `castPose` (optional) picks the cast body language layered over the `cast_enter`/`cast`/`cast_exit` timing: `variant` is one of `spin`, `reach` (tiptoe reach-up), `sweep` (horizontal ribbon sweep), `fling`, `magnet` (pulled forward + clip tremble), `hop` (small hop + page-flip sway), `tap`, `orbit`, `breeze`. `amplitude` (0–1.5) scales the pose, `wind` (-2–2) scales ribbon wind. `description` (optional, bilingual) is shown in the demo-site showcase.
 - `particle.color` tints the interaction's ink/ribbon accent; `particle.shape` names the material motif (`paper-scrap`, `ribbon`, `dart`, `clip`, `glyph`, `ink-drop`, `ink-bloom`, `ember-scrap`, `frost`, `static-scrap`, `paper-ring`, `ash-scrap`, `paper-petal`).
 
 ### Minimal Valid Example
@@ -140,5 +140,5 @@ Passes `node tools/pack/validate.mjs my-pet.petpack.json` as written:
 
 1. Copy [`pets/_template/`](../pets/_template/petpack.json) to `pets/<new_id>/`; fill in `viewBox`, `palette`, `rig`, `parts`, `expressions`.
 2. Validate: `node tools/pack/validate.mjs pets/<new_id>/petpack.json`
-3. Pack (`dist/packs/<new_id>.petpack.json`, offline `.petpack.js` fallback, Studio `manifest.js`): `node tools/pack/pack.mjs --all`
-4. Open `apps/studio/index.html` (or drag the `.petpack.json` into Studio); verify at `80` / `120` / `240` px on light/dark/color backdrops, tune physics, export the finalized `.petpack.json`.
+3. Pack (`dist/packs/<new_id>.petpack.json`, offline `.petpack.js` fallback, `manifest.js`): `node tools/pack/pack.mjs --all`
+4. Mount it on the demo site (`apps/site/`, showcase section) or any page via `Pawge.mount({ pet: '<new_id>' })`; verify poses, expressions, and skills live, then ship the finalized `.petpack.json`.

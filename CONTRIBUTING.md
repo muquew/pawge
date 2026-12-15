@@ -38,7 +38,7 @@ PR 评论、任务书用中文，不受此限。
   `revert` 回滚（正文写明回滚哪一个、为什么）。
 - scope：受影响模块，跨模块逗号并列不加空格。常用：`puppet`、
   `core`、`cdn`、`pawge`、`react`、`vue`、`svelte`、`angular`、
-  `wordpress`、`studio`、`site`、`pets`、`tools`、`docs`、`repo`；
+  `wordpress`、`site`、`pets`、`tools`、`docs`、`repo`；
   文档子域可用 `tasks`、`roadmap` 等。说不清可省略，但优先写。
 - subject：祈使句、小写开头、结尾无句号；说清改了什么，不写过程
   （`fix ribbon kink on ground contact`，不是 `fix bug` / `WIP`）。

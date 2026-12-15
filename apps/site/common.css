@@ -1,79 +1,66 @@
-/* Pawge 官网共享基础系统 — 对齐 docs/BRAND.md */
+/* Pawge 官网 — pixel 页的感觉：奶油方格纸、粗墨边、硬阴影、方角。
+ * 两只宠物住在同一张格纸上；页面元素就是它们的枝条与台沿。 */
 :root {
-  --ink: #3C3633;
-  --ink-muted: #655B54;
-  --ink-soft: #81766F;
-  --paper: #FFF9F2;
-  --cream: #FEF1E9;
+  --ink: #263238;
+  --ink-muted: #4A5A61;
+  --ink-soft: #71828A;
+  --paper: #FDF6E9;
   --surface: #FFFFFF;
-  --border: #E8D9CF;
-  --border-strong: #D6C2B5;
-  --coral: #EA6B58;
-  --coral-text: #C24634;
-  --dark-bg: #2E2927;
-  --dark-border: #4A423E;
-  --dark-text: #FFF9F2;
-  --dark-muted: #CFC2B8;
-
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --line: #263238;
+  --coral: #FF6B5E;
+  --coral-text: #D6452F;
+  --navy: #2C3D63;
+  --sky: #46598A;
+  --sun: #E8A13A;
+  --leaf: #3F9E57;
+  --grid: rgba(38, 50, 56, 0.05);
+  --hard: 7px 7px 0 rgba(38, 50, 56, 0.9);
+  --hard-sm: 5px 5px 0 var(--ink);
+  --font-sans: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
-  --radius-card: 14px;
-  --radius-pill: 999px;
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
+*, *::before, *::after { box-sizing: border-box; }
 
-html {
-  scroll-behavior: smooth;
-  overflow-x: hidden;
-}
+html { scroll-behavior: smooth; overflow-x: hidden; }
 
 body {
   margin: 0;
   font-family: var(--font-sans);
-  background: var(--paper);
   color: var(--ink);
   font-size: 16px;
-  line-height: 1.62;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  background:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+    var(--paper);
+  background-size: 16px 16px;
 }
 
-code,
-pre,
-kbd {
-  font-family: var(--font-mono);
-}
+::selection { background: rgba(255, 107, 94, 0.35); }
+code, pre, kbd { font-family: var(--font-mono); }
 
-.container {
-  width: min(1100px, 100% - 40px);
+main {
+  max-width: 1060px;
   margin: 0 auto;
+  padding: 0 28px;
 }
 
-/* ==================== 页眉导航 + 语言切换 ==================== */
-.site-header {
+/* ==================== 顶栏 ==================== */
+.topbar {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: color-mix(in srgb, var(--paper) 90%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border);
-}
-
-.header-inner {
-  min-height: 60px;
   display: flex;
-  align-items: center;
   justify-content: space-between;
+  align-items: center;
   gap: 16px;
-  padding: 6px 0;
+  padding: 14px 28px;
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  border-bottom: 3px solid var(--line);
 }
-
 .brand {
   display: inline-flex;
   align-items: center;
@@ -81,236 +68,176 @@ kbd {
   text-decoration: none;
   color: var(--ink);
   font-weight: 800;
-  font-size: 19px;
-  letter-spacing: -0.025em;
+  font-size: 20px;
   flex-shrink: 0;
 }
-
-.brand-mark {
-  display: block;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  border-radius: 7.5px;
-  box-shadow: 0 2px 6px rgba(60, 54, 51, 0.14);
-}
-
-.site-nav {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-}
-
-.site-nav a {
+.brand-mark { width:34px; height:34px; display:block; flex-shrink:0; }
+.brand-mark--small { width:24px; height:24px; }
+.topnav { display: flex; gap: 26px; }
+.topnav a {
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 15px;
   text-decoration: none;
-  color: var(--ink-muted);
-  font-size: 14px;
-  font-weight: 600;
   white-space: nowrap;
-  transition: color 0.15s ease;
 }
-
-.site-nav a:hover {
-  color: var(--coral-text);
-}
-
-.header-actions {
+.topnav a:hover { color: var(--coral-text); }
+.header-actions { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.icon-btn {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 3px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: 3px 3px 0 var(--ink);
+  transition: transform 0.08s, box-shadow 0.08s;
 }
-
-.lang-switch {
-  display: inline-flex;
-  padding: 2px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  background: var(--cream);
-}
-
+.icon-btn:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--ink); }
+.icon-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.lang-switch { display: inline-flex; border: 3px solid var(--line); background: var(--surface); box-shadow: 3px 3px 0 var(--ink); }
 .lang-btn {
   appearance: none;
   border: none;
   background: transparent;
   color: var(--ink-muted);
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 6px 11px;
   cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
 }
+.lang-btn.active { background: var(--ink); color: var(--paper); }
 
-.lang-btn.active {
-  background: var(--surface);
+/* ==================== 通用 chunk 按钮 ==================== */
+.chunk-btn {
+  appearance: none;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 14.5px;
   color: var(--ink);
-  box-shadow: 0 1px 2px rgba(60, 54, 51, 0.1);
+  background: var(--surface);
+  border: 3px solid var(--line);
+  padding: 9px 18px;
+  cursor: pointer;
+  box-shadow: var(--hard-sm);
+  transition: transform 0.08s, box-shadow 0.08s;
 }
+.chunk-btn:hover { transform: translate(-1px, -1px); box-shadow: 6px 6px 0 var(--ink); }
+.chunk-btn:active { transform: translate(3px, 3px); box-shadow: 2px 2px 0 var(--ink); }
+.chunk-btn.active { background: var(--ink); color: var(--paper); }
+.chunk-btn--small { font-size: 12.5px; padding: 5px 12px; border-width: 2px; box-shadow: 3px 3px 0 var(--ink); }
 
-/* ==================== 代码框 ==================== */
+/* ==================== 代码卡 ==================== */
 .code-card {
-  background: #36302D;
-  color: var(--paper);
-  border-radius: var(--radius-card);
-  border: 1px solid #4E4540;
+  background: var(--ink);
+  color: #D3F9D8;
+  border: 3px solid var(--line);
+  box-shadow: 7px 7px 0 var(--navy);
   overflow: hidden;
   min-width: 0;
 }
-
 .code-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 14px;
-  background: #2C2725;
-  border-bottom: 1px solid #4A423E;
+  padding: 10px 14px;
+  border-bottom: 3px solid rgba(253, 246, 233, 0.18);
 }
-
-.code-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
+.code-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
 .code-tab {
   appearance: none;
   border: none;
   background: transparent;
-  color: var(--dark-muted);
-  font-family: inherit;
+  color: #9DB8DD;
+  font-family: var(--font-mono);
   font-size: 12px;
-  font-weight: 600;
-  padding: 5px 8px;
-  border-radius: 7px;
+  font-weight: 700;
+  padding: 5px 9px;
   cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
 }
-
-.code-tab:hover {
-  color: #ffffff;
-}
-
-.code-tab.active {
-  background: rgba(255, 249, 242, 0.14);
-  color: #ffffff;
-}
-
+.code-tab:hover { color: #fff; }
+.code-tab.active { background: var(--coral); color: #fff; }
 .copy-btn {
   appearance: none;
-  border: 1px solid rgba(255, 249, 242, 0.22);
-  background: rgba(255, 249, 242, 0.08);
+  border: 2px solid var(--paper);
+  background: transparent;
   color: var(--paper);
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  padding: 5px 12px;
-  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 5px 14px;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
 }
-
-.copy-btn:hover {
-  background: var(--coral);
-  border-color: var(--coral);
-  color: #ffffff;
-}
-
+.copy-btn:hover { background: var(--coral); border-color: var(--coral); color: #fff; }
 .code-card pre {
   margin: 0;
-  padding: 16px 18px;
-  font-size: 13px;
+  padding: 22px 24px;
+  font-size: 14px;
   line-height: 1.65;
   overflow-x: auto;
-  color: #FFF9F2;
-  white-space: pre;
-}
-
-.code-card--wrap pre {
-  font-size: 12.5px;
   white-space: pre-wrap;
   word-break: break-word;
-  overflow-x: visible;
 }
-
-.tok-tag { color: #F49383; }
+.tok-tag { color: #FF9D94; }
 .tok-attr { color: #F4C886; }
 .tok-str { color: #9CD5BA; }
-.tok-kw { color: #A6CBE3; }
+.tok-kw { color: #9DB8DD; }
 .tok-fn { color: #F4C886; }
-.tok-comment { color: #A39891; font-style: italic; }
+.tok-comment { color: #8A9BA3; font-style: italic; }
 
 /* ==================== 页脚 ==================== */
 .site-footer {
-  background: var(--paper);
-  border-top: 1px solid var(--border);
-  padding: 26px 0 36px;
+  border-top: 3px solid var(--line);
+  background: var(--surface);
+  padding: 22px 28px 30px;
+  font-weight: 700;
 }
-
 .footer-inner {
+  max-width: 1060px;
+  margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px 24px;
 }
+.footer-brand { display: inline-flex; align-items: center; gap: 12px; font-size: 14px; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 22px; }
+.footer-links a { color: var(--ink); text-decoration: none; font-size: 14px; }
+.footer-links a:hover { color: var(--coral-text); }
 
-.footer-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13.5px;
-  color: var(--ink-muted);
-}
-
-.footer-brand img {
-  display: block;
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
-}
-
-.footer-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
-}
-
-.footer-links a {
-  color: var(--ink-muted);
-  text-decoration: none;
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.footer-links a:hover {
-  color: var(--coral-text);
-}
+:focus-visible { outline: 3px dashed var(--coral-text); outline-offset: 3px; }
 
 @media (max-width: 780px) {
-  .container {
-    width: calc(100% - 28px);
-  }
-  .site-nav {
-    display: none;
-  }
-  .site-footer {
-    padding-bottom: 112px;
-  }
+  .topbar { padding: 12px 16px; }
+    .topnav { display: none; }
+  main { padding: 0 18px; }
+  .site-footer { padding: 20px 16px 110px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .chunk-btn, .icon-btn { transition: none; }
 }
 
-/* ==================== 深色模式（任务 21） ==================== */
+/* ==================== 深色：夜里的格纸 ==================== */
 :root[data-theme="dark"] {
-  --ink: #FFF9F2;
-  --ink-muted: #CFC2B8;
-  --ink-soft: #A99B90;
-  --paper: #211D1B;
-  --cream: #2E2927;
-  --surface: #2A2523;
-  --border: #453C37;
-  --border-strong: #5A4E47;
-  --coral-text: #F0937F;
+  --ink: #F3EAD8;
+  --ink-muted: #C4BBA6;
+  --ink-soft: #968C76;
+  --paper: #20242B;
+  --surface: #2A2F38;
+  --line: #F3EAD8;
+  --coral-text: #FF9D94;
+  --grid: rgba(243, 234, 216, 0.06);
+  --hard: 7px 7px 0 rgba(0, 0, 0, 0.55);
+  --hard-sm: 5px 5px 0 rgba(0, 0, 0, 0.55);
 }
+:root[data-theme="dark"] :root[data-theme="dark"] .lang-btn.active { background: var(--coral); color: #fff; }
+:root[data-theme="dark"] .chunk-btn.active { background: var(--coral); color: #fff; }
+:root[data-theme="dark"] .code-card { background: #171B20; box-shadow: 7px 7px 0 var(--navy); }

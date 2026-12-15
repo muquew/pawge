@@ -1,5 +1,5 @@
 /**
- * Pawge 统一国际化运行时内核（全仓库单一实现，供 puppet / core / cdn / site / studio 共用）
+ * Pawge 统一国际化运行时内核（全仓库单一实现，供 puppet / core / cdn / site 共用）
  * - 浏览器环境通过 globalThis.__PAWGE_I18N_STORE__ 共享单一状态与词表（各端按需注入自己的命名空间切片）
  * - 纯零第三方依赖，支持浏览器 <html lang> / navigator.language / localStorage 与 Node 无 DOM 回退
  */

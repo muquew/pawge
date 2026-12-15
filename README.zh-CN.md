@@ -23,6 +23,7 @@
 - **隐私与不打扰。** 在密码与支付输入前转身避让，填表单时让到一旁，弹窗时退至背景。
 - **技能。** 它会偶尔对页面本身做点事：划一行重点、折起卡片一角、盖一枚已阅章、从标题里摘个字再放回去、用回形针放大文字，或把丝带系在元素上作书签。每个标记停留数秒，然后页面原样恢复。全部可配置（`skills`、`speech`、`skillFrequency`、`skillEffects`），默认克制低频。
 - **行为与表情。** 三十余种动作、十一种表情、昼夜作息，并记得自己去过哪里；点它会转身打招呼，快速滚动会吓它一跳。
+- **两只宠物。** 书签纸灵（默认）与全代码绘制的像素变色龙——站在什么元素上皮肤就变成什么颜色；`mount({ pet: 'chameleon' })` 选变色龙，省略 `pet` 即书签。两只都住在[演示页](https://muquew.github.io/pawge/)上，展示区可触发各自的技能、动作与表情。
 - **离线与零依赖。** 无账号、无云服务、无遥测。
 
 ## 快速接入
@@ -39,14 +40,14 @@ npm，适用于打包项目（`npm install @pawge/pawge`）：
 import { mount } from '@pawge/pawge';
 import bookmark from '@pawge/pawge/pets/bookmark';
 
-mount({ pet: bookmark });
+mount({ pet: bookmark }); // 或 mount({ pet: 'chameleon' })；省略 pet 即书签
 ```
 
 框架适配器封装同一套 mount API：[`@pawge/react`](./packages/adapters/react/README.md) · [`@pawge/vue`](./packages/adapters/vue/README.md) · [`@pawge/svelte`](./packages/adapters/svelte/README.md) · [`@pawge/angular`](./packages/adapters/angular/README.md) · [WordPress 插件](./packages/adapters/wordpress/README.md)（zip 在 [Releases](https://github.com/muquew/pawge/releases) 下载）。全部属性、参数与常见问题见[接入指南](./docs/GUIDE.zh-CN.md)。
 
 ## 宠物包
 
-一只宠物就是一个纯数据文件 `*.petpack.json`（部件、骨骼、表情）；引擎不写死任何角色，`bookmark` 只是默认的那只——格式见[规格](./docs/PET_PUPPET_SPEC.md)，模板在 [`pets/_template/`](./pets/_template/petpack.json)。
+一只宠物就是一个纯数据文件 `*.petpack.json`；引擎不写死任何角色。[`pets/`](./pets/) 内置两只：`bookmark`（SVG 木偶：部件、骨骼、表情）与 `chameleon`（像素渲染器：全代码绘制、变色皮肤）。格式见[规格](./docs/PET_PUPPET_SPEC.md)，模板在 [`pets/_template/`](./pets/_template/petpack.json)。
 
 ## 路线图
 

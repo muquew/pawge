@@ -1,8 +1,17 @@
 /**
- * Pawge pixel prototype — a chameleon, drawn entirely in code.
+ * Pawge pixel renderer — a chameleon, drawn entirely in code.
+ * First-class alongside the SVG puppet renderer: a pet pack declares
+ * `renderer: 'pixel'` (see pets/chameleon/petpack.json) and mount()
+ * routes it here instead of the SVG puppet + page-world stack. The
+ * pixel pet carries its own perception, gait, camouflage, brain and
+ * skills because its body is procedural pixels, not authored parts;
+ * the public handle shape (castSkill / getState / destroy) matches.
  * No image assets. Signature spiral tail, casque crest, independently
  * rotating turret eyes, zygodactyl gripping feet, dorsal spines.
- * Core mechanic: skin color shifts to match the element it stands on.
+ * Identity color is green. Camouflage is a cast skill: casting it
+ * takes the color of the current surroundings and that color stays
+ * resident until the next cast (or resetColor) — walking around
+ * never recolors it on its own.
  * Six skills, six verbs, only one tongue: tongue grab, camouflage show,
  * tail-wrap hang, turret-eye search, leaf shade, skin shed.
  * Full state set wired into the brain: idle acts (look / yawn / throat
@@ -10,10 +19,24 @@
  * local + nap after long idle), startle, poke/drag reactions, land,
  * and drawn expressions (happy / surprised / sleepy / focused /
  * display, blush, mouth shapes, color emotion, throat fan).
+ * Locomotion is honest everywhere: it walks/climbs to wherever it
+ * goes; jumps only cross short gaps after walking to the takeoff.
  */
-(function () {
-  'use strict';
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+import { assessVisibleSurface } from './visible-surface.js';
+
+export function createPixelPet(pack, options = {}) {
+  const reduced = options.reducedMotion != null
+    ? Boolean(options.reducedMotion)
+    : matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const autonomy = options.autonomy !== false;
+  const skillsOn = options.skills !== false;
+  const speechOn = options.speech !== false;
+  const onCastChange = typeof options.onCastChange === 'function' ? options.onCastChange : null;
+  const abort = new AbortController();
+  const signal = abort.signal;
+  let destroyed = false;
+  let rafId = 0;
+  let nightOverride = null;
 
   /* ---------- color math ---------- */
   const hexRgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -44,8 +67,13 @@
   // complementary hue, the way a real panther chameleon displays.
   function palette(base, flashK) {
     let [h, s, l] = rgbHsl(base);
-    s = Math.max(0.42, Math.min(0.78, s));
-    l = Math.max(0.36, Math.min(0.58, l));
+    // Camouflage must be able to go pale (white card), dark (code block)
+    // or near-neutral (ink heading) — only clamp enough to stay readable.
+    // Pattern contrast flips direction with lightness so barring/stripe
+    // survive on pale and dark skins alike.
+    s = Math.max(0.14, Math.min(0.8, s));
+    l = Math.max(0.2, Math.min(0.68, l));
+    const dir = l > 0.55 ? -1 : 1; // pattern steps away from the base tone
     const fk = flashK || 0;
     const barHue = h + 150 * fk;
     const tones = [
@@ -58,18 +86,18 @@
     ];
     return {
       tones,
-      outline: rgbCss(hslRgb(h, Math.min(0.65, s * 0.85), 0.14)),
+      outline: rgbCss(hslRgb(h, Math.min(0.65, Math.max(0.18, s * 0.85)), Math.min(0.3, Math.max(0.1, l - 0.34)))),
       deep: tones[4], body: tones[2], light: tones[1],
       belly: rgbCss(hslRgb(h - 14, s * 0.38, Math.min(0.8, l + 0.26))),
       bellyShade: rgbCss(hslRgb(h - 8, s * 0.5, Math.min(0.62, l + 0.1))),
-      bar: rgbCss(hslRgb(barHue, Math.min(0.88, s + 0.22 * fk), l - 0.06 + 0.24 * fk)),
-      barDeep: rgbCss(hslRgb(barHue, Math.min(0.9, s + 0.18 * fk), l - 0.15 + 0.2 * fk)),
-      stripe: rgbCss(hslRgb(h - 16, s * 0.45, Math.min(0.78, l + 0.17 + 0.08 * fk))),
-      spot: rgbCss(hslRgb(h - 20, s * 0.38, Math.min(0.82, l + 0.26 + 0.06 * fk))),
+      bar: rgbCss(hslRgb(barHue, Math.min(0.88, s + 0.1 + 0.22 * fk), l + dir * 0.13 + 0.24 * fk)),
+      barDeep: rgbCss(hslRgb(barHue, Math.min(0.9, s + 0.14 + 0.18 * fk), l + dir * 0.22 + 0.2 * fk)),
+      stripe: rgbCss(hslRgb(h - 16, Math.max(0.1, s * 0.5), l - dir * 0.14 + 0.08 * fk)),
+      spot: rgbCss(hslRgb(h - 20, Math.max(0.08, s * 0.42), l - dir * 0.2 + 0.06 * fk)),
       crest: rgbCss(hslRgb(h + 10 * fk, s, l - 0.09)),
     };
   }
-  const NATURAL = hexRgb('#3f9e57');
+  const NATURAL = hexRgb((pack && pack.palette && pack.palette.body) || '#3f9e57');
   const INK = '#263238', CORAL = '#ff6b5e', TONGUE = '#e2547a', TONGUE_D = '#b93a5c';
 
   /* ---------- sprite ---------- */
@@ -420,54 +448,104 @@
     for (let i = 0; i < 12; i++) px(54.6 + Math.sin(i / 11 * Math.PI) * 1.5 + lean * 0.5 + headDx * 0.5, 18 + i * 1.4 + by + sitDrop + headDy * 0.6, 1.3, 1.5, toneAt(55, 5));
     for (let i = 0; i < 8; i++) px(63 + i * 1.5 + lean + headDx, 25.8 - Math.sin(i / 7 * Math.PI) * 1.2 + by + sitDrop + headDy + aimDip * 0.5, 1.5, 1.2, toneAt(67, 4));
 
-    /* ----- conical turret eyes: scaled cone, tiny central aperture -----
-     * The cone shading shifts with look direction so turret rotation
-     * reads even though the pupil hole is small. */
+    /* ----- turret eyes, the real anatomy -----
+     * Side view shows ONE near turret: a conical, scale-covered dome
+     * fused to the head, with only a SMALL central aperture — a dark
+     * pupil hole ringed by a scaly eyelid. There is no eyeball: no
+     * white, no big amber iris. The turret "rotates" by the aperture
+     * travelling within the cone while the concentric scale rings and
+     * apex shading follow it. The far turret is mostly occluded by the
+     * casque — just a small shadowed cone tip peeking behind it, never
+     * a paired second eyeball. Blink/sleep = the aperture closes;
+     * surprised = it widens; focused = it constricts under a brow lid. */
     const eye = (ex, ey, r, look, lid, far) => {
+      const base = far ? 4 : 3, lit = far ? 2 : 1, hi = far ? 1 : 0, deep = far ? 5 : 4;
+      // cone body: outline dropped for a soft underside, then scaled dome
       disc(ex, ey + 0.9, r + 1.1, P.outline);
-      disc(ex, ey, r + 0.7, toneAt(ex, far ? 4 : 3));
-      for (let a = 0; a < Math.PI * 2; a += 0.28) {
-        const rx = ex + Math.cos(a) * (r - 0.3), ry = ey + Math.sin(a) * (r - 0.3);
-        px(rx, ry, 1.6, 1.6, ((a * 3) | 0) % 2 ? toneAt(ex, far ? 3 : 2) : toneAt(ex, far ? 5 : 4));
+      disc(ex, ey, r + 0.7, toneAt(ex, base));
+      // apex: where the aperture sits; travels inside the cone with gaze
+      const ax = ex + look.x * r * 0.36, ay = ey + look.y * r * 0.36;
+      // directional shading: lit cap toward the apex, shadow opposite
+      disc(ex - r * 0.18 + look.x * r * 0.14, ey - r * 0.3 + look.y * r * 0.14, r * 0.74, toneAt(ex, lit));
+      disc(ex - r * 0.34 + look.x * r * 0.1, ey - r * 0.46 + look.y * r * 0.1, r * 0.4, toneAt(ex, hi));
+      // scale texture over the whole cone (deterministic granules),
+      // denser/darker toward the rim — camouflage tones throughout
+      for (let gy = -r; gy <= r; gy += 1.7) {
+        for (let gx = -r; gx <= r; gx += 1.7) {
+          const d = Math.hypot(gx, gy);
+          if (d > r - 0.4 || d < r * 0.34) continue;
+          const hsh = hash2(Math.round(ex + gx) * 3, Math.round(ey + gy) * 5);
+          if (hsh < 34) px(ex + gx, ey + gy, 1.5, 1.5, toneAt(ex, d > r * 0.72 ? deep : base));
+          else if (hsh > 88) px(ex + gx, ey + gy, 1.4, 1.4, toneAt(ex, lit));
+        }
       }
-      const shx = ex - r * 0.26 + look.x * r * 0.16, shy = ey - r * 0.32 + look.y * r * 0.16;
-      disc(shx, shy, r * 0.72, toneAt(ex, far ? 2 : 1));
-      disc(shx - r * 0.14, shy - r * 0.16, r * 0.38, toneAt(ex, far ? 1 : 0));
-      // scale rings on the cone
-      for (let a = 0; a < Math.PI * 2; a += 0.42) {
-        px(ex + Math.cos(a) * r * 0.62, ey + Math.sin(a) * r * 0.62, 1.3, 1.3, toneAt(ex, far ? 4 : 3));
+      // concentric scale rings around the apex — they move with gaze,
+      // which is what makes the turret read as rotating
+      for (const rr of [0.58, 0.82]) {
+        for (let a = 0; a < Math.PI * 2; a += 0.3) {
+          const rx = ax + Math.cos(a) * r * rr, ry = ay + Math.sin(a) * r * rr;
+          if (Math.hypot(rx - ex, ry - ey) > r - 0.3) continue;
+          if (hash2(Math.round(rx * 2), Math.round(ry * 2)) < 62)
+            px(rx, ry, 1.4, 1.4, toneAt(ex, Math.sin(a) > 0.25 ? deep : base));
+        }
       }
+      // rim scales: bumpy outline of the cone
+      for (let a = 0; a < Math.PI * 2; a += 0.26) {
+        const rx = ex + Math.cos(a) * (r - 0.2), ry = ey + Math.sin(a) * (r - 0.2);
+        px(rx, ry, 1.6, 1.6, ((a * 3) | 0) % 2 ? toneAt(ex, base) : toneAt(ex, deep));
+      }
+      const pupilK = pose.pupilK || 1;
       if (lid > 0.8) {
-        // closed: curved lid seam (sleep / blink)
-        for (let a = Math.PI * 0.12; a <= Math.PI * 0.88; a += 0.16)
-          px(ex + Math.cos(a) * r * 0.82, ey + Math.sin(a) * r * 0.5 - r * 0.08, 1.8, 1.8, P.outline);
-        px(ex - r * 0.85, ey - r * 0.42, r * 1.7, 1.3, toneAt(ex, 3));
+        // closed: aperture shut, curved lid seam over the cone apex
+        for (let a = Math.PI * 0.1; a <= Math.PI * 0.9; a += 0.14)
+          px(ax + Math.cos(a) * r * 0.44, ay + Math.sin(a) * r * 0.3 - r * 0.05, 1.8, 1.8, P.outline);
+        px(ax - r * 0.42, ay - r * 0.3, r * 0.84, 1.3, toneAt(ex, base));
       } else {
-        const pxp = ex + look.x * r * 0.5, pyp = ey + look.y * r * 0.5;
-        const pupilK = pose.pupilK || 1;
-        disc(pxp, pyp, Math.max(2.2, r * 0.42 * pupilK), P.outline);
-        if (pose.expr === 'surprised') disc(pxp, pyp, Math.max(2.0, r * 0.38 * pupilK), '#fff8e6'); // wide white ring
-        disc(pxp, pyp, Math.max(1.8, r * 0.34 * pupilK), '#d99a35');
-        disc(pxp, pyp, Math.max(1.1, r * 0.2 * pupilK), '#1c1408');
-        px(pxp - 1.0, pyp - 1.3, 1.4, 1.4, '#fff8e6');
-        if (lid > 0.08) px(ex - r, ey - r, r * 2, lid * r * 1.35, toneAt(ex, far ? 4 : 2)); // droop / half-blink
+        // eyelid ring: a circlet of lid scales around the opening.
+        // It shrinks as the lid closes (blink = aperture closes).
+        const open = Math.max(0.12, 1 - lid * 0.88);
+        const ringR = Math.max(far ? 1.05 : 1.5, r * (far ? 0.33 : 0.4) * Math.min(1.18, pupilK) * (0.55 + 0.45 * open));
+        for (let a = 0; a < Math.PI * 2; a += 0.24) {
+          const rx = ax + Math.cos(a) * ringR, ry = ay + Math.sin(a) * ringR * (0.45 + 0.55 * open);
+          px(rx, ry, 1.7, 1.7, ((a * 4) | 0) % 2 ? toneAt(ex, deep) : toneAt(ex, base));
+        }
+        // the aperture itself: small dark hole, thin amber rim inside
+        // the lid ring, black pupil at the centre. Surprised widens it
+        // (pupilK), focused constricts it — never a cartoon eyeball.
+        const apR = Math.max(far ? 0.5 : 0.9, r * (far ? 0.17 : 0.26) * pupilK * open);
+        disc(ax, ay, apR + (far ? 0.35 : 0.7), P.outline);
+        if (!far) disc(ax, ay, apR, '#b97e26');            // thin iris rim, near eye only
+        disc(ax, ay, Math.max(0.55, apR * 0.68), far ? P.outline : '#160f06'); // pupil hole
+        if (!far && r > 4) px(ax - apR * 0.55, ay - apR * 0.7, 1.1, 1.1, '#fff3d6'); // pin glint
+        if (lid > 0.08) {
+          // droop: lid scales creep down over the top of the aperture
+          const droopH = lid * ringR * 1.15;
+          for (let gx = -ringR; gx <= ringR; gx += 1.5) {
+            const edge = Math.sqrt(Math.max(0, ringR * ringR - gx * gx));
+            px(ax + gx, ay - edge - 0.6, 1.6, Math.min(droopH, edge + droopH * 0.4), toneAt(ex, base));
+          }
+        }
         if (r > 4 && pose.expr === 'focused') {
           // determined slanted brow-lid over the turret
           for (let i = -r; i <= r; i += 1.4) {
             const edgeY = ey - r * 0.98 + ((i + r) / (2 * r)) * r * 0.3;
-            px(ex + i, ey - r - 0.6, 1.7, Math.max(1, edgeY - (ey - r - 0.6)), toneAt(ex, 3));
+            px(ex + i, ey - r - 0.6, 1.7, Math.max(1, edgeY - (ey - r - 0.6)), toneAt(ex, base));
             px(ex + i, edgeY, 1.7, 1.2, P.outline);
           }
         }
         if (r > 4 && pose.expr === 'happy') {
-          // happy squint: lower lid rises, ∩ arc over the pupil
-          px(ex - r * 0.82, ey + r * 0.5, r * 1.64, r * 0.52, toneAt(ex, 2));
-          for (let a = Math.PI * 1.12; a <= Math.PI * 1.88; a += 0.14)
-            px(ex + Math.cos(a) * r * 0.78, ey + Math.sin(a) * r * 0.46 + r * 0.42, 1.5, 1.5, P.outline);
+          // happy squint: lower lid rises in a ∩ arc under the aperture
+          for (let a = Math.PI * 1.08; a <= Math.PI * 1.92; a += 0.13)
+            px(ax + Math.cos(a) * ringR * 1.25, ay + Math.sin(a) * ringR * 0.72 + ringR * 0.85, 1.6, 1.6, P.outline);
+          px(ax - ringR * 1.1, ay + ringR * 0.95, ringR * 2.2, r * 0.3, toneAt(ex, lit));
         }
       }
     };
-    eye(57 + lean * 0.6 + headDx * 0.8, 14 + by + sitDrop + headDy * 0.9, 2.9, pose.eyeB, pose.lidB, true);  // far turret peeking past casque
+    // far turret: small, shadowed, mostly behind the casque slope —
+    // only its cone tip peeks out; drawn first so the casque ridge
+    // line (below) overlaps its front edge
+    eye(54.6 + lean * 0.6 + headDx * 0.8, 11.6 + by + sitDrop + headDy * 0.9, 2.5, pose.eyeB, pose.lidB, true);
+    // near turret: the one eye of the side view
     eye(67 + lean + headDx, 18.2 + by + sitDrop + headDy + aimDip * 0.6, 6.6, pose.eyeA, pose.lidA, false);
     for (let i = 0; i < 7; i++) px(62 + i * 1.6 + lean + headDx, 12 - Math.sin(i / 6 * Math.PI) * 1.3 + by + sitDrop + headDy, 1.7, 1.3, toneAt(66, 0));
 
@@ -493,11 +571,20 @@
 
   /* ---------- canvas & matter ---------- */
   const canvas = document.createElement('canvas');
-  canvas.style.cssText = 'position:fixed;inset:0;z-index:50;pointer-events:none;image-rendering:pixelated';
+  canvas.className = 'pawge-pixel-canvas';
+  canvas.setAttribute('data-pawge-ignore', 'true');
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.style.cssText = 'position:fixed;inset:0;z-index:998;pointer-events:none;image-rendering:pixelated';
   document.body.appendChild(canvas);
+  if (!document.getElementById('pawge-pixel-styles')) {
+    const style = document.createElement('style');
+    style.id = 'pawge-pixel-styles';
+    style.textContent = '.pawge-pixel-bubble{position:fixed;z-index:1000;pointer-events:none;font-weight:800;letter-spacing:.02em;font-size:13.5px;line-height:1.25;background:#fff;color:#263238;border:3px solid #263238;padding:6px 12px 7px;box-shadow:4px 4px 0 #263238;opacity:0;transition:opacity .14s ease,transform .18s cubic-bezier(.2,1.6,.4,1);transform:translateY(4px) scale(.92);white-space:nowrap;max-width:calc(100vw - 16px);text-align:center}.pawge-pixel-bubble::after{content:"";position:absolute;left:50%;bottom:-9px;width:10px;height:10px;background:#fff;border-right:3px solid #263238;border-bottom:3px solid #263238;transform:translateX(-50%) rotate(45deg)}';
+    (document.head || document.documentElement).appendChild(style);
+  }
   const ctx = canvas.getContext('2d');
   function resize() { canvas.width = innerWidth; canvas.height = innerHeight; }
-  addEventListener('resize', resize); resize();
+  addEventListener('resize', resize, { signal }); resize();
 
   const particles = [], stains = [];
   const STAMPS = {
@@ -541,38 +628,195 @@
   }
 
   /* ---------- perception + color sampling ---------- */
+  const platformSelector = options.platformSelector
+    || (pack && pack.platformSelector)
+    || '[data-platform], h1, h2, h3, h4, pre, blockquote, article, figure, img, table, button, [role="tab"], nav a, li';
   function platforms() {
     const list = [];
-    document.querySelectorAll('[data-platform]').forEach((el) => {
-      const r = el.getBoundingClientRect();
+    const seen = new Set();
+    document.querySelectorAll(platformSelector).forEach((el) => {
+      if (seen.has(el) || el.closest('[data-pawge-ignore]')) return;
+      if (el.closest('form, [data-pawge-zone]')) return; // never perch on form/privacy areas
+      seen.add(el);
+      // Visible-surface gate (shared with core perception): stand only
+      // on a top a human can see; climb only a visibly solid side.
+      // Text glyphs are a perch, never a wall; transparent wrappers
+      // are not platforms at all.
+      const textStand = /^(H1|H2|H3|H4|PRE|BLOCKQUOTE|LI|BUTTON|A)$/.test(el.tagName)
+        || el.getAttribute('role') === 'tab';
+      const surface = assessVisibleSurface(el, { textStand });
+      if (!surface) return;
+      const r = surface.rect;
       if (r.width < 60 || r.height < 18) return;
-      list.push({ el, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height });
+      list.push({
+        el, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height,
+        climbLeft: surface.climbLeft, climbRight: surface.climbRight,
+        surface: surface.reason,
+      });
     });
-    return list;
+    // Dedupe coincident tops (figure wrapping its img): keep the
+    // tighter surface.
+    return list.filter((q, i) => !list.some((o, j) => j !== i
+      && Math.abs(o.y - q.y) <= 4 && Math.abs(o.x - q.x) <= 8
+      && (o.h < q.h || (o.h === q.h && j < i))));
+  }
+  function visibleWalls(dest) {
+    const walls = [];
+    if (dest.climbLeft) walls.push(dest.x - 16);
+    if (dest.climbRight) walls.push(dest.x + dest.w + 16);
+    return walls;
   }
   function parseColor(css) {
     const m = /rgba?\(([^)]+)\)/.exec(css || ''); if (!m) return null;
-    const p = m[1].split(',').map(Number);
-    if (p.length > 3 && p[3] < 0.25) return null;
-    return p.slice(0, 3);
+    const p = m[1].replace(/\//g, ' ').split(/[\s,]+/).filter(Boolean).map(Number);
+    if (p.length < 3 || p.some(Number.isNaN)) return null;
+    return { rgb: p.slice(0, 3), a: p.length > 3 ? p[3] : 1 };
   }
+  const over = (fg, bg) => fg.a >= 1 ? fg.rgb : mix(bg, fg.rgb, Math.max(0, Math.min(1, fg.a)));
+  // every color stop of a gradient (computed style normalizes to rgb/rgba)
+  function gradientColor(bgImage) {
+    if (!bgImage || !/gradient\(/.test(bgImage)) return null;
+    const stops = [...bgImage.matchAll(/rgba?\([^)]+\)/g)]
+      .map((m) => parseColor(m[0])).filter((c) => c && c.a > 0.05);
+    if (!stops.length) return null;
+    const w = stops.reduce((n, c) => n + c.a, 0);
+    return stops.reduce((acc, c) => acc.map((v, i) => v + c.rgb[i] * c.a / w), [0, 0, 0]);
+  }
+  // dominant color of an image/canvas/video/svg: small offscreen draw,
+  // saturation-weighted bucket vote so a colorful subject beats backdrop.
+  const imgColorCache = new WeakMap();
+  function imageColor(el) {
+    const src = el.currentSrc || el.src || '';
+    const hit = imgColorCache.get(el);
+    if (hit && hit.src === src) return hit.rgb;
+    let rgb = null;
+    try {
+      const c = document.createElement('canvas'); c.width = 24; c.height = 24;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(el, 0, 0, 24, 24);
+      const d = g.getImageData(0, 0, 24, 24).data;
+      const buckets = new Map(); let tr = 0, tg = 0, tb = 0, tn = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 128) continue;
+        const px = [d[i], d[i + 1], d[i + 2]];
+        tr += px[0]; tg += px[1]; tb += px[2]; tn++;
+        const key = px.map((v) => v >> 5).join(',');
+        const sat = rgbHsl(px)[1];
+        const b = buckets.get(key) || { w: 0, r: 0, g: 0, b: 0 };
+        const wgt = 0.35 + sat; b.w += wgt; b.r += px[0] * wgt; b.g += px[1] * wgt; b.b += px[2] * wgt;
+        buckets.set(key, b);
+      }
+      if (tn) {
+        let best = null;
+        for (const b of buckets.values()) if (!best || b.w > best.w) best = b;
+        const dom = [best.r / best.w, best.g / best.w, best.b / best.w];
+        rgb = mix(dom, [tr / tn, tg / tn, tb / tn], 0.35); // dominant, averaged
+      }
+    } catch (_) { rgb = null; } // tainted / not loaded yet: caller falls back
+    if (rgb) imgColorCache.set(el, { src, rgb });
+    return rgb;
+  }
+  // background-image: url(...) loads async; re-adopt once it lands.
+  const bgImgCache = new Map();
+  function bgImageColor(bgImage) {
+    const m = /url\(["']?([^"')]+)["']?\)/.exec(bgImage || '');
+    if (!m) return null;
+    if (bgImgCache.has(m[1])) return bgImgCache.get(m[1]);
+    bgImgCache.set(m[1], null);
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => { bgImgCache.set(m[1], imageColor(im)); };
+    im.src = m[1];
+    return null;
+  }
+  /**
+   * Dominant color of ANY element it stands on. Candidates compete by
+   * coverage x saturation: the element's own surface (bg composited over
+   * ancestors, gradient stops, bg image), its border and text, a media
+   * child (image average), and saturated descendant accents (a coral
+   * button inside a white card tints, never replaces, the card color).
+   */
   function sampleElementColor(el) {
-    if (!el) return NATURAL;
+    if (!el) return NATURAL.slice();
     const cs = getComputedStyle(el);
-    const bg = parseColor(cs.backgroundColor);
-    const [bh, bs, bl] = bg ? rgbHsl(bg) : [0, 0, 1];
-    let pick = null;
-    if (bg && bs > 0.22 && bl > 0.16 && bl < 0.9) pick = bg;         // saturated surface: match it
-    else {                                                             // pale surface: borrow accent
-      const border = parseColor(cs.borderTopColor), fg = parseColor(cs.color);
-      pick = (border && rgbHsl(border)[1] > 0.25) ? border
-        : (fg && rgbHsl(fg)[1] > 0.2) ? fg
-        : bg ? mix(bg, NATURAL, 0.55) : NATURAL;
+    const rect = el.getBoundingClientRect();
+    const area = Math.max(1, rect.width * rect.height);
+    const cands = []; // {rgb, w}
+    const add = (rgb, w, src) => { if (rgb && w > 0) cands.push({ rgb, w, src }); };
+    // media: the picture IS the surface
+    const media = /^(IMG|CANVAS|VIDEO)$/.test(el.tagName) ? el
+      : el.querySelector(':scope > img, :scope > canvas, :scope > video, :scope > picture img');
+    if (media) {
+      const mr = media.getBoundingClientRect();
+      add(imageColor(media), 0.25 + 2.2 * Math.min(1, (mr.width * mr.height) / area));
     }
-    // keep a chameleon identity: blend toward natural green, clamp liveliness
-    let c = mix(pick, NATURAL, bs > 0.3 ? 0.05 : 0.26);
-    let [h, s, l] = rgbHsl(c);
-    return hslRgb(h, Math.max(0.42, Math.min(0.78, s)), Math.max(0.37, Math.min(0.58, l)));
+    // own surface: gradient / bg-image over bg color over ancestor chain
+    let surface = null;
+    const grad = gradientColor(cs.backgroundImage);
+    const bgImg = grad ? null : bgImageColor(cs.backgroundImage);
+    const ownBg = parseColor(cs.backgroundColor);
+    if (grad || bgImg) surface = grad || bgImg;
+    if (ownBg && ownBg.a > 0.03) surface = surface ? over({ rgb: surface, a: 0.85 }, ownBg.rgb) : null;
+    if (!surface || (ownBg && ownBg.a < 1)) {
+      let anc = el.parentElement, under = null;
+      while (anc && !under) {
+        const acs = getComputedStyle(anc);
+        under = gradientColor(acs.backgroundImage) || bgImageColor(acs.backgroundImage);
+        const abg = parseColor(acs.backgroundColor);
+        if (!under && abg && abg.a > 0.03) under = abg.rgb;
+        anc = anc.parentElement;
+      }
+      under = under || [255, 255, 255];
+      surface = surface ? surface : (ownBg && ownBg.a > 0.03 ? over(ownBg, under) : under);
+    }
+    const surfaceSat = rgbHsl(surface)[1] * Math.sin(Math.PI * Math.min(0.98, Math.max(0.02, rgbHsl(surface)[2])));
+    const ownSurface = Boolean(grad || bgImg || (ownBg && ownBg.a > 0.5));
+    // an inherited backdrop (transparent heading/li) is not the element's
+    // own color — its text is. Only an owned surface dominates.
+    add(surface, media ? 0.35 : ownSurface ? 1.6 : 0.35, 'surface');
+    // border + text: what a heading/button actually shows
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+      const bw = parseFloat(cs[`border${side}Width`]) || 0;
+      const bc = parseColor(cs[`border${side}Color`]);
+      if (bw > 0 && bc && bc.a > 0.1) add(over(bc, surface), 0.22 + Math.min(0.5, bw / 6), 'accent');
+    }
+    const fg = parseColor(cs.color);
+    const isTexty = /^(H1|H2|H3|H4|H5|H6|A|BUTTON|LI|BLOCKQUOTE|PRE|TD|TH)$/.test(el.tagName)
+      || (el.textContent || '').trim().length > 0;
+    if (fg && fg.a > 0.1) add(over(fg, surface), isTexty ? 0.85 : 0.25, 'text');
+    // descendant accents, area-weighted (bounded scan)
+    let accentW = 0;
+    const kids = el.querySelectorAll('*');
+    for (let i = 0; i < Math.min(kids.length, 48); i++) {
+      const k = kids[i];
+      if (k.closest('[data-pawge-ignore]')) continue;
+      const kcs = getComputedStyle(k);
+      const kr = k.getBoundingClientRect();
+      const frac = Math.min(1, (kr.width * kr.height) / area);
+      if (frac < 0.01) continue;
+      const kGrad = gradientColor(kcs.backgroundImage);
+      const kBg = parseColor(kcs.backgroundColor);
+      const kCol = kGrad || (kBg && kBg.a > 0.5 ? kBg.rgb : null);
+      if (kCol && rgbHsl(kCol)[1] * Math.sin(Math.PI * Math.min(0.98, Math.max(0.02, rgbHsl(kCol)[2]))) > 0.18) { add(kCol, 1.6 * Math.sqrt(frac), 'accent'); accentW += frac; }
+    }
+    // box-shadow color is part of how the element reads (coral quote shadow)
+    const shadow = parseColor((cs.boxShadow || '').match(/rgba?\([^)]+\)/)?.[0]);
+    if (shadow && shadow.a > 0.1) add(over(shadow, surface), 0.55, 'accent');
+    // score: coverage, boosted when saturated and the surface is neutral.
+    // Effective saturation fades near white/black, where hue is meaningless
+    // (cream paper must not read as saturated amber).
+    const effSat = (rgb) => { const [, ss, ll] = rgbHsl(rgb); return ss * Math.sin(Math.PI * Math.min(0.98, Math.max(0.02, ll))); };
+    let best = null, bestScore = -1;
+    for (const c of cands) {
+      const sat = effSat(c.rgb);
+      const score = c.w * (0.55 + sat) * (surfaceSat < 0.18 && sat > 0.18 ? 1.5 : 1);
+      if (score > bestScore) { bestScore = score; best = c; }
+    }
+    let pick = best ? best.rgb : surface;
+    // an accent winner on a neutral surface reads as a tint of that surface
+    if (best && best.src === 'accent' && surfaceSat < 0.18 && !media) pick = mix(surface, pick, 0.62);
+    const [h, s, l] = rgbHsl(pick);
+    const sOut = s < 0.06 ? s : Math.max(0.16, Math.min(0.8, s * (0.15 + 0.85 * Math.sin(Math.PI * Math.min(0.98, Math.max(0.02, l))))));
+    return hslRgb(h, sOut, Math.max(0.24, Math.min(0.66, l)));
   }
 
   /* ---------- pet & brain ---------- */
@@ -592,11 +836,15 @@
     pokeT: 0, pokeCount: 0, pokeAt: 0, landT: 0, gazeUntil: 0, gazeDir: 0,
   };
   const bubble = document.createElement('div');
-  bubble.className = 'pixel-bubble'; document.body.appendChild(bubble);
+  bubble.className = 'pawge-pixel-bubble'; bubble.setAttribute('data-pawge-ignore', 'true'); document.body.appendChild(bubble);
   let bubbleUntil = 0;
-  function say(text, ms) { bubble.textContent = text; bubble.style.opacity = 1; bubble.style.transform = 'translateY(0) scale(1)'; bubbleUntil = performance.now() + (ms || 1500); }
+  function say(text, ms) { if (!speechOn) return; bubble.textContent = text; bubble.style.opacity = 1; bubble.style.transform = 'translateY(0) scale(1)'; bubbleUntil = performance.now() + (ms || 1500); }
   function setMood(m, ms) { pet.mood = m; pet.moodUntil = performance.now() + ms; }
-  function adoptColor() { pet.colorTarget = sampleElementColor(pet.plat && pet.plat.el); }
+  // Camouflage is cast, not ambient: only the camo skill changes the
+  // resident color (to the current surroundings); it then persists
+  // until the next cast or an explicit reset. Default is green.
+  function castCamoColor() { pet.colorTarget = sampleElementColor(pet.plat && pet.plat.el); }
+  function resetColor() { pet.colorTarget = NATURAL.slice(); }
 
   /* ---------- rest / sleep / idle acts ----------
    * Sit-rest between routes; curled sleep at night (23:00-06:00 local,
@@ -605,7 +853,7 @@
    * wake it (groggy stretch first). Idle acts fill the pauses between
    * routes so standing still still reads alive. */
   let lastInteractT = performance.now();
-  const isNight = () => { const h = new Date().getHours(); return h >= 23 || h < 6; };
+  const isNight = () => nightOverride != null ? nightOverride : (() => { const h = new Date().getHours(); return h >= 23 || h < 6; })();
   const ACT_DUR = { look: 95, yawn: 105, puff: 120, stretch: 115, scratch: 95 };
   function startAct(name) {
     if (!ACT_DUR[name]) return;
@@ -669,14 +917,18 @@
    *                          pool spreads on the element below
    * 蜕皮闪鳞 Skin Shed     — a shimmering shed skin peels off, drifts
    *                          away and dissolves into scale flakes     */
-  const SKILLS = {
-    grab:     { name: '舌弹抓取！' },
-    camo:     { name: '变色伪装秀！' },
-    tailwrap: { name: '尾巴卷握！' },
-    search:   { name: '眼塔搜索！' },
-    shade:    { name: '叶伞遮阳！' },
-    shed:     { name: '蜕皮闪鳞！' },
-  };
+  const locale = options.locale
+    || (document.documentElement.lang && document.documentElement.lang.startsWith('zh') ? 'zh-CN' : 'en');
+  const SKILLS = {};
+  const SKILL_ALIAS = {};
+  for (const s of (pack && Array.isArray(pack.skills) ? pack.skills : [])) {
+    const verb = s.verb || s.id;
+    const line = (s.line && (s.line[locale] || s.line.en))
+      || ((s.name && (s.name[locale] || s.name.en)) || verb) + (locale === 'zh-CN' ? '！' : '!');
+    SKILLS[verb] = { name: line, id: s.id };
+    SKILL_ALIAS[s.id] = verb;
+    SKILL_ALIAS[verb] = verb;
+  }
   let casting = null; // {id, target, tx, ty, phase, t, grabbed, anchor, ...}
   let pendingCast = null; // skill waiting for honest approach travel
   function mouthPos() { return { x: pet.x + pet.dir * 71, y: pet.y - 50 }; }
@@ -686,8 +938,9 @@
     return platforms().filter((p) => p.y + p.h > scrollY && p.y < scrollY + innerHeight);
   }
   function castSkill(id, autonomous) {
-    if (casting || pendingCast || reduced || !SKILLS[id] || pet.drag) return;
-    if (['climb', 'jump', 'crouch', 'fall', 'turn'].includes(pet.state)) return;
+    id = SKILL_ALIAS[id] || id;
+    if (!skillsOn || casting || pendingCast || reduced || !SKILLS[id] || pet.drag) return false;
+    if (['climb', 'jump', 'crouch', 'fall', 'turn'].includes(pet.state)) return false;
     if (!autonomous) lastInteractT = performance.now();
     if (pet.state === 'sleep' || pet.state === 'sit') wake();  // an explicit cast wakes it
     pet.act = null;
@@ -700,15 +953,15 @@
       const dest = pickApproachDest(id);
       if (dest) {
         pendingCast = id;
-        document.body.classList.add('casting');
         markActiveBtn(id);
         pet.route = { dest: dest.plat, destX: dest.x };
         pet.nextThink = performance.now() + 1e9;
         planLeg();
-        return;
+        return true;
       }
     }
     beginCast(id);
+    return Boolean(casting);
   }
   function pickApproachDest(id) {
     const plats = visiblePlats();
@@ -729,17 +982,16 @@
     return { plat: pick, x: nearX };
   }
   function markActiveBtn(id) {
-    document.querySelectorAll('[data-cast]').forEach((b) =>
-      b.classList.toggle('active', b.dataset.cast === id));
+    if (onCastChange) onCastChange(id);
   }
   function beginCast(id) {
     pet.route = null; pet.legAfter = null;
     markActiveBtn(id);
     pet.state = 'cast'; pet.t = 0;
-    document.body.classList.add('casting');
     say(SKILLS[id].name, 1650);
 
     if (id === 'camo') {
+      castCamoColor();
       casting = { id, phase: 'camo', t: 0 };
       pet.flashUntil = performance.now() + 2600; pet.flashStrength = 0.12;
       setMood('display', 2600);
@@ -762,7 +1014,10 @@
       const plats = visiblePlats();
       const corners = [];
       for (const q of plats) {
-        for (const cx of [q.x + 10, q.x + q.w - 10]) {
+        const cornerXs = [];
+        if (q.climbLeft) cornerXs.push(q.x + 10);
+        if (q.climbRight) cornerXs.push(q.x + q.w - 10);
+        for (const cx of cornerXs) {
           const d = Math.hypot(cx - pet.x, q.y - (pet.y - 78));
           if (d > 80 && d < 340 && q.y < pet.y + 60
             && cx > scrollX + 110 && cx < scrollX + innerWidth - 110
@@ -771,7 +1026,7 @@
       }
       corners.sort((a, b) => (a.d + Math.abs(a.cx - (scrollX + innerWidth / 2)) * 0.55) - (b.d + Math.abs(b.cx - (scrollX + innerWidth / 2)) * 0.55));
       const pick = corners[0];
-      if (!pick) { pet.state = 'idle'; document.body.classList.remove('casting'); markActiveBtn(null); say('…', 700); return; }
+      if (!pick) { pet.state = 'idle'; markActiveBtn(null); say('…', 700); return; }
       pet.dir = pick.cx > pet.x ? 1 : -1;
       setMood('aim', 1600);
       casting = {
@@ -785,7 +1040,7 @@
       // turret eyes work at range: lock onto a spot a few hundred px
       // away (prefer ~400px, on another element), never the perch underfoot
       const plats = visiblePlats().filter((p) => p.el.tagName !== 'BUTTON');
-      if (!plats.length) { pet.state = 'idle'; document.body.classList.remove('casting'); markActiveBtn(null); return; }
+      if (!plats.length) { pet.state = 'idle'; markActiveBtn(null); return; }
       const cands = plats.map((q) => {
         const side = (q.x + q.w / 2) >= pet.x ? 1 : -1;
         const tx = clamp(pet.x + side * 400, q.x + 40, q.x + q.w - 40);
@@ -796,7 +1051,7 @@
         .sort((a, b) => (Math.abs(a.d - 410) + (pet.plat && a.q.el === pet.plat.el ? 160 : 0))
           - (Math.abs(b.d - 410) + (pet.plat && b.q.el === pet.plat.el ? 160 : 0)));
       const pick = far[0] || cands.sort((a, b) => b.d - a.d)[0];
-      if (!pick) { pet.state = 'idle'; document.body.classList.remove('casting'); markActiveBtn(null); return; }
+      if (!pick) { pet.state = 'idle'; markActiveBtn(null); return; }
       pet.dir = pick.tx > pet.x ? 1 : -1;
       setMood('aim', 2600);
       casting = { id, phase: 'search', t: 0, target: pick.q, tx: pick.tx, ty: pick.ty };
@@ -807,7 +1062,7 @@
     // hundred px away (prefer ~460px from the mouth) on another element
     // and taken from a standstill, no approach walk.
     const plats = visiblePlats().filter((p) => !pet.plat || p.el !== pet.plat.el);
-    if (!plats.length) { pet.state = 'idle'; document.body.classList.remove('casting'); markActiveBtn(null); return; }
+    if (!plats.length) { pet.state = 'idle'; markActiveBtn(null); return; }
     const cands = plats.map((q) => {
       const side = (q.x + q.w / 2) >= pet.x ? 1 : -1;
       const tx = clamp(pet.x + side * 460, q.x + 26, q.x + q.w - 26);
@@ -817,7 +1072,7 @@
     const far = cands.filter((c) => c.d > 280 && c.d < 700)
       .sort((a, b) => Math.abs(a.d - 470) - Math.abs(b.d - 470));
     const pick = far[0] || cands.sort((a, b) => b.d - a.d)[0];
-    if (!pick) { pet.state = 'idle'; document.body.classList.remove('casting'); markActiveBtn(null); return; }
+    if (!pick) { pet.state = 'idle'; markActiveBtn(null); return; }
     pet.dir = pick.tx > pet.x ? 1 : -1;
     setMood('aim', 1400);
     casting = { id, target: pick.q, phase: 'aim', t: 0, tx: pick.tx, ty: pick.ty };
@@ -838,7 +1093,7 @@
   }
   function endCast() {
     casting = null; pet.state = 'idle'; pet.idleSince = performance.now();
-    document.body.classList.remove('casting'); markActiveBtn(null);
+    markActiveBtn(null);
     pet.nextThink = performance.now() + 2400;
     pet.actAt = performance.now() + 1600 + Math.random() * 2200;
   }
@@ -863,7 +1118,10 @@
   function think(now) {
     const plats = platforms(); if (!plats.length) return;
     const visible = plats.filter((q) => q.y + q.h > scrollY && q.y < scrollY + innerHeight);
-    const pool = visible.length ? visible : plats;
+    const cur = freshPlat(pet.plat);
+    const reachable = (visible.length ? visible : plats)
+      .filter((q) => !cur || q.el === cur.el || nextPerch(cur, q));
+    const pool = reachable.length ? reachable : (cur ? [cur] : plats);
     let dest = pool[Math.random() * pool.length | 0];
     if (pool.length > 1 && pet.plat && dest.el === pet.plat.el && Math.random() < 0.7) {
       dest = pool[Math.random() * pool.length | 0];
@@ -926,6 +1184,7 @@
     pet.plat = null;
   }
   function startClimb(dest) {
+    pet.y = clamp(pet.y, dest.y, dest.y + dest.h);
     pet.state = 'climb'; pet.t = 0;
     pet.climbPlat = dest;
     pet.fromX = pet.x; pet.fromY = pet.y; pet.toX = pet.x; pet.toY = dest.y;
@@ -937,10 +1196,14 @@
     if (a.el === b.el) return true;
     const overlap = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
     if (b.y > a.y + 46) return overlap > -140;                       // drop down
-    if (b.y < a.y - 46) {                                            // climb up
-      if (a.y - (b.y + b.h) > 310) return false;                     // wall base too far above us
-      const walls = [b.x - 16, b.x + b.w + 16];
-      return walls.some((w) => w >= a.x - 175 && w <= a.x + a.w + 175);
+    if (b.y < a.y - 46) {                                            // up
+      // Short jump straight onto the top (text tops included).
+      const spanGap = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
+      if (a.y - b.y <= 165 && spanGap <= 165) return true;
+      // Or climb a visibly solid wall whose bottom edge is within a
+      // short latch jump — never the wall's extension into air.
+      if (a.y - (b.y + b.h) > 165) return false;
+      return visibleWalls(b).some((w) => w >= a.x - 175 && w <= a.x + a.w + 175);
     }
     const gap = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
     return gap <= 165;                                               // short gap jump
@@ -958,7 +1221,7 @@
         if (!prev.has(b.el) && legFeasible(a, b)) { prev.set(b.el, a.el); queue.push(b); }
       }
     }
-    if (!prev.has(dest.el)) return dest; // no stepped path: direct leg logic
+    if (!prev.has(dest.el)) return null; // no honest path: caller stays/chooses else
     let node = dest.el;
     while (prev.get(node) && prev.get(node) !== cur.el) node = prev.get(node);
     return byEl.get(node) || dest;
@@ -972,6 +1235,7 @@
     if (!cur) { pet.route = null; legDone(); return; }
     pet.plat = cur;
     const dest = nextPerch(cur, finalDest);
+    if (!dest) { pet.route = null; legDone(); return; }
     const destX = dest.el === finalDest.el
       ? clamp(pet.route.destX, dest.x + 44, dest.x + dest.w - 44)
       : clamp(pet.x, dest.x + 44, dest.x + dest.w - 44);
@@ -992,21 +1256,42 @@
       return;
     }
     if (dest.y < pet.y - 46) {
-      // above: walk to its wall and climb. Prefer a wall reachable on foot.
-      const walls = [dest.x - 16, dest.x + dest.w + 16];
+      // Above. Options, in order: short jump onto the top; climb a
+      // visibly solid wall (latch-jumping to its bottom edge first if
+      // floating). A text top has no wall — jump or nothing.
+      const walls = visibleWalls(dest);
+      const bottomGap = pet.y - (dest.y + dest.h);
+      const spanGap = Math.max(dest.x - (cur.x + cur.w), cur.x - (dest.x + dest.w));
+      if ((!walls.length || bottomGap > 165) && pet.y - dest.y <= 165 && spanGap <= 165) {
+        const landX = clamp(pet.x, dest.x + 46, dest.x + dest.w - 46);
+        const edgeX = clamp(landX, spanLo, spanHi);
+        const jump = { kind: 'jump', tx: landX, ty: dest.y, after: 'replan', plat: dest };
+        if (Math.abs(pet.x - edgeX) > 10) walkLeg(edgeX, jump);
+        else startCrouch(jump);
+        return;
+      }
+      if (!walls.length || bottomGap > 165) { pet.route = null; legDone(); return; }
       const walkable = walls.filter((w) => w >= spanLo - 6 && w <= spanHi + 6);
       const wallX = walkable.length
         ? walkable.sort((a, b) => Math.abs(a - pet.x) - Math.abs(b - pet.x))[0]
         : walls.sort((a, b) => Math.abs(a - pet.x) - Math.abs(b - pet.x))[0];
       if (walkable.length) {
-        if (Math.abs(pet.x - wallX) > 11) walkLeg(clamp(wallX, spanLo, spanHi), { kind: 'climb', dest });
+        if (bottomGap > 10) {
+          // floating wall: walk under its bottom corner, short jump
+          // latch onto the visible side, then climb it
+          const jump = { kind: 'jump', tx: wallX, ty: dest.y + dest.h - 10, after: 'climb', plat: dest };
+          const edgeX = clamp(wallX, spanLo, spanHi);
+          if (Math.abs(pet.x - edgeX) > 10) walkLeg(edgeX, jump);
+          else startCrouch(jump);
+        } else if (Math.abs(pet.x - wallX) > 11) walkLeg(clamp(wallX, spanLo, spanHi), { kind: 'climb', dest });
         else startClimb(dest);
       } else {
         const edgeX = clamp(wallX, spanLo, spanHi);
         const gap = Math.abs(wallX - edgeX);
         if (gap <= 175) {
-          // wall just past our edge: walk there, short jump onto the wall, climb
-          const jump = { kind: 'jump', tx: wallX, ty: clamp(pet.y - 16, dest.y + 30, dest.y + dest.h + 44), after: 'climb', plat: dest };
+          // wall just past our edge: walk there, short jump onto the
+          // visible wall segment, climb
+          const jump = { kind: 'jump', tx: wallX, ty: clamp(pet.y - 16, dest.y + 30, dest.y + dest.h - 8), after: 'climb', plat: dest };
           if (Math.abs(pet.x - edgeX) > 10) walkLeg(edgeX, jump);
           else startCrouch(jump);
         } else {
@@ -1037,7 +1322,6 @@
     spawn(pet.x, pet.y - 6, 'leafB', Math.round(6 * power), 1.4, ['#58b368', '#8fd07a'], 1.8);
     pet.squash = Math.min(1, 0.55 * power);
     pet.landT = 22;   // landing beat: body drops, feet splay, then it recovers
-    adoptColor();
   }
 
   /* ---------- interaction ---------- */
@@ -1048,17 +1332,17 @@
     if (pet.drag) { pet.drag.x = e.clientX + scrollX; pet.drag.y = e.clientY + scrollY; }
     else if (pet.state === 'sleep' && !reduced
         && Math.hypot(mouseX - (pet.x - scrollX), mouseY - (pet.y - scrollY - 50)) < 150) wake();
-  }, { passive: true });
+  }, { passive: true, signal });
   document.addEventListener('pointerdown', (e) => {
     lastInteractT = performance.now();
     const px = e.clientX + scrollX, py = e.clientY + scrollY;
     if (Math.abs(px - pet.x) < 58 && py > pet.y - H - 4 && py < pet.y + 6 && !reduced) {
-      pet.route = null; pet.legAfter = null; casting = null; pendingCast = null; markActiveBtn(null); document.body.classList.remove('casting');
+      pet.route = null; pet.legAfter = null; casting = null; pendingCast = null; markActiveBtn(null); 
       pet.act = null; pet.sleepKind = null;
       pet.drag = { x: px, y: py, moved: 0, sx: px, sy: py };
       pet.state = 'drag'; pet.flashUntil = performance.now() + 500; pet.flashStrength = 0.3; setMood('surprised', 600);
     }
-  });
+  }, { signal });
   document.addEventListener('pointerup', () => {
     if (!pet.drag) return;
     const d = pet.drag; pet.drag = null;
@@ -1067,7 +1351,7 @@
     else {
       pet.state = 'fall'; pet.vy = 1; pet.vx *= 0.6; pet.fallFromY = pet.y - 30; setMood('surprised', 800);
     }
-  });
+  }, { signal });
   let lastScrollY = scrollY, lastScrollT = performance.now();
   addEventListener('scroll', () => {
     const now = performance.now(), dy = Math.abs(scrollY - lastScrollY);
@@ -1081,19 +1365,14 @@
       spawn(pet.x, pet.y - 46, 'leafB', 12, 2.2, ['#58b368', '#8fd07a'], 2.8);
     }
     lastScrollY = scrollY; lastScrollT = now;
-  }, { passive: true });
-  document.querySelectorAll('[data-cast]').forEach((b) =>
-    b.addEventListener('click', () => castSkill(b.dataset.cast)));
-  addEventListener('keydown', (e) => {
-    const ids = ['grab', 'camo', 'tailwrap', 'search', 'shade', 'shed'];
-    const i = '123456'.indexOf(e.key);
-    if (i >= 0 && !e.metaKey && !e.ctrlKey) castSkill(ids[i]);
-  });
+  }, { passive: true, signal });
 
   (function settle() {
     const plats = platforms();
-    const h1 = plats.find((p) => p.el.tagName === 'H1') || plats[0];
-    if (h1) { pet.plat = h1; pet.x = Math.min(h1.x + h1.w - 96, innerWidth - 104); pet.y = h1.y; pet.groundY = h1.y; adoptColor(); pet.color = pet.colorTarget.slice(); }
+    const spawnEl = options.spawnSelector ? document.querySelector(options.spawnSelector) : null;
+    const h1 = plats.find((p) => spawnEl && p.el === spawnEl)
+      || plats.find((p) => p.el.tagName === 'H1') || plats[0];
+    if (h1) { pet.plat = h1; pet.x = Math.min(h1.x + h1.w - 96, innerWidth - 104); pet.y = h1.y; pet.groundY = h1.y; pet.color = NATURAL.slice(); pet.colorTarget = NATURAL.slice(); }
     if (reduced && isNight()) { pet.state = 'sleep'; pet.sleepKind = 'night'; pet.sleepK = 1; }
   })();
 
@@ -1101,7 +1380,8 @@
   let lastNow = performance.now();
   const easeOut = (k) => 1 - Math.pow(1 - k, 3);
   function frame(now) {
-    requestAnimationFrame(frame);
+    if (destroyed) return;
+    rafId = requestAnimationFrame(frame);
     const dt = Math.min(3, (now - lastNow) / 16.7); lastNow = now;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const frozen = hitStop > 0; if (frozen) hitStop--;
@@ -1109,8 +1389,9 @@
     const startled = now < pet.startleUntil;
 
     if (!reduced && !frozen) {
-      /* skin color glides toward the element it stands on */
-      const k = 1 - Math.pow(0.965, dt);
+      /* skin glides toward the resident color: green by default,
+       * changed only by casting camouflage, then persistent */
+      const k = 1 - Math.pow(0.94, dt);
       pet.color = mix(pet.color, pet.colorTarget, k);
       if (now > pet.moodUntil && pet.mood !== 'normal' && pet.state !== 'sleep') pet.mood = 'normal';
       if (pet.pokeT > 0) pet.pokeT -= dt;
@@ -1189,13 +1470,13 @@
         const id = pendingCast; pendingCast = null; beginCast(id);
       }
       else if (!startled && pet.state === 'idle' && pet.route && now > pet.routeAt && pet.landT <= 0) planLeg();
-      else if (!startled && now > pet.nextThink && pet.state === 'idle' && !pet.route && !pet.act && pet.landT <= 0) {
+      else if (autonomy && !startled && now > pet.nextThink && pet.state === 'idle' && !pet.route && !pet.act && pet.landT <= 0) {
         const hour = new Date().getHours();
         const sitP = isNight() ? 0.5 : hour >= 21 ? 0.45 : 0.32;
         if (!pendingCast && Math.random() < sitP) enterSit();
         else think(now);
       }
-      if (now > pet.castAt && pet.state === 'idle' && !pet.route && !pet.act && !pet.drag && !document.hidden
+      if (autonomy && skillsOn && now > pet.castAt && pet.state === 'idle' && !pet.route && !pet.act && !pet.drag && !document.hidden
           && pet.y > scrollY + 90 && pet.y < scrollY + innerHeight - 30) {
         const ids = Object.keys(SKILLS).filter((i) => i !== pet.lastSkill);
         const pickId = ids[Math.random() * ids.length | 0];
@@ -1267,7 +1548,7 @@
           // safety net only (footer spans the page, so this should not fire):
           // fall onto the lowest element rather than teleporting to the top
           const all = platforms().sort((a, b) => b.y - a.y);
-          if (all.length) { pet.plat = all[0]; pet.x = clamp(pet.x, all[0].x + 50, all[0].x + all[0].w - 50); pet.y = all[0].y; pet.groundY = pet.y; pet.route = null; legDone(); adoptColor(); }
+          if (all.length) { pet.plat = all[0]; pet.x = clamp(pet.x, all[0].x + 50, all[0].x + all[0].w - 50); pet.y = all[0].y; pet.groundY = pet.y; pet.route = null; legDone(); }
         }
       } else if (pet.state === 'drag' && pet.drag) {
         const d = pet.drag;
@@ -1304,7 +1585,7 @@
         else if (c.phase === 'camo') {
           // hue wave rolls tail->head three times, pattern flips behind it,
           // throat fan displays; then skin settles into the element color
-          if (c.t > 176) { adoptColor(); endCast(); }
+          if (c.t > 176) { endCast(); } // color stays resident until next cast/reset
         }
         else if (c.phase === 'shed') {
           // 0-20 shiver/crack, 20-104 shell peels back, 104-168 drift+dissolve
@@ -1383,7 +1664,7 @@
             if (c.tugEl) { c.tugEl.style.transform = ''; setTimeout(() => { c.tugEl.style.transition = ''; }, 260); }
             spawn(a.x, a.y, 'leafB', 7, 1.8, ['#58b368', '#8fd07a'], 1.6);
             casting = null; pet.state = 'fall'; pet.vx *= 1.1; pet.vy = Math.min(pet.vy, 2);
-            document.body.classList.remove('casting'); markActiveBtn(null);
+            markActiveBtn(null);
             pet.fallFromY = pet.y - 30;
             const below = platforms().filter((q) => pet.x > q.x - 12 && pet.x < q.x + q.w + 12 && q.y >= pet.y - 6)
               .sort((p1, p2) => p1.y - p2.y)[0];
@@ -1785,8 +2066,56 @@
       bubble.style.top = (sy - H - lift < 64 ? Math.max(8, sy - 118) : sy - H - lift) + 'px';
     } else { bubble.style.opacity = 0; bubble.style.transform = 'translateY(4px) scale(.92)'; }
   }
-  requestAnimationFrame(frame);
+  rafId = requestAnimationFrame(frame);
 
-  window.__pixelPet = { pet, castSkill, platforms, SKILLS, adoptColor, sampleElementColor, setMood, planLeg, think, gaitStep, STRIDE, DUTY, walkLeg, startClimb, enterSit, enterSleep, wake, startAct, pokeReact, isNight };
-})();
+  return {
+    pack,
+    pet,
+    skills: Object.keys(SKILLS),
+    castSkill: (id) => castSkill(id, false),
+    startAct,
+    setMood,
+    enterSit,
+    enterSleep,
+    wake,
+    poke: pokeReact,
+    say,
+    platforms,
+    sampleElementColor,
+    resetColor,
+    isNight,
+    getState() {
+      return {
+        mode: pet.state, x: pet.x, y: pet.y, dir: pet.dir,
+        mood: pet.mood, casting: casting ? casting.id : null,
+        platformEl: pet.plat ? pet.plat.el : null,
+        color: pet.color.map(Math.round),
+        colorTarget: pet.colorTarget.map(Math.round),
+      };
+    },
+    goToElement(el) {
+      const dest = platforms().find((q) => q.el === el)
+        || platforms().find((q) => el && q.el.contains(el));
+      if (!dest || pet.drag || casting) return false;
+      if (pet.state === 'sleep' || pet.state === 'sit') wake();
+      pet.act = null;
+      pet.route = { dest, destX: clamp(pet.x, dest.x + 56, dest.x + dest.w - 56) };
+      pet.nextThink = performance.now() + 1e9;
+      planLeg();
+      return true;
+    },
+    setDayNight(mode) {
+      nightOverride = mode === 'night' ? true : mode === 'day' ? false : null;
+      if (nightOverride === true && (pet.state === 'idle' || pet.state === 'sit')) enterSleep('night');
+      if (nightOverride === false) wake();
+    },
+    destroy() {
+      destroyed = true;
+      abort.abort();
+      cancelAnimationFrame(rafId);
+      canvas.remove();
+      bubble.remove();
+    },
+  };
+}
 

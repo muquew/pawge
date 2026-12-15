@@ -672,7 +672,6 @@ export class BehaviourBrain {
     const excursion = [];
 
     for (const p of this.perception.platforms) {
-      if (!this.perception.isClimbablePlatform(p)) continue;
       const r = this.perception.getViewportRect(p, true);
       if (!r || r.width < 56) continue;
       const cx = r.left + r.width * 0.5;
@@ -681,6 +680,11 @@ export class BehaviourBrain {
       if (formBox && (this._doesRectOverlapBox(r, formBox) || this._isXInsideBox(cx, formBox))) continue;
 
       if (r.top >= 72 && r.top <= m.vh - 42) {
+        // Reachable honestly from the ground: climb a visible wall
+        // whose bottom is in latch range, or a short jump onto the
+        // top. Text tops qualify by jump/drop only, never by climbing
+        // an invisible side.
+        if (!this.walker.canReachPlatform(p)) continue;
         inView.push({ plat: p, rect: r, isExcursion: false });
       } else if (includeExcursion && ((r.top > m.vh - 42 && r.top <= m.vh + 680) || (r.top >= -340 && r.top < 72))) {
         excursion.push({ plat: p, rect: r, isExcursion: true });

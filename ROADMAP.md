@@ -5,9 +5,9 @@
 
 ## 产品本体
 
-- [x] 技能系统（任务 29）：材质推断 + 属性×材质反应 + 五阶段施法 + 书签六技能 + Studio 技能面板
+- [x] 技能系统（任务 29）：材质推断 + 属性×材质反应 + 五阶段施法 + 书签六技能
 - [ ] 包体积优化（任务 30 已排队，gzip 66KB → 目标 ≤50KB）
-- [ ] 第二只宠物：验证外观解耦与 petpack 流程通用性（暂缓）
+- [x] 第二只宠物：像素变色龙（`pets/chameleon/`，像素渲染器与 SVG 木偶并列，`mount({ pet: 'chameleon' })`）
 - [ ] AI 大脑插件（接口已定义，见 docs/BRAIN_PLUGIN_SPEC.md；暂缓）
 - [ ] 创作侧 AI 生成插件：工坊内置生成 + BYO-AI 规格（插件形态）
 - [ ] 摄影级 ML 抠图插件
@@ -35,7 +35,7 @@
 - [x] 书签纸灵宠物（31 动作、11 表情）；petpack formatVersion=1
 - [x] 五个 npm 包发布（@pawge/pawge + react/vue/svelte/angular），
   现 0.1.7；WordPress zip 挂 GitHub Release（不上 wordpress.org）
-- [x] 演示站 + Studio 上线 GitHub Pages
+- [x] 演示站上线 GitHub Pages（单页：双宠展示区含技能/动作/表情/栖木/昼夜）
 - [x] CI 五组检查（含类型检查）；Release 全自动（Trusted Publishing）
 - [x] 并行任务协议
 - [x] 真实体验打磨第一轮（0.1.2）；全天 soak（2026-12-11 启动，

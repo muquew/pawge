@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const expectations = [
-  ['packages/pawge', ['dist/index.mjs', 'dist/index.cjs', 'dist/pawge.min.js', 'dist/packs/bookmark.petpack.json', 'types/index.d.ts', 'LICENSE', 'README.md']],
+  ['packages/pawge', ['dist/index.mjs', 'dist/index.cjs', 'dist/pawge.min.js', 'dist/packs/bookmark.petpack.json', 'dist/packs/chameleon.petpack.json', 'dist/pets/chameleon.mjs', 'types/index.d.ts', 'types/chameleon.d.ts', 'LICENSE', 'README.md']],
   ['packages/adapters/react', ['dist/index.mjs', 'dist/index.cjs']],
   ['packages/adapters/vue', ['dist/index.mjs', 'dist/index.cjs']],
   ['packages/adapters/svelte', ['dist/index.mjs', 'dist/index.cjs']],

@@ -4,7 +4,7 @@
  * 唯一权威源头：locales/manifest.json + locales/<lang>/<namespace>.json
  * 按“集中校验、编译期按需注入、各取所需”原则：
  * - 不往各包 src/ 生成冗余副本
- * - 为不同构建目标（engine / core / cdn / npm / site / studio / wordpress）按需装配最小字典切片
+ * - 为不同构建目标（engine / core / cdn / npm / site / wordpress）按需装配最小字典切片
  */
 import fs from 'node:fs';
 import path from 'node:path';

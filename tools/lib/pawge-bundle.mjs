@@ -6,14 +6,17 @@ import path from 'node:path';
 import { I18N_RUNTIME_ENTRY, compileI18nInitStatements } from './i18n.mjs';
 
 export const PUPPET_FILES = [
+  'packages/puppet/src/visible-surface.js',
   'packages/puppet/src/physics.js',
   'packages/puppet/src/poses.js',
   'packages/puppet/src/core.js',
   'packages/puppet/src/renderer-svg.js',
+  'packages/puppet/src/renderer-pixel.js',
   'packages/puppet/src/index.js',
 ];
 
 export const CORE_FILES = [
+  'packages/puppet/src/visible-surface.js',
   'packages/core/src/materials.js',
   'packages/core/src/perception.js',
   'packages/core/src/reactions.js',
@@ -37,6 +40,7 @@ export const PUBLIC_EXPORTS = [
   'createPageWorld',
   'PetPuppetEngine',
   'SvgPuppetRenderer',
+  'createPixelPet',
   'SpringValue',
   'PhysicsChain',
   'PagePerception',
@@ -105,6 +109,7 @@ export function assemblePawgeBody(rootDir) {
 ${readChunks(rootDir, PUPPET_FILES)}
     return {
       createPetPuppet,
+      createPixelPet,
       PetPuppetEngine,
       SvgPuppetRenderer,
       SpringValue,
@@ -133,7 +138,7 @@ ${readChunks(rootDir, CORE_FILES)}
   })();
 
   const Pawge = (function () {
-    const { createPetPuppet, PetPuppetEngine, SvgPuppetRenderer, SpringValue, PhysicsChain } = PetPuppet;
+    const { createPetPuppet, createPixelPet, PetPuppetEngine, SvgPuppetRenderer, SpringValue, PhysicsChain } = PetPuppet;
     const { createPageWorld, PagePerception, scanPage, PageWalker, BehaviourBrain, PerceptionOverlay, inferMaterial, resolveReaction, applyEffects, project, GENERIC_SKILLS, playPageSkill, pageSkillSuitability, PAGE_INTERACTIONS } = PawgeCore;
 ${readChunks(rootDir, CDN_FILES)}
     return {

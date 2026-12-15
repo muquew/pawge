@@ -47,7 +47,7 @@ await handle.ready;
 
 | 参数 | 必填 | 类型 | 默认值 | 说明 |
 |---|---|---|---|---|
-| `pet` | 是 | `PetPack \| string` | — | 已解析的宠物包对象（如 `@pawge/pawge/pets/bookmark`）、宠物包 URL 或短 ID。 |
+| `pet` | 否 | `PetPack \| string` | `'bookmark'` | 已解析的宠物包对象（如 `@pawge/pawge/pets/bookmark`）、宠物包 URL 或短 ID（`'bookmark'` / `'chameleon'`）；省略即书签纸灵。 |
 | `autonomy` | 否 | `boolean` | `true` | `BehaviourBrain` 自主漫游与日常动作；设为 `false` 时隐私捂眼（`cover_eyes`）与拖拽依然生效。 |
 | `spawn` | 否 | `'bottom-right' \| 'bottom-left' \| 'bottom-center' \| 'left' \| 'center' \| { side?, x?, y?, facing? }` | `'bottom-right'` | 地面出生预设，或对象配置：`side?: 'left' \| 'center' \| 'right'`、视口偏移 `x`/`y`、朝向 `facing?: -1 \| 1`。 |
 | `container` | 否 | `HTMLElement \| null` | `document.body` | 舞台 `.pawge-pet-stage` 的宿主元素（舞台默认使用视口固定定位，除非另行覆盖）。 |
@@ -65,8 +65,8 @@ await handle.ready;
 | 成员 | 类型 | 说明 |
 |---|---|---|
 | `handle.ready` | `Promise<PawgeHandle>` | 宠物包加载、SVG 木偶渲染与 `PageWorld` 启动后 resolve；加载/校验失败时 reject；提前销毁时以已销毁的 handle resolve。 |
-| `handle.pet` | `PetPuppetEngine \| null` | `ready` 后的木偶表演引擎实例。 |
-| `handle.world` | `PageWorld \| null` | `ready` 后的页面世界对象 `{ perception, walker, brain, overlay, destroy() }`。 |
+| `handle.pet` | `PetPuppetEngine \| PixelPetHandle \| null` | `ready` 后的木偶引擎（SVG 宠物）或像素宠物句柄（变色龙：`castSkill`/`startAct`/`setMood`/`setDayNight`/`goToElement`）。 |
+| `handle.world` | `PageWorld \| null` | SVG 宠物的页面世界 `{ perception, walker, brain, overlay, destroy() }`；像素宠物自带感知与大脑，此项为 `null`。 |
 | `handle.slotEl` | `HTMLElement \| null` | `ready` 后可拖拽的 `.pawge-pet-slot` 节点。 |
 | `handle.destroyed` | `boolean` | 调用过 `handle.destroy()` 后为 `true`。 |
 | `handle.getState()` | `() => WalkerSnapshot \| null` | 当前 `PageWalker` 快照；未就绪或已销毁时为 `null`。 |
@@ -115,6 +115,7 @@ handle.destroy();
 | `@pawge/pawge` | ESM / CJS | 完整运行时：`mount`、`getInstances`、`destroyAll`、木偶引擎、感知、行走器、大脑。 |
 | `@pawge/pawge/pets/bookmark` | ESM / CJS | 默认书签精灵宠物包解析后对象；可直接传入 `pet`，零网络。 |
 | `@pawge/pawge/pets/bookmark.petpack.json` | JSON | 标准 `.petpack.json` 原始文件，供自定义打包/静态托管（别名：`@pawge/pawge/packs/bookmark.petpack.json`）。 |
+| `@pawge/pawge/pets/chameleon` | ESM / CJS | 像素变色龙宠物包（`renderer: 'pixel'`）；同一套 `mount` API，变色皮肤，六个动词技能。原始 JSON 在 `@pawge/pawge/pets/chameleon.petpack.json`。 |
 | `@pawge/pawge/dist/pawge.min.js` | 浏览器脚本 | 压缩单文件零依赖运行时（未压缩版：`@pawge/pawge/dist/pawge.js`；另有 `@pawge/pawge/package.json`）。 |
 
 框架适配（均兼容 SSR）在客户端生命周期内调用 `mount(options)`——React `useEffect`、Vue 3 `onMounted`、Svelte `onMount`、Angular `ngOnInit`/`ngOnChanges`/`ngOnDestroy`——并支持相同参数（`pet`、`autonomy`、`spawn`、`container`、`size`、`onStateChange`）：
@@ -141,13 +142,13 @@ handle.destroy();
 - **`skillEffects: 'real'`（默认，有意决定）：** 完整互动。个别技能会短暂触碰目标本体——摘字时原行变淡、盖章时轻压、折角时微掀——只写 `transform`/`filter`/`transform-origin`，动前 snapshot、播完逐字恢复，绝不改布局、DOM 与文本。目标被外部动画驱动、含 fixed 后代、面积过大、正被交互，或是宠物所站/所攀/正要跳往的平台时，降级为纯 overlay。`'visual'` 只播 overlay（原内容永不被淡化或按压），`'off'` 只喊名；不想真实互动时改这两档 opt-out。
 - **手动施法：** `handle.castSkill(id?, target?)` 返回是否成功起手；目标在禁区/被悬停，或互动对该内容不成立时返回 `false`，不进冷却、不触发 `onSkill`。`speech: false` 关喊名气泡，`skills: false` 完全关闭施法。宠物会先走/爬到目标旁边再施放，绝不隔空施法。所有移动同理：长距离沿地面/台面行走或沿侧边攀爬连续完成，跳跃只跨短间隙且先走近起跳点。
 - **减少动态效果：** 不自主施法、无气泡、无丝带旅行；手动 `castSkill` 仍可调用（后果淡入淡出，返回 `true`）。
-- **预览：** Pawge Studio 的技能页列出包内技能与说明，点击任意技能即在舞台中央的卡片上表演。`window.Pawge` 还暴露 `playPageSkill`、`pageSkillSuitability`、`skillTiming`、`PAGE_INTERACTIONS`、`inferMaterial`、`resolveReaction`、`applyEffects`、`project`、`GENERIC_SKILLS` 高级接口。
+- **预览：** 演示站的宠物展示区列出两只宠物的技能，点击任意技能即在舞台卡片上表演（若它站的位置施展不开，会先被叫到舞台）。`window.Pawge` 还暴露 `playPageSkill`、`pageSkillSuitability`、`skillTiming`、`PAGE_INTERACTIONS`、`inferMaterial`、`resolveReaction`、`applyEffects`、`project`、`GENERIC_SKILLS` 高级接口。
 
 ## 7. 常见问题排查
 
 ### 1. 页面上看不到宠物
-- **缺少 `pet`：** 自动挂载会跳过 `data-pawge-pet`/`data-pet` 缺失或为空的脚本；`mount({})` 未传 `pet` 会同步 throw。
-- **宠物包不合法：** 须含 `parts`（`body`、`armL`、`armR`、`legL`、`legR`）与含 `neutral` 的 `expressions`；查看控制台并用 `node tools/pack/validate.mjs <file>` 校验。
+- **缺少 `pet`：** 自动挂载会跳过 `data-pawge-pet`/`data-pet` 缺失或为空的脚本；编程式 `mount({})` 默认挂载书签纸灵。
+- **宠物包不合法：** SVG 包须含 `parts`（`body`、`armL`、`armR`、`legL`、`legR`）与含 `neutral` 的 `expressions`；像素包（`renderer: 'pixel'`）须含 `species`、`expressions` 与动词 `skills`。查看控制台并用 `node tools/pack/validate.mjs <file>` 校验。
 - **`file://` 回退：** 本地直开会加载同级 `.petpack.js`（`bookmark.petpack.json` → `bookmark.petpack.js`）；确保其与 JSON 同目录，或改用 HTTP/HTTPS 静态服务（如 `npx serve`、VS Code Live Server）。
 
 ### 2. 宠物包报 404 或 CORS 失败

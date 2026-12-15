@@ -1,6 +1,6 @@
 # Pawge 品牌与视觉基准
 
-对外视觉语言，供官网、Studio、README 与社区分发使用。
+对外视觉语言，供官网、README 与社区分发使用。
 资产以仓库根 [`assets/`](../assets/) 为准。
 
 ## 1. 标志含义
@@ -50,7 +50,7 @@ node tools/assets/generate.mjs --svg-only # 仅矢量
 ## 4. 使用规范
 
 - **最小尺寸**：UI/文档徽标 ≥`24×24 px`，页眉推荐 `28–36 px`
-  （site `32 px`，studio `28 px`）；favicon 可到 `16×16`。
+  （site `32 px`）；favicon 可到 `16×16`。
 - **安全留白**：四周 ≥徽标宽度 `0.25×`；横版组合中徽标与字标
   间距 ≥`0.25×`（头图 `104 px` 徽标配 `28 px` 间距）。
 - **选版**：浅底（`#FFF9F2`/`#FEF1E9`/`#FFFFFF`）用 coral，

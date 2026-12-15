@@ -1,7 +1,7 @@
 /**
  * Pawge 可发布 npm 包产物构建脚本（packages/pawge/dist/）
- * - 生成 ESM (index.mjs)、CJS (index.cjs)、默认宠物包模块 (pets/bookmark.{mjs,cjs})
- * - 同步复制单文件浏览器脚本 (pawge.js / pawge.min.js) 与标准纯数据宠物包 (packs/bookmark.petpack.*)
+ * - 生成 ESM (index.mjs)、CJS (index.cjs)、宠物包模块 (pets/{bookmark,chameleon}.{mjs,cjs})
+ * - 同步复制单文件浏览器脚本 (pawge.js / pawge.min.js) 与标准纯数据宠物包 (packs/*.petpack.*)
  * - 确保脚本直引（CDN）、ESM import 与 CJS require 共用同一份底座源码
  */
 import fs from 'node:fs';
@@ -20,6 +20,8 @@ function ensurePrerequisiteArtifacts() {
     path.join(rootDistDir, 'pawge.min.js'),
     path.join(rootDistDir, 'packs', 'bookmark.petpack.json'),
     path.join(rootDistDir, 'packs', 'bookmark.petpack.js'),
+    path.join(rootDistDir, 'packs', 'chameleon.petpack.json'),
+    path.join(rootDistDir, 'packs', 'chameleon.petpack.js'),
   ];
   if (required.every((p) => fs.existsSync(p))) return;
 
@@ -64,9 +66,14 @@ ${runtimeBody}
 module.exports = Pawge;
 `;
 
-const bookmarkPackJson = fs.readFileSync(path.join(rootDistDir, 'packs', 'bookmark.petpack.json'), 'utf8').trim();
-const bookmarkEsm = `const bookmark = ${bookmarkPackJson};\nexport { bookmark };\nexport default bookmark;\n`;
-const bookmarkCjs = `'use strict';\nmodule.exports = ${bookmarkPackJson};\n`;
+const PET_IDS = ['bookmark', 'chameleon'];
+const petPackJson = Object.fromEntries(PET_IDS.map((id) => [
+  id, fs.readFileSync(path.join(rootDistDir, 'packs', `${id}.petpack.json`), 'utf8').trim(),
+]));
+const petModule = (id) => ({
+  esm: `const ${id} = ${petPackJson[id]};\nexport { ${id} };\nexport default ${id};\n`,
+  cjs: `'use strict';\nmodule.exports = ${petPackJson[id]};\n`,
+});
 
 fs.rmSync(npmDistDir, { recursive: true, force: true });
 fs.mkdirSync(path.join(npmDistDir, 'pets'), { recursive: true });
@@ -75,8 +82,10 @@ fs.mkdirSync(path.join(npmDistDir, 'packs'), { recursive: true });
 const filesToWrite = [
   [path.join(npmDistDir, 'index.mjs'), esmEntry],
   [path.join(npmDistDir, 'index.cjs'), cjsEntry],
-  [path.join(npmDistDir, 'pets', 'bookmark.mjs'), bookmarkEsm],
-  [path.join(npmDistDir, 'pets', 'bookmark.cjs'), bookmarkCjs],
+  ...PET_IDS.flatMap((id) => [
+    [path.join(npmDistDir, 'pets', `${id}.mjs`), petModule(id).esm],
+    [path.join(npmDistDir, 'pets', `${id}.cjs`), petModule(id).cjs],
+  ]),
 ];
 
 for (const [target, content] of filesToWrite) {
@@ -88,11 +97,11 @@ for (const [target, content] of filesToWrite) {
   }
 }
 
-for (const rel of ['pawge.js', 'pawge.min.js', 'packs/bookmark.petpack.json', 'packs/bookmark.petpack.js']) {
+for (const rel of ['pawge.js', 'pawge.min.js', ...PET_IDS.flatMap((id) => [`packs/${id}.petpack.json`, `packs/${id}.petpack.js`])]) {
   fs.copyFileSync(path.join(rootDistDir, rel), path.join(npmDistDir, rel));
 }
 
 const esmKB = (Buffer.byteLength(esmEntry) / 1024).toFixed(2);
 const cjsKB = (Buffer.byteLength(cjsEntry) / 1024).toFixed(2);
-const packKB = (Buffer.byteLength(bookmarkPackJson) / 1024).toFixed(2);
-console.log(`npm Package: packages/pawge/dist/ (ESM ${esmKB} KB | CJS ${cjsKB} KB | bookmark pack ${packKB} KB)`);
+const packKB = PET_IDS.map((id) => `${id} ${(Buffer.byteLength(petPackJson[id]) / 1024).toFixed(2)} KB`).join(' | ');
+console.log(`npm Package: packages/pawge/dist/ (ESM ${esmKB} KB | CJS ${cjsKB} KB | packs ${packKB})`);

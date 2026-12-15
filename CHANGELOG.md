@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Site consolidation: one page. The Studio and pixel-prototype pages are
+  gone; the demo site now carries a two-pet showcase (pick a pet, trigger
+  its skills/actions/expressions, camouflage perches, day/night stage),
+  and both pets live on the page itself.
+- Pixel chameleon is a proper pet (`pets/chameleon/petpack.json`,
+  `renderer: 'pixel'`): mount it with `mount({ pet: 'chameleon' })` or
+  `data-pawge-pet="chameleon"`, import it from
+  `@pawge/pawge/pets/chameleon`. `mount()` with no `pet` defaults to the
+  bookmark sprite.
+
 ## 0.1.7 — 2026-12-13
 
 - Relicensed from FSL-1.1-ALv2 to Apache-2.0. Earlier releases remain

@@ -80,6 +80,8 @@ export interface SkillDef {
   castPose?: CastPoseDef;
   weight?: number;
   line: { en: string; 'zh-CN': string };
+  /** Pixel packs only: renderer skill verb (e.g. 'grab', 'camo') */
+  verb?: string;
   /** Stamp seal text for `interaction: 'stamp'` (default 已阅 / READ). */
   mark?: { en: string; 'zh-CN': string };
   particle?: { color: string; shape: string; count: number };
@@ -133,9 +135,15 @@ export interface PetPack {
     accentDark?: string;
     blush?: string;
   };
-  rig: Record<string, any>;
+  /** 'svg' (default puppet) or 'pixel' (procedurally drawn, e.g. chameleon) */
+  renderer?: 'svg' | 'pixel';
+  /** Pixel packs only: species the pixel renderer draws */
+  species?: string;
+  /** Pixel packs only: standable-element selector override */
+  platformSelector?: string;
+  rig?: Record<string, any>;
   chains?: Record<string, any>;
-  parts: Record<string, any[]>;
+  parts?: Record<string, any[]>;
   expressions: Array<Record<string, any>>;
   supportedPoses?: string[];
   skills?: SkillDef[];
@@ -569,9 +577,33 @@ export interface CreatePageWorldOptions {
   onSkill?: ((event: SkillCastEvent) => void) | null;
 }
 
+export interface PixelPetHandle {
+  pack: PetPack;
+  pet: Record<string, any>;
+  skills: string[];
+  castSkill(id: string): boolean;
+  startAct(name: string): void;
+  setMood(mood: string, ms: number): void;
+  enterSit(ms?: number): void;
+  enterSleep(kind?: string, ms?: number): void;
+  wake(): boolean;
+  poke(): void;
+  say(text: string, ms?: number): void;
+  isNight(): boolean;
+  getState(): { mode: string; x: number; y: number; dir: number; mood: string; casting: string | null; platformEl: Element | null };
+  goToElement(el: Element): boolean;
+  setDayNight(mode: 'day' | 'night' | null): void;
+  destroy(): void;
+}
+
 export interface PawgeMountOptions {
-  /** 标准宠物包对象或 `.petpack.json` URL */
-  pet: PetPack | string;
+  /** 宠物包对象、裸包 id（如 'bookmark' / 'chameleon'）或 `.petpack.json` URL；省略默认 'bookmark' */
+  pet?: PetPack | string;
+  /** Pixel pets: spawn platform selector / platform selector / locale */
+  spawnSelector?: string;
+  platformSelector?: string;
+  locale?: string;
+  onCastChange?: ((skillVerb: string | null) => void) | null;
   /** 是否开启自主探索/生活，默认 `true` */
   autonomy?: boolean;
   /** 出生位置，默认 `'bottom-right'` */
@@ -595,21 +627,23 @@ export interface PawgeMountOptions {
 }
 
 export interface PawgeHandle {
-  readonly pet: PetPuppetEngine | null;
+  readonly pet: PetPuppetEngine | PixelPetHandle | null;
+  /** Page world for SVG pets; null for pixel pets (own perception/brain) */
   readonly world: PageWorld | null;
   readonly slotEl: HTMLElement | null;
   readonly ready: Promise<PawgeHandle>;
   readonly destroyed: boolean;
-  getState(): WalkerSnapshot | null;
+  getState(): WalkerSnapshot | ReturnType<PixelPetHandle['getState']> | null;
   castSkill(id?: string | null, target?: DetectedPlatform | Element | null): boolean;
   destroy(): void;
 }
 
 export interface PawgeRuntime {
-  mount(options: PawgeMountOptions): PawgeHandle;
+  mount(options?: PawgeMountOptions): PawgeHandle;
   getInstances(): PawgeHandle[];
   destroyAll(): void;
-  createPetPuppet(container: HTMLElement, petPack: PetPack): PetPuppetEngine;
+  createPetPuppet(container: HTMLElement | null, petPack: PetPack, options?: Record<string, any>): PetPuppetEngine | PixelPetHandle;
+  createPixelPet(petPack: PetPack, options?: Record<string, any>): PixelPetHandle;
   createPageWorld(options: CreatePageWorldOptions): PageWorld;
   PetPuppetEngine: typeof PetPuppetEngine;
   SvgPuppetRenderer: typeof SvgPuppetRenderer;
@@ -652,10 +686,11 @@ export interface PawgeRuntime {
   skillTiming(skill: SkillDef): { durationMs: number; castMs: number };
 }
 
-export declare function mount(options: PawgeMountOptions): PawgeHandle;
+export declare function mount(options?: PawgeMountOptions): PawgeHandle;
 export declare function getInstances(): PawgeHandle[];
 export declare function destroyAll(): void;
-export declare function createPetPuppet(container: HTMLElement, petPack: PetPack): PetPuppetEngine;
+export declare function createPetPuppet(container: HTMLElement | null, petPack: PetPack, options?: Record<string, any>): PetPuppetEngine | PixelPetHandle;
+export declare function createPixelPet(petPack: PetPack, options?: Record<string, any>): PixelPetHandle;
 export declare function createPageWorld(options: CreatePageWorldOptions): PageWorld;
 export declare function scanPage(options?: PagePerceptionOptions): PagePerception;
 export declare function inferMaterial(el: Element, opts?: { bias?: Partial<Record<MaterialName, number>>; kind?: string }): MaterialGuess;

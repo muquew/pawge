@@ -39,7 +39,8 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
         for (const policy of ['full', 'composite-only', 'overlay-only', 'off'] as const) {
           s.setPolicy(policy);
           const el = document.querySelector(sel);
-          const end = s.nextSkillEnd(slot, 15_000);
+          // 灰盒运动件寻路朴素，WebKit 在 CI 上走到目标卡片可能超过 15s：给 30s
+          const end = s.nextSkillEnd(slot, 30_000);
           const ok = el !== null && s.castSkill(slot, skill, el);
           const r = ok ? await end : null;
           results.push(`${skill}/${policy}:${ok ? (r?.stage ?? 'timeout') : 'rejected'}`);

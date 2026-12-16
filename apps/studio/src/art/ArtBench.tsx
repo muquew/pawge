@@ -1,6 +1,7 @@
 import type { CharacterSpec } from '@pawge/contracts';
 import type { JSX } from 'react';
 import { useEffect, useRef, useState } from 'react';
+import { ArtTools } from './ArtTools.js';
 import { BACKENDS, type BackendId } from './backends.js';
 import type { CellSpec, PreviewEngine } from './preview.js';
 
@@ -89,6 +90,7 @@ export function ArtBench({ engine, character }: { readonly engine: PreviewEngine
           {playing ? '暂停' : '播放'}
         </button>
       </div>
+      <ArtTools engine={engine} character={character} pose={pose} onPose={setPose} />
       {mode === 'compare' ? (
         <table className="art-grid" id="art-compare">
           <thead>

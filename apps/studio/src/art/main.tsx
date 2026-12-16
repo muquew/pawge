@@ -1,3 +1,4 @@
+import { buildPlaceholderGlb } from '@pawge/kit-render-3d';
 import { DUMMY_CHARACTER } from '@pawge/pet-dummy-box';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -9,7 +10,7 @@ import './art.css';
 declare global {
   interface Window {
     /** 端到端用例入口（只在 Studio 中存在） */
-    __pawgeArt?: { readonly engine: PreviewEngine; readonly ready: Promise<void> };
+    __pawgeArt?: { readonly engine: PreviewEngine; readonly ready: Promise<void>; readonly placeholderGlb: () => number[] };
   }
 }
 
@@ -23,7 +24,7 @@ async function start(): Promise<void> {
       <ArtBench engine={engine} character={character} />
     </StrictMode>,
   );
-  window.__pawgeArt = { engine, ready: Promise.resolve() };
+  window.__pawgeArt = { engine, ready: Promise.resolve(), placeholderGlb: () => Array.from(buildPlaceholderGlb(character)) };
 }
 
 void start();

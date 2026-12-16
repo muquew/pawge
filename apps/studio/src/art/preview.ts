@@ -45,6 +45,33 @@ export class PreviewEngine {
     this.#assets = assets;
   }
 
+  get assets(): BackendAssets {
+    return this.#assets;
+  }
+
+  /** 预览时间（秒） */
+  get time(): number {
+    return this.#t;
+  }
+
+  /**
+   * 时间轴拖动：暂停并把全部格子重放到 t（固定 1/120s 子步，与运行时一致），
+   * 时间驱动的片段由躯体自己的片段时钟推进，只改输入里的 t 不够，必须从头重放。
+   */
+  seek(t: number): void {
+    this.playing = false;
+    const target = Math.max(0, t);
+    const STEP = 1 / 120;
+    this.#t = 0;
+    for (const cell of this.#cells.values()) this.#rebuild(cell);
+    while (this.#t < target - 1e-9) {
+      const dt = Math.min(STEP, target - this.#t);
+      this.#t += dt;
+      for (const cell of this.#cells.values()) this.#advance(cell, dt);
+    }
+    for (const cell of this.#cells.values()) this.#frame(cell, 0);
+  }
+
   /** 换资产（导入或编辑后）：重建受影响后端的全部格子 */
   setAssets(assets: BackendAssets, backends: ReadonlyArray<BackendId>): void {
     this.#assets = assets;
@@ -119,14 +146,21 @@ export class PreviewEngine {
     this.#raf = requestAnimationFrame(tick);
   }
 
-  #frame(cell: Cell, dt: number): void {
-    const { spec, ctx, canvas, puppet } = cell;
-    const dpr = canvas.width / cellSize(spec.size).w;
+  #advance(cell: Cell, dt: number): void {
+    const { spec, canvas } = cell;
     const { w, h } = cellSize(spec.size);
-    const vp = cellViewport(w, h, spec.size / this.#character.heightPx, dpr, spec.theme);
+    const dpr = canvas.width / w;
     // 与渲染管线 Pass 1 一致：脚底原点吸附到整设备像素（像素后端靠它保证像素块无接缝）
     const snap = (v: number): number => Math.round(v * dpr) / dpr;
-    puppet.step(dt, previewInput(spec.pose, spec.expression, this.#t, snap(w / 2), snap(h - spec.size * 0.12), 1));
+    cell.puppet.step(dt, previewInput(spec.pose, spec.expression, this.#t, snap(w / 2), snap(h - spec.size * 0.12), 1));
+  }
+
+  #frame(cell: Cell, dt: number): void {
+    this.#advance(cell, dt);
+    const { spec, ctx, canvas, puppet } = cell;
+    const { w, h } = cellSize(spec.size);
+    const dpr = canvas.width / w;
+    const vp = cellViewport(w, h, spec.size / this.#character.heightPx, dpr, spec.theme);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

@@ -53,8 +53,8 @@ export const PICK_TARGET_TIMEOUT_MS = 8000;
 const FAULT_BUBBLE_MS = 6000;
 /** 首次引导气泡时长 */
 const HINT_BUBBLE_MS = 6000;
-/** 定期落盘间隔（蓝图 1.4 第 5 步“节流落盘”） */
-const FLUSH_INTERVAL_MS = 60_000;
+/** 定期落盘间隔（蓝图 1.4 第 5 步“节流落盘”、6.1 第 5 条“至多每 15s 一次”） */
+const FLUSH_INTERVAL_MS = 15_000;
 /** 应用型页面判定的迟滞：连续保持该时长才切换，避免闪烁 */
 const APP_LIKE_HYSTERESIS_MS = 2000;
 /** 同一会话内允许自动提供“重新召唤”的跳闸次数（蓝图 7.3：第二次跳闸后不再提供） */

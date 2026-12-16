@@ -266,6 +266,12 @@ export interface RenderPipeline {
 }
 
 /** 四维正交零耦合组装配置：由 @pawge/kit-skills 的 createModularPet(config) 粘合为标准 PetModule */
+/** 宠物音色：pitch 音高倍率、brightness 明亮度倍率（第 6.3 节，例如书签精灵 1.0 / 1.2） */
+export interface PetVoice {
+  readonly pitch: number;
+  readonly brightness: number;
+}
+
 export interface ModularPetConfig {
   readonly meta: PetMeta;
   readonly character: CharacterSpec; // 第 2.4 节
@@ -279,6 +285,8 @@ export interface ModularPetConfig {
    * 例如 `{ sleep: [['x-curlSleep', 0.7]] }`。每条决策只抽一次；概率和不足 1 的部分保留原姿态。
    */
   readonly poseStyle?: Readonly<Record<string, ReadonlyArray<readonly [string, number]>>> | undefined;
+  /** 宠物音色（第 6.3 节）：叠加到大脑微音效与技能音效的 playPreset 参数上 */
+  readonly voice?: PetVoice | undefined;
   readonly preload?: (() => Promise<void>) | undefined;
   readonly migrateMemory?: ((raw: unknown, fromSchemaVersion: number) => unknown) | undefined;
 }

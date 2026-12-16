@@ -44,6 +44,11 @@ export interface SkillRunnerOptions {
   /** 当前躯体（换皮后会变） */
   readonly puppet: () => PuppetAdapter;
   readonly onLifecycle?: ((skillId: string, stage: SkillLifecycle) => void) | undefined;
+  /**
+   * 宠物词典里是否有某个键。有 `line.skill.*`（蓝图 2.5.3 的角色化台词）时优先说它，否则说引擎的 `kit.skill.*` 通用文案。
+   * 缺省视为没有。
+   */
+  readonly hasLine?: ((key: string) => boolean) | undefined;
   /** 真实时钟（毫秒），用于判定中止后是否按时结算；默认 performance.now */
   readonly now?: (() => number) | undefined;
 }
@@ -119,12 +124,14 @@ export class SkillRunner {
   #shrugUntil = 0;
   #fault: unknown = null;
   #disposed = false;
+  readonly #hasLine: (key: string) => boolean;
 
   constructor(opts: SkillRunnerOptions) {
     this.#skills = opts.skills;
     this.#loco = opts.locomotion;
     this.#puppet = opts.puppet;
     this.#onLifecycle = opts.onLifecycle;
+    this.#hasLine = opts.hasLine ?? (() => false);
     this.#now = opts.now ?? (() => performance.now());
   }
 
@@ -296,14 +303,14 @@ export class SkillRunner {
     let target: EntityId | null;
     if (req.targetId !== undefined && req.targetId !== null) {
       if (!this.#validTarget(def, req.targetId, snapshot, vctx)) {
-        this.#shrug(world, 'kit.skill.noTarget');
+        this.#shrug(world, 'kit.skill.noTarget', def);
         return 'rejected';
       }
       target = req.targetId;
     } else {
       const best = this.#bestTarget(def, snapshot, loco, vctx);
       if (best.score <= 0) {
-        this.#shrug(world, 'kit.skill.noTarget');
+        this.#shrug(world, 'kit.skill.noTarget', def);
         return 'rejected';
       }
       target = best.targetId;
@@ -344,7 +351,7 @@ export class SkillRunner {
     if (origin === 'auto') this.#lastAuto = this.#t;
     controller.signal.addEventListener('abort', () => this.#settleWaiters(run), { once: true });
     const ctx = this.#context(run, world, platform);
-    if (world.prefs.skillNameBubble) this.#say(world, def.meta.nameKey, 1600);
+    if (world.prefs.skillNameBubble) this.#show(world, def.meta.nameKey, 1600);
     this.#onLifecycle?.(def.meta.id, 'start');
     let execution: Promise<void>;
     try {
@@ -535,12 +542,29 @@ export class SkillRunner {
     }
   }
 
-  #shrug(world: PetWorld, key: string): void {
+  #shrug(world: PetWorld, key: string, def?: SkillDefinition): void {
     this.#shrugUntil = this.#t + SHRUG_SEC;
-    this.#say(world, key, 1800);
+    this.#say(world, key, 1800, def);
   }
 
-  #say(world: PetWorld, key: string, durationMs: number): void {
+  /** 用户打断了正在进行的技能（拎起、点别的）：说一句“好好，不碰了” */
+  sayInterrupted(world: PetWorld): void {
+    this.#say(world, 'kit.skill.interrupted', 1600);
+  }
+
+  /**
+   * 引擎通用文案键 `kit.skill.x` → 宠物有 `line.skill.x` 时换成宠物自己的台词；
+   * `{verb}` 参数取宠物词典的 `verb.<动词>`（没有时用动词 id）。
+   */
+  #say(world: PetWorld, kitKey: string, durationMs: number, def?: SkillDefinition): void {
+    const own = kitKey.startsWith('kit.skill.') ? `line.skill.${kitKey.slice('kit.skill.'.length)}` : null;
+    const key = own !== null && this.#hasLine(own) ? own : kitKey;
+    const verb = def?.verbs[0];
+    const params = verb === undefined ? undefined : { verb: this.#hasLine(`verb.${verb}`) ? world.i18n.t(`verb.${verb}`) : verb };
+    this.#show(world, key, durationMs, params);
+  }
+
+  #show(world: PetWorld, key: string, durationMs: number, params?: Readonly<Record<string, string>>): void {
     let b: ReturnType<PuppetAdapter['getBounds']>;
     try {
       b = this.#puppet().getBounds();
@@ -548,7 +572,7 @@ export class SkillRunner {
       b = null; // 躯体尚未挂载或已卸载
     }
     if (!b) return;
-    world.bubble.show(b.x + b.width / 2, b.y, { key, durationMs });
+    world.bubble.show(b.x + b.width / 2, b.y, { key, durationMs, params });
   }
 
   /** 清空印记池（如访客关闭特效） */

@@ -38,14 +38,14 @@ export function createWorld(host: WorldHost, slot: Slot, meta: PetMeta): PetWorl
     petTranslate(meta.locales, host.locale(), meta.defaultLocale, key, params) ?? MISSING_TEXT_ICON;
   // 同一键连续两次不重复同一条变体（变体 ≥ 2 时）
   const lastPick = new Map<string, number>();
-  const line = (key: string): string =>
+  const line = (key: string, params?: Readonly<Record<string, string | number>>): string =>
     petLine(meta.locales, host.locale(), meta.defaultLocale, key, (n) => {
       const prev = lastPick.get(key);
       let i = Math.floor(Math.random() * n);
       if (n > 1 && i === prev) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n;
       lastPick.set(key, i);
       return i;
-    }) ?? MISSING_TEXT_ICON;
+    }, params) ?? MISSING_TEXT_ICON;
   return {
     slotId: slot.id,
     get surfaces() {
@@ -69,7 +69,7 @@ export function createWorld(host: WorldHost, slot: Slot, meta: PetMeta): PetWorl
     bubble: {
       show(anchorX, anchorY, opts) {
         if (!current()) return;
-        const text = opts.key !== undefined ? line(opts.key) : opts.text ?? '';
+        const text = opts.key !== undefined ? line(opts.key, opts.params) : opts.text ?? '';
         if (text === '' && opts.icon === undefined) return;
         host.showBubble(slot, anchorX, anchorY, text, opts.icon, opts.durationMs ?? DEFAULT_BUBBLE_MS);
       },

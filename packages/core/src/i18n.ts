@@ -99,6 +99,7 @@ export function petLine(
   petDefault: string,
   key: string,
   pick: (count: number) => number = (n) => Math.floor(Math.random() * n),
+  params?: Readonly<Record<string, string | number>>,
 ): string | null {
   if (!locales) return null;
   for (const locale of localeChain(selected, petDefault)) {
@@ -112,7 +113,7 @@ export function petLine(
       variants.push(v);
     }
     const idx = Math.min(variants.length - 1, Math.max(0, Math.floor(pick(variants.length))));
-    return variants[idx] ?? first;
+    return interpolate(variants[idx] ?? first, params);
   }
   return null;
 }

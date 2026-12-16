@@ -104,3 +104,23 @@ describe('reservePerch：多宠预约错位栖息点', () => {
     expect(reservePerch(320, 300, 340, [320], 72)).toBe(320);
   });
 });
+
+describe('VerletChain：镜像', () => {
+  it('mirror = -1 时静止弯曲角反向：同一根链朝左时与朝右时左右对称', () => {
+    const right = createVerletChain(spec);
+    const left = createVerletChain(spec);
+    right.reset({ x: 0, y: 0, angleRad: Math.PI / 2 });
+    left.reset({ x: 0, y: 0, angleRad: Math.PI / 2, mirror: -1 });
+    for (let i = 0; i < 240; i++) {
+      right.step(1 / 60, { x: 0, y: 0, angleRad: Math.PI / 2 }, calm);
+      left.step(1 / 60, { x: 0, y: 0, angleRad: Math.PI / 2, mirror: -1 }, calm);
+    }
+    const tipR = right.nodes.at(-1);
+    const tipL = left.nodes.at(-1);
+    expect(tipR && tipL).toBeTruthy();
+    if (!tipR || !tipL) return;
+    expect(Math.abs(tipR.x)).toBeGreaterThan(1);
+    expect(tipL.x).toBeCloseTo(-tipR.x, 3);
+    expect(tipL.y).toBeCloseTo(tipR.y, 3);
+  });
+});

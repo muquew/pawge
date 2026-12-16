@@ -1,7 +1,7 @@
-import { withPlatform } from '@pawge/testkit';
+import { createFakeLocomotion, createFakePuppet, createFakeWorld, withPlatform } from '@pawge/testkit';
 import { SKILL_FREQUENCY_MIN_INTERVAL_SEC } from '@pawge/vocab';
 import { describe, expect, it } from 'vitest';
-import { ABORT_SETTLE_LIMIT_SEC, MARKER_FALLBACK_SEC, USER_QUEUE_TIMEOUT_SEC } from '../src/index.js';
+import { ABORT_SETTLE_LIMIT_SEC, MARKER_FALLBACK_SEC, SkillRunner, USER_QUEUE_TIMEOUT_SEC } from '../src/index.js';
 import { id, rig, testSkill } from './helpers.js';
 
 const NORMAL_GAP = SKILL_FREQUENCY_MIN_INTERVAL_SEC.normal;
@@ -305,6 +305,18 @@ describe('接触标记与目标选择', () => {
     const r = rig([testSkill('p', { verbs: ['pluck'] })]);
     expect(r.cast({ skillId: 'p', targetId: id('code'), origin: 'user' })).toBe('rejected');
     expect(r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'kit.skill.noTarget')).toBe(true);
+  });
+
+  it('宠物词典有 line.skill.* 时优先说角色化台词，{verb} 取宠物的动词名', () => {
+    const fw = createFakeWorld();
+    const loco = createFakeLocomotion(fw);
+    const puppet = createFakePuppet();
+    const own = new Set(['line.skill.noTarget', 'verb.pluck']);
+    const runner = new SkillRunner({ skills: [testSkill('p', { verbs: ['pluck'] })], locomotion: loco, puppet: () => puppet, hasLine: (k) => own.has(k), now: () => fw.nowMs() });
+    expect(runner.cast({ skillId: 'p', targetId: id('code'), origin: 'user' }, fw.world, fw.snapshot, loco.getState())).toBe('rejected');
+    expect(fw.bubbles.find((b) => b !== 'hide')).toMatchObject({ key: 'line.skill.noTarget', params: { verb: 'verb.pluck' } });
+    runner.sayInterrupted(fw.world);
+    expect(fw.bubbles.at(-1)).toMatchObject({ key: 'kit.skill.interrupted' });
   });
 
   it('锚定平台规则：宠物站在卡片上时，卡片只能被 press / bump', () => {

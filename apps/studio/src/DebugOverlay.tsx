@@ -71,7 +71,9 @@ export function DebugOverlay({ runtime, flags }: { readonly runtime: StudioRunti
         }
       }
       if (flags.surfaces) {
+        const shown = { body: flags.layerBody, fxUnder: flags.layerFxUnder, fxOver: flags.layerFxOver };
         for (const s of runtime.surfaces()) {
+          if (!shown[s.layer]) continue;
           ctx.strokeStyle = LAYER_COLORS[s.layer];
           ctx.setLineDash(s.layer === 'body' ? [] : [4, 3]);
           ctx.strokeRect(s.rect.x + 0.5, s.rect.y + 0.5, s.rect.width, s.rect.height);

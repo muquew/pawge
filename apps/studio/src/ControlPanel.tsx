@@ -2,12 +2,17 @@ import type { PawgeDiagnostics } from '@pawge/contracts';
 import type { JSX } from 'react';
 import { useEffect, useState } from 'react';
 import type { StudioRuntime } from './runtime.js';
+import { SimBench } from './SimBench.js';
 import { SkillInspector } from './SkillInspector.js';
 
 export interface DebugFlags {
   readonly platforms: boolean;
   readonly avoidZones: boolean;
   readonly surfaces: boolean;
+  /** 分层画布分步检视：三层各自开关（蓝图 9.2 第 2 条） */
+  readonly layerBody: boolean;
+  readonly layerFxUnder: boolean;
+  readonly layerFxOver: boolean;
   readonly materials: boolean;
   readonly rerender: boolean;
 }
@@ -62,7 +67,17 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
                 <input type="checkbox" checked={flags[k]} onChange={() => toggle(k)} /> {LABELS[k]}
               </label>
             ))}
+            {flags.surfaces && (
+              <div className="row">
+                {(['layerFxUnder', 'layerBody', 'layerFxOver'] as const).map((k) => (
+                  <label key={k}>
+                    <input type="checkbox" checked={flags[k]} onChange={() => toggle(k)} /> {LABELS[k]}
+                  </label>
+                ))}
+              </div>
+            )}
           </section>
+          <SimBench runtime={runtime} />
           <SkillInspector runtime={runtime} />
           <section>
             <h3>熔断</h3>
@@ -104,6 +119,9 @@ const LABELS: Readonly<Record<keyof DebugFlags, string>> = {
   platforms: '平台与可站立段',
   avoidZones: '回避区',
   surfaces: '分层画布包围盒',
+  layerBody: 'body',
+  layerFxUnder: 'fxUnder',
+  layerFxOver: 'fxOver',
   materials: '材质、可用动词与 DOM 能力',
   rerender: 'React 高频重渲染区运行',
 };

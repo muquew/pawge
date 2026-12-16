@@ -41,3 +41,9 @@ export { PixelPuppet, createPixelPuppet, type PixelPuppetOptions } from './puppe
 export { validatePixelPack, loadPixelPack, decodePixelFrame, encodePixelFrame, type PixelPackV1, type PixelColor, type PixelOverlay, type PixelChain } from './puppets/pixel/pixel-pack.js';
 export { AtlasPuppet, createAtlasPuppet, type AtlasPuppetOptions } from './puppets/atlas/atlas-puppet.js';
 export { validateAtlasPack, loadAtlasPack, type AtlasPackV1, type AtlasFrame, type AtlasOverlay } from './puppets/atlas/atlas-pack.js';
+
+// —— 占位资产（Studio 对比台、脚手架与测试；与 kit-render-3d 的 buildPlaceholderGlb 对应）——
+export { PLACEHOLDER_MARKERS, PLACEHOLDER_GAIT_POSES, PLACEHOLDER_ONESHOT_POSES, type PlaceholderOptions } from './placeholders/common.js';
+export { buildPlaceholderRigPack } from './placeholders/rig.js';
+export { buildPlaceholderPixelPack, PLACEHOLDER_PIXEL_W, PLACEHOLDER_PIXEL_H } from './placeholders/pixel.js';
+export { buildPlaceholderAtlasPack, type PlaceholderAtlasOptions } from './placeholders/atlas.js';

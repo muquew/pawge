@@ -1,6 +1,8 @@
 import type { SkillDefinition } from '@pawge/contracts';
 import { createModularPet, createSkillEffects, type ModularPet } from '@pawge/kit-skills';
-import { DUMMY_CONFIG, createDummySkills } from '@pawge/pet-dummy-box';
+import { createLifeMind } from '@pawge/kit-brain';
+import { createMotionLocomotion } from '@pawge/kit-motion';
+import { DUMMY_CHARACTER, DUMMY_CONFIG, DUMMY_PERSONALITY, createDummySkills } from '@pawge/pet-dummy-box';
 
 /** Studio 专用的混沌抠字：不走位、无冷却、只颠一下（接字点在原字下方），让 100 次深度技能在可接受的时间内跑完 */
 export const CHAOS_SKILL_ID = 'studio-chaos-pluck';
@@ -25,7 +27,16 @@ export function chaosPluck(): SkillDefinition {
   };
 }
 
-/** 灰盒 + 八个动词技能 + Studio 混沌技能 */
-export function createStudioPet(): ModularPet {
-  return createModularPet({ ...DUMMY_CONFIG, skills: [...createDummySkills(), chaosPluck()] });
+export type StudioPetKind = 'gray' | 'kit';
+
+/** 灰盒 + 八个动词技能 + Studio 混沌技能；'kit' 换上 kit-motion 运动层与 kit-brain 心智层（替换表中的正式实现） */
+export function createStudioPet(kind: StudioPetKind = 'gray'): ModularPet {
+  const skills = [...createDummySkills(), chaosPluck()];
+  if (kind === 'gray') return createModularPet({ ...DUMMY_CONFIG, skills });
+  return createModularPet({
+    ...DUMMY_CONFIG,
+    skills,
+    createLocomotion: () => createMotionLocomotion({ heightPx: DUMMY_CHARACTER.heightPx }),
+    createMind: () => createLifeMind({ personality: DUMMY_PERSONALITY, schedule: 'balanced', heightPx: DUMMY_CHARACTER.heightPx }),
+  });
 }

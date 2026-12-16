@@ -23,7 +23,8 @@ function start(): void {
   const petCount = Number(params.get('pets') ?? '1');
   const ready = (async () => {
     await runtime.pawge.mount();
-    for (let i = 0; i < petCount; i++) await runtime.addDummy();
+    const kind = params.get('kind') === 'kit' ? 'kit' : 'gray';
+    for (let i = 0; i < petCount; i++) await runtime.addDummy(kind);
   })();
   window.__pawgeStudio = Object.assign(runtime, { cspViolations, ready });
   createRoot(root).render(

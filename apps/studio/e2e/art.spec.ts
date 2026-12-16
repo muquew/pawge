@@ -16,7 +16,7 @@ async function open(page: Page): Promise<string[]> {
   return errors;
 }
 
-function report(page: Page): Promise<Array<{ key: string; backend: string; size: number; painted: boolean }>> {
+function report(page: Page): Promise<Array<{ key: string; backend: string; size: number; painted: boolean; unsupported: boolean }>> {
   return page.evaluate(() => window.__pawgeArt?.engine.report() ?? []);
 }
 
@@ -54,15 +54,21 @@ test.describe('Studio 美术与后端对比台（P3.8）', () => {
     await page.locator('#art-subject').selectOption('bookmark');
     await page.getByLabel('240px').check();
     await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('cmp:bookmark:')).length).toBe(18);
-    await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('cmp:bookmark:') && !c.painted).map((c) => c.key), { timeout: 8000 }).toEqual([]);
+    // 3D 候选需要 WebGL2：本机拿得到就必须画出躯体；拿不到（无 GPU 的无头浏览器）时格子必须明确提示，不能空白
+    const webgl2 = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
+    const pending = async (): Promise<string[]> => (await report(page)).filter((c) => c.key.startsWith('cmp:bookmark:') && !c.painted && !(c.unsupported && !webgl2)).map((c) => c.key);
+    await expect.poll(pending, { timeout: 8000, message: `WebGL2 ${webgl2 ? '可用' : '不可用'}` }).toEqual([]);
+    const unsupported = (await report(page)).filter((c) => c.unsupported).map((c) => c.backend);
+    expect(unsupported.every((b) => b === 'toon3d') && (webgl2 ? unsupported.length === 0 : unsupported.length === 6)).toBe(true);
     expect(new Set((await report(page)).map((c) => c.backend))).toEqual(new Set(['rig', 'vector', 'toon3d']));
     for (const pose of ['walk', 'wave', 'sleep', 'x-pageTurn']) {
       await page.locator('#art-pose').selectOption(pose);
-      await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('cmp:bookmark:') && !c.painted).length, { timeout: 8000 }).toBe(0);
+      await expect.poll(async () => (await pending()).length, { timeout: 8000 }).toBe(0);
     }
     await page.locator('#art-pose').selectOption('idle');
-    await page.locator('#art-compare').screenshot({ path: test.info().outputPath('bookmark-candidates.png') });
+    // 先断言零报错再截图：WebKit 下截图注入的光标样式会在严格 CSP 下留日志
     expect(errors).toEqual([]);
+    await page.locator('#art-compare').screenshot({ path: test.info().outputPath('bookmark-candidates.png'), caret: 'initial', animations: 'allow' });
   });
 
   test('导入 SVG 部件：类样式与 style 属性改写为演示属性、按骨骼落位、颜色映射到色板；未知骨骼给出提示', async ({ page }) => {

@@ -24,6 +24,8 @@ interface Cell {
   readonly ctx: CanvasRenderingContext2D;
   puppet: PuppetAdapter;
   painted: boolean;
+  /** 本机拿不到 WebGL2：3D 格子改画提示，不算作“画出了躯体” */
+  unsupported: boolean;
 }
 
 /** 格子画布的逻辑尺寸：宽 1.4 倍身高、高 1.5 倍身高 */
@@ -100,7 +102,7 @@ export class PreviewEngine {
     if (prev) this.detach(spec.key);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    const cell: Cell = { spec, canvas, ctx, puppet: this.#create(spec, canvas), painted: false };
+    const cell: Cell = { spec, canvas, ctx, puppet: this.#create(spec, canvas), painted: false, unsupported: false };
     this.#cells.set(spec.key, cell);
     this.#ensure();
   }
@@ -113,8 +115,8 @@ export class PreviewEngine {
   }
 
   /** 端到端用例：各格是否画出了不透明像素 */
-  report(): Array<{ readonly key: string; readonly backend: BackendId; readonly size: number; readonly painted: boolean }> {
-    return [...this.#cells.values()].map((c) => ({ key: c.spec.key, backend: c.spec.backend, size: c.spec.size, painted: c.painted }));
+  report(): Array<{ readonly key: string; readonly backend: BackendId; readonly size: number; readonly painted: boolean; readonly unsupported: boolean }> {
+    return [...this.#cells.values()].map((c) => ({ key: c.spec.key, backend: c.spec.backend, size: c.spec.size, painted: c.painted, unsupported: c.unsupported }));
   }
 
   #gl: WebGL2RenderingContext | null | undefined;
@@ -122,7 +124,8 @@ export class PreviewEngine {
   #glContext(): WebGL2RenderingContext | null {
     if (this.#gl === undefined || this.#gl?.isContextLost()) {
       const c = document.createElement('canvas');
-      this.#gl = c.getContext('webgl2', { premultipliedAlpha: true, alpha: true, antialias: true });
+      // 保留绘制缓冲：画完拷进各格 2D 画布时，不依赖浏览器在同一任务内尚未呈现（Firefox 与 Chromium 行为不同）
+      this.#gl = c.getContext('webgl2', { premultipliedAlpha: true, alpha: true, antialias: true, preserveDrawingBuffer: true });
     }
     return this.#gl;
   }
@@ -197,6 +200,12 @@ export class PreviewEngine {
         puppet.renderWebGL2(gl, { x: 0, y: 0, width: w, height: h }, [], vp);
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(glc, 0, 0);
+      } else {
+        cell.unsupported = true;
+        ctx.fillStyle = spec.theme === 'dark' ? '#c9cfdb' : '#5a6070';
+        ctx.font = '12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('本机不支持 WebGL2', w / 2, h / 2);
       }
     } else {
       puppet.render2D?.(ctx, vp);

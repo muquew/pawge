@@ -300,6 +300,30 @@ describe('RigPack 校验', () => {
     expect(validateRigPack(RIG)).toEqual([]);
   });
 
+  it('接受 #rrggbb 字面固定色（眼白、金属等不随调色板映射）', () => {
+    const r = RIG as unknown as Record<string, unknown>;
+    const withLiteral = { ...r, attachments: { ...(r['attachments'] as object), arm: { type: 'path', d: 'M 0 0 L 1 1', fill: '#FFFFFF', stroke: '#cfcbc7' } } };
+    expect(validateRigPack(withLiteral)).toEqual([]);
+    expect(() => createRigPuppet({ character, pack: withLiteral })).not.toThrow();
+  });
+
+  it('配饰槽位只扩绘制包围盒，不进碰撞框', () => {
+    const r = RIG as unknown as { attachments: object; slots: Array<Record<string, unknown>> };
+    const antenna = { ...r, attachments: { ...r.attachments, antenna: { type: 'path', d: 'M 0 0 L 0 -400', stroke: 'outline' } }, slots: [...r.slots, { id: 'antenna', bone: 'root', attachment: 'antenna', accessory: true }] };
+    expect(validateRigPack(antenna)).toEqual([]);
+    const plain = createRigPuppet({ character, pack: RIG });
+    const withAcc = createRigPuppet({ character, pack: antenna });
+    for (const p of [plain, withAcc]) {
+      p.mount(TEST_VIEWPORT);
+      p.step(1 / 60, frameInput('idle', { x: 400, y: 600 }));
+    }
+    expect(withAcc.getBounds()).toEqual(plain.getBounds());
+    const paint = withAcc.getPaintBounds();
+    const base = plain.getPaintBounds();
+    expect(paint && base && paint.y < base.y - 100).toBe(true);
+    expect(validateRigPack({ ...antenna, slots: [...r.slots, { id: 'antenna', bone: 'root', attachment: 'antenna', accessory: 'yes' }] }).join('\n')).toContain('accessory');
+  });
+
   it.each([
     ['父骨骼排在后面', (r: Record<string, unknown>) => ({ ...r, bones: [...(r['bones'] as unknown[])].reverse() }), '父骨骼'],
     ['蒙皮权重数量不符', (r: Record<string, unknown>) => ({ ...r, attachments: { ...(r['attachments'] as object), body: { type: 'skinnedPath', d: 'M 0 0 L 1 1', weights: [[['hip', 1]]] } } }), 'weights 数量'],
@@ -309,7 +333,8 @@ describe('RigPack 校验', () => {
     ['IK 下臂父骨骼不对', (r: Record<string, unknown>) => ({ ...r, clips: { ...(r['clips'] as object), press: { duration: 1, loop: true, ik: [{ bones: ['legL', 'armL'], target: [[0, 0, 0]], bend: 1 }] } } }), '父骨骼必须是'],
     ['关键帧时间倒序', (r: Record<string, unknown>) => ({ ...r, clips: { ...(r['clips'] as object), wave: { duration: 1, loop: true, bones: { armU: { rotate: [[0.5, 1], [0.2, 0]] } } } } }), '递增'],
     ['路径无法解析', (r: Record<string, unknown>) => ({ ...r, attachments: { ...(r['attachments'] as object), arm: { type: 'path', d: '10 10 L 2 2' } } }), '无法解析'],
-    ['非色板令牌颜色', (r: Record<string, unknown>) => ({ ...r, attachments: { ...(r['attachments'] as object), arm: { type: 'path', d: 'M 0 0 L 1 1', fill: '#ff0000' } } }), '色板令牌'],
+    ['非法颜色写法', (r: Record<string, unknown>) => ({ ...r, attachments: { ...(r['attachments'] as object), arm: { type: 'path', d: 'M 0 0 L 1 1', fill: 'red' } } }), '色板令牌'],
+    ['短写字面色', (r: Record<string, unknown>) => ({ ...r, attachments: { ...(r['attachments'] as object), arm: { type: 'path', d: 'M 0 0 L 1 1', stroke: '#f00' } } }), '#rrggbb'],
   ])('拒收：%s', (_label, mutate, needle) => {
     const problems = validateRigPack(mutate(RIG as unknown as Record<string, unknown>));
     expect(problems.join('\n')).toContain(needle);

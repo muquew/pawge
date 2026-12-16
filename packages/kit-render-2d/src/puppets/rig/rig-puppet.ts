@@ -4,7 +4,7 @@ import { affine, applyX, applyY, invert, multiply, setTRS, type Affine } from '.
 import { ClipClock, type ClipTiming } from '../clip-clock.js';
 import { flattenPoints, parsePath, tracePath, type PathCommand } from '../path.js';
 import { PuppetBase, type ChainAnchor, type ChainSlot, type LocalBox, type PuppetBaseOptions } from '../puppet-base.js';
-import { loadRigPack, type RigBoneTrack, type RigClip, type RigEase, type RigKey1, type RigKey2, type RigPackV1, type RigView } from './rig-pack.js';
+import { loadRigPack, type RigBoneTrack, type RigClip, type RigEase, type RigKey1, type RigKey2, type RigColor, type RigPackV1, type RigView } from './rig-pack.js';
 
 export interface RigPuppetOptions extends Pick<PuppetBaseOptions, 'character' | 'chainFactory' | 'random'> {
   /** RigPackV1，或待校验的 JSON（一律先经 loadRigPack 校验） */
@@ -12,8 +12,8 @@ export interface RigPuppetOptions extends Pick<PuppetBaseOptions, 'character' | 
 }
 
 interface Style {
-  readonly fill: PaletteToken | null;
-  readonly stroke: PaletteToken | null;
+  readonly fill: RigColor | null;
+  readonly stroke: RigColor | null;
   readonly lineWidth: number;
   readonly opacity: number;
 }
@@ -391,11 +391,22 @@ export class RigPuppet extends PuppetBase {
     let y0 = Infinity;
     let x1 = -Infinity;
     let y1 = -Infinity;
+    // 配饰只扩绘制包围盒
+    let px0 = Infinity;
+    let py0 = Infinity;
+    let px1 = -Infinity;
+    let py1 = -Infinity;
+    let accessory = false;
     let pad = 0;
     const view = VIEW_OF[Math.abs(this.gaze.view)] ?? 'front';
     const clipSlots = this.#clip?.source.slots;
     const time = this.#clock.time;
     const visit = (x: number, y: number): void => {
+      if (x < px0) px0 = x;
+      if (x > px1) px1 = x;
+      if (y < py0) py0 = y;
+      if (y > py1) py1 = y;
+      if (accessory) return;
       if (x < x0) x0 = x;
       if (x > x1) x1 = x;
       if (y < y0) y0 = y;
@@ -410,6 +421,7 @@ export class RigPuppet extends PuppetBase {
       if (!a) return;
       const m = this.#world[this.#slotBone[i] ?? 0];
       if (!m) return;
+      accessory = slot.accessory === true;
       if (a.stroke) pad = Math.max(pad, a.lineWidth / 2);
       if (a.kind === 'ellipse') {
         for (const [ux, uy] of [
@@ -430,7 +442,7 @@ export class RigPuppet extends PuppetBase {
     const u = this.#unit;
     // 碰撞框以脚底为底：躯体最低点高于原点时（跳跃收腿）底边仍取原点
     this.#box = { left: x0 * u, top: y0 * u, right: x1 * u, bottom: Math.max(y1, 0) * u };
-    this.#paint = { left: (x0 - pad) * u, top: (y0 - pad) * u, right: (x1 + pad) * u, bottom: (Math.max(y1, 0) + pad) * u };
+    this.#paint = { left: (px0 - pad) * u, top: (py0 - pad) * u, right: (px1 + pad) * u, bottom: (Math.max(py1, 0) + pad) * u };
   }
 
   #skinPoints(a: Extract<CompiledAttachment, { kind: 'skinned' }>): void {
@@ -474,11 +486,11 @@ export class RigPuppet extends PuppetBase {
       else tracePath(ctx, a.cmds);
     }
     if (a.fill) {
-      ctx.fillStyle = this.palette.css(a.fill);
+      ctx.fillStyle = a.fill.startsWith('#') ? a.fill : this.palette.css(a.fill as PaletteToken);
       ctx.fill();
     }
     if (a.stroke) {
-      ctx.strokeStyle = this.palette.css(a.stroke);
+      ctx.strokeStyle = a.stroke.startsWith('#') ? a.stroke : this.palette.css(a.stroke as PaletteToken);
       // 刚性附件的描边在骨骼缩放下保持资产单位宽度
       const m = a.kind === 'skinned' ? undefined : this.#world[bone];
       ctx.lineWidth = m ? a.lineWidth / Math.max(1e-6, Math.sqrt(Math.abs((m[0] ?? 1) * (m[3] ?? 1) - (m[1] ?? 0) * (m[2] ?? 0)))) : a.lineWidth;

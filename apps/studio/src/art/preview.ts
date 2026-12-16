@@ -3,7 +3,7 @@
  * 脚底放在格子底部中线，按 80 / 120 / 240px 等目标身高设置 viewport.scale。
  */
 import type { CharacterSpec, PuppetAdapter } from '@pawge/contracts';
-import { cellViewport, createPuppetFor, previewInput, type BackendAssets, type BackendId } from './backends.js';
+import { cellViewport, createPuppetFor, previewInput, renderModeOf, type BackendAssets, type BackendId } from './backends.js';
 
 export interface CellSpec {
   readonly key: string;
@@ -24,6 +24,8 @@ interface Cell {
   readonly ctx: CanvasRenderingContext2D;
   puppet: PuppetAdapter;
   painted: boolean;
+  /** 本机拿不到 WebGL2：3D 格子改画提示，不算作“画出了躯体” */
+  unsupported: boolean;
 }
 
 /** 格子画布的逻辑尺寸：宽 1.4 倍身高、高 1.5 倍身高 */
@@ -78,9 +80,15 @@ export class PreviewEngine {
     for (const cell of this.#cells.values()) if (backends.includes(cell.spec.backend)) this.#rebuild(cell);
   }
 
-  setCharacter(character: CharacterSpec): void {
+  /** 换评审对象（角色与整套资产）：重建全部格子 */
+  setSubject(character: CharacterSpec, assets: BackendAssets): void {
     this.#character = character;
+    this.#assets = assets;
     for (const cell of this.#cells.values()) this.#rebuild(cell);
+  }
+
+  get character(): CharacterSpec {
+    return this.#character;
   }
 
   attach(canvas: HTMLCanvasElement, spec: CellSpec): void {
@@ -94,7 +102,7 @@ export class PreviewEngine {
     if (prev) this.detach(spec.key);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    const cell: Cell = { spec, canvas, ctx, puppet: this.#create(spec, canvas), painted: false };
+    const cell: Cell = { spec, canvas, ctx, puppet: this.#create(spec, canvas), painted: false, unsupported: false };
     this.#cells.set(spec.key, cell);
     this.#ensure();
   }
@@ -107,8 +115,19 @@ export class PreviewEngine {
   }
 
   /** 端到端用例：各格是否画出了不透明像素 */
-  report(): Array<{ readonly key: string; readonly backend: BackendId; readonly size: number; readonly painted: boolean }> {
-    return [...this.#cells.values()].map((c) => ({ key: c.spec.key, backend: c.spec.backend, size: c.spec.size, painted: c.painted }));
+  report(): Array<{ readonly key: string; readonly backend: BackendId; readonly size: number; readonly painted: boolean; readonly unsupported: boolean }> {
+    return [...this.#cells.values()].map((c) => ({ key: c.spec.key, backend: c.spec.backend, size: c.spec.size, painted: c.painted, unsupported: c.unsupported }));
+  }
+
+  #gl: WebGL2RenderingContext | null | undefined;
+
+  #glContext(): WebGL2RenderingContext | null {
+    if (this.#gl === undefined || this.#gl?.isContextLost()) {
+      const c = document.createElement('canvas');
+      // 保留绘制缓冲：画完拷进各格 2D 画布时，不依赖浏览器在同一任务内尚未呈现（Firefox 与 Chromium 行为不同）
+      this.#gl = c.getContext('webgl2', { premultipliedAlpha: true, alpha: true, antialias: true, preserveDrawingBuffer: true });
+    }
+    return this.#gl;
   }
 
   dispose(): void {
@@ -124,7 +143,8 @@ export class PreviewEngine {
     canvas.style.width = `${String(w)}px`;
     canvas.style.height = `${String(h)}px`;
     const puppet = createPuppetFor(spec.backend, this.#character, this.#assets);
-    puppet.mount(cellViewport(w, h, spec.size / this.#character.heightPx, dpr, spec.theme));
+    const gl = renderModeOf(spec.backend) === 'webgl2' ? this.#glContext() : null;
+    puppet.mount(cellViewport(w, h, spec.size / this.#character.heightPx, dpr, spec.theme), gl ?? undefined);
     return puppet;
   }
 
@@ -164,7 +184,32 @@ export class PreviewEngine {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    puppet.render2D?.(ctx, vp);
+    if (puppet.renderWebGL2) {
+      // 3D 后端：全部格子共用一个离屏 WebGL2 画布，画完立即拷进本格的 2D 画布（同一任务内，无需保留绘制缓冲）
+      const gl = this.#glContext();
+      if (gl) {
+        const glc = gl.canvas as HTMLCanvasElement;
+        if (glc.width !== canvas.width || glc.height !== canvas.height) {
+          glc.width = canvas.width;
+          glc.height = canvas.height;
+        }
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clearDepth(1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        puppet.renderWebGL2(gl, { x: 0, y: 0, width: w, height: h }, [], vp);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(glc, 0, 0);
+      } else {
+        cell.unsupported = true;
+        ctx.fillStyle = spec.theme === 'dark' ? '#c9cfdb' : '#5a6070';
+        ctx.font = '12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('本机不支持 WebGL2', w / 2, h / 2);
+      }
+    } else {
+      puppet.render2D?.(ctx, vp);
+    }
     if (spec.silhouette) {
       // 剪影检查（蓝图 2.4）：只保留轮廓
       ctx.setTransform(1, 0, 0, 1, 0, 0);

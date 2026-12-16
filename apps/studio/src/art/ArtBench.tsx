@@ -1,22 +1,26 @@
-import type { CharacterSpec } from '@pawge/contracts';
 import type { JSX } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { ArtTools } from './ArtTools.js';
-import { BACKENDS, type BackendId } from './backends.js';
+import { BACKEND_LABELS, type ArtSubject, type BackendId } from './backends.js';
 import type { CellSpec, PreviewEngine } from './preview.js';
 
 const SIZES = [80, 120, 240] as const;
 type Mode = 'compare' | 'poses' | 'expressions';
 
 /** 美术对比台（蓝图 9.2 第 3 条）：四种 2D 后端并排；或单一后端的全部姿态 / 全部表情矩阵 */
-export function ArtBench({ engine, character }: { readonly engine: PreviewEngine; readonly character: CharacterSpec }): JSX.Element {
+export function ArtBench({ engine, subjects, initial }: { readonly engine: PreviewEngine; readonly subjects: ReadonlyArray<ArtSubject>; readonly initial: string }): JSX.Element {
+  const [subjectId, setSubjectId] = useState(initial);
+  const subject = subjects.find((x) => x.id === subjectId) ?? subjects[0];
+  if (!subject) throw new Error('no art subjects');
+  const character = subject.character;
+  const BACKENDS = subject.backends.map((id) => ({ id, label: BACKEND_LABELS[id] }));
   const [mode, setMode] = useState<Mode>('compare');
   const [pose, setPose] = useState('idle');
   const [expression, setExpression] = useState('neutral');
   const [sizes, setSizes] = useState<ReadonlyArray<number>>([80, 120]);
   const [themes, setThemes] = useState<ReadonlyArray<'light' | 'dark'>>(['light', 'dark']);
   const [silhouette, setSilhouette] = useState(false);
-  const [backend, setBackend] = useState<BackendId>('rig');
+  const [backend, setBackend] = useState<BackendId>(subject.backends[0] ?? 'rig');
   const [playing, setPlaying] = useState(true);
 
   const toggle = <T,>(list: ReadonlyArray<T>, v: T): ReadonlyArray<T> => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -24,6 +28,28 @@ export function ArtBench({ engine, character }: { readonly engine: PreviewEngine
   return (
     <section className="art-bench" aria-label="后端对比台">
       <div className="art-controls">
+        <label>
+          角色{' '}
+          <select
+            id="art-subject"
+            value={subject.id}
+            onChange={(e) => {
+              const next = subjects.find((x) => x.id === e.target.value);
+              if (!next) return;
+              engine.setSubject(next.character, next.assets);
+              setSubjectId(next.id);
+              setPose('idle');
+              setExpression('neutral');
+              if (!next.backends.includes(backend)) setBackend(next.backends[0] ?? 'rig');
+            }}
+          >
+            {subjects.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <label>
           视图{' '}
           <select id="art-mode" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
@@ -90,7 +116,7 @@ export function ArtBench({ engine, character }: { readonly engine: PreviewEngine
           {playing ? '暂停' : '播放'}
         </button>
       </div>
-      <ArtTools engine={engine} character={character} pose={pose} onPose={setPose} />
+      <ArtTools key={subject.id} engine={engine} character={character} pose={pose} onPose={setPose} />
       {mode === 'compare' ? (
         <table className="art-grid" id="art-compare">
           <thead>
@@ -112,7 +138,7 @@ export function ArtBench({ engine, character }: { readonly engine: PreviewEngine
                   </th>
                   {BACKENDS.map((b) => (
                     <td key={b.id}>
-                      <Cell engine={engine} spec={{ key: `cmp:${b.id}:${String(size)}:${theme}`, backend: b.id, pose, expression, size, theme, silhouette }} />
+                      <Cell engine={engine} spec={{ key: `cmp:${subject.id}:${b.id}:${String(size)}:${theme}`, backend: b.id, pose, expression, size, theme, silhouette }} />
                     </td>
                   ))}
                 </tr>
@@ -129,7 +155,7 @@ export function ArtBench({ engine, character }: { readonly engine: PreviewEngine
               <figure key={item}>
                 <Cell
                   engine={engine}
-                  spec={{ key: `mx:${mode}:${item}`, backend, pose: mode === 'poses' ? item : 'idle', expression: mode === 'expressions' ? item : 'neutral', size, theme, silhouette }}
+                  spec={{ key: `mx:${subject.id}:${mode}:${item}`, backend, pose: mode === 'poses' ? item : 'idle', expression: mode === 'expressions' ? item : 'neutral', size, theme, silhouette }}
                 />
                 <figcaption>{item}</figcaption>
               </figure>

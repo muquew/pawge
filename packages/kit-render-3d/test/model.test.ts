@@ -56,6 +56,8 @@ describe('ToonModel 构建与校验', () => {
     expect(m.materials.find((x) => x.name === 'body')?.token).toBe('base');
     expect(m.materials.find((x) => x.name === 'eye')?.token).toBeNull();
     expect(m.defaultHidden.has(NODE.eyesHappy)).toBe(true);
+    expect(m.materials.every((x) => !x.accessory)).toBe(true);
+    expect(loadToonModel(buildToonFixture({ accessoryMaterials: ['eye'] })).materials.find((x) => x.name === 'eye')?.accessory).toBe(true);
     expect(m.chainNodes.has(NODE.tail0) && m.chainNodes.has(NODE.tail1)).toBe(true);
     // 尾巴顶点由物理链驱动，不计入碰撞盒
     const tail = m.primitives[1];
@@ -86,6 +88,11 @@ describe('ToonModel 构建与校验', () => {
     expect(problems.join('\n')).toMatch(/nohead/);
     expect(problems.join('\n')).toMatch(/子节点/);
     expect(() => loadToonModel(new Uint8Array(4))).toThrow(ToonModelError);
+  });
+
+  it('turnYawScale 只接受 (0, 1]：扁平角色的侧转幅度', () => {
+    expect(inspectGlb(buildToonFixture({ extras: (e) => ({ ...e, turnYawScale: 0.3 }) }))).toEqual([]);
+    for (const bad of [0, -0.2, 1.5, 'x']) expect(inspectGlb(buildToonFixture({ extras: (e) => ({ ...e, turnYawScale: bad }) })).join('\n')).toMatch(/turnYawScale/);
   });
 });
 

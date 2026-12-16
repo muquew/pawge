@@ -8,7 +8,7 @@ export { createFxLayers, eraseOccluders, type FxLayers, type FxLayersOptions, ty
 export { ParticlePool, PARTICLE_CAPACITY, type EmitOptions, type ParticleKind } from './particles.js';
 export { GazeAndTurnSolver, type GazeOptions, type GazeState } from './gaze.js';
 export { ExpressionBlender, BLINK_SEC, type ExpressionOptions, type ExpressionState } from './expression.js';
-export { PaletteRemapper, parseColor, toCss, mix, type PaletteOptions, type PaletteToken, type Rgb } from './palette.js';
+export { PaletteRemapper, parseColor, toCss, mix, relativeLuminance, contrastRatio, darkThemeOutline, DARK_OUTLINE_MIN_LIFT, OUTLINE_MIN_CONTRAST, type PaletteOptions, type PaletteToken, type Rgb } from './palette.js';
 export { SpriteAnimator, type SpriteClip } from './sprite.js';
 export { HitTestHelper, HIT_SIZE, HIT_ALPHA } from './hit-test.js';
 export { union, intersects } from './geometry.js';
@@ -19,11 +19,25 @@ export { ClipClock, type ClipTiming } from './puppets/clip-clock.js';
 export { RestChain, createRestChain } from './puppets/chains.js';
 export { parsePath, tracePath, type PathCommand } from './puppets/path.js';
 export type { FrameClip } from './puppets/frame-clips.js';
-export { ProceduralVectorPuppet, createProceduralVectorPuppet, createSoftBody, type ProceduralVectorPuppetOptions, type VectorBody, type VectorDrawState } from './puppets/vector-puppet.js';
+export {
+  ProceduralVectorPuppet,
+  createProceduralVectorPuppet,
+  createSoftBody,
+  softPoseParams,
+  softPoseTiming,
+  SOFT_POSE_NAMES,
+  type ProceduralVectorPuppetOptions,
+  type SoftPose,
+  type SoftPoseParams,
+  type VectorBody,
+  type VectorDrawState,
+} from './puppets/vector-puppet.js';
 export { RigPuppet, createRigPuppet, type RigPuppetOptions } from './puppets/rig/rig-puppet.js';
 export {
   validateRigPack,
   loadRigPack,
+  isRigColor,
+  type RigColor,
   type RigPackV1,
   type RigBone,
   type RigSlot,

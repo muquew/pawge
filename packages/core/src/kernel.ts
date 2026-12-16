@@ -993,6 +993,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       this.#roamingOut = false;
     }
     if (this.#rt !== rt) return null;
+    const left = walking.filter((s) => isOffscreen(this.#boundsOf(s), rt.stage.viewport.width)).length;
+    this.#record({ level: 'info', code: 'presence.left', detail: `${String(left)}/${String(slots.length)}` });
     const enterEdge = oppositeEdge(edge);
     const out = slots.flatMap((s) => this.#handoffOf(s, enterEdge, s.roamedOut?.yRatio ?? 0.5) ?? []);
     return out.length > 0 ? { emittedAt: Date.now(), slots: out } : null;

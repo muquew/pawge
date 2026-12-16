@@ -12,18 +12,23 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsdown"
   },
   "dependencies": {
+    "@pawge/audio": "workspace:*",
     "@pawge/contracts": "workspace:*",
     "@pawge/core": "workspace:*",
+    "@pawge/dom-sandbox": "workspace:*",
+    "@pawge/perception": "workspace:*",
     "@pawge/stage": "workspace:*",
+    "@pawge/storage": "workspace:*",
     "@pawge/vocab": "workspace:*"
   },
   "devDependencies": {
-    "@pawge/perception": "workspace:*",
     "@pawge/testkit": "workspace:*"
   }
 }

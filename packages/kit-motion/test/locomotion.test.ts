@@ -1,7 +1,7 @@
 import type { EntityId, LocomotionSnapshot, PageSnapshot } from '@pawge/contracts';
 import { createSnapshot, entityId, platform, rectsIntersect, seededRandom, withPlatform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { createMotionLocomotion, type MotionLocomotion } from '../src/index.js';
+import { createMotionLocomotion, MOTION_PARAMS, type MotionLocomotion } from '../src/index.js';
 import { peer, runUntil, viewportFor } from './helpers.js';
 
 const ground = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
@@ -305,6 +305,32 @@ describe('MotionLocomotion：漫游离场与入场（蓝图 6.2）', () => {
     expect(later.roam).toBe('gone');
     expect(later.x).toBe(x);
     expect(later.offscreenDurationSec).toBe(0);
+  });
+
+  it('离边缘很远也能在内核 2.5s 等待内跑出视口（提速不超过奔跑速度 3 倍）；30 / 144fps 一致', () => {
+    for (const fps of [30, 144]) {
+      const snap = createSnapshot({ platforms: [ground], walls: [] });
+      const vp = viewportFor(snap);
+      const l = make();
+      l.spawn(snap, [], vp);
+      settle(l, snap, vp);
+      expect(l.moveToPoint(40)).toBe(true);
+      runUntil(l, snap, vp, (st) => !st.inTransit && Math.abs(st.x - 40) < 4, { fps });
+      expect(l.exitThroughEdge('right')).toBe(true);
+      let maxVx = 0;
+      const r = runUntil(
+        l,
+        snap,
+        vp,
+        (st) => {
+          maxVx = Math.max(maxVx, Math.abs(st.vx));
+          return st.roam === 'gone';
+        },
+        { fps, maxSec: 2.3 },
+      );
+      expect(r.ok).toBe(true);
+      expect(maxVx).toBeLessThanOrEqual(MOTION_PARAMS.runSpeedPx * 3 + 1);
+    }
   });
 
   it('离场途中被拎起：取消离场，松手后照常生活（离屏回归恢复生效）', () => {

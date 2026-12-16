@@ -10,9 +10,12 @@ describe('服务端渲染安全（蓝图 7.5）', () => {
       import('@pawge/core'),
       import('@pawge/stage'),
       import('@pawge/perception'),
+      import('@pawge/dom-sandbox'),
+      import('@pawge/storage'),
+      import('@pawge/audio'),
       import('../src/index.js'),
     ]);
-    expect(mods).toHaveLength(6);
+    expect(mods).toHaveLength(9);
   });
 
   it('Node 中可以创建实例（只是不会挂载）', async () => {
@@ -21,5 +24,10 @@ describe('服务端渲染安全（蓝图 7.5）', () => {
     expect(readHostEnv()).toEqual({ language: expect.any(String) as unknown, hostname: '', frame: 'top' });
     const pawge = createPawgeWith(createFakeRuntime().modules);
     expect(pawge.getStatus().mounted).toBe(false);
+  });
+
+  it('Node 中 createPawge（官方底座）也能创建实例', async () => {
+    const { createPawge } = await import('../src/index.js');
+    expect(createPawge().getStatus().mounted).toBe(false);
   });
 });

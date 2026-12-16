@@ -74,6 +74,12 @@ importers:
       '@pawge/dom-sandbox':
         specifier: workspace:*
         version: link:../../packages/dom-sandbox
+      '@pawge/kit-brain':
+        specifier: workspace:*
+        version: link:../../packages/kit-brain
+      '@pawge/kit-motion':
+        specifier: workspace:*
+        version: link:../../packages/kit-motion
       '@pawge/kit-skills':
         specifier: workspace:*
         version: link:../../packages/kit-skills
@@ -263,22 +269,31 @@ importers:
 
   packages/sdk:
     dependencies:
+      '@pawge/audio':
+        specifier: workspace:*
+        version: link:../audio
       '@pawge/contracts':
         specifier: workspace:*
         version: link:../contracts
       '@pawge/core':
         specifier: workspace:*
         version: link:../core
+      '@pawge/dom-sandbox':
+        specifier: workspace:*
+        version: link:../dom-sandbox
+      '@pawge/perception':
+        specifier: workspace:*
+        version: link:../perception
       '@pawge/stage':
         specifier: workspace:*
         version: link:../stage
+      '@pawge/storage':
+        specifier: workspace:*
+        version: link:../storage
       '@pawge/vocab':
         specifier: workspace:*
         version: link:../vocab
     devDependencies:
-      '@pawge/perception':
-        specifier: workspace:*
-        version: link:../perception
       '@pawge/testkit':
         specifier: workspace:*
         version: link:../testkit

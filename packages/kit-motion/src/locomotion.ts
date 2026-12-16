@@ -56,6 +56,12 @@ interface Climb {
 
 /** 导航失败后最多重新规划的次数（目标被滚走、落到意外台面等） */
 const MAX_REPLANS = 4;
+/**
+ * roamExit 的跑出时限（秒）：内核最多等 2.5s 组装交接包（蓝图 6.2），留出余量。
+ * 离边缘太远时提速冲出去，但不超过奔跑速度的 3 倍，避免看起来像瞬移。
+ */
+const ROAM_EXIT_RUN_SEC = 1.8;
+const ROAM_EXIT_MAX_SPEEDUP = 3;
 /** 软排斥推开同伴的速度（px/s，× scale） */
 const REPEL_SPEED = 40;
 /** 拖拽跟手：每个 120Hz 子步向指针收敛的比例 */
@@ -158,7 +164,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (this.#cur.stance === 'climbing') this.#fall(false);
     this.#climb = null;
     this.#roam = { edge, gone: false };
-    this.#nav = { kind: 'point', x: this.#exitX(edge), speed: this.#p.runSpeedPx };
+    this.#nav = { kind: 'point', x: this.#exitX(edge), speed: this.#exitSpeed(edge) };
     this.#refreshRoam();
     return true;
   }
@@ -217,6 +223,13 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (!out) return;
     const roam = this.#roam ? (this.#roam.gone ? 'gone' : 'exiting') : null;
     if ((out.roam ?? null) !== roam) this.#lastOut = { ...out, roam };
+  }
+
+  /** 跑出边缘的速度（缩放前的像素 / 秒）：至少奔跑速度，路远时提速到 ROAM_EXIT_RUN_SEC 内跑完 */
+  #exitSpeed(edge: 'left' | 'right'): number {
+    const run = this.#p.runSpeedPx;
+    const need = Math.abs(this.#exitX(edge) - this.#cur.x) / (ROAM_EXIT_RUN_SEC * this.#scale);
+    return Math.min(run * ROAM_EXIT_MAX_SPEEDUP, Math.max(run, need));
   }
 
   #exitX(edge: 'left' | 'right'): number {
@@ -398,7 +411,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       return;
     }
     // 从台面走下、落地后继续朝边缘跑（落地会结束飞行，但不清除导航）
-    if (s.stance === 'grounded' && this.#nav === null) this.#nav = { kind: 'point', x: this.#exitX(roam.edge), speed: this.#p.runSpeedPx };
+    if (s.stance === 'grounded' && this.#nav === null) this.#nav = { kind: 'point', x: this.#exitX(roam.edge), speed: this.#exitSpeed(roam.edge) };
   }
 
   // ───────────── 地面：步行、路径执行、软排斥 ─────────────

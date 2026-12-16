@@ -75,8 +75,19 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
     test.setTimeout(480_000);
     const { pageErrors, warnings } = await open(page, '/?kind=bookmark');
     await scrollTo(page, '#pg-article');
-    // 初次见面的招呼（约 7.5s）属于 P2 社交反馈，会打断正在进行的技能：等它说完再开始走查
-    await page.waitForTimeout(10_000);
+    // 初次见面的招呼（模拟时间约 7.5s）属于 P2 社交反馈，会打断正在进行的技能：等它出现并结束再开始走查。
+    // 按宠物自己的状态等而不是按真实时间：无 GPU 的 CI 上 WebKit 帧率可能只有个位数，模拟时间远慢于真实时间
+    await page.evaluate(async () => {
+      const s = window.__pawgeStudio;
+      const pet = s?.pets.get([...(s.pets.keys())][0] ?? '');
+      const action = (): string => pet?.getInspectState?.().action ?? '';
+      const until = async (ok: () => boolean, ms: number): Promise<void> => {
+        const t0 = performance.now();
+        while (!ok() && performance.now() - t0 < ms) await new Promise((res) => setTimeout(res, 100));
+      };
+      await until(() => action() === 'hello', 120_000);
+      await until(() => action() !== 'hello', 120_000);
+    });
     const out = await page.evaluate(async () => {
       const s = window.__pawgeStudio;
       if (!s) throw new Error('studio missing');
@@ -91,8 +102,16 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
           document.querySelector(sel)?.scrollIntoView({ block: 'center' });
           await new Promise((res) => setTimeout(res, 300));
           const el = document.querySelector(sel);
-          const end = s.nextSkillEnd(slot, 75_000, skill);
-          const ok = el !== null && s.castSkill(slot, skill, el);
+          let end = s.nextSkillEnd(slot, 75_000, skill);
+          let ok = el !== null && s.castSkill(slot, skill, el);
+          if (!ok && el !== null) {
+            // 锚定平台规则：宠物正站在目标上时只能 press / bump。把它放到目标下方再点一次
+            const r = el.getBoundingClientRect();
+            s.pets.get(slot)?.dropAt(r.x + r.width / 2, r.bottom + 160);
+            await new Promise((res) => setTimeout(res, 1500));
+            end = s.nextSkillEnd(slot, 75_000, skill);
+            ok = s.castSkill(slot, skill, el);
+          }
           const r = ok ? await end : null;
           const stage = ok ? (r?.stage ?? 'timeout') : 'rejected';
           results.push(`${skill}/${policy}:${stage}`);

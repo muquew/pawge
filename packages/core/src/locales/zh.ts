@@ -36,6 +36,7 @@ export const ZH: Readonly<Record<BaseMessageKey, string>> = {
   'menu.memory.clear.cancel': '取消',
   'menu.resummon': '重新召唤{name}',
   'menu.elsewhere': '它在别的标签页',
+  'menu.callHere': '叫它过来',
   'fault.resting': '它有点不舒服，先去休息了',
   'onboarding.hint': '点我、拖我、右键（触屏长按）看看我会什么',
   'skill.wait': '稍等',

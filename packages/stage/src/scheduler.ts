@@ -22,7 +22,7 @@ export class FrameScheduler {
   readonly #clock: FrameClock;
   readonly #onFrame: (frame: StageFrame) => void;
   readonly #everyFrame: (nowMs: number) => void;
-  readonly #slots = new Map<string, { tier: SlotTier; last: number | null; next: number }>();
+  readonly #slots = new Map<string, { tier: SlotTier; last: number | null; next: number; parked: boolean }>();
   #handle: number | null = null;
   #running = true;
   #disposed = false;
@@ -38,9 +38,9 @@ export class FrameScheduler {
 
   /** 当前整体档位：取各槽位最高档；停止时为 hidden */
   get tier(): StageTier {
-    if (!this.#running || this.#slots.size === 0) return 'hidden';
+    if (!this.#running || !this.#anyActive()) return 'hidden';
     let best: SlotTier = 'sleep';
-    for (const s of this.#slots.values()) if (TIER_ORDER[s.tier] > TIER_ORDER[best]) best = s.tier;
+    for (const s of this.#slots.values()) if (!s.parked && TIER_ORDER[s.tier] > TIER_ORDER[best]) best = s.tier;
     return best;
   }
 
@@ -49,13 +49,26 @@ export class FrameScheduler {
   }
 
   addSlot(slotId: string, tier: SlotTier = 'active'): void {
-    this.#slots.set(slotId, { tier, last: null, next: 0 });
+    this.#slots.set(slotId, { tier, last: null, next: 0, parked: false });
     this.#ensure();
   }
 
   removeSlot(slotId: string): void {
     this.#slots.delete(slotId);
-    if (this.#slots.size === 0) this.#stop();
+    if (!this.#anyActive()) this.#stop();
+  }
+
+  /** 停放：槽位不再到期；全部停放时停掉 rAF。取消停放后第一拍按一个档位间隔计 dt */
+  setParked(slotId: string, parked: boolean): void {
+    const s = this.#slots.get(slotId);
+    if (!s || s.parked === parked) return;
+    s.parked = parked;
+    s.last = null;
+    if (parked) {
+      if (!this.#anyActive()) this.#stop();
+    } else {
+      this.#ensure();
+    }
   }
 
   setTier(slotId: string, tier: SlotTier): void {
@@ -84,8 +97,13 @@ export class FrameScheduler {
     this.#slots.clear();
   }
 
+  #anyActive(): boolean {
+    for (const s of this.#slots.values()) if (!s.parked) return true;
+    return false;
+  }
+
   #ensure(): void {
-    if (this.#disposed || !this.#running || this.#slots.size === 0 || this.#handle !== null) return;
+    if (this.#disposed || !this.#running || !this.#anyActive() || this.#handle !== null) return;
     this.#handle = this.#clock.requestFrame((now) => {
       this.#tick(now);
     });
@@ -102,6 +120,7 @@ export class FrameScheduler {
     this.#everyFrame(now);
     const due: Array<{ slotId: string; dt: number }> = [];
     for (const [slotId, s] of this.#slots) {
+      if (s.parked) continue;
       const interval = 1000 / FRAME_RATE_TIERS[s.tier];
       if (s.last === null) {
         s.last = now;

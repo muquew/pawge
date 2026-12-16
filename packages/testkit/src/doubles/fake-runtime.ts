@@ -1,4 +1,4 @@
-import type { PawgeRuntimeModules, StorageBackend } from '@pawge/contracts';
+import type { PawgeRuntimeModules, RoamingHandoffBundle, StorageBackend } from '@pawge/contracts';
 import { MemoryStorageBackend } from './memory-storage.js';
 import { FakeDomSandbox } from './fake-dom-sandbox.js';
 import { FakePerception } from './fake-perception.js';
@@ -22,6 +22,15 @@ export interface FakeRuntime {
   readonly backends: StorageBackend[];
   /** createStorageBackend 收到的偏好与命名空间 */
   readonly backendRequests: Array<{ readonly preference: string; readonly namespace: string | null }>;
+  /** sessionRelay.write 收到的接力记录（同标签页整页跳转，第 6.2 节） */
+  readonly relayWrites: RoamingHandoffBundle[];
+}
+
+export interface FakeRuntimeOptions {
+  /** roaming 模式下替身漫游后端起始是否持有主权，默认 true */
+  readonly primary?: boolean | undefined;
+  /** 挂载时 sessionRelay.take() 交出的接力记录（只交一次）；缺省不提供 sessionRelay */
+  readonly relay?: RoamingHandoffBundle | null | undefined;
 }
 
 function lazy<T>(name: string): { get(): T; set(v: T): void } {
@@ -37,7 +46,7 @@ function lazy<T>(name: string): { get(): T; set(v: T): void } {
   };
 }
 
-export function createFakeRuntime(): FakeRuntime {
+export function createFakeRuntime(opts: FakeRuntimeOptions = {}): FakeRuntime {
   const stage = lazy<FakeStage>('stage');
   const perception = lazy<FakePerception>('perception');
   const sandbox = lazy<FakeDomSandbox>('dom-sandbox');
@@ -46,6 +55,8 @@ export function createFakeRuntime(): FakeRuntime {
   const storages = new Map<string, MemoryScopedStorage>();
   const backends: StorageBackend[] = [];
   const backendRequests: FakeRuntime['backendRequests'] = [];
+  const relayWrites: RoamingHandoffBundle[] = [];
+  let relay = opts.relay ?? null;
   const modules: PawgeRuntimeModules = {
     createStorageBackend(preference, namespace) {
       backendRequests.push({ preference, namespace });
@@ -80,9 +91,24 @@ export function createFakeRuntime(): FakeRuntime {
       };
     },
     createPresence(mode) {
-      presence = mode === 'roaming' ? new NullPresence() : null;
+      presence = mode === 'roaming' ? new NullPresence(opts.primary ?? true) : null;
       return presence;
     },
+    ...('relay' in opts
+      ? {
+          sessionRelay: {
+            write(bundle: RoamingHandoffBundle): boolean {
+              relayWrites.push(bundle);
+              return true;
+            },
+            take(): RoamingHandoffBundle | null {
+              const r = relay;
+              relay = null;
+              return r;
+            },
+          },
+        }
+      : {}),
     createAudio() {
       const a = createSilentAudio();
       audio.set(a);
@@ -99,5 +125,6 @@ export function createFakeRuntime(): FakeRuntime {
     storages,
     backends,
     backendRequests,
+    relayWrites,
   };
 }

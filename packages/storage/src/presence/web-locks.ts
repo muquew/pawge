@@ -69,6 +69,7 @@ export class WebLocksPresenceAdapter implements PresenceAdapter {
   readonly #onChange: ((primary: boolean) => void) | undefined;
   readonly #out = new Set<(edge: 'left' | 'right') => Promise<RoamingHandoffBundle | null>>();
   readonly #in = new Set<(bundle: RoamingHandoffBundle) => void>();
+  readonly #change = new Set<(primary: boolean) => void>();
   #primary = false;
   #channel: BroadcastChannel | null = null;
   #waiting: AbortController | null = null;
@@ -137,6 +138,13 @@ export class WebLocksPresenceAdapter implements PresenceAdapter {
     };
   }
 
+  onPrimaryChange(cb: (primary: boolean) => void): () => void {
+    this.#change.add(cb);
+    return () => {
+      this.#change.delete(cb);
+    };
+  }
+
   onTransferIn(cb: (bundle: RoamingHandoffBundle) => void): () => void {
     this.#in.add(cb);
     return () => {
@@ -163,6 +171,7 @@ export class WebLocksPresenceAdapter implements PresenceAdapter {
     for (const off of this.#listeners.splice(0)) off();
     this.#out.clear();
     this.#in.clear();
+    this.#change.clear();
   }
 
   // —— 内部 ——
@@ -184,6 +193,13 @@ export class WebLocksPresenceAdapter implements PresenceAdapter {
     if (this.#primary === v) return;
     this.#primary = v;
     this.#onChange?.(v);
+    for (const cb of [...this.#change]) {
+      try {
+        cb(v);
+      } catch {
+        // 订阅方的错误不影响主权
+      }
+    }
   }
 
   #post(m: Message): void {

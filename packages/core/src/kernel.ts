@@ -21,6 +21,9 @@ import type {
   PetSkillMeta,
   PetWorld,
   PresenceAdapter,
+  Rect2D,
+  RoamingHandoffBundle,
+  RoamingSlotHandoff,
   ScopedStorage,
   SkillFrequency,
   StageController,
@@ -39,6 +42,7 @@ import { BaseI18n, petTranslate } from './i18n.js';
 import { buildMenu, type MenuContext } from './menu.js';
 import { loadPrefs, lowerFrequency, policiesWithin, savePrefs, stricterPolicy, type VisitorPrefs } from './prefs.js';
 import { ElementRegistry } from './registry.js';
+import { ROAM_EXIT_MAX_MS, ROAM_EXIT_POLL_MS, assignEnters, isOffscreen, oppositeEdge, yRatioOf, type Edge } from './roaming.js';
 import { PRIVACY_VEIL_OPACITY, RESTRICT_REASON, computeVerdict } from './safety.js';
 import { Slot, enqueue, type FrameTier } from './slot.js';
 import { createWorld, type WorldHost } from './world.js';
@@ -135,6 +139,10 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   #appLikeRaw = false;
   #lastFlush = 0;
   #pick: AbortController | null = null;
+  /** 等待交给宠物的入场记录（收到的交接包或同标签页接力）；拿到主权后按 petId 分配 */
+  #pendingEnter: RoamingHandoffBundle | null = null;
+  #presenceOff: Array<() => void> = [];
+  #roamingOut = false;
 
   constructor(modules: PawgeRuntimeModules, config: KernelConfig) {
     this.#modules = modules;
@@ -207,6 +215,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     }
     const storage = this.#modules.createStorage(backend);
     const presence = this.#modules.createPresence(this.#config.presenceMode);
+    // 同标签页整页跳转的接力：尽早取出（读后即删），宠物加载完后再交给它们
+    const relay = presence ? this.#takeRelay() : null;
     const audio = this.#modules.createAudio();
     const kernelStore = storage.scoped(KERNEL_STORAGE_ID, 1, null);
     const rt: Runtime = { stage, sandbox, perception, storage, presence, audio, kernelStore };
@@ -222,8 +232,9 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     this.#paused = false;
     this.#rebuildViewport(stage.viewport);
     sandbox.setPolicy(this.#effectivePolicy());
-    if (this.#privacy.pausePerception) perception.pause();
     this.#primary = presence?.isPrimaryActive ?? true;
+    this.#syncPerception();
+    if (presence) this.#subscribePresence(rt, presence);
     this.#syncAudio(true);
     this.#lastFlush = this.#frameNow;
     for (const input of this.#config.pets) {
@@ -234,6 +245,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       }
       if (epoch !== this.#epoch) return;
     }
+    if (relay) this.#queueEnter(relay);
     this.#events.emit('ready', { slotIds: [...this.#slots.keys()] });
   }
 
@@ -258,6 +270,10 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   }
 
   async #teardown(rt: Runtime): Promise<void> {
+    if (this.#rt === null || this.#rt === rt) {
+      for (const off of this.#presenceOff.splice(0)) off();
+      this.#pendingEnter = null;
+    }
     rt.sandbox.rollbackAll('unmount');
     rt.sandbox.dispose();
     rt.perception.dispose();
@@ -328,8 +344,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     };
     const rt = this.#rt;
     if (!rt) return;
-    if (this.#privacy.pausePerception) rt.perception.pause();
-    else if (this.#pageVisible) rt.perception.resume();
+    this.#syncPerception();
     if (hostMatches(this.#config.hostname, this.#privacy.disabledDomains)) void this.unmount();
   }
 
@@ -536,6 +551,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       return false;
     }
     slot.status = 'live';
+    this.#applyPark(slot);
     this.#applyTier(slot);
     if (this.#viewport) this.#breaker.call(slot.id, 'onResize', () => pet.onResize?.(this.viewport()));
     return true;
@@ -648,7 +664,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
 
   /** 按槽位叠放逆序（后加入者在上）做 getBounds + hitTest，O(槽位数) */
   #hitTest(x: number, y: number): string | null {
-    if (!this.#visible || this.#appHidden()) return null;
+    if (!this.#visible || !this.#primary || this.#appHidden()) return null;
     const slots = [...this.#slots.values()].reverse();
     for (const slot of slots) {
       const pet = slot.pet;
@@ -788,16 +804,17 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     switch (ev) {
       case 'hidden':
       case 'pagehide':
+        if (ev === 'pagehide') this.#writeRelay(rt);
         this.#pageVisible = false;
         rt.sandbox.rollbackAll('hidden');
-        rt.perception.pause();
+        this.#syncPerception();
         this.#fps.reset();
         void this.#flushAll();
         break;
       case 'visible':
       case 'pageshow':
         this.#pageVisible = true;
-        if (!this.#privacy.pausePerception) rt.perception.resume();
+        this.#syncPerception();
         this.#fps.reset();
         break;
       case 'beforeprint':
@@ -837,12 +854,171 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   }
 
   #syncPresence(rt: Runtime): void {
+    if (this.#rt !== rt) return;
     const primary = rt.presence?.isPrimaryActive ?? true;
-    if (primary === this.#primary) return;
+    if (primary === this.#primary) {
+      // 移交没有成行（接收方中途关闭等）而主权又回到本页：走出去的宠物原路走回
+      if (primary && !this.#roamingOut && this.#pendingEnter === null && [...this.#slots.values()].some((s) => s.roamedOut)) this.#applyEnters();
+      return;
+    }
     this.#primary = primary;
+    this.#record({ level: 'info', code: 'presence', detail: primary ? 'primary' : 'elsewhere' });
     this.#events.emit('presence', { primary });
-    if (!primary) rt.sandbox.rollbackAll('hidden');
-    for (const s of this.#slots.values()) this.#applyTier(s);
+    if (!primary) {
+      rt.sandbox.rollbackAll('hidden');
+      this.#pick?.abort();
+      this.#pick = null;
+      for (const s of this.#slots.values()) this.#hideBubble(s);
+    }
+    this.#syncPerception();
+    for (const s of this.#slots.values()) {
+      this.#applyPark(s);
+      this.#applyTier(s);
+    }
+    if (primary) this.#applyEnters();
+  }
+
+  /** 感知只在“页面可见、主权在本页、访客未暂停感知”时运行 */
+  #syncPerception(): void {
+    const rt = this.#rt;
+    if (!rt) return;
+    if (this.#pageVisible && this.#primary && !this.#privacy.pausePerception) rt.perception.resume();
+    else rt.perception.pause();
+  }
+
+  // ———————————————————— 跨标签页漫游（蓝图 6.2） ————————————————————
+
+  #subscribePresence(rt: Runtime, presence: PresenceAdapter): void {
+    this.#presenceOff.push(
+      // 推迟一个微任务：后端在拿到主权的同一调用里紧接着交付交接包，先收下再决定怎么入场
+      presence.onPrimaryChange(() => {
+        queueMicrotask(() => {
+          this.#syncPresence(rt);
+        });
+      }),
+      presence.onTransferOut((edge) => this.#roamOut(rt, edge)),
+      presence.onTransferIn((bundle) => {
+        if (this.#rt !== rt) return;
+        this.#queueEnter(bundle);
+      }),
+    );
+  }
+
+  #takeRelay(): RoamingHandoffBundle | null {
+    try {
+      return this.#modules.sessionRelay?.take() ?? null;
+    } catch (err) {
+      this.#record({ level: 'warn', code: 'presence.relay', detail: describeError(err) });
+      return null;
+    }
+  }
+
+  #queueEnter(bundle: RoamingHandoffBundle): void {
+    this.#pendingEnter = bundle;
+    if (this.#primary) {
+      queueMicrotask(() => {
+        if (this.#primary) this.#applyEnters();
+      });
+    }
+  }
+
+  /** 拿到主权后：交接包按 petId 交给各槽位；自己走出过边缘却没收到记录的槽位原路走回 */
+  #applyEnters(): void {
+    const bundle = this.#pendingEnter;
+    this.#pendingEnter = null;
+    const live = [...this.#slots.values()].filter((s) => s.live && s.meta);
+    const plan = assignEnters(
+      bundle,
+      live.map((s) => ({ slotId: s.id, petId: s.meta?.id ?? '', roamedOut: s.roamedOut })),
+    );
+    for (const slot of live) {
+      slot.roamedOut = null;
+      const h = plan.get(slot.id);
+      if (!h) continue;
+      const ok = this.command(slot, { type: 'roamEnter', handoff: h });
+      this.#record({ level: 'info', code: 'presence.enter', detail: `${slot.id}: ${h.enterEdge}${ok ? '' : ' (respawn)'}` });
+    }
+  }
+
+  #boundsOf(slot: Slot): Rect2D | null {
+    const pet = slot.pet;
+    if (!slot.live || !pet) return null;
+    const b = this.#breaker.call(slot.id, 'getBounds', () => pet.getBounds?.() ?? pet.getPaintBounds());
+    return b === FAULT ? null : b;
+  }
+
+  #handoffOf(slot: Slot, enterEdge: Edge, yRatio: number): RoamingSlotHandoff | null {
+    const pet = slot.pet;
+    const meta = slot.meta;
+    if (!slot.live || !pet || !meta) return null;
+    const inspect = pet.getInspectState ? this.#breaker.call(slot.id, 'getInspectState', () => pet.getInspectState?.() ?? null) : null;
+    const drives = inspect === FAULT ? undefined : inspect?.drives;
+    return {
+      petId: meta.id,
+      enterEdge,
+      yRatio,
+      vxSign: enterEdge === 'left' ? 1 : -1,
+      ...(drives ? { liveDrives: drives } : {}),
+      expression: slot.state.expression,
+    };
+  }
+
+  /**
+   * 移交离场：每只宠物经 roamExit 走出 edge 一侧；全部离开或等满 2.5s 后组装交接包。
+   * 页面不可见、已隐藏或暂停时没有观众，跳过走路直接打包。
+   */
+  async #roamOut(rt: Runtime, edge: Edge): Promise<RoamingHandoffBundle | null> {
+    if (this.#rt !== rt) return null;
+    const slots = [...this.#slots.values()].filter((s) => s.live && s.meta);
+    if (slots.length === 0) return null;
+    const vp = rt.stage.viewport;
+    const watched = this.#pageVisible && this.#visible && !this.#paused && this.#primary && !this.#appHidden();
+    this.#pick?.abort();
+    this.#pick = null;
+    rt.stage.closeMenu();
+    const walking: Slot[] = [];
+    for (const slot of slots) {
+      this.#hideBubble(slot);
+      slot.roamedOut = { edge, yRatio: yRatioOf(slot.state.y, vp.height) };
+      if (watched && this.command(slot, { type: 'roamExit', edge })) walking.push(slot);
+    }
+    this.#record({ level: 'info', code: 'presence.exit', detail: `${String(slots.length)} → ${edge}` });
+    this.#roamingOut = true;
+    try {
+      for (let i = 0; i < ROAM_EXIT_MAX_MS / ROAM_EXIT_POLL_MS; i++) {
+        if (this.#rt !== rt || walking.every((s) => isOffscreen(this.#boundsOf(s), rt.stage.viewport.width))) break;
+        await new Promise((r) => setTimeout(r, ROAM_EXIT_POLL_MS));
+      }
+    } finally {
+      this.#roamingOut = false;
+    }
+    if (this.#rt !== rt) return null;
+    const enterEdge = oppositeEdge(edge);
+    const out = slots.flatMap((s) => this.#handoffOf(s, enterEdge, s.roamedOut?.yRatio ?? 0.5) ?? []);
+    return out.length > 0 ? { emittedAt: Date.now(), slots: out } : null;
+  }
+
+  /** 同标签页整页跳转：主权页在 pagehide 时把各宠物的位置写成接力记录，从同侧边缘续接 */
+  #writeRelay(rt: Runtime): void {
+    const relay = this.#modules.sessionRelay;
+    if (!relay || !rt.presence || !this.#primary) return;
+    const vp = rt.stage.viewport;
+    const out = [...this.#slots.values()].flatMap((s) => this.#handoffOf(s, s.state.x < vp.width / 2 ? 'left' : 'right', yRatioOf(s.state.y, vp.height)) ?? []);
+    if (out.length === 0) return;
+    try {
+      relay.write({ emittedAt: Date.now(), slots: out });
+    } catch (err) {
+      this.#record({ level: 'warn', code: 'presence.relay', detail: describeError(err) });
+    }
+  }
+
+  #applyPark(slot: Slot): void {
+    const rt = this.#rt;
+    if (!rt || !slot.surfaces) return;
+    const parked = !this.#primary;
+    if (parked === slot.parked) return;
+    slot.parked = parked;
+    rt.stage.setSlotParked(slot.id, parked);
   }
 
   #syncAppLike(snap: PageSnapshot, now: number): void {
@@ -1018,7 +1194,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   #openMenu(slotId: string | null, x: number, y: number, via: 'pointer' | 'keyboard'): void {
     const rt = this.#rt;
     if (!rt) return;
-    const slot = slotId === null ? null : this.#slots.get(slotId) ?? null;
+    // 主权在别的标签页时宠物不在这里：菜单只给“它在别处 / 叫它过来”与设置
+    const slot = slotId === null || !this.#primary ? null : this.#slots.get(slotId) ?? null;
     const items: ContextMenuAction[] = buildMenu(this.#menuContext(), slot);
     rt.stage.openMenu(x, y, items, { theme: this.#theme(), via });
   }
@@ -1076,6 +1253,10 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
         },
         setSkillBubble: (on) => this.#setVisitor({ skillNameBubble: on }),
         hide: () => this.setVisible(false),
+        callHere: () => {
+          const ok = this.#rt?.presence?.requestPrimary() ?? false;
+          this.#record({ level: 'info', code: 'presence.request', detail: ok ? 'sent' : 'refused' });
+        },
         show: () => this.setVisible(true),
         exportMemory: (slot) => {
           const petId = slot.meta?.id;

@@ -281,3 +281,74 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(r.ok).toBe(true);
   });
 });
+
+describe('MotionLocomotion：漫游离场与入场（蓝图 6.2）', () => {
+  const shelf = platform('shelf', { x: 0, y: 400, width: 320, height: 20 }, { climbLeft: false, climbRight: false });
+
+  it('从卡片上离场：跑到台面尽头走下去，再一路跑出右边缘；离开后原地静止、不触发离屏回归', () => {
+    const snap = createSnapshot({ platforms: [ground, box], walls: [] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    expect(l.navigateToPlatform(id('box'))).toBe(true);
+    runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('box') && !s.inTransit);
+    expect(l.exitThroughEdge('right')).toBe(true);
+    expect(l.getState().roam).toBe('exiting');
+    const r = runUntil(l, snap, vp, (s) => s.roam === 'gone', { maxSec: 15 });
+    expect(r.ok).toBe(true);
+    expect(r.stances.has('airborne')).toBe(true);
+    expect(r.state.x).toBeGreaterThan(1280);
+    // 离开后再走 5s（超过 2.5s 离屏回归阈值）仍然原地不动
+    const x = runUntil(l, snap, vp, () => false, { maxSec: 0.05 }).state.x;
+    const later = runUntil(l, snap, vp, () => false, { maxSec: 5 }).state;
+    expect(later.roam).toBe('gone');
+    expect(later.x).toBe(x);
+    expect(later.offscreenDurationSec).toBe(0);
+  });
+
+  it('离场途中被拎起：取消离场，松手后照常生活（离屏回归恢复生效）', () => {
+    const snap = createSnapshot({ platforms: [ground], walls: [] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    expect(l.exitThroughEdge('left')).toBe(true);
+    runUntil(l, snap, vp, () => false, { maxSec: 0.3 });
+    const s = l.getState();
+    l.beginDrag(s.x, s.y - 30);
+    expect(l.getState().roam ?? null).toBe(null);
+    expect(l.exitThroughEdge('left')).toBe(false);
+    l.releaseDrag(0, 0);
+    const r = runUntil(l, snap, vp, (q) => q.stance === 'grounded', { maxSec: 3 });
+    expect(r.ok).toBe(true);
+    expect(r.state.roam ?? null).toBe(null);
+  });
+
+  it('入场：靠边台面最接近 yRatio 高度时从边缘外侧跳上去', () => {
+    const snap = createSnapshot({ platforms: [ground, shelf], walls: [] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.enterFromEdge('left', 400 / 800, 1, snap, [], vp);
+    expect(l.getState().x).toBeLessThan(0);
+    expect(l.getState().facing).toBe(1);
+    const r = runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 });
+    expect(r.ok).toBe(true);
+    expect(r.state.anchorPlatformId).toBe(id('shelf'));
+    expect(r.state.x).toBeGreaterThan(0);
+  });
+
+  it('入场：地面最接近 yRatio 时沿地面从右边缘走进来', () => {
+    const snap = createSnapshot({ platforms: [ground, shelf], walls: [] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.enterFromEdge('right', 0.95, -1, snap, [], vp);
+    expect(l.getState().x).toBeGreaterThan(1280);
+    expect(l.getState().facing).toBe(-1);
+    const r = runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 });
+    expect(r.ok).toBe(true);
+    expect(r.state.x).toBeLessThan(1280);
+    expect(r.state.x).toBeGreaterThan(1100);
+    expect(r.state.roam ?? null).toBe(null);
+  });
+});

@@ -250,6 +250,19 @@ describe('帧率、可见性与生命周期（蓝图 3.4、11.1）', () => {
     s.stage.dispose();
   });
 
+  it('停放槽位：容器不显示（display: none），取消停放后恢复', () => {
+    const s = makeStage();
+    s.stage.allocateSlotSurfaces('slot-0', 'canvas2d');
+    const slot = s.root().querySelector<HTMLElement>('.pawge-slot');
+    if (!slot) throw new Error('slot missing');
+    s.stage.setSlotParked('slot-0', true);
+    expect(getComputedStyle(slot).display).toBe('none');
+    s.stage.setSlotParked('slot-0', false);
+    expect(getComputedStyle(slot).display).not.toBe('none');
+    s.stage.setSlotParked('missing', true);
+    s.stage.dispose();
+  });
+
   it('销毁后零残留：监听器、定时器、DOM', () => {
     const guard = installLeakGuard();
     try {

@@ -177,6 +177,14 @@ export class LifeMind implements MindAdapter {
     return mem;
   }
 
+  /** 漫游入场接上另一个标签页的实时内驱（蓝图 6.2）；好感峰值随之更新，不触发久别重逢 */
+  adoptLiveDrives(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }): void {
+    const ok = (v: number): boolean => Number.isFinite(v);
+    if (!ok(drives.energy) || !ok(drives.mood) || !ok(drives.affinity) || !ok(drives.curiosity)) return;
+    this.#drives = { energy: clamp100(drives.energy), mood: clamp100(drives.mood), affinity: clamp100(drives.affinity), curiosity: clamp100(drives.curiosity) };
+    this.#ledger.peak = Math.max(this.#ledger.peak, this.#drives.affinity);
+  }
+
   resetMemory(): void {
     this.#drives = { ...INITIAL_DRIVES };
     this.#ledger = freshLedger(this.#nowMs);

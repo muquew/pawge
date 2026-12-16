@@ -218,3 +218,20 @@ describe('LifeMind：24 小时自主生活零死循环', () => {
     }
   }, 60_000);
 });
+
+describe('LifeMind：漫游入场接上实时内驱（蓝图 6.2）', () => {
+  it('adoptLiveDrives 覆盖四维内驱并钳制到 0..100；非有限值整体忽略；记忆里的好感峰值随之抬高', () => {
+    const m = make();
+    m.adoptLiveDrives({ energy: 40, mood: 120, affinity: 61, curiosity: -5 });
+    const d = run(m, 0.1).at(-1)?.inspect.drives;
+    expect(d?.energy).toBeCloseTo(40, 0);
+    expect(d?.mood).toBeLessThanOrEqual(100);
+    expect(d?.mood).toBeGreaterThan(99);
+    expect(d?.affinity).toBeCloseTo(61, 0);
+    expect(d?.curiosity).toBeGreaterThanOrEqual(0);
+    expect(d?.curiosity).toBeLessThan(1);
+    m.adoptLiveDrives({ energy: Number.NaN, mood: 1, affinity: 1, curiosity: 1 });
+    expect(run(m, 0.1).at(-1)?.inspect.drives?.affinity).toBeCloseTo(61, 0);
+    expect((m.serializeMemory(2000) as { affinityPeak: number }).affinityPeak).toBeGreaterThanOrEqual(61);
+  });
+});

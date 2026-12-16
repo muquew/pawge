@@ -30,6 +30,7 @@ export type FakeStageCall =
   | { readonly op: 'visible'; readonly visible: boolean }
   | { readonly op: 'frameRate'; readonly slotId: string; readonly tier: 'active' | 'idle' | 'sleep' }
   | { readonly op: 'veil'; readonly slotId: string; readonly opacity: number }
+  | { readonly op: 'parked'; readonly slotId: string; readonly parked: boolean }
   | { readonly op: 'showBubble'; readonly payload: BubbleRenderPayload }
   | { readonly op: 'hideBubble'; readonly slotId: string }
   | { readonly op: 'openMenu'; readonly x: number; readonly y: number; readonly items: ReadonlyArray<ContextMenuAction>; readonly via: 'pointer' | 'keyboard' }
@@ -45,6 +46,8 @@ export class FakeStage implements StageController {
   readonly surfaces: Map<string, FakeSlotSurfaces> = new Map();
   readonly frameRates: Map<string, 'active' | 'idle' | 'sleep'> = new Map();
   readonly veils: Map<string, number> = new Map();
+  /** 当前停放的槽位（与真实舞台一致：停放槽位不到期，全部停放时不发帧） */
+  readonly parked: Set<string> = new Set();
   readonly proxyHostElement: HTMLElement;
   readonly hooks: StageHooks;
   readonly chrome: StageChromeProvider | null;
@@ -91,6 +94,7 @@ export class FakeStage implements StageController {
     this.surfaces.delete(slotId);
     this.frameRates.delete(slotId);
     this.#lastStep.delete(slotId);
+    this.parked.delete(slotId);
   }
   setModalYield(active: boolean, modalMinZIndex: number | null): void {
     this.calls.push({ op: 'modalYield', active, modalMinZIndex });
@@ -103,6 +107,11 @@ export class FakeStage implements StageController {
   setSlotFrameRate(slotId: string, tier: 'active' | 'idle' | 'sleep'): void {
     this.frameRates.set(slotId, tier);
     this.calls.push({ op: 'frameRate', slotId, tier });
+  }
+  setSlotParked(slotId: string, parked: boolean): void {
+    if (parked) this.parked.add(slotId);
+    else if (this.parked.delete(slotId)) this.#lastStep.delete(slotId);
+    this.calls.push({ op: 'parked', slotId, parked });
   }
   setSlotVeil(slotId: string, opacity: number): void {
     this.veils.set(slotId, opacity);
@@ -159,14 +168,17 @@ export class FakeStage implements StageController {
     this.#nowMs += dtSec * 1000;
     const due: Array<{ slotId: string; dt: number }> = [];
     const interval = { active: 1000 / 60, idle: 1000 / 30, sleep: 1000 / 15 } as const;
+    let active = this.frameRates.size === 0;
     for (const [slotId, tier] of this.frameRates) {
+      if (this.parked.has(slotId)) continue;
+      active = true;
       const last = this.#lastStep.get(slotId) ?? this.#nowMs - dtSec * 1000;
       if (this.#nowMs - last + 0.5 >= interval[tier] || dtSec * 1000 >= interval[tier]) {
         due.push({ slotId, dt: (this.#nowMs - last) / 1000 });
         this.#lastStep.set(slotId, this.#nowMs);
       }
     }
-    if (this.visible && this.viewport.pageVisible) this.hooks.onFrame({ nowMs: this.#nowMs, dueSlots: due });
+    if (active && this.visible && this.viewport.pageVisible) this.hooks.onFrame({ nowMs: this.#nowMs, dueSlots: due });
   }
 
   get nowMs(): number {

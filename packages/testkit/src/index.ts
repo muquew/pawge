@@ -19,7 +19,7 @@ export { NullPresence } from './doubles/null-presence.js';
 export { FakeStage, type FakeStageCall, type FakeStageOptions } from './doubles/fake-stage.js';
 export { FakePerception } from './doubles/fake-perception.js';
 export { FakeDomSandbox, type FakeDomSandboxOptions, type FakeLeaseRecord } from './doubles/fake-dom-sandbox.js';
-export { createFakeRuntime, type FakeRuntime } from './doubles/fake-runtime.js';
+export { createFakeRuntime, type FakeRuntime, type FakeRuntimeOptions } from './doubles/fake-runtime.js';
 
 export { containsRect, isFiniteRect, privacyViolations, rectsIntersect, seededRandom, withSeededRandom } from './suites/util.js';
 export { describePetModuleConformance, type PetModuleConformanceOptions } from './suites/pet-module.js';

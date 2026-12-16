@@ -16,6 +16,7 @@ import type {
   PetSkillMeta,
   PetStance,
   PetWorld,
+  RoamingSlotHandoff,
   PuppetAdapter,
   Rect2D,
   RenderPipeline,
@@ -152,7 +153,9 @@ export class ModularPet implements PetModule {
     this.#readiness = this.#runner.readiness(world, snapshot, prev);
     const mind = this.#mind.step(dt, { snapshot, loco: prev, peers, localHour: world.clock.localHour(), reducedMotion: viewport.reducedMotion, availableSkills: this.#readiness });
     this.#mindOut = mind;
-    const blocked = forced !== undefined || prev.stance === 'dragged';
+    // 漫游离场途中不采纳大脑的移动决策（走出边缘、等待交接）
+    const roaming = (prev.roam ?? null) !== null;
+    const blocked = forced !== undefined || prev.stance === 'dragged' || roaming;
     const planned = this.#takePlanned();
     const decision = mind.decision ?? planned;
     if (decision && !blocked) {
@@ -301,8 +304,9 @@ export class ModularPet implements PetModule {
       case 'rest':
         return this.#rest(cmd.asleep);
       case 'roamExit':
+        return this.#roamExit(cmd.edge);
       case 'roamEnter':
-        return false;
+        return this.#roamEnter(cmd.handoff, world);
     }
   }
 
@@ -440,6 +444,32 @@ export class ModularPet implements PetModule {
       if (r?.ready !== true) return null;
     }
     return d;
+  }
+
+  /** 漫游离场（蓝图 6.2）：中止技能、醒来，朝边缘跑出去；运动件不支持时返回 false，由内核淡出 */
+  #roamExit(edge: 'left' | 'right'): boolean {
+    if (!this.#loco.exitThroughEdge) return false;
+    this.#runner.abort();
+    this.#sleeping = false;
+    this.#pose = null;
+    if (!this.#loco.exitThroughEdge(edge)) return false;
+    this.#intent = 'roam';
+    this.#ls = this.#loco.getState();
+    return true;
+  }
+
+  /** 漫游入场：从对侧边缘进来，接上实时内驱与表情 */
+  #roamEnter(h: RoamingSlotHandoff, world: PetWorld): boolean {
+    this.#runner.abort();
+    this.#sleeping = false;
+    const snap = world.getSnapshot();
+    if (this.#loco.enterFromEdge) this.#loco.enterFromEdge(h.enterEdge, h.yRatio, h.vxSign, snap, world.getPeers(), world.viewport);
+    else this.#loco.spawn(snap, world.getPeers(), world.viewport);
+    this.#ls = this.#loco.getState();
+    if (h.liveDrives) this.#mind.adoptLiveDrives?.(h.liveDrives);
+    this.#pose = h.expression !== undefined ? { pose: 'idle', expression: h.expression, remaining: 1.5 } : null;
+    this.#intent = 'roam';
+    return true;
   }
 
   #rest(asleep: boolean): boolean {

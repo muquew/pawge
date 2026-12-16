@@ -81,12 +81,12 @@ export function bookmarkClips(armIds: readonly string[]): Record<string, RigClip
         },
       ],
     },
-    /** 像翻书页一样转身：整张纸沿竖轴压扁翻过去再展开，翻到一半时纸面略弯 */
+    /** 像翻书页一样转身：整张纸沿竖轴压扁成一条边再展开（朝向由运动层换向，片段不做镜像，免得与物理链的镜像判断冲突），翻到一半时纸面略弯 */
     'x-pageTurn': {
       duration: 1,
       loop: false,
       bones: {
-        root: { scale: k2([0, 1, 1], [0.45, 0.06, 1, 'linear'], [0.55, -0.06, 1, 'linear'], [1, -1, 1]) },
+        root: { scale: k2([0, 1, 1], [0.45, 0.06, 1, 'linear'], [0.55, 0.06, 1, 'linear'], [1, 1, 1]) },
         head: { rotate: k1([0, 0], [0.5, 0.25], [1, 0]) },
         armU: { rotate: k1([0, 0], [0.5, -0.8], [1, 0]) },
         armB: { rotate: k1([0, 0], [0.5, 0.8], [1, 0]) },

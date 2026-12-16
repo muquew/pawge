@@ -119,15 +119,33 @@ function parseDecls(text: string): Array<[string, string]> {
 }
 
 /**
+ * 解析前在源文本上去掉一切会被页面 CSP 检查的内联内容：解析出的文档继承页面策略，
+ * `<style>` 元素、`style` 属性与事件处理属性在解析时就会触发违规。
+ * `<style>` 的内容取出来交给 inlineSvgStyles，`style` 属性改名为 data-pawge-style 留给它改写。
+ */
+export function neutralizeSvgText(text: string): { readonly text: string; readonly css: ReadonlyArray<string> } {
+  const css: string[] = [];
+  const out = text
+    .replace(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi, (_m, body: string) => {
+      css.push(body.replace(/<!\[CDATA\[|\]\]>/g, ''));
+      return '';
+    })
+    .replace(/<style\b[^>]*\/>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\sstyle\s*=\s*(["'])/gi, ' data-pawge-style=$1');
+  return { text: out, css };
+}
+
+/**
  * 把 `<style>` 里的类规则（Illustrator 的 .cls-1 { fill: … }）与 style 属性（Figma 常见）改写成演示属性。
  * 页面跑在 `style-src 'self'` 下，内联样式会被 CSP 拦截；演示属性不受限，且导入只关心颜色、线宽与不透明度。
  * 只支持单个类选择器（含逗号并列）；更复杂的选择器提示美术改用“演示属性”导出。
  */
-export function inlineSvgStyles(root: Element, warnings: string[]): void {
+export function inlineSvgStyles(root: Element, sheets: ReadonlyArray<string>, warnings: string[]): void {
   const rules: Array<[string, Array<[string, string]>]> = [];
   let complex = false;
-  for (const style of root.querySelectorAll('style')) {
-    const css = (style.textContent).replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const sheet of sheets) {
+    const css = sheet.replace(/\/\*[\s\S]*?\*\//g, '');
     for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const decls = parseDecls(m[2] ?? '');
       for (const sel of (m[1] ?? '').split(',').map((x) => x.trim())) {
@@ -135,16 +153,15 @@ export function inlineSvgStyles(root: Element, warnings: string[]): void {
         else if (sel !== '') complex = true;
       }
     }
-    style.remove();
   }
   if (complex) warnings.push('SVG 的 <style> 里有类选择器以外的规则，已忽略：导出时样式请选“演示属性”（Presentation Attributes）');
   for (const [cls, decls] of rules) {
     for (const el of root.getElementsByClassName(cls)) for (const [k, v] of decls) el.setAttribute(k, v);
   }
   // style 属性优先于类规则，最后写
-  for (const el of root.querySelectorAll('[style]')) {
-    for (const [k, v] of parseDecls(el.getAttribute('style') ?? '')) el.setAttribute(k, v);
-    el.removeAttribute('style');
+  for (const el of root.querySelectorAll('[data-pawge-style]')) {
+    for (const [k, v] of parseDecls(el.getAttribute('data-pawge-style') ?? '')) el.setAttribute(k, v);
+    el.removeAttribute('data-pawge-style');
   }
 }
 
@@ -158,9 +175,9 @@ export function inlineSvgStyles(root: Element, warnings: string[]): void {
  */
 export function importSvgParts(svgText: string, pack: RigPackV1, character: CharacterSpec): ImportReport<RigPackV1> {
   const warnings: string[] = [];
-  // 事件处理属性在解析时就会受 CSP 检查（解析出的文档继承页面策略）：先在源文本里去掉，DOM 遍历再兜底一次
-  const cleaned = svgText.replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  const doc = new DOMParser().parseFromString(cleaned, 'image/svg+xml');
+  // 内联样式与事件处理属性在解析时就会受 CSP 检查（解析出的文档继承页面策略）：先在源文本里处理，DOM 遍历再兜底一次
+  const cleaned = neutralizeSvgText(svgText);
+  const doc = new DOMParser().parseFromString(cleaned.text, 'image/svg+xml');
   const parsed = doc.documentElement;
   if (parsed.tagName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) return { result: pack, warnings: ['不是有效的 SVG 文档'] };
   // 只有挂进文档的 SVG 才能算 CTM；放进一个不可见、不占位的容器里，用完即删
@@ -177,7 +194,7 @@ export function importSvgParts(svgText: string, pack: RigPackV1, character: Char
   for (const el of [parsed, ...parsed.querySelectorAll('*')]) {
     for (const attr of [...el.attributes]) if (/^on/i.test(attr.name) || /href$/i.test(attr.name)) el.removeAttribute(attr.name);
   }
-  inlineSvgStyles(parsed, warnings);
+  inlineSvgStyles(parsed, cleaned.css, warnings);
   const root = document.importNode(parsed, true) as unknown as SVGSVGElement;
   host.append(root);
   document.body.append(host);

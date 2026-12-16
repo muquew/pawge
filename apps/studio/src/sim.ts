@@ -20,15 +20,31 @@ export class SimFrameClock implements FrameClock {
     this.#caf = win.cancelAnimationFrame.bind(win);
   }
 
+  /** 原生 rAF 间隔的滑动均值（ms），用作放行容差：慢机器上原生帧本身就稀疏，不能再按固定 1ms 容差错过整帧 */
+  #native = 1000 / 60;
+  #lastNative = -1;
+
   requestFrame(cb: (nowMs: number) => void): number {
     const tick = (now: number): void => {
-      const cap = this.capFps;
-      // 容差 1ms：60Hz 显示器上限 30fps 时恰好每两帧放行一帧
-      if (cap !== null && now - this.#last < 1000 / cap - 1) {
-        handle.id = this.#raf(tick);
-        return;
+      if (this.#lastNative >= 0) {
+        const d = now - this.#lastNative;
+        if (d > 0 && d < 250) this.#native = this.#native * 0.8 + d * 0.2;
       }
-      this.#last = now;
+      this.#lastNative = now;
+      const cap = this.capFps;
+      if (cap !== null) {
+        const interval = 1000 / cap;
+        const elapsed = now - this.#last;
+        // 半个原生帧的容差：60Hz 上限 30fps 时恰好每两帧放行一帧；原生帧比上限还慢时每帧都放行
+        if (elapsed < interval - this.#native / 2) {
+          handle.id = this.#raf(tick);
+          return;
+        }
+        // 相位锁定：按应到时刻推进，抖动不会累积成整帧的丢失
+        this.#last = elapsed < interval * 2 ? Math.max(this.#last + interval, now - this.#native / 2) : now;
+      } else {
+        this.#last = now;
+      }
       this.#pending.delete(key);
       cb(now);
     };

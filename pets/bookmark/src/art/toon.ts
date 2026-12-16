@@ -368,8 +368,8 @@ export function buildBookmarkGlb(character: CharacterSpec): Uint8Array {
   anim('dizzy', [ch(N.head, 'rotation', [0, 0.45, 0.9], [...qz(0.15), ...qz(-0.15), ...qz(0.15)], 'VEC4')]);
   anim('lean', [ch(N.chest, 'rotation', [0, 1.1, 2.2], [...qz(-0.2), ...qz(-0.24), ...qz(-0.2)], 'VEC4')]);
   anim('shy', [ch(N.chest, 'rotation', [0], qx(0.3), 'VEC4'), ch(N.head, 'rotation', [0, 1, 2], [...qy(0.25), ...qy(0.35), ...qy(0.25)], 'VEC4')]);
-  // 转身：纸签绕竖轴翻过去（真 3D 的翻页感）
-  anim('turn', [ch(N.chest, 'rotation', [0, 0.6, 2], [...qy(0), ...qy(Math.PI * 0.85), ...qy(Math.PI * 0.85)], 'VEC4')]);
+  // 转身：整张纸签绕竖轴翻过去（真 3D 的翻面）
+  anim('turn', [ch(N.hips, 'rotation', [0, 0.6, 2], [...qy(0), ...qy(Math.PI * 0.85), ...qy(Math.PI * 0.85)], 'VEC4')]);
   {
     const d = DURATION['wave'] ?? 0.6;
     const [tt, rv] = rot((u) => qz(sin(u) * 0.18), d);

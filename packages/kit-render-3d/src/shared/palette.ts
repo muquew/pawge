@@ -33,6 +33,45 @@ function luminance(c: Rgb): number {
   return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
 }
 
+function channel(v: number): number {
+  const s = v / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+}
+
+/** WCAG 相对亮度（sRGB 线性化） */
+export function relativeLuminance(c: Rgb): number {
+  return 0.2126 * channel(c[0]) + 0.7152 * channel(c[1]) + 0.0722 * channel(c[2]);
+}
+
+/** WCAG 对比度（1 - 21） */
+export function contrastRatio(a: Rgb, b: Rgb): number {
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+const DARK_BG: Rgb = [17, 17, 17];
+const WHITE: Rgb = [255, 255, 255];
+/** 暗色主题描边提亮的下限比例与对比度目标（蓝图 2.4 第 3 条） */
+export const DARK_OUTLINE_MIN_LIFT = 0.18;
+export const OUTLINE_MIN_CONTRAST = 3;
+
+/**
+ * 暗色主题下的描边：至少向白色提亮 18%，若仍不足 3:1（对 #111111），
+ * 再提到恰好达标为止。深色描边（如 #3C3633）因此在暗背景上仍清晰，浅色描边几乎不变。
+ */
+export function darkThemeOutline(c: Rgb): Rgb {
+  let lo = DARK_OUTLINE_MIN_LIFT;
+  if (contrastRatio(mix(c, WHITE, lo), DARK_BG) >= OUTLINE_MIN_CONTRAST) return mix(c, WHITE, lo);
+  let hi = 1;
+  for (let i = 0; i < 20; i++) {
+    const m = (lo + hi) / 2;
+    if (contrastRatio(mix(c, WHITE, m), DARK_BG) >= OUTLINE_MIN_CONTRAST) hi = m;
+    else lo = m;
+  }
+  return mix(c, WHITE, hi);
+}
+
 export interface PaletteOptions {
   /** 拟态变色的过渡时长（秒），默认 0.4 */
   readonly transitionSec?: number | undefined;
@@ -41,7 +80,7 @@ export interface PaletteOptions {
 /**
  * 运行时调色板映射（蓝图 2.4 第 5 条、8.1 第 3 条）：后端只按 base / accent / outline / shade 令牌取色；
  * 整体拟态（paletteOverride）把每个令牌按自身明度映射到目标色的明暗变体，并在 transitionSec 内平滑过渡；
- * 暗色主题只微调描边，不改资产。
+ * 暗色主题只调描边（至少提亮 18%，不足 3:1 时自适应提到达标），不改资产。
  */
 export class PaletteRemapper {
   readonly #base: Readonly<Record<PaletteToken, Rgb>>;
@@ -87,7 +126,7 @@ export class PaletteRemapper {
       out = rel >= 0 ? mix(this.#target, [255, 255, 255], Math.min(0.8, rel * 1.2)) : mix(this.#target, [0, 0, 0], Math.min(0.8, -rel * 1.2));
       if (token === 'outline') out = mix(this.#target, [0, 0, 0], 0.55);
     }
-    if (this.#theme === 'dark' && token === 'outline') out = mix(out, [255, 255, 255], 0.18);
+    if (this.#theme === 'dark' && token === 'outline') out = darkThemeOutline(out);
     return out;
   }
 

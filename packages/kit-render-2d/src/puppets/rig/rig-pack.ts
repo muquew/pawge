@@ -54,9 +54,15 @@ export interface RigSlot {
   readonly views?: Readonly<Partial<Record<RigView, string | null>>> | undefined;
 }
 
+/**
+ * 附件颜色：色板令牌，或 `#rrggbb` 字面固定色。
+ * 字面色只用于不属于角色本色的部件（眼白、金属夹、腮红、口腔等），不参与调色板映射与拟态（蓝图 2.4 第 5 条）。
+ */
+export type RigColor = PaletteToken | `#${string}`;
+
 interface RigStyle {
-  readonly fill?: PaletteToken | null | undefined;
-  readonly stroke?: PaletteToken | null | undefined;
+  readonly fill?: RigColor | null | undefined;
+  readonly stroke?: RigColor | null | undefined;
   /** 描边宽度（资产单位），默认 2 */
   readonly lineWidth?: number | undefined;
   readonly opacity?: number | undefined;
@@ -147,6 +153,12 @@ export interface RigChain {
 }
 
 const TOKENS = new Set(['base', 'accent', 'outline', 'shade']);
+const LITERAL = /^#[0-9a-f]{6}$/i;
+
+/** 是否为合法附件颜色（令牌或 #rrggbb） */
+export function isRigColor(v: unknown): v is RigColor {
+  return typeof v === 'string' && (TOKENS.has(v) || LITERAL.test(v));
+}
 const MARKERS = new Set(['footDown', 'handHit', 'grabClose', 'release', 'tongueReach', 'tongueRetract', 'landImpact']);
 const EASES = new Set(['linear', 'step', 'smooth', undefined]);
 
@@ -189,7 +201,7 @@ export function validateRigPack(raw: unknown): string[] {
       p.push(`附件 ${id} 必须是对象`);
       continue;
     }
-    for (const k of ['fill', 'stroke'] as const) if (a[k] !== undefined && a[k] !== null && (typeof a[k] !== 'string' || !TOKENS.has(a[k]))) p.push(`附件 ${id} 的 ${k} 必须是色板令牌（base / accent / outline / shade）`);
+    for (const k of ['fill', 'stroke'] as const) if (a[k] !== undefined && a[k] !== null && !isRigColor(a[k])) p.push(`附件 ${id} 的 ${k} 必须是色板令牌（base / accent / outline / shade）或 #rrggbb 固定色`);
     if (a['lineWidth'] !== undefined && (!finite(a['lineWidth']) || a['lineWidth'] < 0)) p.push(`附件 ${id} 的 lineWidth 必须是非负数`);
     if (a['opacity'] !== undefined && (!finite(a['opacity']) || a['opacity'] < 0 || a['opacity'] > 1)) p.push(`附件 ${id} 的 opacity 必须在 [0, 1]`);
     if (a['type'] === 'ellipse') {

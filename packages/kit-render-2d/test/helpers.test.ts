@@ -1,7 +1,7 @@
 import type { ContactMarker } from '@pawge/contracts';
 import { frameInput } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { BLINK_SEC, ExpressionBlender, GazeAndTurnSolver, HitTestHelper, PaletteRemapper, parseColor, ParticlePool, SpriteAnimator } from '../src/index.js';
+import { BLINK_SEC, ExpressionBlender, GazeAndTurnSolver, HitTestHelper, PaletteRemapper, contrastRatio, darkThemeOutline, parseColor, ParticlePool, SpriteAnimator } from '../src/index.js';
 
 describe('ParticlePool：120 粒子零 GC', () => {
   it('满了覆盖最老的；存活数不超过容量；寿命到期归零', () => {
@@ -95,6 +95,23 @@ describe('PaletteRemapper', () => {
     for (let i = 0; i < 120; i++) r.step(1 / 60, null, 'light');
     expect(r.rgb('base').map(Math.round)).toEqual(parseColor(palette.base));
     expect(r.css('base')).toBe('rgb(154,163,173)');
+  });
+
+  it('暗色主题描边：至少提亮 18%，深色描边自适应提到对 #111111 不低于 3:1', () => {
+    const dark: [number, number, number] = [17, 17, 17];
+    for (const hex of ['#3c3633', '#000000', '#5b6470', '#8a5a3a']) {
+      const out = darkThemeOutline(parseColor(hex));
+      expect(contrastRatio(out, dark)).toBeGreaterThanOrEqual(3);
+    }
+    // 已经达标的描边只按下限提亮，不额外变浅
+    const light = parseColor('#8a8a8a');
+    const lifted = darkThemeOutline(light);
+    expect(lifted[0]).toBeCloseTo(0x8a + (255 - 0x8a) * 0.18, 5);
+    const r = new PaletteRemapper({ ...palette, outline: '#3c3633' }, { transitionSec: 0 });
+    r.step(1 / 60, null, 'dark');
+    expect(contrastRatio(r.rgb('outline'), dark)).toBeGreaterThanOrEqual(3);
+    r.step(1 / 60, null, 'light');
+    expect(r.rgb('outline').map(Math.round)).toEqual([60, 54, 51]);
   });
 });
 

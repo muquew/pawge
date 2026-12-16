@@ -4,7 +4,7 @@ import { affine, applyX, applyY, invert, multiply, setTRS, type Affine } from '.
 import { ClipClock, type ClipTiming } from '../clip-clock.js';
 import { flattenPoints, parsePath, tracePath, type PathCommand } from '../path.js';
 import { PuppetBase, type ChainAnchor, type ChainSlot, type LocalBox, type PuppetBaseOptions } from '../puppet-base.js';
-import { loadRigPack, type RigBoneTrack, type RigClip, type RigEase, type RigKey1, type RigKey2, type RigPackV1, type RigView } from './rig-pack.js';
+import { loadRigPack, type RigBoneTrack, type RigClip, type RigEase, type RigKey1, type RigKey2, type RigColor, type RigPackV1, type RigView } from './rig-pack.js';
 
 export interface RigPuppetOptions extends Pick<PuppetBaseOptions, 'character' | 'chainFactory' | 'random'> {
   /** RigPackV1，或待校验的 JSON（一律先经 loadRigPack 校验） */
@@ -12,8 +12,8 @@ export interface RigPuppetOptions extends Pick<PuppetBaseOptions, 'character' | 
 }
 
 interface Style {
-  readonly fill: PaletteToken | null;
-  readonly stroke: PaletteToken | null;
+  readonly fill: RigColor | null;
+  readonly stroke: RigColor | null;
   readonly lineWidth: number;
   readonly opacity: number;
 }
@@ -474,11 +474,11 @@ export class RigPuppet extends PuppetBase {
       else tracePath(ctx, a.cmds);
     }
     if (a.fill) {
-      ctx.fillStyle = this.palette.css(a.fill);
+      ctx.fillStyle = a.fill.startsWith('#') ? a.fill : this.palette.css(a.fill as PaletteToken);
       ctx.fill();
     }
     if (a.stroke) {
-      ctx.strokeStyle = this.palette.css(a.stroke);
+      ctx.strokeStyle = a.stroke.startsWith('#') ? a.stroke : this.palette.css(a.stroke as PaletteToken);
       // 刚性附件的描边在骨骼缩放下保持资产单位宽度
       const m = a.kind === 'skinned' ? undefined : this.#world[bone];
       ctx.lineWidth = m ? a.lineWidth / Math.max(1e-6, Math.sqrt(Math.abs((m[0] ?? 1) * (m[3] ?? 1) - (m[1] ?? 0) * (m[2] ?? 0)))) : a.lineWidth;

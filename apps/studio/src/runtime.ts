@@ -17,11 +17,13 @@ import type {
 } from '@pawge/contracts';
 import { createDomSandbox } from '@pawge/dom-sandbox';
 import { createPerception } from '@pawge/perception';
-import { createPawgeWith, type PawgeSdkInstance } from '@pawge/sdk';
+import { createDefaultModules, PawgeSdkInstance, readHostEnv, resolveOptions } from '@pawge/sdk';
 import { createStage } from '@pawge/stage';
-import { createFakeRuntime, diffDomSnapshots, takeDomSnapshot, type DomSnapshot } from '@pawge/testkit';
+import { diffDomSnapshots, takeDomSnapshot, type DomSnapshot } from '@pawge/testkit';
 import { runChaos, type ChaosOptions, type ChaosStats } from './chaos.js';
-import { createStudioPet } from './studio-pet.js';
+import { COMPARE_SCENARIOS, compareFrameRates, type CompareResult, type CompareScenario } from './fps-compare.js';
+import { SimFrameClock, SimHour, SimVisualViewport } from './sim.js';
+import { createStudioPet, type StudioPetKind } from './studio-pet.js';
 
 /** 可注入帧异常、可模拟拎起打断的宠物外壳（混沌注入器与熔断准出用） */
 export interface FaultablePet extends PetModule {
@@ -168,11 +170,25 @@ export interface SkillLogEntry {
   readonly stage: 'start' | 'complete' | 'aborted';
 }
 
-/** 试验场运行时：真实舞台、感知与 DOM 沙箱；存储、音频与漫游仍用 testkit 替身（阶段 3 换成正式实现） */
+/** 多宠与刷新率模拟台的模拟件（蓝图 9.2 第 2 条） */
+export interface StudioSim {
+  readonly clock: SimFrameClock;
+  readonly viewport: SimVisualViewport;
+  readonly hour: SimHour;
+}
+
+/**
+ * 试验场运行时：官方五域（舞台、感知、DOM 沙箱外套记录层；存储用内存、漫游为独立模式、音频为正式合成音频且默认静音），
+ * 舞台时钟、visualViewport 与本地时刻经模拟件注入。
+ */
 export interface StudioRuntime {
   readonly pawge: PawgeSdkInstance;
   readonly pets: Map<string, FaultablePet>;
-  addDummy(): Promise<string | null>;
+  readonly sim: StudioSim;
+  /** 灰盒（四个纯代码插拔件）；kind 为 'kit' 时换上 kit-motion 与 kit-brain 正式实现 */
+  addDummy(kind?: StudioPetKind): Promise<string | null>;
+  /** 刷新率步长一致性对比（离线计算 15 / 30 / 60 / 144fps） */
+  fpsCompare(scenario: CompareScenario['id']): CompareResult;
   removeLast(): Promise<void>;
   injectFaults(count: number, slotId?: string): void;
   snapshot(): PageSnapshot | null;
@@ -207,7 +223,9 @@ function skipVolatile(el: Element): boolean {
 }
 
 export function createStudioRuntime(): StudioRuntime {
-  const fake = createFakeRuntime();
+  const base = createDefaultModules({ debug: true });
+  // visualViewport 模拟须在舞台与感知创建之前装好：两者都在构造时订阅它的事件
+  const sim: StudioSim = { clock: new SimFrameClock(), viewport: SimVisualViewport.install(), hour: new SimHour() };
   let perception: PerceptionController | null = null;
   let registrar: ElementRegistrar | null = null;
   let stage: StageController | null = null;
@@ -217,9 +235,9 @@ export function createStudioRuntime(): StudioRuntime {
   const slotSurfaces = new Map<string, { surfaces: SlotSurfaces; acquired: Set<SlotSurface> }>();
 
   const modules: PawgeRuntimeModules = {
-    ...fake.modules,
+    ...base,
     createStage(opts) {
-      const s = createStage(opts);
+      const s = createStage(opts, { window, clock: sim.clock });
       const allocate = s.allocateSlotSurfaces.bind(s);
       const release = s.releaseSlotSurfaces.bind(s);
       // 只为调试叠加层记录包围盒，不改变舞台行为
@@ -268,7 +286,8 @@ export function createStudioRuntime(): StudioRuntime {
     },
   };
 
-  const pawge = createPawgeWith(modules, { shadowMode: 'open', presenceMode: 'independent', storage: 'memory', muted: true, maxPets: 8 });
+  const config = resolveOptions({ shadowMode: 'open', presenceMode: 'independent', storage: 'memory', muted: true, maxPets: 8 }, readHostEnv());
+  const pawge = new PawgeSdkInstance(modules, { ...config, localHour: () => sim.hour.read() });
   const pets = new Map<string, FaultablePet>();
   const skillLog: SkillLogEntry[] = [];
   const waiters = new Set<(e: SkillLogEntry) => void>();
@@ -283,8 +302,9 @@ export function createStudioRuntime(): StudioRuntime {
   return {
     pawge,
     pets,
-    async addDummy() {
-      const pet = faultable(createStudioPet());
+    sim,
+    async addDummy(kind = 'gray') {
+      const pet = faultable(createStudioPet(kind));
       try {
         const slotId = await pawge.addPet(pet);
         pets.set(slotId, pet);
@@ -318,6 +338,11 @@ export function createStudioRuntime(): StudioRuntime {
     },
     sandbox: () => sandbox,
     stage: () => stage,
+    fpsCompare(id) {
+      const scenario = COMPARE_SCENARIOS.find((x) => x.id === id) ?? COMPARE_SCENARIOS[0];
+      if (!scenario) throw new Error('no scenario');
+      return compareFrameRates(scenario);
+    },
     resolve: resolveEl,
     castSkill(slotId, skillId, target) {
       const el = target === null ? undefined : typeof target === 'string' ? resolveEl(target) : target;

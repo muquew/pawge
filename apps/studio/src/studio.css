@@ -51,3 +51,10 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid
 .diag { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 0; }
 .diag dd { margin: 0; font-variant-numeric: tabular-nums; }
 .studio-overlay { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 65; }
+.studio-panel .compare canvas { display: block; width: 256px; height: 160px; border: 1px solid #e3e8f2; border-radius: 6px; }
+.studio-panel .compare ul { margin: 6px 0 0; padding-left: 18px; }
+.studio-panel .compare li[data-fps="15"] { color: #e5484d; }
+.studio-panel .compare li[data-fps="30"] { color: #b26a00; }
+.studio-panel .compare li[data-fps="60"] { color: #1f9d55; }
+.studio-panel .compare li[data-fps="144"] { color: #1f6feb; }
+.studio-panel input[type="range"] { width: 100%; }

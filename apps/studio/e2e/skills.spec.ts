@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
  * 技能 × 目标 × 档位的降级链、effectOffset 让宠物随按钮下沉不离台、混沌套件（100 次深度技能）。
  */
 
-async function open(page: Page): Promise<{ pageErrors: string[]; warnings: string[] }> {
+async function open(page: Page, path = '/'): Promise<{ pageErrors: string[]; warnings: string[] }> {
   const pageErrors: string[] = [];
   const warnings: string[] = [];
   page.on('pageerror', (e) => pageErrors.push(e.message));
@@ -13,7 +13,7 @@ async function open(page: Page): Promise<{ pageErrors: string[]; warnings: strin
     if (m.type() === 'error') pageErrors.push(`console: ${m.text()}`);
     else if (m.type() === 'warning') warnings.push(m.text());
   });
-  await page.goto('/');
+  await page.goto(path);
   await page.waitForFunction(() => window.__pawgeStudio !== undefined);
   await page.evaluate(() => window.__pawgeStudio?.ready);
   return { pageErrors, warnings };
@@ -69,6 +69,72 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
     const context = `\nresults: ${out.results.join(', ')}\nnotes: ${out.notes.join('\n')}\nwarnings: ${warnings.slice(-20).join('\n')}`;
     expect(out.results.filter((r) => r.endsWith('timeout')), context).toEqual([]);
     for (const skill of ['bump', 'tilt', 'lens', 'mark']) expect(out.results, context).toContain(`${skill}/full:complete`);
+  });
+
+  test('P4.2 书签精灵：五个可点播技能 × 四档 domEffects 在真实 DOM 上完整走完，结束后零残留', async ({ page }) => {
+    test.setTimeout(480_000);
+    const { pageErrors, warnings } = await open(page, '/?kind=bookmark');
+    await scrollTo(page, '#pg-article');
+    // 初次见面的招呼（模拟时间约 7.5s）属于 P2 社交反馈，会打断正在进行的技能：等它出现并结束再开始走查。
+    // 按宠物自己的状态等而不是按真实时间：无 GPU 的 CI 上 WebKit 帧率可能只有个位数，模拟时间远慢于真实时间
+    await page.evaluate(async () => {
+      const s = window.__pawgeStudio;
+      const pet = s?.pets.get([...(s.pets.keys())][0] ?? '');
+      const action = (): string => pet?.getInspectState?.().action ?? '';
+      const until = async (ok: () => boolean, ms: number): Promise<void> => {
+        const t0 = performance.now();
+        while (!ok() && performance.now() - t0 < ms) await new Promise((res) => setTimeout(res, 100));
+      };
+      await until(() => action() === 'hello', 120_000);
+      await until(() => action() !== 'hello', 120_000);
+    });
+    const out = await page.evaluate(async () => {
+      const s = window.__pawgeStudio;
+      if (!s) throw new Error('studio missing');
+      const slot = [...s.pets.keys()][0] ?? '';
+      const results: string[] = [];
+      const notes: string[] = [];
+      // 荧光划线只自主施放（trigger auto），由单元测试覆盖；其余五个按蓝图 5.9 的目标逐一点播
+      const cases: Array<[string, string]> = [['stamp', '#pg-title'], ['fold-corner', '#pg-card-1'], ['magnifier', '#pg-code'], ['pluck-glyph', '#pg-title'], ['press-key', '#pg-press']];
+      for (const [skill, sel] of cases) {
+        for (const policy of ['full', 'composite-only', 'overlay-only', 'off'] as const) {
+          s.setPolicy(policy);
+          document.querySelector(sel)?.scrollIntoView({ block: 'center' });
+          await new Promise((res) => setTimeout(res, 300));
+          const el = document.querySelector(sel);
+          let end = s.nextSkillEnd(slot, 75_000, skill);
+          let ok = el !== null && s.castSkill(slot, skill, el);
+          if (!ok && el !== null) {
+            // 锚定平台规则：宠物正站在目标上时只能 press / bump。把它放到目标下方再点一次
+            const r = el.getBoundingClientRect();
+            s.pets.get(slot)?.dropAt(r.x + r.width / 2, r.bottom + 160);
+            await new Promise((res) => setTimeout(res, 1500));
+            end = s.nextSkillEnd(slot, 75_000, skill);
+            ok = s.castSkill(slot, skill, el);
+          }
+          const r = ok ? await end : null;
+          const stage = ok ? (r?.stage ?? 'timeout') : 'rejected';
+          results.push(`${skill}/${policy}:${stage}`);
+          if (stage !== 'complete' && stage !== 'rejected') {
+            const st = s.pets.get(slot)?.getInspectState?.();
+            notes.push(`${skill}/${policy}: fps=${String(s.pawge.getDiagnostics().measuredFps)} ${JSON.stringify(st ?? null).slice(0, 400)}`);
+          }
+          await new Promise((res) => setTimeout(res, 50));
+        }
+      }
+      s.setPolicy('full');
+      return { results, notes, leases: s.sandbox()?.activeLeaseCount ?? -1, issues: s.sandbox()?.issues ?? ['no sandbox'], csp: s.cspViolations };
+    });
+    expect(out.leases).toBe(0);
+    expect(out.issues).toEqual([]);
+    expect(out.csp).toEqual([]);
+    expect(pageErrors).toEqual([]);
+    const context = `\nresults: ${out.results.join(', ')}\nnotes: ${out.notes.join('\n')}\nwarnings: ${warnings.slice(-20).join('\n')}`;
+    expect(out.results.filter((r) => r.endsWith('timeout')), context).toEqual([]);
+    // 检视台里书签精灵冷却清零：每个技能在四档策略下都必须完整走完
+    for (const skill of ['stamp', 'fold-corner', 'magnifier', 'pluck-glyph', 'press-key']) {
+      for (const policy of ['full', 'composite-only', 'overlay-only', 'off']) expect(out.results, context).toContain(`${skill}/${policy}:complete`);
+    }
   });
 
   test('effectOffset：宠物站在按钮上被踩下沉时随之下沉，脚不离台', async ({ page }) => {

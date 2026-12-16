@@ -11,6 +11,7 @@ import type {
   InteractionVerb,
   MaterialResponse,
   PageSnapshot,
+  PetVoice,
   Rect2D,
   RegionLease,
   SkillExecutionContext,
@@ -131,6 +132,8 @@ export class Spring {
 export interface SkillEffectsOptions {
   /** 体重系数 heightPx / 72（5.7 规则 3）：同一按钮被小宠物踩和被大宠物踩深浅不同 */
   readonly massFactor?: number | undefined;
+  /** 宠物音色，叠加到效果音上 */
+  readonly voice?: PetVoice | undefined;
 }
 
 /**
@@ -143,10 +146,12 @@ export class SkillEffects {
   #session: DomFxSession | null | undefined;
   readonly #layers = new Set<() => void>();
   #disposed = false;
+  readonly #voice: PetVoice | undefined;
 
   constructor(ctx: SkillExecutionContext, opts: SkillEffectsOptions = {}) {
     this.ctx = ctx;
     this.massFactor = clamp(opts.massFactor ?? 1, 0.25, 3);
+    this.#voice = opts.voice;
   }
 
   get aborted(): boolean {
@@ -216,7 +221,7 @@ export class SkillEffects {
   sound(preset: SynthSoundPreset, volume = 0.6): void {
     if (this.aborted) return;
     try {
-      this.ctx.world.audio.playPreset(preset, { volume: clamp01(volume) });
+      this.ctx.world.audio.playPreset(preset, { volume: clamp01(volume), ...(this.#voice ?? {}) });
     } catch {
       // 音频不可用不影响表演
     }

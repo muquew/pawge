@@ -54,7 +54,7 @@ export class VerletChain implements PhysicsChain {
     this.#x[0] = root.x;
     this.#y[0] = root.y;
     for (let i = 1; i <= this.#n; i++) {
-      a += this.#spec.restAngleRad;
+      a += this.#spec.restAngleRad * (root.mirror ?? 1);
       this.#x[i] = (this.#x[i - 1] ?? 0) + Math.cos(a) * this.#spec.segmentLengthPx;
       this.#y[i] = (this.#y[i - 1] ?? 0) + Math.sin(a) * this.#spec.segmentLengthPx;
       this.#ang[i - 1] = a;
@@ -82,7 +82,7 @@ export class VerletChain implements PhysicsChain {
       // 第 s 个子步发生在本帧开始后 (s·Δ − acc0) 秒：按该时刻在上一帧与本帧的根之间插值，
       // 使链看到的根运动与帧率无关
       const u = Math.min(1, Math.max(0, (s * FIXED_DT - acc0) / dt));
-      this.#substep({ x: from.x + (root.x - from.x) * u, y: from.y + (root.y - from.y) * u, angleRad: lerpAngle(from.angleRad, root.angleRad, u) }, mood);
+      this.#substep({ x: from.x + (root.x - from.x) * u, y: from.y + (root.y - from.y) * u, angleRad: lerpAngle(from.angleRad, root.angleRad, u), mirror: root.mirror }, mood);
       this.#acc -= FIXED_DT;
     }
     this.#prevRoot = root;
@@ -120,7 +120,7 @@ export class VerletChain implements PhysicsChain {
       const ax = this.#x[i - 1] ?? 0;
       const ay = this.#y[i - 1] ?? 0;
       let a = Math.atan2((this.#y[i] ?? 0) - ay, (this.#x[i] ?? 0) - ax);
-      const rest = parentAngle + spec.restAngleRad;
+      const rest = parentAngle + spec.restAngleRad * (root.mirror ?? 1);
       let rel = wrap(a - rest);
       rel -= rel * k;
       const bendLimit = spec.maxBendRad;

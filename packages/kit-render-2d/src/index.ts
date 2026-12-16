@@ -14,7 +14,7 @@ export { HitTestHelper, HIT_SIZE, HIT_ALPHA } from './hit-test.js';
 export { union, intersects } from './geometry.js';
 
 // —— 躯体后端（P3.4）——
-export { PuppetBase, type ChainAnchor, type ChainSlot, type LocalBox, type PuppetBaseOptions } from './puppets/puppet-base.js';
+export { PuppetBase, isSleepPose, type ChainAnchor, type ChainSlot, type LocalBox, type PuppetBaseOptions } from './puppets/puppet-base.js';
 export { ClipClock, type ClipTiming } from './puppets/clip-clock.js';
 export { RestChain, createRestChain } from './puppets/chains.js';
 export { parsePath, tracePath, type PathCommand } from './puppets/path.js';
@@ -42,6 +42,7 @@ export {
   type RigBone,
   type RigSlot,
   type RigView,
+  type RigViewTransform,
   type RigAttachment,
   type RigClip,
   type RigBoneTrack,

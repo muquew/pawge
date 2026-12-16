@@ -59,11 +59,11 @@ export function validateCharacterSpec(spec: CharacterSpec, meta?: PetMeta): stri
   if (!PET_ID_PATTERN.test(spec.id)) problems.push(`id "${spec.id}" 不符合 ${String(PET_ID_PATTERN)}`);
   if (meta && meta.id !== spec.id) problems.push(`CharacterSpec.id "${spec.id}" 与 PetMeta.id "${meta.id}" 不一致`);
   if (!(spec.heightPx >= 56 && spec.heightPx <= 96)) problems.push(`heightPx ${String(spec.heightPx)} 不在 56 - 96 之间`);
-  for (const bg of ['#ffffff', '#111111']) {
-    const ratio = contrastRatio(spec.palette.outline, bg);
-    if (ratio === null) problems.push(`palette.outline "${spec.palette.outline}" 无法解析，无法验证双主题对比度`);
-    else if (ratio < 3) problems.push(`palette.outline 与 ${bg} 的对比度 ${ratio.toFixed(2)} < 3:1`);
-  }
+  // 双主题可读（2.4 第 3 条）：原设定描边对白底 >= 3:1；暗色主题由运行时 PaletteRemapper 自适应提亮到对 #111111 >= 3:1，
+  // 那一半由 kit-render-2d 的 darkThemeOutline 测试保证，这里不要求原色直接对黑底达标
+  const ratio = contrastRatio(spec.palette.outline, '#ffffff');
+  if (ratio === null) problems.push(`palette.outline "${spec.palette.outline}" 无法解析，无法验证双主题对比度`);
+  else if (ratio < 3) problems.push(`palette.outline 与 #ffffff 的对比度 ${ratio.toFixed(2)} < 3:1`);
   const poses = new Set<string>(spec.poses);
   for (const p of CORE_POSES) if (!poses.has(p)) problems.push(`缺少必备姿态 "${p}"`);
   for (const p of spec.poses) if (!knownPoses.has(p) && !p.startsWith(PRIVATE_VOCAB_PREFIX)) problems.push(`未知姿态 "${p}"（私有姿态须以 x- 开头）`);

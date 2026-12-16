@@ -8,11 +8,12 @@
  * - 丝带是一条 Verlet 物理链，锚在右上角的丝带结。
  *
  * 姿态片段沿用 kit-render-2d 占位骨骼包的同名骨骼与节奏，补上后臂镜像、前后层切换与平躺；
- * 私有姿态与技能动作在 P4.2 细化。
+ * 四个私有姿态与技能用到的动作姿态手调于 clips.ts；转身视角用 viewTransform 压窄纸身、移动五官。
  */
 import type { CharacterSpec } from '@pawge/contracts';
 import { buildPlaceholderRigPack, parsePath, type RigAttachment, type RigBone, type RigClip, type RigKey1, type RigPackV1, type RigSlot } from '@pawge/kit-render-2d';
 import { ACTION_POSES, CORE_POSES } from '@pawge/vocab';
+import { bookmarkClips } from './clips.js';
 import { BOOKMARK_DESIGN, type DesignPart } from './design.js';
 
 type M = readonly [number, number, number, number, number, number];
@@ -262,7 +263,24 @@ function flat(dur: number): RigClip {
   };
 }
 
-/** 书签精灵的 RigPack：全部必备与动作姿态（`lick` 沿 fallback 回退到 grab），私有姿态在 P4.2 补齐前沿 fallback 回退 */
+/**
+ * 转身视角（设定图 01-body-turn：正面 / 四分之三侧 / 正侧）。约定朝 +x 转身（朝左时由木偶整体镜像）：
+ * 纸身沿水平压窄；五官整体移向近侧（+x）并压扁，正侧面只留近侧一只眼与半个嘴；后臂在正侧面被纸身挡住。
+ */
+const PAPER_SX = { threeQuarter: 0.78, side: 0.5 } as const;
+const FACE_SET: ReadonlySet<string> = new Set(D.faceSlots);
+
+function viewTransformFor(slotId: string): RigSlot['viewTransform'] {
+  if (FACE_SET.has(slotId)) return { threeQuarter: { sx: 0.74, dx: 5.5 }, side: { sx: 0.55, dx: 3.2, clipLeft: 3.2 } };
+  if (slotId.startsWith('armB')) return { threeQuarter: { sx: 0.78, dx: 2 }, side: { hidden: true } };
+  if (slotId.startsWith('armU')) return { threeQuarter: { sx: 0.85 }, side: { sx: 0.6, dx: -7 } };
+  if (slotId.startsWith('legL')) return { threeQuarter: { sx: PAPER_SX.threeQuarter, dx: 1.5 }, side: { sx: 0.4, dx: 2 } };
+  if (slotId.startsWith('legR')) return { threeQuarter: { sx: PAPER_SX.threeQuarter, dx: 1.5 }, side: { sx: 0.4, dx: -1 } };
+  if (slotId.startsWith('knot')) return { threeQuarter: { sx: 0.6, dx: -26 }, side: { sx: 0.1, dx: -12 } };
+  return { threeQuarter: { sx: PAPER_SX.threeQuarter }, side: { sx: PAPER_SX.side } };
+}
+
+/** 书签精灵的 RigPack：全部必备与动作姿态（`lick` 沿 fallback 回退到 grab）、四个私有姿态（clips.ts），带四分之三侧与正侧视角 */
 export function buildBookmarkRigPack(character: CharacterSpec): RigPackV1 {
   const poses = [...CORE_POSES, ...ACTION_POSES].filter((p) => p !== 'lick');
   const base = buildPlaceholderRigPack(character, { poses });
@@ -272,6 +290,7 @@ export function buildBookmarkRigPack(character: CharacterSpec): RigPackV1 {
   for (const [name, clip] of Object.entries(base.clips)) clips[name] = decorate(name, clip, armIds);
   clips['lie'] = flat(3);
   clips['sleep'] = flat(3.6);
+  Object.assign(clips, bookmarkClips(armIds));
   const ribbon = A.ribbon;
   const head = WORLD.get('head');
   if (!head) throw new Error('head');
@@ -282,7 +301,7 @@ export function buildBookmarkRigPack(character: CharacterSpec): RigPackV1 {
     ...base,
     clips,
     bones: BONES,
-    slots,
+    slots: slots.map((sl) => ({ ...sl, viewTransform: viewTransformFor(sl.id) })),
     attachments,
     expressions: D.expressions,
     blink: D.blink,
@@ -305,6 +324,8 @@ export function buildBookmarkRigPack(character: CharacterSpec): RigPackV1 {
         width: [ribbon.widths[0] ?? 5, Math.max(...ribbon.widths) * 0.85],
         token: 'accent',
         layer: 'back',
+        // 转身时丝带结随纸身转到背后（设定图 01：四分之三侧在远侧边沿，正侧面在纸背）
+        viewTransform: { threeQuarter: { sx: 0.6, dx: -26 }, side: { sx: 0.1, dx: -12 } },
       },
     ],
   };

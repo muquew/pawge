@@ -44,6 +44,12 @@ export const PLAN_TIMEOUT_MS = 5000;
 export const THROWN_DIZZY_SPEED = 1200;
 /** 约定台词键：被用力抛出后的台词（宠物词典里没有就不说） */
 export const THROWN_DIZZY_LINE = 'line.thrown.dizzy';
+/** 约定台词键（蓝图 2.5.3）：进入隐私回避时、开始漫游离场时、初次见面打完招呼后的操作提示 */
+export const PRIVACY_COVER_LINE = 'line.privacy.cover';
+export const ROAM_LEAVE_LINE = 'line.roam.leave';
+export const HINT_FIRST_LINE = 'line.hint.first';
+/** 初次招呼之后多久说操作提示（秒） */
+export const HINT_AFTER_HELLO_SEC = 4;
 /** 大脑决策能打断正在进行的技能的最低紧急度：P0–P2（手势反馈、同伴社交、hostCue）可以，P3 的日常决策不行（蓝图 8.4、实施计划 G15） */
 export const SKILL_INTERRUPT_PRIORITY = 2;
 
@@ -71,6 +77,9 @@ export class ModularPet implements PetModule {
   #sleeping = false;
   #intent = 'settle';
   #lastFrameRate: 'active' | 'idle' | 'sleep' | null = null;
+  #lastMode: SafetyMode = 'normal';
+  #wasRoaming = false;
+  #hintIn: number | null = null;
   #unsubscribeFlush: (() => void) | null = null;
   readonly #skillEvents: Array<{ skillId: string; stage: SkillLifecycle }> = [];
   #planTimer = 0;
@@ -90,6 +99,7 @@ export class ModularPet implements PetModule {
       locomotion: this.#loco,
       puppet: () => this.#requirePuppet(),
       onLifecycle: (skillId, stage) => this.#skillEvents.push({ skillId, stage }),
+      hasLine: (key) => this.#hasLine(key),
     });
   }
 
@@ -116,7 +126,7 @@ export class ModularPet implements PetModule {
   }
 
   #mountBody(world: PetWorld): void {
-    const pipeline = this.#config.createRenderPipeline();
+    const pipeline = this.#config.createRenderPipeline(this.#variant);
     const { gl } = pipeline.mount(world.surfaces, world.viewport);
     const puppet = this.#config.createPuppet(this.#variant);
     if (gl) puppet.mount(world.viewport, gl);
@@ -167,8 +177,12 @@ export class ModularPet implements PetModule {
     }
     this.#schedulePlan(dt, snapshot, prev);
     // 大脑想说的台词与微音效（G15）：词典里没有的键静默忽略，音效经 AudioBus 的静音礼仪
-    if (mind.say && this.#hasLine(mind.say.key)) this.#say(world, mind.say.key, mind.say.durationMs);
-    if (mind.sound) world.audio.playPreset(mind.sound);
+    if (mind.say && this.#hasLine(mind.say.key)) {
+      this.#say(world, mind.say.key, mind.say.durationMs);
+      if (mind.say.key === 'line.hello.first' && this.#hasLine(HINT_FIRST_LINE)) this.#hintIn = HINT_AFTER_HELLO_SEC;
+    }
+    this.#conventionLines(dt, world, safety.mode, (prev.roam ?? null) !== null);
+    if (mind.sound) world.audio.playPreset(mind.sound, this.#config.voice ?? {});
 
     // 3. 技能协程
     this.#runner.step(dt, world, snapshot, prev);
@@ -248,7 +262,7 @@ export class ModularPet implements PetModule {
       case 'doubleTap':
         // 双击清醒的宠物点播招牌技能；双击熟睡的宠物只唤醒它（5.8 第二部分第 1 条）
         if (wasSleeping) {
-          this.#pose = { pose: 'stretch', expression: 'sleepy', remaining: 1.2 };
+          this.#pose = { pose: this.#styled('stretch'), expression: 'sleepy', remaining: 1.2 };
           break;
         }
         puppet?.triggerImpulse('startle', 1);
@@ -261,7 +275,11 @@ export class ModularPet implements PetModule {
         break;
       case 'grabStart':
         this.#pose = null;
-        this.#runner.abort();
+        // 技能演到一半被拎起：先收手，再说一句
+        if (this.#runner.active?.stage !== undefined && this.#runner.active.stage !== 'approach') {
+          this.#runner.abort();
+          this.#runner.sayInterrupted(world);
+        } else this.#runner.abort();
         this.#loco.beginDrag(event.x, event.y);
         break;
       case 'dragMove':
@@ -375,13 +393,40 @@ export class ModularPet implements PetModule {
 
   // —— 内部 ——
 
+  /** 约定台词：隐私回避开始、漫游离场开始、初次招呼后的操作提示（宠物词典里没有对应键就不说） */
+  #conventionLines(dt: number, world: PetWorld, mode: SafetyMode, roaming: boolean): void {
+    if (mode === 'avertGaze' && this.#lastMode !== 'avertGaze' && this.#hasLine(PRIVACY_COVER_LINE)) this.#say(world, PRIVACY_COVER_LINE, 2000);
+    this.#lastMode = mode;
+    if (roaming && !this.#wasRoaming && this.#hasLine(ROAM_LEAVE_LINE)) this.#say(world, ROAM_LEAVE_LINE, 2000);
+    this.#wasRoaming = roaming;
+    if (this.#hintIn !== null) {
+      this.#hintIn -= dt;
+      if (this.#hintIn <= 0) {
+        this.#hintIn = null;
+        this.#say(world, HINT_FIRST_LINE, 4200);
+      }
+    }
+  }
+
+  /** 按 poseStyle 把通用姿态换成私有姿态（每条决策抽一次） */
+  #styled(pose: string): string {
+    const options = this.#config.poseStyle?.[pose];
+    if (!options || options.length === 0) return pose;
+    let r = Math.random();
+    for (const [alt, weight] of options) {
+      if (r < weight) return alt;
+      r -= weight;
+    }
+    return pose;
+  }
+
   #apply(decision: BrainDecision, snapshot: PageSnapshot, loco: LocomotionSnapshot): void {
     const world = this.#world;
     this.#intent = decision.type;
     this.#sleeping = false;
     switch (decision.type) {
       case 'pose':
-        this.#pose = { pose: decision.pose, expression: decision.expression, remaining: decision.durationSec };
+        this.#pose = { pose: this.#styled(decision.pose), expression: decision.expression, remaining: decision.durationSec };
         break;
       case 'navigate':
         this.#pose = null;
@@ -401,7 +446,7 @@ export class ModularPet implements PetModule {
         if (world) this.#runner.cast({ skillId: decision.skillId, targetId: decision.targetPlatformId, origin: 'auto' }, world, snapshot, loco);
         break;
       case 'sleep':
-        this.#pose = { pose: 'sleep', expression: 'sleepy', remaining: 30 };
+        this.#pose = { pose: this.#styled('sleep'), expression: 'sleepy', remaining: 30 };
         this.#sleeping = true;
         break;
     }
@@ -476,11 +521,11 @@ export class ModularPet implements PetModule {
     if (asleep) {
       this.#runner.abort();
       this.#intent = 'sleep';
-      this.#pose = { pose: 'sleep', expression: 'sleepy', remaining: 600 };
+      this.#pose = { pose: this.#styled('sleep'), expression: 'sleepy', remaining: 600 };
       this.#sleeping = true;
     } else {
       this.#sleeping = false;
-      this.#pose = { pose: 'stretch', expression: 'sleepy', remaining: 1.2 };
+      this.#pose = { pose: this.#styled('stretch'), expression: 'sleepy', remaining: 1.2 };
     }
     return true;
   }

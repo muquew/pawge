@@ -3,8 +3,8 @@ import type { PaletteToken } from '../../palette.js';
 import { affine, applyX, applyY, invert, multiply, setTRS, type Affine } from '../affine.js';
 import { ClipClock, type ClipTiming } from '../clip-clock.js';
 import { flattenPoints, parsePath, tracePath, type PathCommand } from '../path.js';
-import { PuppetBase, type ChainAnchor, type ChainSlot, type LocalBox, type PuppetBaseOptions } from '../puppet-base.js';
-import { loadRigPack, type RigBoneTrack, type RigClip, type RigEase, type RigKey1, type RigKey2, type RigColor, type RigPackV1, type RigView } from './rig-pack.js';
+import { PuppetBase, isSleepPose, type ChainAnchor, type ChainSlot, type LocalBox, type PuppetBaseOptions } from '../puppet-base.js';
+import { loadRigPack, type RigBoneTrack, type RigClip, type RigEase, type RigKey1, type RigKey2, type RigColor, type RigPackV1, type RigView, type RigViewTransform } from './rig-pack.js';
 
 export interface RigPuppetOptions extends Pick<PuppetBaseOptions, 'character' | 'chainFactory' | 'random'> {
   /** RigPackV1，或待校验的 JSON（一律先经 loadRigPack 校验） */
@@ -81,10 +81,14 @@ export class RigPuppet extends PuppetBase {
   #mix = 1;
   #box: LocalBox = { left: -10, top: -60, right: 10, bottom: 0 };
   #paint: LocalBox = this.#box;
+  /** 正在绘制的插槽的视角变形（render 循环内设置） */
+  #vt: RigViewTransform | null = null;
+  #scratchX = new Float64Array(0);
+  #scratchY = new Float64Array(0);
 
   constructor(opts: RigPuppetOptions) {
     const pack = loadRigPack(opts.pack);
-    const views = pack.slots.some((s) => s.views !== undefined);
+    const views = pack.slots.some((s) => s.views !== undefined || s.viewTransform !== undefined);
     const markers = new Set<ContactMarker>();
     for (const c of Object.values(pack.clips)) for (const m of Object.keys(c.markers ?? {})) markers.add(m as ContactMarker);
     super({
@@ -198,7 +202,7 @@ export class RigPuppet extends PuppetBase {
     ctx.lineCap = 'round';
     const pack = this.#pack;
     const view = VIEW_OF[Math.abs(this.gaze.view)] ?? 'front';
-    const closed = this.expression.eyeOpen < 0.5 || this.pose === 'sleep';
+    const closed = this.expression.eyeOpen < 0.5 || isSleepPose(this.character, this.pose);
     const clipSlots = this.#clip?.source.slots;
     const time = this.#clock.time;
     for (let i = 0; i < pack.slots.length; i++) {
@@ -208,6 +212,9 @@ export class RigPuppet extends PuppetBase {
       if (slot.views && view in slot.views) base = slot.views[view] ?? null;
       const keyed = clipSlots?.[slot.id];
       if (keyed) base = stepKey(keyed, time, base);
+      const vt = slot.viewTransform?.[view] ?? null;
+      if (vt?.hidden === true) continue;
+      this.#vt = vt;
       if (closed && pack.blink && slot.id in pack.blink) {
         this.#drawAttachment(ctx, pack.blink[slot.id] ?? null, this.#slotBone[i] ?? 0, 1);
         continue;
@@ -231,6 +238,7 @@ export class RigPuppet extends PuppetBase {
       }
       if (!drawn) this.#drawAttachment(ctx, base, this.#slotBone[i] ?? 0, 1);
     }
+    this.#vt = null;
   }
 
   protected override chainSlots(): ReadonlyArray<ChainSlot> {
@@ -264,7 +272,8 @@ export class RigPuppet extends PuppetBase {
     const y = applyY(m, c.x, c.y);
     const dx = applyX(m, c.x + Math.cos(c.angle), c.y + Math.sin(c.angle)) - x;
     const dy = applyY(m, c.x + Math.cos(c.angle), c.y + Math.sin(c.angle)) - y;
-    out.x = x * u;
+    const vt = c.viewTransform?.[VIEW_OF[Math.abs(this.gaze.view)] ?? 'front'];
+    out.x = (x * (vt?.sx ?? 1) + (vt?.dx ?? 0)) * u;
     out.y = y * u;
     out.angle = Math.atan2(dy, dx);
   }
@@ -401,7 +410,11 @@ export class RigPuppet extends PuppetBase {
     const view = VIEW_OF[Math.abs(this.gaze.view)] ?? 'front';
     const clipSlots = this.#clip?.source.slots;
     const time = this.#clock.time;
-    const visit = (x: number, y: number): void => {
+    let sx = 1;
+    let dx = 0;
+    let clipLeft = -Infinity;
+    const visit = (rx: number, y: number): void => {
+      const x = Math.max(clipLeft, rx * sx + dx);
       if (x < px0) px0 = x;
       if (x > px1) px1 = x;
       if (y < py0) py0 = y;
@@ -421,6 +434,11 @@ export class RigPuppet extends PuppetBase {
       if (!a) return;
       const m = this.#world[this.#slotBone[i] ?? 0];
       if (!m) return;
+      const vt = slot.viewTransform?.[view];
+      if (vt?.hidden === true) return;
+      sx = vt?.sx ?? 1;
+      dx = vt?.dx ?? 0;
+      clipLeft = vt?.clipLeft ?? -Infinity;
       accessory = slot.accessory === true;
       if (a.stroke) pad = Math.max(pad, a.lineWidth / 2);
       if (a.kind === 'ellipse') {
@@ -443,6 +461,24 @@ export class RigPuppet extends PuppetBase {
     // 碰撞框以脚底为底：躯体最低点高于原点时（跳跃收腿）底边仍取原点
     this.#box = { left: x0 * u, top: y0 * u, right: x1 * u, bottom: Math.max(y1, 0) * u };
     this.#paint = { left: (px0 - pad) * u, top: (py0 - pad) * u, right: (px1 + pad) * u, bottom: (Math.max(py1, 0) + pad) * u };
+  }
+
+  /** 顶点经骨骼矩阵（可无）与视角变形映射到根空间后描路径 */
+  #traceMapped(ctx: CanvasRenderingContext2D, cmds: PathCommand[], xs: Float64Array, ys: Float64Array, m: Affine | null, sx: number, dx: number): void {
+    if (this.#scratchX.length < xs.length) {
+      this.#scratchX = new Float64Array(xs.length);
+      this.#scratchY = new Float64Array(xs.length);
+    }
+    const ox = this.#scratchX;
+    const oy = this.#scratchY;
+    for (let j = 0; j < xs.length; j++) {
+      const x = xs[j] ?? 0;
+      const y = ys[j] ?? 0;
+      const wx = m ? applyX(m, x, y) : x;
+      oy[j] = m ? applyY(m, x, y) : y;
+      ox[j] = wx * sx + dx;
+    }
+    tracePath(ctx, cmds, ox, oy);
   }
 
   #skinPoints(a: Extract<CompiledAttachment, { kind: 'skinned' }>): void {
@@ -475,11 +511,28 @@ export class RigPuppet extends PuppetBase {
     if (!a) return;
     ctx.save();
     ctx.globalAlpha *= a.opacity * alpha;
+    const vt = this.#vt;
+    const sx = vt?.sx ?? 1;
+    const dx = vt?.dx ?? 0;
+    if (vt?.clipLeft !== undefined) {
+      ctx.beginPath();
+      ctx.rect(vt.clipLeft, -1e4, 2e4, 2e4);
+      ctx.clip();
+    }
     ctx.beginPath();
+    // 有视角变形时把顶点变换到根空间再描（不缩放画布），描边宽度保持各向一致
+    let flat = false;
     if (a.kind === 'skinned') {
       this.#skinPoints(a);
-      tracePath(ctx, a.cmds, a.outX, a.outY);
+      if (vt) this.#traceMapped(ctx, a.cmds, a.outX, a.outY, null, sx, dx);
+      else tracePath(ctx, a.cmds, a.outX, a.outY);
+      flat = true;
+    } else if (a.kind === 'path' && vt) {
+      const m = this.#world[bone];
+      this.#traceMapped(ctx, a.cmds, a.xs, a.ys, m ?? null, sx, dx);
+      flat = true;
     } else {
+      if (vt) ctx.transform(sx, 0, 0, 1, dx, 0);
       const m = this.#world[bone];
       if (m) ctx.transform(m[0] ?? 1, m[1] ?? 0, m[2] ?? 0, m[3] ?? 1, m[4] ?? 0, m[5] ?? 0);
       if (a.kind === 'ellipse') ctx.ellipse(a.cx, a.cy, a.rx, a.ry, 0, 0, Math.PI * 2);
@@ -492,7 +545,7 @@ export class RigPuppet extends PuppetBase {
     if (a.stroke) {
       ctx.strokeStyle = a.stroke.startsWith('#') ? a.stroke : this.palette.css(a.stroke as PaletteToken);
       // 刚性附件的描边在骨骼缩放下保持资产单位宽度
-      const m = a.kind === 'skinned' ? undefined : this.#world[bone];
+      const m = flat ? undefined : this.#world[bone];
       ctx.lineWidth = m ? a.lineWidth / Math.max(1e-6, Math.sqrt(Math.abs((m[0] ?? 1) * (m[3] ?? 1) - (m[1] ?? 0) * (m[2] ?? 0)))) : a.lineWidth;
       ctx.stroke();
     }

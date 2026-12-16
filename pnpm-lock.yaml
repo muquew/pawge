@@ -372,6 +372,9 @@ importers:
       '@pawge/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@pawge/kit-brain':
+        specifier: workspace:*
+        version: link:../../packages/kit-brain
       '@pawge/kit-motion':
         specifier: workspace:*
         version: link:../../packages/kit-motion
@@ -381,6 +384,9 @@ importers:
       '@pawge/kit-render-3d':
         specifier: workspace:*
         version: link:../../packages/kit-render-3d
+      '@pawge/kit-skills':
+        specifier: workspace:*
+        version: link:../../packages/kit-skills
       '@pawge/vocab':
         specifier: workspace:*
         version: link:../../packages/vocab

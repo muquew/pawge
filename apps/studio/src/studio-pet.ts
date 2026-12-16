@@ -2,6 +2,7 @@ import type { SkillDefinition } from '@pawge/contracts';
 import { createModularPet, createSkillEffects, type ModularPet } from '@pawge/kit-skills';
 import { createLifeMind } from '@pawge/kit-brain';
 import { createMotionLocomotion } from '@pawge/kit-motion';
+import { BOOKMARK_CONFIG, createBookmarkSkills } from '@pawge/pet-bookmark';
 import { DUMMY_CHARACTER, DUMMY_CONFIG, DUMMY_PERSONALITY, createDummySkills } from '@pawge/pet-dummy-box';
 
 /** Studio 专用的混沌抠字：不走位、无冷却、只颠一下（接字点在原字下方），让 100 次深度技能在可接受的时间内跑完 */
@@ -27,10 +28,18 @@ export function chaosPluck(): SkillDefinition {
   };
 }
 
-export type StudioPetKind = 'gray' | 'kit';
+export type StudioPetKind = 'gray' | 'kit' | 'bookmark';
 
-/** 灰盒 + 八个动词技能 + Studio 混沌技能；'kit' 换上 kit-motion 运动层与 kit-brain 心智层（替换表中的正式实现） */
+/**
+ * 灰盒 + 八个动词技能 + Studio 混沌技能；'kit' 换上 kit-motion 运动层与 kit-brain 心智层（替换表中的正式实现）；
+ * 'bookmark' 是旗舰书签精灵本体（六个技能，检视台里冷却清零），额外带上 Studio 混沌技能。
+ */
 export function createStudioPet(kind: StudioPetKind = 'gray'): ModularPet {
+  if (kind === 'bookmark') {
+    // 检视台要逐档连续走查同一技能：冷却清零（自主施放仍受 SkillFrequency 最小间隔约束）
+    const skills = createBookmarkSkills().map((sk) => ({ ...sk, meta: { ...sk.meta, cooldownSec: 0 } }));
+    return createModularPet({ ...BOOKMARK_CONFIG, skills: [...skills, chaosPluck()] });
+  }
   const skills = [...createDummySkills(), chaosPluck()];
   if (kind === 'gray') return createModularPet({ ...DUMMY_CONFIG, skills });
   return createModularPet({

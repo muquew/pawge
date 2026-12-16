@@ -644,7 +644,7 @@ export class ToonGltfPuppet implements PuppetAdapter {
     };
     for (const [name, amount] of weights) addMorphs(ex.expressions?.[name]?.morphs, amount);
     // 睡觉姿态始终闭眼（与 2D 后端一致）
-    const closed = this.#pose === 'sleep' ? 1 : 1 - eyeOpen;
+    const closed = isSleepPose(this.#character, this.#pose) ? 1 : 1 - eyeOpen;
     addMorphs(ex.blink?.morphs, closed);
 
     // 显隐与材质替换：按主导表情（以及闭眼过半时的眨眼）
@@ -906,4 +906,14 @@ function pointInTriangle(px: number, py: number, ax: number, ay: number, bx: num
 
 export function createToonGltfPuppet(opts: ToonGltfPuppetOptions): ToonGltfPuppet {
   return new ToonGltfPuppet(opts);
+}
+
+/** 是否为睡眠类姿态：`sleep` 本身或沿 fallback 回退到 `sleep` 的私有姿态（与 kit-render-2d 的同名函数一致） */
+function isSleepPose(character: CharacterSpec, pose: string): boolean {
+  let p: string | undefined = pose;
+  for (let i = 0; i < 4 && p !== undefined; i++) {
+    if (p === 'sleep') return true;
+    p = character.fallback[p];
+  }
+  return false;
 }

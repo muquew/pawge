@@ -330,7 +330,8 @@ export interface PetWorld {
       readonly text?: string | undefined;
       readonly icon?: string | undefined;
       readonly durationMs?: number | undefined;
-    }): void;
+      readonly params?: Readonly<Record<string, string | number>> | undefined; // 键文案的插值参数（如 {verb}）
+    }): void; // 按 key 显示时在同一语言内随机选一条台词变体（第 2.5.3 节）
     hide(): void;
   };
   readonly i18n: {
@@ -495,6 +496,7 @@ export interface PhysicsChainRoot {
   readonly x: number;
   readonly y: number;
   readonly angleRad: number; // 根节点朝向（首节静止方向的基准）
+  readonly mirror?: -1 | 1 | undefined; // 躯体镜像（朝左）时为 -1：静止弯曲角随之反向
 }
 
 export interface PhysicsChain {
@@ -653,8 +655,12 @@ export interface ModularPetConfig {
   readonly createPuppet: (variantId: string) => PuppetAdapter;
   readonly createLocomotion: () => LocomotionAdapter;
   readonly createMind: () => MindAdapter;
-  readonly createRenderPipeline: () => RenderPipeline;
+  readonly createRenderPipeline: (variantId: string) => RenderPipeline; // 按方案的 renderMode 返回 2D 或 WebGL2 管线（换皮时重建）
   readonly skills?: ReadonlyArray<SkillDefinition> | undefined;
+  /** 姿态个性化（第 2.5.2 节）：通用姿态按概率换成私有姿态，如 { sleep: [['x-curlSleep', 0.7]] }；每条决策抽一次 */
+  readonly poseStyle?: Readonly<Record<string, ReadonlyArray<readonly [string, number]>>> | undefined;
+  /** 宠物音色（第 6.3 节），叠加到大脑微音效与技能音效上 */
+  readonly voice?: { readonly pitch: number; readonly brightness: number } | undefined;
   readonly preload?: (() => Promise<void>) | undefined;
   readonly migrateMemory?: ((raw: unknown, fromSchemaVersion: number) => unknown) | undefined;
 }
@@ -759,7 +765,9 @@ export interface CharacterSpec {
 
 #### 2.5.3 台词表
 
-台词以 i18n 键存放，每个键至少两条变体随机选用，中英双语齐备；以下为每个键的首条。台词只在气泡中显示，绝不引用页面文字。
+台词以 i18n 键存放，每个键至少两条变体随机选用，中英双语齐备；以下为每个键的首条。变体的存放约定：`键` 为第一条，`键#2`、`键#3`… 为其余各条（各语言键集合仍须一致）；气泡按键显示时在同一语言内随机选一条，同一键不连续重复。台词只在气泡中显示，绝不引用页面文字。
+
+`line.skill.*` 是宠物对引擎通用文案 `kit.skill.*` 的角色化覆盖：宠物词典有这个键时引擎说它，否则说 `kit-skills` 自带的通用句；`{verb}` 取宠物词典的 `verb.<动词>`。`line.hint.first`（初次招呼后约 4 秒）、`line.privacy.cover`（进入隐私回避时）、`line.roam.leave`（开始漫游离场时）、`line.skill.interrupted`（技能演到一半被拎起时）由 `createModularPet` 按约定触发，词典里没有就不说。
 
 | 键 | 书签精灵（中 / 英） | 像素变色龙（中 / 英） |
 | --- | --- | --- |

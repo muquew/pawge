@@ -214,7 +214,7 @@ function paint(ctx: CanvasRenderingContext2D, s: VectorDrawState, m: M, u: numbe
 
 function faceParts(s: VectorDrawState): Array<DesignPart | undefined> {
   const expr = D.expressions[s.expression.dominant] ?? D.expressions['neutral'];
-  const closed = s.expression.eyeOpen < 0.5 || s.pose === 'sleep' || s.pose === 'coverEyes';
+  const closed = s.expression.eyeOpen < 0.5 || s.pose === 'sleep' || s.pose === 'x-curlSleep' || s.pose === 'coverEyes';
   const out: Array<DesignPart | undefined> = [];
   for (const slot of D.faceSlots) {
     let id = expr?.[slot] ?? null;

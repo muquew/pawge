@@ -305,6 +305,16 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 
 - 内容：2.5 全部角色设定、私有姿态与表情、台词（每键 ≥ 2 条变体，中英）、六个技能（5.9）及降级链、音色、伴读性格。
 - 验收：通过全部宠物套件；每个技能在四档 `domEffects` 下都有完整表演；双主题与三档尺寸剪影检查通过。
+- 实现说明（P4.2）：
+  - 标准是蓝图，旧 main 只作参照（2026-12-16 用户确认）：技能 id、台词键与首条、性格数值按蓝图 2.5 / 5.9；旧包只借用外观与表演灵感（回形针弯成镜环、丝带扫过划线、珊瑚红印泥）。
+  - 台词变体：`键`、`键#2`、`键#3`… 存在同一词典；`core` 的气泡在同一语言内随机选一条、不连续重复，并支持插值参数（蓝图 2.1 `bubble.show`、2.5.3 已同步）。
+  - 引擎文案的角色化：技能机优先说宠物的 `line.skill.*`，`{verb}` 取 `verb.<动词>`；被拎起打断正在表演的技能时说 `line.skill.interrupted`。`createModularPet` 另按约定说 `line.hint.first` / `line.privacy.cover` / `line.roam.leave`。
+  - 组装层增量（蓝图 2.2 已同步）：`ModularPetConfig.poseStyle` 让通用姿态按概率换成私有姿态；`voice` 叠加宠物音色；`createRenderPipeline(variantId)` 换皮时按方案的 renderMode 重建管线。
+  - 2D 骨骼：`RigSlot.viewTransform` / `RigChain.viewTransform` 在根空间压窄纸身、移动五官、正侧面裁掉远侧眼，丝带结随转身转到背后；四个私有姿态与技能用到的十个动作姿态手调（`src/art/clips.ts`）。沿 fallback 回退到 `sleep` 的私有姿态在 2D / 3D 后端都闭眼。
+  - 修正：朝左时物理链的静止弯曲角不反向，丝带会朝错误一侧卷成一条横线；`PhysicsChainRoot.mirror` 修复。
+  - 角色规格校验：描边只要求对白底 >= 3:1，暗色主题由运行时自适应提亮保证（与蓝图 2.4 第 3 条一致）；动作姿态的回退链补到必备姿态。
+  - 验收：宠物套件与六个技能的一致性套件；六技能 × 四档 `domEffects` 的单元测试与 Studio 真实 DOM e2e（检视台里书签精灵冷却清零以便逐档走查；荧光划线只自主施放，由单元测试覆盖）；`test/silhouette.test.ts` 在 #fff / #111 两种背景 × 80 / 120 / 240px 下检查全部姿态的轮廓对比度，四个私有姿态的剪影与站立明显不同。
+  - 程序化矢量与 3D 平面化两套皮肤的私有姿态沿 fallback 回退（默认方案 2D 骨骼完整实现）。
 
 ### P4.3 `pets/chameleon` 完整实现
 

@@ -125,6 +125,8 @@ export interface PetWorld {
       readonly text?: string | undefined;
       readonly icon?: string | undefined;
       readonly durationMs?: number | undefined;
+      /** 键文案的插值参数（如 `{verb}`） */
+      readonly params?: Readonly<Record<string, string | number>> | undefined;
     }): void;
     hide(): void;
   };

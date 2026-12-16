@@ -27,7 +27,7 @@ export interface FakeWorld {
   readonly storage: MemoryScopedStorage;
   readonly audio: SilentAudioBus;
   readonly states: EmitStatePatch[];
-  readonly bubbles: Array<{ readonly x: number; readonly y: number; readonly key?: string | undefined; readonly text?: string | undefined } | 'hide'>;
+  readonly bubbles: Array<{ readonly x: number; readonly y: number; readonly key?: string | undefined; readonly text?: string | undefined; readonly params?: Readonly<Record<string, string | number>> | undefined } | 'hide'>;
   readonly frameRateRequests: Array<'active' | 'idle' | 'sleep'>;
   readonly flushHandlers: Set<() => Promise<void> | void>;
   snapshot: PageSnapshot;
@@ -99,7 +99,7 @@ export function createFakeWorld(opts: FakeWorldOptions = {}): FakeWorld {
     audio,
     bubble: {
       show(x, y, o) {
-        bubbles.push({ x, y, key: o.key, text: o.text });
+        bubbles.push({ x, y, key: o.key, text: o.text, params: o.params });
       },
       hide() {
         bubbles.push('hide');

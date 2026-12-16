@@ -169,3 +169,27 @@ describe('createModularPet 粘合层（实施计划 P2.2）', () => {
     });
   });
 });
+
+describe('姿态个性化 poseStyle（蓝图 2.5.2）', () => {
+  class SitMind extends BoxMind {
+    #sent = false;
+    override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+      const out = super.step(dt, ctx);
+      if (this.#sent) return { ...out, decision: null };
+      this.#sent = true;
+      const decision: BrainDecision = { type: 'pose', pose: 'sit', expression: 'neutral', gaze: null, durationSec: 5 };
+      return { ...out, decision };
+    }
+  }
+
+  it('通用姿态按概率换成指定姿态；概率为 0 时保留原姿态', async () => {
+    for (const [weight, expected] of [[1, 'wave'], [0, 'sit']] as const) {
+      const pet = createModularPet({ ...DUMMY_CONFIG, skills: [], createMind: () => new SitMind(), poseStyle: { sit: [['wave', weight]] } });
+      const fw = createFakeWorld();
+      await pet.mount(fw.world);
+      await run(pet, fw, 0.5);
+      expect(fw.states.at(-1)?.action).toBe(expected);
+      pet.unmount();
+    }
+  });
+});

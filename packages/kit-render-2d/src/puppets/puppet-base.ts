@@ -19,6 +19,19 @@ import { affine, applyX, applyY, multiply, rotationOf, setTRS, type Affine } fro
 import { createRestChain } from './chains.js';
 
 /** 局部包围框：以脚底中心为原点、scale = 1 的角色像素，y 向下为正（顶部为负数） */
+/**
+ * 是否为睡眠类姿态：`sleep` 本身，或沿 CharacterSpec.fallback 回退到 `sleep` 的私有姿态（如卷成纸卷睡）。
+ * 睡眠类姿态下各后端都闭眼。
+ */
+export function isSleepPose(character: CharacterSpec, pose: string): boolean {
+  let p: string | undefined = pose;
+  for (let i = 0; i < 4 && p !== undefined; i++) {
+    if (p === 'sleep') return true;
+    p = character.fallback[p];
+  }
+  return false;
+}
+
 export interface LocalBox {
   readonly left: number;
   readonly top: number;
@@ -367,7 +380,8 @@ export abstract class PuppetBase implements PuppetAdapter {
       const dx = applyX(m, c.anchor.x + Math.cos(c.anchor.angle), c.anchor.y + Math.sin(c.anchor.angle)) - wx;
       const dy = applyY(m, c.anchor.x + Math.cos(c.anchor.angle), c.anchor.y + Math.sin(c.anchor.angle)) - wy;
       // 静止弯曲角在镜像时反向
-      const root = { x: wx, y: wy, angleRad: Math.atan2(dy, dx) };
+      const det = (m[0] ?? 1) * (m[3] ?? 1) - (m[1] ?? 0) * (m[2] ?? 0);
+      const root = { x: wx, y: wy, angleRad: Math.atan2(dy, dx), mirror: det < 0 ? (-1 as const) : (1 as const) };
       if (!c.started) {
         c.chain.reset(root);
         c.started = true;

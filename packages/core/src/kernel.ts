@@ -38,7 +38,7 @@ import { KERNEL_ITEM_PREFIX, KERNEL_STORAGE_ID, PET_COUNT_WARN, PET_ID_PATTERN, 
 import { DiagnosticsRing, FpsMeter, describeError } from './diagnostics.js';
 import { createDirector } from './director.js';
 import { EventBus } from './events.js';
-import { BaseI18n, petTranslate } from './i18n.js';
+import { BaseI18n, petLine, petTranslate } from './i18n.js';
 import { buildMenu, type MenuContext } from './menu.js';
 import { loadPrefs, lowerFrequency, policiesWithin, savePrefs, stricterPolicy, type VisitorPrefs } from './prefs.js';
 import { ElementRegistry } from './registry.js';
@@ -1419,7 +1419,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
 
   translateForSlot(slot: Slot, textOrKey: string): string {
     const meta = slot.meta;
-    return (meta && petTranslate(meta.locales, this.#i18n.locale, meta.defaultLocale, textOrKey)) ?? textOrKey;
+    return (meta && petLine(meta.locales, this.#i18n.locale, meta.defaultLocale, textOrKey)) ?? textOrKey;
   }
 
   announce(text: string): void {

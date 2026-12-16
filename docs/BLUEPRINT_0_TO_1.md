@@ -148,6 +148,7 @@ export interface PawgeRuntimeModules {
     scoped(petId: string, schemaVersion: number, migrate: ((raw: unknown, from: number) => unknown) | null): ScopedStorage;
   };
   createPresence(mode: 'roaming' | 'independent'): PresenceAdapter | null; // independent 时返回 null
+  readonly sessionRelay?: { write(bundle: RoamingHandoffBundle): boolean; take(): RoamingHandoffBundle | null } | undefined; // 同标签页整页跳转接力（第 6.2 节），可选
   createAudio(): {
     busFor(slotId: string): AudioBus;
     setSignals(s: { readonly muted: boolean; readonly pageVisible: boolean; readonly reducedMotion: boolean; readonly mediaPlaying: boolean }): void;
@@ -456,6 +457,7 @@ export interface LocomotionSnapshot {
   readonly inTransit: boolean;
   readonly offscreenDurationSec: number;
   readonly squashStretch: { readonly sx: number; readonly sy: number; readonly tiltRad: number };
+  readonly roam?: 'exiting' | 'gone' | null | undefined; // 漫游离场进度（第 6.2 节）
 }
 
 export interface LocomotionAdapter {
@@ -471,6 +473,8 @@ export interface LocomotionAdapter {
   releaseDrag(vx: number, vy: number): void;
   abortTransit(): void;
   step(dt: number, snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): LocomotionSnapshot;
+  exitThroughEdge?(edge: 'left' | 'right'): boolean; // roamExit：走出视口边缘，期间不触发离屏回归
+  enterFromEdge?(edge: 'left' | 'right', yRatio: number, vxSign: -1 | 1, snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void; // roamEnter：从边缘外侧跃入或走入
 }
 
 /**
@@ -583,6 +587,7 @@ export type BrainDecision =
  */
 export interface MindAdapter {
   restoreMemory(data: unknown, nowMs: number): void;
+  adoptLiveDrives?(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }): void; // 漫游入场接上交接包的实时内驱
   serializeMemory(nowMs: number): unknown;
   resetMemory(): void;
   onInteraction(event: StageInteractionEvent, loco: LocomotionSnapshot): void;
@@ -913,6 +918,8 @@ export interface StageController {
   setModalYield(active: boolean, modalMinZIndex: number | null): void;
   setVisible(visible: boolean): void;
   setSlotFrameRate(slotId: string, tier: 'active' | 'idle' | 'sleep'): void;
+  /** 停放槽位（第 6.2 节非主权标签页）：容器不显示、不参与帧调度；全部停放时不跑 rAF，宠物与其状态留在内存 */
+  setSlotParked(slotId: string, parked: boolean): void;
   /** 隐私面纱：以槽位容器 CSS opacity 施加，1 为正常（第 7.2 节） */
   setSlotVeil(slotId: string, opacity: number): void;
   /** 选目标模式（第 5.8 节）：显示拦截层与候选高亮，返回用户选中的 EntityId，取消时为 null */
@@ -1483,6 +1490,8 @@ export interface RoamingHandoffBundle {
 
 export interface PresenceAdapter {
   readonly isPrimaryActive: boolean;
+  onPrimaryChange(cb: (primary: boolean) => void): () => void; // 获得或失去主权时通知，内核据此停放或恢复槽位
+  requestPrimary(): boolean; // 菜单“叫它过来”；与焦点触发的请求共用 3s 间隔，被拒时返回 false
   onTransferOut(cb: (edge: 'left' | 'right') => Promise<RoamingHandoffBundle | null>): () => void;
   onTransferIn(cb: (bundle: RoamingHandoffBundle) => void): () => void;
   dispose(): void;
@@ -1491,11 +1500,13 @@ export interface PresenceAdapter {
 
 **主权规则**（两种后端一致）：持锁者即主权页。主权页在页面隐藏超过 `1s` 后主动释放；可见且获得焦点的标签页在没有主权页时立即接管，在有主权页时发出移交请求，由主权页在下一帧以 `roamExit` 走出边缘后释放；同时有多个可见窗口时，主权停留在最近获得焦点者，不来回抢夺（移交请求之间至少间隔 `3s`）。
 
-**同一标签页内跳转**（多页面站点的整页导航）：`pagehide` 时把位置比例、朝向、当前内驱与表情写入 `sessionStorage` 的一条短期接力记录（`10s` 过期，只含数值），新页面挂载时若读到有效记录，宠物从同侧边缘续接而不是重新出生。
+**同一标签页内跳转**（多页面站点的整页导航）：`pagehide` 时把位置比例、朝向、当前内驱与表情写入 `sessionStorage` 的一条短期接力记录（`10s` 过期，只含数值），新页面挂载时若读到有效记录，宠物从同侧边缘续接而不是重新出生。接力经 `PawgeRuntimeModules.sessionRelay` 注入内核。
+
+**离场与入场的执行**：内核收到 `onTransferOut(edge)` 后向每只宠物下发 `roamExit`，宠物经 `LocomotionAdapter.exitThroughEdge` 走出边缘（拖拽可打断）；全部离开或等满 `2.5s` 后，内核按各槽位的落点高度比例、朝向、`MindAdapter` 的实时内驱与当前表情组装交接包。接收方在 `onTransferIn` 中按 `petId` 把每条记录交给对应槽位的 `roamEnter`，宠物经 `enterFromEdge` 从对侧边缘进入、经 `adoptLiveDrives` 接上内驱；未实现这些可选方法的宠物退化为原地淡出与重新出生。
 
 **往返缓存（bfcache）友好**：`pagehide` 时释放 Web Locks、关闭 `BroadcastChannel`、暂停主循环，`pageshow`（`persisted: true`）时恢复；全系统禁止注册 `unload` / `beforeunload` 监听，保证 Pawge 不会让宿主页面失去往返缓存资格。
 
-`presenceMode` 默认 `'roaming'`：同一浏览器里一只宠物同一时刻只活在一个标签页。非主权标签页不挂槽位画布、不跑感知扫描（零开销），只保留舞台壳与一个微型“它在别处”状态，供菜单显示“叫它过来”（点击即请求主权移交）。`'independent'` 下每个标签页各自运行一只独立实例，互不协调，适用于站长希望每页都有宠物的场景。
+`presenceMode` 默认 `'roaming'`：同一浏览器里一只宠物同一时刻只活在一个标签页。非主权标签页停放全部槽位（画布不显示、不参与帧调度、不跑感知扫描，零开销；宠物模块与状态留在内存，拿回主权时立即续上），只保留舞台壳与一个微型“它在别处”状态，供菜单显示“叫它过来”（点击即经 `requestPrimary` 请求主权移交）。`'independent'` 下每个标签页各自运行一只独立实例，互不协调，适用于站长希望每页都有宠物的场景。
 
 1. **网页 SDK 同源后端（`WebLocksPresenceAdapter`）**：
    - 结合 **Web Locks API（`navigator.locks`）** + `BroadcastChannel('pawge_presence')`：当用户从并排窗口 A 切至窗口 B 时，窗口 A 收到礼貌移交信号驱动宠物迈出屏幕边缘（`roamExit`）并主动释放锁，窗口 B 接锁驱动宠物跃入（`roamEnter`）；

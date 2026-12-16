@@ -56,6 +56,12 @@ interface Climb {
 
 /** 导航失败后最多重新规划的次数（目标被滚走、落到意外台面等） */
 const MAX_REPLANS = 4;
+/**
+ * roamExit 的跑出时限（秒）：内核最多等 2.5s 组装交接包（蓝图 6.2），留出余量。
+ * 离边缘太远时提速冲出去，但不超过奔跑速度的 3 倍，避免看起来像瞬移。
+ */
+const ROAM_EXIT_RUN_SEC = 1.8;
+const ROAM_EXIT_MAX_SPEEDUP = 3;
 /** 软排斥推开同伴的速度（px/s，× scale） */
 const REPEL_SPEED = 40;
 /** 拖拽跟手：每个 120Hz 子步向指针收敛的比例 */
@@ -92,6 +98,8 @@ export class MotionLocomotion implements LocomotionAdapter {
   #peek: EntityId | null = null;
   #pendingPeek: EntityId | null = null;
   #offscreen = 0;
+  /** 漫游离场：朝哪条边走出去；gone 表示已完全离开视口 */
+  #roam: { readonly edge: 'left' | 'right'; gone: boolean } | null = null;
   #anchorRect: { x: number; width: number } | null = null;
   #lastOut: LocomotionSnapshot | null = null;
 
@@ -143,8 +151,91 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#peek = null;
     this.#pendingPeek = null;
     this.#offscreen = 0;
+    this.#roam = null;
     this.#anchorRect = null;
     this.#lastOut = this.#output(1);
+  }
+
+  /** roamExit：朝边缘外侧奔跑，台面尽头直接走下去；完全离开视口后原地静止 */
+  exitThroughEdge(edge: 'left' | 'right'): boolean {
+    if (this.#cur.stance === 'dragged') return false;
+    this.#clearPeek();
+    this.#path = [];
+    if (this.#cur.stance === 'climbing') this.#fall(false);
+    this.#climb = null;
+    this.#roam = { edge, gone: false };
+    this.#nav = { kind: 'point', x: this.#exitX(edge), speed: this.#exitSpeed(edge) };
+    this.#refreshRoam();
+    return true;
+  }
+
+  /** roamEnter：从边缘外侧进入；靠边处有接近 yRatio 高度的台面就跳上去，否则沿地面走进来 */
+  enterFromEdge(edge: 'left' | 'right', yRatio: number, vxSign: -1 | 1, snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void {
+    this.spawn(snapshot, peers, viewport);
+    const s = this.#cur;
+    const vis = viewport.visible;
+    const hw = this.#hw();
+    const h = this.#h();
+    const inward = edge === 'left' ? 1 : -1;
+    const edgeX = edge === 'left' ? vis.x : vis.x + vis.width;
+    const landX = edgeX + inward * hw * 3;
+    const wantY = vis.y + clamp(yRatio, 0, 1) * vis.height;
+    let target: Platform | null = null;
+    let best = Infinity;
+    for (const surf of surfacesOf(snapshot)) {
+      if (landX < surf.x0 || landX > surf.x1) continue;
+      if (surf.y - h < vis.y || surf.y > vis.y + vis.height) continue;
+      const d = Math.abs(surf.y - wantY);
+      if (d < best) {
+        best = d;
+        target = surf.platform;
+      }
+    }
+    const startX = edgeX - inward * (hw + 1);
+    s.facing = inward > 0 ? 1 : -1;
+    // 地面比任何台面都更贴近目标高度时走进来
+    const floorY = viewport.height;
+    if (target && Math.abs(floorY - wantY) >= best) {
+      const g = this.#p.gravityPx * this.#scale;
+      const sol = solveJump(startX, target.rect.y, landX, target.rect.y, g, h * 0.9, Infinity);
+      if (sol) {
+        s.x = startX;
+        s.y = target.rect.y;
+        this.#prev = { ...s };
+        this.#launch(sol.vx, sol.vy, target.id, false);
+        this.#lastOut = this.#output(1);
+        return;
+      }
+    }
+    s.x = startX;
+    s.y = floorY;
+    s.stance = 'grounded';
+    s.anchor = null;
+    s.vx = vxSign * this.#p.walkSpeedPx * this.#scale;
+    this.#prev = { ...s };
+    this.#nav = { kind: 'point', x: landX, speed: this.#p.walkSpeedPx };
+    this.#lastOut = this.#output(1);
+  }
+
+  /** 指令即时反映到 getState() 的漫游字段（位置等到下一次 step 才更新） */
+  #refreshRoam(): void {
+    const out = this.#lastOut;
+    if (!out) return;
+    const roam = this.#roam ? (this.#roam.gone ? 'gone' : 'exiting') : null;
+    if ((out.roam ?? null) !== roam) this.#lastOut = { ...out, roam };
+  }
+
+  /** 跑出边缘的速度（缩放前的像素 / 秒）：至少奔跑速度，路远时提速到 ROAM_EXIT_RUN_SEC 内跑完 */
+  #exitSpeed(edge: 'left' | 'right'): number {
+    const run = this.#p.runSpeedPx;
+    const need = Math.abs(this.#exitX(edge) - this.#cur.x) / (ROAM_EXIT_RUN_SEC * this.#scale);
+    return Math.min(run * ROAM_EXIT_MAX_SPEEDUP, Math.max(run, need));
+  }
+
+  #exitX(edge: 'left' | 'right'): number {
+    const w = this.#snap?.viewport.width ?? 0;
+    const out = this.#hw() * 3;
+    return edge === 'left' ? -out : w + out;
   }
 
   getState(): LocomotionSnapshot {
@@ -153,6 +244,7 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined }): boolean {
     if (this.#cur.stance === 'dragged') return false;
+    this.#roam = null;
     this.#clearPeek();
     this.#path = [];
     this.#nav = { kind: 'point', x, speed: opts?.speed === 'run' ? this.#p.runSpeedPx : this.#p.walkSpeedPx };
@@ -162,6 +254,7 @@ export class MotionLocomotion implements LocomotionAdapter {
   navigateToPlatform(platformId: EntityId, opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined }): boolean {
     const target = findPlatform(this.#snap, platformId);
     if (!target || !standable(target) || this.#cur.stance === 'dragged') return false;
+    this.#roam = null;
     this.#clearPeek();
     return this.#beginNav(target, opts?.anchorRatio ?? 0.5, opts?.preferClimb ?? false, null);
   }
@@ -209,6 +302,9 @@ export class MotionLocomotion implements LocomotionAdapter {
   }
 
   beginDrag(x: number, y: number): void {
+    // 离场途中被拎起：取消离场（拎回视口内的宠物照常生活）
+    this.#roam = null;
+    this.#refreshRoam();
     this.#nav = null;
     this.#path = [];
     this.#climb = null;
@@ -250,6 +346,13 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#snap = snapshot;
     this.#peers = peers;
     this.#scale = viewport.scale;
+    if (this.#roam?.gone === true) {
+      // 已离开视口：原地静止，等内核交出交接包
+      this.#acc = 0;
+      this.#prev = { ...this.#cur };
+      this.#lastOut = this.#output(1);
+      return this.#lastOut;
+    }
     this.#acc += Math.max(0, dt);
     while (this.#acc >= FIXED_DT - 1e-9) {
       this.#prev = { ...this.#cur };
@@ -287,9 +390,28 @@ export class MotionLocomotion implements LocomotionAdapter {
         break;
     }
 
-    if (s.stance === 'airborne') this.#walls(vp);
+    if (s.stance === 'airborne' && !this.#roam) this.#walls(vp);
     this.#springs();
-    this.#watchdog(snap, vp);
+    if (this.#roam) this.#roamStep(vp);
+    else this.#watchdog(snap, vp);
+  }
+
+  #roamStep(vp: PetWorld['viewport']): void {
+    const roam = this.#roam;
+    if (!roam) return;
+    const s = this.#cur;
+    const hw = this.#hw();
+    if (roam.edge === 'left' ? s.x + hw < 0 : s.x - hw > vp.width) {
+      roam.gone = true;
+      s.vx = 0;
+      s.vy = 0;
+      this.#nav = null;
+      this.#path = [];
+      this.#flight = null;
+      return;
+    }
+    // 从台面走下、落地后继续朝边缘跑（落地会结束飞行，但不清除导航）
+    if (s.stance === 'grounded' && this.#nav === null) this.#nav = { kind: 'point', x: this.#exitX(roam.edge), speed: this.#exitSpeed(roam.edge) };
   }
 
   // ───────────── 地面：步行、路径执行、软排斥 ─────────────
@@ -340,6 +462,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     const nav = this.#nav;
     if (!nav) return null;
     if (nav.kind === 'point') {
+      // 离场时不夹在视口与台面之内：一路走出边缘（走到台面尽头就自然掉下去）
+      if (this.#roam) return { x: nav.x, speed: nav.speed };
       if (!anchor) return { x: clamp(nav.x, this.#hw(), vp.width - this.#hw()), speed: nav.speed };
       const seg = anchor.walkableSegments[Math.max(0, segmentAt(anchor, s.x, 1))];
       const lo = seg ? seg[0] : anchor.rect.x;
@@ -849,6 +973,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       inTransit: this.#nav !== null || this.#path.length > 0 || b.stance === 'climbing' || (this.#flight?.targetId ?? null) !== null,
       offscreenDurationSec: this.#offscreen,
       squashStretch: { sx: 1 / Math.sqrt(squash), sy: squash, tiltRad: b.tilt },
+      roam: this.#roam ? (this.#roam.gone ? 'gone' : 'exiting') : null,
     };
   }
 }

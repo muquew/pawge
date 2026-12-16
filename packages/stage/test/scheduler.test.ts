@@ -45,6 +45,30 @@ describe('FrameScheduler（蓝图 3.4、实施计划 G2）', () => {
     expect(c.scheduled).toBe(false);
   });
 
+  it('停放（第 6.2 节非主权标签页）：停放槽位不到期，全部停放时停掉 rAF；取消停放后首拍 dt 取一个档位间隔', () => {
+    const c = fakeClock();
+    const due: Array<{ slotId: string; dt: number }> = [];
+    const s = new FrameScheduler(c.clock, (f: StageFrame) => due.push(...f.dueSlots));
+    s.addSlot('a');
+    s.addSlot('b');
+    s.setParked('a', true);
+    let t = c.run(60, 100);
+    expect(new Set(due.map((d) => d.slotId))).toEqual(new Set(['b']));
+    s.setParked('b', true);
+    expect(c.scheduled).toBe(false);
+    expect(s.tier).toBe('hidden');
+    due.length = 0;
+    s.setParked('a', false);
+    expect(c.scheduled).toBe(true);
+    t = c.run(60, 20, t + 5000);
+    expect(due[0]).toMatchObject({ slotId: 'a' });
+    expect(due[0]?.dt).toBeCloseTo(1 / 60, 3);
+    expect(due.every((d) => d.slotId === 'a')).toBe(true);
+    s.removeSlot('a');
+    expect(c.scheduled).toBe(false);
+    expect(t).toBeGreaterThan(0);
+  });
+
   for (const hz of [60, 120, 144]) {
     it(`${String(hz)}Hz 显示器上 active/idle/sleep 分别约 60/30/15 次每秒`, () => {
       const c = fakeClock();

@@ -13,6 +13,9 @@
     { "path": "../core" },
     { "path": "../stage" },
     { "path": "../perception" },
+    { "path": "../dom-sandbox" },
+    { "path": "../storage" },
+    { "path": "../audio" },
     { "path": "../testkit" }
   ]
 }

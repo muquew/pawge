@@ -87,6 +87,8 @@ export interface StageController {
   setModalYield(active: boolean, modalMinZIndex: number | null): void;
   setVisible(visible: boolean): void;
   setSlotFrameRate(slotId: string, tier: 'active' | 'idle' | 'sleep'): void;
+  /** 停放槽位（第 6.2 节非主权标签页）：容器不显示、不参与帧调度；全部槽位停放时舞台不跑 rAF。宠物与其状态保留在内存 */
+  setSlotParked(slotId: string, parked: boolean): void;
   /** 隐私面纱：以槽位容器 CSS opacity 施加，1 为正常（第 7.2 节） */
   setSlotVeil(slotId: string, opacity: number): void;
   /** 选目标模式（第 5.8 节）：显示拦截层与候选高亮，返回用户选中的 EntityId，取消时为 null */

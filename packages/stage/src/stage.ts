@@ -232,6 +232,13 @@ export class DomStage implements StageController {
     this.#scheduler.setTier(slotId, tier);
   }
 
+  setSlotParked(slotId: string, parked: boolean): void {
+    const slot = this.#slots.get(slotId);
+    if (!slot) return;
+    slot.surfaces.container.toggleAttribute('data-parked', parked);
+    this.#scheduler.setParked(slotId, parked);
+  }
+
   setSlotVeil(slotId: string, opacity: number): void {
     const slot = this.#slots.get(slotId);
     if (slot) slot.surfaces.container.style.opacity = opacity >= 1 ? '' : String(Math.max(0, opacity));

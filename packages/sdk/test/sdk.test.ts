@@ -1,8 +1,9 @@
-import type { PawgeOptions, PawgeRuntimeModules, StageChromeProvider } from '@pawge/contracts';
+import type { PawgeOptions, PawgeRuntimeModules, PetModule, StageChromeProvider } from '@pawge/contracts';
 import { createStage } from '@pawge/stage';
-import { createFakeRuntime, NOOP_CHROME } from '@pawge/testkit';
+import { createFakeRuntime, describeRuntimeModulesConformance, NOOP_CHROME } from '@pawge/testkit';
+import { API_VERSION } from '@pawge/vocab';
 import { afterEach, describe, expect, it } from 'vitest';
-import { composeChrome, createPawgeWith, DEFAULTS, resolveOptions, type HostEnv } from '../src/index.js';
+import { composeChrome, createDefaultModules, createPawge, createPawgeWith, DEFAULTS, resolveOptions, type HostEnv } from '../src/index.js';
 
 const ENV: HostEnv = { language: 'zh-CN', hostname: 'blog.example.test', frame: 'top' };
 
@@ -161,5 +162,65 @@ describe('挂载幂等与多实例（蓝图 7.5、7.6）', () => {
     await on.settled();
     await new Promise((r) => setTimeout(r, 0));
     expect(hosts()).toBe(0);
+  });
+});
+
+/** 最小宠物：只为验证正式底座能完整走完挂载、步进与卸载 */
+function tinyPet(id: string): PetModule & { updates: number } {
+  return {
+    updates: 0,
+    meta: { id, version: '1.0.0', apiVersion: API_VERSION, schemaVersion: 1, renderMode: 'canvas2d', defaultLocale: 'en', locales: { en: { 'pet.name': 'Tiny' } } },
+    mount() {
+      return undefined;
+    },
+    update(_dt, world) {
+      this.updates++;
+      world.emitState({ action: 'idle', expression: 'neutral', stance: 'grounded', x: 200, y: 300, safetyAck: world.safety.mode });
+    },
+    onInteraction() {
+      return undefined;
+    },
+    hitTest() {
+      return false;
+    },
+    getPaintBounds() {
+      return { x: 180, y: 260, width: 40, height: 40 };
+    },
+    unmount() {
+      return undefined;
+    },
+  };
+}
+
+describeRuntimeModulesConformance('官方默认底座（createDefaultModules）', { create: () => createDefaultModules(), requiresDom: true });
+
+describe('createPawge：官方五域（实施计划 P3.8）', () => {
+  it('挂载真实舞台、感知、沙箱、存储（IndexedDB）、漫游（Web Locks）与音频；单页即主权页，宠物正常步进；卸载零残留', async () => {
+    const pet = tinyPet('tiny');
+    const pawge = createPawge({ pet, shadowMode: 'open', storageNamespace: `sdk${String(Date.now())}` }, ENV);
+    const errors: string[] = [];
+    pawge.on('error', (e) => errors.push(e.code));
+    await pawge.mount();
+    expect(hosts()).toBe(1);
+    const t0 = performance.now();
+    while (!pawge.getStatus().presencePrimary && performance.now() - t0 < 2000) await new Promise((r) => setTimeout(r, 10));
+    expect(pawge.getStatus().presencePrimary).toBe(true);
+    const u0 = pet.updates;
+    await new Promise((r) => setTimeout(r, 200));
+    expect(pet.updates).toBeGreaterThan(u0);
+    expect(pawge.getStatus().slots.map((s) => s.petId)).toEqual(['tiny']);
+    await pawge.unmount();
+    expect(hosts()).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  it('independent 模式不创建漫游后端；memory 存储不报回退', async () => {
+    const pawge = createPawge({ pet: tinyPet('solo'), presenceMode: 'independent', storage: 'memory' }, ENV);
+    const errors: string[] = [];
+    pawge.on('error', (e) => errors.push(e.code));
+    await pawge.mount();
+    expect(pawge.getStatus().presencePrimary).toBe(true);
+    await pawge.unmount();
+    expect(errors).toEqual([]);
   });
 });

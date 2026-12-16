@@ -1,3 +1,4 @@
+import type { RoamOutRecord } from './roaming.js';
 import type {
   AudioBus,
   EntityId,
@@ -54,6 +55,10 @@ export class Slot {
   requestedTier: FrameTier = 'active';
   appliedTier: FrameTier | null = null;
   appliedVeil = 1;
+  /** 非主权标签页停放（第 6.2 节） */
+  parked = false;
+  /** 本槽位因移交走出了边缘；拿回主权却没有交接包时从这里原路走回 */
+  roamedOut: RoamOutRecord | null = null;
   restricted = false;
   bubbleUntil = 0;
   bubbleAnchor: { x: number; y: number } | null = null;

@@ -264,6 +264,15 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
   - 呼噜续长：同一槽位在呼噜未进入释放段前再次 `playPreset('purr')` 只延长当前声音（不占新复音），单次封顶 2s，之后的抚摸重新开始一段。
   - `tongue` 在同一槽位上交替伸出与收回；契约无需新增参数。
 
+- P3.8a 实现说明（正式 `createPawge` 与漫游接线）：
+  - `createPawge(options)` 组装官方五域：舞台、感知、DOM 沙箱（`debug` 时开自检）、存储与 Web Locks 漫游（共享 `storageNamespace`；roaming 模式下只有主权页写宠物状态）、合成音频，以及 `sessionStorage` 整页跳转接力。`createDefaultModules()` 单独导出，供需要替换个别底座的宿主在其上覆盖。
+  - 契约补充（均写回蓝图）：`PresenceAdapter.onPrimaryChange` / `requestPrimary`，`StageController.setSlotParked`，`LocomotionAdapter.exitThroughEdge` / `enterFromEdge`，`MindAdapter.adoptLiveDrives`，`PawgeRuntimeModules.sessionRelay`，`LocomotionSnapshot.roam`。
+  - 非主权标签页“零开销”落实为停放：槽位容器 `display: none`、不参与帧调度（全部停放时舞台不跑 rAF）、感知暂停；宠物模块与内存状态保留，拿回主权立即续上。没有改成卸载宠物，因为重新加载会丢掉未落盘的状态并多一次资源加载。主权变化由 `onPrimaryChange` 推送（帧循环停了也能及时恢复），内核推迟一个微任务再决定入场方式，因为后端在交出主权的同一调用里紧接着交付交接包。
+  - 离场：页面可见时每只宠物经 `roamExit` 跑出边缘；离边缘太远时提速到 1.8s 内跑完，但不超过奔跑速度 3 倍，保证落在内核 2.5s 的等待之内。页面不可见、隐藏或暂停时没有观众，跳过动画直接打包。
+  - 移交没有成行（接收页中途关闭）或主权回到本页却没有交接包时，走出去的宠物从离开的边缘原路走回。
+  - 非主权页菜单只有“它在别的标签页 / 叫它过来”与设置；点击“叫它过来”经 `requestPrimary` 发出请求（与焦点请求共用 3s 间隔）。
+  - Studio 新增 `roam.html`（正式 `createPawge` + 换上 kit-motion 与 kit-brain 的 dummy-box），e2e 三引擎验证单主权、停放、菜单叫来、关闭接管与整页跳转接力。
+
 - **阶段 3 准出**：跨刷新率物理一致；24h 自主生活零死循环零卡死；强关漫游主权页 `< 50ms` 接管；跨版本迁移与重置防回写全绿。
 
 ---

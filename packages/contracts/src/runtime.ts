@@ -2,7 +2,7 @@
 import type { DiagnosticEntry } from './primitives.js';
 import type { ElementRegistrar, ElementResolver, LeaseGeometryView, PerceptionController } from './perception.js';
 import type { AudioBus } from './pet.js';
-import type { PresenceAdapter } from './presence.js';
+import type { PresenceAdapter, RoamingHandoffBundle } from './presence.js';
 import type { DomSandboxController } from './sandbox.js';
 import type { StageChromeProvider, StageController, StageHooks } from './stage.js';
 import type { ScopedStorage, StorageBackend } from './storage.js';
@@ -21,6 +21,14 @@ export interface PawgeRuntimeModules {
     scoped(petId: string, schemaVersion: number, migrate: ((raw: unknown, from: number) => unknown) | null): ScopedStorage;
   };
   createPresence(mode: 'roaming' | 'independent'): PresenceAdapter | null; // independent 时返回 null
+  /**
+   * 同一标签页整页跳转的接力（第 6.2 节）：pagehide 时写入、挂载时读取一次（读后即删、10s 过期）。
+   * 可选：缺省时宠物在新页面重新出生。扩展组装根可提供自己的实现。
+   */
+  readonly sessionRelay?: {
+    write(bundle: RoamingHandoffBundle): boolean;
+    take(): RoamingHandoffBundle | null;
+  } | undefined;
   createAudio(): {
     busFor(slotId: string): AudioBus;
     setSignals(s: { readonly muted: boolean; readonly pageVisible: boolean; readonly reducedMotion: boolean; readonly mediaPlaying: boolean }): void;

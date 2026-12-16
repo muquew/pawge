@@ -33,6 +33,8 @@ export interface MenuContext {
     setMuted(m: boolean): void;
     setSkillBubble(on: boolean): void;
     hide(): void;
+    /** “叫它过来”：请求把主权移交到本标签页（第 6.2 节） */
+    callHere(): void;
     show(): void;
     exportMemory(slot: Slot): void;
     importMemory(slot: Slot): void;
@@ -127,6 +129,7 @@ export function buildMenu(ctx: MenuContext, slot: Slot | null): ContextMenuActio
     }
   } else if (ctx.elsewhere) {
     items.push({ id: 'elsewhere', label: ctx.t('menu.elsewhere'), disabled: true });
+    items.push({ id: 'callHere', label: ctx.t('menu.callHere'), onSelect: () => ctx.act.callHere() });
   }
 
   items.push(...resummonItems(ctx));

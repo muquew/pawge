@@ -16,11 +16,23 @@ export function describePresenceConformance(name: string, opts: PresenceConforma
       expect(typeof p.isPrimaryActive).toBe('boolean');
       const off1 = p.onTransferOut(() => Promise.resolve(null));
       const off2 = p.onTransferIn(() => undefined);
+      const off3 = p.onPrimaryChange(() => undefined);
       off1();
       off1();
       off2();
       off2();
+      off3();
+      off3();
       p.dispose();
+    });
+
+    it('requestPrimary 返回布尔值；已是主权页或已销毁时返回 false', async () => {
+      const p = await opts.create();
+      const r = p.requestPrimary();
+      expect(typeof r).toBe('boolean');
+      if (p.isPrimaryActive) expect(r).toBe(false);
+      p.dispose();
+      expect(p.requestPrimary()).toBe(false);
     });
 
     it('dispose 可重复调用，之后不再回调', async () => {

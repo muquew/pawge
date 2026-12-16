@@ -1,5 +1,5 @@
 import type { EntityId, PawgeError, PetDirectorCommand, PetMeta, PetModule, PetSkillMeta, PetWorld, Rect2D, SafetyMode, StageInteractionEvent } from '@pawge/contracts';
-import { createFakeRuntime, NOOP_CHROME, type FakeRuntime } from '@pawge/testkit';
+import { createFakeRuntime, NOOP_CHROME, type FakeRuntime, type FakeRuntimeOptions } from '@pawge/testkit';
 import { API_VERSION } from '@pawge/vocab';
 import { createPawgeKernel, type KernelConfig, type PawgeKernel } from '../src/index.js';
 
@@ -180,8 +180,8 @@ export interface Harness {
   frames(n: number, dt?: number): void;
 }
 
-export async function harness(over: Partial<KernelConfig> = {}): Promise<Harness> {
-  const rt = createFakeRuntime();
+export async function harness(over: Partial<KernelConfig> = {}, runtime: FakeRuntimeOptions = {}): Promise<Harness> {
+  const rt = createFakeRuntime(runtime);
   const kernel = createPawgeKernel(rt.modules, config(over));
   const errors: PawgeError[] = [];
   kernel.on('error', (e) => errors.push(e));

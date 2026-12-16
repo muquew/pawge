@@ -1,5 +1,5 @@
-import type { EntityId, PawgeEventMap } from '@pawge/contracts';
-import { createFakeRuntime, createSnapshot, describeRuntimeModulesConformance, entityId, platform } from '@pawge/testkit';
+import type { EntityId, PawgeEventMap, PetDirectorCommand, PetInspectState } from '@pawge/contracts';
+import { createFakeRuntime, createSnapshot, describeRuntimeModulesConformance, entityId, platform, type NullPresence } from '@pawge/testkit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BREAKER_TRIP_COUNT, createPawgeKernel, PRIVACY_VEIL_OPACITY } from '../src/index.js';
 import { config, flushMicrotasks, harness, ProbePet, setMode, traceRuntime, type Harness } from './helpers.js';
@@ -798,5 +798,181 @@ describe('杂项', () => {
     expect(reg.resolve(id)).toBeNull();
     reg.sweepDisconnected();
     expect(reg.size).toBe(0);
+  });
+});
+
+describe('跨标签页漫游（蓝图 6.2）', () => {
+  /** 接到 roamExit 后立刻“走出”视口，并报告实时内驱的探针宠物 */
+  class RoamingProbe extends ProbePet {
+    getInspectState(): PetInspectState {
+      return { action: 'idle', expression: 'happy', stance: 'grounded', position: { x: 0, y: 0, facing: 1 }, drives: { energy: 40, mood: 70, affinity: 55, curiosity: 30 } };
+    }
+    override onDirectorCommand(cmd: PetDirectorCommand): boolean {
+      if (cmd.type === 'roamExit') this.bounds = { x: cmd.edge === 'right' ? 2000 : -200, y: 100, width: 40, height: 40 };
+      return super.onDirectorCommand(cmd);
+    }
+  }
+
+  function presenceOf(h: Harness): NullPresence {
+    const p = h.rt.presence();
+    if (!p) throw new Error('presence missing');
+    return p;
+  }
+
+  const roamCmds = (pet: ProbePet): PetDirectorCommand[] => pet.commands.filter((c) => c.type === 'roamExit' || c.type === 'roamEnter');
+
+  it('移交离场：每只宠物 roamExit 走出边缘后组装交接包（对侧入场、高度比例、实时内驱、表情）；失去主权后停放', async () => {
+    const h = await harness({ presenceMode: 'roaming' });
+    const a = new RoamingProbe(h.log, { id: 'a' });
+    const b = new RoamingProbe(h.log, { id: 'b', bounds: { x: 600, y: 400, width: 40, height: 40 } });
+    await h.kernel.addPet(a);
+    await h.kernel.addPet(b);
+    h.frames(2);
+    const presence = presenceOf(h);
+    const [bundle] = await presence.simulateTransferOut('right');
+    expect(roamCmds(a)).toEqual([{ type: 'roamExit', edge: 'right' }]);
+    expect(roamCmds(b)).toEqual([{ type: 'roamExit', edge: 'right' }]);
+    expect(bundle?.slots).toEqual([
+      { petId: 'a', enterEdge: 'left', yRatio: 140 / 800, vxSign: 1, liveDrives: { energy: 40, mood: 70, affinity: 55, curiosity: 30 }, expression: 'neutral' },
+      { petId: 'b', enterEdge: 'left', yRatio: 440 / 800, vxSign: 1, liveDrives: { energy: 40, mood: 70, affinity: 55, curiosity: 30 }, expression: 'neutral' },
+    ]);
+    const seen: boolean[] = [];
+    h.kernel.on('presence', (e) => seen.push(e.primary));
+    presence.setPrimary(false);
+    await flushMicrotasks();
+    expect(seen).toEqual([false]);
+    expect([...h.rt.stage().parked]).toEqual(['slot-1', 'slot-2']);
+    expect(h.rt.perception().paused).toBe(true);
+    const before = a.updates;
+    h.frames(10);
+    expect(a.updates).toBe(before);
+    expect(h.kernel.getDiagnostics().presencePrimary).toBe(false);
+    await h.kernel.unmount();
+    expect(presence.listenerCount).toBe(0);
+  });
+
+  it('页面不可见时没有观众：不走路，直接打包', async () => {
+    const h = await harness({ presenceMode: 'roaming' });
+    const a = new RoamingProbe(h.log, { id: 'a' });
+    await h.kernel.addPet(a);
+    h.rt.stage().lifecycle('hidden');
+    const [bundle] = await presenceOf(h).simulateTransferOut('left');
+    expect(roamCmds(a)).toEqual([]);
+    expect(bundle?.slots.map((s) => [s.petId, s.enterEdge, s.vxSign])).toEqual([['a', 'right', -1]]);
+    await h.kernel.unmount();
+  });
+
+  it('宠物没走出去也只等 2.5s 上限', async () => {
+    const h = await harness({ presenceMode: 'roaming' });
+    const stuck = new ProbePet(h.log, { id: 'stuck' });
+    await h.kernel.addPet(stuck);
+    const t0 = performance.now();
+    const [bundle] = await presenceOf(h).simulateTransferOut('right');
+    const waited = performance.now() - t0;
+    expect(waited).toBeGreaterThanOrEqual(2400);
+    expect(waited).toBeLessThan(2900);
+    expect(bundle?.slots.map((s) => s.petId)).toEqual(['stuck']);
+    await h.kernel.unmount();
+  }, 6000);
+
+  it('接收方：起始非主权时槽位停放、不发帧、感知暂停；拿到主权后按 petId 交给 roamEnter，没有记录的不动', async () => {
+    const h = await harness({ presenceMode: 'roaming' }, { primary: false });
+    const a = new ProbePet(h.log, { id: 'a' });
+    const b = new ProbePet(h.log, { id: 'b' });
+    await h.kernel.addPet(a);
+    await h.kernel.addPet(b);
+    expect([...h.rt.stage().parked]).toEqual(['slot-1', 'slot-2']);
+    expect(h.rt.perception().paused).toBe(true);
+    h.frames(5);
+    expect(a.updates + b.updates).toBe(0);
+    const presence = presenceOf(h);
+    const handoff = { petId: 'b', enterEdge: 'right' as const, yRatio: 0.4, vxSign: -1 as const, expression: 'happy' };
+    // 与真实后端同序：先拿到主权，同一调用里紧接着交付交接包
+    presence.setPrimary(true);
+    presence.simulateTransferIn({ emittedAt: 1, slots: [handoff, { petId: 'zzz', enterEdge: 'left', yRatio: 0.5, vxSign: 1 }] });
+    await flushMicrotasks();
+    expect(roamCmds(a)).toEqual([]);
+    expect(roamCmds(b)).toEqual([{ type: 'roamEnter', handoff }]);
+    expect(h.rt.stage().parked.size).toBe(0);
+    expect(h.rt.perception().paused).toBe(false);
+    h.frames(3);
+    expect(a.updates).toBeGreaterThan(0);
+    await h.kernel.unmount();
+  });
+
+  it('走出去后主权回到本页却没有交接包（接收方关闭）：从离开的边缘原路走回', async () => {
+    const h = await harness({ presenceMode: 'roaming' });
+    const a = new RoamingProbe(h.log, { id: 'a' });
+    await h.kernel.addPet(a);
+    h.frames(2);
+    const presence = presenceOf(h);
+    await presence.simulateTransferOut('left');
+    presence.setPrimary(false);
+    await flushMicrotasks();
+    presence.setPrimary(true);
+    await flushMicrotasks();
+    expect(roamCmds(a).at(-1)).toEqual({ type: 'roamEnter', handoff: { petId: 'a', enterEdge: 'left', yRatio: 140 / 800, vxSign: 1 } });
+    expect(h.rt.stage().parked.size).toBe(0);
+    await h.kernel.unmount();
+  });
+
+  it('移交没有成行、主权始终未失：下一帧把走出去的宠物叫回来', async () => {
+    const h = await harness({ presenceMode: 'roaming' });
+    const a = new RoamingProbe(h.log, { id: 'a' });
+    await h.kernel.addPet(a);
+    await presenceOf(h).simulateTransferOut('right');
+    h.frames(1);
+    expect(roamCmds(a).at(-1)).toMatchObject({ type: 'roamEnter', handoff: { enterEdge: 'right', vxSign: -1 } });
+    h.frames(5);
+    expect(roamCmds(a)).toHaveLength(2);
+    await h.kernel.unmount();
+  });
+
+  it('非主权页菜单：只有“它在别处 / 叫它过来”与设置，点击即请求主权；画面上没有可点的宠物', async () => {
+    const h = await harness({ presenceMode: 'roaming' }, { primary: false });
+    await h.kernel.addPet(new ProbePet(h.log, { id: 'a' }));
+    const stage = h.rt.stage();
+    expect(stage.hooks.hitTestSlots(120, 120)).toBeNull();
+    stage.hotkey('openMenu');
+    const last = stage.calls.at(-1);
+    const ids = last?.op === 'openMenu' ? last.items.map((i) => i.id) : [];
+    expect(ids).toContain('elsewhere');
+    expect(ids).toContain('callHere');
+    expect(ids).not.toContain('skills');
+    expect(stage.selectMenu(['callHere'])).toBe(true);
+    expect(presenceOf(h).requests).toBe(1);
+    await h.kernel.unmount();
+  });
+
+  it('同标签页整页跳转：主权页 pagehide 写接力（同侧边缘）；新页面挂载后交给 roamEnter', async () => {
+    const h = await harness({ presenceMode: 'roaming' }, { relay: null });
+    await h.kernel.addPet(new RoamingProbe(h.log, { id: 'a', bounds: { x: 1000, y: 300, width: 40, height: 40 } }));
+    h.frames(2);
+    h.rt.stage().lifecycle('pagehide');
+    expect(h.rt.relayWrites).toHaveLength(1);
+    const relay = h.rt.relayWrites[0];
+    expect(relay?.slots).toEqual([{ petId: 'a', enterEdge: 'right', yRatio: 340 / 800, vxSign: -1, liveDrives: { energy: 40, mood: 70, affinity: 55, curiosity: 30 }, expression: 'neutral' }]);
+    await h.kernel.unmount();
+
+    const next = new ProbePet([], { id: 'a' });
+    const h2 = await harness({ presenceMode: 'roaming', pets: [next] }, { relay: relay ?? null });
+    await flushMicrotasks();
+    expect(roamCmds(next)).toEqual([{ type: 'roamEnter', handoff: relay?.slots[0] }]);
+    await h2.kernel.unmount();
+  });
+
+  it('非主权页 pagehide 不写接力；independent 模式不碰接力', async () => {
+    const h = await harness({ presenceMode: 'roaming' }, { primary: false, relay: null });
+    await h.kernel.addPet(new ProbePet(h.log, { id: 'a' }));
+    h.rt.stage().lifecycle('pagehide');
+    expect(h.rt.relayWrites).toEqual([]);
+    await h.kernel.unmount();
+    const solo = await harness({ presenceMode: 'independent' }, { relay: { emittedAt: 1, slots: [{ petId: 'a', enterEdge: 'left', yRatio: 0.5, vxSign: 1 }] } });
+    const pet = new ProbePet([], { id: 'a' });
+    await solo.kernel.addPet(pet);
+    solo.rt.stage().lifecycle('pagehide');
+    expect(roamCmds(pet)).toEqual([]);
+    expect(solo.rt.relayWrites).toEqual([]);
+    await solo.kernel.unmount();
   });
 });

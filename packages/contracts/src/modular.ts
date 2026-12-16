@@ -70,6 +70,8 @@ export interface LocomotionSnapshot {
   readonly inTransit: boolean;
   readonly offscreenDurationSec: number;
   readonly squashStretch: { readonly sx: number; readonly sy: number; readonly tiltRad: number };
+  /** 漫游（第 6.2 节）：'exiting' 正走出视口边缘，'gone' 已完全离开（此后原地静止、不触发离屏回归）；不在漫游时为 null 或缺省 */
+  readonly roam?: 'exiting' | 'gone' | null | undefined;
 }
 
 export interface LocomotionAdapter {
@@ -85,6 +87,10 @@ export interface LocomotionAdapter {
   releaseDrag(vx: number, vy: number): void;
   abortTransit(): void;
   step(dt: number, snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): LocomotionSnapshot;
+  /** 漫游离场（roamExit）：走出指定视口边缘，期间暂停离屏回归；拖拽或任何新的移动指令取消离场。未实现时宠物原地淡出 */
+  exitThroughEdge?(edge: 'left' | 'right'): boolean;
+  /** 漫游入场（roamEnter）：从指定边缘外侧进入，优先跳上与 yRatio 高度最接近的台面，否则沿地面走入。未实现时按 spawn 出生 */
+  enterFromEdge?(edge: 'left' | 'right', yRatio: number, vxSign: -1 | 1, snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void;
 }
 
 /**
@@ -197,6 +203,8 @@ export type BrainDecision =
  */
 export interface MindAdapter {
   restoreMemory(data: unknown, nowMs: number): void;
+  /** 漫游入场时接上另一个标签页的实时内驱（第 6.2 节交接包 liveDrives，已钳制到 0..100）；未实现时沿用本页记忆 */
+  adoptLiveDrives?(drives: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number }): void;
   serializeMemory(nowMs: number): unknown;
   resetMemory(): void;
   onInteraction(event: StageInteractionEvent, loco: LocomotionSnapshot): void;

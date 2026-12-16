@@ -15,6 +15,10 @@ export interface RoamingHandoffBundle {
 
 export interface PresenceAdapter {
   readonly isPrimaryActive: boolean;
+  /** 主权变化通知（获得或失去）；内核据此停放或恢复槽位，不依赖帧循环（全部槽位停放时舞台不跑 rAF） */
+  onPrimaryChange(cb: (primary: boolean) => void): () => void;
+  /** 请求把宠物叫到本标签页（菜单“叫它过来”）；与焦点触发的请求共用 3s 间隔，被间隔或状态拒绝时返回 false */
+  requestPrimary(): boolean;
   onTransferOut(cb: (edge: 'left' | 'right') => Promise<RoamingHandoffBundle | null>): () => void;
   onTransferIn(cb: (bundle: RoamingHandoffBundle) => void): () => void;
   dispose(): void;

@@ -5,7 +5,7 @@ export const BASE_CSS = `
 @media print { :host { display: none !important; } }
 .pawge-viewport { position: absolute; inset: 0; overflow: hidden; pointer-events: none; contain: strict; }
 .pawge-viewport[data-capturing] { pointer-events: auto; touch-action: none; cursor: grabbing; }
-.pawge-viewport[data-hidden] { display: none; }
+.pawge-viewport[data-hidden], .pawge-slot[data-parked] { display: none; }
 .pawge-sandbox-proxies, .pawge-slot, .pawge-target-layer { position: absolute; inset: 0; pointer-events: none; }
 .pawge-slot > canvas { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }
 .pawge-target-layer[data-active] { pointer-events: auto; cursor: crosshair; }

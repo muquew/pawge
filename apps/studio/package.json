@@ -15,6 +15,8 @@
     "@pawge/contracts": "workspace:*",
     "@pawge/core": "workspace:*",
     "@pawge/dom-sandbox": "workspace:*",
+    "@pawge/kit-brain": "workspace:*",
+    "@pawge/kit-motion": "workspace:*",
     "@pawge/kit-skills": "workspace:*",
     "@pawge/perception": "workspace:*",
     "@pawge/pet-dummy-box": "workspace:*",

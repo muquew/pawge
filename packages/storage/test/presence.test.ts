@@ -92,11 +92,19 @@ describe('WebLocksPresenceAdapter：同源多标签页主权', () => {
       return Promise.resolve({ emittedAt: Date.now(), slots: [SLOT] });
     });
     const got: RoamingHandoffBundle[] = [];
-    b.p.onTransferIn((bundle) => got.push(bundle));
+    const order: string[] = [];
+    a.p.onPrimaryChange((v) => order.push(`a:${String(v)}`));
+    b.p.onPrimaryChange((v) => order.push(`b:${String(v)}`));
+    b.p.onTransferIn((bundle) => {
+      order.push('b:in');
+      got.push(bundle);
+    });
     b.tab.focus();
     await until(() => b.p.isPrimaryActive && got.length === 1);
     expect(a.p.isPrimaryActive).toBe(false);
     expect(edges).toEqual(['right']);
+    // 主权变化先于交接包交付（内核据此推迟一个微任务再决定入场方式）
+    expect(order).toEqual(['a:false', 'b:true', 'b:in']);
     expect(got[0]?.slots).toEqual([SLOT]);
   });
 

@@ -34,6 +34,7 @@ export const EN = {
   'menu.memory.clear.cancel': 'Cancel',
   'menu.resummon': 'Call {name} back',
   'menu.elsewhere': 'Your pet is in another tab',
+  'menu.callHere': 'Call it here',
   'fault.resting': "I'm not feeling well. Taking a rest.",
   'onboarding.hint': 'Click me, drag me, or right-click (long-press) to see what I can do',
   'skill.wait': 'One moment…',

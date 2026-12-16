@@ -273,6 +273,14 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
   - 非主权页菜单只有“它在别的标签页 / 叫它过来”与设置；点击“叫它过来”经 `requestPrimary` 发出请求（与焦点请求共用 3s 间隔）。
   - Studio 新增 `roam.html`（正式 `createPawge` + 换上 kit-motion 与 kit-brain 的 dummy-box），e2e 三引擎验证单主权、停放、菜单叫来、关闭接管与整页跳转接力。
 
+- P3.8b/c 实现说明（Studio 多宠与模拟台、美术与后端对比台）：
+  - 试验场改用正式 `createDefaultModules({ debug: true })`，只把舞台时钟换成可限帧的模拟时钟；模拟台提供 15 / 30 / 60 / 144fps 上限、24h 本地时刻滑块（经 `localHour` 注入心智层）、`visualViewport` 缩放模拟，以及“同一场景在各帧率下的轨迹偏差”对比（每 1/3s 采样，与 144fps 比较）。
+  - `kit-render-2d` 新增并导出占位资产生成器 `buildPlaceholderRigPack` / `buildPlaceholderPixelPack` / `buildPlaceholderAtlasPack`（覆盖全部核心与动作姿态，私有姿态沿用 idle），对比台、脚手架与测试共用；原测试夹具改为薄包装。
+  - 对比台 `art.html`：四种 2D 后端并排（80 / 120 / 240px × 亮暗 × 剪影），单后端的全部姿态 / 全部表情矩阵。一个 rAF 驱动全部格子；脚底原点吸附到整设备像素，与渲染管线一致，像素后端无接缝。
+  - 导入约定：SVG 部件的图形 id 写成 `附件名@骨骼`（或 `附件名__骨骼`），画板底边中点为脚底、画板高度对应 `heightUnits`，颜色映射到最近的色板令牌并提示不精确的映射；`<style>` 类规则与 `style` 属性改写为演示属性（页面在 `style-src 'self'` 下），脚本、事件属性与外链一律去掉。Aseprite 导出选 Hash / Array 并勾选 Tags：标签名即姿态，`reverse` / `pingpong` 展开，标签 User Data 写接触标记（`footDown:0,2`），名为 `blink` / `expr-<表情>` 的单帧标签作叠加层。glTF 用 `inspectGlb` 做结构检查，通过后可原样导出。
+  - 编辑器：骨骼树 + 数值编辑（位置、旋转、长度、缩放），片段时间轴拖动（从头以 1/120s 子步重放，时间驱动片段才能对上），旋转关键帧增删；每次编辑过完整校验器，合格才替换预览，不合格保留上一份合格资产并列出问题。
+  - 导出：RigPack / PixelPack / AtlasPack JSON（图集图片内联 base64，与校验器拒收 URL 的约束一致）与 glb 原文件。3D 后端不放进 2D 对比台，3D 预览留给 P4.1 选型对比。
+
 - **阶段 3 准出**：跨刷新率物理一致；24h 自主生活零死循环零卡死；强关漫游主权页 `< 50ms` 接管；跨版本迁移与重置防回写全绿。
 
 ---

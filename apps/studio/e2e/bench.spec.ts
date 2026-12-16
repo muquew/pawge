@@ -36,11 +36,16 @@ test.describe('Studio 多宠与模拟台（P3.8）', () => {
 
   test('帧率上限：舞台按 15 / 30fps 发帧', async ({ page }) => {
     await open(page, '?pets=1');
+    const measured = (): Promise<number> => page.evaluate(() => window.__pawgeStudio?.pawge.getDiagnostics().measuredFps ?? 0);
+    await page.waitForTimeout(1500);
+    // 上限不可能高于原生刷新：无 GPU 的 CI 上 WebKit 无头模式原生帧率可能远低于 60
+    const native = await measured();
+    expect(native).toBeGreaterThan(0);
     for (const cap of [15, 30]) {
       await page.locator('#studio-fps').selectOption(String(cap));
       await page.waitForTimeout(1500);
-      const fps = await page.evaluate(() => window.__pawgeStudio?.pawge.getDiagnostics().measuredFps ?? 0);
-      expect(fps).toBeGreaterThan(cap * 0.7);
+      const fps = await measured();
+      expect(fps).toBeGreaterThan(Math.min(cap, native) * 0.7);
       expect(fps).toBeLessThan(cap * 1.25);
     }
     await page.locator('#studio-fps').selectOption('native');

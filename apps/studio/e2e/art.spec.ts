@@ -32,8 +32,9 @@ test.describe('Studio 美术与后端对比台（P3.8）', () => {
     await page.locator('#art-silhouette').check();
     await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('cmp:')).length).toBe(24);
     await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('cmp:') && !c.painted).length, { timeout: 5000 }).toBe(0);
-    await page.locator('#art-compare').screenshot({ path: test.info().outputPath('compare.png') });
+    // 先断言零报错再截图：Playwright 截图会注入隐藏光标的样式，WebKit 在严苛 CSP 下会为它记一条拒绝日志
     expect(errors).toEqual([]);
+    await page.locator('#art-compare').screenshot({ path: test.info().outputPath('compare.png'), caret: 'initial', animations: 'allow' });
   });
 
   test('单一后端矩阵：全部姿态、全部表情都能画出', async ({ page }) => {

@@ -28,7 +28,7 @@ async function scrollTo(page: Page, selector: string): Promise<void> {
 
 test.describe('Studio 技能检视台：阶段 2 准出', () => {
   test('任意技能 × 目标 × 四档 domEffects：每一档都完整走完，结束后零残留', async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(360_000);
     const { pageErrors, warnings } = await open(page);
     await scrollTo(page, '#pg-article');
     const out = await page.evaluate(async () => {
@@ -42,8 +42,9 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
         for (const policy of ['full', 'composite-only', 'overlay-only', 'off'] as const) {
           s.setPolicy(policy);
           const el = document.querySelector(sel);
-          // 灰盒运动件寻路朴素，WebKit 在 CI 上走到目标卡片可能超过 15s：给 30s
-          const end = s.nextSkillEnd(slot, 30_000, skill);
+          // 内核单帧步长有上限（帧率过低时模拟慢于真实时间）：无 GPU 的 CI 上 WebKit 原生帧率可能只有个位数，
+          // 灰盒走到目标卡片的真实耗时因此成倍拉长。等待上限给 75s，失败时把实测帧率记进现场
+          const end = s.nextSkillEnd(slot, 75_000, skill);
           const ok = el !== null && s.castSkill(slot, skill, el);
           const r = ok ? await end : null;
           const stage = ok ? (r?.stage ?? 'timeout') : 'rejected';
@@ -51,7 +52,7 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
           // 失败时留下现场（姿态、安全裁决）供 CI 日志定位，不参与断言
           if (stage !== 'complete' && stage !== 'rejected') {
             const st = s.pets.get(slot)?.getInspectState?.();
-            notes.push(`${skill}/${policy}: ${JSON.stringify(st ?? null).slice(0, 400)}`);
+            notes.push(`${skill}/${policy}: fps=${String(s.pawge.getDiagnostics().measuredFps)} ${JSON.stringify(st ?? null).slice(0, 400)}`);
           }
           // 冷却与配额：Studio 用点播，等冷却结束再试下一档
           await new Promise((res) => setTimeout(res, 50));
@@ -65,8 +66,8 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
     expect(out.csp).toEqual([]);
     expect(pageErrors).toEqual([]);
     // 每个用例至少第一档完整走完；冷却期内的后续档位可能被拒（点播受冷却约束），但绝不超时
-    expect(out.results.filter((r) => r.endsWith('timeout'))).toEqual([]);
     const context = `\nresults: ${out.results.join(', ')}\nnotes: ${out.notes.join('\n')}\nwarnings: ${warnings.slice(-20).join('\n')}`;
+    expect(out.results.filter((r) => r.endsWith('timeout')), context).toEqual([]);
     for (const skill of ['bump', 'tilt', 'lens', 'mark']) expect(out.results, context).toContain(`${skill}/full:complete`);
   });
 

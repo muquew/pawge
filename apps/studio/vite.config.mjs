@@ -22,6 +22,6 @@ export const STUDIO_CSP = [
 export default defineConfig({
   plugins: [react()],
   resolve: { conditions: ['@pawge/source', ...defaultClientConditions] },
-  build: { target: 'es2022', sourcemap: true, rollupOptions: { input: { main: 'index.html', frame: 'frame.html', roam: 'roam.html' } } },
+  build: { target: 'es2022', sourcemap: true, rollupOptions: { input: { main: 'index.html', frame: 'frame.html', roam: 'roam.html', art: 'art.html' } } },
   preview: { headers: { 'Content-Security-Policy': STUDIO_CSP } },
 });

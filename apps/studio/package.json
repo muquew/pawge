@@ -22,6 +22,7 @@
     "@pawge/kit-skills": "workspace:*",
     "@pawge/perception": "workspace:*",
     "@pawge/pet-bookmark": "workspace:*",
+    "@pawge/pet-chameleon": "workspace:*",
     "@pawge/pet-dummy-box": "workspace:*",
     "@pawge/sdk": "workspace:*",
     "@pawge/stage": "workspace:*",

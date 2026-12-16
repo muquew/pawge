@@ -23,11 +23,43 @@ export interface PixelPackV1 {
   readonly frames: ReadonlyArray<string>;
   readonly clips: Readonly<Record<string, FrameClip>>;
   /** 表情叠加层：帧号 + 相对五官原点的偏移；叠在躯体帧之上 */
-  readonly expressions?: Readonly<Record<string, PixelOverlay>> | undefined;
+  readonly expressions?: Readonly<Record<string, PixelExpression>> | undefined;
   readonly blink?: PixelOverlay | undefined;
   /** 眼珠叠加层：按视线整像素平移，最大 range 像素 */
   readonly pupils?: (PixelOverlay & { readonly range: number }) | undefined;
+  /**
+   * 多只独立眼（炮塔眼，蓝图 2.5 变色龙）：给出时取代 pupils / blink。
+   * 第一只眼跟随视线；其余眼按 independence 混入自己的游移，两只眼可以各看一边。
+   */
+  readonly eyes?: ReadonlyArray<PixelEye> | undefined;
+  /** 拟态换色时新颜色从头到尾扫过全身的时长（秒）；缺省或 0 为整体渐变 */
+  readonly paletteSweepSec?: number | undefined;
   readonly chains?: ReadonlyArray<PixelChain> | undefined;
+}
+
+/**
+ * 表情叠加：over 为真时画在眼睛之上（眉线、腮红）；pupils 按眼替换眼珠帧（眯眼、瞪大、眼睑下垂随眼珠移动）；
+ * mouth 单独成层，片段声明 mouth: 'baked'（张嘴吐舌等嘴型已画在躯体帧里）时不画。
+ */
+export interface PixelExpression extends PixelOverlay {
+  readonly over?: boolean | undefined;
+  readonly pupils?: ReadonlyArray<number> | undefined;
+  readonly mouth?: PixelOverlay | undefined;
+}
+
+/** 一只眼：眼珠帧与闭眼帧都是整帧叠加层（内容画在眼睛的待机位置），随五官偏移与视线整像素平移 */
+export interface PixelEye {
+  /** 眼心在帧画布中的位置（逻辑像素），用于视线起点 */
+  readonly x: number;
+  readonly y: number;
+  /** 睁眼的眼珠帧 */
+  readonly frame: number;
+  /** 闭眼帧（眨眼与睡觉） */
+  readonly closed: number;
+  /** 眼珠最大平移（逻辑像素） */
+  readonly range: number;
+  /** 0 = 完全跟随视线，1 = 完全自顾自地游移 */
+  readonly independence: number;
 }
 
 /** 令牌色（tone ∈ [-1, 1]：负值向黑、正值向白混合）或固定色 */
@@ -106,10 +138,44 @@ export function validatePixelPack(raw: unknown): string[] {
     if (!finite(v['x']) || !finite(v['y'])) p.push(`${where} 必须包含 x / y`);
     if (extra && (!finite(v['range']) || v['range'] < 0)) p.push(`${where} 的 range 必须是非负数`);
   };
+  const frameRef = (where: string, f: unknown): void => {
+    if (!Number.isInteger(f) || (f as number) < 0 || (f as number) >= frames.length) p.push(`${where} 引用了不存在的帧`);
+  };
+  const eyeCount = Array.isArray(r['eyes']) ? (r['eyes'] as unknown[]).length : 0;
   if (r['expressions'] !== undefined) {
     if (typeof r['expressions'] !== 'object' || r['expressions'] === null) p.push('expressions 必须是对象');
-    else for (const [e, o] of Object.entries(r['expressions'])) overlay(`表情 ${e}`, o);
+    else
+      for (const [e, o] of Object.entries(r['expressions'])) {
+        overlay(`表情 ${e}`, o);
+        const x = (o ?? {}) as Record<string, unknown>;
+        if (x['over'] !== undefined && typeof x['over'] !== 'boolean') p.push(`表情 ${e} 的 over 必须是布尔值`);
+        if (x['mouth'] !== undefined) overlay(`表情 ${e} 的 mouth`, x['mouth']);
+        if (x['pupils'] !== undefined) {
+          if (!Array.isArray(x['pupils']) || x['pupils'].length !== eyeCount) p.push(`表情 ${e} 的 pupils 长度必须等于 eyes 数量`);
+          else (x['pupils'] as unknown[]).forEach((f, i) => frameRef(`表情 ${e} 的 pupils[${String(i)}]`, f));
+        }
+      }
   }
+  if (r['eyes'] !== undefined) {
+    if (!Array.isArray(r['eyes']) || r['eyes'].length === 0) p.push('eyes 必须是非空数组');
+    else
+      (r['eyes'] as unknown[]).forEach((raw, i) => {
+        const o = (raw ?? {}) as Record<string, unknown>;
+        const w = `eyes[${String(i)}]`;
+        if (!finite(o['x']) || !finite(o['y'])) p.push(`${w} 必须包含 x / y`);
+        frameRef(`${w} 的 frame`, o['frame']);
+        frameRef(`${w} 的 closed`, o['closed']);
+        if (!finite(o['range']) || o['range'] < 0) p.push(`${w} 的 range 必须是非负数`);
+        if (!finite(o['independence']) || o['independence'] < 0 || o['independence'] > 1) p.push(`${w} 的 independence 必须在 [0, 1]`);
+      });
+  }
+  if (r['paletteSweepSec'] !== undefined && (!finite(r['paletteSweepSec']) || r['paletteSweepSec'] < 0)) p.push('paletteSweepSec 必须是非负数');
+  if (r['clips'] && typeof r['clips'] === 'object')
+    for (const [name, c] of Object.entries(r['clips'] as Record<string, unknown>)) {
+      const look = (c as Record<string, unknown> | null)?.['look'];
+      if (look === undefined || !Array.isArray(look)) continue;
+      for (const row of look as unknown[]) if (!Array.isArray(row) || row.length !== eyeCount) p.push(`PixelPack 片段 ${name} 的 look 每帧必须给出 ${String(eyeCount)} 只眼的视线`);
+    }
   if (r['blink'] !== undefined) overlay('blink', r['blink']);
   if (r['pupils'] !== undefined) overlay('pupils', r['pupils'], true);
   if (r['chains'] !== undefined) {

@@ -47,6 +47,9 @@
       "path": "./pets/bookmark"
     },
     {
+      "path": "./pets/chameleon"
+    },
+    {
       "path": "./packages/core"
     },
     {

@@ -1,0 +1,262 @@
+import type { EffectTier, PageSnapshot } from '@pawge/contracts';
+import { allowedTierFor } from '@pawge/kit-skills';
+import { Canvas2DPipeline } from '@pawge/kit-render-2d';
+import {
+  createFakeSkillContext,
+  createFakeWorld,
+  createSnapshot,
+  describePetModuleConformance,
+  describeSkillConformance,
+  drivePet,
+  entityId,
+  withSeededRandom,
+} from '@pawge/testkit';
+import { DOM_EFFECTS_POLICIES } from '@pawge/vocab';
+import { describe, expect, it } from 'vitest';
+import {
+  CAMO_HOLD_SEC,
+  CHAMELEON_CHARACTER,
+  CHAMELEON_LOCALES,
+  CHAMELEON_META,
+  CHAMELEON_PERSONALITY,
+  CHAMELEON_POSE_STYLE,
+  CHAMELEON_PRIVATE_POSES,
+  CHAMELEON_VOICE,
+  HIDE_AND_PEEK,
+  SHY_CAMOUFLAGE,
+  createChameleon,
+  createChameleonPipeline,
+  createChameleonSkills,
+} from '../src/index.js';
+
+const character = CHAMELEON_CHARACTER;
+
+describePetModuleConformance('chameleon', { create: createChameleon, character });
+for (const skill of createChameleonSkills()) {
+  describeSkillConformance(`chameleon ${skill.meta.id}`, { create: () => createChameleonSkills().find((s) => s.meta.id === skill.meta.id) ?? skill });
+}
+
+/** 蓝图 2.5.3 台词表：键 → [中文首条, 英文首条]（line.hint.first 与书签精灵相同） */
+const BLUEPRINT_LINES: Readonly<Record<string, readonly [string, string]>> = {
+  'line.hello.first': ['……你看得见我？', '...You can see me?'],
+  'line.hello.again': ['又是你！我记得你', "It's you again! I remember."],
+  'line.hint.first': ['点我、拖我，右键（长按）看看我会什么', 'Tap me, drag me, right-click (or long-press) to see what I can do.'],
+  'line.petted': ['咕噜……', 'Purr...'],
+  'line.poked.annoyed': ['再戳我就变成墙了', "Poke again and I'll turn into the wall."],
+  'line.thrown.dizzy': ['天、天在转……', 'The sky is spinning...'],
+  'line.wake': ['我没睡！我在伪装！', "I wasn't asleep! I was camouflaged!"],
+  'line.sleep': ['隐身休息中', 'Going invisible for a nap.'],
+  'line.skill.noTarget': ['找不到可以{verb}的东西', "Can't find anything to {verb}."],
+  'line.skill.wait': ['等等，我舌头还没收回来', "Wait, my tongue's still out."],
+  'line.skill.interrupted': ['吓我一跳！', 'You startled me!'],
+  'line.peer.greet': ['嘘，你别暴露我', "Shh, don't give me away."],
+  'line.route.new': ['新地方，先躲起来看看', 'New place. Hiding first.'],
+  'line.roam.leave': ['我溜了', 'Slipping away.'],
+  'line.privacy.cover': ['闭眼了！两只都闭了！', 'Eyes shut! Both of them!'],
+};
+
+/** 蓝图 2.5.3 技能名与起手喊名、5.9 技能清单 */
+const BLUEPRINT_SKILLS: ReadonlyArray<{ id: string; name: readonly [string, string]; call: readonly [string, string]; verbs: string[]; maxTier: EffectTier; trigger: string; userTargeting: boolean }> = [
+  { id: 'camouflage', name: ['拟态变色', 'Camouflage'], call: ['你看不见我', "You can't see me."], verbs: ['mark'], maxTier: 'overlay', trigger: 'both', userTargeting: false },
+  { id: 'tongue-pull', name: ['吐舌拽按钮', 'Tongue Tug'], call: ['嗖——', 'Thwip!'], verbs: ['tilt'], maxTier: 'composite', trigger: 'both', userTargeting: true },
+  { id: 'tongue-glyph', name: ['舌卷一个字', 'Letter Snatch'], call: ['这个字归我了', 'This letter is mine.'], verbs: ['pluck'], maxTier: 'proxy', trigger: 'both', userTargeting: true },
+  { id: 'badge-carry', name: ['叼走小徽章', 'Badge Heist'], call: ['借走一下下', 'Just borrowing it.'], verbs: ['lift'], maxTier: 'proxy', trigger: 'user', userTargeting: true },
+  { id: 'card-hop', name: ['跳踩卡片', 'Card Hop'], call: ['嘿！', 'Hup!'], verbs: ['press'], maxTier: 'composite', trigger: 'auto', userTargeting: false },
+  { id: 'shed', name: ['蜕皮', 'Shed'], call: ['换件新衣服', 'New outfit!'], verbs: ['mark'], maxTier: 'overlay', trigger: 'auto', userTargeting: false },
+];
+
+describe('像素变色龙角色档案（蓝图 2.5）', () => {
+  it('性格、作息、体型与音色', () => {
+    expect(CHAMELEON_PERSONALITY).toEqual({ curious: 0.95, playful: 0.75, studious: 0.3, social: 0.4, shy: 0.65 });
+    expect(character.heightPx).toBe(64);
+    expect(CHAMELEON_META.renderMode).toBe(character.variants.find((v) => v.id === character.defaultVariant)?.renderMode);
+    expect(CHAMELEON_VOICE).toEqual({ pitch: 1.25, brightness: 0.8 });
+  });
+
+  it('私有姿态都有回退目标，且经 poseStyle 出现在日常里', () => {
+    for (const pose of CHAMELEON_PRIVATE_POSES) {
+      expect(character.fallback[pose]).toBeDefined();
+      expect(Object.values(CHAMELEON_POSE_STYLE).flat().map(([p]) => p)).toContain(pose);
+    }
+    expect(character.fallback['x-sneaky']).toBe('happy');
+    expect(character.fallback['x-blep']).toBe('curious');
+  });
+
+  it('词典：中英键集合一致；每条台词至少两条变体；首条与蓝图台词表一致', () => {
+    const zh = CHAMELEON_LOCALES['zh'] ?? {};
+    const en = CHAMELEON_LOCALES['en'] ?? {};
+    expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort());
+    for (const [key, [z, e]] of Object.entries(BLUEPRINT_LINES)) {
+      expect(zh[key], key).toBe(z);
+      expect(en[key], key).toBe(e);
+    }
+    const lineKeys = Object.keys(zh).filter((k) => (k.startsWith('line.') || k.endsWith('.call')) && !k.includes('#'));
+    for (const k of lineKeys) {
+      expect(zh[`${k}#2`], `${k} 缺少第二条变体`).toBeDefined();
+      const params = (s: string): string[] => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1] ?? '').sort();
+      expect(params(zh[k] ?? ''), k).toEqual(params(en[k] ?? ''));
+    }
+    // 技能用到的每个动词都有词
+    for (const s of createChameleonSkills()) for (const v of s.verbs) expect(zh[`verb.${v}`], v).toBeDefined();
+  });
+
+  it('六个技能：id、名称、喊名、动词、最高等级与触发方式符合 5.9；招牌技能是拟态变色', () => {
+    const skills = createChameleonSkills();
+    expect(skills.map((s) => s.meta.id)).toEqual(BLUEPRINT_SKILLS.map((s) => s.id));
+    for (const spec of BLUEPRINT_SKILLS) {
+      const s = skills.find((x) => x.meta.id === spec.id);
+      expect(s).toBeDefined();
+      if (!s) continue;
+      expect([...s.verbs]).toEqual(spec.verbs);
+      expect(s.meta.maxTier).toBe(spec.maxTier);
+      expect(s.meta.trigger).toBe(spec.trigger);
+      expect(s.meta.userTargeting).toBe(spec.userTargeting);
+      expect(s.meta.nameKey).toBe(`skill.${spec.id}.name`);
+      expect(CHAMELEON_LOCALES['zh']?.[`skill.${spec.id}.name`]).toBe(spec.name[0]);
+      expect(CHAMELEON_LOCALES['en']?.[`skill.${spec.id}.name`]).toBe(spec.name[1]);
+      expect(CHAMELEON_LOCALES['zh']?.[`skill.${spec.id}.call`]).toBe(spec.call[0]);
+      expect(CHAMELEON_LOCALES['en']?.[`skill.${spec.id}.call`]).toBe(spec.call[1]);
+    }
+    expect(skills.filter((s) => s.meta.signature === true).map((s) => s.meta.id)).toEqual(['camouflage']);
+  });
+
+  it('管线：像素风 Canvas 2D（整像素吸附）', () => {
+    expect(createChameleonPipeline('pixel')).toBeInstanceOf(Canvas2DPipeline);
+  });
+});
+
+/** 默认快照里加一张米黄色卡片、站在上面（拟态与蜕皮都作用于脚下平台） */
+function anchoredSnapshot(): PageSnapshot {
+  const snap = createSnapshot();
+  return { ...snap, platforms: snap.platforms.map((p) => (p.id === entityId('card-a') ? { ...p, surfaceColor: [250, 236, 200, 255] as const } : p)) };
+}
+
+describe('六个技能在四档 domEffects 策略下都完整表演（蓝图 5.2、5.8、5.9）', () => {
+  const snap = anchoredSnapshot();
+  const NORMAL = { mode: 'normal', avoidRects: [], allowSkills: true, allowDomEffects: true } as const;
+  for (const skill of createChameleonSkills()) {
+    for (const policy of DOM_EFFECTS_POLICIES) {
+      it(`${skill.meta.id} · domEffects ${policy}：走完四个阶段、喊出起手台词、摆出姿态，结束零残留`, async () => {
+        const s = createChameleonSkills().find((x) => x.meta.id === skill.meta.id) ?? skill;
+        const fw = createFakeWorld({ snapshot: snap });
+        fw.sandbox.setPolicy(policy);
+        const probe = createFakeSkillContext(fw);
+        probe.ctx.locomotion.navigateToPlatform(entityId('card-a'));
+        const target = s.scoreSuitability(snap, probe.ctx.locomotion.getState()).targetId;
+        expect(target, '默认快照里应能找到目标').not.toBeNull();
+        const platform = snap.platforms.find((p) => p.id === target) ?? null;
+        const tier: EffectTier = allowedTierFor({ maxTier: s.meta.maxTier, policy, reducedMotion: false, safety: NORMAL, verbs: s.verbs, platform });
+        const fc = createFakeSkillContext(fw, { allowedTier: tier, targetPlatformId: target, origin: 'user' });
+        const st = { done: false };
+        const p = s.execute(fc.ctx).finally(() => {
+          st.done = true;
+        });
+        for (let t = 0; t < 30 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+        await p;
+        expect(st.done).toBe(true);
+        expect(fc.stages).toEqual(['approach', 'windup', 'sustain', 'resolve']);
+        expect(fc.poses.length).toBeGreaterThanOrEqual(3);
+        expect(fw.bubbles.some((b) => b !== 'hide' && b.key === `skill.${s.meta.id}.call`)).toBe(true);
+        expect(fw.sandbox.activeLeaseCount).toBe(0);
+        expect(fc.liveLayers.size).toBe(0);
+        if (policy === 'off' || policy === 'overlay-only') expect(fw.sandbox.leases.length, '只允许覆盖层时不签发 DOM 租约').toBe(0);
+        // 舌头类技能都摆出弹射吐舌；拟态变成脚下平台的颜色再还原；蜕皮在任何策略下都留下 T0 印记
+        if (s.meta.id.startsWith('tongue') || s.meta.id === 'badge-carry') expect(fc.poses.map((x) => x.pose)).toContain('x-tongueShot');
+        if (s.meta.id === 'camouflage') {
+          expect(fc.palette).toEqual([[250, 236, 200], null]);
+          expect(fc.poses.map((x) => x.pose)).toContain('x-camoFreeze');
+        }
+        if (s.meta.id === 'shed') expect(fc.decals.length).toBeGreaterThan(0);
+      });
+    }
+  }
+
+  it(`拟态定格保持约 ${String(CAMO_HOLD_SEC)} 秒才变回来`, async () => {
+    const s = createChameleonSkills()[0];
+    if (!s) throw new Error('skill');
+    const fw = createFakeWorld({ snapshot: snap });
+    const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: entityId('card-a') });
+    const st = { done: false };
+    const p = s.execute(fc.ctx).finally(() => {
+      st.done = true;
+    });
+    let changedAt = -1;
+    let restoredAt = -1;
+    for (let t = 0; t < 30 && !st.done; t += 1 / 30) {
+      await fc.pump(1 / 30);
+      if (changedAt < 0 && fc.palette.length > 0) changedAt = t;
+      if (restoredAt < 0 && fc.palette.length > 1) restoredAt = t;
+    }
+    await p;
+    expect(restoredAt - changedAt).toBeGreaterThan(CAMO_HOLD_SEC - 0.2);
+  });
+});
+
+describe('怕生性格的专属意图（蓝图 2.5.1、8.4）', () => {
+  const base = {
+    reducedMotion: false,
+    schedule: 1,
+    personality: CHAMELEON_PERSONALITY,
+    random: () => 0.3,
+  };
+  it('有卡片可躲时，“躲卡片后偷看”的效用高于内置的探访与巡逻上限', () => {
+    const snap = createSnapshot();
+    const withOcc = { ...snap, occluders: [{ id: 'occ', rect: { x: 0, y: 0, width: 100, height: 100 }, alwaysFront: false } as unknown as PageSnapshot['occluders'][number]] };
+    const ctx = { ...base, snapshot: withOcc, stimuli: { arousal: 0, annoyance: 0, warmth: 0 } } as unknown as Parameters<typeof HIDE_AND_PEEK.score>[0];
+    // 内置 visitInterestingElement 在好奇满值时最多 0.15 + 0.45 + 0.95 × 0.2 = 0.79；这里平时就接近它，被惹烦后更高
+    expect(HIDE_AND_PEEK.score(ctx)).toBeGreaterThan(0.68);
+    expect(HIDE_AND_PEEK.decide(ctx)).toMatchObject({ type: 'peek', occluderId: 'occ' });
+    const noOcc = { ...ctx, snapshot: { ...snap, occluders: [] } } as typeof ctx;
+    expect(HIDE_AND_PEEK.score(noOcc)).toBe(0);
+  });
+
+  it('被连戳或高速抛掷后（烦躁高）更想害羞地伪装定格：拟态就绪时直接变色，否则摆伪装定格', () => {
+    const calm = { ...base, stimuli: { arousal: 0, annoyance: 5, warmth: 0 }, availableSkills: [] } as unknown as Parameters<typeof SHY_CAMOUFLAGE.score>[0];
+    expect(SHY_CAMOUFLAGE.score(calm)).toBe(0);
+    const upset = { ...calm, stimuli: { arousal: 0, annoyance: 60, warmth: 0 } } as typeof calm;
+    expect(SHY_CAMOUFLAGE.score(upset)).toBeGreaterThan(0.9);
+    expect(SHY_CAMOUFLAGE.decide(upset)).toMatchObject({ type: 'pose', pose: 'x-camoFreeze', expression: 'shy' });
+    const ready = { ...upset, availableSkills: [{ meta: { id: 'camouflage' }, ready: true, bestTargetId: 'card-a', score: 0.6 }] } as unknown as typeof calm;
+    expect(SHY_CAMOUFLAGE.decide(ready)).toEqual({ type: 'castSkill', skillId: 'camouflage', targetPlatformId: 'card-a' });
+  });
+});
+
+describe('组装后的像素变色龙', () => {
+  it('约定台词：初次招呼后说操作提示；进入隐私回避时说“闭眼了”', async () => {
+    await withSeededRandom(9, async () => {
+      const pet = createChameleon();
+      const fw = createFakeWorld();
+      await pet.mount(fw.world);
+      const keys = (): string[] => fw.bubbles.flatMap((b) => (b !== 'hide' && b.key !== undefined ? [b.key] : []));
+      drivePet(pet, fw, { fps: 60, seconds: 14 });
+      expect(keys()).toContain('line.hello.first');
+      expect(keys()).toContain('line.hint.first');
+      fw.setSafety('avertGaze');
+      drivePet(pet, fw, { fps: 60, seconds: 0.5 });
+      expect(keys()).toContain('line.privacy.cover');
+      pet.unmount();
+    });
+  });
+
+  it('60fps 自主生活 600s：数值有限、动作多样、会说台词', async () => {
+    await withSeededRandom(64, async () => {
+      const pet = createChameleon();
+      const fw = createFakeWorld();
+      await pet.mount(fw.world);
+      const actions = new Set<string>();
+      drivePet(pet, fw, {
+        fps: 60,
+        seconds: 600,
+        onFrame: () => {
+          const s = fw.states.at(-1);
+          if (!s) return;
+          actions.add(s.action);
+          expect(Number.isFinite(s.x ?? 0) && Number.isFinite(s.y ?? 0)).toBe(true);
+        },
+      });
+      expect(actions.size).toBeGreaterThanOrEqual(4);
+      expect(fw.bubbles.some((b) => b !== 'hide' && b.key?.startsWith('line.') === true)).toBe(true);
+      pet.unmount();
+    });
+  }, 120_000);
+});

@@ -95,6 +95,9 @@ importers:
       '@pawge/pet-bookmark':
         specifier: workspace:*
         version: link:../../pets/bookmark
+      '@pawge/pet-chameleon':
+        specifier: workspace:*
+        version: link:../../pets/chameleon
       '@pawge/pet-dummy-box':
         specifier: workspace:*
         version: link:../../pets/dummy-box
@@ -384,6 +387,34 @@ importers:
       '@pawge/kit-render-3d':
         specifier: workspace:*
         version: link:../../packages/kit-render-3d
+      '@pawge/kit-skills':
+        specifier: workspace:*
+        version: link:../../packages/kit-skills
+      '@pawge/vocab':
+        specifier: workspace:*
+        version: link:../../packages/vocab
+    devDependencies:
+      '@pawge/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+      '@vitest/browser-playwright':
+        specifier: 5.1.2
+        version: 5.1.2(playwright@1.63.0)(vite@8.4.3(@types/node@22.20.8)(yaml@2.9.1))(vitest@5.1.2)
+
+  pets/chameleon:
+    dependencies:
+      '@pawge/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@pawge/kit-brain':
+        specifier: workspace:*
+        version: link:../../packages/kit-brain
+      '@pawge/kit-motion':
+        specifier: workspace:*
+        version: link:../../packages/kit-motion
+      '@pawge/kit-render-2d':
+        specifier: workspace:*
+        version: link:../../packages/kit-render-2d
       '@pawge/kit-skills':
         specifier: workspace:*
         version: link:../../packages/kit-skills

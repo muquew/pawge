@@ -13,11 +13,12 @@ import {
   RigPuppet,
   validateAtlasPack,
   validatePixelPack,
+  type PixelPackV1,
   validateRigPack,
 } from '../src/index.js';
 import { ATLAS_COLOR, buildAtlasFixture } from './fixtures/atlas.js';
 import { FIXTURE_CHARACTER } from './fixtures/character.js';
-import { buildPixelFixture } from './fixtures/pixel.js';
+import { buildPixelFixture, PX_H, PX_W } from './fixtures/pixel.js';
 import { buildRigFixture } from './fixtures/rig.js';
 
 const RIG = buildRigFixture();
@@ -430,6 +431,95 @@ describe('PixelPuppet', () => {
     expect(validatePixelPack({ ...PIXEL, frames: ['AAAA', ...PIXEL.frames.slice(1)] }).join('\n')).toContain('数据不足');
     expect(validatePixelPack({ ...PIXEL, blink: { frame: 99, x: 0, y: 0 } }).join('\n')).toContain('不存在的帧');
     expect(validatePixelPack({ ...PIXEL, palette: [{ color: 'red' }] }).join('\n')).toContain('固定色');
+  });
+  /**
+   * 炮塔眼夹具：在占位包上加两只单像素眼（红 / 绿）、一张嘴型叠加帧（蓝），
+   * 第二只眼完全独立游移；peek 片段用 look 让两只眼各看一边；lick 片段的嘴型画在躯体帧里。
+   */
+  function turretPack(): PixelPackV1 {
+    const one = (x: number, y: number, c: number): string => {
+      const px = new Uint8Array(PX_W * PX_H);
+      px[y * PX_W + x] = c;
+      return encodePixelFrame(px, 4);
+    };
+    const base = PIXEL.frames.length;
+    return {
+      ...PIXEL,
+      palette: [...PIXEL.palette, { color: '#ff0000' }, { color: '#00ff00' }, { color: '#0000ff' }],
+      frames: [...PIXEL.frames, one(14, 8, 6), one(8, 8, 7), one(14, 9, 1), one(8, 9, 1), one(12, 20, 8), one(0, 0, 0)],
+      blink: undefined,
+      pupils: undefined,
+      eyes: [
+        { x: 14, y: 8, frame: base, closed: base + 2, range: 2, independence: 0 },
+        { x: 8, y: 8, frame: base + 1, closed: base + 3, range: 2, independence: 1 },
+      ],
+      expressions: { neutral: { frame: base + 5, x: 0, y: 0, over: true, mouth: { frame: base + 4, x: 0, y: 0 } } },
+      clips: {
+        ...PIXEL.clips,
+        peek: { frames: [0], durationMs: 200, loop: true, look: [[[1, 0], [-1, 0]]] },
+        lick: { ...(PIXEL.clips['lick'] ?? { frames: [0], durationMs: 100, loop: true }), mouth: 'baked', expressions: undefined } as never,
+      },
+    };
+  }
+  /** 找出某个纯色像素块所在的资产格（x, y）；找不到返回 null */
+  const find = (c: ReturnType<typeof canvas>, rgb: readonly [number, number, number]): readonly [number, number] | null => {
+    const d = c.ctx.getImageData(370, 530, 60, 75).data;
+    for (let i = 0; i < d.length; i += 4)
+      if (d[i] === rgb[0] && d[i + 1] === rgb[1] && d[i + 2] === rgb[2]) {
+        const k = i / 4;
+        return [Math.floor((370 + (k % 60) - 400) / 2) + 12, Math.floor((530 + Math.floor(k / 60) - 600) / 2) + 32];
+      }
+    return null;
+  };
+
+  it('炮塔眼校验：眼帧越界、independence 越界、表情眼珠数量不符、look 每帧眼数不符都被拒收', () => {
+    const t = turretPack();
+    expect(validatePixelPack(t)).toEqual([]);
+    expect(validatePixelPack({ ...t, eyes: [{ x: 1, y: 1, frame: 999, closed: 0, range: 1, independence: 0 }] }).join('\n')).toContain('不存在的帧');
+    expect(validatePixelPack({ ...t, eyes: [{ x: 1, y: 1, frame: 0, closed: 0, range: 1, independence: 2 }] }).join('\n')).toContain('independence');
+    expect(validatePixelPack({ ...t, expressions: { neutral: { frame: 0, x: 0, y: 0, pupils: [0] } } }).join('\n')).toContain('pupils 长度');
+    expect(validatePixelPack({ ...t, clips: { ...t.clips, peek: { frames: [0], durationMs: 100, loop: true, look: [[[0, 0]]] } } }).join('\n')).toContain('look 每帧');
+  });
+
+  it('炮塔眼：第一只眼跟视线；片段 look 让两只眼各看一边；嘴型叠加层在 baked 片段里不画', () => {
+    const p = new PixelPuppet({ character, pack: turretPack(), random: () => 0.5 });
+    p.mount(TEST_VIEWPORT);
+    // 视线向右：第一只眼的瞳孔向右移（最多 range = 2 格）
+    run(p, 'idle', 1, { x: 400, y: 600, gazeTarget: { x: 1400, y: 560 } });
+    const a = canvas();
+    p.render2D(a.ctx, TEST_VIEWPORT);
+    expect(find(a, [255, 0, 0])?.[0]).toBeGreaterThan(14);
+    // 嘴型（蓝）在普通片段里画出来
+    expect(find(a, [0, 0, 255])).not.toBeNull();
+    // 两只眼各看一边
+    run(p, 'peek', 1, { x: 400, y: 600 });
+    const b = canvas();
+    p.render2D(b.ctx, TEST_VIEWPORT);
+    expect(find(b, [255, 0, 0])?.[0]).toBe(16);
+    expect(find(b, [0, 255, 0])?.[0]).toBe(6);
+    // baked：嘴型画在躯体帧里，表情嘴不叠
+    run(p, 'lick', 0.05, { x: 400, y: 600 });
+    const c = canvas();
+    p.render2D(c.ctx, TEST_VIEWPORT);
+    expect(find(c, [0, 0, 255])).toBeNull();
+    p.dispose();
+  });
+
+  it('拟态扫色（paletteSweepSec）：换色时新颜色从右（头）向左扫过，扫完后整体到位', () => {
+    const p = new PixelPuppet({ character, pack: { ...PIXEL, paletteSweepSec: 0.5 } });
+    p.mount(TEST_VIEWPORT);
+    run(p, 'idle', 0.2, { x: 400, y: 600 });
+    run(p, 'idle', 0.25, { x: 400, y: 600, paletteOverride: [230, 40, 30] });
+    const mid = canvas();
+    p.render2D(mid.ctx, TEST_VIEWPORT);
+    const red = (c: ReturnType<typeof canvas>, x: number): number => c.rgbAt(400 + (x - 12) * 2 + 1, 600 + (16 - 32) * 2 + 1)[0];
+    // 半程：右侧（x = 19）已变红，左侧（x = 5）还是原色
+    expect(red(mid, 19)).toBeGreaterThan(red(mid, 5) + 40);
+    run(p, 'idle', 1, { x: 400, y: 600, paletteOverride: [230, 40, 30] });
+    const end = canvas();
+    p.render2D(end.ctx, TEST_VIEWPORT);
+    expect(Math.abs(red(end, 19) - red(end, 5))).toBeLessThan(25);
+    p.dispose();
   });
 });
 

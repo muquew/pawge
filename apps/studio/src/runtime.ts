@@ -185,7 +185,7 @@ export interface StudioRuntime {
   readonly pawge: PawgeSdkInstance;
   readonly pets: Map<string, FaultablePet>;
   readonly sim: StudioSim;
-  /** 灰盒（四个纯代码插拔件）；kind 为 'kit' 时换上 kit-motion 与 kit-brain 正式实现，为 'bookmark' 时加旗舰书签精灵 */
+  /** 灰盒（四个纯代码插拔件）；kind 为 'kit' 时换上 kit-motion 与 kit-brain 正式实现，为 'bookmark' / 'chameleon' 时加对应的旗舰宠物 */
   addDummy(kind?: StudioPetKind): Promise<string | null>;
   /** 刷新率步长一致性对比（离线计算 15 / 30 / 60 / 144fps） */
   fpsCompare(scenario: CompareScenario['id']): CompareResult;

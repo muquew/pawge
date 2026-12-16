@@ -732,7 +732,7 @@ export interface CharacterSpec {
 
 1. **统一尺度与原点**：站立高度 `heightPx`（基准 `72px`，`scale` 再整体缩放）；脚底中心为原点；碰撞盒、`getPaintBounds()` 外扩与接触阴影都以此推导，换后端不改物理手感。
 2. **接触阴影归管线**：地面接触阴影由 `RenderPipeline` 按 `groundDistancePx` 统一绘制，后端不自绘，保证不同方案在同一页面上的落地感一致。
-3. **双主题可读**：`palette.outline` 与 `#ffffff` 的对比度 `>= 3:1`；暗色主题下运行时描边（`PaletteRemapper` 至少向白提亮 18%，仍不足时自适应提到恰好达标）与 `#111111` 的对比度 `>= 3:1`，因此深色描边的原设定无需为暗色主题改稿；Studio 在亮暗背景、`80 / 120 / 240px` 三档尺寸与纯剪影下逐姿态检查，剪影不可辨的姿态不得准出。
+3. **双主题可读**：`palette.outline` 与 `#ffffff` 的对比度 `>= 3:1`；暗色主题下运行时描边（`PaletteRemapper` 至少向白提亮 18%，仍不足时自适应提到达标并留 1% 余量，抵消 8 位取整误差）与 `#111111` 的对比度 `>= 3:1`，因此深色描边的原设定无需为暗色主题改稿；Studio 在亮暗背景、`80 / 120 / 240px` 三档尺寸与纯剪影下逐姿态检查，剪影不可辨的姿态不得准出。
 4. **动作时序归规格**：每个带接触的姿态在资产中声明标记时间点（骨骼与 3D 为片段时间，像素与图集为帧号），后端在播放到该点时经 `onMarker` 发出；技能只认标记，不认帧号。
 5. **语义色板令牌**：角色本色只按 `base / accent / outline / shade` 令牌取色；运行时调色板覆盖（变色龙拟态、暗色主题微调）只改令牌映射，不改资产。不属于角色本色的部件（眼白、金属夹、腮红、口腔等）可在资产中写 `#rrggbb` 字面固定色，不参与映射与拟态。
 6. **姿态回退**：后端在 `capabilities` 中声明实际支持的子集；缺失姿态沿 `fallback` 链回退到必备姿态，绝不出现空帧或 T 字姿态。
@@ -1776,7 +1776,7 @@ export interface PawgeInstance {
 2. **四种可互换的 2D 躯体后端**（第 2.3 节矩阵），均实现 `PuppetAdapter`，共享姿态 / 表情 / 接触标记命名：
    - `ProceduralVectorPuppet`：纯代码几何与参数化形变；
    - `RigPuppet`：加载 `RigPack`（骨骼树、插槽、刚性与蒙皮矢量附件、关键帧轨道与交叉淡化、可按片段切换弯向的两骨 IK、只旋转不拉伸的物理链），多视角附件切换实现手绘转身；
-   - `PixelPuppet`：加载 `PixelPack`（位打包索引色帧、部件锚点、调色板与运行时调色板插值）；
+   - `PixelPuppet`：加载 `PixelPack`（位打包索引色帧、部件锚点、调色板与运行时调色板插值）；可选扩展均为增量字段：`eyes`（多只独立眼窝，第 1 只跟随视线，其余按 `independence` 混入各自的游移，即“炮塔眼”）、表情帧可带 `over` / 每眼 `pupils` / `mouth`、`paletteSweepSec`（拟态换色从头部向尾部扫过而非整体渐变），片段可逐帧给出 `look`（每眼注视方向）、`eyes`（`open` / `closed` / `hidden`）与 `mouth`（`expression` / `baked`，后者表示嘴已画进躯体帧）；
    - `AtlasPuppet`：加载 `AtlasPack`（构建期内联的打包图集、帧表与锚点）。
 3. **共享助手**：`GazeAndTurnSolver`、`ExpressionBlender`、`PaletteRemapper`、`SpriteAnimator`、120 粒子零 GC `ParticlePool` 与 `128x128` 离屏 `HitTestHelper`（`alpha > 16` 像素级轮廓拾取）。
 

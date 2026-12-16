@@ -24,7 +24,7 @@ function start(): void {
   const ready = (async () => {
     await runtime.pawge.mount();
     const kindParam = params.get('kind');
-    const kind = kindParam === 'kit' || kindParam === 'bookmark' ? kindParam : 'gray';
+    const kind = kindParam === 'kit' || kindParam === 'bookmark' || kindParam === 'chameleon' ? kindParam : 'gray';
     for (let i = 0; i < petCount; i++) await runtime.addDummy(kind);
   })();
   window.__pawgeStudio = Object.assign(runtime, { cspViolations, ready });

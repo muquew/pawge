@@ -1,0 +1,29 @@
+{
+  "name": "@pawge/storage",
+  "version": "0.0.0",
+  "description": "存储与漫游域：信封版本化存储（IndexedDB / localStorage / 内存）、比较写入与合并、迁移、导入校验，以及 Web Locks 跨标签页灵魂漫游（蓝图 6.1、6.2）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@pawge/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsdown",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@pawge/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@pawge/testkit": "workspace:*",
+    "@playwright/test": "1.63.0",
+    "@vitest/browser-playwright": "5.1.2",
+    "rolldown": "^1.5.0"
+  }
+}

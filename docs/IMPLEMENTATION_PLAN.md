@@ -251,6 +251,13 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
   - `buildPlaceholderGlb(character)` 按角色规格生成完整占位角色，供 Studio 对比台（P3.8）与脚手架使用。
   - 集成验收：替换表新增 `kit-render-3d` 一行（dummy-box 加一套 toon3d 皮肤，换上 `ToonGltfPuppet` + `WebGLBodyPipeline({ fx: createFxLayers() })` 仍通过宠物套件与 600s 自主生活）。真实 WebGL2 的绘制、遮挡、阴影、拟态变色与上下文丢失恢复在 kit-render-3d 的浏览器测试里三引擎验证。
 
+- P3.6 实现说明：
+  - 合并规则“数值取较新、计数取较大”落实为：字段名以 `count` / `counts` / `total` / `visits` / `times` 结尾的视为计数取较大值，其余取本次写入（本次写入就是较新的一方）。
+  - 重置防回写：`clear()` 不删除状态键，而是写入一条空载荷的墓碑，其他标签页仍在运行的旧实例看到墓碑后拒绝写入，避免把旧记忆写回来。
+  - 非主权标签页只拦 `writeState`；条目（访客偏好、引导状态）在任何标签页都能写，因为它们由访客当场操作产生。
+  - 漫游移交是定向的：交接包带接收方标识。队列里排在请求方之前的标签页拿到锁后若发现交接包不是给自己的，会在 16ms 内让出并排回队尾。
+  - 往返缓存：Playwright 下的无头 Chromium 不做往返缓存还原（`notRestoredReasons` 为 `masked`），因此 e2e 断言资格条件本身（无 `unload` / `beforeunload`、`pagehide` 后不持锁不排队），`pageshow.persisted` 的恢复路径由单测覆盖。
+  - 内核定期落盘间隔由 60s 改为蓝图 6.1 规定的 15s。正式存储与漫游接入 SDK（含 `onTransferOut` / `onTransferIn` 与整页跳转接力）在 P3.8 完成。
 - P3.7 实现说明：
   - -18 dBFS 峰值约束由主输出链保证：主增益 → 压缩器 → 软削波天花板 `C·tanh(x/C)`，任意叠加都不越过天花板；离线渲染逐样本断言。
   - 用户手势激活优先读 `navigator.userActivation.hasBeenActive`，不支持时才挂一次性被动监听，上下文创建后即移除。

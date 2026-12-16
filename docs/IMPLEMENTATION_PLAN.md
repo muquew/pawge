@@ -258,6 +258,11 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
   - 漫游移交是定向的：交接包带接收方标识。队列里排在请求方之前的标签页拿到锁后若发现交接包不是给自己的，会在 16ms 内让出并排回队尾。
   - 往返缓存：Playwright 下的无头 Chromium 不做往返缓存还原（`notRestoredReasons` 为 `masked`），因此 e2e 断言资格条件本身（无 `unload` / `beforeunload`、`pagehide` 后不持锁不排队），`pageshow.persisted` 的恢复路径由单测覆盖。
   - 内核定期落盘间隔由 60s 改为蓝图 6.1 规定的 15s。正式存储与漫游接入 SDK（含 `onTransferOut` / `onTransferIn` 与整页跳转接力）在 P3.8 完成。
+- P3.7 实现说明：
+  - -18 dBFS 峰值约束由主输出链保证：主增益 → 压缩器 → 软削波天花板 `C·tanh(x/C)`，任意叠加都不越过天花板；离线渲染逐样本断言。
+  - 用户手势激活优先读 `navigator.userActivation.hasBeenActive`，不支持时才挂一次性被动监听，上下文创建后即移除。
+  - 呼噜续长：同一槽位在呼噜未进入释放段前再次 `playPreset('purr')` 只延长当前声音（不占新复音），单次封顶 2s，之后的抚摸重新开始一段。
+  - `tongue` 在同一槽位上交替伸出与收回；契约无需新增参数。
 
 - **阶段 3 准出**：跨刷新率物理一致；24h 自主生活零死循环零卡死；强关漫游主权页 `< 50ms` 接管；跨版本迁移与重置防回写全绿。
 

@@ -1,0 +1,26 @@
+{
+  "name": "@pawge/audio",
+  "version": "0.0.0",
+  "description": "零外链程序化微音效总线：单 AudioContext 惰性生命周期、九个合成配方、全局音量与复音约束、四重静音礼仪、宠物音色（蓝图 6.3）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@pawge/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsdown"
+  },
+  "dependencies": {
+    "@pawge/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@pawge/testkit": "workspace:*",
+    "@vitest/browser-playwright": "5.1.2"
+  }
+}

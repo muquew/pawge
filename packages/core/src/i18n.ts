@@ -25,6 +25,9 @@ export function localeChain(selected: string, petDefault: string | null): string
   return out;
 }
 
+/** 台词变体后缀（蓝图 2.5 台词约定）：`k` 为第一条，`k#2`、`k#3`… 为其余变体，各语言键集合仍须一致 */
+export const LINE_VARIANT_SEPARATOR = '#';
+
 function lookupDict(dicts: Dictionaries, locale: string): Readonly<Record<string, string>> | undefined {
   const exact = dicts[locale];
   if (exact) return exact;
@@ -84,4 +87,32 @@ export function petTranslate(
   if (!locales) return null;
   const text = lookup([locales], localeChain(selected, petDefault), key);
   return text === null ? null : interpolate(text, params);
+}
+
+/**
+ * 气泡台词：沿回退链找到含 `key` 的第一个语言，再在该语言内收集 `key`、`key#2`、`key#3`… 全部变体，
+ * 用 `pick(n)` 选一条（默认均匀随机）。变体只在同一语言内挑选，避免一句话中英混杂。
+ */
+export function petLine(
+  locales: Dictionaries | undefined,
+  selected: string,
+  petDefault: string,
+  key: string,
+  pick: (count: number) => number = (n) => Math.floor(Math.random() * n),
+): string | null {
+  if (!locales) return null;
+  for (const locale of localeChain(selected, petDefault)) {
+    const dict = lookupDict(locales, locale);
+    const first = dict?.[key];
+    if (dict === undefined || first === undefined) continue;
+    const variants = [first];
+    for (let i = 2; ; i++) {
+      const v = dict[`${key}${LINE_VARIANT_SEPARATOR}${String(i)}`];
+      if (v === undefined) break;
+      variants.push(v);
+    }
+    const idx = Math.min(variants.length - 1, Math.max(0, Math.floor(pick(variants.length))));
+    return variants[idx] ?? first;
+  }
+  return null;
 }

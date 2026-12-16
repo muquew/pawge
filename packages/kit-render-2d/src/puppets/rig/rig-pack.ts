@@ -43,6 +43,14 @@ export interface RigBone {
   readonly scaleY?: number | undefined;
 }
 
+/** 根空间水平变形：x' = x * sx + dx；clipLeft 存在时裁掉 x' < clipLeft 的部分；hidden 为 true 时整槽不画 */
+export interface RigViewTransform {
+  readonly sx?: number | undefined;
+  readonly dx?: number | undefined;
+  readonly clipLeft?: number | undefined;
+  readonly hidden?: boolean | undefined;
+}
+
 /** 视角档位：front 正面、threeQuarter 四分之三侧、side 正侧（第 2.3 节“多视角手绘切换”） */
 export type RigView = 'front' | 'threeQuarter' | 'side';
 
@@ -52,6 +60,11 @@ export interface RigSlot {
   readonly attachment: string | null;
   /** 多视角附件：转身时按视角档位替换 */
   readonly views?: Readonly<Partial<Record<RigView, string | null>>> | undefined;
+  /**
+   * 视角变形：转身时在角色根空间对整个插槽做水平压缩与平移（纸片、五官等不必为每个视角重绘附件），
+   * 可选按 clipLeft 裁掉远侧（如正侧面只留近侧一只眼）。与 views 可叠加；表情照常生效。
+   */
+  readonly viewTransform?: Readonly<Partial<Record<RigView, RigViewTransform>>> | undefined;
   /**
    * 配饰槽位（回形针、天线、帽饰等细长外挂）：只计入绘制包围盒，不计入碰撞框，
    * 让碰撞框与站立高度 heightPx 对应躯体本身（蓝图 2.4 第 1 条）。默认 false。
@@ -155,6 +168,8 @@ export interface RigChain {
   readonly width: readonly [number, number];
   readonly token: PaletteToken;
   readonly layer: 'back' | 'front';
+  /** 视角变形：转身时链根在根空间的水平压缩与平移（只用 sx / dx），与插槽的 viewTransform 同义 */
+  readonly viewTransform?: Readonly<Partial<Record<RigView, RigViewTransform>>> | undefined;
 }
 
 const TOKENS = new Set(['base', 'accent', 'outline', 'shade']);
@@ -267,7 +282,23 @@ export function validateRigPack(raw: unknown): string[] {
           attachmentRef(`插槽 ${id} 视角 ${v}`, a);
         }
     }
+    checkViewTransform(`插槽 ${id}`, s['viewTransform']);
   });
+
+  function checkViewTransform(w: string, vt: unknown): void {
+    if (vt === undefined) return;
+    if (!isObj(vt)) return void p.push(`${w} 的 viewTransform 必须是对象`);
+    for (const [v, t] of Object.entries(vt)) {
+      if (!['front', 'threeQuarter', 'side'].includes(v)) p.push(`${w} 的视角 ${v} 无效`);
+      if (!isObj(t)) {
+        p.push(`${w} 视角 ${v} 的变形必须是对象`);
+        continue;
+      }
+      if (t['sx'] !== undefined && (!finite(t['sx']) || t['sx'] <= 0)) p.push(`${w} 视角 ${v} 的 sx 必须是正数`);
+      for (const k of ['dx', 'clipLeft'] as const) if (t[k] !== undefined && !finite(t[k])) p.push(`${w} 视角 ${v} 的 ${k} 必须是有限数`);
+      if (t['hidden'] !== undefined && typeof t['hidden'] !== 'boolean') p.push(`${w} 视角 ${v} 的 hidden 必须是布尔值`);
+    }
+  }
 
   const checkKeys = (where: string, keys: unknown, arity: 1 | 2, duration: number): void => {
     if (!Array.isArray(keys) || keys.length === 0) return void p.push(`${where} 必须是非空关键帧数组`);
@@ -381,6 +412,7 @@ export function validateRigPack(raw: unknown): string[] {
         if (!Array.isArray(c['width']) || c['width'].length !== 2) p.push(`${w} 的 width 必须是 [根宽, 尖宽]`);
         if (!TOKENS.has(String(c['token']))) p.push(`${w} 的 token 必须是色板令牌`);
         if (c['layer'] !== 'back' && c['layer'] !== 'front') p.push(`${w} 的 layer 必须是 back 或 front`);
+        checkViewTransform(w, c['viewTransform']);
       }
   }
   if (raw['mixSec'] !== undefined && (!finite(raw['mixSec']) || raw['mixSec'] < 0)) p.push('mixSec 必须是非负数');

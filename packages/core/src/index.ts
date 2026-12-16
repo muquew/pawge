@@ -9,6 +9,6 @@ export { computeVerdict, activeConditions, decideMode, ComplianceTracker, SAFETY
 export { ElementRegistry } from './registry.js';
 export { EventBus } from './events.js';
 export { DiagnosticsRing, DIAGNOSTICS_CAPACITY } from './diagnostics.js';
-export { BASE_MESSAGES, MISSING_TEXT_ICON, localeChain, BaseI18n, type BaseMessageKey, type Dictionaries } from './i18n.js';
+export { BASE_MESSAGES, LINE_VARIANT_SEPARATOR, MISSING_TEXT_ICON, localeChain, petLine, BaseI18n, type BaseMessageKey, type Dictionaries } from './i18n.js';
 export { buildMenu, type MenuContext } from './menu.js';
 export { stricterPolicy, policiesWithin, type VisitorPrefs } from './prefs.js';

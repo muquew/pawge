@@ -111,6 +111,8 @@ export interface PhysicsChainRoot {
   readonly x: number;
   readonly y: number;
   readonly angleRad: number; // 根节点朝向（首节静止方向的基准）
+  /** 躯体镜像（朝左）时为 -1：静止弯曲角随之反向，丝带不会朝错误的一侧卷起。缺省为 1 */
+  readonly mirror?: -1 | 1 | undefined;
 }
 
 export interface PhysicsChain {
@@ -270,8 +272,13 @@ export interface ModularPetConfig {
   readonly createPuppet: (variantId: string) => PuppetAdapter;
   readonly createLocomotion: () => LocomotionAdapter;
   readonly createMind: () => MindAdapter;
-  readonly createRenderPipeline: () => RenderPipeline;
+  readonly createRenderPipeline: (variantId: string) => RenderPipeline; // 按方案的 renderMode 返回 2D 或 WebGL2 管线（换皮时重建）
   readonly skills?: ReadonlyArray<SkillDefinition> | undefined;
+  /**
+   * 姿态个性化（第 2.5.2 节）：大脑或引擎要求某个通用姿态时，按概率换成宠物的私有姿态，
+   * 例如 `{ sleep: [['x-curlSleep', 0.7]] }`。每条决策只抽一次；概率和不足 1 的部分保留原姿态。
+   */
+  readonly poseStyle?: Readonly<Record<string, ReadonlyArray<readonly [string, number]>>> | undefined;
   readonly preload?: (() => Promise<void>) | undefined;
   readonly migrateMemory?: ((raw: unknown, fromSchemaVersion: number) => unknown) | undefined;
 }

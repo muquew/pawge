@@ -653,7 +653,7 @@ export interface ModularPetConfig {
   readonly createPuppet: (variantId: string) => PuppetAdapter;
   readonly createLocomotion: () => LocomotionAdapter;
   readonly createMind: () => MindAdapter;
-  readonly createRenderPipeline: () => RenderPipeline;
+  readonly createRenderPipeline: (variantId: string) => RenderPipeline; // 按方案的 renderMode 返回 2D 或 WebGL2 管线（换皮时重建）
   readonly skills?: ReadonlyArray<SkillDefinition> | undefined;
   readonly preload?: (() => Promise<void>) | undefined;
   readonly migrateMemory?: ((raw: unknown, fromSchemaVersion: number) => unknown) | undefined;

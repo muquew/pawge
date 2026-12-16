@@ -324,6 +324,33 @@ describe('RigPack 校验', () => {
     expect(validateRigPack({ ...antenna, slots: [...r.slots, { id: 'antenna', bone: 'root', attachment: 'antenna', accessory: 'yes' }] }).join('\n')).toContain('accessory');
   });
 
+  it('视角变形：正侧面压窄纸身、按 clipLeft 裁掉远侧，碰撞框随之变窄', () => {
+    const r = RIG as unknown as { attachments: object; slots: Array<Record<string, unknown>> };
+    const squeezed = {
+      ...r,
+      slots: r.slots.map((s) => ({ ...s, views: undefined, viewTransform: { threeQuarter: { sx: 0.7 }, side: { sx: 0.4, dx: 2, clipLeft: -3 } } })),
+    };
+    expect(validateRigPack(squeezed)).toEqual([]);
+    const p = createRigPuppet({ character, pack: squeezed });
+    expect(p.capabilities.turn).toBe('views');
+    p.mount(TEST_VIEWPORT);
+    run(p, 'idle', 1, { turnTarget: 0 });
+    const front = p.getBounds();
+    run(p, 'idle', 1, { turnTarget: 1 });
+    const side = p.getBounds();
+    expect(front && side).toBeTruthy();
+    if (!front || !side) return;
+    expect(side.width).toBeLessThan(front.width * 0.6);
+    const rec = createRecordingContext2D();
+    p.render2D(rec.ctx, TEST_VIEWPORT);
+    expect(rec.calls.some((c) => c.method === 'clip')).toBe(true);
+    const bad = (t: unknown): string => validateRigPack({ ...r, slots: r.slots.map((s) => ({ ...s, viewTransform: t })) }).join('\n');
+    expect(bad({ side: { sx: 0 } })).toContain('sx');
+    expect(bad({ back: {} })).toContain('视角 back');
+    expect(bad({ side: { hidden: 1 } })).toContain('hidden');
+    p.dispose();
+  });
+
   it.each([
     ['父骨骼排在后面', (r: Record<string, unknown>) => ({ ...r, bones: [...(r['bones'] as unknown[])].reverse() }), '父骨骼'],
     ['蒙皮权重数量不符', (r: Record<string, unknown>) => ({ ...r, attachments: { ...(r['attachments'] as object), body: { type: 'skinnedPath', d: 'M 0 0 L 1 1', weights: [[['hip', 1]]] } } }), 'weights 数量'],

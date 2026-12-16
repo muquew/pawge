@@ -116,7 +116,7 @@ export class ModularPet implements PetModule {
   }
 
   #mountBody(world: PetWorld): void {
-    const pipeline = this.#config.createRenderPipeline();
+    const pipeline = this.#config.createRenderPipeline(this.#variant);
     const { gl } = pipeline.mount(world.surfaces, world.viewport);
     const puppet = this.#config.createPuppet(this.#variant);
     if (gl) puppet.mount(world.viewport, gl);
@@ -248,7 +248,7 @@ export class ModularPet implements PetModule {
       case 'doubleTap':
         // 双击清醒的宠物点播招牌技能；双击熟睡的宠物只唤醒它（5.8 第二部分第 1 条）
         if (wasSleeping) {
-          this.#pose = { pose: 'stretch', expression: 'sleepy', remaining: 1.2 };
+          this.#pose = { pose: this.#styled('stretch'), expression: 'sleepy', remaining: 1.2 };
           break;
         }
         puppet?.triggerImpulse('startle', 1);
@@ -375,13 +375,25 @@ export class ModularPet implements PetModule {
 
   // —— 内部 ——
 
+  /** 按 poseStyle 把通用姿态换成私有姿态（每条决策抽一次） */
+  #styled(pose: string): string {
+    const options = this.#config.poseStyle?.[pose];
+    if (!options || options.length === 0) return pose;
+    let r = Math.random();
+    for (const [alt, weight] of options) {
+      if (r < weight) return alt;
+      r -= weight;
+    }
+    return pose;
+  }
+
   #apply(decision: BrainDecision, snapshot: PageSnapshot, loco: LocomotionSnapshot): void {
     const world = this.#world;
     this.#intent = decision.type;
     this.#sleeping = false;
     switch (decision.type) {
       case 'pose':
-        this.#pose = { pose: decision.pose, expression: decision.expression, remaining: decision.durationSec };
+        this.#pose = { pose: this.#styled(decision.pose), expression: decision.expression, remaining: decision.durationSec };
         break;
       case 'navigate':
         this.#pose = null;
@@ -401,7 +413,7 @@ export class ModularPet implements PetModule {
         if (world) this.#runner.cast({ skillId: decision.skillId, targetId: decision.targetPlatformId, origin: 'auto' }, world, snapshot, loco);
         break;
       case 'sleep':
-        this.#pose = { pose: 'sleep', expression: 'sleepy', remaining: 30 };
+        this.#pose = { pose: this.#styled('sleep'), expression: 'sleepy', remaining: 30 };
         this.#sleeping = true;
         break;
     }
@@ -476,11 +488,11 @@ export class ModularPet implements PetModule {
     if (asleep) {
       this.#runner.abort();
       this.#intent = 'sleep';
-      this.#pose = { pose: 'sleep', expression: 'sleepy', remaining: 600 };
+      this.#pose = { pose: this.#styled('sleep'), expression: 'sleepy', remaining: 600 };
       this.#sleeping = true;
     } else {
       this.#sleeping = false;
-      this.#pose = { pose: 'stretch', expression: 'sleepy', remaining: 1.2 };
+      this.#pose = { pose: this.#styled('stretch'), expression: 'sleepy', remaining: 1.2 };
     }
     return true;
   }

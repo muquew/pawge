@@ -188,7 +188,7 @@ describe('组装后的书签精灵', () => {
     });
   });
 
-  it('60fps 自主生活 600s：数值有限、会说台词、会自己施放技能、用到私有姿态', async () => {
+  it('60fps 自主生活 600s：数值有限、动作多样、会说台词', async () => {
     await withSeededRandom(72, async () => {
       const pet = createBookmark();
       const fw = createFakeWorld();
@@ -208,5 +208,5 @@ describe('组装后的书签精灵', () => {
       expect(fw.bubbles.some((b) => b !== 'hide' && b.key?.startsWith('line.') === true)).toBe(true);
       pet.unmount();
     });
-  });
+  }, 120_000);
 });

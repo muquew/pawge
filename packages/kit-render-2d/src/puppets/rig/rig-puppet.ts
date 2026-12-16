@@ -391,11 +391,22 @@ export class RigPuppet extends PuppetBase {
     let y0 = Infinity;
     let x1 = -Infinity;
     let y1 = -Infinity;
+    // 配饰只扩绘制包围盒
+    let px0 = Infinity;
+    let py0 = Infinity;
+    let px1 = -Infinity;
+    let py1 = -Infinity;
+    let accessory = false;
     let pad = 0;
     const view = VIEW_OF[Math.abs(this.gaze.view)] ?? 'front';
     const clipSlots = this.#clip?.source.slots;
     const time = this.#clock.time;
     const visit = (x: number, y: number): void => {
+      if (x < px0) px0 = x;
+      if (x > px1) px1 = x;
+      if (y < py0) py0 = y;
+      if (y > py1) py1 = y;
+      if (accessory) return;
       if (x < x0) x0 = x;
       if (x > x1) x1 = x;
       if (y < y0) y0 = y;
@@ -410,6 +421,7 @@ export class RigPuppet extends PuppetBase {
       if (!a) return;
       const m = this.#world[this.#slotBone[i] ?? 0];
       if (!m) return;
+      accessory = slot.accessory === true;
       if (a.stroke) pad = Math.max(pad, a.lineWidth / 2);
       if (a.kind === 'ellipse') {
         for (const [ux, uy] of [
@@ -430,7 +442,7 @@ export class RigPuppet extends PuppetBase {
     const u = this.#unit;
     // 碰撞框以脚底为底：躯体最低点高于原点时（跳跃收腿）底边仍取原点
     this.#box = { left: x0 * u, top: y0 * u, right: x1 * u, bottom: Math.max(y1, 0) * u };
-    this.#paint = { left: (x0 - pad) * u, top: (y0 - pad) * u, right: (x1 + pad) * u, bottom: (Math.max(y1, 0) + pad) * u };
+    this.#paint = { left: (px0 - pad) * u, top: (py0 - pad) * u, right: (px1 + pad) * u, bottom: (Math.max(py1, 0) + pad) * u };
   }
 
   #skinPoints(a: Extract<CompiledAttachment, { kind: 'skinned' }>): void {

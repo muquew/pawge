@@ -56,6 +56,8 @@ describe('ToonModel 构建与校验', () => {
     expect(m.materials.find((x) => x.name === 'body')?.token).toBe('base');
     expect(m.materials.find((x) => x.name === 'eye')?.token).toBeNull();
     expect(m.defaultHidden.has(NODE.eyesHappy)).toBe(true);
+    expect(m.materials.every((x) => !x.accessory)).toBe(true);
+    expect(loadToonModel(buildToonFixture({ accessoryMaterials: ['eye'] })).materials.find((x) => x.name === 'eye')?.accessory).toBe(true);
     expect(m.chainNodes.has(NODE.tail0) && m.chainNodes.has(NODE.tail1)).toBe(true);
     // 尾巴顶点由物理链驱动，不计入碰撞盒
     const tail = m.primitives[1];

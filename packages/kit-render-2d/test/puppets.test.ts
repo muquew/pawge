@@ -307,6 +307,23 @@ describe('RigPack 校验', () => {
     expect(() => createRigPuppet({ character, pack: withLiteral })).not.toThrow();
   });
 
+  it('配饰槽位只扩绘制包围盒，不进碰撞框', () => {
+    const r = RIG as unknown as { attachments: object; slots: Array<Record<string, unknown>> };
+    const antenna = { ...r, attachments: { ...r.attachments, antenna: { type: 'path', d: 'M 0 0 L 0 -400', stroke: 'outline' } }, slots: [...r.slots, { id: 'antenna', bone: 'root', attachment: 'antenna', accessory: true }] };
+    expect(validateRigPack(antenna)).toEqual([]);
+    const plain = createRigPuppet({ character, pack: RIG });
+    const withAcc = createRigPuppet({ character, pack: antenna });
+    for (const p of [plain, withAcc]) {
+      p.mount(TEST_VIEWPORT);
+      p.step(1 / 60, frameInput('idle', { x: 400, y: 600 }));
+    }
+    expect(withAcc.getBounds()).toEqual(plain.getBounds());
+    const paint = withAcc.getPaintBounds();
+    const base = plain.getPaintBounds();
+    expect(paint && base && paint.y < base.y - 100).toBe(true);
+    expect(validateRigPack({ ...antenna, slots: [...r.slots, { id: 'antenna', bone: 'root', attachment: 'antenna', accessory: 'yes' }] }).join('\n')).toContain('accessory');
+  });
+
   it.each([
     ['父骨骼排在后面', (r: Record<string, unknown>) => ({ ...r, bones: [...(r['bones'] as unknown[])].reverse() }), '父骨骼'],
     ['蒙皮权重数量不符', (r: Record<string, unknown>) => ({ ...r, attachments: { ...(r['attachments'] as object), body: { type: 'skinnedPath', d: 'M 0 0 L 1 1', weights: [[['hip', 1]]] } } }), 'weights 数量'],

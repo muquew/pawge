@@ -96,6 +96,8 @@ export interface PlaceholderOptions {
   readonly extras?: ((extras: Record<string, unknown>) => Record<string, unknown>) | undefined;
   /** 把 POSITION 改成稀疏访问器（测试 sparse 读取） */
   readonly sparseMorph?: boolean | undefined;
+  /** 把这些材质标成配饰（extras.pawgeAccessory，测试碰撞框剔除） */
+  readonly accessoryMaterials?: ReadonlyArray<string> | undefined;
 }
 
 /**
@@ -327,6 +329,9 @@ export function buildPlaceholderGlb(character: CharacterSpec, opts: PlaceholderO
     ],
     animations,
   };
+  const accessory = new Set(opts.accessoryMaterials ?? []);
+  if (accessory.size > 0)
+    json['materials'] = (json['materials'] as Array<Record<string, unknown>>).map((m) => (accessory.has(String(m['name'])) ? { ...m, extras: { ...(m['extras'] as object | undefined), pawgeAccessory: true } } : m));
   if (images.length > 0) {
     json['images'] = images;
     json['textures'] = textures;

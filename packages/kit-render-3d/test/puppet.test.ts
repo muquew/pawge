@@ -16,6 +16,21 @@ describePuppetConformance('ToonGltfPuppet', { create: () => make(), character: T
 describeRenderPipelineConformance('WebGLBodyPipeline（替身画布）', { create: () => createWebGLBodyPipeline({ fx: createTestFx() }), createPuppet: () => make(), renderMode: 'webgl2' });
 
 describe('ToonGltfPuppet 行为', () => {
+  it('配饰材质只扩绘制包围盒，不进碰撞框', () => {
+    const plain = make();
+    const acc = make({ model: loadToonModel(buildToonFixture({ accessoryMaterials: ['body'] })) });
+    for (const p of [plain, acc]) {
+      p.mount(TEST_VIEWPORT);
+      run(p, 3);
+    }
+    const a = acc.getBounds();
+    const b = plain.getBounds();
+    expect(a && b && a.height < b.height * 0.6).toBe(true);
+    expect(acc.getPaintBounds()).toEqual(plain.getPaintBounds());
+    plain.dispose();
+    acc.dispose();
+  });
+
   it('能力：连续转身、声明的姿态 / 表情 / 标记都在角色规格之内，kick 沿 fallback 回退到 stomp', () => {
     const p = make();
     expect(p.capabilities.turn).toBe('continuous');

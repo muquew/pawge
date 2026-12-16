@@ -52,6 +52,11 @@ export interface RigSlot {
   readonly attachment: string | null;
   /** 多视角附件：转身时按视角档位替换 */
   readonly views?: Readonly<Partial<Record<RigView, string | null>>> | undefined;
+  /**
+   * 配饰槽位（回形针、天线、帽饰等细长外挂）：只计入绘制包围盒，不计入碰撞框，
+   * 让碰撞框与站立高度 heightPx 对应躯体本身（蓝图 2.4 第 1 条）。默认 false。
+   */
+  readonly accessory?: boolean | undefined;
 }
 
 /**
@@ -253,6 +258,7 @@ export function validateRigPack(raw: unknown): string[] {
     slotIds.add(id);
     if (typeof s['bone'] !== 'string' || !boneIds.has(s['bone'])) p.push(`插槽 ${id} 的骨骼 ${String(s['bone'])} 不存在`);
     attachmentRef(`插槽 ${id}`, s['attachment']);
+    if (s['accessory'] !== undefined && typeof s['accessory'] !== 'boolean') p.push(`插槽 ${id} 的 accessory 必须是布尔值`);
     if (s['views'] !== undefined) {
       if (!isObj(s['views'])) p.push(`插槽 ${id} 的 views 必须是对象`);
       else

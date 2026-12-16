@@ -6,6 +6,7 @@
  * - 模型单位任意；脚底中心在原点，+Y 朝上，正面朝 +Z（glTF 约定）。
  * - clips 把标准姿态映射到动画名；标记时间为片段内秒数。
  * - 材质 extras.pawgeToken ∈ base / accent / outline / shade：按色板令牌取色，参与拟态变色；无令牌的材质是固定色（眼睛、嘴）。
+ * - 材质 extras.pawgeAccessory = true：配饰（回形针、天线等细长外挂），只计入绘制包围盒，碰撞框与站立高度只算躯体。
  */
 import type { ContactMarker } from '@pawge/contracts';
 import { GlbError, imageBytes, parseGlb, readAccessor, readIndices, type Glb, type GltfJson } from './glb.js';
@@ -98,6 +99,8 @@ export interface ModelMaterial {
   readonly unlit: boolean;
   readonly doubleSided: boolean;
   readonly blend: boolean;
+  /** 配饰材质（extras.pawgeAccessory = true，如回形针、天线）：只计入绘制包围盒，不计入碰撞框 */
+  readonly accessory: boolean;
 }
 
 export interface ModelPrimitive {
@@ -326,10 +329,11 @@ function buildModel(glb: Glb): ToonModel {
       unlit: (m as { readonly extensions?: Readonly<Record<string, unknown>> }).extensions?.['KHR_materials_unlit'] !== undefined,
       doubleSided: m.doubleSided === true,
       blend: m.alphaMode === 'BLEND',
+      accessory: m.extras?.['pawgeAccessory'] === true,
     };
   });
   const defaultMaterial = materials.length;
-  materials.push({ name: '(default)', color: [0.8, 0.8, 0.8, 1], token: 'base', texture: null, unlit: false, doubleSided: false, blend: false });
+  materials.push({ name: '(default)', color: [0.8, 0.8, 0.8, 1], token: 'base', texture: null, unlit: false, doubleSided: false, blend: false, accessory: false });
   const materialByName = new Map<string, number>();
   materials.forEach((m, i) => {
     if (!materialByName.has(m.name)) materialByName.set(m.name, i);

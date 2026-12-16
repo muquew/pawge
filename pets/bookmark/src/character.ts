@@ -6,15 +6,16 @@ export const BOOKMARK_PRIVATE_POSES = ['x-curlSleep', 'x-standInCard', 'x-adjust
 export const BOOKMARK_PRIVATE_EXPRESSIONS = ['x-proud', 'x-squint'] as const;
 
 /**
- * 书签精灵的角色规格（蓝图 2.5）：heightPx 72；纸色为底、书签丝带红为强调色、墨棕描边。
- * 描边 #8a5a3a 对 #ffffff 与 #111111 的对比度都不低于 3:1（蓝图 2.4 第 3 条，测试逐一断言）。
+ * 书签精灵的角色规格（蓝图 2.5）：heightPx 72（地面到纸签顶）；色板取自原设定 design/petpack.json：
+ * 米白纸色 #FFF3E8、纸影 #F0D9C8、深棕描边 #3C3633、珊瑚红丝带 #EA6B58。
+ * 描边对 #ffffff 的对比度 >= 3:1；暗色主题下由 PaletteRemapper 自适应提亮到对 #111111 >= 3:1（蓝图 2.4 第 3 条，测试断言）。
  * variants 列出 P4.1 的三套候选方案；选定方案成为 defaultVariant，其余保留为可选皮肤。
  */
 export const BOOKMARK_CHARACTER: CharacterSpec = {
   id: 'bookmark',
   heightPx: 72,
   footAnchor: 'bottomCenter',
-  palette: { base: '#f5ecd7', accent: '#d64f45', outline: '#8a5a3a', shade: '#e0cfa9' },
+  palette: { base: '#FFF3E8', accent: '#EA6B58', outline: '#3C3633', shade: '#F0D9C8' },
   poses: [...CORE_POSES, ...ACTION_POSES, ...BOOKMARK_PRIVATE_POSES],
   expressions: [...CORE_EXPRESSIONS, ...BOOKMARK_PRIVATE_EXPRESSIONS],
   markers: CONTACT_MARKERS,

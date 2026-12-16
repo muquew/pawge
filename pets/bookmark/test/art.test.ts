@@ -1,5 +1,5 @@
 import type { PuppetAdapter } from '@pawge/contracts';
-import { parseColor, validateRigPack, createProceduralVectorPuppet, createRigPuppet } from '@pawge/kit-render-2d';
+import { darkThemeOutline, parseColor, toCss, validateRigPack, createProceduralVectorPuppet, createRigPuppet } from '@pawge/kit-render-2d';
 import { createToonGltfPuppet, inspectGlb } from '@pawge/kit-render-3d';
 import { createVerletChain } from '@pawge/kit-motion';
 import { describePuppetConformance, frameInput, TEST_VIEWPORT, validateCapabilities } from '@pawge/testkit';
@@ -32,9 +32,10 @@ const CANDIDATES: ReadonlyArray<readonly [string, () => PuppetAdapter, 'canvas2d
 ];
 
 describe('书签精灵角色规格（蓝图 2.4、2.5）', () => {
-  it('描边令牌对白底与黑底的对比度都不低于 3:1', () => {
+  it('色板沿用原设定；描边对白底 >= 3:1，暗色主题运行时描边对黑底 >= 3:1', () => {
+    expect(character.palette).toEqual({ base: '#FFF3E8', accent: '#EA6B58', outline: '#3C3633', shade: '#F0D9C8' });
     expect(contrast(character.palette.outline, '#ffffff')).toBeGreaterThanOrEqual(3);
-    expect(contrast(character.palette.outline, '#111111')).toBeGreaterThanOrEqual(3);
+    expect(contrast(toCss(darkThemeOutline(parseColor(character.palette.outline))), '#111111')).toBeGreaterThanOrEqual(3);
   });
 
   it('私有姿态与表情都有回退目标，且回退链终止在必备姿态 / 表情', () => {

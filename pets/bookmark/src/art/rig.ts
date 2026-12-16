@@ -1,29 +1,47 @@
 /**
- * 书签精灵 · 2D 骨骼方案（P4.1 候选）：纸签躯干是一条蒙皮路径（髋 → 躯干 → 头三段平滑弯折、零接缝），
- * 折角、回形针、顶孔、小字与五官是挂在骨骼上的刚性矢量附件，顶孔垂一条 Verlet 丝带流苏。
- * 骨骼与全部姿态片段沿用 kit-render-2d 的占位骨骼包（同一套骨骼 id），这里替换外形并调整骨骼比例；
- * 片段的细化（私有姿态、技能动作）在 P4.2 完成。所有附件都在角色空间书写，再按静止姿态换算到骨骼局部空间。
+ * 书签精灵 · 2D 骨骼方案：几何全部来自原设定（design/petpack.json → design.ts），这里只负责装配骨骼。
+ *
+ * - 纸签躯干与它的折线、阴影、高光是蒙皮路径（髋 → 躯干 → 头三段，在原设定的折线处弯折），
+ *   因此弯腰、坐下时纸签沿折线折起，而不是整张硬转；
+ * - 回形针前后片、丝带结挂在头骨上，五官挂在头骨上、瞳孔挂在视线骨上；
+ * - 前臂（armU → armL 两段蒙皮，可做 IK）与后臂（armB）默认在纸后，挥手、捂眼等前伸动作切到纸前；
+ * - 丝带是一条 Verlet 物理链，锚在右上角的丝带结。
+ *
+ * 姿态片段沿用 kit-render-2d 占位骨骼包的同名骨骼与节奏，补上后臂镜像、前后层切换与平躺；
+ * 私有姿态与技能动作在 P4.2 细化。
  */
 import type { CharacterSpec } from '@pawge/contracts';
-import { buildPlaceholderRigPack, parsePath, type RigAttachment, type RigBone, type RigClip, type RigPackV1, type RigSlot } from '@pawge/kit-render-2d';
+import { buildPlaceholderRigPack, parsePath, type RigAttachment, type RigBone, type RigClip, type RigKey1, type RigPackV1, type RigSlot } from '@pawge/kit-render-2d';
 import { ACTION_POSES, CORE_POSES } from '@pawge/vocab';
+import { BOOKMARK_DESIGN, type DesignPart } from './design.js';
 
 type M = readonly [number, number, number, number, number, number];
 
+const D = BOOKMARK_DESIGN;
+const A = D.anchors;
 const UP = -Math.PI / 2;
 const DOWN = Math.PI / 2;
 
-/** 站立高度 72：脚 0、髋 -20、躯干 -22 ~ -42、头 -42 ~ -72（纸签上半） */
+const HIP_Y = A.legL[1];
+const BODY_LEN = HIP_Y - A.foldY;
+const HEAD_LEN = A.foldY - A.topY;
+const SHOULDER_X = HIP_Y - A.armR[1];
+/** 原设定手臂自枢轴斜向外下垂；骨骼方向取枢轴 → 手心 */
+const ARM_ANGLE = Math.atan2(A.handR[1], A.handR[0]);
+const ARM_LEN = Math.hypot(A.handR[0], A.handR[1]) * 1.12;
+
 const BONES: ReadonlyArray<RigBone> = [
   { id: 'root', parent: null, x: 0, y: 0, rotation: 0, length: 0 },
-  { id: 'hip', parent: 'root', x: 0, y: -20, rotation: UP, length: 2 },
-  { id: 'body', parent: 'hip', x: 2, y: 0, rotation: 0, length: 20 },
-  { id: 'head', parent: 'body', x: 20, y: 0, rotation: 0, length: 30 },
-  { id: 'eyes', parent: 'head', x: 13, y: 1.5, rotation: 0, length: 0 },
-  { id: 'armU', parent: 'body', x: 16, y: 13, rotation: Math.PI, length: 9 },
-  { id: 'armL', parent: 'armU', x: 9, y: 0, rotation: 0, length: 9 },
-  { id: 'legL', parent: 'root', x: -6, y: -20, rotation: DOWN, length: 18 },
-  { id: 'legR', parent: 'root', x: 6, y: -20, rotation: DOWN, length: 18 },
+  { id: 'hip', parent: 'root', x: 0, y: HIP_Y, rotation: UP, length: 0.5 },
+  { id: 'body', parent: 'hip', x: 0, y: 0, rotation: 0, length: BODY_LEN },
+  { id: 'head', parent: 'body', x: BODY_LEN, y: 0, rotation: 0, length: HEAD_LEN },
+  { id: 'eyes', parent: 'head', x: A.foldY - A.face[1], y: A.face[0], rotation: 0, length: 0 },
+  // 骨骼局部 y 轴指向角色右侧（躯干朝上）：前臂在右、后臂在左
+  { id: 'armU', parent: 'body', x: SHOULDER_X, y: A.armR[0], rotation: ARM_ANGLE + Math.PI / 2, length: ARM_LEN / 2 },
+  { id: 'armL', parent: 'armU', x: ARM_LEN / 2, y: 0, rotation: 0, length: ARM_LEN / 2 },
+  { id: 'armB', parent: 'body', x: SHOULDER_X, y: A.armL[0], rotation: Math.PI - ARM_ANGLE + Math.PI / 2, length: ARM_LEN },
+  { id: 'legL', parent: 'root', x: A.legL[0], y: HIP_Y, rotation: DOWN, length: -HIP_Y },
+  { id: 'legR', parent: 'root', x: A.legR[0], y: HIP_Y, rotation: DOWN, length: -HIP_Y },
 ];
 
 function mul(a: M, b: M): M {
@@ -49,15 +67,23 @@ function restWorld(): Map<string, M> {
 
 const WORLD = restWorld();
 
+function fmt(v: number): string {
+  const r = Math.round(v * 1000) / 1000;
+  return String(Object.is(r, -0) ? 0 : r);
+}
+
 /** 把角色空间的路径改写到骨骼局部空间（只含 M / L / Q / C / Z 与数字） */
 function onBone(bone: string, d: string): string {
   const m = WORLD.get(bone);
   if (!m) throw new Error(`unknown bone ${bone}`);
   const k = inv(m);
-  const tokens = d.trim().split(/[\s,]+/);
+  return mapPath(d, (x, y) => [k[0] * x + k[2] * y + k[4], k[1] * x + k[3] * y + k[5]]);
+}
+
+function mapPath(d: string, f: (x: number, y: number) => readonly [number, number]): string {
   const out: string[] = [];
   let pending: number | null = null;
-  for (const t of tokens) {
+  for (const t of d.trim().split(/[\s,]+/)) {
     if (/^[MLQCZ]$/i.test(t)) {
       out.push(t);
       continue;
@@ -67,155 +93,219 @@ function onBone(bone: string, d: string): string {
       pending = v;
       continue;
     }
-    const x = k[0] * pending + k[2] * v + k[4];
-    const y = k[1] * pending + k[3] * v + k[5];
+    const [x, y] = f(pending, v);
     out.push(fmt(x), fmt(y));
     pending = null;
   }
   return out.join(' ');
 }
 
-function fmt(v: number): string {
-  const r = Math.round(v * 100) / 100;
-  return String(Object.is(r, -0) ? 0 : r);
-}
-
-function ellipseOn(bone: string, cx: number, cy: number, rx: number, ry: number): string {
-  const kx = rx * 0.5523;
-  const ky = ry * 0.5523;
-  return onBone(
-    bone,
-    `M ${String(cx + rx)} ${String(cy)} C ${String(cx + rx)} ${String(cy + ky)} ${String(cx + kx)} ${String(cy + ry)} ${String(cx)} ${String(cy + ry)} ` +
-      `C ${String(cx - kx)} ${String(cy + ry)} ${String(cx - rx)} ${String(cy + ky)} ${String(cx - rx)} ${String(cy)} ` +
-      `C ${String(cx - rx)} ${String(cy - ky)} ${String(cx - kx)} ${String(cy - ry)} ${String(cx)} ${String(cy - ry)} ` +
-      `C ${String(cx + kx)} ${String(cy - ry)} ${String(cx + rx)} ${String(cy - ky)} ${String(cx + rx)} ${String(cy)} Z`,
-  );
-}
-
-// —— 纸签躯干：角色空间，蒙皮权重按高度在 髋 / 躯干 / 头 之间平滑过渡 ——
-const PAPER_D = 'M -15 -20 L -15 -40 L -15 -64 Q -15 -72 -7 -72 L 5 -72 L 15 -62 L 15 -40 L 15 -20 Z';
-
 function smooth(a: number, b: number, v: number): number {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);
-}
-
-function paperWeights(): Array<Array<readonly [string, number]>> {
-  const out: Array<Array<readonly [string, number]>> = [];
-  for (const cmd of parsePath(PAPER_D)) {
-    for (let j = 0; j + 1 < cmd.pts.length; j += 2) {
-      const up = -(cmd.pts[j + 1] ?? 0); // 离地高度
-      const head = smooth(38, 48, up);
-      const hip = 1 - smooth(20, 30, up);
-      const body = Math.max(0, 1 - head - hip);
-      const w: Array<readonly [string, number]> = [];
-      if (hip > 0.001) w.push(['hip', round3(hip)]);
-      if (body > 0.001) w.push(['body', round3(body)]);
-      if (head > 0.001) w.push(['head', round3(head)]);
-      const sum = w.reduce((s, x) => s + x[1], 0);
-      out.push(w.map(([b, v]) => [b, round3(v / sum)] as const));
-    }
-  }
-  return out;
 }
 
 function round3(v: number): number {
   return Math.round(v * 1000) / 1000;
 }
 
-function attachments(): Record<string, RigAttachment> {
+type Weights = Array<Array<readonly [string, number]>>;
+
+/** 逐控制点计算蒙皮权重并归一 */
+function weigh(d: string, f: (x: number, y: number) => ReadonlyArray<readonly [string, number]>): Weights {
+  const out: Weights = [];
+  for (const cmd of parsePath(d)) {
+    for (let j = 0; j + 1 < cmd.pts.length; j += 2) {
+      const w = f(cmd.pts[j] ?? 0, cmd.pts[j + 1] ?? 0).filter((x) => x[1] > 0.001);
+      const sum = w.reduce((s, x) => s + x[1], 0);
+      const norm = w.map(([b, v]) => [b, round3(v / sum)] as const);
+      // 修正舍入误差，保证权重和精确为 1
+      const drift = round3(1 - norm.reduce((s, x) => s + x[1], 0));
+      const last = norm[norm.length - 1];
+      if (last && drift !== 0) norm[norm.length - 1] = [last[0], round3(last[1] + drift)];
+      out.push(norm);
+    }
+  }
+  return out;
+}
+
+/** 纸签：折线以上归头骨，髋以下归髋骨，中间归躯干骨；折线处 ±1.2 单位内平滑过渡 */
+function paperWeight(_x: number, y: number): ReadonlyArray<readonly [string, number]> {
+  const up = -y;
+  const head = smooth(-A.foldY - 1.2, -A.foldY + 1.2, up);
+  const hip = 1 - smooth(-HIP_Y - 1, -HIP_Y + 3, up);
+  return [
+    ['hip', hip],
+    ['body', Math.max(0, 1 - head - hip)],
+    ['head', head],
+  ];
+}
+
+/** 前臂：沿手臂方向的投影决定上臂 / 前臂权重（肘在中点） */
+function armWeight(x: number, y: number): ReadonlyArray<readonly [string, number]> {
+  const dx = x - A.armR[0];
+  const dy = y - A.armR[1];
+  const t = (dx * Math.cos(ARM_ANGLE) + dy * Math.sin(ARM_ANGLE)) / (ARM_LEN / 1.12);
+  const lower = smooth(0.38, 0.62, t);
+  return [
+    ['armU', 1 - lower],
+    ['armL', lower],
+  ];
+}
+
+function style(p: DesignPart): Omit<RigAttachment, 'type' | 'd'> {
   return {
-    paper: { type: 'skinnedPath', d: PAPER_D, weights: paperWeights(), fill: 'base', stroke: 'outline', lineWidth: 2.2 },
-    fold: { type: 'path', d: onBone('head', 'M 5 -72 L 5 -62 L 15 -62 Z'), fill: 'shade', stroke: 'outline', lineWidth: 1.8 },
-    hole: { type: 'path', d: ellipseOn('head', -5, -67.5, 1.4, 1.4), fill: null, stroke: 'outline', lineWidth: 1.2 },
-    clip: { type: 'path', d: onBone('head', 'M -9 -66 L -9 -75 Q -9 -78 -6.5 -78 Q -4 -78 -4 -75 L -4 -67 Q -4 -65.5 -5.3 -65.5 Q -6.6 -65.5 -6.6 -67 L -6.6 -74'), fill: null, stroke: 'outline', lineWidth: 1.4 },
-    text: { type: 'path', d: onBone('body', 'M -9 -38 L 9 -38 M -9 -33.5 L 9 -33.5 M -9 -29 L 2 -29'), fill: null, stroke: 'shade', lineWidth: 1.6 },
-    leg: { type: 'path', d: 'M 0 0 L 17 0', stroke: 'outline', lineWidth: 2.2 },
-    foot: { type: 'ellipse', cx: 17.5, cy: 1.8, rx: 1.8, ry: 3.6, fill: 'outline' },
-    arm: { type: 'path', d: 'M 0 0 L 9 0', stroke: 'outline', lineWidth: 2.2 },
-    hand: { type: 'ellipse', cx: 9.5, cy: 0, rx: 2.6, ry: 2.6, fill: 'base', stroke: 'outline', lineWidth: 1.5 },
-    // 眼睛挂在 eyes 骨上（随视线平移）；形状在角色空间书写后换算
-    eyesOpen: { type: 'path', d: `${ellipseOn('eyes', -4.5, -55, 1.6, 2.2)} ${ellipseOn('eyes', 6.5, -55, 1.6, 2.2)}`, fill: 'outline' },
-    eyesWide: { type: 'path', d: `${ellipseOn('eyes', -4.5, -55, 2, 2.8)} ${ellipseOn('eyes', 6.5, -55, 2, 2.8)}`, fill: 'outline' },
-    eyesCurious: { type: 'path', d: `${ellipseOn('eyes', -4.5, -55, 1.6, 2.2)} ${ellipseOn('eyes', 6.5, -55.3, 1.9, 2.6)}`, fill: 'outline' },
-    eyesHappy: { type: 'path', d: onBone('eyes', 'M -6.8 -54 Q -4.5 -57.5 -2.2 -54 M 4.2 -54 Q 6.5 -57.5 8.8 -54'), fill: null, stroke: 'outline', lineWidth: 1.6 },
-    eyesClosed: { type: 'path', d: onBone('eyes', 'M -6.8 -55 Q -4.5 -53 -2.2 -55 M 4.2 -55 Q 6.5 -53 8.8 -55'), fill: null, stroke: 'outline', lineWidth: 1.6 },
-    eyesSquint: { type: 'path', d: `${onBone('eyes', 'M -7 -58.2 L -2 -57.6 M 4 -57.6 L 9 -58.2')} ${ellipseOn('eyes', -4.5, -54.8, 1.7, 0.9)} ${ellipseOn('eyes', 6.5, -54.8, 1.7, 0.9)}`, fill: 'outline', stroke: 'outline', lineWidth: 1.4 },
-    eyesAnnoyed: { type: 'path', d: `${onBone('eyes', 'M -7 -58.8 L -2 -57.2 M 4 -57.2 L 9 -58.8')} ${ellipseOn('eyes', -4.5, -54.6, 1.6, 1.4)} ${ellipseOn('eyes', 6.5, -54.6, 1.6, 1.4)}`, fill: 'outline', stroke: 'outline', lineWidth: 1.4 },
-    eyesSad: { type: 'path', d: `${onBone('eyes', 'M -7 -58 L -2 -59.2 M 4 -59.2 L 9 -58')} ${ellipseOn('eyes', -4.5, -55, 1.5, 2)} ${ellipseOn('eyes', 6.5, -55, 1.5, 2)}`, fill: 'outline', stroke: 'outline', lineWidth: 1.4 },
-    eyesDizzy: { type: 'path', d: onBone('eyes', 'M -6.5 -56.5 L -2.5 -53.5 M -6.5 -53.5 L -2.5 -56.5 M 4.5 -56.5 L 8.5 -53.5 M 4.5 -53.5 L 8.5 -56.5'), fill: null, stroke: 'outline', lineWidth: 1.5 },
-    eyesLove: { type: 'path', d: onBone('eyes', 'M -4.5 -52.5 C -8 -55 -6.5 -58.5 -4.5 -56.5 C -2.5 -58.5 -1 -55 -4.5 -52.5 Z M 6.5 -52.5 C 3 -55 4.5 -58.5 6.5 -56.5 C 8.5 -58.5 10 -55 6.5 -52.5 Z'), fill: 'accent', stroke: 'outline', lineWidth: 1 },
-    mouth: { type: 'path', d: onBone('head', 'M -0.2 -50 Q 1 -49 2.2 -50'), fill: null, stroke: 'outline', lineWidth: 1.4 },
-    mouthSmile: { type: 'path', d: onBone('head', 'M -1 -50.3 Q 1 -48 3 -50.3'), fill: null, stroke: 'outline', lineWidth: 1.4 },
-    mouthOpen: { type: 'path', d: ellipseOn('head', 1, -49.6, 1.6, 1.8), fill: 'outline' },
-    mouthFrown: { type: 'path', d: onBone('head', 'M -1 -49 Q 1 -51 3 -49'), fill: null, stroke: 'outline', lineWidth: 1.4 },
-    mouthProud: { type: 'path', d: onBone('head', 'M -1 -50 Q 1.5 -48.6 3.6 -51.4'), fill: null, stroke: 'outline', lineWidth: 1.4 },
-    cheeks: { type: 'path', d: `${ellipseOn('head', -8.5, -51.5, 2.4, 1.3)} ${ellipseOn('head', 10.5, -51.5, 2.4, 1.3)}`, fill: 'accent', opacity: 0.45 },
+    fill: p.fill ?? null,
+    stroke: p.stroke ?? null,
+    ...(p.lineWidth === undefined ? {} : { lineWidth: p.lineWidth }),
+    ...(p.opacity === undefined ? {} : { opacity: p.opacity }),
   };
 }
 
-const SLOTS: ReadonlyArray<RigSlot> = [
-  { id: 'legL', bone: 'legL', attachment: 'leg' },
-  { id: 'legR', bone: 'legR', attachment: 'leg' },
-  { id: 'footL', bone: 'legL', attachment: 'foot' },
-  { id: 'footR', bone: 'legR', attachment: 'foot' },
-  { id: 'paper', bone: 'body', attachment: 'paper' },
-  { id: 'fold', bone: 'head', attachment: 'fold' },
-  { id: 'hole', bone: 'head', attachment: 'hole' },
-  { id: 'text', bone: 'body', attachment: 'text' },
-  { id: 'cheeks', bone: 'head', attachment: null },
-  { id: 'eyes', bone: 'eyes', attachment: 'eyesOpen' },
-  { id: 'mouth', bone: 'head', attachment: 'mouth' },
-  { id: 'clip', bone: 'head', attachment: 'clip' },
-  { id: 'armU', bone: 'armU', attachment: 'arm' },
-  { id: 'armL', bone: 'armL', attachment: 'arm' },
-  { id: 'hand', bone: 'armL', attachment: 'hand' },
-];
+const rigid = (bone: string, p: DesignPart): RigAttachment => ({ type: 'path', d: onBone(bone, p.d), ...style(p) });
+const skinned = (p: DesignPart, f: (x: number, y: number) => ReadonlyArray<readonly [string, number]>): RigAttachment => ({ type: 'skinnedPath', d: p.d, weights: weigh(p.d, f), ...style(p) });
 
-const EXPRESSIONS: NonNullable<RigPackV1['expressions']> = {
-  neutral: {},
-  happy: { eyes: 'eyesHappy', mouth: 'mouthSmile', cheeks: 'cheeks' },
-  joy: { eyes: 'eyesHappy', mouth: 'mouthOpen', cheeks: 'cheeks' },
-  curious: { eyes: 'eyesCurious', mouth: 'mouthOpen' },
-  focused: { eyes: 'eyesSquint' },
-  surprised: { eyes: 'eyesWide', mouth: 'mouthOpen' },
-  shy: { eyes: 'eyesClosed', mouth: 'mouthSmile', cheeks: 'cheeks' },
-  sleepy: { eyes: 'eyesClosed' },
-  annoyed: { eyes: 'eyesAnnoyed', mouth: 'mouthFrown' },
-  sad: { eyes: 'eyesSad', mouth: 'mouthFrown' },
-  dizzy: { eyes: 'eyesDizzy', mouth: 'mouthOpen' },
-  love: { eyes: 'eyesLove', mouth: 'mouthSmile', cheeks: 'cheeks' },
-  'x-proud': { eyes: 'eyesHappy', mouth: 'mouthProud', cheeks: 'cheeks' },
-  'x-squint': { eyes: 'eyesSquint', mouth: 'mouth' },
-};
+interface Built {
+  readonly attachments: Record<string, RigAttachment>;
+  readonly slots: RigSlot[];
+}
+
+/** 装配：附件 + 槽位（槽位顺序即绘制顺序，从后到前） */
+function assemble(): Built {
+  const attachments: Record<string, RigAttachment> = {};
+  const slots: RigSlot[] = [];
+  const group = (prefix: string, bone: string, parts: readonly DesignPart[], make: (p: DesignPart) => RigAttachment, visible = true): string[] => {
+    const ids: string[] = [];
+    parts.forEach((p, i) => {
+      const id = `${prefix}${String(i)}`;
+      attachments[id] = make(p);
+      ids.push(id);
+    });
+    // 回形针是细长配饰：只计入绘制包围盒，碰撞框与站立高度只算纸签与四肢
+    const accessory = prefix.startsWith('clip');
+    return ids.map((id) => {
+      slots.push({ id, bone, attachment: visible ? id : null, ...(accessory ? { accessory } : {}) });
+      return id;
+    });
+  };
+  group('clipBack', 'head', D.clipBack, (p) => rigid('head', p));
+  group('legL', 'legL', D.legL, (p) => rigid('legL', p));
+  group('legR', 'legR', D.legR, (p) => rigid('legR', p));
+  group('armB', 'armB', D.armL, (p) => rigid('armB', p));
+  // 前臂两套槽位：纸后（默认）与纸前（前伸动作），共用同一组附件
+  const armIds = D.armR.map((p, i) => {
+    const id = `armU${String(i)}`;
+    attachments[id] = skinned(p, armWeight);
+    return id;
+  });
+  for (const id of armIds) slots.push({ id: `${id}Back`, bone: 'armU', attachment: id });
+  group('paper', 'body', D.body, (p) => skinned(p, paperWeight));
+  group('knot', 'head', D.knot, (p) => rigid('head', p));
+  group('clipFront', 'head', D.clipFront, (p) => rigid('head', p));
+  // 五官：附件按 design.ts 的去重 id 登记；瞳孔三件挂视线骨，其余挂头骨
+  for (const [id, p] of Object.entries(D.face)) attachments[id] = rigid(/^iris/.test(id) ? 'eyes' : 'head', p);
+  const neutral = D.expressions['neutral'];
+  for (const s of D.faceSlots) slots.push({ id: s, bone: /^iris/.test(s) ? 'eyes' : 'head', attachment: neutral?.[s] ?? null });
+  for (const id of armIds) slots.push({ id: `${id}Front`, bone: 'armU', attachment: null });
+  return { attachments, slots };
+}
+
+/** 前臂需要压在纸前的姿态（挥手、捂眼、按压、抓取、举起等） */
+const ARM_FRONT = new Set(['wave', 'coverEyes', 'press', 'grab', 'toss', 'catch', 'carry', 'read', 'peek', 'push', 'pull', 'cheer', 'climb', 'hang']);
+/** 坐姿（髋下沉到地面附近） */
+const SEATED = new Set(['sit', 'read']);
+/** 后臂镜像前臂动作的姿态（双臂对称或交替摆动） */
+const ARM_MIRROR = new Set(['walk', 'run', 'jump', 'fall', 'land', 'climb', 'hang', 'dragged', 'thrown', 'dizzy', 'cheer', 'stretch', 'shrug', 'carry', 'catch', 'windup']);
+
+function decorate(name: string, clip: RigClip, armIds: readonly string[]): RigClip {
+  const bones: Record<string, NonNullable<RigClip['bones']>[string]> = { ...clip.bones };
+  const armU = bones['armU'];
+  if (ARM_MIRROR.has(name) && armU?.rotate) bones['armB'] = { rotate: armU.rotate.map((k): RigKey1 => [k[0], -k[1], k[2] ?? 'linear']) };
+  let slots = clip.slots;
+  if (ARM_FRONT.has(name)) {
+    const swap: Record<string, ReadonlyArray<readonly [number, string | null]>> = { ...slots };
+    for (const id of armIds) {
+      swap[`${id}Back`] = [[0, null]];
+      swap[`${id}Front`] = [[0, id]];
+    }
+    slots = swap;
+  }
+  // 坐姿：双腿随髋下沉，从纸签底边向两侧伸出
+  if (SEATED.has(name)) {
+    const sink = clip.bones?.['hip']?.translate?.[0]?.[2] ?? 0;
+    bones['legL'] = { translate: [[0, -1, sink - 2]], rotate: [[0, 0.95]] };
+    bones['legR'] = { translate: [[0, 1, sink - 2]], rotate: [[0, -0.95]] };
+  }
+  let ik = clip.ik;
+  // 捂眼：手心落在近侧（右）眼上
+  if (name === 'coverEyes') ik = [{ bones: ['armU', 'armL'], target: [[0, A.face[0] + A.eyeSpan * 0.7, A.face[1] + 1]], bend: -1 }];
+  return { ...clip, bones, ...(slots ? { slots } : {}), ...(ik ? { ik } : {}) };
+}
+
+/** 平躺 / 睡觉：纸签绕髋顺时针倒下，头朝右、纸背贴地；双腿从纸签底边向左伸出 */
+function flat(dur: number): RigClip {
+  const lieHipX = -24;
+  const lieHipY = -A.halfWidth;
+  const legX = lieHipX - (A.paperBottomY - HIP_Y) - 1;
+  return {
+    duration: dur,
+    loop: true,
+    bones: {
+      hip: { translate: [[0, lieHipX, lieHipY - HIP_Y]], rotate: [[0, Math.PI / 2]] },
+      body: { rotate: [[0, 0, 'smooth'], [dur / 2, 0.02, 'smooth'], [dur, 0, 'smooth']] },
+      // 双臂收拢贴着纸面
+      armU: { rotate: [[0, 0.35]] },
+      armB: { rotate: [[0, -0.55]] },
+      legL: { translate: [[0, legX - A.legL[0], lieHipY + A.legL[0] * 0.55 - HIP_Y]], rotate: [[0, 1.75]] },
+      legR: { translate: [[0, legX - A.legR[0] + 2, lieHipY + A.legR[0] * 0.55 - HIP_Y]], rotate: [[0, 1.45]] },
+    },
+  };
+}
 
 /** 书签精灵的 RigPack：全部必备与动作姿态（`lick` 沿 fallback 回退到 grab），私有姿态在 P4.2 补齐前沿 fallback 回退 */
 export function buildBookmarkRigPack(character: CharacterSpec): RigPackV1 {
   const poses = [...CORE_POSES, ...ACTION_POSES].filter((p) => p !== 'lick');
   const base = buildPlaceholderRigPack(character, { poses });
-  // 躺下与睡觉：纸签整张平躺（绕髋前倒 90°，髋后移让整张纸落在脚底附近），双脚翘起
-  const flat = (dur: number): RigClip => ({
-    duration: dur,
-    loop: true,
-    bones: {
-      hip: { translate: [[0, -24, 5]], rotate: [[0, Math.PI / 2]] },
-      body: { rotate: [[0, 0, 'smooth'], [dur / 2, 0.025, 'smooth'], [dur, 0, 'smooth']] },
-      legL: { rotate: [[0, -1.1]] },
-      legR: { rotate: [[0, -1.3]] },
-    },
-  });
-  const clips: Record<string, RigClip> = { ...base.clips, lie: flat(3), sleep: flat(3.6) };
+  const { attachments, slots } = assemble();
+  const armIds = D.armR.map((_p, i) => `armU${String(i)}`);
+  const clips: Record<string, RigClip> = {};
+  for (const [name, clip] of Object.entries(base.clips)) clips[name] = decorate(name, clip, armIds);
+  clips['lie'] = flat(3);
+  clips['sleep'] = flat(3.6);
+  const ribbon = A.ribbon;
+  const head = WORLD.get('head');
+  if (!head) throw new Error('head');
+  const k = inv(head);
+  const [ax, ay] = ribbon.anchor;
+  const segs = ribbon.segments * 2;
   return {
     ...base,
     clips,
     bones: BONES,
-    slots: SLOTS,
-    attachments: attachments(),
-    expressions: EXPRESSIONS,
-    blink: { eyes: 'eyesClosed' },
-    gaze: { bone: 'eyes', rangeX: 1.2, rangeY: 0.8 },
+    slots,
+    attachments,
+    expressions: D.expressions,
+    blink: D.blink,
+    gaze: { bone: 'eyes', rangeX: 3 * A.scale, rangeY: 2.4 * A.scale },
     chains: [
-      { id: 'tassel', bone: 'head', x: 27, y: -13.5, angle: Math.PI + 0.3, segments: 6, segmentLength: 4.5, restAngle: 0.06, stiffness: 0.1, damping: 0.9, gravityScale: 0.9, maxBend: 0.9, width: [3, 1.2], token: 'accent', layer: 'back' },
+      {
+        id: 'ribbon',
+        bone: 'head',
+        x: round3(k[0] * ax + k[2] * ay + k[4]),
+        y: round3(k[1] * ax + k[3] * ay + k[5]),
+        // 头骨朝上，局部角 π 即世界向下：丝带自结处垂下
+        angle: 2.3,
+        segments: segs,
+        segmentLength: round3((ribbon.segmentLength * ribbon.segments) / segs),
+        restAngle: 0.1,
+        stiffness: 0.09,
+        damping: 0.89,
+        gravityScale: 0.9,
+        maxBend: 0.7,
+        width: [ribbon.widths[0] ?? 5, Math.max(...ribbon.widths) * 0.85],
+        token: 'accent',
+        layer: 'back',
+      },
     ],
   };
 }

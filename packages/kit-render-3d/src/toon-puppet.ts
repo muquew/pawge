@@ -643,7 +643,8 @@ export class ToonGltfPuppet implements PuppetAdapter {
       }
     };
     for (const [name, amount] of weights) addMorphs(ex.expressions?.[name]?.morphs, amount);
-    const closed = 1 - eyeOpen;
+    // 睡觉姿态始终闭眼（与 2D 后端一致）
+    const closed = this.#pose === 'sleep' ? 1 : 1 - eyeOpen;
     addMorphs(ex.blink?.morphs, closed);
 
     // 显隐与材质替换：按主导表情（以及闭眼过半时的眨眼）
@@ -704,6 +705,7 @@ export class ToonGltfPuppet implements PuppetAdapter {
       const st = this.#prims[pi];
       if (!st?.visible) return;
       const n = prim.vertexCount;
+      const accessory = m.materials[prim.material]?.accessory === true;
       // 形态键
       const w = this.#weights[prim.mesh];
       st.mp.set(prim.positions);
@@ -786,7 +788,7 @@ export class ToonGltfPuppet implements PuppetAdapter {
         if (sx > px1) px1 = sx;
         if (sy < py0) py0 = sy;
         if (sy > py1) py1 = sy;
-        if (prim.chainVertex[v] !== 1) {
+        if (prim.chainVertex[v] !== 1 && !accessory) {
           this.#project(wx, wy, wz, scr, false);
           const ux2 = scr[0] ?? 0;
           const uy2 = scr[1] ?? 0;

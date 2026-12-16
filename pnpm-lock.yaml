@@ -92,6 +92,9 @@ importers:
       '@pawge/perception':
         specifier: workspace:*
         version: link:../../packages/perception
+      '@pawge/pet-bookmark':
+        specifier: workspace:*
+        version: link:../../pets/bookmark
       '@pawge/pet-dummy-box':
         specifier: workspace:*
         version: link:../../pets/dummy-box
@@ -363,6 +366,31 @@ importers:
       '@pawge/contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  pets/bookmark:
+    dependencies:
+      '@pawge/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@pawge/kit-motion':
+        specifier: workspace:*
+        version: link:../../packages/kit-motion
+      '@pawge/kit-render-2d':
+        specifier: workspace:*
+        version: link:../../packages/kit-render-2d
+      '@pawge/kit-render-3d':
+        specifier: workspace:*
+        version: link:../../packages/kit-render-3d
+      '@pawge/vocab':
+        specifier: workspace:*
+        version: link:../../packages/vocab
+    devDependencies:
+      '@pawge/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+      '@vitest/browser-playwright':
+        specifier: 5.1.2
+        version: 5.1.2(playwright@1.63.0)(vite@8.4.3(@types/node@22.20.8)(yaml@2.9.1))(vitest@5.1.2)
 
   pets/dummy-box:
     dependencies:

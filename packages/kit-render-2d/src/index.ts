@@ -19,7 +19,19 @@ export { ClipClock, type ClipTiming } from './puppets/clip-clock.js';
 export { RestChain, createRestChain } from './puppets/chains.js';
 export { parsePath, tracePath, type PathCommand } from './puppets/path.js';
 export type { FrameClip } from './puppets/frame-clips.js';
-export { ProceduralVectorPuppet, createProceduralVectorPuppet, createSoftBody, type ProceduralVectorPuppetOptions, type VectorBody, type VectorDrawState } from './puppets/vector-puppet.js';
+export {
+  ProceduralVectorPuppet,
+  createProceduralVectorPuppet,
+  createSoftBody,
+  softPoseParams,
+  softPoseTiming,
+  SOFT_POSE_NAMES,
+  type ProceduralVectorPuppetOptions,
+  type SoftPose,
+  type SoftPoseParams,
+  type VectorBody,
+  type VectorDrawState,
+} from './puppets/vector-puppet.js';
 export { RigPuppet, createRigPuppet, type RigPuppetOptions } from './puppets/rig/rig-puppet.js';
 export {
   validateRigPack,

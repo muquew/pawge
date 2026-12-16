@@ -14,37 +14,78 @@ import {
   type AtlasPackV1,
   type PixelPackV1,
   type RigPackV1,
+  type VectorBody,
 } from '@pawge/kit-render-2d';
+import { buildPlaceholderGlb, createToonGltfPuppet } from '@pawge/kit-render-3d';
 import { createVerletChain } from '@pawge/kit-motion';
+import { BOOKMARK_CHARACTER, buildBookmarkGlb, buildBookmarkRigPack, createBookmarkVectorBody } from '@pawge/pet-bookmark';
+import { DUMMY_CHARACTER } from '@pawge/pet-dummy-box';
 
-export const BACKENDS = [
-  { id: 'vector', label: '程序化矢量' },
-  { id: 'rig', label: '2D 骨骼（RigPack）' },
-  { id: 'pixel', label: '像素（PixelPack）' },
-  { id: 'atlas', label: '序列帧图集（AtlasPack）' },
-] as const;
-export type BackendId = (typeof BACKENDS)[number]['id'];
+export type BackendId = 'vector' | 'rig' | 'pixel' | 'atlas' | 'toon3d';
+
+export const BACKEND_LABELS: Readonly<Record<BackendId, string>> = {
+  vector: '程序化矢量',
+  rig: '2D 骨骼（RigPack）',
+  pixel: '像素（PixelPack）',
+  atlas: '序列帧图集（AtlasPack）',
+  toon3d: '3D 平面化（glTF）',
+};
 
 export interface BackendAssets {
   readonly rig: RigPackV1;
   readonly pixel: PixelPackV1;
   readonly atlas: AtlasPackV1;
+  readonly glb: Uint8Array;
+  /** 程序化矢量躯体；缺省为内置软团子 */
+  readonly vectorBody?: VectorBody | undefined;
+}
+
+/** 对比台的一个评审对象：一个角色 + 参与并排的后端 + 各后端资产 */
+export interface ArtSubject {
+  readonly id: string;
+  readonly label: string;
+  readonly character: CharacterSpec;
+  readonly backends: ReadonlyArray<BackendId>;
+  readonly assets: BackendAssets;
 }
 
 export async function placeholderAssets(character: CharacterSpec): Promise<BackendAssets> {
-  return { rig: buildPlaceholderRigPack(character), pixel: buildPlaceholderPixelPack(character), atlas: await buildPlaceholderAtlasPack(character) };
+  return { rig: buildPlaceholderRigPack(character), pixel: buildPlaceholderPixelPack(character), atlas: await buildPlaceholderAtlasPack(character), glb: buildPlaceholderGlb(character) };
+}
+
+/**
+ * 评审对象：灰盒用占位资产看四种 2D 后端；书签精灵并排三套候选方案（P4.1：2D 骨骼 / 程序化矢量 / 3D 平面化）。
+ */
+export async function artSubjects(): Promise<ReadonlyArray<ArtSubject>> {
+  const bookmarkBase = await placeholderAssets(BOOKMARK_CHARACTER);
+  return [
+    { id: 'dummy-box', label: '灰盒（占位资产）', character: DUMMY_CHARACTER, backends: ['vector', 'rig', 'pixel', 'atlas'], assets: await placeholderAssets(DUMMY_CHARACTER) },
+    {
+      id: 'bookmark',
+      label: '书签精灵（P4.1 候选）',
+      character: BOOKMARK_CHARACTER,
+      backends: ['rig', 'vector', 'toon3d'],
+      assets: { ...bookmarkBase, rig: buildBookmarkRigPack(BOOKMARK_CHARACTER), glb: buildBookmarkGlb(BOOKMARK_CHARACTER), vectorBody: createBookmarkVectorBody() },
+    },
+  ];
+}
+
+export function renderModeOf(id: BackendId): 'canvas2d' | 'webgl2' {
+  return id === 'toon3d' ? 'webgl2' : 'canvas2d';
 }
 
 export function createPuppetFor(id: BackendId, character: CharacterSpec, assets: BackendAssets): PuppetAdapter {
   switch (id) {
     case 'vector':
-      return createProceduralVectorPuppet({ character, chainFactory: createVerletChain });
+      return createProceduralVectorPuppet({ character, body: assets.vectorBody, chainFactory: createVerletChain });
     case 'rig':
       return createRigPuppet({ character, pack: assets.rig, chainFactory: createVerletChain });
     case 'pixel':
       return createPixelPuppet({ character, pack: assets.pixel, chainFactory: createVerletChain });
     case 'atlas':
       return createAtlasPuppet({ character, pack: assets.atlas });
+    case 'toon3d':
+      return createToonGltfPuppet({ character, model: assets.glb, chainFactory: createVerletChain });
   }
 }
 

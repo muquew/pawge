@@ -99,7 +99,10 @@ export function ArtTools({
   const onGlb = async (file: File): Promise<void> => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const found = inspectGlb(bytes);
-    if (found.length === 0) setGlb({ name: file.name, bytes });
+    if (found.length === 0) {
+      setGlb({ name: file.name, bytes });
+      apply({ ...assets, glb: bytes }, ['toon3d']);
+    }
     addLog(`glTF · ${file.name}`, found.length === 0, found.length === 0 ? ['结构检查通过：骨骼、片段、表情与色板令牌齐全'] : found);
   };
 

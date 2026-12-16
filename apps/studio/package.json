@@ -21,6 +21,7 @@
     "@pawge/kit-render-3d": "workspace:*",
     "@pawge/kit-skills": "workspace:*",
     "@pawge/perception": "workspace:*",
+    "@pawge/pet-bookmark": "workspace:*",
     "@pawge/pet-dummy-box": "workspace:*",
     "@pawge/sdk": "workspace:*",
     "@pawge/stage": "workspace:*",

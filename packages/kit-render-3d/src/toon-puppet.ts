@@ -478,7 +478,7 @@ export class ToonGltfPuppet implements PuppetAdapter {
     this.#k = (this.#character.heightPx * s) / ex.heightUnits;
     this.#cy = ex.heightUnits / 2;
     this.#dist = this.#cy / TAN_HALF_FOV;
-    const yaw = turn * (Math.PI / 2) + (ex.forwardYaw ?? 0);
+    const yaw = turn * (Math.PI / 2) * (ex.turnYawScale ?? 1) + (ex.forwardYaw ?? 0);
     this.#yawCos = Math.cos(yaw);
     this.#yawSin = Math.sin(yaw);
     const v = this.#squash;

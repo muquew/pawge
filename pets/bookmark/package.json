@@ -1,0 +1,32 @@
+{
+  "name": "@pawge/pet-bookmark",
+  "version": "0.0.0",
+  "description": "旗舰宠物：书签精灵（蓝图 2.5）——夹在书页间长大的纸片精灵",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@pawge/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown"
+  },
+  "dependencies": {
+    "@pawge/contracts": "workspace:*",
+    "@pawge/vocab": "workspace:*",
+    "@pawge/kit-motion": "workspace:*",
+    "@pawge/kit-render-2d": "workspace:*",
+    "@pawge/kit-render-3d": "workspace:*"
+  },
+  "devDependencies": {
+    "@pawge/testkit": "workspace:*",
+    "@vitest/browser-playwright": "5.1.2"
+  }
+}

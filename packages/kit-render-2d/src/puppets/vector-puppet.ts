@@ -135,7 +135,7 @@ export function createProceduralVectorPuppet(opts: ProceduralVectorPuppetOptions
 // ———————————————— 内置软团子躯体 ————————————————
 
 /** 姿态参数：长度以站立高度 H 为单位，角度为弧度（手臂 0 = 自然下垂，正值向前上方抬起） */
-interface SoftPose {
+export interface SoftPose {
   readonly height: number; // 躯干高度系数（蹲下 < 1）
   readonly width: number;
   readonly lean: number; // 前倾
@@ -217,6 +217,35 @@ function softPose(name: string): SoftPose {
   return SOFT_POSES[name] ?? P({});
 }
 
+/** 软团子实现的姿态（全部必备与动作姿态） */
+export const SOFT_POSE_NAMES: ReadonlyArray<string> = Object.keys(SOFT_POSES);
+
+/**
+ * 软团子的姿态语法（时长、循环、驱动方式与接触标记），供宠物包自定义矢量躯体复用：
+ * 换外形不必重新调一遍全部姿态的节奏与接触时机。
+ */
+export function softPoseTiming(pose: string): ClipTiming {
+  const p = softPose(pose);
+  return { duration: p.cycle, loop: p.loop, drive: p.gait ? 'gait' : 'time', markers: p.markers.map((m) => ({ marker: m.marker, at: m.at * p.cycle })) };
+}
+
+export interface SoftPoseParams {
+  readonly height: number;
+  readonly width: number;
+  readonly lean: number;
+  readonly armF: number;
+  readonly armB: number;
+  readonly lift: number;
+  readonly bob: number;
+  readonly swingPhase: number;
+  readonly pose: SoftPose;
+}
+
+/** 当前帧插值后的姿态参数（与上一姿态平滑交叉淡化）；自定义矢量躯体可直接用它驱动自己的外形 */
+export function softPoseParams(s: VectorDrawState): SoftPoseParams {
+  return params(s);
+}
+
 /** 当前帧插值后的姿态参数 */
 function params(s: VectorDrawState): { height: number; width: number; lean: number; armF: number; armB: number; lift: number; bob: number; swingPhase: number; pose: SoftPose } {
   const cur = softPose(s.pose);
@@ -246,10 +275,7 @@ export function createSoftBody(): VectorBody {
     poses: Object.keys(SOFT_POSES),
     expressions: SOFT_EXPRESSIONS,
     markers: SOFT_MARKERS,
-    timing(pose) {
-      const p = softPose(pose);
-      return { duration: p.cycle, loop: p.loop, drive: p.gait ? 'gait' : 'time', markers: p.markers.map((m) => ({ marker: m.marker, at: m.at * p.cycle })) };
-    },
+    timing: softPoseTiming,
     box(s) {
       const H = s.heightPx;
       const k = params(s);

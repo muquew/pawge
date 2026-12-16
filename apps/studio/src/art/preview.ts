@@ -3,7 +3,7 @@
  * 脚底放在格子底部中线，按 80 / 120 / 240px 等目标身高设置 viewport.scale。
  */
 import type { CharacterSpec, PuppetAdapter } from '@pawge/contracts';
-import { cellViewport, createPuppetFor, previewInput, type BackendAssets, type BackendId } from './backends.js';
+import { cellViewport, createPuppetFor, previewInput, renderModeOf, type BackendAssets, type BackendId } from './backends.js';
 
 export interface CellSpec {
   readonly key: string;
@@ -78,9 +78,15 @@ export class PreviewEngine {
     for (const cell of this.#cells.values()) if (backends.includes(cell.spec.backend)) this.#rebuild(cell);
   }
 
-  setCharacter(character: CharacterSpec): void {
+  /** 换评审对象（角色与整套资产）：重建全部格子 */
+  setSubject(character: CharacterSpec, assets: BackendAssets): void {
     this.#character = character;
+    this.#assets = assets;
     for (const cell of this.#cells.values()) this.#rebuild(cell);
+  }
+
+  get character(): CharacterSpec {
+    return this.#character;
   }
 
   attach(canvas: HTMLCanvasElement, spec: CellSpec): void {
@@ -111,6 +117,16 @@ export class PreviewEngine {
     return [...this.#cells.values()].map((c) => ({ key: c.spec.key, backend: c.spec.backend, size: c.spec.size, painted: c.painted }));
   }
 
+  #gl: WebGL2RenderingContext | null | undefined;
+
+  #glContext(): WebGL2RenderingContext | null {
+    if (this.#gl === undefined || this.#gl?.isContextLost()) {
+      const c = document.createElement('canvas');
+      this.#gl = c.getContext('webgl2', { premultipliedAlpha: true, alpha: true, antialias: true });
+    }
+    return this.#gl;
+  }
+
   dispose(): void {
     cancelAnimationFrame(this.#raf);
     for (const key of [...this.#cells.keys()]) this.detach(key);
@@ -124,7 +140,8 @@ export class PreviewEngine {
     canvas.style.width = `${String(w)}px`;
     canvas.style.height = `${String(h)}px`;
     const puppet = createPuppetFor(spec.backend, this.#character, this.#assets);
-    puppet.mount(cellViewport(w, h, spec.size / this.#character.heightPx, dpr, spec.theme));
+    const gl = renderModeOf(spec.backend) === 'webgl2' ? this.#glContext() : null;
+    puppet.mount(cellViewport(w, h, spec.size / this.#character.heightPx, dpr, spec.theme), gl ?? undefined);
     return puppet;
   }
 
@@ -164,7 +181,26 @@ export class PreviewEngine {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    puppet.render2D?.(ctx, vp);
+    if (puppet.renderWebGL2) {
+      // 3D 后端：全部格子共用一个离屏 WebGL2 画布，画完立即拷进本格的 2D 画布（同一任务内，无需保留绘制缓冲）
+      const gl = this.#glContext();
+      if (gl) {
+        const glc = gl.canvas as HTMLCanvasElement;
+        if (glc.width !== canvas.width || glc.height !== canvas.height) {
+          glc.width = canvas.width;
+          glc.height = canvas.height;
+        }
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clearDepth(1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        puppet.renderWebGL2(gl, { x: 0, y: 0, width: w, height: h }, [], vp);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(glc, 0, 0);
+      }
+    } else {
+      puppet.render2D?.(ctx, vp);
+    }
     if (spec.silhouette) {
       // 剪影检查（蓝图 2.4）：只保留轮廓
       ctx.setTransform(1, 0, 0, 1, 0, 0);

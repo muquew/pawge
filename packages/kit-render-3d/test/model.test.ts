@@ -87,6 +87,11 @@ describe('ToonModel 构建与校验', () => {
     expect(problems.join('\n')).toMatch(/子节点/);
     expect(() => loadToonModel(new Uint8Array(4))).toThrow(ToonModelError);
   });
+
+  it('turnYawScale 只接受 (0, 1]：扁平角色的侧转幅度', () => {
+    expect(inspectGlb(buildToonFixture({ extras: (e) => ({ ...e, turnYawScale: 0.3 }) }))).toEqual([]);
+    for (const bad of [0, -0.2, 1.5, 'x']) expect(inspectGlb(buildToonFixture({ extras: (e) => ({ ...e, turnYawScale: bad }) })).join('\n')).toMatch(/turnYawScale/);
+  });
 });
 
 describe('ClipClock', () => {

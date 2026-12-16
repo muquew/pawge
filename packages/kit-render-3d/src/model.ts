@@ -54,6 +54,11 @@ export interface PawgeGltfExtrasV1 {
   readonly heightUnits: number;
   /** 正面朝向修正（弧度，绕 +Y），默认 0 */
   readonly forwardYaw?: number;
+  /**
+   * 侧转幅度（0, 1]：完全侧转（turn = ±1）时的偏航为 ±π/2 × turnYawScale，默认 1。
+   * 扁平角色（纸片、卡牌）侧面几乎看不见，取 0.3 左右保持 3/4 视角；翻面等动作照常用动画转到任意角度。
+   */
+  readonly turnYawScale?: number;
   readonly clips: Readonly<Record<string, ToonClipSpec>>;
   readonly expressions?: Readonly<Record<string, ToonFaceSpec>>;
   /** 闭眼时叠加的外观（眨眼节奏由大脑的 blinkMode 决定） */
@@ -215,6 +220,8 @@ export function validatePawgeExtras(raw: unknown): { readonly extras: PawgeGltfE
         if (!isRecord(c) || typeof c['id'] !== 'string' || !Array.isArray(c['bones']) || c['bones'].length < 2) problems.push(`chains[${String(i)}] 需要 id 与至少 2 个 bones`);
       });
   }
+  const tys = raw['turnYawScale'];
+  if (tys !== undefined && (typeof tys !== 'number' || !(tys > 0) || tys > 1)) problems.push('extras.pawge.turnYawScale 必须在 (0, 1] 之间');
   const bands = raw['bands'];
   if (bands !== undefined && bands !== 2 && bands !== 3) problems.push('extras.pawge.bands 只能是 2 或 3');
   return { extras: problems.length === 0 ? (raw as unknown as PawgeGltfExtrasV1) : null, problems };

@@ -41,10 +41,26 @@ test.describe('Studio 美术与后端对比台（P3.8）', () => {
     for (const backend of ['rig', 'pixel']) {
       await page.locator('#art-mode').selectOption('poses');
       await page.locator('#art-backend').selectOption(backend);
-      await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('mx:poses') && c.backend === backend && c.painted).length, { timeout: 8000 }).toBe(35);
+      await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('mx:dummy-box:poses') && c.backend === backend && c.painted).length, { timeout: 8000 }).toBe(35);
     }
     await page.locator('#art-mode').selectOption('expressions');
-    await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('mx:expressions') && c.painted).length, { timeout: 8000 }).toBe(12);
+    await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('mx:dummy-box:expressions') && c.painted).length, { timeout: 8000 }).toBe(12);
+    expect(errors).toEqual([]);
+  });
+
+  test('P4.1 书签精灵：三套候选（2D 骨骼 / 程序化矢量 / 3D 平面化）并排，每格都画出了躯体', async ({ page }) => {
+    const errors = await open(page);
+    await page.locator('#art-subject').selectOption('bookmark');
+    await page.getByLabel('240px').check();
+    await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('cmp:bookmark:')).length).toBe(18);
+    await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('cmp:bookmark:') && !c.painted).map((c) => c.key), { timeout: 8000 }).toEqual([]);
+    expect(new Set((await report(page)).map((c) => c.backend))).toEqual(new Set(['rig', 'vector', 'toon3d']));
+    for (const pose of ['walk', 'wave', 'sleep', 'x-pageTurn']) {
+      await page.locator('#art-pose').selectOption(pose);
+      await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('cmp:bookmark:') && !c.painted).length, { timeout: 8000 }).toBe(0);
+    }
+    await page.locator('#art-pose').selectOption('idle');
+    await page.locator('#art-compare').screenshot({ path: test.info().outputPath('bookmark-candidates.png') });
     expect(errors).toEqual([]);
   });
 

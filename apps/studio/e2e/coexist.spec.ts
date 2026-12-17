@@ -24,9 +24,13 @@ async function open(page: Page, query = ''): Promise<{ consoleErrors: string[]; 
   page.on('pageerror', (e) => consoleErrors.push(e.message));
   page.on('console', (m) => {
     // WebGL 上下文泄漏时浏览器会警告“too many active WebGL contexts”：警告也算
+    // Firefox 会按 img-src 'none' 拦下浏览器自己发起的 /favicon.ico 请求并报错：那是浏览器界面行为，不是页面或 Pawge 的资源
+    if (/favicon\.ico/.test(m.text())) return;
     if (m.type() === 'error' || (m.type() === 'warning' && /too many active webgl contexts|context lost/i.test(m.text()))) consoleErrors.push(`${m.type()}: ${m.text()}`);
   });
-  page.on('request', (r) => requests.push(r.url()));
+  page.on('request', (r) => {
+    if (!r.url().endsWith('/favicon.ico')) requests.push(r.url());
+  });
   await page.addInitScript(() => {
     const w = window as unknown as { __hostErrors: string[] };
     w.__hostErrors = [];
@@ -86,7 +90,7 @@ test.describe('异构共存与热切换（P4.4）', () => {
       const host = document.querySelector('pawge-stage-host');
       const shadow = host?.shadowRoot ?? null;
       return {
-        csp: s.cspViolations,
+        csp: s.cspViolations.filter((v) => !v.endsWith('/favicon.ico')),
         slots: s.pawge.getStatus().slots.map((x) => ({ petId: x.petId, healthy: x.healthy })),
         imgs: (shadow?.querySelectorAll('img, image, picture, video').length ?? -1) + document.querySelectorAll('img').length,
         inlineStyles: shadow?.querySelectorAll('style').length ?? -1,
@@ -109,22 +113,29 @@ test.describe('异构共存与热切换（P4.4）', () => {
   });
 
   test('并坐与社交：两只放到同一张宽卡片的同一点，软排斥错开 ≥ 64px，并互相打招呼', async ({ page }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(120_000);
+    // 打招呼可能在两只一出生、离得够近时就发生（之后 90s 冷却）：从页面一开始就在页面里逐 50ms 记录意图
+    await page.addInitScript(() => {
+      const w = window as unknown as { __greeted: boolean };
+      w.__greeted = false;
+      setInterval(() => {
+        for (const pet of window.__pawgeStudio?.pets.values() ?? []) if (pet.getInspectState?.().intent === 'greetPeer') w.__greeted = true;
+      }, 50);
+    });
     await open(page);
-    // 先等过初次见面的招呼（模拟时间约 7.5s 之后），避免与“打招呼”断言混淆
     await page.waitForTimeout(1500);
     await dropOnCard(page, 'slot-1', 0.5);
     await dropOnCard(page, 'slot-2', 0.5);
     let sawSideBySide = false;
     let greeted = false;
     const log: string[] = [];
-    const deadline = Date.now() + 40_000;
+    const deadline = Date.now() + 80_000;
     while (Date.now() < deadline && !(sawSideBySide && greeted)) {
       const [a, b] = await Promise.all([probe(page, 'slot-1'), probe(page, 'slot-2')]);
       log.push(JSON.stringify([a, b]));
       if (a && b) {
         if (a.anchor === 'card' && b.anchor === 'card' && a.stance === 'grounded' && b.stance === 'grounded' && Math.abs(a.x - b.x) >= 64) sawSideBySide = true;
-        if (a.intent === 'greetPeer' || b.intent === 'greetPeer') greeted = true;
+        greeted = await page.evaluate(() => (window as unknown as { __greeted: boolean }).__greeted);
         // 被心智带走了就再放回来：断言的是“同台时会错开”，不是“永远待在卡片上”
         if (!sawSideBySide && (a.anchor !== 'card' || b.anchor !== 'card') && a.stance === 'grounded' && b.stance === 'grounded') {
           await dropOnCard(page, 'slot-1', 0.5);

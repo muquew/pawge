@@ -338,10 +338,11 @@ export function createStudioRuntime(): StudioRuntime {
     async setVariant(slotId, variantId) {
       try {
         await pawge.setVariant(slotId, variantId);
-        return true;
       } catch {
         return false;
       }
+      // 内核不抛错：上下文拿不到或宠物换装失败时发可恢复错误并留在原方案
+      return pets.get(slotId)?.activeVariant === variantId;
     },
     injectFaults(count, slotId) {
       const id = slotId ?? [...pets.keys()][0];

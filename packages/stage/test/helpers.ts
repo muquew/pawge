@@ -101,3 +101,47 @@ export function stubCanvas(): () => void {
     if (orig) Object.defineProperty(proto, 'getContext', orig);
   };
 }
+
+/** 在 stubCanvas 之上让 getContext('webgl2') 返回最小替身，统计创建与交还（WEBGL_lose_context）的次数 */
+export function stubWebGL2(): { created(): number; lost(): number; restore(): void } {
+  const proto = HTMLCanvasElement.prototype;
+  const prev = Object.getOwnPropertyDescriptor(proto, 'getContext');
+  const contexts = new WeakMap<HTMLCanvasElement, unknown>();
+  let created = 0;
+  let lost = 0;
+  Object.defineProperty(proto, 'getContext', {
+    configurable: true,
+    value(this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      if (kind !== 'webgl2') return (prev?.value as ((this: HTMLCanvasElement, k: string, ...r: unknown[]) => unknown) | undefined)?.call(this, kind, ...rest) ?? null;
+      let c = contexts.get(this);
+      if (!c) {
+        created++;
+        let isLost = false;
+        c = {
+          viewport: () => undefined,
+          clearColor: () => undefined,
+          clear: () => undefined,
+          isContextLost: () => isLost,
+          getExtension: (name: string) =>
+            name === 'WEBGL_lose_context'
+              ? {
+                  loseContext: () => {
+                    isLost = true;
+                    lost++;
+                  },
+                }
+              : null,
+        };
+        contexts.set(this, c);
+      }
+      return c;
+    },
+  });
+  return {
+    created: () => created,
+    lost: () => lost,
+    restore: () => {
+      if (prev) Object.defineProperty(proto, 'getContext', prev);
+    },
+  };
+}

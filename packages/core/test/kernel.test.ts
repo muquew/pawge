@@ -220,6 +220,40 @@ describe('6 步热切换事务（蓝图 7.1）', () => {
     expect(h.log).not.toContain('v.unmount');
   });
 
+  it('setVariant：新方案的上下文拿不到（无 WebGL2）时不调用宠物，按旧方案重建并发可恢复错误', async () => {
+    const pet = new ProbePet(h.log, { id: 'v', variants: [{ id: 'a', nameKey: 'v.a', renderMode: 'canvas2d' }, { id: 'b', nameKey: 'v.b', renderMode: 'webgl2' }] });
+    await h.kernel.loadPet(pet);
+    const stage = h.rt.stage();
+    const alloc = stage.allocateSlotSurfaces.bind(stage);
+    stage.allocateSlotSurfaces = (slotId, mode) => {
+      if (mode === 'webgl2') throw Object.assign(new Error('no webgl2'), { code: 'ERR_SURFACE_UNAVAILABLE' });
+      return alloc(slotId, mode);
+    };
+    traceRuntime(h);
+    h.log.length = 0;
+    const changes: string[] = [];
+    h.kernel.on('variantChange', (e) => changes.push(e.variant));
+    await h.kernel.setVariant('slot-1', 'b');
+    expect(h.log).toEqual(['sandbox.rollback(slot-1,unmount)', 'stage.release(slot-1)', 'stage.allocate(slot-1,webgl2)', 'stage.allocate(slot-1,canvas2d)']);
+    expect(changes).toEqual([]);
+    expect(h.errors).toMatchObject([{ code: 'ERR_PET_LOAD_FAILED', recoverable: true, slotId: 'slot-1' }]);
+    expect(h.kernel.getStatus().slots).toMatchObject([{ petId: 'v', healthy: true, variant: 'a' }]);
+  });
+
+  it('loadPet：新宠需要的上下文拿不到时按挂载失败处理，旧宠原样回来', async () => {
+    await h.kernel.loadPet(new ProbePet(h.log, { id: 'old' }));
+    const stage = h.rt.stage();
+    const alloc = stage.allocateSlotSurfaces.bind(stage);
+    stage.allocateSlotSurfaces = (slotId, mode) => {
+      if (mode === 'webgl2') throw new Error('no webgl2');
+      return alloc(slotId, mode);
+    };
+    h.log.length = 0;
+    await expect(h.kernel.loadPet(new ProbePet(h.log, { id: 'gl', renderMode: 'webgl2' }), 'slot-1')).rejects.toMatchObject({ code: 'ERR_PET_LOAD_FAILED', recoverable: true });
+    expect(h.log).not.toContain('gl.mount');
+    expect(h.kernel.getStatus().slots).toMatchObject([{ slotId: 'slot-1', petId: 'old', healthy: true }]);
+  });
+
   it('removePet：回滚、落盘、卸载、回收画布并发出 petRemoved', async () => {
     await h.kernel.addPet(new ProbePet(h.log, { id: 'a' }));
     traceRuntime(h);

@@ -14,7 +14,7 @@ import { HANDSHAKE_EVENT } from './constants.js';
 import { buildStageDom, findExistingStage, type StageDom } from './host.js';
 import { InputPipeline } from './input.js';
 import { FrameScheduler, type FrameClock, type StageTier } from './scheduler.js';
-import { DomSlotSurfaces } from './surfaces.js';
+import { DomSlotSurfaces, WebGLCanvasPool } from './surfaces.js';
 import { pickTarget, type TargetCandidate } from './target-picker.js';
 import { ViewportTracker } from './viewport.js';
 
@@ -106,6 +106,8 @@ export class DomStage implements StageController {
   #modalYield = false;
   #picking = 0;
   #disposed = false;
+  /** 舞台共用的 WebGL 画布池：换皮在 canvas2d 与 webgl2 之间来回时复用上下文（P4.4） */
+  readonly #glPool = new WebGLCanvasPool();
 
   constructor(opts: StageOptions, env: StageEnv) {
     const win = env.window;
@@ -193,11 +195,18 @@ export class DomStage implements StageController {
   allocateSlotSurfaces(slotId: string, renderMode: PetMeta['renderMode']): DomSlotSurfaces {
     this.releaseSlotSurfaces(slotId);
     const container = this.#dom.createSlotContainer(slotId);
-    const surfaces = new DomSlotSurfaces(container, renderMode, {
-      dpr: () => this.#viewport.info.dpr,
-      now: this.#now,
-      viewport: () => this.#viewport.info,
-    });
+    let surfaces: DomSlotSurfaces;
+    try {
+      surfaces = new DomSlotSurfaces(container, renderMode, {
+        dpr: () => this.#viewport.info.dpr,
+        now: this.#now,
+        viewport: () => this.#viewport.info,
+        glPool: this.#glPool,
+      });
+    } catch (err) {
+      container.remove();
+      throw err;
+    }
     this.#slots.set(slotId, { surfaces });
     this.#scheduler.addSlot(slotId, 'active');
     return surfaces;
@@ -312,6 +321,7 @@ export class DomStage implements StageController {
     this.#scheduler.dispose();
     this.#viewport.dispose();
     for (const id of [...this.#slots.keys()]) this.releaseSlotSurfaces(id);
+    this.#glPool.dispose();
     this.#chrome.dispose();
     this.#dom.destroy();
   }

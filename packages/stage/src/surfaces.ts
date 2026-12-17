@@ -1,11 +1,48 @@
 import type { Rect2D, SlotSurface, SlotSurfaces, SurfaceLayer } from '@pawge/contracts';
 import { FX_IDLE_GRACE_MS, MAX_SURFACE_DPR, SURFACE_GRID_PX, SURFACE_OFFSCREEN_MARGIN_PX, SURFACE_PAD_PX } from './constants.js';
 
-/** 舞台提供给画布的环境：当前 dpr、单调时钟、视口尺寸 */
+/** 舞台提供给画布的环境：当前 dpr、单调时钟、视口尺寸，以及舞台共用的 WebGL 画布池 */
 export interface SurfaceEnv {
   dpr(): number;
   now(): number;
   viewport(): { readonly width: number; readonly height: number };
+  readonly glPool?: WebGLCanvasPool | undefined;
+}
+
+/** 池里最多留几张带上下文的 WebGL 画布：同屏同时用 3D 方案的槽位通常不超过两个 */
+export const GL_POOL_SIZE = 2;
+
+/**
+ * WebGL 画布池（实施计划 P4.4）：画布一旦取得 webgl2 上下文就不能改作 2d，换回 3D 方案时如果每次都新建，
+ * 浏览器的活动上下文会越积越多（WEBGL_lose_context 模拟的丢失仍可恢复，WebKit 依旧把它算作活动上下文，
+ * 直到垃圾回收），高频换皮会触发“too many active WebGL contexts”。回收的画布带着上下文进池，下次直接复用；
+ * 池满或舞台销毁时才真正交还上下文。
+ */
+export class WebGLCanvasPool {
+  readonly #free: Array<{ readonly canvas: HTMLCanvasElement; readonly ctx: WebGL2RenderingContext }> = [];
+
+  take(): { readonly canvas: HTMLCanvasElement; readonly ctx: WebGL2RenderingContext } | null {
+    for (let e = this.#free.pop(); e; e = this.#free.pop()) if (!e.ctx.isContextLost()) return e;
+    return null;
+  }
+
+  give(canvas: HTMLCanvasElement, ctx: WebGL2RenderingContext): void {
+    if (ctx.isContextLost()) return;
+    if (this.#free.length < GL_POOL_SIZE) this.#free.push({ canvas, ctx });
+    else loseGL(ctx);
+  }
+
+  get size(): number {
+    return this.#free.length;
+  }
+
+  dispose(): void {
+    for (const e of this.#free.splice(0)) loseGL(e.ctx);
+  }
+}
+
+function loseGL(ctx: WebGL2RenderingContext): void {
+  if (!ctx.isContextLost()) ctx.getExtension('WEBGL_lose_context')?.loseContext();
 }
 
 export class SurfaceUnavailableError extends Error {
@@ -51,7 +88,9 @@ class CanvasSurface implements SlotSurface {
     this.#env = env;
     this.#dpr = Math.min(MAX_SURFACE_DPR, env.dpr());
     this.lastUsed = env.now();
-    const c = doc.createElement('canvas');
+    const pooled = mode === 'webgl2' ? (env.glPool?.take() ?? null) : null;
+    const c = pooled?.canvas ?? doc.createElement('canvas');
+    if (pooled) this.#ctx = pooled.ctx;
     c.dataset['layer'] = layer;
     c.setAttribute('role', 'presentation');
     c.width = 0;
@@ -122,13 +161,22 @@ class CanvasSurface implements SlotSurface {
     return ctx;
   }
 
+  /** 立即取得上下文：WebGL2 不可用时在分配阶段就以 ERR_SURFACE_UNAVAILABLE 失败，而不是等到第一帧 */
+  ensureContext(): void {
+    this.#context();
+  }
+
   destroy(): void {
     this.#listeners.abort();
-    // WebGL 上下文不等垃圾回收：主动交还，否则高频换皮会顶到浏览器的活动上下文上限（约 16 个）
-    if (this.#mode === 'webgl2' && this.#ctx) (this.#ctx as WebGL2RenderingContext).getExtension('WEBGL_lose_context')?.loseContext();
     this.canvas.width = 0; // 立即交还显存
     this.canvas.height = 0;
     this.canvas.remove();
+    // WebGL 上下文不等垃圾回收：进池复用，池满则主动交还（见 WebGLCanvasPool）
+    if (this.#mode === 'webgl2' && this.#ctx) {
+      const gl = this.#ctx as WebGL2RenderingContext;
+      if (this.#env.glPool) this.#env.glPool.give(this.canvas, gl);
+      else loseGL(gl);
+    }
     this.#ctx = null;
   }
 
@@ -170,6 +218,14 @@ export class DomSlotSurfaces implements SlotSurfaces {
     this.#doc = container.ownerDocument;
     this.#env = env;
     this.body = new CanvasSurface(this.#doc, 'body', renderMode, env);
+    if (renderMode === 'webgl2') {
+      try {
+        this.body.ensureContext();
+      } catch (err) {
+        this.body.destroy();
+        throw err;
+      }
+    }
     container.append(this.body.canvas);
   }
 

@@ -336,7 +336,8 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 - 实现说明（P4.4）：
   - 夹具：Studio 新增 `strict.html`，在预览 CSP 之上用 meta 再叠一层 `img-src 'none'; media-src 'none'; font-src 'none'; connect-src 'none'; style-src 'self'; require-trusted-types-for 'script'`，页面只有普通内容与两只旗舰宠物，不挂 React 工作台；`?leak=1` 在一切之前装好 `leakGuard`。Studio 运行时增加 `swapPet`（6 步事务）、`setVariant` 与 `bodyInk`（body 层像素自检）。
   - `e2e/coexist.spec.ts`（三引擎）：① 超严苛 CSP 下双宠零违规、零外部请求（只有页面自身的 html / js / css）、Shadow 内零 `<img>` 与 `<style>`，2D 方案都画出像素，3D 方案健康，拿不到 WebGL2 时明确失败并留在原方案；② 两只放到同一张宽卡片的同一点，软排斥错开 ≥ 64px 并互相打招呼（`greetPeer`）；③ 30 轮热切换（每轮 2 次 6 步事务 + 2～3 次换皮，含 canvas2d 与 webgl2 互换），旁边那只的实例、方案、技能表不变，`leakGuard` 回到基线、画布数不增、零故障事件、零 WebGL 上下文告警。
-  - 修正（由 ③ 发现）：舞台销毁 WebGL 画布时不撤上下文丢失 / 恢复监听，也不主动交还上下文，每次换到 3D 方案多留 2 个监听，高频换皮会顶到浏览器的活动上下文上限。现在画布监听统一挂在 `AbortController` 上，销毁时撤掉并 `WEBGL_lose_context.loseContext()`；`packages/stage` 补了 30 次分配回收零监听的单测。
+  - 修正（由 ③ 发现）：舞台销毁 WebGL 画布时不撤上下文丢失 / 恢复监听，也不主动交还上下文，每次换到 3D 方案多留 2 个监听，高频换皮会顶到浏览器的活动上下文上限。现在画布监听统一挂在 `AbortController` 上，销毁时撤掉并 `WEBGL_lose_context.loseContext()`；`packages/stage` 补了 30 次分配回收零监听的单测。CI 上 WebKit 仍报“too many active WebGL contexts”：`WEBGL_lose_context` 模拟的丢失可恢复，WebKit 依旧把它算作活动上下文，直到垃圾回收。于是舞台加了 WebGL 画布池（最多留 2 张带上下文的画布），回收的 3D 画布进池、下次换回 3D 方案直接复用，池满或舞台销毁时才交还；30 轮换皮只建 1 个上下文。
+  - 修正（同样由 CI 发现）：拿不到 WebGL2 的引擎上，换到 3D 方案原本“成功”但躯体空白。现在舞台分配 webgl2 画布时立即取上下文，拿不到就以 `ERR_SURFACE_UNAVAILABLE` 抛出（契约注释已补）；内核换皮时按旧方案重建并发可恢复的 `ERR_PET_LOAD_FAILED`，`loadPet` 按挂载失败处理、旧宠原样回来。
   - 构建期多语言对账：`tools/i18n`（`pnpm i18n:check`，并入 `pnpm check`，在 `pnpm build` 之后运行）读取 core 与每只宠物的构建产物，检查底座与宠物词典的语言键集合、占位符、台词变体连续性、宠物与底座分域、技能名键可解析（蓝图 7.5 已同步）。
   - `kit-motion` 补了两只完全重合落在同一张卡片上、软排斥 2s 内错开的单测。
   - 外观与生命感的用户验收（演示录屏）随阶段 4 准出一起提交。

@@ -9,7 +9,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('../dist/', import.meta.url)));
-const PORT = Number(process.argv[2] ?? 4190);
+const PORT = Number(process.argv[2] ?? 4185);
 const CSP =
   "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; require-trusted-types-for 'script'; trusted-types 'none'";
 /** @type {Record<string, string>} */

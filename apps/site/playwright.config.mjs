@@ -16,7 +16,8 @@ export default defineConfig({
   timeout: 60_000,
   // CI 用 line：失败详情随失败当场打印，不必等整轮跑完
   reporter: 'line',
-  use: { trace: 'off', baseURL: 'http://127.0.0.1:4190', viewport: { width: 1280, height: 800 }, locale: 'zh-CN' },
+  use: { trace: 'off', baseURL: 'http://127.0.0.1:4185', viewport: { width: 1280, height: 800 }, locale: 'zh-CN' },
   projects: all.filter((p) => wanted.includes(p.name)),
-  webServer: [{ command: 'node e2e/server.mjs 4190', url: 'http://127.0.0.1:4190/zh/', reuseExistingServer: !process.env['CI'] }],
+  // 端口避开 Fetch 规范的“坏端口”表（如 4190 ManageSieve）：Firefox / WebKit 会直接拦下，Chromium 却放行
+  webServer: [{ command: 'node e2e/server.mjs 4185', url: 'http://127.0.0.1:4185/zh/', reuseExistingServer: !process.env['CI'] }],
 });

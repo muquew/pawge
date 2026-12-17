@@ -10,7 +10,7 @@ import { defaultClientConditions, defaultServerConditions } from 'vite';
  * 因此样式表一律外链、Markdown 代码高亮用只输出 class 的 Prism，页面脚本全部打包成外链模块。
  */
 /**
- * 代码块可能横向滚动：构建完成后给每个 <pre> 加 tabindex="0"，键盘用户才能滚动它
+ * 代码块与表格（display:block + overflow-x:auto）可能横向滚动：构建完成后给每个 <pre> / <table> 加 tabindex="0"，键盘用户才能滚动它
  * （WCAG 2.1.1，axe scrollable-region-focusable）。Markdown 由 Astro 默认处理器渲染，这里统一后处理产物。
  * @returns {import('astro').AstroIntegration}
  */
@@ -24,7 +24,7 @@ function focusablePre() {
           if (!rel.endsWith('.html')) continue;
           const file = join(root, rel);
           const html = await readFile(file, 'utf8');
-          const next = html.replace(/<pre(?![^>]*\btabindex=)(?=[\s>])/g, '<pre tabindex="0"');
+          const next = html.replace(/<(pre|table)(?![^>]*\btabindex=)(?=[\s>])/g, '<$1 tabindex="0"');
           if (next !== html) await writeFile(file, next);
         }
       },

@@ -59,9 +59,10 @@ for (const [name, path, togglable] of [
     await page.waitForTimeout(1500);
     expect(await probe(page)).toEqual({ hosts: 1, slots: BOTH, mounted: true });
     if (togglable) {
-      await page.locator('#toggle').click();
+      // 直接派发 click：宠物可能正站在开关上，真实指针会按到宠物（这正是设计），而这里要验的是组件卸载
+      await page.locator('#toggle').dispatchEvent('click');
       await expect.poll(() => page.evaluate(() => document.querySelectorAll('pawge-stage-host').length), { timeout: 10_000 }).toBe(0);
-      await page.locator('#toggle').click();
+      await page.locator('#toggle').dispatchEvent('click');
       await expect.poll(() => probe(page), { timeout: 15_000 }).toEqual({ hosts: 1, slots: BOTH, mounted: true });
     }
     expect(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)).toEqual([]);

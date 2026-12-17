@@ -1,0 +1,38 @@
+:root {
+  color-scheme: light dark;
+  --paper: #fff3e8;
+  --ink: #3c3633;
+  --line: #f0d9c8;
+  --accent: #ea6b58;
+  --muted: #7a6f69;
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #2a2523; --ink: #f6ece4; --line: #4a3f3a; --muted: #b9aca4; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; width: 340px; background: var(--paper); color: var(--ink); }
+main { padding: 12px 14px 16px; }
+header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+header h1 { font-size: 15px; margin: 0; flex: 1; }
+.status { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--line) 55%, transparent); }
+section { border-top: 1px solid var(--line); padding: 10px 0 4px; }
+section h2 { font-size: 12px; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+.row { display: flex; align-items: center; gap: 8px; margin: 6px 0; flex-wrap: wrap; }
+.row > label { flex: 1; display: flex; align-items: center; gap: 6px; }
+button, select, input[type="text"] {
+  font: inherit; color: inherit; background: transparent;
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px;
+}
+button { cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: 0.55; cursor: default; }
+button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+input[type="text"] { flex: 1; min-width: 0; }
+.rules { list-style: none; margin: 0; padding: 0; }
+.rules li { display: flex; gap: 6px; align-items: center; padding: 3px 0; }
+.rules li span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.hint { color: var(--muted); margin: 4px 0; }
+.note { color: var(--accent); min-height: 1.2em; margin: 4px 0; }
+pre { max-height: 180px; overflow: auto; font-size: 11px; background: color-mix(in srgb, var(--line) 40%, transparent); padding: 6px; border-radius: 6px; white-space: pre-wrap; word-break: break-all; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

@@ -1744,7 +1744,7 @@ export interface PawgeInstance {
 ### 7.6 多实例与 SDK / 扩展共存
 
 1. **同页单舞台**：全局只认一个 `<pawge-stage-host>`。SDK 重复 `mount()` 返回同一实例；多份不同版本的 SDK 同时加载时，后加载者检测到已有舞台即不挂载，发 `ERR_STAGE_CONFLICT`（`recoverable: true`）。
-2. **站长 SDK 优先于扩展**：扩展内容脚本在 `document_idle` 后检查页面是否已有 Pawge 舞台或 `<meta name="pawge" content="off">`。已有站长宠物时，扩展经 `CustomEvent('pawge:handshake')` 询问对方版本与能力：对方支持“访客宠物”时，扩展把用户自己的宠物作为额外槽位交给站长舞台托管（受站长的 `domEffects` 与频率设置约束）；否则扩展在本页静默让位。站长的设置在自己的站点上永远优先。
+2. **站长 SDK 优先于扩展**：扩展内容脚本在 `document_idle` 后检查页面是否已有 Pawge 舞台或 `<meta name="pawge" content="off">`。已有站长宠物时，扩展经 `CustomEvent('pawge:handshake')` 询问对方版本与能力：对方支持“访客宠物”时，扩展把用户自己的宠物作为额外槽位交给站长舞台托管（受站长的 `domEffects` 与频率设置约束）；否则扩展在本页静默让位。站长 SDK 晚于扩展挂载时，站长舞台发现页面上已有带 `data-pawge-origin="extension"` 标记的扩展舞台，先经同一事件发出 `evict` 请它让位，扩展在同一次事件分发里撤下舞台，站长舞台照常挂载。站长的设置在自己的站点上永远优先。
 3. **iframe 内不重复**：默认 `allowIframe: false` 与扩展 `all_frames: false` 保证子框架不出现第二只宠物。
 
 ### 7.7 MV3 浏览器扩展（`apps/extension`）

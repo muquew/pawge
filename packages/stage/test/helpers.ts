@@ -23,7 +23,7 @@ export interface StageRig {
 }
 
 /** 可控的舞台：手动时钟、手动 rAF、命中区域由测试指定 */
-export function makeStage(over: Partial<StageOptions> = {}, hit: (x: number, y: number) => string | null = () => null): StageRig {
+export function makeStage(over: Partial<StageOptions> = {}, hit: (x: number, y: number) => string | null = () => null, origin: 'site' | 'extension' = 'site'): StageRig {
   let now = 0;
   let pending: ((t: number) => void) | null = null;
   const clock: FrameClock = {
@@ -50,7 +50,7 @@ export function makeStage(over: Partial<StageOptions> = {}, hit: (x: number, y: 
     onDiagnostic: (d) => log.diagnostics.push(d.code),
     onHotkey: (a) => log.hotkeys.push(a),
   };
-  const stage = new DomStage({ zIndex: 2147483000, shadowMode: 'open', styleNonce: null, chrome: NOOP_CHROME, hooks, hotkeys: null, ...over }, { window, clock, now: () => now });
+  const stage = new DomStage({ zIndex: 2147483000, shadowMode: 'open', styleNonce: null, chrome: NOOP_CHROME, hooks, hotkeys: null, ...over }, { window, clock, now: () => now, origin });
   return {
     stage,
     log,

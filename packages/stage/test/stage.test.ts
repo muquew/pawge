@@ -2,6 +2,7 @@ import { describeChromeProviderConformance, installLeakGuard } from '@pawge/test
 import { STAGE_HOST_TAG } from '@pawge/vocab';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DefaultChrome } from '../src/chrome.js';
+import { HANDSHAKE_EVENT, STAGE_ORIGIN_ATTR } from '../src/constants.js';
 import { StageConflictError, queryExistingStage } from '../src/stage.js';
 import { surfaceRectFor } from '../src/surfaces.js';
 import { makeStage, pointer, stubCanvas, stubWebGL2 } from './helpers.js';
@@ -45,6 +46,30 @@ describe('Shadow 结构与单例（蓝图 3.1、3.5）', () => {
     expect(() => makeStage()).toThrow(StageConflictError);
     a.stage.dispose();
     makeStage().stage.dispose();
+  });
+
+  it('站长舞台遇到扩展舞台时请它让位：扩展同步撤下后站长舞台照常挂载；扩展遇到任何舞台都不挂载（蓝图 7.6）', () => {
+    const ext = makeStage({}, () => null, 'extension');
+    const host = document.querySelector(STAGE_HOST_TAG);
+    expect(host?.getAttribute(STAGE_ORIGIN_ATTR)).toBe('extension');
+    expect(() => makeStage({}, () => null, 'extension')).toThrow(StageConflictError);
+    // 扩展没有响应让位请求：站长舞台按冲突处理
+    expect(() => makeStage()).toThrow(StageConflictError);
+    const seen: unknown[] = [];
+    const onEvict = (e: Event): void => {
+      const msg = JSON.parse((e as CustomEvent<string>).detail) as { type: string };
+      seen.push(msg.type);
+      if (msg.type === 'evict') ext.stage.dispose();
+    };
+    document.addEventListener(HANDSHAKE_EVENT, onEvict);
+    const site = makeStage();
+    document.removeEventListener(HANDSHAKE_EVENT, onEvict);
+    expect(seen).toEqual(['evict']);
+    expect(document.querySelectorAll(STAGE_HOST_TAG).length).toBe(1);
+    expect(document.querySelector(STAGE_HOST_TAG)?.hasAttribute(STAGE_ORIGIN_ATTR)).toBe(false);
+    // 站长舞台在场时扩展不挂载，也不请站长让位
+    expect(() => makeStage({}, () => null, 'extension')).toThrow(StageConflictError);
+    site.stage.dispose();
   });
 
   it('握手：后到者能询问到先到者的版本与能力', async () => {

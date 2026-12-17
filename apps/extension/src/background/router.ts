@@ -1,0 +1,75 @@
+/**
+ * Popup 指令路由：后台把指令经端口转给标签页并等待回复。
+ * 记忆与诊断类指令交给持有主权（运行时在跑）的标签页；本页状态类指令交给 Popup 所在的标签页。
+ */
+import type { TabCommand } from '../shared/protocol.js';
+import type { PresenceCoordinator } from './coordinator.js';
+
+export const COMMAND_TIMEOUT_MS = 5000;
+
+export interface CommandResult {
+  readonly ok: boolean;
+  readonly data: unknown;
+  /** 实际执行指令的标签页；没有可执行的标签页时为 null（Popup 自行处理，如直接读写扩展存储） */
+  readonly tabId: number | null;
+}
+
+interface Pending {
+  readonly tabId: number;
+  readonly resolve: (r: { readonly ok: boolean; readonly data: unknown }) => void;
+  readonly timer: ReturnType<typeof setTimeout>;
+}
+
+export class CommandRouter {
+  readonly #coordinator: PresenceCoordinator;
+  readonly #pending = new Map<number, Pending>();
+  #nextId = 1;
+
+  constructor(coordinator: PresenceCoordinator) {
+    this.#coordinator = coordinator;
+  }
+
+  ask(tabId: number, cmd: TabCommand, timeoutMs = COMMAND_TIMEOUT_MS): Promise<{ readonly ok: boolean; readonly data: unknown }> {
+    const ep = this.#coordinator.endpointOf(tabId);
+    if (!ep) return Promise.reject(new Error('tab not connected'));
+    const id = this.#nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#pending.delete(id);
+        reject(new Error('timeout'));
+      }, timeoutMs);
+      this.#pending.set(id, { tabId, resolve, timer });
+      ep.post({ t: 'cmd', id, cmd });
+    });
+  }
+
+  /** 记忆与诊断：优先主权页（宠物正在那里生活），否则 Popup 所在页 */
+  async command(tabId: number, cmd: TabCommand): Promise<CommandResult> {
+    const primary = this.#coordinator.primaryTabId;
+    const target = cmd.c === 'status' ? tabId : primary ?? (this.#coordinator.isConnected(tabId) ? tabId : null);
+    if (target === null) return { ok: false, data: 'no-runtime', tabId: null };
+    try {
+      const r = await this.ask(target, cmd);
+      return { ...r, tabId: target };
+    } catch {
+      return { ok: false, data: 'no-runtime', tabId: null };
+    }
+  }
+
+  resolve(tabId: number, id: number, ok: boolean, data: unknown): void {
+    const p = this.#pending.get(id);
+    if (p?.tabId !== tabId) return;
+    clearTimeout(p.timer);
+    this.#pending.delete(id);
+    p.resolve({ ok, data });
+  }
+
+  dropTab(tabId: number): void {
+    for (const [id, p] of this.#pending) {
+      if (p.tabId !== tabId) continue;
+      clearTimeout(p.timer);
+      this.#pending.delete(id);
+      p.resolve({ ok: false, data: 'disconnected' });
+    }
+  }
+}

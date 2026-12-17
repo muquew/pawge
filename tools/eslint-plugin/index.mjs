@@ -4,6 +4,7 @@ import noNetwork from './rules/no-network.mjs';
 import noUnsafeHtml from './rules/no-unsafe-html.mjs';
 import noUnload from './rules/no-unload.mjs';
 import noToplevelBrowserGlobals from './rules/no-toplevel-browser-globals.mjs';
+import noTabUrlTitle from './rules/no-tab-url-title.mjs';
 
 /** @type {import('eslint').ESLint.Plugin} */
 const plugin = /** @type {any} */ ({
@@ -14,6 +15,7 @@ const plugin = /** @type {any} */ ({
     'no-unsafe-html': noUnsafeHtml,
     'no-unload': noUnload,
     'no-toplevel-browser-globals': noToplevelBrowserGlobals,
+    'no-tab-url-title': noTabUrlTitle,
   },
 });
 

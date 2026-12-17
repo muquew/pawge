@@ -1,0 +1,64 @@
+/**
+ * 扩展组装根（蓝图 1.5、6.1、6.2 第 2 条、7.6）：在官方默认底座之上替换三处——
+ * 存储后端换成扩展自己的 storage.local，漫游换成后台调度的跨站后端，舞台以“扩展”身份挂载（站长舞台出现时让位）。
+ * 其余（感知、DOM 沙箱、音频、默认外观）与站长 SDK 完全相同。
+ */
+import type { PawgeRuntimeModules, RoamingHandoffBundle, StageController } from '@pawge/contracts';
+import { createDefaultModules } from '@pawge/sdk';
+import { createStage } from '@pawge/stage';
+import { createStorage, MemoryBackend, takeSessionRelay, writeSessionRelay } from '@pawge/storage';
+import type { ExtStorageArea } from '../shared/ext-api.js';
+import { ExtensionRuntimePresenceAdapter, sanitizeBundle, type PresenceLink } from './presence.js';
+import { ExtensionStorageBackend } from '../shared/storage-backend.js';
+
+export interface ExtensionModulesOptions {
+  readonly storageArea: ExtStorageArea;
+  readonly link: PresenceLink;
+  /** 挂载时主权是否已在本页（后台先 grant 再加载运行时） */
+  readonly primary: boolean;
+  /** 随主权一起到达的交接包：经 sessionRelay.take 在宠物加载完后入场 */
+  readonly enterBundle: RoamingHandoffBundle | null;
+  readonly window?: Window | undefined;
+}
+
+export interface ExtensionModules extends PawgeRuntimeModules {
+  /** 本次挂载创建的漫游适配器（引导脚本据此转达后台的 grant / revoke / transfer-out） */
+  readonly presence: () => ExtensionRuntimePresenceAdapter | null;
+  /** 本次挂载创建的舞台：站长舞台请扩展让位时同步撤下 */
+  readonly stage: () => StageController | null;
+}
+
+export function createExtensionModules(opts: ExtensionModulesOptions): ExtensionModules {
+  const base = createDefaultModules();
+  let presence: ExtensionRuntimePresenceAdapter | null = null;
+  let stage: StageController | null = null;
+  let enter = sanitizeBundle(opts.enterBundle);
+  return {
+    ...base,
+    createStage(o) {
+      stage = createStage(o, { window: opts.window ?? window, origin: 'extension' });
+      return stage;
+    },
+    createStorageBackend(preference) {
+      // 扩展只有一种持久后端；'memory' 偏好（一致性套件、调试）照常给内存后端
+      return preference === 'memory' ? new MemoryBackend() : new ExtensionStorageBackend(opts.storageArea);
+    },
+    // 只有主权页写宠物状态（第 6.1 节第 3 条）
+    createStorage: (backend) => createStorage(backend, { canWriteState: () => presence?.isPrimaryActive ?? true }),
+    createPresence(mode) {
+      if (mode === 'independent') return null;
+      presence = new ExtensionRuntimePresenceAdapter(opts.link, { primary: opts.primary });
+      return presence;
+    },
+    sessionRelay: {
+      write: (bundle) => writeSessionRelay(bundle),
+      take: () => {
+        const b = enter;
+        enter = null;
+        return b ?? takeSessionRelay();
+      },
+    },
+    presence: () => presence,
+    stage: () => stage,
+  };
+}

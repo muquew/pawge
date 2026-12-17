@@ -102,4 +102,14 @@ export default tseslint.config(
     files: PRIVACY_ALLOWLIST,
     rules: { 'pawge/no-host-content-read': 'off' },
   },
+  {
+    // 蓝图 7.7 第 1 条：扩展代码静态禁止读取标签页的 url / title
+    files: ['apps/extension/src/**/*.ts', 'tools/lint-fixtures/cases/apps/extension/**/*.ts'],
+    rules: { 'pawge/no-tab-url-title': 'error' },
+  },
+  {
+    // Popup 是扩展自己的页面：读的是自己的表单控件（主机名输入框、文件选择），不是宿主页
+    files: ['apps/extension/src/popup/**/*.ts'],
+    rules: { 'pawge/no-host-content-read': 'off' },
+  },
 );

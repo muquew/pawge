@@ -42,3 +42,5 @@ export const TOUCHSTART_WARN_MS = 1;
 export const SWALLOW_TAIL_MS = 500;
 /** 握手事件名（蓝图 3.1 第 3 条、7.6） */
 export const HANDSHAKE_EVENT = 'pawge:handshake';
+/** 舞台宿主元素上标记来源的属性：扩展装的舞台为 'extension'，站长 SDK 的舞台不带此属性（蓝图 7.6 第 2 条） */
+export const STAGE_ORIGIN_ATTR = 'data-pawge-origin';

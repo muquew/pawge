@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DefaultChrome } from '../src/chrome.js';
 import { StageConflictError, queryExistingStage } from '../src/stage.js';
 import { surfaceRectFor } from '../src/surfaces.js';
-import { makeStage, pointer, stubCanvas } from './helpers.js';
+import { makeStage, pointer, stubCanvas, stubWebGL2 } from './helpers.js';
 
 let restoreCanvas: () => void = () => undefined;
 beforeEach(() => {
@@ -260,6 +260,40 @@ describe('帧率、可见性与生命周期（蓝图 3.4、11.1）', () => {
     s.stage.setSlotParked('slot-0', false);
     expect(getComputedStyle(slot).display).not.toBe('none');
     s.stage.setSlotParked('missing', true);
+    s.stage.dispose();
+  });
+
+  it('WebGL 槽位反复分配与回收：监听随画布撤掉；上下文进池复用，30 轮只建 1 个，舞台销毁时全部交还（P4.4）', () => {
+    const restoreGL = stubWebGL2();
+    const s = makeStage();
+    const guard = installLeakGuard();
+    try {
+      for (let i = 0; i < 30; i++) {
+        const surf = s.stage.allocateSlotSurfaces('slot-0', i % 2 === 0 ? 'webgl2' : 'canvas2d');
+        surf.acquire('fxOver');
+        s.stage.releaseSlotSurfaces('slot-0');
+      }
+      // 两个槽位同时用 3D：池里只有一张，第二个槽位新建
+      s.stage.allocateSlotSurfaces('slot-a', 'webgl2');
+      s.stage.allocateSlotSurfaces('slot-b', 'webgl2');
+      expect(restoreGL.created()).toBe(2);
+      s.stage.releaseSlotSurfaces('slot-a');
+      s.stage.releaseSlotSurfaces('slot-b');
+      expect(restoreGL.lost()).toBe(0);
+    } finally {
+      guard.restore();
+      expect(guard.outstanding(), guard.listeners().join(', ')).toEqual({});
+      s.stage.dispose();
+      expect(restoreGL.lost()).toBe(2);
+      restoreGL.restore();
+    }
+  });
+
+  it('拿不到 WebGL2 上下文时分配即以 ERR_SURFACE_UNAVAILABLE 失败，不留半成品画布', () => {
+    const s = makeStage();
+    expect(() => s.stage.allocateSlotSurfaces('slot-0', 'webgl2')).toThrow(expect.objectContaining({ code: 'ERR_SURFACE_UNAVAILABLE' }) as Error);
+    expect(s.root().querySelectorAll('.pawge-slot').length).toBe(0);
+    expect(s.root().querySelectorAll('canvas').length).toBe(0);
     s.stage.dispose();
   });
 

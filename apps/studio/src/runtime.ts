@@ -190,10 +190,16 @@ export interface StudioRuntime {
   /** 刷新率步长一致性对比（离线计算 15 / 30 / 60 / 144fps） */
   fpsCompare(scenario: CompareScenario['id']): CompareResult;
   removeLast(): Promise<void>;
+  /** 6 步热切换事务（蓝图 7.1）：在原槽位换上另一只宠物；失败时旧宠原样回来，返回 false */
+  swapPet(slotId: string, kind: StudioPetKind): Promise<boolean>;
+  /** 同一宠物切换美术方案（蓝图 2.4、7.1 简化事务）；失败返回 false */
+  setVariant(slotId: string, variantId: string): Promise<boolean>;
   injectFaults(count: number, slotId?: string): void;
   snapshot(): PageSnapshot | null;
   idOf(el: Element): EntityId | null;
   surfaces(): SurfaceInfo[];
+  /** 槽位 body 层画布上 alpha > 16 的像素数（纯内存绘制自检）；WebGL 上下文或槽位不存在时为 null */
+  bodyInk(slotId: string): number | null;
   sandbox(): SandboxProbe | null;
   stage(): StageController | null;
   /** 由实体句柄取回元素（只读） */
@@ -319,6 +325,25 @@ export function createStudioRuntime(): StudioRuntime {
       pets.delete(last);
       await pawge.removePet(last);
     },
+    async swapPet(slotId, kind) {
+      const pet = faultable(createStudioPet(kind));
+      try {
+        await pawge.loadPet(pet, slotId);
+        pets.set(slotId, pet);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async setVariant(slotId, variantId) {
+      try {
+        await pawge.setVariant(slotId, variantId);
+      } catch {
+        return false;
+      }
+      // 内核不抛错：上下文拿不到或宠物换装失败时发可恢复错误并留在原方案
+      return pets.get(slotId)?.activeVariant === variantId;
+    },
     injectFaults(count, slotId) {
       const id = slotId ?? [...pets.keys()][0];
       if (id !== undefined) pets.get(id)?.injectFaults(count);
@@ -335,6 +360,20 @@ export function createStudioRuntime(): StudioRuntime {
         }
       }
       return out;
+    },
+    bodyInk(slotId) {
+      const canvas = slotSurfaces.get(slotId)?.surfaces.body.canvas;
+      if (!canvas || canvas.width === 0 || canvas.height === 0) return null;
+      // 不能对 WebGL 槽位的画布要 2d 上下文（还没建上下文时会抢先占成 2d）：按宠物当前方案的 renderMode 判断
+      const pet = pets.get(slotId);
+      const mode = pet?.variants?.find((v) => v.id === pet.activeVariant)?.renderMode ?? pet?.meta.renderMode;
+      if (mode !== 'canvas2d') return null;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      let n = 0;
+      for (let i = 3; i < data.length; i += 4) if ((data[i] ?? 0) > 16) n++;
+      return n;
     },
     sandbox: () => sandbox,
     stage: () => stage,

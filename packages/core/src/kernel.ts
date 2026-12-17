@@ -479,12 +479,13 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     }
     this.#breaker.reset(slot.id);
 
-    // 3. 按 renderMode 复用或重建 body 层；效果层回收待新宠按需申请
+    // 3. 按 renderMode 复用或重建 body 层；效果层回收待新宠按需申请（拿不到所需上下文时按挂载失败处理）
     const renderMode = this.#renderModeOf(pet, meta);
-    this.#prepareSurfaces(slot, renderMode);
-
-    // 4. 记忆与世界，挂载新宠
-    const mounted = await this.#mountInto(slot, pet, meta, input);
+    let mounted = false;
+    if (this.#tryPrepareSurfaces(slot, renderMode, meta.id)) {
+      // 4. 记忆与世界，挂载新宠
+      mounted = await this.#mountInto(slot, pet, meta, input);
+    }
     if (mounted) {
       // 6. 恢复主循环并发出 petLoaded
       this.#events.emit('petLoaded', { slotId: slot.id, petId: meta.id });
@@ -518,6 +519,19 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     slot.renderMode = renderMode;
     slot.appliedTier = 'active';
     slot.appliedVeil = 1;
+  }
+
+  /** 分配画布失败（如浏览器拿不到 WebGL2）时记一条诊断并返回 false，槽位不留半成品画布 */
+  #tryPrepareSurfaces(slot: Slot, renderMode: PetMeta['renderMode'], petId: string): boolean {
+    try {
+      this.#prepareSurfaces(slot, renderMode);
+      return true;
+    } catch (err) {
+      slot.surfaces = null;
+      slot.renderMode = null;
+      this.#record({ level: 'warn', code: 'surface.unavailable', detail: `${slot.id} ${petId} ${renderMode}: ${describeError(err)}` });
+      return false;
+    }
   }
 
   #releaseSurfaces(slot: Slot): void {
@@ -566,7 +580,16 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (!variant || variant.id === pet.activeVariant) return;
     const oldMode = slot.renderMode ?? meta.renderMode;
     rt.sandbox.rollbackSlot(slot.id, 'unmount');
-    this.#prepareSurfaces(slot, variant.renderMode);
+    if (!this.#tryPrepareSurfaces(slot, variant.renderMode, meta.id)) {
+      // 新方案的上下文拿不到（如无 WebGL2）：按旧方案重建 body 层，并让宠物以原方案重新绑定躯体与管线
+      // （旧画布已随分配回收，不重绑就会画到已销毁的画布上），宠物原地继续生活
+      this.#prepareSurfaces(slot, oldMode);
+      const current = pet.activeVariant;
+      const w = slot.world;
+      if (current !== undefined && w) await this.#breaker.callAsync(slot.id, 'setVariant', () => pet.setVariant?.(current, w), false);
+      this.#error({ code: 'ERR_PET_LOAD_FAILED', recoverable: true, slotId: slot.id, petId: meta.id, message: `variant ${variantId} needs ${variant.renderMode}, which is unavailable` });
+      return;
+    }
     const world = slot.world;
     if (!world) return;
     const r = await this.#breaker.callAsync(slot.id, 'setVariant', () => pet.setVariant?.(variantId, world), false);

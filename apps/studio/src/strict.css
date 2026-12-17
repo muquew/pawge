@@ -1,0 +1,19 @@
+/* 超严苛 CSP 夹具的版式：只用外链样式表（style-src 'self'） */
+body {
+  margin: 0;
+  font: 16px/1.6 system-ui, sans-serif;
+  background: #fbfaf7;
+  color: #222;
+}
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 120px 24px 240px;
+}
+.strict-card {
+  margin-top: 160px;
+  padding: 24px 32px;
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+}

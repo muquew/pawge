@@ -13,8 +13,9 @@
     "lint": "eslint . --max-warnings=0",
     "lint:fixtures": "node tools/lint-fixtures/verify.mjs",
     "deps:check": "node tools/dag/check-deps.mjs",
+    "i18n:check": "node tools/i18n/run.mjs",
     "test": "vitest run",
-    "check": "pnpm typecheck && pnpm lint && pnpm lint:fixtures && pnpm deps:check && pnpm test && pnpm build && pnpm e2e",
+    "check": "pnpm typecheck && pnpm lint && pnpm lint:fixtures && pnpm deps:check && pnpm test && pnpm build && pnpm i18n:check && pnpm e2e",
     "e2e": "pnpm -r --if-present run e2e"
   },
   "devDependencies": {

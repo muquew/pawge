@@ -465,6 +465,8 @@ importers:
         specifier: ^10.0.0
         version: 10.17.0
 
+  tools/i18n: {}
+
   tools/lint-fixtures: {}
 
 packages:

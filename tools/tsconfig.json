@@ -10,5 +10,5 @@
     "types": ["node"],
     "noPropertyAccessFromIndexSignature": false
   },
-  "include": ["dag/**/*.mjs", "lint-fixtures/verify.mjs", "eslint-plugin/**/*.mjs"]
+  "include": ["dag/**/*.mjs", "i18n/**/*.mjs", "lint-fixtures/verify.mjs", "eslint-plugin/**/*.mjs"]
 }

@@ -81,7 +81,7 @@ export interface StageController {
   hideBubble(slotId: string): void;
   openMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, opts: { readonly theme: 'light' | 'dark'; readonly via: 'pointer' | 'keyboard' }): void;
   closeMenu(): void;
-  /** 为槽位创建分层自适应画布组（body 常驻，fxUnder/fxOver 惰性创建与回收） */
+  /** 为槽位创建分层自适应画布组（body 常驻，fxUnder/fxOver 惰性创建与回收）；renderMode 为 webgl2 而浏览器拿不到 WebGL2 上下文时立即以 ERR_SURFACE_UNAVAILABLE 抛出 */
   allocateSlotSurfaces(slotId: string, renderMode: PetMeta['renderMode']): SlotSurfaces;
   releaseSlotSurfaces(slotId: string): void;
   setModalYield(active: boolean, modalMinZIndex: number | null): void;

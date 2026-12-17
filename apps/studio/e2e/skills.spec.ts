@@ -44,9 +44,19 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
           const el = document.querySelector(sel);
           // 内核单帧步长有上限（帧率过低时模拟慢于真实时间）：无 GPU 的 CI 上 WebKit 原生帧率可能只有个位数，
           // 灰盒走到目标卡片的真实耗时因此成倍拉长。等待上限给 75s，失败时把实测帧率记进现场
-          const end = s.nextSkillEnd(slot, 75_000, skill);
-          const ok = el !== null && s.castSkill(slot, skill, el);
-          const r = ok ? await end : null;
+          let end = s.nextSkillEnd(slot, 75_000, skill);
+          let ok = el !== null && s.castSkill(slot, skill, el);
+          let r = ok ? await end : null;
+          // 初次见面 / 同伴招呼属于 P2 社交反馈，按设计会打断技能；无 GPU 的 CI 上 WebKit 只有个位数帧率，
+          // 招呼可能晚于开头的等待才出现。被它打断时等招呼结束再点播一次，结局以第二次为准
+          const social = (): boolean => ['hello', 'greetPeer', 'reunion'].includes(s.pets.get(slot)?.getInspectState?.().action ?? '');
+          if (r?.stage === 'aborted' && social()) {
+            const t0 = performance.now();
+            while (social() && performance.now() - t0 < 60_000) await new Promise((res) => setTimeout(res, 100));
+            end = s.nextSkillEnd(slot, 75_000, skill);
+            ok = el !== null && s.castSkill(slot, skill, el);
+            r = ok ? await end : null;
+          }
           const stage = ok ? (r?.stage ?? 'timeout') : 'rejected';
           results.push(`${skill}/${policy}:${stage}`);
           // 失败时留下现场（姿态、安全裁决）供 CI 日志定位，不参与断言
@@ -112,7 +122,17 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
             end = s.nextSkillEnd(slot, 75_000, skill);
             ok = s.castSkill(slot, skill, el);
           }
-          const r = ok ? await end : null;
+          let r = ok ? await end : null;
+          // 初次见面 / 同伴招呼属于 P2 社交反馈，按设计会打断技能；无 GPU 的 CI 上 WebKit 只有个位数帧率，
+          // 招呼可能晚于开头的等待才出现。被它打断时等招呼结束再点播一次，结局以第二次为准
+          const social = (): boolean => ['hello', 'greetPeer', 'reunion'].includes(s.pets.get(slot)?.getInspectState?.().action ?? '');
+          if (r?.stage === 'aborted' && social()) {
+            const t0 = performance.now();
+            while (social() && performance.now() - t0 < 60_000) await new Promise((res) => setTimeout(res, 100));
+            end = s.nextSkillEnd(slot, 75_000, skill);
+            ok = el !== null && s.castSkill(slot, skill, el);
+            r = ok ? await end : null;
+          }
           const stage = ok ? (r?.stage ?? 'timeout') : 'rejected';
           results.push(`${skill}/${policy}:${stage}`);
           if (stage !== 'complete' && stage !== 'rejected') {
@@ -178,7 +198,17 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
             end = s.nextSkillEnd(slot, 75_000, skill);
             ok = s.castSkill(slot, skill, el);
           }
-          const r = ok ? await end : null;
+          let r = ok ? await end : null;
+          // 初次见面 / 同伴招呼属于 P2 社交反馈，按设计会打断技能；无 GPU 的 CI 上 WebKit 只有个位数帧率，
+          // 招呼可能晚于开头的等待才出现。被它打断时等招呼结束再点播一次，结局以第二次为准
+          const social = (): boolean => ['hello', 'greetPeer', 'reunion'].includes(s.pets.get(slot)?.getInspectState?.().action ?? '');
+          if (r?.stage === 'aborted' && social()) {
+            const t0 = performance.now();
+            while (social() && performance.now() - t0 < 60_000) await new Promise((res) => setTimeout(res, 100));
+            end = s.nextSkillEnd(slot, 75_000, skill);
+            ok = el !== null && s.castSkill(slot, skill, el);
+            r = ok ? await end : null;
+          }
           const stage = ok ? (r?.stage ?? 'timeout') : 'rejected';
           results.push(`${skill}/${policy}:${stage}`);
           if (stage !== 'complete' && stage !== 'rejected') {

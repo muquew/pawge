@@ -14,8 +14,16 @@ describe('服务端渲染安全（蓝图 7.5）', () => {
       import('@pawge/storage'),
       import('@pawge/audio'),
       import('../src/index.js'),
+      import('../src/pets.js'),
+      import('../src/element.js'),
+      import('../src/react.js'),
+      import('../src/vue.js'),
+      import('../src/svelte.js'),
+      import('../src/iife.js'),
+      import('@pawge/pet-bookmark'),
+      import('@pawge/pet-chameleon'),
     ]);
-    expect(mods).toHaveLength(9);
+    expect(mods).toHaveLength(17);
   });
 
   it('Node 中可以创建实例（只是不会挂载）', async () => {
@@ -29,5 +37,26 @@ describe('服务端渲染安全（蓝图 7.5）', () => {
   it('Node 中 createPawge（官方底座）也能创建实例', async () => {
     const { createPawge } = await import('../src/index.js');
     expect(createPawge().getStatus().mounted).toBe(false);
+  });
+});
+
+describe('服务端渲染：框架封装', () => {
+  it('React 服务端渲染 <PawgeCompanion> 输出空、不取用实例', async () => {
+    const { createElement } = await import('react');
+    const { renderToString } = await import('react-dom/server');
+    const { PawgeCompanion } = await import('../src/react.js');
+    const { currentPawge } = await import('../src/index.js');
+    expect(renderToString(createElement(PawgeCompanion, { pets: 'bookmark' }))).toBe('');
+    expect(currentPawge()).toBeNull();
+  });
+
+  it('Vue 服务端渲染 <PawgeCompanion> 输出注释占位、不取用实例', async () => {
+    const { createSSRApp, h } = await import('vue');
+    const { renderToString } = await import('vue/server-renderer');
+    const { PawgeCompanion } = await import('../src/vue.js');
+    const { currentPawge } = await import('../src/index.js');
+    const html = await renderToString(createSSRApp({ render: () => h(PawgeCompanion, { pets: 'chameleon' }) }));
+    expect(html).toBe('<!---->');
+    expect(currentPawge()).toBeNull();
   });
 });

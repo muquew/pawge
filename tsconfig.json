@@ -60,6 +60,9 @@
     },
     {
       "path": "./packages/storage"
+    },
+    {
+      "path": "./apps/examples"
     }
   ]
 }

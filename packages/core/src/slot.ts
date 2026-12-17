@@ -41,6 +41,8 @@ export class Slot {
   generation = 0;
   surfaces: SlotSurfaces | null = null;
   renderMode: PetMeta['renderMode'] | null = null;
+  /** 本次挂载由内核改选的美术方案（第 11.5 节 3D → 2D 降级）；只在挂载时经 PetWorld.variant 交给宠物 */
+  mountVariant: string | null = null;
   storage: ScopedStorage | null = null;
   sandbox: SlotDomSandbox | null = null;
   audio: AudioBus | null = null;

@@ -82,6 +82,21 @@ export function describePetModuleConformance(name: string, opts: PetModuleConfor
       }
     });
 
+    it('按内核改选的 2D 方案挂载（PetWorld.variant，第 11.5 节：无 WebGL2 时 3D 宠物换用 2D 方案）', async () => {
+      const probe = await opts.create();
+      const flat = (probe.variants ?? []).filter((v) => v.renderMode === 'canvas2d');
+      for (const v of flat) {
+        const pet = await opts.create();
+        const fw = createFakeWorld({ ...opts.world, renderMode: 'canvas2d', variant: v.id });
+        await pet.preload?.();
+        await pet.mount(fw.world);
+        expect(pet.activeVariant, `挂载后应处于内核指定的方案 ${v.id}`).toBe(v.id);
+        drivePet(pet, fw, { fps: 60, seconds: 1 });
+        expect(fw.surfaces.body.beginBounds.length, `方案 ${v.id} 应向 body 层绘制`).toBeGreaterThan(0);
+        await pet.unmount();
+      }
+    });
+
     it('在最大 dt（1/15 s）与极小 dt 下保持数值有限', async () => {
       const pet = await opts.create();
       const fw = createFakeWorld(opts.world);

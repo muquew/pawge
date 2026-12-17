@@ -75,8 +75,17 @@ export class FrameScheduler {
     const s = this.#slots.get(slotId);
     if (!s || s.tier === tier) return;
     s.tier = tier;
+    // 同档的槽位锁相：两只睡着的宠物在同一拍更新，舞台每秒只醒 15 次而不是交错着醒 30 次
+    const peer = this.#peerOf(s);
+    if (peer) s.next = peer.next;
     // 升档立即生效：不必等完旧档位剩下的间隔
-    if (s.last !== null) s.next = Math.min(s.next, s.last + 1000 / FRAME_RATE_TIERS[tier]);
+    else if (s.last !== null) s.next = Math.min(s.next, s.last + 1000 / FRAME_RATE_TIERS[tier]);
+  }
+
+  /** 同档、未停放、已在走拍的另一个槽位 */
+  #peerOf(self: { tier: SlotTier }): { next: number } | null {
+    for (const o of this.#slots.values()) if (o !== self && !o.parked && o.last !== null && o.tier === self.tier) return o;
+    return null;
   }
 
   setRunning(running: boolean): void {
@@ -124,7 +133,7 @@ export class FrameScheduler {
       const interval = 1000 / FRAME_RATE_TIERS[s.tier];
       if (s.last === null) {
         s.last = now;
-        s.next = now + interval;
+        s.next = this.#peerOf(s)?.next ?? now + interval;
         due.push({ slotId, dt: interval / 1000 });
       } else if (now >= s.next - JITTER_MS) {
         due.push({ slotId, dt: (now - s.last) / 1000 });

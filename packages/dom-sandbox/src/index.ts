@@ -4,6 +4,7 @@
  */
 export { DomSandbox, createDomSandbox, type DomSandboxOptions } from './sandbox.js';
 export { CompositeLeaseImpl } from './composite.js';
+export { supportsCompositeAdd } from './waapi.js';
 export { GlyphLeaseImpl, typographyOf, type Typography } from './glyph.js';
 export { RegionLeaseImpl, parseLinearGradient, type RegionStrategy } from './region.js';
 export { FlashGuard, luminanceOf, smoothKeyframes } from './flash.js';

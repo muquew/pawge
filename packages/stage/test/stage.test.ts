@@ -80,6 +80,25 @@ describe('Shadow 结构与单例（蓝图 3.1、3.5）', () => {
     expect(await queryExistingStage(window, 50)).toBeNull();
   });
 
+  it('不支持 adoptedStyleSheets 时回退为带 styleNonce 的 <style>（蓝图 11.5）', () => {
+    // 沿原型链找到声明 adoptedStyleSheets 的那一层，暂时拿掉
+    let owner: object | null = ShadowRoot.prototype;
+    while (owner && !Object.prototype.hasOwnProperty.call(owner, 'adoptedStyleSheets')) owner = Object.getPrototypeOf(owner) as object | null;
+    const desc = owner ? Object.getOwnPropertyDescriptor(owner, 'adoptedStyleSheets') : undefined;
+    if (owner) Reflect.deleteProperty(owner, 'adoptedStyleSheets');
+    try {
+      const s = makeStage({ styleNonce: 'n0nce' });
+      const styles = [...s.root().querySelectorAll('style')];
+      expect(styles.length).toBe(2);
+      for (const el of styles) expect(el.nonce).toBe('n0nce');
+      expect(styles.map((el) => el.textContent).join('\n')).toContain('2147483000');
+      s.stage.setModalYield(true, 1000);
+      expect(styles.map((el) => el.textContent).join('\n')).toContain('z-index: 999');
+    } finally {
+      if (owner && desc) Object.defineProperty(owner, 'adoptedStyleSheets', desc);
+    }
+  });
+
   it('样式：:host 规则含 !important 与打印隐藏；模态退让动态改 z-index 并可恢复', () => {
     const s = makeStage();
     const root = s.root();

@@ -10,6 +10,8 @@ export interface ChaosOptions {
   readonly runs: number;
   readonly slotId?: string | undefined;
   readonly targetSelector?: string | undefined;
+  /** 点播的技能（缺省为灰盒的混沌抠字技能；浸泡时换成旗舰宠物自己的深度技能） */
+  readonly skillId?: string | undefined;
   /** 每次技能期间随机动作的间隔（毫秒） */
   readonly actionEveryMs?: number | undefined;
   /** 每 N 次技能注入一次帧异常（0 表示不注入）；同一 3s 窗口内不超过两次，避免熔断卸载 */
@@ -88,6 +90,7 @@ export async function runChaos(runtime: StudioRuntime, opts: ChaosOptions): Prom
   window.addEventListener('unhandledrejection', onRejection);
   const slotId = opts.slotId ?? [...runtime.pets.keys()][0];
   const every = opts.actionEveryMs ?? 220;
+  const skillId = opts.skillId ?? CHAOS_SKILL_ID;
   const issuesBefore = runtime.sandbox()?.issues.length ?? 0;
   let lastFaults: number[] = [];
   try {
@@ -99,8 +102,8 @@ export async function runChaos(runtime: StudioRuntime, opts: ChaosOptions): Prom
       // 刚被拎起或正在落地时点播会被拒（宠物不在地上）：稍等再试，不计入本次
       let end: Promise<SkillLogEntry | null> | null = null;
       for (let tries = 0; tries < 40 && end === null; tries++) {
-        const pending = runtime.nextSkillEnd(slotId, 8000, CHAOS_SKILL_ID);
-        if (runtime.castSkill(slotId, CHAOS_SKILL_ID, el)) end = pending;
+        const pending = runtime.nextSkillEnd(slotId, 8000, skillId);
+        if (runtime.castSkill(slotId, skillId, el)) end = pending;
         else await new Promise((r) => window.setTimeout(r, 100));
       }
       if (end === null) {

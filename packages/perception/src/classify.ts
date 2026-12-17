@@ -175,6 +175,8 @@ export interface CapsContext {
   readonly restricted: boolean;
   readonly styleOf: (e: Element) => StyleView;
   readonly highlightApi: boolean;
+  /** WAAPI `composite: 'add'` 可用；不可用时不报 T1 / T1.5 能力（蓝图 11.5，与 DOM 沙箱签发时的检测一致） */
+  readonly compositeAdd: boolean;
   readonly solidBackground: boolean;
 }
 
@@ -193,7 +195,7 @@ export function domCapabilitiesOf(el: Element, style: StyleView, semantic: Platf
       break;
     }
   }
-  const canComposite = !positioned && descendants.length <= 200 && ctx.area <= ctx.viewportArea * 0.35 && style.position !== 'fixed' && style.position !== 'sticky';
+  const canComposite = ctx.compositeAdd && !positioned && descendants.length <= 200 && ctx.area <= ctx.viewportArea * 0.35 && style.position !== 'fixed' && style.position !== 'sticky';
   return {
     canComposite,
     canClip: canComposite && (style.clipPath === 'none' || style.clipPath === ''),

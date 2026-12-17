@@ -91,6 +91,11 @@ export interface AudioBus {
 export interface PetWorld {
   readonly slotId: string;
   readonly surfaces: SlotSurfaces;
+  /**
+   * 内核指定的起始美术方案（第 11.5 节）：首选方案所需的绘制上下文拿不到（如无 WebGL2）时，
+   * 内核改选一套 2D 方案并按它分配画布；有 `variants` 的宠物在 `mount` 时必须按它装配躯体。缺省即用宠物自己的当前方案。
+   */
+  readonly variant?: string | undefined;
   readonly viewport: {
     readonly width: number;
     readonly height: number;

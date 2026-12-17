@@ -480,12 +480,35 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     this.#breaker.reset(slot.id);
 
     // 3. 按 renderMode 复用或重建 body 层；效果层回收待新宠按需申请（拿不到所需上下文时按挂载失败处理）
-    const renderMode = this.#renderModeOf(pet, meta);
+    //    首选方案的上下文拿不到（如无 WebGL2）时改用宠物的 2D 方案（蓝图 11.5），经 PetWorld.variant 交给宠物
+    let renderMode = this.#renderModeOf(pet, meta);
+    let fallback: string | null = null;
     let mounted = false;
-    const surfaced = this.#tryPrepareSurfaces(slot, renderMode, meta.id);
+    let surfaced = this.#tryPrepareSurfaces(slot, renderMode, meta.id);
+    if (!surfaced) {
+      const alt = this.#fallbackVariant(pet, renderMode);
+      if (alt && this.#tryPrepareSurfaces(slot, alt.renderMode, meta.id)) {
+        surfaced = true;
+        fallback = alt.id;
+        this.#record({ level: 'info', code: 'surface.fallback', detail: `${slot.id} ${meta.id} ${renderMode} -> ${alt.renderMode} (${alt.id})` });
+        renderMode = alt.renderMode;
+      }
+    }
     if (surfaced) {
       // 4. 记忆与世界，挂载新宠
-      mounted = await this.#mountInto(slot, pet, meta, input);
+      slot.mountVariant = fallback;
+      try {
+        mounted = await this.#mountInto(slot, pet, meta, input);
+      } finally {
+        slot.mountVariant = null;
+      }
+      // 宠物没按内核改选的方案装配躯体：它会往不匹配的画布上画，按挂载失败处理
+      if (mounted && fallback !== null && pet.activeVariant !== fallback) {
+        this.#record({ level: 'warn', code: 'surface.fallback-ignored', detail: `${slot.id} ${meta.id} mounted ${String(pet.activeVariant)} instead of ${fallback}` });
+        await this.#dropLive(slot, pet);
+        mounted = false;
+        surfaced = false;
+      }
     }
     if (mounted) {
       // 6. 恢复主循环并发出 petLoaded
@@ -510,6 +533,23 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       this.#releaseSurfaces(slot);
     }
     throw failure;
+  }
+
+  /** 首选方案拿不到绘制上下文时可改用的方案：宠物声明的第一套与之 renderMode 不同的方案（实际只会是 webgl2 -> canvas2d） */
+  #fallbackVariant(pet: PetModule, failed: PetMeta['renderMode']): { readonly id: string; readonly renderMode: PetMeta['renderMode'] } | null {
+    if (!pet.setVariant) return null;
+    return (pet.variants ?? []).find((v) => v.renderMode !== failed) ?? null;
+  }
+
+  /** 撤下刚挂上、却不能留下的宠物（不发 petRemoved：它从未对外宣告上台） */
+  async #dropLive(slot: Slot, pet: PetModule): Promise<void> {
+    this.#rt?.sandbox.rollbackSlot(slot.id, 'unmount');
+    await this.#breaker.callAsync(slot.id, 'unmount', () => pet.unmount(), false);
+    slot.generation++;
+    slot.pet = null;
+    slot.meta = null;
+    slot.world = null;
+    slot.status = 'empty';
   }
 
   #prepareSurfaces(slot: Slot, renderMode: PetMeta['renderMode']): void {

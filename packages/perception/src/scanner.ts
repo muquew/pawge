@@ -57,6 +57,8 @@ export interface ScanWorld {
   readonly overlays: Set<Element>;
   readonly viewport: () => { readonly width: number; readonly height: number };
   readonly highlightApi: boolean;
+  /** WAAPI `composite: 'add'` 可用（否则 T1 / T1.5 一律不可用，蓝图 11.5） */
+  readonly compositeAdd: boolean;
   /** 观察新登记的实体（ResizeObserver 等） */
   readonly observe: (el: Element) => void;
 }
@@ -376,6 +378,7 @@ export class Scanner {
         restricted,
         styleOf: (e) => this.#style(e),
         highlightApi: this.#w.highlightApi,
+        compositeAdd: this.#w.compositeAdd,
         solidBackground: surface[3] >= 250,
       }),
       climbable: r.height >= 40 && r.width >= 48,

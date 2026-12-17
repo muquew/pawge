@@ -11,6 +11,8 @@ export interface FakeWorldOptions {
   readonly slotId?: string | undefined;
   readonly snapshot?: PageSnapshot | undefined;
   readonly renderMode?: 'canvas2d' | 'webgl2' | undefined;
+  /** PetWorld.variant：内核改选的起始美术方案（第 11.5 节） */
+  readonly variant?: string | undefined;
   readonly scale?: number | undefined;
   readonly localHour?: number | undefined;
   readonly reducedMotion?: boolean | undefined;
@@ -81,6 +83,7 @@ export function createFakeWorld(opts: FakeWorldOptions = {}): FakeWorld {
   const messages = opts.messages ?? {};
   const world: PetWorld = {
     slotId,
+    variant: opts.variant,
     surfaces,
     get viewport() {
       return viewport;

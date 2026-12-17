@@ -66,6 +66,24 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
   });
 });
 
+describe('浏览器能力基线（蓝图 11.5）', () => {
+  it('没有 WAAPI composite: add 时不报 T1 / T1.5 能力（技能直接按 T0 规划）', async () => {
+    const real = window.KeyframeEffect;
+    // 旧引擎忽略未知的 composite 选项：读回来不是 'add'
+    window.KeyframeEffect = function KeyframeEffect() {
+      return { composite: 'replace' };
+    } as unknown as typeof KeyframeEffect;
+    try {
+      fixture(`<div id="card" style="${CARD}">card</div>`);
+      r = rig();
+      await r.until((x) => x.platforms.length >= 2);
+      expect(r.platformOf($('#card'))?.domCapabilities).toMatchObject({ canComposite: false, canClip: false });
+    } finally {
+      window.KeyframeEffect = real;
+    }
+  });
+});
+
 describe('回避区与敏感分级（蓝图 4.1 第 3、4 条）', () => {
   it('密码、支付自动填充、验证码、敏感容器、普通输入、悬浮挂件', async () => {
     fixture(`

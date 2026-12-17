@@ -255,6 +255,44 @@ describe('6 步热切换事务（蓝图 7.1）', () => {
     expect(h.kernel.getStatus().slots).toMatchObject([{ slotId: 'slot-1', petId: 'old', healthy: true }]);
   });
 
+  it('loadPet：默认 3D 的宠物在无 WebGL2 时改用它的 2D 方案上台（蓝图 11.5），并记一条诊断', async () => {
+    const stage = h.rt.stage();
+    const alloc = stage.allocateSlotSurfaces.bind(stage);
+    stage.allocateSlotSurfaces = (slotId, mode) => {
+      if (mode === 'webgl2') throw new Error('no webgl2');
+      return alloc(slotId, mode);
+    };
+    traceRuntime(h);
+    h.log.length = 0;
+    const pet = new ProbePet(h.log, { id: 'toon', renderMode: 'webgl2', variants: [{ id: 'toon3d', nameKey: 'v.t', renderMode: 'webgl2' }, { id: 'flat', nameKey: 'v.f', renderMode: 'canvas2d' }] });
+    await h.kernel.loadPet(pet, 'slot-1');
+    expect(h.log).toEqual(['toon.preload', 'stage.allocate(slot-1,webgl2)', 'stage.allocate(slot-1,canvas2d)', 'toon.mount:flat']);
+    expect(h.errors).toEqual([]);
+    expect(h.kernel.getStatus().slots).toMatchObject([{ petId: 'toon', healthy: true, variant: 'flat' }]);
+    expect(h.kernel.getDiagnostics().recentEvents.map((d) => d.code)).toEqual(expect.arrayContaining(['surface.unavailable', 'surface.fallback']));
+    // 改选只对这一次挂载有效：同一槽位随后换上的宠物不会收到它
+    h.log.length = 0;
+    await h.kernel.loadPet(new ProbePet(h.log, { id: 'next' }), 'slot-1');
+    expect(h.log).toContain('next.mount');
+  });
+
+  it('loadPet：没有 2D 方案、或宠物不理会改选的方案时，仍以 ERR_SURFACE_UNAVAILABLE 失败且不留宠', async () => {
+    const stage = h.rt.stage();
+    const alloc = stage.allocateSlotSurfaces.bind(stage);
+    stage.allocateSlotSurfaces = (slotId, mode) => {
+      if (mode === 'webgl2') throw new Error('no webgl2');
+      return alloc(slotId, mode);
+    };
+    const only3d = new ProbePet(h.log, { id: 'only3d', renderMode: 'webgl2', variants: [{ id: 'toon3d', nameKey: 'v.t', renderMode: 'webgl2' }] });
+    await expect(h.kernel.loadPet(only3d, 'slot-1')).rejects.toMatchObject({ code: 'ERR_SURFACE_UNAVAILABLE', recoverable: true });
+    expect(h.log).not.toContain('only3d.mount');
+    const stubborn = new ProbePet(h.log, { id: 'stubborn', renderMode: 'webgl2', variants: [{ id: 'toon3d', nameKey: 'v.t', renderMode: 'webgl2' }, { id: 'flat', nameKey: 'v.f', renderMode: 'canvas2d' }] });
+    stubborn.ignoreWorldVariant = true;
+    await expect(h.kernel.loadPet(stubborn, 'slot-1')).rejects.toMatchObject({ code: 'ERR_SURFACE_UNAVAILABLE', recoverable: true });
+    expect(h.log).toEqual(expect.arrayContaining(['stubborn.mount:flat', 'stubborn.unmount']));
+    expect(h.kernel.getStatus().slots).toMatchObject([{ slotId: 'slot-1', petId: '', healthy: false }]);
+  });
+
   it('removePet：回滚、落盘、卸载、回收画布并发出 petRemoved', async () => {
     await h.kernel.addPet(new ProbePet(h.log, { id: 'a' }));
     traceRuntime(h);

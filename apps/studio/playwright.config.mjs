@@ -3,10 +3,14 @@ import { defineConfig, devices } from '@playwright/test';
 
 /** 本地只装了部分浏览器时可用 PAWGE_E2E_BROWSERS=chromium 限定；CI 跑全部三引擎（蓝图 11.5） */
 const wanted = (process.env['PAWGE_E2E_BROWSERS'] ?? 'chromium,firefox,webkit').split(',');
+const MOBILE = '**/mobile.spec.ts';
 const all = [
-  { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-  { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
-  { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+  { name: 'chromium', testIgnore: MOBILE, use: { ...devices['Desktop Chrome'] } },
+  { name: 'firefox', testIgnore: MOBILE, use: { ...devices['Desktop Firefox'] } },
+  { name: 'webkit', testIgnore: MOBILE, use: { ...devices['Desktop Safari'] } },
+  // 移动设备回归（蓝图 11.5）：Android Chrome 与 iOS Safari 的设备描述（视口、DPR、触屏、移动 UA），随对应引擎一起启用
+  { name: 'mobile-chrome', engine: 'chromium', testMatch: MOBILE, use: { ...devices['Pixel 7'] } },
+  { name: 'mobile-safari', engine: 'webkit', testMatch: MOBILE, use: { ...devices['iPhone 15'] } },
 ];
 const reuse = !process.env['CI'];
 
@@ -17,7 +21,13 @@ export default defineConfig({
   fullyParallel: true,
   reporter: process.env['CI'] ? 'list' : 'line',
   use: { trace: 'off', baseURL: 'http://127.0.0.1:4173', viewport: { width: 1280, height: 800 } },
-  projects: all.filter((p) => wanted.includes(p.name)),
+  projects: all
+    .filter((p) => wanted.includes(p.engine ?? p.name))
+    .map((p) => {
+      const { engine, ...project } = p;
+      void engine;
+      return project;
+    }),
   webServer: [
     { command: 'pnpm exec vite preview --port 4173 --strictPort --host 127.0.0.1', url: 'http://127.0.0.1:4173/', reuseExistingServer: reuse },
     { command: 'pnpm exec vite preview --port 4174 --strictPort --bypass-lock --host 127.0.0.1', url: 'http://127.0.0.1:4174/frame.html', reuseExistingServer: reuse },

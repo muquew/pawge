@@ -27,6 +27,7 @@ import { IdleRunner } from './idle.js';
 import { detectModal, type ModalState } from './modal.js';
 import { clipOf, intersect, recomputeClip, translateSubtree, walkableSegments, type Entity, type Scroller } from './model.js';
 import { Scanner } from './scanner.js';
+import { supportsCompositeAdd } from './shared/waapi.js';
 import { SignalTracker } from './signals.js';
 
 export type PerceptionDeps = Parameters<PawgeRuntimeModules['createPerception']>[0];
@@ -124,6 +125,7 @@ export class DomPerception implements PerceptionController {
     this.#winY = win.scrollY;
     this.#lastSync = this.#now();
     const highlightApi = typeof (win as Window & { CSS?: { highlights?: unknown } }).CSS?.highlights !== 'undefined' && typeof (win as Window & { Highlight?: unknown }).Highlight === 'function';
+    const compositeAdd = supportsCompositeAdd(win);
 
     this.#ro = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver((entries) => {
       for (const en of entries) this.#markDirty(en.target);
@@ -150,6 +152,7 @@ export class DomPerception implements PerceptionController {
       overlays: this.#overlays,
       viewport: () => this.#viewportSize(),
       highlightApi,
+      compositeAdd,
       observe: (el) => {
         this.#ro?.observe(el);
         this.#io?.observe(el);

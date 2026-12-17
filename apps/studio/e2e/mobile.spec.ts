@@ -207,13 +207,8 @@ test.describe('移动设备：触屏手势与双指缩放（蓝图 11.5）', () 
       const cdp = await page.context().newCDPSession(page);
       await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 });
     } else {
-      await page.evaluate(() => {
-        const input = document.querySelector<HTMLInputElement>('#studio-pinch');
-        if (!input) throw new Error('#studio-pinch missing');
-        input.value = '2';
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-      });
+      // 受控 range 输入：直接改 value 再派发事件会被 React 的值跟踪吞掉，用 Playwright 的 fill（与 bench.spec 一致）
+      await page.locator('#studio-pinch').fill('2');
     }
     await expect.poll(() => page.evaluate(() => window.__pawgeStudio?.stage()?.viewport.pinchScale ?? 1), { timeout: 5000 }).toBeGreaterThan(1.5);
 

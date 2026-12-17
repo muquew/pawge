@@ -2,9 +2,9 @@ import type { ContactMarker, PuppetFrameInput } from '@pawge/contracts';
 import { mix, parseColor, toCss, type Rgb } from '../../palette.js';
 import { ClipClock } from '../clip-clock.js';
 import { compileFrameClip, frameAt, type CompiledFrameClip } from '../frame-clips.js';
-import { PuppetBase, type ChainAnchor, type ChainSlot, type LocalBox, type PuppetBaseOptions } from '../puppet-base.js';
+import { isSleepPose, PuppetBase, type ChainAnchor, type ChainSlot, type LocalBox, type PuppetBaseOptions } from '../puppet-base.js';
 import type { PhysicsChain } from '@pawge/contracts';
-import { decodePixelFrame, loadPixelPack, type PixelOverlay, type PixelPackV1 } from './pixel-pack.js';
+import { decodePixelFrame, loadPixelPack, type PixelColor, type PixelOverlay, type PixelPackV1 } from './pixel-pack.js';
 
 export interface PixelPuppetOptions extends Pick<PuppetBaseOptions, 'character' | 'chainFactory' | 'random'> {
   /** PixelPackV1，或待校验的 JSON */
@@ -20,10 +20,21 @@ interface FrameRuns {
   readonly maxY: number;
 }
 
+/** 一只眼的运行时状态：当前视线与自己的游移目标 */
+interface EyeState {
+  x: number;
+  y: number;
+  wx: number;
+  wy: number;
+  wait: number;
+}
+
 /**
  * 位打包像素后端（蓝图 2.3、8.1 第 2 条）：帧切换 + 运行时调色板插值 + 整像素吸附。
  * 每帧在加载时预编成“按颜色分组的横向像素段”，绘制时每种颜色只设一次 fillStyle、逐段 fillRect，
  * 不经 ImageData、不产生任何图片 URL（CSP 最高级），逐帧零分配。
+ * 多只独立眼（eyes）各自取视线：第一只跟随视线，其余按 independence 混入自己的游移，片段可逐帧编排眼神；
+ * 拟态换色时（paletteSweepSec > 0）新颜色从头到尾扫过全身，而不是整体淡入。
  */
 export class PixelPuppet extends PuppetBase {
   readonly #pack: PixelPackV1;
@@ -39,6 +50,14 @@ export class PixelPuppet extends PuppetBase {
   #clip: CompiledFrameClip | null = null;
   #frameIndex = 0;
   #facePos: readonly [number, number] = [0, 0];
+  #look: ReadonlyArray<readonly [number, number]> | null = null;
+  readonly #eyes: EyeState[];
+  readonly #random: () => number;
+  /** 拟态扫色：起点颜色快照、终点颜色与进度（0 - 1，null 表示没有在扫） */
+  #overrideKey = '';
+  #sweep: number | null = null;
+  readonly #sweepFrom: string[];
+  readonly #sweepTo: string[];
 
   constructor(opts: PixelPuppetOptions) {
     const pack = loadPixelPack(opts.pack);
@@ -59,6 +78,10 @@ export class PixelPuppet extends PuppetBase {
     for (const [name, c] of Object.entries(pack.clips)) this.#clips.set(name, compileFrameClip(c));
     this.#fixed = [null, ...pack.palette.map((c) => ('color' in c ? parseColor(c.color) : null))];
     this.#colors = new Array<string>(pack.palette.length + 1).fill('transparent');
+    this.#sweepFrom = this.#colors.slice();
+    this.#sweepTo = this.#colors.slice();
+    this.#random = opts.random ?? Math.random;
+    this.#eyes = (pack.eyes ?? []).map(() => ({ x: 0, y: 0, wx: 0, wy: 0, wait: 0 }));
     this.#refreshColors();
   }
 
@@ -80,23 +103,71 @@ export class PixelPuppet extends PuppetBase {
     const i = frameAt(c, this.#clock.time);
     this.#frameIndex = c.clip.frames[i] ?? 0;
     this.#facePos = c.clip.face?.[i] ?? [0, 0];
+    this.#look = c.clip.look?.[i] ?? null;
+    this.#stepEyes(dt);
+    this.#stepSweep(dt, input);
     this.#refreshColors();
   }
 
+  /** 视线：第一只眼跟随 gaze；其余眼混入自己的游移（每 0.8 - 2.4 秒换一个方向）；片段的 look 覆盖时快速转过去 */
+  #stepEyes(dt: number): void {
+    const eyes = this.#pack.eyes;
+    if (!eyes) return;
+    const k = 1 - Math.exp(-dt / 0.09);
+    for (let n = 0; n < this.#eyes.length; n++) {
+      const e = this.#eyes[n];
+      const spec = eyes[n];
+      if (!e || !spec) continue;
+      e.wait -= dt;
+      if (e.wait <= 0) {
+        e.wx = (this.#random() * 2 - 1) * 0.9;
+        e.wy = (this.#random() * 2 - 1) * 0.6;
+        e.wait = 0.8 + this.#random() * 1.6;
+      }
+      const o = this.#look?.[n];
+      const ind = n === 0 ? 0 : spec.independence;
+      const tx = o ? o[0] : this.gaze.eyeX * (1 - ind) + e.wx * ind;
+      const ty = o ? o[1] : this.gaze.eyeY * (1 - ind) + e.wy * ind;
+      e.x += (tx - e.x) * k;
+      e.y += (ty - e.y) * k;
+    }
+  }
+
+  #stepSweep(dt: number, input: PuppetFrameInput): void {
+    const o = this.capabilities.paletteOverride ? input.paletteOverride : null;
+    const key = o ? `${String(o[0])},${String(o[1])},${String(o[2])}` : '';
+    const sec = this.#pack.paletteSweepSec ?? 0;
+    if (key !== this.#overrideKey) {
+      this.#overrideKey = key;
+      if (sec > 0) {
+        for (let i = 0; i < this.#colors.length; i++) this.#sweepFrom[i] = this.#colors[i] ?? 'transparent';
+        this.#sweep = 0;
+      }
+    } else if (this.#sweep !== null) {
+      this.#sweep += dt / Math.max(0.05, sec);
+      if (this.#sweep >= 1) this.#sweep = null;
+    }
+    if (this.#sweep !== null) this.#fill(this.#sweepTo, (t) => this.palette.goal(t));
+  }
+
   #refreshColors(): void {
+    this.#fill(this.#colors, (t) => this.palette.rgb(t));
+  }
+
+  #fill(out: string[], token: (t: Extract<PixelColor, { token: unknown }>['token']) => Rgb): void {
     const pal = this.#pack.palette;
     for (let i = 0; i < pal.length; i++) {
       const c = pal[i];
       if (!c) continue;
       const fixed = this.#fixed[i + 1];
       if (fixed) {
-        this.#colors[i + 1] = toCss(fixed);
+        out[i + 1] = toCss(fixed);
         continue;
       }
       if (!('token' in c)) continue;
-      const base = this.palette.rgb(c.token);
+      const base = token(c.token);
       const tone = c.tone ?? 0;
-      this.#colors[i + 1] = toCss(tone === 0 ? base : tone > 0 ? mix(base, [255, 255, 255], tone) : mix(base, [0, 0, 0], -tone));
+      out[i + 1] = toCss(tone === 0 ? base : tone > 0 ? mix(base, [255, 255, 255], tone) : mix(base, [0, 0, 0], -tone));
     }
   }
 
@@ -117,47 +188,91 @@ export class PixelPuppet extends PuppetBase {
   }
 
   protected override headLocal(): { readonly x: number; readonly y: number } {
-    const p = this.#pack.pupils ?? this.#pack.blink;
+    const p = this.#pack.eyes?.[0] ?? this.#pack.pupils ?? this.#pack.blink;
     const g = this.#grid();
     return p ? { x: (p.x + this.#facePos[0] - this.#pack.anchor.x) * g, y: (p.y + this.#facePos[1] - this.#pack.anchor.y) * g } : super.headLocal();
   }
 
   protected visualKey(): string {
-    return `${String(this.#frameIndex)}|${String(Math.round(this.gaze.eyeX * 3))}`;
+    let eyes = '';
+    const spec = this.#pack.eyes;
+    if (spec) for (let n = 0; n < this.#eyes.length; n++) eyes += `${String(Math.round((this.#eyes[n]?.x ?? 0) * (spec[n]?.range ?? 0)))},${String(Math.round((this.#eyes[n]?.y ?? 0) * (spec[n]?.range ?? 0)))};`;
+    else eyes = String(Math.round(this.gaze.eyeX * 3));
+    return `${String(this.#frameIndex)}|${eyes}|${this.#sweep === null ? '' : String(Math.round(this.#sweep * 40))}`;
   }
 
   protected drawLocal(ctx: CanvasRenderingContext2D): void {
+    ctx.imageSmoothingEnabled = false;
+    const s = this.#sweep;
+    if (s === null) {
+      this.#drawAll(ctx, this.#colors);
+      return;
+    }
+    // 拟态扫色：新颜色从头（帧画布右侧，角色朝右绘制）向尾扫过，前沿之后仍是旧颜色
+    const g = this.#grid();
+    const a = this.#pack.anchor;
+    const front = (this.#pack.width - (this.#pack.width + 2) * s - a.x) * g;
+    const top = -a.y * g - g * 12;
+    const h = (this.#pack.height + 24) * g;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(front, top, (this.#pack.width + 4) * g, h);
+    ctx.clip();
+    this.#drawAll(ctx, this.#sweepTo);
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(front - (this.#pack.width + 4) * g, top, (this.#pack.width + 4) * g, h);
+    ctx.clip();
+    this.#drawAll(ctx, this.#sweepFrom);
+    ctx.restore();
+  }
+
+  #drawAll(ctx: CanvasRenderingContext2D, colors: ReadonlyArray<string>): void {
     const g = this.#grid();
     const a = this.#pack.anchor;
     const hop = -Math.round(Math.max(0, this.squashValue) * 10);
-    ctx.imageSmoothingEnabled = false;
-    this.#drawRuns(ctx, this.#frames[this.#frameIndex], -a.x, -a.y + hop, g);
+    this.#drawRuns(ctx, this.#frames[this.#frameIndex], -a.x, -a.y + hop, g, colors);
     const face = this.#facePos;
-    const closed = this.expression.eyeOpen < 0.5 || this.pose === 'sleep';
+    const clip = this.#clip?.clip;
+    const eyeMode = clip?.eyes ?? 'open';
+    const closed = this.expression.eyeOpen < 0.5 || isSleepPose(this.character, this.pose) || eyeMode === 'closed';
     // 表情叠加：交叉淡化时只画主导表情（像素风不做半透明混合，避免糊边）
     const expr = this.#pack.expressions?.[this.expression.dominant];
-    if (expr) this.#overlay(ctx, expr, face, hop, g, 0);
-    if (closed && this.#pack.blink) this.#overlay(ctx, this.#pack.blink, face, hop, g, 0);
+    if (expr && expr.over !== true) this.#overlay(ctx, expr, face, hop, g, colors, 0);
+    const eyes = this.#pack.eyes;
+    if (eyes) {
+      if (eyeMode !== 'hidden')
+        for (let n = 0; n < eyes.length; n++) {
+          const e = eyes[n];
+          const st = this.#eyes[n];
+          if (!e || !st) continue;
+          if (closed) this.#overlay(ctx, { frame: e.closed, x: 0, y: 0 }, face, hop, g, colors, 0);
+          else this.#overlay(ctx, { frame: expr?.pupils?.[n] ?? e.frame, x: 0, y: 0 }, face, hop, g, colors, Math.round(st.x * e.range), Math.round(st.y * e.range * 0.6));
+        }
+    } else if (closed && this.#pack.blink) this.#overlay(ctx, this.#pack.blink, face, hop, g, colors, 0);
     else if (this.#pack.pupils) {
       const r = this.#pack.pupils.range;
-      this.#overlay(ctx, this.#pack.pupils, face, hop, g, Math.round(this.gaze.eyeX * r), Math.round(this.gaze.eyeY * r * 0.5));
+      this.#overlay(ctx, this.#pack.pupils, face, hop, g, colors, Math.round(this.gaze.eyeX * r), Math.round(this.gaze.eyeY * r * 0.5));
     }
+    if (expr && expr.over === true) this.#overlay(ctx, expr, face, hop, g, colors, 0);
+    if (expr?.mouth && clip?.mouth !== 'baked') this.#overlay(ctx, expr.mouth, face, hop, g, colors, 0);
   }
 
-  #overlay(ctx: CanvasRenderingContext2D, o: PixelOverlay, face: readonly [number, number], hop: number, g: number, dx: number, dy = 0): void {
+  #overlay(ctx: CanvasRenderingContext2D, o: PixelOverlay, face: readonly [number, number], hop: number, g: number, colors: ReadonlyArray<string>, dx: number, dy = 0): void {
     const a = this.#pack.anchor;
     const f = this.#frames[o.frame];
     if (!f) return;
     // 叠加帧以自身 (0, 0) 对齐到五官原点 (o.x, o.y)
-    this.#drawRuns(ctx, f, o.x + face[0] + dx - a.x, o.y + face[1] + dy - a.y + hop, g);
+    this.#drawRuns(ctx, f, o.x + face[0] + dx - a.x, o.y + face[1] + dy - a.y + hop, g, colors);
   }
 
-  #drawRuns(ctx: CanvasRenderingContext2D, f: FrameRuns | undefined, ox: number, oy: number, g: number): void {
+  #drawRuns(ctx: CanvasRenderingContext2D, f: FrameRuns | undefined, ox: number, oy: number, g: number, colors: ReadonlyArray<string>): void {
     if (!f) return;
     for (let c = 1; c < f.byColor.length; c++) {
       const runs = f.byColor[c];
       if (!runs || runs.length === 0) continue;
-      ctx.fillStyle = this.#colors[c] ?? 'transparent';
+      ctx.fillStyle = colors[c] ?? 'transparent';
       for (let k = 0; k < runs.length; k += 3) ctx.fillRect(((runs[k] ?? 0) + ox) * g, ((runs[k + 1] ?? 0) + oy) * g, (runs[k + 2] ?? 0) * g, g);
     }
   }

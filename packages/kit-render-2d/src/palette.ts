@@ -54,6 +54,8 @@ const WHITE: Rgb = [255, 255, 255];
 /** 暗色主题描边提亮的下限比例与对比度目标（蓝图 2.4 第 3 条） */
 export const DARK_OUTLINE_MIN_LIFT = 0.18;
 export const OUTLINE_MIN_CONTRAST = 3;
+/** 自适应提亮的目标留 1% 余量：画到画布上要量化成 8 位整数，恰好 3:1 的颜色取整后可能落到 2.99 */
+const ADAPTIVE_MARGIN = 1.01;
 
 /**
  * 暗色主题下的描边：至少向白色提亮 18%，若仍不足 3:1（对 #111111），
@@ -65,7 +67,7 @@ export function darkThemeOutline(c: Rgb): Rgb {
   let hi = 1;
   for (let i = 0; i < 20; i++) {
     const m = (lo + hi) / 2;
-    if (contrastRatio(mix(c, WHITE, m), DARK_BG) >= OUTLINE_MIN_CONTRAST) hi = m;
+    if (contrastRatio(mix(c, WHITE, m), DARK_BG) >= OUTLINE_MIN_CONTRAST * ADAPTIVE_MARGIN) hi = m;
     else lo = m;
   }
   return mix(c, WHITE, hi);
@@ -112,6 +114,11 @@ export class PaletteRemapper {
 
   rgb(token: PaletteToken): Rgb {
     return this.#current[token];
+  }
+
+  /** 该令牌正在过渡去的颜色（拟态目标与主题都已计入）；像素后端的扫色效果用它画“新颜色”那一侧 */
+  goal(token: PaletteToken): Rgb {
+    return this.#goal(token);
   }
 
   /** 目标拟态色下该令牌应有的颜色：保持令牌之间的明暗关系 */

@@ -51,6 +51,9 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
               <button type="button" id="studio-add-bookmark" onClick={() => void runtime.addDummy('bookmark')}>
                 加一只书签精灵
               </button>
+              <button type="button" id="studio-add-chameleon" onClick={() => void runtime.addDummy('chameleon')}>
+                加一只像素变色龙
+              </button>
               <button type="button" id="studio-remove" onClick={() => void runtime.removeLast()}>
                 移除最后一只
               </button>

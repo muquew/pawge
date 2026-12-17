@@ -185,7 +185,7 @@ export interface StudioRuntime {
   readonly pawge: PawgeSdkInstance;
   readonly pets: Map<string, FaultablePet>;
   readonly sim: StudioSim;
-  /** 灰盒（四个纯代码插拔件）；kind 为 'kit' 时换上 kit-motion 与 kit-brain 正式实现，为 'bookmark' 时加旗舰书签精灵 */
+  /** 灰盒（四个纯代码插拔件）；kind 为 'kit' 时换上 kit-motion 与 kit-brain 正式实现，为 'bookmark' / 'chameleon' 时加对应的旗舰宠物 */
   addDummy(kind?: StudioPetKind): Promise<string | null>;
   /** 刷新率步长一致性对比（离线计算 15 / 30 / 60 / 144fps） */
   fpsCompare(scenario: CompareScenario['id']): CompareResult;
@@ -371,8 +371,16 @@ export function createStudioRuntime(): StudioRuntime {
           window.clearTimeout(timer);
           resolve(e);
         };
+        // 给出 skillId 时只认这次调用之后开始的那一次：点播会让出正在进行的同名自主技能（招牌技能冷却清零后很常见），
+        // 那次让位的 aborted 发生在新一次 start 之前，不算本次施放的结局
+        let started = skillId === undefined;
         const onEntry = (e: SkillLogEntry): void => {
-          if (e.slotId === slotId && e.stage !== 'start' && (skillId === undefined || e.skillId === skillId)) done(e);
+          if (e.slotId !== slotId || (skillId !== undefined && e.skillId !== skillId)) return;
+          if (e.stage === 'start') {
+            started = true;
+            return;
+          }
+          if (started) done(e);
         };
         const timer = window.setTimeout(() => done(null), timeoutMs);
         waiters.add(onEntry);

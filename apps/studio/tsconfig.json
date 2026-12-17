@@ -13,6 +13,7 @@
     { "path": "../../packages/contracts" },
     { "path": "../../packages/vocab" },
     { "path": "../../pets/bookmark" },
+    { "path": "../../pets/chameleon" },
     { "path": "../../packages/core" },
     { "path": "../../packages/stage" },
     { "path": "../../packages/perception" },

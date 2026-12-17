@@ -16,6 +16,12 @@ export interface FrameClip {
   readonly markers?: Readonly<Partial<Record<ContactMarker, number | ReadonlyArray<number>>>> | undefined;
   /** 每帧的五官偏移（资产像素），表情与眨眼叠加层随之移动；缺省为 0 */
   readonly face?: ReadonlyArray<readonly [number, number]> | undefined;
+  /** 每帧每只眼的视线覆盖（[-1, 1]），用于“两只眼各看一边”这类编排好的眼神；缺省时眼睛跟随视线 */
+  readonly look?: ReadonlyArray<ReadonlyArray<readonly [number, number]>> | undefined;
+  /** 眼睛的状态：open 正常（默认）、closed 闭眼（如背身、捂眼）、hidden 不画（被手或身体挡住） */
+  readonly eyes?: 'open' | 'closed' | 'hidden' | undefined;
+  /** baked：嘴型已画在躯体帧里（张嘴、吐舌），不再叠表情的嘴 */
+  readonly mouth?: 'expression' | 'baked' | undefined;
 }
 
 const MARKERS = new Set(['footDown', 'handHit', 'grabClose', 'release', 'tongueReach', 'tongueRetract', 'landImpact']);
@@ -60,6 +66,13 @@ export function validateFrameClips(raw: unknown, frameCount: number, kind: strin
     }
     const face = clip['face'];
     if (face !== undefined && (!Array.isArray(face) || face.length !== frames.length)) p.push(`${w} 的 face 长度必须等于帧数`);
+    const look = clip['look'];
+    if (look !== undefined) {
+      if (!Array.isArray(look) || look.length !== frames.length) p.push(`${w} 的 look 长度必须等于帧数`);
+      else for (const row of look as unknown[]) if (!Array.isArray(row) || !(row as unknown[]).every((v) => Array.isArray(v) && v.length === 2 && finite(v[0]) && finite(v[1]))) p.push(`${w} 的 look 每帧必须是 [x, y] 数组`);
+    }
+    if (clip['eyes'] !== undefined && clip['eyes'] !== 'open' && clip['eyes'] !== 'closed' && clip['eyes'] !== 'hidden') p.push(`${w} 的 eyes 必须是 open / closed / hidden`);
+    if (clip['mouth'] !== undefined && clip['mouth'] !== 'expression' && clip['mouth'] !== 'baked') p.push(`${w} 的 mouth 必须是 expression 或 baked`);
   }
   return p;
 }

@@ -71,6 +71,20 @@ test.describe('Studio 美术与后端对比台（P3.8）', () => {
     await page.locator('#art-compare').screenshot({ path: test.info().outputPath('bookmark-candidates.png'), caret: 'initial', animations: 'allow' });
   });
 
+  test('P4.3 像素变色龙：位打包像素方案的全部姿态与全部表情都能画出', async ({ page }) => {
+    const errors = await open(page);
+    await page.locator('#art-subject').selectOption('chameleon');
+    await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('cmp:chameleon:') && c.painted).length, { timeout: 8000 }).toBe(4);
+    expect(new Set((await report(page)).filter((c) => c.key.startsWith('cmp:chameleon:')).map((c) => c.backend))).toEqual(new Set(['pixel']));
+    await page.locator('#art-mode').selectOption('poses');
+    await page.locator('#art-backend').selectOption('pixel');
+    await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('mx:chameleon:poses') && c.painted).length, { timeout: 8000 }).toBe(39);
+    await page.locator('#art-mode').selectOption('expressions');
+    await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('mx:chameleon:expressions') && c.painted).length, { timeout: 8000 }).toBe(14);
+    expect(errors).toEqual([]);
+    await page.locator('#art-matrix').screenshot({ path: test.info().outputPath('chameleon-expressions.png'), caret: 'initial', animations: 'allow' });
+  });
+
   test('导入 SVG 部件：类样式与 style 属性改写为演示属性、按骨骼落位、颜色映射到色板；未知骨骼给出提示', async ({ page }) => {
     const errors = await open(page);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">

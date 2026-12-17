@@ -12,7 +12,11 @@ async function snapshot(page: Page, selector: string, name: string): Promise<voi
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: Math.min(r.height, window.innerHeight - r.y) };
   }, selector);
-  if (box && box.width > 0 && box.height > 0) await page.screenshot({ path: test.info().outputPath(name), clip: box, caret: 'initial', animations: 'allow' });
+  if (!box || box.width <= 0 || box.height <= 0) return;
+  // WebGL 格子在 CI 的软件渲染下偶尔迟迟交不出帧，截图会一直等：限时 10s，截不到只记一条注解
+  await page.screenshot({ path: test.info().outputPath(name), clip: box, caret: 'initial', animations: 'allow', timeout: 10_000 }).catch((err: unknown) => {
+    test.info().annotations.push({ type: 'screenshot-skipped', description: `${name}: ${String(err).split('\n')[0] ?? ''}` });
+  });
 }
 
 /**
@@ -65,6 +69,7 @@ test.describe('Studio 美术与后端对比台（P3.8）', () => {
   });
 
   test('P4.1 书签精灵：三套候选（2D 骨骼 / 程序化矢量 / 3D 平面化）并排，每格都画出了躯体', async ({ page }) => {
+    test.setTimeout(60_000);
     const errors = await open(page);
     await page.locator('#art-subject').selectOption('bookmark');
     await page.getByLabel('240px').check();

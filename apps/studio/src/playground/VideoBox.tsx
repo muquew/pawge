@@ -34,7 +34,9 @@ export function VideoBox(): JSX.Element {
     <section id="pg-video" className="pg-section">
       <h2>播放中的视频</h2>
       <video ref={video} id="pg-video-el" className="pg-video" playsInline onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
-      <div className="row">
+      {/* 按钮文字跟随浏览器的媒体播放状态（WebKit 可能自行开始播放画布流视频），不属于宿主 DOM 的静态结构：零残留比对时跳过。
+          播放状态本身不是 DOM 属性，快照原本也看不到它；视频元素仍在比对范围内 */}
+      <div className="row" data-studio-volatile="">
         <button type="button" id="pg-video-toggle" onClick={() => void (playing ? video.current?.pause() : video.current?.play())}>
           {playing ? '暂停' : '播放'}
         </button>

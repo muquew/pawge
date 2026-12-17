@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { namesFor, scaffold } from '../scaffold.mjs';
 
@@ -57,11 +58,13 @@ describe('生成的宠物开箱可用（实施计划 P5.4 准出）', () => {
       const vitest = join(dirname(require.resolve('vitest/package.json')), 'vitest.mjs');
       const run = spawnSync(process.execPath, [vitest, 'run', '--config', join(HERE, 'test', 'generated.vitest.config.mjs'), '--reporter', 'dot'], {
         cwd: root,
-        env: { ...process.env, PAWGE_GENERATED_ROOT: root },
+        // CI 会设 FORCE_COLOR：关掉颜色，汇总行才是纯文本
+        env: { ...process.env, PAWGE_GENERATED_ROOT: root, FORCE_COLOR: '0', NO_COLOR: '1' },
         encoding: 'utf8',
       });
       expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
-      const passed = Number(/Tests\s+(\d+) passed/.exec(`${run.stdout}${run.stderr}`)?.[1] ?? 0);
+      const plain = stripVTControlCharacters(`${run.stdout}${run.stderr}`);
+      const passed = Number(/Tests\s+(\d+) passed/.exec(plain)?.[1] ?? 0);
       // 宠物模块、躯体、运动、大脑、管线与示例技能六组套件，每组都有多条断言
       expect(passed).toBeGreaterThan(30);
 

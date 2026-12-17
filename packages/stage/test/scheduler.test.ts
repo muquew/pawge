@@ -35,6 +35,30 @@ function fakeClock() {
 }
 
 describe('FrameScheduler（蓝图 3.4、实施计划 G2）', () => {
+  it('同档槽位锁相：两只先后入睡的宠物在同一拍更新，舞台每秒只醒 15 次', () => {
+    const c = fakeClock();
+    const frames: number[] = [];
+    const due: string[] = [];
+    const s = new FrameScheduler(c.clock, (f: StageFrame) => {
+      frames.push(f.nowMs);
+      due.push(...f.dueSlots.map((d) => d.slotId));
+    });
+    s.addSlot('a');
+    s.addSlot('b');
+    let t = c.run(60, 200);
+    s.setTier('a', 'sleep');
+    t = c.run(60, 50, t);
+    s.setTier('b', 'sleep');
+    t = c.run(60, 200, t);
+    frames.length = 0;
+    due.length = 0;
+    c.run(60, 2000, t);
+    // 两只都在每一拍到期：舞台帧数 ≈ 15fps × 2s，到期次数正好是两倍
+    expect(frames.length).toBeGreaterThanOrEqual(29);
+    expect(frames.length).toBeLessThanOrEqual(31);
+    expect(due.length).toBe(frames.length * 2);
+  });
+
   it('没有槽位时不跑 rAF', () => {
     const c = fakeClock();
     const s = new FrameScheduler(c.clock, () => undefined);

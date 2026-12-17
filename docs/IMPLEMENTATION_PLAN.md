@@ -376,12 +376,20 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 - 扩展下载：站点构建最后把 `apps/extension/dist` 的三个目标打成 zip（固定时间戳、同输入同字节）并附 `.sha256`；站点不依赖扩展代码，产物缺失时先构建扩展。
 - 验收：Chromium 上 axe（WCAG 2.2 AA + best-practice）全部页面零严重问题、深色模式对比度零问题，Lighthouse 无障碍 10 个代表页均 ≥ 95；三引擎跑每页零 CSP 违规零错误、无 JS 可读、首访语言跳转、控制栏持久化、图鉴技能点播、试验场弹窗焦点。
 - 修正（由验收发现）：① 编排 API 登记新节点后，宠物在同一帧内仍按旧快照校验目标，`castSkill` / `goToElement` 对刚登记的节点一律失败；现在感知登记后作废缓存快照，内核随即换用补测后的快照。② 拿不到所需绘制上下文时，`loadPet` 与换皮原先报 `ERR_PET_LOAD_FAILED`，改按蓝图 11.5 报 `ERR_SURFACE_UNAVAILABLE`（行为不变：旧宠或原方案留下）。③ 首页与图鉴的徽章原为 40px，小于平台最小宽度 48px，`lift` 永远找不到目标，改为 56px。
-- 尚未实现：默认方案即 3D 的第三方宠物在无 WebGL2 的浏览器上不会自动改用其 2D 方案（两只官方宠物默认都是 2D，不受影响）；`ERR_DOM_LEASE_DENIED` 在 1.0 中保留不发（租约被拒属于正常降级）。
+- `ERR_DOM_LEASE_DENIED` 在 1.0 中保留不发（租约被拒属于正常降级）。默认 3D 宠物无 WebGL2 时改用 2D 方案在 P5.5 补上。
 
 实现说明（P5.4）：
 - `tools/create-pawge-pet`（npm 名 `create-pawge-pet`，`pnpm create pawge-pet my-pet`）：把 `template/` 复制到目标目录并替换占位符。生成的宠物：角色规格与性格五维、灰盒躯体与渲染管线（就是 `dummy-box` 的那两个文件，依赖检查按同源副本逐字比对）、`kit-motion` 运动、`kit-brain` 大脑、一个示例技能（踩一踩）、中英词典、testkit 六组一致性测试、`package.json` 里的 Studio 预览配置。id 规则与内核一致，`pawge` 保留。DAG 新增元素 `scaffold`（契约、词表、工具包、testkit）。
 - 准出测试：在仓库里生成一只宠物，用工作区包源码跑它自带的测试（一致性套件全绿）并以严格选项做类型检查。
 - `@pawge/studio` 改为可发布：`bin/pawge.mjs` 提供 `pawge studio [--pet] [--export] [--port] [--host]`，入口与工厂名缺省读 `package.json` 的 `pawge.studio`；在相邻两个端口各起一个 Vite 开发服务器（第二个提供跨源 iframe）。作者宠物经虚拟模块 `virtual:pawge-studio/user-pet` 注入，Studio 新增宠物种类 `user`（`?kind=user` 与“加一只你的宠物”按钮），`@pawge/*` 去重保证内核与作者宠物用同一份包；仓库外运行时不用源码条件。端到端：脚手架生成宠物 → 在它的目录里运行 `pawge studio` → 宠物健康上台、示例技能可点播。
+
+实现说明（P5.5）：
+- 逐条审计见 `docs/RELEASE_AUDIT.md`：阶段 5 准出与第 11 章每条红线都对到具体的测试、Lint 规则或依赖图检查；真机走查与真实重型站点实测列为需用户协助的清单。
+- 浏览器能力基线补全（蓝图 11.5）：① 默认 3D 的宠物拿不到 WebGL2 时，内核改选它声明的第一套 2D 方案分配画布，经新增的 `PetWorld.variant` 交给宠物（`ModularPet` 按它装配躯体），记 `surface.fallback` 诊断；没有 2D 方案、或宠物没按它装配时仍以 `ERR_SURFACE_UNAVAILABLE` 失败且不留宠。PetModule 一致性套件新增“按内核改选的 2D 方案挂载”。② 没有 WAAPI `composite: 'add'` 时感知不报 T1 / T1.5 能力、DOM 沙箱不签合成与裁剪租约，两边共用同源副本 `waapi.ts`。③ 为 `adoptedStyleSheets`、`visualViewport`、`requestIdleCallback` 的既有回退补了单测。
+- 移动设备回归：Studio 新增 `mobile-chrome`（Pixel 7）与 `mobile-safari`（iPhone 15）两个 Playwright 项目，只跑 `e2e/mobile.spec.ts`：触屏静按弹菜单、短按不弹、拖动拎起跟手落回、放大后菜单反向缩放且命中对齐。Chromium 用 CDP 真触摸与 `Emulation.setPageScaleFactor` 真缩放（无头模式下合成捏合不生效）；WebKit 用 `pointerType: 'touch'` 的合成指针事件与 Studio 的 visualViewport 模拟。
+- Chaos & Soak：`e2e/soak.spec.ts` 浸泡两只旗舰宠物（默认 2 分钟，`PAWGE_SOAK_MINUTES` 可调），混沌注入器轮流点播两只的最深一档技能，每轮检查健康、零 fault、复制零差异、沙箱零问题，结束后泄漏守卫计数回到基线、每槽位至多 body + 一张效果层、Chromium 强制回收后 JS 堆不线性增长；循环挂载卸载 20 轮，每次卸载后宿主 DOM 逐项恒等、舞台离场、计数回到首次卸载水平。混沌注入器新增 `skillId` 选项。
+- 性能基线：`apps/examples/e2e/perf.spec.ts` 在最朴素的 ESM 接入页上量：隐藏页 0 rAF / 0 计时器 / 0 空闲回调，活跃 ≤ 60fps、暂停（睡眠档）≤ 15fps，Chromium 记每帧脚本开销（本地两只宠物约 0.9ms / 帧，上限 4ms）。
+- 修正（由验收发现）：帧调度器原先按槽位各自累加相位，两只同在熟睡档的宠物会交错到期，舞台每秒醒 30 次；现在同档槽位锁相（入档或首拍时对齐到同档兄弟的下一拍），唤醒次数不随宠物数成倍增加。
 
 阶段 5 之后（不在 1.0 实现范围内、需用户另行确认才执行）：9.4 第 3、4 条的分支改名、默认分支切换、`legacy-final` 标签、npm 首发 `1.0.0` 与旧包 `deprecated`、GitHub Pages 切换。
 

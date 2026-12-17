@@ -47,6 +47,8 @@ export const SHARED_COPIES = [
   ...['gaze', 'expression', 'palette'].map((n) => ({ source: `packages/kit-render-2d/src/${n}.ts`, copy: `packages/kit-render-3d/src/shared/${n}.ts` })),
   // 脚手架模板的灰盒躯体与管线就是 dummy-box 的那两件（蓝图 7.8 第 5 条）
   ...['puppet', 'pipeline'].map((n) => ({ source: `pets/dummy-box/src/${n}.ts`, copy: `tools/create-pawge-pet/template/src/gray/${n}.ts` })),
+  // 感知预检与 DOM 沙箱签发用同一条 WAAPI 能力检测（蓝图 11.5）
+  { source: 'packages/dom-sandbox/src/waapi.ts', copy: 'packages/perception/src/shared/waapi.ts' },
 ];
 
 /** 测试文件可以额外依赖 testkit（一致性套件与替身），但生产代码不行 */

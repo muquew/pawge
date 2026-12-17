@@ -1,6 +1,6 @@
 import { diffDomSnapshots, takeDomSnapshot } from '@pawge/testkit';
 import { afterEach, describe, expect, it } from 'vitest';
-import { composeTransform, luminanceOf, smoothKeyframes, FlashGuard } from '../src/index.js';
+import { composeTransform, luminanceOf, smoothKeyframes, supportsCompositeAdd, FlashGuard } from '../src/index.js';
 import { cleanup, fixture, flushObservers, frames, nextFrame, pawgeAnimations, rig, type Rig } from './helpers.js';
 
 const CARD = 'width:200px;height:50px;margin:20px;background:#fff;border:1px solid #ccc';
@@ -13,6 +13,20 @@ const $ = (sel: string): HTMLElement => {
 describe('T1 合成租约（蓝图 5.2、5.5 第 4 条）', () => {
   let r: Rig;
   afterEach(cleanup);
+
+  it('没有 WAAPI composite: add 的引擎（蓝图 11.5）：不签合成与裁剪租约，技能按阶梯降到 T0', () => {
+    expect(supportsCompositeAdd(window)).toBe(true);
+    // 旧引擎忽略未知的 composite 选项：读回来不是 'add'
+    const fake = { KeyframeEffect: function KeyframeEffect() { return { composite: 'replace' }; }, Element: window.Element } as unknown as Window & typeof globalThis;
+    expect(supportsCompositeAdd(fake)).toBe(false);
+    expect(supportsCompositeAdd({ Element: window.Element } as unknown as Window & typeof globalThis)).toBe(false);
+    fixture(`<div id="c" style="${CARD}">press me</div>`);
+    r = rig({ compositeAdd: false });
+    const s = r.open('a');
+    expect(s.canLease(r.id($('#c')), 'composite')).toBe(false);
+    expect(s.canLease(r.id($('#c')), 'clip')).toBe(false);
+    expect(s.composite(r.id($('#c')), { maxDurationMs: 2000 })).toBeNull();
+  });
 
   it('保持型效果：不写 style 属性、不回流兄弟；释放后 domSnapshot 与签发前恒等', async () => {
     fixture(`<div id="c" style="${CARD}">press me</div><div id="sib" style="${CARD}">sibling</div>`);

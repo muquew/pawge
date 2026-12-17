@@ -137,6 +137,8 @@ export class ModularPet implements PetModule {
 
   async mount(world: PetWorld): Promise<void> {
     this.#world = world;
+    // 内核改选的方案（第 11.5 节：无 WebGL2 时 3D 宠物换用 2D 方案）优先于宠物自己的当前方案
+    if (world.variant !== undefined && this.variants?.some((v) => v.id === world.variant)) this.#variant = world.variant;
     this.#mountBody(world);
     this.#mind.restoreMemory(await world.storage.readState<unknown>(), world.clock.now());
     this.#loco.spawn(world.getSnapshot(), world.getPeers(), world.viewport);

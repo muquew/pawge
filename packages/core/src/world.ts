@@ -48,6 +48,7 @@ export function createWorld(host: WorldHost, slot: Slot, meta: PetMeta): PetWorl
     }, params) ?? MISSING_TEXT_ICON;
   return {
     slotId: slot.id,
+    variant: slot.mountVariant ?? undefined,
     get surfaces() {
       return slot.surfaces ?? surfaces;
     },

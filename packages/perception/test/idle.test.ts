@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { SCAN_BUDGET_MS } from '../src/constants.js';
+import { IdleRunner } from '../src/idle.js';
+
+/** 没有 requestIdleCallback 的引擎（蓝图 11.5：旧版 Safari）：以 rAF 之后的 setTimeout(0) 模拟，同样受 8ms 预算约束 */
+describe('IdleRunner 回退', () => {
+  it('不支持 requestIdleCallback：下一帧之后的 setTimeout(0) 执行，截止时间为扫描预算；暂停与销毁取消待执行的片', async () => {
+    const calls: string[] = [];
+    const fake = {
+      requestAnimationFrame: (cb: FrameRequestCallback) => {
+        calls.push('raf');
+        return window.requestAnimationFrame(cb);
+      },
+      cancelAnimationFrame: (id: number) => {
+        calls.push('cancelRaf');
+        window.cancelAnimationFrame(id);
+      },
+      setTimeout: (cb: () => void, ms: number) => {
+        calls.push(`timeout:${String(ms)}`);
+        return window.setTimeout(cb, ms);
+      },
+      clearTimeout: (id: number) => {
+        window.clearTimeout(id);
+      },
+    } as unknown as Window;
+    let t = 1000;
+    const deadlines: number[] = [];
+    let remaining = 2;
+    const runner = new IdleRunner(fake, () => t, (deadline) => {
+      deadlines.push(deadline - t);
+      t += 1;
+      return --remaining > 0;
+    });
+    runner.schedule();
+    await new Promise((r) => setTimeout(r, 120));
+    expect(calls.slice(0, 2)).toEqual(['raf', 'timeout:0']);
+    expect(deadlines).toEqual([SCAN_BUDGET_MS, SCAN_BUDGET_MS]);
+    expect(runner.scheduled).toBe(false);
+
+    runner.schedule();
+    runner.pause();
+    expect(calls.at(-1)).toBe('cancelRaf');
+    expect(runner.scheduled).toBe(false);
+    runner.resume();
+    runner.dispose();
+    runner.schedule();
+    expect(runner.scheduled).toBe(false);
+  });
+});

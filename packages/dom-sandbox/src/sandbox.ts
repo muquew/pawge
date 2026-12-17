@@ -34,6 +34,7 @@ import { locateGlyph, typographyAllowsLift } from './glyph-read.js';
 import { HiddenGlyphStyles, highlightSupported } from './highlight.js';
 import type { LeaseBase, LeaseHost } from './lease-base.js';
 import { RegionLeaseImpl, regionStrategyOf } from './region.js';
+import { supportsCompositeAdd } from './waapi.js';
 
 export interface DomSandboxOptions {
   readonly resolver: ElementResolver;
@@ -45,6 +46,8 @@ export interface DomSandboxOptions {
   readonly onDiagnostic?: ((entry: DiagnosticEntry) => void) | undefined;
   /** 为 false 时即使环境支持也不用 Custom Highlight，改走纯色遮罩回退（Studio 降级演示与测试用） */
   readonly highlightApi?: boolean | undefined;
+  /** 为 false 时即使环境支持也当作没有 WAAPI `composite: 'add'`（不签 T1 / T1.5 租约；降级演示与测试用） */
+  readonly compositeAdd?: boolean | undefined;
 }
 
 type LeaseKindQuery = 'composite' | 'clip' | 'glyph' | 'region';
@@ -76,6 +79,7 @@ function policyAllows(policy: DomEffectsPolicy, kind: LeaseKindQuery): boolean {
 export class DomSandbox implements DomSandboxController {
   readonly #resolver: ElementResolver;
   readonly #view: Window & typeof globalThis;
+  readonly #compositeAdd: boolean;
   readonly #doc: Document;
   readonly #opts: DomSandboxOptions;
   readonly #now: () => number;
@@ -114,6 +118,7 @@ export class DomSandbox implements DomSandboxController {
     const view = this.#doc.defaultView;
     if (!view) throw new Error('dom-sandbox: proxyHost 不在活动文档中');
     this.#view = view;
+    this.#compositeAdd = opts.compositeAdd !== false && supportsCompositeAdd(view);
     this.#now = opts.now ?? (() => view.performance.now());
     this.#styles = opts.highlightApi !== false && highlightSupported(view) ? new HiddenGlyphStyles(view) : null;
     this.#leaseHost = {
@@ -295,9 +300,9 @@ export class DomSandbox implements DomSandboxController {
     const view = this.#view;
     switch (kind) {
       case 'composite':
-        return compositeEligible(el, this.#viewportArea(), view) ? el : null;
+        return this.#compositeAdd && compositeEligible(el, this.#viewportArea(), view) ? el : null;
       case 'clip':
-        return compositeEligible(el, this.#viewportArea(), view) && !hostHasClip(el, view) ? el : null;
+        return this.#compositeAdd && compositeEligible(el, this.#viewportArea(), view) && !hostHasClip(el, view) ? el : null;
       case 'glyph': {
         if (!typographyAllowsLift(view.getComputedStyle(el))) return null;
         if (!this.#styles && solidBackdropOf(el, view) === null) return null;

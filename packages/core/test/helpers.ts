@@ -33,6 +33,8 @@ export class ProbePet implements PetModule {
   failMount = false;
   failPreload = false;
   failVariant = false;
+  /** 模拟不理会 PetWorld.variant 的宠物 */
+  ignoreWorldVariant = false;
   /** 返回 true 时本次 update 抛错 */
   failUpdate: () => boolean = () => false;
   /** 返回 Promise 拒绝的 onInteraction（宠物把同步入口写成了 async） */
@@ -71,8 +73,9 @@ export class ProbePet implements PetModule {
   }
 
   mount(world: PetWorld): Promise<void> {
-    this.#tag('mount');
+    this.#tag(world.variant === undefined ? 'mount' : `mount:${world.variant}`);
     this.world = world;
+    if (world.variant !== undefined && !this.ignoreWorldVariant) this.activeVariant = world.variant;
     world.onFlush(() => {
       this.#tag('flush');
     });

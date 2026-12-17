@@ -63,6 +63,20 @@ async function heapAfterGc(page: Page, browserName: string): Promise<number | nu
   return metrics.find((m) => m.name === 'JSHeapUsedSize')?.value ?? null;
 }
 
+/**
+ * 余量取几秒内多次采样的最小值：宠物此刻可能正自主施放技能，手上挂着一帧回调或一个计时器是正常的，
+ * 片刻后就还回去；真泄漏只增不减，任一次采样都降不回基线
+ */
+async function settledLeak(page: Page, samples = 6, gapMs = 500): Promise<Record<string, number>> {
+  const min: Record<string, number> = {};
+  for (let i = 0; i < samples; i++) {
+    if (i > 0) await page.waitForTimeout(gapMs);
+    const { leak } = await census(page);
+    for (const [kind, n] of Object.entries(leak)) min[kind] = Math.min(min[kind] ?? n, n);
+  }
+  return min;
+}
+
 function expectWithinBaseline(after: Record<string, number>, base: Record<string, number>, label: string): void {
   for (const [kind, n] of Object.entries(after)) expect(n, `${label}：${kind}（基线 ${String(base[kind] ?? 0)}）`).toBeLessThanOrEqual(base[kind] ?? 0);
 }
@@ -134,7 +148,7 @@ test.describe('Chaos & Soak（阶段 5 准出）', () => {
     // Studio 等技能结局的守候计时器最长 8s（点播被拒重试时每次一个），也等它们到点
     await page.waitForTimeout(9000);
     const end = await census(page);
-    expectWithinBaseline(end.leak, base.leak, '浸泡结束');
+    expectWithinBaseline(await settledLeak(page), base.leak, '浸泡结束');
     // 每个槽位至多 body + 一张正在用的效果层（宠物此刻可能正自主施放技能）；严禁越积越多
     expect(end.canvases).toBeLessThanOrEqual(end.healthy.length * 2);
     const heap1 = await heapAfterGc(page, browserName);

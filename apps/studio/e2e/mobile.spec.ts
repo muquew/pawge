@@ -194,10 +194,9 @@ test.describe('移动设备：触屏手势与双指缩放（蓝图 11.5）', () 
       menuItems(page)
         .first()
         .evaluate((el) => {
-          const vv = window.visualViewport;
-          const sim = vv && 'simulated' in vv && (vv as unknown as { simulated: boolean }).simulated;
-          // 真缩放时元素的布局尺寸要乘上缩放倍率才是屏幕上的尺寸；模拟缩放时浏览器并没有放大
-          return el.getBoundingClientRect().height * (vv && !sim ? vv.scale : 1);
+          // 屏幕上的尺寸 = 布局尺寸 × 缩放倍率。真缩放（Chromium 页面缩放）与 Studio 的模拟缩放都一样：
+          // 菜单按 1 / 倍率缩小布局，再被（真的或假定的）放大还原，视觉尺寸应与未缩放时一致
+          return el.getBoundingClientRect().height * (window.visualViewport?.scale ?? 1);
         });
     const plain = await visualHeight();
     await page.keyboard.press('Escape');

@@ -1,7 +1,8 @@
 ---
 import Base from '../../../layouts/Base.astro';
+import PetCard from '../../../components/PetCard.astro';
 import { PETS } from '../../../data/pets';
-import { href, langPaths, type Lang } from '../../../i18n/ui';
+import { langPaths, type Lang } from '../../../i18n/ui';
 
 export function getStaticPaths() {
   return langPaths();
@@ -10,15 +11,12 @@ const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
 ---
 <Base lang={lang} path="pets/" title={zh ? '宠物图鉴' : 'Pets'} description={zh ? '两只官方宠物：书签精灵与像素变色龙。' : 'The two official pets: the Bookmark Sprite and the Pixel Chameleon.'}>
-  <h1>{zh ? '宠物图鉴' : 'Pets'}</h1>
-  <p class="lead">{zh ? '1.0 有两只官方宠物，它们用同一套契约组装，却有完全不同的身体、性格和招牌技能。' : 'Pawge 1.0 ships two official pets. They are built on the same contracts but have entirely different bodies, personalities and signature skills.'}</p>
-  <div class="grid">
-    {PETS.map((p) => (
-      <section class="card" aria-labelledby={`pet-${p.id}`}>
-        <h2 id={`pet-${p.id}`}><a href={href(lang, `pets/${p.id}/`)}>{p.name[lang]}</a></h2>
-        <p>{p.oneLiner[lang]}</p>
-        <p class="muted">{zh ? `${String(p.skills.length)} 个技能 · ${String(p.variants.length)} 套美术方案 · 身高 ${String(p.heightPx)}px` : `${String(p.skills.length)} skills · ${String(p.variants.length)} art style${p.variants.length > 1 ? 's' : ''} · ${String(p.heightPx)}px tall`}</p>
-      </section>
-    ))}
+  <header class="page-head">
+    <p class="kicker">{zh ? '宠物图鉴' : 'Pets'}</p>
+    <h1>{zh ? '认识两只旗舰宠物' : 'Meet the flagship pets'}</h1>
+    <p class="lead">{zh ? '1.0 有两只官方宠物，它们用同一套契约组装，却有完全不同的身体、性格和招牌技能。点进去看它们的设定、性格五维和全部技能演示。' : 'Pawge 1.0 ships two official pets. They are built on the same contracts but have entirely different bodies, personalities and signature skills. Open one to see its profile, personality and every skill in action.'}</p>
+  </header>
+  <div class="pet-cards">
+    {PETS.map((p) => <PetCard pet={p} lang={lang} level={2} />)}
   </div>
 </Base>

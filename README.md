@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
-    <img alt="Pawge: a tiny companion that lives on your web page. A bookmark sprite stands on the Pawge wordmark while a pixel chameleon perches on a heading." src=".github/assets/banner-light.png" width="100%">
+    <img alt="Pawge. Turn any webpage into its little world. The bookmark sprite peeks over a browser window while the pixel chameleon crouches at its corner." src=".github/assets/banner-light.png" width="100%">
   </picture>
 </p>
 
@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/muquew/pawge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/muquew/pawge/actions/workflows/ci.yml/badge.svg?branch=next"></a>
-  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-b8432f"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-c0432f"></a>
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white">
   <img alt="No network requests" src="https://img.shields.io/badge/network-zero%20requests-2f2a27">
   <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-1f9d55"></a>

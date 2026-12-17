@@ -13,7 +13,6 @@ import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, defaultClientConditions } from 'vite';
-import { iconPng } from './icon.mjs';
 import { ICON_SIZES, LOCALE_MESSAGES, TARGETS, manifestFor } from './manifest.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -61,7 +60,8 @@ async function main() {
     build: { outDir: path.join(stage, 'popup'), emptyOutDir: false, target: 'es2022', copyPublicDir: false, rollupOptions: { input: path.join(root, 'src/popup/popup.html') } },
   });
   await mkdir(path.join(stage, 'icons'), { recursive: true });
-  for (const s of ICON_SIZES) await writeFile(path.join(stage, 'icons', `icon-${s}.png`), iconPng(s));
+  // 图标即品牌 Logo（珊瑚版，见 docs/BRAND.md），由 brand/pawge-logo-coral.svg 栅格化后随仓库提交
+  for (const s of ICON_SIZES) await cp(path.join(root, 'build/icons', `icon-${s}.png`), path.join(stage, 'icons', `icon-${s}.png`));
   for (const [loc, messages] of Object.entries(LOCALE_MESSAGES)) {
     await mkdir(path.join(stage, '_locales', loc), { recursive: true });
     await writeFile(path.join(stage, '_locales', loc, 'messages.json'), `${JSON.stringify(messages, null, 2)}\n`);

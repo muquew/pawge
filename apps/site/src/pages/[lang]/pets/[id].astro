@@ -1,7 +1,7 @@
 ---
 import Base from '../../../layouts/Base.astro';
 import { PETS, TRAITS, TRAIT_NAMES, axisEnd, radarPoints, type PetInfo } from '../../../data/pets';
-import { LANGS, type Lang } from '../../../i18n/ui';
+import { LANGS, href, type Lang } from '../../../i18n/ui';
 
 export function getStaticPaths() {
   return LANGS.flatMap((lang) => PETS.map((pet) => ({ params: { lang, id: pet.id }, props: { pet } })));
@@ -16,10 +16,22 @@ const demoText = zh
   : { heading: 'A heading between the pages', paragraph: 'You can pause here. The pet will leave a small mark at the end of this paragraph.', code: 'const page = book.open(42);', button: 'Press me', badge: 'Badge' };
 ---
 <Base lang={lang} path={`pets/${pet.id}/`} title={pet.name[lang]} description={pet.oneLiner[lang]} pets={pet.id} lockPets>
-  <h1>{pet.name[lang]}</h1>
-  <p class="lead">{pet.oneLiner[lang]}</p>
+  <section class={`pet-hero ${pet.id}`} aria-labelledby="pet-title">
+    <div class="portrait"><img src={`/images/pets/${pet.id}.png`} alt={zh ? `${pet.name[lang]}的立绘` : `${pet.name[lang]} portrait`} width={pet.id === 'bookmark' ? 237 : 410} height={pet.id === 'bookmark' ? 300 : 276} /></div>
+    <div>
+      <p class="kicker"><a href={href(lang, 'pets/')}>{zh ? '宠物图鉴' : 'Pets'}</a></p>
+      <h1 id="pet-title">{pet.name[lang]}</h1>
+      <p class="lead">{pet.oneLiner[lang]}</p>
+      <ul class="facts">
+        <li><strong>{pet.skills.length}</strong>{zh ? '个技能' : 'skills'}</li>
+        <li><strong>{pet.variants.length}</strong>{zh ? '套美术方案' : pet.variants.length > 1 ? 'art styles' : 'art style'}</li>
+        <li><strong>{pet.heightPx}px</strong>{zh ? '身高' : 'tall'}</li>
+        <li><strong>{TRAIT_NAMES[[...TRAITS].sort((a, b) => pet.personality[b] - pet.personality[a])[0] ?? 'curious'][lang]}</strong>{zh ? '最突出的性格' : 'strongest trait'}</li>
+      </ul>
+    </div>
+  </section>
 
-  <div class="grid">
+  <div class="profile-grid">
     <section aria-labelledby="profile">
       <h2 id="profile">{zh ? '角色设定' : 'Profile'}</h2>
       <p>{pet.story[lang]}</p>

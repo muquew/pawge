@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
-    <img alt="Pawge：住在网页上的小伙伴。书签精灵站在 Pawge 字标上，像素变色龙趴在标题上。" src=".github/assets/banner-light.png" width="100%">
+    <img alt="Pawge：住在网页上的小伙伴。把整张网页，变成它的小世界。书签精灵扒着浏览器窗口探头，像素变色龙趴在窗口一角。" src=".github/assets/banner-light.png" width="100%">
   </picture>
 </p>
 
@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/muquew/pawge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/muquew/pawge/actions/workflows/ci.yml/badge.svg?branch=next"></a>
-  <a href="LICENSE"><img alt="许可：Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-b8432f"></a>
+  <a href="LICENSE"><img alt="许可：Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-c0432f"></a>
   <img alt="TypeScript 严格模式" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white">
   <img alt="零网络请求" src="https://img.shields.io/badge/network-zero%20requests-2f2a27">
   <a href="CONTRIBUTING.md"><img alt="欢迎 PR" src="https://img.shields.io/badge/PRs-welcome-1f9d55"></a>

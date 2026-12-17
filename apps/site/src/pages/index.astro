@@ -11,17 +11,22 @@ import { SITE_CSP } from '../data/csp';
     <title>Pawge</title>
     <meta name="description" content="Pawge — a little companion that lives on web pages. 住在网页上的小伙伴。" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
     <link rel="alternate" hreflang="zh-CN" href="/zh/" />
     <link rel="alternate" hreflang="en" href="/en/" />
   </head>
   <body>
-    <main id="main" class="prose">
-      <h1><img src="/favicon.svg" alt="" width="40" height="40" /> Pawge</h1>
-      <p>Choose a language · 选择语言</p>
-      <ul>
-        <li><a href="/zh/" hreflang="zh-CN" lang="zh-CN">中文</a></li>
-        <li><a href="/en/" hreflang="en">English</a></li>
-      </ul>
+    <main id="main" class="lang-pick">
+      <div>
+        <img src="/favicon.svg" alt="" width="96" height="96" />
+        <h1>Pawge</h1>
+        <p class="muted">Turn any webpage into its little world. · 把整张网页，变成它的小世界。</p>
+        <p>Choose a language · 选择语言</p>
+        <ul>
+          <li><a class="button primary" href="/zh/" hreflang="zh-CN" lang="zh-CN">中文</a></li>
+          <li><a class="button" href="/en/" hreflang="en">English</a></li>
+        </ul>
+      </div>
     </main>
     <script>
       import { redirectByLanguage } from '../scripts/lang-redirect';

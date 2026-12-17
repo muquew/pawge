@@ -1,7 +1,7 @@
 {
   "name": "@pawge/sdk",
   "version": "0.0.0",
-  "description": "组装根：解析 PawgeOptions、选择底座实现注入微内核，并提供挂载幂等与引用计数（蓝图 1.5、7.4 - 7.6）",
+  "description": "组装根与全部接入形态：ESM、<script data-pets> 单标签 IIFE、React / Vue / Svelte / <pawge-companion> 薄封装与引用计数（蓝图 1.5、7.4 - 7.6）",
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -10,7 +10,34 @@
       "@pawge/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./pets": {
+      "@pawge/source": "./src/pets.ts",
+      "types": "./dist/pets.d.ts",
+      "import": "./dist/pets.js"
+    },
+    "./element": {
+      "@pawge/source": "./src/element.ts",
+      "types": "./dist/element.d.ts",
+      "import": "./dist/element.js"
+    },
+    "./react": {
+      "@pawge/source": "./src/react.ts",
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
+    },
+    "./vue": {
+      "@pawge/source": "./src/vue.ts",
+      "types": "./dist/vue.d.ts",
+      "import": "./dist/vue.js"
+    },
+    "./svelte": {
+      "@pawge/source": "./src/svelte.ts",
+      "types": "./dist/svelte.d.ts",
+      "import": "./dist/svelte.js"
+    },
+    "./iife": "./dist/pawge.iife.js",
+    "./package.json": "./package.json"
   },
   "files": [
     "dist"
@@ -24,11 +51,32 @@
     "@pawge/core": "workspace:*",
     "@pawge/dom-sandbox": "workspace:*",
     "@pawge/perception": "workspace:*",
+    "@pawge/pet-bookmark": "workspace:*",
+    "@pawge/pet-chameleon": "workspace:*",
     "@pawge/stage": "workspace:*",
     "@pawge/storage": "workspace:*",
     "@pawge/vocab": "workspace:*"
   },
   "devDependencies": {
-    "@pawge/testkit": "workspace:*"
+    "@pawge/testkit": "workspace:*",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vue": "^3.5.0"
+  },
+  "unpkg": "./dist/pawge.iife.js",
+  "jsdelivr": "./dist/pawge.iife.js",
+  "peerDependencies": {
+    "react": ">=18",
+    "vue": ">=3.3"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
   }
 }

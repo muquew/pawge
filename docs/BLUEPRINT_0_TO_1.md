@@ -1735,6 +1735,9 @@ export interface PawgeInstance {
 
 - **多语言零裸键保证**：底座词典与宠物 `meta.locales` 严格分域，回退链 `选定语言 -> 语言主前缀 -> pet.defaultLocale -> en -> 情绪图标`，构建期强制对账全部语言命名空间键集合（`pnpm i18n:check`，读取构建产物：底座与每只宠物各自的语言键集合一致、同键占位符一致、台词变体编号连续、宠物键不与底座重名、技能名键可解析）。底座词典随 `core` 提供，站长可经 `PawgeOptions.messages` 覆盖其中任意键。
 - **全形态接入**：ESM Tree-shakable 模块、`<script data-pets="bookmark,chameleon" ... defer>` 零配置单标签 IIFE、React / Vue / Svelte / `<pawge-companion>` Web Component 薄封装，以及最小权限 Manifest V3 跨站漫游浏览器扩展。
+  - `@pawge/sdk` 子路径：`.`（`createPawge` 等）、`/pets`（官方宠物的按需加载器 `OFFICIAL_PETS`）、`/react`（`usePawge` 与 `<PawgeCompanion>`）、`/vue`（同名组合式函数与组件）、`/svelte`（`use:pawge` action，不依赖 svelte 包）、`/element`（`definePawgeCompanion()` 注册 `<pawge-companion>`）、`/iife`（单文件 `pawge.iife.js`，官方宠物内联，挂载后在 `window.Pawge` 暴露 `instance` / `ready` / `version`）。React 与 Vue 为可选 peer 依赖。
+  - 声明式属性（`<script data-*>` 与 `<pawge-companion>` 共用同一套名字）：`pets`（逗号分隔的官方宠物名）、`locale`、`scale`、`max-pets`、`z-index`、`muted`、`debug`、`allow-iframe`、`dom-effects`、`skill-frequency`、`presence`、`app-pages`、`storage`、`storage-namespace`、`hotkeys`（`切换显示键,打开菜单键`）。不合法的值回到默认值，不认识的宠物名经元素的 `pawge-unknown-pets` 事件报告。
+  - 同一页面上的全部框架组件与 `<pawge-companion>` 共享一个页面级实例：第一个取用者的选项生效，之后只增加引用计数，最后一个离开时卸载，之后再取用按新选项重建。
 - **服务端渲染安全**：所有包在模块顶层不访问 `window` / `document`，在 Node 与边缘运行时中可被安全 `import`；只有 `mount()` 触及浏览器 API。框架封装只在客户端挂载阶段调用 `mount()`。
 - **挂载幂等**：`mount()` / `unmount()` 可重复调用且结果一致，React 18+ 开发模式 `StrictMode` 的“挂载 → 卸载 → 再挂载”不会产生第二个舞台、重复监听或记忆写入竞争；框架封装在组件卸载时只减少引用计数，最后一个引用离开时才真正卸载。
 

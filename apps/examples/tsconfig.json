@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "emitDeclarationOnly": true,
+    "outDir": "node_modules/.cache/tsc",
+    "rootDir": ".",
+    "isolatedDeclarations": false,
+    "types": ["node", "vite/client"]
+  },
+  "include": ["src", "e2e"],
+  "references": [{ "path": "../../packages/contracts" }, { "path": "../../packages/sdk" }]
+}

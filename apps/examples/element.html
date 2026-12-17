@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pawge 示例 · Web Component</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <main class="page">
+      <h1 id="title">Web Component：&lt;pawge-companion pets="bookmark,chameleon"&gt;</h1>
+      <p id="lead">这一页演示 Pawge 的一种接入形态。宠物在这段文字、下面的卡片与按钮上生活。</p>
+      <section class="card" id="card">
+        <h2>一张卡片</h2>
+        <p>宠物可以坐在卡片上，也可以按按钮。</p>
+        <button type="button" id="press">一个按钮</button>
+      </section>
+      <p><button type="button" id="toggle">卸载 / 重新挂载组件</button> <span id="state">挂载中</span></p>
+      <div id="app"></div>
+      <nav><a href="./index.html">全部示例</a></nav>
+    </main>
+    <script type="module" src="/src/element.ts"></script>
+  </body>
+</html>

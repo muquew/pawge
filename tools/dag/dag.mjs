@@ -26,6 +26,7 @@ export const ELEMENTS = [
   { type: 'pet', pattern: 'pets/*', allow: ['contracts', 'vocab', 'kit'], note: '宠物包：只依赖契约与所选工具包' },
   { type: 'studio', pattern: 'apps/studio', allow: ['contracts', 'vocab', 'domain', 'core', 'kit', 'testkit', 'sdk', 'pet'], note: 'Pet Studio' },
   { type: 'site', pattern: 'apps/site', allow: ['contracts', 'sdk', 'pet'], note: '官方站点：只经 SDK 使用 Pawge' },
+  { type: 'example', pattern: 'apps/examples', allow: ['contracts', 'sdk'], note: '接入形态示例与冒烟：只经 SDK 使用 Pawge' },
   { type: 'extension', pattern: 'apps/extension', allow: ['contracts', 'vocab', 'domain', 'core', 'kit', 'sdk', 'pet'], note: '扩展：第二个组装根' },
   { type: 'tool', pattern: 'tools/*', allow: ['contracts', 'vocab', 'testkit', 'pet'], note: '仓库工具与脚手架' },
 ];

@@ -354,6 +354,12 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 | P5.4 | `tools/create-pawge-pet` 与 `@pawge/studio` 发布形态（`pawge studio` 命令） | 脚手架生成的宠物开箱通过 testkit 套件 |
 | P5.5 | 终验：五种躯体后端同契约回归、三引擎 + 移动设备 Playwright 全量、Chaos & Soak、隐私与零残留审计清单、性能基线（60fps、后台 0 占用） | 第 10 章阶段 5 准出全部举证；真机走查（iOS Safari、Android Chrome）需用户协助 |
 
+实现说明（P5.1）：
+- `@pawge/sdk` 增加子路径 `pets` / `react` / `vue` / `svelte` / `element` 与单文件 IIFE（tsdown 第二份配置，官方宠物内联、压缩，约 170KB gzip）；`createPawge` 移到 `create.ts`，避免封装与入口互相引用。页面级共享实例 `acquirePawge` / `currentPawge` 负责引用计数与“归还后按新选项重建”。
+- 新增 `apps/examples`（DAG 新元素 `example`：只能依赖 contracts 与 sdk）：ESM、单标签 IIFE（叠加 `img-src 'none'` 与 Trusted Types 的超严苛 CSP）、React StrictMode、Vue（只用渲染函数，CSP 不允许 eval）、Svelte 5、Web Component 各一页；`e2e/smoke.spec.ts` 三引擎冒烟：两只官方宠物健康、单舞台、零违规零错误，框架页卸载 / 重新挂载组件后舞台随之消失 / 恢复，IIFE 只请求页面自身的文件，站长经 `PawgeDirector` 编排。
+- 单测：声明式属性解析、官方宠物名解析、页面级实例引用计数与 StrictMode 式再取用、`<pawge-companion>` 与 Svelte action；服务端渲染安全扩展到全部子路径与两只宠物，React / Vue 服务端渲染 `<PawgeCompanion>` 输出空且不取用实例。
+- PawgeDirector、热键与 `appPages` 在阶段 1 已随内核实现并有单测，本步只补了经 SDK 的编排冒烟。
+
 阶段 5 之后（不在 1.0 实现范围内、需用户另行确认才执行）：9.4 第 3、4 条的分支改名、默认分支切换、`legacy-final` 标签、npm 首发 `1.0.0` 与旧包 `deprecated`、GitHub Pages 切换。
 
 ---

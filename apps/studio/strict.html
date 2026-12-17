@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      超严苛 CSP 夹具（蓝图 2.3 第 1 级、11.4）：在预览服务器的 CSP 之上再叠加一层（两层取交集）。
+      不允许任何图片（含 data: / blob:）、任何网络连接、内联样式表与内联脚本，并强制 Trusted Types。
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'none'; media-src 'none'; font-src 'none'; connect-src 'none'; object-src 'none'; base-uri 'none'; require-trusted-types-for 'script'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pawge Studio · 超严苛 CSP 双宠</title>
+  </head>
+  <body>
+    <main id="strict-page">
+      <h1 id="strict-title">超严苛 CSP 下的双宠同屏</h1>
+      <p id="strict-lead">这一页不允许任何图片、任何网络连接与内联样式；书签精灵与像素变色龙都只在内存里画。</p>
+      <section id="strict-card" class="strict-card">
+        <h2>一张宽卡片</h2>
+        <p>两只宠物可以并排坐在这里。</p>
+        <button id="strict-button" type="button">一个按钮</button>
+      </section>
+    </main>
+    <script type="module" src="/src/strict.ts"></script>
+  </body>
+</html>

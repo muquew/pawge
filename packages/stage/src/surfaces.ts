@@ -41,6 +41,8 @@ class CanvasSurface implements SlotSurface {
   #physW = -1;
   #physH = -1;
   #lost = false;
+  /** 画布自身监听的统一撤销口：销毁时一次撤掉，换上下文 30 轮也不留下监听（实施计划 P4.4） */
+  readonly #listeners = new AbortController();
   lastUsed: number;
 
   constructor(doc: Document, layer: SurfaceLayer, mode: 'canvas2d' | 'webgl2', env: SurfaceEnv) {
@@ -55,14 +57,23 @@ class CanvasSurface implements SlotSurface {
     c.width = 0;
     c.height = 0;
     if (mode === 'webgl2') {
-      c.addEventListener('webglcontextlost', (e) => {
-        e.preventDefault();
-        this.#lost = true;
-      });
-      c.addEventListener('webglcontextrestored', () => {
-        this.#lost = false;
-        this.#physW = -1;
-      });
+      const signal = this.#listeners.signal;
+      c.addEventListener(
+        'webglcontextlost',
+        (e) => {
+          e.preventDefault();
+          this.#lost = true;
+        },
+        { signal },
+      );
+      c.addEventListener(
+        'webglcontextrestored',
+        () => {
+          this.#lost = false;
+          this.#physW = -1;
+        },
+        { signal },
+      );
     }
     this.canvas = c;
   }
@@ -112,6 +123,9 @@ class CanvasSurface implements SlotSurface {
   }
 
   destroy(): void {
+    this.#listeners.abort();
+    // WebGL 上下文不等垃圾回收：主动交还，否则高频换皮会顶到浏览器的活动上下文上限（约 16 个）
+    if (this.#mode === 'webgl2' && this.#ctx) (this.#ctx as WebGL2RenderingContext).getExtension('WEBGL_lose_context')?.loseContext();
     this.canvas.width = 0; // 立即交还显存
     this.canvas.height = 0;
     this.canvas.remove();

@@ -1733,7 +1733,7 @@ export interface PawgeInstance {
 
 ### 7.5 多语言构建守卫与多端分发矩阵
 
-- **多语言零裸键保证**：底座词典与宠物 `meta.locales` 严格分域，回退链 `选定语言 -> 语言主前缀 -> pet.defaultLocale -> en -> 情绪图标`，构建期强制对账全部语言命名空间键集合。底座词典随 `core` 提供，站长可经 `PawgeOptions.messages` 覆盖其中任意键。
+- **多语言零裸键保证**：底座词典与宠物 `meta.locales` 严格分域，回退链 `选定语言 -> 语言主前缀 -> pet.defaultLocale -> en -> 情绪图标`，构建期强制对账全部语言命名空间键集合（`pnpm i18n:check`，读取构建产物：底座与每只宠物各自的语言键集合一致、同键占位符一致、台词变体编号连续、宠物键不与底座重名、技能名键可解析）。底座词典随 `core` 提供，站长可经 `PawgeOptions.messages` 覆盖其中任意键。
 - **全形态接入**：ESM Tree-shakable 模块、`<script data-pets="bookmark,chameleon" ... defer>` 零配置单标签 IIFE、React / Vue / Svelte / `<pawge-companion>` Web Component 薄封装，以及最小权限 Manifest V3 跨站漫游浏览器扩展。
 - **服务端渲染安全**：所有包在模块顶层不访问 `window` / `document`，在 Node 与边缘运行时中可被安全 `import`；只有 `mount()` 触及浏览器 API。框架封装只在客户端挂载阶段调用 `mount()`。
 - **挂载幂等**：`mount()` / `unmount()` 可重复调用且结果一致，React 18+ 开发模式 `StrictMode` 的“挂载 → 卸载 → 再挂载”不会产生第二个舞台、重复监听或记忆写入竞争；框架封装在组件卸载时只减少引用计数，最后一个引用离开时才真正卸载。

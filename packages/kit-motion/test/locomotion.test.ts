@@ -157,6 +157,31 @@ describe('MotionLocomotion：出生与多宠', () => {
       for (let j = i + 1; j < states.length; j++) expect(Math.abs((states[i]?.x ?? 0) - (states[j]?.x ?? 0))).toBeGreaterThanOrEqual(72 - 1);
     }
   });
+
+  it('两只被放到同一张卡片的同一点（完全重合）：软排斥打破对称、各自让开，2s 内相距 ≥ 64px', () => {
+    const wide = platform('wide', { x: 300, y: 600, width: 500, height: 200 });
+    const snap = createSnapshot({ platforms: [ground, wide] });
+    const vp = viewportFor(snap);
+    for (let seed = 1; seed <= 20; seed++) {
+      const pets = [make(seed), make(seed + 50)];
+      const states: LocomotionSnapshot[] = [];
+      pets.forEach((l, i) => {
+        l.spawn(snap, [], vp);
+        const at = l.step(1 / 60, snap, [], vp);
+        l.beginDrag(at.x, at.y - 36);
+        l.moveDrag(550, 540, 550 - at.x, 540 - (at.y - 36));
+        for (let f = 0; f < 60; f++) l.step(1 / 60, snap, [], vp);
+        l.releaseDrag(0, 0);
+        states[i] = l.step(1 / 60, snap, [], vp);
+      });
+      const peersOf = (i: number): ReturnType<typeof peer>[] => states.flatMap((st, j) => (j === i ? [] : [peer(String(j), st)]));
+      for (let f = 0; f < 60 * 3; f++) pets.forEach((l, i) => (states[i] = l.step(1 / 60, snap, peersOf(i), vp)));
+      const [a, b] = states;
+      expect(a?.anchorPlatformId).toBe(id('wide'));
+      expect(b?.anchorPlatformId).toBe(id('wide'));
+      expect(Math.abs((a?.x ?? 0) - (b?.x ?? 0)), `seed ${String(seed)}`).toBeGreaterThanOrEqual(64);
+    }
+  });
 });
 
 describe('MotionLocomotion：滚动、effectOffset 与探头', () => {

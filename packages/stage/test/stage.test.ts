@@ -263,6 +263,22 @@ describe('帧率、可见性与生命周期（蓝图 3.4、11.1）', () => {
     s.stage.dispose();
   });
 
+  it('WebGL 槽位反复分配与回收：画布的上下文丢失 / 恢复监听随画布一起撤掉（P4.4 热切换零泄漏）', () => {
+    const s = makeStage();
+    const guard = installLeakGuard();
+    try {
+      for (let i = 0; i < 30; i++) {
+        const surf = s.stage.allocateSlotSurfaces('slot-0', i % 2 === 0 ? 'webgl2' : 'canvas2d');
+        surf.acquire('fxOver');
+        s.stage.releaseSlotSurfaces('slot-0');
+      }
+    } finally {
+      guard.restore();
+      expect(guard.outstanding(), guard.listeners().join(', ')).toEqual({});
+      s.stage.dispose();
+    }
+  });
+
   it('销毁后零残留：监听器、定时器、DOM', () => {
     const guard = installLeakGuard();
     try {

@@ -1,0 +1,7 @@
+{
+  "name": "@pawge/i18n-check",
+  "private": true,
+  "type": "module",
+  "description": "构建期多语言词典对账（蓝图 7.5）：底座词典与各宠物 meta.locales 的键集合、占位符与台词变体",
+  "exports": { ".": "./reconcile.mjs" }
+}

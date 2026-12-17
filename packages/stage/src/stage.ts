@@ -10,7 +10,7 @@ import type {
   StageViewportInfo,
 } from '@pawge/contracts';
 import { API_VERSION } from '@pawge/vocab';
-import { HANDSHAKE_EVENT } from './constants.js';
+import { HANDSHAKE_EVENT, STAGE_ORIGIN_ATTR } from './constants.js';
 import { buildStageDom, findExistingStage, type StageDom } from './host.js';
 import { InputPipeline } from './input.js';
 import { FrameScheduler, type FrameClock, type StageTier } from './scheduler.js';
@@ -25,6 +25,11 @@ export interface StageEnv {
   readonly window: Window;
   readonly clock?: FrameClock | undefined;
   readonly now?: (() => number) | undefined;
+  /**
+   * 舞台由谁装上（蓝图 7.6 第 2 条）：'extension' 时宿主元素带 data-pawge-origin="extension"。
+   * 站长 SDK（缺省 'site'）挂载时遇到扩展舞台，先经握手事件请它让位（type: 'evict'），扩展同步撤下舞台后站长舞台照常挂载。
+   */
+  readonly origin?: 'site' | 'extension' | undefined;
 }
 
 export class StageConflictError extends Error {
@@ -43,6 +48,11 @@ export interface HandshakeReply {
   readonly apiVersion: number;
   /** 是否接受访客宠物（扩展把用户自己的宠物交给站长舞台托管）；1.0 的舞台由组装根决定 */
   readonly guestPets: boolean;
+}
+/** 站长舞台请扩展舞台让位：扩展收到后必须在同一个事件分发里撤下自己的宿主元素 */
+export interface HandshakeEvict {
+  readonly type: 'evict';
+  readonly nonce: string;
 }
 
 /**
@@ -69,12 +79,21 @@ export function queryExistingStage(win: Window, timeoutMs = 300): Promise<Handsh
   });
 }
 
-function parseHandshake(e: Event): HandshakeQuery | HandshakeReply | null {
+/** 站长舞台挂载前请页面上的扩展舞台让位；返回之后页面上是否仍有舞台 */
+function evictExtensionStage(doc: Document): boolean {
+  const existing = findExistingStage(doc);
+  if (existing?.getAttribute(STAGE_ORIGIN_ATTR) !== 'extension') return existing !== null;
+  const evict: HandshakeEvict = { type: 'evict', nonce: Math.random().toString(36).slice(2) };
+  doc.dispatchEvent(new CustomEvent(HANDSHAKE_EVENT, { detail: JSON.stringify(evict) }));
+  return findExistingStage(doc) !== null;
+}
+
+function parseHandshake(e: Event): HandshakeQuery | HandshakeReply | HandshakeEvict | null {
   const detail = (e as CustomEvent<unknown>).detail;
   if (typeof detail !== 'string') return null;
   try {
     const v = JSON.parse(detail) as unknown;
-    if (typeof v === 'object' && v !== null && 'type' in v && 'nonce' in v) return v as HandshakeQuery | HandshakeReply;
+    if (typeof v === 'object' && v !== null && 'type' in v && 'nonce' in v) return v as HandshakeQuery | HandshakeReply | HandshakeEvict;
   } catch {
     // 非本协议的事件
   }
@@ -112,13 +131,17 @@ export class DomStage implements StageController {
   constructor(opts: StageOptions, env: StageEnv) {
     const win = env.window;
     const doc = win.document;
-    if (findExistingStage(doc)) throw new StageConflictError('页面上已有 Pawge 舞台（同页单舞台，蓝图 7.6）');
+    const origin = env.origin ?? 'site';
+    // 站长的设置在自己的站点上永远优先：站长舞台遇到扩展舞台时请它让位（第 7.6 节第 2 条）
+    const occupied = origin === 'site' ? evictExtensionStage(doc) : findExistingStage(doc) !== null;
+    if (occupied) throw new StageConflictError('页面上已有 Pawge 舞台（同页单舞台，蓝图 7.6）');
     this.#win = win;
     this.#hooks = opts.hooks;
     this.#chrome = opts.chrome;
     this.#baseZ = opts.zIndex;
     this.#now = env.now ?? (() => win.performance.now());
     this.#dom = buildStageDom(doc, opts);
+    if (origin === 'extension') this.#dom.host.setAttribute(STAGE_ORIGIN_ATTR, 'extension');
     this.proxyHostElement = this.#dom.proxiesEl;
 
     const clock: FrameClock = env.clock ?? {

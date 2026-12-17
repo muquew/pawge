@@ -360,6 +360,15 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 - 单测：声明式属性解析、官方宠物名解析、页面级实例引用计数与 StrictMode 式再取用、`<pawge-companion>` 与 Svelte action；服务端渲染安全扩展到全部子路径与两只宠物，React / Vue 服务端渲染 `<PawgeCompanion>` 输出空且不取用实例。
 - PawgeDirector、热键与 `appPages` 在阶段 1 已随内核实现并有单测，本步只补了经 SDK 的编排冒烟。
 
+实现说明（P5.2）：
+- `apps/extension` 是第二个组装根：在官方默认底座上替换存储后端（`ExtensionStorageBackend`，`storage.local`，同一上下文内比较写入经队列串行）、漫游后端（`ExtensionRuntimePresenceAdapter`）与舞台身份（`StageEnv.origin = 'extension'`），其余与站长 SDK 相同；默认启用书签精灵，Popup 可加选变色龙。
+- 后台 `PresenceCoordinator` 为纯逻辑：标签激活（所在窗口有焦点时）立即移交、窗口焦点与“叫它过来”受 3s 间隔约束、移交进行中只记最新目标；主权页关闭即交给焦点窗口的活跃标签页，整页跳转（端口断开）留 1.5s 宽限等同一标签页回来；后台被回收后各页带认领标记重新报到。移交方向：不同窗口比较窗口中心，同一窗口比较标签顺序。
+- 引导脚本约 8KB：站点规则、meta、握手与端口；取得主权才 `import(runtime.getURL('runtime/runtime.js'))`（运行时打成单个 ES 模块：动态地址下相对导入不可靠），失去主权 60s 后卸载。`pagehide` 断开端口、`pageshow` 重连，保住往返缓存资格。
+- 同页共存补了一条让位协议：扩展舞台带 `data-pawge-origin="extension"`，站长舞台挂载时遇到它先发 `pawge:handshake` 的 `evict`，扩展在同一次事件分发里撤下舞台（`stage` 包改动，站长 SDK 无需配置）。1.0 的站长舞台握手答复 `guestPets: false`，扩展在已有站长宠物的页面静默让位。
+- 权限：`storage`、`scripting`、`activeTab`，`<all_urls>` 只在 `optional_host_permissions`；清单不声明 `content_scripts`，按已授予的主机权限动态注册引导脚本，授予后补注入已打开的标签页。Lint 规则 `pawge/no-tab-url-title` 静态禁止扩展代码读取 `url` / `pendingUrl` / `title` / `favIconUrl` 或按它们查询标签页（夹具覆盖正反例）。
+- 三目标：`dist/chromium`（Service Worker，`use_dynamic_url`）、`dist/firefox`（事件页、gecko 标识，`web-ext lint` 冒烟，唯一允许的警告是按扩展地址动态加载运行时）、`dist/safari`（`pnpm --filter @pawge/extension safari:wrap` 在 macOS 上用 Xcode 转换器生成包装工程，其他系统打印命令）。
+- 端到端（Chromium 加载 `dist/chromium-e2e`，仅此构建预授予本机测试主机权限）：127.0.0.1 与 localhost 两站之间切换标签，宠物带交接包漫游且同一时刻只在一个标签页；站长 SDK 先到时扩展让位、站长 SDK 后到时扩展舞台被请走，页面上始终只有一个舞台；meta off 与 Popup 的静音、本站关闭即时生效。
+
 阶段 5 之后（不在 1.0 实现范围内、需用户另行确认才执行）：9.4 第 3、4 条的分支改名、默认分支切换、`legacy-final` 标签、npm 首发 `1.0.0` 与旧包 `deprecated`、GitHub Pages 切换。
 
 ---

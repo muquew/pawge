@@ -1,0 +1,29 @@
+{
+  "name": "@pawge/extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MV3 浏览器扩展（蓝图 7.6、7.7）：访客自己的宠物跨站漫游；同一份代码构建 Chromium、Firefox 与 Safari 三个目标",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build/build.mjs",
+    "safari:wrap": "node build/safari-wrap.mjs",
+    "e2e": "node build/build.mjs --e2e && node build/firefox-smoke.mjs && playwright test"
+  },
+  "dependencies": {
+    "@pawge/contracts": "workspace:*",
+    "@pawge/sdk": "workspace:*",
+    "@pawge/stage": "workspace:*",
+    "@pawge/storage": "workspace:*"
+  },
+  "devDependencies": {
+    "@pawge/pet-bookmark": "workspace:*",
+    "@pawge/pet-chameleon": "workspace:*",
+    "@pawge/testkit": "workspace:*",
+    "@pawge/vocab": "workspace:*",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.20.8",
+    "vite": "^8.4.3",
+    "web-ext": "^10.10.0"
+  }
+}

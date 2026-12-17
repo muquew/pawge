@@ -1,7 +1,23 @@
 {
   "name": "@pawge/pet-dummy-box",
   "version": "0.0.0",
-  "description": "四维正交灰盒验证宠物：纯代码躯体、运动、大脑与管线，经 createModularPet 组装（蓝图 2.3 第 3 条、10 阶段 0）",
+  "description": "The grey-box reference pet for Pawge: pure-code body, motion, brain and pipeline.",
+  "keywords": [
+    "pawge",
+    "pet",
+    "pawge-pet",
+    "reference",
+    "testing"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/pets/dummy-box#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "pets/dummy-box"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,

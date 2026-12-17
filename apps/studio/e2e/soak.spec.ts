@@ -64,18 +64,20 @@ async function heapAfterGc(page: Page, browserName: string): Promise<number | nu
 }
 
 /**
- * 余量取几秒内多次采样的最小值：宠物此刻可能正自主施放技能，手上挂着一帧回调或一个计时器是正常的，
- * 片刻后就还回去；真泄漏只增不减，任一次采样都降不回基线
+ * 在几秒内多次采样余量。宠物活着时手上挂着一帧回调、一个计时器或一个排队中的空闲回调是正常的在途工作
+ * （CI 的软件渲染下动画占满主线程，空闲回调可能整段排着），片刻后就还回去。
+ * 所以基线取窗口内的最大值（稳态在途上限），结束时取最小值：真泄漏只增不减，结束时任一次采样都超出基线
  */
-async function settledLeak(page: Page, samples = 6, gapMs = 500): Promise<Record<string, number>> {
-  const min: Record<string, number> = {};
+async function sampledLeak(page: Page, pick: 'min' | 'max', samples = 6, gapMs = 500): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
   for (let i = 0; i < samples; i++) {
     if (i > 0) await page.waitForTimeout(gapMs);
     const { leak } = await census(page);
-    for (const [kind, n] of Object.entries(leak)) min[kind] = Math.min(min[kind] ?? n, n);
+    for (const [kind, n] of Object.entries(leak)) out[kind] = out[kind] === undefined ? n : Math[pick](out[kind], n);
   }
-  return min;
+  return out;
 }
+const settledLeak = (page: Page): Promise<Record<string, number>> => sampledLeak(page, 'min');
 
 function expectWithinBaseline(after: Record<string, number>, base: Record<string, number>, label: string): void {
   for (const [kind, n] of Object.entries(after)) expect(n, `${label}：${kind}（基线 ${String(base[kind] ?? 0)}）`).toBeLessThanOrEqual(base[kind] ?? 0);
@@ -109,6 +111,7 @@ test.describe('Chaos & Soak（阶段 5 准出）', () => {
     });
     await page.waitForTimeout(3000);
     const base = await census(page);
+    const baseLeak = await sampledLeak(page, 'max');
     const heap0 = await heapAfterGc(page, browserName);
     expect(base.healthy).toEqual([true, true]);
 
@@ -148,7 +151,7 @@ test.describe('Chaos & Soak（阶段 5 准出）', () => {
     // Studio 等技能结局的守候计时器最长 8s（点播被拒重试时每次一个），也等它们到点
     await page.waitForTimeout(9000);
     const end = await census(page);
-    expectWithinBaseline(await settledLeak(page), base.leak, '浸泡结束');
+    expectWithinBaseline(await settledLeak(page), baseLeak, '浸泡结束');
     // 每个槽位至多 body + 一张正在用的效果层（宠物此刻可能正自主施放技能）；严禁越积越多
     expect(end.canvases).toBeLessThanOrEqual(end.healthy.length * 2);
     const heap1 = await heapAfterGc(page, browserName);

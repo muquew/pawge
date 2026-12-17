@@ -1,7 +1,22 @@
 {
   "name": "@pawge/contracts",
   "version": "0.0.0",
-  "description": "Pawge 全量跨层契约与宠内四维正交协议：纯 TypeScript 类型，0 运行时代码（蓝图第 2 章）",
+  "description": "Types for every Pawge contract: the platform and pets meet here. Zero runtime code.",
+  "keywords": [
+    "pawge",
+    "types",
+    "contracts",
+    "typescript"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/packages/contracts#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "packages/contracts"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -12,7 +27,9 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsdown"
   }

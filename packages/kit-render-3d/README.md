@@ -1,8 +1,26 @@
 # @pawge/kit-render-3d
 
+> Flat-shaded 3D render pipeline for Pawge pets, with a built-in minimal WebGL2 renderer and toon glTF puppets.
+
+A toon-shaded 3D body backend and pipeline with its own minimal WebGL2 renderer (no three.js): inline `.glb`, outlines, skinning, morph targets, depth occlusion, ray picking and context-loss recovery.
+
+Pet authors use this package directly. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/next/packages/sdk).
+
+## Install
+
+```sh
+npm install @pawge/kit-render-3d
+```
+
+## Learn more
+
+- [Pawge](https://github.com/muquew/pawge#readme)
+
+## 设计细节（中文）
+
 3D 平面化渲染包（蓝图 8.2）。只依赖 `@pawge/contracts`，与其他工具包互不引用，也不依赖 three：自带一个最小的 WebGL2 渲染器。
 
-## 用法
+### 用法
 
 ```ts
 import { createFxLayers } from '@pawge/kit-render-2d';
@@ -18,7 +36,7 @@ createRenderPipeline: () => createWebGLBodyPipeline({ fx: createFxLayers() }),
 
 `meta.renderMode` 与该皮肤的 `variants[].renderMode` 须为 `'webgl2'`。
 
-## 组成
+### 组成
 
 | 部分 | 要点 |
 | --- | --- |
@@ -28,7 +46,7 @@ createRenderPipeline: () => createWebGLBodyPipeline({ fx: createFxLayers() }),
 | `WebGLBodyPipeline` | `fxUnder` → body（WebGL2）→ `fxOver`。效果层由宠物包传入（结构类型 `BodyFxLayers`，即 kit-render-2d 的 `createFxLayers()`）；接触阴影画在躯体之后并经深度测试只落在躯体之外；上下文丢失期间跳过 body、fx 照常 |
 | 占位模型 | `buildPlaceholderGlb(character)` 按角色规格程序生成一只“胶囊 + 尾巴 + 眼睛”的完整角色，覆盖全部姿态与接触标记，供 Studio 对比台与脚手架使用 |
 
-## Pawge 约定（`extras.pawge`）
+### Pawge 约定（`extras.pawge`）
 
 写在场景（`scenes[scene].extras.pawge`，Blender 场景自定义属性可直接导出）或根对象的 `extras.pawge` 上：
 
@@ -60,6 +78,10 @@ createRenderPipeline: () => createWebGLBodyPipeline({ fx: createFxLayers() }),
 - 材质 `extras.pawgeToken` ∈ `base` / `accent` / `outline` / `shade`：按色板令牌取色并参与拟态变色；没有令牌的材质（眼睛、嘴）保持固定色。
 - 物理链第 i 节是 `bones[i] → bones[i + 1]`；链骨骼驱动的顶点不计入碰撞盒。
 
-## 与 2D 包共用的助手
+### 与 2D 包共用的助手
 
 视线与转身、表情与眨眼、色板映射是与 `kit-render-2d` 逐字一致的同源副本（`src/shared/`），因为工具包之间不互引。`pnpm deps:check` 会比对两边正文，改动须同步。
+
+## License
+
+[Apache-2.0](https://github.com/muquew/pawge/blob/next/LICENSE)

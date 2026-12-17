@@ -1,7 +1,28 @@
 {
   "name": "@pawge/sdk",
   "version": "0.0.0",
-  "description": "组装根与全部接入形态：ESM、<script data-pets> 单标签 IIFE、React / Vue / Svelte / <pawge-companion> 薄封装与引用计数（蓝图 1.5、7.4 - 7.6）",
+  "description": "Put a tiny companion on any web page: one script tag, ESM, or React, Vue, Svelte and Web Component wrappers.",
+  "keywords": [
+    "pawge",
+    "pet",
+    "companion",
+    "desktop-pet",
+    "web-pet",
+    "mascot",
+    "react",
+    "vue",
+    "svelte",
+    "web-component"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/packages/sdk#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "packages/sdk"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,

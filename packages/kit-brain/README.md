@@ -1,14 +1,32 @@
 # @pawge/kit-brain
 
+> A living brain for Pawge pets: drives, personality, daily rhythm, habits and utility AI.
+
+Four drives and five personality traits, stimuli, a daily schedule curve, offline catch-up, routine chains, a ten-intent utility AI with priority arbitration, and social behaviour between pets.
+
+Pet authors use this package directly. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/next/packages/sdk).
+
+## Install
+
+```sh
+npm install @pawge/kit-brain
+```
+
+## Learn more
+
+- [Pawge](https://github.com/muquew/pawge#readme)
+
+## 设计细节（中文）
+
 灵动大脑与生命包（蓝图 8.4）。只依赖 `@pawge/contracts`，与其他工具包互不引用。
 
-## 用法
+### 用法
 
 ```ts
 createMind: () => createLifeMind({ personality: { curious: 0.95, shy: 0.65 }, schedule: 'balanced', heightPx: 64 })
 ```
 
-## 组成
+### 组成
 
 | 部分 | 要点 |
 | --- | --- |
@@ -20,6 +38,10 @@ createMind: () => createLifeMind({ personality: { curious: 0.95, shy: 0.65 }, sc
 | 仲裁 | P0 拖拽 > P1 离屏回归 / 安全让路 > P2 手势反馈、hostCue、同伴社交（< 260px 挥手啾鸣）、久别重逢 > P3 日常 |
 | 台词与音效 | 经 `step` 输出的 `say` / `sound`（实施计划 G15），台词键见蓝图 2.5.3，15s 冷却 |
 
-## 记忆
+### 记忆
 
 `serializeMemory` 只含数值与宠物种类 id（`MindMemoryV1`），`parseMemory` 对任何畸形字段整份拒收并按初次见面处理。
+
+## License
+
+[Apache-2.0](https://github.com/muquew/pawge/blob/next/LICENSE)

@@ -1,8 +1,26 @@
 # @pawge/kit-motion
 
+> Frame-rate independent motion and pathfinding for Pawge pets.
+
+Fixed-step physics, smart spawning, soft repulsion between pets, climbing, scroll-aware A* pathfinding, off-screen recovery and Verlet chains for ribbons and tails.
+
+Pet authors use this package directly. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/next/packages/sdk).
+
+## Install
+
+```sh
+npm install @pawge/kit-motion
+```
+
+## Learn more
+
+- [Pawge](https://github.com/muquew/pawge#readme)
+
+## 设计细节（中文）
+
 帧率无关空间运动与寻路包（蓝图 8.3）。只依赖 `@pawge/contracts`，与其他工具包互不引用。
 
-## 提供什么
+### 提供什么
 
 | 导出 | 作用 |
 | --- | --- |
@@ -12,7 +30,7 @@
 | `planPath` / `solveJump` | 嵌套滚动感知 A* 与受控跳跃弹道（供 Studio 可视化与自定义运动复用） |
 | `MOTION_PARAMS` | 蓝图 8.3 的基准手感参数表 |
 
-## 行为要点
+### 行为要点
 
 - 120Hz 固定子步 + 线性插值：15 – 240fps 下弹道逐点一致；超过 1/15s 的卡顿由内核钳制为慢放。
 - 寻路图的节点是台面区段，边有四种：走下台沿、跳跃（不从目标正下方穿板）、四段攀爬（`approach → latch → climb → crest`，元素侧壁底端要够得着）、爬视口侧壁再侧跃。跨滚动容器与正在滚动的容器有额外代价；路径坐标相对平台记录，滚动时随平台平移。
@@ -21,6 +39,10 @@
 - 离屏 2.5s 后双模回归：从水平方向离开的，从最近侧边跳回；被滚走或掉出底边的，从可见区顶边落回。
 - 拖拽时按低通后的水平加速度驱动钟摆（±0.66 rad），松手后余摆衰减。
 
-## 插拔
+### 插拔
 
 宠物可以只换掉手感参数（`params`），也可以整体换成自己的 `LocomotionAdapter`；测试用 `@pawge/testkit` 的 `describeLocomotionConformance`。
+
+## License
+
+[Apache-2.0](https://github.com/muquew/pawge/blob/next/LICENSE)

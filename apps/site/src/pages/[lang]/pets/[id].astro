@@ -1,0 +1,105 @@
+---
+import Base from '../../../layouts/Base.astro';
+import { PETS, TRAITS, TRAIT_NAMES, axisEnd, radarPoints, type PetInfo } from '../../../data/pets';
+import { LANGS, type Lang } from '../../../i18n/ui';
+
+export function getStaticPaths() {
+  return LANGS.flatMap((lang) => PETS.map((pet) => ({ params: { lang, id: pet.id }, props: { pet } })));
+}
+const lang = Astro.params.lang as Lang;
+const { pet } = Astro.props as { pet: PetInfo };
+const zh = lang === 'zh';
+const TIER: Record<string, string> = zh ? { overlay: 'T0 覆盖层', composite: 'T1 合成', proxy: 'T2 代理' } : { overlay: 'T0 overlay', composite: 'T1 composite', proxy: 'T2 proxy' };
+const TRIGGER: Record<string, string> = zh ? { auto: '自主', user: '点播', both: '自主 / 点播' } : { auto: 'Autonomous', user: 'On request', both: 'Autonomous / on request' };
+const demoText = zh
+  ? { heading: '书页之间的一行标题', paragraph: '读到这里，可以停一停。宠物会在这段话的末尾留下一个小小的记号。', code: 'const page = book.open(42);', button: '点我', badge: '徽章' }
+  : { heading: 'A heading between the pages', paragraph: 'You can pause here. The pet will leave a small mark at the end of this paragraph.', code: 'const page = book.open(42);', button: 'Press me', badge: 'Badge' };
+---
+<Base lang={lang} path={`pets/${pet.id}/`} title={pet.name[lang]} description={pet.oneLiner[lang]} pets={pet.id} lockPets>
+  <h1>{pet.name[lang]}</h1>
+  <p class="lead">{pet.oneLiner[lang]}</p>
+
+  <div class="grid">
+    <section aria-labelledby="profile">
+      <h2 id="profile">{zh ? '角色设定' : 'Profile'}</h2>
+      <p>{pet.story[lang]}</p>
+      <dl>
+        <dt>{zh ? '身高' : 'Height'}</dt><dd>{pet.heightPx}px</dd>
+        <dt>{zh ? '作息' : 'Daily rhythm'}</dt><dd>{pet.scheduleText[lang]}</dd>
+        <dt>{zh ? '色板' : 'Palette'}</dt>
+        <dd>
+          <span class={`swatch ${pet.id}-base`} aria-hidden="true"></span> <code>{pet.palette['base']}</code>
+          <span class={`swatch ${pet.id}-accent`} aria-hidden="true"></span> <code>{pet.palette['accent']}</code>
+          <span class={`swatch ${pet.id}-outline`} aria-hidden="true"></span> <code>{pet.palette['outline']}</code>
+        </dd>
+      </dl>
+    </section>
+    <section aria-labelledby="traits">
+      <h2 id="traits">{zh ? '性格五维' : 'Personality'}</h2>
+      <svg class="traits" viewBox="0 0 300 300" role="img" aria-labelledby="traits-title traits-desc">
+        <title id="traits-title">{zh ? `${pet.name[lang]}的性格五维图` : `${pet.name[lang]} personality chart`}</title>
+        <desc id="traits-desc">{TRAITS.map((t) => `${TRAIT_NAMES[t][lang]} ${String(Math.round(pet.personality[t] * 100))}`).join(zh ? '，' : ', ')}</desc>
+        {[0.25, 0.5, 0.75, 1].map((r) => <polygon class="axis" fill="none" points={radarPoints({ curious: r, playful: r, studious: r, social: r, shy: r })} />)}
+        {TRAITS.map((_, i) => { const e = axisEnd(i); return <line class="axis" x1="150" y1="150" x2={e.x.toFixed(1)} y2={e.y.toFixed(1)} />; })}
+        <polygon class="shape" points={radarPoints(pet.personality)} />
+        {TRAITS.map((t, i) => { const e = axisEnd(i, 132); return <text x={e.x.toFixed(1)} y={(e.y + 4).toFixed(1)} text-anchor="middle">{TRAIT_NAMES[t][lang]}</text>; })}
+      </svg>
+      <table>
+        <caption class="visually-hidden">{zh ? '性格数值' : 'Personality values'}</caption>
+        <thead><tr>{TRAITS.map((t) => <th scope="col">{TRAIT_NAMES[t][lang]}</th>)}</tr></thead>
+        <tbody><tr>{TRAITS.map((t) => <td>{pet.personality[t].toFixed(2)}</td>)}</tr></tbody>
+      </table>
+    </section>
+  </div>
+
+  <section aria-labelledby="variants">
+    <h2 id="variants">{zh ? '美术方案' : 'Art styles'}</h2>
+    <div class="grid">
+      {pet.variants.map((v) => (
+        <div class="card">
+          <h3>{v.name[lang]} {v.id === pet.defaultVariant && <span class="badge">{zh ? '默认' : 'Default'}</span>}</h3>
+          <p>{v.desc[lang]}</p>
+          <button type="button" class="js-only" hidden data-variant={v.id} data-pet={pet.id} aria-pressed="false">{zh ? '换成这套' : 'Switch to this style'}</button>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <section aria-labelledby="skills">
+    <h2 id="skills">{zh ? '全部技能' : 'Skills'}</h2>
+    <form class="controls js-only" hidden id="depth-form" aria-labelledby="depth-legend">
+      <fieldset>
+        <legend id="depth-legend">{zh ? '对比效果深度' : 'Compare effect depths'}</legend>
+        {[['full', zh ? '完整' : 'Full'], ['composite-only', zh ? '轻微' : 'Light'], ['overlay-only', zh ? '只在覆盖层' : 'Overlay only'], ['off', zh ? '不碰页面' : 'Never touch the page']].map(([v, label], i) => (
+          <label><input type="radio" name="depth" value={v} checked={i === 0} />{label}</label>
+        ))}
+      </fieldset>
+    </form>
+    <p class="muted">{zh ? '效果深度越低，宠物越少碰页面，但每个技能都会以姿态和覆盖层完整演完。' : 'The lower the effect depth, the less the pet touches the page — yet every skill still plays out fully with poses and overlays.'}</p>
+    <div class="grid">
+      {pet.skills.map((s) => (
+        <article class="card skill-card" aria-labelledby={`skill-${s.id}`}>
+          <h3 id={`skill-${s.id}`}>{s.name[lang]} {s.signature && <span class="badge">{zh ? '招牌' : 'Signature'}</span>}</h3>
+          <p>{s.desc[lang]}</p>
+          <p class="muted">{TRIGGER[s.trigger]} · {zh ? '最高' : 'up to'} {TIER[s.maxTier]} · <code>{s.verbs.join(', ') || '—'}</code></p>
+          <div class="skill-demo" id={`demo-${s.id}`}>
+            {s.demo === 'heading' && <h4>{demoText.heading}</h4>}
+            {(s.demo === 'paragraph' || s.demo === 'card') && <p>{demoText.paragraph}</p>}
+            {s.demo === 'code' && <pre><code>{demoText.code}</code></pre>}
+            {s.demo === 'button' && <button type="button">{demoText.button}</button>}
+            {s.demo === 'badge' && <img src="/images/badge-star.svg" alt={demoText.badge} width="56" height="56" />}
+            {s.demo === 'none' && <p class="muted">{zh ? '这个技能作用在宠物自己身上或它脚下的平台。' : 'This skill acts on the pet itself or the surface it stands on.'}</p>}
+          </div>
+          {s.trigger === 'auto'
+            ? <p class="muted">{zh ? '自主技能：宠物觉得合适时自己会做。' : 'Autonomous: the pet does this on its own when the moment is right.'}</p>
+            : <button type="button" class="primary js-only" hidden data-skill={s.id} data-pet={pet.id} data-target={s.demo === 'none' ? '' : `#demo-${s.id} > :first-child`}>{zh ? '演示' : 'Play'}</button>}
+        </article>
+      ))}
+    </div>
+    <p role="status" aria-live="polite" id="skill-status" class="muted"></p>
+  </section>
+  <script>
+    import { startPetPage } from '../../../scripts/pet-page';
+    startPetPage();
+  </script>
+</Base>

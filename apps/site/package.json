@@ -1,0 +1,29 @@
+{
+  "name": "@pawge/site",
+  "version": "0.0.0",
+  "private": true,
+  "description": "1.0 官方站点（蓝图 9.5）：Pawge 的第一个真实宿主，严格 CSP 与 Trusted Types，中英双语，无 JS 可读",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build && node build/extension-downloads.mjs",
+    "preview": "astro preview",
+    "e2e": "pnpm run build && playwright test",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pawge/contracts": "workspace:*",
+    "@pawge/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@pawge/pet-bookmark": "workspace:*",
+    "@pawge/pet-chameleon": "workspace:*",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.20.8",
+    "astro": "^7.5.2",
+    "lighthouse": "^13.9.0",
+    "vite": "^8.4.3"
+  }
+}

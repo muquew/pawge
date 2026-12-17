@@ -482,7 +482,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     // 3. 按 renderMode 复用或重建 body 层；效果层回收待新宠按需申请（拿不到所需上下文时按挂载失败处理）
     const renderMode = this.#renderModeOf(pet, meta);
     let mounted = false;
-    if (this.#tryPrepareSurfaces(slot, renderMode, meta.id)) {
+    const surfaced = this.#tryPrepareSurfaces(slot, renderMode, meta.id);
+    if (surfaced) {
       // 4. 记忆与世界，挂载新宠
       mounted = await this.#mountInto(slot, pet, meta, input);
     }
@@ -496,7 +497,10 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
 
     // 5. 挂载失败：回滚新宠残留，按旧 renderMode 重建 body 层并重新挂载旧宠，确保不丢宠
     rt.sandbox.rollbackSlot(slot.id, 'unmount');
-    const failure = this.#fail({ code: 'ERR_PET_LOAD_FAILED', recoverable: true, slotId: slot.id, petId: meta.id, message: 'mount failed' });
+    // 拿不到所需绘制上下文（如无 WebGL2）单独报 ERR_SURFACE_UNAVAILABLE（蓝图 11.5），站长能据此换用 2D 方案
+    const failure = surfaced
+      ? this.#fail({ code: 'ERR_PET_LOAD_FAILED', recoverable: true, slotId: slot.id, petId: meta.id, message: 'mount failed' })
+      : this.#fail({ code: 'ERR_SURFACE_UNAVAILABLE', recoverable: true, slotId: slot.id, petId: meta.id, message: `${renderMode} surface unavailable` });
     if (old?.pet && old.meta && old.renderMode) {
       this.#prepareSurfaces(slot, old.renderMode);
       const back = await this.#mountInto(slot, old.pet, old.meta, old.input);
@@ -587,7 +591,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       const current = pet.activeVariant;
       const w = slot.world;
       if (current !== undefined && w) await this.#breaker.callAsync(slot.id, 'setVariant', () => pet.setVariant?.(current, w), false);
-      this.#error({ code: 'ERR_PET_LOAD_FAILED', recoverable: true, slotId: slot.id, petId: meta.id, message: `variant ${variantId} needs ${variant.renderMode}, which is unavailable` });
+      this.#error({ code: 'ERR_SURFACE_UNAVAILABLE', recoverable: true, slotId: slot.id, petId: meta.id, message: `variant ${variantId} needs ${variant.renderMode}, which is unavailable` });
       return;
     }
     const world = slot.world;
@@ -1437,7 +1441,10 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       el = target;
     }
     if (!el) return null;
-    return rt.perception.registerDynamicElement(el);
+    const id = rt.perception.registerDynamicElement(el);
+    // 本帧快照里还没有这个新登记的节点：换成感知补测后的快照，宠物随后校验目标时才认得它（蓝图 7.4 goToElement）
+    if (id !== null) this.#snapshot = rt.perception.getSnapshot();
+    return id;
   }
 
   translateForSlot(slot: Slot, textOrKey: string): string {

@@ -1,0 +1,77 @@
+## Start from the scaffold
+
+```sh
+pnpm create pawge-pet my-pet
+cd my-pet
+pnpm install
+pnpm studio
+```
+
+The scaffold generates a new pet based on the grey box: a character spec, a grey-box body, default motion and brain, one example skill and a Studio preview setup. The generated pet passes every conformance suite out of the box; from there you replace the grey box with your own design, one layer at a time.
+
+## Character spec and the standard vocabulary
+
+Every pet has a `CharacterSpec`: height, foot anchor, palette, the poses, expressions and contact markers it supports, fallback chains for private vocabulary, and its list of art styles.
+
+- **Poses**: every pet has the core poses (`idle`, `walk`, `sit`, `sleep`, `jump`, `fall` and so on); action poses (`stomp`, `grab`, `lick` …) are implemented as skills need them.
+- **Private vocabulary** starts with `x-`, such as the Bookmark Sprite’s `x-curlSleep` (curling up like a scroll to sleep). Every private word names a fallback, and every chain ends in a core pose, so third-party body backends can always perform it.
+- **Contact markers** (`footDown`, `handContact` …) keep skills and bodies in sync: a button sinks on exactly the frame the foot lands.
+
+## Assemble with the kits
+
+A pet has four orthogonal dimensions — body (`PuppetAdapter`), motion (`LocomotionAdapter`), brain (`MindAdapter`) and render pipeline (`RenderPipeline`) — plus skills. `createModularPet` puts them together:
+
+```ts
+import { createLifeMind } from '@pawge/kit-brain';
+import { createMotionLocomotion } from '@pawge/kit-motion';
+import { createCanvas2DPipeline, createRigPuppet } from '@pawge/kit-render-2d';
+import { createModularPet } from '@pawge/kit-skills';
+
+export const createMyPet = () =>
+  createModularPet({
+    meta: MY_META,
+    character: MY_CHARACTER,
+    createPuppet: () => createRigPuppet({ pack: MY_RIG_PACK, character: MY_CHARACTER }),
+    createLocomotion: () => createMotionLocomotion({ heightPx: MY_CHARACTER.heightPx }),
+    createMind: () => createLifeMind({ personality: MY_PERSONALITY, schedule: 'balanced', heightPx: MY_CHARACTER.heightPx }),
+    createRenderPipeline: () => createCanvas2DPipeline(),
+    skills: [myFirstSkill()],
+  });
+```
+
+The kits are independent: use a few and write the rest yourself. The four 2D body backends (procedural vector, 2D rig, bit-packed pixels, atlas) and the flat-shaded 3D backend all implement the same `PuppetAdapter` contract, so switching backends does not affect motion, brain or skills.
+
+## Write a skill
+
+A skill is a `SkillDefinition`: metadata (name, cooldown, highest effect tier, trigger), the interaction verbs it uses, a scoring function for targets, and an `execute` that can be interrupted at any moment. Every effect on the page goes through a DOM sandbox lease:
+
+- **T0 overlay**: draws only on the pet’s own canvas; always available.
+- **T1 composite**: borrows an element’s compositor animation (translate, rotate, scale) and restores it when done.
+- **T2 proxy**: temporarily stands in a canvas proxy for a letter or a region.
+
+When the site lowers `domEffects`, the skill must still play out completely one tier down — and even at `off` it must give a full performance.
+
+## Polish it in Studio
+
+```sh
+pawge studio
+```
+
+Studio gives you the same complex-topology playground as the official pets (nested scrolling, sticky bars, cross-origin iframes, custom dialogs), a backend comparison bench (the same character side by side on different body backends), a skill inspector (cast tier by tier and check for zero residue) and a chaos injector.
+
+## Conformance tests
+
+`@pawge/testkit` provides a conformance suite for each plug-in point, runnable in your own repository:
+
+```ts
+import { describePetModuleConformance, describeSkillConformance } from '@pawge/testkit';
+
+describePetModuleConformance('my-pet', { create: createMyPet });
+describeSkillConformance('my-first-skill', { create: myFirstSkill });
+```
+
+They cover lifecycle order, no NaN at low frame rates, hit testing that includes props, zero residue when interrupted at any moment, a performance at every step of the downgrade ladder, and more.
+
+## Publish to npm
+
+A pet is an ordinary ESM package: art assets are inlined at build time and `PetMeta.apiVersion` records the contract major version it targets. Site owners `import` your package and pass it to `pets`. The pet id `pawge` and the storage key prefix `pawge:` are reserved for the kernel.

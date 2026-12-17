@@ -1,0 +1,213 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * 官方站点验收（实施计划 P5.3，蓝图 9.5）：
+ * 全部页面零 CSP 违规、零页面错误；axe 零严重问题；禁用 JS 时文档完整可读；
+ * 宠物在严格 CSP + Trusted Types 下挂载；首访按浏览器语言跳转；图鉴页技能可点播；试验场弹窗与敏感框。
+ */
+
+const LANGS = ['zh', 'en'] as const;
+const PATHS = ['', 'pets/', 'pets/bookmark/', 'pets/chameleon/', 'docs/start/', 'docs/reference/', 'docs/create/', 'extension/', 'privacy/', 'playground/', 'changelog/'] as const;
+const PAGES = LANGS.flatMap((l) => PATHS.map((p) => `/${l}/${p}`));
+
+interface Watch {
+  readonly errors: string[];
+  csp(): Promise<string[]>;
+}
+
+async function watch(page: Page): Promise<Watch> {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    // Firefox 会按 CSP 拦下浏览器自己发起的 /favicon.ico 请求：那是浏览器界面行为，不是站点资源
+    if (m.type() === 'error' && !/favicon\.ico/.test(m.text())) errors.push(`console: ${m.text()}`);
+  });
+  await page.addInitScript(() => {
+    const w = window as unknown as { __csp: string[] };
+    w.__csp = [];
+    document.addEventListener('securitypolicyviolation', (e) => {
+      if (!e.blockedURI.endsWith('/favicon.ico')) w.__csp.push(`${e.violatedDirective} ${e.blockedURI} ${e.sourceFile}:${String(e.lineNumber)}`);
+    });
+  });
+  return { errors, csp: () => page.evaluate(() => (window as unknown as { __csp: string[] }).__csp) };
+}
+
+const stageCount = (page: Page): Promise<number> => page.evaluate(() => document.querySelectorAll('pawge-stage-host').length);
+
+test.describe('每一页', () => {
+  for (const path of PAGES) {
+    test(`${path}：零 CSP 违规、零错误、宠物上台`, async ({ page }) => {
+      const w = await watch(page);
+      await page.goto(path);
+      await expect(page.locator('h1').first()).toBeVisible();
+      await expect.poll(() => stageCount(page), { timeout: 15_000 }).toBe(1);
+      await page.waitForTimeout(800);
+      expect(await w.csp()).toEqual([]);
+      expect(w.errors).toEqual([]);
+    });
+  }
+
+  test('axe：全部页面零严重 / 关键问题（WCAG 2.2 AA）', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'axe 规则与引擎无关，只在 Chromium 跑一遍');
+    test.setTimeout(240_000);
+    const found: string[] = [];
+    for (const path of [...PAGES, '/zh/playground/frame/', '/']) {
+      await page.goto(path === '/' ? '/zh/' : path);
+      const r = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+        // 宠物舞台不进入可访问性树（蓝图 11.4），浮层与菜单由各自的契约测试覆盖
+        .exclude('pawge-stage-host')
+        .analyze();
+      for (const v of r.violations) {
+        if (v.impact === 'serious' || v.impact === 'critical') found.push(`${path} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+      }
+    }
+    expect(found).toEqual([]);
+  });
+
+  test('深色模式下 axe 对比度同样达标', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', '只在 Chromium 跑');
+    test.setTimeout(120_000);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    const found: string[] = [];
+    for (const path of PAGES) {
+      await page.goto(path);
+      const r = await new AxeBuilder({ page }).withRules(['color-contrast']).exclude('pawge-stage-host').analyze();
+      for (const v of r.violations) found.push(`${path} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+    }
+    expect(found).toEqual([]);
+  });
+});
+
+test.describe('禁用 JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  for (const path of PAGES.filter((p) => !p.endsWith('/playground/'))) {
+    test(`${path}：正文完整可读`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.locator('h1').first()).toBeVisible();
+      await expect(page.locator('nav.site-nav a')).toHaveCount(9);
+      const text = (await page.locator('main').innerText()).replace(/\s+/g, '');
+      expect(text.length).toBeGreaterThan(150);
+      expect(await stageCount(page)).toBe(0);
+      // 只给有 JS 才能用的控件不出现
+      for (const el of await page.locator('.js-only, #pet-controls').all()) await expect(el).toBeHidden();
+    });
+  }
+
+  test('文档页的表格与代码块在无 JS 时就是完整的 HTML', async ({ page }) => {
+    await page.goto('/zh/docs/reference/');
+    await expect(page.locator('#ref-maxPets')).toContainText('4');
+    await expect(page.locator('#ref-ERR_SLOT_LIMIT')).toBeVisible();
+    await expect(page.locator('#ref-data-pawge-sensitive')).toBeVisible();
+    await page.goto('/en/docs/start/');
+    await expect(page.locator('pre code').first()).toContainText('pawge.iife.js');
+  });
+});
+
+test.describe('首访语言跳转', () => {
+  test.use({ locale: 'en-US' });
+
+  test('英文浏览器进 /en/，点过“中文”后再访问根路径进 /zh/', async ({ page }) => {
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/en\/$/);
+    await page.locator('a[data-lang-switch="zh"]').click();
+    await expect(page).toHaveURL(/\/zh\/$/);
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/zh\/$/);
+  });
+
+  test('无 JS 时根路径给出两个语言入口', async ({ browser }) => {
+    const ctx = await browser.newContext({ javaScriptEnabled: false });
+    const page = await ctx.newPage();
+    await page.goto('/');
+    await expect(page.locator('a[href="/zh/"]')).toBeVisible();
+    await expect(page.locator('a[href="/en/"]')).toBeVisible();
+    await ctx.close();
+  });
+});
+
+test('中文浏览器首访进 /zh/', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/zh\/$/);
+});
+
+test('首页控制栏：切换效果深度与宠物，换页后沿用', async ({ page }) => {
+  const w = await watch(page);
+  await page.goto('/zh/');
+  await expect.poll(() => stageCount(page), { timeout: 15_000 }).toBe(1);
+  const form = page.locator('#pet-controls');
+  await expect(form).toBeVisible();
+  await form.locator('select[name="domEffects"]').selectOption('overlay-only');
+  await form.locator('input[name="pet"][value="chameleon"]').uncheck();
+  // 每次改动都异步落到宠物上再写入本机：等两次改动都落盘
+  const stored = (): Promise<{ pets: string[]; domEffects: string } | null> =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('pawge-site:prefs') ?? 'null') as { pets: string[]; domEffects: string } | null);
+  await expect.poll(stored, { timeout: 10_000 }).toMatchObject({ pets: ['bookmark'], domEffects: 'overlay-only' });
+  await expect(page.locator('#controls-status')).not.toBeEmpty();
+  await page.goto('/zh/docs/start/');
+  await expect.poll(() => stageCount(page), { timeout: 15_000 }).toBe(1);
+  // 单宠页不受首页选择影响：变色龙页仍然请出变色龙
+  await page.goto('/zh/pets/chameleon/');
+  await expect(page.locator('button[data-skill]').first()).toBeVisible();
+  expect(await w.csp()).toEqual([]);
+  expect(w.errors).toEqual([]);
+});
+
+for (const pet of ['bookmark', 'chameleon'] as const) {
+  test(`图鉴 ${pet}：演示按钮点播技能，状态区播报`, async ({ page }) => {
+    const w = await watch(page);
+    await page.goto(`/zh/pets/${pet}/`);
+    await expect.poll(() => stageCount(page), { timeout: 15_000 }).toBe(1);
+    const status = page.locator('#skill-status');
+    const buttons = page.locator('button[data-skill]');
+    await expect(buttons.first()).toBeVisible();
+    // 宠物刚上台可能在打招呼：给它几次机会接单
+    await expect
+      .poll(
+        async () => {
+          await buttons.first().click();
+          return (await status.textContent()) ?? '';
+        },
+        { timeout: 20_000, intervals: [1500] },
+      )
+      .toMatch(/开始表演|表演完成|表演被打断/);
+    expect(await w.csp()).toEqual([]);
+    expect(w.errors).toEqual([]);
+  });
+}
+
+test('试验场：两种弹窗可开合，焦点回到触发按钮；视频在播放', async ({ page }) => {
+  const w = await watch(page);
+  await page.goto('/zh/playground/');
+  await expect.poll(() => stageCount(page), { timeout: 15_000 }).toBe(1);
+  await page.locator('#open-dialog').click();
+  await expect(page.locator('#pg-dialog')).toBeVisible();
+  await page.locator('#pg-dialog [data-close]').click();
+  await expect(page.locator('#pg-dialog')).toBeHidden();
+  await page.locator('#open-modal').click();
+  await expect(page.locator('#pg-modal')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#pg-modal')).toBeHidden();
+  await expect(page.locator('#open-modal')).toBeFocused();
+  await page.locator('#pg-password').focus();
+  await page.keyboard.type('hunter2');
+  await expect
+    .poll(() => page.locator('#pg-video').evaluate((v: HTMLVideoElement) => !v.paused && v.currentTime > 0), { timeout: 10_000 })
+    .toBe(true);
+  expect(await w.csp()).toEqual([]);
+  expect(w.errors).toEqual([]);
+});
+
+test('扩展页的构建包下载链接都能取到', async ({ page, request }) => {
+  await page.goto('/zh/extension/');
+  const links = await page.locator('a[href^="/downloads/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
+  expect(links.length).toBeGreaterThanOrEqual(3);
+  for (const href of links) {
+    const res = await request.get(href);
+    expect(res.status(), href).toBe(200);
+    const sum = await request.get(`${href}.sha256`);
+    expect(sum.status(), `${href}.sha256`).toBe(200);
+  }
+});

@@ -292,6 +292,8 @@ describe('租约几何与动态补测（蓝图 4.4）', () => {
     $('#host').append(el);
     const id = r.p.registerDynamicElement(el);
     expect(id).toBe(r.idOf(el));
+    // 同一帧内（不等下一次 beginFrame）就能在快照里看到它：编排 API 登记后紧接着就要按快照校验目标
+    expect(r.p.getSnapshot().platforms.some((p) => p.id === id)).toBe(true);
     expect(r.p.beginFrame(performance.now()).platforms.some((p) => p.id === id)).toBe(true);
   });
 });

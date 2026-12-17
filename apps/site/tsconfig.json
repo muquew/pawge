@@ -1,0 +1,35 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "emitDeclarationOnly": true,
+    "outDir": "node_modules/.cache/tsc",
+    "rootDir": ".",
+    "isolatedDeclarations": false,
+    "types": [
+      "node",
+      "vite/client"
+    ],
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": [
+    "src",
+    "e2e",
+    "test",
+    "build"
+  ],
+  "references": [
+    {
+      "path": "../../packages/contracts"
+    },
+    {
+      "path": "../../packages/sdk"
+    },
+    {
+      "path": "../../pets/bookmark"
+    },
+    {
+      "path": "../../pets/chameleon"
+    }
+  ]
+}

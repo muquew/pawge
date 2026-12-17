@@ -1,6 +1,21 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
+ * 留档截图：按区域截整页，而不是截元素。元素截图要等元素“静止”，预览格里的宠物一直在动，
+ * CI 负载高时会等到超时；截图只是给人看的产物，不该成为失败点。
+ */
+async function snapshot(page: Page, selector: string, name: string): Promise<void> {
+  const box = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    el.scrollIntoView({ block: 'start' });
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: Math.min(r.height, window.innerHeight - r.y) };
+  }, selector);
+  if (box && box.width > 0 && box.height > 0) await page.screenshot({ path: test.info().outputPath(name), clip: box, caret: 'initial', animations: 'allow' });
+}
+
+/**
  * 美术与后端对比台（蓝图 9.2 第 3 条、实施计划 P3.8 验收）：四种 2D 后端并排展示 dummy-box 化身；
  * 全部姿态与全部表情矩阵都能画出来；页面在严苛 CSP 下零报错。
  */
@@ -34,7 +49,7 @@ test.describe('Studio 美术与后端对比台（P3.8）', () => {
     await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('cmp:') && !c.painted).length, { timeout: 5000 }).toBe(0);
     // 先断言零报错再截图：Playwright 截图会注入隐藏光标的样式，WebKit 在严苛 CSP 下会为它记一条拒绝日志
     expect(errors).toEqual([]);
-    await page.locator('#art-compare').screenshot({ path: test.info().outputPath('compare.png'), caret: 'initial', animations: 'allow' });
+    await snapshot(page, '#art-compare', 'compare.png');
   });
 
   test('单一后端矩阵：全部姿态、全部表情都能画出', async ({ page }) => {
@@ -68,7 +83,7 @@ test.describe('Studio 美术与后端对比台（P3.8）', () => {
     await page.locator('#art-pose').selectOption('idle');
     // 先断言零报错再截图：WebKit 下截图注入的光标样式会在严格 CSP 下留日志
     expect(errors).toEqual([]);
-    await page.locator('#art-compare').screenshot({ path: test.info().outputPath('bookmark-candidates.png'), caret: 'initial', animations: 'allow' });
+    await snapshot(page, '#art-compare', 'bookmark-candidates.png');
   });
 
   test('P4.3 像素变色龙：位打包像素方案的全部姿态与全部表情都能画出', async ({ page }) => {
@@ -82,7 +97,7 @@ test.describe('Studio 美术与后端对比台（P3.8）', () => {
     await page.locator('#art-mode').selectOption('expressions');
     await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('mx:chameleon:expressions') && c.painted).length, { timeout: 8000 }).toBe(14);
     expect(errors).toEqual([]);
-    await page.locator('#art-matrix').screenshot({ path: test.info().outputPath('chameleon-expressions.png'), caret: 'initial', animations: 'allow' });
+    await snapshot(page, '#art-matrix', 'chameleon-expressions.png');
   });
 
   test('导入 SVG 部件：类样式与 style 属性改写为演示属性、按骨骼落位、颜色映射到色板；未知骨骼给出提示', async ({ page }) => {

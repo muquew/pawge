@@ -97,7 +97,12 @@ test('ESM 入口：站长经 PawgeDirector 编排（施放、走向元素、说�
     const bookmark = slots.find((s) => s.petId === 'bookmark')?.slotId;
     const events: string[] = [];
     const off = p.on('skill', (e) => events.push(`${e.petId}:${e.skillId}:${e.stage}`));
-    const walked = p.director.goToElement('#card', { slotId: bookmark });
+    // 刚上台的宠物可能还在下落：落地前编排会被拒，稍等重试（与站长的正常用法一致）
+    let walked = false;
+    for (let i = 0; i < 50 && !walked; i++) {
+      walked = p.director.goToElement('#card', { slotId: bookmark });
+      if (!walked) await new Promise((r) => setTimeout(r, 100));
+    }
     p.director.say('你好', { slotId: bookmark });
     const done = new Promise<void>((resolve) => {
       const stop = p.on('skill', (e) => {

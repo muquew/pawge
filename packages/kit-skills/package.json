@@ -1,7 +1,22 @@
 {
   "name": "@pawge/kit-skills",
   "version": "0.0.0",
-  "description": "可打断技能协程与深度网页特效包：SkillRunner、createModularPet、材质反应表、技能频率与静默时机、就绪表与降级阶梯（蓝图 5.6 - 5.8、8.5）",
+  "description": "Interruptible skills and pet assembly for Pawge: SkillRunner, createModularPet and the material response table.",
+  "keywords": [
+    "pawge",
+    "skills",
+    "animation",
+    "pet"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/packages/kit-skills#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "packages/kit-skills"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,

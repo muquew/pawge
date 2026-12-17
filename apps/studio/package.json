@@ -1,7 +1,23 @@
 {
   "name": "@pawge/studio",
   "version": "0.0.0",
-  "description": "Pet Studio：复杂拓扑试验场、后端对比台、技能检视台与混沌注入器（蓝图 9.2）；宠物作者在自己的仓库里运行 `pawge studio`（蓝图 7.8）",
+  "description": "Pet Studio: a hostile test page, backend comparison bench, skill inspector and chaos injector for Pawge pets.",
+  "keywords": [
+    "pawge",
+    "pet",
+    "studio",
+    "devtools",
+    "playground"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/apps/studio#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "apps/studio"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {

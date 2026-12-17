@@ -1,7 +1,23 @@
 {
   "name": "@pawge/stage",
   "version": "0.0.0",
-  "description": "舞台域：Shadow DOM 舞台、分层自适应槽位画布、零侵入穿透输入与语义手势、可插拔浮层、四级帧率调度（蓝图第 3 章）",
+  "description": "The Pawge stage: a Shadow DOM layer, adaptive per-pet canvases, pass-through input, gestures and frame-rate tiers.",
+  "keywords": [
+    "pawge",
+    "shadow-dom",
+    "canvas",
+    "input",
+    "scheduler"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/packages/stage#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "packages/stage"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -12,7 +28,9 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsdown",
     "e2e": "playwright test"

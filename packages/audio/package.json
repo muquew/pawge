@@ -1,7 +1,22 @@
 {
   "name": "@pawge/audio",
   "version": "0.0.0",
-  "description": "零外链程序化微音效总线：单 AudioContext 惰性生命周期、九个合成配方、全局音量与复音约束、四重静音礼仪、宠物音色（蓝图 6.3）",
+  "description": "Procedural sound for Pawge pets: one lazy AudioContext, nine synthesized recipes, no audio files.",
+  "keywords": [
+    "pawge",
+    "web-audio",
+    "sound",
+    "synth"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/packages/audio#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "packages/audio"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -12,7 +27,9 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsdown"
   },

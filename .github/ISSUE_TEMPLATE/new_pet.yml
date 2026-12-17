@@ -1,0 +1,27 @@
+name: Show us your pet
+description: Built a pet with create-pawge-pet? Tell us about it.
+labels: [pet]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Pet name and package
+    validations:
+      required: true
+  - type: textarea
+    id: about
+    attributes:
+      label: About it
+      description: Personality, skills, art style. A GIF or screenshot is very welcome.
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Repository or demo link
+  - type: checkboxes
+    id: testkit
+    attributes:
+      label: Conformance
+      options:
+        - label: It passes every suite in @pawge/testkit.

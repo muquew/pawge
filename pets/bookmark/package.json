@@ -1,7 +1,22 @@
 {
   "name": "@pawge/pet-bookmark",
   "version": "0.0.0",
-  "description": "旗舰宠物：书签精灵（蓝图 2.5）——夹在书页间长大的纸片精灵",
+  "description": "Bookmark sprite, an official Pawge pet: a paper sprite that grew up between the pages.",
+  "keywords": [
+    "pawge",
+    "pet",
+    "pawge-pet",
+    "bookmark"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/pets/bookmark#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "pets/bookmark"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,

@@ -1,7 +1,22 @@
 {
   "name": "@pawge/perception",
   "version": "0.0.0",
-  "description": "空间感知域：只读、8ms 预算的空闲批处理扫描，嵌套滚动树、sticky、Open Shadow、媒体与 SPA 路由，输出 PageSnapshot（蓝图第 4 章）",
+  "description": "Read-only page perception for Pawge: platforms, walls, occluders and avoid zones, in an 8 ms idle budget.",
+  "keywords": [
+    "pawge",
+    "dom",
+    "layout",
+    "perception"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/packages/perception#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "packages/perception"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -12,7 +27,9 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsdown"
   },

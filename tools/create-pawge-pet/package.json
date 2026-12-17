@@ -1,7 +1,24 @@
 {
   "name": "create-pawge-pet",
   "version": "0.0.0",
-  "description": "Pawge 宠物脚手架（蓝图 7.8 第 5 条）：pnpm create pawge-pet my-pet 生成基于灰盒的新宠物，开箱通过 @pawge/testkit 一致性套件",
+  "description": "Scaffold a new Pawge pet that passes every conformance suite out of the box.",
+  "keywords": [
+    "pawge",
+    "pet",
+    "scaffold",
+    "create",
+    "template",
+    "cli"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/tools/create-pawge-pet#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "tools/create-pawge-pet"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "bin": {

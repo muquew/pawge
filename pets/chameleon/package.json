@@ -1,7 +1,23 @@
 {
   "name": "@pawge/pet-chameleon",
   "version": "0.0.0",
-  "description": "旗舰宠物：像素变色龙（蓝图 2.5）——好奇心旺盛又有点怕生的像素小龙",
+  "description": "Pixel chameleon, an official Pawge pet: a curious, slightly shy pixel lizard.",
+  "keywords": [
+    "pawge",
+    "pet",
+    "pawge-pet",
+    "chameleon",
+    "pixel-art"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/pets/chameleon#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "pets/chameleon"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,

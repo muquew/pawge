@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest a new behaviour, skill, option or tool.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like, and why?
+      description: Describe the situation it helps with, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How might it work?
+  - type: checkboxes
+    id: spec
+    attributes:
+      label: Specification
+      options:
+        - label: I checked docs/BLUEPRINT_0_TO_1.md and this is not already specified or ruled out.

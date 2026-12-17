@@ -1,0 +1,56 @@
+name: Bug report
+description: Something about a pet, the SDK, the extension or Studio is not working.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. English or Chinese are both fine (中文也可以).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: The smallest page or steps that show the problem. A link to a public page or a minimal HTML file helps a lot.
+      placeholder: |
+        1. Add `<script data-pets="bookmark">` to …
+        2. Scroll to …
+        3. …
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where
+      options:
+        - SDK (script tag or npm)
+        - React / Vue / Svelte / Web Component wrapper
+        - Browser extension
+        - Pet Studio
+        - create-pawge-pet
+        - Official site or docs
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      placeholder: Chrome 131 on Windows 11
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Pawge version or commit
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: If you can, paste `JSON.stringify(Pawge.instance.getDiagnostics(), null, 2)` from the console. It never contains page text.
+      render: json

@@ -1,8 +1,26 @@
 # @pawge/storage
 
+> Versioned memory and cross-tab roaming for Pawge: IndexedDB, localStorage or memory, with Web Locks presence.
+
+Versioned envelopes over IndexedDB, localStorage or memory, with compare-and-write merges, migrations and validated import; plus Web Locks presence so one pet roams between tabs instead of appearing in each.
+
+Most sites only need [`@pawge/sdk`](https://github.com/muquew/pawge/tree/next/packages/sdk), which bundles this package for you. Install this one directly when you assemble your own runtime or write a pet.
+
+## Install
+
+```sh
+npm install @pawge/storage
+```
+
+## Learn more
+
+- [Pawge](https://github.com/muquew/pawge#readme)
+
+## 设计细节（中文）
+
 存储与漫游域（蓝图 6.1、6.2）。只依赖 `@pawge/contracts`；SDK 组装根经 `PawgeRuntimeModules` 注入，内核与宠物都只看见契约。
 
-## 存储
+### 存储
 
 ```ts
 const backend = createStorageBackend('auto', storageNamespace, { onFallback: (kind) => emit('ERR_STORAGE_FALLBACK', kind) });
@@ -21,7 +39,7 @@ const memory = createStorage(backend, { canWriteState: () => presence?.isPrimary
 | 载荷校验 | 只接受 null、有限数值、布尔、≤ 64 字符的字符串、数组与普通对象；嵌套 ≤ 8 层、单层 ≤ 4096 项，拒绝 `__proto__` / `constructor` / `prototype` |
 | 导入导出 | 格式 `pawge-memory` v1。导入依次校验：整包 ≤ 256 KB、JSON 可解析、载荷规则、键集合精确匹配、格式与版本、`petId` 一致、`schemaVersion` 不高于当前；任何一条不合规整包拒收、原记忆不变。合规后先迁移，再写条目、删多余条目、最后写状态 |
 
-## 漫游
+### 漫游
 
 ```ts
 const presence = createWebPresence(presenceMode, { namespace: storageNamespace });
@@ -38,8 +56,12 @@ const presence = createWebPresence(presenceMode, { namespace: storageNamespace }
 
 同一标签页内整页跳转的接力用 `writeSessionRelay` / `takeSessionRelay`：`sessionStorage` 记录 10s 有效、读后即删、逐字段钳制。
 
-## 测试
+### 测试
 
 - `test/backends.test.ts`、`test/scoped.test.ts`：`describeStorageBackendConformance` 与各后端的作用域记忆用例（并发合并、重置防回写、迁移、十种畸形导入）。
 - `test/presence.test.ts`：`describePresenceConformance` 加多实例主权用例（同页多个“标签页”替身共用真实的锁与频道）。
 - `e2e/presence.spec.ts`：Playwright 真实多标签页。关闭或崩溃主权页后的接管延迟、定向移交、往返缓存资格、IndexedDB 跨标签页共享。
+
+## License
+
+[Apache-2.0](https://github.com/muquew/pawge/blob/next/LICENSE)

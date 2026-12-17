@@ -1,7 +1,23 @@
 {
   "name": "@pawge/dom-sandbox",
   "version": "0.0.0",
-  "description": "事务化 DOM 交互沙箱域：效果会话与打扰配额、WAAPI 合成租约、Custom Highlight 文字租约、整块代理、冲突抢占与零残留回滚（蓝图第 5 章）",
+  "description": "Transactional DOM effects for Pawge: leases on compositor animations, glyphs and regions, with zero-residue rollback.",
+  "keywords": [
+    "pawge",
+    "dom",
+    "waapi",
+    "animation",
+    "sandbox"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/packages/dom-sandbox#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "packages/dom-sandbox"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,

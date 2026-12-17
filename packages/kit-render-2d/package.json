@@ -1,7 +1,25 @@
 {
   "name": "@pawge/kit-render-2d",
   "version": "0.0.0",
-  "description": "2D 渲染包：Canvas2DPipeline 五步分层合成、createFxLayers、视线与侧转、表情混合、调色板映射、精灵动画、零 GC 粒子池与像素级拾取，以及四种 2D 躯体后端（蓝图 8.1）",
+  "description": "2D render pipeline and four body backends for Pawge pets: procedural vector, 2D rig, pixel and atlas.",
+  "keywords": [
+    "pawge",
+    "canvas",
+    "2d",
+    "skeletal-animation",
+    "pixel-art",
+    "sprite",
+    "pet"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/packages/kit-render-2d#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "packages/kit-render-2d"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,

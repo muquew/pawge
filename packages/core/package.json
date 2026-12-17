@@ -1,7 +1,21 @@
 {
   "name": "@pawge/core",
   "version": "0.0.0",
-  "description": "微内核：槽位与帧管线编排、热切换事务、安全裁决、槽位熔断、环形诊断、底座词典与标准菜单（蓝图第 1.4、7.1 - 7.5 节）",
+  "description": "The Pawge micro-kernel: slots, frame pipeline, hot swap, safety, circuit breakers and diagnostics.",
+  "keywords": [
+    "pawge",
+    "kernel",
+    "runtime"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/packages/core#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "packages/core"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -12,7 +26,9 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsdown"
   },

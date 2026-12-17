@@ -1,7 +1,23 @@
 {
   "name": "@pawge/testkit",
   "version": "0.0.0",
-  "description": "Pawge 各插拔点的契约一致性测试套件与测试替身（蓝图 1.5、9.3）",
+  "description": "Conformance suites and test doubles for every Pawge plug-in point.",
+  "keywords": [
+    "pawge",
+    "testing",
+    "conformance",
+    "vitest",
+    "pet"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/packages/testkit#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "packages/testkit"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -12,7 +28,9 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsdown"
   },

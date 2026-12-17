@@ -1,8 +1,26 @@
 # @pawge/kit-render-2d
 
+> 2D render pipeline and four body backends for Pawge pets: procedural vector, 2D rig, pixel and atlas.
+
+The layered Canvas 2D pipeline, shared effect layers and particles, gaze and expression helpers, and four interchangeable body backends.
+
+Pet authors use this package directly. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/next/packages/sdk).
+
+## Install
+
+```sh
+npm install @pawge/kit-render-2d
+```
+
+## Learn more
+
+- [Pawge](https://github.com/muquew/pawge#readme)
+
+## 设计细节（中文）
+
 2D 渲染包（蓝图 8.1）。只依赖 `@pawge/contracts`，与其他工具包互不引用。包含分层合成管线、共享助手与四种可互换的 2D 躯体后端。
 
-## 用法
+### 用法
 
 ```ts
 const particles = new ParticlePool();
@@ -11,7 +29,7 @@ createRenderPipeline: () => createCanvas2DPipeline({ particles, pixelScale: 3 /*
 
 3D 宠物把 `createFxLayers({ particles })` 交给 `kit-render-3d` 的 `WebGLBodyPipeline`，两种管线共用同一套效果层。
 
-## 组成
+### 组成
 
 | 部分 | 要点 |
 | --- | --- |
@@ -24,7 +42,7 @@ createRenderPipeline: () => createCanvas2DPipeline({ particles, pixelScale: 3 /*
 | `SpriteAnimator` | 帧序列播放（循环、单次、停在末帧） |
 | `HitTestHelper` | 128×128 离屏缓冲，alpha > 16 视为命中 |
 
-## 四种躯体后端
+### 四种躯体后端
 
 全部实现 `PuppetAdapter`，共享 `PuppetBase`：姿态回退、片段时钟与接触标记、冲量弹簧、视线 / 表情 / 调色板三助手、世界变换、包围盒、物理链与像素级拾取都在基类，后端只负责“在局部坐标里怎么画”（脚底中心为原点、默认朝右）。
 
@@ -41,6 +59,10 @@ createRenderPipeline: () => createCanvas2DPipeline({ particles, pixelScale: 3 /*
 createPuppet: () => createRigPuppet({ character, pack: RIG_PACK, chainFactory: createVerletChain })
 ```
 
-## 测试
+### 测试
 
 `vitest` Browser Mode（真实 Canvas）：管线一致性套件、遮挡擦除像素采样、静止时只剩 `body` 层、粒子池零分配与覆盖、各助手数值；四个后端各过 `describePuppetConformance`，另测标记次数与帧率无关、姿态回退、镜像、像素级拾取、IK 到达与弯向、蒙皮连续变形、多视角、交叉淡化、像素整格与调色板插值、图集零网络请求，以及三种资产格式的校验。
+
+## License
+
+[Apache-2.0](https://github.com/muquew/pawge/blob/next/LICENSE)

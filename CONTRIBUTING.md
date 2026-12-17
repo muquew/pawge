@@ -1,0 +1,58 @@
+# Contributing to Pawge
+
+Thanks for wanting to help. Pawge welcomes bug reports, fixes, documentation, new pets and new kit backends. Issues and pull requests are welcome in English or Chinese (中文也可以).
+
+## Before you start
+
+- **The specification is the source of truth.** Behaviour, contracts, numbers and names come from [`docs/BLUEPRINT_0_TO_1.md`](docs/BLUEPRINT_0_TO_1.md). If a change needs the spec to change, say so in the issue first.
+- **Open an issue for anything larger than a small fix**, so we can agree on the approach before you write code.
+- **Security problems** go through [SECURITY.md](SECURITY.md), never a public issue.
+
+## Setting up
+
+You need Node 22.12+ and pnpm 10.
+
+```sh
+corepack enable
+pnpm install
+pnpm check
+```
+
+`pnpm check` runs everything CI runs: types, lint, lint fixtures, the dependency graph check, unit tests, build, i18n check and the Playwright end-to-end suites. Locally you can limit end-to-end runs to one engine with `PAWGE_E2E_BROWSERS=chromium`.
+
+Useful while working:
+
+```sh
+pnpm --filter @pawge/studio dev        # Pet Studio
+pnpm --filter <package> test           # one package's unit tests
+pnpm --filter <package> e2e            # one package's end-to-end tests
+```
+
+## Ground rules the tooling enforces
+
+These are checked in CI, so a pull request that breaks them cannot merge.
+
+- **Dependency graph.** Packages may only depend on what [`tools/dag/dag.mjs`](tools/dag/dag.mjs) allows. Kits never import each other, and pets never import the kernel.
+- **Pawge's own lint rules** (`tools/eslint-plugin`): no reading host page text, no network calls, no reading tab URLs or titles, no browser globals at module top level, no `unload` listeners, no unsafe HTML.
+- **Strict TypeScript** with `exactOptionalPropertyTypes` and `isolatedDeclarations`.
+- **Zero residue.** Anything that touches the host page goes through the DOM sandbox and must roll back completely.
+- **Every user-facing string** has both `en` and `zh` entries.
+
+## Pull requests
+
+1. Branch from `next` and target `next`.
+2. Keep each pull request to one change, with tests for it. Never skip or loosen a test to get green; fix the cause.
+3. If a published package changes, add a changeset with `pnpm changeset`.
+4. Fill in the pull request template, including how you verified the change.
+
+## Making a pet
+
+Start with `pnpm create pawge-pet my-pet` and read the [pet creation guide](apps/site/src/content/en/create.md). Your pet should pass every suite in `@pawge/testkit`.
+
+## Code of conduct
+
+Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+By contributing, you agree that your contributions are licensed under the [Apache-2.0 License](LICENSE).

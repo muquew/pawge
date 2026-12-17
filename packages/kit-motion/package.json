@@ -1,7 +1,23 @@
 {
   "name": "@pawge/kit-motion",
   "version": "0.0.0",
-  "description": "帧率无关空间运动与寻路包：120Hz 固定子步物理、智能出生、多宠软排斥、四段攀爬、嵌套滚动感知 A*、离屏回归与 Verlet 物理链（蓝图 8.3）",
+  "description": "Frame-rate independent motion and pathfinding for Pawge pets.",
+  "keywords": [
+    "pawge",
+    "physics",
+    "pathfinding",
+    "motion",
+    "pet"
+  ],
+  "homepage": "https://github.com/muquew/pawge/tree/next/packages/kit-motion#readme",
+  "bugs": {
+    "url": "https://github.com/muquew/pawge/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muquew/pawge.git",
+    "directory": "packages/kit-motion"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,

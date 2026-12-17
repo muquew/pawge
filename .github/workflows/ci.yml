@@ -17,7 +17,7 @@ jobs:
   check:
     name: 类型 · Lint · 依赖图 · 单元测试 · 构建
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

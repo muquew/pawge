@@ -85,6 +85,7 @@ test.describe('禁用 JavaScript', () => {
 
   for (const path of PAGES.filter((p) => !p.endsWith('/playground/'))) {
     test(`${path}：正文完整可读`, async ({ page }) => {
+      test.setTimeout(20_000);
       await page.goto(path);
       await expect(page.locator('h1').first()).toBeVisible();
       await expect(page.locator('nav.site-nav a')).toHaveCount(9);

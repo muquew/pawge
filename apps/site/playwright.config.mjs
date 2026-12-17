@@ -14,7 +14,8 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   fullyParallel: true,
   timeout: 60_000,
-  reporter: process.env['CI'] ? 'list' : 'line',
+  // CI 用 line：失败详情随失败当场打印，不必等整轮跑完
+  reporter: 'line',
   use: { trace: 'off', baseURL: 'http://127.0.0.1:4190', viewport: { width: 1280, height: 800 }, locale: 'zh-CN' },
   projects: all.filter((p) => wanted.includes(p.name)),
   webServer: [{ command: 'node e2e/server.mjs 4190', url: 'http://127.0.0.1:4190/zh/', reuseExistingServer: !process.env['CI'] }],

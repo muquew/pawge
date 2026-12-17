@@ -192,7 +192,8 @@ test.describe('异构共存与热切换（P4.4）', () => {
     const after = await census();
     expect(after.slots).toEqual(['slot-1:bookmark:true', 'slot-2:chameleon:true']);
     expect(after.neighbour).toEqual(base.neighbour);
-    expect(after.canvases).toBeLessThanOrEqual(base.canvases);
+    // 画布不随轮数累积：每个槽位至多 body + 一张正在用的效果层（采样那一刻宠物可能正自主施放技能）
+    expect(after.canvases).toBeLessThanOrEqual(after.slots.length * 2);
     for (const [kind, n] of Object.entries(after.leak)) expect(n, `${kind}（基线 ${String(base.leak[kind] ?? 0)}）`).toBeLessThanOrEqual(base.leak[kind] ?? 0);
     // 旁边那只的宠物实例、方案、技能表从头到尾没变，30 轮里一直在原槽位生活
     expect(await page.evaluate(() => window.__pawgeStudio?.pets.get('slot-1')?.getInspectState?.().stance ?? null)).not.toBeNull();

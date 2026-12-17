@@ -130,23 +130,12 @@ pnpm studio
 
 ## 工作原理
 
-```mermaid
-flowchart LR
-  subgraph 宿主页面
-    P[感知层<br><sub>只读的页面地图</sub>]
-    S[DOM 沙箱<br><sub>租约与回滚</sub>]
-  end
-  K((微内核<br><sub>槽位 · 安全 · 诊断</sub>))
-  ST[舞台<br><sub>Shadow DOM、输入、帧率分档</sub>]
-  M[记忆与漫游<br><sub>存储 · 音频</sub>]
-  subgraph 宠物
-    B[躯体] --- MO[运动] --- BR[大脑] --- R[渲染] --- SK[技能]
-  end
-  P --> K --> 宠物
-  宠物 -- 特效 --> S
-  K --> ST
-  K --> M
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/architecture-dark.png">
+    <img alt="架构：感知层读取页面，微内核驱动由躯体、运动、大脑、渲染与技能组成的宠物，每个特效都经 DOM 沙箱借用并回滚；舞台、记忆与音效在内核两侧。" src=".github/assets/architecture-light.png" width="100%">
+  </picture>
+</p>
 
 平台与宠物彻底解耦。内核只认 [`@pawge/contracts`](packages/contracts) 里的契约，任何实现了这些契约的模块都是一只宠物。完整规范见 [`docs/BLUEPRINT_0_TO_1.md`](docs/BLUEPRINT_0_TO_1.md)。
 

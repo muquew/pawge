@@ -129,23 +129,12 @@ Read the [pet creation guide](apps/site/src/content/en/create.md).
 
 ## How it works
 
-```mermaid
-flowchart LR
-  subgraph Host page
-    P[Perception<br><sub>read-only page map</sub>]
-    S[DOM sandbox<br><sub>leases and rollback</sub>]
-  end
-  K((Micro-kernel<br><sub>slots · safety · diagnostics</sub>))
-  ST[Stage<br><sub>Shadow DOM, input, frame tiers</sub>]
-  M[Memory and roaming<br><sub>storage · audio</sub>]
-  subgraph Pet
-    B[Body] --- MO[Motion] --- BR[Brain] --- R[Render] --- SK[Skills]
-  end
-  P --> K --> Pet
-  Pet -- effects --> S
-  K --> ST
-  K --> M
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/architecture-dark.png">
+    <img alt="Architecture: perception reads the page, the micro-kernel drives a pet made of body, motion, brain, render and skills, and every effect goes through the DOM sandbox and is rolled back. The stage, memory and sound sit beside the kernel." src=".github/assets/architecture-light.png" width="100%">
+  </picture>
+</p>
 
 The platform and the pets are fully decoupled. The kernel only speaks the contracts in [`@pawge/contracts`](packages/contracts); a pet is any module that implements them. The complete specification is in [`docs/BLUEPRINT_0_TO_1.md`](docs/BLUEPRINT_0_TO_1.md).
 

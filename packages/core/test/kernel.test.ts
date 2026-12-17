@@ -234,7 +234,8 @@ describe('6 步热切换事务（蓝图 7.1）', () => {
     const changes: string[] = [];
     h.kernel.on('variantChange', (e) => changes.push(e.variant));
     await h.kernel.setVariant('slot-1', 'b');
-    expect(h.log).toEqual(['sandbox.rollback(slot-1,unmount)', 'stage.release(slot-1)', 'stage.allocate(slot-1,webgl2)', 'stage.allocate(slot-1,canvas2d)']);
+    // 旧画布已随分配回收：宠物以原方案重新绑定躯体与管线
+    expect(h.log).toEqual(['sandbox.rollback(slot-1,unmount)', 'stage.release(slot-1)', 'stage.allocate(slot-1,webgl2)', 'stage.allocate(slot-1,canvas2d)', 'v.setVariant:a']);
     expect(changes).toEqual([]);
     expect(h.errors).toMatchObject([{ code: 'ERR_PET_LOAD_FAILED', recoverable: true, slotId: 'slot-1' }]);
     expect(h.kernel.getStatus().slots).toMatchObject([{ petId: 'v', healthy: true, variant: 'a' }]);

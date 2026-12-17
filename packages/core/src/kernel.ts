@@ -581,8 +581,12 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     const oldMode = slot.renderMode ?? meta.renderMode;
     rt.sandbox.rollbackSlot(slot.id, 'unmount');
     if (!this.#tryPrepareSurfaces(slot, variant.renderMode, meta.id)) {
-      // 新方案的上下文拿不到（如无 WebGL2）：按旧方案重建 body 层，宠物原地继续生活
+      // 新方案的上下文拿不到（如无 WebGL2）：按旧方案重建 body 层，并让宠物以原方案重新绑定躯体与管线
+      // （旧画布已随分配回收，不重绑就会画到已销毁的画布上），宠物原地继续生活
       this.#prepareSurfaces(slot, oldMode);
+      const current = pet.activeVariant;
+      const w = slot.world;
+      if (current !== undefined && w) await this.#breaker.callAsync(slot.id, 'setVariant', () => pet.setVariant?.(current, w), false);
       this.#error({ code: 'ERR_PET_LOAD_FAILED', recoverable: true, slotId: slot.id, petId: meta.id, message: `variant ${variantId} needs ${variant.renderMode}, which is unavailable` });
       return;
     }

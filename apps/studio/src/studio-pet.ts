@@ -1,5 +1,6 @@
-import type { SkillDefinition } from '@pawge/contracts';
-import { createModularPet, createSkillEffects, type ModularPet } from '@pawge/kit-skills';
+import type { PetModule, SkillDefinition } from '@pawge/contracts';
+import { createUserPet } from 'virtual:pawge-studio/user-pet';
+import { createModularPet, createSkillEffects } from '@pawge/kit-skills';
 import { createLifeMind } from '@pawge/kit-brain';
 import { createMotionLocomotion } from '@pawge/kit-motion';
 import { BOOKMARK_CONFIG, createBookmarkSkills } from '@pawge/pet-bookmark';
@@ -29,13 +30,21 @@ export function chaosPluck(): SkillDefinition {
   };
 }
 
-export type StudioPetKind = 'gray' | 'kit' | 'bookmark' | 'chameleon';
+export type StudioPetKind = 'gray' | 'kit' | 'bookmark' | 'chameleon' | 'user';
+
+/** 作者经 `pawge studio` 带进来的宠物是否可用（蓝图 7.8 第 4 条） */
+export const USER_PET_AVAILABLE: boolean = createUserPet !== null;
 
 /**
+ * 'user' 是作者在自己仓库里经 `pawge studio` 带进来的宠物，原样加载（技能冷却不改）。
  * 灰盒 + 八个动词技能 + Studio 混沌技能；'kit' 换上 kit-motion 运动层与 kit-brain 心智层（替换表中的正式实现）；
  * 'bookmark' / 'chameleon' 是两只旗舰宠物本体（各六个技能，检视台里冷却清零），额外带上 Studio 混沌技能。
  */
-export function createStudioPet(kind: StudioPetKind = 'gray'): ModularPet {
+export function createStudioPet(kind: StudioPetKind = 'gray'): PetModule {
+  if (kind === 'user') {
+    if (createUserPet === null) throw new Error('studio: no user pet (run `pawge studio` in a pet package)');
+    return createUserPet();
+  }
   if (kind === 'bookmark') {
     // 检视台要逐档连续走查同一技能：冷却清零（自主施放仍受 SkillFrequency 最小间隔约束）
     const skills = createBookmarkSkills().map((sk) => ({ ...sk, meta: { ...sk.meta, cooldownSec: 0 } }));

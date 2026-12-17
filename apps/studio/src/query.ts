@@ -1,6 +1,6 @@
 import type { StudioPetKind } from './studio-pet.js';
 
-const KINDS: ReadonlyArray<StudioPetKind> = ['gray', 'kit', 'bookmark', 'chameleon'];
+const KINDS: ReadonlyArray<StudioPetKind> = ['gray', 'kit', 'bookmark', 'chameleon', 'user'];
 const asKind = (v: string | null): StudioPetKind => KINDS.find((k) => k === v) ?? 'gray';
 
 /** `?kinds=bookmark,chameleon` 按顺序各加一只（异构同屏）；否则 `?pets=N&kind=K` 加 N 只同种 */

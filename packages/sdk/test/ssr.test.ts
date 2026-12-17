@@ -24,7 +24,8 @@ describe('服务端渲染安全（蓝图 7.5）', () => {
       import('@pawge/pet-chameleon'),
     ]);
     expect(mods).toHaveLength(17);
-  });
+    // 冷启动时要从源码转译十几个包：CI 与 e2e 并行时 5s 默认时限不够，这里只验“不抛错”，不验速度
+  }, 30_000);
 
   it('Node 中可以创建实例（只是不会挂载）', async () => {
     const { createPawgeWith, readHostEnv } = await import('../src/index.js');

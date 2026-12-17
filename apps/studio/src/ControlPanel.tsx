@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { StudioRuntime } from './runtime.js';
 import { SimBench } from './SimBench.js';
 import { SkillInspector } from './SkillInspector.js';
+import { USER_PET_AVAILABLE } from './studio-pet.js';
 
 export interface DebugFlags {
   readonly platforms: boolean;
@@ -45,6 +46,11 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
           <section>
             <h3>宠物</h3>
             <div className="row">
+              {USER_PET_AVAILABLE && (
+                <button type="button" id="studio-add-user" onClick={() => void runtime.addDummy('user')}>
+                  加一只你的宠物
+                </button>
+              )}
               <button type="button" id="studio-add" onClick={() => void runtime.addDummy()}>
                 加一只灰盒
               </button>

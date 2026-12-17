@@ -378,6 +378,11 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 - 修正（由验收发现）：① 编排 API 登记新节点后，宠物在同一帧内仍按旧快照校验目标，`castSkill` / `goToElement` 对刚登记的节点一律失败；现在感知登记后作废缓存快照，内核随即换用补测后的快照。② 拿不到所需绘制上下文时，`loadPet` 与换皮原先报 `ERR_PET_LOAD_FAILED`，改按蓝图 11.5 报 `ERR_SURFACE_UNAVAILABLE`（行为不变：旧宠或原方案留下）。③ 首页与图鉴的徽章原为 40px，小于平台最小宽度 48px，`lift` 永远找不到目标，改为 56px。
 - 尚未实现：默认方案即 3D 的第三方宠物在无 WebGL2 的浏览器上不会自动改用其 2D 方案（两只官方宠物默认都是 2D，不受影响）；`ERR_DOM_LEASE_DENIED` 在 1.0 中保留不发（租约被拒属于正常降级）。
 
+实现说明（P5.4）：
+- `tools/create-pawge-pet`（npm 名 `create-pawge-pet`，`pnpm create pawge-pet my-pet`）：把 `template/` 复制到目标目录并替换占位符。生成的宠物：角色规格与性格五维、灰盒躯体与渲染管线（就是 `dummy-box` 的那两个文件，依赖检查按同源副本逐字比对）、`kit-motion` 运动、`kit-brain` 大脑、一个示例技能（踩一踩）、中英词典、testkit 六组一致性测试、`package.json` 里的 Studio 预览配置。id 规则与内核一致，`pawge` 保留。DAG 新增元素 `scaffold`（契约、词表、工具包、testkit）。
+- 准出测试：在仓库里生成一只宠物，用工作区包源码跑它自带的测试（一致性套件全绿）并以严格选项做类型检查。
+- `@pawge/studio` 改为可发布：`bin/pawge.mjs` 提供 `pawge studio [--pet] [--export] [--port] [--host]`，入口与工厂名缺省读 `package.json` 的 `pawge.studio`；在相邻两个端口各起一个 Vite 开发服务器（第二个提供跨源 iframe）。作者宠物经虚拟模块 `virtual:pawge-studio/user-pet` 注入，Studio 新增宠物种类 `user`（`?kind=user` 与“加一只你的宠物”按钮），`@pawge/*` 去重保证内核与作者宠物用同一份包；仓库外运行时不用源码条件。端到端：脚手架生成宠物 → 在它的目录里运行 `pawge studio` → 宠物健康上台、示例技能可点播。
+
 阶段 5 之后（不在 1.0 实现范围内、需用户另行确认才执行）：9.4 第 3、4 条的分支改名、默认分支切换、`legacy-final` 标签、npm 首发 `1.0.0` 与旧包 `deprecated`、GitHub Pages 切换。
 
 ---

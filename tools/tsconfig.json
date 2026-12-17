@@ -7,8 +7,17 @@
     "declarationMap": false,
     "emitDeclarationOnly": true,
     "outDir": "../node_modules/.cache/tsc-tools",
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "noPropertyAccessFromIndexSignature": false
   },
-  "include": ["dag/**/*.mjs", "i18n/**/*.mjs", "lint-fixtures/verify.mjs", "eslint-plugin/**/*.mjs"]
+  "include": [
+    "dag/**/*.mjs",
+    "i18n/**/*.mjs",
+    "lint-fixtures/verify.mjs",
+    "eslint-plugin/**/*.mjs",
+    "create-pawge-pet/*.mjs",
+    "create-pawge-pet/test/**/*.mjs"
+  ]
 }

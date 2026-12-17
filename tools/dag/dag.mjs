@@ -28,7 +28,8 @@ export const ELEMENTS = [
   { type: 'site', pattern: 'apps/site', allow: ['contracts', 'sdk', 'pet'], note: '官方站点：只经 SDK 使用 Pawge' },
   { type: 'example', pattern: 'apps/examples', allow: ['contracts', 'sdk'], note: '接入形态示例与冒烟：只经 SDK 使用 Pawge' },
   { type: 'extension', pattern: 'apps/extension', allow: ['contracts', 'vocab', 'domain', 'core', 'kit', 'sdk', 'pet'], note: '扩展：第二个组装根' },
-  { type: 'tool', pattern: 'tools/*', allow: ['contracts', 'vocab', 'testkit', 'pet'], note: '仓库工具与脚手架' },
+  { type: 'scaffold', pattern: 'tools/create-pawge-pet', allow: ['contracts', 'vocab', 'kit', 'testkit'], note: '宠物脚手架：生成的宠物与宠物包同样只依赖契约与工具包（测试时用工作区包验证模板）' },
+  { type: 'tool', pattern: 'tools/*', allow: ['contracts', 'vocab', 'testkit', 'pet'], note: '仓库工具' },
 ];
 
 /**
@@ -42,7 +43,11 @@ export const FORBIDDEN_THIRD_PARTY = [{ dep: 'three', allowIn: [], reason: '底�
  * 工具包之间不互引，少量纯函数助手以同源副本形式存在。正文（去掉开头注释行与 import 行）必须逐字一致。
  * @type {ReadonlyArray<{ source: string; copy: string }>}
  */
-export const SHARED_COPIES = ['gaze', 'expression', 'palette'].map((n) => ({ source: `packages/kit-render-2d/src/${n}.ts`, copy: `packages/kit-render-3d/src/shared/${n}.ts` }));
+export const SHARED_COPIES = [
+  ...['gaze', 'expression', 'palette'].map((n) => ({ source: `packages/kit-render-2d/src/${n}.ts`, copy: `packages/kit-render-3d/src/shared/${n}.ts` })),
+  // 脚手架模板的灰盒躯体与管线就是 dummy-box 的那两件（蓝图 7.8 第 5 条）
+  ...['puppet', 'pipeline'].map((n) => ({ source: `pets/dummy-box/src/${n}.ts`, copy: `tools/create-pawge-pet/template/src/gray/${n}.ts` })),
+];
 
 /** 测试文件可以额外依赖 testkit（一致性套件与替身），但生产代码不行 */
 export const TEST_FILE_GLOBS = ['**/*.test.ts', '**/*.test.tsx', '**/test/**', '**/e2e/**', '**/__tests__/**'];
@@ -56,7 +61,7 @@ export const TEST_EXTRA_ALLOW = ['testkit'];
 export function elementForDir(relDir) {
   const [top, name] = relDir.split('/');
   if (top === 'pets') return ELEMENTS.find((e) => e.type === 'pet');
-  if (top === 'tools') return ELEMENTS.find((e) => e.type === 'tool');
+  if (top === 'tools') return ELEMENTS.find((e) => e.type === (name === 'create-pawge-pet' ? 'scaffold' : 'tool'));
   if (top === 'packages' && name !== undefined) {
     if (/** @type {readonly string[]} */ (DOMAIN_PACKAGES).includes(name)) return ELEMENTS.find((e) => e.type === 'domain');
     if (/** @type {readonly string[]} */ (KIT_PACKAGES).includes(name)) return ELEMENTS.find((e) => e.type === 'kit');

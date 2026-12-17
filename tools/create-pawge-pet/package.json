@@ -1,0 +1,33 @@
+{
+  "name": "create-pawge-pet",
+  "version": "0.0.0",
+  "description": "Pawge 宠物脚手架（蓝图 7.8 第 5 条）：pnpm create pawge-pet my-pet 生成基于灰盒的新宠物，开箱通过 @pawge/testkit 一致性套件",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "create-pawge-pet": "./index.mjs"
+  },
+  "exports": {
+    ".": "./scaffold.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "scaffold.mjs",
+    "template"
+  ],
+  "templateRanges": {
+    "pawge": "^1.0.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2",
+    "happy-dom": "^21.0.4"
+  },
+  "devDependencies": {
+    "@pawge/contracts": "workspace:*",
+    "@pawge/kit-brain": "workspace:*",
+    "@pawge/kit-motion": "workspace:*",
+    "@pawge/kit-skills": "workspace:*",
+    "@pawge/testkit": "workspace:*",
+    "@pawge/vocab": "workspace:*",
+    "@types/node": "^22.20.8"
+  }
+}

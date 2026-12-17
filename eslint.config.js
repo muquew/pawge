@@ -30,7 +30,7 @@ const boundaryPolicies = ELEMENTS.map((e) => ({
 
 export default tseslint.config(
   {
-    ignores: ['**/node_modules/**', '**/dist/**', '**/coverage/**', '**/.astro/**', 'tools/lint-fixtures/cases/**'],
+    ignores: ['**/node_modules/**', '**/dist/**', '**/coverage/**', '**/.astro/**', 'tools/lint-fixtures/cases/**', 'tools/create-pawge-pet/template/**', 'tools/create-pawge-pet/.generated/**'],
   },
   js.configs.recommended,
   {

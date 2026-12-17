@@ -1,0 +1,38 @@
+---
+/** 配置参考的一张表；说明文字里的 `反引号` 渲染为 <code> */
+import type { RefRow } from '../data/reference';
+import type { Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+  rows: ReadonlyArray<RefRow>;
+  caption: string;
+  showDefault?: boolean;
+  typeLabel?: string;
+}
+const { lang, rows, caption, showDefault = false, typeLabel } = Astro.props;
+const zh = lang === 'zh';
+const parts = (text: string): Array<{ code: boolean; text: string }> =>
+  text.split('`').map((t, i) => ({ code: i % 2 === 1, text: t }));
+---
+<table>
+  <caption class="visually-hidden">{caption}</caption>
+  <thead>
+    <tr>
+      <th scope="col">{zh ? '名称' : 'Name'}</th>
+      <th scope="col">{typeLabel ?? (zh ? '类型' : 'Type')}</th>
+      {showDefault && <th scope="col">{zh ? '默认' : 'Default'}</th>}
+      <th scope="col">{zh ? '说明' : 'Description'}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {rows.map((r) => (
+      <tr id={`ref-${r.name}`}>
+        <th scope="row"><code>{r.name}</code></th>
+        <td><code>{r.type}</code></td>
+        {showDefault && <td><code>{r.def ?? '—'}</code></td>}
+        <td>{parts(r.text[lang]).map((p) => (p.code ? <code>{p.text}</code> : p.text))}</td>
+      </tr>
+    ))}
+  </tbody>
+</table>

@@ -112,4 +112,9 @@ export default tseslint.config(
     files: ['apps/extension/src/popup/**/*.ts'],
     rules: { 'pawge/no-host-content-read': 'off' },
   },
+  {
+    // 官方站点的页面脚本操作的是站点自己的控件（控制栏、图鉴按钮），站点就是宿主本身；宠物运行时仍受全部隐私规则约束
+    files: ['apps/site/src/scripts/**/*.ts'],
+    rules: { 'pawge/no-host-content-read': 'off' },
+  },
 );

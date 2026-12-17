@@ -237,11 +237,11 @@ describe('6 步热切换事务（蓝图 7.1）', () => {
     // 旧画布已随分配回收：宠物以原方案重新绑定躯体与管线
     expect(h.log).toEqual(['sandbox.rollback(slot-1,unmount)', 'stage.release(slot-1)', 'stage.allocate(slot-1,webgl2)', 'stage.allocate(slot-1,canvas2d)', 'v.setVariant:a']);
     expect(changes).toEqual([]);
-    expect(h.errors).toMatchObject([{ code: 'ERR_PET_LOAD_FAILED', recoverable: true, slotId: 'slot-1' }]);
+    expect(h.errors).toMatchObject([{ code: 'ERR_SURFACE_UNAVAILABLE', recoverable: true, slotId: 'slot-1' }]);
     expect(h.kernel.getStatus().slots).toMatchObject([{ petId: 'v', healthy: true, variant: 'a' }]);
   });
 
-  it('loadPet：新宠需要的上下文拿不到时按挂载失败处理，旧宠原样回来', async () => {
+  it('loadPet：新宠需要的上下文拿不到时以 ERR_SURFACE_UNAVAILABLE 失败，旧宠原样回来', async () => {
     await h.kernel.loadPet(new ProbePet(h.log, { id: 'old' }));
     const stage = h.rt.stage();
     const alloc = stage.allocateSlotSurfaces.bind(stage);
@@ -250,7 +250,7 @@ describe('6 步热切换事务（蓝图 7.1）', () => {
       return alloc(slotId, mode);
     };
     h.log.length = 0;
-    await expect(h.kernel.loadPet(new ProbePet(h.log, { id: 'gl', renderMode: 'webgl2' }), 'slot-1')).rejects.toMatchObject({ code: 'ERR_PET_LOAD_FAILED', recoverable: true });
+    await expect(h.kernel.loadPet(new ProbePet(h.log, { id: 'gl', renderMode: 'webgl2' }), 'slot-1')).rejects.toMatchObject({ code: 'ERR_SURFACE_UNAVAILABLE', recoverable: true });
     expect(h.log).not.toContain('gl.mount');
     expect(h.kernel.getStatus().slots).toMatchObject([{ slotId: 'slot-1', petId: 'old', healthy: true }]);
   });
@@ -715,6 +715,22 @@ describe('PawgeDirector（蓝图 7.4）', () => {
     expect(pet.commands.at(-1)).toMatchObject({ type: 'goToPlatform' });
     expect(h.kernel.director.goToElement('#missing')).toBe(false);
     expect(h.kernel.director.goToElement('::bad selector')).toBe(false);
+    el.remove();
+  });
+
+  it('编排 API 登记的新节点在同一帧内就进入宠物看到的快照', async () => {
+    const pet = new ProbePet(h.log);
+    await h.kernel.addPet(pet);
+    h.frames(1);
+    const el = document.createElement('button');
+    document.body.append(el);
+    // 感知补测后快照里多了这个节点对应的平台；宠物在同一帧内按快照校验目标
+    const p = h.rt.perception();
+    const fresh = { ...p.snapshot, platforms: [...p.snapshot.platforms, platform('late', { x: 40, y: 300, width: 120, height: 40 }, { semantic: 'control', material: 'control' })] };
+    p.snapshot = fresh;
+    expect(pet.world?.getSnapshot()).not.toBe(fresh);
+    expect(h.kernel.director.goToElement(el)).toBe(true);
+    expect(pet.world?.getSnapshot()).toBe(fresh);
     el.remove();
   });
 

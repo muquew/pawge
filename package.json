@@ -16,7 +16,7 @@
     "i18n:check": "node tools/i18n/run.mjs",
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm lint:fixtures && pnpm deps:check && pnpm test && pnpm build && pnpm i18n:check && pnpm e2e",
-    "e2e": "pnpm -r --if-present run e2e"
+    "e2e": "pnpm -r --no-bail --if-present run e2e"
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",

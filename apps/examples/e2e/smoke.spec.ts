@@ -59,9 +59,10 @@ for (const [name, path, togglable] of [
     await page.waitForTimeout(1500);
     expect(await probe(page)).toEqual({ hosts: 1, slots: BOTH, mounted: true });
     if (togglable) {
-      await page.locator('#toggle').click();
+      // 直接派发 click：宠物可能正站在开关上，真实指针会按到宠物（这正是设计），而这里要验的是组件卸载
+      await page.locator('#toggle').dispatchEvent('click');
       await expect.poll(() => page.evaluate(() => document.querySelectorAll('pawge-stage-host').length), { timeout: 10_000 }).toBe(0);
-      await page.locator('#toggle').click();
+      await page.locator('#toggle').dispatchEvent('click');
       await expect.poll(() => probe(page), { timeout: 15_000 }).toEqual({ hosts: 1, slots: BOTH, mounted: true });
     }
     expect(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)).toEqual([]);
@@ -96,7 +97,12 @@ test('ESM 入口：站长经 PawgeDirector 编排（施放、走向元素、说�
     const bookmark = slots.find((s) => s.petId === 'bookmark')?.slotId;
     const events: string[] = [];
     const off = p.on('skill', (e) => events.push(`${e.petId}:${e.skillId}:${e.stage}`));
-    const walked = p.director.goToElement('#card', { slotId: bookmark });
+    // 刚上台的宠物可能还在下落：落地前编排会被拒，稍等重试（与站长的正常用法一致）
+    let walked = false;
+    for (let i = 0; i < 50 && !walked; i++) {
+      walked = p.director.goToElement('#card', { slotId: bookmark });
+      if (!walked) await new Promise((r) => setTimeout(r, 100));
+    }
     p.director.say('你好', { slotId: bookmark });
     const done = new Promise<void>((resolve) => {
       const stop = p.on('skill', (e) => {

@@ -199,6 +199,7 @@ export class DomPerception implements PerceptionController {
     this.#scanner.enqueueSubtree(el);
     this.#scanner.step(this.#now() + 4); // 即时补测：栈顶就是它，先测它
     this.#geomVersion++;
+    this.#snapshot = null; // 同一帧内紧接着的 getSnapshot() 就要看得到它（编排 API 随后即按快照校验目标）
     if (this.#scanner.running) this.#idle.schedule();
     return this.#byElement.get(el)?.id ?? this.#registrar.register(el);
   }

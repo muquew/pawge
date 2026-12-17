@@ -1,0 +1,78 @@
+---
+import Base from '../../../../layouts/Base.astro';
+import RefTable from '../../../../components/RefTable.astro';
+import { DIAGNOSTICS, DIRECTOR, ERRORS, EVENTS, INSTANCE, LANDMARKS, OPTIONS } from '../../../../data/reference';
+import { href, langPaths, type Lang } from '../../../../i18n/ui';
+
+export function getStaticPaths() {
+  return langPaths();
+}
+const lang = Astro.params.lang as Lang;
+const zh = lang === 'zh';
+const sections = [
+  { id: 'options', title: zh ? 'PawgeOptions 选项' : 'PawgeOptions' },
+  { id: 'landmarks', title: zh ? 'data-pawge-* 地标' : 'data-pawge-* landmarks' },
+  { id: 'director', title: zh ? 'PawgeDirector 编排 API' : 'PawgeDirector API' },
+  { id: 'instance', title: zh ? '实例方法' : 'Instance methods' },
+  { id: 'events', title: zh ? '事件' : 'Events' },
+  { id: 'diagnostics', title: zh ? '诊断字段' : 'Diagnostics' },
+  { id: 'errors', title: zh ? '错误码' : 'Error codes' },
+] as const;
+const title = (id: (typeof sections)[number]['id']): string => sections.find((s) => s.id === id)?.title ?? id;
+const directorExample = `const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark] });
+await pawge.mount();
+
+// ${zh ? '新功能上线：带访客去看一眼' : 'Show visitors a new feature'}
+pawge.director.goToElement('#new-feature');
+pawge.director.say(${zh ? "'这里有新东西！'" : "'Something new here!'"}, { durationMs: 4000, announce: true });
+
+pawge.on('skill', (e) => {
+  if (e.stage === 'complete') console.log(e.petId, e.skillId);
+});`;
+const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…</header>
+<aside data-pawge-perch="preferred">…</aside>
+<form data-pawge-sensitive>…</form>
+<pre data-pawge-material="code">…</pre>
+<div class="editor" data-pawge-ignore>…</div>`;
+---
+<Base lang={lang} path="docs/reference/" title={zh ? '配置参考' : 'Reference'} description={zh ? 'PawgeOptions 全部选项、data-pawge-* 地标、PawgeDirector 编排 API、事件、诊断字段与错误码。' : 'Every PawgeOptions field, data-pawge-* landmarks, the PawgeDirector API, events, diagnostics and error codes.'}>
+  <div class="doc">
+    <nav class="toc" aria-label={zh ? '本页目录' : 'On this page'}>
+      <p class="toc-title">{zh ? '本页目录' : 'On this page'}</p>
+      <ol>{sections.map((s) => <li><a href={`#${s.id}`}>{s.title}</a></li>)}</ol>
+    </nav>
+    <article class="prose wide">
+      <h1>{zh ? '配置参考' : 'Reference'}</h1>
+      <p class="lead">{zh ? '这里列出 @pawge/sdk 对站长公开的全部接口。名称与类型和 @pawge/contracts 保持一致，并由测试逐项核对。' : 'Everything @pawge/sdk exposes to site owners. Names and types match @pawge/contracts and are checked item by item by tests.'}</p>
+
+      <h2 id="options">{title('options')}</h2>
+      <p>{zh ? '传给 ' : 'Passed to '}<code>createPawge(options)</code>{zh ? '。单标签脚本的 ' : '. The single-tag script’s '}<code>data-*</code>{zh ? ' 属性与之一一对应，见' : ' attributes map onto them; see '}<a href={href(lang, 'docs/start/')}>{zh ? '快速开始' : 'Get started'}</a>{zh ? '。不合法的值回到默认值。' : '. Invalid values fall back to the default.'}</p>
+      <RefTable lang={lang} rows={OPTIONS} caption={title('options')} showDefault />
+
+      <h2 id="landmarks">{title('landmarks')}</h2>
+      <p>{zh ? '不用写代码，在 HTML 上加属性就能告诉宠物哪里可以玩、哪里请别碰。不认识的 data-pawge-* 一律忽略，开启 debug 时会告警。' : 'No code needed: add attributes to your HTML to tell pets where to play and what to leave alone. Unknown data-pawge-* attributes are ignored, with a warning in debug mode.'}</p>
+      <RefTable lang={lang} rows={LANDMARKS} caption={title('landmarks')} typeLabel={zh ? '取值' : 'Value'} />
+      <pre tabindex="0"><code class="language-html">{landmarkExample}</code></pre>
+
+      <h2 id="director">{title('director')}</h2>
+      <p>{zh ? '经 ' : 'Through '}<code>pawge.director</code>{zh ? ' 编排站点向导与彩蛋。所有编排都受安全裁决约束：敏感输入聚焦或弹窗打开时，宠物不会执行。' : ' you can script site tours and easter eggs. Everything stays subject to the safety verdict: pets will not act while a sensitive field is focused or a dialog is open.'}</p>
+      <RefTable lang={lang} rows={DIRECTOR} caption={title('director')} typeLabel={zh ? '签名' : 'Signature'} />
+      <pre tabindex="0"><code class="language-ts">{directorExample}</code></pre>
+
+      <h2 id="instance">{title('instance')}</h2>
+      <RefTable lang={lang} rows={INSTANCE} caption={title('instance')} typeLabel={zh ? '签名' : 'Signature'} />
+
+      <h2 id="events">{title('events')}</h2>
+      <p>{zh ? '用 ' : 'Subscribe with '}<code>pawge.on(event, handler)</code>{zh ? ' 订阅；处理函数抛出的异常不会影响宠物，只记入诊断。' : '; an exception thrown by a handler never affects the pets and is only recorded in diagnostics.'}</p>
+      <RefTable lang={lang} rows={EVENTS} caption={title('events')} typeLabel={zh ? '载荷' : 'Payload'} />
+
+      <h2 id="diagnostics">{title('diagnostics')}</h2>
+      <p><code>pawge.getDiagnostics()</code>{zh ? ' 返回的快照。Pawge 从不向控制台打印日志，排查问题时看这里。' : ' returns this snapshot. Pawge never logs to the console; look here when troubleshooting.'}</p>
+      <RefTable lang={lang} rows={DIAGNOSTICS} caption={title('diagnostics')} />
+
+      <h2 id="errors">{title('errors')}</h2>
+      <p>{zh ? '经 ' : 'Reported through the '}<code>error</code>{zh ? ' 事件发出。recoverable 表示宠物和页面都还好好的，你可以重试或忽略。' : ' event. recoverable means the pets and the page are fine; retry or ignore as you wish.'}</p>
+      <RefTable lang={lang} rows={ERRORS} caption={title('errors')} typeLabel={zh ? '性质' : 'Kind'} />
+    </article>
+  </div>
+</Base>

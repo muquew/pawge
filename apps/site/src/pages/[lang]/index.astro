@@ -1,0 +1,122 @@
+---
+import Base from '../../layouts/Base.astro';
+import { href, langPaths, type Lang } from '../../i18n/ui';
+
+export function getStaticPaths() {
+  return langPaths();
+}
+const lang = Astro.params.lang as Lang;
+const zh = lang === 'zh';
+const snippet = '<script src="https://unpkg.com/@pawge/sdk/dist/pawge.iife.js" data-pets="bookmark,chameleon" defer></script>';
+const verbs = zh
+  ? [
+      ['press 踩', '正文里的按钮、卡片'],
+      ['tilt 拽', '“收藏”“分享”这类按钮'],
+      ['bump 撞', '卡片的边'],
+      ['fold 折', '卡片右上角'],
+      ['pluck 抠', '小节标题里的字'],
+      ['lift 叼', '侧栏的小徽章'],
+      ['lens 放大', '段落与代码块'],
+      ['mark 划线 / 盖章', '段落末尾、标题'],
+    ]
+  : [
+      ['press', 'buttons and cards in the article'],
+      ['tilt', 'buttons such as “Save” and “Share”'],
+      ['bump', 'card edges'],
+      ['fold', 'the top-right corner of a card'],
+      ['pluck', 'letters in a section heading'],
+      ['lift', 'the small badges in the sidebar'],
+      ['lens', 'paragraphs and code blocks'],
+      ['mark', 'the end of a paragraph, headings'],
+    ];
+---
+<Base lang={lang} path="" title={zh ? '首页' : 'Home'} description={zh ? 'Pawge：住在网页上的小伙伴。两只旗舰宠物住在这篇文章里，八个互动动词都有目标可以试。' : 'Pawge: a little companion that lives on web pages. Two flagship pets live on this article, with something to try for every one of the eight verbs.'}>
+  <section class="hero" aria-labelledby="hero-title">
+    <h1 id="hero-title">{zh ? '住在网页上的小伙伴' : 'A little companion that lives on your web pages'}</h1>
+    <p class="lead">{zh
+      ? 'Pawge 让一只小宠物住进网页：它在标题上散步、在卡片边上打盹，会踩按钮、折书角、给读完的段落盖章——全部在不改动页面的前提下完成，离开时不留一丝痕迹。'
+      : 'Pawge lets a small pet move into a web page. It strolls along headings, naps on card edges, presses buttons, dog-ears corners and stamps the paragraphs you finish — all without changing the page, and it leaves no trace when it goes.'}</p>
+    <div class="install">
+      <pre tabindex="0" aria-label={zh ? '一行安装代码' : 'One-line install'}><code>{snippet}</code></pre>
+      <a class="button primary" href={href(lang, 'docs/start/')}>{zh ? '装进我的网站' : 'Add it to my site'}</a>
+      <a class="button" href={href(lang, 'extension/')}>{zh ? '试用浏览器扩展' : 'Try the browser extension'}</a>
+    </div>
+  </section>
+
+  <form class="controls" id="pet-controls" hidden aria-labelledby="controls-legend">
+    <fieldset>
+      <legend id="controls-legend">{zh ? '宠物控制栏' : 'Pet controls'}</legend>
+      <label><input type="checkbox" name="pet" value="bookmark" />{zh ? '书签精灵' : 'Bookmark Sprite'}</label>
+      <label><input type="checkbox" name="pet" value="chameleon" />{zh ? '像素变色龙' : 'Pixel Chameleon'}</label>
+      <label>{zh ? '书签精灵的美术方案' : 'Bookmark Sprite art style'}
+        <select name="variant-bookmark">
+          <option value="rig">{zh ? '2D 骨骼' : '2D rig'}</option>
+          <option value="vector">{zh ? '程序化矢量' : 'Procedural vector'}</option>
+          <option value="toon3d">{zh ? '3D 平面化' : 'Flat-shaded 3D'}</option>
+        </select>
+      </label>
+      <label>{zh ? '效果深度' : 'Effect depth'}
+        <select name="domEffects">
+          <option value="full">{zh ? '完整' : 'Full'}</option>
+          <option value="composite-only">{zh ? '轻微' : 'Light'}</option>
+          <option value="overlay-only">{zh ? '只在覆盖层' : 'Overlay only'}</option>
+          <option value="off">{zh ? '不碰页面' : 'Never touch the page'}</option>
+        </select>
+      </label>
+      <label><input type="checkbox" name="muted" />{zh ? '静音' : 'Muted'}</label>
+      <p class="visually-hidden" role="status" aria-live="polite" id="controls-status"></p>
+    </fieldset>
+  </form>
+
+  <div class="article">
+    <article aria-labelledby="article-title">
+      <h2 id="article-title">{zh ? '一页书的一生' : 'The life of a page'}</h2>
+      <p>{zh
+        ? '每一本被翻开的书里，都夹着一点没被读完的时间。书签记得你停在哪里，也记得你在哪一句话上多看了一眼。它不催你，只是安静地等，等你哪天回来，把那一行读完。'
+        : 'Every open book holds a little unread time. A bookmark remembers where you stopped, and which sentence you lingered on. It never hurries you; it just waits quietly for the day you come back to finish that line.'}</p>
+      <figure class="figure">
+        <img src="/images/reading-nook.svg" alt={zh ? '插画：摊开的书、一排书脊和一只钟' : 'Illustration: an open book, a row of book spines and a clock'} width="640" height="300" />
+        <figcaption>{zh ? '阅读角。宠物会在图片上方停留，但不会遮住你正在看的地方。' : 'The reading nook. Pets may rest above the picture but never cover what you are looking at.'}</figcaption>
+      </figure>
+      <section class="card" aria-labelledby="s1">
+        <h3 id="s1">{zh ? '纸张会记住折痕' : 'Paper remembers its folds'}</h3>
+        <p>{zh
+          ? '折过的角，即使抚平，也会留下一道浅浅的线。这道线不是伤痕，而是一个记号：这里曾经有人停下来。'
+          : 'A folded corner, even smoothed flat, keeps a faint line. It is not a scar but a mark: someone paused here once.'}</p>
+        <div class="row"><button type="button">{zh ? '收藏' : 'Save'}</button><button type="button">{zh ? '分享' : 'Share'}</button></div>
+      </section>
+      <section class="card" aria-labelledby="s2">
+        <h3 id="s2">{zh ? '慢慢读，也是一种速度' : 'Reading slowly is a speed too'}</h3>
+        <p>{zh
+          ? '有些句子适合一口气读完，有些句子要停下来，在心里再念一遍。宠物会挑你读完的段落，在末尾轻轻盖一个章。'
+          : 'Some sentences are meant to be read in one breath; others ask you to stop and say them again in your head. The pet picks a paragraph you have finished and gently stamps its end.'}</p>
+        <pre><code>{zh ? '// 站长可以让宠物去任何地方\npawge.director.goToElement(\'#article-title\');' : "// Site owners can send the pet anywhere\npawge.director.goToElement('#article-title');"}</code></pre>
+      </section>
+      <section class="card" aria-labelledby="s3">
+        <h3 id="s3">{zh ? '离开时，不留痕迹' : 'Leave no trace'}</h3>
+        <p>{zh
+          ? '宠物借走的每一个字都会还回来，折起的每一个角都会抚平。它从不改写页面的内容，也从不读取你输入的文字。'
+          : 'Every letter the pet borrows is returned and every corner it folds is smoothed out. It never rewrites the page and never reads what you type.'}</p>
+        <div class="row"><button type="button">{zh ? '继续阅读' : 'Keep reading'}</button><span class="badge">{zh ? '已读' : 'Read'}</span><span class="badge">{zh ? '收藏' : 'Saved'}</span></div>
+      </section>
+    </article>
+    <aside aria-labelledby="verbs-title">
+      <section class="card">
+        <h2 id="verbs-title">{zh ? '八个互动动词' : 'Eight interaction verbs'}</h2>
+        <ul class="verbs">
+          {verbs.map(([v, where]) => <li><strong>{v}</strong> — {where}</li>)}
+        </ul>
+        <p class="muted">{zh ? '右键或长按宠物打开菜单，可以点播技能。' : 'Right-click or long-press a pet to open its menu and cast a skill.'}</p>
+        <div class="row" aria-label={zh ? '小徽章' : 'Badges'}>
+          <img src="/images/badge-leaf.svg" alt={zh ? '叶子徽章' : 'Leaf badge'} width="56" height="56" />
+          <img src="/images/badge-star.svg" alt={zh ? '星星徽章' : 'Star badge'} width="56" height="56" />
+          <img src="/images/badge-heart.svg" alt={zh ? '爱心徽章' : 'Heart badge'} width="56" height="56" />
+        </div>
+      </section>
+    </aside>
+  </div>
+  <script>
+    import { startControls } from '../../scripts/home-controls';
+    startControls();
+  </script>
+</Base>

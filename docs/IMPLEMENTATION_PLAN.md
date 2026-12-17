@@ -369,6 +369,15 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 - 三目标：`dist/chromium`（Service Worker，`use_dynamic_url`）、`dist/firefox`（事件页、gecko 标识，`web-ext lint` 冒烟，唯一允许的警告是按扩展地址动态加载运行时）、`dist/safari`（`pnpm --filter @pawge/extension safari:wrap` 在 macOS 上用 Xcode 转换器生成包装工程，其他系统打印命令）。
 - 端到端（Chromium 加载 `dist/chromium-e2e`，仅此构建预授予本机测试主机权限）：127.0.0.1 与 localhost 两站之间切换标签，宠物带交接包漫游且同一时刻只在一个标签页；站长 SDK 先到时扩展让位、站长 SDK 后到时扩展舞台被请走，页面上始终只有一个舞台；meta off 与 Popup 的静音、本站关闭即时生效。
 
+实现说明（P5.3）：
+- `apps/site` 用 Astro 静态输出 25 页（中英各 12 页 + 根路径语言选择），样式与脚本一律外链，Markdown 代码块用只输出 class 的 Prism；页面在 `<meta>` CSP 下运行，端到端服务器另以响应头下发同一策略并加 `require-trusted-types-for 'script'`，证明宠物在 Trusted Types 下零违规。文档页正文是构建期 HTML，禁用 JS 时完整可读；只在有 JS 时才有用的控件默认 `hidden`。
+- 每一页都是真实宿主：访客在首页控制栏选的宠物、方案、效果深度与静音存在本机，换页沿用；宠物图鉴的单宠页锁定该宠物。配置参考页的数据表由单测逐项对账契约源码（选项、编排 API、实例方法、事件、诊断、错误码）与感知 / DOM 沙箱实际读取的 `data-pawge-*` 属性。
+- 试验场：吸顶栏、内外两层独立滚动区、`sandbox` 加载的跨源 iframe、原生 `<dialog>` 与高 `z-index` 自定义弹窗、密码与卡号框、循环播放的静音视频（6 秒，几 KB）。
+- 扩展下载：站点构建最后把 `apps/extension/dist` 的三个目标打成 zip（固定时间戳、同输入同字节）并附 `.sha256`；站点不依赖扩展代码，产物缺失时先构建扩展。
+- 验收：Chromium 上 axe（WCAG 2.2 AA + best-practice）全部页面零严重问题、深色模式对比度零问题，Lighthouse 无障碍 10 个代表页均 ≥ 95；三引擎跑每页零 CSP 违规零错误、无 JS 可读、首访语言跳转、控制栏持久化、图鉴技能点播、试验场弹窗焦点。
+- 修正（由验收发现）：① 编排 API 登记新节点后，宠物在同一帧内仍按旧快照校验目标，`castSkill` / `goToElement` 对刚登记的节点一律失败；现在感知登记后作废缓存快照，内核随即换用补测后的快照。② 拿不到所需绘制上下文时，`loadPet` 与换皮原先报 `ERR_PET_LOAD_FAILED`，改按蓝图 11.5 报 `ERR_SURFACE_UNAVAILABLE`（行为不变：旧宠或原方案留下）。③ 首页与图鉴的徽章原为 40px，小于平台最小宽度 48px，`lift` 永远找不到目标，改为 56px。
+- 尚未实现：默认方案即 3D 的第三方宠物在无 WebGL2 的浏览器上不会自动改用其 2D 方案（两只官方宠物默认都是 2D，不受影响）；`ERR_DOM_LEASE_DENIED` 在 1.0 中保留不发（租约被拒属于正常降级）。
+
 实现说明（P5.4）：
 - `tools/create-pawge-pet`（npm 名 `create-pawge-pet`，`pnpm create pawge-pet my-pet`）：把 `template/` 复制到目标目录并替换占位符。生成的宠物：角色规格与性格五维、灰盒躯体与渲染管线（就是 `dummy-box` 的那两个文件，依赖检查按同源副本逐字比对）、`kit-motion` 运动、`kit-brain` 大脑、一个示例技能（踩一踩）、中英词典、testkit 六组一致性测试、`package.json` 里的 Studio 预览配置。id 规则与内核一致，`pawge` 保留。DAG 新增元素 `scaffold`（契约、词表、工具包、testkit）。
 - 准出测试：在仓库里生成一只宠物，用工作区包源码跑它自带的测试（一致性套件全绿）并以严格选项做类型检查。

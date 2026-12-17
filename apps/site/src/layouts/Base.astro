@@ -1,0 +1,67 @@
+---
+import '../styles/site.css';
+import { SITE_CSP } from '../data/csp';
+import { NAV, REPO_URL, href, otherLang, t, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+  /** 不含语言前缀的路径，如 `pets/`；首页为空串 */
+  path: string;
+  title: string;
+  description: string;
+  /** 本页住哪几只官方宠物（逗号分隔）；空串表示本页不放宠物 */
+  pets?: string;
+  /** 本页的宠物由页面决定（如宠物图鉴的单宠页），不跟随访客在首页控制栏里的选择 */
+  lockPets?: boolean;
+}
+const { lang, path, title, description, pets = 'bookmark,chameleon', lockPets = false } = Astro.props;
+const other = otherLang(lang);
+const isCurrent = (p: string): boolean => (p === '' ? path === '' : path.startsWith(p));
+---
+<!doctype html>
+<html lang={lang === 'zh' ? 'zh-CN' : 'en'}>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content={SITE_CSP} />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{path === '' ? `Pawge — ${t(lang, 'site.tagline')}` : `${title} · Pawge`}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate" hreflang="zh-CN" href={href('zh', path)} />
+    <link rel="alternate" hreflang="en" href={href('en', path)} />
+  </head>
+  <body data-lang={lang} data-pets={pets} data-pets-locked={lockPets ? '' : undefined}>
+    <a class="skip" href="#main">{t(lang, 'skip')}</a>
+    <header class="site-header">
+      <div class="inner">
+        <a class="brand" href={href(lang, '')}><img src="/favicon.svg" alt="" width="28" height="28" />Pawge</a>
+        <nav class="site-nav" aria-label={t(lang, 'nav.label')}>
+          <ul>
+            {NAV.map((n) => (
+              <li><a href={href(lang, n.path)} aria-current={isCurrent(n.path) ? 'page' : undefined}>{t(lang, n.key)}</a></li>
+            ))}
+          </ul>
+        </nav>
+        <a class="lang-switch" href={href(other, path)} hreflang={other === 'zh' ? 'zh-CN' : 'en'} lang={other === 'zh' ? 'zh-CN' : 'en'} data-lang-switch={other}>{t(lang, 'lang.switch')}</a>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <slot />
+      {pets !== '' && <noscript><p class="muted">{t(lang, 'pets.noscript')}</p></noscript>}
+    </main>
+    <footer class="site-footer">
+      <div class="inner">
+        <span>{t(lang, 'footer.license')}</span>
+        <span>{t(lang, 'footer.noTracking')}</span>
+        <a href={REPO_URL}>{t(lang, 'footer.source')}</a>
+      </div>
+    </footer>
+    <script>
+      import { rememberLangChoice } from '../scripts/lang-redirect';
+      import { startSitePets } from '../scripts/site-pawge';
+      rememberLangChoice();
+      startSitePets();
+    </script>
+  </body>
+</html>

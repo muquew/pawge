@@ -1,0 +1,46 @@
+{
+  "name": "__PACKAGE_NAME__",
+  "version": "0.1.0",
+  "description": "__PET_NAME__：一只 Pawge 宠物",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "studio": "pawge studio",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "pawge": {
+    "studio": {
+      "pet": "./src/index.ts",
+      "export": "__PET_FACTORY__"
+    }
+  },
+  "peerDependencies": {
+    "@pawge/contracts": "__PAWGE_RANGE__"
+  },
+  "dependencies": {
+    "@pawge/contracts": "__PAWGE_RANGE__",
+    "@pawge/kit-brain": "__PAWGE_RANGE__",
+    "@pawge/kit-motion": "__PAWGE_RANGE__",
+    "@pawge/kit-skills": "__PAWGE_RANGE__",
+    "@pawge/vocab": "__PAWGE_RANGE__"
+  },
+  "devDependencies": {
+    "@pawge/studio": "__PAWGE_RANGE__",
+    "@pawge/testkit": "__PAWGE_RANGE__",
+    "happy-dom": "__HAPPY_DOM_RANGE__",
+    "typescript": "__TYPESCRIPT_RANGE__",
+    "vitest": "__VITEST_RANGE__"
+  }
+}

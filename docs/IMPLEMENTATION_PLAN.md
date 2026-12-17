@@ -369,6 +369,11 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 - 三目标：`dist/chromium`（Service Worker，`use_dynamic_url`）、`dist/firefox`（事件页、gecko 标识，`web-ext lint` 冒烟，唯一允许的警告是按扩展地址动态加载运行时）、`dist/safari`（`pnpm --filter @pawge/extension safari:wrap` 在 macOS 上用 Xcode 转换器生成包装工程，其他系统打印命令）。
 - 端到端（Chromium 加载 `dist/chromium-e2e`，仅此构建预授予本机测试主机权限）：127.0.0.1 与 localhost 两站之间切换标签，宠物带交接包漫游且同一时刻只在一个标签页；站长 SDK 先到时扩展让位、站长 SDK 后到时扩展舞台被请走，页面上始终只有一个舞台；meta off 与 Popup 的静音、本站关闭即时生效。
 
+实现说明（P5.4）：
+- `tools/create-pawge-pet`（npm 名 `create-pawge-pet`，`pnpm create pawge-pet my-pet`）：把 `template/` 复制到目标目录并替换占位符。生成的宠物：角色规格与性格五维、灰盒躯体与渲染管线（就是 `dummy-box` 的那两个文件，依赖检查按同源副本逐字比对）、`kit-motion` 运动、`kit-brain` 大脑、一个示例技能（踩一踩）、中英词典、testkit 六组一致性测试、`package.json` 里的 Studio 预览配置。id 规则与内核一致，`pawge` 保留。DAG 新增元素 `scaffold`（契约、词表、工具包、testkit）。
+- 准出测试：在仓库里生成一只宠物，用工作区包源码跑它自带的测试（一致性套件全绿）并以严格选项做类型检查。
+- `@pawge/studio` 改为可发布：`bin/pawge.mjs` 提供 `pawge studio [--pet] [--export] [--port] [--host]`，入口与工厂名缺省读 `package.json` 的 `pawge.studio`；在相邻两个端口各起一个 Vite 开发服务器（第二个提供跨源 iframe）。作者宠物经虚拟模块 `virtual:pawge-studio/user-pet` 注入，Studio 新增宠物种类 `user`（`?kind=user` 与“加一只你的宠物”按钮），`@pawge/*` 去重保证内核与作者宠物用同一份包；仓库外运行时不用源码条件。端到端：脚手架生成宠物 → 在它的目录里运行 `pawge studio` → 宠物健康上台、示例技能可点播。
+
 阶段 5 之后（不在 1.0 实现范围内、需用户另行确认才执行）：9.4 第 3、4 条的分支改名、默认分支切换、`legacy-final` 标签、npm 首发 `1.0.0` 与旧包 `deprecated`、GitHub Pages 切换。
 
 ---

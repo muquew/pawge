@@ -67,14 +67,15 @@ export class SmartSpawnSolver {
 
 /**
  * 多宠并坐（蓝图 8.3 第 2 条）：在同一台面上为自己预约一个与所有同伴相距 ≥ spacing 的栖息点。
+ * `gaps` 可为每个同伴单独给出最小间距（体型宽的同伴需要更大的间距，身体才不会叠在一起），缺省用 `spacing`。
  * 从期望点向两侧交替搜索；整段都挤不下时返回期望点本身（软排斥稍后慢慢推开）。
  */
-export function reservePerch(desired: number, lo: number, hi: number, peerXs: ReadonlyArray<number>, spacing: number): number {
-  const ok = (x: number): boolean => peerXs.every((px) => Math.abs(px - x) >= spacing - 0.5);
+export function reservePerch(desired: number, lo: number, hi: number, peerXs: ReadonlyArray<number>, spacing: number, gaps?: ReadonlyArray<number>): number {
+  const ok = (x: number): boolean => peerXs.every((px, i) => Math.abs(px - x) >= Math.max(spacing, gaps?.[i] ?? 0) - 0.5);
   if (hi < lo) return (lo + hi) / 2;
   const start = Math.min(hi, Math.max(lo, desired));
   if (ok(start)) return start;
-  const stepPx = Math.max(4, spacing / 6);
+  const stepPx = Math.max(4, Math.max(spacing, ...(gaps ?? [])) / 6);
   for (let d = stepPx; d <= hi - lo + stepPx; d += stepPx) {
     for (const x of [start - d, start + d]) if (x >= lo && x <= hi && ok(x)) return x;
   }

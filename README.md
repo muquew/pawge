@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img alt="The bookmark sprite stamps a paragraph it has read and juggles a letter from the title, while the pixel chameleon snatches a letter with its tongue and camouflages on a card." src=".github/assets/demo.webp" width="800">
+  <img alt="The bookmark sprite juggles a letter borrowed from the title and inspects a code block with its magnifier, while the pixel chameleon snatches a letter with its tongue and carries off a badge." src=".github/assets/demo.webp" width="800">
 </p>
 
 Pawge puts a small creature on any web page. It walks along headings, naps on cards, climbs the edges of the window and, when it feels like it, plays with the page: stomping a button, dog-earing a card, stamping a paragraph you finished, snatching a letter from a title. Every one of those effects is borrowed and returned. **Pawge never rewrites your content**, and when the pet leaves, the page is byte-for-byte what it was.

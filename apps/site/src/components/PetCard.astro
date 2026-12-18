@@ -18,7 +18,7 @@ const others = pet.skills.filter((s) => !s.signature).slice(0, 3);
 const alt = zh ? `${pet.name[lang]}的立绘` : `${pet.name[lang]} portrait`;
 ---
 <article class={`pet-card ${pet.id}`} aria-labelledby={`card-${pet.id}`}>
-  <div class="portrait"><img src={`/images/pets/${pet.id}.png`} alt={alt} width={pet.id === 'bookmark' ? 148 : 256} height={pet.id === 'bookmark' ? 188 : 172} loading="lazy" decoding="async" /></div>
+  <div class="portrait" data-pawge-ignore><img src={`/images/pets/${pet.id}.png`} alt={alt} width={pet.id === 'bookmark' ? 148 : 256} height={pet.id === 'bookmark' ? 188 : 172} loading="lazy" decoding="async" /></div>
   <div>
     <Heading id={`card-${pet.id}`}><a href={href(lang, `pets/${pet.id}/`)}>{pet.name[lang]}</a></Heading>
     <p>{pet.oneLiner[lang]}</p>

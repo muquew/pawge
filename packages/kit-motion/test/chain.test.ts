@@ -147,3 +147,15 @@ describe('VerletChain：布料飘动', () => {
     expect(spread(seen.wavy)).toBeGreaterThan(2);
   });
 });
+
+describe('reservePerch：按同伴体型给出的间距', () => {
+  it('宽体型同伴要求更大的间距时，栖息点让到身体之外', () => {
+    // 同伴在 500，体型宽到需要 130px 才不叠；默认 72px 的间距不够
+    const x = reservePerch(520, 300, 800, [500], 72, [130]);
+    expect(Math.abs(x - 500)).toBeGreaterThanOrEqual(129.5);
+  });
+  it('单独间距小于默认值时仍以默认值为下限', () => {
+    const x = reservePerch(520, 300, 800, [500], 72, [10]);
+    expect(Math.abs(x - 500)).toBeGreaterThanOrEqual(71.5);
+  });
+});

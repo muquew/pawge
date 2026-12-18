@@ -1,0 +1,96 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Browser extension · Pawge</title><meta name="description" content="Download a build and install it in developer mode; every permission explained, site rules and living alongside a site’s own pets."><meta name="theme-color" content="#fff9f2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1b1816" media="(prefers-color-scheme: dark)"><link rel="icon" href="/pawge/pr-preview/pr-90/favicon.svg" type="image/svg+xml"><link rel="icon" href="/pawge/pr-preview/pr-90/favicon-32x32.png" type="image/png" sizes="32x32"><link rel="alternate" hreflang="zh-CN" href="/pawge/pr-preview/pr-90/zh/extension/"><link rel="alternate" hreflang="en" href="/pawge/pr-preview/pr-90/en/extension/"><link rel="stylesheet" href="/pawge/pr-preview/pr-90/assets/csp.D1CaKjY5.css"></head><body data-lang="en" data-pets="bookmark,chameleon"><a class="skip" href="#main">Skip to content</a><header class="site-header"><div class="inner"><a class="brand" href="/pawge/pr-preview/pr-90/en/"><img src="/pawge/pr-preview/pr-90/favicon.svg" alt="" width="32" height="32">Pawge</a><nav class="site-nav" aria-label="Main navigation"><ul><li><a href="/pawge/pr-preview/pr-90/en/">Home</a></li><li><a href="/pawge/pr-preview/pr-90/en/pets/">Pets</a></li><li><a href="/pawge/pr-preview/pr-90/en/docs/start/">Get started</a></li><li><a href="/pawge/pr-preview/pr-90/en/docs/reference/">Reference</a></li><li><a href="/pawge/pr-preview/pr-90/en/docs/create/">Create a pet</a></li><li><a href="/pawge/pr-preview/pr-90/en/extension/" aria-current="page">Browser extension</a></li><li><a href="/pawge/pr-preview/pr-90/en/privacy/">Privacy &amp; security</a></li><li><a href="/pawge/pr-preview/pr-90/en/playground/">Playground</a></li><li><a href="/pawge/pr-preview/pr-90/en/changelog/">Changelog</a></li></ul></nav><div class="header-actions"><a class="lang-switch" href="/pawge/pr-preview/pr-90/zh/extension/" hreflang="zh-CN" lang="zh-CN" data-lang-switch="zh">中文</a><a class="gh-link" href="https://github.com/muquew/pawge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg><span class="gh-text">GitHub</span></a></div></div></header><main id="main" tabindex="-1"><div class="doc"><nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ol><li><a href="#download-a-build">Download a build</a></li><li><a href="#install">Install</a></li><li><a href="#permissions-one-by-one">Permissions, one by one</a></li><li><a href="#the-console">The console</a></li><li><a href="#site-rules">Site rules</a></li><li><a href="#living-alongside-a-sites-own-pets">Living alongside a site’s own pets</a></li></ol></nav><article class="prose"><h1>Browser extension</h1><p class="lead">Download a build and install it in developer mode; every permission explained, site rules and living alongside a site’s own pets.</p><h2 id="download-a-build">Download a build</h2>
+<p>The extension brings <strong>your own</strong> pet onto the pages you browse and lets it follow you between tabs on different sites. Pawge 1.0 ships installable builds that you load in developer mode; store listings are out of scope for 1.0.</p>
+<table tabindex="0">
+<thead>
+<tr>
+<th>Browser</th>
+<th>Build</th>
+<th>Minimum version</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chrome, Edge and other Chromium browsers</td>
+<td><a href="/pawge/pr-preview/pr-90/downloads/pawge-extension-chromium.zip">pawge-extension-chromium.zip</a></td>
+<td>121</td>
+</tr>
+<tr>
+<td>Firefox</td>
+<td><a href="/pawge/pr-preview/pr-90/downloads/pawge-extension-firefox.zip">pawge-extension-firefox.zip</a></td>
+<td>142</td>
+</tr>
+<tr>
+<td>Safari (macOS)</td>
+<td><a href="/pawge/pr-preview/pr-90/downloads/pawge-extension-safari.zip">pawge-extension-safari.zip</a></td>
+<td>16.4</td>
+</tr>
+</tbody>
+</table>
+<p>Each archive has a matching <code>.sha256</code> file next to it, so you can check the download with <code>shasum -a 256</code>.</p>
+<h2 id="install">Install</h2>
+<p><strong>Chromium browsers</strong></p>
+<ol>
+<li>Unzip the archive into a folder you will keep.</li>
+<li>Open <code>chrome://extensions</code> (<code>edge://extensions</code> in Edge) and turn on “Developer mode” in the top-right corner.</li>
+<li>Click “Load unpacked” and choose the folder you just unzipped.</li>
+<li>Pin Pawge to the toolbar and click its icon to open the console.</li>
+</ol>
+<p><strong>Firefox</strong></p>
+<ol>
+<li>Unzip the archive.</li>
+<li>Open <code>about:debugging#/runtime/this-firefox</code>, click “Load Temporary Add-on…” and choose the <code>manifest.json</code> inside the folder.</li>
+<li>Temporary add-ons are removed when Firefox restarts; load it again whenever you need it.</li>
+</ol>
+<p><strong>Safari</strong></p>
+<ol>
+<li>On macOS, unzip the archive and install Xcode.</li>
+<li>Run <code>xcrun safari-web-extension-converter &lt;unzipped folder&gt; --macos-only</code> in Terminal. Xcode creates and opens a wrapper project.</li>
+<li>Run the project in Xcode, then enable Pawge under Safari → Settings → Extensions (an unsigned development build first needs “Allow Unsigned Extensions” in the Develop menu).</li>
+</ol>
+<h2 id="permissions-one-by-one">Permissions, one by one</h2>
+<table tabindex="0">
+<thead>
+<tr>
+<th>Permission</th>
+<th>What it is for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>storage</code></td>
+<td>Keeps your settings, site rules and the pet’s memory, all on this device</td>
+</tr>
+<tr>
+<td><code>scripting</code></td>
+<td>Puts a tiny bootstrap script into pages you allow; the full runtime loads only in the one tab the pet is in</td>
+</tr>
+<tr>
+<td><code>activeTab</code></td>
+<td>Lets the pet into the current tab when you click “Bring it here” in the console</td>
+</tr>
+<tr>
+<td>Access to all sites (optional)</td>
+<td>Requested only after you click “Enable on all sites” and approve the browser’s prompt; revoke it any time in the browser’s extension settings</td>
+</tr>
+</tbody>
+</table>
+<p>The extension does <strong>not</strong> request <code>tabs</code>, <code>history</code>, <code>cookies</code>, <code>webRequest</code> or <code>clipboardRead</code>, contains no remote code and makes no network requests. Even with site access granted, static rules forbid the extension’s code from reading a tab’s address or title; the pet moves between tabs using tab and window numbers only.</p>
+<h2 id="the-console">The console</h2>
+<p>Click the toolbar icon to open the console:</p>
+<ul>
+<li>choose a pet and its art style, toggle sound, set activity and effect depth;</li>
+<li>“Off on this site” or “Off for this session”;</li>
+<li>export, import or erase the pet’s memory;</li>
+<li>open the diagnostics panel, which shows the same data as the SDK’s <code>getDiagnostics()</code>.</li>
+</ul>
+<h2 id="site-rules">Site rules</h2>
+<p>You can turn the pet off, lower the effect depth or mute it per domain. A site’s own <code>&lt;meta name="pawge" content="off"&gt;</code> applies together with your rules, and the more conservative one wins.</p>
+<p>Site rules are settings you write yourself: they contain only host names you added, live in the extension’s settings area, never record the sites you visit automatically and never enter the pet’s memory.</p>
+<h2 id="living-alongside-a-sites-own-pets">Living alongside a site’s own pets</h2>
+<ul>
+<li><strong>The site comes first</strong>: if a page already has pets through the Pawge SDK, the extension steps aside on that page. A site’s settings always win on its own pages.</li>
+<li><strong>Late-arriving sites</strong>: if your pet arrives first and the site’s pets load afterwards, your pet bows out at once and hands the stage over.</li>
+<li><strong>No duplicates in frames</strong>: the extension only enters top-level pages, so an embedded <code>&lt;iframe&gt;</code> never gets a second pet.</li>
+<li><strong>One place at a time</strong>: the pet lives in one tab at a time. When you switch tabs or windows it follows after a gap of about three seconds; when its tab closes it moves to the most recently used tab.</li>
+</ul>
+</article></div><noscript><p class="muted">The pets need JavaScript to appear; everything on this page is readable without it.</p></noscript></main><footer class="site-footer"><div class="inner"><div class="foot-brand"><a class="brand" href="/pawge/pr-preview/pr-90/en/"><img src="/pawge/pr-preview/pr-90/favicon.svg" alt="" width="32" height="32">Pawge</a><p>Turn any webpage into its little world.</p></div><section aria-labelledby="foot-product"><h2 id="foot-product">Product</h2><ul><li><a href="/pawge/pr-preview/pr-90/en/pets/">Pets</a></li><li><a href="/pawge/pr-preview/pr-90/en/extension/">Browser extension</a></li><li><a href="/pawge/pr-preview/pr-90/en/playground/">Playground</a></li></ul></section><section aria-labelledby="foot-docs"><h2 id="foot-docs">Docs</h2><ul><li><a href="/pawge/pr-preview/pr-90/en/docs/start/">Get started</a></li><li><a href="/pawge/pr-preview/pr-90/en/docs/reference/">Reference</a></li><li><a href="/pawge/pr-preview/pr-90/en/docs/create/">Create a pet</a></li></ul></section><section aria-labelledby="foot-project"><h2 id="foot-project">Project</h2><ul><li><a href="https://github.com/muquew/pawge">Source code</a></li><li><a href="/pawge/pr-preview/pr-90/en/changelog/">Changelog</a></li><li><a href="/pawge/pr-preview/pr-90/en/privacy/">Privacy &amp; security</a></li></ul></section><div class="legal"><span>Apache-2.0 licensed</span><span>No third-party scripts, no analytics, no cookies.</span></div></div></footer><script type="module" src="/pawge/pr-preview/pr-90/assets/Base.astro_astro_type_script_index_0_lang.BrrbQ8LE.js"></script></body></html>

@@ -1,0 +1,60 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>隐私与安全 · Pawge</title><meta name="description" content="Pawge 读什么、从不读什么、存什么；零网络外发；CSP 与 Trusted Types；记忆导出与清零。"><meta name="theme-color" content="#fff9f2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1b1816" media="(prefers-color-scheme: dark)"><link rel="icon" href="/pawge/pr-preview/pr-90/favicon.svg" type="image/svg+xml"><link rel="icon" href="/pawge/pr-preview/pr-90/favicon-32x32.png" type="image/png" sizes="32x32"><link rel="alternate" hreflang="zh-CN" href="/pawge/pr-preview/pr-90/zh/privacy/"><link rel="alternate" hreflang="en" href="/pawge/pr-preview/pr-90/en/privacy/"><link rel="stylesheet" href="/pawge/pr-preview/pr-90/assets/csp.D1CaKjY5.css"></head><body data-lang="zh" data-pets="bookmark,chameleon"><a class="skip" href="#main">跳到正文</a><header class="site-header"><div class="inner"><a class="brand" href="/pawge/pr-preview/pr-90/zh/"><img src="/pawge/pr-preview/pr-90/favicon.svg" alt="" width="32" height="32">Pawge</a><nav class="site-nav" aria-label="主导航"><ul><li><a href="/pawge/pr-preview/pr-90/zh/">首页</a></li><li><a href="/pawge/pr-preview/pr-90/zh/pets/">宠物图鉴</a></li><li><a href="/pawge/pr-preview/pr-90/zh/docs/start/">快速开始</a></li><li><a href="/pawge/pr-preview/pr-90/zh/docs/reference/">配置参考</a></li><li><a href="/pawge/pr-preview/pr-90/zh/docs/create/">宠物创作</a></li><li><a href="/pawge/pr-preview/pr-90/zh/extension/">浏览器扩展</a></li><li><a href="/pawge/pr-preview/pr-90/zh/privacy/" aria-current="page">隐私与安全</a></li><li><a href="/pawge/pr-preview/pr-90/zh/playground/">试验场</a></li><li><a href="/pawge/pr-preview/pr-90/zh/changelog/">更新日志</a></li></ul></nav><div class="header-actions"><a class="lang-switch" href="/pawge/pr-preview/pr-90/en/privacy/" hreflang="en" lang="en" data-lang-switch="en">English</a><a class="gh-link" href="https://github.com/muquew/pawge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg><span class="gh-text">GitHub</span></a></div></div></header><main id="main" tabindex="-1"><div class="doc"><nav class="toc" aria-label="本页目录"><p class="toc-title">本页目录</p><ol><li><a href="#一句话">一句话</a></li><li><a href="#pawge-读什么">Pawge 读什么</a></li><li><a href="#pawge-从不读什么">Pawge 从不读什么</a></li><li><a href="#pawge-存什么">Pawge 存什么</a></li><li><a href="#导出与清零">导出与清零</a></li><li><a href="#零网络外发">零网络外发</a></li><li><a href="#csp-与-trusted-types">CSP 与 Trusted Types</a></li></ol></nav><article class="prose"><h1>隐私与安全</h1><p class="lead">Pawge 读什么、从不读什么、存什么；零网络外发；CSP 与 Trusted Types；记忆导出与清零。</p><h2 id="一句话">一句话</h2>
+<p>Pawge 只看页面的<strong>形状</strong>，不看页面的<strong>内容</strong>；只在你的浏览器里存几个数字，从不把任何东西发往网络。</p>
+<h2 id="pawge-读什么">Pawge 读什么</h2>
+<ul>
+<li><strong>几何</strong>：元素的位置与大小、滚动容器、吸顶栏、弹窗、可见区，用来决定站在哪里、往哪里走。</li>
+<li><strong>语义</strong>：元素是标题、按钮、卡片、图片还是代码块，来自标签名、ARIA 角色与站长写的 <code>data-pawge-*</code> 地标。</li>
+<li><strong>材质</strong>：背景与文字的颜色、圆角、边框，用来让宠物的反应贴合页面。</li>
+<li><strong>信号</strong>：页面是否隐藏、是否在播放音视频、用户是否偏好减少动效、焦点是否落在输入框里（只知道“在输入”，不知道输入了什么）。</li>
+<li><strong>一个字</strong>：抠字类技能需要把一个可见字符画到画布上，这时会在内存里即时读取那一个字，用完即弃，不存储、不外发。</li>
+</ul>
+<h2 id="pawge-从不读什么">Pawge 从不读什么</h2>
+<ul>
+<li>输入框、文本域与可编辑区域的内容，密码、支付信息、验证码；</li>
+<li><code>Cookie</code>、剪贴板、表单内容；</li>
+<li>页面的整段文字、网址、路径与标题。</li>
+</ul>
+<p>这些禁令由代码静态规则在全仓强制执行，任何一行读取它们的代码都无法通过构建。敏感输入框（密码、支付、验证码，以及站长标记的 <code>[data-pawge-sensitive]</code>）被聚焦时，宠物会背过身或捂住眼睛，并离开那片区域；任何宠物都不能绕过这条裁决，自己写的宠物也不能。</p>
+<h2 id="pawge-存什么">Pawge 存什么</h2>
+<p>每只宠物只存一份带版本号的<strong>数值摘要</strong>：心情与精力等内驱、和你见过几次面、最近做过哪些技能。不存任何网址、页面文字或输入内容。</p>
+<table tabindex="0">
+<thead>
+<tr>
+<th>使用方式</th>
+<th>存在哪里</th>
+<th>作用域</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>站长 SDK</td>
+<td>宿主站点的 <code>localStorage</code>，键前缀 <code>pawge:v1:&lt;宠物 id&gt;:</code></td>
+<td>每个站点各有一份独立记忆；同源的多个站点可用 <code>storageNamespace</code> 区分</td>
+</tr>
+<tr>
+<td>浏览器扩展</td>
+<td>扩展自己的 <code>storage.local</code></td>
+<td>宠物跨站共享同一份记忆</td>
+</tr>
+</tbody>
+</table>
+<p>扩展的按站点规则是唯一例外：它保存你<strong>亲手添加</strong>的主机名，单独存放在设置区，不进入宠物记忆，扩展也从不自动记录你浏览过的站点。</p>
+<h2 id="导出与清零">导出与清零</h2>
+<p>记忆随时可以导出成 JSON 自己查看，也可以一键清零（内存与存储同步清空，清零后不会被旧标签页写回）：</p>
+<ul>
+<li><strong>访客</strong>：宠物菜单里的“记忆”一栏，或扩展控制台的“记忆”一栏；</li>
+<li><strong>站长</strong>：</li>
+</ul>
+<pre tabindex="0" class="language-ts" data-language="ts"><code class="language-ts"><span class="token keyword">const</span> json <span class="token operator">=</span> <span class="token keyword">await</span> pawge<span class="token punctuation">.</span><span class="token function">exportMemory</span><span class="token punctuation">(</span><span class="token string">'bookmark'</span><span class="token punctuation">)</span><span class="token punctuation">;</span> <span class="token comment">// 可读的 JSON 文本</span>
+<span class="token keyword">await</span> pawge<span class="token punctuation">.</span><span class="token function">importMemory</span><span class="token punctuation">(</span><span class="token string">'bookmark'</span><span class="token punctuation">,</span> json<span class="token punctuation">)</span><span class="token punctuation">;</span>         <span class="token comment">// 校验不通过时返回 false</span>
+<span class="token keyword">await</span> pawge<span class="token punctuation">.</span><span class="token function">clearMemory</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span>                          <span class="token comment">// 不传 id 时清空全部宠物</span></code></pre>
+<h2 id="零网络外发">零网络外发</h2>
+<p>核心运行时与官方宠物不发起任何网络请求：不加载远程脚本、字体、图片或音频，宠物的图像都在内存里绘制，音效由程序实时合成。<code>fetch</code>、<code>XMLHttpRequest</code>、<code>WebSocket</code> 与 <code>sendBeacon</code> 在全仓被静态规则禁用。本站自身同样零第三方脚本、零统计、零 Cookie。</p>
+<h2 id="csp-与-trusted-types">CSP 与 Trusted Types</h2>
+<p>Pawge 运行时不使用 <code>innerHTML</code>、<code>eval</code> 或任何字符串注入，在启用 Trusted Types 的页面上零报错；宠物纯 Canvas 绘制，不依赖外部图片，也不依赖 <code>blob:</code> 或 <code>data:</code> 地址，因此在 <code>img-src 'none'</code> 的页面上照常出现。</p>
+<p>本站就是证明：它在下面这条 CSP 下运行，并要求所有脚本赋值都经过 Trusted Types：</p>
+<pre tabindex="0" class="language-text" data-language="text"><code class="language-text">default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self';
+object-src 'none'; base-uri 'none'; form-action 'none';
+require-trusted-types-for 'script'; trusted-types 'none'</code></pre>
+<p>如果你在本站的开发者工具里看到任何 CSP 违规，那就是一个缺陷，欢迎到 <a href="https://github.com/muquew/pawge/issues">GitHub</a> 报告。</p>
+</article></div><noscript><p class="muted">宠物需要 JavaScript 才能出现；本页内容在不开启 JavaScript 时也完整可读。</p></noscript></main><footer class="site-footer"><div class="inner"><div class="foot-brand"><a class="brand" href="/pawge/pr-preview/pr-90/zh/"><img src="/pawge/pr-preview/pr-90/favicon.svg" alt="" width="32" height="32">Pawge</a><p>把整张网页，变成它的小世界。</p></div><section aria-labelledby="foot-product"><h2 id="foot-product">产品</h2><ul><li><a href="/pawge/pr-preview/pr-90/zh/pets/">宠物图鉴</a></li><li><a href="/pawge/pr-preview/pr-90/zh/extension/">浏览器扩展</a></li><li><a href="/pawge/pr-preview/pr-90/zh/playground/">试验场</a></li></ul></section><section aria-labelledby="foot-docs"><h2 id="foot-docs">文档</h2><ul><li><a href="/pawge/pr-preview/pr-90/zh/docs/start/">快速开始</a></li><li><a href="/pawge/pr-preview/pr-90/zh/docs/reference/">配置参考</a></li><li><a href="/pawge/pr-preview/pr-90/zh/docs/create/">宠物创作</a></li></ul></section><section aria-labelledby="foot-project"><h2 id="foot-project">项目</h2><ul><li><a href="https://github.com/muquew/pawge">源代码</a></li><li><a href="/pawge/pr-preview/pr-90/zh/changelog/">更新日志</a></li><li><a href="/pawge/pr-preview/pr-90/zh/privacy/">隐私与安全</a></li></ul></section><div class="legal"><span>Apache-2.0 许可</span><span>本站零第三方脚本、零统计、零 Cookie。</span></div></div></footer><script type="module" src="/pawge/pr-preview/pr-90/assets/Base.astro_astro_type_script_index_0_lang.BrrbQ8LE.js"></script></body></html>

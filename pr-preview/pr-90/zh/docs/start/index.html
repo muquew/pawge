@@ -1,0 +1,96 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>快速开始 · Pawge</title><meta name="description" content="单标签脚本、npm、React / Vue / Svelte / Web Component 接入，服务端渲染注意事项与常见问题。"><meta name="theme-color" content="#fff9f2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1b1816" media="(prefers-color-scheme: dark)"><link rel="icon" href="/pawge/pr-preview/pr-90/favicon.svg" type="image/svg+xml"><link rel="icon" href="/pawge/pr-preview/pr-90/favicon-32x32.png" type="image/png" sizes="32x32"><link rel="alternate" hreflang="zh-CN" href="/pawge/pr-preview/pr-90/zh/docs/start/"><link rel="alternate" hreflang="en" href="/pawge/pr-preview/pr-90/en/docs/start/"><link rel="stylesheet" href="/pawge/pr-preview/pr-90/assets/csp.D1CaKjY5.css"></head><body data-lang="zh" data-pets="bookmark,chameleon"><a class="skip" href="#main">跳到正文</a><header class="site-header"><div class="inner"><a class="brand" href="/pawge/pr-preview/pr-90/zh/"><img src="/pawge/pr-preview/pr-90/favicon.svg" alt="" width="32" height="32">Pawge</a><nav class="site-nav" aria-label="主导航"><ul><li><a href="/pawge/pr-preview/pr-90/zh/">首页</a></li><li><a href="/pawge/pr-preview/pr-90/zh/pets/">宠物图鉴</a></li><li><a href="/pawge/pr-preview/pr-90/zh/docs/start/" aria-current="page">快速开始</a></li><li><a href="/pawge/pr-preview/pr-90/zh/docs/reference/">配置参考</a></li><li><a href="/pawge/pr-preview/pr-90/zh/docs/create/">宠物创作</a></li><li><a href="/pawge/pr-preview/pr-90/zh/extension/">浏览器扩展</a></li><li><a href="/pawge/pr-preview/pr-90/zh/privacy/">隐私与安全</a></li><li><a href="/pawge/pr-preview/pr-90/zh/playground/">试验场</a></li><li><a href="/pawge/pr-preview/pr-90/zh/changelog/">更新日志</a></li></ul></nav><div class="header-actions"><a class="lang-switch" href="/pawge/pr-preview/pr-90/en/docs/start/" hreflang="en" lang="en" data-lang-switch="en">English</a><a class="gh-link" href="https://github.com/muquew/pawge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg><span class="gh-text">GitHub</span></a></div></div></header><main id="main" tabindex="-1"><div class="doc"><nav class="toc" aria-label="本页目录"><p class="toc-title">本页目录</p><ol><li><a href="#单标签接入">单标签接入</a></li><li><a href="#npm-接入">npm 接入</a></li><li><a href="#框架组件">框架组件</a></li><li><a href="#服务端渲染">服务端渲染</a></li><li><a href="#常见问题">常见问题</a></li></ol></nav><article class="prose"><h1>快速开始</h1><p class="lead">单标签脚本、npm、React / Vue / Svelte / Web Component 接入，服务端渲染注意事项与常见问题。</p><h2 id="单标签接入">单标签接入</h2>
+<p>把下面这一行放进页面的 <code>&lt;head&gt;</code> 或 <code>&lt;body&gt;</code> 末尾即可。宠物默认静音，第一次出现时会带访客认识一下菜单。</p>
+<pre tabindex="0" class="language-html" data-language="html"><code class="language-html"><span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span>script</span> <span class="token attr-name">src</span><span class="token attr-value"><span class="token punctuation attr-equals">=</span><span class="token punctuation">"</span>https://unpkg.com/@pawge/sdk/dist/pawge.iife.js<span class="token punctuation">"</span></span>
+        <span class="token attr-name">data-pets</span><span class="token attr-value"><span class="token punctuation attr-equals">=</span><span class="token punctuation">"</span>bookmark,chameleon<span class="token punctuation">"</span></span>
+        <span class="token attr-name">data-locale</span><span class="token attr-value"><span class="token punctuation attr-equals">=</span><span class="token punctuation">"</span>zh<span class="token punctuation">"</span></span>
+        <span class="token attr-name">defer</span><span class="token punctuation">&gt;</span></span><span class="token script"></span><span class="token tag"><span class="token tag"><span class="token punctuation">&lt;/</span>script</span><span class="token punctuation">&gt;</span></span></code></pre>
+<p><code>pawge.iife.js</code> 内联了两只官方宠物，不再请求任何其他文件，可以直接放进 <code>script-src 'self'</code> 的严格 CSP 站点（把文件放到自己的域名下即可）。挂载后，页面上可以用 <code>window.Pawge.instance</code> 拿到实例，<code>window.Pawge.ready</code> 在宠物就位后兑现。</p>
+<p>常用的 <code>data-*</code> 属性与 <code>&lt;pawge-companion&gt;</code> 元素的属性同名：</p>
+<table tabindex="0">
+<thead>
+<tr>
+<th>属性</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>data-pets</code></td>
+<td>逗号分隔的官方宠物名：<code>bookmark</code>、<code>chameleon</code></td>
+</tr>
+<tr>
+<td><code>data-locale</code></td>
+<td>界面与台词语言，缺省跟随浏览器</td>
+</tr>
+<tr>
+<td><code>data-muted</code></td>
+<td><code>false</code> 时默认发声（默认静音）</td>
+</tr>
+<tr>
+<td><code>data-dom-effects</code></td>
+<td>效果深度：<code>full</code>、<code>composite-only</code>、<code>overlay-only</code>、<code>off</code></td>
+</tr>
+<tr>
+<td><code>data-skill-frequency</code></td>
+<td>活跃度：<code>off</code>、<code>rare</code>、<code>normal</code>、<code>lively</code></td>
+</tr>
+<tr>
+<td><code>data-max-pets</code>、<code>data-scale</code>、<code>data-z-index</code></td>
+<td>同屏上限、缩放、层级</td>
+</tr>
+<tr>
+<td><code>data-presence</code></td>
+<td><code>roaming</code>（同一浏览器只在一个标签页）或 <code>independent</code></td>
+</tr>
+<tr>
+<td><code>data-app-pages</code></td>
+<td>应用型页面上的表现：<code>normal</code>、<code>edge</code>、<code>hide</code></td>
+</tr>
+<tr>
+<td><code>data-hotkeys</code></td>
+<td><code>切换显示键,打开菜单键</code>，如 <code>Alt+P,Alt+M</code></td>
+</tr>
+</tbody>
+</table>
+<p>不合法的值回到默认值；不认识的宠物名会被忽略。完整列表见<a href="../reference/">配置参考</a>。</p>
+<h2 id="npm-接入">npm 接入</h2>
+<pre tabindex="0" class="language-sh" data-language="sh"><code class="language-sh"><span class="token function">npm</span> <span class="token function">install</span> @pawge/sdk</code></pre>
+<pre tabindex="0" class="language-ts" data-language="ts"><code class="language-ts"><span class="token keyword">import</span> <span class="token punctuation">{</span> createPawge <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'@pawge/sdk'</span><span class="token punctuation">;</span>
+<span class="token keyword">import</span> <span class="token punctuation">{</span> <span class="token constant">OFFICIAL_PETS</span> <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'@pawge/sdk/pets'</span><span class="token punctuation">;</span>
+
+<span class="token keyword">const</span> pawge <span class="token operator">=</span> <span class="token function">createPawge</span><span class="token punctuation">(</span><span class="token punctuation">{</span>
+  pets<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token constant">OFFICIAL_PETS</span><span class="token punctuation">.</span>bookmark<span class="token punctuation">,</span> <span class="token constant">OFFICIAL_PETS</span><span class="token punctuation">.</span>chameleon<span class="token punctuation">]</span><span class="token punctuation">,</span>
+  locale<span class="token operator">:</span> <span class="token string">'zh'</span><span class="token punctuation">,</span>
+<span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+<span class="token keyword">await</span> pawge<span class="token punctuation">.</span><span class="token function">mount</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span></code></pre>
+<p>官方宠物按需加载：只用到哪只，就只下载哪只。<code>mount()</code> 与 <code>unmount()</code> 可以重复调用，结果一致。</p>
+<h2 id="框架组件">框架组件</h2>
+<p>同一页面上的全部框架组件与 <code>&lt;pawge-companion&gt;</code> 共享一个页面级实例：第一个取用者的选项生效，最后一个离开时卸载。组件本身不渲染任何 DOM。</p>
+<p><strong>React</strong>（18+，<code>StrictMode</code> 安全）：</p>
+<pre tabindex="0" class="language-tsx" data-language="tsx"><code class="language-tsx"><span class="token keyword">import</span> <span class="token punctuation">{</span> PawgeCompanion <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'@pawge/sdk/react'</span><span class="token punctuation">;</span>
+
+<span class="token keyword">export</span> <span class="token keyword">function</span> <span class="token function">App</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token punctuation">{</span>
+  <span class="token keyword">return</span> <span class="token tag"><span class="token tag"><span class="token punctuation">&lt;</span><span class="token class-name">PawgeCompanion</span></span> <span class="token attr-name">pets</span><span class="token attr-value"><span class="token punctuation attr-equals">=</span><span class="token punctuation">"</span>bookmark,chameleon<span class="token punctuation">"</span></span> <span class="token attr-name">onReady</span><span class="token script language-javascript"><span class="token script-punctuation punctuation">=</span><span class="token punctuation">{</span><span class="token punctuation">(</span>p<span class="token punctuation">)</span> <span class="token operator">=&gt;</span> p<span class="token punctuation">.</span>director<span class="token punctuation">.</span><span class="token function">say</span><span class="token punctuation">(</span><span class="token string">'你好'</span><span class="token punctuation">)</span><span class="token punctuation">}</span></span> <span class="token punctuation">/&gt;</span></span><span class="token punctuation">;</span>
+<span class="token punctuation">}</span></code></pre>
+<p>也可以用 <code>usePawge({ pets: 'bookmark' })</code> 拿到实例。</p>
+<p><strong>Vue</strong>（3.3+）：</p>
+<pre tabindex="0" class="language-ts" data-language="ts"><code class="language-ts"><span class="token keyword">import</span> <span class="token punctuation">{</span> PawgeCompanion <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'@pawge/sdk/vue'</span><span class="token punctuation">;</span>
+<span class="token comment">// 模板里：&lt;PawgeCompanion pets="bookmark,chameleon" @ready="onReady" /&gt;</span></code></pre>
+<p><strong>Svelte</strong>（不依赖 svelte 包本身）：</p>
+<pre tabindex="0" class="language-svelte" data-language="svelte"><code class="language-svelte">&lt;script&gt;
+  import { pawge } from '@pawge/sdk/svelte';
+&lt;/script&gt;
+&lt;div use:pawge={{ pets: 'bookmark,chameleon' }}&gt;&lt;/div&gt;</code></pre>
+<p><strong>Web Component</strong>：</p>
+<pre tabindex="0" class="language-ts" data-language="ts"><code class="language-ts"><span class="token keyword">import</span> <span class="token punctuation">{</span> definePawgeCompanion <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'@pawge/sdk/element'</span><span class="token punctuation">;</span>
+<span class="token function">definePawgeCompanion</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+<span class="token comment">// &lt;pawge-companion pets="bookmark,chameleon" locale="zh"&gt;&lt;/pawge-companion&gt;</span></code></pre>
+<p>元素会派发 <code>pawge-ready</code> 与 <code>pawge-unknown-pets</code> 事件，<code>element.pawge</code> 返回实例。</p>
+<h2 id="服务端渲染">服务端渲染</h2>
+<p>所有包在模块顶层都不访问 <code>window</code> 与 <code>document</code>，可以在 Node 与边缘运行时里安全 <code>import</code>。只有 <code>mount()</code> 会碰浏览器 API，框架组件只在客户端挂载阶段调用它，服务端渲染输出为空。</p>
+<h2 id="常见问题">常见问题</h2>
+<p><strong>宠物会不会改坏我的页面？</strong> 不会。宠物从不改写页面内容；需要“碰”页面时，只借用合成层动画与覆盖层画布，结束后逐字节复原。站长可以用 <code>domEffects</code> 限制它能做到哪一步，也可以给某块区域加 <code>data-pawge-no-fx</code>。</p>
+<p><strong>在密码框、支付表单旁边呢？</strong> 感知层会把它们识别为敏感区，宠物移开视线，任何效果都不作用在那里。也可以用 <code>data-pawge-sensitive</code> 手动标注。</p>
+<p><strong>会拖慢页面吗？</strong> 宠物只在可见时以最高 60fps 运行，空闲时降帧，标签页隐藏时完全停止。</p>
+<p><strong>能在 iframe 里用吗？</strong> 默认不在子框架中挂载，避免第三方嵌入出现第二只宠物；需要时设 <code>allowIframe: true</code>。</p>
+</article></div><noscript><p class="muted">宠物需要 JavaScript 才能出现；本页内容在不开启 JavaScript 时也完整可读。</p></noscript></main><footer class="site-footer"><div class="inner"><div class="foot-brand"><a class="brand" href="/pawge/pr-preview/pr-90/zh/"><img src="/pawge/pr-preview/pr-90/favicon.svg" alt="" width="32" height="32">Pawge</a><p>把整张网页，变成它的小世界。</p></div><section aria-labelledby="foot-product"><h2 id="foot-product">产品</h2><ul><li><a href="/pawge/pr-preview/pr-90/zh/pets/">宠物图鉴</a></li><li><a href="/pawge/pr-preview/pr-90/zh/extension/">浏览器扩展</a></li><li><a href="/pawge/pr-preview/pr-90/zh/playground/">试验场</a></li></ul></section><section aria-labelledby="foot-docs"><h2 id="foot-docs">文档</h2><ul><li><a href="/pawge/pr-preview/pr-90/zh/docs/start/">快速开始</a></li><li><a href="/pawge/pr-preview/pr-90/zh/docs/reference/">配置参考</a></li><li><a href="/pawge/pr-preview/pr-90/zh/docs/create/">宠物创作</a></li></ul></section><section aria-labelledby="foot-project"><h2 id="foot-project">项目</h2><ul><li><a href="https://github.com/muquew/pawge">源代码</a></li><li><a href="/pawge/pr-preview/pr-90/zh/changelog/">更新日志</a></li><li><a href="/pawge/pr-preview/pr-90/zh/privacy/">隐私与安全</a></li></ul></section><div class="legal"><span>Apache-2.0 许可</span><span>本站零第三方脚本、零统计、零 Cookie。</span></div></div></footer><script type="module" src="/pawge/pr-preview/pr-90/assets/Base.astro_astro_type_script_index_0_lang.BrrbQ8LE.js"></script></body></html>

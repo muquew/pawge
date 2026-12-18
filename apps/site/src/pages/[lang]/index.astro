@@ -68,9 +68,9 @@ const trust = zh
 <Base lang={lang} path="" bodyClass="home" title={zh ? '首页' : 'Home'} description={zh ? 'Pawge：住在网页上的小伙伴。把整张网页，变成它的小世界。两只旗舰宠物就住在这一页，八个互动动词都有目标可以试。' : 'Pawge: a little companion that lives on web pages. Turn any webpage into its little world. Two flagship pets live on this page, with something to try for every one of the eight verbs.'}>
   <section class="hero" aria-labelledby="hero-title">
     <div class="wrap">
-      <div>
+      <div class="hero-copy">
         <p class="eyebrow"><span class="dot">1.0</span>{zh ? '开源 · Apache-2.0 · 零网络请求' : 'Open source · Apache-2.0 · Zero network requests'}</p>
-        <h1 id="hero-title">{zh ? <><span class="line">把整张网页，</span><br /><span class="line accent">变成它的小世界。</span></> : <><span class="line">Turn any webpage</span><br /><span class="line accent">into its little world.</span></>}</h1>
+        <h1 id="hero-title">{zh ? <><span class="line">把整张<span class="hl">网页</span>，</span><br /><span class="line accent">变成它的小世界。</span></> : <><span class="line">Turn any <span class="hl">webpage</span></span><br /><span class="line accent">into its little world.</span></>}</h1>
         <p class="lead">{zh
           ? 'Pawge 让一只小宠物住进网页：在标题上散步、在卡片边上打盹，踩按钮、折书角、给读完的段落盖章。它从不改写你的内容，离开时不留一丝痕迹。'
           : 'Pawge lets a small pet move into a web page. It strolls along headings, naps on card edges, presses buttons, dog-ears corners and stamps the paragraphs you finish. It never rewrites your content, and leaves no trace when it goes.'}</p>
@@ -83,36 +83,36 @@ const trust = zh
           <pre tabindex="0" aria-label={zh ? 'npm 安装命令' : 'npm install command'}><code>npm install @pawge/sdk</code></pre>
         </div>
       </div>
-      <div class="stage" data-pawge-ignore>
-        <img class="portrait-bookmark" src="/images/pets/bookmark.png" alt={zh ? '书签精灵站在浏览器窗口的上沿' : 'The Bookmark Sprite standing on top of a browser window'} width="148" height="188" />
-        <div class="browser" aria-hidden="true">
-          <div class="browser-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">your-site.com/blog</span></div>
-          <div class="browser-body">
-            <span class="sk h"></span>
-            <span class="sk w90"></span>
-            <span class="sk w80 mark"></span>
-            <span class="sk w70"></span>
-            <div class="mini-cards">
-              <div class="mini-card"><span class="sk w80"></span><span class="sk w50"></span><span class="mini-btn">Save</span></div>
-              <div class="mini-card folded"><span class="sk w70"></span><span class="sk w90"></span><span class="sk w50"></span></div>
+      <figure class="scene" data-pawge-ignore>
+        <div class="sheet" aria-hidden="true">
+          <div class="sheet-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">your-site.com/blog</span></div>
+          <div class="sheet-body">
+            <p class="sheet-kicker">{zh ? '随笔 · 三分钟' : 'Essay · 3 min read'}</p>
+            <p class="sheet-title">{zh ? '一页书的一生' : 'The life of a page'}</p>
+            <p class="sheet-text">{zh ? '每一本被翻开的书里，都夹着一点没被读完的时间。' : 'Every open book holds a little unread time.'} <mark>{zh ? '书签记得你停在哪里，' : 'A bookmark remembers where you stopped,'}</mark> {zh ? '也记得你在哪一句话上多看了一眼。' : 'and which sentence you lingered on.'}</p>
+            <div class="sheet-cards">
+              <div class="sheet-card"><b>{zh ? '纸张会记住折痕' : 'Paper remembers its folds'}</b><span class="sheet-btn">{zh ? '收藏' : 'Save'}</span></div>
+              <div class="sheet-card dogear"><b>{zh ? '慢慢读，也是一种速度' : 'Reading slowly is a speed'}</b><span class="sheet-line"></span></div>
             </div>
           </div>
-          <span class="stamp">{zh ? '已读' : 'READ'}</span>
+          <span class="sheet-stamp">{zh ? '已读' : 'READ'}</span>
         </div>
-        <img class="portrait-chameleon" src="/images/pets/chameleon.png" alt={zh ? '像素变色龙趴在窗口右下角' : 'The Pixel Chameleon crouching at the corner of the window'} width="256" height="172" />
-      </div>
-    </div>
-    <div class="wrap">
-      <p class="hero-caption">{zh ? '上面是两只宠物的立绘；真正的它们此刻就住在这一页上，正四处走动。右键或长按它们，看看会做什么。' : 'Above are their portraits. The real pets live on this very page and are wandering around right now. Right-click or long-press one to see what it can do.'}</p>
+        <img class="scene-bookmark" src="/images/pets/bookmark-front.png" alt="" width="191" height="203" />
+        <img class="scene-chameleon" src="/images/pets/chameleon.png" alt="" width="204" height="123" />
+        <figcaption>{zh ? <>这是它们的立绘。<strong>真正的它们此刻就住在这一页上</strong>，正四处走动；右键或长按它们，看看会做什么。</> : <>These are portraits. <strong>The real pets live on this very page</strong> and are wandering around right now. Right-click or long-press one to see what it can do.</>}</figcaption>
+      </figure>
     </div>
   </section>
 
   <section class="band cream" aria-labelledby="pets-title">
     <div class="wrap">
-      <div class="section-head">
-        <p class="kicker">{zh ? '旗舰宠物' : 'Flagship pets'}</p>
-        <h2 id="pets-title">{zh ? '两只性格完全不同的小住客' : 'Two very different little residents'}</h2>
-        <p>{zh ? '同一套契约组装，却有不同的身体、性格和招牌技能。' : 'Built on the same contracts, with entirely different bodies, personalities and signature skills.'}</p>
+      <div class="chapter">
+        <p class="chapter-no" aria-hidden="true">01</p>
+        <div>
+          <p class="kicker">{zh ? '旗舰宠物' : 'Flagship pets'}</p>
+          <h2 id="pets-title">{zh ? '两只性格完全不同的小住客' : 'Two very different little residents'}</h2>
+          <p>{zh ? '同一套契约组装，却有不同的身体、性格和招牌技能。' : 'Built on the same contracts, with entirely different bodies, personalities and signature skills.'}</p>
+        </div>
       </div>
       <div class="pet-cards">
         {PETS.map((p) => <PetCard pet={p} lang={lang} level={3} />)}
@@ -128,24 +128,30 @@ const trust = zh
 
   <section class="band" aria-labelledby="features-title">
     <div class="wrap">
-      <div class="section-head">
-        <p class="kicker">{zh ? '它怎么住进网页' : 'How it lives on a page'}</p>
-        <h2 id="features-title">{zh ? '会读页面，会玩页面，从不弄坏页面' : 'Reads the page, plays with it, never breaks it'}</h2>
+      <div class="chapter">
+        <p class="chapter-no" aria-hidden="true">02</p>
+        <div>
+          <p class="kicker">{zh ? '它怎么住进网页' : 'How it lives on a page'}</p>
+          <h2 id="features-title">{zh ? '会读页面，会玩页面，从不弄坏页面' : 'Reads the page, plays with it, never breaks it'}</h2>
+        </div>
       </div>
-      <ul class="features">
+      <ol class="features">
         {features.map(([icon, title, text]) => (
           <li><span class="icon"><Icon name={icon as 'terrain'} /></span><h3>{title}</h3><p>{text}</p></li>
         ))}
-      </ul>
+      </ol>
     </div>
   </section>
 
   <section class="band cream try" aria-labelledby="try-title">
     <div class="wrap">
-      <div class="section-head">
+      <div class="chapter">
+        <p class="chapter-no" aria-hidden="true">03</p>
+        <div>
         <p class="kicker">{zh ? '就在这一页' : 'Right here'}</p>
         <h2 id="try-title">{zh ? '下面这篇文章，就是它们的游乐场' : 'The article below is their playground'}</h2>
         <p>{zh ? '按钮、卡片、标题、徽章都是给八个互动动词准备的目标。用控制栏换宠物、换美术方案或调低效果深度，对比一下。' : 'Buttons, cards, headings and badges are targets for all eight verbs. Use the controls to swap pets or art styles, or lower the effect depth to compare.'}</p>
+        </div>
       </div>
       <form class="controls" id="pet-controls" hidden aria-labelledby="controls-legend">
         <fieldset>
@@ -224,9 +230,12 @@ const trust = zh
 
   <section class="band" aria-labelledby="install-title">
     <div class="wrap">
-      <div class="section-head">
-        <p class="kicker">{zh ? '三种用法' : 'Three ways in'}</p>
-        <h2 id="install-title">{zh ? '一分钟请它住进来' : 'Move it in within a minute'}</h2>
+      <div class="chapter">
+        <p class="chapter-no" aria-hidden="true">04</p>
+        <div>
+          <p class="kicker">{zh ? '三种用法' : 'Three ways in'}</p>
+          <h2 id="install-title">{zh ? '一分钟请它住进来' : 'Move it in within a minute'}</h2>
+        </div>
       </div>
       <ol class="steps">
         <li>
@@ -268,7 +277,7 @@ const trust = zh
 
   <section class="band cream closing" aria-labelledby="closing-title">
     <div class="wrap">
-      <img src="/favicon.svg" alt="" width="84" height="84" />
+      <img class="closing-pet" src="/images/pets/bookmark-wave.png" alt="" width="158" height="262" data-pawge-ignore />
       <h2 id="closing-title">{zh ? '给你的网站，请一位小住客' : 'Give your site a little resident'}</h2>
       <p>{zh ? '从一行代码开始；想要自己的角色，就用 Studio 和脚手架从零捏一只。' : 'Start with one line. Want your own character? Build one from scratch with Studio and the scaffolder.'}</p>
       <div class="row">

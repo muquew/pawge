@@ -16,9 +16,28 @@ const topTraits = [...TRAITS].sort((a, b) => pet.personality[b] - pet.personalit
 const signature = pet.skills.filter((s) => s.signature);
 const others = pet.skills.filter((s) => !s.signature).slice(0, 3);
 const alt = zh ? `${pet.name[lang]}的立绘` : `${pet.name[lang]} portrait`;
+/** 图鉴式标注：指向立绘上的识别特征（位置由 site.css 的 .co-* 定义） */
+const CALLOUTS: Record<PetInfo['id'], ReadonlyArray<readonly [string, string, string]>> = {
+  bookmark: [
+    ['clip', '回形针', 'Paperclip'],
+    ['ribbon', '珊瑚丝带', 'Coral ribbon'],
+    ['notch', '燕尾缺口', 'Swallow-tail notch'],
+  ],
+  chameleon: [
+    ['crest', '背脊', 'Crest'],
+    ['eye', '炮塔眼', 'Turret eye'],
+    ['tail', '螺旋尾', 'Spiral tail'],
+  ],
+};
+const size = pet.id === 'bookmark' ? { w: 160, h: 234 } : { w: 272, h: 164 };
 ---
 <article class={`pet-card ${pet.id}`} aria-labelledby={`card-${pet.id}`}>
-  <div class="portrait" data-pawge-ignore><img src={`/images/pets/${pet.id}.png`} alt={alt} width={pet.id === 'bookmark' ? 148 : 256} height={pet.id === 'bookmark' ? 188 : 172} loading="lazy" decoding="async" /></div>
+  <div class="portrait" data-pawge-ignore>
+    <img src={`/images/pets/${pet.id}.png`} alt={alt} width={size.w} height={size.h} loading="lazy" decoding="async" />
+    <ul class="callouts" aria-label={zh ? '外观要点' : 'Field marks'}>
+      {CALLOUTS[pet.id].map(([k, z, e]) => <li class={`co-${k}`}>{zh ? z : e}</li>)}
+    </ul>
+  </div>
   <div>
     <Heading id={`card-${pet.id}`}><a href={href(lang, `pets/${pet.id}/`)}>{pet.name[lang]}</a></Heading>
     <p>{pet.oneLiner[lang]}</p>

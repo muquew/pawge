@@ -1,0 +1,88 @@
+/**
+ * 立绘渲染页（门面与官网素材用，蓝图 BRAND 第 6 条“宠物立绘取自宠物的真实渲染”）：
+ * 用真实躯体后端按查询参数摆好姿态，确定性地推进到指定时刻，画在透明画布上，裁到绘制包围盒。
+ * 参数：subject（bookmark / chameleon / dummy-box）、backend、pose、expression、size（站立高度 px）、
+ * t（秒）、turn（-1..1，0 正面、0.5 侧前、1 侧面）、facing（1 / -1）、pad（留白 px）、dpr（倍率）。
+ * scripts/render-portraits.mjs 读取 window.__pawgePortrait 拿到 PNG。
+ */
+import type { PuppetFrameInput } from '@pawge/contracts';
+import { artSubjects, cellViewport, createPuppetFor, type BackendId } from './backends.js';
+
+declare global {
+  interface Window {
+    __pawgePortrait?: Promise<{ readonly png: string; readonly width: number; readonly height: number }>;
+  }
+}
+
+async function render(): Promise<{ png: string; width: number; height: number }> {
+  const q = new URLSearchParams(location.search);
+  const num = (k: string, d: number): number => {
+    const v = Number(q.get(k));
+    return q.has(k) && Number.isFinite(v) ? v : d;
+  };
+  const subjects = await artSubjects();
+  const subject = subjects.find((s) => s.id === (q.get('subject') ?? 'bookmark')) ?? subjects[0];
+  if (!subject) throw new Error('no subject');
+  const backend = (q.get('backend') ?? subject.backends[0] ?? 'rig') as BackendId;
+  const size = num('size', 240);
+  const dpr = num('dpr', 2);
+  const pad = num('pad', 8);
+  const facing: 1 | -1 = num('facing', 1) < 0 ? -1 : 1;
+  const turn = num('turn', 0.5) * facing;
+  const t = num('t', 2);
+  const pose = q.get('pose') ?? 'idle';
+  const expression = q.get('expression') ?? 'neutral';
+  // 足够大的工作画布：宽 4 倍、高 2.4 倍站高，脚底在下方三成处
+  const w = Math.round(size * 4);
+  const h = Math.round(size * 2.4);
+  const scale = size / subject.character.heightPx;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('no 2d');
+  const vp = cellViewport(w, h, scale, dpr, 'light');
+  const puppet = createPuppetFor(backend, subject.character, subject.assets);
+  puppet.mount(vp);
+  const x = Math.round((w / 2) * dpr) / dpr;
+  const y = Math.round((h * 0.72) * dpr) / dpr;
+  const input = (time: number): PuppetFrameInput => ({
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    facing,
+    pose,
+    gaitPhase: (time * 1.25) % 1,
+    expression,
+    gazeTarget: null,
+    turnTarget: turn,
+    blinkMode: 'slow',
+    chainMoodScale: { stiffness: 1, amplitude: 1 },
+    squashStretch: { sx: 1, sy: 1, tiltRad: 0 },
+    groundDistancePx: 0,
+  });
+  const steps = Math.max(1, Math.round(t * 60));
+  for (let i = 0; i < steps; i++) puppet.step(1 / 60, input(i / 60));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  puppet.render2D?.(ctx, vp);
+  const b = puppet.getPaintBounds() ?? { x: 0, y: 0, width: w, height: h };
+  const x0 = Math.max(0, Math.floor((b.x - pad) * dpr));
+  const y0 = Math.max(0, Math.floor((b.y - pad) * dpr));
+  const x1 = Math.min(canvas.width, Math.ceil((b.x + b.width + pad) * dpr));
+  const y1 = Math.min(canvas.height, Math.ceil((b.y + b.height + pad) * dpr));
+  const out = document.getElementById('portrait') as HTMLCanvasElement;
+  out.width = x1 - x0;
+  out.height = y1 - y0;
+  const octx = out.getContext('2d');
+  if (!octx) throw new Error('no 2d');
+  octx.drawImage(canvas, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+  puppet.dispose();
+  return { png: out.toDataURL('image/png'), width: out.width, height: out.height };
+}
+
+function start(): void {
+  window.__pawgePortrait = render();
+}
+
+start();

@@ -125,8 +125,8 @@ class Popup {
     const s = this.#s;
     const page = this.#page;
     this.#root.replaceChildren(
-      h('header', {}, [h('h1', {}, [t('title')])]),
-      h('p', { class: 'status', 'data-testid': 'status' }, [this.#statusText()]),
+      h('header', {}, [h('img', { class: 'logo', src: '../icons/icon-48.png', alt: '', width: '28', height: '28' }), h('h1', {}, [t('title')])]),
+      h('p', { class: 'status', 'data-testid': 'status', 'data-state': page?.state ?? 'none' }, [this.#statusText()]),
       h('div', { class: 'row' }, [
         h('button', { class: 'primary', 'data-key': 'summon', disabled: s.tabId === null || page?.state === 'running' || page?.state === 'off' || page?.state === 'yielded', onclick: () => void this.#summon() }, [t('action.summon')]),
         s.allSites

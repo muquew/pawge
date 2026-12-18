@@ -81,7 +81,7 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
     for (const skill of ['bump', 'tilt', 'lens', 'mark']) expect(out.results, context).toContain(`${skill}/full:complete`);
   });
 
-  test('P4.2 书签精灵：五个可点播技能 × 四档 domEffects 在真实 DOM 上完整走完，结束后零残留', async ({ page }) => {
+  test('P4.2 书签精灵：五个可点播技能 × 四档 domEffects 在真实 DOM 上完整走完，结束后零残留', { tag: '@slow' }, async ({ page }) => {
     test.setTimeout(480_000);
     const { pageErrors, warnings } = await open(page, '/?kind=bookmark');
     await scrollTo(page, '#pg-article');
@@ -157,7 +157,7 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
     }
   });
 
-  test('P4.3 像素变色龙：四个可点播技能 × 四档 domEffects 在真实 DOM 上完整走完，结束后零残留', async ({ page }) => {
+  test('P4.3 像素变色龙：四个可点播技能 × 四档 domEffects 在真实 DOM 上完整走完，结束后零残留', { tag: '@slow' }, async ({ page }) => {
     test.setTimeout(480_000);
     const { pageErrors, warnings } = await open(page, '/?kind=chameleon');
     await scrollTo(page, '#pg-article');
@@ -291,7 +291,7 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
     for (const x of pressed) expect(Math.abs(x.gap)).toBeLessThanOrEqual(maxStep + 1);
   });
 
-  test('混沌套件：React 20 次/秒重渲染 + 随机点击 + Ctrl+C + 拎起打断，连续 100 次深度技能', async ({ page }) => {
+  test('混沌套件：React 20 次/秒重渲染 + 随机点击 + Ctrl+C + 拎起打断，连续 100 次深度技能', { tag: '@slow' }, async ({ page }) => {
     test.setTimeout(420_000);
     const { pageErrors } = await open(page);
     await scrollTo(page, '#pg-chaos');

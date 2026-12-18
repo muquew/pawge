@@ -1,5 +1,5 @@
 /* 门面演示页：纸面博客版式，配色与字体同 docs/BRAND.md */
-body { margin: 0; background: #fff9f2; color: #3c3633; font: 17px/1.65 "HarmonyOS Sans SC", "PingFang SC", Inter, system-ui, sans-serif; }
+body { margin: 0; background: #fcf9f5; color: #2f2926; font: 17px/1.65 "HarmonyOS Sans SC", "PingFang SC", Inter, system-ui, sans-serif; }
 .demo-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; background: #fbefe4; border-bottom: 1px solid #e9d5c4; }
 .demo-dot { width: 11px; height: 11px; border-radius: 50%; background: #e9d5c4; }
 .demo-dot:first-child { background: #ea6b58; }

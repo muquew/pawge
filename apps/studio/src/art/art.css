@@ -1,4 +1,4 @@
-.art-page { margin: 0; font: 14px/1.5 "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif; color: #3c3633; background: #fbf3ea; }
+.art-page { margin: 0; font: 14px/1.5 "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif; color: #2f2926; background: #fbf3ea; }
 .art-page header { display: flex; align-items: baseline; gap: 16px; padding: 12px 20px; background: #fff; border-bottom: 1px solid #f0d9c8; }
 .art-page header h1 { font-size: 16px; margin: 0; }
 .art-page nav a { margin-right: 12px; }

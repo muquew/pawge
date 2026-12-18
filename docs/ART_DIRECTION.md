@@ -55,3 +55,15 @@
 - `kit-render-2d` 新增布带风格（`ChainRibbonStyle`）：墨线描边、沿长度翻面露出深色背面、翻面处的折痕、末端燕尾剪口。任何宠物的物理链都可以声明使用。
 - `PhysicsChainSpec.wave`：静止形状上叠加沿链传播的正弦飘动，幅度随情绪放大，节长仍严格不变。
 - `RigChain.viewAngle`：转身后链根改向身后，静止弯曲随之反卷，丝带在四分之三侧和正侧从纸背向后飘出，与设定图 01 一致。
+
+## 7. 素材管线（全部来自真实渲染，可重跑）
+
+先 `pnpm --filter @pawge/studio build`，再按需运行：
+
+| 脚本 | 产出 |
+|---|---|
+| `apps/studio/scripts/render-portraits.mjs` | 官网与 README 的宠物立绘（`portrait.html` 用真实躯体后端按姿态、表情、转身角度确定性渲染） |
+| `apps/studio/scripts/render-promo.mjs` | README 头图（深浅两版）与三张矢量宣传插画；宠物取自真实渲染，页面、荧光笔、印章、折角都是矢量 |
+| `apps/studio/scripts/record-demo.mjs` | README 演示动图：两只宠物在 `demo.html` 这篇普通文章上依次点播技能，录屏后编码成 WebP |
+
+宠物外观或技能特效改动后，重跑这三个脚本即可让全部门面素材跟上，不要手改图片。

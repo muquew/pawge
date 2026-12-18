@@ -102,7 +102,7 @@ function listenerDelta(now: string[], base: string[]): string[] {
 }
 
 test.describe('Chaos & Soak（阶段 5 准出）', () => {
-  test(`浸泡：两只旗舰宠物 + 混沌注入连续 ${String(SOAK_MS / 60_000)} 分钟，全程健康、零 fault，资源与堆不增长`, async ({ page, browserName }) => {
+  test(`浸泡：两只旗舰宠物 + 混沌注入连续 ${String(SOAK_MS / 60_000)} 分钟，全程健康、零 fault，资源与堆不增长`, { tag: '@slow' }, async ({ page, browserName }) => {
     test.setTimeout(SOAK_MS + 240_000);
     const { pageErrors } = await open(page, '?kinds=bookmark,chameleon&leak=1');
     // 混沌区滚到视口中央：感知只登记视口附近的目标

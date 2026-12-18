@@ -1,23 +1,68 @@
 name: CI
 
+# 结构（为了让小改动不必等完整的 20 分钟）：
+# - 改动范围：PR 上判断只改了文档、只改了某些包，还是动了根配置
+# - 静态检查：类型、Lint、夹具、依赖图、构建、i18n，不需要浏览器，每次都跑
+# - 浏览器：Chromium / Firefox / WebKit 三个作业并行，各跑一个引擎的 Vitest Browser Mode 与 e2e
+#   - PR：只跑受影响的包（改动的包及依赖它的包）的 e2e，跳过标了 @slow 的耐久测试；纯文档改动不跑浏览器
+#   - 推到 next、每晚定时、手动触发：全部包、全部测试，包括 @slow
+# - CI 通过：汇总上面几项，作为唯一需要看的结果
 on:
   pull_request:
     branches: [next]
   push:
     branches: [next]
+  schedule:
+    - cron: '0 18 * * *' # 每天北京时间 02:00（定时任务只读默认分支上的工作流：next 成为 main 后生效）
+  workflow_dispatch:
 
+# PR 上新的推送取消旧的运行；推到 next 的全量运行每次都要跑完（按提交分组，互不取消）
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  check:
-    name: 类型 · Lint · 依赖图 · 单元测试 · 构建
+  changes:
+    name: 改动范围
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+      filter: ${{ steps.scope.outputs.filter }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "mode=full" >> "$GITHUB_OUTPUT"; echo "全部包、全部测试"; exit 0
+          fi
+          files=$(git diff --name-only "origin/$BASE...HEAD")
+          printf '%s\n' "$files"
+          # 纯文档：docs/ 下的文件，或包目录之外的 .md
+          code=$(printf '%s\n' "$files" | grep -vE '^docs/' | grep -vE '^[^/]+\.md$|^\.github/.*\.md$|^\.changeset/' || true)
+          if [ -z "$code" ]; then
+            echo "mode=docs" >> "$GITHUB_OUTPUT"; echo "只改了文档：跳过浏览器测试"; exit 0
+          fi
+          # 包目录之外的改动（锁文件、根配置、工作流……）可能影响所有包：全跑
+          if printf '%s\n' "$code" | grep -qvE '^(apps|packages|pets|tools)/'; then
+            echo "mode=full" >> "$GITHUB_OUTPUT"; echo "动了根配置：全部包"; exit 0
+          fi
+          echo "mode=affected" >> "$GITHUB_OUTPUT"
+          echo "filter=...[origin/$BASE]" >> "$GITHUB_OUTPUT"
+          echo "只跑受影响的包"
+
+  static:
+    name: 类型 · Lint · 依赖图 · 构建
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -26,7 +71,79 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: 安装 Playwright 浏览器（Vitest Browser Mode 与端到端回归）
-        if: hashFiles('**/playwright.config.*', '**/vitest.browser.config.*') != ''
-        run: pnpm exec playwright install --with-deps chromium firefox webkit
-      - run: pnpm check
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm lint:fixtures
+      - run: pnpm deps:check
+      - run: pnpm build
+      - run: pnpm i18n:check
+
+  browser:
+    name: 浏览器测试 · ${{ matrix.browser }}
+    needs: changes
+    if: needs.changes.outputs.mode != 'docs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      PAWGE_E2E_BROWSERS: ${{ matrix.browser }}
+      PAWGE_E2E_SKIP_SLOW: ${{ github.event_name == 'pull_request' && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ needs.changes.outputs.mode == 'affected' && '0' || '1' }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright 版本
+        id: pw
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: 缓存浏览器
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}
+      - name: 安装浏览器
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - name: 安装浏览器系统依赖
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps ${{ matrix.browser }}
+      - name: 单元测试（含 Browser Mode）
+        run: pnpm test
+      - name: 构建（e2e 用到各包的 dist，如 @pawge/sdk 的 IIFE）
+        run: pnpm build
+      - name: 端到端
+        env:
+          FILTER: ${{ needs.changes.outputs.filter }}
+        run: |
+          args=()
+          # 根包的 e2e 脚本本身就是递归全跑，按受影响范围筛选时要排除它
+          if [ -n "$FILTER" ]; then args+=(--filter "$FILTER" --filter '!pawge-monorepo'); fi
+          # 扩展只能在 Chromium 里由 Playwright 加载
+          if [ "$PAWGE_E2E_BROWSERS" != chromium ]; then args+=(--filter '!@pawge/extension'); fi
+          # 各包依次跑：每个包的 Playwright 已按核数并行，几个包再同时跑会抢 CPU，
+          # 让依赖真实帧时序的用例（漫游离场、嵌套滚动几何）偶发超时
+          echo "pnpm -r --no-bail --if-present --workspace-concurrency=1 ${args[*]} run e2e"
+          pnpm -r --no-bail --if-present --workspace-concurrency=1 "${args[@]}" run e2e
+
+  ok:
+    name: CI 通过
+    needs: [changes, static, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) echo "有作业未通过：$r"; exit 1 ;; esac
+          done

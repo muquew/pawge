@@ -18,7 +18,7 @@ export function redirectByLanguage(): void {
   } catch {
     // 存储被禁用
   }
-  location.replace(`/${preferredLang(navigator.languages.length > 0 ? navigator.languages : [navigator.language], stored)}/`);
+  location.replace(`${import.meta.env.BASE_URL}${preferredLang(navigator.languages.length > 0 ? navigator.languages : [navigator.language], stored)}/`);
 }
 
 /** 记住访客的语言切换 */

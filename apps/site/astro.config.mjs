@@ -32,12 +32,53 @@ function focusablePre() {
   };
 }
 
+/**
+ * 部署子路径：正式站点在根路径，next 预览与 PR 预览部署在 gh-pages 的子目录（如 /pawge/next/），由 PAWGE_SITE_BASE 指定。
+ * 必须以 / 开头和结尾。
+ */
+const BASE = process.env['PAWGE_SITE_BASE'] ?? '/';
+if (!BASE.startsWith('/') || !BASE.endsWith('/')) throw new Error(`PAWGE_SITE_BASE 必须以 / 开头和结尾：${BASE}`);
+
+/**
+ * 站内链接与资源在源码里按根路径书写（/zh/、/images/…）。部署在子路径时，构建完成后给 HTML 属性与 CSS url() 里的
+ * 根路径加上前缀；Astro 自己产出的 /assets/ 已带前缀，跳过。
+ * @param {string} base
+ * @returns {import('astro').AstroIntegration}
+ */
+function rebase(base) {
+  const prefix = base.slice(0, -1);
+  /** @param {string} url */
+  const fix = (url) => (url.startsWith('/') && !url.startsWith('//') && !url.startsWith(base) ? prefix + url : url);
+  return {
+    name: 'pawge-rebase',
+    hooks: {
+      'astro:build:done': async ({ dir }) => {
+        if (base === '/') return;
+        const root = fileURLToPath(dir);
+        for (const rel of await readdir(root, { recursive: true })) {
+          const file = join(root, rel);
+          if (rel.endsWith('.html')) {
+            const html = await readFile(file, 'utf8');
+            const next = html.replace(/(\s(?:href|src|poster|action)=)(["'])([^"']*)\2/g, (_, attr, q, url) => `${attr}${q}${fix(url)}${q}`);
+            if (next !== html) await writeFile(file, next);
+          } else if (rel.endsWith('.css')) {
+            const css = await readFile(file, 'utf8');
+            const next = css.replace(/url\((["']?)(\/[^"')]*)\1\)/g, (_, q, url) => `url(${q}${fix(url)}${q})`);
+            if (next !== css) await writeFile(file, next);
+          }
+        }
+      },
+    },
+  };
+}
+
 export default defineConfig({
   output: 'static',
+  base: BASE,
   trailingSlash: 'always',
   build: { format: 'directory', inlineStylesheets: 'never', assets: 'assets' },
   markdown: { syntaxHighlight: 'prism' },
-  integrations: [focusablePre()],
+  integrations: [focusablePre(), rebase(BASE)],
   devToolbar: { enabled: false },
   vite: {
     resolve: { conditions: ['@pawge/source', ...defaultClientConditions] },

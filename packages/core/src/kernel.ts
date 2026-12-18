@@ -57,6 +57,9 @@ export const PICK_TARGET_TIMEOUT_MS = 8000;
 const FAULT_BUBBLE_MS = 6000;
 /** 首次引导气泡时长 */
 const HINT_BUBBLE_MS = 6000;
+/** 窄于此宽度（CSS px）视为手机：引导改用短句、停留更短 */
+const HINT_NARROW_PX = 600;
+const HINT_BUBBLE_NARROW_MS = 4000;
 /** 定期落盘间隔（蓝图 1.4 第 5 步“节流落盘”、6.1 第 5 条“至多每 15s 一次”） */
 const FLUSH_INTERVAL_MS = 15_000;
 /** 应用型页面判定的迟滞：连续保持该时长才切换，避免闪烁 */
@@ -116,6 +119,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   readonly #metas = new Map<string, PetMeta>();
   readonly #trips = new Map<string, number>();
   #rt: Runtime | null = null;
+  /** 本页是否已经弹过首次引导（跨槽位，只弹一次） */
+  #hintShown = false;
   #mounting: Promise<void> | null = null;
   #epoch = 0;
   #slotSeq = 0;
@@ -1253,9 +1258,15 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   #maybeShowHint(slot: Slot): void {
     if (!slot.hintPending || slot.state.stance !== 'grounded') return;
     slot.hintPending = false;
-    const b = slot.bounds;
-    this.showBubble(slot, b ? b.x + b.width / 2 : slot.state.x, b ? b.y : slot.state.y, this.#i18n.t('onboarding.hint'), undefined, HINT_BUBBLE_MS);
     this.#saveOnboarding(slot);
+    // 一页只提示一次：多只宠物同时登场时，后来的不再各弹一个气泡把正文盖住
+    if (this.#hintShown) return;
+    this.#hintShown = true;
+    const b = slot.bounds;
+    // 窄屏（手机）用短句：没有右键可讲，长气泡会压住整段正文
+    const narrow = (this.#rt?.stage.viewport.visible.width ?? Infinity) < HINT_NARROW_PX;
+    const text = this.#i18n.t(narrow ? 'onboarding.hintTouch' : 'onboarding.hint');
+    this.showBubble(slot, b ? b.x + b.width / 2 : slot.state.x, b ? b.y : slot.state.y, text, undefined, narrow ? HINT_BUBBLE_NARROW_MS : HINT_BUBBLE_MS);
   }
 
   // ———————————————————— 菜单与技能盘（蓝图 3.2、5.8） ————————————————————

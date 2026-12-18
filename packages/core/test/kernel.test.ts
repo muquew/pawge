@@ -615,6 +615,25 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(hints).toHaveLength(1);
   });
 
+  it('首次见面：同页多只宠物只弹一个引导气泡', async () => {
+    await h.kernel.addPet(new ProbePet(h.log, { id: 'a' }));
+    await h.kernel.addPet(new ProbePet(h.log, { id: 'b' }));
+    await flushMicrotasks();
+    h.frames(3);
+    const hints = h.rt.stage().calls.filter((c) => c.op === 'showBubble' && c.payload.text.startsWith('Click me'));
+    expect(hints).toHaveLength(1);
+  });
+
+  it('首次见面：窄屏改用短句，避免长气泡压住正文', async () => {
+    const stage = h.rt.stage();
+    stage.viewport = { ...stage.viewport, width: 390, visible: { x: 0, y: 0, width: 390, height: 800 } };
+    await h.kernel.addPet(new ProbePet(h.log));
+    await flushMicrotasks();
+    h.frames(3);
+    const texts = stage.calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload.text] : []));
+    expect(texts).toEqual(['Long-press me to see what I can do']);
+  });
+
   it('选目标链：候选 -> 舞台 pickTarget -> castSkill（origin: user）', async () => {
     const t1 = entityId('t1');
     const t2 = entityId('t2');

@@ -40,6 +40,7 @@ export const CHROME_CSS = `
 .pawge-option[aria-selected="true"] { background: rgba(64, 132, 255, 0.18); }
 .pawge-option[aria-disabled="true"] { opacity: 0.45; }
 @media (prefers-reduced-motion: reduce) { .pawge-bubble { transition: none; transform: none; } }
+@media (max-width: 600px) { .pawge-bubble { max-width: min(200px, calc(100vw - 32px)); padding: 4px 8px; border-radius: 10px; font-size: 12px; } }
 `;
 
 function hostCss(zIndex: number): string {

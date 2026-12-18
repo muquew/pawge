@@ -13,12 +13,15 @@ const all = [
   { name: 'mobile-safari', engine: 'webkit', testMatch: MOBILE, use: { ...devices['iPhone 15'] } },
 ];
 const reuse = !process.env['CI'];
+/** 标了 @slow 的耐久测试（浸泡、混沌、全技能矩阵）单条要数分钟：PR 上用 PAWGE_E2E_SKIP_SLOW=1 跳过，合入 next 后与每晚的 CI 照常全跑 */
+const skipSlow = Boolean(process.env['PAWGE_E2E_SKIP_SLOW']);
 
 /** 同一份构建在两个端口提供：4173 为试验场，4174 只用来提供跨域 frame.html（端口不同即不同源） */
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.spec.ts',
   fullyParallel: true,
+  ...(skipSlow ? { grepInvert: /@slow/ } : {}),
   reporter: process.env['CI'] ? 'list' : 'line',
   use: { trace: 'off', baseURL: 'http://127.0.0.1:4173', viewport: { width: 1280, height: 800 } },
   projects: all

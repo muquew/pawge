@@ -1,0 +1,1 @@
+import{n as e}from"./lang-redirect.D2S4W-OR.js";import{a as t}from"./site-pawge.BcrHQjUM.js";e(),t();

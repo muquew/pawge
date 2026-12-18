@@ -5,7 +5,7 @@ import { createChameleonSkills } from '@pawge/pet-chameleon';
 import { describe, expect, it } from 'vitest';
 import { DOC_PAGES } from '../src/data/docs';
 import { PETS, TRAITS } from '../src/data/pets';
-import { LANGS, NAV, UI_MESSAGES } from '../src/i18n/ui';
+import { DOCS_NAV, LANGS, NAV, SECONDARY_NAV, UI_MESSAGES } from '../src/i18n/ui';
 import { preferredLang } from '../src/scripts/lang-redirect';
 
 const path = (rel: string): string => fileURLToPath(new URL(rel, import.meta.url));
@@ -36,7 +36,7 @@ describe('文档与界面文案', () => {
   it('每篇文档两种语言都有，且导航里都有入口', () => {
     for (const [slug, page] of Object.entries(DOC_PAGES)) {
       for (const lang of LANGS) expect(existsSync(path(`../src/content/${lang}/${slug}.md`)), `${lang}/${slug}.md`).toBe(true);
-      expect(NAV.some((n) => n.path === page.path)).toBe(true);
+      expect([...NAV, ...DOCS_NAV, ...SECONDARY_NAV].some((n) => n.path === page.path), page.path).toBe(true);
     }
   });
   it('中英文界面文案键完全一致', () => {

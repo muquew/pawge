@@ -10,6 +10,9 @@ export const NAV = [
   { path: 'privacy/', match: 'privacy/', key: 'nav.privacy' },
 ] as const;
 
+/** 不在页头、但在手机菜单与页脚里出现的入口 */
+export const SECONDARY_NAV = [{ path: 'changelog/', key: 'nav.changelog' }] as const;
+
 /** 文档侧栏：三篇文档按阅读顺序排列 */
 export const DOCS_NAV = [
   { path: 'docs/start/', key: 'nav.start' },

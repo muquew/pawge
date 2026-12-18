@@ -79,8 +79,17 @@ async function sampledLeak(page: Page, pick: 'min' | 'max', samples = 6, gapMs =
 }
 const settledLeak = (page: Page): Promise<Record<string, number>> => sampledLeak(page, 'min');
 
+/**
+ * 结构上恒为常数的在途句柄：感知层每页只有一个 IdleRunner，它任何时刻至多挂一个空闲回调（带 500ms 超时，必定按时执行）。
+ * 页面仍在变化（宠物还在走、混沌区刚停）时它会一片接一片地排，采样窗口里始终看得到这 1 个；超过 1 才说明有泄漏
+ */
+const IN_FLIGHT_CAP: Readonly<Record<string, number>> = { idleCallback: 1 };
+
 function expectWithinBaseline(after: Record<string, number>, base: Record<string, number>, label: string): void {
-  for (const [kind, n] of Object.entries(after)) expect(n, `${label}：${kind}（基线 ${String(base[kind] ?? 0)}）`).toBeLessThanOrEqual(base[kind] ?? 0);
+  for (const [kind, n] of Object.entries(after)) {
+    const allowed = Math.max(base[kind] ?? 0, IN_FLIGHT_CAP[kind] ?? 0);
+    expect(n, `${label}：${kind}（基线 ${String(base[kind] ?? 0)}，上限 ${String(allowed)}）`).toBeLessThanOrEqual(allowed);
+  }
 }
 
 /**

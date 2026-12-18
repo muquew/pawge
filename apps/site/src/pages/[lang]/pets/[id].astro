@@ -17,7 +17,7 @@ const demoText = zh
 ---
 <Base lang={lang} path={`pets/${pet.id}/`} title={pet.name[lang]} description={pet.oneLiner[lang]} pets={pet.id} lockPets>
   <section class={`pet-hero ${pet.id}`} aria-labelledby="pet-title">
-    <div class="portrait"><img src={`/images/pets/${pet.id}.png`} alt={zh ? `${pet.name[lang]}的立绘` : `${pet.name[lang]} portrait`} width={pet.id === 'bookmark' ? 237 : 410} height={pet.id === 'bookmark' ? 300 : 276} /></div>
+    <div class="portrait" data-pawge-ignore><img src={`/images/pets/${pet.id}.png`} alt={zh ? `${pet.name[lang]}的立绘` : `${pet.name[lang]} portrait`} width={pet.id === 'bookmark' ? 237 : 410} height={pet.id === 'bookmark' ? 300 : 276} /></div>
     <div>
       <p class="kicker"><a href={href(lang, 'pets/')}>{zh ? '宠物图鉴' : 'Pets'}</a></p>
       <h1 id="pet-title">{pet.name[lang]}</h1>

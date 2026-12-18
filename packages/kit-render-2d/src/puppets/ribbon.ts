@@ -17,13 +17,15 @@ export interface ChainRibbonStyle {
   readonly fork: number;
   /** 翻到侧面时布条最窄的可见宽度比例 (0, 1]；越接近 1 越像硬挺的缎带 */
   readonly minWidth: number;
+  /** 缎面光泽 [0, 1]：正面沿一侧加一道亮带、另一侧压一道暗带，表现布面的弧度；缺省 0 */
+  readonly sheen?: number | undefined;
 }
 
 export function isChainRibbonStyle(v: unknown): v is ChainRibbonStyle {
   if (typeof v !== 'object' || v === null) return false;
   const o = v as Record<string, unknown>;
   const n = (k: string, lo: number, hi: number): boolean => typeof o[k] === 'number' && Number.isFinite(o[k]) && (o[k]) >= lo && (o[k]) <= hi;
-  return n('outlineWidth', 0, 20) && n('underside', 0, 1) && n('twist', 0, 8) && n('bendTwist', 0, 8) && n('fork', 0, 2) && n('minWidth', 0.01, 1);
+  return n('outlineWidth', 0, 20) && n('underside', 0, 1) && n('twist', 0, 8) && n('bendTwist', 0, 8) && n('fork', 0, 2) && n('minWidth', 0.01, 1) && (o['sheen'] === undefined || n('sheen', 0, 1));
 }
 
 /** 每段细分数：把物理节点连成平滑的 Catmull-Rom 曲线 */
@@ -142,6 +144,15 @@ export function drawRibbon(
     start = i;
   }
 
+  // 3b) 缎面：正面段上一侧亮带、一侧暗带（随翻面强弱，侧面时收窄）
+  const sheen = style.sheen ?? 0;
+  if (sheen > 0) {
+    const lightCss = mix(colors.front, [255, 255, 255], 0.45 * sheen);
+    const darkCss = mix(colors.front, colors.outline, 0.22 * sheen);
+    band(ctx, n, 0.12, 0.62, lightCss, 0.85);
+    band(ctx, n, -0.92, -0.35, darkCss, 0.7);
+  }
+
   // 4) 折痕阴影：翻面处画一道柔和的暗线
   ctx.strokeStyle = foldCss;
   ctx.lineCap = 'round';
@@ -166,6 +177,49 @@ export function drawRibbon(
     for (let j = n - 1; j >= 0; j--) ctx.lineTo(RX[j] ?? 0, RY[j] ?? 0);
     ctx.stroke();
   }
+}
+
+/**
+ * 正面段上的一条纵向色带：a、b 为相对脊线的位置（-1 右边线 … 0 脊线 … 1 左边线），
+ * 只画在正面朝外且根部之后的样本上，两端随翻面淡出。
+ */
+function band(ctx: CanvasRenderingContext2D, n: number, a: number, b: number, css: string, alpha: number): void {
+  const at = (i: number, k: number, xs: boolean): number => {
+    const p = xs ? (PX[i] ?? 0) : (PY[i] ?? 0);
+    const e = k >= 0 ? (xs ? (LX[i] ?? 0) : (LY[i] ?? 0)) : xs ? (RX[i] ?? 0) : (RY[i] ?? 0);
+    return p + (e - p) * Math.abs(k);
+  };
+  ctx.save();
+  ctx.fillStyle = css;
+  let i = 0;
+  while (i < n) {
+    while (i < n && (FACE[i] ?? 0) < 0.25) i++;
+    const s0 = i;
+    while (i < n && (FACE[i] ?? 0) >= 0.25) i++;
+    const s1 = Math.min(n - 2, i - 1);
+    if (s1 - s0 < 2) continue;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.moveTo(at(s0, a, true), at(s0, a, false));
+    for (let j = s0 + 1; j <= s1; j++) {
+      // 中段最宽，两端收成尖，像一道光
+      const t = (j - s0) / (s1 - s0);
+      const k = Math.sin(t * Math.PI);
+      const m = (a + b) / 2;
+      const kk = m + (a - m) * k;
+      ctx.lineTo(at(j, kk, true), at(j, kk, false));
+    }
+    for (let j = s1; j >= s0; j--) {
+      const t = (j - s0) / (s1 - s0);
+      const k = Math.sin(t * Math.PI);
+      const m = (a + b) / 2;
+      const kk = m + (b - m) * k;
+      ctx.lineTo(at(j, kk, true), at(j, kk, false));
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 /** 燕尾：从左侧尖角折到剪口再到右侧尖角 */

@@ -1,0 +1,98 @@
+---
+import Look from '../../layouts/Look.astro';
+import Icon from '../../components/Icon.astro';
+import '../../styles/looks/aurora.css';
+import { ARTICLE, FEATURES, HERO, PETS, SNIPPET_NPM, SNIPPET_SCRIPT, TRUST, VERBS } from '../../data/look-copy';
+---
+<Look look="aurora" title="C 流光" theme="#ff8a65">
+  <div class="a-mesh" aria-hidden="true" data-pawge-ignore><i></i><i></i><i></i><i></i></div>
+  <header class="a-nav">
+    <div class="a-wrap a-nav-in">
+      <a class="a-brand" href="/zh/"><img src="/favicon.svg" alt="" width="26" height="26" />pawge</a>
+      <nav aria-label="主导航"><a href="/zh/pets/">宠物</a><a href="/zh/docs/start/">文档</a><a href="/zh/docs/create/">创作</a><a href="/zh/extension/">扩展</a><a href="/zh/playground/">游乐场</a></nav>
+      <a class="a-btn a-btn-glass" href="https://github.com/muquew/pawge">GitHub<span aria-hidden="true"> ›</span></a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="a-hero a-wrap" aria-labelledby="a-title">
+      <div class="a-hero-copy">
+        <p class="a-tag">开源 · Apache-2.0 · 零网络请求</p>
+        <h1 id="a-title">{HERO.title[0]}<br />{HERO.title[1]}</h1>
+        <p class="a-lead">{HERO.lead}</p>
+        <div class="a-cta">
+          <a class="a-btn" href="/zh/docs/start/">{HERO.primary}<span aria-hidden="true"> ›</span></a>
+          <a class="a-link" href="/zh/extension/">{HERO.secondary}<span aria-hidden="true"> ›</span></a>
+        </div>
+      </div>
+      <figure class="a-stage">
+        <div class="a-window">
+          <div class="a-bar"><span class="a-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="a-url">{ARTICLE.url}</span></div>
+          <div class="a-page">
+            <p class="a-kicker">{ARTICLE.kicker}</p>
+            <p class="a-page-title">{ARTICLE.title}</p>
+            <p class="a-text">{ARTICLE.p1a}<mark>{ARTICLE.mark}</mark>{ARTICLE.p1b}</p>
+            <div class="a-card"><b>{ARTICLE.card}</b><span class="a-chip">{ARTICLE.save}</span></div>
+          </div>
+        </div>
+        <div class="a-float a-float-1"><span class="a-float-dot"></span>已读 · 盖章完成</div>
+        <div class="a-float a-float-2"><b>8</b> 个互动动词</div>
+        <figcaption>{HERO.note}</figcaption>
+      </figure>
+    </section>
+
+    <section class="a-section a-wrap" aria-labelledby="a-pets">
+      <p class="a-eyebrow">旗舰宠物</p>
+      <h2 id="a-pets">两只小住客，两种性格，<br />一套契约。</h2>
+      <div class="a-pets">
+        {PETS.map((p) => (
+          <article class={`a-pet a-pet-${p.id}`}>
+            <div class="a-pet-art"><img src={p.img} alt={p.name} width={p.w} height={p.h} data-pawge-ignore /></div>
+            <h3>{p.name}<small>{p.en}</small></h3>
+            <p>{p.line}</p>
+            <p class="a-pet-skill">招牌技能：{p.skill}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <section class="a-section a-wrap" aria-labelledby="a-feat">
+      <p class="a-eyebrow">它怎么住进网页</p>
+      <h2 id="a-feat">会读页面，会玩页面，<br />从不弄坏页面。</h2>
+      <div class="a-feats">
+        {FEATURES.map((f) => (
+          <div class="a-feat"><span class="a-icon"><Icon name={f.icon} /></span><h3>{f.title}</h3><p>{f.text}</p></div>
+        ))}
+      </div>
+      <ul class="a-verbs" aria-label="八个互动动词">{VERBS.map((v) => <li>{v}</li>)}</ul>
+    </section>
+
+    <section class="a-navy" aria-labelledby="a-dev">
+      <div class="a-wrap a-navy-in">
+        <div>
+          <p class="a-eyebrow">为开发者</p>
+          <h2 id="a-dev">一行代码，<br />请它住进来。</h2>
+          <p class="a-navy-lead">一行 script、npm 包，或 React / Vue / Svelte 组件与 Web Component。服务端渲染安全，严格 CSP 与 Trusted Types 下照常运行。</p>
+          <ul class="a-trust">
+            {TRUST.map((t) => <li><span class="a-icon"><Icon name={t.icon} /></span><span><b>{t.title}</b>{t.text}</span></li>)}
+          </ul>
+        </div>
+        <div class="a-code">
+          <div class="a-code-tabs" aria-hidden="true"><span class="on">npm</span><span>script</span></div>
+          <pre tabindex="0"><code>{SNIPPET_NPM}</code></pre>
+          <pre tabindex="0" class="a-code-2"><code>{SNIPPET_SCRIPT}</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="a-final a-wrap" aria-labelledby="a-final">
+      <h2 id="a-final">给你的网站，请一位小住客。</h2>
+      <div class="a-cta">
+        <a class="a-btn" href="/zh/docs/start/">快速开始<span aria-hidden="true"> ›</span></a>
+        <a class="a-link" href="/zh/docs/create/">创作一只宠物<span aria-hidden="true"> ›</span></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="a-foot"><div class="a-wrap a-foot-in"><span>pawge · Apache-2.0</span><span>不统计 · 不联网 · 不用 Cookie</span></div></footer>
+</Look>

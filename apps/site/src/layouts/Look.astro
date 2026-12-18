@@ -1,0 +1,46 @@
+---
+/**
+ * 风格方向预览页的外壳（美术升级第三轮）：与正式站点的 Base 完全独立，不加载 site.css，
+ * 每个方向自带一张样式表；宠物照样通过 SDK 真实上场，严格 CSP 不变。
+ */
+import '../styles/looks/switcher.css';
+import { SITE_CSP } from '../data/csp';
+
+interface Props {
+  /** 方向的 id，同时是 body 上的 class */
+  look: 'midnight' | 'daylight' | 'aurora';
+  title: string;
+  theme: string;
+}
+const { look, title, theme } = Astro.props;
+const LOOKS = [
+  { id: 'midnight', label: 'A 夜幕' },
+  { id: 'daylight', label: 'B 晨光' },
+  { id: 'aurora', label: 'C 流光' },
+] as const;
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content={SITE_CSP} />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>{`Pawge · 风格方向 ${title}`}</title>
+    <meta name="description" content="Pawge 官网风格方向预览。" />
+    <meta name="theme-color" content={theme} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body class={`look look-${look}`} data-lang="zh" data-pets="bookmark,chameleon" data-pets-locked>
+    <nav class="look-switch" aria-label="风格方向" data-pawge-ignore>
+      <span class="look-switch-title">风格方向</span>
+      {LOOKS.map((l) => <a href={`/styles/${l.id}/`} aria-current={l.id === look ? 'page' : undefined}>{l.label}</a>)}
+    </nav>
+    <slot />
+    <script>
+      import { startSitePets } from '../scripts/site-pawge';
+      startSitePets();
+    </script>
+  </body>
+</html>

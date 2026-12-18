@@ -574,9 +574,8 @@ export function drawBody(r: Raster, P: BodyPose): void {
             const sd = ((x - bx) / 3.3) ** 2 + ((yy - 23) / 3.1) ** 2;
             const sd2 = ((x - bx - 2) / 2.5) ** 2 + ((yy - 31) / 2.5) ** 2;
             if (sd < 1 || sd2 < 1) c = C.bar;
-          } else if (d < half) c = d > half - 1.0 ? C.barDeep : C.bar;
-          const sd = ((x - bx - slant) / 1.7) ** 2 + ((yy - 27) / 2.7) ** 2;
-          if (sd < 1) c = C.spot;
+          } else if (d < half && yy <= 31) c = C.bar;
+          // 竖纹中段不再点深色斑：资产分辨率下深斑与亮纹并排，读成一格格噪点
         }
       if (x >= 18 && x <= 54) {
         const sy = 28 + Math.round(Math.sin(((x - 18) / 36) * Math.PI) * 1.5);

@@ -64,6 +64,8 @@ const ROAM_EXIT_RUN_SEC = 1.8;
 const ROAM_EXIT_MAX_SPEEDUP = 3;
 /** 软排斥推开同伴的速度（px/s，× scale） */
 const REPEL_SPEED = 40;
+/** 同台同伴身体之间至少留出的缝隙（× scale） */
+const PEER_GAP_PX = 8;
 /** 拖拽跟手：每个 120Hz 子步向指针收敛的比例 */
 const DRAG_FOLLOW = 0.7;
 /** 拖拽钟摆的弹簧（欠阻尼，松手后余摆） */
@@ -122,6 +124,26 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   #spacing(): number {
     return this.#p.peerSpacingPx * this.#scale;
+  }
+
+  /**
+   * 与某个同伴的最小间距：至少 72px × scale；同伴或自己体型宽（如横着趴的变色龙）时，
+   * 再保证两个身体的半宽之和加一点缝隙，否则中心隔开了身体仍会叠在一起
+   */
+  /**
+   * 需要互相让开的同伴：同一台面上的，以及站在别的台面上、但脚下高度差不到一个身高的
+   * （例如标题顶边与紧贴它的导航栏底边：台面不同，两个身体却画在同一处）
+   */
+  #crowds(peer: PetPeerInfo, platformId: EntityId, y: number): boolean {
+    if (peer.anchorPlatformId === platformId) return true;
+    if (peer.anchorPlatformId === null) return false;
+    const peerH = peer.bounds ? peer.bounds.height : this.#h();
+    return Math.abs(peer.y - y) < Math.min(this.#h(), peerH) * 0.9;
+  }
+
+  #gapTo(peer: PetPeerInfo): number {
+    const peerHalf = peer.bounds ? peer.bounds.width * 0.45 : this.#hw();
+    return Math.max(this.#spacing(), this.#hw() + peerHalf + PEER_GAP_PX * this.#scale);
   }
 
   // ───────────── 指令 ─────────────
@@ -592,11 +614,11 @@ export class MotionLocomotion implements LocomotionAdapter {
   #repel(anchor: Platform | null): void {
     const s = this.#cur;
     if (!anchor) return;
-    const spacing = this.#spacing();
     let push = 0;
     for (const peer of this.#peers) {
-      if (peer.anchorPlatformId !== anchor.id) continue;
+      if (!this.#crowds(peer, anchor.id, s.y)) continue;
       const d = s.x - peer.x;
+      const spacing = this.#gapTo(peer);
       if (Math.abs(d) >= spacing) continue;
       // 完全重合时用随机方向打破对称
       const dir = d === 0 ? (this.#random() < 0.5 ? -1 : 1) : Math.sign(d);
@@ -638,8 +660,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     const lo = a + hw * 0.5;
     const hi = b - hw * 0.5;
     const desired = lo <= hi ? lo + (hi - lo) * clamp(ratio, 0, 1) : (a + b) / 2;
-    const peerXs = this.#peers.filter((p) => p.anchorPlatformId === target.id).map((p) => p.x);
-    return reservePerch(desired, lo, hi, peerXs, this.#spacing());
+    const peers = this.#peers.filter((p) => this.#crowds(p, target.id, target.rect.y));
+    return reservePerch(desired, lo, hi, peers.map((p) => p.x), this.#spacing(), peers.map((p) => this.#gapTo(p)));
   }
 
   #plan(snap: PageSnapshot): boolean {

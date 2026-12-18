@@ -2,9 +2,9 @@
    米白纸张、墨色正文、珊瑚红只用于主操作与状态强调。 */
 :root {
   color-scheme: light dark;
-  --paper: #fcf9f5;
+  --paper: #f7f6f4;
   --sheet: #ffffff;
-  --ink: #2f2926;
+  --ink: #1c1a19;
   --line: #f0d9c8;
   --rule: #f4e4d6;
   --accent: #ea6b58;

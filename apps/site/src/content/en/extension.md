@@ -1,36 +1,3 @@
-## Download a build
-
-The extension brings **your own** pet onto the pages you browse and lets it follow you between tabs on different sites. Pawge 1.0 ships installable builds that you load in developer mode; store listings are out of scope for 1.0.
-
-| Browser | Build | Minimum version |
-| --- | --- | --- |
-| Chrome, Edge and other Chromium browsers | [pawge-extension-chromium.zip](/downloads/pawge-extension-chromium.zip) | 121 |
-| Firefox | [pawge-extension-firefox.zip](/downloads/pawge-extension-firefox.zip) | 142 |
-| Safari (macOS) | [pawge-extension-safari.zip](/downloads/pawge-extension-safari.zip) | 16.4 |
-
-Each archive has a matching `.sha256` file next to it, so you can check the download with `shasum -a 256`.
-
-## Install
-
-**Chromium browsers**
-
-1. Unzip the archive into a folder you will keep.
-2. Open `chrome://extensions` (`edge://extensions` in Edge) and turn on “Developer mode” in the top-right corner.
-3. Click “Load unpacked” and choose the folder you just unzipped.
-4. Pin Pawge to the toolbar and click its icon to open the console.
-
-**Firefox**
-
-1. Unzip the archive.
-2. Open `about:debugging#/runtime/this-firefox`, click “Load Temporary Add-on…” and choose the `manifest.json` inside the folder.
-3. Temporary add-ons are removed when Firefox restarts; load it again whenever you need it.
-
-**Safari**
-
-1. On macOS, unzip the archive and install Xcode.
-2. Run `xcrun safari-web-extension-converter <unzipped folder> --macos-only` in Terminal. Xcode creates and opens a wrapper project.
-3. Run the project in Xcode, then enable Pawge under Safari → Settings → Extensions (an unsigned development build first needs “Allow Unsigned Extensions” in the Develop menu).
-
 ## Permissions, one by one
 
 | Permission | What it is for |

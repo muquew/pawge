@@ -88,7 +88,7 @@ test.describe('禁用 JavaScript', () => {
       test.setTimeout(20_000);
       await page.goto(path);
       await expect(page.locator('h1').first()).toBeVisible();
-      await expect(page.locator('nav.site-nav a')).toHaveCount(9);
+      await expect(page.locator('nav.site-nav a')).toHaveCount(5);
       const text = (await page.locator('main').innerText()).replace(/\s+/g, '');
       expect(text.length).toBeGreaterThan(150);
       expect(await stageCount(page)).toBe(0);
@@ -213,7 +213,7 @@ test('试验场：两种弹窗可开合，焦点回到触发按钮；视频在�
 
 test('扩展页的构建包下载链接都能取到', async ({ page, request }) => {
   await page.goto('/zh/extension/');
-  const links = await page.locator('a[href^="/downloads/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
+  const links = await page.locator('a[href^="/downloads/"][href$=".zip"]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
   expect(links.length).toBeGreaterThanOrEqual(3);
   for (const href of links) {
     const res = await request.get(href);

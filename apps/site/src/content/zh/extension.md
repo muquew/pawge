@@ -1,36 +1,3 @@
-## 下载构建包
-
-扩展让**你自己的**宠物住进你浏览的网页，并跟着你在不同网站的标签页之间走动。1.0 只提供可安装的构建包，以开发者模式加载；各浏览器商店上架不在 1.0 范围内。
-
-| 浏览器 | 构建包 | 最低版本 |
-| --- | --- | --- |
-| Chrome、Edge 等 Chromium 内核 | [pawge-extension-chromium.zip](/downloads/pawge-extension-chromium.zip) | 121 |
-| Firefox | [pawge-extension-firefox.zip](/downloads/pawge-extension-firefox.zip) | 142 |
-| Safari（macOS） | [pawge-extension-safari.zip](/downloads/pawge-extension-safari.zip) | 16.4 |
-
-每个压缩包旁边都有一个同名的 `.sha256` 文件，可以用 `shasum -a 256` 核对下载是否完整。
-
-## 安装步骤
-
-**Chromium 系浏览器**
-
-1. 把压缩包解压到一个不会被删掉的文件夹。
-2. 打开 `chrome://extensions`（Edge 为 `edge://extensions`），打开右上角的“开发者模式”。
-3. 点“加载已解压的扩展程序”，选择刚才解压出的文件夹。
-4. 把 Pawge 固定到工具栏，点图标打开控制台。
-
-**Firefox**
-
-1. 解压压缩包。
-2. 打开 `about:debugging#/runtime/this-firefox`，点“临时载入附加组件”，选择文件夹里的 `manifest.json`。
-3. 临时载入的附加组件会在 Firefox 重启后消失，需要时重新载入一次即可。
-
-**Safari**
-
-1. 在 macOS 上解压压缩包，并安装 Xcode。
-2. 在终端运行 `xcrun safari-web-extension-converter <解压出的文件夹> --macos-only`，Xcode 会生成并打开一个包装工程。
-3. 在 Xcode 里运行该工程，然后在 Safari“设置 → 扩展”中启用 Pawge（未签名的开发版需要先在“开发”菜单里允许未签名扩展）。
-
 ## 权限逐项说明
 
 | 权限 | 用来做什么 |

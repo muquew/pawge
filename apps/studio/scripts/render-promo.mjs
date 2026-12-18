@@ -24,14 +24,13 @@ const PETS = /** @type {Record<string, Record<string, string | number>>} */ ({
   shot: { subject: 'chameleon', backend: 'pixel', size: 128, dpr: 1, turn: 0.5, facing: -1, pose: 'x-tongueShot', t: 0.45 },
 });
 
-/** 与官网第二轮同一套令牌（apps/site/src/styles/site.css） */
+/** 与官网同一套令牌（apps/site/src/styles/site.css） */
 const THEMES = {
-  light: { bg: '#fcf9f5', glowA: 'rgb(234 107 88 / 0.18)', glowB: 'rgb(255 207 77 / 0.18)', ink: '#2f2926', soft: '#6b625c', card: '#ffffff', bar: '#f9f4ee', line: '#ece3da', accent: '#ea6b58', deep: '#c0432f', mark: 'rgb(255 199 60 / 0.6)', shadow: 'rgb(120 60 40 / 0.28)', cover: 'linear-gradient(180deg,#ffd9b8,#ffc1a1 45%,#f7a58c)', btn: '#2f2926', btnInk: '#ffffff' },
-  dark: { bg: '#1b1816', glowA: 'rgb(234 107 88 / 0.16)', glowB: 'rgb(255 207 77 / 0.08)', ink: '#fbf1e9', soft: '#cdbfb5', card: '#2a2522', bar: '#231f1c', line: '#3d3531', accent: '#f07e6b', deep: '#f59a88', mark: 'rgb(255 199 60 / 0.35)', shadow: 'rgb(0 0 0 / 0.6)', cover: 'linear-gradient(180deg,#b9806a,#a5644f 50%,#8c4e3e)', btn: '#fbf1e9', btnInk: '#1b1816' },
+  light: { bg: '#ffffff', glowA: 'rgb(232 85 62 / 0.10)', glowB: 'rgb(247 246 244 / 1)', ink: '#1c1a19', soft: '#6b6560', card: '#ffffff', bar: '#f7f6f4', line: '#e7e4e0', accent: '#e8553e', deep: '#c0412b', mark: 'rgb(255 199 60 / 0.55)', shadow: 'rgb(0 0 0 / 0.18)', cover: 'linear-gradient(180deg,#ffd9b8,#ffc1a1 45%,#f7a58c)', btn: '#1c1a19', btnInk: '#ffffff' },
+  dark: { bg: '#0f0e0d', glowA: 'rgb(255 122 99 / 0.10)', glowB: 'rgb(22 21 20 / 1)', ink: '#f5f3f0', soft: '#a39d97', card: '#1a1918', bar: '#161514', line: '#2a2826', accent: '#ff7a63', deep: '#ff8f7a', mark: 'rgb(255 199 60 / 0.35)', shadow: 'rgb(0 0 0 / 0.6)', cover: 'linear-gradient(180deg,#b9806a,#a5644f 50%,#8c4e3e)', btn: '#f5f3f0', btnInk: '#0f0e0d' },
 };
 
 const SANS = '"Inter","HarmonyOS Sans SC","PingFang SC","Noto Sans SC",sans-serif';
-const SERIF = 'Georgia,"Songti SC","Noto Serif CJK SC",serif';
 
 /** @param {keyof typeof THEMES} theme */
 function css(theme) {
@@ -48,8 +47,8 @@ function css(theme) {
   .url{margin:0 auto;font:500 10.5px/1 ${SANS};color:${c.soft};background:${c.card};border:1px solid ${c.line};border-radius:6px;padding:6px 0;width:46%;text-align:center}
   .body{position:absolute;inset:36px 0 0 0;padding:28px 32px}
   .kick{font:700 9.5px/1 ${SANS};letter-spacing:.14em;text-transform:uppercase;color:${c.deep};margin-bottom:8px}
-  .title{font:700 30px/1.15 ${SERIF};letter-spacing:-.01em;margin-bottom:12px}
-  .text{font:400 13.5px/1.85 ${SERIF};color:${c.ink};margin-bottom:10px}
+  .title{font:750 30px/1.15 ${SANS};letter-spacing:-.04em;margin-bottom:12px}
+  .text{font:400 13px/1.85 ${SANS};color:${c.ink};margin-bottom:10px}
   .text.dim{color:${c.soft}}
   mark{color:inherit;background:linear-gradient(100deg,transparent .15em,${c.mark} .25em,${c.mark} calc(100% - .3em),transparent calc(100% - .15em)) 0 62%/100% .62em no-repeat;padding:0 .1em}
   .cover{position:absolute;border-radius:12px;overflow:hidden;background:${c.cover}}
@@ -57,7 +56,7 @@ function css(theme) {
   .cover .h1{position:absolute;left:-20%;bottom:-40%;width:90%;height:90%;border-radius:50%;background:#e9826c}
   .cover .h2{position:absolute;right:-25%;bottom:-40%;width:95%;height:80%;border-radius:50%;background:#d8664f}
   .card{position:absolute;border:1px solid ${c.line};border-radius:12px;background:${c.bar};padding:14px 16px;font:600 12.5px/1.35 ${SANS}}
-  .card small{display:block;font:400 11.5px/1.6 ${SERIF};color:${c.soft};margin-top:6px}
+  .card small{display:block;font:400 11.5px/1.6 ${SANS};color:${c.soft};margin-top:6px}
   .btn{display:inline-block;margin-top:10px;font:600 10.5px/1 ${SANS};padding:6px 11px;border-radius:999px;background:${c.btn};color:${c.btnInk}}
   .wm{font:800 34px/1 ${SANS};letter-spacing:-.03em}
   .tag{font:800 52px/1.06 ${SANS};letter-spacing:-.04em}

@@ -1,36 +1,32 @@
 ---
-/** 宠物卡片：首页与图鉴列表共用。立绘取自宠物真实渲染（站点 public/images/pets/），整张卡片可点进单宠页 */
+/** 宠物展板：首页与图鉴列表共用。书签精灵是浅色展板，像素变色龙是深色展板；整块可点进单宠页 */
 import { TRAITS, TRAIT_NAMES, type PetInfo } from '../data/pets';
 import { href, type Lang } from '../i18n/ui';
 
 interface Props {
   pet: PetInfo;
   lang: Lang;
-  /** 卡片标题的层级：首页的宠物分段下是 h3，图鉴列表是 h2 */
+  /** 标题层级：首页分段下是 h3，图鉴列表是 h2 */
   level?: 2 | 3;
 }
 const { pet, lang, level = 3 } = Astro.props;
 const zh = lang === 'zh';
 const Heading = level === 2 ? 'h2' : 'h3';
-const topTraits = [...TRAITS].sort((a, b) => pet.personality[b] - pet.personality[a]).slice(0, 2);
-const signature = pet.skills.filter((s) => s.signature);
-const others = pet.skills.filter((s) => !s.signature).slice(0, 3);
-const alt = zh ? `${pet.name[lang]}的立绘` : `${pet.name[lang]} portrait`;
-const size = pet.id === 'bookmark' ? { w: 530, h: 678 } : { w: 272, h: 164 };
+const top = [...TRAITS].sort((a, b) => pet.personality[b] - pet.personality[a]).slice(0, 2).map((t) => TRAIT_NAMES[t][lang]).join(zh ? '、' : ', ');
+const signature = pet.skills.find((s) => s.signature);
+const pixel = pet.id === 'chameleon';
+const img = pixel ? { src: '/images/pets/chameleon-curious.png', w: 268, h: 164 } : { src: '/images/pets/bookmark-wave.png', w: 381, h: 666 };
+const tag = zh ? (pixel ? '像素画' : '2D 骨骼动画') : pixel ? 'Pixel art' : '2D rig';
 ---
-<article class={`pet-card ${pet.id}`} aria-labelledby={`card-${pet.id}`}>
-  <div class="portrait" data-pawge-ignore>
-    <img src={`/images/pets/${pet.id}.png`} alt={alt} width={size.w} height={size.h} loading="lazy" decoding="async" />
-  </div>
-  <div class="pet-card-body">
-    <Heading id={`card-${pet.id}`}><a href={href(lang, `pets/${pet.id}/`)}>{pet.name[lang]}</a></Heading>
-    <p>{pet.oneLiner[lang]}</p>
-    <dl class="pet-facts">
-      <div><dt>{zh ? '性格' : 'Personality'}</dt><dd>{topTraits.map((t) => TRAIT_NAMES[t][lang]).join(zh ? '、' : ', ')}</dd></div>
-      <div><dt>{zh ? '招牌技能' : 'Signature'}</dt><dd>{signature.map((s) => s.name[lang]).join(zh ? '、' : ', ')}</dd></div>
-      <div><dt>{zh ? '还会' : 'Also'}</dt><dd>{others.map((s) => s.name[lang]).join(zh ? '、' : ', ')}</dd></div>
-    </dl>
-    <p class="meta">{zh ? `${String(pet.skills.length)} 个技能 · ${String(pet.variants.length)} 套美术方案 · 身高 ${String(pet.heightPx)}px` : `${String(pet.skills.length)} skills · ${String(pet.variants.length)} art style${pet.variants.length > 1 ? 's' : ''} · ${String(pet.heightPx)}px tall`}</p>
-    <span class="more" aria-hidden="true">{zh ? '查看图鉴 →' : 'See profile →'}</span>
-  </div>
-</article>
+<a class:list={['resident', { dark: pixel }]} href={href(lang, `pets/${pet.id}/`)}>
+  <span class="en">{tag}</span>
+  <Heading>{pet.name[lang]}</Heading>
+  <p>{pet.oneLiner[lang]}</p>
+  <dl class="resident-facts">
+    <div><dt>{zh ? '性格' : 'Personality'}</dt><dd>{top}</dd></div>
+    {signature && <div><dt>{zh ? '拿手好戏' : 'Signature'}</dt><dd>{signature.name[lang]}</dd></div>}
+    <div><dt>{zh ? '技能' : 'Skills'}</dt><dd>{pet.skills.length}</dd></div>
+  </dl>
+  <span class="more">{zh ? '看看它会什么' : 'See what it can do'}</span>
+  <span class="resident-art"><img class:list={{ pixel }} src={img.src} alt="" width={img.w} height={img.h} data-pawge-ignore /></span>
+</a>

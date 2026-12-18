@@ -23,6 +23,9 @@ const JOBS = /** @type {Array<[string, Record<string, string | number>]>} */ ([
   ['apps/site/public/images/pets/bookmark-sit.png', { subject: 'bookmark', backend: 'rig', size: 220, turn: 0.5, pose: 'sit', expression: 'happy', t: 1.5 }],
   ['apps/site/public/images/pets/bookmark-front.png', { subject: 'bookmark', backend: 'rig', size: 220, turn: 0, expression: 'happy' }],
   ['apps/site/public/images/pets/chameleon-curious.png', { subject: 'chameleon', backend: 'pixel', size: 128, dpr: 1, turn: 0.5, expression: 'curious', pose: 'look', t: 1 }],
+  ['apps/site/public/images/pets/bookmark-vector.png', { subject: 'bookmark', backend: 'vector', size: 160, turn: 0.5, expression: 'happy' }],
+  ['apps/site/public/images/pets/bookmark-toon3d.png', { subject: 'bookmark', backend: 'toon3d', size: 160, turn: 0.5, expression: 'happy' }],
+  ['apps/site/public/images/pets/bookmark-rig.png', { subject: 'bookmark', backend: 'rig', size: 160, turn: 0.5, expression: 'happy' }],
   ['.github/assets/pet-bookmark.png', { subject: 'bookmark', backend: 'rig', size: 300, turn: 0.5, expression: 'happy' }],
   ['.github/assets/pet-chameleon.png', { subject: 'chameleon', backend: 'pixel', size: 192, dpr: 1, turn: 0.5 }],
 ]);
@@ -41,7 +44,7 @@ const server = createServer(async (req, res) => {
 await new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(undefined)));
 const addr = server.address();
 const port = typeof addr === 'object' && addr ? addr.port : 0;
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 try {
   const page = await browser.newPage();
   for (const [out, params] of JOBS) {

@@ -20,7 +20,7 @@ const { lang, path, title, description, pets = 'bookmark,chameleon', lockPets = 
 const zh = lang === 'zh';
 const navLink = (p: string): string => href(lang, p);
 const other = otherLang(lang);
-const isCurrent = (p: string): boolean => (p === '' ? path === '' : path.startsWith(p));
+const GH_PATH = 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z';
 ---
 <!doctype html>
 <html lang={lang === 'zh' ? 'zh-CN' : 'en'}>
@@ -31,8 +31,9 @@ const isCurrent = (p: string): boolean => (p === '' ? path === '' : path.startsW
     <meta name="color-scheme" content="light dark" />
     <title>{path === '' ? `Pawge — ${t(lang, 'site.tagline')}` : `${title} · Pawge`}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#fff9f2" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#1b1816" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f0e0d" media="(prefers-color-scheme: dark)" />
+    <link rel="preload" href="/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
     <link rel="alternate" hreflang="zh-CN" href={href('zh', path)} />
@@ -41,18 +42,30 @@ const isCurrent = (p: string): boolean => (p === '' ? path === '' : path.startsW
   <body class={bodyClass} data-lang={lang} data-pets={pets} data-pets-locked={lockPets ? '' : undefined}>
     <a class="skip" href="#main">{t(lang, 'skip')}</a>
     <header class="site-header">
-      <div class="inner">
-        <a class="brand" href={href(lang, '')}><img src="/favicon.svg" alt="" width="32" height="32" />Pawge</a>
+      <div class="container header-row">
+        <a class="brand" href={href(lang, '')} aria-label={zh ? 'Pawge 首页' : 'Pawge home'}><img src="/favicon.svg" alt="" width="28" height="28" /><span>Pawge</span></a>
         <nav class="site-nav" aria-label={t(lang, 'nav.label')}>
           <ul>
             {NAV.map((n) => (
-              <li><a href={href(lang, n.path)} aria-current={isCurrent(n.path) ? 'page' : undefined}>{t(lang, n.key)}</a></li>
+              <li><a href={href(lang, n.path)} aria-current={path.startsWith(n.match) ? 'page' : undefined}>{t(lang, n.key)}</a></li>
             ))}
           </ul>
         </nav>
         <div class="header-actions">
           <a class="lang-switch" href={href(other, path)} hreflang={other === 'zh' ? 'zh-CN' : 'en'} lang={other === 'zh' ? 'zh-CN' : 'en'} data-lang-switch={other}>{t(lang, 'lang.switch')}</a>
-          <a class="gh-link" href={REPO_URL}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span class="gh-text">GitHub</span></a>
+          <a class="gh-link" href={REPO_URL} aria-label="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d={GH_PATH}/></svg></a>
+          <a class="button primary small header-cta" href={href(lang, 'docs/start/')}>{t(lang, 'nav.cta')}</a>
+          <details class="mobile-menu">
+            <summary aria-label={t(lang, 'nav.menu')}><span class="burger" aria-hidden="true"><i></i><i></i></span></summary>
+            <nav class="mobile-nav" aria-label={t(lang, 'nav.menu')}>
+              <ul>
+                {NAV.map((n) => <li><a href={href(lang, n.path)} aria-current={path.startsWith(n.match) ? 'page' : undefined}>{t(lang, n.key)}</a></li>)}
+                <li><a href={href(lang, 'changelog/')}>{t(lang, 'nav.changelog')}</a></li>
+                <li><a href={REPO_URL}>GitHub</a></li>
+                <li><a href={href(other, path)} hreflang={other === 'zh' ? 'zh-CN' : 'en'} lang={other === 'zh' ? 'zh-CN' : 'en'}>{t(lang, 'lang.switch')}</a></li>
+              </ul>
+            </nav>
+          </details>
         </div>
       </div>
     </header>
@@ -61,10 +74,10 @@ const isCurrent = (p: string): boolean => (p === '' ? path === '' : path.startsW
       {pets !== '' && <noscript><p class="muted">{t(lang, 'pets.noscript')}</p></noscript>}
     </main>
     <footer class="site-footer">
-      <div class="inner">
+      <div class="container footer-grid">
         <div class="foot-brand">
-          <a class="brand" href={navLink('')}><img src="/favicon.svg" alt="" width="32" height="32" />Pawge</a>
-          <p>{zh ? '把整张网页，变成它的小世界。' : 'Turn any webpage into its little world.'}</p>
+          <a class="brand" href={navLink('')}><img src="/favicon.svg" alt="" width="24" height="24" /><span>Pawge</span></a>
+          <p>{zh ? '一只住在网页上的小宠物。' : 'A small pet that lives on web pages.'}</p>
         </div>
         <section aria-labelledby="foot-product">
           <h2 id="foot-product">{zh ? '产品' : 'Product'}</h2>
@@ -72,10 +85,11 @@ const isCurrent = (p: string): boolean => (p === '' ? path === '' : path.startsW
             <li><a href={navLink('pets/')}>{t(lang, 'nav.pets')}</a></li>
             <li><a href={navLink('extension/')}>{t(lang, 'nav.extension')}</a></li>
             <li><a href={navLink('playground/')}>{t(lang, 'nav.playground')}</a></li>
+            <li><a href={navLink('changelog/')}>{t(lang, 'nav.changelog')}</a></li>
           </ul>
         </section>
         <section aria-labelledby="foot-docs">
-          <h2 id="foot-docs">{zh ? '文档' : 'Docs'}</h2>
+          <h2 id="foot-docs">{t(lang, 'nav.docs')}</h2>
           <ul>
             <li><a href={navLink('docs/start/')}>{t(lang, 'nav.start')}</a></li>
             <li><a href={navLink('docs/reference/')}>{t(lang, 'nav.reference')}</a></li>
@@ -86,8 +100,8 @@ const isCurrent = (p: string): boolean => (p === '' ? path === '' : path.startsW
           <h2 id="foot-project">{zh ? '项目' : 'Project'}</h2>
           <ul>
             <li><a href={REPO_URL}>{t(lang, 'footer.source')}</a></li>
-            <li><a href={navLink('changelog/')}>{t(lang, 'nav.changelog')}</a></li>
-            <li><a href={navLink('privacy/')}>{t(lang, 'nav.privacy')}</a></li>
+            <li><a href={navLink('privacy/')}>{zh ? '隐私与安全' : 'Privacy & security'}</a></li>
+            <li><a href={href(other, path)} hreflang={other === 'zh' ? 'zh-CN' : 'en'} lang={other === 'zh' ? 'zh-CN' : 'en'}>{t(lang, 'lang.switch')}</a></li>
           </ul>
         </section>
         <div class="legal">

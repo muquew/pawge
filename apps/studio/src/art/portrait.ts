@@ -65,7 +65,23 @@ async function render(): Promise<{ png: string; width: number; height: number }>
   const steps = Math.max(1, Math.round(t * 60));
   for (let i = 0; i < steps; i++) puppet.step(1 / 60, input(i / 60));
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  puppet.render2D?.(ctx, vp);
+  if (puppet.renderWebGL2) {
+    // 3D 后端：画进离屏 WebGL2 画布，同一任务内立即拷进 2D 画布（与 Studio 对比台相同）
+    const glc = document.createElement('canvas');
+    glc.width = canvas.width;
+    glc.height = canvas.height;
+    const gl = glc.getContext('webgl2', { premultipliedAlpha: true, antialias: true });
+    if (!gl) throw new Error('no webgl2');
+    gl.viewport(0, 0, glc.width, glc.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clearDepth(1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    puppet.renderWebGL2(gl, { x: 0, y: 0, width: w, height: h }, [], vp);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(glc, 0, 0);
+  } else {
+    puppet.render2D?.(ctx, vp);
+  }
   const b = puppet.getPaintBounds() ?? { x: 0, y: 0, width: w, height: h };
   const x0 = Math.max(0, Math.floor((b.x - pad) * dpr));
   const y0 = Math.max(0, Math.floor((b.y - pad) * dpr));

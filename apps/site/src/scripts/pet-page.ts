@@ -26,7 +26,9 @@ export function startPetPage(): void {
     const syncVariantButtons = (): void => {
       for (const b of document.querySelectorAll<HTMLButtonElement>('button[data-variant]')) {
         const slot = inst.getStatus().slots.find((s) => s.petId === b.dataset['pet']);
-        b.setAttribute('aria-pressed', String(slot?.variant === b.dataset['variant']));
+        const on = slot?.variant === b.dataset['variant'];
+        b.setAttribute('aria-pressed', String(on));
+        b.closest('.variant')?.classList.toggle('is-active', on);
       }
     };
     syncVariantButtons();
@@ -52,7 +54,7 @@ export function startPetPage(): void {
           // 只记美术方案；首页与文档页住哪几只宠物仍按访客原来的选择（缺省两只都在）
           const prefs = readPrefs(SITE_PET_NAMES);
           writePrefs({ ...prefs, variants: { ...prefs.variants, [pet]: variant } });
-          say(m.variant + (btn.closest('.card')?.querySelector('h3')?.firstChild?.textContent?.trim() ?? variant));
+          say(m.variant + (btn.closest('.variant')?.querySelector('h3')?.firstChild?.textContent?.trim() ?? variant));
         });
       }
     });

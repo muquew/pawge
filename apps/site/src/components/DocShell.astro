@@ -1,0 +1,65 @@
+---
+/**
+ * 文档类页面的外壳：左侧栏（文档三篇 + 本页小节），正文限宽；窄屏时侧栏收成一个可展开的目录。
+ * 不开 JS 也完整可用（目录用原生 details）。
+ */
+import Base from '../layouts/Base.astro';
+import { DOCS_NAV, href, t, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+  path: string;
+  title: string;
+  description: string;
+  /** 本页小节：[锚点, 标题] */
+  toc: ReadonlyArray<readonly [string, string]>;
+  /** 是否属于“文档”三篇（决定侧栏是否列出三篇文档） */
+  docs?: boolean;
+  wide?: boolean;
+}
+const { lang, path, title, description, toc, docs = false, wide = false } = Astro.props;
+const zh = lang === 'zh';
+const onThisPage = zh ? '本页' : 'On this page';
+const at = DOCS_NAV.findIndex((d) => d.path === path);
+const prev = docs && at > 0 ? DOCS_NAV[at - 1] : undefined;
+const next = docs && at >= 0 && at < DOCS_NAV.length - 1 ? DOCS_NAV[at + 1] : undefined;
+---
+<Base lang={lang} path={path} title={title} description={description}>
+  <div class="container doc-layout">
+    <aside class="doc-side">
+      {docs && (
+        <nav aria-label={t(lang, 'nav.docs')}>
+          <h2>{t(lang, 'nav.docs')}</h2>
+          <ul>{DOCS_NAV.map((d) => <li><a href={href(lang, d.path)} aria-current={d.path === path ? 'page' : undefined}>{t(lang, d.key)}</a></li>)}</ul>
+        </nav>
+      )}
+      {toc.length > 0 && (
+        <nav class="toc" aria-label={onThisPage}>
+          <h2>{onThisPage}</h2>
+          <ol>{toc.map(([id, text]) => <li><a href={`#${id}`}>{text}</a></li>)}</ol>
+        </nav>
+      )}
+    </aside>
+    <div class:list={['prose', { wide }]}>
+      <div class="doc-mobile-nav">
+        <details>
+          <summary>{docs ? (zh ? '文档目录' : 'Docs menu') : onThisPage}</summary>
+          <ul>
+            {docs && DOCS_NAV.map((d) => <li><a href={href(lang, d.path)} aria-current={d.path === path ? 'page' : undefined}>{t(lang, d.key)}</a></li>)}
+            {toc.map(([id, text]) => <li><a href={`#${id}`}>{text}</a></li>)}
+          </ul>
+        </details>
+      </div>
+      <h1>{title}</h1>
+      <p class="lead">{description}</p>
+      <slot name="intro" />
+      <slot />
+      {(prev || next) && (
+        <nav class="pager" aria-label={zh ? '上一篇与下一篇' : 'Previous and next'}>
+          {prev ? <a class="pager-prev" href={href(lang, prev.path)}><span>{zh ? '上一篇' : 'Previous'}</span>{t(lang, prev.key)}</a> : <span></span>}
+          {next && <a class="pager-next" href={href(lang, next.path)}><span>{zh ? '下一篇' : 'Next'}</span>{t(lang, next.key)}</a>}
+        </nav>
+      )}
+    </div>
+  </div>
+</Base>

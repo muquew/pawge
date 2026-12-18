@@ -6,38 +6,38 @@ export const DOC_PAGES = {
     path: 'docs/start/',
     title: { zh: '快速开始', en: 'Get started' },
     description: {
-      zh: '单标签脚本、npm、React / Vue / Svelte / Web Component 接入，服务端渲染注意事项与常见问题。',
-      en: 'Add Pawge with one script tag, npm, React / Vue / Svelte or a web component; server-side rendering notes and FAQ.',
+      zh: '一行 script、npm，或 React、Vue、Svelte、Web Component 组件。五分钟让宠物住进你的网站。',
+      en: 'One script tag, npm, or a React, Vue, Svelte or Web Component wrapper. Five minutes to move a pet into your site.',
     },
   },
   create: {
     path: 'docs/create/',
     title: { zh: '宠物创作', en: 'Create a pet' },
     description: {
-      zh: '用脚手架起步，写角色规格，用工具包组装，在 Studio 里打磨，跑一致性测试，发布到 npm。',
-      en: 'Start from the scaffold, write a character spec, assemble with the kits, polish in Studio, run the conformance tests and publish to npm.',
+      zh: '从脚手架起步，写下角色设定，用工具包拼出身体和技能，在 Studio 里打磨，最后发布到 npm。',
+      en: 'Start from the scaffold, write the character spec, assemble a body and skills from the kits, polish it in Studio, then publish to npm.',
     },
   },
   extension: {
     path: 'extension/',
     title: { zh: '浏览器扩展', en: 'Browser extension' },
     description: {
-      zh: '下载构建包并以开发者模式安装；权限逐项说明、按站点规则、与站长宠物共存。',
-      en: 'Download a build and install it in developer mode; every permission explained, site rules and living alongside a site’s own pets.',
+      zh: '不用改网站，带着你自己的宠物逛遍每一个网站。',
+      en: 'Bring your own pet to every site you visit, without changing a single one.',
     },
   },
   privacy: {
     path: 'privacy/',
     title: { zh: '隐私与安全', en: 'Privacy & security' },
     description: {
-      zh: 'Pawge 读什么、从不读什么、存什么；零网络外发；CSP 与 Trusted Types；记忆导出与清零。',
-      en: 'What Pawge reads, never reads and stores; zero network traffic; CSP and Trusted Types; exporting and erasing memory.',
+      zh: '宠物看得见页面，但它只看该看的，从不往外说。下面是它读什么、不读什么、存什么。',
+      en: 'A pet can see the page, but it only looks at what it needs and never tells anyone. Here is what it reads, what it never reads and what it keeps.',
     },
   },
   changelog: {
     path: 'changelog/',
     title: { zh: '更新日志', en: 'Changelog' },
-    description: { zh: 'Pawge 的版本记录。', en: 'Release notes for Pawge.' },
+    description: { zh: '每一个版本改了什么。', en: 'What changed in each release.' },
   },
 } as const satisfies Record<string, { path: string; title: Record<Lang, string>; description: Record<Lang, string> }>;
 

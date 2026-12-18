@@ -5,5 +5,48 @@ import { langPaths, type Lang } from '../../../i18n/ui';
 export function getStaticPaths() {
   return langPaths();
 }
+const lang = Astro.params.lang as Lang;
+const zh = lang === 'zh';
+const builds = [
+  { file: 'pawge-extension-chromium.zip', name: zh ? 'Chrome 与 Edge' : 'Chrome & Edge', note: zh ? 'Chromium 内核 121 及以上' : 'Chromium 121 or later' },
+  { file: 'pawge-extension-firefox.zip', name: 'Firefox', note: zh ? '142 及以上' : '142 or later' },
+  { file: 'pawge-extension-safari.zip', name: zh ? 'Safari（macOS）' : 'Safari (macOS)', note: zh ? '16.4 及以上，需要 Xcode' : '16.4 or later, needs Xcode' },
+];
+const steps = zh
+  ? [
+      { title: 'Chrome 与 Edge', items: ['把压缩包解压到一个不会被删掉的文件夹。', '打开 chrome://extensions（Edge 是 edge://extensions），打开右上角的“开发者模式”。', '点“加载已解压的扩展程序”，选中刚才的文件夹。', '把 Pawge 固定到工具栏，点图标打开控制台。'], note: '' },
+      { title: 'Firefox', items: ['解压压缩包。', '打开 about:debugging#/runtime/this-firefox，点“临时载入附加组件”。', '选中文件夹里的 manifest.json。'], note: '临时载入的附加组件在 Firefox 重启后会消失，需要时再载入一次。' },
+      { title: 'Safari', items: ['在 macOS 上解压压缩包，并装好 Xcode。', '在终端运行 xcrun safari-web-extension-converter <文件夹> --macos-only。', '在 Xcode 里运行生成的工程，再到 Safari“设置 → 扩展”里启用 Pawge。'], note: '未签名的开发版需要先在“开发”菜单里允许未签名扩展。' },
+    ]
+  : [
+      { title: 'Chrome & Edge', items: ['Unzip the archive into a folder you will keep.', 'Open chrome://extensions (edge://extensions in Edge) and turn on Developer mode.', 'Click “Load unpacked” and pick the folder.', 'Pin Pawge to the toolbar and click it to open the console.'], note: '' },
+      { title: 'Firefox', items: ['Unzip the archive.', 'Open about:debugging#/runtime/this-firefox and click “Load Temporary Add-on”.', 'Pick manifest.json inside the folder.'], note: 'Temporary add-ons disappear when Firefox restarts; load it again when you need it.' },
+      { title: 'Safari', items: ['Unzip the archive on macOS and install Xcode.', 'Run xcrun safari-web-extension-converter <folder> --macos-only in Terminal.', 'Run the generated project in Xcode, then enable Pawge in Safari Settings → Extensions.'], note: 'Unsigned development builds must first be allowed from the Develop menu.' },
+    ];
 ---
-<DocPage lang={Astro.params.lang as Lang} slug="extension" />
+<DocPage lang={lang} slug="extension" wide preToc={[['download', zh ? '下载' : 'Download'], ['install', zh ? '安装' : 'Install']]}>
+  <Fragment slot="intro">
+    <h2 id="download" class="visually-hidden">{zh ? '下载' : 'Download'}</h2>
+    <div class="downloads">
+      {builds.map((b) => (
+        <div class="download">
+          <h3>{b.name}</h3>
+          <p>{b.note}</p>
+          <a class="button primary" href={`/downloads/${b.file}`} download>{zh ? '下载构建包' : 'Download build'}</a>
+          <a class="sum" href={`/downloads/${b.file}.sha256`}>{zh ? 'SHA-256 校验值' : 'SHA-256 checksum'}</a>
+        </div>
+      ))}
+    </div>
+    <p class="muted small">{zh ? '1.0 先提供开发者模式安装包，暂不上架各浏览器商店。下载后可以用 shasum -a 256 核对文件是否完整。' : 'Pawge 1.0 ships developer-mode builds; store listings come later. Check a download with shasum -a 256.'}</p>
+    <h2 id="install">{zh ? '安装' : 'Install'}</h2>
+    <div class="steps-grid">
+      {steps.map((s) => (
+        <div>
+          <h3>{s.title}</h3>
+          <ol>{s.items.map((i) => <li>{i}</li>)}</ol>
+          {s.note && <p>{s.note}</p>}
+        </div>
+      ))}
+    </div>
+  </Fragment>
+</DocPage>

@@ -1,5 +1,5 @@
 ---
-import Base from '../../../../layouts/Base.astro';
+import DocShell from '../../../../components/DocShell.astro';
 import RefTable from '../../../../components/RefTable.astro';
 import { DIAGNOSTICS, DIRECTOR, ERRORS, EVENTS, INSTANCE, LANDMARKS, OPTIONS } from '../../../../data/reference';
 import { href, langPaths, type Lang } from '../../../../i18n/ui';
@@ -35,16 +35,7 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
 <pre data-pawge-material="code">…</pre>
 <div class="editor" data-pawge-ignore>…</div>`;
 ---
-<Base lang={lang} path="docs/reference/" title={zh ? '配置参考' : 'Reference'} description={zh ? 'PawgeOptions 全部选项、data-pawge-* 地标、PawgeDirector 编排 API、事件、诊断字段与错误码。' : 'Every PawgeOptions field, data-pawge-* landmarks, the PawgeDirector API, events, diagnostics and error codes.'}>
-  <div class="doc">
-    <nav class="toc" aria-label={zh ? '本页目录' : 'On this page'}>
-      <p class="toc-title">{zh ? '本页目录' : 'On this page'}</p>
-      <ol>{sections.map((s) => <li><a href={`#${s.id}`}>{s.title}</a></li>)}</ol>
-    </nav>
-    <article class="prose wide">
-      <h1>{zh ? '配置参考' : 'Reference'}</h1>
-      <p class="lead">{zh ? '这里列出 @pawge/sdk 对站长公开的全部接口。名称与类型和 @pawge/contracts 保持一致，并由测试逐项核对。' : 'Everything @pawge/sdk exposes to site owners. Names and types match @pawge/contracts and are checked item by item by tests.'}</p>
-
+<DocShell lang={lang} path="docs/reference/" docs wide toc={sections.map((s) => [s.id, s.title] as const)} title={zh ? '配置参考' : 'Reference'} description={zh ? '@pawge/sdk 对站长公开的全部接口。名称和类型与 @pawge/contracts 一致，并由测试逐项核对。' : 'Everything @pawge/sdk exposes to site owners. Names and types match @pawge/contracts and are checked item by item by tests.'}>
       <h2 id="options">{title('options')}</h2>
       <p>{zh ? '传给 ' : 'Passed to '}<code>createPawge(options)</code>{zh ? '。单标签脚本的 ' : '. The single-tag script’s '}<code>data-*</code>{zh ? ' 属性与之一一对应，见' : ' attributes map onto them; see '}<a href={href(lang, 'docs/start/')}>{zh ? '快速开始' : 'Get started'}</a>{zh ? '。不合法的值回到默认值。' : '. Invalid values fall back to the default.'}</p>
       <RefTable lang={lang} rows={OPTIONS} caption={title('options')} showDefault />
@@ -73,6 +64,4 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
       <h2 id="errors">{title('errors')}</h2>
       <p>{zh ? '经 ' : 'Reported through the '}<code>error</code>{zh ? ' 事件发出。recoverable 表示宠物和页面都还好好的，你可以重试或忽略。' : ' event. recoverable means the pets and the page are fine; retry or ignore as you wish.'}</p>
       <RefTable lang={lang} rows={ERRORS} caption={title('errors')} typeLabel={zh ? '性质' : 'Kind'} />
-    </article>
-  </div>
-</Base>
+</DocShell>

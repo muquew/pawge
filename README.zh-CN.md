@@ -25,10 +25,16 @@
 </p>
 
 <p align="center">
-  <img alt="书签精灵从标题里借一个字母颠着玩，又举起放大镜凑近看代码；像素变色龙用舌头卷走一个字母，又叼走一枚徽章。" src=".github/assets/demo.webp" width="800">
+  <img alt="像素变色龙用舌头从标题里卷走一个字母；书签精灵给读完的卡片盖章，举起放大镜凑近看代码，借一个字母颠着玩，再折个书角。" src=".github/assets/demo.webp" width="800">
 </p>
 
 Pawge 让一只小宠物住进任何网页。它在标题上散步、在卡片边上打盹、顺着窗口边缘往上爬，兴致来了还会和页面互动：踩一下按钮、折个书角、给你读完的段落盖章、从标题里抠一个字出来玩。这些效果都是“借了要还”的：**Pawge 从不改写页面内容**，宠物离开后，页面与原来逐字节一致。
+
+<p align="center">
+  <img alt="书签精灵坐在卡片边上，旁边是它刚划好的两行荧光笔。" src=".github/assets/promo-highlight.png" width="32%">
+  <img alt="书签精灵给卡片盖完 DONE 章，在旁边挥手。" src=".github/assets/promo-stamp.png" width="32%">
+  <img alt="像素变色龙用舌头把 Hello, world 里的字母 o 卷走了。" src=".github/assets/promo-tongue.png" width="32%">
+</p>
 
 ## 亮点
 

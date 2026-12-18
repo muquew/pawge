@@ -66,8 +66,9 @@
 
 | 文件 | 尺寸 | 用途 |
 |---|---|---|
-| `.github/assets/banner-{light,dark}.png` | 2560×1280 | README 头图（深浅主题） |
+| `.github/assets/banner-{light,dark}.png` | 2560×1280 | README 头图（深浅主题），由 `apps/studio/scripts/render-promo.mjs` 生成 |
+| `.github/assets/promo-{highlight,stamp,tongue}.png` | 1600×1120 | 矢量宣传插画：荧光笔、盖章、舌头叼字；画面不放文字说明，说明写在 README |
 | `.github/assets/social-preview.png` · `social-preview-zh.png` | 1280×640 | GitHub 社交预览：墨色 Logo、字标和一句标语居中，不加其他元素 |
-| `.github/assets/demo.webp` | 960 宽，24 fps | README 演示动图，两只宠物在真实页面上表演 |
+| `.github/assets/demo.webp` | 800×450，12 fps | README 演示动图，两只宠物在演示文章页（`apps/studio/demo.html`）上表演，由 `apps/studio/scripts/record-demo.mjs` 录制 |
 | `.github/assets/architecture-{light,dark}.png` | 2400×1160 | README 架构图 |
-| `.github/assets/pet-{bookmark,chameleon}.png` | 透明底 | README 宠物介绍 |
+| `.github/assets/pet-{bookmark,chameleon}.png` | 透明底 | README 宠物介绍，由 `apps/studio/scripts/render-portraits.mjs` 生成 |

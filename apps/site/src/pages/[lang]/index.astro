@@ -67,41 +67,38 @@ const trust = zh
 ---
 <Base lang={lang} path="" bodyClass="home" title={zh ? '首页' : 'Home'} description={zh ? 'Pawge：住在网页上的小伙伴。把整张网页，变成它的小世界。两只旗舰宠物就住在这一页，八个互动动词都有目标可以试。' : 'Pawge: a little companion that lives on web pages. Turn any webpage into its little world. Two flagship pets live on this page, with something to try for every one of the eight verbs.'}>
   <section class="hero" aria-labelledby="hero-title">
-    <div class="wrap">
-      <div class="hero-copy">
-        <p class="eyebrow"><span class="dot">1.0</span>{zh ? '开源 · Apache-2.0 · 零网络请求' : 'Open source · Apache-2.0 · Zero network requests'}</p>
-        <h1 id="hero-title">{zh ? <><span class="line">把整张<span class="hl">网页</span>，</span><br /><span class="line accent">变成它的小世界。</span></> : <><span class="line">Turn any <span class="hl">webpage</span></span><br /><span class="line accent">into its little world.</span></>}</h1>
-        <p class="lead">{zh
-          ? 'Pawge 让一只小宠物住进网页：在标题上散步、在卡片边上打盹，踩按钮、折书角、给读完的段落盖章。它从不改写你的内容，离开时不留一丝痕迹。'
-          : 'Pawge lets a small pet move into a web page. It strolls along headings, naps on card edges, presses buttons, dog-ears corners and stamps the paragraphs you finish. It never rewrites your content, and leaves no trace when it goes.'}</p>
-        <div class="cta">
-          <a class="button primary large" href={href(lang, 'docs/start/')}>{zh ? '装进我的网站' : 'Add it to my site'}</a>
-          <a class="button large" href={href(lang, 'extension/')}>{zh ? '试用浏览器扩展' : 'Try the browser extension'}</a>
-        </div>
-        <div class="install-line">
-          <span>{zh ? '或者直接：' : 'Or just:'}</span>
-          <pre tabindex="0" aria-label={zh ? 'npm 安装命令' : 'npm install command'}><code>npm install @pawge/sdk</code></pre>
+    <div class="wrap hero-copy">
+      <p class="eyebrow"><span class="dot">1.0</span>{zh ? '开源 · Apache-2.0 · 零网络请求' : 'Open source · Apache-2.0 · Zero network requests'}</p>
+      <h1 id="hero-title">{zh ? <>把整张网页，<br /><span class="accent">变成它的小世界。</span></> : <>Turn any webpage<br /><span class="accent">into its little world.</span></>}</h1>
+      <p class="lead">{zh
+        ? 'Pawge 让一只小宠物住进网页。它在标题上散步、在卡片边上打盹，会踩按钮、折书角、给读完的段落盖章。它从不改写你的内容，离开时不留一丝痕迹。'
+        : 'Pawge lets a small pet move into a web page. It strolls along headings, naps on card edges, presses buttons, dog-ears corners and stamps the paragraphs you finish. It never rewrites your content, and leaves no trace when it goes.'}</p>
+      <div class="cta">
+        <a class="button primary large" href={href(lang, 'docs/start/')}>{zh ? '装进我的网站' : 'Add it to my site'}</a>
+        <a class="button large ghost" href={href(lang, 'extension/')}>{zh ? '试用浏览器扩展' : 'Try the browser extension'} <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="install-line">
+        <pre tabindex="0" aria-label={zh ? 'npm 安装命令' : 'npm install command'}><code><span class="prompt" aria-hidden="true">$</span> npm install @pawge/sdk</code></pre>
+      </div>
+    </div>
+    <figure class="stage wrap">
+      <div class="window" aria-hidden="true">
+        <div class="window-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">your-site.com/blog/the-life-of-a-page</span></div>
+        <div class="window-body">
+          <div class="page-main">
+            <p class="page-kicker">{zh ? '随笔 · 三分钟' : 'Essay · 3 min read'}</p>
+            <p class="page-title">{zh ? '一页书的一生' : 'The life of a page'}</p>
+            <p class="page-text">{zh ? '每一本被翻开的书里，都夹着一点没被读完的时间。' : 'Every open book holds a little unread time.'} <mark>{zh ? '书签记得你停在哪里，' : 'A bookmark remembers where you stopped,'}</mark> {zh ? '也记得你在哪一句话上多看了一眼。它不催你，只是安静地等。' : 'and which sentence you lingered on. It never hurries you; it simply waits.'}</p>
+            <p class="page-text dim">{zh ? '有些句子适合一口气读完，有些句子要停下来，在心里再念一遍。' : 'Some sentences are meant for one breath; others ask you to stop and say them again.'}<span class="page-stamp">{zh ? '已读' : 'READ'}</span></p>
+          </div>
+          <div class="page-side">
+            <div class="page-cover"><span class="sun"></span><span class="hill a"></span><span class="hill b"></span></div>
+            <div class="page-card"><b>{zh ? '纸张会记住折痕' : 'Paper remembers its folds'}</b><span class="page-btn">{zh ? '收藏' : 'Save'}</span></div>
+          </div>
         </div>
       </div>
-      <figure class="scene" data-pawge-ignore>
-        <div class="sheet" aria-hidden="true">
-          <div class="sheet-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">your-site.com/blog</span></div>
-          <div class="sheet-body">
-            <p class="sheet-kicker">{zh ? '随笔 · 三分钟' : 'Essay · 3 min read'}</p>
-            <p class="sheet-title">{zh ? '一页书的一生' : 'The life of a page'}</p>
-            <p class="sheet-text">{zh ? '每一本被翻开的书里，都夹着一点没被读完的时间。' : 'Every open book holds a little unread time.'} <mark>{zh ? '书签记得你停在哪里，' : 'A bookmark remembers where you stopped,'}</mark> {zh ? '也记得你在哪一句话上多看了一眼。' : 'and which sentence you lingered on.'}</p>
-            <div class="sheet-cards">
-              <div class="sheet-card"><b>{zh ? '纸张会记住折痕' : 'Paper remembers its folds'}</b><span class="sheet-btn">{zh ? '收藏' : 'Save'}</span></div>
-              <div class="sheet-card dogear"><b>{zh ? '慢慢读，也是一种速度' : 'Reading slowly is a speed'}</b><span class="sheet-line"></span></div>
-            </div>
-          </div>
-          <span class="sheet-stamp">{zh ? '已读' : 'READ'}</span>
-        </div>
-        <img class="scene-bookmark" src="/images/pets/bookmark-front.png" alt="" width="191" height="203" />
-        <img class="scene-chameleon" src="/images/pets/chameleon.png" alt="" width="204" height="123" />
-        <figcaption>{zh ? <>这是它们的立绘。<strong>真正的它们此刻就住在这一页上</strong>，正四处走动；右键或长按它们，看看会做什么。</> : <>These are portraits. <strong>The real pets live on this very page</strong> and are wandering around right now. Right-click or long-press one to see what it can do.</>}</figcaption>
-      </figure>
-    </div>
+      <figcaption>{zh ? <><strong>这不是截图。</strong>两只宠物此刻就住在这一页上，正在这扇窗口上走动；右键或长按它们，看看会做什么。</> : <><strong>This is not a screenshot.</strong> Both pets live on this very page and are walking around this window right now. Right-click or long-press one to see what it can do.</>}</figcaption>
+    </figure>
   </section>
 
   <section class="band cream" aria-labelledby="pets-title">

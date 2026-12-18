@@ -16,36 +16,20 @@ const topTraits = [...TRAITS].sort((a, b) => pet.personality[b] - pet.personalit
 const signature = pet.skills.filter((s) => s.signature);
 const others = pet.skills.filter((s) => !s.signature).slice(0, 3);
 const alt = zh ? `${pet.name[lang]}的立绘` : `${pet.name[lang]} portrait`;
-/** 图鉴式标注：指向立绘上的识别特征（位置由 site.css 的 .co-* 定义） */
-const CALLOUTS: Record<PetInfo['id'], ReadonlyArray<readonly [string, string, string]>> = {
-  bookmark: [
-    ['clip', '回形针', 'Paperclip'],
-    ['ribbon', '珊瑚丝带', 'Coral ribbon'],
-    ['notch', '燕尾缺口', 'Swallow-tail notch'],
-  ],
-  chameleon: [
-    ['crest', '背脊', 'Crest'],
-    ['eye', '炮塔眼', 'Turret eye'],
-    ['tail', '螺旋尾', 'Spiral tail'],
-  ],
-};
-const size = pet.id === 'bookmark' ? { w: 160, h: 234 } : { w: 272, h: 164 };
+const size = pet.id === 'bookmark' ? { w: 530, h: 678 } : { w: 272, h: 164 };
 ---
 <article class={`pet-card ${pet.id}`} aria-labelledby={`card-${pet.id}`}>
   <div class="portrait" data-pawge-ignore>
     <img src={`/images/pets/${pet.id}.png`} alt={alt} width={size.w} height={size.h} loading="lazy" decoding="async" />
-    <ul class="callouts" aria-label={zh ? '外观要点' : 'Field marks'}>
-      {CALLOUTS[pet.id].map(([k, z, e]) => <li class={`co-${k}`}>{zh ? z : e}</li>)}
-    </ul>
   </div>
-  <div>
+  <div class="pet-card-body">
     <Heading id={`card-${pet.id}`}><a href={href(lang, `pets/${pet.id}/`)}>{pet.name[lang]}</a></Heading>
     <p>{pet.oneLiner[lang]}</p>
-    <ul class="chips" aria-label={zh ? '性格与技能' : 'Personality and skills'}>
-      {topTraits.map((t) => <li>{TRAIT_NAMES[t][lang]}</li>)}
-      {signature.map((s) => <li class="sig">★ {s.name[lang]}</li>)}
-      {others.map((s) => <li>{s.name[lang]}</li>)}
-    </ul>
+    <dl class="pet-facts">
+      <div><dt>{zh ? '性格' : 'Personality'}</dt><dd>{topTraits.map((t) => TRAIT_NAMES[t][lang]).join(zh ? '、' : ', ')}</dd></div>
+      <div><dt>{zh ? '招牌技能' : 'Signature'}</dt><dd>{signature.map((s) => s.name[lang]).join(zh ? '、' : ', ')}</dd></div>
+      <div><dt>{zh ? '还会' : 'Also'}</dt><dd>{others.map((s) => s.name[lang]).join(zh ? '、' : ', ')}</dd></div>
+    </dl>
     <p class="meta">{zh ? `${String(pet.skills.length)} 个技能 · ${String(pet.variants.length)} 套美术方案 · 身高 ${String(pet.heightPx)}px` : `${String(pet.skills.length)} skills · ${String(pet.variants.length)} art style${pet.variants.length > 1 ? 's' : ''} · ${String(pet.heightPx)}px tall`}</p>
     <span class="more" aria-hidden="true">{zh ? '查看图鉴 →' : 'See profile →'}</span>
   </div>

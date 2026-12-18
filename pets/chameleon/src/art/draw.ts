@@ -219,8 +219,8 @@ export function headPoints(p: BodyPose): HeadPoints {
     ay: snapY(18.2 + by + sitDrop + p.headY + p.aimDip * 0.6),
     bx: snapX(54.6 + lean * 0.6 + p.headX * 0.8),
     by: snapY(11.6 + by + sitDrop + p.headY * 0.9),
-    mx: 79.6 + lean + p.headX,
-    my: 24.8 + by + sitDrop + p.headY + p.aimDip,
+    mx: 76.6 + lean + p.headX, // 嘴角收进吻部轮廓内（原 79.6 / 24.8 缩小后会探出下颌外）
+    my: 23.4 + by + sitDrop + p.headY + p.aimDip,
   };
 }
 
@@ -241,15 +241,8 @@ function socket(r: Raster, ex: number, ey: number, rad: number, far: boolean): v
   r.disc(ex, ey, rad + 0.7, tone(base));
   r.disc(ex - rad * 0.18, ey - rad * 0.3, rad * 0.74, tone(lit));
   r.disc(ex - rad * 0.34, ey - rad * 0.46, rad * 0.4, tone(hi));
-  for (let gy = -rad; gy <= rad; gy += 1.7)
-    for (let gx = -rad; gx <= rad; gx += 1.7) {
-      const d = Math.hypot(gx, gy);
-      if (d > rad - 0.4 || d < rad * 0.34) continue;
-      const h = hash2(Math.round(ex + gx) * 3, Math.round(ey + gy) * 5);
-      if (h < 34) r.rect(ex + gx, ey + gy, 1.5, 1.5, tone(d > rad * 0.72 ? deep : base));
-      else if (h > 88) r.rect(ex + gx, ey + gy, 1.4, 1.4, tone(lit));
-    }
-  for (let a = 0; a < Math.PI * 2; a += 0.26) r.rect(ex + Math.cos(a) * (rad - 0.2), ey + Math.sin(a) * (rad - 0.2), 1.6, 1.6, ((a * 3) | 0) % 2 ? tone(base) : tone(deep));
+  // 转塔纹只留一圈深色外环：缩到资产分辨率后，随机颗粒会糊成脏点
+  for (let a = 0; a < Math.PI * 2; a += 0.26) if (Math.sin(a) > -0.2) r.rect(ex + Math.cos(a) * (rad - 0.2), ey + Math.sin(a) * (rad - 0.2), 1.4, 1.4, tone(deep));
 }
 
 export type EyeStyle = 'none' | 'happy' | 'focused' | 'angry' | 'sad' | 'dizzy';
@@ -269,17 +262,10 @@ export function pupil(r: Raster, ex: number, ey: number, rad: number, far: boole
     r.rect(ax - rad * 0.42, ay - rad * 0.3, rad * 0.84, 1.3, tone(base));
     return;
   }
-  for (const rr of [0.58, 0.82])
-    for (let a = 0; a < Math.PI * 2; a += 0.3) {
-      const rx = ax + Math.cos(a) * rad * rr;
-      const ry = ay + Math.sin(a) * rad * rr;
-      if (Math.hypot(rx - ex, ry - ey) > rad - 0.3) continue;
-      if (hash2(Math.round(rx * 2), Math.round(ry * 2)) < 62) r.rect(rx, ry, 1.4, 1.4, tone(Math.sin(a) > 0.25 ? deep : base));
-    }
   const open = Math.max(0.12, 1 - lid * 0.88);
   const ringR = Math.max(far ? 1.05 : 1.5, rad * (far ? 0.33 : 0.4) * Math.min(1.18, pupilK) * (0.55 + 0.45 * open));
-  for (let a = 0; a < Math.PI * 2; a += 0.24) r.rect(ax + Math.cos(a) * ringR, ay + Math.sin(a) * ringR * (0.45 + 0.55 * open), 1.7, 1.7, ((a * 4) | 0) % 2 ? tone(deep) : tone(base));
-  const apR = Math.max(far ? 0.5 : 0.9, rad * (far ? 0.17 : 0.26) * pupilK * open);
+  for (let a = 0; a < Math.PI * 2; a += 0.24) r.rect(ax + Math.cos(a) * ringR, ay + Math.sin(a) * ringR * (0.45 + 0.55 * open), 1.7, 1.7, tone(deep));
+  const apR = Math.max(far ? 0.5 : 1.1, rad * (far ? 0.17 : 0.33) * pupilK * open);
   r.disc(ax, ay, apR + (far ? 0.35 : 0.7), C.outline);
   if (!far) r.disc(ax, ay, apR, C.iris);
   if (!far && style === 'dizzy') {
@@ -570,24 +556,13 @@ export function drawBody(r: Raster, P: BodyPose): void {
       }
       const depth = Math.max(1, bot - top);
       const t = (y - top) / depth;
-      let ti = Math.round(t * 4.4 + ((x + y) % 2 ? 0.2 : -0.2));
+      // 资产分辨率只有原画的 0.76：去掉逐像素抖动与随机斑点，改为干净的分层明暗，避免缩小后满身噪点
+      let ti = Math.round(t * 3.6 + 0.4);
       if (y === top + 1 && x < 55) ti = Math.min(ti, 1);
       if (y >= bot - 2) ti = Math.max(ti, 4);
       if (x >= 55 && yy <= 16) ti += x < 62 - (yy - 6) * 0.3 ? 1 : -1;
       if (x >= 70 && yy <= 21 && y < top + 4) ti -= 1;
       if (x >= 63 && x < 74 && yy >= 24) ti += 1;
-      if (yy >= 17 && yy <= 37 && x < 56) {
-        const row = (yy / 3.5) | 0;
-        const u = (x + (row % 2) * 2.2) % 4.4;
-        const v = yy % 3.5;
-        if (v > 2.4 && u > 0.3 && u < 4.1) ti += 1;
-        else if (v < 0.6 && u > 1.4 && u < 3.0 && hash2(x, Math.round(yy)) < 60) ti -= 1;
-      }
-      if (x >= 55 && yy <= 17 && (x + Math.round(yy) * 2) % 6 === 0) ti += 1;
-      if (x >= 55 && yy <= 12 && hash2(x, Math.round(yy)) < 24) ti -= 1;
-      const hs = hash2(x * 3, y * 3);
-      if (hs < 3) ti -= 1;
-      else if (hs > 97) ti += 1;
       let c = tone(ti);
       if (yy >= 18 && yy <= 37 && x < 56)
         for (const bx of bars) {
@@ -599,34 +574,33 @@ export function drawBody(r: Raster, P: BodyPose): void {
             const sd = ((x - bx) / 3.3) ** 2 + ((yy - 23) / 3.1) ** 2;
             const sd2 = ((x - bx - 2) / 2.5) ** 2 + ((yy - 31) / 2.5) ** 2;
             if (sd < 1 || sd2 < 1) c = C.bar;
-          } else if (d < half && hash2(bx | 0, Math.round(yy)) > 14) c = d > half - 1.0 ? C.barDeep : C.bar;
+          } else if (d < half) c = d > half - 1.0 ? C.barDeep : C.bar;
           const sd = ((x - bx - slant) / 1.7) ** 2 + ((yy - 27) / 2.7) ** 2;
           if (sd < 1) c = C.spot;
         }
       if (x >= 18 && x <= 54) {
         const sy = 28 + Math.round(Math.sin(((x - 18) / 36) * Math.PI) * 1.5);
-        if (Math.round(yy) === sy && x % 10 !== 9) c = C.stripe;
-        if (Math.round(yy) === sy + 2 && x % 6 === 2) c = C.stripe;
+        if (Math.round(yy) === sy) c = C.stripe;
       }
       if (x < 58 && y >= bot - 5 && yy > 32 && !(y === bot - 5 && x % 2 === 0)) {
-        c = Math.round(yy) % 3 === 0 || x % 5 === 0 ? C.bellyShade : C.belly;
+        c = C.belly;
         if (y >= bot - 2) c = C.bellyShade;
       }
-      if (x >= 60 && x <= 71 && yy >= 28 && yy <= 36 && (x - Math.round(yy)) % 4 === 0) c = C.bar;
+
       r.rect(x, y, 1, 1, c);
     }
   }
 
   // —— 背脊锯齿 ——
-  for (let i = 0; i < 11; i++) {
-    const x = 18.5 + i * 3.35;
-    const topY = colTop.get(Math.round(x)) ?? 17;
-    const hgt = (2.2 + Math.sin((i / 10) * Math.PI) * 1.8 + (P.flash ? 1.2 : 0) + Math.sin(P.t / 720 + i * 0.9) * 0.25) * (1 - sleepK * 0.45) + startleK * 1.7;
+  // 缩到资产分辨率后细锯齿会变成一根根“毛”：改为 8 枚宽底三角，间距拉开，描边只压在尖上
+  for (let i = 0; i < 8; i++) {
+    const x = 18.5 + i * 4.7;
+    const topY = colTop.get(Math.round(x + 2)) ?? 17;
+    const hgt = (2.4 + Math.sin((i / 7) * Math.PI) * 1.6 + (P.flash ? 1.2 : 0)) * (1 - sleepK * 0.45) + startleK * 1.7;
     for (let rr = 0; rr < hgt; rr++) {
-      const w = Math.max(1.0, 3.4 - rr * 1.05);
-      r.rect(x + (3.4 - w) / 2 - rr * 0.45, topY - 1 - rr, w, 1, rr > hgt - 1.4 ? C.outline : C.crest);
+      const w = Math.max(1.4, 4.4 - rr * 1.3);
+      r.rect(x + (4.4 - w) / 2 - rr * 0.35, topY - 1 - rr, w, 1, rr > hgt - 1.4 ? C.outline : C.crest);
     }
-    r.rect(x + 0.3, topY - 1, 1, Math.max(1, hgt - 1.2), tone(1));
   }
 
   const hp = headPoints(P);

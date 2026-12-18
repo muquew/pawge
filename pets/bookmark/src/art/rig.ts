@@ -271,11 +271,12 @@ const PAPER_SX = { threeQuarter: 0.78, side: 0.5 } as const;
 const FACE_SET: ReadonlySet<string> = new Set(D.faceSlots);
 
 function viewTransformFor(slotId: string): RigSlot['viewTransform'] {
-  if (FACE_SET.has(slotId)) return { threeQuarter: { sx: 0.74, dx: 5.5 }, side: { sx: 0.55, dx: 3.2, clipLeft: 3.2 } };
-  if (slotId.startsWith('armB')) return { threeQuarter: { sx: 0.78, dx: 2 }, side: { hidden: true } };
-  if (slotId.startsWith('armU')) return { threeQuarter: { sx: 0.85 }, side: { sx: 0.6, dx: -7 } };
-  if (slotId.startsWith('legL')) return { threeQuarter: { sx: PAPER_SX.threeQuarter, dx: 1.5 }, side: { sx: 0.4, dx: 2 } };
-  if (slotId.startsWith('legR')) return { threeQuarter: { sx: PAPER_SX.threeQuarter, dx: 1.5 }, side: { sx: 0.4, dx: -1 } };
+  if (FACE_SET.has(slotId)) return { threeQuarter: { sx: 0.86, dx: 4.5 }, side: { sx: 0.55, dx: 3.2, clipLeft: 3.2 } };
+  // 四肢是圆柱：转身只移位、不压扁（设定图 01 的四分之三侧与正侧，手脚粗细与正面相同）
+  if (slotId.startsWith('armB')) return { threeQuarter: { sx: 0.92, dx: 3 }, side: { hidden: true } };
+  if (slotId.startsWith('armU')) return { threeQuarter: { dx: -1 }, side: { sx: 0.9, dx: -7 } };
+  if (slotId.startsWith('legL')) return { threeQuarter: { sx: 0.95, dx: 2.5 }, side: { sx: 0.9, dx: 5 } };
+  if (slotId.startsWith('legR')) return { threeQuarter: { sx: 0.95, dx: 0.5 }, side: { sx: 0.9, dx: -4 } };
   if (slotId.startsWith('knot')) return { threeQuarter: { sx: 0.6, dx: -26 }, side: { sx: 0.1, dx: -12 } };
   return { threeQuarter: { sx: PAPER_SX.threeQuarter }, side: { sx: PAPER_SX.side } };
 }
@@ -316,7 +317,7 @@ export function buildBookmarkRigPack(character: CharacterSpec): RigPackV1 {
         angle: 2.3,
         segments: segs,
         segmentLength: round3((ribbon.segmentLength * ribbon.segments) / segs),
-        restAngle: 0.1,
+        restAngle: 0.06,
         stiffness: 0.09,
         damping: 0.89,
         gravityScale: 0.9,
@@ -325,7 +326,7 @@ export function buildBookmarkRigPack(character: CharacterSpec): RigPackV1 {
         token: 'accent',
         layer: 'back',
         // 设定图 01：正面丝带自结处向外侧甩出再垂落；四分之三侧与正侧时结在纸背，丝带朝身后飘
-        viewAngle: { threeQuarter: 3.95, side: 3.8 },
+        viewAngle: { threeQuarter: 3.7, side: 3.6 },
         // 原设定 chains.ribbon 的 waveFreq 2.0；幅度按弧度折算，沿链向尾端传播成 S 形
         wave: { ampRad: 0.09, freqHz: 0.7, phasePerSeg: 0.8 },
         // 设定图 02：扁平布条、墨线描边、翻面露出深色背面、末端燕尾剪口

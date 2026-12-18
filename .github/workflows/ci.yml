@@ -117,6 +117,8 @@ jobs:
         run: pnpm exec playwright install-deps ${{ matrix.browser }}
       - name: 单元测试（含 Browser Mode）
         run: pnpm test
+      - name: 构建（e2e 用到各包的 dist，如 @pawge/sdk 的 IIFE）
+        run: pnpm build
       - name: 端到端
         env:
           FILTER: ${{ needs.changes.outputs.filter }}

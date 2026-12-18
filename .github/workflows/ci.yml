@@ -16,9 +16,10 @@ on:
     - cron: '0 18 * * *' # 每天北京时间 02:00（定时任务只读默认分支上的工作流：next 成为 main 后生效）
   workflow_dispatch:
 
+# PR 上新的推送取消旧的运行；推到 next 的全量运行每次都要跑完（按提交分组，互不取消）
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -128,8 +129,10 @@ jobs:
           if [ -n "$FILTER" ]; then args+=(--filter "$FILTER" --filter '!pawge-monorepo'); fi
           # 扩展只能在 Chromium 里由 Playwright 加载
           if [ "$PAWGE_E2E_BROWSERS" != chromium ]; then args+=(--filter '!@pawge/extension'); fi
-          echo "pnpm -r --no-bail --if-present ${args[*]} run e2e"
-          pnpm -r --no-bail --if-present "${args[@]}" run e2e
+          # 各包依次跑：每个包的 Playwright 已按核数并行，几个包再同时跑会抢 CPU，
+          # 让依赖真实帧时序的用例（漫游离场、嵌套滚动几何）偶发超时
+          echo "pnpm -r --no-bail --if-present --workspace-concurrency=1 ${args[*]} run e2e"
+          pnpm -r --no-bail --if-present --workspace-concurrency=1 "${args[@]}" run e2e
 
   ok:
     name: CI 通过

@@ -1,3 +1,13 @@
-body { margin: 0; font: 16px/1.6 system-ui, sans-serif; background: #fbfaf7; color: #222; }
+/* 接入示例的版式：纸面配色与字体同 docs/BRAND.md；间距保持不变，端到端用例依赖卡片位置 */
+body { margin: 0; font: 16px/1.65 "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif; background: #fff9f2; color: #3c3633; }
 .page { max-width: 960px; margin: 0 auto; padding: 96px 24px 280px; }
-.card { margin: 120px 0 48px; padding: 24px 32px; background: #fff; border: 1px solid #ddd; border-radius: 12px; }
+h1 { margin: 0 0 12px; font-size: 34px; line-height: 1.2; letter-spacing: -0.01em; }
+h2 { font-size: 20px; margin: 0 0 6px; }
+a { color: #c4503f; text-underline-offset: 3px; }
+a:hover { color: #ea6b58; }
+ul { padding-left: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+li > a { display: block; padding: 14px 18px; border: 1px solid #f0d9c8; border-radius: 14px; background: #fffdf9; text-decoration: none; font-weight: 600; box-shadow: 0 1px 0 #3c363314, 0 10px 24px -20px #3c363366; }
+li > a:hover { border-color: #ea6b58; }
+button { font: inherit; font-weight: 700; color: #fff; background: #ea6b58; border: 0; border-radius: 999px; padding: 8px 16px; cursor: pointer; box-shadow: 0 2px 0 #c4503f; }
+code { font: 0.92em ui-monospace, "SFMono-Regular", Consolas, monospace; background: #fbefe4; padding: 1px 6px; border-radius: 6px; }
+.card { margin: 120px 0 48px; padding: 24px 32px; background: #fffdf9; border: 1px solid #f0d9c8; border-radius: 14px; box-shadow: 0 1px 0 #3c363314, 0 10px 24px -18px #3c363366; }

@@ -321,9 +321,15 @@ export function buildBookmarkRigPack(character: CharacterSpec): RigPackV1 {
         damping: 0.89,
         gravityScale: 0.9,
         maxBend: 0.7,
-        width: [ribbon.widths[0] ?? 5, Math.max(...ribbon.widths) * 0.85],
+        width: [ribbon.widths[0] ?? 5, Math.max(...ribbon.widths) * 0.9],
         token: 'accent',
         layer: 'back',
+        // 设定图 01：正面丝带自结处向外侧甩出再垂落；四分之三侧与正侧时结在纸背，丝带朝身后飘
+        viewAngle: { threeQuarter: 3.95, side: 3.8 },
+        // 原设定 chains.ribbon 的 waveFreq 2.0；幅度按弧度折算，沿链向尾端传播成 S 形
+        wave: { ampRad: 0.09, freqHz: 0.7, phasePerSeg: 0.8 },
+        // 设定图 02：扁平布条、墨线描边、翻面露出深色背面、末端燕尾剪口
+        ribbon: { outlineWidth: 1.8, underside: 0.2, twist: 1.3, bendTwist: 0.8, fork: 0.6, minWidth: 0.72 },
         // 转身时丝带结随纸身转到背后（设定图 01：四分之三侧在远侧边沿，正侧面在纸背）
         viewTransform: { threeQuarter: { sx: 0.6, dx: -26 }, side: { sx: 0.1, dx: -12 } },
       },

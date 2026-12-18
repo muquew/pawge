@@ -124,3 +124,26 @@ describe('VerletChain：镜像', () => {
     expect(tipL.y).toBeCloseTo(tipR.y, 3);
   });
 });
+
+describe('VerletChain：布料飘动', () => {
+  it('静止根部下仍按 wave 飘动，节长恒等；不设 wave 时静止不动', () => {
+    const still = createVerletChain(spec);
+    const wavy = createVerletChain({ ...spec, wave: { ampRad: 0.15, freqHz: 1, phasePerSeg: 0.8 } });
+    const root = { x: 0, y: 0, angleRad: Math.PI / 2 };
+    for (const c of [still, wavy]) c.reset(root);
+    const tipX = (c: typeof still): number => c.nodes[c.nodes.length - 1]?.x ?? 0;
+    const seen = { still: [] as number[], wavy: [] as number[] };
+    for (let i = 0; i < 60 * 6; i++) {
+      still.step(1 / 60, root, calm);
+      wavy.step(1 / 60, root, calm);
+      if (i > 60 * 3) {
+        seen.still.push(tipX(still));
+        seen.wavy.push(tipX(wavy));
+      }
+      for (const len of segLengths(wavy.nodes)) expect(Math.abs(len - 8)).toBeLessThan(1e-6);
+    }
+    const spread = (a: number[]): number => Math.max(...a) - Math.min(...a);
+    expect(spread(seen.still)).toBeLessThan(0.05);
+    expect(spread(seen.wavy)).toBeGreaterThan(2);
+  });
+});

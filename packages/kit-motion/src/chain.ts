@@ -19,6 +19,8 @@ export class VerletChain implements PhysicsChain {
   readonly #py: Float64Array;
   readonly #ang: Float64Array;
   #acc = 0;
+  /** 飘动相位时钟（秒，按子步推进，与帧率无关） */
+  #t = 0;
   #root: PhysicsChainRoot = { x: 0, y: 0, angleRad: 0 };
   #prevRoot: PhysicsChainRoot = this.#root;
   #nodes: Array<{ x: number; y: number }>;
@@ -115,12 +117,16 @@ export class VerletChain implements PhysicsChain {
       this.#y[i] = y + vy + g;
     }
     const k = Math.min(1, Math.max(0, spec.stiffness * mood.stiffness));
+    const wave = spec.wave;
+    this.#t += FIXED_DT;
+    const w = wave ? 2 * Math.PI * wave.freqHz * this.#t : 0;
     let parentAngle = root.angleRad;
     for (let i = 1; i <= this.#n; i++) {
       const ax = this.#x[i - 1] ?? 0;
       const ay = this.#y[i - 1] ?? 0;
       let a = Math.atan2((this.#y[i] ?? 0) - ay, (this.#x[i] ?? 0) - ax);
-      const rest = parentAngle + spec.restAngleRad * (root.mirror ?? 1);
+      const flutter = wave ? wave.ampRad * amp * Math.sin(w - i * wave.phasePerSeg) : 0;
+      const rest = parentAngle + (spec.restAngleRad + flutter) * (root.mirror ?? 1);
       let rel = wrap(a - rest);
       rel -= rel * k;
       const bendLimit = spec.maxBendRad;

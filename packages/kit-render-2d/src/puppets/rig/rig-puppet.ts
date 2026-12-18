@@ -253,10 +253,12 @@ export class RigPuppet extends PuppetBase {
         damping: c.damping,
         gravityScale: c.gravityScale,
         maxBendRad: c.maxBend,
+        ...(c.wave ? { wave: c.wave } : {}),
       },
       width: [c.width[0] * u, c.width[1] * u] as const,
       token: c.token,
       layer: c.layer,
+      ...(c.ribbon ? { ribbon: c.ribbon } : {}),
     }));
   }
 
@@ -270,12 +272,16 @@ export class RigPuppet extends PuppetBase {
     const u = this.#unit;
     const x = applyX(m, c.x, c.y);
     const y = applyY(m, c.x, c.y);
-    const dx = applyX(m, c.x + Math.cos(c.angle), c.y + Math.sin(c.angle)) - x;
-    const dy = applyY(m, c.x + Math.cos(c.angle), c.y + Math.sin(c.angle)) - y;
-    const vt = c.viewTransform?.[VIEW_OF[Math.abs(this.gaze.view)] ?? 'front'];
+    const view = VIEW_OF[Math.abs(this.gaze.view)] ?? 'front';
+    const ang = c.viewAngle?.[view] ?? c.angle;
+    const dx = applyX(m, c.x + Math.cos(ang), c.y + Math.sin(ang)) - x;
+    const dy = applyY(m, c.x + Math.cos(ang), c.y + Math.sin(ang)) - y;
+    const vt = c.viewTransform?.[view];
     out.x = (x * (vt?.sx ?? 1) + (vt?.dx ?? 0)) * u;
     out.y = y * u;
     out.angle = Math.atan2(dy, dx);
+    // 转身后链根朝向越过竖直线（与正面朝向分处两侧）时反卷
+    out.curl = c.viewAngle?.[view] !== undefined && Math.sin(ang) * Math.sin(c.angle) < 0 ? -1 : 1;
   }
 
   /**

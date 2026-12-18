@@ -490,6 +490,8 @@ export interface PhysicsChainSpec {
   readonly damping: number;           // 速度保留率，[0, 1]
   readonly gravityScale: number;      // 受重力比例（重力基准 1800 px/s²，调用方按 viewport.scale 换算后传入）
   readonly maxBendRad: number;        // 相邻两节的最大弯折角
+  /** 布料飘动（可选）：在每节静止弯曲角上叠加沿链向尾端传播的正弦，幅度随情绪 amplitude 放大；缺省不飘 */
+  readonly wave?: { readonly ampRad: number; readonly freqHz: number; readonly phasePerSeg: number } | undefined;
 }
 
 export interface PhysicsChainRoot {

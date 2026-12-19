@@ -72,8 +72,9 @@ const rules = zh
             <p class="visually-hidden" role="status" aria-live="polite" id="controls-status"></p>
           </fieldset>
         </form>
-        <div class="browser">
-          <div class="browser-bar">
+        {/* 宠物住在文章里，不站在窗口顶边：站那儿身子会挡住上方控制栏，点开关会点到宠物 */}
+        <div class="browser" data-pawge-perch="never">
+          <div class="browser-bar" data-pawge-perch="never">
             <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
             <span class="browser-url"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.5" y="5.5" width="7" height="5" rx="1" /><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" /></svg>your-site.com/essays/the-life-of-a-page</span>
           </div>

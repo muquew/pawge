@@ -65,10 +65,11 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid
 .studio-panel { --sp-head-h: 54px; position: fixed; top: 72px; right: 16px; width: 300px; background: #fff; border-radius: 16px; box-shadow: var(--lift-2); font-size: 13px; line-height: 1.45; z-index: 70; }
 .studio-panel .sp-head { box-sizing: border-box; height: var(--sp-head-h); display: flex; align-items: center; gap: 10px; padding: 0 10px 0 14px; border-bottom: 1.5px solid var(--ink); }
 .studio-panel[data-open="false"] .sp-head { border-bottom: 0; }
-/* 手机上收起时缩成左下角一枚小签（像开发工具的角标），不压试验场顶部的标题 */
+/* 手机上收起时缩成右上角一枚小签，试验场正文往下让出这一行，不压标题；
+   不放在底部：宠物在窗口底边走动，会挡住它、接走点按 */
 @media (max-width: 640px) {
-  .studio-panel[data-open="false"] { top: auto; bottom: 16px; left: 16px; right: auto; width: auto; }
-  .studio-panel[data-open="false"] .sp-head button.icon svg { transform: rotate(180deg); }
+  .studio-panel[data-open="false"] { width: auto; right: 12px; top: 68px; }
+  body[data-studio-panel="closed"] #pg-main { padding-top: 140px; }
 }
 .studio-panel .sp-head img { display: block; }
 .studio-panel .sp-head strong { flex: 1; font: 700 16px/1 var(--display); letter-spacing: -0.01em; }

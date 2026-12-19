@@ -14,7 +14,6 @@ const zh = lang === 'zh';
   <div class="container">
     <header class="page-head">
       <h1 class="title-1">{zh ? '挑一只住进你的网页。' : 'Pick one to move in.'}</h1>
-      <p class="lead">{zh ? '两只官方宠物用同一套引擎，身体、脾气和拿手好戏却完全不同。点进去，可以亲手点播它的每一个技能。' : 'Both official pets run on the same engine, yet have entirely different bodies, tempers and signature moves. Open one to play every skill yourself.'}</p>
     </header>
     <div class="residents index">
       {PETS.map((p) => <PetCard pet={p} lang={lang} level={2} />)}

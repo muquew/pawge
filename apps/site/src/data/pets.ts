@@ -37,7 +37,6 @@ export interface PetInfo {
   readonly id: 'bookmark' | 'chameleon';
   readonly name: Bi;
   readonly oneLiner: Bi;
-  readonly story: Bi;
   readonly personality: Readonly<Record<Trait, number>>;
   readonly schedule: 'day' | 'balanced';
   readonly scheduleText: Bi;
@@ -52,18 +51,18 @@ type Locales = Readonly<Record<string, Readonly<Record<string, string>>>>;
 const nameOf = (locales: Locales, key: string): Bi => ({ zh: locales['zh']?.[key] ?? key, en: locales['en']?.[key] ?? key });
 
 const SKILL_TEXT: Readonly<Record<string, { readonly desc: Bi; readonly demo: DemoTarget }>> = {
-  'press-key': { demo: 'button', desc: { zh: '跳到按钮上踩一脚，按钮下沉再弹回；宠物站在上面会跟着一起下沉。', en: 'Hops onto a button and stomps; the button sinks and springs back, and the pet sinks with it.' } },
-  'fold-corner': { demo: 'card', desc: { zh: '把卡片右上角折起一个书签角，过一会儿再抚平。', en: 'Folds the top-right corner of a card into a dog-ear, then smooths it out a little later.' } },
-  'pluck-glyph': { demo: 'heading', desc: { zh: '从标题里“借”一个字颠着玩，玩够了磁吸归位；复制文字始终完整。', en: 'Borrows a letter from a heading to juggle, then snaps it back. Copied text always stays intact.' } },
-  'highlight': { demo: 'paragraph', desc: { zh: '自己挑一行正文画荧光线，随滚动裁剪，几秒后渐隐。', en: 'Picks a line of body text on its own and draws a highlighter stroke that scrolls with it and fades.' } },
-  'stamp': { demo: 'paragraph', desc: { zh: '在你读完的段落末尾或标题旁，盖一个“已读”章。这是书签精灵的拿手好戏。', en: 'Stamps “read” at the end of a paragraph you finished, or beside a heading. The Bookmark Sprite’s signature move.' } },
-  'magnifier': { demo: 'code', desc: { zh: '举起放大镜凑近看小字或代码。', en: 'Holds up a magnifier to look closely at small text or code.' } },
-  'camouflage': { demo: 'none', desc: { zh: '取脚下的颜色，从头到尾把自己染成一样的。它只改自己的颜色，不碰页面。这是变色龙的拿手好戏。', en: 'Takes the colour of the surface underfoot and sweeps it from head to tail. It only recolours itself, never the page. The chameleon’s signature move.' } },
-  'tongue-pull': { demo: 'button', desc: { zh: '跨屏吐舌卷住按钮拽一下，按钮弹震回位。', en: 'Shoots its tongue across the screen, tugs a button and lets it wobble back.' } },
-  'tongue-glyph': { demo: 'heading', desc: { zh: '用舌头从标题里卷走一个字，含一会儿再放回去。', en: 'Snatches a letter from a heading with its tongue, holds it for a moment and puts it back.' } },
-  'badge-carry': { demo: 'badge', desc: { zh: '把小徽章叼起来走一段路，再原样放回。', en: 'Picks up a small badge, carries it for a bit and puts it back exactly where it was.' } },
-  'card-hop': { demo: 'card', desc: { zh: '在卡片上跳着踩，卡片轻轻下沉。', en: 'Hops across cards, which dip slightly under its feet.' } },
-  'shed': { demo: 'none', desc: { zh: '在所站的平台上蜕下一层像素皮，慢慢淡去。', en: 'Sheds a layer of pixel skin on the surface it stands on, which slowly fades.' } },
+  'press-key': { demo: 'button', desc: { zh: '跳上按钮踩一脚，按钮下沉再弹回。', en: 'Stomps on a button, which sinks and springs back.' } },
+  'fold-corner': { demo: 'card', desc: { zh: '把卡片右上角折成书签角，过一会儿抚平。', en: 'Dog-ears the top-right corner of a card, then smooths it out.' } },
+  'pluck-glyph': { demo: 'heading', desc: { zh: '从标题里借一个字颠着玩，再放回原处。', en: 'Borrows a letter from a heading to juggle, then puts it back.' } },
+  'highlight': { demo: 'paragraph', desc: { zh: '给一行正文画上荧光线，几秒后淡去。', en: 'Draws a highlighter stroke under a line of text that fades after a few seconds.' } },
+  'stamp': { demo: 'paragraph', desc: { zh: '在你读完的段落末尾盖一个“已读”章。', en: 'Stamps “read” at the end of a paragraph you finished.' } },
+  'magnifier': { demo: 'code', desc: { zh: '举起放大镜，凑近看小字或代码。', en: 'Holds up a magnifier to read small text or code.' } },
+  'camouflage': { demo: 'none', desc: { zh: '取脚下的颜色，从头到尾把自己染成一样。', en: 'Takes the colour underfoot and sweeps it from head to tail.' } },
+  'tongue-pull': { demo: 'button', desc: { zh: '吐舌卷住按钮拽一下，按钮弹回原位。', en: 'Shoots its tongue at a button, tugs it and lets it wobble back.' } },
+  'tongue-glyph': { demo: 'heading', desc: { zh: '用舌头卷走标题里的一个字，再放回去。', en: 'Snatches a letter from a heading with its tongue, then puts it back.' } },
+  'badge-carry': { demo: 'badge', desc: { zh: '叼起小徽章走一段，再原样放回。', en: 'Carries a small badge for a while, then puts it back.' } },
+  'card-hop': { demo: 'card', desc: { zh: '在卡片上跳着走，卡片轻轻下沉。', en: 'Hops across cards, which dip under its feet.' } },
+  'shed': { demo: 'none', desc: { zh: '在脚下的平台蜕下一层像素皮，慢慢淡去。', en: 'Sheds a layer of pixel skin on the ledge, which slowly fades.' } },
 };
 
 function skillsOf(defs: ReadonlyArray<SkillDefinition>, locales: Locales): SkillInfo[] {
@@ -75,10 +74,10 @@ function skillsOf(defs: ReadonlyArray<SkillDefinition>, locales: Locales): Skill
 }
 
 const VARIANT_TEXT: Readonly<Record<string, { readonly name: Bi; readonly desc: Bi }>> = {
-  rig: { name: { zh: '2D 骨骼', en: '2D rig' }, desc: { zh: '默认方案：骨骼与插槽驱动的手绘纸片，多视角附件实现转身。', en: 'Default: a hand-drawn paper figure driven by bones and slots, turning with multi-view attachments.' } },
-  vector: { name: { zh: '程序化矢量', en: 'Procedural vector' }, desc: { zh: '纯代码几何与参数化形变，线条最干净。', en: 'Pure code geometry and parametric deformation, with the cleanest lines.' } },
-  toon3d: { name: { zh: '3D 平面化', en: 'Flat-shaded 3D' }, desc: { zh: 'glTF 模型以卡通着色与背面描边呈现 2D 观感；需要 WebGL2，不可用时自动退回原方案。', en: 'A glTF model with toon shading and back-face outlines for a 2D look. Needs WebGL2 and falls back automatically when it is unavailable.' } },
-  pixel: { name: { zh: '位打包像素', en: 'Bit-packed pixels' }, desc: { zh: '索引色像素帧、炮塔眼与运行时调色板插值。', en: 'Indexed-colour pixel frames, turret eyes and run-time palette blending.' } },
+  rig: { name: { zh: '2D 骨骼', en: '2D rig' }, desc: { zh: '默认。骨骼驱动的纸片，转身最自然。', en: 'Default. A bone-driven paper figure with the most natural turns.' } },
+  vector: { name: { zh: '程序化矢量', en: 'Procedural vector' }, desc: { zh: '纯代码几何，线条最干净。', en: 'Pure code geometry with the cleanest lines.' } },
+  toon3d: { name: { zh: '3D 平面化', en: 'Flat-shaded 3D' }, desc: { zh: '卡通着色的 3D 模型，需要 WebGL2。', en: 'A toon-shaded 3D model. Needs WebGL2.' } },
+  pixel: { name: { zh: '位打包像素', en: 'Bit-packed pixels' }, desc: { zh: '索引色像素帧，伪装时整体换色。', en: 'Indexed-colour pixel frames that recolour for camouflage.' } },
 };
 
 function variantsOf(pet: PetModule): PetInfo['variants'] {
@@ -98,8 +97,7 @@ export const PETS: ReadonlyArray<PetInfo> = [
   {
     id: 'bookmark',
     name: nameOf(BOOKMARK_LOCALES, 'pet.name'),
-    oneLiner: { zh: '在书页里长大的纸片精灵。爱读书，爱收拾，安静认真，偶尔有点得意。', en: 'A paper sprite raised between the pages of a book. Quiet, earnest, fond of tidying, and now and then a little proud of itself.' },
-    story: { zh: '一张米白纸签，左上折了个角，底边剪成燕尾，头顶别着黄铜回形针，右上角系一条朱红丝带。它最喜欢在标题和正文上散步，看到读完的段落就忍不住盖个章。', en: 'An off-white paper tag with a dog-eared corner, a swallow-tail hem, a brass paper clip on top and a vermilion ribbon tied at one corner. It loves strolling along headings and text, and cannot resist stamping a paragraph you have finished.' },
+    oneLiner: { zh: '在书页里长大的纸片精灵。安静认真，爱收拾，偶尔有点得意。', en: 'A paper sprite raised between the pages of a book. Quiet, tidy, and now and then a little proud of itself.' },
     personality: BOOKMARK_PERSONALITY,
     schedule: 'day',
     scheduleText: SCHEDULE.day,
@@ -112,8 +110,7 @@ export const PETS: ReadonlyArray<PetInfo> = [
   {
     id: 'chameleon',
     name: nameOf(CHAMELEON_LOCALES, 'pet.name'),
-    oneLiner: { zh: '好奇又怕生的像素小龙。爱躲在卡片后面偷看，被发现了就变成脚下的颜色。', en: 'A curious, slightly shy pixel lizard. It peeks out from behind cards, and when you spot it, it turns the colour of whatever it is standing on.' },
-    story: { zh: '高高的头盔冠，尾巴卷成一圈，两只眼各看各的。它最爱躲在卡片后面偷看，被连戳几下就会变成脚下的颜色，假装自己不在。', en: 'A tall casque, a tail rolled into a spiral, and two eyes that look different ways. It loves peeking from behind cards, and after a few pokes it turns the colour of whatever it stands on and pretends not to be there.' },
+    oneLiner: { zh: '好奇又怕生的像素小龙。被你发现了，就变成脚下的颜色。', en: 'A curious, slightly shy pixel lizard. Spot it, and it turns the colour of whatever it stands on.' },
     personality: CHAMELEON_PERSONALITY,
     schedule: 'balanced',
     scheduleText: SCHEDULE.balanced,

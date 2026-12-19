@@ -16,18 +16,19 @@ const REPO = resolve(HERE, '../../..');
 
 /** 清单：输出路径（相对仓库根）→ 查询参数 */
 const JOBS = /** @type {Array<[string, Record<string, string | number>]>} */ ([
-  ['apps/site/public/images/pets/bookmark.png', { subject: 'bookmark', backend: 'rig', size: 220, turn: 0.5, expression: 'happy' }],
   ['apps/site/public/images/pets/chameleon.png', { subject: 'chameleon', backend: 'pixel', size: 128, dpr: 1, turn: 0.5 }],
   ['apps/site/public/images/pets/bookmark-wave.png', { subject: 'bookmark', backend: 'rig', size: 220, turn: 0.5, pose: 'wave', expression: 'joy', t: 0.9 }],
-  ['apps/site/public/images/pets/bookmark-read.png', { subject: 'bookmark', backend: 'rig', size: 220, turn: 0.5, pose: 'read', expression: 'focused', t: 1.2 }],
-  ['apps/site/public/images/pets/bookmark-sit.png', { subject: 'bookmark', backend: 'rig', size: 220, turn: 0.5, pose: 'sit', expression: 'happy', t: 1.5 }],
-  ['apps/site/public/images/pets/bookmark-front.png', { subject: 'bookmark', backend: 'rig', size: 220, turn: 0, expression: 'happy' }],
   ['apps/site/public/images/pets/chameleon-curious.png', { subject: 'chameleon', backend: 'pixel', size: 128, dpr: 1, turn: 0.5, expression: 'curious', pose: 'look', t: 1 }],
   ['apps/site/public/images/pets/bookmark-vector.png', { subject: 'bookmark', backend: 'vector', size: 160, turn: 0.5, expression: 'happy' }],
   ['apps/site/public/images/pets/bookmark-toon3d.png', { subject: 'bookmark', backend: 'toon3d', size: 160, turn: 0.5, expression: 'happy' }],
   ['apps/site/public/images/pets/bookmark-rig.png', { subject: 'bookmark', backend: 'rig', size: 160, turn: 0.5, expression: 'happy' }],
   ['.github/assets/pet-bookmark.png', { subject: 'bookmark', backend: 'rig', size: 300, turn: 0.5, expression: 'happy' }],
   ['.github/assets/pet-chameleon.png', { subject: 'chameleon', backend: 'pixel', size: 192, dpr: 1, turn: 0.5 }],
+  // 扩展控制台里的宠物卡片（apps/extension 构建时拷进 popup/art/）
+  ['apps/extension/build/art/bookmark-rig.png', { subject: 'bookmark', backend: 'rig', size: 80, turn: 0.15, expression: 'happy', pad: 4 }],
+  ['apps/extension/build/art/bookmark-vector.png', { subject: 'bookmark', backend: 'vector', size: 80, turn: 0.15, expression: 'happy', pad: 4 }],
+  ['apps/extension/build/art/bookmark-toon3d.png', { subject: 'bookmark', backend: 'toon3d', size: 80, turn: 0.15, expression: 'happy', pad: 4 }],
+  ['apps/extension/build/art/chameleon-pixel.png', { subject: 'chameleon', backend: 'pixel', size: 128, dpr: 1, turn: 0.5, pad: 4 }],
 ]);
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json' };

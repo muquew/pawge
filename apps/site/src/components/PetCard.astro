@@ -1,6 +1,6 @@
 ---
 /** 宠物展板：首页与图鉴列表共用。书签精灵是浅色展板，像素变色龙是深色展板；整块可点进单宠页 */
-import { TRAITS, TRAIT_NAMES, type PetInfo } from '../data/pets';
+import type { PetInfo } from '../data/pets';
 import { href, type Lang } from '../i18n/ui';
 
 interface Props {
@@ -12,21 +12,14 @@ interface Props {
 const { pet, lang, level = 3 } = Astro.props;
 const zh = lang === 'zh';
 const Heading = level === 2 ? 'h2' : 'h3';
-const top = [...TRAITS].sort((a, b) => pet.personality[b] - pet.personality[a]).slice(0, 2).map((t) => TRAIT_NAMES[t][lang]).join(zh ? '、' : ', ');
-const signature = pet.skills.find((s) => s.signature);
 const pixel = pet.id === 'chameleon';
-const img = pixel ? { src: '/images/pets/chameleon-curious.png', w: 268, h: 164 } : { src: '/images/pets/bookmark-wave.png', w: 381, h: 666 };
+const img = pixel ? { src: '/images/pets/chameleon-curious.png', w: 236, h: 152 } : { src: '/images/pets/bookmark-wave.png', w: 325, h: 556 };
 const tag = zh ? (pixel ? '像素画' : '2D 骨骼动画') : pixel ? 'Pixel art' : '2D rig';
 ---
 <a class:list={['resident', { dark: pixel }]} href={href(lang, `pets/${pet.id}/`)}>
   <span class="en">{tag}</span>
   <Heading>{pet.name[lang]}</Heading>
   <p>{pet.oneLiner[lang]}</p>
-  <dl class="resident-facts">
-    <div><dt>{zh ? '性格' : 'Personality'}</dt><dd>{top}</dd></div>
-    {signature && <div><dt>{zh ? '拿手好戏' : 'Signature'}</dt><dd>{signature.name[lang]}</dd></div>}
-    <div><dt>{zh ? '技能' : 'Skills'}</dt><dd>{pet.skills.length}</dd></div>
-  </dl>
   <span class="more">{zh ? '看看它会什么' : 'See what it can do'}</span>
   <span class="resident-art"><img class:list={{ pixel }} src={img.src} alt="" width={img.w} height={img.h} data-pawge-ignore /></span>
 </a>

@@ -53,6 +53,9 @@ section h2 .host { min-width: 0; overflow: hidden; text-overflow: ellipsis; whit
 .pet[data-on="true"] { background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .pet > label { display: grid; gap: 6px; cursor: pointer; }
 .pet-art { display: grid; place-items: end center; height: 96px; border-radius: 8px; background: radial-gradient(80% 70% at 50% 100%, var(--raised), var(--inset)); overflow: hidden; }
+.pet-art { color-scheme: light; }
+/* 立绘是浅色主题下渲染的（墨色线条）：深色模式里展台仍用一块暖灰纸色，线条才看得清 */
+@media (prefers-color-scheme: dark) { .pet-art { background: radial-gradient(80% 70% at 50% 100%, #f1ece5, #d8d0c6); } }
 .pet-art img { display: block; height: 84px; width: auto; margin-bottom: 4px; transition: transform 0.3s var(--ease), filter 0.2s, opacity 0.2s; }
 .pet-art img[data-pixel="true"] { height: 60px; margin-bottom: 14px; image-rendering: pixelated; }
 .pet[data-on="false"] .pet-art img { filter: grayscale(1); opacity: 0.45; }

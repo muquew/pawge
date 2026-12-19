@@ -1,7 +1,3 @@
-## In one sentence
-
-Pawge looks at the **shape** of a page, never its **content**; it keeps a few numbers in your browser and never sends anything over the network.
-
 ## What Pawge reads
 
 - **Geometry**: where elements are and how big, scroll containers, sticky bars, dialogs and the visible area, so the pet knows where to stand and where to walk.

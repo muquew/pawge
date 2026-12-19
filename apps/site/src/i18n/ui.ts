@@ -6,12 +6,14 @@ export const NAV = [
   { path: 'pets/', match: 'pets/', key: 'nav.pets' },
   { path: 'docs/start/', match: 'docs/', key: 'nav.docs' },
   { path: 'extension/', match: 'extension/', key: 'nav.extension' },
-  { path: 'playground/', match: 'playground/', key: 'nav.playground' },
-  { path: 'privacy/', match: 'privacy/', key: 'nav.privacy' },
 ] as const;
 
 /** 不在页头、但在手机菜单与页脚里出现的入口 */
-export const SECONDARY_NAV = [{ path: 'changelog/', key: 'nav.changelog' }] as const;
+export const SECONDARY_NAV = [
+  { path: 'playground/', key: 'nav.playground' },
+  { path: 'privacy/', key: 'nav.privacy' },
+  { path: 'changelog/', key: 'nav.changelog' },
+] as const;
 
 /** 文档侧栏：三篇文档按阅读顺序排列 */
 export const DOCS_NAV = [
@@ -23,7 +25,7 @@ export const DOCS_NAV = [
 const UI = {
   zh: {
     'site.name': 'Pawge',
-    'site.tagline': '住在网页上的小宠物',
+    'site.tagline': '给网页养只宠物',
     'nav.label': '主导航',
     'nav.home': '首页',
     'nav.pets': '宠物',
@@ -33,20 +35,20 @@ const UI = {
     'nav.start': '快速开始',
     'nav.reference': '配置参考',
     'nav.create': '宠物创作',
-    'nav.extension': '浏览器扩展',
+    'nav.extension': '扩展',
     'nav.privacy': '隐私',
     'nav.playground': '试验场',
     'nav.changelog': '更新日志',
     'skip': '跳到正文',
     'lang.switch': 'English',
     'footer.license': 'Apache-2.0 许可',
-    'footer.noTracking': '本站没有第三方脚本、统计和 Cookie。',
+    'footer.noTracking': '本站不用第三方脚本、统计和 Cookie。',
     'footer.source': '源代码',
     'pets.noscript': '宠物要开启 JavaScript 才会出现。页面内容不受影响。',
   },
   en: {
     'site.name': 'Pawge',
-    'site.tagline': 'A small pet that lives on web pages',
+    'site.tagline': 'Keep a pet on your page',
     'nav.label': 'Main navigation',
     'nav.home': 'Home',
     'nav.pets': 'Pets',

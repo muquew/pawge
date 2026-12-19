@@ -1,6 +1,6 @@
 ---
 import Base from '../../../layouts/Base.astro';
-import PetCard from '../../../components/PetCard.astro';
+import Resident from '../../../components/Resident.astro';
 import { PETS } from '../../../data/pets';
 import { href, langPaths, type Lang } from '../../../i18n/ui';
 
@@ -10,23 +10,27 @@ export function getStaticPaths() {
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
 ---
-<Base lang={lang} path="pets/" title={zh ? '宠物' : 'Pets'} description={zh ? '两只官方宠物：书签精灵与像素变色龙。看它们的性格、画法和全部技能。' : 'The two official pets, the Bookmark Sprite and the Pixel Chameleon: personalities, art styles and every skill.'}>
+<Base lang={lang} path="pets/" title={zh ? '宠物' : 'Pets'} description={zh ? '两只官方宠物：书签精灵与像素变色龙。看它们的脾气、姿态和全部技能。' : 'The two official pets, the Bookmark Sprite and the Pixel Chameleon: their tempers, poses and every skill.'}>
   <div class="container">
     <header class="page-head">
-      <p class="eyebrow">{zh ? '宠物' : 'Pets'}</p>
-      <h1 class="title-1">{zh ? '挑一只住进你的网页。' : 'Pick one to move in.'}</h1>
-      <p class="lead">{zh ? '两只官方宠物用同一套引擎，身体、脾气和拿手好戏却完全不同。点进去，可以亲手点播它的每一个技能。' : 'Both official pets run on the same engine, yet have entirely different bodies, tempers and signature moves. Open one to play every skill yourself.'}</p>
+      <h1 class="h1">{zh ? '挑一只，住进你的网页。' : 'Pick one to move in.'}</h1>
+      <p class="lead">{zh ? '同一套引擎，两副身体、两种脾气。点进去可以亲手点播它的每个技能。' : 'One engine, two bodies, two tempers. Open one to try every skill yourself.'}</p>
     </header>
-    <div class="residents index">
-      {PETS.map((p) => <PetCard pet={p} lang={lang} level={2} />)}
+  </div>
+  <section class="stage stage-band" aria-label={zh ? '官方宠物' : 'Official pets'}>
+    <div class="container">
+      <div class="residents">
+        {PETS.map((p) => <Resident pet={p} lang={lang} level={2} />)}
+      </div>
     </div>
+  </section>
+  <div class="container">
     <div class="make-your-own">
       <div>
         <h2>{zh ? '想要第三只？' : 'Want a third one?'}</h2>
-        <p>{zh ? '用脚手架和 Studio 从零做一只完全属于你的宠物。' : 'Build a pet that is entirely yours with the scaffolder and Studio.'}</p>
+        <p>{zh ? '用脚手架和 Studio，从零做一只属于你的宠物。' : 'Build one of your own from scratch with the scaffolder and Studio.'}</p>
       </div>
-      <a class="button" href={href(lang, 'docs/create/')}>{zh ? '读创作指南' : 'Read the creator guide'}</a>
+      <a class="btn" href={href(lang, 'docs/create/')}>{zh ? '读创作指南' : 'Read the creator guide'}</a>
     </div>
-    <div class="spacer-xl"></div>
   </div>
 </Base>

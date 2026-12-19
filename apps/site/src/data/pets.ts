@@ -75,10 +75,21 @@ function skillsOf(defs: ReadonlyArray<SkillDefinition>, locales: Locales): Skill
 }
 
 const VARIANT_TEXT: Readonly<Record<string, { readonly name: Bi; readonly desc: Bi }>> = {
-  rig: { name: { zh: '2D 骨骼', en: '2D rig' }, desc: { zh: '默认方案：骨骼与插槽驱动的手绘纸片，多视角附件实现转身。', en: 'Default: a hand-drawn paper figure driven by bones and slots, turning with multi-view attachments.' } },
-  vector: { name: { zh: '程序化矢量', en: 'Procedural vector' }, desc: { zh: '纯代码几何与参数化形变，线条最干净。', en: 'Pure code geometry and parametric deformation, with the cleanest lines.' } },
-  toon3d: { name: { zh: '3D 平面化', en: 'Flat-shaded 3D' }, desc: { zh: 'glTF 模型以卡通着色与背面描边呈现 2D 观感；需要 WebGL2，不可用时自动退回原方案。', en: 'A glTF model with toon shading and back-face outlines for a 2D look. Needs WebGL2 and falls back automatically when it is unavailable.' } },
-  pixel: { name: { zh: '位打包像素', en: 'Bit-packed pixels' }, desc: { zh: '索引色像素帧、炮塔眼与运行时调色板插值。', en: 'Indexed-colour pixel frames, turret eyes and run-time palette blending.' } },
+  paper: { name: { zh: '纸片', en: 'Paper' }, desc: { zh: '程序化矢量：代码画出的纸签、丝线与墨线五官。', en: 'Procedural vector: a paper tag, silk thread and ink face drawn in code.' } },
+  pixel: { name: { zh: '像素', en: 'Pixels' }, desc: { zh: '逐像素绘制的索引色帧，运行时换色。', en: 'Indexed-colour frames drawn pixel by pixel, recoloured at run time.' } },
+};
+
+/** Where each castable skill is aimed on the home page's sample page (ids in pages/[lang]/index.astro) */
+export const TRICK_TARGETS: Readonly<Record<string, string>> = {
+  'press-key': '#t-save',
+  'fold-corner': '#t-card',
+  'pluck-glyph': '#t-title',
+  'stamp': '#t-para',
+  'magnifier': '#t-code',
+  'camouflage': '#t-note',
+  'tongue-pull': '#t-share',
+  'tongue-glyph': '#t-title',
+  'badge-carry': '#t-badge',
 };
 
 function variantsOf(pet: PetModule): PetInfo['variants'] {
@@ -99,7 +110,7 @@ export const PETS: ReadonlyArray<PetInfo> = [
     id: 'bookmark',
     name: nameOf(BOOKMARK_LOCALES, 'pet.name'),
     oneLiner: { zh: '在书页里长大的纸片精灵。爱读书，爱收拾，安静认真，偶尔有点得意。', en: 'A paper sprite raised between the pages of a book. Quiet, earnest, fond of tidying, and now and then a little proud of itself.' },
-    story: { zh: '米白的纸身中间有一道折线，底部是燕尾缺口，头顶别着银色回形针，侧边飘着一条珊瑚红丝带。它最喜欢在标题和正文上散步，看到读完的段落就忍不住盖个章。', en: 'An off-white paper body with a fold down the middle, a swallow-tail notch at the bottom, a silver paperclip on top and a coral ribbon at its side. It loves strolling along headings and text, and cannot resist stamping a paragraph you have finished.' },
+    story: { zh: '一张米白的纸签，顶上穿着一根朱红丝线，走起路来丝线跟着晃。它最喜欢在标题和正文上散步，看到读完的段落就忍不住盖个章；困了就把自己卷成一卷睡觉。', en: 'An off-white paper tag with a vermilion thread through the top that swings as it walks. It loves strolling along headings and text, cannot resist stamping a paragraph you have finished, and rolls itself up to sleep.' },
     personality: BOOKMARK_PERSONALITY,
     schedule: 'day',
     scheduleText: SCHEDULE.day,
@@ -113,7 +124,7 @@ export const PETS: ReadonlyArray<PetInfo> = [
     id: 'chameleon',
     name: nameOf(CHAMELEON_LOCALES, 'pet.name'),
     oneLiner: { zh: '好奇又怕生的像素小龙。爱躲在卡片后面偷看，被发现了就变成脚下的颜色。', en: 'A curious, slightly shy pixel lizard. It peeks out from behind cards, and when you spot it, it turns the colour of whatever it is standing on.' },
-    story: { zh: '两只炮塔眼各看各的，尾巴能卷住边缘倒挂。它最爱躲在卡片后面偷看，被连戳几下就会变成脚下的颜色假装自己不在。', en: 'Its two turret eyes look different ways and its tail can hook an edge to hang upside down. It loves peeking from behind cards, and after a few pokes it turns the colour of whatever it stands on and pretends not to be there.' },
+    story: { zh: '一只逐像素画出来的小龙。眼睛像炮塔一样滚来滚去，尾巴能卷住边缘倒挂。它最爱躲在卡片后面偷看，被连戳几下就变成脚下的颜色，假装自己不在。', en: 'A little lizard drawn pixel by pixel. Its eye rolls around like a turret and its tail hooks an edge to hang upside down. It loves peeking from behind cards, and after a few pokes it turns the colour of whatever it stands on and pretends not to be there.' },
     personality: CHAMELEON_PERSONALITY,
     schedule: 'balanced',
     scheduleText: SCHEDULE.balanced,
@@ -124,17 +135,3 @@ export const PETS: ReadonlyArray<PetInfo> = [
     skills: skillsOf(createChameleonSkills(), CHAMELEON_LOCALES),
   },
 ];
-
-/** 性格五维雷达图的顶点（SVG 坐标，中心 150,150，半径 110） */
-export function radarPoints(values: Readonly<Record<Trait, number>>, radius = 110, cx = 150, cy = 150): string {
-  return TRAITS.map((t, i) => {
-    const a = -Math.PI / 2 + (i * 2 * Math.PI) / TRAITS.length;
-    const r = radius * Math.max(0, Math.min(1, values[t]));
-    return `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`;
-  }).join(' ');
-}
-
-export function axisEnd(i: number, radius = 110, cx = 150, cy = 150): { x: number; y: number } {
-  const a = -Math.PI / 2 + (i * 2 * Math.PI) / TRAITS.length;
-  return { x: cx + radius * Math.cos(a), y: cy + radius * Math.sin(a) };
-}

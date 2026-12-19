@@ -321,7 +321,7 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 - 内容：`PixelPuppet` 方案、炮塔眼、调色板插值拟态、六个技能、怕生性格、`tongue` 招牌音。
 - 验收：同 P4.2。
 - 实现说明（P4.3）：
-  - 美术沿用旧 main 的像素变色龙（`drawPixelChameleon`）移植为 TS，写调色板索引；为满足蓝图 `heightPx 64` 整体缩到 0.76 倍，帧 72×72、`pixelScale 2`、8bpp、20 色（14 色随令牌插值，6 色固定）。`accent` 按蓝图取亮绿，不沿用旧稿珊瑚色。
+  - 美术（2026-12 重做）：逐像素手绘的部件精灵（`src/art/draw.ts`），按姿态拼装后写调色板索引；帧 72×72、`pixelScale 2`、8bpp、14 色（8 色随令牌插值，6 色固定）。设定见 `pets/chameleon/design/README.md`。
   - `PixelPack` 增量（蓝图 8.1 已同步）：多眼 `eyes`、表情的 `over` / `pupils` / `mouth`、`paletteSweepSec` 扫色拟态，片段逐帧 `look` / `eyes` / `mouth`；`PaletteRemapper.goal()` 公开过渡目标色。
   - 暗色描边自适应提亮留 1% 余量（2D / 3D 同源副本同步），修正 8 位取整后对比度停在 2.99 的情况。
   - 六个技能按蓝图 5.9：拟态（染成脚下表面色，持续 5s 后复原）、舌拉控件、舌摘标题字、背走小徽章（面积 ≤ 160×90）、卡片间跳跃与蜕皮仅自主施放；舌头是宠物自带的前景道具层。

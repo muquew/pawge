@@ -1,52 +1,53 @@
 /**
- * 像素变色龙的程序化像素画（原设定沿用旧 main 分支 packages/puppet/src/pixel-canvas.js 的 drawPixelChameleon）：
- * 绿色身体与侧纹、背脊锯齿、头冠、喉扇、螺旋尾、一大一小两只炮塔眼。
- * 这里把原画法从“直接填 CSS 颜色”改为“写调色板索引”，并按角色规格的 64px 站高整体缩放（K），
- * 结果由 pixel.ts 打包成 PixelPack：躯体帧不含眼珠与嘴，眼珠、闭眼、表情与嘴型各是一张叠加帧，
- * 因此视线、眨眼与表情在运行时独立组合，拟态时所有令牌色一起换色（蓝图 2.4 第 5 条）。
+ * 像素变色龙的像素画（2026-12 从零重新设计，设定见 pets/chameleon/design/）。
+ *
+ * 头、身体、尾巴、腿是逐像素手绘的部件（下面的字符网格），每一帧按姿态参数把部件整像素平移、
+ * 换腿形后拼起来；抬起的前腿按肩到手的位置现画一段带描边的粗线。
+ * 剪影的三处记号：高高的圆顶头冠、凸出的炮塔大眼、一圈半的螺旋尾；侧身一道亮黄纵纹、背上三枚暗斑。
+ * 光从左上来：每个部件左上沿一档亮色，右下沿一档暗色，描边一像素。
+ *
+ * 结果由 pixel.ts 打包成 PixelPack：躯体帧不含眼珠与表情嘴，眼珠、闭眼、表情与嘴型各是一张叠加帧，
+ * 视线、眨眼与表情在运行时独立组合，拟态时所有令牌色一起换色（蓝图 2.4 第 5 条）。
  */
 
-/** 原画坐标（88 × 56 网格）到资产像素的缩放：原画站高约 42 格，× 0.76 ≈ 32 行，pixelScale 2 时恰为 64px */
-export const K = 0.76;
-/** 资产帧画布（逻辑像素）与原画坐标的偏移 */
 export const FRAME_W = 72;
 export const FRAME_H = 72;
-export const OX = 4;
-export const OY = 24;
-/** 脚底中心（原画 x ≈ 41；螺旋尾的下沿与脚底齐平，约在原画 y ≈ 56） */
+/** 脚底中心 */
 export const ANCHOR = { x: 35, y: 67 } as const;
 
-/** 调色板索引（0 透明）；顺序与 pixel.ts 的 PALETTE 一一对应 */
+/** 调色板索引（0 透明）；顺序与 pixel.ts 的 CHAMELEON_PIXEL_PALETTE 一一对应 */
 export const C = {
   outline: 1,
-  t0: 2,
-  t1: 3,
-  t2: 4,
-  t3: 5,
-  t4: 6,
-  t5: 7,
-  belly: 8,
-  bellyShade: 9,
-  bar: 10,
-  barDeep: 11,
-  stripe: 12,
-  spot: 13,
-  crest: 14,
-  mouth: 15,
-  tongue: 16,
-  iris: 17,
-  pupil: 18,
-  glint: 19,
-  blush: 20,
+  hi: 2,
+  base: 3,
+  shade: 4,
+  deep: 5,
+  stripe: 6,
+  spot: 7,
+  turret: 8,
+  mouth: 9,
+  tongue: 10,
+  iris: 11,
+  pupil: 12,
+  glint: 13,
+  blush: 14,
 } as const;
 
-const TONES = [C.t0, C.t1, C.t2, C.t3, C.t4, C.t5] as const;
+/** 网格字符 → 调色板索引 */
+const INK: Readonly<Record<string, number>> = {
+  O: C.outline,
+  h: C.hi,
+  b: C.base,
+  s: C.shade,
+  d: C.deep,
+  y: C.stripe,
+  p: C.spot,
+  t: C.turret,
+};
+/** 远侧的腿整体压暗一档 */
+const FAR: Readonly<Record<string, string>> = { h: 'b', b: 's', s: 'd', t: 'd' };
 
-function tone(ti: number): number {
-  return TONES[Math.max(0, Math.min(5, Math.round(ti)))] ?? C.t2;
-}
-
-/** 索引色画布：坐标按原画网格给出，写入时缩放并取整 */
+/** 索引色画布（资产像素） */
 export class Raster {
   readonly px: Uint8Array;
   readonly w: number;
@@ -58,34 +59,14 @@ export class Raster {
     this.px = new Uint8Array(w * h);
   }
 
-  /** 直接写资产像素 */
   set(x: number, y: number, c: number): void {
-    if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.px[y * this.w + x] = c;
+    const xi = Math.round(x);
+    const yi = Math.round(y);
+    if (xi >= 0 && yi >= 0 && xi < this.w && yi < this.h) this.px[yi * this.w + xi] = c;
   }
 
   get(x: number, y: number): number {
     return x >= 0 && y >= 0 && x < this.w && y < this.h ? (this.px[y * this.w + x] ?? 0) : 0;
-  }
-
-  /** 原画坐标的矩形（与原画 px() 一致：位置与尺寸各自取整，至少 1 格） */
-  rect(x: number, y: number, w: number, h: number, c: number): void {
-    const x0 = Math.round(x * K + OX);
-    const y0 = Math.round(y * K + OY);
-    const ww = Math.max(1, Math.round(w * K));
-    const hh = Math.max(1, Math.round(h * K));
-    for (let j = 0; j < hh; j++) for (let i = 0; i < ww; i++) this.set(x0 + i, y0 + j, c);
-  }
-
-  disc(cx: number, cy: number, r: number, c: number): void {
-    for (let y = -Math.ceil(r); y <= r; y++) {
-      const w = Math.sqrt(Math.max(0, r * r - y * y));
-      this.rect(cx - w, cy + y, w * 2 + 1, 1, c);
-    }
-  }
-
-  seg(x1: number, y1: number, x2: number, y2: number, w: number, c: number): void {
-    const n = Math.max(2, Math.round(Math.hypot(x2 - x1, y2 - y1)));
-    for (let i = 0; i <= n; i++) this.rect(x1 + ((x2 - x1) * i) / n - w / 2, y1 + ((y2 - y1) * i) / n - w / 2, w, w, c);
   }
 
   /** 把 src 中的非透明像素盖上来（dx, dy 为资产像素偏移） */
@@ -96,40 +77,156 @@ export class Raster {
         if (c !== 0) this.set(x + dx, y + dy, c);
       }
   }
+
+  /** 画一张字符网格：shear(row) 给出每行的水平错位（腿迈步用），from 起跳过前几行（坐下时腿藏进身体） */
+  sprite(g: readonly string[], ox: number, oy: number, opts: { far?: boolean; shear?: (row: number) => number; from?: number } = {}): void {
+    for (let j = opts.from ?? 0; j < g.length; j++) {
+      const row = g[j] ?? '';
+      const dx = opts.shear ? Math.round(opts.shear(j)) : 0;
+      for (let i = 0; i < row.length; i++) {
+        let ch = row[i] ?? '.';
+        if (ch === '.') continue;
+        if (opts.far === true) ch = FAR[ch] ?? ch;
+        const c = INK[ch];
+        if (c !== undefined) this.set(ox + i + dx, oy + j, c);
+      }
+    }
+  }
 }
 
-/** 原画坐标 → 资产像素（取整），用于把眼心对齐到整像素 */
-function snapX(x: number): number {
-  return (Math.round(x * K + OX) - OX) / K;
-}
-function snapY(y: number): number {
-  return (Math.round(y * K + OY) - OY) / K;
-}
+// —— 部件（逐像素手绘，光从左上来） ——
 
-const hash2 = (x: number, y: number): number => {
-  let n = (x * 73856093) ^ (y * 19349663);
-  n = (n ^ (n >> 13)) * 1274126177;
-  return ((n ^ (n >> 16)) >>> 0) % 100;
-};
+/** 头：后上方的圆顶头冠、中前部的炮塔大眼（眼珠是叠加层，这里只画眼眶与环纹）、长长的一道笑嘴 */
+const HEAD = [
+  '....OOOO...............',
+  '...OhhhhO..............',
+  '..OhhsbbbO.............',
+  '..OhbsbbbO.............',
+  '.OhbbsbbbbO............',
+  '.OhbbbsbbbOOOOO........',
+  'OhbbbbbbbOhhhhtO.......',
+  'OhbbbbbbOhhbbbstO......',
+  'ObbbbbbbOhbbbbbsO......',
+  'ObbbbbbbOhbbbbbsO......',
+  'ObbbbbbbOtbbbbbsOOO....',
+  'ObbbbbbbOtsbbbssObhO...',
+  'ObbbbbbbbOtsssObbbbsO..',
+  '.ObbbbbbbbOOOOObbbbbsO.',
+  '.ObbbbbbbObbbbbbbbsssO.',
+  '..OsbbbbbbOOOOOOOOOOO..',
+  '...OOsbbbbbbssssOOO....',
+  '.....OOssssssOOO.......',
+  '.......OOOOOO..........',
+] as const;
 
-const STRIDE = 36;
-const DUTY = 0.62;
-const REACH = (STRIDE * DUTY) / 2 / 2;
+/** 身体：拱起的背、侧身一道亮黄纵纹、背上三枚暗斑 */
+const BODY = [
+  '........OOOOOOO.........',
+  '.....OOOhhhhhhhOOO......',
+  '...OOhhhhbbbbbbbhhOO....',
+  '..OhhhbbbbbbbbbbbbbhO...',
+  '.OhhbbppbbbppbbbppbbbO..',
+  '.OhbbbppbbbppbbbppbbbbO.',
+  'OhbbbbbbbbbbbbbbbbbbbbO.',
+  'OhbbbbbbbbbbbbbbbbbbbbbO',
+  'ObbbyyyyyyyyyyyyyyyybbbO',
+  'ObyybbyyyyyyyyyyyybbyyyO',
+  'ObbbbbbbbbbbbbbbbbbbbssO',
+  '.ObbbbbbbbbbbbbbbbbbssO.',
+  '.OOsbbbbbbbbbbbbbssssO..',
+  '...OOsssssssssssssOOO...',
+  '.....OOOOOOOOOOOOO......',
+] as const;
 
-function gaitStep(u0: number): { rel: number; lift: number; planted: boolean } {
-  const u = ((u0 % 1) + 1) % 1;
-  if (u < DUTY) return { rel: REACH * (1 - (2 * u) / DUTY), lift: 0, planted: true };
-  const v = (u - DUTY) / (1 - DUTY);
-  const e = v * v * (3 - 2 * v);
-  const lift = Math.pow(Math.sin(Math.PI * Math.min(1, v * 1.06)), 0.72) * 3.4;
-  return { rel: -REACH + 2 * REACH * e, lift, planted: false };
-}
+/** 伪装定格：纵纹与暗斑散成三团斑块 */
+const BODY_CAMO = [
+  '........OOOOOOO.........',
+  '.....OOOhhhhhhhOOO......',
+  '...OOhhhhbbbbbbbhhOO....',
+  '..OhhhbyybbbbbbbbbbhO...',
+  '.OhhbyyyybbbbbbbyybbbO..',
+  '.OhbbyyyybbbbbbyyyybbbO.',
+  'OhbbbbyybbbbbbbyyyybbbO.',
+  'OhbbbbbbbbyyybbbyybbbbbO',
+  'ObbbbbbbbyyyyybbbbbbbbbO',
+  'ObbbbbbbbyyyyybbbbbbbbbO',
+  'ObbbbbbbbbyyybbbbbbbbssO',
+  '.ObbbbbbbbbbbbbbbbbbssO.',
+  '.OOsbbbbbbbbbbbbbssssO..',
+  '...OOsssssssssssssOOO...',
+  '.....OOOOOOOOOOOOO......',
+] as const;
+
+/** 螺旋尾（卷紧，待机）与松开的尾巴（跳跃、伸懒腰）；尾根在右上，接进身体后部 */
+const TAIL = [
+  '.....OOOOOOOOOOOO',
+  '...OOhhhhhhhhhhhh',
+  '..OhhbbbbbbbbbbbO',
+  '.OhbbsOOOOOOOOOO.',
+  '.ObbsO...........',
+  'OhbsO..OOOO......',
+  'ObbO..OhhbbO.....',
+  'ObbO.OhbOObsO....',
+  'ObbO.ObO.ObsO....',
+  'ObbsO.OO.ObsO....',
+  '.ObbsOOOOOssO....',
+  '..OsssssssssO....',
+  '...OOOOOOOOO.....',
+] as const;
+const TAIL_LOOSE = [
+  '..........OOOOOOO',
+  '.......OOOhhhhhhh',
+  '.....OOhhhbbbbbbO',
+  '....OhhbbsOOOOOO.',
+  '...OhbbsOO.......',
+  '..OhbsOO.........',
+  '..ObbO...........',
+  '.ObbO....OOO.....',
+  '.ObbO...ObhbO....',
+  '.ObbsO..OOsbO....',
+  '..ObbsOOOssO.....',
+  '...OOssssOO......',
+  '.....OOOO........',
+] as const;
+
+/** 腿：前腿肘向后、后腿膝向前，脚是两趾的钳形 */
+const LEG_FRONT = ['.OOO..', 'OhbbO.', 'ObbsO.', '.ObbO.', '..ObO.', '..ObO.', '.OObOO', '.ObbsO', '.OO.OO'] as const;
+const LEG_HIND = ['..OOO.', '.OhbbO', '.ObbsO', '.ObbO.', '.ObO..', '.ObO..', 'OObOO.', 'ObbsO.', 'OO.OO.'] as const;
+const LEG_ROWS = LEG_FRONT.length;
+
+/** 喉囊：鼓起、吞咽、竖起炫耀时挂在下巴下面 */
+const DEWLAP = ['.OOOOO.', 'OhbbbsO', 'ObbbssO', '.OsssO.', '..OOO..'] as const;
+
+/** 远侧小眼的眼丘：从额顶探出，下半截被头挡住 */
+const FAR_TURRET = ['.OOO.', 'OhbbO', 'ObbsO', 'ObssO', '.OOO.'] as const;
+
+/** 部件在待机帧里的位置（左上角，资产像素） */
+const AT = {
+  head: [38, 36],
+  body: [22, 48],
+  tail: [8, 51],
+  legFrontNear: [39, 58],
+  legHindNear: [25, 58],
+  legFrontFar: [36, 58],
+  legHindFar: [21, 58],
+  dewlap: [43, 51],
+} as const;
+
+/** 炮塔大眼（近侧）与远侧小眼（从额顶探出半个眼丘）的眼心（资产像素，待机）；r 是眼眶半径 */
+export const EYE_A: { readonly x: number; readonly y: number; readonly r: number } = { x: AT.head[0] + 12, y: AT.head[1] + 9, r: 4 };
+export const EYE_B: { readonly x: number; readonly y: number; readonly r: number } = { x: AT.head[0] + 13, y: AT.head[1] + 3, r: 1.5 };
+/** 吻尖那一格（嘴线在它左下一行向后延伸 MOUTH_LEN 格） */
+const MOUTH_TIP = { x: AT.head[0] + 21, y: AT.head[1] + 14 } as const;
+const MOUTH_LEN = 11;
+
+// —— 姿态 ——
 
 export type MouthShape = 'neutral' | 'smile' | 'sad' | 'wavy' | 'o' | 'flat' | 'smug' | 'yawn' | 'blep' | 'open' | 'wide' | 'shot' | 'hold';
 export type ArmMode = 'stretch' | 'scratch' | 'wave' | 'cover' | 'up' | 'reach';
 
-/** 一帧躯体的姿态参数（与原画 poseFrame 同义；缺省为站立待机） */
+/** 一帧躯体的姿态参数（缺省为站立待机）；位移单位是资产像素 */
 export interface BodyPose {
+  /** 尾巴余波的时间（毫秒） */
   readonly t: number;
   readonly bob: number;
   readonly rock: number;
@@ -158,7 +255,7 @@ export interface BodyPose {
   readonly stomp: number;
   /** 1 = 伪装斑点纹（伪装定格） */
   readonly pattern: number;
-  /** 背脊与喉扇竖起 */
+  /** 喉囊竖起炫耀 */
   readonly flash: boolean;
   /** 嘴型画进躯体帧（张嘴、吐舌、叼着东西）；null = 嘴由表情叠加层画 */
   readonly mouth: MouthShape | null;
@@ -198,9 +295,27 @@ export const IDLE_POSE: BodyPose = {
   bakeEyes: null,
 };
 
-const DROP = 6;
+/** 一帧里身体与头的整像素位移 */
+interface Rig {
+  readonly bodyY: number;
+  readonly headX: number;
+  readonly headY: number;
+  /** 腿藏进身体的行数（坐、趴、睡） */
+  readonly tuck: number;
+}
 
-/** 头部关键点（原画坐标）：大眼 A、小眼 B 的眼心与嘴角；叠加层的五官偏移由它们推出 */
+function rigOf(p: BodyPose): Rig {
+  const tuck = Math.round(p.sit * 2 + p.sleep * 3 + p.landK);
+  const bodyY = Math.round(p.bob) + tuck;
+  return {
+    bodyY,
+    tuck,
+    headX: Math.round(p.rock * 0.6 + p.headX - p.sleep + p.startle * 0.6),
+    headY: bodyY + Math.round(p.headY + p.aimDip * 1.2 + p.sleep * 2 - p.startle * 1.5),
+  };
+}
+
+/** 头部关键点（资产像素）：大眼 A、小眼 B 的眼心与吻尖 */
 export interface HeadPoints {
   readonly ax: number;
   readonly ay: number;
@@ -211,493 +326,329 @@ export interface HeadPoints {
 }
 
 export function headPoints(p: BodyPose): HeadPoints {
-  const by = p.bob + DROP;
-  const lean = p.rock * 0.5 + p.headX;
-  const sitDrop = p.sit * 2.6;
-  return {
-    ax: snapX(67 + lean + p.headX),
-    ay: snapY(18.2 + by + sitDrop + p.headY + p.aimDip * 0.6),
-    bx: snapX(54.6 + lean * 0.6 + p.headX * 0.8),
-    by: snapY(11.6 + by + sitDrop + p.headY * 0.9),
-    mx: 76.6 + lean + p.headX, // 嘴角收进吻部轮廓内（原 79.6 / 24.8 缩小后会探出下颌外）
-    my: 23.4 + by + sitDrop + p.headY + p.aimDip,
-  };
+  const g = rigOf(p);
+  return { ax: EYE_A.x + g.headX, ay: EYE_A.y + g.headY, bx: EYE_B.x + g.headX, by: EYE_B.y + g.headY, mx: MOUTH_TIP.x + g.headX, my: MOUTH_TIP.y + g.headY };
 }
 
 /** 资产像素下的五官偏移（相对待机），供片段 face 使用 */
 export function faceOffset(p: BodyPose): readonly [number, number] {
   const a = headPoints(p);
   const b = headPoints(IDLE_POSE);
-  return [Math.round((a.ax - b.ax) * K), Math.round((a.ay - b.ay) * K)];
+  return [a.ax - b.ax, a.ay - b.ay];
 }
 
-/** 眼眶（不含眼珠）：深色描边圆、分层明暗与转塔纹 */
-function socket(r: Raster, ex: number, ey: number, rad: number, far: boolean): void {
-  const base = far ? 4 : 3;
-  const lit = far ? 2 : 1;
-  const hi = far ? 1 : 0;
-  const deep = far ? 5 : 4;
-  r.disc(ex, ey + 0.9, rad + 1.1, C.outline);
-  r.disc(ex, ey, rad + 0.7, tone(base));
-  r.disc(ex - rad * 0.18, ey - rad * 0.3, rad * 0.74, tone(lit));
-  r.disc(ex - rad * 0.34, ey - rad * 0.46, rad * 0.4, tone(hi));
-  // 转塔纹只留一圈深色外环：缩到资产分辨率后，随机颗粒会糊成脏点
-  for (let a = 0; a < Math.PI * 2; a += 0.26) if (Math.sin(a) > -0.2) r.rect(ex + Math.cos(a) * (rad - 0.2), ey + Math.sin(a) * (rad - 0.2), 1.4, 1.4, tone(deep));
+// —— 步态 ——
+
+const DUTY = 0.62;
+const REACH = 2;
+
+function gaitStep(u0: number): { rel: number; lift: number } {
+  const u = ((u0 % 1) + 1) % 1;
+  if (u < DUTY) return { rel: REACH * (1 - (2 * u) / DUTY), lift: 0 };
+  const v = (u - DUTY) / (1 - DUTY);
+  const e = v * v * (3 - 2 * v);
+  return { rel: -REACH + 2 * REACH * e, lift: Math.sin(Math.PI * v) * 2 };
 }
+
+/** 一条腿：脚的水平错位（迈步、悬空乱蹬）按行线性分配，抬脚整体上移 */
+function drawLeg(r: Raster, P: BodyPose, g: Rig, front: boolean, far: boolean, phase: number, lift0 = 0): void {
+  const [ox, oy] = front ? (far ? AT.legFrontFar : AT.legFrontNear) : far ? AT.legHindFar : AT.legHindNear;
+  const step = gaitStep(P.gait + phase);
+  const blend = P.gaitBlend;
+  const swing = P.hang || P.dangle ? Math.sin(P.t / 300 + phase * 6.28) * 1.4 : 0;
+  // 脚相对髋的水平错位（资产像素）
+  let foot = step.rel * blend + swing + (front ? 1 : -1) * (P.air * 2 + P.landK) + (P.climb ? (far ? -1 : 1) : 0);
+  if (P.sit > 0.5) foot += front ? 1 : -1;
+  let lift = step.lift * blend + lift0 * 4;
+  // 悬空（拖拽、倒挂、跳跃）：脚离地垂着
+  const airborne = P.dangle || P.hang || P.air > 0.5;
+  if (airborne) lift = Math.max(lift, 1 + Math.abs(Math.cos(P.t / 300 + phase * 6.28)));
+  const tuck = airborne ? 0 : g.tuck;
+  r.sprite(front ? LEG_FRONT : LEG_HIND, ox, oy - Math.round(lift) + (airborne ? g.bodyY : 0), { far, from: tuck, shear: (row) => (foot * row) / (LEG_ROWS - 1) });
+}
+
+/** 抬起的前腿：肩到手现画一段带描边的粗线，手是一团钳形 */
+function drawArm(r: Raster, P: BodyPose, g: Rig): void {
+  const k = P.armK;
+  const sx = AT.body[0] + 19;
+  const sy = AT.body[1] + 9 + g.bodyY;
+  const hp = headPoints(P);
+  let tx: number;
+  let ty: number;
+  switch (P.armMode) {
+    case 'scratch':
+      tx = hp.ax - 7 + Math.sin(P.armPhase * Math.PI * 2);
+      ty = hp.ay - 6 + Math.cos(P.armPhase * Math.PI * 2);
+      break;
+    case 'stretch':
+      tx = sx + 9;
+      ty = AT.legFrontNear[1] + LEG_ROWS - 2;
+      break;
+    case 'wave':
+      // 变色龙腿短：前脚抬到吻部下方左右摆，不举过头
+      tx = sx + 12 + Math.sin(P.armPhase * Math.PI * 2);
+      ty = sy - 1 - Math.abs(Math.cos(P.armPhase * Math.PI * 2)) * 2;
+      break;
+    case 'cover':
+      tx = hp.ax;
+      ty = hp.ay + 1;
+      break;
+    case 'up':
+      tx = sx + 11;
+      ty = sy - 4;
+      break;
+    case 'reach':
+      tx = sx + 13;
+      ty = sy;
+      break;
+  }
+  const hx = sx + (tx - sx) * k;
+  const hy = sy + (ty - sy) * k;
+  limb(r, [
+    [sx, sy],
+    [(sx + hx) / 2 + 2 * k, (sy + hy) / 2 + 2],
+    [hx, hy],
+  ]);
+}
+
+/** 带描边的粗线（半径约 1.6 像素）＋ 末端的小手 */
+function limb(r: Raster, pts: ReadonlyArray<readonly [number, number]>): void {
+  const R = 1.6;
+  const hand = pts[pts.length - 1] ?? [0, 0];
+  const inside = (x: number, y: number): boolean => {
+    if (Math.hypot(x - hand[0], y - hand[1]) <= R + 0.9) return true;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1] ?? [0, 0];
+      const b = pts[i] ?? [0, 0];
+      const ex = b[0] - a[0];
+      const ey = b[1] - a[1];
+      const l2 = ex * ex + ey * ey || 1;
+      const k = Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / l2));
+      if (Math.hypot(x - a[0] - ex * k, y - a[1] - ey * k) <= R) return true;
+    }
+    return false;
+  };
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const x0 = Math.max(0, Math.floor(Math.min(...xs) - 4));
+  const x1 = Math.min(r.w - 1, Math.ceil(Math.max(...xs) + 4));
+  const y0 = Math.max(0, Math.floor(Math.min(...ys) - 4));
+  const y1 = Math.min(r.h - 1, Math.ceil(Math.max(...ys) + 4));
+  const m = (x: number, y: number): boolean => inside(x, y);
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      if (!m(x, y)) continue;
+      const edge = !m(x - 1, y) || !m(x + 1, y) || !m(x, y - 1) || !m(x, y + 1);
+      r.set(x, y, edge ? C.outline : !m(x - 1, y - 2) ? C.hi : C.base);
+    }
+}
+
+/** 一帧躯体（不含眼珠与表情嘴，除非 pose 要求画进来） */
+export function drawBody(r: Raster, P: BodyPose): void {
+  const g = rigOf(P);
+  const wag = Math.round(Math.sin(P.t / 780) * 0.6);
+  // 1. 尾巴（最后面）
+  r.sprite(P.tailCurl < 0.5 ? TAIL_LOOSE : TAIL, AT.tail[0] + Math.round(P.tailSway * 0.6), AT.tail[1] + g.bodyY + wag);
+  // 2. 远侧两条腿
+  drawLeg(r, P, g, true, true, 0.5);
+  drawLeg(r, P, g, false, true, 0.1);
+  // 3. 身体
+  r.sprite(P.pattern > 0.5 ? BODY_CAMO : BODY, AT.body[0], AT.body[1] + g.bodyY);
+  // 4. 头（喉囊挂在下巴下面）
+  if (P.flash || P.puff > 0.2 || P.gulp > 0.2) r.sprite(DEWLAP, AT.dewlap[0] + g.headX, AT.dewlap[1] + g.headY + Math.round(P.puff + P.gulp + (P.flash ? 1 : 0)));
+  const hp = headPoints(P);
+  r.sprite(FAR_TURRET, hp.bx - 2, hp.by - 2);
+  r.sprite(HEAD, AT.head[0] + g.headX, AT.head[1] + g.headY);
+  // 5. 近侧两条腿（前腿可抬起）
+  drawLeg(r, P, g, false, false, 0.6);
+  if (P.armUp) drawArm(r, P, g);
+  else drawLeg(r, P, g, true, false, 0, P.stomp);
+  if (P.mouth) mouth(r, hp.mx, hp.my, P.mouth);
+  if (P.bakeEyes) {
+    pupil(r, hp.bx, hp.by, EYE_B.r, true, P.bakeEyes.lid, 1, 'none', P.bakeEyes.lookB);
+    pupil(r, hp.ax, hp.ay, EYE_A.r, false, P.bakeEyes.lid, 1, 'none', P.bakeEyes.lookA);
+  }
+}
+
+// —— 五官（叠加层与躯体帧共用） ——
 
 export type EyeStyle = 'none' | 'happy' | 'focused' | 'angry' | 'sad' | 'dizzy';
 
 /**
- * 眼珠（含转塔环、瞳孔、高光与随眼珠移动的眼睑）：lid 0 睁开 → 1 闭上；
+ * 眼珠：炮塔眼的开口（琥珀色虹膜 + 黑瞳 + 一点高光），lid 0 睁开 → 1 闭上（眼皮从上往下盖）；
  * 画在 (ex, ey) 为眼心、视线为 0 的位置，运行时由木偶按视线整像素平移。
  */
-export function pupil(r: Raster, ex: number, ey: number, rad: number, far: boolean, lid: number, pupilK: number, style: EyeStyle, look: readonly [number, number] = [0, 0]): void {
-  const base = far ? 4 : 3;
-  const lit = far ? 2 : 1;
-  const deep = far ? 5 : 4;
-  const ax = ex + look[0] * rad * 0.36;
-  const ay = ey + look[1] * rad * 0.36;
-  if (lid > 0.8) {
-    for (let a = Math.PI * 0.1; a <= Math.PI * 0.9; a += 0.14) r.rect(ax + Math.cos(a) * rad * 0.44, ay + Math.sin(a) * rad * 0.3 - rad * 0.05, 1.8, 1.8, C.outline);
-    r.rect(ax - rad * 0.42, ay - rad * 0.3, rad * 0.84, 1.3, tone(base));
+export function pupil(r: Raster, ex: number, ey: number, _rad: number, far: boolean, lid: number, pupilK: number, style: EyeStyle, look: readonly [number, number] = [0, 0]): void {
+  const ax = Math.round(ex + look[0]);
+  const ay = Math.round(ey + look[1]);
+  if (far) {
+    // 远侧小眼只露出眼丘上半：一格瞳孔、一格虹膜，闭眼时是一道线
+    if (lid > 0.6) {
+      r.set(ax - 1, ay, C.outline);
+      r.set(ax, ay, C.outline);
+      r.set(ax + 1, ay, C.outline);
+      return;
+    }
+    r.set(ax, ay, C.pupil);
+    r.set(ax - 1, ay, C.iris);
+    r.set(ax + 1, ay, C.iris);
     return;
   }
-  const open = Math.max(0.12, 1 - lid * 0.88);
-  const ringR = Math.max(far ? 1.05 : 1.5, rad * (far ? 0.33 : 0.4) * Math.min(1.18, pupilK) * (0.55 + 0.45 * open));
-  for (let a = 0; a < Math.PI * 2; a += 0.24) r.rect(ax + Math.cos(a) * ringR, ay + Math.sin(a) * ringR * (0.45 + 0.55 * open), 1.7, 1.7, tone(deep));
-  const apR = Math.max(far ? 0.5 : 1.1, rad * (far ? 0.17 : 0.33) * pupilK * open);
-  r.disc(ax, ay, apR + (far ? 0.35 : 0.7), C.outline);
-  if (!far) r.disc(ax, ay, apR, C.iris);
-  if (!far && style === 'dizzy') {
-    r.rect(ax - 1.2, ay - 0.5, 2.4, 1.0, C.glint);
-    r.rect(ax - 0.5, ay - 1.2, 1.0, 2.4, C.glint);
-  } else {
-    r.disc(ax, ay, Math.max(0.55, apR * 0.68), far ? C.outline : C.pupil);
-    if (!far) r.rect(ax - apR * 0.55, ay - apR * 0.7, 1.1, 1.1, C.glint);
+  if (style === 'happy') {
+    // 笑眼：眼丘合上，一道 ∩ 形的弯
+    skin(r, ax, ay);
+    for (const [x, y] of [
+      [-2, 1],
+      [-2, 0],
+      [-1, -1],
+      [0, -1],
+      [1, -1],
+      [2, 0],
+      [2, 1],
+    ] as const)
+      r.set(ax + x, ay + y, C.outline);
+    return;
   }
+  if (lid > 0.8) {
+    // 闭眼：眼丘合上，一道下弯的缝
+    skin(r, ax, ay);
+    for (const [x, y] of [
+      [-2, 0],
+      [-1, 1],
+      [0, 1],
+      [1, 1],
+      [2, 0],
+    ] as const) {
+      r.set(ax + x, ay + y, C.outline);
+      if (Math.abs(x) < 2) r.set(ax + x, ay + y - 1, C.shade);
+    }
+    return;
+  }
+  // 虹膜 5×5（去角）；瞳孔：收缩 1 格、平常 2×2、放大 3×3 去一角
+  for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Math.abs(x) + Math.abs(y) <= 3) r.set(ax + x, ay + y, C.iris);
+  if (style === 'dizzy') {
+    for (const [x, y] of [
+      [-1, -1],
+      [0, 0],
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+    ] as const)
+      r.set(ax + x, ay + y, C.pupil);
+    return;
+  }
+  const size = pupilK < 0.9 ? 1 : pupilK > 1.12 ? 3 : 2;
+  const o = size === 1 ? 0 : -1;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!(size === 3 && x === 2 && y === 2)) r.set(ax + o + x, ay + o + y, C.pupil);
+  r.set(ax + o, ay + o, C.glint);
+  // 眼皮：从上往下盖住虹膜，边上一道深线
   if (lid > 0.08) {
-    const droopH = lid * ringR * 1.15;
-    for (let gx = -ringR; gx <= ringR; gx += 1.5) {
-      const edge = Math.sqrt(Math.max(0, ringR * ringR - gx * gx));
-      r.rect(ax + gx, ay - edge - 0.6, 1.6, Math.min(droopH, edge + droopH * 0.4), tone(base));
-    }
-  }
-  if (!far && (style === 'happy')) {
-    for (let a = Math.PI * 1.08; a <= Math.PI * 1.92; a += 0.13) r.rect(ax + Math.cos(a) * ringR * 1.25, ay + Math.sin(a) * ringR * 0.72 + ringR * 0.85, 1.6, 1.6, C.outline);
-    r.rect(ax - ringR * 1.1, ay + ringR * 0.95, ringR * 2.2, rad * 0.3, tone(lit));
+    const rows = Math.max(1, Math.round(lid * 5));
+    for (let y = -2; y < -2 + rows; y++) for (let x = -2; x <= 2; x++) if (Math.abs(x) + Math.abs(y) <= 3) r.set(ax + x, ay + y, C.base);
+    for (let x = -2; x <= 2; x++) if (Math.abs(x) + Math.abs(-2 + rows) <= 3) r.set(ax + x, ay - 2 + rows, C.outline);
   }
 }
 
-/** 眉线（钉在眼眶上，不随眼珠移动）：专注 / 生气压低，难过上挑 */
+/** 眼眶开口铺回眼丘的皮肤：上亮下暗，像合上的圆眼皮 */
+function skin(r: Raster, ax: number, ay: number): void {
+  for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Math.abs(x) + Math.abs(y) <= 3) r.set(ax + x, ay + y, (y === -2 && x <= 0) || (y === -1 && x === -2) ? C.hi : y === 2 ? C.shade : C.base);
+}
+
+/** 眉线（钉在眼眶上方，不随眼珠移动）：专注 / 生气压低，难过上挑 */
 export function brow(r: Raster, ex: number, ey: number, rad: number, style: EyeStyle): void {
+  const top = Math.round(ey - rad - 2);
   if (style === 'focused' || style === 'angry') {
-    const slope = style === 'angry' ? 0.48 : 0.3;
-    for (let i = -rad; i <= rad; i += 1.4) {
-      const edgeY = ey - rad * 0.98 + ((i + rad) / (2 * rad)) * rad * slope;
-      r.rect(ex + i, ey - rad - 0.6, 1.7, Math.max(1, edgeY - (ey - rad - 0.6)), tone(3));
-      r.rect(ex + i, edgeY, 1.7, 1.2, C.outline);
-    }
+    const drop = style === 'angry' ? 2 : 1;
+    for (let i = -2; i <= 2; i++) r.set(ex + i, top + Math.round(((i + 2) / 4) * drop), C.outline);
   } else if (style === 'sad') {
-    for (let i = -rad; i <= rad; i += 1.4) r.rect(ex + i, ey - rad * 0.72 - ((i + rad) / (2 * rad)) * rad * 0.28, 1.6, 1.2, C.outline);
+    for (let i = -2; i <= 2; i++) r.set(ex + i, top + Math.round(((2 - i) / 4) * 1.5), C.outline);
   }
 }
 
+/** 腮红：吻部上、嘴线上方三格 */
 export function blush(r: Raster, h: HeadPoints): void {
-  const dx = h.ax - 67;
-  const dy = h.ay - 18.2 - DROP;
-  for (let x = 61; x <= 67; x++) for (let y = 26; y <= 28; y++) if (hash2(x * 3, y * 7) < 55) r.rect(x + dx, y + DROP + dy, 1.5, 1.3, C.blush);
+  for (const x of [-5, -4, -3]) r.set(h.mx + x, h.my - 1, C.blush);
 }
 
-/** 嘴（原画坐标，(mx, my) 为嘴角）：中性嘴线也在这里，躯体帧只画下颌线 */
+/** 嘴（(mx, my) 为吻尖）：头部已画好一道带上翘嘴角的笑线，这里只在线下加东西或改嘴角 */
 export function mouth(r: Raster, mx: number, my: number, shape: MouthShape): void {
-  const line = (f: (i: number) => number): void => {
-    for (let i = 0; i < 10; i++) r.rect(mx - i, my + f(i), 1.2, 1.2, C.outline);
-  };
+  const back = mx - MOUTH_LEN - 1;
+  const lineY = my + 1;
   switch (shape) {
-    case 'sad':
-      line((i) => Math.sin((i / 10) * Math.PI) * 1.4);
+    case 'neutral':
       return;
-    case 'wavy':
-      line((i) => Math.sin(i * 1.15) * 1.1);
+    case 'sad':
+      // 嘴角改成下撇
+      r.set(back, my, C.base);
+      r.set(back, lineY + 1, C.outline);
       return;
     case 'flat':
-      r.rect(mx - 9.5, my + 0.3, 9.5, 1.4, C.outline);
+      r.set(back, my, C.base);
+      r.set(back, lineY, C.outline);
       return;
-    default:
-      line((i) => -Math.sin((i / 10) * Math.PI) * 1.1);
-  }
-  switch (shape) {
+    case 'wavy':
+      for (const x of [3, 6, 9]) {
+        r.set(mx - x, lineY, C.base);
+        r.set(mx - x, lineY - 1, C.outline);
+      }
+      return;
+    case 'smug':
+      r.set(back, my - 1, C.outline);
+      r.set(back - 1, my - 1, C.outline);
+      return;
+    case 'smile':
+      // 笑开：嘴线后半段张开一条缝，露一点舌头
+      for (let i = 5; i <= 9; i++) r.set(mx - i, lineY + 1, i === 7 ? C.tongue : C.mouth);
+      for (let i = 5; i <= 9; i++) r.set(mx - i, lineY + 2, C.outline);
+      return;
     case 'open':
     case 'wide': {
-      const w = shape === 'wide' ? 1.5 : 1;
-      r.rect(mx - 7.2, my + 1, 7.4, 3.4 * w, C.mouth);
-      r.rect(mx - 2.0, my + 2.4, 2.6, 2.0 * w, C.tongue);
-      r.rect(mx - 7.2, my + 1 + 3.4 * w - 0.5, 7.4, 1, C.outline);
+      const h = shape === 'wide' ? 3 : 2;
+      for (let y = 1; y <= h; y++) for (let i = 1; i <= 8; i++) r.set(mx - i, lineY + y, y === h && i > 3 && i < 6 ? C.tongue : C.mouth);
+      for (let i = 1; i <= 8; i++) r.set(mx - i, lineY + h + 1, C.outline);
       return;
     }
     case 'shot':
-      // 弹射的一瞬：嘴张到最大，舌根粗粗地顶出嘴外（长舌头本身由技能画在覆盖层）
-      r.rect(mx - 7.2, my + 1, 7.4, 5.1, C.mouth);
-      r.rect(mx - 7.2, my + 5.6, 7.4, 1, C.outline);
-      r.rect(mx - 3.0, my + 2.0, 9.5, 3.4, C.outline);
-      r.rect(mx - 2.6, my + 2.5, 9.0, 2.4, C.tongue);
-      return;
-    case 'smile':
-      r.rect(mx - 6.4, my + 0.9, 6.2, 2.2, C.mouth);
-      r.rect(mx - 4.6, my + 2.2, 3.4, 1.4, C.tongue);
-      r.rect(mx - 6.4, my + 3.0, 6.2, 1, C.outline);
-      r.rect(mx - 10.6, my - 1.9, 1.7, 1.7, C.outline);
-      r.rect(mx - 9.6, my - 1.0, 1.5, 1.5, C.outline);
-      return;
-    case 'smug':
-      r.rect(mx - 10.6, my - 2.1, 1.7, 1.7, C.outline);
-      r.rect(mx - 9.4, my - 1.1, 1.5, 1.5, C.outline);
+      // 弹射的一瞬：嘴张到最大，舌根顶出吻尖（长舌头本身由技能画在覆盖层）
+      for (let y = 1; y <= 3; y++) for (let i = 0; i <= 8; i++) r.set(mx - i, lineY + y, C.mouth);
+      for (let i = -3; i <= 6; i++) r.set(mx - i, lineY + 2, C.tongue);
+      for (let i = 0; i <= 8; i++) r.set(mx - i, lineY + 4, C.outline);
       return;
     case 'o':
-      r.disc(mx - 3.4, my + 1.7, 2.1, C.outline);
-      r.disc(mx - 3.4, my + 1.7, 1.45, C.mouth);
-      r.rect(mx - 4.1, my + 2.2, 1.6, 1.2, C.tongue);
+      for (const [x, y] of [
+        [-3, 1],
+        [-4, 1],
+        [-3, 2],
+        [-4, 2],
+      ] as const)
+        r.set(mx + x, lineY + y, C.mouth);
+      for (const [x, y] of [
+        [-2, 1],
+        [-5, 1],
+        [-2, 2],
+        [-5, 2],
+        [-3, 3],
+        [-4, 3],
+      ] as const)
+        r.set(mx + x, lineY + y, C.outline);
       return;
     case 'yawn':
-      r.disc(mx - 4.4, my + 2.4, 3.2, C.outline);
-      r.disc(mx - 4.4, my + 2.4, 2.5, C.mouth);
-      r.rect(mx - 6.2, my + 3.8, 3.8, 1.7, C.tongue);
-      r.rect(mx - 7.2, my + 5.6, 6.4, 1.1, C.outline);
+      for (let y = 1; y <= 3; y++) for (let i = 2; i <= 6; i++) r.set(mx - i, lineY + y, y === 3 && i > 2 && i < 6 ? C.tongue : C.mouth);
+      for (let i = 2; i <= 6; i++) r.set(mx - i, lineY + 4, C.outline);
       return;
     case 'blep':
-      // 舌尖露在嘴外：一小截粉色从嘴角垂下来
-      r.rect(mx - 1.6, my + 0.6, 2.6, 2.4, C.tongue);
-      r.rect(mx - 1.6, my + 2.8, 2.6, 0.9, C.outline);
+      // 舌尖露在嘴外：吻尖下面垂下一小截粉色
+      r.set(mx - 1, lineY + 1, C.tongue);
+      r.set(mx - 2, lineY + 1, C.tongue);
+      r.set(mx - 1, lineY + 2, C.tongue);
+      r.set(mx - 2, lineY + 2, C.outline);
       return;
     case 'hold':
-      // 嘴里叼着东西：嘴角鼓起
-      r.rect(mx - 3.4, my + 0.2, 3.2, 2.2, C.outline);
+      // 叼着东西：嘴角鼓起
+      r.set(mx - 3, lineY + 1, C.outline);
+      r.set(mx - 4, lineY + 1, C.outline);
       return;
-    default:
   }
-}
-
-/** 一帧躯体（不含眼珠与嘴，除非 pose 要求画进来） */
-export function drawBody(r: Raster, P: BodyPose): void {
-  const by = P.bob + DROP;
-  const tailBy = P.bob + 1.5;
-  const lean = P.rock * 0.5 + P.headX;
-  const sitK = P.sit;
-  const sleepK = P.sleep;
-  const startleK = P.startle;
-  const airK = P.air;
-  const landK = P.landK;
-  const patK = P.pattern;
-
-  // —— 螺旋尾 ——
-  {
-    const curl = P.tailCurl;
-    const sway = P.tailSway;
-    const pts: Array<readonly [number, number]> = [];
-    for (let i = 0; i <= 22; i++) {
-      const k = i / 22;
-      const e = k * k * (3 - 2 * k);
-      const lag = Math.sin(P.t / 780 - k * 2.6) * 0.9 * k + sway * k * k;
-      pts.push([21.5 - e * 13.5 + lag * 0.4, 33.8 + tailBy + Math.sin(k * Math.PI * 0.62) * 5.2 + k * 1.6 + lag * 0.55]);
-    }
-    const tcx = 11.6 + sway * 0.35;
-    const tcy = 45.4 + tailBy;
-    const turns = 0.85 + curl * 0.85;
-    const r0 = 8.6 - curl * 1.1;
-    for (let i = 1; i <= 64; i++) {
-      const k = i / 64;
-      const a = -Math.PI * 0.78 - k * turns * Math.PI * 2;
-      const rr = r0 * (1 - k * 0.74);
-      const lag = Math.sin(P.t / 780 - 2.6 - k * 3.4) * (0.5 + k * 1.1) + sway * (0.5 + k * 0.8);
-      pts.push([tcx + Math.cos(a) * rr + lag * 0.45, tcy + Math.sin(a) * rr * 0.92 + lag * 0.4]);
-    }
-    const tailW = (i: number): number => 1.15 + 5.3 * Math.pow(1 - i / (pts.length - 1), 0.78);
-    pts.forEach((pt, i) => {
-      const w = tailW(i) + 1.5;
-      r.rect(pt[0] - w / 2, pt[1] - w / 2 + 0.55, w, w, C.outline);
-    });
-    pts.forEach((pt, i) => {
-      const w = tailW(i);
-      const band = i % 9 === 4 || i % 9 === 5;
-      r.rect(pt[0] - w / 2, pt[1] - w / 2, w, w, band ? C.bar : tone(2));
-      if (w > 2.6) {
-        r.rect(pt[0] - w / 2, pt[1] - w / 2, w, Math.max(1, w * 0.3), tone(1));
-        r.rect(pt[0] - w / 2, pt[1] + w / 2 - Math.max(1, w * 0.28), w, Math.max(1, w * 0.28), tone(4));
-      }
-      if (i % 6 === 3 && w > 1.9) {
-        const q = pts[Math.min(pts.length - 1, i + 1)] ?? pt;
-        const dx = q[0] - pt[0];
-        const dy = q[1] - pt[1];
-        const m = Math.hypot(dx, dy) || 1;
-        r.seg(pt[0] - (dy / m) * w * 0.42, pt[1] + (dx / m) * w * 0.42, pt[0] + (dy / m) * w * 0.42, pt[1] - (dx / m) * w * 0.42, 1.15, band ? C.barDeep : tone(5));
-      }
-      if (i % 5 === 2 && w > 3.2) r.rect(pt[0] - 0.6, pt[1] - 0.6, 1.3, 1.3, band ? C.barDeep : tone(3));
-    });
-  }
-
-  // —— 腿（远侧先画） ——
-  const blend = P.gaitBlend;
-  const foot = (hipX: number, hipY: number, phaseOff: number, far: boolean, front: boolean, lift0 = 0): void => {
-    const step = gaitStep(P.gait + phaseOff);
-    const idleStep = !P.dangle && sitK < 0.5 && !P.hang && sleepK < 0.5 ? Math.pow(Math.max(0, Math.sin(P.t / 1050 + phaseOff * 6.1 + (far ? 1.7 : 0))), 10) : 0;
-    const hangSway = P.hang ? Math.sin(P.t / 340 + phaseOff * 6.28) * 3.2 : 0;
-    const rel = step.rel * (P.climb ? 0.92 : 1);
-    const lift = step.lift * (P.climb ? 0.8 : 1);
-    const gaitFx = hipX + rel + (far ? -1.6 : 0.8);
-    const gaitFy = (far ? 51.1 : 52.4) - lift;
-    const idleFx =
-      hipX + idleStep * 1.8 + hangSway + (P.climb ? (far ? -2.4 : 2.4) : 0) + sitK * 2.5 + (front ? 1 : -1) * (landK * 2.4 + startleK * 1.7 + airK * 2.6) - sleepK * (front ? 2.4 : -1.2) + lift0 * 2.2;
-    const idleFy = 52.4 - idleStep * 2.6 + (P.dangle || P.hang ? 2.6 + Math.sin(P.t / 300 + phaseOff * 6.28) * 1.9 : 0) - sitK * 1.2 - airK * 3.4 - sleepK * 2.5 - lift0 * 7;
-    const fx = idleFx + (gaitFx - idleFx) * blend;
-    const fy = idleFy + (gaitFy - idleFy) * blend;
-    const hy = hipY + by + sitK * 2.4 + sleepK * 3.4;
-    const bow = (2.7 + lift * blend * 0.7 + lift0 * 1.5) * (front ? 1 : -1);
-    const kx = (hipX + fx) / 2 + bow;
-    const ky = hy + (fy - hy) * 0.44 - lift * blend * 0.42;
-    const ti = far ? 4 : 2;
-    const tiD = far ? 5 : 4;
-    r.seg(hipX, hy + 0.8, kx, ky + 0.8, 6.0, C.outline);
-    r.seg(kx, ky + 0.8, fx, fy - 0.2, 4.3, C.outline);
-    r.seg(hipX, hy, kx, ky, 4.6, tone(ti));
-    r.disc(hipX, hy + 0.4, 2.5, tone(ti));
-    r.seg(hipX - 0.6, hy - 1.7, kx - 0.6, ky - 1.7, 2.0, tone(ti - 1));
-    r.seg(hipX + 0.8, hy + 2.2, kx + 0.8, ky + 2.2, 1.8, tone(tiD));
-    for (let i = 1; i <= 3; i++) r.rect(hipX + ((kx - hipX) * i) / 4 - 0.5, hy + ((ky - hy) * i) / 4 - 0.5, 1.1, 1.1, tone(tiD));
-    r.seg(kx, ky, fx, fy, 3.3, tone(ti));
-    r.seg(kx - 0.4, ky - 1.0, fx - 0.4, fy - 1.0, 1.4, tone(ti - 1));
-    r.disc(kx, ky, 2.0, tone(ti));
-    const curlToe = !step.planted && blend > 0.3 ? 1.5 : 0;
-    const toeD = far ? 5 : 4;
-    const toeL = far ? 3 : 2;
-    r.rect(fx - 4.3, fy - 1.5 - curlToe * 0.3, 4.0, 2.6, C.outline);
-    r.rect(fx - 3.9, fy - 1.2 - curlToe * 0.3, 3.3, 2.0, tone(toeD));
-    r.rect(fx - 3.5, fy - 1.2 - curlToe * 0.3, 1.7, 1.0, tone(toeL));
-    r.rect(fx + 0.2, fy - 1.5 - curlToe * 0.3, 4.0, 2.6, C.outline);
-    r.rect(fx + 0.6, fy - 1.2 - curlToe * 0.3, 3.3, 2.0, tone(toeD));
-    r.rect(fx + 1.0, fy - 1.2 - curlToe * 0.3, 1.7, 1.0, tone(toeL));
-    r.rect(fx - 1.2, fy - 2.3, 2.4, 1.8, tone(ti));
-  };
-
-  if (!P.armUp) foot(57, 34, 0.5, true, true);
-  foot(28, 34, 0.1, true, false);
-
-  // —— 身体轮廓（扫描线填充） ——
-  const puff = P.puff;
-  const gulp = P.gulp;
-  const aimDip = P.aimDip;
-  const headDx = P.headX;
-  const headDy = P.headY;
-  const sitDrop = sitK * 2.6;
-  const outline = (
-    [
-      [16, 33], [15, 29], [16.5, 24],
-      [22, 18.8], [30, 15.8], [39, 14.5], [46, 15.0],
-      [50, 16.4], [54, 19],
-      [55, 13.5], [57.5, 8], [61, 5.8],
-      [64.5, 7.8], [66.5, 12],
-      [70, 15.5], [74, 18],
-      [77.5, 20], [80, 22], [79.6, 24.8],
-      [76.5, 27], [71.5, 28],
-      [68, 32], [62, 36],
-      [53, 38.6], [43, 39.4],
-      [34, 38.4], [24, 36.8],
-    ] as const
-  ).map(([x, y]): readonly [number, number] => {
-    const headK = x > 54 ? 1 : x > 44 ? 0.5 : 0.2;
-    const fanK = x > 58 && x < 76 && y > 24 ? 1 : 0;
-    const puffY = puff * (y > 25 ? 2.6 : -1.5) * (x > 26 && x < 72 ? 1 : 0.3) + puff * fanK * 2.2;
-    const gulpY = gulp * fanK * 2.4;
-    const curlX = -sleepK * (x > 54 ? 2.6 : x > 40 ? 0.8 : 0) + startleK * (x > 54 ? 0.9 : 0);
-    const curlY = sleepK * (x > 54 ? 3.4 : x > 40 ? 1.4 : -0.8) - startleK * (x > 54 ? 1.7 : 0.4);
-    const headY = x > 54 ? headDy : x > 44 ? headDy * 0.4 : 0;
-    return [x + lean * headK + puff * fanK * 1.2 + curlX, y + by + sitDrop + puffY + gulpY + curlY + headY + (x > 68 ? aimDip : 0)];
-  });
-
-  const rowSpan = (y: number): readonly [number, number] | null => {
-    let lo = 1e9;
-    let hi = -1e9;
-    for (let i = 0; i < outline.length; i++) {
-      const p1 = outline[i] ?? [0, 0];
-      const p2 = outline[(i + 1) % outline.length] ?? [0, 0];
-      if ((p1[1] <= y && p2[1] > y) || (p2[1] <= y && p1[1] > y)) {
-        const x = p1[0] + ((y - p1[1]) / (p2[1] - p1[1])) * (p2[0] - p1[0]);
-        lo = Math.min(lo, x);
-        hi = Math.max(hi, x);
-      }
-    }
-    return hi > lo ? [lo, hi] : null;
-  };
-
-  const spans: Array<readonly [number, number] | null> = [];
-  const colTop = new Map<number, number>();
-  const colBot = new Map<number, number>();
-  for (let y = 1; y <= 56; y++) {
-    const s = rowSpan(y + 0.5);
-    spans[y] = s;
-    if (s)
-      for (let x = Math.ceil(s[0]); x <= s[1]; x++) {
-        if (!colTop.has(x)) colTop.set(x, y);
-        colBot.set(x, y);
-      }
-  }
-
-  const bars = [25, 35, 45];
-  for (let y = 1; y <= 56; y++) {
-    const span = spans[y];
-    if (!span) continue;
-    const [x0, x1] = span;
-    for (let x = Math.floor(x0); x <= x1; x++) {
-      const top = colTop.get(x) ?? y;
-      const bot = colBot.get(x) ?? y;
-      const yy = y - DROP - headDy * (x > 54 ? 1 : 0);
-      if (x <= x0 + 0.7 || x >= x1 - 1.3 || y <= top + 0.4 || y >= bot - 0.4) {
-        r.rect(x, y, 1, 1, C.outline);
-        continue;
-      }
-      const depth = Math.max(1, bot - top);
-      const t = (y - top) / depth;
-      // 资产分辨率只有原画的 0.76：去掉逐像素抖动与随机斑点，改为干净的分层明暗，避免缩小后满身噪点
-      let ti = Math.round(t * 3.6 + 0.4);
-      if (y === top + 1 && x < 55) ti = Math.min(ti, 1);
-      if (y >= bot - 2) ti = Math.max(ti, 4);
-      if (x >= 55 && yy <= 16) ti += x < 62 - (yy - 6) * 0.3 ? 1 : -1;
-      if (x >= 70 && yy <= 21 && y < top + 4) ti -= 1;
-      if (x >= 63 && x < 74 && yy >= 24) ti += 1;
-      let c = tone(ti);
-      if (yy >= 18 && yy <= 37 && x < 56)
-        for (const bx of bars) {
-          const slant = (yy - 27) * 0.15;
-          const half = 1.9 - Math.abs(yy - 27) * 0.04;
-          const d = Math.abs(x - (bx + slant));
-          if (patK > 0.5) {
-            // 伪装斑点纹：竖条变成两团斑块
-            const sd = ((x - bx) / 3.3) ** 2 + ((yy - 23) / 3.1) ** 2;
-            const sd2 = ((x - bx - 2) / 2.5) ** 2 + ((yy - 31) / 2.5) ** 2;
-            if (sd < 1 || sd2 < 1) c = C.bar;
-          } else if (d < half && yy <= 31) c = C.bar;
-          // 竖纹中段不再点深色斑：资产分辨率下深斑与亮纹并排，读成一格格噪点
-        }
-      if (x >= 18 && x <= 54) {
-        const sy = 28 + Math.round(Math.sin(((x - 18) / 36) * Math.PI) * 1.5);
-        if (Math.round(yy) === sy) c = C.stripe;
-      }
-      if (x < 58 && y >= bot - 5 && yy > 32 && !(y === bot - 5 && x % 2 === 0)) {
-        c = C.belly;
-        if (y >= bot - 2) c = C.bellyShade;
-      }
-
-      r.rect(x, y, 1, 1, c);
-    }
-  }
-
-  // —— 背脊锯齿 ——
-  // 缩到资产分辨率后细锯齿会变成一根根“毛”：改为 8 枚宽底三角，间距拉开，描边只压在尖上
-  for (let i = 0; i < 8; i++) {
-    const x = 18.5 + i * 4.7;
-    const topY = colTop.get(Math.round(x + 2)) ?? 17;
-    const hgt = (2.4 + Math.sin((i / 7) * Math.PI) * 1.6 + (P.flash ? 1.2 : 0)) * (1 - sleepK * 0.45) + startleK * 1.7;
-    for (let rr = 0; rr < hgt; rr++) {
-      const w = Math.max(1.4, 4.4 - rr * 1.3);
-      r.rect(x + (4.4 - w) / 2 - rr * 0.35, topY - 1 - rr, w, 1, rr > hgt - 1.4 ? C.outline : C.crest);
-    }
-  }
-
-  const hp = headPoints(P);
-  const hx = lean + headDx;
-  const hy = by + sitDrop + headDy;
-
-  // —— 头冠脊 ——
-  for (let i = 0; i <= 8; i++) {
-    const k = i / 8;
-    r.rect(61.5 + k * 9 + hx, 7.2 + k * k * 9.5 + hy, 1.6, 1.3, tone(0));
-    r.rect(60.6 - k * 4.6 + lean * 0.8 + headDx, 7.6 + k * 7.5 + hy, 1.4, 1.3, C.outline);
-  }
-
-  // —— 喉扇 ——
-  if (puff > 0.12)
-    for (let x = 59; x <= 72; x++) {
-      const botY = colBot.get(Math.round(x + hx)) ?? 35 + by + sitDrop;
-      const depth = puff * Math.max(0, 6.2 - Math.abs(x - 65.5) * 0.62);
-      if (depth < 0.8) continue;
-      r.rect(x + hx, botY - 0.5, 1.7, depth, x % 3 === 0 ? C.barDeep : tone(1));
-      r.rect(x + hx, botY + depth - 1.2, 1.7, 1.2, C.outline);
-    }
-  const fan = (P.flash ? 4.8 : 3.0) + puff * 2.4;
-  for (let i = 0; i < 8; i++) {
-    const x = 59.5 + i * 1.75 + hx;
-    const botY = colBot.get(Math.round(x)) ?? 35;
-    const h = fan - Math.abs(i - 3.5) * 0.5;
-    r.rect(x, botY, 1.5, h, C.crest);
-    r.rect(x, botY + h - 1, 1.5, 1, C.outline);
-  }
-
-  // —— 下颌线、鼻孔、眼脊与颊纹（嘴线本身由表情层或 pose.mouth 画） ——
-  const mx = hp.mx;
-  const my = hp.my;
-  r.rect(mx - 9.5, my + 1.7, 8.5, 1, tone(4));
-  if (P.mouth) mouth(r, mx, my, P.mouth);
-  r.rect(mx - 2.4, my - 3.6, 1.6, 1.6, C.outline);
-  for (let i = 0; i < 6; i++) r.rect(mx - 3 - i * 1.5, my - 5.2 - i * 0.9, 1.5, 1.2, tone(0));
-  for (let i = 0; i < 12; i++) r.rect(54.6 + Math.sin((i / 11) * Math.PI) * 1.5 + lean * 0.5 + headDx * 0.5, 18 + i * 1.4 + by + sitDrop + headDy * 0.6, 1.3, 1.5, tone(5));
-  for (let i = 0; i < 8; i++) r.rect(63 + i * 1.5 + hx, 25.8 - Math.sin((i / 7) * Math.PI) * 1.2 + hy + aimDip * 0.5, 1.5, 1.2, tone(4));
-
-  // —— 炮塔眼眶（眼珠是叠加层；被挡住或倒挂时画进来） ——
-  socket(r, hp.bx, hp.by, 2.5, true);
-  socket(r, hp.ax, hp.ay, 6.6, false);
-  for (let i = 0; i < 7; i++) r.rect(62 + i * 1.6 + hx, 12 - Math.sin((i / 6) * Math.PI) * 1.3 + hy, 1.7, 1.3, tone(0));
-  if (P.bakeEyes) {
-    pupil(r, hp.bx, hp.by, 2.5, true, P.bakeEyes.lid, 1, 'none', P.bakeEyes.lookB);
-    pupil(r, hp.ax, hp.ay, 6.6, false, P.bakeEyes.lid, 1, 'none', P.bakeEyes.lookA);
-  }
-
-  // —— 前臂：抬起（伸懒腰 / 挠头 / 挥手 / 捂眼 / 欢呼）或着地 ——
-  if (P.armUp) {
-    const k = P.armK;
-    const sx = 55 + lean;
-    const sy = 35 + by + sitDrop;
-    let tx = 64 + lean;
-    let ty = 17 + by;
-    switch (P.armMode) {
-      case 'scratch':
-        tx = 58.5 + lean + Math.sin(P.armPhase * Math.PI * 2) * 1.7;
-        ty = 10.5 + by + sitDrop + Math.cos(P.armPhase * Math.PI * 2) * 1.3;
-        break;
-      case 'stretch':
-        tx = 75 + lean;
-        ty = 49.5;
-        break;
-      case 'wave':
-        // 前脚抬到下巴前面左右摆（变色龙的腿短，举过头顶反而别扭）
-        tx = 71 + lean + Math.sin(P.armPhase * Math.PI * 2) * 2.6;
-        ty = 25 + by + sitDrop - Math.abs(Math.cos(P.armPhase * Math.PI * 2)) * 2;
-        break;
-      case 'cover':
-        tx = hp.ax - 1;
-        ty = hp.ay - 0.5;
-        break;
-      case 'up':
-        tx = 68 + lean;
-        ty = 19 + by + sitDrop;
-        break;
-      case 'reach':
-        tx = 76 + lean;
-        ty = 30 + by + sitDrop;
-        break;
-    }
-    const hx2 = sx + (tx - sx) * k;
-    const hy2 = sy + (ty - sy) * k;
-    const ex2 = (sx + hx2) / 2 + 4.5 * k;
-    const ey2 = (sy + hy2) / 2 + 2;
-    r.seg(sx, sy + 0.8, ex2, ey2 + 0.8, 6.2, C.outline);
-    r.seg(ex2, ey2 + 0.8, hx2, hy2 + 0.8, 4.6, C.outline);
-    r.seg(sx, sy, ex2, ey2, 4.8, tone(2));
-    r.seg(ex2, ey2, hx2, hy2, 3.5, tone(2));
-    r.seg(sx - 1, sy - 1, ex2 - 1, ey2 - 1, 1.7, tone(1));
-    r.rect(hx2 - 3.6, hy2 - 1.8, 3.6, 2.8, tone(4));
-    r.rect(hx2 + 0.8, hy2 - 1.8, 3.6, 2.8, tone(4));
-    r.rect(hx2 - 0.9, hy2 - 3.2, 2.2, 1.9, tone(3));
-  } else foot(57 - 2, 36, 0, false, true, P.stomp);
-  foot(26, 35.5, 0.6, false, false);
 }
 
 /** 把整帧顺时针转 90°（头朝下、尾朝上：用尾巴倒挂），底边落在锚点行、水平居中于锚点 */
@@ -727,3 +678,6 @@ export function rotateHanging(src: Raster): Raster {
     }
   return out;
 }
+
+/** 嘴（吻尖）在资产像素中的待机位置：长舌头从这里射出 */
+export const MOUTH_ASSET: { readonly x: number; readonly y: number } = { x: MOUTH_TIP.x, y: MOUTH_TIP.y + 1 };

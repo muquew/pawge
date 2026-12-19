@@ -113,7 +113,7 @@ export const PETS: ReadonlyArray<PetInfo> = [
     id: 'chameleon',
     name: nameOf(CHAMELEON_LOCALES, 'pet.name'),
     oneLiner: { zh: '好奇又怕生的像素小龙。爱躲在卡片后面偷看，被发现了就变成脚下的颜色。', en: 'A curious, slightly shy pixel lizard. It peeks out from behind cards, and when you spot it, it turns the colour of whatever it is standing on.' },
-    story: { zh: '两只炮塔眼各看各的，尾巴能卷住边缘倒挂。它最爱躲在卡片后面偷看，被连戳几下就会变成脚下的颜色假装自己不在。', en: 'Its two turret eyes look different ways and its tail can hook an edge to hang upside down. It loves peeking from behind cards, and after a few pokes it turns the colour of whatever it stands on and pretends not to be there.' },
+    story: { zh: '高高的头盔冠，尾巴卷成一圈，两只眼各看各的。它最爱躲在卡片后面偷看，被连戳几下就会变成脚下的颜色，假装自己不在。', en: 'A tall casque, a tail rolled into a spiral, and two eyes that look different ways. It loves peeking from behind cards, and after a few pokes it turns the colour of whatever it stands on and pretends not to be there.' },
     personality: CHAMELEON_PERSONALITY,
     schedule: 'balanced',
     scheduleText: SCHEDULE.balanced,

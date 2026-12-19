@@ -1,37 +1,31 @@
 /**
  * 像素变色龙的 PixelPack（蓝图 2.3：位打包像素后端是它的默认方案）。
- * 躯体帧按姿态参数逐帧画出（draw.ts，原画沿用旧 main），眼珠 / 闭眼 / 表情 / 嘴型是独立叠加帧；
+ * 躯体帧按姿态参数逐帧画出（draw.ts），眼珠 / 闭眼 / 表情 / 嘴型是独立叠加帧；
  * 相同的帧只存一份。资产在首次需要时构建一次，各实例共享。
  */
 import type { CharacterSpec, ContactMarker } from '@pawge/contracts';
 import { encodePixelFrame, type FrameClip, type PixelColor, type PixelExpression, type PixelPackV1 } from '@pawge/kit-render-2d';
-import { ANCHOR, blush, brow, C, drawBody, K, OX, OY, faceOffset, FRAME_H, FRAME_W, headPoints, IDLE_POSE, mouth, pupil, Raster, rotateHanging, type BodyPose, type EyeStyle, type MouthShape } from './draw.js';
+import { ANCHOR, blush, brow, C, drawBody, EYE_A, EYE_B, faceOffset, FRAME_H, FRAME_W, headPoints, IDLE_POSE, mouth, pupil, Raster, rotateHanging, type BodyPose, type EyeStyle, type MouthShape } from './draw.js';
 
 /**
  * 调色板（顺序对应 draw.ts 的 C）：身体全部走色板令牌（拟态时一起换色），
  * 嘴腔、舌头、虹膜、瞳孔、高光与腮红是字面固定色（蓝图 2.4 第 5 条）。
- * 明暗偏移按原画的六级色阶（#8bcb91 … #173b26）标定。
+ * 色相偏移来自令牌本身：暗部 shade 偏青、本色 base 是草绿、亮纹 accent 偏暖黄，亮部再向白提一档。
  */
 export const CHAMELEON_PIXEL_PALETTE: ReadonlyArray<PixelColor> = [
   { token: 'outline' },
-  { token: 'base', tone: 0.38 },
-  { token: 'base', tone: 0.16 },
+  { token: 'base', tone: 0.26 },
   { token: 'base' },
-  { token: 'base', tone: -0.19 },
   { token: 'shade' },
-  { token: 'shade', tone: -0.42 },
-  { token: 'base', tone: 0.52 },
-  { token: 'base', tone: 0.2 },
-  { token: 'accent' },
-  { token: 'accent', tone: 0.18 },
-  { token: 'shade', tone: -0.08 },
   { token: 'shade', tone: -0.3 },
-  { token: 'base', tone: -0.2 },
-  { color: '#7c2d3e' },
+  { token: 'accent' },
+  { token: 'shade', tone: -0.12 },
+  { token: 'shade', tone: -0.2 },
+  { color: '#7a2a3a' },
   { color: '#e2547a' },
-  { color: '#b97e26' },
-  { color: '#160f06' },
-  { color: '#fff3d6' },
+  { color: '#e7a83a' },
+  { color: '#1a120a' },
+  { color: '#fff6dc' },
   { color: '#ff9d8a' },
 ];
 
@@ -197,8 +191,8 @@ export function buildChameleonPixelPack(character: CharacterSpec): PixelPackV1 {
   // 眼珠帧：按（哪只眼, 眼睑, 瞳孔缩放, 眼型）去重
   const pupilFrame = (far: boolean, lid: number, pupilK: number, style: EyeStyle): number => {
     const r = new Raster();
-    if (far) pupil(r, idle.bx, idle.by, 2.5, true, lid, pupilK, style);
-    else pupil(r, idle.ax, idle.ay, 6.6, false, lid, pupilK, style);
+    if (far) pupil(r, idle.bx, idle.by, EYE_B.r, true, lid, pupilK, style);
+    else pupil(r, idle.ax, idle.ay, EYE_A.r, false, lid, pupilK, style);
     return table.add(r);
   };
   const eyeA = pupilFrame(false, 0, 1, 'none');
@@ -209,7 +203,7 @@ export function buildChameleonPixelPack(character: CharacterSpec): PixelPackV1 {
   const expressions: Record<string, PixelExpression> = {};
   for (const [name, e] of Object.entries(CHAMELEON_EXPRESSIONS)) {
     const over = new Raster();
-    brow(over, idle.ax, idle.ay, 6.6, e.style);
+    brow(over, idle.ax, idle.ay, EYE_A.r, e.style);
     if (e.blush === true) blush(over, idle);
     const m = new Raster();
     mouth(m, idle.mx, idle.my, e.mouth);
@@ -248,7 +242,7 @@ export function buildChameleonPixelPack(character: CharacterSpec): PixelPackV1 {
     version: 1,
     width: FRAME_W,
     height: FRAME_H,
-    // 32 行站高 × 2 = 64px（角色规格 heightPx）；管线按 round(pixelScale × scale) 吸附
+    // 约 31 行站高 × 2 ≈ 64px（角色规格 heightPx）；管线按 round(pixelScale × scale) 吸附
     pixelScale: 2,
     anchor: { x: ANCHOR.x, y: ANCHOR.y },
     bitsPerPixel: 8,
@@ -257,8 +251,8 @@ export function buildChameleonPixelPack(character: CharacterSpec): PixelPackV1 {
     clips,
     expressions,
     eyes: [
-      { x: Math.round(idle.ax * K + OX), y: Math.round(idle.ay * K + OY), frame: eyeA, closed: closedA, range: 2, independence: 0 },
-      { x: Math.round(idle.bx * K + OX), y: Math.round(idle.by * K + OY), frame: eyeB, closed: closedB, range: 1, independence: 0.65 },
+      { x: idle.ax, y: idle.ay, frame: eyeA, closed: closedA, range: 1, independence: 0 },
+      { x: idle.bx, y: idle.by, frame: eyeB, closed: closedB, range: 1, independence: 0.65 },
     ],
     paletteSweepSec: 0.55,
   };

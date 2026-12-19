@@ -957,7 +957,7 @@ function drawBody(ctx: CanvasRenderingContext2D, s: VectorDrawState, f: Frame, i
     ctx.moveTo(HOLE_R, HOLE_Y);
     ctx.arc(0, HOLE_Y, HOLE_R, 0, TAU, true);
   });
-  paperEdge(ctx, f, ink, k);
+  paperEdge(ctx, f, ink);
   if (!back) printedFrame(ctx, ink, k);
   ctx.beginPath();
   bodyPath(ctx);
@@ -984,7 +984,7 @@ function drawBody(ctx: CanvasRenderingContext2D, s: VectorDrawState, f: Frame, i
 }
 
 /** The card's thickness: a thin band on the trailing edge when the card is turned. */
-function paperEdge(ctx: CanvasRenderingContext2D, f: Frame, ink: Inks, k: number): void {
+function paperEdge(ctx: CanvasRenderingContext2D, f: Frame, ink: Inks): void {
   const t = Math.abs(Math.sin(f.yaw));
   if (t < 0.05) return;
   const w = (1.5 * t) / Math.max(0.4, Math.abs(Math.cos(f.yaw)) * 0.7 + 0.3);
@@ -998,7 +998,6 @@ function paperEdge(ctx: CanvasRenderingContext2D, f: Frame, ink: Inks, k: number
   ctx.rect(side < 0 ? -HW - 1 : HW - w, -BODY + ARCH * 0.8, w + 1, BODY);
   ctx.fill();
   ctx.restore();
-  void k;
 }
 
 /** Paper grain: a tiny tile of seeded noise, multiplied over the card. Built once, lazily; skipped without canvas. */
@@ -1009,7 +1008,7 @@ function grain(): CanvasImageSource | null {
   try {
     const size = 64;
     const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(size, size) : typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: size, height: size }) : null;
-    const g = c?.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null | undefined;
+    const g = c?.getContext('2d');
     if (!c || !g) return null;
     const img = g.createImageData(size, size);
     let seed = 1337;

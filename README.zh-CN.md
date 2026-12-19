@@ -1,11 +1,9 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
-    <img alt="Pawge：住在网页上的小伙伴。把整张网页，变成它的小世界。书签精灵扒着浏览器窗口探头，像素变色龙趴在窗口一角。" src=".github/assets/banner-light.png" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-zh-dark.png">
+    <img alt="Pawge：给网页养只宠物。右边是短片里的两张真实画面：书签精灵给读完的段落盖章，像素变色龙在黄色卡片上变成了黄色。" src=".github/assets/banner-zh-light.png" width="100%">
   </picture>
 </p>
-
-<h3 align="center">住在网页上的小伙伴，会和它在页面上找到的东西一起玩。</h3>
 
 <p align="center">
   <a href="#快速开始"><b>快速开始</b></a> ·
@@ -18,33 +16,48 @@
 
 <p align="center">
   <a href="https://github.com/muquew/pawge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/muquew/pawge/actions/workflows/ci.yml/badge.svg?branch=next"></a>
-  <a href="LICENSE"><img alt="许可：Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-c0432f"></a>
-  <img alt="TypeScript 严格模式" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white">
-  <img alt="零网络请求" src="https://img.shields.io/badge/network-zero%20requests-2f2a27">
-  <a href="CONTRIBUTING.md"><img alt="欢迎 PR" src="https://img.shields.io/badge/PRs-welcome-1f9d55"></a>
+  <a href="LICENSE"><img alt="许可：Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-16130f"></a>
+  <img alt="TypeScript 严格模式" src="https://img.shields.io/badge/TypeScript-strict-16130f?logo=typescript&logoColor=white">
+  <img alt="零网络请求" src="https://img.shields.io/badge/network-zero%20requests-16130f">
+  <a href="CONTRIBUTING.md"><img alt="欢迎 PR" src="https://img.shields.io/badge/PRs-welcome-ffe14a?labelColor=16130f"></a>
 </p>
 
 <p align="center">
-  <img alt="像素变色龙用舌头从标题里卷走一个字母；书签精灵给读完的卡片盖章，举起放大镜凑近看代码，借一个字母颠着玩，再折个书角。" src=".github/assets/demo.webp" width="800">
+  <img alt="一段用代码做的 30 秒短片：在一篇普通文章上，书签精灵从标题里借一个字颠着玩，给读完的段落盖章；像素变色龙用舌头拽按钮，在黄色卡片上变成黄色；卡片被折了个角。宠物离开后，页面上的改动是 0 处。" src=".github/assets/film-zh.webp" width="800">
 </p>
 
-Pawge 让一只小宠物住进任何网页。它在标题上散步、在卡片边上打盹、顺着窗口边缘往上爬，兴致来了还会和页面互动：踩一下按钮、折个书角、给你读完的段落盖章、从标题里抠一个字出来玩。这些效果都是“借了要还”的：**Pawge 从不改写页面内容**，宠物离开后，页面与原来逐字节一致。
+Pawge 让一只小宠物住进任何网页。它在标题上散步、在卡片上打盹，兴致来了还会和页面玩一会儿：给你读完的段落盖个章、折个书角、拽一下按钮、从标题里借一个字。这些效果都是借了要还的：**Pawge 从不改写页面内容**，宠物离开后，页面原样还你。
 
-<p align="center">
-  <img alt="书签精灵坐在卡片边上，旁边是它刚划好的两行荧光笔。" src=".github/assets/promo-highlight.png" width="32%">
-  <img alt="书签精灵给卡片盖完 DONE 章，在旁边挥手。" src=".github/assets/promo-stamp.png" width="32%">
-  <img alt="像素变色龙用舌头把 Hello, world 里的字母 o 卷走了。" src=".github/assets/promo-tongue.png" width="32%">
-</p>
+<table>
+  <tr>
+    <td width="50%"><img alt="书签精灵把从标题里借来的字母 e 颠在头顶。" src=".github/assets/still-zh-pluck.jpg"></td>
+    <td width="50%"><img alt="像素变色龙的舌头粘住了“收藏”按钮。" src=".github/assets/still-zh-tongue.jpg"></td>
+  </tr>
+  <tr>
+    <td><b>抠字颠球。</b>借一个字，颠几下，再放回去。</td>
+    <td><b>吐舌拽按钮。</b>舌头粘住按钮，往回一拽。</td>
+  </tr>
+  <tr>
+    <td><img alt="书签精灵刚读完的段落末尾落下一枚带勾的朱红圆章。" src=".github/assets/still-zh-stamp.jpg"></td>
+    <td><img alt="像素变色龙变成了黄色，和脚下的黄色卡片一个颜色。" src=".github/assets/still-zh-camouflage.jpg"></td>
+  </tr>
+  <tr>
+    <td><b>读完盖章。</b>给你刚读完的段落盖个章。</td>
+    <td><b>拟态变色。</b>变成脚下的颜色，假装自己不在。</td>
+  </tr>
+</table>
+
+<sub>上面每一帧都是真宠物在真页面上，由代码渲染：<code>apps/studio/scripts/render-film.mjs</code>。</sub>
 
 ## 亮点
 
-- 🐾 **一个标签或一个组件就能接入。** 放一行 `<script data-pets>`，或用 React、Vue、Svelte、`<pawge-companion>` 封装；服务端渲染安全。
-- 🧭 **看得懂页面。** 只读的感知层在 8ms 空闲预算内识别标题、卡片、吸顶栏、嵌套滚动、Shadow DOM 与弹窗，从不读取页面文字。
-- 🫧 **零残留特效。** 页面互动都经过事务化 DOM 沙箱，分四级效果通道；每次租约都会回滚，并有自检证明。
-- 🔒 **默认守礼。** 遇到密码框会背过身去，遇到弹窗会让路，不进 iframe，不发网络请求，默认静音。在启用 Trusted Types 的严格 CSP 下测试通过。
-- 🔋 **不拖累页面。** 可见时最高 60fps，空闲时降帧，标签页隐藏时完全停止。
-- 🧩 **为扩展而生。** 躯体、运动、大脑、渲染管线是四个互相独立的契约。官方工具包可以和你自己的代码混用，并用官方宠物同款的一致性测试套件检验你的宠物。
-- 🧳 **自己的宠物随身带。** 浏览器扩展让访客带着自己的宠物逛各个网站，还会跟着你在标签页之间走动。
+- **一个标签或一个组件就能接入。** 放一行 `<script data-pets>`，或用 React、Vue、Svelte、`<pawge-companion>` 封装；服务端渲染安全。
+- **看得懂页面。** 只读的感知层在 8ms 空闲预算内识别标题、卡片、吸顶栏、嵌套滚动、Shadow DOM 与弹窗，从不读取页面文字。
+- **零残留特效。** 页面互动都经过事务化 DOM 沙箱，分四级效果通道；每次租约都会回滚，并有自检证明。
+- **默认守礼。** 遇到密码框会背过身去，遇到弹窗会让路，不进 iframe，不发网络请求，默认静音。在启用 Trusted Types 的严格 CSP 下测试通过。
+- **不拖累页面。** 可见时最高 60fps，空闲时降帧，标签页隐藏时完全停止。
+- **为扩展而生。** 躯体、运动、大脑、渲染管线是四个互相独立的契约。官方工具包可以和你自己的代码混用，并用官方宠物同款的一致性测试套件检验你的宠物。
+- **自己的宠物随身带。** 浏览器扩展让访客带着自己的宠物逛各个网站，还会跟着你在标签页之间走动。
 
 ## 快速开始
 
@@ -96,24 +109,24 @@ pawge.director.say('欢迎回来！');
 <table>
   <tr>
     <td align="center" width="50%">
-      <img alt="书签精灵" src=".github/assets/pet-bookmark.png" height="120"><br>
+      <img alt="书签精灵：一张米白纸签，顶上穿一根朱红丝线，墨线小手，微微笑着。" src=".github/assets/pet-bookmark.png" height="150"><br>
       <b>书签精灵</b> · <code>bookmark</code><br>
-      <sub>夹在书页间长大的纸片精灵，爱读、爱整理，安静而认真，偶尔得意。</sub>
+      <sub>在书页里长大的纸片精灵。爱读书，爱收拾，安静认真，偶尔有点得意。</sub>
     </td>
     <td align="center" width="50%">
-      <img alt="像素变色龙" src=".github/assets/pet-chameleon.png" height="120"><br>
+      <img alt="像素变色龙：一只绿色像素小龙，头盔冠、卷尾、琥珀色大眼。" src=".github/assets/pet-chameleon.png" height="150"><br>
       <b>像素变色龙</b> · <code>chameleon</code><br>
-      <sub>好奇心旺盛又有点怕生的像素小龙，喜欢躲起来观察，被发现会害羞。</sub>
+      <sub>好奇又怕生的像素小龙。爱躲在卡片后面偷看，被发现了就变成脚下的颜色。</sub>
     </td>
   </tr>
   <tr>
     <td valign="top">
-      踩键回弹 · 折个书签角 · 抠字颠球 · 荧光划线 · 读完盖章 · 放大镜<br>
-      <sub>三套美术方案：2D 骨骼（默认）、程序化矢量、卡通 3D</sub>
+      读完盖章 · 折个书签角 · 抠字颠球 · 踩键回弹 · 放大镜 · 荧光划线<br>
+      <sub>代码画的矢量纸签。<a href="pets/bookmark/design">设定图</a></sub>
     </td>
     <td valign="top">
       拟态变色 · 吐舌拽按钮 · 舌卷一个字 · 叼走小徽章 · 跳踩卡片 · 蜕皮<br>
-      <sub>位打包像素美术</sub>
+      <sub>原生像素画，只做整数倍放大。<a href="pets/chameleon/design">设定图</a></sub>
     </td>
   </tr>
 </table>
@@ -138,12 +151,12 @@ pnpm studio
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/architecture-dark.png">
-    <img alt="架构：感知层读取页面，微内核驱动由躯体、运动、大脑、渲染与技能组成的宠物，每个特效都经 DOM 沙箱借用并回滚；舞台、记忆与音效在内核两侧。" src=".github/assets/architecture-light.png" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/architecture-zh-dark.png">
+    <img alt="架构：感知层只读页面的几何，微内核驱动由躯体、运动、大脑、渲染与技能组成的宠物，每个效果都是经 DOM 沙箱的一次租借，用完回滚；舞台、记忆与声音挂在内核下面。" src=".github/assets/architecture-zh-light.png" width="100%">
   </picture>
 </p>
 
-平台与宠物彻底解耦。内核只认 [`@pawge/contracts`](packages/contracts) 里的契约，任何实现了这些契约的模块都是一只宠物。完整规范见 [`docs/BLUEPRINT_0_TO_1.md`](docs/BLUEPRINT_0_TO_1.md)。
+平台与宠物彻底解耦。内核只认 [`@pawge/contracts`](packages/contracts) 里的契约，任何实现了这些契约的模块都是一只宠物。完整规范见 [`docs/BLUEPRINT_0_TO_1.md`](docs/BLUEPRINT_0_TO_1.md)；宠物、官网与品牌的视觉见 [`docs/ART_DIRECTION.md`](docs/ART_DIRECTION.md) 与 [`docs/BRAND.md`](docs/BRAND.md)。
 
 ## 包一览
 

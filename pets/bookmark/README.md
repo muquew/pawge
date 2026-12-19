@@ -26,7 +26,7 @@ await createPawge({ pets: [OFFICIAL_PETS.bookmark] }).mount();
 | | |
 | --- | --- |
 | Skills | Key Stomp · Dog-ear · Letter Juggle · Highlighter · Read Stamp · Magnifier |
-| Art | `paper`: a procedural vector paper tag with a silk thread, drawn in code |
+| Art | A vector paper tag with a silk thread, drawn in code ([`src/art/paper.ts`](src/art/paper.ts)). [Design sheets](design/) |
 | Height | 72 px |
 
 ## Learn more

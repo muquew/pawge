@@ -1,0 +1,214 @@
+// @ts-check
+/**
+ * 渲染宠物设定图（pets/<pet>/design/*.png）：每一格都是真实躯体后端的输出，不另画。
+ * 先 `pnpm --filter @pawge/studio build`，再 `node apps/studio/scripts/render-design-sheets.mjs [bookmark|chameleon]`。
+ * 设定的源头是代码（书签精灵 src/art/paper.ts，变色龙 src/art/draw.ts）；改了造型就重跑这个脚本。
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { dirname, extname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from '@playwright/test';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const DIST = resolve(HERE, '../dist');
+const REPO = resolve(HERE, '../../..');
+
+/**
+ * @typedef {{ q: Record<string, string | number>, label: string }} Cell
+ * @typedef {{ file: string, title: string, note: string, cells: Cell[], cell: number, columns: number }} Sheet
+ * @typedef {{ id: string, name: string, nameZh: string, pixel: boolean, palette: Array<[string, string]>, sheets: Sheet[] }} Pet
+ */
+
+/**
+ * 一格：矢量躯体按站高 size 出图（2 倍像素）；像素躯体按原生分辨率出图（1 美术像素 = 1 图像像素），排版时整数倍放大。
+ * @param {string} id @param {string} backend @param {number} size @param {Record<string, string | number>} q @param {string} label @returns {Cell}
+ */
+const cell = (id, backend, size, q, label) => ({ q: { subject: id, backend, size, ...q }, label });
+
+const BOOKMARK_POSES = ['idle', 'walk', 'run', 'jump', 'sit', 'read', 'sleep', 'wave', 'cheer', 'climb', 'hang', 'dragged', 'x-adjustClip', 'x-standInCard', 'x-curlSleep', 'x-pageTurn'];
+/** 变色龙的身子是一整块精灵，常规动作彼此只差腿和头；设定图只放读得出区别的几个 */
+const CHAMELEON_POSES = ['idle', 'walk', 'sleep', 'cheer', 'x-tongueShot', 'x-camoFreeze', 'x-eyeSwivel', 'x-tailHang'];
+const EXPRESSIONS = ['neutral', 'happy', 'joy', 'curious', 'focused', 'surprised', 'shy', 'sleepy', 'annoyed', 'sad', 'dizzy', 'love'];
+
+/** 动作要停在有表演的那一刻 */
+const POSE_T = /** @type {Record<string, number>} */ ({ walk: 0.35, run: 0.2, jump: 0.35, wave: 0.9, cheer: 0.5, read: 1.2, sit: 1.5, sleep: 1.5, climb: 0.4, hang: 0.8, dragged: 0.6, 'x-adjustClip': 0.9, 'x-pageTurn': 0.8, 'x-tongueShot': 0.3, 'x-camoFreeze': 0.8, 'x-eyeSwivel': 0.6, 'x-tailHang': 0.8 });
+const poseFace = (/** @type {string} */ p) => (p === 'sleep' || p === 'x-curlSleep' ? 'sleepy' : p === 'cheer' ? 'joy' : p === 'read' || p === 'x-pageTurn' ? 'focused' : 'happy');
+
+/** @type {Pet[]} */
+const PETS = [
+  {
+    id: 'bookmark',
+    name: 'Bookmark sprite',
+    nameZh: '书签精灵',
+    pixel: false,
+    palette: [
+      ['base', '#F7F0E3'],
+      ['shade', '#E3D3BA'],
+      ['outline', '#2C2522'],
+      ['thread', '#D4412B'],
+    ],
+    sheets: [
+      {
+        file: '01-sizes.png',
+        title: 'One design, any size',
+        note: '一张米白纸签，顶上打孔穿一根朱红丝线；身体就是纸，四肢是一笔墨线。代码画的矢量，48 px 到 300 px 都是同一套几何。',
+        cell: 300,
+        columns: 4,
+        cells: [
+          cell('bookmark', 'vector', 48, { turn: 0.5, expression: 'happy' }, '48 px'),
+          cell('bookmark', 'vector', 96, { turn: 0.5, expression: 'happy' }, '96 px'),
+          cell('bookmark', 'vector', 192, { turn: 0.5, expression: 'neutral' }, '192 px'),
+          cell('bookmark', 'vector', 300, { turn: 0.5, facing: -1, expression: 'curious' }, '300 px · mirrored'),
+        ],
+      },
+      {
+        file: '02-expressions.png',
+        title: 'Expressions',
+        note: '两颗墨点眼、一道嘴、两团腮红。表情只靠这四样，缩到 48 px 仍然读得出。',
+        cell: 170,
+        columns: 7,
+        cells: EXPRESSIONS.concat(['x-proud', 'x-squint']).map((e) => cell('bookmark', 'vector', 170, { turn: 0, expression: e }, e)),
+      },
+      {
+        file: '03-poses.png',
+        title: 'Poses',
+        note: '纸签会弯：走路时上半截前倾，睡觉时整张卷起来。丝线有惯性，跟在动作后面。',
+        cell: 170,
+        columns: 8,
+        cells: BOOKMARK_POSES.map((p) => cell('bookmark', 'vector', 170, { turn: 0.5, pose: p, t: POSE_T[p] ?? 0.6, expression: poseFace(p) }, p)),
+      },
+    ],
+  },
+  {
+    id: 'chameleon',
+    name: 'Pixel chameleon',
+    nameZh: '像素变色龙',
+    pixel: true,
+    palette: [
+      ['base', '#4FAE5C'],
+      ['shade', '#2A7563'],
+      ['outline', '#153A37'],
+      ['accent', '#C8E06A'],
+      ['iris', '#F2B23E'],
+      ['tongue', '#E2547A'],
+    ],
+    sheets: [
+      {
+        file: '01-sizes.png',
+        title: 'One sprite, any size',
+        note: '约 32 个像素高的原生像素画，一个美术像素至少画成 2 × 2，只做整数倍放大。认得出的三样：头盔冠、卷尾、一只会转的炮塔眼。',
+        cell: 256,
+        columns: 3,
+        cells: [
+          cell('chameleon', 'pixel', 64, { dpr: 1, pad: 2, k: 1, expression: 'neutral' }, '64 px · 2×'),
+          cell('chameleon', 'pixel', 64, { dpr: 1, pad: 2, k: 2, expression: 'happy' }, '128 px · 4×'),
+          cell('chameleon', 'pixel', 64, { dpr: 1, pad: 2, k: 4, expression: 'curious' }, '256 px · 8×'),
+        ],
+      },
+      {
+        file: '02-expressions.png',
+        title: 'Expressions',
+        note: '大眼就是脸：眼睑、瞳孔大小与朝向、嘴形、腮红。远侧那只小眼自己转。',
+        cell: 180,
+        columns: 7,
+        cells: EXPRESSIONS.concat(['x-sneaky', 'x-blep']).map((e) => cell('chameleon', 'pixel', 64, { dpr: 1, pad: 2, k: 2, expression: e }, e)),
+      },
+      {
+        file: '03-poses.png',
+        title: 'Poses',
+        note: '身子是一整块精灵，动作靠头、腿的步态、卷尾、舌头和伪装来演。',
+        cell: 180,
+        columns: 4,
+        cells: CHAMELEON_POSES.map((p) => cell('chameleon', 'pixel', 64, { dpr: 1, pad: 2, k: 3, pose: p, t: POSE_T[p] ?? 0.6, expression: poseFace(p) }, p)),
+      },
+    ],
+  },
+];
+
+/** @param {string} s */
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json', '.woff2': 'font/woff2' };
+const server = createServer(async (req, res) => {
+  const url = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
+  const path = url.startsWith('/__fonts/')
+    ? join(REPO, 'apps/site/fonts', url.slice(9))
+    : url.startsWith('/__sitefonts/')
+      ? join(REPO, 'apps/site/public/fonts', url.slice(13))
+      : url === '/__blank'
+        ? ''
+        : join(DIST, url);
+  try {
+    const body = path === '' ? Buffer.from('<!doctype html><title>blank</title>') : await readFile(path);
+    res.writeHead(200, { 'content-type': TYPES[/** @type {keyof typeof TYPES} */ (extname(path) || '.html')] ?? 'application/octet-stream' });
+    res.end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(undefined)));
+const addr = server.address();
+const origin = `http://127.0.0.1:${String(typeof addr === 'object' && addr ? addr.port : 0)}`;
+
+const only = process.argv[2];
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+try {
+  const page = await browser.newPage();
+  for (const pet of PETS) {
+    if (only && pet.id !== only) continue;
+    for (const sheet of pet.sheets) {
+      /** @type {Array<{ src: string, label: string, w: number, h: number }>} */
+      const shots = [];
+      for (const c of sheet.cells) {
+        const { k = 1, ...q } = c.q;
+        const qs = new URLSearchParams(Object.entries(q).map(([key, v]) => [key, String(v)]));
+        await page.goto(`${origin}/portrait.html?${qs.toString()}`);
+        const r = await page.evaluate(() => globalThis.window.__pawgePortrait);
+        if (!r) throw new Error(`no portrait: ${qs.toString()}`);
+        // 矢量图按 2 倍像素出，显示时减半；像素图按 k 倍整数放大
+        const scale = pet.pixel ? Number(k) : 0.5;
+        shots.push({ src: r.png, label: c.label, w: Math.round(r.width * scale), h: Math.round(r.height * scale) });
+      }
+      const width = 1600;
+      const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+@font-face { font-family: "Bricolage Grotesque"; src: url(${origin}/__sitefonts/bricolage-latin.woff2) format('woff2'); font-weight: 400 800; }
+@font-face { font-family: "Smiley Sans"; src: url(${origin}/__fonts/SmileySans-Oblique.src.woff2) format('woff2'); font-weight: 400; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #ffffff; color: #16130f; font: 15px/1.55 "Bricolage Grotesque", "WenQuanYi Zen Hei", sans-serif; width: ${String(width)}px; -webkit-font-smoothing: antialiased; }
+header { display: flex; justify-content: space-between; align-items: flex-end; gap: 40px; padding: 60px 64px 30px; border-bottom: 2px solid #16130f; }
+h1 { margin: 0; font: 800 52px/1 "Bricolage Grotesque", sans-serif; letter-spacing: -0.035em; font-variation-settings: "opsz" 96; }
+h1 small { margin-left: 16px; font: 400 34px/1 "Smiley Sans", sans-serif; letter-spacing: 0; }
+.sheet { margin-top: 14px; font: 600 15px/1 "Bricolage Grotesque", sans-serif; color: #736c62; }
+.sheet b { display: inline-block; margin-right: 10px; padding: 3px 7px; border-radius: 6px; background: #ffe14a; color: #16130f; }
+.swatches { display: flex; gap: 16px; }
+.sw { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font: 600 12px/1.35 "Bricolage Grotesque", sans-serif; color: #736c62; font-variant-numeric: tabular-nums; }
+.sw i { width: 52px; height: 52px; border-radius: 12px; box-shadow: inset 0 0 0 1px rgb(22 19 15 / 0.16); }
+.sw span { color: #16130f; }
+.note { margin: 0; padding: 22px 64px 0; max-width: 1100px; color: #48423b; font-size: 17px; }
+.grid { display: grid; grid-template-columns: repeat(${String(sheet.columns)}, 1fr); gap: 14px 16px; padding: 30px 64px 64px; }
+figure { margin: 0; display: flex; flex-direction: column; align-items: stretch; }
+figure .stage { display: flex; align-items: flex-end; justify-content: center; height: ${String(Math.max(...shots.map((x) => x.h)) + 12)}px; border-bottom: 1px solid #e6e2db; padding-bottom: 6px; }
+figure img { display: block; image-rendering: ${pet.pixel ? 'pixelated' : 'auto'}; }
+figcaption { margin-top: 10px; text-align: center; font: 600 13px/1 ui-monospace, "DejaVu Sans Mono", monospace; color: #736c62; }
+</style></head><body>
+<header><div><h1>${esc(pet.name)}<small>${esc(pet.nameZh)}</small></h1><div class="sheet"><b>${esc(sheet.file.slice(0, 2))}</b>${esc(sheet.title)}</div></div>
+<div class="swatches">${pet.palette.map(([n, c]) => `<div class="sw"><i style="background:${c}"></i><span>${esc(n)}</span>${esc(c)}</div>`).join('')}</div></header>
+<p class="note">${esc(sheet.note)}</p>
+<div class="grid">${shots.map((s) => `<figure><div class="stage"><img src="${s.src}" width="${String(s.w)}" height="${String(s.h)}" alt=""></div><figcaption>${esc(s.label)}</figcaption></figure>`).join('')}</div>
+</body></html>`;
+      await page.setViewportSize({ width, height: 600 });
+      await page.goto(`${origin}/__blank`);
+      await page.setContent(html, { waitUntil: 'networkidle' });
+      await page.evaluate(() => globalThis.document.fonts.ready);
+      const file = join(REPO, 'pets', pet.id, 'design', sheet.file);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, await page.screenshot({ fullPage: true, type: 'png' }));
+      console.log(`pets/${pet.id}/design/${sheet.file}`);
+    }
+  }
+} finally {
+  await browser.close();
+  server.close();
+}

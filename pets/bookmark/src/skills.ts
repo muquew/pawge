@@ -217,7 +217,7 @@ function highlight(): SkillDefinition {
   };
 }
 
-/** 读完盖章（招牌）：读完一段，蹦到标题或段落末尾，“啪”地盖下一枚珊瑚红小印章，得意一下 */
+/** 读完盖章（招牌）：读完一段，蹦到标题或段落末尾，“啪”地盖下一枚朱红小印章，得意一下 */
 function stamp(): SkillDefinition {
   const ok = semanticIs('heading', 'text');
   return {

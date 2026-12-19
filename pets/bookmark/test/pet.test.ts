@@ -1,5 +1,4 @@
 import type { EffectTier } from '@pawge/contracts';
-import { createModularPet } from '@pawge/kit-skills';
 import {
   createFakeSkillContext,
   createFakeWorld,
@@ -15,7 +14,6 @@ import { Canvas2DPipeline } from '@pawge/kit-render-2d';
 import { describe, expect, it } from 'vitest';
 import {
   BOOKMARK_CHARACTER,
-  BOOKMARK_CONFIG,
   BOOKMARK_LOCALES,
   BOOKMARK_META,
   BOOKMARK_PERSONALITY,

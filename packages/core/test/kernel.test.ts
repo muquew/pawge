@@ -826,6 +826,21 @@ describe('PawgeDirector（蓝图 7.4）', () => {
     expect(stage.calls).toContainEqual({ op: 'announce', text: 'Probe' });
   });
 
+  it('气泡跟着宠物走：宠物移动后锚点按原偏移平移，不动时不打扰舞台', async () => {
+    const pet = new ProbePet(h.log, { onDirector: false });
+    await h.kernel.addPet(pet);
+    h.frames(1);
+    h.kernel.director.say('pet.name');
+    const stage = h.rt.stage();
+    const shown = stage.calls.find((c) => c.op === 'showBubble');
+    expect(shown?.op === 'showBubble' && shown.payload.anchorX).toBe(120);
+    h.frames(3);
+    expect(stage.calls.some((c) => c.op === 'moveBubble')).toBe(false);
+    pet.bounds = { x: 300, y: 160, width: 40, height: 40 };
+    h.frames(1);
+    expect(stage.calls.filter((c) => c.op === 'moveBubble').at(-1)).toEqual({ op: 'moveBubble', slotId: 'slot-1', anchorX: 320, anchorY: 160 });
+  });
+
   it('emitCue 广播给全部健康槽位', async () => {
     const a = new ProbePet(h.log, { id: 'a' });
     const b = new ProbePet(h.log, { id: 'b' });

@@ -63,10 +63,11 @@
 | 脚本 | 产出 |
 |---|---|
 | `apps/studio/scripts/render-portraits.mjs` | 官网与 README 的宠物立绘（`portrait.html` 用真实躯体后端按姿态、表情、转身角度确定性渲染） |
-| `apps/studio/scripts/render-promo.mjs` | README 头图（深浅两版）与三张矢量宣传插画；宠物取自真实渲染，页面、荧光笔、印章、折角都是矢量 |
-| `apps/studio/scripts/record-demo.mjs` | README 演示动图：两只宠物在 `demo.html` 这篇普通文章上依次点播技能，录屏后编码成 WebP |
+| `apps/studio/scripts/render-design-sheets.mjs` | 两只宠物的设定图（`pets/<pet>/design/`） |
+| `apps/studio/scripts/render-film.mjs` | 宣传短片（MP4 与 README 循环动图）和 README 的四张静帧：真宠物在 `film.html` 这篇普通文章上逐帧表演，镜头、字幕、片尾在代码里写定 |
+| `apps/studio/scripts/render-promo.mjs` | README 头图（深浅两版，右边用短片静帧）与 Pet Studio 截图；要先跑上面的短片脚本 |
 
-宠物外观或技能特效改动后，重跑这三个脚本即可让全部门面素材跟上，不要手改图片。
+宠物外观或技能特效改动后，按上表顺序重跑即可让全部门面素材跟上，不要手改图片。
 
 ## 8. 第二轮：廉价感诊断与对策
 

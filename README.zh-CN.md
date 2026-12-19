@@ -1,17 +1,17 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
-    <img alt="Pawge：住在网页上的小伙伴。把整张网页，变成它的小世界。书签精灵扒着浏览器窗口探头，像素变色龙趴在窗口一角。" src=".github/assets/banner-light.png" width="100%">
+    <img alt="Pawge：把整张网页，变成它的小世界。右边是一篇真实的网页文章，书签精灵正把标题的第一个字揪出来颠着玩，像素变色龙趴在黄色卡片上。" src=".github/assets/banner-light.png" width="100%">
   </picture>
 </p>
 
-<h3 align="center">住在网页上的小伙伴，会和它在页面上找到的东西一起玩。</h3>
+<p align="center"><b>住在网页上的小宠物。</b>一行代码装进你的网站，走的时候页面原样奉还。</p>
 
 <p align="center">
-  <a href="#快速开始"><b>快速开始</b></a> ·
+  <a href="#快速开始">快速开始</a> ·
   <a href="apps/site/src/content/zh/start.md">文档</a> ·
-  <a href="#认识宠物">宠物</a> ·
-  <a href="apps/site/src/content/zh/create.md">创作宠物</a> ·
+  <a href="#两只宠物">宠物</a> ·
+  <a href="#自己做一只">自己做一只</a> ·
   <a href="apps/extension">浏览器扩展</a> ·
   <a href="README.md">English</a>
 </p>
@@ -19,36 +19,29 @@
 <p align="center">
   <a href="https://github.com/muquew/pawge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/muquew/pawge/actions/workflows/ci.yml/badge.svg?branch=next"></a>
   <a href="LICENSE"><img alt="许可：Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-c0432f"></a>
-  <img alt="TypeScript 严格模式" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white">
   <img alt="零网络请求" src="https://img.shields.io/badge/network-zero%20requests-2f2a27">
-  <a href="CONTRIBUTING.md"><img alt="欢迎 PR" src="https://img.shields.io/badge/PRs-welcome-1f9d55"></a>
 </p>
 
 <p align="center">
-  <img alt="像素变色龙用舌头从标题里卷走一个字母；书签精灵给读完的卡片盖章，举起放大镜凑近看代码，借一个字母颠着玩，再折个书角。" src=".github/assets/demo.webp" width="800">
+  <img alt="30 秒短片：一篇普通的网页文章上，书签精灵把标题的第一个字揪出来颠着玩，像素变色龙吐舌头拽了一下收藏按钮，书签精灵给读完的段落盖章，变色龙趴在黄卡片上变成黄色，书签精灵给卡片折了个角。宠物退场后，页面上留下的改动是 0 处。" src=".github/assets/film-zh.webp" width="800">
 </p>
 
-Pawge 让一只小宠物住进任何网页。它在标题上散步、在卡片边上打盹、顺着窗口边缘往上爬，兴致来了还会和页面互动：踩一下按钮、折个书角、给你读完的段落盖章、从标题里抠一个字出来玩。这些效果都是“借了要还”的：**Pawge 从不改写页面内容**，宠物离开后，页面与原来逐字节一致。
+<table>
+  <tr>
+    <td width="50%"><img alt="书签精灵站在大标题下面，把“夹”字揪出来抛在半空。" src=".github/assets/still-zh-pluck.jpg"><br><b>抠字颠球</b> · 书签精灵</td>
+    <td width="50%"><img alt="像素变色龙趴在黄卡片上，舌头勾住上面的收藏按钮往下拽。" src=".github/assets/still-zh-tongue.jpg"><br><b>吐舌拽按钮</b> · 像素变色龙</td>
+  </tr>
+  <tr>
+    <td><img alt="书签精灵站在段落末尾下方，段落尾巴上多了一枚珊瑚红的小印章。" src=".github/assets/still-zh-stamp.jpg"><br><b>读完盖章</b> · 书签精灵</td>
+    <td><img alt="像素变色龙趴在黄色卡片上，身上的绿色换成了卡片的黄色。" src=".github/assets/still-zh-camouflage.jpg"><br><b>拟态变色</b> · 像素变色龙</td>
+  </tr>
+</table>
 
-<p align="center">
-  <img alt="书签精灵坐在卡片边上，旁边是它刚划好的两行荧光笔。" src=".github/assets/promo-highlight.png" width="32%">
-  <img alt="书签精灵给卡片盖完 DONE 章，在旁边挥手。" src=".github/assets/promo-stamp.png" width="32%">
-  <img alt="像素变色龙用舌头把 Hello, world 里的字母 o 卷走了。" src=".github/assets/promo-tongue.png" width="32%">
-</p>
-
-## 亮点
-
-- 🐾 **一个标签或一个组件就能接入。** 放一行 `<script data-pets>`，或用 React、Vue、Svelte、`<pawge-companion>` 封装；服务端渲染安全。
-- 🧭 **看得懂页面。** 只读的感知层在 8ms 空闲预算内识别标题、卡片、吸顶栏、嵌套滚动、Shadow DOM 与弹窗，从不读取页面文字。
-- 🫧 **零残留特效。** 页面互动都经过事务化 DOM 沙箱，分四级效果通道；每次租约都会回滚，并有自检证明。
-- 🔒 **默认守礼。** 遇到密码框会背过身去，遇到弹窗会让路，不进 iframe，不发网络请求，默认静音。在启用 Trusted Types 的严格 CSP 下测试通过。
-- 🔋 **不拖累页面。** 可见时最高 60fps，空闲时降帧，标签页隐藏时完全停止。
-- 🧩 **为扩展而生。** 躯体、运动、大脑、渲染管线是四个互相独立的契约。官方工具包可以和你自己的代码混用，并用官方宠物同款的一致性测试套件检验你的宠物。
-- 🧳 **自己的宠物随身带。** 浏览器扩展让访客带着自己的宠物逛各个网站，还会跟着你在标签页之间走动。
+上面每一帧都是真实网页上的真实效果，但都是借来的：宠物离开时逐项归还，页面与原来逐字节一致。Pawge 不改写你的内容，不发网络请求，也不读页面上的文字。
 
 ## 快速开始
 
-**一个 script 标签。** 两只官方宠物已内联，自托管这个文件即可在严格的 `script-src 'self'` CSP 下运行：
+一个 script 标签就够了。两只官方宠物已经打包在里面；把文件放在自己的域名下，严格的 `script-src 'self'` CSP 也能用。
 
 ```html
 <script src="https://unpkg.com/@pawge/sdk/dist/pawge.iife.js"
@@ -57,7 +50,7 @@ Pawge 让一只小宠物住进任何网页。它在标题上散步、在卡片�
         defer></script>
 ```
 
-**npm：**
+也可以从 npm 装：
 
 ```sh
 npm install @pawge/sdk
@@ -69,56 +62,44 @@ import { OFFICIAL_PETS } from '@pawge/sdk/pets';
 
 const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark, OFFICIAL_PETS.chameleon] });
 await pawge.mount();
-```
 
-**React**（Vue、Svelte 与 Web Component 用法相同）：
-
-```tsx
-import { PawgeCompanion } from '@pawge/sdk/react';
-
-export function App() {
-  return <PawgeCompanion pets="bookmark,chameleon" />;
-}
-```
-
-还可以当导演，安排它的表演：
-
-```ts
-pawge.director.goToElement('#pricing');
+// 想让它在哪儿表演，指给它看就行
 pawge.director.castSkill('stamp', { target: 'article p:last-of-type' });
-pawge.director.say('欢迎回来！');
 ```
 
-全部选项、框架封装与常见问题见[快速开始文档](apps/site/src/content/zh/start.md)。
+React、Vue、Svelte 与 `<pawge-companion>` 组件的写法，以及全部选项，见[快速开始文档](apps/site/src/content/zh/start.md)。
 
-## 认识宠物
+## 放心装
+
+- **不留痕迹。** 每个页面效果都经过事务化的 DOM 沙箱，宠物走时逐项回滚，还有自检证明页面已经复原。
+- **不联网，不偷看。** 零网络请求；感知层只读几何与样式，不读文字；遇到密码框会背过身去。
+- **懂规矩。** 给弹窗让路，不进 iframe，默认静音。在启用 Trusted Types 的严格 CSP 下测试通过。
+- **不拖慢页面。** 看得见时最多 60 帧，闲着时降帧，标签页藏起来就完全停下。
+
+## 两只宠物
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img alt="书签精灵" src=".github/assets/pet-bookmark.png" height="120"><br>
+      <img alt="书签精灵" src=".github/assets/pet-bookmark.png" height="140"><br>
       <b>书签精灵</b> · <code>bookmark</code><br>
-      <sub>夹在书页间长大的纸片精灵，爱读、爱整理，安静而认真，偶尔得意。</sub>
+      <sub>夹在书页间长大的纸片精灵，爱读、爱整理，偶尔得意。</sub>
     </td>
     <td align="center" width="50%">
-      <img alt="像素变色龙" src=".github/assets/pet-chameleon.png" height="120"><br>
+      <img alt="像素变色龙" src=".github/assets/pet-chameleon.png" height="140"><br>
       <b>像素变色龙</b> · <code>chameleon</code><br>
-      <sub>好奇心旺盛又有点怕生的像素小龙，喜欢躲起来观察，被发现会害羞。</sub>
+      <sub>好奇又有点怕生的像素小龙，爱躲起来看，被发现会害羞。</sub>
     </td>
   </tr>
   <tr>
-    <td valign="top">
-      踩键回弹 · 折个书签角 · 抠字颠球 · 荧光划线 · 读完盖章 · 放大镜<br>
-      <sub>三套美术方案：2D 骨骼（默认）、程序化矢量、卡通 3D</sub>
-    </td>
-    <td valign="top">
-      拟态变色 · 吐舌拽按钮 · 舌卷一个字 · 叼走小徽章 · 跳踩卡片 · 蜕皮<br>
-      <sub>位打包像素美术</sub>
-    </td>
+    <td valign="top">踩键回弹 · 折个书签角 · 抠字颠球 · 荧光划线 · 读完盖章 · 放大镜<br><sub>三套画法：2D 骨骼（默认）、矢量、卡通 3D</sub></td>
+    <td valign="top">拟态变色 · 吐舌拽按钮 · 舌卷一个字 · 叼走小徽章 · 跳踩卡片 · 蜕皮<br><sub>逐像素手绘</sub></td>
   </tr>
 </table>
 
-## 创作你自己的宠物
+还想带着自己的宠物逛别的网站？装上[浏览器扩展](apps/extension)（Chromium、Firefox、Safari），它会跟着你在标签页之间走动。
+
+## 自己做一只
 
 ```sh
 pnpm create pawge-pet my-pet
@@ -126,13 +107,11 @@ cd my-pet && pnpm install
 pnpm studio
 ```
 
-脚手架生成的宠物开箱即可运行，并已通过全部一致性测试。接下来逐层替换成你自己的设计：五种躯体后端任选（矢量、2D 骨骼、像素、图集、卡通 3D），再配上运动、带内驱与性格的大脑，以及经沙箱施放的技能。**Pet Studio** 提供刁钻的测试页、后端对比台、逐级技能检视台和混沌注入器。
+脚手架生成的宠物开箱就能跑，已经通过全部一致性测试。之后逐层换成你自己的：五种躯体（矢量、2D 骨骼、像素、图集、卡通 3D）、运动、带性格的大脑，以及经沙箱施放的技能。Pet Studio 里有刁钻的测试页、逐级技能检视台和混沌注入器。详见[宠物创作指南](apps/site/src/content/zh/create.md)。
 
 <p align="center">
-  <img alt="Pet Studio：两只官方宠物在拓扑试验场上，右侧面板列出宠物、调试叠加、模拟器与技能检视。" src=".github/assets/studio.png" width="800">
+  <img alt="Pet Studio：书签精灵和像素变色龙在拓扑试验场上，右侧面板列出宠物、调试叠加、模拟器与技能检视。" src=".github/assets/studio.png" width="800">
 </p>
-
-详见[宠物创作指南](apps/site/src/content/zh/create.md)。
 
 ## 工作原理
 
@@ -143,9 +122,10 @@ pnpm studio
   </picture>
 </p>
 
-平台与宠物彻底解耦。内核只认 [`@pawge/contracts`](packages/contracts) 里的契约，任何实现了这些契约的模块都是一只宠物。完整规范见 [`docs/BLUEPRINT_0_TO_1.md`](docs/BLUEPRINT_0_TO_1.md)。
+内核只认 [`@pawge/contracts`](packages/contracts) 里的契约，实现了这些契约的任何模块都是一只宠物。完整规范见 [`docs/BLUEPRINT_0_TO_1.md`](docs/BLUEPRINT_0_TO_1.md)。
 
-## 包一览
+<details>
+<summary>全部包</summary>
 
 | 包 | 说明 |
 | --- | --- |
@@ -162,11 +142,9 @@ pnpm studio
 | [`@pawge/contracts`](packages/contracts) · [`@pawge/vocab`](packages/vocab) | 全部契约的类型，以及对应的运行时词表 |
 | [`@pawge/pet-dummy-box`](pets/dummy-box) | 灰盒参考宠物 |
 
-仓库里还有：支持 Chromium、Firefox、Safari 的[浏览器扩展](apps/extension)、[官方站点](apps/site)，以及覆盖全部接入形态的[接入示例](apps/examples)。
+另有[官方站点](apps/site)与覆盖全部接入方式的[接入示例](apps/examples)。
 
-## 浏览器支持
-
-当前稳定版的 Chromium、Firefox 与 Safari，桌面与移动端均支持。Pawge 依赖的每项能力都有明确的最低版本与回退方案：没有 WebGL2 时宠物改用 2D 美术，不支持合成动画时特效降到覆盖层，宠物都照常生活。每条基线如何验证，见[发布审计](docs/RELEASE_AUDIT.md)。
+</details>
 
 ## 开发
 
@@ -179,7 +157,7 @@ pnpm --filter @pawge/studio dev   # Pet Studio
 pnpm --filter @pawge/site dev     # 官方站点
 ```
 
-提交 PR 前请先读 [CONTRIBUTING.md](CONTRIBUTING.md)。报告安全漏洞请看 [SECURITY.md](SECURITY.md)。
+支持当前稳定版的 Chromium、Firefox 与 Safari，桌面与移动端都算；没有 WebGL2 时宠物改用 2D 画法，每条基线怎么验证见[发布审计](docs/RELEASE_AUDIT.md)。提交 PR 前请先读 [CONTRIBUTING.md](CONTRIBUTING.md)，报告安全漏洞请看 [SECURITY.md](SECURITY.md)。
 
 ## 许可
 

@@ -1,17 +1,17 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
-    <img alt="Pawge. Turn any webpage into its little world. The bookmark sprite peeks over a browser window while the pixel chameleon crouches at its corner." src=".github/assets/banner-light.png" width="100%">
+    <img alt="Pawge. Turn any webpage into its little world. On the right, a real web article: the bookmark sprite has plucked the first letter of the title and is juggling it, while the pixel chameleon lies on a yellow card." src=".github/assets/banner-light.png" width="100%">
   </picture>
 </p>
 
-<h3 align="center">A tiny companion that lives on your web page, and plays with what it finds there.</h3>
+<p align="center"><b>A little pet that lives on your web page.</b> One line to add, and the page is exactly as it was when it leaves.</p>
 
 <p align="center">
-  <a href="#quick-start"><b>Quick start</b></a> ·
+  <a href="#quick-start">Quick start</a> ·
   <a href="apps/site/src/content/en/start.md">Docs</a> ·
-  <a href="#meet-the-pets">Pets</a> ·
-  <a href="apps/site/src/content/en/create.md">Make a pet</a> ·
+  <a href="#the-pets">Pets</a> ·
+  <a href="#make-your-own">Make your own</a> ·
   <a href="apps/extension">Browser extension</a> ·
   <a href="README.zh-CN.md">简体中文</a>
 </p>
@@ -19,36 +19,29 @@
 <p align="center">
   <a href="https://github.com/muquew/pawge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/muquew/pawge/actions/workflows/ci.yml/badge.svg?branch=next"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-c0432f"></a>
-  <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white">
   <img alt="No network requests" src="https://img.shields.io/badge/network-zero%20requests-2f2a27">
-  <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-1f9d55"></a>
 </p>
 
 <p align="center">
-  <img alt="The pixel chameleon snatches a letter from the title with its tongue; the bookmark sprite stamps a finished card, inspects a code block with its magnifier, borrows a letter to juggle and dog-ears a card." src=".github/assets/demo.webp" width="800">
+  <img alt="A 30-second film on an ordinary web article: the bookmark sprite plucks the first letter of the title and juggles it, the pixel chameleon tugs the Save button with its tongue, the bookmark sprite stamps the paragraph it finished, the chameleon turns yellow on a yellow card, and the bookmark sprite dog-ears a card. After the pets leave, the page has 0 changes left on it." src=".github/assets/film-en.webp" width="800">
 </p>
 
-Pawge puts a small creature on any web page. It walks along headings, naps on cards, climbs the edges of the window and, when it feels like it, plays with the page: stomping a button, dog-earing a card, stamping a paragraph you finished, snatching a letter from a title. Every one of those effects is borrowed and returned. **Pawge never rewrites your content**, and when the pet leaves, the page is byte-for-byte what it was.
+<table>
+  <tr>
+    <td width="50%"><img alt="The bookmark sprite stands under the headline and tosses its first letter into the air." src=".github/assets/still-en-pluck.jpg"><br><b>Letter Juggle</b> · Bookmark sprite</td>
+    <td width="50%"><img alt="The pixel chameleon lies on a yellow card and hooks the Save button above it with its tongue." src=".github/assets/still-en-tongue.jpg"><br><b>Tongue Tug</b> · Pixel chameleon</td>
+  </tr>
+  <tr>
+    <td><img alt="The bookmark sprite stands below the end of a paragraph, which now carries a small coral stamp." src=".github/assets/still-en-stamp.jpg"><br><b>Read Stamp</b> · Bookmark sprite</td>
+    <td><img alt="The pixel chameleon lies on a yellow card, its green turned to the card's yellow." src=".github/assets/still-en-camouflage.jpg"><br><b>Camouflage</b> · Pixel chameleon</td>
+  </tr>
+</table>
 
-<p align="center">
-  <img alt="The bookmark sprite sits on a card next to two lines it highlighted." src=".github/assets/promo-highlight.png" width="32%">
-  <img alt="The bookmark sprite waves from a card it just stamped DONE." src=".github/assets/promo-stamp.png" width="32%">
-  <img alt="The pixel chameleon snatches the letter o out of Hello, world with its tongue." src=".github/assets/promo-tongue.png" width="32%">
-</p>
-
-## Highlights
-
-- 🐾 **One script tag, or one component.** Drop in `<script data-pets>`, or use the React, Vue, Svelte or `<pawge-companion>` wrappers. Server-side rendering safe.
-- 🧭 **It understands the page.** A read-only perception layer maps headings, cards, sticky bars, nested scrollers, Shadow DOM and modals inside an 8 ms idle budget, and never reads your text.
-- 🫧 **Zero-residue effects.** Page interactions go through a transactional DOM sandbox with four effect tiers. Every lease rolls back, and a self-check proves it.
-- 🔒 **Polite by default.** Pets look away from password fields, step aside for dialogs, stay out of iframes, make no network requests and stay muted until asked. Tested under a strict CSP with Trusted Types enforced.
-- 🔋 **Light on the page.** Up to 60 fps while visible, fewer frames when idle, and nothing at all when the tab is hidden.
-- 🧩 **Built to be extended.** Body, motion, brain and render pipeline are four independent contracts. Mix the official kits with your own code, and check your pet with the same conformance suites the official pets pass.
-- 🧳 **Your own pet, everywhere.** The browser extension lets visitors bring their own pet across sites, and it walks from tab to tab.
+Every frame above is a real effect on a real page, and every one of them is borrowed. When the pet leaves, each change is handed back and the page is byte-for-byte what it was. Pawge never rewrites your content, makes no network requests and never reads the text on the page.
 
 ## Quick start
 
-**A single script tag.** Both official pets are inlined, so it works under a strict `script-src 'self'` CSP if you host the file yourself:
+One script tag is enough. Both official pets are bundled in; host the file yourself and it runs under a strict `script-src 'self'` CSP.
 
 ```html
 <script src="https://unpkg.com/@pawge/sdk/dist/pawge.iife.js"
@@ -56,7 +49,7 @@ Pawge puts a small creature on any web page. It walks along headings, naps on ca
         defer></script>
 ```
 
-**npm:**
+Or install from npm:
 
 ```sh
 npm install @pawge/sdk
@@ -68,56 +61,44 @@ import { OFFICIAL_PETS } from '@pawge/sdk/pets';
 
 const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark, OFFICIAL_PETS.chameleon] });
 await pawge.mount();
-```
 
-**React** (Vue, Svelte and the Web Component work the same way):
-
-```tsx
-import { PawgeCompanion } from '@pawge/sdk/react';
-
-export function App() {
-  return <PawgeCompanion pets="bookmark,chameleon" />;
-}
-```
-
-Then direct the show if you like:
-
-```ts
-pawge.director.goToElement('#pricing');
+// Point at something and it performs there
 pawge.director.castSkill('stamp', { target: 'article p:last-of-type' });
-pawge.director.say('Welcome back!');
 ```
 
-See the [getting started guide](apps/site/src/content/en/start.md) for every option, framework wrapper and FAQ.
+The React, Vue, Svelte and `<pawge-companion>` wrappers, and every option, are in the [getting started guide](apps/site/src/content/en/start.md).
 
-## Meet the pets
+## Safe to install
+
+- **Leaves no trace.** Every page effect goes through a transactional DOM sandbox, is rolled back when the pet leaves, and a self-check proves the page is restored.
+- **Offline and unobservant.** Zero network requests. Perception reads geometry and styles, never text. Pets look away from password fields.
+- **Polite.** Pets step aside for dialogs, stay out of iframes and are muted by default. Tested under a strict CSP with Trusted Types enforced.
+- **Light.** Up to 60 fps while visible, fewer frames when idle, nothing at all when the tab is hidden.
+
+## The pets
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img alt="Bookmark sprite" src=".github/assets/pet-bookmark.png" height="120"><br>
+      <img alt="Bookmark sprite" src=".github/assets/pet-bookmark.png" height="140"><br>
       <b>Bookmark sprite</b> · <code>bookmark</code><br>
-      <sub>A paper sprite that grew up between the pages. Loves reading, loves tidying, quietly proud of it.</sub>
+      <sub>A paper sprite that grew up between the pages. Loves reading and tidying, and is a little proud of it.</sub>
     </td>
     <td align="center" width="50%">
-      <img alt="Pixel chameleon" src=".github/assets/pet-chameleon.png" height="120"><br>
+      <img alt="Pixel chameleon" src=".github/assets/pet-chameleon.png" height="140"><br>
       <b>Pixel chameleon</b> · <code>chameleon</code><br>
       <sub>A curious, slightly shy pixel lizard. Likes to hide and watch, and blushes when found.</sub>
     </td>
   </tr>
   <tr>
-    <td valign="top">
-      Key Stomp · Dog-ear · Letter Juggle · Highlighter · Read Stamp · Magnifier<br>
-      <sub>Three art styles: 2D rig (default), procedural vector and toon 3D</sub>
-    </td>
-    <td valign="top">
-      Camouflage · Tongue Tug · Letter Snatch · Badge Heist · Card Hop · Shed<br>
-      <sub>Bit-packed pixel art</sub>
-    </td>
+    <td valign="top">Key Stomp · Dog-ear · Letter Juggle · Highlighter · Read Stamp · Magnifier<br><sub>Three art styles: 2D rig (default), vector and toon 3D</sub></td>
+    <td valign="top">Camouflage · Tongue Tug · Letter Snatch · Badge Heist · Card Hop · Shed<br><sub>Hand-placed pixel art</sub></td>
   </tr>
 </table>
 
-## Make your own pet
+Want your own pet on other sites too? The [browser extension](apps/extension) (Chromium, Firefox, Safari) brings it along and lets it walk with you from tab to tab.
+
+## Make your own
 
 ```sh
 pnpm create pawge-pet my-pet
@@ -125,13 +106,11 @@ cd my-pet && pnpm install
 pnpm studio
 ```
 
-The scaffold generates a working pet that already passes every conformance suite. Replace it one layer at a time: a body from one of five backends (vector, 2D rig, pixel, atlas or toon 3D), motion, a brain with drives and personality, and skills that play through the sandbox. **Pet Studio** gives you a hostile test page, a backend comparison bench, a tier-by-tier skill inspector and a chaos injector.
+The scaffold is a working pet that already passes every conformance suite. Replace it one layer at a time: a body from one of five backends (vector, 2D rig, pixel, atlas or toon 3D), motion, a brain with a personality, and skills that play through the sandbox. Pet Studio gives you a hostile test page, a tier-by-tier skill inspector and a chaos injector. Read the [pet creation guide](apps/site/src/content/en/create.md).
 
 <p align="center">
-  <img alt="Pet Studio: the two official pets on the topology playground, with the Studio panel listing pets, debug overlays, simulators and the skill inspector." src=".github/assets/studio.png" width="800">
+  <img alt="Pet Studio: the bookmark sprite and the pixel chameleon on the topology playground, with the Studio panel listing pets, debug overlays, simulators and the skill inspector." src=".github/assets/studio.png" width="800">
 </p>
-
-Read the [pet creation guide](apps/site/src/content/en/create.md).
 
 ## How it works
 
@@ -142,9 +121,10 @@ Read the [pet creation guide](apps/site/src/content/en/create.md).
   </picture>
 </p>
 
-The platform and the pets are fully decoupled. The kernel only speaks the contracts in [`@pawge/contracts`](packages/contracts); a pet is any module that implements them. The complete specification is in [`docs/BLUEPRINT_0_TO_1.md`](docs/BLUEPRINT_0_TO_1.md).
+The kernel only speaks the contracts in [`@pawge/contracts`](packages/contracts); a pet is any module that implements them. The complete specification is in [`docs/BLUEPRINT_0_TO_1.md`](docs/BLUEPRINT_0_TO_1.md).
 
-## Packages
+<details>
+<summary>All packages</summary>
 
 | Package | What it is |
 | --- | --- |
@@ -161,11 +141,9 @@ The platform and the pets are fully decoupled. The kernel only speaks the contra
 | [`@pawge/contracts`](packages/contracts) · [`@pawge/vocab`](packages/vocab) | Types for every contract, and their runtime vocabulary |
 | [`@pawge/pet-dummy-box`](pets/dummy-box) | The grey-box reference pet |
 
-Also in this repository: the [browser extension](apps/extension) for Chromium, Firefox and Safari, the [official site](apps/site), and [integration examples](apps/examples) for every entry point.
+Also here: the [official site](apps/site) and [integration examples](apps/examples) for every entry point.
 
-## Browser support
-
-Current stable Chromium, Firefox and Safari, on desktop and mobile. Every capability Pawge relies on has a documented minimum version and a fallback: no WebGL2 switches a pet to its 2D art, no compositor support drops effects to overlays, and pets keep living either way. The [release audit](docs/RELEASE_AUDIT.md) shows how each baseline is tested.
+</details>
 
 ## Development
 
@@ -178,7 +156,7 @@ pnpm --filter @pawge/studio dev   # Pet Studio
 pnpm --filter @pawge/site dev     # the official site
 ```
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. To report a vulnerability, see [SECURITY.md](SECURITY.md).
+Pawge supports current stable Chromium, Firefox and Safari on desktop and mobile; without WebGL2 a pet switches to its 2D art, and the [release audit](docs/RELEASE_AUDIT.md) shows how each baseline is tested. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and see [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## License
 

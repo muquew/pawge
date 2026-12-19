@@ -80,9 +80,10 @@
 
 | 文件 | 尺寸 | 用途 |
 |---|---|---|
-| `.github/assets/banner-{light,dark}.png` | 2560×1280 | README 头图（深浅主题），由 `apps/studio/scripts/render-promo.mjs` 生成 |
-| `.github/assets/promo-{highlight,stamp,tongue}.png` | 1600×1120 | 矢量宣传插画：荧光笔、盖章、舌头叼字；画面不放文字说明，说明写在 README |
+| `.github/assets/banner-{light,dark}.png` | 2560×1280 | README 头图（深浅主题）：左边字标与标语，右边两张短片静帧，由 `apps/studio/scripts/render-promo.mjs` 生成 |
+| `.github/assets/film-{en,zh}.webp` | 800×450，15 fps，29.6 秒循环 | README 宣传短片的动图版；同一条片子的 1920×1080 MP4 用于社交平台与发布页，两者都由 `apps/studio/scripts/render-film.mjs` 生成 |
+| `.github/assets/still-{en,zh}-{pluck,tongue,stamp,camouflage}.jpg` | 1440×900 | README 静帧：从短片布景帧里截出的四个动作瞬间，同样由 `render-film.mjs` 生成 |
+| `.github/assets/studio.png` | 2560×1600 | README 的 Pet Studio 截图，由 `render-promo.mjs` 生成 |
 | `.github/assets/social-preview.png` · `social-preview-zh.png` | 1280×640 | GitHub 社交预览：墨色 Logo、字标和一句标语居中，不加其他元素 |
-| `.github/assets/demo.webp` | 800×450，12 fps | README 演示动图，两只宠物在演示文章页（`apps/studio/demo.html`）上表演，由 `apps/studio/scripts/record-demo.mjs` 录制 |
 | `.github/assets/architecture-{light,dark}.png` | 2400×1160 | README 架构图 |
 | `.github/assets/pet-{bookmark,chameleon}.png` | 透明底 | README 宠物介绍，由 `apps/studio/scripts/render-portraits.mjs` 生成 |

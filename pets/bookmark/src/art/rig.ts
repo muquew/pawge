@@ -154,14 +154,43 @@ function armWeight(x: number, y: number): ReadonlyArray<readonly [string, number
   ];
 }
 
+/**
+ * 轮廓线收细：原设定的外轮廓约 2.5 单位（站高 72 的 1/28），放到页面上的 100–200px 显得笨重廉价。
+ * 设定图 01 的线宽约为站高的 1/40，这里把粗于 2 单位的墨线乘 0.74，细节线保持不变。
+ */
+const OUTLINE_SCALE = 0.74;
+
 function style(p: DesignPart): Omit<RigAttachment, 'type' | 'd'> {
+  const lw = p.lineWidth !== undefined && p.stroke === 'outline' && p.lineWidth >= 2 ? round3(p.lineWidth * OUTLINE_SCALE) : p.lineWidth;
   return {
     fill: p.fill ?? null,
     stroke: p.stroke ?? null,
-    ...(p.lineWidth === undefined ? {} : { lineWidth: p.lineWidth }),
+    ...(lw === undefined ? {} : { lineWidth: lw }),
     ...(p.opacity === undefined ? {} : { opacity: p.opacity }),
   };
 }
+
+/**
+ * 手臂收细：原设定的手臂是一整块胖桨形，放大后像贴上去的面团。沿手臂轴线把横向厚度收到 0.72，
+ * 长度与手的位置不变，更接近设定图 01 的细臂小手。
+ */
+function slimArm(p: DesignPart, pivot: readonly [number, number], hand: readonly [number, number]): DesignPart {
+  const ax = hand[0];
+  const ay = hand[1];
+  const len = Math.hypot(ax, ay) || 1;
+  const ux = ax / len;
+  const uy = ay / len;
+  const d = mapPath(p.d, (x, y) => {
+    const dx = x - pivot[0];
+    const dy = y - pivot[1];
+    const along = dx * ux + dy * uy;
+    const across = (-dx * uy + dy * ux) * 0.72;
+    return [pivot[0] + along * ux - across * uy, pivot[1] + along * uy + across * ux];
+  });
+  return { ...p, d };
+}
+const ARM_R: readonly DesignPart[] = D.armR.map((p) => slimArm(p, A.armR, A.handR));
+const ARM_L: readonly DesignPart[] = D.armL.map((p) => slimArm(p, A.armL, [-A.handR[0], A.handR[1]]));
 
 const rigid = (bone: string, p: DesignPart): RigAttachment => ({ type: 'path', d: onBone(bone, p.d), ...style(p) });
 const skinned = (p: DesignPart, f: (x: number, y: number) => ReadonlyArray<readonly [string, number]>): RigAttachment => ({ type: 'skinnedPath', d: p.d, weights: weigh(p.d, f), ...style(p) });
@@ -192,9 +221,9 @@ function assemble(): Built {
   group('clipBack', 'head', D.clipBack, (p) => rigid('head', p));
   group('legL', 'legL', D.legL, (p) => rigid('legL', p));
   group('legR', 'legR', D.legR, (p) => rigid('legR', p));
-  group('armB', 'armB', D.armL, (p) => rigid('armB', p));
+  group('armB', 'armB', ARM_L, (p) => rigid('armB', p));
   // 前臂两套槽位：纸后（默认）与纸前（前伸动作），共用同一组附件
-  const armIds = D.armR.map((p, i) => {
+  const armIds = ARM_R.map((p, i) => {
     const id = `armU${String(i)}`;
     attachments[id] = skinned(p, armWeight);
     return id;
@@ -271,11 +300,12 @@ const PAPER_SX = { threeQuarter: 0.78, side: 0.5 } as const;
 const FACE_SET: ReadonlySet<string> = new Set(D.faceSlots);
 
 function viewTransformFor(slotId: string): RigSlot['viewTransform'] {
-  if (FACE_SET.has(slotId)) return { threeQuarter: { sx: 0.74, dx: 5.5 }, side: { sx: 0.55, dx: 3.2, clipLeft: 3.2 } };
-  if (slotId.startsWith('armB')) return { threeQuarter: { sx: 0.78, dx: 2 }, side: { hidden: true } };
-  if (slotId.startsWith('armU')) return { threeQuarter: { sx: 0.85 }, side: { sx: 0.6, dx: -7 } };
-  if (slotId.startsWith('legL')) return { threeQuarter: { sx: PAPER_SX.threeQuarter, dx: 1.5 }, side: { sx: 0.4, dx: 2 } };
-  if (slotId.startsWith('legR')) return { threeQuarter: { sx: PAPER_SX.threeQuarter, dx: 1.5 }, side: { sx: 0.4, dx: -1 } };
+  if (FACE_SET.has(slotId)) return { threeQuarter: { sx: 0.86, dx: 4.5 }, side: { sx: 0.55, dx: 3.2, clipLeft: 3.2 } };
+  // 四肢是圆柱：转身只移位、不压扁（设定图 01 的四分之三侧与正侧，手脚粗细与正面相同）
+  if (slotId.startsWith('armB')) return { threeQuarter: { sx: 0.92, dx: 3 }, side: { hidden: true } };
+  if (slotId.startsWith('armU')) return { threeQuarter: { dx: -1 }, side: { sx: 0.9, dx: -7 } };
+  if (slotId.startsWith('legL')) return { threeQuarter: { sx: 0.95, dx: 2.5 }, side: { sx: 0.9, dx: 5 } };
+  if (slotId.startsWith('legR')) return { threeQuarter: { sx: 0.95, dx: 0.5 }, side: { sx: 0.9, dx: -4 } };
   if (slotId.startsWith('knot')) return { threeQuarter: { sx: 0.6, dx: -26 }, side: { sx: 0.1, dx: -12 } };
   return { threeQuarter: { sx: PAPER_SX.threeQuarter }, side: { sx: PAPER_SX.side } };
 }
@@ -316,14 +346,20 @@ export function buildBookmarkRigPack(character: CharacterSpec): RigPackV1 {
         angle: 2.3,
         segments: segs,
         segmentLength: round3((ribbon.segmentLength * ribbon.segments) / segs),
-        restAngle: 0.1,
+        restAngle: 0.06,
         stiffness: 0.09,
         damping: 0.89,
         gravityScale: 0.9,
         maxBend: 0.7,
-        width: [ribbon.widths[0] ?? 5, Math.max(...ribbon.widths) * 0.85],
+        width: [ribbon.widths[0] ?? 5, Math.max(...ribbon.widths) * 0.72],
         token: 'accent',
         layer: 'back',
+        // 设定图 01：正面丝带自结处向外侧甩出再垂落；四分之三侧与正侧时结在纸背，丝带朝身后飘
+        viewAngle: { threeQuarter: 3.7, side: 3.6 },
+        // 原设定 chains.ribbon 的 waveFreq 2.0；幅度按弧度折算，沿链向尾端传播成 S 形
+        wave: { ampRad: 0.13, freqHz: 0.55, phasePerSeg: 0.9 },
+        // 设定图 02：扁平布条、墨线描边、翻面露出深色背面、末端燕尾剪口
+        ribbon: { outlineWidth: 1.35, underside: 0.2, twist: 1.3, bendTwist: 0.8, fork: 0.6, minWidth: 0.72, sheen: 0.8 },
         // 转身时丝带结随纸身转到背后（设定图 01：四分之三侧在远侧边沿，正侧面在纸背）
         viewTransform: { threeQuarter: { sx: 0.6, dx: -26 }, side: { sx: 0.1, dx: -12 } },
       },

@@ -1,38 +1,100 @@
+/* Popup 视觉：沿用 docs/BRAND.md 与 docs/ART_DIRECTION.md 的“纸面”语言。
+   米白纸张、墨色正文、珊瑚红只用于主操作与状态强调。 */
 :root {
   color-scheme: light dark;
-  --paper: #fff3e8;
-  --ink: #3c3633;
+  --paper: #f7f6f4;
+  --sheet: #ffffff;
+  --ink: #1c1a19;
   --line: #f0d9c8;
+  --rule: #f4e4d6;
   --accent: #ea6b58;
+  --accent-ink: #c4503f;
+  --ok: #4f9a6e;
   --muted: #7a6f69;
-  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --shadow: 0 1px 0 #3c363314, 0 6px 16px -10px #3c363340;
+  font: 13px/1.5 "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --paper: #2a2523; --ink: #f6ece4; --line: #4a3f3a; --muted: #b9aca4; }
+  :root {
+    --paper: #221e1c; --sheet: #2b2624; --ink: #f6ece4; --line: #463c37; --rule: #332c29;
+    --muted: #b9aca4; --accent-ink: #f08a79; --shadow: 0 1px 0 #00000040, 0 8px 18px -10px #00000080;
+  }
 }
 * { box-sizing: border-box; }
-body { margin: 0; width: 340px; background: var(--paper); color: var(--ink); }
-main { padding: 12px 14px 16px; }
-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-header h1 { font-size: 15px; margin: 0; flex: 1; }
-.status { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--line) 55%, transparent); }
-section { border-top: 1px solid var(--line); padding: 10px 0 4px; }
-section h2 { font-size: 12px; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
-.row { display: flex; align-items: center; gap: 8px; margin: 6px 0; flex-wrap: wrap; }
-.row > label { flex: 1; display: flex; align-items: center; gap: 6px; }
-button, select, input[type="text"] {
-  font: inherit; color: inherit; background: transparent;
-  border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px;
+body {
+  margin: 0; width: 344px; color: var(--ink);
+  background: var(--paper);
 }
+main { padding: 14px 14px 16px; }
+
+header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+header .logo { width: 28px; height: 28px; border-radius: 8px; box-shadow: var(--shadow); }
+header h1 { font-size: 16px; letter-spacing: 0.01em; margin: 0; flex: 1; font-weight: 700; }
+
+.status {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 0 10px; padding: 8px 11px; border-radius: 10px;
+  background: var(--sheet); border: 1px solid var(--line); box-shadow: var(--shadow);
+}
+.status::before {
+  content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--muted); box-shadow: 0 0 0 3px color-mix(in srgb, var(--muted) 18%, transparent);
+}
+.status[data-state="running"]::before { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+.status[data-state="off"]::before, .status[data-state="yielded"]::before { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+
+section {
+  margin: 10px 0 0; padding: 10px 12px 8px; border-radius: 12px;
+  background: var(--sheet); border: 1px solid var(--line); box-shadow: var(--shadow);
+}
+section h2 {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 4px; font-weight: 700;
+}
+
+.row { display: flex; align-items: center; gap: 8px; margin: 6px 0; flex-wrap: wrap; }
+.row > label { flex: 1; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+
+button, select, input[type="text"] {
+  font: inherit; color: inherit; background: var(--sheet);
+  border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px;
+  transition: border-color 0.15s, background-color 0.15s, transform 0.1s;
+}
+select { padding-right: 6px; }
 button { cursor: pointer; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button:disabled { opacity: 0.55; cursor: default; }
-button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+button:hover:not(:disabled), select:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+button:active:not(:disabled) { transform: translateY(1px); }
+button.primary {
+  background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700;
+  padding: 6px 14px; box-shadow: 0 2px 0 var(--accent-ink);
+}
+button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 90%, #000); border-color: transparent; }
+button:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
+button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 10%, var(--sheet)); }
 input[type="text"] { flex: 1; min-width: 0; }
+
+/* 复选框画成小开关，仍是原生 input，键盘与读屏行为不变。 */
+input[type="checkbox"] {
+  appearance: none; flex: none; margin: 0; cursor: pointer;
+  width: 30px; height: 18px; border-radius: 9px; position: relative;
+  background: var(--line); transition: background-color 0.15s;
+}
+input[type="checkbox"]::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px #0003; transition: transform 0.15s;
+}
+input[type="checkbox"]:checked { background: var(--accent); }
+input[type="checkbox"]:checked::after { transform: translateX(12px); }
+
 .rules { list-style: none; margin: 0; padding: 0; }
-.rules li { display: flex; gap: 6px; align-items: center; padding: 3px 0; }
+.rules li { display: flex; gap: 6px; align-items: center; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+.rules li:last-child { border-bottom: 0; }
 .rules li span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .hint { color: var(--muted); margin: 4px 0; }
-.note { color: var(--accent); min-height: 1.2em; margin: 4px 0; }
-pre { max-height: 180px; overflow: auto; font-size: 11px; background: color-mix(in srgb, var(--line) 40%, transparent); padding: 6px; border-radius: 6px; white-space: pre-wrap; word-break: break-all; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.note { color: var(--accent-ink); min-height: 1.2em; margin: 6px 2px 0; }
+pre {
+  max-height: 180px; overflow: auto; font: 11px/1.45 ui-monospace, "SFMono-Regular", Consolas, monospace;
+  background: var(--paper); border: 1px solid var(--line); padding: 8px; border-radius: 8px; white-space: pre-wrap; word-break: break-all;
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

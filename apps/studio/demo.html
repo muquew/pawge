@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pawge · demo page</title>
+  </head>
+  <body>
+    <!-- 门面演示页（scripts/record-demo.mjs 录 README 演示动图用）：一篇普通博客文章，两只旗舰宠物在上面表演 -->
+    <header class="demo-bar"><span class="demo-dot"></span><span class="demo-dot"></span><span class="demo-dot"></span><span class="demo-url">your-site.com/blog/slow-reading</span></header>
+    <main class="demo-page">
+      <p class="demo-kicker">Notes · 6 min read</p>
+      <h1 id="demo-title">The joy of slow reading</h1>
+      <p id="demo-lead">Some pages deserve a second look. Read a line twice, fold a corner, leave a little mark that says you were here.</p>
+      <div class="demo-cards">
+        <article id="demo-card-1" class="demo-card">
+          <h2>Keep a reading list</h2>
+          <p>Three books a season is plenty. Write down the line that stopped you.</p>
+          <button id="demo-save" type="button">Save for later</button>
+        </article>
+        <article id="demo-card-2" class="demo-card">
+          <h2>Finish one thing</h2>
+          <p>A finished chapter beats ten open tabs. Stamp it and move on.</p>
+          <span class="demo-tag">Done today</span>
+        </article>
+      </div>
+      <pre id="demo-code" class="demo-code"><code>&lt;script src="https://unpkg.com/pawge"&gt;&lt;/script&gt;</code></pre>
+    </main>
+    <script type="module" src="/src/demo.ts"></script>
+  </body>
+</html>

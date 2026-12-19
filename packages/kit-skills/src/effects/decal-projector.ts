@@ -24,8 +24,8 @@ export interface MarkOptions {
 }
 
 const DEFAULT_COLOR: Readonly<Record<DecalKind, string>> = {
-  highlight: 'rgba(255, 221, 64, 0.42)',
-  stamp: 'rgba(214, 48, 49, 0.85)',
+  highlight: 'rgba(255, 214, 64, 0.42)',
+  stamp: 'rgba(214, 72, 58, 0.86)',
   footprint: 'rgba(70, 60, 52, 0.38)',
   shed: 'rgba(120, 180, 255, 0.7)',
   ink: 'rgba(28, 32, 48, 0.75)',
@@ -59,31 +59,95 @@ export function drawDecal(ctx: CanvasRenderingContext2D, kind: DecalKind, r: Rec
   ctx.strokeStyle = color;
   switch (kind) {
     case 'highlight': {
-      // 沿文字行画荧光带：行高按矩形估计，至多三行，从左往右刷开
+      // 荧光笔：沿文字行从左往右刷开，笔头是斜切的扁头——两端斜角、上下沿轻微起伏，
+      // 行首行尾各多刷出一点，像真人划线一样不完全对齐
       const lines = r.height <= 64 ? 1 : Math.min(3, Math.floor(r.height / 28));
       const lh = r.height / lines;
+      const h = Math.max(5, lh * 0.42);
       for (let i = 0; i < lines; i++) {
-        const w = r.width * clamp01(k * lines - i);
-        if (w <= 0) continue;
-        const y = r.y + lh * i + lh * 0.55;
-        ctx.fillRect(r.x, y, w, Math.max(4, lh * 0.38));
+        const lk = clamp01(k * lines - i);
+        if (lk <= 0) continue;
+        const x0 = r.x - 2 + rand() * 3;
+        const x1 = x0 + (r.width + 2) * lk;
+        const y = r.y + lh * i + lh * 0.52 + (rand() - 0.5) * 2;
+        const tilt = (rand() - 0.5) * 1.6;
+        const slant = h * 0.35;
+        ctx.beginPath();
+        ctx.moveTo(x0 + slant, y);
+        const seg = Math.max(1, Math.round((x1 - x0) / 24));
+        for (let j = 1; j <= seg; j++) ctx.lineTo(x0 + slant + ((x1 - x0) * j) / seg, y + tilt * (j / seg) + Math.sin(j * 1.7 + seed) * 0.6);
+        ctx.lineTo(x1 - slant, y + h + tilt);
+        for (let j = seg - 1; j >= 0; j--) ctx.lineTo(x0 - slant + ((x1 - x0) * j) / seg, y + h + tilt * (j / seg) + Math.sin(j * 2.3 + seed) * 0.6);
+        ctx.closePath();
+        ctx.fill();
+        // 笔尾的颜料堆积：收笔处颜色略深
+        if (lk >= 1) {
+          ctx.globalAlpha = clamp01(alpha) * 0.35;
+          ctx.fillRect(x1 - slant - 3, y + 1, 3, h - 1);
+          ctx.globalAlpha = clamp01(alpha);
+        }
       }
       break;
     }
     case 'stamp': {
-      const rad = clamp(Math.min(r.width, r.height) * 0.3, 14, 44) * (1.3 - 0.3 * k);
+      // 印章：落下时从 1.3 倍压到原大并轻微回弹；双圈 + 对勾，印泥边缘有缺墨的断口与零星墨点
+      const land = k < 0.7 ? 1.3 - 0.36 * (k / 0.7) : 0.94 + 0.06 * ((k - 0.7) / 0.3);
+      const rad = clamp(Math.min(r.width, r.height) * 0.3, 16, 46) * land;
       ctx.translate(p.x, p.y);
-      ctx.rotate(-0.25 + rand() * 0.2);
-      ctx.lineWidth = Math.max(2, rad * 0.12);
+      ctx.rotate(-0.22 + rand() * 0.16);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      // 外圈：分段描，随机留出两三道缺墨的断口
+      ctx.lineWidth = Math.max(2.2, rad * 0.13);
+      const gaps = [rand() * Math.PI * 2, rand() * Math.PI * 2, rand() * Math.PI * 2];
+      const sweep = Math.PI * 2 * Math.min(1, k * 1.4);
+      // 同一条路径一次描边：半透明印泥在分段衔接处不会叠出深色珠点
       ctx.beginPath();
-      ctx.arc(0, 0, rad, 0, Math.PI * 2 * k);
+      let pen = false;
+      for (let a = 0; a < sweep; a += 0.06) {
+        const gap = gaps.some((g) => Math.abs(((a - g + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.07);
+        const x = Math.cos(a) * rad;
+        const y = Math.sin(a) * rad;
+        if (gap) pen = false;
+        else if (pen) ctx.lineTo(x, y);
+        else {
+          ctx.moveTo(x, y);
+          pen = true;
+        }
+      }
       ctx.stroke();
-      if (k > 0.5) {
+      // 内圈
+      if (k > 0.35) {
+        ctx.lineWidth = Math.max(1, rad * 0.05);
         ctx.beginPath();
-        ctx.moveTo(-rad * 0.45, 0);
-        ctx.lineTo(-rad * 0.1, rad * 0.35);
-        ctx.lineTo(rad * 0.5, -rad * 0.35);
+        ctx.arc(0, 0, rad * 0.8, 0, Math.PI * 2 * clamp01((k - 0.35) / 0.4));
         ctx.stroke();
+      }
+      // 对勾
+      if (k > 0.5) {
+        const ck = clamp01((k - 0.5) / 0.35);
+        ctx.lineWidth = Math.max(2.4, rad * 0.16);
+        ctx.beginPath();
+        ctx.moveTo(-rad * 0.42, rad * 0.02);
+        const mx = -rad * 0.12;
+        const my = rad * 0.32;
+        if (ck < 0.4) ctx.lineTo(-rad * 0.42 + (mx + rad * 0.42) * (ck / 0.4), rad * 0.02 + (my - rad * 0.02) * (ck / 0.4));
+        else {
+          ctx.lineTo(mx, my);
+          const t = (ck - 0.4) / 0.6;
+          ctx.lineTo(mx + (rad * 0.52 - mx) * t, my + (-rad * 0.36 - my) * t);
+        }
+        ctx.stroke();
+      }
+      // 印泥飞溅：外圈附近几粒小墨点
+      if (k > 0.7) {
+        for (let i = 0; i < 4; i++) {
+          const a = rand() * Math.PI * 2;
+          const d = rad * (1.12 + rand() * 0.18);
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * d, Math.sin(a) * d, 0.8 + rand() * 1.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       break;
     }

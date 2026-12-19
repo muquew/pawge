@@ -17,6 +17,7 @@ export { union, intersects } from './geometry.js';
 export { PuppetBase, isSleepPose, type ChainAnchor, type ChainSlot, type LocalBox, type PuppetBaseOptions } from './puppets/puppet-base.js';
 export { ClipClock, type ClipTiming } from './puppets/clip-clock.js';
 export { RestChain, createRestChain } from './puppets/chains.js';
+export { drawRibbon, isChainRibbonStyle, type ChainRibbonStyle, type RibbonColors } from './puppets/ribbon.js';
 export { parsePath, tracePath, type PathCommand } from './puppets/path.js';
 export type { FrameClip } from './puppets/frame-clips.js';
 export {

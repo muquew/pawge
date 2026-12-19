@@ -7,77 +7,103 @@ export function getStaticPaths() {
 }
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
+const expect = zh ? '它应该怎么做' : 'What it should do';
 const longText = zh
-  ? ['这是一块独立滚动的区域。宠物站在里面的卡片上时，会跟着这块区域一起滚动；滚出可见范围后，它会找路回来，而不是悬在半空。', '它可以在不同的滚动容器之间寻路：从外面的标题跳到这里的卡片，再走到更里面那块区域。', '如果你滚得很快，宠物会先抓紧脚下，等停下来再看看周围。']
-  : ['This area scrolls on its own. A pet standing on a card in here scrolls along with it; once it scrolls out of view, the pet finds its way back instead of hanging in mid-air.', 'Pets path-find between scroll containers: from a heading outside to a card in here, and on into the inner area.', 'Scroll quickly and the pet holds on first, then looks around once things settle.'];
+  ? ['这是一块独立滚动的区域。宠物站在里面的卡片上时，会跟着这块区域一起滚；滚出可见范围后，它会自己找路回来，不会悬在半空。', '它能在不同的滚动区之间寻路：从外面的标题跳到这里的卡片，再走进更里面那一块。', '滚得很快时，它会先抓紧脚下，等停稳了再看看周围。']
+  : ['This area scrolls on its own. A pet standing on a card in here scrolls along with it; once it scrolls out of view, it finds its way back instead of hanging in mid-air.', 'It path-finds between scroll areas: from a heading outside to a card in here, then on into the inner area.', 'Scroll fast and it holds on first, then looks around once things settle.'];
 ---
-<Base lang={lang} path="playground/" title={zh ? '试验场' : 'Playground'} description={zh ? '吸顶栏、嵌套滚动区、跨源 iframe、弹窗、密码框和播放中的视频：亲眼看宠物如何避让与退让。' : 'A sticky bar, nested scroll areas, a cross-origin iframe, dialogs, a password field and a playing video: watch how pets keep out of the way.'}>
-  <h1>{zh ? '试验场' : 'Playground'}</h1>
-  <p class="lead">{zh ? '真实网页里的麻烦地形都在这一页。宠物会避开遮挡、给弹窗让路、在你输入密码时背过身去。试着把它拎起来，拖到各个区域看看。' : 'All the tricky terrain of real web pages is on this one. Pets step behind overlays, make way for dialogs and turn their backs while you type a password. Pick one up and drag it around.'}</p>
+<Base lang={lang} path="playground/" title={zh ? '试验场' : 'Playground'} description={zh ? '吸顶栏、嵌套滚动区、跨源 iframe、弹窗、密码框和播放中的视频。亲眼看宠物怎么避让。' : 'A sticky bar, nested scroll areas, a cross-origin iframe, dialogs, a password field and a playing video. Watch how the pets keep out of the way.'}>
+  <div class="container">
+    <header class="page-head">
+      <p class="eyebrow">{zh ? '试验场' : 'Playground'}</p>
+      <h1 class="title-1">{zh ? '真实网页里的麻烦，都在这一页。' : 'Every awkward corner of the real web, on one page.'}</h1>
+      <p class="lead">{zh ? '不信宠物不会弄坏页面？在这里亲手试。每一块都写明了它应该怎么做，做不到就是我们的 bug。' : 'Not convinced the pets will never break a page? Try it yourself. Each area says what the pet should do; if it doesn’t, that’s our bug.'}</p>
+    </header>
 
-  <div class="pg-sticky" id="pg-sticky">{zh ? '吸顶栏：滚动时它一直在上面，宠物不会被它挡住，也不会站在它后面。' : 'Sticky bar: it stays on top while you scroll; pets are never hidden behind it.'}</div>
+    <div class="pg-sticky" id="pg-sticky"><b>{zh ? '吸顶栏' : 'Sticky bar'}</b>{zh ? '滚动时一直在顶上。宠物不会被它挡住，也不会躲到它后面。' : 'Stays on top as you scroll. Pets are never hidden behind it.'}</div>
 
-  <section aria-labelledby="pg-scroll-title">
-    <h2 id="pg-scroll-title">{zh ? '嵌套滚动区' : 'Nested scroll areas'}</h2>
-    <div class="pg-scroll" id="pg-scroll" tabindex="0" role="region" aria-label={zh ? '外层滚动区' : 'Outer scroll area'}>
-      {longText.map((p) => <p>{p}</p>)}
-      <div class="card"><h3>{zh ? '卡片：可以站' : 'A card to stand on'}</h3><p>{zh ? '宠物喜欢卡片的上沿。' : 'Pets like the top edge of a card.'}</p><button type="button">{zh ? '一个按钮' : 'A button'}</button></div>
-      <div class="inner-scroll" id="pg-inner" tabindex="0" role="region" aria-label={zh ? '内层滚动区' : 'Inner scroll area'}>
-        {longText.map((p) => <p>{p}</p>)}
-        <div class="card"><p>{zh ? '更里面的一张卡片。' : 'A card further in.'}</p></div>
-      </div>
-      {longText.map((p) => <p>{p}</p>)}
+    <div class="pg-zones">
+      <section class="pg-zone" aria-labelledby="pg-scroll-title">
+        <div>
+          <h2 id="pg-scroll-title">{zh ? '嵌套滚动区' : 'Nested scroll areas'}</h2>
+          <p>{zh ? '外层能滚，里面还套着一块能滚的区域。' : 'An area that scrolls, with another scrolling area inside.'}</p>
+          <p class="pg-expect"><strong>{expect}</strong>{zh ? '站在卡片上时跟着一起滚；滚出视野后自己走回来。' : 'Rides along when standing on a card; walks back once scrolled out of view.'}</p>
+        </div>
+        <div class="pg-scroll" id="pg-scroll" tabindex="0" role="region" aria-label={zh ? '外层滚动区' : 'Outer scroll area'}>
+          {longText.map((p) => <p>{p}</p>)}
+          <div class="pg-card"><h3>{zh ? '可以站的卡片' : 'A card to stand on'}</h3><p>{zh ? '宠物喜欢卡片的上沿。' : 'Pets like the top edge of a card.'}</p><button type="button">{zh ? '一个按钮' : 'A button'}</button></div>
+          <div class="inner-scroll" id="pg-inner" tabindex="0" role="region" aria-label={zh ? '内层滚动区' : 'Inner scroll area'}>
+            {longText.map((p) => <p>{p}</p>)}
+            <div class="pg-card"><p>{zh ? '更里面的一张卡片。' : 'A card further in.'}</p></div>
+          </div>
+          {longText.map((p) => <p>{p}</p>)}
+        </div>
+      </section>
+
+      <section class="pg-zone" aria-labelledby="pg-frame-title">
+        <div>
+          <h2 id="pg-frame-title">{zh ? '跨源 iframe' : 'Cross-origin iframe'}</h2>
+          <p>{zh ? '右边的框架以 sandbox 加载，对本页来说是另一个网站。' : 'The frame is sandboxed, so to this page it is another site.'}</p>
+          <p class="pg-expect"><strong>{expect}</strong>{zh ? '不走进去，也看不见里面；把它拎着拖过框架，拖拽不会断。' : 'Never walks in and cannot see inside; drag it across and the drag never breaks.'}</p>
+        </div>
+        <iframe class="pg-frame" id="pg-frame" sandbox="" src={href(lang, 'playground/frame/')} title={zh ? '跨源内嵌页面' : 'Cross-origin embedded page'} loading="lazy"></iframe>
+      </section>
+
+      <section class="pg-zone" aria-labelledby="pg-modal-title">
+        <div>
+          <h2 id="pg-modal-title">{zh ? '弹窗' : 'Dialogs'}</h2>
+          <p>{zh ? '一个原生 dialog，一个 z-index 很高的普通 div。' : 'A native dialog, and a plain div with a huge z-index.'}</p>
+          <p class="pg-expect"><strong>{expect}</strong>{zh ? '弹窗一开就退到幕后，暂停一切技能；关上后再回来。' : 'Steps behind the moment a dialog opens and pauses every skill; comes back when it closes.'}</p>
+        </div>
+        <div>
+          <div class="pg-actions">
+            <button type="button" id="open-dialog" hidden>{zh ? '打开原生 <dialog>' : 'Open a native <dialog>'}</button>
+            <button type="button" id="open-modal" class="secondary" hidden>{zh ? '打开自定义弹窗' : 'Open a custom modal'}</button>
+          </div>
+          <noscript><p class="muted">{zh ? '弹窗演示需要 JavaScript。' : 'The dialog demos need JavaScript.'}</p></noscript>
+        </div>
+        <dialog id="pg-dialog" aria-labelledby="pg-dialog-title">
+          <h3 id="pg-dialog-title">{zh ? '原生 dialog' : 'Native dialog'}</h3>
+          <p>{zh ? '它在浏览器的顶层，宠物在它后面。' : 'It lives in the browser’s top layer; the pets are behind it.'}</p>
+          <button type="button" data-close>{zh ? '关闭' : 'Close'}</button>
+        </dialog>
+        <div class="pg-modal" id="pg-modal" role="dialog" aria-modal="true" aria-labelledby="pg-modal-heading" hidden>
+          <div class="pg-modal-box">
+            <h3 id="pg-modal-heading">{zh ? '自定义弹窗' : 'Custom modal'}</h3>
+            <p>{zh ? '一个普通的 div，z-index 很高。Pawge 认得出它，会把舞台退到它后面。' : 'A plain div with a very high z-index. Pawge recognises it and moves its stage behind it.'}</p>
+            <button type="button" data-close>{zh ? '关闭' : 'Close'}</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="pg-zone" aria-labelledby="pg-sensitive-title">
+        <div>
+          <h2 id="pg-sensitive-title">{zh ? '密码与支付框' : 'Password and payment fields'}</h2>
+          <p>{zh ? '在任意一个框里点一下。这里没有提交按钮，什么也不会发出去。' : 'Click into either field. There is no submit button; nothing is sent anywhere.'}</p>
+          <p class="pg-expect"><strong>{expect}</strong>{zh ? '立刻背过身或捂住眼睛，离开这片区域。它从不读取你输入的内容。' : 'Turns away or covers its eyes at once and leaves the area. It never reads what you type.'}</p>
+        </div>
+        <fieldset class="pg-fields">
+          <legend>{zh ? '演示用，不会发送' : 'Demo only, nothing is sent'}</legend>
+          <label for="pg-password">{zh ? '密码' : 'Password'}</label>
+          <input type="password" id="pg-password" autocomplete="new-password" />
+          <label for="pg-card">{zh ? '卡号' : 'Card number'}</label>
+          <input type="text" id="pg-card" inputmode="numeric" autocomplete="cc-number" />
+        </fieldset>
+      </section>
+
+      <section class="pg-zone" aria-labelledby="pg-video-title">
+        <div>
+          <h2 id="pg-video-title">{zh ? '播放中的视频' : 'A playing video'}</h2>
+          <p>{zh ? '一段静音循环的小视频。' : 'A short, muted, looping clip.'}</p>
+          <p class="pg-expect"><strong>{expect}</strong>{zh ? '不站在画面上，也不出声。' : 'Stays off the picture and keeps quiet.'}</p>
+        </div>
+        <video id="pg-video" autoplay muted loop playsinline controls width="320" height="180" aria-label={zh ? '循环播放的演示视频：两个方块来回移动' : 'Looping demo video: two squares moving back and forth'}>
+          <source src="/media/shapes.webm" type="video/webm" />
+          <source src="/media/shapes.mp4" type="video/mp4" />
+        </video>
+      </section>
     </div>
-  </section>
-
-  <section aria-labelledby="pg-frame-title">
-    <h2 id="pg-frame-title">{zh ? '跨源 iframe' : 'Cross-origin iframe'}</h2>
-    <p>{zh ? '下面的框架以 sandbox 方式加载，对本页来说是另一个源。' : 'The frame below is sandboxed, so it is a different origin from this page.'}</p>
-    <iframe class="pg-frame" id="pg-frame" sandbox="" src={href(lang, 'playground/frame/')} title={zh ? '跨源内嵌页面' : 'Cross-origin embedded page'} loading="lazy"></iframe>
-  </section>
-
-  <section aria-labelledby="pg-modal-title">
-    <h2 id="pg-modal-title">{zh ? '弹窗' : 'Dialogs'}</h2>
-    <p>{zh ? '弹窗打开时，宠物退到幕后、暂停一切主动技能；关上后再回来。' : 'While a dialog is open, pets step back and pause every skill; they return when it closes.'}</p>
-    <div class="row">
-      <button type="button" id="open-dialog" hidden>{zh ? '打开原生 <dialog>' : 'Open a native <dialog>'}</button>
-      <button type="button" id="open-modal" hidden>{zh ? '打开自定义弹窗' : 'Open a custom modal'}</button>
-    </div>
-    <noscript><p class="muted">{zh ? '弹窗演示需要 JavaScript。' : 'The dialog demos need JavaScript.'}</p></noscript>
-    <dialog id="pg-dialog" aria-labelledby="pg-dialog-title">
-      <h3 id="pg-dialog-title">{zh ? '原生 dialog' : 'Native dialog'}</h3>
-      <p>{zh ? '它在浏览器的顶层，宠物在它后面。' : 'It lives in the browser’s top layer; the pets are behind it.'}</p>
-      <button type="button" data-close>{zh ? '关闭' : 'Close'}</button>
-    </dialog>
-    <div class="pg-modal" id="pg-modal" role="dialog" aria-modal="true" aria-labelledby="pg-modal-heading" hidden>
-      <div class="pg-modal-box">
-        <h3 id="pg-modal-heading">{zh ? '自定义弹窗' : 'Custom modal'}</h3>
-        <p>{zh ? '一个普通的 div，z-index 很高。Pawge 能认出它，并让舞台退到它后面。' : 'A plain div with a very high z-index. Pawge recognises it and moves its stage behind it.'}</p>
-        <button type="button" data-close>{zh ? '关闭' : 'Close'}</button>
-      </div>
-    </div>
-  </section>
-
-  <section aria-labelledby="pg-sensitive-title">
-    <h2 id="pg-sensitive-title">{zh ? '密码与支付框' : 'Password and payment fields'}</h2>
-    <p>{zh ? '在下面任意一个框里点一下：宠物会立刻背过身或捂住眼睛，并离开这片区域。Pawge 从不读取你输入的内容；这里也没有提交按钮。' : 'Click into either field: the pet immediately turns away or covers its eyes and leaves the area. Pawge never reads what you type, and there is no submit button here.'}</p>
-    <fieldset class="card pg-fields">
-      <legend>{zh ? '演示用，不会发送' : 'Demo only, nothing is sent'}</legend>
-      <label for="pg-password">{zh ? '密码' : 'Password'}</label>
-      <input type="password" id="pg-password" autocomplete="new-password" />
-      <label for="pg-card">{zh ? '卡号' : 'Card number'}</label>
-      <input type="text" id="pg-card" inputmode="numeric" autocomplete="cc-number" />
-    </fieldset>
-  </section>
-
-  <section aria-labelledby="pg-video-title">
-    <h2 id="pg-video-title">{zh ? '播放中的视频' : 'A playing video'}</h2>
-    <p>{zh ? '页面在播放音视频时，宠物不会站在画面上，也不出声。' : 'While the page plays audio or video, pets stay off the picture and keep quiet.'}</p>
-    <video id="pg-video" autoplay muted loop playsinline controls width="320" height="180" aria-label={zh ? '循环播放的演示视频：两个方块来回移动' : 'Looping demo video: two squares moving back and forth'}>
-      <source src="/media/shapes.webm" type="video/webm" />
-      <source src="/media/shapes.mp4" type="video/mp4" />
-    </video>
-  </section>
+  </div>
 
   <script>
     import { startPlayground } from '../../../scripts/playground';

@@ -65,6 +65,6 @@ export default defineConfig({
     // 作者宠物与 Studio 用同一份 Pawge 包，内核与宠物之间的类与符号才对得上
     dedupe: ['@pawge/contracts', '@pawge/vocab', '@pawge/kit-skills', '@pawge/kit-motion', '@pawge/kit-brain', '@pawge/kit-render-2d', '@pawge/kit-render-3d', '@pawge/testkit'],
   },
-  build: { target: 'es2022', sourcemap: true, rollupOptions: { input: { main: 'index.html', frame: 'frame.html', roam: 'roam.html', art: 'art.html', strict: 'strict.html' } } },
+  build: { target: 'es2022', sourcemap: true, rollupOptions: { input: { main: 'index.html', frame: 'frame.html', roam: 'roam.html', art: 'art.html', strict: 'strict.html', portrait: 'portrait.html', demo: 'demo.html' } } },
   preview: { headers: { 'Content-Security-Policy': STUDIO_CSP } },
 });

@@ -28,9 +28,9 @@ interface Cell {
   unsupported: boolean;
 }
 
-/** 格子画布的逻辑尺寸：宽 1.4 倍身高、高 1.5 倍身高 */
+/** 格子画布的逻辑尺寸：宽 2.2 倍身高（容得下变色龙这类横向长的角色）、高 1.5 倍身高 */
 export function cellSize(size: number): { w: number; h: number } {
-  return { w: Math.round(size * 1.4), h: Math.round(size * 1.5) };
+  return { w: Math.round(size * 2.2), h: Math.round(size * 1.5) };
 }
 
 export class PreviewEngine {

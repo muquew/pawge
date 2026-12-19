@@ -17,6 +17,7 @@ import { HitTestHelper } from '../hit-test.js';
 import { PaletteRemapper, type PaletteToken } from '../palette.js';
 import { affine, applyX, applyY, multiply, rotationOf, setTRS, type Affine } from './affine.js';
 import { createRestChain } from './chains.js';
+import { drawRibbon, type ChainRibbonStyle } from './ribbon.js';
 
 /** 局部包围框：以脚底中心为原点、scale = 1 的角色像素，y 向下为正（顶部为负数） */
 /**
@@ -48,6 +49,8 @@ export interface ChainSlot {
   readonly token: PaletteToken;
   /** 画在躯体之后还是之前 */
   readonly layer: 'back' | 'front';
+  /** 布带风格（描边、翻面、燕尾）；缺省画成渐细圆头线条 */
+  readonly ribbon?: ChainRibbonStyle | undefined;
 }
 
 export interface ChainAnchor {
@@ -55,6 +58,8 @@ export interface ChainAnchor {
   y: number;
   /** 局部坐标系中的根部朝向（弧度，未镜像） */
   angle: number;
+  /** 静止弯曲方向：-1 时反卷（如转身后丝带改向身后飘）；缺省 1 */
+  curl?: -1 | 1;
 }
 
 export interface PuppetBaseOptions {
@@ -187,6 +192,10 @@ export abstract class PuppetBase implements PuppetAdapter {
   protected drawChain(ctx: CanvasRenderingContext2D, slot: ChainSlot, chain: PhysicsChain): void {
     const nodes = chain.nodes;
     const s = this.#scale();
+    if (slot.ribbon) {
+      drawRibbon(ctx, nodes, [slot.width[0] * s, slot.width[1] * s], slot.ribbon, { front: this.palette.rgb(slot.token), outline: this.palette.rgb('outline') }, s);
+      return;
+    }
     ctx.strokeStyle = this.palette.css(slot.token);
     ctx.lineCap = 'round';
     for (let i = 0; i + 1 < nodes.length; i++) {
@@ -381,7 +390,8 @@ export abstract class PuppetBase implements PuppetAdapter {
       const dy = applyY(m, c.anchor.x + Math.cos(c.anchor.angle), c.anchor.y + Math.sin(c.anchor.angle)) - wy;
       // 静止弯曲角在镜像时反向
       const det = (m[0] ?? 1) * (m[3] ?? 1) - (m[1] ?? 0) * (m[2] ?? 0);
-      const root = { x: wx, y: wy, angleRad: Math.atan2(dy, dx), mirror: det < 0 ? (-1 as const) : (1 as const) };
+      const flip = (det < 0 ? -1 : 1) * (c.anchor.curl ?? 1);
+      const root = { x: wx, y: wy, angleRad: Math.atan2(dy, dx), mirror: flip < 0 ? (-1 as const) : (1 as const) };
       if (!c.started) {
         c.chain.reset(root);
         c.started = true;

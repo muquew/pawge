@@ -1,35 +1,26 @@
 ---
-/** Markdown 文档页：目录 + 正文。正文来自 content/<lang>/<slug>.md，构建期渲染为纯 HTML，禁用 JS 时完整可读 */
-import type { MarkdownHeading, MarkdownInstance } from 'astro';
-import Base from '../layouts/Base.astro';
+/** Markdown 文档页：正文来自 content/<lang>/<slug>.md，构建期渲染为纯 HTML，禁用 JS 时完整可读 */
+import type { MarkdownInstance } from 'astro';
+import DocShell from './DocShell.astro';
 import { DOC_PAGES, type DocSlug } from '../data/docs';
 import type { Lang } from '../i18n/ui';
 
 interface Props {
   lang: Lang;
   slug: DocSlug;
+  /** 写在 Markdown 之前的小节（由 intro 插槽提供），也要进目录 */
+  preToc?: ReadonlyArray<readonly [string, string]>;
+  wide?: boolean;
 }
-const { lang, slug } = Astro.props;
+const { lang, slug, preToc = [], wide = false } = Astro.props;
 const page = DOC_PAGES[slug];
 const docs = import.meta.glob<MarkdownInstance<Record<string, never>>>('../content/*/*.md', { eager: true });
 const doc = docs[`../content/${lang}/${slug}.md`];
 if (doc === undefined) throw new Error(`缺少文档 content/${lang}/${slug}.md`);
 const { Content } = doc;
-const toc: MarkdownHeading[] = doc.getHeadings().filter((h) => h.depth === 2);
-const zh = lang === 'zh';
+const toc = doc.getHeadings().filter((h) => h.depth === 2).map((h) => [h.slug, h.text] as const);
 ---
-<Base lang={lang} path={page.path} title={page.title[lang]} description={page.description[lang]}>
-  <div class="doc">
-    <nav class="toc" aria-label={zh ? '本页目录' : 'On this page'}>
-      <p class="toc-title">{zh ? '本页目录' : 'On this page'}</p>
-      <ol>
-        {toc.map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}
-      </ol>
-    </nav>
-    <article class="prose">
-      <h1>{page.title[lang]}</h1>
-      <p class="lead">{page.description[lang]}</p>
-      <Content />
-    </article>
-  </div>
-</Base>
+<DocShell lang={lang} path={page.path} title={page.title[lang]} description={page.description[lang]} toc={[...preToc, ...toc]} wide={wide} docs={page.path.startsWith('docs/')}>
+  <slot name="intro" slot="intro" />
+  <Content />
+</DocShell>

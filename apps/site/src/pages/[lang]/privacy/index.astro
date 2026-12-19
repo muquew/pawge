@@ -1,9 +1,29 @@
 ---
 import DocPage from '../../../components/DocPage.astro';
+import Icon from '../../../components/Icon.astro';
 import { langPaths, type Lang } from '../../../i18n/ui';
 
 export function getStaticPaths() {
   return langPaths();
 }
+const lang = Astro.params.lang as Lang;
+const zh = lang === 'zh';
+const pledges = zh
+  ? [
+      ['offline', '不联网', '运行时零请求。宠物、图片、声音都打包在里面。'],
+      ['eye', '不偷看', '从不读取输入框、密码、Cookie 和剪贴板。'],
+      ['restore', '不留痕', '借走的效果离开时自检复原，页面一字不差。'],
+      ['shield', '数据在你手里', '只存几个数字，随时导出看，一键清零。'],
+    ]
+  : [
+      ['offline', 'Offline', 'Zero runtime requests. Pets, images and sounds all ship in the package.'],
+      ['eye', 'Never peeks', 'Never reads inputs, passwords, cookies or the clipboard.'],
+      ['restore', 'No trace', 'Everything borrowed is checked and restored on exit.'],
+      ['shield', 'Your data', 'Only a few numbers are kept. Export them any time, erase them in one click.'],
+    ];
 ---
-<DocPage lang={Astro.params.lang as Lang} slug="privacy" />
+<DocPage lang={lang} slug="privacy">
+  <ul class="pledges" slot="intro" aria-label={zh ? '四条承诺' : 'Four promises'}>
+    {pledges.map(([icon, title, text]) => <li class="pledge"><span class="icon-sm"><Icon name={icon as 'eye'} /></span><strong>{title}</strong><span>{text}</span></li>)}
+  </ul>
+</DocPage>

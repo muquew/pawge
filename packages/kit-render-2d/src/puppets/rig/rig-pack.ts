@@ -1,6 +1,7 @@
 import type { ContactMarker } from '@pawge/contracts';
 import type { PaletteToken } from '../../palette.js';
 import { flattenPoints, parsePath } from '../path.js';
+import { isChainRibbonStyle, type ChainRibbonStyle } from '../ribbon.js';
 
 /**
  * RigPack v1：2D 骨骼绑定资产（蓝图 2.3、8.1 第 2 条）。纯 JSON，可由 Studio 从 SVG 部件绑骨导出。
@@ -168,6 +169,12 @@ export interface RigChain {
   readonly width: readonly [number, number];
   readonly token: PaletteToken;
   readonly layer: 'back' | 'front';
+  /** 布料飘动（见 PhysicsChainSpec.wave） */
+  readonly wave?: { readonly ampRad: number; readonly freqHz: number; readonly phasePerSeg: number } | undefined;
+  /** 非正面视角下链根朝向（骨骼局部弧度）：转身后结到了纸背，丝带改向身后飘 */
+  readonly viewAngle?: Readonly<Partial<Record<RigView, number>>> | undefined;
+  /** 布带风格（第 2.4 节美术底座：描边、翻面背色、燕尾）；缺省为渐细线条 */
+  readonly ribbon?: ChainRibbonStyle | undefined;
   /** 视角变形：转身时链根在根空间的水平压缩与平移（只用 sx / dx），与插槽的 viewTransform 同义 */
   readonly viewTransform?: Readonly<Partial<Record<RigView, RigViewTransform>>> | undefined;
 }
@@ -412,6 +419,11 @@ export function validateRigPack(raw: unknown): string[] {
         if (!Array.isArray(c['width']) || c['width'].length !== 2) p.push(`${w} 的 width 必须是 [根宽, 尖宽]`);
         if (!TOKENS.has(String(c['token']))) p.push(`${w} 的 token 必须是色板令牌`);
         if (c['layer'] !== 'back' && c['layer'] !== 'front') p.push(`${w} 的 layer 必须是 back 或 front`);
+        const wv = c['wave'];
+        if (wv !== undefined && (!isObj(wv) || !finite(wv['ampRad']) || !finite(wv['freqHz']) || wv['freqHz'] < 0 || !finite(wv['phasePerSeg']))) p.push(`${w} 的 wave 必须含有限数 ampRad / freqHz / phasePerSeg`);
+        const va = c['viewAngle'];
+        if (va !== undefined && (!isObj(va) || Object.entries(va).some(([k, v]) => !['front', 'threeQuarter', 'side'].includes(k) || !finite(v)))) p.push(`${w} 的 viewAngle 必须是 视角 → 有限弧度`);
+        if (c['ribbon'] !== undefined && !isChainRibbonStyle(c['ribbon'])) p.push(`${w} 的 ribbon 风格参数越界或缺项`);
         checkViewTransform(w, c['viewTransform']);
       }
   }

@@ -1,15 +1,13 @@
-import { createVerletChain } from '@pawge/kit-motion';
-import { createRigPuppet, parseColor } from '@pawge/kit-render-2d';
+import { parseColor } from '@pawge/kit-render-2d';
 import { frameInput, TEST_VIEWPORT } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { BOOKMARK_CHARACTER, BOOKMARK_PRIVATE_POSES, buildBookmarkRigPack } from '../src/index.js';
+import { BOOKMARK_CHARACTER, BOOKMARK_PRIVATE_POSES, createBookmarkPuppet } from '../src/index.js';
 
 /**
- * 双主题 × 三档尺寸的剪影检查（蓝图 2.4 第 3 条、实施计划 P4.2 验收）：默认方案（2D 骨骼）的每个姿态
+ * 双主题 × 三档尺寸的剪影检查（蓝图 2.4 第 3 条、实施计划 P4.2 验收）：纸片造型的每个姿态
  * 在亮 / 暗背景、80 / 120 / 240px 下都画得出、轮廓对背景 >= 3:1；四个私有姿态的剪影与站立明显不同。
  */
 const character = BOOKMARK_CHARACTER;
-const PACK = buildBookmarkRigPack(character);
 // 蓝图 2.4 第 3 条的两种参照背景
 const BG = { light: '#ffffff', dark: '#111111' } as const;
 const SIZES = [80, 120, 240] as const;
@@ -44,10 +42,10 @@ function shoot(pose: string, size: number, theme: 'light' | 'dark'): Shot {
   ctx.fillStyle = BG[theme];
   ctx.fillRect(0, 0, w, h);
   const vp = { ...TEST_VIEWPORT, scale, theme };
-  const p = createRigPuppet({ character, pack: PACK, chainFactory: createVerletChain });
+  const p = createBookmarkPuppet('paper');
   p.mount(vp);
   for (let i = 0; i < 90; i++) p.step(1 / 60, frameInput(pose, { x: w / 2, y: h - size * 0.35, turnTarget: 0 }));
-  p.render2D(ctx, vp);
+  p.render2D?.(ctx, vp);
   p.dispose();
   const px = ctx.getImageData(0, 0, w, h).data;
   const mask = new Uint8Array(w * h);
@@ -90,7 +88,7 @@ function iou(a: Shot, b: Shot): number {
 }
 
 describe('书签精灵剪影：双主题 × 三档尺寸（蓝图 2.4 第 3 条）', () => {
-  const poses = Object.keys(PACK.clips);
+  const poses = character.poses;
   for (const theme of ['light', 'dark'] as const) {
     for (const size of SIZES) {
       it(`${theme} · ${String(size)}px：全部 ${String(poses.length)} 个姿态都画得出，轮廓对背景 >= 3:1`, () => {

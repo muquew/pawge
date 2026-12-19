@@ -412,9 +412,10 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     cycle: 1.6,
     loop: false,
     rig: ({ u }) => {
-      const k = Math.sin(clamp(u, 0, 1) * Math.PI);
-      const tug = u > 0.35 && u < 0.75 ? 0.15 * wave((u - 0.35) * 5) : 0;
-      return R({ fA: 0.3 + 2.55 * k, fE: 1.2 * k + tug, nA: 0.25 + 1.6 * k, nE: 0.2, sy: 1 + 0.06 * k, bow: -0.1 * k, bend: -0.06 * k, dy: -1 * k });
+      // Reach up to the tassel cord, hold it and give it a few tugs (the pose stays up until the skill moves on)
+      const k = smooth(clamp(u / 0.25, 0, 1));
+      const tug = u > 0.3 && u < 0.9 ? 0.18 * wave((u - 0.3) * 6) : 0;
+      return R({ fA: 0.3 + 2.6 * k, fE: 1.2 * k + tug, nA: 0.25 + 2.3 * k, nE: 0.5 * k - tug, sy: 1 + 0.07 * k, bow: -0.14 * k, bend: -0.08 * k, rot: -0.07 * k, dy: -1.2 * k, look: -0.6 * k });
     },
   },
   'x-pageTurn': {
@@ -715,7 +716,8 @@ export function createBookmarkPaperBody(): VectorBody {
   return {
     poses: POSE_NAMES,
     expressions: [...CORE_EXPRESSIONS, ...BOOKMARK_PRIVATE_EXPRESSIONS],
-    markers: CONTACT_MARKERS,
+    // A paper sprite has no tongue: every other contact marker is emitted by some pose
+    markers: CONTACT_MARKERS.filter((m) => m !== 'tongueReach' && m !== 'tongueRetract'),
     timing,
     box(s) {
       return scaleBox(figureBox(compute(s), false), u(s));
@@ -884,7 +886,9 @@ let fw = 1;
 function lineWeight(ctx: CanvasRenderingContext2D): number {
   const m = typeof ctx.getTransform === 'function' ? ctx.getTransform() : null;
   const d = m ? Math.hypot(m.a, m.b) : 2;
-  return clamp((d / 2.4) ** -0.38, 0.42, 1);
+  // Thinner ink as the sprite grows, but never too thin: a paper-white body on a white page
+  // is only as readable as its outline (~2.8 device px minimum)
+  return Math.max(clamp((d / 2.4) ** -0.38, 0.42, 1), 2.8 / (OUTLINE * d));
 }
 
 function drawLeg(ctx: CanvasRenderingContext2D, leg: Leg, ink: Inks, far: boolean, back: boolean): void {
@@ -1047,7 +1051,7 @@ function paperGrain(ctx: CanvasRenderingContext2D, path: () => void): void {
   if (!tile) return;
   const pat = ctx.createPattern(tile, 'repeat');
   if (!pat) return;
-  if (typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix([0.3, 0, 0, 0.3, 0, 0]));
+  if (typeof DOMMatrix !== 'undefined' && typeof pat.setTransform === 'function') pat.setTransform(new DOMMatrix([0.3, 0, 0, 0.3, 0, 0]));
   ctx.save();
   ctx.globalCompositeOperation = 'multiply';
   ctx.globalAlpha = 0.14;
@@ -1415,7 +1419,7 @@ function drawCurl(ctx: CanvasRenderingContext2D, s: VectorDrawState, f: Frame): 
   g.addColorStop(1, ink.paperLo);
   ctx.fillStyle = g;
   ctx.strokeStyle = ink.line;
-  ctx.lineWidth = 1.1;
+  ctx.lineWidth = OUTLINE * weight;
   ctx.beginPath();
   ctx.moveTo(-len / 2, cy - r);
   ctx.lineTo(len / 2, cy - r);
@@ -1441,7 +1445,7 @@ function drawCurl(ctx: CanvasRenderingContext2D, s: VectorDrawState, f: Frame): 
   ctx.ellipse(-len / 2, cy, r * 0.42, r, 0, 0, TAU);
   ctx.fill();
   ctx.stroke();
-  ctx.lineWidth = 0.7;
+  ctx.lineWidth = 0.7 * fw;
   ctx.strokeStyle = ink.lineSoft;
   ctx.beginPath();
   for (let i = 0; i <= 30; i++) {
@@ -1455,7 +1459,7 @@ function drawCurl(ctx: CanvasRenderingContext2D, s: VectorDrawState, f: Frame): 
   ctx.stroke();
   // sleeping face on the roll
   ctx.strokeStyle = ink.ink;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = fw;
   const fx = 5;
   for (const x of [fx - 3.4, fx + 3.4]) {
     ctx.beginPath();

@@ -8,14 +8,14 @@ describe('扩展设置与按站点规则（蓝图 7.7 第 4、5 条）', () => {
     expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS);
     const s = sanitizeSettings({
       pets: ['chameleon', 'wolf', 'chameleon', 'bookmark'],
-      variants: { bookmark: 'toon3d', chameleon: '<script>', wolf: 'x' },
+      variants: { bookmark: 'paper', chameleon: '<script>', wolf: 'x' },
       muted: 'yes',
       skillFrequency: 'lively',
       domEffects: 'everything',
       siteRules: [{ host: 'HTTPS://www.Example.com/path', off: true }, { host: 'example.com', muted: true }, { host: 'not a host' }, 7],
     });
     expect(s.pets).toEqual(['chameleon', 'bookmark']);
-    expect(s.variants).toEqual({ bookmark: 'toon3d' });
+    expect(s.variants).toEqual({ bookmark: 'paper' });
     expect(s.muted).toBe(true);
     expect(s.skillFrequency).toBe('lively');
     expect(s.domEffects).toBe('full');

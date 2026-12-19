@@ -1,11 +1,9 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
-    <img alt="Pawge. Turn any webpage into its little world. The bookmark sprite peeks over a browser window while the pixel chameleon crouches at its corner." src=".github/assets/banner-light.png" width="100%">
+    <img alt="Pawge. Keep a pet on your page. Two real frames from the film: the bookmark sprite stamps a paragraph it finished, and the pixel chameleon turns yellow on a yellow card." src=".github/assets/banner-light.png" width="100%">
   </picture>
 </p>
-
-<h3 align="center">A tiny companion that lives on your web page, and plays with what it finds there.</h3>
 
 <p align="center">
   <a href="#quick-start"><b>Quick start</b></a> ·
@@ -18,33 +16,48 @@
 
 <p align="center">
   <a href="https://github.com/muquew/pawge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/muquew/pawge/actions/workflows/ci.yml/badge.svg?branch=next"></a>
-  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-c0432f"></a>
-  <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white">
-  <img alt="No network requests" src="https://img.shields.io/badge/network-zero%20requests-2f2a27">
-  <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-1f9d55"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-16130f"></a>
+  <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-16130f?logo=typescript&logoColor=white">
+  <img alt="No network requests" src="https://img.shields.io/badge/network-zero%20requests-16130f">
+  <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-ffe14a?labelColor=16130f"></a>
 </p>
 
 <p align="center">
-  <img alt="The pixel chameleon snatches a letter from the title with its tongue; the bookmark sprite stamps a finished card, inspects a code block with its magnifier, borrows a letter to juggle and dog-ears a card." src=".github/assets/demo.webp" width="800">
+  <img alt="A 30-second film made with code: on an ordinary article, the bookmark sprite juggles a letter from the title and stamps a paragraph, the pixel chameleon tugs a button with its tongue and turns yellow on a yellow card, a corner gets dog-eared, and when the pets leave the page has zero changes." src=".github/assets/film-en.webp" width="800">
 </p>
 
-Pawge puts a small creature on any web page. It walks along headings, naps on cards, climbs the edges of the window and, when it feels like it, plays with the page: stomping a button, dog-earing a card, stamping a paragraph you finished, snatching a letter from a title. Every one of those effects is borrowed and returned. **Pawge never rewrites your content**, and when the pet leaves, the page is byte-for-byte what it was.
+Pawge puts a small pet on any web page. It walks along your headings, naps on your cards and, now and then, plays with what it finds: it stamps a paragraph you finished, dog-ears a card, tugs a button, borrows a letter from a title. Every one of those effects is borrowed and handed back. **Pawge never rewrites your content**, and when the pet leaves, the page is exactly as it was.
 
-<p align="center">
-  <img alt="The bookmark sprite sits on a card next to two lines it highlighted." src=".github/assets/promo-highlight.png" width="32%">
-  <img alt="The bookmark sprite waves from a card it just stamped DONE." src=".github/assets/promo-stamp.png" width="32%">
-  <img alt="The pixel chameleon snatches the letter o out of Hello, world with its tongue." src=".github/assets/promo-tongue.png" width="32%">
-</p>
+<table>
+  <tr>
+    <td width="50%"><img alt="The bookmark sprite juggles the letter e it borrowed from the title." src=".github/assets/still-en-pluck.jpg"></td>
+    <td width="50%"><img alt="The pixel chameleon's tongue catches the Save button." src=".github/assets/still-en-tongue.jpg"></td>
+  </tr>
+  <tr>
+    <td><b>Letter Juggle.</b> Borrows a letter, bounces it, puts it back.</td>
+    <td><b>Tongue Tug.</b> Catches a button and tugs it toward itself.</td>
+  </tr>
+  <tr>
+    <td><img alt="A vermilion stamp with a tick lands at the end of the paragraph the bookmark sprite just read." src=".github/assets/still-en-stamp.jpg"></td>
+    <td><img alt="The pixel chameleon has turned yellow, matching the yellow card it stands on." src=".github/assets/still-en-camouflage.jpg"></td>
+  </tr>
+  <tr>
+    <td><b>Read Stamp.</b> Marks the paragraph you just finished.</td>
+    <td><b>Camouflage.</b> Turns the colour of whatever it stands on.</td>
+  </tr>
+</table>
+
+<sub>Every frame above is a real pet on a real page, rendered by code: <code>apps/studio/scripts/render-film.mjs</code>.</sub>
 
 ## Highlights
 
-- 🐾 **One script tag, or one component.** Drop in `<script data-pets>`, or use the React, Vue, Svelte or `<pawge-companion>` wrappers. Server-side rendering safe.
-- 🧭 **It understands the page.** A read-only perception layer maps headings, cards, sticky bars, nested scrollers, Shadow DOM and modals inside an 8 ms idle budget, and never reads your text.
-- 🫧 **Zero-residue effects.** Page interactions go through a transactional DOM sandbox with four effect tiers. Every lease rolls back, and a self-check proves it.
-- 🔒 **Polite by default.** Pets look away from password fields, step aside for dialogs, stay out of iframes, make no network requests and stay muted until asked. Tested under a strict CSP with Trusted Types enforced.
-- 🔋 **Light on the page.** Up to 60 fps while visible, fewer frames when idle, and nothing at all when the tab is hidden.
-- 🧩 **Built to be extended.** Body, motion, brain and render pipeline are four independent contracts. Mix the official kits with your own code, and check your pet with the same conformance suites the official pets pass.
-- 🧳 **Your own pet, everywhere.** The browser extension lets visitors bring their own pet across sites, and it walks from tab to tab.
+- **One script tag, or one component.** Drop in `<script data-pets>`, or use the React, Vue, Svelte or `<pawge-companion>` wrappers. Server-side rendering safe.
+- **It understands the page.** A read-only perception layer maps headings, cards, sticky bars, nested scrollers, Shadow DOM and modals inside an 8 ms idle budget, and never reads your text.
+- **Zero-residue effects.** Page interactions go through a transactional DOM sandbox with four effect tiers. Every lease rolls back, and a self-check proves it.
+- **Polite by default.** Pets look away from password fields, step aside for dialogs, stay out of iframes, make no network requests and stay muted until asked. Tested under a strict CSP with Trusted Types enforced.
+- **Light on the page.** Up to 60 fps while visible, fewer frames when idle, and nothing at all when the tab is hidden.
+- **Built to be extended.** Body, motion, brain and render pipeline are four independent contracts. Mix the official kits with your own code, and check your pet with the same conformance suites the official pets pass.
+- **Your own pet, everywhere.** The browser extension lets visitors bring their own pet across sites, and it walks from tab to tab.
 
 ## Quick start
 
@@ -95,24 +108,24 @@ See the [getting started guide](apps/site/src/content/en/start.md) for every opt
 <table>
   <tr>
     <td align="center" width="50%">
-      <img alt="Bookmark sprite" src=".github/assets/pet-bookmark.png" height="120"><br>
+      <img alt="Bookmark sprite: an off-white paper tag with a vermilion thread through the top, ink arms and a small smile." src=".github/assets/pet-bookmark.png" height="150"><br>
       <b>Bookmark sprite</b> · <code>bookmark</code><br>
-      <sub>A paper sprite that grew up between the pages. Loves reading, loves tidying, quietly proud of it.</sub>
+      <sub>A paper sprite raised between the pages of a book. Quiet, earnest, fond of tidying, and now and then a little proud of itself.</sub>
     </td>
     <td align="center" width="50%">
-      <img alt="Pixel chameleon" src=".github/assets/pet-chameleon.png" height="120"><br>
+      <img alt="Pixel chameleon: a green pixel lizard with a helmet crest, a curled tail and a big amber eye." src=".github/assets/pet-chameleon.png" height="150"><br>
       <b>Pixel chameleon</b> · <code>chameleon</code><br>
-      <sub>A curious, slightly shy pixel lizard. Likes to hide and watch, and blushes when found.</sub>
+      <sub>A curious, slightly shy pixel lizard. It peeks from behind cards, and when you spot it, it turns the colour of whatever it stands on.</sub>
     </td>
   </tr>
   <tr>
     <td valign="top">
-      Key Stomp · Dog-ear · Letter Juggle · Highlighter · Read Stamp · Magnifier<br>
-      <sub>Three art styles: 2D rig (default), procedural vector and toon 3D</sub>
+      Read Stamp · Dog-ear · Letter Juggle · Key Stomp · Magnifier · Highlighter<br>
+      <sub>A paper tag drawn in code as vectors. <a href="pets/bookmark/design">Design sheets</a></sub>
     </td>
     <td valign="top">
       Camouflage · Tongue Tug · Letter Snatch · Badge Heist · Card Hop · Shed<br>
-      <sub>Bit-packed pixel art</sub>
+      <sub>Native pixel art, scaled by whole numbers only. <a href="pets/chameleon/design">Design sheets</a></sub>
     </td>
   </tr>
 </table>
@@ -138,11 +151,11 @@ Read the [pet creation guide](apps/site/src/content/en/create.md).
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/architecture-dark.png">
-    <img alt="Architecture: perception reads the page, the micro-kernel drives a pet made of body, motion, brain, render and skills, and every effect goes through the DOM sandbox and is rolled back. The stage, memory and sound sit beside the kernel." src=".github/assets/architecture-light.png" width="100%">
+    <img alt="Architecture: perception reads the page's geometry, the micro-kernel drives a pet made of body, motion, brain, render and skills, and every effect is a lease through the DOM sandbox that is rolled back. The stage and memory and sound sit under the kernel." src=".github/assets/architecture-light.png" width="100%">
   </picture>
 </p>
 
-The platform and the pets are fully decoupled. The kernel only speaks the contracts in [`@pawge/contracts`](packages/contracts); a pet is any module that implements them. The complete specification is in [`docs/BLUEPRINT_0_TO_1.md`](docs/BLUEPRINT_0_TO_1.md).
+The platform and the pets are fully decoupled. The kernel only speaks the contracts in [`@pawge/contracts`](packages/contracts); a pet is any module that implements them. The complete specification is in [`docs/BLUEPRINT_0_TO_1.md`](docs/BLUEPRINT_0_TO_1.md); the look of the pets, the site and the brand is in [`docs/ART_DIRECTION.md`](docs/ART_DIRECTION.md) and [`docs/BRAND.md`](docs/BRAND.md).
 
 ## Packages
 

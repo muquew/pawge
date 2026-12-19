@@ -1,8 +1,9 @@
 // @ts-check
 /**
- * 渲染门面宣传图（README 头图与三张矢量插画，docs/ART_DIRECTION.md 第 5 节）：
- * 宠物取自真实躯体后端（portrait.html），页面、纸张、荧光笔、印章等全部是矢量。
- * 先 `pnpm --filter @pawge/studio build`，再 `node apps/studio/scripts/render-promo.mjs`。
+ * 渲染门面图（docs/BRAND.md 第 7 节）：README 头图与 GitHub 社交预览（中英、深浅）、架构图（中英、深浅）、Pet Studio 截图。
+ * 头图右边是宣传短片里截出的真实静帧，不画假页面，所以先跑 `node apps/studio/scripts/render-film.mjs en` 与 `zh`；
+ * 另需 `pnpm --filter @pawge/studio build`，再 `node apps/studio/scripts/render-promo.mjs`。
+ * 字体与官网相同：拉丁 Bricolage Grotesque，中文得意黑（docs/SITE_DESIGN.md）。
  */
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -13,131 +14,154 @@ import { chromium } from '@playwright/test';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(HERE, '../dist');
 const REPO = resolve(HERE, '../../..');
-const LOGO = await readFile(join(REPO, 'brand/pawge-logo-coral.svg'), 'utf8');
-
-/** 宣传图用到的宠物立绘：名字 → portrait.html 查询参数（size 为站高 CSS 像素，dpr 决定清晰度） */
-const PETS = /** @type {Record<string, Record<string, string | number>>} */ ({
-  sit: { subject: 'bookmark', backend: 'rig', size: 150, turn: 0.5, pose: 'sit', expression: 'happy', t: 1.5, dpr: 4 },
-  wave: { subject: 'bookmark', backend: 'rig', size: 150, turn: 0.5, pose: 'wave', expression: 'joy', t: 0.9, dpr: 4 },
-  read: { subject: 'bookmark', backend: 'rig', size: 150, turn: 0.5, pose: 'read', expression: 'focused', t: 1.2, dpr: 4 },
-  cham: { subject: 'chameleon', backend: 'pixel', size: 128, dpr: 1, turn: 0.5, expression: 'curious', pose: 'look', t: 1 },
-  shot: { subject: 'chameleon', backend: 'pixel', size: 128, dpr: 1, turn: 0.5, facing: -1, pose: 'x-tongueShot', t: 0.45 },
-});
+const LOGO = await readFile(join(REPO, 'brand/pawge-logo.svg'), 'utf8');
+const font = async (/** @type {string} */ rel) => (await readFile(join(REPO, rel))).toString('base64');
+const FONTS = `@font-face{font-family:"Bricolage Grotesque";font-weight:400 800;src:url(data:font/woff2;base64,${await font('apps/site/public/fonts/bricolage-latin.woff2')}) format("woff2")}
+@font-face{font-family:"Smiley Sans";font-weight:400;src:url(data:font/woff2;base64,${await font('apps/site/fonts/SmileySans-Oblique.src.woff2')}) format("woff2")}`;
+/** Studio 截图拍在宠物入场后的第几秒（假时钟 + 固定随机种子，每次拍出来一样） */
+const STUDIO_AT_SEC = 9;
 
 /** 与官网同一套令牌（apps/site/src/styles/site.css） */
 const THEMES = {
-  light: { bg: '#ffffff', glowA: 'rgb(232 85 62 / 0.10)', glowB: 'rgb(247 246 244 / 1)', ink: '#1c1a19', soft: '#6b6560', card: '#ffffff', bar: '#f7f6f4', line: '#e7e4e0', accent: '#e8553e', deep: '#c0412b', mark: 'rgb(255 199 60 / 0.55)', shadow: 'rgb(0 0 0 / 0.18)', cover: 'linear-gradient(180deg,#ffd9b8,#ffc1a1 45%,#f7a58c)', btn: '#1c1a19', btnInk: '#ffffff' },
-  dark: { bg: '#0f0e0d', glowA: 'rgb(255 122 99 / 0.10)', glowB: 'rgb(22 21 20 / 1)', ink: '#f5f3f0', soft: '#a39d97', card: '#1a1918', bar: '#161514', line: '#2a2826', accent: '#ff7a63', deep: '#ff8f7a', mark: 'rgb(255 199 60 / 0.35)', shadow: 'rgb(0 0 0 / 0.6)', cover: 'linear-gradient(180deg,#b9806a,#a5644f 50%,#8c4e3e)', btn: '#f5f3f0', btnInk: '#0f0e0d' },
+  light: { bg: '#ffffff', panel: '#f4f3f0', ink: '#16130f', ink2: '#48423b', ink3: '#736c62', rule: '#e6e2db', rule2: '#cfc9bf', mark: '#ffe14a', shadow: 'rgb(22 19 15 / 0.22)', kernel: '#16130f', onKernel: '#ffffff' },
+  dark: { bg: '#0f0e0c', panel: '#171512', ink: '#f3f0ea', ink2: '#c9c2b7', ink3: '#9b9488', rule: '#2a2723', rule2: '#3d3934', mark: '#f2d33a', shadow: 'rgb(0 0 0 / 0.7)', kernel: '#f3f0ea', onKernel: '#0f0e0c' },
 };
+/** @typedef {keyof typeof THEMES} Theme */
+/** @typedef {'en' | 'zh'} Lang */
 
-const SANS = '"Inter","HarmonyOS Sans SC","PingFang SC","Noto Sans SC",sans-serif';
+// 字体名用单引号：这些串会被塞进 style="…" 属性
+const SANS = "'Bricolage Grotesque','PingFang SC','Noto Sans CJK SC','WenQuanYi Zen Hei',sans-serif";
+const MONO = "ui-monospace,'SF Mono','DejaVu Sans Mono',Menlo,Consolas,monospace";
 
-/** @param {keyof typeof THEMES} theme */
-function css(theme) {
+/** @param {Theme} theme @param {Lang} lang */
+function css(theme, lang) {
   const c = THEMES[theme];
-  return `
+  const display = lang === 'zh' ? '400 1em/1.08 "Smiley Sans",sans-serif' : '800 1em/0.96 "Bricolage Grotesque",sans-serif';
+  return `${FONTS}
   *{box-sizing:border-box;margin:0}
   body{width:var(--w);height:var(--h);overflow:hidden;background:${c.bg};color:${c.ink};font-family:${SANS};position:relative;-webkit-font-smoothing:antialiased}
-  .glow{position:absolute;border-radius:50%;filter:blur(30px);background:radial-gradient(closest-side,${c.glowA},transparent 70%),radial-gradient(closest-side at 30% 60%,${c.glowB},transparent 70%)}
-  .pet{position:absolute;display:block}
-  .px{image-rendering:pixelated}
-  .win{position:absolute;background:${c.card};border-radius:16px;border:1px solid ${c.line};overflow:hidden;box-shadow:0 2px 4px rgb(60 40 30 / .05),0 16px 36px -12px rgb(60 40 30 / .18),0 50px 100px -40px ${c.shadow}}
-  .bar{height:36px;border-bottom:1px solid ${c.line};background:${c.bar};display:flex;align-items:center;gap:6px;padding:0 14px}
-  .bar i{width:9px;height:9px;border-radius:50%;background:${c.line}}
-  .url{margin:0 auto;font:500 10.5px/1 ${SANS};color:${c.soft};background:${c.card};border:1px solid ${c.line};border-radius:6px;padding:6px 0;width:46%;text-align:center}
-  .body{position:absolute;inset:36px 0 0 0;padding:28px 32px}
-  .kick{font:700 9.5px/1 ${SANS};letter-spacing:.14em;text-transform:uppercase;color:${c.deep};margin-bottom:8px}
-  .title{font:750 30px/1.15 ${SANS};letter-spacing:-.04em;margin-bottom:12px}
-  .text{font:400 13px/1.85 ${SANS};color:${c.ink};margin-bottom:10px}
-  .text.dim{color:${c.soft}}
-  mark{color:inherit;background:linear-gradient(100deg,transparent .15em,${c.mark} .25em,${c.mark} calc(100% - .3em),transparent calc(100% - .15em)) 0 62%/100% .62em no-repeat;padding:0 .1em}
-  .cover{position:absolute;border-radius:12px;overflow:hidden;background:${c.cover}}
-  .cover .sun{position:absolute;left:62%;top:24%;width:34px;height:34px;border-radius:50%;background:#fff4dc;box-shadow:0 0 30px 10px rgb(255 244 220 / .6)}
-  .cover .h1{position:absolute;left:-20%;bottom:-40%;width:90%;height:90%;border-radius:50%;background:#e9826c}
-  .cover .h2{position:absolute;right:-25%;bottom:-40%;width:95%;height:80%;border-radius:50%;background:#d8664f}
-  .card{position:absolute;border:1px solid ${c.line};border-radius:12px;background:${c.bar};padding:14px 16px;font:600 12.5px/1.35 ${SANS}}
-  .card small{display:block;font:400 11.5px/1.6 ${SANS};color:${c.soft};margin-top:6px}
-  .btn{display:inline-block;margin-top:10px;font:600 10.5px/1 ${SANS};padding:6px 11px;border-radius:999px;background:${c.btn};color:${c.btnInk}}
-  .wm{font:800 34px/1 ${SANS};letter-spacing:-.03em}
-  .tag{font:800 52px/1.06 ${SANS};letter-spacing:-.04em}
-  .tag em{font-style:normal;color:${c.accent}}
-  .zh{font:500 17px/1.5 ${SANS};color:${c.soft};letter-spacing:.04em}
-  .facts{font:500 13px/1 ${SANS};color:${c.soft};display:flex;gap:18px}
-  .facts b{color:${c.ink};font-weight:650}
-  svg{position:absolute;overflow:visible}`;
+  .abs{position:absolute}
+  .lockup{display:flex;align-items:center;gap:12px;font:800 28px/1 "Bricolage Grotesque",sans-serif;letter-spacing:-.04em}
+  .lockup svg{width:44px;height:44px;display:block}
+  .display{font:${display};letter-spacing:${lang === 'zh' ? '-.01em' : '-.045em'};font-variation-settings:"opsz" 96}
+  .hl{background:linear-gradient(transparent 54%,${c.mark} 54%,${c.mark} 94%,transparent 94%);${theme === 'dark' ? 'color:#16130f;background:' + c.mark + ';padding:0 .06em;border-radius:.06em;' : ''}}
+  .sub{font:400 19px/1.55 ${SANS};color:${c.ink2}}
+  .chip{display:inline-flex;align-items:center;gap:10px;padding:10px 16px;border-radius:12px;box-shadow:inset 0 0 0 1.5px ${c.ink};font:500 16px/1 ${MONO}}
+  .chip b{font-weight:500;color:${c.ink3}}
+  .shot{position:absolute;display:block;border-radius:14px;outline:1px solid ${c.rule};box-shadow:0 2px 4px rgb(22 19 15 / .06),0 18px 40px -14px ${c.shadow},0 60px 110px -50px ${c.shadow}}
+  .cap{position:absolute;font:600 12.5px/1 ${SANS};color:${c.ink3}}`;
 }
 
-/** 双圈印章，外圈带缺墨（与 kit-skills 的盖章同一造型） */
-const stamp = (x, y, r, rot, label, color) => `<svg style="left:${x - r}px;top:${y - r}px" width="${r * 2}" height="${r * 2}"><g transform="rotate(${rot} ${r} ${r})" fill="none" stroke="${color}" opacity=".92">
-  <circle cx="${r}" cy="${r}" r="${r - 2}" stroke-width="${r * 0.07}" stroke-dasharray="${r * 1.9} ${r * 0.1} ${r * 2.4} ${r * 0.16} ${r * 9}"/>
-  <circle cx="${r}" cy="${r}" r="${r * 0.76}" stroke-width="${r * 0.03}"/>
-  <text x="${r}" y="${r + r * 0.15}" text-anchor="middle" fill="${color}" stroke="none" font-family="Inter" font-weight="800" font-size="${r * 0.4}" letter-spacing="${r * 0.03}">${label}</text></g></svg>`;
-
-/** 一扇浏览器窗口：x, y, w, h 为 CSS 像素；inner 为正文 HTML */
-const win = (x, y, w, h, url, inner) => `<div class="win" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><div class="bar"><i></i><i></i><i></i><div class="url">${url}</div></div><div class="body">${inner}</div></div>`;
-
-/** @typedef {Record<string, {src: string, w: number, h: number}>} Pets */
-
-/** README 头图：左侧品牌与标语，右侧一扇真网页，书签精灵坐在窗口上沿，变色龙爬在窗口左下角 @param {Pets} P @param {keyof typeof THEMES} theme */
-function banner(P, theme) {
-  const c = THEMES[theme];
-  const k = 0.62;
-  const s = { src: P.sit.src, w: P.sit.w * k, h: P.sit.h * k };
-  // 像素画按整数倍缩放：128 站高的立绘半尺寸显示，2 倍像素比下每个美术像素恰好 2 个物理像素
-  const ch = { src: P.cham.src, w: P.cham.w / 2, h: P.cham.h / 2 };
-  const W = { x: 690, y: 170, w: 520, h: 360 };
-  return `<div class="glow" style="left:560px;top:40px;width:800px;height:620px"></div>
-  <div style="position:absolute;left:84px;top:150px;display:flex;align-items:center;gap:14px"><div style="width:52px;height:52px">${LOGO.replace('<svg ', '<svg width="52" height="52" ')}</div><span class="wm">Pawge</span></div>
-  <div class="tag" style="position:absolute;left:82px;top:240px">Turn any webpage<br><em>into its little world.</em></div>
-  <div class="zh" style="position:absolute;left:84px;top:372px">把整张网页，变成它的小世界。</div>
-  <div class="facts" style="position:absolute;left:84px;top:430px"><span><b>Open source</b></span><span>One script tag</span><span>Zero network requests</span><span>React · Vue · Svelte</span></div>
-  ${win(W.x, W.y, W.w, W.h, 'your-site.com/blog/the-life-of-a-page', `
-    <div style="width:290px"><div class="kick">Essay · 3 min read</div><div class="title">The life of a page</div>
-    <div class="text">Every open book holds a little unread time. <mark>A bookmark remembers where you stopped,</mark> and which sentence you lingered on.</div>
-    <div class="text dim">Some sentences are meant for one breath; others ask you to stop and say them again.</div></div>
-    <div class="cover" style="left:350px;top:28px;width:136px;height:120px"><span class="sun"></span><span class="h1"></span><span class="h2"></span></div>
-    <div class="card" style="left:350px;top:160px;width:136px">Paper remembers its folds<br><span class="btn">Save</span></div>`)}
-  ${stamp(W.x + 268, W.y + 318, 26, -14, 'READ', c.accent)}
-  <img class="pet" src="${s.src}" style="left:${W.x + W.w - 150 - s.w / 2}px;top:${W.y - s.h + 24}px;width:${s.w}px">
-  <img class="pet px" src="${ch.src}" style="left:${W.x - ch.w * 0.42}px;top:${W.y + W.h - ch.h + 6}px;width:${ch.w}px">`;
-}
-
-/** 三张插画：荧光笔、盖章、舌头叼字；画面不放说明文字，说明写在 README @param {Pets} P @param {keyof typeof THEMES} theme @param {string} kind */
-function scene(P, theme, kind) {
-  const c = THEMES[theme];
-  const W = { x: 90, y: 70, w: 620, h: 420 };
-  const glow = `<div class="glow" style="left:60px;top:30px;width:680px;height:520px"></div>`;
-  if (kind === 'highlight') {
-    const r = { src: P.read.src, w: P.read.w * 0.72, h: P.read.h * 0.72 };
-    return glow + win(W.x, W.y, W.w, W.h, 'your-site.com/notes/slow-reading', `
-      <div style="width:330px"><div class="kick">Notes · 6 min read</div><div class="title">On slow reading</div>
-      <div class="text">Some pages deserve a second look. <mark>Read a line twice, fold a corner,</mark> leave a little mark that says you were here.</div>
-      <div class="text">Three books a season is plenty. <mark>Write down the line that stopped you.</mark></div>
-      <div class="text dim">A finished chapter beats ten open tabs.</div></div>
-      <div class="card" style="left:392px;top:190px;width:196px">Keep a reading list<small>The line that stopped you is the one worth keeping.</small><span class="btn">Save for later</span></div>`) +
-      `<img class="pet" src="${r.src}" style="left:${W.x + 32 + 392 + 140 - r.w / 2}px;top:${W.y + 36 + 190 - r.h + 34}px;width:${r.w}px">`;
+/** 静帧（由 render-film.mjs 从短片的布景帧里截出，是真实页面上的真实效果）→ data URL */
+const still = async (/** @type {string} */ name) => {
+  try {
+    return `data:image/jpeg;base64,${(await readFile(join(REPO, `.github/assets/${name}.jpg`))).toString('base64')}`;
+  } catch {
+    throw new Error(`缺少 .github/assets/${name}.jpg：先运行 node apps/studio/scripts/render-film.mjs ${name.split('-')[1] ?? 'en'}`);
   }
-  if (kind === 'stamp') {
-    const w = { src: P.wave.src, w: P.wave.w * 0.72, h: P.wave.h * 0.72 };
-    return glow + win(W.x, W.y, W.w, W.h, 'your-site.com/notes/this-week', `
-      <div class="kick">This week</div><div class="title">Finish one thing</div>
-      <div class="text" style="width:520px">A finished chapter beats ten open tabs. Stamp it and move on.</div>
-      <div class="card" style="left:32px;top:178px;width:250px;height:150px">Chapter 7 · The lighthouse<small>Read on the train, twice. The ending is worth it.</small><span class="btn">Mark as read</span></div>
-      <div class="card" style="left:300px;top:178px;width:250px;height:150px">Chapter 8 · Low tide<small>Next up. Bring a pencil.</small></div>`) +
-      stamp(W.x + 236, W.y + 36 + 300, 40, -12, 'DONE', c.accent) +
-      `<img class="pet" src="${w.src}" style="left:${W.x + 32 + 300 + 190 - w.w / 2}px;top:${W.y + 36 + 178 - w.h + 6}px;width:${w.w}px">`;
-  }
-  const s = { src: P.shot.src, w: P.shot.w / 2, h: P.shot.h / 2 };
-  return glow + win(W.x, W.y, W.w, W.h, 'your-site.com', `
-    <div class="kick">Hello there</div>
-    <div style="font:800 76px/1 'Inter Display',Inter,sans-serif;letter-spacing:-.04em;margin-top:18px">Hello, w<span style="display:inline-block;width:.6em"></span>rld</div>
-    <div class="text dim" style="margin-top:22px;width:420px">A tiny chameleon lives on this page. Keep an eye on your letters.</div>`) +
-    `<svg style="left:0;top:0" width="800" height="560"><path d="M${W.x + 270} ${W.y + 150} Q ${W.x + 420} ${W.y + 60} ${W.x + W.w - s.w - 50} ${W.y + W.h - s.h * 0.55}" fill="none" stroke="${c.accent}" stroke-width="2.5" stroke-dasharray="2 9" stroke-linecap="round" opacity=".6"/></svg>` +
-    `<div style="position:absolute;left:${W.x + W.w - s.w - 84}px;top:${W.y + W.h - s.h * 0.55 - 44}px;font:800 56px/1 'Inter Display',Inter,sans-serif;color:${c.accent};transform:rotate(-18deg)">o</div>` +
-    `<img class="pet px" src="${s.src}" style="left:${W.x + W.w - s.w - 30}px;top:${W.y + W.h - s.h + 4}px;width:${s.w}px">`;
+};
+
+const COPY = {
+  en: {
+    head: 'Keep a <span class="hl">pet</span><br>on your page.',
+    size: 94,
+    sub: 'A little pet walks your headings, naps on your cards and plays with what it finds. When it leaves, the page is exactly as it was.',
+    capFront: 'Read Stamp · Bookmark sprite',
+    capBack: 'Camouflage · Pixel chameleon',
+  },
+  zh: {
+    head: '给网页，<br>养只<span class="hl">宠物</span>。',
+    size: 124,
+    sub: '它会在标题上散步，在按钮上蹦跳，玩够了把页面原样还你。',
+    capFront: '读完盖章 · 书签精灵',
+    capBack: '拟态变色 · 像素变色龙',
+  },
+};
+
+/**
+ * README 头图与社交预览（1280 × 640 的版面）：左边字标、标语与安装命令，右边两张叠放的短片静帧。
+ * @param {{ front: string, back: string }} S @param {Theme} theme @param {Lang} lang
+ */
+function banner(S, theme, lang) {
+  const t = COPY[lang];
+  return `<div class="abs lockup" style="left:72px;top:64px">${LOGO}<span>Pawge</span></div>
+  <div class="abs display" style="left:68px;top:${lang === 'zh' ? 168 : 178}px;font-size:${String(t.size)}px">${t.head}</div>
+  <p class="abs sub" style="left:72px;top:${lang === 'zh' ? 446 : 418}px;width:${lang === 'zh' ? 420 : 470}px">${t.sub}</p>
+  <div class="abs chip" style="left:72px;top:${lang === 'zh' ? 516 : 520}px"><b>$</b>npm i @pawge/sdk</div>
+  <div class="cap" style="right:60px;top:${String(70 - 12 - 14)}px;text-align:right">${t.capBack}</div>
+  <img class="shot" src="${S.back}" style="left:790px;top:70px;width:430px" alt="">
+  <img class="shot" src="${S.front}" style="left:672px;top:262px;width:470px" alt="">
+  <div class="cap" style="left:672px;top:${String(262 + 294 + 16)}px">${t.capFront}</div>`;
 }
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json' };
+const ARCH_H = 626;
+const ARCH = {
+  en: {
+    host: ['Host', 'Your web page', 'Headings, cards, buttons, sticky bars, scrollers, Shadow DOM, dialogs. Never rewritten.'],
+    perception: ['@pawge/perception', 'Perception', 'Idle-time scan in an 8 ms budget: platforms, walls, materials, zones to avoid.'],
+    core: ['@pawge/core', 'Micro-kernel', 'Slots and the frame pipeline, hot swap, safety rulings, circuit breakers. Knows only the contracts.'],
+    pet: ['Any PetModule · @pawge/kit-*', 'A pet', ['Body', 'Motion', 'Brain', 'Render', 'Skills']],
+    stage: ['@pawge/stage', 'Stage', 'Shadow DOM layer, pass-through input, frame tiers.'],
+    memory: ['@pawge/storage · audio', 'Memory & sound', 'Versioned memory, tab roaming, synthesized voice.'],
+    sandbox: ['@pawge/dom-sandbox', 'DOM sandbox', 'Overlays, compositor animation, glyph and region proxies. Exclusive, interruptible, zero residue.'],
+    arrows: ['reads geometry, never text', 'drives', 'every effect is a lease', 'borrowed, then rolled back'],
+  },
+  zh: {
+    host: ['宿主', '你的网页', '标题、卡片、按钮、吸顶栏、滚动容器、Shadow DOM、对话框。一个字都不改写。'],
+    perception: ['@pawge/perception', '感知', '空闲时扫描，8 毫秒预算：站台、墙、材质、要避开的区域。'],
+    core: ['@pawge/core', '微内核', '槽位与帧管线、热替换、安全裁决、熔断。只认契约。'],
+    pet: ['任意 PetModule · @pawge/kit-*', '一只宠物', ['躯体', '运动', '大脑', '渲染', '技能']],
+    stage: ['@pawge/stage', '舞台', 'Shadow DOM 图层、点击穿透、帧率档位。'],
+    memory: ['@pawge/storage · audio', '记忆与声音', '版本化记忆、跨标签页漫游、合成音效。'],
+    sandbox: ['@pawge/dom-sandbox', 'DOM 沙箱', '浮层、合成器动画、字形与区域代理。独占、可打断、零残留。'],
+    arrows: ['只读几何，不读文字', '驱动', '每个效果都是一次租借', '借用，然后回滚'],
+  },
+};
+
+/**
+ * 架构图（1200 × 626 的版面）：宿主页 → 感知 → 内核 → 宠物 → 沙箱 → 回到宿主页；舞台与记忆挂在内核下面。
+ * @param {Theme} theme @param {Lang} lang
+ */
+function architecture(theme, lang) {
+  const c = THEMES[theme];
+  const a = ARCH[lang];
+  const title = lang === 'zh' ? "400 26px/1.15 'Smiley Sans',sans-serif" : "700 22px/1.15 'Bricolage Grotesque',sans-serif";
+  /** @param {number} x @param {number} y @param {number} w @param {number} h @param {[string, string, string | string[]]} box @param {string} style @param {string} [ink] */
+  const card = (x, y, w, h, [pkg, name, text], style, ink = c.ink) =>
+    `<div class="abs" style="left:${String(x)}px;top:${String(y)}px;width:${String(w)}px;height:${String(h)}px;border-radius:16px;padding:20px 22px;${style};color:${ink}">
+      <div style="font:500 12px/1 ${MONO};opacity:.72">${pkg}</div>
+      <div style="margin-top:10px;font:${title};letter-spacing:${lang === 'zh' ? '0' : '-.02em'}">${name}</div>
+      ${
+        Array.isArray(text)
+          ? `<div style="display:flex;gap:8px;margin-top:18px">${text.map((t) => `<span style="flex:1;text-align:center;padding:11px 0;border-radius:10px;background:#ffffff;box-shadow:inset 0 0 0 1.5px #16130f;color:#16130f;font:700 15px/1 ${SANS}">${t}</span>`).join('')}</div>`
+          : `<p style="margin-top:8px;font:400 14.5px/1.5 ${SANS};opacity:.86;text-wrap:pretty">${text}</p>`
+      }</div>`;
+  const line = `stroke="${c.ink}" stroke-width="1.6" fill="none" marker-end="url(#arrow)"`;
+  const label = (/** @type {number} */ x, /** @type {number} */ y, /** @type {string} */ s, anchor = 'start') =>
+    `<text x="${String(x)}" y="${String(y)}" text-anchor="${anchor}" fill="${c.ink3}" style="font:600 13px ${SANS}">${s}</text>`;
+  return `${card(40, 36, 1080, 104, a.host, `background:${c.panel}`)}
+  ${card(40, 236, 250, 176, a.perception, `box-shadow:inset 0 0 0 1.5px ${c.rule2}`)}
+  ${card(340, 236, 280, 176, a.core, `background:${c.kernel}`, c.onKernel)}
+  ${card(694, 236, 426, 176, a.pet, `background:${c.mark}`, '#16130f')}
+  ${card(40, 462, 270, 134, a.stage, `box-shadow:inset 0 0 0 1.5px ${c.rule2}`)}
+  ${card(340, 462, 280, 134, a.memory, `box-shadow:inset 0 0 0 1.5px ${c.rule2}`)}
+  ${card(694, 462, 426, 134, a.sandbox, `box-shadow:inset 0 0 0 1.5px ${c.rule2}`)}
+  <svg class="abs" style="left:0;top:0" width="1200" height="${String(ARCH_H)}" viewBox="0 0 1200 ${String(ARCH_H)}">
+    <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="${c.ink}"/></marker></defs>
+    <path d="M150 140 V230" ${line}/>${label(162, 192, a.arrows[0] ?? '')}
+    <path d="M290 324 H334" ${line}/>
+    <path d="M620 324 H688" ${line}/>${label(656, 312, a.arrows[1] ?? '', 'middle')}
+    <path d="M480 412 V434 H175 V456" ${line}/><path d="M480 434 V456" ${line}/>
+    <path d="M907 412 V456" ${line}/>${label(919, 440, a.arrows[2] ?? '')}
+    <path d="M1120 529 H1160 V88 H1126" ${line}/>${
+      lang === 'zh'
+        ? [...(a.arrows[3] ?? '')].map((ch, i, all) => label(1174, 308 + (i - (all.length - 1) / 2) * 16 + 5, ch === '，' ? '︐' : ch, 'middle')).join('')
+        : `<g transform="rotate(90 1174 308)">${label(1174, 308, a.arrows[3] ?? '', 'middle')}</g>`
+    }
+  </svg>`;
+}
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json', '.woff2': 'font/woff2' };
 const server = createServer(async (req, res) => {
   const path = join(DIST, decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/'));
   try {
@@ -153,35 +177,47 @@ const addr = server.address();
 const port = typeof addr === 'object' && addr ? addr.port : 0;
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage();
-  /** @type {Record<string, {src: string, w: number, h: number}>} */
-  const P = {};
-  for (const [name, params] of Object.entries(PETS)) {
-    const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
-    await page.goto(`http://127.0.0.1:${String(port)}/portrait.html?${qs.toString()}`);
-    const r = await page.evaluate(() => globalThis.window.__pawgePortrait);
-    if (!r) throw new Error(`no portrait ${name}`);
-    const dpr = Number(params.dpr ?? 2);
-    P[name] = { src: r.png, w: r.width / dpr, h: r.height / dpr };
+  /** @type {Record<Lang, { front: string, back: string }>} */
+  const S = {
+    en: { front: await still('still-en-stamp'), back: await still('still-en-camouflage') },
+    zh: { front: await still('still-zh-stamp'), back: await still('still-zh-camouflage') },
+  };
+  /** 输出文件、版面宽高（CSS 像素）、像素比、内容、主题、语言 */
+  const jobs = /** @type {Array<[string, number, number, number, string, Theme, Lang]>} */ ([]);
+  for (const lang of /** @type {Lang[]} */ (['en', 'zh'])) {
+    const suffix = lang === 'en' ? '' : '-zh';
+    for (const theme of /** @type {Theme[]} */ (['light', 'dark'])) {
+      jobs.push([`.github/assets/banner${suffix}-${theme}.png`, 1280, 640, 2, banner(S[lang], theme, lang), theme, lang]);
+      jobs.push([`.github/assets/architecture${suffix}-${theme}.png`, 1200, ARCH_H, 2, architecture(theme, lang), theme, lang]);
+    }
+    jobs.push([`.github/assets/social-preview${suffix}.png`, 1280, 640, 1, banner(S[lang], 'light', lang), 'light', lang]);
   }
-  const jobs = /** @type {Array<[string, number, number, (t: keyof typeof THEMES) => string, keyof typeof THEMES]>} */ ([
-    ['.github/assets/banner-light.png', 2560, 1280, (t) => banner(P, t), 'light'],
-    ['.github/assets/banner-dark.png', 2560, 1280, (t) => banner(P, t), 'dark'],
-    ['.github/assets/promo-highlight.png', 1600, 1120, (t) => scene(P, t, 'highlight'), 'light'],
-    ['.github/assets/promo-stamp.png', 1600, 1120, (t) => scene(P, t, 'stamp'), 'light'],
-    ['.github/assets/promo-tongue.png', 1600, 1120, (t) => scene(P, t, 'tongue'), 'light'],
-  ]);
-  // 版面按一半尺寸排，2 倍像素比截图：文字与矢量更锐利
-  const shot = await browser.newPage({ viewport: { width: 1280, height: 640 }, deviceScaleFactor: 2 });
-  for (const [out, w0, h0, body, theme] of jobs) {
-    const w = w0 / 2;
-    const h = h0 / 2;
-    await shot.setViewportSize({ width: w, height: h });
-    await shot.setContent(`<!doctype html><meta charset="utf-8"><style>:root{--w:${String(w)}px;--h:${String(h)}px}${css(theme)}</style><body>${body(theme)}</body>`);
+  for (const [out, w, h, dpr, body, theme, lang] of jobs) {
+    const shot = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
+    await shot.setContent(`<!doctype html><html lang="${lang === 'zh' ? 'zh-CN' : 'en'}"><meta charset="utf-8"><style>:root{--w:${String(w)}px;--h:${String(h)}px}${css(theme, lang)}</style><body>${body}</body></html>`);
     await shot.evaluate(() => globalThis.document.fonts.ready);
     await shot.screenshot({ path: join(REPO, out) });
-    console.log(`${out}  ${String(w0)}×${String(h0)}`);
+    await shot.close();
+    console.log(`${out}  ${String(w * dpr)}×${String(h * dpr)}`);
   }
+  // Pet Studio：拓扑试验场上放一只书签精灵、一只变色龙，等它们落地走几步再拍；时钟定在下午（宠物有作息），随机数定种子
+  const studio = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
+  const START = new Date('2026-06-20T06:00:00Z').getTime();
+  await studio.clock.install({ time: START });
+  await studio.clock.pauseAt(START + 1000);
+  await studio.addInitScript(() => {
+    let a = 0x9e3779b9;
+    Math.random = () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  });
+  await studio.goto(`http://127.0.0.1:${String(port)}/index.html?kinds=bookmark,chameleon`);
+  for (let i = 0; i < STUDIO_AT_SEC * 30; i++) await studio.clock.runFor(1000 / 30);
+  await studio.screenshot({ path: join(REPO, '.github/assets/studio.png') });
+  console.log('.github/assets/studio.png  2560×1600');
 } finally {
   await browser.close();
   server.close();

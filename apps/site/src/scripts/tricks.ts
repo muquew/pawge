@@ -1,0 +1,91 @@
+/**
+ * Skill buttons (`button[data-skill][data-pet]`, optional `data-target` selector): the home page's tricks and the pet
+ * pages' demos. Pressing one asks that pet to walk over and perform on the target; `#skill-status` narrates it.
+ * Buttons start disabled in the HTML and are enabled once the pet they belong to is on the page.
+ */
+import type { PawgeSdkInstance } from '@pawge/sdk';
+import { whenSitePawge } from './site-pawge';
+
+const MESSAGES = {
+  zh: { start: '开始表演：', complete: '表演完成：', aborted: '表演被打断：', busy: '它正忙着，等一下再试。', away: '它在别的标签页里玩，切回来就好。', gone: '先在下面把它请回页面。' },
+  en: { start: 'Playing: ', complete: 'Finished: ', aborted: 'Interrupted: ', busy: 'It’s busy. Try again in a moment.', away: 'It’s playing in another tab. Come back to this one.', gone: 'Bring it back to the page first, below.' },
+} as const;
+
+export function startTricks(): void {
+  const lang = document.body.dataset['lang'] === 'zh' ? 'zh' : 'en';
+  const m = MESSAGES[lang];
+  const status = document.getElementById('skill-status');
+  const say = (text: string): void => {
+    if (status) status.textContent = text;
+  };
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('button[data-skill][data-pet]')];
+  if (buttons.length === 0) return;
+  for (const el of document.querySelectorAll<HTMLElement>('.js-only')) el.hidden = false;
+
+  void whenSitePawge().then((inst) => {
+    let primary = true;
+    /** Skills asked for from this page and not yet finished: only these are narrated, not what the pets do on their own */
+    const asked = new Set<string>();
+    const slotOf = (petId: string | undefined): string | undefined => inst.getStatus().slots.find((s) => s.petId === petId)?.slotId;
+    const sync = (): void => {
+      for (const b of buttons) b.disabled = slotOf(b.dataset['pet']) === undefined;
+    };
+    const busy = (petId: string, skillId: string | null): void => {
+      for (const b of buttons) {
+        if (b.dataset['pet'] !== petId) continue;
+        if (b.dataset['skill'] === skillId) b.setAttribute('aria-busy', 'true');
+        else b.removeAttribute('aria-busy');
+      }
+    };
+    const nameOf = (skillId: string): string => buttons.find((b) => b.dataset['skill'] === skillId)?.dataset['name'] ?? buttons.find((b) => b.dataset['skill'] === skillId)?.textContent.trim() ?? skillId;
+    // Pet pages label their buttons “Play”: name the skill from its card heading instead
+    for (const b of buttons) {
+      const heading = document.getElementById(`skill-${b.dataset['skill'] ?? ''}`)?.firstChild?.textContent?.trim();
+      if (heading) b.dataset['name'] = heading;
+    }
+
+    sync();
+    inst.on('petLoaded', sync);
+    inst.on('petRemoved', sync);
+    inst.on('presence', (e) => {
+      primary = e.primary;
+    });
+    inst.on('skill', (e) => {
+      const key = `${e.petId}:${e.skillId}`;
+      if (e.stage === 'start') {
+        busy(e.petId, e.skillId);
+        if (asked.has(key)) say(m.start + nameOf(e.skillId));
+      } else {
+        busy(e.petId, null);
+        if (asked.delete(key)) say((e.stage === 'complete' ? m.complete : m.aborted) + nameOf(e.skillId));
+      }
+    });
+
+    for (const b of buttons) {
+      b.addEventListener('click', () => {
+        cast(inst, b);
+      });
+    }
+
+    function cast(pawge: PawgeSdkInstance, b: HTMLButtonElement): void {
+      const slotId = slotOf(b.dataset['pet']);
+      if (slotId === undefined) {
+        say(m.gone);
+        return;
+      }
+      if (!primary) {
+        say(m.away);
+        return;
+      }
+      const sel = b.dataset['target'];
+      const target = sel ? (document.querySelector(sel) ?? undefined) : undefined;
+      // Marked before casting: the start event may fire while castSkill is still running
+      const key = `${b.dataset['pet'] ?? ''}:${b.dataset['skill'] ?? ''}`;
+      asked.add(key);
+      if (!pawge.director.castSkill(b.dataset['skill'], { slotId, ...(target ? { target } : {}) })) {
+        asked.delete(key);
+        say(m.busy);
+      }
+    }
+  });
+}

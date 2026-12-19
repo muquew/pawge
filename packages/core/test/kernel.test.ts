@@ -119,6 +119,24 @@ describe('挂载幂等（蓝图 7.5）', () => {
     await kernel.unmount();
     expect(log.filter((l) => l.endsWith('unmount'))).toEqual(['a.unmount', 'b.unmount']);
   });
+
+  it('ready 补发给晚到的订阅者；取消订阅或卸载后不再补发', async () => {
+    const rt = createFakeRuntime();
+    const kernel = createPawgeKernel(rt.modules, config({ pets: [new ProbePet([], { id: 'a' })] }));
+    await kernel.mount();
+    const late: string[][] = [];
+    kernel.on('ready', (r) => late.push([...r.slotIds]));
+    const cancelled: string[][] = [];
+    kernel.on('ready', (r) => cancelled.push([...r.slotIds]))();
+    await Promise.resolve();
+    expect(late).toEqual([['slot-1']]);
+    expect(cancelled).toEqual([]);
+    await kernel.unmount();
+    const afterUnmount: string[][] = [];
+    kernel.on('ready', (r) => afterUnmount.push([...r.slotIds]));
+    await Promise.resolve();
+    expect(afterUnmount).toEqual([]);
+  });
 });
 
 describe('6 步热切换事务（蓝图 7.1）', () => {
@@ -806,6 +824,21 @@ describe('PawgeDirector（蓝图 7.4）', () => {
     const stage = h.rt.stage();
     expect(stage.calls.some((c) => c.op === 'showBubble' && c.payload.text === 'Probe')).toBe(true);
     expect(stage.calls).toContainEqual({ op: 'announce', text: 'Probe' });
+  });
+
+  it('气泡跟着宠物走：宠物移动后锚点按原偏移平移，不动时不打扰舞台', async () => {
+    const pet = new ProbePet(h.log, { onDirector: false });
+    await h.kernel.addPet(pet);
+    h.frames(1);
+    h.kernel.director.say('pet.name');
+    const stage = h.rt.stage();
+    const shown = stage.calls.find((c) => c.op === 'showBubble');
+    expect(shown?.op === 'showBubble' && shown.payload.anchorX).toBe(120);
+    h.frames(3);
+    expect(stage.calls.some((c) => c.op === 'moveBubble')).toBe(false);
+    pet.bounds = { x: 300, y: 160, width: 40, height: 40 };
+    h.frames(1);
+    expect(stage.calls.filter((c) => c.op === 'moveBubble').at(-1)).toEqual({ op: 'moveBubble', slotId: 'slot-1', anchorX: 320, anchorY: 160 });
   });
 
   it('emitCue 广播给全部健康槽位', async () => {

@@ -1,10 +1,14 @@
 import type { PetInput, PetModule } from '@pawge/contracts';
 
+/** Names of the official pets, which are also their pet ids */
+export type OfficialPetName = 'bookmark' | 'chameleon';
+
 /**
- * 官方宠物（蓝图 7.8 第 1 条）：随 SDK 一同发布，按需动态加载，站长只用到哪只就只下载哪只。
- * 名字即宠物 id，供 `<script data-pets>`、`<pawge-companion pets>` 与框架封装的 `pets` 属性使用。
+ * Official pets (blueprint 7.8 item 1): shipped with the SDK and loaded on demand, so a site only downloads the
+ * pets it uses. Keys are pet ids, as used by `<script data-pets>`, `<pawge-companion pets>` and the framework
+ * wrappers' `pets` prop.
  */
-export const OFFICIAL_PETS: Readonly<Record<string, () => Promise<PetModule>>> = Object.freeze({
+export const OFFICIAL_PETS: Readonly<Record<OfficialPetName, () => Promise<PetModule>>> = Object.freeze({
   bookmark: async () => (await import('@pawge/pet-bookmark')).createBookmark(),
   chameleon: async () => (await import('@pawge/pet-chameleon')).createChameleon(),
 });
@@ -15,12 +19,15 @@ export interface ResolvedPets {
   readonly unknown: ReadonlyArray<string>;
 }
 
+export function isOfficialPetName(name: string): name is OfficialPetName {
+  return Object.hasOwn(OFFICIAL_PETS, name);
+}
+
 export function officialPets(names: ReadonlyArray<string>): ResolvedPets {
   const pets: PetInput[] = [];
   const unknown: string[] = [];
   for (const n of names) {
-    const load = Object.hasOwn(OFFICIAL_PETS, n) ? OFFICIAL_PETS[n] : undefined;
-    if (load) pets.push(load);
+    if (isOfficialPetName(n)) pets.push(OFFICIAL_PETS[n]);
     else unknown.push(n);
   }
   return { pets, unknown };

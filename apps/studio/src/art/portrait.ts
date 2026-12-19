@@ -23,7 +23,7 @@ async function render(): Promise<{ png: string; width: number; height: number }>
   const subjects = await artSubjects();
   const subject = subjects.find((s) => s.id === (q.get('subject') ?? 'bookmark')) ?? subjects[0];
   if (!subject) throw new Error('no subject');
-  const backend = (q.get('backend') ?? subject.backends[0] ?? 'rig') as BackendId;
+  const backend = (q.get('backend') ?? subject.backends[0] ?? 'vector') as BackendId;
   const size = num('size', 240);
   const dpr = num('dpr', 2);
   const pad = num('pad', 8);
@@ -82,11 +82,27 @@ async function render(): Promise<{ png: string; width: number; height: number }>
   } else {
     puppet.render2D?.(ctx, vp);
   }
-  const b = puppet.getPaintBounds() ?? { x: 0, y: 0, width: w, height: h };
-  const x0 = Math.max(0, Math.floor((b.x - pad) * dpr));
-  const y0 = Math.max(0, Math.floor((b.y - pad) * dpr));
-  const x1 = Math.min(canvas.width, Math.ceil((b.x + b.width + pad) * dpr));
-  const y1 = Math.min(canvas.height, Math.ceil((b.y + b.height + pad) * dpr));
+  // Crop to the painted pixels (paint bounds are conservative: a curled-up pose keeps its standing box)
+  const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  let bx0 = canvas.width;
+  let by0 = canvas.height;
+  let bx1 = -1;
+  let by1 = -1;
+  for (let yy = 0; yy < canvas.height; yy++) {
+    for (let xx = 0; xx < canvas.width; xx++) {
+      if ((px[(yy * canvas.width + xx) * 4 + 3] ?? 0) < 8) continue;
+      if (xx < bx0) bx0 = xx;
+      if (xx > bx1) bx1 = xx;
+      if (yy < by0) by0 = yy;
+      if (yy > by1) by1 = yy;
+    }
+  }
+  if (bx1 < 0) throw new Error('nothing painted');
+  const padPx = Math.round(pad * dpr);
+  const x0 = Math.max(0, bx0 - padPx);
+  const y0 = Math.max(0, by0 - padPx);
+  const x1 = Math.min(canvas.width, bx1 + 1 + padPx);
+  const y1 = Math.min(canvas.height, by1 + 1 + padPx);
   const out = document.getElementById('portrait') as HTMLCanvasElement;
   out.width = x1 - x0;
   out.height = y1 - y0;

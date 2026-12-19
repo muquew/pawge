@@ -65,6 +65,16 @@ export class DefaultChrome implements StageChromeProvider {
     this.#dropBubble(slotId, false);
   }
 
+  moveBubble(slotId: string, anchorX: number, anchorY: number): void {
+    const b = this.#bubbles.get(slotId);
+    if (!b || b.removeTimer !== null) return;
+    const box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, []);
+    b.box = box;
+    b.el.style.left = `${String(box.x)}px`;
+    b.el.style.top = `${String(box.y)}px`;
+    b.el.style.setProperty('--tail-x', `${String(Math.min(Math.max(anchorX - box.x, 12), Math.max(12, box.w - 12)))}px`);
+  }
+
   openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark'): void {
     const layer = this.#layer;
     const doc = this.#doc;

@@ -4,7 +4,7 @@
  * 和像素躯体同一套固定色（不参与拟态）。
  */
 import type { Rect2D, SkillExecutionContext, SkillRenderLayer } from '@pawge/contracts';
-import { ANCHOR, K, OX, OY } from './art/draw.js';
+import { ANCHOR, MOUTH } from './art/draw.js';
 import { TONGUE_COLOR, TONGUE_DARK } from './art/pixel.js';
 
 export interface Point {
@@ -12,8 +12,8 @@ export interface Point {
   readonly y: number;
 }
 
-/** 嘴在资产像素中的位置（原画嘴角 79.6, 30.8 → 资产坐标），相对脚底锚点 */
-const MOUTH_LOCAL = { x: 79.6 * K + OX - ANCHOR.x, y: 32.5 * K + OY - ANCHOR.y } as const;
+/** Mouth tip in asset pixels, relative to the foot anchor */
+const MOUTH_LOCAL = { x: MOUTH[0] - ANCHOR.x, y: MOUTH[1] + 1 - ANCHOR.y } as const;
 /** 资产每逻辑像素的屏幕像素数（与 PixelPack.pixelScale 一致） */
 const PIXEL_SCALE = 2;
 

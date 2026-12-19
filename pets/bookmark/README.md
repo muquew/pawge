@@ -2,7 +2,7 @@
 
 <img alt="" src="https://github.com/muquew/pawge/raw/next/.github/assets/pet-bookmark.png" height="110" align="right">
 
-> Bookmark sprite, an official Pawge pet: a paper sprite that grew up between the pages.
+> Bookmark Sprite, an official Pawge pet: a paper tag that grew up between the pages.
 
 A paper sprite that grew up between the pages. It loves reading and tidying, is quiet and earnest, and is occasionally pleased with itself.
 
@@ -26,7 +26,7 @@ await createPawge({ pets: [OFFICIAL_PETS.bookmark] }).mount();
 | | |
 | --- | --- |
 | Skills | Key Stomp · Dog-ear · Letter Juggle · Highlighter · Read Stamp · Magnifier |
-| Art styles | `rig` 2D rig (default) · `vector` procedural vector · `toon3d` toon 3D |
+| Art | A vector paper tag with a silk thread, drawn in code ([`src/art/paper.ts`](src/art/paper.ts)). [Design sheets](design/) |
 | Height | 72 px |
 
 ## Learn more

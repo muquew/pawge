@@ -123,6 +123,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   #hintShown = false;
   #mounting: Promise<void> | null = null;
   #epoch = 0;
+  /** Payload of the last `ready` for this mount (replayed to late subscribers); null while unmounted or mounting */
+  #ready: PawgeEventMap['ready'] | null = null;
   #slotSeq = 0;
   #paused = false;
   #visible = true;
@@ -251,11 +253,13 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       if (epoch !== this.#epoch) return;
     }
     if (relay) this.#queueEnter(relay);
-    this.#events.emit('ready', { slotIds: [...this.#slots.keys()] });
+    this.#ready = { slotIds: [...this.#slots.keys()] };
+    this.#events.emit('ready', this.#ready);
   }
 
   async unmount(): Promise<void> {
     this.#epoch++;
+    this.#ready = null;
     if (this.#mounting) await this.#mounting.catch(() => undefined);
     const rt = this.#rt;
     if (!rt) return;
@@ -353,8 +357,24 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (hostMatches(this.#config.hostname, this.#privacy.disabledDomains)) void this.unmount();
   }
 
+  /**
+   * Subscribes to an event. `ready` is replayed (on the next microtask) to handlers that subscribe after the
+   * instance became ready, so `pawge.on('ready', …)` works whenever it is called; unsubscribing before the replay
+   * cancels it.
+   */
   on<K extends keyof PawgeEventMap>(event: K, handler: (payload: PawgeEventMap[K]) => void): () => void {
-    return this.#events.on(event, handler);
+    let live = true;
+    const off = this.#events.on(event, handler);
+    const ready = this.#ready;
+    if (event === 'ready' && ready !== null) {
+      queueMicrotask(() => {
+        if (live && this.#ready === ready) (handler as (p: PawgeEventMap['ready']) => void)(ready);
+      });
+    }
+    return () => {
+      live = false;
+      off();
+    };
   }
 
   // ———————————————————— 槽位事务（蓝图 7.1） ————————————————————
@@ -790,6 +810,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     }
     // 第 5 步：浮层与节流落盘
     this.#expireBubbles(frame.nowMs);
+    this.#followBubbles(rt);
     if (frame.nowMs - this.#lastFlush >= FLUSH_INTERVAL_MS) {
       this.#lastFlush = frame.nowMs;
       void this.#flushAll();
@@ -1182,6 +1203,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     const rt = this.#rt;
     if (!rt || !this.#visible) return;
     slot.bubbleAnchor = { x, y };
+    slot.bubbleOffset = { x: x - slot.state.x, y: y - slot.state.y };
     slot.bubbleUntil = this.#frameNow + durationMs;
     rt.stage.showBubble({ slotId: slot.id, anchorX: x, anchorY: y, text, icon, theme: this.#theme(), durationMs }, this.#peerAnchors(slot));
   }
@@ -1194,6 +1216,20 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (slot.bubbleAnchor === null) return;
     slot.bubbleAnchor = null;
     this.#rt?.stage.hideBubble(slot.id);
+  }
+
+  /** 气泡跟着宠物走：锚点按显示时的偏移挂在宠物脚下位置上，移动超过半个像素才通知舞台 */
+  #followBubbles(rt: Runtime): void {
+    if (!rt.stage.moveBubble) return;
+    for (const s of this.#slots.values()) {
+      const a = s.bubbleAnchor;
+      if (a === null || !s.live) continue;
+      const x = s.state.x + s.bubbleOffset.x;
+      const y = s.state.y + s.bubbleOffset.y;
+      if (Math.abs(x - a.x) + Math.abs(y - a.y) < 0.5) continue;
+      s.bubbleAnchor = { x, y };
+      rt.stage.moveBubble(s.id, x, y);
+    }
   }
 
   #expireBubbles(now: number): void {

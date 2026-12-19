@@ -1,7 +1,7 @@
 /**
- * 站点上的宠物：全站每一页都是 Pawge 的真实宿主（蓝图 9.5）。
- * 访客在首页控制栏里的选择（宠物、美术方案、效果深度、静音）存在本机 localStorage，换页后沿用；
- * 同源多个标签页之间由 Web Locks 漫游，宠物同一时刻只在一个标签页。
+ * The site's pets: every page is a real Pawge host (blueprint 9.5).
+ * The visitor's settings from the home page (which pets, how much they may touch the page, mute) are kept in
+ * localStorage and carried across pages; tabs of the same origin share the pets through Web Locks roaming.
  */
 import type { DomEffectsPolicy } from '@pawge/contracts';
 import { createPawge, type PawgeSdkInstance } from '@pawge/sdk';
@@ -12,7 +12,6 @@ export type SitePetName = (typeof SITE_PET_NAMES)[number];
 
 export interface SitePrefs {
   readonly pets: ReadonlyArray<SitePetName>;
-  readonly variants: Readonly<Partial<Record<SitePetName, string>>>;
   readonly domEffects: DomEffectsPolicy;
   readonly muted: boolean;
 }
@@ -25,7 +24,7 @@ function isPetName(v: unknown): v is SitePetName {
 }
 
 export function readPrefs(pagePets: ReadonlyArray<SitePetName>): SitePrefs {
-  const fallback: SitePrefs = { pets: pagePets, variants: {}, domEffects: 'full', muted: true };
+  const fallback: SitePrefs = { pets: pagePets, domEffects: 'full', muted: true };
   let raw: unknown;
   try {
     raw = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null');
@@ -35,13 +34,8 @@ export function readPrefs(pagePets: ReadonlyArray<SitePetName>): SitePrefs {
   if (typeof raw !== 'object' || raw === null) return fallback;
   const r = raw as Record<string, unknown>;
   const pets = Array.isArray(r['pets']) ? [...new Set((r['pets'] as unknown[]).filter(isPetName))] : null;
-  const variants: Partial<Record<SitePetName, string>> = {};
-  if (typeof r['variants'] === 'object' && r['variants'] !== null) {
-    for (const [k, v] of Object.entries(r['variants'])) if (isPetName(k) && typeof v === 'string' && /^[a-z0-9-]{1,32}$/.test(v)) variants[k] = v;
-  }
   return {
     pets: pets && pets.length > 0 ? pets : pagePets,
-    variants,
     domEffects: POLICIES.includes(r['domEffects'] as DomEffectsPolicy) ? (r['domEffects'] as DomEffectsPolicy) : 'full',
     muted: typeof r['muted'] === 'boolean' ? r['muted'] : true,
   };
@@ -51,21 +45,21 @@ export function writePrefs(prefs: SitePrefs): void {
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
   } catch {
-    // 存储被禁用：本次会话照常生效
+    // Storage is disabled: the settings still apply for this visit
   }
 }
 
 let instance: PawgeSdkInstance | null = null;
 let ready: Promise<PawgeSdkInstance> | null = null;
 
-/** 页面上的宠物实例（尚未开始时返回 null） */
+/** The page's Pawge instance, once started (null before that) */
 export function sitePawge(): Promise<PawgeSdkInstance> | null {
   return ready;
 }
 
 /**
- * 等宠物就位：页面脚本与布局脚本的执行先后不作保证，尚未开始时等 `pawge-site:start`。
- * 本页不放宠物时永不兑现。
+ * Resolves once the pets are ready. Page and layout scripts run in no guaranteed order, so this waits for
+ * `pawge-site:start` if needed. Never resolves on a page without pets.
  */
 export function whenSitePawge(): Promise<PawgeSdkInstance> {
   if (ready) return ready;
@@ -80,14 +74,6 @@ export function whenSitePawge(): Promise<PawgeSdkInstance> {
   });
 }
 
-/** 按当前偏好把每只宠物切到选定的美术方案 */
-export async function applyVariants(inst: PawgeSdkInstance, prefs: SitePrefs): Promise<void> {
-  for (const slot of inst.getStatus().slots) {
-    const want = prefs.variants[slot.petId as SitePetName];
-    if (want && want !== slot.variant && slot.variants.includes(want)) await inst.setVariant(slot.slotId, want).catch(() => undefined);
-  }
-}
-
 export function startSitePets(): void {
   const body = document.body;
   const listed = (body.dataset['pets'] ?? '').split(',').map((s) => s.trim()).filter(isPetName);
@@ -95,7 +81,7 @@ export function startSitePets(): void {
   const stored = readPrefs(listed);
   const prefs: SitePrefs = body.hasAttribute('data-pets-locked') ? { ...stored, pets: listed } : stored;
   const inst = createPawge({
-    pets: prefs.pets.map((n) => OFFICIAL_PETS[n]).filter((p) => p !== undefined),
+    pets: prefs.pets.map((n) => OFFICIAL_PETS[n]),
     locale: body.dataset['lang'] ?? 'en',
     domEffects: prefs.domEffects,
     muted: prefs.muted,
@@ -104,16 +90,14 @@ export function startSitePets(): void {
   ready = new Promise((resolve) => {
     const off = inst.on('ready', () => {
       off();
-      void applyVariants(inst, prefs).then(() => {
-        resolve(inst);
-      });
+      resolve(inst);
     });
   });
   void inst.mount();
   document.dispatchEvent(new CustomEvent('pawge-site:start'));
 }
 
-/** 测试与调试：当前实例（不经 window 暴露） */
+/** For tests and debugging: the current instance (never exposed on window) */
 export function currentSitePawge(): PawgeSdkInstance | null {
   return instance;
 }

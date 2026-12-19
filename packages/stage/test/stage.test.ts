@@ -358,6 +358,29 @@ describe('帧率、可见性与生命周期（蓝图 3.4、11.1）', () => {
   });
 });
 
+describe('DefaultChrome 气泡跟随', () => {
+  it('moveBubble 把气泡平移到新锚点，尾巴仍指着锚点；已在收起的气泡不再移动', () => {
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const chrome = new DefaultChrome();
+    chrome.mount(layer);
+    chrome.showBubble({ slotId: 's', anchorX: 200, anchorY: 300, text: 'hi', theme: 'light', durationMs: 0 }, []);
+    const el = layer.querySelector<HTMLElement>('.pawge-bubble');
+    if (!el) throw new Error('no bubble');
+    const left0 = parseFloat(el.style.left);
+    const top0 = parseFloat(el.style.top);
+    chrome.moveBubble('s', 260, 250);
+    expect(parseFloat(el.style.left)).toBeCloseTo(left0 + 60, 5);
+    expect(parseFloat(el.style.top)).toBeCloseTo(top0 - 50, 5);
+    chrome.hideBubble('s');
+    const left1 = el.style.left;
+    chrome.moveBubble('s', 500, 500);
+    expect(el.style.left).toBe(left1);
+    chrome.dispose();
+    layer.remove();
+  });
+});
+
 describe('DefaultChrome 键盘与焦点（蓝图 3.5）', () => {
   it('打开时焦点移入，方向键遍历，Esc 关闭并把焦点还给打开前的元素', () => {
     const layer = document.createElement('div');

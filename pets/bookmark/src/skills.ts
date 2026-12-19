@@ -10,9 +10,9 @@ import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
-/** 原设定配色：珊瑚红印泥、暖黄荧光（design/petpack.json） */
-export const STAMP_INK = 'rgba(234, 107, 88, 0.88)';
-export const HIGHLIGHT_INK = 'rgba(239, 198, 92, 0.45)';
+/** Vermilion seal ink (the thread's colour) and the brand's highlighter yellow */
+export const STAMP_INK = 'rgba(212, 65, 43, 0.88)';
+export const HIGHLIGHT_INK = 'rgba(255, 225, 74, 0.5)';
 
 const MASS = BOOKMARK_CHARACTER.heightPx / 72;
 
@@ -217,7 +217,7 @@ function highlight(): SkillDefinition {
   };
 }
 
-/** 读完盖章（招牌）：读完一段，蹦到标题或段落末尾，“啪”地盖下一枚珊瑚红小印章，得意一下 */
+/** 读完盖章（招牌）：读完一段，蹦到标题或段落末尾，“啪”地盖下一枚朱红小印章，得意一下 */
 function stamp(): SkillDefinition {
   const ok = semanticIs('heading', 'text');
   return {

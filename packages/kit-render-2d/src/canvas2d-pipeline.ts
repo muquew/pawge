@@ -72,16 +72,9 @@ export class Canvas2DPipeline implements RenderPipeline {
     const layer = surfaces.body;
     const ctx = layer.begin(union(paint, shadow) ?? paint) as CanvasRenderingContext2D;
 
-    // Pass 3a：统一接触阴影（第 2.4 节第 2 条，后端不自绘）
-    if (fade > 0) {
-      ctx.save();
-      ctx.globalAlpha = (this.#opts.shadowOpacity ?? 0.22) * fade;
-      ctx.fillStyle = '#000';
-      ctx.beginPath();
-      ctx.ellipse(loco.x, sy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
+    // Pass 3a: the shared contact shadow (2.4 item 2; bodies never draw their own). Soft for vector bodies, stepped
+    // on the pixel grid for pixel bodies, so the shadow speaks the same language as the body above it.
+    if (fade > 0) drawContactShadow(ctx, loco.x, sy, rx, ry, (this.#opts.shadowOpacity ?? 0.22) * fade, this.#opts.pixelScale, scale);
 
     // Pass 1：像素风原点吸附
     const px = this.#opts.pixelScale;
@@ -102,6 +95,43 @@ export class Canvas2DPipeline implements RenderPipeline {
     // Pass 5：吸顶遮挡终裁
     eraseOccluders(ctx, layer.rect, snapshot.occluders, (o) => o.alwaysFront && o.id !== loco.peekOccluderId);
   }
+}
+
+/** Warm near-black: a neutral black shadow reads grey and dirty on paper-coloured pages */
+const SHADOW_RGB = '24, 17, 10';
+
+function drawContactShadow(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, alpha: number, pixelScale: number | undefined, scale: number): void {
+  ctx.save();
+  if (pixelScale !== undefined && pixelScale > 0) {
+    // Two tones of whole pixel cells: a darker core where the feet are, a lighter rim
+    const g = Math.max(1, Math.round(pixelScale * scale));
+    const x0 = Math.round(cx / g) * g;
+    const y0 = Math.round(cy / g) * g;
+    const cols = Math.max(2, Math.round(rx / g));
+    const rows = Math.max(1, Math.round(ry / g));
+    for (let j = -rows; j < rows; j++) {
+      for (let i = -cols; i < cols; i++) {
+        const u = (i + 0.5) / cols;
+        const v = (j + 0.5) / rows;
+        const d = u * u + v * v;
+        if (d > 1) continue;
+        ctx.fillStyle = `rgba(${SHADOW_RGB}, ${String(alpha * (d < 0.42 ? 1.15 : 0.6))})`;
+        ctx.fillRect(x0 + i * g, y0 + j * g, g, g);
+      }
+    }
+  } else {
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+    grad.addColorStop(0, `rgba(${SHADOW_RGB}, ${String(alpha * 1.25)})`);
+    grad.addColorStop(0.45, `rgba(${SHADOW_RGB}, ${String(alpha * 0.85)})`);
+    grad.addColorStop(1, `rgba(${SHADOW_RGB}, 0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 export function createCanvas2DPipeline(opts: Canvas2DPipelineOptions = {}): Canvas2DPipeline {

@@ -88,7 +88,7 @@ test.describe('禁用 JavaScript', () => {
       test.setTimeout(20_000);
       await page.goto(path);
       await expect(page.locator('h1').first()).toBeVisible();
-      await expect(page.locator('nav.site-nav a')).toHaveCount(5);
+      await expect(page.locator('nav.site-nav a')).toHaveCount(3);
       const text = (await page.locator('main').innerText()).replace(/\s+/g, '');
       expect(text.length).toBeGreaterThan(150);
       expect(await stageCount(page)).toBe(0);
@@ -140,6 +140,10 @@ test('首页控制栏：切换效果深度与宠物，换页后沿用', async ({
   await expect.poll(() => stageCount(page), { timeout: 15_000 }).toBe(1);
   const form = page.locator('#pet-controls');
   await expect(form).toBeVisible();
+  // Pets walk along the bottom edge of the viewport: keep the settings mid-screen so a pet never takes the click
+  await form.evaluate((el) => {
+    el.scrollIntoView({ block: 'center' });
+  });
   await form.locator('select[name="domEffects"]').selectOption('overlay-only');
   await form.locator('input[name="pet"][value="chameleon"]').uncheck();
   // 每次改动都异步落到宠物上再写入本机：等两次改动都落盘

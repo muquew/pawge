@@ -1,5 +1,4 @@
 import type { EffectTier } from '@pawge/contracts';
-import { createModularPet } from '@pawge/kit-skills';
 import {
   createFakeSkillContext,
   createFakeWorld,
@@ -12,11 +11,9 @@ import {
 import { allowedTierFor } from '@pawge/kit-skills';
 import { DOM_EFFECTS_POLICIES } from '@pawge/vocab';
 import { Canvas2DPipeline } from '@pawge/kit-render-2d';
-import { WebGLBodyPipeline } from '@pawge/kit-render-3d';
 import { describe, expect, it } from 'vitest';
 import {
   BOOKMARK_CHARACTER,
-  BOOKMARK_CONFIG,
   BOOKMARK_LOCALES,
   BOOKMARK_META,
   BOOKMARK_PERSONALITY,
@@ -67,7 +64,7 @@ describe('书签精灵角色档案（蓝图 2.5）', () => {
     expect(BOOKMARK_PERSONALITY).toEqual({ curious: 0.55, playful: 0.45, studious: 0.95, social: 0.6, shy: 0.35 });
     expect(character.heightPx).toBe(72);
     expect(BOOKMARK_META.renderMode).toBe(character.variants.find((v) => v.id === character.defaultVariant)?.renderMode);
-    expect(character.defaultVariant).toBe('rig');
+    expect(character.defaultVariant).toBe('paper');
   });
 
   it('私有姿态都有回退目标，且经 poseStyle 出现在日常里', () => {
@@ -114,10 +111,8 @@ describe('书签精灵角色档案（蓝图 2.5）', () => {
     expect(skills.filter((s) => s.meta.signature === true).map((s) => s.meta.id)).toEqual(['stamp']);
   });
 
-  it('换皮按方案的 renderMode 重建管线：2D 方案用 Canvas 2D，3D 方案用 WebGL2', () => {
-    expect(createBookmarkPipeline('rig')).toBeInstanceOf(Canvas2DPipeline);
-    expect(createBookmarkPipeline('vector')).toBeInstanceOf(Canvas2DPipeline);
-    expect(createBookmarkPipeline('toon3d')).toBeInstanceOf(WebGLBodyPipeline);
+  it('纸片造型走 Canvas 2D 管线', () => {
+    expect(createBookmarkPipeline('paper')).toBeInstanceOf(Canvas2DPipeline);
   });
 });
 
@@ -156,22 +151,6 @@ describe('六个技能在四档 domEffects 策略下都完整表演（蓝图 5.2
 });
 
 describe('组装后的书签精灵', () => {
-  it('换皮：setVariant 把方案 id 传给管线工厂，3D 方案得到 WebGL2 管线', async () => {
-    const seen: string[] = [];
-    const pet = createModularPet({
-      ...BOOKMARK_CONFIG,
-      createRenderPipeline: (id) => {
-        seen.push(id);
-        return createBookmarkPipeline(id);
-      },
-    });
-    const fw = createFakeWorld();
-    await pet.mount(fw.world);
-    pet.setVariant('vector', fw.world);
-    expect(seen).toEqual(['rig', 'vector']);
-    pet.unmount();
-  });
-
   it('约定台词：初次招呼后说操作提示；进入隐私回避时说“我不看”', async () => {
     await withSeededRandom(9, async () => {
       const pet = createBookmark();

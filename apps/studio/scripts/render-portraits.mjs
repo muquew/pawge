@@ -1,7 +1,8 @@
 // @ts-check
 /**
- * 渲染门面与官网用的宠物立绘（真实躯体后端的输出，不另画）：先 `pnpm --filter @pawge/studio build`，
- * 再 `node apps/studio/scripts/render-portraits.mjs`。读 portrait.html 的 window.__pawgePortrait，按清单写 PNG。
+ * Pet portraits for the site and README, taken from the real puppets (nothing is drawn by hand):
+ * `pnpm --filter @pawge/studio build`, then `node apps/studio/scripts/render-portraits.mjs`.
+ * Reads window.__pawgePortrait from portrait.html and writes one PNG per job.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -14,20 +15,26 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(HERE, '../dist');
 const REPO = resolve(HERE, '../../..');
 
-/** 清单：输出路径（相对仓库根）→ 查询参数 */
+/** Job list: output path (relative to the repo root) → query. Pixel art renders at 1 image px per art px (dpr 1, size = heightPx); the site scales it up with image-rendering: pixelated. */
+const B = { subject: 'bookmark', backend: 'vector', size: 240, turn: 0.5 };
+const C = { subject: 'chameleon', backend: 'pixel', size: 64, dpr: 1, turn: 0.5, pad: 2 };
 const JOBS = /** @type {Array<[string, Record<string, string | number>]>} */ ([
-  ['apps/site/public/images/pets/bookmark.png', { subject: 'bookmark', backend: 'rig', size: 220, turn: 0.5, expression: 'happy' }],
-  ['apps/site/public/images/pets/chameleon.png', { subject: 'chameleon', backend: 'pixel', size: 128, dpr: 1, turn: 0.5 }],
-  ['apps/site/public/images/pets/bookmark-wave.png', { subject: 'bookmark', backend: 'rig', size: 220, turn: 0.5, pose: 'wave', expression: 'joy', t: 0.9 }],
-  ['apps/site/public/images/pets/bookmark-read.png', { subject: 'bookmark', backend: 'rig', size: 220, turn: 0.5, pose: 'read', expression: 'focused', t: 1.2 }],
-  ['apps/site/public/images/pets/bookmark-sit.png', { subject: 'bookmark', backend: 'rig', size: 220, turn: 0.5, pose: 'sit', expression: 'happy', t: 1.5 }],
-  ['apps/site/public/images/pets/bookmark-front.png', { subject: 'bookmark', backend: 'rig', size: 220, turn: 0, expression: 'happy' }],
-  ['apps/site/public/images/pets/chameleon-curious.png', { subject: 'chameleon', backend: 'pixel', size: 128, dpr: 1, turn: 0.5, expression: 'curious', pose: 'look', t: 1 }],
-  ['apps/site/public/images/pets/bookmark-vector.png', { subject: 'bookmark', backend: 'vector', size: 160, turn: 0.5, expression: 'happy' }],
-  ['apps/site/public/images/pets/bookmark-toon3d.png', { subject: 'bookmark', backend: 'toon3d', size: 160, turn: 0.5, expression: 'happy' }],
-  ['apps/site/public/images/pets/bookmark-rig.png', { subject: 'bookmark', backend: 'rig', size: 160, turn: 0.5, expression: 'happy' }],
-  ['.github/assets/pet-bookmark.png', { subject: 'bookmark', backend: 'rig', size: 300, turn: 0.5, expression: 'happy' }],
-  ['.github/assets/pet-chameleon.png', { subject: 'chameleon', backend: 'pixel', size: 192, dpr: 1, turn: 0.5 }],
+  ['apps/site/public/images/pets/bookmark.png', { ...B, size: 320, expression: 'happy' }],
+  ['apps/site/public/images/pets/bookmark-walk.png', { ...B, pose: 'walk', expression: 'happy', t: 0.55 }],
+  ['apps/site/public/images/pets/bookmark-read.png', { ...B, pose: 'read', expression: 'focused', t: 1.2 }],
+  ['apps/site/public/images/pets/bookmark-cheer.png', { ...B, pose: 'cheer', expression: 'joy', t: 0.6 }],
+  ['apps/site/public/images/pets/bookmark-clip.png', { ...B, pose: 'x-adjustClip', expression: 'x-proud', t: 0.8 }],
+  ['apps/site/public/images/pets/bookmark-sit.png', { ...B, pose: 'sit', expression: 'happy', t: 1.5 }],
+  ['apps/site/public/images/pets/bookmark-sleep.png', { ...B, pose: 'x-curlSleep', expression: 'sleepy', t: 2 }],
+  ['apps/site/public/images/pets/chameleon.png', { ...C }],
+  ['apps/site/public/images/pets/chameleon-walk.png', { ...C, pose: 'walk', t: 0.4 }],
+  ['apps/site/public/images/pets/chameleon-peek.png', { ...C, pose: 'peek', expression: 'curious', t: 1 }],
+  ['apps/site/public/images/pets/chameleon-camo.png', { ...C, pose: 'x-camoFreeze', expression: 'x-sneaky', t: 1 }],
+  ['apps/site/public/images/pets/chameleon-hang.png', { ...C, pose: 'x-tailHang', t: 1.2 }],
+  ['apps/site/public/images/pets/chameleon-stomp.png', { ...C, pose: 'stomp', expression: 'annoyed', t: 0.4 }],
+  ['apps/site/public/images/pets/chameleon-sleep.png', { ...C, pose: 'sleep', expression: 'sleepy', t: 2 }],
+  ['.github/assets/pet-bookmark.png', { ...B, size: 300, expression: 'happy' }],
+  ['.github/assets/pet-chameleon.png', { ...C, size: 192, dpr: 1 }],
 ]);
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json' };

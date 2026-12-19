@@ -1,9 +1,8 @@
 ---
 import Base from '../../layouts/Base.astro';
 import Code from '../../components/Code.astro';
-import Icon from '../../components/Icon.astro';
-import PetCard from '../../components/PetCard.astro';
-import { PETS } from '../../data/pets';
+import Resident from '../../components/Resident.astro';
+import { PETS, TRICK_TARGETS } from '../../data/pets';
 import { href, langPaths, type Lang } from '../../i18n/ui';
 
 export function getStaticPaths() {
@@ -11,219 +10,161 @@ export function getStaticPaths() {
 }
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
-const snippet = '<script src="/pawge.iife.js" data-pets="bookmark,chameleon" defer></script>';
-const npmSnippet = "import { createPawge } from '@pawge/sdk';\nimport { OFFICIAL_PETS } from '@pawge/sdk/pets';\n\ncreatePawge({ pets: [OFFICIAL_PETS.bookmark] }).mount();";
-const articleCode = zh ? "// 站长可以让宠物去任何地方\npawge.director.goToElement('#article-title');" : "// Site owners can send the pet anywhere\npawge.director.goToElement('#article-title');";
+const scriptSnippet = '<script src="/pawge.iife.js"\n  data-pets="bookmark,chameleon" defer></script>';
+const npmSnippet = "import { createPawge } from '@pawge/sdk';\nimport { OFFICIAL_PETS } from '@pawge/sdk/pets';\n\ncreatePawge({\n  pets: [OFFICIAL_PETS.bookmark],\n}).mount();";
 
-/** 页面上 8 个动词各自的目标，写在演示窗口下方 */
-const verbs = zh
-  ? ['踩按钮', '拽“收藏”', '撞卡片', '折右上角', '抠标题里的字', '叼走徽章', '放大代码', '给读完的段落盖章']
-  : ['press a button', 'tug “Save”', 'bump a card', 'fold a corner', 'pluck a letter', 'carry a badge', 'magnify code', 'stamp a paragraph'];
-
-const principles = zh
+const manners = zh
   ? [
-      ['terrain', '读懂页面', '标题、卡片、按钮、吸顶栏、滚动区，都被它读成能走的地形。页面变了，它跟着改路线。'],
-      ['restore', '先借后还', '折角、抠字、盖章都是借来的效果。离开时逐项复原，页面一个字节都不会变。'],
-      ['layers', '你说了算', '站长一行配置决定它能碰页面到什么程度。访客随时可以静音、关掉，或者换一只。'],
+      ['不联网', '运行时一个请求也不发，所有资源都在包里。'],
+      ['不偷看', '从不读输入框里的字，看到密码框会把头扭开。'],
+      ['不留痕', '折角、抠字、盖章都是借的，离开前逐项还原。'],
+      ['不打扰', '读屏软件看不见它，系统设了“减少动效”它就安静。'],
     ]
   : [
-      ['terrain', 'It reads the page', 'Headings, cards, buttons, sticky bars and scroll areas all become ground it can walk on. When the page changes, so does its route.'],
-      ['restore', 'Borrow, then return', 'Folded corners, plucked letters and stamps are all borrowed. When it leaves, everything is put back, byte for byte.'],
-      ['layers', 'You decide', 'One option sets how much it may touch the page. Visitors can mute it, close it or swap it at any time.'],
-    ];
-const promises = zh
-  ? [
-      ['offline', '不联网', '运行时零请求，所有资源都打包在里面。'],
-      ['eye', '不偷看', '从不读取输入框，看到密码框会把头扭开。'],
-      ['restore', '不留痕', '借走的效果离开时自检复原。'],
-      ['a11y', '不打扰', '不进入读屏，尊重“减少动效”和静音。'],
-    ]
-  : [
-      ['offline', 'Offline', 'Zero runtime requests. Every asset ships in the package.'],
-      ['eye', 'Never peeks', 'Never reads inputs, and looks away from password fields.'],
-      ['restore', 'No trace', 'Everything it borrows is checked and restored on exit.'],
-      ['a11y', 'Never in the way', 'Invisible to screen readers; honours reduced motion and mute.'],
+      ['Offline', 'Not a single request at run time. Everything ships in the package.'],
+      ['Never peeks', 'It never reads what you type, and looks away from password fields.'],
+      ['Leaves no trace', 'Folds, plucked letters and stamps are borrowed, and put back before it leaves.'],
+      ['Stays out of the way', 'Screen readers never see it, and it calms down when you ask for reduced motion.'],
     ];
 ---
-<Base lang={lang} path="" bodyClass="home" title={zh ? '首页' : 'Home'} description={zh ? 'Pawge：一只住在网页上的小宠物。它在标题上散步、在卡片边上打盹，走的时候页面原样奉还。' : 'Pawge: a small pet that lives on web pages. It strolls along headings and naps on cards, and leaves the page exactly as it found it.'}>
+<Base lang={lang} path="" bodyClass="home" title={zh ? '首页' : 'Home'} description={zh ? 'Pawge 给网页养一只宠物：它在标题上散步，在按钮上蹦跳，玩够了把页面原样还你。' : 'Pawge keeps a pet on your web page. It strolls along headings, hops on buttons, and hands the page back exactly as it found it.'}>
   <section class="hero" aria-labelledby="hero-title">
     <div class="container">
-      <a class="release-pill" href={href(lang, 'changelog/')}><b>1.0</b><span class="more">{zh ? '正式发布，看看有什么' : 'Now available. See what’s new'}</span></a>
-      <h1 id="hero-title" class="display">{zh ? <>把整张网页，<br />变成它的小世界。</> : <>Turn any webpage<br />into its little world.</>}</h1>
-      <p class="lead hero-lead">{zh
-        ? 'Pawge 是一只住在网页上的小宠物。它在标题上散步、在卡片边上打盹，偶尔折个书角，给你读完的段落盖个章。走的时候，页面原样奉还。'
-        : 'Pawge is a small pet that lives on your web page. It strolls along headings, naps on cards, dog-ears a corner now and then and stamps the paragraphs you finish. When it leaves, the page is exactly as it was.'}</p>
+      <h1 id="hero-title" class="display">{zh ? <><span class="line">给网页，</span><span class="line">养只<span class="hl">宠物</span>。</span></> : <>Keep a <span class="hl">pet</span> on your page.</>}</h1>
+      <p class="lead hero-sub">{zh ? '它会在标题上散步，在按钮上蹦跳，玩够了把页面原样还你。' : 'It strolls along your headings, hops on your buttons, and hands the page back exactly as it found it.'}</p>
       <div class="hero-actions">
-        <a class="button primary large" href={href(lang, 'docs/start/')}>{zh ? '装进我的网站' : 'Add it to my site'}</a>
-        <a class="button large" href={href(lang, 'extension/')}>{zh ? '试用浏览器扩展' : 'Try the browser extension'}</a>
+        <a class="btn primary" href={href(lang, 'docs/start/')}>{zh ? '装进我的网站' : 'Add it to my site'}</a>
+        <a class="btn" href={href(lang, 'extension/')}>{zh ? '安装浏览器扩展' : 'Get the extension'}</a>
+        <span class="hero-npm"><code>npm i @pawge/sdk</code></span>
       </div>
-      <Code lang={lang} class="hero-install" label="npm" code="npm install @pawge/sdk" prompt />
     </div>
   </section>
 
-  <section class="demo" aria-labelledby="article-title">
+  <section class="section tricks" aria-labelledby="tricks-title">
     <div class="container">
-      <div class="browser">
-        <div class="browser-bar">
-          <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-          <form class="pet-controls" id="pet-controls" hidden aria-labelledby="controls-legend">
+      <div class="section-head">
+        <h2 id="tricks-title" class="h2">{zh ? '点一下，看它表演。' : 'Ask for a trick.'}</h2>
+        <p class="lead">{zh ? '右边是一张普通的网页。挑个把戏，宠物会自己走过去。' : 'On the right is an ordinary page. Pick a trick and the pet walks over to do it.'}</p>
+      </div>
+      <div class="tricks-grid">
+        <div class="trick-panel">
+          {PETS.map((p) => (
+            <div class:list={['trick-group', p.id]}>
+              <h3><span class="dot" aria-hidden="true"></span>{p.name[lang]}</h3>
+              <ul class="trick-list">
+                {p.skills.filter((s) => s.trigger !== 'auto').map((s) => (
+                  <li><button type="button" class="trick" data-skill={s.id} data-pet={p.id} data-target={TRICK_TARGETS[s.id]} disabled>{s.name[lang]}</button></li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <p class="trick-status" id="skill-status" role="status" aria-live="polite"></p>
+          <form class="controls" id="pet-controls" hidden aria-labelledby="controls-legend">
             <fieldset>
-              <legend id="controls-legend">{zh ? '试试看' : 'Try it'}</legend>
-              <label class="chip-check"><input type="checkbox" name="pet" value="bookmark" />{zh ? '书签精灵' : 'Bookmark Sprite'}</label>
-              <label class="chip-check"><input type="checkbox" name="pet" value="chameleon" />{zh ? '像素变色龙' : 'Pixel Chameleon'}</label>
-              <span class="sep" aria-hidden="true"></span>
-              <label class="select">{zh ? '画法' : 'Style'}
-                <select name="variant-bookmark">
-                  <option value="rig">{zh ? '2D 骨骼' : '2D rig'}</option>
-                  <option value="vector">{zh ? '矢量' : 'Vector'}</option>
-                  <option value="toon3d">{zh ? '3D' : '3D'}</option>
-                </select>
-              </label>
-              <label class="select">{zh ? '碰页面' : 'Touch the page'}
-                <select name="domEffects">
-                  <option value="full">{zh ? '尽情玩' : 'Fully'}</option>
-                  <option value="composite-only">{zh ? '轻轻碰' : 'Lightly'}</option>
-                  <option value="overlay-only">{zh ? '只画在自己身上' : 'Own layer only'}</option>
-                  <option value="off">{zh ? '完全不碰' : 'Not at all'}</option>
-                </select>
-              </label>
-              <label class="chip-check"><input type="checkbox" name="muted" />{zh ? '静音' : 'Mute'}</label>
+              <legend id="controls-legend">{zh ? '设置' : 'Settings'}</legend>
+              <div class="control-row">
+                <span class="label">{zh ? '页面上的宠物' : 'Pets on this page'}</span>
+                {PETS.map((p) => <label class="chip-check"><input type="checkbox" name="pet" value={p.id} />{p.name[lang]}</label>)}
+              </div>
+              <div class="control-row">
+                <label class="select"><span class="label">{zh ? '能碰页面到什么程度' : 'How much it may touch the page'}</span>
+                  <select name="domEffects">
+                    <option value="full">{zh ? '尽情玩' : 'Freely'}</option>
+                    <option value="composite-only">{zh ? '轻轻碰' : 'Lightly'}</option>
+                    <option value="overlay-only">{zh ? '只画在自己那一层' : 'Its own layer only'}</option>
+                    <option value="off">{zh ? '完全不碰' : 'Not at all'}</option>
+                  </select>
+                </label>
+                <label class="chip-check"><input type="checkbox" name="muted" />{zh ? '静音' : 'Mute'}</label>
+              </div>
               <p class="visually-hidden" role="status" aria-live="polite" id="controls-status"></p>
             </fieldset>
           </form>
-          <span class="browser-url"><span>your-site.com/essays/the-life-of-a-page</span></span>
         </div>
 
-        <div class="browser-page">
-          <article class="article-main" aria-labelledby="article-title">
+        <article class="specimen" aria-label={zh ? '示例网页' : 'Sample page'}>
+          <div class="sp-main">
             <p class="kicker">{zh ? '随笔 · 三分钟读完' : 'Essay · 3 min read'}</p>
-            <h2 id="article-title">{zh ? '一页书的一生' : 'The life of a page'}</h2>
-            <p>{zh
-              ? '每一本被翻开的书里，都夹着一点没读完的时间。书签记得你停在哪里，也记得你在哪一句上多看了一眼。它不催你，只是安静地等你回来，把那一行读完。'
-              : 'Every open book holds a little unread time. A bookmark remembers where you stopped, and which line you lingered on. It never hurries you; it just waits for you to come back and finish the line.'}</p>
-            <figure>
-              <img src="/images/reading-nook.svg" alt={zh ? '插画：窗边的阅读角，一摞书、一只杯子和一盆绿植' : 'Illustration: a reading nook by the window with a stack of books, a mug and a plant'} width="640" height="300" />
-              <figcaption>{zh ? '阅读角。宠物可以在图片上方停留，但不会挡住你正在看的地方。' : 'The reading nook. Pets may rest above the picture but never cover what you are looking at.'}</figcaption>
-            </figure>
-            <p>{zh
-              ? '有些句子适合一口气读完，有些要停下来，在心里再念一遍。读完的段落，宠物会在末尾轻轻盖一个章。'
-              : 'Some sentences are meant for one breath; others ask you to stop and say them again. When you finish a paragraph, the pet may stamp its end.'}</p>
-            <Code lang={lang} label="JavaScript" code={articleCode} />
-          </article>
-          <aside class="article-side" aria-label={zh ? '侧栏' : 'Sidebar'}>
-            <section class="paper-card" aria-labelledby="s1">
-              <h3 id="s1">{zh ? '纸张会记住折痕' : 'Paper remembers its folds'}</h3>
-              <p>{zh ? '折过的角即使抚平，也会留下一道浅浅的线。那不是伤痕，是记号：有人在这里停下过。' : 'A folded corner, even smoothed flat, keeps a faint line. It is not a scar but a mark: someone paused here once.'}</p>
-              <div class="row"><button type="button">{zh ? '收藏' : 'Save'}</button><button type="button">{zh ? '分享' : 'Share'}</button></div>
-            </section>
-            <section class="paper-card" aria-labelledby="s2">
-              <h3 id="s2">{zh ? '离开时，不留痕迹' : 'Leave no trace'}</h3>
-              <p>{zh ? '借走的每一个字都会还回来，折起的每一个角都会抚平。' : 'Every borrowed letter comes back and every folded corner is smoothed out.'}</p>
-              <div class="badges" aria-label={zh ? '徽章' : 'Badges'}>
-                <img src="/images/badge-leaf.svg" alt={zh ? '叶子徽章' : 'Leaf badge'} width="48" height="48" />
-                <img src="/images/badge-star.svg" alt={zh ? '星星徽章' : 'Star badge'} width="48" height="48" />
-                <img src="/images/badge-heart.svg" alt={zh ? '爱心徽章' : 'Heart badge'} width="48" height="48" />
+            <h3 class="sp-title" id="t-title">{zh ? '一页书的一生' : 'The life of a page'}</h3>
+            <div class="sp-body">
+              <p id="t-para">{zh
+                ? '每一本被翻开的书里，都夹着一点没读完的时间。书签记得你停在哪里，也记得你在哪一句上多看了一眼。它不催你，只是安静地等你回来。'
+                : 'Every open book holds a little unread time. A bookmark remembers where you stopped, and which line you lingered on. It never hurries you; it just waits for you to come back.'}</p>
+              <div class="sp-actions">
+                <button type="button" id="t-save" class="primary">{zh ? '收藏' : 'Save'}</button>
+                <button type="button" id="t-share">{zh ? '分享' : 'Share'}</button>
               </div>
+            </div>
+          </div>
+          <div class="sp-side">
+            <section class="sp-card" id="t-card" aria-labelledby="t-card-title">
+              <h4 id="t-card-title">{zh ? '纸张会记住折痕' : 'Paper remembers its folds'}</h4>
+              <p>{zh ? '折过的角即使抚平，也会留下一道浅浅的线。' : 'Even smoothed flat, a folded corner keeps a faint line.'}</p>
             </section>
-            <section class="paper-card" aria-labelledby="s3">
-              <h3 id="s3">{zh ? '慢慢读，也是一种速度' : 'Slow is a speed too'}</h3>
-              <p>{zh ? '不必赶。宠物也会在这里歇一会儿。' : 'No need to rush. The pet likes to rest here too.'}</p>
-              <div class="row"><button type="button" class="primary">{zh ? '继续阅读' : 'Keep reading'}</button></div>
-            </section>
-          </aside>
-        </div>
-      </div>
-      <div class="demo-note">
-        <p><strong>{zh ? '这不是录屏。' : 'This is not a recording.'}</strong>{zh ? '两只宠物就住在这扇窗口里。拎起来、戳一下，或者右键看看它会什么。' : ' Both pets live in this window. Pick one up, poke it, or right-click to see what it can do.'}</p>
-        <ul class="verbs" aria-label={zh ? '可以试的互动' : 'Things to try'}>
-          {verbs.map((v) => <li>{v}</li>)}
-        </ul>
+            <p class="sp-note" id="t-note">{zh ? '记得把这页读完。' : 'Finish this page.'}</p>
+            <div class="sp-badges" aria-label={zh ? '徽章' : 'Badges'}>
+              <img id="t-badge" src="/images/badge-star.svg" alt={zh ? '星星徽章' : 'Star badge'} width="52" height="52" />
+              <img src="/images/badge-leaf.svg" alt={zh ? '叶子徽章' : 'Leaf badge'} width="52" height="52" />
+              <img src="/images/badge-heart.svg" alt={zh ? '爱心徽章' : 'Heart badge'} width="52" height="52" />
+            </div>
+            <pre class="sp-code" id="t-code"><code>const page = book.open(42);</code></pre>
+          </div>
+        </article>
       </div>
     </div>
   </section>
 
-  <section class="section" aria-labelledby="pets-title">
+  <section class="section stage" aria-labelledby="residents-title">
     <div class="container">
       <div class="section-head">
-        <p class="eyebrow">{zh ? '两位住客' : 'Two residents'}</p>
-        <h2 id="pets-title" class="title-2">{zh ? '脾气不同，规矩一样。' : 'Different natures. Same manners.'}</h2>
-        <p class="lead">{zh ? '同一套引擎，不同的身体、性格和拿手好戏。' : 'One engine, two bodies, two personalities, two signature moves.'}</p>
+        <h2 id="residents-title" class="h2">{zh ? '两位住客。' : 'Two residents.'}</h2>
       </div>
       <div class="residents">
-        {PETS.map((p) => <PetCard pet={p} lang={lang} level={3} />)}
+        {PETS.map((p) => <Resident pet={p} lang={lang} />)}
       </div>
     </div>
   </section>
 
-  <section class="section subtle" aria-labelledby="how-title">
+  <section class="section" aria-labelledby="manners-title">
     <div class="container">
       <div class="section-head">
-        <p class="eyebrow">{zh ? '它怎么住在网页上' : 'How it lives on a page'}</p>
-        <h2 id="how-title" class="title-2">{zh ? '会玩，但有分寸。' : 'Playful, with manners.'}</h2>
+        <h2 id="manners-title" class="h2">{zh ? '会玩，也有分寸。' : 'Playful, with manners.'}</h2>
       </div>
-      <div class="principles">
-        {principles.map(([icon, title, text]) => (
-          <div class="principle"><span class="icon"><Icon name={icon as 'terrain'} /></span><h3>{title}</h3><p>{text}</p></div>
-        ))}
-      </div>
-    </div>
-  </section>
-
-  <section class="section inverse" aria-labelledby="privacy-title">
-    <div class="container privacy-band">
-      <div>
-        <p class="zero" aria-hidden="true">0</p>
-        <h2 id="privacy-title" class="zero-label">{zh ? '次网络请求。' : 'network requests.'}<span class="visually-hidden">{zh ? '（零次）' : '(zero)'}</span></h2>
-        <p class="lead">{zh
-          ? 'Pawge 不联网、不统计、不读你输入的任何东西。本站就是证明：没有第三方脚本，没有 Cookie，在最严格的内容安全策略下照常运行。'
-          : 'Pawge never goes online, never tracks and never reads what you type. This site is the proof: no third-party scripts, no cookies, running under the strictest Content Security Policy.'}</p>
-        <a class="more" href={href(lang, 'privacy/')}>{zh ? '读隐私与安全说明' : 'Read about privacy and security'}</a>
-      </div>
-      <ul class="promises">
-        {promises.map(([icon, title, text]) => (
-          <li class="promise"><span class="icon"><Icon name={icon as 'eye'} /></span><strong>{title}</strong><span>{text}</span></li>
-        ))}
+      <ul class="manners">
+        {manners.map(([title, text]) => <li class="manner"><h3>{title}</h3><p>{text}</p></li>)}
       </ul>
+      <p class="after-manners"><a class="text-link" href={href(lang, 'privacy/')}>{zh ? '隐私与安全细则' : 'Privacy and security in detail'}</a></p>
     </div>
   </section>
 
-  <section class="section" aria-labelledby="install-title">
+  <section class="section" aria-labelledby="ways-title">
     <div class="container">
       <div class="section-head">
-        <p class="eyebrow">{zh ? '三种用法' : 'Three ways in'}</p>
-        <h2 id="install-title" class="title-2">{zh ? '一分钟，请它住进来。' : 'Move it in within a minute.'}</h2>
+        <h2 id="ways-title" class="h2">{zh ? '三种请法。' : 'Three ways in.'}</h2>
       </div>
       <div class="ways">
         <div class="way">
-          <h3>{zh ? '一行 script' : 'One script tag'}</h3>
-          <p>{zh ? '两只官方宠物已经打包在里面。放在自己的服务器上，严格 CSP 也能用。' : 'Both official pets are bundled in. Host it yourself and it works under a strict CSP.'}</p>
-          <Code lang={lang} label="HTML" code={snippet} />
+          <h3>{zh ? '一行脚本' : 'One script tag'}</h3>
+          <p>{zh ? '两只宠物都打包在里面，放在自己的服务器上，严格 CSP 下照样能用。' : 'Both pets are bundled in. Host it yourself; it runs under a strict CSP.'}</p>
+          <Code lang={lang} label="HTML" code={scriptSnippet} />
         </div>
         <div class="way">
-          <h3>{zh ? 'npm 与框架组件' : 'npm and components'}</h3>
-          <p>{zh ? '按需引入。React、Vue、Svelte 和 Web Component 都有现成封装。' : 'Import only what you need. React, Vue, Svelte and Web Component wrappers included.'}</p>
+          <h3>npm</h3>
+          <p>{zh ? '按需引入，React、Vue、Svelte 和 Web Component 都有现成封装。' : 'Import what you need. React, Vue, Svelte and Web Component wrappers included.'}</p>
           <Code lang={lang} label="TypeScript" code={npmSnippet} />
         </div>
         <div class="way">
           <h3>{zh ? '浏览器扩展' : 'Browser extension'}</h3>
-          <p>{zh ? '不改网站，也能带着自己的宠物逛遍每一个网站，在标签页之间串门。' : 'No site to change? Bring your own pet to every site, wandering from tab to tab.'}</p>
-          <div class="way-foot"><a class="button" href={href(lang, 'extension/')}>{zh ? '下载扩展' : 'Get the extension'}</a></div>
+          <p>{zh ? '不用改网站，带着自己的宠物逛任何网页。' : 'No site to change. Take your pet along to any page you visit.'}</p>
+          <div class="way-foot"><a class="btn" href={href(lang, 'extension/')}>{zh ? '下载扩展' : 'Get the extension'}</a></div>
         </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section subtle closing" aria-labelledby="closing-title">
-    <div class="container">
-      <h2 id="closing-title" class="title-1">{zh ? '给你的网站，请一位小住客。' : 'Give your site a little resident.'}</h2>
-      <div class="hero-actions">
-        <a class="button primary large" href={href(lang, 'docs/start/')}>{zh ? '快速开始' : 'Get started'}</a>
-        <a class="button large" href={href(lang, 'docs/create/')}>{zh ? '自己做一只' : 'Make your own pet'}</a>
       </div>
     </div>
   </section>
   <script>
     import { startControls } from '../../scripts/home-controls';
+    import { startTricks } from '../../scripts/tricks';
     startControls();
+    startTricks();
   </script>
 </Base>

@@ -9,5 +9,5 @@ export { resolveOptions, DEFAULTS } from './options.js';
 export { composeChrome, createSilentChrome } from './chrome.js';
 export { readHostEnv, type HostEnv } from './env.js';
 export { PawgeFailure } from '@pawge/core';
-export { acquirePawge, currentPawge, type PawgeFactory, type PawgeLease } from './shared.js';
+export { acquirePawge, applyLiveOptions, currentPawge, type LiveOptions, type PawgeFactory, type PawgeLease } from './shared.js';
 export { parsePetNames, readDeclarativeConfig, type AttributeReader, type DeclarativeConfig } from './attributes.js';

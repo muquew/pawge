@@ -6,9 +6,7 @@
 export const BOOKMARK_LOCALES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   zh: {
     'pet.name': '书签精灵',
-    'variant.rig': '书签精灵',
-    'variant.vector': '书签精灵 · 矢量',
-    'variant.toon3d': '书签精灵 · 立体',
+    'variant.paper': '纸片',
 
     'line.hello.first': '你好呀，我在这页住下啦',
     'line.hello.first#2': '嗨！这页我先占个座',
@@ -72,9 +70,7 @@ export const BOOKMARK_LOCALES: Readonly<Record<string, Readonly<Record<string, s
   },
   en: {
     'pet.name': 'Bookmark Sprite',
-    'variant.rig': 'Bookmark Sprite',
-    'variant.vector': 'Bookmark Sprite · Vector',
-    'variant.toon3d': 'Bookmark Sprite · 3D',
+    'variant.paper': 'Paper',
 
     'line.hello.first': "Hi! I'll be staying on this page.",
     'line.hello.first#2': "Hello! Mind if I save a seat on this page?",

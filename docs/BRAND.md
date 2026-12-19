@@ -1,87 +1,87 @@
 # Pawge 品牌与视觉基准
 
-官网、README、扩展图标与社区分发共用的视觉语言。Logo 与色板沿用旧 main 分支已定版的设计，本文件在此基础上补充了官网的界面规范。
+官网、README、扩展、Studio 与社区分发共用的视觉语言。2026-12 整体升级时重定：**纸白、墨色、一支荧光笔**。页面本身保持安静，颜色留给宠物。
 
 ## 1. 标志
 
-标志是一只通用宠物扒着浏览器上沿探头：宠物真正住在网页里，不绑定任何单一角色（书签精灵与像素变色龙都只是宠物包）。
-
-定版为手写 SVG：`viewBox="0 0 100 100"`，`rx="23"` 圆角底板，加上头部、双爪和带三颗控制点的浏览器窗框条。
+一只通用宠物扒着浏览器窗框探头：宠物住在网页里，不绑定任何一只角色（书签精灵与像素变色龙都只是宠物包）。手写 SVG，`viewBox="0 0 100 100"`，`rx="23"` 圆角底板。
 
 | 文件 | 特点 | 适用 |
 |---|---|---|
-| [`brand/pawge-logo-coral.svg`](../brand/pawge-logo-coral.svg) | 珊瑚底、纸白宠物 | **首选主标**：浅色页眉、应用与扩展图标、页签 |
-| [`brand/pawge-logo-cream.svg`](../brand/pawge-logo-cream.svg) | 奶油底、墨色宠物 | 深底，或珊瑚等高饱和背景 |
-| [`brand/pawge-logo-dark.svg`](../brand/pawge-logo-dark.svg) | 墨底、纸白宠物 | 社交分享卡片、克制的编辑风版面 |
-| [`brand/favicon.svg`](../brand/favicon.svg) · `favicon-32x32.png` · `favicon-16x16.png` | 同珊瑚版 | 浏览器标签页 |
-| `brand/pawge-logo-180.png` · `pawge-logo-512.png` | 珊瑚版栅格 | 需要位图的场合 |
+| [`brand/pawge-logo.svg`](../brand/pawge-logo.svg) | 荧光黄底、墨色宠物、白色窗框 | **主标**：页眉、扩展图标、页签、社交卡片 |
+| [`brand/pawge-logo-ink.svg`](../brand/pawge-logo-ink.svg) | 墨底、白色宠物、黄色活动点 | 黄色背景上，或需要压暗的场合 |
+| [`brand/pawge-logo-paper.svg`](../brand/pawge-logo-paper.svg) | 浅灰纸底、墨色宠物 | 单色印刷、极克制的版面 |
+| [`brand/favicon.svg`](../brand/favicon.svg) · `favicon-32x32.png` · `favicon-16x16.png` | 同主标 | 浏览器标签页 |
+| `brand/pawge-logo-180.png` · `pawge-logo-512.png` | 主标栅格 | 需要位图的场合 |
 
-扩展图标 `apps/extension/build/icons/icon-{16,32,48,128}.png` 由珊瑚版栅格化得到，随仓库提交。
+全部 PNG（含 `apps/site/public/favicon-32x32.png` 与扩展图标 `apps/extension/build/icons/icon-{16,32,48,128}.png`）由 `node apps/studio/scripts/render-brand.mjs` 从 `brand/pawge-logo.svg` 栅格化，改了 SVG 就重跑，不要手改位图。
 
 ## 2. 色彩
 
-| 角色 | 名称 | Hex | 用途 |
+| 角色 | 浅色 | 深色 | 用途 |
 |---|---|---|---|
-| 主字与线条 | 墨 Ink | `#3C3633` | 正文、深色徽标底、高对比轮廓 |
-| 主强调 | 珊瑚 Coral | `#EA6B58` | 主识别色、Logo 底、大面积色块与装饰 |
-| 次表面 | 奶油 Cream | `#FEF1E9` | 分段底色、卡片与标签底 |
-| 画布 | 纸白 Paper | `#FFF9F2` | 主背景 |
+| 纸 | `#FFFFFF` | `#0F0E0C` | 画布 |
+| 纸 2 / 纸 3 | `#F4F3F0` / `#EBE9E4` | `#171512` / `#201E1A` | 分段、代码块、控件底 |
+| 墨 | `#16130F` | `#F3F0EA` | 标题、正文、主按钮 |
+| 墨 2 / 墨 3 | `#48423B` / `#736C62` | `#C9C2B7` / `#9B9488` | 正文段落 / 说明与标签 |
+| 发丝线 | `#E6E2DB` / `#CFC9BF` | `#2A2723` / `#3D3934` | 分隔线、卡片描边 |
+| 荧光黄 | `#FFE14A` | `#F2D33A` | **唯一的品牌强调色**：主标底、标题里的一处高亮、选中态、便签 |
+| 舞台 | `#11100E` | `#000000` | 首页“两位住客”与宠物页的暗色展台 |
 
-辅点色（窗框上非活跃的圆点）：珊瑚版 `#E8D9CF`，奶油版 `#CFC8C0`，深色版 `#6B6560`。
-
-上表是 **Logo 色板**，只用于标志本身。界面另有一套更中性的色板（2026-12 第三轮重做，方案见 [`docs/SITE_DESIGN.md`](SITE_DESIGN.md)），让宠物成为页面上唯一的彩色主角：
-
-| 角色 | Hex | 用途 |
-|---|---|---|
-| 画布 | `#FFFFFF` | 主背景 |
-| 分段 | `#F7F6F4` | 交替分段、卡片底 |
-| 墨 | `#1C1A19` | 标题、正文、主按钮底 |
-| 次文字 | `#4F4A46` / `#6B6560` | 正文段落 / 说明与标签 |
-| 发丝线 | `#E7E4E0` | 分隔线、卡片描边 |
-| 珊瑚 | `#E8553E` | 图标与小面积强调 |
-| 深珊瑚 | `#C0412B` | 链接与眉标文字（AA 对比度） |
-
-**对比度规则**：珊瑚原色只做图标和装饰，文字一律用深珊瑚或墨色，都满足 WCAG 2.2 AA。深色模式的对应取值见 `apps/site/src/styles/site.css` 顶部的变量表，并由站点测试用 axe 逐页检查。
-
-宠物自己的配色属于宠物包（书签精灵 `#FFF3E8 / #EA6B58 / #3C3633`，像素变色龙 `#3F9E56 / #54CA72 / #102214`），不进入品牌色板；变色龙的淡绿 `#E3F3E6` 只用作它自己卡片的底色。
+- 荧光黄只做底色，上面的字永远是墨色 `#16130F`（对比度 15:1）；不要把黄色当文字色用在白底上。
+- 朱红 `#C8361F` 与叶绿 `#2F7F3D` 只出现在演示内容里（印章、徽章），不做界面强调。
+- 深色模式取值以 `apps/site/src/styles/site.css` 顶部变量为准，站点测试用 axe 逐页检查对比度。
+- 宠物自己的配色属于宠物包（见各自的 `design/README.md`），不进入品牌色板。
 
 ## 3. 字体
 
-零第三方字体请求：
+零第三方字体请求，全部自托管（SIL OFL 1.1）：
 
-- 拉丁字母与数字：**Inter**（可变字重，自托管在 `apps/site/public/fonts/`，SIL OFL 1.1）。
-- 中文：系统字体 `"PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei"`。
-- 等宽：`ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace`。
-- 字号层级：展示 88 / 页面标题 56 / 分段标题 46 / 小标题 22 / 正文 17 / 说明 14。标题字重 700–750，字距随字号收紧到 `-0.045em`。
+| 用途 | 字体 | 说明 |
+|---|---|---|
+| 拉丁展示与界面 | **Bricolage Grotesque** 400–800 | `apps/site/public/fonts/bricolage-latin.woff2`；标题用 800、`opsz 96`，字距收到 `-0.035em` 左右 |
+| 中文展示 | **得意黑 Smiley Sans** | 只有一个字重，自带斜势；源字体在 `apps/site/fonts/`，官网构建时按用字裁成子集（`apps/site/build/display-font.mjs`），缺字直接构建失败 |
+| 正文 | 系统字体 | `system-ui, -apple-system, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei"` |
+| 代码 | 系统等宽 | `ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace` |
+
+展示字只用在标题与少量大字上；正文、按钮说明、表单都用系统字体，保证长文可读。
 
 ## 4. 标语
 
-- 中文：把整张网页，变成它的小世界。
-- 英文：Turn any webpage into its little world.
+- 中文：给网页养只宠物。（首屏排成两行：“给网页，/ 养只**宠物**。”）
+- 英文：Keep a pet on your page.（“Keep a **pet** on your page.”）
 
-官网首屏标语整句用墨色；README 头图等门面素材里，第二行（“变成它的小世界。” / “into its little world.”）可以用珊瑚色。
+加粗处是荧光笔高亮的那个词，全站只此一处。旧标语“把整张网页，变成它的小世界”已退役。
 
 ## 5. 使用规范
 
-- **最小尺寸**：界面与文档里的徽标不小于 `24×24 px`，页眉 `28–36 px`（官网 `28 px`）；favicon 可到 `16×16`。
-- **留白**：四周不小于徽标宽度的 `0.25×`；徽标与字标的间距也不小于 `0.25×`。
-- **选版**：浅底用珊瑚版；深底用珊瑚版或奶油版，不要把墨色版贴在接近 `#3C3633` 的暗底上。
-- **严禁**：改动几何或纵横比；擅自改色、霓虹、渐变涂抹；重阴影或描边发光（投影最多 `0 2px 6px rgba(60, 54, 51, 0.16)`）；**用书签精灵或任何宠物的剪影冒充品牌 Logo、favicon 或扩展图标**。
+- **最小尺寸**：界面里的徽标不小于 `24×24 px`，页眉 `28–32 px`；favicon 可到 `16×16`。
+- **留白**：四周不小于徽标宽度的 `0.25×`；徽标与字标“Pawge”（Bricolage 800）的间距同样不小于 `0.25×`。
+- **选版**：白底、墨底都用主标；黄色底上用墨底版。
+- **严禁**：改几何或纵横比；改色、渐变、霓虹、发光；重阴影；**用书签精灵、变色龙或任何宠物的剪影冒充 Logo、favicon 或扩展图标**。
 
-## 6. 界面基线（官网）
+## 6. 界面基线
 
-- 白色画布配暖灰分段，`1px` 发丝线，圆角：卡片 `16–24px`，展板 `28px`，按钮全圆角；只有窗口和浮层用投影。
-- 首页主视觉是一扇真实的浏览器窗口，地址栏就是宠物控制栏，两只宠物在窗口里的文章上活动。
-- 宠物立绘取自宠物的真实渲染（`apps/site/public/images/pets/`），不另画；宠物美术本身以宠物包为准。
-- 像素宠物放大显示时必须使用 `image-rendering: pixelated`。
+- 白纸画布、发丝线分隔、少用卡片；圆角：控件 `10px`，卡片 `16px`，展板 `26px`，按钮全圆角。只有浮层与窗口用投影。
+- 一页只有一处荧光笔高亮。不用眉标、药丸标签、`›` 箭头、渐变背景、大号数字行这类模板套路。
+- 宠物立绘、截图、动图全部来自真实渲染，不另画；像素宠物放大一律 `image-rendering: pixelated`。
+- 运行时的气泡、菜单、目标选择器与官网共用这套颜色（`packages/stage/src/host.ts` 的 `CHROME_CSS`），扩展弹窗与 Studio 也一样。
 
 ## 7. 门面素材
 
-| 文件 | 尺寸 | 用途 |
+全部可重跑，先 `pnpm --filter @pawge/studio build`：
+
+| 文件 | 尺寸 | 由谁生成 |
 |---|---|---|
-| `.github/assets/banner-{light,dark}.png` | 2560×1280 | README 头图（深浅主题），由 `apps/studio/scripts/render-promo.mjs` 生成 |
-| `.github/assets/promo-{highlight,stamp,tongue}.png` | 1600×1120 | 矢量宣传插画：荧光笔、盖章、舌头叼字；画面不放文字说明，说明写在 README |
-| `.github/assets/social-preview.png` · `social-preview-zh.png` | 1280×640 | GitHub 社交预览：墨色 Logo、字标和一句标语居中，不加其他元素 |
-| `.github/assets/demo.webp` | 800×450，12 fps | README 演示动图，两只宠物在演示文章页（`apps/studio/demo.html`）上表演，由 `apps/studio/scripts/record-demo.mjs` 录制 |
-| `.github/assets/architecture-{light,dark}.png` | 2400×1160 | README 架构图 |
-| `.github/assets/pet-{bookmark,chameleon}.png` | 透明底 | README 宠物介绍，由 `apps/studio/scripts/render-portraits.mjs` 生成 |
+| `apps/studio/dist/film/pawge-film-{en,zh}.mp4` | 1920×1080，30 fps，约 30 秒 | `render-film.mjs [en\|zh]`：宣传短片，见下 |
+| `.github/assets/film-{en,zh}.webp` | 800×450，15 fps | 同上，README 里的循环动图 |
+| `.github/assets/still-{en,zh}-{pluck,tongue,stamp,camouflage}.jpg` | 1440×900 | 同上，短片布景里截下的真实静帧 |
+| `.github/assets/banner{,-zh}-{light,dark}.png` | 2560×1280 | `render-promo.mjs`：README 头图，右边是两张静帧 |
+| `.github/assets/social-preview{,-zh}.png` | 1280×640 | 同上，GitHub 社交预览（需在仓库设置里手动上传） |
+| `.github/assets/architecture{,-zh}-{light,dark}.png` | 2400×1252 | 同上，README 架构图 |
+| `.github/assets/studio.png` | 2560×1600 | 同上，Pet Studio 截图 |
+| `.github/assets/pet-{bookmark,chameleon}.png`、`apps/site/public/images/pets/*.png` | 透明底 | `render-portraits.mjs`：宠物立绘与姿态 |
+| `pets/<pet>/design/*.png` | 1600 宽 | `render-design-sheets.mjs`：宠物设定图 |
+| 上面第 1 节的位图 | — | `render-brand.mjs` |
+
+**宣传短片**：布景 `apps/studio/film.html` 是一篇普通文章，两只宠物用真实运行时在上面表演，没有一帧是手绘或录屏。Playwright 假时钟逐帧推进（安装后立刻 `pauseAt`，时钟定在下午，`Math.random` 固定种子），每次渲染结果一样。结构按 HyperFrames 的短片写法：开场揪字 → 字标与标语 → 四段技能（吐舌拽按钮、读完盖章、拟态变色、折书角）→ “页面原样还你”并现场量出改动数 0 → 墨色铺满、标语 → 片尾。顺序：`render-film.mjs en`、`render-film.mjs zh`，然后 `render-promo.mjs`。`PAWGE_FILM_DRY=1` 只跑布景、每半秒存一张小图并打印技能起止，用来对排期。

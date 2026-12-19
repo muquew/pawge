@@ -1,38 +1,37 @@
 /**
- * 像素变色龙的 PixelPack（蓝图 2.3：位打包像素后端是它的默认方案）。
- * 躯体帧按姿态参数逐帧画出（draw.ts，原画沿用旧 main），眼珠 / 闭眼 / 表情 / 嘴型是独立叠加帧；
- * 相同的帧只存一份。资产在首次需要时构建一次，各实例共享。
+ * Pixel Chameleon PixelPack: body frames are rasterised per pose from the parametric model in draw.ts;
+ * pupils, shut eyes, expressions and mouths are separate overlays. Identical frames are stored once.
+ * The pack is built on first use and shared by every instance.
  */
 import type { CharacterSpec, ContactMarker } from '@pawge/contracts';
 import { encodePixelFrame, type FrameClip, type PixelColor, type PixelExpression, type PixelPackV1 } from '@pawge/kit-render-2d';
-import { ANCHOR, blush, brow, C, drawBody, K, OX, OY, faceOffset, FRAME_H, FRAME_W, headPoints, IDLE_POSE, mouth, pupil, Raster, rotateHanging, type BodyPose, type EyeStyle, type MouthShape } from './draw.js';
+import { ANCHOR, blush, brow, C, drawBody, faceOffset, FRAME_H, FRAME_W, headPoints, IDLE_POSE, mouth, pupil, Raster, rotateHanging, type BodyPose, type EyeStyle, type MouthShape } from './draw.js';
 
 /**
- * 调色板（顺序对应 draw.ts 的 C）：身体全部走色板令牌（拟态时一起换色），
- * 嘴腔、舌头、虹膜、瞳孔、高光与腮红是字面固定色（蓝图 2.4 第 5 条）。
- * 明暗偏移按原画的六级色阶（#8bcb91 … #173b26）标定。
+ * Palette (order matches C in draw.ts). The body is all palette tokens, so camouflage recolours it in one
+ * sweep: lit and highlight lean on base/accent, shadows on the teal shade token (a hue-shifted ramp).
+ * Mouth, tongue, iris, pupil, glint and blush are fixed colours.
  */
 export const CHAMELEON_PIXEL_PALETTE: ReadonlyArray<PixelColor> = [
   { token: 'outline' },
-  { token: 'base', tone: 0.38 },
-  { token: 'base', tone: 0.16 },
+  { token: 'accent', tone: 0.3 },
+  { token: 'base', tone: 0.24 },
   { token: 'base' },
-  { token: 'base', tone: -0.19 },
   { token: 'shade' },
-  { token: 'shade', tone: -0.42 },
-  { token: 'base', tone: 0.52 },
-  { token: 'base', tone: 0.2 },
+  { token: 'shade', tone: -0.32 },
+  { token: 'accent', tone: 0.42 },
   { token: 'accent' },
-  { token: 'accent', tone: 0.18 },
-  { token: 'shade', tone: -0.08 },
-  { token: 'shade', tone: -0.3 },
-  { token: 'base', tone: -0.2 },
-  { color: '#7c2d3e' },
-  { color: '#e2547a' },
-  { color: '#b97e26' },
-  { color: '#160f06' },
-  { color: '#fff3d6' },
-  { color: '#ff9d8a' },
+  { token: 'base', tone: -0.13 },
+  { token: 'shade', tone: 0.12 },
+  { token: 'accent', tone: -0.12 },
+  { token: 'shade', tone: -0.18 },
+  { color: '#7a2a3c' },
+  { color: '#e65a7e' },
+  { color: '#f2b23e' },
+  { color: '#c47a22' },
+  { color: '#1a1008' },
+  { color: '#fff6dc' },
+  { color: '#ff9a88' },
 ];
 
 /** 舌头的固定色（技能画长舌时与躯体一致） */
@@ -80,7 +79,7 @@ interface ClipSpec {
 }
 
 const TAU = Math.PI * 2;
-/** 尾巴余波的周期（原画 sin(t / 780)） */
+/** Tail drift period (draw.ts uses sin(t / 780)) */
 const TAIL_MS = 780 * TAU;
 
 function seq(n: number, f: (u: number, i: number) => Frame): Frame[] {
@@ -117,7 +116,7 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   thrown: { frames: [{ air: 1, startle: 1, tailCurl: 0.98 }, { air: 1, startle: 0.8, tailCurl: 0.98, t: 500 }], ms: 100 },
   dizzy: { frames: seq(6, (u) => ({ rock: Math.sin(u * TAU) * 1.6, headX: Math.sin(u * TAU) * 0.8, tailCurl: 0.8, t: u * TAIL_MS })), ms: 140 },
   peek: { frames: seq(2, (u) => ({ headX: 2.5, bob: 1.9, tailCurl: 0.95, t: u * 900 })), ms: 500 },
-  coverEyes: { frames: seq(2, (u) => ({ armUp: true, armMode: 'cover', sit: 0.5, tailCurl: 0.98, bob: u * 0.4, bakeEyes: { lid: 1, lookA: [0, 0], lookB: [0, 0] } })), ms: 600, eyes: 'hidden' },
+  coverEyes: { frames: seq(2, (u) => ({ armUp: true, armMode: 'cover', sit: 0.5, headY: 2.2, aimDip: 0.9, tailCurl: 0.98, bob: u * 0.4, bakeEyes: { lid: 1, lookA: [0, 0], lookB: [0, 0] } })), ms: 600, eyes: 'hidden' },
   turnAway: { frames: seq(2, (u) => ({ sleep: 0.5, headY: 1, tailCurl: 1, bob: u * 0.4 })), ms: 600, eyes: 'closed' },
   interrupted: { frames: [{ startle: 1, bob: -1.2, tailCurl: 0.98 }, { startle: 0.6, bob: -0.6, tailCurl: 0.95 }, { startle: 0.2, tailCurl: 0.85 }], ms: [90, 120, 160], loop: false },
   // —— 动作姿态 ——
@@ -155,10 +154,8 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   'x-eyeSwivel': {
     frames: seq(8, (u) => ({ headX: Math.sin(u * TAU) * 0.6, t: u * TAIL_MS })),
     ms: 200,
-    look: Array.from({ length: 8 }, (_, i) => i / 8).map((u): ReadonlyArray<readonly [number, number]> => [
-      [Math.sin(u * TAU) * 1, Math.cos(u * TAU * 1.3) * 0.45],
-      [-Math.sin(u * TAU) * 0.9, -Math.cos(u * TAU * 1.15) * 0.5],
-    ]),
+    // The turret eye rolls all the way round: back, up, forward, down
+    look: Array.from({ length: 8 }, (_, i) => i / 8).map((u): ReadonlyArray<readonly [number, number]> => [[-Math.cos(u * TAU), -Math.sin(u * TAU) * 0.9]]),
   },
   'x-tailHang': {
     frames: seq(4, (u) => ({ sit: 1, tailCurl: 0.25 + Math.sin(u * TAU) * 0.06, t: u * TAIL_MS, mouth: 'neutral' as const, bakeEyes: { lid: 0, lookA: [0.3, 0.9] as const, lookB: [-0.5, 0.8] as const } })),
@@ -188,28 +185,25 @@ function bodyFrame(f: Frame, rotate: boolean): Raster {
   return rotate ? rotateHanging(r) : r;
 }
 
-/** 构建 PixelPack（纯计算，约几十毫秒；调用方缓存） */
+/** Build the PixelPack (pure computation, tens of ms; callers cache it) */
 export function buildChameleonPixelPack(character: CharacterSpec): PixelPackV1 {
   const table = new FrameTable();
   const idle = headPoints(IDLE_POSE);
   const empty = table.add(new Raster());
 
-  // 眼珠帧：按（哪只眼, 眼睑, 瞳孔缩放, 眼型）去重
-  const pupilFrame = (far: boolean, lid: number, pupilK: number, style: EyeStyle): number => {
+  // Pupil frames, deduplicated by (eye, lid, pupil scale, style)
+  const pupilFrame = (which: 'near' | 'far', lid: number, pupilK: number, style: EyeStyle): number => {
     const r = new Raster();
-    if (far) pupil(r, idle.bx, idle.by, 2.5, true, lid, pupilK, style);
-    else pupil(r, idle.ax, idle.ay, 6.6, false, lid, pupilK, style);
+    pupil(r, which, idle, lid, pupilK, style);
     return table.add(r);
   };
-  const eyeA = pupilFrame(false, 0, 1, 'none');
-  const eyeB = pupilFrame(true, 0, 1, 'none');
-  const closedA = pupilFrame(false, 1, 1, 'none');
-  const closedB = pupilFrame(true, 1, 1, 'none');
+  const eyeA = pupilFrame('near', 0, 1, 'none');
+  const closedA = pupilFrame('near', 1, 1, 'none');
 
   const expressions: Record<string, PixelExpression> = {};
   for (const [name, e] of Object.entries(CHAMELEON_EXPRESSIONS)) {
     const over = new Raster();
-    brow(over, idle.ax, idle.ay, 6.6, e.style);
+    brow(over, idle, e.style);
     if (e.blush === true) blush(over, idle);
     const m = new Raster();
     mouth(m, idle.mx, idle.my, e.mouth);
@@ -218,7 +212,7 @@ export function buildChameleonPixelPack(character: CharacterSpec): PixelPackV1 {
       x: 0,
       y: 0,
       over: true,
-      pupils: [pupilFrame(false, e.lid[0], e.pupilK, e.style), pupilFrame(true, e.lid[1], e.pupilK, e.style)],
+      pupils: [pupilFrame('near', e.lid[0], e.pupilK, e.style)],
       mouth: { frame: table.add(m), x: 0, y: 0 },
     };
   }
@@ -248,7 +242,7 @@ export function buildChameleonPixelPack(character: CharacterSpec): PixelPackV1 {
     version: 1,
     width: FRAME_W,
     height: FRAME_H,
-    // 32 行站高 × 2 = 64px（角色规格 heightPx）；管线按 round(pixelScale × scale) 吸附
+    // ~31 rows standing × 2 = 64 px (CharacterSpec.heightPx); the pipeline snaps to round(pixelScale × scale)
     pixelScale: 2,
     anchor: { x: ANCHOR.x, y: ANCHOR.y },
     bitsPerPixel: 8,
@@ -257,8 +251,7 @@ export function buildChameleonPixelPack(character: CharacterSpec): PixelPackV1 {
     clips,
     expressions,
     eyes: [
-      { x: Math.round(idle.ax * K + OX), y: Math.round(idle.ay * K + OY), frame: eyeA, closed: closedA, range: 2, independence: 0 },
-      { x: Math.round(idle.bx * K + OX), y: Math.round(idle.by * K + OY), frame: eyeB, closed: closedB, range: 1, independence: 0.65 },
+      { x: idle.ax, y: idle.ay, frame: eyeA, closed: closedA, range: 2, independence: 0 },
     ],
     paletteSweepSec: 0.55,
   };

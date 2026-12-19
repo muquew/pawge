@@ -68,19 +68,15 @@ test.describe('Studio 美术与后端对比台（P3.8）', () => {
     expect(errors).toEqual([]);
   });
 
-  test('P4.1 书签精灵：三套候选（2D 骨骼 / 程序化矢量 / 3D 平面化）并排，每格都画出了躯体', async ({ page }) => {
+  test('书签精灵：纸片躯体在每种尺寸、亮暗背景下都画出了躯体', async ({ page }) => {
     test.setTimeout(60_000);
     const errors = await open(page);
     await page.locator('#art-subject').selectOption('bookmark');
     await page.getByLabel('240px').check();
-    await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('cmp:bookmark:')).length).toBe(18);
-    // 3D 候选需要 WebGL2：本机拿得到就必须画出躯体；拿不到（无 GPU 的无头浏览器）时格子必须明确提示，不能空白
-    const webgl2 = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
-    const pending = async (): Promise<string[]> => (await report(page)).filter((c) => c.key.startsWith('cmp:bookmark:') && !c.painted && !(c.unsupported && !webgl2)).map((c) => c.key);
-    await expect.poll(pending, { timeout: 8000, message: `WebGL2 ${webgl2 ? '可用' : '不可用'}` }).toEqual([]);
-    const unsupported = (await report(page)).filter((c) => c.unsupported).map((c) => c.backend);
-    expect(unsupported.every((b) => b === 'toon3d') && (webgl2 ? unsupported.length === 0 : unsupported.length === 6)).toBe(true);
-    expect(new Set((await report(page)).map((c) => c.backend))).toEqual(new Set(['rig', 'vector', 'toon3d']));
+    await expect.poll(async () => (await report(page)).filter((c) => c.key.startsWith('cmp:bookmark:')).length).toBe(6);
+    const pending = async (): Promise<string[]> => (await report(page)).filter((c) => c.key.startsWith('cmp:bookmark:') && !c.painted).map((c) => c.key);
+    await expect.poll(pending, { timeout: 8000 }).toEqual([]);
+    expect(new Set((await report(page)).filter((c) => c.key.startsWith('cmp:bookmark:')).map((c) => c.backend))).toEqual(new Set(['vector']));
     for (const pose of ['walk', 'wave', 'sleep', 'x-pageTurn']) {
       await page.locator('#art-pose').selectOption(pose);
       await expect.poll(async () => (await pending()).length, { timeout: 8000 }).toBe(0);
@@ -88,7 +84,7 @@ test.describe('Studio 美术与后端对比台（P3.8）', () => {
     await page.locator('#art-pose').selectOption('idle');
     // 先断言零报错再截图：WebKit 下截图注入的光标样式会在严格 CSP 下留日志
     expect(errors).toEqual([]);
-    await snapshot(page, '#art-compare', 'bookmark-candidates.png');
+    await snapshot(page, '#art-compare', 'bookmark.png');
   });
 
   test('P4.3 像素变色龙：位打包像素方案的全部姿态与全部表情都能画出', async ({ page }) => {

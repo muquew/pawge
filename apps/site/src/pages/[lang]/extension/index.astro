@@ -32,7 +32,7 @@ const steps = zh
         <div class="download">
           <h3>{b.name}</h3>
           <p>{b.note}</p>
-          <a class="button primary" href={`/downloads/${b.file}`} download>{zh ? '下载构建包' : 'Download build'}</a>
+          <a class="btn primary" href={`/downloads/${b.file}`} download>{zh ? '下载构建包' : 'Download build'}</a>
           <a class="sum" href={`/downloads/${b.file}.sha256`}>{zh ? 'SHA-256 校验值' : 'SHA-256 checksum'}</a>
         </div>
       ))}

@@ -18,7 +18,7 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid
 #pg-main { padding: 80px 24px 160px; max-width: 980px; margin: 0 auto; }
 /* 面板展开时，试验场让出右边那一栏，正文不钻到面板底下 */
 @media (min-width: 1000px) {
-  body:has(.studio-panel[data-open="true"]) #pg-main { margin: 0 332px 0 max(0px, calc((100vw - 332px - 980px) / 2)); }
+  body[data-studio-panel="open"] #pg-main { margin: 0 332px 0 max(0px, calc((100vw - 332px - 980px) / 2)); }
 }
 .pg-section { margin: 48px 0; }
 .pg-article h1 { font-size: 38px; letter-spacing: 0; margin: 0 0 20px; }
@@ -49,14 +49,19 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid
 .pg-footer { margin-top: 64px; color: #736c62; }
 
 /* 工作台面板：控件外观在 ui.css，这里只管版式 */
-.studio-panel { position: fixed; top: 72px; right: 16px; width: 300px; max-height: calc(100vh - 160px); display: flex; flex-direction: column; background: #fff; border-radius: 16px; box-shadow: var(--lift-2); font-size: 13px; line-height: 1.45; z-index: 70; }
-.studio-panel .sp-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-bottom: 1.5px solid var(--ink); }
+/* 普通块布局而不是纵向 flex：面板每半秒刷新，flex 会把整段可滚动内容量两遍 */
+.studio-panel { --sp-head-h: 54px; position: fixed; top: 72px; right: 16px; width: 300px; background: #fff; border-radius: 16px; box-shadow: var(--lift-2); font-size: 13px; line-height: 1.45; z-index: 70; }
+.studio-panel .sp-head { box-sizing: border-box; height: var(--sp-head-h); display: flex; align-items: center; gap: 10px; padding: 0 10px 0 14px; border-bottom: 1.5px solid var(--ink); }
 .studio-panel[data-open="false"] .sp-head { border-bottom: 0; }
 .studio-panel .sp-head img { display: block; }
 .studio-panel .sp-head strong { flex: 1; font: 700 16px/1 var(--display); letter-spacing: -0.01em; }
 .studio-panel .sp-head strong span { color: var(--ink-3); font-weight: 500; }
-/* 面板比视口高时，可见区底边淡出，提示下面还有；内容末尾留同样高的空白，滚到底时最后一行不被淡掉 */
-.studio-panel-body { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: 36px; mask-image: linear-gradient(#000 calc(100% - 36px), transparent); }
+/*
+ * 面板比视口高时，可见区底边淡出，提示下面还有。淡出是贴在滚动区底边的一条白色渐变（sticky），它本身占着内容末尾
+ * 那 36px，滚到底时盖住的是空白，最后一行不被淡掉。不用 mask-image：面板每半秒刷新一次，遮罩会让 WebKit 每次整块重绘。
+ */
+.studio-panel-body { max-height: calc(100vh - 160px - var(--sp-head-h)); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.studio-panel-body::after { content: ""; position: sticky; bottom: 0; display: block; height: 36px; background: linear-gradient(rgba(255, 255, 255, 0), #fff); pointer-events: none; }
 .sp-section { padding: 12px 14px 16px; display: grid; gap: 10px; }
 .sp-section[data-open="false"] { padding-bottom: 12px; }
 .sp-section-body { display: grid; gap: 10px; }

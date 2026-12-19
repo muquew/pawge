@@ -20,17 +20,20 @@ export const BASE_CSS = `
  * Default chrome (used by DefaultChrome; a custom StageChromeProvider may append its own styles under hostLayer).
  * Paper and ink, like a printed label: it has to sit on any site, light or dark, without looking like part of it.
  * Same elevation language as the Pawge site: an ink outline and a hard offset shadow, never a blur. The bubble's
- * tail is a little paper ribbon with a swallow-tail notch (a bookmark's tail), outlined in ink; the hard shadow is a
- * zero-blur drop-shadow on the whole bubble, so it follows the tail's outline too.
+ * tail is a little paper ribbon with a swallow-tail notch (a bookmark's tail), outlined in ink, with the same ribbon
+ * shape offset as its shadow. Plain box-shadow and clip-path, no CSS filter: the bubble follows the pet every frame,
+ * and a filter would be re-rasterised on each move (costly in WebKit's software path).
  */
 export const CHROME_CSS = `
 .pawge-bubble, .pawge-menu, .pawge-listbox { --pw-bg: #fffdf8; --pw-ink: #16130f; --pw-ink-2: #6f675c; --pw-rule: rgba(22, 19, 15, 0.13); --pw-hover: rgba(22, 19, 15, 0.06); --pw-accent: #ffe14a; --pw-focus: #2a5bff; --pw-edge: #16130f; --pw-drop: #16130f; font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--pw-ink); background: var(--pw-bg); }
 .pawge-bubble[data-theme="dark"], .pawge-menu[data-theme="dark"], .pawge-listbox[data-theme="dark"] { --pw-bg: #1d1a16; --pw-ink: #f4f1ea; --pw-ink-2: #a9a195; --pw-rule: rgba(255, 255, 255, 0.14); --pw-hover: rgba(255, 255, 255, 0.08); --pw-focus: #8aa8ff; --pw-edge: #f4f1ea; --pw-drop: #000000; }
-.pawge-bubble { position: absolute; max-width: 240px; padding: 6px 11px 7px; border-radius: 10px; font-size: 13.5px; line-height: 1.4; font-weight: 600; letter-spacing: -0.005em; box-shadow: 0 0 0 1.5px var(--pw-edge); filter: drop-shadow(2.5px 2.5px 0 var(--pw-drop)); pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere; opacity: 0; transform: translateY(4px) scale(0.96); transform-origin: var(--tail-x, 50%) 100%; transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+.pawge-bubble { position: absolute; max-width: 240px; padding: 6px 11px 7px; border-radius: 10px; font-size: 13.5px; line-height: 1.4; font-weight: 600; letter-spacing: -0.005em; box-shadow: 0 0 0 1.5px var(--pw-edge), 2.5px 2.5px 0 1.5px var(--pw-drop); pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere; opacity: 0; transform: translateY(4px) scale(0.96); transform-origin: var(--tail-x, 50%) 100%; transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.9, 0.3, 1.3); }
 .pawge-bubble[data-shown] { opacity: 1; transform: none; }
-.pawge-bubble::before, .pawge-bubble::after { content: ""; position: absolute; left: var(--tail-x, 50%); top: calc(100% - 2px); width: 20px; height: 18px; margin-left: -8px; }
-.pawge-bubble::before { background: var(--pw-edge); clip-path: polygon(1.5px 2px, 14.5px 2px, 14.5px 12.9px, 8px 9.3px, 1.5px 12.9px); }
-.pawge-bubble::after { background: var(--pw-bg); clip-path: polygon(3px 0, 13px 0, 13px 11px, 8px 7.5px, 3px 11px); }
+.pawge-bubble::before, .pawge-bubble-tail { content: ""; position: absolute; left: var(--tail-x, 50%); top: calc(100% - 2px); width: 20px; height: 18px; margin-left: -8px; }
+.pawge-bubble::before { background: var(--pw-drop); clip-path: polygon(4px 4.5px, 17px 4.5px, 17px 15.4px, 10.5px 11.8px, 4px 15.4px); }
+.pawge-bubble-tail::before, .pawge-bubble-tail::after { content: ""; position: absolute; inset: 0; }
+.pawge-bubble-tail::before { background: var(--pw-edge); clip-path: polygon(1.5px 2px, 14.5px 2px, 14.5px 12.9px, 8px 9.3px, 1.5px 12.9px); }
+.pawge-bubble-tail::after { background: var(--pw-bg); clip-path: polygon(3px 0, 13px 0, 13px 11px, 8px 7.5px, 3px 11px); }
 .pawge-bubble-icon { margin-right: 5px; }
 .pawge-menu { position: absolute; min-width: 188px; padding: 6px; border-radius: 12px; font-size: 13.5px; line-height: 1.3; box-shadow: 0 0 0 1.5px var(--pw-edge), 4px 4px 0 1.5px var(--pw-drop); pointer-events: auto; outline: none; }
 .pawge-menu[hidden] { display: none; }

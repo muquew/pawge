@@ -44,6 +44,13 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
   const { diag, slots } = useDiagnostics(runtime);
   const [open, setOpen] = useState(true);
   const set = (key: keyof DebugFlags, v: boolean): void => onFlags({ ...flags, [key]: v });
+  // 面板开合写在 body 上，试验场据此让出右栏（不用 body:has(...)：WebKit 里它会让面板每次刷新都重算整页样式）
+  useEffect(() => {
+    document.body.dataset['studioPanel'] = open ? 'open' : 'closed';
+    return () => {
+      delete document.body.dataset['studioPanel'];
+    };
+  }, [open]);
   return (
     <aside className="studio-panel pw-ui" data-pawge-ignore="" data-studio-volatile="" aria-label="Studio 控制面板" data-open={open}>
       <header className="sp-head">

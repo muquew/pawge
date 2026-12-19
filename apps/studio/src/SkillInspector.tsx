@@ -117,7 +117,7 @@ export function SkillInspector({ runtime }: { readonly runtime: StudioRuntime })
           </ol>
         )}
         <p className="sp-note">
-          {last ? lastSkillLine(skillName(pet, last.skillId), last.stage) : '选一个技能，点“施放”。'}
+          {last ? lastSkillLine(skillName(pet, last.skillId, skills.find((k) => k.id === last.skillId)?.nameKey), last.stage) : '选一个技能，点“施放”。'}
           {(runtime.sandbox()?.activeLeaseCount ?? 0) > 0 && <span className="sp-note-more">页面上还有 {String(runtime.sandbox()?.activeLeaseCount ?? 0)} 处效果没收回</span>}
         </p>
       </Section>

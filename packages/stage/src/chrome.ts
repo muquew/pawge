@@ -22,7 +22,7 @@ function overlap(a: Box, b: Box): boolean {
 export class DefaultChrome implements StageChromeProvider {
   #layer: HTMLElement | null = null;
   #doc: Document | null = null;
-  readonly #bubbles = new Map<string, { el: HTMLElement; box: Box; timer: ReturnType<typeof setTimeout> | null; removeTimer: ReturnType<typeof setTimeout> | null }>();
+  readonly #bubbles = new Map<string, { el: HTMLElement; box: Box; tailX: number; timer: ReturnType<typeof setTimeout> | null; removeTimer: ReturnType<typeof setTimeout> | null }>();
   #menu: { root: HTMLElement; ac: AbortController; restore: Element | null } | null = null;
 
   mount(hostLayer: HTMLElement): void {
@@ -47,18 +47,22 @@ export class DefaultChrome implements StageChromeProvider {
       el.append(icon);
     }
     el.append(doc.createTextNode(payload.text));
+    const tail = doc.createElement('span');
+    tail.className = 'pawge-bubble-tail';
+    el.append(tail);
     layer.append(el);
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     const box = this.#place(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors);
     el.style.left = `${String(box.x)}px`;
     el.style.top = `${String(box.y)}px`;
-    el.style.setProperty('--tail-x', `${String(Math.min(Math.max(payload.anchorX - box.x, 12), Math.max(12, w - 12)))}px`);
+    const tailX = Math.min(Math.max(payload.anchorX - box.x, 12), Math.max(12, w - 12));
+    el.style.setProperty('--tail-x', `${String(tailX)}px`);
     el.setAttribute('data-shown', '');
     const timer = payload.durationMs > 0 ? setTimeout(() => {
       this.hideBubble(payload.slotId);
     }, payload.durationMs) : null;
-    this.#bubbles.set(payload.slotId, { el, box, timer, removeTimer: null });
+    this.#bubbles.set(payload.slotId, { el, box, tailX, timer, removeTimer: null });
   }
 
   hideBubble(slotId: string): void {
@@ -69,10 +73,14 @@ export class DefaultChrome implements StageChromeProvider {
     const b = this.#bubbles.get(slotId);
     if (!b || b.removeTimer !== null) return;
     const box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, []);
+    const tailX = Math.min(Math.max(anchorX - box.x, 12), Math.max(12, box.w - 12));
+    // 每帧都会调到这里：位置没变就不写样式，免得宠物站着不动时也让宿主页每帧重排
+    if (box.x === b.box.x && box.y === b.box.y && tailX === b.tailX) return;
     b.box = box;
+    b.tailX = tailX;
     b.el.style.left = `${String(box.x)}px`;
     b.el.style.top = `${String(box.y)}px`;
-    b.el.style.setProperty('--tail-x', `${String(Math.min(Math.max(anchorX - box.x, 12), Math.max(12, box.w - 12)))}px`);
+    b.el.style.setProperty('--tail-x', `${String(tailX)}px`);
   }
 
   openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark'): void {

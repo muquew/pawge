@@ -59,7 +59,8 @@ async function render(): Promise<{ width: number; height: number }> {
   const dpr = Number(q.get('dpr') ?? 2);
   const theme = (q.get('theme') ?? 'light') as 'light' | 'dark';
   const labels = q.get('labels') !== '0';
-  const cw = Math.round(size * 1.35);
+  // Cell aspect: `aspect` (width / height of the figure box); the chameleon is long, the bookmark tall
+  const cw = Math.round(size * Number(q.get('aspect') ?? 1.35));
   const ch = Math.round(size * 1.5) + (labels ? 26 : 0);
   const rows = Math.ceil(cells.length / cols);
   const canvas = document.getElementById('sheet') as HTMLCanvasElement;

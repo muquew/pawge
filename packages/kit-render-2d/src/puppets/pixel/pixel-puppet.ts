@@ -203,33 +203,43 @@ export class PixelPuppet extends PuppetBase {
 
   protected drawLocal(ctx: CanvasRenderingContext2D): void {
     ctx.imageSmoothingEnabled = false;
-    const s = this.#sweep;
-    if (s === null) {
-      this.#drawAll(ctx, this.#colors);
-      return;
+    // Snap to device pixels: when the transform is axis-aligned (only a facing flip), draw in device space so
+    // every asset pixel covers a whole number of device pixels. Fractional DPR or zoom would otherwise leave
+    // hairline seams between rows. Rotated transforms (wall climbing) keep the local grid.
+    const m = ctx.getTransform();
+    const aligned = Math.abs(m.b) < 1e-6 && Math.abs(m.c) < 1e-6 && m.a !== 0 && m.d !== 0;
+    let g = this.#grid();
+    ctx.save();
+    if (aligned) {
+      const dev = Math.max(1, Math.round(g * Math.abs(m.a)));
+      ctx.setTransform(Math.sign(m.a), 0, 0, Math.sign(m.d), Math.round(m.e), Math.round(m.f));
+      g = dev;
     }
-    // 拟态扫色：新颜色从头（帧画布右侧，角色朝右绘制）向尾扫过，前沿之后仍是旧颜色
-    const g = this.#grid();
-    const a = this.#pack.anchor;
-    const front = (this.#pack.width - (this.#pack.width + 2) * s - a.x) * g;
-    const top = -a.y * g - g * 12;
-    const h = (this.#pack.height + 24) * g;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(front, top, (this.#pack.width + 4) * g, h);
-    ctx.clip();
-    this.#drawAll(ctx, this.#sweepTo);
-    ctx.restore();
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(front - (this.#pack.width + 4) * g, top, (this.#pack.width + 4) * g, h);
-    ctx.clip();
-    this.#drawAll(ctx, this.#sweepFrom);
+    const s = this.#sweep;
+    if (s === null) this.#drawAll(ctx, this.#colors, g);
+    else {
+      // Camouflage sweep: the new colours wipe from the head (frame right, drawn facing right) to the tail
+      const a = this.#pack.anchor;
+      const front = (this.#pack.width - (this.#pack.width + 2) * s - a.x) * g;
+      const top = -a.y * g - g * 12;
+      const h = (this.#pack.height + 24) * g;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(front, top, (this.#pack.width + 4) * g, h);
+      ctx.clip();
+      this.#drawAll(ctx, this.#sweepTo, g);
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(front - (this.#pack.width + 4) * g, top, (this.#pack.width + 4) * g, h);
+      ctx.clip();
+      this.#drawAll(ctx, this.#sweepFrom, g);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
-  #drawAll(ctx: CanvasRenderingContext2D, colors: ReadonlyArray<string>): void {
-    const g = this.#grid();
+  #drawAll(ctx: CanvasRenderingContext2D, colors: ReadonlyArray<string>, g: number): void {
     const a = this.#pack.anchor;
     const hop = -Math.round(Math.max(0, this.squashValue) * 10);
     this.#drawRuns(ctx, this.#frames[this.#frameIndex], -a.x, -a.y + hop, g, colors);

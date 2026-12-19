@@ -23,8 +23,8 @@ function contrast(a: string, b: string): number {
 }
 
 describe('像素变色龙角色规格（蓝图 2.4、2.5）', () => {
-  it('色板沿用旧 main 的像素变色龙；描边对白底 >= 3:1，暗色主题运行时描边对黑底 >= 3:1', () => {
-    expect(character.palette).toEqual({ base: '#3F9E56', accent: '#54CA72', outline: '#102214', shade: '#27643D' });
+  it('色板：叶绿主色、黄绿强调、蓝绿暗部与深青描边；描边对白底 >= 3:1，暗色主题运行时描边对黑底 >= 3:1', () => {
+    expect(character.palette).toEqual({ base: '#4FAE5C', accent: '#C8E06A', outline: '#153A37', shade: '#2A7563' });
     expect(contrast(character.palette.outline, '#ffffff')).toBeGreaterThanOrEqual(3);
     expect(contrast(toCss(darkThemeOutline(parseColor(character.palette.outline))), '#111111')).toBeGreaterThanOrEqual(3);
   });
@@ -68,20 +68,22 @@ describe('像素变色龙的 PixelPack（蓝图 2.3、2.5.2）', () => {
     expect(PACK.clips['toss']?.markers?.release).toBe(2);
   });
 
-  it('炮塔眼：两只眼，第一只跟随视线、第二只半独立游移；“两只眼各看一边”逐帧编排成相反方向', () => {
-    expect(PACK.eyes?.length).toBe(2);
-    expect(PACK.eyes?.[0]?.independence).toBe(0);
-    expect(PACK.eyes?.[1]?.independence ?? 0).toBeGreaterThan(0.4);
-    const look = PACK.clips['x-eyeSwivel']?.look ?? [];
+  it('炮塔眼：一只大眼跟随视线；“东张西望”逐帧编排成整圈转动（前后上下都看到）', () => {
+    expect(PACK.eyes?.length).toBe(1);
+    expect(PACK.eyes?.[0]?.range).toBeGreaterThanOrEqual(2);
+    const look = (PACK.clips['x-eyeSwivel']?.look ?? []).map((f) => f[0] ?? [0, 0]);
     expect(look.length).toBeGreaterThan(4);
-    expect(look.some(([a, b]) => a !== undefined && b !== undefined && Math.sign(a[0]) !== Math.sign(b[0]) && Math.abs(a[0]) > 0.5)).toBe(true);
+    expect(Math.min(...look.map((l) => l[0]))).toBeLessThan(-0.5);
+    expect(Math.max(...look.map((l) => l[0]))).toBeGreaterThan(0.5);
+    expect(Math.min(...look.map((l) => l[1]))).toBeLessThan(-0.5);
+    expect(Math.max(...look.map((l) => l[1]))).toBeGreaterThan(0.5);
   });
 
   it('全部 14 个表情（12 个核心 + 2 个私有）都有眼珠、表情层与嘴型；张嘴类片段不叠表情嘴', () => {
     for (const e of character.expressions) {
       const x = PACK.expressions?.[e];
       expect(x, e).toBeDefined();
-      expect(x?.pupils?.length, e).toBe(2);
+      expect(x?.pupils?.length, e).toBe(1);
       expect(x?.mouth, e).toBeDefined();
     }
     expect(Object.keys(CHAMELEON_EXPRESSIONS).sort()).toEqual([...character.expressions].sort());
@@ -94,11 +96,11 @@ describe('像素变色龙的 PixelPack（蓝图 2.3、2.5.2）', () => {
     expect(PACK.clips['turnAway']?.eyes).toBe('closed');
   });
 
-  it('拟态换色从头到尾扫过（paletteSweepSec > 0），身体全部走色板令牌，只有嘴腔、舌头、虹膜、瞳孔、高光与腮红是固定色', () => {
+  it('拟态换色从头到尾扫过（paletteSweepSec > 0），身体全部走色板令牌，只有嘴腔、舌头、虹膜两色、瞳孔、高光与腮红是固定色', () => {
     expect(PACK.paletteSweepSec ?? 0).toBeGreaterThan(0);
     const fixed = PACK.palette.filter((c) => 'color' in c);
-    expect(fixed.length).toBe(6);
-    expect(PACK.palette.length - fixed.length).toBe(14);
+    expect(fixed.length).toBe(7);
+    expect(PACK.palette.length - fixed.length).toBe(12);
   });
 
   it('能力声明合规；每个姿态都画出非空包围盒；站立高度等于 heightPx（±10%），脚底在原点', () => {

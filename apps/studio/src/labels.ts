@@ -54,6 +54,11 @@ export function skillName(pet: PetModule | undefined, skillId: string, nameKey?:
   return (nameKey === undefined ? undefined : zh?.[nameKey]) ?? zh?.[`skill.${skillId}.name`] ?? skillId;
 }
 
+/** 目标不合适的原因：用宠物词典里的话（引擎文案已并入），不把原因键直接摆出来 */
+export function reasonText(pet: PetModule | undefined, reasonKey: string): string {
+  return pet?.meta.locales?.['zh']?.[reasonKey] ?? '这个目标不合适';
+}
+
 /** 私有动作（x- 开头）是技能里的表演段落，统一叫“表演中” */
 export function actionName(action: string): string {
   if (action.startsWith('x-')) return '表演中';

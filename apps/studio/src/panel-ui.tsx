@@ -1,8 +1,8 @@
 import { useId, useState, type JSX, type ReactNode } from 'react';
 
-/** 面板里的一段：可以收起的小标题 + 内容（默认展开） */
-export function Section({ title, aside, children, className }: { readonly title: string; readonly aside?: ReactNode; readonly children: ReactNode; readonly className?: string }): JSX.Element {
-  const [open, setOpen] = useState(true);
+/** 面板里的一段：可以收起的小标题 + 内容。常用的两段（宠物、技能）默认展开，其余默认收起，面板一屏收得住 */
+export function Section({ title, aside, children, className, defaultOpen = true }: { readonly title: string; readonly aside?: ReactNode; readonly children: ReactNode; readonly className?: string; readonly defaultOpen?: boolean }): JSX.Element {
+  const [open, setOpen] = useState(defaultOpen);
   const body = useId();
   return (
     <section className={className === undefined ? 'sp-section' : `sp-section ${className}`} data-open={open}>

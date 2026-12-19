@@ -4,7 +4,7 @@
  * 降级链由效果器按 allowedTier 自动选择；长舌头是本宠物自己的 T0 道具（tongue.ts），任何策略下都能完整表演。
  */
 import type { EntityId, InteractionVerb, PageSnapshot, PlatformSemantic, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
-import { createSkillEffects, pickTarget, type VerbEffects } from '@pawge/kit-skills';
+import { bubbleAnchor, createSkillEffects, pickTarget, type VerbEffects } from '@pawge/kit-skills';
 import { CHAMELEON_CHARACTER, CHAMELEON_VOICE } from './character.js';
 import { mouthOf, retract, shoot, TONGUE_RANGE_PX, TongueProp, type Point } from './tongue.js';
 
@@ -24,8 +24,8 @@ function platformOf(ctx: SkillExecutionContext, id: EntityId | null = ctx.target
 
 /** 喊出起手台词（气泡挂在头顶） */
 function call(ctx: SkillExecutionContext, skillId: string): void {
-  const b = ctx.puppet.getBounds();
-  if (b) ctx.world.bubble.show(b.x + b.width / 2, b.y, { key: `skill.${skillId}.call`, durationMs: 1600 });
+  const a = bubbleAnchor(ctx.puppet);
+  if (a) ctx.world.bubble.show(a.x, a.y, { key: `skill.${skillId}.call`, durationMs: 1600 });
 }
 
 function stage(ctx: SkillExecutionContext): { readonly fx: VerbEffects; readonly stopped: () => boolean } {

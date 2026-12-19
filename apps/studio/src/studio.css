@@ -9,7 +9,14 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid
 /* 试验场 */
 .pg-topbar { position: fixed; inset: 0 0 auto 0; height: 56px; display: flex; align-items: center; gap: 24px; padding: 0 24px; background: #16130f; color: #fff; z-index: 50; }
 .pg-topbar nav { display: flex; gap: 4px; }
-.pg-topbar a { color: #f3f0ea; text-decoration: none; font-size: 14px; font-weight: 500; padding: 5px 10px; border-radius: 7px; }
+.pg-topbar a { color: #f3f0ea; text-decoration: none; font-size: 14px; font-weight: 500; padding: 5px 10px; border-radius: 7px; white-space: nowrap; }
+/* 手机上顶栏放不下字标后缀和四个锚点：去掉“试验场”后缀，锚点收紧，必要时横向滑动，不折成竖排 */
+@media (max-width: 560px) {
+  .pg-topbar { gap: 12px; padding: 0 16px; }
+  .pg-logo span { display: none; }
+  .pg-topbar nav { gap: 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .pg-topbar a { padding: 5px 8px; }
+}
 .pg-topbar a:hover { background: #ffe14a; color: #16130f; }
 .pg-topbar a:focus-visible { outline: 2px solid #ffe14a; outline-offset: 2px; }
 .pg-logo { display: inline-flex; align-items: center; gap: 10px; font: 700 17px/1 "Bricolage Grotesque", system-ui, sans-serif; letter-spacing: -0.01em; }
@@ -22,17 +29,22 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid
 }
 .pg-section { margin: 48px 0; }
 .pg-article h1 { font-size: 38px; letter-spacing: 0; margin: 0 0 20px; }
-.pg-card { background: #fff; border-radius: 16px; padding: 16px 18px; margin: 12px 0; color: #48423b; box-shadow: var(--lift-2); }
+/* 试验场是一张安静的普通网页：卡片只有一圈细线，不浮起来。整个画面里浮起来（墨线 + 硬投影）的只有 Studio 面板 */
+.pg-card { background: #fff; border-radius: 12px; padding: 14px 16px; margin: 12px 0; color: #48423b; box-shadow: inset 0 0 0 1px #e6e2db; }
+/* 开头两段：第一段是导语正文，第二段是一个安静的提示框 */
+.pg-article #pg-card-1 { padding: 0; margin: 0 0 16px; background: transparent; box-shadow: none; font-size: 17px; line-height: 1.7; color: #48423b; }
+.pg-article #pg-card-2 { background: #ebe9e4; box-shadow: none; font-size: 14px; margin-bottom: 20px; }
 .pg-code { background: #1b1916; color: #f3f0ea; padding: 16px; border-radius: 10px; overflow: auto; font: 13px/1.5 ui-monospace, monospace; }
 .pg-sticky-group { margin-bottom: 16px; }
-.pg-sticky-head { position: sticky; top: 56px; margin: 0; padding: 8px 12px; background: #fff4b8; border-radius: 6px; z-index: 2; }
+.pg-sticky-head { position: sticky; top: 56px; margin: 0; padding: 8px 12px; background: #f4f3f0; border-bottom: 1.5px solid #16130f; font-size: 15px; z-index: 2; }
 .pg-row { padding: 10px 12px; border-bottom: 1px solid #ebe9e4; background: #fff; }
 .pg-twin { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .pg-col { height: 360px; overflow-y: auto; border: 1px solid #e6e2db; border-radius: 10px; padding: 0 12px; background: #f4f3f0; }
 .pg-col-card { min-height: 72px; }
 .pg-frame { width: 100%; height: 220px; border: 2px dashed #c9a892; border-radius: 10px; background: #fff; }
-.pg-chatball { position: fixed; right: 24px; bottom: 24px; width: 56px; height: 56px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: #ffe14a; color: #16130f; border: none; box-shadow: var(--lift-1); z-index: 60; }
-.pg-chatball svg { width: 26px; height: 26px; }
+/* 模拟站点自己的客服球：普通网站的样子，平的墨色圆钮，不用品牌黄、不带投影 */
+.pg-chatball { position: fixed; right: 24px; bottom: 24px; width: 52px; height: 52px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: #16130f; color: #fff; border: none; z-index: 60; }
+.pg-chatball svg { width: 24px; height: 24px; }
 .pg-form { display: grid; gap: 12px; max-width: 420px; }
 .pg-form label { display: grid; gap: 4px; }
 .pg-form input { font: inherit; padding: 6px 10px; border: 1px solid #cfc9bf; border-radius: 6px; }
@@ -53,6 +65,11 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid
 .studio-panel { --sp-head-h: 54px; position: fixed; top: 72px; right: 16px; width: 300px; background: #fff; border-radius: 16px; box-shadow: var(--lift-2); font-size: 13px; line-height: 1.45; z-index: 70; }
 .studio-panel .sp-head { box-sizing: border-box; height: var(--sp-head-h); display: flex; align-items: center; gap: 10px; padding: 0 10px 0 14px; border-bottom: 1.5px solid var(--ink); }
 .studio-panel[data-open="false"] .sp-head { border-bottom: 0; }
+/* 手机上收起时缩成左下角一枚小签（像开发工具的角标），不压试验场顶部的标题 */
+@media (max-width: 640px) {
+  .studio-panel[data-open="false"] { top: auto; bottom: 16px; left: 16px; right: auto; width: auto; }
+  .studio-panel[data-open="false"] .sp-head button.icon svg { transform: rotate(180deg); }
+}
 .studio-panel .sp-head img { display: block; }
 .studio-panel .sp-head strong { flex: 1; font: 700 16px/1 var(--display); letter-spacing: -0.01em; }
 .studio-panel .sp-head strong span { color: var(--ink-3); font-weight: 500; }
@@ -63,7 +80,7 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid
 .studio-panel-body { max-height: calc(100vh - 160px - var(--sp-head-h)); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .studio-panel-body::after { content: ""; position: sticky; bottom: 0; display: block; height: 36px; background: linear-gradient(rgba(255, 255, 255, 0), #fff); pointer-events: none; }
 .sp-section { padding: 12px 14px 16px; display: grid; gap: 10px; }
-.sp-section[data-open="false"] { padding-bottom: 12px; }
+.sp-section[data-open="false"] { padding-top: 10px; padding-bottom: 10px; }
 .sp-section-body { display: grid; gap: 10px; }
 .sp-section-body[hidden] { display: none; }
 .sp-section + .sp-section { border-top: 1px solid var(--rule); }
@@ -77,7 +94,7 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid
 .sp-add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .sp-add button { justify-content: center; }
 .sp-add-user { width: 100%; }
-.sp-quiet-row { display: flex; justify-content: space-between; margin: -2px -6px 0; }
+.sp-quiet-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .sp-slots { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .sp-slots li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--paper-2); }
 .sp-slots i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
@@ -90,7 +107,9 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid
 .sp-toggles { display: grid; gap: 2px; }
 .sp-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; cursor: pointer; }
 .sp-sub { margin: 2px 0 4px 10px; padding-left: 10px; border-left: 1.5px solid var(--rule); display: grid; gap: 2px; }
-.sp-field { display: grid; gap: 5px; }
+.sp-field { display: grid; gap: 5px; min-width: 0; }
+/* 目标与效果深度并排一行：面板一屏收得住 */
+.sp-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sp-field > label, .sp-range > label { font-size: 12px; color: var(--ink-2); font-weight: 500; }
 .sp-field select { width: 100%; }
 .sp-inline { display: flex; gap: 8px; }
@@ -98,7 +117,9 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid
 .sp-range { display: grid; gap: 4px; }
 .sp-range label { display: flex; justify-content: space-between; }
 .sp-range output { font: 600 12px/1 var(--mono); color: var(--ink); }
-.sp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* 技能那一排：施放是主按钮，独占一行；另外两个等宽并排，不贴边折行 */
+.sp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sp-actions > button.primary:first-child { grid-column: 1 / -1; }
 .sp-chain { margin: 0; padding-left: 18px; font-size: 12px; color: var(--ink-2); }
 .sp-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
 .sp-stats > div { padding: 8px 10px; border-radius: 8px; background: var(--paper-2); }

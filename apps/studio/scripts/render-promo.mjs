@@ -50,7 +50,8 @@ function css(theme, lang) {
   .lockup{display:flex;align-items:center;gap:12px;font:750 28px/1 "Bricolage Grotesque",sans-serif;letter-spacing:-.025em}
   .lockup svg{width:44px;height:44px;display:block}
   .display{font:${display};letter-spacing:${lang === 'zh' ? '0' : '-.024em'};font-variation-settings:"opsz" 96}
-  .hl{background:linear-gradient(transparent 54%,${c.mark} 54%,${c.mark} 94%,transparent 94%);${theme === 'dark' ? 'color:#16130f;background:' + c.mark + ';padding:0 .06em;border-radius:.06em;' : ''}}
+  .hl{position:relative;z-index:0;white-space:nowrap${theme === 'dark' ? ';color:#16130f' : ''}}
+  .hl::before{content:"";position:absolute;z-index:-1;inset:${theme === 'dark' ? `.08em ${lang === 'zh' ? '.46em' : '-.08em'} 0 -.06em` : lang === 'zh' ? '.52em .46em .04em -.02em' : '.5em -.07em .02em -.05em'};border-radius:.06em .12em .08em .14em;background:${c.mark};transform:skewX(-9deg) rotate(-1.3deg)}
   .sub{font:400 19px/1.55 ${SANS};color:${c.ink2}}
   .chip{display:inline-flex;align-items:center;gap:10px;padding:10px 16px;border-radius:12px;box-shadow:inset 0 0 0 1.5px ${c.ink};font:500 16px/1 ${MONO}}
   .chip b{font-weight:500;color:${c.ink3}}
@@ -67,7 +68,8 @@ function css(theme, lang) {
   .card.mark p{color:#3a342c}
   .card .btn{position:absolute;display:block;border-radius:999px;background:#16130f;color:#ffffff;text-align:center;font:600 15px/40px ${SANS}}
   .pet{position:absolute;display:block}
-  .pet.px{image-rendering:pixelated}`;
+  .pet.px{image-rendering:pixelated}
+  .shadow{border-radius:50% 50% 0 0/100% 100% 0 0;background:${theme === 'dark' ? 'rgba(0,0,0,.6)' : 'rgba(24,17,10,.24)'}}`;
 }
 
 const COPY = {
@@ -79,7 +81,7 @@ const COPY = {
     nook: ['Reading nook', 'A window, a cup of tea, a book.'],
   },
   zh: {
-    head: '给网页，<br>养只<span class="hl">宠物</span>。',
+    head: '给网页，<br>养只<span class="hl">宠物。</span>',
     size: 106,
     sub: '它在标题上散步，在卡片上打盹，兴致来了和页面玩一会儿。走的时候，页面原样还你。',
     card: ['喜欢这篇？', '收藏起来，下次从这里接着读。', '收藏'],
@@ -87,27 +89,28 @@ const COPY = {
   },
 };
 
-/** 头图右边的窗口：宽、左、上（CSS 像素）；高 = 地址栏 44 + 页面 413 */
-const WIN = { w: 496, x: 728, y: 146 };
+/** 头图右边的窗口：宽、左、上（CSS 像素）；高 = 地址栏 44 + 页面 413。左缘离文字栏约 110px，右边留 56px（含 8px 投影） */
+const WIN = { w: 600, x: 616, y: 146 };
 const WIN_H = 44 + 413;
 /**
  * 窗口里那页的版面（相对地址栏下沿，CSS 像素，全是整数：变色龙按整像素贴上去，1 倍、2 倍像素比下都不糊）。
  * a = “喜欢这篇”卡片，save = 它的按钮（相对卡片），nook = 黄色阅读角，petRight = 变色龙右缘。
  */
 const PAGE = {
-  a: { x: 36, y: 32, w: 424, h: 156 },
+  a: { x: 40, y: 32, w: 520, h: 156 },
   save: { x: 24, y: 96, w: 88, h: 40 },
-  nook: { x: 36, y: 300, w: 424, h: 90 },
-  petRight: 430,
+  nook: { x: 40, y: 300, w: 520, h: 90 },
+  petRight: 470,
 };
 
 /** @typedef {{ png: string, width: number, height: number }} Portrait */
 /** @typedef {Portrait & { left: number, top: number }} Placed */
+/** @typedef {Portrait & { feet: { cx: number, w: number, gap: number } }} Standing */
 
 /**
  * README 头图与社交预览（1280 × 640 的版面）：左边字标、标语与安装命令；右边一扇浏览器窗口，一页文章的两张卡片，
  * 变色龙站在黄色阅读角上朝“收藏”按钮吐舌；书签精灵站在窗口顶边上朝标语挥手。没有拼贴、没有被切断的字。
- * @param {{ bookmark: Portrait, chameleon: Placed }} P @param {Theme} theme @param {Lang} lang
+ * @param {{ bookmark: Standing, chameleon: Placed }} P @param {Theme} theme @param {Lang} lang
  */
 function banner(P, theme, lang) {
   const t = COPY[lang];
@@ -117,6 +120,10 @@ function banner(P, theme, lang) {
   const subTop = lang === 'zh' ? 438 : 404;
   const box = (/** @type {{ x: number, y: number, w: number, h: number }} */ r) => `left:${String(r.x)}px;top:${String(r.y)}px;width:${String(r.w)}px;height:${String(r.h)}px`;
   const c = P.chameleon;
+  const bx = Math.round(WIN.x + WIN.w * 0.74 - pw / 2);
+  // 接触阴影：和产品里一样，扁平、单色、硬边，只露出窗口上沿以上那一半，宽约脚距的 1.4 倍
+  const srx = Math.round(Math.max(14, (P.bookmark.feet.w / 2) * 0.7));
+  const sry = Math.max(4, Math.round(srx * 0.3));
   return `<div class="abs lockup" style="left:72px;top:72px">${LOGO}<span>Pawge</span></div>
   <div class="abs display" style="left:70px;top:${lang === 'zh' ? 172 : 176}px;font-size:${String(t.size)}px">${t.head}</div>
   <p class="abs sub" style="left:72px;top:${String(subTop)}px;width:${lang === 'zh' ? 430 : 480}px">${t.sub}</p>
@@ -129,7 +136,8 @@ function banner(P, theme, lang) {
     </div>
   </div>
   <img class="pet px" src="${c.png}" style="left:${String(WIN.x + c.left)}px;top:${String(WIN.y + 44 + c.top)}px;width:${String(c.width)}px;height:${String(c.height)}px" alt="">
-  <img class="pet" src="${P.bookmark.png}" style="left:${String(Math.round(WIN.x + WIN.w * 0.72 - pw / 2))}px;top:${String(Math.round(WIN.y - 1.5 - ph))}px;width:${String(pw)}px;height:${String(ph)}px" alt="">`;
+  <div class="abs shadow" style="left:${String(bx + P.bookmark.feet.cx / 2 - srx)}px;top:${String(WIN.y - 1.5 - sry)}px;width:${String(srx * 2)}px;height:${String(sry)}px"></div>
+  <img class="pet" src="${P.bookmark.png}" style="left:${String(bx)}px;top:${String(WIN.y - 1.5 - ph + P.bookmark.feet.gap / 2)}px;width:${String(pw)}px;height:${String(ph)}px" alt="">`;
 }
 
 const ARCH_H = 626;
@@ -228,7 +236,40 @@ try {
     return out;
   };
   // 书签精灵立绘：真实躯体后端，挥手、侧身朝左（朝着标语），2 倍像素、不留白（脚底就是图片下沿）
-  const bookmark = await portrait('subject=bookmark&backend=vector&size=104&pose=wave&t=0.7&turn=0.45&facing=-1&expression=happy&pad=0&dpr=2');
+  const standing = await portrait('subject=bookmark&backend=vector&size=104&pose=wave&t=0.7&turn=0.45&facing=-1&expression=happy&pad=0&dpr=2');
+  // 脚在哪：图片最下面 6 行里不透明像素的左右范围（图片像素），接触阴影按它对齐
+  const feetPage = await browser.newPage();
+  const feet = await feetPage.evaluate(async (src) => {
+    const img = new globalThis.Image();
+    img.src = src;
+    await img.decode();
+    const cv = globalThis.document.createElement('canvas');
+    cv.width = img.width;
+    cv.height = img.height;
+    const g = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d'));
+    g.drawImage(img, 0, 0);
+    // 最下面一行不透明像素才是脚底（图片下沿可能还有几行描边的半透明边）
+    let bottom = img.height - 1;
+    const all = g.getImageData(0, 0, img.width, img.height).data;
+    const opaqueRow = (/** @type {number} */ y) => {
+      for (let x = 0; x < img.width; x++) if (all[(y * img.width + x) * 4 + 3] >= 128) return true;
+      return false;
+    };
+    while (bottom > 0 && !opaqueRow(bottom)) bottom--;
+    const rows = 6;
+    const d = g.getImageData(0, bottom + 1 - rows, img.width, rows).data;
+    let x0 = img.width;
+    let x1 = 0;
+    for (let i = 3; i < d.length; i += 4) {
+      if (d[i] < 128) continue;
+      const x = ((i - 3) / 4) % img.width;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+    }
+    return { cx: (x0 + x1) / 2, w: x1 - x0, gap: img.height - 1 - bottom };
+  }, standing.png);
+  await feetPage.close();
+  const bookmark = { ...standing, feet };
   // 变色龙：原生像素画按 3 倍整数放大（站高 96，1 个美术像素 = 3 CSS px），弹射那一帧，朝左。先不带舌头量出嘴在哪，
   // 让脚踩在阅读角的上沿；再按嘴到“收藏”按钮中心的距离和坡度画出舌头，按嘴的位置对齐贴回去
   const CHAM = 'subject=chameleon&backend=pixel&size=96&pose=x-tongueShot&t=0.36&turn=0.5&facing=-1&expression=happy&pad=0&dpr=1';
@@ -262,7 +303,7 @@ try {
     console.log(`${out}  ${String(w * dpr)}×${String(h * dpr)}`);
   }
   // Pet Studio：拓扑试验场上放一只书签精灵、一只变色龙，等它们落地走几步再拍；时钟定在下午（宠物有作息），随机数定种子
-  // 宠物站在窗口底边上（那是它们的地面），880 高刚好露出“B 组”下面几行；面板只展开宠物、技能两段，其余收起，整块收得住
+  // 宠物站在窗口底边上（那是它们的地面），880 高刚好露出“B 组”下面几行；面板默认只展开宠物、技能两段，整块收得住
   const studio = await browser.newPage({ viewport: { width: 1280, height: 880 }, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
   const START = new Date('2026-06-20T06:00:00Z').getTime();
   await studio.clock.install({ time: START });
@@ -279,11 +320,6 @@ try {
   await studio.goto(`http://127.0.0.1:${String(port)}/index.html?kinds=bookmark,chameleon`);
   if (SANS_ZH_FACE) await studio.addStyleTag({ content: SANS_ZH_FACE });
   await studio.waitForSelector('.studio-panel button.sp-fold');
-  await studio.evaluate(() => {
-    for (const fold of globalThis.document.querySelectorAll('.studio-panel button.sp-fold')) {
-      if (['压力测试', '叠加层', '模拟', '诊断'].includes(fold.textContent?.trim() ?? '')) /** @type {HTMLButtonElement} */ (fold).click();
-    }
-  });
   for (let i = 0; i < STUDIO_AT_SEC * 30; i++) await studio.clock.runFor(1000 / 30);
   await studio.screenshot({ path: join(REPO, '.github/assets/studio.png') });
   console.log('.github/assets/studio.png  2560×1760');

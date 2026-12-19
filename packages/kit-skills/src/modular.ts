@@ -2,6 +2,7 @@
  * createModularPet（蓝图 2.2、1.4 第 4 步、8.5）：把 Puppet ⊥ Locomotion ⊥ Mind ⊥ RenderPipeline 与技能组粘合为标准 PetModule。
  * 每帧内部顺序：应用安全裁决 → Mind → SkillCoroutine → Locomotion（120Hz 子步由运动件自理）→ RenderPipeline 分层合成。
  */
+import { bubbleAnchor } from './bubble.js';
 import type {
   BrainDecision,
   LocomotionAdapter,
@@ -564,10 +565,10 @@ export class ModularPet implements PetModule {
   }
 
   #say(world: PetWorld, textOrKey: string, durationMs?: number): void {
-    const b = this.#puppet?.getBounds() ?? null;
-    if (!b) return;
+    const a = this.#puppet ? bubbleAnchor(this.#puppet) : null;
+    if (!a) return;
     const known = this.#hasLine(textOrKey);
-    world.bubble.show(b.x + b.width / 2, b.y, known ? { key: textOrKey, durationMs } : { text: textOrKey, durationMs });
+    world.bubble.show(a.x, a.y, known ? { key: textOrKey, durationMs } : { text: textOrKey, durationMs });
   }
 }
 

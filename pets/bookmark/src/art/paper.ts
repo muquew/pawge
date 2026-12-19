@@ -37,7 +37,9 @@ const ARM_A = 8;
 const ARM_B = 7;
 const ARM_W = 4.1;
 /** Mitten at the end of each arm. */
-const HAND_R = 2.55;
+const HAND_R = 2.3;
+/** Elbow fillet radius: a touch over half the outlined strip, so the inside of the bend never pinches. */
+const ELBOW_R = 4.2;
 /** Length of the silk loop when the sprite hangs from a hook. */
 const HOOK_LEN = 13;
 /** Hips: centre of each leg's top edge. */
@@ -289,9 +291,9 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   sleep: {
     cycle: 4,
     loop: true,
-    // Lying on its side with the legs pressed together, so they close up into the card's own swallow-tail
-    // instead of sticking out behind it
-    rig: ({ ph }) => R({ rot: Math.PI / 2, bend: 0.06, sy: 1 + 0.018 * wave(ph), sx: 1 - 0.012 * wave(ph), nA: 0.12, fA: 0.3, nE: -0.25, fE: 0.3, nFx: 3.9, fFx: -5, nFy: 0, fFy: -0.6 }),
+    // Lying on its side like a bookmark left on the desk: the legs lie straight and side by side, so the
+    // swallow-tail just carries on from the card; the top arm drapes over the tummy, the other is tucked under
+    rig: ({ ph }) => R({ rot: Math.PI / 2, bend: 0.04, sy: 1 + 0.018 * wave(ph), sx: 1 - 0.012 * wave(ph), nA: -0.45, nE: -0.95, fA: -1.4, fE: -0.2, nFx: -0.4, fFx: -0.6, nFy: 0, fFy: 0 }),
   },
   dragged: {
     cycle: 0.7,
@@ -494,7 +496,9 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   'x-standInCard': {
     cycle: 3.4,
     loop: true,
-    rig: ({ ph }) => R({ tuck: 1, dy: TAIL + 2, nA: 0.05, fA: 0.05, nE: 0, fE: 0, sy: 1 + 0.01 * wave(ph) }),
+    // Slipped into a card like a bookmark into a book, sunk to the shoulders, with both hands resting on
+    // the card's top edge as if on a windowsill; the card leans a hair and breathes
+    rig: ({ ph }) => R({ tuck: 1, dy: TAIL + 7, rot: -0.03, bend: 0.03 * wave(ph * 0.5), nA: 0.32, nE: 1.0, fA: 0.3, fE: 1.05, sy: 1 + 0.012 * wave(ph) }),
   },
   'x-adjustClip': {
     cycle: 1.6,
@@ -962,7 +966,9 @@ function drawFigure(ctx: CanvasRenderingContext2D, s: VectorDrawState, f: Frame)
   // far side first: far arm, far leg; then near leg, body, near arm
   const far = back ? f.legN : f.legF;
   const near = back ? f.legF : f.legN;
-  if (!f.rig.cover) drawArm(ctx, f.shoulderF, f.rig.fA, f.rig.fE, (f.flip * 1) as -1 | 1, ink, true);
+  // An arm folded all the way across behind the card is hidden anyway; skipping it keeps its shoulder end
+  // from poking out of the card's edge (the sleeping pose tucks it under)
+  if (!f.rig.cover && f.rig.fA > -1.2) drawArm(ctx, f.shoulderF, f.rig.fA, f.rig.fE, (f.flip * 1) as -1 | 1, ink, true);
   if (f.rig.tuck < 0.5) {
     drawLeg(ctx, far, ink, true, back);
     drawLeg(ctx, near, ink, false, back);
@@ -1428,7 +1434,7 @@ function drawHook(ctx: CanvasRenderingContext2D, f: Frame, ink: Inks): void {
   ctx.restore();
 }
 
-/** A paper-strip arm: an outlined strip with a rounded end, bending at the elbow. */
+/** A paper-strip arm: one constant-width strip with a rounded elbow and a rounded end. */
 function drawArm(ctx: CanvasRenderingContext2D, sh: P, angle: number, elbow: number, side: -1 | 1, ink: Inks, far: boolean): void {
   // side: outward direction on screen (-1 left, 1 right)
   const dir = (a: number): P => [side * Math.sin(a), Math.cos(a)];
@@ -1436,18 +1442,20 @@ function drawArm(ctx: CanvasRenderingContext2D, sh: P, angle: number, elbow: num
   const e: P = [sh[0] + d1[0] * ARM_A, sh[1] + d1[1] * ARM_A];
   const d2 = dir(angle + elbow);
   const w: P = [e[0] + d2[0] * ARM_B, e[1] + d2[1] * ARM_B];
-  // Pull the curve only part way toward the elbow: a paper strip bends, it does not turn into a noodle
-  const mid: P = [(sh[0] + w[0]) / 2, (sh[1] + w[1]) / 2];
-  const ctrl: P = [mid[0] + (e[0] - mid[0]) * 1.5, mid[1] + (e[1] - mid[1]) * 1.5];
-  // Stroked, not offset-filled: canvas strokes keep one width through the bend, so the outline never pinches
+  // The elbow is a fillet, never tighter than the strip itself: every pose gets the same strip width,
+  // with no pinch on the inside of a sharp bend and no bulge on the outside
+  const turn = Math.min(Math.abs(elbow), 2.6);
+  const tan = Math.tan(turn / 2);
+  const radius = tan > 1e-3 ? Math.min(ELBOW_R, (Math.min(ARM_A, ARM_B) * 0.85) / tan) : 0;
   const strip = (width: number, color: string, hand: number): void => {
     ctx.beginPath();
     ctx.moveTo(sh[0], sh[1]);
-    ctx.quadraticCurveTo(ctrl[0], ctrl[1], w[0], w[1]);
+    if (radius > 0.05) ctx.arcTo(e[0], e[1], w[0], w[1], radius);
+    else ctx.lineTo(e[0], e[1]);
+    ctx.lineTo(w[0], w[1]);
     ctx.lineWidth = width;
     ctx.strokeStyle = color;
     ctx.stroke();
-    // A small mitten at the end, a touch wider than the strip
     ctx.beginPath();
     ctx.arc(w[0], w[1], hand, 0, TAU);
     ctx.fillStyle = color;

@@ -5,7 +5,7 @@
  * 表演的节奏、姿态与台词保持完整（5.2）。
  */
 import type { EntityId, InteractionVerb, PageSnapshot, PlatformSemantic, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
-import { createSkillEffects, pickTarget, type VerbEffects } from '@pawge/kit-skills';
+import { bubbleAnchor, createSkillEffects, pickTarget, type VerbEffects } from '@pawge/kit-skills';
 import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
@@ -22,8 +22,8 @@ function platformOf(ctx: SkillExecutionContext, id: EntityId | null = ctx.target
 
 /** 喊出起手台词（气泡挂在头顶） */
 function call(ctx: SkillExecutionContext, skillId: string): void {
-  const b = ctx.puppet.getBounds();
-  if (b) ctx.world.bubble.show(b.x + b.width / 2, b.y, { key: `skill.${skillId}.call`, durationMs: 1600 });
+  const a = bubbleAnchor(ctx.puppet);
+  if (a) ctx.world.bubble.show(a.x, a.y, { key: `skill.${skillId}.call`, durationMs: 1600 });
 }
 
 /**

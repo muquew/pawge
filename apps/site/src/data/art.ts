@@ -28,15 +28,15 @@ const img = (file: string, w: number, h: number, zh: string, en: string): PetIma
 export const PET_ART: Readonly<Record<'bookmark' | 'chameleon', PetArt>> = {
   bookmark: {
     pixel: false,
-    portrait: img('bookmark.png', 424, 705, '书签精灵', 'Bookmark Sprite'),
+    portrait: img('bookmark.png', 420, 705, '书签精灵', 'Bookmark Sprite'),
     portraitK: 0.5,
     poses: [
-      img('bookmark-walk.png', 319, 557, '散步', 'Strolling'),
+      img('bookmark-walk.png', 316, 557, '散步', 'Strolling'),
       img('bookmark-read.png', 254, 524, '看书', 'Reading'),
-      img('bookmark-cheer.png', 427, 510, '欢呼', 'Cheering'),
+      img('bookmark-cheer.png', 424, 510, '欢呼', 'Cheering'),
       img('bookmark-sleep.png', 387, 134, '卷起来睡', 'Rolled up asleep'),
       img('bookmark-clip.png', 381, 537, '理丝线', 'Tidying its thread'),
-      img('bookmark-sit.png', 357, 460, '坐下歇会儿', 'Taking a seat'),
+      img('bookmark-sit.png', 354, 460, '坐下歇会儿', 'Taking a seat'),
     ],
     stripK: 0.16,
     sheetK: 0.3,

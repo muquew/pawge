@@ -2,7 +2,7 @@ import type { DomEffectsPolicy, EffectTier, EntityId } from '@pawge/contracts';
 import type { JSX } from 'react';
 import { useEffect, useState } from 'react';
 import { runChaos, type ChaosStats } from './chaos.js';
-import { lastSkillLine, petName, skillName, STAGE_ZH } from './labels.js';
+import { lastSkillLine, petName, reasonText, skillName, STAGE_ZH } from './labels.js';
 import { Section } from './panel-ui.js';
 import type { StudioRuntime } from './runtime.js';
 
@@ -76,27 +76,29 @@ export function SkillInspector({ runtime }: { readonly runtime: StudioRuntime })
             })}
           </select>
         </div>
-        <div className="sp-field">
-          <label htmlFor="studio-target">目标</label>
-          <select id="studio-target" value={target} onChange={(e) => setTarget(e.target.value as EntityId | '')}>
-            <option value="">让宠物自己挑</option>
-            {cands.map((c, i) => (
-              <option key={c.id} value={c.id} disabled={c.ok !== true}>
-                目标 {i + 1}
-                {c.ok === true ? '' : `（${c.ok.reasonKey}）`}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="sp-field">
-          <label htmlFor="studio-policy">效果深度</label>
-          <select id="studio-policy" value={policy} onChange={(e) => applyPolicy(e.target.value as DomEffectsPolicy)}>
-            {POLICIES.map((p) => (
-              <option key={p} value={p}>
-                {POLICY_ZH[p]}
-              </option>
-            ))}
-          </select>
+        <div className="sp-pair">
+          <div className="sp-field">
+            <label htmlFor="studio-target">目标</label>
+            <select id="studio-target" value={target} onChange={(e) => setTarget(e.target.value as EntityId | '')}>
+              <option value="">让宠物自己挑</option>
+              {cands.map((c, i) => (
+                <option key={c.id} value={c.id} disabled={c.ok !== true}>
+                  目标 {i + 1}
+                  {c.ok === true ? '' : `（${reasonText(pet, c.ok.reasonKey)}）`}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="sp-field">
+            <label htmlFor="studio-policy">效果深度</label>
+            <select id="studio-policy" value={policy} onChange={(e) => applyPolicy(e.target.value as DomEffectsPolicy)}>
+              {POLICIES.map((p) => (
+                <option key={p} value={p}>
+                  {POLICY_ZH[p]}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
         <div className="sp-actions">
           <button type="button" className="primary" id="studio-cast" onClick={cast}>
@@ -121,7 +123,7 @@ export function SkillInspector({ runtime }: { readonly runtime: StudioRuntime })
           {(runtime.sandbox()?.activeLeaseCount ?? 0) > 0 && <span className="sp-note-more">页面上还有 {String(runtime.sandbox()?.activeLeaseCount ?? 0)} 处效果没收回</span>}
         </p>
       </Section>
-      <Section title="压力测试">
+      <Section title="压力测试" defaultOpen={false}>
         <div className="sp-actions">
           <button
             type="button"

@@ -37,6 +37,7 @@ export const CHAMELEON_PIXEL_PALETTE: ReadonlyArray<PixelColor> = [
 /** 舌头的固定色（技能画长舌时与躯体一致）：和书签精灵的朱红丝线同一家族 */
 export const TONGUE_COLOR = '#de5a4c';
 export const TONGUE_DARK = '#a83a30';
+export const TONGUE_LIGHT = '#f4a093';
 
 /** 表情：眼睑（大眼 / 小眼）、瞳孔缩放、眼型、嘴型、腮红 */
 interface ExprSpec {

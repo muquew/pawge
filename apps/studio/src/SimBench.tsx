@@ -23,7 +23,7 @@ export function SimBench({ runtime }: { readonly runtime: StudioRuntime }): JSX.
   };
 
   return (
-    <Section title="模拟" className="sim-bench">
+    <Section title="模拟" className="sim-bench" defaultOpen={false}>
       <div className="sp-field">
         <label htmlFor="studio-fps">帧率上限</label>
         <select

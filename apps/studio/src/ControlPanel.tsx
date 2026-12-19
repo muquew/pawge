@@ -42,7 +42,8 @@ const PLUS = (
 /** 工作台控制面板（蓝图 9.2）：宠物编排、技能检视、调试叠加、模拟、压力测试与诊断 */
 export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: StudioRuntime; readonly flags: DebugFlags; readonly onFlags: (f: DebugFlags) => void }): JSX.Element {
   const { diag, slots } = useDiagnostics(runtime);
-  const [open, setOpen] = useState(true);
+  // 手机上面板会盖住大半个试验场：默认收成一条标题栏，要用时再展开
+  const [open, setOpen] = useState(() => !window.matchMedia('(max-width: 640px)').matches);
   const set = (key: keyof DebugFlags, v: boolean): void => onFlags({ ...flags, [key]: v });
   // 面板开合写在 body 上，试验场据此让出右栏（不用 body:has(...)：WebKit 里它会让面板每次刷新都重算整页样式）
   useEffect(() => {
@@ -94,18 +95,18 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
               <p className="sp-empty">页面上还没有宠物。</p>
             )}
             <div className="sp-quiet-row">
-              <button type="button" className="quiet" id="studio-add" onClick={() => void runtime.addDummy()} title="引擎自带的测试宠物，只有一个方块身体">
+              <button type="button" className="secondary" id="studio-add" onClick={() => void runtime.addDummy()} title="引擎自带的测试宠物，只有一个方块身体">
                 {PLUS}占位方块
               </button>
               {slots.length > 0 && (
-                <button type="button" className="quiet" id="studio-remove" onClick={() => void runtime.removeLast()}>
+                <button type="button" className="secondary danger" id="studio-remove" onClick={() => void runtime.removeLast()}>
                   请走最后一只
                 </button>
               )}
             </div>
           </Section>
           <SkillInspector runtime={runtime} />
-          <Section title="叠加层">
+          <Section title="叠加层" defaultOpen={false}>
             <div className="sp-toggles">
               {(['platforms', 'materials', 'avoidZones', 'surfaces', 'rerender'] as const).map((k) => (
                 <Toggle key={k} checked={flags[k]} onChange={(v) => set(k, v)}>
@@ -124,7 +125,7 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
             </div>
           </Section>
           <SimBench runtime={runtime} />
-          <Section title="诊断">
+          <Section title="诊断" defaultOpen={false}>
             <dl className="sp-stats">
               <div>
                 <dt>帧率</dt>

@@ -5,7 +5,7 @@
  */
 import type { Rect2D, SkillExecutionContext, SkillRenderLayer } from '@pawge/contracts';
 import { ANCHOR, headPoints, IDLE_POSE, MOUTH, type BodyPose } from './art/draw.js';
-import { TONGUE_COLOR, TONGUE_DARK } from './art/pixel.js';
+import { TONGUE_COLOR, TONGUE_DARK, TONGUE_LIGHT } from './art/pixel.js';
 
 export interface Point {
   readonly x: number;
@@ -67,28 +67,47 @@ export class TongueProp implements SkillRenderLayer {
     const t = this.tip();
     const px = Math.max(1, Math.round(PIXEL_SCALE * this.#scale()));
     const len = Math.hypot(t.x - a.x, t.y - a.y);
-    const n = Math.max(2, Math.ceil(len / px));
-    const snap = (v: number): number => Math.round(v / px) * px;
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    // 描边一遍、舌身一遍：整像素方块排成的粗线，略带下垂
-    for (const [color, w] of [[TONGUE_DARK, 3], [TONGUE_COLOR, 2]] as const) {
-      ctx.fillStyle = color;
-      for (let i = 0; i <= n; i++) {
-        const u = i / n;
-        const sag = Math.sin(u * Math.PI) * Math.min(10, len * 0.05) * (1 - this.extension * 0.6);
-        const x = a.x + (t.x - a.x) * u;
-        const y = a.y + (t.y - a.y) * u + sag;
-        ctx.fillRect(snap(x - (w * px) / 2), snap(y - (w * px) / 2), w * px, w * px);
+    // 按身体的像素格画：舌身是一条阶梯线，靠嘴的七成两格粗、往前收成一格，末端一颗圆黏球；
+    // 只在下沿压一道暗色，不整圈描边（整圈描边在斜线上会变成粗锯齿）
+    const body = new Map<string, readonly [number, number]>();
+    const add = (m: Map<string, readonly [number, number]>, gx: number, gy: number): void => {
+      m.set(`${String(gx)},${String(gy)}`, [gx, gy]);
+    };
+    const steps = Math.max(2, Math.ceil((len / px) * 2));
+    // 加粗的那一格要横在舌头走向的侧面：平着射就往下加一格，竖着射就往旁边加一格
+    const flat = Math.abs(t.x - a.x) >= Math.abs(t.y - a.y);
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const sag = Math.sin(u * Math.PI) * Math.min(10, len * 0.05) * (1 - this.extension * 0.6);
+      const gx = Math.round((a.x + (t.x - a.x) * u) / px);
+      const gy = Math.round((a.y + (t.y - a.y) * u + sag) / px);
+      add(body, gx, gy);
+      if (u < 0.7) {
+        if (flat) add(body, gx, gy + 1);
+        else add(body, gx + 1, gy);
       }
     }
-    // 黏球舌尖
-    ctx.fillStyle = TONGUE_DARK;
-    ctx.fillRect(snap(t.x - 3 * px), snap(t.y - 3 * px), 6 * px, 6 * px);
-    ctx.fillStyle = TONGUE_COLOR;
-    ctx.fillRect(snap(t.x - 2 * px), snap(t.y - 2 * px), 4 * px, 4 * px);
-    ctx.fillStyle = '#f4a093';
-    ctx.fillRect(snap(t.x - 2 * px), snap(t.y - 2 * px), px, px);
+    const tx = Math.round(t.x / px);
+    const ty = Math.round(t.y / px);
+    const ring = new Map<string, readonly [number, number]>();
+    for (let dy = -3; dy <= 3; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        const d = dx * dx + dy * dy;
+        if (d <= 5) add(body, tx + dx, ty + dy);
+        else if (d <= 9 && dy >= -1) add(ring, tx + dx, ty + dy);
+      }
+    }
+    const shade = new Map(ring);
+    for (const [gx, gy] of body.values()) if (!body.has(`${String(gx)},${String(gy + 1)}`)) add(shade, gx, gy + 1);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const paint = (cells: Iterable<readonly [number, number]>, color: string): void => {
+      ctx.fillStyle = color;
+      for (const [gx, gy] of cells) if (color !== TONGUE_DARK || !body.has(`${String(gx)},${String(gy)}`)) ctx.fillRect(gx * px, gy * px, px, px);
+    };
+    paint(shade.values(), TONGUE_DARK);
+    paint(body.values(), TONGUE_COLOR);
+    paint([[tx - 1, ty - 1]], TONGUE_LIGHT);
     ctx.restore();
     const x0 = Math.min(a.x, t.x) - 4 * px;
     const y0 = Math.min(a.y, t.y) - 4 * px;
@@ -104,6 +123,8 @@ export class TongueProp implements SkillRenderLayer {
 
 /** 射出：弹性缓动（带一点过冲），duration 秒；中止时立刻停 */
 export async function shoot(ctx: SkillExecutionContext, tongue: TongueProp, durationSec = 0.16): Promise<void> {
+  // 舌头一出去嘴就占着了：起手那句话收起来，气泡也不会挡在舌头的路上
+  ctx.world.bubble.hide();
   await animate(ctx, durationSec, (u) => {
     tongue.extension = elasticOut(u);
   });

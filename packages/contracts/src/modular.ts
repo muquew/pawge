@@ -49,6 +49,11 @@ export interface PuppetAdapter {
   hitTest(x: number, y: number): boolean;
   getBounds(): Rect2D | null;
   getPaintBounds(): Rect2D | null;
+  /**
+   * 气泡尾巴该指着的点（视口坐标）：头的水平位置、躯体的上沿。可选；没有时按碰撞框上沿正中。
+   * 横着长的宠物（变色龙）头在身体一端，正中会指到背上。
+   */
+  getHeadAnchor?(): { readonly x: number; readonly y: number } | null;
   /** 动画接触标记（如 'footDown' / 'handHit' / 'tongueReach'），供技能把宿主效果对齐到躯体动作的确切帧 */
   onMarker?(cb: (marker: ContactMarker) => void): () => void;
   dispose(): void;

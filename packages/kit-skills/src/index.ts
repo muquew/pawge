@@ -13,3 +13,4 @@ export { KIT_SKILL_LOCALES, withKitLocales } from './locales.js';
 export { resolvePose, resolveExpression } from './pose.js';
 export * from './effects/index.js';
 export { pickTarget } from './target.js';
+export { bubbleAnchor } from './bubble.js';

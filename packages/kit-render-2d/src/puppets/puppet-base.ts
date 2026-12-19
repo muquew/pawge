@@ -300,6 +300,13 @@ export abstract class PuppetBase implements PuppetAdapter {
     return aabb(this.#upright, this.localBox());
   }
 
+  getHeadAnchor(): { readonly x: number; readonly y: number } | null {
+    const b = this.getBounds();
+    if (!b) return null;
+    const h = this.headLocal();
+    return { x: applyX(this.#upright, h.x, h.y), y: b.y };
+  }
+
   getPaintBounds(): Rect2D | null {
     if (!this.input) return null;
     let r: Rect2D | null = aabb(this.#world, this.localPaintBox());

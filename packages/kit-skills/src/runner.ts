@@ -4,6 +4,7 @@
  *
  * 时间只随 step(dt) 前进（宠物被暂停、降帧或隐藏时技能也同步停住），协程里的一切等待都在 step 中结算。
  */
+import { bubbleAnchor } from './bubble.js';
 import type {
   ContactMarker,
   EffectTier,
@@ -565,14 +566,14 @@ export class SkillRunner {
   }
 
   #show(world: PetWorld, key: string, durationMs: number, params?: Readonly<Record<string, string>>): void {
-    let b: ReturnType<PuppetAdapter['getBounds']>;
+    let a: ReturnType<typeof bubbleAnchor>;
     try {
-      b = this.#puppet().getBounds();
+      a = bubbleAnchor(this.#puppet());
     } catch {
-      b = null; // 躯体尚未挂载或已卸载
+      a = null; // 躯体尚未挂载或已卸载
     }
-    if (!b) return;
-    world.bubble.show(b.x + b.width / 2, b.y, { key, durationMs, params });
+    if (!a) return;
+    world.bubble.show(a.x, a.y, { key, durationMs, params });
   }
 
   /** 清空印记池（如访客关闭特效） */

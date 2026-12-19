@@ -139,7 +139,8 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   transform: skewX(-9deg) rotate(-1.3deg);
 }
 :lang(zh-CN) .hl::before { inset: 0.52em -0.04em 0.04em -0.02em; }
-@media (prefers-color-scheme: dark) { .hl { color: var(--mark-ink); } .hl::before { inset: 0.08em -0.08em 0 -0.06em; } }
+/* 深色底上整块铺满（墨色字在半截荧光笔上会有一半消失）；中文那条规则要一起覆盖 */
+@media (prefers-color-scheme: dark) { .hl { color: var(--mark-ink); } .hl::before, :lang(zh-CN) .hl::before { inset: 0.08em -0.08em 0 -0.06em; } }
 
 /* ───────── buttons ───────── */
 .btn {
@@ -175,7 +176,8 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   position: sticky;
   top: 0;
   z-index: 50;
-  background: color-mix(in srgb, var(--paper) 90%, transparent);
+  /* 几乎不透明：滚过暗色展台时页头不能发灰 */
+  background: color-mix(in srgb, var(--paper) 96%, transparent);
   backdrop-filter: saturate(1.4) blur(14px);
   -webkit-backdrop-filter: saturate(1.4) blur(14px);
   border-bottom: 1px solid transparent;
@@ -355,14 +357,14 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .after-manners { margin-top: 28px; }
 
 /* ───────── home: ways in ───────── */
-.ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.ways { display: grid; grid-template-columns: 1fr 1.3fr 0.9fr; gap: 18px; }
 @media (max-width: 980px) { .ways { grid-template-columns: 1fr; } }
 .way { display: grid; grid-template-rows: auto auto 1fr; gap: 12px; padding: 28px; border-radius: var(--radius-lg); background: var(--paper-2); }
 .way h3 { font: 750 22px/1.2 var(--font-ui); letter-spacing: -0.02em; }
 :lang(zh-CN) .way h3 { font-family: var(--font-display); font-weight: 400; font-size: 28px; letter-spacing: 0; }
 .way p { color: var(--ink-2); font-size: 16px; }
 .way .code, .way .way-foot { align-self: end; margin-top: 10px; }
-.way .code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.way .code pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 
 /* ───────── code blocks ───────── */
 .code { min-width: 0; border-radius: 14px; background: var(--ink); color: var(--paper); overflow: hidden; }

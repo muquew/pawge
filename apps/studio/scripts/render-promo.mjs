@@ -29,8 +29,9 @@ const THEMES = {
 /** @typedef {keyof typeof THEMES} Theme */
 /** @typedef {'en' | 'zh'} Lang */
 
-const SANS = '"Bricolage Grotesque","PingFang SC","Noto Sans CJK SC","WenQuanYi Zen Hei",sans-serif';
-const MONO = 'ui-monospace,"SF Mono","DejaVu Sans Mono",Menlo,Consolas,monospace';
+// 字体名用单引号：这些串会被塞进 style="…" 属性
+const SANS = "'Bricolage Grotesque','PingFang SC','Noto Sans CJK SC','WenQuanYi Zen Hei',sans-serif";
+const MONO = "ui-monospace,'SF Mono','DejaVu Sans Mono',Menlo,Consolas,monospace";
 
 /** @param {Theme} theme @param {Lang} lang */
 function css(theme, lang) {
@@ -63,7 +64,7 @@ const still = async (/** @type {string} */ name) => {
 const COPY = {
   en: {
     head: 'Keep a <span class="hl">pet</span><br>on your page.',
-    size: 104,
+    size: 94,
     sub: 'A little pet walks your headings, naps on your cards and plays with what it finds. When it leaves, the page is exactly as it was.',
     capFront: 'Read Stamp · Bookmark sprite',
     capBack: 'Camouflage · Pixel chameleon',
@@ -87,12 +88,13 @@ function banner(S, theme, lang) {
   <div class="abs display" style="left:68px;top:${lang === 'zh' ? 168 : 178}px;font-size:${String(t.size)}px">${t.head}</div>
   <p class="abs sub" style="left:72px;top:${lang === 'zh' ? 446 : 418}px;width:${lang === 'zh' ? 420 : 470}px">${t.sub}</p>
   <div class="abs chip" style="left:72px;top:${lang === 'zh' ? 516 : 520}px"><b>$</b>npm i @pawge/sdk</div>
-  <img class="shot" src="${S.back}" style="left:770px;top:58px;width:448px" alt="">
-  <img class="shot" src="${S.front}" style="left:620px;top:262px;width:480px" alt="">
-  <div class="cap" style="left:620px;top:${String(262 + 300 + 16)}px">${t.capFront}</div>
-  <div class="cap" style="right:62px;top:${String(58 + 280 + 16)}px;text-align:right">${t.capBack}</div>`;
+  <div class="cap" style="right:60px;top:${String(70 - 12 - 14)}px;text-align:right">${t.capBack}</div>
+  <img class="shot" src="${S.back}" style="left:790px;top:70px;width:430px" alt="">
+  <img class="shot" src="${S.front}" style="left:672px;top:262px;width:470px" alt="">
+  <div class="cap" style="left:672px;top:${String(262 + 294 + 16)}px">${t.capFront}</div>`;
 }
 
+const ARCH_H = 626;
 const ARCH = {
   en: {
     host: ['Host', 'Your web page', 'Headings, cards, buttons, sticky bars, scrollers, Shadow DOM, dialogs. Never rewritten.'],
@@ -117,13 +119,13 @@ const ARCH = {
 };
 
 /**
- * 架构图（1200 × 580 的版面）：宿主页 → 感知 → 内核 → 宠物 → 沙箱 → 回到宿主页；舞台与记忆挂在内核下面。
+ * 架构图（1200 × 626 的版面）：宿主页 → 感知 → 内核 → 宠物 → 沙箱 → 回到宿主页；舞台与记忆挂在内核下面。
  * @param {Theme} theme @param {Lang} lang
  */
 function architecture(theme, lang) {
   const c = THEMES[theme];
   const a = ARCH[lang];
-  const title = lang === 'zh' ? '400 26px/1.15 "Smiley Sans",sans-serif' : '700 22px/1.15 "Bricolage Grotesque",sans-serif';
+  const title = lang === 'zh' ? "400 26px/1.15 'Smiley Sans',sans-serif" : "700 22px/1.15 'Bricolage Grotesque',sans-serif";
   /** @param {number} x @param {number} y @param {number} w @param {number} h @param {[string, string, string | string[]]} box @param {string} style @param {string} [ink] */
   const card = (x, y, w, h, [pkg, name, text], style, ink = c.ink) =>
     `<div class="abs" style="left:${String(x)}px;top:${String(y)}px;width:${String(w)}px;height:${String(h)}px;border-radius:16px;padding:20px 22px;${style};color:${ink}">
@@ -132,26 +134,30 @@ function architecture(theme, lang) {
       ${
         Array.isArray(text)
           ? `<div style="display:flex;gap:8px;margin-top:18px">${text.map((t) => `<span style="flex:1;text-align:center;padding:11px 0;border-radius:10px;background:#ffffff;box-shadow:inset 0 0 0 1.5px #16130f;color:#16130f;font:700 15px/1 ${SANS}">${t}</span>`).join('')}</div>`
-          : `<p style="margin-top:8px;font:400 14.5px/1.5 ${SANS};opacity:.86">${text}</p>`
+          : `<p style="margin-top:8px;font:400 14.5px/1.5 ${SANS};opacity:.86;text-wrap:pretty">${text}</p>`
       }</div>`;
   const line = `stroke="${c.ink}" stroke-width="1.6" fill="none" marker-end="url(#arrow)"`;
   const label = (/** @type {number} */ x, /** @type {number} */ y, /** @type {string} */ s, anchor = 'start') =>
     `<text x="${String(x)}" y="${String(y)}" text-anchor="${anchor}" fill="${c.ink3}" style="font:600 13px ${SANS}">${s}</text>`;
   return `${card(40, 36, 1080, 104, a.host, `background:${c.panel}`)}
-  ${card(40, 236, 250, 160, a.perception, `box-shadow:inset 0 0 0 1.5px ${c.rule2}`)}
-  ${card(340, 236, 290, 160, a.core, `background:${c.kernel}`, c.onKernel)}
-  ${card(680, 236, 440, 160, a.pet, `background:${c.mark}`, '#16130f')}
-  ${card(40, 446, 270, 116, a.stage, `box-shadow:inset 0 0 0 1.5px ${c.rule2}`)}
-  ${card(340, 446, 290, 116, a.memory, `box-shadow:inset 0 0 0 1.5px ${c.rule2}`)}
-  ${card(680, 446, 440, 116, a.sandbox, `box-shadow:inset 0 0 0 1.5px ${c.rule2}`)}
-  <svg class="abs" style="left:0;top:0" width="1200" height="580" viewBox="0 0 1200 580">
+  ${card(40, 236, 250, 176, a.perception, `box-shadow:inset 0 0 0 1.5px ${c.rule2}`)}
+  ${card(340, 236, 280, 176, a.core, `background:${c.kernel}`, c.onKernel)}
+  ${card(694, 236, 426, 176, a.pet, `background:${c.mark}`, '#16130f')}
+  ${card(40, 462, 270, 134, a.stage, `box-shadow:inset 0 0 0 1.5px ${c.rule2}`)}
+  ${card(340, 462, 280, 134, a.memory, `box-shadow:inset 0 0 0 1.5px ${c.rule2}`)}
+  ${card(694, 462, 426, 134, a.sandbox, `box-shadow:inset 0 0 0 1.5px ${c.rule2}`)}
+  <svg class="abs" style="left:0;top:0" width="1200" height="${String(ARCH_H)}" viewBox="0 0 1200 ${String(ARCH_H)}">
     <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="${c.ink}"/></marker></defs>
     <path d="M150 140 V230" ${line}/>${label(162, 192, a.arrows[0] ?? '')}
-    <path d="M290 316 H334" ${line}/>
-    <path d="M630 316 H674" ${line}/>${label(652, 304, a.arrows[1] ?? '', 'middle')}
-    <path d="M485 396 V418 H175 V440" ${line}/><path d="M485 418 V440" ${line}/>
-    <path d="M900 396 V440" ${line}/>${label(912, 424, a.arrows[2] ?? '')}
-    <path d="M1120 504 H1160 V88 H1126" ${line}/>${label(1150, 300, a.arrows[3] ?? '', 'end')}
+    <path d="M290 324 H334" ${line}/>
+    <path d="M620 324 H688" ${line}/>${label(656, 312, a.arrows[1] ?? '', 'middle')}
+    <path d="M480 412 V434 H175 V456" ${line}/><path d="M480 434 V456" ${line}/>
+    <path d="M907 412 V456" ${line}/>${label(919, 440, a.arrows[2] ?? '')}
+    <path d="M1120 529 H1160 V88 H1126" ${line}/>${
+      lang === 'zh'
+        ? [...(a.arrows[3] ?? '')].map((ch, i, all) => label(1174, 308 + (i - (all.length - 1) / 2) * 16 + 5, ch === '，' ? '︐' : ch, 'middle')).join('')
+        : `<g transform="rotate(90 1174 308)">${label(1174, 308, a.arrows[3] ?? '', 'middle')}</g>`
+    }
   </svg>`;
 }
 
@@ -182,7 +188,7 @@ try {
     const suffix = lang === 'en' ? '' : '-zh';
     for (const theme of /** @type {Theme[]} */ (['light', 'dark'])) {
       jobs.push([`.github/assets/banner${suffix}-${theme}.png`, 1280, 640, 2, banner(S[lang], theme, lang), theme, lang]);
-      jobs.push([`.github/assets/architecture${suffix}-${theme}.png`, 1200, 580, 2, architecture(theme, lang), theme, lang]);
+      jobs.push([`.github/assets/architecture${suffix}-${theme}.png`, 1200, ARCH_H, 2, architecture(theme, lang), theme, lang]);
     }
     jobs.push([`.github/assets/social-preview${suffix}.png`, 1280, 640, 1, banner(S[lang], 'light', lang), 'light', lang]);
   }

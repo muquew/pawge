@@ -11,7 +11,7 @@ export function getStaticPaths() {
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
 const scriptSnippet = '<script src="/pawge.iife.js"\n  data-pets="bookmark,chameleon" defer></script>';
-const npmSnippet = "import { createPawge } from '@pawge/sdk';\nimport { OFFICIAL_PETS } from '@pawge/sdk/pets';\n\ncreatePawge({ pets: [OFFICIAL_PETS.bookmark] }).mount();";
+const npmSnippet = "import { createPawge } from '@pawge/sdk';\nimport { OFFICIAL_PETS } from '@pawge/sdk/pets';\n\ncreatePawge({\n  pets: [OFFICIAL_PETS.bookmark],\n}).mount();";
 
 const manners = zh
   ? [

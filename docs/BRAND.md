@@ -78,7 +78,7 @@
 | `.github/assets/still-{en,zh}-{pluck,tongue,stamp,camouflage}.jpg` | 1440×900 | 同上，短片布景里截下的真实静帧 |
 | `.github/assets/banner{,-zh}-{light,dark}.png` | 2560×1280 | `render-promo.mjs`：README 头图，右边是两张静帧 |
 | `.github/assets/social-preview{,-zh}.png` | 1280×640 | 同上，GitHub 社交预览（需在仓库设置里手动上传） |
-| `.github/assets/architecture{,-zh}-{light,dark}.png` | 2400×1160 | 同上，README 架构图 |
+| `.github/assets/architecture{,-zh}-{light,dark}.png` | 2400×1252 | 同上，README 架构图 |
 | `.github/assets/studio.png` | 2560×1600 | 同上，Pet Studio 截图 |
 | `.github/assets/pet-{bookmark,chameleon}.png`、`apps/site/public/images/pets/*.png` | 透明底 | `render-portraits.mjs`：宠物立绘与姿态 |
 | `pets/<pet>/design/*.png` | 1600 宽 | `render-design-sheets.mjs`：宠物设定图 |

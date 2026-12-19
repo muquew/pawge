@@ -13,11 +13,6 @@ interface Probe {
   readonly intent: string | null;
 }
 
-/** 无 GPU 的无头浏览器可能拿不到 WebGL2：此时 3D 方案切换必须明确失败并留在原方案，而不是黑屏 */
-function hasWebGL2(page: Page): Promise<boolean> {
-  return page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
-}
-
 async function open(page: Page, query = ''): Promise<{ consoleErrors: string[]; requests: string[] }> {
   const consoleErrors: string[] = [];
   const requests: string[] = [];
@@ -72,18 +67,12 @@ async function dropOnCard(page: Page, slotId: string, fx: number): Promise<void>
 }
 
 test.describe('异构共存与热切换（P4.4）', () => {
-  test('超严苛 CSP：书签精灵与像素变色龙同屏零违规、零外部资源，2D 方案都画出像素，3D 方案健康（无 WebGL2 时明确失败并留在原方案）', async ({ page }) => {
+  test('超严苛 CSP：书签精灵与像素变色龙同屏零违规、零外部资源，两只都画出像素', async ({ page }) => {
     const { consoleErrors, requests } = await open(page);
     await page.waitForTimeout(2500);
     const inkOf = (id: string): Promise<number | null> => page.evaluate((s) => window.__pawgeStudio?.bodyInk(s) ?? null, id);
-    expect(await inkOf('slot-1')).toBeGreaterThan(200); // 书签精灵 2D 骨骼
+    expect(await inkOf('slot-1')).toBeGreaterThan(200); // 书签精灵（纸片，程序化矢量）
     expect(await inkOf('slot-2')).toBeGreaterThan(200); // 像素变色龙
-    const webgl2 = await hasWebGL2(page);
-    for (const variant of ['vector', 'toon3d', 'rig']) {
-      expect(await page.evaluate((v) => window.__pawgeStudio?.setVariant('slot-1', v), variant), variant).toBe(variant !== 'toon3d' || webgl2);
-      await page.waitForTimeout(800);
-      if (variant !== 'toon3d') expect(await inkOf('slot-1'), variant).toBeGreaterThan(200);
-    }
     const result = await page.evaluate(() => {
       const s = window.__pawgeStudio;
       if (!s) throw new Error('studio missing');
@@ -154,9 +143,9 @@ test.describe('异构共存与热切换（P4.4）', () => {
     test.setTimeout(240_000);
     const { consoleErrors } = await open(page, '?leak=1');
     await page.waitForTimeout(1000);
-    // 一轮：换成书签精灵 -> 三套美术方案依次切换（含 canvas2d <-> webgl2 换上下文）-> 换回像素变色龙，共 2 次 6 步事务 + 3 次简化事务
-    // 拿不到 WebGL2 的引擎上只轮换两套 2D 方案（3D 方案的失败回退由第一条用例覆盖）
-    const variants = (await hasWebGL2(page)) ? ['toon3d', 'vector', 'rig'] : ['vector', 'rig'];
+    // 一轮：换成书签精灵 -> 重设它唯一的画法（简化事务）-> 换回像素变色龙，共 2 次 6 步事务 + 1 次简化事务
+    // （canvas2d <-> webgl2 换上下文的热切换由 dummy-box 的 3D 方案在 kit-render-3d 与 core 的用例里覆盖）
+    const variants = ['paper'];
     const ok = Array.from({ length: variants.length + 2 }, () => true);
     const cycle = (): Promise<boolean[]> =>
       page.evaluate(async (vs) => {

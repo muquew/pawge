@@ -1,11 +1,12 @@
 import type { PawgeInstance, PawgeOptions } from '@pawge/contracts';
-import { defineComponent, onBeforeUnmount, onMounted, shallowRef, type Component, type PropType, type ShallowRef } from 'vue';
+import { defineComponent, onBeforeUnmount, onMounted, shallowRef, watch, type Component, type PropType, type ShallowRef } from 'vue';
 import { createPawge } from './create.js';
 import { withPetNames } from './declarative.js';
-import { acquirePawge, type PawgeLease } from './shared.js';
+import { acquirePawge, applyLiveOptions, liveOptionsKey, type PawgeLease } from './shared.js';
 
 /**
  * Vue 3 封装（蓝图 7.5）：onMounted 取用页面级实例，onBeforeUnmount 归还引用。服务端渲染时两个钩子都不执行。
+ * The component's live options (muted, domEffects, scale, skillFrequency, locale) follow its `options` prop.
  */
 export interface UsePawgeInput {
   readonly options?: PawgeOptions | undefined;
@@ -41,6 +42,12 @@ export const PawgeCompanion: Component = defineComponent({
     onMounted(() => {
       if (instance.value) emit('ready', instance.value);
     });
+    watch(
+      () => liveOptionsKey(props.options),
+      () => {
+        if (instance.value) applyLiveOptions(instance.value, props.options);
+      },
+    );
     return () => null;
   },
 });

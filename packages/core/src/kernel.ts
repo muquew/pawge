@@ -123,6 +123,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   #hintShown = false;
   #mounting: Promise<void> | null = null;
   #epoch = 0;
+  /** Payload of the last `ready` for this mount (replayed to late subscribers); null while unmounted or mounting */
+  #ready: PawgeEventMap['ready'] | null = null;
   #slotSeq = 0;
   #paused = false;
   #visible = true;
@@ -251,11 +253,13 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       if (epoch !== this.#epoch) return;
     }
     if (relay) this.#queueEnter(relay);
-    this.#events.emit('ready', { slotIds: [...this.#slots.keys()] });
+    this.#ready = { slotIds: [...this.#slots.keys()] };
+    this.#events.emit('ready', this.#ready);
   }
 
   async unmount(): Promise<void> {
     this.#epoch++;
+    this.#ready = null;
     if (this.#mounting) await this.#mounting.catch(() => undefined);
     const rt = this.#rt;
     if (!rt) return;
@@ -353,8 +357,24 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (hostMatches(this.#config.hostname, this.#privacy.disabledDomains)) void this.unmount();
   }
 
+  /**
+   * Subscribes to an event. `ready` is replayed (on the next microtask) to handlers that subscribe after the
+   * instance became ready, so `pawge.on('ready', …)` works whenever it is called; unsubscribing before the replay
+   * cancels it.
+   */
   on<K extends keyof PawgeEventMap>(event: K, handler: (payload: PawgeEventMap[K]) => void): () => void {
-    return this.#events.on(event, handler);
+    let live = true;
+    const off = this.#events.on(event, handler);
+    const ready = this.#ready;
+    if (event === 'ready' && ready !== null) {
+      queueMicrotask(() => {
+        if (live && this.#ready === ready) (handler as (p: PawgeEventMap['ready']) => void)(ready);
+      });
+    }
+    return () => {
+      live = false;
+      off();
+    };
   }
 
   // ———————————————————— 槽位事务（蓝图 7.1） ————————————————————

@@ -119,6 +119,24 @@ describe('挂载幂等（蓝图 7.5）', () => {
     await kernel.unmount();
     expect(log.filter((l) => l.endsWith('unmount'))).toEqual(['a.unmount', 'b.unmount']);
   });
+
+  it('ready 补发给晚到的订阅者；取消订阅或卸载后不再补发', async () => {
+    const rt = createFakeRuntime();
+    const kernel = createPawgeKernel(rt.modules, config({ pets: [new ProbePet([], { id: 'a' })] }));
+    await kernel.mount();
+    const late: string[][] = [];
+    kernel.on('ready', (r) => late.push([...r.slotIds]));
+    const cancelled: string[][] = [];
+    kernel.on('ready', (r) => cancelled.push([...r.slotIds]))();
+    await Promise.resolve();
+    expect(late).toEqual([['slot-1']]);
+    expect(cancelled).toEqual([]);
+    await kernel.unmount();
+    const afterUnmount: string[][] = [];
+    kernel.on('ready', (r) => afterUnmount.push([...r.slotIds]));
+    await Promise.resolve();
+    expect(afterUnmount).toEqual([]);
+  });
 });
 
 describe('6 步热切换事务（蓝图 7.1）', () => {

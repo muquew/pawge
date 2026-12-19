@@ -26,7 +26,7 @@ interface Cell {
 
 const SUBJECTS = {
   bookmark: { character: BOOKMARK_CHARACTER, create: () => createBookmarkPuppet() },
-  chameleon: { character: CHAMELEON_CHARACTER, create: () => createChameleonPuppet() },
+  chameleon: { character: CHAMELEON_CHARACTER, create: () => createChameleonPuppet('pixel') },
 } as const;
 
 const GAIT: Readonly<Record<string, number>> = { walk: 1.25, run: 2, climb: 1 };
@@ -50,9 +50,10 @@ function parseCells(spec: string): Cell[] {
     });
 }
 
-async function render(): Promise<{ width: number; height: number }> {
+function render(): { width: number; height: number } {
   const q = new URLSearchParams(location.search);
-  const subject = SUBJECTS[(q.get('subject') ?? 'bookmark') as keyof typeof SUBJECTS] ?? SUBJECTS.bookmark;
+  const name = q.get('subject');
+  const subject = name === 'chameleon' ? SUBJECTS.chameleon : SUBJECTS.bookmark;
   const cells = parseCells(q.get('cells') ?? 'idle:neutral:0.6:1');
   const size = Number(q.get('size') ?? 200);
   const cols = Number(q.get('cols') ?? Math.min(6, cells.length));
@@ -125,4 +126,8 @@ async function render(): Promise<{ width: number; height: number }> {
   return { width: canvas.width, height: canvas.height };
 }
 
-window.__pawgeSheet = render();
+function start(): void {
+  window.__pawgeSheet = Promise.resolve(render());
+}
+
+start();

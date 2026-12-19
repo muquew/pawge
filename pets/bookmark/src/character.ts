@@ -7,10 +7,10 @@ export const BOOKMARK_PRIVATE_POSES = ['x-curlSleep', 'x-standInCard', 'x-adjust
 export const BOOKMARK_PRIVATE_EXPRESSIONS = ['x-proud', 'x-squint'] as const;
 
 /**
- * 书签精灵的角色规格（蓝图 2.5）：heightPx 72（地面到纸签顶）；色板取自原设定 design/petpack.json：
- * 米白纸色 #FFF3E8、纸影 #F0D9C8、深棕描边 #3C3633、珊瑚红丝带 #EA6B58。
- * 描边对 #ffffff 的对比度 >= 3:1；暗色主题下由 PaletteRemapper 自适应提亮到对 #111111 >= 3:1（蓝图 2.4 第 3 条，测试断言）。
- * 三套方案：2D 骨骼为默认（用户选定），程序化矢量与 3D 平面化保留为可切换皮肤。
+ * Bookmark Sprite character spec (blueprint 2.5): heightPx 72 (ground to the top of the tag).
+ * One look, drawn in code (art/paper.ts): an off-white paper tag #F7F0E3 with a warm shade #E3D3BA, ink outline
+ * #2C2522 and a vermilion silk thread #D4412B. The outline keeps >= 3:1 against #ffffff; on dark themes the
+ * PaletteRemapper lifts it to >= 3:1 against #111111 (blueprint 2.4 item 3, asserted in tests).
  */
 export const BOOKMARK_CHARACTER: CharacterSpec = {
   id: 'bookmark',

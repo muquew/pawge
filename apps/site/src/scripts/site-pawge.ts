@@ -81,7 +81,7 @@ export function startSitePets(): void {
   const stored = readPrefs(listed);
   const prefs: SitePrefs = body.hasAttribute('data-pets-locked') ? { ...stored, pets: listed } : stored;
   const inst = createPawge({
-    pets: prefs.pets.map((n) => OFFICIAL_PETS[n]).filter((p) => p !== undefined),
+    pets: prefs.pets.map((n) => OFFICIAL_PETS[n]),
     locale: body.dataset['lang'] ?? 'en',
     domEffects: prefs.domEffects,
     muted: prefs.muted,

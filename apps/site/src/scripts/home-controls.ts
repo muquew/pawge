@@ -38,8 +38,7 @@ export function startControls(): void {
         const slots = inst.getStatus().slots;
         for (const s of slots) if (!chosen.includes(s.petId as SitePetName)) await inst.removePet(s.slotId);
         for (const name of chosen) {
-          const load = OFFICIAL_PETS[name];
-          if (load && !inst.getStatus().slots.some((s) => s.petId === name)) await inst.addPet(load).catch(() => undefined);
+          if (!inst.getStatus().slots.some((s) => s.petId === name)) await inst.addPet(OFFICIAL_PETS[name]).catch(() => undefined);
         }
       } else if (target.name === 'domEffects') {
         prefs = { ...prefs, domEffects: target.value as DomEffectsPolicy };

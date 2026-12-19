@@ -10,9 +10,9 @@ import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
-/** 原设定配色：珊瑚红印泥、暖黄荧光（design/petpack.json） */
-export const STAMP_INK = 'rgba(234, 107, 88, 0.88)';
-export const HIGHLIGHT_INK = 'rgba(239, 198, 92, 0.45)';
+/** Vermilion seal ink (the thread's colour) and the brand's highlighter yellow */
+export const STAMP_INK = 'rgba(212, 65, 43, 0.88)';
+export const HIGHLIGHT_INK = 'rgba(255, 225, 74, 0.5)';
 
 const MASS = BOOKMARK_CHARACTER.heightPx / 72;
 

@@ -24,6 +24,8 @@ export function startTricks(): void {
 
   void whenSitePawge().then((inst) => {
     let primary = true;
+    /** Skills asked for from this page and not yet finished: only these are narrated, not what the pets do on their own */
+    const asked = new Set<string>();
     const slotOf = (petId: string | undefined): string | undefined => inst.getStatus().slots.find((s) => s.petId === petId)?.slotId;
     const sync = (): void => {
       for (const b of buttons) b.disabled = slotOf(b.dataset['pet']) === undefined;
@@ -36,6 +38,11 @@ export function startTricks(): void {
       }
     };
     const nameOf = (skillId: string): string => buttons.find((b) => b.dataset['skill'] === skillId)?.dataset['name'] ?? buttons.find((b) => b.dataset['skill'] === skillId)?.textContent.trim() ?? skillId;
+    // Pet pages label their buttons “Play”: name the skill from its card heading instead
+    for (const b of buttons) {
+      const heading = document.getElementById(`skill-${b.dataset['skill'] ?? ''}`)?.firstChild?.textContent?.trim();
+      if (heading) b.dataset['name'] = heading;
+    }
 
     sync();
     inst.on('petLoaded', sync);
@@ -44,12 +51,13 @@ export function startTricks(): void {
       primary = e.primary;
     });
     inst.on('skill', (e) => {
+      const key = `${e.petId}:${e.skillId}`;
       if (e.stage === 'start') {
         busy(e.petId, e.skillId);
-        say(m.start + nameOf(e.skillId));
+        if (asked.has(key)) say(m.start + nameOf(e.skillId));
       } else {
         busy(e.petId, null);
-        say((e.stage === 'complete' ? m.complete : m.aborted) + nameOf(e.skillId));
+        if (asked.delete(key)) say((e.stage === 'complete' ? m.complete : m.aborted) + nameOf(e.skillId));
       }
     });
 
@@ -72,7 +80,8 @@ export function startTricks(): void {
       const sel = b.dataset['target'];
       const target = sel ? (document.querySelector(sel) ?? undefined) : undefined;
       const ok = pawge.director.castSkill(b.dataset['skill'], { slotId, ...(target ? { target } : {}) });
-      if (!ok) say(m.busy);
+      if (ok) asked.add(`${b.dataset['pet'] ?? ''}:${b.dataset['skill'] ?? ''}`);
+      else say(m.busy);
     }
   });
 }

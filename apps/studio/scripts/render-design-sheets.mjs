@@ -180,7 +180,7 @@ try {
 * { box-sizing: border-box; }
 body { margin: 0; background: #ffffff; color: #16130f; font: 15px/1.55 "Bricolage Grotesque", "WenQuanYi Zen Hei", sans-serif; width: ${String(width)}px; -webkit-font-smoothing: antialiased; }
 header { display: flex; justify-content: space-between; align-items: flex-end; gap: 40px; padding: 60px 64px 30px; border-bottom: 2px solid #16130f; }
-h1 { margin: 0; font: 800 52px/1 "Bricolage Grotesque", sans-serif; letter-spacing: -0.035em; font-variation-settings: "opsz" 96; }
+h1 { margin: 0; font: 700 52px/1 "Bricolage Grotesque", sans-serif; letter-spacing: -0.022em; font-variation-settings: "opsz" 96; }
 h1 small { margin-left: 16px; font: 400 34px/1 "Smiley Sans", sans-serif; letter-spacing: 0; }
 .sheet { margin-top: 14px; font: 600 15px/1 "Bricolage Grotesque", sans-serif; color: #736c62; }
 .sheet b { display: inline-block; margin-right: 10px; padding: 3px 7px; border-radius: 6px; background: #ffe14a; color: #16130f; }

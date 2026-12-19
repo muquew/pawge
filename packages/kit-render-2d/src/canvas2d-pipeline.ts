@@ -65,16 +65,21 @@ export class Canvas2DPipeline implements RenderPipeline {
     const body = puppet.getBounds() ?? paint;
     const scale = viewport.scale;
     const fade = Math.max(0, 1 - loco.groundDistancePx / (SHADOW_FADE_PX * scale));
-    const rx = (body.width / 2) * (0.6 + 0.4 * fade);
+    // Narrower than the body (feet, not the tail or the arms), and it shrinks as the pet leaves the ground
+    const rx = body.width * SHADOW_WIDTH * (0.6 + 0.4 * fade);
     const ry = Math.max(2 * scale, rx * 0.22);
     const sy = loco.y + loco.groundDistancePx;
     const shadow: Rect2D = { x: loco.x - rx, y: sy - ry, width: rx * 2, height: ry * 2 };
     const layer = surfaces.body;
     const ctx = layer.begin(union(paint, shadow) ?? paint) as CanvasRenderingContext2D;
 
-    // Pass 3a: the shared contact shadow (2.4 item 2; bodies never draw their own). Soft for vector bodies, stepped
-    // on the pixel grid for pixel bodies, so the shadow speaks the same language as the body above it.
-    if (fade > 0) drawContactShadow(ctx, loco.x, sy, rx, ry, (this.#opts.shadowOpacity ?? 0.22) * fade, this.#opts.pixelScale, scale);
+    // Pass 3a: the shared contact shadow (2.4 item 2; bodies never draw their own). A flat, hard-edged ellipse in
+    // the brand's elevation language (no blur), on the pixel grid for pixel bodies. Standing on a card it is cut to
+    // the card: never past its left or right edge, and only above its top edge (the page is seen side-on, so the
+    // shadow lies on the strip of surface behind the feet, not as a stain down the card's face).
+    const ground = loco.anchorPlatformId === null ? undefined : snapshot.platforms.find((p) => p.id === loco.anchorPlatformId);
+    const clip = ground && loco.groundDistancePx < 1 ? { x0: ground.rect.x, x1: ground.rect.x + ground.rect.width, y1: ground.rect.y } : null;
+    if (fade > 0) drawContactShadow(ctx, loco.x, sy, rx, ry, (this.#opts.shadowOpacity ?? 0.16) * fade, this.#opts.pixelScale, scale, clip);
 
     // Pass 1：像素风原点吸附
     const px = this.#opts.pixelScale;
@@ -99,11 +104,30 @@ export class Canvas2DPipeline implements RenderPipeline {
 
 /** Warm near-black: a neutral black shadow reads grey and dirty on paper-coloured pages */
 const SHADOW_RGB = '24, 17, 10';
+/** Shadow half-width as a share of the body's width */
+const SHADOW_WIDTH = 0.3;
 
-function drawContactShadow(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, alpha: number, pixelScale: number | undefined, scale: number): void {
+function drawContactShadow(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  alpha: number,
+  pixelScale: number | undefined,
+  scale: number,
+  clip: { readonly x0: number; readonly x1: number; readonly y1: number } | null,
+): void {
   ctx.save();
+  if (clip) {
+    const top = cy - ry - 1;
+    ctx.beginPath();
+    ctx.rect(clip.x0, top, Math.max(0, clip.x1 - clip.x0), Math.max(0, Math.min(cy + ry + 1, clip.y1) - top));
+    ctx.clip();
+  }
+  ctx.fillStyle = `rgba(${SHADOW_RGB}, ${String(alpha)})`;
   if (pixelScale !== undefined && pixelScale > 0) {
-    // Two tones of whole pixel cells: a darker core where the feet are, a lighter rim
+    // Whole pixel cells, one tone
     const g = Math.max(1, Math.round(pixelScale * scale));
     const x0 = Math.round(cx / g) * g;
     const y0 = Math.round(cy / g) * g;
@@ -113,22 +137,13 @@ function drawContactShadow(ctx: CanvasRenderingContext2D, cx: number, cy: number
       for (let i = -cols; i < cols; i++) {
         const u = (i + 0.5) / cols;
         const v = (j + 0.5) / rows;
-        const d = u * u + v * v;
-        if (d > 1) continue;
-        ctx.fillStyle = `rgba(${SHADOW_RGB}, ${String(alpha * (d < 0.42 ? 1.15 : 0.6))})`;
+        if (u * u + v * v > 1) continue;
         ctx.fillRect(x0 + i * g, y0 + j * g, g, g);
       }
     }
   } else {
-    ctx.translate(cx, cy);
-    ctx.scale(1, ry / rx);
-    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-    grad.addColorStop(0, `rgba(${SHADOW_RGB}, ${String(alpha * 1.25)})`);
-    grad.addColorStop(0.45, `rgba(${SHADOW_RGB}, ${String(alpha * 0.85)})`);
-    grad.addColorStop(1, `rgba(${SHADOW_RGB}, 0)`);
-    ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();

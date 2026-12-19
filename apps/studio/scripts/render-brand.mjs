@@ -1,8 +1,8 @@
 // @ts-check
 /**
  * Rasterises the brand mark into every PNG the repo ships: brand sizes, the site favicon and the extension icons.
- * 16 px uses the optical-size cut (brand/favicon.svg: no paws, pill eyes and page edge snapped to the pixel grid);
- * everything larger uses the main mark (brand/pawge-logo.svg). Run after editing either SVG:
+ * 16 and 32 px use the optical-size cut (brand/favicon.svg: no paws, pill eyes and page edge snapped to the pixel grid,
+ * every edge on a 6.25-unit step so it lands on whole pixels at both sizes); everything larger uses the main mark (brand/pawge-logo.svg). Run after editing either SVG:
  * `node apps/studio/scripts/render-brand.mjs`.
  */
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
@@ -43,7 +43,7 @@ try {
   const page = await browser.newPage();
   for (const [out, size] of OUT) {
     await page.setViewportSize({ width: size, height: size });
-    const sized = (size <= 16 ? SMALL : MAIN).replace('<svg ', `<svg width="${String(size)}" height="${String(size)}" `);
+    const sized = (size <= 32 ? SMALL : MAIN).replace('<svg ', `<svg width="${String(size)}" height="${String(size)}" `);
     await page.setContent(`<!doctype html><style>html,body{margin:0;background:transparent}svg{display:block}</style>${sized}`);
     await writeFile(join(REPO, out), await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: size, height: size } }));
     console.log(out);

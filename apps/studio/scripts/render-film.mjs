@@ -45,9 +45,10 @@ const DURATION = 29.6;
 const CASTS = /** @type {Array<[number, number, string, string]>} */ ([
   // 冷开场：变色龙已经趴在黄色的阅读角上，第一帧就开始变黄
   [-1.2, 1, 'goto', '#film-nook'],
+  // 镜头还贴在阅读角上时，书签精灵已经在往大标题底下走、抠字：拉开成全景时，字正在它头顶上颠。
+  // 开片前就点播：它闲逛到哪儿不一定，走过去的路有长有短，早点出发才能在变色龙吐舌（6.2）之前颠完放回
   [-0.3, 1, 'camouflage', '#film-nook'],
-  // 镜头还贴在阅读角上时，书签精灵已经在大标题底下抠字：拉开成全景时，字正在它头顶上颠
-  [0.3, 0, 'pluck-glyph', '#film-title'],
+  [0.4, 0, 'pluck-glyph', '#film-title'],
   [6.2, 1, 'tongue-pull', '#film-save'],
   [7.0, 0, 'goto', '#film-quote'],
   // 中文版的标题短、导语窄，书签精灵第一次常走不到引文上：盖章前再叫一次（英文版不需要，加了反而改掉它已经拍好的走位）
@@ -68,7 +69,8 @@ const CASTS = /** @type {Array<[number, number, string, string]>} */ ([
  * @typedef {{ t: number, move: number, win: 'full' | 'wide' | 'main' | 'side', focus: [string, number, number] | [number, number], zoom: number }} Shot
  */
 const SHOTS = /** @type {Shot[]} */ ([
-  { t: 0, move: 0, win: 'full', focus: ['#film-nook', 0, -0.55], zoom: 2.3 },
+  // 开场近景：左边缘落在正文分隔线的右端之外，画面里不露半截线
+  { t: 0, move: 0, win: 'full', focus: ['#film-nook', 0.06, -0.55], zoom: 2.5 },
   { t: 3.3, move: 0.75, win: 'wide', focus: [960, 540], zoom: 1 },
   // 右栏：从书签精灵站在卡片顶上时的台词气泡，到阅读角卡片的底边
   { t: 6.1, move: 0.6, win: 'side', focus: ['#film-nook', 0, -1.62], zoom: 1.565 },
@@ -82,15 +84,14 @@ const SHOTS = /** @type {Shot[]} */ ([
 
 /**
  * README 静帧：[名字, 成片秒, 哪一栏]。每张框住一整栏（左栏：眉题、大标题、导语、引文；右栏：两张卡片），
- * 两栏一样是 6:5，README 里并排时一样高。在布景里按 2 倍像素直接截 PNG（不经过 JPEG），最后存成高质量 WebP。
- * 时刻都在动作最好看的那一下：身子已经变黄、舌头勾住按钮、印章刚落（台词气泡已散，下一段的“稍等”还没冒出来）、字在半空。
+ * 两栏一样是 6:5，README 里并排时一样高。在布景里按 2 倍像素直接截 PNG（不经过 JPEG），最后存成无损 WebP。
+ * 两只宠物各一张，都是它们本来的样子：变色龙的舌头黏住按钮（绿色，没在伪装）、书签精灵的印章刚落（下一段的“稍等”还没冒出来）。
  * @type {Array<[string, number, 'main' | 'side']>}
  */
 const STILLS = [
-  ['camouflage', 2.4, 'side'],
-  ['tongue', 7.8, 'side'],
+  // 舌头 7.6–8.3 秒伸着（中英一样）。渲染时别同时跑别的重活：机器一忙，宠物走位会慢半拍，这一刻就拍空了
+  ['tongue', 7.9, 'side'],
   ['stamp', 12.37, 'main'],
-  ['pluck', 2.6, 'main'],
 ];
 /** 静帧上方与左侧的留白（CSS 像素） */
 const STILL_PAD = 56;
@@ -484,7 +485,8 @@ for i, p in enumerate(plan):
         print('composite', i, len(plan), flush=True)
 for name in sorted(os.listdir(os.path.join(work, 'stills'))):
     out = os.path.join(sys.argv[2], 'still-%s-%s.webp' % (sys.argv[3], name[:-4]))
-    Image.open(os.path.join(work, 'stills', name)).convert('RGB').save(out, quality=92, method=6)
+    # 无损：像素画的边缘与小字不能有压缩噪点
+    Image.open(os.path.join(work, 'stills', name)).convert('RGB').save(out, lossless=True, method=6)
     print(out)
 `;
 writeFileSync(join(work, 'composite.py'), PY);

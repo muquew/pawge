@@ -181,14 +181,34 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   idle: {
     cycle: 3.2,
     loop: true,
-    rig: ({ ph }) => R({ sy: 1 + 0.014 * wave(ph), sx: 1 - 0.008 * wave(ph), bow: 0.03 * wave(ph + 0.15), nA: 0.2 + 0.05 * wave(ph), fA: 0.2 + 0.05 * wave(ph + 0.5), bend: 0.015 * wave(ph * 0.5) }),
+    // Contrapposto: weight on the near foot, hip pushed out, the top of the card leaning back the other way;
+    // the free foot steps out on its toe. Only the breathing moves
+    rig: ({ ph }) => R({
+      dx: -1.1,
+      rot: -0.045,
+      bend: 0.11 + 0.012 * wave(ph * 0.5),
+      bow: 0.03 * wave(ph + 0.15),
+      sy: 1 + 0.014 * wave(ph),
+      sx: 1 - 0.008 * wave(ph),
+      nA: 0.16 + 0.04 * wave(ph),
+      nE: 0.1,
+      fA: 0.42 + 0.04 * wave(ph + 0.5),
+      fE: 0.55,
+      nFx: -0.6,
+      fFx: 2.6,
+      fFy: -1.4,
+    }),
   },
   walk: {
     cycle: 0.8,
     loop: true,
     gait: true,
     markers: [{ marker: 'footDown', at: 0 }, { marker: 'footDown', at: 0.4 }],
-    rig: ({ ph }) => gait(ph, 4.6, 3.6, 1.7, 0.5, 0.05),
+    rig: ({ ph }) => {
+      // A purposeful stroll: the card leans into the step and sways at the waist over the planted foot
+      const g = gait(ph, 5.4, 4.4, 2.2, 0.62, 0.1);
+      return { ...g, bow: 0.1, bend: 0.09 * Math.sin(ph * TAU), dx: 0.9 * Math.sin(ph * TAU) };
+    },
   },
   run: {
     cycle: 0.5,
@@ -269,12 +289,30 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   sleep: {
     cycle: 4,
     loop: true,
-    rig: ({ ph }) => R({ rot: Math.PI / 2, sy: 1 + 0.018 * wave(ph), sx: 1 - 0.012 * wave(ph), nA: 0.4, fA: 0.3, nE: 1.6, fE: 0.3, nFx: 2, fFx: 3, nFy: -2, fFy: -2 }),
+    // Lying on its side with the legs pressed together, so they close up into the card's own swallow-tail
+    // instead of sticking out behind it
+    rig: ({ ph }) => R({ rot: Math.PI / 2, bend: 0.06, sy: 1 + 0.018 * wave(ph), sx: 1 - 0.012 * wave(ph), nA: 0.12, fA: 0.3, nE: -0.25, fE: 0.3, nFx: 3.9, fFx: -5, nFy: 0, fFy: -0.6 }),
   },
   dragged: {
     cycle: 0.7,
     loop: true,
-    rig: ({ ph }) => R({ sy: 1.07, sx: 0.95, rot: 0.06 * wave(ph), nA: 2.6 + 0.3 * wave(ph), fA: 2.8 - 0.3 * wave(ph), nE: 0.6, fE: 0.6, nFx: -1 + 2 * wave(ph), nFy: 2 + 2 * wave(ph + 0.25), fFx: 2 - 2 * wave(ph), fFy: 2 + 2 * wave(ph + 0.75), dy: 1 }),
+    // Lifted off the page: the card tips over and stretches, arms flail up, the legs dangle apart and kick
+    rig: ({ ph }) => R({
+      sy: 1.1,
+      sx: 0.93,
+      rot: 0.2 + 0.08 * wave(ph),
+      bend: -0.14 * wave(ph - 0.15),
+      bow: -0.1,
+      nA: 2.9 + 0.25 * wave(ph),
+      nE: 0.5,
+      fA: 1.5 - 0.35 * wave(ph),
+      fE: -0.7,
+      nFx: -4.2 + 2.4 * wave(ph),
+      nFy: 2.4 + 1.6 * wave(ph + 0.25),
+      fFx: 4.6 - 2.4 * wave(ph),
+      fFy: 0.6 + 1.6 * wave(ph + 0.75),
+      dy: 1,
+    }),
   },
   thrown: {
     cycle: 0.32,
@@ -312,8 +350,9 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   wave: {
     cycle: 0.56,
     loop: true,
-    // One arm high, waving from the elbow; the other hand on the hip; the paper leans away, weight on the back foot
-    rig: ({ ph }) => R({ fA: 2.5, fE: -0.2 + 0.65 * wave(ph), nA: 0.8, nE: -2.0, bend: -0.13 + 0.03 * wave(ph), rot: -0.07, nFx: -1.4, fFx: 2, fFy: -1.6 * Math.max(0, wave(ph)) }),
+    // One arm high, waving from the elbow; the other hand on the hip; the whole card leans away from the wave,
+    // weight back on the near foot, the far foot up on its toe
+    rig: ({ ph }) => R({ fA: 2.6, fE: -0.25 + 0.7 * wave(ph), nA: 0.8, nE: -2.0, bend: -0.24 + 0.04 * wave(ph), rot: -0.13, dx: 1.4, bow: -0.08, nFx: -2.4, fFx: 2.8, fFy: -2.4 }),
   },
   cheer: {
     cycle: 0.62,
@@ -323,21 +362,22 @@ const POSES: Readonly<Record<string, PoseDef>> = {
       const hop = Math.max(0, Math.sin(ph * TAU));
       const squat = Math.max(0, -Math.sin(ph * TAU));
       return R({
-        dy: -7 * hop + 2.4 * squat,
-        rot: -0.05 * hop,
-        sy: 1 + 0.07 * hop - 0.08 * squat,
-        sx: 1 - 0.04 * hop + 0.06 * squat,
-        fold: 0.18 * squat,
-        bow: -0.14 * hop,
-        nA: 1.95 + 0.45 * hop,
-        fA: 2.05 + 0.45 * hop,
+        dy: -9 * hop + 2.6 * squat,
+        rot: -0.12 * hop,
+        bend: 0.1 * hop,
+        sy: 1 + 0.08 * hop - 0.09 * squat,
+        sx: 1 - 0.05 * hop + 0.07 * squat,
+        fold: 0.2 * squat,
+        bow: -0.2 * hop,
+        nA: 1.9 + 0.55 * hop,
+        fA: 2.1 + 0.6 * hop,
         nE: 0.15,
         fE: 0.15,
-        // a star jump: paper legs cannot bend, so they fan out instead
-        nFx: -6.5 * hop,
-        nFy: -5 * hop,
-        fFx: 6.5 * hop,
-        fFy: -5 * hop,
+        // a star jump: paper legs cannot bend, so they fan out, one kicked higher than the other
+        nFx: -7.5 * hop,
+        nFy: -7.5 * hop,
+        fFx: 5 * hop,
+        fFy: -3 * hop,
       });
     },
   },
@@ -463,13 +503,19 @@ const POSES: Readonly<Record<string, PoseDef>> = {
       // Reach up to the tassel cord, hold it and give it a few tugs (the pose stays up until the skill moves on)
       const k = smooth(clamp(u / 0.25, 0, 1));
       const tug = u > 0.3 && u < 0.9 ? 0.18 * wave((u - 0.3) * 6) : 0;
-      return R({ fA: 0.3 + 2.6 * k, fE: 1.2 * k + tug, nA: 0.25 + 2.3 * k, nE: 0.5 * k - tug, sy: 1 + 0.07 * k, bow: -0.14 * k, bend: -0.08 * k, rot: -0.07 * k, dy: -1.2 * k, look: -0.6 * k });
+      // Up on tiptoe, arched back to look at the cord, one heel off the page
+      return R({ fA: 0.3 + 2.65 * k, fE: 1.2 * k + tug, nA: 0.25 + 2.35 * k, nE: 0.5 * k - tug, sy: 1 + 0.08 * k, bow: -0.28 * k, bend: -0.12 * k, rot: -0.16 * k, dx: -1.2 * k, dy: -1.6 * k, nFx: -1.2 * k, fFx: 2.4 * k, fFy: -2.6 * k, look: -0.6 * k });
     },
   },
   'x-pageTurn': {
     cycle: 2.4,
     loop: true,
-    rig: ({ ph, age }) => R({ back: smooth(age / 0.45), bend: 0.02 * wave(ph), nA: 0.15, fA: 0.15 }),
+    // Turns round like a page: the card swings to show its printed back, curving as it goes, one hand on the edge
+    rig: ({ ph, age }) => {
+      const k = smooth(age / 0.45);
+      const swing = Math.sin(clamp(age / 0.45, 0, 1) * Math.PI);
+      return R({ back: k, bow: 0.1 * k + 0.18 * swing, bend: 0.07 * k + 0.02 * wave(ph), rot: -0.05 * k, dx: 0.8 * k, nA: 0.2, nE: 0.2, fA: 0.85, fE: 0.9, fFx: 1.6 * k, fFy: -1.2 * k });
+    },
   },
 };
 
@@ -1152,9 +1198,30 @@ function drawBackPrint(ctx: CanvasRenderingContext2D, ink: Inks, k: number): voi
   ctx.strokeStyle = ink.frame;
   ctx.lineWidth = (0.5 * fw) / k;
   ctx.stroke();
+  // The back is printed like the reverse of a real bookmark: a few lines of verse and the maker's seal,
+  // a vermilion square with a white paw cut into it
+  ctx.lineCap = 'round';
+  ctx.lineWidth = (0.75 * fw) / k;
+  ctx.globalAlpha = 0.55;
+  for (const [y, x1] of [[-34, 8.5], [-30.5, 9], [-27, 7.5], [-23.5, 3.5]] as const) {
+    ctx.beginPath();
+    ctx.moveTo(-8.5, y);
+    ctx.lineTo(x1, y);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 0.92;
   ctx.fillStyle = ink.silk;
-  ctx.globalAlpha = 0.85;
-  ctx.fillRect(-2.3, -20, 4.6, 4.6);
+  ctx.beginPath();
+  ctx.roundRect(-4, -18, 8, 8, 1.4);
+  ctx.fill();
+  ctx.fillStyle = ink.paperHi;
+  ctx.beginPath();
+  ctx.ellipse(0, -12.4, 2, 1.55, 0, 0, TAU);
+  for (const [x, y] of [[-2.05, -15.2], [0, -16.1], [2.05, -15.2]] as const) {
+    ctx.moveTo(x + 0.8, y);
+    ctx.arc(x, y, 0.8, 0, TAU);
+  }
+  ctx.fill();
   ctx.restore();
 }
 function drawFace(ctx: CanvasRenderingContext2D, s: VectorDrawState, f: Frame, ink: Inks, k: number): void {
@@ -1201,7 +1268,7 @@ function drawFace(ctx: CanvasRenderingContext2D, s: VectorDrawState, f: Frame, i
       ctx.save();
       ctx.globalAlpha = clamp(face.brow, 0, 1);
       ctx.strokeStyle = ink.ink;
-      ctx.lineWidth = (0.95 * fw) / k;
+      ctx.lineWidth = (OUTLINE * weight) / k;
       for (const [x, side] of [[nearX, -1], [farX, 1]] as const) {
         const y = eyeY - 4.6 - face.browLift;
         const tilt = face.browTilt * 1.1 * -side;
@@ -1224,7 +1291,7 @@ function drawEye(ctx: CanvasRenderingContext2D, x: number, y: number, size: numb
   if (arc > 0.5 || o < 0.18) {
     // closed: happy arc (^) or a soft resting line
     ctx.strokeStyle = ink.ink;
-    ctx.lineWidth = (1.05 * fw) / k;
+    ctx.lineWidth = (OUTLINE * weight) / k;
     ctx.beginPath();
     if (arc > 0.5) {
       ctx.moveTo(x - rx * 1.1, y + 0.6);
@@ -1264,7 +1331,7 @@ function drawEye(ctx: CanvasRenderingContext2D, x: number, y: number, size: numb
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = ink.ink;
-    ctx.lineWidth = (1 * fw) / k;
+    ctx.lineWidth = (OUTLINE * weight) / k;
     ctx.beginPath();
     ctx.moveTo(x - rx - 0.3, ly + tilt * 1.2 * ((rx + 0.3) / (rx + 1)));
     ctx.lineTo(x + rx + 0.3, ly - tilt * 1.2 * ((rx + 0.3) / (rx + 1)));
@@ -1289,7 +1356,7 @@ function drawGlyphEye(ctx: CanvasRenderingContext2D, glyph: 'spiral' | 'heart', 
     ctx.fill();
   } else {
     ctx.strokeStyle = ink.ink;
-    ctx.lineWidth = (0.8 * fw) / k;
+    ctx.lineWidth = (OUTLINE * weight) / k;
     ctx.beginPath();
     const turns = 2.2;
     for (let i = 0; i <= 28; i++) {
@@ -1312,7 +1379,7 @@ function drawMouth(ctx: CanvasRenderingContext2D, x: number, y: number, face: Fa
   ctx.save();
   ctx.strokeStyle = ink.ink;
   ctx.fillStyle = ink.ink;
-  ctx.lineWidth = (0.95 * fw) / k;
+  ctx.lineWidth = (OUTLINE * weight) / k;
   if (face.mouthOpen > 0.15) {
     const h = 0.6 + face.mouthOpen * 2.1;
     ctx.beginPath();

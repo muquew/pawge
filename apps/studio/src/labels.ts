@@ -61,3 +61,10 @@ export function actionName(action: string): string {
 }
 
 export const STAGE_ZH: Readonly<Record<'start' | 'complete' | 'aborted', string>> = { start: '开始', complete: '完成', aborted: '中止' };
+
+/** 技能检视台底下那一行：上一次施放的结果，说成一句话 */
+export function lastSkillLine(name: string, stage: 'start' | 'complete' | 'aborted'): string {
+  if (stage === 'start') return `正在施放：${name}`;
+  if (stage === 'complete') return `刚放完：${name}`;
+  return `${name}被打断了`;
+}

@@ -1,10 +1,14 @@
 // @ts-check
 /**
  * 渲染门面图（docs/BRAND.md 第 7 节）：README 头图与 GitHub 社交预览（中英、深浅）、架构图（中英、深浅）、Pet Studio 截图。
- * 头图右边是一扇浏览器窗口，里面是宣传短片里截出的真实静帧（变色龙在黄色卡片上变成了黄色），窗口顶上站着书签精灵
- * （Studio 立绘页 portrait.html 用真实躯体后端画的），不画假页面。所以先跑 `node apps/studio/scripts/render-film.mjs en` 与 `zh`；
+ * 头图右边是一扇浏览器窗口，里面是短片布景里的两张卡片（用与短片相同的字体和样式排出来，文字清晰），
+ * 变色龙站在黄色卡片上，舌头射向“收藏”按钮；窗口顶上站着书签精灵。两只宠物都由 Studio 立绘页 portrait.html 用真实躯体后端画出：
+ * 变色龙按原生像素渲染、整数倍显示（image-rendering: pixelated），不缩放、不发糊。
+ * 先跑 `node apps/studio/scripts/render-film.mjs en` 与 `zh`（Studio 截图之外的静帧都出自那里），
  * 另需 `pnpm --filter @pawge/studio build`，再 `node apps/studio/scripts/render-promo.mjs`。
  * 字体与官网相同：拉丁 Bricolage Grotesque，中文得意黑（docs/SITE_DESIGN.md）。
+ * 中文正文：与 render-film.mjs 一样，设 `PAWGE_FILM_SANS_ZH=<Noto Sans SC 可变字体路径>` 时用它顶替苹方，
+ * 否则 Linux 上只有点阵黑体和伪粗体，中文发糊发重。
  */
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -17,6 +21,7 @@ const DIST = resolve(HERE, '../dist');
 const REPO = resolve(HERE, '../../..');
 const LOGO = await readFile(join(REPO, 'brand/pawge-logo.svg'), 'utf8');
 const font = async (/** @type {string} */ rel) => (await readFile(join(REPO, rel))).toString('base64');
+const SANS_ZH = process.env['PAWGE_FILM_SANS_ZH'];
 const FONTS = `@font-face{font-family:"Bricolage Grotesque";font-weight:400 800;src:url(data:font/woff2;base64,${await font('apps/site/public/fonts/bricolage-latin.woff2')}) format("woff2")}
 @font-face{font-family:"Smiley Sans";font-weight:400;src:url(data:font/woff2;base64,${await font('apps/site/fonts/SmileySans-Oblique.src.woff2')}) format("woff2")}`;
 /** Studio 截图拍在宠物入场后的第几秒（假时钟 + 固定随机种子，每次拍出来一样） */
@@ -54,56 +59,77 @@ function css(theme, lang) {
   .win .bar i{width:10px;height:10px;border-radius:50%;background:#d6cfc2}
   .win .bar i:first-child{background:#16130f}
   .win .url{margin:0 auto;padding:0 18px;height:26px;border-radius:8px;background:#ffffff;box-shadow:inset 0 0 0 1px #e6e2db;font:500 12.5px/26px "Bricolage Grotesque",sans-serif;color:#736c62}
-  .win img{display:block;width:100%}
-  .pet{position:absolute;display:block}`;
+  .page{position:absolute;left:0;right:0;top:44px;bottom:0;background:#ffffff;color:#16130f}
+  .card{position:absolute;border-radius:14px;background:#ffffff;box-shadow:0 0 0 1.5px #16130f,5px 5px 0 1.5px #16130f;padding:22px 24px}
+  .card.mark{background:#ffe14a}
+  .card h3{font:${lang === 'zh' ? '400 27px/1.1 "Smiley Sans",sans-serif' : '700 23px/1.1 "Bricolage Grotesque",sans-serif'};letter-spacing:${lang === 'zh' ? '0' : '-.022em'}}
+  .card p{margin-top:10px;font:400 15px/1.5 ${SANS};color:#48423b}
+  .card.mark p{color:#3a342c}
+  .card .btn{position:absolute;display:block;border-radius:999px;background:#16130f;color:#ffffff;text-align:center;font:600 15px/40px ${SANS}}
+  .pet{position:absolute;display:block}
+  .pet.px{image-rendering:pixelated}`;
 }
-
-/** 静帧（由 render-film.mjs 在短片布景里按 2 倍像素截下，是真实页面上的真实效果）→ data URL */
-const still = async (/** @type {string} */ name) => {
-  try {
-    return `data:image/webp;base64,${(await readFile(join(REPO, `.github/assets/${name}.webp`))).toString('base64')}`;
-  } catch {
-    throw new Error(`缺少 .github/assets/${name}.webp：先运行 node apps/studio/scripts/render-film.mjs ${name.split('-')[1] ?? 'en'}`);
-  }
-};
 
 const COPY = {
   en: {
     head: 'Keep a <span class="hl">pet</span><br>on your page.',
     size: 88,
     sub: 'A little pet walks your headings, naps on your cards and plays with what it finds. When it leaves, the page is exactly as it was.',
+    card: ['Enjoyed this?', 'Save it and pick up right here next time.', 'Save'],
+    nook: ['Reading nook', 'A window, a cup of tea, a book.'],
   },
   zh: {
     head: '给网页，<br>养只<span class="hl">宠物</span>。',
     size: 106,
     sub: '它在标题上散步，在卡片上打盹，兴致来了和页面玩一会儿。走的时候，页面原样还你。',
+    card: ['喜欢这篇？', '收藏起来，下次从这里接着读。', '收藏'],
+    nook: ['阅读角', '窗边，一杯茶，一本书。'],
   },
 };
 
-/** 头图右边的窗口：宽、左、上（CSS 像素）；静帧是 6:5，窗口高 = 地址栏 44 + 宽 / 1.2 */
+/** 头图右边的窗口：宽、左、上（CSS 像素）；高 = 地址栏 44 + 页面 413 */
 const WIN = { w: 496, x: 728, y: 146 };
-const WIN_H = 44 + WIN.w / 1.2;
+const WIN_H = 44 + 413;
+/**
+ * 窗口里那页的版面（相对地址栏下沿，CSS 像素，全是整数：变色龙按整像素贴上去，1 倍、2 倍像素比下都不糊）。
+ * a = “喜欢这篇”卡片，save = 它的按钮（相对卡片），nook = 黄色阅读角，petRight = 变色龙右缘。
+ */
+const PAGE = {
+  a: { x: 36, y: 32, w: 424, h: 156 },
+  save: { x: 24, y: 96, w: 88, h: 40 },
+  nook: { x: 36, y: 300, w: 424, h: 90 },
+  petRight: 430,
+};
+
+/** @typedef {{ png: string, width: number, height: number }} Portrait */
+/** @typedef {Portrait & { left: number, top: number }} Placed */
 
 /**
- * README 头图与社交预览（1280 × 640 的版面）：左边字标、标语与安装命令；右边一扇浏览器窗口，装着短片里的一张真实静帧
- * （变色龙在黄色卡片上变黄了），书签精灵站在窗口顶边上朝标语挥手。没有拼贴、没有被切断的字。
- * @param {{ still: string, pet: { png: string, width: number, height: number } }} S @param {Theme} theme @param {Lang} lang
+ * README 头图与社交预览（1280 × 640 的版面）：左边字标、标语与安装命令；右边一扇浏览器窗口，一页文章的两张卡片，
+ * 变色龙站在黄色阅读角上朝“收藏”按钮吐舌；书签精灵站在窗口顶边上朝标语挥手。没有拼贴、没有被切断的字。
+ * @param {{ bookmark: Portrait, chameleon: Placed }} P @param {Theme} theme @param {Lang} lang
  */
-function banner(S, theme, lang) {
+function banner(P, theme, lang) {
   const t = COPY[lang];
-  // 立绘 2 倍像素、裁到脚底：脚底踩在窗口顶边（描边外沿）上，站在窗口右侧三分之一处
-  const pw = S.pet.width / 2;
-  const ph = S.pet.height / 2;
+  // 书签精灵：2 倍像素、裁到脚底，脚底踩在窗口顶边（描边外沿）上，站在窗口右侧三分之一处
+  const pw = P.bookmark.width / 2;
+  const ph = P.bookmark.height / 2;
   const subTop = lang === 'zh' ? 438 : 404;
+  const box = (/** @type {{ x: number, y: number, w: number, h: number }} */ r) => `left:${String(r.x)}px;top:${String(r.y)}px;width:${String(r.w)}px;height:${String(r.h)}px`;
+  const c = P.chameleon;
   return `<div class="abs lockup" style="left:72px;top:72px">${LOGO}<span>Pawge</span></div>
   <div class="abs display" style="left:70px;top:${lang === 'zh' ? 172 : 176}px;font-size:${String(t.size)}px">${t.head}</div>
   <p class="abs sub" style="left:72px;top:${String(subTop)}px;width:${lang === 'zh' ? 430 : 480}px">${t.sub}</p>
   <div class="abs chip" style="left:72px;top:${String(subTop + (lang === 'zh' ? 76 : 104))}px"><b>$</b>npm i @pawge/sdk</div>
   <div class="win" style="left:${String(WIN.x)}px;top:${String(WIN.y)}px;width:${String(WIN.w)}px;height:${String(WIN_H)}px">
     <div class="bar"><i></i><i></i><i></i><span class="url">your-site.com/notes/the-life-of-a-page</span></div>
-    <img src="${S.still}" alt="">
+    <div class="page">
+      <div class="card" style="${box(PAGE.a)}"><h3>${t.card[0]}</h3><p>${t.card[1]}</p><span class="btn" style="${box(PAGE.save)}">${t.card[2]}</span></div>
+      <div class="card mark" style="${box(PAGE.nook)}"><h3>${t.nook[0]}</h3><p>${t.nook[1]}</p></div>
+    </div>
   </div>
-  <img class="pet" src="${S.pet.png}" style="left:${String(Math.round(WIN.x + WIN.w * 0.72 - pw / 2))}px;top:${String(Math.round(WIN.y - 1.5 - ph))}px;width:${String(pw)}px;height:${String(ph)}px" alt="">`;
+  <img class="pet px" src="${c.png}" style="left:${String(WIN.x + c.left)}px;top:${String(WIN.y + 44 + c.top)}px;width:${String(c.width)}px;height:${String(c.height)}px" alt="">
+  <img class="pet" src="${P.bookmark.png}" style="left:${String(Math.round(WIN.x + WIN.w * 0.72 - pw / 2))}px;top:${String(Math.round(WIN.y - 1.5 - ph))}px;width:${String(pw)}px;height:${String(ph)}px" alt="">`;
 }
 
 const ARCH_H = 626;
@@ -173,12 +199,14 @@ function architecture(theme, lang) {
   </svg>`;
 }
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.ttf': 'font/ttf' };
 const server = createServer(async (req, res) => {
-  const path = join(DIST, decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/'));
+  const url = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
+  const path = url === '/__sanszh' && SANS_ZH ? SANS_ZH : join(DIST, url);
   try {
     const body = await readFile(path);
-    res.writeHead(200, { 'content-type': TYPES[/** @type {keyof typeof TYPES} */ (extname(path))] ?? 'application/octet-stream' });
+    // 头图页面是 setContent 出来的（about:blank），跨源取字体要 CORS 头
+    res.writeHead(200, { 'content-type': TYPES[/** @type {keyof typeof TYPES} */ (extname(path))] ?? 'application/octet-stream', 'access-control-allow-origin': '*' });
     res.end(body);
   } catch {
     res.writeHead(404).end();
@@ -187,38 +215,55 @@ const server = createServer(async (req, res) => {
 await new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(undefined)));
 const addr = server.address();
 const port = typeof addr === 'object' && addr ? addr.port : 0;
+/** 用 Noto Sans SC 顶替苹方（见文件头） */
+const SANS_ZH_FACE = SANS_ZH ? `@font-face{font-family:"PingFang SC";font-weight:100 900;font-display:block;src:url(http://127.0.0.1:${String(port)}/__sanszh) format("truetype")}` : '';
 const browser = await chromium.launch();
 try {
-  // 书签精灵立绘：真实躯体后端，挥手、侧身朝左（朝着标语），2 倍像素、不留白（脚底就是图片下沿）
-  const portrait = await browser.newPage();
-  await portrait.goto(`http://127.0.0.1:${String(port)}/portrait.html?subject=bookmark&backend=vector&size=104&pose=wave&t=0.7&turn=0.45&facing=-1&expression=happy&pad=0&dpr=2`);
-  const pet = /** @type {{ png: string, width: number, height: number }} */ (await portrait.evaluate(() => globalThis.window.__pawgePortrait));
-  await portrait.close();
-  /** @type {Record<Lang, { still: string, pet: typeof pet }>} */
-  const S = {
-    en: { still: await still('still-en-camouflage'), pet },
-    zh: { still: await still('still-zh-camouflage'), pet },
+  /** @param {string} query */
+  const portrait = async (query) => {
+    const page = await browser.newPage();
+    await page.goto(`http://127.0.0.1:${String(port)}/portrait.html?${query}`);
+    const out = /** @type {Portrait & { mouth?: { x: number, y: number } }} */ (await page.evaluate(() => globalThis.window.__pawgePortrait));
+    await page.close();
+    return out;
   };
+  // 书签精灵立绘：真实躯体后端，挥手、侧身朝左（朝着标语），2 倍像素、不留白（脚底就是图片下沿）
+  const bookmark = await portrait('subject=bookmark&backend=vector&size=104&pose=wave&t=0.7&turn=0.45&facing=-1&expression=happy&pad=0&dpr=2');
+  // 变色龙：原生像素画按 3 倍整数放大（站高 96，1 个美术像素 = 3 CSS px），弹射那一帧，朝左。先不带舌头量出嘴在哪，
+  // 让脚踩在阅读角的上沿；再按嘴到“收藏”按钮中心的距离和坡度画出舌头，按嘴的位置对齐贴回去
+  const CHAM = 'subject=chameleon&backend=pixel&size=96&pose=x-tongueShot&t=0.36&turn=0.5&facing=-1&expression=happy&pad=0&dpr=1';
+  const body = await portrait(CHAM);
+  if (!body.mouth) throw new Error('portrait.html 没有回传变色龙的嘴');
+  const mouth = { x: PAGE.petRight - body.width + body.mouth.x, y: PAGE.nook.y - 1 - body.height + body.mouth.y };
+  // 舌尖黏在按钮右端，不挡按钮上的字
+  const aim = { x: PAGE.a.x + PAGE.save.x + PAGE.save.w - 13, y: PAGE.a.y + PAGE.save.y + PAGE.save.h / 2 };
+  const reach = mouth.x - aim.x;
+  const shot = await portrait(`${CHAM}&tongue=${String(reach)}&rise=${String((mouth.y - aim.y) / reach)}`);
+  if (!shot.mouth) throw new Error('portrait.html 没有回传变色龙的嘴');
+  /** @type {Placed} */
+  const chameleon = { ...shot, left: Math.round(mouth.x - shot.mouth.x), top: Math.round(mouth.y - shot.mouth.y) };
+  const P = { bookmark, chameleon };
   /** 输出文件、版面宽高（CSS 像素）、像素比、内容、主题、语言 */
   const jobs = /** @type {Array<[string, number, number, number, string, Theme, Lang]>} */ ([]);
   for (const lang of /** @type {Lang[]} */ (['en', 'zh'])) {
     const suffix = lang === 'en' ? '' : '-zh';
     for (const theme of /** @type {Theme[]} */ (['light', 'dark'])) {
-      jobs.push([`.github/assets/banner${suffix}-${theme}.png`, 1280, 640, 2, banner(S[lang], theme, lang), theme, lang]);
+      jobs.push([`.github/assets/banner${suffix}-${theme}.png`, 1280, 640, 2, banner(P, theme, lang), theme, lang]);
       jobs.push([`.github/assets/architecture${suffix}-${theme}.png`, 1200, ARCH_H, 2, architecture(theme, lang), theme, lang]);
     }
-    jobs.push([`.github/assets/social-preview${suffix}.png`, 1280, 640, 1, banner(S[lang], 'light', lang), 'light', lang]);
+    jobs.push([`.github/assets/social-preview${suffix}.png`, 1280, 640, 1, banner(P, 'light', lang), 'light', lang]);
   }
   for (const [out, w, h, dpr, body, theme, lang] of jobs) {
     const shot = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
-    await shot.setContent(`<!doctype html><html lang="${lang === 'zh' ? 'zh-CN' : 'en'}"><meta charset="utf-8"><style>:root{--w:${String(w)}px;--h:${String(h)}px}${css(theme, lang)}</style><body>${body}</body></html>`);
+    await shot.setContent(`<!doctype html><html lang="${lang === 'zh' ? 'zh-CN' : 'en'}"><meta charset="utf-8"><style>${SANS_ZH_FACE}:root{--w:${String(w)}px;--h:${String(h)}px}${css(theme, lang)}</style><body>${body}</body></html>`);
     await shot.evaluate(() => globalThis.document.fonts.ready);
     await shot.screenshot({ path: join(REPO, out) });
     await shot.close();
     console.log(`${out}  ${String(w * dpr)}×${String(h * dpr)}`);
   }
   // Pet Studio：拓扑试验场上放一只书签精灵、一只变色龙，等它们落地走几步再拍；时钟定在下午（宠物有作息），随机数定种子
-  const studio = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
+  // 宠物站在窗口底边上（那是它们的地面），880 高刚好露出“B 组”下面几行；面板只展开宠物、技能两段，其余收起，整块收得住
+  const studio = await browser.newPage({ viewport: { width: 1280, height: 880 }, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
   const START = new Date('2026-06-20T06:00:00Z').getTime();
   await studio.clock.install({ time: START });
   await studio.clock.pauseAt(START + 1000);
@@ -232,9 +277,16 @@ try {
     };
   });
   await studio.goto(`http://127.0.0.1:${String(port)}/index.html?kinds=bookmark,chameleon`);
+  if (SANS_ZH_FACE) await studio.addStyleTag({ content: SANS_ZH_FACE });
+  await studio.waitForSelector('.studio-panel button.sp-fold');
+  await studio.evaluate(() => {
+    for (const fold of globalThis.document.querySelectorAll('.studio-panel button.sp-fold')) {
+      if (['压力测试', '叠加层', '模拟', '诊断'].includes(fold.textContent?.trim() ?? '')) /** @type {HTMLButtonElement} */ (fold).click();
+    }
+  });
   for (let i = 0; i < STUDIO_AT_SEC * 30; i++) await studio.clock.runFor(1000 / 30);
   await studio.screenshot({ path: join(REPO, '.github/assets/studio.png') });
-  console.log('.github/assets/studio.png  2560×1600');
+  console.log('.github/assets/studio.png  2560×1760');
 } finally {
   await browser.close();
   server.close();

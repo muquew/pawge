@@ -2,7 +2,7 @@ import type { DomEffectsPolicy, EffectTier, EntityId } from '@pawge/contracts';
 import type { JSX } from 'react';
 import { useEffect, useState } from 'react';
 import { runChaos, type ChaosStats } from './chaos.js';
-import { petName, skillName, STAGE_ZH } from './labels.js';
+import { lastSkillLine, petName, skillName, STAGE_ZH } from './labels.js';
 import { Section } from './panel-ui.js';
 import type { StudioRuntime } from './runtime.js';
 
@@ -36,8 +36,8 @@ export function SkillInspector({ runtime }: { readonly runtime: StudioRuntime })
   }
   const cands = skillId === '' ? [] : (pet.getTargetCandidates?.(skillId) ?? []);
   const states = pet.getSkillStates?.() ?? [];
-  const last = runtime.skillLog.at(-1);
-  const lastPet = last === undefined ? undefined : runtime.pets.get(last.slotId);
+  // 只播报正在检视的这只宠物（标题旁写着它的名字），另一只宠物自己放的技能不混进来
+  const last = runtime.skillLog.findLast((e) => e.slotId === slotId);
 
   const applyPolicy = (p: DomEffectsPolicy): void => {
     setPolicy(p);
@@ -117,8 +117,8 @@ export function SkillInspector({ runtime }: { readonly runtime: StudioRuntime })
           </ol>
         )}
         <p className="sp-note">
-          {last ? `最近：${skillName(lastPet, last.skillId)} ${STAGE_ZH[last.stage]}` : '还没有施放过技能'}
-          {` · 页面租约 ${String(runtime.sandbox()?.activeLeaseCount ?? 0)}`}
+          {last ? lastSkillLine(skillName(pet, last.skillId), last.stage) : '选一个技能，点“施放”。'}
+          {(runtime.sandbox()?.activeLeaseCount ?? 0) > 0 && <span className="sp-note-more">页面上还有 {String(runtime.sandbox()?.activeLeaseCount ?? 0)} 处效果没收回</span>}
         </p>
       </Section>
       <Section title="压力测试">

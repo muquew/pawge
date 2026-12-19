@@ -60,20 +60,17 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
       {open && (
         <div className="studio-panel-body">
           <Section title="宠物" aside={<span className="sp-count">{slots.length} 只</span>}>
+            {USER_PET_AVAILABLE && (
+              <button type="button" className="primary sp-add-user" id="studio-add-user" onClick={() => void runtime.addDummy('user')}>
+                {PLUS}放一只你的宠物
+              </button>
+            )}
             <div className="sp-add">
               <button type="button" id="studio-add-bookmark" onClick={() => void runtime.addDummy('bookmark')}>
                 {PLUS}书签精灵
               </button>
               <button type="button" id="studio-add-chameleon" onClick={() => void runtime.addDummy('chameleon')}>
                 {PLUS}像素变色龙
-              </button>
-              {USER_PET_AVAILABLE && (
-                <button type="button" id="studio-add-user" onClick={() => void runtime.addDummy('user')}>
-                  {PLUS}你的宠物
-                </button>
-              )}
-              <button type="button" id="studio-add" onClick={() => void runtime.addDummy()} title="引擎自带的测试宠物，只有一个方块身体">
-                {PLUS}占位方块
               </button>
             </div>
             {slots.length > 0 ? (
@@ -89,11 +86,16 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
             ) : (
               <p className="sp-empty">页面上还没有宠物。</p>
             )}
-            {slots.length > 0 && (
-              <button type="button" className="quiet" id="studio-remove" onClick={() => void runtime.removeLast()}>
-                请走最后一只
+            <div className="sp-quiet-row">
+              <button type="button" className="quiet" id="studio-add" onClick={() => void runtime.addDummy()} title="引擎自带的测试宠物，只有一个方块身体">
+                {PLUS}占位方块
               </button>
-            )}
+              {slots.length > 0 && (
+                <button type="button" className="quiet" id="studio-remove" onClick={() => void runtime.removeLast()}>
+                  请走最后一只
+                </button>
+              )}
+            </div>
           </Section>
           <SkillInspector runtime={runtime} />
           <Section title="叠加层">
@@ -136,7 +138,7 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
                 <dd>{diag.platformCount}</dd>
               </div>
               <div>
-                <dt>页面租约</dt>
+                <dt>未收回的效果</dt>
                 <dd>{diag.activeDomLeases}</dd>
               </div>
             </dl>

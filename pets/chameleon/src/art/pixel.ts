@@ -91,17 +91,21 @@ function walkFrames(run: boolean): Frame[] {
     gait: u,
     gaitBlend: 1,
     t: u * TAIL_MS,
-    bob: Math.abs(Math.cos(u * TAU)) * -0.8 * (run ? 1.4 : 1),
-    rock: Math.sin(u * TAU) * (run ? 1.3 : 1),
-    headX: run ? 1.2 : 0,
+    // Up on its legs, rocking forward and back the way chameleons walk, head pushed ahead and the tail let out
+    // long behind for balance (standing still, it winds the tail up again)
+    bob: -0.9 + Math.abs(Math.cos(u * TAU)) * -0.8 * (run ? 1.4 : 1),
+    rock: Math.sin(u * TAU) * (run ? 1.5 : 1.3),
+    headX: run ? 1.6 : 1,
+    headY: -0.4,
     tailSway: Math.sin(u * TAU + Math.PI) * 1.7,
-    tailCurl: 0.62 + Math.sin(u * Math.PI) * 0.14 - (run ? 0.12 : 0),
+    tailCurl: 0.1 + Math.sin(u * Math.PI) * 0.06,
   }));
 }
 
 /** 全部片段（核心姿态 18 个、技能用到的动作姿态与 4 个私有姿态） */
 export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
-  idle: { frames: seq(6, (u) => ({ t: u * TAIL_MS, bob: Math.sin(u * TAU) * 0.55, rock: Math.sin(u * TAU) * 0.35, tailCurl: 0.72 + Math.sin(u * TAU) * 0.17 })), ms: 260 },
+  // Settled low on the perch, tail wound into a tight spiral, head lifted a little: breathing is all that moves
+  idle: { frames: seq(6, (u) => ({ t: u * TAIL_MS, bob: 0.3 + Math.sin(u * TAU) * 0.3, crouch: 0.3, headY: -0.5, rock: 0.5 + Math.sin(u * TAU) * 0.2, tailCurl: 0.86 + Math.sin(u * TAU) * 0.03 })), ms: 260 },
   walk: { frames: walkFrames(false), ms: 110, gait: true, markers: { footDown: [0, 3] } },
   run: { frames: walkFrames(true), ms: 80, gait: true, markers: { footDown: [0, 3] } },
   jump: { frames: [{ air: 0.75, tailCurl: 0.22, bob: -1 }, { air: 0.8, tailCurl: 0.25, bob: -1.2, t: 600 }], ms: 140 },
@@ -156,7 +160,9 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   // Freeze: pressed flat and long against the surface, head low and forward, tail wound tight
   'x-camoFreeze': { frames: [{ pattern: 1, crouch: 1, tailCurl: 1, aimDip: 0.5 }], ms: 1000 },
   'x-eyeSwivel': {
-    frames: seq(8, (u) => ({ headX: Math.sin(u * TAU) * 0.6, t: u * TAIL_MS })),
+    // Rears back onto the hind legs with the head raised, front feet planted forward, tail half let out:
+    // a lookout's stance while the turret eye does the work
+    frames: seq(8, (u) => ({ headX: -1.8 + Math.sin(u * TAU) * 0.5, headY: -2.6, rock: -1.8, sit: 0.7, bob: -0.6, tailCurl: 0.42, flash: true, t: u * TAIL_MS })),
     ms: 200,
     // The turret eye rolls all the way round: back, up, forward, down
     look: Array.from({ length: 8 }, (_, i) => i / 8).map((u): ReadonlyArray<readonly [number, number]> => [[-Math.cos(u * TAU), -Math.sin(u * TAU) * 0.9]]),

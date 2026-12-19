@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-zh-dark.png">
-    <img alt="Pawge：给网页养只宠物。右边一扇浏览器窗口里是短片的一张真实画面：像素变色龙在黄色卡片上变成了黄色，书签精灵站在窗口顶上挥手。" src=".github/assets/banner-zh-light.png" width="100%">
+    <img alt="Pawge：给网页养只宠物。右边一扇浏览器窗口里，像素变色龙站在黄色卡片上，朝“收藏”按钮射出舌头；书签精灵站在窗口顶上挥手。" src=".github/assets/banner-zh-light.png" width="100%">
   </picture>
 </p>
 
@@ -45,7 +45,7 @@ Pawge 让一只小宠物住进任何网页。它在标题上散步、在卡片�
       <sub>读完盖章 · 折个书签角 · 抠字颠球 · 踩键回弹 · 放大镜 · 荧光划线 · <a href="pets/bookmark/design">设定图</a></sub>
     </td>
     <td width="50%" valign="top">
-      <img alt="像素变色龙贴着黄色的“阅读角”卡片趴平，变成了和卡片一样的黄色。" src=".github/assets/still-zh-camouflage.webp"><br>
+      <img alt="像素变色龙站在黄色的“阅读角”卡片上，舌头黏住了上面那张卡片的“收藏”按钮。" src=".github/assets/still-zh-tongue.webp"><br>
       <b>像素变色龙</b> · <code>chameleon</code><br>
       好奇又怕生的像素小龙。爱躲在卡片后面偷看，被发现了就变成脚下的颜色。<br>
       <sub>拟态变色 · 吐舌拽按钮 · 舌卷一个字 · 叼走小徽章 · 跳踩卡片 · 蜕皮 · <a href="pets/chameleon/design">设定图</a></sub>

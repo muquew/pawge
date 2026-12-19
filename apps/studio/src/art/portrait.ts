@@ -2,7 +2,8 @@
  * 立绘渲染页（门面与官网素材用，蓝图 BRAND 第 6 条“宠物立绘取自宠物的真实渲染”）：
  * 用真实躯体后端按查询参数摆好姿态，确定性地推进到指定时刻，画在透明画布上，裁到绘制包围盒。
  * 参数：subject（bookmark / chameleon / dummy-box）、backend、pose、expression、size（站立高度 px）、
- * t（秒）、turn（-1..1，0 正面、0.5 侧前、1 侧面）、facing（1 / -1）、pad（留白 px）、dpr（倍率）。
+ * t（秒）、turn（-1..1，0 正面、0.5 侧前、1 侧面）、facing（1 / -1）、pad（留白 px）、dpr（倍率）；
+ * 变色龙另有 tongue（舌头水平伸出 px）与 rise（每 px 上抬多少），并回传嘴的位置（裁剪后的像素坐标）。
  * scripts/render-portraits.mjs 读取 window.__pawgePortrait 拿到 PNG。
  */
 import type { PuppetFrameInput } from '@pawge/contracts';
@@ -11,11 +12,11 @@ import { artSubjects, cellViewport, createPuppetFor, type BackendId } from './ba
 
 declare global {
   interface Window {
-    __pawgePortrait?: Promise<{ readonly png: string; readonly width: number; readonly height: number }>;
+    __pawgePortrait?: Promise<{ readonly png: string; readonly width: number; readonly height: number; readonly mouth?: { x: number; y: number } }>;
   }
 }
 
-async function render(): Promise<{ png: string; width: number; height: number }> {
+async function render(): Promise<{ png: string; width: number; height: number; mouth?: { x: number; y: number } }> {
   const q = new URLSearchParams(location.search);
   const num = (k: string, d: number): number => {
     const v = Number(q.get(k));
@@ -33,9 +34,10 @@ async function render(): Promise<{ png: string; width: number; height: number }>
   const t = num('t', 2);
   const pose = q.get('pose') ?? 'idle';
   const expression = q.get('expression') ?? 'neutral';
-  // 足够大的工作画布：宽 4 倍、高 2.4 倍站高，脚底在下方三成处
-  const w = Math.round(size * 4);
-  const h = Math.round(size * 2.4);
+  // 足够大的工作画布：宽 4 倍、高 2.4 倍站高，脚底在下方三成处；伸出的舌头另外留够地方
+  const reach = num('tongue', 0);
+  const w = Math.round(size * 4 + reach * 2);
+  const h = Math.round(size * 2.4 + reach * Math.abs(num('rise', 0.08)));
   const scale = size / subject.character.heightPx;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * dpr);
@@ -46,7 +48,7 @@ async function render(): Promise<{ png: string; width: number; height: number }>
   const puppet = createPuppetFor(backend, subject.character, subject.assets);
   puppet.mount(vp);
   const x = Math.round((w / 2) * dpr) / dpr;
-  const y = Math.round((h * 0.72) * dpr) / dpr;
+  const y = Math.round((h - size * 0.672) * dpr) / dpr;
   const input = (time: number): PuppetFrameInput => ({
     x,
     y,
@@ -83,10 +85,13 @@ async function render(): Promise<{ png: string; width: number; height: number }>
   } else {
     puppet.render2D?.(ctx, vp);
   }
-  // 变色龙设定图：弹射吐舌那一帧把真实的舌头道具也画上（tongue = 舌长，CSS px）
-  const tongue = num('tongue', 0);
+  // 变色龙：嘴在哪里（门面图要让舌头对准页面上的按钮）；弹射吐舌那一帧把真实的舌头道具也画上
+  // （tongue = 舌头水平伸出多远，rise = 每伸出 1 px 向上抬多少，CSS px）
+  const tongue = reach;
+  const rise = num('rise', 0.08);
   const clip = CHAMELEON_CLIPS[pose];
-  if (tongue > 0 && subject.id === 'chameleon' && clip) {
+  let mouthAt: { x: number; y: number } | null = null;
+  if (subject.id === 'chameleon' && clip) {
     const ms = clip.frames.map((_, i) => (Array.isArray(clip.ms) ? (clip.ms as number[])[i] ?? 100 : (clip.ms as number)));
     let at = (steps / 60) * 1000;
     let i = 0;
@@ -94,10 +99,13 @@ async function render(): Promise<{ png: string; width: number; height: number }>
     const m = mouthLocal(clip.frames[i] ?? {});
     const k = 2 * scale;
     const from = { x: x + facing * m.x * k, y: y + m.y * k };
-    const prop = new TongueProp(() => from, () => ({ x: from.x + facing * tongue, y: from.y - tongue * 0.08 }), () => scale);
-    prop.extension = 1;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    prop.renderForegroundProps(ctx);
+    mouthAt = from;
+    if (tongue > 0) {
+      const prop = new TongueProp(() => from, () => ({ x: from.x + facing * tongue, y: from.y - tongue * rise }), () => scale);
+      prop.extension = 1;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      prop.renderForegroundProps(ctx);
+    }
   }
   // Crop to the painted pixels (paint bounds are conservative: a curled-up pose keeps its standing box)
   const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -127,7 +135,10 @@ async function render(): Promise<{ png: string; width: number; height: number }>
   if (!octx) throw new Error('no 2d');
   octx.drawImage(canvas, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
   puppet.dispose();
-  return { png: out.toDataURL('image/png'), width: out.width, height: out.height };
+  const png = out.toDataURL('image/png');
+  return mouthAt
+    ? { png, width: out.width, height: out.height, mouth: { x: mouthAt.x * dpr - x0, y: mouthAt.y * dpr - y0 } }
+    : { png, width: out.width, height: out.height };
 }
 
 function start(): void {

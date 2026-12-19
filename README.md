@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
-    <img alt="Pawge. Keep a pet on your page. A browser window shows a real frame from the film: the pixel chameleon has turned yellow on a yellow card, and the bookmark sprite stands on top of the window, waving." src=".github/assets/banner-light.png" width="100%">
+    <img alt="Pawge. Keep a pet on your page. In a browser window on the right, the pixel chameleon stands on a yellow card and shoots its tongue at a Save button, and the bookmark sprite stands on top of the window, waving." src=".github/assets/banner-light.png" width="100%">
   </picture>
 </p>
 
@@ -45,7 +45,7 @@ That is the whole install. For npm, React, Vue, Svelte or a Web Component, see [
       <sub>Read Stamp · Dog-ear · Letter Juggle · Key Stomp · Magnifier · Highlighter · <a href="pets/bookmark/design">Design sheets</a></sub>
     </td>
     <td width="50%" valign="top">
-      <img alt="The pixel chameleon lies flat on a yellow card called Reading nook and has turned the same yellow." src=".github/assets/still-en-camouflage.webp"><br>
+      <img alt="The pixel chameleon stands on a yellow card called Reading nook and has caught the Save button of the card above with its tongue." src=".github/assets/still-en-tongue.webp"><br>
       <b>Pixel chameleon</b> · <code>chameleon</code><br>
       A curious, slightly shy pixel lizard. It peeks from behind cards, and when you spot it, it turns the colour of whatever it stands on.<br>
       <sub>Camouflage · Tongue Tug · Letter Snatch · Badge Heist · Card Hop · Shed · <a href="pets/chameleon/design">Design sheets</a></sub>

@@ -11,10 +11,10 @@
 | [`brand/pawge-logo.svg`](../brand/pawge-logo.svg) | 荧光黄底、墨色宠物、白纸墨边、墨色爪子 | **主标**：页眉、扩展图标、社交卡片（官网另存一份 `apps/site/public/logo.svg`，Studio 一份 `apps/studio/src/assets/pawge-logo.svg`） |
 | [`brand/pawge-logo-ink.svg`](../brand/pawge-logo-ink.svg) | 墨底、白色宠物、黄色纸页 | 黄色背景上（短片片尾），或需要压暗的场合 |
 | [`brand/pawge-logo-paper.svg`](../brand/pawge-logo-paper.svg) | 浅灰纸底、墨色宠物 | 单色印刷、极克制的版面 |
-| [`brand/favicon.svg`](../brand/favicon.svg) · `favicon-16x16.png` · `favicon-32x32.png` | **小尺寸专用版**：眼睛放大、纸边加粗、去掉爪子 | 浏览器标签页、16 px 扩展图标 |
+| [`brand/favicon.svg`](../brand/favicon.svg) · `favicon-16x16.png` · `favicon-32x32.png` | **小尺寸专用版**：眼睛放大、纸边加粗、去掉爪子 | 浏览器标签页、16 / 32 px 扩展图标 |
 | `brand/pawge-logo-180.png` · `pawge-logo-512.png` | 主标栅格 | 需要位图的场合 |
 
-全部 PNG（含 `apps/site/public/favicon-32x32.png` 与扩展图标 `apps/extension/build/icons/icon-{16,32,48,128}.png`）由 `node apps/studio/scripts/render-brand.mjs` 栅格化：16 px 及以下用 `favicon.svg`，其余用主标；SVG 副本也由它同步。改了 SVG 就重跑，不要手改位图。
+全部 PNG（含 `apps/site/public/favicon-32x32.png` 与扩展图标 `apps/extension/build/icons/icon-{16,32,48,128}.png`）由 `node apps/studio/scripts/render-brand.mjs` 栅格化：32 px 及以下用 `favicon.svg`（爪子在 32 px 下会糊成一团），其余用主标；SVG 副本也由它同步。改了 SVG 就重跑，不要手改位图。
 
 ## 2. 色彩
 
@@ -63,7 +63,8 @@
 ## 6. 界面基线
 
 - 白纸画布、发丝线分隔、少用卡片；圆角：控件 `10px`，卡片 `16px`，展板 `26px`，按钮全圆角。
-- **层次只有一种说法：墨线描边 + 向右下的硬投影**，像一张印好的卡片从纸面上抬起来。`--lift-1` = `0 0 0 1.5px 墨, 3px 3px 0 1.5px 墨`（按钮、气泡、菜单），`--lift-2` 把偏移加到 `6px`（卡片、浮层、Studio 面板）；深色模式偏移用纯黑。官网、运行时气泡与菜单、Studio、扩展弹窗、短片窗口、README 图都用这一种，不用灰色模糊阴影。贴着页面的东西（宠物脚下）才用很淡的接触阴影。
+- **层次只有一种说法：墨线描边 + 向右下的硬投影**，像一张印好的卡片从纸面上抬起来。`--lift-1` = `0 0 0 1.5px 墨, 3px 3px 0 1.5px 墨`（按钮、气泡、菜单），`--lift-2` 把偏移加到 `6px`（卡片、浮层、Studio 面板）；深色模式偏移用纯黑。官网、运行时气泡与菜单、Studio（面板与卡片同为 `--lift-2`，悬浮聊天球 `--lift-1`）、扩展弹窗、短片窗口、README 图都用这一种，不用灰色模糊阴影。贴着页面的东西（宠物脚下）才用接触阴影：一块扁平、硬边、单色的椭圆，宽不超过身体，只落在脚下那块平台的范围里，不会伸出卡片边缘。
+- **气泡尾巴是一截书签丝带**：墨线描边 + 纸色，下端剪出燕尾缺口，跟着宠物左右移动；不用通用三角。
 - 一页只有一处荧光笔高亮。不用眉标、药丸标签、`›` 箭头、渐变背景、大号数字行这类模板套路。
 - 宠物立绘、截图、动图全部来自真实渲染，不另画；像素宠物放大一律 `image-rendering: pixelated`。
 - 运行时的气泡、菜单、目标选择器与官网共用这套颜色（`packages/stage/src/host.ts` 的 `CHROME_CSS`），扩展弹窗与 Studio 也一样。
@@ -76,11 +77,11 @@
 |---|---|---|
 | `apps/studio/dist/film/pawge-film-{en,zh}.mp4` | 1920×1080，30 fps，约 30 秒 | `render-film.mjs [en\|zh]`：宣传短片，见下 |
 | `.github/assets/film-{en,zh}.webp` | 800×450，15 fps | 同上，README 里的循环动图 |
-| `.github/assets/still-{en,zh}-{pluck,tongue,stamp,camouflage}.webp` | 6:5，2 倍像素 | 同上，短片布景里按 2 倍像素直接截 PNG 再存成高质量 WebP；每张框住一整栏（左栏：眉题到引文；右栏：两张卡片），不切字 |
-| `.github/assets/banner{,-zh}-{light,dark}.png` | 2560×1280 | `render-promo.mjs`：README 头图，专门排的一张：左边字标、标语、一句话，右边一扇浏览器窗口（里面是拟态变色的静帧），书签精灵站在窗口顶边上 |
+| `.github/assets/still-{en,zh}-{tongue,stamp}.webp` | 6:5，2 倍像素 | 同上，短片布景里按 2 倍像素直接截 PNG 再存成无损 WebP（像素画不能有压缩噪点）；每张框住一整栏（左栏：眉题到引文；右栏：两张卡片），不切字 |
+| `.github/assets/banner{,-zh}-{light,dark}.png` | 2560×1280 | `render-promo.mjs`：README 头图，专门排的一张：左边字标、标语、一句话，右边一扇浏览器窗口，里面两张卡片按短片布景的样式排出来，变色龙（原生像素画 3 倍整数放大、`image-rendering: pixelated`）站在黄色卡片上朝“收藏”按钮吐舌，书签精灵站在窗口顶边上；中文正文设 `PAWGE_FILM_SANS_ZH` 用 Noto Sans SC 顶替苹方 |
 | `.github/assets/social-preview{,-zh}.png` | 1280×640 | 同上，GitHub 社交预览（需在仓库设置里手动上传） |
 | `.github/assets/architecture{,-zh}-{light,dark}.png` | 2400×1252 | 同上，README 架构图 |
-| `.github/assets/studio.png` | 2560×1600 | 同上，Pet Studio 截图 |
+| `.github/assets/studio.png` | 2560×1760 | 同上，Pet Studio 截图（只展开宠物、技能两段，面板整块收得住） |
 | `.github/assets/pet-{bookmark,chameleon}.png`、`apps/site/public/images/pets/*.png` | 透明底 | `render-portraits.mjs`：宠物立绘与姿态 |
 | `pets/<pet>/design/*.png` | 1600 宽 | `render-design-sheets.mjs`：宠物设定图 |
 | 上面第 1 节的位图 | — | `render-brand.mjs` |

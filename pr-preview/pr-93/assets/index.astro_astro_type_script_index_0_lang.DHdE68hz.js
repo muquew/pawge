@@ -1,1 +1,0 @@
-import{t as e}from"./lang-redirect.DiYC45-g.js";e();

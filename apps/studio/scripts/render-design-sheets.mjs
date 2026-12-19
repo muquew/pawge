@@ -33,7 +33,9 @@ const CHAMELEON_POSES = ['idle', 'walk', 'sleep', 'cheer', 'x-tongueShot', 'x-ca
 const EXPRESSIONS = ['neutral', 'happy', 'joy', 'curious', 'focused', 'surprised', 'shy', 'sleepy', 'annoyed', 'sad', 'dizzy', 'love'];
 
 /** 动作要停在有表演的那一刻 */
-const POSE_T = /** @type {Record<string, number>} */ ({ walk: 0.35, run: 0.2, jump: 0.35, wave: 0.9, cheer: 0.5, read: 1.2, sit: 1.5, sleep: 1.5, climb: 0.4, hang: 0.8, dragged: 0.6, 'x-adjustClip': 0.9, 'x-pageTurn': 0.8, 'x-tongueShot': 0.3, 'x-camoFreeze': 0.8, 'x-eyeSwivel': 0.6, 'x-tailHang': 0.8 });
+const POSE_T = /** @type {Record<string, number>} */ ({ walk: 0.35, run: 0.2, jump: 0.35, wave: 0.7, cheer: 0.775, read: 1.2, sit: 1.5, sleep: 1.5, climb: 0.816, hang: 3.0, dragged: 0.6, 'x-adjustClip': 0.9, 'x-pageTurn': 0.8, 'x-tongueShot': 0.36, 'x-camoFreeze': 0.8, 'x-eyeSwivel': 0.6, 'x-tailHang': 0.8 });
+/** 需要场景件才读得懂的姿态 */
+const PROPS = /** @type {Record<string, string>} */ ({ hang: 'bar', 'x-standInCard': 'card', 'x-tailHang': 'bar' });
 const poseFace = (/** @type {string} */ p) => (p === 'sleep' || p === 'x-curlSleep' ? 'sleepy' : p === 'cheer' ? 'joy' : p === 'read' || p === 'x-pageTurn' ? 'focused' : 'happy');
 
 /** @type {Pet[]} */
@@ -74,7 +76,7 @@ const PETS = [
       {
         file: '03-poses.png',
         title: 'Poses',
-        note: '纸签会弯：走路时上半截前倾，睡觉时整张卷起来。丝线有惯性，跟在动作后面。',
+        note: '纸签会弯：走路时上半截前倾，睡觉时整张卷起来，挂起来就吊在自己那根丝线上。手臂是等宽的纸条，末端一只小手。',
         cell: 170,
         columns: 8,
         cells: BOOKMARK_POSES.map((p) => cell('bookmark', 'vector', 170, { turn: 0.5, pose: p, t: POSE_T[p] ?? 0.6, expression: poseFace(p) }, p)),
@@ -87,12 +89,12 @@ const PETS = [
     nameZh: '像素变色龙',
     pixel: true,
     palette: [
-      ['base', '#4FAE5C'],
-      ['shade', '#2A7563'],
-      ['outline', '#153A37'],
-      ['accent', '#C8E06A'],
-      ['iris', '#F2B23E'],
-      ['tongue', '#E2547A'],
+      ['base', '#74AB68'],
+      ['shade', '#3E7660'],
+      ['outline', '#2C2522'],
+      ['accent', '#F2E7C3'],
+      ['iris', '#F6C43C'],
+      ['tongue', '#DE5A4C'],
     ],
     sheets: [
       {
@@ -118,10 +120,10 @@ const PETS = [
       {
         file: '03-poses.png',
         title: 'Poses',
-        note: '身子是一整块精灵，动作靠头、腿的步态、卷尾、舌头和伪装来演。',
+        note: '每个动作有自己的剪影：欢呼时后腿站起来，睡觉时压成一条，伪装时贴平拉长，弹射吐舌前先往后缩。',
         cell: 180,
         columns: 4,
-        cells: CHAMELEON_POSES.map((p) => cell('chameleon', 'pixel', 64, { dpr: 1, pad: 2, k: 3, pose: p, t: POSE_T[p] ?? 0.6, expression: poseFace(p) }, p)),
+        cells: CHAMELEON_POSES.map((p) => cell('chameleon', 'pixel', 64, { dpr: 1, pad: 2, k: 3, pose: p, t: POSE_T[p] ?? 0.6, expression: poseFace(p), ...(p === 'x-tongueShot' ? { tongue: 34 } : {}) }, p)),
       },
     ],
   },
@@ -191,12 +193,16 @@ h1 small { margin-left: 16px; font: 400 34px/1 "Smiley Sans", sans-serif; letter
 figure { margin: 0; display: flex; flex-direction: column; align-items: stretch; }
 figure .stage { display: flex; align-items: flex-end; justify-content: center; height: ${String(Math.max(...shots.map((x) => x.h)) + 12)}px; border-bottom: 1px solid #e6e2db; padding-bottom: 6px; }
 figure img { display: block; image-rendering: ${pet.pixel ? 'pixelated' : 'auto'}; }
+.fig { position: relative; display: block; }
+/* 道具：说明姿态用的场景件（藏进卡片的那张卡、倒挂时抓着的横杆） */
+.prop-card { position: absolute; left: 50%; bottom: -6px; width: calc(100% + 64px); height: 30px; transform: translateX(-50%); border: 2px solid #16130f; border-radius: 6px 6px 0 0; border-bottom: 0; background: #fff; }
+.prop-bar { position: absolute; left: 50%; top: -3px; width: calc(100% + 40px); height: 5px; transform: translateX(-50%); border-radius: 3px; background: #16130f; }
 figcaption { margin-top: 10px; text-align: center; font: 600 13px/1 ui-monospace, "DejaVu Sans Mono", monospace; color: #736c62; }
 </style></head><body>
 <header><div><h1>${esc(pet.name)}<small>${esc(pet.nameZh)}</small></h1><div class="sheet"><b>${esc(sheet.file.slice(0, 2))}</b>${esc(sheet.title)}</div></div>
 <div class="swatches">${pet.palette.map(([n, c]) => `<div class="sw"><i style="background:${c}"></i><span>${esc(n)}</span>${esc(c)}</div>`).join('')}</div></header>
 <p class="note">${esc(sheet.note)}</p>
-<div class="grid">${shots.map((s) => `<figure><div class="stage"><img src="${s.src}" width="${String(s.w)}" height="${String(s.h)}" alt=""></div><figcaption>${esc(s.label)}</figcaption></figure>`).join('')}</div>
+<div class="grid">${shots.map((s) => `<figure><div class="stage"><span class="fig"><img src="${s.src}" width="${String(s.w)}" height="${String(s.h)}" alt="">${PROPS[s.label] ? `<i class="prop-${PROPS[s.label] ?? ''}"></i>` : ''}</span></div><figcaption>${esc(s.label)}</figcaption></figure>`).join('')}</div>
 </body></html>`;
       await page.setViewportSize({ width, height: 600 });
       await page.goto(`${origin}/__blank`);

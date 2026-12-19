@@ -4,7 +4,7 @@
  * 和像素躯体同一套固定色（不参与拟态）。
  */
 import type { Rect2D, SkillExecutionContext, SkillRenderLayer } from '@pawge/contracts';
-import { ANCHOR, MOUTH } from './art/draw.js';
+import { ANCHOR, headPoints, IDLE_POSE, MOUTH, type BodyPose } from './art/draw.js';
 import { TONGUE_COLOR, TONGUE_DARK } from './art/pixel.js';
 
 export interface Point {
@@ -16,6 +16,12 @@ export interface Point {
 const MOUTH_LOCAL = { x: MOUTH[0] - ANCHOR.x, y: MOUTH[1] + 1 - ANCHOR.y } as const;
 /** 资产每逻辑像素的屏幕像素数（与 PixelPack.pixelScale 一致） */
 const PIXEL_SCALE = 2;
+
+/** 某一帧躯体姿态的嘴尖（资产像素，相对脚底锚点）；不给帧时是站立姿态。设定图画舌头时用 */
+export function mouthLocal(frame: Partial<BodyPose> = {}): Point {
+  const h = headPoints({ ...IDLE_POSE, ...frame });
+  return { x: h.mx + 0.5 - ANCHOR.x, y: h.my + 1.5 - ANCHOR.y };
+}
 
 /** 嘴的视口坐标：脚底锚点 + 朝向 × 嘴的局部偏移 */
 export function mouthOf(ctx: SkillExecutionContext): Point {
@@ -81,7 +87,7 @@ export class TongueProp implements SkillRenderLayer {
     ctx.fillRect(snap(t.x - 3 * px), snap(t.y - 3 * px), 6 * px, 6 * px);
     ctx.fillStyle = TONGUE_COLOR;
     ctx.fillRect(snap(t.x - 2 * px), snap(t.y - 2 * px), 4 * px, 4 * px);
-    ctx.fillStyle = '#f59ab4';
+    ctx.fillStyle = '#f4a093';
     ctx.fillRect(snap(t.x - 2 * px), snap(t.y - 2 * px), px, px);
     ctx.restore();
     const x0 = Math.min(a.x, t.x) - 4 * px;

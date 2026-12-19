@@ -35,7 +35,11 @@ const HOLE_R = 1.6;
 const SHOULDER_Y = -21;
 const ARM_A = 8;
 const ARM_B = 7;
-const ARM_W = 4.3;
+const ARM_W = 4.1;
+/** Mitten at the end of each arm. */
+const HAND_R = 2.55;
+/** Length of the silk loop when the sprite hangs from a hook. */
+const HOOK_LEN = 13;
 /** Hips: centre of each leg's top edge. */
 const HIP_X = 6.9;
 /** Rest height of the waist above the feet. */
@@ -93,12 +97,14 @@ interface Rig {
   cover: number;
   /** Eyes look down (reading) / up. */
   look: number;
+  /** Hanging from a hook by its own silk thread, 0..1. */
+  hook: number;
 }
 
 type RigKey = keyof Rig;
 const RIG_KEYS = [
   'dx', 'dy', 'rot', 'sx', 'sy', 'fold', 'bow', 'bend', 'back',
-  'nA', 'nE', 'fA', 'fE', 'nFx', 'nFy', 'fFx', 'fFy', 'curl', 'tuck', 'cover', 'look',
+  'nA', 'nE', 'fA', 'fE', 'nFx', 'nFy', 'fFx', 'fFy', 'curl', 'tuck', 'cover', 'look', 'hook',
 ] as const satisfies ReadonlyArray<RigKey>;
 
 const REST: Rig = {
@@ -123,6 +129,7 @@ const REST: Rig = {
   tuck: 0,
   cover: 0,
   look: 0,
+  hook: 0,
 };
 
 const R = (o: Partial<Rig>): Rig => ({ ...REST, ...o });
@@ -213,19 +220,41 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     },
   },
   climb: {
-    cycle: 0.7,
+    cycle: 0.8,
     loop: true,
     gait: true,
-    markers: [{ marker: 'footDown', at: 0.35 }],
+    markers: [{ marker: 'footDown', at: 0.5 }],
     rig: ({ ph }) => {
-      const a = wave(ph);
-      return R({ nA: 2.7 + 0.35 * a, fA: 2.7 - 0.35 * a, nE: 0.2, fE: 0.2, nFx: 1.5, nFy: -4 - 3 * Math.max(0, a), fFx: 3, fFy: -4 - 3 * Math.max(0, -a), dy: -1.5 * Math.abs(a), bend: 0.04 * a });
+      // Hand over hand: one arm reaches high while the opposite knee comes up; the paper leans into the wall
+      const a = Math.cos(ph * TAU);
+      const up = Math.max(0, a);
+      const dn = Math.max(0, -a);
+      return R({
+        rot: 0.2,
+        bow: 0.14,
+        bend: 0.05 * a,
+        dy: -1.2 * Math.abs(Math.sin(ph * TAU)),
+        nA: 2.5 + 0.55 * a,
+        nE: 0.1 + 0.5 * dn,
+        fA: 2.5 - 0.55 * a,
+        fE: 0.1 + 0.5 * up,
+        nFx: 1 + 2 * dn,
+        nFy: -1 - 6 * dn,
+        fFx: 3 + 2 * up,
+        fFy: -1 - 6 * up,
+      });
     },
   },
   hang: {
     cycle: 2.4,
     loop: true,
-    rig: ({ ph }) => R({ rot: 0.07 * wave(ph), sy: 1.06, sx: 0.96, nA: 2.95, fA: 3.05, nE: 0.05, fE: 0.05, nFx: 1 + 1.5 * wave(ph + 0.1), nFy: -2.5, fFx: 2 - 1.5 * wave(ph + 0.1), fFy: -3, dy: -1, bow: -0.05 }),
+    rig: ({ ph }) => {
+      // A bookmark hangs the way bookmarks do: from its own silk loop. Arms and legs go limp and swing a beat
+      // behind the card
+      const sw = wave(ph);
+      const lag = wave(ph - 0.14);
+      return R({ hook: 1, dy: -4, rot: 0.08 * sw, bend: -0.05 * lag, sy: 1.02, nA: 0.32 + 0.12 * lag, fA: 0.4 - 0.12 * lag, nE: 0.3, fE: 0.3, nFx: 0.8 - 2.5 * lag, nFy: -2.6, fFx: 1.8 - 2.5 * lag, fFy: -2.2 });
+    },
   },
   sit: {
     cycle: 3.4,
@@ -283,14 +312,33 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   wave: {
     cycle: 0.56,
     loop: true,
-    rig: ({ ph }) => R({ fA: 2.55, fE: 0.45 + 0.45 * wave(ph), nA: 0.15, bend: 0.06 * wave(ph), rot: -0.03 }),
+    // One arm high, waving from the elbow; the other hand on the hip; the paper leans away, weight on the back foot
+    rig: ({ ph }) => R({ fA: 2.5, fE: -0.2 + 0.65 * wave(ph), nA: 0.8, nE: -2.0, bend: -0.13 + 0.03 * wave(ph), rot: -0.07, nFx: -1.4, fFx: 2, fFy: -1.6 * Math.max(0, wave(ph)) }),
   },
   cheer: {
-    cycle: 0.5,
+    cycle: 0.62,
     loop: true,
     rig: ({ ph }) => {
+      // Jump for joy: crouch, spring up with the arms in a wide V and the legs tucked, land and squash
       const hop = Math.max(0, Math.sin(ph * TAU));
-      return R({ dy: -3.2 * hop, nFy: -2.5 * hop, fFy: -2.5 * hop, sy: 1 + 0.05 * hop, sx: 1 - 0.03 * hop, nA: 2.45 + 0.2 * hop, fA: 2.55 + 0.2 * hop, nE: 0.25, fE: 0.25 });
+      const squat = Math.max(0, -Math.sin(ph * TAU));
+      return R({
+        dy: -7 * hop + 2.4 * squat,
+        rot: -0.05 * hop,
+        sy: 1 + 0.07 * hop - 0.08 * squat,
+        sx: 1 - 0.04 * hop + 0.06 * squat,
+        fold: 0.18 * squat,
+        bow: -0.14 * hop,
+        nA: 1.95 + 0.45 * hop,
+        fA: 2.05 + 0.45 * hop,
+        nE: 0.15,
+        fE: 0.15,
+        // a star jump: paper legs cannot bend, so they fan out instead
+        nFx: -6.5 * hop,
+        nFy: -5 * hop,
+        fFx: 6.5 * hop,
+        fFy: -5 * hop,
+      });
     },
   },
   stretch: {
@@ -776,6 +824,7 @@ function figureBox(f: Frame, paint: boolean): LocalBox {
   } else {
     pts.push(ap(f.body, -HW, -BODY), ap(f.body, HW, -BODY), ap(f.body, -HW, 0), ap(f.body, HW, 0));
     if (f.rig.tuck < 0.5) for (const l of [f.legN, f.legF]) pts.push(ap(l.m, -TAIL_HW, TAIL), ap(l.m, TAIL_HW, TAIL), l.foot);
+    if (paint && f.rig.hook > 0.5) pts.push(ap(f.body, -5, HOLE_Y - HOOK_LEN - 3), ap(f.body, 5, HOLE_Y - HOOK_LEN - 3));
     if (paint) {
       for (const [sh, side] of [[f.shoulderN, -1], [f.shoulderF, 1]] as const) {
         const r = ARM_A + ARM_B + ARM_W;
@@ -875,6 +924,7 @@ function drawFigure(ctx: CanvasRenderingContext2D, s: VectorDrawState, f: Frame)
   drawBody(ctx, s, f, ink);
   drawArm(ctx, f.shoulderN, f.rig.nA, f.rig.nE, (-1 * f.flip) as -1 | 1, ink, false);
   if (f.rig.cover) drawArm(ctx, f.shoulderF, f.rig.fA, f.rig.fE, f.flip, ink, false);
+  if (f.rig.hook > 0.5) drawHook(ctx, f, ink);
   ctx.restore();
 }
 
@@ -1285,41 +1335,30 @@ function drawMouth(ctx: CanvasRenderingContext2D, x: number, y: number, face: Fa
   ctx.restore();
 }
 
-/** An ink limb: one filled, tapered quadratic curve with round ends (no seams where segments overlap). */
-function limb(ctx: CanvasRenderingContext2D, a: [number, number], b: [number, number], c: [number, number], w0: number, w1: number, color: string): void {
-  const n = 10;
-  const left: Array<[number, number]> = [];
-  const right: Array<[number, number]> = [];
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const mt = 1 - t;
-    const x = mt * mt * a[0] + 2 * mt * t * b[0] + t * t * c[0];
-    const y = mt * mt * a[1] + 2 * mt * t * b[1] + t * t * c[1];
-    let tx = 2 * mt * (b[0] - a[0]) + 2 * t * (c[0] - b[0]);
-    let ty = 2 * mt * (b[1] - a[1]) + 2 * t * (c[1] - b[1]);
-    const len = Math.hypot(tx, ty) || 1;
-    tx /= len;
-    ty /= len;
-    const hw = lerp(w0, w1, t) / 2;
-    left.push([x - ty * hw, y + tx * hw]);
-    right.push([x + ty * hw, y - tx * hw]);
+/** Hanging from a hook: the silk thread runs from the punched hole straight up (screen up) to a brass knot. */
+function drawHook(ctx: CanvasRenderingContext2D, f: Frame, ink: Inks): void {
+  const hole = ap(f.body, 0, HOLE_Y);
+  const up: P = [-Math.sin(f.rot), -Math.cos(f.rot)];
+  const k: P = [hole[0] + up[0] * HOOK_LEN, hole[1] + up[1] * HOOK_LEN];
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const [dx, w, color] of [[-0.9, 1.8, ink.silkLo], [-0.9, 1.15, ink.silk], [0.9, 1.8, ink.silkLo], [0.9, 1.15, ink.silk]] as const) {
+    ctx.beginPath();
+    ctx.moveTo(hole[0] + dx, hole[1]);
+    ctx.quadraticCurveTo(hole[0] + dx * 1.6 + up[0] * HOOK_LEN * 0.5, hole[1] + up[1] * HOOK_LEN * 0.5, k[0], k[1]);
+    ctx.lineWidth = w;
+    ctx.strokeStyle = color;
+    ctx.stroke();
   }
-  ctx.fillStyle = color;
+  // the brass knot where the loop is tied
   ctx.beginPath();
-  const l0 = left[0];
-  if (!l0) return;
-  ctx.moveTo(l0[0], l0[1]);
-  for (const p of left) ctx.lineTo(p[0], p[1]);
-  for (let i = right.length - 1; i >= 0; i--) {
-    const p = right[i];
-    if (p) ctx.lineTo(p[0], p[1]);
-  }
-  ctx.closePath();
+  ctx.arc(k[0], k[1], 1.7, 0, TAU);
+  ctx.fillStyle = ink.brass;
   ctx.fill();
-  ctx.beginPath();
-  ctx.arc(a[0], a[1], w0 / 2, 0, TAU);
-  ctx.arc(c[0], c[1], w1 / 2, 0, TAU);
-  ctx.fill();
+  ctx.lineWidth = 0.6;
+  ctx.strokeStyle = ink.brassLo;
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** A paper-strip arm: an outlined strip with a rounded end, bending at the elbow. */
@@ -1330,15 +1369,34 @@ function drawArm(ctx: CanvasRenderingContext2D, sh: P, angle: number, elbow: num
   const e: P = [sh[0] + d1[0] * ARM_A, sh[1] + d1[1] * ARM_A];
   const d2 = dir(angle + elbow);
   const w: P = [e[0] + d2[0] * ARM_B, e[1] + d2[1] * ARM_B];
-  const ctrl: P = [e[0] * 2 - (sh[0] + w[0]) / 2, e[1] * 2 - (sh[1] + w[1]) / 2];
+  // Pull the curve only part way toward the elbow: a paper strip bends, it does not turn into a noodle
+  const mid: P = [(sh[0] + w[0]) / 2, (sh[1] + w[1]) / 2];
+  const ctrl: P = [mid[0] + (e[0] - mid[0]) * 1.5, mid[1] + (e[1] - mid[1]) * 1.5];
+  // Stroked, not offset-filled: canvas strokes keep one width through the bend, so the outline never pinches
+  const strip = (width: number, color: string, hand: number): void => {
+    ctx.beginPath();
+    ctx.moveTo(sh[0], sh[1]);
+    ctx.quadraticCurveTo(ctrl[0], ctrl[1], w[0], w[1]);
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    // A small mitten at the end, a touch wider than the strip
+    ctx.beginPath();
+    ctx.arc(w[0], w[1], hand, 0, TAU);
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
   ctx.save();
-  limb(ctx, sh, ctrl, w, ARM_W + OUTLINE * weight * 2, ARM_W - 0.2 + OUTLINE * weight * 2, ink.line);
-  limb(ctx, sh, ctrl, w, ARM_W, ARM_W - 0.2, far ? ink.paperFar : ink.paper);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const line = OUTLINE * weight;
+  strip(ARM_W + line * 2, ink.line, HAND_R + line);
+  strip(ARM_W, far ? ink.paperFar : ink.paper, HAND_R);
   ctx.restore();
 }
 
 function drawTassel(ctx: CanvasRenderingContext2D, nodes: ReadonlyArray<{ readonly x: number; readonly y: number }>, scale: number, ink: Inks, f: Frame): void {
-  if (nodes.length < 3 || f.rig.curl > 0.5) return;
+  if (nodes.length < 3 || f.rig.curl > 0.5 || f.rig.hook > 0.5) return;
   const s = scale;
   ctx.save();
   ctx.lineCap = 'round';

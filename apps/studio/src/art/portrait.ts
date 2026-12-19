@@ -6,6 +6,7 @@
  * scripts/render-portraits.mjs 读取 window.__pawgePortrait 拿到 PNG。
  */
 import type { PuppetFrameInput } from '@pawge/contracts';
+import { CHAMELEON_CLIPS, mouthLocal, TongueProp } from '@pawge/pet-chameleon';
 import { artSubjects, cellViewport, createPuppetFor, type BackendId } from './backends.js';
 
 declare global {
@@ -81,6 +82,22 @@ async function render(): Promise<{ png: string; width: number; height: number }>
     ctx.drawImage(glc, 0, 0);
   } else {
     puppet.render2D?.(ctx, vp);
+  }
+  // 变色龙设定图：弹射吐舌那一帧把真实的舌头道具也画上（tongue = 舌长，CSS px）
+  const tongue = num('tongue', 0);
+  const clip = CHAMELEON_CLIPS[pose];
+  if (tongue > 0 && subject.id === 'chameleon' && clip) {
+    const ms = clip.frames.map((_, i) => (Array.isArray(clip.ms) ? (clip.ms as number[])[i] ?? 100 : (clip.ms as number)));
+    let at = (steps / 60) * 1000;
+    let i = 0;
+    while (i < ms.length - 1 && at >= (ms[i] ?? 0)) at -= ms[i++] ?? 0;
+    const m = mouthLocal(clip.frames[i] ?? {});
+    const k = 2 * scale;
+    const from = { x: x + facing * m.x * k, y: y + m.y * k };
+    const prop = new TongueProp(() => from, () => ({ x: from.x + facing * tongue, y: from.y - tongue * 0.08 }), () => scale);
+    prop.extension = 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    prop.renderForegroundProps(ctx);
   }
   // Crop to the painted pixels (paint bounds are conservative: a curled-up pose keeps its standing box)
   const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;

@@ -7,16 +7,16 @@ export const CHAMELEON_PRIVATE_POSES = ['x-tongueShot', 'x-camoFreeze', 'x-eyeSw
 export const CHAMELEON_PRIVATE_EXPRESSIONS = ['x-sneaky', 'x-blep'] as const;
 
 /**
- * Pixel Chameleon character spec: heightPx 64 (ground to casque). Native pixel art (art/draw.ts): leaf green
- * #4FAE5C, yellow-green accent #C8E06A for belly and stripe, teal shade #2A7563 for a hue-shifted ramp and a
- * deep teal outline #153A37 (>= 3:1 on white; PaletteRemapper lifts it to >= 3:1 on #111 in dark themes).
- * Rendering: bit-packed pixel frames.
+ * Pixel Chameleon character spec: heightPx 64 (ground to casque). Native pixel art (art/draw.ts) in the same
+ * family as the bookmark sprite: a soft leaf green #74AB68, a cream belly and stripe #F2E7C3 (the bookmark's
+ * paper, warmed), a green-teal shade #3E7660 for a hue-shifted ramp and the shared warm ink outline #2C2522
+ * (>= 3:1 on white; PaletteRemapper lifts it to >= 3:1 on #111 in dark themes). Rendering: bit-packed pixel frames.
  */
 export const CHAMELEON_CHARACTER: CharacterSpec = {
   id: 'chameleon',
   heightPx: 64,
   footAnchor: 'bottomCenter',
-  palette: { base: '#4FAE5C', accent: '#C8E06A', outline: '#153A37', shade: '#2A7563' },
+  palette: { base: '#74AB68', accent: '#F2E7C3', outline: '#2C2522', shade: '#3E7660' },
   poses: [...CORE_POSES, ...ACTION_POSES, ...CHAMELEON_PRIVATE_POSES],
   expressions: [...CORE_EXPRESSIONS, ...CHAMELEON_PRIVATE_EXPRESSIONS],
   markers: CONTACT_MARKERS,

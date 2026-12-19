@@ -17,4 +17,4 @@ export { BADGE_MAX_AREA, CAMO_HOLD_SEC, SHED_SKIN, createChameleonSkills } from 
 export { CHAMELEON_INTENTS, HIDE_AND_PEEK, SHY_ANNOYANCE, SHY_CAMOUFLAGE } from './mind.js';
 export { CHAMELEON_CONFIG, chameleonPixelPack, createChameleon, createChameleonPipeline, createChameleonPuppet } from './pet.js';
 export { buildChameleonPixelPack, CHAMELEON_CLIPS, CHAMELEON_EXPRESSIONS, CHAMELEON_PIXEL_INDEX, CHAMELEON_PIXEL_PALETTE, TONGUE_COLOR, TONGUE_DARK } from './art/pixel.js';
-export { TONGUE_RANGE_PX, TongueProp, mouthOf } from './tongue.js';
+export { TONGUE_RANGE_PX, TongueProp, mouthLocal, mouthOf } from './tongue.js';

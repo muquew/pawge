@@ -7,7 +7,7 @@ interface Box {
   h: number;
 }
 
-const GAP = 10;
+const GAP = 12;
 const EDGE = 8;
 
 function overlap(a: Box, b: Box): boolean {

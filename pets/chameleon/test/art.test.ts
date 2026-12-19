@@ -24,7 +24,7 @@ function contrast(a: string, b: string): number {
 
 describe('像素变色龙角色规格（蓝图 2.4、2.5）', () => {
   it('色板：叶绿主色、黄绿强调、蓝绿暗部与深青描边；描边对白底 >= 3:1，暗色主题运行时描边对黑底 >= 3:1', () => {
-    expect(character.palette).toEqual({ base: '#4FAE5C', accent: '#C8E06A', outline: '#153A37', shade: '#2A7563' });
+    expect(character.palette).toEqual({ base: '#74AB68', accent: '#F2E7C3', outline: '#2C2522', shade: '#3E7660' });
     expect(contrast(character.palette.outline, '#ffffff')).toBeGreaterThanOrEqual(3);
     expect(contrast(toCss(darkThemeOutline(parseColor(character.palette.outline))), '#111111')).toBeGreaterThanOrEqual(3);
   });

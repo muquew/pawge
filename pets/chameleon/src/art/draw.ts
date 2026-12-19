@@ -303,6 +303,8 @@ export interface BodyPose {
   readonly stomp: number;
   /** 1 = camouflage blotches instead of bands */
   readonly pattern: number;
+  /** Pressed flat against the surface (camouflage freeze): longer, lower, head forward */
+  readonly crouch: number;
   /** Dorsal and throat crests raised */
   readonly flash: boolean;
   /** Mouth baked into the body frame (open mouth, tongue shot, holding something); null = expression overlay */
@@ -338,6 +340,7 @@ export const IDLE_POSE: BodyPose = {
   armPhase: 0,
   stomp: 0,
   pattern: 0,
+  crouch: 0,
   flash: false,
   mouth: null,
   bakeEyes: null,
@@ -386,14 +389,28 @@ interface Frame {
   readonly head: Xf;
 }
 
+/** Rearing up (cheer) pivots on the hind hip, just above the ground */
+const REAR_PIVOT: Pt = [17.5, 27.5];
+const REAR_TILT = 0.46;
+const GROUND_Y = 32;
+
+/** Rearing amount for a pose (0 … 1) */
+const rearOf = (P: BodyPose): number => (P.armUp && P.armMode === 'up' ? P.armK : 0);
+
+/** Scale about the ground line (x about the body's middle): squashing a sleeping or crouching body */
+function squash(sx: number, sy: number): Xf {
+  return [sx, 0, 0, sy, 24 * (1 - sx), GROUND_Y * (1 - sy)];
+}
+
 function frameOf(P: BodyPose): Frame {
-  const drop = P.bob + P.sit * 1.2 + P.sleep * 3.4 + P.landK * 1.6 - P.startle * 1.3 - P.air * 0.6;
-  const rear = P.armUp && P.armMode === 'up' ? P.armK : 0;
-  const tilt = -P.sit * 0.14 + P.rock * 0.035 - P.sleep * 0.02 - rear * 0.1 - (P.dangle ? 0.16 : 0);
-  const body = mul(translate(0, drop), rotateAbout(tilt, BODY_PIVOT));
+  const drop = P.bob + P.sit * 1.2 + P.sleep * 2.2 + P.landK * 1.6 - P.startle * 1.3 - P.air * 0.6 + P.crouch * 1.4;
+  const rear = rearOf(P);
+  const tilt = -P.sit * 0.14 + P.rock * 0.035 - P.sleep * 0.02 - (P.dangle ? 0.16 : 0);
+  const body = mul(translate(0, drop), mul(rotateAbout(-rear * REAR_TILT, REAR_PIVOT), mul(squash(1 + P.crouch * 0.07, 1 - P.sleep * 0.16 - P.crouch * 0.14), rotateAbout(tilt, BODY_PIVOT))));
   const lean = P.rock * 0.5;
-  const headRot = P.aimDip * 0.13 + P.sleep * 0.16 - P.startle * 0.08 + P.headY * 0.03;
-  const head = mul(body, mul(translate(P.headX + lean, P.headY + P.sleep * 1.2), rotateAbout(headRot, NECK)));
+  // A rearing chameleon keeps its head nearly level (it looks up, it does not tip over backwards)
+  const headRot = P.aimDip * 0.13 + P.sleep * 0.34 - P.startle * 0.08 + P.headY * 0.03 + rear * REAR_TILT * 0.7 + P.crouch * 0.12;
+  const head = mul(body, mul(translate(P.headX + lean + P.crouch * 1.6 - P.sleep * 0.8, P.headY + P.sleep * 1.8), rotateAbout(headRot, NECK)));
   return { body, head };
 }
 
@@ -487,6 +504,16 @@ function planLeg(P: BodyPose, f: Frame, front: boolean, far: boolean, phase: num
     fy = lerp(fy, hang[1], k);
     lifted = true;
   }
+  // Rearing: the front feet leave the ground and tuck under the chest
+  const rear = rearOf(P);
+  if (front && rear > 0) {
+    const tuck = apply(f.body, [35.4, 24.4]);
+    fx = lerp(fx, tuck[0], rear);
+    fy = lerp(fy, tuck[1], rear);
+    lifted = true;
+  }
+  // Crouching spreads the feet wide, like a lizard pressed to a wall
+  fx += dir * P.crouch * 1.8;
   // Stomp wind-up lifts the near front foot
   if (front && !far && P.stomp > 0) {
     fx += P.stomp * 1.2;
@@ -660,7 +687,9 @@ export function drawBody(r: Raster, P: BodyPose): void {
 
   // —— tail ——
   {
-    const m = new Mask().tube(f.body, tailPoints(P), 2.5, 1.0);
+    const rear = rearOf(P);
+    const tailXf = rear > 0 ? mul(f.body, rotateAbout(rear * REAR_TILT * 0.85, TAIL_BASE)) : f.body;
+    const m = new Mask().tube(tailXf, tailPoints(P), 2.5, 1.0);
     const fill = shadeColumns(m, C.lit, C.base, C.shade, 1, 1);
     part(r, m, fill);
   }

@@ -25,18 +25,18 @@ export const CHAMELEON_PIXEL_PALETTE: ReadonlyArray<PixelColor> = [
   { token: 'shade', tone: 0.12 },
   { token: 'accent', tone: -0.12 },
   { token: 'shade', tone: -0.18 },
-  { color: '#7a2a3c' },
-  { color: '#e65a7e' },
-  { color: '#f2b23e' },
-  { color: '#c47a22' },
-  { color: '#1a1008' },
-  { color: '#fff6dc' },
-  { color: '#ff9a88' },
+  { color: '#6e2a26' },
+  { color: '#de5a4c' },
+  { color: '#f6c43c' },
+  { color: '#c98a1e' },
+  { color: '#16130f' },
+  { color: '#fffaf0' },
+  { color: '#f29a86' },
 ];
 
-/** 舌头的固定色（技能画长舌时与躯体一致） */
-export const TONGUE_COLOR = '#e2547a';
-export const TONGUE_DARK = '#b93a5c';
+/** 舌头的固定色（技能画长舌时与躯体一致）：和书签精灵的朱红丝线同一家族 */
+export const TONGUE_COLOR = '#de5a4c';
+export const TONGUE_DARK = '#a83a30';
 
 /** 表情：眼睑（大眼 / 小眼）、瞳孔缩放、眼型、嘴型、腮红 */
 interface ExprSpec {
@@ -121,7 +121,8 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   interrupted: { frames: [{ startle: 1, bob: -1.2, tailCurl: 0.98 }, { startle: 0.6, bob: -0.6, tailCurl: 0.95 }, { startle: 0.2, tailCurl: 0.85 }], ms: [90, 120, 160], loop: false },
   // —— 动作姿态 ——
   wave: { frames: seq(4, (u) => ({ armUp: true, armMode: 'wave', armPhase: u, t: u * TAIL_MS })), ms: 150 },
-  cheer: { frames: seq(4, (u) => ({ armUp: true, armMode: 'up', bob: -Math.abs(Math.sin(u * TAU)) * 1.6, flash: true, tailCurl: 0.5, t: u * TAIL_MS })), ms: 130 },
+  // Cheer: rears up on the hind legs, front feet off the ground, crest raised, tail swinging free
+  cheer: { frames: seq(4, (u) => ({ armUp: true, armMode: 'up', armPhase: u, bob: -Math.abs(Math.sin(u * TAU)) * 1.4, flash: true, tailCurl: 0.45 + Math.sin(u * TAU) * 0.1, t: u * TAIL_MS })), ms: 130 },
   stretch: { frames: [0.3, 0.7, 1, 1].map((k) => ({ armUp: true, armMode: 'stretch' as const, armK: k, headX: k * 2.3, tailSway: -k * 2.2, tailCurl: 0.3, bob: k * 1.5 })), ms: [160, 160, 260, 400] },
   look: { frames: seq(4, (u) => ({ headX: Math.sin(u * TAU) * 1.3, rock: Math.sin(u * TAU) * 0.8, t: u * TAIL_MS })), ms: 240 },
   read: { frames: seq(2, (u) => ({ sit: 0.6, headY: 1, aimDip: 0.5, tailCurl: 0.9, bob: u * 0.3 })), ms: 600 },
@@ -138,10 +139,12 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   // —— 私有姿态（蓝图 2.5.2） ——
   'x-tongueShot': {
     frames: [
-      { puff: 0.5, bob: 1.4, headX: -1.2, tailCurl: 0.95, flash: true },
-      { puff: 0.8, bob: 1.9, headX: -1.8, aimDip: 0.4, tailCurl: 1, flash: true },
-      { mouth: 'shot', aimDip: 1.2, headX: 2.4, gulp: 0.3, tailCurl: 0.55, tailSway: 1.5 },
-      { mouth: 'shot', aimDip: 1.2, headX: 2.4, gulp: 0.5, tailCurl: 0.55, tailSway: 1.2 },
+      // Anticipation: the whole body draws back and sinks, the throat puffs, the crest goes up
+      { puff: 0.5, bob: 1.2, crouch: 0.4, headX: -1.6, tailCurl: 0.95, flash: true },
+      { puff: 0.8, bob: 1.6, crouch: 0.7, headX: -2.6, aimDip: 0.4, tailCurl: 1, flash: true },
+      // The shot: everything lunges forward behind the tongue
+      { mouth: 'shot', aimDip: 1.2, headX: 3.2, gulp: 0.3, tailCurl: 0.5, tailSway: 1.8, rock: 0.8 },
+      { mouth: 'shot', aimDip: 1.2, headX: 3, gulp: 0.5, tailCurl: 0.52, tailSway: 1.4, rock: 0.6 },
       { mouth: 'wide', aimDip: 1, headX: 1.6, tailCurl: 0.6 },
       { mouth: 'open', aimDip: 0.6, headX: 0.4, gulp: 0.8, tailCurl: 0.7 },
       { gulp: 0.4 },
@@ -150,7 +153,8 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
     loop: false,
     markers: { tongueReach: 2, tongueRetract: 5 },
   },
-  'x-camoFreeze': { frames: [{ pattern: 1, tailCurl: 1, sit: 0.3 }], ms: 1000 },
+  // Freeze: pressed flat and long against the surface, head low and forward, tail wound tight
+  'x-camoFreeze': { frames: [{ pattern: 1, crouch: 1, tailCurl: 1, aimDip: 0.5 }], ms: 1000 },
   'x-eyeSwivel': {
     frames: seq(8, (u) => ({ headX: Math.sin(u * TAU) * 0.6, t: u * TAIL_MS })),
     ms: 200,

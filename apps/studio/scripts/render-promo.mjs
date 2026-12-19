@@ -1,7 +1,8 @@
 // @ts-check
 /**
  * 渲染门面图（docs/BRAND.md 第 7 节）：README 头图与 GitHub 社交预览（中英、深浅）、架构图（中英、深浅）、Pet Studio 截图。
- * 头图右边是宣传短片里截出的真实静帧，不画假页面，所以先跑 `node apps/studio/scripts/render-film.mjs en` 与 `zh`；
+ * 头图右边是一扇浏览器窗口，里面是宣传短片里截出的真实静帧（变色龙在黄色卡片上变成了黄色），窗口顶上站着书签精灵
+ * （Studio 立绘页 portrait.html 用真实躯体后端画的），不画假页面。所以先跑 `node apps/studio/scripts/render-film.mjs en` 与 `zh`；
  * 另需 `pnpm --filter @pawge/studio build`，再 `node apps/studio/scripts/render-promo.mjs`。
  * 字体与官网相同：拉丁 Bricolage Grotesque，中文得意黑（docs/SITE_DESIGN.md）。
  */
@@ -23,8 +24,8 @@ const STUDIO_AT_SEC = 9;
 
 /** 与官网同一套令牌（apps/site/src/styles/site.css） */
 const THEMES = {
-  light: { bg: '#ffffff', panel: '#f4f3f0', ink: '#16130f', ink2: '#48423b', ink3: '#736c62', rule: '#e6e2db', rule2: '#cfc9bf', mark: '#ffe14a', shadow: 'rgb(22 19 15 / 0.22)', kernel: '#16130f', onKernel: '#ffffff' },
-  dark: { bg: '#0f0e0c', panel: '#171512', ink: '#f3f0ea', ink2: '#c9c2b7', ink3: '#9b9488', rule: '#2a2723', rule2: '#3d3934', mark: '#f2d33a', shadow: 'rgb(0 0 0 / 0.7)', kernel: '#f3f0ea', onKernel: '#0f0e0c' },
+  light: { bg: '#ffffff', panel: '#f4f3f0', ink: '#16130f', ink2: '#48423b', ink3: '#736c62', rule: '#e6e2db', rule2: '#cfc9bf', mark: '#ffe14a', lift: '#16130f', kernel: '#16130f', onKernel: '#ffffff' },
+  dark: { bg: '#0f0e0c', panel: '#171512', ink: '#f3f0ea', ink2: '#c9c2b7', ink3: '#9b9488', rule: '#2a2723', rule2: '#3d3934', mark: '#f2d33a', lift: '#000000', kernel: '#f3f0ea', onKernel: '#0f0e0c' },
 };
 /** @typedef {keyof typeof THEMES} Theme */
 /** @typedef {'en' | 'zh'} Lang */
@@ -36,62 +37,73 @@ const MONO = "ui-monospace,'SF Mono','DejaVu Sans Mono',Menlo,Consolas,monospace
 /** @param {Theme} theme @param {Lang} lang */
 function css(theme, lang) {
   const c = THEMES[theme];
-  const display = lang === 'zh' ? '400 1em/1.08 "Smiley Sans",sans-serif' : '800 1em/0.96 "Bricolage Grotesque",sans-serif';
+  const display = lang === 'zh' ? '400 1em/1.1 "Smiley Sans",sans-serif' : '700 1em/1 "Bricolage Grotesque",sans-serif';
   return `${FONTS}
   *{box-sizing:border-box;margin:0}
   body{width:var(--w);height:var(--h);overflow:hidden;background:${c.bg};color:${c.ink};font-family:${SANS};position:relative;-webkit-font-smoothing:antialiased}
   .abs{position:absolute}
-  .lockup{display:flex;align-items:center;gap:12px;font:800 28px/1 "Bricolage Grotesque",sans-serif;letter-spacing:-.04em}
+  .lockup{display:flex;align-items:center;gap:12px;font:750 28px/1 "Bricolage Grotesque",sans-serif;letter-spacing:-.025em}
   .lockup svg{width:44px;height:44px;display:block}
-  .display{font:${display};letter-spacing:${lang === 'zh' ? '-.01em' : '-.045em'};font-variation-settings:"opsz" 96}
+  .display{font:${display};letter-spacing:${lang === 'zh' ? '0' : '-.024em'};font-variation-settings:"opsz" 96}
   .hl{background:linear-gradient(transparent 54%,${c.mark} 54%,${c.mark} 94%,transparent 94%);${theme === 'dark' ? 'color:#16130f;background:' + c.mark + ';padding:0 .06em;border-radius:.06em;' : ''}}
   .sub{font:400 19px/1.55 ${SANS};color:${c.ink2}}
   .chip{display:inline-flex;align-items:center;gap:10px;padding:10px 16px;border-radius:12px;box-shadow:inset 0 0 0 1.5px ${c.ink};font:500 16px/1 ${MONO}}
   .chip b{font-weight:500;color:${c.ink3}}
-  .shot{position:absolute;display:block;border-radius:14px;outline:1px solid ${c.rule};box-shadow:0 2px 4px rgb(22 19 15 / .06),0 18px 40px -14px ${c.shadow},0 60px 110px -50px ${c.shadow}}
-  .cap{position:absolute;font:600 12.5px/1 ${SANS};color:${c.ink3}}`;
+  .win{position:absolute;overflow:hidden;border-radius:16px;background:#ffffff;box-shadow:0 0 0 1.5px ${c.ink},8px 8px 0 1.5px ${c.lift}}
+  .win .bar{height:44px;display:flex;align-items:center;gap:8px;padding:0 16px;background:#f4f3f0;border-bottom:1.5px solid #16130f}
+  .win .bar i{width:10px;height:10px;border-radius:50%;background:#d6cfc2}
+  .win .bar i:first-child{background:#16130f}
+  .win .url{margin:0 auto;padding:0 18px;height:26px;border-radius:8px;background:#ffffff;box-shadow:inset 0 0 0 1px #e6e2db;font:500 12.5px/26px "Bricolage Grotesque",sans-serif;color:#736c62}
+  .win img{display:block;width:100%}
+  .pet{position:absolute;display:block}`;
 }
 
-/** 静帧（由 render-film.mjs 从短片的布景帧里截出，是真实页面上的真实效果）→ data URL */
+/** 静帧（由 render-film.mjs 在短片布景里按 2 倍像素截下，是真实页面上的真实效果）→ data URL */
 const still = async (/** @type {string} */ name) => {
   try {
-    return `data:image/jpeg;base64,${(await readFile(join(REPO, `.github/assets/${name}.jpg`))).toString('base64')}`;
+    return `data:image/webp;base64,${(await readFile(join(REPO, `.github/assets/${name}.webp`))).toString('base64')}`;
   } catch {
-    throw new Error(`缺少 .github/assets/${name}.jpg：先运行 node apps/studio/scripts/render-film.mjs ${name.split('-')[1] ?? 'en'}`);
+    throw new Error(`缺少 .github/assets/${name}.webp：先运行 node apps/studio/scripts/render-film.mjs ${name.split('-')[1] ?? 'en'}`);
   }
 };
 
 const COPY = {
   en: {
     head: 'Keep a <span class="hl">pet</span><br>on your page.',
-    size: 94,
+    size: 88,
     sub: 'A little pet walks your headings, naps on your cards and plays with what it finds. When it leaves, the page is exactly as it was.',
-    capFront: 'Read Stamp · Bookmark sprite',
-    capBack: 'Camouflage · Pixel chameleon',
   },
   zh: {
     head: '给网页，<br>养只<span class="hl">宠物</span>。',
-    size: 124,
-    sub: '它会在标题上散步，在按钮上蹦跳，玩够了把页面原样还你。',
-    capFront: '读完盖章 · 书签精灵',
-    capBack: '拟态变色 · 像素变色龙',
+    size: 106,
+    sub: '它在标题上散步，在卡片上打盹，兴致来了和页面玩一会儿。走的时候，页面原样还你。',
   },
 };
 
+/** 头图右边的窗口：宽、左、上（CSS 像素）；静帧是 6:5，窗口高 = 地址栏 44 + 宽 / 1.2 */
+const WIN = { w: 496, x: 728, y: 146 };
+const WIN_H = 44 + WIN.w / 1.2;
+
 /**
- * README 头图与社交预览（1280 × 640 的版面）：左边字标、标语与安装命令，右边两张叠放的短片静帧。
- * @param {{ front: string, back: string }} S @param {Theme} theme @param {Lang} lang
+ * README 头图与社交预览（1280 × 640 的版面）：左边字标、标语与安装命令；右边一扇浏览器窗口，装着短片里的一张真实静帧
+ * （变色龙在黄色卡片上变黄了），书签精灵站在窗口顶边上朝标语挥手。没有拼贴、没有被切断的字。
+ * @param {{ still: string, pet: { png: string, width: number, height: number } }} S @param {Theme} theme @param {Lang} lang
  */
 function banner(S, theme, lang) {
   const t = COPY[lang];
-  return `<div class="abs lockup" style="left:72px;top:64px">${LOGO}<span>Pawge</span></div>
-  <div class="abs display" style="left:68px;top:${lang === 'zh' ? 168 : 178}px;font-size:${String(t.size)}px">${t.head}</div>
-  <p class="abs sub" style="left:72px;top:${lang === 'zh' ? 446 : 418}px;width:${lang === 'zh' ? 420 : 470}px">${t.sub}</p>
-  <div class="abs chip" style="left:72px;top:${lang === 'zh' ? 516 : 520}px"><b>$</b>npm i @pawge/sdk</div>
-  <div class="cap" style="right:60px;top:${String(70 - 12 - 14)}px;text-align:right">${t.capBack}</div>
-  <img class="shot" src="${S.back}" style="left:790px;top:70px;width:430px" alt="">
-  <img class="shot" src="${S.front}" style="left:672px;top:262px;width:470px" alt="">
-  <div class="cap" style="left:672px;top:${String(262 + 294 + 16)}px">${t.capFront}</div>`;
+  // 立绘 2 倍像素、裁到脚底：脚底踩在窗口顶边（描边外沿）上，站在窗口右侧三分之一处
+  const pw = S.pet.width / 2;
+  const ph = S.pet.height / 2;
+  const subTop = lang === 'zh' ? 438 : 404;
+  return `<div class="abs lockup" style="left:72px;top:72px">${LOGO}<span>Pawge</span></div>
+  <div class="abs display" style="left:70px;top:${lang === 'zh' ? 172 : 176}px;font-size:${String(t.size)}px">${t.head}</div>
+  <p class="abs sub" style="left:72px;top:${String(subTop)}px;width:${lang === 'zh' ? 430 : 480}px">${t.sub}</p>
+  <div class="abs chip" style="left:72px;top:${String(subTop + (lang === 'zh' ? 76 : 104))}px"><b>$</b>npm i @pawge/sdk</div>
+  <div class="win" style="left:${String(WIN.x)}px;top:${String(WIN.y)}px;width:${String(WIN.w)}px;height:${String(WIN_H)}px">
+    <div class="bar"><i></i><i></i><i></i><span class="url">your-site.com/notes/the-life-of-a-page</span></div>
+    <img src="${S.still}" alt="">
+  </div>
+  <img class="pet" src="${S.pet.png}" style="left:${String(Math.round(WIN.x + WIN.w * 0.72 - pw / 2))}px;top:${String(Math.round(WIN.y - 1.5 - ph))}px;width:${String(pw)}px;height:${String(ph)}px" alt="">`;
 }
 
 const ARCH_H = 626;
@@ -161,7 +173,7 @@ function architecture(theme, lang) {
   </svg>`;
 }
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 const server = createServer(async (req, res) => {
   const path = join(DIST, decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/'));
   try {
@@ -177,10 +189,15 @@ const addr = server.address();
 const port = typeof addr === 'object' && addr ? addr.port : 0;
 const browser = await chromium.launch();
 try {
-  /** @type {Record<Lang, { front: string, back: string }>} */
+  // 书签精灵立绘：真实躯体后端，挥手、侧身朝左（朝着标语），2 倍像素、不留白（脚底就是图片下沿）
+  const portrait = await browser.newPage();
+  await portrait.goto(`http://127.0.0.1:${String(port)}/portrait.html?subject=bookmark&backend=vector&size=104&pose=wave&t=0.7&turn=0.45&facing=-1&expression=happy&pad=0&dpr=2`);
+  const pet = /** @type {{ png: string, width: number, height: number }} */ (await portrait.evaluate(() => globalThis.window.__pawgePortrait));
+  await portrait.close();
+  /** @type {Record<Lang, { still: string, pet: typeof pet }>} */
   const S = {
-    en: { front: await still('still-en-stamp'), back: await still('still-en-camouflage') },
-    zh: { front: await still('still-zh-stamp'), back: await still('still-zh-camouflage') },
+    en: { still: await still('still-en-camouflage'), pet },
+    zh: { still: await still('still-zh-camouflage'), pet },
   };
   /** 输出文件、版面宽高（CSS 像素）、像素比、内容、主题、语言 */
   const jobs = /** @type {Array<[string, number, number, number, string, Theme, Lang]>} */ ([]);

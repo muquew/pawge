@@ -1,11 +1,12 @@
 import type { JSX } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { COMPARE_FPS, COMPARE_SCENARIOS, type CompareResult, type CompareScenario } from './fps-compare.js';
+import { Section, Toggle } from './panel-ui.js';
 import type { StudioRuntime } from './runtime.js';
 
-const FPS_COLORS = { 15: '#e5484d', 30: '#f59f00', 60: '#1f9d55', 144: '#1f6feb' } as const;
+const FPS_COLORS = { 15: '#c8361f', 30: '#e0a400', 60: '#2f7f3d', 144: '#16130f' } as const;
 
-/** 多宠、漫游与刷新率模拟台（蓝图 9.2 第 2 条）：帧率上限、24 小时时间、visualViewport 缩放模拟与离线步长一致性对比 */
+/** 刷新率、时刻与缩放模拟台（蓝图 9.2 第 2 条）：帧率上限、24 小时时间、visualViewport 缩放模拟与离线步长一致性对比 */
 export function SimBench({ runtime }: { readonly runtime: StudioRuntime }): JSX.Element {
   const { sim } = runtime;
   const [cap, setCap] = useState<number | null>(sim.clock.capFps);
@@ -22,15 +23,9 @@ export function SimBench({ runtime }: { readonly runtime: StudioRuntime }): JSX.
   };
 
   return (
-    <section className="sim-bench">
-      <h3>多宠与模拟</h3>
-      <div className="row">
-        <button type="button" id="studio-add-kit" onClick={() => void runtime.addDummy('kit')}>
-          加一只正式 kit 版
-        </button>
-      </div>
-      <label>
-        帧率上限{' '}
+    <Section title="模拟" className="sim-bench">
+      <div className="sp-field">
+        <label htmlFor="studio-fps">帧率上限</label>
         <select
           id="studio-fps"
           value={cap === null ? 'native' : String(cap)}
@@ -41,20 +36,24 @@ export function SimBench({ runtime }: { readonly runtime: StudioRuntime }): JSX.
           }}
         >
           <option value="native">跟随显示器</option>
-          <option value="60">60fps</option>
-          <option value="30">30fps</option>
-          <option value="15">15fps</option>
+          <option value="60">60 fps</option>
+          <option value="30">30 fps</option>
+          <option value="15">15 fps</option>
         </select>
-      </label>
-      <label>
-        <input type="checkbox" checked={followClock} onChange={(e) => applyHour(e.target.checked, hour)} /> 跟随真实时间
-      </label>
-      <label>
-        本地时刻 {formatHour(followClock ? sim.hour.read() : hour)}
+      </div>
+      <Toggle checked={followClock} onChange={(v) => applyHour(v, hour)}>
+        跟随真实时间
+      </Toggle>
+      <div className="sp-range">
+        <label htmlFor="studio-hour">
+          本地时刻 <output>{formatHour(followClock ? sim.hour.read() : hour)}</output>
+        </label>
         <input id="studio-hour" type="range" min={0} max={23.75} step={0.25} value={hour} disabled={followClock} onChange={(e) => applyHour(false, Number(e.target.value))} />
-      </label>
-      <label>
-        双指缩放模拟 {pinch.toFixed(2)}×
+      </div>
+      <div className="sp-range">
+        <label htmlFor="studio-pinch">
+          双指缩放 <output>{pinch.toFixed(2)}×</output>
+        </label>
         <input
           id="studio-pinch"
           type="range"
@@ -68,22 +67,27 @@ export function SimBench({ runtime }: { readonly runtime: StudioRuntime }): JSX.
             sim.viewport.simulate(v);
           }}
         />
-      </label>
-      <h3>步长一致性对比</h3>
-      <div className="row">
-        <select id="studio-compare-scenario" value={scenario} onChange={(e) => setScenario(e.target.value as CompareScenario['id'])}>
-          {COMPARE_SCENARIOS.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-        <button type="button" id="studio-compare-run" onClick={() => setResult(runtime.fpsCompare(scenario))}>
-          运行
-        </button>
+      </div>
+      <div className="sp-field">
+        <label htmlFor="studio-compare-scenario">帧率一致性</label>
+        <div className="sp-inline">
+          <select id="studio-compare-scenario" value={scenario} onChange={(e) => setScenario(e.target.value as CompareScenario['id'])}>
+            {COMPARE_SCENARIOS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          <button type="button" id="studio-compare-run" onClick={() => setResult(runtime.fpsCompare(scenario))}>
+            对比
+          </button>
+        </div>
       </div>
       {result && <ComparePlot result={result} />}
-    </section>
+      <button type="button" className="quiet" id="studio-add-kit" onClick={() => void runtime.addDummy('kit')} title="占位方块换上正式运动件与生活节律，用来对照宠物包的手感">
+        加一只带正式运动件的占位方块
+      </button>
+    </Section>
   );
 }
 
@@ -104,7 +108,7 @@ function ComparePlot({ result }: { readonly result: CompareResult }): JSX.Elemen
     const h = canvas.height;
     const k = Math.min(w / result.world.width, h / result.world.height);
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#f4f6fb';
+    ctx.fillStyle = '#f4f3f0';
     ctx.fillRect(0, 0, result.world.width * k, result.world.height * k);
     // 由粗到细：低帧率画粗线在下，144fps 细线在上，完全重合时只看得到最上面一条
     COMPARE_FPS.forEach((fps, i) => {
@@ -125,7 +129,8 @@ function ComparePlot({ result }: { readonly result: CompareResult }): JSX.Elemen
       <ul id="studio-compare-result">
         {COMPARE_FPS.map((fps) => (
           <li key={fps} data-fps={fps}>
-            {fps}fps：最大偏差 {result.maxDeviationPx[fps].toFixed(3)} px
+            <i aria-hidden="true" />
+            {fps} fps <span>最大偏差 {result.maxDeviationPx[fps].toFixed(3)} px</span>
           </li>
         ))}
       </ul>

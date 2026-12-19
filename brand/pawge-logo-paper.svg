@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs><clipPath id="c"><rect width="100" height="100" rx="23"/></clipPath></defs>
 <rect width="100" height="100" rx="23" fill="#F4F3F0"/>
-<path d="M28.5 59 Q26.5 42 35 35.5 L32.8 23.5 Q32.6 20.4 36 22.2 L44.8 30.2 Q50 28.6 55.2 30.2 L64 22.2 Q67.4 20.4 67.2 23.5 L65 35.5 Q73.5 42 71.5 59 Q71.5 65 50 65 Q28.5 65 28.5 59 Z" fill="#16130F"/>
-<ellipse cx="42.8" cy="50.5" rx="2.7" ry="4" fill="#FFFFFF"/><ellipse cx="57.2" cy="50.5" rx="2.7" ry="4" fill="#FFFFFF"/>
-<rect x="13" y="60" width="74" height="24" rx="8" fill="#FFFFFF" stroke="#16130F" stroke-width="3.4"/>
-<circle cx="22.5" cy="70" r="2.8" fill="#FFE14A" stroke="#16130F" stroke-width="1.4"/>
-<circle cx="31.5" cy="70" r="2.8" fill="#CFC9BF"/>
-<circle cx="40.5" cy="70" r="2.8" fill="#CFC9BF"/>
-<path d="M33.5 60 v6.5 a5.25 5.25 0 0 0 10.5 0 V60 z" fill="#16130F"/>
-<path d="M56 60 v6.5 a5.25 5.25 0 0 0 10.5 0 V60 z" fill="#16130F"/>
+<g clip-path="url(#c)">
+<path d="M24 68 Q21.5 44 32 36 L29.2 21 Q29 17.2 33.2 19.4 L44 29.2 Q50 27.4 56 29.2 L66.8 19.4 Q71 17.2 70.8 21 L68 36 Q78.5 44 76 68 Z" fill="#16130F"/>
+<rect x="37.2" y="44.5" width="7.6" height="11" rx="3.8" fill="#FFFFFF"/><rect x="55.2" y="44.5" width="7.6" height="11" rx="3.8" fill="#FFFFFF"/>
+<rect x="10" y="65" width="80" height="50" rx="7" fill="#FFFFFF" stroke="#16130F" stroke-width="5"/>
+<path d="M30 62.5 v6 a6.5 6.5 0 0 0 13 0 v-6 z" fill="#16130F"/>
+<path d="M57 62.5 v6 a6.5 6.5 0 0 0 13 0 v-6 z" fill="#16130F"/>
+</g>
 </svg>

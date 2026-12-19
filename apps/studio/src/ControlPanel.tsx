@@ -1,6 +1,9 @@
 import type { PawgeDiagnostics } from '@pawge/contracts';
 import type { JSX } from 'react';
 import { useEffect, useState } from 'react';
+import logoUrl from './assets/pawge-logo.svg';
+import { actionName, petName } from './labels.js';
+import { Section, Toggle } from './panel-ui.js';
 import type { StudioRuntime } from './runtime.js';
 import { SimBench } from './SimBench.js';
 import { SkillInspector } from './SkillInspector.js';
@@ -18,8 +21,10 @@ export interface DebugFlags {
   readonly rerender: boolean;
 }
 
-function useDiagnostics(runtime: StudioRuntime): { diag: PawgeDiagnostics; slots: ReturnType<StudioRuntime['pawge']['getStatus']>['slots'] } {
-  const read = (): { diag: PawgeDiagnostics; slots: ReturnType<StudioRuntime['pawge']['getStatus']>['slots'] } => ({ diag: runtime.pawge.getDiagnostics(), slots: runtime.pawge.getStatus().slots });
+type Slots = ReturnType<StudioRuntime['pawge']['getStatus']>['slots'];
+
+function useDiagnostics(runtime: StudioRuntime): { diag: PawgeDiagnostics; slots: Slots } {
+  const read = (): { diag: PawgeDiagnostics; slots: Slots } => ({ diag: runtime.pawge.getDiagnostics(), slots: runtime.pawge.getStatus().slots });
   const [state, setState] = useState(read);
   useEffect(() => {
     const id = window.setInterval(() => setState(read()), 500);
@@ -28,112 +33,138 @@ function useDiagnostics(runtime: StudioRuntime): { diag: PawgeDiagnostics; slots
   return state;
 }
 
-/** 工作台控制面板（蓝图 9.2）：宠物编排、调试开关、诊断与混沌注入 */
+const PLUS = (
+  <svg viewBox="0 0 14 14" aria-hidden="true">
+    <path d="M7 2v10M2 7h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+  </svg>
+);
+
+/** 工作台控制面板（蓝图 9.2）：宠物编排、技能检视、调试叠加、模拟、压力测试与诊断 */
 export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: StudioRuntime; readonly flags: DebugFlags; readonly onFlags: (f: DebugFlags) => void }): JSX.Element {
   const { diag, slots } = useDiagnostics(runtime);
   const [open, setOpen] = useState(true);
-  const toggle = (key: keyof DebugFlags): void => onFlags({ ...flags, [key]: !flags[key] });
+  const set = (key: keyof DebugFlags, v: boolean): void => onFlags({ ...flags, [key]: v });
   return (
-    <aside className="studio-panel" data-pawge-ignore="" data-studio-volatile="" aria-label="Studio 控制面板">
-      <header>
-        <strong>Pawge Studio</strong>
-        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
-          {open ? '收起' : '展开'}
+    <aside className="studio-panel pw-ui" data-pawge-ignore="" data-studio-volatile="" aria-label="Studio 控制面板" data-open={open}>
+      <header className="sp-head">
+        <img src={logoUrl} alt="" width={24} height={24} />
+        <strong>
+          Pawge <span>Studio</span>
+        </strong>
+        <button type="button" className="icon" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? '收起面板' : '展开面板'}>
+          <svg viewBox="0 0 14 14" aria-hidden="true">
+            <path d={open ? 'M3 9l4-4 4 4' : 'M3 5l4 4 4-4'} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </button>
       </header>
       {open && (
         <div className="studio-panel-body">
-          <section>
-            <h3>宠物</h3>
-            <div className="row">
-              {USER_PET_AVAILABLE && (
-                <button type="button" id="studio-add-user" onClick={() => void runtime.addDummy('user')}>
-                  加一只你的宠物
-                </button>
-              )}
-              <button type="button" id="studio-add" onClick={() => void runtime.addDummy()}>
-                加一只灰盒
-              </button>
+          <Section title="宠物" aside={<span className="sp-count">{slots.length} 只</span>}>
+            <div className="sp-add">
               <button type="button" id="studio-add-bookmark" onClick={() => void runtime.addDummy('bookmark')}>
-                加一只书签精灵
+                {PLUS}书签精灵
               </button>
               <button type="button" id="studio-add-chameleon" onClick={() => void runtime.addDummy('chameleon')}>
-                加一只像素变色龙
+                {PLUS}像素变色龙
               </button>
-              <button type="button" id="studio-remove" onClick={() => void runtime.removeLast()}>
-                移除最后一只
+              {USER_PET_AVAILABLE && (
+                <button type="button" id="studio-add-user" onClick={() => void runtime.addDummy('user')}>
+                  {PLUS}你的宠物
+                </button>
+              )}
+              <button type="button" id="studio-add" onClick={() => void runtime.addDummy()} title="引擎自带的测试宠物，只有一个方块身体">
+                {PLUS}占位方块
               </button>
             </div>
-            <ul className="slots">
-              {slots.map((s) => (
-                <li key={s.slotId}>
-                  {s.slotId} · {s.petId} · {s.healthy ? s.action : '已熔断'}
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section>
-            <h3>调试叠加</h3>
-            {(['platforms', 'materials', 'avoidZones', 'surfaces', 'rerender'] as const).map((k) => (
-              <label key={k}>
-                <input type="checkbox" checked={flags[k]} onChange={() => toggle(k)} /> {LABELS[k]}
-              </label>
-            ))}
-            {flags.surfaces && (
-              <div className="row">
-                {(['layerFxUnder', 'layerBody', 'layerFxOver'] as const).map((k) => (
-                  <label key={k}>
-                    <input type="checkbox" checked={flags[k]} onChange={() => toggle(k)} /> {LABELS[k]}
-                  </label>
+            {slots.length > 0 ? (
+              <ul className="sp-slots">
+                {slots.map((s) => (
+                  <li key={s.slotId} data-healthy={s.healthy}>
+                    <i aria-hidden="true" />
+                    <span className="sp-slot-name">{petName(s.petId, runtime.pets.get(s.slotId))}</span>
+                    <span className="sp-slot-state">{s.healthy ? actionName(s.action) : '已停用'}</span>
+                  </li>
                 ))}
-              </div>
+              </ul>
+            ) : (
+              <p className="sp-empty">页面上还没有宠物。</p>
             )}
-          </section>
-          <SimBench runtime={runtime} />
+            {slots.length > 0 && (
+              <button type="button" className="quiet" id="studio-remove" onClick={() => void runtime.removeLast()}>
+                请走最后一只
+              </button>
+            )}
+          </Section>
           <SkillInspector runtime={runtime} />
-          <section>
-            <h3>熔断</h3>
-            <button type="button" id="studio-fault" onClick={() => runtime.injectFaults(3)}>
-              给第一只注入 3 次帧异常
-            </button>
-          </section>
-          <section>
-            <h3>诊断</h3>
-            <dl className="diag">
-              <dt>帧率档</dt>
-              <dd>{diag.fpsTier}</dd>
-              <dt>实测帧率</dt>
-              <dd>{diag.measuredFps.toFixed(1)}</dd>
-              <dt>扫描 P50 / P95</dt>
-              <dd>
-                {diag.perceptionScanMsP50.toFixed(2)} / {diag.perceptionScanMsP95.toFixed(2)} ms
-              </dd>
-              <dt>平台数</dt>
-              <dd>{diag.platformCount}</dd>
-              <dt>活跃租约</dt>
-              <dd>{diag.activeDomLeases}</dd>
-            </dl>
-            <ol className="events">
-              {diag.recentEvents.slice(-6).map((e, i) => (
-                <li key={`${String(e.ts)}-${String(i)}`} data-level={e.level}>
-                  {e.code}
-                </li>
+          <Section title="叠加层">
+            <div className="sp-toggles">
+              {(['platforms', 'materials', 'avoidZones', 'surfaces', 'rerender'] as const).map((k) => (
+                <Toggle key={k} checked={flags[k]} onChange={(v) => set(k, v)}>
+                  {LABELS[k]}
+                </Toggle>
               ))}
-            </ol>
-          </section>
+              {flags.surfaces && (
+                <div className="sp-sub">
+                  {(['layerFxUnder', 'layerBody', 'layerFxOver'] as const).map((k) => (
+                    <Toggle key={k} checked={flags[k]} onChange={(v) => set(k, v)}>
+                      {LABELS[k]}
+                    </Toggle>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Section>
+          <SimBench runtime={runtime} />
+          <Section title="诊断">
+            <dl className="sp-stats">
+              <div>
+                <dt>帧率</dt>
+                <dd>
+                  {diag.measuredFps.toFixed(0)}
+                  <small>{TIER[diag.fpsTier]}</small>
+                </dd>
+              </div>
+              <div>
+                <dt>扫描 P50 / P95</dt>
+                <dd>
+                  {diag.perceptionScanMsP50.toFixed(1)}
+                  <small>/ {diag.perceptionScanMsP95.toFixed(1)} ms</small>
+                </dd>
+              </div>
+              <div>
+                <dt>平台</dt>
+                <dd>{diag.platformCount}</dd>
+              </div>
+              <div>
+                <dt>页面租约</dt>
+                <dd>{diag.activeDomLeases}</dd>
+              </div>
+            </dl>
+            {diag.recentEvents.length > 0 && (
+              <ol className="sp-events">
+                {diag.recentEvents.slice(-5).map((e, i) => (
+                  <li key={`${String(e.ts)}-${String(i)}`} data-level={e.level} title={e.detail}>
+                    {e.code}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Section>
         </div>
       )}
     </aside>
   );
 }
 
+const TIER: Readonly<Record<PawgeDiagnostics['fpsTier'], string>> = { active: '活跃档', idle: '空闲档', sleep: '睡眠档', hidden: '已暂停' };
+
 const LABELS: Readonly<Record<keyof DebugFlags, string>> = {
   platforms: '平台与可站立段',
   avoidZones: '回避区',
-  surfaces: '分层画布包围盒',
-  layerBody: 'body',
-  layerFxUnder: 'fxUnder',
-  layerFxOver: 'fxOver',
-  materials: '材质、可用动词与 DOM 能力',
-  rerender: 'React 高频重渲染区运行',
+  surfaces: '画布分层',
+  layerBody: '身体',
+  layerFxUnder: '下层特效',
+  layerFxOver: '上层特效',
+  materials: '材质与可用动作',
+  rerender: 'React 高频重渲染',
 };

@@ -1,7 +1,9 @@
-import type { DomEffectsPolicy, EntityId } from '@pawge/contracts';
+import type { DomEffectsPolicy, EffectTier, EntityId } from '@pawge/contracts';
 import type { JSX } from 'react';
 import { useEffect, useState } from 'react';
 import { runChaos, type ChaosStats } from './chaos.js';
+import { petName, skillName, STAGE_ZH } from './labels.js';
+import { Section } from './panel-ui.js';
 import type { StudioRuntime } from './runtime.js';
 
 const POLICIES: ReadonlyArray<DomEffectsPolicy> = ['full', 'composite-only', 'overlay-only', 'off'];
@@ -25,10 +27,17 @@ export function SkillInspector({ runtime }: { readonly runtime: StudioRuntime })
     const id = window.setInterval(() => refresh((n) => n + 1), 500);
     return () => window.clearInterval(id);
   }, []);
-  if (slotId === null || !pet) return <p>先加一只宠物。</p>;
+  if (slotId === null || !pet) {
+    return (
+      <Section title="技能">
+        <p className="sp-empty">先请一只宠物上台。</p>
+      </Section>
+    );
+  }
   const cands = skillId === '' ? [] : (pet.getTargetCandidates?.(skillId) ?? []);
   const states = pet.getSkillStates?.() ?? [];
   const last = runtime.skillLog.at(-1);
+  const lastPet = last === undefined ? undefined : runtime.pets.get(last.slotId);
 
   const applyPolicy = (p: DomEffectsPolicy): void => {
     setPolicy(p);
@@ -44,7 +53,7 @@ export function SkillInspector({ runtime }: { readonly runtime: StudioRuntime })
       const end = runtime.nextSkillEnd(slotId, 12_000, skillId);
       const ok = runtime.castSkill(slotId, skillId, target === '' ? null : target);
       const r = ok ? await end : null;
-      out.push(`${p}: ${ok ? (r?.stage ?? '超时') : '被拒'}`);
+      out.push(`${POLICY_ZH[p]}：${ok ? (r ? STAGE_ZH[r.stage] : '超时') : '被拒'}`);
       setChain([...out]);
     }
     runtime.setPolicy(policy);
@@ -52,79 +61,91 @@ export function SkillInspector({ runtime }: { readonly runtime: StudioRuntime })
 
   return (
     <>
-      <section>
-        <h3>技能检视</h3>
-        <div className="skill-row">
-          <select id="studio-skill" value={skillId} onChange={(e) => setSkillId(e.target.value)} aria-label="技能">
+      <Section title="技能" aside={<span className="sp-count">{petName(pet.meta.id, pet)}</span>}>
+        <div className="sp-field">
+          <select id="studio-skill" aria-label="技能" value={skillId} onChange={(e) => setSkillId(e.target.value)}>
             {skills.map((s) => {
               const st = states.find((x) => x.id === s.id);
               return (
                 <option key={s.id} value={s.id}>
-                  {s.id} · {s.maxTier}
-                  {st && !st.ready ? `（${st.cooldownRemainingSec > 0 ? `冷却 ${st.cooldownRemainingSec.toFixed(0)}s` : '不可用'}）` : ''}
-                  {st?.degradedTo ? ` → ${st.degradedTo}` : ''}
+                  {skillName(pet, s.id, s.nameKey)} · {TIER_ZH[s.maxTier]}
+                  {st && !st.ready ? `（${st.cooldownRemainingSec > 0 ? `冷却 ${st.cooldownRemainingSec.toFixed(0)} 秒` : '暂不可用'}）` : ''}
+                  {st?.degradedTo ? ` → ${TIER_ZH[st.degradedTo]}` : ''}
                 </option>
               );
             })}
           </select>
         </div>
-        <div className="skill-row">
-          <select id="studio-target" value={target} onChange={(e) => setTarget(e.target.value as EntityId | '')} aria-label="目标">
-            <option value="">宠物自选</option>
-            {cands.map((c) => (
+        <div className="sp-field">
+          <label htmlFor="studio-target">目标</label>
+          <select id="studio-target" value={target} onChange={(e) => setTarget(e.target.value as EntityId | '')}>
+            <option value="">让宠物自己挑</option>
+            {cands.map((c, i) => (
               <option key={c.id} value={c.id} disabled={c.ok !== true}>
-                {c.id}
+                目标 {i + 1}
                 {c.ok === true ? '' : `（${c.ok.reasonKey}）`}
               </option>
             ))}
           </select>
         </div>
-        <div className="skill-row">
-          <select id="studio-policy" value={policy} onChange={(e) => applyPolicy(e.target.value as DomEffectsPolicy)} aria-label="效果深度">
+        <div className="sp-field">
+          <label htmlFor="studio-policy">效果深度</label>
+          <select id="studio-policy" value={policy} onChange={(e) => applyPolicy(e.target.value as DomEffectsPolicy)}>
             {POLICIES.map((p) => (
               <option key={p} value={p}>
-                {p}
+                {POLICY_ZH[p]}
               </option>
             ))}
           </select>
-          <button type="button" id="studio-cast" onClick={cast}>
+        </div>
+        <div className="sp-actions">
+          <button type="button" className="primary" id="studio-cast" onClick={cast}>
             施放
           </button>
-          <button type="button" id="studio-chain" onClick={() => void demoChain()}>
-            降级链
+          <button type="button" id="studio-chain" onClick={() => void demoChain()} title="同一个技能在四档效果深度下各放一次">
+            逐档演示
           </button>
-          <button type="button" id="studio-walk" onClick={() => void runtime.walkTarget(slotId, skillId)}>
-            选目标走查
+          <button type="button" id="studio-walk" onClick={() => void runtime.walkTarget(slotId, skillId)} title="进入选目标模式，用键盘逐个走一遍候选目标">
+            键盘选目标
           </button>
         </div>
         {chain.length > 0 && (
-          <ol className="chain">
+          <ol className="sp-chain">
             {chain.map((c) => (
               <li key={c}>{c}</li>
             ))}
           </ol>
         )}
-        <p>
-          最近：{last ? `${last.skillId} ${last.stage}` : '—'} · 活跃租约 {runtime.sandbox()?.activeLeaseCount ?? 0}
+        <p className="sp-note">
+          {last ? `最近：${skillName(lastPet, last.skillId)} ${STAGE_ZH[last.stage]}` : '还没有施放过技能'}
+          {` · 页面租约 ${String(runtime.sandbox()?.activeLeaseCount ?? 0)}`}
         </p>
-      </section>
-      <section>
-        <h3>混沌注入器</h3>
-        <button
-          type="button"
-          id="studio-chaos"
-          onClick={() => {
-            void runChaos(runtime, { runs: 20, slotId, faultEvery: 7, onProgress: setChaos }).then(setChaos);
-          }}
-        >
-          连续 20 次深度技能 + 打扰
-        </button>
+      </Section>
+      <Section title="压力测试">
+        <div className="sp-actions">
+          <button
+            type="button"
+            id="studio-chaos"
+            onClick={() => {
+              void runChaos(runtime, { runs: 20, slotId, faultEvery: 7, onProgress: setChaos }).then(setChaos);
+            }}
+            title="连续施放 20 次最深一档的技能，期间随机滚动、缩放、打断"
+          >
+            连放 20 次并打扰
+          </button>
+          <button type="button" id="studio-fault" onClick={() => runtime.injectFaults(3)} title="让第一只宠物连续 3 帧抛异常，看它会不会被安全停用">
+            注入 3 次帧异常
+          </button>
+        </div>
         {chaos && (
-          <p id="studio-chaos-stats">
+          <p id="studio-chaos-stats" className="sp-note">
             {chaos.runs} 次 · 完成 {chaos.completed} · 中止 {chaos.aborted} · 复制 {chaos.copies}（不符 {chaos.copyMismatches}）· 报错 {chaos.frameworkErrors.length} · 自检 {chaos.sandboxIssues.length}
           </p>
         )}
-      </section>
+      </Section>
     </>
   );
 }
+
+const POLICY_ZH: Readonly<Record<DomEffectsPolicy, string>> = { full: '完整', 'composite-only': '只做合成', 'overlay-only': '只画叠加', off: '关闭页面效果' };
+const TIER_ZH: Readonly<Record<EffectTier | 'pose', string>> = { proxy: '代理', composite: '合成', overlay: '叠加', pose: '只做姿态' };

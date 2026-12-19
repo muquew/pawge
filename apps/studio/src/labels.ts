@@ -1,0 +1,63 @@
+import type { PetModule } from '@pawge/contracts';
+
+/** 面板上给人看的动作名：动作 id 只在找不到译名时露出来 */
+const ACTION_ZH: Readonly<Record<string, string>> = {
+  idle: '发呆',
+  walk: '散步',
+  run: '奔跑',
+  jump: '起跳',
+  fall: '下落',
+  land: '落地',
+  climb: '攀爬',
+  hang: '挂着',
+  sit: '坐着',
+  lie: '躺着',
+  sleep: '睡觉',
+  dragged: '被拎着',
+  thrown: '被扔出去',
+  dizzy: '晕乎乎',
+  peek: '探头',
+  coverEyes: '捂眼',
+  turnAway: '扭头',
+  interrupted: '被打断',
+  wave: '挥手',
+  cheer: '欢呼',
+  stretch: '伸懒腰',
+  look: '张望',
+  read: '看书',
+  shrug: '摊手',
+  windup: '蓄力',
+  stomp: '跺脚',
+  press: '按下',
+  push: '推',
+  pull: '拉',
+  grab: '抓',
+  carry: '搬运',
+  toss: '抛',
+  catch: '接住',
+  kick: '踢',
+  lick: '舔',
+};
+
+const PET_ZH: Readonly<Record<string, string>> = {
+  'dummy-box': '占位方块',
+};
+
+/** 宠物的显示名：优先宠物包自带的中文名 */
+export function petName(petId: string, pet?: PetModule): string {
+  return pet?.meta.locales?.['zh']?.['pet.name'] ?? PET_ZH[petId] ?? petId;
+}
+
+/** 技能的显示名：宠物词典里的 nameKey，找不到时退回技能 id */
+export function skillName(pet: PetModule | undefined, skillId: string, nameKey?: string): string {
+  const zh = pet?.meta.locales?.['zh'];
+  return (nameKey === undefined ? undefined : zh?.[nameKey]) ?? zh?.[`skill.${skillId}.name`] ?? skillId;
+}
+
+/** 私有动作（x- 开头）是技能里的表演段落，统一叫“表演中” */
+export function actionName(action: string): string {
+  if (action.startsWith('x-')) return '表演中';
+  return ACTION_ZH[action] ?? action;
+}
+
+export const STAGE_ZH: Readonly<Record<'start' | 'complete' | 'aborted', string>> = { start: '开始', complete: '完成', aborted: '中止' };

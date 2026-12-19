@@ -4,6 +4,7 @@ import { App } from './App.js';
 import { installLeakGuard, type LeakGuard } from '@pawge/testkit';
 import { createStudioRuntime, type StudioRuntime } from './runtime.js';
 import { petsFromQuery } from './query.js';
+import './ui.css';
 import './studio.css';
 
 declare global {

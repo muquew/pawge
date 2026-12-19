@@ -154,7 +154,8 @@ describe('像素变色龙的 PixelPack（蓝图 2.3、2.5.2）', () => {
     };
     for (let i = 0; i < 10; i++) p.step(1 / 60, frameInput('idle', at));
     const before = draw();
-    expect(greenish(before, 60, 340)).toBeGreaterThan(0.6);
+    // 品牌化后的配色里墨色描边、浅色肚皮和眼睛占了四成多像素：过半是绿就算“整只是绿的”
+    expect(greenish(before, 60, 340)).toBeGreaterThan(0.5);
     // 变成暖红色：扫到一半时头已变色、尾巴还是绿的
     const red = [210, 60, 50] as const;
     for (let i = 0; i < 17; i++) p.step(1 / 60, frameInput('idle', { ...at, paletteOverride: red }));
@@ -163,7 +164,7 @@ describe('像素变色龙的 PixelPack（蓝图 2.3、2.5.2）', () => {
     for (let i = 0; i < 60; i++) p.step(1 / 60, frameInput('idle', { ...at, paletteOverride: red }));
     expect(greenish(draw(), 60, 340)).toBeLessThan(0.1);
     for (let i = 0; i < 90; i++) p.step(1 / 60, frameInput('idle', at));
-    expect(greenish(draw(), 60, 340)).toBeGreaterThan(0.6);
+    expect(greenish(draw(), 60, 340)).toBeGreaterThan(0.5);
     p.dispose();
   });
 });

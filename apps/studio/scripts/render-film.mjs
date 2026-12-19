@@ -43,48 +43,64 @@ const DURATION = 29.6;
  * 同一时间只有一段技能能动页面，排期要错开；`PAWGE_FILM_DRY=1` 能看到每段实际的起止。
  */
 const CASTS = /** @type {Array<[number, number, string, string]>} */ ([
-  [-0.3, 0, 'pluck-glyph', '#film-title'],
-  [4.4, 1, 'goto', '#film-nook'],
-  [4.6, 0, 'goto', '#film-quote'],
+  // 冷开场：变色龙已经趴在黄色的阅读角上，第一帧就开始变黄
+  [-1.2, 1, 'goto', '#film-nook'],
+  [-0.3, 1, 'camouflage', '#film-nook'],
+  // 镜头还贴在阅读角上时，书签精灵已经在大标题底下抠字：拉开成全景时，字正在它头顶上颠
+  [0.3, 0, 'pluck-glyph', '#film-title'],
   [6.2, 1, 'tongue-pull', '#film-save'],
+  [7.0, 0, 'goto', '#film-quote'],
   // 中文版的标题短、导语窄，书签精灵第一次常走不到引文上：盖章前再叫一次（英文版不需要，加了反而改掉它已经拍好的走位）
   ...(LANG === 'zh' ? /** @type {Array<[number, number, string, string]>} */ ([[7.8, 0, 'goto', '#film-quote']]) : []),
   [9.2, 0, 'stamp', '#film-lead'],
   [9.6, 1, 'goto', '#film-nook'],
-  [13.0, 1, 'camouflage', '#film-nook'],
-  [14.6, 0, 'fold-corner', '#card-a'],
+  [12.4, 0, 'fold-corner', '#card-a'],
+  // 最后一段又回到变色龙藏进黄色里：片子以它开头，也以它结尾（随后黄色从阅读角漫出来铺满全屏）
+  [14.6, 1, 'goto', '#film-nook'],
+  [15.6, 1, 'camouflage', '#film-nook'],
   [21.0, -1, 'unmount', ''],
 ]);
 
 /**
- * 镜头（成片秒）：t 起用 move 秒推到新机位。win：全屏或右侧窗口；focus：布景里的焦点（选择器 + 偏移，或坐标）；
- * zoom：1 为窗口刚好装下整页的高度。
- * @typedef {{ t: number, move: number, win: 'full' | 'split', focus: [string, number, number] | [number, number], zoom: number }} Shot
+ * 镜头（成片秒）：t 起用 move 秒推到新机位。win：全屏，或右侧窗口的三种形状（wide 与整页同比例、main 框左栏、side 框右栏），
+ * 换镜头时窗口的位置和大小一起过渡；focus：布景里的焦点（选择器 + 偏移，或坐标）；zoom：1 为窗口刚好装下整页的高度。
+ * 取景规矩：窗口边缘只落在空白处，不切半个字（右栏镜头框不到左栏大标题的最后一个字母）。
+ * @typedef {{ t: number, move: number, win: 'full' | 'wide' | 'main' | 'side', focus: [string, number, number] | [number, number], zoom: number }} Shot
  */
 const SHOTS = /** @type {Shot[]} */ ([
-  { t: 0, move: 0, win: 'full', focus: ['#film-title', -0.05, -0.55], zoom: 1.55 },
-  { t: 3.3, move: 0.75, win: 'split', focus: [960, 560], zoom: 1 },
-  { t: 6.1, move: 0.6, win: 'split', focus: ['#film-save', 0.55, 0.9], zoom: 1.85 },
-  { t: 9.1, move: 0.6, win: 'split', focus: [820, 480], zoom: 1.7 },
-  { t: 13.1, move: 0.6, win: 'split', focus: ['#film-nook', -0.1, -0.45], zoom: 1.85 },
-  { t: 16.7, move: 0.6, win: 'split', focus: [1560, 330], zoom: 1.5 },
+  { t: 0, move: 0, win: 'full', focus: ['#film-nook', 0, -0.55], zoom: 2.3 },
+  { t: 3.3, move: 0.75, win: 'wide', focus: [960, 540], zoom: 1 },
+  // 右栏：从书签精灵站在卡片顶上时的台词气泡，到阅读角卡片的底边
+  { t: 6.1, move: 0.6, win: 'side', focus: ['#film-nook', 0, -1.62], zoom: 1.565 },
+  // 左栏：整行大标题到引文，窗口顶边落在地址栏下面
+  { t: 9.1, move: 0.6, win: 'main', focus: ['#film-title', 0, 1.14], zoom: 1.37 },
+  { t: 13.1, move: 0.6, win: 'side', focus: ['#film-nook', 0, -1.62], zoom: 1.565 },
+  // 变色龙再藏一次：慢慢推近一点，四边仍落在空白处
+  { t: 16.7, move: 2.4, win: 'side', focus: ['#film-nook', 0, -1.4], zoom: 1.62 },
   { t: 19.8, move: 0.8, win: 'full', focus: [960, 540], zoom: 1 },
 ]);
 
 /**
- * README 静帧：[名字, 成片秒, 中心点（选择器 + 相对它左上角的偏移，CSS 像素）]，每张截布景里 720 × 450 的一块，按 2 倍像素出 1440 × 900。
- * 时刻都在动作最好看的那一下：字在半空、舌头勾住按钮、印章刚落、身子已经变黄。
- * @type {Array<[string, number, [string, number, number]]>}
+ * README 静帧：[名字, 成片秒, 哪一栏]。每张框住一整栏（左栏：眉题、大标题、导语、引文；右栏：两张卡片），
+ * 两栏一样是 6:5，README 里并排时一样高。在布景里按 2 倍像素直接截 PNG（不经过 JPEG），最后存成高质量 WebP。
+ * 时刻都在动作最好看的那一下：身子已经变黄、舌头勾住按钮、印章刚落（台词气泡已散，下一段的“稍等”还没冒出来）、字在半空。
+ * @type {Array<[string, number, 'main' | 'side']>}
  */
 const STILLS = [
-  ['pluck', 1.5, ['#film-title', 300, 10]],
-  ['tongue', 7.5, ['#film-save', 180, 110]],
-  ['stamp', 12.6, ['#film-lead', 540, 70]],
-  ['camouflage', 15.6, ['#film-nook', 260, 85]],
+  ['camouflage', 2.4, 'side'],
+  ['tongue', 7.8, 'side'],
+  ['stamp', 12.37, 'main'],
+  ['pluck', 2.6, 'main'],
 ];
+/** 静帧上方与左侧的留白（CSS 像素） */
+const STILL_PAD = 56;
 
-/** 右侧窗口（左边留给标题） */
-const SPLIT = { x: 660, y: 96, w: 1176, h: 888, r: 28 };
+/** 右侧窗口的三种形状（左边留给标题）：wide 与整页同为 16:9，main 框左栏，side 窄一些、框右栏两张卡片 */
+const WINDOWS = {
+  wide: { x: 660, y: 209, w: 1176, h: 662, r: 24 },
+  main: { x: 660, y: 96, w: 1176, h: 888, r: 24 },
+  side: { x: 788, y: 96, w: 920, h: 888, r: 24 },
+};
 
 const COPY = {
   zh: {
@@ -92,8 +108,8 @@ const COPY = {
     beats: [
       ['拽一下按钮', '像素变色龙 · 吐舌拽按钮'],
       ['读完的段落，\n盖个章', '书签精灵 · 读完盖章'],
-      ['变成脚下的颜色', '像素变色龙 · 拟态变色'],
       ['折一个书角', '书签精灵 · 折个书签角'],
+      ['变成脚下的颜色', '像素变色龙 · 拟态变色'],
     ],
     payoff: ['走的时候，页面原样还你。', (/** @type {number} */ n) => `留在页面上的改动：${String(n)} 处`],
     claim: ['给网页，', '养只宠物。'],
@@ -106,8 +122,8 @@ const COPY = {
     beats: [
       ['Tugs your buttons', 'Pixel chameleon · Tongue Tug'],
       ['Stamps what you’ve read', 'Bookmark sprite · Read Stamp'],
-      ['Hides in plain sight', 'Pixel chameleon · Camouflage'],
       ['Dog-ears a corner', 'Bookmark sprite · Dog-ear'],
+      ['Hides in plain sight', 'Pixel chameleon · Camouflage'],
     ],
     payoff: ['When it leaves, the page is exactly as it was.', (/** @type {number} */ n) => `Changes left on the page: ${String(n)}`],
     claim: ['Keep a pet', 'on your page.'],
@@ -119,9 +135,13 @@ const COPY = {
 
 /** 字幕层的时刻（成片秒）：[入, 出] */
 const TITLE_T = { reveal: [3.75, 5.95], beats: [[6.45, 8.95], [9.45, 12.95], [13.45, 16.45], [16.95, 19.55]], payoff: [21.3, 22.9], flood: 22.85, claim: [23.15, 25.55], end: 25.65 };
+/** 黄色从阅读角漫出来：全景机位下阅读角的中心（CSS 像素，与布景同坐标） */
+const FLOOD_AT = [1500, 637];
 
 const SANS_ZH = process.env['PAWGE_FILM_SANS_ZH'];
 const DRY = process.env['PAWGE_FILM_DRY'] !== undefined;
+/** 试拍时每隔几帧存一张小图（默认半秒一张）；对静帧时刻时可设成 3 */
+const DRY_EVERY = Number(process.env['PAWGE_FILM_DRY_EVERY'] ?? '15');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 const server = createServer(async (req, res) => {
   const url = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
@@ -253,12 +273,37 @@ try {
   rects = await page.evaluate(() => {
     /** @type {Record<string, { x: number, y: number, w: number, h: number }>} */
     const out = {};
-    for (const sel of ['#film-title', '#film-lead', '#film-save', '#film-nook', '#card-a']) {
+    for (const sel of ['#film-title', '#film-lead', '#film-quote', '#film-save', '#film-nook', '#card-a', '.film-side', '.film-kicker', '.film-bar']) {
       const r = globalThis.document.querySelector(sel)?.getBoundingClientRect();
       if (r) out[sel] = { x: r.left, y: r.top, w: r.width, h: r.height };
     }
     return out;
   });
+  /**
+   * 每张静帧在布景里的截取框：一栏居中、左右留白相等（右栏的留白几乎占满栏间距，又碰不到左栏），高 = 宽 / 1.2。
+   * 右栏从眉题上方留白处起；左栏比内容高，让眉题到引文在框里上下居中，但不越过地址栏。
+   */
+  const kicker = rects['.film-kicker'];
+  const side = rects['.film-side'];
+  const quote = rects['#film-quote'];
+  const bar = rects['.film-bar'];
+  if (!kicker || !side || !quote || !bar) throw new Error('no column rects');
+  const mainRight = kicker.x + kicker.w;
+  const sidePad = side.x - mainRight - 4;
+  const stillAt = new Map(
+    STILLS.map(([name, v, col]) => {
+      const x0 = col === 'main' ? kicker.x - STILL_PAD : side.x - sidePad;
+      const x1 = col === 'main' ? mainRight + STILL_PAD : side.x + side.w + sidePad;
+      const h0 = (x1 - x0) / 1.2;
+      const top = kicker.y - STILL_PAD;
+      const middle = (top + quote.y + quote.h + STILL_PAD) / 2;
+      const y0 = col === 'main' ? Math.max(bar.y + bar.h, middle - h0 / 2) : top;
+      const h = Math.min(H - y0, h0);
+      return [Math.round(v * FPS), { name, clip: { x: Math.round(x0), y: Math.round(y0), width: Math.round(x1 - x0), height: Math.round(h) } }];
+    }),
+  );
+  const stillDir = join(work, 'stills');
+  mkdirSync(stillDir);
   await page.evaluate(() => {
     const f = /** @type {any} */ (globalThis.window.__pawgeFilm);
     f.before = f.runtime.domSnapshot();
@@ -303,8 +348,10 @@ try {
       }
       console.log(`  v${v.toFixed(2)}  cast ${what} -> ${String(ok)}`);
     }
-    if (DRY && i >= 0 && i % 15 === 0) await page.screenshot({ path: join(worldDir, `dry-${(i / FPS).toFixed(1).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 80, scale: 'css' });
+    if (DRY && i >= 0 && i % DRY_EVERY === 0) await page.screenshot({ path: join(worldDir, `dry-${(i / FPS).toFixed(1).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 80, scale: 'css' });
     if (!DRY && i >= 0) await page.screenshot({ path: join(worldDir, `${String(i).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92 });
+    const still = stillAt.get(i);
+    if (still) await page.screenshot({ path: join(stillDir, `${still.name}.png`), clip: still.clip });
     await run(1 / FPS);
     if (i % 60 === 0 && i >= 0) process.stdout.write(`world ${String(i)}/${String(worldFrames)}\r`);
   }
@@ -340,7 +387,9 @@ try {
   server.close();
 }
 if (DRY) {
+  for (const [sel, r] of Object.entries(rects)) console.log(`  ${sel} x ${String(Math.round(r.x))}..${String(Math.round(r.x + r.w))} y ${String(Math.round(r.y))}..${String(Math.round(r.y + r.h))}`);
   console.log(worldDir);
+  console.log(join(work, 'stills'));
   process.exit(0);
 }
 
@@ -349,7 +398,7 @@ if (DRY) {
 const inOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 /** @param {Shot} s */
 const shotState = (s) => {
-  const win = s.win === 'full' ? { x: 0, y: 0, w: W, h: H, r: 0 } : SPLIT;
+  const win = s.win === 'full' ? { x: 0, y: 0, w: W, h: H, r: 0 } : WINDOWS[s.win];
   /** @type {[number, number]} */
   let c;
   if (typeof s.focus[0] === 'string') {
@@ -393,25 +442,16 @@ for (let i = 0; i < frames; i++) {
   });
 }
 writeFileSync(join(work, 'plan.json'), JSON.stringify(plan));
-writeFileSync(
-  join(work, 'stills.json'),
-  JSON.stringify(
-    STILLS.map(([name, v, [sel, dx, dy]]) => {
-      const r = rects[sel];
-      if (!r) throw new Error(`no rect ${sel}`);
-      const cx = Math.min(W - 360, Math.max(360, r.x + dx));
-      const cy = Math.min(H - 225, Math.max(225, r.y + dy));
-      return { out: join(REPO, `.github/assets/still-${LANG}-${name}.jpg`), world: Math.round(v * FPS), box: [cx - 360, cy - 225, cx + 360, cy + 225].map((n) => Math.round(n * DPR)) };
-    }),
-  ),
-);
 const PY = `import json, os, sys
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 work = sys.argv[1]
 W, H = 1920, 1080
 plan = json.load(open(os.path.join(work, 'plan.json')))
 ground = Image.new('RGB', (W, H), (244, 243, 240))
-masks, shadows = {}, {}
+INK = (22, 19, 15)
+# 窗口的层次与全站一致：墨线描边 + 向右下的硬投影（不用灰色模糊阴影）
+RING, LIFT = 3, 12
+masks = {}
 def mask(w, h, r):
     k = (w, h, r)
     if k not in masks:
@@ -419,13 +459,6 @@ def mask(w, h, r):
         ImageDraw.Draw(m).rounded_rectangle((0, 0, w * 2 - 1, h * 2 - 1), r * 2, fill=255)
         masks[k] = m.resize((w, h), Image.LANCZOS)
     return masks[k]
-def shadow(x, y, w, h, r):
-    k = (x, y, w, h, r)
-    if k not in shadows:
-        q = Image.new('L', (W // 4, H // 4), 0)
-        ImageDraw.Draw(q).rounded_rectangle(((x) // 4, (y + 28) // 4, (x + w) // 4, (y + h + 28) // 4), max(1, r // 4), fill=70)
-        shadows[k] = q.filter(ImageFilter.GaussianBlur(12)).resize((W, H), Image.BILINEAR)
-    return shadows[k]
 last = None
 for i, p in enumerate(plan):
     if last is None or last[0] != p['world']:
@@ -438,7 +471,9 @@ for i, p in enumerate(plan):
         frame = view
     else:
         frame = ground.copy()
-        frame.paste((40, 32, 22), (0, 0), shadow(x, y, w, h, r))
+        plate = mask(w + 2 * RING, h + 2 * RING, r + RING)
+        frame.paste(INK, (x - RING + LIFT, y - RING + LIFT), plate)
+        frame.paste(INK, (x - RING, y - RING), plate)
         frame.paste(view, (x, y), mask(w, h, r))
     t = os.path.join(work, 'titles', '%05d.png' % i)
     if os.path.exists(t):
@@ -447,12 +482,13 @@ for i, p in enumerate(plan):
     frame.save(os.path.join(work, 'out', '%05d.jpg' % i), quality=93)
     if i % 60 == 0:
         print('composite', i, len(plan), flush=True)
-for s in json.load(open(os.path.join(work, 'stills.json'))):
-    Image.open(os.path.join(work, 'world', '%05d.jpg' % s['world'])).crop(tuple(s['box'])).save(s['out'], quality=88)
-    print(s['out'])
+for name in sorted(os.listdir(os.path.join(work, 'stills'))):
+    out = os.path.join(sys.argv[2], 'still-%s-%s.webp' % (sys.argv[3], name[:-4]))
+    Image.open(os.path.join(work, 'stills', name)).convert('RGB').save(out, quality=92, method=6)
+    print(out)
 `;
 writeFileSync(join(work, 'composite.py'), PY);
-execFileSync('python3', ['-I', join(work, 'composite.py'), work], { stdio: 'inherit' });
+execFileSync('python3', ['-I', join(work, 'composite.py'), work, join(REPO, '.github/assets'), LANG], { stdio: 'inherit' });
 
 const mp4Dir = join(DIST, 'film');
 mkdirSync(mp4Dir, { recursive: true });
@@ -502,10 +538,13 @@ function titlesHtml(changeCount) {
     })
     .join('');
   const [p0, p1] = TITLE_T.payoff;
+  // 收尾那句排在引文下面（最后一个镜头是 1:1 的整页），跟着布景的实际排版走
+  const q = rects['#film-quote'];
+  const payoffTop = q ? q.y + q.h + 56 : 800;
   const [c0, c1] = TITLE_T.claim;
   const zh = LANG === 'zh';
-  /** 标题字：中文得意黑（只有一个字重），英文 Bricolage Grotesque 800，与官网一致 */
-  const display = zh ? '400 1em/1.12 "Smiley Sans", "Bricolage Grotesque", sans-serif' : '800 1em/1.02 "Bricolage Grotesque", sans-serif';
+  /** 标题字：中文得意黑（只有一个字重），英文 Bricolage Grotesque 700，与官网一致（字重收一档、字距放松，字腔不糊） */
+  const display = zh ? '400 1em/1.12 "Smiley Sans", "Bricolage Grotesque", sans-serif' : '700 1em/1.04 "Bricolage Grotesque", sans-serif';
   return `<!doctype html><html lang="${zh ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><style>
 ${FONT_FACES}
 * { box-sizing: border-box; margin: 0; }
@@ -513,34 +552,34 @@ html, body { width: ${String(W)}px; height: ${String(H)}px; background: transpar
 body { position: relative; color: #16130f; font-family: "Bricolage Grotesque", "PingFang SC", "Noto Sans CJK SC", "WenQuanYi Zen Hei", sans-serif; -webkit-font-smoothing: antialiased; }
 .line { visibility: hidden; }
 .w { display: inline-block; white-space: pre; will-change: filter, opacity; }
-.big { font: ${display}; letter-spacing: ${zh ? '-0.01em' : '-0.035em'}; font-variation-settings: "opsz" 96; }
+.big { font: ${display}; letter-spacing: ${zh ? '0' : '-0.022em'}; font-variation-settings: "opsz" 96; }
 .big .accent { background: linear-gradient(transparent 52%, #ffe14a 52%, #ffe14a 92%, transparent 92%); }
 .small { margin-top: 30px; font: 600 26px/1.35 "Bricolage Grotesque", "PingFang SC", "Noto Sans CJK SC", sans-serif; color: #736c62; }
 .panel, .reveal { position: absolute; left: 112px; width: 520px; top: 50%; transform: translateY(-50%); }
 .panel .big { font-size: ${zh ? '84px' : '78px'}; }
-.reveal .big { font: 800 150px/1 "Bricolage Grotesque", sans-serif; letter-spacing: -0.045em; font-variation-settings: "opsz" 96; }
-.reveal .small { font: ${display}; font-size: ${zh ? '54px' : '46px'}; letter-spacing: ${zh ? '0' : '-0.025em'}; color: #16130f; margin-top: 26px; }
-.payoff { position: absolute; left: 160px; top: 712px; width: 1600px; }
+.reveal .big { font: 750 150px/1 "Bricolage Grotesque", sans-serif; letter-spacing: -0.03em; font-variation-settings: "opsz" 96; }
+.reveal .small { font: ${display}; font-size: ${zh ? '54px' : '46px'}; letter-spacing: ${zh ? '0' : '-0.016em'}; color: #16130f; margin-top: 26px; }
+.payoff { position: absolute; left: 160px; top: ${String(Math.round(payoffTop))}px; width: 1600px; }
 .payoff .big { font-size: ${zh ? '88px' : '70px'}; }
 .payoff .small { font-size: 28px; color: #48423b; }
-.flood { position: absolute; inset: 0; background: #16130f; clip-path: circle(0px at 1248px 540px); }
-.claim { position: absolute; left: 160px; top: 50%; transform: translateY(-50%); color: #ffffff; }
-.claim .big { font-size: ${zh ? '176px' : '160px'}; line-height: ${zh ? '1.1' : '1'}; }
-.claim .accent { background: none; color: #ffe14a; }
-.end { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; color: #ffffff; }
+.flood { position: absolute; inset: 0; background: #ffe14a; clip-path: circle(0px at ${String(FLOOD_AT[0])}px ${String(FLOOD_AT[1])}px); }
+.claim { position: absolute; left: 160px; top: 50%; transform: translateY(-50%); color: #16130f; }
+.claim .big { font-size: ${zh ? '176px' : '160px'}; line-height: ${zh ? '1.1' : '1.02'}; }
+.claim .accent { background: linear-gradient(transparent 56%, #ffffff 56%, #ffffff 90%, transparent 90%); }
+.end { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; color: #16130f; }
 .lockup { display: flex; align-items: center; gap: 44px; }
 .lockup img { width: 210px; height: 210px; }
-.mark { font: 800 196px/1 "Bricolage Grotesque", sans-serif; letter-spacing: -0.05em; font-variation-settings: "opsz" 96; }
-.cta { margin-top: 70px; padding: 20px 36px; border-radius: 16px; background: rgb(255 255 255 / 0.08); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14); font: 500 40px/1 ui-monospace, "SF Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; }
+.mark { font: 750 196px/1 "Bricolage Grotesque", sans-serif; letter-spacing: -0.03em; font-variation-settings: "opsz" 96; }
+.cta { margin-top: 70px; padding: 20px 36px; border-radius: 16px; background: #16130f; color: #ffffff; font: 500 40px/1 ui-monospace, "SF Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; }
 .cta b { color: #ffe14a; font-weight: 500; }
-.url { margin-top: 28px; font: 600 30px/1 "Bricolage Grotesque", sans-serif; color: #aaa398; }
+.url { margin-top: 30px; font: 600 30px/1 "Bricolage Grotesque", sans-serif; color: #5c4f12; }
 </style></head><body>
 <div class="reveal">${line('big', String(COPY.reveal[0]), r0, r1)}${line('small', String(COPY.reveal[1]), r0 + 0.3, r1)}</div>
 ${beats}
 <div class="payoff">${line('big', String(COPY.payoff[0]), p0, p1)}${line('small', /** @type {(n: number) => string} */ (COPY.payoff[1])(changeCount), p0 + 0.5, p1)}</div>
 <div class="flood" id="flood"></div>
 <div class="claim">${COPY.claim.map((text, i) => line('big', String(text), c0 + i * 0.25, c1, String(text).includes(COPY.claimAccent) ? COPY.claimAccent : '')).join('')}</div>
-<div class="end" id="end"><div class="lockup"><img id="logo" src="${origin}/__brand/pawge-logo.svg" alt=""><div class="mark" id="mark">${'Pawge'
+<div class="end" id="end"><div class="lockup"><img id="logo" src="${origin}/__brand/pawge-logo-ink.svg" alt=""><div class="mark" id="mark">${'Pawge'
     .split('')
     .map((ch) => `<span class="w">${ch}</span>`)
     .join('')}</div></div><div class="cta" id="cta">${esc(COPY.cta).replace('@pawge/sdk', '<b>@pawge/sdk</b>')}</div><div class="url" id="url">${esc(COPY.url)}</div></div>
@@ -571,7 +610,7 @@ window.seek = (t) => {
   }
   const flood = document.getElementById('flood');
   const f = inOut(clamp((t - FLOOD) / 0.55));
-  flood.style.clipPath = 'circle(' + (f * 2300).toFixed(1) + 'px at 1248px 540px)';
+  flood.style.clipPath = 'circle(' + (f * 2300).toFixed(1) + 'px at ${String(FLOOD_AT[0])}px ${String(FLOOD_AT[1])}px)';
   if (f > 0) empty = false;
   const end = document.getElementById('end');
   end.style.visibility = t >= END ? 'visible' : 'hidden';

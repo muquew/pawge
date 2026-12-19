@@ -33,19 +33,26 @@ export function foldGeometry(w: number, h: number, corner: FoldCorner, f: number
   return { corner: [cx, cy], a: [cx + sx * f, cy], b: [cx, cy + sy * f] };
 }
 
-/** 切掉卡角的 clip-path（元素局部像素坐标，顺时针五边形） */
-export function foldClipPath(w: number, h: number, corner: FoldCorner, f: number): string {
+/**
+ * 裁剪多边形向卡片外多留的边（px）：clip-path 以边框盒为界，贴边裁会连卡片自己的外阴影、描边阴影与溢出内容一起裁掉。
+ * 多边形向外放出这一圈，只有折角沿折线延长出去的那一刀真正切到东西。
+ */
+export const FOLD_BLEED_PX = 160;
+
+/** 切掉卡角的 clip-path（元素局部像素坐标，顺时针五边形；四周放出 bleed，折线沿 45° 延长到放出的边上） */
+export function foldClipPath(w: number, h: number, corner: FoldCorner, f: number, bleed: number = FOLD_BLEED_PX): string {
   const px = (v: number): string => `${v.toFixed(1)}px`;
+  const m = bleed;
   const pts: Array<readonly [number, number]> = (() => {
     switch (corner) {
       case 'top-left':
-        return [[f, 0], [w, 0], [w, h], [0, h], [0, f]];
+        return [[f + m, -m], [w + m, -m], [w + m, h + m], [-m, h + m], [-m, f + m]];
       case 'top-right':
-        return [[0, 0], [w - f, 0], [w, f], [w, h], [0, h]];
+        return [[-m, -m], [w - f - m, -m], [w + m, f + m], [w + m, h + m], [-m, h + m]];
       case 'bottom-right':
-        return [[0, 0], [w, 0], [w, h - f], [w - f, h], [0, h]];
+        return [[-m, -m], [w + m, -m], [w + m, h - f - m], [w - f - m, h + m], [-m, h + m]];
       case 'bottom-left':
-        return [[0, 0], [w, 0], [w, h], [f, h], [0, h - f]];
+        return [[-m, -m], [w + m, -m], [w + m, h + m], [f + m, h + m], [-m, h - f - m]];
     }
   })();
   return `polygon(${pts.map(([x, y]) => `${px(x)} ${px(y)}`).join(', ')})`;

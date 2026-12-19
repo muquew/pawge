@@ -193,7 +193,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 }
 .site-header::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: var(--rule); }
 .header-row { display: flex; align-items: center; gap: 28px; height: var(--header-h); }
-.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font: 800 23px/1 var(--font-ui); font-family: "Bricolage Grotesque", system-ui, sans-serif; letter-spacing: -0.04em; text-decoration: none; }
+.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font: 750 23px/1 var(--font-ui); font-family: "Bricolage Grotesque", system-ui, sans-serif; letter-spacing: -0.025em; text-decoration: none; }
 .brand img { width: 30px; height: 30px; border-radius: 8px; }
 .site-nav ul { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .site-nav a { display: block; padding: 8px 12px; border-radius: 999px; color: var(--ink-2); font: 600 15.5px/1 var(--font-ui); text-decoration: none; }

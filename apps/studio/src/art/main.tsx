@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { ArtBench } from './ArtBench.js';
 import { artSubjects } from './backends.js';
 import { PreviewEngine } from './preview.js';
+import '../ui.css';
 import './art.css';
 
 declare global {

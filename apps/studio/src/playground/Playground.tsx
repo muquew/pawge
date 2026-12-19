@@ -1,4 +1,5 @@
 import type { JSX } from 'react';
+import logoUrl from '../assets/pawge-logo.svg';
 import { ChaosZone } from './ChaosZone.js';
 import { IframeBand } from './IframeBand.js';
 import { Modals } from './Modals.js';
@@ -17,7 +18,10 @@ export function Playground({ rerender }: { readonly rerender: boolean }): JSX.El
   return (
     <div className="pg">
       <header className="pg-topbar" id="pg-topbar">
-        <span className="pg-logo">Pawge 试验场</span>
+        <span className="pg-logo">
+          <img src={logoUrl} alt="" width={26} height={26} />
+          Pawge <span>试验场</span>
+        </span>
         <nav>
           <a href="#pg-article">文章</a>
           <a href="#pg-sticky">分组</a>
@@ -48,7 +52,9 @@ export function Playground({ rerender }: { readonly rerender: boolean }): JSX.El
         <footer className="pg-footer">页脚：地面以下没有平台。</footer>
       </main>
       <button type="button" className="pg-chatball" id="pg-chatball" aria-label="客服">
-        💬
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 11.5C4 7.4 7.6 4.5 12 4.5s8 2.9 8 7-3.6 7-8 7c-.9 0-1.8-.1-2.6-.4L5 19.5l1.1-3.4C4.8 14.9 4 13.3 4 11.5Z" fill="currentColor" />
+        </svg>
       </button>
     </div>
   );

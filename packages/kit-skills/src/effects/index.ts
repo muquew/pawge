@@ -59,7 +59,7 @@ export function createSkillEffects(ctx: SkillExecutionContext, opts: SkillEffect
 
 export { SkillEffects, Spring, MAX_EFFECT_DT_SEC, MAX_EFFECT_SEC, type EffectOutcome, type Point2D, type SkillEffectsOptions, type VerbTier } from './core.js';
 export { DomElasticReactor, drawImpact, drawShine, elasticStyle, type ElasticOptions, type ElasticVerb } from './elastic.js';
-export { PaperCornerFolder, FOLD_MAX_PX, FOLD_MAX_RATIO, drawFoldFlap, foldClipPath, foldGeometry, type FoldCorner, type FoldOptions } from './fold.js';
+export { PaperCornerFolder, FOLD_BLEED_PX, FOLD_MAX_PX, FOLD_MAX_RATIO, drawFoldFlap, foldClipPath, foldGeometry, type FoldCorner, type FoldOptions } from './fold.js';
 export { PhysicalGlyphToy, GLYPH_GRAVITY, GLYPH_POP_VY, drawSparkles, type PluckOptions } from './glyph-toy.js';
 export { RegionLiftActor, drawLiftHalo, type LiftOptions } from './region-lift.js';
 export { LensMagnifier, drawLensFrame, lensStyle, type LensOptions } from './lens.js';

@@ -1,9 +1,9 @@
 /**
- * 书签精灵 · 3D 平面化方案：程序生成的 .glb，外形逐件取自原设定（design.ts）——
- * 带燕尾缺口的纸签厚片（折线、折影、侧影、高光贴在正面）、前后两片的银色回形针、右上角丝带结、
- * 自结处垂下的珊瑚红丝带（五节骨骼的 Verlet 物理链）、斜垂的纸片小手与靴形小脚、大圆眼与嘴型贴片。
+ * 书签精灵 · 3D 平面化方案：程序生成的 .glb，外形逐件取自设定（design.ts）——
+ * 带燕尾缺口的纸签厚片（折痕、纸厚阴影、书角、朱红小印贴在正面）、前后两片的黄铜回形针、丝带结、
+ * 自结处垂下的朱红丝带（五节骨骼的 Verlet 物理链）、一笔墨线的四肢与纸色小手、墨色小鞋、豆豆眼与嘴型贴片。
  * Toon 着色 + 倒置外壳描边呈现 2D 观感，转身、翻面是真 3D。角色本色按色板令牌取色（pawgeToken），
- * 眼白、瞳孔、回形针、腮红、口腔是固定色。正式美术会在 Blender 中制作并替换；片段与 extras.pawge 结构保持一致。
+ * 眼珠、回形针、腮红、口腔是固定色。片段与 extras.pawge 结构与另两套方案一致。
  */
 import type { CharacterSpec, ContactMarker } from '@pawge/contracts';
 import { parsePath } from '@pawge/kit-render-2d';
@@ -44,15 +44,8 @@ const PARENT: Readonly<Record<Exclude<Joint, 'root'>, Joint | null>> = {
   rib4: 'rib3',
 };
 
-/** 丝带静止形状：原设定 restOffsets（相对丝带结，身体框架单位）按同一比例换算 */
-const RIBBON_REST: ReadonlyArray<V2> = [
-  [0, 0],
-  [24, 24],
-  [17, 60],
-  [46, 97],
-  [50, 134],
-  // 横向摆幅收一半：3D 里丝带离纸边太远会显得飘出画面
-].map(([dx, dy]) => to3(A.ribbon.anchor[0] + (dx ?? 0) * A.scale * 0.45, A.ribbon.anchor[1] + (dy ?? 0) * A.scale));
+/** 丝带静止形状（相对丝带结） */
+const RIBBON_REST: ReadonlyArray<V2> = A.ribbon.rest.map(([dx, dy]) => to3(A.ribbon.anchor[0] + dx, A.ribbon.anchor[1] + dy));
 
 const GLOBAL: Readonly<Record<Joint, V3>> = {
   root: [0, 0, 0],
@@ -225,6 +218,23 @@ function subdivide(pts: ReadonlyArray<V2>, max: number): V2[] {
   return out;
 }
 
+/** 折线描成等宽多边形（两侧偏移，端点不加帽） */
+function strokeOutline(line: ReadonlyArray<V2>, halfWidth: number): V2[] {
+  const left: V2[] = [];
+  const right: V2[] = [];
+  const n = line.length;
+  line.forEach((p, i) => {
+    const a = line[Math.max(0, i - 1)] ?? p;
+    const b = line[Math.min(n - 1, i + 1)] ?? p;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    left.push([p[0] - (dy / len) * halfWidth, p[1] + (dx / len) * halfWidth]);
+    right.push([p[0] + (dy / len) * halfWidth, p[1] - (dx / len) * halfWidth]);
+  });
+  return [...left, ...right.reverse()];
+}
+
 function area(pts: ReadonlyArray<V2>): number {
   let s = 0;
   pts.forEach((p, i) => {
@@ -266,6 +276,54 @@ function triangulate(input: ReadonlyArray<V2>): number[] {
   return out;
 }
 
+/**
+ * 简单多边形的水平梯形分解：所有顶点的 y 与额外切线把平面分成带，每条带里成对取交点得到梯形
+ *（退化成三角形时去掉重复点）。输出逆时针（模型空间 y 向上）。
+ */
+/** 把所有顶点高度与切线高度都插进每条边，之后每条水平带的边界都落在轮廓顶点上 */
+function refine(poly: ReadonlyArray<V2>, cuts: readonly number[]): V2[] {
+  const levels = [...new Set([...poly.map((p) => p[1]), ...cuts])];
+  const out: V2[] = [];
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length] ?? p;
+    out.push(p);
+    const lo = Math.min(p[1], q[1]);
+    const hi = Math.max(p[1], q[1]);
+    const mid = levels.filter((y) => y > lo + 1e-7 && y < hi - 1e-7).sort((a, b) => (q[1] > p[1] ? a - b : b - a));
+    for (const y of mid) out.push([p[0] + ((q[0] - p[0]) * (y - p[1])) / (q[1] - p[1]), y]);
+  });
+  return out;
+}
+
+function bands(poly: ReadonlyArray<V2>, cuts: readonly number[]): V2[][] {
+  const lo = Math.min(...poly.map((p) => p[1]));
+  const hi = Math.max(...poly.map((p) => p[1]));
+  const ys = [...new Set([...poly.map((p) => p[1]), ...cuts.filter((y) => y > lo && y < hi)].map((y) => Math.round(y * 1e7) / 1e7))].sort((a, b) => a - b);
+  const out: V2[][] = [];
+  for (let i = 0; i + 1 < ys.length; i++) {
+    const ya = ys[i] ?? 0;
+    const yb = ys[i + 1] ?? 0;
+    if (yb - ya < 1e-7) continue;
+    const ym = (ya + yb) / 2;
+    const xs: Array<{ m: number; a: number; b: number }> = [];
+    poly.forEach((p, k) => {
+      const q = poly[(k + 1) % poly.length] ?? p;
+      if ((p[1] < ym) === (q[1] < ym)) return;
+      const at = (y: number): number => p[0] + ((q[0] - p[0]) * (y - p[1])) / (q[1] - p[1]);
+      xs.push({ m: at(ym), a: at(ya), b: at(yb) });
+    });
+    xs.sort((u, v) => u.m - v.m);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const l = xs[k];
+      const r = xs[k + 1];
+      if (!l || !r) continue;
+      const quad: V2[] = [[l.a, ya], [r.a, ya], [r.b, yb], [l.b, yb]];
+      out.push(quad.filter((v, j) => j === 0 || Math.hypot(v[0] - (quad[j - 1]?.[0] ?? 0), v[1] - (quad[j - 1]?.[1] ?? 0)) > 1e-9));
+    }
+  }
+  return out.filter((q) => q.length >= 3);
+}
+
 /** 网格构建：顶点带关节与权重 */
 class MeshBuilder {
   readonly pos: number[] = [];
@@ -280,16 +338,43 @@ class MeshBuilder {
     return this.pos.length / 3 - 1;
   }
 
-  /** 多边形挤出成厚片（正面朝 +Z） */
-  slab(outline: ReadonlyArray<V2>, z0: number, z1: number, skin: Skin): void {
-    const tris = triangulate(outline);
-    const front = outline.map(([x, y]) => this.vertex([x, y, z1], skin(x, y)));
-    const back = outline.map(([x, y]) => this.vertex([x, y, z0], skin(x, y)));
-    for (let i = 0; i < tris.length; i += 3) {
-      const a = tris[i] ?? 0;
-      const b = tris[i + 1] ?? 0;
-      const c = tris[i + 2] ?? 0;
-      this.idx.push(front[a] ?? 0, front[b] ?? 0, front[c] ?? 0, back[a] ?? 0, back[c] ?? 0, back[b] ?? 0);
+  /**
+   * 多边形挤出成厚片（正面朝 +Z）。cuts 给出时，正反面按水平带切成梯形：蒙皮权重只随 y 变，
+   * 每条带内顶点逐个蒙皮，弯折处的面与贴花同步弯，贴花不会沉进纸里。
+   */
+  slab(shape: ReadonlyArray<V2>, z0: number, z1: number, skin: Skin, cuts?: readonly number[]): void {
+    // 切线与对边的交点也补进轮廓：侧面与正反面共用同一组边点，平滑法线（描边外壳）不会在新点处收窄
+    const outline = cuts ? refine(shape, cuts) : shape;
+    if (cuts) {
+      const shared = new Map<string, [number, number]>();
+      const at = ([x, y]: V2): [number, number] => {
+        const k = `${String(Math.round(x * 1e6))},${String(Math.round(y * 1e6))}`;
+        let v = shared.get(k);
+        if (!v) {
+          v = [this.vertex([x, y, z1], skin(x, y)), this.vertex([x, y, z0], skin(x, y))];
+          shared.set(k, v);
+        }
+        return v;
+      };
+      for (const quad of bands(outline, [])) {
+        const ids = quad.map(at);
+        for (let k = 1; k + 1 < ids.length; k++) {
+          const a = ids[0] ?? [0, 0];
+          const b = ids[k] ?? [0, 0];
+          const c = ids[k + 1] ?? [0, 0];
+          this.idx.push(a[0], b[0], c[0], a[1], c[1], b[1]);
+        }
+      }
+    } else {
+      const tris = triangulate(outline);
+      const front = outline.map(([x, y]) => this.vertex([x, y, z1], skin(x, y)));
+      const back = outline.map(([x, y]) => this.vertex([x, y, z0], skin(x, y)));
+      for (let i = 0; i < tris.length; i += 3) {
+        const a = tris[i] ?? 0;
+        const b = tris[i + 1] ?? 0;
+        const c = tris[i + 2] ?? 0;
+        this.idx.push(front[a] ?? 0, front[b] ?? 0, front[c] ?? 0, back[a] ?? 0, back[c] ?? 0, back[b] ?? 0);
+      }
     }
     // 侧面用独立顶点：法线不与正反面平均，Toon 色阶在正面保持平整
     const ccw = area(outline) > 0;
@@ -332,8 +417,9 @@ class MeshBuilder {
       const l1 = left[i + 1] ?? 0;
       const r0 = right[i] ?? 0;
       const r1 = right[i + 1] ?? 0;
-      // 两种绕向都放一份，任意走向的线都朝 +Z 可见
-      this.idx.push(l0, r0, l1, l1, r0, r1, l0, l1, r0, l1, r1, r0);
+      // 左侧点 = 前进方向左转 90°，(l0, r0, l1) 与 (l1, r0, r1) 在 y 向上的模型空间里恒为逆时针、朝 +Z。
+      // 只放一种绕向：双向绕会让顶点法线互相抵消成零，受光材质（墨线）着色会坏
+      this.idx.push(l0, r0, l1, l1, r0, r1);
     }
   }
 
@@ -348,7 +434,7 @@ class MeshBuilder {
 
 const fixed = (j: Joint): Skin => () => [J[j], J[j], 1];
 
-/** 纸签：髋 → 躯干 → 头，在原设定折线处窄带过渡 */
+/** 纸签：髋 → 躯干 → 头，在折痕处窄带过渡 */
 const paperSkin: Skin = (_x, y) => {
   if (y < HIP_Y + 0.01) return [J.hips, J.chest, 1];
   if (y < HIP_Y + 0.04) return [J.hips, J.chest, 1 - (y - HIP_Y - 0.01) / 0.03];
@@ -376,14 +462,14 @@ const ribbonSkin: Skin = (x, y) => {
   return [J[`rib${String(i)}` as Joint], J[`rib${String(i + 1)}` as Joint], 1 - t];
 };
 
-/** 原设定颜色 → 材质下标 */
+/** 设定颜色 → 材质下标 */
 const MAT = { paper: 0, shade: 1, ink: 2, ribbon: 3, fold: 4, white: 5, iris: 6, metal: 7, blush: 8, mouth: 9, tongue: 10, highlight: 11, clipInk: 12, clipShine: 13 } as const;
 
 function hex(c: string, alpha = 1): [number, number, number, number] {
   return [parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255, alpha];
 }
 
-/** 纸面上的一个原设定贴花图元：闭合填充 → 平片；描线 → 条带 */
+/** 纸面上的一个贴花图元：闭合填充 → 平片；描线 → 条带 */
 function decal(m: MeshBuilder, p: DesignPart, z: number, skin: Skin, asStroke: boolean): void {
   for (const line of flatten(p.d)) {
     if (asStroke) m.strip(line, ((p.lineWidth ?? 1) * U) / 2, z, skin);
@@ -396,23 +482,29 @@ export function buildBookmarkGlb(character: CharacterSpec): Uint8Array {
   const zf = HALF_D;
 
   // —— 纸签厚片（base）——
-  const bodyFill = D.body[0];
+  const role = (r: NonNullable<DesignPart['role']>): DesignPart[] => D.body.filter((p) => p.role === r);
+  const bodyFill = role('fill')[0];
   if (!bodyFill) throw new Error('design.body');
   const paper = new MeshBuilder();
   const outline = flatten(bodyFill.d)[0] ?? [];
-  paper.slab(subdivide(outline, 0.04), -HALF_D, HALF_D, paperSkin);
+  const blend = (y0: number, y1: number, n: number): number[] => Array.from({ length: n + 1 }, (_, i) => y0 + ((y1 - y0) * i) / n);
+  paper.slab(subdivide(outline, 0.04), -HALF_D, HALF_D, paperSkin, [...blend(HIP_Y + 0.01, HIP_Y + 0.04, 4), ...blend(FOLD_Y - 0.012, FOLD_Y + 0.012, 4)]);
 
-  // —— 纸面贴花：折影（固定色）、侧影（shade）、高光（固定色）、折线与折痕（ink）——
+  // —— 纸面贴花：纸厚阴影与书角（shade）、朱红小印（accent）与印文（base）、折痕与书角描线（ink）——
   const fold = new MeshBuilder();
   const shade = new MeshBuilder();
   const ink = new MeshBuilder();
   const highlight = new MeshBuilder();
-  const [, foldBand, sideShade, hi, , foldLine, ticks] = D.body;
-  if (foldBand) decal(fold, foldBand, zf + 0.001, paperSkin, false);
-  if (sideShade) decal(shade, sideShade, zf + 0.0012, paperSkin, false);
-  if (hi) decal(highlight, hi, zf + 0.0014, paperSkin, true);
-  if (foldLine) decal(ink, foldLine, zf + 0.002, paperSkin, true);
-  if (ticks) decal(ink, ticks, zf + 0.002, paperSkin, true);
+  const seal = new MeshBuilder();
+  const sealMark = new MeshBuilder();
+  for (const p of role('edge')) decal(shade, p, zf + 0.001, paperSkin, false);
+  for (const p of role('seal')) decal(seal, p, zf + 0.0012, paperSkin, false);
+  for (const p of role('sealMark')) decal(sealMark, p, zf + 0.0014, paperSkin, true);
+  for (const p of role('crease')) decal(fold, p, zf + 0.002, paperSkin, true);
+  for (const p of role('dogEar')) {
+    if (p.fill === 'shade') decal(shade, p, zf + 0.0016, paperSkin, false);
+    if (p.stroke) decal(ink, p, zf + 0.0022, paperSkin, true);
+  }
 
   // —— 回形针：与 2D 同一组描线（深色外描 + 金属芯 + 高光），做成双面贴片；后片在纸背、前片在纸前 ——
   const metal = new MeshBuilder();
@@ -421,8 +513,11 @@ export function buildBookmarkGlb(character: CharacterSpec): Uint8Array {
   const clipStrips = (parts: readonly DesignPart[], z: number): void => {
     const [edge, core, shine] = parts;
     if (edge) decal(clipInk, edge, z, fixed('head'), true);
-    if (core) decal(metal, core, z + Math.sign(z) * 0.001, fixed('head'), true);
-    if (shine) decal(clipShine, shine, z + Math.sign(z) * 0.002, fixed('head'), true);
+    // 金属芯与高光夹在外描两侧各一层，正看、转到背面看都压在外描上面
+    for (const side of [1, -1]) {
+      if (core) decal(metal, core, z + side * 0.001, fixed('head'), true);
+      if (shine) decal(clipShine, shine, z + side * 0.002, fixed('head'), true);
+    }
   };
   clipStrips(D.clipBack, -HALF_D - 0.004);
   clipStrips(D.clipFront, HALF_D + 0.006);
@@ -442,7 +537,7 @@ export function buildBookmarkGlb(character: CharacterSpec): Uint8Array {
       const t = s - k;
       const a = RIBBON_REST[k] ?? [0, 0];
       const b = RIBBON_REST[k + 1] ?? [0, 0];
-      // 中心线用 Catmull-Rom 平滑，宽度按原设定逐节插值
+      // 中心线用 Catmull-Rom 平滑，宽度按设定逐节插值
       const p0 = RIBBON_REST[Math.max(0, k - 1)] ?? a;
       const p3 = RIBBON_REST[Math.min(RIBBON_REST.length - 1, k + 2)] ?? b;
       const cr = (q0: number, q1: number, q2: number, q3: number): number => 0.5 * (2 * q1 + (-q0 + q2) * t + (2 * q0 - 5 * q1 + 4 * q2 - q3) * t * t + (-q0 + 3 * q1 - 3 * q2 + q3) * t * t * t);
@@ -462,36 +557,35 @@ export function buildBookmarkGlb(character: CharacterSpec): Uint8Array {
     ribbon.slab([...left, notch, ...right.reverse()], -HALF_D - 0.012, -HALF_D - 0.006, ribbonSkin);
   }
 
-  // —— 手臂与腿（base 厚片 + 腿部 shade 贴花）——
+  // —— 四肢：墨线做成细厚片，小手是纸色圆片，小鞋是墨色厚片 ——
   const limbs = new MeshBuilder();
   const limbShade = new MeshBuilder();
-  const armR = D.armR[0];
-  const armL = D.armL[0];
-  if (armR) limbs.slab(flatten(armR.d)[0] ?? [], -0.008, 0.008, fixed('armR'));
-  if (armL) limbs.slab(flatten(armL.d)[0] ?? [], -0.008, 0.008, fixed('armL'));
+  const limbInk = new MeshBuilder();
   for (const [side, parts] of [
+    ['armR', D.armR],
+    ['armL', D.armL],
     ['legL', D.legL],
     ['legR', D.legR],
   ] as const) {
-    const [shape, legShade] = parts;
-    if (shape) limbs.slab(flatten(shape.d)[0] ?? [], -0.01, 0.01, fixed(side));
-    if (legShade) decal(limbShade, legShade, 0.0105, fixed(side), false);
+    for (const p of parts) {
+      if (p.fill) {
+        const target = p.fill === 'base' ? limbs : limbInk;
+        target.slab(flatten(p.d)[0] ?? [], -0.008, 0.008, fixed(side));
+      } else if (p.stroke) {
+        // 倒置外壳描边会再给厚片加一圈墨边，墨线本体收窄到约一半，成品粗细与 2D 一致
+        for (const line of flatten(p.d)) limbInk.slab(strokeOutline(line, ((p.lineWidth ?? 1) * U) / 2 * 0.45), -0.004, 0.004, fixed(side));
+      }
+    }
   }
 
   // —— 五官贴片（挂在 head 关节下的独立节点上，便于按表情显隐）——
-  const [fx, fy] = to3(...A.face);
   const faceSkin = fixed('head');
-  const eyeR = 12.3 * A.scale * U;
-  const sx = A.eyeSpan * U;
+  // 豆豆眼：墨色眼珠 + 一点高光
   const eyes = { ring: new MeshBuilder(), white: new MeshBuilder(), iris: new MeshBuilder(), light: new MeshBuilder() };
-  for (const s of [-1, 1] as const) {
-    const cx = fx + s * sx;
-    eyes.ring.ellipse(cx, fy, eyeR + 3.5 * A.scale * U * 0.5, eyeR + 3.5 * A.scale * U * 0.5, zf + 0.002, faceSkin, 28);
-    eyes.white.ellipse(cx, fy, eyeR - 3.5 * A.scale * U * 0.5, eyeR - 3.5 * A.scale * U * 0.5, zf + 0.003, faceSkin, 28);
-    eyes.iris.ellipse(cx, fy - 0.6 * A.scale * U, 9 * A.scale * U, 9 * A.scale * U, zf + 0.004, faceSkin, 24);
-    eyes.light.ellipse(cx - 2.8 * A.scale * U, fy + 2.7 * A.scale * U, 3 * A.scale * U, 3 * A.scale * U, zf + 0.005, faceSkin, 12);
-    eyes.light.ellipse(cx + 3 * A.scale * U, fy - 2.9 * A.scale * U, 1.15 * A.scale * U, 1.15 * A.scale * U, zf + 0.005, faceSkin, 10);
-  }
+  const bead = D.face['bead'];
+  const glint = D.face['glint'];
+  if (bead) decal(eyes.iris, bead, zf + 0.004, faceSkin, false);
+  if (glint) decal(eyes.light, glint, zf + 0.005, faceSkin, false);
   const fromFace = (id: string | null | undefined): DesignPart | undefined => (id ? D.face[id] : undefined);
   const exprSlot = (expr: string, slot: string): DesignPart | undefined => fromFace(D.expressions[expr]?.[slot as keyof (typeof D.expressions)[string]]);
   const lineMesh = (p: DesignPart | undefined, z = zf + 0.004): MeshBuilder => {
@@ -500,6 +594,7 @@ export function buildBookmarkGlb(character: CharacterSpec): Uint8Array {
     return m;
   };
   const eyesHappy = lineMesh(exprSlot('joy', 'eyesClosed'));
+  const eyesShy = lineMesh(exprSlot('shy', 'eyesClosed'));
   const eyesClosed = lineMesh(D.blink['eyesClosed'] ? D.face[D.blink['eyesClosed']] : undefined);
   const mouth = lineMesh(exprSlot('neutral', 'mouth'));
   const mouthSad = lineMesh(exprSlot('sad', 'mouth'));
@@ -518,7 +613,7 @@ export function buildBookmarkGlb(character: CharacterSpec): Uint8Array {
     decal(mouthO.line, surprisedMouth, zf + 0.005, faceSkin, true);
   }
   const blush = new MeshBuilder();
-  const blushPart = exprSlot('shy', 'blush');
+  const blushPart = exprSlot('happy', 'blush');
   if (blushPart) decal(blush, blushPart, zf + 0.0025, faceSkin, false);
 
   // —— 访问器 ——
@@ -553,6 +648,9 @@ export function buildBookmarkGlb(character: CharacterSpec): Uint8Array {
     [clipInk, MAT.clipInk],
     [metal, MAT.metal],
     [clipShine, MAT.clipShine],
+    [seal, MAT.ribbon],
+    [sealMark, MAT.paper],
+    [limbInk, MAT.ink],
     [limbs, MAT.paper],
     [limbShade, MAT.shade],
   ], true);
@@ -564,6 +662,7 @@ export function buildBookmarkGlb(character: CharacterSpec): Uint8Array {
   ]);
   const face = {
     eyesHappy: mesh('eyesHappy', [[eyesHappy, MAT.ink]]),
+    eyesShy: mesh('eyesShy', [[eyesShy, MAT.ink]]),
     eyesClosed: mesh('eyesClosed', [[eyesClosed, MAT.ink]]),
     mouth: mesh('mouth', [[mouth, MAT.ink]]),
     mouthSad: mesh('mouthSad', [[mouthSad, MAT.ink]]),
@@ -652,12 +751,12 @@ export function buildBookmarkGlb(character: CharacterSpec): Uint8Array {
   anim('jump', [
     ch('hips', 'translation', [0, 0.2, 0.4], [...at('hips'), ...at('hips', 0, 0.06), ...at('hips', 0, 0.03)], 'VEC3'),
     ch('chest', 'scale', [0, 0.2, 0.4], [1, 1, 1, 0.95, 1.06, 1, 1, 1.03, 1], 'VEC3'),
-    hold('armR', armUp('armR', 2.3)),
-    hold('armL', armUp('armL', 2.3)),
+    hold('armR', armUp('armR', 1.9)),
+    hold('armL', armUp('armL', 1.9)),
     hold('legL', qz(-0.5)),
     hold('legR', qz(0.5)),
   ]);
-  anim('fall', [rotAnim('head', 0.4, (u) => qz(sin(u) * 0.08)), hold('armR', armUp('armR', 2.7)), hold('armL', armUp('armL', 2.7))]);
+  anim('fall', [rotAnim('head', 0.4, (u) => qz(sin(u) * 0.08)), hold('armR', armUp('armR', 2.1)), hold('armL', armUp('armL', 2.1))]);
   anim('land', [ch('chest', 'scale', [0, 0.12, 0.35], [1.08, 0.86, 1, 0.97, 1.04, 1, 1, 1, 1], 'VEC3'), hold('armR', armUp('armR', 0.8)), hold('armL', armUp('armL', 0.8))]);
   {
     const sink = PAPER_BOTTOM - 0.03;
@@ -697,10 +796,10 @@ export function buildBookmarkGlb(character: CharacterSpec): Uint8Array {
   anim('shy', [hold('chest', qx(0.25)), hold('armR', armUp('armR', 2.5)), hold('armL', armUp('armL', 2.5)), rotAnim('head', 2, (u) => qy(0.25 + sin(u) * 0.05))]);
   // 转身：整张纸签绕竖轴翻过去（真 3D 的翻面）
   anim('turn', [ch('hips', 'rotation', [0, 0.6, 2], [...qy(0), ...qy(Math.PI * 0.85), ...qy(Math.PI * 0.85)], 'VEC4')]);
-  anim('wave', [rotAnim('armR', DURATION['wave'] ?? 0.6, (u) => armUp('armR', 2.5 + sin(u) * 0.35)), rotAnim('head', DURATION['wave'] ?? 0.6, (u) => qz(sin(u) * 0.05))]);
+  anim('wave', [rotAnim('armR', DURATION['wave'] ?? 0.6, (u) => armUp('armR', 2.0 + sin(u) * 0.3)), rotAnim('head', DURATION['wave'] ?? 0.6, (u) => qz(sin(u) * 0.05))]);
   anim('cheer', [
-    rotAnim('armR', DURATION['cheer'] ?? 0.45, (u) => armUp('armR', 2.6 + sin(u) * 0.25)),
-    rotAnim('armL', DURATION['cheer'] ?? 0.45, (u) => armUp('armL', 2.6 + sin(u) * 0.25)),
+    rotAnim('armR', DURATION['cheer'] ?? 0.45, (u) => armUp('armR', 1.95 + sin(u) * 0.2)),
+    rotAnim('armL', DURATION['cheer'] ?? 0.45, (u) => armUp('armL', 1.95 + sin(u) * 0.2)),
     ch('hips', 'translation', steps(DURATION['cheer'] ?? 0.45), steps(1).flatMap((u) => at('hips', 0, Math.abs(sin(u)) * 0.03)), 'VEC3'),
   ]);
   anim('stretch', [ch('chest', 'scale', [0, 0.6, 1.2], [1, 1, 1, 0.95, 1.1, 1, 1, 1, 1], 'VEC3'), ch('armR', 'rotation', [0, 0.6, 1.2], [...armUp('armR', 0.4), ...armUp('armR', 2.9), ...armUp('armR', 0.4)], 'VEC4'), ch('armL', 'rotation', [0, 0.6, 1.2], [...armUp('armL', 0.4), ...armUp('armL', 2.9), ...armUp('armL', 0.4)], 'VEC4')]);
@@ -720,14 +819,14 @@ export function buildBookmarkGlb(character: CharacterSpec): Uint8Array {
     const marks = (POSE_MARKERS[pose] ?? []).filter(([mk]) => markersOk.has(mk)).map(([marker, u]) => ({ marker, at: u * d }));
     clips[pose] = { animation, ...(GAIT.has(pose) ? { drive: 'gait' } : {}), ...(loop ? {} : { loop: false }), ...(marks.length > 0 ? { markers: marks } : {}) };
   }
-  // 表情：原设定的眼型 / 嘴型 / 腮红切换（贴片显隐）
+  // 表情：眼型 / 嘴型 / 腮红切换（贴片显隐）
   const expressions: Record<string, { show?: string[]; hide?: string[] }> = {
     neutral: {},
     happy: { show: ['blush', 'mouthOpen'], hide: ['mouth'] },
     joy: { show: ['eyesHappy', 'blush', 'mouthOpen'], hide: ['eyes', 'mouth'] },
     love: { show: ['blush', 'mouthOpen'], hide: ['mouth'] },
-    'x-proud': { show: ['blush'] },
-    shy: { show: ['eyesHappy', 'blush'], hide: ['eyes'] },
+    'x-proud': { show: ['eyesShy', 'blush'], hide: ['eyes'] },
+    shy: { show: ['eyesShy', 'blush'], hide: ['eyes'] },
     sleepy: { show: ['eyesClosed'], hide: ['eyes'] },
     surprised: { show: ['mouthO'], hide: ['mouth'] },
     curious: { show: ['mouthO'], hide: ['mouth'] },
@@ -740,7 +839,7 @@ export function buildBookmarkGlb(character: CharacterSpec): Uint8Array {
     heightUnits: 1,
     clips,
     expressions: Object.fromEntries(Object.entries(expressions).filter(([e]) => (character.expressions as ReadonlyArray<string>).includes(e))),
-    blink: { show: ['eyesClosed'], hide: ['eyes', 'eyesHappy'] },
+    blink: { show: ['eyesClosed'], hide: ['eyes', 'eyesHappy', 'eyesShy'] },
     // 纸签的“头”就是纸面上半：视线只让它轻微扭转，否则整张纸会拧过去
     gaze: { node: 'head', maxYawRad: 0.12, maxPitchRad: 0.08 },
     // 纸片侧面几乎看不见：完全侧转时只转到约 27°，保持 3/4 视角
@@ -768,18 +867,17 @@ export function buildBookmarkGlb(character: CharacterSpec): Uint8Array {
       material('shade', 'shade'),
       material('ink', 'outline'),
       material('ribbon', 'accent'),
-      // 折影：原设定 #DFC4B2 以约 0.3 不透明度叠在纸色上，烘成固定色
-      material('fold', null, hex('#F5E5D8'), unlit),
+      material('fold', null, hex(D.palette.shade), unlit),
       material('white', null, hex('#FFFFFF'), unlit),
-      material('iris', null, hex('#3A302C'), unlit),
+      material('iris', null, hex(D.palette.outline), unlit),
       // 回形针是配饰：只计入绘制包围盒，碰撞框与站立高度只算纸签与四肢
-      material('metal', null, hex('#CFCBC7'), { ...unlit, doubleSided: true, extras: { pawgeAccessory: true } }),
+      material('metal', null, hex(D.palette.brass), { ...unlit, doubleSided: true, extras: { pawgeAccessory: true } }),
       material('blush', null, hex(D.palette.blush, 0.55), { ...unlit, alphaMode: 'BLEND' }),
-      material('mouth', null, hex('#E56D60'), unlit),
-      material('tongue', null, hex('#F8A99F'), unlit),
-      material('highlight', null, hex('#FFF9F3'), unlit),
+      material('mouth', null, hex(D.palette.mouth), unlit),
+      material('tongue', null, hex(D.palette.tongue), unlit),
+      material('highlight', null, hex('#FFFDF8'), unlit),
       material('clipInk', 'outline', [1, 1, 1, 1], { doubleSided: true, extras: { pawgeToken: 'outline', pawgeAccessory: true } }),
-      material('clipShine', null, hex('#F7F5F3'), { ...unlit, doubleSided: true, extras: { pawgeAccessory: true } }),
+      material('clipShine', null, hex(D.palette.brassLight), { ...unlit, doubleSided: true, extras: { pawgeAccessory: true } }),
     ],
     animations,
   };

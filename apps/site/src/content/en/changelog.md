@@ -4,7 +4,7 @@ The first public release of Pawge after a ground-up rewrite. When 1.0 ships, the
 
 **Pets**
 
-- Bookmark Sprite: an off-white paper body with a silver paper clip and a coral ribbon. Its default art is a 2D rig, with procedural vector and flat-shaded 3D styles to switch to. A studious reading companion whose signature skills include folding card corners, plucking and juggling heading letters, highlighting and stamping what you read.
+- Bookmark Sprite: an off-white paper-tag body with ink-line limbs, a brass paper clip and a vermilion ribbon. Its default art is a 2D rig, with procedural vector and flat-shaded 3D styles to switch to. A studious reading companion whose signature skills include folding card corners, plucking and juggling heading letters, highlighting and stamping what you read.
 - Pixel Chameleon: a bit-packed pixel body with independently turning turret eyes and runtime palette blending. A curious explorer whose signature skills include colour-matched camouflage, tongue-pulling buttons and shedding its skin on a ledge.
 - The two pets sit together, greet each other and have a special welcome after a long time apart. Pets can be hot-swapped atomically without a reload.
 

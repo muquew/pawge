@@ -1,5 +1,5 @@
 /**
- * 书签精灵 · 程序化矢量方案：外形与五官直接取原设定的矢量图元（design.ts），
+ * 书签精灵 · 程序化矢量方案：外形与五官直接取设定的矢量图元（design.ts），
  * 动作不靠骨骼片段，而是按 kit-render-2d 的软团子姿态语法（softPoseParams / softPoseTiming）做参数化形变：
  * 纸签整体挤压拉伸、前倾，手臂绕肩点转动，腿按步态摆动，平躺时整只连腿一起绕脚底倒下。
  * 节奏与接触时机与灰盒一致，换外形不改任何技能。
@@ -12,15 +12,15 @@ import { BOOKMARK_DESIGN, type DesignPart, type FaceSlot } from './design.js';
 const D = BOOKMARK_DESIGN;
 const A = D.anchors;
 const REST_H = 72;
-/** 手臂自然下垂时偏离竖直的角度（原设定斜向外下垂） */
+/** 手臂自然下垂时偏离竖直的角度（设定里斜向外下垂） */
 const ARM_REST_OUT = Math.PI / 2 - Math.atan2(A.handR[1], A.handR[0]);
-/** 软姿态语法的手臂角（0 下垂、π 举过头顶）映射到原设定手臂的实际转角 */
+/** 软姿态语法的手臂角（0 下垂、π 举过头顶）映射到设定手臂的实际转角 */
 const ARM_RANGE = (Math.PI - ARM_REST_OUT - 0.3) / Math.PI;
 
 const RIBBON: ChainSlot = {
   id: 'ribbon',
   spec: { segments: A.ribbon.segments * 2, segmentLengthPx: (A.ribbon.segmentLength * A.ribbon.segments) / (A.ribbon.segments * 2), restAngleRad: 0.1, stiffness: 0.09, damping: 0.89, gravityScale: 0.9, maxBendRad: 0.7 },
-  width: [A.ribbon.widths[0] ?? 5, Math.max(...A.ribbon.widths) * 0.85],
+  width: [A.ribbon.widths[0] ?? 2.4, Math.max(...A.ribbon.widths) * 0.9],
   token: 'accent',
   layer: 'back',
 };
@@ -181,7 +181,7 @@ export function createBookmarkVectorBody(): VectorBody {
       out.x = x * r.u;
       out.y = y * r.u;
       // 自丝带结斜向外下垂，随整体转动
-      out.angle = Math.atan2(m[1], m[0]) + Math.PI * 0.27;
+      out.angle = Math.atan2(m[1], m[0]) + Math.PI * 0.38;
     },
     draw(ctx, s) {
       drawBookmark(ctx, s, rigOf(s));
@@ -242,7 +242,7 @@ function drawBookmark(ctx: CanvasRenderingContext2D, s: VectorDrawState, r: Rig)
   paint(ctx, s, body, u, D.clipFront);
   // 五官：瞳孔随视线平移
   const face = faceParts(s);
-  const gaze = mul(body, tr(s.gaze.eyeX * 3 * A.scale, s.gaze.eyeY * 2.4 * A.scale));
+  const gaze = mul(body, tr(s.gaze.eyeX * A.gaze[0], s.gaze.eyeY * A.gaze[1]));
   D.faceSlots.forEach((slot, i) => {
     paint(ctx, s, IRIS.has(slot) ? gaze : body, u, [face[i]]);
   });

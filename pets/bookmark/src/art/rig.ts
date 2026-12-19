@@ -1,11 +1,11 @@
 /**
- * 书签精灵 · 2D 骨骼方案：几何全部来自原设定（design/petpack.json → design.ts），这里只负责装配骨骼。
+ * 书签精灵 · 2D 骨骼方案：几何全部来自设定（design.ts），这里只负责装配骨骼。
  *
- * - 纸签躯干与它的折线、阴影、高光是蒙皮路径（髋 → 躯干 → 头三段，在原设定的折线处弯折），
- *   因此弯腰、坐下时纸签沿折线折起，而不是整张硬转；
- * - 回形针前后片、丝带结挂在头骨上，五官挂在头骨上、瞳孔挂在视线骨上；
+ * - 纸签与它的折痕、纸厚阴影、书角、小印是蒙皮路径（髋 → 躯干 → 头三段，在折痕处弯折），
+ *   因此弯腰、坐下时纸签沿折痕折起，而不是整张硬转；
+ * - 回形针前后片、丝带结挂在头骨上，五官挂在头骨上、眼珠挂在视线骨上；
  * - 前臂（armU → armL 两段蒙皮，可做 IK）与后臂（armB）默认在纸后，挥手、捂眼等前伸动作切到纸前；
- * - 丝带是一条 Verlet 物理链，锚在右上角的丝带结。
+ * - 丝带是一条 Verlet 物理链，锚在回形针旁的丝带结。
  *
  * 姿态片段沿用 kit-render-2d 占位骨骼包的同名骨骼与节奏，补上后臂镜像、前后层切换与平躺；
  * 四个私有姿态与技能用到的动作姿态手调于 clips.ts；转身视角用 viewTransform 压窄纸身、移动五官。
@@ -27,7 +27,7 @@ const HIP_Y = A.legL[1];
 const BODY_LEN = HIP_Y - A.foldY;
 const HEAD_LEN = A.foldY - A.topY;
 const SHOULDER_X = HIP_Y - A.armR[1];
-/** 原设定手臂自枢轴斜向外下垂；骨骼方向取枢轴 → 手心 */
+/** 手臂自肩斜向外下垂；骨骼方向取枢轴 → 手心 */
 const ARM_ANGLE = Math.atan2(A.handR[1], A.handR[0]);
 const ARM_LEN = Math.hypot(A.handR[0], A.handR[1]) * 1.12;
 
@@ -154,14 +154,8 @@ function armWeight(x: number, y: number): ReadonlyArray<readonly [string, number
   ];
 }
 
-/**
- * 轮廓线收细：原设定的外轮廓约 2.5 单位（站高 72 的 1/28），放到页面上的 100–200px 显得笨重廉价。
- * 设定图 01 的线宽约为站高的 1/40，这里把粗于 2 单位的墨线乘 0.74，细节线保持不变。
- */
-const OUTLINE_SCALE = 0.74;
-
 function style(p: DesignPart): Omit<RigAttachment, 'type' | 'd'> {
-  const lw = p.lineWidth !== undefined && p.stroke === 'outline' && p.lineWidth >= 2 ? round3(p.lineWidth * OUTLINE_SCALE) : p.lineWidth;
+  const lw = p.lineWidth;
   return {
     fill: p.fill ?? null,
     stroke: p.stroke ?? null,
@@ -170,27 +164,8 @@ function style(p: DesignPart): Omit<RigAttachment, 'type' | 'd'> {
   };
 }
 
-/**
- * 手臂收细：原设定的手臂是一整块胖桨形，放大后像贴上去的面团。沿手臂轴线把横向厚度收到 0.72，
- * 长度与手的位置不变，更接近设定图 01 的细臂小手。
- */
-function slimArm(p: DesignPart, pivot: readonly [number, number], hand: readonly [number, number]): DesignPart {
-  const ax = hand[0];
-  const ay = hand[1];
-  const len = Math.hypot(ax, ay) || 1;
-  const ux = ax / len;
-  const uy = ay / len;
-  const d = mapPath(p.d, (x, y) => {
-    const dx = x - pivot[0];
-    const dy = y - pivot[1];
-    const along = dx * ux + dy * uy;
-    const across = (-dx * uy + dy * ux) * 0.72;
-    return [pivot[0] + along * ux - across * uy, pivot[1] + along * uy + across * ux];
-  });
-  return { ...p, d };
-}
-const ARM_R: readonly DesignPart[] = D.armR.map((p) => slimArm(p, A.armR, A.handR));
-const ARM_L: readonly DesignPart[] = D.armL.map((p) => slimArm(p, A.armL, [-A.handR[0], A.handR[1]]));
+const ARM_R: readonly DesignPart[] = D.armR;
+const ARM_L: readonly DesignPart[] = D.armL;
 
 const rigid = (bone: string, p: DesignPart): RigAttachment => ({ type: 'path', d: onBone(bone, p.d), ...style(p) });
 const skinned = (p: DesignPart, f: (x: number, y: number) => ReadonlyArray<readonly [string, number]>): RigAttachment => ({ type: 'skinnedPath', d: p.d, weights: weigh(p.d, f), ...style(p) });
@@ -232,8 +207,11 @@ function assemble(): Built {
   group('paper', 'body', D.body, (p) => skinned(p, paperWeight));
   group('knot', 'head', D.knot, (p) => rigid('head', p));
   group('clipFront', 'head', D.clipFront, (p) => rigid('head', p));
-  // 五官：附件按 design.ts 的去重 id 登记；瞳孔三件挂视线骨，其余挂头骨
-  for (const [id, p] of Object.entries(D.face)) attachments[id] = rigid(/^iris/.test(id) ? 'eyes' : 'head', p);
+  // 五官：附件按 design.ts 的 id 登记；凡出现在眼珠三槽（iris*）里的图元挂视线骨，其余挂头骨
+  const onEyes = new Set<string>();
+  for (const e of [...Object.values(D.expressions), D.blink])
+    for (const [slot, id] of Object.entries(e)) if (id && /^iris/.test(slot)) onEyes.add(id);
+  for (const [id, p] of Object.entries(D.face)) attachments[id] = rigid(onEyes.has(id) ? 'eyes' : 'head', p);
   const neutral = D.expressions['neutral'];
   for (const s of D.faceSlots) slots.push({ id: s, bone: /^iris/.test(s) ? 'eyes' : 'head', attachment: neutral?.[s] ?? null });
   for (const id of armIds) slots.push({ id: `${id}Front`, bone: 'armU', attachment: null });
@@ -293,20 +271,19 @@ function flat(dur: number): RigClip {
 }
 
 /**
- * 转身视角（设定图 01-body-turn：正面 / 四分之三侧 / 正侧）。约定朝 +x 转身（朝左时由木偶整体镜像）：
+ * 转身视角（正面 / 四分之三侧 / 正侧）。约定朝 +x 转身（朝左时由木偶整体镜像）：
  * 纸身沿水平压窄；五官整体移向近侧（+x）并压扁，正侧面只留近侧一只眼与半个嘴；后臂在正侧面被纸身挡住。
  */
 const PAPER_SX = { threeQuarter: 0.78, side: 0.5 } as const;
 const FACE_SET: ReadonlySet<string> = new Set(D.faceSlots);
 
 function viewTransformFor(slotId: string): RigSlot['viewTransform'] {
-  if (FACE_SET.has(slotId)) return { threeQuarter: { sx: 0.86, dx: 4.5 }, side: { sx: 0.55, dx: 3.2, clipLeft: 3.2 } };
-  // 四肢是圆柱：转身只移位、不压扁（设定图 01 的四分之三侧与正侧，手脚粗细与正面相同）
-  if (slotId.startsWith('armB')) return { threeQuarter: { sx: 0.92, dx: 3 }, side: { hidden: true } };
-  if (slotId.startsWith('armU')) return { threeQuarter: { dx: -1 }, side: { sx: 0.9, dx: -7 } };
-  if (slotId.startsWith('legL')) return { threeQuarter: { sx: 0.95, dx: 2.5 }, side: { sx: 0.9, dx: 5 } };
-  if (slotId.startsWith('legR')) return { threeQuarter: { sx: 0.95, dx: 0.5 }, side: { sx: 0.9, dx: -4 } };
-  if (slotId.startsWith('knot')) return { threeQuarter: { sx: 0.6, dx: -26 }, side: { sx: 0.1, dx: -12 } };
+  if (FACE_SET.has(slotId)) return { threeQuarter: { sx: 0.84, dx: 1.9 }, side: { sx: 0.55, dx: 2.2, clipLeft: 2.2 } };
+  // 四肢是一笔墨线：转身只移位、不压扁
+  if (slotId.startsWith('armB')) return { threeQuarter: { sx: 0.92, dx: 2.2 }, side: { hidden: true } };
+  if (slotId.startsWith('armU')) return { threeQuarter: { dx: -1 }, side: { sx: 0.9, dx: -6.5 } };
+  if (slotId.startsWith('legL')) return { threeQuarter: { sx: 0.95, dx: 1.8 }, side: { sx: 0.9, dx: 3.8 } };
+  if (slotId.startsWith('legR')) return { threeQuarter: { sx: 0.95, dx: 0.4 }, side: { sx: 0.9, dx: -3 } };
   return { threeQuarter: { sx: PAPER_SX.threeQuarter }, side: { sx: PAPER_SX.side } };
 }
 
@@ -335,7 +312,7 @@ export function buildBookmarkRigPack(character: CharacterSpec): RigPackV1 {
     attachments,
     expressions: D.expressions,
     blink: D.blink,
-    gaze: { bone: 'eyes', rangeX: 3 * A.scale, rangeY: 2.4 * A.scale },
+    gaze: { bone: 'eyes', rangeX: A.gaze[0], rangeY: A.gaze[1] },
     chains: [
       {
         id: 'ribbon',
@@ -343,7 +320,7 @@ export function buildBookmarkRigPack(character: CharacterSpec): RigPackV1 {
         x: round3(k[0] * ax + k[2] * ay + k[4]),
         y: round3(k[1] * ax + k[3] * ay + k[5]),
         // 头骨朝上，局部角 π 即世界向下：丝带自结处垂下
-        angle: 2.3,
+        angle: 2.72,
         segments: segs,
         segmentLength: round3((ribbon.segmentLength * ribbon.segments) / segs),
         restAngle: 0.06,
@@ -351,17 +328,17 @@ export function buildBookmarkRigPack(character: CharacterSpec): RigPackV1 {
         damping: 0.89,
         gravityScale: 0.9,
         maxBend: 0.7,
-        width: [ribbon.widths[0] ?? 5, Math.max(...ribbon.widths) * 0.72],
+        width: [ribbon.widths[0] ?? 2.4, Math.max(...ribbon.widths) * 0.9],
         token: 'accent',
         layer: 'back',
-        // 设定图 01：正面丝带自结处向外侧甩出再垂落；四分之三侧与正侧时结在纸背，丝带朝身后飘
-        viewAngle: { threeQuarter: 3.7, side: 3.6 },
-        // 原设定 chains.ribbon 的 waveFreq 2.0；幅度按弧度折算，沿链向尾端传播成 S 形
+        // 丝带结在近侧（+x）纸角：正面与转身后都自结处向外侧垂落，转身时角度略收，丝带始终露在纸边外
+        viewAngle: { threeQuarter: 2.8, side: 2.9 },
+        // 缓慢的 S 形飘动，沿链向尾端传播
         wave: { ampRad: 0.13, freqHz: 0.55, phasePerSeg: 0.9 },
-        // 设定图 02：扁平布条、墨线描边、翻面露出深色背面、末端燕尾剪口
-        ribbon: { outlineWidth: 1.35, underside: 0.2, twist: 1.3, bendTwist: 0.8, fork: 0.6, minWidth: 0.72, sheen: 0.8 },
-        // 转身时丝带结随纸身转到背后（设定图 01：四分之三侧在远侧边沿，正侧面在纸背）
-        viewTransform: { threeQuarter: { sx: 0.6, dx: -26 }, side: { sx: 0.1, dx: -12 } },
+        // 扁平丝带、墨线描边、翻面露出深色背面、末端燕尾剪口
+        ribbon: { outlineWidth: 0.95, underside: 0.22, twist: 1.3, bendTwist: 0.8, fork: 0.6, minWidth: 0.72, sheen: 0.8 },
+        // 转身时丝带结随纸身压窄
+        viewTransform: { threeQuarter: { sx: PAPER_SX.threeQuarter }, side: { sx: PAPER_SX.side } },
       },
     ],
   };

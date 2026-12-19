@@ -10,8 +10,8 @@ import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
-/** 原设定配色：珊瑚红印泥、暖黄荧光（design/petpack.json） */
-export const STAMP_INK = 'rgba(234, 107, 88, 0.88)';
+/** 印泥取丝带与小印的朱红；荧光是暖黄 */
+export const STAMP_INK = 'rgba(223, 74, 47, 0.88)';
 export const HIGHLIGHT_INK = 'rgba(239, 198, 92, 0.45)';
 
 const MASS = BOOKMARK_CHARACTER.heightPx / 72;

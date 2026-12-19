@@ -99,7 +99,7 @@ export const PETS: ReadonlyArray<PetInfo> = [
     id: 'bookmark',
     name: nameOf(BOOKMARK_LOCALES, 'pet.name'),
     oneLiner: { zh: '在书页里长大的纸片精灵。爱读书，爱收拾，安静认真，偶尔有点得意。', en: 'A paper sprite raised between the pages of a book. Quiet, earnest, fond of tidying, and now and then a little proud of itself.' },
-    story: { zh: '米白的纸身中间有一道折线，底部是燕尾缺口，头顶别着银色回形针，侧边飘着一条珊瑚红丝带。它最喜欢在标题和正文上散步，看到读完的段落就忍不住盖个章。', en: 'An off-white paper body with a fold down the middle, a swallow-tail notch at the bottom, a silver paperclip on top and a coral ribbon at its side. It loves strolling along headings and text, and cannot resist stamping a paragraph you have finished.' },
+    story: { zh: '一张米白纸签，左上折了个角，底边剪成燕尾，头顶别着黄铜回形针，右上角系一条朱红丝带。它最喜欢在标题和正文上散步，看到读完的段落就忍不住盖个章。', en: 'An off-white paper tag with a dog-eared corner, a swallow-tail hem, a brass paper clip on top and a vermilion ribbon tied at one corner. It loves strolling along headings and text, and cannot resist stamping a paragraph you have finished.' },
     personality: BOOKMARK_PERSONALITY,
     schedule: 'day',
     scheduleText: SCHEDULE.day,

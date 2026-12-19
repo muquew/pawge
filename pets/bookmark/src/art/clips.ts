@@ -1,5 +1,5 @@
 /**
- * 书签精灵 2D 骨骼的手调片段（蓝图 2.5.2）：四个私有姿态，以及六个技能要用的动作姿态的加强版。
+ * 书签精灵 2D 骨骼的手调片段（蓝图 2.5.2）：四个私有姿态、技能要用的动作姿态，以及欢呼、爬、挂、被拖、下落这些舞台常用姿态的专门表演。
  * 其余姿态沿用占位片段 + rig.ts 的 decorate 修饰。
  *
  * 骨骼约定（见 rig.ts）：hip 旋转为正 = 身体前倾（朝 +x）；head 旋转为正 = 折线以上的半张纸向前折；
@@ -33,6 +33,8 @@ function armFront(armIds: readonly string[]): Record<string, ReadonlyArray<reado
 /** 平躺时髋的位置（与 rig.ts 的 flat 一致） */
 const HIP_Y = A.legL[1];
 const LIE_HIP: readonly [number, number] = [-24, -A.halfWidth - HIP_Y];
+/** 挂：从髋到回形针夹口的距离（荡秋千的半径，髋绕夹口转） */
+const HANG_R = HIP_Y - (A.topY - 10);
 
 export function bookmarkClips(armIds: readonly string[]): Record<string, RigClip> {
   const front = armFront(armIds);
@@ -69,14 +71,16 @@ export function bookmarkClips(armIds: readonly string[]): Record<string, RigClip
       duration: 1.8,
       loop: true,
       bones: {
-        head: { rotate: k1([0, 0], [0.5, 0.12], [0.9, -0.06], [1.3, 0.08], [1.8, 0]) },
+        // 纸顶朝举起的手歪过去，把回形针送到手边
+        hip: { rotate: k1([0, 0.1], [0.9, 0.14], [1.8, 0.1]) },
+        head: { rotate: k1([0, 0.5], [0.5, 0.62], [0.9, 0.5], [1.3, 0.6], [1.8, 0.5]) },
         armB: { rotate: k1([0, 0.2]) },
       },
       slots: front,
       ik: [
         {
           bones: ['armU', 'armL'],
-          target: k2([0, A.clip[0] + 2, A.clip[1] + 6], [0.5, A.clip[0] + 4, A.clip[1] + 4], [0.9, A.clip[0], A.clip[1] + 5], [1.3, A.clip[0] + 4, A.clip[1] + 4], [1.8, A.clip[0] + 2, A.clip[1] + 6]),
+          target: k2([0, 18.5, -57.5], [0.5, 20, -59.5], [0.9, 18, -58.5], [1.3, 20, -60], [1.8, 18.5, -57.5]),
           bend: -1,
         },
       ],
@@ -183,6 +187,74 @@ export function bookmarkClips(armIds: readonly string[]): Record<string, RigClip
       },
       slots: front,
     },
+    /** 欢呼：双臂举成 V 字、原地小跳两下，落地时纸身一压 */
+    cheer: {
+      duration: 0.8,
+      loop: true,
+      bones: {
+        hip: { translate: k2([0, 0, 0], [0.18, 0, -4], [0.36, 0, 0.6], [0.4, 0, 0], [0.58, 0, -4], [0.76, 0, 0.6], [0.8, 0, 0]) },
+        root: { scale: k2([0, 1, 1], [0.36, 1.05, 0.95, 'linear'], [0.44, 1, 1], [0.76, 1.05, 0.95, 'linear'], [0.8, 1, 1]) },
+        head: { rotate: k1([0, -0.06], [0.18, -0.12], [0.4, -0.04], [0.58, -0.12], [0.8, -0.06]) },
+        armU: { rotate: k1([0, -1.7], [0.18, -2.0], [0.4, -1.7], [0.58, -2.0], [0.8, -1.7]) },
+        armB: { rotate: k1([0, 1.7], [0.18, 2.0], [0.4, 1.7], [0.58, 2.0], [0.8, 1.7]) },
+        legL: { rotate: k1([0, 0], [0.18, 0.28], [0.36, 0], [0.58, 0.28], [0.8, 0]) },
+        legR: { rotate: k1([0, 0], [0.18, -0.28], [0.36, 0], [0.58, -0.28], [0.8, 0]) },
+      },
+    },
+    /** 爬：贴着墙面（+x），两臂交替往上够，两腿交替蹬，纸身随之左右轻摆 */
+    climb: {
+      duration: 1,
+      loop: true,
+      bones: {
+        hip: { translate: k2([0, 0, 0], [0.25, 0, -1.5], [0.5, 0, 0], [0.75, 0, -1.5], [1, 0, 0]), rotate: k1([0, 0.06], [0.5, -0.02], [1, 0.06]) },
+        head: { rotate: k1([0, 0.04], [0.5, -0.04], [1, 0.04]) },
+        armU: { rotate: k1([0, -2.5], [0.5, -1.5], [1, -2.5]) },
+        armB: { rotate: k1([0, 1.5], [0.5, 2.5], [1, 1.5]) },
+        legL: { rotate: k1([0, 0.1], [0.5, 0.6], [1, 0.1]), translate: k2([0, 0, 0], [0.5, 0, -2.5], [1, 0, 0]) },
+        legR: { rotate: k1([0, -0.6], [0.5, -0.1], [1, -0.6]), translate: k2([0, 0, -2.5], [0.5, 0, 0], [1, 0, -2.5]) },
+      },
+      slots: front,
+    },
+    /** 挂：用头顶的回形针夹住边缘，整张纸绕夹子荡秋千，手脚垂着跟着晃 */
+    hang: {
+      duration: 2.4,
+      loop: true,
+      bones: {
+        hip: {
+          rotate: k1([0, 0.07], [1.2, -0.07], [2.4, 0.07]),
+          translate: k2([0, -HANG_R * Math.sin(0.07), -HANG_R * (1 - Math.cos(0.07))], [1.2, HANG_R * Math.sin(0.07), -HANG_R * (1 - Math.cos(0.07))], [2.4, -HANG_R * Math.sin(0.07), -HANG_R * (1 - Math.cos(0.07))]),
+        },
+        armU: { rotate: k1([0, 0.12], [1.2, -0.05], [2.4, 0.12]) },
+        armB: { rotate: k1([0, 0.05], [1.2, -0.12], [2.4, 0.05]) },
+        legL: { rotate: k1([0, -0.1], [1.2, 0.12], [2.4, -0.1]) },
+        legR: { rotate: k1([0, -0.14], [1.2, 0.08], [2.4, -0.14]) },
+      },
+    },
+    /** 被拖：纸身斜着晃，双臂乱挥，两腿悬空乱蹬 */
+    dragged: {
+      duration: 0.7,
+      loop: true,
+      bones: {
+        hip: { rotate: k1([0, 0.16], [0.35, 0.04], [0.7, 0.16]) },
+        head: { rotate: k1([0, -0.1], [0.35, 0.06], [0.7, -0.1]) },
+        armU: { rotate: k1([0, -1.9], [0.18, -2.5], [0.35, -1.7], [0.52, -2.4], [0.7, -1.9]) },
+        armB: { rotate: k1([0, 2.4], [0.18, 1.8], [0.35, 2.5], [0.52, 1.7], [0.7, 2.4]) },
+        legL: { rotate: k1([0, 0.4], [0.18, -0.1], [0.35, 0.45], [0.52, 0], [0.7, 0.4]) },
+        legR: { rotate: k1([0, -0.2], [0.18, 0.35], [0.35, -0.1], [0.52, 0.4], [0.7, -0.2]) },
+      },
+    },
+    /** 下落：双臂高举乱划、两腿岔开，纸身被风吹得往后弯 */
+    fall: {
+      duration: 0.5,
+      loop: true,
+      bones: {
+        head: { rotate: k1([0, -0.16], [0.25, -0.22], [0.5, -0.16]) },
+        armU: { rotate: k1([0, -2.1], [0.25, -1.75], [0.5, -2.1]) },
+        armB: { rotate: k1([0, 1.75], [0.25, 2.1], [0.5, 1.75]) },
+        legL: { rotate: k1([0, 0.45], [0.25, 0.3], [0.5, 0.45]) },
+        legR: { rotate: k1([0, -0.3], [0.25, -0.45], [0.5, -0.3]) },
+      },
+    },
     /** 读：坐下，双手捧书在胸前，头一点一点（翻页时纸顶前倾） */
     read: {
       duration: 3,
@@ -203,8 +275,8 @@ export function bookmarkClips(armIds: readonly string[]): Record<string, RigClip
       loop: true,
       bones: {
         hip: { rotate: k1([0, 0.03], [0.3, -0.03], [0.6, 0.03]) },
-        armU: { rotate: k1([0, -2.5], [0.15, -2.85], [0.3, -2.5], [0.45, -2.85], [0.6, -2.5]) },
-        armL: { rotate: k1([0, -0.3], [0.15, 0.4], [0.3, -0.3], [0.45, 0.4], [0.6, -0.3]) },
+        armU: { rotate: k1([0, -2.1], [0.15, -2.25], [0.3, -2.1], [0.45, -2.25], [0.6, -2.1]) },
+        armL: { rotate: k1([0, 0.15], [0.15, 0.7], [0.3, 0.15], [0.45, 0.7], [0.6, 0.15]) },
         head: { rotate: k1([0, 0.06]) },
       },
       slots: front,

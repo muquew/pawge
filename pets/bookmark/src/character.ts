@@ -16,7 +16,7 @@ export const BOOKMARK_CHARACTER: CharacterSpec = {
   id: 'bookmark',
   heightPx: 72,
   footAnchor: 'bottomCenter',
-  palette: { base: '#FFF3E8', accent: '#EA6B58', outline: '#3C3633', shade: '#F0D9C8' },
+  palette: { base: '#F7F0E3', accent: '#D4412B', outline: '#2C2522', shade: '#E3D3BA' },
   poses: [...CORE_POSES, ...ACTION_POSES, ...BOOKMARK_PRIVATE_POSES],
   expressions: [...CORE_EXPRESSIONS, ...BOOKMARK_PRIVATE_EXPRESSIONS],
   markers: CONTACT_MARKERS,
@@ -34,12 +34,8 @@ export const BOOKMARK_CHARACTER: CharacterSpec = {
     kick: 'stomp',
     lick: 'grab',
   },
-  variants: [
-    { id: 'rig', nameKey: 'variant.rig', renderMode: 'canvas2d' },
-    { id: 'vector', nameKey: 'variant.vector', renderMode: 'canvas2d' },
-    { id: 'toon3d', nameKey: 'variant.toon3d', renderMode: 'webgl2' },
-  ],
-  defaultVariant: 'rig',
+  variants: [{ id: 'paper', nameKey: 'variant.paper', renderMode: 'canvas2d' }],
+  defaultVariant: 'paper',
 };
 
 /** 性格五维（蓝图 2.5.1）：安静认真、爱读爱整理 */

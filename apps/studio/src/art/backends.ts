@@ -18,7 +18,7 @@ import {
 } from '@pawge/kit-render-2d';
 import { buildPlaceholderGlb, createToonGltfPuppet } from '@pawge/kit-render-3d';
 import { createVerletChain } from '@pawge/kit-motion';
-import { BOOKMARK_CHARACTER, buildBookmarkGlb, buildBookmarkRigPack, createBookmarkVectorBody } from '@pawge/pet-bookmark';
+import { BOOKMARK_CHARACTER, createBookmarkPaperBody } from '@pawge/pet-bookmark';
 import { CHAMELEON_CHARACTER, chameleonPixelPack } from '@pawge/pet-chameleon';
 import { DUMMY_CHARACTER } from '@pawge/pet-dummy-box';
 
@@ -38,7 +38,7 @@ export interface BackendAssets {
   readonly atlas: AtlasPackV1;
   readonly glb: Uint8Array;
   /** 程序化矢量躯体；缺省为内置软团子 */
-  readonly vectorBody?: VectorBody | undefined;
+  readonly vectorBody?: (() => VectorBody) | undefined;
 }
 
 /** 对比台的一个评审对象：一个角色 + 参与并排的后端 + 各后端资产 */
@@ -64,10 +64,10 @@ export async function artSubjects(): Promise<ReadonlyArray<ArtSubject>> {
     { id: 'dummy-box', label: '灰盒（占位资产）', character: DUMMY_CHARACTER, backends: ['vector', 'rig', 'pixel', 'atlas'], assets: await placeholderAssets(DUMMY_CHARACTER) },
     {
       id: 'bookmark',
-      label: '书签精灵（P4.1 候选）',
+      label: '书签精灵',
       character: BOOKMARK_CHARACTER,
-      backends: ['rig', 'vector', 'toon3d'],
-      assets: { ...bookmarkBase, rig: buildBookmarkRigPack(BOOKMARK_CHARACTER), glb: buildBookmarkGlb(BOOKMARK_CHARACTER), vectorBody: createBookmarkVectorBody() },
+      backends: ['vector'],
+      assets: { ...bookmarkBase, vectorBody: createBookmarkPaperBody },
     },
     {
       id: 'chameleon',
@@ -86,7 +86,7 @@ export function renderModeOf(id: BackendId): 'canvas2d' | 'webgl2' {
 export function createPuppetFor(id: BackendId, character: CharacterSpec, assets: BackendAssets): PuppetAdapter {
   switch (id) {
     case 'vector':
-      return createProceduralVectorPuppet({ character, body: assets.vectorBody, chainFactory: createVerletChain });
+      return createProceduralVectorPuppet({ character, body: assets.vectorBody?.(), chainFactory: createVerletChain });
     case 'rig':
       return createRigPuppet({ character, pack: assets.rig, chainFactory: createVerletChain });
     case 'pixel':

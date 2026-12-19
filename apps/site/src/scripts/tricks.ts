@@ -79,9 +79,13 @@ export function startTricks(): void {
       }
       const sel = b.dataset['target'];
       const target = sel ? (document.querySelector(sel) ?? undefined) : undefined;
-      const ok = pawge.director.castSkill(b.dataset['skill'], { slotId, ...(target ? { target } : {}) });
-      if (ok) asked.add(`${b.dataset['pet'] ?? ''}:${b.dataset['skill'] ?? ''}`);
-      else say(m.busy);
+      // Marked before casting: the start event may fire while castSkill is still running
+      const key = `${b.dataset['pet'] ?? ''}:${b.dataset['skill'] ?? ''}`;
+      asked.add(key);
+      if (!pawge.director.castSkill(b.dataset['skill'], { slotId, ...(target ? { target } : {}) })) {
+        asked.delete(key);
+        say(m.busy);
+      }
     }
   });
 }

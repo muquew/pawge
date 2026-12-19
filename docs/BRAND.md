@@ -43,23 +43,24 @@
 
 **对比度规则**：珊瑚原色只做图标和装饰，文字一律用深珊瑚或墨色，都满足 WCAG 2.2 AA。深色模式的对应取值见 `apps/site/src/styles/site.css` 顶部的变量表，并由站点测试用 axe 逐页检查。
 
-宠物自己的配色属于宠物包（书签精灵 `#FFF3E8 / #EA6B58 / #3C3633`，像素变色龙 `#3F9E56 / #54CA72 / #102214`），不进入品牌色板；变色龙的淡绿 `#E3F3E6` 只用作它自己卡片的底色。
+宠物自己的配色属于宠物包（书签精灵 `#FBF6EE / #DF4A2F / #2A2420`，像素变色龙 `#52B068 / #D9E56B / #173837`），不进入品牌色板；变色龙的淡绿 `#E3F3E6` 只用作它自己卡片的底色。
 
 ## 3. 字体
 
 零第三方字体请求：
 
-- 拉丁字母与数字：**Inter**（可变字重，自托管在 `apps/site/public/fonts/`，SIL OFL 1.1）。
-- 中文：系统字体 `"PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei"`。
+- 展示标题（首屏、页面标题、分段标题、宠物名）：中文 **思源宋体 Heavy**（Noto Serif SC 900），拉丁 **Source Serif 4 Display Black**，均自托管、SIL OFL 1.1。中文按站上实际用字裁子集，流程见 `apps/site/fonts/README.md` 与 `docs/SITE_DESIGN.md` 第 7 节。
+- 正文与界面：拉丁字母与数字用 **Inter**（可变字重，自托管在 `apps/site/public/fonts/`，SIL OFL 1.1）；中文用系统字体 `"PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei"`。
+- 宋体只给展示标题；小标题、正文、按钮、表格一律黑体。
 - 等宽：`ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace`。
-- 字号层级：展示 88 / 页面标题 56 / 分段标题 46 / 小标题 22 / 正文 17 / 说明 14。标题字重 700–750，字距随字号收紧到 `-0.045em`。
+- 字号层级：展示 136（`clamp` 到手机 10.4vw）/ 页面标题 76 / 分段标题 56 / 小标题 21 / 正文 17 / 说明 14。宋体标题字重 900，字距 `-0.02em` 到 `-0.028em`。
 
 ## 4. 标语
 
 - 中文：把整张网页，变成它的小世界。
 - 英文：Turn any webpage into its little world.
 
-官网首屏标语整句用墨色；README 头图等门面素材里，第二行（“变成它的小世界。” / “into its little world.”）可以用珊瑚色。
+官网首屏与 README 头图的标语整句用墨色宋体，不再给第二行上珊瑚色。
 
 ## 5. 使用规范
 
@@ -79,9 +80,10 @@
 
 | 文件 | 尺寸 | 用途 |
 |---|---|---|
-| `.github/assets/banner-{light,dark}.png` | 2560×1280 | README 头图（深浅主题），由 `apps/studio/scripts/render-promo.mjs` 生成 |
-| `.github/assets/promo-{highlight,stamp,tongue}.png` | 1600×1120 | 矢量宣传插画：荧光笔、盖章、舌头叼字；画面不放文字说明，说明写在 README |
+| `.github/assets/banner-{light,dark}.png` | 2560×1280 | README 头图（深浅主题）：左边字标与标语，右边两张短片静帧，由 `apps/studio/scripts/render-promo.mjs` 生成 |
+| `.github/assets/film-{en,zh}.webp` | 800×450，15 fps，29.6 秒循环 | README 宣传短片的动图版；同一条片子的 1920×1080 MP4 用于社交平台与发布页，两者都由 `apps/studio/scripts/render-film.mjs` 生成 |
+| `.github/assets/still-{en,zh}-{pluck,tongue,stamp,camouflage}.jpg` | 1440×900 | README 静帧：从短片布景帧里截出的四个动作瞬间，同样由 `render-film.mjs` 生成 |
+| `.github/assets/studio.png` | 2560×1600 | README 的 Pet Studio 截图，由 `render-promo.mjs` 生成 |
 | `.github/assets/social-preview.png` · `social-preview-zh.png` | 1280×640 | GitHub 社交预览：墨色 Logo、字标和一句标语居中，不加其他元素 |
-| `.github/assets/demo.webp` | 800×450，12 fps | README 演示动图，两只宠物在演示文章页（`apps/studio/demo.html`）上表演，由 `apps/studio/scripts/record-demo.mjs` 录制 |
 | `.github/assets/architecture-{light,dark}.png` | 2400×1160 | README 架构图 |
 | `.github/assets/pet-{bookmark,chameleon}.png` | 透明底 | README 宠物介绍，由 `apps/studio/scripts/render-portraits.mjs` 生成 |

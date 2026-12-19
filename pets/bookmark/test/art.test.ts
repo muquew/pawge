@@ -4,6 +4,7 @@ import { createToonGltfPuppet, inspectGlb } from '@pawge/kit-render-3d';
 import { createVerletChain } from '@pawge/kit-motion';
 import { describePuppetConformance, frameInput, TEST_VIEWPORT, validateCapabilities } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
+import { BOOKMARK_DESIGN } from '../src/art/design.js';
 import { BOOKMARK_CHARACTER, buildBookmarkGlb, buildBookmarkRigPack, createBookmarkVectorBody } from '../src/index.js';
 
 const character = BOOKMARK_CHARACTER;
@@ -32,8 +33,8 @@ const CANDIDATES: ReadonlyArray<readonly [string, () => PuppetAdapter, 'canvas2d
 ];
 
 describe('书签精灵角色规格（蓝图 2.4、2.5）', () => {
-  it('色板沿用原设定；描边对白底 >= 3:1，暗色主题运行时描边对黑底 >= 3:1', () => {
-    expect(character.palette).toEqual({ base: '#FFF3E8', accent: '#EA6B58', outline: '#3C3633', shade: '#F0D9C8' });
+  it('色板与设定一致；描边对白底 >= 3:1，暗色主题运行时描边对黑底 >= 3:1', () => {
+    expect(character.palette).toEqual({ base: BOOKMARK_DESIGN.palette.base, accent: BOOKMARK_DESIGN.palette.accent, outline: BOOKMARK_DESIGN.palette.outline, shade: BOOKMARK_DESIGN.palette.shade });
     expect(contrast(character.palette.outline, '#ffffff')).toBeGreaterThanOrEqual(3);
     expect(contrast(toCss(darkThemeOutline(parseColor(character.palette.outline))), '#111111')).toBeGreaterThanOrEqual(3);
   });

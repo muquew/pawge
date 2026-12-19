@@ -19,7 +19,7 @@ export const POPUP_MESSAGES = {
     'action.disableAll': '停用全部网站',
     'section.pets': '宠物',
     'section.behavior': '行为',
-    'section.site': '本站',
+    'section.site': '这个网站',
     'section.rules': '站点规则',
     'section.memory': '记忆',
     'section.diagnostics': '诊断',
@@ -61,6 +61,7 @@ export const POPUP_MESSAGES = {
     'memory.cleared': '已清零',
     'diag.show': '查看诊断',
     'diag.none': '宠物不在运行，没有诊断',
+    'hint.allSites': '现在它只出现在你点过图标的网站。',
   },
   en: {
     'title': 'Pawge',
@@ -121,6 +122,7 @@ export const POPUP_MESSAGES = {
     'memory.cleared': 'Reset',
     'diag.show': 'Show diagnostics',
     'diag.none': 'Your pet is not running; no diagnostics',
+    'hint.allSites': 'For now it only shows up on sites where you clicked the icon.',
   },
 } as const;
 

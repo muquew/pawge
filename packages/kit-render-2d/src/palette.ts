@@ -54,8 +54,11 @@ const WHITE: Rgb = [255, 255, 255];
 /** 暗色主题描边提亮的下限比例与对比度目标（蓝图 2.4 第 3 条） */
 export const DARK_OUTLINE_MIN_LIFT = 0.18;
 export const OUTLINE_MIN_CONTRAST = 3;
-/** 自适应提亮的目标留 1% 余量：画到画布上要量化成 8 位整数，恰好 3:1 的颜色取整后可能落到 2.99 */
-const ADAPTIVE_MARGIN = 1.01;
+/**
+ * 自适应提亮的目标留 10% 余量：画到画布上要量化成 8 位整数，细墨线的抗锯齿边缘也会把实测对比拉低一截，
+ * 恰好 3:1 的颜色在 2 px 宽的四肢墨线上会量到 2.8–2.99
+ */
+const ADAPTIVE_MARGIN = 1.1;
 
 /**
  * 暗色主题下的描边：至少向白色提亮 18%，若仍不足 3:1（对 #111111），
@@ -72,6 +75,9 @@ export function darkThemeOutline(c: Rgb): Rgb {
   }
   return mix(c, WHITE, hi);
 }
+
+/** 拟态后保留的原色比例 */
+export const CAMO_KEEP = 0.22;
 
 export interface PaletteOptions {
   /** 拟态变色的过渡时长（秒），默认 0.4 */
@@ -130,7 +136,9 @@ export class PaletteRemapper {
       const baseL = luminance(this.#base.base);
       const rel = l - baseL; // 相对主色更亮 / 更暗
       out = rel >= 0 ? mix(this.#target, [255, 255, 255], Math.min(0.8, rel * 1.2)) : mix(this.#target, [0, 0, 0], Math.min(0.8, -rel * 1.2));
-      if (token === 'outline') out = mix(this.#target, [0, 0, 0], 0.55);
+      if (token === 'outline') out = mix(this.#target, [0, 0, 0], 0.6);
+      // 留一点原来的花纹：拟态后仍认得出是它（贴着白纸时是淡淡的一只，而不是一团灰白噪点）
+      out = mix(out, src, CAMO_KEEP);
     }
     if (this.#theme === 'dark' && token === 'outline') out = darkThemeOutline(out);
     return out;

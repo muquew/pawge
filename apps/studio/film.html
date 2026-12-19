@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pawge · film set</title>
+  </head>
+  <body>
+    <!-- 宣传短片的布景（scripts/render-film.mjs）：一篇普通文章，两只真宠物住在上面。文字按 ?lang= 由 src/film.ts 填入 -->
+    <header class="film-bar"><span></span><span></span><span></span><b class="film-url" data-t="url"></b></header>
+    <main class="film-page">
+      <article class="film-article">
+        <p class="film-kicker" data-t="kicker"></p>
+        <h1 id="film-title" data-t="title"></h1>
+        <p id="film-lead" data-t="lead"></p>
+        <blockquote id="film-quote"><p data-t="quote"></p></blockquote>
+      </article>
+      <aside class="film-side">
+        <section id="card-a" class="film-card">
+          <h2 data-t="cardA"></h2>
+          <p data-t="cardAText"></p>
+          <button id="film-save" type="button" data-t="save"></button>
+        </section>
+        <section id="film-nook" class="film-card film-nook">
+          <h2 data-t="nook"></h2>
+          <p data-t="nookText"></p>
+        </section>
+      </aside>
+    </main>
+    <script type="module" src="/src/film.ts"></script>
+  </body>
+</html>

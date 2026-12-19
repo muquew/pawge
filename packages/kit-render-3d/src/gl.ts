@@ -86,7 +86,8 @@ out vec4 o;
 void main() {
   vec2 p = (v_local / u_box.zw) * 2.0 - 1.0;
   float r = length(p);
-  float a = u_alpha * (1.0 - smoothstep(0.75, 1.0, r));
+  // 与 Canvas 2D 后端同一条衰减：贴地一小圈最实，向外平滑渐隐到边缘
+  float a = u_alpha * (1.0 - smoothstep(0.2, 1.0, r));
   if (a <= 0.0) discard;
   o = vec4(0.0, 0.0, 0.0, a);
 }`;

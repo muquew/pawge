@@ -140,8 +140,14 @@ test('首页控制栏：切换效果深度与宠物，换页后沿用', async ({
   await expect.poll(() => stageCount(page), { timeout: 15_000 }).toBe(1);
   const form = page.locator('#pet-controls');
   await expect(form).toBeVisible();
+  // 宠物沿视口底边行走，按在宠物身上的点击归宠物（蓝图 1.4）。1280×720 下控制栏首屏正好落在底边那一条，
+  // 先把它滚到视口上部再操作；路过的宠物仍可能挡一下，点空了就再点
+  await form.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 160));
   await form.locator('select[name="domEffects"]').selectOption('overlay-only');
-  await form.locator('input[name="pet"][value="chameleon"]').uncheck();
+  const chameleon = form.locator('input[name="pet"][value="chameleon"]');
+  await expect(async () => {
+    await chameleon.uncheck({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   // 每次改动都异步落到宠物上再写入本机：等两次改动都落盘
   const stored = (): Promise<{ pets: string[]; domEffects: string } | null> =>
     page.evaluate(() => JSON.parse(localStorage.getItem('pawge-site:prefs') ?? 'null') as { pets: string[]; domEffects: string } | null);

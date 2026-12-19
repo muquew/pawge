@@ -292,8 +292,8 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 - 内容：按蓝图 2.4 第 8 条与第 10 章阶段 4，在 Studio 对比台以同一角色并排做 2D 骨骼、程序化矢量、3D 平面化三套候选，按 2.4 美术底座八条约束自检。
 - **需用户拍板**：选定哪套为 `defaultVariant`、哪些保留为皮肤（审美决定）。届时在线程中给出对比截图与录屏并发决策卡。
 - 实现说明（P4.1）：
-  - 美术来源：旗舰宠物一律沿用旧 main 的原设定（2026-12-16 用户确认），不按蓝图文字重画。原设定（四张设定图与 `petpack.json`）已移入 `pets/bookmark/design/`。`apps/studio/scripts/gen-bookmark-design.ts` 把它换算到角色空间，生成 `src/art/design.ts`，三套候选共用这一份几何。
-  - 换算规则：站立高度（地面到纸签顶）为 72，色板取原设定数值。五官、眼皮、眉毛和嘴型按旧渲染器的表情参数预先展开成静态图元；蓝图词表里原设定没有的表情，按同一参数语法补齐。
+  - 美术来源：2026-12-16 起沿用旧 main 的原设定；2026-12-19 用户要求两只宠物保留身份、外形从零重画，不再参考旧 main。新设定手写在 `src/art/design.ts`（角色空间几何与色板），三套躯体共用；设定图 `pets/bookmark/design/*.png` 由 `apps/studio/scripts/render-design-sheets.mjs` 从真实躯体渲染。
+  - 几何约定：站立高度（地面到纸签顶）为 72。五官、眼皮、眉毛和嘴型是静态图元，表情按槽位组合；设定说明见 `pets/bookmark/design/README.md`。
   - 渲染底座的增量：
     - RigPack 附件颜色可写 `#rrggbb` 固定色，用于眼白、回形针、腮红和口腔，不参与映射。
     - 暗色主题的描边至少提亮 18%，仍不足 3:1 时自适应提亮到达标（蓝图 2.4 第 3、5 条已同步修订）。
@@ -321,7 +321,7 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 - 内容：`PixelPuppet` 方案、炮塔眼、调色板插值拟态、六个技能、怕生性格、`tongue` 招牌音。
 - 验收：同 P4.2。
 - 实现说明（P4.3）：
-  - 美术沿用旧 main 的像素变色龙（`drawPixelChameleon`）移植为 TS，写调色板索引；为满足蓝图 `heightPx 64` 整体缩到 0.76 倍，帧 72×72、`pixelScale 2`、8bpp、20 色（14 色随令牌插值，6 色固定）。`accent` 按蓝图取亮绿，不沿用旧稿珊瑚色。
+  - 美术（2026-12 重做）：逐像素手绘的部件精灵（`src/art/draw.ts`），按姿态拼装后写调色板索引；帧 72×72、`pixelScale 2`、8bpp、14 色（8 色随令牌插值，6 色固定）。设定见 `pets/chameleon/design/README.md`。
   - `PixelPack` 增量（蓝图 8.1 已同步）：多眼 `eyes`、表情的 `over` / `pupils` / `mouth`、`paletteSweepSec` 扫色拟态，片段逐帧 `look` / `eyes` / `mouth`；`PaletteRemapper.goal()` 公开过渡目标色。
   - 暗色描边自适应提亮留 1% 余量（2D / 3D 同源副本同步），修正 8 位取整后对比度停在 2.99 的情况。
   - 六个技能按蓝图 5.9：拟态（染成脚下表面色，持续 5s 后复原）、舌拉控件、舌摘标题字、背走小徽章（面积 ≤ 160×90）、卡片间跳跃与蜕皮仅自主施放；舌头是宠物自带的前景道具层。

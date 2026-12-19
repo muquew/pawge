@@ -414,7 +414,7 @@ describe('PixelPuppet', () => {
     const bodyY = 600 + (14 - 32) * g;
     const b0 = before.rgbAt(bodyX, bodyY);
     const b1 = after.rgbAt(bodyX, bodyY);
-    expect(b1[1]).toBeGreaterThan(b0[1] + 20);
+    expect(b1[1]).toBeGreaterThan(b0[1] + 12);
     // 眼白（索引 5，固定 #fff）
     // 身体高光是固定白（索引 5）；idle 两帧分别在第 5、6 行，取当前帧可能的两个位置之一为白即可
     const shineX = 400 + (7.5 - 12) * g;

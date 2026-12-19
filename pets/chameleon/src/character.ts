@@ -7,8 +7,9 @@ export const CHAMELEON_PRIVATE_POSES = ['x-tongueShot', 'x-camoFreeze', 'x-eyeSw
 export const CHAMELEON_PRIVATE_EXPRESSIONS = ['x-sneaky', 'x-blep'] as const;
 
 /**
- * 像素变色龙的角色规格（蓝图 2.5）：heightPx 64（地面到头冠）；外观沿用旧 main 的像素变色龙：
- * 绿色身体 #3F9E56、暗部 #27643D、深绿描边 #102214、侧纹亮绿 #54CA72（原画按主色派生的六级色阶）。
+ * 像素变色龙的角色规格（蓝图 2.5）：heightPx 64（地面到头冠）。造型为本仓库从零手绘的 72 × 72 像素精灵
+ * （设定见 design/README.md）：叶绿身体 #52B068、青绿暗部 #2D7B6A、墨绿描边 #173837、侧身黄绿纵纹 #D9E56B；
+ * 其余色阶由这四个色派生，伪装时随页面取色整体换色。
  * 描边对 #ffffff 的对比度 >= 3:1；暗色主题下由 PaletteRemapper 自适应提亮到对 #111111 >= 3:1（蓝图 2.4 第 3 条，测试断言）。
  * 方案：位打包像素（蓝图 2.3 美术后端矩阵为它指定的方案）。
  */
@@ -16,7 +17,7 @@ export const CHAMELEON_CHARACTER: CharacterSpec = {
   id: 'chameleon',
   heightPx: 64,
   footAnchor: 'bottomCenter',
-  palette: { base: '#3F9E56', accent: '#54CA72', outline: '#102214', shade: '#27643D' },
+  palette: { base: '#52B068', accent: '#D9E56B', outline: '#173837', shade: '#2D7B6A' },
   poses: [...CORE_POSES, ...ACTION_POSES, ...CHAMELEON_PRIVATE_POSES],
   expressions: [...CORE_EXPRESSIONS, ...CHAMELEON_PRIVATE_EXPRESSIONS],
   markers: CONTACT_MARKERS,

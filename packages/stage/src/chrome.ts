@@ -53,7 +53,9 @@ export class DefaultChrome implements StageChromeProvider {
     const box = this.#place(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors);
     el.style.left = `${String(box.x)}px`;
     el.style.top = `${String(box.y)}px`;
-    el.style.setProperty('--tail-x', `${String(Math.min(Math.max(payload.anchorX - box.x, 12), Math.max(12, w - 12)))}px`);
+    el.style.setProperty('--tail-x', `${String(Math.min(Math.max(payload.anchorX - box.x, 14), Math.max(14, w - 14)))}px`);
+    // 顶部放不下、改放到锚点下方时，尾巴朝上指回宠物
+    el.toggleAttribute('data-below', box.y > payload.anchorY);
     el.setAttribute('data-shown', '');
     const timer = payload.durationMs > 0 ? setTimeout(() => {
       this.hideBubble(payload.slotId);

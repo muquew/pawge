@@ -50,6 +50,7 @@ class Popup {
   readonly #t: (key: PopupKey) => string;
   readonly #root: HTMLElement;
   readonly #s: PopupState;
+  readonly #open = new Set<string>();
 
   constructor(api: ExtApi, root: HTMLElement) {
     this.#api = api;
@@ -124,65 +125,87 @@ class Popup {
     const t = this.#t;
     const s = this.#s;
     const page = this.#page;
-    this.#root.replaceChildren(
-      h('header', {}, [h('img', { class: 'logo', src: '../icons/icon-48.png', alt: '', width: '28', height: '28' }), h('h1', {}, [t('title')])]),
-      h('p', { class: 'status', 'data-testid': 'status', 'data-state': page?.state ?? 'none' }, [this.#statusText()]),
-      h('div', { class: 'row' }, [
-        h('button', { class: 'primary', 'data-key': 'summon', disabled: s.tabId === null || page?.state === 'running' || page?.state === 'off' || page?.state === 'yielded', onclick: () => void this.#summon() }, [t('action.summon')]),
-        s.allSites
-          ? h('button', { 'data-key': 'disable-all', onclick: () => void this.#setAllSites(false) }, [t('action.disableAll')])
-          : h('button', { 'data-key': 'enable-all', onclick: () => void this.#setAllSites(true) }, [t('action.enableAll')]),
+    const state = page?.state ?? 'none';
+    const parts: ReadonlyArray<Child> = [
+      h('header', {}, [h('img', { class: 'logo', src: '../icons/icon-48.png', alt: '', width: '24', height: '24' }), h('h1', {}, [t('title')])]),
+      h('div', { class: 'hero', 'data-state': state }, [
+        h('p', { class: 'status', 'data-testid': 'status', 'data-state': state }, [this.#statusText()]),
+        h('button', { class: 'primary', 'data-key': 'summon', disabled: s.tabId === null || state === 'running' || state === 'off' || state === 'yielded', onclick: () => void this.#summon() }, [t('action.summon')]),
       ]),
       this.#petsSection(),
       this.#behaviorSection(),
       this.#siteSection(),
+      s.allSites
+        ? null
+        : h('div', { class: 'callout' }, [
+          h('p', {}, [t('hint.allSites')]),
+          h('button', { 'data-key': 'enable-all', onclick: () => void this.#setAllSites(true) }, [t('action.enableAll')]),
+        ]),
       this.#rulesSection(),
       this.#memorySection(),
       this.#diagnosticsSection(),
-    );
+      s.allSites ? h('footer', {}, [h('button', { class: 'link', 'data-key': 'disable-all', onclick: () => void this.#setAllSites(false) }, [t('action.disableAll')])]) : null,
+    ];
+    this.#root.replaceChildren(...parts.filter((c): c is Node | string => c !== null && c !== false && c !== undefined));
     if (focusKey) this.#root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focusKey)}"]`)?.focus();
+  }
+
+  /** 可收起的次要分组：站点规则、记忆、诊断默认收起，展开状态在重绘之间保留 */
+  #fold(id: string, title: string, children: ReadonlyArray<Child>): HTMLElement {
+    const el = h('details', { class: 'fold', open: this.#open.has(id) }, [h('summary', { 'data-key': `fold-${id}` }, [title]), h('div', { class: 'fold-body' }, children)]);
+    el.addEventListener('toggle', () => {
+      if (el.open) this.#open.add(id);
+      else this.#open.delete(id);
+    });
+    return el;
   }
 
   #petsSection(): HTMLElement {
     const t = this.#t;
     const st = this.#s.settings;
-    return h('section', {}, [
-      h('h2', {}, [t('section.pets')]),
-      ...OFFICIAL_PET_NAMES.map((name) => {
+    return h('section', { class: 'pets', 'aria-labelledby': 'pets-title' }, [
+      h('h2', { id: 'pets-title' }, [t('section.pets')]),
+      h('div', { class: 'pet-grid' }, OFFICIAL_PET_NAMES.map((name) => {
         const on = st.pets.includes(name);
         const variants = PET_CATALOG[name].variants;
         const current = st.variants[name] ?? PET_CATALOG[name].defaultVariant;
-        return h('div', { class: 'row' }, [
+        return h('div', { class: 'pet', 'data-on': String(on) }, [
           h('label', {}, [
-            h('input', { type: 'checkbox', 'data-key': `pet-${name}`, checked: on, onchange: (e) => {
-              const checked = (e.target as HTMLInputElement).checked;
-              const pets = checked ? OFFICIAL_PET_NAMES.filter((n) => n === name || st.pets.includes(n)) : st.pets.filter((n) => n !== name);
-              void this.#save({ ...st, pets });
-            } }),
-            t(`pet.${name}`),
+            h('span', { class: 'pet-art', 'data-pet': name }, [h('img', { src: `art/${name}-${current}.png`, alt: '', 'data-pixel': String(current === 'pixel') })]),
+            h('span', { class: 'pet-name' }, [
+              h('input', { type: 'checkbox', 'data-key': `pet-${name}`, checked: on, onchange: (e) => {
+                const checked = (e.target as HTMLInputElement).checked;
+                const pets = checked ? OFFICIAL_PET_NAMES.filter((n) => n === name || st.pets.includes(n)) : st.pets.filter((n) => n !== name);
+                void this.#save({ ...st, pets });
+              } }),
+              t(`pet.${name}`),
+            ]),
           ]),
           variants.length > 1
             ? h('select', { 'aria-label': `${t(`pet.${name}`)} · ${t('label.variant')}`, 'data-key': `variant-${name}`, onchange: (e) => {
               const v = (e.target as HTMLSelectElement).value;
               void this.#save({ ...st, variants: { ...st.variants, [name]: v } });
             } }, variants.map((v) => h('option', { value: v, selected: v === current }, [t(`variant.${v}` as PopupKey)])))
-            : null,
+            : h('span', { class: 'pet-variant' }, [t(`variant.${current}` as PopupKey)]),
         ]);
-      }),
+      })),
     ]);
   }
 
   #behaviorSection(): HTMLElement {
     const t = this.#t;
     const st = this.#s.settings;
-    return h('section', {}, [
-      h('h2', {}, [t('section.behavior')]),
+    return h('section', { 'aria-labelledby': 'behavior-title' }, [
+      h('h2', { id: 'behavior-title' }, [t('section.behavior')]),
       h('div', { class: 'row' }, [
-        h('label', {}, [h('input', { type: 'checkbox', 'data-key': 'muted', checked: st.muted, onchange: (e) => void this.#save({ ...st, muted: (e.target as HTMLInputElement).checked }) }), t('label.muted')]),
+        h('label', { class: 'switch' }, [h('span', {}, [t('label.muted')]), h('input', { type: 'checkbox', 'data-key': 'muted', checked: st.muted, onchange: (e) => void this.#save({ ...st, muted: (e.target as HTMLInputElement).checked }) })]),
       ]),
-      h('div', { class: 'row' }, [
-        h('label', { for: 'freq' }, [t('label.activity')]),
-        h('select', { id: 'freq', 'data-key': 'freq', onchange: (e) => void this.#save({ ...st, skillFrequency: (e.target as HTMLSelectElement).value as SkillFrequency }) }, FREQS.map((f) => h('option', { value: f, selected: f === st.skillFrequency }, [t(`freq.${f}`)]))),
+      h('fieldset', { class: 'row segmented' }, [
+        h('legend', {}, [t('label.activity')]),
+        h('div', { class: 'seg' }, FREQS.map((f) => h('label', {}, [
+          h('input', { type: 'radio', name: 'freq', value: f, 'data-key': `freq-${f}`, checked: f === st.skillFrequency, onchange: () => void this.#save({ ...st, skillFrequency: f }) }),
+          h('span', {}, [t(`freq.${f}`)]),
+        ]))),
       ]),
       h('div', { class: 'row' }, [
         h('label', { for: 'fx' }, [t('label.effects')]),
@@ -199,13 +222,13 @@ class Popup {
     const rule: SiteRule = ruleFor(st, host) ?? { host, off: false, reduced: false, muted: false, allowAppPages: false };
     const own: SiteRule = rule.host === host ? rule : { ...rule, host };
     const toggle = (key: 'off' | 'reduced' | 'muted' | 'allowAppPages', label: PopupKey): HTMLElement =>
-      h('button', { 'aria-pressed': String(rule[key]), 'data-key': `site-${key}`, onclick: () => void this.#save(withRule(st, { ...own, [key]: !rule[key] })) }, [t(label)]);
+      h('button', { class: 'toggle', 'aria-pressed': String(rule[key]), 'data-key': `site-${key}`, onclick: () => void this.#save(withRule(st, { ...own, [key]: !rule[key] })) }, [t(label)]);
     const sessionOff = this.#s.sessionOff.includes(host);
     return h('section', {}, [
-      h('h2', {}, [`${t('section.site')} · ${host}`]),
-      h('div', { class: 'row' }, [
+      h('h2', {}, [t('section.site'), h('span', { class: 'host' }, [host])]),
+      h('div', { class: 'toggles' }, [
         toggle('off', 'site.off'),
-        h('button', { 'aria-pressed': String(sessionOff), 'data-key': 'site-session', onclick: () => void this.#sessionOff(host, !sessionOff) }, [t('site.sessionOff')]),
+        h('button', { class: 'toggle', 'aria-pressed': String(sessionOff), 'data-key': 'site-session', onclick: () => void this.#sessionOff(host, !sessionOff) }, [t('site.sessionOff')]),
         toggle('reduced', 'site.reduced'),
         toggle('muted', 'site.muted'),
         toggle('allowAppPages', 'site.allowApp'),
@@ -231,8 +254,7 @@ class Popup {
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') add();
     });
-    return h('section', {}, [
-      h('h2', {}, [t('section.rules')]),
+    return this.#fold('rules', st.siteRules.length > 0 ? `${t('section.rules')}（${String(st.siteRules.length)}）` : t('section.rules'), [
       st.siteRules.length === 0
         ? h('p', { class: 'hint' }, [t('rules.empty')])
         : h('ul', { class: 'rules' }, st.siteRules.map((r) => h('li', {}, [
@@ -245,19 +267,18 @@ class Popup {
 
   #memorySection(): HTMLElement {
     const t = this.#t;
-    return h('section', {}, [
-      h('h2', {}, [t('section.memory')]),
+    return this.#fold('memory', t('section.memory'), [
       ...OFFICIAL_PET_NAMES.map((name) => {
         const file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, 'data-key': `import-file-${name}`, onchange: (e) => {
           const f = (e.target as HTMLInputElement).files?.[0];
           if (f) void this.#import(name, f);
         } });
         return h('div', { class: 'row' }, [
-          h('label', {}, [t(`pet.${name}`)]),
+          h('span', { class: 'grow' }, [t(`pet.${name}`)]),
           h('button', { 'data-key': `export-${name}`, onclick: () => void this.#export(name) }, [t('memory.export')]),
           h('button', { 'data-key': `import-${name}`, onclick: () => { file.click(); } }, [t('memory.import')]),
           file,
-          h('button', { 'data-key': `clear-${name}`, onclick: () => void this.#clear(name) }, [this.#s.confirmClear === name ? t('memory.confirmClear') : t('memory.clear')]),
+          h('button', { class: this.#s.confirmClear === name ? 'danger' : undefined, 'data-key': `clear-${name}`, onclick: () => void this.#clear(name) }, [this.#s.confirmClear === name ? t('memory.confirmClear') : t('memory.clear')]),
         ]);
       }),
       h('p', { class: 'note', 'data-testid': 'note', role: 'status' }, [this.#s.note]),
@@ -267,8 +288,7 @@ class Popup {
   #diagnosticsSection(): HTMLElement {
     const t = this.#t;
     const d = this.#s.diagnostics;
-    return h('section', {}, [
-      h('h2', {}, [t('section.diagnostics')]),
+    return this.#fold('diagnostics', t('section.diagnostics'), [
       h('button', { 'data-key': 'diag', onclick: () => void this.#loadDiagnostics() }, [t('diag.show')]),
       d === 'none' ? h('p', { class: 'hint' }, [t('diag.none')]) : null,
       d && d !== 'none'

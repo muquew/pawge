@@ -24,7 +24,7 @@ function contrast(a: string, b: string): number {
 
 describe('像素变色龙角色规格（蓝图 2.4、2.5）', () => {
   it('色板沿用旧 main 的像素变色龙；描边对白底 >= 3:1，暗色主题运行时描边对黑底 >= 3:1', () => {
-    expect(character.palette).toEqual({ base: '#3F9E56', accent: '#54CA72', outline: '#102214', shade: '#27643D' });
+    expect(character.palette).toEqual({ base: '#52B068', accent: '#D9E56B', outline: '#173837', shade: '#2D7B6A' });
     expect(contrast(character.palette.outline, '#ffffff')).toBeGreaterThanOrEqual(3);
     expect(contrast(toCss(darkThemeOutline(parseColor(character.palette.outline))), '#111111')).toBeGreaterThanOrEqual(3);
   });
@@ -98,7 +98,7 @@ describe('像素变色龙的 PixelPack（蓝图 2.3、2.5.2）', () => {
     expect(PACK.paletteSweepSec ?? 0).toBeGreaterThan(0);
     const fixed = PACK.palette.filter((c) => 'color' in c);
     expect(fixed.length).toBe(6);
-    expect(PACK.palette.length - fixed.length).toBe(14);
+    expect(PACK.palette.length - fixed.length).toBe(8);
   });
 
   it('能力声明合规；每个姿态都画出非空包围盒；站立高度等于 heightPx（±10%），脚底在原点', () => {

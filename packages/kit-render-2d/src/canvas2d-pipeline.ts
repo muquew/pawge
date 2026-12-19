@@ -20,6 +20,9 @@ export interface Canvas2DPipelineOptions {
 /** 接触阴影完全消失的离地高度（px，× scale） */
 export const SHADOW_FADE_PX = 240;
 
+/** 接触阴影的径向衰减（半径比例 → 不透明度系数）：贴地的一小圈最实，边缘完全消失，不出现硬边 */
+const SHADOW_FALLOFF: ReadonlyArray<readonly [number, number]> = [[0, 1], [0.3, 0.9], [0.6, 0.5], [0.85, 0.15], [1, 0]];
+
 /**
  * 分层 Canvas 2D 标准合成器（蓝图 8.1 第 1 条）：
  * Pass 1 每层按内容包围盒扩缩并预置视口变换（SlotSurface.begin）、像素风吸附；
@@ -73,12 +76,16 @@ export class Canvas2DPipeline implements RenderPipeline {
     const ctx = layer.begin(union(paint, shadow) ?? paint) as CanvasRenderingContext2D;
 
     // Pass 3a：统一接触阴影（第 2.4 节第 2 条，后端不自绘）
+    // 柔边：中心最深、向外渐隐（与 WebGL 后端的着色器同一条衰减曲线），颜色取暖墨而不是纯黑
     if (fade > 0) {
       ctx.save();
       ctx.globalAlpha = (this.#opts.shadowOpacity ?? 0.22) * fade;
-      ctx.fillStyle = '#000';
+      ctx.transform(1, 0, 0, ry / rx, loco.x, sy);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+      for (const [at, a] of SHADOW_FALLOFF) g.addColorStop(at, `rgba(34,28,24,${String(a)})`);
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.ellipse(loco.x, sy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }

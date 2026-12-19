@@ -1,7 +1,7 @@
 import type { ContactMarker } from '@pawge/contracts';
 import { frameInput } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { BLINK_SEC, ExpressionBlender, GazeAndTurnSolver, HitTestHelper, PaletteRemapper, contrastRatio, darkThemeOutline, parseColor, ParticlePool, SpriteAnimator } from '../src/index.js';
+import { BLINK_SEC, CAMO_KEEP, ExpressionBlender, GazeAndTurnSolver, HitTestHelper, PaletteRemapper, contrastRatio, darkThemeOutline, parseColor, ParticlePool, SpriteAnimator } from '../src/index.js';
 
 describe('ParticlePool：120 粒子零 GC', () => {
   it('满了覆盖最老的；存活数不超过容量；寿命到期归零', () => {
@@ -84,12 +84,13 @@ describe('PaletteRemapper', () => {
     expect(() => parseColor('teal')).toThrow();
   });
 
-  it('拟态：令牌平滑过渡到目标色的明暗变体，保持明暗关系；还原后回到原色', () => {
+  it('拟态：令牌平滑过渡到目标色的明暗变体（留 CAMO_KEEP 的原色），保持明暗关系；还原后回到原色', () => {
     const r = new PaletteRemapper(palette, { transitionSec: 0.4 });
     for (let i = 0; i < 120; i++) r.step(1 / 60, [40, 160, 60], 'light');
     const base = r.rgb('base');
-    expect(Math.abs(base[0] - 40)).toBeLessThan(3);
-    expect(Math.abs(base[1] - 160)).toBeLessThan(3);
+    const src = parseColor(palette.base);
+    expect(Math.abs(base[0] - (40 + (src[0] - 40) * CAMO_KEEP))).toBeLessThan(3);
+    expect(Math.abs(base[1] - (160 + (src[1] - 160) * CAMO_KEEP))).toBeLessThan(3);
     const lum = (c: readonly number[]): number => 0.2126 * (c[0] ?? 0) + 0.7152 * (c[1] ?? 0) + 0.0722 * (c[2] ?? 0);
     expect(lum(r.rgb('outline'))).toBeLessThan(lum(base));
     for (let i = 0; i < 120; i++) r.step(1 / 60, null, 'light');

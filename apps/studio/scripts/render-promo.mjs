@@ -2,7 +2,8 @@
 /**
  * 渲染门面宣传图（README 头图与三张矢量插画，docs/ART_DIRECTION.md 第 5 节）：
  * 宠物取自真实躯体后端（portrait.html），页面、纸张、荧光笔、印章等全部是矢量。
- * 先 `pnpm --filter @pawge/studio build`，再 `node apps/studio/scripts/render-promo.mjs`。
+ * 先 `pnpm --filter @pawge/studio build` 与 `pnpm --filter @pawge/site build`（标题宋体子集由官网构建生成），
+ * 再 `node apps/studio/scripts/render-promo.mjs`。
  */
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -14,6 +15,17 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(HERE, '../dist');
 const REPO = resolve(HERE, '../../..');
 const LOGO = await readFile(join(REPO, 'brand/pawge-logo-coral.svg'), 'utf8');
+/** 标题字体与官网相同（docs/SITE_DESIGN.md 第 7 节）：拉丁用 Source Serif 4 Display Black，中文用思源宋体 Heavy 子集 */
+const fontData = async (/** @type {string} */ rel) => {
+  try {
+    return (await readFile(join(REPO, 'apps/site/public/fonts', rel))).toString('base64');
+  } catch {
+    throw new Error(`缺少 apps/site/public/fonts/${rel}：先运行 pnpm --filter @pawge/site build`);
+  }
+};
+const FONTS = `@font-face{font-family:"Pawge Serif Latin";font-weight:900;src:url(data:font/woff2;base64,${await fontData('source-serif-display-black-latin.woff2')}) format("woff2")}
+@font-face{font-family:"Pawge Serif ZH";font-weight:900;src:url(data:font/woff2;base64,${await fontData('display-zh.woff2')}) format("woff2")}`;
+const SERIF = '"Pawge Serif Latin","Pawge Serif ZH",serif';
 
 /** 宣传图用到的宠物立绘：名字 → portrait.html 查询参数（size 为站高 CSS 像素，dpr 决定清晰度） */
 const PETS = /** @type {Record<string, Record<string, string | number>>} */ ({
@@ -35,7 +47,7 @@ const SANS = '"Inter","HarmonyOS Sans SC","PingFang SC","Noto Sans SC",sans-seri
 /** @param {keyof typeof THEMES} theme */
 function css(theme) {
   const c = THEMES[theme];
-  return `
+  return `${FONTS}
   *{box-sizing:border-box;margin:0}
   body{width:var(--w);height:var(--h);overflow:hidden;background:${c.bg};color:${c.ink};font-family:${SANS};position:relative;-webkit-font-smoothing:antialiased}
   .glow{position:absolute;border-radius:50%;filter:blur(30px);background:radial-gradient(closest-side,${c.glowA},transparent 70%),radial-gradient(closest-side at 30% 60%,${c.glowB},transparent 70%)}
@@ -47,7 +59,7 @@ function css(theme) {
   .url{margin:0 auto;font:500 10.5px/1 ${SANS};color:${c.soft};background:${c.card};border:1px solid ${c.line};border-radius:6px;padding:6px 0;width:46%;text-align:center}
   .body{position:absolute;inset:36px 0 0 0;padding:28px 32px}
   .kick{font:700 9.5px/1 ${SANS};letter-spacing:.14em;text-transform:uppercase;color:${c.deep};margin-bottom:8px}
-  .title{font:750 30px/1.15 ${SANS};letter-spacing:-.04em;margin-bottom:12px}
+  .title{font:900 30px/1.1 ${SERIF};letter-spacing:-.02em;margin-bottom:12px}
   .text{font:400 13px/1.85 ${SANS};color:${c.ink};margin-bottom:10px}
   .text.dim{color:${c.soft}}
   mark{color:inherit;background:linear-gradient(100deg,transparent .15em,${c.mark} .25em,${c.mark} calc(100% - .3em),transparent calc(100% - .15em)) 0 62%/100% .62em no-repeat;padding:0 .1em}
@@ -59,9 +71,9 @@ function css(theme) {
   .card small{display:block;font:400 11.5px/1.6 ${SANS};color:${c.soft};margin-top:6px}
   .btn{display:inline-block;margin-top:10px;font:600 10.5px/1 ${SANS};padding:6px 11px;border-radius:999px;background:${c.btn};color:${c.btnInk}}
   .wm{font:800 34px/1 ${SANS};letter-spacing:-.03em}
-  .tag{font:800 52px/1.06 ${SANS};letter-spacing:-.04em}
-  .tag em{font-style:normal;color:${c.accent}}
-  .zh{font:500 17px/1.5 ${SANS};color:${c.soft};letter-spacing:.04em}
+  .tag{font:900 60px/1.02 ${SERIF};letter-spacing:-.025em}
+  .tag em{font-style:normal}
+  .zh{font:900 22px/1.4 ${SERIF};color:${c.soft};text-spacing-trim:trim-both}
   .facts{font:500 13px/1 ${SANS};color:${c.soft};display:flex;gap:18px}
   .facts b{color:${c.ink};font-weight:650}
   svg{position:absolute;overflow:visible}`;
@@ -88,9 +100,9 @@ function banner(P, theme) {
   const W = { x: 690, y: 170, w: 520, h: 360 };
   return `<div class="glow" style="left:560px;top:40px;width:800px;height:620px"></div>
   <div style="position:absolute;left:84px;top:150px;display:flex;align-items:center;gap:14px"><div style="width:52px;height:52px">${LOGO.replace('<svg ', '<svg width="52" height="52" ')}</div><span class="wm">Pawge</span></div>
-  <div class="tag" style="position:absolute;left:82px;top:240px">Turn any webpage<br><em>into its little world.</em></div>
-  <div class="zh" style="position:absolute;left:84px;top:372px">把整张网页，变成它的小世界。</div>
-  <div class="facts" style="position:absolute;left:84px;top:430px"><span><b>Open source</b></span><span>One script tag</span><span>Zero network requests</span><span>React · Vue · Svelte</span></div>
+  <div class="tag" style="position:absolute;left:82px;top:236px">Turn any webpage<br><em>into its little world.</em></div>
+  <div class="zh" style="position:absolute;left:84px;top:384px">把整张网页，变成它的小世界。</div>
+  <div class="facts" style="position:absolute;left:84px;top:440px"><span><b>Open source</b></span><span>One script tag</span><span>Zero network requests</span><span>React · Vue · Svelte</span></div>
   ${win(W.x, W.y, W.w, W.h, 'your-site.com/blog/the-life-of-a-page', `
     <div style="width:290px"><div class="kick">Essay · 3 min read</div><div class="title">The life of a page</div>
     <div class="text">Every open book holds a little unread time. <mark>A bookmark remembers where you stopped,</mark> and which sentence you lingered on.</div>

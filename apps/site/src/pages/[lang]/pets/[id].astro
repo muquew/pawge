@@ -35,7 +35,7 @@ const traitLine = zh
         <img class:list={{ pixel }} src={hero.src} alt={zh ? `${pet.name[lang]}的立绘` : `${pet.name[lang]} portrait`} width={hero.w} height={hero.h} />
       </div>
       <div>
-        <p class="crumbs"><a href={href(lang, 'pets/')}>{zh ? '宠物' : 'Pets'}</a></p>
+        <p class="crumbs"><a href={href(lang, 'pets/')}>{zh ? '全部宠物' : 'All pets'}</a></p>
         <h1 id="pet-title" class="title-1">{pet.name[lang]}</h1>
         <p class="lead">{pet.oneLiner[lang]}</p>
         <p class="story">{pet.story[lang]}</p>
@@ -55,7 +55,6 @@ const traitLine = zh
   <section class="section subtle" aria-labelledby="traits-heading">
     <div class="container split">
       <div>
-        <p class="eyebrow">{zh ? '性格' : 'Personality'}</p>
         <h2 id="traits-heading" class="title-2">{zh ? '五个维度，一种脾气。' : 'Five traits, one temper.'}</h2>
         <p class="lead section-lead">{traitLine}</p>
         <p class="muted small rhythm">{pet.scheduleText[lang]}</p>
@@ -83,7 +82,6 @@ const traitLine = zh
   <section class="section" aria-labelledby="variants">
     <div class="container">
       <div class="section-head">
-        <p class="eyebrow">{zh ? '画法' : 'Art styles'}</p>
         <h2 id="variants" class="title-2">{pet.variants.length > 1 ? (zh ? `同一只宠物，${String(pet.variants.length)} 种画法。` : `One pet, ${String(pet.variants.length)} ways to draw it.`) : (zh ? '一笔一格，全是代码画的。' : 'Every pixel, drawn in code.')}</h2>
         <p class="lead">{pet.variants.length > 1
           ? (zh ? '性格和技能都一样，只换身体的画法。点“换成这种”，页面上的它会当场换装。' : 'Same personality, same skills, a different way of drawing the body. Press “Use this style” and the pet on this page changes on the spot.')
@@ -95,7 +93,7 @@ const traitLine = zh
           return (
             <div class:list={['variant', { 'is-active': v.id === pet.defaultVariant }]} data-variant-card={v.id}>
               {art && <div class="variant-art" data-pawge-ignore><img class:list={{ pixel: v.id === 'pixel' }} src={art.src} alt="" width={art.w} height={art.h} loading="lazy" /></div>}
-              <h3>{v.name[lang]}{v.id === pet.defaultVariant && <span class="tag">{zh ? '默认' : 'Default'}</span>}</h3>
+              <h3>{v.name[lang]}{pet.variants.length > 1 && v.id === pet.defaultVariant && <span class="badge">{zh ? '默认' : 'Default'}</span>}</h3>
               <p>{v.desc[lang]}</p>
               {pet.variants.length > 1 && <button type="button" class="button small js-only" hidden data-variant={v.id} data-pet={pet.id} aria-pressed="false">{zh ? '换成这种' : 'Use this style'}</button>}
             </div>
@@ -108,7 +106,6 @@ const traitLine = zh
   <section class="section subtle" aria-labelledby="skills">
     <div class="container">
       <div class="section-head">
-        <p class="eyebrow">{zh ? '技能' : 'Skills'}</p>
         <h2 id="skills" class="title-2">{zh ? `${String(pet.skills.length)} 个技能，按一下就演。` : `${String(pet.skills.length)} skills. Press to play.`}</h2>
         <p class="lead">{zh ? '每张卡片里都有一个真实的页面元素，宠物会对着它表演。' : 'Each card holds a real page element for the pet to perform on.'}</p>
       </div>
@@ -124,9 +121,9 @@ const traitLine = zh
       <div class="skills">
         {pet.skills.map((s) => (
           <article class="skill" aria-labelledby={`skill-${s.id}`}>
-            <h3 id={`skill-${s.id}`}>{s.name[lang]}{s.signature && <span class="tag accent">{zh ? '拿手好戏' : 'Signature'}</span>}</h3>
+            <h3 id={`skill-${s.id}`}>{s.name[lang]}{s.signature && <span class="badge accent">{zh ? '拿手好戏' : 'Signature'}</span>}</h3>
             <p>{s.desc[lang]}</p>
-            <div class="skill-meta"><span class="tag">{TRIGGER[s.trigger]}</span><span class="tag">{TIER[s.maxTier]}</span></div>
+            <p class="skill-meta"><span>{TRIGGER[s.trigger]}</span><span>{TIER[s.maxTier]}</span></p>
             <div class="skill-demo" id={`demo-${s.id}`}>
               {s.demo === 'heading' && <h4>{demoText.heading}</h4>}
               {(s.demo === 'paragraph' || s.demo === 'card') && <p>{demoText.paragraph}</p>}
@@ -138,7 +135,7 @@ const traitLine = zh
             <div class="skill-foot">
               {s.trigger === 'auto'
                 ? <p>{zh ? '它觉得时候到了，自己会做。' : 'It does this on its own when the moment is right.'}</p>
-                : <><p>{zh ? '对着上面的元素演一遍' : 'Performs on the element above'}</p><button type="button" class="button primary small js-only" hidden data-skill={s.id} data-pet={pet.id} data-target={s.demo === 'none' ? '' : `#demo-${s.id} > :first-child`}>{zh ? '演示' : 'Play'}</button></>}
+                : <><p>{zh ? '对着上面的元素演一遍' : 'Performs on the element above'}</p><button type="button" class="button small play js-only" hidden data-skill={s.id} data-pet={pet.id} data-target={s.demo === 'none' ? '' : `#demo-${s.id} > :first-child`}><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.8v12.4a1 1 0 0 0 1.5.86l10-6.2a1 1 0 0 0 0-1.72l-10-6.2A1 1 0 0 0 8 5.8z" /></svg>{zh ? '演示' : 'Play'}</button></>}
             </div>
           </article>
         ))}

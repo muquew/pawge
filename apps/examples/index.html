@@ -9,13 +9,14 @@
   <body>
     <main class="page">
       <h1>Pawge 接入示例</h1>
-      <ul>
-        <li><a href="./esm.html">ESM 入口</a></li>
-        <li><a href="./iife.html">单标签 IIFE（超严苛 CSP）</a></li>
-        <li><a href="./react.html">React</a></li>
-        <li><a href="./vue.html">Vue</a></li>
-        <li><a href="./svelte.html">Svelte</a></li>
-        <li><a href="./element.html">Web Component</a></li>
+      <p class="lead">同一只宠物，六种接法。每个示例都是能直接运行的最小页面。</p>
+      <ul class="examples">
+        <li><a href="./esm.html"><strong>ESM 入口</strong><span>打包工具里按需引入，宠物按需加载。</span><code>import { createPawge }</code></a></li>
+        <li><a href="./iife.html"><strong>单标签 IIFE</strong><span>一行 script，放进最严格的 CSP 站点也能跑。</span><code>&lt;script src="pawge.iife.js"&gt;</code></a></li>
+        <li><a href="./react.html"><strong>React</strong><span>组件挂载即上台，卸载即离场。</span><code>&lt;PawgeCompanion /&gt;</code></a></li>
+        <li><a href="./vue.html"><strong>Vue</strong><span>同一套配置，写成 Vue 组件。</span><code>&lt;PawgeCompanion /&gt;</code></a></li>
+        <li><a href="./svelte.html"><strong>Svelte</strong><span>Svelte 5 组件，响应式改配置。</span><code>&lt;PawgeCompanion /&gt;</code></a></li>
+        <li><a href="./element.html"><strong>Web Component</strong><span>不依赖任何框架的自定义元素。</span><code>&lt;pawge-companion&gt;</code></a></li>
       </ul>
     </main>
     <script type="module" src="/src/index.ts"></script>

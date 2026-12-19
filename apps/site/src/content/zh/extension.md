@@ -11,6 +11,14 @@
 
 ## 控制台
 
+<figure class="shot">
+  <picture>
+    <source srcset="/images/extension-popup-dark.png" media="(prefers-color-scheme: dark)" />
+    <img src="/images/extension-popup.png" alt="Pawge 扩展控制台：顶部是宠物当前状态，下面是两只宠物的立绘卡片、静音与活跃度、以及这个网站的开关" width="360" height="780" loading="lazy" />
+  </picture>
+  <figcaption>控制台：宠物在哪儿、谁在场、这个网站怎么待它，一眼看完。</figcaption>
+</figure>
+
 点工具栏图标打开控制台：
 
 - 选择宠物与美术方案，开关静音，调整活跃度与效果深度；

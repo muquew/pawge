@@ -11,6 +11,14 @@ The extension does **not** request `tabs`, `history`, `cookies`, `webRequest` or
 
 ## The console
 
+<figure class="shot">
+  <picture>
+    <source srcset="/images/extension-popup-dark.png" media="(prefers-color-scheme: dark)" />
+    <img src="/images/extension-popup.png" alt="The Pawge extension console: the pet’s status on top, then cards for both pets, sound and activity, and switches for this site" width="360" height="780" loading="lazy" />
+  </picture>
+  <figcaption>The console: where your pet is, who is out, and how it treats this site, at a glance.</figcaption>
+</figure>
+
 Click the toolbar icon to open the console:
 
 - choose a pet and its art style, toggle sound, set activity and effect depth;

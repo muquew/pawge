@@ -8,7 +8,7 @@ export { createFxLayers, eraseOccluders, type FxLayers, type FxLayersOptions, ty
 export { ParticlePool, PARTICLE_CAPACITY, type EmitOptions, type ParticleKind } from './particles.js';
 export { GazeAndTurnSolver, type GazeOptions, type GazeState } from './gaze.js';
 export { ExpressionBlender, BLINK_SEC, type ExpressionOptions, type ExpressionState } from './expression.js';
-export { PaletteRemapper, parseColor, toCss, mix, relativeLuminance, contrastRatio, darkThemeOutline, DARK_OUTLINE_MIN_LIFT, OUTLINE_MIN_CONTRAST, type PaletteOptions, type PaletteToken, type Rgb } from './palette.js';
+export { PaletteRemapper, CAMO_KEEP, parseColor, toCss, mix, relativeLuminance, contrastRatio, darkThemeOutline, DARK_OUTLINE_MIN_LIFT, OUTLINE_MIN_CONTRAST, type PaletteOptions, type PaletteToken, type Rgb } from './palette.js';
 export { SpriteAnimator, type SpriteClip } from './sprite.js';
 export { HitTestHelper, HIT_SIZE, HIT_ALPHA } from './hit-test.js';
 export { union, intersects } from './geometry.js';

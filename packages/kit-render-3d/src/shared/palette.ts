@@ -74,6 +74,9 @@ export function darkThemeOutline(c: Rgb): Rgb {
   return mix(c, WHITE, hi);
 }
 
+/** 拟态后保留的原色比例 */
+export const CAMO_KEEP = 0.22;
+
 export interface PaletteOptions {
   /** 拟态变色的过渡时长（秒），默认 0.4 */
   readonly transitionSec?: number | undefined;
@@ -131,7 +134,9 @@ export class PaletteRemapper {
       const baseL = luminance(this.#base.base);
       const rel = l - baseL; // 相对主色更亮 / 更暗
       out = rel >= 0 ? mix(this.#target, [255, 255, 255], Math.min(0.8, rel * 1.2)) : mix(this.#target, [0, 0, 0], Math.min(0.8, -rel * 1.2));
-      if (token === 'outline') out = mix(this.#target, [0, 0, 0], 0.55);
+      if (token === 'outline') out = mix(this.#target, [0, 0, 0], 0.6);
+      // 留一点原来的花纹：拟态后仍认得出是它（贴着白纸时是淡淡的一只，而不是一团灰白噪点）
+      out = mix(out, src, CAMO_KEEP);
     }
     if (this.#theme === 'dark' && token === 'outline') out = darkThemeOutline(out);
     return out;

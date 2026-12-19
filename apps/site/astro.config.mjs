@@ -59,7 +59,10 @@ function rebase(base) {
           const file = join(root, rel);
           if (rel.endsWith('.html')) {
             const html = await readFile(file, 'utf8');
-            const next = html.replace(/(\s(?:href|src|poster|action)=)(["'])([^"']*)\2/g, (_, attr, q, url) => `${attr}${q}${fix(url)}${q}`);
+            const next = html
+              .replace(/(\s(?:href|src|poster|action)=)(["'])([^"']*)\2/g, (_, attr, q, url) => `${attr}${q}${fix(url)}${q}`)
+              // srcset 是逗号分隔的“地址 描述符”列表，逐项加前缀
+              .replace(/(\ssrcset=)(["'])([^"']*)\2/g, (_, attr, q, list) => `${attr}${q}${list.split(',').map((c) => c.trim().replace(/^\S+/, fix)).join(', ')}${q}`);
             if (next !== html) await writeFile(file, next);
           } else if (rel.endsWith('.css')) {
             const css = await readFile(file, 'utf8');

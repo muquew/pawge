@@ -49,17 +49,18 @@
 
 零第三方字体请求：
 
-- 拉丁字母与数字：**Inter**（可变字重，自托管在 `apps/site/public/fonts/`，SIL OFL 1.1）。
-- 中文：系统字体 `"PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei"`。
+- 展示标题（首屏、页面标题、分段标题、宠物名）：中文 **思源宋体 Heavy**（Noto Serif SC 900），拉丁 **Source Serif 4 Display Black**，均自托管、SIL OFL 1.1。中文按站上实际用字裁子集，流程见 `apps/site/fonts/README.md` 与 `docs/SITE_DESIGN.md` 第 7 节。
+- 正文与界面：拉丁字母与数字用 **Inter**（可变字重，自托管在 `apps/site/public/fonts/`，SIL OFL 1.1）；中文用系统字体 `"PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei"`。
+- 宋体只给展示标题；小标题、正文、按钮、表格一律黑体。
 - 等宽：`ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace`。
-- 字号层级：展示 88 / 页面标题 56 / 分段标题 46 / 小标题 22 / 正文 17 / 说明 14。标题字重 700–750，字距随字号收紧到 `-0.045em`。
+- 字号层级：展示 136（`clamp` 到手机 10.4vw）/ 页面标题 76 / 分段标题 56 / 小标题 21 / 正文 17 / 说明 14。宋体标题字重 900，字距 `-0.02em` 到 `-0.028em`。
 
 ## 4. 标语
 
 - 中文：把整张网页，变成它的小世界。
 - 英文：Turn any webpage into its little world.
 
-官网首屏标语整句用墨色；README 头图等门面素材里，第二行（“变成它的小世界。” / “into its little world.”）可以用珊瑚色。
+官网首屏与 README 头图的标语整句用墨色宋体，不再给第二行上珊瑚色。
 
 ## 5. 使用规范
 

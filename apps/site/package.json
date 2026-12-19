@@ -6,8 +6,8 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build && node build/extension-downloads.mjs",
+    "dev": "node build/display-font.mjs && astro dev",
+    "build": "node build/display-font.mjs && astro build && node build/extension-downloads.mjs",
     "preview": "astro preview",
     "e2e": "pnpm run build && playwright test",
     "test": "vitest run"
@@ -24,6 +24,7 @@
     "@types/node": "^22.20.8",
     "astro": "^7.5.2",
     "lighthouse": "^13.9.0",
+    "subset-font": "2.10.0",
     "vite": "^8.4.3"
   }
 }

@@ -1,0 +1,1 @@
+import{t as e}from"./lang-redirect.Dri0audb.js";e();

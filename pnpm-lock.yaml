@@ -522,9 +522,6 @@ importers:
       '@pawge/kit-render-2d':
         specifier: workspace:*
         version: link:../../packages/kit-render-2d
-      '@pawge/kit-render-3d':
-        specifier: workspace:*
-        version: link:../../packages/kit-render-3d
       '@pawge/kit-skills':
         specifier: workspace:*
         version: link:../../packages/kit-skills

@@ -34,7 +34,7 @@ const CHAMELEON_POSES = ['idle', 'walk', 'run', 'jump', 'climb', 'x-tailHang', '
 const EXPRESSIONS = ['neutral', 'happy', 'joy', 'curious', 'focused', 'surprised', 'shy', 'sleepy', 'annoyed', 'sad', 'dizzy', 'love'];
 
 /** 动作要停在有表演的那一刻 */
-const POSE_T = /** @type {Record<string, number>} */ ({ walk: 0.35, run: 0.2, jump: 0.35, fall: 0.2, wave: 0.7, cheer: 0.775, read: 1.2, sit: 1.5, sleep: 1.5, climb: 0.816, hang: 3.0, dragged: 0.6, 'x-adjustClip': 0.9, 'x-pageTurn': 0.8, 'x-yawn': 0.5, 'x-sleepInCard': 1.5, 'x-curlSleep': 1.5, 'x-wake': 0.55, 'x-plane': 0.6, 'x-flip': 0.35, 'x-tongueShot': 0.7, 'x-camoFreeze': 0.8, 'x-eyeSwivel': 0.3, 'x-tailHang': 0.8, stomp: 0.2, coverEyes: 1.2 });
+const POSE_T = /** @type {Record<string, number>} */ ({ walk: 0.35, run: 0.2, jump: 0.12, fall: 0.2, wave: 0.7, cheer: 0.775, read: 1.2, sit: 1.5, sleep: 1.5, climb: 0.816, hang: 3.0, dragged: 0.6, 'x-adjustClip': 0.9, 'x-pageTurn': 0.8, 'x-yawn': 0.5, 'x-sleepInCard': 1.5, 'x-curlSleep': 1.5, 'x-wake': 0.55, 'x-plane': 0.6, 'x-flip': 0.35, 'x-tongueShot': 0.7, 'x-camoFreeze': 0.42, 'x-eyeSwivel': 0.3, 'x-tailHang': 0.8, stomp: 0.2, coverEyes: 1.2 });
 /**
  * 需要场景件才读得懂的姿态（按宠物分）：插在卡片里的那张卡片、尾巴勾住的卡片下沿、扒着往上爬的那面墙、伪装时脚下那块荧光黄。
  * 书签精灵挂在自己的丝带上，丝带往上那一截已经说明了，不再加道具。

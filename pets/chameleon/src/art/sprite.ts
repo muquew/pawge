@@ -56,6 +56,8 @@ export const CHAMELEON_PIXEL_PALETTE: ReadonlyArray<PixelColor> = [
  */
 export const TONGUE_COLOR = '#ea71bd';
 export const TONGUE_LIGHT = '#f89cc0';
+/** The glint on the sticky ball (PA2's palest pink). */
+export const TONGUE_SHINE = '#fbcdd6';
 /** The sprite's ink (palette token "outline"): the tongue's outline is the same line as the body's. */
 export const TONGUE_OUTLINE = '#211f30';
 
@@ -168,6 +170,76 @@ function cutRight(g: Grid, x: number, y0: number, y1: number): Grid {
   const out = g.clone();
   for (let y = y0; y <= y1; y++) for (let c = x; c < FRAME_W; c++) out.put(c, y, 0);
   return seal(out);
+}
+
+/**
+ * Lean the body: row y moves round((pivot - y) * k) pixels forward (k > 0) or back (k < 0), at most `cap` pixels;
+ * the feet stay put. With a cap the whole head moves as one block (eyes and casque keep their shape) and only the
+ * neck, torso and legs slant.
+ */
+function lean(g: Grid, k: number, pivot = ANCHOR.y - 2, cap = Infinity): Grid {
+  const out = new Grid();
+  for (let y = 0; y < FRAME_H; y++) {
+    const r = Math.round((pivot - y) * k);
+    const s = Math.sign(r) * Math.min(cap, Math.abs(r));
+    for (let x = 0; x < FRAME_W; x++) out.put(x + s, y, g.at(x, y));
+  }
+  return out;
+}
+
+/**
+ * Curve a hanging body: rows below y0 move forward by amount · t² (t from 0 at y0 to 1 at the bottom row), so the
+ * body bows and the head swings out toward the viewer. One pixel per row at most, so the outline stays unbroken.
+ */
+function bow(g: Grid, amount: number, y0: number): Grid {
+  const out = new Grid();
+  const y1 = FRAME_H - 1;
+  for (let y = 0; y < FRAME_H; y++) {
+    const t = y <= y0 ? 0 : (y - y0) / (y1 - y0);
+    const s = Math.round(amount * t * t);
+    for (let x = 0; x < FRAME_W; x++) out.put(x + s, y, g.at(x, y));
+  }
+  return out;
+}
+
+/** Drop stray outline pixels that no longer touch any colour (left behind by an edit). */
+function tidy(g: Grid): Grid {
+  const out = g.clone();
+  for (let y = 0; y < FRAME_H; y++)
+    for (let x = 0; x < FRAME_W; x++) {
+      if (g.at(x, y) !== OUTLINE) continue;
+      let lone = true;
+      for (let dy = -1; dy <= 1 && lone; dy++) for (let dx = -1; dx <= 1; dx++) if (g.at(x + dx, y + dy) > OUTLINE) lone = false;
+      if (lone) out.put(x, y, 0);
+    }
+  return out;
+}
+
+/** Erase every pixel inside the box (inclusive). */
+function cutBox(g: Grid, x0: number, y0: number, x1: number, y1: number): Grid {
+  const out = g.clone();
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.put(x, y, 0);
+  return out;
+}
+
+/** Copy the coloured pixels of `src` inside the box onto empty pixels of `g`, moved by (dx, dy). */
+function pasteBox(g: Grid, src: Grid, box: readonly [number, number, number, number], dx: number, dy: number): Grid {
+  const out = g.clone();
+  const [x0, y0, x1, y1] = box;
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const c = src.at(x, y);
+      if (c !== 0 && out.at(x + dx, y + dy) === 0) out.put(x + dx, y + dy, c);
+    }
+  return out;
+}
+
+const PINKS: ReadonlySet<number | undefined> = new Set([INDEX['p'], INDEX['P'], INDEX['q']]);
+
+/** Top row of the casque (the first pink row): how high the head rides in a frame. */
+function headTop(g: Grid): number {
+  for (let y = 0; y < FRAME_H; y++) for (let x = 0; x < FRAME_W; x++) if (PINKS.has(g.at(x, y))) return y;
+  return 0;
 }
 
 /** Mirror around the anchor (facing the other way, e.g. turning its back). */
@@ -324,6 +396,48 @@ const f = (g: () => Grid, lift = true) => (): Built => build(g(), lift);
  */
 const tongueCut = (g: () => Grid, x: number, row: number) => (): Built => build(cutRight(g(), x, row - 3, row + 3), false, [x, row]);
 
+/**
+ * Running: PA2's run cycle leaning into the stride, the tail streaming out behind instead of curled. The curl is cut
+ * off at the rump and PA2's own stretched-out tail (the tongue-shot lunge, tongue06) is set on in its place, at the
+ * height the rump rides in that frame.
+ */
+const STREAM_TAIL: readonly [number, number, number, number] = [0, 29, 29, 40];
+function running(n: number): Grid {
+  const src = RN(n);
+  const ride = headTop(src) - headTop(RN(0));
+  let g = lean(seal(cutBox(src, 0, 22, 28, 37)), 0.2, ANCHOR.y - 2, 3);
+  const dy = -4 + Math.round(ride / 2);
+  const row = 36 + dy;
+  let left = FRAME_W;
+  for (let x = 0; x < FRAME_W; x++)
+    if (g.at(x, row) !== 0) {
+      left = x;
+      break;
+    }
+  g = pasteBox(g, TG(6), STREAM_TAIL, left - STREAM_TAIL[2], dy);
+  return tidy(seal(g));
+}
+
+/** Take-off: legs pushed out straight, leaning back so the head points up. */
+const leaping = (n: number): Grid => lean(stretch(RN(n), 3), -0.08);
+/** Top of a jump: legs tucked up under the body. */
+const tucked = (n: number): Grid => fold(I(n), 3);
+
+/**
+ * Cheering: PA2's head-back, mouth-open wind-up frame (tongue03/04) on stretched legs, with the near arm thrown up
+ * past the jaw (the stub under the chin is redrawn as a raised arm).
+ */
+const RAISED_ARM = ['...##', '..#gG#', '..#tg#', '.#tg#', '.#tg#', '#tg#', '#t#'];
+function cheering(n: 3 | 4, lift: number): Grid {
+  let g = cutBox(stretch(TG(n), 2), 40, 32, FRAME_W - 1, 37);
+  g = seal(g);
+  stamp(g, RAISED_ARM, 39, 27);
+  return shift(tidy(seal(g)), 0, -lift);
+}
+
+/** Hanging by the tail, the body bowed so the head comes up and round toward you. */
+const bowed = (n: number, amount: number): Grid => tidy(seal(bow(PW(`tailHang${String(n)}`), amount, 16)));
+
 /** Sitting: legs folded under, breathing by a pixel. */
 const sitting = (n: number, down: number): (() => Built) => f(() => shift(fold(I(n), 2), 0, down));
 
@@ -361,21 +475,23 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   // frames), a quick lick, up on its toes for a peek. The fidget frames keep the eyes as drawn (eyes per frame)
   idle: idleWithFidgets(),
   walk: { frames: range(8).map((n) => f(() => RN(n))), ms: 85, gait: true, markers: { footDown: [1, 5] } },
-  run: { frames: range(8).map((n) => f(() => RN(n))), ms: 55, gait: true, markers: { footDown: [1, 5] } },
-  jump: { frames: [f(() => stretch(I(0), 2)), f(() => stretch(I(1), 2))], ms: 140 },
-  fall: { frames: [f(() => stretch(RN(2), 1)), f(() => stretch(RN(3), 1))], ms: 140 },
+  // Run: leaning into it, the tail streaming out behind (walk keeps PA2's upright cycle)
+  run: { frames: range(8).map((n) => f(() => running(n))), ms: 55, gait: true, markers: { footDown: [1, 5] } },
+  // Jump: pushes off with straight legs, head up, then tucks the legs at the top; falling it reaches down to land
+  jump: { frames: [f(() => leaping(2)), f(() => leaping(3)), f(() => tucked(0)), f(() => tucked(1))], ms: [90, 110, 150, 220], loop: false },
+  fall: { frames: [f(() => tucked(1)), f(() => lean(stretch(RN(3), 2), 0.05))], ms: [140, 200], loop: false },
   land: { frames: [f(() => fold(I(0), 2)), f(() => fold(I(0), 1)), f(() => I(0))], ms: [90, 90, 120], loop: false, markers: { landImpact: 0 } },
   // Climb: upright against the wall on its right (PA2's head-up wind-up head), hand and foot take turns
   climb: { frames: range(4).map((n) => f(() => PW(`climb${String(n)}`), false)), ms: 85, gait: true, markers: { footDown: [0, 2] }, eyes: 'hidden' },
   // A chameleon hangs by its tail: upside down, the tail run up to a curl over the ledge, swaying
-  hang: { frames: range(4).map((n) => f(() => PW(`tailHang${String(n)}`), false)), ms: 300, eyes: 'hidden' },
+  hang: { frames: range(4).map((n) => f(() => bowed(n, 6), false)), ms: 300, eyes: 'hidden' },
   sit: { frames: [sitting(0, 0), sitting(4, 0), sitting(8, 0), sitting(4, 0)], ms: 320 },
   // Lying down awake: PA2's squash frame pressed flat (legs folded away)
   lie: { frames: [f(() => fold(RN(5), 2)), f(() => fold(RN(5), 3))], ms: 900 },
   // Asleep: flat on its belly, eyes shut, a nose bubble that grows on the in-breath
   sleep: { frames: [f(() => PW('sleep0'), false), f(() => PW('sleep1'), false)], ms: 900, eyes: 'hidden' },
-  // Picked up by the tail: dangles upside down, paws paddling
-  dragged: { frames: range(4).map((n) => f(() => PW(`tailHang${String(n)}`), false)), ms: 110, eyes: 'hidden' },
+  // Picked up by the tail: dangles upside down, curled right up toward whoever holds it, paws paddling
+  dragged: { frames: range(4).map((n) => f(() => bowed(n, 8), false)), ms: 110, eyes: 'hidden' },
   thrown: { frames: [f(() => HT(2), false), f(() => HT(3), false)], ms: 100, eyes: 'hidden' },
   dizzy: { frames: [f(() => HT(3), false), f(() => shift(HT(3), 1, 0), false), f(() => HT(4), false), f(() => shift(HT(3), -1, 0), false)], ms: 150, eyes: 'hidden' },
   peek: { frames: [f(() => fold(I(0), 2)), f(() => fold(I(1), 2))], ms: 500 },
@@ -385,14 +501,15 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   // —— action poses ——
   // Wave: the arms are tucked under the head, so it says hello the way it cheers, with a little hop
   wave: { frames: [f(() => I(0)), f(() => shift(stretch(I(1), 1), 0, -1)), f(() => shift(stretch(I(2), 1), 0, -2)), f(() => shift(stretch(I(3), 1), 0, -1))], ms: 120 },
-  cheer: { frames: [f(() => RN(1)), f(() => shift(stretch(RN(2), 1), 0, -2)), f(() => shift(stretch(RN(3), 1), 0, -3)), f(() => shift(RN(4), 0, -1))], ms: 120 },
+  // Cheer: crouches, then hops with its head thrown back, mouth open and an arm up
+  cheer: { frames: [f(() => fold(TG(3), 1), false), f(() => cheering(3, 3), false), f(() => cheering(4, 4), false), f(() => cheering(3, 2), false)], ms: 120, eyes: 'hidden', mouth: 'baked' },
   stretch: { frames: [f(() => HT(4), false), f(() => stretch(HT(4), 1), false), f(() => stretch(HT(4), 2), false), f(() => stretch(HT(4), 2), false)], ms: [160, 160, 260, 400], eyes: 'hidden' },
   look: { frames: range(13).map((n) => f(() => I(n))), ms: 120 },
   read: { frames: [sitting(0, 0), sitting(6, 0)], ms: 600 },
   shrug: { frames: [f(() => I(0)), f(() => stretch(I(4), 1)), f(() => stretch(I(8), 1))], ms: [120, 260, 260], loop: false },
   windup: { frames: [f(() => TG(1), false), f(() => TG(2), false)], ms: [140, 400], loop: false, eyes: 'hidden' },
   // Stomp: knee up, head thrown back, then the squash frame as the foot slams down
-  stomp: { frames: [f(() => PW('stomp0'), false), f(() => PW('stomp1'), false), f(() => PW('stomp2'), false), f(() => I(0))], ms: [110, 170, 90, 200], loop: false, markers: { footDown: 2 }, eyes: 'hidden' },
+  stomp: { frames: [f(() => lean(PW('stomp0'), -0.05), false), f(() => lean(PW('stomp1'), -0.1), false), f(() => PW('stomp2'), false), f(() => I(0))], ms: [110, 170, 90, 200], loop: false, markers: { footDown: 2 }, eyes: 'hidden' },
   press: { frames: [f(() => stretch(I(0), 1)), f(() => fold(I(0), 2)), f(() => fold(I(0), 1))], ms: [100, 120, 160], loop: false, markers: { handHit: 1 } },
   push: { frames: [f(() => TG(3), false), f(() => TG(4), false), f(() => TG(5), false)], ms: [120, 200, 200], loop: false, markers: { handHit: 1 }, eyes: 'hidden' },
   pull: { frames: [tongueCut(() => TG(9), 41 + OX, 23 + OY), tongueCut(() => shift(TG(9), -1, 0), 40 + OX, 23 + OY)], ms: 140, markers: { grabClose: 0 }, eyes: 'hidden', mouth: 'baked' },
@@ -425,7 +542,7 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   'x-camoFreeze': { frames: [f(() => fold(I(0), 1)), f(() => fold(I(0), 1)), f(() => fold(I(6), 1))], ms: [1400, 900, 1100] },
   // Eye swivel: up on its toes, the turret eye turning back, up, down and forward while the far eye flicks
   'x-eyeSwivel': { frames: range(4).map((n) => f(() => PW(`look${String(n)}`), false)), ms: [520, 420, 520, 380], eyes: 'hidden' },
-  'x-tailHang': { frames: range(4).map((n) => f(() => PW(`tailHang${String(n)}`), false)), ms: 300, eyes: 'hidden' },
+  'x-tailHang': { frames: range(4).map((n) => f(() => bowed(n, 6), false)), ms: 300, eyes: 'hidden' },
 };
 
 class FrameTable {

@@ -359,8 +359,8 @@ interface Plane {
 
 const PLANE: { readonly n: P; readonly t: P; readonly r: P; readonly k: P } = { n: [40, -30], t: [-30, -50], r: [-30, -33], k: [-19, -18] };
 /** The face rides near the nose, upright and a little smaller; the clip becomes a fin on the tail. */
-const PLANE_FACE_AT: P = [8, -38];
-const PLANE_FACE_SCALE = 0.62;
+const PLANE_FACE_AT: P = [-3, -38.5];
+const PLANE_FACE_SCALE = 0.82;
 const PLANE_FIN_AT: P = [-25, -47];
 const PLANE_FIN_SCALE = 0.55;
 /** Body texture points that land on the plane's corners. */

@@ -34,8 +34,8 @@ const DPR = 2;
 /** 两只宠物都站到开场位置之后，再等这么久才开拍（落地、回头、站稳） */
 const SETTLE = 1.5;
 /** 布景只拍到这一刻（宠物退场、页面复原之后），之后的画面全在字幕层 */
-const WORLD_END = 22.0;
-const DURATION = 29.6;
+const WORLD_END = 25.0;
+const DURATION = 32.6;
 
 /**
  * 排期（成片秒）：[时刻, 宠物序号, 动作, 目标选择器]。动作是技能 id，或 goto（走到某个元素上）、unmount（退场）。
@@ -58,30 +58,44 @@ const CASTS = /** @type {Array<[number, number, string, string]>} */ ([
   [11.8, 0, 'goto', '#card-a'],
   [12.4, 0, 'fold-corner', '#card-a'],
   [12.6, 1, 'goto', '#film-nook'],
-  // 最后一段又回到变色龙藏进黄色里：片子以它开头，也以它结尾（随后黄色从阅读角漫出来铺满全屏）
+  // 书签精灵走到卡片右上角要五秒多（约 18.2 秒折角、18.7 秒折好），变色龙这期间每两秒被叫回阅读角中间一次，不从边上溜下去
   [14.6, 1, 'goto', '#film-nook'],
-  [15.6, 1, 'camouflage', '#film-nook'],
-  [21.0, -1, 'unmount', ''],
+  [16.6, 1, 'goto', '#film-nook'],
+  // 折完角才轮到最后一段：变色龙又藏进黄色里。片子以它开头，也以它结尾（随后黄色从阅读角漫出来铺满全屏）
+  [18.6, 1, 'camouflage', '#film-nook'],
+  [24.0, -1, 'unmount', ''],
 ]);
 
+/** 右侧窗口的两种形状（左边留给标题）：main 框左栏；side 窄一些、高一些，框右栏两张卡片（上沿要装下站在卡片顶上的书签精灵和它的气泡） */
+const WINDOWS = {
+  main: { x: 660, y: 96, w: 1176, h: 888, r: 24 },
+  side: { x: 788, y: 30, w: 920, h: 1010, r: 24 },
+};
+
+/** 一个 CSS 像素在成片里放大 k 倍（窗口装下 H / zoom 高的布景）：k 取 0.5 的整倍时，变色龙的一个美术像素（2 CSS 像素）正好是整数个成片像素 */
+function zoomFor(/** @type {'main' | 'side'} */ win, /** @type {number} */ k) {
+  return (k * H) / WINDOWS[win].h;
+}
+
 /**
- * 镜头（成片秒）：t 起用 move 秒推到新机位。win：全屏，或右侧窗口的三种形状（wide 与整页同比例、main 框左栏、side 框右栏），
+ * 镜头（成片秒）：t 起用 move 秒推到新机位。win：全屏，或右侧窗口的两种形状（main 框左栏、side 框右栏），
  * 换镜头时窗口的位置和大小一起过渡；focus：布景里的焦点（选择器 + 偏移，或坐标）；zoom：1 为窗口刚好装下整页的高度。
  * 取景规矩：窗口边缘只落在空白处，不切半个字（右栏镜头框不到左栏大标题的最后一个字母）。
- * @typedef {{ t: number, move: number, win: 'full' | 'wide' | 'main' | 'side', focus: [string, number, number] | [number, number], zoom: number }} Shot
+ * @typedef {{ t: number, move: number, win: 'full' | 'main' | 'side', focus: [string, number, number] | [number, number], zoom: number }} Shot
  */
 const SHOTS = /** @type {Shot[]} */ ([
-  // 开场近景：左边缘落在正文分隔线的右端之外，画面里不露半截线
+  // 开场近景（每个美术像素 5 个成片像素）：左边缘落在正文分隔线的右端之外，画面里不露半截线
   { t: 0, move: 0, win: 'full', focus: ['#film-nook', 0.06, -0.55], zoom: 2.5 },
-  { t: 3.3, move: 0.75, win: 'wide', focus: [960, 540], zoom: 1 },
-  // 右栏：从书签精灵站在卡片顶上时的台词气泡，到阅读角卡片的底边
-  { t: 6.1, move: 0.6, win: 'side', focus: ['#film-nook', 0, -1.62], zoom: 1.565 },
+  // 拉远到整页 1:1（一个美术像素 2 个成片像素）：纸飞机滑过整页都在画面里，宠物也不至于缩成一点；片名排在引文下面的空白里
+  { t: 3.3, move: 0.75, win: 'full', focus: [960, 540], zoom: 1 },
+  // 右栏（每个美术像素 3 个成片像素）：从书签精灵站在卡片顶上时的台词气泡，到阅读角卡片的底边
+  { t: 6.1, move: 0.6, win: 'side', focus: ['#film-nook', 0, -1.83], zoom: zoomFor('side', 1.5) },
   // 左栏：整行大标题到引文，窗口顶边落在地址栏下面
   { t: 9.1, move: 0.6, win: 'main', focus: ['#film-title', 0, 1.14], zoom: 1.37 },
-  { t: 13.1, move: 0.6, win: 'side', focus: ['#film-nook', 0, -1.62], zoom: 1.565 },
-  // 变色龙再藏一次：慢慢推近一点，四边仍落在空白处
-  { t: 16.7, move: 2.4, win: 'side', focus: ['#film-nook', 0, -1.4], zoom: 1.62 },
-  { t: 19.8, move: 0.8, win: 'full', focus: [960, 540], zoom: 1 },
+  // 变色龙再藏一次：机位不动，像素保持整倍
+  { t: 13.1, move: 0.6, win: 'side', focus: ['#film-nook', 0, -1.83], zoom: zoomFor('side', 1.5) },
+  // 拉回整页：两只宠物在原位多待一秒，再退场（24 秒），接“页面原样还你”
+  { t: 22.4, move: 0.8, win: 'full', focus: [960, 540], zoom: 1 },
 ]);
 
 /**
@@ -99,12 +113,6 @@ const STILLS = [
 /** 静帧上方与左侧的留白（CSS 像素） */
 const STILL_PAD = 56;
 
-/** 右侧窗口的三种形状（左边留给标题）：wide 与整页同为 16:9，main 框左栏，side 窄一些、框右栏两张卡片 */
-const WINDOWS = {
-  wide: { x: 660, y: 209, w: 1176, h: 662, r: 24 },
-  main: { x: 660, y: 96, w: 1176, h: 888, r: 24 },
-  side: { x: 788, y: 96, w: 920, h: 888, r: 24 },
-};
 
 const COPY = {
   zh: {
@@ -138,7 +146,7 @@ const COPY = {
 }[LANG];
 
 /** 字幕层的时刻（成片秒）：[入, 出] */
-const TITLE_T = { reveal: [3.75, 5.95], beats: [[6.45, 8.95], [9.45, 12.95], [13.45, 16.45], [16.95, 19.55]], payoff: [21.3, 22.9], flood: 22.85, claim: [23.15, 25.55], end: 25.65 };
+const TITLE_T = { reveal: [4.0, 5.95], beats: [[6.45, 8.95], [9.45, 12.95], [13.45, 18.95], [19.45, 22.15]], payoff: [24.3, 25.9], flood: 25.85, claim: [26.15, 28.55], end: 28.65 };
 /** 黄色从阅读角漫出来：全景机位下阅读角的中心（CSS 像素，与布景同坐标） */
 const FLOOD_AT = [1500, 637];
 
@@ -439,9 +447,18 @@ for (let i = 0; i < frames; i++) {
   }
   const cx = Math.min(W - cw / 2, Math.max(cw / 2, s.cx));
   const cy = Math.min(H - ch / 2, Math.max(ch / 2, s.cy));
+  let x0 = (cx - cw / 2) * DPR;
+  let y0 = (cy - ch / 2) * DPR;
+  // 机位停稳、变色龙的一个美术像素（2 CSS 像素）正好是整数个成片像素时，截取框的左上角吸到美术像素格上，
+  // 像素画的每一格都落在整像素上，不糊边、不忽宽忽窄
+  const art = (2 * s.h) / ch;
+  if (Math.abs(art - Math.round(art)) < 1e-6) {
+    x0 = Math.round(x0 / (2 * DPR)) * 2 * DPR;
+    y0 = Math.round(y0 / (2 * DPR)) * 2 * DPR;
+  }
   plan.push({
     world: Math.min(i, worldFrames - 1),
-    crop: [(cx - cw / 2) * DPR, (cy - ch / 2) * DPR, cw * DPR, ch * DPR].map((n) => Math.round(n)),
+    crop: [x0, y0, cw * DPR, ch * DPR].map((n) => Math.round(n)),
     win: [s.x, s.y, s.w, s.h, s.r].map((n) => Math.round(n)),
   });
 }
@@ -543,7 +560,7 @@ function titlesHtml(changeCount) {
     })
     .join('');
   const [p0, p1] = TITLE_T.payoff;
-  // 收尾那句排在引文下面（最后一个镜头是 1:1 的整页），跟着布景的实际排版走
+  // 片名和收尾那句都排在引文下面（这两个镜头都是 1:1 的整页），跟着布景的实际排版走
   const q = rects['#film-quote'];
   const payoffTop = q ? q.y + q.h + 56 : 800;
   const [c0, c1] = TITLE_T.claim;
@@ -560,10 +577,11 @@ body { position: relative; color: #16130f; font-family: "Bricolage Grotesque", "
 .big { font: ${display}; letter-spacing: ${zh ? '0' : '-0.022em'}; font-variation-settings: "opsz" 96; }
 .big .accent { background: linear-gradient(transparent 52%, #ffe14a 52%, #ffe14a 92%, transparent 92%); }
 .small { margin-top: 30px; font: 600 26px/1.35 "Bricolage Grotesque", "PingFang SC", "Noto Sans CJK SC", sans-serif; color: #736c62; }
-.panel, .reveal { position: absolute; left: 112px; width: 520px; top: 50%; transform: translateY(-50%); }
+.panel { position: absolute; left: 112px; width: 520px; top: 50%; transform: translateY(-50%); }
+.reveal { position: absolute; left: 160px; top: ${String(Math.round(payoffTop))}px; display: flex; align-items: baseline; gap: 40px; }
 .panel .big { font-size: ${zh ? '84px' : '78px'}; }
-.reveal .big { font: 750 150px/1 "Bricolage Grotesque", sans-serif; letter-spacing: -0.03em; font-variation-settings: "opsz" 96; }
-.reveal .small { font: ${display}; font-size: ${zh ? '54px' : '46px'}; letter-spacing: ${zh ? '0' : '-0.016em'}; color: #16130f; margin-top: 26px; }
+.reveal .big { font: 750 124px/1 "Bricolage Grotesque", sans-serif; letter-spacing: -0.03em; font-variation-settings: "opsz" 96; }
+.reveal .small { font: ${display}; font-size: ${zh ? '54px' : '46px'}; letter-spacing: ${zh ? '0' : '-0.016em'}; color: #16130f; margin-top: 0; }
 .payoff { position: absolute; left: 160px; top: ${String(Math.round(payoffTop))}px; width: 1600px; }
 .payoff .big { font-size: ${zh ? '88px' : '70px'}; }
 .payoff .small { font-size: 28px; color: #48423b; }

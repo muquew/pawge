@@ -109,6 +109,12 @@ const R = (o: Partial<Rig>): Rig => ({ ...REST, ...o });
  * Lying on its side: turned a quarter about the feet, then slid back along its length and lifted by half its
  * width so it rests on the page; the feet follow the body.
  */
+/**
+ * How far the paper curls up from the feet when it sleeps with no card nearby. The lying figure is a side view with
+ * real thickness, so past about a third of a curl the legs crumple instead of rolling: it lifts its end like a
+ * sheet of paper and rocks on it, no further.
+ */
+const CURL_MAX = 0.34;
 const LYING = { rot: Math.PI / 2, dx: -20.4, dy: 36, nFx: -20.4, fFx: -20.4, nFy: 36, fFy: 36 } as const;
 
 interface PoseCtx {
@@ -599,7 +605,7 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     rig: ({ ph, age }) => {
       const t2 = age - 1.7;
       const rock = t2 > 0 ? 0.2 * Math.exp(-t2 / 1.0) * Math.sin((t2 * TAU) / 1.25) : 0;
-      return R({ ...LYING, curl: smooth(age / 1.7), rot: rock, sy: 1 + 0.018 * wave(ph), nA: -1.2, nE: -0.6, fA: -0.5, fE: -0.9 });
+      return R({ ...LYING, curl: CURL_MAX * smooth(age / 1.7), rot: rock, sy: 1 + 0.018 * wave(ph), nA: -1.2, nE: -0.6, fA: -0.5, fE: -0.9 });
     },
   },
   'x-standInCard': {
@@ -712,9 +718,10 @@ const POSES: Readonly<Record<string, PoseDef>> = {
         fold: 0.3 * crouch + 0.25 * land,
         sy: 1 - 0.08 * crouch - 0.14 * land,
         sx: 1 + 0.06 * crouch + 0.1 * land,
-        nA: 0.2 + 2.4 * air,
-        fA: 0.2 + 2.5 * air,
-        nE: 0.3,
+        // arms flung wide and up over the head, clear of the ribbon and the card's lower corner
+        nA: 0.2 + 2.95 * air,
+        fA: 0.2 + 2.3 * air,
+        nE: 0.3 - 0.2 * air,
         fE: 0.3,
       });
     },

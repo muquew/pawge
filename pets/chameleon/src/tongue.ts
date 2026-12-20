@@ -1,11 +1,11 @@
 /**
  * 长舌头道具（蓝图 3 / 5.2：“长舌头”是 T0 覆盖层道具，画在 fxOver 层、不碰宿主）。
- * 舌根跟着嘴，舌尖按弹性曲线射出、粘住、收回。画法照原作那条舌头：按身体的像素格画，一格粉色舌芯外包一圈和身体
- * 同一种墨线，末端一颗 4×3 的黏球，远端半边是亮粉（原作的固定色，不参与拟态）。
+ * 舌根跟着嘴，舌尖按弹性曲线射出、粘住、收回。画法照原作那条舌头的配色：按身体的像素格画，外包一圈和身体同一种
+ * 墨线；粘住时舌身两格粗（上沿亮粉）、舌尖一颗圆黏球带高光，飞出途中拉细、黏球甩长（原作的固定色，不参与拟态）。
  */
 import type { Rect2D, SkillExecutionContext, SkillRenderLayer } from '@pawge/contracts';
 import { darkThemeOutline, parseColor, toCss } from '@pawge/kit-render-2d';
-import { chameleonMouth, TONGUE_COLOR, TONGUE_LIGHT, TONGUE_OUTLINE } from './art/sprite.js';
+import { chameleonMouth, TONGUE_COLOR, TONGUE_LIGHT, TONGUE_OUTLINE, TONGUE_SHINE } from './art/sprite.js';
 
 export interface Point {
   readonly x: number;
@@ -45,21 +45,28 @@ export const TONGUE_RANGE_PX = 260;
 
 type Cell = readonly [number, number];
 
-/** 舌头的三种像素：墨线、舌芯、黏球上的高光（格坐标，以舌根那一格为原点） */
+/** 舌头的四种像素：墨线、舌芯、舌芯上沿的亮面、黏球上的高光（格坐标，以舌根那一格为原点） */
 export interface TongueCells {
   readonly outline: ReadonlyArray<Cell>;
   readonly core: ReadonlyArray<Cell>;
+  readonly light: ReadonlyArray<Cell>;
   readonly shine: ReadonlyArray<Cell>;
 }
 
+/** 舌根这几格保持一格粗，接上精灵里原作那截一格粗的舌管，再往外才是两格粗 */
+const ROOT_THIN = 3;
+
 /**
- * 从舌根 (0, 0) 伸到 (tx, ty) 的舌头，按格算好：舌芯是一条四连通的台阶线（布雷森汉姆画线，每走一步斜格补一格，
- * 墨线才包得严），sag 是中段往下垂几格（飞出途中有，伸直后为 0）；末端一颗黏球，平射是 4 宽 3 高、竖射是 3 宽 4 高，
- * 远端两列（两行）的上半是高光；外面一圈四邻墨线，舌根身后那一侧不画（那里接着精灵里原作的舌管）
+ * 从舌根 (0, 0) 伸到 (tx, ty) 的舌头，按格算好。中心线是一条四连通的台阶线（布雷森汉姆画线，每走一步斜格补一格，
+ * 墨线才包得严），sag 是中段往下垂几格（飞出途中有，伸直后为 0）。
+ * 粘住时（flying = false）：舌身两格粗（平射时上一行亮粉、下一行舌粉，竖射时左亮右粉），舌尖一颗 5×5 去掉四角的
+ * 圆黏球，球心就在目标点上，左上两格高光。
+ * 飞出途中（flying = true）：舌身拉细成一格，黏球被甩成沿飞行方向 7 格长、3 格宽的长圆。
+ * 外面一圈四邻墨线，舌根身后那一侧不画（那里接着精灵里原作的舌管）。
  */
-export function tongueCells(tx: number, ty: number, sag = 0): TongueCells {
+export function tongueCells(tx: number, ty: number, sag = 0, flying = false): TongueCells {
   const key = (x: number, y: number): string => `${String(x)},${String(y)}`;
-  const core = new Map<string, Cell>();
+  const line = new Map<string, Cell>();
   const add = (m: Map<string, Cell>, x: number, y: number): void => {
     m.set(key(x, y), [x, y]);
   };
@@ -82,9 +89,9 @@ export function tongueCells(tx: number, ty: number, sag = 0): TongueCells {
       while (px !== gx || py !== cy) {
         if (flat ? px !== gx : py === cy) px += Math.sign(gx - px);
         else py += Math.sign(cy - py);
-        add(core, px, py);
+        add(line, px, py);
       }
-    } else add(core, gx, cy);
+    } else add(line, gx, cy);
     prev = [gx, cy];
     const e2 = 2 * err;
     if (e2 > -dy) {
@@ -96,22 +103,33 @@ export function tongueCells(tx: number, ty: number, sag = 0): TongueCells {
       gy += sy;
     }
   }
-  // 黏球：舌尖那一格在球的远端一列（行）上
+  // 两格粗：中心线是亮面，平射时往下、竖射时往右再铺一格舌粉（舌根那几格除外）
+  const second = new Map<string, Cell>();
+  if (!flying)
+    for (const [x, y] of line.values()) {
+      if (Math.abs(x) + Math.abs(y) < ROOT_THIN) continue;
+      const ox = flat ? x : x + 1;
+      const oy = flat ? y + 1 : y;
+      if (!line.has(key(ox, oy))) add(second, ox, oy);
+    }
+  // 黏球：静止时是圆的，飞出时沿方向拉长（along 沿飞行方向，across 横过去）
   const ball = new Map<string, Cell>();
   const shine = new Map<string, Cell>();
-  const along = flat ? [-3, -2, -1, 0] : [-1, 0, 1];
-  const across = flat ? [-1, 0, 1] : [-3, -2, -1, 0];
-  for (const a of along)
-    for (const b of across) {
-      const x = flat ? tx + sx * (a + 1) : tx + a;
-      const y = flat ? ty + b : ty + sy * (b + 1);
+  const half = flying ? 3 : 2;
+  const wide = flying ? 1 : 2;
+  for (let a = -half; a <= half; a++)
+    for (let b = -wide; b <= wide; b++) {
+      if (Math.abs(a) === half && Math.abs(b) === wide) continue;
+      const x = flat ? tx + a : tx + b;
+      const y = flat ? ty + b : ty + a;
       add(ball, x, y);
-      // 远端半边、上面两行（竖射：远端两行、右边两列）是高光
-      const far = flat ? a >= -1 : b >= -1;
-      const lit = flat ? b <= 0 : a >= 0;
-      if (far && lit) add(shine, x, y);
     }
-  const body = new Map([...core, ...ball]);
+  for (const [x, y] of [
+    [tx - 1, ty - 1],
+    [tx, ty - 1],
+  ] as const)
+    if (ball.has(key(x, y))) add(shine, x, y);
+  const body = new Map([...line, ...second, ...ball]);
   const outline = new Map<string, Cell>();
   for (const [x, y] of body.values())
     for (const [ox, oy] of [
@@ -127,7 +145,9 @@ export function tongueCells(tx: number, ty: number, sag = 0): TongueCells {
       if (cx * tx + cy * ty < 0 && Math.abs(cx) + Math.abs(cy) <= 1) continue;
       add(outline, cx, cy);
     }
-  return { outline: [...outline.values()], core: [...body.values()].filter(([x, y]) => !shine.has(key(x, y))), shine: [...shine.values()] };
+  const lit = (c: Cell): boolean => line.has(key(c[0], c[1])) && !ball.has(key(c[0], c[1])) && !flying && Math.abs(c[0]) + Math.abs(c[1]) >= ROOT_THIN;
+  const all = [...body.values()].filter(([x, y]) => !shine.has(key(x, y)));
+  return { outline: [...outline.values()], core: all.filter((c) => !lit(c)), light: all.filter(lit), shine: [...shine.values()] };
 }
 
 /** 深色页面上身体的墨线会被提亮（PaletteRemapper），舌头的墨线跟着同一条规则走 */
@@ -177,7 +197,9 @@ export class TongueProp implements SkillRenderLayer {
     const len = Math.hypot(t.x - a.x, t.y - a.y);
     // 飞出途中按整格往下垂一点，伸到头时拉成直线
     const sag = Math.round((Math.min(10, len * 0.05) * Math.max(0, 1 - this.extension)) / px);
-    const cells = tongueCells(tx, ty, sag);
+    // 还在飞（没到头或正弹回来）时舌头拉细、黏球甩长；粘住后才是两格粗、圆黏球
+    const flying = this.extension < 0.97 || this.extension > 1.03;
+    const cells = tongueCells(tx, ty, sag, flying);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     let x0 = 0;
@@ -196,7 +218,8 @@ export class TongueProp implements SkillRenderLayer {
     };
     paint(cells.outline, this.#theme() === 'dark' ? DARK_OUTLINE : TONGUE_OUTLINE);
     paint(cells.core, TONGUE_COLOR);
-    paint(cells.shine, TONGUE_LIGHT);
+    paint(cells.light, TONGUE_LIGHT);
+    paint(cells.shine, TONGUE_SHINE);
     ctx.restore();
     return { x: ox + x0 * px, y: oy + y0 * px, width: (x1 - x0 + 1) * px, height: (y1 - y0 + 1) * px };
   }

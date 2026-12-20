@@ -29,6 +29,21 @@ interface EyeState {
   wait: number;
 }
 
+/** Width of the camouflage sweep's dithered front, in art pixels. */
+const SWEEP_BAND = 4;
+
+/**
+ * Whether art pixel (x, y) in column `k` of the sweep's front (0 = next to the new colour) already shows the new
+ * colour: an ordered dither at 3/4, 1/2, 1/2 and 1/4.
+ */
+function sweepDither(k: number, x: number, y: number): boolean {
+  const ex = (x & 1) === 0;
+  const ey = (y & 1) === 0;
+  if (k === 0) return ex || ey;
+  if (k === 3) return ex && ey;
+  return ex === ey;
+}
+
 /**
  * 位打包像素后端（蓝图 2.3、8.1 第 2 条）：帧切换 + 运行时调色板插值 + 整像素吸附。
  * 每帧在加载时预编成“按颜色分组的横向像素段”，绘制时每种颜色只设一次 fillStyle、逐段 fillRect，
@@ -243,22 +258,30 @@ export class PixelPuppet extends PuppetBase {
     const s = this.#sweep;
     if (s === null) this.#drawAll(ctx, this.#colors, g);
     else {
-      // Camouflage sweep: the new colours wipe from the head (frame right, drawn facing right) to the tail
+      // Camouflage sweep: the new colours wipe from the head (frame right, drawn facing right) to the tail. The
+      // front is a dithered band on the art-pixel grid (the new colour thins out 3/4, 1/2, 1/2, 1/4 over four
+      // columns), the way a pixel artist draws a gradient, instead of a straight cut.
       const a = this.#pack.anchor;
-      const front = (this.#pack.width - (this.#pack.width + 2) * s - a.x) * g;
-      const top = -a.y * g - g * 12;
-      const h = (this.#pack.height + 24) * g;
+      const col = Math.round(this.#pack.width - (this.#pack.width + 2 + SWEEP_BAND) * s) + SWEEP_BAND;
+      const front = (col - a.x) * g;
+      const rows = this.#pack.height + 24;
+      const top = -a.y - 12;
+      const span = (this.#pack.width + 4 + SWEEP_BAND) * g;
       ctx.save();
       ctx.beginPath();
-      ctx.rect(front, top, (this.#pack.width + 4) * g, h);
+      ctx.rect(front - span, top * g, span, rows * g);
       ctx.clip();
-      this.#drawAll(ctx, this.#sweepTo, g);
+      this.#drawAll(ctx, this.#sweepFrom, g);
       ctx.restore();
       ctx.save();
       ctx.beginPath();
-      ctx.rect(front - (this.#pack.width + 4) * g, top, (this.#pack.width + 4) * g, h);
+      ctx.rect(front, top * g, span, rows * g);
+      for (let k = 0; k < SWEEP_BAND; k++) {
+        const x = col - 1 - k;
+        for (let r = 0; r < rows; r++) if (sweepDither(k, x, top + r)) ctx.rect((x - a.x) * g, (top + r) * g, g, g);
+      }
       ctx.clip();
-      this.#drawAll(ctx, this.#sweepFrom, g);
+      this.#drawAll(ctx, this.#sweepTo, g);
       ctx.restore();
     }
     ctx.restore();
@@ -272,8 +295,9 @@ export class PixelPuppet extends PuppetBase {
     const clip = this.#clip?.clip;
     const eyeMode = clip ? eyeModeAt(clip, this.#clipFrame) : 'open';
     const closed = this.expression.eyeOpen < 0.5 || isSleepPose(this.character, this.pose) || eyeMode === 'closed';
-    // 表情叠加：交叉淡化时只画主导表情（像素风不做半透明混合，避免糊边）
-    const expr = this.#pack.expressions?.[this.expression.dominant];
+    // 表情叠加：交叉淡化时只画主导表情（像素风不做半透明混合，避免糊边）。眼睛按帧里画好的样子（hidden）时，
+    // 表情层（腮红、眯眼）是照着叠加眼的位置画的，对不上这一帧的脸，所以不画
+    const expr = eyeMode === 'hidden' ? undefined : this.#pack.expressions?.[this.expression.dominant];
     if (expr && expr.over !== true) this.#overlay(ctx, expr, face, hop, g, colors, 0);
     const eyes = this.#pack.eyes;
     if (eyes) {

@@ -28,7 +28,7 @@ const JOBS = /** @type {Array<[string, Record<string, string | number>]>} */ ([
   ['apps/site/public/images/pets/bookmark-clip.png', { ...B, pose: 'x-adjustClip', expression: 'x-proud', t: 0.8 }],
   ['apps/site/public/images/pets/chameleon.png', { ...C, expression: 'neutral', t: 0.6 }],
   ['apps/site/public/images/pets/chameleon-walk.png', { ...C, pose: 'walk', t: 0.4 }],
-  ['apps/site/public/images/pets/chameleon-camo.png', { ...C, pose: 'x-camoFreeze', expression: 'x-sneaky', t: 1, camo: 'ffe14a' }],
+  ['apps/site/public/images/pets/chameleon-camo.png', { ...C, pose: 'x-camoFreeze', expression: 'x-sneaky', t: 0.42, camo: 'ffe14a' }],
   ['apps/site/public/images/pets/chameleon-shy.png', { ...C, pose: 'idle', expression: 'shy', t: 1.2 }],
   ['apps/site/public/images/pets/chameleon-catch.png', { ...C, pose: 'x-tongueShot', expression: 'focused', t: 0.7, tongue: 30, rise: 0.25 }],
   ['apps/site/public/images/pets/chameleon-hang.png', { ...C, pose: 'x-tailHang', t: 1.2 }],

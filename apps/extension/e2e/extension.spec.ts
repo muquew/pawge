@@ -63,10 +63,10 @@ test.describe('MV3 扩展（实施计划 P5.2）', () => {
     await until(() => ext.tabStatus(p), (s) => s.page?.muted === false, 10_000, 'unmuted');
 
     // Popup：本站关闭 → 舞台撤下；再点一次恢复
-    await popup.getByRole('button', { name: '本站关闭' }).click();
+    await popup.getByRole('switch', { name: '本站关闭' }).click();
     await until(() => ext.tabStatus(p), (s) => s.page?.state === 'off' && s.page.reason === 'site-rule', 10_000, 'site off');
     await until(() => ext.stageHosts(p), (h) => h.length === 0, 10_000, 'stage removed');
-    await popup.getByRole('button', { name: '本站关闭' }).click();
+    await popup.getByRole('switch', { name: '本站关闭' }).click();
     await p.bringToFront();
     await until(() => ext.tabStatus(p), (s) => s.page?.state === 'running', 30_000, 'running again');
   });

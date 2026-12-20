@@ -33,6 +33,16 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Record<
   return el;
 }
 
+/** A setting that is on or off: the words on the left, a switch on the right (a native checkbox with role="switch") */
+function switchRow(label: string, key: string, on: boolean, change: (on: boolean) => void): HTMLElement {
+  return h('label', { class: 'row switch' }, [
+    h('span', { class: 'row-label' }, [label]),
+    h('input', { type: 'checkbox', role: 'switch', 'data-key': key, checked: on, onchange: (e) => {
+      change((e.target as HTMLInputElement).checked);
+    } }),
+  ]);
+}
+
 interface PopupState {
   tabId: number | null;
   settings: ExtensionSettings;
@@ -135,12 +145,10 @@ class Popup {
         ]),
       ]),
       this.#petsSection(),
-      h('div', { class: 'actions' }, [
-        h('button', { class: 'primary', 'data-key': 'summon', disabled: s.tabId === null || page?.state === 'running' || page?.state === 'off' || page?.state === 'yielded', onclick: () => void this.#summon() }, [t('action.summon')]),
-        s.allSites
-          ? h('button', { 'data-key': 'disable-all', onclick: () => void this.#setAllSites(false) }, [t('action.disableAll')])
-          : h('button', { 'data-key': 'enable-all', onclick: () => void this.#setAllSites(true) }, [t('action.enableAll')]),
-      ]),
+      // Only offered when it can do something: when the pet is already here, or the site turned it off, the status says so
+      ...(s.tabId !== null && page?.state !== 'running' && page?.state !== 'off' && page?.state !== 'yielded'
+        ? [h('div', { class: 'actions' }, [h('button', { class: 'primary', 'data-key': 'summon', onclick: () => void this.#summon() }, [t('action.summon')])])]
+        : []),
       this.#siteSection(),
       this.#behaviorSection(),
       h('details', { class: 'more', open: s.moreOpen, ontoggle: (e) => {
@@ -189,18 +197,21 @@ class Popup {
 
   #behaviorSection(): HTMLElement {
     const t = this.#t;
-    const st = this.#s.settings;
+    const s = this.#s;
+    const st = s.settings;
     return h('section', {}, [
       h('h2', {}, [t('section.behavior')]),
-      h('div', { class: 'row' }, [
-        h('label', {}, [h('input', { type: 'checkbox', 'data-key': 'muted', checked: st.muted, onchange: (e) => void this.#save({ ...st, muted: (e.target as HTMLInputElement).checked }) }), t('label.muted')]),
+      switchRow(t('label.allSites'), 'all-sites', s.allSites, (on) => void this.#setAllSites(on)),
+      switchRow(t('label.muted'), 'muted', st.muted, (on) => void this.#save({ ...st, muted: on })),
+      h('div', { class: 'row stack' }, [
+        h('span', { class: 'row-label', id: 'freq-label' }, [t('label.activity')]),
+        h('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': 'freq-label' }, FREQS.map((f) => h('label', {}, [
+          h('input', { type: 'radio', name: 'freq', value: f, 'data-key': `freq-${f}`, checked: f === st.skillFrequency, onchange: () => void this.#save({ ...st, skillFrequency: f }) }),
+          h('span', {}, [t(`freq.${f}`)]),
+        ]))),
       ]),
       h('div', { class: 'row' }, [
-        h('label', { for: 'freq' }, [t('label.activity')]),
-        h('select', { id: 'freq', 'data-key': 'freq', onchange: (e) => void this.#save({ ...st, skillFrequency: (e.target as HTMLSelectElement).value as SkillFrequency }) }, FREQS.map((f) => h('option', { value: f, selected: f === st.skillFrequency }, [t(`freq.${f}`)]))),
-      ]),
-      h('div', { class: 'row' }, [
-        h('label', { for: 'fx' }, [t('label.effects')]),
+        h('label', { class: 'row-label', for: 'fx' }, [t('label.effects')]),
         h('select', { id: 'fx', 'data-key': 'fx', onchange: (e) => void this.#save({ ...st, domEffects: (e.target as HTMLSelectElement).value as DomEffectsPolicy }) }, FX.map((f) => h('option', { value: f, selected: f === st.domEffects }, [t(`fx.${f}`)]))),
       ]),
     ]);
@@ -213,18 +224,16 @@ class Popup {
     const st = this.#s.settings;
     const rule: SiteRule = ruleFor(st, host) ?? { host, off: false, reduced: false, muted: false, allowAppPages: false };
     const own: SiteRule = rule.host === host ? rule : { ...rule, host };
-    const toggle = (key: 'off' | 'reduced' | 'muted' | 'allowAppPages', label: PopupKey): HTMLElement =>
-      h('button', { 'aria-pressed': String(rule[key]), 'data-key': `site-${key}`, onclick: () => void this.#save(withRule(st, { ...own, [key]: !rule[key] })) }, [t(label)]);
+    const toggle = (key: 'off' | 'reduced' | 'allowAppPages', label: PopupKey): HTMLElement =>
+      switchRow(t(label), `site-${key}`, rule[key], (on) => void this.#save(withRule(st, { ...own, [key]: on })));
     const sessionOff = this.#s.sessionOff.includes(host);
+    // One mute switch only (under Behavior): a site rule that mutes is still honoured and listed under More
     return h('section', {}, [
-      h('h2', {}, [`${t('section.site')} · ${host}`]),
-      h('div', { class: 'row' }, [
-        toggle('off', 'site.off'),
-        h('button', { 'aria-pressed': String(sessionOff), 'data-key': 'site-session', onclick: () => void this.#sessionOff(host, !sessionOff) }, [t('site.sessionOff')]),
-        toggle('reduced', 'site.reduced'),
-        toggle('muted', 'site.muted'),
-        toggle('allowAppPages', 'site.allowApp'),
-      ]),
+      h('h2', {}, [t('section.site'), h('span', { class: 'host' }, [host])]),
+      toggle('off', 'site.off'),
+      switchRow(t('site.sessionOff'), 'site-session', sessionOff, (on) => void this.#sessionOff(host, on)),
+      toggle('reduced', 'site.reduced'),
+      toggle('allowAppPages', 'site.allowApp'),
     ]);
   }
 

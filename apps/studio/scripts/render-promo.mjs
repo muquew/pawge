@@ -25,7 +25,7 @@ const SANS_ZH = process.env['PAWGE_FILM_SANS_ZH'];
 const FONTS = `@font-face{font-family:"Bricolage Grotesque";font-weight:400 800;src:url(data:font/woff2;base64,${await font('apps/site/public/fonts/bricolage-latin.woff2')}) format("woff2")}
 @font-face{font-family:"Smiley Sans";font-weight:400;src:url(data:font/woff2;base64,${await font('apps/site/fonts/SmileySans-Oblique.src.woff2')}) format("woff2")}`;
 /** Studio 截图拍在宠物入场后的第几秒（假时钟 + 固定随机种子，每次拍出来一样） */
-const STUDIO_AT_SEC = 9;
+const STUDIO_AT_SEC = 13;
 
 /** 与官网同一套令牌（apps/site/src/styles/site.css） */
 const THEMES = {

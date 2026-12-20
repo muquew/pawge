@@ -1,1 +1,0 @@
-import{a as e}from"./site-pawge.CNao5PPZ.js";import{t}from"./tricks.BtYSnP4J.js";function n(){t(),e().then(e=>{document.getElementById(`depth-form`)?.addEventListener(`change`,t=>{e.setDomEffects(t.target.value)})})}n();

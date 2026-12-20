@@ -89,6 +89,24 @@ function colorDiff(a: Shot, b: Shot): number {
   return n;
 }
 
+/** 前景外接框的高宽比 */
+function tallness(s: Shot): number {
+  let x0 = s.w;
+  let y0 = s.h;
+  let x1 = -1;
+  let y1 = -1;
+  for (let i = 0; i < s.mask.length; i++) {
+    if (s.mask[i] !== 1) continue;
+    const x = i % s.w;
+    const y = Math.floor(i / s.w);
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+  }
+  return x1 < 0 ? 0 : (y1 - y0 + 1) / (x1 - x0 + 1);
+}
+
 function iou(a: Shot, b: Shot): number {
   let inter = 0;
   let union = 0;
@@ -120,9 +138,14 @@ describe('像素变色龙剪影：双主题 × 三档尺寸（蓝图 2.4 第 3 �
   it('四个私有姿态与站立明显不同（最小尺寸、两种背景）', () => {
     for (const theme of ['light', 'dark'] as const) {
       const idle = shoot('idle', 80, theme, 0.5);
-      // 弹射吐舌停在张大嘴前探的那一帧；用尾巴倒挂整只竖过来
+      // 弹射吐舌停在张大嘴前探的那一帧
       expect(iou(shoot('x-tongueShot', 80, theme, 0.45), idle), `${theme} x-tongueShot`).toBeLessThan(0.9);
-      expect(iou(shoot('x-tailHang', 80, theme), idle), `${theme} x-tailHang`).toBeLessThan(0.5);
+      // 用尾巴倒挂：整只竖过来、尾巴伸直勾在头顶。像素变色龙身子近乎方形，转 90° 后与站立的重叠
+      // 天然在一半上下，所以另量朝向：站立横宽，倒挂明显瘦高
+      const hang = shoot('x-tailHang', 80, theme);
+      expect(iou(hang, idle), `${theme} x-tailHang`).toBeLessThan(0.6);
+      expect(tallness(idle), `${theme} idle 高宽比`).toBeLessThan(1.1);
+      expect(tallness(hang), `${theme} x-tailHang 高宽比`).toBeGreaterThan(1.3);
       // 伪装定格：竖条变成斑点、尾巴卷紧——颜色明显不同的像素不少于前景的 6%
       const camo = shoot('x-camoFreeze', 80, theme, 0.5);
       expect(colorDiff(camo, idle), `${theme} x-camoFreeze`).toBeGreaterThan(idle.ink * 0.06);

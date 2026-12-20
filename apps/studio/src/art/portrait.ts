@@ -7,7 +7,7 @@
  * scripts/render-portraits.mjs 读取 window.__pawgePortrait 拿到 PNG。
  */
 import type { PuppetFrameInput } from '@pawge/contracts';
-import { CHAMELEON_CLIPS, mouthLocal, TongueProp } from '@pawge/pet-chameleon';
+import { mouthLocal, TongueProp } from '@pawge/pet-chameleon';
 import { artSubjects, cellViewport, createPuppetFor, type BackendId } from './backends.js';
 
 declare global {
@@ -91,10 +91,9 @@ async function render(): Promise<{ png: string; width: number; height: number; m
   const rise = num('rise', 0.08);
   // 木偶自己报正在播哪一帧（和技能里给舌根定位用的是同一个口径）
   const pf = subject.id === 'chameleon' ? (puppet.getPoseFrame?.() ?? null) : null;
-  const frame = pf ? CHAMELEON_CLIPS[pf.pose]?.frames[pf.frame] : undefined;
   let mouthAt: { x: number; y: number } | null = null;
-  if (frame) {
-    const m = mouthLocal(frame);
+  if (pf) {
+    const m = mouthLocal(pf.pose, pf.frame);
     const k = 2 * scale;
     const from = { x: x + facing * m.x * k, y: y + m.y * k };
     mouthAt = from;

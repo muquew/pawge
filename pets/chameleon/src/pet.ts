@@ -3,7 +3,7 @@ import { createLifeMind } from '@pawge/kit-brain';
 import { createMotionLocomotion, createVerletChain } from '@pawge/kit-motion';
 import { createCanvas2DPipeline, createPixelPuppet, type PixelPackV1 } from '@pawge/kit-render-2d';
 import { createModularPet, type ModularPet } from '@pawge/kit-skills';
-import { buildChameleonPixelPack } from './art/pixel.js';
+import { buildChameleonPixelPack } from './art/sprite.js';
 import { CHAMELEON_CHARACTER, CHAMELEON_INTERESTS, CHAMELEON_META, CHAMELEON_PERSONALITY, CHAMELEON_POSE_STYLE, CHAMELEON_VOICE } from './character.js';
 import { CHAMELEON_INTENTS } from './mind.js';
 import { createChameleonSkills } from './skills.js';

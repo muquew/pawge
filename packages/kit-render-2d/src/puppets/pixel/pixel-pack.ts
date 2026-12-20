@@ -62,8 +62,12 @@ export interface PixelEye {
   readonly independence: number;
 }
 
-/** 令牌色（tone ∈ [-1, 1]：负值向黑、正值向白混合）或固定色 */
-export type PixelColor = { readonly token: PaletteToken; readonly tone?: number | undefined } | { readonly color: string };
+/**
+ * 令牌色（tone ∈ [-1, 1]：负值向黑、正值向白混合）或固定色。
+ * 固定色标 camo 时平常照原样画（照搬原作配色，不经令牌近似），拟态时按自身明度映射到目标色的明暗变体，
+ * 和令牌色一起变色；不标的固定色（眼白、舌头）拟态时也不变。
+ */
+export type PixelColor = { readonly token: PaletteToken; readonly tone?: number | undefined } | { readonly color: string; readonly camo?: boolean | undefined };
 
 export interface PixelOverlay {
   readonly frame: number;
@@ -123,6 +127,7 @@ export function validatePixelPack(raw: unknown): string[] {
       if (!TOKENS.has(String(o['token']))) p.push(`palette[${String(i)}] 的 token 必须是色板令牌`);
       if (o['tone'] !== undefined && (!finite(o['tone']) || o['tone'] < -1 || o['tone'] > 1)) p.push(`palette[${String(i)}] 的 tone 必须在 [-1, 1]`);
     } else if (typeof o['color'] !== 'string' || !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(o['color'])) p.push(`palette[${String(i)}] 必须声明 token 或 #rgb / #rrggbb 固定色`);
+    else if (o['camo'] !== undefined && typeof o['camo'] !== 'boolean') p.push(`palette[${String(i)}] 的 camo 必须是布尔值`);
   });
   const frames = Array.isArray(r['frames']) ? (r['frames'] as unknown[]) : (p.push('frames 必须是数组'), []);
   const need = typeof bpp === 'number' && Number.isInteger(r['width']) && Number.isInteger(r['height']) ? Math.ceil(((r['width'] as number) * (r['height'] as number) * bpp) / 8) : 0;

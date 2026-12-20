@@ -4,7 +4,7 @@ import { ClipClock } from '../clip-clock.js';
 import { compileFrameClip, frameAt, type CompiledFrameClip } from '../frame-clips.js';
 import { isSleepPose, PuppetBase, type ChainAnchor, type ChainSlot, type LocalBox, type PuppetBaseOptions } from '../puppet-base.js';
 import type { PhysicsChain } from '@pawge/contracts';
-import { decodePixelFrame, loadPixelPack, type PixelColor, type PixelOverlay, type PixelPackV1 } from './pixel-pack.js';
+import { decodePixelFrame, loadPixelPack, type PixelOverlay, type PixelPackV1 } from './pixel-pack.js';
 
 export interface PixelPuppetOptions extends Pick<PuppetBaseOptions, 'character' | 'chainFactory' | 'random'> {
   /** PixelPackV1，或待校验的 JSON */
@@ -151,25 +151,26 @@ export class PixelPuppet extends PuppetBase {
       this.#sweep += dt / Math.max(0.05, sec);
       if (this.#sweep >= 1) this.#sweep = null;
     }
-    if (this.#sweep !== null) this.#fill(this.#sweepTo, (t) => this.palette.goal(t));
+    if (this.#sweep !== null) this.#fill(this.#sweepTo, true);
   }
 
   #refreshColors(): void {
-    this.#fill(this.#colors, (t) => this.palette.rgb(t));
+    this.#fill(this.#colors, false);
   }
 
-  #fill(out: string[], token: (t: Extract<PixelColor, { token: unknown }>['token']) => Rgb): void {
+  /** goal 为假时填当前颜色，为真时填拟态正在过渡去的终点颜色 */
+  #fill(out: string[], goal: boolean): void {
     const pal = this.#pack.palette;
     for (let i = 0; i < pal.length; i++) {
       const c = pal[i];
       if (!c) continue;
       const fixed = this.#fixed[i + 1];
       if (fixed) {
-        out[i + 1] = toCss(fixed);
+        out[i + 1] = toCss('camo' in c && c.camo === true ? this.palette.camo(fixed, goal) : fixed);
         continue;
       }
       if (!('token' in c)) continue;
-      const base = token(c.token);
+      const base = goal ? this.palette.goal(c.token) : this.palette.rgb(c.token);
       const tone = c.tone ?? 0;
       out[i + 1] = toCss(tone === 0 ? base : tone > 0 ? mix(base, [255, 255, 255], tone) : mix(base, [0, 0, 0], -tone));
     }

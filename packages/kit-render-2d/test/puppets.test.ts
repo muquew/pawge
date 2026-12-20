@@ -541,6 +541,23 @@ describe('PixelPuppet', () => {
     expect(Math.abs(red(end, 19) - red(end, 5))).toBeLessThan(25);
     p.dispose();
   });
+
+  it('固定色 camo：标了 camo 的原作配色跟着拟态换色，没标的保持原样（高光白不该变色）', () => {
+    const swap = (camo: boolean): PixelPackV1 => ({ ...PIXEL, palette: PIXEL.palette.map((c) => ('token' in c && c.token === 'base' && c.tone === undefined ? { color: '#7fb0d8', camo } : c)) });
+    const body = (pack: PixelPackV1): [number, number, number] => {
+      const p = new PixelPuppet({ character, pack });
+      p.mount(TEST_VIEWPORT);
+      run(p, 'idle', 1.5, { x: 400, y: 600, paletteOverride: [230, 40, 30] });
+      const c = canvas();
+      p.render2D(c.ctx, TEST_VIEWPORT);
+      p.dispose();
+      return c.rgbAt(400 + (19 - 12) * 2 + 1, 600 + (16 - 32) * 2 + 1);
+    };
+    const followed = body(swap(true));
+    const fixed = body(swap(false));
+    expect(followed[0]).toBeGreaterThan(followed[2] + 80);
+    expect(fixed).toEqual([0x7f, 0xb0, 0xd8]);
+  });
 });
 
 describe('AtlasPuppet', () => {

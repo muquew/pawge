@@ -1,38 +1,34 @@
 /**
  * 长舌头道具（蓝图 3 / 5.2：“长舌头”是 T0 覆盖层道具，画在 fxOver 层、不碰宿主）。
- * 舌根跟着嘴，舌尖按弹性曲线射出、粘住、收回；舌身画成整像素的粗线与深色描边，舌尖是一颗黏球，
- * 和像素躯体同一套固定色（不参与拟态）。
+ * 舌根跟着嘴，舌尖按弹性曲线射出、粘住、收回；舌身画成整像素的粗线，下沿压一道紫，舌尖是一颗黏球，
+ * 用原作舌头的粉紫（固定色，不参与拟态）。
  */
 import type { Rect2D, SkillExecutionContext, SkillRenderLayer } from '@pawge/contracts';
-import { ANCHOR, headPoints, IDLE_POSE, MOUTH, type BodyPose } from './art/draw.js';
-import { CHAMELEON_CLIPS, TONGUE_COLOR, TONGUE_DARK, TONGUE_LIGHT } from './art/pixel.js';
+import { chameleonMouth, TONGUE_COLOR, TONGUE_DARK, TONGUE_LIGHT } from './art/sprite.js';
 
 export interface Point {
   readonly x: number;
   readonly y: number;
 }
 
-/** Mouth tip in asset pixels, relative to the foot anchor */
-const MOUTH_LOCAL = { x: MOUTH[0] - ANCHOR.x, y: MOUTH[1] + 1 - ANCHOR.y } as const;
 /** 资产每逻辑像素的屏幕像素数（与 PixelPack.pixelScale 一致） */
 const PIXEL_SCALE = 2;
 
-/** 某一帧躯体姿态的嘴尖（资产像素，相对脚底锚点）；不给帧时是站立姿态。设定图画舌头时用 */
-export function mouthLocal(frame: Partial<BodyPose> = {}): Point {
-  const h = headPoints({ ...IDLE_POSE, ...frame });
-  return { x: h.mx + 0.5 - ANCHOR.x, y: h.my + 1.5 - ANCHOR.y };
+/** 某个姿态某一帧的嘴尖（资产像素，相对脚底锚点）；不给姿态时是站立姿态。设定图画舌头时用 */
+export function mouthLocal(pose?: string, frame = 0): Point {
+  const [x, y] = chameleonMouth(pose, frame);
+  return { x: x + 0.5, y: y + 0.5 };
 }
 
 /**
- * 嘴的视口坐标：脚底锚点 + 朝向 × 嘴的局部偏移。木偶报得出正在播哪一帧时按那一帧的头算
+ * 嘴的视口坐标：脚底锚点 + 朝向 × 嘴的局部偏移。木偶报得出正在播哪一帧时按那一帧的嘴算
  * （弹射吐舌时头先后缩再前冲，舌根要一直接在嘴上），否则按站立姿态
  */
 export function mouthOf(ctx: SkillExecutionContext): Point {
   const s = ctx.locomotion.getState();
   const k = PIXEL_SCALE * ctx.world.viewport.scale;
   const pf = ctx.puppet.getPoseFrame?.() ?? null;
-  const frame = pf ? CHAMELEON_CLIPS[pf.pose]?.frames[pf.frame] : undefined;
-  const m = frame ? mouthLocal(frame) : MOUTH_LOCAL;
+  const m = mouthLocal(pf?.pose, pf?.frame ?? 0);
   return { x: s.x + s.facing * m.x * k, y: s.y + m.y * k };
 }
 

@@ -10,6 +10,11 @@ export function getStaticPaths() {
 }
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
+/** Small portraits for the trick picker: the chameleon at 1 CSS px per art pixel, so it stays crisp */
+const AVATAR: Record<string, { src: string; w: number; h: number }> = {
+  bookmark: { src: '/images/pets/bookmark.png', w: 41, h: 46 },
+  chameleon: { src: '/images/pets/chameleon.png', w: 35, h: 32 },
+};
 const scriptSnippet = '<script src="/pawge.iife.js"\n  data-pets="bookmark,chameleon" defer></script>';
 const npmSnippet = "import { createPawge } from '@pawge/sdk';\nimport { OFFICIAL_PETS } from '@pawge/sdk/pets';\n\ncreatePawge({\n  pets: [OFFICIAL_PETS.bookmark],\n}).mount();";
 
@@ -30,9 +35,9 @@ const manners = zh
 <Base lang={lang} path="" bodyClass="home" title={zh ? '首页' : 'Home'} description={zh ? 'Pawge 给网页养一只宠物：它在标题上散步，在按钮上蹦跳，玩够了把页面原样还你。' : 'Pawge keeps a pet on your web page. It strolls along headings, hops on buttons, and hands the page back exactly as it found it.'}>
   <section class="hero" aria-labelledby="hero-title">
     <div class="container">
-      <div class="hero-head">
-        <h1 id="hero-title" class="display">{zh ? <><span class="line">给网页，</span><span class="line">养只<span class="hl">宠物</span>。</span></> : <><span class="line">Keep a <span class="hl">pet</span></span> <span class="line">on your page.</span></>}</h1>
-        <div class="hero-side">
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <h1 id="hero-title" class="display">{zh ? <><span class="line">给网页，</span><span class="line">养只<span class="hl">宠物</span>。</span></> : <><span class="line">Keep a <span class="hl">pet</span></span> <span class="line">on your page.</span></>}</h1>
           <p class="lead hero-sub">{zh ? '它会在标题上散步，在按钮上蹦跳，玩够了把页面原样还你。' : 'It strolls along your headings, hops on your buttons, and hands the page back exactly as it found it.'}</p>
           <div class="hero-actions">
             <a class="btn primary" href={href(lang, 'docs/start/')}>{zh ? '装进我的网站' : 'Add it to my site'}</a>
@@ -40,49 +45,8 @@ const manners = zh
           </div>
           <p class="hero-npm"><code>npm i @pawge/sdk</code></p>
         </div>
-      </div>
 
-      <div class="tricks-grid">
-        <div class="trick-panel" role="group" aria-labelledby="tricks-title" data-pawge-ignore>
-          <div class="panel-head">
-            <h2 id="tricks-title">{zh ? '点一下，看它表演' : 'Ask for a trick'}</h2>
-            <p>{zh ? '挑个把戏，宠物会自己走到示范网页上去表演。' : 'Pick a trick and the pet walks over to the sample page to do it.'}</p>
-          </div>
-          {PETS.map((p) => (
-            <div class:list={['trick-group', p.id]}>
-              <h3><span class="dot" aria-hidden="true"></span>{p.name[lang]}</h3>
-              <ul class="trick-list">
-                {p.skills.filter((s) => s.trigger !== 'auto').map((s) => (
-                  <li><button type="button" class="trick" data-skill={s.id} data-pet={p.id} data-target={TRICK_TARGETS[s.id]} disabled>{s.name[lang]}</button></li>
-                ))}
-              </ul>
-            </div>
-          ))}
-          <p class="trick-status" id="skill-status" role="status" aria-live="polite"></p>
-          <form class="controls" id="pet-controls" hidden aria-labelledby="controls-legend">
-            <fieldset>
-              <legend id="controls-legend">{zh ? '设置' : 'Settings'}</legend>
-              <div class="control-row">
-                <span class="label">{zh ? '页面上的宠物' : 'Pets on this page'}</span>
-                {PETS.map((p) => <label class="chip-check"><input type="checkbox" name="pet" value={p.id} />{p.name[lang]}</label>)}
-              </div>
-              <div class="control-row">
-                <label class="select"><span class="label">{zh ? '能碰页面到什么程度' : 'How much it may touch the page'}</span>
-                  <select name="domEffects">
-                    <option value="full">{zh ? '尽情玩' : 'Freely'}</option>
-                    <option value="composite-only">{zh ? '轻轻碰' : 'Lightly'}</option>
-                    <option value="overlay-only">{zh ? '只画在自己那一层' : 'Its own layer only'}</option>
-                    <option value="off">{zh ? '完全不碰' : 'Not at all'}</option>
-                  </select>
-                </label>
-                <label class="chip-check"><input type="checkbox" name="muted" />{zh ? '静音' : 'Mute'}</label>
-              </div>
-              <p class="visually-hidden" role="status" aria-live="polite" id="controls-status"></p>
-            </fieldset>
-          </form>
-        </div>
-
-        <div class="window">
+        <div class="window hero-window">
           <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>your-site.com/notes/the-life-of-a-page</span></div>
           <article class="specimen" aria-label={zh ? '示例网页' : 'Sample page'}>
             <div class="sp-main">
@@ -91,7 +55,7 @@ const manners = zh
               <div class="sp-body">
                 <p id="t-para">{zh
                   ? '每一本被翻开的书里，都夹着一点没读完的时间。书签记得你停在哪里，也记得你在哪一句上多看了一眼。它不催你，只是安静地等你回来。'
-                  : 'Every open book holds a little unread time. A bookmark remembers where you stopped, and which line you lingered on. It never hurries you; it just waits for you to come back.'}</p>
+                  : 'Every open book holds a little unread time. A bookmark remembers where you stopped, and the line you lingered on.'}</p>
                 <div class="sp-actions">
                   <button type="button" id="t-save" class="primary">{zh ? '收藏' : 'Save'}</button>
                   <button type="button" id="t-share">{zh ? '分享' : 'Share'}</button>
@@ -101,8 +65,8 @@ const manners = zh
             </div>
             <div class="sp-side">
               <section class="sp-card" id="t-card" aria-labelledby="t-card-title">
-                <h4 id="t-card-title">{zh ? '纸张会记住折痕' : 'Paper remembers its folds'}</h4>
-                <p>{zh ? '折过的角即使抚平，也会留下一道浅浅的线。' : 'Even smoothed flat, a folded corner keeps a faint line.'}</p>
+                <h4 id="t-card-title">{zh ? '纸张会记住折痕' : 'Paper remembers'}</h4>
+                <p>{zh ? '折过的角即使抚平，也会留下一道浅浅的线。' : 'A smoothed-out fold still leaves a faint line.'}</p>
               </section>
               <p class="sp-note" id="t-note">{zh ? '记得把这页读完。' : 'Finish this page.'}</p>
               <div class="sp-badges" aria-label={zh ? '徽章' : 'Badges'}>
@@ -113,6 +77,45 @@ const manners = zh
             </div>
           </article>
         </div>
+      </div>
+
+      <div class="trick-panel" role="group" aria-labelledby="tricks-title" data-pawge-ignore>
+        <div class="panel-head">
+          <h2 id="tricks-title">{zh ? '点一下，看它表演' : 'Ask for a trick'}</h2>
+          <p>{zh ? '宠物会走到上面的网页里，对着那个元素演给你看。' : 'The pet walks over to the page above and performs on it.'}</p>
+        </div>
+        {PETS.map((p) => (
+          <div class:list={['trick-group', p.id]}>
+            <h3><span class="avatar" aria-hidden="true"><img class:list={[{ pixel: p.id === 'chameleon' }]} src={AVATAR[p.id].src} alt="" width={AVATAR[p.id].w} height={AVATAR[p.id].h} /></span>{p.name[lang]}</h3>
+            <ul class="trick-list">
+              {p.skills.filter((s) => s.trigger !== 'auto').map((s) => (
+                <li><button type="button" class="trick" data-skill={s.id} data-pet={p.id} data-target={TRICK_TARGETS[s.id]} disabled>{s.name[lang]}</button></li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        <p class="visually-hidden" id="skill-status" role="status" aria-live="polite"></p>
+        <form class="controls" id="pet-controls" hidden aria-labelledby="controls-legend">
+          <fieldset>
+            <legend id="controls-legend">{zh ? '设置' : 'Settings'}</legend>
+            <div class="control-row">
+              <span class="label">{zh ? '页面上的宠物' : 'Pets on this page'}</span>
+              {PETS.map((p) => <label class="chip-check"><input type="checkbox" name="pet" value={p.id} />{p.name[lang]}</label>)}
+            </div>
+            <div class="control-row">
+              <label class="select"><span class="label">{zh ? '能碰页面到什么程度' : 'How much it may touch the page'}</span>
+                <select name="domEffects">
+                  <option value="full">{zh ? '尽情玩' : 'Freely'}</option>
+                  <option value="composite-only">{zh ? '轻轻碰' : 'Lightly'}</option>
+                  <option value="overlay-only">{zh ? '只画在自己那一层' : 'Its own layer only'}</option>
+                  <option value="off">{zh ? '完全不碰' : 'Not at all'}</option>
+                </select>
+              </label>
+              <label class="chip-check"><input type="checkbox" name="muted" />{zh ? '静音' : 'Mute'}</label>
+            </div>
+            <p class="visually-hidden" role="status" aria-live="polite" id="controls-status"></p>
+          </fieldset>
+        </form>
       </div>
     </div>
   </section>

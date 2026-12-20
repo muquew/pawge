@@ -21,4 +21,5 @@
 - 运行时气泡、右键菜单与目标选择器换成纸墨配色，修好气泡尾巴的颜色。
 - 内核把 `ready` 补发给晚到的订阅者。
 - SDK：`OFFICIAL_PETS` 带类型的名字（`OfficialPetName`、`isOfficialPetName`）；React、Vue、Svelte 封装在选项变化时就地应用（`applyLiveOptions`、`LiveOptions`），不再重建实例。
+- `testkit`：替身槽位画布每次 `begin()` 只留本帧的绘制记录（真实画布每帧也会清空），长时自主生活测试不再积压几千万条调用。
 - Studio：宣传短片布景 `film.html` 与渲染脚本、设定图脚本、品牌位图脚本。

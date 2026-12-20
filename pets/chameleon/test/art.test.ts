@@ -108,8 +108,9 @@ describe('像素变色龙的 PixelPack（蓝图 2.3、2.5.2）', () => {
     for (const p of ['lick', 'pull', 'x-tongueShot', 'grab', 'catch']) expect(PACK.clips[p]?.mouth, p).toBe('baked');
   });
 
-  it('捂眼、背身与倒挂用原作自己画好眼睛的帧（不叠眼睛）；捂眼与背身的帧里眼睛是闭着的', () => {
-    for (const p of ['coverEyes', 'turnAway', 'x-tailHang', 'hang', 'climb']) expect(PACK.clips[p]?.eyes, p).toBe('hidden');
+  it('捂眼、背身、攀爬与被拎起用画好眼睛的帧（不叠眼睛）；倒挂时头朝上，照常叠眼睛；捂眼与背身的帧里眼睛是闭着的', () => {
+    for (const p of ['coverEyes', 'turnAway', 'climb', 'dragged']) expect(PACK.clips[p]?.eyes, p).toBe('hidden');
+    for (const p of ['x-tailHang', 'hang']) expect(PACK.clips[p]?.eyes, p).not.toBe('hidden');
     const white = CHAMELEON_PIXEL_INDEX['w'];
     for (const p of ['coverEyes', 'turnAway']) {
       for (const f of PACK.clips[p]?.frames ?? []) {

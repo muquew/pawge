@@ -29,19 +29,24 @@ interface EyeState {
   wait: number;
 }
 
-/** Width of the camouflage sweep's dithered front, in art pixels. */
-const SWEEP_BAND = 4;
+/** Width of the camouflage sweep's soft front, in art pixels. */
+const SWEEP_BAND = 5;
+/** 4 × 4 ordered-dither thresholds (Bayer), the way a pixel artist feathers one colour into another. */
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+/** Where the sweep starts, as a fraction of the frame (drawn facing right): the head, front and upper part. */
+const SWEEP_ORIGIN = { x: 0.75, y: 0.4 } as const;
+/** How far the front bulges and dips around its circle (art pixels) and how many lobes it has. */
+const SWEEP_WOBBLE = 0.8;
+const SWEEP_LOBES = 3;
 
 /**
- * Whether art pixel (x, y) in column `k` of the sweep's front (0 = next to the new colour) already shows the new
- * colour: an ordered dither at 3/4, 1/2, 1/2 and 1/4.
+ * Distance of art pixel (x, y) from the sweep's origin (ox, oy), with the front's slight wobble: the new colour spreads
+ * out from the head in rings that follow the round body, not in a straight wipe.
  */
-function sweepDither(k: number, x: number, y: number): boolean {
-  const ex = (x & 1) === 0;
-  const ey = (y & 1) === 0;
-  if (k === 0) return ex || ey;
-  if (k === 3) return ex && ey;
-  return ex === ey;
+function sweepDistance(x: number, y: number, ox: number, oy: number): number {
+  const dx = x + 0.5 - ox;
+  const dy = y + 0.5 - oy;
+  return Math.hypot(dx, dy) - SWEEP_WOBBLE * Math.sin(SWEEP_LOBES * Math.atan2(dy, dx) + 1.3);
 }
 
 /**
@@ -54,6 +59,8 @@ function sweepDither(k: number, x: number, y: number): boolean {
 export class PixelPuppet extends PuppetBase {
   readonly #pack: PixelPackV1;
   readonly #frames: FrameRuns[];
+  /** Per frame: how far its farthest opaque pixel lies from the sweep origin (the sweep is timed to just cover it) */
+  readonly #reach: number[];
   readonly #clips = new Map<string, CompiledFrameClip>();
   readonly #clock = new ClipClock();
   readonly #emit = (m: ContactMarker): void => {
@@ -95,7 +102,15 @@ export class PixelPuppet extends PuppetBase {
       tilt: false,
     });
     this.#pack = pack;
-    this.#frames = pack.frames.map((f) => buildRuns(decodePixelFrame(f, pack.width, pack.height, pack.bitsPerPixel), pack.width, pack.height, pack.palette.length + 1));
+    const decoded = pack.frames.map((f) => decodePixelFrame(f, pack.width, pack.height, pack.bitsPerPixel));
+    this.#frames = decoded.map((idx) => buildRuns(idx, pack.width, pack.height, pack.palette.length + 1));
+    const ox = pack.width * SWEEP_ORIGIN.x;
+    const oy = pack.height * SWEEP_ORIGIN.y;
+    this.#reach = decoded.map((idx) => {
+      let far = 0;
+      for (let i = 0; i < idx.length; i++) if (idx[i] !== 0) far = Math.max(far, sweepDistance(i % pack.width, Math.floor(i / pack.width), ox, oy));
+      return far;
+    });
     for (const [name, c] of Object.entries(pack.clips)) this.#clips.set(name, compileFrameClip(c));
     this.#fixed = [null, ...pack.palette.map((c) => ('color' in c ? parseColor(c.color) : null))];
     this.#colors = new Array<string>(pack.palette.length + 1).fill('transparent');
@@ -258,27 +273,29 @@ export class PixelPuppet extends PuppetBase {
     const s = this.#sweep;
     if (s === null) this.#drawAll(ctx, this.#colors, g);
     else {
-      // Camouflage sweep: the new colours wipe from the head (frame right, drawn facing right) to the tail. The
-      // front is a dithered band on the art-pixel grid (the new colour thins out 3/4, 1/2, 1/2, 1/4 over four
-      // columns), the way a pixel artist draws a gradient, instead of a straight cut.
-      const a = this.#pack.anchor;
-      const col = Math.round(this.#pack.width - (this.#pack.width + 2 + SWEEP_BAND) * s) + SWEEP_BAND;
-      const front = (col - a.x) * g;
-      const rows = this.#pack.height + 24;
-      const top = -a.y - 12;
-      const span = (this.#pack.width + 4 + SWEEP_BAND) * g;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(front - span, top * g, span, rows * g);
-      ctx.clip();
+      // Camouflage sweep: the new colours spread from the head (frame right, drawn facing right) to the tail in rings
+      // that follow the round body, with a slight wobble. The front is a soft band of ordered dither on the art-pixel
+      // grid, the way a pixel artist feathers one colour into another, so it never reads as a straight cut.
+      const pk = this.#pack;
+      const a = pk.anchor;
+      const ox = pk.width * SWEEP_ORIGIN.x;
+      const oy = pk.height * SWEEP_ORIGIN.y;
+      const r = s * ((this.#reach[this.#frameIndex] ?? pk.width) + SWEEP_BAND);
       this.#drawAll(ctx, this.#sweepFrom, g);
-      ctx.restore();
       ctx.save();
       ctx.beginPath();
-      ctx.rect(front, top * g, span, rows * g);
-      for (let k = 0; k < SWEEP_BAND; k++) {
-        const x = col - 1 - k;
-        for (let r = 0; r < rows; r++) if (sweepDither(k, x, top + r)) ctx.rect((x - a.x) * g, (top + r) * g, g, g);
+      // Overlays (eyes, the tongue's root) and the hop can reach a little past the frame
+      for (let y = -12; y < pk.height + 12; y++) {
+        let run = -1;
+        for (let x = -4; x <= pk.width + 4; x++) {
+          const t = (r - sweepDistance(x, y, ox, oy)) / SWEEP_BAND;
+          const on = x < pk.width + 4 && (t >= 1 || (t > 0 && ((BAYER4[(y & 3) * 4 + (x & 3)] ?? 0) + 0.5) / 16 < t));
+          if (on && run < 0) run = x;
+          else if (!on && run >= 0) {
+            ctx.rect((run - a.x) * g, (y - a.y) * g, (x - run) * g, g);
+            run = -1;
+          }
+        }
       }
       ctx.clip();
       this.#drawAll(ctx, this.#sweepTo, g);

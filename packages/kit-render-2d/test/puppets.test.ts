@@ -578,8 +578,8 @@ describe('PixelPuppet', () => {
     const mid = canvas();
     p.render2D(mid.ctx, TEST_VIEWPORT);
     const red = (c: ReturnType<typeof canvas>, x: number): number => c.rgbAt(400 + (x - 12) * 2 + 1, 600 + (16 - 32) * 2 + 1)[0];
-    // 半程：右侧（x = 19）已变红，左侧（x = 5）还是原色
-    expect(red(mid, 19)).toBeGreaterThan(red(mid, 5) + 40);
+    // 半程：头那侧（x = 19）已变红，尾那侧（x = 4）还是原色（新颜色从头一圈圈往外漫）
+    expect(red(mid, 19)).toBeGreaterThan(red(mid, 4) + 40);
     run(p, 'idle', 1, { x: 400, y: 600, paletteOverride: [230, 40, 30] });
     const end = canvas();
     p.render2D(end.ctx, TEST_VIEWPORT);

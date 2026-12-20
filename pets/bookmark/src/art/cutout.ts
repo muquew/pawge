@@ -357,11 +357,11 @@ interface Plane {
   readonly fin: M;
 }
 
-const PLANE: { readonly n: P; readonly t: P; readonly r: P; readonly k: P } = { n: [40, -30], t: [-30, -50], r: [-30, -33], k: [-19, -18] };
-/** The face rides near the nose, upright and a little smaller; the clip becomes a fin on the tail. */
-const PLANE_FACE_AT: P = [-3, -38.5];
-const PLANE_FACE_SCALE = 0.82;
-const PLANE_FIN_AT: P = [-25, -47];
+const PLANE: { readonly n: P; readonly t: P; readonly r: P; readonly k: P } = { n: [56, -30], t: [-44, -64], r: [-44, -36], k: [-27, -8] };
+/** The face rides on the wing, upright and larger than on the card so it reads at a glance; the clip becomes a fin on the tail. */
+const PLANE_FACE_AT: P = [-12, -45];
+const PLANE_FACE_SCALE = 1.5;
+const PLANE_FIN_AT: P = [-37, -61];
 const PLANE_FIN_SCALE = 0.55;
 /** Body texture points that land on the plane's corners. */
 const WING_TEX: readonly [P, P, P] = [[6, 3], [6, 216], [292, 118]];

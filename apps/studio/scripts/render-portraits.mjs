@@ -24,7 +24,7 @@ const JOBS = /** @type {Array<[string, Record<string, string | number>]>} */ ([
   ['apps/site/public/images/pets/bookmark-read.png', { ...B, pose: 'read', expression: 'focused', t: 1.2 }],
   ['apps/site/public/images/pets/bookmark-yawn.png', { ...B, pose: 'x-yawn', expression: 'sleepy', t: 0.5 }],
   ['apps/site/public/images/pets/bookmark-plane.png', { ...B, pose: 'x-plane', expression: 'joy', t: 0.6 }],
-  ['apps/site/public/images/pets/bookmark-flip.png', { ...B, pose: 'x-flip', expression: 'joy', t: 0.35 }],
+  ['apps/site/public/images/pets/bookmark-flip.png', { ...B, pose: 'x-flip', expression: 'joy', t: 0.55 }],
   ['apps/site/public/images/pets/bookmark-clip.png', { ...B, pose: 'x-adjustClip', expression: 'x-proud', t: 0.8 }],
   ['apps/site/public/images/pets/chameleon.png', { ...C, expression: 'neutral', t: 0.6 }],
   ['apps/site/public/images/pets/chameleon-walk.png', { ...C, pose: 'walk', t: 0.4 }],

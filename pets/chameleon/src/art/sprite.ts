@@ -187,21 +187,6 @@ function lean(g: Grid, k: number, pivot = ANCHOR.y - 2, cap = Infinity): Grid {
   return out;
 }
 
-/**
- * Curve a hanging body: rows below y0 move forward by amount · t² (t from 0 at y0 to 1 at the bottom row), so the
- * body bows and the head swings out toward the viewer. One pixel per row at most, so the outline stays unbroken.
- */
-function bow(g: Grid, amount: number, y0: number): Grid {
-  const out = new Grid();
-  const y1 = FRAME_H - 1;
-  for (let y = 0; y < FRAME_H; y++) {
-    const t = y <= y0 ? 0 : (y - y0) / (y1 - y0);
-    const s = Math.round(amount * t * t);
-    for (let x = 0; x < FRAME_W; x++) out.put(x + s, y, g.at(x, y));
-  }
-  return out;
-}
-
 /** Drop stray outline pixels that no longer touch any colour (left behind by an edit). */
 function tidy(g: Grid): Grid {
   const out = g.clone();
@@ -435,8 +420,12 @@ function cheering(n: 3 | 4, lift: number): Grid {
   return shift(tidy(seal(g)), 0, -lift);
 }
 
-/** Hanging by the tail, the body bowed so the head comes up and round toward you. */
-const bowed = (n: number, amount: number): Grid => tidy(seal(bow(PW(`tailHang${String(n)}`), amount, 16)));
+/**
+ * Hanging by the tail: the tail hooks over the edge and runs up its back, the head stays up and looks at you, the legs
+ * dangle and the body swings a pixel each way. Picked up: dangling from the tail tip, eye wide, mouth open, kicking.
+ */
+const hanging = (): Array<() => Built> => range(4).map((n) => f(() => PW(`tailHang${String(n)}`)));
+const kicking = (): Array<() => Built> => range(4).map((n) => f(() => PW(`picked${String(n)}`), false));
 
 /** Sitting: legs folded under, breathing by a pixel. */
 const sitting = (n: number, down: number): (() => Built) => f(() => shift(fold(I(n), 2), 0, down));
@@ -484,14 +473,14 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   // Climb: upright against the wall on its right (PA2's head-up wind-up head), hand and foot take turns
   climb: { frames: range(4).map((n) => f(() => PW(`climb${String(n)}`), false)), ms: 85, gait: true, markers: { footDown: [0, 2] }, eyes: 'hidden' },
   // A chameleon hangs by its tail: upside down, the tail run up to a curl over the ledge, swaying
-  hang: { frames: range(4).map((n) => f(() => bowed(n, 6), false)), ms: 300, eyes: 'hidden' },
+  hang: { frames: hanging(), ms: [360, 300, 360, 300] },
   sit: { frames: [sitting(0, 0), sitting(4, 0), sitting(8, 0), sitting(4, 0)], ms: 320 },
   // Lying down awake: PA2's squash frame pressed flat (legs folded away)
   lie: { frames: [f(() => fold(RN(5), 2)), f(() => fold(RN(5), 3))], ms: 900 },
   // Asleep: flat on its belly, eyes shut, a nose bubble that grows on the in-breath
   sleep: { frames: [f(() => PW('sleep0'), false), f(() => PW('sleep1'), false)], ms: 900, eyes: 'hidden' },
   // Picked up by the tail: dangles upside down, curled right up toward whoever holds it, paws paddling
-  dragged: { frames: range(4).map((n) => f(() => bowed(n, 8), false)), ms: 110, eyes: 'hidden' },
+  dragged: { frames: kicking(), ms: 110, eyes: 'hidden', mouth: 'baked' },
   thrown: { frames: [f(() => HT(2), false), f(() => HT(3), false)], ms: 100, eyes: 'hidden' },
   dizzy: { frames: [f(() => HT(3), false), f(() => shift(HT(3), 1, 0), false), f(() => HT(4), false), f(() => shift(HT(3), -1, 0), false)], ms: 150, eyes: 'hidden' },
   peek: { frames: [f(() => fold(I(0), 2)), f(() => fold(I(1), 2))], ms: 500 },
@@ -542,7 +531,7 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   'x-camoFreeze': { frames: [f(() => fold(I(0), 1)), f(() => fold(I(0), 1)), f(() => fold(I(6), 1))], ms: [1400, 900, 1100] },
   // Eye swivel: up on its toes, the turret eye turning back, up, down and forward while the far eye flicks
   'x-eyeSwivel': { frames: range(4).map((n) => f(() => PW(`look${String(n)}`), false)), ms: [520, 420, 520, 380], eyes: 'hidden' },
-  'x-tailHang': { frames: range(4).map((n) => f(() => bowed(n, 6), false)), ms: 300, eyes: 'hidden' },
+  'x-tailHang': { frames: hanging(), ms: [360, 300, 360, 300] },
 };
 
 class FrameTable {
@@ -646,12 +635,13 @@ export function buildChameleonPixelPack(character: CharacterSpec | null): PixelP
 
 /**
  * Its mood is written in its colour, not on its face: happy brightens the green, joy flashes bright green, a fright
- * flashes white, shy and love turn it pink, sleepy pales it, annoyed darkens it and sad greys it.
+ * lightens it a touch (no more, or it looks switched off), shy and love turn it pink, sleepy pales it, annoyed darkens
+ * it and sad greys it.
  */
 export const CHAMELEON_MOOD_TINTS: Readonly<Record<string, { readonly color: string; readonly strength: number }>> = {
   happy: { color: '#7DF0A8', strength: 0.3 },
   joy: { color: '#9CFF9A', strength: 0.5 },
-  surprised: { color: '#FFFFFF', strength: 0.55 },
+  surprised: { color: '#FFFFFF', strength: 0.1 },
   shy: { color: '#FF6FAE', strength: 0.68 },
   love: { color: '#FF6FAE', strength: 0.85 },
   sleepy: { color: '#D4E8DC', strength: 0.4 },

@@ -66,34 +66,44 @@ const CASTS = /** @type {Array<[number, number, string, string]>} */ ([
   [24.0, -1, 'unmount', ''],
 ]);
 
-/** 右侧窗口的两种形状（左边留给标题）：main 框左栏；side 窄一些、高一些，框右栏两张卡片（上沿要装下站在卡片顶上的书签精灵和它的气泡） */
+/**
+ * 右侧窗口的几种形状（左边留给标题）：near 推近右栏的两张卡片（吐舌）；lead 是扁长的一条，框住导语、引文和站在导语上的书签精灵
+ * （盖章，不带大标题，宠物不被大字比下去）；side 窄一些、高一些，框右栏两张卡片，上沿要装下站在卡片顶上的书签精灵和它的气泡
+ */
 const WINDOWS = {
-  main: { x: 660, y: 96, w: 1176, h: 888, r: 24 },
+  near: { x: 700, y: 35, w: 1180, h: 1010, r: 24 },
+  lead: { x: 660, y: 240, w: 1176, h: 600, r: 24 },
   side: { x: 788, y: 30, w: 920, h: 1010, r: 24 },
 };
 
-/** 一个 CSS 像素在成片里放大 k 倍（窗口装下 H / zoom 高的布景）：k 取 0.5 的整倍时，变色龙的一个美术像素（2 CSS 像素）正好是整数个成片像素 */
-function zoomFor(/** @type {'main' | 'side'} */ win, /** @type {number} */ k) {
+/** 宠物大小（Pawge 的 setScale）：变色龙一个美术像素 = round(2 × 1.6) = 3 个 CSS 像素 */
+const PET_SCALE = 1.6;
+const ART_CSS = Math.round(2 * PET_SCALE);
+
+/** 一个 CSS 像素在成片里放大 k 倍（窗口装下 H / zoom 高的布景）。k 取 1/3 的整倍时，变色龙的一个美术像素（3 CSS 像素）正好是整数个成片像素 */
+function zoomFor(/** @type {'near' | 'lead' | 'side'} */ win, /** @type {number} */ k) {
   return (k * H) / WINDOWS[win].h;
 }
 
 /**
- * 镜头（成片秒）：t 起用 move 秒推到新机位。win：全屏，或右侧窗口的两种形状（main 框左栏、side 框右栏），
+ * 镜头（成片秒）：t 起用 move 秒推到新机位。win：全屏，或右侧窗口的几种形状（见 WINDOWS），
  * 换镜头时窗口的位置和大小一起过渡；focus：布景里的焦点（选择器 + 偏移，或坐标）；zoom：1 为窗口刚好装下整页的高度。
  * 取景规矩：窗口边缘只落在空白处，不切半个字（右栏镜头框不到左栏大标题的最后一个字母）。
- * @typedef {{ t: number, move: number, win: 'full' | 'main' | 'side', focus: [string, number, number] | [number, number], zoom: number }} Shot
+ * top：给了就让截取框的上沿落在布景的这个 y（CSS 像素）上，focus 只管横向。
+ * @typedef {{ t: number, move: number, win: 'full' | 'near' | 'lead' | 'side', focus: [string, number, number] | [number, number], top?: number, zoom: number }} Shot
  */
 const SHOTS = /** @type {Shot[]} */ ([
-  // 开场近景（每个美术像素 5 个成片像素）：左边缘落在正文分隔线的右端之外，画面里不露半截线
-  { t: 0, move: 0, win: 'full', focus: ['#film-nook', 0.06, -0.55], zoom: 2.5 },
-  // 拉远到整页 1:1（一个美术像素 2 个成片像素）：纸飞机滑过整页都在画面里，宠物也不至于缩成一点；片名排在引文下面的空白里
+  // 开场近景（每个美术像素 8 个成片像素）：左边缘落在正文分隔线的右端之外，画面里不露半截线
+  { t: 0, move: 0, win: 'full', focus: ['#film-nook', 0.06, -0.55], zoom: 8 / 3 },
+  // 拉远到整页 1:1（一个美术像素 3 个成片像素）：纸飞机滑过整页都在画面里；片名排在引文下面的空白里
   { t: 3.3, move: 0.75, win: 'full', focus: [960, 540], zoom: 1 },
-  // 右栏（每个美术像素 3 个成片像素）：从书签精灵站在卡片顶上时的台词气泡，到阅读角卡片的底边
-  { t: 6.1, move: 0.6, win: 'side', focus: ['#film-nook', 0, -1.83], zoom: zoomFor('side', 1.5) },
-  // 左栏：整行大标题到引文，窗口顶边落在地址栏下面
-  { t: 9.1, move: 0.6, win: 'main', focus: ['#film-title', 0, 1.14], zoom: 1.37 },
-  // 变色龙再藏一次：机位不动，像素保持整倍
-  { t: 13.1, move: 0.6, win: 'side', focus: ['#film-nook', 0, -1.83], zoom: zoomFor('side', 1.5) },
+  // 推近右栏（每个美术像素 6 个成片像素，世界帧原样不缩放）：“收藏”卡片的上沿到阅读角卡片的底边，变色龙够着按钮
+  { t: 6.1, move: 0.6, win: 'near', focus: ['#film-nook', 0, -1.16], zoom: zoomFor('near', 2) },
+  // 导语这一条：窗口顶边落在大标题下面的空白里，框住导语、引文和站在导语末尾盖章的书签精灵
+  { t: 9.1, move: 0.6, win: 'lead', focus: ['#film-lead', 0.057, -0.19], zoom: zoomFor('lead', 4 / 3) },
+  // 折角、再藏一次：右栏两张卡片连同卡片顶上的书签精灵和气泡（每个美术像素 4 个成片像素）
+  // 上沿对齐页面顶边：地址栏整条进画面，像窗口自己的工具栏，不在窗口顶上切出半截灰条（再往下就装不下卡片顶上书签精灵的气泡）
+  { t: 13.1, move: 0.6, win: 'side', focus: ['#film-nook', 0, 0], top: 0, zoom: zoomFor('side', 4 / 3) },
   // 拉回整页：两只宠物在原位多待一秒，再退场（24 秒），接“页面原样还你”
   { t: 22.4, move: 0.8, win: 'full', focus: [960, 540], zoom: 1 },
 ]);
@@ -214,7 +224,7 @@ try {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   });
-  await page.goto(`${origin}/film.html?lang=${LANG}`);
+  await page.goto(`${origin}/film.html?lang=${LANG}&scale=${String(PET_SCALE)}`);
   await page.addStyleTag({ content: FONT_FACES });
   await page.evaluate(() => globalThis.document.fonts.ready);
   let now = 0;
@@ -418,6 +428,7 @@ const shotState = (s) => {
     if (!r) throw new Error(`no rect ${s.focus[0]}`);
     c = [r.x + r.w * (0.5 + Number(s.focus[1])), r.y + r.h * (0.5 + Number(s.focus[2]))];
   } else c = [Number(s.focus[0]), Number(s.focus[1])];
+  if (s.top !== undefined) c[1] = s.top + H / s.zoom / 2;
   return { ...win, cx: c[0], cy: c[1], zoom: s.zoom };
 };
 /** @param {number} v */
@@ -449,12 +460,12 @@ for (let i = 0; i < frames; i++) {
   const cy = Math.min(H - ch / 2, Math.max(ch / 2, s.cy));
   let x0 = (cx - cw / 2) * DPR;
   let y0 = (cy - ch / 2) * DPR;
-  // 机位停稳、变色龙的一个美术像素（2 CSS 像素）正好是整数个成片像素时，截取框的左上角吸到美术像素格上，
-  // 像素画的每一格都落在整像素上，不糊边、不忽宽忽窄
-  const art = (2 * s.h) / ch;
+  // 机位停稳、变色龙的一个美术像素（ART_CSS 个 CSS 像素）正好是整数个成片像素时，截取框的左上角吸到美术像素格上
+  // （宠物的原点按美术像素吸附在页面坐标上），像素画的每一格都落在整像素上，不糊边、不忽宽忽窄
+  const art = (ART_CSS * s.h) / ch;
   if (Math.abs(art - Math.round(art)) < 1e-6) {
-    x0 = Math.round(x0 / (2 * DPR)) * 2 * DPR;
-    y0 = Math.round(y0 / (2 * DPR)) * 2 * DPR;
+    x0 = Math.round(x0 / (ART_CSS * DPR)) * ART_CSS * DPR;
+    y0 = Math.round(y0 / (ART_CSS * DPR)) * ART_CSS * DPR;
   }
   plan.push({
     world: Math.min(i, worldFrames - 1),

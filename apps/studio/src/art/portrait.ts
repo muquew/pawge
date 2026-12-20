@@ -8,7 +8,7 @@
  * scripts/render-portraits.mjs 读取 window.__pawgePortrait 拿到 PNG。
  */
 import type { PuppetFrameInput } from '@pawge/contracts';
-import { mouthLocal, TongueProp } from '@pawge/pet-chameleon';
+import { mouthAt as chameleonMouthAt, TongueProp } from '@pawge/pet-chameleon';
 import { artSubjects, cellViewport, createPuppetFor, type BackendId } from './backends.js';
 
 declare global {
@@ -99,9 +99,8 @@ async function render(): Promise<{ png: string; width: number; height: number; m
   const pf = subject.id === 'chameleon' ? (puppet.getPoseFrame?.() ?? null) : null;
   let mouthAt: { x: number; y: number } | null = null;
   if (pf) {
-    const m = mouthLocal(pf.pose, pf.frame);
-    const k = 2 * scale;
-    const from = { x: x + facing * m.x * k, y: y + m.y * k };
+    // 这里直接画木偶、锚点不吸附：舌根那一格按给定的脚底点算
+    const from = chameleonMouthAt(x, y, facing, scale, pf.pose, pf.frame, false);
     mouthAt = from;
     if (tongue > 0) {
       const prop = new TongueProp(() => from, () => ({ x: from.x + facing * tongue, y: from.y - tongue * rise }), () => scale);

@@ -177,9 +177,10 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     gait: true,
     markers: [{ marker: 'footDown', at: 0 }, { marker: 'footDown', at: 0.4 }],
     rig: ({ ph }) => {
-      // A purposeful stroll: the card leans into the step and sways at the waist over the planted foot
-      const g = gait(ph, 5.4, 4.4, 2.2, 0.62, 0.1);
-      return { ...g, bow: 0.1, bend: 0.09 * Math.sin(ph * TAU), dx: 0.9 * Math.sin(ph * TAU) };
+      // A real stride: the feet reach well apart (paper legs can't bend, so the step is in the spread), the card
+      // leans into the step, rises over the passing foot and sways at the waist; the arms swing against the legs
+      const g = gait(ph, 9, 6, 3, 1.0, 0.14);
+      return { ...g, bow: 0.12, bend: 0.12 * Math.sin(ph * TAU), dx: 1.2 * Math.sin(ph * TAU), nE: g.nE + 0.2, fE: g.fE + 0.2 };
     },
   },
   run: {
@@ -188,8 +189,10 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     gait: true,
     markers: [{ marker: 'footDown', at: 0 }, { marker: 'footDown', at: 0.25 }],
     rig: ({ ph }) => {
-      const g = gait(ph, 6.8, 6, 3, 0.95, 0.16);
-      return { ...g, nE: g.nE + 0.9, fE: g.fE + 0.9, bow: 0.18 };
+      // Flat out: a long bounding stride with both feet off the page at the top, the card pitched well forward,
+      // elbows bent and pumping
+      const g = gait(ph, 12.5, 10, 5, 1.35, 0.26);
+      return { ...g, nE: g.nE + 1.2, fE: g.fE + 1.2, bow: 0.22, dy: g.dy - 2.5 * Math.abs(Math.sin(ph * TAU)), sy: 1 + 0.05 * Math.abs(Math.cos(ph * TAU)) };
     },
   },
   jump: {
@@ -269,21 +272,22 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   dragged: {
     cycle: 0.7,
     loop: true,
-    // Lifted off the page: the card tips over and stretches, arms flail up, the legs dangle apart and kick
+    // Lifted off the page by its clip: the card swings well over and stretches, both arms thrown up in alarm, the
+    // legs dangle wide apart and pedal
     rig: ({ ph }) => R({
-      sy: 1.1,
-      sx: 0.93,
-      rot: 0.2 + 0.08 * wave(ph),
-      bend: -0.14 * wave(ph - 0.15),
-      bow: -0.1,
-      nA: 2.9 + 0.25 * wave(ph),
-      nE: 0.5,
-      fA: 1.5 - 0.35 * wave(ph),
-      fE: -0.7,
-      nFx: -4.2 + 2.4 * wave(ph),
-      nFy: 2.4 + 1.6 * wave(ph + 0.25),
-      fFx: 4.6 - 2.4 * wave(ph),
-      fFy: 0.6 + 1.6 * wave(ph + 0.75),
+      sy: 1.14,
+      sx: 0.9,
+      rot: 0.34 + 0.1 * wave(ph),
+      bend: -0.16 * wave(ph - 0.15),
+      bow: -0.14,
+      nA: 2.75 + 0.3 * wave(ph),
+      nE: 0.7,
+      fA: 2.55 - 0.3 * wave(ph),
+      fE: 0.6,
+      nFx: -7.5 + 2.6 * wave(ph),
+      nFy: 4 + 2.2 * wave(ph + 0.25),
+      fFx: 6.5 - 2.6 * wave(ph),
+      fFy: 2.5 + 2.2 * wave(ph + 0.75),
       dy: 1,
     }),
   },
@@ -370,7 +374,9 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   read: {
     cycle: 3.2,
     loop: true,
-    rig: ({ ph }) => R({ bow: 0.32 + 0.05 * Math.max(0, wave(ph)), look: 1, nA: -0.6, nE: -0.8, fA: -0.5, fE: -0.9, sy: 0.99 }),
+    // Nose in a book: the top of the card bowed right over, eyes down, both hands up in front holding the page
+    // open, one foot crossed behind the other and the weight back on the heels
+    rig: ({ ph }) => R({ bow: 0.46 + 0.05 * Math.max(0, wave(ph)), look: 1, rot: -0.06, dx: -0.8, bend: 0.06, nA: -0.7, nE: -1.05, fA: -0.62, fE: -1.15, sy: 0.98, nFx: 2.8, fFx: -2.4, fFy: -0.8 }),
   },
   shrug: {
     cycle: 1.1,

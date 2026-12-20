@@ -84,6 +84,7 @@ function tongueFor(ctx: SkillExecutionContext, fx: VerbEffects, to: () => Point)
     () => mouthOf(ctx),
     to,
     () => ctx.world.viewport.scale,
+    () => ctx.world.viewport.theme,
   );
   fx.layer(tongue);
   return tongue;

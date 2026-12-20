@@ -140,10 +140,10 @@ describe('像素变色龙剪影：双主题 × 三档尺寸（蓝图 2.4 第 3 �
       const idle = shoot('idle', 80, theme, 0.5);
       // 弹射吐舌停在张大嘴前探的那一帧
       expect(iou(shoot('x-tongueShot', 80, theme, 0.45), idle), `${theme} x-tongueShot`).toBeLessThan(0.9);
-      // 用尾巴倒挂：整只竖过来、尾巴伸直勾在头顶。像素变色龙身子近乎方形，转 90° 后与站立的重叠
-      // 天然在一半上下，所以另量朝向：站立横宽，倒挂明显瘦高
+      // 用尾巴倒挂：整只头朝下，尾巴伸直往上勾住。像素变色龙身子近乎方形，倒过来后身子与站立的重叠
+      // 天然在六成上下，所以主要量朝向与那根尾巴：站立横宽，倒挂连尾巴一起明显瘦高
       const hang = shoot('x-tailHang', 80, theme);
-      expect(iou(hang, idle), `${theme} x-tailHang`).toBeLessThan(0.6);
+      expect(iou(hang, idle), `${theme} x-tailHang`).toBeLessThan(0.7);
       expect(tallness(idle), `${theme} idle 高宽比`).toBeLessThan(1.1);
       expect(tallness(hang), `${theme} x-tailHang 高宽比`).toBeGreaterThan(1.3);
       // 伪装定格：竖条变成斑点、尾巴卷紧——颜色明显不同的像素不少于前景的 6%

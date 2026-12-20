@@ -40,6 +40,8 @@ const IMAGES = {
   'clip-back': ['parts/clip-back.png', 1, 1],
   // the parts sheet draws the ribbon long and flat; on the figure it hangs about one body height
   ribbon: ['parts/ribbon.png', 0.66, 0.86],
+  // a whole figure from the pose sheet (lying asleep); the pose sheet draws the sprite smaller than the parts sheet
+  'pose-lie': ['poses/lie.png', 1.5, 1.5],
 };
 const FACES = ['angry', 'content', 'dizzy', 'happy', 'joy', 'neutral', 'sad', 'sleepy', 'smug', 'surprised'];
 /** Face layers come from the expression sheet, drawn at 1 / 0.8 of the body texture's scale */

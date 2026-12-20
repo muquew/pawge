@@ -1,10 +1,11 @@
 /**
  * 长舌头道具（蓝图 3 / 5.2：“长舌头”是 T0 覆盖层道具，画在 fxOver 层、不碰宿主）。
- * 舌根跟着嘴，舌尖按弹性曲线射出、粘住、收回；舌身画成整像素的粗线，下沿压一道紫，舌尖是一颗黏球，
- * 用原作舌头的粉紫（固定色，不参与拟态）。
+ * 舌根跟着嘴，舌尖按弹性曲线射出、粘住、收回。画法照原作那条舌头：按身体的像素格画，一格粉色舌芯外包一圈和身体
+ * 同一种墨线，末端一颗 4×3 的黏球，远端半边是亮粉（原作的固定色，不参与拟态）。
  */
 import type { Rect2D, SkillExecutionContext, SkillRenderLayer } from '@pawge/contracts';
-import { chameleonMouth, TONGUE_COLOR, TONGUE_DARK, TONGUE_LIGHT } from './art/sprite.js';
+import { darkThemeOutline, parseColor, toCss } from '@pawge/kit-render-2d';
+import { chameleonMouth, TONGUE_COLOR, TONGUE_LIGHT, TONGUE_OUTLINE } from './art/sprite.js';
 
 export interface Point {
   readonly x: number;
@@ -14,26 +15,123 @@ export interface Point {
 /** 资产每逻辑像素的屏幕像素数（与 PixelPack.pixelScale 一致） */
 const PIXEL_SCALE = 2;
 
-/** 某个姿态某一帧的嘴尖（资产像素，相对脚底锚点）；不给姿态时是站立姿态。设定图画舌头时用 */
-export function mouthLocal(pose?: string, frame = 0): Point {
-  const [x, y] = chameleonMouth(pose, frame);
-  return { x: x + 0.5, y: y + 0.5 };
+/** 屏幕上一个美术像素有多大：和像素管线同一种取整（round(pixelScale × scale)） */
+export function pixelCell(scale: number): number {
+  return Math.max(1, Math.round(PIXEL_SCALE * scale));
 }
 
 /**
- * 嘴的视口坐标：脚底锚点 + 朝向 × 嘴的局部偏移。木偶报得出正在播哪一帧时按那一帧的嘴算
- * （弹射吐舌时头先后缩再前冲，舌根要一直接在嘴上），否则按站立姿态
+ * 嘴（舌根那一格的中心）的视口坐标。(x, y) 是脚底锚点；舞台上的像素管线会把锚点吸到像素格上（snap = true），
+ * 直接画木偶的场合（设定图、门面图）锚点就是给定的那一点（snap = false）。pose / frame 是木偶正在播的那一帧：
+ * 弹射吐舌时头先后缩再前冲，舌根要一直接在嘴上
  */
+export function mouthAt(x: number, y: number, facing: 1 | -1, scale: number, pose?: string, frame = 0, snap = true): Point {
+  const g = pixelCell(scale);
+  const ax = snap ? Math.round(x / g) * g : x;
+  const ay = snap ? Math.round(y / g) * g : y;
+  const [mx, my] = chameleonMouth(pose, frame);
+  return { x: ax + facing * (mx + 0.5) * g, y: ay + (my + 0.5) * g };
+}
+
+/** 技能里的嘴：按木偶报出的当前帧找，报不出时按站立姿态 */
 export function mouthOf(ctx: SkillExecutionContext): Point {
   const s = ctx.locomotion.getState();
-  const k = PIXEL_SCALE * ctx.world.viewport.scale;
   const pf = ctx.puppet.getPoseFrame?.() ?? null;
-  const m = mouthLocal(pf?.pose, pf?.frame ?? 0);
-  return { x: s.x + s.facing * m.x * k, y: s.y + m.y * k };
+  return mouthAt(s.x, s.y, s.facing, ctx.world.viewport.scale, pf?.pose, pf?.frame ?? 0);
 }
 
 /** 舌头最远能射多远（视口像素，scale = 1 时） */
 export const TONGUE_RANGE_PX = 260;
+
+type Cell = readonly [number, number];
+
+/** 舌头的三种像素：墨线、舌芯、黏球上的高光（格坐标，以舌根那一格为原点） */
+export interface TongueCells {
+  readonly outline: ReadonlyArray<Cell>;
+  readonly core: ReadonlyArray<Cell>;
+  readonly shine: ReadonlyArray<Cell>;
+}
+
+/**
+ * 从舌根 (0, 0) 伸到 (tx, ty) 的舌头，按格算好：舌芯是一条四连通的台阶线（布雷森汉姆画线，每走一步斜格补一格，
+ * 墨线才包得严），sag 是中段往下垂几格（飞出途中有，伸直后为 0）；末端一颗黏球，平射是 4 宽 3 高、竖射是 3 宽 4 高，
+ * 远端两列（两行）的上半是高光；外面一圈四邻墨线，舌根身后那一侧不画（那里接着精灵里原作的舌管）
+ */
+export function tongueCells(tx: number, ty: number, sag = 0): TongueCells {
+  const key = (x: number, y: number): string => `${String(x)},${String(y)}`;
+  const core = new Map<string, Cell>();
+  const add = (m: Map<string, Cell>, x: number, y: number): void => {
+    m.set(key(x, y), [x, y]);
+  };
+  const flat = Math.abs(tx) >= Math.abs(ty);
+  const n = Math.max(Math.abs(tx), Math.abs(ty));
+  const sx = tx >= 0 ? 1 : -1;
+  const sy = ty >= 0 ? 1 : -1;
+  const dx = Math.abs(tx);
+  const dy = Math.abs(ty);
+  let gx = 0;
+  let gy = 0;
+  let err = dx - dy;
+  let prev: Cell | null = null;
+  for (let i = 0; i <= n; i++) {
+    const cy = gy + Math.round(Math.sin((i / Math.max(1, n)) * Math.PI) * sag);
+    if (prev) {
+      // 四连通：先横后竖（平射）或先竖后横（竖射）补上拐角那一格
+      let px: number = prev[0];
+      let py: number = prev[1];
+      while (px !== gx || py !== cy) {
+        if (flat ? px !== gx : py === cy) px += Math.sign(gx - px);
+        else py += Math.sign(cy - py);
+        add(core, px, py);
+      }
+    } else add(core, gx, cy);
+    prev = [gx, cy];
+    const e2 = 2 * err;
+    if (e2 > -dy) {
+      err -= dy;
+      gx += sx;
+    }
+    if (e2 < dx) {
+      err += dx;
+      gy += sy;
+    }
+  }
+  // 黏球：舌尖那一格在球的远端一列（行）上
+  const ball = new Map<string, Cell>();
+  const shine = new Map<string, Cell>();
+  const along = flat ? [-3, -2, -1, 0] : [-1, 0, 1];
+  const across = flat ? [-1, 0, 1] : [-3, -2, -1, 0];
+  for (const a of along)
+    for (const b of across) {
+      const x = flat ? tx + sx * (a + 1) : tx + a;
+      const y = flat ? ty + b : ty + sy * (b + 1);
+      add(ball, x, y);
+      // 远端半边、上面两行（竖射：远端两行、右边两列）是高光
+      const far = flat ? a >= -1 : b >= -1;
+      const lit = flat ? b <= 0 : a >= 0;
+      if (far && lit) add(shine, x, y);
+    }
+  const body = new Map([...core, ...ball]);
+  const outline = new Map<string, Cell>();
+  for (const [x, y] of body.values())
+    for (const [ox, oy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      const cx = x + ox;
+      const cy = y + oy;
+      if (body.has(key(cx, cy))) continue;
+      // 舌根身后：精灵里原作的舌管从那里接过来
+      if (cx * tx + cy * ty < 0 && Math.abs(cx) + Math.abs(cy) <= 1) continue;
+      add(outline, cx, cy);
+    }
+  return { outline: [...outline.values()], core: [...body.values()].filter(([x, y]) => !shine.has(key(x, y))), shine: [...shine.values()] };
+}
+
+/** 深色页面上身体的墨线会被提亮（PaletteRemapper），舌头的墨线跟着同一条规则走 */
+const DARK_OUTLINE = toCss(darkThemeOutline(parseColor(TONGUE_OUTLINE)));
 
 export class TongueProp implements SkillRenderLayer {
   /** 0 = 收在嘴里，1 = 舌尖到达目标 */
@@ -41,11 +139,13 @@ export class TongueProp implements SkillRenderLayer {
   #from: () => Point;
   #to: () => Point;
   readonly #scale: () => number;
+  readonly #theme: () => 'light' | 'dark';
 
-  constructor(from: () => Point, to: () => Point, scale: () => number) {
+  constructor(from: () => Point, to: () => Point, scale: () => number, theme: () => 'light' | 'dark' = () => 'light') {
     this.#from = from;
     this.#to = to;
     this.#scale = scale;
+    this.#theme = theme;
   }
 
   retarget(to: () => Point): void {
@@ -67,71 +167,38 @@ export class TongueProp implements SkillRenderLayer {
     if (this.extension <= 0.01) return null;
     const a = this.#from();
     const t = this.tip();
-    const px = Math.max(1, Math.round(PIXEL_SCALE * this.#scale()));
+    const px = pixelCell(this.#scale());
+    // 嘴给的是舌根那一格的中心：格子的左上角正好落在身体的像素格上
+    const ox = a.x - px / 2;
+    const oy = a.y - px / 2;
+    const tx = Math.round((t.x - a.x) / px);
+    const ty = Math.round((t.y - a.y) / px);
+    if (tx === 0 && ty === 0) return null;
     const len = Math.hypot(t.x - a.x, t.y - a.y);
-    // 按身体的像素格画：舌身是一条整格的阶梯线（布雷森汉姆画线，台阶长短只差一格，斜率是 1:2、1:1 时完全规整），
-    // 全程两格粗，末端一颗圆黏球；只在下沿压一道暗色，不整圈描边（整圈描边在斜线上会变成粗锯齿）。
     // 飞出途中按整格往下垂一点，伸到头时拉成直线
-    const body = new Map<string, readonly [number, number]>();
-    const add = (m: Map<string, readonly [number, number]>, gx: number, gy: number): void => {
-      m.set(`${String(gx)},${String(gy)}`, [gx, gy]);
-    };
-    // 格子以嘴为原点：舌根那一格正好接在嘴上，和身体的像素格对齐
-    const ox = Math.round(a.x);
-    const oy = Math.round(a.y);
-    const ax = 0;
-    const ay = 0;
-    const tx = Math.round((t.x - ox) / px);
-    const ty = Math.round((t.y - oy) / px);
-    const dxc = Math.abs(tx - ax);
-    const dyc = Math.abs(ty - ay);
-    const sx = tx >= ax ? 1 : -1;
-    const sy = ty >= ay ? 1 : -1;
-    // 加粗的那一格要横在舌头走向的侧面：平着射就往下加一格，竖着射就往旁边加一格
-    const flat = dxc >= dyc;
-    const n = Math.max(dxc, dyc);
-    const sagCells = Math.min(10, len * 0.05) * Math.max(0, 1 - this.extension) / px;
-    let gx = ax;
-    let gy = ay;
-    let err = dxc - dyc;
-    for (let i = 0; i <= n; i++) {
-      const sag = Math.round(Math.sin((i / Math.max(1, n)) * Math.PI) * sagCells);
-      add(body, gx, gy + sag);
-      if (flat) add(body, gx, gy + sag + 1);
-      else add(body, gx + 1, gy + sag);
-      const e2 = 2 * err;
-      if (e2 > -dyc) {
-        err -= dyc;
-        gx += sx;
-      }
-      if (e2 < dxc) {
-        err += dxc;
-        gy += sy;
-      }
-    }
-    const ring = new Map<string, readonly [number, number]>();
-    for (let dy = -3; dy <= 3; dy++) {
-      for (let dx = -3; dx <= 3; dx++) {
-        const d = dx * dx + dy * dy;
-        if (d <= 5) add(body, tx + dx, ty + dy);
-        else if (d <= 9 && dy >= -1) add(ring, tx + dx, ty + dy);
-      }
-    }
-    const shade = new Map(ring);
-    for (const [cx, cy] of body.values()) if (!body.has(`${String(cx)},${String(cy + 1)}`)) add(shade, cx, cy + 1);
+    const sag = Math.round((Math.min(10, len * 0.05) * Math.max(0, 1 - this.extension)) / px);
+    const cells = tongueCells(tx, ty, sag);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    const paint = (cells: Iterable<readonly [number, number]>, color: string): void => {
+    let x0 = 0;
+    let y0 = 0;
+    let x1 = 0;
+    let y1 = 0;
+    const paint = (list: ReadonlyArray<Cell>, color: string): void => {
       ctx.fillStyle = color;
-      for (const [cx, cy] of cells) if (color !== TONGUE_DARK || !body.has(`${String(cx)},${String(cy)}`)) ctx.fillRect(ox + cx * px, oy + cy * px, px, px);
+      for (const [cx, cy] of list) {
+        ctx.fillRect(ox + cx * px, oy + cy * px, px, px);
+        x0 = Math.min(x0, cx);
+        y0 = Math.min(y0, cy);
+        x1 = Math.max(x1, cx);
+        y1 = Math.max(y1, cy);
+      }
     };
-    paint(shade.values(), TONGUE_DARK);
-    paint(body.values(), TONGUE_COLOR);
-    paint([[tx - 1, ty - 1]], TONGUE_LIGHT);
+    paint(cells.outline, this.#theme() === 'dark' ? DARK_OUTLINE : TONGUE_OUTLINE);
+    paint(cells.core, TONGUE_COLOR);
+    paint(cells.shine, TONGUE_LIGHT);
     ctx.restore();
-    const x0 = Math.min(a.x, t.x) - 4 * px;
-    const y0 = Math.min(a.y, t.y) - 4 * px;
-    return { x: x0, y: y0, width: Math.abs(t.x - a.x) + 8 * px, height: Math.abs(t.y - a.y) + 8 * px + 12 };
+    return { x: ox + x0 * px, y: oy + y0 * px, width: (x1 - x0 + 1) * px, height: (y1 - y0 + 1) * px };
   }
 
   hitTestProp(x: number, y: number): boolean {

@@ -2,9 +2,10 @@
  * Pixel Chameleon sprite: Pixel Frog's Pixel Adventure 2 chameleon (CC0, art/CREDITS.md), turned to face right.
  *
  * The original frames (idle, run, tongue, hit) are used as drawn. Every other pose is made the way a pixel
- * artist extends a sheet: by editing those frames (folding the legs under to sit, stretching them to leap,
- * lifting a foot, turning the whole sprite on its side to climb) and re-sealing the outline wherever an edit
- * opens it. Nothing is drawn from geometry.
+ * artist extends a sheet. Small changes are edits of those frames (folding the legs under to sit, stretching
+ * them to leap), re-sealing the outline wherever an edit opens it. Poses that need a new silhouette (asleep,
+ * climbing, hanging by the tail, frozen in camouflage, looking around, stomping) are drawn pixel by pixel on
+ * the same grid in pawge-frames.ts, starting from PA2's own frames. Nothing is drawn from geometry.
  *
  * Both eyes are lifted out of the body frames into overlays, so blinking, sleep and expressions reshape them
  * on any frame. Frames whose eyes PA2 already drew shut or squinting (the tongue shot, the hit) keep them.
@@ -16,6 +17,7 @@
 import type { CharacterSpec, ContactMarker } from '@pawge/contracts';
 import { encodePixelFrame, type FrameClip, type PixelColor, type PixelExpression, type PixelPackV1 } from '@pawge/kit-render-2d';
 import { PA2_FRAMES, PA2_H, PA2_W } from './pa2-frames.js';
+import { PAWGE_FRAMES } from './pawge-frames.js';
 
 /** Frame canvas (logical pixels) and where the original 56×38 frame sits on it. */
 export const FRAME_W = 72;
@@ -30,10 +32,6 @@ const INDEX: Readonly<Record<string, number>> = { '.': 0, '#': 1, g: 2, G: 3, t:
 const OUTLINE = 1;
 const GREEN = 2;
 const WHITE = 11;
-/** Body greens (base, highlight, shade, dark) and the tail pinks used when re-laying the tail */
-const GREENS: ReadonlySet<number> = new Set([2, 3, 4, 5]);
-const PINK = 6;
-const PINK_DARK = 7;
 
 export const CHAMELEON_PIXEL_PALETTE: ReadonlyArray<PixelColor> = [
   { token: 'outline' },
@@ -49,10 +47,15 @@ export const CHAMELEON_PIXEL_PALETTE: ReadonlyArray<PixelColor> = [
   { color: '#ffffff' },
 ];
 
-/** Long tongue (drawn by the tongue prop, not part of the sprite): PA2's tongue pinks with a violet underside. */
+/**
+ * Long tongue (drawn by the tongue prop, not part of the sprite), in PA2's own tongue colours: a pink core inside the
+ * sprite's ink outline, and a sticky ball whose far half catches the light. Fixed colours: the tongue keeps them
+ * while the body camouflages.
+ */
 export const TONGUE_COLOR = '#ea71bd';
-export const TONGUE_DARK = '#7a2996';
-export const TONGUE_LIGHT = '#fbcdd6';
+export const TONGUE_LIGHT = '#f89cc0';
+/** The sprite's ink (palette token "outline"): the tongue's outline is the same line as the body's. */
+export const TONGUE_OUTLINE = '#211f30';
 
 // ———————————————— pixel grid ————————————————
 
@@ -70,6 +73,18 @@ class Grid {
     for (let y = 0; y < PA2_H; y++) {
       const row = src[y] ?? '';
       for (let x = 0; x < PA2_W && x < row.length; x++) g.put(x + OX, y + OY, INDEX[row[x] ?? '.'] ?? 0);
+    }
+    return g;
+  }
+
+  /** A frame Pawge added on PA2's grid (pawge-frames.ts): already full-frame, no offset. */
+  static added(name: string): Grid {
+    const src = PAWGE_FRAMES[name];
+    if (!src) throw new Error(`added frame ${name} missing`);
+    const g = new Grid();
+    for (let y = 0; y < FRAME_H; y++) {
+      const row = src[y] ?? '';
+      for (let x = 0; x < FRAME_W && x < row.length; x++) g.put(x, y, INDEX[row[x] ?? '.'] ?? 0);
     }
     return g;
   }
@@ -157,74 +172,6 @@ function cutRight(g: Grid, x: number, y0: number, y1: number): Grid {
 function mirror(g: Grid): Grid {
   const out = new Grid();
   for (let y = 0; y < FRAME_H; y++) for (let x = 0; x < FRAME_W; x++) out.put(2 * ANCHOR.x - 1 - x, y, g.at(x, y));
-  return out;
-}
-
-/**
- * Turn the sprite a quarter turn and stand the result on the ground line.
- * 'up' (counter-clockwise): head up, feet toward the right, for clinging to a wall on the right; the feet
- * edge lands `reach` pixels right of the anchor (the locomotion hugs the wall a little inside the body).
- * 'down' (clockwise): head down, tail up, for hanging by the tail.
- */
-function quarter(g: Grid, dir: 'up' | 'down', reach = 0): Grid {
-  const b = g.bbox();
-  const w = b.x1 - b.x0 + 1;
-  const h = b.y1 - b.y0 + 1;
-  const out = new Grid();
-  // rotated size: h wide, w tall
-  const left = dir === 'up' ? ANCHOR.x + reach - h : ANCHOR.x - Math.round(h / 2);
-  const top = FRAME_H - w;
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const c = g.at(b.x0 + x, b.y0 + y);
-      if (c === 0) continue;
-      if (dir === 'up') out.put(left + y, top + (w - 1 - x), c);
-      else out.put(left + (h - 1 - y), top + x, c);
-    }
-  return out;
-}
-
-/**
- * Tail hang: on a head-down frame (see quarter), the tail curl above the body becomes a hook over the anchor and
- * a straight run of tail (PA2's tail cross-section, repeated) joins it to the body, so the whole length hangs from it.
- */
-function hookTail(g: Grid, dx = 5): Grid {
-  let c0 = FRAME_H;
-  let body = FRAME_H;
-  for (let y = 0; y < FRAME_H; y++)
-    for (let x = 0; x < FRAME_W; x++) {
-      const c = g.at(x, y);
-      if (c === 0) continue;
-      c0 = Math.min(c0, y);
-      if (GREENS.has(c)) body = Math.min(body, y);
-    }
-  body -= 1; // the outline row on top of the body
-  const base = body - 1; // last row of tail above it
-  const out = new Grid();
-  for (let y = 0; y < FRAME_H; y++)
-    for (let x = 0; x < FRAME_W; x++) {
-      const c = g.at(x, y);
-      if (c === 0) continue;
-      if (y >= body) out.put(x, y, c);
-      else if (y < base) out.put(x + dx, y - c0, c);
-    }
-  const leftOf = (row: number): number => {
-    for (let x = 0; x < FRAME_W; x++) if (g.at(x, row) !== 0) return x;
-    return 0;
-  };
-  const hookBottom = base - 1 - c0;
-  const bottomLeft = leftOf(base);
-  const topLeft = leftOf(base - 1) + dx;
-  const n = base - hookBottom;
-  const O = OUTLINE;
-  const P = PINK_DARK;
-  const p = PINK;
-  for (let i = 0; i < n; i++) {
-    const y = hookBottom + 1 + i;
-    const left = Math.round(topLeft + ((bottomLeft - topLeft) * (i + 1)) / n);
-    const row = y < base ? [O, P, p, p, p, O] : [O, P, P, P, P, O];
-    row.forEach((c, k) => out.put(left + k, y, c));
-  }
   return out;
 }
 
@@ -341,8 +288,8 @@ function mouthOfGrid(g: Grid): readonly [number, number] {
   return best ? [best[0] + 1, best[1]] : [ANCHOR.x + 12, ANCHOR.y - 18];
 }
 
-function build(grid: Grid, liftEyesToo = true): Built {
-  const mouth = mouthOfGrid(grid);
+function build(grid: Grid, liftEyesToo = true, root?: readonly [number, number]): Built {
+  const mouth = root ?? mouthOfGrid(grid);
   if (!liftEyesToo) return { grid, face: [0, 0], mouth, lifted: false };
   const l = liftEyes(grid);
   return l ? { grid: l.grid, face: l.face, mouth, lifted: true } : { grid, face: [0, 0], mouth, lifted: false };
@@ -352,6 +299,8 @@ const I = (n: number): Grid => Grid.of(`idle${String(n).padStart(2, '0')}`);
 const RN = (n: number): Grid => Grid.of(`run${String(n).padStart(2, '0')}`);
 const TG = (n: number): Grid => Grid.of(`tongue${String(n).padStart(2, '0')}`);
 const HT = (n: number): Grid => Grid.of(`hit${String(n).padStart(2, '0')}`);
+/** A frame Pawge drew on PA2's grid (pawge-frames.ts) */
+const PW = (name: string): Grid => Grid.added(name);
 const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
 
 interface ClipSpec {
@@ -367,6 +316,12 @@ interface ClipSpec {
 
 const f = (g: () => Grid, lift = true) => (): Built => build(g(), lift);
 
+/**
+ * A frame with PA2's baked tongue cut off at column `x` (the tongue prop draws it from there, to any length and
+ * angle). The root is the first cut cell on the tongue's core row, so the prop's first cell continues the tube.
+ */
+const tongueCut = (g: () => Grid, x: number, row: number) => (): Built => build(cutRight(g(), x, row - 3, row + 3), false, [x, row]);
+
 /** Sitting: legs folded under, breathing by a pixel. */
 const sitting = (n: number, down: number): (() => Built) => f(() => shift(fold(I(n), 2), 0, down));
 
@@ -378,11 +333,15 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   jump: { frames: [f(() => stretch(I(0), 2)), f(() => stretch(I(1), 2))], ms: 140 },
   fall: { frames: [f(() => stretch(RN(2), 1)), f(() => stretch(RN(3), 1))], ms: 140 },
   land: { frames: [f(() => fold(I(0), 2)), f(() => fold(I(0), 1)), f(() => I(0))], ms: [90, 90, 120], loop: false, markers: { landImpact: 0 } },
-  climb: { frames: range(8).map((n) => f(() => quarter(RN(n), 'up', 7), false)), ms: 85, gait: true, markers: { footDown: [1, 5] } },
-  hang: { frames: range(4).map((n) => f(() => quarter(I(n * 3), 'down'), false)), ms: 260 },
+  // Climb: upright against the wall on its right (PA2's head-up wind-up head), hand and foot take turns
+  climb: { frames: range(4).map((n) => f(() => PW(`climb${String(n)}`), false)), ms: 85, gait: true, markers: { footDown: [0, 2] }, eyes: 'hidden' },
+  // A chameleon hangs by its tail: upside down, the tail run up to a curl over the ledge, swaying
+  hang: { frames: range(4).map((n) => f(() => PW(`tailHang${String(n)}`), false)), ms: 300, eyes: 'hidden' },
   sit: { frames: [sitting(0, 0), sitting(4, 0), sitting(8, 0), sitting(4, 0)], ms: 320 },
-  lie: { frames: [sitting(0, 1), sitting(6, 1)], ms: 700 },
-  sleep: { frames: [sitting(0, 1), sitting(0, 1), sitting(6, 1), sitting(6, 1)], ms: 520 },
+  // Lying down awake: PA2's squash frame pressed flat (legs folded away)
+  lie: { frames: [f(() => fold(RN(5), 2)), f(() => fold(RN(5), 3))], ms: 900 },
+  // Asleep: flat on its belly, eyes shut, a nose bubble that grows on the in-breath
+  sleep: { frames: [f(() => PW('sleep0'), false), f(() => PW('sleep1'), false)], ms: 900, eyes: 'hidden' },
   dragged: { frames: [f(() => HT(2), false), f(() => HT(3), false), f(() => HT(4), false), f(() => HT(3), false)], ms: 120, eyes: 'hidden' },
   thrown: { frames: [f(() => HT(2), false), f(() => HT(3), false)], ms: 100, eyes: 'hidden' },
   dizzy: { frames: [f(() => HT(3), false), f(() => shift(HT(3), 1, 0), false), f(() => HT(4), false), f(() => shift(HT(3), -1, 0), false)], ms: 150, eyes: 'hidden' },
@@ -399,15 +358,16 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   read: { frames: [sitting(0, 0), sitting(6, 0)], ms: 600 },
   shrug: { frames: [f(() => I(0)), f(() => stretch(I(4), 1)), f(() => stretch(I(8), 1))], ms: [120, 260, 260], loop: false },
   windup: { frames: [f(() => TG(1), false), f(() => TG(2), false)], ms: [140, 400], loop: false, eyes: 'hidden' },
-  stomp: { frames: [f(() => stretch(I(0), 1)), f(() => stretch(I(0), 2)), f(() => stretch(I(0), 2)), f(() => fold(I(0), 2)), f(() => fold(I(0), 1))], ms: [90, 90, 70, 90, 160], loop: false, markers: { footDown: 3 } },
+  // Stomp: knee up, head thrown back, then the squash frame as the foot slams down
+  stomp: { frames: [f(() => PW('stomp0'), false), f(() => PW('stomp1'), false), f(() => PW('stomp2'), false), f(() => I(0))], ms: [110, 170, 90, 200], loop: false, markers: { footDown: 2 }, eyes: 'hidden' },
   press: { frames: [f(() => stretch(I(0), 1)), f(() => fold(I(0), 2)), f(() => fold(I(0), 1))], ms: [100, 120, 160], loop: false, markers: { handHit: 1 } },
   push: { frames: [f(() => TG(3), false), f(() => TG(4), false), f(() => TG(5), false)], ms: [120, 200, 200], loop: false, markers: { handHit: 1 }, eyes: 'hidden' },
-  pull: { frames: [f(() => TG(9), false), f(() => shift(TG(9), -1, 0), false)], ms: 140, markers: { grabClose: 0 }, eyes: 'hidden', mouth: 'baked' },
+  pull: { frames: [tongueCut(() => TG(9), 41 + OX, 23 + OY), tongueCut(() => shift(TG(9), -1, 0), 40 + OX, 23 + OY)], ms: 140, markers: { grabClose: 0 }, eyes: 'hidden', mouth: 'baked' },
   grab: { frames: [f(() => TG(3), false), f(() => TG(4), false), f(() => TG(5), false), f(() => TG(5), false)], ms: [100, 120, 160, 300], loop: false, markers: { grabClose: 2 }, eyes: 'hidden', mouth: 'baked' },
   carry: { frames: range(8).map((n) => f(() => RN(n))), ms: 85, gait: true, markers: { footDown: [1, 5] } },
   toss: { frames: [f(() => TG(5), false), f(() => TG(4), false), f(() => TG(3), false), f(() => I(0))], ms: [120, 90, 120, 220], loop: false, markers: { release: 2 }, eyes: 'hidden', mouth: 'baked' },
   catch: { frames: [f(() => TG(4), false), f(() => TG(5), false), f(() => TG(5), false), f(() => I(0))], ms: [120, 120, 120, 260], loop: false, markers: { grabClose: 2 }, eyes: 'hidden', mouth: 'baked' },
-  kick: { frames: [f(() => stretch(I(0), 1)), f(() => fold(I(0), 2)), f(() => I(0))], ms: [100, 120, 160], loop: false, markers: { footDown: 1 } },
+  kick: { frames: [f(() => PW('stomp0'), false), f(() => PW('stomp1'), false), f(() => I(0))], ms: [100, 140, 180], loop: false, markers: { footDown: 1 }, eyes: 'hidden' },
   lick: { frames: [f(() => TG(3), false), f(() => TG(5), false), f(() => TG(9), false), f(() => TG(9), false), f(() => TG(5), false)], ms: [100, 100, 260, 100, 200], loop: false, markers: { tongueReach: 1, tongueRetract: 3 }, eyes: 'hidden', mouth: 'baked' },
   // —— private poses ——
   'x-tongueShot': {
@@ -416,10 +376,10 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
       f(() => TG(1), false),
       f(() => TG(2), false),
       f(() => TG(5), false),
-      f(() => cutRight(TG(6), 46 + OX, 22 + OY, 28 + OY), false),
-      f(() => cutRight(TG(7), 46 + OX, 22 + OY, 28 + OY), false),
-      f(() => cutRight(TG(8), 46 + OX, 22 + OY, 28 + OY), false),
-      f(() => TG(9), false),
+      tongueCut(() => TG(6), 46 + OX, 25 + OY),
+      tongueCut(() => TG(7), 46 + OX, 25 + OY),
+      tongueCut(() => TG(8), 46 + OX, 24 + OY),
+      tongueCut(() => TG(9), 41 + OX, 23 + OY),
     ],
     ms: [140, 140, 120, 110, 90, 240, 180, 200],
     loop: false,
@@ -427,13 +387,11 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
     eyes: 'hidden',
     mouth: 'baked',
   },
-  'x-camoFreeze': { frames: [f(() => shift(fold(I(0), 2), 0, 1))], ms: 1000 },
-  'x-eyeSwivel': {
-    frames: range(8).map((n) => f(() => stretch(I(n), 1))),
-    ms: 200,
-    look: range(8).map((i): ReadonlyArray<readonly [number, number]> => [[-Math.cos((i / 8) * Math.PI * 2), -Math.sin((i / 8) * Math.PI * 2) * 0.9], [0, 0]]),
-  },
-  'x-tailHang': { frames: range(4).map((n) => f(() => hookTail(quarter(I(n * 3), 'down')), false)), ms: 260 },
+  // Camouflage freeze: pressed flat to the surface, lids lowered (the palette sweep does the colour)
+  'x-camoFreeze': { frames: [f(() => PW('camo0'), false)], ms: 1000, eyes: 'hidden' },
+  // Eye swivel: up on its toes, the turret eye turning back, up, down and forward while the far eye flicks
+  'x-eyeSwivel': { frames: range(4).map((n) => f(() => PW(`look${String(n)}`), false)), ms: [520, 420, 520, 380], eyes: 'hidden' },
+  'x-tailHang': { frames: range(4).map((n) => f(() => PW(`tailHang${String(n)}`), false)), ms: 300, eyes: 'hidden' },
 };
 
 class FrameTable {

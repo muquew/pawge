@@ -136,6 +136,8 @@ function part(ctx: CanvasRenderingContext2D, pen: Pen, name: AtlasPart, px: numb
  * small sprite's outline would blur away), a die-cut sticker edge on dark ones (growing a little with the sprite).
  */
 const RIM_LIGHT_PX = 0.85;
+/** On light pages the silhouette line is this much heavier than the art's own lines (a share of their width) */
+const RIM_LIGHT_WEIGHT = 0.4;
 /** Width of the ink line drawn around the parts on the design sheets (body texture pixels) */
 const ART_INK = 9;
 /**
@@ -227,9 +229,9 @@ function rimPen(ctx: CanvasRenderingContext2D, s: VectorDrawState, unit = 1): Pe
   // device pixels per design unit here (`unit` design units per drawing unit), and per atlas pixel of the body texture
   const dev = Math.hypot(m.a, m.b) * unit;
   const perAtlas = (dev * K) / ATLAS_SCALE;
-  // on light pages the art's own ink is outline enough once it is drawn wider than two device pixels
-  if (!dark && dev * K * ART_INK >= 2) return null;
-  const want = dark ? Math.max(RIM_DARK_PX, RIM_DARK_GROW * dev) : RIM_LIGHT_PX;
+  // on light pages the outline adds weight to the outer line only (a sticker's silhouette is drawn heavier than
+  // the lines inside it), and keeps a small sprite's outline from thinning to grey
+  const want = dark ? Math.max(RIM_DARK_PX, RIM_DARK_GROW * dev) : Math.max(RIM_LIGHT_PX, RIM_LIGHT_WEIGHT * dev * K * ART_INK);
   const pad = Math.min(RIM_MAX, Math.max(1, Math.round(want / Math.max(perAtlas, 1e-3))));
   const src = rimAtlas(dark ? PAPER_RIM : INK, pad);
   return src ? { src, pad, rim: true } : null;
@@ -261,6 +263,37 @@ const FACES: Readonly<Record<string, readonly [AtlasPart, AtlasPart]>> = {
 const SHUT: ReadonlySet<AtlasPart> = new Set(['eyes-joy', 'eyes-content', 'eyes-sleepy']);
 const EXPRESSIONS = [...CORE_EXPRESSIONS, ...BOOKMARK_PRIVATE_EXPRESSIONS];
 
+// ———————————————— whole poses ————————————————
+
+/**
+ * A few poses are drawn as one whole figure cut from the design sheets' pose sheet instead of being assembled
+ * from parts: lying asleep on its side reads as a sprawl of pieces when built from front-view parts.
+ */
+interface Whole {
+  readonly part: AtlasPart;
+  /** The image pixel that sits on the origin (the ground line, under the middle of the card), its own pixels. */
+  readonly at: P;
+  /** Where the ribbon is tied (the knot under the clip) and the middle of the face, its own pixels. */
+  readonly knot: P;
+  readonly head: P;
+}
+const LIE_WHOLE: Whole = { part: 'pose-lie', at: [262, 217], knot: [430, 178], head: [318, 96] };
+const WHOLE: Readonly<Record<string, Whole>> = { sleep: LIE_WHOLE, 'x-curlSleep': LIE_WHOLE };
+
+/** Whole-figure pixel → design units (no rotation: the drawing is already lying down). */
+function wholePoint(w: Whole, x: number, y: number): P {
+  const r = ATLAS_REGIONS[w.part];
+  return [(x - w.at[0]) * r.sx * K, (y - w.at[1]) * r.sy * K];
+}
+
+function drawWhole(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame, w: Whole): void {
+  ctx.save();
+  // breathing: the paper swells a hair from the ground up
+  ctx.scale(f.rig.sx, f.rig.sy);
+  part(ctx, pen, w.part, w.at[0], w.at[1]);
+  ctx.restore();
+}
+
 // ———————————————— frame ————————————————
 
 interface Frame {
@@ -279,6 +312,8 @@ interface Frame {
   readonly footF: P;
   /** Card width factor (|cos yaw|): legs and arms narrow with it. */
   readonly width: number;
+  /** Drawn as one whole figure from the pose sheet (null: assembled from parts). */
+  readonly whole: Whole | null;
 }
 
 function frameOf(s: VectorDrawState, rig: Rig): Frame {
@@ -295,9 +330,6 @@ function frameOf(s: VectorDrawState, rig: Rig): Frame {
   const sb = Math.sin(bend);
   const cp = Math.cos(rig.bow);
   const sp = Math.sin(rig.bow);
-  const across: P = [cb * w * rig.sx, sb * rig.sx];
-  const up: P = [(sb * w * cp + sp * sny) * rig.sy, -cb * cp * rig.sy];
-  const upper: M = [across[0], across[1], -up[0], -up[1], C[0], C[1]];
   const ck = Math.cos(kink);
   const sk = Math.sin(kink);
   const cf = Math.cos(rig.fold);
@@ -305,6 +337,10 @@ function frameOf(s: VectorDrawState, rig: Rig): Frame {
   const lowerAcross: P = [ck * w * rig.sx, sk * rig.sx];
   const down: P = [(-sk * w * cf + sf * sny) * rig.sy, ck * cf * rig.sy];
   const lower: M = [lowerAcross[0], lowerAcross[1], down[0], down[1], C[0], C[1]];
+  // Both panels share the printed fold line: the upper one leans by shearing along it (not by turning about its
+  // middle), so the two halves always meet edge to edge, with no wedge of page or doubled crease at the waist
+  const up: P = [(sb * w * cp + sp * sny) * rig.sy, -cb * cp * rig.sy];
+  const upper: M = [lowerAcross[0], lowerAcross[1], -up[0], -up[1], C[0], C[1]];
   const spread = Math.max(0.55, w);
   return {
     rig,
@@ -319,6 +355,7 @@ function frameOf(s: VectorDrawState, rig: Rig): Frame {
     footN: [HIP_N[0] * spread + rig.nFx, rig.nFy],
     footF: [HIP_F[0] * spread + rig.fFx, rig.fFy],
     width: w,
+    whole: WHOLE[s.pose] ?? null,
   };
 }
 
@@ -476,6 +513,14 @@ function drawStandIn(ctx: CanvasRenderingContext2D, f: Frame): void {
 
 function drawFigure(ctx: CanvasRenderingContext2D, s: VectorDrawState, f: Frame): void {
   ctx.save();
+  const whole = atlas ? f.whole : null;
+  if (whole) {
+    const rimW = rimPen(ctx, s);
+    if (rimW) drawWhole(ctx, rimW, f, whole);
+    drawWhole(ctx, { src: atlas as ImageBitmap, pad: 0, rim: false }, f, whole);
+    ctx.restore();
+    return;
+  }
   if (f.rot !== 0) ctx.rotate(f.rot);
   if (f.rig.tuck > 0.01) {
     // tucked into a card edge: everything below the platform line is hidden
@@ -521,8 +566,6 @@ const RIBBON_HEAD = 112;
 const RIBBON_MID = 78;
 /** How far the ribbon leaves the knot outward from the tag's edge (radians) */
 const RIBBON_FLARE = 0.4;
-/** Strip width along the ribbon (its own pixels). */
-const STRIP = 6;
 
 const RIBBON: ChainSlot = {
   id: 'ribbon',
@@ -577,6 +620,47 @@ function smoothChain(chain: ReadonlyArray<{ readonly x: number; readonly y: numb
   return out;
 }
 
+/**
+ * Draws the source triangle (s0, s1, s2) of `img` (its pixels) onto the destination triangle (d0, d1, d2), clipped
+ * to the destination grown by `grow` so neighbouring triangles overlap instead of leaving a hairline between them.
+ */
+function texTri(ctx: CanvasRenderingContext2D, img: CanvasImageSource, s0: P, s1: P, s2: P, d0: P, d1: P, d2: P, grow: number): void {
+  const den = (s1[0] - s0[0]) * (s2[1] - s0[1]) - (s2[0] - s0[0]) * (s1[1] - s0[1]);
+  if (Math.abs(den) < 1e-9) return;
+  const a = ((d1[0] - d0[0]) * (s2[1] - s0[1]) - (d2[0] - d0[0]) * (s1[1] - s0[1])) / den;
+  const c = ((d2[0] - d0[0]) * (s1[0] - s0[0]) - (d1[0] - d0[0]) * (s2[0] - s0[0])) / den;
+  const b = ((d1[1] - d0[1]) * (s2[1] - s0[1]) - (d2[1] - d0[1]) * (s1[1] - s0[1])) / den;
+  const d = ((d2[1] - d0[1]) * (s1[0] - s0[0]) - (d1[1] - d0[1]) * (s2[0] - s0[0])) / den;
+  const e = d0[0] - a * s0[0] - c * s0[1];
+  const f = d0[1] - b * s0[0] - d * s0[1];
+  // grow about the incentre: every edge moves out by the same distance, however thin the triangle
+  const la = Math.hypot(d2[0] - d1[0], d2[1] - d1[1]);
+  const lb = Math.hypot(d0[0] - d2[0], d0[1] - d2[1]);
+  const lc = Math.hypot(d1[0] - d0[0], d1[1] - d0[1]);
+  const per = la + lb + lc;
+  if (per < 1e-6) return;
+  const ix = (la * d0[0] + lb * d1[0] + lc * d2[0]) / per;
+  const iy = (la * d0[1] + lb * d1[1] + lc * d2[1]) / per;
+  const inr = Math.abs((d1[0] - d0[0]) * (d2[1] - d0[1]) - (d2[0] - d0[0]) * (d1[1] - d0[1])) / per;
+  const k = Math.min(1.4, 1 + grow / Math.max(inr, 1e-6));
+  const out = (p: P): P => [ix + (p[0] - ix) * k, iy + (p[1] - iy) * k];
+  const [q0, q1, q2] = [out(d0), out(d1), out(d2)];
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(q0[0], q0[1]);
+  ctx.lineTo(q1[0], q1[1]);
+  ctx.lineTo(q2[0], q2[1]);
+  ctx.closePath();
+  ctx.clip();
+  ctx.transform(a, b, c, d, e, f);
+  const x0 = Math.floor(Math.min(s0[0], s1[0], s2[0])) - 1;
+  const y0 = Math.floor(Math.min(s0[1], s1[1], s2[1])) - 1;
+  const x1 = Math.ceil(Math.max(s0[0], s1[0], s2[0])) + 1;
+  const y1 = Math.ceil(Math.max(s0[1], s1[1], s2[1])) + 1;
+  ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+  ctx.restore();
+}
+
 function drawRibbonStrips(ctx: CanvasRenderingContext2D, pen: Pen | null, nodes: ReadonlyArray<{ readonly x: number; readonly y: number }>, scale: number): void {
   const r = ATLAS_REGIONS.ribbon;
   const first = nodes[0];
@@ -613,21 +697,54 @@ function drawRibbonStrips(ctx: CanvasRenderingContext2D, pen: Pen | null, nodes:
     return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, a: Math.atan2(b.y - a.y, b.x - a.x) };
   };
   const ax = r.w / r.nw;
+  const ay = r.h / r.nh;
   // the ribbon's width keeps the texture's scale; its length is fitted to the chain
   const kw = r.sy * K * scale;
   const tail = r.nw - RIBBON_HEAD;
   const along = total / tail;
-  for (let x = r.nw - STRIP; x >= RIBBON_HEAD - STRIP; x -= STRIP) {
-    const sx = Math.max(RIBBON_HEAD, x);
-    const w = Math.min(STRIP, r.nw - sx);
-    const p = at((sx - RIBBON_HEAD + w / 2) * along);
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(p.a);
-    const g = pen.pad;
-    const ay = r.h / r.nh;
-    ctx.drawImage(pen.src, r.x + sx * ax - g, r.y - g, w * ax + 0.6 + 2 * g, r.h + 2 * g, (-w / 2 - g / ax) * along - 0.5, (-RIBBON_MID - g / ay) * kw, (w + (2 * g) / ax) * along + 1, (r.nh + (2 * g) / ay) * kw);
-    ctx.restore();
+  const g = pen.pad;
+  // A continuous strip of quads along the chain, each split into two triangles that share their corners with the
+  // neighbours: the texture bends with the chain and no wedge of page opens between pieces on a tight turn
+  // every other point of the smoothed chain: quads about as long as they are wide, so no triangle is a sliver
+  const cols: number[] = [];
+  for (let i = 0; i < nodes.length; i += 2) cols.push(i);
+  if (cols[cols.length - 1] !== nodes.length - 1) cols.push(nodes.length - 1);
+  const n = cols.length;
+  const tops: P[] = [];
+  const bots: P[] = [];
+  const us: number[] = [];
+  const v0 = -RIBBON_MID - g / ay;
+  const v1 = r.nh - RIBBON_MID + g / ay;
+  for (let c = 0; c < n; c++) {
+    const i = cols[c] ?? 0;
+    const a = nodes[Math.max(0, i - 1)] ?? first;
+    const b = nodes[Math.min(nodes.length - 1, i + 1)] ?? first;
+    const p = nodes[i] ?? first;
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const nx = -(b.y - a.y) / l;
+    const ny = (b.x - a.x) / l;
+    // the pen grows the piece past its swallow-tail end too: carry the last column on along the chain
+    const ext = c === n - 1 ? (g / ax) * along : 0;
+    const px = p.x + ((b.x - a.x) / l) * ext;
+    const py = p.y + ((b.y - a.y) / l) * ext;
+    tops.push([px + nx * v0 * kw, py + ny * v0 * kw]);
+    bots.push([px + nx * v1 * kw, py + ny * v1 * kw]);
+    us.push(r.x + (RIBBON_HEAD + (acc[i] ?? 0) / along) * ax + (c === n - 1 ? g : 0));
+  }
+  const m = ctx.getTransform();
+  const grow = 0.75 / (Math.hypot(m.a, m.b) || 1);
+  const sy0 = r.y - g;
+  const sy1 = r.y + r.h + g;
+  for (let i = 0; i < n - 1; i++) {
+    const t0 = tops[i];
+    const t1 = tops[i + 1];
+    const b0 = bots[i];
+    const b1 = bots[i + 1];
+    const u0 = us[i];
+    const u1 = us[i + 1];
+    if (!t0 || !t1 || !b0 || !b1 || u0 === undefined || u1 === undefined || u1 - u0 < 1e-3) continue;
+    texTri(ctx, pen.src, [u0, sy0], [u1, sy0], [u1, sy1], t0, t1, b1, grow);
+    texTri(ctx, pen.src, [u0, sy0], [u1, sy1], [u0, sy1], t0, b1, b0, grow);
   }
   // the bow stays rigid at the knot, turned with the first stretch of ribbon
   const head = at(0);
@@ -635,8 +752,6 @@ function drawRibbonStrips(ctx: CanvasRenderingContext2D, pen: Pen | null, nodes:
   ctx.save();
   ctx.translate(first.x, first.y);
   ctx.rotate(head.a);
-  const g = pen.pad;
-  const ay = r.h / r.nh;
   ctx.drawImage(pen.src, r.x - g, r.y - g, (RIBBON_HEAD + 2) * ax + 2 * g, r.h + 2 * g, (-RIBBON_KNOT - g / ax) * hk, (-RIBBON_MID - g / ay) * kw, (RIBBON_HEAD + 2 + (2 * g) / ax) * hk, (r.nh + (2 * g) / ay) * kw);
   ctx.restore();
 }
@@ -644,6 +759,13 @@ function drawRibbonStrips(ctx: CanvasRenderingContext2D, pen: Pen | null, nodes:
 // ———————————————— bounds ————————————————
 
 function figureBox(f: Frame, paint: boolean): LocalBox {
+  if (f.whole && atlas) {
+    const r = ATLAS_REGIONS[f.whole.part];
+    const [l, t] = wholePoint(f.whole, 0, 0);
+    const [rt, b] = wholePoint(f.whole, r.nw, r.nh);
+    const pad = paint ? 2.5 : -1.5;
+    return { left: l - pad, top: t * f.rig.sy - pad, right: rt + pad, bottom: Math.max(paint ? 2 : 0, b + pad) };
+  }
   const pts: P[] = [
     ap(f.upper, -HALF_W, -UPPER),
     ap(f.upper, HALF_W, -UPPER),
@@ -723,6 +845,10 @@ export function createBookmarkCutoutBody(): VectorBody {
     },
     head(s) {
       const f = compute(s);
+      if (f.whole && atlas) {
+        const [hx, hy] = wholePoint(f.whole, f.whole.head[0], f.whole.head[1]);
+        return { x: hx * u(s), y: hy * u(s) };
+      }
       const [x, y] = rotate(ap(f.upper, 0, -UPPER * 0.55), f.rot);
       return { x: x * u(s), y: y * u(s) };
     },
@@ -733,6 +859,15 @@ export function createBookmarkCutoutBody(): VectorBody {
     chainAnchor(_id, s, out) {
       const f = compute(s);
       const k = u(s);
+      if (f.whole && atlas) {
+        // lying down, the ribbon runs from the knot under the clip back along the ground, under the card
+        const [kx, ky] = wholePoint(f.whole, f.whole.knot[0], f.whole.knot[1]);
+        out.x = kx * k;
+        out.y = ky * k;
+        out.angle = Math.PI - 0.35;
+        out.curl = 1;
+        return;
+      }
       const at = rotate(knotPoint(f), f.rot);
       out.x = at[0] * k;
       out.y = at[1] * k;

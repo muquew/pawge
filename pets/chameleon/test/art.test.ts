@@ -63,21 +63,37 @@ describe('像素变色龙的 PixelPack（蓝图 2.3、2.5.2）', () => {
     expect(PACK.clips['x-tongueShot']?.markers).toMatchObject({ tongueReach: 4, tongueRetract: 6 });
     expect(PACK.clips['lick']?.markers).toMatchObject({ tongueReach: 1, tongueRetract: 3 });
     expect(PACK.clips['walk']?.markers?.footDown).toEqual([1, 5]);
-    expect(PACK.clips['stomp']?.markers?.footDown).toBe(3);
+    expect(PACK.clips['stomp']?.markers?.footDown).toBe(2);
     expect(PACK.clips['grab']?.markers?.grabClose).toBe(2);
     expect(PACK.clips['toss']?.markers?.release).toBe(2);
   });
 
-  it('两只眼：近处的大眼跟随视线，头冠前的远眼不动；“东张西望”逐帧编排成整圈转动（前后上下都看到）', () => {
+  it('两只眼：近处的大眼跟随视线，头冠前的远眼不动；“东张西望”逐帧画出眼珠转到后、上、下、前（像素格上的白眼窗挪遍四个方向）', () => {
     expect(PACK.eyes?.length).toBe(2);
     expect(PACK.eyes?.[0]?.range).toBeGreaterThanOrEqual(1);
     expect(PACK.eyes?.[1]?.range).toBe(0);
-    const look = (PACK.clips['x-eyeSwivel']?.look ?? []).map((f) => f[0] ?? [0, 0]);
-    expect(look.length).toBeGreaterThan(4);
-    expect(Math.min(...look.map((l) => l[0]))).toBeLessThan(-0.5);
-    expect(Math.max(...look.map((l) => l[0]))).toBeGreaterThan(0.5);
-    expect(Math.min(...look.map((l) => l[1]))).toBeLessThan(-0.5);
-    expect(Math.max(...look.map((l) => l[1]))).toBeGreaterThan(0.5);
+    const white = CHAMELEON_PIXEL_INDEX['w'];
+    // 近处大眼的白眼窗：只数头部左半（远眼那一小条白在头冠前，x >= 46）
+    const windows = (PACK.clips['x-eyeSwivel']?.frames ?? []).map((f) => {
+      const px = decodePixelFrame(PACK.frames[f] ?? '', PACK.width, PACK.height, PACK.bitsPerPixel);
+      let sx = 0;
+      let sy = 0;
+      let n = 0;
+      for (let i = 0; i < px.length; i++) {
+        const x = i % PACK.width;
+        if (px[i] !== white || x >= 46) continue;
+        sx += x;
+        sy += Math.floor(i / PACK.width);
+        n++;
+      }
+      return n > 0 ? [sx / n, sy / n] : [0, 0];
+    });
+    expect(windows.length).toBeGreaterThanOrEqual(4);
+    const xs = windows.map((w) => w[0] ?? 0);
+    const ys = windows.map((w) => w[1] ?? 0);
+    // 前后至少挪 2 格、上下至少挪 2 格（站高 32 格的身子上，眼珠在 8 格宽的眼框里转）
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThanOrEqual(2);
   });
 
   it('全部 14 个表情（12 个核心 + 2 个私有）都有眼珠、表情层与嘴型；张嘴类片段不叠表情嘴', () => {

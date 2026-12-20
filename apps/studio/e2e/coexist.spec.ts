@@ -178,7 +178,14 @@ test.describe('异构共存与热切换（P4.4）', () => {
     for (let i = 0; i < 30; i++) expect(await cycle(), `第 ${String(i + 1)} 轮`).toEqual(ok);
     // 等过渡动画、气泡、粒子与空闲回收都走完，再与基线对比
     await page.waitForTimeout(3000);
-    const after = await census();
+    // 两只宠物一直在自主生活：采样那一刻可能正挂着一次规划超时、技能租约时限或气泡计时，它们都会自己清掉。
+    // 所以等计数落回基线以内再比；真泄漏随轮数累积，等多久都落不回来。
+    let after = await census();
+    const settleBy = Date.now() + 10_000;
+    while (Object.entries(after.leak).some(([kind, n]) => n > (base.leak[kind] ?? 0)) && Date.now() < settleBy) {
+      await page.waitForTimeout(250);
+      after = await census();
+    }
     expect(after.slots).toEqual(['slot-1:bookmark:true', 'slot-2:chameleon:true']);
     expect(after.neighbour).toEqual(base.neighbour);
     // 画布不随轮数累积：每个槽位至多 body + 一张正在用的效果层（采样那一刻宠物可能正自主施放技能）

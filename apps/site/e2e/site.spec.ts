@@ -18,7 +18,19 @@ interface Watch {
 
 async function watch(page: Page): Promise<Watch> {
   const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  // 离开一页时，WebKit 会把旧文档里被取消的加载记成一条脚本错误（“Cannot load blob:… due to access control checks.”）：
+  // 比如书签精灵正在用 createImageBitmap(Blob) 解码图集时就换了页。那是浏览器拆旧文档，不是站点出错，
+  // 所以只在“主框架已发出导航请求、新文档还没提交”这段时间里放过这一种消息，其余照记
+  let leaving = false;
+  page.on('request', (r) => {
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) leaving = true;
+  });
+  page.on('framenavigated', (f) => {
+    if (f === page.mainFrame()) leaving = false;
+  });
+  page.on('pageerror', (e) => {
+    if (!(leaving && e.message.endsWith(' due to access control checks.'))) errors.push(e.message);
+  });
   page.on('console', (m) => {
     // Firefox 会按 CSP 拦下浏览器自己发起的 /favicon.ico 请求：那是浏览器界面行为，不是站点资源
     if (m.type() === 'error' && !/favicon\.ico/.test(m.text())) errors.push(`console: ${m.text()}`);

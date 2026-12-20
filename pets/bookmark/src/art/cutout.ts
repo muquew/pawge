@@ -280,6 +280,42 @@ const POSE_FACE: Readonly<Record<string, readonly [AtlasPart, AtlasPart]>> = {
 const ASLEEP: ReadonlySet<string> = new Set(['sleep', 'x-curlSleep', 'x-sleepInCard']);
 /** Eyes that are already shut don't blink. */
 const SHUT: ReadonlySet<AtlasPart> = new Set(['eyes-joy', 'eyes-content', 'eyes-sleepy']);
+/** How thick the face's thin lines (shut eyes, mouths) are on the expression sheet, in its own pixels. */
+const FACE_LINE = 9.5;
+/** How thick a sleeping whole figure's closed eyes are, in its own pixels. */
+const WHOLE_FACE_LINE = 3;
+/** Thinnest a face line may look, in device pixels; below it the line is drawn again a hair to each side. */
+const INK_MIN_PX = 3.2;
+/** At most this much is added on each side, in device pixels. */
+const INK_GROW_PX = 0.6;
+
+/**
+ * A face's lines are thinner than the outline, and on a small sprite they fade to a hairline (shut eyes on the paper
+ * plane, a sleeping face). When a line of `line` local units would come out under INK_MIN_PX device pixels, `draw`
+ * runs again shifted a hair each way with 'darken': ink gains up to a device pixel of weight and paper over paper
+ * changes nothing. At design-sheet sizes nothing is added.
+ */
+function boldInk(ctx: CanvasRenderingContext2D, line: number, draw: () => void): void {
+  const m = ctx.getTransform();
+  const unit = Math.max(Math.hypot(m.a, m.b), 1e-3);
+  const px = line * unit;
+  if (px >= INK_MIN_PX) return;
+  const d = Math.min(INK_GROW_PX, (INK_MIN_PX - px) / 2) / unit;
+  ctx.save();
+  ctx.globalCompositeOperation = 'darken';
+  for (const [dx, dy] of [
+    [d, 0],
+    [-d, 0],
+    [0, d],
+    [0, -d],
+  ] as const) {
+    ctx.save();
+    ctx.translate(dx, dy);
+    draw();
+    ctx.restore();
+  }
+  ctx.restore();
+}
 const EXPRESSIONS = [...CORE_EXPRESSIONS, ...BOOKMARK_PRIVATE_EXPRESSIONS];
 
 // ———————————————— whole poses ————————————————
@@ -322,6 +358,7 @@ function drawWhole(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame, w: Whole):
       ctx.restore();
     }
     drawWholeCurled(ctx, pen, w, f.rig.curl, f.rig.rot);
+    if (!pen.rim) boldInk(ctx, wholeLine(w), () => drawWholeCurled(ctx, pen, w, f.rig.curl, f.rig.rot));
     ctx.restore();
     return;
   }
@@ -337,7 +374,13 @@ function drawWhole(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame, w: Whole):
     }
   }
   part(ctx, pen, w.part, w.at[0], w.at[1]);
+  if (!pen.rim) boldInk(ctx, wholeLine(w), () => part(ctx, pen, w.part, w.at[0], w.at[1]));
   ctx.restore();
+}
+
+/** A whole figure's face line in local units. */
+function wholeLine(w: Whole): number {
+  return WHOLE_FACE_LINE * ATLAS_REGIONS[w.part].sx * K;
 }
 
 // ———————————————— the paper plane ————————————————
@@ -641,6 +684,7 @@ function drawFace(ctx: CanvasRenderingContext2D, pen: Pen, s: VectorDrawState, f
     ctx.globalAlpha *= wt;
     ctx.translate(cx + (isEyes ? gx : gx * 0.4), cy + (isEyes ? gy : gy * 0.5));
     part(ctx, pen, name, 0, 0);
+    if (!isEyes || SHUT.has(name)) boldInk(ctx, FACE_LINE * r.sx * K, () => part(ctx, pen, name, 0, 0));
     ctx.restore();
   }
   ctx.restore();

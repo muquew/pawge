@@ -73,7 +73,8 @@ const CASTS = /** @type {Array<[number, number, string, string]>} */ ([
 const WINDOWS = {
   near: { x: 700, y: 35, w: 1180, h: 1010, r: 24 },
   lead: { x: 660, y: 240, w: 1176, h: 600, r: 24 },
-  side: { x: 788, y: 30, w: 920, h: 1010, r: 24 },
+  side: { x: 740, y: 48, w: 1000, h: 983, r: 24 },
+  nook: { x: 700, y: 170, w: 1180, h: 740, r: 24 },
 };
 
 /** 宠物大小（Pawge 的 setScale）：变色龙一个美术像素 = round(2 × 1.6) = 3 个 CSS 像素 */
@@ -81,7 +82,7 @@ const PET_SCALE = 1.6;
 const ART_CSS = Math.round(2 * PET_SCALE);
 
 /** 一个 CSS 像素在成片里放大 k 倍（窗口装下 H / zoom 高的布景）。k 取 1/3 的整倍时，变色龙的一个美术像素（3 CSS 像素）正好是整数个成片像素 */
-function zoomFor(/** @type {'near' | 'lead' | 'side'} */ win, /** @type {number} */ k) {
+function zoomFor(/** @type {keyof typeof WINDOWS} */ win, /** @type {number} */ k) {
   return (k * H) / WINDOWS[win].h;
 }
 
@@ -89,8 +90,8 @@ function zoomFor(/** @type {'near' | 'lead' | 'side'} */ win, /** @type {number}
  * 镜头（成片秒）：t 起用 move 秒推到新机位。win：全屏，或右侧窗口的几种形状（见 WINDOWS），
  * 换镜头时窗口的位置和大小一起过渡；focus：布景里的焦点（选择器 + 偏移，或坐标）；zoom：1 为窗口刚好装下整页的高度。
  * 取景规矩：窗口边缘只落在空白处，不切半个字（右栏镜头框不到左栏大标题的最后一个字母）。
- * top：给了就让截取框的上沿落在布景的这个 y（CSS 像素）上，focus 只管横向。
- * @typedef {{ t: number, move: number, win: 'full' | 'near' | 'lead' | 'side', focus: [string, number, number] | [number, number], top?: number, zoom: number }} Shot
+ * top：给了就让截取框的上沿落在布景的这个 y（CSS 像素）上，或某个元素顶边往下若干像素（负数往上），focus 只管横向。
+ * @typedef {{ t: number, move: number, win: 'full' | keyof typeof WINDOWS, focus: [string, number, number] | [number, number], top?: number | [string, number], zoom: number }} Shot
  */
 const SHOTS = /** @type {Shot[]} */ ([
   // 开场近景（每个美术像素 8 个成片像素）：左边缘落在正文分隔线的右端之外，画面里不露半截线
@@ -102,8 +103,12 @@ const SHOTS = /** @type {Shot[]} */ ([
   // 导语这一条：窗口顶边落在大标题下面的空白里，框住导语、引文和站在导语末尾盖章的书签精灵
   { t: 9.1, move: 0.6, win: 'lead', focus: ['#film-lead', 0.057, -0.19], zoom: zoomFor('lead', 4 / 3) },
   // 折角、再藏一次：右栏两张卡片连同卡片顶上的书签精灵和气泡（每个美术像素 4 个成片像素）
-  // 上沿对齐页面顶边：地址栏整条进画面，像窗口自己的工具栏，不在窗口顶上切出半截灰条（再往下就装不下卡片顶上书签精灵的气泡）
-  { t: 13.1, move: 0.6, win: 'side', focus: ['#film-nook', 0, 0], top: 0, zoom: zoomFor('side', 4 / 3) },
+  // 折角（每个美术像素 5 个成片像素）：上沿对齐页面顶边，地址栏整条进画面，像窗口自己的工具栏（再往下就装不下卡片顶上
+  // 书签精灵的气泡）；下沿落在阅读角卡片的上边距里，变色龙站在窗口底边那条黄边上，不切卡片上的字
+  { t: 13.1, move: 0.6, win: 'side', focus: ['#card-a', 0, 0], top: 0, zoom: zoomFor('side', 5 / 3) },
+  // 再藏一次（每个美术像素 6 个成片像素）：扁窗框住变色龙、它头顶的气泡（压在上面那张卡片的下半截上）和整张阅读角卡片，
+  // 上沿落在“收藏”按钮上方、卡片正文下面那道空白里
+  { t: 18.8, move: 0.6, win: 'nook', focus: ['#film-nook', 0, 0], top: ['#film-save', -14], zoom: zoomFor('nook', 2) },
   // 拉回整页：两只宠物在原位多待一秒，再退场（24 秒），接“页面原样还你”
   { t: 22.4, move: 0.8, win: 'full', focus: [960, 540], zoom: 1 },
 ]);
@@ -428,7 +433,12 @@ const shotState = (s) => {
     if (!r) throw new Error(`no rect ${s.focus[0]}`);
     c = [r.x + r.w * (0.5 + Number(s.focus[1])), r.y + r.h * (0.5 + Number(s.focus[2]))];
   } else c = [Number(s.focus[0]), Number(s.focus[1])];
-  if (s.top !== undefined) c[1] = s.top + H / s.zoom / 2;
+  if (s.top !== undefined) {
+    const r = typeof s.top === 'number' ? null : rects[s.top[0]];
+    if (typeof s.top !== 'number' && !r) throw new Error(`no rect ${s.top[0]}`);
+    const top = typeof s.top === 'number' ? s.top : (r?.y ?? 0) + s.top[1];
+    c[1] = top + H / s.zoom / 2;
+  }
   return { ...win, cx: c[0], cy: c[1], zoom: s.zoom };
 };
 /** @param {number} v */

@@ -421,8 +421,9 @@ function cheering(n: 3 | 4, lift: number): Grid {
 }
 
 /**
- * Hanging by the tail: the tail hooks over the edge and runs up its back, the head stays up and looks at you, the legs
- * dangle and the body swings a pixel each way. Picked up: dangling from the tail tip, eye wide, mouth open, kicking.
+ * Hanging by the tail: the tail hooks over the edge, the body hangs upside down from it (hind feet gripping, front legs
+ * dangling) and the head curls up to look out; it swings a little. Picked up: wide eye with a small pupil, mouth open,
+ * tail curled, arms and legs flailing.
  */
 const hanging = (): Array<() => Built> => range(4).map((n) => f(() => PW(`tailHang${String(n)}`)));
 const kicking = (): Array<() => Built> => range(4).map((n) => f(() => PW(`picked${String(n)}`), false));

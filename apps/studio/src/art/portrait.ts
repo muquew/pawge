@@ -3,7 +3,8 @@
  * 用真实躯体后端按查询参数摆好姿态，确定性地推进到指定时刻，画在透明画布上，裁到绘制包围盒。
  * 参数：subject（bookmark / chameleon / dummy-box）、backend、pose、expression、size（站立高度 px）、
  * t（秒）、turn（-1..1，0 正面、0.5 侧前、1 侧面）、facing（1 / -1）、pad（留白 px）、dpr（倍率）；
- * 变色龙另有 tongue（舌头水平伸出 px）与 rise（每 px 上抬多少），并回传嘴的位置（裁剪后的像素坐标）。
+ * 变色龙另有 tongue（舌头水平伸出 px）与 rise（每 px 上抬多少），并回传嘴的位置（裁剪后的像素坐标）；
+ * camo（如 ffe14a）让它拟态成这个颜色，和伪装技能走同一条调色通道。
  * scripts/render-portraits.mjs 读取 window.__pawgePortrait 拿到 PNG。
  */
 import type { PuppetFrameInput } from '@pawge/contracts';
@@ -34,6 +35,10 @@ async function render(): Promise<{ png: string; width: number; height: number; m
   const t = num('t', 2);
   const pose = q.get('pose') ?? 'idle';
   const expression = q.get('expression') ?? 'neutral';
+  const camoHex = /^[0-9a-f]{6}$/i.exec(q.get('camo') ?? '')?.[0];
+  const camo: readonly [number, number, number] | null = camoHex
+    ? [parseInt(camoHex.slice(0, 2), 16), parseInt(camoHex.slice(2, 4), 16), parseInt(camoHex.slice(4, 6), 16)]
+    : null;
   // 足够大的工作画布：宽 4 倍、高 2.4 倍站高，脚底在下方三成处；伸出的舌头另外留够地方
   const reach = num('tongue', 0);
   const w = Math.round(size * 4 + reach * 2);
@@ -64,6 +69,7 @@ async function render(): Promise<{ png: string; width: number; height: number; m
     chainMoodScale: { stiffness: 1, amplitude: 1 },
     squashStretch: { sx: 1, sy: 1, tiltRad: 0 },
     groundDistancePx: 0,
+    ...(camo ? { paletteOverride: camo } : {}),
   });
   const steps = Math.max(1, Math.round(t * 60));
   for (let i = 0; i < steps; i++) puppet.step(1 / 60, input(i / 60));

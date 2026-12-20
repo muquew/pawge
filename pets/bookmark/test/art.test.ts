@@ -1,8 +1,8 @@
 import type { PuppetAdapter } from '@pawge/contracts';
 import { darkThemeOutline, parseColor, toCss } from '@pawge/kit-render-2d';
 import { describePuppetConformance, frameInput, TEST_VIEWPORT, validateCapabilities } from '@pawge/testkit';
-import { describe, expect, it } from 'vitest';
-import { BOOKMARK_CHARACTER, createBookmarkPuppet } from '../src/index.js';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { BOOKMARK_CHARACTER, createBookmarkPuppet, whenBookmarkArtReady } from '../src/index.js';
 
 const character = BOOKMARK_CHARACTER;
 
@@ -24,8 +24,8 @@ function contrast(a: string, b: string): number {
 const create = (): PuppetAdapter => createBookmarkPuppet('paper');
 
 describe('书签精灵角色规格（蓝图 2.4、2.5）', () => {
-  it('色板：纸白、朱红丝穗、墨线与纸影；描边对白底 >= 3:1，暗色主题运行时描边对黑底 >= 3:1', () => {
-    expect(character.palette).toEqual({ base: '#F7F0E3', accent: '#D4412B', outline: '#2C2522', shade: '#E3D3BA' });
+  it('色板取自原图：纸白、珊瑚红丝带、墨线与纸背；描边对白底 >= 3:1，暗色主题运行时描边对黑底 >= 3:1', () => {
+    expect(character.palette).toEqual({ base: '#FFF0E9', accent: '#EA6B58', outline: '#3C3633', shade: '#EBDBD0' });
     expect(contrast(character.palette.outline, '#ffffff')).toBeGreaterThanOrEqual(3);
     expect(contrast(toCss(darkThemeOutline(parseColor(character.palette.outline))), '#111111')).toBeGreaterThanOrEqual(3);
   });
@@ -38,14 +38,18 @@ describe('书签精灵角色规格（蓝图 2.4、2.5）', () => {
     }
   });
 
-  it('heightPx 72，只有一种造型：程序化纸片（canvas2d）', () => {
+  it('heightPx 72，只有一种造型：原图部件拼成的剪纸木偶（canvas2d）', () => {
     expect(character.heightPx).toBe(72);
     expect(character.variants).toEqual([{ id: 'paper', nameKey: 'variant.paper', renderMode: 'canvas2d' }]);
     expect(character.defaultVariant).toBe('paper');
   });
 });
 
-describe('书签精灵的纸片造型', () => {
+describe('书签精灵的剪纸木偶', () => {
+  beforeAll(async () => {
+    await whenBookmarkArtReady();
+  });
+
   it('能力声明合规，每个姿态（含回退）都画出非空包围盒', () => {
     const p = create();
     expect(validateCapabilities(p.capabilities, character)).toEqual([]);

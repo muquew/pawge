@@ -8,15 +8,16 @@ export const BOOKMARK_PRIVATE_EXPRESSIONS = ['x-proud', 'x-squint'] as const;
 
 /**
  * Bookmark Sprite character spec (blueprint 2.5): heightPx 72 (ground to the top of the tag).
- * One look, drawn in code (art/paper.ts): an off-white paper tag #F7F0E3 with a warm shade #E3D3BA, ink outline
- * #2C2522 and a vermilion silk thread #D4412B. The outline keeps >= 3:1 against #ffffff; on dark themes the
- * PaletteRemapper lifts it to >= 3:1 against #111111 (blueprint 2.4 item 3, asserted in tests).
+ * One look: a cut-out puppet made from the character's original design sheets (art/, src/art/cutout.ts).
+ * The palette is the art's own: paper #FFF0E9, coral ribbon #EA6B58, ink #3C3633 and the paper's back #EBDBD0.
+ * The ink keeps >= 3:1 against #ffffff; on dark themes the sprite gets a sticker outline in the PaletteRemapper's
+ * lifted ink, >= 3:1 against #111111 (blueprint 2.4 item 3, asserted in tests).
  */
 export const BOOKMARK_CHARACTER: CharacterSpec = {
   id: 'bookmark',
   heightPx: 72,
   footAnchor: 'bottomCenter',
-  palette: { base: '#F7F0E3', accent: '#D4412B', outline: '#2C2522', shade: '#E3D3BA' },
+  palette: { base: '#FFF0E9', accent: '#EA6B58', outline: '#3C3633', shade: '#EBDBD0' },
   poses: [...CORE_POSES, ...ACTION_POSES, ...BOOKMARK_PRIVATE_POSES],
   expressions: [...CORE_EXPRESSIONS, ...BOOKMARK_PRIVATE_EXPRESSIONS],
   markers: CONTACT_MARKERS,

@@ -26,7 +26,7 @@ await createPawge({ pets: [OFFICIAL_PETS.bookmark] }).mount();
 | | |
 | --- | --- |
 | Skills | Key Stomp · Dog-ear · Letter Juggle · Highlighter · Read Stamp · Magnifier |
-| Art | A vector paper tag with a silk thread, drawn in code ([`src/art/paper.ts`](src/art/paper.ts)). [Design sheets](design/) |
+| Art | A paper puppet cut from its original design sheets: body, limbs, clip, ribbon and ten faces ([`art/`](art/)). [Design sheets](design/) |
 | Height | 72 px |
 
 ## Learn more

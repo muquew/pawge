@@ -425,12 +425,12 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .facts dt { color: var(--ink-3); font: 600 13px/1 var(--font-ui); }
 .facts dd { margin: 8px 0 0; font: 650 17px/1.3 var(--font-ui); }
 .swatch { display: inline-block; width: 18px; height: 18px; margin-right: 4px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15); vertical-align: -3px; }
-.bookmark-base { background: #f7f0e3; }
-.bookmark-accent { background: #d4412b; }
-.bookmark-outline { background: #2c2522; }
-.chameleon-base { background: #4fae5c; }
-.chameleon-accent { background: #c8e06a; }
-.chameleon-outline { background: #153a37; }
+.bookmark-base { background: #fff0e9; }
+.bookmark-accent { background: #ea6b58; }
+.bookmark-outline { background: #3c3633; }
+.chameleon-base { background: #30b173; }
+.chameleon-accent { background: #f89cc0; }
+.chameleon-outline { background: #211f30; }
 
 .skills-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; margin-bottom: 28px; }
 .skills-toolbar p { max-width: 520px; color: var(--ink-3); font-size: 15px; }

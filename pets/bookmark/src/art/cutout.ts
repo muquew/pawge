@@ -1,0 +1,756 @@
+/**
+ * Bookmark Sprite: the cut-out puppet.
+ *
+ * Every pixel on screen comes from the character's original design sheets (art/parts, art/face, packed into
+ * atlas.ts); this module only moves, turns and folds the pieces, like a paper doll. The tag is two panels
+ * joined at the printed fold line: the upper one carries the face, the lower one tips toward the viewer to sit.
+ * A flat card turned on the spot is a card squeezed sideways, so turning round, page-turns and the 3/4 walk
+ * are the same texture compressed, with the printed back (body-back) once it passes edge-on. The red ribbon
+ * tied to the corner hangs on a physics chain and is drawn as strips of its own texture along the chain.
+ *
+ * Units are design units (standing height 72, origin at the feet, facing right, y down), and the pose library
+ * (poses.ts) sets the rig. The atlas decodes asynchronously; until it is ready a plain paper tag stands in.
+ */
+import { type ChainSlot, type LocalBox, type VectorBody, type VectorDrawState } from '@pawge/kit-render-2d';
+import { CONTACT_MARKERS, CORE_EXPRESSIONS } from '@pawge/vocab';
+import { BOOKMARK_PRIVATE_EXPRESSIONS } from '../character.js';
+import { ATLAS_REGIONS, ATLAS_SCALE, ATLAS_WEBP, type AtlasPart } from './atlas.js';
+import { blendRig, clamp, evalPose, lerp, POSE_NAMES, REST, smooth, timing, type Rig } from './poses.js';
+
+// ———————————————— geometry (body texture pixels → design units) ————————————————
+
+const H0 = 72;
+/** Body texture landmarks: the tag's centre line, the printed fold, its top and bottom edges, and the ground. */
+const TEX = { cx: 146, crease: 216, top: 3, bottom: 413, feet: 526 } as const;
+/** Design units per body texture pixel. */
+const K = H0 / (TEX.feet - TEX.top);
+const CREASE_Y = -(TEX.feet - TEX.crease) * K;
+const UPPER = (TEX.crease - TEX.top) * K;
+const HALF_W = ((285 - 6) / 2) * K;
+/** Shoulders (where the arms come out of the tag, at the fold) and hips (inside the lower panel), card coordinates. */
+const SHOULDER_N: P = card(22, 218);
+const SHOULDER_F: P = card(278, 218);
+const HIP_N: P = card(84, 322);
+const HIP_F: P = card(214, 322);
+/** Rest length of a leg, hip to sole. */
+const LEG = (218 - 14) * K;
+/** Ribbon knot on the tag's top corner; paper clip at the top edge. */
+const KNOT: P = card(286, 14);
+const CLIP_AT: P = card(151, 0);
+/** Face layers come from the expression sheet's cards: sheet pixel → body texture pixel. */
+const FACE_SCALE = 0.8;
+const FACE_DX = -14;
+const FACE_DY = 3;
+/** Length of the ribbon loop when the sprite hangs from a hook. */
+const HOOK_LEN = 13;
+/** How far the gaze solver's turn rotates the card (radians at turn = 1). */
+const YAW_PER_TURN = 0.78;
+
+/** Pivots in each part's own pixels: the shoulder end of an arm, the hip end of a leg, the clip's grip. */
+const PIVOT = {
+  'arm-l': [124, 21],
+  'arm-r': [20, 30],
+  'leg-l': [66, 14],
+  'leg-r': [68, 14],
+  clip: [65, 150],
+} as const satisfies Partial<Record<AtlasPart, readonly [number, number]>>;
+/** How far the drawn arms stand out from the tag when a pose lets them hang (radians). */
+const REST_SPREAD = 0.45;
+/** Direction each arm is drawn in, from hanging straight down (radians, outward positive). */
+const ARM_REST = { 'arm-l': 0.693, 'arm-r': 1.059 } as const;
+
+type P = [number, number];
+/** Canvas affine [a, b, c, d, e, f]. */
+type M = [number, number, number, number, number, number];
+
+/** Body texture pixel → card coordinates (x across from the centre line, y from the fold, negative up). */
+function card(x: number, y: number): P {
+  return [(x - TEX.cx) * K, (y - TEX.crease) * K];
+}
+
+function ap(m: M, x: number, y: number): P {
+  return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+}
+
+function rotate(p: P, r: number): P {
+  if (r === 0) return p;
+  const c = Math.cos(r);
+  const s = Math.sin(r);
+  return [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
+}
+
+// ———————————————— the atlas ————————————————
+
+let atlas: ImageBitmap | null = null;
+let loading: Promise<void> | null = null;
+
+/**
+ * Decodes the cut-out art once per page (createImageBitmap from inlined bytes: no URL, no img-src). Resolves when
+ * the sprite draws its real pieces; in environments without createImageBitmap it resolves and the stand-in stays.
+ */
+export function whenBookmarkArtReady(): Promise<void> {
+  if (loading) return loading;
+  loading = (async () => {
+    if (typeof createImageBitmap !== 'function' || typeof Blob === 'undefined' || typeof atob !== 'function') return;
+    const bin = atob(ATLAS_WEBP);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    atlas = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
+  })().catch(() => undefined);
+  return loading;
+}
+
+/** Whether the cut-out art has decoded (before that the sprite draws a plain paper stand-in). */
+export function bookmarkArtDecoded(): boolean {
+  return atlas !== null;
+}
+
+/** What a drawing pass paints with: the atlas itself, or its outline mask grown by `pad` atlas pixels. */
+interface Pen {
+  readonly src: CanvasImageSource;
+  readonly pad: number;
+  readonly rim: boolean;
+}
+
+/**
+ * Draw part `name` with its pixel (px, py) at the origin, in design units; optionally only source rows y0..y1.
+ * The part's own pixels map to body texture pixels by its region's sx / sy, then to design units by K.
+ */
+function part(ctx: CanvasRenderingContext2D, pen: Pen, name: AtlasPart, px: number, py: number, y0 = 0, y1?: number): void {
+  const r = ATLAS_REGIONS[name];
+  const kx = r.sx * K;
+  const ky = r.sy * K;
+  const ax = r.w / r.nw;
+  const ay = r.h / r.nh;
+  const top = Math.max(0, y0);
+  const bottom = Math.min(r.nh, y1 ?? r.nh);
+  if (bottom <= top) return;
+  const g = pen.pad;
+  ctx.drawImage(pen.src, r.x - g, r.y + top * ay - g, r.w + 2 * g, (bottom - top) * ay + 2 * g, (-px - g / ax) * kx, (top - py - g / ay) * ky, (r.nw + (2 * g) / ax) * kx, (bottom - top + (2 * g) / ay) * ky);
+}
+
+// ———————————————— the sticker outline ————————————————
+
+/**
+ * How far the outline grows past the art, in device pixels: a hair on light pages (it keeps the ink crisp where a
+ * small sprite's outline would blur away), a die-cut sticker edge on dark ones (growing a little with the sprite).
+ */
+const RIM_LIGHT_PX = 0.85;
+/** Width of the ink line drawn around the parts on the design sheets (body texture pixels) */
+const ART_INK = 9;
+const RIM_DARK_PX = 1.4;
+const RIM_DARK_GROW = 0.5;
+/** The outline is grown in whole atlas pixels, never past the atlas padding (pack.mjs PAD) */
+const RIM_MAX = 6;
+/** Grown atlases kept at once (one per colour and width in use; a resize may need a new width) */
+const RIM_CACHE = 4;
+const rims = new Map<string, CanvasImageSource>();
+
+/**
+ * The atlas with every piece grown by `radius` and filled flat with `color`: drawn under the figure, it leaves a thin
+ * outline around the whole silhouette (the pieces themselves cover it everywhere else): it keeps a >= 3:1 edge
+ * on dark pages and thickens the ink on light ones.
+ */
+type AnyCanvas = OffscreenCanvas | HTMLCanvasElement;
+
+function newCanvas(w: number, h: number): AnyCanvas | null {
+  if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(w, h);
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+let mask: AnyCanvas | null = null;
+
+/**
+ * The atlas's pieces as a clean mask: lossy WebP leaves faint specks of alpha around each piece, which growing the
+ * outline would multiply into a fuzzy halo, so alpha is cut to the piece's own edge (with a short ramp for smoothing).
+ */
+function pieceMask(img: ImageBitmap): AnyCanvas | null {
+  if (mask) return mask;
+  const c = newCanvas(img.width, img.height);
+  const g = c?.getContext('2d');
+  if (!c || !g) return null;
+  g.drawImage(img, 0, 0);
+  const data = g.getImageData(0, 0, img.width, img.height);
+  const px = data.data;
+  for (let i = 3; i < px.length; i += 4) px[i] = clamp(((px[i] ?? 0) - 96) * 4, 0, 255);
+  g.putImageData(data, 0, 0);
+  mask = c;
+  return c;
+}
+
+function rimAtlas(color: string, radius: number): CanvasImageSource | null {
+  const img = atlas;
+  if (!img) return null;
+  const key = `${color}/${String(radius)}`;
+  const hit = rims.get(key);
+  if (hit) return hit;
+  const src = pieceMask(img);
+  const canvas = newCanvas(img.width, img.height);
+  const g = canvas?.getContext('2d');
+  if (!src || !canvas || !g) return null;
+  for (const name of Object.keys(ATLAS_REGIONS) as AtlasPart[]) {
+    if (name.startsWith('eyes-') || name.startsWith('mouth-')) continue;
+    const r = ATLAS_REGIONS[name];
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      g.drawImage(src, r.x, r.y, r.w, r.h, r.x + Math.cos(a) * radius, r.y + Math.sin(a) * radius, r.w, r.h);
+    }
+  }
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = color;
+  g.fillRect(0, 0, img.width, img.height);
+  if (rims.size >= RIM_CACHE) {
+    const oldest = rims.keys().next().value;
+    if (oldest !== undefined) rims.delete(oldest);
+  }
+  rims.set(key, canvas);
+  return canvas;
+}
+
+/**
+ * The outline pass: the art's ink on light pages; on dark pages (the palette lifts its ink there) a paper rim,
+ * like a die-cut sticker, well past 3:1 against the page. Its width is set in device pixels from the current
+ * transform, so it stays a hair on a large sprite and doesn't vanish on a small one.
+ */
+function rimPen(ctx: CanvasRenderingContext2D, s: VectorDrawState, unit = 1): Pen | null {
+  const o = s.palette.rgb('outline');
+  const dark = 0.2126 * o[0] + 0.7152 * o[1] + 0.0722 * o[2] > INK_LUM + 12;
+  const m = ctx.getTransform();
+  // device pixels per design unit here (`unit` design units per drawing unit), and per atlas pixel of the body texture
+  const dev = Math.hypot(m.a, m.b) * unit;
+  const perAtlas = (dev * K) / ATLAS_SCALE;
+  // on light pages the art's own ink is outline enough once it is drawn wider than two device pixels
+  if (!dark && dev * K * ART_INK >= 2) return null;
+  const want = dark ? Math.max(RIM_DARK_PX, RIM_DARK_GROW * dev) : RIM_LIGHT_PX;
+  const pad = Math.min(RIM_MAX, Math.max(1, Math.round(want / Math.max(perAtlas, 1e-3))));
+  const src = rimAtlas(dark ? PAPER_RIM : INK, pad);
+  return src ? { src, pad, rim: true } : null;
+}
+const INK = '#3c3633';
+const INK_LUM = 0.2126 * 0x3c + 0.7152 * 0x36 + 0.0722 * 0x33;
+const PAPER_RIM = '#ebdbd0';
+
+// ———————————————— expressions ————————————————
+
+/** Each expression is an eye layer and a mouth layer cut from the ten faces on the expression sheet. */
+const FACES: Readonly<Record<string, readonly [AtlasPart, AtlasPart]>> = {
+  neutral: ['eyes-neutral', 'mouth-neutral'],
+  happy: ['eyes-happy', 'mouth-happy'],
+  joy: ['eyes-joy', 'mouth-happy'],
+  curious: ['eyes-surprised', 'mouth-neutral'],
+  focused: ['eyes-neutral', 'mouth-content'],
+  surprised: ['eyes-surprised', 'mouth-surprised'],
+  shy: ['eyes-content', 'mouth-content'],
+  sleepy: ['eyes-sleepy', 'mouth-sleepy'],
+  annoyed: ['eyes-angry', 'mouth-angry'],
+  sad: ['eyes-sad', 'mouth-sad'],
+  dizzy: ['eyes-dizzy', 'mouth-dizzy'],
+  love: ['eyes-content', 'mouth-happy'],
+  'x-proud': ['eyes-smug', 'mouth-smug'],
+  'x-squint': ['eyes-smug', 'mouth-neutral'],
+};
+/** Eyes that are already shut don't blink. */
+const SHUT: ReadonlySet<AtlasPart> = new Set(['eyes-joy', 'eyes-content', 'eyes-sleepy']);
+const EXPRESSIONS = [...CORE_EXPRESSIONS, ...BOOKMARK_PRIVATE_EXPRESSIONS];
+
+// ———————————————— frame ————————————————
+
+interface Frame {
+  readonly rig: Rig;
+  /** Card turned past edge-on: draw the printed back, no face. */
+  readonly back: boolean;
+  /** Upper panel (card coords → local), lower panel (same, folds toward the viewer). */
+  readonly upper: M;
+  readonly lower: M;
+  readonly rot: number;
+  readonly shoulderN: P;
+  readonly shoulderF: P;
+  readonly hipN: P;
+  readonly hipF: P;
+  readonly footN: P;
+  readonly footF: P;
+  /** Card width factor (|cos yaw|): legs and arms narrow with it. */
+  readonly width: number;
+}
+
+function frameOf(s: VectorDrawState, rig: Rig): Frame {
+  const turn = Math.abs(s.gaze.turn);
+  const yaw = lerp(turn * YAW_PER_TURN, Math.PI - 0.35, rig.back);
+  const cy = Math.cos(yaw);
+  const sny = Math.sin(yaw);
+  const w = Math.max(0.06, Math.abs(cy));
+  const C: P = [rig.dx, CREASE_Y + rig.dy];
+  // curling up (asleep on its side) folds both panels in their own plane, toward each other
+  const bend = rig.bend + rig.curl * 0.24;
+  const kink = -rig.curl * 0.2;
+  const cb = Math.cos(bend);
+  const sb = Math.sin(bend);
+  const cp = Math.cos(rig.bow);
+  const sp = Math.sin(rig.bow);
+  const across: P = [cb * w * rig.sx, sb * rig.sx];
+  const up: P = [(sb * w * cp + sp * sny) * rig.sy, -cb * cp * rig.sy];
+  const upper: M = [across[0], across[1], -up[0], -up[1], C[0], C[1]];
+  const ck = Math.cos(kink);
+  const sk = Math.sin(kink);
+  const cf = Math.cos(rig.fold);
+  const sf = Math.sin(rig.fold);
+  const lowerAcross: P = [ck * w * rig.sx, sk * rig.sx];
+  const down: P = [(-sk * w * cf + sf * sny) * rig.sy, ck * cf * rig.sy];
+  const lower: M = [lowerAcross[0], lowerAcross[1], down[0], down[1], C[0], C[1]];
+  const spread = Math.max(0.55, w);
+  return {
+    rig,
+    back: cy < 0,
+    upper,
+    lower,
+    rot: rig.rot,
+    shoulderN: ap(upper, SHOULDER_N[0], SHOULDER_N[1]),
+    shoulderF: ap(upper, SHOULDER_F[0], SHOULDER_F[1]),
+    hipN: ap(lower, HIP_N[0], HIP_N[1]),
+    hipF: ap(lower, HIP_F[0], HIP_F[1]),
+    footN: [HIP_N[0] * spread + rig.nFx, rig.nFy],
+    footF: [HIP_F[0] * spread + rig.fFx, rig.fFy],
+    width: w,
+  };
+}
+
+/** The arm's hand target from the pose (two segments, shoulder angle + elbow), as an angle from hanging. */
+function armAngle(a: number, e: number): number {
+  const hx = 8 * Math.sin(a) + 7 * Math.sin(a + e);
+  const hy = 8 * Math.cos(a) + 7 * Math.cos(a + e);
+  const phi = Math.atan2(hx, hy);
+  // the drawn arms stick out from the tag at rest: hanging (0) maps to about 26° out, straight up and across
+  // the body stay where the pose put them
+  return phi + REST_SPREAD * (1 - Math.abs(phi) / Math.PI);
+}
+
+// ———————————————— drawing ————————————————
+
+function setM(ctx: CanvasRenderingContext2D, m: M): void {
+  ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+}
+
+function drawPanel(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame, which: 'upper' | 'lower'): void {
+  ctx.save();
+  setM(ctx, which === 'upper' ? f.upper : f.lower);
+  const name: AtlasPart = f.back ? 'body-back' : 'body';
+  // the back texture is the front mirrored, so its centre line sits at the mirrored column
+  const cx = f.back ? ATLAS_REGIONS['body-back'].nw - TEX.cx : TEX.cx;
+  // overlap a couple of rows at the fold so the two panels never show a seam
+  if (which === 'upper') part(ctx, pen, name, cx, TEX.crease, 0, TEX.crease + 3);
+  else part(ctx, pen, name, cx, TEX.crease, TEX.crease - 3);
+  ctx.restore();
+}
+
+function drawFace(ctx: CanvasRenderingContext2D, pen: Pen, s: VectorDrawState, f: Frame): void {
+  const asleep = s.pose === 'sleep' || s.pose === 'x-curlSleep' || (s.pose === 'lie' && s.expression.dominant === 'sleepy');
+  const gx = clamp(s.gaze.eyeX, -1, 1) * 1.6;
+  const gy = (clamp(s.gaze.eyeY, -1, 1) * 1.1 + f.rig.look) * 1.4;
+  ctx.save();
+  setM(ctx, f.upper);
+  const layers: Array<readonly [AtlasPart, number, boolean]> = [];
+  for (const [name, wt] of s.expression.weights) {
+    if (wt < 0.04) continue;
+    const face = FACES[name] ?? FACES['neutral'];
+    if (!face) continue;
+    let eyes = face[0];
+    if (asleep || (s.expression.eyeOpen < 0.5 && !SHUT.has(eyes))) eyes = 'eyes-sleepy';
+    layers.push([eyes, wt, true], [face[1], wt, false]);
+  }
+  for (const [name, wt, isEyes] of layers) {
+    const r = ATLAS_REGIONS[name];
+    const x = (r.ox ?? 0) * FACE_SCALE + FACE_DX;
+    const y = (r.oy ?? 0) * FACE_SCALE + FACE_DY;
+    const [cx, cy] = card(x, y);
+    ctx.save();
+    ctx.globalAlpha *= wt;
+    ctx.translate(cx + (isEyes ? gx : gx * 0.4), cy + (isEyes ? gy : gy * 0.5));
+    part(ctx, pen, name, 0, 0);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawArm(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame, near: boolean): void {
+  const name = near ? 'arm-l' : 'arm-r';
+  const r = f.rig;
+  const phi = armAngle(near ? r.nA : r.fA, near ? r.nE : r.fE);
+  const at = near ? f.shoulderN : f.shoulderF;
+  const [px, py] = PIVOT[name];
+  ctx.save();
+  ctx.translate(at[0], at[1]);
+  // turning the card narrows the arms with it a little (they hang off its edges)
+  const rotation = near ? phi - ARM_REST[name] : -(phi - ARM_REST[name]);
+  ctx.rotate(rotation);
+  ctx.scale(lerp(1, f.width, 0.35), 1);
+  part(ctx, pen, name, px, py);
+  ctx.restore();
+}
+
+/** An arm crosses in front of the tag when its hand points inward, past hanging. */
+function armInFront(f: Frame, near: boolean): boolean {
+  const r = f.rig;
+  return armAngle(near ? r.nA : r.fA, near ? r.nE : r.fE) < -0.05;
+}
+
+function drawLeg(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame, near: boolean): void {
+  const name = near ? 'leg-l' : 'leg-r';
+  const hip = near ? f.hipN : f.hipF;
+  const foot = near ? f.footN : f.footF;
+  const vx = foot[0] - hip[0];
+  const vy = foot[1] - hip[1];
+  const len = Math.hypot(vx, vy) || 1;
+  const angle = Math.atan2(-vx, vy);
+  const k = clamp(len / LEG, 0.42, 1.12);
+  // a foot never points into the page: mirror the piece when turning it would aim the toes down
+  const toe = near ? -1 : 1;
+  const mirror = toe * Math.sin(angle) > 0.35 ? -1 : 1;
+  const [px, py] = PIVOT[name];
+  ctx.save();
+  ctx.translate(hip[0], hip[1]);
+  ctx.rotate(angle);
+  ctx.scale(mirror * lerp(1, f.width, 0.4), k);
+  part(ctx, pen, name, px, py);
+  ctx.restore();
+}
+
+function drawClip(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame): void {
+  ctx.save();
+  setM(ctx, f.upper);
+  ctx.translate(f.back ? -CLIP_AT[0] : CLIP_AT[0], CLIP_AT[1]);
+  if (f.back) ctx.scale(-1, 1);
+  const [px, py] = PIVOT.clip;
+  part(ctx, pen, 'clip', px, py);
+  ctx.restore();
+}
+
+/** The loop of ribbon going up from the knot when the sprite hangs from a hook. */
+function drawHookLoop(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame): void {
+  const knot = knotPoint(f);
+  const up = rotate([0, -1], -f.rot);
+  const r = ATLAS_REGIONS.ribbon;
+  // a straight run of the ribbon texture, its long axis turned to point at the hook
+  const run = HOOK_LEN / (r.sx * K);
+  const from = 330;
+  const g = pen.pad;
+  ctx.save();
+  ctx.translate(knot[0], knot[1]);
+  ctx.rotate(Math.atan2(up[1], up[0]));
+  const ky = r.sy * K;
+  const kx = r.sx * K;
+  const ax = r.w / r.nw;
+  const ay = r.h / r.nh;
+  ctx.drawImage(pen.src, r.x + from * ax - g, r.y - g, run * ax + 2 * g, r.h + 2 * g, (-g / ax) * kx, (-RIBBON_MID - g / ay) * ky, (run + (2 * g) / ax) * kx, (r.nh + (2 * g) / ay) * ky);
+  ctx.restore();
+}
+
+function knotPoint(f: Frame): P {
+  return ap(f.upper, f.back ? -KNOT[0] : KNOT[0], KNOT[1]);
+}
+
+/** Plain paper tag drawn until the atlas has decoded (a few milliseconds after the first frame). */
+function drawStandIn(ctx: CanvasRenderingContext2D, f: Frame): void {
+  ctx.save();
+  ctx.fillStyle = '#fff0e9';
+  ctx.strokeStyle = '#3c3633';
+  ctx.lineWidth = 1.6;
+  for (const [m, y0, y1] of [[f.lower, 0, (TEX.bottom - TEX.crease) * K], [f.upper, -UPPER, 0]] as const) {
+    ctx.save();
+    setM(ctx, m);
+    ctx.beginPath();
+    ctx.rect(-HALF_W, y0, HALF_W * 2, y1 - y0);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawFigure(ctx: CanvasRenderingContext2D, s: VectorDrawState, f: Frame): void {
+  ctx.save();
+  if (f.rot !== 0) ctx.rotate(f.rot);
+  if (f.rig.tuck > 0.01) {
+    // tucked into a card edge: everything below the platform line is hidden
+    ctx.beginPath();
+    ctx.rect(-200, -400, 400, 400);
+    ctx.clip();
+  }
+  const img = atlas;
+  if (!img) {
+    drawStandIn(ctx, f);
+    ctx.restore();
+    return;
+  }
+  const rim = rimPen(ctx, s);
+  if (rim) drawPieces(ctx, s, f, rim);
+  drawPieces(ctx, s, f, { src: img, pad: 0, rim: false });
+  ctx.restore();
+}
+
+function drawPieces(ctx: CanvasRenderingContext2D, s: VectorDrawState, f: Frame, pen: Pen): void {
+  if (f.rig.hook > 0.5) drawHookLoop(ctx, pen, f);
+  const nearFront = armInFront(f, true);
+  const farFront = armInFront(f, false);
+  if (!nearFront) drawArm(ctx, pen, f, true);
+  if (!farFront) drawArm(ctx, pen, f, false);
+  if (f.rig.tuck < 0.5) {
+    drawLeg(ctx, pen, f, true);
+    drawLeg(ctx, pen, f, false);
+  }
+  drawPanel(ctx, pen, f, 'lower');
+  drawPanel(ctx, pen, f, 'upper');
+  if (!f.back && !pen.rim) drawFace(ctx, pen, s, f);
+  drawClip(ctx, pen, f);
+  if (nearFront) drawArm(ctx, pen, f, true);
+  if (farFront) drawArm(ctx, pen, f, false);
+}
+
+// ———————————————— the ribbon ————————————————
+
+/** The ribbon texture: knot centre, the end of the bow (the rigid part), and the ribbon's centre line (its own pixels). */
+const RIBBON_KNOT = 70;
+const RIBBON_HEAD = 112;
+const RIBBON_MID = 78;
+/** How far the ribbon leaves the knot outward from the tag's edge (radians) */
+const RIBBON_FLARE = 0.4;
+/** Strip width along the ribbon (its own pixels). */
+const STRIP = 6;
+
+const RIBBON: ChainSlot = {
+  id: 'ribbon',
+  spec: { segments: 9, segmentLengthPx: 7.8, restAngleRad: -0.015, stiffness: 0.06, damping: 0.86, gravityScale: 1, maxBendRad: 0.32, wave: { ampRad: 0.09, freqHz: 0.7, phasePerSeg: 0.8 } },
+  width: [4, 4],
+  token: 'accent',
+  layer: 'back',
+};
+
+function drawRibbon(ctx: CanvasRenderingContext2D, chain: ReadonlyArray<{ readonly x: number; readonly y: number }>, scale: number, s: VectorDrawState, tucked: boolean): void {
+  const ground = s.input.y;
+  // the ribbon can't hang through the page it lies on: below the feet it runs along the ground instead
+  const nodes = smoothChain(chain).map((n) => (n.y > ground ? { x: n.x, y: ground } : n));
+  if (tucked) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-1e5, -1e5, 2e5, 1e5 + ground);
+    ctx.clip();
+  }
+  const img = atlas;
+  const rim = img ? rimPen(ctx, s, scale) : null;
+  if (rim) drawRibbonStrips(ctx, rim, nodes, scale);
+  drawRibbonStrips(ctx, img ? { src: img, pad: 0, rim: false } : null, nodes, scale);
+  if (tucked) ctx.restore();
+}
+
+/** Points per chain segment on the smoothed ribbon */
+const RIBBON_SUBDIV = 4;
+
+/** The chain as a Catmull-Rom curve through its nodes, so the strips follow smooth turns instead of corners. */
+function smoothChain(chain: ReadonlyArray<{ readonly x: number; readonly y: number }>): Array<{ x: number; y: number }> {
+  const out: Array<{ x: number; y: number }> = [];
+  const n = chain.length;
+  const node = (i: number): { readonly x: number; readonly y: number } => chain[clamp(i, 0, n - 1)] ?? { x: 0, y: 0 };
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = node(i - 1);
+    const p1 = node(i);
+    const p2 = node(i + 1);
+    const p3 = node(i + 2);
+    for (let j = 0; j < RIBBON_SUBDIV; j++) {
+      const t = j / RIBBON_SUBDIV;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      out.push({
+        x: 0.5 * (2 * p1.x + (p2.x - p0.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (3 * p1.x - p0.x - 3 * p2.x + p3.x) * t3),
+        y: 0.5 * (2 * p1.y + (p2.y - p0.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (3 * p1.y - p0.y - 3 * p2.y + p3.y) * t3),
+      });
+    }
+  }
+  const last = chain[n - 1];
+  if (last) out.push({ x: last.x, y: last.y });
+  return out;
+}
+
+function drawRibbonStrips(ctx: CanvasRenderingContext2D, pen: Pen | null, nodes: ReadonlyArray<{ readonly x: number; readonly y: number }>, scale: number): void {
+  const r = ATLAS_REGIONS.ribbon;
+  const first = nodes[0];
+  if (!first) return;
+  if (!pen) {
+    ctx.save();
+    ctx.strokeStyle = '#ea6b58';
+    ctx.lineWidth = 4 * scale;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(first.x, first.y);
+    for (const n of nodes) ctx.lineTo(n.x, n.y);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  // cumulative arc length along the chain
+  const acc: number[] = [0];
+  for (let i = 1; i < nodes.length; i++) {
+    const a = nodes[i - 1];
+    const b = nodes[i];
+    acc.push((acc[i - 1] ?? 0) + (a && b ? Math.hypot(b.x - a.x, b.y - a.y) : 0));
+  }
+  const total = acc[acc.length - 1] ?? 0;
+  if (total <= 0) return;
+  const at = (d: number): { x: number; y: number; a: number } => {
+    let i = 1;
+    while (i < nodes.length - 1 && (acc[i] ?? 0) < d) i++;
+    const a = nodes[i - 1] ?? first;
+    const b = nodes[i] ?? first;
+    const l0 = acc[i - 1] ?? 0;
+    const seg = Math.max(1e-6, (acc[i] ?? 0) - l0);
+    const t = clamp((d - l0) / seg, 0, 1);
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, a: Math.atan2(b.y - a.y, b.x - a.x) };
+  };
+  const ax = r.w / r.nw;
+  // the ribbon's width keeps the texture's scale; its length is fitted to the chain
+  const kw = r.sy * K * scale;
+  const tail = r.nw - RIBBON_HEAD;
+  const along = total / tail;
+  for (let x = r.nw - STRIP; x >= RIBBON_HEAD - STRIP; x -= STRIP) {
+    const sx = Math.max(RIBBON_HEAD, x);
+    const w = Math.min(STRIP, r.nw - sx);
+    const p = at((sx - RIBBON_HEAD + w / 2) * along);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.a);
+    const g = pen.pad;
+    const ay = r.h / r.nh;
+    ctx.drawImage(pen.src, r.x + sx * ax - g, r.y - g, w * ax + 0.6 + 2 * g, r.h + 2 * g, (-w / 2 - g / ax) * along - 0.5, (-RIBBON_MID - g / ay) * kw, (w + (2 * g) / ax) * along + 1, (r.nh + (2 * g) / ay) * kw);
+    ctx.restore();
+  }
+  // the bow stays rigid at the knot, turned with the first stretch of ribbon
+  const head = at(0);
+  const hk = r.sx * K * scale;
+  ctx.save();
+  ctx.translate(first.x, first.y);
+  ctx.rotate(head.a);
+  const g = pen.pad;
+  const ay = r.h / r.nh;
+  ctx.drawImage(pen.src, r.x - g, r.y - g, (RIBBON_HEAD + 2) * ax + 2 * g, r.h + 2 * g, (-RIBBON_KNOT - g / ax) * hk, (-RIBBON_MID - g / ay) * kw, (RIBBON_HEAD + 2 + (2 * g) / ax) * hk, (r.nh + (2 * g) / ay) * kw);
+  ctx.restore();
+}
+
+// ———————————————— bounds ————————————————
+
+function figureBox(f: Frame, paint: boolean): LocalBox {
+  const pts: P[] = [
+    ap(f.upper, -HALF_W, -UPPER),
+    ap(f.upper, HALF_W, -UPPER),
+    ap(f.lower, -HALF_W, (TEX.bottom - TEX.crease) * K),
+    ap(f.lower, HALF_W, (TEX.bottom - TEX.crease) * K),
+  ];
+  if (f.rig.tuck < 0.5) pts.push(f.footN, f.footF);
+  if (paint) {
+    pts.push(ap(f.upper, CLIP_AT[0], CLIP_AT[1] - 21));
+    for (const sh of [f.shoulderN, f.shoulderF]) pts.push([sh[0] - 21, sh[1] - 21], [sh[0] + 21, sh[1] + 21]);
+    if (f.rig.hook > 0.5) {
+      const k = knotPoint(f);
+      pts.push([k[0], k[1] - HOOK_LEN - 3]);
+    }
+  }
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const p of pts) {
+    const [x, y] = rotate(p, f.rot);
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+  }
+  if (f.rig.tuck > 0.5) y1 = Math.min(y1, 0);
+  const pad = paint ? 2.5 : 0;
+  return { left: x0 - pad, top: y0 - pad, right: x1 + pad, bottom: Math.max(paint ? 2 : 0, y1 + pad) };
+}
+
+function scaleBox(b: LocalBox, k: number): LocalBox {
+  return { left: b.left * k, top: b.top * k, right: b.right * k, bottom: b.bottom * k };
+}
+
+// ———————————————— the body ————————————————
+
+/** Blend into a new pose over this many seconds (parameters, not pixels). */
+const POSE_BLEND_SEC = 0.2;
+
+export function createBookmarkCutoutBody(): VectorBody {
+  void whenBookmarkArtReady();
+  let current = '';
+  let from: Rig = REST;
+  let last: Rig = REST;
+  let lastKey = '';
+  let lastFrame: Frame | null = null;
+
+  const compute = (s: VectorDrawState): Frame => {
+    const key = `${s.pose}|${String(s.poseTime)}|${String(s.time)}|${String(s.input.gaitPhase)}|${String(s.gaze.turn)}`;
+    if (key === lastKey && lastFrame) return lastFrame;
+    if (s.pose !== current) {
+      from = last;
+      current = s.pose;
+    }
+    const target = evalPose(s.pose, s, s.poseTime);
+    const rig = blendRig(from, target, smooth(s.poseTime / POSE_BLEND_SEC));
+    last = rig;
+    lastFrame = frameOf(s, rig);
+    lastKey = key;
+    return lastFrame;
+  };
+
+  const u = (s: VectorDrawState): number => s.heightPx / H0;
+
+  return {
+    poses: POSE_NAMES,
+    expressions: EXPRESSIONS,
+    // A paper sprite has no tongue: every other contact marker is emitted by some pose
+    markers: CONTACT_MARKERS.filter((m) => m !== 'tongueReach' && m !== 'tongueRetract'),
+    timing,
+    box(s) {
+      return scaleBox(figureBox(compute(s), false), u(s));
+    },
+    paintBox(s) {
+      return scaleBox(figureBox(compute(s), true), u(s));
+    },
+    head(s) {
+      const f = compute(s);
+      const [x, y] = rotate(ap(f.upper, 0, -UPPER * 0.55), f.rot);
+      return { x: x * u(s), y: y * u(s) };
+    },
+    key(s) {
+      return `${s.expression.dominant}|${String(Math.round(Math.abs(s.gaze.turn) * 6))}|${atlas ? 1 : 0}`;
+    },
+    chains: [RIBBON],
+    chainAnchor(_id, s, out) {
+      const f = compute(s);
+      const k = u(s);
+      const at = rotate(knotPoint(f), f.rot);
+      out.x = at[0] * k;
+      out.y = at[1] * k;
+      // the ribbon leaves the knot along the card's downward edge, flaring out away from the tag
+      out.angle = Math.atan2(-f.upper[3], -f.upper[2]) + Math.PI + f.rot - (f.back ? -RIBBON_FLARE : RIBBON_FLARE);
+      out.curl = f.back ? -1 : 1;
+    },
+    drawChain(ctx, _slot, nodes, scale, s) {
+      ctx.save();
+      ctx.imageSmoothingQuality = 'high';
+      drawRibbon(ctx, nodes, scale, s, compute(s).rig.tuck > 0.5);
+      ctx.restore();
+    },
+    draw(ctx, s) {
+      const f = compute(s);
+      ctx.save();
+      // the atlas is drawn smaller than it was packed: filtered, so the drawn ink stays smooth
+      ctx.imageSmoothingQuality = 'high';
+      const k = u(s);
+      ctx.scale(k, k);
+      drawFigure(ctx, s, f);
+      ctx.restore();
+    },
+  };
+}

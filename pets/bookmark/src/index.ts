@@ -15,4 +15,4 @@ export {
 export { BOOKMARK_LOCALES } from './locales.js';
 export { createBookmarkSkills, HIGHLIGHT_INK, STAMP_INK } from './skills.js';
 export { BOOKMARK_CONFIG, createBookmark, createBookmarkPipeline, createBookmarkPuppet } from './pet.js';
-export { createBookmarkPaperBody } from './art/paper.js';
+export { bookmarkArtDecoded, createBookmarkCutoutBody, whenBookmarkArtReady } from './art/cutout.js';

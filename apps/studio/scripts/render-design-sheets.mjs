@@ -2,7 +2,8 @@
 /**
  * 渲染宠物设定图（pets/<pet>/design/*.png）：每一格都是真实躯体后端的输出，不另画。
  * 先 `pnpm --filter @pawge/studio build`，再 `node apps/studio/scripts/render-design-sheets.mjs [bookmark|chameleon]`。
- * 设定的源头是代码（书签精灵 src/art/paper.ts，变色龙 src/art/draw.ts）；改了造型就重跑这个脚本。
+ * 美术的源头是位图：书签精灵是从原设定图抠出的部件（pets/bookmark/art，打包进 src/art/atlas.ts），
+ * 变色龙是 Pixel Adventure 2 的原作像素（pets/chameleon/art）。改了素材或姿态就重跑这个脚本。
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -28,15 +29,15 @@ const REPO = resolve(HERE, '../../..');
 const cell = (id, backend, size, q, label) => ({ q: { subject: id, backend, size, ...q }, label });
 
 const BOOKMARK_POSES = ['idle', 'walk', 'run', 'jump', 'sit', 'read', 'sleep', 'wave', 'cheer', 'climb', 'hang', 'dragged', 'x-adjustClip', 'x-standInCard', 'x-curlSleep', 'x-pageTurn'];
-/** 变色龙的身子是一整块精灵，常规动作彼此只差腿和头；设定图只放读得出区别的几个 */
-const CHAMELEON_POSES = ['idle', 'walk', 'sleep', 'cheer', 'x-tongueShot', 'x-camoFreeze', 'x-eyeSwivel', 'x-tailHang'];
+/** 变色龙：原作四组动作（待机、跑、吐舌、受击）加上从原帧改出来的几个 */
+const CHAMELEON_POSES = ['idle', 'walk', 'jump', 'sleep', 'cheer', 'climb', 'dragged', 'x-tongueShot', 'x-camoFreeze', 'x-eyeSwivel', 'x-tailHang', 'stomp'];
 const EXPRESSIONS = ['neutral', 'happy', 'joy', 'curious', 'focused', 'surprised', 'shy', 'sleepy', 'annoyed', 'sad', 'dizzy', 'love'];
 
 /** 动作要停在有表演的那一刻 */
 const POSE_T = /** @type {Record<string, number>} */ ({ walk: 0.35, run: 0.2, jump: 0.35, wave: 0.7, cheer: 0.775, read: 1.2, sit: 1.5, sleep: 1.5, climb: 0.816, hang: 3.0, dragged: 0.6, 'x-adjustClip': 0.9, 'x-pageTurn': 0.8, 'x-tongueShot': 0.36, 'x-camoFreeze': 0.8, 'x-eyeSwivel': 0.6, 'x-tailHang': 0.8 });
 /**
  * 需要场景件才读得懂的姿态：插在卡片里的那张卡片、尾巴勾住的卡片下沿。
- * 书签精灵吊在自己的丝线上，线头那枚铜钉已经说明了，不再加道具。
+ * 书签精灵挂在自己的丝带上，丝带往上那一截已经说明了，不再加道具。
  */
 const PROPS = /** @type {Record<string, string>} */ ({ 'x-standInCard': 'card', 'x-tailHang': 'ledge' });
 
@@ -52,9 +53,9 @@ const NAMES = /** @type {Record<string, [string, string]>} */ ({
   wave: ['Wave', '挥手'],
   cheer: ['Cheer', '欢呼'],
   climb: ['Climb', '攀爬'],
-  hang: ['Hang', '吊在丝线上'],
+  hang: ['Hang', '挂在丝带上'],
   dragged: ['Picked up', '被拎起来'],
-  'x-adjustClip': ['Tug the thread', '理一理丝线'],
+  'x-adjustClip': ['Fix the clip', '扶正回形针'],
   'x-standInCard': ['Tucked in a card', '插在卡片里'],
   'x-curlSleep': ['Rolled up', '卷起来睡'],
   'x-pageTurn': ['Page turn', '翻个面'],
@@ -62,6 +63,7 @@ const NAMES = /** @type {Record<string, [string, string]>} */ ({
   'x-camoFreeze': ['Camouflage', '伪装'],
   'x-eyeSwivel': ['Look around', '转眼找'],
   'x-tailHang': ['Tail hang', '尾巴倒挂'],
+  stomp: ['Stomp', '跺脚'],
   neutral: ['Neutral', '平静'],
   happy: ['Happy', '开心'],
   joy: ['Joy', '大笑'],
@@ -94,16 +96,16 @@ const PETS = [
     nameZh: '书签精灵',
     pixel: false,
     palette: [
-      ['base', '#F7F0E3'],
-      ['shade', '#E3D3BA'],
-      ['outline', '#2C2522'],
-      ['thread', '#D4412B'],
+      ['base', '#FFF0E9'],
+      ['shade', '#EBDBD0'],
+      ['outline', '#3C3633'],
+      ['accent', '#EA6B58'],
     ],
     sheets: [
       {
         file: '01-sizes.png',
         title: 'One design, any size',
-        note: '一张米白纸签，顶上打孔穿一根朱红丝线；身体就是纸，四肢是一笔墨线。代码画的矢量，48 px 到 300 px 都是同一套几何。',
+        note: '一张米白纸签，别着银色回形针，侧边垂一条珊瑚红丝带。身体、手脚、回形针和丝带都是从原设定图抠下来的部件，没有重画；在页面上拼成纸偶来动。',
         cell: 300,
         columns: 4,
         cells: [
@@ -116,7 +118,7 @@ const PETS = [
       {
         file: '02-expressions.png',
         title: 'Expressions',
-        note: '两颗墨点眼、一道嘴、两团腮红。表情只靠这四样，缩到 48 px 仍然读得出。',
+        note: '原设定图画了十张脸。眼睛和嘴拆成两层，可以分开换：十张脸原样用上，另外几种由它们组合，比如好奇是吃惊的眼睛配平静的嘴。',
         cell: 170,
         columns: 7,
         cells: EXPRESSIONS.concat(['x-proud', 'x-squint']).map((e) => cell('bookmark', 'vector', 170, { turn: 0, expression: e }, e)),
@@ -124,10 +126,10 @@ const PETS = [
       {
         file: '03-poses.png',
         title: 'Poses',
-        note: '纸签会弯：走路时上半截前倾；睡觉时侧躺，两腿并成燕尾，或者整张卷成纸卷；吊起来就挂在自己那根丝线上。手臂是一根等宽的纸条，肘弯是圆角，末端一只小手。',
+        note: '纸签在腰间那道折痕处弯；转身时像一张卡片那样变窄，转过去就露出纸背。手脚挂在身上固定的位置，丝带是一根会甩动的物理链。深色页面上整只加一圈浅色描边，像一张贴纸。',
         cell: 170,
-        columns: 8,
-        cells: BOOKMARK_POSES.map((p) => cell('bookmark', 'vector', 170, { turn: 0.5, pose: p, t: POSE_T[p] ?? 0.6, expression: poseFace(p) }, p)),
+        columns: 6,
+        cells: BOOKMARK_POSES.map((p) => cell('bookmark', 'vector', 150, { turn: 0.5, pose: p, t: POSE_T[p] ?? 0.6, expression: poseFace(p) }, p)),
       },
     ],
   },
@@ -137,18 +139,17 @@ const PETS = [
     nameZh: '像素变色龙',
     pixel: true,
     palette: [
-      ['base', '#74AB68'],
-      ['shade', '#3E7660'],
-      ['outline', '#2C2522'],
-      ['accent', '#F2E7C3'],
-      ['iris', '#F6C43C'],
-      ['tongue', '#DE5A4C'],
+      ['base', '#30B173'],
+      ['shade', '#1C8C82'],
+      ['outline', '#211F30'],
+      ['accent', '#F89CC0'],
+      ['tongue', '#EA71BD'],
     ],
     sheets: [
       {
         file: '01-sizes.png',
         title: 'One sprite, any size',
-        note: '约 32 个像素高的原生像素画，一个美术像素至少画成 2 × 2，只做整数倍放大。认得出的三样：头盔冠、卷尾、一只会转的炮塔眼。',
+        note: 'Pixel Frog《Pixel Adventure 2》里的变色龙（CC0），用的是原作像素，只做整数倍放大。认得出的三样：粉色头冠、卷尾、长舌头。',
         cell: 256,
         columns: 3,
         cells: [
@@ -160,7 +161,7 @@ const PETS = [
       {
         file: '02-expressions.png',
         title: 'Expressions',
-        note: '大眼就是脸：眼睑、瞳孔大小与朝向、嘴形、腮红。远侧那只小眼自己转。',
+        note: '两只眼从原作的身体帧里单独拿出来做成一层，眨眼、睡着和各种表情只换这一层；腮红和吐舌头是另外的小叠加层。',
         cell: 180,
         columns: 7,
         cells: EXPRESSIONS.concat(['x-sneaky', 'x-blep']).map((e) => cell('chameleon', 'pixel', 64, { dpr: 1, pad: 2, k: 2, expression: e }, e)),
@@ -168,9 +169,9 @@ const PETS = [
       {
         file: '03-poses.png',
         title: 'Poses',
-        note: '每个动作有自己的剪影：欢呼时后腿站起来，睡觉时压成一条，伪装时贴平拉长，弹射吐舌前先往后缩。',
+        note: '原作有待机、跑、吐舌、受击四组。坐、睡、欢呼、攀爬、被拎、伪装、倒挂都照像素画师扩表的做法，从原帧改出来：收腿、拉伸、侧转、把尾巴勾到头顶。',
         cell: 180,
-        columns: 4,
+        columns: 6,
         cells: CHAMELEON_POSES.map((p) => cell('chameleon', 'pixel', 64, { dpr: 1, pad: 2, k: 3, pose: p, t: POSE_T[p] ?? 0.6, expression: poseFace(p), ...(p === 'x-tongueShot' ? { tongue: 34 } : {}) }, p)),
       },
     ],
@@ -242,10 +243,10 @@ h1 small { margin-left: 16px; font: 400 34px/1 "Smiley Sans", sans-serif; letter
 .sw i { width: 52px; height: 52px; border-radius: 12px; box-shadow: inset 0 0 0 1px rgb(22 19 15 / 0.16); }
 .sw span { color: #16130f; }
 .note { margin: 0; padding: 22px 64px 0; max-width: 1100px; color: #48423b; font-size: 17px; }
-.grid { display: grid; grid-template-columns: repeat(${String(sheet.columns)}, 1fr); gap: 14px 16px; padding: 30px 64px 64px; }
+.grid { display: grid; grid-template-columns: repeat(${String(sheet.columns)}, minmax(0, 1fr)); gap: 14px 16px; padding: 30px 64px 64px; }
 figure { margin: 0; display: flex; flex-direction: column; align-items: stretch; }
 figure .stage { display: flex; align-items: flex-end; justify-content: center; height: ${String(Math.max(...shots.map((x) => x.h + (PROPS[x.label] === 'card' ? CARD_DEPTH : PROPS[x.label] === 'ledge' ? 34 : 0))) + 12)}px; border-bottom: 1px solid #e6e2db; padding-bottom: 6px; }
-figure img { display: block; image-rendering: ${pet.pixel ? 'pixelated' : 'auto'}; }
+figure img { display: block; max-width: 100%; height: auto; image-rendering: ${pet.pixel ? 'pixelated' : 'auto'}; }
 .fig { position: relative; display: block; }
 /* 道具：说明姿态用的场景件，画成页面上的一张卡片（墨线 + 硬投影，与官网同一种层次） */
 .fig.has-card { margin-bottom: ${String(CARD_DEPTH)}px; }

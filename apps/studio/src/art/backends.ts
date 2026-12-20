@@ -18,7 +18,7 @@ import {
 } from '@pawge/kit-render-2d';
 import { buildPlaceholderGlb, createToonGltfPuppet } from '@pawge/kit-render-3d';
 import { createVerletChain } from '@pawge/kit-motion';
-import { BOOKMARK_CHARACTER, createBookmarkPaperBody } from '@pawge/pet-bookmark';
+import { BOOKMARK_CHARACTER, createBookmarkCutoutBody, whenBookmarkArtReady } from '@pawge/pet-bookmark';
 import { CHAMELEON_CHARACTER, chameleonPixelPack } from '@pawge/pet-chameleon';
 import { DUMMY_CHARACTER } from '@pawge/pet-dummy-box';
 
@@ -55,11 +55,12 @@ export async function placeholderAssets(character: CharacterSpec): Promise<Backe
 }
 
 /**
- * 评审对象：灰盒用占位资产看四种 2D 后端；书签精灵并排三套候选方案（P4.1：2D 骨骼 / 程序化矢量 / 3D 平面化）；
- * 像素变色龙看它的位打包像素方案（P4.3）。
+ * 评审对象：灰盒用占位资产看四种 2D 后端；书签精灵看它的剪纸木偶（部件来自原设定图）；
+ * 像素变色龙看它的位打包像素方案（Pixel Adventure 2 原作像素）。
  */
 export async function artSubjects(): Promise<ReadonlyArray<ArtSubject>> {
   const bookmarkBase = await placeholderAssets(BOOKMARK_CHARACTER);
+  await whenBookmarkArtReady();
   return [
     { id: 'dummy-box', label: '灰盒（占位资产）', character: DUMMY_CHARACTER, backends: ['vector', 'rig', 'pixel', 'atlas'], assets: await placeholderAssets(DUMMY_CHARACTER) },
     {
@@ -67,11 +68,11 @@ export async function artSubjects(): Promise<ReadonlyArray<ArtSubject>> {
       label: '书签精灵',
       character: BOOKMARK_CHARACTER,
       backends: ['vector'],
-      assets: { ...bookmarkBase, vectorBody: createBookmarkPaperBody },
+      assets: { ...bookmarkBase, vectorBody: createBookmarkCutoutBody },
     },
     {
       id: 'chameleon',
-      label: '像素变色龙（P4.3）',
+      label: '像素变色龙',
       character: CHAMELEON_CHARACTER,
       backends: ['pixel'],
       assets: { ...(await placeholderAssets(CHAMELEON_CHARACTER)), pixel: chameleonPixelPack() },

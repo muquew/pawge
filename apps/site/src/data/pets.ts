@@ -75,8 +75,8 @@ function skillsOf(defs: ReadonlyArray<SkillDefinition>, locales: Locales): Skill
 }
 
 const VARIANT_TEXT: Readonly<Record<string, { readonly name: Bi; readonly desc: Bi }>> = {
-  paper: { name: { zh: '纸片', en: 'Paper' }, desc: { zh: '程序化矢量：代码画出的纸签、丝线与墨线五官。', en: 'Procedural vector: a paper tag, silk thread and ink face drawn in code.' } },
-  pixel: { name: { zh: '像素', en: 'Pixels' }, desc: { zh: '逐像素绘制的索引色帧，运行时换色。', en: 'Indexed-colour frames drawn pixel by pixel, recoloured at run time.' } },
+  paper: { name: { zh: '纸片', en: 'Paper' }, desc: { zh: '剪纸木偶：身体、手脚、回形针、丝带和表情都取自原设定图。', en: 'A paper puppet: body, limbs, clip, ribbon and faces all cut from its design sheets.' } },
+  pixel: { name: { zh: '像素', en: 'Pixels' }, desc: { zh: 'Pixel Adventure 2 的原作像素，运行时换色。', en: 'The original Pixel Adventure 2 sprite, recoloured at run time.' } },
 };
 
 /** Where each castable skill is aimed on the home page's sample page (ids in pages/[lang]/index.astro) */
@@ -110,7 +110,7 @@ export const PETS: ReadonlyArray<PetInfo> = [
     id: 'bookmark',
     name: nameOf(BOOKMARK_LOCALES, 'pet.name'),
     oneLiner: { zh: '在书页里长大的纸片精灵。爱读书，爱收拾，安静认真，偶尔有点得意。', en: 'A paper sprite raised between the pages of a book. Quiet, earnest, fond of tidying, and now and then a little proud of itself.' },
-    story: { zh: '一张米白的纸签，顶上穿着一根朱红丝线，走起路来丝线跟着晃。它最喜欢在标题和正文上散步，看到读完的段落就忍不住盖个章；困了就把自己卷成一卷睡觉。', en: 'An off-white paper tag with a vermilion thread through the top that swings as it walks. It loves strolling along headings and text, cannot resist stamping a paragraph you have finished, and rolls itself up to sleep.' },
+    story: { zh: '一张米白的纸签，别着一枚回形针，角上系着一条珊瑚红丝带，走起路来丝带跟着晃。它最喜欢在标题和正文上散步，看到读完的段落就忍不住盖个章；困了就往页面上一躺。', en: 'An off-white paper tag with a paper clip on top and a coral ribbon tied to one corner that swings as it walks. It loves strolling along headings and text, cannot resist stamping a paragraph you have finished, and lies down on the page when it gets sleepy.' },
     personality: BOOKMARK_PERSONALITY,
     schedule: 'day',
     scheduleText: SCHEDULE.day,
@@ -124,7 +124,7 @@ export const PETS: ReadonlyArray<PetInfo> = [
     id: 'chameleon',
     name: nameOf(CHAMELEON_LOCALES, 'pet.name'),
     oneLiner: { zh: '好奇又怕生的像素小龙。爱躲在卡片后面偷看，被发现了就变成脚下的颜色。', en: 'A curious, slightly shy pixel lizard. It peeks out from behind cards, and when you spot it, it turns the colour of whatever it is standing on.' },
-    story: { zh: '一只逐像素画出来的小龙。眼睛像炮塔一样滚来滚去，尾巴能卷住边缘倒挂。它最爱躲在卡片后面偷看，被连戳几下就变成脚下的颜色，假装自己不在。', en: 'A little lizard drawn pixel by pixel. Its eye rolls around like a turret and its tail hooks an edge to hang upside down. It loves peeking from behind cards, and after a few pokes it turns the colour of whatever it stands on and pretends not to be there.' },
+    story: { zh: '一只绿色的像素小龙，顶着粉色头冠，尾巴卷成一圈，能勾住边缘倒挂。它最爱躲在卡片后面偷看，舌头一弹就能拽到远处的按钮；被连戳几下就变成脚下的颜色，假装自己不在。', en: 'A green pixel lizard with a pink crest and a curled tail that can hook an edge to hang upside down. It loves peeking from behind cards and can flick its tongue across to tug a far-off button; after a few pokes it turns the colour of whatever it stands on and pretends not to be there.' },
     personality: CHAMELEON_PERSONALITY,
     schedule: 'balanced',
     scheduleText: SCHEDULE.balanced,

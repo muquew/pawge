@@ -1,10 +1,10 @@
 import { parseColor } from '@pawge/kit-render-2d';
 import { frameInput, TEST_VIEWPORT } from '@pawge/testkit';
-import { describe, expect, it } from 'vitest';
-import { BOOKMARK_CHARACTER, BOOKMARK_PRIVATE_POSES, createBookmarkPuppet } from '../src/index.js';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { BOOKMARK_CHARACTER, BOOKMARK_PRIVATE_POSES, bookmarkArtDecoded, createBookmarkPuppet, whenBookmarkArtReady } from '../src/index.js';
 
 /**
- * 双主题 × 三档尺寸的剪影检查（蓝图 2.4 第 3 条、实施计划 P4.2 验收）：纸片造型的每个姿态
+ * 双主题 × 三档尺寸的剪影检查（蓝图 2.4 第 3 条、实施计划 P4.2 验收）：剪纸木偶的每个姿态
  * 在亮 / 暗背景、80 / 120 / 240px 下都画得出、轮廓对背景 >= 3:1；四个私有姿态的剪影与站立明显不同。
  */
 const character = BOOKMARK_CHARACTER;
@@ -88,6 +88,11 @@ function iou(a: Shot, b: Shot): number {
 }
 
 describe('书签精灵剪影：双主题 × 三档尺寸（蓝图 2.4 第 3 条）', () => {
+  // 剪影量的是真正的原图部件，不是解码前的占位纸片
+  beforeAll(async () => {
+    await whenBookmarkArtReady();
+    expect(bookmarkArtDecoded()).toBe(true);
+  });
   const poses = character.poses;
   for (const theme of ['light', 'dark'] as const) {
     for (const size of SIZES) {

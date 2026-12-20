@@ -64,6 +64,23 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     expect(r.platformOf($('#nofx'))?.domCapabilities).toEqual({ canComposite: false, canClip: false, canLiftGlyph: false, liftRegion: null });
     expect(r.platformOf($('#pref'))?.domCapabilities.canComposite).toBe(true);
   });
+
+  it('ignore 子树里的变更也不进感知（工具面板每次刷新都会改动内部节点）', async () => {
+    fixture(`
+      <div id="card" style="${CARD}">a</div>
+      <aside data-pawge-ignore><section id="panel-sec"><div id="ign" style="${CARD}">c</div></section></aside>`);
+    r = rig();
+    await r.until((s) => s.platforms.length >= 2);
+    // 变更记录的目标落在被忽略的容器里面（不是容器本身）
+    $('#ign').setAttribute('data-state', 'busy');
+    const late = Object.assign(document.createElement('div'), { id: 'ign-late', textContent: 'late' });
+    late.setAttribute('style', CARD);
+    $('#panel-sec').append(late);
+    await r.settle(300);
+    expect(r.idOf($('#ign'))).toBeUndefined();
+    expect(r.idOf(late)).toBeUndefined();
+    expect(r.platformOf($('#card'))).toBeDefined();
+  });
 });
 
 describe('浏览器能力基线（蓝图 11.5）', () => {

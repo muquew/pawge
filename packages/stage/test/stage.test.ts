@@ -199,6 +199,29 @@ describe('穿透输入管线（蓝图 3.3）', () => {
     s.stage.dispose();
   });
 
+  it('松手后紧接着按别处：新的按下结束收尾窗口，那次点击照常到达宿主', () => {
+    const s = makeStage({}, (x) => (x > 100 ? 'slot-0' : null));
+    s.stage.allocateSlotSurfaces('slot-0', 'canvas2d');
+    const got: string[] = [];
+    const onHost = (e: Event): void => {
+      got.push(e.type);
+    };
+    for (const t of ['mousedown', 'click']) document.body.addEventListener(t, onHost);
+    // 触屏按在宠物上（合成指针事件，后面没有兼容鼠标事件跟来）
+    pointer('pointerdown', { clientX: 200, clientY: 200 });
+    s.advance(50);
+    pointer('pointerup', { clientX: 200, clientY: 200 });
+    // 不到 0.5 秒就按别处
+    s.advance(100);
+    pointer('pointerdown', { clientX: 20, clientY: 20 });
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    pointer('pointerup', { clientX: 20, clientY: 20 });
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(got).toEqual(['mousedown', 'click']);
+    for (const t of ['mousedown', 'click']) document.body.removeEventListener(t, onHost);
+    s.stage.dispose();
+  });
+
   it('右键宠物：请求菜单，浏览器原生菜单被吞掉', () => {
     const s = makeStage({}, () => 'slot-0');
     pointer('pointerdown', { clientX: 50, clientY: 60, button: 2 });

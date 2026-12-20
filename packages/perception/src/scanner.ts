@@ -118,7 +118,8 @@ export class Scanner {
   /** 只重扫某个子树（脏区），不开新的一轮 */
   enqueueSubtree(root: Element): void {
     if (!root.isConnected || this.#skipped(root)) return;
-    this.#stack.push({ el: root, ctx: this.#contextFor(root) });
+    const ctx = this.#contextFor(root);
+    if (ctx) this.#stack.push({ el: root, ctx });
   }
 
   /** 推进扫描直到截止时间；返回是否还有剩余 */
@@ -175,14 +176,19 @@ export class Scanner {
     return SKIP_TAGS.has(el.tagName.toUpperCase()) || el.localName === STAGE_HOST_TAG || el.hasAttribute('data-pawge-ignore') || el.hasAttribute('hidden');
   }
 
-  /** 为脏子树根重建继承上下文：沿祖先向上找最近的滚动容器与限制标记 */
-  #contextFor(el: Element): Ctx {
+  /**
+   * 为脏子树根重建继承上下文：沿祖先向上找最近的滚动容器与限制标记。
+   * 祖先里有被跳过的元素（[data-pawge-ignore]、舞台宿主、hidden 等）时返回 null：整棵子树都不归感知管，
+   * 哪怕变更记录的目标落在它里面（例如被忽略的工具面板每次刷新时改动的内部节点）。
+   */
+  #contextFor(el: Element): Ctx | null {
     let scroller: Scroller | null = null;
     let fixed = false;
     let sensitive = false;
     let noFx = false;
     let inInput = false;
     for (let cur = parentAcrossShadow(el), depth = 0; cur && depth < 64; cur = parentAcrossShadow(cur), depth++) {
+      if (this.#skipped(cur)) return null;
       scroller ??= this.#w.scrollerByElement.get(cur) ?? null;
       if (cur.hasAttribute('data-pawge-sensitive')) sensitive = true;
       if (cur.hasAttribute('data-pawge-no-fx')) noFx = true;

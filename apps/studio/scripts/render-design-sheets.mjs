@@ -28,19 +28,19 @@ const REPO = resolve(HERE, '../../..');
  */
 const cell = (id, backend, size, q, label) => ({ q: { subject: id, backend, size, ...q }, label });
 
-const BOOKMARK_POSES = ['idle', 'walk', 'run', 'jump', 'sit', 'read', 'sleep', 'wave', 'cheer', 'climb', 'hang', 'dragged', 'x-adjustClip', 'x-standInCard', 'coverEyes', 'x-pageTurn'];
+const BOOKMARK_POSES = ['idle', 'walk', 'run', 'jump', 'fall', 'climb', 'hang', 'dragged', 'read', 'x-standInCard', 'x-yawn', 'x-sleepInCard', 'x-curlSleep', 'x-wake', 'x-plane', 'x-flip', 'wave', 'cheer', 'coverEyes', 'x-pageTurn', 'x-adjustClip', 'sit'];
 /** 变色龙：原作四组动作（待机、跑、吐舌、受击）加上照原作画风补画的几个 */
-const CHAMELEON_POSES = ['idle', 'walk', 'jump', 'sleep', 'cheer', 'climb', 'dragged', 'x-tongueShot', 'x-camoFreeze', 'x-eyeSwivel', 'x-tailHang', 'stomp'];
+const CHAMELEON_POSES = ['idle', 'walk', 'run', 'jump', 'climb', 'x-tailHang', 'dragged', 'sleep', 'x-eyeSwivel', 'x-tongueShot', 'x-camoFreeze', 'coverEyes', 'cheer', 'stomp'];
 const EXPRESSIONS = ['neutral', 'happy', 'joy', 'curious', 'focused', 'surprised', 'shy', 'sleepy', 'annoyed', 'sad', 'dizzy', 'love'];
 
 /** 动作要停在有表演的那一刻 */
-const POSE_T = /** @type {Record<string, number>} */ ({ walk: 0.35, run: 0.2, jump: 0.35, wave: 0.7, cheer: 0.775, read: 1.2, sit: 1.5, sleep: 1.5, climb: 0.816, hang: 3.0, dragged: 0.6, 'x-adjustClip': 0.9, 'x-pageTurn': 0.8, 'x-tongueShot': 0.7, 'x-camoFreeze': 0.8, 'x-eyeSwivel': 0.3, 'x-tailHang': 0.8, stomp: 0.2, coverEyes: 1.2 });
+const POSE_T = /** @type {Record<string, number>} */ ({ walk: 0.35, run: 0.2, jump: 0.35, fall: 0.2, wave: 0.7, cheer: 0.775, read: 1.2, sit: 1.5, sleep: 1.5, climb: 0.816, hang: 3.0, dragged: 0.6, 'x-adjustClip': 0.9, 'x-pageTurn': 0.8, 'x-yawn': 0.5, 'x-sleepInCard': 1.5, 'x-curlSleep': 1.5, 'x-wake': 0.55, 'x-plane': 0.6, 'x-flip': 0.35, 'x-tongueShot': 0.7, 'x-camoFreeze': 0.8, 'x-eyeSwivel': 0.3, 'x-tailHang': 0.8, stomp: 0.2, coverEyes: 1.2 });
 /**
  * 需要场景件才读得懂的姿态（按宠物分）：插在卡片里的那张卡片、尾巴勾住的卡片下沿、扒着往上爬的那面墙、伪装时脚下那块荧光黄。
  * 书签精灵挂在自己的丝带上，丝带往上那一截已经说明了，不再加道具。
  */
 const PROPS = /** @type {Record<string, Record<string, string>>} */ ({
-  bookmark: { 'x-standInCard': 'card' },
+  bookmark: { 'x-standInCard': 'card', 'x-sleepInCard': 'card' },
   chameleon: { 'x-tailHang': 'ledge', climb: 'wall', 'x-camoFreeze': 'nook' },
 });
 
@@ -60,9 +60,15 @@ const NAMES = /** @type {Record<string, [string, string]>} */ ({
   dragged: ['Picked up', '被拎起来'],
   coverEyes: ['Cover eyes', '捂眼睛'],
   'x-adjustClip': ['Fix the clip', '扶正回形针'],
-  'x-standInCard': ['Tucked in a card', '插在卡片里'],
-  'x-curlSleep': ['Rolled up', '卷起来睡'],
-  'x-pageTurn': ['Page turn', '翻个面'],
+  fall: ['Falling like paper', '像纸片一样飘落'],
+  'x-standInCard': ['Resting in a card', '插在卡片里歇着'],
+  'x-yawn': ['Yawn', '打哈欠'],
+  'x-sleepInCard': ['Asleep in a card', '插进卡片睡'],
+  'x-curlSleep': ['Rolled up asleep', '卷成纸卷睡'],
+  'x-wake': ['Waking up', '醒来伸懒腰'],
+  'x-plane': ['Paper plane', '纸飞机'],
+  'x-flip': ['Page turn', '翻页'],
+  'x-pageTurn': ['Turn away', '转过身去'],
   'x-tongueShot': ['Tongue shot', '弹舌'],
   'x-camoFreeze': ['Camouflage', '伪装'],
   'x-eyeSwivel': ['Look around', '转眼找'],
@@ -85,12 +91,17 @@ const NAMES = /** @type {Record<string, [string, string]>} */ ({
   'x-sneaky': ['Sneaky', '偷瞄'],
   'x-blep': ['Blep', '吐舌头'],
 });
-/** 卡片道具：卡片上沿压住宠物被藏起来的那条线（画布底边往上这么多 CSS 像素），卡身往下伸这么深 */
-const CARD_LIP = 7;
+/** 卡片道具：卡片上沿落在宠物站的那条线上（插进卡片的部分正好被它挡住），卡身至少这么深，垂下来的丝带搭在卡片前面 */
 const CARD_DEPTH = 46;
+/** 卡片的高度与它伸出图片底边多少（CSS 像素） @param {{ h: number, ground: number }} s */
+const cardOf = (s) => {
+  const height = Math.max(CARD_DEPTH, s.h - s.ground + 14);
+  return { height, below: Math.max(0, s.ground + height - s.h) };
+};
 /** 卡片下沿：尾巴勾住的那条边落在图上沿往下这么多像素 */
 const LEDGE_LIP = 12;
-const poseFace = (/** @type {string} */ p) => (p === 'sleep' || p === 'x-curlSleep' ? 'sleepy' : p === 'cheer' ? 'joy' : p === 'read' || p === 'x-pageTurn' ? 'focused' : 'happy');
+const POSE_FACE = /** @type {Record<string, string>} */ ({ sleep: 'sleepy', 'x-curlSleep': 'sleepy', 'x-sleepInCard': 'sleepy', 'x-yawn': 'sleepy', 'x-wake': 'sleepy', cheer: 'joy', 'x-plane': 'joy', 'x-flip': 'joy', read: 'focused', 'x-tongueShot': 'focused', 'x-pageTurn': 'shy', coverEyes: 'shy', dragged: 'surprised', fall: 'surprised', 'x-camoFreeze': 'x-sneaky', 'x-eyeSwivel': 'curious' });
+const poseFace = (/** @type {string} */ p) => POSE_FACE[p] ?? 'happy';
 
 /** @type {Pet[]} */
 const PETS = [
@@ -130,7 +141,7 @@ const PETS = [
       {
         file: '03-poses.png',
         title: 'Poses',
-        note: '纸签在腰间那道折痕处弯；转身时像一张卡片那样变窄，转过去就露出纸背。手脚挂在身上固定的位置，丝带是一根会甩动的物理链。深色页面上整只加一圈浅色描边，像一张贴纸。',
+        note: '纸签在腰间那道折痕处弯，掉下来像纸片一样左右摇着飘。困了先捂嘴打个哈欠，再插进卡片上沿睡，丝带垂在外面；附近没有卡片就卷成纸卷。醒来从卡片里弹出来伸个懒腰。去远处时折成纸飞机滑过去，网站换页时翻个跟头。丝带是一根会甩动的物理链；深色页面上整只加一圈浅色描边，像一张贴纸。',
         cell: 170,
         columns: 6,
         cells: BOOKMARK_POSES.map((p) => cell('bookmark', 'vector', 150, { turn: 0.5, pose: p, t: POSE_T[p] ?? 0.6, expression: poseFace(p) }, p)),
@@ -165,7 +176,7 @@ const PETS = [
       {
         file: '02-expressions.png',
         title: 'Expressions',
-        note: '两只眼从原作的身体帧里单独拿出来做成一层，眨眼、睡着和各种表情只换这一层；腮红和吐舌头是另外的小叠加层。',
+        note: '心情主要写在颜色上：开心泛亮绿，害羞、喜欢透粉，困了发白，不高兴发暗，难过发灰，吃惊一下子褪白。两只眼从原作的身体帧里单独拿出来做成一层，可以各转各的。',
         cell: 180,
         columns: 7,
         cells: EXPRESSIONS.concat(['x-sneaky', 'x-blep']).map((e) => cell('chameleon', 'pixel', 64, { dpr: 1, pad: 2, k: 2, expression: e }, e)),
@@ -173,7 +184,7 @@ const PETS = [
       {
         file: '03-poses.png',
         title: 'Poses',
-        note: '原作有待机、跑、吐舌、受击四组。睡觉、攀爬、尾巴倒挂、伪装、张望、跺脚是照原作画风、在同一套像素格上逐像素补画的；跳、欢呼这类小变化是原帧收腿、拉伸。伪装时整只换成脚下的颜色，这里是荧光黄。',
+        note: '原作有待机、跑、吐舌、受击四组。睡觉、攀爬、尾巴倒挂、伪装、张望、跺脚是照原作画风、在同一套像素格上逐像素补画的。平时是“慢、停、快”的摇摆步，只有受惊才跑；被拎起时倒提着尾巴。伪装时颜色从头到尾两波漫过去，这里是荧光黄；捂眼时在页面上会变成背景色（这里画的是姿态本身）。',
         cell: 180,
         columns: 6,
         cells: CHAMELEON_POSES.map((p) => cell('chameleon', 'pixel', 64, { dpr: 1, pad: 2, k: 3, pose: p, t: POSE_T[p] ?? 0.6, expression: poseFace(p), ...(p === 'x-tongueShot' ? { tongue: 44, rise: 0 } : {}), ...(p === 'x-camoFreeze' ? { camo: 'ffe14a' } : {}) }, p)),
@@ -218,7 +229,7 @@ try {
   for (const pet of PETS) {
     if (only && pet.id !== only) continue;
     for (const sheet of pet.sheets) {
-      /** @type {Array<{ src: string, label: string, w: number, h: number }>} */
+      /** @type {Array<{ src: string, label: string, w: number, h: number, ground: number }>} */
       const shots = [];
       for (const c of sheet.cells) {
         const { k = 1, ...q } = c.q;
@@ -228,7 +239,7 @@ try {
         if (!r) throw new Error(`no portrait: ${qs.toString()}`);
         // 矢量图按 2 倍像素出，显示时减半；像素图按 k 倍整数放大
         const scale = pet.pixel ? Number(k) : 0.5;
-        shots.push({ src: r.png, label: c.label, w: Math.round(r.width * scale), h: Math.round(r.height * scale) });
+        shots.push({ src: r.png, label: c.label, w: Math.round(r.width * scale), h: Math.round(r.height * scale), ground: Math.round(r.groundY * scale) });
       }
       const width = 1600;
       const props = PROPS[pet.id] ?? {};
@@ -250,12 +261,12 @@ h1 small { margin-left: 16px; font: 400 34px/1 "Smiley Sans", sans-serif; letter
 .note { margin: 0; padding: 22px 64px 0; max-width: 1100px; color: #48423b; font-size: 17px; }
 .grid { display: grid; grid-template-columns: repeat(${String(sheet.columns)}, minmax(0, 1fr)); gap: 14px 16px; padding: 30px 64px 64px; }
 figure { margin: 0; display: flex; flex-direction: column; align-items: stretch; }
-figure .stage { display: flex; align-items: flex-end; justify-content: center; height: ${String(Math.max(...shots.map((x) => x.h + (props[x.label] === 'card' ? CARD_DEPTH : props[x.label] === 'ledge' ? 34 : 0))) + 12)}px; border-bottom: 1px solid #e6e2db; padding-bottom: 6px; }
+figure .stage { display: flex; align-items: flex-end; justify-content: center; height: ${String(Math.max(...shots.map((x) => x.h + (props[x.label] === 'card' ? cardOf(x).below : props[x.label] === 'ledge' ? 34 : 0))) + 12)}px; border-bottom: 1px solid #e6e2db; padding-bottom: 6px; }
 figure img { display: block; max-width: 100%; height: auto; image-rendering: ${pet.pixel ? 'pixelated' : 'auto'}; }
 .fig { position: relative; display: block; }
 /* 道具：说明姿态用的场景件，画成页面上的一张卡片（墨线 + 硬投影，与官网同一种层次） */
-.fig.has-card { margin-bottom: ${String(CARD_DEPTH)}px; }
-.prop-card { position: absolute; left: 50%; top: calc(100% - ${String(CARD_LIP)}px); width: 150px; height: ${String(CARD_DEPTH + CARD_LIP - 6)}px; transform: translateX(-50%); border: 2px solid #16130f; border-radius: 10px; background: #fff; box-shadow: 3px 3px 0 #16130f; }
+.fig.has-card { margin-bottom: var(--below); }
+.prop-card { position: absolute; left: 50%; top: var(--ground); width: 150px; height: var(--card-h); transform: translateX(-50%); border: 2px solid #16130f; border-radius: 10px; background: #fff; box-shadow: 3px 3px 0 #16130f; z-index: -1; }
 .prop-card::before, .prop-card::after { content: ""; position: absolute; left: 16px; height: 6px; border-radius: 3px; background: #e6e2db; }
 .prop-card::before { top: 18px; right: 22px; }
 .prop-card::after { top: 32px; right: 54px; }
@@ -272,7 +283,7 @@ figcaption span { font: 400 12.5px/1.2 "Sheet Sans ZH", "WenQuanYi Zen Hei", san
 <div class="grid">${shots.map((s) => {
   const prop = props[s.label];
   const [en, zh] = NAMES[s.label] ?? [s.label, ''];
-  return `<figure><div class="stage"><span class="fig${prop ? ` has-${prop}` : ''}"><img src="${s.src}" width="${String(s.w)}" height="${String(s.h)}" alt="">${prop ? `<i class="prop-${prop}"></i>` : ''}</span></div><figcaption>${esc(en)}${zh ? `<span>${esc(zh)}</span>` : ''}</figcaption></figure>`;
+  return `<figure><div class="stage"><span class="fig${prop ? ` has-${prop}` : ''}" style="--ground: ${String(s.ground)}px; --card-h: ${String(cardOf(s).height)}px; --below: ${String(cardOf(s).below)}px"><img src="${s.src}" width="${String(s.w)}" height="${String(s.h)}" alt="">${prop ? `<i class="prop-${prop}"></i>` : ''}</span></div><figcaption>${esc(en)}${zh ? `<span>${esc(zh)}</span>` : ''}</figcaption></figure>`;
 }).join('')}</div>
 </body></html>`;
       await page.setViewportSize({ width, height: 600 });

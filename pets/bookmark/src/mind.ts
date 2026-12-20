@@ -16,6 +16,9 @@ function sleepsIn(p: Platform | undefined, x?: number): boolean {
   return x === undefined || (x >= p.rect.x + 8 && x <= p.rect.x + p.rect.width - 8);
 }
 
+/** How far (sideways plus up or down, px) it will walk to a card for the night: about one screen. */
+const BED_REACH_PX = 1200;
+
 /** The nearest card to sleep in, within reach (null: stay put and curl up). */
 function bedFor(ctx: IntentContext): Platform | null {
   const here = ctx.anchor();
@@ -23,7 +26,7 @@ function bedFor(ctx: IntentContext): Platform | null {
   const vh = ctx.snapshot.viewport.height;
   const vw = ctx.snapshot.viewport.width;
   let best: Platform | null = null;
-  let bestD = 640;
+  let bestD = BED_REACH_PX;
   for (const p of ctx.snapshot.platforms) {
     if (!sleepsIn(p) || p.isFixed || p.rect.y < BOOKMARK_CHARACTER.heightPx || p.rect.y > vh - 8 || p.rect.x > vw || p.rect.x + p.rect.width < 0) continue;
     const cx = Math.min(Math.max(ctx.loco.x, p.rect.x + 20), p.rect.x + p.rect.width - 20);
@@ -39,6 +42,7 @@ function bedFor(ctx: IntentContext): Platform | null {
 /** Bedtime: yawn → walk to the nearest card → slip in and sleep. Scored like the built-in sleep intent. */
 const BEDTIME: RoutineChain = {
   id: 'bedtime',
+  committed: true,
   score: (ctx) => {
     if (ctx.wakeProtected) return 0;
     const night = Math.max(0, (1.0 - ctx.schedule) / 0.62);
@@ -53,7 +57,7 @@ const BEDTIME: RoutineChain = {
         const bed = bedFor(ctx);
         return bed ? { type: 'navigate', targetPlatformId: bed.id, speed: 'walk', expression: 'sleepy' } : null;
       },
-      holdSec: () => 14,
+      holdSec: () => 20,
     },
     { id: 'sleep', decide: () => ({ type: 'sleep' }), holdSec: () => 60 },
   ],

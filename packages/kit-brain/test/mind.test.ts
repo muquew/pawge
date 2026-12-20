@@ -1,7 +1,7 @@
 import type { BrainDecision, LocomotionSnapshot, MindAdapter, PageSnapshot, PetPeerInfo, PetSkillMeta, SkillReadiness } from '@pawge/contracts';
 import { createSnapshot, entityId, seededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { createLifeMind, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, skillHabitIntent, triggeredSkillIntent } from '../src/index.js';
+import { createLifeMind, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, type RoutineChain, skillHabitIntent, triggeredSkillIntent } from '../src/index.js';
 
 const LOCO: LocomotionSnapshot = {
   x: 300, y: 800, vx: 0, vy: 0, facing: 1, gaitPhase: 0, stance: 'grounded', groundDistancePx: 0,
@@ -173,6 +173,36 @@ describe('LifeMind：技能、习惯链与扩展', () => {
     });
     expect(target).not.toBeNull();
     expect(seen.join(',')).toContain('visit');
+  });
+
+  it('committed 习惯链：走在半路不会被别的念头抢走，走到了才接下一拍', () => {
+    // 两个候选分数接近：不加 committed 时，每次评估都有机会换成“跳舞”
+    const dance: IntentDefinition = { id: 'dance', score: () => 0.9, decide: () => ({ type: 'pose', pose: 'cheer', expression: 'joy', gaze: null, durationSec: 2 }), holdSec: () => 2 };
+    const chain = (committed: boolean): RoutineChain => ({
+      id: 'trip',
+      committed,
+      score: () => 1,
+      beats: [
+        { id: 'go', decide: () => ({ type: 'navigate', targetPlatformId: entityId('card-a'), speed: 'walk' }), holdSec: () => 40 },
+        { id: 'rest', decide: () => ({ type: 'pose', pose: 'sit', expression: 'neutral', gaze: null, durationSec: 3 }), holdSec: () => 3 },
+      ],
+    });
+    // 一直走在路上（inTransit），没到 card-a
+    const walking: LocomotionSnapshot = { ...LOCO, inTransit: true };
+    const lost = (committed: boolean): number => {
+      let swaps = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        const m = make(seed, { intents: [dance], routines: [chain(committed)], builtinRoutines: false, disableIntents: ['visitInterestingElement', 'idleObserve', 'patrolPlatform', 'restSit', 'peekOccluder', 'performSignatureSkill', 'followPointer', 'sleep'] });
+        let started = false;
+        run(m, 30, { loco: walking }, (r) => {
+          if (r.decision?.type === 'navigate') started = true;
+          else if (started && r.decision?.type === 'pose' && r.decision.pose === 'cheer') swaps++;
+        });
+      }
+      return swaps;
+    };
+    expect(lost(false)).toBeGreaterThan(0);
+    expect(lost(true)).toBe(0);
   });
 
   it('自定义意图参与打分（可扩展 Utility AI）', () => {

@@ -13,11 +13,11 @@ import { artSubjects, cellViewport, createPuppetFor, type BackendId } from './ba
 
 declare global {
   interface Window {
-    __pawgePortrait?: Promise<{ readonly png: string; readonly width: number; readonly height: number; readonly mouth?: { x: number; y: number } }>;
+    __pawgePortrait?: Promise<{ readonly png: string; readonly width: number; readonly height: number; readonly groundY: number; readonly mouth?: { x: number; y: number } }>;
   }
 }
 
-async function render(): Promise<{ png: string; width: number; height: number; mouth?: { x: number; y: number } }> {
+async function render(): Promise<{ png: string; width: number; height: number; groundY: number; mouth?: { x: number; y: number } }> {
   const q = new URLSearchParams(location.search);
   const num = (k: string, d: number): number => {
     const v = Number(q.get(k));
@@ -138,9 +138,11 @@ async function render(): Promise<{ png: string; width: number; height: number; m
   octx.drawImage(canvas, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
   puppet.dispose();
   const png = out.toDataURL('image/png');
+  // the line it stands on, in the cropped image's pixels (sheets put a card's top edge there)
+  const groundY = y * dpr - y0;
   return mouthAt
-    ? { png, width: out.width, height: out.height, mouth: { x: mouthAt.x * dpr - x0, y: mouthAt.y * dpr - y0 } }
-    : { png, width: out.width, height: out.height };
+    ? { png, width: out.width, height: out.height, groundY, mouth: { x: mouthAt.x * dpr - x0, y: mouthAt.y * dpr - y0 } }
+    : { png, width: out.width, height: out.height, groundY };
 }
 
 function start(): void {

@@ -512,6 +512,7 @@ export class LifeMind implements MindAdapter {
     this.#tick -= dt;
     if (this.#tick > 0 && !done) return null;
     if (this.#tick > 0 && done && cur === null) return null;
+    if (!done && this.#current?.routine?.chain.committed === true) return null;
     this.#tick = TICK_MIN_SEC + this.#random() * (TICK_MAX_SEC - TICK_MIN_SEC);
     return this.#chooseUtility(ctx, done ? null : (this.#current?.id ?? null));
   }

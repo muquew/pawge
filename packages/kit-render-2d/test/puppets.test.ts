@@ -470,6 +470,26 @@ describe('PixelPuppet', () => {
     p.dispose();
   });
 
+  it('心情色不改标了 mood: false 的颜色（头冠、描边），真正拟态时照样改', () => {
+    const pack: PixelPackV1 = { ...PIXEL, palette: PIXEL.palette.map((c) => ({ ...c, mood: false })), moodTints: { shy: { color: '#ff3399', strength: 0.6 } } };
+    expect(validatePixelPack(pack)).toEqual([]);
+    expect(validatePixelPack({ ...PIXEL, palette: [{ token: 'base', mood: 'no' }] }).join('\n')).toContain('mood');
+    const p = new PixelPuppet({ character, pack });
+    p.mount(TEST_VIEWPORT);
+    const g = 2;
+    const sample = (expression: string, extra: Parameters<typeof frameInput>[1] = {}): [number, number, number] => {
+      run(p, 'idle', 2, { x: 400, y: 600, expression, ...extra });
+      const c = canvas();
+      p.render2D(c.ctx, TEST_VIEWPORT);
+      return c.rgbAt(400 + (6 - 12) * g, 600 + (14 - 32) * g);
+    };
+    const plain = sample('neutral');
+    expect(sample('shy')).toEqual(plain);
+    const camo = sample('shy', { paletteOverride: [40, 200, 60] });
+    expect(camo).not.toEqual(plain);
+    p.dispose();
+  });
+
   it('PixelPack 校验：夹具合格；颜色超出位深、帧数据不足、叠加帧越界都被拒收', () => {
     expect(validatePixelPack(PIXEL)).toEqual([]);
     expect(validatePixelPack({ ...PIXEL, bitsPerPixel: 2 }).join('\n')).toContain('最多 3 色');

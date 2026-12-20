@@ -147,6 +147,12 @@ export class PaletteRemapper {
     return this.#current[token];
   }
 
+  /** 该令牌不经拟态的原色（主题已计入）：不带心情色的颜色用它 */
+  base(token: PaletteToken): Rgb {
+    const src = this.#base[token];
+    return this.#theme === 'dark' && token === 'outline' ? darkThemeOutline(src) : src;
+  }
+
   /** 该令牌正在过渡去的颜色（拟态目标与主题都已计入）；像素后端的扫色效果用它画“新颜色”那一侧 */
   goal(token: PaletteToken): Rgb {
     return this.#goal(token);

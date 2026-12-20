@@ -33,17 +33,19 @@ const OUTLINE = 1;
 const GREEN = 2;
 const WHITE = 11;
 
+// Mood colours tint the greens only; the ink line, the pink casque and tail keep their colours (mood: false)
+// unless it really camouflages
 export const CHAMELEON_PIXEL_PALETTE: ReadonlyArray<PixelColor> = [
-  { token: 'outline' },
+  { token: 'outline', mood: false },
   { token: 'base' },
   { color: '#64d88c', camo: true },
   { token: 'shade' },
   { color: '#11596e', camo: true },
-  { token: 'accent' },
-  { color: '#ea71bd', camo: true },
-  { color: '#fbcdd6', camo: true },
-  { color: '#ba3faf', camo: true },
-  { color: '#7a2996', camo: true },
+  { token: 'accent', mood: false },
+  { color: '#ea71bd', camo: true, mood: false },
+  { color: '#fbcdd6', camo: true, mood: false },
+  { color: '#ba3faf', camo: true, mood: false },
+  { color: '#7a2996', camo: true, mood: false },
   { color: '#ffffff' },
 ];
 
@@ -533,8 +535,8 @@ export const CHAMELEON_MOOD_TINTS: Readonly<Record<string, { readonly color: str
   happy: { color: '#7DF0A8', strength: 0.3 },
   joy: { color: '#9CFF9A', strength: 0.5 },
   surprised: { color: '#FFFFFF', strength: 0.55 },
-  shy: { color: '#FF9EC6', strength: 0.35 },
-  love: { color: '#FF86BC', strength: 0.55 },
+  shy: { color: '#FF6FAE', strength: 0.68 },
+  love: { color: '#FF6FAE', strength: 0.85 },
   sleepy: { color: '#D4E8DC', strength: 0.4 },
   annoyed: { color: '#1C4D3C', strength: 0.4 },
   sad: { color: '#8FA597', strength: 0.55 },

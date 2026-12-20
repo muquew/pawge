@@ -27,13 +27,13 @@ export function createChameleonPipeline(_variantId: string): RenderPipeline {
 }
 
 /**
- * A chameleon's walk: a step, then a rock back and forth before the next one (the speed per half stride: quick
- * through the step, slow through the rock).
+ * A chameleon's walk: a quick step, then a slow rock before the next one (speed per half stride, peaking in the
+ * middle of the step frames). Smooth, and never so slow it crawls: over a stride it keeps about 0.8 of walking pace.
  */
 export function chameleonWalkPulse(gaitPhase: number): number {
   const u = (gaitPhase * 2) % 1;
-  // the quick part stays under the run threshold (150 px/s at walk 95 px/s), so it still reads as a walk
-  return u < 0.35 ? 1.45 : 0.3 + 0.2 * Math.sin(((u - 0.35) / 0.65) * Math.PI * 2);
+  // the peak stays under the run threshold (150 px/s at walk 95 px/s), so it still reads as a walk
+  return 1 + 0.55 * Math.cos(2 * Math.PI * (u - 0.175));
 }
 
 /**

@@ -1,5 +1,5 @@
 import type { EffectTier, PageSnapshot } from '@pawge/contracts';
-import { allowedTierFor } from '@pawge/kit-skills';
+import { allowedTierFor, HINT_AFTER_HELLO_SEC } from '@pawge/kit-skills';
 import { Canvas2DPipeline } from '@pawge/kit-render-2d';
 import {
   createFakeSkillContext,
@@ -228,8 +228,12 @@ describe('组装后的像素变色龙', () => {
       const fw = createFakeWorld();
       await pet.mount(fw.world);
       const keys = (): string[] => fw.bubbles.flatMap((b) => (b !== 'hide' && b.key !== undefined ? [b.key] : []));
-      drivePet(pet, fw, { fps: 60, seconds: 14 });
+      // it says hello once it is on its feet after the first 7.5 s (a first trip up a wall can delay it),
+      // and the hint follows the hello
+      for (let t = 0; t < 30 && !keys().includes('line.hello.first'); t += 0.5) drivePet(pet, fw, { fps: 60, seconds: 0.5 });
       expect(keys()).toContain('line.hello.first');
+      expect(keys()).not.toContain('line.hint.first');
+      drivePet(pet, fw, { fps: 60, seconds: HINT_AFTER_HELLO_SEC + 0.5 });
       expect(keys()).toContain('line.hint.first');
       fw.setSafety('avertGaze');
       drivePet(pet, fw, { fps: 60, seconds: 0.5 });

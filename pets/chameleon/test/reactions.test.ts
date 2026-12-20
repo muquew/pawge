@@ -132,6 +132,12 @@ describe('像素变色龙的身体', () => {
     expect(fast).toBeGreaterThan(1.2);
     expect(slow).toBeLessThan(0.6);
     for (let p = 0; p < 1; p += 0.01) expect(chameleonWalkPulse(p)).toBeGreaterThan(0);
+    // the gait advances with distance, so the pace over a stride is the harmonic mean: it must not crawl
+    let time = 0;
+    const n = 1000;
+    for (let i = 0; i < n; i++) time += 1 / n / chameleonWalkPulse((i + 0.5) / n);
+    expect(1 / time).toBeGreaterThan(0.7);
+    expect(Math.max(...Array.from({ length: n }, (_, i) => chameleonWalkPulse(i / n))) * 95).toBeLessThan(150);
   });
 
   it('心情写在颜色上：开心、害羞、喜欢、困、不高兴、难过、吃惊都有颜色', () => {

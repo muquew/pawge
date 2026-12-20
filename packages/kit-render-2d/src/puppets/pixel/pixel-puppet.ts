@@ -62,6 +62,8 @@ export class PixelPuppet extends PuppetBase {
   readonly #sweepTo: string[];
   /** 表情 → 心情色（PixelPackV1.moodTints，预先解析） */
   readonly #moods = new Map<string, { readonly rgb: Rgb; readonly strength: number }>();
+  /** 当前的整体换色只是心情色（不是拟态）：标了 mood: false 的颜色保持原色 */
+  #moodOnly = false;
 
   constructor(opts: PixelPuppetOptions) {
     const pack = loadPixelPack(opts.pack);
@@ -142,9 +144,12 @@ export class PixelPuppet extends PuppetBase {
 
   protected override paletteTarget(input: PuppetFrameInput): { readonly rgb: readonly [number, number, number] | null; readonly strength: number } {
     const base = super.paletteTarget(input);
+    this.#moodOnly = false;
     if (base.rgb || !this.capabilities.paletteOverride) return base;
     const mood = this.#moods.get(input.expression);
-    return mood ? { rgb: mood.rgb, strength: mood.strength } : base;
+    if (!mood) return base;
+    this.#moodOnly = true;
+    return { rgb: mood.rgb, strength: mood.strength };
   }
 
   #stepSweep(dt: number, input: PuppetFrameInput): void {
@@ -174,13 +179,14 @@ export class PixelPuppet extends PuppetBase {
     for (let i = 0; i < pal.length; i++) {
       const c = pal[i];
       if (!c) continue;
+      const keep = this.#moodOnly && c.mood === false;
       const fixed = this.#fixed[i + 1];
       if (fixed) {
-        out[i + 1] = toCss('camo' in c && c.camo === true ? this.palette.camo(fixed, goal) : fixed);
+        out[i + 1] = toCss('camo' in c && c.camo === true && !keep ? this.palette.camo(fixed, goal) : fixed);
         continue;
       }
       if (!('token' in c)) continue;
-      const base = goal ? this.palette.goal(c.token) : this.palette.rgb(c.token);
+      const base = keep ? this.palette.base(c.token) : goal ? this.palette.goal(c.token) : this.palette.rgb(c.token);
       const tone = c.tone ?? 0;
       out[i + 1] = toCss(tone === 0 ? base : tone > 0 ? mix(base, [255, 255, 255], tone) : mix(base, [0, 0, 0], -tone));
     }

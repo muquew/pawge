@@ -41,88 +41,76 @@ const DURATION = 32.6;
  * 排期（成片秒）：[时刻, 宠物序号, 动作, 目标选择器]。动作是技能 id，或 goto（走到某个元素上）、unmount（退场）。
  * 负数时刻在开片前点播，开片第一帧宠物就已经在演。宠物闲下来会自己溜达，所以每段戏前先把它叫回位置。
  * 同一时间只有一段技能能动页面，排期要错开；`PAWGE_FILM_DRY=1` 能看到每段实际的起止。
+ * 第五项给了语言，就只在那个语言的版本里点播（中英排版不同，宠物闲逛的走位也不同）。
  */
-const CASTS = /** @type {Array<[number, number, string, string]>} */ ([
-  // 冷开场：变色龙已经趴在黄色的阅读角上，第一帧就开始变黄
-  // 书签精灵在开拍前就爬上右栏卡片的上沿（在近景画面上方，不挤进变色龙的开场）。3.4 秒点播纸飞机：它在卡片左端
-  // 折好，全景停稳（4.05）时起飞，斜着滑过整页落到导语上（右栏镜头 6.1 秒才切走），再去导语末尾盖章
+const CASTS = /** @type {Array<[number, number, string, string, ('zh' | 'en')?]>} */ ([
+  // 冷开场：变色龙开拍前就趴在黄色的阅读角上点了伪装（不先说话），第一秒颜色就从头往尾漫过去
+  // 书签精灵在开拍前就爬上右栏卡片的上沿（在近景画面外）。3.4 秒点播纸飞机：它在卡片左端折好，整页镜头停稳（4.05）
+  // 时起飞，斜着滑过整页落到引文上，再去导语末尾盖章
   [-5.0, 0, 'goto', '#card-a'],
-  [-1.2, 1, 'goto', '#film-nook'],
-  [-0.3, 1, 'camouflage', '#film-nook'],
+  [-2.7, 1, 'goto', '#film-nook'],
+  [-1.8, 1, 'camouflage', '#film-nook'],
   [3.4, 0, 'paper-plane', '#film-quote'],
   [6.2, 1, 'tongue-pull', '#film-save'],
   [8.4, 0, 'stamp', '#film-lead'],
-  // 吐舌收完（约 9.9 秒）后变色龙去倒挂：走到阅读角右端、从侧边往下爬。书签精灵约 13–14.4 秒从阅读角上面走过、
-  // 踩着“收藏”上卡片顶去折角，这时变色龙正贴在阅读角侧边，两只不挤在一起
-  [10.4, 1, 'tail-hang', '#film-nook'],
-  // 盖完章（约 11.0 秒落章）就叫它去右栏的卡片顶上：折角要它站在卡片上折，不然只看见角自己翻起来
+  // 中文版吐舌收得早（9.3 秒），闲下来会溜达到别处去，所以收完就把它叫回阅读角、折角那段再叫一次，最后一次藏身才赶得上推近的镜头。
+  // 英文版它自己待在阅读角上；叫了反而在最后一次藏身时走岔（沿阅读角往左走、从左端跳下去）
+  [10.2, 1, 'goto', '#film-nook', 'zh'],
+  // 盖完章（约 11.0 秒落章）就叫它去右栏的卡片顶上：折角要它站在卡片上折，不然只看见角自己翻起来。
+  // 变色龙一直待在阅读角上：书签精灵约 13.5 秒从它身后走过，踩着“收藏”上卡片顶，走到右上角要五秒多（约 18.2 秒折、18.7 秒折好）
   [11.8, 0, 'goto', '#card-a'],
   [12.4, 0, 'fold-corner', '#card-a'],
-  // 书签精灵上了卡片顶，就把变色龙叫回阅读角中间（原路爬上来，约 16 秒露头）；倒挂要挂满五秒，等不到最后那次藏身。
-  // 书签精灵走到卡片右上角要五秒多（约 18.2 秒折角、18.7 秒折好），其间再叫一次，免得它从阅读角边上溜下去
-  [14.2, 1, 'goto', '#film-nook'],
-  [16.4, 1, 'goto', '#film-nook'],
-  // 折完角才轮到最后一段：变色龙又藏进黄色里。片子以它开头，也以它结尾（随后黄色从阅读角漫出来铺满全屏）
-  [18.6, 1, 'camouflage', '#film-nook'],
+  [15.0, 1, 'goto', '#film-nook', 'zh'],
+  // 折完角（镜头 18.9 秒从折角近景拉开）才轮到最后一段：变色龙又藏进黄色里，开口那句气泡不落在折角近景的下沿上。
+  // 片子以它开头，也以它结尾（随后黄色从阅读角漫出来铺满全屏）
+  [19.0, 1, 'camouflage', '#film-nook'],
   [24.0, -1, 'unmount', ''],
-]);
-
-/**
- * 右侧窗口的几种形状（左边留给标题）：near 推近右栏的两张卡片（吐舌）；lead 是扁长的一条，框住导语、引文和站在导语上的书签精灵
- * （盖章，不带大标题，宠物不被大字比下去）；side 窄一些、高一些，框右栏两张卡片，上沿要装下站在卡片顶上的书签精灵和它的气泡
- */
-const WINDOWS = {
-  near: { x: 700, y: 35, w: 1180, h: 1010, r: 24 },
-  lead: { x: 660, y: 240, w: 1176, h: 600, r: 24 },
-  side: { x: 740, y: 48, w: 1000, h: 983, r: 24 },
-  nook: { x: 700, y: 170, w: 1180, h: 740, r: 24 },
-};
+]).filter((c) => c[4] === undefined || c[4] === LANG);
 
 /** 宠物大小（Pawge 的 setScale）：变色龙一个美术像素 = round(2 × 1.6) = 3 个 CSS 像素 */
 const PET_SCALE = 1.6;
 const ART_CSS = Math.round(2 * PET_SCALE);
 
-/** 一个 CSS 像素在成片里放大 k 倍（窗口装下 H / zoom 高的布景）。k 取 1/3 的整倍时，变色龙的一个美术像素（3 CSS 像素）正好是整数个成片像素 */
-function zoomFor(/** @type {keyof typeof WINDOWS} */ win, /** @type {number} */ k) {
-  return (k * H) / WINDOWS[win].h;
-}
-
 /**
- * 镜头（成片秒）：t 起用 move 秒推到新机位。win：全屏，或右侧窗口的几种形状（见 WINDOWS），
- * 换镜头时窗口的位置和大小一起过渡；focus：布景里的焦点（选择器 + 偏移，或坐标）；zoom：1 为窗口刚好装下整页的高度。
- * 取景规矩：窗口边缘只落在空白处，不切半个字（右栏镜头框不到左栏大标题的最后一个字母）。
- * top：给了就让截取框的上沿落在布景的这个 y（CSS 像素）上，或某个元素顶边往下若干像素（负数往上），focus 只管横向。
- * @typedef {{ t: number, move: number, win: 'full' | keyof typeof WINDOWS, focus: [string, number, number] | [number, number], top?: number | [string, number], zoom: number }} Shot
+ * 镜头（成片秒）：全部满屏，t 起用 move 秒推到新机位。at：截取框左上角在布景里的位置（CSS 像素），给元素就是相对它左上角的偏移，
+ * 中英排版不同也跟得上；zoom：一个 CSS 像素在成片里放大几倍，截取框就是 1920/zoom × 1080/zoom。
+ * zoom 取 1/3 的整倍：变色龙的一个美术像素（3 CSS 像素）正好是整数个成片像素，机位停稳时左上角吸到美术像素格上。
+ * 取景规矩：每段动作都推近到宠物身上；画面边缘只落在空白处，不切半个字、不切半张卡片；
+ * 左上角（成片 128..648 × 80..300）留给字幕，宠物和它的气泡不进这块。截取框可以伸出布景右边，伸出去的部分按边缘那一列补齐。
+ * @typedef {{ t: number, move: number, at: [string, number, number] | [number, number], zoom: number }} Shot
  */
 const SHOTS = /** @type {Shot[]} */ ([
-  // 开场近景（每个美术像素 8 个成片像素）：左边缘落在正文分隔线的右端之外，画面里不露半截线
-  { t: 0, move: 0, win: 'full', focus: ['#film-nook', 0.06, -0.55], zoom: 8 / 3 },
-  // 拉远到整页 1:1（一个美术像素 3 个成片像素）：纸飞机滑过整页都在画面里；片名排在引文下面的空白里
-  { t: 3.3, move: 0.75, win: 'full', focus: [960, 540], zoom: 1 },
-  // 推近右栏（每个美术像素 6 个成片像素，世界帧原样不缩放）：“收藏”卡片的上沿到阅读角卡片的底边，变色龙够着按钮
-  { t: 6.1, move: 0.6, win: 'near', focus: ['#film-nook', 0, -1.16], zoom: zoomFor('near', 2) },
-  // 导语这一条：窗口顶边落在大标题下面的空白里，框住导语、引文和站在导语末尾盖章的书签精灵
-  { t: 9.1, move: 0.6, win: 'lead', focus: ['#film-lead', 0.057, -0.19], zoom: zoomFor('lead', 4 / 3) },
-  // 折角、再藏一次：右栏两张卡片连同卡片顶上的书签精灵和气泡（每个美术像素 4 个成片像素）
-  // 折角（每个美术像素 5 个成片像素）：上沿对齐页面顶边，地址栏整条进画面，像窗口自己的工具栏（再往下就装不下卡片顶上
-  // 书签精灵的气泡）；下沿落在阅读角卡片的上边距里，变色龙站在窗口底边那条黄边上，不切卡片上的字
-  { t: 13.1, move: 0.6, win: 'side', focus: ['#card-a', 0, 0], top: 0, zoom: zoomFor('side', 5 / 3) },
-  // 再藏一次（每个美术像素 6 个成片像素）：扁窗框住变色龙、它头顶的气泡（压在上面那张卡片的下半截上）和整张阅读角卡片，
-  // 上沿落在“收藏”按钮上方、卡片正文下面那道空白里
-  { t: 18.8, move: 0.6, win: 'nook', focus: ['#film-nook', 0, 0], top: ['#film-save', -14], zoom: zoomFor('nook', 2) },
+  // 开场近景（每个美术像素 10 个成片像素）：整张阅读角卡片和趴在上面的变色龙，颜色从头漫到尾；上沿紧贴“收藏”卡片的投影下面
+  { t: 0, move: 0, at: ['#film-nook', -25, -109], zoom: 10 / 3 },
+  // 拉远到整页 1:1：纸飞机滑过整页都在画面里；片名排在引文下面的空白里
+  { t: 3.3, move: 0.75, at: [0, 0], zoom: 1 },
+  // 吐舌（每个美术像素 6 个成片像素）：“收藏”卡片、变色龙和它斜着够按钮的舌头、整张阅读角卡片；下沿停在引文那道横线上面（中文版横线高几像素）
+  { t: 6.1, move: 0.6, at: ['#card-a', -339, -66], zoom: 2 },
+  // 盖章：导语、引文、站在导语末尾的书签精灵；上沿落在大标题下面的空白里
+  { t: 9.1, move: 0.6, at: ['#film-lead', -60, -175], zoom: 2 },
+  // 折角：书签精灵一走出盖章的画面就切过来，“收藏”卡片、它头顶的空白和阅读角上的变色龙（每个美术像素 5 个成片像素）
+  { t: 12.7, move: 0, at: ['#card-a', -339, -170], zoom: 5 / 3 },
+  // 走到右上角要折了：推近、往上抬，只框“收藏”卡片和卡片顶上的书签精灵，装下“我给这页做个记号”的气泡（下沿停在变色龙头顶上面）
+  { t: 17.0, move: 0.6, at: ['#card-a', -136, -241], zoom: 7 / 3 },
+  // 折好了，拉回刚才的机位：变色龙开口说“我就是背景”
+  { t: 18.9, move: 0.6, at: ['#card-a', -339, -170], zoom: 5 / 3 },
+  // 再藏一次：推回开场那个近景，看颜色从头漫到尾
+  { t: 20.8, move: 0.7, at: ['#film-nook', -25, -109], zoom: 10 / 3 },
   // 拉回整页：两只宠物在原位多待一秒，再退场（24 秒），接“页面原样还你”
-  { t: 22.4, move: 0.8, win: 'full', focus: [960, 540], zoom: 1 },
+  { t: 22.4, move: 0.8, at: [0, 0], zoom: 1 },
 ]);
 
 /**
  * README 静帧：[名字, 成片秒, 哪一栏]。每张框住一整栏（左栏：眉题、大标题、导语、引文；右栏：两张卡片），
  * 两栏一样是 6:5，README 里并排时一样高。在布景里按 2 倍像素直接截 PNG（不经过 JPEG），最后存成无损 WebP。
  * 两只宠物各一张，都是它们本来的样子：变色龙的舌头黏住按钮（绿色，没在伪装）、书签精灵的印章刚落（下一段的“稍等”还没冒出来）。
- * @type {Array<[string, number, 'main' | 'side']>}
+ * 成片秒可以按语言分开给（中英排版不同，宠物走位差几帧）。
+ * @type {Array<[string, number | { zh: number, en: number }, 'main' | 'side']>}
  */
 const STILLS = [
-  // 舌头 8.0–8.6 秒伸着（中英一样；变色龙先站开再斜着射）。渲染时别同时跑别的重活：机器一忙，宠物走位会慢半拍，这一刻就拍空了
-  ['tongue', 8.3, 'side'],
+  // 舌头黏住按钮的那一刻：英文 8.0–8.6 秒，中文 7.6–8.0 秒（变色龙先站开再斜着射）。
+  // 渲染时别同时跑别的重活：机器一忙，宠物走位会慢半拍，这一刻就拍空了
+  ['tongue', { en: 8.3, zh: 7.75 }, 'side'],
   // 印章落下、书签精灵站在导语上说“读完盖章”的那一刻（印章约 11.0 秒落下，气泡留到 12 秒）
   ['stamp', 11.4, 'main'],
 ];
@@ -137,7 +125,7 @@ const COPY = {
       ['拽一下按钮', '像素变色龙 · 吐舌拽按钮'],
       ['读完的段落，\n盖个章', '书签精灵 · 读完盖章'],
       ['折一个书角', '书签精灵 · 折个书签角'],
-      ['变成脚下的颜色', '像素变色龙 · 拟态变色'],
+      ['变成\n脚下的颜色', '像素变色龙 · 拟态变色'],
     ],
     payoff: ['走的时候，页面原样还你。', (/** @type {number} */ n) => `留在页面上的改动：${String(n)} 处`],
     claim: ['给网页，', '养只宠物。'],
@@ -148,10 +136,10 @@ const COPY = {
   en: {
     reveal: ['Pawge', 'Keep a pet on your page'],
     beats: [
-      ['Tugs your buttons', 'Pixel chameleon · Tongue Tug'],
-      ['Stamps what you’ve read', 'Bookmark sprite · Read Stamp'],
-      ['Dog-ears a corner', 'Bookmark sprite · Dog-ear'],
-      ['Hides in plain sight', 'Pixel chameleon · Camouflage'],
+      ['Tugs your\nbuttons', 'Pixel chameleon · Tongue Tug'],
+      ['Stamps what\nyou’ve read', 'Bookmark sprite · Read Stamp'],
+      ['Dog-ears\na corner', 'Bookmark sprite · Dog-ear'],
+      ['Hides in\nplain sight', 'Pixel chameleon · Camouflage'],
     ],
     payoff: ['When it leaves, the page is exactly as it was.', (/** @type {number} */ n) => `Changes left on the page: ${String(n)}`],
     claim: ['Keep a pet', 'on your page.'],
@@ -162,7 +150,7 @@ const COPY = {
 }[LANG];
 
 /** 字幕层的时刻（成片秒）：[入, 出] */
-const TITLE_T = { reveal: [4.0, 5.95], beats: [[6.45, 8.95], [9.45, 12.95], [13.45, 18.95], [19.45, 22.15]], payoff: [24.3, 25.9], flood: 25.85, claim: [26.15, 28.55], end: 28.65 };
+const TITLE_T = { reveal: [4.0, 5.95], beats: [[6.45, 8.95], [9.45, 12.25], [12.95, 18.85], [19.45, 22.15]], payoff: [24.3, 25.9], flood: 25.85, claim: [26.15, 28.55], end: 28.65 };
 /** 黄色从阅读角漫出来：全景机位下阅读角的中心（CSS 像素，与布景同坐标） */
 const FLOOD_AT = [1500, 637];
 
@@ -327,7 +315,7 @@ try {
       const middle = (top + quote.y + quote.h + STILL_PAD) / 2;
       const y0 = col === 'main' ? Math.max(bar.y + bar.h, middle - h0 / 2) : top;
       const h = Math.min(H - y0, h0);
-      return [Math.round(v * FPS), { name, clip: { x: Math.round(x0), y: Math.round(y0), width: Math.round(x1 - x0), height: Math.round(h) } }];
+      return [Math.round((typeof v === 'number' ? v : v[LANG]) * FPS), { name, clip: { x: Math.round(x0), y: Math.round(y0), width: Math.round(x1 - x0), height: Math.round(h) } }];
     }),
   );
   const stillDir = join(work, 'stills');
@@ -424,23 +412,16 @@ if (DRY) {
 // ── 第 3 遍：合成 ──
 /** @param {number} x */
 const inOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-/** @param {Shot} s */
+/** @param {Shot} s 截取框的中心与放大倍数 */
 const shotState = (s) => {
-  const win = s.win === 'full' ? { x: 0, y: 0, w: W, h: H, r: 0 } : WINDOWS[s.win];
   /** @type {[number, number]} */
-  let c;
-  if (typeof s.focus[0] === 'string') {
-    const r = rects[s.focus[0]];
-    if (!r) throw new Error(`no rect ${s.focus[0]}`);
-    c = [r.x + r.w * (0.5 + Number(s.focus[1])), r.y + r.h * (0.5 + Number(s.focus[2]))];
-  } else c = [Number(s.focus[0]), Number(s.focus[1])];
-  if (s.top !== undefined) {
-    const r = typeof s.top === 'number' ? null : rects[s.top[0]];
-    if (typeof s.top !== 'number' && !r) throw new Error(`no rect ${s.top[0]}`);
-    const top = typeof s.top === 'number' ? s.top : (r?.y ?? 0) + s.top[1];
-    c[1] = top + H / s.zoom / 2;
-  }
-  return { ...win, cx: c[0], cy: c[1], zoom: s.zoom };
+  let at;
+  if (typeof s.at[0] === 'string') {
+    const r = rects[s.at[0]];
+    if (!r) throw new Error(`no rect ${s.at[0]}`);
+    at = [r.x + Number(s.at[1]), r.y + Number(s.at[2])];
+  } else at = [Number(s.at[0]), Number(s.at[1])];
+  return { cx: at[0] + W / s.zoom / 2, cy: at[1] + H / s.zoom / 2, zoom: s.zoom };
 };
 /** @param {number} v */
 const stateAt = (v) => {
@@ -449,10 +430,12 @@ const stateAt = (v) => {
     if (v < s.t) break;
     const to = shotState(s);
     const k = s.move > 0 ? inOut(Math.min(1, (v - s.t) / s.move)) : 1;
-    /** @type {any} */
-    const mix = {};
-    for (const key of Object.keys(to)) mix[key] = /** @type {any} */ (cur)[key] + (/** @type {any} */ (to)[key] - /** @type {any} */ (cur)[key]) * k;
-    cur = mix;
+    // 倍数按对数插值，推拉的速度看起来是匀的
+    cur = {
+      cx: cur.cx + (to.cx - cur.cx) * k,
+      cy: cur.cy + (to.cy - cur.cy) * k,
+      zoom: Math.exp(Math.log(cur.zoom) + (Math.log(to.zoom) - Math.log(cur.zoom)) * k),
+    };
   }
   return cur;
 };
@@ -460,29 +443,18 @@ const plan = [];
 for (let i = 0; i < frames; i++) {
   const v = i / FPS;
   const s = stateAt(v);
-  const aspect = s.w / s.h;
-  let ch = H / s.zoom;
-  let cw = ch * aspect;
-  if (cw > W) {
-    cw = W;
-    ch = cw / aspect;
-  }
-  const cx = Math.min(W - cw / 2, Math.max(cw / 2, s.cx));
-  const cy = Math.min(H - ch / 2, Math.max(ch / 2, s.cy));
-  let x0 = (cx - cw / 2) * DPR;
-  let y0 = (cy - ch / 2) * DPR;
+  const cw = W / s.zoom;
+  const ch = H / s.zoom;
+  let x0 = (s.cx - cw / 2) * DPR;
+  let y0 = (s.cy - ch / 2) * DPR;
   // 机位停稳、变色龙的一个美术像素（ART_CSS 个 CSS 像素）正好是整数个成片像素时，截取框的左上角吸到美术像素格上
   // （宠物的原点按美术像素吸附在页面坐标上），像素画的每一格都落在整像素上，不糊边、不忽宽忽窄
-  const art = (ART_CSS * s.h) / ch;
+  const art = ART_CSS * s.zoom;
   if (Math.abs(art - Math.round(art)) < 1e-6) {
     x0 = Math.round(x0 / (ART_CSS * DPR)) * ART_CSS * DPR;
     y0 = Math.round(y0 / (ART_CSS * DPR)) * ART_CSS * DPR;
   }
-  plan.push({
-    world: Math.min(i, worldFrames - 1),
-    crop: [x0, y0, cw * DPR, ch * DPR].map((n) => Math.round(n)),
-    win: [s.x, s.y, s.w, s.h, s.r].map((n) => Math.round(n)),
-  });
+  plan.push({ world: Math.min(i, worldFrames - 1), crop: [x0, y0, cw * DPR, ch * DPR].map((n) => Math.round(n)) });
 }
 writeFileSync(join(work, 'plan.json'), JSON.stringify(plan));
 const PY = `import json, os, sys
@@ -490,34 +462,33 @@ from PIL import Image, ImageDraw
 work = sys.argv[1]
 W, H = 1920, 1080
 plan = json.load(open(os.path.join(work, 'plan.json')))
-ground = Image.new('RGB', (W, H), (244, 243, 240))
-INK = (22, 19, 15)
-# 窗口的层次与全站一致：墨线描边 + 向右下的硬投影（不用灰色模糊阴影）
-RING, LIFT = 3, 12
-masks = {}
-def mask(w, h, r):
-    k = (w, h, r)
-    if k not in masks:
-        m = Image.new('L', (w * 2, h * 2), 0)
-        ImageDraw.Draw(m).rounded_rectangle((0, 0, w * 2 - 1, h * 2 - 1), r * 2, fill=255)
-        masks[k] = m.resize((w, h), Image.LANCZOS)
-    return masks[k]
+def crop(src, box):
+    # 截取框伸出布景的部分，按边缘那一列（行）补齐：页面底色、地址栏都接得上
+    x0, y0, w, h = box
+    sw, sh = src.size
+    ix0, iy0 = max(0, min(sw - 1, x0)), max(0, min(sh - 1, y0))
+    ix1, iy1 = max(ix0 + 1, min(sw, x0 + w)), max(iy0 + 1, min(sh, y0 + h))
+    inner = src.crop((ix0, iy0, ix1, iy1))
+    if (ix0, iy0, ix1, iy1) == (x0, y0, x0 + w, y0 + h):
+        return inner
+    out = Image.new('RGB', (w, h))
+    ox, oy = ix0 - x0, iy0 - y0
+    out.paste(inner, (ox, oy))
+    iw, ih = inner.size
+    if ox > 0:
+        out.paste(inner.crop((0, 0, 1, ih)).resize((ox, ih)), (0, oy))
+    if ox + iw < w:
+        out.paste(inner.crop((iw - 1, 0, iw, ih)).resize((w - ox - iw, ih)), (ox + iw, oy))
+    if oy > 0:
+        out.paste(out.crop((0, oy, w, oy + 1)).resize((w, oy)), (0, 0))
+    if oy + ih < h:
+        out.paste(out.crop((0, oy + ih - 1, w, oy + ih)).resize((w, h - oy - ih)), (0, oy + ih))
+    return out
 last = None
 for i, p in enumerate(plan):
     if last is None or last[0] != p['world']:
         last = (p['world'], Image.open(os.path.join(work, 'world', '%05d.jpg' % p['world'])).convert('RGB'))
-    src = last[1]
-    x, y, w, h, r = p['win']
-    cx, cy, cw, ch = p['crop']
-    view = src.crop((cx, cy, cx + cw, cy + ch)).resize((w, h), Image.LANCZOS)
-    if (x, y, w, h) == (0, 0, W, H):
-        frame = view
-    else:
-        frame = ground.copy()
-        plate = mask(w + 2 * RING, h + 2 * RING, r + RING)
-        frame.paste(INK, (x - RING + LIFT, y - RING + LIFT), plate)
-        frame.paste(INK, (x - RING, y - RING), plate)
-        frame.paste(view, (x, y), mask(w, h, r))
+    frame = crop(last[1], p['crop']).resize((W, H), Image.LANCZOS)
     t = os.path.join(work, 'titles', '%05d.png' % i)
     if os.path.exists(t):
         over = Image.open(t).convert('RGBA')
@@ -558,7 +529,7 @@ console.log(webp);
  * @param {number} changeCount 布景里量到的页面改动数（应为 0）
  */
 function titlesHtml(changeCount) {
-  const words = (/** @type {string} */ s) => (LANG === 'zh' ? [...s] : s.split(/(?<= )/));
+  const words = (/** @type {string} */ s) => (LANG === 'zh' ? [...s] : s.split(/(?<= )|(?=\n)|(?<=\n)/));
   const esc = (/** @type {string} */ s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
   /** 一行可逐字入场的标题；accent 内的字加荧光笔（浅底）或换成荧光黄（墨底） */
   const line = (/** @type {string} */ cls, /** @type {string} */ text, /** @type {number} */ tIn, /** @type {number} */ tOut, accent = '') => {
@@ -599,9 +570,11 @@ body { position: relative; color: #16130f; font-family: "Bricolage Grotesque", "
 .big { font: ${display}; letter-spacing: ${zh ? '0' : '-0.022em'}; font-variation-settings: "opsz" 96; }
 .big .accent { background: linear-gradient(transparent 52%, #ffe14a 52%, #ffe14a 92%, transparent 92%); }
 .small { margin-top: 30px; font: 600 26px/1.35 "Bricolage Grotesque", "PingFang SC", "Noto Sans CJK SC", sans-serif; color: #736c62; }
-.panel { position: absolute; left: 112px; width: 520px; top: 50%; transform: translateY(-50%); }
+/* 四段动作的字幕：同一个位置（左上角）、同一套字号；镜头取景时把这一块空出来，宠物和气泡不进来 */
+.panel { position: absolute; left: 128px; top: 80px; width: 520px; }
 .reveal { position: absolute; left: 160px; top: ${String(Math.round(payoffTop))}px; display: flex; align-items: baseline; gap: 40px; }
-.panel .big { font-size: ${zh ? '84px' : '78px'}; }
+.panel .big { font-size: 80px; }
+.panel .small { margin-top: 16px; font-size: 22px; }
 .reveal .big { font: 750 124px/1 "Bricolage Grotesque", sans-serif; letter-spacing: -0.03em; font-variation-settings: "opsz" 96; }
 .reveal .small { font: ${display}; font-size: ${zh ? '54px' : '46px'}; letter-spacing: ${zh ? '0' : '-0.016em'}; color: #16130f; margin-top: 0; }
 .payoff { position: absolute; left: 160px; top: ${String(Math.round(payoffTop))}px; width: 1600px; }

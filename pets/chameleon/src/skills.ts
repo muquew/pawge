@@ -8,6 +8,7 @@
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
 import { bubbleAnchor, createSkillEffects, pickTarget, ReaderWatch, type VerbEffects } from '@pawge/kit-skills';
+import { CAMO_WAVE_SEC } from './art/sprite.js';
 import { CHAMELEON_CHARACTER, CHAMELEON_VOICE } from './character.js';
 import { mouthOf, retract, shoot, TONGUE_RANGE_PX, TongueProp, type Point } from './tongue.js';
 
@@ -200,10 +201,10 @@ function camouflage(w: Watch): SkillDefinition {
         const rgb: readonly [number, number, number] = a > 0.2 ? [r, g, b] : ctx.world.viewport.theme === 'dark' ? [32, 33, 36] : [246, 246, 244];
         fx.sound('chirp', 0.35);
         ctx.setPoseAndExpr('x-camoFreeze', 'x-sneaky');
-        // two waves from head to tail: half way there, then all the way
+        // two waves from head to tail: half way there, then all the way (the second starts once the first has reached the tail)
         const half = (a: number, b: number): number => Math.round((a + b) / 2);
         ctx.setPaletteOverride([half(48, rgb[0]), half(177, rgb[1]), half(115, rgb[2])]);
-        await ctx.waitSeconds(0.9);
+        await ctx.waitSeconds(CAMO_WAVE_SEC + 0.1);
         if (stopped()) return;
         ctx.setPaletteOverride(rgb);
         await ctx.waitSeconds(CAMO_HOLD_SEC);

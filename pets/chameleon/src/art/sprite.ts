@@ -19,6 +19,9 @@ import { encodePixelFrame, type EyeMode, type FrameClip, type PixelColor, type P
 import { PA2_FRAMES, PA2_H, PA2_W } from './pa2-frames.js';
 import { PAWGE_FRAMES } from './pawge-frames.js';
 
+/** One camouflage colour wave from head to tail: slow enough to be seen crossing the body, not a blink (the skill waits for it) */
+export const CAMO_WAVE_SEC = 1.1;
+
 /** Frame canvas (logical pixels) and where the original 56×38 frame sits on it. */
 export const FRAME_W = 72;
 export const FRAME_H = 44;
@@ -630,7 +633,7 @@ export function buildChameleonPixelPack(character: CharacterSpec | null): PixelP
       { x: EYE_REF.x + 4, y: EYE_REF.y + 1, frame: eyeNear, closed: shutNear, range: 1, independence: 0 },
       { x: EYE_REF.x + FAR.x, y: EYE_REF.y + FAR.y + 1, frame: eyeFar, closed: shutFar, range: 1, independence: 0.85 },
     ],
-    paletteSweepSec: 0.8,
+    paletteSweepSec: CAMO_WAVE_SEC,
     moodTints: CHAMELEON_MOOD_TINTS,
   };
 }

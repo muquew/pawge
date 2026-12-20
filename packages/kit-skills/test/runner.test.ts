@@ -2,7 +2,7 @@ import { createFakeLocomotion, createFakePuppet, createFakeWorld, withPlatform }
 import { SKILL_FREQUENCY_MIN_INTERVAL_SEC } from '@pawge/vocab';
 import { describe, expect, it } from 'vitest';
 import { ABORT_SETTLE_LIMIT_SEC, MARKER_FALLBACK_SEC, SkillRunner, USER_QUEUE_TIMEOUT_SEC } from '../src/index.js';
-import { id, rig, testSkill } from './helpers.js';
+import { DT, flushMicrotasks, id, rig, testSkill } from './helpers.js';
 
 const NORMAL_GAP = SKILL_FREQUENCY_MIN_INTERVAL_SEC.normal;
 
@@ -263,6 +263,55 @@ describe('中止（蓝图 5.6）', () => {
     expect(residue(r)).toEqual(CLEAN);
     expect(r.cast({ skillId: 'a', origin: 'user' })).toBe('rejected');
     expect(r.runner.decals.length).toBe(0);
+  });
+});
+
+describe('等到达', () => {
+  it('协程刚下移动指令就等到达：拿上一帧的运动快照不会当场判到，要等真的走完', async () => {
+    const fw = createFakeWorld();
+    const base = createFakeLocomotion(fw);
+    // 走一段要 0.5 秒的运动件：moveToPoint 之后在途，step 推进到点
+    let left = 0;
+    let state = base.getState();
+    const loco = {
+      ...base,
+      getState: () => state,
+      moveToPoint(x: number) {
+        left = 0.5;
+        state = { ...state, x, inTransit: true };
+        return true;
+      },
+      step(dt: number) {
+        left = Math.max(0, left - dt);
+        if (left === 0) state = { ...state, inTransit: false };
+        return state;
+      },
+    };
+    const got: Array<[number, boolean]> = [];
+    let t = 0;
+    const s = testSkill('walk', {
+      target: null,
+      execute: async (ctx) => {
+        await ctx.waitSeconds(0.2);
+        ctx.locomotion.moveToPoint(ctx.locomotion.getState().x + 200);
+        const ok = await ctx.waitUntilArrived(5);
+        got.push([t, ok]);
+      },
+    });
+    const runner = new SkillRunner({ skills: [s], locomotion: loco, puppet: () => createFakePuppet(), now: () => fw.nowMs() });
+    expect(runner.cast({ skillId: 'walk', origin: 'user' }, fw.world, fw.snapshot, loco.getState())).toBe('started');
+    // 宠物件的顺序：技能步进拿上一帧运动步进后的快照，再推进运动；协程在两帧之间（微任务里）继续
+    let prev = loco.getState();
+    for (; t < 1.5; t += DT) {
+      fw.advance(DT);
+      runner.step(DT, fw.world, fw.snapshot, prev);
+      prev = loco.step(DT);
+      await flushMicrotasks();
+    }
+    expect(got.length).toBe(1);
+    expect(got[0]?.[1]).toBe(true);
+    // 0.2 秒起步，走 0.5 秒：不早于 0.7 秒到达
+    expect(got[0]?.[0]).toBeGreaterThanOrEqual(0.7 - 1e-6);
   });
 });
 

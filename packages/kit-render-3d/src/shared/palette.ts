@@ -96,6 +96,8 @@ export class PaletteRemapper {
   #target: Rgb | null = null;
   /** 最近一次的拟态目标：还原途中原作配色要从它渐变回来 */
   #last: Rgb | null = null;
+  /** 向目标色变过去的程度（1 = 整体拟态，小于 1 只是带上一层颜色） */
+  #strength = 1;
   #weight = 0;
   #theme: 'light' | 'dark' = 'light';
   #css: Record<PaletteToken, string>;
@@ -107,10 +109,13 @@ export class PaletteRemapper {
     this.#css = this.#toCss();
   }
 
-  /** 每帧调用：override 为 null 表示还原 */
-  step(dt: number, override: Rgb | null | undefined, theme: 'light' | 'dark'): void {
+  /** 每帧调用：override 为 null 表示还原；strength 是向它变过去的程度（缺省 1） */
+  step(dt: number, override: Rgb | null | undefined, theme: 'light' | 'dark', strength = 1): void {
     this.#target = override ?? null;
-    if (this.#target) this.#last = this.#target;
+    if (this.#target) {
+      this.#last = this.#target;
+      this.#strength = Math.min(1, Math.max(0, strength));
+    }
     this.#theme = theme;
     const k = this.#sec > 0 ? 1 - Math.exp(-dt / (this.#sec / 3)) : 1;
     for (const t of ['base', 'accent', 'outline', 'shade'] as const) this.#current[t] = mix(this.#current[t], this.#goal(t), k);
@@ -130,7 +135,7 @@ export class PaletteRemapper {
   camo(c: Rgb, goal = false): Rgb {
     const target = goal ? this.#target : this.#last;
     if (!target) return c;
-    const mapped = ramp(target, luminance(c) - luminance(this.#base.base));
+    const mapped = mix(c, ramp(target, luminance(c) - luminance(this.#base.base)), this.#strength);
     return goal ? mapped : mix(c, mapped, this.#weight);
   }
 
@@ -141,6 +146,12 @@ export class PaletteRemapper {
 
   rgb(token: PaletteToken): Rgb {
     return this.#current[token];
+  }
+
+  /** 该令牌不经拟态的原色（主题已计入）：不带心情色的颜色用它 */
+  base(token: PaletteToken): Rgb {
+    const src = this.#base[token];
+    return this.#theme === 'dark' && token === 'outline' ? darkThemeOutline(src) : src;
   }
 
   /** 该令牌正在过渡去的颜色（拟态目标与主题都已计入）；像素后端的扫色效果用它画“新颜色”那一侧 */
@@ -156,6 +167,7 @@ export class PaletteRemapper {
       // 相对主色更亮 / 更暗
       out = ramp(this.#target, luminance(src) - luminance(this.#base.base));
       if (token === 'outline') out = mix(this.#target, [0, 0, 0], 0.55);
+      if (this.#strength < 1) out = mix(src, out, this.#strength);
     }
     if (this.#theme === 'dark' && token === 'outline') out = darkThemeOutline(out);
     return out;

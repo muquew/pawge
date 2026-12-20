@@ -68,14 +68,18 @@ function only(filter: (p: Platform) => boolean, reasonKey: string): NonNullable<
 
 /**
  * 隔着一段距离站到目标旁边（舌头够得着、但不站上去），最后一段一定是朝目标走的，所以停下时正面朝向目标。
+ * slanted：舌头粘目标最近的那条边（拽按钮），目标高出嘴越多就站得越开，让舌头斜着射出去（与水平线约 40°），
+ * 不站到它正下方竖着往上射；舌长仍在射程九成以内
  */
-async function approachWithin(ctx: SkillExecutionContext, rangePx: number): Promise<void> {
+async function approachWithin(ctx: SkillExecutionContext, rangePx: number, slanted = false): Promise<void> {
   const p = platformOf(ctx);
   if (!p) return;
   const s = ctx.locomotion.getState();
   const cx = p.rect.x + p.rect.width / 2;
   const side = s.x <= cx ? -1 : 1;
-  const want = cx + side * Math.min(rangePx * 0.55, p.rect.width / 2 + 70);
+  const rise = Math.max(0, mouthOf(ctx).y - (p.rect.y + p.rect.height));
+  const slant = Math.min(Math.max(70, rise * 1.2), Math.sqrt(Math.max(0, (rangePx * 0.9) ** 2 - rise ** 2)));
+  const want = cx + side * (slanted ? p.rect.width / 2 + slant : Math.min(rangePx * 0.55, p.rect.width / 2 + 70));
   const toward = -side;
   if (s.facing === toward && Math.abs(s.x - want) < 60) return;
   if (Math.abs(s.x - cx) <= Math.abs(want - cx) + 12) {
@@ -227,7 +231,7 @@ function tonguePull(): SkillDefinition {
       const { fx, stopped } = stage(ctx);
       try {
         ctx.setStage('approach');
-        await approachWithin(ctx, TONGUE_RANGE_PX * ctx.world.viewport.scale);
+        await approachWithin(ctx, TONGUE_RANGE_PX * ctx.world.viewport.scale, true);
         if (stopped()) return;
         const p = platformOf(ctx);
         if (!p) return;

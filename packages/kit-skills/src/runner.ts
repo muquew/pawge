@@ -61,6 +61,8 @@ interface Waiter {
 interface ArrivalWaiter {
   readonly deadline: number;
   readonly resolve: (ok: boolean) => void;
+  /** 登记之后已经过了一步：从这一步起拿到的运动快照才含有协程登记前刚下的移动指令 */
+  armed: boolean;
 }
 interface MarkerWaiter {
   readonly marker: ContactMarker;
@@ -403,7 +405,7 @@ export class SkillRunner {
       },
       waitUntilArrived: (timeoutSec) => {
         if (signal.aborted) return Promise.resolve(false);
-        return new Promise<boolean>((resolve) => run.arrivals.push({ deadline: this.#t + Math.max(0, timeoutSec), resolve }));
+        return new Promise<boolean>((resolve) => run.arrivals.push({ deadline: this.#t + Math.max(0, timeoutSec), resolve, armed: false }));
       },
       waitForMarker: (marker, timeoutSec) => {
         if (signal.aborted) return Promise.resolve(false);
@@ -503,14 +505,18 @@ export class SkillRunner {
             w.resolve();
           }
         }
-        // 到达 = 不在途且双脚落地（攀爬、腾空都还在路上）
+        // 到达 = 不在途且双脚落地（攀爬、腾空都还在路上）。loco 是上一帧运动步进后的快照：协程在两帧之间（微任务里）
+        // 刚下的移动指令（moveToPoint、glideTo……）还没进这张快照，拿它判会当场“到达”。所以登记后的第一步只上膛，
+        // 从下一步起才判
         const arrived = !loco.inTransit && loco.stance === 'grounded';
         for (let i = run.arrivals.length - 1; i >= 0; i--) {
           const a = run.arrivals[i];
           if (!a) continue;
-          if (arrived || a.deadline <= this.#t) {
+          const ok = a.armed && arrived;
+          a.armed = true;
+          if (ok || a.deadline <= this.#t) {
             run.arrivals.splice(i, 1);
-            a.resolve(arrived);
+            a.resolve(ok);
           }
         }
         for (const m of [...run.markers]) {

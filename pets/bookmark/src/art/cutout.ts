@@ -138,7 +138,11 @@ function part(ctx: CanvasRenderingContext2D, pen: Pen, name: AtlasPart, px: numb
 const RIM_LIGHT_PX = 0.85;
 /** Width of the ink line drawn around the parts on the design sheets (body texture pixels) */
 const ART_INK = 9;
-const RIM_DARK_PX = 1.4;
+/**
+ * The art's own ink line is barely 1.6:1 against a dark page, so on dark pages the paper rim has to read wider than
+ * that line does on a small sprite: below about 2 device pixels the ink, not the rim, becomes the silhouette.
+ */
+const RIM_DARK_PX = 2.2;
 const RIM_DARK_GROW = 0.5;
 /** The outline is grown in whole atlas pixels, never past the atlas padding (pack.mjs PAD) */
 const RIM_MAX = 6;

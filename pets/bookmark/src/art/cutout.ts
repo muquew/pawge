@@ -110,6 +110,8 @@ interface Pen {
   readonly src: CanvasImageSource;
   readonly pad: number;
   readonly rim: boolean;
+  /** Device pixels the grown atlas falls short of the wanted outline width (its growth is capped at RIM_MAX). */
+  readonly shortPx?: number;
 }
 
 /**
@@ -145,6 +147,13 @@ const ART_INK = 9;
  * that line does on a small sprite: below about 2 device pixels the ink, not the rim, becomes the silhouette.
  */
 const RIM_DARK_PX = 2.2;
+/**
+ * A whole figure lying on its side is one long flat silhouette whose top edge is all the art's ink line, so it gets a
+ * slightly wider rim. On a small sprite the grown atlas can't reach that width (RIM_MAX atlas pixels are under a
+ * device pixel each there): a whole figure is one image, so it makes up the rest by stamping its rim around a ring.
+ */
+const RIM_DARK_WHOLE_PX = 3;
+const RIM_RING = 8;
 const RIM_DARK_GROW = 0.5;
 /** The outline is grown in whole atlas pixels, never past the atlas padding (pack.mjs PAD) */
 const RIM_MAX = 6;
@@ -222,7 +231,7 @@ function rimAtlas(color: string, radius: number): CanvasImageSource | null {
  * like a die-cut sticker, well past 3:1 against the page. Its width is set in device pixels from the current
  * transform, so it stays a hair on a large sprite and doesn't vanish on a small one.
  */
-function rimPen(ctx: CanvasRenderingContext2D, s: VectorDrawState, unit = 1): Pen | null {
+function rimPen(ctx: CanvasRenderingContext2D, s: VectorDrawState, unit = 1, darkPx = RIM_DARK_PX): Pen | null {
   const o = s.palette.rgb('outline');
   const dark = 0.2126 * o[0] + 0.7152 * o[1] + 0.0722 * o[2] > INK_LUM + 12;
   const m = ctx.getTransform();
@@ -231,10 +240,10 @@ function rimPen(ctx: CanvasRenderingContext2D, s: VectorDrawState, unit = 1): Pe
   const perAtlas = (dev * K) / ATLAS_SCALE;
   // on light pages the outline adds weight to the outer line only (a sticker's silhouette is drawn heavier than
   // the lines inside it), and keeps a small sprite's outline from thinning to grey
-  const want = dark ? Math.max(RIM_DARK_PX, RIM_DARK_GROW * dev) : Math.max(RIM_LIGHT_PX, RIM_LIGHT_WEIGHT * dev * K * ART_INK);
+  const want = dark ? Math.max(darkPx, RIM_DARK_GROW * dev) : Math.max(RIM_LIGHT_PX, RIM_LIGHT_WEIGHT * dev * K * ART_INK);
   const pad = Math.min(RIM_MAX, Math.max(1, Math.round(want / Math.max(perAtlas, 1e-3))));
   const src = rimAtlas(dark ? PAPER_RIM : INK, pad);
-  return src ? { src, pad, rim: true } : null;
+  return src ? { src, pad, rim: true, shortPx: Math.max(0, want - pad * perAtlas) } : null;
 }
 const INK = '#3c3633';
 const INK_LUM = 0.2126 * 0x3c + 0.7152 * 0x36 + 0.0722 * 0x33;
@@ -290,6 +299,18 @@ function drawWhole(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame, w: Whole):
   ctx.save();
   // breathing: the paper swells a hair from the ground up
   ctx.scale(f.rig.sx, f.rig.sy);
+  const short = pen.shortPx ?? 0;
+  if (short > 0.25) {
+    const m = ctx.getTransform();
+    const r = short / Math.max(Math.hypot(m.a, m.b), 1e-3);
+    for (let k = 0; k < RIM_RING; k++) {
+      const a = (k / RIM_RING) * Math.PI * 2;
+      ctx.save();
+      ctx.translate(Math.cos(a) * r, Math.sin(a) * r);
+      part(ctx, pen, w.part, w.at[0], w.at[1]);
+      ctx.restore();
+    }
+  }
   part(ctx, pen, w.part, w.at[0], w.at[1]);
   ctx.restore();
 }
@@ -515,7 +536,7 @@ function drawFigure(ctx: CanvasRenderingContext2D, s: VectorDrawState, f: Frame)
   ctx.save();
   const whole = atlas ? f.whole : null;
   if (whole) {
-    const rimW = rimPen(ctx, s);
+    const rimW = rimPen(ctx, s, 1, RIM_DARK_WHOLE_PX);
     if (rimW) drawWhole(ctx, rimW, f, whole);
     drawWhole(ctx, { src: atlas as ImageBitmap, pad: 0, rim: false }, f, whole);
     ctx.restore();

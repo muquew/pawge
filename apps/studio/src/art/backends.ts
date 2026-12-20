@@ -62,7 +62,7 @@ export async function artSubjects(): Promise<ReadonlyArray<ArtSubject>> {
   const bookmarkBase = await placeholderAssets(BOOKMARK_CHARACTER);
   await whenBookmarkArtReady();
   return [
-    { id: 'dummy-box', label: '灰盒（占位资产）', character: DUMMY_CHARACTER, backends: ['vector', 'rig', 'pixel', 'atlas'], assets: await placeholderAssets(DUMMY_CHARACTER) },
+    { id: 'dummy-box', label: '小方块（练习素材）', character: DUMMY_CHARACTER, backends: ['vector', 'rig', 'pixel', 'atlas'], assets: await placeholderAssets(DUMMY_CHARACTER) },
     {
       id: 'bookmark',
       label: '书签精灵',

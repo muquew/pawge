@@ -134,7 +134,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 :lang(zh-CN) .h2 { font-size: clamp(40px, 5.6vw, 76px); line-height: 1.06; }
 :lang(zh-CN) .h3 { font-size: clamp(26px, 2.6vw, 34px); line-height: 1.15; }
 .lead { font-size: clamp(18px, 1.55vw, 21px); line-height: 1.6; color: var(--ink-2); }
-.label { font: 600 13px/1.2 var(--font-ui); letter-spacing: 0.01em; color: var(--ink-3); }
+.label { font: 600 14px/1.2 var(--font-ui); letter-spacing: 0.01em; color: var(--ink-3); }
 
 /* Highlighter: a slanted marker stroke behind a word (the bookmark's highlight skill, as a brand mark) */
 .hl { position: relative; z-index: 0; white-space: nowrap; }
@@ -228,7 +228,8 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 /* ───────── home: hero (copy on the left, the live sample page on the right, the trick bar under both) ───────── */
 .hero { padding-block: clamp(24px, 2.6vw, 44px) clamp(88px, 11vw, 160px); }
 .hero-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: clamp(40px, 5vw, 80px); }
-@media (max-width: 1080px) { .hero-grid { grid-template-columns: 1fr; gap: 48px; } }
+/* 窄屏上示范窗口顶边是宠物的落脚点：上方留出一只宠物的高度，不压住首屏文案 */
+@media (max-width: 1080px) { .hero-grid { grid-template-columns: 1fr; gap: 96px; } }
 .hero-copy { display: grid; gap: 26px; justify-items: start; }
 .hero .display { font-size: clamp(50px, 5.4vw, 80px); }
 :lang(zh-CN) .hero .display { font-size: clamp(60px, 7.4vw, 112px); }
@@ -279,7 +280,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .controls fieldset { display: contents; }
 .controls legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .control-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-.controls .label { margin-right: 4px; font-size: 13.5px; }
+.controls .label { margin-right: 4px; font-size: 14px; }
 .select { display: flex; align-items: center; gap: 10px; }
 .chip-check { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 10px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--ink-2); font: 600 14.5px/1 var(--font-ui); cursor: pointer; user-select: none; }
 .chip-check:has(input:checked) { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
@@ -319,7 +320,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   padding: clamp(24px, 3vw, 40px);
 }
 @media (max-width: 760px) { .specimen { grid-template-columns: 1fr; } }
-.specimen .kicker { margin-bottom: 14px; color: var(--ink-3); font: 600 13.5px/1 var(--font-ui); }
+.specimen .kicker { margin-bottom: 14px; color: var(--ink-3); font: 600 14px/1 var(--font-ui); }
 .specimen h3.sp-title { font-family: var(--font-display); font-size: clamp(32px, 3.2vw, 46px); line-height: 1.02; letter-spacing: -0.016em; font-weight: 700; }
 :lang(zh-CN) .specimen h3.sp-title { font-size: clamp(34px, 4vw, 54px); font-weight: 400; letter-spacing: 0; }
 .specimen .sp-body { display: grid; gap: 18px; margin-top: 22px; color: var(--ink-2); }
@@ -408,7 +409,7 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 
 /* ───────── code blocks ───────── */
 .code { min-width: 0; border-radius: 14px; background: var(--ink); color: var(--paper); overflow: hidden; }
-.code-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px 0; color: color-mix(in srgb, var(--paper) 55%, var(--ink)); font: 600 12.5px/1 var(--font-ui); }
+.code-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px 0; color: color-mix(in srgb, var(--paper) 55%, var(--ink)); font: 600 13.5px/1 var(--font-ui); }
 .code pre { padding: 10px 16px 16px; overflow-x: auto; font: 13.5px/1.7 var(--mono); tab-size: 2; }
 .code code { user-select: all; -webkit-user-select: all; background: none; box-shadow: none; padding: 0; color: inherit; }
 .code .prompt { color: color-mix(in srgb, var(--paper) 50%, var(--ink)); user-select: none; -webkit-user-select: none; }
@@ -419,7 +420,7 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .footer-grid { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 32px; padding-block: 64px 40px; }
 @media (max-width: 860px) { .footer-grid { grid-template-columns: 1fr 1fr; } }
 .foot-brand p { margin-top: 14px; max-width: 22em; color: var(--ink-3); font-size: 15px; }
-.site-footer h2 { margin-bottom: 14px; color: var(--ink-3); font: 600 13px/1 var(--font-ui); }
+.site-footer h2 { margin-bottom: 14px; color: var(--ink-3); font: 600 14px/1 var(--font-ui); }
 .site-footer ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .site-footer ul a { color: var(--ink); font: 550 15.5px/1.3 var(--font-ui); text-decoration: none; }
 .site-footer ul a:hover { text-decoration: underline; }
@@ -447,7 +448,7 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; margin: 8px 0 0; border-top: 1px solid var(--rule); }
 .facts div { padding: 14px 0; border-bottom: 1px solid var(--rule); }
 .facts div:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--rule); }
-.facts dt { color: var(--ink-3); font: 600 13px/1 var(--font-ui); }
+.facts dt { color: var(--ink-3); font: 600 14px/1 var(--font-ui); }
 .facts dd { margin: 8px 0 0; font: 650 17px/1.3 var(--font-ui); }
 .swatch { display: inline-block; width: 18px; height: 18px; margin-right: 4px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink); vertical-align: -3px; }
 .bookmark-base { background: #fff0e9; }
@@ -463,7 +464,7 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .segmented legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .segmented label { position: relative; }
 .segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-.segmented span { display: block; padding: 9px 16px; border-radius: 999px; color: var(--ink-2); font: 600 14.5px/1 var(--font-ui); }
+.segmented span { display: block; padding: 10px 17px; border-radius: 999px; color: var(--ink-2); font: 600 15px/1 var(--font-ui); }
 .segmented input:checked + span { background: var(--paper); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
 .segmented input:focus-visible + span { outline: 2.5px solid var(--focus); outline-offset: 2px; }
 
@@ -475,7 +476,7 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .skill-body .play { margin-top: 8px; }
 .play::before { content: ""; width: 0; height: 0; border-left: 9px solid currentColor; border-top: 5.5px solid transparent; border-bottom: 5.5px solid transparent; }
 .skill h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font: 750 22px/1.2 var(--font-ui); letter-spacing: -0.02em; }
-.pill { display: inline-flex; align-items: center; height: 26px; padding: 0 11px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--ink-2); font: 650 13px/1 var(--font-ui); letter-spacing: 0; }
+.pill { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--ink-2); font: 650 14px/1 var(--font-ui); letter-spacing: 0; }
 .pill.mark { background: var(--mark); box-shadow: none; color: var(--mark-ink); }
 
 /* A skill card opens on a little page with the pet caught mid-skill in it: the element it works on, and what it does
@@ -511,13 +512,15 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 /* Read stamp: the paragraph it just finished, the red stamp at its end, the sprite mid-stomp beside it */
 .skill-stamp .scene-page p { left: 24px; right: 150px; bottom: 50px; }
 .scene-kicker { top: 28px; left: 24px; }
-.scene .scene-kicker { color: var(--ink-3); font: 650 13px/1.3 var(--font-ui); letter-spacing: 0.02em; }
-.fx-stamp { display: inline-block; margin-left: 8px; padding: 2px 7px; border: 2px solid var(--vermilion); border-radius: 5px; color: var(--vermilion); font: 800 13px/1.2 var(--font-ui); letter-spacing: 0.04em; transform: rotate(-9deg); transition: opacity 0.2s var(--ease); }
+.scene .scene-kicker { color: var(--ink-3); font: 650 14px/1.3 var(--font-ui); letter-spacing: 0.02em; }
+.fx-stamp { display: inline-block; margin-left: 8px; padding: 2px 7px; border: 2px solid var(--vermilion); border-radius: 5px; color: var(--vermilion); font: 800 14px/1.2 var(--font-ui); letter-spacing: 0.04em; transform: rotate(-9deg); transition: opacity 0.2s var(--ease); }
 .skill[data-playing] .fx-stamp { opacity: 0; }
 .skill-stamp .scene-pet { right: 40px; bottom: 25px; }
 /* Highlighter: the yellow line follows its ribbon along the sentence */
-.skill-highlight .scene-page p { top: 26px; right: 24px; left: 24px; }
-.skill:not([data-playing]) .swipe { background: linear-gradient(transparent 52%, var(--mark) 52% 94%, transparent 94%); color: var(--ink); }
+.skill-highlight .scene-page p { top: 28px; right: 28px; left: 28px; color: var(--ink); font: 700 21px/1.6 var(--font-display); letter-spacing: -0.01em; text-wrap: pretty; }
+:lang(zh-CN) .skill-highlight .scene-page p { font-weight: 400; font-size: 24px; letter-spacing: 0.01em; }
+/* A real highlighter stroke: thick, a little past the words at both ends, carried onto the next line */
+.skill:not([data-playing]) .swipe { padding: 0 3px; margin: 0 -3px; background: linear-gradient(transparent 38%, var(--mark) 38% 94%, transparent 94%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .skill-highlight .scene-pet { bottom: 23px; left: calc(50% - 10px); }
 /* Dog-ear: the corner it folded and the sprite still pulling it down */
 .skill-fold-corner .demo-card { bottom: 30px; left: 24px; width: min(66%, 340px); height: 82px; }
@@ -550,12 +553,9 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .skill-tongue-pull:not([data-playing]) .scene-page button { transform: translateX(-4px) rotate(-7deg); transform-origin: 90% 50%; }
 .skill-tongue-pull .scene-note { top: 26px; right: 24px; max-width: min(48%, 260px); }
 .skill-tongue-pull .scene-pet { bottom: 27px; left: 24px; }
-/* Letter snatch: one letter of the heading is already on its tongue */
-.skill-tongue-glyph h4 { top: 26px; right: 24px; left: 24px; }
-.skill-tongue-glyph:not([data-playing]) .taken { color: transparent; box-shadow: inset 0 -2px 0 var(--rule-2); }
+/* Letter snatch: the whole heading, its first letter just touched by the tip of the tongue */
+.skill-tongue-glyph h4 { top: 89px; right: 16px; left: 193px; }
 .skill-tongue-glyph .scene-pet { bottom: 27px; left: 24px; }
-.glyph { bottom: 112px; left: 206px; z-index: 3; color: var(--ink); font: 400 26px/1 var(--font-display); transform: rotate(-14deg); }
-:lang(en) .glyph { font-weight: 700; }
 /* Badge heist: the star's empty slot, and the star in its mouth */
 .skill-badge-carry .scene-page > img { bottom: 30px; left: 24px; }
 .skill-badge-carry .scene-page .shelf { bottom: 30px; left: 88px; display: flex; gap: 10px; }
@@ -626,7 +626,7 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .doc-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: clamp(32px, 5vw, 88px); padding-block: clamp(48px, 6vw, 88px) 64px; }
 @media (max-width: 960px) { .doc-layout { grid-template-columns: 1fr; } .doc-side { display: none; } }
 .doc-side { position: sticky; top: calc(var(--header-h) + 32px); align-self: start; display: grid; gap: 32px; max-height: calc(100vh - var(--header-h) - 64px); overflow: auto; }
-.doc-side h2 { margin-bottom: 10px; color: var(--ink-3); font: 600 13px/1 var(--font-ui); }
+.doc-side h2 { margin-bottom: 10px; color: var(--ink-3); font: 600 14px/1 var(--font-ui); }
 .doc-side ul, .doc-side ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .doc-side a { display: block; padding: 7px 12px; border-radius: 10px; color: var(--ink-2); font: 550 15px/1.35 var(--font-ui); text-decoration: none; }
 .doc-side a:hover { background: var(--paper-2); color: var(--ink); }
@@ -657,13 +657,13 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 @media (prefers-color-scheme: dark) { .prose pre, .scene pre, .sp-code { background: var(--paper-3); color: var(--ink); } }
 .prose table { display: block; width: 100%; margin: 0 0 24px; border-collapse: collapse; overflow-x: auto; font-size: 15px; }
 .prose th, .prose td { padding: 11px 14px 11px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
-.prose th { color: var(--ink-3); font: 600 13px/1.3 var(--font-ui); }
+.prose th { color: var(--ink-3); font: 600 14px/1.3 var(--font-ui); }
 .prose td code { white-space: nowrap; }
 .prose blockquote { margin: 0 0 22px; padding: 4px 0 4px 20px; border-left: 3px solid var(--mark); color: var(--ink-2); }
 .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 72px; }
 .pager a { display: grid; gap: 6px; padding: 20px 22px; border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); font: 700 18px/1.25 var(--font-ui); text-decoration: none; }
 .pager a:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
-.pager span { color: var(--ink-3); font: 600 13px/1 var(--font-ui); }
+.pager span { color: var(--ink-3); font: 600 14px/1 var(--font-ui); }
 .pager-next { grid-column: 2; text-align: right; }
 
 /* code-highlight tokens (Prism classes in Markdown); code blocks are dark in both colour schemes */
@@ -728,7 +728,7 @@ dialog p, .pg-modal p { margin-bottom: 18px; color: var(--ink-2); }
 .pg-modal { position: fixed; inset: 0; z-index: 2147483600; display: grid; place-items: center; padding: 20px; background: rgb(10 9 8 / 0.5); }
 .pg-modal-box { max-width: 420px; padding: 28px; border-radius: var(--radius-lg); background: var(--paper); color: var(--ink); }
 .pg-fields { display: grid; gap: 10px; margin: 0; padding: 22px; border: 0; border-radius: var(--radius); background: var(--paper); box-shadow: inset 0 0 0 1px var(--rule); }
-.pg-fields legend { float: left; margin-bottom: 6px; color: var(--ink-3); font: 600 13px/1 var(--font-ui); }
+.pg-fields legend { float: left; margin-bottom: 6px; color: var(--ink-3); font: 600 14px/1 var(--font-ui); }
 .pg-fields label { font: 600 14.5px/1 var(--font-ui); }
 .pg-fields input { height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--ink); font: 16px/1 var(--font-text); }
 .pg-zone video { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: var(--radius); box-shadow: var(--lift-1); }

@@ -76,6 +76,11 @@ export interface SlotDomSandbox {
   /** 不打开会话的只读预检：当前是否有可能打开（供技能就绪表与菜单置灰使用） */
   sessionAvailable(origin: 'auto' | 'user'): boolean;
   rollbackMine(reason?: RollbackReason): void;
+  /**
+   * 目标里文字的逐行外框（视口坐标，从上到下）：荧光笔这类只该盖住字的印记用它贴合文字，而不是整个元素框。
+   * 只给几何，从不给文字本身；输入控件、敏感区与忽略区返回空数组。可选：没实现时技能按元素框画。
+   */
+  textLines?(targetId: EntityId): ReadonlyArray<Rect2D>;
 }
 
 export interface DomSandboxController {

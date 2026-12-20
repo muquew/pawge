@@ -40,7 +40,7 @@ const ACTION_ZH: Readonly<Record<string, string>> = {
 };
 
 const PET_ZH: Readonly<Record<string, string>> = {
-  'dummy-box': '占位方块',
+  'dummy-box': '小方块',
 };
 
 /** 宠物的显示名：优先宠物包自带的中文名 */

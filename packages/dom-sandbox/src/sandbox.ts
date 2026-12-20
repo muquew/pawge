@@ -30,7 +30,7 @@ import {
 } from './constants.js';
 import { composedContains, isForbiddenTarget } from './forbidden.js';
 import { GlyphLeaseImpl, solidBackdropOf } from './glyph.js';
-import { locateGlyph, typographyAllowsLift } from './glyph-read.js';
+import { locateGlyph, textLineRects, typographyAllowsLift } from './glyph-read.js';
 import { HiddenGlyphStyles, highlightSupported } from './highlight.js';
 import type { LeaseBase, LeaseHost } from './lease-base.js';
 import { RegionLeaseImpl, regionStrategyOf } from './region.js';
@@ -226,6 +226,11 @@ export class DomSandbox implements DomSandboxController {
       },
       sessionAvailable: (origin) => this.#denial(slotId, origin) === null,
       rollbackMine: (reason = 'skill-aborted') => this.rollbackSlot(slotId, reason),
+      textLines: (targetId) => {
+        if (this.#disposed) return [];
+        const el = this.#resolver.resolve(targetId);
+        return el && !isForbiddenTarget(el) ? textLineRects(el) : [];
+      },
     };
   }
 

@@ -76,6 +76,7 @@ function lower(el: Element, name: string): string {
 /** 4.1 第 4 条：敏感分级，只看结构与属性名，不读值 */
 export function avoidReasonOf(el: Element, sensitiveAncestor: boolean): AvoidReason | null {
   if (sensitiveAncestor || el.hasAttribute('data-pawge-sensitive')) return 'sensitiveInput';
+  if (el.hasAttribute('data-pawge-avoid')) return 'keepClear';
   const tag = el.tagName;
   if (tag === 'INPUT') {
     const type = lower(el, 'type');

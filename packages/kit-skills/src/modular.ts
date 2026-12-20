@@ -49,6 +49,9 @@ export const THROWN_DIZZY_LINE = 'line.thrown.dizzy';
 export const PRIVACY_COVER_LINE = 'line.privacy.cover';
 export const ROAM_LEAVE_LINE = 'line.roam.leave';
 export const HINT_FIRST_LINE = 'line.hint.first';
+/** 窄屏（手机）上的操作提示：没有右键可讲，改说长按（与内核 onboarding.hintTouch 同一道 600px 门槛） */
+export const HINT_FIRST_TOUCH_LINE = 'line.hint.firstTouch';
+const HINT_NARROW_PX = 600;
 /** 初次招呼之后多久说操作提示（秒） */
 export const HINT_AFTER_HELLO_SEC = 4;
 /** 大脑决策能打断正在进行的技能的最低紧急度：P0–P2（手势反馈、同伴社交、hostCue）可以，P3 的日常决策不行（蓝图 8.4、实施计划 G15） */
@@ -410,7 +413,8 @@ export class ModularPet implements PetModule {
       this.#hintIn -= dt;
       if (this.#hintIn <= 0) {
         this.#hintIn = null;
-        this.#say(world, HINT_FIRST_LINE, 4200);
+        const narrow = world.viewport.visible.width < HINT_NARROW_PX && this.#hasLine(HINT_FIRST_TOUCH_LINE);
+        this.#say(world, narrow ? HINT_FIRST_TOUCH_LINE : HINT_FIRST_LINE, 4200);
       }
     }
   }

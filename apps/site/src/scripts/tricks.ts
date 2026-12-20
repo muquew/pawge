@@ -41,10 +41,16 @@ export function startTricks(): void {
         else b.removeAttribute('aria-busy');
       }
     };
-    /** Pet pages: the card's still picture steps aside while the real pet performs on the card's element */
+    /**
+     * Pet pages: the card's still picture steps aside while the real pet performs on the card's element. The rest of
+     * the time a card is a keep-clear area (`data-pawge-avoid`), so the live pet never wanders in next to the picture
+     * of itself; once the trick ends it walks back out.
+     */
     const playing = (skillId: string, on: boolean): void => {
       const card = document.querySelector<HTMLElement>(`[data-skill-card="${CSS.escape(skillId)}"]`);
-      if (card) card.toggleAttribute('data-playing', on);
+      if (!card) return;
+      card.toggleAttribute('data-playing', on);
+      card.toggleAttribute('data-pawge-avoid', !on);
     };
     const nameOf = (skillId: string): string => buttons.find((b) => b.dataset['skill'] === skillId)?.dataset['name'] ?? buttons.find((b) => b.dataset['skill'] === skillId)?.textContent.trim() ?? skillId;
     // Pet pages label their buttons “Play”: name the skill from its card heading instead

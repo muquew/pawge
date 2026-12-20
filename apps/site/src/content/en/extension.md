@@ -11,13 +11,13 @@ The extension does **not** request `tabs`, `history`, `cookies`, `webRequest` or
 
 ## The console
 
-<img class="popup-shot" src="/images/extension-popup-en.png" width="348" height="725" alt="The extension console: cards for the Bookmark Sprite and the Pixel Chameleon, then switches for this site and the behaviour settings" />
+<img class="popup-shot" src="/images/extension-popup-en.png" width="348" height="761" alt="The extension console: cards for the Bookmark Sprite and the Pixel Chameleon, a three-way choice for this site (show, off for now, always off), then the behaviour settings" />
 
 Click the toolbar icon to open the console:
 
 - pick which pets come along on their cards;
 - “Bring it here” when your pet has not come over yet;
-- switches for this site: off on this site, off for this session, reduce effects, show on app pages;
+- this site: choose Show, Off for now (until you close the browser) or Always off (saved as a site rule), plus reduce effects and show on app pages;
 - behaviour: show up on every site, mute, activity and effect depth;
 - the last row opens site rules, export, import or reset of each pet's memory, and the diagnostics panel, which shows the same data as the SDK's `getDiagnostics()`.
 

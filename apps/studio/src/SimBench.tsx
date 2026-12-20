@@ -84,8 +84,8 @@ export function SimBench({ runtime }: { readonly runtime: StudioRuntime }): JSX.
         </div>
       </div>
       {result && <ComparePlot result={result} />}
-      <button type="button" className="quiet" id="studio-add-kit" onClick={() => void runtime.addDummy('kit')} title="占位方块换上正式运动件与生活节律，用来对照宠物包的手感">
-        加一只带正式运动件的占位方块
+      <button type="button" className="quiet" id="studio-add-kit" onClick={() => void runtime.addDummy('kit')} title="小方块换上正式的走跳和作息，用来对照宠物包的手感">
+        加一只会走会跳的小方块
       </button>
     </Section>
   );

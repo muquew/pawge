@@ -123,7 +123,7 @@ export function SkillInspector({ runtime }: { readonly runtime: StudioRuntime })
           {(runtime.sandbox()?.activeLeaseCount ?? 0) > 0 && <span className="sp-note-more">页面上还有 {String(runtime.sandbox()?.activeLeaseCount ?? 0)} 处效果没收回</span>}
         </p>
       </Section>
-      <Section title="压力测试" defaultOpen={false}>
+      <Section title="耐力考验" defaultOpen={false}>
         <div className="sp-actions">
           <button
             type="button"
@@ -131,17 +131,17 @@ export function SkillInspector({ runtime }: { readonly runtime: StudioRuntime })
             onClick={() => {
               void runChaos(runtime, { runs: 20, slotId, faultEvery: 7, onProgress: setChaos }).then(setChaos);
             }}
-            title="连续施放 20 次最深一档的技能，期间随机滚动、缩放、打断"
+            title="连续演 20 次最深一档的技能，期间随机滚动、缩放、打断，看页面是否每次都原样还回来"
           >
-            连放 20 次并打扰
+            连演 20 次，中途捣乱
           </button>
-          <button type="button" id="studio-fault" onClick={() => runtime.injectFaults(3)} title="让第一只宠物连续 3 帧抛异常，看它会不会被安全停用">
-            注入 3 次帧异常
+          <button type="button" id="studio-fault" onClick={() => runtime.injectFaults(3)} title="让第一只宠物连着出 3 次错，看它会不会被安全请下台、别的宠物照常">
+            让它出 3 次错
           </button>
         </div>
         {chaos && (
           <p id="studio-chaos-stats" className="sp-note">
-            {chaos.runs} 次 · 完成 {chaos.completed} · 中止 {chaos.aborted} · 复制 {chaos.copies}（不符 {chaos.copyMismatches}）· 报错 {chaos.frameworkErrors.length} · 自检 {chaos.sandboxIssues.length}
+            演了 {chaos.runs} 次：演完 {chaos.completed} · 被打断 {chaos.aborted} · 复制文字 {chaos.copies} 次（走样 {chaos.copyMismatches}）· 出错 {chaos.frameworkErrors.length} · 页面没还原 {chaos.sandboxIssues.length}
           </p>
         )}
       </Section>

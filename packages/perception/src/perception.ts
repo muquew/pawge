@@ -16,6 +16,8 @@ import {
   APP_SCROLL_RATIO,
   DEGRADED_RESCAN_MS,
   GROUND_ID,
+  GROUND_KEEP_CLEAR_BAND_PX,
+  GROUND_MIN_SEGMENT_PX,
   MAX_STICKY_REMEASURE,
   NEAR_VIEWPORT_RATIO,
   STORM_CALM_MS,
@@ -47,8 +49,8 @@ export interface PerceptionEnv {
 
 type Platform = PageSnapshot['platforms'][number];
 
-const ATTRIBUTE_FILTER = ['class', 'style', 'hidden', 'open', 'aria-modal', 'data-pawge-perch', 'data-pawge-cue', 'data-pawge-sensitive', 'data-pawge-no-fx', 'data-pawge-ignore', 'data-pawge-occluder', 'data-pawge-material'];
-const KNOWN_PAWGE_ATTRS = new Set(['data-pawge-perch', 'data-pawge-cue', 'data-pawge-sensitive', 'data-pawge-no-fx', 'data-pawge-ignore', 'data-pawge-occluder', 'data-pawge-material']);
+const ATTRIBUTE_FILTER = ['class', 'style', 'hidden', 'open', 'aria-modal', 'data-pawge-perch', 'data-pawge-cue', 'data-pawge-sensitive', 'data-pawge-no-fx', 'data-pawge-ignore', 'data-pawge-avoid', 'data-pawge-occluder', 'data-pawge-material'];
+const KNOWN_PAWGE_ATTRS = new Set(['data-pawge-perch', 'data-pawge-cue', 'data-pawge-sensitive', 'data-pawge-no-fx', 'data-pawge-ignore', 'data-pawge-avoid', 'data-pawge-occluder', 'data-pawge-material']);
 const GROUND = GROUND_ID as EntityId;
 const DOMINANT = 'canvas, iframe, [role="application"], [contenteditable=""], [contenteditable="true"], .monaco-editor, .cm-editor, .ProseMirror, .leaflet-container, .mapboxgl-map, .maplibregl-map';
 
@@ -156,6 +158,16 @@ export class DomPerception implements PerceptionController {
       observe: (el) => {
         this.#ro?.observe(el);
         this.#io?.observe(el);
+      },
+      forgetInside: (el) => {
+        let gone = false;
+        for (const e of this.#entities.values()) {
+          const x = e.ref.deref();
+          if (!x || x === el || !el.contains(x) || this.#leases.isFrozen(e.id)) continue;
+          this.#evict(e);
+          gone = true;
+        }
+        if (gone) this.#geomVersion++;
       },
     });
     this.#idle = new IdleRunner(win, this.#now, (deadline) => this.#idleTask(deadline));
@@ -655,7 +667,7 @@ export class DomPerception implements PerceptionController {
       id: GROUND,
       scrollParentId: null,
       rect: { x: 0, y: vp.height, width: vp.width, height: 0 },
-      walkableSegments: [[0, vp.width]],
+      walkableSegments: groundSegments(vp, staticAvoid),
       semantic: 'edge',
       material: 'ground',
       materialSource: 'inferred',
@@ -723,4 +735,29 @@ export class DomPerception implements PerceptionController {
 /** PawgeRuntimeModules.createPerception 的官方实现 */
 export function createPerception(deps: PerceptionDeps, env: PerceptionEnv = { window: globalThis.window }): PerceptionController {
   return new DomPerception(deps, env);
+}
+
+/**
+ * 视口底边地面的可走区段：留白区（keepClear）伸到底边往上 GROUND_KEEP_CLEAR_BAND_PX 以内的，地面在它正下方断开，
+ * 剩下窄于 GROUND_MIN_SEGMENT_PX 的碎段也去掉。一段都不剩时地面不能站，宠物等有台面进入视口再回来。
+ */
+export function groundSegments(vp: { readonly width: number; readonly height: number }, avoid: ReadonlyArray<{ readonly rect: Rect2D; readonly reason: PageSnapshot['avoidZones'][number]['reason'] }>): Array<[number, number]> {
+  let segs: Array<[number, number]> = [[0, vp.width]];
+  for (const z of avoid) {
+    if (z.reason !== 'keepClear') continue;
+    if (z.rect.y > vp.height || z.rect.y + z.rect.height < vp.height - GROUND_KEEP_CLEAR_BAND_PX) continue;
+    const x0 = z.rect.x;
+    const x1 = z.rect.x + z.rect.width;
+    const next: Array<[number, number]> = [];
+    for (const [a, b] of segs) {
+      if (x1 <= a || x0 >= b) {
+        next.push([a, b]);
+        continue;
+      }
+      if (x0 > a) next.push([a, x0]);
+      if (x1 < b) next.push([x1, b]);
+    }
+    segs = next;
+  }
+  return segs.filter(([a, b]) => b - a >= GROUND_MIN_SEGMENT_PX);
 }

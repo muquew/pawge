@@ -1,5 +1,5 @@
 /**
- * Popup 控制台（蓝图 7.7 第 4、5 条）：宠物选择与美术方案、静音、活跃度、效果深度、本站关闭 / 仅本次关闭、
+ * Popup 控制台（蓝图 7.7 第 4、5 条）：宠物选择与美术方案、静音、活跃度、效果深度、在本站三选一（出现 / 这次关掉 / 一直关掉）、
  * 站点规则、记忆导出 / 导入 / 清零、诊断面板（与 getDiagnostics() 同源）。
  * 设置写进 storage.local，正在运行的标签页经 storage.onChanged 即时生效；记忆与诊断经后台转给宠物所在的标签页，
  * 宠物不在任何标签页运行时直接读写扩展存储。
@@ -34,6 +34,10 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Record<
 }
 
 /** A setting that is on or off: the words on the left, a switch on the right (a native checkbox with role="switch") */
+/** Whether the pet shows up on this site: yes, not until the browser closes, or never (a site rule) */
+type SitePresence = 'on' | 'session' | 'off';
+const SITE_PRESENCE: ReadonlyArray<SitePresence> = ['on', 'session', 'off'];
+
 function switchRow(label: string, key: string, on: boolean, change: (on: boolean) => void): HTMLElement {
   return h('label', { class: 'row switch' }, [
     h('span', { class: 'row-label' }, [label]),
@@ -224,14 +228,27 @@ class Popup {
     const st = this.#s.settings;
     const rule: SiteRule = ruleFor(st, host) ?? { host, off: false, reduced: false, muted: false, allowAppPages: false };
     const own: SiteRule = rule.host === host ? rule : { ...rule, host };
-    const toggle = (key: 'off' | 'reduced' | 'allowAppPages', label: PopupKey): HTMLElement =>
+    const toggle = (key: 'reduced' | 'allowAppPages', label: PopupKey): HTMLElement =>
       switchRow(t(label), `site-${key}`, rule[key], (on) => void this.#save(withRule(st, { ...own, [key]: on })));
     const sessionOff = this.#s.sessionOff.includes(host);
+    // Off for now and always off are one choice with three answers, not two switches that look alike
+    const presence: SitePresence = rule.off ? 'off' : sessionOff ? 'session' : 'on';
+    const choose = async (next: SitePresence): Promise<void> => {
+      if ((next === 'off') !== rule.off) await this.#save(withRule(st, { ...own, off: next === 'off' }));
+      if ((next === 'session') !== sessionOff) await this.#sessionOff(host, next === 'session');
+    };
+    const labels: Readonly<Record<SitePresence, PopupKey>> = { on: 'site.on', session: 'site.sessionOff', off: 'site.off' };
     // One mute switch only (under Behavior): a site rule that mutes is still honoured and listed under More
     return h('section', {}, [
       h('h2', {}, [t('section.site'), h('span', { class: 'host' }, [host])]),
-      toggle('off', 'site.off'),
-      switchRow(t('site.sessionOff'), 'site-session', sessionOff, (on) => void this.#sessionOff(host, on)),
+      // The section heading already names the site, so the choice carries its name for screen readers only
+      h('div', { class: 'row stack' }, [
+        h('div', { class: 'seg three', role: 'radiogroup', 'aria-label': t('site.presence'), 'aria-describedby': 'presence-hint' }, SITE_PRESENCE.map((p) => h('label', {}, [
+          h('input', { type: 'radio', name: 'presence', value: p, 'data-key': `site-${p}`, checked: p === presence, onchange: () => void choose(p) }),
+          h('span', {}, [t(labels[p])]),
+        ]))),
+        h('p', { class: 'hint', id: 'presence-hint' }, [t('site.sessionHint')]),
+      ]),
       toggle('reduced', 'site.reduced'),
       toggle('allowAppPages', 'site.allowApp'),
     ]);

@@ -25,7 +25,8 @@
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; width: 348px; color: var(--ink); background: var(--paper); -webkit-font-smoothing: antialiased; }
+/* Chromium gives extension pages its own body font (system face at 75%): take the root's font back */
+body { margin: 0; width: 348px; color: var(--ink); background: var(--paper); font: inherit; -webkit-font-smoothing: antialiased; }
 main { padding: 16px 16px 18px; }
 
 header { display: flex; align-items: center; gap: 11px; margin-bottom: 16px; }
@@ -60,7 +61,7 @@ section.pets { margin: 0; padding: 0; border: 0; }
 .pet-chameleon .pet-art { background-image: url("./pets/chameleon.png"); background-size: 70px 64px; image-rendering: pixelated; }
 .pet:not(:has(input:checked)) .pet-art { filter: grayscale(1); opacity: 0.55; }
 .pet-name { font-size: 13.5px; font-weight: 700; line-height: 1.3; }
-.pet-line { margin-top: 2px; color: var(--ink-3); font-size: 12.5px; line-height: 1.4; }
+.pet-line { margin-top: 2px; color: var(--ink-3); font-size: 13px; line-height: 1.4; text-wrap: balance; }
 .pet input[type="checkbox"] { position: absolute; top: 10px; right: 10px; transform: scale(0.85); transform-origin: top right; }
 
 .actions { display: flex; margin: 16px 0 0; }
@@ -85,10 +86,12 @@ details.more section:first-of-type { border-top: 0; margin-top: 4px; }
 .row.switch:hover .row-label { color: var(--ink); }
 .row > select { min-width: 140px; }
 .row > label:not(.row-label) { flex: 1; display: flex; align-items: center; gap: 9px; cursor: pointer; font-weight: 500; }
-.row.stack { padding-bottom: 6px; }
+.row.stack { padding: 6px 0; }
 .row.stack .row-label { flex-basis: 100%; }
+.row.stack .hint { flex-basis: 100%; margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; text-wrap: balance; }
 /* Activity as a segmented control: four radios in one track, the chosen one in ink */
 .seg { display: grid; grid-template-columns: repeat(4, 1fr); flex: 1 1 100%; padding: 3px; border-radius: 11px; background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule-2); }
+.seg.three { grid-template-columns: repeat(3, 1fr); }
 .seg label { position: relative; display: grid; cursor: pointer; }
 .seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .seg span { display: grid; place-items: center; height: 30px; padding: 0 4px; border-radius: 8px; color: var(--ink-2); font-size: 13px; font-weight: 600; white-space: nowrap; transition: background-color 0.12s, color 0.12s; }
@@ -132,7 +135,7 @@ input[type="checkbox"]:checked::after { transform: translateX(12px); background:
 .rules li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--rule); }
 .rules li:last-child { border-bottom: 0; }
 .rules li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hint { margin: 4px 0; color: var(--ink-3); }
+.hint { margin: 4px 0; color: var(--ink-3); text-wrap: pretty; }
 .note { min-height: 1.2em; margin: 8px 0 0; color: var(--ink-2); font-weight: 500; }
 pre {
   max-height: 180px; overflow: auto; margin: 6px 0 0; padding: 10px; border-radius: 10px;

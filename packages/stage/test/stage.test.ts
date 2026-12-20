@@ -404,6 +404,39 @@ describe('DefaultChrome 气泡跟随', () => {
   });
 });
 
+describe('DefaultChrome 气泡不出浮层', () => {
+  it('锚点贴着右边、左边时，气泡连同描边和右下硬投影都留在浮层里，离边至少 12px', () => {
+    // happy-dom 不排版：浮层 390px 宽（手机），气泡量出来 180 × 30
+    const proto = HTMLElement.prototype;
+    const ow = Object.getOwnPropertyDescriptor(proto, 'offsetWidth');
+    const oh = Object.getOwnPropertyDescriptor(proto, 'offsetHeight');
+    Object.defineProperty(proto, 'offsetWidth', { configurable: true, get(this: HTMLElement) { return this.classList.contains('pawge-bubble') ? 180 : 390; } });
+    Object.defineProperty(proto, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.classList.contains('pawge-bubble') ? 30 : 844; } });
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const chrome = new DefaultChrome();
+    try {
+      chrome.mount(layer);
+      for (const anchorX of [385, 4]) {
+        chrome.showBubble({ slotId: 's', anchorX, anchorY: 400, text: '嘘……我只是路过这页', theme: 'light', durationMs: 0 }, []);
+        const el = layer.querySelector<HTMLElement>('.pawge-bubble[data-shown]');
+        if (!el) throw new Error('no bubble');
+        const left = parseFloat(el.style.left);
+        // box-shadow：1.5px 描边四周都有，硬投影再往右下 2.5px
+        expect(left - 1.5).toBeGreaterThanOrEqual(12 - 0.01);
+        expect(left + 180 + 4).toBeLessThanOrEqual(390 - 12 + 0.01);
+        chrome.moveBubble('s', anchorX, 380);
+        expect(parseFloat(el.style.left)).toBeCloseTo(left, 5);
+      }
+    } finally {
+      chrome.dispose();
+      layer.remove();
+      if (ow) Object.defineProperty(proto, 'offsetWidth', ow);
+      if (oh) Object.defineProperty(proto, 'offsetHeight', oh);
+    }
+  });
+});
+
 describe('DefaultChrome 键盘与焦点（蓝图 3.5）', () => {
   it('打开时焦点移入，方向键遍历，Esc 关闭并把焦点还给打开前的元素', () => {
     const layer = document.createElement('div');

@@ -61,6 +61,8 @@ export interface ScanWorld {
   readonly compositeAdd: boolean;
   /** 观察新登记的实体（ResizeObserver 等） */
   readonly observe: (el: Element) => void;
+  /** 元素刚变成留白区：里面已登记的实体立刻淘汰（不等下一整轮），宠物不会还站在里面的旧台面上 */
+  readonly forgetInside: (el: Element) => void;
 }
 
 const ROOT_CTX: Ctx = { scroller: null, fixed: false, sensitive: false, noFx: false, inInput: false, sticky: null, platformTop: null };
@@ -188,7 +190,7 @@ export class Scanner {
     let noFx = false;
     let inInput = false;
     for (let cur = parentAcrossShadow(el), depth = 0; cur && depth < 64; cur = parentAcrossShadow(cur), depth++) {
-      if (this.#skipped(cur)) return null;
+      if (this.#skipped(cur) || cur.hasAttribute('data-pawge-avoid')) return null;
       scroller ??= this.#w.scrollerByElement.get(cur) ?? null;
       if (cur.hasAttribute('data-pawge-sensitive')) sensitive = true;
       if (cur.hasAttribute('data-pawge-no-fx')) noFx = true;
@@ -266,7 +268,9 @@ export class Scanner {
     let entity: Entity | null = null;
     if (avoid !== null || floating || (isPlatformCandidate && !duplicate) || front || peekable || sticky) {
       entity = this.#ensureEntity(el, r, ctx.scroller, fixed, sticky, ctx.sticky);
+      const was = entity.avoid;
       entity.avoid = floating ? 'floatingWidget' : avoid;
+      if (entity.avoid === 'keepClear' && was !== 'keepClear') this.#w.forgetInside(el);
       entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, sensitive || noFx || ctx.inInput, vp) : null;
       entity.occluder = front || peekable ? { zOrder: this.#zOrder(style, fixed), alwaysFront: front, borderRadius: borderRadius(style) } : null;
     }
@@ -281,6 +285,8 @@ export class Scanner {
       platformTop: entity?.platform ? { y: r.top, x0: r.left, x1: r.right } : ctx.platformTop,
     };
     if (tag === 'SVG' || tag === 'VIDEO' || tag === 'AUDIO' || tag === 'CANVAS' || tag === 'IFRAME' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    // 留白区（[data-pawge-avoid]）整块回避：里面的元素不作平台、不作目标
+    if (avoid === 'keepClear') return;
     this.#pushChildren(el, childCtx);
   }
 

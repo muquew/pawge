@@ -4,6 +4,7 @@
  * 读取的字符只用于在 Pawge 自己的画布上按原字体重画（文字租约的单字、整块复绘的文字行），
  * 只在内存中即时使用：不存储、不记录、不进入诊断、不外发。任何改动都需要代码审查。
  */
+import type { Rect2D } from '@pawge/contracts';
 import { GLYPH_SCAN_LIMIT } from './constants.js';
 
 export interface GlyphLocation {
@@ -220,4 +221,28 @@ function distanceToRect(p: { readonly x: number; readonly y: number }, r: DOMRec
   const dx = p.x < r.left ? r.left - p.x : p.x > r.right ? p.x - r.right : 0;
   const dy = p.y < r.top ? r.top - p.y : p.y > r.bottom ? p.y - r.bottom : 0;
   return Math.hypot(dx, dy);
+}
+
+/**
+ * 元素里文字的逐行外框（视口坐标，从上到下）：把每个文本节点的行盒按行合并（竖向重叠过半算同一行）。
+ * 只读几何，不读文字；看不见的文本节点（零宽、被隐藏）自然没有行盒。最多 64 行。
+ */
+export function textLineRects(el: Element): Rect2D[] {
+  const range = el.ownerDocument.createRange();
+  const lines: Array<{ x0: number; x1: number; y0: number; y1: number }> = [];
+  for (const node of textNodesOf(el)) {
+    if (node.data.trim().length === 0) continue;
+    range.selectNodeContents(node);
+    for (const r of range.getClientRects()) {
+      if (r.width < 1 || r.height < 1) continue;
+      const line = lines.find((l) => Math.min(l.y1, r.bottom) - Math.max(l.y0, r.top) > Math.min(l.y1 - l.y0, r.height) * 0.5);
+      if (line) {
+        line.x0 = Math.min(line.x0, r.left);
+        line.x1 = Math.max(line.x1, r.right);
+        line.y0 = Math.min(line.y0, r.top);
+        line.y1 = Math.max(line.y1, r.bottom);
+      } else if (lines.length < 64) lines.push({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom });
+    }
+  }
+  return lines.sort((a, b) => a.y0 - b.y0).map((l) => ({ x: l.x0, y: l.y0, width: l.x1 - l.x0, height: l.y1 - l.y0 }));
 }

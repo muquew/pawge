@@ -1,6 +1,6 @@
 import { entityId, withPlatform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { FOLD_BLEED_PX, Spring, elasticStyle, foldClipPath, lensStyle, pickTarget } from '../src/index.js';
+import { FOLD_BLEED_PX, Spring, drawDecal, elasticStyle, foldClipPath, lensStyle, pickTarget } from '../src/index.js';
 import { effectRig, num, richSnapshot, transformsOf } from './effects-helpers.js';
 
 const CLEAN = (r: ReturnType<typeof effectRig>): void => {
@@ -265,6 +265,31 @@ describe('PlatformDecalProjector（mark）', () => {
         expect(r.maxInk, kind).toBeGreaterThan(kind === 'shine' ? 3 : 8);
       }
     }
+  });
+
+  it('荧光笔给了文字行就只盖住字：每道贴着一行，短的末行不刷到元素右边', () => {
+    // 只记路径：每次 beginPath 开一道新笔画
+    const strokes: Array<Array<readonly [number, number]>> = [];
+    const pen = (x: number, y: number): void => {
+      strokes.at(-1)?.push([x, y]);
+    };
+    const ctx = new Proxy({}, {
+      get: (_t, k) => (k === 'beginPath' ? () => strokes.push([]) : k === 'moveTo' || k === 'lineTo' ? pen : () => undefined),
+      set: () => true,
+    }) as unknown as CanvasRenderingContext2D;
+    const box = { x: 100, y: 200, width: 600, height: 64 };
+    drawDecal(ctx, 'highlight', box, { x: 0, y: 0 }, 1, 1, '#ffe14a', 3, [
+      { x: 0, y: 4, width: 600, height: 26 },
+      { x: 0, y: 34, width: 180, height: 26 },
+    ]);
+    expect(strokes).toHaveLength(2);
+    const [first, last] = strokes.map((s) => ({ x1: Math.max(...s.map(([x]) => x)), y0: Math.min(...s.map(([, y]) => y)), y1: Math.max(...s.map(([, y]) => y)) }));
+    expect(first?.x1).toBeGreaterThan(690);
+    expect(last?.x1).toBeLessThanOrEqual(100 + 180 + 8);
+    // 竖向落在各自那一行里
+    expect(first?.y0).toBeGreaterThanOrEqual(200 + 4);
+    expect(first?.y1).toBeLessThanOrEqual(200 + 30 + 2);
+    expect(last?.y0).toBeGreaterThanOrEqual(200 + 34);
   });
 
   it('缺省印记取材质表；地面也能留脚印；没有目标只做姿态', async () => {

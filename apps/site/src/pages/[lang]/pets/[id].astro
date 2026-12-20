@@ -46,11 +46,12 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
 
   <section class="section" aria-labelledby="skills">
     <div class="container">
-      <div class="section-head">
+      <div class="section-head" data-pawge-avoid>
         <h2 id="skills" class="h2">{zh ? '按一下，它就演。' : 'Press, and it performs.'}</h2>
         <p class="lead">{zh ? '每张卡片里都有一个真实的页面元素，宠物会走过去对着它表演。' : 'Each card holds a real page element. The pet walks over and performs on it.'}</p>
       </div>
-      <form class="skills-toolbar js-only" hidden id="depth-form" aria-labelledby="depth-legend">
+      {/* Above the cards the pet keeps clear of the heading and the switch: it sits in the hero until a card calls it */}
+      <form class="skills-toolbar js-only" hidden id="depth-form" aria-labelledby="depth-legend" data-pawge-avoid>
         <fieldset class="segmented" data-pawge-perch="never">
           <legend id="depth-legend">{zh ? '能碰页面到什么程度' : 'How much it may touch the page'}</legend>
           {[['full', zh ? '尽情玩' : 'Freely'], ['composite-only', zh ? '轻轻碰' : 'Lightly'], ['overlay-only', zh ? '只画在自己那一层' : 'Its own layer only'], ['off', zh ? '完全不碰' : 'Not at all']].map(([v, label], i) => (
@@ -63,14 +64,12 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
         {castable.map((s) => {
           const pic = art.skills[s.id];
           const [line, more] = s.demoText[lang];
-          // demo-heading: one letter is already in the chameleon's mouth in the still picture
-          const glyphAt = 2;
           return (
-            <article class:list={['skill', `skill-${s.id}`]} aria-labelledby={`skill-${s.id}`} data-skill-card={s.id}>
+            <article class:list={['skill', `skill-${s.id}`]} aria-labelledby={`skill-${s.id}`} data-skill-card={s.id} data-pawge-avoid>
               <div class="scene">
                 <div class="scene-page" id={`demo-${s.id}`}>
-                  {s.demo === 'heading' && <h4>{[...line].map((ch, i) => (i === glyphAt ? <span class="taken">{ch}</span> : ch))}</h4>}
-                  {s.demo === 'paragraph' && s.id === 'highlight' && <p>{line.slice(0, Math.ceil(line.length * 0.45))}<span class="swipe">{line.slice(Math.ceil(line.length * 0.45))}</span></p>}
+                  {s.demo === 'heading' && <h4>{line}</h4>}
+                  {s.demo === 'paragraph' && s.id === 'highlight' && <p>{line.slice(0, Math.ceil(line.length * 0.28))}<span class="swipe">{line.slice(Math.ceil(line.length * 0.28))}</span></p>}
                   {s.demo === 'paragraph' && s.id !== 'highlight' && <p>{line}<span class="fx-stamp" aria-hidden="true" data-pawge-ignore>{zh ? '已读' : 'READ'}</span></p>}
                   {s.demo === 'card' && <div class="demo-card"><b>{line}</b>{more && <span>{more}</span>}</div>}
                   {s.demo === 'code' && <pre><code>{line}</code></pre>}
@@ -89,7 +88,6 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
                   {s.id === 'paper-plane' && <svg class="trail" viewBox="0 0 160 90" width="160" height="90"><path d="M4 86 C 40 84, 70 70, 96 46 S 140 14, 156 10" /></svg>}
                   {s.id === 'page-flip' && <svg class="whoosh" viewBox="0 0 120 120" width="120" height="120"><path d="M16 92 A 52 52 0 0 1 60 14" /><path d="M104 28 A 52 52 0 0 1 72 106" /></svg>}
                   {s.id === 'cursor-catch' && <svg class="cursor" viewBox="0 0 20 28" width="20" height="28"><path d="M2 2 L2 22 L7 17 L10.5 25 L14 23.5 L10.5 15.8 L17.5 15.8 Z" /></svg>}
-                  {s.id === 'tongue-glyph' && <b class="glyph">{[...line][glyphAt]}</b>}
                   {s.id === 'badge-carry' && <><i class="slot"></i><img class="carried" src="/images/badge-star.svg" alt="" width="18" height="18" /></>}
                 </span>
                 {pic && <img class:list={['scene-pet', { pixel }]} {...sized(pic.image, art.skillK)} alt="" loading="lazy" data-pawge-ignore />}

@@ -43,10 +43,17 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     l.spawn(snap, [], vp);
     settle(l, snap, vp);
     expect(l.navigateToPlatform(id('heading'))).toBe(true);
-    const r = runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('heading') && !s.inTransit, { maxSec: 40 });
+    const climbXs: number[] = [];
+    const r = runUntil(l, snap, vp, (s) => {
+      if (s.stance === 'climbing') climbXs.push(s.x);
+      return s.anchorPlatformId === id('heading') && !s.inTransit;
+    }, { maxSec: 40 });
     expect(r.ok).toBe(true);
     expect(r.stances.has('climbing')).toBe(true);
     expect(r.stances.has('airborne')).toBe(true);
+    // 脸朝视口侧壁往上爬：身体中心离墙不少于半身宽（72 × 0.75 / 2），吻部不出视口
+    expect(climbXs.length).toBeGreaterThan(0);
+    for (const x of climbXs) expect(Math.min(x, vp.width - x)).toBeGreaterThanOrEqual(27);
   });
 
   it('不可达目标返回 false；perch: never 的平台拒绝导航', () => {
@@ -58,6 +65,23 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     expect(l.navigateToPlatform(id('sky'))).toBe(false);
     expect(l.navigateToPlatform(id('never'))).toBe(false);
     expect(l.getState().inTransit).toBe(false);
+  });
+
+  it('出生：看得见的偏爱栖息台面先选（哪怕更高、更窄），不在页面标出的留白区里出生', () => {
+    const card = platform('card', { x: 900, y: 300, width: 200, height: 120 }, { climbLeft: false, climbRight: false, perch: 'preferred' });
+    const wide = platform('wide', { x: 100, y: 600, width: 700, height: 200 }, { climbLeft: false, climbRight: false });
+    for (let seed = 1; seed <= 12; seed++) {
+      const snap = createSnapshot({ platforms: [ground, wide, card], walls: [] });
+      const l = make(seed);
+      l.spawn(snap, [], viewportFor(snap));
+      expect(l.getState().anchorPlatformId, `seed ${String(seed)}`).toBe(id('card'));
+      // 偏爱的卡片整个落在留白区里：退回普通择优，也不站进留白区
+      const zone = { id: id('toolbar'), rect: { x: 850, y: 150, width: 300, height: 300 }, reason: 'keepClear' as const };
+      const kept = createSnapshot({ platforms: [ground, wide, card], walls: [], avoidZones: [zone] });
+      const k = make(seed);
+      k.spawn(kept, [], viewportFor(kept));
+      expect(k.getState().anchorPlatformId, `seed ${String(seed)}`).not.toBe(id('card'));
+    }
   });
 
   it('穿台：从外框顶上跳一下、穿过框顶，落到框里压在卡片下面的便签上', () => {
@@ -330,6 +354,30 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     snap = createSnapshot({ platforms: [ground, platform('high', { x: 300, y: -200, width: 300, height: 100 })] });
     const r = runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('ground') && s.stance === 'grounded', { maxSec: 6 });
     expect(r.ok).toBe(true);
+  });
+
+  it('可见区里一段能站的台面都没有：留在画外等着，不在内容上空反复往下掉；台面滚进来后落在它上面', () => {
+    const high = platform('high', { x: 300, y: 700, width: 300, height: 100 });
+    let snap = createSnapshot({ platforms: [ground, high] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    l.navigateToPlatform(id('high'));
+    expect(runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('high') && !s.inTransit).ok).toBe(true);
+    // 整页往下滚：原来的台面滚到可见区上面，地面还在可见区下面很远（中间是一整屏留白区，快照里没有台面）
+    const away = { x: 300, y: -200, width: 300, height: 100 };
+    snap = createSnapshot({ platforms: [platform('ground', { x: 0, y: 3000, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }), platform('high', away)] });
+    const waited = runUntil(l, snap, vp, (s) => s.stance === 'airborne' || (s.y > 0 && s.y < vp.visible.height), { maxSec: 8 });
+    expect(waited.ok).toBe(false);
+    expect(waited.state.anchorPlatformId).toBe(id('high'));
+    // 一张卡片滚进可见区（在原地的右边）：下一轮回归时落到它上面
+    const card = platform('card', { x: 900, y: 600, width: 200, height: 120 });
+    snap = createSnapshot({ platforms: [platform('ground', { x: 0, y: 3000, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }), platform('high', away), card] });
+    const r = runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('card') && s.stance === 'grounded', { maxSec: 6 });
+    expect(r.ok).toBe(true);
+    expect(r.state.x).toBeGreaterThanOrEqual(900);
+    expect(r.state.x).toBeLessThanOrEqual(1100);
   });
 });
 

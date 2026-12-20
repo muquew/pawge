@@ -1,6 +1,7 @@
 import { installLeakGuard, privacyViolations } from '@pawge/testkit';
 import { afterEach, describe, expect, it } from 'vitest';
 import { GROUND_ID } from '../src/constants.js';
+import { groundSegments } from '../src/perception.js';
 import { $, cleanup, fixture, rectOf, rig, type Rig } from './helpers.js';
 
 let r: Rig | null = null;
@@ -123,6 +124,49 @@ describe('回避区与敏感分级（蓝图 4.1 第 3、4 条）', () => {
     expect(reason('#ta')).toBe('input');
     expect(reason('#widget')).toBe('floatingWidget');
     expect(r.platformOf($('#widget'))).toBeUndefined();
+  });
+
+  it('留白区 [data-pawge-avoid]：整块成为 keepClear 回避区，里面的元素不作平台，里面的变更也不进感知', async () => {
+    fixture(`
+      <div id="card" style="${CARD}">a</div>
+      <section id="keep" data-pawge-avoid style="width:400px;height:200px"><h2 id="kh">Big title</h2><button id="kb" style="width:100px;height:30px">b</button></section>`);
+    r = rig();
+    const s = await r.until((x) => x.avoidZones.some((z) => z.reason === 'keepClear') && x.platforms.length >= 2);
+    const zone = s.avoidZones.find((z) => z.id === r?.idOf($('#keep')));
+    expect(zone?.reason).toBe('keepClear');
+    const real = rectOf($('#keep'));
+    expect(Math.abs((zone?.rect.width ?? 0) - real.width)).toBeLessThanOrEqual(0.5);
+    expect(r.platformOf($('#keep'))).toBeUndefined();
+    expect(r.idOf($('#kh'))).toBeUndefined();
+    expect(r.idOf($('#kb'))).toBeUndefined();
+    $('#kb').setAttribute('data-state', 'busy');
+    await r.settle(300);
+    expect(r.idOf($('#kb'))).toBeUndefined();
+    expect(r.platformOf($('#card'))).toBeDefined();
+  });
+
+  it('元素刚加上 [data-pawge-avoid]：里面原来的台面马上撤掉，不等下一整轮扫描', async () => {
+    fixture(`<section id="keep" style="width:420px;padding:20px"><div id="inner" style="${CARD}">a</div></section>`);
+    r = rig();
+    await r.until((x) => x.platforms.some((p) => p.id === r?.idOf($('#inner'))));
+    const innerId = r.idOf($('#inner'));
+    $('#keep').setAttribute('data-pawge-avoid', '');
+    const s = await r.until((x) => x.avoidZones.some((z) => z.reason === 'keepClear'), 1000);
+    expect(s.platforms.some((p) => p.id === innerId)).toBe(false);
+    expect(r.platformOf($('#inner'))).toBeUndefined();
+  });
+
+  it('视口底边地面在伸到底边的留白区下面断开，碎段不要；离底边远的留白区不影响地面', () => {
+    const vp = { width: 1440, height: 900 };
+    const zone = (x: number, y: number, w: number, h: number, reason: 'keepClear' | 'sensitiveInput' = 'keepClear') => ({ rect: { x, y, width: w, height: h }, reason });
+    // 两张卡片占满中间：两边 160px 的页边还站得下，卡片之间 20px 的缝不算
+    expect(groundSegments(vp, [zone(160, 500, 550, 600), zone(730, 500, 550, 600)])).toEqual([[0, 160], [1280, 1440]]);
+    // 页边只有 100px：贴着卡片，不留地面
+    expect(groundSegments(vp, [zone(100, 500, 610, 600), zone(730, 500, 610, 600)])).toEqual([]);
+    // 卡片底边离视口底边还有一截（宠物站着碰不到）：地面整条都在
+    expect(groundSegments(vp, [zone(100, 200, 1240, 500)])).toEqual([[0, 1440]]);
+    // 只有留白区会断开地面，别的回避区不会
+    expect(groundSegments(vp, [zone(100, 500, 1240, 600, 'sensitiveInput')])).toEqual([[0, 1440]]);
   });
 
   it('聚焦的交互控件在交互期间归 activeControl', async () => {

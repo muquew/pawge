@@ -53,7 +53,7 @@ export const CHROME_CSS = `
 .pawge-option[aria-selected="true"] { background: var(--pw-accent); color: #16130f; }
 .pawge-option[aria-disabled="true"] { color: var(--pw-ink-2); }
 @media (prefers-reduced-motion: reduce) { .pawge-bubble { transition: none; transform: none; } }
-@media (max-width: 600px) { .pawge-bubble { max-width: min(200px, calc(100vw - 32px)); padding: 5px 9px 6px; border-radius: 9px; font-size: 12.5px; } }
+@media (max-width: 600px) { .pawge-bubble { max-width: min(208px, calc(100vw - 40px)); padding: 5px 10px 6px; border-radius: 9px; font-size: 13px; } }
 `;
 
 function hostCss(zIndex: number): string {

@@ -9,7 +9,11 @@ interface Box {
 
 /** 气泡底边到锚点（宠物头顶）的距离：比燕尾尾巴（伸出 20px）长一点，尾尖刚好停在头顶上方 */
 const GAP = 22;
-const EDGE = 8;
+/** 气泡（连同描边和右下硬投影）离浮层边缘至少这么远，手机上也不会贴着屏幕边、看起来像被切掉 */
+const EDGE = 12;
+/** 描边 1.5px 四周都有；硬投影再往右下多出 2.5px（与 host.ts 的 box-shadow 一致） */
+const RING = 1.5;
+const DROP = 4;
 /** 尾巴离气泡左右边至少这么远：丝带宽 20px，不能压到 10px 的圆角上 */
 const TAIL_INSET = 22;
 
@@ -145,8 +149,9 @@ export class DefaultChrome implements StageChromeProvider {
       if (!hit) break;
       box.y = hit[1].box.y - h - 6;
     }
-    if (W > 0) box.x = Math.min(Math.max(EDGE, box.x), Math.max(EDGE, W - w - EDGE));
-    if (box.y < EDGE) box.y = ay + GAP * 2; // 顶部放不下时放到锚点下方
+    const minX = EDGE + RING;
+    if (W > 0) box.x = Math.min(Math.max(minX, box.x), Math.max(minX, W - w - DROP - EDGE));
+    if (box.y < EDGE + RING) box.y = ay + GAP * 2; // 顶部放不下时放到锚点下方
     return box;
   }
 

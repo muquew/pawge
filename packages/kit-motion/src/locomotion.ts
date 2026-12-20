@@ -102,6 +102,8 @@ const GLIDE_SPEED_PX = 320;
 const GLIDE_RISE_RATIO = 0.3;
 /** 倒挂：沿下沿横挪的速度 = 攀爬速度 × 该倍数 */
 const HANG_SHUFFLE_RATIO = 0.8;
+/** 爬视口侧壁时身体中心离墙几个半身宽：脸朝墙时吻部比半身宽还往前一点，小于 1 会被视口边切掉 */
+const VIEWPORT_WALL_HUG = 1.1;
 
 /**
  * 帧率无关空间运动（蓝图 8.3）：120Hz 固定子步 + 线性插值；智能出生、多宠 72px 软排斥与预约栖息点、
@@ -634,7 +636,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       case 'wallClimb': {
         if (step.fromId !== anchor.id || !findPlatform(snap, step.toId)) return this.#replan(snap) ? this.#walkTarget(snap, anchor, vp) : null;
         const inward = step.wall === 'left' ? 1 : -1;
-        const baseX = this.#wallX(snap, step.wall, vp) + inward * this.#hw() * 0.6;
+        const baseX = this.#wallX(snap, step.wall, vp) + inward * this.#hw() * VIEWPORT_WALL_HUG;
         if (Math.abs(baseX - s.x) > speed * this.#scale * FIXED_DT + 0.01) return { x: baseX, speed };
         s.x = baseX;
         s.vx = 0;
@@ -826,7 +828,8 @@ export class MotionLocomotion implements LocomotionAdapter {
       return;
     }
     const wallX = c.wall ? this.#wallX(snap, c.wall.which, null) : c.side < 0 ? to.rect.x : to.rect.x + to.rect.width;
-    const hugX = wallX + c.side * this.#hw() * 0.35;
+    // 元素侧壁贴得很近（身子搭在元素边上）；视口侧壁外面是浏览器边框，脸朝墙时整个身子都要留在视口里
+    const hugX = wallX + c.side * this.#hw() * (c.wall ? VIEWPORT_WALL_HUG : 0.35);
     const topY = c.wall ? to.rect.y - WALL_LEAP_RISE_RATIO * this.#h() : to.rect.y;
     c.t += FIXED_DT;
     s.vx = 0;
@@ -1131,12 +1134,18 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#offscreen += FIXED_DT;
     if (this.#offscreen < this.#p.offscreenReturnSec) return;
     this.#offscreen = 0;
+    // 可见区里没有能站的台面（例如一整屏都是留白区）就先留在画外，过一阵再看：
+    // 不在内容上空一遍遍往下掉、也不贴着视口边反复跳进跳出
+    if (!this.#hopBackIn(snap, vp)) this.#dropBackIn(snap, vp);
+  }
+
+  /** 回归前清掉原来的路线：回到可见区后由大脑或技能重新安排 */
+  #abandonRoute(): void {
     this.#nav = null;
     this.#path = [];
     this.#climb = null;
     this.#hang = null;
     this.#clearPeek();
-    if (!this.#hopBackIn(snap, vp)) this.#dropBackIn(vp);
   }
 
   /** 模式一：从水平方向离开的，从最近的侧边跳回可见区内的台面 */
@@ -1163,6 +1172,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const g = this.#p.gravityPx * this.#scale;
     const sol = solveJump(startX, startY, landX, target.rect.y, g, h * 0.9, Infinity);
     if (!sol) return false;
+    this.#abandonRoute();
     s.x = startX;
     s.y = startY;
     s.facing = inward > 0 ? 1 : -1;
@@ -1171,17 +1181,40 @@ export class MotionLocomotion implements LocomotionAdapter {
     return true;
   }
 
-  /** 模式二：被滚走或掉出底边的，从可见区顶边原地落回 */
-  #dropBackIn(vp: PetWorld['viewport']): void {
+  /**
+   * 模式二：被滚走或掉出底边的，从可见区顶边落回。落点取可见区里离原地最近的一段台面的正上方；
+   * 可见区里一段能站的台面都没有就不落（返回 false），留在画外等下一轮。快照里压根没有台面时（页面尚未扫描完）照旧原地落下，
+   * 落到视口底边的虚拟地面上。
+   */
+  #dropBackIn(snap: PageSnapshot, vp: PetWorld['viewport']): boolean {
     const s = this.#cur;
     const vis = vp.visible;
     const hw = this.#hw();
-    s.x = clamp(s.x, vis.x + hw, vis.x + vis.width - hw);
+    const h = this.#h();
+    const lo = vis.x + hw;
+    const hi = vis.x + vis.width - hw;
+    let x = clamp(s.x, lo, hi);
+    if (snap.platforms.length > 0) {
+      let best: number | null = null;
+      for (const surf of surfacesOf(snap)) {
+        if (surf.y - h < vis.y || surf.y > vis.y + vis.height) continue;
+        const a = Math.max(surf.x0, lo);
+        const b = Math.min(surf.x1, hi);
+        if (b < a) continue;
+        const px = clamp(x, a, b);
+        if (best === null || Math.abs(px - x) < Math.abs(best - x)) best = px;
+      }
+      if (best === null) return false;
+      x = best;
+    }
+    this.#abandonRoute();
+    s.x = x;
     s.y = vis.y;
     s.vx = 0;
     s.vy = 0;
     this.#prev = { ...s };
     this.#fall(false);
+    return true;
   }
 
   // ───────────── 输出 ─────────────

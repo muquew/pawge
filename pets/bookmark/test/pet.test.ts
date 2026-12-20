@@ -44,6 +44,7 @@ const LINES: Readonly<Record<string, readonly [string, string]>> = {
   'line.hello.first': ['你好，这页由我来夹着', "Hi! I'll keep your place on this page."],
   'line.hello.again': ['书签还替你夹着呢', 'Your place is still marked.'],
   'line.hint.first': ['想看我的本事？右键点我。', 'Want to see my tricks? Right-click me.'],
+  'line.hint.firstTouch': ['想看我的本事？长按我。', 'Want to see my tricks? Press and hold me.'],
   'line.petted': ['嘿嘿，纸边要被你摸皱啦', "Hehe, you'll crease my edges."],
   'line.poked.annoyed': ['在读呢，别闹', 'Reading here. Shh.'],
   'line.thrown.dizzy': ['页码全乱了……', 'My page numbers are all mixed up...'],
@@ -188,6 +189,20 @@ describe('组装后的书签精灵', () => {
       fw.setSafety('avertGaze');
       drivePet(pet, fw, { fps: 60, seconds: 0.5 });
       expect(keys()).toContain('line.privacy.cover');
+      pet.unmount();
+    });
+  });
+
+  it('窄屏（手机）上的操作提示说长按，不提右键', async () => {
+    await withSeededRandom(9, async () => {
+      const pet = createBookmark();
+      const fw = createFakeWorld({ snapshot: createSnapshot({ viewport: { width: 390, height: 844 } }) });
+      await pet.mount(fw.world);
+      const keys = (): string[] => fw.bubbles.flatMap((b) => (b !== 'hide' && b.key !== undefined ? [b.key] : []));
+      drivePet(pet, fw, { fps: 60, seconds: 14 });
+      expect(keys()).toContain('line.hello.first');
+      expect(keys()).toContain('line.hint.firstTouch');
+      expect(keys()).not.toContain('line.hint.first');
       pet.unmount();
     });
   });

@@ -1160,6 +1160,7 @@ export interface PerceptionController {
 | `data-pawge-cue="<cueId>"` | 宠物走近或站上时触发 `hostCue` 彩蛋（大脑 P2 处理） |
 | `data-pawge-sensitive` | 敏感区：触发 `avertGaze`，子树禁签任何租约 |
 | `data-pawge-no-fx` | 允许站立与覆盖层效果，禁止 T1 / T2 作用于该子树 |
+| `data-pawge-avoid` | 留白区：整块成为 `keepClear` 回避区，宠物不在此出生、停留或闲逛，子树不作平台；伸到视口底边时地面在它下面断开（大标题、工具栏、卡片网格） |
 | `data-pawge-ignore` | 感知完全忽略该子树（不作平台、不作遮挡、不作目标） |
 | `data-pawge-occluder="front"` | 强制作为常前遮挡体（自定义吸顶栏等未被自动识别时） |
 | `data-pawge-material="<PlatformMaterial>"` | 覆盖自动推断的材质，用于让技能挑对反应（第 5.7 节） |

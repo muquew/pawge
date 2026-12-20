@@ -39,7 +39,7 @@ const PLUS = (
   </svg>
 );
 
-/** 工作台控制面板（蓝图 9.2）：宠物编排、技能检视、调试叠加、模拟、压力测试与诊断 */
+/** 工作台控制面板（蓝图 9.2）：宠物编排、技能检视、调试叠加、模拟、耐力考验与诊断 */
 export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: StudioRuntime; readonly flags: DebugFlags; readonly onFlags: (f: DebugFlags) => void }): JSX.Element {
   const { diag, slots } = useDiagnostics(runtime);
   // 手机上面板会盖住大半个试验场：默认收成一条标题栏，要用时再展开
@@ -95,12 +95,12 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
               <p className="sp-empty">页面上还没有宠物。</p>
             )}
             <div className="sp-quiet-row">
-              <button type="button" className="secondary" id="studio-add" onClick={() => void runtime.addDummy()} title="引擎自带的测试宠物，只有一个方块身体">
-                {PLUS}占位方块
+              <button type="button" className="secondary" id="studio-add" onClick={() => void runtime.addDummy()} title="引擎自带的练习宠物，只有一个方块身体">
+                {PLUS}小方块
               </button>
               {slots.length > 0 && (
-                <button type="button" className="secondary danger" id="studio-remove" onClick={() => void runtime.removeLast()}>
-                  请走最后一只
+                <button type="button" className="secondary" id="studio-remove" onClick={() => void runtime.removeLast()}>
+                  送最后一只回家
                 </button>
               )}
             </div>

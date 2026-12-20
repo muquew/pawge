@@ -775,7 +775,7 @@ export interface CharacterSpec {
 | --- | --- | --- |
 | `line.hello.first` | 你好呀，我在这页住下啦 / Hi! I'll be staying on this page. | ……你看得见我？ / ...You can see me? |
 | `line.hello.again` | 欢迎回来，上次读到哪儿了？ / Welcome back. Where were we? | 又是你！我记得你 / It's you again! I remember. |
-| `line.hint.first` | 点我、拖我，右键（长按）看看我会什么 / Tap me, drag me, right-click (or long-press) to see what I can do. | 同左 / same |
+| `line.hint.first` | 想看我的本事？右键点我。 / Want to see my tricks? Right-click me. | 同左 / same |
 | `line.petted` | 嘿嘿，纸边要被你摸皱啦 / Hehe, you'll crease my edges. | 咕噜…… / Purr... |
 | `line.poked.annoyed` | 别戳啦，在看书呢 / Hey, I'm reading here. | 再戳我就变成墙了 / Poke again and I'll turn into the wall. |
 | `line.thrown.dizzy` | 我的页码全乱了…… / My page numbers are all mixed up... | 天、天在转…… / The sky is spinning... |
@@ -1402,7 +1402,7 @@ export type SkillFrequency = 'off' | 'rare' | 'normal' | 'lively';
 
 **三、反馈与可发现性**
 
-**首次见面引导**：某只宠物在一个存储作用域内第一次出现时，出生落地后用一个气泡提示一次“点我、拖我、右键（触屏长按）看看我会什么”，并在菜单的“技能”项上显示一次小红点；之后不再提示（状态存于该宠物记忆）。引导由 `core` 统一负责（文案在底座词典，落地以 `emitState` 的 `stance: 'grounded'` 判定，状态存于该宠物作用域内的保留键 `pawge:onboarding`），对任何 `PetModule` 都生效，宠物无需实现。
+**首次见面引导**：某只宠物在一个存储作用域内第一次出现时，出生落地后用一个气泡提示一次“右键点我，看看我会什么”（触屏“长按我，看看我会什么”），并在菜单的“技能”项上显示一次小红点；之后不再提示（状态存于该宠物记忆）。引导由 `core` 统一负责（文案在底座词典，落地以 `emitState` 的 `stance: 'grounded'` 判定，状态存于该宠物作用域内的保留键 `pawge:onboarding`），对任何 `PetModule` 都生效，宠物无需实现。
 
 1. 起手时宠物头顶短暂显示技能名气泡（可在菜单关闭）；技能结束发出 `skill` 事件（第 7.4 节）。
 2. 无合适目标、租约被拒或中途让位时，宠物做“摊手 / 歪头”小表演并用一句台词说明（“这里没有能折的纸角”），绝不静默失败。

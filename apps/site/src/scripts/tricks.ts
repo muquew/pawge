@@ -41,6 +41,11 @@ export function startTricks(): void {
         else b.removeAttribute('aria-busy');
       }
     };
+    /** Pet pages: the card's still picture steps aside while the real pet performs on the card's element */
+    const playing = (skillId: string, on: boolean): void => {
+      const card = document.querySelector<HTMLElement>(`[data-skill-card="${CSS.escape(skillId)}"]`);
+      if (card) card.toggleAttribute('data-playing', on);
+    };
     const nameOf = (skillId: string): string => buttons.find((b) => b.dataset['skill'] === skillId)?.dataset['name'] ?? buttons.find((b) => b.dataset['skill'] === skillId)?.textContent.trim() ?? skillId;
     // Pet pages label their buttons “Play”: name the skill from its card heading instead
     for (const b of buttons) {
@@ -66,6 +71,7 @@ export function startTricks(): void {
         busy(e.petId, null);
         if (asked.get(key) === true) {
           asked.delete(key);
+          playing(e.skillId, false);
           say((e.stage === 'complete' ? m.complete : m.aborted) + nameOf(e.skillId));
         }
       }
@@ -92,10 +98,18 @@ export function startTricks(): void {
       // Marked before casting: the start event may fire while castSkill is still running
       const key = `${b.dataset['pet'] ?? ''}:${b.dataset['skill'] ?? ''}`;
       asked.set(key, false);
-      if (!pawge.director.castSkill(b.dataset['skill'], { slotId, ...(target ? { target } : {}) })) {
+      const skillId = b.dataset['skill'] ?? '';
+      playing(skillId, true);
+      if (!pawge.director.castSkill(skillId, { slotId, ...(target ? { target } : {}) })) {
         asked.delete(key);
+        playing(skillId, false);
         say(m.busy);
+        return;
       }
+      // Never got going (the pet was picked up on the way, say): put the still picture back
+      window.setTimeout(() => {
+        if (asked.get(key) === false) playing(skillId, false);
+      }, 8000);
     }
   });
 }

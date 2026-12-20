@@ -40,7 +40,7 @@ for (const skill of createChameleonSkills()) {
 const LINES: Readonly<Record<string, readonly [string, string]>> = {
   'line.hello.first': ['……你看得见我？', '...You can see me?'],
   'line.hello.again': ['……你又来了', '...You again.'],
-  'line.hint.first': ['点我、拖我，右键（长按）看看我会什么', 'Tap me, drag me, right-click (or long-press) to see what I can do.'],
+  'line.hint.first': ['想看我的本事？右键点我。', 'Want to see my tricks? Right-click me.'],
   'line.petted': ['咕噜……', 'Purr...'],
   'line.poked.annoyed': ['别、别看我，我是背景', "D-don't look at me, I'm the background."],
   'line.thrown.dizzy': ['天、天在转……', 'The sky is spinning...'],

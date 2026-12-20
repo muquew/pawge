@@ -16,11 +16,9 @@ export interface PetImage {
   readonly inCard?: boolean;
 }
 
-/** A skill card's picture: the pet mid-skill, plus (for the chameleon's badge heist) the badge it holds in its mouth */
+/** A skill card's picture: the pet at the moment that tells the skill, placed into the card's little scene by site.css */
 export interface SkillArt {
   readonly image: PetImage;
-  /** Something it carries, drawn by the page (site.css .carried puts it at the mouth the portrait script reports) */
-  readonly carries?: 'badge';
 }
 
 export interface PetArt {
@@ -32,7 +30,7 @@ export interface PetArt {
   readonly poses: ReadonlyArray<PetImage>;
   /** One picture per castable skill, for its card on the pet page */
   readonly skills: Readonly<Record<string, SkillArt>>;
-  /** Display scale of the skill pictures */
+  /** Display scale of the skill pictures (the chameleon's: 3 CSS px per art pixel) */
   readonly skillK: number;
   readonly stripK: number;
   readonly sheetK: number;
@@ -42,8 +40,8 @@ const img = (file: string, w: number, h: number, zh: string, en: string, inCard 
 
 const CHAMELEON_CAMO = img('chameleon-camo.png', 70, 64, '伪装', 'In disguise');
 const CHAMELEON_HANG = img('chameleon-hang.png', 60, 86, '尾巴倒挂', 'Hanging by its tail');
-const CHAMELEON_CATCH = img('chameleon-catch.png', 124, 64, '抓光标', 'Catching the cursor');
-const CHAMELEON_PULL = img('chameleon-pull.png', 106, 68, '拽按钮', 'Tugging a button');
+const CHAMELEON_CATCH = img('chameleon-catch.png', 136, 64, '抓光标', 'Catching the cursor');
+const CHAMELEON_PULL = img('chameleon-pull.png', 128, 68, '拽按钮', 'Tugging a button');
 
 export const PET_ART: Readonly<Record<'bookmark' | 'chameleon', PetArt>> = {
   bookmark: {
@@ -65,11 +63,12 @@ export const PET_ART: Readonly<Record<'bookmark' | 'chameleon', PetArt>> = {
     skills: {
       'stamp': { image: img('skill-stamp.png', 338, 422, '盖章', 'Stamping') },
       'fold-corner': { image: img('skill-fold-corner.png', 287, 424, '折角', 'Folding a corner') },
-      'magnifier': { image: img('skill-magnifier.png', 317, 407, '细看', 'Peering') },
+      'magnifier': { image: img('skill-magnifier.png', 259, 386, '细看', 'Peering') },
       'paper-plane': { image: img('skill-paper-plane.png', 704, 305, '纸飞机', 'Paper plane') },
-      'page-flip': { image: img('skill-page-flip.png', 464, 423, '翻页', 'Page turn') },
+      'page-flip': { image: img('skill-page-flip.png', 453, 441, '翻页', 'Page turn') },
+      'highlight': { image: img('skill-highlight.png', 409, 414, '划线', 'Highlighting') },
     },
-    skillK: 0.32,
+    skillK: 0.3,
   },
   chameleon: {
     pixel: true,
@@ -91,11 +90,11 @@ export const PET_ART: Readonly<Record<'bookmark' | 'chameleon', PetArt>> = {
       'camouflage': { image: CHAMELEON_CAMO },
       'cursor-catch': { image: CHAMELEON_CATCH },
       'tongue-pull': { image: CHAMELEON_PULL },
-      'tongue-glyph': { image: img('chameleon-glyph.png', 118, 64, '卷字', 'Snatching a letter') },
-      'badge-carry': { image: img('chameleon-carry.png', 70, 70, '叼徽章', 'Carrying a badge'), carries: 'badge' },
+      'tongue-glyph': { image: img('chameleon-glyph.png', 128, 68, '卷字', 'Snatching a letter') },
+      'badge-carry': { image: img('chameleon-carry.png', 70, 70, '叼徽章', 'Carrying a badge') },
       'tail-hang': { image: CHAMELEON_HANG },
     },
-    skillK: 1,
+    skillK: 1.5,
   },
 };
 

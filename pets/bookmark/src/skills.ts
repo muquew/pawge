@@ -213,7 +213,7 @@ function highlight(reader: ReaderWatch): SkillDefinition {
   const isText = semanticIs('text');
   const pause = new PauseGate(reader);
   return {
-    meta: { id: 'highlight', nameKey: 'skill.highlight.name', cooldownSec: 35, maxTier: 'overlay', trigger: 'auto', signature: false, userTargeting: false },
+    meta: { id: 'highlight', nameKey: 'skill.highlight.name', cooldownSec: 35, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: true },
     verbs: ['mark'],
     scoreSuitability: reactive(reader, ['mark'], isText, true, (snap) => (pause.open(snap, CLOSE_READ_MS) ? readingSpot(snap, isText) : null)),
     canTarget: only(isText, 'reason.highlight.target'),

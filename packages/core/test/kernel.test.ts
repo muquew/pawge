@@ -629,7 +629,7 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     await h.kernel.addPet(new ProbePet(h.log));
     await flushMicrotasks();
     h.frames(3);
-    const hints = h.rt.stage().calls.filter((c) => c.op === 'showBubble' && c.payload.text.startsWith('Click me'));
+    const hints = h.rt.stage().calls.filter((c) => c.op === 'showBubble' && c.payload.text.startsWith('Right-click me'));
     expect(hints).toHaveLength(1);
   });
 
@@ -638,7 +638,7 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     await h.kernel.addPet(new ProbePet(h.log, { id: 'b' }));
     await flushMicrotasks();
     h.frames(3);
-    const hints = h.rt.stage().calls.filter((c) => c.op === 'showBubble' && c.payload.text.startsWith('Click me'));
+    const hints = h.rt.stage().calls.filter((c) => c.op === 'showBubble' && c.payload.text.startsWith('Right-click me'));
     expect(hints).toHaveLength(1);
   });
 

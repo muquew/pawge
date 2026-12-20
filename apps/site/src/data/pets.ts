@@ -78,7 +78,7 @@ const SKILL_TEXT: Readonly<Record<string, { readonly desc: Bi; readonly demo: De
   'paper-plane': {
     demo: 'card',
     desc: { zh: '要去很远的卡片时，它把自己折成纸飞机，滑翔过去，落地再展开。', en: 'For a long trip it folds itself into a paper plane, glides across and unfolds on landing.' },
-    demoText: { zh: ['目的地', '它会折成纸飞机，滑翔到这张卡片上。'], en: ['Destination', 'It folds into a paper plane and glides onto this card.'] },
+    demoText: { zh: ['目的地', '它会折成纸飞机，落到这张卡上。'], en: ['Destination', 'It folds into a plane and lands here.'] },
   },
   'page-flip': {
     demo: 'page',
@@ -113,7 +113,7 @@ const SKILL_TEXT: Readonly<Record<string, { readonly desc: Bi; readonly demo: De
   'tail-hang': {
     demo: 'card',
     desc: { zh: '你往下滚了一大段再停下，它就爬到卡片底下，用尾巴倒挂着陪你读，看完再爬回去。', en: 'After a long scroll down and a pause, it climbs under a card and hangs there by its tail to read along, then climbs back.' },
-    demoText: { zh: ['一张有底边的卡片', '它会爬到底下，用尾巴倒挂着陪你读。'], en: ['A card with a bottom edge', 'It climbs underneath and hangs by its tail to read along.'] },
+    demoText: { zh: ['一张有底边的卡片', '它爬到底下，倒挂着陪你读。'], en: ['A card with a bottom edge', 'It hangs underneath to read along.'] },
   },
 };
 
@@ -133,6 +133,7 @@ const VARIANT_TEXT: Readonly<Record<string, { readonly name: Bi; readonly desc: 
 /** Where each castable skill is aimed on the home page's sample page (ids in pages/[lang]/index.astro); null: it needs no target */
 export const TRICK_TARGETS: Readonly<Record<string, string | null>> = {
   'stamp': '#t-para',
+  'highlight': '#t-para',
   'fold-corner': '#t-card',
   'magnifier': '#t-code',
   'paper-plane': '#t-card',

@@ -55,63 +55,72 @@ export interface TongueCells {
 
 /** 舌根这几格保持一格粗，接上精灵里原作那截一格粗的舌管，再往外才是两格粗 */
 const ROOT_THIN = 3;
+/** 黏球前面收细成一格的“脖子”有几格：舌头先粗后细，再接一颗黏球 */
+const NECK_CELLS = 2;
+
+/** 粘住时舌头中段比直线高出几格：短舌头几乎是直的，越长弯得越多（像甩出去的一根软鞭） */
+export function restingArc(n: number): number {
+  return n < 8 ? 0 : Math.max(1, Math.round(n * 0.1));
+}
 
 /**
- * 从舌根 (0, 0) 伸到 (tx, ty) 的舌头，按格算好。中心线是一条四连通的台阶线（布雷森汉姆画线，每走一步斜格补一格，
- * 墨线才包得严），sag 是中段往下垂几格（飞出途中有，伸直后为 0）。
- * 粘住时（flying = false）：舌身两格粗（平射时上一行亮粉、下一行舌粉，竖射时左亮右粉），舌尖一颗 5×5 去掉四角的
- * 圆黏球，球心就在目标点上，左上两格高光。
+ * 从舌根 (0, 0) 伸到 (tx, ty) 的舌头，按格算好。中心线沿一条弧走（bend 是中段往“上”那一侧鼓出几格，负数往下垂），
+ * 逐格四连通地连起来（墨线才包得严）。
+ * 粘住时（flying = false）：舌根几格一格粗，中段两格粗（平射时上一行亮粉、下一行舌粉，竖射时左亮右粉），
+ * 黏球前收成一格的脖子，舌尖一颗 5×5 去掉四角的圆黏球，球心就在目标点上，左上两格高光。
  * 飞出途中（flying = true）：舌身拉细成一格，黏球被甩成沿飞行方向 7 格长、3 格宽的长圆。
  * 外面一圈四邻墨线，舌根身后那一侧不画（那里接着精灵里原作的舌管）。
  */
-export function tongueCells(tx: number, ty: number, sag = 0, flying = false): TongueCells {
+export function tongueCells(tx: number, ty: number, bend = 0, flying = false): TongueCells {
   const key = (x: number, y: number): string => `${String(x)},${String(y)}`;
-  const line = new Map<string, Cell>();
-  const add = (m: Map<string, Cell>, x: number, y: number): void => {
-    m.set(key(x, y), [x, y]);
-  };
+  /** 中心线的格子，值里记着它在舌头上走到第几格（从舌根量起） */
+  const line = new Map<string, readonly [number, number, number]>();
   const flat = Math.abs(tx) >= Math.abs(ty);
   const n = Math.max(Math.abs(tx), Math.abs(ty));
-  const sx = tx >= 0 ? 1 : -1;
-  const sy = ty >= 0 ? 1 : -1;
-  const dx = Math.abs(tx);
-  const dy = Math.abs(ty);
-  let gx = 0;
-  let gy = 0;
-  let err = dx - dy;
+  const len = Math.hypot(tx, ty) || 1;
+  // 鼓出的方向：垂直于舌头、朝上的那一侧（竖着射时朝舌头前进方向的左手边）
+  let nx = ty / len;
+  let ny = -tx / len;
+  if (ny > 0 || (ny === 0 && nx > 0 && ty > 0)) {
+    nx = -nx;
+    ny = -ny;
+  }
+  const steps = Math.max(1, n * 3);
   let prev: Cell | null = null;
-  for (let i = 0; i <= n; i++) {
-    const cy = gy + Math.round(Math.sin((i / Math.max(1, n)) * Math.PI) * sag);
+  let walked = 0;
+  const put = (x: number, y: number): void => {
+    const k = key(x, y);
+    if (!line.has(k)) line.set(k, [x, y, walked++]);
+  };
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const lift = Math.sin(u * Math.PI) * bend;
+    const gx = Math.round(tx * u + nx * lift);
+    const gy = Math.round(ty * u + ny * lift);
     if (prev) {
       // 四连通：先横后竖（平射）或先竖后横（竖射）补上拐角那一格
       let px: number = prev[0];
       let py: number = prev[1];
-      while (px !== gx || py !== cy) {
-        if (flat ? px !== gx : py === cy) px += Math.sign(gx - px);
-        else py += Math.sign(cy - py);
-        add(line, px, py);
+      while (px !== gx || py !== gy) {
+        if (flat ? px !== gx : py === gy) px += Math.sign(gx - px);
+        else py += Math.sign(gy - py);
+        put(px, py);
       }
-    } else add(line, gx, cy);
-    prev = [gx, cy];
-    const e2 = 2 * err;
-    if (e2 > -dy) {
-      err -= dy;
-      gx += sx;
-    }
-    if (e2 < dx) {
-      err += dx;
-      gy += sy;
-    }
+    } else put(gx, gy);
+    prev = [gx, gy];
   }
-  // 两格粗：中心线是亮面，平射时往下、竖射时往右再铺一格舌粉（舌根那几格除外）
+  const total = Math.max(1, walked - 1);
+  const thinRoot = Math.max(ROOT_THIN, Math.round(total * 0.22));
+  /** 这一格该是两格粗的那段：舌根和脖子都只有一格 */
+  const thick = (w: number): boolean => !flying && w >= thinRoot && w <= total - 2 - NECK_CELLS;
+  // 两格粗：中心线是亮面，平射时往下、竖射时往右再铺一格舌粉
   const second = new Map<string, Cell>();
-  if (!flying)
-    for (const [x, y] of line.values()) {
-      if (Math.abs(x) + Math.abs(y) < ROOT_THIN) continue;
-      const ox = flat ? x : x + 1;
-      const oy = flat ? y + 1 : y;
-      if (!line.has(key(ox, oy))) add(second, ox, oy);
-    }
+  for (const [x, y, w] of line.values()) {
+    if (!thick(w)) continue;
+    const ox = flat ? x : x + 1;
+    const oy = flat ? y + 1 : y;
+    if (!line.has(key(ox, oy))) second.set(key(ox, oy), [ox, oy]);
+  }
   // 黏球：静止时是圆的，飞出时沿方向拉长（along 沿飞行方向，across 横过去）
   const ball = new Map<string, Cell>();
   const shine = new Map<string, Cell>();
@@ -122,14 +131,14 @@ export function tongueCells(tx: number, ty: number, sag = 0, flying = false): To
       if (Math.abs(a) === half && Math.abs(b) === wide) continue;
       const x = flat ? tx + a : tx + b;
       const y = flat ? ty + b : ty + a;
-      add(ball, x, y);
+      ball.set(key(x, y), [x, y]);
     }
   for (const [x, y] of [
     [tx - 1, ty - 1],
     [tx, ty - 1],
   ] as const)
-    if (ball.has(key(x, y))) add(shine, x, y);
-  const body = new Map([...line, ...second, ...ball]);
+    if (ball.has(key(x, y))) shine.set(key(x, y), [x, y]);
+  const body = new Map<string, Cell>([...[...line.entries()].map(([k, [x, y]]) => [k, [x, y]] as [string, Cell]), ...second, ...ball]);
   const outline = new Map<string, Cell>();
   for (const [x, y] of body.values())
     for (const [ox, oy] of [
@@ -143,9 +152,12 @@ export function tongueCells(tx: number, ty: number, sag = 0, flying = false): To
       if (body.has(key(cx, cy))) continue;
       // 舌根身后：精灵里原作的舌管从那里接过来
       if (cx * tx + cy * ty < 0 && Math.abs(cx) + Math.abs(cy) <= 1) continue;
-      add(outline, cx, cy);
+      outline.set(key(cx, cy), [cx, cy]);
     }
-  const lit = (c: Cell): boolean => line.has(key(c[0], c[1])) && !ball.has(key(c[0], c[1])) && !flying && Math.abs(c[0]) + Math.abs(c[1]) >= ROOT_THIN;
+  const lit = (c: Cell): boolean => {
+    const l = line.get(key(c[0], c[1]));
+    return l !== undefined && !ball.has(key(c[0], c[1])) && thick(l[2]);
+  };
   const all = [...body.values()].filter(([x, y]) => !shine.has(key(x, y)));
   return { outline: [...outline.values()], core: all.filter((c) => !lit(c)), light: all.filter(lit), shine: [...shine.values()] };
 }
@@ -156,6 +168,10 @@ const DARK_OUTLINE = toCss(darkThemeOutline(parseColor(TONGUE_OUTLINE)));
 export class TongueProp implements SkillRenderLayer {
   /** 0 = 收在嘴里，1 = 舌尖到达目标 */
   extension = 0;
+  /** 弧度倍数：1 = 粘住时的弧（restingArc），射出和收回时更弯 */
+  bendScale = 1;
+  /** 粘住后来回颤的那几格（加在弧上，衰减到 0） */
+  wobble = 0;
   #from: () => Point;
   #to: () => Point;
   readonly #scale: () => number;
@@ -194,12 +210,11 @@ export class TongueProp implements SkillRenderLayer {
     const tx = Math.round((t.x - a.x) / px);
     const ty = Math.round((t.y - a.y) / px);
     if (tx === 0 && ty === 0) return null;
-    const len = Math.hypot(t.x - a.x, t.y - a.y);
-    // 飞出途中按整格往下垂一点，伸到头时拉成直线
-    const sag = Math.round((Math.min(10, len * 0.05) * Math.max(0, 1 - this.extension)) / px);
+    // 中段鼓起的弧：射出、收回时更弯，粘住后颤两下再定住
+    const bend = Math.round(restingArc(Math.max(Math.abs(tx), Math.abs(ty))) * this.bendScale + this.wobble);
     // 还在飞（没到头或正弹回来）时舌头拉细、黏球甩长；粘住后才是两格粗、圆黏球
     const flying = this.extension < 0.97 || this.extension > 1.03;
-    const cells = tongueCells(tx, ty, sag, flying);
+    const cells = tongueCells(tx, ty, bend, flying);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     let x0 = 0;
@@ -237,17 +252,31 @@ export async function shoot(ctx: SkillExecutionContext, tongue: TongueProp, dura
   ctx.world.bubble.hide();
   await animate(ctx, durationSec, (u) => {
     tongue.extension = elasticOut(u);
+    // 甩出去时弯得多，到头时拉成粘住的那道弧
+    tongue.bendScale = 1 + 1.4 * (1 - u);
   });
   tongue.extension = 1;
+  tongue.bendScale = 1;
+  // 粘住的一下：舌身像橡皮筋一样上下颤两下再定住（不等它颤完，技能接着往下走）
+  void animate(ctx, 0.32, (u) => {
+    // 已经开始收回就不颤了
+    tongue.wobble = tongue.extension >= 0.97 ? 2.4 * Math.exp(-4.5 * u) * Math.cos(u * Math.PI * 5) : 0;
+  }).then(() => {
+    tongue.wobble = 0;
+  });
 }
 
-/** 收回：先快后慢 */
+/** 收回：先快后慢，一边缩一边软成弓形 */
 export async function retract(ctx: SkillExecutionContext, tongue: TongueProp, durationSec = 0.22): Promise<void> {
   const from = tongue.extension;
+  tongue.wobble = 0;
   await animate(ctx, durationSec, (u) => {
     tongue.extension = from * (1 - u) * (1 - u);
+    // 松开后舌头软下来，一边缩一边弯成弓
+    tongue.bendScale = 1 + 1.6 * u;
   });
   tongue.extension = 0;
+  tongue.bendScale = 1;
 }
 
 /** 0 → 1，中段略过冲再回弹（舌头像弹弓一样射出去） */

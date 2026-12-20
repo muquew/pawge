@@ -3,7 +3,7 @@
  * 用真实躯体后端按查询参数摆好姿态，确定性地推进到指定时刻，画在透明画布上，裁到绘制包围盒。
  * 参数：subject（bookmark / chameleon / dummy-box）、backend、pose、expression、size（站立高度 px）、
  * t（秒）、turn（-1..1，0 正面、0.5 侧前、1 侧面）、facing（1 / -1）、pad（留白 px）、dpr（倍率）；
- * 变色龙另有 tongue（舌头水平伸出 px）与 rise（每 px 上抬多少），并回传嘴的位置（裁剪后的像素坐标）；
+ * 变色龙另有 tongue（舌头水平伸出 px）、rise（每 px 上抬多少）与 bend（舌头弧度倍数），并回传嘴的位置（裁剪后的像素坐标）；
  * camo（如 ffe14a）让它拟态成这个颜色，和伪装技能走同一条调色通道。
  * scripts/render-portraits.mjs 读取 window.__pawgePortrait 拿到 PNG。
  */
@@ -105,6 +105,8 @@ async function render(): Promise<{ png: string; width: number; height: number; g
     if (tongue > 0) {
       const prop = new TongueProp(() => from, () => ({ x: from.x + facing * tongue, y: from.y - tongue * rise }), () => scale);
       prop.extension = 1;
+      // bend：舌头的弧度倍数（1 = 粘住时那道弧，0 = 拉直，更大 = 刚甩出去）
+      prop.bendScale = num('bend', 1);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       prop.renderForegroundProps(ctx);
     }

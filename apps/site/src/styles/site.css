@@ -462,40 +462,118 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .segmented input:checked + span { background: var(--paper); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
 .segmented input:focus-visible + span { outline: 2.5px solid var(--focus); outline-offset: 2px; }
 
-.skills { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+.skills { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
 @media (max-width: 900px) { .skills { grid-template-columns: 1fr; } }
-.skill { display: grid; grid-template-rows: auto 1fr auto; gap: 18px; padding: 28px; border-radius: var(--radius-lg); background: var(--paper-2); }
-.skill-head { display: grid; gap: 16px; }
-.skill-head p { margin-top: 8px; color: var(--ink-2); font-size: 16px; }
-/* The pet mid-skill, standing on the card's own baseline; pixel art scales by whole art pixels */
-.skill-art { position: relative; display: flex; align-items: flex-end; justify-self: start; min-height: 136px; }
-.skill-art img:not(.carried) { max-width: 100%; height: auto; }
-.skill-art.pixel { zoom: 2; min-height: 68px; }
-/* the badge it carries, centred just in front of its mouth: render-portraits.mjs prints the mouth of chameleon-carry.png (67,33) */
-.skill-art .carried { position: absolute; left: 68px; top: 26px; width: 14px; height: 14px; }
+.skill { display: flex; flex-direction: column; padding: 12px; border-radius: var(--radius-lg); background: var(--paper-2); }
+.skill-body { display: grid; flex: 1; align-content: start; justify-items: start; gap: 10px; padding: 20px 14px 12px; }
+.skill-body p { color: var(--ink-2); font-size: 16px; }
+.skill-body .play { margin-top: 8px; }
+.play::before { content: ""; width: 0; height: 0; border-left: 9px solid currentColor; border-top: 5.5px solid transparent; border-bottom: 5.5px solid transparent; }
 .skill h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font: 750 22px/1.2 var(--font-ui); letter-spacing: -0.02em; }
-.pill { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--ink-2); font: 600 12.5px/1 var(--font-ui); letter-spacing: 0; }
+.pill { display: inline-flex; align-items: center; height: 26px; padding: 0 11px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--ink-2); font: 650 13px/1 var(--font-ui); letter-spacing: 0; }
 .pill.mark { background: var(--mark); box-shadow: none; color: var(--mark-ink); }
-.skill-demo { display: grid; place-items: center start; min-height: 128px; padding: 22px; border-radius: var(--radius); background: var(--paper); box-shadow: inset 0 0 0 1px var(--rule); }
-.skill-demo h4 { font-family: var(--font-display); font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; }
-:lang(zh-CN) .skill-demo h4 { font-weight: 400; letter-spacing: 0; }
-.skill-demo p { color: var(--ink-2); font-size: 15.5px; }
-.skill-demo pre { padding: 12px 16px; border-radius: 10px; background: var(--ink); color: var(--paper); font: 14px/1.6 var(--mono); }
-.skill-demo button { height: 42px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--ink); color: var(--paper); font: 600 15px/1 var(--font-ui); }
-.demo-card, .demo-swatch { display: grid; gap: 6px; width: min(100%, 320px); padding: 16px 18px 18px; }
+
+/* A skill card opens on a little page with the pet caught mid-skill in it: the element it works on, and what it does
+   to it (the stamp, the dog-ear, the lens…). Everything stands on one floor line 30px up. When Play is pressed the
+   still picture steps aside and the real pet walks over to the same element. Pixel art is 3 CSS px per art pixel. */
+.scene { container-type: inline-size; position: relative; height: 236px; overflow: hidden; border-radius: 18px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--rule); }
+.scene::after { content: ""; position: absolute; right: 0; bottom: 29px; left: 0; height: 1.5px; background: var(--rule-2); }
+.scene-page > * { position: absolute; z-index: 1; margin: 0; }
+.scene-fx > *, .scene-pet { position: absolute; z-index: 2; }
+.scene-pet.pixel { image-rendering: pixelated; }
+.scene-fx, .scene-pet { transition: opacity 0.2s var(--ease); }
+.skill[data-playing] .scene-fx, .skill[data-playing] .scene-pet { opacity: 0; }
+.scene p { color: var(--ink-2); font-size: 15px; line-height: 1.6; }
+.scene h4 { font-family: var(--font-display); font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; }
+:lang(zh-CN) .scene h4 { font-weight: 400; letter-spacing: 0; }
+.scene pre { padding: 12px 16px; border-radius: 10px; background: var(--ink); color: var(--paper); font: 14px/1.6 var(--mono); }
+.scene button { height: 42px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--ink); color: var(--paper); font: 600 15px/1 var(--font-ui); transition: transform 0.2s var(--ease); }
+.demo-card, .demo-swatch { display: grid; align-content: start; gap: 6px; padding: 16px 18px; }
 .demo-card { border-radius: 12px; background: var(--paper); box-shadow: var(--lift-1); }
 .demo-card b { font: 700 16.5px/1.3 var(--font-ui); }
-.demo-card span { color: var(--ink-2); font-size: 15px; }
+.demo-card span { color: var(--ink-2); font-size: 14.5px; line-height: 1.5; }
 .demo-swatch { border-radius: 4px 4px 14px 4px; background: var(--mark); color: var(--mark-ink); box-shadow: 3px 3px 0 0 var(--ink); }
 .demo-swatch b { font: 400 22px/1.2 var(--font-display); }
 :lang(en) .demo-swatch b { font-weight: 700; font-size: 19px; letter-spacing: -0.02em; }
-.demo-swatch span { font-size: 15px; }
-.demo-spot { display: flex; align-items: center; gap: 14px; }
-.demo-spot::before { content: ""; flex: none; width: 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ink); background: radial-gradient(circle, var(--ink) 0 3px, transparent 3.5px); }
-.demo-page { display: grid; grid-template-columns: 1fr 1fr; width: min(100%, 320px); border-radius: 6px; background: var(--paper); box-shadow: var(--lift-1); }
+.demo-swatch span { font-size: 14.5px; }
+.demo-spot { display: flex; align-items: center; gap: 12px; }
+.demo-spot::before { content: ""; flex: none; width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ink); background: radial-gradient(circle, var(--ink) 0 3px, transparent 3.5px); }
+.demo-page { display: grid; grid-template-columns: 1fr 1fr; border-radius: 6px; background: var(--paper); box-shadow: var(--lift-1); }
 .demo-page span { padding: 18px 16px; color: var(--ink-2); font: 600 15px/1 var(--font-ui); }
 .demo-page span + span { border-left: 1.5px solid var(--ink); text-align: right; }
-.skill-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+.scene-note { font-size: 14.5px; }
+
+/* Read stamp: the paragraph it just finished, the red stamp at its end, the sprite mid-stomp beside it */
+.skill-stamp .scene-page p { left: 24px; right: 150px; bottom: 50px; }
+.scene-kicker { top: 28px; left: 24px; }
+.scene .scene-kicker { color: var(--ink-3); font: 650 13px/1.3 var(--font-ui); letter-spacing: 0.02em; }
+.fx-stamp { display: inline-block; margin-left: 8px; padding: 2px 7px; border: 2px solid var(--vermilion); border-radius: 5px; color: var(--vermilion); font: 800 13px/1.2 var(--font-ui); letter-spacing: 0.04em; transform: rotate(-9deg); transition: opacity 0.2s var(--ease); }
+.skill[data-playing] .fx-stamp { opacity: 0; }
+.skill-stamp .scene-pet { right: 40px; bottom: 25px; }
+/* Highlighter: the yellow line follows its ribbon along the sentence */
+.skill-highlight .scene-page p { top: 26px; right: 24px; left: 24px; }
+.skill:not([data-playing]) .swipe { background: linear-gradient(transparent 52%, var(--mark) 52% 94%, transparent 94%); color: var(--ink); }
+.skill-highlight .scene-pet { bottom: 23px; left: calc(50% - 10px); }
+/* Dog-ear: the corner it folded and the sprite still pulling it down */
+.skill-fold-corner .demo-card { bottom: 30px; left: 24px; width: min(66%, 340px); height: 82px; }
+.skill-fold-corner:not([data-playing]) .demo-card::after { content: ""; position: absolute; top: -1.5px; right: -1.5px; width: 28px; height: 28px; border-bottom-left-radius: 6px; background: linear-gradient(225deg, var(--paper) 0 calc(50% - 1px), var(--ink) calc(50% - 1px) calc(50% + 0.75px), var(--paper-3) calc(50% + 0.75px)); box-shadow: -1.5px 1.5px 0 0 var(--ink); }
+.skill-fold-corner .scene-pet { bottom: 104px; left: calc(24px + min(66%, 340px) - 118px); }
+/* Magnifier: a lens over the code, its handle in the sprite's hands */
+.skill-magnifier pre { bottom: 30px; left: 24px; }
+.lens { bottom: 26px; left: 168px; width: 58px; height: 58px; border-radius: 50%; background: rgba(255, 225, 74, 0.16); box-shadow: 0 0 0 3px var(--paper), 0 0 0 4.5px var(--ink); }
+.lens::after { content: ""; position: absolute; top: 50px; left: 48px; width: 34px; height: 7px; border-radius: 4px; background: var(--ink); transform: rotate(32deg); transform-origin: 0 50%; }
+.skill-magnifier .scene-pet { bottom: 19px; left: 254px; }
+/* Paper plane: gliding in on a dotted trail towards the card it will land on */
+.skill-paper-plane .demo-card { right: 24px; bottom: 30px; width: min(50%, 272px); height: 100px; }
+.trail { top: 56px; left: 0; overflow: visible; }
+.trail path, .whoosh path { fill: none; stroke: var(--ink-3); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1 7; }
+.skill-paper-plane .scene-pet { top: 20px; left: 116px; }
+/* Page turn: tumbling over from page 41 to 42 */
+.skill-page-flip .demo-page { bottom: 30px; left: 24px; width: min(70%, 340px); }
+.whoosh { top: 4px; left: calc(24px + min(70%, 340px) / 2 - 60px); }
+.skill-page-flip .scene-pet { top: 2px; left: calc(24px + min(70%, 340px) / 2 - 68px); }
+/* Camouflage: halfway through turning the note's yellow, head first */
+.skill-camouflage .demo-swatch { bottom: 30px; left: 24px; width: min(62%, 320px); height: 104px; }
+.skill-camouflage .scene-pet { bottom: 131px; left: calc(24px + min(62%, 320px) - 126px); }
+/* Cursor catch: tongue on the pointer's tip */
+.skill-cursor-catch .demo-spot { top: 26px; right: 24px; max-width: min(50%, 260px); }
+.skill-cursor-catch .scene-pet { bottom: 27px; left: 24px; }
+.cursor { bottom: 47px; left: 212px; overflow: visible; }
+.cursor path { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+/* Tongue tug: the button leans towards it on the end of a taut tongue */
+.skill-tongue-pull .scene-page button { bottom: 58px; left: 205px; }
+.skill-tongue-pull:not([data-playing]) .scene-page button { transform: translateX(-4px) rotate(-7deg); transform-origin: 90% 50%; }
+.skill-tongue-pull .scene-note { top: 26px; right: 24px; max-width: min(48%, 260px); }
+.skill-tongue-pull .scene-pet { bottom: 27px; left: 24px; }
+/* Letter snatch: one letter of the heading is already on its tongue */
+.skill-tongue-glyph h4 { top: 26px; right: 24px; left: 24px; }
+.skill-tongue-glyph:not([data-playing]) .taken { color: transparent; box-shadow: inset 0 -2px 0 var(--rule-2); }
+.skill-tongue-glyph .scene-pet { bottom: 27px; left: 24px; }
+.glyph { bottom: 112px; left: 206px; z-index: 3; color: var(--ink); font: 400 26px/1 var(--font-display); transform: rotate(-14deg); }
+:lang(en) .glyph { font-weight: 700; }
+/* Badge heist: the star's empty slot, and the star in its mouth */
+.skill-badge-carry .scene-page > img { bottom: 30px; left: 24px; }
+.skill-badge-carry .scene-page .shelf { bottom: 30px; left: 88px; display: flex; gap: 10px; }
+.shelf img { position: static; }
+/* The empty slot is drawn over the real star (which stays visible, so the pet can find it when Play is pressed;
+   52px because the page scanner skips anything narrower than 48px) */
+.slot { bottom: 30px; left: 24px; width: 52px; height: 52px; border-radius: 50%; background: var(--paper); outline: 2px dashed var(--ink-3); outline-offset: -2px; }
+.skill-badge-carry .scene-pet { bottom: 27px; left: 206px; }
+.skill-badge-carry .carried { bottom: 70px; left: 296px; z-index: 3; width: 24px; height: 24px; }
+/* Tail hang: under the card, hanging by its tail to read along */
+.skill-tail-hang .scene::after { display: none; }
+.skill-tail-hang .demo-card { top: 24px; left: 24px; width: min(64%, 330px); height: 84px; }
+.skill-tail-hang .scene-pet { top: 98px; left: calc(24px + min(64%, 330px) - 112px); }
+/* Phone-width scenes: the same pictures, pulled in so nothing runs off the right edge */
+@container (max-width: 420px) {
+  .skill-magnifier .lens { left: 136px; }
+  .skill-magnifier .scene-pet { left: 222px; }
+  .skill-paper-plane .demo-card { left: 24px; width: auto; height: auto; }
+  .skill-paper-plane .scene-pet { top: 6px; left: 64px; }
+  .skill-paper-plane .trail { top: 42px; left: -52px; }
+  .skill-tail-hang .demo-card { width: calc(100% - 48px); }
+  .skill-tail-hang .scene-pet { left: calc(100% - 136px); }
+}
 .skill-status { min-height: 1.6em; margin-top: 18px; color: var(--ink-3); font: 500 14.5px/1.5 var(--font-ui); }
 
 .traits-block { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 5vw, 80px); align-items: start; }
@@ -571,7 +649,7 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .prose a:hover { text-decoration-color: currentColor; }
 .prose pre { margin: 0 0 22px; padding: 16px 18px; border-radius: 14px; background: var(--ink); color: var(--paper); font: 13.5px/1.7 var(--mono); overflow-x: auto; }
 .prose pre code { background: none; box-shadow: none; padding: 0; color: inherit; font-size: inherit; }
-@media (prefers-color-scheme: dark) { .prose pre, .skill-demo pre, .sp-code { background: var(--paper-3); color: var(--ink); } }
+@media (prefers-color-scheme: dark) { .prose pre, .scene pre, .sp-code { background: var(--paper-3); color: var(--ink); } }
 .prose table { display: block; width: 100%; margin: 0 0 24px; border-collapse: collapse; overflow-x: auto; font-size: 15px; }
 .prose th, .prose td { padding: 11px 14px 11px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
 .prose th { color: var(--ink-3); font: 600 13px/1.3 var(--font-ui); }

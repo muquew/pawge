@@ -28,7 +28,8 @@ body { background: #ffffff; color: var(--ink); font: 400 21px/1.7 var(--text); -
 .film-card h2 { margin: 0; font: 700 27px/1.25 var(--display); letter-spacing: -0.012em; }
 :root:lang(zh-CN) .film-card h2 { font-weight: 400; font-size: 32px; letter-spacing: 0; }
 .film-card p { margin: 8px 0 0; font-size: 19px; line-height: 1.65; color: var(--ink-2); }
-#film-save { margin-top: 22px; height: 50px; padding: 0 28px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; font: 650 18px/1 "Bricolage Grotesque", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+/* the button sits at the card's right end: the chameleon below it on the nook shoots its tongue up at a slant, not straight up */
+#film-save { display: block; margin: 22px 0 0 auto; height: 50px; padding: 0 28px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; font: 650 18px/1 "Bricolage Grotesque", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
 .film-nook { background: var(--mark); }
 .film-nook h2 { font-size: 32px; }
 :root:lang(zh-CN) .film-nook h2 { font-size: 38px; }

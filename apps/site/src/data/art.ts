@@ -1,7 +1,9 @@
 /**
  * Pet pictures on the site. Every PNG is rendered from the real puppets by apps/studio/scripts/render-portraits.mjs;
  * the sizes here are the files' own pixel sizes (re-run the script and update them together). `k` factors scale them
- * for display: bookmark PNGs are rendered at 2x, the chameleon's at 2 image pixels per art pixel, scaled by whole numbers.
+ * for display. Bookmark PNGs are rendered at 2x and scaled freely. The chameleon's PNGs hold 2 image pixels per art pixel and
+ * go into the page at their natural size (k = 1): site.css scales them with CSS zoom by whole art pixels per breakpoint, so
+ * the pixel art stays crisp at every width instead of being squeezed by max-width.
  */
 import type { Lang } from '../i18n/ui';
 
@@ -28,33 +30,33 @@ const img = (file: string, w: number, h: number, zh: string, en: string): PetIma
 export const PET_ART: Readonly<Record<'bookmark' | 'chameleon', PetArt>> = {
   bookmark: {
     pixel: false,
-    portrait: img('bookmark.png', 760, 855, '书签精灵', 'Bookmark Sprite'),
-    portraitK: 0.42,
+    portrait: img('bookmark.png', 783, 876, '书签精灵', 'Bookmark Sprite'),
+    portraitK: 0.46,
     poses: [
-      img('bookmark-walk.png', 490, 669, '散步', 'Strolling'),
-      img('bookmark-read.png', 408, 628, '看书', 'Reading'),
-      img('bookmark-cheer.png', 515, 635, '欢呼', 'Cheering'),
-      img('bookmark-sleep.png', 652, 352, '睡觉', 'Asleep'),
-      img('bookmark-clip.png', 541, 679, '扶正回形针', 'Straightening its clip'),
-      img('bookmark-sit.png', 579, 594, '坐下歇会儿', 'Taking a seat'),
+      img('bookmark-walk.png', 509, 681, '散步', 'Strolling'),
+      img('bookmark-read.png', 397, 599, '陪你读', 'Reading along'),
+      img('bookmark-yawn.png', 499, 676, '打哈欠', 'Yawning'),
+      img('bookmark-plane.png', 923, 307, '纸飞机', 'Paper plane'),
+      img('bookmark-flip.png', 871, 540, '翻页', 'Page turn'),
+      img('bookmark-clip.png', 550, 679, '扶正回形针', 'Straightening its clip'),
     ],
     stripK: 0.13,
-    sheetK: 0.26,
+    sheetK: 0.32,
   },
   chameleon: {
     pixel: true,
-    portrait: img('chameleon.png', 70, 68, '像素变色龙', 'Pixel Chameleon'),
-    portraitK: 3,
+    portrait: img('chameleon.png', 70, 64, '像素变色龙', 'Pixel Chameleon'),
+    portraitK: 1,
     poses: [
       img('chameleon-walk.png', 70, 72, '散步', 'Strolling'),
-      img('chameleon-peek.png', 70, 60, '偷看', 'Peeking'),
-      img('chameleon-camo.png', 70, 60, '伪装', 'In disguise'),
-      img('chameleon-sleep.png', 70, 58, '睡觉', 'Asleep'),
-      img('chameleon-hang.png', 66, 92, '卷尾倒挂', 'Hanging by its tail'),
-      img('chameleon-stomp.png', 70, 64, '跺脚', 'Stomping'),
+      img('chameleon-camo.png', 70, 64, '伪装', 'In disguise'),
+      img('chameleon-shy.png', 70, 66, '害羞变粉', 'Blushing pink'),
+      img('chameleon-hang.png', 66, 92, '尾巴倒挂', 'Hanging by its tail'),
+      img('chameleon-catch.png', 130, 64, '抓光标', 'Catching the cursor'),
+      img('chameleon-sleep.png', 80, 56, '睡觉', 'Asleep'),
     ],
     stripK: 1,
-    sheetK: 2,
+    sheetK: 1,
   },
 };
 

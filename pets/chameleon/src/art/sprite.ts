@@ -421,11 +421,12 @@ function cheering(n: 3 | 4, lift: number): Grid {
 }
 
 /**
- * Hanging by the tail: the tail hooks over the edge, the body hangs upside down from it (hind feet gripping, front legs
- * dangling) and the head curls up to look out; it swings a little. Picked up: wide eye with a small pupil, mouth open,
- * tail curled, arms and legs flailing.
+ * Hanging by the tail: the whole chameleon upside down in one piece, the tail hooked over the edge and one hind foot
+ * gripping it, the crest pointing down and the snout tipped up and forward; the eye is drawn in (lid below, pupil
+ * looking up), so the upright eye overlays stay off. It swings a pixel each way. Picked up: held by the tail tip and
+ * dangling upside down, mouth open, the round eye wide with a pupil, all four legs paddling in turn.
  */
-const hanging = (): Array<() => Built> => range(4).map((n) => f(() => PW(`tailHang${String(n)}`)));
+const hanging = (): Array<() => Built> => range(4).map((n) => f(() => PW(`tailHang${String(n)}`), false));
 const kicking = (): Array<() => Built> => range(4).map((n) => f(() => PW(`picked${String(n)}`), false));
 
 /** Sitting: legs folded under, breathing by a pixel. */
@@ -474,13 +475,13 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   // Climb: upright against the wall on its right (PA2's head-up wind-up head), hand and foot take turns
   climb: { frames: range(4).map((n) => f(() => PW(`climb${String(n)}`), false)), ms: 85, gait: true, markers: { footDown: [0, 2] }, eyes: 'hidden' },
   // A chameleon hangs by its tail: upside down, the tail run up to a curl over the ledge, swaying
-  hang: { frames: hanging(), ms: [360, 300, 360, 300] },
+  hang: { frames: hanging(), ms: [360, 300, 360, 300], eyes: 'hidden' },
   sit: { frames: [sitting(0, 0), sitting(4, 0), sitting(8, 0), sitting(4, 0)], ms: 320 },
   // Lying down awake: PA2's squash frame pressed flat (legs folded away)
   lie: { frames: [f(() => fold(RN(5), 2)), f(() => fold(RN(5), 3))], ms: 900 },
   // Asleep: flat on its belly, eyes shut, a nose bubble that grows on the in-breath
   sleep: { frames: [f(() => PW('sleep0'), false), f(() => PW('sleep1'), false)], ms: 900, eyes: 'hidden' },
-  // Picked up by the tail: dangles upside down, curled right up toward whoever holds it, paws paddling
+  // Picked up by the tail: dangles upside down, mouth open and eye wide, all four legs paddling
   dragged: { frames: kicking(), ms: 110, eyes: 'hidden', mouth: 'baked' },
   thrown: { frames: [f(() => HT(2), false), f(() => HT(3), false)], ms: 100, eyes: 'hidden' },
   dizzy: { frames: [f(() => HT(3), false), f(() => shift(HT(3), 1, 0), false), f(() => HT(4), false), f(() => shift(HT(3), -1, 0), false)], ms: 150, eyes: 'hidden' },
@@ -532,7 +533,7 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   'x-camoFreeze': { frames: [f(() => fold(I(0), 1)), f(() => fold(I(0), 1)), f(() => fold(I(6), 1))], ms: [1400, 900, 1100] },
   // Eye swivel: up on its toes, the turret eye turning back, up, down and forward while the far eye flicks
   'x-eyeSwivel': { frames: range(4).map((n) => f(() => PW(`look${String(n)}`), false)), ms: [520, 420, 520, 380], eyes: 'hidden' },
-  'x-tailHang': { frames: hanging(), ms: [360, 300, 360, 300] },
+  'x-tailHang': { frames: hanging(), ms: [360, 300, 360, 300], eyes: 'hidden' },
 };
 
 class FrameTable {

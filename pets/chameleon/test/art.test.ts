@@ -108,15 +108,49 @@ describe('像素变色龙的 PixelPack（蓝图 2.3、2.5.2）', () => {
     for (const p of ['lick', 'pull', 'x-tongueShot', 'grab', 'catch']) expect(PACK.clips[p]?.mouth, p).toBe('baked');
   });
 
-  it('捂眼、背身、攀爬与被拎起用画好眼睛的帧（不叠眼睛）；倒挂时头朝上，照常叠眼睛；捂眼与背身的帧里眼睛是闭着的', () => {
-    for (const p of ['coverEyes', 'turnAway', 'climb', 'dragged']) expect(PACK.clips[p]?.eyes, p).toBe('hidden');
-    for (const p of ['x-tailHang', 'hang']) expect(PACK.clips[p]?.eyes, p).not.toBe('hidden');
+  it('捂眼、背身、攀爬、被拎起与倒挂用画好眼睛的帧（不叠眼睛）；捂眼与背身的帧里眼睛是闭着的', () => {
+    for (const p of ['coverEyes', 'turnAway', 'climb', 'dragged', 'x-tailHang', 'hang']) expect(PACK.clips[p]?.eyes, p).toBe('hidden');
     const white = CHAMELEON_PIXEL_INDEX['w'];
     for (const p of ['coverEyes', 'turnAway']) {
       for (const f of PACK.clips[p]?.frames ?? []) {
         const px = decodePixelFrame(PACK.frames[f] ?? '', PACK.width, PACK.height, PACK.bitsPerPixel);
         expect(px.includes(white ?? -1), p).toBe(false);
       }
+    }
+  });
+
+  it('倒挂与被拎起是整只倒过来的：每帧里头冠在眼睛下面，尾巴在最上面，整只是一块连着的剪影', () => {
+    const white = CHAMELEON_PIXEL_INDEX['w'] ?? -1;
+    for (const f of [...(PACK.clips['x-tailHang']?.frames ?? []), ...(PACK.clips['dragged']?.frames ?? [])]) {
+      const px = decodePixelFrame(PACK.frames[f] ?? '', PACK.width, PACK.height, PACK.bitsPerPixel);
+      const rows = (pred: (v: number) => boolean): number[] => {
+        const out: number[] = [];
+        for (let y = 0; y < PACK.height; y++) for (let x = 0; x < PACK.width; x++) if (pred(px[y * PACK.width + x] ?? 0)) out.push(y);
+        return out;
+      };
+      const eye = rows((v) => v === white);
+      const all = rows((v) => v !== 0);
+      expect(eye.length).toBeGreaterThan(0);
+      // the lowest painted row (the crest) is well below the eye, the top row (the tail hook) well above it
+      expect(Math.max(...all) - Math.max(...eye)).toBeGreaterThanOrEqual(6);
+      expect(Math.min(...eye) - Math.min(...all)).toBeGreaterThanOrEqual(20);
+      // one piece: every painted pixel is 4-connected to the rest
+      const seen = new Uint8Array(px.length);
+      const start = px.findIndex((v) => v !== 0);
+      const stack = [start];
+      seen[start] = 1;
+      let n = 0;
+      while (stack.length > 0) {
+        const i = stack.pop() ?? 0;
+        n++;
+        const x = i % PACK.width;
+        for (const j of [i - PACK.width, i + PACK.width, x > 0 ? i - 1 : -1, x < PACK.width - 1 ? i + 1 : -1]) {
+          if (j < 0 || j >= px.length || seen[j] === 1 || (px[j] ?? 0) === 0) continue;
+          seen[j] = 1;
+          stack.push(j);
+        }
+      }
+      expect(n).toBe(all.length);
     }
   });
 

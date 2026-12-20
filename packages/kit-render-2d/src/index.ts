@@ -54,7 +54,7 @@ export {
   type RigEase,
 } from './puppets/rig/rig-pack.js';
 export { PixelPuppet, createPixelPuppet, type PixelPuppetOptions } from './puppets/pixel/pixel-puppet.js';
-export { validatePixelPack, loadPixelPack, decodePixelFrame, encodePixelFrame, type PixelPackV1, type PixelColor, type PixelOverlay, type PixelChain, type PixelExpression, type PixelEye } from './puppets/pixel/pixel-pack.js';
+export { validatePixelPack, loadPixelPack, decodePixelFrame, encodePixelFrame, type PixelPackV1, type PixelColor, type PixelOverlay, type PixelChain, type PixelMoodTint, type PixelExpression, type PixelEye } from './puppets/pixel/pixel-pack.js';
 export { AtlasPuppet, createAtlasPuppet, type AtlasPuppetOptions } from './puppets/atlas/atlas-puppet.js';
 export { validateAtlasPack, loadAtlasPack, type AtlasPackV1, type AtlasFrame, type AtlasOverlay } from './puppets/atlas/atlas-pack.js';
 

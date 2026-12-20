@@ -445,6 +445,31 @@ describe('PixelPuppet', () => {
     p.dispose();
   });
 
+  it('心情色（moodTints）：没有拟态时按表情往心情色走一部分，换回无心情的表情后复原；拟态优先', () => {
+    const pack = { ...PIXEL, moodTints: { shy: { color: '#ff3399', strength: 0.6 } } };
+    expect(validatePixelPack(pack)).toEqual([]);
+    expect(validatePixelPack({ ...PIXEL, moodTints: { shy: { color: 'pink', strength: 0.6 } } }).join('\n')).toContain('moodTints');
+    expect(validatePixelPack({ ...PIXEL, moodTints: { shy: { color: '#ff3399', strength: 2 } } }).join('\n')).toContain('moodTints');
+    const p = new PixelPuppet({ character, pack });
+    p.mount(TEST_VIEWPORT);
+    const g = 2;
+    const bodyX = 400 + (6 - 12) * g;
+    const bodyY = 600 + (14 - 32) * g;
+    const sample = (expression: string, extra: Parameters<typeof frameInput>[1] = {}): [number, number, number] => {
+      run(p, 'idle', 2, { x: 400, y: 600, expression, ...extra });
+      const c = canvas();
+      p.render2D(c.ctx, TEST_VIEWPORT);
+      return c.rgbAt(bodyX, bodyY);
+    };
+    const plain = sample('neutral');
+    const shy = sample('shy');
+    expect(shy[0]).toBeGreaterThan(plain[0] + 20);
+    expect(sample('neutral')).toEqual(plain);
+    const camo = sample('shy', { paletteOverride: [40, 200, 60] });
+    expect(camo[1]).toBeGreaterThan(camo[0]);
+    p.dispose();
+  });
+
   it('PixelPack 校验：夹具合格；颜色超出位深、帧数据不足、叠加帧越界都被拒收', () => {
     expect(validatePixelPack(PIXEL)).toEqual([]);
     expect(validatePixelPack({ ...PIXEL, bitsPerPixel: 2 }).join('\n')).toContain('最多 3 色');

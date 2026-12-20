@@ -23,6 +23,8 @@ export interface PuppetFrameInput {
   readonly chainMoodScale: { readonly stiffness: number; readonly amplitude: number };
   /** 整体拟态目标色（sRGB 0-255）；后端把它按色板令牌映射混合（第 2.4 节第 5 条），null 表示还原 */
   readonly paletteOverride?: readonly [number, number, number] | null | undefined;
+  /** 向 paletteOverride 变过去的程度，0 – 1，缺省 1（整体拟态）；小于 1 时只是带上一层那个颜色（害羞泛粉、睡久了随了台面） */
+  readonly paletteStrength?: number | undefined;
   readonly squashStretch: { readonly sx: number; readonly sy: number; readonly tiltRad: number };
   readonly groundDistancePx: number; // 供 RenderPipeline 统一绘制接触阴影（第 2.4 节第 2 条）
 }
@@ -99,6 +101,16 @@ export interface LocomotionAdapter {
   step(dt: number, snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): LocomotionSnapshot;
   /** 漫游离场（roamExit）：走出指定视口边缘，期间暂停离屏回归；拖拽或任何新的移动指令取消离场。未实现时宠物原地淡出 */
   exitThroughEdge?(edge: 'left' | 'right'): boolean;
+  /**
+   * 滑翔（可选）：从当前台面起飞，以远低于跳跃的重力飘向目标台面并落在上面（书签精灵折成纸飞机）。
+   * 不在台面上、目标不可站或够不着时返回 false；飞行中任何新的移动指令或拖拽都会取消滑翔、改为自由下落。
+   */
+  glideTo?(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined }): boolean;
+  /**
+   * 倒挂（可选）：从站着的台面翻到它的底边下面挂住（变色龙用尾巴勾住卡片下沿），x 为挂的位置。
+   * 挂着时 stance 为 climbing、位置跟着台面滚动；台面离开视口或任何新的移动指令都会让它松开落下。
+   */
+  hangUnder?(platformId: EntityId, x: number): boolean;
   /** 漫游入场（roamEnter）：从指定边缘外侧进入，优先跳上与 yRatio 高度最接近的台面，否则沿地面走入。未实现时按 spawn 出生 */
   enterFromEdge?(edge: 'left' | 'right', yRatio: number, vxSign: -1 | 1, snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void;
 }
@@ -297,6 +309,16 @@ export interface ModularPetConfig {
    * 例如 `{ sleep: [['x-curlSleep', 0.7]] }`。每条决策只抽一次；概率和不足 1 的部分保留原姿态。
    */
   readonly poseStyle?: Readonly<Record<string, ReadonlyArray<readonly [string, number]>>> | undefined;
+  /**
+   * 按场合挑姿态（可选，先于 poseStyle）：返回私有姿态名，或 null 交给 poseStyle。
+   * 例如书签精灵睡觉时站在卡片上就插进卡片里睡，脚下没有卡片就卷成纸卷。
+   */
+  readonly stylePose?: ((pose: string, ctx: { readonly snapshot: PageSnapshot; readonly loco: LocomotionSnapshot }) => string | null) | undefined;
+  /**
+   * 随了脚下台面的颜色（可选，变色龙）：睡着后 sleepSec 秒内拟态强度从 0 升到 sleepMax，醒来时颜色退回；
+   * poses 里的姿态（例如捂眼）一摆出来就按给定强度变成台面的颜色。技能自己的拟态优先。
+   */
+  readonly surfaceTint?: { readonly sleepSec: number; readonly sleepMax: number; readonly poses?: Readonly<Record<string, number>> | undefined } | undefined;
   /** 宠物音色（第 6.3 节）：叠加到大脑微音效与技能音效的 playPreset 参数上 */
   readonly voice?: PetVoice | undefined;
   readonly preload?: (() => Promise<void>) | undefined;

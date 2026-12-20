@@ -1,8 +1,8 @@
-import type { BrainDecision, MindAdapter, SkillDefinition } from '@pawge/contracts';
+import type { BrainDecision, MindAdapter, PuppetFrameInput, SkillDefinition } from '@pawge/contracts';
 import { createModularPet } from '@pawge/kit-skills';
 import { createFakeWorld, describePetModuleConformance, describeSkillConformance, entityId, withSeededRandom, type FakeWorld } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { BoxMind, DUMMY_CHARACTER, DUMMY_CONFIG } from '../src/index.js';
+import { BoxMind, BoxPuppet, DUMMY_CHARACTER, DUMMY_CONFIG } from '../src/index.js';
 
 /** 经 createModularPet 组装的灰盒 + 一个按压技能：验证粘合层把技能、安全裁决与内核事件串起来 */
 function pressSkill(opts: { signature?: boolean; durationSec?: number } = {}): SkillDefinition {
@@ -191,5 +191,113 @@ describe('姿态个性化 poseStyle（蓝图 2.5.2）', () => {
       expect(fw.states.at(-1)?.action).toBe(expected);
       pet.unmount();
     }
+  });
+});
+
+describe('按场合挑姿态与随台面变色', () => {
+  class SitMind extends BoxMind {
+    #sent = false;
+    override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+      const out = super.step(dt, ctx);
+      if (this.#sent) return { ...out, decision: null };
+      this.#sent = true;
+      const decision: BrainDecision = { type: 'pose', pose: 'sit', expression: 'neutral', gaze: null, durationSec: 5 };
+      return { ...out, decision };
+    }
+  }
+
+  /** 不再自己拿主意的大脑：睡下后不会被新的决策叫醒 */
+  class QuietMind extends BoxMind {
+    override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+      return { ...super.step(dt, ctx), decision: null };
+    }
+  }
+
+  class SpyPuppet extends BoxPuppet {
+    readonly inputs: PuppetFrameInput[] = [];
+    override step(dt: number, input: PuppetFrameInput): void {
+      this.inputs.push(input);
+      super.step(dt, input);
+    }
+  }
+
+  it('stylePose 看场合先挑：返回私有姿态就用它，返回 null 时退回 poseStyle 概率表', async () => {
+    for (const [onPlatform, expected] of [[true, 'wave'], [false, 'press']] as const) {
+      const pet = createModularPet({
+        ...DUMMY_CONFIG,
+        skills: [],
+        createMind: () => new SitMind(),
+        stylePose: (pose, { loco }) => (pose === 'sit' && onPlatform && loco.anchorPlatformId !== null ? 'wave' : null),
+        poseStyle: { sit: [['press', 1]] },
+      });
+      const fw = createFakeWorld();
+      await pet.mount(fw.world);
+      await run(pet, fw, 0.5);
+      expect(fw.states.at(-1)?.action).toBe(expected);
+      pet.unmount();
+    }
+  });
+
+  it('surfaceTint：睡得越久越接近脚下台面的颜色（封顶 sleepMax），醒来立刻褪掉', async () => {
+    let puppet: SpyPuppet | null = null;
+    const pet = createModularPet({
+      ...DUMMY_CONFIG,
+      skills: [],
+      createMind: () => new QuietMind(),
+      createPuppet: () => (puppet = new SpyPuppet({ character: DUMMY_CHARACTER })),
+      surfaceTint: { sleepSec: 2, sleepMax: 0.8, poses: { coverEyes: 1 } },
+    });
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    await run(pet, fw, 0.3);
+    const spy = puppet as SpyPuppet | null;
+    if (!spy) throw new Error('puppet not created');
+    expect(spy.inputs.at(-1)?.paletteOverride ?? null).toBeNull();
+    expect(pet.onDirectorCommand({ type: 'rest', asleep: true }, fw.world)).toBe(true);
+    await run(pet, fw, 1);
+    const early = spy.inputs.at(-1);
+    expect(early?.paletteOverride).toEqual([255, 255, 255]);
+    expect(early?.paletteStrength ?? 0).toBeGreaterThan(0.2);
+    expect(early?.paletteStrength ?? 1).toBeLessThan(0.6);
+    await run(pet, fw, 3);
+    expect(spy.inputs.at(-1)?.paletteStrength).toBeCloseTo(0.8, 5);
+    pet.onInteraction({ type: 'doubleTap', x: 0, y: 0 }, fw.world);
+    await run(pet, fw, 0.1);
+    expect(spy.inputs.at(-1)?.paletteOverride ?? null).toBeNull();
+    pet.unmount();
+  });
+
+  it('surfaceTint.poses：摆出指定姿态时立刻整只随了台面色，换姿态就褪掉', async () => {
+    class CoverMind extends BoxMind {
+      #sent = false;
+      override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+        const out = super.step(dt, ctx);
+        if (this.#sent) return { ...out, decision: null };
+        this.#sent = true;
+        const decision: BrainDecision = { type: 'pose', pose: 'coverEyes', expression: 'shy', gaze: null, durationSec: 1 };
+        return { ...out, decision };
+      }
+    }
+    let puppet: SpyPuppet | null = null;
+    const pet = createModularPet({
+      ...DUMMY_CONFIG,
+      skills: [],
+      createMind: () => new CoverMind(),
+      createPuppet: () => (puppet = new SpyPuppet({ character: DUMMY_CHARACTER })),
+      surfaceTint: { sleepSec: 2, sleepMax: 0.8, poses: { coverEyes: 1 } },
+    });
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    await run(pet, fw, 0.5);
+    const spy = puppet as SpyPuppet | null;
+    if (!spy) throw new Error('puppet not created');
+    const covered = spy.inputs.at(-1);
+    expect(covered?.pose).toBe('coverEyes');
+    expect(covered?.paletteOverride).toEqual([255, 255, 255]);
+    expect(covered?.paletteStrength).toBe(1);
+    await run(pet, fw, 1);
+    expect(spy.inputs.at(-1)?.pose).not.toBe('coverEyes');
+    expect(spy.inputs.at(-1)?.paletteOverride ?? null).toBeNull();
+    pet.unmount();
   });
 });

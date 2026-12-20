@@ -34,7 +34,18 @@ export interface PixelPackV1 {
   readonly eyes?: ReadonlyArray<PixelEye> | undefined;
   /** 拟态换色时新颜色从头到尾扫过全身的时长（秒）；缺省或 0 为整体渐变 */
   readonly paletteSweepSec?: number | undefined;
+  /**
+   * 心情写在颜色上（变色龙）：某个表情下全身带上一层颜色，strength 是向它变过去的程度（0 – 1）。
+   * 换表情时新颜色同样从头到尾扫过去；技能或睡眠给出的整体拟态优先。
+   */
+  readonly moodTints?: Readonly<Record<string, PixelMoodTint>> | undefined;
   readonly chains?: ReadonlyArray<PixelChain> | undefined;
+}
+
+export interface PixelMoodTint {
+  /** #rrggbb */
+  readonly color: string;
+  readonly strength: number;
 }
 
 /**
@@ -175,6 +186,15 @@ export function validatePixelPack(raw: unknown): string[] {
       });
   }
   if (r['paletteSweepSec'] !== undefined && (!finite(r['paletteSweepSec']) || r['paletteSweepSec'] < 0)) p.push('paletteSweepSec 必须是非负数');
+  if (r['moodTints'] !== undefined) {
+    if (typeof r['moodTints'] !== 'object' || r['moodTints'] === null) p.push('moodTints 必须是对象');
+    else
+      for (const [e, raw] of Object.entries(r['moodTints'] as Record<string, unknown>)) {
+        const o = (raw ?? {}) as Record<string, unknown>;
+        if (typeof o['color'] !== 'string' || !/^#[0-9a-f]{6}$/i.test(o['color'])) p.push(`moodTints.${e} 的 color 必须是 #rrggbb`);
+        if (!finite(o['strength']) || o['strength'] < 0 || o['strength'] > 1) p.push(`moodTints.${e} 的 strength 必须在 [0, 1]`);
+      }
+  }
   if (r['clips'] && typeof r['clips'] === 'object')
     for (const [name, c] of Object.entries(r['clips'] as Record<string, unknown>)) {
       const look = (c as Record<string, unknown> | null)?.['look'];

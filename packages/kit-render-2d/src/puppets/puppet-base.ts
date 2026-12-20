@@ -265,7 +265,8 @@ export abstract class PuppetBase implements PuppetAdapter {
     // 眼珠偏移换算到角色局部空间（局部坐标默认朝右，镜像时水平方向取反）
     this.gaze = { ...g, eyeX: g.eyeX * this.mirror };
     this.expression = this.#blender.step(dt, this.#expr(input.expression), input.blinkMode);
-    this.palette.step(dt, this.capabilities.paletteOverride ? input.paletteOverride : null, this.viewport?.theme ?? 'light');
+    const tint = this.paletteTarget(input);
+    this.palette.step(dt, tint.rgb, this.viewport?.theme ?? 'light', tint.strength);
 
     this.#updateMatrices(input);
     this.#stepChains(dt, input);
@@ -275,6 +276,12 @@ export abstract class PuppetBase implements PuppetAdapter {
       this.#visualKey = key;
       this.#version++;
     }
+  }
+
+  /** 这一帧要变过去的颜色与程度：缺省就是输入里的整体拟态；像素后端在没有拟态时换成表情的心情色 */
+  protected paletteTarget(input: PuppetFrameInput): { readonly rgb: readonly [number, number, number] | null; readonly strength: number } {
+    const rgb = this.capabilities.paletteOverride ? (input.paletteOverride ?? null) : null;
+    return { rgb, strength: rgb ? Math.min(1, Math.max(0, input.paletteStrength ?? 1)) : 1 };
   }
 
   render2D(ctx: CanvasRenderingContext2D, _viewport?: PetWorld['viewport']): void {

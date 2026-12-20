@@ -60,6 +60,8 @@ export class PixelPuppet extends PuppetBase {
   #sweep: number | null = null;
   readonly #sweepFrom: string[];
   readonly #sweepTo: string[];
+  /** 表情 → 心情色（PixelPackV1.moodTints，预先解析） */
+  readonly #moods = new Map<string, { readonly rgb: Rgb; readonly strength: number }>();
 
   constructor(opts: PixelPuppetOptions) {
     const pack = loadPixelPack(opts.pack);
@@ -84,6 +86,7 @@ export class PixelPuppet extends PuppetBase {
     this.#sweepTo = this.#colors.slice();
     this.#random = opts.random ?? Math.random;
     this.#eyes = (pack.eyes ?? []).map(() => ({ x: 0, y: 0, wx: 0, wy: 0, wait: 0 }));
+    for (const [e, m] of Object.entries(pack.moodTints ?? {})) this.#moods.set(e, { rgb: parseColor(m.color), strength: m.strength });
     this.#refreshColors();
   }
 
@@ -137,8 +140,15 @@ export class PixelPuppet extends PuppetBase {
     }
   }
 
+  protected override paletteTarget(input: PuppetFrameInput): { readonly rgb: readonly [number, number, number] | null; readonly strength: number } {
+    const base = super.paletteTarget(input);
+    if (base.rgb || !this.capabilities.paletteOverride) return base;
+    const mood = this.#moods.get(input.expression);
+    return mood ? { rgb: mood.rgb, strength: mood.strength } : base;
+  }
+
   #stepSweep(dt: number, input: PuppetFrameInput): void {
-    const o = this.capabilities.paletteOverride ? input.paletteOverride : null;
+    const o = this.paletteTarget(input).rgb;
     const key = o ? `${String(o[0])},${String(o[1])},${String(o[2])}` : '';
     const sec = this.#pack.paletteSweepSec ?? 0;
     if (key !== this.#overrideKey) {

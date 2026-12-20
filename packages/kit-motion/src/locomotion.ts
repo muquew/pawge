@@ -14,6 +14,11 @@ export interface MotionLocomotionOptions {
   readonly params?: Partial<MotionParams> | undefined;
   /** 随机源（出生选址、软排斥抖动）；测试可注入种子随机 */
   readonly random?: (() => number) | undefined;
+  /**
+   * 步行时的速度节奏：按步态相位（0–1）给出速度倍数，例如变色龙迈一步、晃两下再迈下一步。
+   * 只作用于步行（奔跑、离场冲刺不受影响）；结果钳在 0.15–2 之间，保证不会停住不走
+   */
+  readonly walkPulse?: ((gaitPhase: number) => number) | undefined;
 }
 
 type Stance = LocomotionSnapshot['stance'];
@@ -42,6 +47,24 @@ interface Flight {
   readonly targetId: EntityId | null;
   /** 被用户抛出：受空阻、可高速落地二次弹跳 */
   readonly thrown: boolean;
+  /** 滑翔：重力打折（默认 1） */
+  readonly gravityScale?: number | undefined;
+  /** 滑翔途中只落在目标台面上，飞过别的卡片不停；越过目标下沿后恢复正常落地 */
+  onlyTarget?: boolean | undefined;
+}
+
+/**
+ * 倒挂在台面下沿：从上沿一端扣住侧边 → 爬下侧边 → 沿下沿挪到挂点 → 挂住（随页面滚动）；
+ * 收到别的移动指令时原路返回：沿下沿挪回侧边，再按普通攀爬翻上台面
+ */
+interface Hang {
+  readonly id: EntityId;
+  /** 从哪一侧下去：-1 左侧边，1 右侧边 */
+  readonly side: -1 | 1;
+  phase: 'latch' | 'down' | 'under' | 'hold' | 'back';
+  t: number;
+  /** 挂点相对台面左缘的横向偏移 */
+  readonly dx: number;
 }
 
 interface Climb {
@@ -72,6 +95,11 @@ const DRAG_FOLLOW = 0.7;
 const SWING_K = 90;
 const SWING_C = 2 * Math.sqrt(SWING_K) * 0.35;
 const DRAG_SMOOTH = 1 - Math.exp(-FIXED_DT / 0.1);
+/** 滑翔的水平速度（px/s，× scale）与起飞时抬起的高度（× 身高） */
+const GLIDE_SPEED_PX = 320;
+const GLIDE_RISE_RATIO = 0.3;
+/** 倒挂：沿下沿横挪的速度 = 攀爬速度 × 该倍数 */
+const HANG_SHUFFLE_RATIO = 0.8;
 
 /**
  * 帧率无关空间运动（蓝图 8.3）：120Hz 固定子步 + 线性插值；智能出生、多宠 72px 软排斥与预约栖息点、
@@ -83,6 +111,7 @@ export class MotionLocomotion implements LocomotionAdapter {
   readonly #widthRatio: number;
   readonly #p: MotionParams;
   readonly #random: () => number;
+  readonly #walkPulse: ((gaitPhase: number) => number) | null;
   readonly #spawner = new SmartSpawnSolver();
   #cur: Phys = blank();
   #prev: Phys = blank();
@@ -94,6 +123,7 @@ export class MotionLocomotion implements LocomotionAdapter {
   #path: PathStep[] = [];
   #flight: Flight | null = null;
   #climb: Climb | null = null;
+  #hang: Hang | null = null;
   #pendingHop: { vy: number; vx: number } | null = null;
   #dragTarget: { x: number; y: number } | null = null;
   #dragVx = 0;
@@ -110,6 +140,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#widthRatio = opts.widthRatio ?? 0.75;
     this.#p = { ...MOTION_PARAMS, ...opts.params };
     this.#random = opts.random ?? Math.random;
+    this.#walkPulse = opts.walkPulse ?? null;
   }
 
   // ───────────── 尺寸换算 ─────────────
@@ -168,6 +199,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#path = [];
     this.#flight = null;
     this.#climb = null;
+    this.#hang = null;
     this.#pendingHop = null;
     this.#dragTarget = null;
     this.#peek = null;
@@ -185,6 +217,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#path = [];
     if (this.#cur.stance === 'climbing') this.#fall(false);
     this.#climb = null;
+    this.#hang = null;
     this.#roam = { edge, gone: false };
     this.#nav = { kind: 'point', x: this.#exitX(edge), speed: this.#exitSpeed(edge) };
     this.#refreshRoam();
@@ -268,6 +301,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (this.#cur.stance === 'dragged') return false;
     this.#roam = null;
     this.#clearPeek();
+    this.#releaseHang();
     this.#path = [];
     this.#nav = { kind: 'point', x, speed: opts?.speed === 'run' ? this.#p.runSpeedPx : this.#p.walkSpeedPx };
     return true;
@@ -278,13 +312,72 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (!target || !standable(target) || this.#cur.stance === 'dragged') return false;
     this.#roam = null;
     this.#clearPeek();
+    this.#releaseHang();
     return this.#beginNav(target, opts?.anchorRatio ?? 0.5, opts?.preferClimb ?? false, null);
+  }
+
+  /**
+   * 滑翔到目标台面（纸飞机）：轻轻抬起，再以约 320px/s 的水平速度、打折的重力缓缓落到目标上；
+   * 途中飞过别的卡片不停。必须站在台面上才能起飞
+   */
+  glideTo(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined }): boolean {
+    const s = this.#cur;
+    const target = findPlatform(this.#snap, platformId);
+    if (!target || !standable(target) || s.stance !== 'grounded' || target.id === s.anchor) return false;
+    const goalX = this.#perchX(target, opts?.anchorRatio ?? 0.5);
+    const dx = goalX - s.x;
+    const drop = target.rect.y - s.y; // 正数 = 目标更低
+    const h = this.#h();
+    const rise = Math.max(GLIDE_RISE_RATIO * h, -drop + GLIDE_RISE_RATIO * h);
+    const time = Math.max(0.6, Math.abs(dx) / (GLIDE_SPEED_PX * this.#scale));
+    // 已知飞行时间与弧顶高度，反解等效重力：y(T) = vy·T + ½gT² = drop，vy = −√(2g·rise)
+    const u = (Math.sqrt(2 * rise) + Math.sqrt(2 * (rise + drop))) / time;
+    const g = this.#p.gravityPx * this.#scale;
+    const gEff = clamp(u * u, g * 0.04, g);
+    const vy = -Math.sqrt(2 * gEff * rise);
+    const tUp = -vy / gEff;
+    const tDown = Math.sqrt((2 * (rise + drop)) / gEff);
+    this.#roam = null;
+    this.#clearPeek();
+    this.#nav = null;
+    this.#path = [];
+    s.facing = dx < 0 ? -1 : 1;
+    this.#launch(dx / (tUp + tDown), vy, target.id, false);
+    this.#flight = { targetId: target.id, thrown: false, gravityScale: gEff / g, onlyTarget: true };
+    return true;
+  }
+
+  /**
+   * 倒挂在所站台面的下沿，挂点横坐标 x。从离 x 较近的一侧爬下去；挂住后 inTransit 为 false。
+   * 之后任何移动指令（moveToPoint、navigateToPlatform、glideTo、abortTransit 等）都会先原路爬回台面
+   */
+  hangUnder(platformId: EntityId, x: number): boolean {
+    const s = this.#cur;
+    const p = findPlatform(this.#snap, platformId);
+    if (!p || s.stance !== 'grounded' || s.anchor !== platformId) return false;
+    const hw = this.#hw();
+    const lo = p.rect.x + hw;
+    const hi = p.rect.x + p.rect.width - hw;
+    if (lo > hi) return false;
+    const hx = clamp(x, lo, hi);
+    const side: -1 | 1 = s.x < p.rect.x + p.rect.width / 2 ? -1 : 1;
+    this.#roam = null;
+    this.#clearPeek();
+    this.#nav = null;
+    this.#path = [];
+    this.#climb = null;
+    s.vx = 0;
+    s.stance = 'climbing';
+    s.anchor = null;
+    this.#anchorRect = { x: p.rect.x, width: p.rect.width };
+    this.#hang = { id: p.id, side, phase: 'latch', t: 0, dx: hx - p.rect.x };
+    return true;
   }
 
   enterPeek(occluderId: EntityId): boolean {
     const snap = this.#snap;
     const occ = snap?.occluders.find((o) => o.id === occluderId);
-    if (!snap || !occ || this.#cur.stance === 'dragged') return false;
+    if (!snap || !occ || this.#cur.stance === 'dragged' || this.#hang) return false;
     const h = this.#h();
     const hw = this.#hw();
     // 站位：身体约七成藏在卡片后、头从侧边探出；脚下台面必须让卡片挡住至少 35% 身高
@@ -330,6 +423,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#nav = null;
     this.#path = [];
     this.#climb = null;
+    this.#hang = null;
     this.#flight = null;
     this.#clearPeek();
     this.#cur.stance = 'dragged';
@@ -357,6 +451,11 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#nav = null;
     this.#path = [];
     this.#pendingPeek = null;
+    if (this.#hang) {
+      // 倒挂中被打断：原路爬回台面，不从半空掉下去
+      this.#releaseHang();
+      return;
+    }
     if (this.#cur.stance === 'climbing') this.#fall(false);
     this.#climb = null;
     if (this.#flight) this.#flight = { targetId: null, thrown: this.#flight.thrown };
@@ -402,7 +501,8 @@ export class MotionLocomotion implements LocomotionAdapter {
         this.#dragStep();
         break;
       case 'climbing':
-        this.#climbStep(snap);
+        if (this.#hang) this.#hangStep(snap);
+        else this.#climbStep(snap);
         break;
       case 'grounded':
         this.#groundStep(snap, vp);
@@ -463,13 +563,15 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#repel(anchor);
     } else {
       const d = target.x - s.x;
-      const stepPx = target.speed * this.#scale * FIXED_DT;
+      const pulse = this.#walkPulse && target.speed <= this.#p.walkSpeedPx + 1e-6 ? clamp(this.#walkPulse(s.gait), 0.15, 2) : 1;
+      const speed = target.speed * pulse;
+      const stepPx = speed * this.#scale * FIXED_DT;
       if (Math.abs(d) <= stepPx) {
         s.x = target.x;
         s.vx = 0;
         this.#arrived(snap, anchor);
       } else {
-        s.vx = Math.sign(d) * target.speed * this.#scale;
+        s.vx = Math.sign(d) * speed * this.#scale;
         s.facing = d < 0 ? -1 : 1;
         s.x += s.vx * FIXED_DT;
         this.#advanceGait(stepPx);
@@ -771,6 +873,104 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
   }
 
+  // ───────────── 倒挂：latch → down → under → hold，返回时 back → 普通攀爬 ─────────────
+
+  #hangStep(snap: PageSnapshot): void {
+    const s = this.#cur;
+    const hang = this.#hang;
+    const p = hang ? findPlatform(snap, hang.id) : null;
+    if (!hang || !p) {
+      this.#hang = null;
+      this.#fall(false);
+      return;
+    }
+    // 台面随页面滚动平移：身体跟着走（宽度变化说明裁剪框在变，此时不跟随横移）
+    if (this.#anchorRect && Math.abs(this.#anchorRect.width - p.rect.width) < 0.5) s.x += p.rect.x - this.#anchorRect.x;
+    this.#anchorRect = { x: p.rect.x, width: p.rect.width };
+    const hw = this.#hw();
+    const h = this.#h();
+    const sideX = hang.side < 0 ? p.rect.x : p.rect.x + p.rect.width;
+    const hugX = sideX + hang.side * hw * 0.35;
+    const bottom = p.rect.y + p.rect.height;
+    const hangY = bottom + h;
+    const v = this.#p.climbSpeedPx * this.#scale;
+    hang.t += FIXED_DT;
+    s.vx = 0;
+    s.vy = 0;
+    switch (hang.phase) {
+      case 'latch': {
+        const u = Math.min(1, hang.t / CLIMB_LATCH_SEC);
+        s.x += (hugX - s.x) * u;
+        s.facing = hang.side < 0 ? 1 : -1;
+        if (hang.t >= CLIMB_LATCH_SEC) {
+          hang.phase = 'down';
+          hang.t = 0;
+        }
+        break;
+      }
+      case 'down': {
+        s.x = hugX;
+        s.facing = hang.side < 0 ? 1 : -1;
+        s.vy = v;
+        s.y = Math.min(hangY, s.y + v * FIXED_DT);
+        this.#advanceGait(v * FIXED_DT);
+        if (s.y >= hangY) {
+          hang.phase = 'under';
+          hang.t = 0;
+        }
+        break;
+      }
+      case 'under':
+      case 'back': {
+        s.y = hangY;
+        const goal = hang.phase === 'under' ? p.rect.x + hang.dx : hugX;
+        const d = goal - s.x;
+        const stepPx = v * HANG_SHUFFLE_RATIO * FIXED_DT;
+        if (Math.abs(d) <= stepPx) {
+          s.x = goal;
+          if (hang.phase === 'under') {
+            hang.phase = 'hold';
+            hang.t = 0;
+          } else {
+            // 回到侧边：交给普通攀爬（climb → crest）翻上台面
+            this.#hang = null;
+            this.#climb = { phase: 'climb', t: 0, toId: p.id, side: hang.side, wall: null };
+          }
+        } else {
+          s.x += Math.sign(d) * stepPx;
+          s.vx = Math.sign(d) * v * HANG_SHUFFLE_RATIO;
+          s.facing = d < 0 ? -1 : 1;
+          this.#advanceGait(stepPx);
+        }
+        break;
+      }
+      case 'hold':
+        s.y = hangY;
+        break;
+    }
+  }
+
+  /** 倒挂中收到移动指令：在下沿的原路挪回侧边再爬上去，还在下侧边途中的直接转成向上攀爬 */
+  #releaseHang(): void {
+    const hang = this.#hang;
+    if (!hang) return;
+    const p = findPlatform(this.#snap, hang.id);
+    if (!p) {
+      this.#hang = null;
+      this.#fall(false);
+      return;
+    }
+    if (hang.phase === 'under' || hang.phase === 'hold') {
+      hang.phase = 'back';
+      hang.t = 0;
+      return;
+    }
+    if (hang.phase === 'back') return;
+    // latch / down：直接接着往上爬
+    this.#hang = null;
+    this.#climb = { phase: 'climb', t: 0, toId: p.id, side: hang.side, wall: null };
+  }
+
   /** 视口侧壁的横坐标：优先取快照里的墙，没有时退回布局视口边 */
   #wallX(snap: PageSnapshot, which: 'left' | 'right', vp: PetWorld['viewport'] | null): number {
     const w = snap.walls.find((q) => q.platformId === undefined && q.side === which);
@@ -800,15 +1000,21 @@ export class MotionLocomotion implements LocomotionAdapter {
     const s = this.#cur;
     const flight = this.#flight;
     const prevY = s.y;
-    s.vy += this.#p.gravityPx * this.#scale * FIXED_DT;
+    s.vy += this.#p.gravityPx * this.#scale * (flight?.gravityScale ?? 1) * FIXED_DT;
     if (flight?.thrown) s.vx *= 1 - this.#p.airDrag;
     s.x += s.vx * FIXED_DT;
     s.y += s.vy * FIXED_DT;
     if (s.vy <= 0) return;
+    if (flight?.onlyTarget) {
+      const goal = findPlatform(snap, flight.targetId);
+      // 目标没了，或已经落过了它的下沿：恢复正常落地
+      if (!goal || s.y > goal.rect.y + Math.max(goal.rect.height, this.#h())) flight.onlyTarget = false;
+    }
     let best: Platform | null = null;
     for (const p of snap.platforms) {
       const top = p.rect.y;
       if (top < prevY - 0.001 || top > s.y || !standable(p)) continue;
+      if (flight?.onlyTarget && p.id !== flight.targetId) continue;
       if (segmentAt(p, s.x) < 0) continue;
       if (!best || top < best.rect.y) best = p;
     }
@@ -920,6 +1126,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#nav = null;
     this.#path = [];
     this.#climb = null;
+    this.#hang = null;
     this.#clearPeek();
     if (!this.#hopBackIn(snap, vp)) this.#dropBackIn(vp);
   }
@@ -992,7 +1199,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       anchorPlatformId: b.anchor,
       scrollParentId: anchorPlat?.scrollParentId ?? null,
       peekOccluderId: this.#peek,
-      inTransit: this.#nav !== null || this.#path.length > 0 || b.stance === 'climbing' || (this.#flight?.targetId ?? null) !== null,
+      inTransit: this.#nav !== null || this.#path.length > 0 || (b.stance === 'climbing' && this.#hang?.phase !== 'hold') || (this.#flight?.targetId ?? null) !== null,
       offscreenDurationSec: this.#offscreen,
       squashStretch: { sx: 1 / Math.sqrt(squash), sy: squash, tiltRad: b.tilt },
       roam: this.#roam ? (this.#roam.gone ? 'gone' : 'exiting') : null,

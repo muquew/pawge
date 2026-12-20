@@ -76,6 +76,8 @@ export class ModularPet implements PetModule {
   #landTimer = 0;
   #wasAirborne = false;
   #sleeping = false;
+  /** 这一觉睡了多久（surfaceTint 用） */
+  #sleptSec = 0;
   #intent = 'settle';
   #lastFrameRate: 'active' | 'idle' | 'sleep' | null = null;
   #lastMode: SafetyMode = 'normal';
@@ -226,7 +228,7 @@ export class ModularPet implements PetModule {
       gazeTarget: safety.mode === 'avertGaze' ? null : snapshot.signals.pointer.insideViewport ? { x: snapshot.signals.pointer.x, y: snapshot.signals.pointer.y } : null,
       blinkMode: mind.blinkMode,
       chainMoodScale: mind.chainMoodScale,
-      paletteOverride: caps.paletteOverride ? this.#runner.paletteOverride : null,
+      ...this.#palette(dt, caps.paletteOverride, snapshot, ls, pose),
       squashStretch: ls.squashStretch,
       groundDistancePx: ls.groundDistancePx,
     });
@@ -411,8 +413,32 @@ export class ModularPet implements PetModule {
     }
   }
 
-  /** 按 poseStyle 把通用姿态换成私有姿态（每条决策抽一次） */
-  #styled(pose: string): string {
+  /**
+   * 这一帧的整体拟态：技能给的优先；否则睡着时慢慢随了脚下台面的颜色，或者摆出 surfaceTint.poses 里的姿态时变成台面色
+   */
+  #palette(dt: number, can: boolean, snapshot: PageSnapshot, ls: LocomotionSnapshot, pose: string): { paletteOverride: readonly [number, number, number] | null; paletteStrength?: number } {
+    this.#sleptSec = this.#sleeping ? this.#sleptSec + dt : 0;
+    if (!can) return { paletteOverride: null };
+    const own = this.#runner.paletteOverride;
+    if (own) return { paletteOverride: own };
+    const tint = this.#config.surfaceTint;
+    if (!tint || ls.anchorPlatformId === null) return { paletteOverride: null };
+    const posed = tint.poses?.[pose] ?? 0;
+    const slept = this.#sleeping ? Math.min(1, this.#sleptSec / Math.max(1, tint.sleepSec)) * tint.sleepMax : 0;
+    const strength = Math.max(posed, slept);
+    if (strength <= 0.01) return { paletteOverride: null };
+    const anchor = snapshot.platforms.find((p) => p.id === ls.anchorPlatformId);
+    const c = anchor?.surfaceColor;
+    if (!c || c[3] < 128) return { paletteOverride: null }; // A 是 0–255
+    return { paletteOverride: [c[0], c[1], c[2]], paletteStrength: strength };
+  }
+
+  /** 先按场合（stylePose），再按 poseStyle 的概率把通用姿态换成私有姿态（每条决策抽一次） */
+  #styled(pose: string, snapshot: PageSnapshot | null = this.#world?.getSnapshot() ?? null, loco: LocomotionSnapshot | null = this.#ls): string {
+    if (snapshot && loco && this.#config.stylePose) {
+      const picked = this.#config.stylePose(pose, { snapshot, loco });
+      if (picked !== null) return picked;
+    }
     const options = this.#config.poseStyle?.[pose];
     if (!options || options.length === 0) return pose;
     let r = Math.random();
@@ -429,7 +455,7 @@ export class ModularPet implements PetModule {
     this.#sleeping = false;
     switch (decision.type) {
       case 'pose':
-        this.#pose = { pose: this.#styled(decision.pose), expression: decision.expression, remaining: decision.durationSec };
+        this.#pose = { pose: this.#styled(decision.pose, snapshot, loco), expression: decision.expression, remaining: decision.durationSec };
         break;
       case 'navigate':
         this.#pose = null;
@@ -449,7 +475,7 @@ export class ModularPet implements PetModule {
         if (world) this.#runner.cast({ skillId: decision.skillId, targetId: decision.targetPlatformId, origin: 'auto' }, world, snapshot, loco);
         break;
       case 'sleep':
-        this.#pose = { pose: this.#styled('sleep'), expression: 'sleepy', remaining: 30 };
+        this.#pose = { pose: this.#styled('sleep', snapshot, loco), expression: 'sleepy', remaining: 30 };
         this.#sleeping = true;
         break;
     }

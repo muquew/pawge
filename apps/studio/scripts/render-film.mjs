@@ -92,9 +92,9 @@ const SHOTS = /** @type {Shot[]} */ ([
   { t: 12.7, move: 0, at: ['#card-a', -339, -170], zoom: 5 / 3 },
   // 走到右上角要折了：推近、往上抬，只框“收藏”卡片和卡片顶上的书签精灵，装下“我给这页做个记号”的气泡（下沿停在变色龙头顶上面）
   { t: 17.0, move: 0.6, at: ['#card-a', -136, -241], zoom: 7 / 3 },
-  // 折好了，拉回刚才那么远：变色龙开口说“我就是背景”。卡片比折角那一镜再往右让一点，
-  // 英文字幕的副标（Pixel chameleon · Camouflage）比折角那段长，不能碰到卡片的左上角
-  { t: 18.9, move: 0.6, at: ['#card-a', -396, -170], zoom: 5 / 3 },
+  // 折好了，拉回折角那一镜：变色龙开口说“我就是背景”。机位和折角那一镜一样：再往左一点，左栏导语的字和印章会从画面左沿探进来；
+  // 字幕副标不能比折角那段长出多少（英文用短名），否则碰到卡片的左上角
+  { t: 18.9, move: 0.6, at: ['#card-a', -339, -170], zoom: 5 / 3 },
   // 再藏一次：推回开场那个近景，看颜色从头漫到尾
   { t: 20.8, move: 0.7, at: ['#film-nook', -25, -109], zoom: 10 / 3 },
   // 拉回整页：两只宠物在原位多待一秒，再退场（24 秒），接“页面原样还你”
@@ -137,10 +137,10 @@ const COPY = {
   en: {
     reveal: ['Pawge', 'Keep a pet on your page'],
     beats: [
-      ['Tugs your\nbuttons', 'Pixel chameleon · Tongue Tug'],
-      ['Stamps what\nyou’ve read', 'Bookmark sprite · Read Stamp'],
-      ['Dog-ears\na corner', 'Bookmark sprite · Dog-ear'],
-      ['Hides in\nplain sight', 'Pixel chameleon · Camouflage'],
+      ['Tugs your\nbuttons', 'Chameleon · Tongue Tug'],
+      ['Stamps what\nyou’ve read', 'Bookmark · Read Stamp'],
+      ['Dog-ears\na corner', 'Bookmark · Dog-ear'],
+      ['Hides in\nplain sight', 'Chameleon · Camouflage'],
     ],
     payoff: ['When it leaves, the page is exactly as it was.', (/** @type {number} */ n) => `Changes left on the page: ${String(n)}`],
     claim: ['Keep a pet', 'on your page.'],

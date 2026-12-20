@@ -43,9 +43,15 @@ describe('宠物图鉴与宠物包一致（蓝图 9.5）', () => {
       }
     }
   });
+  it('单宠页每张技能卡都有它施展这个技能的画面', () => {
+    for (const pet of PETS) {
+      const castable = pet.skills.filter((s) => s.trigger !== 'auto').map((s) => s.id);
+      expect(Object.keys(PET_ART[pet.id].skills).sort(), pet.id).toEqual([...castable].sort());
+    }
+  });
   it('站点用到的宠物图片都在，尺寸与文件一致', () => {
     for (const art of Object.values(PET_ART)) {
-      for (const im of [art.portrait, ...art.poses]) {
+      for (const im of [art.portrait, ...art.poses, ...Object.values(art.skills).map((s) => s.image)]) {
         const buf = readFileSync(path(`../public/images/pets/${im.file}`));
         expect([buf.readUInt32BE(16), buf.readUInt32BE(20)], im.file).toEqual([im.w, im.h]);
       }

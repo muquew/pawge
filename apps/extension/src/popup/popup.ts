@@ -43,6 +43,8 @@ interface PopupState {
   confirmClear: OfficialPetName | null;
   diagnostics: PawgeDiagnostics | null | 'none';
   ruleDraft: string;
+  /** Site rules, memory and diagnostics are folded away under “More” */
+  moreOpen: boolean;
 }
 
 class Popup {
@@ -57,7 +59,7 @@ class Popup {
     document.documentElement.lang = locale;
     this.#t = translator(locale);
     this.#root = root;
-    this.#s = { tabId: null, settings: sanitizeSettings(null), tab: null, allSites: false, sessionOff: [], note: '', confirmClear: null, diagnostics: null, ruleDraft: '' };
+    this.#s = { tabId: null, settings: sanitizeSettings(null), tab: null, allSites: false, sessionOff: [], note: '', confirmClear: null, diagnostics: null, ruleDraft: '', moreOpen: false };
   }
 
   async start(): Promise<void> {
@@ -125,20 +127,30 @@ class Popup {
     const s = this.#s;
     const page = this.#page;
     this.#root.replaceChildren(
-      h('header', {}, [h('img', { class: 'logo', src: '../icons/icon-48.png', alt: '', width: '28', height: '28' }), h('h1', {}, [t('title')])]),
-      h('p', { class: 'status', 'data-testid': 'status', 'data-state': page?.state ?? 'none' }, [this.#statusText()]),
-      h('div', { class: 'row' }, [
+      h('header', {}, [
+        h('img', { class: 'logo', src: '../icons/icon-48.png', alt: '', width: '32', height: '32' }),
+        h('div', { class: 'brand' }, [
+          h('h1', {}, [t('title')]),
+          h('p', { class: 'status', 'data-testid': 'status', 'data-state': page?.state ?? 'none' }, [this.#statusText()]),
+        ]),
+      ]),
+      this.#petsSection(),
+      h('div', { class: 'actions' }, [
         h('button', { class: 'primary', 'data-key': 'summon', disabled: s.tabId === null || page?.state === 'running' || page?.state === 'off' || page?.state === 'yielded', onclick: () => void this.#summon() }, [t('action.summon')]),
         s.allSites
           ? h('button', { 'data-key': 'disable-all', onclick: () => void this.#setAllSites(false) }, [t('action.disableAll')])
           : h('button', { 'data-key': 'enable-all', onclick: () => void this.#setAllSites(true) }, [t('action.enableAll')]),
       ]),
-      this.#petsSection(),
-      this.#behaviorSection(),
       this.#siteSection(),
-      this.#rulesSection(),
-      this.#memorySection(),
-      this.#diagnosticsSection(),
+      this.#behaviorSection(),
+      h('details', { class: 'more', open: s.moreOpen, ontoggle: (e) => {
+        s.moreOpen = (e.target as HTMLDetailsElement).open;
+      } }, [
+        h('summary', { 'data-key': 'more' }, [t('section.more')]),
+        this.#rulesSection(),
+        this.#memorySection(),
+        this.#diagnosticsSection(),
+      ]),
     );
     if (focusKey) this.#root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focusKey)}"]`)?.focus();
   }
@@ -146,27 +158,30 @@ class Popup {
   #petsSection(): HTMLElement {
     const t = this.#t;
     const st = this.#s.settings;
-    return h('section', {}, [
+    const styled = OFFICIAL_PET_NAMES.filter((name) => PET_CATALOG[name].variants.length > 1);
+    return h('section', { class: 'pets' }, [
       h('h2', {}, [t('section.pets')]),
-      ...OFFICIAL_PET_NAMES.map((name) => {
-        const on = st.pets.includes(name);
-        const variants = PET_CATALOG[name].variants;
+      h('div', { class: 'pet-grid' }, OFFICIAL_PET_NAMES.map((name) => {
+        // The portrait is the card's background (popup.css), so the bundler packs it with the styles
+        return h('label', { class: `pet pet-${name}` }, [
+          h('span', { class: 'pet-art', 'aria-hidden': 'true' }),
+          h('span', { class: 'pet-name' }, [t(`pet.${name}`)]),
+          h('span', { class: 'pet-line' }, [t(`pet.${name}.line`)]),
+          h('input', { type: 'checkbox', 'data-key': `pet-${name}`, checked: st.pets.includes(name), onchange: (e) => {
+            const checked = (e.target as HTMLInputElement).checked;
+            const pets = checked ? OFFICIAL_PET_NAMES.filter((n) => n === name || st.pets.includes(n)) : st.pets.filter((n) => n !== name);
+            void this.#save({ ...st, pets });
+          } }),
+        ]);
+      })),
+      ...styled.map((name) => {
         const current = st.variants[name] ?? PET_CATALOG[name].defaultVariant;
         return h('div', { class: 'row' }, [
-          h('label', {}, [
-            h('input', { type: 'checkbox', 'data-key': `pet-${name}`, checked: on, onchange: (e) => {
-              const checked = (e.target as HTMLInputElement).checked;
-              const pets = checked ? OFFICIAL_PET_NAMES.filter((n) => n === name || st.pets.includes(n)) : st.pets.filter((n) => n !== name);
-              void this.#save({ ...st, pets });
-            } }),
-            t(`pet.${name}`),
-          ]),
-          variants.length > 1
-            ? h('select', { 'aria-label': `${t(`pet.${name}`)} · ${t('label.variant')}`, 'data-key': `variant-${name}`, onchange: (e) => {
-              const v = (e.target as HTMLSelectElement).value;
-              void this.#save({ ...st, variants: { ...st.variants, [name]: v } });
-            } }, variants.map((v) => h('option', { value: v, selected: v === current }, [t(`variant.${v}` as PopupKey)])))
-            : null,
+          h('label', { for: `variant-${name}` }, [`${t(`pet.${name}`)} · ${t('label.variant')}`]),
+          h('select', { id: `variant-${name}`, 'data-key': `variant-${name}`, onchange: (e) => {
+            const v = (e.target as HTMLSelectElement).value;
+            void this.#save({ ...st, variants: { ...st.variants, [name]: v } });
+          } }, PET_CATALOG[name].variants.map((v) => h('option', { value: v, selected: v === current }, [t(`variant.${v}` as PopupKey)]))),
         ]);
       }),
     ]);

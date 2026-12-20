@@ -11,12 +11,15 @@ The extension does **not** request `tabs`, `history`, `cookies`, `webRequest` or
 
 ## The console
 
+<img class="popup-shot" src="/images/extension-popup-en.png" width="360" height="662" alt="The extension console: cards for the Bookmark Sprite and the Pixel Chameleon, then “Bring it here”, this site's switches and behaviour settings" />
+
 Click the toolbar icon to open the console:
 
-- choose a pet and its art style, toggle sound, set activity and effect depth;
-- “Off on this site” or “Off for this session”;
-- export, import or erase the pet's memory;
-- open the diagnostics panel, which shows the same data as the SDK's `getDiagnostics()`.
+- pick which pets come along on their cards;
+- “Bring it here”, or enable it on every site;
+- off on this site, off for this session, reduce effects, mute here;
+- toggle sound, set activity and effect depth;
+- the last row opens site rules, export, import or reset of each pet's memory, and the diagnostics panel, which shows the same data as the SDK's `getDiagnostics()`.
 
 ## Site rules
 

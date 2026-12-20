@@ -105,6 +105,15 @@ describe('像素变色龙的技能由访客的举动引出来', () => {
     expect(short.score('tail-hang')).toBeLessThan(0.8);
   });
 
+  it('点名倒挂：卡片底下留得出它的身子就行；底边贴着视口下沿的不行', () => {
+    const hang = createChameleonSkills().find((s) => s.meta.id === 'tail-hang');
+    const low = platform('low', { x: 800, y: 540, width: 300, height: 120 }); // 底边 660，视口 800（它自己挑时要在 600 以上）
+    const edge = platform('edge', { x: 800, y: 600, width: 300, height: 140 }); // 底边 740
+    const snap = createSnapshot({ platforms: page(0, [low, edge]) });
+    expect(hang?.canTarget?.(entityId('low'), snap)).toBe(true);
+    expect(hang?.canTarget?.(entityId('edge'), snap)).toEqual({ reasonKey: 'reason.hang.target' });
+  });
+
   it('在颜色鲜明的卡片上坐一会儿，越来越想融进去（习惯分，不到触发线）；白卡片不会', () => {
     const bright = platform('bright', { x: 800, y: 500, width: 300, height: 120 }, { surfaceColor: [255, 225, 74, 255] });
     const white = platform('white', { x: 800, y: 500, width: 300, height: 120 });

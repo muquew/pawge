@@ -1,7 +1,7 @@
 import type { EntityId, LocomotionAdapter, LocomotionSnapshot, PageSnapshot, PetPeerInfo, PetWorld } from '@pawge/contracts';
 import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, FIXED_DT, JUMP_CLEARANCE_RATIO, MAX_THROW_SPEED, MOTION_PARAMS, type MotionParams } from './params.js';
-import { planPath, solveJump, WALL_LEAP_CLEARANCE_RATIO, WALL_LEAP_RISE_RATIO, type PathStep } from './planner.js';
+import { planPath, solveJump, THROUGH_HOP_RATIO, WALL_LEAP_CLEARANCE_RATIO, WALL_LEAP_RISE_RATIO, type PathStep } from './planner.js';
 import { reservePerch, SmartSpawnSolver } from './spawn.js';
 import { findPlatform, nearestStandX, segmentAt, standable, surfaceBelow, surfacesOf, type Platform } from './surfaces.js';
 
@@ -51,6 +51,8 @@ interface Flight {
   readonly gravityScale?: number | undefined;
   /** 滑翔途中只落在目标台面上，飞过别的卡片不停；越过目标下沿后恢复正常落地 */
   onlyTarget?: boolean | undefined;
+  /** 穿台下落：不再落回刚离开的这张台面 */
+  readonly passThroughId?: EntityId | undefined;
 }
 
 /**
@@ -675,7 +677,12 @@ export class MotionLocomotion implements LocomotionAdapter {
       return;
     }
     const landX = to.rect.x + step.landDx;
-    if (step.drop) {
+    if (step.drop && step.through === true) {
+      // 先轻跳一下，再穿过脚下的台面落到正下方
+      const g = this.#p.gravityPx * this.#scale;
+      this.#launch(0, -Math.sqrt(2 * g * THROUGH_HOP_RATIO * this.#h()), step.toId, false, step.fromId);
+      s.squashV += 2;
+    } else if (step.drop) {
       const dir = landX < s.x ? -1 : 1;
       s.facing = dir;
       this.#launch(dir * this.#p.walkSpeedPx * this.#scale, 0, step.toId, false);
@@ -693,14 +700,14 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#path.shift();
   }
 
-  #launch(vx: number, vy: number, targetId: EntityId | null, thrown: boolean): void {
+  #launch(vx: number, vy: number, targetId: EntityId | null, thrown: boolean, passThroughId?: EntityId): void {
     const s = this.#cur;
     s.stance = 'airborne';
     s.anchor = null;
     this.#anchorRect = null;
     s.vx = vx;
     s.vy = vy;
-    this.#flight = { targetId, thrown };
+    this.#flight = passThroughId === undefined ? { targetId, thrown } : { targetId, thrown, passThroughId };
   }
 
   #fall(thrown: boolean): void {
@@ -1015,6 +1022,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       const top = p.rect.y;
       if (top < prevY - 0.001 || top > s.y || !standable(p)) continue;
       if (flight?.onlyTarget && p.id !== flight.targetId) continue;
+      if (p.id === flight?.passThroughId) continue;
       if (segmentAt(p, s.x) < 0) continue;
       if (!best || top < best.rect.y) best = p;
     }

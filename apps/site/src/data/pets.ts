@@ -19,8 +19,8 @@ export const TRAIT_NAMES: Readonly<Record<Trait, Bi>> = {
   shy: { zh: '怕生', en: 'Shy' },
 };
 
-/** 技能演示卡片上放什么目标 */
-export type DemoTarget = 'button' | 'card' | 'heading' | 'paragraph' | 'code' | 'badge' | 'none';
+/** 技能演示卡片上放什么目标（swatch：一块黄色便签；spot：给指针停的地方；page：一条书页边） */
+export type DemoTarget = 'button' | 'card' | 'heading' | 'paragraph' | 'code' | 'badge' | 'swatch' | 'spot' | 'page';
 
 export interface SkillInfo {
   readonly id: string;
@@ -31,6 +31,8 @@ export interface SkillInfo {
   readonly verbs: ReadonlyArray<string>;
   readonly desc: Bi;
   readonly demo: DemoTarget;
+  /** What the demo target says: one line, or a title and a line for a card */
+  readonly demoText: Readonly<Record<Lang, readonly [string, string?]>>;
 }
 
 export interface PetInfo {
@@ -51,26 +53,75 @@ export interface PetInfo {
 type Locales = Readonly<Record<string, Readonly<Record<string, string>>>>;
 const nameOf = (locales: Locales, key: string): Bi => ({ zh: locales['zh']?.[key] ?? key, en: locales['en']?.[key] ?? key });
 
-const SKILL_TEXT: Readonly<Record<string, { readonly desc: Bi; readonly demo: DemoTarget }>> = {
-  'stamp': { demo: 'paragraph', desc: { zh: '你按正常速度读完一节，它就跑到这一节末尾，盖一个“已读”章。这是书签精灵的拿手好戏。', en: 'Read a section at a reading pace and it runs to the end of it and stamps it “read”. The Bookmark Sprite’s signature move.' } },
-  'fold-corner': { demo: 'card', desc: { zh: '你切到别的标签页再回来，它会在你读到的那张卡片上折个角：“上次读到这儿。”', en: 'Leave for another tab and come back, and it dog-ears the card you were reading: “You were here.”' } },
-  'highlight': { demo: 'paragraph', desc: { zh: '你在一段文字上停了好一会儿，它就沿着那一行画一道荧光线，几秒后淡去。', en: 'Linger on a passage and it runs a highlighter along that line, which fades after a few seconds.' } },
-  'magnifier': { demo: 'code', desc: { zh: '你停在代码或小字上，它就举着放大镜凑过去，陪你一起看。', en: 'Stop on code or small print and it comes over with a magnifier to read along.' } },
-  'paper-plane': { demo: 'card', desc: { zh: '要去很远的卡片时，它把自己折成纸飞机，滑翔过去，落地再展开。', en: 'For a long trip it folds itself into a paper plane, glides across and unfolds on landing.' } },
-  'page-flip': { demo: 'none', desc: { zh: '网站换到新的一页时，它像翻书页一样翻个跟头：“新的一页！”', en: 'When the site moves to a new page, it somersaults like a turning page: “A new page!”' } },
-  'camouflage': { demo: 'none', desc: { zh: '在亮色卡片上待久了，或者被指针猛地一扫吓到，它就从头到尾一波波变成脚下的颜色，眼睛还偷偷跟着你。它只改自己的颜色，不碰页面。这是变色龙的拿手好戏。', en: 'Left on a bright card for a while, or startled by a quick swipe of the pointer, it turns the colour underfoot in waves from head to tail while its eyes keep following you. It only recolours itself, never the page. The chameleon’s signature move.' } },
-  'cursor-catch': { demo: 'none', desc: { zh: '把指针停在它旁边不动，它会当成小虫：两只眼一起盯住，晃两下瞄准，舌头一弹点一下。', en: 'Rest the pointer near it and it takes it for a bug: both eyes lock on, it rocks to aim, and its tongue flicks out to tap it.' } },
-  'tongue-pull': { demo: 'button', desc: { zh: '吐舌卷住远处的按钮拽一下，按钮弹震回位。', en: 'Shoots its tongue across to a button, tugs it and lets it wobble back.' } },
-  'tongue-glyph': { demo: 'heading', desc: { zh: '用舌头从标题里卷走一个字，含一会儿再放回去；复制文字始终完整。', en: 'Snatches a letter from a heading with its tongue, holds it a moment and puts it back. Copied text always stays intact.' } },
-  'badge-carry': { demo: 'badge', desc: { zh: '把小徽章叼起来走一段路，再原样放回。', en: 'Picks up a small badge, carries it for a bit and puts it back exactly where it was.' } },
-  'tail-hang': { demo: 'card', desc: { zh: '你往下滚了一大段再停下，它就爬到卡片底下，用尾巴倒挂着陪你读，看完再爬回去。', en: 'After a long scroll down and a pause, it climbs under a card and hangs there by its tail to read along, then climbs back.' } },
+type DemoLines = Readonly<Record<Lang, readonly [string, string?]>>;
+const SKILL_TEXT: Readonly<Record<string, { readonly desc: Bi; readonly demo: DemoTarget; readonly demoText: DemoLines }>> = {
+  'stamp': {
+    demo: 'paragraph',
+    desc: { zh: '你按正常速度读完一节，它就跑到这一节末尾，盖一个“已读”章。这是书签精灵的拿手好戏。', en: 'Read a section at a reading pace and it runs to the end of it and stamps it “read”. The Bookmark Sprite’s signature move.' },
+    demoText: { zh: ['这一节读完了。它会跑到这段话的末尾，盖一个小小的“已读”章，十几秒后褪掉。'], en: ['That’s the end of the section. It runs to the end of this paragraph and leaves a small “read” stamp, which fades after a while.'] },
+  },
+  'fold-corner': {
+    demo: 'card',
+    desc: { zh: '你切到别的标签页再回来，它会在你读到的那张卡片上折个角：“上次读到这儿。”', en: 'Leave for another tab and come back, and it dog-ears the card you were reading: “You were here.”' },
+    demoText: { zh: ['第三章 · 纸的记忆', '上次读到这儿。'], en: ['Chapter 3 · Paper remembers', 'You were here.'] },
+  },
+  'highlight': {
+    demo: 'paragraph',
+    desc: { zh: '你在一段文字上停了好一会儿，它就沿着那一行画一道荧光线，几秒后淡去。', en: 'Linger on a passage and it runs a highlighter along that line, which fades after a few seconds.' },
+    demoText: { zh: ['在一段话上停一会儿，它会沿着那一行画一道荧光线。'], en: ['Linger on a passage and it runs a highlighter along that line.'] },
+  },
+  'magnifier': {
+    demo: 'code',
+    desc: { zh: '你停在代码或小字上，它就举着放大镜凑过去，陪你一起看。', en: 'Stop on code or small print and it comes over with a magnifier to read along.' },
+    demoText: { zh: ['const page = book.open(42);'], en: ['const page = book.open(42);'] },
+  },
+  'paper-plane': {
+    demo: 'card',
+    desc: { zh: '要去很远的卡片时，它把自己折成纸飞机，滑翔过去，落地再展开。', en: 'For a long trip it folds itself into a paper plane, glides across and unfolds on landing.' },
+    demoText: { zh: ['目的地', '它会折成纸飞机，滑翔到这张卡片上。'], en: ['Destination', 'It folds into a paper plane and glides onto this card.'] },
+  },
+  'page-flip': {
+    demo: 'page',
+    desc: { zh: '网站换到新的一页时，它像翻书页一样翻个跟头：“新的一页！”', en: 'When the site moves to a new page, it somersaults like a turning page: “A new page!”' },
+    demoText: { zh: ['第 41 页', '第 42 页'], en: ['Page 41', 'Page 42'] },
+  },
+  'camouflage': {
+    demo: 'swatch',
+    desc: { zh: '在亮色卡片上待久了，或者被指针猛地一扫吓到，它就从头到尾一波波变成脚下的颜色，眼睛还偷偷跟着你。它只改自己的颜色，不碰页面。这是变色龙的拿手好戏。', en: 'Left on a bright card for a while, or startled by a quick swipe of the pointer, it turns the colour underfoot in waves from head to tail while its eyes keep following you. It only recolours itself, never the page. The chameleon’s signature move.' },
+    demoText: { zh: ['一张黄色便签', '它站上来，就会一点点变成黄色。'], en: ['A yellow sticky note', 'Once it stands here, it slowly turns yellow.'] },
+  },
+  'cursor-catch': {
+    demo: 'spot',
+    desc: { zh: '把指针停在它旁边不动，它会当成小虫：两只眼一起盯住，晃两下瞄准，舌头一弹点一下。', en: 'Rest the pointer near it and it takes it for a bug: both eyes lock on, it rocks to aim, and its tongue flicks out to tap it.' },
+    demoText: { zh: ['点“演示”后，把指针停在它旁边，别动。'], en: ['Press Play, then rest your pointer next to it and keep still.'] },
+  },
+  'tongue-pull': {
+    demo: 'button',
+    desc: { zh: '吐舌卷住远处的按钮拽一下，按钮弹震回位。', en: 'Shoots its tongue across to a button, tugs it and lets it wobble back.' },
+    demoText: { zh: ['收藏'], en: ['Save'] },
+  },
+  'tongue-glyph': {
+    demo: 'heading',
+    desc: { zh: '用舌头从标题里卷走一个字，含一会儿再放回去；复制文字始终完整。', en: 'Snatches a letter from a heading with its tongue, holds it a moment and puts it back. Copied text always stays intact.' },
+    demoText: { zh: ['书页之间的一行标题'], en: ['A heading between the pages'] },
+  },
+  'badge-carry': {
+    demo: 'badge',
+    desc: { zh: '把小徽章叼起来走一段路，再原样放回。', en: 'Picks up a small badge, carries it for a bit and puts it back exactly where it was.' },
+    demoText: { zh: ['星星徽章'], en: ['Star badge'] },
+  },
+  'tail-hang': {
+    demo: 'card',
+    desc: { zh: '你往下滚了一大段再停下，它就爬到卡片底下，用尾巴倒挂着陪你读，看完再爬回去。', en: 'After a long scroll down and a pause, it climbs under a card and hangs there by its tail to read along, then climbs back.' },
+    demoText: { zh: ['一张有底边的卡片', '它会爬到底下，用尾巴倒挂着陪你读。'], en: ['A card with a bottom edge', 'It climbs underneath and hangs by its tail to read along.'] },
+  },
 };
 
 function skillsOf(defs: ReadonlyArray<SkillDefinition>, locales: Locales): SkillInfo[] {
   return defs.map((d) => {
     const text = SKILL_TEXT[d.meta.id];
     if (!text) throw new Error(`site: no description for skill ${d.meta.id}`);
-    return { id: d.meta.id, name: nameOf(locales, d.meta.nameKey), signature: d.meta.signature === true, trigger: d.meta.trigger, maxTier: d.meta.maxTier, verbs: d.verbs, desc: text.desc, demo: text.demo };
+    return { id: d.meta.id, name: nameOf(locales, d.meta.nameKey), signature: d.meta.signature === true, trigger: d.meta.trigger, maxTier: d.meta.maxTier, verbs: d.verbs, desc: text.desc, demo: text.demo, demoText: text.demoText };
   });
 }
 

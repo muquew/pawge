@@ -96,9 +96,9 @@ const longText = zh
           <p>{zh ? '一段静音循环的小视频。' : 'A short, muted, looping clip.'}</p>
           <p class="pg-expect"><strong>{expect}</strong>{zh ? '不站在画面上，也不出声。' : 'Stays off the picture and keeps quiet.'}</p>
         </div>
-        <video id="pg-video" autoplay muted loop playsinline controls width="320" height="180" aria-label={zh ? '循环播放的演示视频：两个方块来回移动' : 'Looping demo video: two squares moving back and forth'}>
-          <source src="/media/shapes.webm" type="video/webm" />
-          <source src="/media/shapes.mp4" type="video/mp4" />
+        <video id="pg-video" autoplay muted loop playsinline controls width="320" height="180" aria-label={zh ? '循环播放的演示视频：像素变色龙站在黄色卡片上，慢慢变黄又变回绿色' : 'Looping demo video: the pixel chameleon on a yellow card, slowly turning yellow and back to green'}>
+          <source src="/media/chameleon-loop.webm" type="video/webm" />
+          <source src="/media/chameleon-loop.mp4" type="video/mp4" />
         </video>
       </section>
     </div>

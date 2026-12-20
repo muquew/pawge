@@ -465,8 +465,16 @@ function cursorCatch(w: Watch): SkillDefinition {
 }
 
 /** A card it can hang under: a real block, wide enough, its top and bottom both on screen. */
-function hangable(p: Platform, vh: number): boolean {
-  return p.semantic !== 'edge' && p.semantic !== 'control' && !p.isFixed && p.rect.width >= 140 && p.rect.y > 60 && p.rect.y + p.rect.height < vh * 0.75;
+/** Room it needs under a card to hang there in view (CSS px) */
+const HANG_ROOM_PX = 120;
+
+/**
+ * A card it can hang under. Picking one by itself it wants the card's bottom in the upper three quarters of the view;
+ * asked for a particular card, room for its body under it is enough.
+ */
+function hangable(p: Platform, vh: number, asked = false): boolean {
+  const bottom = p.rect.y + p.rect.height;
+  return p.semantic !== 'edge' && p.semantic !== 'control' && !p.isFixed && p.rect.width >= 140 && p.rect.y > 60 && bottom < (asked ? vh - HANG_ROOM_PX : vh * 0.75);
 }
 
 /**
@@ -498,7 +506,7 @@ function tailHang(w: Watch): SkillDefinition {
     },
     canTarget: (id, snapshot) => {
       const p = snapshot.platforms.find((q) => q.id === id);
-      return p && hangable(p, snapshot.viewport.height) ? true : { reasonKey: 'reason.hang.target' };
+      return p && hangable(p, snapshot.viewport.height, true) ? true : { reasonKey: 'reason.hang.target' };
     },
     async execute(ctx) {
       w.hungRun = w.reader.scrollRuns;

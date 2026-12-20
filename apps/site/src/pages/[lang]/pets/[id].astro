@@ -15,9 +15,6 @@ const pixel = art.pixel;
 const next = PETS[(PETS.indexOf(pet) + 1) % PETS.length] ?? pet;
 /** Skill tags speak plainly to visitors: no T0/T1/T2 */
 const TIER: Record<string, string> = zh ? { overlay: '只画在自己那一层', composite: '会轻轻碰页面', proxy: '会借走页面上的东西' } : { overlay: 'Its own layer only', composite: 'Touches the page lightly', proxy: 'Borrows from the page' };
-const demoText = zh
-  ? { heading: '书页之间的一行标题', paragraph: '读到这里，可以停一停。宠物会在这段话的末尾留下一个小记号。', code: 'const page = book.open(42);', button: '点我', badge: '星星徽章' }
-  : { heading: 'A heading between the pages', paragraph: 'You can pause here. The pet will leave a small mark at the end of this paragraph.', code: 'const page = book.open(42);', button: 'Press me', badge: 'Star badge' };
 const traitsSorted = [...TRAITS].sort((a, b) => pet.personality[b] - pet.personality[a]);
 const traitLine = zh
   ? `最突出的是${TRAIT_NAMES[traitsSorted[0] ?? 'curious'].zh}和${TRAIT_NAMES[traitsSorted[1] ?? 'playful'].zh}。性格决定它多久出来走一圈、更爱用哪个技能、见到另一只宠物时凑不凑过去。`
@@ -65,24 +62,41 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
         <p>{zh ? '调低之后它碰页面更少，技能照样完整演完。' : 'Turn it down and it touches the page less; every skill still plays out in full.'}</p>
       </form>
       <div class="skills">
-        {castable.map((s) => (
-          <article class="skill" aria-labelledby={`skill-${s.id}`}>
-            <h3 id={`skill-${s.id}`}>{s.name[lang]}{s.signature && <span class="tag mark">{zh ? '拿手好戏' : 'Signature'}</span>}</h3>
-            <p>{s.desc[lang]}</p>
-            <div class="skill-demo" id={`demo-${s.id}`}>
-              {s.demo === 'heading' && <h4>{demoText.heading}</h4>}
-              {(s.demo === 'paragraph' || s.demo === 'card') && <p>{demoText.paragraph}</p>}
-              {s.demo === 'code' && <pre><code>{demoText.code}</code></pre>}
-              {s.demo === 'button' && <button type="button">{demoText.button}</button>}
-              {s.demo === 'badge' && <img src="/images/badge-star.svg" alt={demoText.badge} width="56" height="56" />}
-              {s.demo === 'none' && <p>{zh ? '这个技能作用在它自己身上，或它脚下的地方。' : 'This one acts on the pet itself, or the surface under its feet.'}</p>}
-            </div>
-            <div class="skill-foot">
-              <span class="tag">{TIER[s.maxTier]}</span>
-              <button type="button" class="btn primary small js-only" hidden data-skill={s.id} data-pet={pet.id} data-target={s.demo === 'none' ? `#demo-${s.id}` : `#demo-${s.id} > :first-child`}>{zh ? '演示' : 'Play'}</button>
-            </div>
-          </article>
-        ))}
+        {castable.map((s) => {
+          const pic = art.skills[s.id];
+          const [line, more] = s.demoText[lang];
+          return (
+            <article class="skill" aria-labelledby={`skill-${s.id}`}>
+              <div class="skill-head">
+                {pic && (
+                  <span class:list={['skill-art', { pixel }]} aria-hidden="true">
+                    <img class:list={{ pixel }} {...sized(pic.image, art.skillK)} alt="" loading="lazy" />
+                    {pic.carries === 'badge' && <img class="carried" src="/images/badge-star.svg" alt="" width="14" height="14" />}
+                  </span>
+                )}
+                <div>
+                  <h3 id={`skill-${s.id}`}>{s.name[lang]}{s.signature && <span class="pill mark">{zh ? '拿手好戏' : 'Signature'}</span>}</h3>
+                  <p>{s.desc[lang]}</p>
+                </div>
+              </div>
+              <div class="skill-demo" id={`demo-${s.id}`}>
+                {s.demo === 'heading' && <h4>{line}</h4>}
+                {s.demo === 'paragraph' && <p>{line}</p>}
+                {s.demo === 'card' && <div class="demo-card"><b>{line}</b>{more && <span>{more}</span>}</div>}
+                {s.demo === 'code' && <pre><code>{line}</code></pre>}
+                {s.demo === 'button' && <button type="button">{line}</button>}
+                {s.demo === 'badge' && <img src="/images/badge-star.svg" alt={line} width="56" height="56" />}
+                {s.demo === 'swatch' && <div class="demo-swatch"><b>{line}</b>{more && <span>{more}</span>}</div>}
+                {s.demo === 'spot' && <p class="demo-spot">{line}</p>}
+                {s.demo === 'page' && <p class="demo-page"><span>{line}</span><span>{more}</span></p>}
+              </div>
+              <div class="skill-foot">
+                <span class="pill">{TIER[s.maxTier]}</span>
+                <button type="button" class="btn primary small js-only" hidden data-skill={s.id} data-pet={pet.id} data-target={`#demo-${s.id} > :first-child`}>{zh ? '演示' : 'Play'}</button>
+              </div>
+            </article>
+          );
+        })}
       </div>
       <p role="status" aria-live="polite" id="skill-status" class="skill-status"></p>
       {auto.length > 0 && (
@@ -106,7 +120,7 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
       </div>
       <ul class="poses">
         {art.poses.map((p) => (
-          <li><figure><span class="pose-art"><img class:list={{ pixel }} {...sized(p, art.sheetK)} alt="" loading="lazy" /></span><figcaption>{p.caption[lang]}</figcaption></figure></li>
+          <li><figure><span class="pose-art">{p.inCard ? <span class="pose-fig"><img {...sized(p, art.sheetK)} alt="" loading="lazy" /><i class="pose-card"></i></span> : <img class:list={{ pixel }} {...sized(p, art.sheetK)} alt="" loading="lazy" />}</span><figcaption>{p.caption[lang]}</figcaption></figure></li>
         ))}
       </ul>
     </div>

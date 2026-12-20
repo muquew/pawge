@@ -71,6 +71,29 @@ describe('planPath：嵌套滚动感知 A*', () => {
     expect(planPath({ ...base, snapshot: snap, startPlatformId: entityId('ground'), startX: 100, goalPlatformId: entityId('nope'), goalX: 400 })).toBeNull();
   });
 
+  it('目标被外框罩住、或压在一张更宽的卡片正下方：普通路线不通时才穿台直上直下', () => {
+    const snap = createSnapshot({
+      platforms: [
+        platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }),
+        platform('frame', { x: 200, y: 300, width: 800, height: 400 }, { climbLeft: false, climbRight: false }),
+        platform('card', { x: 600, y: 420, width: 300, height: 120 }, { climbLeft: false, climbRight: false }),
+        platform('note', { x: 620, y: 520, width: 200, height: 40 }, { climbLeft: false, climbRight: false }),
+      ],
+      walls: [],
+    });
+    const plan = (from: string, x: number, to: string, gx: number): ReturnType<typeof planPath> =>
+      planPath({ ...base, snapshot: snap, startPlatformId: entityId(from), startX: x, goalPlatformId: entityId(to), goalX: gx });
+    const through = (path: ReturnType<typeof planPath>, drop: boolean): boolean => path?.some((s) => s.kind === 'jump' && s.through === true && s.drop === drop) ?? false;
+    // 外框顶上 → 框里的卡片：先跳一下，穿过框顶落下去
+    expect(through(plan('frame', 300, 'card', 750), true)).toBe(true);
+    // 卡片 → 它正下方的便签
+    expect(through(plan('card', 700, 'note', 700), true)).toBe(true);
+    // 便签 → 头顶的卡片：直着跳上去
+    expect(through(plan('note', 700, 'card', 700), false)).toBe(true);
+    // 有普通路线时不穿台：卡片走下台沿落到地面
+    expect(plan('card', 700, 'ground', 100)?.some((s) => s.kind === 'jump' && s.through === true)).toBe(false);
+  });
+
   it('跨滚动容器的路径代价更高：几何上稍近的容器内台阶让位于同一文档流的台阶', () => {
     const scroller = entityId('scroller');
     const snap = createSnapshot({

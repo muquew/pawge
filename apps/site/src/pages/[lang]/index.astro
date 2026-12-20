@@ -30,24 +30,24 @@ const manners = zh
 <Base lang={lang} path="" bodyClass="home" title={zh ? '首页' : 'Home'} description={zh ? 'Pawge 给网页养一只宠物：它在标题上散步，在按钮上蹦跳，玩够了把页面原样还你。' : 'Pawge keeps a pet on your web page. It strolls along headings, hops on buttons, and hands the page back exactly as it found it.'}>
   <section class="hero" aria-labelledby="hero-title">
     <div class="container">
-      <h1 id="hero-title" class="display">{zh ? <><span class="line">给网页，</span><span class="line">养只<span class="hl">宠物</span>。</span></> : <>Keep a <span class="hl">pet</span> on your page.</>}</h1>
-      <p class="lead hero-sub">{zh ? '它会在标题上散步，在按钮上蹦跳，玩够了把页面原样还你。' : 'It strolls along your headings, hops on your buttons, and hands the page back exactly as it found it.'}</p>
-      <div class="hero-actions">
-        <a class="btn primary" href={href(lang, 'docs/start/')}>{zh ? '装进我的网站' : 'Add it to my site'}</a>
-        <a class="btn" href={href(lang, 'extension/')}>{zh ? '安装浏览器扩展' : 'Get the extension'}</a>
-        <span class="hero-npm"><code>npm i @pawge/sdk</code></span>
+      <div class="hero-head">
+        <h1 id="hero-title" class="display">{zh ? <><span class="line">给网页，</span><span class="line">养只<span class="hl">宠物</span>。</span></> : <><span class="line">Keep a <span class="hl">pet</span></span> <span class="line">on your page.</span></>}</h1>
+        <div class="hero-side">
+          <p class="lead hero-sub">{zh ? '它会在标题上散步，在按钮上蹦跳，玩够了把页面原样还你。' : 'It strolls along your headings, hops on your buttons, and hands the page back exactly as it found it.'}</p>
+          <div class="hero-actions">
+            <a class="btn primary" href={href(lang, 'docs/start/')}>{zh ? '装进我的网站' : 'Add it to my site'}</a>
+            <a class="btn" href={href(lang, 'extension/')}>{zh ? '安装浏览器扩展' : 'Get the extension'}</a>
+          </div>
+          <p class="hero-npm"><code>npm i @pawge/sdk</code></p>
+        </div>
       </div>
-    </div>
-  </section>
 
-  <section class="section tricks" aria-labelledby="tricks-title">
-    <div class="container">
-      <div class="section-head">
-        <h2 id="tricks-title" class="h2">{zh ? '点一下，看它表演。' : 'Ask for a trick.'}</h2>
-        <p class="lead">{zh ? '右边是一张普通的网页。挑个把戏，宠物会自己走过去。' : 'On the right is an ordinary page. Pick a trick and the pet walks over to do it.'}</p>
-      </div>
       <div class="tricks-grid">
-        <div class="trick-panel">
+        <div class="trick-panel" role="group" aria-labelledby="tricks-title">
+          <div class="panel-head">
+            <h2 id="tricks-title">{zh ? '点一下，看它表演' : 'Ask for a trick'}</h2>
+            <p>{zh ? '挑个把戏，宠物会自己走到示范网页上去表演。' : 'Pick a trick and the pet walks over to the sample page to do it.'}</p>
+          </div>
           {PETS.map((p) => (
             <div class:list={['trick-group', p.id]}>
               <h3><span class="dot" aria-hidden="true"></span>{p.name[lang]}</h3>
@@ -82,34 +82,37 @@ const manners = zh
           </form>
         </div>
 
-        <article class="specimen" aria-label={zh ? '示例网页' : 'Sample page'}>
-          <div class="sp-main">
-            <p class="kicker">{zh ? '随笔 · 三分钟读完' : 'Essay · 3 min read'}</p>
-            <h3 class="sp-title" id="t-title">{zh ? '一页书的一生' : 'The life of a page'}</h3>
-            <div class="sp-body">
-              <p id="t-para">{zh
-                ? '每一本被翻开的书里，都夹着一点没读完的时间。书签记得你停在哪里，也记得你在哪一句上多看了一眼。它不催你，只是安静地等你回来。'
-                : 'Every open book holds a little unread time. A bookmark remembers where you stopped, and which line you lingered on. It never hurries you; it just waits for you to come back.'}</p>
-              <div class="sp-actions">
-                <button type="button" id="t-save" class="primary">{zh ? '收藏' : 'Save'}</button>
-                <button type="button" id="t-share">{zh ? '分享' : 'Share'}</button>
+        <div class="window">
+          <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>your-site.com/notes/the-life-of-a-page</span></div>
+          <article class="specimen" aria-label={zh ? '示例网页' : 'Sample page'}>
+            <div class="sp-main">
+              <p class="kicker">{zh ? '随笔 · 三分钟读完' : 'Essay · 3 min read'}</p>
+              <h3 class="sp-title" id="t-title">{zh ? '一页书的一生' : 'The life of a page'}</h3>
+              <div class="sp-body">
+                <p id="t-para">{zh
+                  ? '每一本被翻开的书里，都夹着一点没读完的时间。书签记得你停在哪里，也记得你在哪一句上多看了一眼。它不催你，只是安静地等你回来。'
+                  : 'Every open book holds a little unread time. A bookmark remembers where you stopped, and which line you lingered on. It never hurries you; it just waits for you to come back.'}</p>
+                <div class="sp-actions">
+                  <button type="button" id="t-save" class="primary">{zh ? '收藏' : 'Save'}</button>
+                  <button type="button" id="t-share">{zh ? '分享' : 'Share'}</button>
+                </div>
+              </div>
+              <pre class="sp-code" id="t-code"><code>const page = book.open(42);</code></pre>
+            </div>
+            <div class="sp-side">
+              <section class="sp-card" id="t-card" aria-labelledby="t-card-title">
+                <h4 id="t-card-title">{zh ? '纸张会记住折痕' : 'Paper remembers its folds'}</h4>
+                <p>{zh ? '折过的角即使抚平，也会留下一道浅浅的线。' : 'Even smoothed flat, a folded corner keeps a faint line.'}</p>
+              </section>
+              <p class="sp-note" id="t-note">{zh ? '记得把这页读完。' : 'Finish this page.'}</p>
+              <div class="sp-badges" aria-label={zh ? '徽章' : 'Badges'}>
+                <img id="t-badge" src="/images/badge-star.svg" alt={zh ? '星星徽章' : 'Star badge'} width="52" height="52" />
+                <img src="/images/badge-leaf.svg" alt={zh ? '叶子徽章' : 'Leaf badge'} width="52" height="52" />
+                <img src="/images/badge-heart.svg" alt={zh ? '爱心徽章' : 'Heart badge'} width="52" height="52" />
               </div>
             </div>
-          </div>
-          <div class="sp-side">
-            <section class="sp-card" id="t-card" aria-labelledby="t-card-title">
-              <h4 id="t-card-title">{zh ? '纸张会记住折痕' : 'Paper remembers its folds'}</h4>
-              <p>{zh ? '折过的角即使抚平，也会留下一道浅浅的线。' : 'Even smoothed flat, a folded corner keeps a faint line.'}</p>
-            </section>
-            <p class="sp-note" id="t-note">{zh ? '记得把这页读完。' : 'Finish this page.'}</p>
-            <div class="sp-badges" aria-label={zh ? '徽章' : 'Badges'}>
-              <img id="t-badge" src="/images/badge-star.svg" alt={zh ? '星星徽章' : 'Star badge'} width="52" height="52" />
-              <img src="/images/badge-leaf.svg" alt={zh ? '叶子徽章' : 'Leaf badge'} width="52" height="52" />
-              <img src="/images/badge-heart.svg" alt={zh ? '爱心徽章' : 'Heart badge'} width="52" height="52" />
-            </div>
-            <pre class="sp-code" id="t-code"><code>const page = book.open(42);</code></pre>
-          </div>
-        </article>
+          </article>
+        </div>
       </div>
     </div>
   </section>
@@ -163,8 +166,10 @@ const manners = zh
   </section>
   <script>
     import { startControls } from '../../scripts/home-controls';
+    import { startIntro } from '../../scripts/intro';
     import { startTricks } from '../../scripts/tricks';
     startControls();
     startTricks();
+    startIntro();
   </script>
 </Base>

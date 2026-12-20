@@ -173,16 +173,18 @@ export class ModularPet implements PetModule {
     const blocked = forced !== undefined || prev.stance === 'dragged' || roaming;
     const planned = this.#takePlanned();
     const decision = mind.decision ?? planned;
-    if (decision && !blocked) {
-      const busy = this.#runner.active !== null;
-      if (!busy || mind.interruptPriority <= SKILL_INTERRUPT_PRIORITY) {
-        if (busy && decision.type !== 'castSkill') this.#runner.abort();
+    // 访客点名要的技能只让拎起、点别的打断：问好、同伴社交这些大脑决策等它演完，台词也先不插嘴
+    const running = this.#runner.active;
+    const performingForUser = running?.origin === 'user';
+    if (decision && !blocked && !performingForUser) {
+      if (running === null || mind.interruptPriority <= SKILL_INTERRUPT_PRIORITY) {
+        if (running !== null && decision.type !== 'castSkill') this.#runner.abort();
         this.#apply(decision, snapshot, prev);
       }
     }
     this.#schedulePlan(dt, snapshot, prev);
     // 大脑想说的台词与微音效（G15）：词典里没有的键静默忽略，音效经 AudioBus 的静音礼仪
-    if (mind.say && this.#hasLine(mind.say.key)) {
+    if (mind.say && !performingForUser && this.#hasLine(mind.say.key)) {
       this.#say(world, mind.say.key, mind.say.durationMs);
       if (mind.say.key === 'line.hello.first' && this.#hasLine(HINT_FIRST_LINE)) this.#hintIn = HINT_AFTER_HELLO_SEC;
     }

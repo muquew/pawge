@@ -136,6 +136,33 @@ describe('createModularPet 粘合层（实施计划 P2.2）', () => {
     pet.unmount();
   });
 
+  it('访客点名的技能不被大脑的问好、社交打断，演完前台词也不插嘴', async () => {
+    // 每帧都想挥手问好（P2）的大脑
+    const mind = (): MindAdapter => {
+      const base = new BoxMind();
+      return Object.assign(base, {
+        step: (dt: number, ctx: Parameters<MindAdapter['step']>[1]) => {
+          const out = BoxMind.prototype.step.call(base, dt, ctx);
+          return { ...out, decision: { type: 'pose', pose: 'wave', expression: 'happy', gaze: null, durationSec: 2 }, interruptPriority: 2, say: { key: 'line.hello.first', durationMs: 2600 } } as const;
+        },
+      });
+    };
+    const pet = skilledBox([pressSkill({ signature: true, durationSec: 1.2 })], mind);
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    await run(pet, fw, 0.2);
+    expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'press', targetId: entityId('card-a'), origin: 'user' }, fw.world)).toBe(true);
+    await run(pet, fw, 0.1);
+    expect(pet.getInspectState().activeSkill?.id).toBe('press');
+    const bubbles = fw.bubbles.length;
+    await run(pet, fw, 1);
+    expect(fw.bubbles.slice(bubbles).some((b) => b !== 'hide' && b.key === 'line.hello.first')).toBe(false);
+    await run(pet, fw, 1);
+    const stages = fw.states.flatMap((s) => (s.skillEvent ? [s.skillEvent.stage] : []));
+    expect(stages).toEqual(['start', 'complete']);
+    pet.unmount();
+  });
+
   it('选目标候选与技能表经 PetModule 暴露；未知技能指令返回 false', async () => {
     const pet = skilledBox();
     const fw = createFakeWorld();

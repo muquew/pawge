@@ -60,6 +60,32 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     expect(l.getState().inTransit).toBe(false);
   });
 
+  it('穿台：从外框顶上跳一下、穿过框顶，落到框里压在卡片下面的便签上', () => {
+    const snap = createSnapshot({
+      platforms: [
+        platform('frame', { x: 200, y: 300, width: 800, height: 400 }, { climbLeft: false, climbRight: false, perch: 'preferred' }),
+        platform('card', { x: 600, y: 420, width: 300, height: 120 }, { climbLeft: false, climbRight: false }),
+        platform('note', { x: 620, y: 520, width: 200, height: 40 }, { climbLeft: false, climbRight: false }),
+      ],
+      walls: [],
+    });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    expect(l.getState().anchorPlatformId).toBe(id('frame'));
+    expect(l.navigateToPlatform(id('note'))).toBe(true);
+    const anchors = new Set<string>();
+    const r = runUntil(l, snap, vp, (s) => {
+      if (s.anchorPlatformId !== null) anchors.add(String(s.anchorPlatformId));
+      return s.anchorPlatformId === id('note') && !s.inTransit;
+    });
+    expect(r.ok).toBe(true);
+    expect(r.state.y).toBeCloseTo(520, 3);
+    // 途经卡片，没有掉回框顶或地面
+    expect([...anchors]).toEqual([id('frame'), id('card'), id('note')].map(String));
+  });
+
   it('abortTransit：攀爬途中松手掉回地面', () => {
     const snap = createSnapshot({ platforms: [ground, box] });
     const vp = viewportFor(snap);

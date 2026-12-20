@@ -54,6 +54,11 @@ export interface PuppetAdapter {
    * 横着长的宠物（变色龙）头在身体一端，正中会指到背上。
    */
   getHeadAnchor?(): { readonly x: number; readonly y: number } | null;
+  /**
+   * 正在播的姿态片段与片段内的帧序号（从 0 数）。可选；技能要让道具对准某个身体部位时用
+   * （例如变色龙的舌根要跟着弹射那几帧里前冲、后缩的嘴）。
+   */
+  getPoseFrame?(): { readonly pose: string; readonly frame: number } | null;
   /** 动画接触标记（如 'footDown' / 'handHit' / 'tongueReach'），供技能把宿主效果对齐到躯体动作的确切帧 */
   onMarker?(cb: (marker: ContactMarker) => void): () => void;
   dispose(): void;

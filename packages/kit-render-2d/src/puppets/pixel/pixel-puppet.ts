@@ -49,6 +49,8 @@ export class PixelPuppet extends PuppetBase {
   readonly #fixed: Array<Rgb | null>;
   #clip: CompiledFrameClip | null = null;
   #frameIndex = 0;
+  #poseName = 'idle';
+  #clipFrame = 0;
   #facePos: readonly [number, number] = [0, 0];
   #look: ReadonlyArray<readonly [number, number]> | null = null;
   readonly #eyes: EyeState[];
@@ -92,7 +94,8 @@ export class PixelPuppet extends PuppetBase {
   }
 
   protected enterPose(pose: string, input: PuppetFrameInput): void {
-    this.#clip = this.#clips.get(pose) ?? this.#clips.get('idle') ?? null;
+    this.#poseName = this.#clips.has(pose) ? pose : 'idle';
+    this.#clip = this.#clips.get(this.#poseName) ?? null;
     if (this.#clip) this.#clock.start(this.#clip.timing, this.#emit, input.gaitPhase);
   }
 
@@ -101,6 +104,7 @@ export class PixelPuppet extends PuppetBase {
     if (!c) return;
     if (this.poseTime > 0) this.#clock.step(dt, input.gaitPhase, this.#emit);
     const i = frameAt(c, this.#clock.time);
+    this.#clipFrame = i;
     this.#frameIndex = c.clip.frames[i] ?? 0;
     this.#facePos = c.clip.face?.[i] ?? [0, 0];
     this.#look = c.clip.look?.[i] ?? null;
@@ -185,6 +189,10 @@ export class PixelPuppet extends PuppetBase {
     const b = this.localBox();
     const g = this.#grid();
     return { left: b.left - g, top: b.top - g, right: b.right + g, bottom: b.bottom + g };
+  }
+
+  getPoseFrame(): { readonly pose: string; readonly frame: number } | null {
+    return this.#clip ? { pose: this.#poseName, frame: this.#clipFrame } : null;
   }
 
   protected override headLocal(): { readonly x: number; readonly y: number } {

@@ -564,6 +564,10 @@ export class ModularPet implements PetModule {
     return Object.hasOwn(this.meta.locales?.[this.meta.defaultLocale] ?? {}, key);
   }
 
+  getBubbleAnchor(): { readonly x: number; readonly y: number } | null {
+    return this.#puppet ? bubbleAnchor(this.#puppet) : null;
+  }
+
   #say(world: PetWorld, textOrKey: string, durationMs?: number): void {
     const a = this.#puppet ? bubbleAnchor(this.#puppet) : null;
     if (!a) return;

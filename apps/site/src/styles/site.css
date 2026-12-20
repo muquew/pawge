@@ -142,14 +142,14 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   content: "";
   position: absolute;
   z-index: -1;
-  inset: 0.5em -0.07em 0.02em -0.05em;
+  inset: 0.1em -0.08em 0.02em -0.06em;
   border-radius: 0.06em 0.12em 0.08em 0.14em;
   background: var(--mark);
   transform: skewX(-9deg) rotate(-1.3deg);
 }
-:lang(zh-CN) .hl::before { inset: 0.52em -0.04em 0.04em -0.02em; }
-/* 深色底上整块铺满（墨色字在半截荧光笔上会有一半消失）；中文那条规则要一起覆盖 */
-@media (prefers-color-scheme: dark) { .hl { color: var(--mark-ink); } .hl::before, :lang(zh-CN) .hl::before { inset: 0.08em -0.08em 0 -0.06em; } }
+:lang(zh-CN) .hl::before { inset: 0.1em -0.04em 0.04em -0.05em; }
+/* 两种配色下同一块位置：荧光笔铺满字身，上面永远是墨色字（深色底上半截荧光笔会让字消失一半） */
+@media (prefers-color-scheme: dark) { .hl { color: var(--mark-ink); } }
 
 /* ───────── buttons ───────── */
 .btn {

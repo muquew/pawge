@@ -398,6 +398,26 @@ describe('PixelPuppet', () => {
     p.dispose();
   });
 
+  it('getPoseFrame：报正在播的片段与片段内帧序号；包里没有的姿态报实际回落到的片段', () => {
+    const p = new PixelPuppet({ character, pack: PIXEL });
+    p.mount(TEST_VIEWPORT);
+    expect(p.getPoseFrame()).toBeNull();
+    const seen = new Set<number>();
+    for (let i = 0; i < 30; i++) {
+      run(p, 'idle', 1 / 60, { x: 400, y: 600 });
+      const pf = p.getPoseFrame();
+      expect(pf?.pose).toBe('idle');
+      seen.add(pf?.frame ?? -1);
+    }
+    // 占位包的 idle 两帧轮播：半秒内两帧都播到，且序号是片段内的位置而不是帧库下标
+    expect([...seen].sort()).toEqual([0, 1]);
+    run(p, 'kick', 0.05, { x: 400, y: 600 });
+    const fell = p.getPoseFrame()?.pose ?? '';
+    expect(fell).not.toBe('kick');
+    expect(Object.keys(PIXEL.clips)).toContain(fell);
+    p.dispose();
+  });
+
   it('调色板插值：拟态时令牌色向目标色过渡，固定色（眼白）不变', () => {
     const p = new PixelPuppet({ character, pack: PIXEL });
     expect(p.capabilities.paletteOverride).toBe(true);

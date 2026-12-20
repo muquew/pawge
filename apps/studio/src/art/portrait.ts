@@ -89,14 +89,12 @@ async function render(): Promise<{ png: string; width: number; height: number; m
   // （tongue = 舌头水平伸出多远，rise = 每伸出 1 px 向上抬多少，CSS px）
   const tongue = reach;
   const rise = num('rise', 0.08);
-  const clip = CHAMELEON_CLIPS[pose];
+  // 木偶自己报正在播哪一帧（和技能里给舌根定位用的是同一个口径）
+  const pf = subject.id === 'chameleon' ? (puppet.getPoseFrame?.() ?? null) : null;
+  const frame = pf ? CHAMELEON_CLIPS[pf.pose]?.frames[pf.frame] : undefined;
   let mouthAt: { x: number; y: number } | null = null;
-  if (subject.id === 'chameleon' && clip) {
-    const ms = clip.frames.map((_, i) => (Array.isArray(clip.ms) ? (clip.ms as number[])[i] ?? 100 : (clip.ms as number)));
-    let at = (steps / 60) * 1000;
-    let i = 0;
-    while (i < ms.length - 1 && at >= (ms[i] ?? 0)) at -= ms[i++] ?? 0;
-    const m = mouthLocal(clip.frames[i] ?? {});
+  if (frame) {
+    const m = mouthLocal(frame);
     const k = 2 * scale;
     const from = { x: x + facing * m.x * k, y: y + m.y * k };
     mouthAt = from;

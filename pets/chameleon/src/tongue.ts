@@ -5,7 +5,7 @@
  */
 import type { Rect2D, SkillExecutionContext, SkillRenderLayer } from '@pawge/contracts';
 import { ANCHOR, headPoints, IDLE_POSE, MOUTH, type BodyPose } from './art/draw.js';
-import { TONGUE_COLOR, TONGUE_DARK, TONGUE_LIGHT } from './art/pixel.js';
+import { CHAMELEON_CLIPS, TONGUE_COLOR, TONGUE_DARK, TONGUE_LIGHT } from './art/pixel.js';
 
 export interface Point {
   readonly x: number;
@@ -23,11 +23,17 @@ export function mouthLocal(frame: Partial<BodyPose> = {}): Point {
   return { x: h.mx + 0.5 - ANCHOR.x, y: h.my + 1.5 - ANCHOR.y };
 }
 
-/** 嘴的视口坐标：脚底锚点 + 朝向 × 嘴的局部偏移 */
+/**
+ * 嘴的视口坐标：脚底锚点 + 朝向 × 嘴的局部偏移。木偶报得出正在播哪一帧时按那一帧的头算
+ * （弹射吐舌时头先后缩再前冲，舌根要一直接在嘴上），否则按站立姿态
+ */
 export function mouthOf(ctx: SkillExecutionContext): Point {
   const s = ctx.locomotion.getState();
   const k = PIXEL_SCALE * ctx.world.viewport.scale;
-  return { x: s.x + s.facing * MOUTH_LOCAL.x * k, y: s.y + MOUTH_LOCAL.y * k };
+  const pf = ctx.puppet.getPoseFrame?.() ?? null;
+  const frame = pf ? CHAMELEON_CLIPS[pf.pose]?.frames[pf.frame] : undefined;
+  const m = frame ? mouthLocal(frame) : MOUTH_LOCAL;
+  return { x: s.x + s.facing * m.x * k, y: s.y + m.y * k };
 }
 
 /** 舌头最远能射多远（视口像素，scale = 1 时） */
@@ -67,28 +73,46 @@ export class TongueProp implements SkillRenderLayer {
     const t = this.tip();
     const px = Math.max(1, Math.round(PIXEL_SCALE * this.#scale()));
     const len = Math.hypot(t.x - a.x, t.y - a.y);
-    // 按身体的像素格画：舌身是一条阶梯线，靠嘴的七成两格粗、往前收成一格，末端一颗圆黏球；
-    // 只在下沿压一道暗色，不整圈描边（整圈描边在斜线上会变成粗锯齿）
+    // 按身体的像素格画：舌身是一条整格的阶梯线（布雷森汉姆画线，台阶长短只差一格，斜率是 1:2、1:1 时完全规整），
+    // 全程两格粗，末端一颗圆黏球；只在下沿压一道暗色，不整圈描边（整圈描边在斜线上会变成粗锯齿）。
+    // 飞出途中按整格往下垂一点，伸到头时拉成直线
     const body = new Map<string, readonly [number, number]>();
     const add = (m: Map<string, readonly [number, number]>, gx: number, gy: number): void => {
       m.set(`${String(gx)},${String(gy)}`, [gx, gy]);
     };
-    const steps = Math.max(2, Math.ceil((len / px) * 2));
+    // 格子以嘴为原点：舌根那一格正好接在嘴上，和身体的像素格对齐
+    const ox = Math.round(a.x);
+    const oy = Math.round(a.y);
+    const ax = 0;
+    const ay = 0;
+    const tx = Math.round((t.x - ox) / px);
+    const ty = Math.round((t.y - oy) / px);
+    const dxc = Math.abs(tx - ax);
+    const dyc = Math.abs(ty - ay);
+    const sx = tx >= ax ? 1 : -1;
+    const sy = ty >= ay ? 1 : -1;
     // 加粗的那一格要横在舌头走向的侧面：平着射就往下加一格，竖着射就往旁边加一格
-    const flat = Math.abs(t.x - a.x) >= Math.abs(t.y - a.y);
-    for (let i = 0; i <= steps; i++) {
-      const u = i / steps;
-      const sag = Math.sin(u * Math.PI) * Math.min(10, len * 0.05) * (1 - this.extension * 0.6);
-      const gx = Math.round((a.x + (t.x - a.x) * u) / px);
-      const gy = Math.round((a.y + (t.y - a.y) * u + sag) / px);
-      add(body, gx, gy);
-      if (u < 0.7) {
-        if (flat) add(body, gx, gy + 1);
-        else add(body, gx + 1, gy);
+    const flat = dxc >= dyc;
+    const n = Math.max(dxc, dyc);
+    const sagCells = Math.min(10, len * 0.05) * Math.max(0, 1 - this.extension) / px;
+    let gx = ax;
+    let gy = ay;
+    let err = dxc - dyc;
+    for (let i = 0; i <= n; i++) {
+      const sag = Math.round(Math.sin((i / Math.max(1, n)) * Math.PI) * sagCells);
+      add(body, gx, gy + sag);
+      if (flat) add(body, gx, gy + sag + 1);
+      else add(body, gx + 1, gy + sag);
+      const e2 = 2 * err;
+      if (e2 > -dyc) {
+        err -= dyc;
+        gx += sx;
+      }
+      if (e2 < dxc) {
+        err += dxc;
+        gy += sy;
       }
     }
-    const tx = Math.round(t.x / px);
-    const ty = Math.round(t.y / px);
     const ring = new Map<string, readonly [number, number]>();
     for (let dy = -3; dy <= 3; dy++) {
       for (let dx = -3; dx <= 3; dx++) {
@@ -98,12 +122,12 @@ export class TongueProp implements SkillRenderLayer {
       }
     }
     const shade = new Map(ring);
-    for (const [gx, gy] of body.values()) if (!body.has(`${String(gx)},${String(gy + 1)}`)) add(shade, gx, gy + 1);
+    for (const [cx, cy] of body.values()) if (!body.has(`${String(cx)},${String(cy + 1)}`)) add(shade, cx, cy + 1);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     const paint = (cells: Iterable<readonly [number, number]>, color: string): void => {
       ctx.fillStyle = color;
-      for (const [gx, gy] of cells) if (color !== TONGUE_DARK || !body.has(`${String(gx)},${String(gy)}`)) ctx.fillRect(gx * px, gy * px, px, px);
+      for (const [cx, cy] of cells) if (color !== TONGUE_DARK || !body.has(`${String(cx)},${String(cy)}`)) ctx.fillRect(ox + cx * px, oy + cy * px, px, px);
     };
     paint(shade.values(), TONGUE_DARK);
     paint(body.values(), TONGUE_COLOR);

@@ -78,7 +78,7 @@ button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid
  * 面板比视口高时，可见区底边淡出，提示下面还有。淡出是贴在滚动区底边的一条白色渐变（sticky），它本身占着内容末尾
  * 那 36px，滚到底时盖住的是空白，最后一行不被淡掉。不用 mask-image：面板每半秒刷新一次，遮罩会让 WebKit 每次整块重绘。
  */
-.studio-panel-body { max-height: calc(100vh - 160px - var(--sp-head-h)); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.studio-panel-body { max-height: calc(100vh - 160px - var(--sp-head-h)); overflow: auto; border-radius: 0 0 16px 16px; overscroll-behavior: contain; scrollbar-width: thin; }
 .studio-panel-body::after { content: ""; position: sticky; bottom: 0; display: block; height: 36px; background: linear-gradient(rgba(255, 255, 255, 0), #fff); pointer-events: none; }
 .sp-section { padding: 12px 14px 16px; display: grid; gap: 10px; }
 .sp-section[data-open="false"] { padding-top: 10px; padding-bottom: 10px; }

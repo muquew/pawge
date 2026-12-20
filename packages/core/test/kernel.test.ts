@@ -841,6 +841,40 @@ describe('PawgeDirector（蓝图 7.4）', () => {
     expect(stage.calls.filter((c) => c.op === 'moveBubble').at(-1)).toEqual({ op: 'moveBubble', slotId: 'slot-1', anchorX: 320, anchorY: 160 });
   });
 
+  it('气泡对准头：已弹出的气泡横向缓动到头的上方；头往上顶时当帧让开，落回后缓回', async () => {
+    const pet = new ProbePet(h.log, { onDirector: false });
+    let head = { x: 120, y: 100 };
+    Object.assign(pet, { getBubbleAnchor: () => head });
+    await h.kernel.addPet(pet);
+    h.frames(1);
+    h.kernel.director.say('pet.name');
+    const stage = h.rt.stage();
+    h.frames(3);
+    // 头没动：不打扰舞台
+    expect(stage.calls.some((c) => c.op === 'moveBubble')).toBe(false);
+    // 宠物站着不动，只是倾身、转身，头挪到右边 24px、也低了 6px
+    head = { x: 144, y: 106 };
+    h.frames(1);
+    const first = stage.calls.filter((c) => c.op === 'moveBubble').at(-1);
+    expect(first?.op === 'moveBubble' && first.anchorX > 120 && first.anchorX < 144).toBe(true);
+    h.frames(60);
+    const last = stage.calls.filter((c) => c.op === 'moveBubble').at(-1);
+    expect(last?.op === 'moveBubble' && Math.abs(last.anchorX - 144) < 0.5).toBe(true);
+    expect(last?.op === 'moveBubble' && last.anchorY).toBe(100);
+    // 跳起欢呼：头顶到气泡上方 30px，气泡当帧让开；落回来再缓回原位
+    head = { x: 144, y: 70 };
+    h.frames(1);
+    const up = stage.calls.filter((c) => c.op === 'moveBubble').at(-1);
+    expect(up?.op === 'moveBubble' && up.anchorY).toBe(70);
+    head = { x: 144, y: 100 };
+    h.frames(1);
+    const down = stage.calls.filter((c) => c.op === 'moveBubble').at(-1);
+    expect(down?.op === 'moveBubble' && down.anchorY > 70 && down.anchorY < 100).toBe(true);
+    h.frames(60);
+    const back = stage.calls.filter((c) => c.op === 'moveBubble').at(-1);
+    expect(back?.op === 'moveBubble' && Math.abs(back.anchorY - 100) < 0.5).toBe(true);
+  });
+
   it('emitCue 广播给全部健康槽位', async () => {
     const a = new ProbePet(h.log, { id: 'a' });
     const b = new ProbePet(h.log, { id: 'b' });

@@ -50,8 +50,8 @@ function css(theme, lang) {
   .lockup{display:flex;align-items:center;gap:12px;font:750 28px/1 "Bricolage Grotesque",sans-serif;letter-spacing:-.025em}
   .lockup svg{width:44px;height:44px;display:block}
   .display{font:${display};letter-spacing:${lang === 'zh' ? '0' : '-.024em'};font-variation-settings:"opsz" 96}
-  .hl{position:relative;z-index:0;white-space:nowrap${theme === 'dark' ? ';color:#16130f' : ''}}
-  .hl::before{content:"";position:absolute;z-index:-1;inset:${theme === 'dark' ? `.08em ${lang === 'zh' ? '.46em' : '-.08em'} 0 -.06em` : lang === 'zh' ? '.52em .46em .04em -.02em' : '.5em -.07em .02em -.05em'};border-radius:.06em .12em .08em .14em;background:${c.mark};transform:skewX(-9deg) rotate(-1.3deg)}
+  .hl{position:relative;z-index:0;white-space:nowrap;color:#16130f}
+  .hl::before{content:"";position:absolute;z-index:-1;inset:${lang === 'zh' ? '.1em .34em .02em -.05em' : '.1em -.08em .02em -.06em'};border-radius:.06em .12em .08em .14em;background:${c.mark};transform:skewX(-9deg) rotate(-1.3deg)}
   .sub{font:400 19px/1.55 ${SANS};color:${c.ink2}}
   .chip{display:inline-flex;align-items:center;gap:10px;padding:10px 16px;border-radius:12px;box-shadow:inset 0 0 0 1.5px ${c.ink};font:500 16px/1 ${MONO}}
   .chip b{font-weight:500;color:${c.ink3}}
@@ -69,7 +69,7 @@ function css(theme, lang) {
   .card .btn{position:absolute;display:block;border-radius:999px;background:#16130f;color:#ffffff;text-align:center;font:600 15px/40px ${SANS}}
   .pet{position:absolute;display:block}
   .pet.px{image-rendering:pixelated}
-  .shadow{border-radius:50% 50% 0 0/100% 100% 0 0;background:${theme === 'dark' ? 'rgba(0,0,0,.6)' : 'rgba(24,17,10,.24)'}}`;
+  .shadow{border-radius:50%;background:rgba(22,19,15,.5)}`;
 }
 
 const COPY = {
@@ -94,13 +94,12 @@ const WIN = { w: 600, x: 616, y: 146 };
 const WIN_H = 44 + 413;
 /**
  * 窗口里那页的版面（相对地址栏下沿，CSS 像素，全是整数：变色龙按整像素贴上去，1 倍、2 倍像素比下都不糊）。
- * a = “喜欢这篇”卡片，save = 它的按钮（相对卡片），nook = 黄色阅读角，petRight = 变色龙右缘。
+ * a = “喜欢这篇”卡片，save = 它的按钮（相对卡片），nook = 黄色阅读角（变色龙站在它上沿，左右位置由舌头的台阶定）。
  */
 const PAGE = {
   a: { x: 40, y: 32, w: 520, h: 156 },
   save: { x: 24, y: 96, w: 88, h: 40 },
   nook: { x: 40, y: 300, w: 520, h: 90 },
-  petRight: 470,
 };
 
 /** @typedef {{ png: string, width: number, height: number }} Portrait */
@@ -121,9 +120,10 @@ function banner(P, theme, lang) {
   const box = (/** @type {{ x: number, y: number, w: number, h: number }} */ r) => `left:${String(r.x)}px;top:${String(r.y)}px;width:${String(r.w)}px;height:${String(r.h)}px`;
   const c = P.chameleon;
   const bx = Math.round(WIN.x + WIN.w * 0.74 - pw / 2);
-  // 接触阴影：和产品里一样，扁平、单色、硬边，只露出窗口上沿以上那一半，宽约脚距的 1.4 倍
-  const srx = Math.round(Math.max(14, (P.bookmark.feet.w / 2) * 0.7));
-  const sry = Math.max(4, Math.round(srx * 0.3));
+  // 接触阴影：扁平、单色、硬边的一枚小椭圆，宽约等于两脚外沿，压在窗口上沿那条线上：上半落在背景上，
+  // 下半落在地址栏上（深色版的背景近黑，靠下半那一截看得见）
+  const srx = Math.round(Math.max(12, (P.bookmark.feet.w / 2) * 0.55));
+  const sry = 4;
   return `<div class="abs lockup" style="left:72px;top:72px">${LOGO}<span>Pawge</span></div>
   <div class="abs display" style="left:70px;top:${lang === 'zh' ? 172 : 176}px;font-size:${String(t.size)}px">${t.head}</div>
   <p class="abs sub" style="left:72px;top:${String(subTop)}px;width:${lang === 'zh' ? 430 : 480}px">${t.sub}</p>
@@ -136,7 +136,7 @@ function banner(P, theme, lang) {
     </div>
   </div>
   <img class="pet px" src="${c.png}" style="left:${String(WIN.x + c.left)}px;top:${String(WIN.y + 44 + c.top)}px;width:${String(c.width)}px;height:${String(c.height)}px" alt="">
-  <div class="abs shadow" style="left:${String(bx + P.bookmark.feet.cx / 2 - srx)}px;top:${String(WIN.y - 1.5 - sry)}px;width:${String(srx * 2)}px;height:${String(sry)}px"></div>
+  <div class="abs shadow" style="left:${String(bx + P.bookmark.feet.cx / 2 - srx)}px;top:${String(WIN.y - 0.75 - sry)}px;width:${String(srx * 2)}px;height:${String(sry * 2)}px"></div>
   <img class="pet" src="${P.bookmark.png}" style="left:${String(bx)}px;top:${String(WIN.y - 1.5 - ph + P.bookmark.feet.gap / 2)}px;width:${String(pw)}px;height:${String(ph)}px" alt="">`;
 }
 
@@ -275,11 +275,17 @@ try {
   const CHAM = 'subject=chameleon&backend=pixel&size=96&pose=x-tongueShot&t=0.36&turn=0.5&facing=-1&expression=happy&pad=0&dpr=1';
   const body = await portrait(CHAM);
   if (!body.mouth) throw new Error('portrait.html 没有回传变色龙的嘴');
-  const mouth = { x: PAGE.petRight - body.width + body.mouth.x, y: PAGE.nook.y - 1 - body.height + body.mouth.y };
   // 舌尖黏在按钮右端，不挡按钮上的字
   const aim = { x: PAGE.a.x + PAGE.save.x + PAGE.save.w - 13, y: PAGE.a.y + PAGE.save.y + PAGE.save.h / 2 };
-  const reach = mouth.x - aim.x;
-  const shot = await portrait(`${CHAM}&tongue=${String(reach)}&rise=${String((mouth.y - aim.y) / reach)}`);
+  // 舌头画成规整的 2:1 像素台阶（横走两格、上抬一格）：按嘴到按钮的高差定格数，再把变色龙左右挪到正好的距离上
+  const CELL = 3; // 舌头一格 = 美术像素 2 × 缩放 1.5（站高 96 / 角色 64）
+  const mouthY = PAGE.nook.y - 1 - body.height + body.mouth.y;
+  const up = Math.round((mouthY - aim.y) / CELL);
+  const reach = 2 * up * CELL;
+  const petRight = aim.x + reach - body.mouth.x + body.width;
+  if (petRight > PAGE.nook.x + PAGE.nook.w - 12) throw new Error(`变色龙会站出阅读角：petRight=${String(petRight)}`);
+  const mouth = { x: aim.x + reach, y: mouthY };
+  const shot = await portrait(`${CHAM}&tongue=${String(reach)}&rise=0.5`);
   if (!shot.mouth) throw new Error('portrait.html 没有回传变色龙的嘴');
   /** @type {Placed} */
   const chameleon = { ...shot, left: Math.round(mouth.x - shot.mouth.x), top: Math.round(mouth.y - shot.mouth.y) };

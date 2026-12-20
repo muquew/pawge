@@ -24,8 +24,10 @@ const font = async (/** @type {string} */ rel) => (await readFile(join(REPO, rel
 const SANS_ZH = process.env['PAWGE_FILM_SANS_ZH'];
 const FONTS = `@font-face{font-family:"Bricolage Grotesque";font-weight:400 800;src:url(data:font/woff2;base64,${await font('apps/site/public/fonts/bricolage-latin.woff2')}) format("woff2")}
 @font-face{font-family:"Smiley Sans";font-weight:400;src:url(data:font/woff2;base64,${await font('apps/site/fonts/SmileySans-Oblique.src.woff2')}) format("woff2")}`;
-/** Studio 截图拍在宠物入场后的第几秒（假时钟 + 固定随机种子，每次拍出来一样） */
-const STUDIO_AT_SEC = 13;
+/** Studio 截图：入场后第几秒点播荧光笔、吐舌；变色龙进入“拽”这个动作后第几帧拍（这时按钮刚被拽歪） */
+const STUDIO_HIGHLIGHT_SEC = 9;
+const STUDIO_TONGUE_SEC = 14;
+const STUDIO_PULL_FRAMES = 2;
 
 /** 与官网同一套令牌（apps/site/src/styles/site.css） */
 const THEMES = {
@@ -210,7 +212,7 @@ function architecture(theme, lang) {
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.ttf': 'font/ttf' };
 const server = createServer(async (req, res) => {
   const url = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
-  const path = url === '/__sanszh' && SANS_ZH ? SANS_ZH : join(DIST, url);
+  const path = url === '/__sanszh' && SANS_ZH ? SANS_ZH : url === '/__smiley' ? join(REPO, 'apps/site/fonts/SmileySans-Oblique.src.woff2') : join(DIST, url);
   try {
     const body = await readFile(path);
     // 头图页面是 setContent 出来的（about:blank），跨源取字体要 CORS 头
@@ -308,8 +310,9 @@ try {
     await shot.close();
     console.log(`${out}  ${String(w * dpr)}×${String(h * dpr)}`);
   }
-  // Pet Studio：拓扑试验场上放一只书签精灵、一只变色龙，等它们落地走几步再拍；时钟定在下午（宠物有作息），随机数定种子
-  // 宠物站在窗口底边上（那是它们的地面），880 高刚好露出“B 组”下面几行；面板默认只展开宠物、技能两段，整块收得住
+  // Pet Studio：一篇普通随笔（?page=article）上放一只书签精灵、一只变色龙；时钟定在下午（宠物有作息），随机数定种子。
+  // 面板只展开“宠物”一段。入场 9 秒后请书签精灵在导语上划一道荧光笔，14 秒请变色龙吐舌拽“收藏”；
+  // 不按秒数拍，而是逐帧看变色龙的动作，舌头粘上按钮、按钮被拽歪的那一帧拍下来（这时引导气泡早已收起）
   const studio = await browser.newPage({ viewport: { width: 1280, height: 880 }, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
   const START = new Date('2026-06-20T06:00:00Z').getTime();
   await studio.clock.install({ time: START });
@@ -323,10 +326,36 @@ try {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   });
-  await studio.goto(`http://127.0.0.1:${String(port)}/index.html?kinds=bookmark,chameleon`);
-  if (SANS_ZH_FACE) await studio.addStyleTag({ content: SANS_ZH_FACE });
+  const STUDIO_URL = `http://127.0.0.1:${String(port)}/index.html?page=article&kinds=bookmark,chameleon`;
+  const STUDIO_FACES = `${SANS_ZH_FACE}@font-face{font-family:"Smiley Sans";font-weight:400;font-display:block;src:url(http://127.0.0.1:${String(port)}/__smiley) format("woff2")}`;
+  await studio.goto(STUDIO_URL);
+  await studio.addStyleTag({ content: STUDIO_FACES });
   await studio.waitForSelector('.studio-panel button.sp-fold');
-  for (let i = 0; i < STUDIO_AT_SEC * 30; i++) await studio.clock.runFor(1000 / 30);
+  await studio.evaluate(() => globalThis.document.fonts.ready);
+  for (const b of await studio.locator('.studio-panel button.sp-fold[aria-expanded="true"]').all()) {
+    if ((await b.textContent())?.includes('技能')) await b.click();
+  }
+  await studio.mouse.move(640, 300);
+  /** @param {string} pet @param {string} skill @param {string} target */
+  const cast = (pet, skill, target) =>
+    studio.evaluate(
+      ([p, k, t]) => {
+        const st = /** @type {any} */ (globalThis).__pawgeStudio;
+        const slot = st.pawge.getStatus().slots.find((/** @type {any} */ x) => x.petId === p)?.slotId;
+        return /** @type {boolean} */ (st.pawge.director.castSkill(k, { slotId: slot, target: globalThis.document.querySelector(t) }));
+      },
+      [pet, skill, target],
+    );
+  const chameleonAction = () =>
+    studio.evaluate(() => /** @type {string} */ (/** @type {any} */ (globalThis).__pawgeStudio.pawge.getStatus().slots.find((/** @type {any} */ x) => x.petId === 'chameleon')?.action ?? ''));
+  let pulling = 0;
+  for (let frame = 0; pulling < STUDIO_PULL_FRAMES; frame++) {
+    if (frame === STUDIO_HIGHLIGHT_SEC * 30 && !(await cast('bookmark', 'highlight', '.ar-lead'))) throw new Error('Studio 截图：荧光笔没接');
+    if (frame === STUDIO_TONGUE_SEC * 30 && !(await cast('chameleon', 'tongue-pull', '.ar-actions .primary'))) throw new Error('Studio 截图：吐舌没接');
+    if (frame > 40 * 30) throw new Error('Studio 截图：40 秒内没等到变色龙拽住按钮');
+    await studio.clock.runFor(1000 / 30);
+    if (frame > STUDIO_TONGUE_SEC * 30 && (await chameleonAction()) === 'pull') pulling++;
+  }
   await studio.screenshot({ path: join(REPO, '.github/assets/studio.png') });
   console.log('.github/assets/studio.png  2560×1760');
 } finally {

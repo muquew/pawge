@@ -45,10 +45,9 @@
 .pw-ui button.primary:hover:not(:disabled) { background: var(--ink); color: var(--mark); }
 .pw-ui button.quiet { min-height: 28px; padding: 0 6px; box-shadow: none; background: transparent; color: var(--ink-2); font-weight: 500; text-decoration: underline; text-decoration-color: var(--rule-2); text-underline-offset: 3px; }
 .pw-ui button.quiet:hover:not(:disabled) { background: transparent; color: var(--ink); text-decoration-color: var(--ink); }
-/* 次级小按钮：细一点的墨线、矮一点；会拿走东西的那种（请走宠物）用警示色描边 */
-.pw-ui button.secondary { min-height: 28px; padding: 0 10px; font-size: 12px; box-shadow: 0 0 0 1px var(--rule-2); color: var(--ink-2); }
+/* 次级小按钮：细一点的墨线、矮一点；会拿走东西的那种（请走宠物）平时同样安静，指上去才显出警示色 */
+.pw-ui button.secondary { min-height: 30px; padding: 0 11px; font-size: 13px; box-shadow: 0 0 0 1px var(--rule-2); color: var(--ink-2); }
 .pw-ui button.secondary:hover:not(:disabled) { background: var(--paper-2); color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
-.pw-ui button.secondary.danger { color: var(--fault); }
 .pw-ui button.secondary.danger:hover:not(:disabled) { background: #fbeeea; color: var(--fault); box-shadow: 0 0 0 1px var(--fault); }
 .pw-ui button.icon { width: 30px; min-height: 30px; padding: 0; border-radius: 50%; }
 .pw-ui button svg { flex: none; width: 12px; height: 12px; }

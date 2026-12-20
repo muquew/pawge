@@ -68,10 +68,11 @@ describe('像素变色龙的 PixelPack（蓝图 2.3、2.5.2）', () => {
     expect(PACK.clips['toss']?.markers?.release).toBe(2);
   });
 
-  it('两只眼：近处的大眼跟随视线，头冠前的远眼不动；“东张西望”逐帧画出眼珠转到后、上、下、前（像素格上的白眼窗挪遍四个方向）', () => {
+  it('两只眼：近处的大眼跟随视线，头冠前的远眼自顾自地游移；“东张西望”逐帧画出眼珠转到后、上、下、前（像素格上的白眼窗挪遍四个方向）', () => {
     expect(PACK.eyes?.length).toBe(2);
     expect(PACK.eyes?.[0]?.range).toBeGreaterThanOrEqual(1);
-    expect(PACK.eyes?.[1]?.range).toBe(0);
+    expect(PACK.eyes?.[1]?.range).toBeGreaterThanOrEqual(1);
+    expect(PACK.eyes?.[1]?.independence).toBeGreaterThan(0.5);
     const white = CHAMELEON_PIXEL_INDEX['w'];
     // 近处大眼的白眼窗：只数头部左半（远眼那一小条白在头冠前，x >= 46）
     const windows = (PACK.clips['x-eyeSwivel']?.frames ?? []).map((f) => {

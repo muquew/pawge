@@ -1,7 +1,7 @@
 import type { ContactMarker, PuppetFrameInput } from '@pawge/contracts';
 import { mix, parseColor, toCss, type Rgb } from '../../palette.js';
 import { ClipClock } from '../clip-clock.js';
-import { compileFrameClip, frameAt, type CompiledFrameClip } from '../frame-clips.js';
+import { compileFrameClip, eyeModeAt, frameAt, type CompiledFrameClip } from '../frame-clips.js';
 import { isSleepPose, PuppetBase, type ChainAnchor, type ChainSlot, type LocalBox, type PuppetBaseOptions } from '../puppet-base.js';
 import type { PhysicsChain } from '@pawge/contracts';
 import { decodePixelFrame, loadPixelPack, type PixelOverlay, type PixelPackV1 } from './pixel-pack.js';
@@ -264,7 +264,7 @@ export class PixelPuppet extends PuppetBase {
     this.#drawRuns(ctx, this.#frames[this.#frameIndex], -a.x, -a.y + hop, g, colors);
     const face = this.#facePos;
     const clip = this.#clip?.clip;
-    const eyeMode = clip?.eyes ?? 'open';
+    const eyeMode = clip ? eyeModeAt(clip, this.#clipFrame) : 'open';
     const closed = this.expression.eyeOpen < 0.5 || isSleepPose(this.character, this.pose) || eyeMode === 'closed';
     // 表情叠加：交叉淡化时只画主导表情（像素风不做半透明混合，避免糊边）
     const expr = this.#pack.expressions?.[this.expression.dominant];

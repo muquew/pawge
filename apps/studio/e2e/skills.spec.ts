@@ -104,16 +104,17 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
       const slot = [...s.pets.keys()][0] ?? '';
       const results: string[] = [];
       const notes: string[] = [];
-      // 荧光划线只自主施放（trigger auto），由单元测试覆盖；其余五个按蓝图 5.9 的目标逐一点播
-      const cases: Array<[string, string]> = [['stamp', '#pg-title'], ['fold-corner', '#pg-card-1'], ['magnifier', '#pg-code'], ['pluck-glyph', '#pg-title'], ['press-key', '#pg-press']];
+      // 荧光划线只自主施放（trigger auto），由单元测试覆盖；其余五个逐一点播（翻页不需要目标）
+      const cases: Array<[string, string | null]> = [['stamp', '#pg-title'], ['fold-corner', '#pg-card-1'], ['magnifier', '#pg-code'], ['paper-plane', '#pg-card-2'], ['page-flip', null]];
       for (const [skill, sel] of cases) {
         for (const policy of ['full', 'composite-only', 'overlay-only', 'off'] as const) {
           s.setPolicy(policy);
-          document.querySelector(sel)?.scrollIntoView({ block: 'center' });
+          if (sel !== null) document.querySelector(sel)?.scrollIntoView({ block: 'center' });
           await new Promise((res) => setTimeout(res, 300));
-          const el = document.querySelector(sel);
+          const el = sel === null ? null : document.querySelector(sel);
+          const found = sel === null || el !== null;
           let end = s.nextSkillEnd(slot, 75_000, skill);
-          let ok = el !== null && s.castSkill(slot, skill, el);
+          let ok = found && s.castSkill(slot, skill, el);
           if (!ok && el !== null) {
             // 锚定平台规则：宠物正站在目标上时只能 press / bump。把它放到目标下方再点一次
             const r = el.getBoundingClientRect();
@@ -130,7 +131,7 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
             const t0 = performance.now();
             while (social() && performance.now() - t0 < 60_000) await new Promise((res) => setTimeout(res, 100));
             end = s.nextSkillEnd(slot, 75_000, skill);
-            ok = el !== null && s.castSkill(slot, skill, el);
+            ok = found && s.castSkill(slot, skill, el);
             r = ok ? await end : null;
           }
           const stage = ok ? (r?.stage ?? 'timeout') : 'rejected';
@@ -152,12 +153,12 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
     const context = `\nresults: ${out.results.join(', ')}\nnotes: ${out.notes.join('\n')}\nwarnings: ${warnings.slice(-20).join('\n')}`;
     expect(out.results.filter((r) => r.endsWith('timeout')), context).toEqual([]);
     // 检视台里书签精灵冷却清零：每个技能在四档策略下都必须完整走完
-    for (const skill of ['stamp', 'fold-corner', 'magnifier', 'pluck-glyph', 'press-key']) {
+    for (const skill of ['stamp', 'fold-corner', 'magnifier', 'paper-plane', 'page-flip']) {
       for (const policy of ['full', 'composite-only', 'overlay-only', 'off']) expect(out.results, context).toContain(`${skill}/${policy}:complete`);
     }
   });
 
-  test('P4.3 像素变色龙：四个可点播技能 × 四档 domEffects 在真实 DOM 上完整走完，结束后零残留', { tag: '@slow' }, async ({ page }) => {
+  test('P4.3 像素变色龙：六个可点播技能 × 四档 domEffects 在真实 DOM 上完整走完，结束后零残留', { tag: '@slow' }, async ({ page }) => {
     test.setTimeout(480_000);
     const { pageErrors, warnings } = await open(page, '/?kind=chameleon');
     await scrollTo(page, '#pg-article');
@@ -180,16 +181,17 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
       const slot = [...s.pets.keys()][0] ?? '';
       const results: string[] = [];
       const notes: string[] = [];
-      // 跳踩卡片与蜕皮只自主施放（trigger auto），由单元测试覆盖；其余四个按蓝图 5.9 的目标逐一点播
-      const cases: Array<[string, string]> = [['camouflage', '#pg-card-1'], ['tongue-pull', '#pg-press'], ['tongue-glyph', '#pg-title'], ['badge-carry', '#pg-press']];
+      // 六个技能都能点播：逐一点到各自的目标上（抓光标不需要目标）
+      const cases: Array<[string, string | null]> = [['camouflage', '#pg-card-1'], ['tongue-pull', '#pg-press'], ['tongue-glyph', '#pg-title'], ['badge-carry', '#pg-press'], ['cursor-catch', null], ['tail-hang', '#pg-card-1']];
       for (const [skill, sel] of cases) {
         for (const policy of ['full', 'composite-only', 'overlay-only', 'off'] as const) {
           s.setPolicy(policy);
-          document.querySelector(sel)?.scrollIntoView({ block: 'center' });
+          if (sel !== null) document.querySelector(sel)?.scrollIntoView({ block: 'center' });
           await new Promise((res) => setTimeout(res, 300));
-          const el = document.querySelector(sel);
+          const el = sel === null ? null : document.querySelector(sel);
+          const found = sel === null || el !== null;
           let end = s.nextSkillEnd(slot, 75_000, skill);
-          let ok = el !== null && s.castSkill(slot, skill, el);
+          let ok = found && s.castSkill(slot, skill, el);
           if (!ok && el !== null) {
             // 锚定平台规则：宠物正站在目标上时只能 press / bump / mark。把它放到目标下方再点一次
             const r = el.getBoundingClientRect();
@@ -206,7 +208,7 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
             const t0 = performance.now();
             while (social() && performance.now() - t0 < 60_000) await new Promise((res) => setTimeout(res, 100));
             end = s.nextSkillEnd(slot, 75_000, skill);
-            ok = el !== null && s.castSkill(slot, skill, el);
+            ok = found && s.castSkill(slot, skill, el);
             r = ok ? await end : null;
           }
           const stage = ok ? (r?.stage ?? 'timeout') : 'rejected';
@@ -228,7 +230,7 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
     const context = `\nresults: ${out.results.join(', ')}\nnotes: ${out.notes.join('\n')}\nwarnings: ${warnings.slice(-20).join('\n')}`;
     expect(out.results.filter((r) => r.endsWith('timeout')), context).toEqual([]);
     // 检视台里变色龙冷却清零：每个技能在四档策略下都必须完整走完
-    for (const skill of ['camouflage', 'tongue-pull', 'tongue-glyph', 'badge-carry']) {
+    for (const skill of ['camouflage', 'tongue-pull', 'tongue-glyph', 'badge-carry', 'cursor-catch', 'tail-hang']) {
       for (const policy of ['full', 'composite-only', 'overlay-only', 'off']) expect(out.results, context).toContain(`${skill}/${policy}:complete`);
     }
   });

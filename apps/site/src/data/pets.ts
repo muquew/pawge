@@ -52,18 +52,18 @@ type Locales = Readonly<Record<string, Readonly<Record<string, string>>>>;
 const nameOf = (locales: Locales, key: string): Bi => ({ zh: locales['zh']?.[key] ?? key, en: locales['en']?.[key] ?? key });
 
 const SKILL_TEXT: Readonly<Record<string, { readonly desc: Bi; readonly demo: DemoTarget }>> = {
-  'press-key': { demo: 'button', desc: { zh: '跳到按钮上踩一脚，按钮下沉再弹回；宠物站在上面会跟着一起下沉。', en: 'Hops onto a button and stomps; the button sinks and springs back, and the pet sinks with it.' } },
-  'fold-corner': { demo: 'card', desc: { zh: '把卡片右上角折起一个书签角，过一会儿再抚平。', en: 'Folds the top-right corner of a card into a dog-ear, then smooths it out a little later.' } },
-  'pluck-glyph': { demo: 'heading', desc: { zh: '从标题里“借”一个字颠着玩，玩够了磁吸归位；复制文字始终完整。', en: 'Borrows a letter from a heading to juggle, then snaps it back. Copied text always stays intact.' } },
-  'highlight': { demo: 'paragraph', desc: { zh: '自己挑一行正文画荧光线，随滚动裁剪，几秒后渐隐。', en: 'Picks a line of body text on its own and draws a highlighter stroke that scrolls with it and fades.' } },
-  'stamp': { demo: 'paragraph', desc: { zh: '在你读完的段落末尾或标题旁，盖一个“已读”章。这是书签精灵的拿手好戏。', en: 'Stamps “read” at the end of a paragraph you finished, or beside a heading. The Bookmark Sprite’s signature move.' } },
-  'magnifier': { demo: 'code', desc: { zh: '举起放大镜凑近看小字或代码。', en: 'Holds up a magnifier to look closely at small text or code.' } },
-  'camouflage': { demo: 'none', desc: { zh: '取脚下的颜色，从头到尾把自己染成一样的。它只改自己的颜色，不碰页面。这是变色龙的拿手好戏。', en: 'Takes the colour of the surface underfoot and sweeps it from head to tail. It only recolours itself, never the page. The chameleon’s signature move.' } },
-  'tongue-pull': { demo: 'button', desc: { zh: '跨屏吐舌卷住按钮拽一下，按钮弹震回位。', en: 'Shoots its tongue across the screen, tugs a button and lets it wobble back.' } },
-  'tongue-glyph': { demo: 'heading', desc: { zh: '用舌头从标题里卷走一个字，含一会儿再放回去。', en: 'Snatches a letter from a heading with its tongue, holds it for a moment and puts it back.' } },
+  'stamp': { demo: 'paragraph', desc: { zh: '你按正常速度读完一节，它就跑到这一节末尾，盖一个“已读”章。这是书签精灵的拿手好戏。', en: 'Read a section at a reading pace and it runs to the end of it and stamps it “read”. The Bookmark Sprite’s signature move.' } },
+  'fold-corner': { demo: 'card', desc: { zh: '你切到别的标签页再回来，它会在你读到的那张卡片上折个角：“上次读到这儿。”', en: 'Leave for another tab and come back, and it dog-ears the card you were reading: “You were here.”' } },
+  'highlight': { demo: 'paragraph', desc: { zh: '你在一段文字上停了好一会儿，它就沿着那一行画一道荧光线，几秒后淡去。', en: 'Linger on a passage and it runs a highlighter along that line, which fades after a few seconds.' } },
+  'magnifier': { demo: 'code', desc: { zh: '你停在代码或小字上，它就举着放大镜凑过去，陪你一起看。', en: 'Stop on code or small print and it comes over with a magnifier to read along.' } },
+  'paper-plane': { demo: 'card', desc: { zh: '要去很远的卡片时，它把自己折成纸飞机，滑翔过去，落地再展开。', en: 'For a long trip it folds itself into a paper plane, glides across and unfolds on landing.' } },
+  'page-flip': { demo: 'none', desc: { zh: '网站换到新的一页时，它像翻书页一样翻个跟头：“新的一页！”', en: 'When the site moves to a new page, it somersaults like a turning page: “A new page!”' } },
+  'camouflage': { demo: 'none', desc: { zh: '在亮色卡片上待久了，或者被指针猛地一扫吓到，它就从头到尾一波波变成脚下的颜色，眼睛还偷偷跟着你。它只改自己的颜色，不碰页面。这是变色龙的拿手好戏。', en: 'Left on a bright card for a while, or startled by a quick swipe of the pointer, it turns the colour underfoot in waves from head to tail while its eyes keep following you. It only recolours itself, never the page. The chameleon’s signature move.' } },
+  'cursor-catch': { demo: 'none', desc: { zh: '把指针停在它旁边不动，它会当成小虫：两只眼一起盯住，晃两下瞄准，舌头一弹点一下。', en: 'Rest the pointer near it and it takes it for a bug: both eyes lock on, it rocks to aim, and its tongue flicks out to tap it.' } },
+  'tongue-pull': { demo: 'button', desc: { zh: '吐舌卷住远处的按钮拽一下，按钮弹震回位。', en: 'Shoots its tongue across to a button, tugs it and lets it wobble back.' } },
+  'tongue-glyph': { demo: 'heading', desc: { zh: '用舌头从标题里卷走一个字，含一会儿再放回去；复制文字始终完整。', en: 'Snatches a letter from a heading with its tongue, holds it a moment and puts it back. Copied text always stays intact.' } },
   'badge-carry': { demo: 'badge', desc: { zh: '把小徽章叼起来走一段路，再原样放回。', en: 'Picks up a small badge, carries it for a bit and puts it back exactly where it was.' } },
-  'card-hop': { demo: 'card', desc: { zh: '在卡片上跳着踩，卡片轻轻下沉。', en: 'Hops across cards, which dip slightly under its feet.' } },
-  'shed': { demo: 'none', desc: { zh: '在所站的平台上蜕下一层像素皮，慢慢淡去。', en: 'Sheds a layer of pixel skin on the surface it stands on, which slowly fades.' } },
+  'tail-hang': { demo: 'card', desc: { zh: '你往下滚了一大段再停下，它就爬到卡片底下，用尾巴倒挂着陪你读，看完再爬回去。', en: 'After a long scroll down and a pause, it climbs under a card and hangs there by its tail to read along, then climbs back.' } },
 };
 
 function skillsOf(defs: ReadonlyArray<SkillDefinition>, locales: Locales): SkillInfo[] {
@@ -79,17 +79,19 @@ const VARIANT_TEXT: Readonly<Record<string, { readonly name: Bi; readonly desc: 
   pixel: { name: { zh: '像素', en: 'Pixels' }, desc: { zh: 'Pixel Adventure 2 的原作像素，运行时换色。', en: 'The original Pixel Adventure 2 sprite, recoloured at run time.' } },
 };
 
-/** Where each castable skill is aimed on the home page's sample page (ids in pages/[lang]/index.astro) */
-export const TRICK_TARGETS: Readonly<Record<string, string>> = {
-  'press-key': '#t-save',
-  'fold-corner': '#t-card',
-  'pluck-glyph': '#t-title',
+/** Where each castable skill is aimed on the home page's sample page (ids in pages/[lang]/index.astro); null: it needs no target */
+export const TRICK_TARGETS: Readonly<Record<string, string | null>> = {
   'stamp': '#t-para',
+  'fold-corner': '#t-card',
   'magnifier': '#t-code',
+  'paper-plane': '#t-card',
+  'page-flip': null,
   'camouflage': '#t-note',
   'tongue-pull': '#t-share',
   'tongue-glyph': '#t-title',
   'badge-carry': '#t-badge',
+  'cursor-catch': null,
+  'tail-hang': '#t-card',
 };
 
 function variantsOf(pet: PetModule): PetInfo['variants'] {
@@ -101,7 +103,7 @@ function variantsOf(pet: PetModule): PetInfo['variants'] {
 }
 
 const SCHEDULE: Readonly<Record<'day' | 'balanced', Bi>> = {
-  day: { zh: '白天型：早上八点到傍晚六点最有精神，夜里十点半以后卷成纸卷睡觉。', en: 'Daytime: liveliest from 8 am to 6 pm, curled up asleep after 10:30 pm.' },
+  day: { zh: '白天型：早上八点到傍晚六点最有精神，夜里十点半以后找张卡片插进去睡觉。', en: 'Daytime: liveliest from 8 am to 6 pm, tucked into a card asleep after 10:30 pm.' },
   balanced: { zh: '均衡型：一天里精神起伏平缓，随时可能出来晃一圈。', en: 'Balanced: energy stays fairly even through the day; it may wander out at any time.' },
 };
 
@@ -110,7 +112,7 @@ export const PETS: ReadonlyArray<PetInfo> = [
     id: 'bookmark',
     name: nameOf(BOOKMARK_LOCALES, 'pet.name'),
     oneLiner: { zh: '在书页里长大的纸片精灵。爱读书，爱收拾，安静认真，偶尔有点得意。', en: 'A paper sprite raised between the pages of a book. Quiet, earnest, fond of tidying, and now and then a little proud of itself.' },
-    story: { zh: '一张米白的纸签，别着一枚回形针，角上系着一条珊瑚红丝带，走起路来丝带跟着晃。它最喜欢在标题和正文上散步，看到读完的段落就忍不住盖个章；困了就往页面上一躺。', en: 'An off-white paper tag with a paper clip on top and a coral ribbon tied to one corner that swings as it walks. It loves strolling along headings and text, cannot resist stamping a paragraph you have finished, and lies down on the page when it gets sleepy.' },
+    story: { zh: '一张米白的纸签，别着一枚回形针，角上系着一条珊瑚红丝带，走起路来丝带跟着晃。它像个图书馆小助手，陪你读：你读完一节它盖个章，你停下细看它凑过来，你走开它替你折个角；困了就插进卡片上沿睡一会儿。', en: 'An off-white paper tag with a paper clip on top and a coral ribbon tied to one corner that swings as it walks. Like a small library helper it reads along with you: it stamps a section you finish, comes over when you linger, dog-ears your place when you step away, and tucks itself into the top of a card when it gets sleepy.' },
     personality: BOOKMARK_PERSONALITY,
     schedule: 'day',
     scheduleText: SCHEDULE.day,
@@ -124,7 +126,7 @@ export const PETS: ReadonlyArray<PetInfo> = [
     id: 'chameleon',
     name: nameOf(CHAMELEON_LOCALES, 'pet.name'),
     oneLiner: { zh: '好奇又怕生的像素小龙。爱躲在卡片后面偷看，被发现了就变成脚下的颜色。', en: 'A curious, slightly shy pixel lizard. It peeks out from behind cards, and when you spot it, it turns the colour of whatever it is standing on.' },
-    story: { zh: '一只绿色的像素小龙，顶着粉色头冠，尾巴卷成一圈，能勾住边缘倒挂。它最爱躲在卡片后面偷看，舌头一弹就能拽到远处的按钮；被连戳几下就变成脚下的颜色，假装自己不在。', en: 'A green pixel lizard with a pink crest and a curled tail that can hook an edge to hang upside down. It loves peeking from behind cards and can flick its tongue across to tug a far-off button; after a few pokes it turns the colour of whatever it stands on and pretends not to be there.' },
+    story: { zh: '一只绿色的像素小龙，顶着粉色头冠，尾巴卷成一圈，能勾住边缘倒挂。它说话小声，心情都写在颜色上：开心时泛亮绿，害羞时透粉，睡着了慢慢变成卡片的颜色。最爱躲在卡片后面偷看，把停着不动的指针当成小虫；被吓到就变成脚下的颜色，假装自己是背景。', en: 'A green pixel lizard with a pink crest and a curled tail that can hook an edge to hang upside down. It speaks in a whisper and wears its mood in colour: bright green when happy, a pink flush when shy, the colour of the card when it falls asleep. It loves peeking from behind cards, takes a resting pointer for a bug, and when startled turns the colour underfoot and pretends to be the background.' },
     personality: CHAMELEON_PERSONALITY,
     schedule: 'balanced',
     scheduleText: SCHEDULE.balanced,

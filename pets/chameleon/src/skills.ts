@@ -1,20 +1,36 @@
 /**
- * 像素变色龙的六个技能（蓝图 5.9；名称与起手喊名见 2.5.3）。
- * 与书签精灵一样走五阶段编排（approach → windup → sustain → resolve），宿主效果经 kit-skills 的动词效果器施放，
- * 降级链由效果器按 allowedTier 自动选择；长舌头是本宠物自己的 T0 道具（tongue.ts），任何策略下都能完整表演。
+ * The Pixel Chameleon's six skills. It is shy and greedy: it turns the colour of what it stands on when it feels
+ * seen (a pointer swiping past) or when it's been sitting on a bright card a while; it shoots its tongue at your
+ * pointer if you leave it resting nearby, as if it were a bug; it hangs under a card by its tail to read along
+ * when you pause after a long scroll; and now and then it tugs a button or reels in a letter with its tongue.
+ * Effects go through the kit's verb effectors; the long tongue is the pet's own overlay prop (tongue.ts), so it
+ * plays in full under any policy.
  */
-import type { EntityId, InteractionVerb, PageSnapshot, PlatformSemantic, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
-import { bubbleAnchor, createSkillEffects, pickTarget, type VerbEffects } from '@pawge/kit-skills';
+import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
+import { bubbleAnchor, createSkillEffects, pickTarget, ReaderWatch, type VerbEffects } from '@pawge/kit-skills';
 import { CHAMELEON_CHARACTER, CHAMELEON_VOICE } from './character.js';
 import { mouthOf, retract, shoot, TONGUE_RANGE_PX, TongueProp, type Point } from './tongue.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
 const MASS: number = CHAMELEON_CHARACTER.heightPx / 72;
-/** 拟态定格的时长（秒） */
+/** How long it holds still in camouflage (seconds) */
 export const CAMO_HOLD_SEC = 5;
-/** 蜕下的皮：原设定的身体绿，半透明 */
-export const SHED_SKIN = 'rgba(63, 158, 86, 0.62)';
+/** A skill whose moment has come scores at least this (the mind's trigger threshold is 0.8). */
+export const TRIGGERED = 0.95;
+/** A pointer swiping past faster than this (px/s), this close, gives it a fright. */
+const SWIPE_PX_PER_SEC = 1500;
+const SWIPE_NEAR_PX = 220;
+const FRIGHT_FRESH_MS = 1500;
+/** A pointer left resting this long, this close to its mouth, looks like a bug. */
+const BUG_REST_MS = 2000;
+const BUG_NEAR_PX = 200;
+/** After a downward scroll this long, a pause of at least this long brings it under a card to read along. */
+const LONG_SCROLL_PX = 900;
+const HANG_PAUSE_MS = 1500;
+const HANG_PAUSE_STALE_MS = 15_000;
+/** It blends in on a bright card after sitting on it this long. */
+const BRIGHT_CARD_SEC = 4;
 /** 叼走的东西最大面积（视口像素²，scale = 1）：只叼小徽章、小图标与小按钮 */
 export const BADGE_MAX_AREA: number = 160 * 90;
 
@@ -90,21 +106,75 @@ function tongueFor(ctx: SkillExecutionContext, fx: VerbEffects, to: () => Point)
   return tongue;
 }
 
-/** 拟态变色（招牌）：两只眼各看一边打量脚下，色浪从头扫到尾变成平台的颜色，伪装定格偷笑一会儿，再变回来 */
-function camouflage(): SkillDefinition {
+/** How vivid a colour is (0 grey … 1 fully saturated). */
+function saturation(r: number, g: number, b: number): number {
+  const hi = Math.max(r, g, b);
+  const lo = Math.min(r, g, b);
+  return hi === 0 ? 0 : (hi - lo) / hi;
+}
+
+/** Where its mouth roughly is, from the locomotion state alone (for scoring; skills use mouthOf). */
+function roughMouth(loco: LocomotionSnapshot): { readonly x: number; readonly y: number } {
+  return { x: loco.x + loco.facing * 22, y: loco.y - 40 };
+}
+
+/** What has been happening around it that it reacts to: pointer frights and pointer rests. */
+class Watch {
+  readonly reader = new ReaderWatch();
+  frightAt: number | null = null;
+  /** The input run in which it last snapped at the pointer: once per rest. */
+  caughtRun = -1;
+  /** The scroll run after which it last went to hang: once per pause. */
+  hungRun = -1;
+  #frame = -1;
+  #anchor: EntityId | null = null;
+  #anchorSince = 0;
+
+  observe(snap: PageSnapshot, loco: LocomotionSnapshot): void {
+    this.reader.observe(snap);
+    if (snap.frameId === this.#frame) return;
+    this.#frame = snap.frameId;
+    const now = snap.timestamp;
+    const ptr = snap.signals.pointer;
+    const m = roughMouth(loco);
+    if (ptr.insideViewport && ptr.speed > SWIPE_PX_PER_SEC && Math.hypot(ptr.x - m.x, ptr.y - m.y) < SWIPE_NEAR_PX) this.frightAt = now;
+    if (loco.anchorPlatformId !== this.#anchor || loco.stance !== 'grounded') {
+      this.#anchor = loco.stance === 'grounded' ? loco.anchorPlatformId : null;
+      this.#anchorSince = now;
+    }
+  }
+
+  /** How long it has been sitting on the same platform (seconds). */
+  restedSec(now: number): number {
+    return this.#anchor === null ? 0 : (now - this.#anchorSince) / 1000;
+  }
+}
+
+/**
+ * Camouflage (signature): turns the colour of what it stands on, in waves from head to tail, eyes left open and
+ * following you, then pops back to green. Startled by a pointer swiping past, it does it at once; on a bright card
+ * it does it after sitting there a while.
+ */
+function camouflage(w: Watch): SkillDefinition {
   return {
     meta: { id: 'camouflage', nameKey: 'skill.camouflage.name', cooldownSec: 40, maxTier: 'overlay', trigger: 'both', signature: true, userTargeting: false },
     verbs: ['mark'],
     scoreSuitability: (snapshot, loco) => {
+      w.observe(snapshot, loco);
       const p = snapshot.platforms.find((q) => q.id === loco.anchorPlatformId);
+      // a fright: no target (it hides right where it is, whatever the pointer is near)
+      if (w.frightAt !== null && snapshot.timestamp - w.frightAt <= FRIGHT_FRESH_MS && loco.stance === 'grounded') return { targetId: null, score: TRIGGERED };
       if (!p) return { targetId: null, score: 0 };
-      // 颜色越不一样，变色越好玩
-      const [r, g, b] = p.surfaceColor;
-      const d = Math.hypot(r - 63, g - 158, b - 86) / 255;
-      return { targetId: p.id, score: 0.45 + Math.min(0.45, d * 0.6) };
+      const [r, g, b, a] = p.surfaceColor;
+      // a bright card it has sat on a while: worth blending into (a habit, under the trigger line)
+      const vivid = a >= 128 ? saturation(r, g, b) : 0;
+      const settled = Math.min(1, w.restedSec(snapshot.timestamp) / BRIGHT_CARD_SEC);
+      return { targetId: p.id, score: 0.2 + 0.52 * Math.min(1, vivid * 1.4) * settled };
     },
     canTarget: (id, snapshot) => (snapshot.platforms.some((p) => p.id === id) ? true : { reasonKey: 'reason.camouflage.anchor' }),
     async execute(ctx) {
+      const frightened = ctx.origin === 'auto' && w.frightAt !== null;
+      w.frightAt = null;
       const { fx, stopped } = stage(ctx);
       try {
         ctx.setStage('approach');
@@ -115,17 +185,23 @@ function camouflage(): SkillDefinition {
         if (stopped()) return;
         ctx.setStage('windup');
         call(ctx, 'camouflage');
-        ctx.setPoseAndExpr('x-eyeSwivel', 'curious');
-        await ctx.waitSeconds(0.9);
+        // a fright skips the looking about: it freezes on the spot
+        ctx.setPoseAndExpr(frightened ? 'interrupted' : 'x-eyeSwivel', frightened ? 'surprised' : 'curious');
+        await ctx.waitSeconds(frightened ? 0.3 : 0.9);
         if (stopped()) return;
         ctx.setStage('sustain');
         const p = platformOf(ctx, ctx.locomotion.getState().anchorPlatformId ?? ctx.targetPlatformId);
         const [r, g, b, a] = p?.surfaceColor ?? [0, 0, 0, 0];
-        // 透明平台取页面底色
+        // a see-through platform takes the page's background
         const rgb: readonly [number, number, number] = a > 0.2 ? [r, g, b] : ctx.world.viewport.theme === 'dark' ? [32, 33, 36] : [246, 246, 244];
         fx.sound('chirp', 0.35);
-        ctx.setPaletteOverride(rgb);
         ctx.setPoseAndExpr('x-camoFreeze', 'x-sneaky');
+        // two waves from head to tail: half way there, then all the way
+        const half = (a: number, b: number): number => Math.round((a + b) / 2);
+        ctx.setPaletteOverride([half(48, rgb[0]), half(177, rgb[1]), half(115, rgb[2])]);
+        await ctx.waitSeconds(0.9);
+        if (stopped()) return;
+        ctx.setPaletteOverride(rgb);
         await ctx.waitSeconds(CAMO_HOLD_SEC);
         if (stopped()) return;
         ctx.setStage('resolve');
@@ -296,37 +372,87 @@ function badgeCarry(): SkillDefinition {
   };
 }
 
-/** 跳踩卡片：蹲低蓄力，蹦上纸面卡片一脚踩下，卡片随脚下沉再回弹 */
-function cardHop(): SkillDefinition {
-  const isCard = (p: Platform): boolean => p.material === 'paper' && p.semantic !== 'heading';
+/** The pointer, resting near its mouth (null: nowhere near, moving, or outside the page). */
+function restingPointer(snap: PageSnapshot, loco: LocomotionSnapshot): { readonly x: number; readonly y: number } | null {
+  const ptr = snap.signals.pointer;
+  if (!ptr.insideViewport || snap.signals.idleMs < BUG_REST_MS) return null;
+  const m = roughMouth(loco);
+  const d = Math.hypot(ptr.x - m.x, ptr.y - m.y);
+  // not right on top of it (you may be about to pick it up), and within reach of its tongue
+  const onIt = Math.abs(ptr.x - loco.x) < 26 && ptr.y > loco.y - 70 && ptr.y < loco.y + 4;
+  return d <= BUG_NEAR_PX && !onIt ? { x: ptr.x, y: ptr.y } : null;
+}
+
+/**
+ * Cursor catch: leave the pointer resting near it and it takes it for a bug: both eyes lock on, it rocks twice to
+ * aim, the tongue flicks out and taps the pointer, and it chews.
+ */
+function cursorCatch(w: Watch): SkillDefinition {
   return {
-    meta: { id: 'card-hop', nameKey: 'skill.card-hop.name', cooldownSec: 30, maxTier: 'composite', trigger: 'auto', signature: false, userTargeting: false },
-    verbs: ['press'],
-    scoreSuitability: score(['press'], isCard, 0.5, true),
-    canTarget: only(isCard, 'kit.target.material'),
+    meta: { id: 'cursor-catch', nameKey: 'skill.cursor-catch.name', cooldownSec: 20, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: false },
+    verbs: [],
+    scoreSuitability: (snapshot, loco) => {
+      w.observe(snapshot, loco);
+      const bug = loco.stance === 'grounded' && w.caughtRun !== w.reader.inputRuns ? restingPointer(snapshot, loco) : null;
+      return { targetId: null, score: bug ? TRIGGERED : 0.1 };
+    },
     async execute(ctx) {
+      w.caughtRun = w.reader.inputRuns;
       const { fx, stopped } = stage(ctx);
+      const scale = ctx.world.viewport.scale;
+      const pointer = (): Point | null => {
+        const p = ctx.world.getSnapshot().signals.pointer;
+        return p.insideViewport ? { x: p.x, y: p.y } : null;
+      };
       try {
         ctx.setStage('approach');
-        if (ctx.targetPlatformId !== null && ctx.locomotion.getState().anchorPlatformId !== ctx.targetPlatformId) {
-          if (ctx.locomotion.navigateToPlatform(ctx.targetPlatformId)) await ctx.waitUntilArrived(10);
+        // turn to face it (a step toward it), and come within reach
+        const s = ctx.locomotion.getState();
+        const bug = pointer();
+        if (bug) {
+          const dir = bug.x >= s.x ? 1 : -1;
+          const far = Math.abs(bug.x - s.x) - BUG_NEAR_PX * 0.6 * scale;
+          const to = far > 0 ? s.x + dir * far : s.facing !== dir ? s.x + dir * 14 : null;
+          if (to !== null && ctx.locomotion.moveToPoint(to)) await ctx.waitUntilArrived(4);
         }
         if (stopped()) return;
         ctx.setStage('windup');
-        call(ctx, 'card-hop');
+        call(ctx, 'cursor-catch');
+        // eyes locked on, rocking back and forth to aim
         ctx.setPoseAndExpr('windup', 'focused');
-        await ctx.waitSeconds(0.5);
+        await ctx.waitSeconds(0.45);
+        if (stopped()) return;
+        ctx.setPoseAndExpr('x-eyeSwivel', 'focused');
+        await ctx.waitSeconds(0.35);
         if (stopped()) return;
         ctx.setStage('sustain');
-        fx.sound('hop', 0.4);
-        ctx.setPoseAndExpr('stomp', 'joy');
-        await ctx.waitForMarker('footDown', 0.8);
+        const m = mouthOf(ctx);
+        const facing = ctx.locomotion.getState().facing;
+        const target = pointer() ?? { x: m.x + facing * 110 * scale, y: m.y - 30 * scale };
+        // only as far as the tongue reaches
+        const dx = target.x - m.x;
+        const dy = target.y - m.y;
+        const d = Math.hypot(dx, dy);
+        const reach = TONGUE_RANGE_PX * scale;
+        const at: Point = d > reach ? { x: m.x + (dx / d) * reach, y: m.y + (dy / d) * reach } : target;
+        const tongue = tongueFor(ctx, fx, () => at);
+        ctx.setPoseAndExpr('x-tongueShot', 'focused');
+        await ctx.waitForMarker('tongueReach', 1.2);
         if (stopped()) return;
-        await fx.press({ strength: 0.75, rebound: true });
+        fx.sound('tongue', 0.6);
+        await shoot(ctx, tongue, 0.1);
+        if (stopped()) return;
+        await ctx.waitSeconds(0.08);
+        if (stopped()) return;
+        await retract(ctx, tongue, 0.16);
         if (stopped()) return;
         ctx.setStage('resolve');
-        ctx.setPoseAndExpr('cheer', 'happy');
-        await ctx.waitSeconds(0.6);
+        // chews on it
+        ctx.setPoseAndExpr('catch', 'x-blep');
+        await ctx.waitSeconds(0.7);
+        if (stopped()) return;
+        ctx.setPoseAndExpr('idle', 'happy');
+        await ctx.waitSeconds(0.5);
       } finally {
         fx.dispose();
       }
@@ -334,33 +460,85 @@ function cardHop(): SkillDefinition {
   };
 }
 
-/** 蜕皮：扭一扭、伸个懒腰，一层像素皮屑落在脚下平台上，慢慢淡去；换了“新衣服”得意一下 */
-function shed(): SkillDefinition {
+/** A card it can hang under: a real block, wide enough, its top and bottom both on screen. */
+function hangable(p: Platform, vh: number): boolean {
+  return p.semantic !== 'edge' && p.semantic !== 'control' && !p.isFixed && p.rect.width >= 140 && p.rect.y > 60 && p.rect.y + p.rect.height < vh * 0.75;
+}
+
+/**
+ * Tail hang: when you stop after a long scroll down, it climbs onto a card and down its side and hangs under it by
+ * its tail, upside down, reading along; then it climbs back up.
+ */
+function tailHang(w: Watch): SkillDefinition {
   return {
-    meta: { id: 'shed', nameKey: 'skill.shed.name', cooldownSec: 90, maxTier: 'overlay', trigger: 'auto', signature: false, userTargeting: false },
-    verbs: ['mark'],
+    meta: { id: 'tail-hang', nameKey: 'skill.tail-hang.name', cooldownSec: 60, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: true },
+    verbs: [],
     scoreSuitability: (snapshot, loco) => {
-      const p = snapshot.platforms.find((q) => q.id === loco.anchorPlatformId);
-      return p ? { targetId: p.id, score: 0.35 } : { targetId: null, score: 0 };
+      w.observe(snapshot, loco);
+      const vh = snapshot.viewport.height;
+      let best: Platform | null = null;
+      let bestD = Infinity;
+      for (const p of snapshot.platforms) {
+        if (!hangable(p, vh)) continue;
+        const d = Math.abs(p.rect.x + p.rect.width / 2 - loco.x) + Math.abs(p.rect.y - loco.y);
+        if (d < bestD) {
+          best = p;
+          bestD = d;
+        }
+      }
+      if (!best) return { targetId: null, score: 0 };
+      const r = w.reader;
+      const since = snapshot.signals.msSinceScroll;
+      const paused = r.runPx >= LONG_SCROLL_PX && since >= HANG_PAUSE_MS && since < HANG_PAUSE_STALE_MS && w.hungRun !== r.scrollRuns;
+      return { targetId: best.id, score: paused ? TRIGGERED : 0.12 };
+    },
+    canTarget: (id, snapshot) => {
+      const p = snapshot.platforms.find((q) => q.id === id);
+      return p && hangable(p, snapshot.viewport.height) ? true : { reasonKey: 'reason.hang.target' };
     },
     async execute(ctx) {
+      w.hungRun = w.reader.scrollRuns;
       const { fx, stopped } = stage(ctx);
+      const loco = ctx.locomotion;
       try {
         ctx.setStage('approach');
+        const p = platformOf(ctx);
+        if (p && loco.getState().anchorPlatformId !== p.id && loco.navigateToPlatform(p.id)) await ctx.waitUntilArrived(12);
+        if (stopped()) return;
         ctx.setStage('windup');
-        call(ctx, 'shed');
-        ctx.setPoseAndExpr('shrug', 'focused');
+        // peers over the edge first
+        ctx.setPoseAndExpr('x-eyeSwivel', 'curious');
         await ctx.waitSeconds(0.7);
         if (stopped()) return;
         ctx.setStage('sustain');
-        ctx.setPoseAndExpr('stretch', 'happy');
-        fx.sound('rustle', 0.35);
-        const s = ctx.locomotion.getState();
-        await fx.mark({ kind: 'shed', targetId: s.anchorPlatformId ?? ctx.targetPlatformId, at: { x: s.x, y: s.y - 2 }, drawSec: 0.6, ttlSec: 14, color: SHED_SKIN });
+        const st = loco.getState();
+        const here = platformOf(ctx, st.anchorPlatformId);
+        const hanging = here !== undefined && typeof loco.hangUnder === 'function' && loco.hangUnder(here.id, st.x);
+        if (hanging) {
+          // down the side and round underneath (climbing), until it hangs still
+          ctx.setPoseAndExpr('climb', 'focused');
+          for (let t = 0; t < 4; t += 0.1) {
+            await ctx.waitSeconds(0.1);
+            if (stopped()) return;
+            const now = loco.getState();
+            if (!now.inTransit && now.stance === 'climbing') break;
+          }
+        }
+        if (stopped()) return;
+        call(ctx, 'tail-hang');
+        ctx.setPoseAndExpr('x-tailHang', 'curious');
+        fx.sound('chirp', 0.25);
+        await ctx.waitSeconds(5);
         if (stopped()) return;
         ctx.setStage('resolve');
-        ctx.setPoseAndExpr('cheer', 'joy');
-        await ctx.waitSeconds(0.8);
+        if (hanging) {
+          // climbs back up the way it came
+          ctx.setPoseAndExpr('climb', 'happy');
+          if (loco.moveToPoint(loco.getState().x)) await ctx.waitUntilArrived(6);
+          if (stopped()) return;
+        }
+        ctx.setPoseAndExpr('idle', 'happy');
+        await ctx.waitSeconds(0.5);
       } finally {
         fx.dispose();
       }
@@ -368,7 +546,13 @@ function shed(): SkillDefinition {
   };
 }
 
-/** 每次调用返回全新的技能定义 */
+/** Fresh skill definitions every call; the skills of one call share what they watch. */
 export function createChameleonSkills(): SkillDefinition[] {
-  return [camouflage(), tonguePull(), tongueGlyph(), badgeCarry(), cardHop(), shed()];
+  const w = new Watch();
+  return [camouflage(w), cursorCatch(w), tonguePull(), tongueGlyph(), badgeCarry(), tailHang(w)];
 }
+
+/** Skills it casts the moment something gives it a reason (a fright, a resting pointer, a pause after scrolling). */
+export const CHAMELEON_REACTIONS: ReadonlyArray<string> = ['camouflage', 'cursor-catch', 'tail-hang'];
+/** Tongue tricks it does now and then on its own. */
+export const CHAMELEON_HABITS: ReadonlyArray<string> = ['tongue-pull', 'tongue-glyph'];

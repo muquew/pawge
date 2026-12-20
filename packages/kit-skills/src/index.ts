@@ -14,3 +14,4 @@ export { resolvePose, resolveExpression } from './pose.js';
 export * from './effects/index.js';
 export { pickTarget } from './target.js';
 export { bubbleAnchor } from './bubble.js';
+export { ReaderWatch, sectionEnd, readingSpot, READ_SECTION_MIN_MS, READ_FLING_PX_PER_SEC, READER_AWAY_GAP_MS, type ReaderState } from './reader.js';

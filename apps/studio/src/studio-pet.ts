@@ -3,8 +3,8 @@ import { createUserPet } from 'virtual:pawge-studio/user-pet';
 import { createModularPet, createSkillEffects } from '@pawge/kit-skills';
 import { createLifeMind } from '@pawge/kit-brain';
 import { createMotionLocomotion } from '@pawge/kit-motion';
-import { BOOKMARK_CONFIG, createBookmarkSkills } from '@pawge/pet-bookmark';
-import { CHAMELEON_CONFIG, createChameleonSkills } from '@pawge/pet-chameleon';
+import { createBookmarkConfig } from '@pawge/pet-bookmark';
+import { createChameleonConfig } from '@pawge/pet-chameleon';
 import { DUMMY_CHARACTER, DUMMY_CONFIG, DUMMY_PERSONALITY, createDummySkills } from '@pawge/pet-dummy-box';
 
 /** Studio 专用的混沌抠字：不走位、无冷却、只颠一下（接字点在原字下方），让 100 次深度技能在可接受的时间内跑完 */
@@ -47,12 +47,14 @@ export function createStudioPet(kind: StudioPetKind = 'gray'): PetModule {
   }
   if (kind === 'bookmark') {
     // 检视台要逐档连续走查同一技能：冷却清零（自主施放仍受 SkillFrequency 最小间隔约束）
-    const skills = createBookmarkSkills().map((sk) => ({ ...sk, meta: { ...sk.meta, cooldownSec: 0 } }));
-    return createModularPet({ ...BOOKMARK_CONFIG, skills: [...skills, chaosPluck()] });
+    const config = createBookmarkConfig();
+    const skills = (config.skills ?? []).map((sk) => ({ ...sk, meta: { ...sk.meta, cooldownSec: 0 } }));
+    return createModularPet({ ...config, skills: [...skills, chaosPluck()] });
   }
   if (kind === 'chameleon') {
-    const skills = createChameleonSkills().map((sk) => ({ ...sk, meta: { ...sk.meta, cooldownSec: 0 } }));
-    return createModularPet({ ...CHAMELEON_CONFIG, skills: [...skills, chaosPluck()] });
+    const config = createChameleonConfig();
+    const skills = (config.skills ?? []).map((sk) => ({ ...sk, meta: { ...sk.meta, cooldownSec: 0 } }));
+    return createModularPet({ ...config, skills: [...skills, chaosPluck()] });
   }
   const skills = [...createDummySkills(), chaosPluck()];
   if (kind === 'gray') return createModularPet({ ...DUMMY_CONFIG, skills });

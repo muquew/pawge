@@ -15,7 +15,7 @@ import { type ChainSlot, type LocalBox, type VectorBody, type VectorDrawState } 
 import { CONTACT_MARKERS, CORE_EXPRESSIONS } from '@pawge/vocab';
 import { BOOKMARK_PRIVATE_EXPRESSIONS } from '../character.js';
 import { ATLAS_REGIONS, ATLAS_SCALE, ATLAS_WEBP, type AtlasPart } from './atlas.js';
-import { blendRig, clamp, evalPose, lerp, POSE_NAMES, REST, smooth, timing, type Rig } from './poses.js';
+import { blendRig, clamp, evalPose, lerp, moodRig, POSE_NAMES, REST, smooth, timing, type Rig } from './poses.js';
 
 // ———————————————— geometry (body texture pixels → design units) ————————————————
 
@@ -77,6 +77,10 @@ function rotate(p: P, r: number): P {
   const c = Math.cos(r);
   const s = Math.sin(r);
   return [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
+}
+
+function lerpP(a: P, b: P, t: number): P {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 }
 
 // ———————————————— the atlas ————————————————
@@ -268,6 +272,12 @@ const FACES: Readonly<Record<string, readonly [AtlasPart, AtlasPart]>> = {
   'x-proud': ['eyes-smug', 'mouth-smug'],
   'x-squint': ['eyes-smug', 'mouth-neutral'],
 };
+/** A few poses wear their own face whatever the mood: a yawn behind the hand. */
+const POSE_FACE: Readonly<Record<string, readonly [AtlasPart, AtlasPart]>> = {
+  'x-yawn': ['eyes-joy', 'mouth-surprised'],
+};
+/** Poses the sprite sleeps in: eyes shut whatever the expression says. */
+const ASLEEP: ReadonlySet<string> = new Set(['sleep', 'x-curlSleep', 'x-sleepInCard']);
 /** Eyes that are already shut don't blink. */
 const SHUT: ReadonlySet<AtlasPart> = new Set(['eyes-joy', 'eyes-content', 'eyes-sleepy']);
 const EXPRESSIONS = [...CORE_EXPRESSIONS, ...BOOKMARK_PRIVATE_EXPRESSIONS];
@@ -300,6 +310,21 @@ function drawWhole(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame, w: Whole):
   // breathing: the paper swells a hair from the ground up
   ctx.scale(f.rig.sx, f.rig.sy);
   const short = pen.shortPx ?? 0;
+  if (f.rig.curl > 0.01) {
+    const ring = short > 0.25 ? RIM_RING : 0;
+    const m = ctx.getTransform();
+    const rad = short / Math.max(Math.hypot(m.a, m.b), 1e-3);
+    for (let k = 0; k < ring; k++) {
+      const a = (k / ring) * Math.PI * 2;
+      ctx.save();
+      ctx.translate(Math.cos(a) * rad, Math.sin(a) * rad);
+      drawWholeCurled(ctx, pen, w, f.rig.curl, f.rig.rot);
+      ctx.restore();
+    }
+    drawWholeCurled(ctx, pen, w, f.rig.curl, f.rig.rot);
+    ctx.restore();
+    return;
+  }
   if (short > 0.25) {
     const m = ctx.getTransform();
     const r = short / Math.max(Math.hypot(m.a, m.b), 1e-3);
@@ -313,6 +338,185 @@ function drawWhole(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame, w: Whole):
   }
   part(ctx, pen, w.part, w.at[0], w.at[1]);
   ctx.restore();
+}
+
+// ———————————————— the paper plane ————————————————
+
+/**
+ * Folded into a paper plane, seen from the side, nose forward: the top of the card becomes the wing, the bottom
+ * the keel under it; the face rides on the wing and the clip on its top edge like a fin. Points in design units.
+ */
+interface Plane {
+  /** Nose, wing tip at the tail, wing root at the tail, bottom of the keel. */
+  readonly n: P;
+  readonly t: P;
+  readonly r: P;
+  readonly k: P;
+  /** Card coordinates → local: upright and small, for the face near the nose and for the fin on the tail. */
+  readonly face: M;
+  readonly fin: M;
+}
+
+const PLANE: { readonly n: P; readonly t: P; readonly r: P; readonly k: P } = { n: [40, -30], t: [-30, -50], r: [-30, -33], k: [-19, -18] };
+/** The face rides near the nose, upright and a little smaller; the clip becomes a fin on the tail. */
+const PLANE_FACE_AT: P = [8, -38];
+const PLANE_FACE_SCALE = 0.62;
+const PLANE_FIN_AT: P = [-25, -47];
+const PLANE_FIN_SCALE = 0.55;
+/** Body texture points that land on the plane's corners. */
+const WING_TEX: readonly [P, P, P] = [[6, 3], [6, 216], [292, 118]];
+const KEEL_TEX: readonly [P, P, P] = [[6, 216], [292, 216], [40, 413]];
+
+function planeOf(s: VectorDrawState, rig: Rig): Plane {
+  // pitch with the flight path (nose down when diving), and a slow bob
+  const vx = Math.abs(s.input.vx);
+  const pitch = vx + Math.abs(s.input.vy) > 20 ? clamp(Math.atan2(s.input.vy, Math.max(vx, 1)), -0.55, 0.55) : 0;
+  const bob = Math.sin(s.poseTime * 2.4) * 1.2;
+  const centre: P = [4, -31];
+  const place = (p: P): P => {
+    const q = rotate([(p[0] - centre[0]) * rig.sx, (p[1] - centre[1]) * rig.sy], pitch);
+    return [q[0] + centre[0], q[1] + centre[1] + bob];
+  };
+  const n = place(PLANE.n);
+  const t = place(PLANE.t);
+  const r = place(PLANE.r);
+  const k = place(PLANE.k);
+  const upright = (at: P, scale: number, tilt: number): M => {
+    const o = place(at);
+    const c = Math.cos(pitch + tilt) * scale;
+    const sn = Math.sin(pitch + tilt) * scale;
+    return [c, sn, -sn, c, o[0], o[1]];
+  };
+  // the face: card coordinates centred on the eyes; the fin: the clip leans back like a tail fin
+  const face = upright(PLANE_FACE_AT, PLANE_FACE_SCALE, 0);
+  const eyes = card(TEX.cx, 130);
+  const faceM: M = [face[0], face[1], face[2], face[3], face[4] - face[0] * eyes[0] - face[2] * eyes[1], face[5] - face[1] * eyes[0] - face[3] * eyes[1]];
+  const fin = upright(PLANE_FIN_AT, PLANE_FIN_SCALE, -0.5);
+  const finM: M = [fin[0], fin[1], fin[2], fin[3], fin[4] - fin[0] * CLIP_AT[0] - fin[2] * CLIP_AT[1], fin[5] - fin[1] * CLIP_AT[0] - fin[3] * CLIP_AT[1]];
+  return { n, t, r, k, face: faceM, fin: finM };
+}
+
+/** Body texture pixel → atlas pixel. */
+function bodyAtlas(x: number, y: number): P {
+  const r = ATLAS_REGIONS.body;
+  return [r.x + (x * r.w) / r.nw, r.y + (y * r.h) / r.nh];
+}
+
+function drawPlane(ctx: CanvasRenderingContext2D, pen: Pen, s: VectorDrawState, f: Frame, pl: Plane): void {
+  const r = ATLAS_REGIONS.body;
+  const grow = pen.pad > 0 ? pen.pad * K * (r.nw / r.w) : 0.35;
+  // the fin first, so the wing's edge crosses its foot
+  drawClip(ctx, pen, { ...f, upper: pl.fin, back: false, rig: { ...f.rig, clip: 0 } });
+  const [k0, k1, k2] = KEEL_TEX.map(([x, y]) => bodyAtlas(x, y)) as [P, P, P];
+  texTri(ctx, pen.src, k0, k1, k2, pl.r, pl.n, pl.k, grow);
+  if (!pen.rim) {
+    // the keel is the far side of the fold: a shade darker
+    ctx.save();
+    ctx.globalAlpha *= 0.13;
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.moveTo(pl.r[0], pl.r[1]);
+    ctx.lineTo(pl.n[0], pl.n[1]);
+    ctx.lineTo(pl.k[0], pl.k[1]);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  const [w0, w1, w2] = WING_TEX.map(([x, y]) => bodyAtlas(x, y)) as [P, P, P];
+  texTri(ctx, pen.src, w0, w1, w2, pl.t, pl.r, pl.n, grow);
+  if (pen.rim) return;
+  // the fold along the wing root, in the art's ink
+  ctx.save();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(pl.r[0], pl.r[1]);
+  ctx.lineTo(pl.n[0], pl.n[1]);
+  ctx.stroke();
+  ctx.restore();
+  drawFace(ctx, pen, s, { ...f, upper: pl.face, back: false });
+}
+
+// ———————————————— curling up ————————————————
+
+/**
+ * Rolling up from the feet: the head end stays flat on the page, and from a third of the way along the paper curls
+ * up ever tighter toward the feet, CURL_TURN radians round at the very end at full curl.
+ */
+const CURL_TURN = 1.35;
+const CURL_FLAT = 0.3;
+const CURL_SAMPLES = 48;
+const CURL_STRIPS = 22;
+
+/** Design point of the lying figure → where it lands once rolled by `curl` (0..1) and rocked by `roll` radians. */
+function curlMap(w: Whole, curl: number, roll: number): (x: number, y: number) => P {
+  const r = ATLAS_REGIONS[w.part];
+  const [lx] = wholePoint(w, 0, 0);
+  const [rx] = wholePoint(w, r.nw, 0);
+  const len = rx - lx;
+  const d0 = len * CURL_FLAT;
+  const kmax = (2 * CURL_TURN * curl) / Math.max(1e-3, len - d0);
+  // the bottom line, walked from the head end (right) toward the feet (left): position and turn at each sample
+  const step = len / CURL_SAMPLES;
+  const bx: number[] = [rx];
+  const by: number[] = [0];
+  const th: number[] = [0];
+  for (let i = 1; i <= CURL_SAMPLES; i++) {
+    const dm = (i - 0.5) * step;
+    const thm = dm <= d0 ? 0 : (kmax * (dm - d0) ** 2) / (2 * (len - d0));
+    bx.push((bx[i - 1] ?? 0) - Math.cos(thm) * step);
+    by.push((by[i - 1] ?? 0) - Math.sin(thm) * step);
+    const d = i * step;
+    th.push(d <= d0 ? 0 : (kmax * (d - d0) ** 2) / (2 * (len - d0)));
+  }
+  // rock about the point where the curl begins (it stays on the page)
+  const px = rx - d0;
+  const cr = Math.cos(roll);
+  const sr = Math.sin(roll);
+  return (x, y) => {
+    const d = clamp(rx - x, 0, len);
+    const f = d / step;
+    const i = Math.min(CURL_SAMPLES - 1, Math.floor(f));
+    const t = f - i;
+    const lerpA = (a: number[]): number => (a[i] ?? 0) + ((a[i + 1] ?? 0) - (a[i] ?? 0)) * t;
+    let qx = lerpA(bx);
+    let qy = lerpA(by);
+    const q = lerpA(th);
+    // past the ends (the outline mask's margin) carry on straight
+    const over = rx - x - d;
+    qx -= Math.cos(q) * over;
+    qy -= Math.sin(q) * over;
+    // up from the bottom line along the curl's inward normal (y is negative above the page)
+    const h = -y;
+    const ox = qx + Math.sin(q) * h - px;
+    const oy = qy - Math.cos(q) * h;
+    return [px + ox * cr - oy * sr, ox * sr + oy * cr];
+  };
+}
+
+function drawWholeCurled(ctx: CanvasRenderingContext2D, pen: Pen, w: Whole, curl: number, roll: number): void {
+  const r = ATLAS_REGIONS[w.part];
+  const ax = r.w / r.nw;
+  const ay = r.h / r.nh;
+  const g = pen.pad;
+  const bend = curlMap(w, curl, roll);
+  const x0 = -g / ax;
+  const x1 = r.nw + g / ax;
+  const y0 = -g / ay;
+  const y1 = r.nh + g / ay;
+  // from the head end to the feet, so the rolled-up part lies over the flat part it rolls onto
+  for (let i = CURL_STRIPS - 1; i >= 0; i--) {
+    const a = x0 + ((x1 - x0) * i) / CURL_STRIPS;
+    const b = x0 + ((x1 - x0) * (i + 1)) / CURL_STRIPS;
+    const src = (x: number, y: number): P => [r.x + x * ax, r.y + y * ay];
+    const dst = (x: number, y: number): P => {
+      const [dx, dy] = wholePoint(w, x, y);
+      return bend(dx, dy);
+    };
+    texTri(ctx, pen.src, src(a, y0), src(b, y0), src(a, y1), dst(a, y0), dst(b, y0), dst(a, y1), 0.6);
+    texTri(ctx, pen.src, src(b, y0), src(b, y1), src(a, y1), dst(b, y0), dst(b, y1), dst(a, y1), 0.6);
+  }
 }
 
 // ———————————————— frame ————————————————
@@ -335,6 +539,8 @@ interface Frame {
   readonly width: number;
   /** Drawn as one whole figure from the pose sheet (null: assembled from parts). */
   readonly whole: Whole | null;
+  /** Folded into a paper plane (null: the usual figure). */
+  readonly plane: Plane | null;
 }
 
 function frameOf(s: VectorDrawState, rig: Rig): Frame {
@@ -377,6 +583,7 @@ function frameOf(s: VectorDrawState, rig: Rig): Frame {
     footF: [HIP_F[0] * spread + rig.fFx, rig.fFy],
     width: w,
     whole: WHOLE[s.pose] ?? null,
+    plane: s.pose === 'x-plane' ? planeOf(s, rig) : null,
   };
 }
 
@@ -409,15 +616,17 @@ function drawPanel(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame, which: 'up
 }
 
 function drawFace(ctx: CanvasRenderingContext2D, pen: Pen, s: VectorDrawState, f: Frame): void {
-  const asleep = s.pose === 'sleep' || s.pose === 'x-curlSleep' || (s.pose === 'lie' && s.expression.dominant === 'sleepy');
+  const asleep = ASLEEP.has(s.pose) || (s.pose === 'lie' && s.expression.dominant === 'sleepy');
   const gx = clamp(s.gaze.eyeX, -1, 1) * 1.6;
   const gy = (clamp(s.gaze.eyeY, -1, 1) * 1.1 + f.rig.look) * 1.4;
   ctx.save();
   setM(ctx, f.upper);
   const layers: Array<readonly [AtlasPart, number, boolean]> = [];
-  for (const [name, wt] of s.expression.weights) {
+  const own = POSE_FACE[s.pose];
+  const weights: Iterable<readonly [string, number]> = own ? [['pose', 1]] : s.expression.weights;
+  for (const [name, wt] of weights) {
     if (wt < 0.04) continue;
-    const face = FACES[name] ?? FACES['neutral'];
+    const face = own ?? FACES[name] ?? FACES['neutral'];
     if (!face) continue;
     let eyes = face[0];
     if (asleep || (s.expression.eyeOpen < 0.5 && !SHUT.has(eyes))) eyes = 'eyes-sleepy';
@@ -485,6 +694,7 @@ function drawClip(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame): void {
   setM(ctx, f.upper);
   ctx.translate(f.back ? -CLIP_AT[0] : CLIP_AT[0], CLIP_AT[1]);
   if (f.back) ctx.scale(-1, 1);
+  if (f.rig.clip !== 0) ctx.rotate(f.rig.clip);
   const [px, py] = PIVOT.clip;
   part(ctx, pen, 'clip', px, py);
   ctx.restore();
@@ -542,16 +752,23 @@ function drawFigure(ctx: CanvasRenderingContext2D, s: VectorDrawState, f: Frame)
     ctx.restore();
     return;
   }
-  if (f.rot !== 0) ctx.rotate(f.rot);
   if (f.rig.tuck > 0.01) {
-    // tucked into a card edge: everything below the platform line is hidden
+    // tucked into a card edge: everything below the platform line is hidden (the line stays level as it leans)
     ctx.beginPath();
     ctx.rect(-200, -400, 400, 400);
     ctx.clip();
   }
+  if (f.rot !== 0) ctx.rotate(f.rot);
   const img = atlas;
   if (!img) {
     drawStandIn(ctx, f);
+    ctx.restore();
+    return;
+  }
+  if (f.plane) {
+    const rimP = rimPen(ctx, s);
+    if (rimP) drawPlane(ctx, rimP, s, f, f.plane);
+    drawPlane(ctx, { src: img, pad: 0, rim: false }, s, f, f.plane);
     ctx.restore();
     return;
   }
@@ -596,10 +813,11 @@ const RIBBON: ChainSlot = {
   layer: 'back',
 };
 
-function drawRibbon(ctx: CanvasRenderingContext2D, chain: ReadonlyArray<{ readonly x: number; readonly y: number }>, scale: number, s: VectorDrawState, tucked: boolean): void {
+function drawRibbon(ctx: CanvasRenderingContext2D, chain: ReadonlyArray<{ readonly x: number; readonly y: number }>, scale: number, s: VectorDrawState, tucked: boolean, drape = false): void {
   const ground = s.input.y;
-  // the ribbon can't hang through the page it lies on: below the feet it runs along the ground instead
-  const nodes = smoothChain(chain).map((n) => (n.y > ground ? { x: n.x, y: ground } : n));
+  // the ribbon can't hang through the page it lies on: below the feet it runs along the ground instead (unless it
+  // drapes over the edge of the card it sleeps in, down its front)
+  const nodes = drape ? smoothChain(chain) : smoothChain(chain).map((n) => (n.y > ground ? { x: n.x, y: ground } : n));
   if (tucked) {
     ctx.save();
     ctx.beginPath();
@@ -780,6 +998,26 @@ function drawRibbonStrips(ctx: CanvasRenderingContext2D, pen: Pen | null, nodes:
 // ———————————————— bounds ————————————————
 
 function figureBox(f: Frame, paint: boolean): LocalBox {
+  if (f.plane && atlas) {
+    const pts = [f.plane.n, f.plane.t, f.plane.r, f.plane.k];
+    const pad = paint ? 6 : 0;
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    return { left: Math.min(...xs) - pad, top: Math.min(...ys) - pad, right: Math.max(...xs) + pad, bottom: Math.max(paint ? 2 : 0, Math.max(...ys) + pad) };
+  }
+  if (f.whole && atlas && f.rig.curl > 0.01) {
+    const r = ATLAS_REGIONS[f.whole.part];
+    const map = curlMap(f.whole, f.rig.curl, f.rig.rot);
+    const pts: P[] = [];
+    for (const [x, y] of [[0, 0], [r.nw, 0], [0, r.nh], [r.nw, r.nh], [r.nw / 2, 0], [r.nw / 2, r.nh]] as const) {
+      const [dx, dy] = wholePoint(f.whole, x, y);
+      pts.push(map(dx, dy));
+    }
+    const pad = paint ? 2.5 : -1.5;
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1] * f.rig.sy);
+    return { left: Math.min(...xs) - pad, top: Math.min(...ys) - pad, right: Math.max(...xs) + pad, bottom: Math.max(paint ? 2 : 0, Math.max(...ys) + pad) };
+  }
   if (f.whole && atlas) {
     const r = ATLAS_REGIONS[f.whole.part];
     const [l, t] = wholePoint(f.whole, 0, 0);
@@ -835,14 +1073,22 @@ export function createBookmarkCutoutBody(): VectorBody {
   let lastKey = '';
   let lastFrame: Frame | null = null;
 
+  // when the dominant expression last changed (pose time), for moods that start with a jolt
+  let mood = '';
+  let moodAt = 0;
   const compute = (s: VectorDrawState): Frame => {
-    const key = `${s.pose}|${String(s.poseTime)}|${String(s.time)}|${String(s.input.gaitPhase)}|${String(s.gaze.turn)}`;
+    const key = `${s.pose}|${String(s.poseTime)}|${String(s.time)}|${String(s.input.gaitPhase)}|${String(s.gaze.turn)}|${s.expression.dominant}`;
     if (key === lastKey && lastFrame) return lastFrame;
     if (s.pose !== current) {
       from = last;
       current = s.pose;
+      moodAt = 0;
     }
-    const target = evalPose(s.pose, s, s.poseTime);
+    if (s.expression.dominant !== mood) {
+      mood = s.expression.dominant;
+      moodAt = s.poseTime;
+    }
+    const target = moodRig(evalPose(s.pose, s, s.poseTime), s.pose, s.expression.weights, s.poseTime, Math.max(0, s.poseTime - moodAt));
     const rig = blendRig(from, target, smooth(s.poseTime / POSE_BLEND_SEC));
     last = rig;
     lastFrame = frameOf(s, rig);
@@ -867,7 +1113,12 @@ export function createBookmarkCutoutBody(): VectorBody {
     head(s) {
       const f = compute(s);
       if (f.whole && atlas) {
-        const [hx, hy] = wholePoint(f.whole, f.whole.head[0], f.whole.head[1]);
+        const [wx, wy] = wholePoint(f.whole, f.whole.head[0], f.whole.head[1]);
+        const [hx, hy] = f.rig.curl > 0.01 ? curlMap(f.whole, f.rig.curl, f.rig.rot)(wx, wy) : [wx, wy];
+        return { x: hx * u(s), y: hy * u(s) };
+      }
+      if (f.plane && atlas) {
+        const [hx, hy] = rotate(ap(f.plane.face, ...card(TEX.cx, 130)), f.rot);
         return { x: hx * u(s), y: hy * u(s) };
       }
       const [x, y] = rotate(ap(f.upper, 0, -UPPER * 0.55), f.rot);
@@ -882,10 +1133,20 @@ export function createBookmarkCutoutBody(): VectorBody {
       const k = u(s);
       if (f.whole && atlas) {
         // lying down, the ribbon runs from the knot under the clip back along the ground, under the card
-        const [kx, ky] = wholePoint(f.whole, f.whole.knot[0], f.whole.knot[1]);
-        out.x = kx * k;
-        out.y = ky * k;
+        const [wx, wy] = wholePoint(f.whole, f.whole.knot[0], f.whole.knot[1]);
+        const [kx, ky] = f.rig.curl > 0.01 ? curlMap(f.whole, f.rig.curl, f.rig.rot)(wx, wy) : [wx, wy];
+        out.x = kx * k * f.rig.sx;
+        out.y = ky * k * f.rig.sy;
         out.angle = Math.PI - 0.35;
+        out.curl = 1;
+        return;
+      }
+      if (f.plane && atlas) {
+        // a paper plane trails its ribbon from the tail
+        const at = rotate(lerpP(f.plane.r, f.plane.t, 0.35), f.rot);
+        out.x = at[0] * k;
+        out.y = at[1] * k;
+        out.angle = Math.PI + 0.12 + Math.atan2(f.plane.n[1] - f.plane.r[1], f.plane.n[0] - f.plane.r[0]);
         out.curl = 1;
         return;
       }
@@ -899,7 +1160,9 @@ export function createBookmarkCutoutBody(): VectorBody {
     drawChain(ctx, _slot, nodes, scale, s) {
       ctx.save();
       ctx.imageSmoothingQuality = 'high';
-      drawRibbon(ctx, nodes, scale, s, compute(s).rig.tuck > 0.5);
+      const f = compute(s);
+      // asleep in a card the ribbon drapes over its edge; standing in one it stays inside
+      drawRibbon(ctx, nodes, scale, s, f.rig.tuck > 0.5 && s.pose !== 'x-sleepInCard', s.pose === 'x-sleepInCard');
       ctx.restore();
     },
     draw(ctx, s) {

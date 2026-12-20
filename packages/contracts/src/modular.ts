@@ -90,7 +90,11 @@ export interface LocomotionAdapter {
   spawn(snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void;
   getState(): LocomotionSnapshot;
   moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined }): boolean;
-  navigateToPlatform(platformId: EntityId, opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined }): boolean;
+  /**
+   * 走到目标台面。opts.speed 为 'run' 时一定跑；缺省（或 'walk'）时由运动实现按距离自动选：远了就跑。
+   * 不想自动跑的宠物（变色龙只在受惊时跑）把运动参数里的跑步距离阈值设成无穷大
+   */
+  navigateToPlatform(platformId: EntityId, opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined }): boolean;
   enterPeek(occluderId: EntityId): boolean;
   exitPeek(): void;
   hop(impulseVy?: number, vx?: number): void;
@@ -108,7 +112,7 @@ export interface LocomotionAdapter {
   glideTo?(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined }): boolean;
   /**
    * 倒挂（可选）：从站着的台面翻到它的底边下面挂住（变色龙用尾巴勾住卡片下沿），x 为挂的位置。
-   * 挂着时 stance 为 climbing、位置跟着台面滚动；台面离开视口或任何新的移动指令都会让它松开落下。
+   * 挂着时 stance 为 climbing、位置跟着台面滚动；任何新的移动指令都会让它先原路爬回台面，台面消失时才松开落下。
    */
   hangUnder?(platformId: EntityId, x: number): boolean;
   /** 漫游入场（roamEnter）：从指定边缘外侧进入，优先跳上与 yRatio 高度最接近的台面，否则沿地面走入。未实现时按 spawn 出生 */

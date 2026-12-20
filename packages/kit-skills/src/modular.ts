@@ -459,7 +459,7 @@ export class ModularPet implements PetModule {
         break;
       case 'navigate':
         this.#pose = null;
-        this.#loco.navigateToPlatform(decision.targetPlatformId);
+        this.#loco.navigateToPlatform(decision.targetPlatformId, { speed: decision.speed });
         break;
       case 'wanderPlatform': {
         this.#pose = null;

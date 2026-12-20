@@ -219,7 +219,7 @@ export class FakeStage implements StageController {
     this.hooks.onViewportChange(this.viewport);
   }
 
-  /** 菜单项按 id 路径查找并选择（如 ['skills', 'press-key']） */
+  /** 菜单项按 id 路径查找并选择（如 ['skills', 'stamp']） */
   selectMenu(path: ReadonlyArray<string>): boolean {
     const last = [...this.calls].reverse().find((c) => c.op === 'openMenu');
     if (last?.op !== 'openMenu') return false;

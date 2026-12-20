@@ -3,7 +3,7 @@ import { ACTION_POSES, API_VERSION, CONTACT_MARKERS, CORE_EXPRESSIONS, CORE_POSE
 import { BOOKMARK_LOCALES } from './locales.js';
 
 /** 书签精灵的私有姿态与表情（蓝图 2.5.2），括号内为回退目标 */
-export const BOOKMARK_PRIVATE_POSES = ['x-curlSleep', 'x-standInCard', 'x-adjustClip', 'x-pageTurn'] as const;
+export const BOOKMARK_PRIVATE_POSES = ['x-curlSleep', 'x-sleepInCard', 'x-standInCard', 'x-adjustClip', 'x-pageTurn', 'x-yawn', 'x-wake', 'x-plane', 'x-flip'] as const;
 export const BOOKMARK_PRIVATE_EXPRESSIONS = ['x-proud', 'x-squint'] as const;
 
 /**
@@ -23,7 +23,12 @@ export const BOOKMARK_CHARACTER: CharacterSpec = {
   markers: CONTACT_MARKERS,
   fallback: {
     'x-curlSleep': 'sleep',
+    'x-sleepInCard': 'sleep',
     'x-standInCard': 'sit',
+    'x-yawn': 'stretch',
+    'x-wake': 'stretch',
+    'x-plane': 'jump',
+    'x-flip': 'jump',
     'x-adjustClip': 'stretch',
     'x-pageTurn': 'turnAway',
     'x-proud': 'happy',
@@ -49,11 +54,11 @@ export const BOOKMARK_VOICE: PetVoice = { pitch: 1.0, brightness: 1.2 };
 export const BOOKMARK_INTERESTS = { heading: 1.6, text: 1.4, code: 1.1, control: 0.8, media: 0.7, edge: 0.6 } as const;
 
 /**
- * 私有姿态的出现方式（蓝图 2.5.2）：通用姿态按概率换成私有姿态。
- * 睡觉多半卷成纸卷；坐下有时像书签一样插在卡片边上立正；伸懒腰时有时顺手扶正回形针；背身让路时像翻书页一样转过去。
+ * Private poses that turn up by chance in place of the common ones (sleeping, waking and resting are chosen by
+ * place instead: mind.ts createBookmarkStyle). Sometimes it rests standing in a card's edge like a bookmark, sometimes
+ * a stretch turns into straightening its clip, and it always turns away like a page.
  */
 export const BOOKMARK_POSE_STYLE: Readonly<Record<string, ReadonlyArray<readonly [string, number]>>> = {
-  sleep: [['x-curlSleep', 0.7]],
   sit: [['x-standInCard', 0.3]],
   stretch: [['x-adjustClip', 0.45]],
   turnAway: [['x-pageTurn', 1]],

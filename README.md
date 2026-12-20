@@ -22,7 +22,7 @@
 Pawge puts a small pet on any web page. It walks along your headings, naps on your cards and, now and then, plays with what it finds: it stamps a paragraph you finished, dog-ears a card, tugs a button. **It never rewrites your content.** When it leaves, the page is exactly as it was.
 
 <p align="center">
-  <img alt="A 30-second film made with code. On an ordinary article the pixel chameleon turns yellow on a yellow card, the bookmark sprite juggles a letter from the title, the chameleon tugs a button with its tongue, the bookmark stamps a paragraph and dog-ears a card, and the chameleon hides in the yellow again. The pets leave with zero changes on the page, and the yellow spreads to fill the screen." src=".github/assets/film-en.webp" width="800">
+  <img alt="A 30-second film made with code. On an ordinary article the pixel chameleon turns yellow on a yellow card, the bookmark sprite folds itself into a paper plane and glides across to a card, the chameleon tugs a button with its tongue, the bookmark stamps a paragraph and dog-ears a card, and the chameleon hides in the yellow again. The pets leave with zero changes on the page, and the yellow spreads to fill the screen." src=".github/assets/film-en.webp" width="800">
 </p>
 
 ## Add it to your page
@@ -42,13 +42,13 @@ That is the whole install. For npm, React, Vue, Svelte or a Web Component, see [
       <img alt="The bookmark sprite stands under the headline of an article; a vermilion stamp with a tick has just landed at the end of the paragraph it read." src=".github/assets/still-en-stamp.webp"><br>
       <b>Bookmark sprite</b> · <code>bookmark</code><br>
       A paper sprite raised between the pages of a book. Quiet, earnest, fond of tidying, and now and then a little proud of itself.<br>
-      <sub>Read Stamp · Dog-ear · Letter Juggle · Key Stomp · Magnifier · Highlighter · <a href="pets/bookmark/design">Design sheets</a></sub>
+      <sub>Read Stamp · Dog-ear · Highlighter · Magnifier · Paper Plane · Page Turn · <a href="pets/bookmark/design">Design sheets</a></sub>
     </td>
     <td width="50%" valign="top">
       <img alt="The pixel chameleon stands on a yellow card called Reading nook and has caught the Save button of the card above with its tongue." src=".github/assets/still-en-tongue.webp"><br>
       <b>Pixel chameleon</b> · <code>chameleon</code><br>
       A curious, slightly shy pixel lizard. It peeks from behind cards, and when you spot it, it turns the colour of whatever it stands on.<br>
-      <sub>Camouflage · Tongue Tug · Letter Snatch · Badge Heist · Card Hop · Shed · <a href="pets/chameleon/design">Design sheets</a></sub>
+      <sub>Camouflage · Cursor Catch · Tail Hang · Tongue Tug · Letter Snatch · Badge Heist · <a href="pets/chameleon/design">Design sheets</a></sub>
     </td>
   </tr>
 </table>

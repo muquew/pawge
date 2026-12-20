@@ -32,7 +32,16 @@ describe('宠物图鉴与宠物包一致（蓝图 9.5）', () => {
     expect(PETS.map((p) => p.variants.map((v) => v.id))).toEqual([['paper'], ['pixel']]);
   });
   it('首页每个可点播的技能都有演示目标', () => {
-    for (const pet of PETS) for (const s of pet.skills) if (s.trigger !== 'auto') expect(TRICK_TARGETS[s.id], s.id).toMatch(/^#t-/);
+    for (const pet of PETS) {
+      for (const s of pet.skills) {
+        if (s.trigger === 'auto') continue;
+        expect(Object.keys(TRICK_TARGETS), s.id).toContain(s.id);
+        const target = TRICK_TARGETS[s.id] ?? null;
+        // only a skill that picks no target of its own (no verbs) may be cast without one
+        if (target === null) expect(s.verbs, s.id).toEqual([]);
+        else expect(target, s.id).toMatch(/^#t-/);
+      }
+    }
   });
   it('站点用到的宠物图片都在，尺寸与文件一致', () => {
     for (const art of Object.values(PET_ART)) {

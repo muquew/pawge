@@ -15,7 +15,7 @@
  * sheet until it changes colour, and then the whole body (eyes excepted) turns into the page colour.
  */
 import type { CharacterSpec, ContactMarker } from '@pawge/contracts';
-import { encodePixelFrame, type FrameClip, type PixelColor, type PixelExpression, type PixelPackV1 } from '@pawge/kit-render-2d';
+import { encodePixelFrame, type EyeMode, type FrameClip, type PixelColor, type PixelExpression, type PixelPackV1 } from '@pawge/kit-render-2d';
 import { PA2_FRAMES, PA2_H, PA2_W } from './pa2-frames.js';
 import { PAWGE_FRAMES } from './pawge-frames.js';
 
@@ -309,7 +309,7 @@ interface ClipSpec {
   readonly loop?: boolean;
   readonly gait?: boolean;
   readonly markers?: Partial<Record<ContactMarker, number | ReadonlyArray<number>>>;
-  readonly eyes?: 'open' | 'closed' | 'hidden';
+  readonly eyes?: EyeMode | ReadonlyArray<EyeMode>;
   readonly mouth?: 'baked';
   readonly look?: ReadonlyArray<ReadonlyArray<readonly [number, number]>>;
 }
@@ -325,9 +325,39 @@ const tongueCut = (g: () => Grid, x: number, row: number) => (): Built => build(
 /** Sitting: legs folded under, breathing by a pixel. */
 const sitting = (n: number, down: number): (() => Built) => f(() => shift(fold(I(n), 2), 0, down));
 
+/**
+ * Idle with fidgets: five breaths, an eye roll, five breaths, a lick, five breaths, up on its toes. A long clip (about
+ * 20 s) so the little moves come every 6-7 s without the mind having to ask for them.
+ */
+function idleWithFidgets(): ClipSpec {
+  const breath = range(13).map((n) => f(() => I(n)));
+  const frames: Array<() => Built> = [];
+  const ms: number[] = [];
+  const eyes: EyeMode[] = [];
+  const add = (fr: ReadonlyArray<() => Built>, t: number | ReadonlyArray<number>, e: EyeMode): void => {
+    fr.forEach((x, i) => {
+      frames.push(x);
+      ms.push(typeof t === 'number' ? t : (t[i] ?? 90));
+      eyes.push(e);
+    });
+  };
+  const breathe = (): void => {
+    for (let i = 0; i < 5; i++) add(breath, 90, 'open');
+  };
+  breathe();
+  add(range(4).map((n) => f(() => PW(`look${String(n)}`), false)), [380, 300, 380, 260], 'hidden');
+  breathe();
+  add([f(() => TG(3), false), f(() => TG(5), false), f(() => TG(3), false)], [90, 170, 90], 'hidden');
+  breathe();
+  add([f(() => stretch(I(0), 1)), f(() => stretch(I(0), 2)), f(() => stretch(I(0), 1))], [160, 420, 160], 'open');
+  return { frames, ms, eyes };
+}
+
 /** All clips: the 18 core poses, the action poses the skills use and the four private poses. */
 export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
-  idle: { frames: range(13).map((n) => f(() => I(n))), ms: 90 },
+  // Idle: PA2's breathing loop, and every 6-7 s one small thing: an eye rolls round to look at you (PA2-style look
+  // frames), a quick lick, up on its toes for a peek. The fidget frames keep the eyes as drawn (eyes per frame)
+  idle: idleWithFidgets(),
   walk: { frames: range(8).map((n) => f(() => RN(n))), ms: 85, gait: true, markers: { footDown: [1, 5] } },
   run: { frames: range(8).map((n) => f(() => RN(n))), ms: 55, gait: true, markers: { footDown: [1, 5] } },
   jump: { frames: [f(() => stretch(I(0), 2)), f(() => stretch(I(1), 2))], ms: 140 },
@@ -342,7 +372,8 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   lie: { frames: [f(() => fold(RN(5), 2)), f(() => fold(RN(5), 3))], ms: 900 },
   // Asleep: flat on its belly, eyes shut, a nose bubble that grows on the in-breath
   sleep: { frames: [f(() => PW('sleep0'), false), f(() => PW('sleep1'), false)], ms: 900, eyes: 'hidden' },
-  dragged: { frames: [f(() => HT(2), false), f(() => HT(3), false), f(() => HT(4), false), f(() => HT(3), false)], ms: 120, eyes: 'hidden' },
+  // Picked up by the tail: dangles upside down, paws paddling
+  dragged: { frames: range(4).map((n) => f(() => PW(`tailHang${String(n)}`), false)), ms: 110, eyes: 'hidden' },
   thrown: { frames: [f(() => HT(2), false), f(() => HT(3), false)], ms: 100, eyes: 'hidden' },
   dizzy: { frames: [f(() => HT(3), false), f(() => shift(HT(3), 1, 0), false), f(() => HT(4), false), f(() => shift(HT(3), -1, 0), false)], ms: 150, eyes: 'hidden' },
   peek: { frames: [f(() => fold(I(0), 2)), f(() => fold(I(1), 2))], ms: 500 },
@@ -387,8 +418,9 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
     eyes: 'hidden',
     mouth: 'baked',
   },
-  // Camouflage freeze: pressed flat to the surface, lids lowered (the palette sweep does the colour)
-  'x-camoFreeze': { frames: [f(() => PW('camo0'), false)], ms: 1000, eyes: 'hidden' },
+  // Camouflage freeze: pressed flat to the surface and holding still; the palette sweep does the colour, and the
+  // eyes stay open (the whites don't change colour), so only two eyes are left following you about
+  'x-camoFreeze': { frames: [f(() => fold(I(0), 1)), f(() => fold(I(0), 1)), f(() => fold(I(6), 1))], ms: [1400, 900, 1100] },
   // Eye swivel: up on its toes, the turret eye turning back, up, down and forward while the far eye flicks
   'x-eyeSwivel': { frames: range(4).map((n) => f(() => PW(`look${String(n)}`), false)), ms: [520, 420, 520, 380], eyes: 'hidden' },
   'x-tailHang': { frames: range(4).map((n) => f(() => PW(`tailHang${String(n)}`), false)), ms: 300, eyes: 'hidden' },
@@ -464,7 +496,7 @@ export function buildChameleonPixelPack(character: CharacterSpec | null): PixelP
       face: built.map((b) => b.face),
       ...(spec.look ? { look: spec.look } : {}),
       // Frames that keep PA2's own eyes (shut in the hit, squinting in the tongue shot) take no eye overlay
-      ...(spec.eyes ? { eyes: spec.eyes } : lifted ? {} : { eyes: 'hidden' as const }),
+      ...(spec.eyes ? { eyes: spec.eyes } : lifted ? {} : { eyes: built.some((b) => b.lifted) ? built.map((b): EyeMode => (b.lifted ? 'open' : 'hidden')) : ('hidden' as const) }),
       ...(spec.mouth ? { mouth: spec.mouth } : {}),
     };
     MOUTHS.set(pose, built.map((b) => [b.mouth[0] - ANCHOR.x, b.mouth[1] - ANCHOR.y] as const));
@@ -483,13 +515,30 @@ export function buildChameleonPixelPack(character: CharacterSpec | null): PixelP
     frames: table.frames,
     clips,
     expressions,
+    // The near eye follows what it's looking at (your pointer); the far eye roams on its own
     eyes: [
       { x: EYE_REF.x + 4, y: EYE_REF.y + 1, frame: eyeNear, closed: shutNear, range: 1, independence: 0 },
-      { x: EYE_REF.x + FAR.x, y: EYE_REF.y + FAR.y + 1, frame: eyeFar, closed: shutFar, range: 0, independence: 0 },
+      { x: EYE_REF.x + FAR.x, y: EYE_REF.y + FAR.y + 1, frame: eyeFar, closed: shutFar, range: 1, independence: 0.85 },
     ],
-    paletteSweepSec: 0.55,
+    paletteSweepSec: 0.8,
+    moodTints: CHAMELEON_MOOD_TINTS,
   };
 }
+
+/**
+ * Its mood is written in its colour, not on its face: happy brightens the green, joy flashes bright green, a fright
+ * flashes white, shy and love turn it pink, sleepy pales it, annoyed darkens it and sad greys it.
+ */
+export const CHAMELEON_MOOD_TINTS: Readonly<Record<string, { readonly color: string; readonly strength: number }>> = {
+  happy: { color: '#7DF0A8', strength: 0.3 },
+  joy: { color: '#9CFF9A', strength: 0.5 },
+  surprised: { color: '#FFFFFF', strength: 0.55 },
+  shy: { color: '#FF9EC6', strength: 0.35 },
+  love: { color: '#FF86BC', strength: 0.55 },
+  sleepy: { color: '#D4E8DC', strength: 0.4 },
+  annoyed: { color: '#1C4D3C', strength: 0.4 },
+  sad: { color: '#8FA597', strength: 0.55 },
+};
 
 /** Palette indices by sheet character (tests and Studio). */
 export const CHAMELEON_PIXEL_INDEX: Readonly<Record<string, number>> = INDEX;

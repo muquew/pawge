@@ -4,7 +4,7 @@
  * scripts/render-design-sheets.mjs drives it; window.__pawgeSheet resolves when the canvas is ready.
  */
 import type { PuppetAdapter, PuppetFrameInput } from '@pawge/contracts';
-import { BOOKMARK_CHARACTER, createBookmarkPuppet } from '@pawge/pet-bookmark';
+import { BOOKMARK_CHARACTER, createBookmarkPuppet, whenBookmarkArtReady } from '@pawge/pet-bookmark';
 import { CHAMELEON_CHARACTER, createChameleonPuppet } from '@pawge/pet-chameleon';
 import { cellViewport } from './backends.js';
 
@@ -127,7 +127,8 @@ function render(): { width: number; height: number } {
 }
 
 function start(): void {
-  window.__pawgeSheet = Promise.resolve(render());
+  // the cut-out art decodes asynchronously: wait for it, or the first cells show the plain stand-in
+  window.__pawgeSheet = whenBookmarkArtReady().then(render);
 }
 
 start();

@@ -10,6 +10,8 @@ import { BOOKMARK_PRIVATE_POSES } from '../character.js';
 
 /** Stand-in-card: how far the sprite sinks into the card it is slipped into (to the shoulders). */
 const STAND_IN_CARD_DY = 36;
+/** Asleep in a card: slipped in deeper, only the top half and the clip show. */
+const SLEEP_IN_CARD_DY = 45;
 
 export const TAU: number = Math.PI * 2;
 export const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
@@ -65,12 +67,14 @@ export interface Rig {
   look: number;
   /** Hanging from a hook by its own silk thread, 0..1. */
   hook: number;
+  /** The paper clip on its head tips over (radians, + toward the front): perks up when curious, droops when sad. */
+  clip: number;
 }
 
 type RigKey = keyof Rig;
 export const RIG_KEYS: ReadonlyArray<RigKey> = [
   'dx', 'dy', 'rot', 'sx', 'sy', 'fold', 'bow', 'bend', 'back',
-  'nA', 'nE', 'fA', 'fE', 'nFx', 'nFy', 'fFx', 'fFy', 'curl', 'tuck', 'cover', 'look', 'hook',
+  'nA', 'nE', 'fA', 'fE', 'nFx', 'nFy', 'fFx', 'fFy', 'curl', 'tuck', 'cover', 'look', 'hook', 'clip',
 ];
 
 export const REST: Rig = {
@@ -96,6 +100,7 @@ export const REST: Rig = {
   cover: 0,
   look: 0,
   hook: 0,
+  clip: 0,
 };
 
 const R = (o: Partial<Rig>): Rig => ({ ...REST, ...o });
@@ -149,27 +154,140 @@ function gait(ph: number, stride: number, lift: number, bob: number, arm: number
   });
 }
 
+// ———————————————— idle fidgets ————————————————
+
+/** A fidget's weight over its run: in quickly, hold, out softly. */
+function envelope(u: number): number {
+  return smooth(u / 0.22) * (1 - smooth((u - 0.78) / 0.22));
+}
+
+/** Stable pseudo-random 0..1 for the n-th fidget, so a sheet and a test see the same sequence. */
+function hash(n: number): number {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+type Fidget = 'smooth' | 'clip' | 'lookDown' | 'flick';
+const FIDGET_ORDER: ReadonlyArray<Fidget> = ['smooth', 'clip', 'lookDown', 'flick'];
+const FIDGET_SEC = 1.5;
+const FIDGET_FIRST = 4.5;
+
+/** Which fidget is playing `age` seconds into idle: the first after 4.5 s, then one every 6-10 s. */
+export function fidgetAt(age: number): { readonly kind: Fidget; readonly u: number } | null {
+  let t = FIDGET_FIRST;
+  for (let n = 0; n < 400 && t <= age; n++) {
+    if (age < t + FIDGET_SEC) return { kind: FIDGET_ORDER[Math.floor(hash(n) * 4) % 4] ?? 'smooth', u: (age - t) / FIDGET_SEC };
+    t += FIDGET_SEC + 6 + 4 * hash(n + 0.5);
+  }
+  return null;
+}
+
+/** The fidgets, as full rigs the idle blends toward. */
+const FIDGETS: Readonly<Record<Fidget, (u: number, base: Rig) => Rig>> = {
+  // smooth the crease: both hands come to the waist and run down the fold, eyes on the job
+  smooth: (u, b) => {
+    const sweep = Math.sin(clamp((u - 0.15) / 0.7, 0, 1) * Math.PI * 2);
+    return { ...b, bow: 0.16, look: 0.8, nA: -0.95 + 0.25 * sweep, nE: -0.55, fA: -0.85 - 0.25 * sweep, fE: -0.6, rot: -0.02, bend: 0.04, dx: 0 };
+  },
+  // straighten the clip: reach up, give it two tugs; the clip wobbles and settles
+  clip: (u, b) => {
+    const tug = u > 0.3 && u < 0.75 ? Math.sin((u - 0.3) * 4 * TAU) : 0;
+    return { ...b, fA: 2.85, fE: 1.15 + 0.15 * tug, nA: 0.3, sy: 1.04, bow: -0.14, look: -0.6, clip: 0.28 * tug + 0.2 * (1 - smooth(u / 0.3)), rot: -0.07, dx: -0.6 };
+  },
+  // glance down at the words under its feet, hands clasped behind
+  lookDown: (_u, b) => ({ ...b, bow: 0.34, look: 1, rot: 0.06, dx: 0.6, nA: 0.55, nE: -0.4, fA: 0.6, fE: -0.45, bend: 0.03 }),
+  // flick the ribbon: a quick swing of the hips out and back that whips the tail
+  flick: (u, b) => {
+    const k = Math.sin(clamp(u / 0.55, 0, 1) * Math.PI * 2) * (1 - smooth((u - 0.55) / 0.3));
+    return { ...b, dx: b.dx + 3.6 * k, rot: b.rot - 0.12 * k, bend: b.bend + 0.16 * k, fA: 0.7, fE: -1.6 };
+  },
+};
+
+// ———————————————— expressions in the body ————————————————
+
+/**
+ * What each expression does to the body, on top of the pose. Arm values replace the pose's arms; offsets add;
+ * sx / sy multiply. "full" poses (standing about) take all of it, "light" ones (walking, sitting, reading) only the
+ * card's lean, clip and squash; skill and action poses keep their own body.
+ */
+const MOOD_FULL: ReadonlySet<string> = new Set(['idle', 'look']);
+const MOOD_LIGHT: ReadonlySet<string> = new Set(['walk', 'run', 'sit', 'read', 'lie', 'peek']);
+const ARMS: ReadonlyArray<RigKey> = ['nA', 'nE', 'fA', 'fE'];
+const ADDS: ReadonlyArray<RigKey> = ['dx', 'dy', 'rot', 'bend', 'bow', 'clip', 'look', 'nFx', 'nFy', 'fFx', 'fFy'];
+const LIGHT: ReadonlySet<RigKey> = new Set(['bow', 'clip', 'look', 'sx', 'sy']);
+
+const MOODS: Readonly<Record<string, (t: number, since: number) => Partial<Rig>>> = {
+  // a happy little bounce that keeps the ribbon swinging
+  happy: (t) => ({ dy: -1.8 * Math.abs(Math.sin(t * TAU * 1.3)), bend: 0.05 * Math.sin(t * TAU * 1.3), clip: 0.08 * Math.sin(t * TAU * 1.3) }),
+  // laughing behind a hand, the paper shaking
+  joy: (t) => ({ nA: -2.2, nE: -0.85, fA: 0.85, fE: -1.9, bend: 0.035 * Math.sin(t * TAU * 7), bow: 0.1, dy: -0.8 * Math.abs(Math.sin(t * TAU * 3.5)) }),
+  // head tilted, clip perked up
+  curious: () => ({ rot: 0.08, bend: 0.12, bow: 0.05, clip: -0.32 }),
+  // leaning in at the crease
+  focused: () => ({ bow: 0.2, look: 0.3 }),
+  // pulled straight, clip springs and wobbles
+  surprised: (_t, since) => ({ sy: 1.06, sx: 0.96, nA: 0.75, fA: 0.8, nE: 0.5, fE: 0.5, dy: -1.2 * Math.exp(-since * 5), clip: 0.55 * Math.exp(-since * 3.5) * Math.cos(since * 26) }),
+  // hands together low in front, edges turned in, toes pointing in
+  shy: () => ({ nA: -0.35, nE: -0.25, fA: -0.3, fE: -0.3, bend: 0.08, bow: 0.12, rot: 0.04, nFx: 1.6, fFx: -1.4 }),
+  // drooping forward at the fold, clip askew
+  sleepy: (t) => ({ bow: 0.24, sy: 0.97, clip: 0.32, nA: 0.08, fA: 0.1, nE: 0.05, fE: 0.05, rot: 0.025 * Math.sin(t * TAU * 0.3) }),
+  // arms folded, leaning back, tapping a foot
+  annoyed: (t) => ({ nA: -0.75, nE: -0.6, fA: -0.7, fE: -0.65, bow: -0.08, rot: -0.03, fFy: -1.8 * Math.max(0, Math.sin(t * TAU * 2.4)) }),
+  // the whole sheet goes soft
+  sad: () => ({ sy: 0.94, sx: 1.03, bow: 0.18, nA: 0.04, fA: 0.04, nE: 0.02, fE: 0.02, clip: 0.3, rot: 0.02 }),
+  dizzy: (t) => ({ rot: 0.09 * Math.sin(t * TAU * 0.9), bend: -0.07 * Math.sin(t * TAU * 0.9 + 0.6) }),
+  // hugging itself, swaying
+  love: (t) => ({ nA: -1.3, nE: -1.15, fA: -1.2, fE: -1.1, bend: 0.05 + 0.04 * Math.sin(t * TAU * 0.8), bow: 0.06 }),
+  // chest out, arms swept back
+  'x-proud': () => ({ nA: 0.75, nE: 0.1, fA: 0.7, fE: 0.1, bow: -0.18, sy: 1.04, rot: -0.03 }),
+  'x-squint': () => ({ bow: 0.26, dx: 1.2, look: 0.4 }),
+};
+
+/** Lays the expressions (weighted, as the face cross-fades) onto a pose's rig. */
+export function moodRig(rig: Rig, pose: string, weights: ReadonlyMap<string, number>, t: number, since: number): Rig {
+  const full = MOOD_FULL.has(pose);
+  if (!full && !MOOD_LIGHT.has(pose)) return rig;
+  const out = { ...rig };
+  for (const [name, w] of weights) {
+    const fn = MOODS[name];
+    if (!fn || w < 0.02) continue;
+    const m = fn(t, since);
+    for (const k of Object.keys(m) as RigKey[]) {
+      const v = m[k];
+      if (v === undefined || (!full && !LIGHT.has(k))) continue;
+      if (k === 'sx' || k === 'sy') out[k] *= 1 + (v - 1) * w;
+      else if (ARMS.includes(k)) out[k] = lerp(out[k], v, w);
+      else if (ADDS.includes(k)) out[k] += v * w;
+    }
+  }
+  return out;
+}
+
 const POSES: Readonly<Record<string, PoseDef>> = {
   idle: {
     cycle: 3.2,
     loop: true,
     // Contrapposto: weight on the near foot, hip pushed out, the top of the card leaning back the other way;
-    // the free foot steps out on its toe. Only the breathing moves
-    rig: ({ ph }) => R({
-      dx: -1.1,
-      rot: -0.045,
-      bend: 0.11 + 0.012 * wave(ph * 0.5),
-      bow: 0.03 * wave(ph + 0.15),
-      sy: 1 + 0.014 * wave(ph),
-      sx: 1 - 0.008 * wave(ph),
-      nA: 0.16 + 0.04 * wave(ph),
-      nE: 0.1,
-      fA: 0.42 + 0.04 * wave(ph + 0.5),
-      fE: 0.55,
-      nFx: -0.6,
-      fFx: 2.6,
-      fFy: -1.4,
-    }),
+    // the free foot steps out on its toe. It breathes, and every 6-10 s does one small thing (see FIDGETS)
+    rig: ({ ph, age }) => {
+      const base = R({
+        dx: -1.1,
+        rot: -0.045,
+        bend: 0.11 + 0.012 * wave(ph * 0.5),
+        bow: 0.03 * wave(ph + 0.15),
+        sy: 1 + 0.014 * wave(ph),
+        sx: 1 - 0.008 * wave(ph),
+        nA: 0.16 + 0.04 * wave(ph),
+        nE: 0.1,
+        fA: 0.42 + 0.04 * wave(ph + 0.5),
+        fE: 0.55,
+        nFx: -0.6,
+        fFx: 2.6,
+        fFy: -1.4,
+      });
+      const f = fidgetAt(age);
+      return f ? blendRig(base, FIDGETS[f.kind](f.u, base), envelope(f.u)) : base;
+    },
   },
   walk: {
     cycle: 0.8,
@@ -198,12 +316,20 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   jump: {
     cycle: 0.6,
     loop: false,
-    rig: ({ u }) => R({ sy: 1.06 - 0.04 * u, sx: 0.95, nA: 2.4, fA: 2.6, nE: 0.3, fE: 0.3, nFx: -2, nFy: -7, fFx: 3, fFy: -9, bow: -0.08, dy: -2 }),
+    // Springs off its fold: still folded for a beat as it leaves the page, then stretched out, arms up
+    rig: ({ u }) => {
+      const spring = 1 - smooth(u / 0.22);
+      return R({ sy: 1.06 - 0.04 * u - 0.12 * spring, sx: 0.95 + 0.08 * spring, fold: 0.3 * spring, nA: 2.4 - 1.4 * spring, fA: 2.6 - 1.4 * spring, nE: 0.3, fE: 0.3, nFx: -2, nFy: -7 + 4 * spring, fFx: 3, fFy: -9 + 5 * spring, bow: -0.08 + 0.12 * spring, dy: -2 });
+    },
   },
   fall: {
-    cycle: 0.45,
+    cycle: 0.9,
     loop: true,
-    rig: ({ ph }) => R({ sy: 1.04, sx: 0.96, nA: 2.7 + 0.25 * wave(ph), fA: 2.8 - 0.25 * wave(ph), nE: 0.5, fE: 0.5, nFx: -2 + wave(ph), nFy: -3 + 1.5 * wave(ph + 0.25), fFx: 3 - wave(ph), fFy: -4 + 1.5 * wave(ph + 0.75), dy: -1 }),
+    // Falls like a sheet of paper: rocks side to side on the way down, arms out for balance, feet paddling
+    rig: ({ ph }) => {
+      const rock = Math.sin(ph * TAU);
+      return R({ sy: 1.04, sx: 0.96, rot: 0.2 * rock, dx: 2.2 * rock, bend: -0.08 * Math.sin(ph * TAU - 0.6), nA: 2.1 - 0.35 * rock, fA: 2.2 + 0.35 * rock, nE: 0.5, fE: 0.5, nFx: -2 + wave(ph * 2), nFy: -3 + 1.5 * wave(ph * 2 + 0.25), fFx: 3 - wave(ph * 2), fFy: -4 + 1.5 * wave(ph * 2 + 0.75), dy: -1 });
+    },
   },
   land: {
     cycle: 0.38,
@@ -468,7 +594,13 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   'x-curlSleep': {
     cycle: 4,
     loop: true,
-    rig: ({ ph }) => R({ ...LYING, curl: 1, sy: 1 + 0.02 * wave(ph), nA: -1.2, nE: -0.6, fA: -0.5, fE: -0.9, nFy: LYING.nFy - 12, fFy: LYING.fFy - 10, nFx: LYING.nFx - 9, fFx: LYING.fFx - 7 }),
+    // No card nearby: lies down, then curls up from the feet like a sheet of paper and rocks twice on its curve
+    // before it settles (cutout.ts bends the lying figure; curl is how far, rot the rock)
+    rig: ({ ph, age }) => {
+      const t2 = age - 1.7;
+      const rock = t2 > 0 ? 0.2 * Math.exp(-t2 / 1.0) * Math.sin((t2 * TAU) / 1.25) : 0;
+      return R({ ...LYING, curl: smooth(age / 1.7), rot: rock, sy: 1 + 0.018 * wave(ph), nA: -1.2, nE: -0.6, fA: -0.5, fE: -0.9 });
+    },
   },
   'x-standInCard': {
     cycle: 3.4,
@@ -496,6 +628,95 @@ const POSES: Readonly<Record<string, PoseDef>> = {
       const k = smooth(age / 0.45);
       const swing = Math.sin(clamp(age / 0.45, 0, 1) * Math.PI);
       return R({ back: k, bow: 0.1 * k + 0.18 * swing, bend: 0.07 * k + 0.02 * wave(ph), rot: -0.05 * k, dx: 0.8 * k, nA: 0.2, nE: 0.2, fA: 0.85, fE: 0.9, fFx: 1.6 * k, fFy: -1.2 * k });
+    },
+  },
+  'x-yawn': {
+    cycle: 1.9,
+    loop: false,
+    // A big yawn behind one hand: stretches up tall and leans back, the other arm reaching up, clip knocked askew
+    rig: ({ u }) => {
+      const k = Math.sin(clamp(u, 0, 1) * Math.PI);
+      const hand = smooth(u / 0.2) * (1 - smooth((u - 0.82) / 0.18));
+      return R({ sy: 1 + 0.08 * k, sx: 1 - 0.05 * k, bow: -0.18 * k, rot: -0.06 * k, dy: -1.2 * k, nA: lerp(0.2, -1.75, hand), nE: lerp(0.15, -1.3, hand), fA: 0.3 + 2.35 * k, fE: 0.25, clip: 0.3 * k, fFy: -1.5 * k, fFx: 1.5 * k });
+    },
+  },
+  'x-sleepInCard': {
+    cycle: 4.2,
+    loop: true,
+    // Asleep the way a bookmark sleeps: slipped into the card up to the face, leaning on the edge, breathing slowly
+    rig: ({ ph }) => R({ tuck: 1, dy: SLEEP_IN_CARD_DY + 0.6 * wave(ph), rot: 0.06, bend: 0.05 + 0.015 * wave(ph), bow: 0.06, sy: 1 + 0.02 * wave(ph), clip: 0.22, nA: 0.2, fA: 0.2 }),
+  },
+  'x-wake': {
+    cycle: 1.7,
+    loop: false,
+    // Waking up out of a card: pops up out of the slot, stretches tall, gives its paper a shake and the clip
+    // springs back upright
+    rig: ({ u }) => {
+      const t = u * 1.7;
+      const pop = 1 - backOut(clamp(t / 0.32, 0, 1));
+      const reach = Math.sin(clamp((t - 0.3) / 0.75, 0, 1) * Math.PI);
+      const shake = t > 1.0 && t < 1.45 ? Math.sin((t - 1.0) * 44) * (1 - (t - 1.0) / 0.45) : 0;
+      const settle = t > 1.0 ? Math.exp(-(t - 1.0) * 6) * Math.cos((t - 1.0) * 22) : 1;
+      return R({
+        // still in the slot until it has popped clear of the card's edge
+        tuck: t < 0.34 ? 1 : 0,
+        dy: SLEEP_IN_CARD_DY * pop - 2 * reach,
+        sy: 1 + 0.1 * reach,
+        sx: 1 - 0.06 * reach + 0.03 * shake,
+        bow: -0.16 * reach,
+        rot: 0.05 * shake,
+        bend: 0.06 * shake,
+        nA: 0.3 + 2.7 * reach,
+        fA: 0.3 + 2.75 * reach,
+        nE: 0.1 + 0.4 * Math.abs(shake),
+        fE: 0.1 + 0.4 * Math.abs(shake),
+        clip: 0.3 * settle,
+      });
+    },
+  },
+  'x-plane': {
+    cycle: 0.6,
+    loop: true,
+    // Folded into a paper plane (cutout.ts draws it from the body texture); the rig only carries the fold-in pop
+    rig: ({ age }) => R({ sy: 0.35 + 0.65 * backOut(age / 0.28), sx: 1.25 - 0.25 * backOut(age / 0.28) }),
+  },
+  'x-flip': {
+    cycle: 1.15,
+    loop: false,
+    // Turns over like a page: crouch, spring up and somersault backwards about its middle, showing the printed
+    // back half way round, and land with a squash
+    rig: ({ u }) => {
+      const crouch = smooth(u / 0.14) * (1 - smooth((u - 0.14) / 0.06));
+      const a = clamp((u - 0.16) / 0.58, 0, 1);
+      const air = Math.sin(a * Math.PI);
+      const land = u > 0.74 ? 1 - backOut((u - 0.74) / 0.26) : 0;
+      const theta = -TAU * smooth(a);
+      // rotate about the middle of the card, 36 units up, while the lift carries it
+      const c: [number, number] = [0, -36];
+      const lift: [number, number] = [0, -24 * air];
+      const cs = Math.cos(-theta);
+      const sn = Math.sin(-theta);
+      const qx = c[0] + lift[0];
+      const qy = c[1] + lift[1];
+      const ox = qx * cs - qy * sn - c[0];
+      const oy = qx * sn + qy * cs - c[1];
+      return R({
+        rot: theta,
+        dx: ox,
+        dy: oy + 3 * crouch + 3 * land,
+        nFx: ox,
+        fFx: ox,
+        nFy: oy,
+        fFy: oy,
+        back: Math.sin(a * Math.PI) > 0.5 ? 1 : 0,
+        fold: 0.3 * crouch + 0.25 * land,
+        sy: 1 - 0.08 * crouch - 0.14 * land,
+        sx: 1 + 0.06 * crouch + 0.1 * land,
+        nA: 0.2 + 2.4 * air,
+        fA: 0.2 + 2.5 * air,
+        nE: 0.3,
+        fE: 0.3,
+      });
     },
   },
 };

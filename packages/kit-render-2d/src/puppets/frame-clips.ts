@@ -5,6 +5,15 @@ import type { ClipTiming } from './clip-clock.js';
  * 逐帧片段（PixelPack 与 AtlasPack 共用）：帧号序列 + 每帧时长；接触标记以片段内帧位置声明
  * （蓝图 2.4 第 4 条：像素与图集后端以帧号声明标记时间点）。
  */
+export type EyeMode = 'open' | 'closed' | 'hidden';
+
+/** A clip's eye state on one of its frames. */
+export function eyeModeAt(clip: FrameClip, frame: number): EyeMode {
+  const e = clip.eyes;
+  if (e === undefined) return 'open';
+  return typeof e === 'string' ? e : (e[frame] ?? 'open');
+}
+
 export interface FrameClip {
   /** 引用资产 frames 的下标 */
   readonly frames: ReadonlyArray<number>;
@@ -18,8 +27,11 @@ export interface FrameClip {
   readonly face?: ReadonlyArray<readonly [number, number]> | undefined;
   /** 每帧每只眼的视线覆盖（[-1, 1]），用于“两只眼各看一边”这类编排好的眼神；缺省时眼睛跟随视线 */
   readonly look?: ReadonlyArray<ReadonlyArray<readonly [number, number]>> | undefined;
-  /** 眼睛的状态：open 正常（默认）、closed 闭眼（如背身、捂眼）、hidden 不画（被手或身体挡住） */
-  readonly eyes?: 'open' | 'closed' | 'hidden' | undefined;
+  /**
+   * 眼睛的状态：open 正常（默认）、closed 闭眼（如背身、捂眼）、hidden 不画（被手或身体挡住）。
+   * 也可以逐帧给出（与 frames 一一对应），例如待机里穿插一段眼睛画在躯体帧里的小动作
+   */
+  readonly eyes?: EyeMode | ReadonlyArray<EyeMode> | undefined;
   /** baked：嘴型已画在躯体帧里（张嘴、吐舌），不再叠表情的嘴 */
   readonly mouth?: 'expression' | 'baked' | undefined;
 }
@@ -71,7 +83,9 @@ export function validateFrameClips(raw: unknown, frameCount: number, kind: strin
       if (!Array.isArray(look) || look.length !== frames.length) p.push(`${w} 的 look 长度必须等于帧数`);
       else for (const row of look as unknown[]) if (!Array.isArray(row) || !(row as unknown[]).every((v) => Array.isArray(v) && v.length === 2 && finite(v[0]) && finite(v[1]))) p.push(`${w} 的 look 每帧必须是 [x, y] 数组`);
     }
-    if (clip['eyes'] !== undefined && clip['eyes'] !== 'open' && clip['eyes'] !== 'closed' && clip['eyes'] !== 'hidden') p.push(`${w} 的 eyes 必须是 open / closed / hidden`);
+    const mode = (v: unknown): boolean => v === 'open' || v === 'closed' || v === 'hidden';
+    const eyes = clip['eyes'];
+    if (eyes !== undefined && !mode(eyes) && !(Array.isArray(eyes) && eyes.length === frames.length && (eyes as unknown[]).every(mode))) p.push(`${w} 的 eyes 必须是 open / closed / hidden，或与 frames 等长的逐帧数组`);
     if (clip['mouth'] !== undefined && clip['mouth'] !== 'expression' && clip['mouth'] !== 'baked') p.push(`${w} 的 mouth 必须是 expression 或 baked`);
   }
   return p;

@@ -307,13 +307,13 @@ export class MotionLocomotion implements LocomotionAdapter {
     return true;
   }
 
-  navigateToPlatform(platformId: EntityId, opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined }): boolean {
+  navigateToPlatform(platformId: EntityId, opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined }): boolean {
     const target = findPlatform(this.#snap, platformId);
     if (!target || !standable(target) || this.#cur.stance === 'dragged') return false;
     this.#roam = null;
     this.#clearPeek();
     this.#releaseHang();
-    return this.#beginNav(target, opts?.anchorRatio ?? 0.5, opts?.preferClimb ?? false, null);
+    return this.#beginNav(target, opts?.anchorRatio ?? 0.5, opts?.preferClimb ?? false, null, opts?.speed === 'run');
   }
 
   /**
@@ -740,11 +740,11 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   // ───────────── 导航 ─────────────
 
-  #beginNav(target: Platform, anchorRatio: number, preferClimb: boolean, exactX: number | null): boolean {
+  #beginNav(target: Platform, anchorRatio: number, preferClimb: boolean, exactX: number | null, forceRun = false): boolean {
     const s = this.#cur;
     const goalX = exactX ?? this.#perchX(target, anchorRatio);
     const dist = Math.hypot(goalX - s.x, target.rect.y - s.y);
-    const speed = dist > this.#p.runDistancePx * this.#scale ? this.#p.runSpeedPx : this.#p.walkSpeedPx;
+    const speed = forceRun || dist > this.#p.runDistancePx * this.#scale ? this.#p.runSpeedPx : this.#p.walkSpeedPx;
     this.#nav = { kind: 'platform', id: target.id, anchorRatio, preferClimb, speed, exactX, replans: 0 };
     this.#path = [];
     if (s.stance !== 'grounded') return true; // 落地 / 爬完后再规划

@@ -494,6 +494,9 @@ export class LifeMind implements MindAdapter {
       return null;
     }
 
+    const now = this.#instant(ctx);
+    if (now) return { decision: now };
+
     const cur = this.#current;
     let done = true;
     if (cur) {
@@ -511,6 +514,23 @@ export class LifeMind implements MindAdapter {
     if (this.#tick > 0 && done && cur === null) return null;
     this.#tick = TICK_MIN_SEC + this.#random() * (TICK_MAX_SEC - TICK_MIN_SEC);
     return this.#chooseUtility(ctx, done ? null : (this.#current?.id ?? null));
+  }
+
+  /** 触发型意图（IntentDefinition.instant）：每帧检查，满足就立刻接管；正在做的就是它时不重复触发 */
+  #instant(ctx: IntentContext): BrainDecision | null {
+    if (ctx.loco.stance !== 'grounded') return null;
+    for (const intent of this.#intents) {
+      if (!intent.instant || this.#current?.id === intent.id) continue;
+      const s = intent.score(ctx);
+      if (!(s > 0) || !Number.isFinite(s)) continue;
+      const d = intent.decide(ctx);
+      if (!d) continue;
+      this.#current = { id: intent.id, decision: d, t: 0, hold: intent.holdSec(ctx), routine: null };
+      this.#tick = TICK_MIN_SEC + this.#random() * (TICK_MAX_SEC - TICK_MIN_SEC);
+      if (this.#streak?.id !== intent.id) this.#streak = { id: intent.id, since: this.#t };
+      return d;
+    }
+    return null;
   }
 
   #finished(cur: Current, ctx: IntentContext): boolean {
@@ -539,6 +559,7 @@ export class LifeMind implements MindAdapter {
     const cands: Cand[] = [];
     const streakPenalty = (id: string): number => (this.#streak?.id === id && id !== 'sleep' && this.#t - this.#streak.since > MAX_STREAK_SEC ? 0.3 : 1);
     for (const intent of this.#intents) {
+      if (intent.instant) continue;
       let s = intent.score(ctx);
       if (!(s > 0) || !Number.isFinite(s)) continue;
       if (intent.id === currentId) s += HYSTERESIS;

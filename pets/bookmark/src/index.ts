@@ -1,6 +1,6 @@
 /**
  * @pawge/pet-bookmark —— 旗舰宠物书签精灵（蓝图 2.5）：夹在书页间长大的纸片精灵，爱读、爱整理，安静而认真，偶尔得意。
- * 默认方案为 2D 骨骼，程序化矢量与 3D 平面化为可切换皮肤；六个技能见蓝图 5.9。
+ * 一种外观：用原设定图抠出的纸偶；六个技能大多由读者的举动引出来（skills.ts）。
  */
 export {
   BOOKMARK_CHARACTER,
@@ -13,6 +13,7 @@ export {
   BOOKMARK_VOICE,
 } from './character.js';
 export { BOOKMARK_LOCALES } from './locales.js';
-export { createBookmarkSkills, HIGHLIGHT_INK, STAMP_INK } from './skills.js';
-export { BOOKMARK_CONFIG, createBookmark, createBookmarkPipeline, createBookmarkPuppet } from './pet.js';
+export { BOOKMARK_REACTIONS, createBookmarkSkills, HIGHLIGHT_INK, STAMP_INK, TRIGGERED } from './skills.js';
+export { createBookmarkMind, createBookmarkStyle } from './mind.js';
+export { BOOKMARK_CONFIG, createBookmark, createBookmarkConfig, createBookmarkPipeline, createBookmarkPuppet } from './pet.js';
 export { bookmarkArtDecoded, createBookmarkCutoutBody, whenBookmarkArtReady } from './art/cutout.js';

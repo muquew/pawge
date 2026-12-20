@@ -23,7 +23,7 @@ export interface MotionParams {
   readonly peerSpacingPx: number;
   /** 离屏超过该秒数后回归 */
   readonly offscreenReturnSec: number;
-  /** 步行 / 奔跑的自动选择阈值：导航直线距离超过它就跑 */
+  /** 步行 / 奔跑的自动选择阈值：导航直线距离超过它就跑（设成 Infinity 则只在指令要求时跑） */
   readonly runDistancePx: number;
 }
 

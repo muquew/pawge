@@ -243,6 +243,10 @@ try {
       }
       const width = 1600;
       const props = PROPS[pet.id] ?? {};
+      // 一栏的宽度（页宽减左右留白与栏间距）：像素宠物明显比一栏宽的姿态（吐舌）横跨几栏，按整数倍原样画出，不被缩小；
+      // 只宽出十几像素的（睡觉）仍占一栏，左右各探进栏间距一点
+      const colW = (width - 2 * 64 - (sheet.columns - 1) * 16) / sheet.columns;
+      const spanOf = (/** @type {{ w: number }} */ s) => (!pet.pixel || s.w <= colW + 24 ? 1 : Math.min(sheet.columns, Math.ceil((s.w + 16) / (colW + 16))));
       const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>
 @font-face { font-family: "Bricolage Grotesque"; src: url(${origin}/__sitefonts/bricolage-latin.woff2) format('woff2'); font-weight: 400 800; }
 @font-face { font-family: "Smiley Sans"; src: url(${origin}/__fonts/SmileySans-Oblique.src.woff2) format('woff2'); font-weight: 400; }
@@ -262,7 +266,7 @@ h1 small { margin-left: 16px; font: 400 34px/1 "Smiley Sans", sans-serif; letter
 .grid { display: grid; grid-template-columns: repeat(${String(sheet.columns)}, minmax(0, 1fr)); gap: 14px 16px; padding: 30px 64px 64px; }
 figure { margin: 0; display: flex; flex-direction: column; align-items: stretch; }
 figure .stage { display: flex; align-items: flex-end; justify-content: center; height: ${String(Math.max(...shots.map((x) => x.h + (props[x.label] === 'card' ? cardOf(x).below : props[x.label] === 'ledge' ? 34 : 0))) + 12)}px; border-bottom: 1px solid #e6e2db; padding-bottom: 6px; }
-figure img { display: block; max-width: 100%; height: auto; image-rendering: ${pet.pixel ? 'pixelated' : 'auto'}; }
+figure img { display: block; max-width: ${pet.pixel ? 'none' : '100%'}; height: auto; image-rendering: ${pet.pixel ? 'pixelated' : 'auto'}; }
 .fig { position: relative; display: block; }
 /* 道具：说明姿态用的场景件，画成页面上的一张卡片（墨线 + 硬投影，与官网同一种层次） */
 .fig.has-card { margin-bottom: var(--below); }
@@ -283,7 +287,8 @@ figcaption span { font: 400 12.5px/1.2 "Sheet Sans ZH", "WenQuanYi Zen Hei", san
 <div class="grid">${shots.map((s) => {
   const prop = props[s.label];
   const [en, zh] = NAMES[s.label] ?? [s.label, ''];
-  return `<figure><div class="stage"><span class="fig${prop ? ` has-${prop}` : ''}" style="--ground: ${String(s.ground)}px; --card-h: ${String(cardOf(s).height)}px; --below: ${String(cardOf(s).below)}px"><img src="${s.src}" width="${String(s.w)}" height="${String(s.h)}" alt="">${prop ? `<i class="prop-${prop}"></i>` : ''}</span></div><figcaption>${esc(en)}${zh ? `<span>${esc(zh)}</span>` : ''}</figcaption></figure>`;
+  const span = spanOf(s);
+  return `<figure${span > 1 ? ` style="grid-column: span ${String(span)}"` : ''}><div class="stage"><span class="fig${prop ? ` has-${prop}` : ''}" style="--ground: ${String(s.ground)}px; --card-h: ${String(cardOf(s).height)}px; --below: ${String(cardOf(s).below)}px"><img src="${s.src}" width="${String(s.w)}" height="${String(s.h)}" alt="">${prop ? `<i class="prop-${prop}"></i>` : ''}</span></div><figcaption>${esc(en)}${zh ? `<span>${esc(zh)}</span>` : ''}</figcaption></figure>`;
 }).join('')}</div>
 </body></html>`;
       await page.setViewportSize({ width, height: 600 });

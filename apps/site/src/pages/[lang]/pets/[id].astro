@@ -53,10 +53,10 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
         <p class="lead">{zh ? '每张卡片里都有一个真实的页面元素，宠物会走过去对着它表演。' : 'Each card holds a real page element. The pet walks over and performs on it.'}</p>
       </div>
       <form class="skills-toolbar js-only" hidden id="depth-form" aria-labelledby="depth-legend">
-        <fieldset class="segmented">
+        <fieldset class="segmented" data-pawge-perch="never">
           <legend id="depth-legend">{zh ? '能碰页面到什么程度' : 'How much it may touch the page'}</legend>
           {[['full', zh ? '尽情玩' : 'Freely'], ['composite-only', zh ? '轻轻碰' : 'Lightly'], ['overlay-only', zh ? '只画在自己那一层' : 'Its own layer only'], ['off', zh ? '完全不碰' : 'Not at all']].map(([v, label], i) => (
-            <label><input type="radio" name="depth" value={v} checked={i === 0} /><span>{label}</span></label>
+            <label data-pawge-perch="never"><input type="radio" name="depth" value={v} checked={i === 0} /><span>{label}</span></label>
           ))}
         </fieldset>
         <p>{zh ? '调低之后它碰页面更少，技能照样完整演完。' : 'Turn it down and it touches the page less; every skill still plays out in full.'}</p>
@@ -92,7 +92,7 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
               </div>
               <div class="skill-foot">
                 <span class="pill">{TIER[s.maxTier]}</span>
-                <button type="button" class="btn primary small js-only" hidden data-skill={s.id} data-pet={pet.id} data-target={`#demo-${s.id} > :first-child`}>{zh ? '演示' : 'Play'}</button>
+                <button type="button" class="btn primary small js-only" hidden data-pawge-perch="never" data-skill={s.id} data-pet={pet.id} data-target={`#demo-${s.id} > :first-child`}>{zh ? '演示' : 'Play'}</button>
               </div>
             </article>
           );

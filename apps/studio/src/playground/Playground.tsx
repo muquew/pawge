@@ -33,7 +33,7 @@ export function Playground({ rerender }: { readonly rerender: boolean }): JSX.El
         <article id="pg-article" className="pg-article">
           <h1 id="pg-title">一只宠物能在哪里站稳？</h1>
           <p className="pg-card" id="pg-card-1">
-            试验场把现代网页里最难缠的拓扑放在同一页：吸顶栏、分组粘性标题、互不相干的两条滚动轨道、Shadow DOM 组件、跨域子框架、悬浮客服球、敏感输入、两类弹窗和播放中的视频。
+            试验场把现代网页里最难缠的拓扑放在同一页：吸顶栏、分组吸顶标题、互不相干的两条滚动轨道、Shadow DOM 组件、跨域子框架、悬浮客服球、敏感输入、两类弹窗和播放中的视频。
           </p>
           <p className="pg-card" id="pg-card-2">
             感知层只读几何与计算样式，从不读文字内容；宠物看到的是平台、墙、遮挡体和必须远离的区域。

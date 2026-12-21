@@ -207,10 +207,10 @@ test.describe('移动设备：触屏手势与双指缩放（蓝图 11.5）', () 
       await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 });
     } else {
       // 受控 range 输入：直接改 value 再派发事件会被 React 的值跟踪吞掉，用 Playwright 的 fill（与 bench.spec 一致）；
-      // 手机上面板默认收起、“模拟”一段也默认收起，先都展开
+      // 手机上面板默认收起、“换个环境”一段也默认收起，先都展开
       const panel = page.locator('.studio-panel .sp-head button.icon');
       if ((await panel.getAttribute('aria-expanded')) !== 'true') await panel.click();
-      const fold = page.locator('.studio-panel button.sp-fold', { hasText: '模拟' });
+      const fold = page.locator('.studio-panel .sim-bench button.sp-fold');
       if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click();
       await page.locator('#studio-pinch').fill('2');
     }

@@ -16,7 +16,7 @@ type Platform = PageSnapshot['platforms'][number];
 
 /** Vermilion seal ink (the thread's colour) and the brand's highlighter yellow */
 export const STAMP_INK = 'rgba(212, 65, 43, 0.88)';
-export const HIGHLIGHT_INK = 'rgba(255, 225, 74, 0.5)';
+export const HIGHLIGHT_INK = 'rgba(255, 225, 74, 0.46)';
 
 /** A skill whose moment has come scores at least this (the mind's trigger threshold is 0.8). */
 export const TRIGGERED = 0.95;

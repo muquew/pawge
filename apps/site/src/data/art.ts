@@ -56,7 +56,7 @@ export const PET_ART: Readonly<Record<'bookmark' | 'chameleon', PetArt>> = {
       img('bookmark-walk.png', 509, 681, '散步', 'Strolling'),
       img('bookmark-cheer.png', 767, 612, '欢呼', 'Cheering'),
       img('bookmark-yawn.png', 499, 676, '打哈欠', 'Yawning'),
-      img('bookmark-sleep-card.png', 495, 637, '插进卡片睡', 'Asleep in a card', true),
+      img('bookmark-sleep-card.png', 414, 345, '插进卡片睡', 'Asleep in a card', true),
     ],
     stripK: 0.13,
     sheetK: 0.32,

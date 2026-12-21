@@ -23,7 +23,7 @@ export function SimBench({ runtime }: { readonly runtime: StudioRuntime }): JSX.
   };
 
   return (
-    <Section title="模拟" className="sim-bench" defaultOpen={false}>
+    <Section title="换个环境" className="sim-bench" defaultOpen={false}>
       <div className="sp-field">
         <label htmlFor="studio-fps">帧率上限</label>
         <select
@@ -84,8 +84,8 @@ export function SimBench({ runtime }: { readonly runtime: StudioRuntime }): JSX.
         </div>
       </div>
       {result && <ComparePlot result={result} />}
-      <button type="button" className="quiet" id="studio-add-kit" onClick={() => void runtime.addDummy('kit')} title="小方块换上正式的走跳和作息，用来对照宠物包的手感">
-        加一只会走会跳的小方块
+      <button type="button" className="quiet" id="studio-add-kit" onClick={() => void runtime.addDummy('kit')} title="方块宠物换上正式的走跳和作息，用来对照宠物包的手感">
+        加一只会走会跳的方块宠物
       </button>
     </Section>
   );

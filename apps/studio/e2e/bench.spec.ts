@@ -17,9 +17,9 @@ async function open(page: Page, query = ''): Promise<void> {
   await page.evaluate(() => window.__pawgeStudio?.ready);
 }
 
-/** “模拟”一段默认收起：用到里面的控件前先展开 */
+/** “换个环境”一段默认收起：用到里面的控件前先展开 */
 async function openSimBench(page: Page): Promise<void> {
-  const fold = page.locator('.studio-panel button.sp-fold', { hasText: '模拟' });
+  const fold = page.locator('.studio-panel .sim-bench button.sp-fold');
   if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click();
 }
 

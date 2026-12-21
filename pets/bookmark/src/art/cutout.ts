@@ -857,11 +857,11 @@ const RIBBON: ChainSlot = {
   layer: 'back',
 };
 
-function drawRibbon(ctx: CanvasRenderingContext2D, chain: ReadonlyArray<{ readonly x: number; readonly y: number }>, scale: number, s: VectorDrawState, tucked: boolean, drape = false): void {
+function drawRibbon(ctx: CanvasRenderingContext2D, chain: ReadonlyArray<{ readonly x: number; readonly y: number }>, scale: number, s: VectorDrawState, tucked: boolean): void {
   const ground = s.input.y;
-  // the ribbon can't hang through the page it lies on: below the feet it runs along the ground instead (unless it
-  // drapes over the edge of the card it sleeps in, down its front)
-  const nodes = drape ? smoothChain(chain) : smoothChain(chain).map((n) => (n.y > ground ? { x: n.x, y: ground } : n));
+  // the ribbon can't hang through the page it lies on: below the feet it runs along the ground instead (tucked into
+  // a card it simply goes in, cut off at the card's edge below)
+  const nodes = tucked ? smoothChain(chain) : smoothChain(chain).map((n) => (n.y > ground ? { x: n.x, y: ground } : n));
   if (tucked) {
     ctx.save();
     ctx.beginPath();
@@ -1205,8 +1205,9 @@ export function createBookmarkCutoutBody(): VectorBody {
       ctx.save();
       ctx.imageSmoothingQuality = 'high';
       const f = compute(s);
-      // asleep in a card the ribbon drapes over its edge; standing in one it stays inside
-      drawRibbon(ctx, nodes, scale, s, f.rig.tuck > 0.5 && s.pose !== 'x-sleepInCard', s.pose === 'x-sleepInCard');
+      // tucked into a card (standing or asleep) the ribbon goes in with it: draped down the card's front it hid
+      // whatever the card says under its top edge
+      drawRibbon(ctx, nodes, scale, s, f.rig.tuck > 0.5);
       ctx.restore();
     },
     draw(ctx, s) {

@@ -123,7 +123,7 @@ export function SkillInspector({ runtime }: { readonly runtime: StudioRuntime })
           {(runtime.sandbox()?.activeLeaseCount ?? 0) > 0 && <span className="sp-note-more">页面上还有 {String(runtime.sandbox()?.activeLeaseCount ?? 0)} 处效果没收回</span>}
         </p>
       </Section>
-      <Section title="耐力考验" defaultOpen={false}>
+      <Section title="折腾一下" defaultOpen={false}>
         <div className="sp-actions">
           <button
             type="button"

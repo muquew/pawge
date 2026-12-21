@@ -39,7 +39,7 @@ const PLUS = (
   </svg>
 );
 
-/** 工作台控制面板（蓝图 9.2）：宠物编排、技能检视、调试叠加、模拟、耐力考验与诊断 */
+/** 工作台控制面板（蓝图 9.2）：宠物编排、技能检视、调试叠加、模拟、折腾测试与运行状况 */
 export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: StudioRuntime; readonly flags: DebugFlags; readonly onFlags: (f: DebugFlags) => void }): JSX.Element {
   const { diag, slots } = useDiagnostics(runtime);
   // 手机上面板会盖住大半个试验场：默认收成一条标题栏，要用时再展开
@@ -96,7 +96,7 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
             )}
             <div className="sp-quiet-row">
               <button type="button" className="secondary" id="studio-add" onClick={() => void runtime.addDummy()} title="引擎自带的练习宠物，只有一个方块身体">
-                {PLUS}小方块
+                {PLUS}方块宠物
               </button>
               {slots.length > 0 && (
                 <button type="button" className="secondary" id="studio-remove" onClick={() => void runtime.removeLast()}>
@@ -106,7 +106,7 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
             </div>
           </Section>
           <SkillInspector runtime={runtime} />
-          <Section title="叠加层" defaultOpen={false}>
+          <Section title="它眼里的页面" defaultOpen={false}>
             <div className="sp-toggles">
               {(['platforms', 'materials', 'avoidZones', 'surfaces', 'rerender'] as const).map((k) => (
                 <Toggle key={k} checked={flags[k]} onChange={(v) => set(k, v)}>
@@ -125,7 +125,7 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
             </div>
           </Section>
           <SimBench runtime={runtime} />
-          <Section title="诊断" defaultOpen={false}>
+          <Section title="运行状况" defaultOpen={false}>
             <dl className="sp-stats">
               <div>
                 <dt>帧率</dt>

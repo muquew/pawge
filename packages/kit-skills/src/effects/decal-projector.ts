@@ -69,9 +69,9 @@ export function drawDecal(ctx: CanvasRenderingContext2D, kind: DecalKind, r: Rec
     case 'highlight': {
       // 荧光笔：沿文字行从左往右刷开，笔头是斜切的扁头——两端斜角、上下沿轻微起伏，
       // 行首行尾各多刷出一点，像真人划线一样不完全对齐。给了文字行（相对平台左上角）就只盖住字，
-      // 没给时按元素框均分
+      // 没给时按元素框均分。印记画在页面上面一层，盖住整个字身会像删除线：只刷字的下半身（行框 50%–92%），像半截马克笔
       const bands: Rect2D[] = lines && lines.length > 0
-        ? lines.slice(0, HIGHLIGHT_MAX_LINES).map((l) => ({ x: r.x + l.x, y: r.y + l.y + l.height * 0.26, width: l.width, height: l.height * 0.66 }))
+        ? lines.slice(0, HIGHLIGHT_MAX_LINES).map((l) => ({ x: r.x + l.x, y: r.y + l.y + l.height * 0.5, width: l.width, height: l.height * 0.42 }))
         : (() => {
           const n = r.height <= 64 ? 1 : Math.min(HIGHLIGHT_MAX_LINES, Math.floor(r.height / 28));
           const lh = r.height / n;

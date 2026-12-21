@@ -328,10 +328,10 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .sp-actions button { height: 42px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--ink); font: 600 15px/1 var(--font-ui); cursor: pointer; }
 .sp-actions button.primary { background: var(--ink); box-shadow: none; color: var(--paper); }
 /* Room above and under the card and the note for the pets: the bookmark lands on the card, the chameleon hangs under it
-   or sits on the note */
-.sp-side { display: grid; row-gap: 52px; align-content: start; padding-top: 40px; }
+   or sits on the note. 76px, so the chameleon (about 66px tall) stands on one without its crest touching the one above */
+.sp-side { display: grid; row-gap: 76px; align-content: start; padding-top: 40px; }
 .sp-main .sp-code { margin-top: 28px; }
-@media (max-width: 760px) { .sp-side { row-gap: 64px; padding-top: 48px; } }
+@media (max-width: 760px) { .sp-side { row-gap: 76px; padding-top: 48px; } }
 .sp-card { padding: 22px; border-radius: var(--radius); background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule); }
 .sp-card h4 { font: 700 18px/1.3 var(--font-ui); }
 .sp-card p { margin-top: 8px; color: var(--ink-2); font-size: 15.5px; line-height: 1.6; }
@@ -544,7 +544,9 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .skill-camouflage .demo-swatch { bottom: 30px; left: 24px; width: min(62%, 320px); height: 104px; }
 .skill-camouflage .scene-pet { bottom: 131px; left: calc(24px + min(62%, 320px) - 126px); }
 /* Cursor catch: tongue on the pointer's tip */
-.skill-cursor-catch .demo-spot { top: 26px; right: 24px; max-width: min(50%, 260px); }
+.skill-cursor-catch .demo-spot { top: 26px; right: 24px; max-width: min(50%, 260px); text-wrap: balance; }
+/* Chinese hint lines break at its commas, not inside a word (旁 | 边) */
+:lang(zh-CN) .skill-cursor-catch .demo-spot { word-break: keep-all; overflow-wrap: anywhere; }
 .skill-cursor-catch .scene-pet { bottom: 27px; left: 24px; }
 .cursor { bottom: 47px; left: 212px; overflow: visible; }
 .cursor path { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
@@ -563,6 +565,8 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 /* The empty slot is drawn over the real star (which stays visible, so the pet can find it when Play is pressed;
    52px because the page scanner skips anything narrower than 48px) */
 .slot { bottom: 30px; left: 24px; width: 52px; height: 52px; border-radius: 50%; background: var(--paper); outline: 2px dashed var(--ink-3); outline-offset: -2px; }
+/* a faint star where the star goes, so the empty ring reads as "one missing", not as a picture that failed to load */
+.slot::after { content: ""; position: absolute; inset: 13px; background: var(--rule-2); clip-path: polygon(50% 0%, 61.2% 34.5%, 97.6% 34.5%, 68.2% 55.9%, 79.4% 90.5%, 50% 69.1%, 20.6% 90.5%, 31.8% 55.9%, 2.4% 34.5%, 38.8% 34.5%); }
 .skill-badge-carry .scene-pet { bottom: 27px; left: 206px; }
 .skill-badge-carry .carried { bottom: 70px; left: 296px; z-index: 3; width: 24px; height: 24px; }
 /* Tail hang: under the card, hanging by its tail to read along */

@@ -44,28 +44,36 @@ const DURATION = 32.6;
  * 第五项给了语言，就只在那个语言的版本里点播（中英排版不同，宠物闲逛的走位也不同）。
  */
 const CASTS = /** @type {Array<[number, number, string, string, ('zh' | 'en')?]>} */ ([
-  // 冷开场：变色龙开拍前就趴在黄色的阅读角上点了伪装（不先说话），第一秒颜色就从头往尾漫过去
-  // 书签精灵在开拍前就爬上右栏卡片的上沿（在近景画面外）。3.4 秒点播纸飞机：它在卡片左端折好，整页镜头停稳（4.05）
-  // 时起飞，斜着滑过整页落到引文上，再去导语末尾盖章
-  [-5.0, 0, 'goto', '#card-a'],
+  // 冷开场：变色龙开拍前就趴在黄色的阅读角上点了伪装（不先说话），第一秒颜色就从头往尾漫过去。
+  // 书签精灵从预热起就站在导语上、大标题底下（近景画面外），由下面的 HOLDS 定在那里。
+  // 7.4 秒走向导语末尾（吐舌的画面框不到它），盖章镜头里约 10.6 秒落章
+  [-5.0, 0, 'goto', '#film-lead'],
   [-2.7, 1, 'goto', '#film-nook'],
   [-1.8, 1, 'camouflage', '#film-nook'],
-  [3.4, 0, 'paper-plane', '#film-quote'],
   [6.2, 1, 'tongue-pull', '#film-save'],
-  [8.4, 0, 'stamp', '#film-lead'],
+  [7.4, 0, 'stamp', '#film-lead'],
   // 中文版吐舌收得早（9.3 秒），闲下来会溜达到别处去，所以收完就把它叫回阅读角、折角那段再叫一次，最后一次藏身才赶得上推近的镜头。
   // 英文版它自己待在阅读角上；叫了反而在最后一次藏身时走岔（沿阅读角往左走、从左端跳下去）
   [10.2, 1, 'goto', '#film-nook', 'zh'],
-  // 盖完章（约 11.0 秒落章）就叫它去右栏的卡片顶上：折角要它站在卡片上折，不然只看见角自己翻起来。
-  // 变色龙一直待在阅读角上：书签精灵约 13.5 秒从它身后走过，踩着“收藏”上卡片顶，走到右上角要五秒多（约 18.2 秒折、18.7 秒折好）
-  [11.8, 0, 'goto', '#card-a'],
-  [12.4, 0, 'fold-corner', '#card-a'],
+  // 盖完章（约 11.9 秒收尾）就折成纸飞机，约 12.6 秒起飞、13.8 秒落在右栏的卡片顶上，正好飞进折角的镜头。
+  // 走过去只能踩着“收藏”按钮再从卡片里头穿上去，挡住卡片上的字。
+  // 落稳了再折角：折角要它站在卡片上折，不然只看见角自己翻起来（约 16.4 秒折、18.6 秒折好）
+  [11.8, 0, 'paper-plane', '#card-a'],
+  [14.2, 0, 'fold-corner', '#card-a'],
   [15.0, 1, 'goto', '#film-nook', 'zh'],
   // 折完角（镜头 18.9 秒从折角近景拉开）才轮到最后一段：变色龙又藏进黄色里，开口那句气泡不落在折角近景的下沿上。
   // 片子以它开头，也以它结尾（随后黄色从阅读角漫出来铺满全屏）
   [19.0, 1, 'camouflage', '#film-nook'],
   [24.0, -1, 'unmount', ''],
 ]).filter((c) => c[4] === undefined || c[4] === LANG);
+
+/**
+ * 定住：[从, 到, 宠物序号, 目标选择器]。两段戏之间宠物闲下来会自己溜达，走位随页面和代码的细微变化而变
+ * （书签精灵曾在整页镜头里从导语一头掉到视口底边，再沿视口侧壁爬回来，盖章没赶上）。
+ * 定住的这段时间每 0.4 秒看一眼：站着却不在目标台面上，或走到台面两头去了，就叫它回台面中间；跳跃、攀爬途中不打断。
+ */
+const HOLDS = /** @type {Array<[number, number, number, string]>} */ ([[-5.0, 7.4, 0, '#film-lead']]);
+const HOLD_EVERY = Math.round(0.4 * FPS);
 
 /** 宠物大小（Pawge 的 setScale）：变色龙一个美术像素 = round(2 × 1.6) = 3 个 CSS 像素 */
 const PET_SCALE = 1.6;
@@ -82,16 +90,17 @@ const ART_CSS = Math.round(2 * PET_SCALE);
 const SHOTS = /** @type {Shot[]} */ ([
   // 开场近景（每个美术像素 10 个成片像素）：整张阅读角卡片和趴在上面的变色龙，颜色从头漫到尾；上沿紧贴“收藏”卡片的投影下面
   { t: 0, move: 0, at: ['#film-nook', -25, -109], zoom: 10 / 3 },
-  // 拉远到整页 1:1：纸飞机滑过整页都在画面里；片名排在引文下面的空白里
+  // 拉远到整页 1:1：站在导语上的书签精灵和阅读角上的变色龙都在画面里；片名排在引文下面的空白里
   { t: 3.3, move: 0.75, at: [0, 0], zoom: 1 },
   // 吐舌（每个美术像素 6 个成片像素）：“收藏”卡片、变色龙和它斜着够按钮的舌头、整张阅读角卡片；下沿停在引文那道横线上面（中文版横线高几像素）
   { t: 6.1, move: 0.6, at: ['#card-a', -339, -66], zoom: 2 },
   // 盖章：导语、引文、站在导语末尾的书签精灵；上沿落在大标题下面的空白里
   { t: 9.1, move: 0.6, at: ['#film-lead', -60, -175], zoom: 2 },
-  // 折角：书签精灵一走出盖章的画面就切过来，“收藏”卡片、它头顶的空白和阅读角上的变色龙（每个美术像素 5 个成片像素）
+  // 折角：纸飞机一起飞就切过来，看它从左下飞进画面、落在“收藏”卡片顶上；卡片、它头顶的空白和阅读角上的变色龙（每个美术像素 5 个成片像素）
   { t: 12.7, move: 0, at: ['#card-a', -339, -170], zoom: 5 / 3 },
-  // 走到右上角要折了：推近、往上抬，只框“收藏”卡片和卡片顶上的书签精灵，装下“我给这页做个记号”的气泡（下沿停在变色龙头顶上面）
-  { t: 17.0, move: 0.6, at: ['#card-a', -136, -241], zoom: 7 / 3 },
+  // 走到右上角要折了（约 15.6 秒到角上、16.2 秒折）：推近、往上抬，只框“收藏”卡片和卡片顶上的书签精灵，
+  // 装下“记住这一页”的气泡（折的时候冒出来一秒，折角那一镜的上沿会切掉它）；下沿停在变色龙头顶上面
+  { t: 15.7, move: 0.6, at: ['#card-a', -136, -241], zoom: 7 / 3 },
   // 折好了，拉回折角那一镜：变色龙开口说“我就是背景”。机位和折角那一镜一样：再往左一点，左栏导语的字和印章会从画面左沿探进来；
   // 字幕副标不能比折角那段长出多少（英文用短名），否则碰到卡片的左上角
   { t: 18.9, move: 0.6, at: ['#card-a', -339, -170], zoom: 5 / 3 },
@@ -112,7 +121,7 @@ const STILLS = [
   // 舌头黏住按钮的那一刻：英文 8.0–8.6 秒，中文 7.6–8.0 秒（变色龙先站开再斜着射）。
   // 渲染时别同时跑别的重活：机器一忙，宠物走位会慢半拍，这一刻就拍空了
   ['tongue', { en: 8.3, zh: 7.75 }, 'side'],
-  // 印章落下、书签精灵站在导语上说“读完盖章”的那一刻（印章约 11.0 秒落下，气泡留到 12 秒）
+  // 印章落下、书签精灵站在导语上说“读完盖章”的那一刻（印章约 10.6 秒落下，气泡留到 11.9 秒）
   ['stamp', 11.4, 'main'],
 ];
 /** 静帧上方与左侧的留白（CSS 像素） */
@@ -150,8 +159,8 @@ const COPY = {
   },
 }[LANG];
 
-/** 字幕层的时刻（成片秒）：[入, 出] */
-const TITLE_T = { reveal: [4.0, 5.95], beats: [[6.45, 8.95], [9.45, 12.25], [12.95, 18.85], [19.45, 22.15]], payoff: [24.3, 25.9], flood: 25.85, claim: [26.15, 28.55], end: 28.65 };
+/** 字幕层的时刻（成片秒）：[入, 出]。折角那段等纸飞机飞过左上角、落到卡片顶上（约 13.8 秒）再出字，不然机翼和丝带擦着字幕飞过去 */
+const TITLE_T = { reveal: [4.0, 5.95], beats: [[6.45, 8.95], [9.45, 12.25], [13.85, 18.85], [19.45, 22.15]], payoff: [24.3, 25.9], flood: 25.85, claim: [26.15, 28.55], end: 28.65 };
 /** 黄色从阅读角漫出来：全景机位下阅读角的中心（CSS 像素，与布景同坐标） */
 const FLOOD_AT = [1500, 637];
 
@@ -364,6 +373,25 @@ try {
         break;
       }
       console.log(`  v${v.toFixed(2)}  cast ${what} -> ${String(ok)}`);
+    }
+    for (const [from, to, pet, sel] of HOLDS) {
+      if (v < from - 1e-6 || v >= to - 1e-6 || i % HOLD_EVERY !== 0) continue;
+      await page.evaluate(
+        async ([pet, sel]) => {
+          const f = /** @type {any} */ (globalThis.window.__pawgeFilm);
+          const slots = await f.ready;
+          const p = f.runtime.pets.get(slots[Number(pet)]);
+          if (p?.getInspectState?.()?.stance !== 'grounded') return;
+          const r = globalThis.document.querySelector(String(sel))?.getBoundingClientRect();
+          const b = p.getBounds?.();
+          if (!r || !b) return;
+          const cx = b.x + b.width / 2;
+          const on = Math.abs(b.y + b.height - r.top) < 14;
+          const middle = cx > r.left + r.width * 0.2 && cx < r.right - r.width * 0.2;
+          if (!on || !middle) f.runtime.pawge.director.goToElement(String(sel), { slotId: slots[Number(pet)] });
+        },
+        [pet, sel],
+      );
     }
     if (DRY && i >= 0 && i % DRY_EVERY === 0) await page.screenshot({ path: join(worldDir, `dry-${(i / FPS).toFixed(1).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 80, scale: 'css' });
     if (!DRY && i >= 0) await page.screenshot({ path: join(worldDir, `${String(i).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92 });
@@ -584,7 +612,9 @@ body { position: relative; color: #16130f; font-family: "Bricolage Grotesque", "
 .flood { position: absolute; inset: 0; background: #ffe14a; clip-path: circle(0px at ${String(FLOOD_AT[0])}px ${String(FLOOD_AT[1])}px); }
 .claim { position: absolute; left: 160px; top: 50%; transform: translateY(-50%); color: #16130f; }
 .claim .big { font-size: ${zh ? '176px' : '160px'}; line-height: ${zh ? '1.1' : '1.02'}; }
-.claim .accent { background: linear-gradient(transparent 56%, #ffffff 56%, #ffffff 90%, transparent 90%); }
+/* 收尾那句铺在黄底上：荧光笔在黄底上看不见（白色又像渲染出错），改成墨色马克笔在词下一笔扫过去 */
+.claim .accent { position: relative; }
+.claim .accent::after { content: ""; position: absolute; left: -0.03em; right: -0.03em; bottom: ${zh ? '0.02em' : '0.04em'}; height: 0.085em; border-radius: 0.05em; background: #16130f; transform-origin: left center; transform: scaleX(var(--sweep, 0)); }
 .end { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; color: #16130f; }
 .lockup { display: flex; align-items: center; gap: 44px; }
 .lockup img { width: 210px; height: 210px; }
@@ -626,6 +656,13 @@ window.seek = (t) => {
     if (!on) continue;
     empty = false;
     line.querySelectorAll('.w').forEach((w, i) => word(w, t, tIn, tOut, i));
+  }
+  // 墨色下划线：词落定后从左到右一笔扫完（几个字各自一段，接成一笔）
+  const acc = [...document.querySelectorAll('.claim .accent')];
+  if (acc.length > 0) {
+    const t0 = Number(acc[0].closest('.line').dataset.in) + 0.45;
+    const p = inOut(clamp((t - t0) / 0.5)) * acc.length;
+    acc.forEach((el, j) => el.style.setProperty('--sweep', clamp(p - j).toFixed(4)));
   }
   const flood = document.getElementById('flood');
   const f = inOut(clamp((t - FLOOD) / 0.55));

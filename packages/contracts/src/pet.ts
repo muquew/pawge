@@ -132,6 +132,8 @@ export interface PetWorld {
       readonly durationMs?: number | undefined;
       /** 键文案的插值参数（如 `{verb}`） */
       readonly params?: Readonly<Record<string, string | number>> | undefined;
+      /** 可有可无的闲话：挪到哪儿都会压住正文时就不显示（引导与站长让它说的话不要设） */
+      readonly optional?: boolean | undefined;
     }): void;
     hide(): void;
   };

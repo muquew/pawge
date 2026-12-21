@@ -13,7 +13,8 @@ export interface WorldHost {
   snapshot(): PageSnapshot;
   peersOf(slot: Slot): ReadonlyArray<PetPeerInfo>;
   locale(): string;
-  showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number): void;
+  /** optional：宠物自己的话，放哪儿都压着正文时可以不显示（见 BubbleRenderPayload.optional） */
+  showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number, optional?: boolean): void;
   hideBubble(slot: Slot): void;
   requestFrameRate(slot: Slot, tier: FrameTier): void;
   emitState(slot: Slot, patch: EmitStatePatch): void;
@@ -72,7 +73,7 @@ export function createWorld(host: WorldHost, slot: Slot, meta: PetMeta): PetWorl
         if (!current()) return;
         const text = opts.key !== undefined ? line(opts.key, opts.params) : opts.text ?? '';
         if (text === '' && opts.icon === undefined) return;
-        host.showBubble(slot, anchorX, anchorY, text, opts.icon, opts.durationMs ?? DEFAULT_BUBBLE_MS);
+        host.showBubble(slot, anchorX, anchorY, text, opts.icon, opts.durationMs ?? DEFAULT_BUBBLE_MS, opts.optional === true);
       },
       hide() {
         if (current()) host.hideBubble(slot);

@@ -42,7 +42,7 @@ function platformOf(ctx: SkillExecutionContext, id: EntityId | null = ctx.target
 /** 喊出起手台词（气泡挂在头顶） */
 function call(ctx: SkillExecutionContext, skillId: string): void {
   const a = bubbleAnchor(ctx.puppet);
-  if (a) ctx.world.bubble.show(a.x, a.y, { key: `skill.${skillId}.call`, durationMs: 1600 });
+  if (a) ctx.world.bubble.show(a.x, a.y, { key: `skill.${skillId}.call`, durationMs: 1600, optional: true });
 }
 
 function stage(ctx: SkillExecutionContext): { readonly fx: VerbEffects; readonly stopped: () => boolean } {

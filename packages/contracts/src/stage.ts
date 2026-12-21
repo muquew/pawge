@@ -11,6 +11,16 @@ export interface BubbleRenderPayload {
   readonly icon?: string | undefined;
   readonly theme: 'light' | 'dark';
   readonly durationMs: number;
+  /**
+   * 气泡最好别压住的地方（锚点附近的正文、标题、按钮），与锚点同一坐标系。
+   * 浮层在锚点上方左右挪一挪、往上抬一点，挑盖得最少的位置；都盖得住时仍放默认位置（可选）。
+   */
+  readonly keepOff?: ReadonlyArray<Rect2D> | undefined;
+  /**
+   * 可有可无的话（宠物自己的闲话、技能名）：挪到哪儿都要压住 keepOff 三分之一以上时干脆不说，
+   * 不在访客正读的字上面插话。引导、故障提示、站长让它说的话不设（可选）
+   */
+  readonly optional?: boolean | undefined;
 }
 
 export interface ContextMenuAction {

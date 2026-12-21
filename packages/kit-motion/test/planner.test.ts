@@ -53,11 +53,21 @@ describe('planPath：嵌套滚动感知 A*', () => {
     expect(down?.some((s) => s.kind === 'jump' && s.drop)).toBe(true);
   });
 
-  it('悬在半空、侧壁够不着的卡片：爬视口侧壁再侧跃上去', () => {
+  it('悬在半空、侧壁够不着的卡片：爬视口侧壁再侧跃上去；climbViewportWalls 关掉时这是别无他路时的退路', () => {
     const snap = createSnapshot();
-    const path = planPath({ ...base, snapshot: snap, startPlatformId: entityId('ground'), startX: 600, goalPlatformId: entityId('heading'), goalX: 300 });
+    const req = { ...base, snapshot: snap, startPlatformId: entityId('ground'), startX: 600, goalPlatformId: entityId('heading'), goalX: 300 };
+    const path = planPath(req);
     expect(path).not.toBeNull();
     expect(path?.some((s) => s.kind === 'wallClimb')).toBe(true);
+    // 页面内容够不着地面（短页面、落在视口底边）：关掉也照样爬视口边上去，不困在底边
+    const off = { ...MOTION_PARAMS, climbViewportWalls: false };
+    expect(planPath({ ...req, params: off })?.some((s) => s.kind === 'wallClimb')).toBe(true);
+    // 有一座立在地上的塔（看得见的侧边）能爬：关掉时走塔，不爬视口边
+    const tower = createSnapshot({ platforms: [...snap.platforms, platform('tower', { x: 940, y: 380, width: 160, height: 420 })] });
+    const viaTower = planPath({ ...req, snapshot: tower, goalPlatformId: entityId('card-b'), goalX: 740, params: off });
+    expect(viaTower).not.toBeNull();
+    expect(viaTower?.some((s) => s.kind === 'wallClimb')).toBe(false);
+    expect(viaTower?.some((s) => s.kind === 'climb' && s.toId === entityId('tower'))).toBe(true);
   });
 
   it('perch: never 的平台不可作为落脚点；不存在的目标返回 null', () => {
@@ -92,6 +102,31 @@ describe('planPath：嵌套滚动感知 A*', () => {
     expect(through(plan('note', 700, 'card', 700), false)).toBe(true);
     // 有普通路线时不穿台：卡片走下台沿落到地面
     expect(plan('card', 700, 'ground', 100)?.some((s) => s.kind === 'jump' && s.through === true)).toBe(false);
+  });
+
+  it('卡片里的标题和正文只能从卡片顶边穿台落进去：不从侧边跳进去，也不规划会先踩上卡片顶边的跳跃', () => {
+    // 首页示范页：左边一段正文，右边一张卡片（顶边 225），卡片里的标题比顶边低 22px、正文再低一些
+    const snap = createSnapshot({
+      platforms: [
+        platform('para', { x: 618, y: 291, width: 306, height: 107 }, { climbLeft: false, climbRight: false }),
+        platform('card', { x: 974, y: 225, width: 212, height: 125 }),
+        platform('card-title', { x: 996, y: 247, width: 126, height: 22 }, { semantic: 'heading', climbLeft: false, climbRight: false }),
+        platform('card-text', { x: 996, y: 280, width: 155, height: 44 }, { climbLeft: false, climbRight: false }),
+      ],
+      walls: [],
+    });
+    for (const goal of ['card-title', 'card-text']) {
+      const path = planPath({ ...base, halfWidth: 18, snapshot: snap, startPlatformId: entityId('para'), startX: 900, goalPlatformId: entityId(goal), goalX: 1060 });
+      const jumps = (path ?? []).flatMap((s) => (s.kind === 'jump' ? [s] : []));
+      // 第一跳上卡片顶边，再从顶边穿台落进去
+      expect(jumps[0]?.toId).toBe(entityId('card'));
+      expect(jumps.some((s) => s.fromId === entityId('card') && s.through === true && s.drop)).toBe(true);
+      expect(jumps.some((s) => s.fromId === entityId('para') && s.toId !== entityId('card'))).toBe(false);
+    }
+    // 从卡片里出来也走顶边：先直着跳上卡片顶，再跳回正文
+    const out = planPath({ ...base, halfWidth: 18, snapshot: snap, startPlatformId: entityId('card-text'), startX: 1080, goalPlatformId: entityId('para'), goalX: 770 });
+    const first = out?.find((s) => s.kind === 'jump');
+    expect(first?.kind === 'jump' && first.toId).toBe(entityId('card'));
   });
 
   it('跨滚动容器的路径代价更高：几何上稍近的容器内台阶让位于同一文档流的台阶', () => {

@@ -136,6 +136,10 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
       return c !== undefined && Math.abs(c.rect.y - rectOf($('#card')).y) < 0.5;
     });
     expect(s.platforms.find((p) => p.id === r?.idOf($('#card')))?.walkableSegments).toEqual([]);
+    // 两侧的墙也只从页头下面 40px 起算，爬不进页头底下
+    const walls = s.walls.filter((w) => w.platformId === r?.idOf($('#card')));
+    expect(walls.length).toBe(2);
+    for (const w of walls) expect(w.top).toBeGreaterThanOrEqual(60 + 40 - 0.5);
   });
 
   it('声明式地标：perch、cue、ignore、no-fx', async () => {

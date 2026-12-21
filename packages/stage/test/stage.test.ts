@@ -437,6 +437,53 @@ describe('DefaultChrome 气泡不出浮层', () => {
   });
 });
 
+describe('DefaultChrome 气泡避开正文', () => {
+  it('锚点上方左边是一行字：气泡往右挪到空白处，尾巴仍指着锚点；跟着走时沿用这次的挪法；压着字的闲话不说', () => {
+    const proto = HTMLElement.prototype;
+    const ow = Object.getOwnPropertyDescriptor(proto, 'offsetWidth');
+    const oh = Object.getOwnPropertyDescriptor(proto, 'offsetHeight');
+    Object.defineProperty(proto, 'offsetWidth', { configurable: true, get(this: HTMLElement) { return this.classList.contains('pawge-bubble') ? 120 : 800; } });
+    Object.defineProperty(proto, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.classList.contains('pawge-bubble') ? 30 : 800; } });
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const chrome = new DefaultChrome();
+    try {
+      chrome.mount(layer);
+      // 不给 keepOff：居中
+      chrome.showBubble({ slotId: 's', anchorX: 400, anchorY: 300, text: '我在下面陪你读', theme: 'light', durationMs: 0 }, []);
+      const el = layer.querySelector<HTMLElement>('.pawge-bubble');
+      if (!el) throw new Error('no bubble');
+      expect(parseFloat(el.style.left)).toBeCloseTo(340, 5);
+      // 锚点上方 x ≤ 370 是一行字（120px 宽的气泡最多挪 60 − 22 = 38px，尾巴还够得着锚点）
+      const line = { x: 100, y: 240, width: 270, height: 24 };
+      chrome.showBubble({ slotId: 's', anchorX: 400, anchorY: 300, text: '我在下面陪你读', theme: 'light', durationMs: 0, keepOff: [line] }, []);
+      const moved = layer.querySelector<HTMLElement>('.pawge-bubble');
+      if (!moved) throw new Error('no bubble');
+      const left = parseFloat(moved.style.left);
+      expect(left).toBeGreaterThanOrEqual(line.x + line.width);
+      const tailX = parseFloat(moved.style.getPropertyValue('--tail-x'));
+      expect(left + tailX).toBeCloseTo(400, 5);
+      chrome.moveBubble('s', 430, 300);
+      expect(parseFloat(moved.style.left)).toBeCloseTo(left + 30, 5);
+      // 两边都是字、哪儿都盖得住：留在默认位置
+      chrome.showBubble({ slotId: 's', anchorX: 400, anchorY: 300, text: '我在下面陪你读', theme: 'light', durationMs: 0, keepOff: [{ x: 0, y: 240, width: 800, height: 24 }] }, []);
+      const stay = layer.querySelector<HTMLElement>('.pawge-bubble');
+      expect(parseFloat(stay?.style.left ?? 'NaN')).toBeCloseTo(340, 5);
+      // 可有可无的闲话：挪到哪儿都压着字，就不说了；不压字时照常说
+      chrome.hideBubble('s');
+      chrome.showBubble({ slotId: 'q', anchorX: 400, anchorY: 300, text: '嗯……', theme: 'light', durationMs: 0, optional: true, keepOff: [{ x: 0, y: 240, width: 800, height: 24 }] }, []);
+      expect(layer.querySelector('.pawge-bubble[data-slot="q"]')).toBeNull();
+      chrome.showBubble({ slotId: 'q', anchorX: 400, anchorY: 300, text: '嗯……', theme: 'light', durationMs: 0, optional: true, keepOff: [line] }, []);
+      expect(layer.querySelector('.pawge-bubble[data-slot="q"]')).not.toBeNull();
+    } finally {
+      chrome.dispose();
+      layer.remove();
+      if (ow) Object.defineProperty(proto, 'offsetWidth', ow);
+      if (oh) Object.defineProperty(proto, 'offsetHeight', oh);
+    }
+  });
+});
+
 describe('DefaultChrome 键盘与焦点（蓝图 3.5）', () => {
   it('打开时焦点移入，方向键遍历，Esc 关闭并把焦点还给打开前的元素', () => {
     const layer = document.createElement('div');

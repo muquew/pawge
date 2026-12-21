@@ -47,7 +47,7 @@ export function createChameleonConfig(): ModularPetConfig {
     character,
     createPuppet: createChameleonPuppet,
     // it never breaks into a run on its own, however far it goes: only a fright (a 'run' decision) makes it hurry
-    createLocomotion: () => createMotionLocomotion({ heightPx: character.heightPx, walkPulse: chameleonWalkPulse, params: { runDistancePx: Number.POSITIVE_INFINITY } }),
+    createLocomotion: () => createMotionLocomotion({ heightPx: character.heightPx, walkPulse: chameleonWalkPulse, params: { runDistancePx: Number.POSITIVE_INFINITY, climbViewportWalls: false } }),
     createMind: createChameleonMind,
     createRenderPipeline: createChameleonPipeline,
     skills: createChameleonSkills(),

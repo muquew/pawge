@@ -675,8 +675,16 @@ export class DomPerception implements PerceptionController {
           hostCue: p.hostCue,
           domCapabilities: p.domCapabilities,
         });
-        if (climbLeft) walls.push({ side: 'left', x: e.layout.x, top: visible.y, bottom: visible.y + visible.height, platformId: e.id });
-        if (climbRight) walls.push({ side: 'right', x: e.layout.x + e.layout.width, top: visible.y, bottom: visible.y + visible.height, platformId: e.id });
+        const bottom = visible.y + visible.height;
+        if (climbLeft) {
+          const top = e.fixed ? visible.y : belowCovers(e.layout.x, visible.y, bottom, covers);
+          if (top < bottom) walls.push({ side: 'left', x: e.layout.x, top, bottom, platformId: e.id });
+        }
+        if (climbRight) {
+          const x = e.layout.x + e.layout.width;
+          const top = e.fixed ? visible.y : belowCovers(x, visible.y, bottom, covers);
+          if (top < bottom) walls.push({ side: 'right', x, top, bottom, platformId: e.id });
+        }
       }
       if (e.occluder && visible.width > 0 && visible.height > 0) {
         occluders.push({ id: e.id, scrollParentId: e.scrollParent?.id ?? null, rect: visible, borderRadius: e.occluder.borderRadius, zOrder: e.occluder.zOrder, alwaysFront: e.occluder.alwaysFront });
@@ -792,6 +800,16 @@ function movesBoxes(e: Event): boolean {
 
 /** 顶边落在吸顶页头里、或紧贴在它下面（宠物站上去身子就伸进页头）的那几段不能站 */
 const COVER_ROOM_PX = 40;
+
+/** 墙也一样：被吸顶页头盖住（连同下面那一截）的部分不能爬，否则宠物爬进页头底下再掉下来 */
+function belowCovers(x: number, top: number, bottom: number, covers: ReadonlyArray<Rect2D>): number {
+  let t = top;
+  for (const c of covers) {
+    if (x < c.x || x > c.x + c.width || c.y > bottom || t > c.y + c.height + COVER_ROOM_PX) continue;
+    t = Math.max(t, c.y + c.height + COVER_ROOM_PX);
+  }
+  return t;
+}
 
 function uncovered(segs: Array<readonly [number, number]>, top: number, covers: ReadonlyArray<Rect2D>): Array<readonly [number, number]> {
   let out = segs;

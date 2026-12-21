@@ -47,6 +47,10 @@ export interface Rig {
   bend: number;
   /** Extra page-turn, 0 = as the gaze solver says, 1 = turned fully to show the back. */
   back: number;
+  /** Turned toward where it faces, 0 = as the gaze solver says, 1 = nearly edge-on (in profile against a wall). */
+  side: number;
+  /** Near arm's drawn length, 1 = full; shorter when it points at the viewer (a forearm propping the chin). */
+  nLen: number;
   /** Arms: shoulder angle from hanging (0) out and up (pi = overhead); elbow adds to it. Near = trailing side. */
   nA: number;
   nE: number;
@@ -73,7 +77,7 @@ export interface Rig {
 
 type RigKey = keyof Rig;
 export const RIG_KEYS: ReadonlyArray<RigKey> = [
-  'dx', 'dy', 'rot', 'sx', 'sy', 'fold', 'bow', 'bend', 'back',
+  'dx', 'dy', 'rot', 'sx', 'sy', 'fold', 'bow', 'bend', 'back', 'side', 'nLen',
   'nA', 'nE', 'fA', 'fE', 'nFx', 'nFy', 'fFx', 'fFy', 'curl', 'tuck', 'cover', 'look', 'hook', 'clip',
 ];
 
@@ -87,6 +91,8 @@ export const REST: Rig = {
   bow: 0,
   bend: 0,
   back: 0,
+  side: 0,
+  nLen: 1,
   nA: 0.2,
   nE: 0.15,
   fA: 0.2,
@@ -355,23 +361,24 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     gait: true,
     markers: [{ marker: 'footDown', at: 0.5 }],
     rig: ({ ph }) => {
-      // Hand over hand up the wall it faces: both arms stay up on the wall side, one reaching high while the
-      // other pulls down to the shoulder, and the opposite foot steps up; the paper leans into the wall. The near
-      // arm hangs off the far edge of the card from the wall, so it reaches over the top of the head (an arm out
-      // the other way would read as waving)
+      // Hand over hand up the wall it faces, seen side-on: the card turns nearly edge-on to the wall and both
+      // hands are on the wall side, the far one reaching up past the head while the near one crosses in front at
+      // the waist (under the face) to grip lower, then they trade; the opposite foot steps up. Arms out on both
+      // sides of a card facing the viewer read as waving, so neither ever points away from the wall
       const a = Math.cos(ph * TAU);
       const up = Math.max(0, a);
       const dn = Math.max(0, -a);
       return R({
-        rot: 0.2,
-        bow: 0.14,
-        bend: 0.05 * a,
+        side: 0.85,
+        rot: 0.16,
+        bow: 0.1,
+        bend: 0.04 * a,
         dy: -1.2 * Math.abs(Math.sin(ph * TAU)),
-        nA: 2.82 + 0.2 * a,
-        nE: 0.05,
-        fA: 2.35 - 0.45 * a,
-        fE: 0.1 + 0.45 * up,
-        nFx: 1 + 2 * dn,
+        nA: -1.75 + 0.2 * a,
+        nE: 0,
+        fA: 2.45 + 0.35 * a,
+        fE: 0,
+        nFx: 2 + 2 * dn,
         nFy: -1 - 6 * dn,
         fFx: 3 + 2 * up,
         fFy: -1 - 6 * up,
@@ -517,7 +524,7 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     // the finger running along it and hopping back at the end of each pass; it sways along with the finger
     rig: ({ ph: pass }) => {
       const run = pass < 0.82 ? pass / 0.82 : 1 - smooth((pass - 0.82) / 0.18);
-      return R({ bow: 0.42 + 0.04 * Math.sin(pass * Math.PI), look: 1, rot: 0.05 + 0.04 * run, dx: 0.4 + 1.2 * run, bend: 0.06, nA: -1.25, nE: -1.35, fA: 0.3 + 0.35 * run, fE: 0.25, sy: 0.98, nFx: -1.2, fFx: 2.4, fFy: -0.6 });
+      return R({ bow: 0.42 + 0.04 * Math.sin(pass * Math.PI), look: 1, rot: 0.05 + 0.04 * run, dx: 0.4 + 1.2 * run, bend: -0.1, nA: -1.95, nE: 0, nLen: 0.66, fA: 0.75 + 0.3 * run, fE: 0, sy: 0.98, nFx: -1.2, fFx: 2.4, fFy: -0.6 });
     },
   },
   shrug: {

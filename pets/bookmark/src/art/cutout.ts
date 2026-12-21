@@ -45,6 +45,8 @@ const FACE_DY = 3;
 const HOOK_LEN = 13;
 /** How far the gaze solver's turn rotates the card (radians at turn = 1). */
 const YAW_PER_TURN = 0.78;
+/** How far round a pose's `side` turns the card: about 70°, narrow enough to read as side-on, wide enough to keep a face. */
+const SIDE_YAW = 1.22;
 
 /** Pivots in each part's own pixels: the shoulder end of an arm, the hip end of a leg, the clip's grip. */
 const PIVOT = {
@@ -588,7 +590,7 @@ interface Frame {
 
 function frameOf(s: VectorDrawState, rig: Rig): Frame {
   const turn = Math.abs(s.gaze.turn);
-  const yaw = lerp(turn * YAW_PER_TURN, Math.PI - 0.35, rig.back);
+  const yaw = lerp(lerp(turn * YAW_PER_TURN, SIDE_YAW, rig.side), Math.PI - 0.35, rig.back);
   const cy = Math.cos(yaw);
   const sny = Math.sin(yaw);
   const w = Math.max(0.06, Math.abs(cy));
@@ -702,6 +704,13 @@ function drawArm(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame, near: boolea
   const rotation = near ? phi - ARM_REST[name] : -(phi - ARM_REST[name]);
   ctx.rotate(rotation);
   ctx.scale(lerp(1, f.width, 0.35), 1);
+  if (near && r.nLen !== 1) {
+    // foreshortened along the arm's own drawn direction, about the shoulder
+    const along = ARM_REST[name];
+    ctx.rotate(along);
+    ctx.scale(1, r.nLen);
+    ctx.rotate(-along);
+  }
   part(ctx, pen, name, px, py);
   ctx.restore();
 }

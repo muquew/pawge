@@ -7,6 +7,7 @@ import {
   describePetModuleConformance,
   describeSkillConformance,
   drivePet,
+  drivePetAsync,
   withSeededRandom,
 } from '@pawge/testkit';
 import { allowedTierFor } from '@pawge/kit-skills';
@@ -213,7 +214,7 @@ describe('组装后的书签精灵', () => {
       const fw = createFakeWorld();
       await pet.mount(fw.world);
       const actions = new Set<string>();
-      drivePet(pet, fw, {
+      await drivePetAsync(pet, fw, {
         fps: 60,
         seconds: 600,
         onFrame: () => {

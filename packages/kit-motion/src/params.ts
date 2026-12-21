@@ -25,6 +25,11 @@ export interface MotionParams {
   readonly offscreenReturnSec: number;
   /** 步行 / 奔跑的自动选择阈值：导航直线距离超过它就跑（设成 Infinity 则只在指令要求时跑） */
   readonly runDistancePx: number;
+  /**
+   * 视口左右两边算不算平常的路。视口边上什么也没画，在真实页面上贴着它爬像是扒着空气：
+   * 官方宠物关掉，平常只爬元素自己看得见的侧边（底色、描边）；别无他路时（落在视口底边、页面内容够不着）仍会顺着视口边爬上去。
+   */
+  readonly climbViewportWalls: boolean;
 }
 
 export const MOTION_PARAMS: MotionParams = {
@@ -42,6 +47,7 @@ export const MOTION_PARAMS: MotionParams = {
   dragSwingMaxRad: 0.66,
   peerSpacingPx: 72,
   offscreenReturnSec: 2.5,
+  climbViewportWalls: true,
   runDistancePx: 400,
 };
 

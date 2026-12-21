@@ -7,7 +7,7 @@ export { createRecordingContext2D, type RecordedCall, type RecordingContext2D } 
 export { createFakeSurfaces, type FakeSlotSurfaces, type FakeSurfaceLayer } from './fake-surfaces.js';
 export { createSnapshot, defaultPlatforms, platform, withPlatform, type SnapshotInit } from './snapshot.js';
 export { createFakeWorld, type FakeWorld, type FakeWorldOptions } from './fake-world.js';
-export { drivePet, type DriveOptions, type DriveResult } from './frame-driver.js';
+export { drivePet, drivePetAsync, type DriveOptions, type DriveResult } from './frame-driver.js';
 export { createFakeLocomotion, createFakePuppet, createFakeSkillContext, type FakeSkillContext, type FakeSkillContextOptions } from './fake-skill-context.js';
 export { PET_ID_PATTERN, contrastRatio, resolveFallback, validateCapabilities, validateCharacterSpec } from './character.js';
 export { installLeakGuard, type LeakGuard, type LeakKind } from './leak-guard.js';

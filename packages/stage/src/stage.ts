@@ -196,7 +196,12 @@ export class DomStage implements StageController {
 
   showBubble(payload: BubbleRenderPayload, peerAnchors: ReadonlyArray<{ readonly x: number; readonly y: number }>): void {
     const p = this.#toChrome(payload.anchorX, payload.anchorY);
-    this.#chrome.showBubble({ ...payload, anchorX: p.x, anchorY: p.y }, peerAnchors.map((a) => this.#toChrome(a.x, a.y)));
+    const k = this.#viewport.info.pinchScale;
+    const keepOff = payload.keepOff?.map((r) => {
+      const o = this.#toChrome(r.x, r.y);
+      return { x: o.x, y: o.y, width: r.width * k, height: r.height * k };
+    });
+    this.#chrome.showBubble({ ...payload, anchorX: p.x, anchorY: p.y, keepOff }, peerAnchors.map((a) => this.#toChrome(a.x, a.y)));
   }
 
   hideBubble(slotId: string): void {

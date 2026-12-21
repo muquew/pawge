@@ -28,7 +28,7 @@ export function createBookmarkConfig(): ModularPetConfig {
     meta: BOOKMARK_META,
     character,
     createPuppet: createBookmarkPuppet,
-    createLocomotion: () => createMotionLocomotion({ heightPx: character.heightPx }),
+    createLocomotion: () => createMotionLocomotion({ heightPx: character.heightPx, params: { climbViewportWalls: false } }),
     createMind: createBookmarkMind,
     createRenderPipeline: createBookmarkPipeline,
     skills: createBookmarkSkills(),

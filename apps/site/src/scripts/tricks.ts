@@ -21,6 +21,17 @@ export function startTricks(): void {
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('button[data-skill][data-pet]')];
   if (buttons.length === 0) return;
   for (const el of document.querySelectorAll<HTMLElement>('.js-only')) el.hidden = false;
+  // Home page: three tricks per pet up front, the rest open in place behind “More”
+  for (const more of document.querySelectorAll<HTMLButtonElement>('button[data-more]')) {
+    const list = more.closest('ul');
+    const label = more.textContent;
+    more.addEventListener('click', () => {
+      const open = more.getAttribute('aria-expanded') !== 'true';
+      more.setAttribute('aria-expanded', String(open));
+      for (const li of list?.querySelectorAll<HTMLElement>('li[data-extra]') ?? []) li.hidden = !open;
+      more.textContent = open ? (more.dataset['less'] ?? label) : label;
+    });
+  }
 
   void whenSitePawge().then((inst) => {
     let primary = true;

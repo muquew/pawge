@@ -175,6 +175,25 @@ test('首页控制栏：切换效果深度与宠物，换页后沿用', async ({
   expect(w.errors).toEqual([]);
 });
 
+test('首页把戏：每只宠物先露三个，“更多”就地展开、再点收起', async ({ page }) => {
+  await page.goto('/zh/');
+  for (const pet of ['bookmark', 'chameleon'] as const) {
+    const list = page.locator(`#tricks-${pet}`);
+    await expect(list.locator('button[data-skill]:visible')).toHaveCount(3);
+    const more = list.locator('button[data-more]');
+    await expect(more).toBeVisible();
+    const total = await list.locator('button[data-skill]').count();
+    expect(total).toBeGreaterThan(3);
+    await more.click();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    await expect(list.locator('button[data-skill]:visible')).toHaveCount(total);
+    await expect(more).toHaveText('收起');
+    await more.click();
+    await expect(list.locator('button[data-skill]:visible')).toHaveCount(3);
+    await expect(more).toHaveText('更多');
+  }
+});
+
 for (const pet of ['bookmark', 'chameleon'] as const) {
   test(`图鉴 ${pet}：演示按钮点播技能，状态区播报`, async ({ page }) => {
     const w = await watch(page);

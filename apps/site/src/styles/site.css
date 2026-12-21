@@ -226,7 +226,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .section-head .lead { max-width: 640px; }
 
 /* ───────── home: hero (copy on the left, the live sample page on the right, the trick bar under both) ───────── */
-.hero { padding-block: clamp(24px, 2.6vw, 44px) clamp(88px, 11vw, 160px); }
+.hero { padding-block: clamp(24px, 2.6vw, 44px) clamp(40px, 5vw, 72px); }
 .hero-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: clamp(40px, 5vw, 80px); }
 /* 窄屏上示范窗口顶边是宠物的落脚点：上方留出一只宠物的高度，不压住首屏文案 */
 @media (max-width: 1080px) { .hero-grid { grid-template-columns: 1fr; gap: 96px; } }
@@ -273,6 +273,13 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .trick:active { box-shadow: inset 0 0 0 1.5px var(--ink); transform: translate(1px, 1px); }
 .trick[aria-busy="true"] { background: var(--mark); box-shadow: inset 0 0 0 1.5px var(--ink), 3px 3px 0 0 var(--ink); color: var(--mark-ink); transform: translate(-1px, -1px); }
 .trick:disabled { cursor: default; color: var(--ink-3); background: transparent; box-shadow: inset 0 0 0 1px var(--rule); transform: none; }
+/* “More”: a quieter pill at the end of the row; the rest of the tricks open in place before it */
+.trick.more { display: inline-flex; align-items: center; gap: 7px; background: transparent; box-shadow: none; color: var(--ink-2); font-weight: 600; }
+.trick.more::after { content: ""; width: 10px; height: 10px; background: url("/images/chevron.svg") no-repeat center / 10px; transition: transform 0.15s var(--ease); }
+.trick.more[aria-expanded="true"]::after { transform: rotate(180deg); }
+.trick.more:hover { box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--ink); transform: none; }
+/* Phones: three tricks and “More” on one row */
+@media (max-width: 480px) { .trick-list { gap: 6px; } .trick { padding: 0 11px; } .trick.more { padding: 0 6px; } }
 
 .controls { grid-column: 1 / -1; padding-top: 12px; border-top: 1px solid var(--rule); }
 /* Settings stay folded away: the trick buttons are what the section is about */
@@ -332,8 +339,10 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .sp-actions button { height: 42px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--ink); font: 600 15px/1 var(--font-ui); cursor: pointer; }
 .sp-actions button.primary { background: var(--ink); box-shadow: none; color: var(--paper); }
 /* Room above and under the card and the note for the pets: the bookmark lands on the card, the chameleon hangs under it
-   or sits on the note. 76px, so the chameleon (about 66px tall) stands on one without its crest touching the one above */
+   or sits on the note. 76px, so the chameleon (about 66px tall) stands on one without its crest touching the one above;
+   the note sits 24px further down, so a pet talking on it keeps its bubble clear of the card's text */
 .sp-side { display: grid; row-gap: 76px; align-content: start; padding-top: 40px; }
+.sp-side .sp-note { margin-top: 24px; }
 .sp-main .sp-code { margin-top: 28px; }
 /* 窄屏：卡片一行，便签和徽章并排一行，少一截空白 */
 @media (max-width: 760px) { .sp-side { grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 24px; row-gap: 76px; padding-top: 48px; } .sp-card { grid-column: 1 / -1; } }
@@ -358,6 +367,8 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 
 /* ───────── home: residents (the dark stage) ───────── */
 .stage { position: relative; background: var(--stage); color: var(--on-stage); }
+/* On the home page the dark stage is a framed panel set into the paper, not a slab that cuts across it */
+.home .stage { margin-inline: clamp(10px, 1.6vw, 24px); border-radius: clamp(22px, 2.4vw, 36px); }
 .stage .h2, .stage h2, .stage h3 { color: var(--on-stage); }
 .stage .lead { color: var(--on-stage-2); }
 .stage a { text-decoration-color: color-mix(in srgb, var(--on-stage) 30%, transparent); }
@@ -402,21 +413,30 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .manner h3 { font-family: var(--font-display); font-size: clamp(30px, 3.4vw, 46px); line-height: 1.04; letter-spacing: -0.016em; font-weight: 700; }
 :lang(zh-CN) .manner h3 { font-weight: 400; letter-spacing: 0; }
 .manner p { color: var(--ink-2); max-width: 30em; }
+/* Phones keep the two-by-two grid: four short lines read faster than a tall column of them */
 @media (max-width: 720px) {
-  .manners { grid-template-columns: 1fr; }
-  .manner:nth-child(2n) { padding-left: 0; border-left: 0; }
+  .manner { gap: 6px; padding: 22px 14px 22px 0; }
+  .manner:nth-child(2n) { padding-left: 16px; }
+  .manner h3 { font-size: 26px; }
+  .manner p { font-size: 15px; }
 }
 .after-manners { margin-top: 28px; }
 
 /* ───────── home: ways in ───────── */
-.ways { display: grid; grid-template-columns: 1fr 1.3fr 0.9fr; gap: 18px; }
-@media (max-width: 980px) { .ways { grid-template-columns: 1fr; } }
+/* One snippet only: the script tag. npm and the extension are a line and a link each */
+.ways { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 980px) { .ways { grid-template-columns: 1fr 1fr; } .way:first-child { grid-column: 1 / -1; } }
 .way { display: grid; grid-template-rows: auto auto 1fr; gap: 12px; padding: 28px; border-radius: var(--radius-lg); background: var(--paper-2); }
 .way h3 { font: 750 22px/1.2 var(--font-ui); letter-spacing: -0.02em; }
 :lang(zh-CN) .way h3 { font-family: var(--font-display); font-weight: 400; font-size: 28px; letter-spacing: 0; }
 .way p { color: var(--ink-2); font-size: 16px; }
 .way .code, .way .way-foot { align-self: end; margin-top: 10px; }
 .way .code pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+@media (max-width: 560px) {
+  .way { padding: 22px 20px; }
+  .way:not(:first-child) h3 { font-size: 22px; }
+  .way:not(:first-child) p { font-size: 15px; }
+}
 
 /* ───────── code blocks ───────── */
 .code { min-width: 0; border-radius: 14px; background: var(--ink); color: var(--paper); overflow: hidden; }

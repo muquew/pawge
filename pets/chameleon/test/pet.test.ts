@@ -8,6 +8,7 @@ import {
   describePetModuleConformance,
   describeSkillConformance,
   drivePet,
+  drivePetAsync,
   entityId,
   withSeededRandom,
 } from '@pawge/testkit';
@@ -249,7 +250,7 @@ describe('组装后的像素变色龙', () => {
       const fw = createFakeWorld();
       await pet.mount(fw.world);
       const actions = new Set<string>();
-      drivePet(pet, fw, {
+      await drivePetAsync(pet, fw, {
         fps: 60,
         seconds: 600,
         onFrame: () => {

@@ -45,7 +45,7 @@ function platformOf(ctx: SkillExecutionContext, id: EntityId | null = ctx.target
 /** Call out a line (bubble over the head). */
 function call(ctx: SkillExecutionContext, key: string): void {
   const a = bubbleAnchor(ctx.puppet);
-  if (a) ctx.world.bubble.show(a.x, a.y, { key, durationMs: 1600 });
+  if (a) ctx.world.bubble.show(a.x, a.y, { key, durationMs: 1600, optional: true });
 }
 
 /**

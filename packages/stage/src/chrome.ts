@@ -1,4 +1,4 @@
-import type { BubbleRenderPayload, ContextMenuAction, StageChromeProvider } from '@pawge/contracts';
+import type { BubbleRenderPayload, ContextMenuAction, Rect2D, StageChromeProvider } from '@pawge/contracts';
 
 interface Box {
   x: number;
@@ -16,6 +16,8 @@ const RING = 1.5;
 const DROP = 4;
 /** 尾巴离气泡左右边至少这么远：丝带宽 20px，不能压到 10px 的圆角上 */
 const TAIL_INSET = 22;
+/** 可有可无的话挪到最好的位置仍压住这么多（占气泡面积）的字，就不说了 */
+const OPTIONAL_COVER_MAX = 1 / 3;
 
 function overlap(a: Box, b: Box): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -29,7 +31,7 @@ function overlap(a: Box, b: Box): boolean {
 export class DefaultChrome implements StageChromeProvider {
   #layer: HTMLElement | null = null;
   #doc: Document | null = null;
-  readonly #bubbles = new Map<string, { el: HTMLElement; box: Box; tailX: number; timer: ReturnType<typeof setTimeout> | null; removeTimer: ReturnType<typeof setTimeout> | null }>();
+  readonly #bubbles = new Map<string, { el: HTMLElement; box: Box; tailX: number; dx: number; timer: ReturnType<typeof setTimeout> | null; removeTimer: ReturnType<typeof setTimeout> | null }>();
   #menu: { root: HTMLElement; ac: AbortController; restore: Element | null } | null = null;
 
   mount(hostLayer: HTMLElement): void {
@@ -60,7 +62,12 @@ export class DefaultChrome implements StageChromeProvider {
     layer.append(el);
     const w = el.offsetWidth;
     const h = el.offsetHeight;
-    const box = this.#place(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors);
+    const { dx, covered } = this.#leastCovering(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors, payload.keepOff ?? []);
+    if (payload.optional === true && covered > OPTIONAL_COVER_MAX) {
+      el.remove();
+      return;
+    }
+    const box = this.#place(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors, dx);
     el.style.left = `${String(box.x)}px`;
     el.style.top = `${String(box.y)}px`;
     const tailX = Math.min(Math.max(payload.anchorX - box.x, TAIL_INSET), Math.max(TAIL_INSET, w - TAIL_INSET));
@@ -69,7 +76,7 @@ export class DefaultChrome implements StageChromeProvider {
     const timer = payload.durationMs > 0 ? setTimeout(() => {
       this.hideBubble(payload.slotId);
     }, payload.durationMs) : null;
-    this.#bubbles.set(payload.slotId, { el, box, tailX, timer, removeTimer: null });
+    this.#bubbles.set(payload.slotId, { el, box, tailX, dx, timer, removeTimer: null });
   }
 
   hideBubble(slotId: string): void {
@@ -79,7 +86,7 @@ export class DefaultChrome implements StageChromeProvider {
   moveBubble(slotId: string, anchorX: number, anchorY: number): void {
     const b = this.#bubbles.get(slotId);
     if (!b || b.removeTimer !== null) return;
-    const box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, []);
+    const box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, [], b.dx);
     const tailX = Math.min(Math.max(anchorX - box.x, TAIL_INSET), Math.max(TAIL_INSET, box.w - TAIL_INSET));
     // 每帧都会调到这里：位置没变就不写样式，免得宠物站着不动时也让宿主页每帧重排
     if (box.x === b.box.x && box.y === b.box.y && tailX === b.tailX) return;
@@ -131,10 +138,40 @@ export class DefaultChrome implements StageChromeProvider {
 
   // —— 气泡 ——
 
-  #place(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>): Box {
+  /**
+   * 气泡在锚点上方左右挪多少（尾巴仍要够得着锚点）：挑压住 keepOff 最少的位置，挪得越远代价越大；
+   * 一点都没压住就不挪。只在显示时挑一次，跟着宠物走时沿用，免得气泡一路左右跳。
+   */
+  #leastCovering(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>, keepOff: ReadonlyArray<Rect2D>): { dx: number; covered: number } {
+    if (keepOff.length === 0) return { dx: 0, covered: 0 };
+    const reach = Math.max(0, w / 2 - TAIL_INSET);
+    const area = (w + RING + DROP) * (h + RING + DROP);
+    let best = 0;
+    let bestCovered = 0;
+    let bestCost = Infinity;
+    for (const dx of [0, -reach / 2, reach / 2, -reach, reach]) {
+      const box = this.#place(slotId, ax, ay, w, h, peers, dx);
+      let covered = 0;
+      for (const r of keepOff) {
+        const ix = Math.min(box.x + w + DROP, r.x + r.width) - Math.max(box.x - RING, r.x);
+        const iy = Math.min(box.y + h + DROP, r.y + r.height) - Math.max(box.y - RING, r.y);
+        if (ix > 0 && iy > 0) covered += ix * iy;
+      }
+      const cost = covered + (reach > 0 ? (Math.abs(dx) / reach) * 0.08 * w * h : 0);
+      if (cost < bestCost - 0.5) {
+        best = dx;
+        bestCovered = covered;
+        bestCost = cost;
+      }
+      if (covered === 0 && dx === 0) break;
+    }
+    return { dx: best, covered: bestCovered / area };
+  }
+
+  #place(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>, dx = 0): Box {
     const layer = this.#layer;
     const W = layer?.offsetWidth ?? 0;
-    const box: Box = { x: ax - w / 2, y: ay - h - GAP, w, h };
+    const box: Box = { x: ax - w / 2 + dx, y: ay - h - GAP, w, h };
     // 不遮住其他宠物：气泡盖住同伴锚点时横向让开
     for (const p of peers) {
       if (p.x >= box.x && p.x <= box.x + w && p.y >= box.y && p.y <= box.y + h + GAP) {

@@ -188,7 +188,7 @@ export class ModularPet implements PetModule {
     this.#schedulePlan(dt, snapshot, prev);
     // 大脑想说的台词与微音效（G15）：词典里没有的键静默忽略，音效经 AudioBus 的静音礼仪
     if (mind.say && !performingForUser && this.#hasLine(mind.say.key)) {
-      this.#say(world, mind.say.key, mind.say.durationMs);
+      this.#say(world, mind.say.key, mind.say.durationMs, true);
       if (mind.say.key === 'line.hello.first' && this.#hasLine(HINT_FIRST_LINE)) this.#hintIn = HINT_AFTER_HELLO_SEC;
     }
     this.#conventionLines(dt, world, safety.mode, (prev.roam ?? null) !== null);
@@ -298,7 +298,7 @@ export class ModularPet implements PetModule {
       case 'throwRelease':
         this.#loco.releaseDrag(event.vx, event.vy);
         // 约定台词键：宠物词典里有 line.thrown.dizzy 时，被用力抛出会晕乎乎地说一句
-        if (Math.hypot(event.vx, event.vy) > THROWN_DIZZY_SPEED && this.#hasLine(THROWN_DIZZY_LINE)) this.#say(world, THROWN_DIZZY_LINE, 1800);
+        if (Math.hypot(event.vx, event.vy) > THROWN_DIZZY_SPEED && this.#hasLine(THROWN_DIZZY_LINE)) this.#say(world, THROWN_DIZZY_LINE, 1800, true);
         break;
       default:
         break;
@@ -407,7 +407,7 @@ export class ModularPet implements PetModule {
   #conventionLines(dt: number, world: PetWorld, mode: SafetyMode, roaming: boolean): void {
     if (mode === 'avertGaze' && this.#lastMode !== 'avertGaze' && this.#hasLine(PRIVACY_COVER_LINE)) this.#say(world, PRIVACY_COVER_LINE, 2000);
     this.#lastMode = mode;
-    if (roaming && !this.#wasRoaming && this.#hasLine(ROAM_LEAVE_LINE)) this.#say(world, ROAM_LEAVE_LINE, 2000);
+    if (roaming && !this.#wasRoaming && this.#hasLine(ROAM_LEAVE_LINE)) this.#say(world, ROAM_LEAVE_LINE, 2000, true);
     this.#wasRoaming = roaming;
     if (this.#hintIn !== null) {
       this.#hintIn -= dt;
@@ -600,11 +600,12 @@ export class ModularPet implements PetModule {
     return this.#puppet ? bubbleAnchor(this.#puppet) : null;
   }
 
-  #say(world: PetWorld, textOrKey: string, durationMs?: number): void {
+  /** optional：自己的闲话（压着访客正读的字时可以不说）；站长让它说的、引导、遮眼提示都要说出来 */
+  #say(world: PetWorld, textOrKey: string, durationMs?: number, optional = false): void {
     const a = this.#puppet ? bubbleAnchor(this.#puppet) : null;
     if (!a) return;
     const known = this.#hasLine(textOrKey);
-    world.bubble.show(a.x, a.y, known ? { key: textOrKey, durationMs } : { text: textOrKey, durationMs });
+    world.bubble.show(a.x, a.y, known ? { key: textOrKey, durationMs, optional } : { text: textOrKey, durationMs, optional });
   }
 }
 

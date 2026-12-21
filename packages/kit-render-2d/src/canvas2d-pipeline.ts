@@ -17,8 +17,11 @@ export interface Canvas2DPipelineOptions {
   readonly now?: (() => number) | undefined;
 }
 
-/** 接触阴影完全消失的离地高度（px，× scale） */
-export const SHADOW_FADE_PX = 240;
+/**
+ * 接触阴影完全消失的离地高度（px，× scale）。只是“贴地”的影子：离地一高还留着，就成了台面上一块跟身子脱开的灰斑
+ * （纸飞机飞过卡片、跳到半空时最明显）
+ */
+export const SHADOW_FADE_PX = 40;
 
 /**
  * 分层 Canvas 2D 标准合成器（蓝图 8.1 第 1 条）：

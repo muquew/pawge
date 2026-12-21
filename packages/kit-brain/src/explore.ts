@@ -82,6 +82,16 @@ export interface InterestOptions {
   readonly bodyRect: (x: number, y: number) => Rect2D;
 }
 
+function inset(r: Rect2D, d: number): Rect2D {
+  return { x: r.x + d, y: r.y + d, width: Math.max(0, r.width - 2 * d), height: Math.max(0, r.height - 2 * d) };
+}
+
+/** 看得见的字：标题、按钮、代码，以及没有外框的正文块（感知只按字的范围给它们台面，两侧不能爬） */
+function isWords(q: Platform): boolean {
+  if (q.perch === 'never') return false;
+  return q.semantic === 'heading' || q.semantic === 'control' || q.semantic === 'code' || (q.semantic === 'text' && !q.climbLeft && !q.climbRight);
+}
+
 function overlaps(a: Rect2D, b: Rect2D): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
@@ -101,6 +111,8 @@ export function scorePlatforms(snapshot: PageSnapshot, mem: ExploreMemory, o: In
     // 只去看得见的地方：站上去整个身子都在屏幕里（感知会扫到视口外半屏的元素，那些地方去了也看不见它）
     if (body.y < -4 || p.rect.y > vh + 0.5 || cx < 0 || cx > vw) continue;
     if (snapshot.avoidZones.some((z) => overlaps(body, z.rect))) continue;
+    // 站上去身子会挡住上面的字、标题或按钮（卡片里的正文紧挨着卡片标题；视口底边的地面压着页脚小字）：不去
+    if (snapshot.platforms.some((q) => q !== p && isWords(q) && overlaps(body, inset(q.rect, 2)))) continue;
     let score = (o.interests[p.semantic] ?? 1) * semanticAffinity(p.semantic, o.personality);
     score *= mem.repeatDecay(p.id) * mem.pingPongDecay(p.semantic);
     if (p.perch === 'preferred') score *= 1.8;

@@ -270,6 +270,9 @@ export function triggeredSkillIntent(o: SkillIntentOptions): IntentDefinition {
 }
 
 /** A habit: now and then, when the pet is lively and the page is quiet, it does one of these skills on its own. */
+/** 习惯性把戏两次起意之间至少隔这么久（技能本身另有 45 s 的自发间隔，这里只防够不着时原地反复起意） */
+export const HABIT_RETRY_SEC = 20;
+
 export function skillHabitIntent(o: SkillIntentOptions & { readonly weight?: number }): IntentDefinition {
   const threshold = o.threshold ?? 0.05;
   const weight = o.weight ?? 0.35;
@@ -286,5 +289,7 @@ export function skillHabitIntent(o: SkillIntentOptions & { readonly weight?: num
     },
     holdSec: () => 6,
     kind: 'skill',
+    // 想耍的把戏够不着（目标在爬不上去的地方）时不要每 6 秒再试一次、别的事都不干：隔一阵再想
+    cooldownSec: HABIT_RETRY_SEC,
   };
 }

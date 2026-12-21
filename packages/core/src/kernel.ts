@@ -57,6 +57,10 @@ export const PICK_TARGET_TIMEOUT_MS = 8000;
 const FAULT_BUBBLE_MS = 6000;
 /** 首次引导气泡时长 */
 const HINT_BUBBLE_MS = 6000;
+/** 气泡挑位置时看锚点左右、上方多远的字（手机气泡最宽 208px，左右再挪半个气泡） */
+const BUBBLE_REACH_X = 220;
+const BUBBLE_REACH_Y = 90;
+const BUBBLE_CONTROL_MAX_PX = 80;
 /** 窄于此宽度（CSS px）视为手机：引导改用短句、停留更短 */
 const HINT_NARROW_PX = 600;
 const HINT_BUBBLE_NARROW_MS = 4000;
@@ -1215,14 +1219,30 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     return this.#i18n.locale;
   }
 
-  showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number): void {
+  showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number, optional = false): void {
     const rt = this.#rt;
     if (!rt || !this.#visible) return;
     slot.bubbleAnchor = { x, y };
     slot.bubbleOffset = { x: x - slot.state.x, y: y - slot.state.y };
     slot.bubbleLift = 0;
     slot.bubbleUntil = this.#frameNow + durationMs;
-    rt.stage.showBubble({ slotId: slot.id, anchorX: x, anchorY: y, text, icon, theme: this.#theme(), durationMs }, this.#peerAnchors(slot));
+    rt.stage.showBubble({ slotId: slot.id, anchorX: x, anchorY: y, text, icon, theme: this.#theme(), durationMs, keepOff: this.#bubbleKeepOff(x, y), optional }, this.#peerAnchors(slot));
+  }
+
+  /** 锚点上方一带的字、标题、按钮和留白区：气泡挑位置时尽量别压住它们（有外框的卡片本身不算，气泡本来就浮在卡片上） */
+  #bubbleKeepOff(x: number, y: number): Rect2D[] {
+    const snap = this.#snapshot;
+    if (!snap) return [];
+    const near = (r: Rect2D): boolean => r.x < x + BUBBLE_REACH_X && r.x + r.width > x - BUBBLE_REACH_X && r.y < y && r.y + r.height > y - BUBBLE_REACH_Y;
+    const out: Rect2D[] = [];
+    for (const p of snap.platforms) {
+      // 按钮、链接算；整张卡片做成的大链接不算（气泡浮在卡片上和浮在别的卡片上一样）
+      const control = p.semantic === 'control' && p.rect.height <= BUBBLE_CONTROL_MAX_PX;
+      const words = control || p.semantic === 'heading' || p.semantic === 'code' || (p.semantic === 'text' && !p.climbLeft && !p.climbRight);
+      if (words && p.perch !== 'never' && near(p.rect)) out.push(p.rect);
+    }
+    for (const z of snap.avoidZones) if (z.reason !== 'video' && near(z.rect)) out.push(z.rect);
+    return out.slice(0, 32);
   }
 
   hideBubble(slot: Slot): void {

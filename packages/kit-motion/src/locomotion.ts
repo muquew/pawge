@@ -599,8 +599,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       if (this.#roam) return { x: nav.x, speed: nav.speed };
       if (!anchor) return { x: clamp(nav.x, this.#hw(), vp.width - this.#hw()), speed: nav.speed };
       const seg = anchor.walkableSegments[Math.max(0, segmentAt(anchor, s.x, 1))];
-      const lo = seg ? seg[0] : anchor.rect.x;
-      const hi = seg ? seg[1] : anchor.rect.x + anchor.rect.width;
+      const [lo, hi] = this.#onScreen(seg ? seg[0] : anchor.rect.x, seg ? seg[1] : anchor.rect.x + anchor.rect.width, vp.width);
       return { x: clamp(nav.x, lo, hi), speed: nav.speed };
     }
     if (this.#path.length === 0 && !this.#replan(snap)) return null;
@@ -627,7 +626,10 @@ export class MotionLocomotion implements LocomotionAdapter {
         const to = findPlatform(snap, step.toId);
         if (!to) return this.#replan(snap) ? this.#walkTarget(snap, anchor, vp) : null;
         const wallX = step.side < 0 ? to.rect.x : to.rect.x + to.rect.width;
-        const baseX = wallX + step.side * this.#hw() * 0.6;
+        // 与 planner 一致：墙脚落脚点收进屏幕、也收在脚下台面里
+        const seg = anchor.walkableSegments[Math.max(0, segmentAt(anchor, s.x, 1))];
+        const [lo, hi] = this.#onScreen(seg ? seg[0] : anchor.rect.x, seg ? seg[1] : anchor.rect.x + anchor.rect.width, vp.width);
+        const baseX = clamp(wallX + step.side * this.#hw() * 0.6, lo, hi);
         if (Math.abs(baseX - s.x) > speed * this.#scale * FIXED_DT + 0.01) return { x: baseX, speed };
         s.x = baseX;
         s.vx = 0;
@@ -768,14 +770,24 @@ export class MotionLocomotion implements LocomotionAdapter {
     return false;
   }
 
+  /**
+   * 站点范围再收进屏幕里：台面伸到视口边（页脚分隔线、视口底边）时，停在那一头的宠物半个身子在屏幕外。
+   * 台面本身整段都在屏幕边上、收不进来时保持原样
+   */
+  #onScreen(lo: number, hi: number, viewportWidth: number): readonly [number, number] {
+    const inset = this.#hw() * 0.9;
+    const l = Math.max(lo, inset);
+    const h = Math.min(hi, viewportWidth - inset);
+    return l <= h ? [l, h] : [lo, hi];
+  }
+
   /** 按 anchorRatio 取目标点，再为同台同伴预约错位栖息点 */
   #perchX(target: Platform, ratio: number): number {
     const hw = this.#hw();
     let best: readonly [number, number] | null = null;
     for (const seg of target.walkableSegments) if (!best || seg[1] - seg[0] > best[1] - best[0]) best = seg;
     const [a, b] = best ?? [target.rect.x, target.rect.x + target.rect.width];
-    const lo = a + hw * 0.5;
-    const hi = b - hw * 0.5;
+    const [lo, hi] = this.#onScreen(a + hw * 0.5, b - hw * 0.5, this.#snap?.viewport.width ?? Infinity);
     const desired = lo <= hi ? lo + (hi - lo) * clamp(ratio, 0, 1) : (a + b) / 2;
     const peers = this.#peers.filter((p) => this.#crowds(p, target.id, target.rect.y));
     return reservePerch(desired, lo, hi, peers.map((p) => p.x), this.#spacing(), peers.map((p) => this.#gapTo(p)));
@@ -835,7 +847,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
     const wallX = c.wall ? this.#wallX(snap, c.wall.which, null) : c.side < 0 ? to.rect.x : to.rect.x + to.rect.width;
     // 元素侧壁贴得很近（身子搭在元素边上）；视口侧壁外面是浏览器边框，脸朝墙时整个身子都要留在视口里
-    const hugX = wallX + c.side * this.#hw() * (c.wall ? VIEWPORT_WALL_HUG : 0.35);
+    let hugX = wallX + c.side * this.#hw() * (c.wall ? VIEWPORT_WALL_HUG : 0.35);
+    // 离屏幕边不到一个身宽的元素墙（手机上通栏卡片的外侧）：身子收进屏幕，搭在卡片边上爬，不让半个身子露在屏幕外
+    const inset = this.#hw() * 0.9;
+    if (!c.wall && snap.viewport.width > 2 * inset) hugX = clamp(hugX, inset, snap.viewport.width - inset);
     const topY = c.wall ? to.rect.y - WALL_LEAP_RISE_RATIO * this.#h() : to.rect.y;
     c.t += FIXED_DT;
     s.vx = 0;

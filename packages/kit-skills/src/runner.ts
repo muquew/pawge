@@ -579,7 +579,7 @@ export class SkillRunner {
       a = null; // 躯体尚未挂载或已卸载
     }
     if (!a) return;
-    world.bubble.show(a.x, a.y, { key, durationMs, params });
+    world.bubble.show(a.x, a.y, { key, durationMs, params, optional: true });
   }
 
   /** 清空印记池（如访客关闭特效） */

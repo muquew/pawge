@@ -20,7 +20,7 @@ export interface WebGLBodyPipelineOptions {
 }
 
 /** 接触阴影完全消失的离地高度（px，× scale），与 2D 管线一致 */
-export const SHADOW_FADE_PX = 240;
+export const SHADOW_FADE_PX = 40;
 
 type Occluder = PageSnapshot['occluders'][number];
 

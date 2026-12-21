@@ -140,6 +140,59 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     expect(landings.length).toBeLessThanOrEqual(2);
   });
 
+  it('伸到视口边的台面（页脚分隔线）：停在那一头时整个身子仍在屏幕里', () => {
+    const snap = createSnapshot({
+      viewport: { width: 412, height: 800 },
+      platforms: [
+        platform('ground', { x: 0, y: 800, width: 412, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }),
+        platform('rule', { x: 0, y: 720, width: 412, height: 1 }, { climbLeft: false, climbRight: false }),
+      ],
+      walls: [],
+    });
+    const vp = viewportFor(snap);
+    for (const ratio of [0, 1]) {
+      const l = make();
+      l.spawn(snap, [], vp);
+      settle(l, snap, vp);
+      expect(l.navigateToPlatform(id('rule'), { anchorRatio: ratio })).toBe(true);
+      const r = runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('rule') && !s.inTransit, { maxSec: 10 });
+      expect(r.ok).toBe(true);
+      // 72px 高的身子半宽约 27px：中心离屏幕边至少 24px
+      expect(r.state.x).toBeGreaterThanOrEqual(24);
+      expect(r.state.x).toBeLessThanOrEqual(412 - 24);
+    }
+  });
+
+  it('离屏幕边不到一个身宽的卡片侧墙（手机上通栏卡片）：照样爬，但身子收在屏幕里', () => {
+    const snap = createSnapshot({
+      viewport: { width: 412, height: 800 },
+      platforms: [
+        platform('ground', { x: 0, y: 800, width: 412, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }),
+        platform('card', { x: 16, y: 560, width: 380, height: 300 }),
+      ],
+      walls: [],
+    });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    expect(l.navigateToPlatform(id('card'))).toBe(true);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    const r = runUntil(l, snap, vp, (s) => {
+      if (s.stance === 'climbing') {
+        minX = Math.min(minX, s.x);
+        maxX = Math.max(maxX, s.x);
+      }
+      return s.anchorPlatformId === id('card') && !s.inTransit;
+    }, { maxSec: 15 });
+    expect(r.ok).toBe(true);
+    expect(r.stances.has('climbing')).toBe(true);
+    // 72px 高的身子半宽 27px：爬的时候中心离屏幕边至少 24px
+    expect(minX).toBeGreaterThanOrEqual(24);
+    expect(maxX).toBeLessThanOrEqual(412 - 24);
+  });
+
   it('abortTransit：攀爬途中松手掉回地面', () => {
     const snap = createSnapshot({ platforms: [ground, box] });
     const vp = viewportFor(snap);

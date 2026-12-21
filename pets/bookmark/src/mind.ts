@@ -12,7 +12,9 @@ type Platform = PageSnapshot['platforms'][number];
 
 /** A card it can sleep in: a real block on the page, wide enough to hold it. */
 function sleepsIn(p: Platform | undefined, x?: number): boolean {
-  if (!p || p.semantic === 'edge' || p.semantic === 'control' || p.rect.width < 56) return false;
+  // a card is a box you can see: its sides are drawn (perception only lets those be climbed). Slipped into a bare line of
+  // text, or a section that only has a rule along its top, the lower half would just vanish into the page
+  if (!p || p.semantic === 'edge' || p.semantic === 'control' || p.rect.width < 56 || !(p.climbLeft || p.climbRight)) return false;
   return x === undefined || (x >= p.rect.x + 8 && x <= p.rect.x + p.rect.width - 8);
 }
 

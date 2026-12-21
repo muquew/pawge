@@ -85,10 +85,11 @@ export function solveJump(x0: number, y0: number, x1: number, y1: number, g: num
  * 普通路线走不通时（目标在一张卡片、一段正文的正下方，或被外框整个罩住），再允许穿过单向台面找一次
  */
 export function planPath(req: PlanRequest): PathStep[] | null {
-  return search(req, false) ?? search(req, true);
+  const walls = req.params.climbViewportWalls;
+  return search(req, false, walls) ?? search(req, true, walls) ?? (walls ? null : search(req, true, true));
 }
 
-function search(req: PlanRequest, through: boolean): PathStep[] | null {
+function search(req: PlanRequest, through: boolean, viewportWalls: boolean): PathStep[] | null {
   const { snapshot, params } = req;
   const surfaces = surfacesOf(snapshot);
   const start = surfaces.findIndex((s) => s.platform.id === req.startPlatformId && req.startX >= s.x0 - 1 && req.startX <= s.x1 + 1);
@@ -136,8 +137,34 @@ function search(req: PlanRequest, through: boolean): PathStep[] | null {
     return hit;
   };
 
+  /**
+   * 跳向 b 的弧线落下来时先踩上别的台面（b 是卡片里的标题，卡片顶边比它高一截）：运动层会落在那块上，
+   * 再从那里规划回来就成了两块之间来回跳，所以这条跳跃不算数（要去 b 得先上那块，再穿台落下）
+   */
+  const caughtOnTheWay = (a: Surface, b: Surface, x: number, sol: { readonly vx: number; readonly vy: number; readonly time: number }): boolean => {
+    for (const s of surfaces) {
+      if (s === a || s === b || s.y >= b.y - 0.5) continue;
+      const disc = sol.vy * sol.vy + 2 * g * (s.y - a.y);
+      if (disc < 0) continue;
+      const t = (-sol.vy + Math.sqrt(disc)) / g;
+      if (t >= sol.time - 1e-6) continue;
+      const xt = x + sol.vx * t;
+      if (xt >= s.x0 && xt <= s.x1) return true;
+    }
+    return false;
+  };
+
+  /**
+   * 卡片（四边看得见、不到三个身高的盒子）只能从顶上进出：起跳点和落点一个在卡片里、一个在外面，
+   * 这一跳就是从卡片的侧边或底边穿过去的，像穿过一层透明的墙。从卡片顶边穿台落进去、从里面跳上顶边不算
+   */
+  const cards = snapshot.platforms.filter((p) => (p.climbLeft || p.climbRight) && p.rect.height < 3 * req.heightPx);
+  const within = (r: PageSnapshot['platforms'][number]['rect'], x: number, y: number): boolean => x > r.x + 1 && x < r.x + r.width - 1 && y > r.y + 2 && y <= r.y + r.height + 0.5;
+  const crossesCard = (a: Surface, ax: number, b: Surface, bx: number): boolean =>
+    cards.some((c) => c.id !== a.platform.id && c.id !== b.platform.id && within(c.rect, ax, a.y) !== within(c.rect, bx, b.y));
+
   // 视口侧壁（不属于任何元素的墙）：从贴墙的台面爬上去
-  const viewportWalls = snapshot.walls.filter((w) => w.platformId === undefined);
+  const screenWalls = snapshot.walls.filter((w) => w.platformId === undefined);
 
   const edgesOf = (ai: number): Edge[] => {
     const a = surfaces[ai];
@@ -157,6 +184,7 @@ function search(req: PlanRequest, through: boolean): PathStep[] | null {
           const vx = dir * walk;
           if (firstHit(a, edge, vx, 0, b.y) !== bi) continue;
           const landX = edge + vx * fallTime(b.y - a.y, g);
+          if (crossesCard(a, edge, b, landX)) continue;
           out.push({
             to: bi,
             takeoffX: edge,
@@ -174,8 +202,10 @@ function search(req: PlanRequest, through: boolean): PathStep[] | null {
           for (const side of [-1, 1] as const) {
             if (side < 0 ? !b.platform.climbLeft : !b.platform.climbRight) continue;
             const wallX = side < 0 ? b.platform.rect.x : b.platform.rect.x + b.platform.rect.width;
-            const baseX = wallX + side * hw * 0.6;
-            if (baseX < a.x0 || baseX > a.x1) continue;
+            // 墙脚的落脚点在台面外一点点（通栏卡片的外侧只剩十几像素，站不下半个身子）也算够得着：从台面端头起爬
+            const rawBase = wallX + side * hw * 0.6;
+            if (rawBase < a.x0 - hw || rawBase > a.x1 + hw) continue;
+            const baseX = clamp(clamp(rawBase, hw * 0.9, snapshot.viewport.width - hw * 0.9), a.x0, a.x1);
             const crestX = clamp(wallX - side * hw, b.x0, b.x1);
             const height = a.y - b.y;
             const cost = (CLIMB_LATCH_SEC + height / climb + CLIMB_CREST_SEC) * (req.preferClimb ? 0.5 : 1) + penalty;
@@ -184,9 +214,9 @@ function search(req: PlanRequest, through: boolean): PathStep[] | null {
         }
       }
 
-      // 2b. 爬视口侧壁再侧跃：b 在上方，离墙不远
-      if (b.y < a.y - 4) {
-        for (const w of viewportWalls) {
+      // 2b. 爬视口侧壁再侧跃：b 在上方，离墙不远（MotionParams.climbViewportWalls 打开时，或别无他路时）
+      if (viewportWalls && b.y < a.y - 4) {
+        for (const w of screenWalls) {
           const inward = w.side === 'left' ? 1 : -1;
           const baseX = w.x + inward * hw * 0.6;
           if (baseX < a.x0 || baseX > a.x1 || a.y < w.top || a.y > w.bottom + 1) continue;
@@ -256,7 +286,7 @@ function search(req: PlanRequest, through: boolean): PathStep[] | null {
         const lx = b.x1 - b.x0 < hw * 2 ? (b.x0 + b.x1) / 2 : clamp(lx0, b.x0 + hw * 0.5, b.x1 - hw * 0.5);
         if (Math.abs(lx - tx) > maxDist) continue;
         const sol = solveJump(tx, a.y, lx, b.y, g, clearance, maxRise);
-        if (!sol) continue;
+        if (!sol || caughtOnTheWay(a, b, tx, sol) || crossesCard(a, tx, b, lx)) continue;
         out.push({
           to: bi,
           takeoffX: tx,

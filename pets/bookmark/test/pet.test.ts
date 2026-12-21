@@ -208,7 +208,9 @@ describe('组装后的书签精灵', () => {
   it('约定台词：初次招呼后说操作提示；进入隐私回避时说“我不看”', async () => {
     await withSeededRandom(9, async () => {
       const pet = createBookmark();
-      const fw = createFakeWorld();
+      // 这条只看提示说不说：去掉标题，免得它（划线演完）站到标题正下方、提示因为头顶一整排字一直不说
+      const platforms = defaultPlatforms(1280, 800).filter((q) => q.id !== entityId('heading'));
+      const fw = createFakeWorld({ snapshot: createSnapshot({ viewport: { width: 1280, height: 800 }, platforms }) });
       await pet.mount(fw.world);
       const keys = (): string[] => fw.bubbles.flatMap((b) => (b !== 'hide' && b.key !== undefined ? [b.key] : []));
       drivePet(pet, fw, { fps: 60, seconds: 14 });

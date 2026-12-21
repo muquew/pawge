@@ -1,5 +1,5 @@
 import type { BrainDecision, MindAdapter, PuppetFrameInput, SkillDefinition } from '@pawge/contracts';
-import { createModularPet } from '@pawge/kit-skills';
+import { createModularPet, FIRST_AUTO_SEC } from '@pawge/kit-skills';
 import { createFakeWorld, describePetModuleConformance, describeSkillConformance, entityId, platform, withSeededRandom, type FakeWorld } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { BoxMind, BoxPuppet, DUMMY_CHARACTER, DUMMY_CONFIG } from '../src/index.js';
@@ -132,7 +132,11 @@ describe('createModularPet 粘合层（实施计划 P2.2）', () => {
     const fw = createFakeWorld();
     await pet.mount(fw.world);
     fw.setPrefs({ skillFrequency: 'lively' });
-    await run(pet, fw, 0.2);
+    // 刚上场的几秒不自己演：那几秒里的规划拿到的就绪表是空的
+    await run(pet, fw, FIRST_AUTO_SEC - 0.2);
+    expect(plans.every((p) => p.length === 0)).toBe(true);
+    plans.length = 0;
+    await run(pet, fw, 0.4);
     expect(plans[0]).toEqual(['press']);
     expect(pet.getInspectState().activeSkill?.id).toBe('press');
     await run(pet, fw, 1.5);

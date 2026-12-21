@@ -871,17 +871,21 @@ const RIBBON: ChainSlot = {
 
 function drawRibbon(ctx: CanvasRenderingContext2D, chain: ReadonlyArray<{ readonly x: number; readonly y: number }>, scale: number, s: VectorDrawState, tucked: boolean): void {
   const ground = s.input.y;
+  const img = atlas;
+  const rim = img ? rimPen(ctx, s, scale) : null;
   // the ribbon can't hang through the page it lies on: below the feet it runs along the ground instead (tucked into
-  // a card it simply goes in, cut off at the card's edge below)
-  const nodes = tucked ? smoothChain(chain) : smoothChain(chain).map((n) => (n.y > ground ? { x: n.x, y: ground } : n));
+  // a card it simply goes in, cut off at the card's edge below). Its centre line stops half the ribbon's width (and
+  // its outline) above the ground, so lying flat the strip rests on the line instead of half of it sinking through
+  const r = ATLAS_REGIONS.ribbon;
+  const half = (Math.max(RIBBON_MID, r.nh - RIBBON_MID) + (rim?.pad ?? 0) / (r.h / r.nh)) * r.sy * K * scale;
+  const floor = ground - half;
+  const nodes = tucked ? smoothChain(chain) : smoothChain(chain).map((n) => (n.y > floor ? { x: n.x, y: floor } : n));
   if (tucked) {
     ctx.save();
     ctx.beginPath();
     ctx.rect(-1e5, -1e5, 2e5, 1e5 + ground);
     ctx.clip();
   }
-  const img = atlas;
-  const rim = img ? rimPen(ctx, s, scale) : null;
   if (rim) drawRibbonStrips(ctx, rim, nodes, scale);
   drawRibbonStrips(ctx, img ? { src: img, pad: 0, rim: false } : null, nodes, scale);
   if (tucked) ctx.restore();

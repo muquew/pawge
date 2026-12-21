@@ -2,6 +2,7 @@
 "@pawge/kit-motion": patch
 "@pawge/kit-skills": patch
 "@pawge/kit-brain": patch
+"@pawge/pet-bookmark": patch
 ---
 
 A pet whose card slides under a sticky header drops straight down (onto a spot where its body covers no words, or the
@@ -15,3 +16,6 @@ behind it; a pet coming back on screen waits for a friend still in the air to la
 A visitor sees the pets settle in before they perform on their own (no tricks of their own in the first 8 seconds),
 and the home page opens with one entrance, the paper plane, which now lands on the card (there is room above it for
 the bookmark's head).
+
+The bookmark's chin-propped reading pose reads as one: its head leans over onto the hand under its mouth (it used to
+look like a hand on its chest). Its ribbon lies on the ground instead of half of it sinking through.

@@ -365,23 +365,27 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     rig: ({ ph }) => {
       // Hand over hand up the wall it faces, seen side-on: the card turns nearly edge-on to the wall and both
       // hands are on the wall side, the far one out past its own edge and the near one crossed in front (under the
-      // face). Arms out on both sides of a card facing the viewer read as waving, so neither ever points away from
+      // face while it pulls, up beside the top of the head while it reaches). Arms out on both sides of a card facing the viewer read as waving, so neither ever points away from
       // the wall. The hands trade every half cycle, one reaching up past the head while the other pulls down to
-      // the chest; at each reach the opposite knee comes up to step, and each pull lifts the whole body (two bobs a
-      // cycle). The turn never changes, so every frame faces the same way
+      // the chest; at each reach the opposite knee comes up to step. The body rises once a cycle: bobbing twice a
+      // cycle pumps the ribbon (a pendulum swinging at about half that rate) until it flings out wide, so the turn,
+      // lean and bob stay small. The turn never changes, so every frame faces the same way
       const a = Math.cos(ph * TAU);
       const reachN = (1 + a) / 2;
-      const pull = Math.abs(Math.sin(ph * TAU));
+      // the reaching hand swings up past the face quickly and spends the reach beside the top of the head, on the
+      // wall side, never across the eyes
+      const lift = smooth((reachN - 0.5) / 0.35);
       const up = Math.max(0, a);
       const dn = Math.max(0, -a);
       return R({
         side: 0.85,
-        rot: 0.16 + 0.03 * a,
+        rot: 0.16 + 0.01 * a,
         bow: 0.1,
-        bend: 0.05 * a,
-        dy: -5 * pull,
-        nA: -1.2 - 1.55 * reachN,
+        bend: 0.02 * a,
+        dy: -3 * (1 - a) / 2,
+        nA: -1.2 - 0.9 * reachN - 1.45 * lift,
         nE: 0,
+        nLen: 1 + 0.25 * up,
         fA: 1.2 + 1.65 * (1 - reachN),
         fE: 0,
         nFx: 2 + 3 * dn,
@@ -531,7 +535,7 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     // finger runs out along the line and hops back at the end of each pass; it sways along with the finger
     rig: ({ ph: pass }) => {
       const run = pass < 0.82 ? pass / 0.82 : 1 - smooth((pass - 0.82) / 0.18);
-      return R({ bow: 0.42 + 0.04 * Math.sin(pass * Math.PI), look: 1, rot: 0.05 + 0.04 * run, dx: 0.4 + 1.2 * run, bend: -0.1, fA: -1.4, fE: 0, fLen: 0.42, nA: 0.36 + 0.36 * run, nE: -0.4 - 0.1 * run, sy: 0.98, nFx: -1.2, fFx: 2.4, fFy: -0.6 });
+      return R({ bow: 0.42 + 0.04 * Math.sin(pass * Math.PI), look: 1, rot: 0.05 + 0.04 * run, dx: 0.4 + 1.2 * run, bend: -0.1, fA: -1.31, fE: 0, fLen: 0.42, nA: 0.36 + 0.36 * run, nE: -0.4 - 0.1 * run, sy: 0.98, nFx: -1.2, fFx: 2.4, fFy: -0.6 });
     },
   },
   shrug: {

@@ -66,12 +66,13 @@ export async function flushMicrotasks(): Promise<void> {
   for (let i = 0; i < 6; i++) await Promise.resolve();
 }
 
-export function rig(skills: ReadonlyArray<SkillDefinition>, opts: FakeWorldOptions = {}): Rig {
+export function rig(skills: ReadonlyArray<SkillDefinition>, opts: FakeWorldOptions & { readonly firstAutoSec?: number } = {}): Rig {
   const fw = createFakeWorld(opts);
   const loco = createFakeLocomotion(fw);
   const puppet = createFakePuppet();
   const events: Array<readonly [string, SkillLifecycle]> = [];
-  const runner = new SkillRunner({ skills, locomotion: loco, puppet: () => puppet, onLifecycle: (id, s) => events.push([id, s] as const), now: () => fw.nowMs() });
+  // 默认不等“刚上场”那几秒：大多数用例从第一帧就要测自主施放
+  const runner = new SkillRunner({ skills, locomotion: loco, puppet: () => puppet, onLifecycle: (id, s) => events.push([id, s] as const), now: () => fw.nowMs(), firstAutoSec: opts.firstAutoSec ?? 0 });
   return {
     fw,
     runner,

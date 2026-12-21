@@ -130,6 +130,8 @@ const LEAP_MAX_DX = 10;
 const LEAP_MAX_RISE = 4;
 const LEAP_MIN_RISE = 0.8;
 const LEAP_ARC = 0.3;
+/** 回画面前同伴正在半空时，最多再等它这么久（秒） */
+const PEER_LANDING_WAIT_SEC = 2.5;
 /** 大跳的弧顶至少比起点高这么多个身高（贴着视口顶、往下跳时） */
 const LEAP_MIN_HOP = 0.25;
 /** 被页头盖住、又走不出来时，先挑左右这么多个身高以内的台面跳下去（差不多是正下方） */
@@ -296,7 +298,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     const hw = this.#hw();
     const h = this.#h();
     for (const peer of this.#peers) {
-      if (peer.stance !== 'grounded' || peer.anchorPlatformId !== anchor.id) continue;
+      // 睡着的同伴也站在那儿（大脑把它报成 sleeping）：一样从头顶跳过去，不从睡着的身上踩过去
+      if ((peer.stance !== 'grounded' && peer.stance !== 'sleeping') || peer.anchorPlatformId !== anchor.id) continue;
       const gap = this.#gapTo(peer);
       const ahead = (peer.x - s.x) * dir;
       if (ahead <= 0 || ahead > gap * PEER_HOP_START) continue;
@@ -321,7 +324,9 @@ export class MotionLocomotion implements LocomotionAdapter {
   /** 路线下一步是从这块台面跳到别处、起跳点被同伴占着：从脚下直接跳过去（扫过的那一片挤着字就不跳，照常走） */
   #earlyTakeoff(anchor: Platform, dir: number): boolean {
     const s = this.#cur;
-    const step = this.#path[0];
+    // 规划出来的路线常是“先沿台面走到起跳点、再跳”：跳过前面那段走
+    const lead = this.#path[0]?.kind === 'walk' && this.#path[0].platformId === anchor.id ? 1 : 0;
+    const step = this.#path[lead];
     const snap = this.#snap;
     if (step?.kind !== 'jump' || step.fromId !== anchor.id || step.through === true || !snap) return false;
     const to = findPlatform(snap, step.toId);
@@ -333,21 +338,24 @@ export class MotionLocomotion implements LocomotionAdapter {
     const g = this.#p.gravityPx * this.#scale;
     const sol = solveJump(s.x, s.y, landX, to.rect.y, g, JUMP_CLEARANCE_RATIO * h, this.#p.maxJumpHeightRatio * h);
     if (!sol) return false;
+    // 原定那一跳反正要从起跳点飞过去：只看提前起跳多扫过的那一段（这儿到原起跳点）上面挤不挤字。
+    // 整条弧都算的话，往标题上方跳的路线一律不提前，只好从睡着的同伴身上走过去
+    const tx = anchor.rect.x + step.takeoffDx;
     const top = Math.min(s.y, to.rect.y) - JUMP_CLEARANCE_RATIO * h - this.#heightPx * this.#scale * this.#paintBox.above;
-    const band = { x: Math.min(s.x, landX) - hw, y: top, width: Math.abs(landX - s.x) + hw * 2, height: Math.min(s.y, to.rect.y) - top - 1 };
+    const band = { x: Math.min(s.x, tx) - hw, y: top, width: Math.abs(tx - s.x) + hw * 2, height: Math.min(s.y, to.rect.y) - top - 1 };
     if (this.#crowded(band, null)) return false;
     s.facing = sol.vx < 0 ? -1 : 1;
     this.#launch(sol.vx, sol.vy, step.toId, false);
     s.squashV += 3;
-    this.#path.shift();
+    this.#path.splice(0, lead + 1);
     return true;
   }
 
   /** 落到 platformId 上 x 处：同台（或几乎同高）的同伴占着就在 [lo, hi] 里挪开，不落在它身上 */
   #clearOfPeers(platformId: EntityId, y: number, x: number, lo: number, hi: number): number {
-    // 正在半空往这一层落的同伴也算：两只前后脚回画面时，后一只不落到前一只要落的地方
-    const h = this.#h();
-    const peers = this.#peers.filter((p) => this.#crowds(p, platformId, y) || (p.stance === 'airborne' && Math.abs(p.y - y) < h * 2));
+    // 正在半空的同伴也算（落回画面的、从页头底下掉下来的都差不多落在它正下方）：两只前后脚回画面时，
+    // 后一只不落到前一只要落的地方。它这会儿可能还在画外老高的地方，所以不按高度筛
+    const peers = this.#peers.filter((p) => this.#crowds(p, platformId, y) || p.stance === 'airborne');
     if (peers.length === 0 || hi < lo) return x;
     return reservePerch(x, lo, hi, peers.map((p) => p.x), this.#spacing(), peers.map((p) => this.#gapTo(p)));
   }
@@ -1742,6 +1750,9 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 有去处的（大脑、技能要它去哪块台面）也错开一点，只是少错开些：访客点的演示不该多等
     const wait = walking ? COVERED_WALKING_SEC : goal !== null ? WANTED_RETURN_SEC + this.#returnLag * 0.5 : (covered ? COVERED_RETURN_SEC : this.#p.offscreenReturnSec) + this.#returnLag;
     if (this.#offscreen < wait) return;
+    // 同伴正在半空（也在回画面、刚被扔出去）：等它落定再回，最多再等一会儿。两只同一帧决定落点时谁也看不见谁，
+    // 会从屏幕同一边跳进来、落在同一处
+    if (this.#offscreen < wait + PEER_LANDING_WAIT_SEC && this.#peers.some((p) => p.stance === 'airborne')) return;
     this.#offscreen = 0;
     // 身子还露着：像平常一样走过去、跳过去，不凭空消失再冒出来
     if (covered && !entering && this.#walkBackIn(snap, vp)) return;

@@ -1,7 +1,7 @@
 import type { BrainDecision, LocomotionSnapshot, MindAdapter, PageSnapshot, PetPeerInfo, PetSkillMeta, SkillReadiness } from '@pawge/contracts';
-import { createSnapshot, entityId, seededRandom } from '@pawge/testkit';
+import { createSnapshot, defaultPlatforms, entityId, platform, seededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { createLifeMind, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, type RoutineChain, skillHabitIntent, triggeredSkillIntent } from '../src/index.js';
+import { BUILTIN_INTENTS, createLifeMind, type IntentContext, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, type RoutineChain, skillHabitIntent, triggeredSkillIntent } from '../src/index.js';
 
 const LOCO: LocomotionSnapshot = {
   x: 300, y: 800, vx: 0, vy: 0, facing: 1, gaitPhase: 0, stance: 'grounded', groundDistancePx: 0,
@@ -263,6 +263,20 @@ describe('LifeMind：技能、习惯链与扩展', () => {
     // 分开后再碰面：再打一次招呼
     run(m, 2, { peers: [{ ...peer, x: 1200 }] });
     expect(greets(run(m, 5, { peers: [peer] }))).toBe(1);
+  });
+
+  it('同伴站在窄条（便签）上：在原地朝它挥手，不挤上去；宽台面才走过去', () => {
+    const greet = BUILTIN_INTENTS.find((i) => i.id === 'greetPeer');
+    expect(greet).toBeDefined();
+    const at = (width: number): BrainDecision | null => {
+      const note = platform('note', { x: 400 - width / 2, y: 600, width, height: 60 });
+      const snap = createSnapshot({ platforms: [...defaultPlatforms(1280, 800), note] });
+      const p: PetPeerInfo = { slotId: 'b', petId: 'chameleon', x: 400, y: 600, facing: -1, stance: 'grounded', anchorPlatformId: note.id, action: 'idle', expression: 'neutral', bounds: null };
+      const ctx = { snapshot: snap, loco: LOCO, peers: [p], bodyRect: (x: number, y: number) => ({ x: x - 30, y: y - 80, width: 60, height: 80 }) } as unknown as IntentContext;
+      return greet?.decide(ctx) ?? null;
+    };
+    expect(at(160)).toMatchObject({ type: 'pose', pose: 'wave' });
+    expect(at(600)).toMatchObject({ type: 'navigate', targetPlatformId: entityId('note') });
   });
 
   it('自定义意图参与打分（可扩展 Utility AI）', () => {

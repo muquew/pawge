@@ -1,7 +1,7 @@
 import { createFakeLocomotion, createFakePuppet, createFakeWorld, withPlatform } from '@pawge/testkit';
 import { SKILL_FREQUENCY_MIN_INTERVAL_SEC } from '@pawge/vocab';
 import { describe, expect, it } from 'vitest';
-import { ABORT_SETTLE_LIMIT_SEC, AUTO_AFTER_USER_SEC, MARKER_FALLBACK_SEC, SkillRunner, USER_QUEUE_TIMEOUT_SEC } from '../src/index.js';
+import { ABORT_SETTLE_LIMIT_SEC, AUTO_AFTER_USER_SEC, FIRST_AUTO_SEC, MARKER_FALLBACK_SEC, SkillRunner, USER_QUEUE_TIMEOUT_SEC } from '../src/index.js';
 import { DT, flushMicrotasks, id, rig, testSkill } from './helpers.js';
 
 const NORMAL_GAP = SKILL_FREQUENCY_MIN_INTERVAL_SEC.normal;
@@ -91,6 +91,18 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
     expect(r.ready('b')).toBe(false);
     await r.run(1.2);
     expect(r.ready('b')).toBe(true);
+  });
+
+  it(`刚上场的 ${String(FIRST_AUTO_SEC)}s 里不自己演（页面一打开不同时折纸飞机、变色）；点播照常`, async () => {
+    const r = rig([testSkill('a'), testSkill('b')], { firstAutoSec: FIRST_AUTO_SEC });
+    expect(r.ready('a')).toBe(false);
+    expect(r.cast({ skillId: 'a', origin: 'auto' })).toBe('rejected');
+    await r.run(FIRST_AUTO_SEC - 0.5);
+    expect(r.ready('a')).toBe(false);
+    await r.run(0.6);
+    expect(r.ready('a')).toBe(true);
+    const u = rig([testSkill('a')], { firstAutoSec: FIRST_AUTO_SEC });
+    expect(u.cast({ skillId: 'a', origin: 'user' })).toBe('started');
   });
 
   it('静默时机：打字、刚滚动、有选区、指针靠近目标时不就绪；点播照常', () => {

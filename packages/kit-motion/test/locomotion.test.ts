@@ -1,4 +1,4 @@
-import type { EntityId, LocomotionSnapshot, PageSnapshot } from '@pawge/contracts';
+import type { EntityId, LocomotionSnapshot, PageSnapshot, PetPeerInfo } from '@pawge/contracts';
 import { createSnapshot, entityId, platform, rectsIntersect, seededRandom, withPlatform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { createMotionLocomotion, MOTION_PARAMS, type MotionLocomotion } from '../src/index.js';
@@ -410,6 +410,37 @@ describe('MotionLocomotion：出生与多宠', () => {
     }
   });
 
+  it('站的卡片一起被滚出画面、两只同时回来：一只落定了另一只才落，不落在同一处', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      let dy = 0;
+      const card = (): ReturnType<typeof platform> => platform('card', { x: 400, y: 300 - dy, width: 400, height: 100 });
+      const shelf = platform('shelf', { x: 200, y: 600, width: 800, height: 40 });
+      // 吸顶页头挡着整条顶边：只能从屏幕左右边跳进来，两只挑的是同一边、同一个落点
+      const header = { id: id('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 1280, height: 56 }, borderRadius: 0, zOrder: 10, alwaysFront: true };
+      const snapAt = (): PageSnapshot => createSnapshot({ platforms: [ground, card(), shelf], walls: [], occluders: [header] });
+      const vp = viewportFor(snapAt());
+      // 同一个随机种子：回画面的错开时间一样，两只在同一帧决定落点（真页面上两只同时被滚走就是这样）
+      const pets = [make(seed), make(seed)];
+      const states: LocomotionSnapshot[] = [];
+      pets.forEach((l, i) => {
+        standOn(l, snapAt(), 'card');
+        l.moveToPoint(560 + i * 90);
+      });
+      const peersOf = (i: number): ReturnType<typeof peer>[] => states.flatMap((st, j) => (j === i ? [] : [peer(String(j), st)]));
+      for (let f = 0; f < 60 * 2; f++) pets.forEach((l, i) => (states[i] = l.step(1 / 60, snapAt(), peersOf(i), vp)));
+      // 卡片一下子滚到画面上方老远
+      dy = 900;
+      let closest = Infinity;
+      for (let f = 0; f < 60 * 8; f++) {
+        pets.forEach((l, i) => (states[i] = l.step(1 / 60, snapAt(), peersOf(i), vp)));
+        const [a, b] = states;
+        if (a?.stance === 'grounded' && b?.stance === 'grounded' && a.anchorPlatformId === id('shelf') && b.anchorPlatformId === id('shelf')) closest = Math.min(closest, Math.abs(a.x - b.x));
+      }
+      expect(states.every((st) => st.anchorPlatformId === id('shelf')), `seed ${String(seed)}`).toBe(true);
+      expect(closest, `seed ${String(seed)}`).toBeGreaterThanOrEqual(60);
+    }
+  });
+
   it('两只被放到同一张卡片的同一点（完全重合）：软排斥打破对称、各自让开，2s 内相距 ≥ 64px', () => {
     const wide = platform('wide', { x: 300, y: 600, width: 500, height: 200 });
     const snap = createSnapshot({ platforms: [ground, wide] });
@@ -464,6 +495,29 @@ describe('MotionLocomotion：出生与多宠', () => {
     }
     expect(sb.anchorPlatformId).toBe(id('right'));
     expect(hopped).toBe(true);
+    expect(closest).toBeGreaterThan(40);
+  });
+});
+
+describe('MotionLocomotion：睡着的同伴', () => {
+  it('同伴在窄条一头睡着、要从那头下去：从脚下直接跳下去，不从睡着的身上踩过去', () => {
+    // 窄便签（160px）右头站着自己、左头睡着同伴；要去左下方的代码块
+    const note = platform('note', { x: 1040, y: 500, width: 160, height: 60 });
+    const code = platform('code', { x: 600, y: 600, width: 400, height: 50 });
+    const snap = createSnapshot({ platforms: [ground, note, code] });
+    const vp = viewportFor(snap);
+    const a = make(3);
+    standOn(a, snap, 'note');
+    a.moveToPoint(1170);
+    runUntil(a, snap, vp, (s) => !s.inTransit, { maxSec: 3 });
+    const sleeper: PetPeerInfo = { ...peer('b', a.getState()), x: 1075, stance: 'sleeping', anchorPlatformId: id('note') };
+    expect(a.navigateToPlatform(id('code'))).toBe(true);
+    let closest = Infinity;
+    const r = runUntil(a, snap, vp, (s) => {
+      if (s.stance === 'grounded' && s.anchorPlatformId === id('note')) closest = Math.min(closest, Math.abs(s.x - sleeper.x));
+      return s.stance === 'grounded' && s.anchorPlatformId === id('code');
+    }, { maxSec: 6, peers: [sleeper] });
+    expect(r.ok).toBe(true);
     expect(closest).toBeGreaterThan(40);
   });
 });

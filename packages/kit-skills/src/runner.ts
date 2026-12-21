@@ -43,6 +43,11 @@ export const USER_AFTER_AUTO_SEC = 3;
  * 不该紧接着被当成小虫再演一出；一页演示连着点，也不在两次点播之间插自己的戏
  */
 export const AUTO_AFTER_USER_SEC = 12;
+/**
+ * 刚上场（页面刚打开、宠物刚放出来）这么久（秒）里不自己演技能：访客先看到它落地、东张西望，
+ * 不是一打开页面两只就同时折纸飞机、变色
+ */
+export const FIRST_AUTO_SEC = 8;
 
 export type SkillLifecycle = 'start' | 'complete' | 'aborted';
 
@@ -59,6 +64,8 @@ export interface SkillRunnerOptions {
   readonly hasLine?: ((key: string) => boolean) | undefined;
   /** 真实时钟（毫秒），用于判定中止后是否按时结算；默认 performance.now */
   readonly now?: (() => number) | undefined;
+  /** 刚上场多少秒里不自己演技能；默认 FIRST_AUTO_SEC */
+  readonly firstAutoSec?: number | undefined;
 }
 
 interface Waiter {
@@ -133,6 +140,7 @@ export class SkillRunner {
   /** 上一次是谁要演的：自己演的冷却挡不住访客点播 */
   readonly #lastOrigin = new Map<string, 'auto' | 'user'>();
   #lastAuto = Number.NEGATIVE_INFINITY;
+  readonly #firstAutoSec: number;
   /** 上一次访客点播的技能结束的时刻 */
   #lastUserEnd = Number.NEGATIVE_INFINITY;
   #shrugUntil = 0;
@@ -147,6 +155,7 @@ export class SkillRunner {
     this.#onLifecycle = opts.onLifecycle;
     this.#hasLine = opts.hasLine ?? (() => false);
     this.#now = opts.now ?? (() => performance.now());
+    this.#firstAutoSec = opts.firstAutoSec ?? FIRST_AUTO_SEC;
   }
 
   get skills(): ReadonlyArray<SkillDefinition> {
@@ -234,7 +243,7 @@ export class SkillRunner {
   /** 供大脑的就绪表（5.8 第一部分第 4 条）：只列自主可用的技能 */
   readiness(world: PetWorld, snapshot: PageSnapshot, loco: LocomotionSnapshot): SkillReadiness[] {
     const vctx = this.#verbCtx(world, loco);
-    const freqOk = this.#t - this.#lastAuto >= minAutoIntervalSec(world.prefs.skillFrequency) && this.#t - this.#lastUserEnd >= AUTO_AFTER_USER_SEC;
+    const freqOk = this.#t >= this.#firstAutoSec && this.#t - this.#lastAuto >= minAutoIntervalSec(world.prefs.skillFrequency) && this.#t - this.#lastUserEnd >= AUTO_AFTER_USER_SEC;
     const out: SkillReadiness[] = [];
     for (const def of this.#skills) {
       if (def.meta.trigger === 'user') continue;

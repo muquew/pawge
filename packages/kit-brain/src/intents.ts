@@ -84,6 +84,19 @@ export function nearPeer(ctx: IntentContext, range = 260): PetPeerInfo | null {
   return best;
 }
 
+/**
+ * 同伴站的那截台面容得下两只并排、中间还空得出一只：容不下（便签、徽章那种窄条）就在原地朝它挥手，
+ * 不挤上去叠成一团（之后谁要离开都得从另一只身上穿过去）
+ */
+function roomBeside(ctx: IntentContext, p: PetPeerInfo): boolean {
+  const plat = ctx.snapshot.platforms.find((q) => q.id === p.anchorPlatformId);
+  if (!plat) return false;
+  const seg = plat.walkableSegments.find(([a, b]) => p.x >= a - 1 && p.x <= b + 1);
+  if (!seg) return false;
+  const w = ctx.bodyRect(0, 0).width;
+  return seg[1] - seg[0] >= (w + 24) * 3;
+}
+
 /** 走过去找同伴的距离：桌面上 420px；窄屏上两只几乎总在 420px 以内，按屏宽的 45% 算 */
 export function greetReach(ctx: IntentContext): number {
   return Math.min(420, ctx.snapshot.viewport.width * 0.45);
@@ -194,7 +207,7 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     decide: (ctx) => {
       const p = nearPeer(ctx, greetReach(ctx));
       if (!p) return null;
-      return p.anchorPlatformId !== null && p.anchorPlatformId !== ctx.loco.anchorPlatformId
+      return p.anchorPlatformId !== null && p.anchorPlatformId !== ctx.loco.anchorPlatformId && roomBeside(ctx, p)
         ? { type: 'navigate', targetPlatformId: p.anchorPlatformId, speed: 'walk', expression: 'happy' }
         : { type: 'pose', pose: 'wave', expression: 'happy', gaze: { x: p.x, y: p.y - 40 }, durationSec: 1.8 };
     },

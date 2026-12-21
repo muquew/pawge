@@ -1,9 +1,17 @@
 ---
 "@pawge/kit-motion": patch
 "@pawge/kit-skills": patch
+"@pawge/kit-brain": patch
 ---
 
 A pet whose card slides under a sticky header drops straight down (onto a spot where its body covers no words, or the
 window's bottom edge) and walks back from there, instead of vanishing and reappearing at the side of the screen or
 flying across half of it. The skill-name bubble only shows when the pet performs on its own: a visitor who pressed the
 button already knows what it is doing.
+
+The two pets stop piling up: a pet greets a friend on a narrow note by waving from where it is instead of squeezing
+onto it; a pet hops over a sleeping friend in its way (sleeping pets were walked through) and takes off early from
+behind it; a pet coming back on screen waits for a friend still in the air to land, and keeps clear of where it falls.
+A visitor sees the pets settle in before they perform on their own (no tricks of their own in the first 8 seconds),
+and the home page opens with one entrance, the paper plane, which now lands on the card (there is room above it for
+the bookmark's head).

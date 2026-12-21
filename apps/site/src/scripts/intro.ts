@@ -1,16 +1,16 @@
 /**
- * The home page's one orchestrated moment: on the first visit of a session the pets arrive on the sample page with
- * their signature entrances — the Bookmark Sprite glides onto the card as a paper plane, the chameleon hides on the
- * yellow note. Nothing happens if the visitor asked for reduced motion, if the sample page is out of view, or if a pet
- * is busy (it simply carries on with what it was doing).
+ * The home page's one orchestrated moment: on the first visit of a session the Bookmark Sprite glides onto the card as
+ * a paper plane. Only the one: the chameleon used to hide on the yellow note a moment later, and two tricks in the
+ * first seconds (with the chameleon marching over to where the bookmark stood) read as noise, not as an entrance.
+ * Nothing happens if the visitor asked for reduced motion, if the sample page is out of view, or if the pet is busy
+ * (it simply carries on with what it was doing).
  */
 import { whenSitePawge } from './site-pawge';
 
 const SEEN_KEY = 'pawge-site:intro';
-/** When each pet is asked, after the pets are ready (they say hello first), and how often to retry if it is busy */
+/** When the pet is asked, after the pets are ready (they say hello first), and how often to retry if it is busy */
 const CUES = [
   { pet: 'bookmark', skill: 'paper-plane', target: 't-card', atMs: 1600 },
-  { pet: 'chameleon', skill: 'camouflage', target: 't-note', atMs: 3200 },
 ] as const;
 const RETRY_MS = 1200;
 const ATTEMPTS = 4;

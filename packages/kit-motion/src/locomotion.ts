@@ -3,7 +3,7 @@ import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, FIXED_DT, JUMP_CLEARANCE_RATIO, MAX_THROW_SPEED, MOTION_PARAMS, type MotionParams } from './params.js';
 import { planPath, solveJump, THROUGH_HOP_RATIO, WALL_LEAP_CLEARANCE_RATIO, WALL_LEAP_RISE_RATIO, type PathStep } from './planner.js';
 import { reservePerch, SmartSpawnSolver } from './spawn.js';
-import { findPlatform, nearestStandX, segmentAt, standable, surfaceBelow, surfacesOf, type Platform } from './surfaces.js';
+import { findPlatform, nearestStandX, segmentAt, standable, surfaceBelow, surfacesOf, withHeadroom, type Platform } from './surfaces.js';
 
 export interface MotionLocomotionOptions {
   /** CharacterSpec.heightPx（scale = 1 时的站立高度） */
@@ -186,12 +186,18 @@ export class MotionLocomotion implements LocomotionAdapter {
     return Math.max(this.#spacing(), this.#hw() + peerHalf + PEER_GAP_PX * this.#scale);
   }
 
+  /** 宠物眼里的页面：站上去身子会压住字的那几截台面去掉（见 withHeadroom） */
+  #roomy(page: PageSnapshot): PageSnapshot {
+    return withHeadroom(page, this.#h(), this.#hw());
+  }
+
   // ───────────── 指令 ─────────────
 
-  spawn(snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void {
+  spawn(page: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void {
+    this.#scale = viewport.scale;
+    const snapshot = this.#roomy(page);
     this.#snap = snapshot;
     this.#peers = peers;
-    this.#scale = viewport.scale;
     const pt = this.#spawner.solve({
       snapshot,
       peers,
@@ -234,8 +240,9 @@ export class MotionLocomotion implements LocomotionAdapter {
   }
 
   /** roamEnter：从边缘外侧进入；靠边处有接近 yRatio 高度的台面就跳上去，否则沿地面走进来 */
-  enterFromEdge(edge: 'left' | 'right', yRatio: number, vxSign: -1 | 1, snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void {
-    this.spawn(snapshot, peers, viewport);
+  enterFromEdge(edge: 'left' | 'right', yRatio: number, vxSign: -1 | 1, page: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void {
+    this.spawn(page, peers, viewport);
+    const snapshot = this.#snap ?? page;
     const s = this.#cur;
     const vis = viewport.visible;
     const hw = this.#hw();
@@ -472,10 +479,11 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   // ───────────── 帧推进 ─────────────
 
-  step(dt: number, snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): LocomotionSnapshot {
+  step(dt: number, page: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): LocomotionSnapshot {
+    this.#scale = viewport.scale;
+    const snapshot = this.#roomy(page);
     this.#snap = snapshot;
     this.#peers = peers;
-    this.#scale = viewport.scale;
     if (this.#roam?.gone === true) {
       // 已离开视口：原地静止，等内核交出交接包
       this.#acc = 0;
@@ -653,6 +661,21 @@ export class MotionLocomotion implements LocomotionAdapter {
         this.#anchorRect = null;
         // side 记成“墙在宠物哪一侧”的反方向，使贴墙位置公式与元素侧壁一致
         this.#climb = { phase: 'latch', t: 0, toId: step.toId, side: inward > 0 ? 1 : -1, wall: { which: step.wall, landDx: step.landDx } };
+        return null;
+      }
+      case 'reenter': {
+        const to = findPlatform(snap, step.toId);
+        if (step.fromId !== anchor.id || !to) return this.#replan(snap) ? this.#walkTarget(snap, anchor, vp) : null;
+        const tx = anchor.rect.x + step.takeoffDx;
+        if (Math.abs(tx - s.x) > speed * this.#scale * FIXED_DT + 0.01) return { x: tx, speed };
+        // 走到贴着屏幕边的那一头：出画，从可见区顶边落到目标台面上（途中别的台面不停）
+        this.#path.shift();
+        s.x = to.rect.x + step.landDx;
+        s.y = vp.visible.y;
+        s.facing = step.side === 'left' ? 1 : -1;
+        this.#launch(0, 0, to.id, false);
+        if (this.#flight) this.#flight.onlyTarget = true;
+        this.#prev = { ...s };
         return null;
       }
     }

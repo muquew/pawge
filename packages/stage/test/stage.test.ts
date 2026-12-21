@@ -438,7 +438,7 @@ describe('DefaultChrome 气泡不出浮层', () => {
 });
 
 describe('DefaultChrome 气泡避开正文', () => {
-  it('锚点上方左边是一行字：气泡往右挪到空白处，尾巴仍指着锚点；跟着走时沿用这次的挪法；压着字的闲话不说', () => {
+  it('锚点上方左边是一行字：气泡往右挪到空白处，尾巴仍指着锚点；跟着走时沿用这次的挪法；压着字的闲话不说，走到字上就收起', () => {
     const proto = HTMLElement.prototype;
     const ow = Object.getOwnPropertyDescriptor(proto, 'offsetWidth');
     const oh = Object.getOwnPropertyDescriptor(proto, 'offsetHeight');
@@ -475,6 +475,16 @@ describe('DefaultChrome 气泡避开正文', () => {
       expect(layer.querySelector('.pawge-bubble[data-slot="q"]')).toBeNull();
       chrome.showBubble({ slotId: 'q', anchorX: 400, anchorY: 300, text: '嗯……', theme: 'light', durationMs: 0, optional: true, keepOff: [line] }, []);
       expect(layer.querySelector('.pawge-bubble[data-slot="q"]')).not.toBeNull();
+      // 跟着宠物走到一行字底下：闲话收起
+      const below = { x: 0, y: 440, width: 800, height: 24 };
+      chrome.moveBubble('q', 400, 500, [below]);
+      expect(layer.querySelector('.pawge-bubble[data-slot="q"][data-shown]')).toBeNull();
+      // 必说的话不收，重新挑左右：右边是空白就挪过去
+      chrome.showBubble({ slotId: 'm', anchorX: 400, anchorY: 300, text: '长按我', theme: 'light', durationMs: 0 }, []);
+      const must = layer.querySelector<HTMLElement>('.pawge-bubble[data-slot="m"]');
+      chrome.moveBubble('m', 400, 500, [{ x: 0, y: 440, width: 400, height: 40 }]);
+      expect(must?.hasAttribute('data-shown')).toBe(true);
+      expect(parseFloat(must?.style.left ?? 'NaN')).toBeGreaterThan(340 + 30);
     } finally {
       chrome.dispose();
       layer.remove();

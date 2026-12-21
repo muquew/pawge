@@ -27,7 +27,7 @@ export interface MotionParams {
   readonly runDistancePx: number;
   /**
    * 视口左右两边算不算平常的路。视口边上什么也没画，在真实页面上贴着它爬像是扒着空气：
-   * 官方宠物关掉，平常只爬元素自己看得见的侧边（底色、描边）；别无他路时（落在视口底边、页面内容够不着）仍会顺着视口边爬上去。
+   * 官方宠物关掉，只爬元素自己看得见的侧边（底色、描边）；别无他路时（落在视口底边、页面内容够不着）从屏幕侧边走出去、再从顶上落到目标台面。
    */
   readonly climbViewportWalls: boolean;
 }

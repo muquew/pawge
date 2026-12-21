@@ -40,8 +40,12 @@ export interface StageChromeProvider {
   mount(hostLayer: HTMLElement): void;
   showBubble(payload: BubbleRenderPayload, peerAnchors: ReadonlyArray<{ x: number; y: number }>): void;
   hideBubble(slotId: string): void;
-  /** 气泡跟着宠物走：锚点移动时由舞台转交（可选；不实现时气泡停在显示时的位置） */
-  moveBubble?(slotId: string, anchorX: number, anchorY: number): void;
+  /**
+   * 气泡跟着宠物走：锚点移动时由舞台转交（可选；不实现时气泡停在显示时的位置）。
+   * keepOff 是新位置附近要尽量让开的字（同 BubbleRenderPayload.keepOff）：跟过去压住三分之一以上时，
+   * 可省的气泡收起，必说的气泡重新挑左右位置
+   */
+  moveBubble?(slotId: string, anchorX: number, anchorY: number, keepOff?: ReadonlyArray<Rect2D>): void;
   openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark'): void;
   closeContextMenu(): void;
   dispose(): void;
@@ -91,8 +95,8 @@ export interface StageController {
   /** 浮层转交（StageChromeProvider 渲染）：文本与菜单项由 core 组装，舞台负责定位、1 / pinchScale 反向缩放与焦点管理 */
   showBubble(payload: BubbleRenderPayload, peerAnchors: ReadonlyArray<{ readonly x: number; readonly y: number }>): void;
   hideBubble(slotId: string): void;
-  /** 把已显示的气泡移到新锚点（宠物走动时每帧调用，锚点不变时不调用） */
-  moveBubble?(slotId: string, anchorX: number, anchorY: number): void;
+  /** 把已显示的气泡移到新锚点（宠物走动时每帧调用，锚点不变时不调用）；keepOff 见 StageChromeProvider.moveBubble */
+  moveBubble?(slotId: string, anchorX: number, anchorY: number, keepOff?: ReadonlyArray<Rect2D>): void;
   openMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, opts: { readonly theme: 'light' | 'dark'; readonly via: 'pointer' | 'keyboard' }): void;
   closeMenu(): void;
   /** 为槽位创建分层自适应画布组（body 常驻，fxUnder/fxOver 惰性创建与回收）；renderMode 为 webgl2 而浏览器拿不到 WebGL2 上下文时立即以 ERR_SURFACE_UNAVAILABLE 抛出 */

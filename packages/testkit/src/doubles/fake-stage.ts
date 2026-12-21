@@ -126,9 +126,9 @@ export class FakeStage implements StageController {
     this.calls.push({ op: 'hideBubble', slotId });
     this.chrome?.hideBubble(slotId);
   }
-  moveBubble(slotId: string, anchorX: number, anchorY: number): void {
+  moveBubble(slotId: string, anchorX: number, anchorY: number, keepOff?: ReadonlyArray<Rect2D>): void {
     this.calls.push({ op: 'moveBubble', slotId, anchorX, anchorY });
-    this.chrome?.moveBubble?.(slotId, anchorX, anchorY);
+    this.chrome?.moveBubble?.(slotId, anchorX, anchorY, keepOff);
   }
   openMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, opts: { readonly theme: 'light' | 'dark'; readonly via: 'pointer' | 'keyboard' }): void {
     this.menuOpen = true;

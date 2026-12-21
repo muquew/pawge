@@ -53,15 +53,17 @@ describe('planPath：嵌套滚动感知 A*', () => {
     expect(down?.some((s) => s.kind === 'jump' && s.drop)).toBe(true);
   });
 
-  it('悬在半空、侧壁够不着的卡片：爬视口侧壁再侧跃上去；climbViewportWalls 关掉时这是别无他路时的退路', () => {
+  it('悬在半空、侧壁够不着的卡片：爬视口侧壁再侧跃上去；climbViewportWalls 关掉时别无他路就从屏幕边出画、从顶上落回', () => {
     const snap = createSnapshot();
     const req = { ...base, snapshot: snap, startPlatformId: entityId('ground'), startX: 600, goalPlatformId: entityId('heading'), goalX: 300 };
     const path = planPath(req);
     expect(path).not.toBeNull();
     expect(path?.some((s) => s.kind === 'wallClimb')).toBe(true);
-    // 页面内容够不着地面（短页面、落在视口底边）：关掉也照样爬视口边上去，不困在底边
+    // 页面内容够不着地面（短页面、落在视口底边）：不爬视口边（那儿什么也没画），也不困在底边
     const off = { ...MOTION_PARAMS, climbViewportWalls: false };
-    expect(planPath({ ...req, params: off })?.some((s) => s.kind === 'wallClimb')).toBe(true);
+    const out = planPath({ ...req, params: off });
+    expect(out?.some((s) => s.kind === 'wallClimb')).toBe(false);
+    expect(out?.some((s) => s.kind === 'reenter' && s.toId === entityId('heading'))).toBe(true);
     // 有一座立在地上的塔（看得见的侧边）能爬：关掉时走塔，不爬视口边
     const tower = createSnapshot({ platforms: [...snap.platforms, platform('tower', { x: 940, y: 380, width: 160, height: 420 })] });
     const viaTower = planPath({ ...req, snapshot: tower, goalPlatformId: entityId('card-b'), goalX: 740, params: off });

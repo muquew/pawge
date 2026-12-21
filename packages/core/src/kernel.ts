@@ -1265,7 +1265,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       const y = s.state.y + s.bubbleOffset.y + s.bubbleLift;
       if (Math.abs(x - a.x) + Math.abs(y - a.y) < 0.5) continue;
       s.bubbleAnchor = { x, y };
-      rt.stage.moveBubble(s.id, x, y);
+      rt.stage.moveBubble(s.id, x, y, this.#bubbleKeepOff(x, y));
     }
   }
 

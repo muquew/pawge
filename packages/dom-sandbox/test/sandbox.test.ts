@@ -267,4 +267,15 @@ describe('文字逐行外框（textLines）', () => {
     expect(slot.textLines?.(r.id($('#field')))).toEqual([]);
     expect(slot.textLines?.(r.id($('#hush')))).toEqual([]);
   });
+
+  it('两栏里同一高度的字是两行，不连成一条跨过中间空白的线', () => {
+    fixture(`
+      <div id="cols" style="display:grid;grid-template-columns:200px 200px;column-gap:80px;width:480px;font:16px/24px monospace">
+        <p style="margin:0">left one</p><p style="margin:0">right one</p>
+      </div>`);
+    const r = rig();
+    const lines = r.slot('a').textLines?.(r.id($('#cols'))) ?? [];
+    expect(lines.length).toBe(2);
+    for (const l of lines) expect(l.width).toBeLessThan(200);
+  });
 });

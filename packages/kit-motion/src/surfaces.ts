@@ -69,3 +69,58 @@ export function surfaceBelow(snapshot: PageSnapshot | null, x: number, y: number
   }
   return best;
 }
+
+/** 控件高过这个就是整块面板（表单、工具条），不按“一行字”算 */
+const WORD_CONTROL_MAX_PX = 80;
+/** 身子两侧允许蹭到字的一点点（× 半身宽）：轮廓边上碰一下看不出来 */
+const HEADROOM_SIDE_SLACK = 0.2;
+
+/** 看得见的字：标题、代码、按钮（一行高的），以及没有外框的正文块（感知只按字的范围给它们台面，两侧不能爬） */
+export function isWords(q: Platform): boolean {
+  if (q.perch === 'never') return false;
+  if (q.semantic === 'heading' || q.semantic === 'code') return true;
+  if (q.semantic === 'control') return q.rect.height <= WORD_CONTROL_MAX_PX;
+  return q.semantic === 'text' && !q.climbLeft && !q.climbRight;
+}
+
+const headroomCache = new WeakMap<ReadonlyArray<Platform>, { h: number; hw: number; out: Platform[] }>();
+
+/**
+ * 站上去身子会压住字的那几截不能站：台面顶边往上一个身高里有标题、正文、按钮、代码（整个在顶边上方）时，台面在它们正下方（左右各让大半个身宽）断开。
+ * 卡片网格上沿紧挨着分段标题、页脚分隔线贴着小字、正文第二段贴着第一段的末行，宠物站在那儿就是挡在字前面。
+ * 同一份台面数组（感知没重算几何的帧）只算一次。
+ */
+export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWidth: number): PageSnapshot {
+  const cached = headroomCache.get(snapshot.platforms);
+  if (cached?.h === bodyHeight && cached.hw === halfWidth) return { ...snapshot, platforms: cached.out };
+  const words = snapshot.platforms.filter(isWords);
+  const pad = halfWidth * (1 - HEADROOM_SIDE_SLACK);
+  const out = snapshot.platforms.map((p) => {
+    if (!standable(p)) return p;
+    const top = p.rect.y;
+    let segs: ReadonlyArray<readonly [number, number]> = p.walkableSegments;
+    let changed = false;
+    for (const q of words) {
+      // 只算整个在台面顶边上方的字（把台面包在里面的外层文字块不算：那是台面自己所在的地方）
+      const bottom = q.rect.y + q.rect.height;
+      if (q === p || bottom > top + 1 || bottom <= top - bodyHeight) continue;
+      const x0 = q.rect.x - pad;
+      const x1 = q.rect.x + q.rect.width + pad;
+      const next: Array<readonly [number, number]> = [];
+      for (const s of segs) {
+        if (x1 <= s[0] || x0 >= s[1]) {
+          next.push(s);
+          continue;
+        }
+        changed = true;
+        if (x0 > s[0]) next.push([s[0], x0]);
+        if (x1 < s[1]) next.push([x1, s[1]]);
+      }
+      segs = next;
+    }
+    if (!changed) return p;
+    return { ...p, walkableSegments: segs.filter(([a, b]) => b - a >= halfWidth) };
+  });
+  headroomCache.set(snapshot.platforms, { h: bodyHeight, hw: halfWidth, out });
+  return { ...snapshot, platforms: out };
+}

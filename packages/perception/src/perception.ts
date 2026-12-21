@@ -635,6 +635,8 @@ export class DomPerception implements PerceptionController {
       { side: 'right', x: vp.width, top: 0, bottom: vp.height },
     ];
     const staticAvoid: Array<PageSnapshot['avoidZones'][number]> = [];
+    // 字、标题、按钮、代码：伸到视口底边的那一截下面不铺地面（站在那儿身子就压着它们）
+    const words: Rect2D[] = [];
     // 吸在视口上的页头、留白区：页面滚到它们底下的台面顶边看不见，宠物站上去就压在页头上
     const covers: Rect2D[] = [];
     for (const e of this.#entities.values()) {
@@ -675,6 +677,7 @@ export class DomPerception implements PerceptionController {
           hostCue: p.hostCue,
           domCapabilities: p.domCapabilities,
         });
+        if (shown.width > 0 && shown.height > 0 && isWords(p, shown)) words.push(shown);
         const bottom = visible.y + visible.height;
         if (climbLeft) {
           const top = e.fixed ? visible.y : belowCovers(e.layout.x, visible.y, bottom, covers);
@@ -695,7 +698,7 @@ export class DomPerception implements PerceptionController {
       id: GROUND,
       scrollParentId: null,
       rect: { x: 0, y: vp.height, width: vp.width, height: 0 },
-      walkableSegments: groundSegments(vp, staticAvoid),
+      walkableSegments: groundSegments(vp, staticAvoid, words),
       semantic: 'edge',
       material: 'ground',
       materialSource: 'inferred',
@@ -765,17 +768,33 @@ export function createPerception(deps: PerceptionDeps, env: PerceptionEnv = { wi
   return new DomPerception(deps, env);
 }
 
+/** 控件高过这个就是整块面板（表单、工具条），不按“一行字”算 */
+const WORD_CONTROL_MAX_PX = 80;
+
+/** 宠物站在旁边、身子压上去就挡住内容的台面：字（无外框文字块）、标题、代码、按钮；perch: never 的不算（页面声明了不当台面） */
+function isWords(p: { readonly semantic: PageSnapshot['platforms'][number]['semantic']; readonly perch: string; readonly ink: unknown }, rect: Rect2D): boolean {
+  if (p.perch === 'never') return false;
+  if (p.semantic === 'heading' || p.semantic === 'code') return true;
+  if (p.semantic === 'control') return rect.height <= WORD_CONTROL_MAX_PX;
+  return p.semantic === 'text' && p.ink !== null;
+}
+
 /**
- * 视口底边地面的可走区段：留白区（keepClear）伸到底边往上 GROUND_KEEP_CLEAR_BAND_PX 以内的，地面在它正下方断开，
- * 剩下窄于 GROUND_MIN_SEGMENT_PX 的碎段也去掉。一段都不剩时地面不能站，宠物等有台面进入视口再回来。
+ * 视口底边地面的可走区段。视口底边本身什么也没画，宠物站在那儿只是“站在窗口下沿”：
+ * 底边往上 GROUND_KEEP_CLEAR_BAND_PX 以内有留白区（keepClear）或字、标题、按钮、代码时，地面在它正下方断开，
+ * 否则宠物沿底边走就压在内容前面。剩下窄于 GROUND_MIN_SEGMENT_PX 的碎段也去掉。
+ * 一段都不剩时地面不能站，宠物等有台面进入视口再回来。
  */
-export function groundSegments(vp: { readonly width: number; readonly height: number }, avoid: ReadonlyArray<{ readonly rect: Rect2D; readonly reason: PageSnapshot['avoidZones'][number]['reason'] }>): Array<[number, number]> {
+export function groundSegments(
+  vp: { readonly width: number; readonly height: number },
+  avoid: ReadonlyArray<{ readonly rect: Rect2D; readonly reason: PageSnapshot['avoidZones'][number]['reason'] }>,
+  words: ReadonlyArray<Rect2D> = [],
+): Array<[number, number]> {
   let segs: Array<[number, number]> = [[0, vp.width]];
-  for (const z of avoid) {
-    if (z.reason !== 'keepClear') continue;
-    if (z.rect.y > vp.height || z.rect.y + z.rect.height < vp.height - GROUND_KEEP_CLEAR_BAND_PX) continue;
-    const x0 = z.rect.x;
-    const x1 = z.rect.x + z.rect.width;
+  const cut = (r: Rect2D): void => {
+    if (r.y > vp.height || r.y + r.height < vp.height - GROUND_KEEP_CLEAR_BAND_PX) return;
+    const x0 = r.x;
+    const x1 = r.x + r.width;
     const next: Array<[number, number]> = [];
     for (const [a, b] of segs) {
       if (x1 <= a || x0 >= b) {
@@ -786,7 +805,9 @@ export function groundSegments(vp: { readonly width: number; readonly height: nu
       if (x1 < b) next.push([x1, b]);
     }
     segs = next;
-  }
+  };
+  for (const z of avoid) if (z.reason === 'keepClear') cut(z.rect);
+  for (const r of words) cut(r);
   return segs.filter(([a, b]) => b - a >= GROUND_MIN_SEGMENT_PX);
 }
 

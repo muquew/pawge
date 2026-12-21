@@ -4,6 +4,7 @@ import type {
   EntityId,
   PetMeta,
   PawgeRuntimeModules,
+  Rect2D,
   StageChromeProvider,
   StageController,
   StageHooks,
@@ -196,21 +197,25 @@ export class DomStage implements StageController {
 
   showBubble(payload: BubbleRenderPayload, peerAnchors: ReadonlyArray<{ readonly x: number; readonly y: number }>): void {
     const p = this.#toChrome(payload.anchorX, payload.anchorY);
-    const k = this.#viewport.info.pinchScale;
-    const keepOff = payload.keepOff?.map((r) => {
-      const o = this.#toChrome(r.x, r.y);
-      return { x: o.x, y: o.y, width: r.width * k, height: r.height * k };
-    });
-    this.#chrome.showBubble({ ...payload, anchorX: p.x, anchorY: p.y, keepOff }, peerAnchors.map((a) => this.#toChrome(a.x, a.y)));
+    this.#chrome.showBubble({ ...payload, anchorX: p.x, anchorY: p.y, keepOff: this.#rectsToChrome(payload.keepOff) }, peerAnchors.map((a) => this.#toChrome(a.x, a.y)));
   }
 
   hideBubble(slotId: string): void {
     this.#chrome.hideBubble(slotId);
   }
 
-  moveBubble(slotId: string, anchorX: number, anchorY: number): void {
+  moveBubble(slotId: string, anchorX: number, anchorY: number, keepOff?: ReadonlyArray<Rect2D>): void {
     const p = this.#toChrome(anchorX, anchorY);
-    this.#chrome.moveBubble?.(slotId, p.x, p.y);
+    this.#chrome.moveBubble?.(slotId, p.x, p.y, this.#rectsToChrome(keepOff));
+  }
+
+  #rectsToChrome(rects: ReadonlyArray<Rect2D> | undefined): Rect2D[] | undefined {
+    if (!rects) return undefined;
+    const k = this.#viewport.info.pinchScale;
+    return rects.map((r) => {
+      const o = this.#toChrome(r.x, r.y);
+      return { x: o.x, y: o.y, width: r.width * k, height: r.height * k };
+    });
   }
 
   openMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, opts: { readonly theme: 'light' | 'dark'; readonly via: 'pointer' | 'keyboard' }): void {

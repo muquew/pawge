@@ -524,7 +524,7 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     // the finger running along it and hopping back at the end of each pass; it sways along with the finger
     rig: ({ ph: pass }) => {
       const run = pass < 0.82 ? pass / 0.82 : 1 - smooth((pass - 0.82) / 0.18);
-      return R({ bow: 0.42 + 0.04 * Math.sin(pass * Math.PI), look: 1, rot: 0.05 + 0.04 * run, dx: 0.4 + 1.2 * run, bend: -0.1, nA: -1.95, nE: 0, nLen: 0.66, fA: 0.75 + 0.3 * run, fE: 0, sy: 0.98, nFx: -1.2, fFx: 2.4, fFy: -0.6 });
+      return R({ bow: 0.42 + 0.04 * Math.sin(pass * Math.PI), look: 1, rot: 0.05 + 0.04 * run, dx: 0.4 + 1.2 * run, bend: -0.1, nA: -1.95, nE: 0, nLen: 0.66, fA: 0.38 + 0.22 * run, fE: 0, sy: 0.98, nFx: -1.2, fFx: 2.4, fFy: -0.6 });
     },
   },
   shrug: {

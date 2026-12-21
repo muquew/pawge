@@ -24,7 +24,12 @@ export type PathStep =
     }
   | { readonly kind: 'climb'; readonly fromId: EntityId; readonly toId: EntityId; readonly side: -1 | 1 }
   /** 沿视口侧壁爬到目标台面略高处，再侧跃上去（桌面宠物经典的爬屏幕边） */
-  | { readonly kind: 'wallClimb'; readonly fromId: EntityId; readonly wall: 'left' | 'right'; readonly toId: EntityId; readonly landDx: number };
+  | { readonly kind: 'wallClimb'; readonly fromId: EntityId; readonly wall: 'left' | 'right'; readonly toId: EntityId; readonly landDx: number }
+  /**
+   * 从屏幕侧边走出去、再从可见区顶边落到目标台面上（别无他路、又不爬视口边时的退路）：
+   * 走到台面贴着屏幕边的那一头就出画，落下时只停在目标台面上
+   */
+  | { readonly kind: 'reenter'; readonly fromId: EntityId; readonly side: 'left' | 'right'; readonly takeoffDx: number; readonly toId: EntityId; readonly landDx: number };
 
 export interface PlanRequest {
   readonly snapshot: PageSnapshot;
@@ -86,10 +91,16 @@ export function solveJump(x0: number, y0: number, x1: number, y1: number, g: num
  */
 export function planPath(req: PlanRequest): PathStep[] | null {
   const walls = req.params.climbViewportWalls;
-  return search(req, false, walls) ?? search(req, true, walls) ?? (walls ? null : search(req, true, true));
+  return search(req, false, walls ? 'climb' : 'none') ?? search(req, true, walls ? 'climb' : 'none') ?? (walls ? null : search(req, true, 'reenter'));
 }
 
-function search(req: PlanRequest, through: boolean, viewportWalls: boolean): PathStep[] | null {
+/** 出画再落回的固定开销：走出去、在画外停一下 */
+const REENTER_OVERHEAD_SEC = 2.5;
+
+/** 视口两边怎么用：不用 / 爬上去再侧跃 / 从侧边出画、从顶边落回 */
+type ScreenEdges = 'none' | 'climb' | 'reenter';
+
+function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): PathStep[] | null {
   const { snapshot, params } = req;
   const surfaces = surfacesOf(snapshot);
   const start = surfaces.findIndex((s) => s.platform.id === req.startPlatformId && req.startX >= s.x0 - 1 && req.startX <= s.x1 + 1);
@@ -214,8 +225,8 @@ function search(req: PlanRequest, through: boolean, viewportWalls: boolean): Pat
         }
       }
 
-      // 2b. 爬视口侧壁再侧跃：b 在上方，离墙不远（MotionParams.climbViewportWalls 打开时，或别无他路时）
-      if (viewportWalls && b.y < a.y - 4) {
+      // 2b. 爬视口侧壁再侧跃：b 在上方，离墙不远（MotionParams.climbViewportWalls 打开时）
+      if (screenEdges === 'climb' && b.y < a.y - 4) {
         for (const w of screenWalls) {
           const inward = w.side === 'left' ? 1 : -1;
           const baseX = w.x + inward * hw * 0.6;
@@ -231,6 +242,20 @@ function search(req: PlanRequest, through: boolean, viewportWalls: boolean): Pat
           const cost = CLIMB_LATCH_SEC + (a.y - leapY) / climb + JUMP_OVERHEAD_SEC + leap.time + penalty;
           const wall = w.side;
           out.push({ to: bi, takeoffX: baseX, landX: lx, cost, step: (_ra, rb) => ({ kind: 'wallClimb', fromId: aId, wall, toId: bId, landDx: lx - rb }) });
+        }
+      }
+
+      // 2c. 出画再落回：a 是视口底边的地面、有一头贴着屏幕边，b 整个在可见区里（别无他路、又不爬视口边时）。
+      // 只从地面走：站在半空的台面上走到屏幕边就凭空消失，看着像掉进了透明的洞
+      if (screenEdges === 'reenter' && a.platform.semantic === 'edge' && b.y - req.heightPx >= 0 && b.y <= snapshot.viewport.height) {
+        const vw = snapshot.viewport.width;
+        const lx = clamp((b.x0 + b.x1) / 2, Math.max(b.x0, hw * 0.9), Math.min(b.x1, vw - hw * 0.9));
+        const fall = fallTime(b.y + req.heightPx, g);
+        for (const side of ['left', 'right'] as const) {
+          const end = side === 'left' ? a.x0 : a.x1;
+          if (side === 'left' ? end > hw : end < vw - hw) continue;
+          const cost = REENTER_OVERHEAD_SEC + fall + penalty;
+          out.push({ to: bi, takeoffX: end, landX: lx, cost, step: (ra, rb) => ({ kind: 'reenter', fromId: aId, side, takeoffDx: end - ra, toId: bId, landDx: lx - rb }) });
         }
       }
 

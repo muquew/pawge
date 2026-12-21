@@ -163,6 +163,53 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     }
   });
 
+  it('不爬视口边的宠物困在底边、目标悬在半空：走出屏幕边，再从顶上落到目标上（不贴着屏幕边往上爬）', () => {
+    const snap = createSnapshot({
+      viewport: { width: 1280, height: 800 },
+      platforms: [
+        platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }),
+        platform('card', { x: 400, y: 300, width: 400, height: 180 }),
+      ],
+    });
+    const vp = viewportFor(snap);
+    const l = createMotionLocomotion({ heightPx: 72, params: { climbViewportWalls: false }, random: seededRandom(1) });
+    l.spawn(snap, [], vp);
+    const s0 = runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 }).state;
+    expect(s0.anchorPlatformId).toBe(id('ground'));
+    expect(l.navigateToPlatform(id('card'))).toBe(true);
+    let climbed = false;
+    const r = runUntil(l, snap, vp, (s) => {
+      if (s.stance === 'climbing') climbed = true;
+      return s.anchorPlatformId === id('card') && !s.inTransit;
+    }, { maxSec: 30 });
+    expect(r.ok).toBe(true);
+    expect(climbed).toBe(false);
+  });
+
+  it('站上去身子会压住上面的字：那一截台面不站（分段标题紧贴着下面网格的上沿）', () => {
+    const snap = createSnapshot({
+      viewport: { width: 412, height: 800 },
+      platforms: [
+        platform('ground', { x: 0, y: 800, width: 412, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }),
+        // 标题只占左半边，底边离网格上沿 30px（身高 72）
+        platform('title', { x: 16, y: 650, width: 200, height: 40 }, { semantic: 'heading', climbLeft: false, climbRight: false }),
+        platform('grid', { x: 16, y: 720, width: 380, height: 1 }, { climbLeft: false, climbRight: false }),
+      ],
+      walls: [],
+    });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    for (const ratio of [0, 0.5, 1]) {
+      expect(l.navigateToPlatform(id('grid'), { anchorRatio: ratio })).toBe(true);
+      const r = runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('grid') && !s.inTransit, { maxSec: 10 });
+      expect(r.ok).toBe(true);
+      // 半身宽约 27：身子左沿不进标题右沿（216）以左
+      expect(r.state.x - 27 * 0.8).toBeGreaterThanOrEqual(216 - 0.5);
+    }
+  });
+
   it('离屏幕边不到一个身宽的卡片侧墙（手机上通栏卡片）：照样爬，但身子收在屏幕里', () => {
     const snap = createSnapshot({
       viewport: { width: 412, height: 800 },

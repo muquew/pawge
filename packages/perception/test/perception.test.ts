@@ -40,6 +40,19 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     expect(ground).toMatchObject({ semantic: 'edge', material: 'ground' });
   });
 
+  it('贴着视口底边的标题：地面在字下面断开（真实页面上量出来的字的范围）', async () => {
+    fixture(`<h2 id="low" style="position:absolute;left:240px;top:calc(100vh - 52px);margin:0;font:32px/1.2 sans-serif">Low heading</h2>`);
+    r = rig();
+    const s = await r.until((x) => x.platforms.some((p) => p.id === r?.idOf($('#low'))));
+    const words = s.platforms.find((p) => p.id === r?.idOf($('#low')));
+    const ground = s.platforms.find((p) => p.id === GROUND_ID);
+    expect(words).toBeDefined();
+    const x0 = words?.rect.x ?? 0;
+    const x1 = x0 + (words?.rect.width ?? 0);
+    expect(ground?.walkableSegments.length).toBeGreaterThan(0);
+    for (const [a, b] of ground?.walkableSegments ?? []) expect(b <= x0 + 0.5 || a >= x1 - 0.5).toBe(true);
+  });
+
   it('几何：rect 与 getBoundingClientRect 一致（≤ 0.5px），顶边可站立段内缩圆角', async () => {
     fixture(`<div id="card" style="${CARD}">card</div>`);
     r = rig();
@@ -258,6 +271,17 @@ describe('回避区与敏感分级（蓝图 4.1 第 3、4 条）', () => {
     expect(groundSegments(vp, [zone(100, 200, 1240, 500)])).toEqual([[0, 1440]]);
     // 只有留白区会断开地面，别的回避区不会
     expect(groundSegments(vp, [zone(100, 500, 1240, 600, 'sensitiveInput')])).toEqual([[0, 1440]]);
+  });
+
+  it('视口底边那一截有字、标题、按钮时地面在它们下面断开：宠物沿底边走不会压在内容前面', () => {
+    const vp = { width: 1440, height: 900 };
+    const r = (x: number, y: number, w: number, h: number) => ({ x, y, width: w, height: h });
+    // 底边上方 40px 处一行标题：标题下面没有地面，两边空白里还有
+    expect(groundSegments(vp, [], [r(200, 820, 600, 40)])).toEqual([[0, 200], [800, 1440]]);
+    // 字离底边一个身高以上：不影响
+    expect(groundSegments(vp, [], [r(200, 600, 600, 40)])).toEqual([[0, 1440]]);
+    // 整屏宽的段落压着底边：一段地面都不剩
+    expect(groundSegments(vp, [], [r(20, 700, 1400, 260)])).toEqual([]);
   });
 
   it('聚焦的交互控件在交互期间归 activeControl', async () => {

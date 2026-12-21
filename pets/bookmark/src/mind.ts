@@ -43,6 +43,7 @@ function bedFor(ctx: IntentContext): Platform | null {
 const BEDTIME: RoutineChain = {
   id: 'bedtime',
   committed: true,
+  kind: 'rest',
   score: (ctx) => {
     if (ctx.wakeProtected) return 0;
     const night = Math.max(0, (1.0 - ctx.schedule) / 0.62);
@@ -66,6 +67,8 @@ const BEDTIME: RoutineChain = {
 /** Reading session: go and read something for a while, then tidy its clip (no stamping its own reading). */
 const READING: RoutineChain = {
   id: 'readingSession',
+  kind: 'move',
+  cooldownSec: 20,
   score: (ctx) => (ctx.drives.energy > 30 ? 0.05 + ctx.personality.studious * 0.4 : 0) * Math.min(1, ctx.schedule),
   beats: [
     {

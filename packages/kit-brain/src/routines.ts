@@ -1,5 +1,5 @@
 import type { BrainDecision } from '@pawge/contracts';
-import type { IntentContext } from './intents.js';
+import type { ActivityKind, IntentContext } from './intents.js';
 
 /** 习惯链的一拍：产出一个决策，保持 holdSec 秒（导航到达即提前结束）后进入下一拍 */
 export interface RoutineBeat {
@@ -18,6 +18,9 @@ export interface RoutineChain {
    * 互动、社交反馈与触发型意图照样能打断它
    */
   readonly committed?: boolean | undefined;
+  /** 活动类别与冷却，同 IntentDefinition.kind / cooldownSec */
+  readonly kind?: ActivityKind | undefined;
+  readonly cooldownSec?: number | undefined;
 }
 
 /** 一次正在执行的习惯链；beats 之间可通过 memo 传递目标 */
@@ -43,6 +46,8 @@ export const BUILTIN_ROUTINES: ReadonlyArray<RoutineChain> = [
   {
     // 伴读：走到一段文字或标题旁 → 读一会儿 → 有就绪技能就顺手施放 → 伸懒腰
     id: 'readingSession',
+    kind: 'move',
+    cooldownSec: 20,
     score: (ctx) => (ctx.drives.energy > 30 ? 0.05 + ctx.personality.studious * 0.4 : 0) * Math.min(1, ctx.schedule),
     beats: [
       visit,
@@ -60,6 +65,8 @@ export const BUILTIN_ROUTINES: ReadonlyArray<RoutineChain> = [
   {
     // 歇脚：伸懒腰 → 坐下 → 东张西望
     id: 'stretchBreak',
+    kind: 'rest',
+    cooldownSec: 30,
     score: (ctx) => 0.06 + (1 - ctx.drives.energy / 100) * 0.25,
     beats: [
       { id: 'stretch', decide: () => ({ type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.6 }), holdSec: () => 1.8 },
@@ -70,6 +77,7 @@ export const BUILTIN_ROUTINES: ReadonlyArray<RoutineChain> = [
   {
     // 入睡：打哈欠伸懒腰 → 趴下 → 睡着
     id: 'bedtime',
+    kind: 'rest',
     score: (ctx) => (ctx.wakeProtected ? 0 : Math.max(0, (0.9 - ctx.schedule) / 0.55) * 0.6 + Math.max(0, (30 - ctx.drives.energy) / 30) * 0.4),
     beats: [
       { id: 'yawn', decide: () => ({ type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.8 }), holdSec: () => 2 },

@@ -110,6 +110,36 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     expect([...anchors]).toEqual([id('frame'), id('card'), id('note')].map(String));
   });
 
+  it('穿台：脚下台面正下方几像素还有一层（窗口顶边下面的地址栏），先轻跳也不会落回上面那层，来回弹', () => {
+    // 手机官网首页示范窗口：框顶 y 300，框里的地址栏只低 10px，正文标题在更下面。
+    // 以前穿过地址栏前那一下轻跳会越过框顶，落回框顶；框顶再穿到地址栏……两只宠物在窗口顶上一直上下弹
+    const snap = createSnapshot({
+      platforms: [
+        platform('frame', { x: 20, y: 300, width: 372, height: 600 }, { climbLeft: false, climbRight: false, perch: 'preferred' }),
+        platform('bar', { x: 100, y: 310, width: 265, height: 23 }, { climbLeft: false, climbRight: false }),
+        platform('title', { x: 44, y: 400, width: 200, height: 35 }, { climbLeft: false, climbRight: false }),
+      ],
+      walls: [],
+    });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    expect(l.getState().anchorPlatformId).toBe(id('frame'));
+    expect(l.navigateToPlatform(id('title'), { anchorRatio: 0.8 })).toBe(true);
+    const landings: string[] = [];
+    let last: string | null = String(id('frame'));
+    const r = runUntil(l, snap, vp, (s) => {
+      const a = s.anchorPlatformId === null ? null : String(s.anchorPlatformId);
+      if (a !== null && a !== last) landings.push(a);
+      last = a ?? last;
+      return s.anchorPlatformId === id('title') && !s.inTransit;
+    }, { maxSec: 10 });
+    expect(r.ok).toBe(true);
+    expect(landings).not.toContain(String(id('frame')));
+    expect(landings.length).toBeLessThanOrEqual(2);
+  });
+
   it('abortTransit：攀爬途中松手掉回地面', () => {
     const snap = createSnapshot({ platforms: [ground, box] });
     const vp = viewportFor(snap);

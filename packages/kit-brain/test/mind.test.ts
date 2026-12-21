@@ -175,34 +175,78 @@ describe('LifeMind：技能、习惯链与扩展', () => {
     expect(seen.join(',')).toContain('visit');
   });
 
-  it('committed 习惯链：走在半路不会被别的念头抢走，走到了才接下一拍', () => {
-    // 两个候选分数接近：不加 committed 时，每次评估都有机会换成“跳舞”
+  it('走在路上不改主意：去某处的那一拍走到（或走不过去）之前不被别的念头抢走；committed 习惯链原地那一拍也不被抢', () => {
+    // 两个候选分数接近：以前每次评估都有机会半路换成“跳舞”，宠物走到一半掉头
     const dance: IntentDefinition = { id: 'dance', score: () => 0.9, decide: () => ({ type: 'pose', pose: 'cheer', expression: 'joy', gaze: null, durationSec: 2 }), holdSec: () => 2 };
-    const chain = (committed: boolean): RoutineChain => ({
+    const chain = (committed: boolean, first: RoutineChain['beats'][number]): RoutineChain => ({
       id: 'trip',
       committed,
       score: () => 1,
-      beats: [
-        { id: 'go', decide: () => ({ type: 'navigate', targetPlatformId: entityId('card-a'), speed: 'walk' }), holdSec: () => 40 },
-        { id: 'rest', decide: () => ({ type: 'pose', pose: 'sit', expression: 'neutral', gaze: null, durationSec: 3 }), holdSec: () => 3 },
-      ],
+      beats: [first, { id: 'rest', decide: () => ({ type: 'pose', pose: 'sit', expression: 'neutral', gaze: null, durationSec: 3 }), holdSec: () => 3 }],
     });
+    const go = { id: 'go', decide: () => ({ type: 'navigate', targetPlatformId: entityId('card-a'), speed: 'walk' }) as const, holdSec: () => 40 };
+    const ponder = { id: 'ponder', decide: () => ({ type: 'pose', pose: 'look', expression: 'curious', gaze: null, durationSec: 40 }) as const, holdSec: () => 40 };
     // 一直走在路上（inTransit），没到 card-a
     const walking: LocomotionSnapshot = { ...LOCO, inTransit: true };
-    const lost = (committed: boolean): number => {
+    const lost = (c: RoutineChain, first: string): number => {
       let swaps = 0;
       for (let seed = 1; seed <= 6; seed++) {
-        const m = make(seed, { intents: [dance], routines: [chain(committed)], builtinRoutines: false, disableIntents: ['visitInterestingElement', 'idleObserve', 'patrolPlatform', 'restSit', 'peekOccluder', 'performSignatureSkill', 'followPointer', 'sleep'] });
+        const m = make(seed, { intents: [dance], routines: [c], builtinRoutines: false, disableIntents: ['visitInterestingElement', 'idleObserve', 'patrolPlatform', 'restSit', 'peekOccluder', 'performSignatureSkill', 'followPointer', 'sleep'] });
         let started = false;
         run(m, 30, { loco: walking }, (r) => {
-          if (r.decision?.type === 'navigate') started = true;
+          if (r.inspect.action === first) started = true;
           else if (started && r.decision?.type === 'pose' && r.decision.pose === 'cheer') swaps++;
         });
       }
       return swaps;
     };
-    expect(lost(false)).toBeGreaterThan(0);
-    expect(lost(true)).toBe(0);
+    expect(lost(chain(false, go), 'go')).toBe(0);
+    expect(lost(chain(false, ponder), 'ponder')).toBeGreaterThan(0);
+    expect(lost(chain(true, ponder), 'ponder')).toBe(0);
+  });
+
+  it('活动配比：一直在走，歇着的意图分数被抬上来、走动的被压下去；窄屏上走动配比更低', () => {
+    const walk: IntentDefinition = { id: 'walk', kind: 'move', score: () => 0.6, decide: () => ({ type: 'wanderPlatform', offsetRatio: 0.5, speed: 'walk' }), holdSec: () => 3 };
+    const sit: IntentDefinition = { id: 'sit', kind: 'rest', score: () => 0.35, decide: () => ({ type: 'pose', pose: 'sit', expression: 'neutral', gaze: null, durationSec: 3 }), holdSec: () => 3 };
+    const only = { intents: [walk, sit], builtinRoutines: false, disableIntents: ['visitInterestingElement', 'idleObserve', 'patrolPlatform', 'restSit', 'peekOccluder', 'performSignatureSkill', 'followPointer', 'sleep', 'greetPeer', 'evadeAvoidZone'] as const };
+    const scores = (o: Parameters<typeof run>[2]): Record<string, number> => {
+      const m = make(3, { ...only, disableIntents: [...only.disableIntents] });
+      const outs = run(m, 240, o);
+      const last = outs.findLast((r) => (r.inspect.intentScores?.length ?? 0) > 0);
+      return Object.fromEntries((last?.inspect.intentScores ?? []).map((x) => [x.id, x.score]));
+    };
+    // 一直在走（运动层报着速度）：走了四分钟，坐下来的分数反超
+    const moving = scores({ loco: { ...LOCO, vx: 60 } });
+    expect(moving['sit'] ?? 0).toBeGreaterThan(moving['walk'] ?? 0);
+    // 一直站着不动：走一走的分数更高
+    const still = scores({});
+    expect(still['walk'] ?? 0).toBeGreaterThan(still['sit'] ?? 0);
+    // 窄屏同样一直在走：走动被压得更低
+    const narrow = scores({ loco: { ...LOCO, vx: 60 }, snap: createSnapshot({ viewport: { width: 400, height: 800 } }) });
+    expect(narrow['walk'] ?? 0).toBeLessThan(moving['walk'] ?? 0);
+  });
+
+  it('冷却：意图开始一次之后 cooldownSec 内不再被选', () => {
+    let n = 0;
+    const wave: IntentDefinition = { id: 'waveOnce', kind: 'social', cooldownSec: 60, score: () => 5, decide: () => { n++; return { type: 'pose', pose: 'wave', expression: 'happy', gaze: null, durationSec: 1 }; }, holdSec: () => 1 };
+    const m = make(4, { intents: [wave] });
+    run(m, 50);
+    expect(n).toBe(1);
+    run(m, 20);
+    expect(n).toBe(2);
+  });
+
+  it('碰面才打招呼：同伴一直待在旁边不会隔一阵就挥一次手', () => {
+    const peer: PetPeerInfo = { slotId: 'b', petId: 'chameleon', x: 360, y: 800, facing: -1, stance: 'grounded', anchorPlatformId: entityId('ground'), action: 'idle', expression: 'neutral', bounds: null };
+    const m = make(5, { personality: { social: 1 }, disableIntents: ['greetPeer'] });
+    const greets = (outs: Out[]): number => outs.filter((r) => r.inspect.intent === 'greetPeer' && r.decision?.type === 'pose').length;
+    const first = run(m, 10, { peers: [peer] });
+    expect(greets(first)).toBe(1);
+    // 两分钟一直在一块（超过 90 秒的问候冷却）：不再挥手
+    expect(greets(run(m, 120, { peers: [peer] }))).toBe(0);
+    // 分开后再碰面：再打一次招呼
+    run(m, 2, { peers: [{ ...peer, x: 1200 }] });
+    expect(greets(run(m, 5, { peers: [peer] }))).toBe(1);
   });
 
   it('自定义意图参与打分（可扩展 Utility AI）', () => {

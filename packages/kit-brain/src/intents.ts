@@ -48,7 +48,17 @@ export interface IntentDefinition {
    * 打断当前的普通活动。用于对访客举动的即时反应（读完一节、指针停在旁边、切到新页面），score 与 decide 必须很便宜
    */
   readonly instant?: boolean | undefined;
+  /**
+   * 这是哪一类活动（见 LifeMindConfig.balance）：大脑按最近一段时间里歇着、走动、表演、社交各占多少来调它的分，
+   * 某一类做多了就少做。不填的意图（例如躲开留白区）不参与平衡
+   */
+  readonly kind?: ActivityKind | undefined;
+  /** 开始一次之后至少隔多久才会再选它（秒） */
+  readonly cooldownSec?: number | undefined;
 }
+
+/** 活动的四类：歇着（坐、看、读、睡）、走动、表演技能、和同伴或访客打招呼 */
+export type ActivityKind = 'rest' | 'move' | 'skill' | 'social';
 
 export type BuiltinIntentId =
   | 'evadeAvoidZone' | 'sleep' | 'restSit' | 'patrolPlatform' | 'visitInterestingElement'
@@ -72,6 +82,11 @@ export function nearPeer(ctx: IntentContext, range = 260): PetPeerInfo | null {
     }
   }
   return best;
+}
+
+/** 走过去找同伴的距离：桌面上 420px；窄屏上两只几乎总在 420px 以内，按屏宽的 45% 算 */
+export function greetReach(ctx: IntentContext): number {
+  return Math.min(420, ctx.snapshot.viewport.width * 0.45);
 }
 
 function readySkill(ctx: IntentContext): SkillReadiness | null {
@@ -113,6 +128,7 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     },
     decide: () => ({ type: 'sleep' }),
     holdSec: () => 60,
+    kind: 'rest',
   },
   {
     id: 'restSit',
@@ -122,12 +138,14 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
       return { type: 'pose', pose: tired ? 'lie' : 'sit', expression: tired ? 'sleepy' : 'neutral', gaze: gazeAtPointer(ctx), durationSec: 5 + ctx.random() * 7 };
     },
     holdSec: () => 6,
+    kind: 'rest',
   },
   {
     id: 'patrolPlatform',
     score: (ctx) => (ctx.anchor() ? 0.12 + ctx.personality.playful * 0.25 + e(ctx.drives) * 0.2 : 0) * ctx.schedule,
     decide: (ctx) => ({ type: 'wanderPlatform', offsetRatio: 0.1 + ctx.random() * 0.8, speed: ctx.drives.energy > 80 && ctx.random() < 0.25 ? 'run' : 'walk' }),
     holdSec: () => 4,
+    kind: 'move',
   },
   {
     id: 'visitInterestingElement',
@@ -138,6 +156,7 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
       return { type: 'navigate', targetPlatformId: target.id, speed: ctx.drives.energy > 85 && ctx.random() < 0.3 ? 'run' : 'walk', expression: 'curious' };
     },
     holdSec: () => 20,
+    kind: 'move',
   },
   {
     id: 'peekOccluder',
@@ -151,6 +170,8 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
       return occ ? { type: 'peek', occluderId: occ.id, durationSec: 3 + ctx.random() * 4 } : null;
     },
     holdSec: () => 8,
+    kind: 'rest',
+    cooldownSec: 12,
   },
   {
     id: 'performSignatureSkill',
@@ -165,18 +186,22 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
       return s ? { type: 'castSkill', skillId: s.meta.id, targetPlatformId: s.bestTargetId } : null;
     },
     holdSec: () => 6,
+    kind: 'skill',
   },
   {
     id: 'greetPeer',
-    score: (ctx) => (nearPeer(ctx, 420) ? 0.1 + ctx.personality.social * 0.45 : 0),
+    score: (ctx) => (nearPeer(ctx, greetReach(ctx)) ? 0.1 + ctx.personality.social * 0.45 : 0),
     decide: (ctx) => {
-      const p = nearPeer(ctx, 420);
+      const p = nearPeer(ctx, greetReach(ctx));
       if (!p) return null;
       return p.anchorPlatformId !== null && p.anchorPlatformId !== ctx.loco.anchorPlatformId
         ? { type: 'navigate', targetPlatformId: p.anchorPlatformId, speed: 'walk', expression: 'happy' }
         : { type: 'pose', pose: 'wave', expression: 'happy', gaze: { x: p.x, y: p.y - 40 }, durationSec: 1.8 };
     },
     holdSec: () => 6,
+    kind: 'social',
+    // 两只一直待在一块（手机屏幕上总是“在旁边”）时不能隔几秒就跑过去挥一次手
+    cooldownSec: 60,
   },
   {
     id: 'followPointer',
@@ -193,6 +218,8 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
       return { type: 'wanderPlatform', offsetRatio: Math.min(0.95, Math.max(0.05, ratio)), speed: 'walk' };
     },
     holdSec: () => 3,
+    kind: 'move',
+    cooldownSec: 8,
   },
   {
     id: 'idleObserve',
@@ -202,6 +229,7 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
       return { type: 'pose', pose: reading ? 'read' : 'look', expression: reading ? 'focused' : 'curious', gaze: gazeAtPointer(ctx), durationSec: 3 + ctx.random() * 4 };
     },
     holdSec: () => 4,
+    kind: 'rest',
   },
 ];
 
@@ -257,5 +285,6 @@ export function skillHabitIntent(o: SkillIntentOptions & { readonly weight?: num
       return s ? { type: 'castSkill', skillId: s.meta.id, targetPlatformId: s.bestTargetId } : null;
     },
     holdSec: () => 6,
+    kind: 'skill',
   };
 }

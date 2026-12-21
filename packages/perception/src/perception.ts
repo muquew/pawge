@@ -18,6 +18,7 @@ import {
   GROUND_ID,
   GROUND_KEEP_CLEAR_BAND_PX,
   GROUND_MIN_SEGMENT_PX,
+  MIN_SEGMENT_PX,
   MAX_STICKY_REMEASURE,
   NEAR_VIEWPORT_RATIO,
   STORM_CALM_MS,
@@ -27,7 +28,7 @@ import {
 } from './constants.js';
 import { IdleRunner } from './idle.js';
 import { detectModal, type ModalState } from './modal.js';
-import { clipOf, intersect, recomputeClip, translateSubtree, walkableSegments, type Entity, type Scroller } from './model.js';
+import { clipOf, inkBox, intersect, recomputeClip, subtractSpan, translateSubtree, walkableSegments, type Entity, type Scroller } from './model.js';
 import { Scanner } from './scanner.js';
 import { supportsCompositeAdd } from './shared/waapi.js';
 import { SignalTracker } from './signals.js';
@@ -281,7 +282,13 @@ export class DomPerception implements PerceptionController {
     }, { passive: true, signal });
     for (const type of ['transitionend', 'animationend'] as const) {
       doc.addEventListener(type, (e) => {
-        if (e.target instanceof Element) this.#markDirty(e.target);
+        const t = e.target;
+        if (t instanceof Element) {
+          this.#markDirty(t);
+          // 一段位移动画（入场时整块滑上来）连同整棵子树一起挪了位置，而子树里的元素尺寸没变、不会触发 ResizeObserver：
+          // 只重测它自己，里面的标题、按钮就一直停在动画途中的位置（手机首页示范窗口里的台面整体偏下 18px）
+          if (t.childElementCount > 0 && movesBoxes(e)) this.#dirtyRoots.add(t);
+        }
         this.#idle.schedule();
       }, { capture: true, passive: true, signal });
     }
@@ -628,19 +635,32 @@ export class DomPerception implements PerceptionController {
       { side: 'right', x: vp.width, top: 0, bottom: vp.height },
     ];
     const staticAvoid: Array<PageSnapshot['avoidZones'][number]> = [];
+    // 吸在视口上的页头、留白区：页面滚到它们底下的台面顶边看不见，宠物站上去就压在页头上
+    const covers: Rect2D[] = [];
+    for (const e of this.#entities.values()) {
+      if (!e.near || !(e.fixed || e.sticky) || !(e.occluder?.alwaysFront === true || e.avoid === 'keepClear')) continue;
+      const v = intersect(e.layout, clipOf(e.scrollParent));
+      if (v.width > 0 && v.height > 0) covers.push(v);
+    }
     for (const e of this.#entities.values()) {
       if (!e.near) continue;
       const clip = clipOf(e.scrollParent);
       const visible = intersect(e.layout, clip);
       if (e.platform && visible.width > 0 && visible.height > 0) {
         const p = e.platform;
-        const segs = walkableSegments(visible, e.layout, clip, p.borderRadius);
+        // 纯文字块：台面就是字（见 PlatformInfo.ink）
+        const ink = p.ink ? inkBox(e.layout, p.ink) : null;
+        const shown = ink ? intersect(ink.rect, clip) : visible;
+        let segs = ink
+          ? walkableSegments(shown, { x: ink.x0, y: ink.rect.y, width: ink.x1 - ink.x0, height: ink.rect.height }, clip, 0)
+          : walkableSegments(visible, e.layout, clip, p.borderRadius);
+        if (!e.fixed) segs = uncovered(segs, ink ? ink.rect.y : e.layout.y, covers);
         const climbLeft = p.climbable && !e.fixed && e.layout.x >= clip.x && e.layout.x <= clip.x + clip.width;
         const climbRight = p.climbable && !e.fixed && e.layout.x + e.layout.width >= clip.x && e.layout.x + e.layout.width <= clip.x + clip.width;
-        platforms.push({
+        if (shown.width > 0 && shown.height > 0) platforms.push({
           id: e.id,
           scrollParentId: e.scrollParent?.id ?? null,
-          rect: visible,
+          rect: shown,
           walkableSegments: segs,
           semantic: p.semantic,
           material: p.material,
@@ -760,4 +780,24 @@ export function groundSegments(vp: { readonly width: number; readonly height: nu
     segs = next;
   }
   return segs.filter(([a, b]) => b - a >= GROUND_MIN_SEGMENT_PX);
+}
+
+/** 会挪动盒子的过渡属性；动画结束事件不说动了哪些属性，一律当作挪动过 */
+const BOX_PROPERTY = /^(transform|translate|rotate|scale|top|left|right|bottom|inset|margin|padding|width|height|font-size|line-height|letter-spacing)/;
+
+function movesBoxes(e: Event): boolean {
+  const prop = (e as Partial<TransitionEvent>).propertyName;
+  return typeof prop !== 'string' || BOX_PROPERTY.test(prop);
+}
+
+/** 顶边落在吸顶页头里、或紧贴在它下面（宠物站上去身子就伸进页头）的那几段不能站 */
+const COVER_ROOM_PX = 40;
+
+function uncovered(segs: Array<readonly [number, number]>, top: number, covers: ReadonlyArray<Rect2D>): Array<readonly [number, number]> {
+  let out = segs;
+  for (const c of covers) {
+    if (top < c.y - 1 || top > c.y + c.height + COVER_ROOM_PX) continue;
+    out = subtractSpan(out, c.x, c.x + c.width, MIN_SEGMENT_PX);
+  }
+  return out;
 }

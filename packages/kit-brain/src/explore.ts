@@ -89,13 +89,18 @@ function overlaps(a: Rect2D, b: Rect2D): boolean {
 /** “有趣的元素”打分：语义偏好 × 去重衰减 × 防乒乓 × perch（preferred ×1.8，never 剔除）× 长期偏好语义 ×1.25 × 距离 */
 export function scorePlatforms(snapshot: PageSnapshot, mem: ExploreMemory, o: InterestOptions): Array<{ readonly platform: Platform; readonly score: number }> {
   const out: Array<{ platform: Platform; score: number }> = [];
+  const vw = snapshot.viewport.width;
+  const vh = snapshot.viewport.height;
   for (const p of snapshot.platforms) {
     if (p.perch === 'never' || p.walkableSegments.length === 0 || p.id === o.anchorId) continue;
     // 正承受效果的平台不得被选为新的跳跃或攀爬目标（蓝图 5.7 第 4 条）
     if (p.effectOffset !== null) continue;
     const seg = p.walkableSegments[0];
     const cx = seg ? (seg[0] + seg[1]) / 2 : p.rect.x + p.rect.width / 2;
-    if (snapshot.avoidZones.some((z) => overlaps(o.bodyRect(cx, p.rect.y), z.rect))) continue;
+    const body = o.bodyRect(cx, p.rect.y);
+    // 只去看得见的地方：站上去整个身子都在屏幕里（感知会扫到视口外半屏的元素，那些地方去了也看不见它）
+    if (body.y < -4 || p.rect.y > vh + 0.5 || cx < 0 || cx > vw) continue;
+    if (snapshot.avoidZones.some((z) => overlaps(body, z.rect))) continue;
     let score = (o.interests[p.semantic] ?? 1) * semanticAffinity(p.semantic, o.personality);
     score *= mem.repeatDecay(p.id) * mem.pingPongDecay(p.semantic);
     if (p.perch === 'preferred') score *= 1.8;

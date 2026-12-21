@@ -24,6 +24,9 @@ export const HIDE_AND_PEEK: IntentDefinition = {
     return occ ? { type: 'peek', occluderId: occ.id, durationSec: 4 + ctx.random() * 5 } : null;
   },
   holdSec: () => 9,
+  // watching from behind a card is resting, for a chameleon; it picks a new card now and then, not every few seconds
+  kind: 'rest',
+  cooldownSec: 15,
 };
 
 /** Shy camouflage: poked a lot or flung about, it blends into the background (or just freezes). */

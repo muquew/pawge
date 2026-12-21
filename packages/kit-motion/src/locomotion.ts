@@ -53,6 +53,11 @@ interface Flight {
   onlyTarget?: boolean | undefined;
   /** 穿台下落：不再落回刚离开的这张台面 */
   readonly passThroughId?: EntityId | undefined;
+  /**
+   * 穿台下落只落在这条线以下：起跳前那一下轻跳会越过离开的台面上方几像素的另一层（窗口顶边下面紧挨着的地址栏），
+   * 落回去就成了两层之间来回弹
+   */
+  readonly landBelowY?: number | undefined;
 }
 
 /**
@@ -704,12 +709,13 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   #launch(vx: number, vy: number, targetId: EntityId | null, thrown: boolean, passThroughId?: EntityId): void {
     const s = this.#cur;
+    const fromY = s.y;
     s.stance = 'airborne';
     s.anchor = null;
     this.#anchorRect = null;
     s.vx = vx;
     s.vy = vy;
-    this.#flight = passThroughId === undefined ? { targetId, thrown } : { targetId, thrown, passThroughId };
+    this.#flight = passThroughId === undefined ? { targetId, thrown } : { targetId, thrown, passThroughId, landBelowY: fromY };
   }
 
   #fall(thrown: boolean): void {
@@ -1026,6 +1032,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       if (top < prevY - 0.001 || top > s.y || !standable(p)) continue;
       if (flight?.onlyTarget && p.id !== flight.targetId) continue;
       if (p.id === flight?.passThroughId) continue;
+      if (flight?.landBelowY !== undefined && top <= flight.landBelowY + 0.5) continue;
       if (segmentAt(p, s.x) < 0) continue;
       if (!best || top < best.rect.y) best = p;
     }

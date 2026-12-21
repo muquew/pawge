@@ -24,12 +24,69 @@ import {
   MIN_PLATFORM_WIDTH,
   NEAR_VIEWPORT_RATIO,
 } from './constants.js';
-import { recomputeClip, type Entity, type PlatformInfo, type Scroller } from './model.js';
+import { recomputeClip, type Entity, type Ink, type PlatformInfo, type Scroller } from './model.js';
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'HEAD', 'TITLE', 'BASE', 'SOURCE', 'TRACK', 'PARAM', 'BR', 'WBR', 'OPTION', 'OPTGROUP', 'DATALIST', 'MAP', 'AREA', 'SLOT']);
 /** 不需要底色边框也算平台的块级语义元素 */
 const BLOCK_PLATFORM_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'IMG', 'SVG', 'PICTURE', 'CANVAS', 'TABLE', 'FIGURE', 'BUTTON', 'SUMMARY', 'DT', 'DD', 'HR']);
 const REPLACED = new Set(['IMG', 'SVG', 'CANVAS', 'PICTURE', 'VIDEO', 'IFRAME', 'OBJECT', 'EMBED']);
+/** 没有可见外框时只算字的文字块（见 PlatformInfo.ink）；表格、插图、分隔线等结构元素照元素框算 */
+const INK_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'DT', 'DD', 'SUMMARY', 'BUTTON']);
+/** 量字时最多走多少个节点：再多就是个大容器，照元素框算 */
+const INK_MAX_NODES = 120;
+/** 行内的可见替换元素：图标、行内图片也算“字” */
+const INK_MEDIA = new Set(['IMG', 'SVG', 'CANVAS', 'PICTURE', 'VIDEO', 'INPUT', 'SELECT', 'TEXTAREA']);
+
+/**
+ * 文字块里字实际占的范围（相对元素框 r）：逐个文本节点取行盒，行内图片取自身框。
+ * 只用 Range 量几何，从不读文字内容（隐私测试数着 data / textContent 的读取次数）
+ */
+export function inkOf(el: Element, r: DOMRect): Ink | null {
+  const doc = el.ownerDocument;
+  const view = doc.defaultView;
+  if (!view) return null;
+  const walker = doc.createTreeWalker(el, view.NodeFilter.SHOW_TEXT | view.NodeFilter.SHOW_ELEMENT);
+  const range = doc.createRange();
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  // 第一行：最靠上的一个行盒，以及与它竖向大半重叠的同行行盒
+  let ft = Infinity;
+  let fb = Infinity;
+  let fl = Infinity;
+  let fr = -Infinity;
+  const add = (q: DOMRectReadOnly): void => {
+    if (q.width < 1 || q.height < 2) return;
+    x0 = Math.min(x0, q.left);
+    x1 = Math.max(x1, q.right);
+    y0 = Math.min(y0, q.top);
+    y1 = Math.max(y1, q.bottom);
+    if (q.top < ft - 0.5 && q.bottom <= ft + 0.5) {
+      // 完全在原第一行上方：它才是第一行
+      ft = q.top;
+      fb = q.bottom;
+      fl = q.left;
+      fr = q.right;
+    } else if (q.top < fb - (fb - ft) * 0.4) {
+      ft = Math.min(ft, q.top);
+      fl = Math.min(fl, q.left);
+      fr = Math.max(fr, q.right);
+    }
+  };
+  let n = 0;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (++n > INK_MAX_NODES) return null;
+    if (node.nodeType === 3) {
+      range.selectNodeContents(node);
+      for (const q of range.getClientRects()) add(q);
+    } else if (INK_MEDIA.has((node as Element).tagName.toUpperCase())) {
+      for (const q of (node as Element).getClientRects()) add(q);
+    }
+  }
+  if (!(x1 > x0) || !(fr > fl)) return null;
+  return { l: x0 - r.x, t: y0 - r.y, r: x1 - r.x, b: y1 - r.y, fl: fl - r.x, fr: fr - r.x };
+}
 
 interface Ctx {
   readonly scroller: Scroller | null;
@@ -151,6 +208,8 @@ export class Scanner {
     e.layout.width = r.width;
     e.layout.height = r.height;
     e.dirty = false;
+    // 尺寸变了，文字随之重排：字的范围也重量
+    if (e.platform?.ink) e.platform = { ...e.platform, ink: inkOf(el, r) ?? e.platform.ink };
     const s = this.#w.scrollerByElement.get(el);
     if (s) this.#measureScroller(s, el, r);
   }
@@ -376,6 +435,7 @@ export class Scanner {
     const mat = materialOf(el, style, semantic);
     const surface = surfaceColorOf(el, (e) => this.#style(e), this.#pageBg);
     const perchAttr = el.getAttribute('data-pawge-perch');
+    const ink = (semantic === 'heading' || semantic === 'text' || semantic === 'code' || semantic === 'control') && INK_TAGS.has(el.tagName.toUpperCase()) && !hasVisualBox(style) ? inkOf(el, r) : null;
     return {
       semantic,
       material: mat.material,
@@ -393,7 +453,9 @@ export class Scanner {
         compositeAdd: this.#w.compositeAdd,
         solidBackground: surface[3] >= 250,
       }),
-      climbable: r.height >= 40 && r.width >= 48,
+      // 看不见外框的文字块没有墙可爬
+      climbable: ink === null && r.height >= 40 && r.width >= 48,
+      ink,
     };
   }
 }

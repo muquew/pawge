@@ -1,7 +1,7 @@
 import type { BrainDecision, EntityId, LocomotionSnapshot, MindAdapter, PageSnapshot, PlatformSemantic, Rect2D, StageInteractionEvent, SynthSoundPreset } from '@pawge/contracts';
 import { addAffinity, catchUpOffline, clamp100, evolveDrives, INITIAL_DRIVES, physicsCoupling, settleAffinity, type Activity, type AffinityLedger, type Drives } from './drives.js';
 import { ExploreMemory, scorePlatforms } from './explore.js';
-import { BUILTIN_INTENTS, nearPeer, type BuiltinIntentId, type IntentContext, type IntentDefinition } from './intents.js';
+import { BUILTIN_INTENTS, nearPeer, type ActivityKind, type BuiltinIntentId, type IntentContext, type IntentDefinition } from './intents.js';
 import { favoriteOf, freshLedger, MAX_REMEMBERED_PEERS, parseMemory, type MindMemoryV1 } from './memory.js';
 import { normalizePersonality, type Personality } from './personality.js';
 import { BUILTIN_ROUTINES, type RoutineChain, type RoutineRun } from './routines.js';
@@ -27,8 +27,25 @@ export interface LifeMindConfig {
   readonly builtinRoutines?: boolean | undefined;
   /** 离开多久回来算“久别重逢”（小时），默认 4 */
   readonly reunionAfterHours?: number | undefined;
+  /**
+   * 活动配比：最近约一分半钟里歇着、走动、表演、社交各该占多少（加起来约等于 1）。某一类做得比配比多，它的意图分数就往下压，
+   * 做得少就往上抬，于是宠物走一阵会停下来歇歇，而不是一直在页面上跑。窄屏（可见宽 < 600px）上走动的配比再打七五折
+   */
+  readonly balance?: Partial<Readonly<Record<ActivityKind, number>>> | undefined;
   readonly random?: (() => number) | undefined;
 }
+
+/** 默认活动配比：大半时间歇着（坐、看、读），三成走动，表演与社交是点缀 */
+export const DEFAULT_BALANCE: Readonly<Record<ActivityKind, number>> = { rest: 0.55, move: 0.3, skill: 0.08, social: 0.07 };
+/** 配比统计的时间常数（秒） */
+export const BALANCE_WINDOW_SEC = 90;
+/** 配比偏差到分数倍率的增益，与倍率上下限 */
+export const BALANCE_GAIN = 0.8;
+export const BALANCE_MIN = 0.3;
+export const BALANCE_MAX = 2.5;
+/** 窄屏：走动配比的折扣（腾出来的给歇着） */
+export const NARROW_PX = 600;
+export const NARROW_MOVE_SCALE = 0.75;
 
 /** Utility AI 决策周期（蓝图 8.4：2.8 – 5.0s） */
 export const TICK_MIN_SEC = 2.8;
@@ -86,6 +103,13 @@ export class LifeMind implements MindAdapter {
   readonly #routines: ReadonlyArray<RoutineChain>;
   readonly #reunionMs: number;
   readonly #random: () => number;
+  readonly #balance: Readonly<Record<ActivityKind, number>>;
+  /** 最近一段时间里四类活动各占多少（指数滑动平均） */
+  #share: Record<ActivityKind, number>;
+  /** 各意图 / 习惯链最近一次开始的时刻（冷却用） */
+  readonly #started = new Map<string, number>();
+  /** 上一帧在问候范围内的同伴：只在“碰面”那一刻打招呼 */
+  #nearPeers = new Set<string>();
 
   #drives: Drives = { ...INITIAL_DRIVES };
   #ledger: AffinityLedger = freshLedger(0);
@@ -131,6 +155,10 @@ export class LifeMind implements MindAdapter {
     this.#reunionMs = (config.reunionAfterHours ?? 4) * 3_600_000;
     const random = config.random;
     this.#random = random ?? (() => Math.random());
+    const b = { ...DEFAULT_BALANCE, ...config.balance };
+    const total = b.rest + b.move + b.skill + b.social;
+    this.#balance = total > 0 ? { rest: b.rest / total, move: b.move / total, skill: b.skill / total, social: b.social / total } : DEFAULT_BALANCE;
+    this.#share = { ...this.#balance };
   }
 
   // ───────────── 记忆 ─────────────
@@ -213,6 +241,9 @@ export class LifeMind implements MindAdapter {
     this.#firstMeet = false;
     this.#reunionPending = false;
     this.#cueTarget = null;
+    this.#share = { ...this.#balance };
+    this.#started.clear();
+    this.#nearPeers.clear();
   }
 
   // ───────────── 外部输入：交互响应表（蓝图 8.4 第 2 条） ─────────────
@@ -350,6 +381,7 @@ export class LifeMind implements MindAdapter {
     const moving = Math.abs(loco.vx) > 5 || loco.stance !== 'grounded' || loco.inTransit;
     const activity: Activity = this.#asleep ? 'sleep' : this.#current?.decision.type === 'pose' && this.#current.decision.pose === 'lie' ? 'nap' : moving ? 'move' : 'still';
     evolveDrives(this.#drives, dt, activity, c, this.#p, !moving && !this.#asleep, routeChanged || signals.routeJustChanged);
+    this.#trackShare(dt, moving);
     settleAffinity(this.#drives, this.#ledger, this.#nowMs);
     decayStimuli(this.#stimuli, dt);
     this.#wakeProtect = Math.max(0, this.#wakeProtect - dt);
@@ -456,9 +488,14 @@ export class LifeMind implements MindAdapter {
       return { id: 'hostCue', decision: { type: 'pose', pose: 'cheer', expression: 'happy', gaze: null, durationSec: 1.8 }, sound: 'chirp' };
     }
 
-    // 同伴 < 260px：转向挥手、啾鸣（P2 社交）；隔一天以上再见是“老朋友重逢”
+    // 同伴走到 260px 以内（刚碰面）：转向挥手、啾鸣（P2 社交）；隔一天以上再见是“老朋友重逢”。
+    // 一直待在一块不算碰面，不然窄屏上两只隔一会儿就互相挥一次手
     const peer = nearPeer(ctx, GREET_RANGE_PX);
-    if (peer && this.#random() < 0.2 + this.#p.social * 0.8) {
+    const near = new Set<string>();
+    for (const q of ctx.peers) if (Math.hypot(q.x - loco.x, q.y - loco.y) < GREET_RANGE_PX) near.add(q.slotId);
+    const met = peer !== null && !this.#nearPeers.has(peer.slotId);
+    this.#nearPeers = near;
+    if (peer && met && this.#random() < 0.2 + this.#p.social * 0.8) {
       const last = this.#greeted.get(peer.slotId);
       if (last === undefined || this.#t - last > GREET_COOLDOWN_SEC) {
         this.#greeted.set(peer.slotId, this.#t);
@@ -513,6 +550,9 @@ export class LifeMind implements MindAdapter {
     if (this.#tick > 0 && !done) return null;
     if (this.#tick > 0 && done && cur === null) return null;
     if (!done && this.#current?.routine?.chain.committed === true) return null;
+    // 走在路上不改主意：到了（或走不过去）再想下一件事，免得走到一半掉头
+    const goingTo = this.#current?.decision.type;
+    if (!done && (goingTo === 'navigate' || goingTo === 'wanderPlatform') && ctx.loco.inTransit) return null;
     this.#tick = TICK_MIN_SEC + this.#random() * (TICK_MAX_SEC - TICK_MIN_SEC);
     return this.#chooseUtility(ctx, done ? null : (this.#current?.id ?? null));
   }
@@ -529,6 +569,7 @@ export class LifeMind implements MindAdapter {
       this.#current = { id: intent.id, decision: d, t: 0, hold: intent.holdSec(ctx), routine: null };
       this.#tick = TICK_MIN_SEC + this.#random() * (TICK_MAX_SEC - TICK_MIN_SEC);
       if (this.#streak?.id !== intent.id) this.#streak = { id: intent.id, since: this.#t };
+      this.#started.set(intent.id, this.#t);
       return d;
     }
     return null;
@@ -537,7 +578,8 @@ export class LifeMind implements MindAdapter {
   #finished(cur: Current, ctx: IntentContext): boolean {
     if (cur.t >= cur.hold) return true;
     const d = cur.decision;
-    if (d.type === 'navigate' && cur.t > 0.5) return ctx.loco.anchorPlatformId === d.targetPlatformId && !ctx.loco.inTransit;
+    // 到了，或运动层放弃了（路不通、目标被滚走）：都算这一步结束，不原地站满 25 秒
+    if (d.type === 'navigate' && cur.t > 0.5) return !ctx.loco.inTransit && ctx.loco.stance === 'grounded';
     if (d.type === 'wanderPlatform' && cur.t > 0.5) return !ctx.loco.inTransit;
     return false;
   }
@@ -559,19 +601,22 @@ export class LifeMind implements MindAdapter {
     type Cand = { id: string; score: number; intent: IntentDefinition | null; routine: RoutineChain | null };
     const cands: Cand[] = [];
     const streakPenalty = (id: string): number => (this.#streak?.id === id && id !== 'sleep' && this.#t - this.#streak.since > MAX_STREAK_SEC ? 0.3 : 1);
+    const cooling = (id: string, sec: number | undefined): boolean => id !== currentId && sec !== undefined && this.#t - (this.#started.get(id) ?? -Infinity) < sec;
+    const balance = this.#balanceFactors(ctx);
     for (const intent of this.#intents) {
-      if (intent.instant) continue;
+      if (intent.instant || cooling(intent.id, intent.cooldownSec)) continue;
       let s = intent.score(ctx);
       if (!(s > 0) || !Number.isFinite(s)) continue;
       if (intent.id === currentId) s += HYSTERESIS;
-      cands.push({ id: intent.id, score: s * streakPenalty(intent.id), intent, routine: null });
+      cands.push({ id: intent.id, score: s * streakPenalty(intent.id) * (intent.kind ? balance[intent.kind] : 1), intent, routine: null });
     }
     for (const r of this.#routines) {
       const id = `routine:${r.id}`;
+      if (cooling(id, r.cooldownSec)) continue;
       let s = r.score(ctx);
       if (!(s > 0) || !Number.isFinite(s)) continue;
       if (id === currentId) s += HYSTERESIS;
-      cands.push({ id, score: s * streakPenalty(id), intent: null, routine: r });
+      cands.push({ id, score: s * streakPenalty(id) * (r.kind ? balance[r.kind] : 1), intent: null, routine: r });
     }
     cands.sort((a, b) => b.score - a.score);
     this.#scores = cands.map((x) => ({ id: x.id, score: Math.round(x.score * 1000) / 1000 }));
@@ -583,6 +628,7 @@ export class LifeMind implements MindAdapter {
       const out = this.#start(pick, ctx);
       if (out) {
         if (this.#streak?.id !== pick.id) this.#streak = { id: pick.id, since: this.#t };
+        this.#started.set(pick.id, this.#t);
         return { decision: out };
       }
       top.splice(top.indexOf(pick), 1);
@@ -601,6 +647,33 @@ export class LifeMind implements MindAdapter {
       return this.#advanceRoutine(run, ctx);
     }
     return null;
+  }
+
+  // ───────────── 活动配比 ─────────────
+
+  /** 这一帧在做哪一类事：表演中、在走、在打招呼，其余都算歇着 */
+  #trackShare(dt: number, moving: boolean): void {
+    const cur = this.#current;
+    let now: ActivityKind = 'rest';
+    if (!this.#asleep) {
+      if (cur?.decision.type === 'castSkill') now = 'skill';
+      else if (moving) now = 'move';
+      else if (cur && SOCIAL_IDS.has(cur.id)) now = 'social';
+    }
+    const k = 1 - Math.exp(-dt / BALANCE_WINDOW_SEC);
+    for (const kind of ACTIVITY_KINDS) this.#share[kind] += ((kind === now ? 1 : 0) - this.#share[kind]) * k;
+  }
+
+  /** 每一类意图的分数倍率：配比 ÷ 实际占比（做多了 < 1，做少了 > 1） */
+  #balanceFactors(ctx: IntentContext): Record<ActivityKind, number> {
+    const target = { ...this.#balance };
+    if (ctx.snapshot.viewport.width < NARROW_PX) {
+      const cut = target.move * (1 - NARROW_MOVE_SCALE);
+      target.move -= cut;
+      target.rest += cut;
+    }
+    const f = (kind: ActivityKind): number => Math.min(BALANCE_MAX, Math.max(BALANCE_MIN, Math.pow(target[kind] / Math.max(0.02, this.#share[kind]), BALANCE_GAIN)));
+    return { rest: f('rest'), move: f('move'), skill: f('skill'), social: f('social') };
   }
 
   // ───────────── 观察 ─────────────
@@ -707,6 +780,10 @@ export class LifeMind implements MindAdapter {
     return 'neutral';
   }
 }
+
+const ACTIVITY_KINDS: ReadonlyArray<ActivityKind> = ['rest', 'move', 'skill', 'social'];
+/** 算作“社交”的决策：问候同伴、初次见面、重逢 */
+const SOCIAL_IDS: ReadonlySet<string> = new Set(['greetPeer', 'hello', 'reunion', 'hostCue']);
 
 function holdOf(d: BrainDecision): number {
   switch (d.type) {

@@ -23,6 +23,45 @@ export interface PlatformInfo {
   readonly hostCue: string | null;
   readonly domCapabilities: DomCaps;
   readonly climbable: boolean;
+  /**
+   * 纯文字块（标题、段落、列表项……自身没有底色、边框、阴影）：字实际占的范围，相对元素框左上角。
+   * 这类元素的盒子在页面上看不见，所以台面只算字：站立段是第一行字的左右、顶边是第一行字的上沿，也不能当墙爬；
+   * 否则宠物会走到短标题右边的空白上、沿段落两侧看不见的墙往上爬。null 表示照元素框算（有可见外框，或量不出字）
+   */
+  readonly ink: Ink | null;
+}
+
+/** 字的范围（相对元素框左上角）：整块 l / t / r / b，第一行 fl / fr */
+export interface Ink {
+  readonly l: number;
+  readonly t: number;
+  readonly r: number;
+  readonly b: number;
+  readonly fl: number;
+  readonly fr: number;
+}
+
+/** 元素框加上字的范围：返回字的外框（视口坐标）与第一行的左右 */
+export function inkBox(layout: Rect2D, ink: Ink): { readonly rect: Rect2D; readonly x0: number; readonly x1: number } {
+  return {
+    rect: { x: layout.x + ink.l, y: layout.y + ink.t, width: ink.r - ink.l, height: ink.b - ink.t },
+    x0: layout.x + ink.fl,
+    x1: layout.x + ink.fr,
+  };
+}
+
+/** 从一组区间里挖掉 [a, b]，丢掉短于 min 的碎段 */
+export function subtractSpan(segs: ReadonlyArray<readonly [number, number]>, a: number, b: number, min: number): Array<readonly [number, number]> {
+  const out: Array<readonly [number, number]> = [];
+  for (const [x0, x1] of segs) {
+    if (b <= x0 || a >= x1) {
+      out.push([x0, x1]);
+      continue;
+    }
+    if (a - x0 >= min) out.push([x0, a]);
+    if (x1 - b >= min) out.push([b, x1]);
+  }
+  return out;
 }
 
 export interface OccluderInfo {

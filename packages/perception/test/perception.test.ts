@@ -51,6 +51,53 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     expect(p?.walkableSegments).toEqual([[real.x + 8, real.x + real.width - 8]]);
   });
 
+  it('看不见外框的文字块只算字：短标题的站立段只到最后一个字，段落两侧不是墙；有外框的卡片照旧', async () => {
+    fixture(`
+      <h2 id="short" style="width:600px;margin:40px 0 0 40px;font:32px/1.4 sans-serif">Hi there</h2>
+      <p id="para" style="width:400px;margin:40px;font:16px/1.5 sans-serif">One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen.</p>
+      <div id="card" style="${CARD}"><h3 id="inner" style="margin:0;font:20px sans-serif">Card</h3></div>`);
+    r = rig();
+    await r.until((s) => s.platforms.length >= 4);
+    const range = document.createRange();
+    range.selectNodeContents($('#short'));
+    const text = range.getBoundingClientRect();
+    const h = r.platformOf($('#short'));
+    expect(h?.walkableSegments.length).toBe(1);
+    const [x0, x1] = h?.walkableSegments[0] ?? [0, 0];
+    expect(Math.abs(x0 - text.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(x1 - text.right)).toBeLessThanOrEqual(1);
+    expect(x1).toBeLessThan(rectOf($('#short')).x + 300);
+    // 台面顶边就是字的上沿，rect 是字的外框
+    expect(Math.abs((h?.rect.y ?? 0) - text.top)).toBeLessThanOrEqual(1);
+    expect(h?.climbLeft).toBe(false);
+    expect(h?.climbRight).toBe(false);
+    const p = r.platformOf($('#para'));
+    expect(p?.climbLeft).toBe(false);
+    expect(p?.climbRight).toBe(false);
+    expect(r.p.getSnapshot().walls.some((w) => w.platformId === p?.id)).toBe(false);
+    const card = r.platformOf($('#card'));
+    expect(card?.climbLeft).toBe(true);
+    expect(Math.abs((card?.rect.width ?? 0) - rectOf($('#card')).width)).toBeLessThanOrEqual(0.5);
+  });
+
+  it('吸顶页头底下的台面：顶边被页头盖住或紧贴在它下面的那段不能站', async () => {
+    fixture(`
+      <header id="bar" data-pawge-avoid style="position:fixed;top:0;left:0;width:100%;height:60px;background:#fff;z-index:5"></header>
+      <div style="height:200px"></div>
+      <div id="card" style="${CARD};height:200px"></div>
+      <div style="height:2000px"></div>`);
+    r = rig();
+    await r.until((s) => s.platforms.some((p) => p.id === r?.idOf($('#card'))));
+    expect(r.platformOf($('#card'))?.walkableSegments.length).toBe(1);
+    // 卡片顶边滚到页头下面
+    window.scrollTo(0, rectOf($('#card')).y - 30);
+    const s = await r.until((x) => {
+      const c = x.platforms.find((p) => p.id === r?.idOf($('#card')));
+      return c !== undefined && Math.abs(c.rect.y - rectOf($('#card')).y) < 0.5;
+    });
+    expect(s.platforms.find((p) => p.id === r?.idOf($('#card')))?.walkableSegments).toEqual([]);
+  });
+
   it('声明式地标：perch、cue、ignore、no-fx', async () => {
     fixture(`
       <div id="pref" data-pawge-perch="preferred" data-pawge-cue="hello" style="${CARD}">a</div>
@@ -360,6 +407,21 @@ describe('租约几何与动态补测（蓝图 4.4）', () => {
     r.offsets.delete(id);
     $('#card').style.height = '210px';
     await r.until((x) => Math.abs((x.platforms.find((p) => p.id === id)?.rect.height ?? 0) - rectOf($('#card')).height) < 0.5);
+  });
+
+  it('入场位移动画结束后重测整棵子树：里面的标题、按钮不停在动画途中的位置', async () => {
+    // 官网首页示范窗口：0.9s 从下方 18px 滑上来；子元素尺寸不变，ResizeObserver 不报，只重测外框会让里面的台面一直偏下
+    fixture(`<style>@keyframes pawge-test-rise { from { transform: translateY(18px); } to { transform: none; } }
+      .rise { animation: pawge-test-rise 0.4s 0.05s both; }</style>
+      <div id="win" class="rise" style="${CARD};height:auto;padding:16px"><h3 id="title" style="margin:0 0 8px">A page</h3><button id="save" style="width:90px;height:32px">Save</button></div>`);
+    r = rig();
+    // 动画进行中第一轮扫描就登记了标题与按钮
+    await r.until((s) => s.platforms.some((p) => p.id === r?.idOf($('#save'))), 300);
+    await r.settle(700);
+    for (const sel of ['#win', '#title', '#save']) {
+      const p = r.platformOf($(sel));
+      expect(Math.abs((p?.rect.y ?? 0) - rectOf($(sel)).y), sel).toBeLessThanOrEqual(0.5);
+    }
   });
 
   it('registerDynamicElement 即时补测新节点', async () => {

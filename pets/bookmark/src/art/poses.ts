@@ -57,6 +57,9 @@ export interface Rig {
   nE: number;
   fA: number;
   fE: number;
+  /** The far arm's root slides down the tag's edge from the shoulder toward the hip, 0..1: a forearm propping the
+   *  chin with its elbow at the waist (a cut-out arm has no elbow of its own to bend). */
+  fDrop: number;
   /** Feet targets (design units, relative to the rest feet) and lift. */
   nFx: number;
   nFy: number;
@@ -79,7 +82,7 @@ export interface Rig {
 type RigKey = keyof Rig;
 export const RIG_KEYS: ReadonlyArray<RigKey> = [
   'dx', 'dy', 'rot', 'sx', 'sy', 'fold', 'bow', 'bend', 'back', 'side', 'nLen', 'fLen',
-  'nA', 'nE', 'fA', 'fE', 'nFx', 'nFy', 'fFx', 'fFy', 'curl', 'tuck', 'cover', 'look', 'hook', 'clip',
+  'nA', 'nE', 'fA', 'fE', 'fDrop', 'nFx', 'nFy', 'fFx', 'fFy', 'curl', 'tuck', 'cover', 'look', 'hook', 'clip',
 ];
 
 export const REST: Rig = {
@@ -99,6 +102,7 @@ export const REST: Rig = {
   nE: 0.15,
   fA: 0.2,
   fE: 0.15,
+  fDrop: 0,
   nFx: 0,
   nFy: 0,
   fFx: 0,
@@ -530,12 +534,14 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     cycle: 2.4,
     loop: true,
     // Reading the line it stands on (it has no book of its own: both hands up in front read as folded arms):
-    // bowed right over the words, eyes down, chin propped on the ribbon-side hand (crossed in front, foreshortened)
-    // and the other arm out on the open side pointing down at the line ahead of its feet, clear of the ribbon. The
+    // bowed right over the words, eyes down, chin propped on the ribbon-side hand. A cut-out arm has no elbow, so
+    // that arm comes out low on the tag's edge (fDrop, the elbow at the waist) and rises diagonally to just under
+    // the mouth: from the shoulder it could only lie across the mouth like a gag. The other arm is out on the open
+    // side pointing down at the line ahead of its feet, clear of the ribbon. The
     // finger runs out along the line and hops back at the end of each pass; it sways along with the finger
     rig: ({ ph: pass }) => {
       const run = pass < 0.82 ? pass / 0.82 : 1 - smooth((pass - 0.82) / 0.18);
-      return R({ bow: 0.42 + 0.04 * Math.sin(pass * Math.PI), look: 1, rot: 0.05 + 0.04 * run, dx: 0.4 + 1.2 * run, bend: -0.1, fA: -1.31, fE: 0, fLen: 0.42, nA: 0.36 + 0.36 * run, nE: -0.4 - 0.1 * run, sy: 0.98, nFx: -1.2, fFx: 2.4, fFy: -0.6 });
+      return R({ bow: 0.42 + 0.04 * Math.sin(pass * Math.PI), look: 1, rot: 0.05 + 0.04 * run, dx: 0.4 + 1.2 * run, bend: -0.1, fA: -2.05, fE: 0, fLen: 0.6, fDrop: 1, nA: 0.36 + 0.36 * run, nE: -0.4 - 0.1 * run, sy: 0.98, nFx: -1.2, fFx: 2.4, fFy: -0.6 });
     },
   },
   shrug: {

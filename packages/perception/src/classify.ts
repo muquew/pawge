@@ -258,7 +258,8 @@ function liftRegionOf(el: Element, descendants: HTMLCollectionOf<Element>, ctx: 
   if (ctx.area > ctx.viewportArea * 0.25) return null;
   const all = [el, ...Array.from(descendants).slice(0, CLONE_MAX_NODES + 1)];
   if (all.length - 1 > CLONE_MAX_NODES) return null;
-  let simple = descendants.length <= PAINT_MAX_DESCENDANTS;
+  // a picture itself (a badge <img>) can't be repainted on the canvas: it goes as a clone
+  let simple = descendants.length <= PAINT_MAX_DESCENDANTS && !['IMG', 'SVG', 'PICTURE'].includes(el.tagName.toUpperCase());
   for (const d of all) {
     const tag = d.tagName.toUpperCase();
     if (FORBIDDEN_CLONE_TAGS.has(tag) || tag.includes('-')) return null;

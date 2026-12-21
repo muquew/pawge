@@ -8,7 +8,7 @@
  * score of at least TRIGGERED when its moment has come; the mind casts it then (pet.ts, triggeredSkillIntent).
  * Effects go through the kit's verb effectors, which fall back to the overlay tier or pose-only on their own.
  */
-import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
+import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, Rect2D, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
 import { bubbleAnchor, createSkillEffects, pickTarget, ReaderWatch, readingSpot, sectionEnd, type VerbEffects } from '@pawge/kit-skills';
 import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
 
@@ -182,6 +182,31 @@ class PauseGate {
   }
 }
 
+/** The seal lands 1.3 times its size before settling. */
+const SEAL_LANDING = 1.3;
+
+/**
+ * Where the read seal goes: in the blank after the end of the last line, like a seal at the foot of a page, never on
+ * the words. It has to stay inside the box (whatever sticks out past it is clipped off), so it is only as big as that
+ * blank allows even at its landing size: up to 46 px across, down to 8 px. Without line boxes it goes in the box's
+ * bottom-right corner at 0.3 of the shorter side, as before.
+ */
+export function sealSpot(box: Rect2D, lines: ReadonlyArray<Rect2D>): { at: { x: number; y: number }; radius: number } {
+  const right = box.x + box.width - 2;
+  const bottom = box.y + box.height - 1;
+  let last: Rect2D | null = null;
+  for (const l of lines) if (l.y < box.y + box.height && l.y + l.height > box.y && (!last || l.y + l.height > last.y + last.height)) last = l;
+  if (last) {
+    const x0 = last.x + last.width + 4;
+    const y0 = last.y;
+    const radius = Math.max(8, Math.min(46, (right - x0) / 2, (bottom - y0) / 2) / SEAL_LANDING);
+    return { at: { x: Math.min(right - radius * SEAL_LANDING, x0 + radius * SEAL_LANDING), y: Math.max(y0 + radius * SEAL_LANDING, bottom - radius * SEAL_LANDING) }, radius };
+  }
+  const radius = Math.min(46, Math.max(16, Math.min(box.width, box.height) * 0.3));
+  const r = radius * SEAL_LANDING;
+  return { at: { x: box.x + Math.max(box.width / 2, box.width - r - 2), y: box.y + Math.max(box.height / 2, box.height - r - 2) }, radius };
+}
+
 /** Read stamp (signature): when the reader finishes a section at reading pace, runs to its end and stamps it. */
 function stamp(reader: ReaderWatch): SkillDefinition {
   const ok = semanticIs('heading', 'text');
@@ -214,12 +239,8 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         await ctx.waitForMarker('footDown', 0.8);
         if (stopped()) return;
         const p = platformOf(ctx);
-        // the seal goes in the section's bottom-right corner, after the end of its last line, like a stamp at the foot of
-        // a page; it has to stay inside the box (whatever sticks out past it is clipped off). The seal's radius is 0.3 of
-        // the box's shorter side, 16–46 px, and it lands 1.3 times as big before settling
-        const rad = p ? Math.min(46, Math.max(16, Math.min(p.rect.width, p.rect.height) * 0.3)) * 1.3 : 0;
-        const at = p ? { x: p.rect.x + Math.max(p.rect.width / 2, p.rect.width - rad - 2), y: p.rect.y + Math.max(p.rect.height / 2, p.rect.height - rad - 2) } : undefined;
-        await fx.mark({ kind: 'stamp', drawSec: 0.35, ttlSec: 12, color: STAMP_INK, ...(at ? { at } : {}) });
+        const seal = p ? sealSpot(p.rect, ctx.world.domSandbox.textLines?.(p.id) ?? []) : null;
+        await fx.mark({ kind: 'stamp', drawSec: 0.35, ttlSec: 12, color: STAMP_INK, ...(seal ? { at: seal.at, radiusPx: seal.radius } : {}) });
         if (stopped()) return;
         ctx.setStage('resolve');
         // hands on hips, chest out
@@ -403,7 +424,27 @@ function paperPlane(): SkillDefinition {
       const loco = ctx.locomotion;
       const canGlide = typeof loco.glideTo === 'function';
       ctx.setStage('approach');
-      if (p && canGlide) {
+      // still dropping in (a demo card just opened under it): land first, a plane takes off from the ground
+      if (loco.getState().stance !== 'grounded') await ctx.waitUntilArrived(3);
+      if (stopped()) return;
+      let ratio: number | undefined;
+      let on = loco.getState();
+      const vis = ctx.world.viewport.visible;
+      const from = platformOf(ctx, on.anchorPlatformId);
+      if (p && canGlide && (!from || from.semantic === 'edge' || on.y < vis.y || on.y > vis.y + vis.height)) {
+        // nothing to take off from (off screen, or on the window's bottom edge): go to the card first and fly across it
+        const nearLeft = Math.abs(on.x - p.rect.x) < Math.abs(on.x - (p.rect.x + p.rect.width));
+        if (loco.navigateToPlatform(p.id, { anchorRatio: nearLeft ? 0.05 : 0.95 })) await ctx.waitUntilArrived(8);
+        if (stopped()) return;
+        on = loco.getState();
+      }
+      if (p && canGlide && on.anchorPlatformId === p.id) {
+        // already on the card it should fly to (on a phone the demo card fills the row): walk to the nearer end and
+        // fly across to the far one
+        const fromLeft = on.x < p.rect.x + p.rect.width / 2;
+        if (loco.moveToPoint(fromLeft ? p.rect.x + 16 : p.rect.x + p.rect.width - 16)) await ctx.waitUntilArrived(4);
+        ratio = fromLeft ? 0.95 : 0.05;
+      } else if (p && canGlide) {
         // walk out to the edge of the card it stands on, facing where it will fly
         const st = loco.getState();
         const here = platformOf(ctx, st.anchorPlatformId);
@@ -421,7 +462,7 @@ function paperPlane(): SkillDefinition {
       if (stopped()) return;
       ctx.setStage('sustain');
       ctx.setPoseAndExpr('x-plane', 'joy');
-      const flying = p !== undefined && canGlide && loco.glideTo?.(p.id) === true;
+      const flying = p !== undefined && canGlide && loco.glideTo?.(p.id, ratio === undefined ? undefined : { anchorRatio: ratio }) === true;
       if (flying) await ctx.waitUntilArrived(8);
       else {
         // no glide here (or nowhere to glide to): a little loop in place

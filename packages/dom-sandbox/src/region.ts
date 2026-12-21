@@ -11,6 +11,8 @@ import { LeaseBase, cancelOwn, toRect2D, type LeaseHost } from './lease-base.js'
 const FORBIDDEN_CLONE_TAGS = new Set(['VIDEO', 'CANVAS', 'IFRAME', 'OBJECT', 'EMBED', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'OPTION', 'FORM', 'AUDIO', 'DIALOG', 'SLOT', 'FRAME', 'FRAMESET', 'PORTAL']);
 const STRIP_TAGS = new Set(['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE', 'NOSCRIPT', 'META', 'BASE', 'SOURCE', 'TRACK']);
 /** 简单盒的后代只允许文字级行内元素 */
+/** Pictures: the canvas repaint draws boxes and text only, so a picture repainted would leave the hidden original's place empty */
+const PICTURE_TAGS = new Set(['IMG', 'SVG', 'PICTURE']);
 const PAINT_INLINE_TAGS = new Set(['SPAN', 'B', 'I', 'EM', 'STRONG', 'SMALL', 'SUP', 'SUB', 'BR', 'MARK', 'CODE', 'ABBR', 'S', 'U', 'Q', 'TIME', 'DATA', 'KBD', 'VAR', 'DEL', 'INS']);
 /** 克隆体逐节点写回的视觉相关计算样式（克隆体位于 Shadow 层，页面 CSS 作用不到） */
 const CLONE_PROPS = [
@@ -42,7 +44,7 @@ export function regionStrategyOf(el: Element, viewportArea: number, view: Window
   const descendants = el.getElementsByTagName('*');
   if (descendants.length > CLONE_MAX_NODES - 1) return null;
   if (FORBIDDEN_CLONE_TAGS.has(el.tagName.toUpperCase()) || el.tagName.includes('-')) return null;
-  let simple = descendants.length <= PAINT_MAX_DESCENDANTS;
+  let simple = descendants.length <= PAINT_MAX_DESCENDANTS && !PICTURE_TAGS.has(el.tagName.toUpperCase());
   for (const d of descendants) {
     const tag = d.tagName.toUpperCase();
     if (FORBIDDEN_CLONE_TAGS.has(tag) || tag.includes('-')) return null;

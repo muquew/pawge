@@ -67,8 +67,10 @@ export class SignalTracker {
       const target = path.find((n): n is Element => n instanceof Element && n.matches(INTERACTIVE)) ?? null;
       this.pressed = target;
     }, passive);
-    const release = (): void => {
+    const release = (e: PointerEvent): void => {
       this.pressed = null;
+      // a finger that lifts off is gone from the page: nothing is left hovering where it tapped
+      if (e.pointerType === 'touch') this.#pointer = { ...this.#pointer, inside: false };
     };
     win.addEventListener('pointerup', release, passive);
     win.addEventListener('pointercancel', release, passive);

@@ -750,6 +750,24 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(floorSec).toBeLessThan(1.8);
   });
 
+  it('站在窗口下沿上被点名去高处的卡片（一路没有能跳的台面）：答应下来，从下沿掉出画再落到那张卡片上，不在下沿上干站着', () => {
+    const high = platform('hi', { x: 300, y: 300, width: 300, height: 60 });
+    // 那截地面两头都离屏幕边很远（底边上方有字，地面被切成一段），走不到屏幕边再落回
+    const floor = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false, walkableSegments: [[400, 800]] });
+    const snap = createSnapshot({ platforms: [floor, high], walls: [] });
+    const vp = viewportFor(snap);
+    const l = createMotionLocomotion({ heightPx: 72, params: { climbViewportWalls: false }, random: seededRandom(1) });
+    standOn(l, snap, 'ground');
+    expect(l.navigateToPlatform(id('hi'))).toBe(true);
+    let floorSec = 0;
+    const r = runUntil(l, snap, vp, (s) => {
+      if (s.anchorPlatformId === id('ground')) floorSec += 1 / 60;
+      return s.anchorPlatformId === id('hi') && !s.inTransit;
+    }, { maxSec: 4 });
+    expect(r.ok).toBe(true);
+    expect(floorSec).toBeLessThan(0.2);
+  });
+
   it('站的卡片滑到视口底边下面一点（身子露着、脚在画外，像踩着窗口下沿）：自己跳回看得见的台面，不凭空消失再冒出来', () => {
     const shelf = platform('p', { x: 200, y: 700, width: 400, height: 40 });
     let dy = 0;

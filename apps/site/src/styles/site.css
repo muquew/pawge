@@ -534,8 +534,6 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .demo-swatch b { font: 400 22px/1.2 var(--font-display); }
 :lang(en) .demo-swatch b { font-weight: 700; font-size: 19px; letter-spacing: -0.02em; }
 .demo-swatch span { font-size: 14.5px; }
-.demo-spot { display: flex; align-items: center; gap: 12px; }
-.demo-spot::before { content: ""; flex: none; width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ink); background: radial-gradient(circle, var(--ink) 0 3px, transparent 3.5px); }
 .demo-page { display: grid; grid-template-columns: 1fr 1fr; border-radius: 6px; background: var(--paper); box-shadow: var(--lift-1); }
 .demo-page span { padding: 18px 16px; color: var(--ink-2); font: 600 15px/1 var(--font-ui); }
 .demo-page span + span { border-left: 1.5px solid var(--ink); text-align: right; }
@@ -576,11 +574,9 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .skill-camouflage .demo-swatch { bottom: 30px; left: 24px; width: min(62%, 320px); height: 104px; }
 .skill-camouflage .scene-pet { bottom: 131px; left: calc(24px + min(62%, 320px) - 126px); }
 /* Cursor catch: tongue on the pointer's tip */
-.skill-cursor-catch .demo-spot { top: 26px; right: 24px; max-width: min(50%, 260px); text-wrap: balance; }
-/* Chinese hint lines break at its commas, not inside a word (旁 | 边) */
-:lang(zh-CN) .skill-cursor-catch .demo-spot { word-break: keep-all; overflow-wrap: anywhere; }
 .skill-cursor-catch .scene-pet { bottom: 27px; left: 24px; }
-.cursor { bottom: 47px; left: 212px; overflow: visible; }
+.skill-cursor-catch .demo-bug { bottom: 47px; left: 188px; width: 52px; height: 52px; }
+.demo-bug .cursor { position: absolute; top: 24px; left: 24px; overflow: visible; }
 .cursor path { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
 /* Tongue tug: the button leans towards it on the end of a taut tongue */
 .skill-tongue-pull .scene-page button { bottom: 58px; left: 205px; }

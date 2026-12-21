@@ -2,6 +2,7 @@ import type { LocomotionSnapshot, PageSnapshot, SkillDefinition } from '@pawge/c
 import { createSnapshot, entityId, platform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { createBookmarkSkills, TRIGGERED } from '../src/index.js';
+import { sealSpot } from '../src/skills.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
@@ -146,5 +147,30 @@ describe('书签精灵的技能由读者的举动引出来', () => {
     const r = plane.scoreSuitability(snap, { ...LOCO, x: 300, y: 400, anchorPlatformId: entityId('here') });
     expect(r.targetId).toBe(entityId('far'));
     expect(r.score).toBeGreaterThanOrEqual(0.4);
+  });
+});
+
+describe('读完盖章：章盖在最后一行字后面的空白里', () => {
+  const box = { x: 100, y: 200, width: 400, height: 56 };
+  const lines = [
+    { x: 100, y: 200, width: 400, height: 28 },
+    { x: 100, y: 228, width: 150, height: 28 },
+  ];
+  const cover = (c: { x: number; y: number }, r: number, l: { x: number; y: number; width: number; height: number }): boolean =>
+    c.x + r > l.x && c.x - r < l.x + l.width && c.y + r > l.y && c.y - r < l.y + l.height;
+
+  it('连落下那一下放大的 1.3 倍也不压字，也不出框', () => {
+    const { at, radius } = sealSpot(box, lines);
+    const r = radius * 1.3;
+    for (const l of lines) expect(cover(at, r, l)).toBe(false);
+    expect(at.x + r).toBeLessThanOrEqual(box.x + box.width);
+    expect(at.y + r).toBeLessThanOrEqual(box.y + box.height);
+    expect(at.x - r).toBeGreaterThanOrEqual(250);
+  });
+
+  it('拿不到逐行外框时照旧盖在框的右下角', () => {
+    const { at } = sealSpot(box, []);
+    expect(at.x).toBeGreaterThan(box.x + box.width / 2);
+    expect(at.y).toBeGreaterThanOrEqual(box.y + box.height / 2);
   });
 });

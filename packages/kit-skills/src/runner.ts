@@ -38,6 +38,11 @@ export const ABORT_SETTLE_LIMIT_SEC = 2;
 export const SHRUG_SEC = 1.4;
 /** 它自己刚演过某个技能后，访客点播同一个技能要隔开的最短时间（秒）；访客点播的照常按技能冷却 */
 export const USER_AFTER_AUTO_SEC = 3;
+/**
+ * 访客点播的技能演完后，它自己的技能（包括被访客举动触发的）至少隔开这么久（秒）：刚按完“演示”的指针还停在按钮上，
+ * 不该紧接着被当成小虫再演一出；一页演示连着点，也不在两次点播之间插自己的戏
+ */
+export const AUTO_AFTER_USER_SEC = 12;
 
 export type SkillLifecycle = 'start' | 'complete' | 'aborted';
 
@@ -128,6 +133,8 @@ export class SkillRunner {
   /** 上一次是谁要演的：自己演的冷却挡不住访客点播 */
   readonly #lastOrigin = new Map<string, 'auto' | 'user'>();
   #lastAuto = Number.NEGATIVE_INFINITY;
+  /** 上一次访客点播的技能结束的时刻 */
+  #lastUserEnd = Number.NEGATIVE_INFINITY;
   #shrugUntil = 0;
   #fault: unknown = null;
   #disposed = false;
@@ -227,7 +234,7 @@ export class SkillRunner {
   /** 供大脑的就绪表（5.8 第一部分第 4 条）：只列自主可用的技能 */
   readiness(world: PetWorld, snapshot: PageSnapshot, loco: LocomotionSnapshot): SkillReadiness[] {
     const vctx = this.#verbCtx(world, loco);
-    const freqOk = this.#t - this.#lastAuto >= minAutoIntervalSec(world.prefs.skillFrequency);
+    const freqOk = this.#t - this.#lastAuto >= minAutoIntervalSec(world.prefs.skillFrequency) && this.#t - this.#lastUserEnd >= AUTO_AFTER_USER_SEC;
     const out: SkillReadiness[] = [];
     for (const def of this.#skills) {
       if (def.meta.trigger === 'user') continue;
@@ -471,6 +478,7 @@ export class SkillRunner {
   #finish(run: Run, err: unknown): void {
     if (run.settled) return;
     run.settled = true;
+    if (run.origin === 'user') this.#lastUserEnd = this.#t;
     const aborted = run.controller.signal.aborted;
     if (!aborted) run.controller.abort();
     this.#teardown(run, aborted || err !== null ? 'aborted' : 'complete');

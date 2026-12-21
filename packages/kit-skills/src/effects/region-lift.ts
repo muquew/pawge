@@ -13,6 +13,10 @@ export interface LiftOptions {
   readonly carrySec?: number | undefined;
   /** 叼住点：缺省为宠物头顶；给函数时每帧取值 */
   readonly anchor?: (() => Point2D) | undefined;
+  /** 叼住点和原物的关系：over（缺省）原物底边搁在叼住点上（顶在头上）；at 原物中心就在叼住点（含在嘴里） */
+  readonly hold?: 'over' | 'at' | undefined;
+  /** 叼着时是原物的几倍大：缺省 1.06（拎起来稍微凑近一点）；含在嘴里的小徽章缩小些，看着才像含着而不是顶着个大圆盘 */
+  readonly heldScale?: number | undefined;
 }
 
 const PICK_SEC = 0.4;
@@ -43,10 +47,10 @@ export class RegionLiftActor {
       }
       return this.#halo(id);
     }
-    return this.#carry(lease, o.anchor ?? (() => fx.head()), carrySec);
+    return this.#carry(lease, o.anchor ?? (() => fx.head()), carrySec, o.hold ?? 'over', clamp(o.heldScale ?? 1.06, 0.3, 1.5));
   }
 
-  async #carry(lease: RegionLease, anchor: () => Point2D, carrySec: number): Promise<EffectOutcome> {
+  async #carry(lease: RegionLease, anchor: () => Point2D, carrySec: number, hold: 'over' | 'at', heldScale: number): Promise<EffectOutcome> {
     const fx = this.#fx;
     const o0 = lease.getCurrentOriginRect();
     if (!o0) {
@@ -76,20 +80,20 @@ export class RegionLiftActor {
       if (!origin) return false;
       const home = center(origin);
       const a = anchor();
-      const held = { x: a.x, y: a.y - origin.height / 2 + 4 };
+      const held = hold === 'at' ? a : { x: a.x, y: a.y - (origin.height * heldScale) / 2 + 4 };
       if (t < PICK_SEC) {
         const k = easeOutCubic(t / PICK_SEC);
         const p = quadBezier(home, held, 30, k);
         pose.x = p.x;
         pose.y = p.y;
-        pose.scale = 1 + 0.06 * k;
+        pose.scale = 1 + (heldScale - 1) * k;
         pose.rot = 0.12 * k;
       } else if (t < PICK_SEC + carrySec) {
         const u = t - PICK_SEC;
         pose.x = held.x;
         pose.y = held.y + Math.sin(u * 9) * 2;
         pose.rot = 0.12 * Math.cos(u * 7.5);
-        pose.scale = 1.06;
+        pose.scale = heldScale;
       } else {
         putFrom ??= { x: pose.x, y: pose.y };
         const k = easeInOutCubic((t - PICK_SEC - carrySec) / PUT_SEC);
@@ -97,7 +101,7 @@ export class RegionLiftActor {
         pose.x = p.x;
         pose.y = p.y;
         pose.rot *= 1 - k;
-        pose.scale = 1 + 0.06 * (1 - k);
+        pose.scale = 1 + (heldScale - 1) * (1 - k);
         if (k >= 1) {
           pose.x = home.x;
           pose.y = home.y;

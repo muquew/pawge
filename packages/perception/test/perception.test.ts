@@ -578,6 +578,13 @@ describe('信号（蓝图 4.3 signals，从不读内容）', () => {
     window.dispatchEvent(new PointerEvent('pointermove', { clientX: 40, clientY: 50 }));
     const s = await r.until((x) => x.signals.pointer.x === 40);
     expect(s.signals.pointer.insideViewport).toBe(true);
+    // a mouse button let go: the pointer is still there. A finger lifted off: nothing hovers where it tapped
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 40, clientY: 50, pointerType: 'mouse' }));
+    expect((await r.settle(20)).signals.pointer.insideViewport).toBe(true);
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 60, clientY: 50, pointerType: 'touch' }));
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 60, clientY: 50, pointerType: 'touch' }));
+    const lifted = await r.until((x) => !x.signals.pointer.insideViewport);
+    expect(lifted.signals.pointer.x).toBe(60);
   });
 
   it('应用型页面：可用平台少于 3 个，或单屏主体被画布占据', async () => {

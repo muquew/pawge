@@ -86,6 +86,22 @@ describe('T2 整块租约（蓝图 5.3 整块代理）', () => {
     expect(diffDomSnapshots(before, takeDomSnapshot())).toEqual([]);
   });
 
+  it('一张图片本身（徽章 <img>、内联 SVG）走 clone：画布复绘只画盒子和字，叼起来会只剩空位', () => {
+    const star = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="52" height="52"><circle cx="26" cy="26" r="24" fill="gold"/></svg>');
+    fixture(`<img id="badge" src="${star}" width="52" height="52" alt="Star" style="display:block;margin:20px"><svg id="ico" width="52" height="52" style="display:block"><circle cx="26" cy="26" r="20"/></svg>`);
+    r = rig();
+    const s = r.open('a');
+    const l = s.liftRegion(r.id($('#badge')), { maxDurationMs: 2000 });
+    expect(l?.strategy).toBe('clone');
+    const clone = r.proxyHost.firstElementChild?.firstElementChild;
+    expect(clone?.tagName).toBe('IMG');
+    expect(clone?.getAttribute('src')).toBe(star);
+    l?.release();
+    const i = s.liftRegion(r.id($('#ico')), { maxDurationMs: 2000 });
+    expect(i?.strategy).toBe('clone');
+    i?.release();
+  });
+
   it('不满足条件（含表单控件 / 媒体 / 自定义元素、过大）时不提供整块代理', () => {
     fixture(`
       <div id="v" style="width:200px;height:80px"><video></video></div>

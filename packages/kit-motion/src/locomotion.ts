@@ -121,6 +121,8 @@ const COVERED_RETURN_SEC = 0.8;
 const RETURN_JITTER_SEC = 0.6;
 /** 同伴挡在路上、离它不到这么多个间距时跳过去 */
 const PEER_HOP_START = 0.9;
+/** 在脚下这块台面上从一头滑翔到另一头，至少要隔这么多个身高 */
+const GLIDE_SAME_MIN = 2;
 /** 出画再落回时沿视口底边最多走几个身高去屏幕边；再远就直接从底边掉出画 */
 const REENTER_WALK_MAX = 2;
 /** 松手后改跳的台面最远在几个身高之外（横向） */
@@ -128,7 +130,7 @@ const DROP_REDIRECT_REACH = 3;
 /** 松手后改跳的台面最高比松手处高几个身高 */
 const DROP_REDIRECT_RISE = 3;
 /** 只露出一截、却正在往别处走：给它这么久走出来（秒），走不出来（去处也在页头下面）就照样挪出来 */
-const COVERED_WALKING_SEC = 2.5;
+const COVERED_WALKING_SEC = 1.2;
 /** 落回、挪回时，台面顶边至少要在视口底边上面这么多（px），脚才看得见 */
 const VISIBLE_FEET_PX = 6;
 
@@ -530,9 +532,11 @@ export class MotionLocomotion implements LocomotionAdapter {
   glideTo(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined }): boolean {
     const s = this.#cur;
     const target = findPlatform(this.#snap, platformId);
-    if (!target || !standable(target) || s.stance !== 'grounded' || target.id === s.anchor) return false;
+    if (!target || !standable(target) || s.stance !== 'grounded') return false;
     const goalX = this.#perchX(target, opts?.anchorRatio ?? 0.5);
     const dx = goalX - s.x;
+    // 就站在这块上：要飞过去的那一头够远才飞（手机上卡片占满了一整排，从一头飞到另一头），不然原地不动
+    if (target.id === s.anchor && Math.abs(dx) < this.#h() * GLIDE_SAME_MIN) return false;
     const drop = target.rect.y - s.y; // 正数 = 目标更低
     const h = this.#h();
     const rise = Math.max(GLIDE_RISE_RATIO * h, -drop + GLIDE_RISE_RATIO * h);
@@ -1181,8 +1185,21 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#nav.enter = true;
       return true;
     }
+    // 站在窗口下沿上、走不过去（目标在高处，一路没有能跳的台面，那截地面又走不到屏幕边）：从下沿掉出画，出了画由
+    // 看门狗落到目标上，和“走出屏幕边再落回”同一条规矩（爬视口两边的宠物爬上去，不走这条）。
+    // 不然点了演示的宠物在窗口下沿上干站着，技能只好在原地、离目标老远地演
+    if (viaOffscreen && !this.#p.climbViewportWalls && this.#snap !== null && findPlatform(this.#snap, s.anchor)?.semantic === 'edge' && this.#seenFrom(target)) {
+      this.#sinkOut();
+      return true;
+    }
     this.#nav = null;
     return false;
+  }
+
+  /** 目标有一截在可见区里，落下去看得见 */
+  #seenFrom(target: Platform): boolean {
+    const v = this.#vis;
+    return v !== null && target.rect.y > v.y && target.rect.y < v.y + v.height && target.rect.x < v.x + v.width && target.rect.x + target.rect.width > v.x;
   }
 
   /**

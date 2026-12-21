@@ -26,6 +26,8 @@ export interface MarkOptions {
    * 拿不到时按元素框均分成至多三道
    */
   readonly lines?: ReadonlyArray<Rect2D> | undefined;
+  /** 印章落定后的半径（px）；缺省按目标框短边的 0.3、16–46 px。落下那一下会先大到 1.3 倍 */
+  readonly radiusPx?: number | undefined;
 }
 
 /** 荧光笔一次最多划几行 */
@@ -56,7 +58,7 @@ function rng(seed: number): () => number {
  * 绘制一枚印记：rel 为印记中心相对平台左上角的偏移（随平台移动），progress 为绘制进度 0..1。
  * ctx 已由管线裁剪到平台矩形。
  */
-export function drawDecal(ctx: CanvasRenderingContext2D, kind: DecalKind, r: Rect2D, rel: Point2D, progress: number, alpha: number, color: string, seed: number, lines?: ReadonlyArray<Rect2D>): void {
+export function drawDecal(ctx: CanvasRenderingContext2D, kind: DecalKind, r: Rect2D, rel: Point2D, progress: number, alpha: number, color: string, seed: number, lines?: ReadonlyArray<Rect2D>, radiusPx?: number): void {
   if (alpha <= 0 || progress <= 0) return;
   const k = easeOutCubic(progress);
   const p = { x: r.x + rel.x, y: r.y + rel.y };
@@ -108,7 +110,7 @@ export function drawDecal(ctx: CanvasRenderingContext2D, kind: DecalKind, r: Rec
     case 'stamp': {
       // 印章：落下时从 1.3 倍压到原大并轻微回弹；双圈 + 对勾，印泥边缘有缺墨的断口与零星墨点
       const land = k < 0.7 ? 1.3 - 0.36 * (k / 0.7) : 0.94 + 0.06 * ((k - 0.7) / 0.3);
-      const rad = clamp(Math.min(r.width, r.height) * 0.3, 16, 46) * land;
+      const rad = (radiusPx ?? clamp(Math.min(r.width, r.height) * 0.3, 16, 46)) * land;
       ctx.translate(p.x, p.y);
       ctx.rotate(-0.22 + rand() * 0.16);
       ctx.lineCap = 'round';
@@ -263,7 +265,7 @@ export class PlatformDecalProjector {
     const spec: WorldDecalSpec = {
       platformId: id,
       ttlSec: clamp(o.ttlSec ?? 8, 0.5, 120),
-      render: (ctx, platformRect, ageSec, alpha) => drawDecal(ctx, kind, platformRect, rel, ageSec / drawSec, alpha, color, seed, lines),
+      render: (ctx, platformRect, ageSec, alpha) => drawDecal(ctx, kind, platformRect, rel, ageSec / drawSec, alpha, color, seed, lines, o.radiusPx),
     };
     fx.ctx.spawnDecal(spec);
     fx.sound(kind === 'stamp' ? 'stamp' : resp.sound, 0.35);

@@ -1,7 +1,7 @@
 import { createFakeLocomotion, createFakePuppet, createFakeWorld, withPlatform } from '@pawge/testkit';
 import { SKILL_FREQUENCY_MIN_INTERVAL_SEC } from '@pawge/vocab';
 import { describe, expect, it } from 'vitest';
-import { ABORT_SETTLE_LIMIT_SEC, MARKER_FALLBACK_SEC, SkillRunner, USER_QUEUE_TIMEOUT_SEC } from '../src/index.js';
+import { ABORT_SETTLE_LIMIT_SEC, AUTO_AFTER_USER_SEC, MARKER_FALLBACK_SEC, SkillRunner, USER_QUEUE_TIMEOUT_SEC } from '../src/index.js';
 import { DT, flushMicrotasks, id, rig, testSkill } from './helpers.js';
 
 const NORMAL_GAP = SKILL_FREQUENCY_MIN_INTERVAL_SEC.normal;
@@ -71,6 +71,18 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
     r.fw.setPrefs({ skillFrequency: 'off' });
     expect(r.ready('b')).toBe(false);
     expect(r.cast({ skillId: 'b', origin: 'user' })).toBe('started');
+  });
+
+  it(`访客点播的技能演完后，它自己的技能隔 ${String(AUTO_AFTER_USER_SEC)}s 才就绪（刚按完“演示”的指针不该紧接着引出另一出戏）`, async () => {
+    const r = rig([testSkill('a'), testSkill('b')]);
+    expect(r.cast({ skillId: 'a', origin: 'user' })).toBe('started');
+    await r.run(1.2);
+    expect(r.runner.active).toBeNull();
+    expect(r.ready('b')).toBe(false);
+    await r.run(AUTO_AFTER_USER_SEC - 1);
+    expect(r.ready('b')).toBe(false);
+    await r.run(1.2);
+    expect(r.ready('b')).toBe(true);
   });
 
   it('静默时机：打字、刚滚动、有选区、指针靠近目标时不就绪；点播照常', () => {

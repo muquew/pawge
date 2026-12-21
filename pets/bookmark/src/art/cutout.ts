@@ -30,6 +30,8 @@ const HALF_W = ((285 - 6) / 2) * K;
 /** Shoulders (where the arms come out of the tag, at the fold) and hips (inside the lower panel), card coordinates. */
 const SHOULDER_N: P = card(22, 218);
 const SHOULDER_F: P = card(278, 218);
+/** Where the far arm comes out at full fDrop: low on the tag's edge, about where an elbow rests at the waist. */
+const ELBOW_F: P = card(282, 300);
 const HIP_N: P = card(84, 322);
 const HIP_F: P = card(214, 322);
 /** Rest length of a leg, hip to sole. */
@@ -621,7 +623,7 @@ function frameOf(s: VectorDrawState, rig: Rig): Frame {
     lower,
     rot: rig.rot,
     shoulderN: ap(upper, SHOULDER_N[0], SHOULDER_N[1]),
-    shoulderF: ap(upper, SHOULDER_F[0], SHOULDER_F[1]),
+    shoulderF: rig.fDrop > 0 ? lerpP(ap(upper, SHOULDER_F[0], SHOULDER_F[1]), ap(lower, ELBOW_F[0], ELBOW_F[1]), rig.fDrop) : ap(upper, SHOULDER_F[0], SHOULDER_F[1]),
     hipN: ap(lower, HIP_N[0], HIP_N[1]),
     hipF: ap(lower, HIP_F[0], HIP_F[1]),
     footN: [HIP_N[0] * spread + rig.nFx, rig.nFy],

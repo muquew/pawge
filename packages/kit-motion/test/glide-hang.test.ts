@@ -16,7 +16,8 @@ function standOn(l: MotionLocomotion, snap: PageSnapshot, platformId: string): v
   const vp = viewportFor(snap);
   const only = snap.platforms.filter((p) => p.id === id(platformId));
   l.spawn({ ...snap, platforms: only }, [], vp);
-  const r = runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 });
+  // 只给出生器看视口底边的地面时宠物先待在画外、再落到地面上：落定前也只给它看这一块
+  const r = runUntil(l, (f) => (f < 60 * 5 && l.getState().anchorPlatformId === null ? { ...snap, platforms: only } : snap), vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 8 });
   expect(r.state.anchorPlatformId).toBe(id(platformId));
 }
 

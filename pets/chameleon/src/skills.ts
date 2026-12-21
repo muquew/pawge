@@ -122,7 +122,9 @@ async function getNear(ctx: SkillExecutionContext, p: Platform, rangePx: number,
   const reach = rangePx * 0.6;
   // somewhere to stand: wider than its body (not on top of the next badge along), near the target's height
   const wide = HALF_BODY_PX * 2.4 * ctx.world.viewport.scale;
-  const all = snap.platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.width >= wide && q.rect.y >= r.y - reach * 0.5 && q.rect.y <= r.y + r.height + reach && q.rect.x < r.x + r.width + reach && q.rect.x + q.rect.width > r.x - reach);
+  // (a stand up to a full reach above it counts: a badge sitting under a note is fetched from the note, not from the card
+  // two rows up with a tongue as long as the page)
+  const all = snap.platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.width >= wide && q.rect.y >= r.y - reach && q.rect.y <= r.y + r.height + reach && q.rect.x < r.x + r.width + reach && q.rect.x + q.rect.width > r.x - reach);
   const mine = all.filter(inScene);
   const near = (mine.length > 0 ? mine : all)
     .map((q) => ({ q, d: Math.abs(q.rect.y - (r.y + r.height)) + Math.max(0, q.rect.x - (r.x + r.width), r.x - (q.rect.x + q.rect.width)) }))
@@ -395,9 +397,37 @@ function strollSpot(ctx: SkillExecutionContext, dir: 1 | -1, distPx: number): nu
   return null;
 }
 
-/** 叼走小徽章：舌头粘住一个小徽章或小图标卷到嘴边，叼着溜达一小段，再原样放回去 */
-/** How long it walks about with the badge in its mouth (s) */
+/**
+ * Where on the stand under it to put something back from: as near to the thing as the stand goes, body clear of it,
+ * on the side it is on now (null: it is on no stand)
+ */
+function besideSpot(ctx: SkillExecutionContext, p: Platform): number | null {
+  const s = ctx.locomotion.getState();
+  const stand = ctx.world.getSnapshot().platforms.find((q) => q.id === s.anchorPlatformId);
+  const seg = stand?.walkableSegments.find(([a, b]) => s.x >= a - 1 && s.x <= b + 1);
+  if (!seg) return null;
+  const vis = ctx.world.viewport.visible;
+  const half = HALF_BODY_PX * ctx.world.viewport.scale;
+  const lo = Math.max(seg[0], vis.x) + half;
+  const hi = Math.min(seg[1], vis.x + vis.width) - half;
+  if (hi < lo) return null;
+  const cx = p.rect.x + p.rect.width / 2;
+  const side = s.x <= cx ? -1 : 1;
+  // under the stand (a badge below the note it stands on): as nearly over it as the stand goes, its mouth (a little
+  // ahead of its feet) just above it; level with it: beside it, a body's half-width off its edge
+  const below = p.rect.y >= s.y - 4;
+  const want = below ? cx + side * half * 0.5 : cx + side * (p.rect.width / 2 + half + 4);
+  return Math.max(lo, Math.min(hi, want));
+}
+
+/**
+ * 叼走小徽章：舌头粘住一个小徽章或小图标卷到嘴边，叼着溜达一小段，再走到它旁边原样放回去
+ * （从舌头够得着的老远放，徽章像自己弹回去的）
+ */
+/** How long it walks about with the badge in its mouth before heading back (s) */
 const CARRY_SEC = 2.4;
+/** The longest it holds the badge, walk back included (s): it puts it back wherever it is by then */
+const CARRY_MAX_SEC = 6;
 /** The badge in its mouth, as a share of its size on the page: about as big as its head */
 const HELD_SCALE = 0.6;
 
@@ -444,15 +474,26 @@ function badgeCarry(): SkillDefinition {
         ctx.setPoseAndExpr('carry', 'x-sneaky');
         // 叼着溜开一小段（身子留在脚下这块台面上，不走到小场景的边外），再溜回来放下
         const s = ctx.locomotion.getState();
-        const home = s.x;
         const away = strollSpot(ctx, s.facing === 1 ? -1 : 1, 90 * ctx.world.viewport.scale);
-        const carry = fx.lift({ carrySec: CARRY_SEC, anchor: hold, hold: 'at', heldScale: HELD_SCALE });
+        let putDown = false;
+        const carry = fx.lift({ carrySec: CARRY_MAX_SEC, anchor: hold, hold: 'at', heldScale: HELD_SCALE, putWhen: () => putDown });
         if (away !== null) {
           ctx.locomotion.moveToPoint(away);
           await ctx.waitSeconds(0.4 + CARRY_SEC * 0.5);
           if (stopped()) return;
-          ctx.locomotion.moveToPoint(home);
         }
+        // back to the badge: as close as this stand goes, facing it, and it sets it down from there
+        const spot = besideSpot(ctx, p);
+        if (spot !== null && ctx.locomotion.moveToPoint(spot)) await ctx.waitUntilArrived(3);
+        if (stopped()) return;
+        // the badge comes out of its mouth: turn to face where it goes (a step that way turns it round)
+        const by = ctx.locomotion.getState();
+        const dir = p.rect.x + p.rect.width / 2 >= by.x ? 1 : -1;
+        if (by.facing !== dir && ctx.locomotion.moveToPoint(by.x + dir * 14)) await ctx.waitUntilArrived(1);
+        if (stopped()) return;
+        ctx.setPoseAndExpr('x-tongueShot', 'happy');
+        await ctx.waitSeconds(0.15);
+        putDown = true;
         await carry;
         if (stopped()) return;
         ctx.setStage('resolve');

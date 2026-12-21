@@ -217,6 +217,20 @@ describe('RegionLiftActor（lift）', () => {
     CLEAN(r);
   });
 
+  it('putWhen：宠物说放才放（走回原物旁边了），carrySec 只是最多叼多久；放下照样回到原位', async () => {
+    const r = effectRig('proxy', 'badge');
+    let asked = 0;
+    const out = await r.play((fx) => fx.lift({ carrySec: 4, putWhen: () => ++asked > 30 }));
+    expect(out.tier).toBe('proxy');
+    const poses = r.fw.sandbox.leases[0]?.proxyPoses ?? [];
+    // 叼起 0.4 s + 叼着约 0.5 s + 放下 0.55 s，远不到叼满 4 s
+    expect(poses.length).toBeLessThan(60 * 2);
+    const home = { x: 1040 + 24, y: 140 + 24 };
+    expect(poses.at(-1)?.x).toBeCloseTo(home.x, 6);
+    expect(poses.at(-1)?.y).toBeCloseTo(home.y, 6);
+    CLEAN(r);
+  });
+
   it('大图不可叼（media lift < 4% 视口）；composite 退为倾斜，overlay 画轮廓光圈', async () => {
     const c = effectRig('composite', 'badge');
     expect((await c.play((fx) => fx.lift())).tier).toBe('composite');

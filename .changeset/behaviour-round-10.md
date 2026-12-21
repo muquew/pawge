@@ -3,6 +3,7 @@
 "@pawge/kit-skills": patch
 "@pawge/kit-brain": patch
 "@pawge/pet-bookmark": patch
+"@pawge/pet-chameleon": patch
 ---
 
 A pet whose card slides under a sticky header drops straight down (onto a spot where its body covers no words, or the
@@ -19,3 +20,8 @@ the bookmark's head).
 
 The bookmark's chin-propped reading pose reads as one: its head leans over onto the hand under its mouth (it used to
 look like a hand on its chest). Its ribbon lies on the ground instead of half of it sinking through.
+
+The chameleon puts a badge back from beside it: it walks back next to the badge (or right over it, when the badge sits
+under the note it stands on) and sets it down there, instead of the badge flying back across the page on its own
+(lift takes a `putWhen`). It fetches a badge under a note from the note, not with a tongue as long as the page from
+the card two rows up. On a phone the badge sits next to the note on the home page's sample page.

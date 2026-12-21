@@ -19,8 +19,11 @@ export const MATERIAL_RESPONSES: Readonly<Record<PlatformMaterial, MaterialRespo
 
 /** 推断不出材质（materialSource: 'fallback'）时只开放的动词（5.7 规则 2） */
 export const FALLBACK_VERBS: ReadonlyArray<InteractionVerb> = ['bump', 'mark'];
-/** 宠物站在、攀爬或正要跳往的平台上，作用于宿主元素的动词只允许这些（5.7 规则 4；mark 只画覆盖层，不受限） */
-export const ANCHORED_VERBS: ReadonlyArray<InteractionVerb> = ['press', 'bump', 'mark'];
+/**
+ * 宠物站在、攀爬或正要跳往的平台上，作用于宿主元素的动词只允许这些（5.7 规则 4；mark、lens 只画覆盖层，不受限：
+ * 放大镜不再缩放元素，镜片画在覆盖层上。站在代码块上时访客点“放大镜”，原来会被一句“我正站在它上面”挡回去）
+ */
+export const ANCHORED_VERBS: ReadonlyArray<InteractionVerb> = ['press', 'bump', 'mark', 'lens'];
 /** media 上 lift 只限面积小于视口该比例的小图标与徽章 */
 export const MEDIA_LIFT_MAX_AREA = 0.04;
 

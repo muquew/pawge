@@ -9,7 +9,7 @@
  * Effects go through the kit's verb effectors, which fall back to the overlay tier or pose-only on their own.
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, Rect2D, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
-import { bubbleAnchor, createSkillEffects, pickTarget, ReaderWatch, readingSpot, sectionEnd, type VerbEffects } from '@pawge/kit-skills';
+import { bubbleAnchor, createSkillEffects, LABEL_SEAL_LANDING, labelSealWidth, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, type VerbEffects } from '@pawge/kit-skills';
 import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
@@ -55,11 +55,11 @@ function call(ctx: SkillExecutionContext, key: string): void {
  * Walk to the target: onto stands on it (the anchoring rule only allows press and mark on the platform underfoot),
  * below walks to a point under it (ratio across its width).
  */
-async function approach(ctx: SkillExecutionContext, how: 'onto' | 'below', ratio = 0.5): Promise<void> {
+async function approach(ctx: SkillExecutionContext, how: 'onto' | 'below', ratio = 0.5, nearX?: number): Promise<void> {
   const p = platformOf(ctx);
   if (!p) return;
   if (how === 'below') {
-    await approachBelow(ctx, p, ratio);
+    await approachBelow(ctx, p, ratio, nearX);
     return;
   }
   if (ctx.locomotion.navigateToPlatform(p.id)) await ctx.waitUntilArrived(10);
@@ -72,21 +72,27 @@ async function approach(ctx: SkillExecutionContext, how: 'onto' | 'below', ratio
 const REACH_BELOW = 2.2;
 /** How far past either end of the words (in body heights): just beside the end of a paragraph is close enough */
 const REACH_SIDE = 1.2;
+/** Work on one spot of the words (the seal after the last word): within this many body heights of it, either side */
+const REACH_SPOT = 1.4;
 
 /**
  * To the words from underneath: onto whatever it can stand on just below them (the line under a paragraph, the card a
  * code block sits in), or onto the words themselves; nearest first. Then along to `ratio` of their width.
  */
-async function approachBelow(ctx: SkillExecutionContext, p: Platform, ratio: number): Promise<void> {
+async function approachBelow(ctx: SkillExecutionContext, p: Platform, ratio: number, nearX?: number): Promise<void> {
   const r = p.rect;
   const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
   const wantX = r.x + r.width * ratio;
-  if (!inReach(ctx, p)) {
+  // standing on the words themselves counts only when there is nothing underneath to work from
+  const onWords = ctx.locomotion.getState().anchorPlatformId === p.id;
+  if (onWords || !inReach(ctx, p, nearX)) {
     const snap = ctx.world.getSnapshot();
-    const below = snap.platforms
-      .filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.y >= r.y + r.height - 2 && q.rect.y <= r.y + r.height + REACH_BELOW * h && q.rect.x < r.x + r.width && q.rect.x + q.rect.width > r.x)
-      .sort((a, b) => a.rect.y - b.rect.y);
-    for (const q of [...below, p]) {
+    // inside the card (demo scene) the words are in: never from the card next door
+    const scene = sceneAround(snap, r);
+    const all = snap.platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.y >= r.y + r.height - 2 && q.rect.y <= r.y + r.height + REACH_BELOW * h && q.rect.x < r.x + r.width && q.rect.x + q.rect.width > r.x);
+    const mine = all.filter((q) => scene === null || (q.id !== scene.id && rectInside(scene.rect, q.rect)));
+    const below = (mine.length > 0 ? mine : all).sort((a, b) => a.rect.y - b.rect.y);
+    for (const q of onWords ? below : [...below, p]) {
       const at = Math.min(0.95, Math.max(0.05, (wantX - q.rect.x) / Math.max(1, q.rect.width)));
       if (ctx.locomotion.navigateToPlatform(q.id, { anchorRatio: at })) {
         await ctx.waitUntilArrived(10);
@@ -102,7 +108,7 @@ async function approachBelow(ctx: SkillExecutionContext, p: Platform, ratio: num
     await ctx.waitUntilArrived(6);
     break;
   }
-  if (aborted(ctx) || inReach(ctx, p)) return;
+  if (aborted(ctx) || inReach(ctx, p, nearX)) return;
   // nothing underneath to stand on: onto the words themselves
   if (ctx.locomotion.navigateToPlatform(p.id, { anchorRatio: ratio })) await ctx.waitUntilArrived(10);
 }
@@ -112,18 +118,27 @@ async function approachBelow(ctx: SkillExecutionContext, p: Platform, ratio: num
  * its feet across the target's width and within about a body height of its box. A highlight or a lens drawn while
  * the pet stands somewhere else reads as the page doing it by itself.
  */
-function inReach(ctx: SkillExecutionContext, p: Platform): boolean {
+function inReach(ctx: SkillExecutionContext, p: Platform, nearX?: number): boolean {
   const s = ctx.locomotion.getState();
   const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
   const r = p.rect;
   if (s.stance !== 'grounded' || s.offscreenDurationSec > 0) return false;
+  const snap = ctx.world.getSnapshot();
+  if (s.anchorPlatformId !== p.id) {
+    if (!standsIn(snap, sceneAround(snap, r), s.anchorPlatformId)) return false;
+    // on something under (or over) the words, not in the column next to them: a card beside a paragraph is
+    // inside the same hero block, but a highlight drawn from there reads as the page doing it by itself
+    const a = snap.platforms.find((q) => q.id === s.anchorPlatformId);
+    if (!a || a.rect.x >= r.x + r.width || a.rect.x + a.rect.width <= r.x) return false;
+  }
+  if (nearX !== undefined && Math.abs(s.x - nearX) > h * REACH_SPOT) return false;
   return s.x > r.x - h * REACH_SIDE && s.x < r.x + r.width + h * REACH_SIDE && s.y > r.y - h * 0.8 && s.y < r.y + r.height + h * REACH_BELOW + 2;
 }
 
-/** After the approach: close enough to work on the target? (If not, nothing is drawn: it couldn't get there.) */
-function reach(ctx: SkillExecutionContext): boolean {
+/** After the approach: close enough to work on the target (on `nearX` of it, if given)? If not, nothing is drawn: it couldn't get there. */
+function reach(ctx: SkillExecutionContext, nearX?: number): boolean {
   const p = platformOf(ctx);
-  return !ctx.signal.aborted && p !== undefined && inReach(ctx, p);
+  return !ctx.signal.aborted && p !== undefined && inReach(ctx, p, nearX);
 }
 
 /** Common frame: make the effectors, check for abort between stages, release in finally. */
@@ -182,20 +197,47 @@ class PauseGate {
   }
 }
 
-/** The seal lands 1.3 times its size before settling. */
+/** The round seal lands 1.3 times its size before settling. */
 const SEAL_LANDING = 1.3;
 
+/** The read seal is this many times as tall as the line it closes, within these bounds (px). */
+const LABEL_SEAL_LINE = 1.1;
+const LABEL_SEAL_MIN_PX = 16;
+const LABEL_SEAL_MAX_PX = 30;
+/** Gap between the last word and the seal (px). */
+const LABEL_SEAL_GAP = 7;
+
+export interface SealSpot {
+  readonly at: { x: number; y: number };
+  /** Round seal: its radius; text seal: half its height. */
+  readonly radius: number;
+  /** Set when the seal is a text seal (the "read" chop, as in the still picture). */
+  readonly label?: string;
+}
+
 /**
- * Where the read seal goes: in the blank after the end of the last line, like a seal at the foot of a page, never on
- * the words. It has to stay inside the box (whatever sticks out past it is clipped off), so it is only as big as that
- * blank allows even at its landing size: up to 46 px across, down to 8 px. Without line boxes it goes in the box's
- * bottom-right corner at 0.3 of the shorter side, as before.
+ * Where the read seal goes: in the blank after the end of the last line, like the chop after the last word of a
+ * letter, never on the words. Given a label it is a text seal one line tall (the size the still picture draws),
+ * centred on that line; it has to fit there at its landing size and tilt, as whatever sticks out of the box is clipped.
+ * When the last line runs too close to the edge for that, or without a label, it is the round seal as before: only
+ * as big as that blank allows (8–46 px across). Without line boxes it goes in the box's bottom-right corner at 0.3
+ * of the shorter side.
  */
-export function sealSpot(box: Rect2D, lines: ReadonlyArray<Rect2D>): { at: { x: number; y: number }; radius: number } {
+export function sealSpot(box: Rect2D, lines: ReadonlyArray<Rect2D>, label?: string): SealSpot {
   const right = box.x + box.width - 2;
   const bottom = box.y + box.height - 1;
   let last: Rect2D | null = null;
   for (const l of lines) if (l.y < box.y + box.height && l.y + l.height > box.y && (!last || l.y + l.height > last.y + last.height)) last = l;
+  if (last && label) {
+    const h = Math.min(LABEL_SEAL_MAX_PX, Math.max(LABEL_SEAL_MIN_PX, last.height * LABEL_SEAL_LINE));
+    const w = labelSealWidth(label, h);
+    // tilted about 9°: the box it sweeps grows by about a sixth of the other side
+    const halfW = ((w + h * 0.16) / 2) * LABEL_SEAL_LANDING;
+    const halfH = ((h + w * 0.16) / 2) * LABEL_SEAL_LANDING;
+    const x = last.x + last.width + LABEL_SEAL_GAP + halfW;
+    const y = Math.min(last.y + last.height / 2, bottom - halfH);
+    if (x + halfW <= right + 2 && y - halfH >= box.y - 1) return { at: { x, y }, radius: h / 2, label };
+  }
   if (last) {
     const x0 = last.x + last.width + 4;
     const y0 = last.y;
@@ -224,8 +266,14 @@ function stamp(reader: ReaderWatch): SkillDefinition {
       const { fx, stopped } = stage(ctx);
       try {
         ctx.setStage('approach');
-        await approach(ctx, 'below', 0.9);
-        if (stopped() || !reach(ctx)) return;
+        // to where the seal will go (after the last word), not just anywhere along the paragraph: a seal turning up
+        // a column away from the stomp reads as the page doing it by itself
+        const label = ctx.world.i18n.t('skill.stamp.seal');
+        const p0 = platformOf(ctx);
+        const spot = p0 ? sealSpot(p0.rect, ctx.world.domSandbox.textLines?.(p0.id) ?? [], label) : null;
+        const sealX = spot?.at.x;
+        await approach(ctx, 'below', p0 && spot ? Math.min(0.95, Math.max(0.05, (spot.at.x - p0.rect.x) / Math.max(1, p0.rect.width))) : 0.9, sealX);
+        if (stopped() || !reach(ctx, sealX)) return;
         ctx.setStage('windup');
         ctx.setPoseAndExpr('read', 'focused');
         await ctx.waitSeconds(0.8);
@@ -239,8 +287,8 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         await ctx.waitForMarker('footDown', 0.8);
         if (stopped()) return;
         const p = platformOf(ctx);
-        const seal = p ? sealSpot(p.rect, ctx.world.domSandbox.textLines?.(p.id) ?? []) : null;
-        await fx.mark({ kind: 'stamp', drawSec: 0.35, ttlSec: 12, color: STAMP_INK, ...(seal ? { at: seal.at, radiusPx: seal.radius } : {}) });
+        const seal = p ? sealSpot(p.rect, ctx.world.domSandbox.textLines?.(p.id) ?? [], label) : null;
+        await fx.mark({ kind: 'stamp', drawSec: 0.3, ttlSec: 12, color: STAMP_INK, ...(seal ? { at: seal.at, radiusPx: seal.radius, label: seal.label } : {}) });
         if (stopped()) return;
         ctx.setStage('resolve');
         // hands on hips, chest out

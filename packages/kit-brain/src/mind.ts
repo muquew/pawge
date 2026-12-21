@@ -346,6 +346,12 @@ export class LifeMind implements MindAdapter {
     }
   }
 
+  wake(): void {
+    if (!this.#asleep) return;
+    this.#asleep = false;
+    this.#current = null;
+  }
+
   onHostCue(_cue: string, platformId: EntityId | null): void {
     // hostCue 彩蛋属 P2：站长指定的平台就走过去，到了欢呼；没有平台就原地挥手
     this.#wake(null);

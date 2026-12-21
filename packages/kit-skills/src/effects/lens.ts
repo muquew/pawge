@@ -20,6 +20,10 @@ const SWEEP_HALF = 0.18;
 
 const FADE_SEC = 0.25;
 
+/** 镜框、镜柄外面那圈纸色描边：颜色和每边宽度 */
+const LENS_HALO = 'rgba(251, 248, 240, 0.95)';
+const LENS_HALO_PX = 2;
+
 export function drawLensFrame(ctx: CanvasRenderingContext2D, c: Point2D, radius: number, alpha: number, holder?: Point2D | null): Rect2D | null {
   if (alpha <= 0) return null;
   ctx.save();
@@ -37,18 +41,32 @@ export function drawLensFrame(ctx: CanvasRenderingContext2D, c: Point2D, radius:
   const hx0 = c.x + Math.cos(ang) * radius;
   const hy0 = c.y + Math.sin(ang) * radius;
   ctx.lineCap = 'round';
+  const handleW = Math.max(6, radius * 0.16);
+  const frameW = Math.max(4, radius * 0.08);
+  const handle = (): void => {
+    ctx.beginPath();
+    ctx.moveTo(hx0, hy0);
+    ctx.lineTo(hx0 + Math.cos(ang) * radius * 0.7, hy0 + Math.sin(ang) * radius * 0.7);
+    ctx.stroke();
+  };
+  const frame = (): void => {
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  };
+  // 一圈纸色的描边垫在镜框和镜柄底下：深色代码块上也看得出镜子（深色镜框落在深底上就没了），浅色页面上它和纸融在一起
+  ctx.strokeStyle = LENS_HALO;
+  ctx.lineWidth = handleW + LENS_HALO_PX * 2;
+  handle();
+  ctx.lineWidth = frameW + LENS_HALO_PX * 2;
+  frame();
   ctx.strokeStyle = 'rgb(92, 64, 40)';
-  ctx.lineWidth = Math.max(6, radius * 0.16);
-  ctx.beginPath();
-  ctx.moveTo(hx0, hy0);
-  ctx.lineTo(hx0 + Math.cos(ang) * radius * 0.7, hy0 + Math.sin(ang) * radius * 0.7);
-  ctx.stroke();
+  ctx.lineWidth = handleW;
+  handle();
   // 镜框
   ctx.strokeStyle = 'rgb(60, 66, 76)';
-  ctx.lineWidth = Math.max(4, radius * 0.08);
-  ctx.beginPath();
-  ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
-  ctx.stroke();
+  ctx.lineWidth = frameW;
+  frame();
   // 反光
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
   ctx.lineWidth = Math.max(2, radius * 0.05);
@@ -56,11 +74,12 @@ export function drawLensFrame(ctx: CanvasRenderingContext2D, c: Point2D, radius:
   ctx.arc(c.x, c.y, radius * 0.72, Math.PI * 1.1, Math.PI * 1.45);
   ctx.stroke();
   ctx.restore();
-  const reach = radius * 1.7 + 8;
-  const x0 = Math.min(c.x - radius, c.x + Math.cos(ang) * reach) - 8;
-  const y0 = Math.min(c.y - radius, c.y + Math.sin(ang) * reach) - 8;
-  const x1 = Math.max(c.x + radius, c.x + Math.cos(ang) * reach) + 8;
-  const y1 = Math.max(c.y + radius, c.y + Math.sin(ang) * reach) + 8;
+  const reach = radius * 1.7 + 8 + LENS_HALO_PX;
+  const m = 8 + LENS_HALO_PX;
+  const x0 = Math.min(c.x - radius, c.x + Math.cos(ang) * reach) - m;
+  const y0 = Math.min(c.y - radius, c.y + Math.sin(ang) * reach) - m;
+  const x1 = Math.max(c.x + radius, c.x + Math.cos(ang) * reach) + m;
+  const y1 = Math.max(c.y + radius, c.y + Math.sin(ang) * reach) + m;
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 }
 

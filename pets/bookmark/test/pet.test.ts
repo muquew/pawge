@@ -3,6 +3,7 @@ import {
   createFakeSkillContext,
   createFakeWorld,
   createSnapshot,
+  defaultPlatforms,
   entityId,
   describePetModuleConformance,
   describeSkillConformance,
@@ -223,7 +224,9 @@ describe('组装后的书签精灵', () => {
   it('窄屏（手机）上的操作提示说长按，不提右键', async () => {
     await withSeededRandom(9, async () => {
       const pet = createBookmark();
-      const fw = createFakeWorld({ snapshot: createSnapshot({ viewport: { width: 390, height: 844 } }) });
+      // 这条只看提示怎么说：去掉标题，免得它站到标题正下方、提示因为头顶一整排字先不说
+      const platforms = defaultPlatforms(390, 844).filter((q) => q.id !== entityId('heading'));
+      const fw = createFakeWorld({ snapshot: createSnapshot({ viewport: { width: 390, height: 844 }, platforms }) });
       await pet.mount(fw.world);
       const keys = (): string[] => fw.bubbles.flatMap((b) => (b !== 'hide' && b.key !== undefined ? [b.key] : []));
       drivePet(pet, fw, { fps: 60, seconds: 14 });

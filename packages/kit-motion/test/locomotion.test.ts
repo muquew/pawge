@@ -202,6 +202,36 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     expect(walked).toBeLessThan(72 * 2 + 1);
   });
 
+  it('点名去够不着的高处（平常的路要出画再从顶上落回）、大跳够得着：一个大跳直接跳上去，不出画', () => {
+    // 隔壁那块台面比脚下高 3.4 个身高：平常一跳（2.2 个身高）够不着，中间也没有能借脚的台面
+    const snap = createSnapshot({
+      viewport: { width: 1280, height: 800 },
+      platforms: [
+        platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }),
+        platform('left', { x: 60, y: 700, width: 380, height: 1 }, { climbLeft: false, climbRight: false }),
+        platform('shelf', { x: 640, y: 700 - 72 * 3.4, width: 400, height: 1 }, { climbLeft: false, climbRight: false }),
+      ],
+    });
+    const vp = viewportFor(snap);
+    const l = createMotionLocomotion({ heightPx: 72, params: { climbViewportWalls: false }, random: seededRandom(3) });
+    l.spawn(snap, [], vp);
+    runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 });
+    l.beginDrag(250, 600);
+    l.moveDrag(250, 640);
+    l.step(1 / 60, snap, [], vp);
+    l.releaseDrag(0, 0);
+    const s0 = runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 }).state;
+    expect(s0.anchorPlatformId).toBe(id('left'));
+    expect(l.navigateToPlatform(id('shelf'))).toBe(true);
+    let away = false;
+    const r = runUntil(l, snap, vp, (s) => {
+      if (s.offscreenDurationSec > 0 || s.y - 72 > 800 || s.x < 0 || s.x > 1280) away = true;
+      return s.anchorPlatformId === id('shelf') && !s.inTransit;
+    }, { maxSec: 6 });
+    expect(r.ok).toBe(true);
+    expect(away).toBe(false);
+  });
+
   it('站上去身子会压住上面的字：那一截台面不站（分段标题紧贴着下面网格的上沿）', () => {
     const snap = createSnapshot({
       viewport: { width: 412, height: 800 },

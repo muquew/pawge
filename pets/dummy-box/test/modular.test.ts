@@ -305,6 +305,80 @@ describe('按场合挑姿态与随台面变色', () => {
     pet.unmount();
   });
 
+  it('睡着时被点名演技能：先醒过来，走过去和演完都不带睡脸，也不躺回睡姿', async () => {
+    class WakeSpyMind extends QuietMind {
+      woken = 0;
+      wake(): void {
+        this.woken++;
+      }
+    }
+    /** 先走一段再摆姿势的技能：走的这段用的是平常的走路表情 */
+    const walkThenPress: SkillDefinition = {
+      ...pressSkill(),
+      async execute(ctx) {
+        ctx.setStage('approach');
+        if (ctx.locomotion.moveToPoint(ctx.locomotion.getState().x + 160)) await ctx.waitUntilArrived(4);
+        ctx.setStage('sustain');
+        ctx.setPoseAndExpr('press', 'happy');
+        await ctx.waitSeconds(0.5);
+      },
+    };
+    let mind: WakeSpyMind | null = null;
+    let puppet: SpyPuppet | null = null;
+    const pet = createModularPet({
+      ...DUMMY_CONFIG,
+      skills: [walkThenPress],
+      createMind: () => (mind = new WakeSpyMind()),
+      createPuppet: () => (puppet = new SpyPuppet({ character: DUMMY_CHARACTER })),
+    });
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    await run(pet, fw, 0.3);
+    expect(pet.onDirectorCommand({ type: 'rest', asleep: true }, fw.world)).toBe(true);
+    await run(pet, fw, 0.5);
+    const spy = puppet as SpyPuppet | null;
+    if (!spy) throw new Error('puppet not created');
+    expect(spy.inputs.at(-1)?.expression).toBe('sleepy');
+    const from = spy.inputs.length;
+    expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'press', origin: 'user' }, fw.world)).toBe(true);
+    expect((mind as WakeSpyMind | null)?.woken).toBe(1);
+    await run(pet, fw, 3);
+    const during = spy.inputs.slice(from);
+    expect(during.some((i) => i.pose === 'walk')).toBe(true);
+    expect(during.filter((i) => i.expression === 'sleepy')).toHaveLength(0);
+    expect(during.filter((i) => i.pose === 'sleep')).toHaveLength(0);
+    expect(fw.lastState().stance).not.toBe('sleeping');
+    pet.unmount();
+  });
+
+  it('给访客演技能时大脑决定睡下：这一下没采纳，就叫大脑别当自己睡着了', async () => {
+    class SleepyMind extends QuietMind {
+      woken = 0;
+      wantSleep = false;
+      override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+        const out = super.step(dt, ctx);
+        return this.wantSleep ? { ...out, decision: { type: 'sleep' } } : out;
+      }
+      wake(): void {
+        this.woken++;
+      }
+    }
+    let mind: SleepyMind | null = null;
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills: [pressSkill({ durationSec: 1 })], createMind: () => (mind = new SleepyMind()) });
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    await run(pet, fw, 0.3);
+    const m = mind as SleepyMind | null;
+    if (!m) throw new Error('mind not created');
+    expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'press', origin: 'user' }, fw.world)).toBe(true);
+    m.wantSleep = true;
+    await run(pet, fw, 0.5);
+    expect(pet.getInspectState().activeSkill?.id).toBe('press');
+    expect(m.woken).toBeGreaterThan(0);
+    expect(fw.lastState().stance).not.toBe('sleeping');
+    pet.unmount();
+  });
+
   it('surfaceTint.poses：摆出指定姿态时立刻整只随了台面色，换姿态就褪掉', async () => {
     class CoverMind extends BoxMind {
       #sent = false;

@@ -252,6 +252,11 @@ export interface MindAdapter {
   resetMemory(): void;
   onInteraction(event: StageInteractionEvent, loco: LocomotionSnapshot): void;
   onHostCue(cue: string, platformId: EntityId | null): void;
+  /**
+   * 被点名演技能（访客点播、导演）：睡着的话醒过来，接着就演；不伸懒腰、不说起床的话（技能马上要用身子和嘴）。
+   * 不实现时由 createModularPet 只收起睡姿，大脑的睡眠状态照旧
+   */
+  wake?(): void;
   step(dt: number, ctx: {
     readonly snapshot: PageSnapshot;
     readonly loco: LocomotionSnapshot;

@@ -74,6 +74,11 @@ export function surfaceBelow(snapshot: PageSnapshot | null, x: number, y: number
 const WORD_CONTROL_MAX_PX = 80;
 /** 身子（画出来的半身宽）和字、卡片边之间再留的一点缝：尾巴尖、胳膊挨着字的最后一笔也像压着字 */
 const HEADROOM_GAP_PX = 4;
+/**
+ * 头顶那一点（回形针尖、头顶）可以伸进上面那行字的行框底下这么多：行框下沿留的是下行笔画的空，汉字和大多数字母画不到那儿。
+ * 不留这点余量，段落下面隔一个身高的代码块、卡片就整块站不上去（差两三像素），宠物只好去隔壁那一栏
+ */
+const HEADROOM_TOP_SLACK_PX = 4;
 
 /** 看得见的字：标题、代码、按钮（一行高的），以及没有外框的正文块（感知只按字的范围给它们台面，两侧不能爬） */
 export function isWords(q: Platform): boolean {
@@ -88,7 +93,7 @@ function isBox(q: Platform): boolean {
   return q.semantic !== 'edge' && q.perch !== 'never' && !q.isFixed && !isWords(q);
 }
 
-const headroomCache = new WeakMap<ReadonlyArray<Platform>, { h: number; hw: number; bare: PageSnapshot['bareText']; out: Platform[] }>();
+const headroomCache = new WeakMap<ReadonlyArray<Platform>, { h: number; hw: number; bare: PageSnapshot['bareText']; zones: PageSnapshot['avoidZones']; out: Platform[] }>();
 
 /**
  * 站上去身子会压住字、或者跨在别的卡片边上的那几截不能站（按宠物整个画出来的身体算：书签精灵连回形针比身高高三成）。
@@ -101,11 +106,14 @@ const headroomCache = new WeakMap<ReadonlyArray<Platform>, { h: number; hw: numb
  */
 export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWidth: number): PageSnapshot {
   const cached = headroomCache.get(snapshot.platforms);
-  if (cached?.h === bodyHeight && cached.hw === halfWidth && cached.bare === snapshot.bareText) return { ...snapshot, platforms: cached.out };
+  if (cached?.h === bodyHeight && cached.hw === halfWidth && cached.bare === snapshot.bareText && cached.zones === snapshot.avoidZones) return { ...snapshot, platforms: cached.out };
   const words: Array<{ readonly rect: PageSnapshot['platforms'][number]['rect']; readonly of: Platform | null }> = [];
   // 透明底插图（perch=never）的框不是台面，但画出来的东西照样不能挡：和字一样让开
   for (const q of snapshot.platforms) if (isWords(q) || q.perch === 'never') words.push({ rect: q.rect, of: q });
   for (const r of snapshot.bareText ?? []) words.push({ rect: r, of: null });
+  // 页面标出的留白区（页头、演示卡片、按钮组、输入框）：身子也不伸进去。里面的东西不进快照，不让开就会挡住按钮、
+  // 挡住页头里的导航（访客点的按钮被它的身子接住了）
+  for (const z of snapshot.avoidZones) words.push({ rect: z.rect, of: null });
   const boxes = snapshot.platforms.filter(isBox);
   const pad = halfWidth + HEADROOM_GAP_PX;
   const out = snapshot.platforms.map((p) => {
@@ -116,7 +124,7 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
     for (const w of words) {
       // 只算整个在台面顶边上方的字（把台面包在里面的外层文字块不算：那是台面自己所在的地方）
       const bottom = w.rect.y + w.rect.height;
-      if (w.of === p || bottom > top + 1 || bottom <= head) continue;
+      if (w.of === p || bottom > top + 1 || bottom <= head + HEADROOM_TOP_SLACK_PX) continue;
       cuts.push([w.rect.x - pad, w.rect.x + w.rect.width + pad]);
     }
     if (p.semantic !== 'edge') {
@@ -153,6 +161,6 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
     if (!changed) return p;
     return { ...p, walkableSegments: segs.filter(([a, b]) => b - a >= halfWidth) };
   });
-  headroomCache.set(snapshot.platforms, { h: bodyHeight, hw: halfWidth, bare: snapshot.bareText, out });
+  headroomCache.set(snapshot.platforms, { h: bodyHeight, hw: halfWidth, bare: snapshot.bareText, zones: snapshot.avoidZones, out });
   return { ...snapshot, platforms: out };
 }

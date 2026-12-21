@@ -87,7 +87,7 @@ test.describe('跨标签页漫游（P3.8）', () => {
     // 同一窗口里两页的窗口中心相同，移交方向恒为 right：先把宠物放到右侧边缘附近，
     // 离场只需走一小段，CI 负载再高也能在 2.5s 内真正走出视口（而不是被超时打包）
     await p.evaluate(() => {
-      window.__pawgeStudio?.pets.get('slot-1')?.dropAt(window.innerWidth - 160, window.innerHeight * 0.4);
+      window.__pawgeRoam?.pet.dropAt(window.innerWidth - 160, window.innerHeight * 0.4);
     });
     // 宠物先落地站稳，离场才有意义
     await new Promise((r) => setTimeout(r, 1500));

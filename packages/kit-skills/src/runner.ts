@@ -313,7 +313,10 @@ export class SkillRunner {
       this.#begin(def, target, 'auto', world, snapshot);
       return 'started';
     }
-    if (!world.safety.allowSkills || this.#cooldownLeft(def, 'user') > 0 || loco.stance === 'dragged') {
+    // 它自己刚演过：访客只等这一小会儿（USER_AFTER_AUTO_SEC），排上队演，不回一句“忙着”
+    const gap = this.#cooldownLeft(def, 'user');
+    const shortGap = gap > 0 && this.#lastOrigin.get(def.meta.id) === 'auto';
+    if (!world.safety.allowSkills || (gap > 0 && !shortGap) || loco.stance === 'dragged') {
       this.#shrug(world, 'kit.skill.blocked');
       return 'rejected';
     }
@@ -335,7 +338,7 @@ export class SkillRunner {
     // 点播优先：让出自己正在进行的技能
     if (this.#run) this.abort();
     const needsDom = tierRank(this.#envTier(def, world)) > tierRank('overlay');
-    if (this.#draining !== null || (needsDom && !world.domSandbox.sessionAvailable('user'))) {
+    if (shortGap || this.#draining !== null || (needsDom && !world.domSandbox.sessionAvailable('user'))) {
       this.#pending = { def, targetId: target, since: this.#t };
       this.#say(world, 'kit.skill.wait', 1500);
       return 'queued';
@@ -558,7 +561,7 @@ export class SkillRunner {
       if (!world.safety.allowSkills || this.#t - pending.since > USER_QUEUE_TIMEOUT_SEC) {
         this.#pending = null;
         this.#shrug(world, 'kit.skill.blocked');
-      } else if (!needsDom || world.domSandbox.sessionAvailable('user')) {
+      } else if (this.#cooldownLeft(pending.def, 'user') <= 0 && (!needsDom || world.domSandbox.sessionAvailable('user'))) {
         this.#pending = null;
         this.#begin(pending.def, pending.targetId, 'user', world, snapshot);
       }

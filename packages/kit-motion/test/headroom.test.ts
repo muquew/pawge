@@ -29,6 +29,20 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
     expect(covers(tall, 240, 392)).toBe(true);
   });
 
+  it('留白区（演示卡片、页头）在台面上方一个身高里：身子不伸进去，正下方那截不站（不然挡住里面的按钮）', () => {
+    const snap = createSnapshot({
+      width: 412,
+      platforms: [ground, platform('status', { x: 20, y: 560, width: 372, height: 20 }, { semantic: 'text', ...words })],
+      avoidZones: [{ id: entityId('card'), rect: { x: 20, y: 300, width: 200, height: 230 }, reason: 'keepClear' }],
+    });
+    const segs = segsOf(withHeadroom(snap, 95, 42), 'status');
+    expect(covers(segs, 20, 220 + 42 + 4 - 1)).toBe(false);
+    expect(covers(segs, 280, 392)).toBe(true);
+    // 离得比身子还高：照样站
+    const far: PageSnapshot = { ...snap, avoidZones: [{ id: entityId('card'), rect: { x: 20, y: 300, width: 200, height: 150 }, reason: 'keepClear' }] };
+    expect(covers(segsOf(withHeadroom(far, 95, 42), 'status'), 20, 220)).toBe(true);
+  });
+
   it('卡片里离上沿只有 22px 的标题：站上去上半身从卡片顶上探出去，整段不站；卡片上沿照样站', () => {
     const snap = createSnapshot({
       width: 412,
@@ -59,6 +73,17 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
     // 身子左右各让画出来的半身宽再多 4px，不跨出卡片的竖边
     expect(segs[0]?.[0]).toBeCloseTo(20 + (42 + 4));
     expect(segs[0]?.[1]).toBeCloseTo(392 - (42 + 4));
+  });
+
+  it('头顶伸进上面那行字的行框底下几像素不算压字（行框下沿是下行笔画的空）；再多就算', () => {
+    const para = (bottom: number) =>
+      createSnapshot({
+        width: 412,
+        platforms: [ground, platform('para', { x: 40, y: bottom - 100, width: 300, height: 100 }, { semantic: 'text', ...words }), platform('code', { x: 40, y: 500, width: 330, height: 50 }, { semantic: 'code', ...words })],
+      });
+    // 身子 95 高：头顶在 405。段落字框底在 407（伸进去 2px）照样能站，在 412（7px）就不站
+    expect(segsOf(withHeadroom(para(407), 95, 42), 'code')).toEqual([[40, 370]]);
+    expect(covers(segsOf(withHeadroom(para(412), 95, 42), 'code'), 40, 340 + 42 + 4 - 1)).toBe(false);
   });
 
   it('当不了台面的小字（页脚栏目名）也算字：正下方的分隔线不站', () => {

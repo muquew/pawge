@@ -74,7 +74,7 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
                 <div class="scene-page" id={`demo-${s.id}`}>
                   {s.demo === 'heading' && <h4>{line}</h4>}
                   {s.demo === 'paragraph' && s.id === 'highlight' && <p>{line.slice(0, Math.ceil(line.length * 0.28))}<span class="swipe">{line.slice(Math.ceil(line.length * 0.28))}</span></p>}
-                  {s.demo === 'paragraph' && s.id !== 'highlight' && <p>{line}<span class="fx-stamp" aria-hidden="true" data-pawge-ignore>{zh ? '已读' : 'READ'}</span></p>}
+                  {s.demo === 'paragraph' && s.id !== 'highlight' && <p>{line}<span class="fx-stamp" aria-hidden="true">{zh ? '已读' : 'READ'}</span></p>}
                   {s.demo === 'card' && <div class="demo-card"><b>{line}</b>{more && <span>{more}</span>}</div>}
                   {s.demo === 'code' && <pre><code>{line}</code></pre>}
                   {s.demo === 'button' && <button type="button">{line}</button>}

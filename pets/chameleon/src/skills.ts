@@ -7,7 +7,7 @@
  * plays in full under any policy.
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
-import { bubbleAnchor, createSkillEffects, pickTarget, ReaderWatch, type VerbEffects } from '@pawge/kit-skills';
+import { bubbleAnchor, createSkillEffects, pickTarget, ReaderWatch, rectInside, sceneAround, standsIn, type VerbEffects } from '@pawge/kit-skills';
 import { CAMO_WAVE_SEC } from './art/sprite.js';
 import { CHAMELEON_CHARACTER, CHAMELEON_VOICE } from './character.js';
 import { mouthOf, retract, shoot, TONGUE_RANGE_PX, TongueProp, type Point } from './tongue.js';
@@ -110,15 +110,21 @@ async function getNear(ctx: SkillExecutionContext, p: Platform, rangePx: number,
   const vis = ctx.world.viewport.visible;
   const r = p.rect;
   const mouth = mouthOf(ctx);
+  const snap = ctx.world.getSnapshot();
   const seen = s.offscreenDurationSec === 0 && s.y > vis.y && s.y < vis.y + vis.height;
+  // the card (demo scene) the target is in: it performs from inside it, never from the card next door across the gap
+  const scene = sceneAround(snap, r);
+  const inScene = (q: Platform): boolean => scene === null || (q.id !== scene.id && rectInside(scene.rect, q.rect));
   // standing on the thing itself (a badge on the floor) is no place to shoot a tongue at it from: off it first
-  if (seen && s.stance === 'grounded' && s.anchorPlatformId !== p.id && Math.abs(mouth.y - (r.y + r.height / 2)) < rangePx * 0.5) return;
+  if (seen && s.stance === 'grounded' && s.anchorPlatformId !== p.id && standsIn(snap, scene, s.anchorPlatformId) && Math.abs(mouth.y - (r.y + r.height / 2)) < rangePx * 0.5) return;
   // where to land on the stand it picks: under the middle of the target, or where the caller wants to stand
   const cx = standX ?? r.x + r.width / 2;
   const reach = rangePx * 0.6;
-  const near = ctx.world
-    .getSnapshot()
-    .platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.y >= r.y - reach * 0.5 && q.rect.y <= r.y + r.height + reach && q.rect.x < r.x + r.width + reach && q.rect.x + q.rect.width > r.x - reach)
+  // somewhere to stand: wider than its body (not on top of the next badge along), near the target's height
+  const wide = HALF_BODY_PX * 2.4 * ctx.world.viewport.scale;
+  const all = snap.platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.width >= wide && q.rect.y >= r.y - reach * 0.5 && q.rect.y <= r.y + r.height + reach && q.rect.x < r.x + r.width + reach && q.rect.x + q.rect.width > r.x - reach);
+  const mine = all.filter(inScene);
+  const near = (mine.length > 0 ? mine : all)
     .map((q) => ({ q, d: Math.abs(q.rect.y - (r.y + r.height)) + Math.max(0, q.rect.x - (r.x + r.width), r.x - (q.rect.x + q.rect.width)) }))
     .sort((a, b) => a.d - b.d);
   for (const { q } of near) {

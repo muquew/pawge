@@ -123,6 +123,11 @@ const RETURN_JITTER_SEC = 0.6;
 const PEER_HOP_START = 0.9;
 /** 在脚下这块台面上从一头滑翔到另一头，至少要隔这么多个身高 */
 const GLIDE_SAME_MIN = 2;
+/** 大跳（#leapTo）最远横跳几个身高、最高往上跳几个身高；弧顶至少高出起点 / 目标几个身高，横跳每像素再抬高多少 */
+const LEAP_MAX_DX = 10;
+const LEAP_MAX_RISE = 4;
+const LEAP_MIN_RISE = 0.8;
+const LEAP_ARC = 0.3;
 /** 出画再落回时沿视口底边最多走几个身高去屏幕边；再远就直接从底边掉出画 */
 const REENTER_WALK_MAX = 2;
 /** 松手后改跳的台面最远在几个身高之外（横向） */
@@ -1178,7 +1183,13 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#nav = { kind: 'platform', id: target.id, anchorRatio, preferClimb, speed, exactX, viaOffscreen, replans: 0 };
     this.#path = [];
     if (s.stance !== 'grounded') return true; // 落地 / 爬完后再规划
-    if (this.#snap && this.#plan(this.#snap)) return true;
+    if (this.#snap && this.#plan(this.#snap)) {
+      // 只能走出画再落回、可它和目标都在画面里（隔壁那张卡片，中间隔着卡片的边）：一个大跳直接跳过去，
+      // 不先掉出画面再从别处冒出来
+      if (viaOffscreen && this.#path.some((p) => p.kind === 'reenter')) this.#leapTo(target, goalX);
+      return true;
+    }
+    if (viaOffscreen && this.#leapTo(target, goalX)) return true;
     // 在画外、或躲在底边后面只探出个头（脚不在可见区里）：从那儿走不过去也记下去处，
     // 看门狗把它直接落进画面、落到目标上，落地后接着规划。不然访客点了演示，宠物在画外一动不动
     if (this.#feetUnseen()) {
@@ -1194,6 +1205,33 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
     this.#nav = null;
     return false;
+  }
+
+  /**
+   * 一个大跳直接落到目标上（飞过中间的卡片、卡片的边，只落在目标上）：点名去的地方走不过去、只能出画再落回，
+   * 而它和目标都在画面里、离得不太远时用。弧顶留在画面里；去处（#nav）留着，落地就算到了
+   */
+  #leapTo(target: Platform, goalX: number): boolean {
+    const s = this.#cur;
+    const v = this.#vis;
+    const h = this.#h();
+    if (!v || s.stance !== 'grounded' || this.#feetUnseen() || !this.#seenFrom(target)) return false;
+    const dx = goalX - s.x;
+    const drop = target.rect.y - s.y; // 正数 = 目标更低
+    if (Math.abs(dx) > LEAP_MAX_DX * h || -drop > LEAP_MAX_RISE * h) return false;
+    const g = this.#p.gravityPx * this.#scale;
+    // 跳得越远弧越高；弧顶不出画面（至少比目标高半个身子）
+    const want = Math.max(LEAP_MIN_RISE * h, -drop + LEAP_MIN_RISE * h, Math.abs(dx) * LEAP_ARC);
+    const rise = Math.max(-drop + h * 0.5, Math.min(want, s.y - v.y - h * 1.3));
+    const vy = -Math.sqrt(2 * g * rise);
+    const time = -vy / g + Math.sqrt((2 * (rise + drop)) / g);
+    this.#roam = null;
+    this.#clearPeek();
+    this.#path = [];
+    s.facing = dx < 0 ? -1 : 1;
+    this.#launch(dx / time, vy, target.id, false);
+    this.#flight = { targetId: target.id, thrown: false, onlyTarget: true };
+    return true;
   }
 
   /** 目标有一截在可见区里，落下去看得见 */

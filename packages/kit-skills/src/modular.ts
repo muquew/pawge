@@ -183,12 +183,17 @@ export class ModularPet implements PetModule {
     // 访客点名要的技能只让拎起、点别的打断：问好、同伴社交这些大脑决策等它演完，台词也先不插嘴
     const running = this.#runner.active;
     const performingForUser = running?.origin === 'user';
+    let applied = false;
     if (decision && !blocked && !performingForUser) {
       if (running === null || mind.interruptPriority <= SKILL_INTERRUPT_PRIORITY) {
         if (running !== null && decision.type !== 'castSkill') this.#runner.abort();
         this.#apply(decision, snapshot, prev);
+        applied = true;
       }
     }
+    // 大脑决定睡下、这一帧却没采纳（正在给访客演、被拎着）：叫它别当自己睡着了。
+    // 不然演完它以为自己在睡，身子却站着，闭着眼走来走去
+    if (decision?.type === 'sleep' && !applied) this.#mind.wake?.();
     this.#schedulePlan(dt, snapshot, prev);
     // 大脑想说的台词与微音效（G15）：词典里没有的键静默忽略，音效经 AudioBus 的静音礼仪
     if (mind.say && !performingForUser && this.#hasLine(mind.say.key)) {
@@ -326,7 +331,10 @@ export class ModularPet implements PetModule {
         this.#freshen(world);
         return this.#loco.navigateToPlatform(cmd.targetId);
       case 'castSkill': {
+        // 睡着时被点名：先醒过来。不然一路闭着眼走过去（睡脸），技能的姿势之间还会躺回睡姿
+        if (this.#sleeping || this.#pose?.expression === 'sleepy') this.#pose = null;
         this.#sleeping = false;
+        this.#mind.wake?.();
         this.#freshen(world);
         const outcome = this.#runner.cast({ skillId: cmd.skillId, targetId: cmd.targetId ?? null, origin: cmd.origin }, world, world.getSnapshot(), ls);
         return outcome !== 'rejected';

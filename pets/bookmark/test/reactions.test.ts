@@ -1,4 +1,5 @@
 import type { LocomotionSnapshot, PageSnapshot, SkillDefinition } from '@pawge/contracts';
+import { LABEL_SEAL_LANDING, labelSealWidth } from '@pawge/kit-skills';
 import { createSnapshot, entityId, platform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { createBookmarkSkills, TRIGGERED } from '../src/index.js';
@@ -166,6 +167,30 @@ describe('读完盖章：章盖在最后一行字后面的空白里', () => {
     expect(at.x + r).toBeLessThanOrEqual(box.x + box.width);
     expect(at.y + r).toBeLessThanOrEqual(box.y + box.height);
     expect(at.x - r).toBeGreaterThanOrEqual(250);
+  });
+
+  it('有印文时盖一枚一行字高的字章，挨着最后一个字，连落下放大和歪斜也不压字、不出框', () => {
+    const seal = sealSpot(box, lines, '已读');
+    expect(seal.label).toBe('已读');
+    const h = seal.radius * 2;
+    expect(h).toBeGreaterThanOrEqual(28);
+    const w = labelSealWidth('已读', h);
+    const halfW = ((w + h * 0.16) / 2) * LABEL_SEAL_LANDING;
+    const halfH = ((h + w * 0.16) / 2) * LABEL_SEAL_LANDING;
+    expect(seal.at.x - halfW).toBeGreaterThanOrEqual(250);
+    expect(seal.at.x - halfW).toBeLessThan(270);
+    expect(seal.at.x + halfW).toBeLessThanOrEqual(box.x + box.width);
+    expect(seal.at.y + halfH).toBeLessThanOrEqual(box.y + box.height + 1);
+    // 竖着落在最后一行上：不压上一行
+    const last = { x: 100, y: 228, width: 150, height: 28 };
+    expect(seal.at.y).toBeGreaterThan(last.y);
+    expect(seal.at.y).toBeLessThan(last.y + last.height);
+  });
+
+  it('最后一行写到了头、后面放不下字章时，改盖小圆章', () => {
+    const full = [{ x: 100, y: 200, width: 400, height: 28 }, { x: 100, y: 228, width: 380, height: 28 }];
+    const seal = sealSpot(box, full, '已读');
+    expect(seal.label).toBeUndefined();
   });
 
   it('拿不到逐行外框时照旧盖在框的右下角', () => {

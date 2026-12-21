@@ -76,6 +76,22 @@ describe('LifeMind：交互响应表与 P2 手势反馈', () => {
     expect(woke.some((r) => r.decision?.type === 'sleep')).toBe(false);
   });
 
+  it('被点名演技能时 wake()：立刻醒，不伸懒腰、不说起床的话（技能马上要用身子和嘴）', () => {
+    const m = make(3);
+    const night = { hour: 3 };
+    let slept = false;
+    run(m, 120, night, (r) => {
+      if (r.decision?.type === 'sleep') slept = true;
+    });
+    expect(slept).toBe(true);
+    m.wake();
+    const after = run(m, 0.5, night);
+    expect(after[0]?.inspect.action).not.toBe('sleep');
+    expect(after[0]?.expression).not.toBe('sleepy');
+    expect(after.some((r) => r.decision?.type === 'pose' && r.decision.pose === 'stretch')).toBe(false);
+    expect(says(after)).not.toContain('line.wake');
+  });
+
   it('同伴 < 260px：转向挥手 + 啾鸣（P2），90s 内不重复；隔一天以上再见是欢呼重逢', () => {
     const peer: PetPeerInfo = { slotId: 's2', petId: 'chameleon', x: 450, y: 800, facing: -1, stance: 'grounded', anchorPlatformId: entityId('ground'), action: 'idle', expression: 'neutral', bounds: null };
     const m = make(5, { personality: { social: 1 } });

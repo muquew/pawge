@@ -8,12 +8,19 @@ import { createMotionLocomotion } from '@pawge/kit-motion';
 import { createModularPet } from '@pawge/kit-skills';
 import { DUMMY_CHARACTER, DUMMY_CONFIG, DUMMY_PERSONALITY } from '@pawge/pet-dummy-box';
 import { createPawge, type PawgeSdkInstance } from '@pawge/sdk';
+import { faultable, type FaultablePet } from './runtime.js';
 import './roam.css';
 
 declare global {
   interface Window {
     /** 端到端用例入口（只在 Studio 中存在） */
-    __pawgeRoam?: { readonly pawge: PawgeSdkInstance; readonly presence: Array<PawgeEventMap['presence']>; readonly ready: Promise<void> };
+    __pawgeRoam?: {
+      readonly pawge: PawgeSdkInstance;
+      /** 本页的宠物：用例用 dropAt 把它放到想要的位置（拎起再松手） */
+      readonly pet: FaultablePet;
+      readonly presence: Array<PawgeEventMap['presence']>;
+      readonly ready: Promise<void>;
+    };
   }
 }
 
@@ -27,8 +34,9 @@ function roamingPet(): PetModule {
 
 function start(): void {
   const params = new URLSearchParams(location.search);
+  const pet = faultable(roamingPet());
   const pawge = createPawge({
-    pet: roamingPet(),
+    pet,
     shadowMode: 'open',
     muted: true,
     storageNamespace: params.get('ns') ?? 'studio-roam',
@@ -46,7 +54,7 @@ function start(): void {
   const ready = pawge.mount().then(() => {
     show(pawge.getStatus().presencePrimary);
   });
-  window.__pawgeRoam = { pawge, presence, ready };
+  window.__pawgeRoam = { pawge, pet, presence, ready };
 }
 
 start();

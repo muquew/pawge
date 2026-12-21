@@ -19,18 +19,25 @@ const SCROLL_SETTLE_MS = 550;
 const STAGE_HEADROOM_PX = 48;
 
 /**
- * Pet pages on a phone: the button is under the card's text, so by the time you press it the stage above is half
- * scrolled away under the page header, and the pet has no room to stand on the thing it performs on. Bring the whole
- * stage into view first. Returns whether it had to scroll.
+ * Bring what the pet performs on into view first, and say whether that took a scroll.
+ * - Pet pages on a phone: the button is under the card's text, so by the time you press it the stage above is half
+ *   scrolled away under the page header, and the pet has no room to stand on the thing it performs on: the whole stage.
+ * - Home page on a phone: the trick buttons sit under the sample page, so its paragraph, card or code is above the
+ *   screen when you press one, and the pet would perform out of sight: the sample page window if it fits on screen,
+ *   otherwise just the element, in the middle.
  */
-function showStage(card: HTMLElement | null): boolean {
-  const stage = card?.querySelector<HTMLElement>('.scene');
+function showStage(card: HTMLElement | null, target: Element | undefined): boolean {
+  const stage = card?.querySelector<HTMLElement>('.scene') ?? target?.closest<HTMLElement>('[data-trick-stage]') ?? null;
   if (!stage) return false;
-  const r = stage.getBoundingClientRect();
   const header = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 68;
-  if (r.top >= header + STAGE_HEADROOM_PX && r.bottom <= window.innerHeight) return false;
+  const top = header + STAGE_HEADROOM_PX;
+  const r = stage.getBoundingClientRect();
+  const fits = r.height <= window.innerHeight - top;
+  const shown = fits ? stage : (target ?? stage);
+  const sr = shown.getBoundingClientRect();
+  if (sr.top >= top && sr.bottom <= window.innerHeight) return false;
   const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  stage.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
+  shown.scrollIntoView({ block: fits ? 'nearest' : 'center', behavior: smooth ? 'smooth' : 'auto' });
   return true;
 }
 
@@ -186,7 +193,7 @@ export function startTricks(): void {
       // A card that was closed opens first, and the pet gets a moment to see what's in it (the floor it stands on)
       const opening = card !== null && !card.hasAttribute('data-playing');
       playing(skillId, true);
-      const wait = Math.max(opening ? CARD_OPEN_MS : 0, showStage(card) ? SCROLL_SETTLE_MS : 0);
+      const wait = Math.max(opening ? CARD_OPEN_MS : 0, showStage(card, target) ? SCROLL_SETTLE_MS : 0);
       if (wait > 0) window.setTimeout(go, wait);
       else go();
     }

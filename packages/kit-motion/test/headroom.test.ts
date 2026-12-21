@@ -25,7 +25,7 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
     });
     expect(covers(segsOf(withHeadroom(snap, 72, 27), 'shelf'), 60, 180)).toBe(true);
     const tall = segsOf(withHeadroom(snap, 95, 42), 'shelf');
-    expect(covers(tall, 20, 200 + 42 * 0.8 - 1)).toBe(false);
+    expect(covers(tall, 20, 200 + (42 + 4) - 1)).toBe(false);
     expect(covers(tall, 240, 392)).toBe(true);
   });
 
@@ -45,7 +45,7 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
       platforms: [ground, platform('upper', { x: 20, y: 173, width: 180, height: 255 }), platform('lower', { x: 20, y: 445, width: 372, height: 184 })],
     });
     const segs = segsOf(withHeadroom(snap, 95, 42), 'lower');
-    expect(covers(segs, 20, 200 + 42 * 0.8 - 1)).toBe(false);
+    expect(covers(segs, 20, 200 + (42 + 4) - 1)).toBe(false);
     expect(covers(segs, 240, 392)).toBe(true);
   });
 
@@ -56,9 +56,9 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
     });
     const segs = segsOf(withHeadroom(snap, 95, 42), 'para');
     expect(segs).toHaveLength(1);
-    // 身子左右各让 0.8 个画出来的半身宽，不跨出卡片的竖边
-    expect(segs[0]?.[0]).toBeCloseTo(20 + 42 * 0.8);
-    expect(segs[0]?.[1]).toBeCloseTo(392 - 42 * 0.8);
+    // 身子左右各让画出来的半身宽再多 4px，不跨出卡片的竖边
+    expect(segs[0]?.[0]).toBeCloseTo(20 + (42 + 4));
+    expect(segs[0]?.[1]).toBeCloseTo(392 - (42 + 4));
   });
 
   it('当不了台面的小字（页脚栏目名）也算字：正下方的分隔线不站', () => {
@@ -68,7 +68,7 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
       bareText: [{ x: 222, y: 640, width: 28, height: 14 }],
     });
     const segs = segsOf(withHeadroom(snap, 95, 42), 'rule');
-    expect(covers(segs, 222 - 42 * 0.8 + 1, 250 + 42 * 0.8 - 1)).toBe(false);
+    expect(covers(segs, 222 - (42 + 4) + 1, 250 + (42 + 4) - 1)).toBe(false);
     expect(covers(segs, 20, 180)).toBe(true);
   });
 

@@ -53,15 +53,16 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     for (const [a, b] of ground?.walkableSegments ?? []) expect(b <= x0 + 0.5 || a >= x1 - 0.5).toBe(true);
   });
 
-  it('当不了台面的字（14px 高的页脚栏目名、并排的小字）记进 bareText，不当台面；段落里的行内字、空容器不算', async () => {
+  it('当不了台面的字（14px 高的页脚栏目名、并排的小字、卡片底下单独一行的链接）记进 bareText，不当台面；段落里的行内字、空容器不算', async () => {
     fixture(`
       <section style="margin:40px">
         <h2 id="label" style="margin:0 0 14px;font:600 14px/1 sans-serif">Docs</h2>
         <p id="para" style="width:300px;margin:0;font:16px/1.5 sans-serif">Long paragraph with an <span id="inline">inline span</span> inside it.</p>
         <div style="display:flex;gap:12px;margin-top:40px"><span id="legal">Apache-2.0</span><span id="empty"></span></div>
+        <div style="margin-top:40px"><a id="link" href="#x" style="font:16px sans-serif">Get the extension</a></div>
       </section>`);
     r = rig();
-    const s = await r.until((x) => (x.bareText?.length ?? 0) >= 2);
+    const s = await r.until((x) => (x.bareText?.length ?? 0) >= 3);
     // 字框可以比 line-height: 1 的行盒高出一两像素
     const inside = (outer: { x: number; y: number; width: number; height: number }, inner: { x: number; y: number; width: number; height: number }): boolean =>
       inner.x >= outer.x - 3 && inner.y >= outer.y - 3 && inner.x + inner.width <= outer.x + outer.width + 3 && inner.y + inner.height <= outer.y + outer.height + 3;
@@ -70,8 +71,9 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     const bare = s.bareText ?? [];
     expect(bare.some((t) => inside(label, t) && t.width < 60)).toBe(true);
     expect(bare.some((t) => inside(legal, t))).toBe(true);
+    expect(bare.some((t) => inside(rectOf($('#link')), t))).toBe(true);
     expect(bare.some((t) => inside(rectOf($('#inline')), t))).toBe(false);
-    expect(bare).toHaveLength(2);
+    expect(bare).toHaveLength(3);
     // 不当台面：不能站、不当目标
     expect(s.platforms.some((p) => p.id === r?.idOf($('#label')) || p.id === r?.idOf($('#legal')))).toBe(false);
   });

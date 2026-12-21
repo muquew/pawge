@@ -399,6 +399,9 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 /* 手机上住客卡片收紧：立绘小一号，不再一张占满一屏 */
 @media (max-width: 860px) { .resident { min-height: 0; } }
 @media (max-width: 480px) {
+  /* the framed dark panel on a phone: no tall band of black over the title, and below the last card only as much as at its sides */
+  .home .stage { padding-block: 52px 12px; }
+  .home .stage .section-head { margin-bottom: 24px; }
   .resident .art { padding: 4px 0 30px; }
   .resident .art::after { bottom: 22px; }
   .resident .art img:not(.pixel) { width: min(58%, 220px); height: auto; }

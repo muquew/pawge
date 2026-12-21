@@ -72,8 +72,8 @@ export function surfaceBelow(snapshot: PageSnapshot | null, x: number, y: number
 
 /** 控件高过这个就是整块面板（表单、工具条），不按“一行字”算 */
 const WORD_CONTROL_MAX_PX = 80;
-/** 身子两侧允许蹭到字的一点点（× 半身宽）：轮廓边上碰一下看不出来 */
-const HEADROOM_SIDE_SLACK = 0.2;
+/** 身子（画出来的半身宽）和字、卡片边之间再留的一点缝：尾巴尖、胳膊挨着字的最后一笔也像压着字 */
+const HEADROOM_GAP_PX = 4;
 
 /** 看得见的字：标题、代码、按钮（一行高的），以及没有外框的正文块（感知只按字的范围给它们台面，两侧不能爬） */
 export function isWords(q: Platform): boolean {
@@ -96,7 +96,7 @@ const headroomCache = new WeakMap<ReadonlyArray<Platform>, { h: number; hw: numb
  *   卡片网格上沿紧挨着分段标题、页脚分隔线贴着小字、卡片里标题上面就是代码块的末行，宠物站在那儿就是挡在字前面。
  * - 外框：卡片的上沿或下沿落在身子的高度里（站在卡片里离上沿太近的标题上，上半身从卡片顶上探出去；
  *   站在紧挨着上一张卡片的台面上，身子盖住那张卡片的下半截），边线正下方断开；卡片从头到脚都包住身子时，只在它两侧的竖边附近断开。
- * 视口底边的地面只按字算（那儿本来就什么也没画，宠物是站在窗口下沿上）。左右各让大半个身宽。
+ * 视口底边的地面只按字算（那儿本来就什么也没画，宠物是站在窗口下沿上）。左右各让半个身宽再多 4px。
  * 同一份台面数组（感知没重算几何的帧）只算一次。
  */
 export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWidth: number): PageSnapshot {
@@ -106,7 +106,7 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
   for (const q of snapshot.platforms) if (isWords(q)) words.push({ rect: q.rect, of: q });
   for (const r of snapshot.bareText ?? []) words.push({ rect: r, of: null });
   const boxes = snapshot.platforms.filter(isBox);
-  const pad = halfWidth * (1 - HEADROOM_SIDE_SLACK);
+  const pad = halfWidth + HEADROOM_GAP_PX;
   const out = snapshot.platforms.map((p) => {
     if (!standable(p)) return p;
     const top = p.rect.y;

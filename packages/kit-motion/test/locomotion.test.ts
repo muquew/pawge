@@ -117,7 +117,7 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
       platforms: [
         platform('frame', { x: 20, y: 300, width: 372, height: 600 }, { climbLeft: false, climbRight: false, perch: 'preferred' }),
         platform('bar', { x: 100, y: 310, width: 265, height: 23 }, { climbLeft: false, climbRight: false }),
-        platform('title', { x: 44, y: 400, width: 200, height: 35 }, { climbLeft: false, climbRight: false }),
+        platform('title', { x: 44, y: 420, width: 200, height: 35 }, { climbLeft: false, climbRight: false }),
       ],
       walls: [],
     });
@@ -209,8 +209,8 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
       expect(l.navigateToPlatform(id('grid'), { anchorRatio: ratio })).toBe(true);
       const r = runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('grid') && !s.inTransit, { maxSec: 10 });
       expect(r.ok).toBe(true);
-      // 半身宽约 27：身子左沿不进标题右沿（216）以左
-      expect(r.state.x - 27 * 0.8).toBeGreaterThanOrEqual(216 - 0.5);
+      // 半身宽约 27：身子左沿离标题右沿（216）还有 4px
+      expect(r.state.x - (27 + 4)).toBeGreaterThanOrEqual(216 - 0.5);
     }
   });
 
@@ -235,9 +235,9 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     };
     // 只按碰撞身高（72）：代码块够不着，站到最左边
     expect(land(make())).toBeLessThan(120);
-    // 按画出来的 1.32 倍身高：代码块正下方（左右再让 0.8 个画出来的半身宽）不站
+    // 按画出来的 1.32 倍身高：代码块正下方（左右再让画出来的半身宽加 4px）不站
     const tall = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), paintBox: { above: 1.32, halfWidth: 0.58 } });
-    expect(land(tall)).toBeGreaterThanOrEqual(200 + 72 * 0.58 * 0.8 - 0.5);
+    expect(land(tall)).toBeGreaterThanOrEqual(200 + (72 * 0.58 + 4) - 0.5);
   });
 
   it('离屏幕边不到一个身宽的卡片侧墙（手机上通栏卡片）：照样爬，但身子收在屏幕里', () => {

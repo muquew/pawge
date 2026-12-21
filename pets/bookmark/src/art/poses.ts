@@ -531,7 +531,7 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     // finger runs out along the line and hops back at the end of each pass; it sways along with the finger
     rig: ({ ph: pass }) => {
       const run = pass < 0.82 ? pass / 0.82 : 1 - smooth((pass - 0.82) / 0.18);
-      return R({ bow: 0.42 + 0.04 * Math.sin(pass * Math.PI), look: 1, rot: 0.05 + 0.04 * run, dx: 0.4 + 1.2 * run, bend: -0.1, fA: -1.52, fE: 0, fLen: 0.5, nA: 0.36 + 0.36 * run, nE: -0.4 - 0.1 * run, sy: 0.98, nFx: -1.2, fFx: 2.4, fFy: -0.6 });
+      return R({ bow: 0.42 + 0.04 * Math.sin(pass * Math.PI), look: 1, rot: 0.05 + 0.04 * run, dx: 0.4 + 1.2 * run, bend: -0.1, fA: -1.4, fE: 0, fLen: 0.42, nA: 0.36 + 0.36 * run, nE: -0.4 - 0.1 * run, sy: 0.98, nFx: -1.2, fFx: 2.4, fFy: -0.6 });
     },
   },
   shrug: {

@@ -652,6 +652,21 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(texts).toEqual(['Long-press me to see what I can do']);
   });
 
+  it('首次见面：头顶一整排都是字（气泡挪到哪儿都压字）就先不说，空出来再说，而且是可以不说的', async () => {
+    const p = h.rt.perception();
+    p.snapshot = createSnapshot({ bareText: [{ x: 0, y: 40, width: 1000, height: 40 }] });
+    await h.kernel.addPet(new ProbePet(h.log));
+    await flushMicrotasks();
+    h.frames(3);
+    const hints = (): Array<{ optional?: boolean | undefined }> =>
+      h.rt.stage().calls.flatMap((c) => (c.op === 'showBubble' && c.payload.text.startsWith('Right-click me') ? [c.payload] : []));
+    expect(hints()).toHaveLength(0);
+    p.snapshot = createSnapshot({ bareText: [{ x: 0, y: 40, width: 60, height: 40 }] });
+    h.frames(2);
+    expect(hints()).toHaveLength(1);
+    expect(hints()[0]?.optional).toBe(true);
+  });
+
   it('选目标链：候选 -> 舞台 pickTarget -> castSkill（origin: user）', async () => {
     const t1 = entityId('t1');
     const t2 = entityId('t2');

@@ -429,7 +429,8 @@ export class ModularPet implements PetModule {
         this.#hintIn = null;
         if (crowded) return;
         const narrow = world.viewport.visible.width < HINT_NARROW_PX && this.#hasLine(HINT_FIRST_TOUCH_LINE);
-        this.#say(world, narrow ? HINT_FIRST_TOUCH_LINE : HINT_FIRST_LINE, 4200);
+        // 说的时候头顶不挤；之后跟着宠物走到字上就收起（可省）
+        this.#say(world, narrow ? HINT_FIRST_TOUCH_LINE : HINT_FIRST_LINE, 4200, true);
       }
     }
   }

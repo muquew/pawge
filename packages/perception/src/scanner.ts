@@ -95,16 +95,30 @@ export function inkOf(el: Element, r: DOMRect): Ink | null {
 const MAX_BARE_TEXT = 160;
 /** 比这高的就不是“一个小标签”了（多半是外层容器里夹着几个散字） */
 const BARE_TEXT_MAX_HEIGHT = 96;
-/** 直接子节点最多看这么多个 */
+/** 最多量这么多个文本节点 */
 const OWN_TEXT_MAX_CHILDREN = 16;
 
-/** 元素自己带字：直接子文本节点里有非空白字符；段落类标签（textTags）里任何一层的字都算 */
-export function hasOwnText(el: Element, textTags: boolean): boolean {
+/**
+ * 元素自己带字：直接子文本节点里量得出字形（只量几何，不读内容）；段落类标签（deep）里任何一层的文本节点都算
+ */
+export function hasOwnText(el: Element, deep: boolean): boolean {
+  const doc = el.ownerDocument;
+  const view = doc.defaultView;
+  if (!view) return false;
+  const range = doc.createRange();
+  const glyphs = (node: Node): boolean => {
+    range.selectNodeContents(node);
+    for (const q of range.getClientRects()) if (q.width >= 1 && q.height >= 2) return true;
+    return false;
+  };
   let n = 0;
-  for (let c = el.firstChild; c && n < OWN_TEXT_MAX_CHILDREN; c = c.nextSibling, n++) {
-    if (c.nodeType === 3 && /\S/.test(c.nodeValue ?? '')) return true;
+  if (deep) {
+    const walker = doc.createTreeWalker(el, view.NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node && n < OWN_TEXT_MAX_CHILDREN; node = walker.nextNode(), n++) if (glyphs(node)) return true;
+    return false;
   }
-  return textTags && /\S/.test(el.textContent ?? '');
+  for (let c = el.firstChild; c && n < OWN_TEXT_MAX_CHILDREN; c = c.nextSibling, n++) if (c.nodeType === 3 && glyphs(c)) return true;
+  return false;
 }
 
 interface Ctx {
@@ -116,6 +130,8 @@ interface Ctx {
   readonly sticky: Entity | null;
   /** 最近的平台祖先顶边：顶边重合的子元素不再重复登记 */
   readonly platformTop: { readonly y: number; readonly x0: number; readonly x1: number } | null;
+  /** 祖先里已经有按字算范围的块（文字台面、当不了台面的字）：里面的行内字已经算进去了 */
+  readonly inText: boolean;
 }
 
 interface Frame {
@@ -141,7 +157,7 @@ export interface ScanWorld {
   readonly forgetInside: (el: Element) => void;
 }
 
-const ROOT_CTX: Ctx = { scroller: null, fixed: false, sensitive: false, noFx: false, inInput: false, sticky: null, platformTop: null };
+const ROOT_CTX: Ctx = { scroller: null, fixed: false, sensitive: false, noFx: false, inInput: false, sticky: null, platformTop: null, inText: false };
 
 function parentAcrossShadow(el: Element): Element | null {
   if (el.parentElement) return el.parentElement;
@@ -281,8 +297,10 @@ export class Scanner {
     }
     let sticky: Entity | null = null;
     let platformTop: Ctx['platformTop'] = null;
-    for (let cur = parentAcrossShadow(el), depth = 0; cur && depth < 64 && (!sticky || !platformTop); cur = parentAcrossShadow(cur), depth++) {
+    let inText = false;
+    for (let cur = parentAcrossShadow(el), depth = 0; cur && depth < 64; cur = parentAcrossShadow(cur), depth++) {
       const e = this.#w.byElement.get(cur);
+      if (e && (e.platform?.ink || e.bareText)) inText = true;
       if (!sticky && e?.sticky === true) sticky = e;
       // 最近的平台祖先：子树单独重扫时也要和整页扫描一样，跟它比顶边（否则窗口里的地址框单独扫到时成了另一块台面）
       if (!platformTop && e?.platform) {
@@ -290,7 +308,7 @@ export class Scanner {
         platformTop = { y: r.top, x0: r.left, x1: r.right };
       }
     }
-    return { scroller, fixed, sensitive, noFx, inInput, sticky, platformTop };
+    return { scroller, fixed, sensitive, noFx, inInput, sticky, platformTop, inText };
   }
 
   #visit(frame: Frame, vp: { readonly width: number; readonly height: number }): void {
@@ -355,10 +373,12 @@ export class Scanner {
     const front = el.getAttribute('data-pawge-occluder') === 'front' || ((fixed || sticky) && area <= vpArea * FRONT_OCCLUDER_MAX_AREA && bg[3] >= 217 && r.width >= vp.width * 0.4);
     const peekable = isPlatformCandidate && bg[3] >= 217 && r.height >= 48 && r.width >= 64 && !fixed;
 
-    // 当不了台面的字（页脚栏目名这种 14px 高的小标题、并排的小字）：记下字的范围，宠物身子和气泡都让开
+    // 当不了台面的字（页脚栏目名这种 14px 高的小标题、并排的小字、卡片底下那行链接）：记下字的范围，宠物身子和气泡都让开。
+    // 行内元素只在外面没有按字算的块时才记（段落里的链接已经算在段落的字里了）
+    const inline = style.display === 'inline' && !REPLACED.has(tag);
     const bare =
-      !isPlatformCandidate && avoid === null && !floating && !fixed && !ctx.inInput && !isOverlay && tag !== 'BODY' && style.display !== 'inline' &&
-      this.#bareTextCount < MAX_BARE_TEXT && r.height <= BARE_TEXT_MAX_HEIGHT && hasOwnText(el, INK_TAGS.has(tag))
+      !isPlatformCandidate && !ctx.inText && avoid === null && !floating && !fixed && !ctx.inInput && !isOverlay && tag !== 'BODY' &&
+      this.#bareTextCount < MAX_BARE_TEXT && r.height <= BARE_TEXT_MAX_HEIGHT && hasOwnText(el, !inline && INK_TAGS.has(tag))
         ? inkOf(el, r)
         : null;
     if (bare) this.#bareTextCount++;
@@ -382,6 +402,7 @@ export class Scanner {
       inInput: ctx.inInput || avoid === 'input' || avoid === 'sensitiveInput',
       sticky: sticky && entity ? entity : ctx.sticky,
       platformTop: entity?.platform ? { y: r.top, x0: r.left, x1: r.right } : ctx.platformTop,
+      inText: ctx.inText || bare !== null || (entity?.platform?.ink ?? null) !== null,
     };
     if (tag === 'SVG' || tag === 'VIDEO' || tag === 'AUDIO' || tag === 'CANVAS' || tag === 'IFRAME' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     // 留白区（[data-pawge-avoid]）整块回避：里面的元素不作平台、不作目标

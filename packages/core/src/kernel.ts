@@ -64,6 +64,28 @@ const BUBBLE_CONTROL_MAX_PX = 80;
 /** 窄于此宽度（CSS px）视为手机：引导改用短句、停留更短 */
 const HINT_NARROW_PX = 600;
 const HINT_BUBBLE_NARROW_MS = 4000;
+
+/**
+ * 头顶一带挤满了字：一个 w 宽的气泡（尾巴还够得着锚点、不出视口）左右怎么挪都会压到 keepOff 里的字。
+ * 只用来推迟可以晚点说的话（初次见面的操作提示），等宠物走到空一点的地方再说
+ */
+function crowdedAbove(keepOff: ReadonlyArray<Rect2D>, x: number, y: number, w: number, vw: number): boolean {
+  const top = y - 22 - 52;
+  const bottom = y - 22 + 4;
+  const spans = keepOff.filter((r) => r.y < bottom && r.y + r.height > top).map((r) => [r.x, r.x + r.width] as const);
+  const lo = Math.max(12, x - w + 22);
+  const hi = Math.min(vw - 12 - w, x - 22);
+  if (hi < lo) return spans.length > 0;
+  const starts = [lo, ...spans.map(([, b]) => b + 1).filter((b) => b > lo && b <= hi)];
+  return !starts.some((l) => spans.every(([a, b]) => b <= l || a >= l + w));
+}
+
+/** 气泡大概多宽：汉字约一个字号宽，西文半个多，加上左右内边距（与舞台浮层的气泡样式一致），不超过最大宽度 */
+function bubbleWidth(text: string, narrow: boolean): number {
+  let w = narrow ? 22 : 24;
+  for (const ch of text) w += (ch.codePointAt(0) ?? 0) >= 0x2e80 ? 13.5 : 7.6;
+  return Math.min(w, narrow ? 208 : 240);
+}
 /** 定期落盘间隔（蓝图 1.4 第 5 步“节流落盘”、6.1 第 5 条“至多每 15s 一次”） */
 const FLUSH_INTERVAL_MS = 15_000;
 /** 应用型页面判定的迟滞：连续保持该时长才切换，避免闪烁 */
@@ -1331,16 +1353,26 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
 
   #maybeShowHint(slot: Slot): void {
     if (!slot.hintPending || slot.state.stance !== 'grounded') return;
+    // 一页只提示一次：多只宠物同时登场时，后来的不再各弹一个气泡把正文盖住
+    if (this.#hintShown) {
+      slot.hintPending = false;
+      this.#saveOnboarding(slot);
+      return;
+    }
+    const b = slot.bounds;
+    const x = b ? b.x + b.width / 2 : slot.state.x;
+    const y = b ? b.y : slot.state.y;
+    // 窄屏（手机）用短句：没有右键可讲，长气泡会压住整段正文
+    const vw = this.#rt?.stage.viewport.visible.width ?? Infinity;
+    const narrow = vw < HINT_NARROW_PX;
+    const text = this.#i18n.t(narrow ? 'onboarding.hintTouch' : 'onboarding.hint');
+    // 头顶挤满字（气泡挪到哪儿都压字）：先不说，等它站到空一点的地方
+    if (crowdedAbove(this.#bubbleKeepOff(x, y), x, y, bubbleWidth(text, narrow), vw)) return;
     slot.hintPending = false;
     this.#saveOnboarding(slot);
-    // 一页只提示一次：多只宠物同时登场时，后来的不再各弹一个气泡把正文盖住
-    if (this.#hintShown) return;
     this.#hintShown = true;
-    const b = slot.bounds;
-    // 窄屏（手机）用短句：没有右键可讲，长气泡会压住整段正文
-    const narrow = (this.#rt?.stage.viewport.visible.width ?? Infinity) < HINT_NARROW_PX;
-    const text = this.#i18n.t(narrow ? 'onboarding.hintTouch' : 'onboarding.hint');
-    this.showBubble(slot, b ? b.x + b.width / 2 : slot.state.x, b ? b.y : slot.state.y, text, undefined, narrow ? HINT_BUBBLE_NARROW_MS : HINT_BUBBLE_MS);
+    // 说的时候不压字；之后跟着宠物走到字上就收起（不再挪来挪去地压着正文）
+    this.showBubble(slot, x, y, text, undefined, narrow ? HINT_BUBBLE_NARROW_MS : HINT_BUBBLE_MS, true);
   }
 
   // ———————————————————— 菜单与技能盘（蓝图 3.2、5.8） ————————————————————

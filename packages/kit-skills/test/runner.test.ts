@@ -52,14 +52,17 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
     expect(r.cast({ skillId: 'poke', origin: 'user' })).toBe('rejected');
   });
 
-  it('技能名气泡与 skillNameBubble 偏好', () => {
+  it('技能名气泡与 skillNameBubble 偏好：它自己起手时顶一下；访客点的不顶（点的人知道是什么）', () => {
     const r = rig([testSkill('a'), testSkill('b')]);
-    r.cast({ skillId: 'a', origin: 'user' });
+    r.cast({ skillId: 'a', origin: 'auto' });
     expect(r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'skill.a')).toBe(true);
     r.runner.abort();
+    const u = rig([testSkill('a')]);
+    u.cast({ skillId: 'a', origin: 'user' });
+    expect(u.fw.bubbles.some((b) => b !== 'hide' && b.key === 'skill.a')).toBe(false);
     const q = rig([testSkill('a')]);
     q.fw.setPrefs({ skillNameBubble: false });
-    q.cast({ skillId: 'a', origin: 'user' });
+    q.cast({ skillId: 'a', origin: 'auto' });
     expect(q.fw.bubbles).toEqual([]);
   });
 

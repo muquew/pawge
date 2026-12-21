@@ -371,7 +371,9 @@ export class SkillRunner {
     if (origin === 'auto') this.#lastAuto = this.#t;
     controller.signal.addEventListener('abort', () => this.#settleWaiters(run), { once: true });
     const ctx = this.#context(run, world, platform);
-    if (world.prefs.skillNameBubble) this.#show(world, def.meta.nameKey, 1600);
+    // 技能名气泡只在它自己起手时顶一下（告诉访客它在干什么）。访客点的，点的人知道是什么（页面上也报了），
+    // 再顶个技能名就像调试标签，紧接着还有技能自己的台词
+    if (world.prefs.skillNameBubble && origin === 'auto') this.#show(world, def.meta.nameKey, 1600);
     this.#onLifecycle?.(def.meta.id, 'start');
     let execution: Promise<void>;
     try {

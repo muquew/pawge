@@ -645,6 +645,39 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(r.ok).toBe(true);
   });
 
+  it('台面滑到吸顶栏后面、左右三个身高内没处站：原地往下掉、落在窗口下沿上再走过去，不消失后从屏幕边冒出来，也不斜着飞过去', () => {
+    const header = { id: id('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 1280, height: 56 }, borderRadius: 0, zOrder: 10, alwaysFront: true };
+    let dy = 0;
+    const card = (): ReturnType<typeof platform> => platform('card', { x: 300, y: 400 - dy, width: 600, height: 200 }, { walkableSegments: 400 - dy <= 96 ? [] : [[300, 900]] });
+    // 唯一能站的在右边老远（离卡片中间 400 多 px，超过三个身高）
+    const shelf = platform('shelf', { x: 1050, y: 600, width: 200, height: 30 });
+    const snapAt = (): PageSnapshot => createSnapshot({ platforms: [ground, card(), shelf], walls: [], occluders: [header] });
+    const vp = viewportFor(snapAt());
+    const l = make();
+    standOn(l, snapAt(), 'card');
+    runUntil(l, () => {
+      dy = Math.min(334, dy + 4);
+      return snapAt();
+    }, vp, () => dy >= 334, { maxSec: 3 });
+    const x0 = l.getState().x;
+    expect(x0).toBeLessThan(900);
+    const xs: number[] = [];
+    const fell = runUntil(l, snapAt, vp, (s) => {
+      if (s.stance === 'airborne') xs.push(s.x);
+      return s.stance === 'grounded' && s.anchorPlatformId !== id('card');
+    }, { maxSec: 4 });
+    expect(fell.ok).toBe(true);
+    expect(fell.state.anchorPlatformId).toBe(id('ground'));
+    expect(xs.length).toBeGreaterThan(0);
+    for (const x of xs) expect(Math.abs(x - x0)).toBeLessThan(2);
+    const back = runUntil(l, snapAt, vp, (s) => {
+      expect(s.x).toBeGreaterThan(0);
+      expect(s.x).toBeLessThan(1280);
+      return s.stance === 'grounded' && s.anchorPlatformId === id('shelf');
+    }, { maxSec: 12 });
+    expect(back.ok).toBe(true);
+  });
+
   it('自由下落按真实台面接住：站上去会压字的那一截也接得住，落下后就近挪到不压字的地方', () => {
     const words = platform('w', { x: 400, y: 240, width: 200, height: 40 }, { climbLeft: false, climbRight: false });
     const card = platform('k', { x: 300, y: 300, width: 500, height: 100 });

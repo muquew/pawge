@@ -76,6 +76,8 @@ interface Flight {
    * 落回去就成了两层之间来回弹
    */
   readonly landBelowY?: number | undefined;
+  /** 自由下落也只按宽敞视图接住（身子会压字、跨卡片边的那截不落），接不住就落在窗口下沿上 */
+  readonly roomy?: boolean | undefined;
 }
 
 /**
@@ -128,6 +130,10 @@ const LEAP_MAX_DX = 10;
 const LEAP_MAX_RISE = 4;
 const LEAP_MIN_RISE = 0.8;
 const LEAP_ARC = 0.3;
+/** 大跳的弧顶至少比起点高这么多个身高（贴着视口顶、往下跳时） */
+const LEAP_MIN_HOP = 0.25;
+/** 被页头盖住、又走不出来时，先挑左右这么多个身高以内的台面跳下去（差不多是正下方） */
+const LEAP_BACK_SIDE = 3;
 /** 出画再落回时沿视口底边最多走几个身高去屏幕边；再远就直接从底边掉出画 */
 const REENTER_WALK_MAX = 2;
 /** 松手后改跳的台面最远在几个身高之外（横向） */
@@ -1222,7 +1228,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     const g = this.#p.gravityPx * this.#scale;
     // 跳得越远弧越高；弧顶不出画面（至少比目标高半个身子）
     const want = Math.max(LEAP_MIN_RISE * h, -drop + LEAP_MIN_RISE * h, Math.abs(dx) * LEAP_ARC);
-    const rise = Math.max(-drop + h * 0.5, Math.min(want, s.y - v.y - h * 1.3));
+    // 贴着视口顶（刚被页头盖住）时弧顶压低，但总得往上跳一点（不然弧顶算成负的）
+    const rise = Math.max(-drop + h * 0.5, LEAP_MIN_HOP * h, Math.min(want, s.y - v.y - h * 1.3));
     const vy = -Math.sqrt(2 * g * rise);
     const time = -vy / g + Math.sqrt((2 * (rise + drop)) / g);
     this.#roam = null;
@@ -1560,7 +1567,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 自由下落（踩空、被扔、落回画面）按真实台面接住：宽敞视图里被切掉的那截也是实打实的卡片，不能从它前面穿过去。
     // 有预定落点的跳跃仍只认宽敞视图
     const free = !flight || (flight.targetId === null && !flight.onlyTarget);
-    const surfaces = free && this.#page ? this.#page : snap;
+    const surfaces = free && flight?.roomy !== true && this.#page ? this.#page : snap;
     let best: Platform | null = null;
     for (const p of surfaces.platforms) {
       const top = p.rect.y;
@@ -1781,16 +1788,43 @@ export class MotionLocomotion implements LocomotionAdapter {
     for (const c of cands.slice(0, 4)) {
       if (this.#beginNav(c.platform, 0.5, false, c.x, false, false)) return true;
     }
+    // 规划不通（脚下那截台面被页头那一带切掉了，路线没有起点）：先挑左右三个身高以内的跳下去（差不多是正下方）。
+    // 站在窗口下沿上的再挑一跳够得着的
+    const onFloor = findPlatform(snap, s.anchor)?.semantic === 'edge';
+    const near = cands.filter((c) => Math.abs(c.x - s.x) <= h * LEAP_BACK_SIDE).sort((a, b) => Math.abs(a.x - s.x) - Math.abs(b.x - s.x) || a.d - b.d);
+    for (const c of onFloor ? [...near, ...cands.slice(0, 4)] : near) {
+      if (this.#leapTo(c.platform, c.x)) return true;
+    }
+    // 附近没有能站的：和站的台面被滚走一样，从这儿直接往下掉，落在不压字的台面上，接不住就落在窗口下沿上，
+    // 再像平常一样走回、跳回来。不从画面里消失再从屏幕边冒出来，也不斜着飞过半个屏幕
+    if (!onFloor) {
+      this.#dropDown();
+      return true;
+    }
     // 站在窗口下沿上、一跳够不着任何内容：走出屏幕边（离得近时）或从下沿掉出画，再从顶上落到最近那块上，
     // 不在窗口下沿上干等着再凭空出现
     const first = cands[0];
-    if (!first || findPlatform(snap, s.anchor)?.semantic !== 'edge') return false;
+    if (!first) return false;
     if (this.#beginNav(first.platform, 0.5, false, first.x, false, true)) return true;
     // 连“走出屏幕边再落回”也走不通（例如站在被切掉的那截地面上，走不到屏幕边）：直接从下沿掉出画，
     // 记下去处，出了画由看门狗落到那块台面上。不在窗口下沿上干等到 AWAY_POP_SEC 再凭空换个地方
     this.#nav = { kind: 'platform', id: first.platform.id, anchorRatio: 0.5, preferClimb: false, speed: this.#p.walkSpeedPx, exactX: first.x, viaOffscreen: true, replans: 0 };
     this.#sinkOut();
     return true;
+  }
+
+  /** 原地往下掉：只落在宽敞视图里不压字的那截台面上，接不住就落在窗口下沿上（去处留着，落地后接着规划） */
+  #dropDown(): void {
+    const s = this.#cur;
+    this.#path = [];
+    this.#roam = null;
+    this.#clearPeek();
+    s.vx = 0;
+    s.vy = 0;
+    s.stance = 'airborne';
+    s.anchor = null;
+    this.#anchorRect = null;
+    this.#flight = { targetId: null, thrown: false, roomy: true };
   }
 
   /** 从窗口下沿掉出画；要去的台面记着，出了画由看门狗直接落到那儿 */

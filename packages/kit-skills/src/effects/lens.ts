@@ -1,42 +1,39 @@
 /**
- * LensMagnifier（蓝图 8.5 第 5 项；动词 lens）：
- * T1 对真实元素施加 scale + 圆形 clip-path，镜片里放大的是页面真实内容；覆盖层画镜框、镜柄与反光。
- * 覆盖层等级只画镜框与反光（不放大）；纯姿态只给躯体冲量。
+ * LensMagnifier（蓝图 8.5 第 5 项；动词 lens）：覆盖层画镜片、镜框、镜柄与反光，镜柄朝着拿镜子的宠物。
+ * 不再对真实元素施加 scale + 圆形 clip-path：clip-path 只能裁整个元素，镜片外面的内容会整块消失（代码块只剩镜片里一圈字）。
+ * 镜片的路径缺省在宠物所在的那一侧来回扫，不跑到离宠物几百像素外。纯姿态只给躯体冲量。
  */
-import type { CompositeLease, CompositeStyle, EntityId, Rect2D } from '@pawge/contracts';
-import { clamp, easeInOutCubic, type EffectOutcome, type Point2D, type SkillEffects, type VerbTier } from './core.js';
+import type { EntityId, Rect2D } from '@pawge/contracts';
+import { clamp, type EffectOutcome, type Point2D, type SkillEffects, type VerbTier } from './core.js';
 
 export interface LensOptions {
   readonly targetId?: EntityId | null | undefined;
   /** 镜片半径（屏幕像素），缺省按目标短边取 */
   readonly radiusPx?: number | undefined;
-  /** 放大倍率 1.2..3 */
-  readonly zoom?: number | undefined;
   readonly durationSec?: number | undefined;
-  /** 镜片中心的轨迹：u ∈ [0,1] → 目标内的相对坐标（0..1）；缺省为水平扫过中线 */
+  /** 镜片中心的轨迹：u ∈ [0,1] → 目标内的相对坐标（0..1）；缺省在宠物正上方左右扫一小段 */
   readonly path?: ((u: number) => Point2D) | undefined;
 }
 
+/** 缺省路径在宠物两侧各扫这么宽（相对目标宽度，至少一个镜片宽） */
+const SWEEP_HALF = 0.18;
+
 const FADE_SEC = 0.25;
 
-/** 以镜片中心 c（元素局部坐标）放大 zoom 倍，并只露出屏幕上半径 radius 的圆 */
-export function lensStyle(local: Point2D, radius: number, zoom: number): CompositeStyle {
-  const ox = local.x.toFixed(1);
-  const oy = local.y.toFixed(1);
-  return {
-    scale: zoom.toFixed(4),
-    transformOrigin: `${ox}px ${oy}px`,
-    // clip-path 在元素局部坐标中、先于变换：局部半径 radius / zoom 放大后正好是屏幕上的 radius
-    clipPath: `circle(${(radius / zoom).toFixed(2)}px at ${ox}px ${oy}px)`,
-  };
-}
-
-export function drawLensFrame(ctx: CanvasRenderingContext2D, c: Point2D, radius: number, alpha: number): Rect2D | null {
+export function drawLensFrame(ctx: CanvasRenderingContext2D, c: Point2D, radius: number, alpha: number, holder?: Point2D | null): Rect2D | null {
   if (alpha <= 0) return null;
   ctx.save();
   ctx.globalAlpha = alpha;
-  // 镜柄
-  const ang = Math.PI / 4;
+  // 镜片：淡淡一层玻璃（中间亮、边上暗一点），字照样看得清
+  const glass = ctx.createRadialGradient(c.x - radius * 0.3, c.y - radius * 0.3, radius * 0.1, c.x, c.y, radius);
+  glass.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
+  glass.addColorStop(1, 'rgba(170, 200, 230, 0.12)');
+  ctx.fillStyle = glass;
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  // 镜柄：朝着拿镜子的宠物
+  const ang = holder ? Math.atan2(holder.y - c.y, holder.x - c.x) : Math.PI / 4;
   const hx0 = c.x + Math.cos(ang) * radius;
   const hy0 = c.y + Math.sin(ang) * radius;
   ctx.lineCap = 'round';
@@ -59,8 +56,12 @@ export function drawLensFrame(ctx: CanvasRenderingContext2D, c: Point2D, radius:
   ctx.arc(c.x, c.y, radius * 0.72, Math.PI * 1.1, Math.PI * 1.45);
   ctx.stroke();
   ctx.restore();
-  const e = radius * 1.9 + 8;
-  return { x: c.x - radius - 8, y: c.y - radius - 8, width: e + radius, height: e + radius };
+  const reach = radius * 1.7 + 8;
+  const x0 = Math.min(c.x - radius, c.x + Math.cos(ang) * reach) - 8;
+  const y0 = Math.min(c.y - radius, c.y + Math.sin(ang) * reach) - 8;
+  const x1 = Math.max(c.x + radius, c.x + Math.cos(ang) * reach) + 8;
+  const y1 = Math.max(c.y + radius, c.y + Math.sin(ang) * reach) + 8;
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 }
 
 export class LensMagnifier {
@@ -74,22 +75,25 @@ export class LensMagnifier {
     const fx = this.#fx;
     const id = o.targetId === undefined ? fx.ctx.targetPlatformId : o.targetId;
     const r0 = fx.rectOf(id);
-    let tier: VerbTier = fx.tierFor('lens', id);
+    const tier: VerbTier = fx.tierFor('lens', id);
     if (tier === 'pose' || !r0 || id === null) return fx.poseOnly(0.5);
-    const zoom = clamp(o.zoom ?? 1.8, 1.2, 3);
     const duration = clamp(o.durationSec ?? 2.4, 0.6, 8);
     const radiusOf = (r: Rect2D): number => clamp(o.radiusPx ?? Math.min(r.width, r.height) * 0.45, 16, 120);
-    const path = o.path ?? ((u: number): Point2D => ({ x: 0.15 + 0.7 * easeInOutCubic(u), y: 0.5 }));
+    const holder = (): Point2D => {
+      const s = fx.ctx.locomotion.getState();
+      return { x: s.x, y: s.y - 40 };
+    };
+    // 缺省路径：从宠物正上方往两侧各扫一小段再回来（宽卡片上不跑到另一头去）
+    const h0 = holder();
+    const mid = clamp((h0.x - r0.x) / Math.max(1, r0.width), 0, 1);
+    const half = Math.max(SWEEP_HALF, radiusOf(r0) / Math.max(1, r0.width));
+    const path = o.path ?? ((u: number): Point2D => ({ x: mid + half * Math.sin(u * Math.PI * 2), y: 0.5 }));
 
-    let lease: CompositeLease | null = null;
-    if (tier !== 'overlay') {
-      lease = fx.composite(id, 'clip', Math.ceil((duration + 1) * 1000));
-      if (!lease) tier = 'overlay';
-    }
     let c: Point2D = { x: r0.x, y: r0.y };
     let radius = radiusOf(r0);
     let alpha = 0;
-    const removeLayer = fx.layer({ renderForegroundProps: (ctx2d) => drawLensFrame(ctx2d, c, radius, alpha) });
+    let hand: Point2D | null = h0;
+    const removeLayer = fx.layer({ renderForegroundProps: (ctx2d) => drawLensFrame(ctx2d, c, radius, alpha, hand) });
     fx.sound('chirp', 0.3);
     await fx.frames(duration + 0.05, (_dt, t) => {
       const r = fx.rectOf(id);
@@ -97,23 +101,12 @@ export class LensMagnifier {
       const u = clamp(t / duration, 0, 1);
       const rel = path(u);
       radius = radiusOf(r);
-      const local = { x: clamp(rel.x, 0, 1) * r.width, y: clamp(rel.y, 0, 1) * r.height };
-      c = { x: r.x + local.x, y: r.y + local.y };
+      c = { x: r.x + clamp(rel.x, 0, 1) * r.width, y: r.y + clamp(rel.y, 0, 1) * r.height };
+      hand = holder();
       alpha = Math.min(1, t / FADE_SEC, (duration - t) / FADE_SEC);
-      if (lease) {
-        if (!lease.active) {
-          lease = null;
-          tier = 'overlay';
-        } else {
-          // 入场与退场时倍率随镜框一起渐变，避免内容突跳
-          const z = 1 + (zoom - 1) * clamp(alpha, 0, 1);
-          lease.set(lensStyle(local, radius, z));
-        }
-      }
       return t < duration;
     });
-    lease?.release();
     removeLayer();
-    return fx.outcome(tier);
+    return fx.outcome('overlay');
   }
 }

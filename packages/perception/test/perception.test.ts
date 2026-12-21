@@ -78,6 +78,30 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     expect(s.platforms.some((p) => p.id === r?.idOf($('#label')) || p.id === r?.idOf($('#legal')))).toBe(false);
   });
 
+  it('有底色的框里自己带的字也记进 bareText（便签上的字，框照样是台面）；贴着窗口上沿的工具条整条记下', async () => {
+    fixture(`
+      <div id="win" style="margin:40px;width:500px;height:240px;background:#fff;border:2px solid #222">
+        <div id="bar" style="height:40px;background:#eee;border-bottom:1px solid #222;display:flex;align-items:center;padding:0 12px">
+          <span id="pill" style="display:inline-block;width:300px;height:26px;background:#fff;border-radius:13px;font:14px/26px sans-serif;padding:0 10px">your-site.com/notes</span>
+        </div>
+      </div>
+      <p id="note" style="margin:60px 40px;width:220px;padding:14px;background:#ffe98a;font:16px/1.4 sans-serif">Finish this page.</p>`);
+    r = rig();
+    const s = await r.until((x) => (x.bareText?.length ?? 0) >= 2);
+    const near = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }): boolean =>
+      Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1 && Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1;
+    const inside = (outer: { x: number; y: number; width: number; height: number }, inner: { x: number; y: number; width: number; height: number }): boolean =>
+      inner.x >= outer.x - 3 && inner.y >= outer.y - 3 && inner.x + inner.width <= outer.x + outer.width + 3 && inner.y + inner.height <= outer.y + outer.height + 3;
+    const bare = s.bareText ?? [];
+    const note = rectOf($('#note'));
+    // 工具条整条；便签只记字的范围，不是整个框
+    expect(bare.some((t) => near(t, rectOf($('#bar'))))).toBe(true);
+    expect(bare.some((t) => inside(note, t) && t.height < note.height - 20)).toBe(true);
+    expect(s.platforms.some((p) => p.id === r?.idOf($('#note')))).toBe(true);
+    expect(s.platforms.some((p) => p.id === r?.idOf($('#win')))).toBe(true);
+    expect(s.platforms.some((p) => p.id === r?.idOf($('#bar')))).toBe(false);
+  });
+
   it('几何：rect 与 getBoundingClientRect 一致（≤ 0.5px），顶边可站立段内缩圆角', async () => {
     fixture(`<div id="card" style="${CARD}">card</div>`);
     r = rig();
@@ -105,8 +129,8 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     expect(Math.abs(x0 - text.left)).toBeLessThanOrEqual(1);
     expect(Math.abs(x1 - text.right)).toBeLessThanOrEqual(1);
     expect(x1).toBeLessThan(rectOf($('#short')).x + 300);
-    // 台面顶边就是字的上沿，rect 是字的外框
-    expect(Math.abs((h?.rect.y ?? 0) - text.top)).toBeLessThanOrEqual(1);
+    // 台面顶边就是字的上沿（行盒顶边往下约 6.5% 行高，见 scanner GLYPH_TOP_INSET），rect 是字的外框
+    expect(Math.abs((h?.rect.y ?? 0) - (text.top + text.height * 0.065))).toBeLessThanOrEqual(1);
     expect(h?.climbLeft).toBe(false);
     expect(h?.climbRight).toBe(false);
     const p = r.platformOf($('#para'));
@@ -513,7 +537,12 @@ describe('租约几何与动态补测（蓝图 4.4）', () => {
     await r.settle(700);
     for (const sel of ['#win', '#title', '#save']) {
       const p = r.platformOf($(sel));
-      expect(Math.abs((p?.rect.y ?? 0) - rectOf($(sel)).y), sel).toBeLessThanOrEqual(0.5);
+      // 标题按字面算（行盒顶边往下约 6.5% 行高）
+      const range = document.createRange();
+      range.selectNodeContents($(sel));
+      const line = range.getClientRects()[0];
+      const top = sel === '#title' && line ? line.top + line.height * 0.065 : rectOf($(sel)).y;
+      expect(Math.abs((p?.rect.y ?? 0) - top), sel).toBeLessThanOrEqual(0.5);
     }
   });
 

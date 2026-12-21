@@ -1261,7 +1261,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       // 按钮、链接算；整张卡片做成的大链接不算（气泡浮在卡片上和浮在别的卡片上一样）
       const control = p.semantic === 'control' && p.rect.height <= BUBBLE_CONTROL_MAX_PX;
       const words = control || p.semantic === 'heading' || p.semantic === 'code' || (p.semantic === 'text' && !p.climbLeft && !p.climbRight);
-      if (words && p.perch !== 'never' && near(p.rect)) out.push(p.rect);
+      // 透明底插图（perch=never）不是台面，但画出来的东西也不能压
+      if ((words || p.perch === 'never') && near(p.rect)) out.push(p.rect);
     }
     for (const r of snap.bareText ?? []) if (near(r)) out.push(r);
     for (const z of snap.avoidZones) if (z.reason !== 'video' && near(z.rect)) out.push(z.rect);

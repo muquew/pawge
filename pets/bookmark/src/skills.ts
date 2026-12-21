@@ -252,7 +252,7 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
   const isCode = semanticIs('code');
   const pause = new PauseGate(reader);
   return {
-    meta: { id: 'magnifier', nameKey: 'skill.magnifier.name', cooldownSec: 40, maxTier: 'composite', trigger: 'both', signature: false, userTargeting: true },
+    meta: { id: 'magnifier', nameKey: 'skill.magnifier.name', cooldownSec: 40, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: true },
     verbs: ['lens'],
     scoreSuitability: reactive(reader, ['lens'], ok, false, (snap) => {
       if (!pause.open(snap, CODE_READ_MS)) return null;
@@ -276,7 +276,8 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
         if (stopped()) return;
         ctx.setStage('sustain');
         ctx.setPoseAndExpr('read', 'x-squint');
-        await fx.magnify({ durationSec: 3.2, zoom: 1.8, path: (u) => ({ x: 0.1 + 0.8 * u, y: 0.5 + Math.sin(u * Math.PI * 2) * 0.12 }) });
+        // 镜片在它头顶那一截来回扫（缺省路径），不跑到宽代码块的另一头去
+        await fx.magnify({ durationSec: 3.2 });
         if (stopped()) return;
         ctx.setStage('resolve');
         ctx.setPoseAndExpr('look', 'happy');

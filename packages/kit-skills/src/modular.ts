@@ -481,7 +481,8 @@ export class ModularPet implements PetModule {
         break;
       case 'navigate':
         this.#pose = null;
-        this.#loco.navigateToPlatform(decision.targetPlatformId, { speed: decision.speed });
+        // 大脑闲逛想去的地方：到不了就算了，不从屏幕底边走出画再落回来（那一路都站在看不见的屏幕边上）
+        this.#loco.navigateToPlatform(decision.targetPlatformId, { speed: decision.speed, viaOffscreen: decision.viaOffscreen ?? false });
         break;
       case 'wanderPlatform': {
         this.#pose = null;

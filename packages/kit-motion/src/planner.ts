@@ -1,7 +1,7 @@
 import type { EntityId, PageSnapshot } from '@pawge/contracts';
 import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, CLIMB_REACH_RATIO, JUMP_CLEARANCE_RATIO, MAX_JUMP_DISTANCE_RATIO, type MotionParams } from './params.js';
-import { surfacesOf, type Surface } from './surfaces.js';
+import { isWords, surfacesOf, type Surface } from './surfaces.js';
 
 /**
  * 路径步骤。所有横坐标都记成“相对平台 rect.x 的偏移”，执行时按当帧快照换算：
@@ -42,6 +42,8 @@ export interface PlanRequest {
   readonly scale: number;
   readonly params: MotionParams;
   readonly preferClimb: boolean;
+  /** 别无他路时可以从视口底边的地面走出画、再从顶上落回（默认可以）；闲逛时传 false，到不了就换个去处 */
+  readonly viaOffscreen?: boolean | undefined;
 }
 
 interface Edge {
@@ -91,7 +93,7 @@ export function solveJump(x0: number, y0: number, x1: number, y1: number, g: num
  */
 export function planPath(req: PlanRequest): PathStep[] | null {
   const walls = req.params.climbViewportWalls;
-  return search(req, false, walls ? 'climb' : 'none') ?? search(req, true, walls ? 'climb' : 'none') ?? (walls ? null : search(req, true, 'reenter'));
+  return search(req, false, walls ? 'climb' : 'none') ?? search(req, true, walls ? 'climb' : 'none') ?? (walls || req.viaOffscreen === false ? null : search(req, true, 'reenter'));
 }
 
 /** 出画再落回的固定开销：走出去、在画外停一下 */
@@ -99,6 +101,9 @@ const REENTER_OVERHEAD_SEC = 2.5;
 
 /** 视口两边怎么用：不用 / 爬上去再侧跃 / 从侧边出画、从顶边落回 */
 type ScreenEdges = 'none' | 'climb' | 'reenter';
+
+/** 路线中途落到视口底边地面上的额外代价（秒）：宁可多跳一两下也不沿屏幕底边走 */
+const GROUND_DETOUR_SEC = 6;
 
 function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): PathStep[] | null {
   const { snapshot, params } = req;
@@ -174,6 +179,38 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): P
   const crossesCard = (a: Surface, ax: number, b: Surface, bx: number): boolean =>
     cards.some((c) => c.id !== a.platform.id && c.id !== b.platform.id && within(c.rect, ax, a.y) !== within(c.rect, bx, b.y));
 
+  /**
+   * 直上直下（穿台、走下台沿）这一路身子扫过的竖条里有字：宠物会从标题、正文、小字前面落过去，像穿过一层透明的东西。
+   * 起落两块台面自己的字、把起落点整个罩住的那一块不算。只管往下落到中途落脚点和视口底边的地面：
+   * 目标就在下面（卡片顶边落进卡片里那行字）、从卡片里跳回顶边时照走
+   */
+  const words: ReadonlyArray<{ readonly id: EntityId | null; readonly r: PageSnapshot['platforms'][number]['rect'] }> = [
+    ...snapshot.platforms.filter(isWords).map((p) => ({ id: p.id, r: p.rect })),
+    ...(snapshot.bareText ?? []).map((r) => ({ id: null, r })),
+  ];
+  const sweepsWords = (a: Surface, b: Surface, x0: number, x1: number): boolean => {
+    const top = Math.min(a.y, b.y);
+    const bottom = Math.max(a.y, b.y);
+    const lo = Math.min(x0, x1) - req.halfWidth;
+    const hi = Math.max(x0, x1) + req.halfWidth;
+    const holds = (r: PageSnapshot['platforms'][number]['rect'], x: number, y: number): boolean => x > r.x && x < r.x + r.width && y > r.y && y < r.y + r.height;
+    return words.some(
+      (w) =>
+        w.id !== a.platform.id &&
+        w.id !== b.platform.id &&
+        !holds(w.r, x0, a.y) &&
+        !holds(w.r, x1, b.y) &&
+        w.r.x < hi &&
+        w.r.x + w.r.width > lo &&
+        w.r.y < bottom - 0.5 &&
+        w.r.y + w.r.height > top + 0.5,
+    );
+  };
+  const sweepsPastWords = (a: Surface, bi: number, x0: number, x1: number): boolean => {
+    const b = surfaces[bi];
+    return b !== undefined && b.y > a.y && (!goalIdxs.has(bi) || b.platform.semantic === 'edge') && sweepsWords(a, b, x0, x1);
+  };
+
   // 视口侧壁（不属于任何元素的墙）：从贴墙的台面爬上去
   const screenWalls = snapshot.walls.filter((w) => w.platformId === undefined);
 
@@ -184,7 +221,10 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): P
     for (let bi = 0; bi < surfaces.length; bi++) {
       const b = surfaces[bi];
       if (!b || bi === ai) continue;
-      const penalty = scrollPenalty(a, b);
+      // 中途落脚点要看得见：不经过视口上沿外、底边外的台面（爬一整面墙到画外的台顶再下来，一路都在对着空白爬）
+      if (!goalIdxs.has(bi) && (b.y - req.heightPx < 0 || b.y > snapshot.viewport.height + 1)) continue;
+      // 绕道视口底边的地面（那儿什么也没画，走在上面像踩着屏幕边）：只在别无他路时才走
+      const penalty = scrollPenalty(a, b) + (b.platform.semantic === 'edge' && !goalIdxs.has(bi) ? GROUND_DETOUR_SEC : 0);
       const aId = a.platform.id;
       const bId = b.platform.id;
 
@@ -195,7 +235,7 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): P
           const vx = dir * walk;
           if (firstHit(a, edge, vx, 0, b.y) !== bi) continue;
           const landX = edge + vx * fallTime(b.y - a.y, g);
-          if (crossesCard(a, edge, b, landX)) continue;
+          if (crossesCard(a, edge, b, landX) || sweepsPastWords(a, bi, edge, landX)) continue;
           out.push({
             to: bi,
             takeoffX: edge,
@@ -213,6 +253,9 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): P
           for (const side of [-1, 1] as const) {
             if (side < 0 ? !b.platform.climbLeft : !b.platform.climbRight) continue;
             const wallX = side < 0 ? b.platform.rect.x : b.platform.rect.x + b.platform.rect.width;
+            // 通栏区块贴着视口边的那条竖边就是屏幕边；离屏幕边不到一个身宽的竖边外侧也挤不下身子：
+            // 不爬视口边的宠物都不爬（爬上去像挂在屏幕边上、半个身子在画外）
+            if (screenEdges !== 'climb' && (side < 0 ? wallX < 2 * hw : wallX > snapshot.viewport.width - 2 * hw)) continue;
             // 墙脚的落脚点在台面外一点点（通栏卡片的外侧只剩十几像素，站不下半个身子）也算够得着：从台面端头起爬
             const rawBase = wallX + side * hw * 0.6;
             if (rawBase < a.x0 - hw || rawBase > a.x1 + hw) continue;
@@ -276,7 +319,9 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): P
         const ox1 = Math.min(a.x1, b.x1) - hw * 0.5;
         if (ox1 >= ox0) {
           const x = clamp(req.goalX, ox0, ox1);
-          if (b.y > a.y + 2) {
+          if (sweepsPastWords(a, bi, x, x)) {
+            // 这一竖条从字前面穿过：不走
+          } else if (b.y > a.y + 2) {
             if (firstHit(a, x, 0, hop, b.y) === bi) {
               const tUp = -hop / g;
               const time = tUp + fallTime(b.y - a.y + (hop * hop) / (2 * g), g);

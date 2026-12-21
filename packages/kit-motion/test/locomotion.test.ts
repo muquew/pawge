@@ -12,6 +12,14 @@ function make(seed = 1): MotionLocomotion {
   return createMotionLocomotion({ heightPx: 72, random: seededRandom(seed) });
 }
 
+/** 只给出生器看这一块台面：宠物就生在它上面 */
+function standOn(l: MotionLocomotion, snap: PageSnapshot, platformId: string): void {
+  const vp = viewportFor(snap);
+  l.spawn({ ...snap, platforms: snap.platforms.filter((p) => p.id === id(platformId)) }, [], vp);
+  const r = runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 });
+  expect(r.state.anchorPlatformId).toBe(id(platformId));
+}
+
 function settle(l: MotionLocomotion, snap: PageSnapshot, vp = viewportFor(snap)): LocomotionSnapshot {
   return runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 }).state;
 }
@@ -457,6 +465,16 @@ describe('MotionLocomotion：滚动、effectOffset 与探头', () => {
     expect(out.state.peekOccluderId).toBeNull();
     expect(l.enterPeek(id('missing'))).toBe(false);
   });
+
+  it('enterPeek：卡片伸出视口底边外时不站到底边上去躲（那是踩着屏幕边、挡在卡片前面）', () => {
+    const occ = { id: id('card'), scrollParentId: null, rect: { x: 600, y: 700, width: 240, height: 300 }, borderRadius: 8, zOrder: 1, alwaysFront: false };
+    const snap = createSnapshot({ platforms: [ground], occluders: [occ] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    expect(l.enterPeek(id('card'))).toBe(false);
+  });
 });
 
 describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
@@ -502,6 +520,95 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(r.state.y).toBeCloseTo(230, 3);
   });
 
+  it('台面滑到吸顶栏后面（感知把那一截切掉）：跟着台面滑进去被挡住，不在半空松手掉下去', () => {
+    const header = { id: id('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 1280, height: 56 }, borderRadius: 0, zOrder: 10, alwaysFront: true };
+    let dy = 0;
+    // 感知在吸顶栏下沿往下 40px 内把台面段切掉
+    const card = (): ReturnType<typeof platform> => platform('card', { x: 300, y: 400 - dy, width: 600, height: 200 }, { walkableSegments: 400 - dy <= 96 ? [] : [[300, 900]] });
+    const snapAt = (): PageSnapshot => createSnapshot({ platforms: [ground, card()], walls: [], occluders: [header] });
+    const vp = viewportFor(snapAt());
+    const l = make();
+    standOn(l, snapAt(), 'card');
+    const ys: number[] = [];
+    const r = runUntil(l, () => {
+      dy = Math.min(380, dy + 4);
+      return snapAt();
+    }, vp, (s) => {
+      ys.push(s.y);
+      return dy >= 380;
+    }, { maxSec: 3 });
+    expect(r.stances.has('airborne')).toBe(false);
+    expect(r.state.anchorPlatformId).toBe(id('card'));
+    expect(r.state.y).toBeCloseTo(20, 3);
+  });
+
+  it('自由下落按真实台面接住：站上去会压字的那一截也接得住，落下后就近挪到不压字的地方', () => {
+    const words = platform('w', { x: 400, y: 240, width: 200, height: 40 }, { climbLeft: false, climbRight: false });
+    const card = platform('k', { x: 300, y: 300, width: 500, height: 100 });
+    const snap = createSnapshot({ platforms: [ground, words, card], walls: [] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    l.step(1 / 60, snap, [], vp);
+    l.beginDrag(385, 60);
+    l.step(1 / 60, snap, [], vp);
+    l.releaseDrag(0, 0);
+    const landed = runUntil(l, snap, vp, (s) => s.stance === 'grounded', { maxSec: 4 });
+    expect(landed.ok).toBe(true);
+    expect(landed.state.anchorPlatformId).toBe(id('k'));
+    expect(Math.abs(landed.state.y - 300)).toBeLessThan(2);
+    // 字 w 正下方左右各让半身宽 + 4px：挪到 369 以左
+    const moved = runUntil(l, snap, vp, (s) => !s.inTransit && s.x < 369, { maxSec: 4 });
+    expect(moved.ok).toBe(true);
+    expect(moved.state.anchorPlatformId).toBe(id('k'));
+  });
+
+  it('被滚出视口上沿后落回：从头顶挡着的字底下落出来，不从字前面穿过；视口底边只是退路', () => {
+    // 标题贴着视口上沿（站上去头会出画，落不到它上面）
+    const heading = platform('h', { x: 100, y: 30, width: 1080, height: 60 }, { semantic: 'heading', climbLeft: false, climbRight: false });
+    const card = platform('k', { x: 100, y: 400, width: 1080, height: 100 });
+    let phase = 0;
+    const shelf = (): ReturnType<typeof platform> => platform('p', { x: 500, y: phase === 0 ? 300 : -300, width: 300, height: 40 });
+    const snapAt = (): PageSnapshot => createSnapshot({ platforms: phase < 2 ? [ground, heading, card, shelf()] : [ground, heading, card], walls: [] });
+    const vp = viewportFor(snapAt());
+    const l = make();
+    standOn(l, snapAt(), 'p');
+    // 一下滚走：台面带着宠物出了视口上沿，接着台面也不在快照里了
+    phase = 1;
+    runUntil(l, snapAt, vp, () => false, { maxSec: 0.2 });
+    phase = 2;
+    const seen: number[] = [];
+    const r = runUntil(l, snapAt, vp, (s) => {
+      if (s.stance === 'airborne' && s.y > 0) seen.push(s.y);
+      return s.stance === 'grounded' && s.y > 0;
+    }, { maxSec: 8 });
+    expect(r.ok).toBe(true);
+    expect(r.state.anchorPlatformId).toBe(id('k'));
+    // 标题底边 90 再空出一个身高（72）才开始往下落
+    expect(seen.length).toBeGreaterThan(0);
+    expect(Math.min(...seen)).toBeGreaterThanOrEqual(90 + 72 - 1);
+  });
+
+  it('爬墙途中页面滚动：跟着墙一起走，不留在原处对着空气爬', () => {
+    let dy = 0;
+    const snapAt = (): PageSnapshot => createSnapshot({ platforms: [ground, platform('box', { x: 600, y: 500 - dy, width: 300, height: 300 + dy })] });
+    const vp = viewportFor(snapAt());
+    const l = make();
+    l.spawn(snapAt(), [], vp);
+    settle(l, snapAt(), vp);
+    expect(l.navigateToPlatform(id('box'))).toBe(true);
+    expect(runUntil(l, snapAt, vp, (s) => s.stance === 'climbing' && s.y < 700, { maxSec: 20 }).ok).toBe(true);
+    const before = l.getState().y;
+    dy = 100;
+    const after = runUntil(l, snapAt, vp, () => false, { maxSec: 1 / 60 }).state.y;
+    // 墙上移 100：宠物也跟着上移 100（再加一帧的攀爬）
+    expect(before - after).toBeGreaterThan(99);
+    expect(before - after).toBeLessThan(104);
+    const top = runUntil(l, snapAt, vp, (s) => s.anchorPlatformId === id('box') && !s.inTransit, { maxSec: 20 });
+    expect(top.ok).toBe(true);
+    expect(top.state.y).toBeCloseTo(400, 3);
+  });
+
   it('掉出视口底边、可见区里什么也接不住：停在画外等，不一直加速往下掉', () => {
     const words = platform('a', { x: 200, y: 0, width: 600, height: 200 }, { climbLeft: false, climbRight: false });
     const snap = createSnapshot({ platforms: [words], walls: [] });
@@ -537,7 +644,7 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(r.state.x).toBeLessThan(300);
   });
 
-  it('所站平台被滚到可见区之上：2.5s 后从可见区顶边落回', () => {
+  it('所站平台被滚到可见区之上、可见区里只剩视口底边的地面：先在画外等着，等久了才从可见区顶边落到地面上', () => {
     const high = platform('high', { x: 300, y: 700, width: 300, height: 100 });
     let snap = createSnapshot({ platforms: [ground, high] });
     const vp = viewportFor(snap);
@@ -547,8 +654,27 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     l.navigateToPlatform(id('high'));
     expect(runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('high') && !s.inTransit).ok).toBe(true);
     snap = createSnapshot({ platforms: [ground, platform('high', { x: 300, y: -200, width: 300, height: 100 })] });
-    const r = runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('ground') && s.stance === 'grounded', { maxSec: 6 });
+    // 地面上什么也没画：几秒内不落下来站到屏幕底边上
+    const early = runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('ground'), { maxSec: 6 });
+    expect(early.ok).toBe(false);
+    const r = runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('ground') && s.stance === 'grounded', { maxSec: 30 });
     expect(r.ok).toBe(true);
+  });
+
+  it('所站平台滚走后页面上只剩视口底边的地面（没有别的台面可等）：照常 2.5 s 后落回地面', () => {
+    const high = platform('high', { x: 300, y: 700, width: 300, height: 100 });
+    let snap = createSnapshot({ platforms: [ground, high] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    l.navigateToPlatform(id('high'));
+    expect(runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('high') && !s.inTransit).ok).toBe(true);
+    snap = createSnapshot({ platforms: [ground, platform('high', { x: 300, y: -200, width: 300, height: 100 })] });
+    runUntil(l, snap, vp, () => false, { maxSec: 0.5 });
+    // 台面整个出了快照：没有别的可等
+    snap = createSnapshot({ platforms: [ground] });
+    expect(runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('ground') && s.stance === 'grounded', { maxSec: 6 }).ok).toBe(true);
   });
 
   it('可见区里一段能站的台面都没有：留在画外等着，不在内容上空反复往下掉；台面滚进来后落在它上面', () => {

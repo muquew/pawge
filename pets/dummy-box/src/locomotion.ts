@@ -100,7 +100,10 @@ export class BoxLocomotion implements LocomotionAdapter {
     return true;
   }
 
-  navigateToPlatform(platformId: EntityId, opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined }): boolean {
+  navigateToPlatform(
+    platformId: EntityId,
+    opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined; readonly viaOffscreen?: boolean | undefined },
+  ): boolean {
     const p = this.#snap?.platforms.find((q) => q.id === platformId);
     if (!p || p.perch === 'never' || this.#cur.stance === 'dragged') return false;
     const dist = Math.abs(p.rect.x + p.rect.width / 2 - this.#cur.x);

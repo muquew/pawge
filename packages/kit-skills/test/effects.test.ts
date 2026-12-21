@@ -1,6 +1,6 @@
 import { entityId, withPlatform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { FOLD_BLEED_PX, Spring, drawDecal, elasticStyle, foldClipPath, lensStyle, pickTarget } from '../src/index.js';
+import { FOLD_BLEED_PX, Spring, drawDecal, elasticStyle, foldClipPath, pickTarget } from '../src/index.js';
 import { effectRig, num, richSnapshot, transformsOf } from './effects-helpers.js';
 
 const CLEAN = (r: ReturnType<typeof effectRig>): void => {
@@ -30,13 +30,10 @@ describe('弹簧与样式（纯函数）', () => {
     expect(elasticStyle('bump', -1, 2, { x: 0, y: 0 }, rect, 1).translate).toBe('-2.00px 0px');
   });
 
-  it('折角 clip-path 只切掉一个三角；放大镜局部半径 × 倍率 = 屏幕半径', () => {
+  it('折角 clip-path 只切掉一个三角', () => {
     expect(foldClipPath(200, 100, 'top-right', 30, 0)).toBe('polygon(0.0px 0.0px, 170.0px 0.0px, 200.0px 30.0px, 200.0px 100.0px, 0.0px 100.0px)');
     // 默认四周放出一圈：卡片自己的外阴影不被裁掉，折线沿 45° 延长到放出的边上
     expect(foldClipPath(200, 100, 'top-right', 30, 10)).toBe('polygon(-10.0px -10.0px, 160.0px -10.0px, 210.0px 40.0px, 210.0px 110.0px, -10.0px 110.0px)');
-    const l = lensStyle({ x: 50, y: 20 }, 40, 2);
-    expect(l.clipPath).toBe('circle(20.00px at 50.0px 20.0px)');
-    expect(l.scale).toBe('2.0000');
   });
 });
 
@@ -232,13 +229,12 @@ describe('RegionLiftActor（lift）', () => {
 });
 
 describe('LensMagnifier（lens）', () => {
-  it('composite：对真实元素施加放大与圆形裁剪，镜框画在覆盖层', async () => {
+  it('composite 档也只画在覆盖层：不裁真实元素（圆形 clip-path 会让镜片外的内容整块消失）', async () => {
     const r = effectRig('composite', 'code');
     const out = await r.play((fx) => fx.magnify({ durationSec: 1 }));
-    expect(out.tier).toBe('composite');
-    const styles = transformsOf(r);
-    expect(styles.some((s) => typeof s['clipPath'] === 'string' && s['clipPath'].startsWith('circle('))).toBe(true);
-    expect(Math.max(...styles.map((s) => Number(s['scale'])))).toBeGreaterThan(1.7);
+    expect(out.tier).toBe('overlay');
+    expect(r.fw.sandbox.leases).toHaveLength(0);
+    expect(transformsOf(r)).toEqual([]);
     expect(r.maxInk).toBeGreaterThan(20);
     CLEAN(r);
   });

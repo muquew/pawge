@@ -103,7 +103,8 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
   const cached = headroomCache.get(snapshot.platforms);
   if (cached?.h === bodyHeight && cached.hw === halfWidth && cached.bare === snapshot.bareText) return { ...snapshot, platforms: cached.out };
   const words: Array<{ readonly rect: PageSnapshot['platforms'][number]['rect']; readonly of: Platform | null }> = [];
-  for (const q of snapshot.platforms) if (isWords(q)) words.push({ rect: q.rect, of: q });
+  // 透明底插图（perch=never）的框不是台面，但画出来的东西照样不能挡：和字一样让开
+  for (const q of snapshot.platforms) if (isWords(q) || q.perch === 'never') words.push({ rect: q.rect, of: q });
   for (const r of snapshot.bareText ?? []) words.push({ rect: r, of: null });
   const boxes = snapshot.platforms.filter(isBox);
   const pad = halfWidth + HEADROOM_GAP_PX;

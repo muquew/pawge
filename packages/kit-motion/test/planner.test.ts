@@ -64,12 +64,52 @@ describe('planPath：嵌套滚动感知 A*', () => {
     const out = planPath({ ...req, params: off });
     expect(out?.some((s) => s.kind === 'wallClimb')).toBe(false);
     expect(out?.some((s) => s.kind === 'reenter' && s.toId === entityId('heading'))).toBe(true);
+    // 闲逛（viaOffscreen: false）不这么走：到不了就是到不了
+    expect(planPath({ ...req, params: off, viaOffscreen: false })).toBeNull();
     // 有一座立在地上的塔（看得见的侧边）能爬：关掉时走塔，不爬视口边
     const tower = createSnapshot({ platforms: [...snap.platforms, platform('tower', { x: 940, y: 380, width: 160, height: 420 })] });
     const viaTower = planPath({ ...req, snapshot: tower, goalPlatformId: entityId('card-b'), goalX: 740, params: off });
     expect(viaTower).not.toBeNull();
     expect(viaTower?.some((s) => s.kind === 'wallClimb')).toBe(false);
     expect(viaTower?.some((s) => s.kind === 'climb' && s.toId === entityId('tower'))).toBe(true);
+  });
+
+  it('不爬视口边上的竖边、不经过画外的台面；中途尽量不落到视口底边的地面上', () => {
+    const ground = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+    const noWalls = { ...MOTION_PARAMS, climbViewportWalls: false };
+    // 通栏区块：左边就是视口左边，爬上去像挂在屏幕边上
+    const bleed = createSnapshot({ platforms: [ground, platform('band', { x: 0, y: 500, width: 1000, height: 300 }, { climbRight: false })], walls: [] });
+    expect(planPath({ ...base, params: noWalls, snapshot: bleed, startPlatformId: entityId('ground'), startX: 1200, goalPlatformId: entityId('band'), goalX: 200 })?.some((s) => s.kind === 'climb' && s.side < 0) ?? false).toBe(false);
+    // 区块左边离视口左边只有 23px（圆角深色区块）：外侧挤不下身子，也不爬
+    const inset = createSnapshot({ platforms: [ground, platform('band', { x: 23, y: 500, width: 1000, height: 300 }, { climbRight: false })], walls: [] });
+    expect(planPath({ ...base, params: noWalls, snapshot: inset, startPlatformId: entityId('ground'), startX: 1200, goalPlatformId: entityId('band'), goalX: 200 })?.some((s) => s.kind === 'climb' && s.side < 0) ?? false).toBe(false);
+    // 高墙顶在视口上沿外：不爬上去再从画外下来，到旁边的卡片去只能走别的路
+    const tall = createSnapshot({
+      platforms: [ground, platform('tower', { x: 400, y: -300, width: 200, height: 1100 }), platform('shelf', { x: 700, y: 300, width: 200, height: 20 }, { climbLeft: false, climbRight: false })],
+      walls: [],
+    });
+    const viaTop = planPath({ ...base, params: noWalls, snapshot: tall, startPlatformId: entityId('ground'), startX: 100, goalPlatformId: entityId('shelf'), goalX: 800 });
+    expect(viaTop?.some((s) => (s.kind === 'climb' || s.kind === 'jump') && 'toId' in s && s.toId === entityId('tower')) ?? false).toBe(false);
+    // 两张卡片之间能跳过去就不先落到地面上再走
+    const hop = createSnapshot({ platforms: [ground, platform('a', { x: 100, y: 600, width: 300, height: 200 }), platform('b', { x: 520, y: 600, width: 300, height: 200 })], walls: [] });
+    const p = planPath({ ...base, params: noWalls, snapshot: hop, startPlatformId: entityId('a'), startX: 200, goalPlatformId: entityId('b'), goalX: 700 });
+    expect(p?.some((s) => 'toId' in s && s.toId === entityId('ground')) ?? true).toBe(false);
+  });
+
+  it('走下台沿往下落时不从字前面掉过去：右边那一竖条有小字，就从左边下', () => {
+    const ground = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+    const card = platform('card', { x: 400, y: 300, width: 200, height: 120 });
+    const plan = (bareText: ReadonlyArray<{ x: number; y: number; width: number; height: number }>): ReturnType<typeof planPath> =>
+      planPath({ ...base, snapshot: createSnapshot({ platforms: [ground, card], walls: [], bareText }), startPlatformId: entityId('card'), startX: 560, goalPlatformId: entityId('ground'), goalX: 1000 });
+    // 卡片左边 400、右边 600：起跳点 = 400 + takeoffDx
+    const takeoffX = (path: ReturnType<typeof planPath>): number | null => {
+      const j = path?.find((s) => s.kind === 'jump');
+      return j?.kind === 'jump' ? 400 + j.takeoffDx : null;
+    };
+    // 什么都没有时从离目标近的右边下
+    expect(takeoffX(plan([]))).toBeGreaterThan(500);
+    // 右边台沿下面有一行小字：改从左边下
+    expect(takeoffX(plan([{ x: 590, y: 560, width: 90, height: 18 }]))).toBeLessThan(500);
   });
 
   it('perch: never 的平台不可作为落脚点；不存在的目标返回 null', () => {

@@ -351,7 +351,7 @@ export class LifeMind implements MindAdapter {
     this.#wake(null);
     if (platformId !== null) {
       this.#cueTarget = platformId;
-      this.#pending.push({ id: 'hostCue', decision: { type: 'navigate', targetPlatformId: platformId, speed: 'walk', expression: 'curious' } });
+      this.#pending.push({ id: 'hostCue', decision: { type: 'navigate', targetPlatformId: platformId, speed: 'walk', expression: 'curious', viaOffscreen: true } });
     } else this.#pending.push({ id: 'hostCue', decision: { type: 'pose', pose: 'wave', expression: 'happy', gaze: null, durationSec: 2 }, sound: 'chirp' });
   }
 

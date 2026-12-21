@@ -59,7 +59,7 @@ export function inkOf(el: Element, r: DOMRect): Ink | null {
   let fb = Infinity;
   let fl = Infinity;
   let fr = -Infinity;
-  const add = (q: DOMRectReadOnly): void => {
+  const add = (q: { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number; readonly width: number; readonly height: number }): void => {
     if (q.width < 1 || q.height < 2) return;
     x0 = Math.min(x0, q.left);
     x1 = Math.max(x1, q.right);
@@ -82,13 +82,20 @@ export function inkOf(el: Element, r: DOMRect): Ink | null {
     if (++n > INK_MAX_NODES) return null;
     if (node.nodeType === 3) {
       range.selectNodeContents(node);
-      for (const q of range.getClientRects()) add(q);
+      // 行盒顶边比字顶高出一截（中文字面约在行盒的 6.7% 以下，大标题差出 6px 多）：按字面顶算，宠物站在字上不悬空
+      for (const q of range.getClientRects()) add({ left: q.left, right: q.right, top: q.top + q.height * GLYPH_TOP_INSET, bottom: q.bottom, width: q.width, height: q.height * (1 - GLYPH_TOP_INSET) });
     } else if (INK_MEDIA.has((node as Element).tagName.toUpperCase())) {
       for (const q of (node as Element).getClientRects()) add(q);
     }
   }
   if (!(x1 > x0) || !(fr > fl)) return null;
   return { l: x0 - r.x, t: y0 - r.y, r: x1 - r.x, b: y1 - r.y, fl: fl - r.x, fr: fr - r.x };
+}
+
+/** 文本行盒顶边到字面顶边：按行盒高的比例（得意黑、系统中文字体实测 6~8%，取偏小的一头，宁可悬空一两像素也不陷进字里） */
+const GLYPH_TOP_INSET = 0.065;
+function wholeBox(r: DOMRect): Ink {
+  return { l: 0, t: 0, r: r.width, b: r.height, fl: 0, fr: r.width, whole: true };
 }
 
 /** 一轮扫描最多记这么多处“当不了台面的字”（表格、长列表里每格都是小字，记多了只拖慢扫描） */
@@ -248,7 +255,7 @@ export class Scanner {
     e.dirty = false;
     // 尺寸变了，文字随之重排：字的范围也重量
     if (e.platform?.ink) e.platform = { ...e.platform, ink: inkOf(el, r) ?? e.platform.ink };
-    if (e.bareText) e.bareText = inkOf(el, r) ?? e.bareText;
+    if (e.bareText) e.bareText = e.bareText.whole === true ? wholeBox(r) : inkOf(el, r) ?? e.bareText;
     const s = this.#w.scrollerByElement.get(el);
     if (s) this.#measureScroller(s, el, r);
   }
@@ -374,11 +381,17 @@ export class Scanner {
     const peekable = isPlatformCandidate && bg[3] >= 217 && r.height >= 48 && r.width >= 64 && !fixed;
 
     // 当不了台面的字（页脚栏目名这种 14px 高的小标题、并排的小字、卡片底下那行链接）：记下字的范围，宠物身子和气泡都让开。
+    // 有底色或描边的框里自己带的字（地址栏、便签、徽章）也记：框是台面，框上的字照样不能挡；
+    // 和外层台面算同一块的（贴着工具条上沿的地址框）更得记，不然它的字谁也不管。
     // 行内元素只在外面没有按字算的块时才记（段落里的链接已经算在段落的字里了）
+    // 贴着外层台面上沿的一条有底色的窄条（窗口标题栏、卡片顶上的工具条）不另算台面，但它的下沿是一道看得见的线：
+    // 整条记下来，宠物身子不从下面探进它、气泡也不压它
     const inline = style.display === 'inline' && !REPLACED.has(tag);
-    const bare =
-      !isPlatformCandidate && !ctx.inText && avoid === null && !floating && !fixed && !ctx.inInput && !isOverlay && tag !== 'BODY' &&
-      this.#bareTextCount < MAX_BARE_TEXT && r.height <= BARE_TEXT_MAX_HEIGHT && hasOwnText(el, !inline && INK_TAGS.has(tag))
+    const ok = !ctx.inText && avoid === null && !floating && !fixed && !ctx.inInput && !isOverlay && tag !== 'BODY' && this.#bareTextCount < MAX_BARE_TEXT && r.height <= BARE_TEXT_MAX_HEIGHT;
+    const strip = ok && duplicate && hasVisualBox(style) && r.height >= MIN_PLATFORM_HEIGHT;
+    const bare = strip
+      ? wholeBox(r)
+      : ok && (!isPlatformCandidate || duplicate || hasVisualBox(style)) && hasOwnText(el, !inline && INK_TAGS.has(tag))
         ? inkOf(el, r)
         : null;
     if (bare) this.#bareTextCount++;

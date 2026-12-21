@@ -39,6 +39,8 @@ export interface Ink {
   readonly b: number;
   readonly fl: number;
   readonly fr: number;
+  /** 整个框都算（贴着外层上沿的工具条），重测时按新框记，不去量里面的字 */
+  readonly whole?: boolean;
 }
 
 /** 元素框加上字的范围：返回字的外框（视口坐标）与第一行的左右 */

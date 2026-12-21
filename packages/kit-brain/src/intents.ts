@@ -114,7 +114,7 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     },
     decide: (ctx) => {
       const target = ctx.pickInterestingPlatform();
-      return target ? { type: 'navigate', targetPlatformId: target.id, speed: 'run', expression: 'shy' } : null;
+      return target ? { type: 'navigate', targetPlatformId: target.id, speed: 'run', expression: 'shy', viaOffscreen: true } : null;
     },
     holdSec: () => 8,
   },

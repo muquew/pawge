@@ -94,7 +94,13 @@ export interface LocomotionAdapter {
    * 走到目标台面。opts.speed 为 'run' 时一定跑；缺省（或 'walk'）时由运动实现按距离自动选：远了就跑。
    * 不想自动跑的宠物（变色龙只在受惊时跑）把运动参数里的跑步距离阈值设成无穷大
    */
-  navigateToPlatform(platformId: EntityId, opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined }): boolean;
+  /**
+   * 走到某块台面上。viaOffscreen（默认 true）：别无他路时可以走出画、再从顶上落回；大脑闲逛时传 false，到不了就换个去处
+   */
+  navigateToPlatform(
+    platformId: EntityId,
+    opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined; readonly viaOffscreen?: boolean | undefined },
+  ): boolean;
   enterPeek(occluderId: EntityId): boolean;
   exitPeek(): void;
   hop(impulseVy?: number, vx?: number): void;
@@ -221,7 +227,14 @@ export interface SkillReadiness {
 /** 4. 纯大脑决策契约 */
 export type BrainDecision =
   | { readonly type: 'pose'; readonly pose: string; readonly expression: string; readonly gaze: { readonly x: number; readonly y: number } | null; readonly durationSec: number }
-  | { readonly type: 'navigate'; readonly targetPlatformId: EntityId; readonly speed?: 'walk' | 'run' | undefined; readonly expression?: string | undefined }
+  | {
+      readonly type: 'navigate';
+      readonly targetPlatformId: EntityId;
+      readonly speed?: 'walk' | 'run' | undefined;
+      readonly expression?: string | undefined;
+      /** 非去不可（躲开留白区、站长点名）：别无他路时可以走出画、再从顶上落回。闲逛默认不这么走，到不了就换个去处 */
+      readonly viaOffscreen?: boolean | undefined;
+    }
   | { readonly type: 'wanderPlatform'; readonly offsetRatio: number; readonly speed?: 'walk' | 'run' | undefined }
   | { readonly type: 'peek'; readonly occluderId: EntityId; readonly durationSec: number }
   | { readonly type: 'castSkill'; readonly skillId: string; readonly targetPlatformId: EntityId | null }

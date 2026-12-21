@@ -112,7 +112,7 @@ export function scorePlatforms(snapshot: PageSnapshot, mem: ExploreMemory, o: In
     if (body.y < -4 || p.rect.y > vh + 0.5 || cx < 0 || cx > vw) continue;
     if (snapshot.avoidZones.some((z) => overlaps(body, z.rect))) continue;
     // 站上去身子会挡住上面的字、标题或按钮（卡片里的正文紧挨着卡片标题；视口底边的地面压着页脚小字）：不去
-    if (snapshot.platforms.some((q) => q !== p && isWords(q) && overlaps(body, inset(q.rect, 2)))) continue;
+    if (snapshot.platforms.some((q) => q !== p && (isWords(q) || q.perch === 'never') && overlaps(body, inset(q.rect, 2)))) continue;
     if (snapshot.bareText?.some((r) => overlaps(body, inset(r, 1)))) continue;
     let score = (o.interests[p.semantic] ?? 1) * semanticAffinity(p.semantic, o.personality);
     score *= mem.repeatDecay(p.id) * mem.pingPongDecay(p.semantic);
@@ -121,6 +121,8 @@ export function scorePlatforms(snapshot: PageSnapshot, mem: ExploreMemory, o: In
     const d = Math.hypot(cx - o.here.x, p.rect.y - o.here.y);
     score *= 1 / (1 + d / 900);
     if (p.isFixed) score *= 0.5;
+    // 视口底边的地面上什么也没画，站在那儿像踩在屏幕边上：只在别处都去不了时才去
+    if (p.semantic === 'edge') score *= 0.02;
     out.push({ platform: p, score });
   }
   return out.sort((a, b) => b.score - a.score);

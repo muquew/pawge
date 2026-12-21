@@ -372,7 +372,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .stage .h2, .stage h2, .stage h3 { color: var(--on-stage); }
 .stage .lead { color: var(--on-stage-2); }
 .stage a { text-decoration-color: color-mix(in srgb, var(--on-stage) 30%, transparent); }
-.residents { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; border-radius: var(--radius-lg); overflow: hidden; background: var(--stage-rule); }
+.residents { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; border-radius: var(--radius-lg); overflow: hidden; background: var(--stage-rule); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16); }
 @media (max-width: 860px) { .residents { grid-template-columns: 1fr; } }
 .resident { position: relative; display: grid; grid-template-rows: 1fr auto auto; min-height: 640px; padding: clamp(28px, 3.4vw, 48px); background: var(--stage-2); color: var(--on-stage); text-decoration: none; isolation: isolate; }
 .resident::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(60% 46% at 50% 64%, rgb(255 255 255 / 0.09), transparent 70%); }
@@ -466,7 +466,7 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .crumbs a { color: inherit; }
 
 /* ───────── pets index & pet page ───────── */
-.pets-index { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; border-radius: var(--radius-lg); overflow: hidden; background: var(--stage-rule); margin-bottom: 64px; }
+.pets-index { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; border-radius: var(--radius-lg); overflow: hidden; background: var(--stage-rule); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16); margin-bottom: 64px; }
 @media (max-width: 860px) { .pets-index { grid-template-columns: 1fr; } }
 .make-your-own { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; padding: 32px 0; border-top: 1px solid var(--rule); }
 .make-your-own h2 { font: 750 24px/1.2 var(--font-ui); letter-spacing: -0.02em; }

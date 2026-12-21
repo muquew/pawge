@@ -67,7 +67,8 @@ export class Canvas2DPipeline implements RenderPipeline {
     if (!paint || !puppet.render2D) return;
     const body = puppet.getBounds() ?? paint;
     const scale = viewport.scale;
-    const fade = Math.max(0, 1 - loco.groundDistancePx / (SHADOW_FADE_PX * scale));
+    // on a wall or hanging under a card it touches no floor: a shadow on whatever is below reads as a stray grey smudge
+    const fade = loco.stance === 'climbing' ? 0 : Math.max(0, 1 - loco.groundDistancePx / (SHADOW_FADE_PX * scale));
     // Narrower than the body (feet, not the tail or the arms), and it shrinks as the pet leaves the ground
     const rx = body.width * SHADOW_WIDTH * (0.6 + 0.4 * fade);
     const ry = Math.max(2 * scale, rx * 0.22);

@@ -110,8 +110,9 @@ export function scorePlatforms(snapshot: PageSnapshot, mem: ExploreMemory, o: In
     const seg = p.walkableSegments[0];
     const cx = seg ? (seg[0] + seg[1]) / 2 : p.rect.x + p.rect.width / 2;
     const body = o.bodyRect(cx, p.rect.y);
-    // 只去看得见的地方：站上去整个身子都在屏幕里（感知会扫到视口外半屏的元素，那些地方去了也看不见它）
-    if (body.y < -4 || p.rect.y > vh + 0.5 || cx < 0 || cx > vw) continue;
+    // 只去看得见的地方：站上去整个身子都在屏幕里，脚也看得见（感知会扫到视口外半屏的元素，那些地方去了也看不见它；
+    // 顶边贴着视口底边的台面，站上去像踩着窗口下沿）
+    if (body.y < -4 || p.rect.y > vh - (p.semantic === 'edge' ? -0.5 : 6) || cx < 0 || cx > vw) continue;
     if (snapshot.avoidZones.some((z) => overlaps(body, z.rect))) continue;
     // 站上去身子会挡住上面的字、标题或按钮（卡片里的正文紧挨着卡片标题；视口底边的地面压着页脚小字）：不去
     if (snapshot.platforms.some((q) => q !== p && (isWords(q) || q.perch === 'never') && overlaps(body, inset(q.rect, 2)))) continue;

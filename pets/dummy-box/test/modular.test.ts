@@ -1,6 +1,6 @@
 import type { BrainDecision, MindAdapter, PuppetFrameInput, SkillDefinition } from '@pawge/contracts';
 import { createModularPet } from '@pawge/kit-skills';
-import { createFakeWorld, describePetModuleConformance, describeSkillConformance, entityId, withSeededRandom, type FakeWorld } from '@pawge/testkit';
+import { createFakeWorld, describePetModuleConformance, describeSkillConformance, entityId, platform, withSeededRandom, type FakeWorld } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { BoxMind, BoxPuppet, DUMMY_CHARACTER, DUMMY_CONFIG } from '../src/index.js';
 
@@ -58,6 +58,17 @@ describe('createModularPet 粘合层（实施计划 P2.2）', () => {
     expect(events).toEqual(['press:start', 'press:complete']);
     expect(fw.sandbox.activeLeaseCount).toBe(0);
     expect(pet.getSkillStates()[0]).toMatchObject({ id: 'press', disabledReasonKey: 'kit.skill.cooldown' });
+    pet.unmount();
+  });
+
+  it('站长点名去一块刚出现的台面（这一刻感知才认得它）：照样认得、走过去', async () => {
+    const pet = skilledBox();
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    await run(pet, fw, 0.3);
+    // 演示卡片刚打开：台面这一刻才进快照，运动层还没步进过
+    fw.snapshot = { ...fw.snapshot, platforms: [...fw.snapshot.platforms, platform('fresh', { x: 600, y: 400, width: 200, height: 60 })] };
+    expect(pet.onDirectorCommand({ type: 'goToPlatform', targetId: entityId('fresh') }, fw.world)).toBe(true);
     pet.unmount();
   });
 

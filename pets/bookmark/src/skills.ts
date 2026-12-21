@@ -38,6 +38,9 @@ const PLANE_MIN_PX = 320;
 
 const MASS = BOOKMARK_CHARACTER.heightPx / 72;
 
+/** Read afresh after every await (a plain `ctx.signal.aborted` stays narrowed to false across awaits) */
+const aborted = (ctx: SkillExecutionContext): boolean => ctx.signal.aborted;
+
 function platformOf(ctx: SkillExecutionContext, id: EntityId | null = ctx.targetPlatformId): Platform | undefined {
   return id === null ? undefined : ctx.world.getSnapshot().platforms.find((p) => p.id === id);
 }
@@ -55,11 +58,53 @@ function call(ctx: SkillExecutionContext, key: string): void {
 async function approach(ctx: SkillExecutionContext, how: 'onto' | 'below', ratio = 0.5): Promise<void> {
   const p = platformOf(ctx);
   if (!p) return;
-  const ok = how === 'onto' ? ctx.locomotion.navigateToPlatform(p.id) : ctx.locomotion.moveToPoint(p.rect.x + p.rect.width * ratio);
-  if (ok) await ctx.waitUntilArrived(10);
-  if (how === 'onto' && !ctx.signal.aborted && ratio !== 0.5) {
+  if (how === 'below') {
+    await approachBelow(ctx, p, ratio);
+    return;
+  }
+  if (ctx.locomotion.navigateToPlatform(p.id)) await ctx.waitUntilArrived(10);
+  if (!ctx.signal.aborted && ratio !== 0.5) {
     if (ctx.locomotion.moveToPoint(p.rect.x + p.rect.width * ratio)) await ctx.waitUntilArrived(6);
   }
+}
+
+/** How far below the words it can stand and still work on them (in body heights, from the bottom of the words) */
+const REACH_BELOW = 2.2;
+/** How far past either end of the words (in body heights): just beside the end of a paragraph is close enough */
+const REACH_SIDE = 1.2;
+
+/**
+ * To the words from underneath: onto whatever it can stand on just below them (the line under a paragraph, the card a
+ * code block sits in), or onto the words themselves; nearest first. Then along to `ratio` of their width.
+ */
+async function approachBelow(ctx: SkillExecutionContext, p: Platform, ratio: number): Promise<void> {
+  const r = p.rect;
+  const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
+  const wantX = r.x + r.width * ratio;
+  if (!inReach(ctx, p)) {
+    const snap = ctx.world.getSnapshot();
+    const below = snap.platforms
+      .filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.y >= r.y + r.height - 2 && q.rect.y <= r.y + r.height + REACH_BELOW * h && q.rect.x < r.x + r.width && q.rect.x + q.rect.width > r.x)
+      .sort((a, b) => a.rect.y - b.rect.y);
+    for (const q of [...below, p]) {
+      const at = Math.min(0.95, Math.max(0.05, (wantX - q.rect.x) / Math.max(1, q.rect.width)));
+      if (ctx.locomotion.navigateToPlatform(q.id, { anchorRatio: at })) {
+        await ctx.waitUntilArrived(10);
+        break;
+      }
+    }
+  }
+  if (aborted(ctx)) return;
+  // along to the spot; where that is right under the words (it can't stand there), just past either end of them
+  const hw = h * 0.6;
+  for (const x of [wantX, r.x + r.width + hw, r.x - hw]) {
+    if (!ctx.locomotion.moveToPoint(x)) continue;
+    await ctx.waitUntilArrived(6);
+    break;
+  }
+  if (aborted(ctx) || inReach(ctx, p)) return;
+  // nothing underneath to stand on: onto the words themselves
+  if (ctx.locomotion.navigateToPlatform(p.id, { anchorRatio: ratio })) await ctx.waitUntilArrived(10);
 }
 
 /**
@@ -72,17 +117,13 @@ function inReach(ctx: SkillExecutionContext, p: Platform): boolean {
   const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
   const r = p.rect;
   if (s.stance !== 'grounded' || s.offscreenDurationSec > 0) return false;
-  return s.x > r.x - h * 0.6 && s.x < r.x + r.width + h * 0.6 && s.y > r.y - h * 0.8 && s.y < r.y + r.height + h * 1.6;
+  return s.x > r.x - h * REACH_SIDE && s.x < r.x + r.width + h * REACH_SIDE && s.y > r.y - h * 0.8 && s.y < r.y + r.height + h * REACH_BELOW + 2;
 }
 
-/** After the approach: if it ended up out of reach (no way under the text, scrolled away), go onto the target itself. */
-async function reach(ctx: SkillExecutionContext): Promise<boolean> {
+/** After the approach: close enough to work on the target? (If not, nothing is drawn: it couldn't get there.) */
+function reach(ctx: SkillExecutionContext): boolean {
   const p = platformOf(ctx);
-  if (!p) return false;
-  if (inReach(ctx, p)) return true;
-  if (ctx.locomotion.navigateToPlatform(p.id)) await ctx.waitUntilArrived(10);
-  const now = platformOf(ctx);
-  return !ctx.signal.aborted && now !== undefined && inReach(ctx, now);
+  return !ctx.signal.aborted && p !== undefined && inReach(ctx, p);
 }
 
 /** Common frame: make the effectors, check for abort between stages, release in finally. */
@@ -159,7 +200,7 @@ function stamp(reader: ReaderWatch): SkillDefinition {
       try {
         ctx.setStage('approach');
         await approach(ctx, 'below', 0.9);
-        if (stopped()) return;
+        if (stopped() || !reach(ctx)) return;
         ctx.setStage('windup');
         ctx.setPoseAndExpr('read', 'focused');
         await ctx.waitSeconds(0.8);
@@ -173,10 +214,11 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         await ctx.waitForMarker('footDown', 0.8);
         if (stopped()) return;
         const p = platformOf(ctx);
-        // the seal sits inside the section's right end: whatever sticks out past the box is clipped off with it
-        // (the seal's radius is 0.3 of the box's shorter side, 16–46 px, and lands 1.3 times as big before settling)
+        // the seal goes in the section's bottom-right corner, after the end of its last line, like a stamp at the foot of
+        // a page; it has to stay inside the box (whatever sticks out past it is clipped off). The seal's radius is 0.3 of
+        // the box's shorter side, 16–46 px, and it lands 1.3 times as big before settling
         const rad = p ? Math.min(46, Math.max(16, Math.min(p.rect.width, p.rect.height) * 0.3)) * 1.3 : 0;
-        const at = p ? { x: p.rect.x + Math.max(p.rect.width / 2, p.rect.width - rad - 4), y: p.rect.y + p.rect.height / 2 } : undefined;
+        const at = p ? { x: p.rect.x + Math.max(p.rect.width / 2, p.rect.width - rad - 2), y: p.rect.y + Math.max(p.rect.height / 2, p.rect.height - rad - 2) } : undefined;
         await fx.mark({ kind: 'stamp', drawSec: 0.35, ttlSec: 12, color: STAMP_INK, ...(at ? { at } : {}) });
         if (stopped()) return;
         ctx.setStage('resolve');
@@ -249,7 +291,7 @@ function highlight(reader: ReaderWatch): SkillDefinition {
       try {
         ctx.setStage('approach');
         await approach(ctx, 'below', 0.1);
-        if (stopped() || !(await reach(ctx))) return;
+        if (stopped() || !reach(ctx)) return;
         ctx.setStage('windup');
         call(ctx, 'skill.highlight.call');
         ctx.setPoseAndExpr('look', 'x-squint');
@@ -294,7 +336,7 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
       try {
         ctx.setStage('approach');
         await approach(ctx, 'below', 0.3);
-        if (stopped() || !(await reach(ctx))) return;
+        if (stopped() || !reach(ctx)) return;
         ctx.setStage('windup');
         call(ctx, 'skill.magnifier.call');
         ctx.setPoseAndExpr('x-adjustClip', 'curious');
@@ -412,6 +454,10 @@ function pageFlip(reader: ReaderWatch): SkillDefinition {
       const stopped = (): boolean => ctx.signal.aborted;
       if (ctx.origin === 'auto') reader.consume('route');
       ctx.setStage('approach');
+      // asked to do it on a particular page (the demo card): over there first
+      const asked = ctx.targetPlatformId;
+      if (asked !== null && ctx.locomotion.getState().anchorPlatformId !== asked && ctx.locomotion.navigateToPlatform(asked)) await ctx.waitUntilArrived(8);
+      if (stopped()) return;
       // stands still for it: stop walking first
       const st = ctx.locomotion.getState();
       if (st.stance === 'grounded' && Math.abs(st.vx) > 5 && ctx.locomotion.moveToPoint(st.x)) await ctx.waitUntilArrived(1);

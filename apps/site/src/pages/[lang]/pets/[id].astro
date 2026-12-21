@@ -69,6 +69,8 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
           return (
             <article class:list={['skill', `skill-${s.id}`]} aria-labelledby={`skill-${s.id}`} data-skill-card={s.id} data-pawge-avoid>
               <div class="scene">
+                {/* The scene's floor: a real line the live pet stands on while it performs here, like the still picture does */}
+                <i class="scene-floor" aria-hidden="true"></i>
                 <div class="scene-page" id={`demo-${s.id}`}>
                   {s.demo === 'heading' && <h4>{line}</h4>}
                   {s.demo === 'paragraph' && s.id === 'highlight' && <p>{line.slice(0, Math.ceil(line.length * 0.28))}<span class="swipe">{line.slice(Math.ceil(line.length * 0.28))}</span></p>}

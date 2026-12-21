@@ -114,6 +114,13 @@ describe('像素变色龙的技能由访客的举动引出来', () => {
     expect(hang?.canTarget?.(entityId('edge'), snap)).toEqual({ reasonKey: 'reason.hang.target' });
   });
 
+  it('倒挂只挂有外框的卡片：没有框的一段字（爬不上侧边、底下也没有画出来的边）不挂', () => {
+    const hang = createChameleonSkills().find((s) => s.meta.id === 'tail-hang');
+    const words = platform('words', { x: 800, y: 300, width: 300, height: 60 }, { climbLeft: false, climbRight: false });
+    const snap = createSnapshot({ platforms: page(0, [words]) });
+    expect(hang?.canTarget?.(entityId('words'), snap)).toEqual({ reasonKey: 'reason.hang.target' });
+  });
+
   it('在颜色鲜明的卡片上坐一会儿，越来越想融进去（习惯分，不到触发线）；白卡片不会', () => {
     const bright = platform('bright', { x: 800, y: 500, width: 300, height: 120 }, { surfaceColor: [255, 225, 74, 255] });
     const white = platform('white', { x: 800, y: 500, width: 300, height: 120 });

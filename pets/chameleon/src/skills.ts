@@ -35,6 +35,9 @@ const BRIGHT_CARD_SEC = 4;
 /** 叼走的东西最大面积（视口像素²，scale = 1）：只叼小徽章、小图标与小按钮 */
 export const BADGE_MAX_AREA: number = 160 * 90;
 
+/** Read afresh after every await (a plain `ctx.signal.aborted` stays narrowed to false across awaits) */
+const aborted = (ctx: SkillExecutionContext): boolean => ctx.signal.aborted;
+
 function platformOf(ctx: SkillExecutionContext, id: EntityId | null = ctx.targetPlatformId): Platform | undefined {
   return id === null ? undefined : ctx.world.getSnapshot().platforms.find((p) => p.id === id);
 }
@@ -75,6 +78,8 @@ function only(filter: (p: Platform) => boolean, reasonKey: string): NonNullable<
 async function approachWithin(ctx: SkillExecutionContext, rangePx: number, slanted = false): Promise<void> {
   const p = platformOf(ctx);
   if (!p) return;
+  await getNear(ctx, p, rangePx);
+  if (aborted(ctx)) return;
   const s = ctx.locomotion.getState();
   const cx = p.rect.x + p.rect.width / 2;
   const side = s.x <= cx ? -1 : 1;
@@ -86,9 +91,37 @@ async function approachWithin(ctx: SkillExecutionContext, rangePx: number, slant
   if (Math.abs(s.x - cx) <= Math.abs(want - cx) + 12) {
     // 离得太近或背对着：先退开一点，再朝目标走回来
     if (ctx.locomotion.moveToPoint(want + side * 48)) await ctx.waitUntilArrived(6);
-    if (ctx.signal.aborted) return;
+    if (aborted(ctx)) return;
   }
   if (ctx.locomotion.moveToPoint(want)) await ctx.waitUntilArrived(10);
+}
+
+/**
+ * 先到目标那一层：站在画外、或者离目标上下差得比舌头够得着的一半还多时，走（跳）到目标旁边能站的台面上
+ * （目标脚下那条线、同一行的卡片），离目标最近的先试。不然舌头从屏幕外、从老远的地方射过去，看着像舌头自己长出来的
+ */
+async function getNear(ctx: SkillExecutionContext, p: Platform, rangePx: number): Promise<void> {
+  const s = ctx.locomotion.getState();
+  const vis = ctx.world.viewport.visible;
+  const r = p.rect;
+  const mouth = mouthOf(ctx);
+  const seen = s.offscreenDurationSec === 0 && s.y > vis.y && s.y < vis.y + vis.height;
+  // standing on the thing itself (a badge on the floor) is no place to shoot a tongue at it from: off it first
+  if (seen && s.stance === 'grounded' && s.anchorPlatformId !== p.id && Math.abs(mouth.y - (r.y + r.height / 2)) < rangePx * 0.5) return;
+  const cx = r.x + r.width / 2;
+  const reach = rangePx * 0.6;
+  const near = ctx.world
+    .getSnapshot()
+    .platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.y >= r.y - reach * 0.5 && q.rect.y <= r.y + r.height + reach && q.rect.x < r.x + r.width + reach && q.rect.x + q.rect.width > r.x - reach)
+    .map((q) => ({ q, d: Math.abs(q.rect.y - (r.y + r.height)) + Math.max(0, q.rect.x - (r.x + r.width), r.x - (q.rect.x + q.rect.width)) }))
+    .sort((a, b) => a.d - b.d);
+  for (const { q } of near) {
+    const at = Math.min(0.9, Math.max(0.1, (cx - q.rect.x) / Math.max(1, q.rect.width)));
+    if (ctx.locomotion.navigateToPlatform(q.id, { anchorRatio: at })) {
+      await ctx.waitUntilArrived(10);
+      return;
+    }
+  }
 }
 
 /** 目标上舌头粘住的点：离嘴最近的那条边的中点附近 */
@@ -186,6 +219,12 @@ function camouflage(w: Watch): SkillDefinition {
         const anchor = ctx.locomotion.getState().anchorPlatformId;
         if (ctx.targetPlatformId !== null && anchor !== ctx.targetPlatformId) {
           if (ctx.locomotion.navigateToPlatform(ctx.targetPlatformId)) await ctx.waitUntilArrived(10);
+          else {
+            // no room to stand on it (its top too close under the page header, say): change colour beside it, never
+            // out of sight where the visitor who asked for it can't see it
+            const p = platformOf(ctx);
+            if (p) await getNear(ctx, p, TONGUE_RANGE_PX);
+          }
         }
         if (stopped()) return;
         ctx.setStage('windup');
@@ -468,6 +507,8 @@ function cursorCatch(w: Watch): SkillDefinition {
 /** A card it can hang under: a real block, wide enough, its top and bottom both on screen. */
 /** Room it needs under a card to hang there in view (CSS px) */
 const HANG_ROOM_PX = 120;
+/** Thinner than this it is a line, not a card with a bottom edge */
+const HANG_MIN_HEIGHT_PX = 24;
 
 /**
  * A card it can hang under. Picking one by itself it wants the card's bottom in the upper three quarters of the view;
@@ -475,7 +516,19 @@ const HANG_ROOM_PX = 120;
  */
 function hangable(p: Platform, vh: number, asked = false): boolean {
   const bottom = p.rect.y + p.rect.height;
-  return p.semantic !== 'edge' && p.semantic !== 'control' && !p.isFixed && p.rect.width >= 140 && p.rect.y > 60 && bottom < (asked ? vh - HANG_ROOM_PX : vh * 0.75);
+  // a card's bottom, not a rule: a thin line (a floor under a picture) has nothing drawn underneath to hang from.
+  // And a card, not a paragraph: it climbs down the side to get under, and words with no box round them have no
+  // side to climb and no edge underneath (perception makes only boxed things climbable)
+  return (
+    p.semantic !== 'edge' &&
+    p.semantic !== 'control' &&
+    (p.climbLeft || p.climbRight) &&
+    !p.isFixed &&
+    p.rect.width >= 140 &&
+    p.rect.height >= HANG_MIN_HEIGHT_PX &&
+    p.rect.y > 60 &&
+    bottom < (asked ? vh - HANG_ROOM_PX : vh * 0.75)
+  );
 }
 
 /**
@@ -517,7 +570,8 @@ function tailHang(w: Watch): SkillDefinition {
         ctx.setStage('approach');
         const p = platformOf(ctx);
         if (p && loco.getState().anchorPlatformId !== p.id && loco.navigateToPlatform(p.id)) await ctx.waitUntilArrived(12);
-        if (stopped()) return;
+        // couldn't get onto the card: no hanging upside down from whatever it is standing on instead
+        if (stopped() || (p !== undefined && loco.getState().anchorPlatformId !== p.id)) return;
         ctx.setStage('windup');
         // peers over the edge first
         ctx.setPoseAndExpr('x-eyeSwivel', 'curious');
@@ -526,7 +580,12 @@ function tailHang(w: Watch): SkillDefinition {
         ctx.setStage('sustain');
         const st = loco.getState();
         const here = platformOf(ctx, st.anchorPlatformId);
-        const hanging = here !== undefined && typeof loco.hangUnder === 'function' && loco.hangUnder(here.id, st.x);
+        // just round the corner it climbs down (the side nearer to it): the stretch it crawls along underneath is
+        // drawn upright, and a long crawl like that looks like it is standing on thin air
+        const corner = here === undefined ? st.x : st.x < here.rect.x + here.rect.width / 2 ? here.rect.x : here.rect.x + here.rect.width;
+        const hanging = here !== undefined && typeof loco.hangUnder === 'function' && loco.hangUnder(here.id, corner);
+        // no edge to hang from here (too close to the bottom of the screen, say): the upside-down pose would hang in the air
+        if (!hanging && typeof loco.hangUnder === 'function') return;
         if (hanging) {
           // down the side and round underneath (climbing), until it hangs still
           ctx.setPoseAndExpr('climb', 'focused');

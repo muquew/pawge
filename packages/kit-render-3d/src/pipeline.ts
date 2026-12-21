@@ -108,7 +108,8 @@ export class WebGLBodyPipeline implements RenderPipeline {
     if (!paint) return;
     const body = puppet.getBounds() ?? paint;
     const scale = viewport.scale;
-    const fade = Math.max(0, 1 - loco.groundDistancePx / (SHADOW_FADE_PX * scale));
+    // on a wall or hanging under a card it touches no floor: a shadow on whatever is below reads as a stray grey smudge
+    const fade = loco.stance === 'climbing' ? 0 : Math.max(0, 1 - loco.groundDistancePx / (SHADOW_FADE_PX * scale));
     const rx = (body.width / 2) * (0.6 + 0.4 * fade);
     const ry = Math.max(2 * scale, rx * 0.22);
     const sy = loco.y + loco.groundDistancePx;

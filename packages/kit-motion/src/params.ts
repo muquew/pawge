@@ -46,7 +46,7 @@ export const MOTION_PARAMS: MotionParams = {
   dragSwingGain: 0.00045,
   dragSwingMaxRad: 0.66,
   peerSpacingPx: 72,
-  offscreenReturnSec: 2.5,
+  offscreenReturnSec: 1.2,
   climbViewportWalls: true,
   runDistancePx: 400,
 };

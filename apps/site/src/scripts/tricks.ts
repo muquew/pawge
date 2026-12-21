@@ -11,6 +11,29 @@ const MESSAGES = {
   en: { start: 'Playing: ', complete: 'Finished: ', aborted: 'Interrupted: ', busy: 'It’s busy. Try again in a moment.', away: 'It’s playing in another tab. Come back to this one.', gone: 'Bring it back to the page first, below.' },
 } as const;
 
+/** How long a demo card is open before the pet is asked to perform in it: long enough for it to take in the card */
+const CARD_OPEN_MS = 350;
+/** A smooth scroll that brings a demo's stage into view is over by then */
+const SCROLL_SETTLE_MS = 550;
+/** Room the pet needs between the page header and the top of a demo's stage: it stands on things near the stage's top */
+const STAGE_HEADROOM_PX = 48;
+
+/**
+ * Pet pages on a phone: the button is under the card's text, so by the time you press it the stage above is half
+ * scrolled away under the page header, and the pet has no room to stand on the thing it performs on. Bring the whole
+ * stage into view first. Returns whether it had to scroll.
+ */
+function showStage(card: HTMLElement | null): boolean {
+  const stage = card?.querySelector<HTMLElement>('.scene');
+  if (!stage) return false;
+  const r = stage.getBoundingClientRect();
+  const header = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 68;
+  if (r.top >= header + STAGE_HEADROOM_PX && r.bottom <= window.innerHeight) return false;
+  const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  stage.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
+  return true;
+}
+
 export function startTricks(): void {
   const lang = document.body.dataset['lang'] === 'zh' ? 'zh' : 'en';
   const m = MESSAGES[lang];
@@ -147,17 +170,25 @@ export function startTricks(): void {
       const key = `${b.dataset['pet'] ?? ''}:${b.dataset['skill'] ?? ''}`;
       asked.set(key, false);
       const skillId = b.dataset['skill'] ?? '';
+      const card = cardOf(skillId);
+      const go = (): void => {
+        if (!pawge.director.castSkill(skillId, { slotId, ...(target ? { target } : {}) })) {
+          asked.delete(key);
+          playing(skillId, false);
+          say(m.busy);
+          return;
+        }
+        // Never got going (the pet was picked up on the way, say): put the still picture back
+        window.setTimeout(() => {
+          if (asked.get(key) === false) playing(skillId, false);
+        }, 8000);
+      };
+      // A card that was closed opens first, and the pet gets a moment to see what's in it (the floor it stands on)
+      const opening = card !== null && !card.hasAttribute('data-playing');
       playing(skillId, true);
-      if (!pawge.director.castSkill(skillId, { slotId, ...(target ? { target } : {}) })) {
-        asked.delete(key);
-        playing(skillId, false);
-        say(m.busy);
-        return;
-      }
-      // Never got going (the pet was picked up on the way, say): put the still picture back
-      window.setTimeout(() => {
-        if (asked.get(key) === false) playing(skillId, false);
-      }, 8000);
+      const wait = Math.max(opening ? CARD_OPEN_MS : 0, showStage(card) ? SCROLL_SETTLE_MS : 0);
+      if (wait > 0) window.setTimeout(go, wait);
+      else go();
     }
   });
 }

@@ -323,9 +323,11 @@ export class ModularPet implements PetModule {
       case 'goToPlatform':
         this.#intent = 'director';
         this.#runner.abort();
+        this.#freshen(world);
         return this.#loco.navigateToPlatform(cmd.targetId);
       case 'castSkill': {
         this.#sleeping = false;
+        this.#freshen(world);
         const outcome = this.#runner.cast({ skillId: cmd.skillId, targetId: cmd.targetId ?? null, origin: cmd.origin }, world, world.getSnapshot(), ls);
         return outcome !== 'rejected';
       }
@@ -343,6 +345,14 @@ export class ModularPet implements PetModule {
       case 'roamEnter':
         return this.#roamEnter(cmd.handoff, world);
     }
+  }
+
+  /**
+   * 站长、访客点名要去的元素常常是刚出现的（演示卡片刚打开，感知这一刻才认得它）：运动层手里还是上一帧的快照，
+   * 先把这一刻的快照交给它（零时长的一步，不推进），它才认得目标、规划得出路线
+   */
+  #freshen(world: PetWorld): void {
+    this.#ls = this.#loco.step(0, world.getSnapshot(), world.getPeers(), world.viewport);
   }
 
   getSkills(): ReadonlyArray<PetSkillMeta> {

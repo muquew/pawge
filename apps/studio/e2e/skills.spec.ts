@@ -182,7 +182,8 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
       const results: string[] = [];
       const notes: string[] = [];
       // 六个技能都能点播：逐一点到各自的目标上（抓光标不需要目标）
-      const cases: Array<[string, string | null]> = [['camouflage', '#pg-card-1'], ['tongue-pull', '#pg-press'], ['tongue-glyph', '#pg-title'], ['badge-carry', '#pg-press'], ['cursor-catch', null], ['tail-hang', '#pg-card-1']];
+      // 倒挂挂有外框的卡片（#pg-card-1 是没有框的一段字，底下没有画出来的边）
+      const cases: Array<[string, string | null]> = [['camouflage', '#pg-card-1'], ['tongue-pull', '#pg-press'], ['tongue-glyph', '#pg-title'], ['badge-carry', '#pg-press'], ['cursor-catch', null], ['tail-hang', '#pg-card-2']];
       for (const [skill, sel] of cases) {
         for (const policy of ['full', 'composite-only', 'overlay-only', 'off'] as const) {
           s.setPolicy(policy);
@@ -193,9 +194,11 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
           let end = s.nextSkillEnd(slot, 75_000, skill);
           let ok = found && s.castSkill(slot, skill, el);
           if (!ok && el !== null) {
-            // 锚定平台规则：宠物正站在目标上时只能 press / bump / mark。把它放到目标下方再点一次
-            const r = el.getBoundingClientRect();
-            s.pets.get(slot)?.dropAt(r.x + r.width / 2, r.bottom + 160);
+            // 锚定平台规则：宠物正站在目标上时只能 press / bump / mark。把它放到别的台面上再点一次
+            // （不放到目标下方：那儿只剩视口底边，松手后它会跳回最近能站的台面，也就是目标本身）
+            const other = document.querySelector(sel === '#pg-title' ? '#pg-press' : '#pg-title') ?? el;
+            const r = other.getBoundingClientRect();
+            s.pets.get(slot)?.dropAt(r.x + r.width / 2, r.y - 30);
             await new Promise((res) => setTimeout(res, 1500));
             end = s.nextSkillEnd(slot, 75_000, skill);
             ok = s.castSkill(slot, skill, el);

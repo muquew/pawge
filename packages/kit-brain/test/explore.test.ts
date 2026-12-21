@@ -40,6 +40,24 @@ describe('scorePlatforms', () => {
     expect(ids).not.toContain('ground');
   });
 
+  it('顶边贴着视口底边的台面（站上去脚在画外，像踩着窗口下沿）不去', () => {
+    const snapshot = createSnapshot({
+      viewport: { width: 1000, height: 800 },
+      platforms: [platform('low', { x: 100, y: 797, width: 300, height: 200 }), platform('ok', { x: 500, y: 600, width: 300, height: 60 })],
+    });
+    const out = scorePlatforms(snapshot, new ExploreMemory(), {
+      personality: PERSONALITY,
+      favoriteSemantic: null,
+      interests: {},
+      here: { x: 500, y: 700 },
+      anchorId: null,
+      bodyRect: (x, y) => ({ x: x - 20, y: y - 72, width: 40, height: 72 }),
+    });
+    const ids = out.map((o) => String(o.platform.id).replace(/^e:/, ''));
+    expect(ids).toContain('ok');
+    expect(ids).not.toContain('low');
+  });
+
   it('同伴已经站着的窄台面（便签这种）不去挤；宽台面照常去', () => {
     const snapshot = createSnapshot({
       viewport: { width: 1000, height: 800 },

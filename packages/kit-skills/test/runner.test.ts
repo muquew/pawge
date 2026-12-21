@@ -34,6 +34,19 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
     expect(r.runner.decals.length).toBe(0);
   });
 
+  it('它自己刚演过的技能，访客马上点播照样演（只隔开几秒）；访客点播过的仍按冷却', async () => {
+    const s = testSkill('poke', { meta: { cooldownSec: 60 } });
+    const r = rig([s]);
+    expect(r.cast({ skillId: 'poke', origin: 'auto' })).toBe('started');
+    await r.run(1.2);
+    expect(r.cast({ skillId: 'poke', origin: 'user' })).toBe('rejected');
+    await r.run(3);
+    expect(r.cast({ skillId: 'poke', origin: 'user' })).toBe('started');
+    await r.run(1.2);
+    await r.run(10);
+    expect(r.cast({ skillId: 'poke', origin: 'user' })).toBe('rejected');
+  });
+
   it('技能名气泡与 skillNameBubble 偏好', () => {
     const r = rig([testSkill('a'), testSkill('b')]);
     r.cast({ skillId: 'a', origin: 'user' });

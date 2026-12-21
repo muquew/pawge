@@ -36,6 +36,8 @@ export const MARKER_FALLBACK_SEC = 0.25;
 export const ABORT_SETTLE_LIMIT_SEC = 2;
 /** 失败反馈（摊手 / 歪头）的时长 */
 export const SHRUG_SEC = 1.4;
+/** 它自己刚演过某个技能后，访客点播同一个技能要隔开的最短时间（秒）；访客点播的照常按技能冷却 */
+export const USER_AFTER_AUTO_SEC = 3;
 
 export type SkillLifecycle = 'start' | 'complete' | 'aborted';
 
@@ -123,6 +125,8 @@ export class SkillRunner {
   #draining: Run | null = null;
   #pending: Pending | null = null;
   readonly #lastUse = new Map<string, number>();
+  /** 上一次是谁要演的：自己演的冷却挡不住访客点播 */
+  readonly #lastOrigin = new Map<string, 'auto' | 'user'>();
   #lastAuto = Number.NEGATIVE_INFINITY;
   #shrugUntil = 0;
   #fault: unknown = null;
@@ -191,10 +195,13 @@ export class SkillRunner {
     return { viewportArea: world.viewport.width * world.viewport.height, anchoredIds: ids };
   }
 
-  #cooldownLeft(def: SkillDefinition): number {
+  #cooldownLeft(def: SkillDefinition, origin: 'auto' | 'user' = 'auto'): number {
     const last = this.#lastUse.get(def.meta.id);
     if (last === undefined) return 0;
-    return Math.max(0, (def.meta.cooldownSec ?? 0) - (this.#t - last));
+    // 访客点播：上一次是它自己演的，就不让访客等它的冷却（只隔开一小会儿，不接着连演）
+    const own = def.meta.cooldownSec ?? 0;
+    const cd = origin === 'user' && this.#lastOrigin.get(def.meta.id) === 'auto' ? Math.min(USER_AFTER_AUTO_SEC, own) : own;
+    return Math.max(0, cd - (this.#t - last));
   }
 
   /** 技能的最佳目标（经材质反应表过滤）；不需要目标的技能可返回 null 目标 */
@@ -299,7 +306,7 @@ export class SkillRunner {
       this.#begin(def, target, 'auto', world, snapshot);
       return 'started';
     }
-    if (!world.safety.allowSkills || this.#cooldownLeft(def) > 0 || loco.stance === 'dragged') {
+    if (!world.safety.allowSkills || this.#cooldownLeft(def, 'user') > 0 || loco.stance === 'dragged') {
       this.#shrug(world, 'kit.skill.blocked');
       return 'rejected';
     }
@@ -457,6 +464,7 @@ export class SkillRunner {
       // 世界已过期（宠物已卸载）
     }
     this.#lastUse.set(run.def.meta.id, this.#t);
+    this.#lastOrigin.set(run.def.meta.id, run.origin);
     this.#onLifecycle?.(run.def.meta.id, stage);
   }
 

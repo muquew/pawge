@@ -1,4 +1,4 @@
-import type { EntityId, LocomotionAdapter, LocomotionSnapshot, PageSnapshot, PetPeerInfo, PetWorld } from '@pawge/contracts';
+import type { EntityId, LocomotionAdapter, LocomotionSnapshot, PageSnapshot, PetPeerInfo, PetWorld, Rect2D } from '@pawge/contracts';
 import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, FIXED_DT, JUMP_CLEARANCE_RATIO, MAX_THROW_SPEED, MOTION_PARAMS, type MotionParams } from './params.js';
 import { planPath, solveJump, THROUGH_HOP_RATIO, WALL_LEAP_CLEARANCE_RATIO, WALL_LEAP_RISE_RATIO, type PathStep } from './planner.js';
@@ -56,6 +56,8 @@ type Nav =
       /** 别无他路时可以走出画再从顶上落回（PathStep 'reenter'） */
       readonly viaOffscreen: boolean;
       replans: number;
+      /** 在画外（或只探出半截、脚不在可见区里）时规划不通：原地等着，看门狗把它直接落进画面、落到目标上，落地后再规划 */
+      enter?: boolean;
     };
 
 interface Flight {
@@ -108,9 +110,17 @@ interface Climb {
 const WANTED_RETURN_SEC = 0.4;
 
 /** 闲着回来时头顶都挡着、侧边也跳不进来：在画外等了这么久（秒）才从挡着的最低那一样底下钻出来 */
-const AWAY_POP_SEC = 8;
+const AWAY_POP_SEC = 4;
+/** 从底边下面跳上来，台面最多离底边几个身高 */
+const BELOW_ENTRY_REACH = 2.6;
+/** 从可见区顶边掉下来落回的额外代价（px）：同样近时先从侧边、底下跳进来 */
+const TOP_DROP_COST = 400;
 /** 被吸顶页头盖住（只露出脚）多久就挪出来（秒） */
 const COVERED_RETURN_SEC = 0.8;
+/** 只露出一截、却正在往别处走：给它这么久走出来（秒），走不出来（去处也在页头下面）就照样挪出来 */
+const COVERED_WALKING_SEC = 2.5;
+/** 落回、挪回时，台面顶边至少要在视口底边上面这么多（px），脚才看得见 */
+const VISIBLE_FEET_PX = 6;
 
 /** 从屏幕侧边跳进来的落点离屏幕边最远多少个身高：再远就像凭空飞过半个屏幕 */
 const SIDE_ENTRY_REACH = 2.6;
@@ -167,6 +177,8 @@ export class MotionLocomotion implements LocomotionAdapter {
   #snap: PageSnapshot | null = null;
   /** 感知给的原样台面（#snap 是按身子挑过的“宽敞”视图）：自由下落按它接住，脚下还踩不踩得住也按它判断 */
   #page: PageSnapshot | null = null;
+  /** 上一次 spawn / step 的可见区（视口减去页头等遮挡后的那块） */
+  #vis: Rect2D | null = null;
   #peers: ReadonlyArray<PetPeerInfo> = [];
   #nav: Nav | null = null;
   #path: PathStep[] = [];
@@ -256,6 +268,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const snapshot = this.#roomy(page, viewport);
     this.#snap = snapshot;
     this.#page = page;
+    this.#vis = viewport.visible;
     this.#peers = peers;
     const pt = this.#spawner.solve({
       snapshot,
@@ -315,7 +328,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     let best = Infinity;
     for (const surf of surfacesOf(snapshot)) {
       if (landX < surf.x0 || landX > surf.x1) continue;
-      if (surf.y - h < vis.y || surf.y > vis.y + vis.height) continue;
+      if (surf.y - h < vis.y || surf.y > vis.y + vis.height - (surf.platform.semantic === 'edge' ? 0 : VISIBLE_FEET_PX)) continue;
       const d = Math.abs(surf.y - wantY);
       if (d < best) {
         best = d;
@@ -557,6 +570,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const snapshot = this.#roomy(page, viewport, false);
     this.#snap = snapshot;
     this.#page = page;
+    this.#vis = viewport.visible;
     this.#peers = peers;
     if (this.#roam?.gone === true) {
       // 已离开视口：原地静止，等内核交出交接包
@@ -661,9 +675,14 @@ export class MotionLocomotion implements LocomotionAdapter {
       s.y = Math.min(s.y, vp.height);
     }
 
-    // 跟着台面滚出了视口上沿、或整个藏到了吸顶栏后面：原地等着落回（离屏回归会重新安排），
-    // 不在画外按路线起跳、走出台面头从上面落过一屏
-    if ((s.y < vp.visible.y || this.#underFront(s.x, s.y)) && !leaving) {
+    // 跟着台面滚出了视口上沿、或闲着藏在吸顶栏后面：原地等着落回（离屏回归会重新安排），
+    // 不在画外按路线起跳、走出台面头从上面落过一屏。从画外走不过去、等着直接落进画面的也一样。
+    // 藏在吸顶栏后面、正要去哪儿（离屏回归给它找的看得见的台面）的照常走出来
+    const nav = this.#nav;
+    // 页面滚动把它带进了画面：照常规划
+    if (nav?.kind === 'platform' && nav.enter === true && !this.#feetUnseen()) nav.enter = false;
+    const entering = nav?.kind === 'platform' && nav.enter === true;
+    if ((s.y < vp.visible.y || (this.#underFront(s.x, s.y) && nav === null) || entering) && !leaving) {
       s.vx = 0;
       return;
     }
@@ -717,6 +736,15 @@ export class MotionLocomotion implements LocomotionAdapter {
       if (o.alwaysFront && o.rect.y <= 1 && x >= o.rect.x && x <= o.rect.x + o.rect.width && y < o.rect.y + o.rect.height + shown) return true;
     }
     return false;
+  }
+
+  /** x 差一点没落在台面的可走区段上（半个身宽以内）：挪进去之后的 x；差得远就是 null */
+  #nearSeg(p: Platform, x: number): number | null {
+    const seg = this.#nearestSeg(p, x);
+    if (!seg) return null;
+    const tol = this.#hw() * 0.5;
+    if (x < seg[0] - tol || x > seg[1] + tol) return null;
+    return clamp(x, seg[0] + Math.min(2, (seg[1] - seg[0]) / 2), seg[1] - Math.min(2, (seg[1] - seg[0]) / 2));
   }
 
   /** 离 x 最近的一截可走区段 */
@@ -883,8 +911,8 @@ export class MotionLocomotion implements LocomotionAdapter {
   }
 
   /**
-   * 松手后照原样会落到哪儿：要是落出可见区、落到视口底边的地面上，或者一路从字、小字、留白区、卡片边前面掉过去
-   * （松在按钮、标题上方，下面没有接得住的台面），就改成一跳落到近处看得见、不压字的台面上
+   * 松手后照原样会落到哪儿：落在看得见的真实台面上就照落；要是落出可见区、落到视口底边的地面上
+   * （松在留白区、空白处上方，下面没有接得住的台面），就改成一跳落到离松手处最近的看得见的台面上
    */
   #safeLanding(snap: PageSnapshot, vp: PetWorld['viewport']): void {
     const s = this.#cur;
@@ -897,9 +925,6 @@ export class MotionLocomotion implements LocomotionAdapter {
     let y = s.y;
     let vx = s.vx;
     let vy = s.vy;
-    let minX = x;
-    let maxX = x;
-    let minY = y;
     let land: Platform | null = null;
     for (let i = 0; i < 900 && land === null; i++) {
       const py = y;
@@ -907,9 +932,6 @@ export class MotionLocomotion implements LocomotionAdapter {
       vx *= 1 - this.#p.airDrag;
       x += vx * FIXED_DT;
       y += vy * FIXED_DT;
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x);
-      minY = Math.min(minY, y);
       if (vy > 0) {
         for (const p of this.#page?.platforms ?? []) {
           if (p.rect.y < py - 0.001 || p.rect.y > y || !standable(p) || segmentAt(p, x) < 0) continue;
@@ -918,27 +940,25 @@ export class MotionLocomotion implements LocomotionAdapter {
       }
       if (y > vis.y + vis.height + h) break;
     }
-    if (land && land.semantic !== 'edge' && land.rect.y <= vis.y + vis.height) {
-      const band = { x: minX - hw, y: minY - bodyAbove, width: maxX - minX + hw * 2, height: land.rect.y - minY + bodyAbove - 1 };
-      if (!this.#crowded(band, land.id)) return;
-    }
+    // 照原样会落到看得见的真实台面上：就落在那儿（访客把它放在哪儿就是哪儿；落下后脚下要是压字，#settle 就近挪开）
+    if (land && land.semantic !== 'edge' && land.rect.y <= vis.y + vis.height - 4) return;
     const lo = vis.x + Math.max(hw, this.#edgeInset());
     const hi = vis.x + vis.width - Math.max(hw, this.#edgeInset());
     let best = null as { id: EntityId; x: number; y: number; cost: number; clean: boolean } | null;
     for (const surf of surfacesOf(snap)) {
-      if (surf.platform.semantic === 'edge' || surf.y - h < vis.y || surf.y > vis.y + vis.height) continue;
+      if (surf.platform.semantic === 'edge' || surf.y - h < vis.y || surf.y > vis.y + vis.height - VISIBLE_FEET_PX) continue;
       const a = Math.max(surf.x0, lo);
       const b = Math.min(surf.x1, hi);
       if (b < a) continue;
-      const inset = Math.min(hw * 0.5, (b - a) / 2);
+      const inset = Math.min(hw, (b - a) / 2);
       const lx = clamp(s.x, a + inset, b - inset);
       const up = surf.y < s.y - 4;
-      // 往下、往旁边落比往上跳自然：往上的算两倍远
-      const cost = Math.hypot(lx - s.x, surf.y - s.y) * (up ? 2 : 1);
       const lift = up ? h * 0.6 : 0;
       const band = { x: Math.min(s.x, lx) - hw, y: Math.min(s.y, surf.y) - lift - bodyAbove, width: Math.abs(lx - s.x) + hw * 2, height: Math.abs(surf.y - s.y) + lift + bodyAbove - 1 };
       const clean = !this.#crowded(band, surf.platform.id);
-      if (!best || (clean && !best.clean) || (clean === best.clean && cost < best.cost)) best = { id: surf.platform.id, x: lx, y: surf.y, cost, clean };
+      // 离松手的地方横向越近越好（差不多是往下落）；往上跳、从字前面跳过去都算远一些
+      const cost = Math.abs(lx - s.x) + (up ? (s.y - surf.y) * 1.5 : (surf.y - s.y) * 0.3) + (clean ? 0 : 400);
+      if (!best || cost < best.cost) best = { id: surf.platform.id, x: lx, y: surf.y, cost, clean };
     }
     if (!best) return;
     const sol = solveJump(s.x, s.y, best.x, best.y, g, best.y < s.y - 4 ? h * 0.6 : 6, Infinity);
@@ -993,6 +1013,12 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#path = [];
     if (s.stance !== 'grounded') return true; // 落地 / 爬完后再规划
     if (this.#snap && this.#plan(this.#snap)) return true;
+    // 在画外、或躲在底边后面只探出个头（脚不在可见区里）：从那儿走不过去也记下去处，
+    // 看门狗把它直接落进画面、落到目标上，落地后接着规划。不然访客点了演示，宠物在画外一动不动
+    if (this.#feetUnseen()) {
+      this.#nav.enter = true;
+      return true;
+    }
     this.#nav = null;
     return false;
   }
@@ -1012,6 +1038,16 @@ export class MotionLocomotion implements LocomotionAdapter {
   /** 停下的地方离屏幕左右边至少多远：画出来的半个身子再留出 SCREEN_EDGE_GAP_PX */
   #edgeInset(): number {
     return Math.max(this.#hw() * 0.9, this.#heightPx * this.#scale * this.#paintBox.halfWidth + SCREEN_EDGE_GAP_PX);
+  }
+
+  /** 脚不在可见区里：在画外，或躲在底边（页头）后面只露出一截 */
+  #feetUnseen(): boolean {
+    const v = this.#vis;
+    if (!v) return false;
+    const s = this.#cur;
+    // 站在视口底边的地面上：脚就踩着底边，算看得见
+    const onGround = this.#snap !== null && findPlatform(this.#snap, s.anchor)?.semantic === 'edge';
+    return s.x < v.x || s.x > v.x + v.width || s.y < v.y || s.y > v.y + v.height - (onGround ? -0.5 : VISIBLE_FEET_PX);
   }
 
   /** 按 anchorRatio 取目标点，再为同台同伴预约错位栖息点 */
@@ -1297,12 +1333,16 @@ export class MotionLocomotion implements LocomotionAdapter {
       if (flight?.onlyTarget && p.id !== flight.targetId) continue;
       if (p.id === flight?.passThroughId) continue;
       if (flight?.landBelowY !== undefined && top <= flight.landBelowY + 0.5) continue;
-      if (segmentAt(p, s.x) < 0) continue;
+      if (segmentAt(p, s.x) < 0) {
+        // 瞄着这块跳的：逐帧积分比解析弧线落得早一点点，差在半个身宽以内就算落到了，脚挪进台面那一截
+        if (p.id !== flight?.targetId || this.#nearSeg(p, s.x) === null) continue;
+      }
       if (!best || top < best.rect.y) best = p;
     }
     if (best) {
       const impact = s.vy;
       s.y = best.rect.y;
+      if (segmentAt(best, s.x) < 0) s.x = this.#nearSeg(best, s.x) ?? s.x;
       s.squashV -= Math.min(6, impact / 150);
       if (flight?.thrown && impact > this.#p.floorBounceMinVy) {
         s.vy = -impact * this.#p.floorBounce;
@@ -1417,8 +1457,18 @@ export class MotionLocomotion implements LocomotionAdapter {
   #watchdog(snap: PageSnapshot, vp: PetWorld['viewport']): void {
     const s = this.#cur;
     const vis = vp.visible;
-    const covered = s.stance === 'grounded' && this.#underFront(s.x, s.y);
-    const out = s.x < vis.x || s.x > vis.x + vis.width || s.y - this.#h() > vis.y + vis.height || s.y < vis.y || covered;
+    const h = this.#h();
+    const bottom = vis.y + vis.height;
+    // 身子露着、脚却在画外：被吸顶页头盖住大半，或者站的台面滑到了视口底边下面、站在视口底边的地面上（看着都像踩在窗口下沿上）。
+    // 页面上压根没有别的台面时地面是唯一去处；躲在贴着底边的卡片后面探头也照常
+    const covered =
+      s.stance === 'grounded' &&
+      s.y >= vis.y &&
+      s.x >= vis.x &&
+      s.x <= vis.x + vis.width &&
+      (this.#underFront(s.x, s.y) || (s.y > bottom - 2 && s.y - h <= bottom && this.#peek === null && this.#pendingPeek === null && surfacesOf(snap).some((q) => q.platform.semantic !== 'edge')));
+    const entering = this.#nav?.kind === 'platform' && this.#nav.enter === true;
+    const out = s.x < vis.x || s.x > vis.x + vis.width || s.y - h > bottom || s.y < vis.y || covered || entering;
     if (!out || s.stance === 'dragged') {
       this.#offscreen = 0;
       this.#away = 0;
@@ -1434,15 +1484,46 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#offscreen += FIXED_DT;
     this.#away += FIXED_DT;
     const goal = this.#nav?.kind === 'platform' ? this.#nav.id : null;
-    // 被吸顶页头盖住、只露出一截脚：比整个出画更显眼，早点挪出来
-    const wait = goal !== null ? WANTED_RETURN_SEC : covered ? COVERED_RETURN_SEC : this.#p.offscreenReturnSec;
+    // 只露出一截身子：比整个出画更显眼，早点挪出来；已经在往别处走（自己找的路、技能，或者沿视口底边的地面走出画）就让它走完。
+    // 被页头盖着的走了一阵还在页头底下（去处也在那儿，例如去找同样被页头盖住的同伴）就照样挪出来
+    const underFront = covered && this.#underFront(s.x, s.y);
+    if (covered && !underFront && this.#nav !== null && !entering) {
+      this.#offscreen = 0;
+      return;
+    }
+    const walking = underFront && this.#nav !== null && !entering;
+    const wait = walking ? COVERED_WALKING_SEC : goal !== null ? WANTED_RETURN_SEC : covered ? COVERED_RETURN_SEC : this.#p.offscreenReturnSec;
     if (this.#offscreen < wait) return;
     this.#offscreen = 0;
+    // 身子还露着：像平常一样走过去、跳过去，不凭空消失再冒出来
+    if (covered && !entering && this.#walkBackIn(snap, vp)) return;
     // 可见区里没有能站的台面（例如一整屏都是留白区）就先留在画外，过一阵再看：
     // 不在内容上空一遍遍往下掉、也不贴着视口边反复跳进跳出。
     // 视口底边的地面什么也没画，站上去像踩着屏幕边：页面上压根没有别的台面时才用它
     const ground = !surfacesOf(snap).some((q) => q.platform.semantic !== 'edge');
-    if (!this.#hopBackIn(snap, vp, ground)) this.#dropBackIn(snap, vp, ground, goal);
+    if ((this.#hopBackIn(snap, vp, ground) || this.#dropBackIn(snap, vp, ground, goal)) && this.#nav?.kind === 'platform') this.#nav.enter = false;
+  }
+
+  /** 只露出一截身子时：挑可见区里最近、整个身子都看得见的真实台面，按普通路线走（跳）过去；走不通返回 false */
+  #walkBackIn(snap: PageSnapshot, vp: PetWorld['viewport']): boolean {
+    const s = this.#cur;
+    const vis = vp.visible;
+    const h = this.#h();
+    const hw = this.#hw();
+    const cands: Array<{ platform: Platform; x: number; d: number }> = [];
+    for (const surf of surfacesOf(snap)) {
+      const p = surf.platform;
+      if (p.semantic === 'edge' || p.id === s.anchor || surf.y - h < vis.y || surf.y > vis.y + vis.height - VISIBLE_FEET_PX) continue;
+      const inset = Math.min(hw, (surf.x1 - surf.x0) / 2);
+      const x = clamp(s.x, surf.x0 + inset, surf.x1 - inset);
+      if (this.#underFront(x, surf.y)) continue;
+      cands.push({ platform: p, x, d: Math.hypot(x - s.x, surf.y - s.y) });
+    }
+    cands.sort((a, b) => a.d - b.d);
+    for (const c of cands.slice(0, 4)) {
+      if (this.#beginNav(c.platform, 0.5, false, c.x, false, false)) return true;
+    }
+    return false;
   }
 
   /** 回归前清掉原来的路线：回到可见区后由大脑或技能重新安排。要去某块台面的（技能、点名）留着目标，落地后接着规划 */
@@ -1469,7 +1550,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     let target: Platform | null = null;
     for (const surf of surfacesOf(snap)) {
       if (landX < surf.x0 || landX > surf.x1) continue;
-      if (surf.y - h < vis.y || surf.y > vis.y + vis.height) continue;
+      if (surf.y - h < vis.y || surf.y > vis.y + vis.height - (surf.platform.semantic === 'edge' ? 0 : VISIBLE_FEET_PX)) continue;
       const edge = surf.platform.semantic === 'edge';
       if (edge && !ground) continue;
       // 真实台面优先于地面，同类里挑最低的
@@ -1513,7 +1594,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       for (const pass of passes) {
         for (const surf of surfacesOf(snap)) {
           if (pass === 'goal' ? surf.platform.id !== goal : (surf.platform.semantic === 'edge') !== (pass === 'ground')) continue;
-          if (surf.y - h < vis.y || surf.y > vis.y + vis.height) continue;
+          if (surf.y - h < vis.y || surf.y > vis.y + vis.height - (surf.platform.semantic === 'edge' ? 0 : VISIBLE_FEET_PX)) continue;
           const a = Math.max(surf.x0, lo);
           const b = Math.min(surf.x1, hi);
           if (b < a) continue;
@@ -1523,12 +1604,18 @@ export class MotionLocomotion implements LocomotionAdapter {
             // 头顶一路空着的才从可见区顶边落下来。挡着的话：有人在等它（技能的目标、地面）就从挡着的最低那一样底下出来；
             // 闲着回来的先不凭空出现在半空，改从侧边跳进来或者再等等，在画外等了 AWAY_POP_SEC 还没回来才从挡着的底下出来
             if (y > vis.y && pass === 'real' && this.#away < AWAY_POP_SEC) continue;
-            const cost = Math.abs(px - x0) + (y > vis.y ? 600 : 0);
+            // 从顶上掉下来比从侧边、底下跳进来生硬：同样近时让着它们
+            const cost = Math.abs(px - x0) + TOP_DROP_COST + (y > vis.y ? 600 : 0);
             if (!pick || cost < pick.cost) pick = { x: px, y, cost, side: null };
           }
           if (pass !== 'ground') {
             const side = this.#sideEntry(surf, a, b, vis);
             if (side && (!pick || side.cost < pick.cost)) pick = side;
+            // 是从底边出的画（往上滚走了）：从底下跳上来
+            if (s.y > vis.y + vis.height) {
+              const below = this.#belowEntry(surf, a, b, vis);
+              if (below && (!pick || below.cost < pick.cost)) pick = below;
+            }
           }
         }
         if (pick) break;
@@ -1579,6 +1666,28 @@ export class MotionLocomotion implements LocomotionAdapter {
       if (!best || cost < best.cost) best = { x: landX, y: surf.y, cost, side: { sx, vx: sol.vx, vy: sol.vy, id: surf.platform.id } };
     }
     return best;
+  }
+
+  /**
+   * 从视口底边下面跳上来：台面离底边不远（BELOW_ENTRY_REACH 个身高内），跳上来经过的那一列（台面上方一个身子到底边）
+   * 里没有字、小字、留白区、别的卡片边。起跳点整个身子都在画外
+   */
+  #belowEntry(surf: ReturnType<typeof surfacesOf>[number], a: number, b: number, vis: PetWorld['viewport']['visible']): { x: number; y: number; cost: number; side: { readonly sx: number; readonly vx: number; readonly vy: number; readonly id: EntityId } } | null {
+    const hw = this.#hw();
+    const h = this.#h();
+    const bottom = vis.y + vis.height;
+    if (bottom - surf.y > BELOW_ENTRY_REACH * h || surf.y > bottom - VISIBLE_FEET_PX) return null;
+    const inset = Math.min(hw, (b - a) / 2);
+    const lx = clamp(this.#cur.x, a + inset, b - inset);
+    const bodyAbove = this.#heightPx * this.#scale * this.#paintBox.above;
+    const top = surf.y - bodyAbove - h * 0.3;
+    if (top < vis.y) return null;
+    const band = { x: lx - hw, y: top, width: hw * 2, height: bottom - top };
+    if (this.#crowded(band, surf.platform.id)) return null;
+    const sy = bottom + bodyAbove + 2;
+    const sol = solveJump(lx, sy, lx, surf.y, this.#p.gravityPx * this.#scale, h * 0.3, Infinity);
+    if (!sol) return null;
+    return { x: lx, y: sy, cost: Math.abs(lx - this.#cur.x) + 200, side: { sx: lx, vx: 0, vy: sol.vy, id: surf.platform.id } };
   }
 
   /** 这一片里有没有字、小字、留白区或卡片的边（身子从这里经过就会挡住它们）；except 那块台面自己不算 */

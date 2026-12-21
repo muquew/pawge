@@ -117,6 +117,12 @@ const BELOW_ENTRY_REACH = 2.6;
 const TOP_DROP_COST = 400;
 /** 被吸顶页头盖住（只露出脚）多久就挪出来（秒） */
 const COVERED_RETURN_SEC = 0.8;
+/** 出画再落回时沿视口底边最多走几个身高去屏幕边；再远就直接从底边掉出画 */
+const REENTER_WALK_MAX = 2;
+/** 松手后改跳的台面最远在几个身高之外（横向） */
+const DROP_REDIRECT_REACH = 3;
+/** 松手后改跳的台面最高比松手处高几个身高 */
+const DROP_REDIRECT_RISE = 3;
 /** 只露出一截、却正在往别处走：给它这么久走出来（秒），走不出来（去处也在页头下面）就照样挪出来 */
 const COVERED_WALKING_SEC = 2.5;
 /** 落回、挪回时，台面顶边至少要在视口底边上面这么多（px），脚才看得见 */
@@ -776,6 +782,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       return { x: clamp(nav.x, lo, hi), speed: nav.speed };
     }
     if (this.#path.length === 0 && !this.#replan(snap)) return null;
+    if (anchor && this.#dropOut(anchor, vp)) return null;
     const step = this.#path[0];
     if (!step || !anchor) {
       if (!anchor) this.#replan(snap);
@@ -846,6 +853,27 @@ export class MotionLocomotion implements LocomotionAdapter {
         return null;
       }
     }
+  }
+
+  /**
+   * 路线要沿视口底边的地面走出屏幕边、再从顶上落回，可离屏幕边还远：不沿着窗口下沿（脚被裁掉）走上好几秒，
+   * 直接从下沿掉出画。去处还记着，看门狗随即把它落到目标上
+   */
+  #dropOut(anchor: Platform, vp: PetWorld['viewport']): boolean {
+    if (anchor.semantic !== 'edge') return false;
+    const i = this.#path.findIndex((p) => p.kind === 'reenter');
+    const step = this.#path[i];
+    if (step?.kind !== 'reenter' || step.fromId !== anchor.id) return false;
+    const s = this.#cur;
+    const exit = step.side === 'left' ? Math.min(anchor.rect.x + step.takeoffDx, 0) : Math.max(anchor.rect.x + step.takeoffDx, vp.width);
+    if (Math.abs(exit - s.x) <= this.#h() * REENTER_WALK_MAX) return false;
+    this.#path.splice(0, i + 1);
+    s.vx = 0;
+    s.stance = 'airborne';
+    s.anchor = null;
+    this.#anchorRect = null;
+    this.#flight = { targetId: null, thrown: false, landBelowY: vp.visible.y + vp.visible.height + 1 };
+    return true;
   }
 
   #arrived(snap: PageSnapshot, anchor: Platform | null): void {
@@ -953,6 +981,9 @@ export class MotionLocomotion implements LocomotionAdapter {
       const inset = Math.min(hw, (b - a) / 2);
       const lx = clamp(s.x, a + inset, b - inset);
       const up = surf.y < s.y - 4;
+      // 只就近改跳：横向、往上都在三个身高以内。再远就照原样落下去，
+      // 落到视口底边再像平常一样走回、跳回台面上，不从半屏外飞回来、从一整片字和按钮前面掠过
+      if (Math.abs(lx - s.x) > h * DROP_REDIRECT_REACH || (up && s.y - surf.y > h * DROP_REDIRECT_RISE)) continue;
       const lift = up ? h * 0.6 : 0;
       const band = { x: Math.min(s.x, lx) - hw, y: Math.min(s.y, surf.y) - lift - bodyAbove, width: Math.abs(lx - s.x) + hw * 2, height: Math.abs(surf.y - s.y) + lift + bodyAbove - 1 };
       const clean = !this.#crowded(band, surf.platform.id);

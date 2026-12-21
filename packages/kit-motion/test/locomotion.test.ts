@@ -171,7 +171,7 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     }
   });
 
-  it('不爬视口边的宠物困在底边、目标悬在半空：走出屏幕边，再从顶上落到目标上（不贴着屏幕边往上爬）', () => {
+  it('不爬视口边的宠物困在底边、目标悬在半空：不沿窗口下沿走上好几秒，直接从底边掉出画，再从顶上落到目标上（不贴着屏幕边往上爬）', () => {
     const snap = createSnapshot({
       viewport: { width: 1280, height: 800 },
       platforms: [
@@ -186,16 +186,20 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     expect(s0.anchorPlatformId).toBe(id('ground'));
     expect(l.navigateToPlatform(id('card'))).toBe(true);
     let climbed = false;
-    // 在地面上走到多远：要整个身子都出了屏幕才换位置（以前走到地面那一头就换，最后一帧半个身子挂在屏幕边上）
-    let farOut = 0;
+    // 沿地面（窗口下沿，脚被裁掉）走了多远、有没有从下沿掉出画
+    const x0 = s0.x;
+    let walked = 0;
+    let below = false;
     const r = runUntil(l, snap, vp, (s) => {
       if (s.stance === 'climbing') climbed = true;
-      if (s.anchorPlatformId === id('ground')) farOut = Math.max(farOut, -s.x, s.x - 1280);
+      if (s.anchorPlatformId === id('ground')) walked = Math.max(walked, Math.abs(s.x - x0));
+      if (s.y - 72 > 800) below = true;
       return s.anchorPlatformId === id('card') && !s.inTransit;
     }, { maxSec: 30 });
     expect(r.ok).toBe(true);
     expect(climbed).toBe(false);
-    expect(farOut).toBeGreaterThanOrEqual(27);
+    expect(below).toBe(true);
+    expect(walked).toBeLessThan(72 * 2 + 1);
   });
 
   it('站上去身子会压住上面的字：那一截台面不站（分段标题紧贴着下面网格的上沿）', () => {
@@ -639,6 +643,24 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     const r2 = runUntil(l, snap, vp, (s) => s.stance === 'grounded', { maxSec: 4 });
     expect(r2.ok).toBe(true);
     expect(r2.state.anchorPlatformId).toBe(id('k'));
+  });
+
+  it('松手处离能站的台面很远（半屏外）：不从一整片内容前面飞回去，照原样落下，再像平常一样回台面', () => {
+    const card = platform('k', { x: 990, y: 453, width: 250, height: 120 });
+    const snap = createSnapshot({ platforms: [ground, card], walls: [] });
+    const vp = viewportFor(snap);
+    const l = make();
+    standOn(l, snap, 'k');
+    l.beginDrag(150, 300);
+    runUntil(l, snap, vp, () => false, { maxSec: 0.3 });
+    l.releaseDrag(0, 0);
+    let maxX = 0;
+    const r = runUntil(l, snap, vp, (s) => {
+      maxX = Math.max(maxX, s.x);
+      return s.stance === 'grounded';
+    }, { maxSec: 4 });
+    expect(r.ok).toBe(true);
+    expect(maxX).toBeLessThan(300);
   });
 
   it('站的卡片滑到视口底边下面一点（身子露着、脚在画外，像踩着窗口下沿）：自己跳回看得见的台面，不凭空消失再冒出来', () => {

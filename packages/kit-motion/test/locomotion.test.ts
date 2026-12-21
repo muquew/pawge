@@ -482,6 +482,41 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(Math.abs(later.squashStretch.tiltRad)).toBeLessThan(0.01);
   });
 
+  it('可见区里没有一截站上去不压字的台面（手机上卡片挨着字）：松手后照样落在看得见的台面上，不穿过去一直往下掉', () => {
+    // 字块 a 顶在视口上沿；卡片 b 正上方就是 a 的字；代码块 c 站上去身子会跨过 b 的下边；视口底边没有地面
+    const words = platform('a', { x: 200, y: 0, width: 600, height: 200 }, { climbLeft: false, climbRight: false });
+    const card = platform('b', { x: 200, y: 230, width: 600, height: 60 });
+    const code = platform('c', { x: 200, y: 310, width: 600, height: 80 }, { semantic: 'code', climbLeft: false, climbRight: false });
+    const snap = createSnapshot({ platforms: [words, card, code], walls: [] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    l.step(1 / 60, snap, [], vp);
+    l.beginDrag(500, 120);
+    l.moveDrag(500, 120, 0, 0);
+    l.step(1 / 60, snap, [], vp);
+    l.releaseDrag(0, 0);
+    const r = runUntil(l, snap, vp, (s) => s.stance === 'grounded', { maxSec: 6 });
+    expect(r.ok).toBe(true);
+    expect(r.state.anchorPlatformId).toBe(id('b'));
+    expect(r.state.y).toBeCloseTo(230, 3);
+  });
+
+  it('掉出视口底边、可见区里什么也接不住：停在画外等，不一直加速往下掉', () => {
+    const words = platform('a', { x: 200, y: 0, width: 600, height: 200 }, { climbLeft: false, climbRight: false });
+    const snap = createSnapshot({ platforms: [words], walls: [] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    l.step(1 / 60, snap, [], vp);
+    l.beginDrag(500, 400);
+    l.step(1 / 60, snap, [], vp);
+    l.releaseDrag(0, 0);
+    const later = runUntil(l, snap, vp, () => false, { maxSec: 12 }).state;
+    expect(later.stance).toBe('airborne');
+    expect(later.y).toBeLessThanOrEqual(vp.visible.height + 72 * 3);
+  });
+
   it('被抛出左侧视口：2.5s 后从最近侧边跳回台面', () => {
     const snap = createSnapshot({ platforms: [ground] });
     const vp = viewportFor(snap);

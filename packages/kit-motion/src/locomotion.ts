@@ -194,17 +194,29 @@ export class MotionLocomotion implements LocomotionAdapter {
     return Math.max(this.#spacing(), this.#hw() + peerHalf + PEER_GAP_PX * this.#scale);
   }
 
-  /** 宠物眼里的页面：站上去身子会压住字、跨在卡片边上的那几截台面去掉（见 withHeadroom），按画出来的整个身体算 */
-  #roomy(page: PageSnapshot): PageSnapshot {
+  /**
+   * 宠物眼里的页面：站上去身子会压住字、跨在卡片边上的那几截台面去掉（见 withHeadroom），按画出来的整个身体算。
+   * 可见区里一截不压字的台面都没有（手机上一屏全是字、卡片挨着卡片）就照原样用整页台面：宁可压一点字，
+   * 也不能让宠物无处落脚、穿过看得见的台面一直往下掉
+   */
+  #roomy(page: PageSnapshot, vp: PetWorld['viewport']): PageSnapshot {
     const k = this.#heightPx * this.#scale;
-    return withHeadroom(page, k * this.#paintBox.above, k * this.#paintBox.halfWidth);
+    const roomy = withHeadroom(page, k * this.#paintBox.above, k * this.#paintBox.halfWidth);
+    if (roomy === page) return page;
+    const vis = vp.visible;
+    const hw = this.#hw();
+    for (const surf of surfacesOf(roomy)) {
+      if (surf.y - this.#h() * 0.5 <= vis.y || surf.y > vis.y + vis.height + 1) continue;
+      if (surf.x1 > vis.x + hw && surf.x0 < vis.x + vis.width - hw) return roomy;
+    }
+    return page;
   }
 
   // ───────────── 指令 ─────────────
 
   spawn(page: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void {
     this.#scale = viewport.scale;
-    const snapshot = this.#roomy(page);
+    const snapshot = this.#roomy(page, viewport);
     this.#snap = snapshot;
     this.#peers = peers;
     const pt = this.#spawner.solve({
@@ -490,7 +502,7 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   step(dt: number, page: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): LocomotionSnapshot {
     this.#scale = viewport.scale;
-    const snapshot = this.#roomy(page);
+    const snapshot = this.#roomy(page, viewport);
     this.#snap = snapshot;
     this.#peers = peers;
     if (this.#roam?.gone === true) {
@@ -1188,6 +1200,13 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (!out || s.stance === 'dragged') {
       this.#offscreen = 0;
       return;
+    }
+    // 从底边掉出画、下面什么也接不住：停在画外等着落回，不一直加速往下掉（坐标会越来越离谱）
+    const below = vis.y + vis.height + this.#h() * 2;
+    if (s.stance === 'airborne' && s.y > below) {
+      s.y = below;
+      s.vy = Math.min(s.vy, 0);
+      this.#prev = { ...this.#prev, y: below };
     }
     this.#offscreen += FIXED_DT;
     if (this.#offscreen < this.#p.offscreenReturnSec) return;

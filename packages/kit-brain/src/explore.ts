@@ -80,6 +80,8 @@ export interface InterestOptions {
   readonly here: { readonly x: number; readonly y: number };
   readonly anchorId: EntityId | null;
   readonly bodyRect: (x: number, y: number) => Rect2D;
+  /** 同伴现在站在哪块台面上：窄台面上已经有一只了就不去挤（两只叠在一起，后画的那只盖住前一只） */
+  readonly occupied?: ReadonlyArray<EntityId> | undefined;
 }
 
 function inset(r: Rect2D, d: number): Rect2D {
@@ -121,6 +123,7 @@ export function scorePlatforms(snapshot: PageSnapshot, mem: ExploreMemory, o: In
     const d = Math.hypot(cx - o.here.x, p.rect.y - o.here.y);
     score *= 1 / (1 + d / 900);
     if (p.isFixed) score *= 0.5;
+    if (o.occupied?.includes(p.id) === true && seg !== undefined && seg[1] - seg[0] < (body.width + 24) * 3) score *= 0.08;
     // 视口底边的地面上什么也没画，站在那儿像踩在屏幕边上：只在别处都去不了时才去
     if (p.semantic === 'edge') score *= 0.02;
     out.push({ platform: p, score });

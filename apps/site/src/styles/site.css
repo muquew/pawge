@@ -185,10 +185,8 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   position: sticky;
   top: 0;
   z-index: 50;
-  /* 几乎不透明：滚过暗色展台时页头不能发灰 */
-  background: color-mix(in srgb, var(--paper) 96%, transparent);
-  backdrop-filter: saturate(1.4) blur(14px);
-  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  /* 不透明：滚过暗色展台、文字和示范窗时，页头后面不透出发灰、能看清的影子 */
+  background: var(--paper);
   border-bottom: 1px solid transparent;
 }
 .site-header::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: var(--rule); }

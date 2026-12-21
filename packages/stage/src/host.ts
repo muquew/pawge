@@ -34,6 +34,7 @@ export const CHROME_CSS = `
 .pawge-bubble-tail::before, .pawge-bubble-tail::after { content: ""; position: absolute; inset: 0; }
 .pawge-bubble-tail::before { background: var(--pw-edge); clip-path: polygon(2px 2px, 22px 2px, 22px 22px, 12px 15px, 2px 22px); }
 .pawge-bubble-tail::after { background: var(--pw-bg); clip-path: polygon(3.5px 0, 20.5px 0, 20.5px 19.1px, 12px 13.2px, 3.5px 19.1px); }
+.pawge-bubble[data-side]::before, .pawge-bubble[data-side] .pawge-bubble-tail { display: none; }
 .pawge-bubble-icon { margin-right: 5px; }
 .pawge-menu { position: absolute; min-width: 188px; padding: 6px; border-radius: 12px; font-size: 13.5px; line-height: 1.3; box-shadow: 0 0 0 1.5px var(--pw-edge), 4px 4px 0 1.5px var(--pw-drop); pointer-events: auto; outline: none; }
 .pawge-menu[hidden] { display: none; }

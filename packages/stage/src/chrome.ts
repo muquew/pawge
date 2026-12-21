@@ -5,7 +5,12 @@ interface Box {
   y: number;
   w: number;
   h: number;
+  /** 头顶放不下（宠物贴着浮层上沿）：放在头的旁边、不带尾巴，不再掉到锚点下面盖住宠物自己和下面的字 */
+  side?: boolean;
 }
+
+/** 头顶放不下时，气泡离头的水平距离 */
+const SIDE_GAP = 26;
 
 /** 气泡底边到锚点（宠物头顶）的距离：比燕尾尾巴（伸出 20px）长一点，尾尖刚好停在头顶上方 */
 const GAP = 22;
@@ -71,6 +76,12 @@ export class DefaultChrome implements StageChromeProvider {
       return;
     }
     const box = this.#place(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors, dx);
+    // 可省的话：头顶放不下、或怎么挪都和别的气泡叠在一起，就不说
+    if (payload.optional === true && (box.side === true || this.#overlapsOther(payload.slotId, box))) {
+      el.remove();
+      return;
+    }
+    el.toggleAttribute('data-side', box.side === true);
     el.style.left = `${String(box.x)}px`;
     el.style.top = `${String(box.y)}px`;
     const tailX = Math.min(Math.max(payload.anchorX - box.x, TAIL_INSET), Math.max(TAIL_INSET, w - TAIL_INSET));
@@ -99,9 +110,14 @@ export class DefaultChrome implements StageChromeProvider {
       b.dx = this.#leastCovering(slotId, anchorX, anchorY, b.box.w, b.box.h, [], keepOff).dx;
       box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, [], b.dx);
     }
+    if (b.optional && (box.side === true || this.#overlapsOther(slotId, box))) {
+      this.#dropBubble(slotId, false);
+      return;
+    }
     const tailX = Math.min(Math.max(anchorX - box.x, TAIL_INSET), Math.max(TAIL_INSET, box.w - TAIL_INSET));
     // 每帧都会调到这里：位置没变就不写样式，免得宠物站着不动时也让宿主页每帧重排
-    if (box.x === b.box.x && box.y === b.box.y && tailX === b.tailX) return;
+    if (box.x === b.box.x && box.y === b.box.y && tailX === b.tailX && box.side === b.box.side) return;
+    b.el.toggleAttribute('data-side', box.side === true);
     b.box = box;
     b.tailX = tailX;
     b.el.style.left = `${String(box.x)}px`;
@@ -205,9 +221,20 @@ export class DefaultChrome implements StageChromeProvider {
       box.y = hit[1].box.y - h - 6;
     }
     const minX = EDGE + RING;
+    if (box.y < EDGE + RING) {
+      // 顶部放不下：贴着上沿、放到头的旁边（哪边放得下放哪边），不带尾巴
+      box.y = EDGE + RING;
+      box.side = true;
+      const right = ax + SIDE_GAP;
+      box.x = W > 0 && right + w + DROP + EDGE > W ? ax - SIDE_GAP - w : right;
+    }
     if (W > 0) box.x = Math.min(Math.max(minX, box.x), Math.max(minX, W - w - DROP - EDGE));
-    if (box.y < EDGE + RING) box.y = ay + GAP * 2; // 顶部放不下时放到锚点下方
     return box;
+  }
+
+  /** 和别的（还没在收起的）气泡叠在一起 */
+  #overlapsOther(slotId: string, box: Box): boolean {
+    return [...this.#bubbles].some(([id, b]) => id !== slotId && b.removeTimer === null && overlap(box, b.box));
   }
 
   #dropBubble(slotId: string, immediate: boolean): void {

@@ -437,6 +437,46 @@ describe('DefaultChrome 气泡不出浮层', () => {
   });
 });
 
+describe('DefaultChrome 头顶放不下、和别的气泡叠在一起', () => {
+  it('宠物贴着上沿：气泡放在头旁边、不带尾巴，不掉到锚点下面；可省的话不说；可省的话和别的气泡叠着也不说', () => {
+    const proto = HTMLElement.prototype;
+    const ow = Object.getOwnPropertyDescriptor(proto, 'offsetWidth');
+    const oh = Object.getOwnPropertyDescriptor(proto, 'offsetHeight');
+    Object.defineProperty(proto, 'offsetWidth', { configurable: true, get(this: HTMLElement) { return this.classList.contains('pawge-bubble') ? 160 : 1280; } });
+    Object.defineProperty(proto, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.classList.contains('pawge-bubble') ? 30 : 800; } });
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const chrome = new DefaultChrome();
+    try {
+      chrome.mount(layer);
+      chrome.showBubble({ slotId: 's', anchorX: 400, anchorY: 30, text: '记住这一页', theme: 'light', durationMs: 0 }, []);
+      const el = layer.querySelector<HTMLElement>('.pawge-bubble[data-shown]');
+      if (!el) throw new Error('no bubble');
+      expect(el.hasAttribute('data-side')).toBe(true);
+      expect(parseFloat(el.style.top)).toBeLessThan(30);
+      expect(parseFloat(el.style.left)).toBeGreaterThan(400);
+      chrome.showBubble({ slotId: 'q', anchorX: 700, anchorY: 30, text: '嗯……', theme: 'light', durationMs: 0, optional: true }, []);
+      expect(layer.querySelector('.pawge-bubble[data-slot="q"]')).toBeNull();
+      // 两只挨着：可省的那句和已经在说的那句叠在一起，就不说
+      chrome.showBubble({ slotId: 'a', anchorX: 900, anchorY: 400, text: '这行是重点', theme: 'light', durationMs: 0 }, []);
+      chrome.showBubble({ slotId: 'b', anchorX: 930, anchorY: 400, text: '尾巴倒挂', theme: 'light', durationMs: 0, optional: true }, []);
+      const a = layer.querySelector<HTMLElement>('.pawge-bubble[data-slot="a"]');
+      const b = layer.querySelector<HTMLElement>('.pawge-bubble[data-slot="b"]');
+      expect(a).not.toBeNull();
+      if (b) {
+        const ay = parseFloat(a?.style.top ?? '0');
+        const by = parseFloat(b.style.top);
+        expect(Math.abs(ay - by)).toBeGreaterThanOrEqual(30);
+      }
+    } finally {
+      chrome.dispose();
+      layer.remove();
+      if (ow) Object.defineProperty(proto, 'offsetWidth', ow);
+      if (oh) Object.defineProperty(proto, 'offsetHeight', oh);
+    }
+  });
+});
+
 describe('DefaultChrome 气泡避开正文', () => {
   it('锚点上方左边是一行字：气泡往右挪到空白处，尾巴仍指着锚点；跟着走时沿用这次的挪法；压着字的闲话不说，走到字上就收起', () => {
     const proto = HTMLElement.prototype;

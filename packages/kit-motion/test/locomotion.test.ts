@@ -542,18 +542,36 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(r.state.y).toBeCloseTo(20, 3);
   });
 
+  it('台面停在吸顶栏下沿下面一点点、身子大半藏在吸顶栏后面：不在那儿站着走着只露一截脚，换到看得见的台面上', () => {
+    const header = { id: id('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 1280, height: 56 }, borderRadius: 0, zOrder: 10, alwaysFront: true };
+    let dy = 0;
+    const card = (): ReturnType<typeof platform> => platform('card', { x: 300, y: 400 - dy, width: 600, height: 200 }, { walkableSegments: 400 - dy <= 96 ? [] : [[300, 900]] });
+    const shelf = platform('shelf', { x: 200, y: 600, width: 300, height: 30 });
+    const snapAt = (): PageSnapshot => createSnapshot({ platforms: [ground, card(), shelf], walls: [], occluders: [header] });
+    const vp = viewportFor(snapAt());
+    const l = make();
+    standOn(l, snapAt(), 'card');
+    // 卡片顶边滑到吸顶栏下沿往下 10px 就停住：露在下面的只有一截脚
+    runUntil(l, () => {
+      dy = Math.min(334, dy + 4);
+      return snapAt();
+    }, vp, () => dy >= 334, { maxSec: 3 });
+    const r = runUntil(l, snapAt, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('shelf'), { maxSec: 8 });
+    expect(r.ok).toBe(true);
+  });
+
   it('自由下落按真实台面接住：站上去会压字的那一截也接得住，落下后就近挪到不压字的地方', () => {
     const words = platform('w', { x: 400, y: 240, width: 200, height: 40 }, { climbLeft: false, climbRight: false });
     const card = platform('k', { x: 300, y: 300, width: 500, height: 100 });
-    const snap = createSnapshot({ platforms: [ground, words, card], walls: [] });
-    const vp = viewportFor(snap);
+    // 站在字下面一条细条上（整个都在宽敞视图之外，按原样站着），细条忽然没了：从那儿往下掉
+    let strip = true;
+    const snapAt = (): PageSnapshot => createSnapshot({ platforms: strip ? [ground, words, card, platform('s', { x: 400, y: 290, width: 60, height: 4 })] : [ground, words, card], walls: [] });
+    const vp = viewportFor(snapAt());
     const l = make();
-    l.spawn(snap, [], vp);
-    l.step(1 / 60, snap, [], vp);
-    l.beginDrag(385, 60);
-    l.step(1 / 60, snap, [], vp);
-    l.releaseDrag(0, 0);
-    const landed = runUntil(l, snap, vp, (s) => s.stance === 'grounded', { maxSec: 4 });
+    standOn(l, snapAt(), 's');
+    strip = false;
+    const snap = snapAt();
+    const landed = runUntil(l, snap, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId !== id('s'), { maxSec: 4 });
     expect(landed.ok).toBe(true);
     expect(landed.state.anchorPlatformId).toBe(id('k'));
     expect(Math.abs(landed.state.y - 300)).toBeLessThan(2);
@@ -563,7 +581,24 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(moved.state.anchorPlatformId).toBe(id('k'));
   });
 
-  it('被滚出视口上沿后落回：从头顶挡着的字底下落出来，不从字前面穿过；视口底边只是退路', () => {
+  it('松手的地方下面没有接得住的台面（会从标题前面一路掉出画）：改跳到近处看得见的台面上', () => {
+    // 左边一块标题（字，宽敞视图里站不上去：上面贴着一行小字），右边一张卡片；松在标题正上方
+    const title = platform('t', { x: 100, y: 400, width: 400, height: 60 }, { semantic: 'heading', climbLeft: false, climbRight: false });
+    const card = platform('k', { x: 700, y: 500, width: 300, height: 120 });
+    const snap = createSnapshot({ platforms: [ground, title, card], walls: [], bareText: [{ x: 100, y: 340, width: 400, height: 40 }] });
+    const vp = viewportFor(snap);
+    const l = make();
+    l.spawn(snap, [], vp);
+    settle(l, snap, vp);
+    l.beginDrag(300, 150);
+    runUntil(l, snap, vp, () => false, { maxSec: 0.1 });
+    l.releaseDrag(0, 0);
+    const r = runUntil(l, snap, vp, (s) => s.stance === 'grounded', { maxSec: 4 });
+    expect(r.ok).toBe(true);
+    expect(r.state.anchorPlatformId).toBe(id('k'));
+  });
+
+  it('被滚出视口上沿后落回：头顶挡着字就从侧边跳进来，不从字前面穿过、不凭空出现；视口底边只是退路', () => {
     // 标题贴着视口上沿（站上去头会出画，落不到它上面）
     const heading = platform('h', { x: 100, y: 30, width: 1080, height: 60 }, { semantic: 'heading', climbLeft: false, climbRight: false });
     const card = platform('k', { x: 100, y: 400, width: 1080, height: 100 });
@@ -577,16 +612,33 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     phase = 1;
     runUntil(l, snapAt, vp, () => false, { maxSec: 0.2 });
     phase = 2;
-    const seen: number[] = [];
+    const seen: Array<{ x: number; y: number }> = [];
     const r = runUntil(l, snapAt, vp, (s) => {
-      if (s.stance === 'airborne' && s.y > 0) seen.push(s.y);
+      if (s.stance === 'airborne' && s.y > 0) seen.push({ x: s.x, y: s.y });
       return s.stance === 'grounded' && s.y > 0;
     }, { maxSec: 8 });
     expect(r.ok).toBe(true);
     expect(r.state.anchorPlatformId).toBe(id('k'));
-    // 标题底边 90 再空出一个身高（72）才开始往下落
+    // 卡片左头离屏幕边不远：从屏幕外跳进来，一路都在标题底边 90 再空出一个身高（72）以下
     expect(seen.length).toBeGreaterThan(0);
-    expect(Math.min(...seen)).toBeGreaterThanOrEqual(90 + 72 - 1);
+    expect(Math.min(...seen.map((p) => p.x))).toBeLessThan(0);
+    expect(Math.min(...seen.map((p) => p.y))).toBeGreaterThanOrEqual(90 + 72 - 1);
+  });
+
+  it('在画外时被叫去一块看得见的台面（技能、点名）：不等离屏回归的 2.5 秒，直接落到那块台面上', () => {
+    const card = platform('k', { x: 400, y: 500, width: 400, height: 100 });
+    let away = false;
+    const snapAt = (): PageSnapshot => createSnapshot({ platforms: [ground, card, platform('p', { x: 200, y: away ? -300 : 300, width: 300, height: 40 })], walls: [] });
+    const vp = viewportFor(snapAt());
+    const l = make();
+    standOn(l, snapAt(), 'p');
+    away = true;
+    runUntil(l, snapAt, vp, () => false, { maxSec: 0.2 });
+    expect(l.navigateToPlatform(id('k'))).toBe(true);
+    const r = runUntil(l, snapAt, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('k'), { maxSec: 1.5 });
+    expect(r.ok).toBe(true);
+    // 落到了还接着走完：不在半路丢下这趟
+    expect(runUntil(l, snapAt, vp, (s) => !s.inTransit, { maxSec: 4 }).ok).toBe(true);
   });
 
   it('爬墙途中页面滚动：跟着墙一起走，不留在原处对着空气爬', () => {
@@ -644,7 +696,7 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(r.state.x).toBeLessThan(300);
   });
 
-  it('所站平台被滚到可见区之上、可见区里只剩视口底边的地面：先在画外等着，等久了才从可见区顶边落到地面上', () => {
+  it('所站平台被滚到可见区之上、可见区里只剩视口底边的地面：留在画外等着，不落到屏幕底边上', () => {
     const high = platform('high', { x: 300, y: 700, width: 300, height: 100 });
     let snap = createSnapshot({ platforms: [ground, high] });
     const vp = viewportFor(snap);
@@ -654,11 +706,8 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     l.navigateToPlatform(id('high'));
     expect(runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('high') && !s.inTransit).ok).toBe(true);
     snap = createSnapshot({ platforms: [ground, platform('high', { x: 300, y: -200, width: 300, height: 100 })] });
-    // 地面上什么也没画：几秒内不落下来站到屏幕底边上
-    const early = runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('ground'), { maxSec: 6 });
-    expect(early.ok).toBe(false);
-    const r = runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('ground') && s.stance === 'grounded', { maxSec: 30 });
-    expect(r.ok).toBe(true);
+    // 地面上什么也没画：等多久都不落下来站到屏幕底边上
+    expect(runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('ground'), { maxSec: 40 }).ok).toBe(false);
   });
 
   it('所站平台滚走后页面上只剩视口底边的地面（没有别的台面可等）：照常 2.5 s 后落回地面', () => {

@@ -112,6 +112,25 @@ describe('MotionLocomotion：倒挂在卡片下沿（hangUnder）', () => {
     expect(back.state.y).toBeCloseTo(260, 3);
   });
 
+  it('沿侧边往下爬的途中页面滚动：跟着卡片一起走，不留在屏幕原处一直往下滑', () => {
+    let dy = 0;
+    const snapAt = (): PageSnapshot => createSnapshot({ platforms: [ground, platform('card', { x: 400, y: 300 - dy, width: 320, height: 100 })], walls: [] });
+    const vp = viewportFor(snapAt());
+    const l = make();
+    standOn(l, snapAt(), 'card');
+    expect(l.hangUnder(id('card'), 560)).toBe(true);
+    // 爬下侧边途中
+    const mid = runUntil(l, snapAt, vp, (s) => s.stance === 'climbing' && s.y > 330, { maxSec: 4 });
+    expect(mid.ok).toBe(true);
+    // 页面往回滚：卡片往下挪 300px，身子跟着往下挪同样多
+    dy = -300;
+    const after = runUntil(l, snapAt, vp, () => false, { maxSec: 1 / 60 }).state;
+    expect(after.y - mid.state.y).toBeGreaterThan(290);
+    const r = runUntil(l, snapAt, vp, (s) => !s.inTransit, { maxSec: 10 });
+    expect(r.ok).toBe(true);
+    expect(r.state.y).toBeCloseTo(600 + 100 + 72, 0);
+  });
+
   it('倒挂途中被打断（abortTransit）：爬回台面，不从半空掉下去', () => {
     const snap = createSnapshot({ platforms: [ground, card], walls: [] });
     const vp = viewportFor(snap);

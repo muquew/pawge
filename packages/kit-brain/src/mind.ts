@@ -737,7 +737,8 @@ export class LifeMind implements MindAdapter {
       random: this.#random,
       bodyRect,
       pickInterestingPlatform: (): Platform | null => {
-        const scored = scorePlatforms(ctx.snapshot, this.#explore, { personality: this.#p, favoriteSemantic: favorite, interests: this.#interests, here: { x: ctx.loco.x, y: ctx.loco.y }, anchorId: ctx.loco.anchorPlatformId, bodyRect: paintRect });
+        const occupied = ctx.peers.flatMap((q) => (q.anchorPlatformId !== null && (q.stance === 'grounded' || q.stance === 'sleeping') ? [q.anchorPlatformId] : []));
+        const scored = scorePlatforms(ctx.snapshot, this.#explore, { personality: this.#p, favoriteSemantic: favorite, interests: this.#interests, here: { x: ctx.loco.x, y: ctx.loco.y }, anchorId: ctx.loco.anchorPlatformId, bodyRect: paintRect, occupied });
         const top = scored.slice(0, 5);
         const total = top.reduce((s, x) => s + x.score, 0);
         if (!(total > 0)) return null;

@@ -62,6 +62,29 @@ async function approach(ctx: SkillExecutionContext, how: 'onto' | 'below', ratio
   }
 }
 
+/**
+ * Close enough to work on the target, and in sight: standing (not hidden behind the sticky header or off screen) with
+ * its feet across the target's width and within about a body height of its box. A highlight or a lens drawn while
+ * the pet stands somewhere else reads as the page doing it by itself.
+ */
+function inReach(ctx: SkillExecutionContext, p: Platform): boolean {
+  const s = ctx.locomotion.getState();
+  const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
+  const r = p.rect;
+  if (s.stance !== 'grounded' || s.offscreenDurationSec > 0) return false;
+  return s.x > r.x - h * 0.6 && s.x < r.x + r.width + h * 0.6 && s.y > r.y - h * 0.8 && s.y < r.y + r.height + h * 1.6;
+}
+
+/** After the approach: if it ended up out of reach (no way under the text, scrolled away), go onto the target itself. */
+async function reach(ctx: SkillExecutionContext): Promise<boolean> {
+  const p = platformOf(ctx);
+  if (!p) return false;
+  if (inReach(ctx, p)) return true;
+  if (ctx.locomotion.navigateToPlatform(p.id)) await ctx.waitUntilArrived(10);
+  const now = platformOf(ctx);
+  return !ctx.signal.aborted && now !== undefined && inReach(ctx, now);
+}
+
 /** Common frame: make the effectors, check for abort between stages, release in finally. */
 function stage(ctx: SkillExecutionContext): { readonly fx: VerbEffects; readonly stopped: () => boolean } {
   return { fx: createSkillEffects(ctx, { massFactor: MASS, voice: BOOKMARK_VOICE }), stopped: () => ctx.signal.aborted };
@@ -150,7 +173,10 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         await ctx.waitForMarker('footDown', 0.8);
         if (stopped()) return;
         const p = platformOf(ctx);
-        const at = p ? { x: p.rect.x + p.rect.width - Math.min(28, p.rect.width * 0.15), y: p.rect.y + p.rect.height / 2 } : undefined;
+        // the seal sits inside the section's right end: whatever sticks out past the box is clipped off with it
+        // (the seal's radius is 0.3 of the box's shorter side, 16–46 px, and lands 1.3 times as big before settling)
+        const rad = p ? Math.min(46, Math.max(16, Math.min(p.rect.width, p.rect.height) * 0.3)) * 1.3 : 0;
+        const at = p ? { x: p.rect.x + Math.max(p.rect.width / 2, p.rect.width - rad - 4), y: p.rect.y + p.rect.height / 2 } : undefined;
         await fx.mark({ kind: 'stamp', drawSec: 0.35, ttlSec: 12, color: STAMP_INK, ...(at ? { at } : {}) });
         if (stopped()) return;
         ctx.setStage('resolve');
@@ -223,7 +249,7 @@ function highlight(reader: ReaderWatch): SkillDefinition {
       try {
         ctx.setStage('approach');
         await approach(ctx, 'below', 0.1);
-        if (stopped()) return;
+        if (stopped() || !(await reach(ctx))) return;
         ctx.setStage('windup');
         call(ctx, 'skill.highlight.call');
         ctx.setPoseAndExpr('look', 'x-squint');
@@ -268,7 +294,7 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
       try {
         ctx.setStage('approach');
         await approach(ctx, 'below', 0.3);
-        if (stopped()) return;
+        if (stopped() || !(await reach(ctx))) return;
         ctx.setStage('windup');
         call(ctx, 'skill.magnifier.call');
         ctx.setPoseAndExpr('x-adjustClip', 'curious');

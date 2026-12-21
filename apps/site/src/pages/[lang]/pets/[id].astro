@@ -23,8 +23,10 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
 <Base lang={lang} path={`pets/${pet.id}/`} title={pet.name[lang]} description={pet.oneLiner[lang]} pets={pet.id} lockPets>
   <div class="container">
     <section class="pet-hero" aria-labelledby="pet-title">
-      <div class="pet-stage" data-pawge-ignore>
-        <img class:list={{ pixel }} {...sized(art.portrait, art.portraitK)} alt={zh ? `${pet.name[lang]}的立绘` : `${pet.name[lang]}, standing`} />
+      {/* The dark card is the live pet's spot on this page (it stands on its top edge, by its own portrait); the
+          transparent picture inside is only a drawing, not something to stand on */}
+      <div class="pet-stage" data-pawge-perch="preferred">
+        <img class:list={{ pixel }} {...sized(art.portrait, art.portraitK)} alt={zh ? `${pet.name[lang]}的立绘` : `${pet.name[lang]}, standing`} data-pawge-perch="never" />
       </div>
       <div class="pet-copy">
         <p class="crumbs"><a href={href(lang, 'pets/')}>{zh ? '宠物' : 'Pets'}</a></p>

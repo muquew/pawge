@@ -177,6 +177,32 @@ describe('六个技能在四档 domEffects 策略下都完整表演', () => {
   }
 });
 
+describe('划线和放大镜只在它走到那段字跟前时才画', () => {
+  for (const id of ['highlight', 'magnifier'] as const) {
+    it(`${id}：走不到跟前（没有路、被滚走）就不画，不在离它很远的地方自己冒出来`, async () => {
+      const snap = createSnapshot();
+      const fw = createFakeWorld({ snapshot: snap });
+      const s = createBookmarkSkills().find((x) => x.meta.id === id);
+      expect(s).toBeDefined();
+      if (!s) return;
+      const target = s.scoreSuitability(snap, createFakeSkillContext(fw).ctx.locomotion.getState()).targetId;
+      expect(target).not.toBeNull();
+      const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: target, origin: 'user' });
+      // 够不着：导航不接单，宠物一直站在视口底边那头
+      Object.assign(fc.ctx.locomotion, { navigateToPlatform: () => false });
+      const st = { done: false };
+      const p = s.execute(fc.ctx).finally(() => {
+        st.done = true;
+      });
+      for (let t = 0; t < 20 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+      await p;
+      expect(fc.stages).not.toContain('sustain');
+      expect(fc.decals.length).toBe(0);
+      expect(fc.liveLayers.size).toBe(0);
+    });
+  }
+});
+
 describe('组装后的书签精灵', () => {
   it('约定台词：初次招呼后说操作提示；进入隐私回避时说“我不看”', async () => {
     await withSeededRandom(9, async () => {

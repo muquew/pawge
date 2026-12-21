@@ -55,13 +55,44 @@ export function startTricks(): void {
     /**
      * Pet pages: the card's still picture steps aside while the real pet performs on the card's element. The rest of
      * the time a card is a keep-clear area (`data-pawge-avoid`), so the live pet never wanders in next to the picture
-     * of itself; once the trick ends it walks back out.
+     * of itself. After the trick the card stays open while it is on screen: the pet is still standing in it, and
+     * closing the card under its feet would drop it through the cards below. Once the card scrolls away (the pet goes
+     * with it) the picture comes back.
      */
-    const playing = (skillId: string, on: boolean): void => {
-      const card = document.querySelector<HTMLElement>(`[data-skill-card="${CSS.escape(skillId)}"]`);
-      if (!card) return;
+    const setCard = (card: HTMLElement, on: boolean): void => {
       card.toggleAttribute('data-playing', on);
       card.toggleAttribute('data-pawge-avoid', !on);
+    };
+    const linger =
+      'IntersectionObserver' in window
+        ? new IntersectionObserver((entries) => {
+            for (const e of entries) {
+              if (e.isIntersecting) continue;
+              linger?.unobserve(e.target);
+              if (e.target instanceof HTMLElement && e.target.hasAttribute('data-lingering')) {
+                e.target.removeAttribute('data-lingering');
+                setCard(e.target, false);
+              }
+            }
+          })
+        : null;
+    const cardOf = (skillId: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-skill-card="${CSS.escape(skillId)}"]`);
+    const playing = (skillId: string, on: boolean): void => {
+      const card = cardOf(skillId);
+      if (!card) return;
+      card.removeAttribute('data-lingering');
+      linger?.unobserve(card);
+      setCard(card, on);
+    };
+    const finished = (skillId: string): void => {
+      const card = cardOf(skillId);
+      if (!card) return;
+      if (!linger) {
+        setCard(card, false);
+        return;
+      }
+      card.setAttribute('data-lingering', '');
+      linger.observe(card);
     };
     const nameOf = (skillId: string): string => buttons.find((b) => b.dataset['skill'] === skillId)?.dataset['name'] ?? buttons.find((b) => b.dataset['skill'] === skillId)?.textContent.trim() ?? skillId;
     // Pet pages label their buttons “Play”: name the skill from its card heading instead
@@ -88,7 +119,7 @@ export function startTricks(): void {
         busy(e.petId, null);
         if (asked.get(key) === true) {
           asked.delete(key);
-          playing(e.skillId, false);
+          finished(e.skillId);
           say((e.stage === 'complete' ? m.complete : m.aborted) + nameOf(e.skillId));
         }
       }

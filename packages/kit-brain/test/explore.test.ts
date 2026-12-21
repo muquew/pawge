@@ -39,4 +39,35 @@ describe('scorePlatforms', () => {
     expect(ids).not.toContain('under-line');
     expect(ids).not.toContain('ground');
   });
+
+  it('同伴已经站着的窄台面（便签这种）不去挤；宽台面照常去', () => {
+    const snapshot = createSnapshot({
+      viewport: { width: 1000, height: 800 },
+      platforms: [
+        platform('note', { x: 100, y: 400, width: 176, height: 60 }),
+        // 一行说明文字那么宽：两只并排站就身子叠身子
+        platform('strip', { x: 100, y: 200, width: 272, height: 20 }),
+        platform('wide', { x: 400, y: 400, width: 500, height: 60 }),
+      ],
+    });
+    const score = (occupied: string[]): Record<string, number> =>
+      Object.fromEntries(
+        scorePlatforms(snapshot, new ExploreMemory(), {
+          personality: PERSONALITY,
+          favoriteSemantic: null,
+          interests: {},
+          here: { x: 500, y: 700 },
+          anchorId: null,
+          // 书签精灵画出来的身子（连丝带）约 84px 宽
+          bodyRect: (x, y) => ({ x: x - 42, y: y - 95, width: 84, height: 95 }),
+          occupied: occupied.map((id) => snapshot.platforms.find((p) => String(p.id).endsWith(id))?.id ?? (id as never)),
+        }).map((o) => [String(o.platform.id).replace(/^e:/, ''), o.score]),
+      );
+    const free = score([]);
+    const taken = score(['note', 'strip', 'wide']);
+    expect(taken['note'] ?? 0).toBeLessThan((free['note'] ?? 0) * 0.2);
+    expect(free['strip'] ?? 0).toBeGreaterThan(0);
+    expect(taken['strip'] ?? 0).toBeLessThan((free['strip'] ?? 0) * 0.2);
+    expect(taken['wide']).toBeCloseTo(free['wide'] ?? 0, 6);
+  });
 });

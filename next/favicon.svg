@@ -1,11 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-<rect width="100" height="100" rx="23" fill="#EA6B58"/>
-<path d="M28.5 59 Q26.5 42 35 35.5 L32.8 23.5 Q32.6 20.4 36 22.2 L44.8 30.2 Q50 28.6 55.2 30.2 L64 22.2 Q67.4 20.4 67.2 23.5 L65 35.5 Q73.5 42 71.5 59 Q71.5 65 50 65 Q28.5 65 28.5 59 Z" fill="#FFF9F2"/>
-<ellipse cx="42.8" cy="50.5" rx="2.7" ry="4" fill="#3C3633"/><ellipse cx="57.2" cy="50.5" rx="2.7" ry="4" fill="#3C3633"/>
-<rect x="13" y="60" width="74" height="24" rx="8" fill="#FFF9F2" stroke="#FFF9F2" stroke-width="3.4"/>
-<circle cx="22.5" cy="70" r="2.8" fill="#EA6B58"/>
-<circle cx="31.5" cy="70" r="2.8" fill="#E8D9CF"/>
-<circle cx="40.5" cy="70" r="2.8" fill="#E8D9CF"/>
-<path d="M33.5 60 v6.5 a5.25 5.25 0 0 0 10.5 0 V60 z" fill="#FFF9F2"/>
-<path d="M56 60 v6.5 a5.25 5.25 0 0 0 10.5 0 V60 z" fill="#FFF9F2"/>
+<defs><clipPath id="c"><rect width="100" height="100" rx="25"/></clipPath></defs>
+<rect width="100" height="100" rx="25" fill="#FFE14A"/>
+<g clip-path="url(#c)">
+<path d="M22 70 Q19.5 45 31 37.5 L28 18.75 Q28 15 32 17 L43.75 28.5 Q50 26.8 56.25 28.5 L68 17 Q72 15 72 18.75 L69 37.5 Q80.5 45 78 70 Z" fill="#16130F"/>
+<rect x="34.4" y="43.75" width="9.4" height="12.5" rx="4.7" fill="#FFFFFF"/><rect x="56.2" y="43.75" width="9.4" height="12.5" rx="4.7" fill="#FFFFFF"/>
+<rect x="9.4" y="71.875" width="81.2" height="50" rx="6" fill="#FFFFFF" stroke="#16130F" stroke-width="6.25"/>
+</g>
 </svg>

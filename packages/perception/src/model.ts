@@ -99,6 +99,11 @@ export interface Entity {
   fixed: boolean;
   sticky: boolean;
   platform: PlatformInfo | null;
+  /**
+   * 当不了台面的字（太窄、太矮，或不是段落类标签又没有外框）：字的范围，相对元素框左上角。
+   * 只用来让宠物的身子和气泡别压住它（PageSnapshot.bareText），不站、不当目标
+   */
+  bareText: Ink | null;
   occluder: OccluderInfo | null;
   avoid: AvoidReason | null;
   near: boolean;

@@ -56,6 +56,11 @@ export interface PageSnapshot {
     /** keepClear：页面作者用 [data-pawge-avoid] 标出的留白区（大标题、工具栏），宠物不在那里出生、停留或闲逛 */
     readonly reason: 'sensitiveInput' | 'input' | 'video' | 'activeControl' | 'floatingWidget' | 'keepClear';
   }>;
+  /**
+   * 当不了台面的字（宽不到 48px 或高不到 16px 的标签、页脚栏目名，不是段落标签、自己又没有外框的小字）：视口坐标的字框。
+   * 宠物站的地方身子不压它们，气泡也让开；它们不能站、不能当目标。手写的快照可以不给
+   */
+  readonly bareText?: ReadonlyArray<Rect2D> | undefined;
   readonly signals: {
     readonly pointer: { readonly x: number; readonly y: number; readonly speed: number; readonly insideViewport: boolean };
     readonly scrollVelocityY: number;

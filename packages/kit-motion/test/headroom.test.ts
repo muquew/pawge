@@ -1,0 +1,79 @@
+import type { PageSnapshot } from '@pawge/contracts';
+import { createSnapshot, entityId, platform } from '@pawge/testkit';
+import { describe, expect, it } from 'vitest';
+import { withHeadroom } from '../src/surfaces.js';
+
+const ground = platform('ground', { x: 0, y: 800, width: 412, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+const words = { climbLeft: false, climbRight: false } as const;
+
+function segsOf(snap: PageSnapshot, id: string): ReadonlyArray<readonly [number, number]> {
+  const p = snap.platforms.find((q) => q.id === entityId(id));
+  if (!p) throw new Error(`no ${id}`);
+  return p.walkableSegments;
+}
+
+/** 区段里有没有哪一截盖住 [a, b] 里的某个点 */
+function covers(segs: ReadonlyArray<readonly [number, number]>, a: number, b: number): boolean {
+  return segs.some(([x0, x1]) => x1 > a && x0 < b);
+}
+
+describe('withHeadroom：站上去整个画出来的身子都不压字、不跨卡片边', () => {
+  it('按画出来的身高算：代码块末行离台面 86px，碰撞身高 72 够不着，回形针顶上 95 就够得着', () => {
+    const snap = createSnapshot({
+      width: 412,
+      platforms: [ground, platform('code', { x: 40, y: 300, width: 160, height: 84 }, { semantic: 'code', ...words }), platform('shelf', { x: 20, y: 470, width: 372, height: 120 })],
+    });
+    expect(covers(segsOf(withHeadroom(snap, 72, 27), 'shelf'), 60, 180)).toBe(true);
+    const tall = segsOf(withHeadroom(snap, 95, 42), 'shelf');
+    expect(covers(tall, 20, 200 + 42 * 0.8 - 1)).toBe(false);
+    expect(covers(tall, 240, 392)).toBe(true);
+  });
+
+  it('卡片里离上沿只有 22px 的标题：站上去上半身从卡片顶上探出去，整段不站；卡片上沿照样站', () => {
+    const snap = createSnapshot({
+      width: 412,
+      platforms: [ground, platform('card', { x: 20, y: 445, width: 177, height: 184 }), platform('npm', { x: 40, y: 467, width: 34, height: 26 }, { semantic: 'heading', ...words })],
+    });
+    const out = withHeadroom(snap, 95, 42);
+    expect(segsOf(out, 'npm')).toEqual([]);
+    expect(segsOf(out, 'card')).toEqual([[20, 197]]);
+  });
+
+  it('紧挨在上一张卡片下面的台面：身子会盖住那张卡片的下半截，正下方不站', () => {
+    const snap = createSnapshot({
+      width: 412,
+      platforms: [ground, platform('upper', { x: 20, y: 173, width: 180, height: 255 }), platform('lower', { x: 20, y: 445, width: 372, height: 184 })],
+    });
+    const segs = segsOf(withHeadroom(snap, 95, 42), 'lower');
+    expect(covers(segs, 20, 200 + 42 * 0.8 - 1)).toBe(false);
+    expect(covers(segs, 240, 392)).toBe(true);
+  });
+
+  it('大卡片深处的段落：卡片从头到脚包住身子，只有贴着卡片左右竖边的那一点不站', () => {
+    const snap = createSnapshot({
+      width: 412,
+      platforms: [ground, platform('big', { x: 20, y: 100, width: 372, height: 600 }), platform('para', { x: 40, y: 400, width: 332, height: 60 }, { ...words })],
+    });
+    const segs = segsOf(withHeadroom(snap, 95, 42), 'para');
+    expect(segs).toHaveLength(1);
+    // 身子左右各让 0.8 个画出来的半身宽，不跨出卡片的竖边
+    expect(segs[0]?.[0]).toBeCloseTo(20 + 42 * 0.8);
+    expect(segs[0]?.[1]).toBeCloseTo(392 - 42 * 0.8);
+  });
+
+  it('当不了台面的小字（页脚栏目名）也算字：正下方的分隔线不站', () => {
+    const snap = createSnapshot({
+      width: 412,
+      platforms: [ground, platform('rule', { x: 20, y: 700, width: 372, height: 1 })],
+      bareText: [{ x: 222, y: 640, width: 28, height: 14 }],
+    });
+    const segs = segsOf(withHeadroom(snap, 95, 42), 'rule');
+    expect(covers(segs, 222 - 42 * 0.8 + 1, 250 + 42 * 0.8 - 1)).toBe(false);
+    expect(covers(segs, 20, 180)).toBe(true);
+  });
+
+  it('视口底边的地面只按字断开：卡片下沿离底边再近也照样能站（那儿本来就是窗口下沿）', () => {
+    const snap = createSnapshot({ width: 412, platforms: [ground, platform('card', { x: 20, y: 600, width: 372, height: 160 })] });
+    expect(segsOf(withHeadroom(snap, 95, 42), 'ground')).toEqual([[0, 412]]);
+  });
+});

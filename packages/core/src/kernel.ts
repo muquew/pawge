@@ -1241,8 +1241,9 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       const words = control || p.semantic === 'heading' || p.semantic === 'code' || (p.semantic === 'text' && !p.climbLeft && !p.climbRight);
       if (words && p.perch !== 'never' && near(p.rect)) out.push(p.rect);
     }
+    for (const r of snap.bareText ?? []) if (near(r)) out.push(r);
     for (const z of snap.avoidZones) if (z.reason !== 'video' && near(z.rect)) out.push(z.rect);
-    return out.slice(0, 32);
+    return out.slice(0, 48);
   }
 
   hideBubble(slot: Slot): void {

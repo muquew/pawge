@@ -16,8 +16,11 @@ const RING = 1.5;
 const DROP = 4;
 /** 尾巴离气泡左右边至少这么远：丝带宽 20px，不能压到 10px 的圆角上 */
 const TAIL_INSET = 22;
-/** 可有可无的话挪到最好的位置仍压住这么多（占气泡面积）的字，就不说了 */
-const OPTIONAL_COVER_MAX = 1 / 3;
+/**
+ * 压字的门槛（占气泡面积）：可有可无的话挪到最好的位置仍压住这么多字（链接、页脚小字、一行短字都算）就不说了；
+ * 跟着宠物走到字上超过它，可省的收起、必说的重挑左右。只留一点余量给描边、投影擦过字框的边角
+ */
+const TEXT_COVER_MAX = 0.015;
 
 function overlap(a: Box, b: Box): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -63,7 +66,7 @@ export class DefaultChrome implements StageChromeProvider {
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     const { dx, covered } = this.#leastCovering(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors, payload.keepOff ?? []);
-    if (payload.optional === true && covered > OPTIONAL_COVER_MAX) {
+    if (payload.optional === true && covered > TEXT_COVER_MAX) {
       el.remove();
       return;
     }
@@ -87,8 +90,8 @@ export class DefaultChrome implements StageChromeProvider {
     const b = this.#bubbles.get(slotId);
     if (!b || b.removeTimer !== null) return;
     let box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, [], b.dx);
-    // 跟到了字上面：可省的话收起；必说的话重新挑左右（只在压住三分之一以上时挑，平时沿用，免得一路左右跳）
-    if (keepOff && keepOff.length > 0 && this.#covered(box, keepOff) > OPTIONAL_COVER_MAX) {
+    // 跟到了字上面：可省的话收起；必说的话重新挑左右（只在压住字时挑，平时沿用，免得一路左右跳）
+    if (keepOff && keepOff.length > 0 && this.#covered(box, keepOff) > TEXT_COVER_MAX) {
       if (b.optional) {
         this.#dropBubble(slotId, false);
         return;

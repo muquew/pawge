@@ -2,7 +2,7 @@
  * createModularPet（蓝图 2.2、1.4 第 4 步、8.5）：把 Puppet ⊥ Locomotion ⊥ Mind ⊥ RenderPipeline 与技能组粘合为标准 PetModule。
  * 每帧内部顺序：应用安全裁决 → Mind → SkillCoroutine → Locomotion（120Hz 子步由运动件自理）→ RenderPipeline 分层合成。
  */
-import { bubbleAnchor } from './bubble.js';
+import { bubbleAnchor, crowdedAbove } from './bubble.js';
 import type {
   BrainDecision,
   LocomotionAdapter,
@@ -52,6 +52,9 @@ export const HINT_FIRST_LINE = 'line.hint.first';
 /** 窄屏（手机）上的操作提示：没有右键可讲，改说长按（与内核 onboarding.hintTouch 同一道 600px 门槛） */
 export const HINT_FIRST_TOUCH_LINE = 'line.hint.firstTouch';
 const HINT_NARROW_PX = 600;
+/** 操作提示要说的时候头顶上挤满了字（气泡挪到哪儿都压字）：隔这么久再看一次，总共最多等这么久，还是没空地方就不说了 */
+const HINT_RETRY_SEC = 2;
+const HINT_GIVE_UP_SEC = 40;
 /** 初次招呼之后多久说操作提示（秒） */
 export const HINT_AFTER_HELLO_SEC = 4;
 /** 大脑决策能打断正在进行的技能的最低紧急度：P0–P2（手势反馈、同伴社交、hostCue）可以，P3 的日常决策不行（蓝图 8.4、实施计划 G15） */
@@ -86,6 +89,7 @@ export class ModularPet implements PetModule {
   #lastMode: SafetyMode = 'normal';
   #wasRoaming = false;
   #hintIn: number | null = null;
+  #hintWaited = 0;
   #unsubscribeFlush: (() => void) | null = null;
   readonly #skillEvents: Array<{ skillId: string; stage: SkillLifecycle }> = [];
   #planTimer = 0;
@@ -189,7 +193,10 @@ export class ModularPet implements PetModule {
     // 大脑想说的台词与微音效（G15）：词典里没有的键静默忽略，音效经 AudioBus 的静音礼仪
     if (mind.say && !performingForUser && this.#hasLine(mind.say.key)) {
       this.#say(world, mind.say.key, mind.say.durationMs, true);
-      if (mind.say.key === 'line.hello.first' && this.#hasLine(HINT_FIRST_LINE)) this.#hintIn = HINT_AFTER_HELLO_SEC;
+      if (mind.say.key === 'line.hello.first' && this.#hasLine(HINT_FIRST_LINE)) {
+        this.#hintIn = HINT_AFTER_HELLO_SEC;
+        this.#hintWaited = 0;
+      }
     }
     this.#conventionLines(dt, world, safety.mode, (prev.roam ?? null) !== null);
     if (mind.sound) world.audio.playPreset(mind.sound, this.#config.voice ?? {});
@@ -412,7 +419,15 @@ export class ModularPet implements PetModule {
     if (this.#hintIn !== null) {
       this.#hintIn -= dt;
       if (this.#hintIn <= 0) {
+        const a = this.#puppet ? bubbleAnchor(this.#puppet) : null;
+        const crowded = a !== null && crowdedAbove(world.getSnapshot(), a.x, a.y);
+        if (crowded && this.#hintWaited < HINT_GIVE_UP_SEC) {
+          this.#hintWaited += HINT_RETRY_SEC;
+          this.#hintIn = HINT_RETRY_SEC;
+          return;
+        }
         this.#hintIn = null;
+        if (crowded) return;
         const narrow = world.viewport.visible.width < HINT_NARROW_PX && this.#hasLine(HINT_FIRST_TOUCH_LINE);
         this.#say(world, narrow ? HINT_FIRST_TOUCH_LINE : HINT_FIRST_LINE, 4200);
       }

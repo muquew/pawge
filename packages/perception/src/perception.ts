@@ -637,6 +637,8 @@ export class DomPerception implements PerceptionController {
     const staticAvoid: Array<PageSnapshot['avoidZones'][number]> = [];
     // 字、标题、按钮、代码：伸到视口底边的那一截下面不铺地面（站在那儿身子就压着它们）
     const words: Rect2D[] = [];
+    // 当不了台面的小字（页脚栏目名、并排小字）：宠物身子和气泡让开
+    const bareText: Rect2D[] = [];
     // 吸在视口上的页头、留白区：页面滚到它们底下的台面顶边看不见，宠物站上去就压在页头上
     const covers: Rect2D[] = [];
     for (const e of this.#entities.values()) {
@@ -689,6 +691,13 @@ export class DomPerception implements PerceptionController {
           if (top < bottom) walls.push({ side: 'right', x, top, bottom, platformId: e.id });
         }
       }
+      if (e.bareText && !e.fixed && visible.width > 0 && visible.height > 0) {
+        const t = intersect(inkBox(e.layout, e.bareText).rect, clip);
+        if (t.width > 0 && t.height > 0) {
+          bareText.push(t);
+          words.push(t);
+        }
+      }
       if (e.occluder && visible.width > 0 && visible.height > 0) {
         occluders.push({ id: e.id, scrollParentId: e.scrollParent?.id ?? null, rect: visible, borderRadius: e.occluder.borderRadius, zOrder: e.occluder.zOrder, alwaysFront: e.occluder.alwaysFront });
       }
@@ -724,6 +733,7 @@ export class DomPerception implements PerceptionController {
       walls,
       occluders: occluders.sort((a, b) => a.zOrder - b.zOrder),
       avoidZones: this.#avoidZones(signals.activeMediaPlaying),
+      bareText,
       signals,
     };
   }

@@ -83,29 +83,60 @@ export function isWords(q: Platform): boolean {
   return q.semantic === 'text' && !q.climbLeft && !q.climbRight;
 }
 
-const headroomCache = new WeakMap<ReadonlyArray<Platform>, { h: number; hw: number; out: Platform[] }>();
+/** 有外框的东西（卡片、图片、分隔线）：身子跨在它的边上就像半截插在卡片里 */
+function isBox(q: Platform): boolean {
+  return q.semantic !== 'edge' && q.perch !== 'never' && !q.isFixed && !isWords(q);
+}
+
+const headroomCache = new WeakMap<ReadonlyArray<Platform>, { h: number; hw: number; bare: PageSnapshot['bareText']; out: Platform[] }>();
 
 /**
- * 站上去身子会压住字的那几截不能站：台面顶边往上一个身高里有标题、正文、按钮、代码（整个在顶边上方）时，台面在它们正下方（左右各让大半个身宽）断开。
- * 卡片网格上沿紧挨着分段标题、页脚分隔线贴着小字、正文第二段贴着第一段的末行，宠物站在那儿就是挡在字前面。
+ * 站上去身子会压住字、或者跨在别的卡片边上的那几截不能站（按宠物整个画出来的身体算：书签精灵连回形针比身高高三成）。
+ * - 字：台面顶边往上一个身高里有标题、正文、按钮、代码或当不了台面的小字（整个在顶边上方）时，台面在它们正下方断开。
+ *   卡片网格上沿紧挨着分段标题、页脚分隔线贴着小字、卡片里标题上面就是代码块的末行，宠物站在那儿就是挡在字前面。
+ * - 外框：卡片的上沿或下沿落在身子的高度里（站在卡片里离上沿太近的标题上，上半身从卡片顶上探出去；
+ *   站在紧挨着上一张卡片的台面上，身子盖住那张卡片的下半截），边线正下方断开；卡片从头到脚都包住身子时，只在它两侧的竖边附近断开。
+ * 视口底边的地面只按字算（那儿本来就什么也没画，宠物是站在窗口下沿上）。左右各让大半个身宽。
  * 同一份台面数组（感知没重算几何的帧）只算一次。
  */
 export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWidth: number): PageSnapshot {
   const cached = headroomCache.get(snapshot.platforms);
-  if (cached?.h === bodyHeight && cached.hw === halfWidth) return { ...snapshot, platforms: cached.out };
-  const words = snapshot.platforms.filter(isWords);
+  if (cached?.h === bodyHeight && cached.hw === halfWidth && cached.bare === snapshot.bareText) return { ...snapshot, platforms: cached.out };
+  const words: Array<{ readonly rect: PageSnapshot['platforms'][number]['rect']; readonly of: Platform | null }> = [];
+  for (const q of snapshot.platforms) if (isWords(q)) words.push({ rect: q.rect, of: q });
+  for (const r of snapshot.bareText ?? []) words.push({ rect: r, of: null });
+  const boxes = snapshot.platforms.filter(isBox);
   const pad = halfWidth * (1 - HEADROOM_SIDE_SLACK);
   const out = snapshot.platforms.map((p) => {
     if (!standable(p)) return p;
     const top = p.rect.y;
+    const head = top - bodyHeight;
+    const cuts: Array<readonly [number, number]> = [];
+    for (const w of words) {
+      // 只算整个在台面顶边上方的字（把台面包在里面的外层文字块不算：那是台面自己所在的地方）
+      const bottom = w.rect.y + w.rect.height;
+      if (w.of === p || bottom > top + 1 || bottom <= head) continue;
+      cuts.push([w.rect.x - pad, w.rect.x + w.rect.width + pad]);
+    }
+    if (p.semantic !== 'edge') {
+      for (const q of boxes) {
+        const qTop = q.rect.y;
+        const qBottom = q.rect.y + q.rect.height;
+        // 顶边和台面齐平（台面本身、贴着上沿的子元素）或整个在脚下：身子碰不到它的边
+        if (q === p || qTop >= top - 2 || qBottom <= head) continue;
+        const x0 = q.rect.x;
+        const x1 = q.rect.x + q.rect.width;
+        if (qTop > head || qBottom < top - 2) cuts.push([x0 - pad, x1 + pad]);
+        else {
+          cuts.push([x0 - pad, x0 + pad]);
+          cuts.push([x1 - pad, x1 + pad]);
+        }
+      }
+    }
+    if (cuts.length === 0) return p;
     let segs: ReadonlyArray<readonly [number, number]> = p.walkableSegments;
     let changed = false;
-    for (const q of words) {
-      // 只算整个在台面顶边上方的字（把台面包在里面的外层文字块不算：那是台面自己所在的地方）
-      const bottom = q.rect.y + q.rect.height;
-      if (q === p || bottom > top + 1 || bottom <= top - bodyHeight) continue;
-      const x0 = q.rect.x - pad;
-      const x1 = q.rect.x + q.rect.width + pad;
+    for (const [x0, x1] of cuts) {
       const next: Array<readonly [number, number]> = [];
       for (const s of segs) {
         if (x1 <= s[0] || x0 >= s[1]) {
@@ -121,6 +152,6 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
     if (!changed) return p;
     return { ...p, walkableSegments: segs.filter(([a, b]) => b - a >= halfWidth) };
   });
-  headroomCache.set(snapshot.platforms, { h: bodyHeight, hw: halfWidth, out });
+  headroomCache.set(snapshot.platforms, { h: bodyHeight, hw: halfWidth, bare: snapshot.bareText, out });
   return { ...snapshot, platforms: out };
 }

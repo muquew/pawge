@@ -113,6 +113,7 @@ export function scorePlatforms(snapshot: PageSnapshot, mem: ExploreMemory, o: In
     if (snapshot.avoidZones.some((z) => overlaps(body, z.rect))) continue;
     // 站上去身子会挡住上面的字、标题或按钮（卡片里的正文紧挨着卡片标题；视口底边的地面压着页脚小字）：不去
     if (snapshot.platforms.some((q) => q !== p && isWords(q) && overlaps(body, inset(q.rect, 2)))) continue;
+    if (snapshot.bareText?.some((r) => overlaps(body, inset(r, 1)))) continue;
     let score = (o.interests[p.semantic] ?? 1) * semanticAffinity(p.semantic, o.personality);
     score *= mem.repeatDecay(p.id) * mem.pingPongDecay(p.semantic);
     if (p.perch === 'preferred') score *= 1.8;

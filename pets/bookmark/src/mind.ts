@@ -5,7 +5,7 @@
  */
 import type { LocomotionSnapshot, MindAdapter, PageSnapshot } from '@pawge/contracts';
 import { BUILTIN_ROUTINES, createLifeMind, skillHabitIntent, triggeredSkillIntent, type IntentContext, type RoutineChain } from '@pawge/kit-brain';
-import { BOOKMARK_CHARACTER, BOOKMARK_INTERESTS, BOOKMARK_PERSONALITY } from './character.js';
+import { BOOKMARK_CHARACTER, BOOKMARK_INTERESTS, BOOKMARK_PAINT_BOX, BOOKMARK_PERSONALITY } from './character.js';
 import { BOOKMARK_REACTIONS } from './skills.js';
 
 type Platform = PageSnapshot['platforms'][number];
@@ -91,6 +91,7 @@ export function createBookmarkMind(): MindAdapter {
     personality: BOOKMARK_PERSONALITY,
     schedule: 'day',
     heightPx: BOOKMARK_CHARACTER.heightPx,
+    paintBox: BOOKMARK_PAINT_BOX,
     interests: BOOKMARK_INTERESTS,
     // sleeping goes through the bedtime routine (find a card first); skills are reactions, not random acts
     disableIntents: ['performSignatureSkill', 'sleep'],

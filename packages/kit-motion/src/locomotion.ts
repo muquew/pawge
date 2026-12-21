@@ -19,6 +19,12 @@ export interface MotionLocomotionOptions {
    * 只作用于步行（奔跑、离场冲刺不受影响）；结果钳在 0.15–2 之间，保证不会停住不走
    */
   readonly walkPulse?: ((gaitPhase: number) => number) | undefined;
+  /**
+   * 画出来的身体有多大（相对 heightPx）：above 从脚底往上多高、halfWidth 左右各多宽（书签精灵连回形针比身高高三成）。
+   * 只用来挑“站上去身子不压字、不跨在卡片边上”的台面（withHeadroom）；碰撞、间距仍按 heightPx / widthRatio。
+   * 默认与碰撞框相同（1、widthRatio / 2）
+   */
+  readonly paintBox?: { readonly above: number; readonly halfWidth: number } | undefined;
 }
 
 type Stance = LocomotionSnapshot['stance'];
@@ -118,6 +124,7 @@ const VIEWPORT_WALL_HUG = 1.1;
 export class MotionLocomotion implements LocomotionAdapter {
   readonly #heightPx: number;
   readonly #widthRatio: number;
+  readonly #paintBox: { readonly above: number; readonly halfWidth: number };
   readonly #p: MotionParams;
   readonly #random: () => number;
   readonly #walkPulse: ((gaitPhase: number) => number) | null;
@@ -147,6 +154,7 @@ export class MotionLocomotion implements LocomotionAdapter {
   constructor(opts: MotionLocomotionOptions) {
     this.#heightPx = opts.heightPx;
     this.#widthRatio = opts.widthRatio ?? 0.75;
+    this.#paintBox = opts.paintBox ?? { above: 1, halfWidth: this.#widthRatio / 2 };
     this.#p = { ...MOTION_PARAMS, ...opts.params };
     this.#random = opts.random ?? Math.random;
     this.#walkPulse = opts.walkPulse ?? null;
@@ -186,9 +194,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     return Math.max(this.#spacing(), this.#hw() + peerHalf + PEER_GAP_PX * this.#scale);
   }
 
-  /** 宠物眼里的页面：站上去身子会压住字的那几截台面去掉（见 withHeadroom） */
+  /** 宠物眼里的页面：站上去身子会压住字、跨在卡片边上的那几截台面去掉（见 withHeadroom），按画出来的整个身体算 */
   #roomy(page: PageSnapshot): PageSnapshot {
-    return withHeadroom(page, this.#h(), this.#hw());
+    const k = this.#heightPx * this.#scale;
+    return withHeadroom(page, k * this.#paintBox.above, k * this.#paintBox.halfWidth);
   }
 
   // ───────────── 指令 ─────────────
@@ -558,8 +567,10 @@ export class MotionLocomotion implements LocomotionAdapter {
   #groundStep(snap: PageSnapshot, vp: PetWorld['viewport']): void {
     const s = this.#cur;
     const anchor = findPlatform(snap, s.anchor);
+    // 出画再落回的路上会走过地面那一头、走出屏幕：这段不算踩空
+    const leaving = this.#path[0]?.kind === 'reenter';
     if (s.anchor !== null) {
-      if (!anchor || segmentAt(anchor, s.x, 1) < 0) {
+      if (!anchor || (segmentAt(anchor, s.x, 1) < 0 && !leaving)) {
         // 脚下的台面消失或被滚出裁剪框：自然下落
         this.#anchorRect = null;
         this.#fall(false);
@@ -594,7 +605,7 @@ export class MotionLocomotion implements LocomotionAdapter {
         this.#advanceGait(stepPx);
       }
     }
-    if (anchor && segmentAt(anchor, s.x, 1) < 0) this.#fall(false);
+    if (anchor && segmentAt(anchor, s.x, 1) < 0 && this.#path[0]?.kind !== 'reenter') this.#fall(false);
   }
 
   /** 当前子步的步行目标；路径到了起跳 / 攀爬点时直接切换姿态并返回 null */
@@ -666,9 +677,11 @@ export class MotionLocomotion implements LocomotionAdapter {
       case 'reenter': {
         const to = findPlatform(snap, step.toId);
         if (step.fromId !== anchor.id || !to) return this.#replan(snap) ? this.#walkTarget(snap, anchor, vp) : null;
-        const tx = anchor.rect.x + step.takeoffDx;
+        // 一直走到整个身子都出了屏幕（只走到地面那一头就换位置，最后一帧半个身子还挂在屏幕边上）
+        const out = this.#heightPx * this.#scale * this.#paintBox.halfWidth + speed * this.#scale * FIXED_DT + 2;
+        const tx = step.side === 'left' ? Math.min(anchor.rect.x + step.takeoffDx, 0) - out : Math.max(anchor.rect.x + step.takeoffDx, vp.width) + out;
         if (Math.abs(tx - s.x) > speed * this.#scale * FIXED_DT + 0.01) return { x: tx, speed };
-        // 走到贴着屏幕边的那一头：出画，从可见区顶边落到目标台面上（途中别的台面不停）
+        // 出画了：从可见区顶边落到目标台面上（途中别的台面不停）
         this.#path.shift();
         s.x = to.rect.x + step.landDx;
         s.y = vp.visible.y;

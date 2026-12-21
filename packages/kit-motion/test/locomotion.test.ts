@@ -178,12 +178,16 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     expect(s0.anchorPlatformId).toBe(id('ground'));
     expect(l.navigateToPlatform(id('card'))).toBe(true);
     let climbed = false;
+    // 在地面上走到多远：要整个身子都出了屏幕才换位置（以前走到地面那一头就换，最后一帧半个身子挂在屏幕边上）
+    let farOut = 0;
     const r = runUntil(l, snap, vp, (s) => {
       if (s.stance === 'climbing') climbed = true;
+      if (s.anchorPlatformId === id('ground')) farOut = Math.max(farOut, -s.x, s.x - 1280);
       return s.anchorPlatformId === id('card') && !s.inTransit;
     }, { maxSec: 30 });
     expect(r.ok).toBe(true);
     expect(climbed).toBe(false);
+    expect(farOut).toBeGreaterThanOrEqual(27);
   });
 
   it('站上去身子会压住上面的字：那一截台面不站（分段标题紧贴着下面网格的上沿）', () => {
@@ -208,6 +212,32 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
       // 半身宽约 27：身子左沿不进标题右沿（216）以左
       expect(r.state.x - 27 * 0.8).toBeGreaterThanOrEqual(216 - 0.5);
     }
+  });
+
+  it('按画出来的身体挑站的地方（paintBox）：回形针比身高高三成，代码块末行离台面 86px 也算压字', () => {
+    const snap = createSnapshot({
+      viewport: { width: 412, height: 800 },
+      platforms: [
+        platform('ground', { x: 0, y: 800, width: 412, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }),
+        platform('code', { x: 40, y: 530, width: 160, height: 84 }, { semantic: 'code', climbLeft: false, climbRight: false }),
+        platform('shelf', { x: 20, y: 700, width: 372, height: 60 }),
+      ],
+      walls: [],
+    });
+    const vp = viewportFor(snap);
+    const land = (l: MotionLocomotion): number => {
+      l.spawn(snap, [], vp);
+      settle(l, snap, vp);
+      expect(l.navigateToPlatform(id('shelf'), { anchorRatio: 0 })).toBe(true);
+      const r = runUntil(l, snap, vp, (st) => st.anchorPlatformId === id('shelf') && !st.inTransit, { maxSec: 10 });
+      expect(r.ok).toBe(true);
+      return r.state.x;
+    };
+    // 只按碰撞身高（72）：代码块够不着，站到最左边
+    expect(land(make())).toBeLessThan(120);
+    // 按画出来的 1.32 倍身高：代码块正下方（左右再让 0.8 个画出来的半身宽）不站
+    const tall = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), paintBox: { above: 1.32, halfWidth: 0.58 } });
+    expect(land(tall)).toBeGreaterThanOrEqual(200 + 72 * 0.58 * 0.8 - 0.5);
   });
 
   it('离屏幕边不到一个身宽的卡片侧墙（手机上通栏卡片）：照样爬，但身子收在屏幕里', () => {

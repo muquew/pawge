@@ -14,6 +14,8 @@ export interface LifeMindConfig {
   readonly schedule?: ScheduleTemplate | ScheduleCurve | undefined;
   /** 碰撞身高（scale = 1），用于判断是否压在回避区上；默认 72 */
   readonly heightPx?: number | undefined;
+  /** 画出来的身体有多大（相对 heightPx，见 MotionLocomotionOptions.paintBox）：挑去处时按它判断身子会不会压字；默认与碰撞框相同 */
+  readonly paintBox?: { readonly above: number; readonly halfWidth: number } | undefined;
   /** 长期偏好语义（×1.25）；缺省时从历史到访次数学出来 */
   readonly favoriteSemantic?: PlatformSemantic | undefined;
   /** 各语义的额外兴趣倍率（宠物个性化，例如书签精灵偏 heading / text） */
@@ -97,6 +99,7 @@ export class LifeMind implements MindAdapter {
   readonly #p: Personality;
   readonly #curve: ScheduleCurve;
   readonly #heightPx: number;
+  readonly #paintBox: { readonly above: number; readonly halfWidth: number };
   readonly #favoriteFixed: PlatformSemantic | null;
   readonly #interests: Partial<Readonly<Record<PlatformSemantic, number>>>;
   readonly #intents: ReadonlyArray<IntentDefinition>;
@@ -147,6 +150,7 @@ export class LifeMind implements MindAdapter {
     this.#p = normalizePersonality(config.personality);
     this.#curve = scheduleCurve(config.schedule ?? 'balanced');
     this.#heightPx = config.heightPx ?? 72;
+    this.#paintBox = config.paintBox ?? { above: 1, halfWidth: 0.375 };
     this.#favoriteFixed = config.favoriteSemantic ?? null;
     this.#interests = config.interests ?? {};
     const disabled = new Set<string>(config.disableIntents ?? []);
@@ -712,6 +716,9 @@ export class LifeMind implements MindAdapter {
   #intentContext(ctx: StepCtx, c: number): IntentContext {
     const h = this.#heightPx;
     const bodyRect = (x: number, y: number): Rect2D => ({ x: x - h * 0.375, y: y - h, width: h * 0.75, height: h });
+    const above = h * this.#paintBox.above;
+    const half = h * this.#paintBox.halfWidth;
+    const paintRect = (x: number, y: number): Rect2D => ({ x: x - half, y: y - above, width: half * 2, height: above });
     const favorite = this.#favoriteFixed ?? favoriteOf(this.#semanticCounts);
     return {
       snapshot: ctx.snapshot,
@@ -730,7 +737,7 @@ export class LifeMind implements MindAdapter {
       random: this.#random,
       bodyRect,
       pickInterestingPlatform: (): Platform | null => {
-        const scored = scorePlatforms(ctx.snapshot, this.#explore, { personality: this.#p, favoriteSemantic: favorite, interests: this.#interests, here: { x: ctx.loco.x, y: ctx.loco.y }, anchorId: ctx.loco.anchorPlatformId, bodyRect });
+        const scored = scorePlatforms(ctx.snapshot, this.#explore, { personality: this.#p, favoriteSemantic: favorite, interests: this.#interests, here: { x: ctx.loco.x, y: ctx.loco.y }, anchorId: ctx.loco.anchorPlatformId, bodyRect: paintRect });
         const top = scored.slice(0, 5);
         const total = top.reduce((s, x) => s + x.score, 0);
         if (!(total > 0)) return null;

@@ -12,6 +12,9 @@ export const CHAMELEON_PRIVATE_EXPRESSIONS = ['x-sneaky', 'x-blep'] as const;
  * a pink casque and tail #F89CC0 and a dark violet ink outline #211F30 (>= 3:1 on white; the PaletteRemapper
  * lifts it to >= 3:1 on #111 in dark themes). Rendering: bit-packed pixel frames (src/art/sprite.ts).
  */
+/** How big the drawn sprite is around its feet, in heightPx: the casque is the top, the tail curls out to the sides. */
+export const CHAMELEON_PAINT_BOX = { above: 1.0, halfWidth: 0.58 } as const;
+
 export const CHAMELEON_CHARACTER: CharacterSpec = {
   id: 'chameleon',
   heightPx: 64,

@@ -5,7 +5,7 @@
  */
 import type { LocomotionSnapshot, MindAdapter, PageSnapshot } from '@pawge/contracts';
 import { LifeMind, skillHabitIntent, triggeredSkillIntent, type IntentDefinition } from '@pawge/kit-brain';
-import { CHAMELEON_CHARACTER, CHAMELEON_INTERESTS, CHAMELEON_PERSONALITY } from './character.js';
+import { CHAMELEON_CHARACTER, CHAMELEON_INTERESTS, CHAMELEON_PAINT_BOX, CHAMELEON_PERSONALITY } from './character.js';
 import { CHAMELEON_HABITS, CHAMELEON_REACTIONS } from './skills.js';
 
 /** Annoyance above this makes it want to hide */
@@ -69,6 +69,7 @@ export function createChameleonMind(): MindAdapter {
     personality: CHAMELEON_PERSONALITY,
     schedule: 'balanced',
     heightPx: CHAMELEON_CHARACTER.heightPx,
+    paintBox: CHAMELEON_PAINT_BOX,
     interests: CHAMELEON_INTERESTS,
     intents: CHAMELEON_INTENTS,
     disableIntents: ['peekOccluder', 'performSignatureSkill'],

@@ -91,6 +91,22 @@ export function inkOf(el: Element, r: DOMRect): Ink | null {
   return { l: x0 - r.x, t: y0 - r.y, r: x1 - r.x, b: y1 - r.y, fl: fl - r.x, fr: fr - r.x };
 }
 
+/** 一轮扫描最多记这么多处“当不了台面的字”（表格、长列表里每格都是小字，记多了只拖慢扫描） */
+const MAX_BARE_TEXT = 160;
+/** 比这高的就不是“一个小标签”了（多半是外层容器里夹着几个散字） */
+const BARE_TEXT_MAX_HEIGHT = 96;
+/** 直接子节点最多看这么多个 */
+const OWN_TEXT_MAX_CHILDREN = 16;
+
+/** 元素自己带字：直接子文本节点里有非空白字符；段落类标签（textTags）里任何一层的字都算 */
+export function hasOwnText(el: Element, textTags: boolean): boolean {
+  let n = 0;
+  for (let c = el.firstChild; c && n < OWN_TEXT_MAX_CHILDREN; c = c.nextSibling, n++) {
+    if (c.nodeType === 3 && /\S/.test(c.nodeValue ?? '')) return true;
+  }
+  return textTags && /\S/.test(el.textContent ?? '');
+}
+
 interface Ctx {
   readonly scroller: Scroller | null;
   readonly fixed: boolean;
@@ -145,6 +161,7 @@ export class Scanner {
   #stack: Frame[] = [];
   #measured = 0;
   #pass = 0;
+  #bareTextCount = 0;
   #pageBg: RGBA = [255, 255, 255, 255];
   readonly #styles = new WeakMap<Element, CSSStyleDeclaration>();
 
@@ -171,6 +188,7 @@ export class Scanner {
     const doc = this.#win.document;
     this.#pass++;
     this.#measured = 0;
+    this.#bareTextCount = 0;
     this.#stack = [];
     this.#pageBg = this.#computePageBg();
     const body = doc.body as Element | null;
@@ -181,6 +199,7 @@ export class Scanner {
   enqueueSubtree(root: Element): void {
     if (!root.isConnected || this.#skipped(root)) return;
     const ctx = this.#contextFor(root);
+    if (this.#stack.length === 0) this.#bareTextCount = 0;
     if (ctx) this.#stack.push({ el: root, ctx });
   }
 
@@ -213,6 +232,7 @@ export class Scanner {
     e.dirty = false;
     // 尺寸变了，文字随之重排：字的范围也重量
     if (e.platform?.ink) e.platform = { ...e.platform, ink: inkOf(el, r) ?? e.platform.ink };
+    if (e.bareText) e.bareText = inkOf(el, r) ?? e.bareText;
     const s = this.#w.scrollerByElement.get(el);
     if (s) this.#measureScroller(s, el, r);
   }
@@ -335,13 +355,22 @@ export class Scanner {
     const front = el.getAttribute('data-pawge-occluder') === 'front' || ((fixed || sticky) && area <= vpArea * FRONT_OCCLUDER_MAX_AREA && bg[3] >= 217 && r.width >= vp.width * 0.4);
     const peekable = isPlatformCandidate && bg[3] >= 217 && r.height >= 48 && r.width >= 64 && !fixed;
 
+    // 当不了台面的字（页脚栏目名这种 14px 高的小标题、并排的小字）：记下字的范围，宠物身子和气泡都让开
+    const bare =
+      !isPlatformCandidate && avoid === null && !floating && !fixed && !ctx.inInput && !isOverlay && tag !== 'BODY' && style.display !== 'inline' &&
+      this.#bareTextCount < MAX_BARE_TEXT && r.height <= BARE_TEXT_MAX_HEIGHT && hasOwnText(el, INK_TAGS.has(tag))
+        ? inkOf(el, r)
+        : null;
+    if (bare) this.#bareTextCount++;
+
     let entity: Entity | null = null;
-    if (avoid !== null || floating || (isPlatformCandidate && !duplicate) || front || peekable || sticky) {
+    if (avoid !== null || floating || (isPlatformCandidate && !duplicate) || front || peekable || sticky || bare) {
       entity = this.#ensureEntity(el, r, ctx.scroller, fixed, sticky, ctx.sticky);
       const was = entity.avoid;
       entity.avoid = floating ? 'floatingWidget' : avoid;
       if (entity.avoid === 'keepClear' && was !== 'keepClear') this.#w.forgetInside(el);
       entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, sensitive || noFx || ctx.inInput, vp) : null;
+      entity.bareText = bare;
       entity.occluder = front || peekable ? { zOrder: this.#zOrder(style, fixed), alwaysFront: front, borderRadius: borderRadius(style) } : null;
     }
 
@@ -371,7 +400,7 @@ export class Scanner {
     let e = this.#w.byElement.get(el);
     if (!e) {
       const id = this.#w.registrar.register(el);
-      e = { id, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, occluder: null, avoid: null, near: true, dirty: false, seenPass: this.#pass, stickyHost };
+      e = { id, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, bareText: null, occluder: null, avoid: null, near: true, dirty: false, seenPass: this.#pass, stickyHost };
       this.#w.byElement.set(el, e);
       this.#w.entities.set(id, e);
       this.#w.observe(el);

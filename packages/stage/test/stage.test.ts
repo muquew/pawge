@@ -494,6 +494,38 @@ describe('DefaultChrome 气泡避开正文', () => {
   });
 });
 
+describe('DefaultChrome 气泡连短链接也让开', () => {
+  it('左边一个链接的末尾两个字（只占气泡面积的几十分之一）：必说的话挪开；可省的闲话跟着走到它上面就收起', () => {
+    const proto = HTMLElement.prototype;
+    const ow = Object.getOwnPropertyDescriptor(proto, 'offsetWidth');
+    const oh = Object.getOwnPropertyDescriptor(proto, 'offsetHeight');
+    Object.defineProperty(proto, 'offsetWidth', { configurable: true, get(this: HTMLElement) { return this.classList.contains('pawge-bubble') ? 120 : 800; } });
+    Object.defineProperty(proto, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.classList.contains('pawge-bubble') ? 30 : 800; } });
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const chrome = new DefaultChrome();
+    try {
+      chrome.mount(layer);
+      // 居中时气泡左沿在 340：链接的最后 12px 落在气泡左下角
+      const link = { x: 240, y: 252, width: 112, height: 19 };
+      chrome.showBubble({ slotId: 'm', anchorX: 400, anchorY: 300, text: '拖我、戳我都行', theme: 'light', durationMs: 0, keepOff: [link] }, []);
+      const must = layer.querySelector<HTMLElement>('.pawge-bubble[data-slot="m"]');
+      expect(parseFloat(must?.style.left ?? 'NaN')).toBeGreaterThanOrEqual(link.x + link.width);
+      chrome.hideBubble('m');
+      chrome.showBubble({ slotId: 'q', anchorX: 420, anchorY: 300, text: '嗯……', theme: 'light', durationMs: 0, optional: true, keepOff: [link] }, []);
+      expect(layer.querySelector('.pawge-bubble[data-slot="q"][data-shown]')).not.toBeNull();
+      // 宠物往左走了 30px：气泡左沿压到链接末尾的字上，闲话收起
+      chrome.moveBubble('q', 390, 300, [link]);
+      expect(layer.querySelector('.pawge-bubble[data-slot="q"][data-shown]')).toBeNull();
+    } finally {
+      chrome.dispose();
+      layer.remove();
+      if (ow) Object.defineProperty(proto, 'offsetWidth', ow);
+      if (oh) Object.defineProperty(proto, 'offsetHeight', oh);
+    }
+  });
+});
+
 describe('DefaultChrome 键盘与焦点（蓝图 3.5）', () => {
   it('打开时焦点移入，方向键遍历，Esc 关闭并把焦点还给打开前的元素', () => {
     const layer = document.createElement('div');

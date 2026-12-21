@@ -3,7 +3,7 @@ import { createMotionLocomotion, createVerletChain } from '@pawge/kit-motion';
 import { createCanvas2DPipeline, createPixelPuppet, type PixelPackV1 } from '@pawge/kit-render-2d';
 import { createModularPet, type ModularPet } from '@pawge/kit-skills';
 import { buildChameleonPixelPack } from './art/sprite.js';
-import { CHAMELEON_CHARACTER, CHAMELEON_META, CHAMELEON_POSE_STYLE, CHAMELEON_VOICE } from './character.js';
+import { CHAMELEON_CHARACTER, CHAMELEON_META, CHAMELEON_PAINT_BOX, CHAMELEON_POSE_STYLE, CHAMELEON_VOICE } from './character.js';
 import { createChameleonMind, createChameleonStyle } from './mind.js';
 import { createChameleonSkills } from './skills.js';
 
@@ -47,7 +47,7 @@ export function createChameleonConfig(): ModularPetConfig {
     character,
     createPuppet: createChameleonPuppet,
     // it never breaks into a run on its own, however far it goes: only a fright (a 'run' decision) makes it hurry
-    createLocomotion: () => createMotionLocomotion({ heightPx: character.heightPx, walkPulse: chameleonWalkPulse, params: { runDistancePx: Number.POSITIVE_INFINITY, climbViewportWalls: false } }),
+    createLocomotion: () => createMotionLocomotion({ heightPx: character.heightPx, paintBox: CHAMELEON_PAINT_BOX, walkPulse: chameleonWalkPulse, params: { runDistancePx: Number.POSITIVE_INFINITY, climbViewportWalls: false } }),
     createMind: createChameleonMind,
     createRenderPipeline: createChameleonPipeline,
     skills: createChameleonSkills(),

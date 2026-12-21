@@ -49,8 +49,9 @@ export interface Rig {
   back: number;
   /** Turned toward where it faces, 0 = as the gaze solver says, 1 = nearly edge-on (in profile against a wall). */
   side: number;
-  /** Near arm's drawn length, 1 = full; shorter when it points at the viewer (a forearm propping the chin). */
+  /** Arms' drawn length, 1 = full; shorter when one points at the viewer (a forearm propping the chin). */
   nLen: number;
+  fLen: number;
   /** Arms: shoulder angle from hanging (0) out and up (pi = overhead); elbow adds to it. Near = trailing side. */
   nA: number;
   nE: number;
@@ -77,7 +78,7 @@ export interface Rig {
 
 type RigKey = keyof Rig;
 export const RIG_KEYS: ReadonlyArray<RigKey> = [
-  'dx', 'dy', 'rot', 'sx', 'sy', 'fold', 'bow', 'bend', 'back', 'side', 'nLen',
+  'dx', 'dy', 'rot', 'sx', 'sy', 'fold', 'bow', 'bend', 'back', 'side', 'nLen', 'fLen',
   'nA', 'nE', 'fA', 'fE', 'nFx', 'nFy', 'fFx', 'fFy', 'curl', 'tuck', 'cover', 'look', 'hook', 'clip',
 ];
 
@@ -93,6 +94,7 @@ export const REST: Rig = {
   back: 0,
   side: 0,
   nLen: 1,
+  fLen: 1,
   nA: 0.2,
   nE: 0.15,
   fA: 0.2,
@@ -362,26 +364,30 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     markers: [{ marker: 'footDown', at: 0.5 }],
     rig: ({ ph }) => {
       // Hand over hand up the wall it faces, seen side-on: the card turns nearly edge-on to the wall and both
-      // hands are on the wall side, the far one reaching up past the head while the near one crosses in front at
-      // the waist (under the face) to grip lower, then they trade; the opposite foot steps up. Arms out on both
-      // sides of a card facing the viewer read as waving, so neither ever points away from the wall
+      // hands are on the wall side, the far one out past its own edge and the near one crossed in front (under the
+      // face). Arms out on both sides of a card facing the viewer read as waving, so neither ever points away from
+      // the wall. The hands trade every half cycle, one reaching up past the head while the other pulls down to
+      // the chest; at each reach the opposite knee comes up to step, and each pull lifts the whole body (two bobs a
+      // cycle). The turn never changes, so every frame faces the same way
       const a = Math.cos(ph * TAU);
+      const reachN = (1 + a) / 2;
+      const pull = Math.abs(Math.sin(ph * TAU));
       const up = Math.max(0, a);
       const dn = Math.max(0, -a);
       return R({
         side: 0.85,
-        rot: 0.16,
+        rot: 0.16 + 0.03 * a,
         bow: 0.1,
-        bend: 0.04 * a,
-        dy: -1.2 * Math.abs(Math.sin(ph * TAU)),
-        nA: -1.75 + 0.2 * a,
+        bend: 0.05 * a,
+        dy: -5 * pull,
+        nA: -1.2 - 1.55 * reachN,
         nE: 0,
-        fA: 2.45 + 0.35 * a,
+        fA: 1.2 + 1.65 * (1 - reachN),
         fE: 0,
-        nFx: 2 + 2 * dn,
-        nFy: -1 - 6 * dn,
-        fFx: 3 + 2 * up,
-        fFy: -1 - 6 * up,
+        nFx: 2 + 3 * dn,
+        nFy: -1 - 13 * dn,
+        fFx: 3 + 3 * up,
+        fFy: -1 - 13 * up,
       });
     },
   },
@@ -520,11 +526,12 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     cycle: 2.4,
     loop: true,
     // Reading the line it stands on (it has no book of its own: both hands up in front read as folded arms):
-    // bowed right over the words, eyes down, chin propped on one hand and the other pointing down at the line,
-    // the finger running along it and hopping back at the end of each pass; it sways along with the finger
+    // bowed right over the words, eyes down, chin propped on the ribbon-side hand (crossed in front, foreshortened)
+    // and the other arm out on the open side pointing down at the line ahead of its feet, clear of the ribbon. The
+    // finger runs out along the line and hops back at the end of each pass; it sways along with the finger
     rig: ({ ph: pass }) => {
       const run = pass < 0.82 ? pass / 0.82 : 1 - smooth((pass - 0.82) / 0.18);
-      return R({ bow: 0.42 + 0.04 * Math.sin(pass * Math.PI), look: 1, rot: 0.05 + 0.04 * run, dx: 0.4 + 1.2 * run, bend: -0.1, nA: -1.95, nE: 0, nLen: 0.66, fA: 0.38 + 0.22 * run, fE: 0, sy: 0.98, nFx: -1.2, fFx: 2.4, fFy: -0.6 });
+      return R({ bow: 0.42 + 0.04 * Math.sin(pass * Math.PI), look: 1, rot: 0.05 + 0.04 * run, dx: 0.4 + 1.2 * run, bend: -0.1, fA: -1.52, fE: 0, fLen: 0.5, nA: 0.36 + 0.36 * run, nE: -0.4 - 0.1 * run, sy: 0.98, nFx: -1.2, fFx: 2.4, fFy: -0.6 });
     },
   },
   shrug: {

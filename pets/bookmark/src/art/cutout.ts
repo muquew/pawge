@@ -704,11 +704,12 @@ function drawArm(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame, near: boolea
   const rotation = near ? phi - ARM_REST[name] : -(phi - ARM_REST[name]);
   ctx.rotate(rotation);
   ctx.scale(lerp(1, f.width, 0.35), 1);
-  if (near && r.nLen !== 1) {
+  const len = near ? r.nLen : r.fLen;
+  if (len !== 1) {
     // foreshortened along the arm's own drawn direction, about the shoulder
     const along = ARM_REST[name];
     ctx.rotate(along);
-    ctx.scale(1, r.nLen);
+    ctx.scale(1, len);
     ctx.rotate(-along);
   }
   part(ctx, pen, name, px, py);

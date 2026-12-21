@@ -302,9 +302,11 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     markers: [{ marker: 'footDown', at: 0 }, { marker: 'footDown', at: 0.4 }],
     rig: ({ ph }) => {
       // A real stride: the feet reach well apart (paper legs can't bend, so the step is in the spread), the card
-      // leans into the step, rises over the passing foot and sways at the waist; the arms swing against the legs
-      const g = gait(ph, 9, 6, 3, 1.0, 0.14);
-      return { ...g, bow: 0.12, bend: 0.12 * Math.sin(ph * TAU), dx: 1.2 * Math.sin(ph * TAU), nE: g.nE + 0.2, fE: g.fE + 0.2 };
+      // leans into the step, rises over the passing foot and sways at the waist. The arms are cut-outs on the
+      // card's edges, so a swing turns them out to the side: kept small and loose they read as a stroll, past
+      // about 45° they stick out like a scarecrow's
+      const g = gait(ph, 9, 6, 3, 0.42, 0.14);
+      return { ...g, bow: 0.12, bend: 0.12 * Math.sin(ph * TAU), dx: 1.2 * Math.sin(ph * TAU), nE: 0.12, fE: 0.12 };
     },
   },
   run: {
@@ -314,18 +316,19 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     markers: [{ marker: 'footDown', at: 0 }, { marker: 'footDown', at: 0.25 }],
     rig: ({ ph }) => {
       // Flat out: a long bounding stride with both feet off the page at the top, the card pitched well forward,
-      // elbows bent and pumping
-      const g = gait(ph, 12.5, 10, 5, 1.35, 0.26);
-      return { ...g, nE: g.nE + 1.2, fE: g.fE + 1.2, bow: 0.22, dy: g.dy - 2.5 * Math.abs(Math.sin(ph * TAU)), sy: 1 + 0.05 * Math.abs(Math.cos(ph * TAU)) };
+      // the arms pumping short and quick close to the body (a wide swing would flap them up like wings)
+      const g = gait(ph, 12.5, 10, 5, 0.42, 0.26);
+      return { ...g, nA: g.nA - 0.1, fA: g.fA - 0.1, nE: 0.25, fE: 0.25, bow: 0.22, dy: g.dy - 2.5 * Math.abs(Math.sin(ph * TAU)), sy: 1 + 0.05 * Math.abs(Math.cos(ph * TAU)) };
     },
   },
   jump: {
     cycle: 0.6,
     loop: false,
-    // Springs off its fold: still folded for a beat as it leaves the page, then stretched out, arms up
+    // Springs off its fold: still folded for a beat as it leaves the page, then stretched out, the leading arm
+    // reaching up for where it will land and the other swung back for balance (both straight up reads as a cheer)
     rig: ({ u }) => {
       const spring = 1 - smooth(u / 0.22);
-      return R({ sy: 1.06 - 0.04 * u - 0.12 * spring, sx: 0.95 + 0.08 * spring, fold: 0.3 * spring, nA: 2.4 - 1.4 * spring, fA: 2.6 - 1.4 * spring, nE: 0.3, fE: 0.3, nFx: -2, nFy: -7 + 4 * spring, fFx: 3, fFy: -9 + 5 * spring, bow: -0.08 + 0.12 * spring, dy: -2 });
+      return R({ sy: 1.06 - 0.04 * u - 0.12 * spring, sx: 0.95 + 0.08 * spring, fold: 0.3 * spring, nA: 0.45 - 0.2 * spring, fA: 2.15 - 1.3 * spring, nE: 0.15, fE: 0.2, rot: 0.06 * (1 - spring), nFx: -2, nFy: -7 + 4 * spring, fFx: 3, fFy: -9 + 5 * spring, bow: -0.08 + 0.12 * spring, dy: -2 });
     },
   },
   fall: {
@@ -352,7 +355,10 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     gait: true,
     markers: [{ marker: 'footDown', at: 0.5 }],
     rig: ({ ph }) => {
-      // Hand over hand: one arm reaches high while the opposite knee comes up; the paper leans into the wall
+      // Hand over hand up the wall it faces: both arms stay up on the wall side, one reaching high while the
+      // other pulls down to the shoulder, and the opposite foot steps up; the paper leans into the wall. The near
+      // arm hangs off the far edge of the card from the wall, so it reaches over the top of the head (an arm out
+      // the other way would read as waving)
       const a = Math.cos(ph * TAU);
       const up = Math.max(0, a);
       const dn = Math.max(0, -a);
@@ -361,10 +367,10 @@ const POSES: Readonly<Record<string, PoseDef>> = {
         bow: 0.14,
         bend: 0.05 * a,
         dy: -1.2 * Math.abs(Math.sin(ph * TAU)),
-        nA: 2.5 + 0.55 * a,
-        nE: 0.1 + 0.5 * dn,
-        fA: 2.5 - 0.55 * a,
-        fE: 0.1 + 0.5 * up,
+        nA: 2.82 + 0.2 * a,
+        nE: 0.05,
+        fA: 2.35 - 0.45 * a,
+        fE: 0.1 + 0.45 * up,
         nFx: 1 + 2 * dn,
         nFy: -1 - 6 * dn,
         fFx: 3 + 2 * up,
@@ -504,11 +510,15 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     rig: ({ ph }) => R({ bow: 0.1, bend: 0.12 + 0.03 * wave(ph), fA: 2.25, fE: 1.95, nA: 0.2, rot: 0.03 }),
   },
   read: {
-    cycle: 3.2,
+    cycle: 2.4,
     loop: true,
-    // Nose in a book: the top of the card bowed right over, eyes down, both hands up in front holding the page
-    // open, one foot crossed behind the other and the weight back on the heels
-    rig: ({ ph }) => R({ bow: 0.46 + 0.05 * Math.max(0, wave(ph)), look: 1, rot: -0.06, dx: -0.8, bend: 0.06, nA: -0.7, nE: -1.05, fA: -0.62, fE: -1.15, sy: 0.98, nFx: 2.8, fFx: -2.4, fFy: -0.8 }),
+    // Reading the line it stands on (it has no book of its own: both hands up in front read as folded arms):
+    // bowed right over the words, eyes down, chin propped on one hand and the other pointing down at the line,
+    // the finger running along it and hopping back at the end of each pass; it sways along with the finger
+    rig: ({ ph: pass }) => {
+      const run = pass < 0.82 ? pass / 0.82 : 1 - smooth((pass - 0.82) / 0.18);
+      return R({ bow: 0.42 + 0.04 * Math.sin(pass * Math.PI), look: 1, rot: 0.05 + 0.04 * run, dx: 0.4 + 1.2 * run, bend: 0.06, nA: -1.25, nE: -1.35, fA: 0.3 + 0.35 * run, fE: 0.25, sy: 0.98, nFx: -1.2, fFx: 2.4, fFy: -0.6 });
+    },
   },
   shrug: {
     cycle: 1.1,

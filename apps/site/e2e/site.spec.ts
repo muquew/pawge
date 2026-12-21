@@ -156,6 +156,9 @@ test('首页控制栏：切换效果深度与宠物，换页后沿用', async ({
   await form.evaluate((el) => {
     el.scrollIntoView({ block: 'center' });
   });
+  // 设置默认收起
+  await expect(form.locator('select[name="domEffects"]')).toBeHidden();
+  await form.locator('summary').click();
   await form.locator('select[name="domEffects"]').selectOption('overlay-only');
   await form.locator('input[name="pet"][value="chameleon"]').uncheck();
   // 每次改动都异步落到宠物上再写入本机：等两次改动都落盘

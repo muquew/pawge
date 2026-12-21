@@ -237,8 +237,6 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .hero-sub { max-width: 24em; }
 :lang(zh-CN) .hero-sub { max-width: 16.4em; }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.hero-npm { color: var(--ink-3); font: 14.5px/1 var(--mono); }
-.hero-npm code { padding: 0; background: none; box-shadow: none; color: var(--ink-2); user-select: all; -webkit-user-select: all; }
 
 /* ───────── home: the trick bar ───────── */
 .trick-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px clamp(28px, 3.6vw, 56px); align-items: start; margin-top: clamp(28px, 2.6vw, 40px); padding-top: clamp(18px, 1.6vw, 22px); border-top: 1.5px solid var(--ink); }
@@ -276,8 +274,14 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .trick[aria-busy="true"] { background: var(--mark); box-shadow: inset 0 0 0 1.5px var(--ink), 3px 3px 0 0 var(--ink); color: var(--mark-ink); transform: translate(-1px, -1px); }
 .trick:disabled { cursor: default; color: var(--ink-3); background: transparent; box-shadow: inset 0 0 0 1px var(--rule); transform: none; }
 
-.controls { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding-top: 18px; border-top: 1px solid var(--rule); }
-.controls fieldset { display: contents; }
+.controls { grid-column: 1 / -1; padding-top: 12px; border-top: 1px solid var(--rule); }
+/* Settings stay folded away: the trick buttons are what the section is about */
+.controls summary { display: inline-flex; align-items: center; gap: 8px; height: 36px; color: var(--ink-2); font: 600 14.5px/1 var(--font-ui); cursor: pointer; list-style: none; user-select: none; }
+.controls summary::-webkit-details-marker { display: none; }
+.controls summary::after { content: ""; width: 11px; height: 11px; background: url("/images/chevron.svg") no-repeat center / 11px; transition: transform 0.15s var(--ease); }
+.controls details[open] summary::after { transform: rotate(180deg); }
+.controls summary:hover { color: var(--ink); }
+.controls fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; min-width: 0; margin: 0; padding: 8px 0 4px; border: 0; }
 .controls legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .control-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .controls .label { margin-right: 4px; font-size: 14px; }
@@ -300,7 +304,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   cursor: pointer;
 }
 
-@media (prefers-color-scheme: dark) { .select select { background-image: url("/images/chevron-dark.svg"); } }
+@media (prefers-color-scheme: dark) { .select select, .controls summary::after { background-image: url("/images/chevron-dark.svg"); } }
 
 /* The extension page's console screenshot, beside the list of what it does */
 .prose .popup-shot { float: right; width: min(300px, 42%); height: auto; margin: 4px 0 28px 36px; border-radius: 16px; box-shadow: var(--lift-2); }
@@ -331,7 +335,8 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
    or sits on the note. 76px, so the chameleon (about 66px tall) stands on one without its crest touching the one above */
 .sp-side { display: grid; row-gap: 76px; align-content: start; padding-top: 40px; }
 .sp-main .sp-code { margin-top: 28px; }
-@media (max-width: 760px) { .sp-side { row-gap: 76px; padding-top: 48px; } }
+/* 窄屏：卡片一行，便签和徽章并排一行，少一截空白 */
+@media (max-width: 760px) { .sp-side { grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 24px; row-gap: 76px; padding-top: 48px; } .sp-card { grid-column: 1 / -1; } }
 .sp-card { padding: 22px; border-radius: var(--radius); background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule); }
 .sp-card h4 { font: 700 18px/1.3 var(--font-ui); }
 .sp-card p { margin-top: 8px; color: var(--ink-2); font-size: 15.5px; line-height: 1.6; }
@@ -347,8 +352,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   box-shadow: 3px 3px 0 0 var(--ink);
 }
 :lang(en) .sp-note { font-weight: 700; font-size: 19px; letter-spacing: -0.02em; }
-.sp-badges { display: flex; gap: 12px; }
-.sp-badges img { width: 52px; height: 52px; }
+.sp-badge { justify-self: start; width: 52px; height: 52px; }
 .sp-code { padding: 14px 16px; border-radius: 12px; background: var(--ink); color: var(--paper); font: 14px/1.6 var(--mono); overflow-x: auto; }
 .sp-code code { background: none; box-shadow: none; padding: 0; color: inherit; }
 
@@ -381,6 +385,13 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .resident-strip { display: flex; align-items: flex-end; justify-content: center; gap: clamp(14px, 2.4vw, 30px); min-height: 100px; margin: 0 0 36px; padding-top: 22px; border-top: 1px solid var(--stage-rule); }
 .resident-strip img { min-width: 0; max-width: calc(25% - 10px); height: auto; opacity: 0.9; }
 .resident-strip img.pixel { max-width: none; }
+/* 手机上住客卡片收紧：立绘小一号，不再一张占满一屏 */
+@media (max-width: 860px) { .resident { min-height: 0; } }
+@media (max-width: 480px) {
+  .resident .art { padding: 4px 0 30px; }
+  .resident .art::after { bottom: 22px; }
+  .resident .art img:not(.pixel) { width: min(58%, 220px); height: auto; }
+}
 @media (max-width: 480px) { .resident-strip img:nth-child(4) { display: none; } }
 .stage-band { padding-block: clamp(40px, 5vw, 72px); }
 
@@ -747,9 +758,8 @@ dialog p, .pg-modal p { margin-bottom: 18px; color: var(--ink-2); }
 
 /* ───────── motion ───────── */
 @media (prefers-reduced-motion: no-preference) {
-  .hero-copy > *, .hero-window { animation: rise 0.9s var(--ease) both; }
+  .hero-copy > * { animation: rise 0.9s var(--ease) both; }
   .hero-copy > :not(h1) { animation-delay: 0.08s; }
-  .hero-window { animation-delay: 0.16s; }
   .hl::before { animation: swipe 0.7s 0.45s var(--ease) both; transform-origin: left center; }
 }
 /* Position only, never opacity: axe measures contrast mid-animation */

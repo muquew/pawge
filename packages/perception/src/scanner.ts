@@ -6,6 +6,7 @@ import {
   borderRadius,
   clipsContent,
   domCapabilitiesOf,
+  hasVisibleSides,
   hasVisualBox,
   isRendered,
   isScroller,
@@ -30,6 +31,8 @@ const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE', 'NOSCR
 /** 不需要底色边框也算平台的块级语义元素 */
 const BLOCK_PLATFORM_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'IMG', 'SVG', 'PICTURE', 'CANVAS', 'TABLE', 'FIGURE', 'BUTTON', 'SUMMARY', 'DT', 'DD', 'HR']);
 const REPLACED = new Set(['IMG', 'SVG', 'CANVAS', 'PICTURE', 'VIDEO', 'IFRAME', 'OBJECT', 'EMBED']);
+/** 子元素顶边在外层台面顶边下面不到这么多像素，就不另算一块台面（宠物站在那上面会陷进外层的上沿） */
+const NESTED_TOP_SNAP_PX = 14;
 /** 没有可见外框时只算字的文字块（见 PlatformInfo.ink）；表格、插图、分隔线等结构元素照元素框算 */
 const INK_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'DT', 'DD', 'SUMMARY', 'BUTTON']);
 /** 量字时最多走多少个节点：再多就是个大容器，照元素框算 */
@@ -257,11 +260,17 @@ export class Scanner {
       if (!fixed && this.#style(cur).position === 'fixed') fixed = true;
     }
     let sticky: Entity | null = null;
-    for (let cur = parentAcrossShadow(el), depth = 0; cur && depth < 64 && !sticky; cur = parentAcrossShadow(cur), depth++) {
+    let platformTop: Ctx['platformTop'] = null;
+    for (let cur = parentAcrossShadow(el), depth = 0; cur && depth < 64 && (!sticky || !platformTop); cur = parentAcrossShadow(cur), depth++) {
       const e = this.#w.byElement.get(cur);
-      if (e?.sticky === true) sticky = e;
+      if (!sticky && e?.sticky === true) sticky = e;
+      // 最近的平台祖先：子树单独重扫时也要和整页扫描一样，跟它比顶边（否则窗口里的地址框单独扫到时成了另一块台面）
+      if (!platformTop && e?.platform) {
+        const r = cur.getBoundingClientRect();
+        platformTop = { y: r.top, x0: r.left, x1: r.right };
+      }
     }
-    return { scroller, fixed, sensitive, noFx, inInput, sticky, platformTop: null };
+    return { scroller, fixed, sensitive, noFx, inInput, sticky, platformTop };
   }
 
   #visit(frame: Frame, vp: { readonly width: number; readonly height: number }): void {
@@ -317,7 +326,9 @@ export class Scanner {
       (style.display !== 'inline' || REPLACED.has(tag)) &&
       (BLOCK_PLATFORM_TAGS.has(tag) || hasVisualBox(style) || el.hasAttribute('data-pawge-perch') || el.hasAttribute('data-pawge-material') || el.hasAttribute('data-pawge-cue') || el.getAttribute('role') === 'button') &&
       !(r.width >= vp.width * 0.95 && r.height >= vp.height * 0.9 && !hasVisualBox(style));
-    const duplicate = ctx.platformTop !== null && Math.abs(ctx.platformTop.y - r.top) < 3 && r.left >= ctx.platformTop.x0 - 1 && r.right <= ctx.platformTop.x1 + 1;
+    // 顶边和外层台面重合，或只在它下面几像素（窗口标题栏里的地址框）：站上去脚就陷在外层的上沿里，算同一块台面
+    const below = ctx.platformTop === null ? 0 : r.top - ctx.platformTop.y;
+    const duplicate = ctx.platformTop !== null && below > -3 && below < NESTED_TOP_SNAP_PX && r.left >= ctx.platformTop.x0 - 1 && r.right <= ctx.platformTop.x1 + 1;
 
     const sticky = style.position === 'sticky';
     const bg = background(style);
@@ -453,8 +464,8 @@ export class Scanner {
         compositeAdd: this.#w.compositeAdd,
         solidBackground: surface[3] >= 250,
       }),
-      // 看不见外框的文字块没有墙可爬
-      climbable: ink === null && r.height >= 40 && r.width >= 48,
+      // 看不见外框的文字块、只有一道横线的条目没有墙可爬
+      climbable: ink === null && perchAttr !== 'never' && r.height >= 40 && r.width >= 48 && hasVisibleSides(style),
       ink,
     };
   }

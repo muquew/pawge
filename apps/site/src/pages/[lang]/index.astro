@@ -43,7 +43,6 @@ const manners = zh
             <a class="btn primary" href={href(lang, 'docs/start/')}>{zh ? '装进我的网站' : 'Add it to my site'}</a>
             <a class="btn" href={href(lang, 'extension/')}>{zh ? '安装浏览器扩展' : 'Get the extension'}</a>
           </div>
-          <p class="hero-npm"><code>npm i @pawge/sdk</code></p>
         </div>
 
         <div class="window hero-window" data-pawge-perch="preferred">
@@ -69,11 +68,7 @@ const manners = zh
                 <p>{zh ? '折过的角即使抚平，也会留下一道浅浅的线。' : 'A smoothed-out fold still leaves a faint line.'}</p>
               </section>
               <p class="sp-note" id="t-note" data-pawge-perch="preferred">{zh ? '记得把这页读完。' : 'Finish this page.'}</p>
-              <div class="sp-badges" aria-label={zh ? '徽章' : 'Badges'}>
-                <img id="t-badge" src="/images/badge-star.svg" alt={zh ? '星星徽章' : 'Star badge'} width="52" height="52" />
-                <img src="/images/badge-leaf.svg" alt={zh ? '叶子徽章' : 'Leaf badge'} width="52" height="52" />
-                <img src="/images/badge-heart.svg" alt={zh ? '爱心徽章' : 'Heart badge'} width="52" height="52" />
-              </div>
+              <img class="sp-badge" id="t-badge" src="/images/badge-star.svg" alt={zh ? '星星徽章' : 'Star badge'} width="52" height="52" />
             </div>
           </article>
         </div>
@@ -96,6 +91,8 @@ const manners = zh
         ))}
         <p class="visually-hidden" id="skill-status" role="status" aria-live="polite"></p>
         <form class="controls" id="pet-controls" hidden aria-labelledby="controls-legend">
+          <details>
+          <summary>{zh ? '设置' : 'Settings'}</summary>
           <fieldset>
             <legend id="controls-legend">{zh ? '设置' : 'Settings'}</legend>
             <div class="control-row">
@@ -113,8 +110,9 @@ const manners = zh
               </label>
               <label class="chip-check"><input type="checkbox" name="muted" />{zh ? '静音' : 'Mute'}</label>
             </div>
-            <p class="visually-hidden" role="status" aria-live="polite" id="controls-status"></p>
           </fieldset>
+          </details>
+          <p class="visually-hidden" role="status" aria-live="polite" id="controls-status"></p>
         </form>
       </div>
     </div>
@@ -126,7 +124,7 @@ const manners = zh
         <h2 id="residents-title" class="h2">{zh ? '两位住客。' : 'Two residents.'}</h2>
       </div>
       <div class="residents">
-        {PETS.map((p) => <Resident pet={p} lang={lang} />)}
+        {PETS.map((p) => <Resident pet={p} lang={lang} strip={false} />)}
       </div>
     </div>
   </section>

@@ -28,6 +28,12 @@ export type StyleView = Pick<
   | 'borderTopWidth'
   | 'borderTopStyle'
   | 'borderTopColor'
+  | 'borderLeftWidth'
+  | 'borderLeftStyle'
+  | 'borderLeftColor'
+  | 'borderRightWidth'
+  | 'borderRightStyle'
+  | 'borderRightColor'
   | 'borderTopLeftRadius'
   | 'boxShadow'
   | 'fontFamily'
@@ -59,10 +65,26 @@ export function background(style: StyleView): RGBA {
   return parseColor(style.backgroundColor) ?? [0, 0, 0, 0];
 }
 
+function line(width: string, lineStyle: string, color: string): boolean {
+  return Number.parseFloat(width) > 0 && lineStyle !== 'none' && lineStyle !== 'hidden' && (parseColor(color)?.[3] ?? 0) > 20;
+}
+
+function filled(style: StyleView): boolean {
+  return background(style)[3] > 12 || (style.boxShadow !== 'none' && style.boxShadow !== '') || style.backgroundImage !== 'none';
+}
+
 export function hasVisualBox(style: StyleView): boolean {
-  const bg = background(style);
-  const border = Number.parseFloat(style.borderTopWidth) > 0 && style.borderTopStyle !== 'none' && (parseColor(style.borderTopColor)?.[3] ?? 0) > 20;
-  return bg[3] > 12 || border || (style.boxShadow !== 'none' && style.boxShadow !== '') || style.backgroundImage !== 'none';
+  return filled(style) || line(style.borderTopWidth, style.borderTopStyle, style.borderTopColor);
+}
+
+/**
+ * 两侧看得见：有底色、投影、背景图，或者左右有边线。
+ * 只有一道上边线的分隔条目（列表的横线）两侧什么都没有，不能当墙爬。
+ * 没有可见外框的结构元素（插图、表格）照旧，由里面的内容决定样子。
+ */
+export function hasVisibleSides(style: StyleView): boolean {
+  if (!hasVisualBox(style)) return true;
+  return filled(style) || line(style.borderLeftWidth, style.borderLeftStyle, style.borderLeftColor) || line(style.borderRightWidth, style.borderRightStyle, style.borderRightColor);
 }
 
 export function borderRadius(style: StyleView): number {

@@ -80,6 +80,46 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     expect(Math.abs((card?.rect.width ?? 0) - rectOf($('#card')).width)).toBeLessThanOrEqual(0.5);
   });
 
+  it('外层台面上沿下面几像素的子元素（标题栏里的地址框）不另算台面，离得远的照常算', async () => {
+    fixture(`
+      <div id="win" style="${CARD};height:260px;padding:0">
+        <div id="bar" style="height:44px;background:#eee"><span id="pill" style="display:inline-block;margin:10px 0 0 60px;width:160px;height:22px;background:#fff;border:1px solid #ccc"></span></div>
+        <button id="btn" style="margin:40px 20px 0;width:90px;height:40px">Go</button>
+      </div>`);
+    r = rig();
+    await r.until((s) => s.platforms.some((p) => p.id === r?.idOf($('#btn'))));
+    expect(r.platformOf($('#win'))).toBeDefined();
+    expect(r.p.getSnapshot().platforms.some((p) => p.id === r?.idOf($('#pill')))).toBe(false);
+    // 后来才插进去的（只重扫标题栏这棵子树）也一样
+    const late = document.createElement('span');
+    late.id = 'late';
+    late.style.cssText = 'display:inline-block;margin:10px 0 0 8px;width:40px;height:22px;background:#fff;border:1px solid #ccc';
+    $('#pill').after(late);
+    const far = document.createElement('div');
+    far.id = 'far';
+    far.style.cssText = 'margin:20px;width:120px;height:30px;background:#ddd';
+    $('#btn').after(far);
+    await r.until((s) => s.platforms.some((p) => p.id === r?.idOf($('#far'))));
+    expect(r.p.getSnapshot().platforms.some((p) => p.id === r?.idOf($('#late')) || p.id === r?.idOf($('#bar')))).toBe(false);
+  });
+
+  it('只有一道横线的条目、标了 perch=never 的插图两侧不是墙', async () => {
+    fixture(`
+      <ul style="list-style:none;margin:40px;padding:0;width:320px">
+        <li id="row" style="border-top:1px solid #222;padding:16px 0;height:80px"><b>One</b> two three four five six seven eight nine ten eleven twelve.</li>
+      </ul>
+      <div id="framed" style="margin:40px;width:320px;height:80px;border:2px solid #222"></div>
+      <canvas id="art" width="200" height="160" data-pawge-perch="never" style="display:block;margin:40px"></canvas>`);
+    r = rig();
+    await r.until((s) => [$('#row'), $('#framed'), $('#art')].every((el) => s.platforms.some((p) => p.id === r?.idOf(el))));
+    const row = r.platformOf($('#row'));
+    expect(row?.walkableSegments.length).toBe(1);
+    expect(row?.climbLeft).toBe(false);
+    expect(row?.climbRight).toBe(false);
+    expect(r.platformOf($('#art'))?.climbLeft).toBe(false);
+    expect(r.platformOf($('#framed'))?.climbLeft).toBe(true);
+  });
+
   it('吸顶页头底下的台面：顶边被页头盖住或紧贴在它下面的那段不能站', async () => {
     fixture(`
       <header id="bar" data-pawge-avoid style="position:fixed;top:0;left:0;width:100%;height:60px;background:#fff;z-index:5"></header>

@@ -128,8 +128,8 @@ test.describe('Chaos & Soak（阶段 5 准出）', () => {
     let rounds = 0;
     let skills = 0;
     while (Date.now() - started < SOAK_MS) {
-      // 两只轮流：书签精灵的抠字与变色龙的舌卷字都是最深一档（代理字块）的技能，打在混沌区被高频重渲染的标题上
-      const [slotId, skillId] = rounds % 2 === 0 ? ['slot-1', 'pluck-glyph'] : ['slot-2', 'tongue-glyph'];
+      // 两只轮流打在混沌区被高频重渲染的标题上：书签精灵盖章，变色龙舌卷字（最深一档：代理字块）
+      const [slotId, skillId] = rounds % 2 === 0 ? ['slot-1', 'stamp'] : ['slot-2', 'tongue-glyph'];
       const stats = await page.evaluate(
         ([id, skill]) => {
           const s = window.__pawgeStudio;

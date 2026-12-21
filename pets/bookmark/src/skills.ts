@@ -1,18 +1,40 @@
 /**
- * 书签精灵的六个技能（蓝图 5.9；名称与起手喊名见 2.5.3）。
- * 每个技能都是五阶段编排（approach → windup → sustain → resolve），效果经 kit-skills 的动词效果器施放，
- * 降级链由效果器按 allowedTier 自动选择：domEffects 关闭、减动效或目标不具备能力时，退到 T0 覆盖层或纯姿态，
- * 表演的节奏、姿态与台词保持完整（5.2）。
+ * The Bookmark Sprite's six skills. Most of them answer something the reader just did, as far as the page shows it
+ * (kit-skills ReaderWatch: geometry and signals only, no page text): finishing a section gets a stamp, stopping to
+ * read closely gets a highlight or the magnifier, coming back to the tab gets the dog-ear it kept for you, and a new
+ * page gets a page-turning somersault. The paper plane is how it travels when where it wants to go is far away.
+ *
+ * Each skill reports a low score when nothing has happened (so the menu and the target picker still work) and a
+ * score of at least TRIGGERED when its moment has come; the mind casts it then (pet.ts, triggeredSkillIntent).
+ * Effects go through the kit's verb effectors, which fall back to the overlay tier or pose-only on their own.
  */
-import type { EntityId, InteractionVerb, PageSnapshot, PlatformSemantic, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
-import { createSkillEffects, pickTarget, type VerbEffects } from '@pawge/kit-skills';
+import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
+import { bubbleAnchor, createSkillEffects, pickTarget, ReaderWatch, readingSpot, sectionEnd, type VerbEffects } from '@pawge/kit-skills';
 import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
-/** 原设定配色：珊瑚红印泥、暖黄荧光（design/petpack.json） */
-export const STAMP_INK = 'rgba(234, 107, 88, 0.88)';
-export const HIGHLIGHT_INK = 'rgba(239, 198, 92, 0.45)';
+/** Vermilion seal ink (the thread's colour) and the brand's highlighter yellow */
+export const STAMP_INK = 'rgba(212, 65, 43, 0.88)';
+export const HIGHLIGHT_INK = 'rgba(255, 225, 74, 0.46)';
+
+/** A skill whose moment has come scores at least this (the mind's trigger threshold is 0.8). */
+export const TRIGGERED = 0.95;
+/** Scores when nothing happened are scaled down to stay well under the trigger threshold. */
+const RESTING = 0.15;
+/** How long each kind of moment stays fresh. */
+const SECTION_FRESH_MS = 20_000;
+const RETURN_FRESH_MS = 12_000;
+const ROUTE_FRESH_MS = 6_000;
+/** Scrolling has to have settled this long before the sprite moves in to stamp. */
+const STAMP_SETTLE_MS = 1_200;
+/** A pause this long on body text is close reading (highlight); on code, a shorter one is enough (magnifier). */
+const CLOSE_READ_MS = 6_000;
+const CODE_READ_MS = 3_500;
+/** After this long without scrolling the reader has probably stepped away; no more reactions to that pause. */
+const PAUSE_STALE_MS = 40_000;
+/** The paper plane is for trips at least this far, sideways. */
+const PLANE_MIN_PX = 320;
 
 const MASS = BOOKMARK_CHARACTER.heightPx / 72;
 
@@ -20,15 +42,15 @@ function platformOf(ctx: SkillExecutionContext, id: EntityId | null = ctx.target
   return id === null ? undefined : ctx.world.getSnapshot().platforms.find((p) => p.id === id);
 }
 
-/** 喊出起手台词（气泡挂在头顶） */
-function call(ctx: SkillExecutionContext, skillId: string): void {
-  const b = ctx.puppet.getBounds();
-  if (b) ctx.world.bubble.show(b.x + b.width / 2, b.y, { key: `skill.${skillId}.call`, durationMs: 1600 });
+/** Call out a line (bubble over the head). */
+function call(ctx: SkillExecutionContext, key: string): void {
+  const a = bubbleAnchor(ctx.puppet);
+  if (a) ctx.world.bubble.show(a.x, a.y, { key, durationMs: 1600 });
 }
 
 /**
- * 走到目标：onto 站上目标（锚定规则只允许 press / mark 作用于脚下平台），
- * below 走到目标下方的某个水平位置（ratio 为目标宽度上的比例）。
+ * Walk to the target: onto stands on it (the anchoring rule only allows press and mark on the platform underfoot),
+ * below walks to a point under it (ratio across its width).
  */
 async function approach(ctx: SkillExecutionContext, how: 'onto' | 'below', ratio = 0.5): Promise<void> {
   const p = platformOf(ctx);
@@ -40,20 +62,13 @@ async function approach(ctx: SkillExecutionContext, how: 'onto' | 'below', ratio
   }
 }
 
-/** 公共骨架：建效果器 → 每阶段之间检查中止 → finally 释放（中止时效果当帧复原） */
+/** Common frame: make the effectors, check for abort between stages, release in finally. */
 function stage(ctx: SkillExecutionContext): { readonly fx: VerbEffects; readonly stopped: () => boolean } {
   return { fx: createSkillEffects(ctx, { massFactor: MASS, voice: BOOKMARK_VOICE }), stopped: () => ctx.signal.aborted };
 }
 
 function semanticIs(...allowed: PlatformSemantic[]): (p: Platform) => boolean {
   return (p) => allowed.includes(p.semantic);
-}
-
-function score(verbs: ReadonlyArray<InteractionVerb>, filter: (p: Platform) => boolean, weight: number, allowAnchored = false): SkillDefinition['scoreSuitability'] {
-  return (snapshot, loco) => {
-    const r = pickTarget(verbs, snapshot, loco, { allowAnchored, filter });
-    return { targetId: r.targetId, score: r.score * weight };
-  };
 }
 
 function only(filter: (p: Platform) => boolean, reasonKey: string): NonNullable<SkillDefinition['canTarget']> {
@@ -63,34 +78,85 @@ function only(filter: (p: Platform) => boolean, reasonKey: string): NonNullable<
   };
 }
 
-/** 踩键回弹：跳上按钮，蓄力后一脚踩下，按钮随脚落下的那一帧下沉、松脚回弹把自己弹起来 */
-function pressKey(): SkillDefinition {
-  const isControl = semanticIs('control');
+/** `id` as a target for these verbs, if the material table and the anchoring rule allow it. */
+function asTarget(verbs: ReadonlyArray<InteractionVerb>, snap: PageSnapshot, loco: LocomotionSnapshot, id: EntityId | undefined, allowAnchored: boolean): EntityId | null {
+  if (id === undefined) return null;
+  return pickTarget(verbs, snap, loco, { allowAnchored, filter: (p) => p.id === id }).targetId;
+}
+
+/**
+ * Scoring for a skill that answers the reader: `moment` says whether its moment has come and where to do it;
+ * otherwise the nearest fitting target at a resting score.
+ */
+function reactive(
+  reader: ReaderWatch,
+  verbs: ReadonlyArray<InteractionVerb>,
+  filter: (p: Platform) => boolean,
+  allowAnchored: boolean,
+  moment: (snap: PageSnapshot) => Platform | null,
+): SkillDefinition['scoreSuitability'] {
+  return (snap, loco) => {
+    reader.observe(snap);
+    const at = moment(snap);
+    const target = at && filter(at) ? asTarget(verbs, snap, loco, at.id, allowAnchored) : null;
+    if (target !== null) return { targetId: target, score: TRIGGERED };
+    const r = pickTarget(verbs, snap, loco, { allowAnchored, filter });
+    return { targetId: r.targetId, score: r.score * RESTING };
+  };
+}
+
+/** Pauses in scrolling, one reaction per pause per skill. */
+class PauseGate {
+  #run = 0;
+  constructor(private readonly reader: ReaderWatch) {}
+  open(snap: PageSnapshot, minMs: number): boolean {
+    const since = snap.signals.msSinceScroll;
+    return this.reader.scrollRuns > this.#run && since >= minMs && since < PAUSE_STALE_MS;
+  }
+  use(): void {
+    this.#run = this.reader.scrollRuns;
+  }
+}
+
+/** Read stamp (signature): when the reader finishes a section at reading pace, runs to its end and stamps it. */
+function stamp(reader: ReaderWatch): SkillDefinition {
+  const ok = semanticIs('heading', 'text');
   return {
-    meta: { id: 'press-key', nameKey: 'skill.press-key.name', cooldownSec: 25, maxTier: 'composite', trigger: 'both', signature: false, userTargeting: true },
-    verbs: ['press'],
-    scoreSuitability: score(['press'], isControl, 0.55, true),
-    canTarget: only(isControl, 'kit.target.semantic'),
+    meta: { id: 'stamp', nameKey: 'skill.stamp.name', cooldownSec: 50, maxTier: 'overlay', trigger: 'both', signature: true, userTargeting: true },
+    verbs: ['mark'],
+    scoreSuitability: reactive(reader, ['mark'], ok, true, (snap) => {
+      const s = reader.sectionPassed;
+      if (!s || reader.now - s.at > SECTION_FRESH_MS || snap.signals.msSinceScroll < STAMP_SETTLE_MS) return null;
+      return sectionEnd(snap, ok);
+    }),
+    canTarget: only(ok, 'reason.stamp.target'),
     async execute(ctx) {
+      if (ctx.origin === 'auto') reader.consume('section');
       const { fx, stopped } = stage(ctx);
       try {
         ctx.setStage('approach');
-        await approach(ctx, 'onto');
+        await approach(ctx, 'below', 0.9);
         if (stopped()) return;
         ctx.setStage('windup');
-        call(ctx, 'press-key');
+        ctx.setPoseAndExpr('read', 'focused');
+        await ctx.waitSeconds(0.8);
+        if (stopped()) return;
+        call(ctx, 'skill.stamp.call');
         ctx.setPoseAndExpr('windup', 'focused');
-        await ctx.waitSeconds(0.45);
+        await ctx.waitSeconds(0.4);
         if (stopped()) return;
         ctx.setStage('sustain');
-        ctx.setPoseAndExpr('stomp', 'happy');
+        ctx.setPoseAndExpr('stomp', 'joy');
         await ctx.waitForMarker('footDown', 0.8);
         if (stopped()) return;
-        await fx.press({ strength: 0.95, rebound: true });
+        const p = platformOf(ctx);
+        const at = p ? { x: p.rect.x + p.rect.width - Math.min(28, p.rect.width * 0.15), y: p.rect.y + p.rect.height / 2 } : undefined;
+        await fx.mark({ kind: 'stamp', drawSec: 0.35, ttlSec: 12, color: STAMP_INK, ...(at ? { at } : {}) });
         if (stopped()) return;
         ctx.setStage('resolve');
-        ctx.setPoseAndExpr('cheer', 'joy');
-        await ctx.waitSeconds(0.6);
+        // hands on hips, chest out
+        ctx.setPoseAndExpr('idle', 'x-proud');
+        await ctx.waitSeconds(1.3);
       } finally {
         fx.dispose();
       }
@@ -98,30 +164,36 @@ function pressKey(): SkillDefinition {
   };
 }
 
-/** 折个书签角：走到纸面卡片右上角，伸手把角折下来，停一会儿再抚平；折痕处留一枚淡淡的压痕（T1 + T0） */
-function foldCorner(): SkillDefinition {
-  const isPaper = (p: Platform): boolean => p.material === 'paper' && p.semantic !== 'heading';
+/** Dog-ear: folds down the corner of the card you were reading; when you come back, smooths it out for you. */
+function foldCorner(reader: ReaderWatch): SkillDefinition {
+  const isPaper = (p: Platform): boolean => p.material === 'paper' && p.semantic !== 'heading' && p.semantic !== 'edge';
   return {
     meta: { id: 'fold-corner', nameKey: 'skill.fold-corner.name', cooldownSec: 45, maxTier: 'composite', trigger: 'both', signature: false, userTargeting: true },
     verbs: ['fold', 'mark'],
-    scoreSuitability: score(['fold'], isPaper, 0.5),
+    scoreSuitability: reactive(reader, ['fold'], isPaper, false, (snap) => {
+      const back = reader.returnedAt;
+      return back !== null && reader.now - back <= RETURN_FRESH_MS ? readingSpot(snap, isPaper) : null;
+    }),
     canTarget: only(isPaper, 'kit.target.material'),
     async execute(ctx) {
+      // Coming back to the tab: the corner it kept for you
+      const welcomeBack = ctx.origin === 'auto' && reader.returnedAt !== null;
+      if (welcomeBack) reader.consume('return');
       const { fx, stopped } = stage(ctx);
       try {
         ctx.setStage('approach');
         await approach(ctx, 'onto', 0.88);
         if (stopped()) return;
         ctx.setStage('windup');
-        call(ctx, 'fold-corner');
-        ctx.setPoseAndExpr('x-adjustClip', 'focused');
+        call(ctx, welcomeBack ? 'skill.fold-corner.return' : 'skill.fold-corner.call');
+        ctx.setPoseAndExpr('x-adjustClip', welcomeBack ? 'happy' : 'focused');
         await ctx.waitSeconds(0.5);
         if (stopped()) return;
         ctx.setStage('sustain');
         ctx.setPoseAndExpr('pull', 'focused');
         await ctx.waitForMarker('grabClose', 0.6);
         if (stopped()) return;
-        await fx.fold({ corner: 'top-right', holdSec: 1.4 });
+        await fx.fold({ corner: 'top-right', holdSec: welcomeBack ? 2.2 : 1.4 });
         if (stopped()) return;
         const p = platformOf(ctx);
         if (p) await fx.mark({ kind: 'shine', at: { x: p.rect.x + p.rect.width - 14, y: p.rect.y + 14 }, drawSec: 0.3, ttlSec: 6 });
@@ -136,74 +208,31 @@ function foldCorner(): SkillDefinition {
   };
 }
 
-/** 抠字颠球：从标题里抠出一个字，抛起、接住、再抛，玩够了原样放回 */
-function pluckGlyph(): SkillDefinition {
-  const isHeading = semanticIs('heading');
-  return {
-    meta: { id: 'pluck-glyph', nameKey: 'skill.pluck-glyph.name', cooldownSec: 70, maxTier: 'proxy', trigger: 'both', signature: false, userTargeting: true },
-    verbs: ['pluck'],
-    scoreSuitability: score(['pluck'], isHeading, 0.45),
-    canTarget: only(isHeading, 'kit.target.semantic'),
-    async execute(ctx) {
-      const { fx, stopped } = stage(ctx);
-      try {
-        ctx.setStage('approach');
-        await approach(ctx, 'below', 0.2);
-        if (stopped()) return;
-        ctx.setStage('windup');
-        call(ctx, 'pluck-glyph');
-        ctx.setPoseAndExpr('grab', 'curious');
-        await ctx.waitForMarker('grabClose', 0.8);
-        if (stopped()) return;
-        ctx.setStage('sustain');
-        // 颠球：抛（release）与接（grabClose）交替，节奏交给姿态片段
-        ctx.setPoseAndExpr('toss', 'joy');
-        const juggle = { done: false };
-        let catching = false;
-        const swap = (async (): Promise<void> => {
-          while (!juggle.done && !stopped()) {
-            await ctx.waitSeconds(0.5);
-            catching = !catching;
-            ctx.setPoseAndExpr(catching ? 'catch' : 'toss', 'joy');
-          }
-        })();
-        await fx.pluck({ juggles: 3, prefer: 'start' });
-        juggle.done = true;
-        await swap;
-        if (stopped()) return;
-        ctx.setStage('resolve');
-        ctx.setPoseAndExpr('cheer', 'happy');
-        await ctx.waitSeconds(0.6);
-      } finally {
-        fx.dispose();
-      }
-    },
-  };
-}
-
-/** 荧光划线：走到一段正文旁，用丝带沿着一行扫过去，留下一道暖黄荧光（T0 印记） */
-function highlight(): SkillDefinition {
+/** Highlighter: when you stop on a paragraph to read it closely, sweeps its ribbon along a line, leaving yellow. */
+function highlight(reader: ReaderWatch): SkillDefinition {
   const isText = semanticIs('text');
+  const pause = new PauseGate(reader);
   return {
-    meta: { id: 'highlight', nameKey: 'skill.highlight.name', cooldownSec: 35, maxTier: 'overlay', trigger: 'auto', signature: false, userTargeting: false },
+    meta: { id: 'highlight', nameKey: 'skill.highlight.name', cooldownSec: 35, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: true },
     verbs: ['mark'],
-    scoreSuitability: score(['mark'], isText, 0.5, true),
+    scoreSuitability: reactive(reader, ['mark'], isText, true, (snap) => (pause.open(snap, CLOSE_READ_MS) ? readingSpot(snap, isText) : null)),
     canTarget: only(isText, 'reason.highlight.target'),
     async execute(ctx) {
+      pause.use();
       const { fx, stopped } = stage(ctx);
       try {
         ctx.setStage('approach');
         await approach(ctx, 'below', 0.1);
         if (stopped()) return;
         ctx.setStage('windup');
-        call(ctx, 'highlight');
+        call(ctx, 'skill.highlight.call');
         ctx.setPoseAndExpr('look', 'x-squint');
         await ctx.waitSeconds(0.6);
         if (stopped()) return;
         ctx.setStage('sustain');
         ctx.setPoseAndExpr('wave', 'focused');
         const p = platformOf(ctx);
-        // 一边划一边沿着这行往右走
+        // walks along the line as it sweeps
         if (p) ctx.locomotion.moveToPoint(p.rect.x + p.rect.width * 0.9);
         await fx.mark({ kind: 'highlight', drawSec: 1.4, ttlSec: 10, color: HIGHLIGHT_INK });
         if (stopped()) return;
@@ -217,62 +246,31 @@ function highlight(): SkillDefinition {
   };
 }
 
-/** 读完盖章（招牌）：读完一段，蹦到标题或段落末尾，“啪”地盖下一枚珊瑚红小印章，得意一下 */
-function stamp(): SkillDefinition {
-  const ok = semanticIs('heading', 'text');
-  return {
-    meta: { id: 'stamp', nameKey: 'skill.stamp.name', cooldownSec: 50, maxTier: 'overlay', trigger: 'both', signature: true, userTargeting: true },
-    verbs: ['mark'],
-    scoreSuitability: score(['mark'], ok, 0.6, true),
-    canTarget: only(ok, 'reason.stamp.target'),
-    async execute(ctx) {
-      const { fx, stopped } = stage(ctx);
-      try {
-        ctx.setStage('approach');
-        await approach(ctx, 'below', 0.9);
-        if (stopped()) return;
-        ctx.setStage('windup');
-        ctx.setPoseAndExpr('read', 'focused');
-        await ctx.waitSeconds(0.8);
-        if (stopped()) return;
-        call(ctx, 'stamp');
-        ctx.setPoseAndExpr('windup', 'focused');
-        await ctx.waitSeconds(0.4);
-        if (stopped()) return;
-        ctx.setStage('sustain');
-        ctx.setPoseAndExpr('stomp', 'joy');
-        await ctx.waitForMarker('footDown', 0.8);
-        if (stopped()) return;
-        const p = platformOf(ctx);
-        const at = p ? { x: p.rect.x + p.rect.width - Math.min(28, p.rect.width * 0.15), y: p.rect.y + p.rect.height / 2 } : undefined;
-        await fx.mark({ kind: 'stamp', drawSec: 0.35, ttlSec: 12, color: STAMP_INK, ...(at ? { at } : {}) });
-        if (stopped()) return;
-        ctx.setStage('resolve');
-        ctx.setPoseAndExpr('cheer', 'x-proud');
-        await ctx.waitSeconds(1.2);
-      } finally {
-        fx.dispose();
-      }
-    },
-  };
-}
-
-/** 放大镜：把头顶的回形针弯成镜环，凑近慢慢扫过一段正文或代码，镜下文字放大 */
-function magnifier(): SkillDefinition {
+/** Magnifier: bends its clip into a lens and slowly reads over the code block (or small print) you stopped on. */
+function magnifier(reader: ReaderWatch): SkillDefinition {
   const ok = semanticIs('text', 'code');
+  const isCode = semanticIs('code');
+  const pause = new PauseGate(reader);
   return {
-    meta: { id: 'magnifier', nameKey: 'skill.magnifier.name', cooldownSec: 40, maxTier: 'composite', trigger: 'user', signature: false, userTargeting: true },
+    meta: { id: 'magnifier', nameKey: 'skill.magnifier.name', cooldownSec: 40, maxTier: 'composite', trigger: 'both', signature: false, userTargeting: true },
     verbs: ['lens'],
-    scoreSuitability: score(['lens'], ok, 0.4),
+    scoreSuitability: reactive(reader, ['lens'], ok, false, (snap) => {
+      if (!pause.open(snap, CODE_READ_MS)) return null;
+      const code = readingSpot(snap, isCode);
+      // only when the code is what's in the middle of the screen
+      const mid = snap.viewport.height * 0.45;
+      return code && code.rect.y < mid + 160 && code.rect.y + code.rect.height > mid - 160 ? code : null;
+    }),
     canTarget: only(ok, 'kit.target.semantic'),
     async execute(ctx) {
+      pause.use();
       const { fx, stopped } = stage(ctx);
       try {
         ctx.setStage('approach');
         await approach(ctx, 'below', 0.3);
         if (stopped()) return;
         ctx.setStage('windup');
-        call(ctx, 'magnifier');
+        call(ctx, 'skill.magnifier.call');
         ctx.setPoseAndExpr('x-adjustClip', 'curious');
         await ctx.waitSeconds(0.7);
         if (stopped()) return;
@@ -290,7 +288,128 @@ function magnifier(): SkillDefinition {
   };
 }
 
-/** 每次调用返回全新的技能定义 */
-export function createBookmarkSkills(): SkillDefinition[] {
-  return [pressKey(), foldCorner(), pluckGlyph(), highlight(), stamp(), magnifier()];
+/** Somewhere to stand that a paper plane could reach from here: far enough sideways, not much higher up. */
+function planeTargets(snap: PageSnapshot, loco: LocomotionSnapshot, h: number): Platform[] {
+  const vw = snap.viewport.width;
+  const vh = snap.viewport.height;
+  return snap.platforms.filter((p) => {
+    if (p.semantic === 'edge' || p.semantic === 'control' || p.rect.width < 64 || p.id === loco.anchorPlatformId) return false;
+    if (p.rect.x + p.rect.width < 0 || p.rect.x > vw || p.rect.y < h || p.rect.y > vh - 8) return false;
+    const cx = p.rect.x + p.rect.width / 2;
+    return Math.abs(cx - loco.x) >= PLANE_MIN_PX && p.rect.y > loco.y - h * 0.8;
+  });
 }
+
+/**
+ * Paper plane: folds itself into a paper plane and glides across to a card far away, then unfolds. The mind uses it
+ * to travel (pet.ts); from the menu you can pick where it flies.
+ */
+function paperPlane(): SkillDefinition {
+  const h = BOOKMARK_CHARACTER.heightPx;
+  const fits = (p: Platform): boolean => p.semantic !== 'edge' && p.semantic !== 'control' && p.rect.width >= 64;
+  return {
+    meta: { id: 'paper-plane', nameKey: 'skill.paper-plane.name', cooldownSec: 30, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: true },
+    verbs: [],
+    scoreSuitability: (snap, loco) => {
+      const options = planeTargets(snap, loco, h);
+      let best: Platform | null = null;
+      let bestD = 0;
+      for (const p of options) {
+        // the farther (sideways) and the lower, the better a glide it makes
+        const d = Math.abs(p.rect.x + p.rect.width / 2 - loco.x) + Math.max(0, p.rect.y - loco.y) * 0.5;
+        if (d > bestD) {
+          best = p;
+          bestD = d;
+        }
+      }
+      if (best) return { targetId: best.id, score: loco.stance === 'grounded' && loco.anchorPlatformId !== null ? 0.5 : 0.2 };
+      // nothing far: any card will do from the menu
+      const any = snap.platforms.find((p) => fits(p) && p.id !== loco.anchorPlatformId);
+      return { targetId: any?.id ?? null, score: any ? 0.05 : 0 };
+    },
+    canTarget: only(fits, 'reason.plane.target'),
+    async execute(ctx) {
+      const stopped = (): boolean => ctx.signal.aborted;
+      const p = platformOf(ctx);
+      const loco = ctx.locomotion;
+      const canGlide = typeof loco.glideTo === 'function';
+      ctx.setStage('approach');
+      if (p && canGlide) {
+        // walk out to the edge of the card it stands on, facing where it will fly
+        const st = loco.getState();
+        const here = platformOf(ctx, st.anchorPlatformId);
+        const dir = p.rect.x + p.rect.width / 2 > st.x ? 1 : -1;
+        if (here && here.semantic !== 'edge') {
+          const edge = dir > 0 ? here.rect.x + here.rect.width - 16 : here.rect.x + 16;
+          if (Math.abs(edge - st.x) < 360 && loco.moveToPoint(edge)) await ctx.waitUntilArrived(6);
+        } else if (loco.moveToPoint(st.x + dir * 24)) await ctx.waitUntilArrived(2);
+      } else if (p && loco.navigateToPlatform(p.id)) await ctx.waitUntilArrived(12);
+      if (stopped()) return;
+      ctx.setStage('windup');
+      call(ctx, 'skill.paper-plane.call');
+      ctx.setPoseAndExpr('windup', 'focused');
+      await ctx.waitSeconds(0.35);
+      if (stopped()) return;
+      ctx.setStage('sustain');
+      ctx.setPoseAndExpr('x-plane', 'joy');
+      const flying = p !== undefined && canGlide && loco.glideTo?.(p.id) === true;
+      if (flying) await ctx.waitUntilArrived(8);
+      else {
+        // no glide here (or nowhere to glide to): a little loop in place
+        loco.hop();
+        await ctx.waitSeconds(0.9);
+      }
+      if (stopped()) return;
+      ctx.setStage('resolve');
+      // unfolds on landing
+      ctx.setPoseAndExpr('land', 'happy');
+      await ctx.waitSeconds(0.3);
+      if (stopped()) return;
+      ctx.setPoseAndExpr('cheer', 'joy');
+      await ctx.waitSeconds(0.8);
+    },
+  };
+}
+
+/** Page turn: when the site moves to another page, turns a somersault like a page turning and calls out. */
+function pageFlip(reader: ReaderWatch): SkillDefinition {
+  return {
+    meta: { id: 'page-flip', nameKey: 'skill.page-flip.name', cooldownSec: 8, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: false },
+    verbs: [],
+    scoreSuitability: (snap) => {
+      reader.observe(snap);
+      const at = reader.routeChangedAt;
+      return { targetId: null, score: at !== null && reader.now - at <= ROUTE_FRESH_MS ? TRIGGERED : RESTING };
+    },
+    async execute(ctx) {
+      const stopped = (): boolean => ctx.signal.aborted;
+      if (ctx.origin === 'auto') reader.consume('route');
+      ctx.setStage('approach');
+      // stands still for it: stop walking first
+      const st = ctx.locomotion.getState();
+      if (st.stance === 'grounded' && Math.abs(st.vx) > 5 && ctx.locomotion.moveToPoint(st.x)) await ctx.waitUntilArrived(1);
+      if (stopped()) return;
+      ctx.setStage('windup');
+      ctx.setPoseAndExpr('windup', 'curious');
+      await ctx.waitSeconds(0.2);
+      if (stopped()) return;
+      ctx.setStage('sustain');
+      ctx.setPoseAndExpr('x-flip', 'joy');
+      await ctx.waitSeconds(1.15);
+      if (stopped()) return;
+      ctx.setStage('resolve');
+      call(ctx, 'skill.page-flip.call');
+      ctx.setPoseAndExpr('cheer', 'happy');
+      await ctx.waitSeconds(0.9);
+    },
+  };
+}
+
+/** Fresh skill definitions every call; the skills of one call share one ReaderWatch. */
+export function createBookmarkSkills(): SkillDefinition[] {
+  const reader = new ReaderWatch();
+  return [stamp(reader), foldCorner(reader), highlight(reader), magnifier(reader), paperPlane(), pageFlip(reader)];
+}
+
+/** The skills the sprite casts the moment the reader gives it a reason (pet.ts). */
+export const BOOKMARK_REACTIONS: ReadonlyArray<string> = ['stamp', 'fold-corner', 'highlight', 'magnifier', 'page-flip'];

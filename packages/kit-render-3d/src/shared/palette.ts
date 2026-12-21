@@ -84,11 +84,21 @@ export interface PaletteOptions {
  * 整体拟态（paletteOverride）把每个令牌按自身明度映射到目标色的明暗变体，并在 transitionSec 内平滑过渡；
  * 暗色主题只调描边（至少提亮 18%，不足 3:1 时自适应提到达标），不改资产。
  */
+/** 目标色的明暗变体：rel 是原色相对主色的明度差，正值向白、负值向黑 */
+function ramp(target: Rgb, rel: number): Rgb {
+  return rel >= 0 ? mix(target, [255, 255, 255], Math.min(0.8, rel * 1.2)) : mix(target, [0, 0, 0], Math.min(0.8, -rel * 1.2));
+}
+
 export class PaletteRemapper {
   readonly #base: Readonly<Record<PaletteToken, Rgb>>;
   readonly #sec: number;
   #current: Record<PaletteToken, Rgb>;
   #target: Rgb | null = null;
+  /** 最近一次的拟态目标：还原途中原作配色要从它渐变回来 */
+  #last: Rgb | null = null;
+  /** 向目标色变过去的程度（1 = 整体拟态，小于 1 只是带上一层颜色） */
+  #strength = 1;
+  #weight = 0;
   #theme: 'light' | 'dark' = 'light';
   #css: Record<PaletteToken, string>;
 
@@ -99,13 +109,34 @@ export class PaletteRemapper {
     this.#css = this.#toCss();
   }
 
-  /** 每帧调用：override 为 null 表示还原 */
-  step(dt: number, override: Rgb | null | undefined, theme: 'light' | 'dark'): void {
+  /** 每帧调用：override 为 null 表示还原；strength 是向它变过去的程度（缺省 1） */
+  step(dt: number, override: Rgb | null | undefined, theme: 'light' | 'dark', strength = 1): void {
     this.#target = override ?? null;
+    if (this.#target) {
+      this.#last = this.#target;
+      this.#strength = Math.min(1, Math.max(0, strength));
+    }
     this.#theme = theme;
     const k = this.#sec > 0 ? 1 - Math.exp(-dt / (this.#sec / 3)) : 1;
     for (const t of ['base', 'accent', 'outline', 'shade'] as const) this.#current[t] = mix(this.#current[t], this.#goal(t), k);
+    this.#weight += ((this.#target ? 1 : 0) - this.#weight) * k;
     this.#css = this.#toCss();
+  }
+
+  /** 拟态的当前程度：0 是原色，1 是完全变成目标色；和令牌颜色同一条过渡曲线 */
+  overrideWeight(): number {
+    return this.#weight;
+  }
+
+  /**
+   * 不走令牌的颜色（原作配色）在拟态下应有的颜色：按它相对主色的明度映射到目标色的明暗变体，规则与令牌相同。
+   * goal 为真时取正在过渡去的终点（像素后端的扫色用它画“新颜色”那一侧）。
+   */
+  camo(c: Rgb, goal = false): Rgb {
+    const target = goal ? this.#target : this.#last;
+    if (!target) return c;
+    const mapped = mix(c, ramp(target, luminance(c) - luminance(this.#base.base)), this.#strength);
+    return goal ? mapped : mix(c, mapped, this.#weight);
   }
 
   /** 当前令牌颜色（CSS 串，已缓存，不在绘制时拼接） */
@@ -115,6 +146,12 @@ export class PaletteRemapper {
 
   rgb(token: PaletteToken): Rgb {
     return this.#current[token];
+  }
+
+  /** 该令牌不经拟态的原色（主题已计入）：不带心情色的颜色用它 */
+  base(token: PaletteToken): Rgb {
+    const src = this.#base[token];
+    return this.#theme === 'dark' && token === 'outline' ? darkThemeOutline(src) : src;
   }
 
   /** 该令牌正在过渡去的颜色（拟态目标与主题都已计入）；像素后端的扫色效果用它画“新颜色”那一侧 */
@@ -127,11 +164,10 @@ export class PaletteRemapper {
     const src = this.#base[token];
     let out: Rgb = src;
     if (this.#target) {
-      const l = luminance(src);
-      const baseL = luminance(this.#base.base);
-      const rel = l - baseL; // 相对主色更亮 / 更暗
-      out = rel >= 0 ? mix(this.#target, [255, 255, 255], Math.min(0.8, rel * 1.2)) : mix(this.#target, [0, 0, 0], Math.min(0.8, -rel * 1.2));
+      // 相对主色更亮 / 更暗
+      out = ramp(this.#target, luminance(src) - luminance(this.#base.base));
       if (token === 'outline') out = mix(this.#target, [0, 0, 0], 0.55);
+      if (this.#strength < 1) out = mix(src, out, this.#strength);
     }
     if (this.#theme === 'dark' && token === 'outline') out = darkThemeOutline(out);
     return out;

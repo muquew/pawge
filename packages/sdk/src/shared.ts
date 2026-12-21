@@ -1,4 +1,4 @@
-import type { PawgeOptions } from '@pawge/contracts';
+import type { PawgeInstance, PawgeOptions } from '@pawge/contracts';
 import type { PawgeSdkInstance } from './handle.js';
 
 /**
@@ -40,4 +40,25 @@ export function acquirePawge(options: PawgeOptions, factory: PawgeFactory): Pawg
 /** 当前页面级实例（没有任何取用者时为 null） */
 export function currentPawge(): PawgeSdkInstance | null {
   return current;
+}
+
+/**
+ * Options that can change on a live instance: the framework wrappers pass them through when their props change.
+ * Everything else (pets, storage, stage settings) is read once, when the page-level instance is created.
+ */
+export type LiveOptions = Pick<PawgeOptions, 'muted' | 'domEffects' | 'scale' | 'skillFrequency' | 'locale'>;
+
+/** Applies the live options that are set; returns nothing to await (setLocale settles on its own) */
+export function applyLiveOptions(instance: PawgeInstance, options: LiveOptions | undefined): void {
+  if (!options) return;
+  if (options.muted !== undefined) instance.setMuted(options.muted);
+  if (options.domEffects !== undefined) instance.setDomEffects(options.domEffects);
+  if (options.scale !== undefined) instance.setScale(options.scale);
+  if (options.skillFrequency !== undefined) instance.setSkillFrequency(options.skillFrequency);
+  if (options.locale !== undefined) void instance.setLocale(options.locale).catch(() => undefined);
+}
+
+/** A stable key for the live options, so wrappers re-apply them only when one of them actually changed */
+export function liveOptionsKey(options: LiveOptions | undefined): string {
+  return options ? [options.muted, options.domEffects, options.scale, options.skillFrequency, options.locale].map(String).join('|') : '';
 }

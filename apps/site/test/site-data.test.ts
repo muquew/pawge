@@ -4,7 +4,8 @@ import { createBookmarkSkills } from '@pawge/pet-bookmark';
 import { createChameleonSkills } from '@pawge/pet-chameleon';
 import { describe, expect, it } from 'vitest';
 import { DOC_PAGES } from '../src/data/docs';
-import { PETS, TRAITS } from '../src/data/pets';
+import { PET_ART } from '../src/data/art';
+import { PETS, TRAITS, TRICK_TARGETS } from '../src/data/pets';
 import { DOCS_NAV, LANGS, NAV, SECONDARY_NAV, UI_MESSAGES } from '../src/i18n/ui';
 import { preferredLang } from '../src/scripts/lang-redirect';
 
@@ -25,10 +26,36 @@ describe('宠物图鉴与宠物包一致（蓝图 9.5）', () => {
       }
     }
   });
-  it('性格五维齐全且在 0–1 之间；书签精灵默认 2D 骨骼', () => {
+  it('性格五维齐全且在 0–1 之间；每只宠物一种画法', () => {
     for (const pet of PETS) for (const t of TRAITS) expect(pet.personality[t]).toBeGreaterThanOrEqual(0);
     for (const pet of PETS) for (const t of TRAITS) expect(pet.personality[t]).toBeLessThanOrEqual(1);
-    expect(PETS.find((p) => p.id === 'bookmark')?.variants[0]?.id).toBe('rig');
+    expect(PETS.map((p) => p.variants.map((v) => v.id))).toEqual([['paper'], ['pixel']]);
+  });
+  it('首页每个可点播的技能都有演示目标', () => {
+    for (const pet of PETS) {
+      for (const s of pet.skills) {
+        if (s.trigger === 'auto') continue;
+        expect(Object.keys(TRICK_TARGETS), s.id).toContain(s.id);
+        const target = TRICK_TARGETS[s.id] ?? null;
+        // only a skill that picks no target of its own (no verbs) may be cast without one
+        if (target === null) expect(s.verbs, s.id).toEqual([]);
+        else expect(target, s.id).toMatch(/^#t-/);
+      }
+    }
+  });
+  it('单宠页每张技能卡都有它施展这个技能的画面', () => {
+    for (const pet of PETS) {
+      const castable = pet.skills.filter((s) => s.trigger !== 'auto').map((s) => s.id);
+      expect(Object.keys(PET_ART[pet.id].skills).sort(), pet.id).toEqual([...castable].sort());
+    }
+  });
+  it('站点用到的宠物图片都在，尺寸与文件一致', () => {
+    for (const art of Object.values(PET_ART)) {
+      for (const im of [art.portrait, ...art.poses, ...Object.values(art.skills).map((s) => s.image)]) {
+        const buf = readFileSync(path(`../public/images/pets/${im.file}`));
+        expect([buf.readUInt32BE(16), buf.readUInt32BE(20)], im.file).toEqual([im.w, im.h]);
+      }
+    }
   });
 });
 

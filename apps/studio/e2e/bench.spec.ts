@@ -17,6 +17,12 @@ async function open(page: Page, query = ''): Promise<void> {
   await page.evaluate(() => window.__pawgeStudio?.ready);
 }
 
+/** “换个环境”一段默认收起：用到里面的控件前先展开 */
+async function openSimBench(page: Page): Promise<void> {
+  const fold = page.locator('.studio-panel .sim-bench button.sp-fold');
+  if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click();
+}
+
 function hostErrors(page: Page): Promise<string[]> {
   return page.evaluate(() => (window as unknown as { __hostErrors: string[] }).__hostErrors);
 }
@@ -30,6 +36,7 @@ test.describe('Studio 多宠与模拟台（P3.8）', () => {
       return [s.fpsCompare('throw').maxDeviationPx, s.fpsCompare('climb').maxDeviationPx];
     });
     for (const d of dev) for (const fps of [15, 30, 60] as const) expect(d[fps]).toBeLessThan(0.5);
+    await openSimBench(page);
     await page.locator('#studio-compare-run').click();
     await expect(page.locator('#studio-compare-result li')).toHaveCount(4);
   });
@@ -41,6 +48,7 @@ test.describe('Studio 多宠与模拟台（P3.8）', () => {
     // 上限不可能高于原生刷新：无 GPU 的 CI 上 WebKit 无头模式原生帧率可能远低于 60
     const native = await measured();
     expect(native).toBeGreaterThan(0);
+    await openSimBench(page);
     for (const cap of [15, 30]) {
       await page.locator('#studio-fps').selectOption(String(cap));
       await page.waitForTimeout(1500);
@@ -78,6 +86,7 @@ test.describe('Studio 多宠与模拟台（P3.8）', () => {
         const vp = window.__pawgeStudio?.stage()?.viewport;
         return { scale: vp?.pinchScale ?? 0, w: vp?.visible.width ?? 0, layout: vp?.width ?? 0 };
       });
+    await openSimBench(page);
     await page.locator('#studio-pinch').fill('2');
     await expect.poll(async () => (await read()).scale).toBe(2);
     const zoomed = await read();

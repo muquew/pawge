@@ -36,7 +36,7 @@ export const EN = {
   'menu.elsewhere': 'Your pet is in another tab',
   'menu.callHere': 'Call it here',
   'fault.resting': "I'm not feeling well. Taking a rest.",
-  'onboarding.hint': 'Click me, drag me, or right-click (long-press) to see what I can do',
+  'onboarding.hint': 'Right-click me to see what I can do',
   'onboarding.hintTouch': 'Long-press me to see what I can do',
   'skill.wait': 'One moment…',
   'memory.import.invalid': "That file isn't a valid memory bundle",

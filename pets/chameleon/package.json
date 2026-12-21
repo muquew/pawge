@@ -29,7 +29,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "art/CREDITS.md"
   ],
   "scripts": {
     "build": "tsdown"

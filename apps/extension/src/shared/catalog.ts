@@ -11,6 +11,6 @@ export interface CatalogEntry {
 }
 
 export const PET_CATALOG: Readonly<Record<OfficialPetName, CatalogEntry>> = Object.freeze({
-  bookmark: { schemaVersion: 1, defaultVariant: 'rig', variants: ['rig', 'vector', 'toon3d'] },
+  bookmark: { schemaVersion: 1, defaultVariant: 'paper', variants: ['paper'] },
   chameleon: { schemaVersion: 1, defaultVariant: 'pixel', variants: ['pixel'] },
 });

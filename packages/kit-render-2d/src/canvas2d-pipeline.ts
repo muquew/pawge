@@ -65,23 +65,21 @@ export class Canvas2DPipeline implements RenderPipeline {
     const body = puppet.getBounds() ?? paint;
     const scale = viewport.scale;
     const fade = Math.max(0, 1 - loco.groundDistancePx / (SHADOW_FADE_PX * scale));
-    const rx = (body.width / 2) * (0.6 + 0.4 * fade);
+    // Narrower than the body (feet, not the tail or the arms), and it shrinks as the pet leaves the ground
+    const rx = body.width * SHADOW_WIDTH * (0.6 + 0.4 * fade);
     const ry = Math.max(2 * scale, rx * 0.22);
     const sy = loco.y + loco.groundDistancePx;
     const shadow: Rect2D = { x: loco.x - rx, y: sy - ry, width: rx * 2, height: ry * 2 };
     const layer = surfaces.body;
     const ctx = layer.begin(union(paint, shadow) ?? paint) as CanvasRenderingContext2D;
 
-    // Pass 3a：统一接触阴影（第 2.4 节第 2 条，后端不自绘）
-    if (fade > 0) {
-      ctx.save();
-      ctx.globalAlpha = (this.#opts.shadowOpacity ?? 0.22) * fade;
-      ctx.fillStyle = '#000';
-      ctx.beginPath();
-      ctx.ellipse(loco.x, sy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
+    // Pass 3a: the shared contact shadow (2.4 item 2; bodies never draw their own). A flat, hard-edged ellipse in
+    // the brand's elevation language (no blur), on the pixel grid for pixel bodies. Standing on a card it is cut to
+    // the card: never past its left or right edge, and only above its top edge (the page is seen side-on, so the
+    // shadow lies on the strip of surface behind the feet, not as a stain down the card's face).
+    const ground = loco.anchorPlatformId === null ? undefined : snapshot.platforms.find((p) => p.id === loco.anchorPlatformId);
+    const clip = ground && loco.groundDistancePx < 1 ? { x0: ground.rect.x, x1: ground.rect.x + ground.rect.width, y1: ground.rect.y } : null;
+    if (fade > 0) drawContactShadow(ctx, loco.x, sy, rx, ry, (this.#opts.shadowOpacity ?? 0.16) * fade, this.#opts.pixelScale, scale, clip);
 
     // Pass 1：像素风原点吸附
     const px = this.#opts.pixelScale;
@@ -102,6 +100,53 @@ export class Canvas2DPipeline implements RenderPipeline {
     // Pass 5：吸顶遮挡终裁
     eraseOccluders(ctx, layer.rect, snapshot.occluders, (o) => o.alwaysFront && o.id !== loco.peekOccluderId);
   }
+}
+
+/** Warm near-black: a neutral black shadow reads grey and dirty on paper-coloured pages */
+const SHADOW_RGB = '24, 17, 10';
+/** Shadow half-width as a share of the body's width */
+const SHADOW_WIDTH = 0.3;
+
+function drawContactShadow(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  alpha: number,
+  pixelScale: number | undefined,
+  scale: number,
+  clip: { readonly x0: number; readonly x1: number; readonly y1: number } | null,
+): void {
+  ctx.save();
+  if (clip) {
+    const top = cy - ry - 1;
+    ctx.beginPath();
+    ctx.rect(clip.x0, top, Math.max(0, clip.x1 - clip.x0), Math.max(0, Math.min(cy + ry + 1, clip.y1) - top));
+    ctx.clip();
+  }
+  ctx.fillStyle = `rgba(${SHADOW_RGB}, ${String(alpha)})`;
+  if (pixelScale !== undefined && pixelScale > 0) {
+    // Whole pixel cells, one tone
+    const g = Math.max(1, Math.round(pixelScale * scale));
+    const x0 = Math.round(cx / g) * g;
+    const y0 = Math.round(cy / g) * g;
+    const cols = Math.max(2, Math.round(rx / g));
+    const rows = Math.max(1, Math.round(ry / g));
+    for (let j = -rows; j < rows; j++) {
+      for (let i = -cols; i < cols; i++) {
+        const u = (i + 0.5) / cols;
+        const v = (j + 0.5) / rows;
+        if (u * u + v * v > 1) continue;
+        ctx.fillRect(x0 + i * g, y0 + j * g, g, g);
+      }
+    }
+  } else {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 export function createCanvas2DPipeline(opts: Canvas2DPipelineOptions = {}): Canvas2DPipeline {

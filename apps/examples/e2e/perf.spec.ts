@@ -115,6 +115,9 @@ test.describe('性能基线（蓝图 11.1）', () => {
   });
 
   test('帧率分档：活跃期 ≤ 60fps，暂停（睡眠档）≤ 15fps，恢复后回到活跃档', async ({ page }) => {
+    // 宠物有昼夜作息：深夜跑这条时两只可能一上来就睡着（睡眠档），“活跃期”无从测起。把本地时间钉在下午，
+    // 只钉 Date，计时器与 rAF 照常走
+    await page.clock.setFixedTime(new Date('2026-06-20T14:00:00'));
     const errors = await open(page);
     await page.waitForTimeout(2000);
     const active = await diag(page);

@@ -1,15 +1,13 @@
-import { createVerletChain } from '@pawge/kit-motion';
-import { createRigPuppet, parseColor } from '@pawge/kit-render-2d';
+import { parseColor } from '@pawge/kit-render-2d';
 import { frameInput, TEST_VIEWPORT } from '@pawge/testkit';
-import { describe, expect, it } from 'vitest';
-import { BOOKMARK_CHARACTER, BOOKMARK_PRIVATE_POSES, buildBookmarkRigPack } from '../src/index.js';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { BOOKMARK_CHARACTER, BOOKMARK_PRIVATE_POSES, bookmarkArtDecoded, createBookmarkPuppet, whenBookmarkArtReady } from '../src/index.js';
 
 /**
- * 双主题 × 三档尺寸的剪影检查（蓝图 2.4 第 3 条、实施计划 P4.2 验收）：默认方案（2D 骨骼）的每个姿态
+ * 双主题 × 三档尺寸的剪影检查（蓝图 2.4 第 3 条、实施计划 P4.2 验收）：剪纸木偶的每个姿态
  * 在亮 / 暗背景、80 / 120 / 240px 下都画得出、轮廓对背景 >= 3:1；四个私有姿态的剪影与站立明显不同。
  */
 const character = BOOKMARK_CHARACTER;
-const PACK = buildBookmarkRigPack(character);
 // 蓝图 2.4 第 3 条的两种参照背景
 const BG = { light: '#ffffff', dark: '#111111' } as const;
 const SIZES = [80, 120, 240] as const;
@@ -31,7 +29,7 @@ interface Shot {
   readonly rimContrast: number;
 }
 
-function shoot(pose: string, size: number, theme: 'light' | 'dark'): Shot {
+function shoot(pose: string, size: number, theme: 'light' | 'dark', frames = 90): Shot {
   const scale = size / character.heightPx;
   const w = Math.ceil(size * 2.6);
   const h = Math.ceil(size * 2.2);
@@ -44,10 +42,10 @@ function shoot(pose: string, size: number, theme: 'light' | 'dark'): Shot {
   ctx.fillStyle = BG[theme];
   ctx.fillRect(0, 0, w, h);
   const vp = { ...TEST_VIEWPORT, scale, theme };
-  const p = createRigPuppet({ character, pack: PACK, chainFactory: createVerletChain });
+  const p = createBookmarkPuppet('paper');
   p.mount(vp);
-  for (let i = 0; i < 90; i++) p.step(1 / 60, frameInput(pose, { x: w / 2, y: h - size * 0.35, turnTarget: 0 }));
-  p.render2D(ctx, vp);
+  for (let i = 0; i < frames; i++) p.step(1 / 60, frameInput(pose, { x: w / 2, y: h - size * 0.35, turnTarget: 0 }));
+  p.render2D?.(ctx, vp);
   p.dispose();
   const px = ctx.getImageData(0, 0, w, h).data;
   const mask = new Uint8Array(w * h);
@@ -90,7 +88,12 @@ function iou(a: Shot, b: Shot): number {
 }
 
 describe('书签精灵剪影：双主题 × 三档尺寸（蓝图 2.4 第 3 条）', () => {
-  const poses = Object.keys(PACK.clips);
+  // 剪影量的是真正的原图部件，不是解码前的占位纸片
+  beforeAll(async () => {
+    await whenBookmarkArtReady();
+    expect(bookmarkArtDecoded()).toBe(true);
+  });
+  const poses = character.poses;
   for (const theme of ['light', 'dark'] as const) {
     for (const size of SIZES) {
       it(`${theme} · ${String(size)}px：全部 ${String(poses.length)} 个姿态都画得出，轮廓对背景 >= 3:1`, () => {
@@ -105,13 +108,15 @@ describe('书签精灵剪影：双主题 × 三档尺寸（蓝图 2.4 第 3 条�
     }
   }
 
-  it('四个私有姿态的剪影与站立明显不同（最小尺寸、两种背景）', () => {
+  it('私有姿态的剪影与站立明显不同（最小尺寸、两种背景）', () => {
+    // one-shot moves that end standing up are shot in the middle: the somersault upside down, waking with arms up
+    const MID: Readonly<Record<string, number>> = { 'x-flip': 40, 'x-wake': 36 };
     for (const theme of ['light', 'dark'] as const) {
       const idle = shoot('idle', 80, theme);
       for (const pose of BOOKMARK_PRIVATE_POSES) {
         // 翻书页是一次性转身，停在终帧时是镜像站立：取半程的压扁帧不现实，这里只要求它与站立不完全相同
         const limit = pose === 'x-pageTurn' ? 0.995 : 0.85;
-        expect(iou(shoot(pose, 80, theme), idle), `${theme} ${pose}`).toBeLessThan(limit);
+        expect(iou(shoot(pose, 80, theme, MID[pose]), idle), `${theme} ${pose}`).toBeLessThan(limit);
       }
     }
   });

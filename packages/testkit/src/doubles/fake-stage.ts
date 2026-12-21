@@ -33,6 +33,7 @@ export type FakeStageCall =
   | { readonly op: 'parked'; readonly slotId: string; readonly parked: boolean }
   | { readonly op: 'showBubble'; readonly payload: BubbleRenderPayload }
   | { readonly op: 'hideBubble'; readonly slotId: string }
+  | { readonly op: 'moveBubble'; readonly slotId: string; readonly anchorX: number; readonly anchorY: number }
   | { readonly op: 'openMenu'; readonly x: number; readonly y: number; readonly items: ReadonlyArray<ContextMenuAction>; readonly via: 'pointer' | 'keyboard' }
   | { readonly op: 'closeMenu' }
   | { readonly op: 'announce'; readonly text: string }
@@ -125,6 +126,10 @@ export class FakeStage implements StageController {
     this.calls.push({ op: 'hideBubble', slotId });
     this.chrome?.hideBubble(slotId);
   }
+  moveBubble(slotId: string, anchorX: number, anchorY: number): void {
+    this.calls.push({ op: 'moveBubble', slotId, anchorX, anchorY });
+    this.chrome?.moveBubble?.(slotId, anchorX, anchorY);
+  }
   openMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, opts: { readonly theme: 'light' | 'dark'; readonly via: 'pointer' | 'keyboard' }): void {
     this.menuOpen = true;
     this.calls.push({ op: 'openMenu', x, y, items, via: opts.via });
@@ -214,7 +219,7 @@ export class FakeStage implements StageController {
     this.hooks.onViewportChange(this.viewport);
   }
 
-  /** 菜单项按 id 路径查找并选择（如 ['skills', 'press-key']） */
+  /** 菜单项按 id 路径查找并选择（如 ['skills', 'stamp']） */
   selectMenu(path: ReadonlyArray<string>): boolean {
     const last = [...this.calls].reverse().find((c) => c.op === 'openMenu');
     if (last?.op !== 'openMenu') return false;

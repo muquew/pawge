@@ -1,0 +1,39 @@
+/* Film set for the promo (scripts/render-film.mjs): an ordinary article at 1920 × 1080, in the site's paper-and-ink look (docs/SITE_DESIGN.md).
+   The gap under the title is taller than a pet plus its speech bubble: the bookmark sprite stands on the lead for most of the film and neither it nor its bubble may cover the headline.
+   The title's text ends well short of its column (its line box keeps the old height, so every platform stays put): the close-ups of the right column start
+   just past it and never slice a letter, and the beat captions sit in the white gap between the columns. */
+@font-face { font-family: "Bricolage Grotesque"; font-weight: 400 800; font-display: block; src: url("../../site/public/fonts/bricolage-latin.woff2") format("woff2"); }
+/* Smiley Sans for Chinese display type is injected by scripts/render-film.mjs from apps/site/fonts at render time, so Studio's build stays small. */
+:root {
+  --ink: #16130f; --ink-2: #48423b; --ink-3: #736c62; --rule: #e6e2db; --paper-2: #f4f3f0; --mark: #ffe14a;
+  --display: "Bricolage Grotesque", "Smiley Sans", sans-serif;
+  --text: "Bricolage Grotesque", "PingFang SC", "Noto Sans CJK SC", "WenQuanYi Zen Hei", system-ui, sans-serif;
+}
+:root:lang(zh-CN) { --display: "Smiley Sans", "Bricolage Grotesque", sans-serif; --text: "PingFang SC", "Noto Sans CJK SC", "WenQuanYi Zen Hei", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { background: #ffffff; color: var(--ink); font: 400 21px/1.7 var(--text); -webkit-font-smoothing: antialiased; }
+/* 地址栏和页面同色（白底白边，盒子还在，宠物看到的平台不变）：近景从它中间切过去时，画面上沿不会多出半截灰条 */
+.film-bar { display: flex; align-items: center; gap: 9px; height: 56px; padding: 0 24px; background: #ffffff; border-bottom: 1px solid #ffffff; }
+.film-bar span { width: 12px; height: 12px; border-radius: 50%; background: #d6cfc2; }
+.film-bar span:first-child { background: var(--ink); }
+.film-url { margin: 0 0 0 28px; width: 40%; height: 34px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px var(--rule); font: 500 16px/34px "Bricolage Grotesque", sans-serif; text-align: center; color: var(--ink-3); }
+.film-page { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr); gap: 0 112px; padding: 150px 160px 0; }
+.film-kicker { margin: 0; font: 600 18px/1.4 var(--text); letter-spacing: 0.01em; color: var(--ink-3); }
+#film-title { margin: 16px 0 204px; font: 700 100px/124px var(--display); letter-spacing: -0.022em; font-variation-settings: "opsz" 96; }
+:root:lang(zh-CN) #film-title { margin-bottom: 192px; font-weight: 400; font-size: 100px; line-height: 132px; letter-spacing: 0; }
+#film-lead { width: fit-content; margin: 0; max-width: 30em; font-size: 24px; line-height: 1.75; color: var(--ink-2); word-break: keep-all; text-wrap: pretty; }
+#film-quote { margin: 72px 0 0; padding: 26px 0 0; border-top: 2px solid var(--ink); }
+#film-quote p { margin: 0; font: 650 34px/1.35 var(--display); letter-spacing: -0.01em; }
+:root:lang(zh-CN) #film-quote p { font-weight: 400; font-size: 40px; }
+.film-side { display: grid; align-content: start; gap: 120px; padding-top: 40px; }
+.film-card { padding: 28px 30px 30px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1.5px var(--ink), 6px 6px 0 1.5px var(--ink); }
+.film-card h2 { margin: 0; font: 700 27px/1.25 var(--display); letter-spacing: -0.012em; }
+:root:lang(zh-CN) .film-card h2 { font-weight: 400; font-size: 32px; letter-spacing: 0; }
+.film-card p { margin: 8px 0 0; font-size: 19px; line-height: 1.65; color: var(--ink-2); }
+/* the button sits at the card's right end: the chameleon below it on the nook shoots its tongue up at a slant, not straight up */
+#film-save { display: block; margin: 22px 0 0 auto; height: 50px; padding: 0 28px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; font: 650 18px/1 "Bricolage Grotesque", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+.film-nook { background: var(--mark); }
+.film-nook h2 { font-size: 32px; }
+:root:lang(zh-CN) .film-nook h2 { font-size: 38px; }
+.film-nook p { color: #3d3410; }

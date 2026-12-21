@@ -1,6 +1,6 @@
 import { entityId, withPlatform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { Spring, elasticStyle, foldClipPath, lensStyle, pickTarget } from '../src/index.js';
+import { FOLD_BLEED_PX, Spring, drawDecal, elasticStyle, foldClipPath, lensStyle, pickTarget } from '../src/index.js';
 import { effectRig, num, richSnapshot, transformsOf } from './effects-helpers.js';
 
 const CLEAN = (r: ReturnType<typeof effectRig>): void => {
@@ -31,7 +31,9 @@ describe('弹簧与样式（纯函数）', () => {
   });
 
   it('折角 clip-path 只切掉一个三角；放大镜局部半径 × 倍率 = 屏幕半径', () => {
-    expect(foldClipPath(200, 100, 'top-right', 30)).toBe('polygon(0.0px 0.0px, 170.0px 0.0px, 200.0px 30.0px, 200.0px 100.0px, 0.0px 100.0px)');
+    expect(foldClipPath(200, 100, 'top-right', 30, 0)).toBe('polygon(0.0px 0.0px, 170.0px 0.0px, 200.0px 30.0px, 200.0px 100.0px, 0.0px 100.0px)');
+    // 默认四周放出一圈：卡片自己的外阴影不被裁掉，折线沿 45° 延长到放出的边上
+    expect(foldClipPath(200, 100, 'top-right', 30, 10)).toBe('polygon(-10.0px -10.0px, 160.0px -10.0px, 210.0px 40.0px, 210.0px 110.0px, -10.0px 110.0px)');
     const l = lensStyle({ x: 50, y: 20 }, 40, 2);
     expect(l.clipPath).toBe('circle(20.00px at 50.0px 20.0px)');
     expect(l.scale).toBe('2.0000');
@@ -134,7 +136,8 @@ describe('PaperCornerFolder（fold）', () => {
     const legOf = async (pull: number): Promise<number> => {
       const r = effectRig('composite', 'card-a');
       await r.play((fx) => fx.fold({ pull, holdSec: 0.3 }));
-      return Math.max(...transformsOf(r).map((s) => num(s['clipPath'], /polygon\(0\.0px 0\.0px, ([\d.]+)px/)).map((x) => 360 - x).filter(Number.isFinite));
+      // 右上角折线与上沿（向外放出 FOLD_BLEED_PX）的交点 x = 宽 − 折边 − bleed
+      return Math.max(...transformsOf(r).map((s) => num(s['clipPath'], /polygon\([-\d.]+px [-\d.]+px, ([-\d.]+)px/)).map((x) => 360 - FOLD_BLEED_PX - x).filter(Number.isFinite));
     };
     const small = await legOf(0.3);
     const large = await legOf(1);
@@ -262,6 +265,31 @@ describe('PlatformDecalProjector（mark）', () => {
         expect(r.maxInk, kind).toBeGreaterThan(kind === 'shine' ? 3 : 8);
       }
     }
+  });
+
+  it('荧光笔给了文字行就只盖住字：每道贴着一行，短的末行不刷到元素右边', () => {
+    // 只记路径：每次 beginPath 开一道新笔画
+    const strokes: Array<Array<readonly [number, number]>> = [];
+    const pen = (x: number, y: number): void => {
+      strokes.at(-1)?.push([x, y]);
+    };
+    const ctx = new Proxy({}, {
+      get: (_t, k) => (k === 'beginPath' ? () => strokes.push([]) : k === 'moveTo' || k === 'lineTo' ? pen : () => undefined),
+      set: () => true,
+    }) as unknown as CanvasRenderingContext2D;
+    const box = { x: 100, y: 200, width: 600, height: 64 };
+    drawDecal(ctx, 'highlight', box, { x: 0, y: 0 }, 1, 1, '#ffe14a', 3, [
+      { x: 0, y: 4, width: 600, height: 26 },
+      { x: 0, y: 34, width: 180, height: 26 },
+    ]);
+    expect(strokes).toHaveLength(2);
+    const [first, last] = strokes.map((s) => ({ x1: Math.max(...s.map(([x]) => x)), y0: Math.min(...s.map(([, y]) => y)), y1: Math.max(...s.map(([, y]) => y)) }));
+    expect(first?.x1).toBeGreaterThan(690);
+    expect(last?.x1).toBeLessThanOrEqual(100 + 180 + 8);
+    // 竖向落在各自那一行里
+    expect(first?.y0).toBeGreaterThanOrEqual(200 + 4);
+    expect(first?.y1).toBeLessThanOrEqual(200 + 30 + 2);
+    expect(last?.y0).toBeGreaterThanOrEqual(200 + 34);
   });
 
   it('缺省印记取材质表；地面也能留脚印；没有目标只做姿态', async () => {

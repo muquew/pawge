@@ -1,10 +1,10 @@
 import type { ContactMarker, PuppetFrameInput } from '@pawge/contracts';
 import { mix, parseColor, toCss, type Rgb } from '../../palette.js';
 import { ClipClock } from '../clip-clock.js';
-import { compileFrameClip, frameAt, type CompiledFrameClip } from '../frame-clips.js';
+import { compileFrameClip, eyeModeAt, frameAt, type CompiledFrameClip } from '../frame-clips.js';
 import { isSleepPose, PuppetBase, type ChainAnchor, type ChainSlot, type LocalBox, type PuppetBaseOptions } from '../puppet-base.js';
 import type { PhysicsChain } from '@pawge/contracts';
-import { decodePixelFrame, loadPixelPack, type PixelColor, type PixelOverlay, type PixelPackV1 } from './pixel-pack.js';
+import { decodePixelFrame, loadPixelPack, type PixelOverlay, type PixelPackV1 } from './pixel-pack.js';
 
 export interface PixelPuppetOptions extends Pick<PuppetBaseOptions, 'character' | 'chainFactory' | 'random'> {
   /** PixelPackV1，或待校验的 JSON */
@@ -29,6 +29,26 @@ interface EyeState {
   wait: number;
 }
 
+/** Width of the camouflage sweep's soft front, in art pixels. */
+const SWEEP_BAND = 5;
+/** 4 × 4 ordered-dither thresholds (Bayer), the way a pixel artist feathers one colour into another. */
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+/** Where the sweep starts, as a fraction of the frame (drawn facing right): the head, front and upper part. */
+const SWEEP_ORIGIN = { x: 0.75, y: 0.4 } as const;
+/** How far the front bulges and dips around its circle (art pixels) and how many lobes it has. */
+const SWEEP_WOBBLE = 0.8;
+const SWEEP_LOBES = 3;
+
+/**
+ * Distance of art pixel (x, y) from the sweep's origin (ox, oy), with the front's slight wobble: the new colour spreads
+ * out from the head in rings that follow the round body, not in a straight wipe.
+ */
+function sweepDistance(x: number, y: number, ox: number, oy: number): number {
+  const dx = x + 0.5 - ox;
+  const dy = y + 0.5 - oy;
+  return Math.hypot(dx, dy) - SWEEP_WOBBLE * Math.sin(SWEEP_LOBES * Math.atan2(dy, dx) + 1.3);
+}
+
 /**
  * 位打包像素后端（蓝图 2.3、8.1 第 2 条）：帧切换 + 运行时调色板插值 + 整像素吸附。
  * 每帧在加载时预编成“按颜色分组的横向像素段”，绘制时每种颜色只设一次 fillStyle、逐段 fillRect，
@@ -39,6 +59,8 @@ interface EyeState {
 export class PixelPuppet extends PuppetBase {
   readonly #pack: PixelPackV1;
   readonly #frames: FrameRuns[];
+  /** Per frame: how far its farthest opaque pixel lies from the sweep origin (the sweep is timed to just cover it) */
+  readonly #reach: number[];
   readonly #clips = new Map<string, CompiledFrameClip>();
   readonly #clock = new ClipClock();
   readonly #emit = (m: ContactMarker): void => {
@@ -49,6 +71,8 @@ export class PixelPuppet extends PuppetBase {
   readonly #fixed: Array<Rgb | null>;
   #clip: CompiledFrameClip | null = null;
   #frameIndex = 0;
+  #poseName = 'idle';
+  #clipFrame = 0;
   #facePos: readonly [number, number] = [0, 0];
   #look: ReadonlyArray<readonly [number, number]> | null = null;
   readonly #eyes: EyeState[];
@@ -58,6 +82,10 @@ export class PixelPuppet extends PuppetBase {
   #sweep: number | null = null;
   readonly #sweepFrom: string[];
   readonly #sweepTo: string[];
+  /** 表情 → 心情色（PixelPackV1.moodTints，预先解析） */
+  readonly #moods = new Map<string, { readonly rgb: Rgb; readonly strength: number }>();
+  /** 当前的整体换色只是心情色（不是拟态）：标了 mood: false 的颜色保持原色 */
+  #moodOnly = false;
 
   constructor(opts: PixelPuppetOptions) {
     const pack = loadPixelPack(opts.pack);
@@ -74,7 +102,15 @@ export class PixelPuppet extends PuppetBase {
       tilt: false,
     });
     this.#pack = pack;
-    this.#frames = pack.frames.map((f) => buildRuns(decodePixelFrame(f, pack.width, pack.height, pack.bitsPerPixel), pack.width, pack.height, pack.palette.length + 1));
+    const decoded = pack.frames.map((f) => decodePixelFrame(f, pack.width, pack.height, pack.bitsPerPixel));
+    this.#frames = decoded.map((idx) => buildRuns(idx, pack.width, pack.height, pack.palette.length + 1));
+    const ox = pack.width * SWEEP_ORIGIN.x;
+    const oy = pack.height * SWEEP_ORIGIN.y;
+    this.#reach = decoded.map((idx) => {
+      let far = 0;
+      for (let i = 0; i < idx.length; i++) if (idx[i] !== 0) far = Math.max(far, sweepDistance(i % pack.width, Math.floor(i / pack.width), ox, oy));
+      return far;
+    });
     for (const [name, c] of Object.entries(pack.clips)) this.#clips.set(name, compileFrameClip(c));
     this.#fixed = [null, ...pack.palette.map((c) => ('color' in c ? parseColor(c.color) : null))];
     this.#colors = new Array<string>(pack.palette.length + 1).fill('transparent');
@@ -82,6 +118,7 @@ export class PixelPuppet extends PuppetBase {
     this.#sweepTo = this.#colors.slice();
     this.#random = opts.random ?? Math.random;
     this.#eyes = (pack.eyes ?? []).map(() => ({ x: 0, y: 0, wx: 0, wy: 0, wait: 0 }));
+    for (const [e, m] of Object.entries(pack.moodTints ?? {})) this.#moods.set(e, { rgb: parseColor(m.color), strength: m.strength });
     this.#refreshColors();
   }
 
@@ -92,7 +129,8 @@ export class PixelPuppet extends PuppetBase {
   }
 
   protected enterPose(pose: string, input: PuppetFrameInput): void {
-    this.#clip = this.#clips.get(pose) ?? this.#clips.get('idle') ?? null;
+    this.#poseName = this.#clips.has(pose) ? pose : 'idle';
+    this.#clip = this.#clips.get(this.#poseName) ?? null;
     if (this.#clip) this.#clock.start(this.#clip.timing, this.#emit, input.gaitPhase);
   }
 
@@ -101,6 +139,7 @@ export class PixelPuppet extends PuppetBase {
     if (!c) return;
     if (this.poseTime > 0) this.#clock.step(dt, input.gaitPhase, this.#emit);
     const i = frameAt(c, this.#clock.time);
+    this.#clipFrame = i;
     this.#frameIndex = c.clip.frames[i] ?? 0;
     this.#facePos = c.clip.face?.[i] ?? [0, 0];
     this.#look = c.clip.look?.[i] ?? null;
@@ -133,8 +172,18 @@ export class PixelPuppet extends PuppetBase {
     }
   }
 
+  protected override paletteTarget(input: PuppetFrameInput): { readonly rgb: readonly [number, number, number] | null; readonly strength: number } {
+    const base = super.paletteTarget(input);
+    this.#moodOnly = false;
+    if (base.rgb || !this.capabilities.paletteOverride) return base;
+    const mood = this.#moods.get(input.expression);
+    if (!mood) return base;
+    this.#moodOnly = true;
+    return { rgb: mood.rgb, strength: mood.strength };
+  }
+
   #stepSweep(dt: number, input: PuppetFrameInput): void {
-    const o = this.capabilities.paletteOverride ? input.paletteOverride : null;
+    const o = this.paletteTarget(input).rgb;
     const key = o ? `${String(o[0])},${String(o[1])},${String(o[2])}` : '';
     const sec = this.#pack.paletteSweepSec ?? 0;
     if (key !== this.#overrideKey) {
@@ -147,25 +196,27 @@ export class PixelPuppet extends PuppetBase {
       this.#sweep += dt / Math.max(0.05, sec);
       if (this.#sweep >= 1) this.#sweep = null;
     }
-    if (this.#sweep !== null) this.#fill(this.#sweepTo, (t) => this.palette.goal(t));
+    if (this.#sweep !== null) this.#fill(this.#sweepTo, true);
   }
 
   #refreshColors(): void {
-    this.#fill(this.#colors, (t) => this.palette.rgb(t));
+    this.#fill(this.#colors, false);
   }
 
-  #fill(out: string[], token: (t: Extract<PixelColor, { token: unknown }>['token']) => Rgb): void {
+  /** goal 为假时填当前颜色，为真时填拟态正在过渡去的终点颜色 */
+  #fill(out: string[], goal: boolean): void {
     const pal = this.#pack.palette;
     for (let i = 0; i < pal.length; i++) {
       const c = pal[i];
       if (!c) continue;
+      const keep = this.#moodOnly && c.mood === false;
       const fixed = this.#fixed[i + 1];
       if (fixed) {
-        out[i + 1] = toCss(fixed);
+        out[i + 1] = toCss('camo' in c && c.camo === true && !keep ? this.palette.camo(fixed, goal) : fixed);
         continue;
       }
       if (!('token' in c)) continue;
-      const base = token(c.token);
+      const base = keep ? this.palette.base(c.token) : goal ? this.palette.goal(c.token) : this.palette.rgb(c.token);
       const tone = c.tone ?? 0;
       out[i + 1] = toCss(tone === 0 ? base : tone > 0 ? mix(base, [255, 255, 255], tone) : mix(base, [0, 0, 0], -tone));
     }
@@ -187,6 +238,10 @@ export class PixelPuppet extends PuppetBase {
     return { left: b.left - g, top: b.top - g, right: b.right + g, bottom: b.bottom + g };
   }
 
+  getPoseFrame(): { readonly pose: string; readonly frame: number } | null {
+    return this.#clip ? { pose: this.#poseName, frame: this.#clipFrame } : null;
+  }
+
   protected override headLocal(): { readonly x: number; readonly y: number } {
     const p = this.#pack.eyes?.[0] ?? this.#pack.pupils ?? this.#pack.blink;
     const g = this.#grid();
@@ -203,42 +258,63 @@ export class PixelPuppet extends PuppetBase {
 
   protected drawLocal(ctx: CanvasRenderingContext2D): void {
     ctx.imageSmoothingEnabled = false;
-    const s = this.#sweep;
-    if (s === null) {
-      this.#drawAll(ctx, this.#colors);
-      return;
+    // Snap to device pixels: when the transform is axis-aligned (only a facing flip), draw in device space so
+    // every asset pixel covers a whole number of device pixels. Fractional DPR or zoom would otherwise leave
+    // hairline seams between rows. Rotated transforms (wall climbing) keep the local grid.
+    const m = ctx.getTransform();
+    const aligned = Math.abs(m.b) < 1e-6 && Math.abs(m.c) < 1e-6 && m.a !== 0 && m.d !== 0;
+    let g = this.#grid();
+    ctx.save();
+    if (aligned) {
+      const dev = Math.max(1, Math.round(g * Math.abs(m.a)));
+      ctx.setTransform(Math.sign(m.a), 0, 0, Math.sign(m.d), Math.round(m.e), Math.round(m.f));
+      g = dev;
     }
-    // 拟态扫色：新颜色从头（帧画布右侧，角色朝右绘制）向尾扫过，前沿之后仍是旧颜色
-    const g = this.#grid();
-    const a = this.#pack.anchor;
-    const front = (this.#pack.width - (this.#pack.width + 2) * s - a.x) * g;
-    const top = -a.y * g - g * 12;
-    const h = (this.#pack.height + 24) * g;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(front, top, (this.#pack.width + 4) * g, h);
-    ctx.clip();
-    this.#drawAll(ctx, this.#sweepTo);
-    ctx.restore();
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(front - (this.#pack.width + 4) * g, top, (this.#pack.width + 4) * g, h);
-    ctx.clip();
-    this.#drawAll(ctx, this.#sweepFrom);
+    const s = this.#sweep;
+    if (s === null) this.#drawAll(ctx, this.#colors, g);
+    else {
+      // Camouflage sweep: the new colours spread from the head (frame right, drawn facing right) to the tail in rings
+      // that follow the round body, with a slight wobble. The front is a soft band of ordered dither on the art-pixel
+      // grid, the way a pixel artist feathers one colour into another, so it never reads as a straight cut.
+      const pk = this.#pack;
+      const a = pk.anchor;
+      const ox = pk.width * SWEEP_ORIGIN.x;
+      const oy = pk.height * SWEEP_ORIGIN.y;
+      const r = s * ((this.#reach[this.#frameIndex] ?? pk.width) + SWEEP_BAND);
+      this.#drawAll(ctx, this.#sweepFrom, g);
+      ctx.save();
+      ctx.beginPath();
+      // Overlays (eyes, the tongue's root) and the hop can reach a little past the frame
+      for (let y = -12; y < pk.height + 12; y++) {
+        let run = -1;
+        for (let x = -4; x <= pk.width + 4; x++) {
+          const t = (r - sweepDistance(x, y, ox, oy)) / SWEEP_BAND;
+          const on = x < pk.width + 4 && (t >= 1 || (t > 0 && ((BAYER4[(y & 3) * 4 + (x & 3)] ?? 0) + 0.5) / 16 < t));
+          if (on && run < 0) run = x;
+          else if (!on && run >= 0) {
+            ctx.rect((run - a.x) * g, (y - a.y) * g, (x - run) * g, g);
+            run = -1;
+          }
+        }
+      }
+      ctx.clip();
+      this.#drawAll(ctx, this.#sweepTo, g);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
-  #drawAll(ctx: CanvasRenderingContext2D, colors: ReadonlyArray<string>): void {
-    const g = this.#grid();
+  #drawAll(ctx: CanvasRenderingContext2D, colors: ReadonlyArray<string>, g: number): void {
     const a = this.#pack.anchor;
     const hop = -Math.round(Math.max(0, this.squashValue) * 10);
     this.#drawRuns(ctx, this.#frames[this.#frameIndex], -a.x, -a.y + hop, g, colors);
     const face = this.#facePos;
     const clip = this.#clip?.clip;
-    const eyeMode = clip?.eyes ?? 'open';
+    const eyeMode = clip ? eyeModeAt(clip, this.#clipFrame) : 'open';
     const closed = this.expression.eyeOpen < 0.5 || isSleepPose(this.character, this.pose) || eyeMode === 'closed';
-    // 表情叠加：交叉淡化时只画主导表情（像素风不做半透明混合，避免糊边）
-    const expr = this.#pack.expressions?.[this.expression.dominant];
+    // 表情叠加：交叉淡化时只画主导表情（像素风不做半透明混合，避免糊边）。眼睛按帧里画好的样子（hidden）时，
+    // 表情层（腮红、眯眼）是照着叠加眼的位置画的，对不上这一帧的脸，所以不画
+    const expr = eyeMode === 'hidden' ? undefined : this.#pack.expressions?.[this.expression.dominant];
     if (expr && expr.over !== true) this.#overlay(ctx, expr, face, hop, g, colors, 0);
     const eyes = this.#pack.eyes;
     if (eyes) {

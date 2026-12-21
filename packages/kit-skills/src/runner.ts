@@ -4,6 +4,7 @@
  *
  * 时间只随 step(dt) 前进（宠物被暂停、降帧或隐藏时技能也同步停住），协程里的一切等待都在 step 中结算。
  */
+import { bubbleAnchor } from './bubble.js';
 import type {
   ContactMarker,
   EffectTier,
@@ -60,6 +61,8 @@ interface Waiter {
 interface ArrivalWaiter {
   readonly deadline: number;
   readonly resolve: (ok: boolean) => void;
+  /** 登记之后已经过了一步：从这一步起拿到的运动快照才含有协程登记前刚下的移动指令 */
+  armed: boolean;
 }
 interface MarkerWaiter {
   readonly marker: ContactMarker;
@@ -402,7 +405,7 @@ export class SkillRunner {
       },
       waitUntilArrived: (timeoutSec) => {
         if (signal.aborted) return Promise.resolve(false);
-        return new Promise<boolean>((resolve) => run.arrivals.push({ deadline: this.#t + Math.max(0, timeoutSec), resolve }));
+        return new Promise<boolean>((resolve) => run.arrivals.push({ deadline: this.#t + Math.max(0, timeoutSec), resolve, armed: false }));
       },
       waitForMarker: (marker, timeoutSec) => {
         if (signal.aborted) return Promise.resolve(false);
@@ -502,14 +505,18 @@ export class SkillRunner {
             w.resolve();
           }
         }
-        // 到达 = 不在途且双脚落地（攀爬、腾空都还在路上）
+        // 到达 = 不在途且双脚落地（攀爬、腾空都还在路上）。loco 是上一帧运动步进后的快照：协程在两帧之间（微任务里）
+        // 刚下的移动指令（moveToPoint、glideTo……）还没进这张快照，拿它判会当场“到达”。所以登记后的第一步只上膛，
+        // 从下一步起才判
         const arrived = !loco.inTransit && loco.stance === 'grounded';
         for (let i = run.arrivals.length - 1; i >= 0; i--) {
           const a = run.arrivals[i];
           if (!a) continue;
-          if (arrived || a.deadline <= this.#t) {
+          const ok = a.armed && arrived;
+          a.armed = true;
+          if (ok || a.deadline <= this.#t) {
             run.arrivals.splice(i, 1);
-            a.resolve(arrived);
+            a.resolve(ok);
           }
         }
         for (const m of [...run.markers]) {
@@ -565,14 +572,14 @@ export class SkillRunner {
   }
 
   #show(world: PetWorld, key: string, durationMs: number, params?: Readonly<Record<string, string>>): void {
-    let b: ReturnType<PuppetAdapter['getBounds']>;
+    let a: ReturnType<typeof bubbleAnchor>;
     try {
-      b = this.#puppet().getBounds();
+      a = bubbleAnchor(this.#puppet());
     } catch {
-      b = null; // 躯体尚未挂载或已卸载
+      a = null; // 躯体尚未挂载或已卸载
     }
-    if (!b) return;
-    world.bubble.show(b.x + b.width / 2, b.y, { key, durationMs, params });
+    if (!a) return;
+    world.bubble.show(a.x, a.y, { key, durationMs, params });
   }
 
   /** 清空印记池（如访客关闭特效） */

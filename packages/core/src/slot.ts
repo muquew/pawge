@@ -64,6 +64,10 @@ export class Slot {
   restricted = false;
   bubbleUntil = 0;
   bubbleAnchor: { x: number; y: number } | null = null;
+  /** 气泡锚点相对宠物脚下位置的偏移：宠物走动时气泡跟着走 */
+  bubbleOffset: { x: number; y: number } = { x: 0, y: 0 };
+  /** 宠物跳起、伸懒腰时头会顶进气泡：气泡临时往上让开的距离（≤ 0，视口像素） */
+  bubbleLift = 0;
   /** 首次引导（蓝图 5.8 第三部分）：hintPending 等宠物落地后提示一次；badge 为菜单“技能”小红点 */
   hintPending = false;
   badge = false;

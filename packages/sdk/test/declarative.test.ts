@@ -1,10 +1,12 @@
+import type { PawgeInstance, PawgeOptions } from '@pawge/contracts';
 import type { PawgeRuntimeModules } from '@pawge/contracts';
 import { createStage } from '@pawge/stage';
 import { createFakeRuntime } from '@pawge/testkit';
 import { afterEach, describe, expect, it } from 'vitest';
 import { definePawgeCompanion, type PawgeCompanionElement } from '../src/element.js';
 import { acquirePawge, createPawgeWith, currentPawge, parsePetNames, readDeclarativeConfig, type HostEnv, type PawgeFactory } from '../src/index.js';
-import { declarativeOptions, OFFICIAL_PETS, officialPets, withPetNames } from '../src/pets.js';
+import { declarativeOptions, isOfficialPetName, OFFICIAL_PETS, officialPets, withPetNames } from '../src/pets.js';
+import { applyLiveOptions, liveOptionsKey } from '../src/shared.js';
 import { pawge as pawgeAction } from '../src/svelte.js';
 
 const ENV: HostEnv = { language: 'zh-CN', hostname: 'blog.example.test', frame: 'top' };
@@ -128,5 +130,33 @@ describe('<pawge-companion> 与 Svelte action', () => {
     expect(holder.instance.refCount).toBe(1);
     holder.release();
     await holder.instance.settled();
+  });
+});
+
+describe('Live options follow the framework props', () => {
+  it('applyLiveOptions calls only the setters for options that are set; the key changes only with them', async () => {
+    const calls: string[] = [];
+    const fake = {
+      setMuted: (v: boolean) => calls.push(`muted:${String(v)}`),
+      setDomEffects: (v: string) => calls.push(`dom:${v}`),
+      setScale: (v: number) => calls.push(`scale:${String(v)}`),
+      setSkillFrequency: (v: string) => calls.push(`freq:${v}`),
+      setLocale: (v: string) => {
+        calls.push(`locale:${v}`);
+        return Promise.resolve();
+      },
+    } as unknown as PawgeInstance;
+    applyLiveOptions(fake, { muted: false, domEffects: 'overlay-only' });
+    applyLiveOptions(fake, undefined);
+    applyLiveOptions(fake, { locale: 'zh', scale: 1.5 });
+    await Promise.resolve();
+    expect(calls).toEqual(['muted:false', 'dom:overlay-only', 'scale:1.5', 'locale:zh']);
+    expect(liveOptionsKey({ muted: true })).not.toBe(liveOptionsKey({ muted: false }));
+    const withPets: PawgeOptions = { muted: true, pets: [] };
+    expect(liveOptionsKey(withPets)).toBe(liveOptionsKey({ muted: true }));
+  });
+
+  it('isOfficialPetName narrows to the official names', () => {
+    expect(['bookmark', 'chameleon', 'dragon', 'toString'].filter(isOfficialPetName)).toEqual(['bookmark', 'chameleon']);
   });
 });

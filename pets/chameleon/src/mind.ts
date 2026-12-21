@@ -1,13 +1,17 @@
 /**
- * 怕生性格的两个专属意图（蓝图 2.5.1、8.4 第 4 条“可扩展 Utility AI”）：
- * - hideAndPeek：躲到卡片后偷看，是变色龙权重最高的日常行为（取代内置 peekOccluder）；
- * - shyCamouflage：被连戳或高速抛掷后（烦躁刺激高）更容易害羞并伪装定格，拟态技能就绪时直接变色躲起来。
+ * How the Pixel Chameleon lives on a page: shy and nosy. It hides behind cards to peek (its favourite thing), goes
+ * still and takes the colour of what it stands on when it's been poked or flung about, reacts at once to a fright,
+ * a pointer resting near it or a pause after a long scroll (skills.ts), and does its tongue tricks now and then.
  */
-import type { IntentDefinition } from '@pawge/kit-brain';
+import type { LocomotionSnapshot, MindAdapter, PageSnapshot } from '@pawge/contracts';
+import { LifeMind, skillHabitIntent, triggeredSkillIntent, type IntentDefinition } from '@pawge/kit-brain';
+import { CHAMELEON_CHARACTER, CHAMELEON_INTERESTS, CHAMELEON_PERSONALITY } from './character.js';
+import { CHAMELEON_HABITS, CHAMELEON_REACTIONS } from './skills.js';
 
-/** 烦躁刺激超过这个值才会想躲 */
+/** Annoyance above this makes it want to hide */
 export const SHY_ANNOYANCE = 25;
 
+/** Hide and peek: hiding behind a card to watch is its most frequent pastime (replaces the built-in peekOccluder). */
 export const HIDE_AND_PEEK: IntentDefinition = {
   id: 'hideAndPeek',
   score: (ctx) => {
@@ -22,6 +26,7 @@ export const HIDE_AND_PEEK: IntentDefinition = {
   holdSec: () => 9,
 };
 
+/** Shy camouflage: poked a lot or flung about, it blends into the background (or just freezes). */
 export const SHY_CAMOUFLAGE: IntentDefinition = {
   id: 'shyCamouflage',
   score: (ctx) => {
@@ -36,4 +41,43 @@ export const SHY_CAMOUFLAGE: IntentDefinition = {
   holdSec: () => 6,
 };
 
-export const CHAMELEON_INTENTS: ReadonlyArray<IntentDefinition> = [HIDE_AND_PEEK, SHY_CAMOUFLAGE];
+export const CHAMELEON_INTENTS: ReadonlyArray<IntentDefinition> = [
+  HIDE_AND_PEEK,
+  SHY_CAMOUFLAGE,
+  triggeredSkillIntent({ id: 'startled', skills: CHAMELEON_REACTIONS }),
+  // blending into a bright card it has been sitting on (camouflage scores up to 0.7 there)
+  skillHabitIntent({ id: 'blendIn', skills: ['camouflage'], threshold: 0.45, weight: 0.45 }),
+  skillHabitIntent({ id: 'tongueTricks', skills: CHAMELEON_HABITS, threshold: 0.05, weight: 0.3 }),
+];
+
+/** A chameleon only runs when it's frightened (running off to hide, looking shy); otherwise it ambles. */
+class ChameleonMind extends LifeMind {
+  override step(dt: number, input: Parameters<MindAdapter['step']>[1]): ReturnType<MindAdapter['step']> {
+    const out = super.step(dt, input);
+    const d = out.decision;
+    if (!d || (d.type !== 'navigate' && d.type !== 'wanderPlatform') || d.speed !== 'run') return out;
+    if (d.type === 'navigate' && (d.expression === 'shy' || d.expression === 'surprised')) return out;
+    return { ...out, decision: { ...d, speed: 'walk' } };
+  }
+}
+
+export function createChameleonMind(): MindAdapter {
+  return new ChameleonMind({
+    personality: CHAMELEON_PERSONALITY,
+    schedule: 'balanced',
+    heightPx: CHAMELEON_CHARACTER.heightPx,
+    interests: CHAMELEON_INTERESTS,
+    intents: CHAMELEON_INTENTS,
+    disableIntents: ['peekOccluder', 'performSignatureSkill'],
+  });
+}
+
+/** Which pose it really strikes (ModularPetConfig.stylePose): waking up, it looks left and right to check nobody saw. */
+export function createChameleonStyle(): (pose: string, ctx: { readonly snapshot: PageSnapshot; readonly loco: LocomotionSnapshot }) => string | null {
+  let last = '';
+  return (pose) => {
+    const picked = pose === 'stretch' && last === 'sleep' ? 'x-eyeSwivel' : null;
+    last = picked ?? pose;
+    return picked;
+  };
+}

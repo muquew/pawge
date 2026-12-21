@@ -1,7 +1,7 @@
 import type { BrainDecision, LocomotionSnapshot, MindAdapter, PageSnapshot, PetPeerInfo, PetSkillMeta, SkillReadiness } from '@pawge/contracts';
 import { createSnapshot, entityId, seededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { createLifeMind, type IntentDefinition, type LifeMind, MAX_STREAK_SEC } from '../src/index.js';
+import { createLifeMind, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, type RoutineChain, skillHabitIntent, triggeredSkillIntent } from '../src/index.js';
 
 const LOCO: LocomotionSnapshot = {
   x: 300, y: 800, vx: 0, vy: 0, facing: 1, gaitPhase: 0, stance: 'grounded', groundDistancePx: 0,
@@ -175,11 +175,83 @@ describe('LifeMind：技能、习惯链与扩展', () => {
     expect(seen.join(',')).toContain('visit');
   });
 
+  it('committed 习惯链：走在半路不会被别的念头抢走，走到了才接下一拍', () => {
+    // 两个候选分数接近：不加 committed 时，每次评估都有机会换成“跳舞”
+    const dance: IntentDefinition = { id: 'dance', score: () => 0.9, decide: () => ({ type: 'pose', pose: 'cheer', expression: 'joy', gaze: null, durationSec: 2 }), holdSec: () => 2 };
+    const chain = (committed: boolean): RoutineChain => ({
+      id: 'trip',
+      committed,
+      score: () => 1,
+      beats: [
+        { id: 'go', decide: () => ({ type: 'navigate', targetPlatformId: entityId('card-a'), speed: 'walk' }), holdSec: () => 40 },
+        { id: 'rest', decide: () => ({ type: 'pose', pose: 'sit', expression: 'neutral', gaze: null, durationSec: 3 }), holdSec: () => 3 },
+      ],
+    });
+    // 一直走在路上（inTransit），没到 card-a
+    const walking: LocomotionSnapshot = { ...LOCO, inTransit: true };
+    const lost = (committed: boolean): number => {
+      let swaps = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        const m = make(seed, { intents: [dance], routines: [chain(committed)], builtinRoutines: false, disableIntents: ['visitInterestingElement', 'idleObserve', 'patrolPlatform', 'restSit', 'peekOccluder', 'performSignatureSkill', 'followPointer', 'sleep'] });
+        let started = false;
+        run(m, 30, { loco: walking }, (r) => {
+          if (r.decision?.type === 'navigate') started = true;
+          else if (started && r.decision?.type === 'pose' && r.decision.pose === 'cheer') swaps++;
+        });
+      }
+      return swaps;
+    };
+    expect(lost(false)).toBeGreaterThan(0);
+    expect(lost(true)).toBe(0);
+  });
+
   it('自定义意图参与打分（可扩展 Utility AI）', () => {
     const dance: IntentDefinition = { id: 'dance', score: () => 2, decide: () => ({ type: 'pose', pose: 'cheer', expression: 'joy', gaze: null, durationSec: 2 }), holdSec: () => 2 };
     const m = make(2, { intents: [dance] });
     const outs = run(m, 30);
     expect(outs.filter((r) => r.decision?.type === 'pose' && r.decision.pose === 'cheer').length).toBeGreaterThan(2);
+  });
+});
+
+describe('LifeMind：触发型意图（instant）', () => {
+  it('条件满足的那一帧就接管、不等评估点，也不参与抽样；做着的时候不重复触发；被拎着时不触发', () => {
+    let fire = false;
+    let decided = 0;
+    const react: IntentDefinition = {
+      id: 'react',
+      instant: true,
+      score: () => (fire ? 1 : 0),
+      decide: () => {
+        decided++;
+        return { type: 'pose', pose: 'cheer', expression: 'joy', gaze: null, durationSec: 2 };
+      },
+      holdSec: () => 2,
+    };
+    const m = make(5, { intents: [react] });
+    const quiet = run(m, 20);
+    expect(quiet.some((r) => r.decision?.type === 'pose' && r.decision.pose === 'cheer')).toBe(false);
+    expect((quiet.at(-1)?.inspect.intentScores ?? []).some((x) => x.id === 'react')).toBe(false);
+    run(m, 0.3, { loco: { ...LOCO, stance: 'dragged' } });
+    fire = true;
+    expect(run(m, 0.1, { loco: { ...LOCO, stance: 'dragged' } }).some((r) => r.decision !== null)).toBe(false);
+    const first = run(m, 0.1)[0];
+    expect(first?.decision).toMatchObject({ type: 'pose', pose: 'cheer' });
+    run(m, 1.5);
+    expect(decided).toBe(1);
+  });
+
+  it('triggeredSkillIntent 只在技能自己报出触发分时施放；skillHabitIntent 在评估点偶尔施放', () => {
+    const meta = (id: string): PetSkillMeta => ({ id, nameKey: id, maxTier: 'overlay', trigger: 'both', cooldownSec: 0 });
+    const skill = (id: string, score: number): SkillReadiness => ({ meta: meta(id), ready: true, bestTargetId: entityId('card-a'), score });
+    const m = make(3, { intents: [triggeredSkillIntent({ id: 'react', skills: ['stamp'] })], disableIntents: ['performSignatureSkill'] });
+    // below the trigger threshold: never cast, however long
+    expect(run(m, 20, { skills: [skill('stamp', 0.3)] }).some((r) => r.decision?.type === 'castSkill')).toBe(false);
+    const fired = run(m, 0.1, { skills: [skill('stamp', 0.9), skill('other', 1)] })[0];
+    expect(fired?.decision).toEqual({ type: 'castSkill', skillId: 'stamp', targetPlatformId: entityId('card-a') });
+    const h = make(4, { intents: [skillHabitIntent({ id: 'habit', skills: ['plane'], weight: 3 })], disableIntents: ['performSignatureSkill'] });
+    const casts = run(h, 60, { skills: [skill('plane', 0.3)] }).filter((r) => r.decision?.type === 'castSkill');
+    expect(casts.length).toBeGreaterThan(0);
+    expect(casts.every((r) => r.decision?.type === 'castSkill' && r.decision.skillId === 'plane')).toBe(true);
   });
 });
 

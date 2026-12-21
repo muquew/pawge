@@ -3,26 +3,32 @@ import { ACTION_POSES, API_VERSION, CONTACT_MARKERS, CORE_EXPRESSIONS, CORE_POSE
 import { BOOKMARK_LOCALES } from './locales.js';
 
 /** 书签精灵的私有姿态与表情（蓝图 2.5.2），括号内为回退目标 */
-export const BOOKMARK_PRIVATE_POSES = ['x-curlSleep', 'x-standInCard', 'x-adjustClip', 'x-pageTurn'] as const;
+export const BOOKMARK_PRIVATE_POSES = ['x-curlSleep', 'x-sleepInCard', 'x-standInCard', 'x-adjustClip', 'x-pageTurn', 'x-yawn', 'x-wake', 'x-plane', 'x-flip'] as const;
 export const BOOKMARK_PRIVATE_EXPRESSIONS = ['x-proud', 'x-squint'] as const;
 
 /**
- * 书签精灵的角色规格（蓝图 2.5）：heightPx 72（地面到纸签顶）；色板取自原设定 design/petpack.json：
- * 米白纸色 #FFF3E8、纸影 #F0D9C8、深棕描边 #3C3633、珊瑚红丝带 #EA6B58。
- * 描边对 #ffffff 的对比度 >= 3:1；暗色主题下由 PaletteRemapper 自适应提亮到对 #111111 >= 3:1（蓝图 2.4 第 3 条，测试断言）。
- * 三套方案：2D 骨骼为默认（用户选定），程序化矢量与 3D 平面化保留为可切换皮肤。
+ * Bookmark Sprite character spec (blueprint 2.5): heightPx 72 (ground to the top of the tag).
+ * One look: a cut-out puppet made from the character's original design sheets (art/, src/art/cutout.ts).
+ * The palette is the art's own: paper #FFF0E9, coral ribbon #EA6B58, ink #3C3633 and the paper's back #EBDBD0.
+ * The ink keeps >= 3:1 against #ffffff; on dark themes the sprite gets a sticker outline in the PaletteRemapper's
+ * lifted ink, >= 3:1 against #111111 (blueprint 2.4 item 3, asserted in tests).
  */
 export const BOOKMARK_CHARACTER: CharacterSpec = {
   id: 'bookmark',
   heightPx: 72,
   footAnchor: 'bottomCenter',
-  palette: { base: '#FFF3E8', accent: '#EA6B58', outline: '#3C3633', shade: '#F0D9C8' },
+  palette: { base: '#FFF0E9', accent: '#EA6B58', outline: '#3C3633', shade: '#EBDBD0' },
   poses: [...CORE_POSES, ...ACTION_POSES, ...BOOKMARK_PRIVATE_POSES],
   expressions: [...CORE_EXPRESSIONS, ...BOOKMARK_PRIVATE_EXPRESSIONS],
   markers: CONTACT_MARKERS,
   fallback: {
     'x-curlSleep': 'sleep',
+    'x-sleepInCard': 'sleep',
     'x-standInCard': 'sit',
+    'x-yawn': 'stretch',
+    'x-wake': 'stretch',
+    'x-plane': 'jump',
+    'x-flip': 'jump',
     'x-adjustClip': 'stretch',
     'x-pageTurn': 'turnAway',
     'x-proud': 'happy',
@@ -34,12 +40,8 @@ export const BOOKMARK_CHARACTER: CharacterSpec = {
     kick: 'stomp',
     lick: 'grab',
   },
-  variants: [
-    { id: 'rig', nameKey: 'variant.rig', renderMode: 'canvas2d' },
-    { id: 'vector', nameKey: 'variant.vector', renderMode: 'canvas2d' },
-    { id: 'toon3d', nameKey: 'variant.toon3d', renderMode: 'webgl2' },
-  ],
-  defaultVariant: 'rig',
+  variants: [{ id: 'paper', nameKey: 'variant.paper', renderMode: 'canvas2d' }],
+  defaultVariant: 'paper',
 };
 
 /** 性格五维（蓝图 2.5.1）：安静认真、爱读爱整理 */
@@ -52,11 +54,11 @@ export const BOOKMARK_VOICE: PetVoice = { pitch: 1.0, brightness: 1.2 };
 export const BOOKMARK_INTERESTS = { heading: 1.6, text: 1.4, code: 1.1, control: 0.8, media: 0.7, edge: 0.6 } as const;
 
 /**
- * 私有姿态的出现方式（蓝图 2.5.2）：通用姿态按概率换成私有姿态。
- * 睡觉多半卷成纸卷；坐下有时像书签一样插在卡片边上立正；伸懒腰时有时顺手扶正回形针；背身让路时像翻书页一样转过去。
+ * Private poses that turn up by chance in place of the common ones (sleeping, waking and resting are chosen by
+ * place instead: mind.ts createBookmarkStyle). Sometimes it rests standing in a card's edge like a bookmark, sometimes
+ * a stretch turns into straightening its clip, and it always turns away like a page.
  */
 export const BOOKMARK_POSE_STYLE: Readonly<Record<string, ReadonlyArray<readonly [string, number]>>> = {
-  sleep: [['x-curlSleep', 0.7]],
   sit: [['x-standInCard', 0.3]],
   stretch: [['x-adjustClip', 0.45]],
   turnAway: [['x-pageTurn', 1]],

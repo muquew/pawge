@@ -1,0 +1,150 @@
+import type { LocomotionSnapshot, PageSnapshot, SkillDefinition } from '@pawge/contracts';
+import { createSnapshot, entityId, platform } from '@pawge/testkit';
+import { describe, expect, it } from 'vitest';
+import { createBookmarkSkills, TRIGGERED } from '../src/index.js';
+
+type Platform = PageSnapshot['platforms'][number];
+
+const LOCO: LocomotionSnapshot = {
+  x: 300, y: 800, vx: 0, vy: 0, facing: 1, gaitPhase: 0, stance: 'grounded', groundDistancePx: 0,
+  anchorPlatformId: entityId('ground'), scrollParentId: null, peekOccluderId: null, inTransit: false, offscreenDurationSec: 0,
+  squashStretch: { sx: 1, sy: 1, tiltRad: 0 },
+};
+
+/** An article scrolled by `scroll` px: a heading every 700 px, two paragraphs and a code block under each. */
+function article(scroll: number): Platform[] {
+  const out: Platform[] = [platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', material: 'ground', climbLeft: false, climbRight: false })];
+  for (let i = 0; i < 6; i++) {
+    const top = 200 + i * 700 - scroll;
+    out.push(platform(`h${String(i)}`, { x: 120, y: top, width: 600, height: 40 }, { semantic: 'heading' }));
+    out.push(platform(`p${String(i)}a`, { x: 120, y: top + 80, width: 600, height: 160 }));
+    out.push(platform(`c${String(i)}`, { x: 120, y: top + 280, width: 600, height: 160 }, { semantic: 'code', material: 'code' }));
+    out.push(platform(`p${String(i)}b`, { x: 120, y: top + 480, width: 600, height: 160 }));
+  }
+  return out;
+}
+
+/** A reader in front of the page: scrolls, pauses, leaves and comes back; every frame, the skills score it. */
+class Reader {
+  readonly skills: SkillDefinition[] = createBookmarkSkills();
+  t = 0;
+  frame = 0;
+  scroll = 0;
+  sinceScroll = 60_000;
+  epoch = 0;
+  visible = true;
+
+  snap(v = 0): PageSnapshot {
+    return createSnapshot({ platforms: article(this.scroll), frameId: this.frame, timestamp: this.t, routeEpoch: this.epoch, signals: { msSinceScroll: this.sinceScroll, scrollVelocityY: v, pageVisible: this.visible } });
+  }
+
+  #tick(dt: number, scrollPx: number): void {
+    this.t += dt;
+    this.frame++;
+    this.scroll += scrollPx;
+    this.sinceScroll = scrollPx !== 0 ? 0 : this.sinceScroll + dt;
+    const snap = this.snap((scrollPx / dt) * 1000);
+    for (const s of this.skills) s.scoreSuitability(snap, LOCO);
+  }
+
+  scrollBy(px: number, ms: number): void {
+    const n = Math.max(1, Math.round(ms / 33));
+    for (let i = 0; i < n; i++) this.#tick(ms / n, px / n);
+  }
+
+  rest(ms: number): void {
+    const n = Math.max(1, Math.round(ms / 33));
+    for (let i = 0; i < n; i++) this.#tick(ms / n, 0);
+  }
+
+  score(id: string): { targetId: string | null; score: number } {
+    const s = this.skills.find((x) => x.meta.id === id);
+    if (!s) throw new Error(id);
+    const r = s.scoreSuitability(this.snap(), LOCO);
+    return { targetId: r.targetId === null ? null : String(r.targetId), score: r.score };
+  }
+}
+
+describe('书签精灵的技能由读者的举动引出来', () => {
+  it('没有发生什么时，每个技能都只报低分（菜单仍有目标），够不着触发线', () => {
+    const r = new Reader();
+    r.rest(8000);
+    for (const s of r.skills) expect(r.score(s.meta.id).score, s.meta.id).toBeLessThan(0.8);
+  });
+
+  it('读完一节（这一节按正常速度滚过、停稳）：读完盖章到这一节末尾；20 秒后作废', () => {
+    const r = new Reader();
+    r.rest(4000);
+    r.scrollBy(320, 1600); // h0 leaves the top after 5 s on screen
+    expect(r.score('stamp').score, '还在滚动时不盖').toBeLessThan(0.8);
+    r.rest(1500);
+    const hit = r.score('stamp');
+    expect(hit.score).toBeGreaterThanOrEqual(TRIGGERED);
+    // the last paragraph above the next heading
+    expect(hit.targetId).toBe(String(entityId('p0b')));
+    // the moment expires after 20 s
+    r.rest(21_000);
+    expect(r.score('stamp').score).toBeLessThan(0.8);
+  });
+
+  it('一路快速甩过去不算读完', () => {
+    const r = new Reader();
+    r.rest(4000);
+    r.scrollBy(2000, 400);
+    r.rest(2000);
+    expect(r.score('stamp').score).toBeLessThan(0.8);
+  });
+
+  it('停在正文上细读 6 秒：荧光划线；停在代码块上 3.5 秒：放大镜', () => {
+    const r = new Reader();
+    r.rest(1000);
+    r.scrollBy(120, 400); // body text p0a sits in the middle of the screen
+    r.rest(4000);
+    expect(r.score('highlight').score).toBeLessThan(0.8);
+    r.rest(2500);
+    expect(r.score('highlight').score).toBeGreaterThanOrEqual(TRIGGERED);
+    const code = new Reader();
+    code.rest(1000);
+    code.scrollBy(330, 800); // code block c0 in the middle
+    code.rest(3800);
+    const m = code.score('magnifier');
+    expect(m.score).toBeGreaterThanOrEqual(TRIGGERED);
+    expect(m.targetId).toBe(String(entityId('c0')));
+  });
+
+  it('切走标签页再回来：折个书签角；换到网站的另一页：翻页', () => {
+    const r = new Reader();
+    r.rest(2000);
+    r.visible = false;
+    r.rest(200);
+    r.visible = true;
+    r.rest(100);
+    expect(r.score('fold-corner').score).toBeGreaterThanOrEqual(TRIGGERED);
+    r.rest(13_000);
+    expect(r.score('fold-corner').score).toBeLessThan(0.8);
+    r.epoch = 1;
+    r.rest(100);
+    expect(r.score('page-flip').score).toBeGreaterThanOrEqual(TRIGGERED);
+    r.rest(7000);
+    expect(r.score('page-flip').score).toBeLessThan(0.8);
+  });
+
+  it('纸飞机挑远处、不太高的卡片', () => {
+    const skills = createBookmarkSkills();
+    const plane = skills.find((s) => s.meta.id === 'paper-plane');
+    expect(plane).toBeDefined();
+    if (!plane) return;
+    const snap = createSnapshot({
+      platforms: [
+        platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', material: 'ground' }),
+        platform('here', { x: 80, y: 400, width: 300, height: 120 }),
+        platform('near', { x: 400, y: 420, width: 120, height: 120 }),
+        platform('far-high', { x: 900, y: 150, width: 300, height: 120 }),
+        platform('far', { x: 880, y: 500, width: 300, height: 120 }),
+      ],
+    });
+    const r = plane.scoreSuitability(snap, { ...LOCO, x: 300, y: 400, anchorPlatformId: entityId('here') });
+    expect(r.targetId).toBe(entityId('far'));
+    expect(r.score).toBeGreaterThanOrEqual(0.4);
+  });
+});

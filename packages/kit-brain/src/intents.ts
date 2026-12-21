@@ -43,6 +43,11 @@ export interface IntentDefinition {
   decide(ctx: IntentContext): BrainDecision | null;
   /** 决策后保持多久再重新评估（秒）；导航类在到达后提前结束 */
   holdSec(ctx: IntentContext): number;
+  /**
+   * 触发型意图：不参与评估点的抽样，而是每帧检查（醒着、站在地上、没被拎着时）；score > 0 且 decide 给出决策就立刻执行，
+   * 打断当前的普通活动。用于对访客举动的即时反应（读完一节、指针停在旁边、切到新页面），score 与 decide 必须很便宜
+   */
+  readonly instant?: boolean | undefined;
 }
 
 export type BuiltinIntentId =
@@ -199,3 +204,58 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     holdSec: () => 4,
   },
 ];
+
+/** The ready skill among `skills` with the highest score at or above `threshold`. */
+function bestOf(ctx: IntentContext, skills: ReadonlyArray<string>, threshold: number): SkillReadiness | null {
+  let best: SkillReadiness | null = null;
+  for (const s of ctx.availableSkills) {
+    if (!s.ready || s.meta.trigger === 'user' || s.score < threshold || !skills.includes(s.meta.id)) continue;
+    if (!best || s.score > best.score) best = s;
+  }
+  return best;
+}
+
+export interface SkillIntentOptions {
+  readonly id: string;
+  /** Skill ids this intent may cast; the best ready one wins. */
+  readonly skills: ReadonlyArray<string>;
+  /** Skills scoring below this are not considered (default: triggered 0.8, habit 0.05). */
+  readonly threshold?: number;
+}
+
+/**
+ * A reaction: casts a skill the moment its own trigger fires (the skill reports score ≥ threshold only then, e.g.
+ * the reader just finished a section). Checked every frame, not at the mind's evaluation ticks.
+ */
+export function triggeredSkillIntent(o: SkillIntentOptions): IntentDefinition {
+  const threshold = o.threshold ?? 0.8;
+  return {
+    id: o.id,
+    instant: true,
+    score: (ctx) => (ctx.typing || ctx.drives.energy < 10 || !bestOf(ctx, o.skills, threshold) ? 0 : 1),
+    decide: (ctx) => {
+      const s = bestOf(ctx, o.skills, threshold);
+      return s ? { type: 'castSkill', skillId: s.meta.id, targetPlatformId: s.bestTargetId } : null;
+    },
+    holdSec: () => 4,
+  };
+}
+
+/** A habit: now and then, when the pet is lively and the page is quiet, it does one of these skills on its own. */
+export function skillHabitIntent(o: SkillIntentOptions & { readonly weight?: number }): IntentDefinition {
+  const threshold = o.threshold ?? 0.05;
+  const weight = o.weight ?? 0.35;
+  return {
+    id: o.id,
+    score: (ctx) => {
+      const s = bestOf(ctx, o.skills, threshold);
+      if (!s || ctx.drives.energy < 30) return 0;
+      return weight * (0.4 + ctx.personality.playful * 0.6) * (0.6 + s.score * 0.4) * (ctx.typing ? 0.2 : 1) * Math.min(1, ctx.schedule);
+    },
+    decide: (ctx) => {
+      const s = bestOf(ctx, o.skills, threshold);
+      return s ? { type: 'castSkill', skillId: s.meta.id, targetPlatformId: s.bestTargetId } : null;
+    },
+    holdSec: () => 6,
+  };
+}

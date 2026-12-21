@@ -5,18 +5,21 @@
 | `storage` | Keeps your settings, site rules and the pet's memory, all on this device |
 | `scripting` | Puts a tiny bootstrap script into pages you allow; the full runtime loads only in the one tab the pet is in |
 | `activeTab` | Lets the pet into the current tab when you click “Bring it here” in the console |
-| Access to all sites (optional) | Requested only after you click “Enable on all sites” and approve the browser's prompt; revoke it any time in the browser's extension settings |
+| Access to all sites (optional) | Requested only after you turn on “Show up on every site” and approve the browser's prompt; turn the switch off, or revoke it in the browser's extension settings |
 
 The extension does **not** request `tabs`, `history`, `cookies`, `webRequest` or `clipboardRead`, contains no remote code and makes no network requests. Even with site access granted, static rules forbid the extension's code from reading a tab's address or title; the pet moves between tabs using tab and window numbers only.
 
 ## The console
 
+<img class="popup-shot" src="/images/extension-popup-en.png" width="348" height="761" alt="The extension console: cards for the Bookmark Sprite and the Pixel Chameleon, a three-way choice for this site (show, off for now, always off), then the behaviour settings" />
+
 Click the toolbar icon to open the console:
 
-- choose a pet and its art style, toggle sound, set activity and effect depth;
-- “Off on this site” or “Off for this session”;
-- export, import or erase the pet's memory;
-- open the diagnostics panel, which shows the same data as the SDK's `getDiagnostics()`.
+- pick which pets come along on their cards;
+- “Bring it here” when your pet has not come over yet;
+- this site: choose Show, Off for now (until you close the browser) or Always off (saved as a site rule), plus reduce effects and show on app pages;
+- behaviour: show up on every site, mute, activity and effect depth;
+- the last row opens site rules, export, import or reset of each pet's memory, and the diagnostics panel, which shows the same data as the SDK's `getDiagnostics()`.
 
 ## Site rules
 

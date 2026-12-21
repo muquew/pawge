@@ -53,7 +53,8 @@ export interface PageSnapshot {
   readonly avoidZones: ReadonlyArray<{
     readonly id: EntityId;
     readonly rect: Rect2D;
-    readonly reason: 'sensitiveInput' | 'input' | 'video' | 'activeControl' | 'floatingWidget';
+    /** keepClear：页面作者用 [data-pawge-avoid] 标出的留白区（大标题、工具栏），宠物不在那里出生、停留或闲逛 */
+    readonly reason: 'sensitiveInput' | 'input' | 'video' | 'activeControl' | 'floatingWidget' | 'keepClear';
   }>;
   readonly signals: {
     readonly pointer: { readonly x: number; readonly y: number; readonly speed: number; readonly insideViewport: boolean };

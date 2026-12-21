@@ -242,3 +242,29 @@ describe('禁碰名单与冲突检测（蓝图 5.5 第 1–3、6 条）', () => 
     expect(l?.active).toBe(false);
   });
 });
+
+describe('文字逐行外框（textLines）', () => {
+  afterEach(cleanup);
+
+  it('按行给出文字的外框：两行的段落给两条，末行比元素窄；输入控件与敏感区给空', () => {
+    fixture(`
+      <p id="para" style="width:300px;margin:8px;font:16px/24px monospace">aaaa bbbb cccc dddd eeee ffff gggg hhhh</p>
+      <input id="field" value="secret" />
+      <div data-pawge-sensitive><p id="hush" style="width:300px">private words</p></div>`);
+    const r = rig();
+    const slot = r.slot('a');
+    const lines = slot.textLines?.(r.id($('#para'))) ?? [];
+    const box = $('#para').getBoundingClientRect();
+    expect(lines.length).toBe(2);
+    const [first, last] = lines;
+    expect(first?.y).toBeLessThan(last?.y ?? 0);
+    expect(last?.width).toBeLessThan(box.width - 20);
+    for (const l of lines) {
+      expect(l.x).toBeGreaterThanOrEqual(box.x - 0.5);
+      expect(l.x + l.width).toBeLessThanOrEqual(box.right + 0.5);
+      expect(l.height).toBeGreaterThan(10);
+    }
+    expect(slot.textLines?.(r.id($('#field')))).toEqual([]);
+    expect(slot.textLines?.(r.id($('#hush')))).toEqual([]);
+  });
+});

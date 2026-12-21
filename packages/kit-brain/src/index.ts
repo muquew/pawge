@@ -3,7 +3,7 @@
  * 宠物包把 createLifeMind 填进 ModularPetConfig.createMind。
  */
 export { LifeMind, createLifeMind, type LifeMindConfig, TICK_MIN_SEC, TICK_MAX_SEC, HYSTERESIS, SOFTMAX_T, MAX_STREAK_SEC, GREET_RANGE_PX, DIZZY_SEC, WAKE_PROTECT_SEC } from './mind.js';
-export { BUILTIN_INTENTS, type BuiltinIntentId, type IntentContext, type IntentDefinition } from './intents.js';
+export { BUILTIN_INTENTS, triggeredSkillIntent, skillHabitIntent, type BuiltinIntentId, type IntentContext, type IntentDefinition, type SkillIntentOptions } from './intents.js';
 export { BUILTIN_ROUTINES, type RoutineBeat, type RoutineChain, type RoutineRun } from './routines.js';
 export { INITIAL_DRIVES, physicsCoupling, evolveDrives, catchUpOffline, settleAffinity, addAffinity, type Drives, type Activity, type AffinityLedger } from './drives.js';
 export { STIMULI_HALF_LIFE, decayStimuli, type Stimuli } from './stimuli.js';

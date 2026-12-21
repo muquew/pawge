@@ -398,6 +398,26 @@ describe('PixelPuppet', () => {
     p.dispose();
   });
 
+  it('getPoseFrame：报正在播的片段与片段内帧序号；包里没有的姿态报实际回落到的片段', () => {
+    const p = new PixelPuppet({ character, pack: PIXEL });
+    p.mount(TEST_VIEWPORT);
+    expect(p.getPoseFrame()).toBeNull();
+    const seen = new Set<number>();
+    for (let i = 0; i < 30; i++) {
+      run(p, 'idle', 1 / 60, { x: 400, y: 600 });
+      const pf = p.getPoseFrame();
+      expect(pf?.pose).toBe('idle');
+      seen.add(pf?.frame ?? -1);
+    }
+    // 占位包的 idle 两帧轮播：半秒内两帧都播到，且序号是片段内的位置而不是帧库下标
+    expect([...seen].sort()).toEqual([0, 1]);
+    run(p, 'kick', 0.05, { x: 400, y: 600 });
+    const fell = p.getPoseFrame()?.pose ?? '';
+    expect(fell).not.toBe('kick');
+    expect(Object.keys(PIXEL.clips)).toContain(fell);
+    p.dispose();
+  });
+
   it('调色板插值：拟态时令牌色向目标色过渡，固定色（眼白）不变', () => {
     const p = new PixelPuppet({ character, pack: PIXEL });
     expect(p.capabilities.paletteOverride).toBe(true);
@@ -422,6 +442,51 @@ describe('PixelPuppet', () => {
     const eyeX = shineX;
     const eyeY = 600 + ((shine[0]?.[0] === 255 ? 5.5 : 6.5) - 32) * g;
     expect(after.rgbAt(eyeX, eyeY)).toEqual([255, 255, 255]);
+    p.dispose();
+  });
+
+  it('心情色（moodTints）：没有拟态时按表情往心情色走一部分，换回无心情的表情后复原；拟态优先', () => {
+    const pack = { ...PIXEL, moodTints: { shy: { color: '#ff3399', strength: 0.6 } } };
+    expect(validatePixelPack(pack)).toEqual([]);
+    expect(validatePixelPack({ ...PIXEL, moodTints: { shy: { color: 'pink', strength: 0.6 } } }).join('\n')).toContain('moodTints');
+    expect(validatePixelPack({ ...PIXEL, moodTints: { shy: { color: '#ff3399', strength: 2 } } }).join('\n')).toContain('moodTints');
+    const p = new PixelPuppet({ character, pack });
+    p.mount(TEST_VIEWPORT);
+    const g = 2;
+    const bodyX = 400 + (6 - 12) * g;
+    const bodyY = 600 + (14 - 32) * g;
+    const sample = (expression: string, extra: Parameters<typeof frameInput>[1] = {}): [number, number, number] => {
+      run(p, 'idle', 2, { x: 400, y: 600, expression, ...extra });
+      const c = canvas();
+      p.render2D(c.ctx, TEST_VIEWPORT);
+      return c.rgbAt(bodyX, bodyY);
+    };
+    const plain = sample('neutral');
+    const shy = sample('shy');
+    expect(shy[0]).toBeGreaterThan(plain[0] + 20);
+    expect(sample('neutral')).toEqual(plain);
+    const camo = sample('shy', { paletteOverride: [40, 200, 60] });
+    expect(camo[1]).toBeGreaterThan(camo[0]);
+    p.dispose();
+  });
+
+  it('心情色不改标了 mood: false 的颜色（头冠、描边），真正拟态时照样改', () => {
+    const pack: PixelPackV1 = { ...PIXEL, palette: PIXEL.palette.map((c) => ({ ...c, mood: false })), moodTints: { shy: { color: '#ff3399', strength: 0.6 } } };
+    expect(validatePixelPack(pack)).toEqual([]);
+    expect(validatePixelPack({ ...PIXEL, palette: [{ token: 'base', mood: 'no' }] }).join('\n')).toContain('mood');
+    const p = new PixelPuppet({ character, pack });
+    p.mount(TEST_VIEWPORT);
+    const g = 2;
+    const sample = (expression: string, extra: Parameters<typeof frameInput>[1] = {}): [number, number, number] => {
+      run(p, 'idle', 2, { x: 400, y: 600, expression, ...extra });
+      const c = canvas();
+      p.render2D(c.ctx, TEST_VIEWPORT);
+      return c.rgbAt(400 + (6 - 12) * g, 600 + (14 - 32) * g);
+    };
+    const plain = sample('neutral');
+    expect(sample('shy')).toEqual(plain);
+    const camo = sample('shy', { paletteOverride: [40, 200, 60] });
+    expect(camo).not.toEqual(plain);
     p.dispose();
   });
 
@@ -513,13 +578,30 @@ describe('PixelPuppet', () => {
     const mid = canvas();
     p.render2D(mid.ctx, TEST_VIEWPORT);
     const red = (c: ReturnType<typeof canvas>, x: number): number => c.rgbAt(400 + (x - 12) * 2 + 1, 600 + (16 - 32) * 2 + 1)[0];
-    // 半程：右侧（x = 19）已变红，左侧（x = 5）还是原色
-    expect(red(mid, 19)).toBeGreaterThan(red(mid, 5) + 40);
+    // 半程：头那侧（x = 19）已变红，尾那侧（x = 4）还是原色（新颜色从头一圈圈往外漫）
+    expect(red(mid, 19)).toBeGreaterThan(red(mid, 4) + 40);
     run(p, 'idle', 1, { x: 400, y: 600, paletteOverride: [230, 40, 30] });
     const end = canvas();
     p.render2D(end.ctx, TEST_VIEWPORT);
     expect(Math.abs(red(end, 19) - red(end, 5))).toBeLessThan(25);
     p.dispose();
+  });
+
+  it('固定色 camo：标了 camo 的原作配色跟着拟态换色，没标的保持原样（高光白不该变色）', () => {
+    const swap = (camo: boolean): PixelPackV1 => ({ ...PIXEL, palette: PIXEL.palette.map((c) => ('token' in c && c.token === 'base' && c.tone === undefined ? { color: '#7fb0d8', camo } : c)) });
+    const body = (pack: PixelPackV1): [number, number, number] => {
+      const p = new PixelPuppet({ character, pack });
+      p.mount(TEST_VIEWPORT);
+      run(p, 'idle', 1.5, { x: 400, y: 600, paletteOverride: [230, 40, 30] });
+      const c = canvas();
+      p.render2D(c.ctx, TEST_VIEWPORT);
+      p.dispose();
+      return c.rgbAt(400 + (19 - 12) * 2 + 1, 600 + (16 - 32) * 2 + 1);
+    };
+    const followed = body(swap(true));
+    const fixed = body(swap(false));
+    expect(followed[0]).toBeGreaterThan(followed[2] + 80);
+    expect(fixed).toEqual([0x7f, 0xb0, 0xd8]);
   });
 });
 

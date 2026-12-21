@@ -48,3 +48,10 @@ export const SENSITIVE_NAME_PATTERN: RegExp = /(card|cc-?num|cvc|cvv|csc|otp|pin
 export const COMPLEX_SCRIPT_LANGS: ReadonlySet<string> = new Set(['ar', 'fa', 'ur', 'ps', 'he', 'yi', 'hi', 'mr', 'ne', 'bn', 'pa', 'gu', 'or', 'ta', 'te', 'kn', 'ml', 'si', 'th', 'lo', 'km', 'my', 'bo']);
 /** 平台合成 id：视口底边地面 */
 export const GROUND_ID: string = 'pawge:ground';
+/**
+ * 地面让开留白区（data-pawge-avoid）：留白区伸进视口底边往上这么高的一条里，地面在它下面就断开，
+ * 宠物沿底边走时不会停在它前面（最大的宠物站着约这么高）
+ */
+export const GROUND_KEEP_CLEAR_BAND_PX = 96;
+/** 断开后剩下的地面窄于这个宽度就不要了：放不下一只宠物再留点空，站上去会贴着旁边的留白区（例如卡片网格两边的页边） */
+export const GROUND_MIN_SEGMENT_PX = 120;

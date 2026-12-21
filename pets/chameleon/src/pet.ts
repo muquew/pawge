@@ -1,15 +1,14 @@
 import type { ModularPetConfig, PuppetAdapter, RenderPipeline } from '@pawge/contracts';
-import { createLifeMind } from '@pawge/kit-brain';
 import { createMotionLocomotion, createVerletChain } from '@pawge/kit-motion';
 import { createCanvas2DPipeline, createPixelPuppet, type PixelPackV1 } from '@pawge/kit-render-2d';
 import { createModularPet, type ModularPet } from '@pawge/kit-skills';
-import { buildChameleonPixelPack } from './art/pixel.js';
-import { CHAMELEON_CHARACTER, CHAMELEON_INTERESTS, CHAMELEON_META, CHAMELEON_PERSONALITY, CHAMELEON_POSE_STYLE, CHAMELEON_VOICE } from './character.js';
-import { CHAMELEON_INTENTS } from './mind.js';
+import { buildChameleonPixelPack } from './art/sprite.js';
+import { CHAMELEON_CHARACTER, CHAMELEON_META, CHAMELEON_POSE_STYLE, CHAMELEON_VOICE } from './character.js';
+import { createChameleonMind, createChameleonStyle } from './mind.js';
 import { createChameleonSkills } from './skills.js';
 
 const character = CHAMELEON_CHARACTER;
-/** 像素包按需构建一次，各实例共享（只读） */
+/** The pixel pack is built once on demand and shared (read-only) */
 let pixelPack: PixelPackV1 | null = null;
 
 export function chameleonPixelPack(): PixelPackV1 {
@@ -17,41 +16,52 @@ export function chameleonPixelPack(): PixelPackV1 {
   return pixelPack;
 }
 
-/** 躯体：位打包像素（唯一方案） */
+/** Body: bit-packed pixel frames (the only look) */
 export function createChameleonPuppet(_variantId: string): PuppetAdapter {
   return createPixelPuppet({ character, pack: chameleonPixelPack(), chainFactory: createVerletChain });
 }
 
-/** 像素风管线：关闭图像平滑，并按 pixelScale 整像素吸附渲染原点（蓝图 8.1 Pass 1） */
+/** Pixel pipeline: no smoothing, render origin snapped to whole pixels at pixelScale */
 export function createChameleonPipeline(_variantId: string): RenderPipeline {
   return createCanvas2DPipeline({ pixelScale: chameleonPixelPack().pixelScale });
 }
 
 /**
- * 像素变色龙的组装清单（蓝图 2.2、2.5）：正式工具包的四维插拔件 + 六个技能。
- * 大脑：好奇又怕生（curious 0.95、shy 0.65）、均衡作息；“躲卡片后偷看”权重最高，被惹烦后害羞地伪装定格。
+ * A chameleon's walk: a quick step, then a slow rock before the next one (speed per half stride, peaking in the
+ * middle of the step frames). Smooth, and never so slow it crawls: over a stride it keeps about 0.8 of walking pace.
  */
-export const CHAMELEON_CONFIG: ModularPetConfig = {
-  meta: CHAMELEON_META,
-  character,
-  createPuppet: createChameleonPuppet,
-  createLocomotion: () => createMotionLocomotion({ heightPx: character.heightPx }),
-  createMind: () =>
-    createLifeMind({
-      personality: CHAMELEON_PERSONALITY,
-      schedule: 'balanced',
-      heightPx: character.heightPx,
-      interests: CHAMELEON_INTERESTS,
-      intents: CHAMELEON_INTENTS,
-      disableIntents: ['peekOccluder'],
-    }),
-  createRenderPipeline: createChameleonPipeline,
-  skills: createChameleonSkills(),
-  poseStyle: CHAMELEON_POSE_STYLE,
-  voice: CHAMELEON_VOICE,
-};
+export function chameleonWalkPulse(gaitPhase: number): number {
+  const u = (gaitPhase * 2) % 1;
+  // the peak stays under the run threshold (150 px/s at walk 95 px/s), so it still reads as a walk
+  return 1 + 0.55 * Math.cos(2 * Math.PI * (u - 0.175));
+}
 
-/** 工厂：每次返回全新实例（内核按槽位创建） */
+/**
+ * The Pixel Chameleon, assembled from the official kits: a shy, nosy mind (mind.ts), motion with its rocking walk,
+ * climbing and hanging, the pixel body, and six skills (skills.ts). It takes on the colour of the card it sleeps on,
+ * and goes the colour of the background when it covers its eyes. Each call gives fresh skills and pose style.
+ */
+export function createChameleonConfig(): ModularPetConfig {
+  return {
+    meta: CHAMELEON_META,
+    character,
+    createPuppet: createChameleonPuppet,
+    // it never breaks into a run on its own, however far it goes: only a fright (a 'run' decision) makes it hurry
+    createLocomotion: () => createMotionLocomotion({ heightPx: character.heightPx, walkPulse: chameleonWalkPulse, params: { runDistancePx: Number.POSITIVE_INFINITY } }),
+    createMind: createChameleonMind,
+    createRenderPipeline: createChameleonPipeline,
+    skills: createChameleonSkills(),
+    poseStyle: CHAMELEON_POSE_STYLE,
+    stylePose: createChameleonStyle(),
+    surfaceTint: { sleepSec: 20, sleepMax: 0.85, poses: { coverEyes: 1 } },
+    voice: CHAMELEON_VOICE,
+  };
+}
+
+/** A ready-made config (one pet's worth of state: use createChameleonConfig for each further pet). */
+export const CHAMELEON_CONFIG: ModularPetConfig = createChameleonConfig();
+
+/** Factory: a fresh instance every time (the kernel creates one per slot) */
 export function createChameleon(): ModularPet {
-  return createModularPet({ ...CHAMELEON_CONFIG, skills: createChameleonSkills() });
+  return createModularPet(createChameleonConfig());
 }

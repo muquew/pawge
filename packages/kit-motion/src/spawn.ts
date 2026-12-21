@@ -2,6 +2,9 @@ import type { EntityId, PageSnapshot, PetPeerInfo, PetWorld, Rect2D } from '@paw
 import { bodyRect, overlaps } from './math.js';
 import { surfacesOf } from './surfaces.js';
 
+/** 偏爱栖息台面的加分：高于宽度、高度、随机项加起来的上限（0.5 + 0.8 + 0.15），等于“先在它们里面挑” */
+const PREFERRED_TIER = 2;
+
 export interface SpawnRequest {
   readonly snapshot: PageSnapshot;
   readonly peers: ReadonlyArray<PetPeerInfo>;
@@ -20,7 +23,8 @@ export interface SpawnPoint {
 
 /**
  * 智能出生选址（蓝图 8.3 第 2 条）：只在用户看得见的区域（visualViewport）里、能整只站下的台面上出生，
- * 避开全部回避区（含右下角悬浮客服球）与同伴（72px × scale 以内），并偏好宽阔、靠下、非固定的台面。
+ * 避开全部回避区（含右下角悬浮客服球、页面标出的留白区）与同伴（72px × scale 以内）。页面标了偏爱栖息的台面先选，
+ * 其余偏好宽阔、靠下、非固定的台面。
  * 找不到合格位置时退到可见区底边中点（宁可站在地上，也不压住回避区）。
  */
 export class SmartSpawnSolver {
@@ -53,7 +57,8 @@ export class SmartSpawnSolver {
         if (crowd > 0) continue;
         const width = Math.min(1, (hi - lo) / (req.bodyWidth * 8));
         const low = (s.y - vis.y) / Math.max(1, vis.height);
-        const score = width * 0.5 + low * 0.8 + (p.perch === 'preferred' ? 0.4 : 0) + req.random() * 0.15;
+        // 页面作者标了偏爱栖息（data-pawge-perch="preferred"）的台面，只要看得见、站得下就先选它们
+        const score = width * 0.5 + low * 0.8 + (p.perch === 'preferred' ? PREFERRED_TIER : 0) + req.random() * 0.15;
         if (score > bestScore) {
           bestScore = score;
           best = { x, y: s.y, platformId: p.id };

@@ -1,5 +1,5 @@
 /**
- * Popup 控制台（蓝图 7.7 第 4、5 条）：宠物选择与美术方案、静音、活跃度、效果深度、本站关闭 / 仅本次关闭、
+ * Popup 控制台（蓝图 7.7 第 4、5 条）：宠物选择与美术方案、静音、活跃度、效果深度、在本站三选一（出现 / 这次关掉 / 一直关掉）、
  * 站点规则、记忆导出 / 导入 / 清零、诊断面板（与 getDiagnostics() 同源）。
  * 设置写进 storage.local，正在运行的标签页经 storage.onChanged 即时生效；记忆与诊断经后台转给宠物所在的标签页，
  * 宠物不在任何标签页运行时直接读写扩展存储。
@@ -33,6 +33,20 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Record<
   return el;
 }
 
+/** A setting that is on or off: the words on the left, a switch on the right (a native checkbox with role="switch") */
+/** Whether the pet shows up on this site: yes, not until the browser closes, or never (a site rule) */
+type SitePresence = 'on' | 'session' | 'off';
+const SITE_PRESENCE: ReadonlyArray<SitePresence> = ['on', 'session', 'off'];
+
+function switchRow(label: string, key: string, on: boolean, change: (on: boolean) => void): HTMLElement {
+  return h('label', { class: 'row switch' }, [
+    h('span', { class: 'row-label' }, [label]),
+    h('input', { type: 'checkbox', role: 'switch', 'data-key': key, checked: on, onchange: (e) => {
+      change((e.target as HTMLInputElement).checked);
+    } }),
+  ]);
+}
+
 interface PopupState {
   tabId: number | null;
   settings: ExtensionSettings;
@@ -43,6 +57,8 @@ interface PopupState {
   confirmClear: OfficialPetName | null;
   diagnostics: PawgeDiagnostics | null | 'none';
   ruleDraft: string;
+  /** Site rules, memory and diagnostics are folded away under “More” */
+  moreOpen: boolean;
 }
 
 class Popup {
@@ -57,7 +73,7 @@ class Popup {
     document.documentElement.lang = locale;
     this.#t = translator(locale);
     this.#root = root;
-    this.#s = { tabId: null, settings: sanitizeSettings(null), tab: null, allSites: false, sessionOff: [], note: '', confirmClear: null, diagnostics: null, ruleDraft: '' };
+    this.#s = { tabId: null, settings: sanitizeSettings(null), tab: null, allSites: false, sessionOff: [], note: '', confirmClear: null, diagnostics: null, ruleDraft: '', moreOpen: false };
   }
 
   async start(): Promise<void> {
@@ -125,20 +141,28 @@ class Popup {
     const s = this.#s;
     const page = this.#page;
     this.#root.replaceChildren(
-      h('header', {}, [h('img', { class: 'logo', src: '../icons/icon-48.png', alt: '', width: '28', height: '28' }), h('h1', {}, [t('title')])]),
-      h('p', { class: 'status', 'data-testid': 'status', 'data-state': page?.state ?? 'none' }, [this.#statusText()]),
-      h('div', { class: 'row' }, [
-        h('button', { class: 'primary', 'data-key': 'summon', disabled: s.tabId === null || page?.state === 'running' || page?.state === 'off' || page?.state === 'yielded', onclick: () => void this.#summon() }, [t('action.summon')]),
-        s.allSites
-          ? h('button', { 'data-key': 'disable-all', onclick: () => void this.#setAllSites(false) }, [t('action.disableAll')])
-          : h('button', { 'data-key': 'enable-all', onclick: () => void this.#setAllSites(true) }, [t('action.enableAll')]),
+      h('header', {}, [
+        h('img', { class: 'logo', src: '../icons/icon-48.png', alt: '', width: '32', height: '32' }),
+        h('div', { class: 'brand' }, [
+          h('h1', {}, [t('title')]),
+          h('p', { class: 'status', 'data-testid': 'status', 'data-state': page?.state ?? 'none' }, [this.#statusText()]),
+        ]),
       ]),
       this.#petsSection(),
-      this.#behaviorSection(),
+      // Only offered when it can do something: when the pet is already here, or the site turned it off, the status says so
+      ...(s.tabId !== null && page?.state !== 'running' && page?.state !== 'off' && page?.state !== 'yielded'
+        ? [h('div', { class: 'actions' }, [h('button', { class: 'primary', 'data-key': 'summon', onclick: () => void this.#summon() }, [t('action.summon')])])]
+        : []),
       this.#siteSection(),
-      this.#rulesSection(),
-      this.#memorySection(),
-      this.#diagnosticsSection(),
+      this.#behaviorSection(),
+      h('details', { class: 'more', open: s.moreOpen, ontoggle: (e) => {
+        s.moreOpen = (e.target as HTMLDetailsElement).open;
+      } }, [
+        h('summary', { 'data-key': 'more' }, [t('section.more')]),
+        this.#rulesSection(),
+        this.#memorySection(),
+        this.#diagnosticsSection(),
+      ]),
     );
     if (focusKey) this.#root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focusKey)}"]`)?.focus();
   }
@@ -146,27 +170,30 @@ class Popup {
   #petsSection(): HTMLElement {
     const t = this.#t;
     const st = this.#s.settings;
-    return h('section', {}, [
+    const styled = OFFICIAL_PET_NAMES.filter((name) => PET_CATALOG[name].variants.length > 1);
+    return h('section', { class: 'pets' }, [
       h('h2', {}, [t('section.pets')]),
-      ...OFFICIAL_PET_NAMES.map((name) => {
-        const on = st.pets.includes(name);
-        const variants = PET_CATALOG[name].variants;
+      h('div', { class: 'pet-grid' }, OFFICIAL_PET_NAMES.map((name) => {
+        // The portrait is the card's background (popup.css), so the bundler packs it with the styles
+        return h('label', { class: `pet pet-${name}` }, [
+          h('span', { class: 'pet-art', 'aria-hidden': 'true' }),
+          h('span', { class: 'pet-name' }, [t(`pet.${name}`)]),
+          h('span', { class: 'pet-line' }, [t(`pet.${name}.line`)]),
+          h('input', { type: 'checkbox', 'data-key': `pet-${name}`, checked: st.pets.includes(name), onchange: (e) => {
+            const checked = (e.target as HTMLInputElement).checked;
+            const pets = checked ? OFFICIAL_PET_NAMES.filter((n) => n === name || st.pets.includes(n)) : st.pets.filter((n) => n !== name);
+            void this.#save({ ...st, pets });
+          } }),
+        ]);
+      })),
+      ...styled.map((name) => {
         const current = st.variants[name] ?? PET_CATALOG[name].defaultVariant;
         return h('div', { class: 'row' }, [
-          h('label', {}, [
-            h('input', { type: 'checkbox', 'data-key': `pet-${name}`, checked: on, onchange: (e) => {
-              const checked = (e.target as HTMLInputElement).checked;
-              const pets = checked ? OFFICIAL_PET_NAMES.filter((n) => n === name || st.pets.includes(n)) : st.pets.filter((n) => n !== name);
-              void this.#save({ ...st, pets });
-            } }),
-            t(`pet.${name}`),
-          ]),
-          variants.length > 1
-            ? h('select', { 'aria-label': `${t(`pet.${name}`)} · ${t('label.variant')}`, 'data-key': `variant-${name}`, onchange: (e) => {
-              const v = (e.target as HTMLSelectElement).value;
-              void this.#save({ ...st, variants: { ...st.variants, [name]: v } });
-            } }, variants.map((v) => h('option', { value: v, selected: v === current }, [t(`variant.${v}` as PopupKey)])))
-            : null,
+          h('label', { for: `variant-${name}` }, [`${t(`pet.${name}`)} · ${t('label.variant')}`]),
+          h('select', { id: `variant-${name}`, 'data-key': `variant-${name}`, onchange: (e) => {
+            const v = (e.target as HTMLSelectElement).value;
+            void this.#save({ ...st, variants: { ...st.variants, [name]: v } });
+          } }, PET_CATALOG[name].variants.map((v) => h('option', { value: v, selected: v === current }, [t(`variant.${v}` as PopupKey)]))),
         ]);
       }),
     ]);
@@ -174,18 +201,21 @@ class Popup {
 
   #behaviorSection(): HTMLElement {
     const t = this.#t;
-    const st = this.#s.settings;
+    const s = this.#s;
+    const st = s.settings;
     return h('section', {}, [
       h('h2', {}, [t('section.behavior')]),
-      h('div', { class: 'row' }, [
-        h('label', {}, [h('input', { type: 'checkbox', 'data-key': 'muted', checked: st.muted, onchange: (e) => void this.#save({ ...st, muted: (e.target as HTMLInputElement).checked }) }), t('label.muted')]),
+      switchRow(t('label.allSites'), 'all-sites', s.allSites, (on) => void this.#setAllSites(on)),
+      switchRow(t('label.muted'), 'muted', st.muted, (on) => void this.#save({ ...st, muted: on })),
+      h('div', { class: 'row stack' }, [
+        h('span', { class: 'row-label', id: 'freq-label' }, [t('label.activity')]),
+        h('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': 'freq-label' }, FREQS.map((f) => h('label', {}, [
+          h('input', { type: 'radio', name: 'freq', value: f, 'data-key': `freq-${f}`, checked: f === st.skillFrequency, onchange: () => void this.#save({ ...st, skillFrequency: f }) }),
+          h('span', {}, [t(`freq.${f}`)]),
+        ]))),
       ]),
       h('div', { class: 'row' }, [
-        h('label', { for: 'freq' }, [t('label.activity')]),
-        h('select', { id: 'freq', 'data-key': 'freq', onchange: (e) => void this.#save({ ...st, skillFrequency: (e.target as HTMLSelectElement).value as SkillFrequency }) }, FREQS.map((f) => h('option', { value: f, selected: f === st.skillFrequency }, [t(`freq.${f}`)]))),
-      ]),
-      h('div', { class: 'row' }, [
-        h('label', { for: 'fx' }, [t('label.effects')]),
+        h('label', { class: 'row-label', for: 'fx' }, [t('label.effects')]),
         h('select', { id: 'fx', 'data-key': 'fx', onchange: (e) => void this.#save({ ...st, domEffects: (e.target as HTMLSelectElement).value as DomEffectsPolicy }) }, FX.map((f) => h('option', { value: f, selected: f === st.domEffects }, [t(`fx.${f}`)]))),
       ]),
     ]);
@@ -198,18 +228,29 @@ class Popup {
     const st = this.#s.settings;
     const rule: SiteRule = ruleFor(st, host) ?? { host, off: false, reduced: false, muted: false, allowAppPages: false };
     const own: SiteRule = rule.host === host ? rule : { ...rule, host };
-    const toggle = (key: 'off' | 'reduced' | 'muted' | 'allowAppPages', label: PopupKey): HTMLElement =>
-      h('button', { 'aria-pressed': String(rule[key]), 'data-key': `site-${key}`, onclick: () => void this.#save(withRule(st, { ...own, [key]: !rule[key] })) }, [t(label)]);
+    const toggle = (key: 'reduced' | 'allowAppPages', label: PopupKey): HTMLElement =>
+      switchRow(t(label), `site-${key}`, rule[key], (on) => void this.#save(withRule(st, { ...own, [key]: on })));
     const sessionOff = this.#s.sessionOff.includes(host);
+    // Off for now and always off are one choice with three answers, not two switches that look alike
+    const presence: SitePresence = rule.off ? 'off' : sessionOff ? 'session' : 'on';
+    const choose = async (next: SitePresence): Promise<void> => {
+      if ((next === 'off') !== rule.off) await this.#save(withRule(st, { ...own, off: next === 'off' }));
+      if ((next === 'session') !== sessionOff) await this.#sessionOff(host, next === 'session');
+    };
+    const labels: Readonly<Record<SitePresence, PopupKey>> = { on: 'site.on', session: 'site.sessionOff', off: 'site.off' };
+    // One mute switch only (under Behavior): a site rule that mutes is still honoured and listed under More
     return h('section', {}, [
-      h('h2', {}, [`${t('section.site')} · ${host}`]),
-      h('div', { class: 'row' }, [
-        toggle('off', 'site.off'),
-        h('button', { 'aria-pressed': String(sessionOff), 'data-key': 'site-session', onclick: () => void this.#sessionOff(host, !sessionOff) }, [t('site.sessionOff')]),
-        toggle('reduced', 'site.reduced'),
-        toggle('muted', 'site.muted'),
-        toggle('allowAppPages', 'site.allowApp'),
+      h('h2', {}, [t('section.site'), h('span', { class: 'host' }, [host])]),
+      // The section heading already names the site, so the choice carries its name for screen readers only
+      h('div', { class: 'row stack' }, [
+        h('div', { class: 'seg three', role: 'radiogroup', 'aria-label': t('site.presence'), 'aria-describedby': 'presence-hint' }, SITE_PRESENCE.map((p) => h('label', {}, [
+          h('input', { type: 'radio', name: 'presence', value: p, 'data-key': `site-${p}`, checked: p === presence, onchange: () => void choose(p) }),
+          h('span', {}, [t(labels[p])]),
+        ]))),
+        h('p', { class: 'hint', id: 'presence-hint' }, [t('site.sessionHint')]),
       ]),
+      toggle('reduced', 'site.reduced'),
+      toggle('allowAppPages', 'site.allowApp'),
     ]);
   }
 

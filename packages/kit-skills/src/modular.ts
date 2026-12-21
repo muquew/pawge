@@ -2,6 +2,7 @@
  * createModularPet（蓝图 2.2、1.4 第 4 步、8.5）：把 Puppet ⊥ Locomotion ⊥ Mind ⊥ RenderPipeline 与技能组粘合为标准 PetModule。
  * 每帧内部顺序：应用安全裁决 → Mind → SkillCoroutine → Locomotion（120Hz 子步由运动件自理）→ RenderPipeline 分层合成。
  */
+import { bubbleAnchor } from './bubble.js';
 import type {
   BrainDecision,
   LocomotionAdapter,
@@ -48,6 +49,9 @@ export const THROWN_DIZZY_LINE = 'line.thrown.dizzy';
 export const PRIVACY_COVER_LINE = 'line.privacy.cover';
 export const ROAM_LEAVE_LINE = 'line.roam.leave';
 export const HINT_FIRST_LINE = 'line.hint.first';
+/** 窄屏（手机）上的操作提示：没有右键可讲，改说长按（与内核 onboarding.hintTouch 同一道 600px 门槛） */
+export const HINT_FIRST_TOUCH_LINE = 'line.hint.firstTouch';
+const HINT_NARROW_PX = 600;
 /** 初次招呼之后多久说操作提示（秒） */
 export const HINT_AFTER_HELLO_SEC = 4;
 /** 大脑决策能打断正在进行的技能的最低紧急度：P0–P2（手势反馈、同伴社交、hostCue）可以，P3 的日常决策不行（蓝图 8.4、实施计划 G15） */
@@ -75,6 +79,8 @@ export class ModularPet implements PetModule {
   #landTimer = 0;
   #wasAirborne = false;
   #sleeping = false;
+  /** 这一觉睡了多久（surfaceTint 用） */
+  #sleptSec = 0;
   #intent = 'settle';
   #lastFrameRate: 'active' | 'idle' | 'sleep' | null = null;
   #lastMode: SafetyMode = 'normal';
@@ -170,16 +176,18 @@ export class ModularPet implements PetModule {
     const blocked = forced !== undefined || prev.stance === 'dragged' || roaming;
     const planned = this.#takePlanned();
     const decision = mind.decision ?? planned;
-    if (decision && !blocked) {
-      const busy = this.#runner.active !== null;
-      if (!busy || mind.interruptPriority <= SKILL_INTERRUPT_PRIORITY) {
-        if (busy && decision.type !== 'castSkill') this.#runner.abort();
+    // 访客点名要的技能只让拎起、点别的打断：问好、同伴社交这些大脑决策等它演完，台词也先不插嘴
+    const running = this.#runner.active;
+    const performingForUser = running?.origin === 'user';
+    if (decision && !blocked && !performingForUser) {
+      if (running === null || mind.interruptPriority <= SKILL_INTERRUPT_PRIORITY) {
+        if (running !== null && decision.type !== 'castSkill') this.#runner.abort();
         this.#apply(decision, snapshot, prev);
       }
     }
     this.#schedulePlan(dt, snapshot, prev);
     // 大脑想说的台词与微音效（G15）：词典里没有的键静默忽略，音效经 AudioBus 的静音礼仪
-    if (mind.say && this.#hasLine(mind.say.key)) {
+    if (mind.say && !performingForUser && this.#hasLine(mind.say.key)) {
       this.#say(world, mind.say.key, mind.say.durationMs);
       if (mind.say.key === 'line.hello.first' && this.#hasLine(HINT_FIRST_LINE)) this.#hintIn = HINT_AFTER_HELLO_SEC;
     }
@@ -225,7 +233,7 @@ export class ModularPet implements PetModule {
       gazeTarget: safety.mode === 'avertGaze' ? null : snapshot.signals.pointer.insideViewport ? { x: snapshot.signals.pointer.x, y: snapshot.signals.pointer.y } : null,
       blinkMode: mind.blinkMode,
       chainMoodScale: mind.chainMoodScale,
-      paletteOverride: caps.paletteOverride ? this.#runner.paletteOverride : null,
+      ...this.#palette(dt, caps.paletteOverride, snapshot, ls, pose),
       squashStretch: ls.squashStretch,
       groundDistancePx: ls.groundDistancePx,
     });
@@ -405,13 +413,38 @@ export class ModularPet implements PetModule {
       this.#hintIn -= dt;
       if (this.#hintIn <= 0) {
         this.#hintIn = null;
-        this.#say(world, HINT_FIRST_LINE, 4200);
+        const narrow = world.viewport.visible.width < HINT_NARROW_PX && this.#hasLine(HINT_FIRST_TOUCH_LINE);
+        this.#say(world, narrow ? HINT_FIRST_TOUCH_LINE : HINT_FIRST_LINE, 4200);
       }
     }
   }
 
-  /** 按 poseStyle 把通用姿态换成私有姿态（每条决策抽一次） */
-  #styled(pose: string): string {
+  /**
+   * 这一帧的整体拟态：技能给的优先；否则睡着时慢慢随了脚下台面的颜色，或者摆出 surfaceTint.poses 里的姿态时变成台面色
+   */
+  #palette(dt: number, can: boolean, snapshot: PageSnapshot, ls: LocomotionSnapshot, pose: string): { paletteOverride: readonly [number, number, number] | null; paletteStrength?: number } {
+    this.#sleptSec = this.#sleeping ? this.#sleptSec + dt : 0;
+    if (!can) return { paletteOverride: null };
+    const own = this.#runner.paletteOverride;
+    if (own) return { paletteOverride: own };
+    const tint = this.#config.surfaceTint;
+    if (!tint || ls.anchorPlatformId === null) return { paletteOverride: null };
+    const posed = tint.poses?.[pose] ?? 0;
+    const slept = this.#sleeping ? Math.min(1, this.#sleptSec / Math.max(1, tint.sleepSec)) * tint.sleepMax : 0;
+    const strength = Math.max(posed, slept);
+    if (strength <= 0.01) return { paletteOverride: null };
+    const anchor = snapshot.platforms.find((p) => p.id === ls.anchorPlatformId);
+    const c = anchor?.surfaceColor;
+    if (!c || c[3] < 128) return { paletteOverride: null }; // A 是 0–255
+    return { paletteOverride: [c[0], c[1], c[2]], paletteStrength: strength };
+  }
+
+  /** 先按场合（stylePose），再按 poseStyle 的概率把通用姿态换成私有姿态（每条决策抽一次） */
+  #styled(pose: string, snapshot: PageSnapshot | null = this.#world?.getSnapshot() ?? null, loco: LocomotionSnapshot | null = this.#ls): string {
+    if (snapshot && loco && this.#config.stylePose) {
+      const picked = this.#config.stylePose(pose, { snapshot, loco });
+      if (picked !== null) return picked;
+    }
     const options = this.#config.poseStyle?.[pose];
     if (!options || options.length === 0) return pose;
     let r = Math.random();
@@ -428,11 +461,11 @@ export class ModularPet implements PetModule {
     this.#sleeping = false;
     switch (decision.type) {
       case 'pose':
-        this.#pose = { pose: this.#styled(decision.pose), expression: decision.expression, remaining: decision.durationSec };
+        this.#pose = { pose: this.#styled(decision.pose, snapshot, loco), expression: decision.expression, remaining: decision.durationSec };
         break;
       case 'navigate':
         this.#pose = null;
-        this.#loco.navigateToPlatform(decision.targetPlatformId);
+        this.#loco.navigateToPlatform(decision.targetPlatformId, { speed: decision.speed });
         break;
       case 'wanderPlatform': {
         this.#pose = null;
@@ -448,7 +481,7 @@ export class ModularPet implements PetModule {
         if (world) this.#runner.cast({ skillId: decision.skillId, targetId: decision.targetPlatformId, origin: 'auto' }, world, snapshot, loco);
         break;
       case 'sleep':
-        this.#pose = { pose: this.#styled('sleep'), expression: 'sleepy', remaining: 30 };
+        this.#pose = { pose: this.#styled('sleep', snapshot, loco), expression: 'sleepy', remaining: 30 };
         this.#sleeping = true;
         break;
     }
@@ -563,11 +596,15 @@ export class ModularPet implements PetModule {
     return Object.hasOwn(this.meta.locales?.[this.meta.defaultLocale] ?? {}, key);
   }
 
+  getBubbleAnchor(): { readonly x: number; readonly y: number } | null {
+    return this.#puppet ? bubbleAnchor(this.#puppet) : null;
+  }
+
   #say(world: PetWorld, textOrKey: string, durationMs?: number): void {
-    const b = this.#puppet?.getBounds() ?? null;
-    if (!b) return;
+    const a = this.#puppet ? bubbleAnchor(this.#puppet) : null;
+    if (!a) return;
     const known = this.#hasLine(textOrKey);
-    world.bubble.show(b.x + b.width / 2, b.y, known ? { key: textOrKey, durationMs } : { text: textOrKey, durationMs });
+    world.bubble.show(a.x, a.y, known ? { key: textOrKey, durationMs } : { text: textOrKey, durationMs });
   }
 }
 

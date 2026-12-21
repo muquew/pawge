@@ -7,8 +7,15 @@ interface Box {
   h: number;
 }
 
-const GAP = 10;
-const EDGE = 8;
+/** 气泡底边到锚点（宠物头顶）的距离：比燕尾尾巴（伸出 20px）长一点，尾尖刚好停在头顶上方 */
+const GAP = 22;
+/** 气泡（连同描边和右下硬投影）离浮层边缘至少这么远，手机上也不会贴着屏幕边、看起来像被切掉 */
+const EDGE = 12;
+/** 描边 1.5px 四周都有；硬投影再往右下多出 2.5px（与 host.ts 的 box-shadow 一致） */
+const RING = 1.5;
+const DROP = 4;
+/** 尾巴离气泡左右边至少这么远：丝带宽 20px，不能压到 10px 的圆角上 */
+const TAIL_INSET = 22;
 
 function overlap(a: Box, b: Box): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -22,7 +29,7 @@ function overlap(a: Box, b: Box): boolean {
 export class DefaultChrome implements StageChromeProvider {
   #layer: HTMLElement | null = null;
   #doc: Document | null = null;
-  readonly #bubbles = new Map<string, { el: HTMLElement; box: Box; timer: ReturnType<typeof setTimeout> | null; removeTimer: ReturnType<typeof setTimeout> | null }>();
+  readonly #bubbles = new Map<string, { el: HTMLElement; box: Box; tailX: number; timer: ReturnType<typeof setTimeout> | null; removeTimer: ReturnType<typeof setTimeout> | null }>();
   #menu: { root: HTMLElement; ac: AbortController; restore: Element | null } | null = null;
 
   mount(hostLayer: HTMLElement): void {
@@ -47,22 +54,40 @@ export class DefaultChrome implements StageChromeProvider {
       el.append(icon);
     }
     el.append(doc.createTextNode(payload.text));
+    const tail = doc.createElement('span');
+    tail.className = 'pawge-bubble-tail';
+    el.append(tail);
     layer.append(el);
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     const box = this.#place(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors);
     el.style.left = `${String(box.x)}px`;
     el.style.top = `${String(box.y)}px`;
-    el.style.setProperty('--tail-x', `${String(Math.min(Math.max(payload.anchorX - box.x, 12), Math.max(12, w - 12)))}px`);
+    const tailX = Math.min(Math.max(payload.anchorX - box.x, TAIL_INSET), Math.max(TAIL_INSET, w - TAIL_INSET));
+    el.style.setProperty('--tail-x', `${String(tailX)}px`);
     el.setAttribute('data-shown', '');
     const timer = payload.durationMs > 0 ? setTimeout(() => {
       this.hideBubble(payload.slotId);
     }, payload.durationMs) : null;
-    this.#bubbles.set(payload.slotId, { el, box, timer, removeTimer: null });
+    this.#bubbles.set(payload.slotId, { el, box, tailX, timer, removeTimer: null });
   }
 
   hideBubble(slotId: string): void {
     this.#dropBubble(slotId, false);
+  }
+
+  moveBubble(slotId: string, anchorX: number, anchorY: number): void {
+    const b = this.#bubbles.get(slotId);
+    if (!b || b.removeTimer !== null) return;
+    const box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, []);
+    const tailX = Math.min(Math.max(anchorX - box.x, TAIL_INSET), Math.max(TAIL_INSET, box.w - TAIL_INSET));
+    // 每帧都会调到这里：位置没变就不写样式，免得宠物站着不动时也让宿主页每帧重排
+    if (box.x === b.box.x && box.y === b.box.y && tailX === b.tailX) return;
+    b.box = box;
+    b.tailX = tailX;
+    b.el.style.left = `${String(box.x)}px`;
+    b.el.style.top = `${String(box.y)}px`;
+    b.el.style.setProperty('--tail-x', `${String(tailX)}px`);
   }
 
   openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark'): void {
@@ -124,8 +149,9 @@ export class DefaultChrome implements StageChromeProvider {
       if (!hit) break;
       box.y = hit[1].box.y - h - 6;
     }
-    if (W > 0) box.x = Math.min(Math.max(EDGE, box.x), Math.max(EDGE, W - w - EDGE));
-    if (box.y < EDGE) box.y = ay + GAP * 2; // 顶部放不下时放到锚点下方
+    const minX = EDGE + RING;
+    if (W > 0) box.x = Math.min(Math.max(minX, box.x), Math.max(minX, W - w - DROP - EDGE));
+    if (box.y < EDGE + RING) box.y = ay + GAP * 2; // 顶部放不下时放到锚点下方
     return box;
   }
 

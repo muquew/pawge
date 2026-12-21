@@ -207,6 +207,9 @@ export class InputPipeline {
     const y = e.clientY;
     // 1.4 第 1 步：任何按下先让路（用户的点击永远优先于宠物的 DOM 效果）
     hooks.preemptAtPoint(x, y);
+    // 新的一次按下意味着上一串（按在宠物上的那串）的兼容鼠标事件与 click 都已过去：收尾窗口到此为止。
+    // 否则松手后 0.5 秒内按别处（例如关掉菜单紧接着点工具栏）的 mousedown / click 会被误吞
+    if (this.#swallow?.endedAt != null) this.#swallow = null;
     if (!e.isPrimary || !this.#d.interactive() || this.#d.isChromeTarget(e.composedPath())) return;
     const slotId = hooks.hitTestSlots(x, y);
     if (slotId === null) return;

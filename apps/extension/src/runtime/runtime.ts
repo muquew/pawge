@@ -36,7 +36,7 @@ export interface RuntimeController {
 
 function optionsFor(settings: ExtensionSettings, verdict: SiteVerdict): PawgeOptions {
   return {
-    pets: settings.pets.map((n) => OFFICIAL_PETS[n]).filter((p) => p !== undefined),
+    pets: settings.pets.map((n) => OFFICIAL_PETS[n]),
     muted: verdict.muted,
     domEffects: verdict.domEffects,
     skillFrequency: settings.skillFrequency,

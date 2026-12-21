@@ -21,7 +21,15 @@ export interface MarkOptions {
   /** 主色（CSS 颜色）；缺省按种类 */
   readonly color?: string | undefined;
   readonly seed?: number | undefined;
+  /**
+   * 荧光笔贴合的文字行（视口坐标，从上到下）。缺省向沙箱要目标的逐行外框（world.domSandbox.textLines），
+   * 拿不到时按元素框均分成至多三道
+   */
+  readonly lines?: ReadonlyArray<Rect2D> | undefined;
 }
+
+/** 荧光笔一次最多划几行 */
+const HIGHLIGHT_MAX_LINES = 3;
 
 const DEFAULT_COLOR: Readonly<Record<DecalKind, string>> = {
   highlight: 'rgba(255, 214, 64, 0.42)',
@@ -48,7 +56,7 @@ function rng(seed: number): () => number {
  * 绘制一枚印记：rel 为印记中心相对平台左上角的偏移（随平台移动），progress 为绘制进度 0..1。
  * ctx 已由管线裁剪到平台矩形。
  */
-export function drawDecal(ctx: CanvasRenderingContext2D, kind: DecalKind, r: Rect2D, rel: Point2D, progress: number, alpha: number, color: string, seed: number): void {
+export function drawDecal(ctx: CanvasRenderingContext2D, kind: DecalKind, r: Rect2D, rel: Point2D, progress: number, alpha: number, color: string, seed: number, lines?: ReadonlyArray<Rect2D>): void {
   if (alpha <= 0 || progress <= 0) return;
   const k = easeOutCubic(progress);
   const p = { x: r.x + rel.x, y: r.y + rel.y };
@@ -60,16 +68,24 @@ export function drawDecal(ctx: CanvasRenderingContext2D, kind: DecalKind, r: Rec
   switch (kind) {
     case 'highlight': {
       // 荧光笔：沿文字行从左往右刷开，笔头是斜切的扁头——两端斜角、上下沿轻微起伏，
-      // 行首行尾各多刷出一点，像真人划线一样不完全对齐
-      const lines = r.height <= 64 ? 1 : Math.min(3, Math.floor(r.height / 28));
-      const lh = r.height / lines;
-      const h = Math.max(5, lh * 0.42);
-      for (let i = 0; i < lines; i++) {
-        const lk = clamp01(k * lines - i);
+      // 行首行尾各多刷出一点，像真人划线一样不完全对齐。给了文字行（相对平台左上角）就只盖住字，
+      // 没给时按元素框均分。印记画在页面上面一层，盖住整个字身会像删除线：只刷字的下半身（行框 50%–92%），像半截马克笔
+      const bands: Rect2D[] = lines && lines.length > 0
+        ? lines.slice(0, HIGHLIGHT_MAX_LINES).map((l) => ({ x: r.x + l.x, y: r.y + l.y + l.height * 0.5, width: l.width, height: l.height * 0.42 }))
+        : (() => {
+          const n = r.height <= 64 ? 1 : Math.min(HIGHLIGHT_MAX_LINES, Math.floor(r.height / 28));
+          const lh = r.height / n;
+          return Array.from({ length: n }, (_, i) => ({ x: r.x, y: r.y + lh * i + lh * 0.52, width: r.width, height: Math.max(5, lh * 0.42) }));
+        })();
+      for (let i = 0; i < bands.length; i++) {
+        const b = bands[i];
+        if (!b) continue;
+        const lk = clamp01(k * bands.length - i);
         if (lk <= 0) continue;
-        const x0 = r.x - 2 + rand() * 3;
-        const x1 = x0 + (r.width + 2) * lk;
-        const y = r.y + lh * i + lh * 0.52 + (rand() - 0.5) * 2;
+        const h = Math.max(5, b.height);
+        const x0 = b.x - 3 + rand() * 3;
+        const x1 = x0 + (b.width + 4) * lk;
+        const y = b.y + (rand() - 0.5) * 2;
         const tilt = (rand() - 0.5) * 1.6;
         const slant = h * 0.35;
         ctx.beginPath();
@@ -239,10 +255,15 @@ export class PlatformDecalProjector {
     const drawSec = clamp(o.drawSec ?? 0.6, 0.05, 4);
     const color = o.color ?? DEFAULT_COLOR[kind];
     const seed = o.seed ?? Math.floor(r0.x * 31 + r0.y * 17 + rel.x * 7);
+    // 文字行换成相对平台左上角的偏移，印记跟着平台滚动；只留落在平台可见框里的行
+    const textLines = kind === 'highlight' ? (o.lines ?? fx.ctx.world.domSandbox.textLines?.(id) ?? []) : [];
+    const lines = textLines
+      .filter((l) => l.y + l.height > r0.y && l.y < r0.y + r0.height && l.x + l.width > r0.x && l.x < r0.x + r0.width)
+      .map((l) => ({ x: l.x - r0.x, y: l.y - r0.y, width: l.width, height: l.height }));
     const spec: WorldDecalSpec = {
       platformId: id,
       ttlSec: clamp(o.ttlSec ?? 8, 0.5, 120),
-      render: (ctx, platformRect, ageSec, alpha) => drawDecal(ctx, kind, platformRect, rel, ageSec / drawSec, alpha, color, seed),
+      render: (ctx, platformRect, ageSec, alpha) => drawDecal(ctx, kind, platformRect, rel, ageSec / drawSec, alpha, color, seed, lines),
     };
     fx.ctx.spawnDecal(spec);
     fx.sound(kind === 'stamp' ? 'stamp' : resp.sound, 0.35);

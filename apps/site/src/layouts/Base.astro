@@ -32,8 +32,9 @@ const GH_PATH = 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.5
     <title>{path === '' ? `Pawge — ${t(lang, 'site.tagline')}` : `${title} · Pawge`}</title>
     <meta name="description" content={description} />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0f0e0d" media="(prefers-color-scheme: dark)" />
-    <link rel="preload" href="/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <meta name="theme-color" content="#0f0e0c" media="(prefers-color-scheme: dark)" />
+    <link rel="preload" href="/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin />
+    {lang === 'zh' && <link rel="preload" href="/fonts/display-zh.woff2" as="font" type="font/woff2" crossorigin />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
     <link rel="alternate" hreflang="zh-CN" href={href('zh', path)} />
@@ -41,9 +42,9 @@ const GH_PATH = 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.5
   </head>
   <body class={bodyClass} data-lang={lang} data-pets={pets} data-pets-locked={lockPets ? '' : undefined}>
     <a class="skip" href="#main">{t(lang, 'skip')}</a>
-    <header class="site-header">
+    <header class="site-header" data-pawge-avoid>
       <div class="container header-row">
-        <a class="brand" href={href(lang, '')} aria-label={zh ? 'Pawge 首页' : 'Pawge home'}><img src="/favicon.svg" alt="" width="28" height="28" /><span>Pawge</span></a>
+        <a class="brand" href={href(lang, '')} aria-label={zh ? 'Pawge 首页' : 'Pawge home'}><img src="/logo.svg" alt="" width="30" height="30" /><span>Pawge</span></a>
         <nav class="site-nav" aria-label={t(lang, 'nav.label')}>
           <ul>
             {NAV.map((n) => (
@@ -54,7 +55,7 @@ const GH_PATH = 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.5
         <div class="header-actions">
           <a class="lang-switch" href={href(other, path)} hreflang={other === 'zh' ? 'zh-CN' : 'en'} lang={other === 'zh' ? 'zh-CN' : 'en'} data-lang-switch={other}>{t(lang, 'lang.switch')}</a>
           <a class="gh-link" href={REPO_URL} aria-label="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d={GH_PATH}/></svg></a>
-          <a class="button primary small header-cta" href={href(lang, 'docs/start/')}>{t(lang, 'nav.cta')}</a>
+          <a class="btn primary small header-cta" href={href(lang, 'docs/start/')}>{t(lang, 'nav.cta')}</a>
           <details class="mobile-menu">
             <summary aria-label={t(lang, 'nav.menu')}><span class="burger" aria-hidden="true"><i></i><i></i></span></summary>
             <nav class="mobile-nav" aria-label={t(lang, 'nav.menu')}>
@@ -76,14 +77,14 @@ const GH_PATH = 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.5
     <footer class="site-footer">
       <div class="container footer-grid">
         <div class="foot-brand">
-          <a class="brand" href={navLink('')}><img src="/favicon.svg" alt="" width="24" height="24" /><span>Pawge</span></a>
-          <p>{zh ? '一只住在网页上的小宠物。' : 'A small pet that lives on web pages.'}</p>
+          <a class="brand" href={navLink('')}><img src="/logo.svg" alt="" width="30" height="30" /><span>Pawge</span></a>
+          <p>{zh ? '给网页养只宠物。' : 'Keep a pet on your page.'}</p>
         </div>
         <section aria-labelledby="foot-product">
           <h2 id="foot-product">{zh ? '产品' : 'Product'}</h2>
           <ul>
             <li><a href={navLink('pets/')}>{t(lang, 'nav.pets')}</a></li>
-            <li><a href={navLink('extension/')}>{t(lang, 'nav.extension')}</a></li>
+            <li><a href={navLink('extension/')}>{zh ? '浏览器扩展' : 'Browser extension'}</a></li>
             <li><a href={navLink('playground/')}>{t(lang, 'nav.playground')}</a></li>
             <li><a href={navLink('changelog/')}>{t(lang, 'nav.changelog')}</a></li>
           </ul>
@@ -99,7 +100,7 @@ const GH_PATH = 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.5
         <section aria-labelledby="foot-project">
           <h2 id="foot-project">{zh ? '项目' : 'Project'}</h2>
           <ul>
-            <li><a href={REPO_URL}>{t(lang, 'footer.source')}</a></li>
+            <li><a href={REPO_URL}>GitHub</a></li>
             <li><a href={navLink('privacy/')}>{zh ? '隐私与安全' : 'Privacy & security'}</a></li>
             <li><a href={href(other, path)} hreflang={other === 'zh' ? 'zh-CN' : 'en'} lang={other === 'zh' ? 'zh-CN' : 'en'}>{t(lang, 'lang.switch')}</a></li>
           </ul>

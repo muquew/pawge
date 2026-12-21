@@ -1,5 +1,5 @@
 import type { EffectTier, PageSnapshot } from '@pawge/contracts';
-import { allowedTierFor } from '@pawge/kit-skills';
+import { allowedTierFor, HINT_AFTER_HELLO_SEC } from '@pawge/kit-skills';
 import { Canvas2DPipeline } from '@pawge/kit-render-2d';
 import {
   createFakeSkillContext,
@@ -36,36 +36,37 @@ for (const skill of createChameleonSkills()) {
   describeSkillConformance(`chameleon ${skill.meta.id}`, { create: () => createChameleonSkills().find((s) => s.meta.id === skill.meta.id) ?? skill });
 }
 
-/** 蓝图 2.5.3 台词表：键 → [中文首条, 英文首条]（line.hint.first 与书签精灵相同） */
-const BLUEPRINT_LINES: Readonly<Record<string, readonly [string, string]>> = {
+/** Line table: key → [first Chinese line, first English line] (the shy voice of the behaviour redesign) */
+const LINES: Readonly<Record<string, readonly [string, string]>> = {
   'line.hello.first': ['……你看得见我？', '...You can see me?'],
-  'line.hello.again': ['又是你！我记得你', "It's you again! I remember."],
-  'line.hint.first': ['点我、拖我，右键（长按）看看我会什么', 'Tap me, drag me, right-click (or long-press) to see what I can do.'],
+  'line.hello.again': ['……你又来了', '...You again.'],
+  'line.hint.first': ['想看我的本事？右键点我。', 'Want to see my tricks? Right-click me.'],
+  'line.hint.firstTouch': ['想看我的本事？长按我。', 'Want to see my tricks? Press and hold me.'],
   'line.petted': ['咕噜……', 'Purr...'],
-  'line.poked.annoyed': ['再戳我就变成墙了', "Poke again and I'll turn into the wall."],
+  'line.poked.annoyed': ['别、别看我，我是背景', "D-don't look at me, I'm the background."],
   'line.thrown.dizzy': ['天、天在转……', 'The sky is spinning...'],
   'line.wake': ['我没睡！我在伪装！', "I wasn't asleep! I was camouflaged!"],
-  'line.sleep': ['隐身休息中', 'Going invisible for a nap.'],
+  'line.sleep': ['变成卡片的颜色……睡一会儿', 'Turning the color of the card... nap time.'],
   'line.skill.noTarget': ['找不到可以{verb}的东西', "Can't find anything to {verb}."],
   'line.skill.wait': ['等等，我舌头还没收回来', "Wait, my tongue's still out."],
-  'line.skill.interrupted': ['吓我一跳！', 'You startled me!'],
+  'line.skill.interrupted': ['……被发现了', '...You saw that.'],
   'line.peer.greet': ['嘘，你别暴露我', "Shh, don't give me away."],
   'line.route.new': ['新地方，先躲起来看看', 'New place. Hiding first.'],
   'line.roam.leave': ['我溜了', 'Slipping away.'],
   'line.privacy.cover': ['闭眼了！两只都闭了！', 'Eyes shut! Both of them!'],
 };
 
-/** 蓝图 2.5.3 技能名与起手喊名、5.9 技能清单 */
-const BLUEPRINT_SKILLS: ReadonlyArray<{ id: string; name: readonly [string, string]; call: readonly [string, string]; verbs: string[]; maxTier: EffectTier; trigger: string; userTargeting: boolean }> = [
-  { id: 'camouflage', name: ['拟态变色', 'Camouflage'], call: ['你看不见我', "You can't see me."], verbs: ['mark'], maxTier: 'overlay', trigger: 'both', userTargeting: false },
+/** The six skills: name, call, verbs, top tier, trigger and whether you pick the target */
+const SKILLS: ReadonlyArray<{ id: string; name: readonly [string, string]; call: readonly [string, string]; verbs: string[]; maxTier: EffectTier; trigger: string; userTargeting: boolean }> = [
+  { id: 'camouflage', name: ['拟态变色', 'Camouflage'], call: ['……我是背景', "...I'm the background."], verbs: ['mark'], maxTier: 'overlay', trigger: 'both', userTargeting: false },
+  { id: 'cursor-catch', name: ['抓光标', 'Cursor Catch'], call: ['那个会动的……是虫子吗', 'That moving thing... is it a bug?'], verbs: [], maxTier: 'overlay', trigger: 'both', userTargeting: false },
   { id: 'tongue-pull', name: ['吐舌拽按钮', 'Tongue Tug'], call: ['嗖——', 'Thwip!'], verbs: ['tilt'], maxTier: 'composite', trigger: 'both', userTargeting: true },
   { id: 'tongue-glyph', name: ['舌卷一个字', 'Letter Snatch'], call: ['这个字归我了', 'This letter is mine.'], verbs: ['pluck'], maxTier: 'proxy', trigger: 'both', userTargeting: true },
   { id: 'badge-carry', name: ['叼走小徽章', 'Badge Heist'], call: ['借走一下下', 'Just borrowing it.'], verbs: ['lift'], maxTier: 'proxy', trigger: 'user', userTargeting: true },
-  { id: 'card-hop', name: ['跳踩卡片', 'Card Hop'], call: ['嘿！', 'Hup!'], verbs: ['press'], maxTier: 'composite', trigger: 'auto', userTargeting: false },
-  { id: 'shed', name: ['蜕皮', 'Shed'], call: ['换件新衣服', 'New outfit!'], verbs: ['mark'], maxTier: 'overlay', trigger: 'auto', userTargeting: false },
+  { id: 'tail-hang', name: ['尾巴倒挂', 'Tail Hang'], call: ['倒着看……也看得懂', 'I can read upside down too...'], verbs: [], maxTier: 'overlay', trigger: 'both', userTargeting: true },
 ];
 
-describe('像素变色龙角色档案（蓝图 2.5）', () => {
+describe('像素变色龙角色档案', () => {
   it('性格、作息、体型与音色', () => {
     expect(CHAMELEON_PERSONALITY).toEqual({ curious: 0.95, playful: 0.75, studious: 0.3, social: 0.4, shy: 0.65 });
     expect(character.heightPx).toBe(64);
@@ -82,11 +83,11 @@ describe('像素变色龙角色档案（蓝图 2.5）', () => {
     expect(character.fallback['x-blep']).toBe('curious');
   });
 
-  it('词典：中英键集合一致；每条台词至少两条变体；首条与蓝图台词表一致', () => {
+  it('词典：中英键集合一致；每条台词至少两条变体；首条与台词表一致', () => {
     const zh = CHAMELEON_LOCALES['zh'] ?? {};
     const en = CHAMELEON_LOCALES['en'] ?? {};
     expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort());
-    for (const [key, [z, e]] of Object.entries(BLUEPRINT_LINES)) {
+    for (const [key, [z, e]] of Object.entries(LINES)) {
       expect(zh[key], key).toBe(z);
       expect(en[key], key).toBe(e);
     }
@@ -100,10 +101,10 @@ describe('像素变色龙角色档案（蓝图 2.5）', () => {
     for (const s of createChameleonSkills()) for (const v of s.verbs) expect(zh[`verb.${v}`], v).toBeDefined();
   });
 
-  it('六个技能：id、名称、喊名、动词、最高等级与触发方式符合 5.9；招牌技能是拟态变色', () => {
+  it('六个技能：id、名称、喊名、动词、最高等级与触发方式；招牌技能是拟态变色', () => {
     const skills = createChameleonSkills();
-    expect(skills.map((s) => s.meta.id)).toEqual(BLUEPRINT_SKILLS.map((s) => s.id));
-    for (const spec of BLUEPRINT_SKILLS) {
+    expect(skills.map((s) => s.meta.id)).toEqual(SKILLS.map((s) => s.id));
+    for (const spec of SKILLS) {
       const s = skills.find((x) => x.meta.id === spec.id);
       expect(s).toBeDefined();
       if (!s) continue;
@@ -125,13 +126,13 @@ describe('像素变色龙角色档案（蓝图 2.5）', () => {
   });
 });
 
-/** 默认快照里加一张米黄色卡片、站在上面（拟态与蜕皮都作用于脚下平台） */
+/** The default snapshot with a cream card, standing on it (camouflage works on what it stands on) */
 function anchoredSnapshot(): PageSnapshot {
   const snap = createSnapshot();
   return { ...snap, platforms: snap.platforms.map((p) => (p.id === entityId('card-a') ? { ...p, surfaceColor: [250, 236, 200, 255] as const } : p)) };
 }
 
-describe('六个技能在四档 domEffects 策略下都完整表演（蓝图 5.2、5.8、5.9）', () => {
+describe('六个技能在四档 domEffects 策略下都完整表演', () => {
   const snap = anchoredSnapshot();
   const NORMAL = { mode: 'normal', avoidRects: [], allowSkills: true, allowDomEffects: true } as const;
   for (const skill of createChameleonSkills()) {
@@ -143,7 +144,7 @@ describe('六个技能在四档 domEffects 策略下都完整表演（蓝图 5.2
         const probe = createFakeSkillContext(fw);
         probe.ctx.locomotion.navigateToPlatform(entityId('card-a'));
         const target = s.scoreSuitability(snap, probe.ctx.locomotion.getState()).targetId;
-        expect(target, '默认快照里应能找到目标').not.toBeNull();
+        if (s.verbs.length > 0 || s.meta.userTargeting === true) expect(target, '默认快照里应能找到目标').not.toBeNull();
         const platform = snap.platforms.find((p) => p.id === target) ?? null;
         const tier: EffectTier = allowedTierFor({ maxTier: s.meta.maxTier, policy, reducedMotion: false, safety: NORMAL, verbs: s.verbs, platform });
         const fc = createFakeSkillContext(fw, { allowedTier: tier, targetPlatformId: target, origin: 'user' });
@@ -160,13 +161,13 @@ describe('六个技能在四档 domEffects 策略下都完整表演（蓝图 5.2
         expect(fw.sandbox.activeLeaseCount).toBe(0);
         expect(fc.liveLayers.size).toBe(0);
         if (policy === 'off' || policy === 'overlay-only') expect(fw.sandbox.leases.length, '只允许覆盖层时不签发 DOM 租约').toBe(0);
-        // 舌头类技能都摆出弹射吐舌；拟态变成脚下平台的颜色再还原；蜕皮在任何策略下都留下 T0 印记
-        if (s.meta.id.startsWith('tongue') || s.meta.id === 'badge-carry') expect(fc.poses.map((x) => x.pose)).toContain('x-tongueShot');
+        // tongue skills all shoot the tongue; camouflage goes half way, then all the way to the card's colour, and back
+        if (s.meta.id.startsWith('tongue') || s.meta.id === 'badge-carry' || s.meta.id === 'cursor-catch') expect(fc.poses.map((x) => x.pose)).toContain('x-tongueShot');
         if (s.meta.id === 'camouflage') {
-          expect(fc.palette).toEqual([[250, 236, 200], null]);
+          expect(fc.palette).toEqual([[149, 207, 158], [250, 236, 200], null]);
           expect(fc.poses.map((x) => x.pose)).toContain('x-camoFreeze');
         }
-        if (s.meta.id === 'shed') expect(fc.decals.length).toBeGreaterThan(0);
+        if (s.meta.id === 'tail-hang') expect(fc.poses.map((x) => x.pose)).toContain('x-tailHang');
       });
     }
   }
@@ -184,15 +185,15 @@ describe('六个技能在四档 domEffects 策略下都完整表演（蓝图 5.2
     let restoredAt = -1;
     for (let t = 0; t < 30 && !st.done; t += 1 / 30) {
       await fc.pump(1 / 30);
-      if (changedAt < 0 && fc.palette.length > 0) changedAt = t;
-      if (restoredAt < 0 && fc.palette.length > 1) restoredAt = t;
+      if (changedAt < 0 && fc.palette.length > 1) changedAt = t;
+      if (restoredAt < 0 && fc.palette.length > 2) restoredAt = t;
     }
     await p;
     expect(restoredAt - changedAt).toBeGreaterThan(CAMO_HOLD_SEC - 0.2);
   });
 });
 
-describe('怕生性格的专属意图（蓝图 2.5.1、8.4）', () => {
+describe('怕生性格的专属意图', () => {
   const base = {
     reducedMotion: false,
     schedule: 1,
@@ -228,8 +229,12 @@ describe('组装后的像素变色龙', () => {
       const fw = createFakeWorld();
       await pet.mount(fw.world);
       const keys = (): string[] => fw.bubbles.flatMap((b) => (b !== 'hide' && b.key !== undefined ? [b.key] : []));
-      drivePet(pet, fw, { fps: 60, seconds: 14 });
+      // it says hello once it is on its feet after the first 7.5 s (a first trip up a wall can delay it),
+      // and the hint follows the hello
+      for (let t = 0; t < 30 && !keys().includes('line.hello.first'); t += 0.5) drivePet(pet, fw, { fps: 60, seconds: 0.5 });
       expect(keys()).toContain('line.hello.first');
+      expect(keys()).not.toContain('line.hint.first');
+      drivePet(pet, fw, { fps: 60, seconds: HINT_AFTER_HELLO_SEC + 0.5 });
       expect(keys()).toContain('line.hint.first');
       fw.setSafety('avertGaze');
       drivePet(pet, fw, { fps: 60, seconds: 0.5 });

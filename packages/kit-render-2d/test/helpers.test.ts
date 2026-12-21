@@ -97,6 +97,43 @@ describe('PaletteRemapper', () => {
     expect(r.css('base')).toBe('rgb(154,163,173)');
   });
 
+  it('强度：只往目标色走一部分（心情色、睡着后慢慢随了台面），camo 固定色按同一比例', () => {
+    const r = new PaletteRemapper(palette, { transitionSec: 0.2 });
+    for (let i = 0; i < 120; i++) r.step(1 / 60, [40, 160, 60], 'light', 0.5);
+    const full = new PaletteRemapper(palette, { transitionSec: 0.2 });
+    for (let i = 0; i < 120; i++) full.step(1 / 60, [40, 160, 60], 'light');
+    const orig = parseColor(palette.base);
+    const half = r.rgb('base');
+    const all = full.rgb('base');
+    for (let k = 0; k < 3; k++) expect(half[k] ?? 0).toBeCloseTo(((orig[k] ?? 0) + (all[k] ?? 0)) / 2, 0);
+    const light: [number, number, number] = [220, 230, 240];
+    const camoHalf = r.camo(light);
+    const camoAll = full.camo(light);
+    for (let k = 0; k < 3; k++) expect(camoHalf[k] ?? 0).toBeCloseTo(((light[k] ?? 0) + (camoAll[k] ?? 0)) / 2, 0);
+  });
+
+  it('camo：原作固定色随拟态按同一明度规则映射，权重与令牌同一条曲线；还原后回到原色', () => {
+    const r = new PaletteRemapper(palette, { transitionSec: 0.4 });
+    const light: [number, number, number] = [220, 230, 240];
+    expect(r.camo(light)).toEqual(light);
+    expect(r.camo(light, true)).toEqual(light);
+    expect(r.overrideWeight()).toBe(0);
+    for (let i = 0; i < 120; i++) r.step(1 / 60, [40, 160, 60], 'light');
+    expect(r.overrideWeight()).toBeGreaterThan(0.99);
+    // 与主色同明度的固定色落在目标色上；更亮的固定色映射得更亮，色相跟着目标走
+    const same = r.camo(parseColor(palette.base));
+    expect(Math.abs(same[1] - 160)).toBeLessThan(4);
+    const lit = r.camo(light);
+    expect(lit[1]).toBeGreaterThan(same[1]);
+    expect(lit[1]).toBeGreaterThan(lit[0]);
+    expect(r.camo(light, true).map(Math.round)).toEqual(lit.map(Math.round));
+    for (let i = 0; i < 120; i++) r.step(1 / 60, null, 'light');
+    expect(r.overrideWeight()).toBeLessThan(0.01);
+    expect(r.camo(light).map(Math.round)).toEqual(light);
+    // 还原途中没有终点：goal 取原色
+    expect(r.camo(light, true)).toEqual(light);
+  });
+
   it('暗色主题描边：至少提亮 18%，深色描边自适应提到对 #111111 不低于 3:1', () => {
     const dark: [number, number, number] = [17, 17, 17];
     for (const hex of ['#3c3633', '#000000', '#5b6470', '#8a5a3a']) {

@@ -1,57 +1,49 @@
 import type { ModularPetConfig, PuppetAdapter, RenderPipeline } from '@pawge/contracts';
-import { createLifeMind } from '@pawge/kit-brain';
 import { createMotionLocomotion, createVerletChain } from '@pawge/kit-motion';
-import { createCanvas2DPipeline, createFxLayers, createProceduralVectorPuppet, createRigPuppet } from '@pawge/kit-render-2d';
-import { createToonGltfPuppet, createWebGLBodyPipeline, loadToonModel, type ToonModel } from '@pawge/kit-render-3d';
+import { createCanvas2DPipeline, createProceduralVectorPuppet } from '@pawge/kit-render-2d';
 import { createModularPet, type ModularPet } from '@pawge/kit-skills';
-import { buildBookmarkRigPack } from './art/rig.js';
-import { buildBookmarkGlb } from './art/toon.js';
-import { createBookmarkVectorBody } from './art/vector.js';
-import { BOOKMARK_CHARACTER, BOOKMARK_INTERESTS, BOOKMARK_META, BOOKMARK_PERSONALITY, BOOKMARK_POSE_STYLE, BOOKMARK_VOICE } from './character.js';
+import { createBookmarkCutoutBody, whenBookmarkArtReady } from './art/cutout.js';
+import { BOOKMARK_CHARACTER, BOOKMARK_META, BOOKMARK_POSE_STYLE, BOOKMARK_VOICE } from './character.js';
+import { createBookmarkMind, createBookmarkStyle } from './mind.js';
 import { createBookmarkSkills } from './skills.js';
 
 const character = BOOKMARK_CHARACTER;
-/** 资产按需构建一次，各实例共享（只读） */
-let rigPack: ReturnType<typeof buildBookmarkRigPack> | null = null;
-let toonModel: ToonModel | null = null;
 
-/** 三套方案的躯体：rig 2D 骨骼（默认）/ vector 程序化矢量 / toon3d 3D 平面化 */
-export function createBookmarkPuppet(variantId: string): PuppetAdapter {
-  switch (variantId) {
-    case 'vector':
-      return createProceduralVectorPuppet({ character, body: createBookmarkVectorBody(), chainFactory: createVerletChain });
-    case 'toon3d':
-      toonModel ??= loadToonModel(buildBookmarkGlb(character));
-      return createToonGltfPuppet({ character, model: toonModel, chainFactory: createVerletChain });
-    default:
-      rigPack ??= buildBookmarkRigPack(character);
-      return createRigPuppet({ character, pack: rigPack, chainFactory: createVerletChain });
-  }
+/** The Bookmark Sprite has one look: the cut-out puppet made from its original design sheets. */
+export function createBookmarkPuppet(_variantId?: string): PuppetAdapter {
+  return createProceduralVectorPuppet({ character, body: createBookmarkCutoutBody(), chainFactory: createVerletChain });
 }
 
-/** 方案的 renderMode 决定管线：canvas2d 方案走 Canvas 2D，webgl2 方案走 WebGL2 躯体管线（换皮时重建） */
-export function createBookmarkPipeline(variantId: string): RenderPipeline {
-  const mode = character.variants.find((v) => v.id === variantId)?.renderMode ?? 'canvas2d';
-  return mode === 'webgl2' ? createWebGLBodyPipeline({ fx: createFxLayers() }) : createCanvas2DPipeline();
+export function createBookmarkPipeline(_variantId?: string): RenderPipeline {
+  return createCanvas2DPipeline();
 }
 
 /**
- * 书签精灵的组装清单（蓝图 2.2、2.5）：正式工具包的四维插拔件 + 六个技能。
- * 大脑：伴读性格（studious 0.95）、白天作息、偏爱标题与正文；私有姿态经 poseStyle 出现在睡觉、坐下、伸懒腰与背身时。
+ * The Bookmark Sprite, assembled from the official kits: a studious mind on a daytime schedule that answers the
+ * reader (mind.ts), motion with climbing and gliding, the cut-out paper body, and six skills (skills.ts). Each call
+ * gives fresh skills and a fresh pose style, which keep a little state per pet.
  */
-export const BOOKMARK_CONFIG: ModularPetConfig = {
-  meta: BOOKMARK_META,
-  character,
-  createPuppet: createBookmarkPuppet,
-  createLocomotion: () => createMotionLocomotion({ heightPx: character.heightPx }),
-  createMind: () => createLifeMind({ personality: BOOKMARK_PERSONALITY, schedule: 'day', heightPx: character.heightPx, interests: BOOKMARK_INTERESTS }),
-  createRenderPipeline: createBookmarkPipeline,
-  skills: createBookmarkSkills(),
-  poseStyle: BOOKMARK_POSE_STYLE,
-  voice: BOOKMARK_VOICE,
-};
+export function createBookmarkConfig(): ModularPetConfig {
+  return {
+    meta: BOOKMARK_META,
+    character,
+    createPuppet: createBookmarkPuppet,
+    createLocomotion: () => createMotionLocomotion({ heightPx: character.heightPx }),
+    createMind: createBookmarkMind,
+    createRenderPipeline: createBookmarkPipeline,
+    skills: createBookmarkSkills(),
+    poseStyle: BOOKMARK_POSE_STYLE,
+    stylePose: createBookmarkStyle(),
+    voice: BOOKMARK_VOICE,
+    // The cut-out art decodes once per page; mounting after it means the first frame already shows the real pieces
+    preload: whenBookmarkArtReady,
+  };
+}
 
-/** 工厂：每次返回全新实例（内核按槽位创建） */
+/** A ready-made config (one pet's worth of state: use createBookmarkConfig for each further pet). */
+export const BOOKMARK_CONFIG: ModularPetConfig = createBookmarkConfig();
+
+/** Factory: a fresh instance every time (the kernel creates one per slot). */
 export function createBookmark(): ModularPet {
-  return createModularPet({ ...BOOKMARK_CONFIG, skills: createBookmarkSkills() });
+  return createModularPet(createBookmarkConfig());
 }

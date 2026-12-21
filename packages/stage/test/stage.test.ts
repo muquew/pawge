@@ -199,6 +199,29 @@ describe('穿透输入管线（蓝图 3.3）', () => {
     s.stage.dispose();
   });
 
+  it('松手后紧接着按别处：新的按下结束收尾窗口，那次点击照常到达宿主', () => {
+    const s = makeStage({}, (x) => (x > 100 ? 'slot-0' : null));
+    s.stage.allocateSlotSurfaces('slot-0', 'canvas2d');
+    const got: string[] = [];
+    const onHost = (e: Event): void => {
+      got.push(e.type);
+    };
+    for (const t of ['mousedown', 'click']) document.body.addEventListener(t, onHost);
+    // 触屏按在宠物上（合成指针事件，后面没有兼容鼠标事件跟来）
+    pointer('pointerdown', { clientX: 200, clientY: 200 });
+    s.advance(50);
+    pointer('pointerup', { clientX: 200, clientY: 200 });
+    // 不到 0.5 秒就按别处
+    s.advance(100);
+    pointer('pointerdown', { clientX: 20, clientY: 20 });
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    pointer('pointerup', { clientX: 20, clientY: 20 });
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(got).toEqual(['mousedown', 'click']);
+    for (const t of ['mousedown', 'click']) document.body.removeEventListener(t, onHost);
+    s.stage.dispose();
+  });
+
   it('右键宠物：请求菜单，浏览器原生菜单被吞掉', () => {
     const s = makeStage({}, () => 'slot-0');
     pointer('pointerdown', { clientX: 50, clientY: 60, button: 2 });
@@ -354,6 +377,62 @@ describe('帧率、可见性与生命周期（蓝图 3.4、11.1）', () => {
     } finally {
       guard.restore();
       expect(guard.outstanding(), guard.listeners().join(', ')).toEqual({});
+    }
+  });
+});
+
+describe('DefaultChrome 气泡跟随', () => {
+  it('moveBubble 把气泡平移到新锚点，尾巴仍指着锚点；已在收起的气泡不再移动', () => {
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const chrome = new DefaultChrome();
+    chrome.mount(layer);
+    chrome.showBubble({ slotId: 's', anchorX: 200, anchorY: 300, text: 'hi', theme: 'light', durationMs: 0 }, []);
+    const el = layer.querySelector<HTMLElement>('.pawge-bubble');
+    if (!el) throw new Error('no bubble');
+    const left0 = parseFloat(el.style.left);
+    const top0 = parseFloat(el.style.top);
+    chrome.moveBubble('s', 260, 250);
+    expect(parseFloat(el.style.left)).toBeCloseTo(left0 + 60, 5);
+    expect(parseFloat(el.style.top)).toBeCloseTo(top0 - 50, 5);
+    chrome.hideBubble('s');
+    const left1 = el.style.left;
+    chrome.moveBubble('s', 500, 500);
+    expect(el.style.left).toBe(left1);
+    chrome.dispose();
+    layer.remove();
+  });
+});
+
+describe('DefaultChrome 气泡不出浮层', () => {
+  it('锚点贴着右边、左边时，气泡连同描边和右下硬投影都留在浮层里，离边至少 12px', () => {
+    // happy-dom 不排版：浮层 390px 宽（手机），气泡量出来 180 × 30
+    const proto = HTMLElement.prototype;
+    const ow = Object.getOwnPropertyDescriptor(proto, 'offsetWidth');
+    const oh = Object.getOwnPropertyDescriptor(proto, 'offsetHeight');
+    Object.defineProperty(proto, 'offsetWidth', { configurable: true, get(this: HTMLElement) { return this.classList.contains('pawge-bubble') ? 180 : 390; } });
+    Object.defineProperty(proto, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.classList.contains('pawge-bubble') ? 30 : 844; } });
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const chrome = new DefaultChrome();
+    try {
+      chrome.mount(layer);
+      for (const anchorX of [385, 4]) {
+        chrome.showBubble({ slotId: 's', anchorX, anchorY: 400, text: '嘘……我只是路过这页', theme: 'light', durationMs: 0 }, []);
+        const el = layer.querySelector<HTMLElement>('.pawge-bubble[data-shown]');
+        if (!el) throw new Error('no bubble');
+        const left = parseFloat(el.style.left);
+        // box-shadow：1.5px 描边四周都有，硬投影再往右下 2.5px
+        expect(left - 1.5).toBeGreaterThanOrEqual(12 - 0.01);
+        expect(left + 180 + 4).toBeLessThanOrEqual(390 - 12 + 0.01);
+        chrome.moveBubble('s', anchorX, 380);
+        expect(parseFloat(el.style.left)).toBeCloseTo(left, 5);
+      }
+    } finally {
+      chrome.dispose();
+      layer.remove();
+      if (ow) Object.defineProperty(proto, 'offsetWidth', ow);
+      if (oh) Object.defineProperty(proto, 'offsetHeight', oh);
     }
   });
 });

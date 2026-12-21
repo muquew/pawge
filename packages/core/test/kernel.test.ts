@@ -119,6 +119,24 @@ describe('挂载幂等（蓝图 7.5）', () => {
     await kernel.unmount();
     expect(log.filter((l) => l.endsWith('unmount'))).toEqual(['a.unmount', 'b.unmount']);
   });
+
+  it('ready 补发给晚到的订阅者；取消订阅或卸载后不再补发', async () => {
+    const rt = createFakeRuntime();
+    const kernel = createPawgeKernel(rt.modules, config({ pets: [new ProbePet([], { id: 'a' })] }));
+    await kernel.mount();
+    const late: string[][] = [];
+    kernel.on('ready', (r) => late.push([...r.slotIds]));
+    const cancelled: string[][] = [];
+    kernel.on('ready', (r) => cancelled.push([...r.slotIds]))();
+    await Promise.resolve();
+    expect(late).toEqual([['slot-1']]);
+    expect(cancelled).toEqual([]);
+    await kernel.unmount();
+    const afterUnmount: string[][] = [];
+    kernel.on('ready', (r) => afterUnmount.push([...r.slotIds]));
+    await Promise.resolve();
+    expect(afterUnmount).toEqual([]);
+  });
 });
 
 describe('6 步热切换事务（蓝图 7.1）', () => {
@@ -611,7 +629,7 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     await h.kernel.addPet(new ProbePet(h.log));
     await flushMicrotasks();
     h.frames(3);
-    const hints = h.rt.stage().calls.filter((c) => c.op === 'showBubble' && c.payload.text.startsWith('Click me'));
+    const hints = h.rt.stage().calls.filter((c) => c.op === 'showBubble' && c.payload.text.startsWith('Right-click me'));
     expect(hints).toHaveLength(1);
   });
 
@@ -620,7 +638,7 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     await h.kernel.addPet(new ProbePet(h.log, { id: 'b' }));
     await flushMicrotasks();
     h.frames(3);
-    const hints = h.rt.stage().calls.filter((c) => c.op === 'showBubble' && c.payload.text.startsWith('Click me'));
+    const hints = h.rt.stage().calls.filter((c) => c.op === 'showBubble' && c.payload.text.startsWith('Right-click me'));
     expect(hints).toHaveLength(1);
   });
 
@@ -806,6 +824,55 @@ describe('PawgeDirector（蓝图 7.4）', () => {
     const stage = h.rt.stage();
     expect(stage.calls.some((c) => c.op === 'showBubble' && c.payload.text === 'Probe')).toBe(true);
     expect(stage.calls).toContainEqual({ op: 'announce', text: 'Probe' });
+  });
+
+  it('气泡跟着宠物走：宠物移动后锚点按原偏移平移，不动时不打扰舞台', async () => {
+    const pet = new ProbePet(h.log, { onDirector: false });
+    await h.kernel.addPet(pet);
+    h.frames(1);
+    h.kernel.director.say('pet.name');
+    const stage = h.rt.stage();
+    const shown = stage.calls.find((c) => c.op === 'showBubble');
+    expect(shown?.op === 'showBubble' && shown.payload.anchorX).toBe(120);
+    h.frames(3);
+    expect(stage.calls.some((c) => c.op === 'moveBubble')).toBe(false);
+    pet.bounds = { x: 300, y: 160, width: 40, height: 40 };
+    h.frames(1);
+    expect(stage.calls.filter((c) => c.op === 'moveBubble').at(-1)).toEqual({ op: 'moveBubble', slotId: 'slot-1', anchorX: 320, anchorY: 160 });
+  });
+
+  it('气泡对准头：已弹出的气泡横向缓动到头的上方；头往上顶时当帧让开，落回后缓回', async () => {
+    const pet = new ProbePet(h.log, { onDirector: false });
+    let head = { x: 120, y: 100 };
+    Object.assign(pet, { getBubbleAnchor: () => head });
+    await h.kernel.addPet(pet);
+    h.frames(1);
+    h.kernel.director.say('pet.name');
+    const stage = h.rt.stage();
+    h.frames(3);
+    // 头没动：不打扰舞台
+    expect(stage.calls.some((c) => c.op === 'moveBubble')).toBe(false);
+    // 宠物站着不动，只是倾身、转身，头挪到右边 24px、也低了 6px
+    head = { x: 144, y: 106 };
+    h.frames(1);
+    const first = stage.calls.filter((c) => c.op === 'moveBubble').at(-1);
+    expect(first?.op === 'moveBubble' && first.anchorX > 120 && first.anchorX < 144).toBe(true);
+    h.frames(60);
+    const last = stage.calls.filter((c) => c.op === 'moveBubble').at(-1);
+    expect(last?.op === 'moveBubble' && Math.abs(last.anchorX - 144) < 0.5).toBe(true);
+    expect(last?.op === 'moveBubble' && last.anchorY).toBe(100);
+    // 跳起欢呼：头顶到气泡上方 30px，气泡当帧让开；落回来再缓回原位
+    head = { x: 144, y: 70 };
+    h.frames(1);
+    const up = stage.calls.filter((c) => c.op === 'moveBubble').at(-1);
+    expect(up?.op === 'moveBubble' && up.anchorY).toBe(70);
+    head = { x: 144, y: 100 };
+    h.frames(1);
+    const down = stage.calls.filter((c) => c.op === 'moveBubble').at(-1);
+    expect(down?.op === 'moveBubble' && down.anchorY > 70 && down.anchorY < 100).toBe(true);
+    h.frames(60);
+    const back = stage.calls.filter((c) => c.op === 'moveBubble').at(-1);
+    expect(back?.op === 'moveBubble' && Math.abs(back.anchorY - 100) < 0.5).toBe(true);
   });
 
   it('emitCue 广播给全部健康槽位', async () => {

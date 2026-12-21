@@ -1,8 +1,8 @@
-import { createPixelPuppet, darkThemeOutline, parseColor, toCss, validatePixelPack } from '@pawge/kit-render-2d';
+import { createPixelPuppet, darkThemeOutline, decodePixelFrame, parseColor, toCss, validatePixelPack } from '@pawge/kit-render-2d';
 import { createVerletChain } from '@pawge/kit-motion';
 import { describePuppetConformance, frameInput, TEST_VIEWPORT, validateCapabilities } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { CHAMELEON_CHARACTER, CHAMELEON_CLIPS, CHAMELEON_EXPRESSIONS, CHAMELEON_PRIVATE_POSES, chameleonPixelPack, createChameleonPuppet } from '../src/index.js';
+import { CHAMELEON_CHARACTER, CHAMELEON_CLIPS, CHAMELEON_EXPRESSIONS, CHAMELEON_PIXEL_INDEX, CHAMELEON_PRIVATE_POSES, chameleonPixelPack, createChameleonPuppet } from '../src/index.js';
 
 const character = CHAMELEON_CHARACTER;
 const PACK = chameleonPixelPack();
@@ -23,8 +23,8 @@ function contrast(a: string, b: string): number {
 }
 
 describe('像素变色龙角色规格（蓝图 2.4、2.5）', () => {
-  it('色板沿用旧 main 的像素变色龙；描边对白底 >= 3:1，暗色主题运行时描边对黑底 >= 3:1', () => {
-    expect(character.palette).toEqual({ base: '#3F9E56', accent: '#54CA72', outline: '#102214', shade: '#27643D' });
+  it('色板取原作：叶绿主色、粉色头冠、蓝绿暗部与深紫墨线；描边对白底 >= 3:1，暗色主题运行时描边对黑底 >= 3:1', () => {
+    expect(character.palette).toEqual({ base: '#30B173', accent: '#F89CC0', outline: '#211F30', shade: '#1C8C82' });
     expect(contrast(character.palette.outline, '#ffffff')).toBeGreaterThanOrEqual(3);
     expect(contrast(toCss(darkThemeOutline(parseColor(character.palette.outline))), '#111111')).toBeGreaterThanOrEqual(3);
   });
@@ -45,10 +45,10 @@ describe('像素变色龙角色规格（蓝图 2.4、2.5）', () => {
 });
 
 describe('像素变色龙的 PixelPack（蓝图 2.3、2.5.2）', () => {
-  it('通过完整校验；整数像素倍率 2、8 位索引色', () => {
+  it('通过完整校验；整数像素倍率 2、4 位索引色（原作 11 色）', () => {
     expect(validatePixelPack(PACK)).toEqual([]);
     expect(PACK.pixelScale).toBe(2);
-    expect(PACK.bitsPerPixel).toBe(8);
+    expect(PACK.bitsPerPixel).toBe(4);
   });
 
   it('全部核心姿态、5.9 技能用到的动作姿态与四个私有姿态都有片段', () => {
@@ -60,21 +60,41 @@ describe('像素变色龙的 PixelPack（蓝图 2.3、2.5.2）', () => {
   });
 
   it('接触标记：吐舌在伸出与收回各发一次，步态落脚、跺脚、抓握、抛出都有标记', () => {
-    expect(PACK.clips['x-tongueShot']?.markers).toMatchObject({ tongueReach: 2, tongueRetract: 5 });
+    expect(PACK.clips['x-tongueShot']?.markers).toMatchObject({ tongueReach: 4, tongueRetract: 6 });
     expect(PACK.clips['lick']?.markers).toMatchObject({ tongueReach: 1, tongueRetract: 3 });
-    expect(PACK.clips['walk']?.markers?.footDown).toEqual([0, 3]);
-    expect(PACK.clips['stomp']?.markers?.footDown).toBe(3);
+    expect(PACK.clips['walk']?.markers?.footDown).toEqual([1, 5]);
+    expect(PACK.clips['stomp']?.markers?.footDown).toBe(2);
     expect(PACK.clips['grab']?.markers?.grabClose).toBe(2);
     expect(PACK.clips['toss']?.markers?.release).toBe(2);
   });
 
-  it('炮塔眼：两只眼，第一只跟随视线、第二只半独立游移；“两只眼各看一边”逐帧编排成相反方向', () => {
+  it('两只眼：近处的大眼跟随视线，头冠前的远眼自顾自地游移；“东张西望”逐帧画出眼珠转到后、上、下、前（像素格上的白眼窗挪遍四个方向）', () => {
     expect(PACK.eyes?.length).toBe(2);
-    expect(PACK.eyes?.[0]?.independence).toBe(0);
-    expect(PACK.eyes?.[1]?.independence ?? 0).toBeGreaterThan(0.4);
-    const look = PACK.clips['x-eyeSwivel']?.look ?? [];
-    expect(look.length).toBeGreaterThan(4);
-    expect(look.some(([a, b]) => a !== undefined && b !== undefined && Math.sign(a[0]) !== Math.sign(b[0]) && Math.abs(a[0]) > 0.5)).toBe(true);
+    expect(PACK.eyes?.[0]?.range).toBeGreaterThanOrEqual(1);
+    expect(PACK.eyes?.[1]?.range).toBeGreaterThanOrEqual(1);
+    expect(PACK.eyes?.[1]?.independence).toBeGreaterThan(0.5);
+    const white = CHAMELEON_PIXEL_INDEX['w'];
+    // 近处大眼的白眼窗：只数头部左半（远眼那一小条白在头冠前，x >= 46）
+    const windows = (PACK.clips['x-eyeSwivel']?.frames ?? []).map((f) => {
+      const px = decodePixelFrame(PACK.frames[f] ?? '', PACK.width, PACK.height, PACK.bitsPerPixel);
+      let sx = 0;
+      let sy = 0;
+      let n = 0;
+      for (let i = 0; i < px.length; i++) {
+        const x = i % PACK.width;
+        if (px[i] !== white || x >= 46) continue;
+        sx += x;
+        sy += Math.floor(i / PACK.width);
+        n++;
+      }
+      return n > 0 ? [sx / n, sy / n] : [0, 0];
+    });
+    expect(windows.length).toBeGreaterThanOrEqual(4);
+    const xs = windows.map((w) => w[0] ?? 0);
+    const ys = windows.map((w) => w[1] ?? 0);
+    // 前后至少挪 2 格、上下至少挪 2 格（站高 32 格的身子上，眼珠在 8 格宽的眼框里转）
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThanOrEqual(2);
   });
 
   it('全部 14 个表情（12 个核心 + 2 个私有）都有眼珠、表情层与嘴型；张嘴类片段不叠表情嘴', () => {
@@ -84,21 +104,61 @@ describe('像素变色龙的 PixelPack（蓝图 2.3、2.5.2）', () => {
       expect(x?.pupils?.length, e).toBe(2);
       expect(x?.mouth, e).toBeDefined();
     }
-    expect(Object.keys(CHAMELEON_EXPRESSIONS).sort()).toEqual([...character.expressions].sort());
-    for (const p of ['lick', 'pull', 'x-tongueShot', 'carry', 'catch']) expect(PACK.clips[p]?.mouth, p).toBe('baked');
+    expect([...CHAMELEON_EXPRESSIONS].sort()).toEqual([...character.expressions].sort());
+    for (const p of ['lick', 'pull', 'x-tongueShot', 'grab', 'catch']) expect(PACK.clips[p]?.mouth, p).toBe('baked');
   });
 
-  it('捂眼与倒挂把眼睛画进躯体帧（不叠眼珠），背身闭眼', () => {
-    expect(PACK.clips['coverEyes']?.eyes).toBe('hidden');
-    expect(PACK.clips['x-tailHang']?.eyes).toBe('hidden');
-    expect(PACK.clips['turnAway']?.eyes).toBe('closed');
+  it('捂眼、背身、攀爬、被拎起与倒挂用画好眼睛的帧（不叠眼睛）；捂眼与背身的帧里眼睛是闭着的', () => {
+    for (const p of ['coverEyes', 'turnAway', 'climb', 'dragged', 'x-tailHang', 'hang']) expect(PACK.clips[p]?.eyes, p).toBe('hidden');
+    const white = CHAMELEON_PIXEL_INDEX['w'];
+    for (const p of ['coverEyes', 'turnAway']) {
+      for (const f of PACK.clips[p]?.frames ?? []) {
+        const px = decodePixelFrame(PACK.frames[f] ?? '', PACK.width, PACK.height, PACK.bitsPerPixel);
+        expect(px.includes(white ?? -1), p).toBe(false);
+      }
+    }
   });
 
-  it('拟态换色从头到尾扫过（paletteSweepSec > 0），身体全部走色板令牌，只有嘴腔、舌头、虹膜、瞳孔、高光与腮红是固定色', () => {
+  it('倒挂与被拎起是整只倒过来的：每帧里头冠在眼睛下面，尾巴在最上面，整只是一块连着的剪影', () => {
+    const white = CHAMELEON_PIXEL_INDEX['w'] ?? -1;
+    for (const f of [...(PACK.clips['x-tailHang']?.frames ?? []), ...(PACK.clips['dragged']?.frames ?? [])]) {
+      const px = decodePixelFrame(PACK.frames[f] ?? '', PACK.width, PACK.height, PACK.bitsPerPixel);
+      const rows = (pred: (v: number) => boolean): number[] => {
+        const out: number[] = [];
+        for (let y = 0; y < PACK.height; y++) for (let x = 0; x < PACK.width; x++) if (pred(px[y * PACK.width + x] ?? 0)) out.push(y);
+        return out;
+      };
+      const eye = rows((v) => v === white);
+      const all = rows((v) => v !== 0);
+      expect(eye.length).toBeGreaterThan(0);
+      // the lowest painted row (the crest) is well below the eye, the top row (the tail hook) well above it
+      expect(Math.max(...all) - Math.max(...eye)).toBeGreaterThanOrEqual(6);
+      expect(Math.min(...eye) - Math.min(...all)).toBeGreaterThanOrEqual(20);
+      // one piece: every painted pixel is 4-connected to the rest
+      const seen = new Uint8Array(px.length);
+      const start = px.findIndex((v) => v !== 0);
+      const stack = [start];
+      seen[start] = 1;
+      let n = 0;
+      while (stack.length > 0) {
+        const i = stack.pop() ?? 0;
+        n++;
+        const x = i % PACK.width;
+        for (const j of [i - PACK.width, i + PACK.width, x > 0 ? i - 1 : -1, x < PACK.width - 1 ? i + 1 : -1]) {
+          if (j < 0 || j >= px.length || seen[j] === 1 || (px[j] ?? 0) === 0) continue;
+          seen[j] = 1;
+          stack.push(j);
+        }
+      }
+      expect(n).toBe(all.length);
+    }
+  });
+
+  it('拟态换色从头到尾扫过（paletteSweepSec > 0）；身体颜色要么走色板令牌，要么是跟着拟态变的原作配色，只有眼白不变', () => {
     expect(PACK.paletteSweepSec ?? 0).toBeGreaterThan(0);
-    const fixed = PACK.palette.filter((c) => 'color' in c);
-    expect(fixed.length).toBe(6);
-    expect(PACK.palette.length - fixed.length).toBe(14);
+    expect(PACK.palette.filter((c) => 'token' in c).length).toBe(4);
+    const still = PACK.palette.filter((c) => 'color' in c && c.camo !== true);
+    expect(still).toEqual([{ color: '#ffffff' }]);
   });
 
   it('能力声明合规；每个姿态都画出非空包围盒；站立高度等于 heightPx（±10%），脚底在原点', () => {
@@ -152,16 +212,29 @@ describe('像素变色龙的 PixelPack（蓝图 2.3、2.5.2）', () => {
     };
     for (let i = 0; i < 10; i++) p.step(1 / 60, frameInput('idle', at));
     const before = draw();
-    expect(greenish(before, 60, 340)).toBeGreaterThan(0.6);
+    // 头在右、尾巴在左：按画出来的包围盒取左右各三分之一
+    let x0 = 400;
+    let x1 = 0;
+    for (let y = 0; y < 260; y++)
+      for (let x = 0; x < 400; x++)
+        if ((before[(y * 400 + x) * 4 + 3] ?? 0) > 200) {
+          x0 = Math.min(x0, x);
+          x1 = Math.max(x1, x);
+        }
+    const third = Math.round((x1 - x0) / 3);
+    const tail: [number, number] = [x0, x0 + third];
+    const head: [number, number] = [x1 - third, x1];
+    // 原作配色里墨线、粉色头冠和尾巴占了大约一半像素：四成以上是绿就算“整只是绿的”
+    expect(greenish(before, x0, x1)).toBeGreaterThan(0.4);
     // 变成暖红色：扫到一半时头已变色、尾巴还是绿的
     const red = [210, 60, 50] as const;
     for (let i = 0; i < 17; i++) p.step(1 / 60, frameInput('idle', { ...at, paletteOverride: red }));
     const mid = draw();
-    expect(greenish(mid, 240, 330)).toBeLessThan(greenish(mid, 70, 160));
+    expect(greenish(mid, ...head)).toBeLessThan(greenish(mid, ...tail) + greenish(mid, x0 + third, x1 - third));
     for (let i = 0; i < 60; i++) p.step(1 / 60, frameInput('idle', { ...at, paletteOverride: red }));
-    expect(greenish(draw(), 60, 340)).toBeLessThan(0.1);
+    expect(greenish(draw(), x0, x1)).toBeLessThan(0.05);
     for (let i = 0; i < 90; i++) p.step(1 / 60, frameInput('idle', at));
-    expect(greenish(draw(), 60, 340)).toBeGreaterThan(0.6);
+    expect(greenish(draw(), x0, x1)).toBeGreaterThan(0.4);
     p.dispose();
   });
 });

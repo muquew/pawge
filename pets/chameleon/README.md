@@ -4,7 +4,7 @@
 
 > Pixel chameleon, an official Pawge pet: a curious, slightly shy pixel lizard.
 
-A curious, slightly shy pixel lizard. It likes to hide and watch, and blushes when it is found.
+A curious, slightly shy pixel lizard. It peeks out from behind cards, and when you spot it, it turns the colour of whatever it is standing on.
 
 Use it directly with `createPawgeWith`, or study it as a reference pet. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/next/packages/sdk).
 
@@ -26,7 +26,7 @@ await createPawge({ pets: [OFFICIAL_PETS.chameleon] }).mount();
 | | |
 | --- | --- |
 | Skills | Camouflage · Tongue Tug · Letter Snatch · Badge Heist · Card Hop · Shed |
-| Art style | Bit-packed pixel art |
+| Art | Pixel Frog's chameleon from Pixel Adventure 2, CC0 ([credits](art/CREDITS.md)), scaled by whole numbers only. [Design sheets](design/) |
 | Height | 64 px |
 
 ## Learn more

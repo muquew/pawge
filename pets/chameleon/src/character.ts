@@ -7,16 +7,16 @@ export const CHAMELEON_PRIVATE_POSES = ['x-tongueShot', 'x-camoFreeze', 'x-eyeSw
 export const CHAMELEON_PRIVATE_EXPRESSIONS = ['x-sneaky', 'x-blep'] as const;
 
 /**
- * 像素变色龙的角色规格（蓝图 2.5）：heightPx 64（地面到头冠）；外观沿用旧 main 的像素变色龙：
- * 绿色身体 #3F9E56、暗部 #27643D、深绿描边 #102214、侧纹亮绿 #54CA72（原画按主色派生的六级色阶）。
- * 描边对 #ffffff 的对比度 >= 3:1；暗色主题下由 PaletteRemapper 自适应提亮到对 #111111 >= 3:1（蓝图 2.4 第 3 条，测试断言）。
- * 方案：位打包像素（蓝图 2.3 美术后端矩阵为它指定的方案）。
+ * Pixel Chameleon character spec: heightPx 64 (ground to the top of the casque, 32 sprite rows at 2×).
+ * The sprite is Pixel Frog's Pixel Adventure 2 chameleon (CC0): green body #30B173 with a teal shade #1C8C82,
+ * a pink casque and tail #F89CC0 and a dark violet ink outline #211F30 (>= 3:1 on white; the PaletteRemapper
+ * lifts it to >= 3:1 on #111 in dark themes). Rendering: bit-packed pixel frames (src/art/sprite.ts).
  */
 export const CHAMELEON_CHARACTER: CharacterSpec = {
   id: 'chameleon',
   heightPx: 64,
   footAnchor: 'bottomCenter',
-  palette: { base: '#3F9E56', accent: '#54CA72', outline: '#102214', shade: '#27643D' },
+  palette: { base: '#30B173', accent: '#F89CC0', outline: '#211F30', shade: '#1C8C82' },
   poses: [...CORE_POSES, ...ACTION_POSES, ...CHAMELEON_PRIVATE_POSES],
   expressions: [...CORE_EXPRESSIONS, ...CHAMELEON_PRIVATE_EXPRESSIONS],
   markers: CONTACT_MARKERS,

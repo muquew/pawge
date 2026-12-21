@@ -40,6 +40,9 @@ function makeLayer(layer: SurfaceLayer, dpr: number): FakeSurfaceLayer & { markR
     begin(contentBounds) {
       if (released) throw new Error(`SlotSurface(${layer}) 已被回收，引用失效（蓝图 2.1）`);
       beginBounds.push(contentBounds);
+      // 真实槽位画布每次 begin() 都会清空：这里也只留本帧的绘制记录，否则 drivePet 长跑（60fps × 600s）
+      // 会攒下几千万条调用，浏览器卡在垃圾回收里（Firefox 上表现为测试永不结束）
+      recorder.calls.length = 0;
       const pad = 16;
       const grid = 32;
       rect = {

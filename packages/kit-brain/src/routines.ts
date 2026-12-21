@@ -13,6 +13,11 @@ export interface RoutineChain {
   readonly id: string;
   score(ctx: IntentContext): number;
   readonly beats: ReadonlyArray<RoutineBeat>;
+  /**
+   * 一旦开始就做完：不在每次思考时被别的念头抢走（例如睡前找卡片，走到一半不该改主意去别处看看）。
+   * 互动、社交反馈与触发型意图照样能打断它
+   */
+  readonly committed?: boolean | undefined;
 }
 
 /** 一次正在执行的习惯链；beats 之间可通过 memo 传递目标 */

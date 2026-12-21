@@ -203,6 +203,11 @@ export class DomStage implements StageController {
     this.#chrome.hideBubble(slotId);
   }
 
+  moveBubble(slotId: string, anchorX: number, anchorY: number): void {
+    const p = this.#toChrome(anchorX, anchorY);
+    this.#chrome.moveBubble?.(slotId, p.x, p.y);
+  }
+
   openMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, opts: { readonly theme: 'light' | 'dark'; readonly via: 'pointer' | 'keyboard' }): void {
     // 键盘打开时没有指针位置：放在可见区中央偏上
     const vis = this.#viewport.info.visible;

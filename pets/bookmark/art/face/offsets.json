@@ -1,0 +1,82 @@
+{
+ "eyes-angry": [
+  57,
+  118
+ ],
+ "eyes-content": [
+  45,
+  155
+ ],
+ "eyes-dizzy": [
+  61,
+  76
+ ],
+ "eyes-happy": [
+  56,
+  114
+ ],
+ "eyes-joy": [
+  48,
+  153
+ ],
+ "eyes-neutral": [
+  59,
+  114
+ ],
+ "eyes-sad": [
+  57,
+  126
+ ],
+ "eyes-sleepy": [
+  55,
+  163
+ ],
+ "eyes-smug": [
+  57,
+  101
+ ],
+ "eyes-surprised": [
+  56,
+  77
+ ],
+ "mouth-angry": [
+  152,
+  216
+ ],
+ "mouth-content": [
+  149,
+  214
+ ],
+ "mouth-dizzy": [
+  103,
+  225
+ ],
+ "mouth-happy": [
+  150,
+  214
+ ],
+ "mouth-joy": [
+  149,
+  212
+ ],
+ "mouth-neutral": [
+  152,
+  212
+ ],
+ "mouth-sad": [
+  151,
+  213
+ ],
+ "mouth-sleepy": [
+  150,
+  212
+ ],
+ "mouth-smug": [
+  130,
+  204
+ ],
+ "mouth-surprised": [
+  167,
+  218
+ ]
+}

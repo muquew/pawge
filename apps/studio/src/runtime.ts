@@ -105,6 +105,7 @@ export function faultable(inner: PetModule): FaultablePet {
   if (inner.onResetMemory) pet.onResetMemory = inner.onResetMemory.bind(inner);
   if (inner.getInspectState) pet.getInspectState = inner.getInspectState.bind(inner);
   if (inner.getBounds) pet.getBounds = inner.getBounds.bind(inner);
+  if (inner.getBubbleAnchor) pet.getBubbleAnchor = inner.getBubbleAnchor.bind(inner);
   if (inner.setVariant) pet.setVariant = inner.setVariant.bind(inner);
   return pet;
 }

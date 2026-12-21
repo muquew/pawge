@@ -9,7 +9,19 @@ import { surfacesOf, type Surface } from './surfaces.js';
  */
 export type PathStep =
   | { readonly kind: 'walk'; readonly platformId: EntityId; readonly dx: number }
-  | { readonly kind: 'jump'; readonly fromId: EntityId; readonly takeoffDx: number; readonly toId: EntityId; readonly landDx: number; readonly drop: boolean }
+  | {
+      readonly kind: 'jump';
+      readonly fromId: EntityId;
+      readonly takeoffDx: number;
+      readonly toId: EntityId;
+      readonly landDx: number;
+      readonly drop: boolean;
+      /**
+       * 穿过台面：drop 时先轻跳一下、再穿过脚下的台面落到正下方；否则从下面直着跳上去、穿过途中的台面。
+       * 网页上的文字行、卡片顶边都是“单向台面”，没有普通路线时才这样走（见 planPath）
+       */
+      readonly through?: boolean | undefined;
+    }
   | { readonly kind: 'climb'; readonly fromId: EntityId; readonly toId: EntityId; readonly side: -1 | 1 }
   /** 沿视口侧壁爬到目标台面略高处，再侧跃上去（桌面宠物经典的爬屏幕边） */
   | { readonly kind: 'wallClimb'; readonly fromId: EntityId; readonly wall: 'left' | 'right'; readonly toId: EntityId; readonly landDx: number };
@@ -44,6 +56,11 @@ const DROP_OVERHEAD_SEC = 0.2;
 export const WALL_LEAP_RISE_RATIO = 0.3;
 export const WALL_LEAP_CLEARANCE_RATIO = 0.25;
 
+/** 穿台：起跳前的蹲伏与落地的额外代价，让它只在没有普通路线时才被用上 */
+const THROUGH_OVERHEAD_SEC = 0.6;
+/** 穿过脚下的台面往下落之前，先轻跳多高（× 身高） */
+export const THROUGH_HOP_RATIO = 0.22;
+
 /** 落体从高度差 h（向下为正）所需时间 */
 function fallTime(h: number, g: number): number {
   return Math.sqrt((2 * Math.max(0, h)) / g);
@@ -63,8 +80,15 @@ export function solveJump(x0: number, y0: number, x1: number, y1: number, g: num
   return { vx: (x1 - x0) / time, vy, time };
 }
 
-/** 嵌套滚动感知 A*：节点是台面区段，边是步行、走下台沿、跳跃与四段攀爬 */
+/**
+ * 嵌套滚动感知 A*：节点是台面区段，边是步行、走下台沿、跳跃与四段攀爬。
+ * 普通路线走不通时（目标在一张卡片、一段正文的正下方，或被外框整个罩住），再允许穿过单向台面找一次
+ */
 export function planPath(req: PlanRequest): PathStep[] | null {
+  return search(req, false) ?? search(req, true);
+}
+
+function search(req: PlanRequest, through: boolean): PathStep[] | null {
   const { snapshot, params } = req;
   const surfaces = surfacesOf(snapshot);
   const start = surfaces.findIndex((s) => s.platform.id === req.startPlatformId && req.startX >= s.x0 - 1 && req.startX <= s.x1 + 1);
@@ -91,6 +115,8 @@ export function planPath(req: PlanRequest): PathStep[] | null {
     (a.platform.scrollParentId !== b.platform.scrollParentId ? CROSS_SCROLL_COST : 0) + (scrolling && b.platform.scrollParentId !== null ? SCROLLING_COST : 0);
 
   /** 从 a 的 x 处以水平速度 vx 落下，途中是否先撞上别的台面 */
+  const hop = -Math.sqrt(2 * g * THROUGH_HOP_RATIO * req.heightPx);
+
   const firstHit = (a: Surface, x: number, vx: number, vy0: number, targetY: number): number => {
     let hit = -1;
     let hitT = Infinity;
@@ -189,6 +215,42 @@ export function planPath(req: PlanRequest): PathStep[] | null {
         const right = b.x0 > a.x1;
         candidates.push(right ? [a.x1 - hw * 0.5, b.x0 + hw] : [a.x0 + hw * 0.5, b.x1 - hw]);
       }
+      // 4. 穿台：与 b 横向重叠时，从重叠段里离目标最近的一点直上直下
+      if (through) {
+        const ox0 = Math.max(a.x0, b.x0) + hw * 0.5;
+        const ox1 = Math.min(a.x1, b.x1) - hw * 0.5;
+        if (ox1 >= ox0) {
+          const x = clamp(req.goalX, ox0, ox1);
+          if (b.y > a.y + 2) {
+            if (firstHit(a, x, 0, hop, b.y) === bi) {
+              const tUp = -hop / g;
+              const time = tUp + fallTime(b.y - a.y + (hop * hop) / (2 * g), g);
+              out.push({
+                to: bi,
+                takeoffX: x,
+                landX: x,
+                cost: THROUGH_OVERHEAD_SEC + time + penalty,
+                step: (ra, rb) => ({ kind: 'jump', fromId: aId, takeoffDx: x - ra, toId: bId, landDx: x - rb, drop: true, through: true }),
+              });
+            }
+          } else if (b.y < a.y - 4) {
+            const sol = solveJump(x, a.y, x, b.y, g, clearance, maxRise);
+            // 从弧顶落向 b 的途中不能先踩上别的台面
+            const apex = b.y - clearance;
+            const caught = sol !== null && surfaces.some((s) => s !== b && s.y >= apex && s.y < b.y - 0.5 && x >= s.x0 && x <= s.x1);
+            if (sol && !caught) {
+              out.push({
+                to: bi,
+                takeoffX: x,
+                landX: x,
+                cost: THROUGH_OVERHEAD_SEC + sol.time + penalty,
+                step: (ra, rb) => ({ kind: 'jump', fromId: aId, takeoffDx: x - ra, toId: bId, landDx: x - rb, drop: false, through: true }),
+              });
+            }
+          }
+        }
+      }
+
       for (const [tx0, lx0] of candidates) {
         const tx = clamp(tx0, a.x0, a.x1);
         const lx = b.x1 - b.x0 < hw * 2 ? (b.x0 + b.x1) / 2 : clamp(lx0, b.x0 + hw * 0.5, b.x1 - hw * 0.5);

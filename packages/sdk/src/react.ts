@@ -2,11 +2,12 @@ import type { PawgeInstance, PawgeOptions } from '@pawge/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { createPawge } from './create.js';
 import { withPetNames } from './declarative.js';
-import { acquirePawge } from './shared.js';
+import { acquirePawge, applyLiveOptions, liveOptionsKey } from './shared.js';
 
 /**
- * React 封装（蓝图 7.5）：只在客户端挂载阶段（useEffect）取用页面级实例，卸载时归还引用；
- * StrictMode 开发模式的“挂载 → 卸载 → 再挂载”不会产生第二个舞台。选项只在第一次挂载时读取。
+ * React wrapper (blueprint 7.5): takes the page-level instance in useEffect (client only) and hands it back on
+ * unmount; StrictMode's mount, unmount, mount never makes a second stage. Pets and stage options are read on first
+ * mount; the live options (muted, domEffects, scale, skillFrequency, locale) follow the props.
  */
 export interface UsePawgeProps {
   readonly options?: PawgeOptions | undefined;
@@ -26,6 +27,12 @@ export function usePawge(props: UsePawgeProps = {}): PawgeInstance | null {
       setInstance(null);
     };
   }, []);
+  const live = liveOptionsKey(props.options);
+  const latest = useRef(props.options);
+  latest.current = props.options;
+  useEffect(() => {
+    if (instance) applyLiveOptions(instance, latest.current);
+  }, [instance, live]);
   return instance;
 }
 

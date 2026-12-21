@@ -182,6 +182,11 @@ export interface PetModule {
   /** 命中检测须同时覆盖躯体与技能前景道具（createModularPet 自动合并 SkillRenderLayer.hitTestProp） */
   hitTest(x: number, y: number): boolean;
   getBounds?(): Rect2D | null;
+  /**
+   * 气泡尾巴该指向哪（视口坐标，通常是头顶）。可选；给了的话，内核会让已经弹出的气泡横向跟着头走
+   * （宠物转身、倾身、换姿态时头会挪位置），没给就按弹出时相对脚下的偏移平移
+   */
+  getBubbleAnchor?(): { readonly x: number; readonly y: number } | null;
   /** 绘制包围盒（可大于碰撞盒：丝带、尾巴、施法外扩），用于 body 层画布定位与扩缩 */
   getPaintBounds(): Rect2D | null;
   /** 可选美术方案（第 2.4 节）；缺省视为只有一套方案，renderMode 取 meta.renderMode */

@@ -1,4 +1,4 @@
-import type { ContactMarker, PuppetFrameInput } from '@pawge/contracts';
+import type { ContactMarker, PhysicsChain, PuppetFrameInput } from '@pawge/contracts';
 import type { ExpressionState } from '../expression.js';
 import type { GazeState } from '../gaze.js';
 import type { PaletteRemapper } from '../palette.js';
@@ -39,6 +39,11 @@ export interface VectorBody {
   key?(state: VectorDrawState): string;
   readonly chains?: ReadonlyArray<ChainSlot> | undefined;
   chainAnchor?(id: string, state: VectorDrawState, out: ChainAnchor): void;
+  /**
+   * Draw a physics chain yourself (a tassel, a tail with a tip, a cord). `ctx` is in world coordinates;
+   * `scale` converts character pixels to world pixels. Without it the chain is drawn as a tapered ribbon.
+   */
+  drawChain?(ctx: CanvasRenderingContext2D, slot: ChainSlot, nodes: ReadonlyArray<{ readonly x: number; readonly y: number }>, scale: number, state: VectorDrawState): void;
 }
 
 export interface ProceduralVectorPuppetOptions extends Pick<PuppetBaseOptions, 'character' | 'chainFactory' | 'random'> {
@@ -125,6 +130,11 @@ export class ProceduralVectorPuppet extends PuppetBase {
   protected override chainAnchor(id: string, out: ChainAnchor): void {
     if (this.#state && this.#body.chainAnchor) this.#body.chainAnchor(id, this.#s(), out);
     else super.chainAnchor(id, out);
+  }
+
+  protected override drawChain(ctx: CanvasRenderingContext2D, slot: ChainSlot, chain: PhysicsChain): void {
+    if (this.#state && this.#body.drawChain) this.#body.drawChain(ctx, slot, chain.nodes, this.scaleFactor(), this.#s());
+    else super.drawChain(ctx, slot, chain);
   }
 }
 

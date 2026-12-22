@@ -101,4 +101,21 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
     const snap = createSnapshot({ width: 412, platforms: [ground, platform('card', { x: 20, y: 600, width: 372, height: 160 })] });
     expect(segsOf(withHeadroom(snap, 95, 42), 'ground')).toEqual([[0, 412]]);
   });
+
+  it('一大段字伸到窗口底边外面：窗口下沿也在它两侧让开半个身宽，身子不压在字上', () => {
+    const wide = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false, walkableSegments: [[0, 250], [1030, 1280]] });
+    const list = platform('list', { x: 250, y: 300, width: 780, height: 5000 }, { semantic: 'text', framed: false, climbLeft: false, climbRight: false, walkableSegments: [] });
+    const snap = createSnapshot({ width: 1280, platforms: [wide, list] });
+    expect(segsOf(withHeadroom(snap, 95, 42), 'ground')).toEqual([[0, 250 - 46], [1030 + 46, 1280]]);
+  });
+
+  it('段落末行短：台面只在有字的那一截断开；overBoxes 时不管卡片的边', () => {
+    const para = platform('para', { x: 20, y: 440, width: 372, height: 80 }, { semantic: 'text', framed: false, climbLeft: false, climbRight: false, walkableSegments: [], lines: [{ x: 20, y: 440, width: 372, height: 20 }, { x: 20, y: 460, width: 100, height: 60 }] });
+    const rule = platform('rule', { x: 20, y: 540, width: 372, height: 2 });
+    const plain = createSnapshot({ width: 412, platforms: [ground, para, rule] });
+    expect(segsOf(withHeadroom(plain, 75, 30), 'rule')).toEqual([[120 + 34, 392]]);
+    const boxed = createSnapshot({ width: 412, platforms: [ground, platform('card', { x: 10, y: 420, width: 392, height: 110 }), para, rule] });
+    expect(segsOf(withHeadroom(boxed, 75, 30), 'rule')).toEqual([]);
+    expect(segsOf(withHeadroom(boxed, 75, 30, true), 'rule')).toEqual([[120 + 34, 392]]);
+  });
 });

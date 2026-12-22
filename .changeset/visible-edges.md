@@ -6,6 +6,8 @@
 "@pawge/kit-skills": patch
 "@pawge/perception": patch
 "@pawge/stage": patch
+"@pawge/pet-bookmark": patch
+"@pawge/pet-chameleon": patch
 ---
 
 - Pets only stand on edges people can see, on any site and without markers. Perception now works out the colours just
@@ -20,5 +22,15 @@
   are measured against the element.
 - Pages without a doctype report the window's height as the viewport, not the whole page's.
 - Speech bubbles keep off sticky headers.
-- On a page where words fill the whole screen, down to its bottom edge, pets wait off screen until there is room. They
-  used to stand on top of each other in the middle of the bottom edge and never move.
+- With no clear ledge in view, the official pets hop up from below and stand on the window's bottom edge where no words
+  are, instead of staying away until you scroll. If even that edge is all words they accept a ledge where the body
+  crosses a card's border but still covers no text, and otherwise wait off screen. On first opening such a page one pet
+  shows itself where it covers the least.
+- A pet that finds out, once the page has been read, that its ledge is under a line of text moves off it.
+- Pets no longer chase a place that has been scrolled out of the window.
+- `PageSnapshot.platforms[].lines`: a paragraph's short last line is reported on its own, so the space after it is free.
+- Icon-only buttons and links count as something not to stand in front of.
+- Phone pages wider than the screen, and the on-screen keyboard: the pets' floor is the bottom of what you can see
+  (`PageSnapshot.viewport.top` / `bottom`), not of the larger layout viewport.
+- Small elements a site names as a target are found even when they are too small to stand on.
+- A line with a `{verb}` placeholder is never spoken with the placeholder showing.

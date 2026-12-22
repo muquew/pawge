@@ -199,7 +199,8 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
       <div id="framed" style="margin:40px;width:320px;height:80px;border:2px solid #222"></div>
       <canvas id="art" width="200" height="160" data-pawge-perch="never" style="display:block;margin:40px"></canvas>`);
     r = rig();
-    await r.until((s) => [$('#row'), $('#framed'), $('#art')].every((el) => s.platforms.some((p) => p.id === r?.idOf(el))));
+    // 两侧看不看得见要等画面里的边核对过才知道
+    await r.until((s) => [$('#row'), $('#framed'), $('#art')].every((el) => s.platforms.some((p) => p.id === r?.idOf(el))) && r?.platformOf($('#framed'))?.climbLeft === true);
     const row = r.platformOf($('#row'));
     expect(row?.walkableSegments.length).toBe(1);
     expect(row?.climbLeft).toBe(false);
@@ -378,6 +379,51 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect((a + b) / 2 - left).toBeCloseTo(80, 0);
   });
 
+  it('只有图标的按钮、链接也要让开：没有字、当不了台面，也记进 bareText', async () => {
+    const ICON = '<svg width="20" height="20" viewBox="0 0 20 20"><circle cx="9" cy="9" r="6" fill="none" stroke="#111"/></svg>';
+    fixture(`
+      <a id="search" href="#s" style="display:inline-block;width:32px;height:32px;margin:40px">${ICON}</a>
+      <button id="fold" style="width:40px;height:40px;border:0;border-radius:50%;background:#ccd"></button>
+      <a id="empty" href="#e" style="display:inline-block;width:32px;height:32px"></a>`);
+    r = rig();
+    const at = (id: string): boolean => {
+      const q = $(id).getBoundingClientRect();
+      return (r?.p.getSnapshot().bareText ?? []).some((t) => Math.abs(t.x - q.x) < 1 && Math.abs(t.y - q.y) < 1);
+    };
+    await r.until(() => at('#search') && at('#fold'));
+    expect(at('#empty')).toBe(false);
+  });
+
+  it('站点点了名的小图案（画出来的光标）：认得它、不站上去；没点名的不登记，大的外壳点了名也不算', async () => {
+    fixture(`
+      <span id="bug" style="position:absolute;left:60px;top:60px;width:52px;height:52px"><svg width="20" height="28"><path d="M2 2 L2 22 L17 15 Z"/></svg></span>
+      <div id="shell" style="width:600px;height:300px;margin-top:140px"><div style="${CARD}">card</div></div>`);
+    r = rig();
+    await r.settle(300);
+    expect(r.platformOf($('#bug'))).toBeUndefined();
+    r.p.registerDynamicElement($('#bug'));
+    r.p.registerDynamicElement($('#shell'));
+    await r.settle(100);
+    expect(r.platformOf($('#bug'))?.perch).toBe('never');
+    expect(r.platformOf($('#shell'))).toBeUndefined();
+  });
+
+  it('段落的末行比上面短：分成两块报，末行后面的空白不算字；一样长的、只有一行的不分', async () => {
+    fixture(`
+      <p id="short" style="margin:40px;width:300px;font:16px/24px monospace">aaaaaaaaaa bbbbbbbbbb cccccccccc dddddddddd eeeeeeeeee ff</p>
+      <p id="one" style="margin:40px;width:300px;font:16px/24px monospace">aaaaaaaaaa</p>
+      <div style="height:900px"></div>`);
+    r = rig();
+    await r.until(() => (r?.platformOf($('#short'))?.lines?.length ?? 0) === 2);
+    const p = r.platformOf($('#short'));
+    const [main, last] = p?.lines ?? [];
+    if (!p || !main || !last) throw new Error('no lines');
+    expect(last.width).toBeLessThan(main.width - 24);
+    expect(last.y).toBeCloseTo(main.y + main.height, 0);
+    expect(last.y + last.height).toBeCloseTo(p.rect.y + p.rect.height, 0);
+    expect(r.platformOf($('#one'))?.lines).toBeUndefined();
+  });
+
   it('快照说得出哪块有外框、哪块只是字：横贯整个窗口的色块两侧爬不了，也算有外框', async () => {
     fixture(`<section id="band" style="height:120px;background:#1e293b"></section><p id="words" style="margin:40px">Plain words with no box around them.</p>`);
     r = rig();
@@ -487,6 +533,8 @@ describe('回避区与敏感分级（蓝图 4.1 第 3、4 条）', () => {
     expect(groundSegments(vp, [], [r(200, 600, 600, 40)])).toEqual([[0, 1440]]);
     // 整屏宽的段落压着底边：一段地面都不剩
     expect(groundSegments(vp, [], [r(20, 700, 1400, 260)])).toEqual([]);
+    // 看得见的窗口在布局视口里平移了：按它的底边算
+    expect(groundSegments({ x: 0, y: 300, width: 1440, height: 600 }, [], [r(200, 820, 600, 40), r(900, 400, 300, 40)])).toEqual([[0, 200], [800, 1440]]);
   });
 
   it('聚焦的交互控件在交互期间归 activeControl', async () => {

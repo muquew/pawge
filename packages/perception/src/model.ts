@@ -34,7 +34,7 @@ export interface PlatformInfo {
   readonly ink: Ink | null;
 }
 
-/** 字的范围（相对元素框左上角）：整块 l / t / r / b，第一行 fl / fr */
+/** 字的范围（相对元素框左上角）：整块 l / t / r / b，第一行 fl / fr，最后一行的左右 ll / lr 和顶边 lt */
 export interface Ink {
   readonly l: number;
   readonly t: number;
@@ -42,6 +42,9 @@ export interface Ink {
   readonly b: number;
   readonly fl: number;
   readonly fr: number;
+  readonly ll: number;
+  readonly lr: number;
+  readonly lt: number;
   /** 整个框都算（贴着外层上沿的工具条），重测时按新框记，不去量里面的字 */
   readonly whole?: boolean;
 }
@@ -53,6 +56,19 @@ export function inkBox(layout: Rect2D, ink: Ink): { readonly rect: Rect2D; reado
     x0: layout.x + ink.fl,
     x1: layout.x + ink.fr,
   };
+}
+
+/** 最后一行比整块短这么多（px）才单独算 */
+const SHORT_LINE_PX = 24;
+
+/** 字实际占的几块（视口坐标）：最后一行明显短的，拆成“末行以上”和“末行”；不用拆就是一整块 */
+export function inkRects(layout: Rect2D, ink: Ink): Rect2D[] {
+  const whole = inkBox(layout, ink).rect;
+  if (ink.lt - ink.t < 8 || ink.r - ink.l - (ink.lr - ink.ll) < SHORT_LINE_PX) return [whole];
+  return [
+    { x: whole.x, y: whole.y, width: whole.width, height: ink.lt - ink.t },
+    { x: layout.x + ink.ll, y: layout.y + ink.lt, width: ink.lr - ink.ll, height: ink.b - ink.lt },
+  ];
 }
 
 /** 从一组区间里挖掉 [a, b]，丢掉短于 min 的碎段 */

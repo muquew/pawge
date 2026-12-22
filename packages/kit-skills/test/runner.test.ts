@@ -417,6 +417,18 @@ describe('接触标记与目标选择', () => {
     expect(fw.bubbles.at(-1)).toMatchObject({ key: 'kit.skill.interrupted' });
   });
 
+  it('宠物词典里没有这个技能的动词：说通用的句子，不把 {verb} 或英文动词露出来', () => {
+    const fw = createFakeWorld();
+    const loco = createFakeLocomotion(fw);
+    const puppet = createFakePuppet();
+    const own = new Set(['line.skill.noTarget']);
+    const runner = new SkillRunner({ skills: [testSkill('p', { verbs: ['pluck'] })], locomotion: loco, puppet: () => puppet, hasLine: (k) => own.has(k), now: () => fw.nowMs() });
+    expect(runner.cast({ skillId: 'p', targetId: id('code'), origin: 'user' }, fw.world, fw.snapshot, loco.getState())).toBe('rejected');
+    const said = fw.bubbles.find((b) => b !== 'hide');
+    expect(said).toMatchObject({ key: 'kit.skill.noTarget' });
+    expect(said).not.toHaveProperty('params.verb');
+  });
+
   it('锚定平台规则：宠物站在卡片上时，卡片只能被 press / bump', () => {
     const r = rig([testSkill('fold', { verbs: ['fold'] }), testSkill('press', { verbs: ['press'] })]);
     r.loco.navigateToPlatform(id('card-a'));

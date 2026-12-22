@@ -102,7 +102,7 @@ function overlaps(a: Rect2D, b: Rect2D): boolean {
 export function scorePlatforms(snapshot: PageSnapshot, mem: ExploreMemory, o: InterestOptions): Array<{ readonly platform: Platform; readonly score: number }> {
   const out: Array<{ platform: Platform; score: number }> = [];
   const vw = snapshot.viewport.width;
-  const vh = snapshot.viewport.height;
+  const { top: vy = 0, bottom: vh = snapshot.viewport.height } = snapshot.viewport;
   for (const p of snapshot.platforms) {
     // 视口底边的地面（窗口下沿）上什么也没画，站在那儿像踩在屏幕边上：从不专门去那儿（松手、被滚走时临时落脚另说）
     if (p.perch === 'never' || p.semantic === 'edge' || p.walkableSegments.length === 0 || p.id === o.anchorId) continue;
@@ -113,10 +113,10 @@ export function scorePlatforms(snapshot: PageSnapshot, mem: ExploreMemory, o: In
     const body = o.bodyRect(cx, p.rect.y);
     // 只去看得见的地方：站上去整个身子都在屏幕里，脚也看得见（感知会扫到视口外半屏的元素，那些地方去了也看不见它；
     // 顶边贴着视口底边的台面，站上去像踩着窗口下沿）
-    if (body.y < -4 || p.rect.y > vh - 6 || cx < 0 || cx > vw) continue;
+    if (body.y < vy - 4 || p.rect.y > vh - 6 || cx < 0 || cx > vw) continue;
     if (snapshot.avoidZones.some((z) => overlaps(body, z.rect))) continue;
     // 站上去身子会挡住上面的字、标题或按钮（卡片里的正文紧挨着卡片标题；视口底边的地面压着页脚小字）：不去
-    if (snapshot.platforms.some((q) => q !== p && (isWords(q) || q.perch === 'never') && overlaps(body, inset(q.rect, 2)))) continue;
+    if (snapshot.platforms.some((q) => q !== p && (isWords(q) || q.perch === 'never') && (q.lines ?? [q.rect]).some((r) => overlaps(body, inset(r, 2))))) continue;
     if (snapshot.bareText?.some((r) => overlaps(body, inset(r, 1)))) continue;
     let score = (o.interests[p.semantic] ?? 1) * semanticAffinity(p.semantic, o.personality);
     score *= mem.repeatDecay(p.id) * mem.pingPongDecay(p.semantic);

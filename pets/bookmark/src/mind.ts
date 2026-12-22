@@ -25,7 +25,7 @@ const BED_REACH_PX = 1200;
 function bedFor(ctx: IntentContext): Platform | null {
   const here = ctx.anchor();
   if (sleepsIn(here ?? undefined, ctx.loco.x)) return null;
-  const vh = ctx.snapshot.viewport.height;
+  const vh = ctx.snapshot.viewport.bottom ?? ctx.snapshot.viewport.height;
   const vw = ctx.snapshot.viewport.width;
   let best: Platform | null = null;
   let bestD = BED_REACH_PX;

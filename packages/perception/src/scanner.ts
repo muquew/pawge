@@ -15,9 +15,12 @@ import {
 } from './classify.js';
 import { over, type RGBA } from './color.js';
 import {
+  ASKED_MAX_PX,
   FLOATING_WIDGET_EDGE_PX,
   FLOATING_WIDGET_MAX_AREA,
   FRONT_OCCLUDER_MAX_AREA,
+  ICON_MAX_PX,
+  ICON_MIN_PX,
   MAX_CANDIDATES,
   MIN_PLATFORM_HEIGHT,
   MIN_RULE_WIDTH,
@@ -61,6 +64,11 @@ export function inkOf(el: Element, r: DOMRect): Ink | null {
   let fb = Infinity;
   let fl = Infinity;
   let fr = -Infinity;
+  // 最后一行：最靠下的一个行盒，以及与它竖向大半重叠的
+  let lt = -Infinity;
+  let lb = -Infinity;
+  let ll = Infinity;
+  let lr = -Infinity;
   const add = (q: { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number; readonly width: number; readonly height: number }): void => {
     if (q.width < 1 || q.height < 2) return;
     x0 = Math.min(x0, q.left);
@@ -78,6 +86,17 @@ export function inkOf(el: Element, r: DOMRect): Ink | null {
       fl = Math.min(fl, q.left);
       fr = Math.max(fr, q.right);
     }
+    if (q.bottom > lb + 0.5 && q.top >= lb - 0.5) {
+      lt = q.top;
+      lb = q.bottom;
+      ll = q.left;
+      lr = q.right;
+    } else if (q.bottom > lt + (lb - lt) * 0.4) {
+      lt = Math.min(lt, q.top);
+      lb = Math.max(lb, q.bottom);
+      ll = Math.min(ll, q.left);
+      lr = Math.max(lr, q.right);
+    }
   };
   let n = 0;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -91,13 +110,13 @@ export function inkOf(el: Element, r: DOMRect): Ink | null {
     }
   }
   if (!(x1 > x0) || !(fr > fl)) return null;
-  return { l: x0 - r.x, t: y0 - r.y, r: x1 - r.x, b: y1 - r.y, fl: fl - r.x, fr: fr - r.x };
+  return { l: x0 - r.x, t: y0 - r.y, r: x1 - r.x, b: y1 - r.y, fl: fl - r.x, fr: fr - r.x, ll: ll - r.x, lr: lr - r.x, lt: lt - r.y };
 }
 
 /** 文本行盒顶边到字面顶边：按行盒高的比例（得意黑、系统中文字体实测 6~8%，取偏小的一头，宁可悬空一两像素也不陷进字里） */
 const GLYPH_TOP_INSET = 0.065;
 function wholeBox(r: DOMRect): Ink {
-  return { l: 0, t: 0, r: r.width, b: r.height, fl: 0, fr: r.width, whole: true };
+  return { l: 0, t: 0, r: r.width, b: r.height, fl: 0, fr: r.width, ll: 0, lr: r.width, lt: 0, whole: true };
 }
 
 /** 一轮扫描最多记这么多处“当不了台面的字”（表格、长列表里每格都是小字，记多了只拖慢扫描） */
@@ -128,6 +147,13 @@ export function hasOwnText(el: Element, deep: boolean): boolean {
   }
   for (let c = el.firstChild; c && n < OWN_TEXT_MAX_CHILDREN; c = c.nextSibling, n++) if (c.nodeType === 3 && glyphs(c)) return true;
   return false;
+}
+
+/** 只有图标、没有字的按钮和链接（页头的搜索、菜单，侧栏的收起钮）：够小、画着东西才算。身子盖住它，访客就点不着、看不见 */
+function iconControl(el: Element, r: DOMRect, boxed: boolean): boolean {
+  if (r.width < ICON_MIN_PX || r.height < ICON_MIN_PX || r.width > ICON_MAX_PX || r.height > ICON_MAX_PX) return false;
+  if (!el.matches('button, a[href], summary, [role="button"], [role="link"], [role="tab"], [role="switch"], [role="checkbox"]')) return false;
+  return boxed || el.childElementCount > 0;
 }
 
 interface Ctx {
@@ -162,6 +188,8 @@ export interface ScanWorld {
   readonly highlightApi: boolean;
   /** WAAPI `composite: 'add'` 可用（否则 T1 / T1.5 一律不可用，蓝图 11.5） */
   readonly compositeAdd: boolean;
+  /** 站点或访客点过名的元素（registerDynamicElement） */
+  readonly asked: (el: Element) => boolean;
   /** 观察新登记的实体（ResizeObserver 等） */
   readonly observe: (el: Element) => void;
   /** 元素刚变成留白区：里面已登记的实体立刻淘汰（不等下一整轮），宠物不会还站在里面的旧台面上 */
@@ -396,6 +424,8 @@ export class Scanner {
     const boxed = showsBox(style, ctx.under);
     // 一道横线（<hr>、1px 高的分隔块）：看得见、够长就能站
     const rule = boxed && r.height < MIN_PLATFORM_HEIGHT && r.width >= MIN_RULE_WIDTH && el.childElementCount === 0 && !hasOwnText(el, false);
+    // 点了名的小图案（图标、画出来的光标）：本身不是台面，也认得它，技能好对着它演；不站上去，身子让开
+    const asked = r.width <= ASKED_MAX_PX && r.height <= ASKED_MAX_PX && this.#w.asked(el);
     const isPlatformCandidate =
       avoid === null &&
       !floating &&
@@ -405,7 +435,7 @@ export class Scanner {
       (r.height >= MIN_PLATFORM_HEIGHT || rule) &&
       !isOverlay &&
       (style.display !== 'inline' || REPLACED.has(tag)) &&
-      (BLOCK_PLATFORM_TAGS.has(tag) || boxed || el.hasAttribute('data-pawge-perch') || el.hasAttribute('data-pawge-material') || el.hasAttribute('data-pawge-cue') || el.getAttribute('role') === 'button') &&
+      (BLOCK_PLATFORM_TAGS.has(tag) || boxed || el.hasAttribute('data-pawge-perch') || el.hasAttribute('data-pawge-material') || el.hasAttribute('data-pawge-cue') || el.getAttribute('role') === 'button' || asked) &&
       !(r.width >= vp.width * 0.95 && r.height >= vp.height * 0.9 && !boxed);
     // 顶边和外层台面重合，或只在它下面几像素（窗口标题栏里的地址框）：站上去脚就陷在外层的上沿里，算同一块台面
     const below = ctx.platformTop === null ? 0 : r.top - ctx.platformTop.y;
@@ -429,7 +459,9 @@ export class Scanner {
       ? wholeBox(r)
       : ok && (!isPlatformCandidate || duplicate || boxed) && hasOwnText(el, !inline && INK_TAGS.has(tag))
         ? inkOf(el, r)
-        : null;
+        : ok && !isPlatformCandidate && iconControl(el, r, boxed)
+          ? wholeBox(r)
+          : null;
     if (bare) this.#bareTextCount++;
 
     let entity: Entity | null = null;
@@ -438,7 +470,7 @@ export class Scanner {
       const was = entity.avoid;
       entity.avoid = floating ? 'floatingWidget' : avoid;
       if (entity.avoid === 'keepClear' && was !== 'keepClear') this.#w.forgetInside(el);
-      entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, boxed, sensitive || noFx || ctx.inInput, vp) : null;
+      entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, boxed, asked && !boxed && !BLOCK_PLATFORM_TAGS.has(tag), sensitive || noFx || ctx.inInput, vp) : null;
       entity.edgesStale = true;
       entity.bareText = bare;
       entity.occluder = front || peekable ? { zOrder: this.#zOrder(style, fixed), alwaysFront: front, borderRadius: borderRadius(style, r.width, r.height) } : null;
@@ -554,7 +586,7 @@ export class Scanner {
     return control || hasOwnText(el, !BLOCK_HOLDERS.has(el.tagName.toUpperCase())) ? wholeBox(r) : 'nothing';
   }
 
-  #platformInfo(el: Element, style: CSSStyleDeclaration, r: DOMRect, boxed: boolean, restricted: boolean, vp: { readonly width: number; readonly height: number }): PlatformInfo | null {
+  #platformInfo(el: Element, style: CSSStyleDeclaration, r: DOMRect, boxed: boolean, named: boolean, restricted: boolean, vp: { readonly width: number; readonly height: number }): PlatformInfo | null {
     const semantic = semanticOf(el, style);
     const mat = materialOf(el, style, semantic);
     const surface = surfaceColorOf(el, (e) => this.#style(e), this.#pageBg);
@@ -568,7 +600,7 @@ export class Scanner {
       materialSource: mat.source,
       surfaceColor: surface,
       borderRadius: borderRadius(style, r.width, r.height),
-      perch: perchAttr === 'preferred' || perchAttr === 'never' ? perchAttr : 'normal',
+      perch: perchAttr === 'preferred' || perchAttr === 'never' ? perchAttr : named && ink === null ? 'never' : 'normal',
       hostCue: el.getAttribute('data-pawge-cue'),
       domCapabilities: domCapabilitiesOf(el, style, semantic, {
         area: r.width * r.height,

@@ -88,6 +88,11 @@ export function isWords(q: Platform): boolean {
   return q.semantic === 'text' && !(q.framed ?? (q.climbLeft || q.climbRight));
 }
 
+/** 页面上看得见的字和画出来的插图占的地方：身子挡在它们前面就算压字 */
+export function wordRects(page: PageSnapshot): Array<Platform['rect']> {
+  return [...page.platforms.flatMap((q) => (isWords(q) || q.perch === 'never' ? (q.lines ?? [q.rect]) : [])), ...(page.bareText ?? [])];
+}
+
 /** 有外框的东西（卡片、图片、分隔线）：身子跨在它的边上就像半截插在卡片里 */
 function isBox(q: Platform): boolean {
   return q.semantic !== 'edge' && q.perch !== 'never' && !q.isFixed && !isWords(q);
@@ -101,20 +106,21 @@ const headroomCache = new WeakMap<ReadonlyArray<Platform>, { h: number; hw: numb
  *   卡片网格上沿紧挨着分段标题、页脚分隔线贴着小字、卡片里标题上面就是代码块的末行，宠物站在那儿就是挡在字前面。
  * - 外框：卡片的上沿或下沿落在身子的高度里（站在卡片里离上沿太近的标题上，上半身从卡片顶上探出去；
  *   站在紧挨着上一张卡片的台面上，身子盖住那张卡片的下半截），边线正下方断开；卡片从头到脚都包住身子时，只在它两侧的竖边附近断开。
- * 视口底边的地面只按字算（那儿本来就什么也没画，宠物是站在窗口下沿上）。左右各让半个身宽再多 4px。
+ * 视口底边的地面只按字算（宠物是站在窗口下沿上），伸到窗口外面的字也算。左右各让半个身宽再多 4px。
+ * overBoxes：只按字算，身子跨在卡片边上也行（别处实在没有地方时）。
  * 同一份台面数组（感知没重算几何的帧）只算一次。
  */
-export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWidth: number): PageSnapshot {
-  const cached = headroomCache.get(snapshot.platforms);
+export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWidth: number, overBoxes = false): PageSnapshot {
+  const cached = overBoxes ? undefined : headroomCache.get(snapshot.platforms);
   if (cached?.h === bodyHeight && cached.hw === halfWidth && cached.bare === snapshot.bareText && cached.zones === snapshot.avoidZones) return { ...snapshot, platforms: cached.out };
   const words: Array<{ readonly rect: PageSnapshot['platforms'][number]['rect']; readonly of: Platform | null; readonly slack: number }> = [];
   // 透明底插图（perch=never）的框不是台面，但画出来的东西照样不能挡：和字一样让开
-  for (const q of snapshot.platforms) if (isWords(q) || q.perch === 'never') words.push({ rect: q.rect, of: q, slack: HEADROOM_TOP_SLACK_PX });
+  for (const q of snapshot.platforms) if (isWords(q) || q.perch === 'never') for (const rect of q.lines ?? [q.rect]) words.push({ rect, of: q, slack: HEADROOM_TOP_SLACK_PX });
   for (const r of snapshot.bareText ?? []) words.push({ rect: r, of: null, slack: HEADROOM_TOP_SLACK_PX });
   // 页面标出的留白区（页头、演示卡片、按钮组、输入框）：身子也不伸进去。里面的东西不进快照，不让开就会挡住按钮、
   // 挡住页头里的导航（访客点的按钮被它的身子接住了）。它们的框画到底（吸顶页头盖在宠物前面），头顶不留余量，还要空开一点
   for (const z of snapshot.avoidZones) words.push({ rect: z.rect, of: null, slack: -HEADROOM_GAP_PX });
-  const boxes = snapshot.platforms.filter(isBox);
+  const boxes = overBoxes ? [] : snapshot.platforms.filter(isBox);
   const pad = halfWidth + HEADROOM_GAP_PX;
   const out = snapshot.platforms.map((p) => {
     if (!standable(p)) return p;
@@ -123,8 +129,9 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
     const cuts: Array<readonly [number, number]> = [];
     for (const w of words) {
       // 只算整个在台面顶边上方的字（把台面包在里面的外层文字块不算：那是台面自己所在的地方）
+      // 窗口下沿没有“里面”：被窗口底边切掉半截的一大段字也在身子后面，照样让开
       const bottom = w.rect.y + w.rect.height;
-      if (w.of === p || bottom > top + 1 || bottom <= head + w.slack) continue;
+      if (w.of === p || (p.semantic === 'edge' ? w.rect.y >= top : bottom > top + 1) || bottom <= head + w.slack) continue;
       cuts.push([w.rect.x - pad, w.rect.x + w.rect.width + pad]);
     }
     if (p.semantic !== 'edge') {
@@ -161,6 +168,6 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
     if (!changed) return p;
     return { ...p, walkableSegments: segs.filter(([a, b]) => b - a >= halfWidth) };
   });
-  headroomCache.set(snapshot.platforms, { h: bodyHeight, hw: halfWidth, bare: snapshot.bareText, zones: snapshot.avoidZones, out });
+  if (!overBoxes) headroomCache.set(snapshot.platforms, { h: bodyHeight, hw: halfWidth, bare: snapshot.bareText, zones: snapshot.avoidZones, out });
   return { ...snapshot, platforms: out };
 }

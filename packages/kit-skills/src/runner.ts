@@ -594,14 +594,13 @@ export class SkillRunner {
 
   /**
    * 引擎通用文案键 `kit.skill.x` → 宠物有 `line.skill.x` 时换成宠物自己的台词；
-   * `{verb}` 参数取宠物词典的 `verb.<动词>`（没有时用动词 id）。
+   * `{verb}` 参数取宠物词典的 `verb.<技能 id>`，没有就取 `verb.<动词>`；两个都没有时说引擎的通用句子，不把占位符或英文动词 id 露给访客。
    */
   #say(world: PetWorld, kitKey: string, durationMs: number, def?: SkillDefinition): void {
     const own = kitKey.startsWith('kit.skill.') ? `line.skill.${kitKey.slice('kit.skill.'.length)}` : null;
-    const key = own !== null && this.#hasLine(own) ? own : kitKey;
-    const verb = def?.verbs[0];
-    const params = verb === undefined ? undefined : { verb: this.#hasLine(`verb.${verb}`) ? world.i18n.t(`verb.${verb}`) : verb };
-    this.#show(world, key, durationMs, params);
+    const verb = def ? [`verb.${def.meta.id}`, `verb.${def.verbs[0]}`].find((k) => this.#hasLine(k)) : undefined;
+    const key = own !== null && this.#hasLine(own) && (def === undefined || verb !== undefined) ? own : kitKey;
+    this.#show(world, key, durationMs, verb === undefined ? undefined : { verb: world.i18n.t(verb) });
   }
 
   #show(world: PetWorld, key: string, durationMs: number, params?: Readonly<Record<string, string>>): void {

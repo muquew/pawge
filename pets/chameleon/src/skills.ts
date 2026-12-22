@@ -752,7 +752,7 @@ function tailHang(w: Watch): SkillDefinition {
     verbs: [],
     scoreSuitability: (snapshot, loco) => {
       w.observe(snapshot, loco);
-      const vh = snapshot.viewport.height;
+      const vh = snapshot.viewport.bottom ?? snapshot.viewport.height;
       let best: Platform | null = null;
       let bestD = Infinity;
       for (const p of snapshot.platforms) {
@@ -771,7 +771,7 @@ function tailHang(w: Watch): SkillDefinition {
     },
     canTarget: (id, snapshot) => {
       const p = snapshot.platforms.find((q) => q.id === id);
-      return p && hangable(p, snapshot.viewport.height, true) ? true : { reasonKey: 'reason.hang.target' };
+      return p && hangable(p, snapshot.viewport.bottom ?? snapshot.viewport.height, true) ? true : { reasonKey: 'reason.hang.target' };
     },
     async execute(ctx) {
       w.hungRun = w.reader.scrollRuns;

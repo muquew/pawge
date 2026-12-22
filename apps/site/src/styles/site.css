@@ -378,10 +378,6 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 
 /* ───────── home: residents (the dark stage) ───────── */
 .stage { position: relative; background: var(--stage); color: var(--on-stage); }
-/* the line is the panel's floor; on phones the panel is tight and the cards' own edges do the job */
-.stage .section-rule { border-top-color: rgb(255 255 255 / 0.34); }
-.stage:has(.section-rule) { padding-bottom: 40px; }
-@media (max-width: 860px) { .stage .section-rule { display: none; } }
 /* On the home page the dark stage is a framed panel set into the paper, not a slab that cuts across it */
 .home .stage { margin-inline: clamp(10px, 1.6vw, 24px); border-radius: clamp(22px, 2.4vw, 36px); }
 .stage .h2, .stage h2, .stage h3 { color: var(--on-stage); }

@@ -3,7 +3,7 @@ import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, FIXED_DT, JUMP_CLEARANCE_RATIO, MAX_THROW_SPEED, MOTION_PARAMS, type MotionParams } from './params.js';
 import { planPath, solveJump, THROUGH_HOP_RATIO, WALL_LEAP_CLEARANCE_RATIO, WALL_LEAP_RISE_RATIO, type PathStep } from './planner.js';
 import { reservePerch, SmartSpawnSolver } from './spawn.js';
-import { findPlatform, isWords, nearestStandX, segmentAt, standable, surfaceBelow, surfacesOf, withHeadroom, type Platform } from './surfaces.js';
+import { findPlatform, isWords, nearestStandX, segmentAt, standable, surfaceBelow, surfacesOf, withHeadroom, wordRects, type Platform } from './surfaces.js';
 
 export interface MotionLocomotionOptions {
   /** CharacterSpec.heightPx（scale = 1 时的站立高度） */
@@ -88,6 +88,15 @@ interface Flight {
  * 倒挂在台面下沿：从上沿一端扣住侧边 → 爬下侧边 → 沿下沿挪到挂点 → 挂住（随页面滚动）；
  * 收到别的移动指令时原路返回：沿下沿挪回侧边，再按普通攀爬翻上台面
  */
+/** 从画外回来的落点：从哪儿（x、y）进、有没有起跳速度（从侧边、底边跳进来），从顶上落的给出要落的台面 */
+interface Entry {
+  readonly x: number;
+  readonly y: number;
+  readonly cost: number;
+  readonly side: { readonly sx: number; readonly vx: number; readonly vy: number; readonly id: EntityId } | null;
+  readonly id?: EntityId;
+}
+
 interface Hang {
   readonly id: EntityId;
   /** 从哪一侧下去：-1 左侧边，1 右侧边 */
@@ -157,8 +166,6 @@ const LEAP_MIN_HOP = 0.25;
 const LEAP_BACK_SIDE = 3;
 /** 回画面、跳回内容上时，落点那截台面已经站着同伴、容不下两只并排：算远这么多（px），先挑别处 */
 const PEER_TAKEN_COST = 500;
-/** 在页面开头掉出了画、可见区里又一处宽敞的都没有：过这么久（秒）就肯站到会压住字的台面上，不一直等在画外 */
-const GONE_TOO_LONG_SEC = 4;
 /** 访客点名的技能让它站到压着字的台面上：到了以后最多待这么久（秒），够把技能演完 */
 const CROWD_STAY_SEC = 14;
 /** 松手落下的地方压着字：同一块台面上这么多个身高以内有宽敞的地方，就照样落下去再挪 */
@@ -192,6 +199,12 @@ const COVERED_WALKING_SEC = 1.2;
 const FLOOR_LEAVE_SEC = 0.3;
 /** 落回、挪回时，台面顶边至少要在视口底边上面这么多（px），脚才看得见 */
 const VISIBLE_FEET_PX = 6;
+/** 站上去才认出这块台面整条都压着字：这么久还没有别的安排就换个地方 */
+const OFF_WORDS_SEC = 2;
+/** 满屏是字、第一次露面时，身子最多压住这么多（按身子的面积算） */
+const SQUEEZE_MAX_COVER = 0.35;
+/** 可见区里没处站、站在窗口下沿上时，隔多久看一次有没有能跳上去的 */
+const FLOOR_RETRY_SEC = 1;
 
 /** 从屏幕侧边跳进来的落点离屏幕边最远多少个身高：再远就像凭空飞过半个屏幕 */
 const SIDE_ENTRY_REACH = 2.6;
@@ -273,8 +286,12 @@ export class MotionLocomotion implements LocomotionAdapter {
    * 都没有时放宽（跳得更远、站上去身子会压到字的也行），再不行就站在窗口下沿上，不从访客手里掉出画去
    */
   #dropped = false;
-  /** 不在画面里多久了（秒，#trackGone） */
-  #goneSec = 0;
+  /** 满屏是字、挤在窗口下沿压字最少的地方露面时（#squeezeIn），页面滚到哪儿了；滚走了就不再算数 */
+  #squeezedAt: number | null = null;
+  /** 站在一截不压字的地方都没有的台面上多久了（#offWords） */
+  #overWords = 0;
+  /** 可见区里没有别的地方，就站在窗口下沿上：不算在画外，大脑照常活动 */
+  #floorStay = false;
   /** 访客点名的技能要去的那块台面：站上去身子会压住字，但一处不压字的都没有。left 是还能在上面站几秒 */
   #crowd: { readonly id: EntityId; left: number } | null = null;
   /** 站的台面被滚到页头底下、可见区上面多久了（#carriedOff） */
@@ -439,43 +456,59 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   /**
    * 宠物眼里的页面：站上去身子会压住字、跨在卡片边上的那几截台面去掉（见 withHeadroom），按画出来的整个身体算。
-   * 出生时、刚被访客放下时（fallback）可见区里一截不压字的台面都没有（手机上一屏全是字、卡片挨着卡片）就照原样用整页台面，总得有个地方出现；
-   * 平时不退回去：自由下落本来就按原样台面接住，不会穿过去一直往下掉
+   * 刚被访客放下时（fallback）可见区里一截不压字的台面都没有（手机上一屏全是字、卡片挨着卡片）就照原样用整页台面，总得有个地方站；
+   * 平时不退回去：自由下落本来就按原样台面接住，不会穿过去一直往下掉。
+   * 可见区里连窗口下沿都整条贴着字（手机上卡片挨着卡片）时退一步：身子可以跨在卡片边上，但还是一个字也不压
    */
   #roomy(page: PageSnapshot, vp: PetWorld['viewport'], fallback = true): PageSnapshot {
     const k = this.#heightPx * this.#scale;
-    const roomy = withHeadroom(page, k * this.#paintBox.above, k * this.#paintBox.halfWidth);
-    if (roomy === page || !fallback) return roomy;
+    const above = k * this.#paintBox.above;
+    const half = k * this.#paintBox.halfWidth;
+    const roomy = withHeadroom(page, above, half);
+    if (roomy === page) return roomy;
+    // 不把视口边当路的宠物：窗口下沿不算“有地方站”，要退到压着字的台面上之前才看它
+    if (this.#hasRoom(roomy, vp, !this.#floorIsTransit() || !fallback)) return roomy;
+    if (fallback) return page;
+    const loose = withHeadroom(page, above, half, true);
+    return this.#hasRoom(loose, vp, false) ? loose : roomy;
+  }
+
+  /** 可见区里有没有整个身子都露着的站处（floor：窗口下沿算不算） */
+  #hasRoom(snap: PageSnapshot, vp: PetWorld['viewport'], floor: boolean): boolean {
     const vis = vp.visible;
     const hw = this.#hw();
-    for (const surf of surfacesOf(roomy)) {
-      // 不把视口边当路的宠物：窗口下沿不算“有地方站”
-      if (surf.platform.semantic === 'edge' && this.#floorIsTransit()) continue;
-      if (surf.y - this.#h() * 0.5 <= vis.y || surf.y > vis.y + vis.height + 1) continue;
-      if (surf.x1 > vis.x + hw && surf.x0 < vis.x + vis.width - hw) return roomy;
-    }
-    return page;
+    const bottom = vis.y + vis.height;
+    return surfacesOf(snap).some((surf) => {
+      const edge = surf.platform.semantic === 'edge';
+      if (edge && !floor) return false;
+      return surf.y - this.#h() >= vis.y && surf.y <= bottom + (edge ? 1 : -VISIBLE_FEET_PX) && surf.x1 > vis.x + hw && surf.x0 < vis.x + vis.width - hw;
+    });
   }
 
   /**
-   * 实在没有宽敞的地方时，肯不肯站到会压住字的台面上：访客刚放下的（总得站在哪儿）、在页面开头出生的（总得露个面）肯；
-   * 刷新、返回、点进页面中段时不肯：访客正读到那儿，等滚到有地方再进来。
-   * 在页面开头掉出了画、又一处宽敞的都没有（手机上一屏全是字）：没人滚动就永远回不来，等一阵也肯
+   * 实在没有宽敞的地方时，肯不肯站到会压住字的台面上：访客刚放下的肯（总得站在哪儿）。
+   * 官方宠物自己不去：窗口下沿有空就站那儿（#floorEntry），也没有就在画外等页面滚到有地方。
+   * （连窗口下沿都整条贴着字时见 #squeezeIn）
    */
-  #settleForWords(page: PageSnapshot, vp: PetWorld['viewport']): boolean {
-    return this.#dropped || ((this.#waiting || (this.#floorIsTransit() && this.#goneSec >= GONE_TOO_LONG_SEC)) && !this.#midPage(page, vp));
+  #settleForWords(): boolean {
+    return this.#dropped || (this.#waiting && !this.#floorIsTransit());
   }
 
   /** 官方宠物来到的是页面中段（刷新、返回、页内链接）：访客正在读这儿 */
   #midPage(page: PageSnapshot, vp: PetWorld['viewport']): boolean {
-    return this.#floorIsTransit() && (page.scrollY ?? 0) > vp.height * 0.5;
+    return this.#floorIsTransit() && this.#scrolledTo(page, vp) > vp.visible.height * 0.5;
+  }
+
+  /** 页面滚到哪儿了：内容比手机屏幕宽的页面上，手指滚的那一段先是看得见的窗口在布局视口里平移，scrollY 不变 */
+  #scrolledTo(page: PageSnapshot, vp: PetWorld['viewport']): number {
+    return (page.scrollY ?? 0) + vp.visible.y;
   }
 
   // ───────────── 指令 ─────────────
 
   spawn(page: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void {
     this.#scale = viewport.scale;
-    const snapshot = this.#roomy(page, viewport, !this.#midPage(page, viewport));
+    const snapshot = this.#roomy(page, viewport, !this.#floorIsTransit());
     this.#snap = snapshot;
     this.#page = page;
     this.#vis = viewport.visible;
@@ -506,7 +539,9 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#anchorRect = null;
     this.#waiting = false;
     this.#dropped = false;
-    this.#goneSec = 0;
+    this.#floorStay = false;
+    this.#squeezedAt = null;
+    this.#overWords = 0;
     this.#crowd = null;
     const waiting = this.#waitForPage(page, viewport.visible);
     // 出生点落在窗口下沿上、那一截贴着字（可见区里别无可站，手机上一屏全是字）：不站在字上，先在画外等着，
@@ -515,6 +550,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (floor?.semantic === 'edge' && (this.#midPage(page, viewport) || this.#floorSpot(floor, this.#cur.x) === null)) this.#waitOffscreen(viewport.visible);
     // 台面都认出来了，却连窗口下沿都整条贴着字（手机上一屏全是字）：没有出生点，不站在屏幕底边正中的字上
     else if (!waiting && this.#cur.anchor === null && page.platforms.some((p) => p.semantic === 'edge')) this.#waitOffscreen(viewport.visible);
+    // 先落在了窗口下沿上也算还没找到地方：页面多半没扫完，过一会儿才认出那截贴着字
+    else if (floor?.semantic === 'edge' && this.#floorIsTransit()) this.#waiting = true;
     this.#lastOut = this.#output(1);
   }
 
@@ -838,7 +875,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 走动只认宽敞视图（可见区里一处都没有就哪儿也不去、不落回）；掉下来按原样台面接住，不会穿过去一直往下掉
     // 出生还没落过地（出生时页面没扫完，在画外等着）、刚被访客放下的例外：可见区里一处宽敞的都没有（手机上一屏全是字）
     // 就和出生时一样照原样用整页台面，不然它永远等在画外
-    const clear = this.#roomy(page, viewport, this.#settleForWords(page, viewport));
+    const clear = this.#roomy(page, viewport, this.#settleForWords());
     const snapshot = this.#keepsCrowd() && this.#crowd ? this.#withCrowd(clear, page, this.#crowd.id) : clear;
     this.#snap = snapshot;
     this.#page = page;
@@ -859,7 +896,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#substep(snapshot, viewport);
       this.#acc -= FIXED_DT;
     }
-    this.#trackGone(viewport.visible, Math.max(0, dt));
+    this.#trackCrowd(Math.max(0, dt));
     // 拖拽是直接操控：输出最新子步，不插值，避免跟手慢一个子步
     const alpha = this.#cur.stance === 'dragged' ? 1 : clamp(this.#acc / FIXED_DT, 0, 1);
     this.#lastOut = this.#output(alpha);
@@ -917,12 +954,9 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#sinceScroll = 0;
   }
 
-  /** 不在画面里、也没落过地多久了（#settleForWords）。落在看得见的地方、被拎着都清零；半空中只要还没站稳就接着算 */
-  #trackGone(vis: PetWorld['viewport']['visible'], dt: number): void {
+  /** 访客点名去的那块压着字的台面：站在上面的时间一点点用掉 */
+  #trackCrowd(dt: number): void {
     const s = this.#cur;
-    const settled = s.stance !== 'airborne' && s.y >= vis.y && s.y <= vis.y + vis.height && s.x >= vis.x && s.x <= vis.x + vis.width;
-    if (settled || s.stance === 'dragged') this.#goneSec = 0;
-    else this.#goneSec += dt;
     const crowd = this.#crowd;
     if (crowd && s.stance === 'grounded' && s.anchor === crowd.id) crowd.left -= dt;
   }
@@ -1070,6 +1104,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       }
     }
 
+    this.#dropLostGoal(snap);
     // 跟着台面滚出了视口上沿、或闲着藏在吸顶栏后面：原地等着落回（离屏回归会重新安排），
     // 不在画外按路线起跳、走出台面头从上面落过一屏。从画外走不过去、等着直接落进画面的也一样。
     // 藏在吸顶栏后面、正要去哪儿（离屏回归给它找的看得见的台面）的照常走出来
@@ -1082,7 +1117,10 @@ export class MotionLocomotion implements LocomotionAdapter {
       return;
     }
     // 闲着站在被切掉的那截上（落下来、台面上面冒出了字）：就近挪到这块台面上宽敞的地方
-    if (anchor && this.#nav === null && !leaving) this.#settle(snap, anchor.id);
+    if (anchor && this.#nav === null && !leaving) {
+      this.#settle(snap, anchor.id);
+      if (this.#offWords(snap, vp, anchor)) return;
+    }
     const target = this.#walkTarget(snap, anchor, vp);
     if (s.stance !== 'grounded') return; // 路径执行中起跳或开始攀爬
     if (target === null) {
@@ -1190,6 +1228,8 @@ export class MotionLocomotion implements LocomotionAdapter {
       if (!anchor) return { x: clamp(nav.x, this.#hw(), vp.width - this.#hw()), speed: nav.speed };
       const on = segmentAt(anchor, s.x, 1);
       const seg = on >= 0 ? anchor.walkableSegments[on] : this.#nearestSeg(anchor, nav.x);
+      // 这块上没有一截不压字的（满屏是字时挤着站的、站上去之后才认出上面的字）：站着不动，不在字前面走来走去
+      if (!seg && this.#floorIsTransit()) return { x: s.x, speed: nav.speed };
       const [lo, hi] = this.#onScreen(seg ? seg[0] : anchor.rect.x, seg ? seg[1] : anchor.rect.x + anchor.rect.width, vp.width);
       return { x: this.#stopShortOfPeers(anchor.id, s.y, s.x, clamp(nav.x, lo, hi)), speed: nav.speed };
     }
@@ -1612,7 +1652,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const raw = patch ?? (here && segmentAt(here, s.x, 1) < 0 ? findPlatform(this.#page, s.anchor) : null);
     const base = raw ? { ...snap, platforms: snap.platforms.map((p) => (p.id === raw.id ? raw : p)) } : snap;
     const path = planPath({
-      snapshot: base,
+      snapshot: this.#viewOnly(base, s.anchor, target),
       startPlatformId: s.anchor,
       startX: s.x,
       goalPlatformId: nav.id,
@@ -1627,6 +1667,36 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (!path) return false;
     this.#path = path;
     return true;
+  }
+
+  /**
+   * 去画面里的一处，路上不经过画面外的台面：窗口下面那一块版面接得住它，它却看不见了，刚落到就得跳回来，
+   * 再规划又走那儿，在窗口底边一遍遍跳进跳出
+   */
+  #viewOnly(snap: PageSnapshot, start: EntityId, goal: Platform): PageSnapshot {
+    const v = this.#vis;
+    if (!v || !this.#floorIsTransit()) return snap;
+    if (!this.#inView(goal)) return snap;
+    return { ...snap, platforms: snap.platforms.map((p) => (this.#inView(p) || p.id === start || p.walkableSegments.length === 0 ? p : { ...p, walkableSegments: [] })) };
+  }
+
+  #inView(p: Platform): boolean {
+    const v = this.#vis;
+    return !v || (p.rect.y >= v.y && p.rect.y <= v.y + v.height + 0.5);
+  }
+
+  /**
+   * 闲逛的去处被页面滚出了画面：作罢。照旧去的话要跳到窗口外面，一落地又被拉回来，再去、再拉回来，没完没了。
+   * 访客点名的（viaOffscreen）照去
+   */
+  #dropLostGoal(snap: PageSnapshot): void {
+    const nav = this.#nav;
+    if (nav?.kind !== 'platform' || nav.viaOffscreen || !this.#floorIsTransit()) return;
+    const goal = findPlatform(snap, nav.id);
+    if (!goal || this.#inView(goal)) return;
+    this.#nav = null;
+    this.#path = [];
+    this.#pendingPeek = null;
   }
 
   #replan(snap: PageSnapshot): boolean {
@@ -1894,13 +1964,14 @@ export class MotionLocomotion implements LocomotionAdapter {
     let best: Platform | null = null;
     for (const p of surfaces.platforms) {
       const top = p.rect.y;
-      if (top < prevY - 0.001 || top > s.y || !standable(p)) continue;
+      const aimed = flight?.raw === true && p.id === flight.targetId;
+      if (top < prevY - 0.001 || top > s.y || (!standable(p) && !aimed)) continue;
       if (flight?.onlyTarget && p.id !== flight.targetId) continue;
       if (p.id === flight?.passThroughId) continue;
       if (flight?.landBelowY !== undefined && top <= flight.landBelowY + 0.5) continue;
       // 自由下落不落在窗口底边上下那一截（脚看不见，像腿被屏幕边切掉）：窗口下沿接住
       if (free && p.semantic !== 'edge' && top > vp.visible.y + vp.visible.height - VISIBLE_FEET_PX) continue;
-      if (segmentAt(p, s.x) < 0) {
+      if (segmentAt(p, s.x) < 0 && !aimed) {
         // 瞄着这块跳的：逐帧积分比解析弧线落得早一点点，差在半个身宽以内就算落到了，脚挪进台面那一截
         if (p.id !== flight?.targetId || this.#nearSeg(p, s.x) === null) continue;
       }
@@ -1979,6 +2050,34 @@ export class MotionLocomotion implements LocomotionAdapter {
     const [lo, hi] = this.#onScreen(Math.min(seg[0] + hw * 0.5, (seg[0] + seg[1]) / 2), Math.max(seg[1] - hw * 0.5, (seg[0] + seg[1]) / 2), vw);
     const x = clamp(s.x, lo, hi);
     if (Math.abs(x - s.x) > 0.5) this.#nav = { kind: 'point', x, speed: this.#p.walkSpeedPx };
+  }
+
+  /**
+   * 站的这块台面上没有一截不压字的（刚打开页面时先站上去，随后才认出上面那行字）：待够 OFF_WORDS_SEC 就换个地方，
+   * 近处有宽敞的台面就走、跳过去，没有就跳到窗口下沿不压字的地方。都没有就留在这儿。访客点名要它站的（#crowd）、
+   * 满屏是字时挤着站的（#squeezeIn）不算
+   */
+  #offWords(snap: PageSnapshot, vp: PetWorld['viewport'], anchor: Platform): boolean {
+    const s = this.#cur;
+    if (!this.#floorIsTransit() || anchor.semantic === 'edge' || anchor.walkableSegments.length > 0 || this.#crowd !== null || this.#peek !== null || this.#scrolling()) {
+      this.#overWords = 0;
+      return false;
+    }
+    this.#overWords += FIXED_DT;
+    if (this.#overWords < OFF_WORDS_SEC) return false;
+    this.#overWords = 0;
+    if (this.#walkBackIn(snap, vp, false)) return true;
+    const vis = vp.visible;
+    const floor = this.#floorUnder(snap, vp);
+    const spot = floor && this.#floorPick(floor, vis);
+    if (!floor || !spot) return false;
+    const sol = solveJump(s.x, s.y, spot.x, floor.rect.y, this.#p.gravityPx * this.#scale, this.#h() * 0.5, Infinity);
+    if (!sol) return false;
+    this.#abandonRoute();
+    s.facing = sol.vx < 0 ? -1 : 1;
+    this.#launch(sol.vx, sol.vy, floor.id, false);
+    if (this.#flight) this.#flight = { ...this.#flight, onlyTarget: true };
+    return true;
   }
 
   #walls(vp: PetWorld['viewport']): void {
@@ -2061,6 +2160,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const entering = this.#nav?.kind === 'platform' && this.#nav.enter === true;
     const out = s.x < vis.x || s.x > vis.x + vis.width || s.y - h > bottom || s.y < vis.y || covered || entering;
     if (!out || s.stance === 'dragged') {
+      this.#floorStay = false;
       this.#offscreen = 0;
         return;
     }
@@ -2079,6 +2179,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const underFront = covered && this.#underFront(s.x, s.y);
     // 站在窗口下沿上（什么也没画，脚还被屏幕边切掉一截）：不沿着它走去别处，稍一站稳就跳回内容上
     const onFloor = covered && !underFront && this.#floorIsTransit() && s.stance === 'grounded' && findPlatform(snap, s.anchor)?.semantic === 'edge';
+    if (!onFloor) this.#floorStay = false;
     if (covered && !underFront && !onFloor && this.#nav?.kind === 'platform' && !entering) {
       this.#offscreen = 0;
       return;
@@ -2097,13 +2198,17 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#offscreen = 0;
       return;
     }
-    // 一跳够不着任何内容：从下沿掉出画，等可见区里有地方了再从底边、侧边跳回来。
-    // 不沿着什么也没画的下沿走去别处，也不从下沿掉出画再从顶上落过一整屏
-    // 访客刚放在这儿的、出生后还没找到过地方的就留着，过一会儿再试；出生后落在这儿、那一截压着字，
-    // 或者可见区里明明有地方只是跳不到的，也掉出去，从侧边、顶上进到那儿
+    // 一跳够不着任何内容。可见区里别处明明有地方（只是跳不到）、或脚下这一截压着字：从下沿掉出画，从侧边、顶上进到那儿，
+    // 不沿着下沿走过去。一处都没有就站在窗口下沿上（像站在任务栏上），不从画面里消失；隔一会儿再看。访客刚放在这儿的也留着
     if (onFloor) {
-      if (!this.#dropped && (!this.#waiting || real || floorOverWords)) this.#sinkOut();
-      this.#offscreen = 0;
+      const squeezed = this.#squeezedAt !== null && Math.abs(this.#scrolledTo(snap, vp) - this.#squeezedAt) < 2;
+      if (!this.#dropped && ((floorOverWords && !squeezed) || this.#pickEntry(snap, vp, false, goal) !== null)) {
+        this.#sinkOut();
+        this.#offscreen = 0;
+      } else {
+        this.#floorStay = true;
+        this.#offscreen = wait - FLOOR_RETRY_SEC;
+      }
       return;
     }
     // 同伴正在半空（也在回画面、刚被扔出去）：等它落定再回，最多再等一会儿。两只同一帧决定落点时谁也看不见谁，
@@ -2116,18 +2221,16 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 站在贴着窗口底边的台面上、整个身子都看得见，附近又挪不过去：先待着，下一轮再看，不凭空换个地方。
     // 被页头盖得只剩一截脚的照样换地方，不一直夹在那儿
     if (covered && !entering && !underFront) return;
-    // 可见区里没有能站的台面（例如一整屏都是留白区）就先留在画外，过一阵再看：
-    // 不在内容上空一遍遍往下掉、也不贴着视口边反复跳进跳出。
-    // 视口底边的地面什么也没画，站上去像踩着屏幕边：页面上压根没有别的台面时才用它
-    // 不把视口边当路的宠物只在刚出生、可见区里一处别的都没有时才落到下沿上；之后留在画外等
-    // 访客刚放下、却错过了下沿掉出去的（双指放大的那一刻窗口下沿挪了位置）也一样，不等到下一次滚动
+    // 可见区里没有能站的台面：不在内容上空一遍遍往下掉、也不贴着视口边反复跳进跳出。
+    // 官方宠物从窗口底边下面跳上来，站在窗口下沿不压字的地方（#floorEntry）；连那儿都贴着字才留在画外，过一阵再看。
+    // 访客刚放下、却错过了下沿掉出去的（双指放大的那一刻窗口下沿挪了位置）马上站到下沿上，不等到下一次滚动
     const putDown = this.#dropped && this.#floorIsTransit();
-    // 从上一页接过来、刷新在页面中段的不算“刚出生总得露个面”：没处站就在画外等
-    const lost = putDown || (this.#waiting && !this.#midPage(this.#page ?? snap, vp));
+    const lost = putDown || (this.#waiting && !this.#floorIsTransit());
     const ground = !real && !this.#floorIsTransit();
     if (this.#hopBackIn(snap, vp, ground) || this.#dropBackIn(snap, vp, ground, goal)) {
       if (this.#nav?.kind === 'platform') this.#nav.enter = false;
     } else if (lost && s.stance === 'airborne') this.#standOnFloor(snap, vp, putDown);
+    else if (this.#floorIsTransit() && (this.#floorEntry(snap, vp) || this.#squeezeIn(vp)) && this.#nav?.kind === 'platform') this.#nav.enter = false;
   }
 
   /**
@@ -2349,7 +2452,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       }
     };
     collect(snap, false);
-    if (far && this.#page && this.#page !== snap && this.#settleForWords(this.#page, vp)) collect(this.#page, true);
+    if (far && this.#page && this.#page !== snap && this.#settleForWords()) collect(this.#page, true);
     cands.sort((a, b) => a.d - b.d);
     // 起跳点：脚刚好还露在底边上
     s.y = bottom - VISIBLE_FEET_PX - 1;
@@ -2514,6 +2617,38 @@ export class MotionLocomotion implements LocomotionAdapter {
    * 快照里压根没有台面时（页面尚未扫描完）照旧原地落下，落到视口底边的虚拟地面上。
    */
   #dropBackIn(snap: PageSnapshot, vp: PetWorld['viewport'], ground: boolean, goal: EntityId | null = null): boolean {
+    const vis = vp.visible;
+    const pick = this.#pickEntry(snap, vp, ground, goal);
+    if (snap.platforms.length > 0 && !pick) return false;
+    this.#enterBy(pick, snap, vis);
+    return true;
+  }
+
+  /** 按挑好的落点进画面；没有落点（页面还没扫完）就从原地顶上落下来 */
+  #enterBy(pick: Entry | null, snap: PageSnapshot, vis: PetWorld['viewport']['visible']): void {
+    const s = this.#cur;
+    this.#abandonRoute();
+    if (pick?.side) {
+      s.x = pick.side.sx;
+      s.y = pick.y;
+      s.facing = pick.side.vx > 0 ? 1 : -1;
+      this.#prev = { ...s };
+      this.#launch(pick.side.vx, pick.side.vy, pick.side.id, false);
+      return;
+    }
+    const inset = Math.max(this.#hw(), this.#edgeInset());
+    s.x = pick?.x ?? clamp(s.x, vis.x + inset, vis.x + vis.width - inset);
+    s.y = pick?.y ?? vis.y;
+    s.vx = 0;
+    s.vy = 0;
+    this.#prev = { ...s };
+    this.#fall(false);
+    // 从顶上落回挑好的那块台面：路过的标题、卡片顶边不接（那些地方站上去压字、头出画，才没挑它们）
+    if (pick?.id !== undefined) this.#flight = { targetId: pick.id, targetTop: findPlatform(snap, pick.id)?.rect.y, thrown: false, onlyTarget: true };
+  }
+
+  /** 从画外回来挑哪块台面、从哪儿进（见 #dropBackIn）；可见区里一处能站的都没有，或都被同伴占着，返回 null */
+  #pickEntry(snap: PageSnapshot, vp: PetWorld['viewport'], ground: boolean, goal: EntityId | null): Entry | null {
     const s = this.#cur;
     const vis = vp.visible;
     const hw = this.#hw();
@@ -2522,8 +2657,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const lo = vis.x + Math.max(hw, this.#edgeInset());
     const hi = vis.x + vis.width - Math.max(hw, this.#edgeInset());
     const x0 = clamp(s.x, lo, hi);
-    type Pick = { x: number; y: number; cost: number; side: { readonly sx: number; readonly vx: number; readonly vy: number; readonly id: EntityId } | null; id?: EntityId };
-    let pick = null as Pick | null;
+    let pick = null as Entry | null;
     if (snap.platforms.length > 0) {
       const passes: Array<'goal' | 'real' | 'ground'> = [...(goal !== null ? (['goal'] as const) : []), 'real', ...(ground ? (['ground'] as const) : [])];
       for (const pass of passes) {
@@ -2558,25 +2692,96 @@ export class MotionLocomotion implements LocomotionAdapter {
         }
         if (pick) break;
       }
-      if (!pick) return false;
     }
-    this.#abandonRoute();
-    if (pick?.side) {
-      s.x = pick.side.sx;
-      s.y = pick.y;
-      s.facing = pick.side.vx > 0 ? 1 : -1;
-      this.#prev = { ...s };
-      this.#launch(pick.side.vx, pick.side.vy, pick.side.id, false);
-      return true;
-    }
-    s.x = pick?.x ?? x0;
-    s.y = pick?.y ?? vis.y;
-    s.vx = 0;
-    s.vy = 0;
+    return pick;
+  }
+
+  /**
+   * 可见区里没有能站的内容：从窗口底边下面跳上来，站在窗口下沿不压字的地方（离出画的地方近、不挨着同伴）。
+   * 不从顶上掉过一整屏。下沿整条都贴着字就不来，返回 false
+   */
+  #floorEntry(snap: PageSnapshot, vp: PetWorld['viewport']): boolean {
+    const s = this.#cur;
+    const vis = vp.visible;
+    const h = this.#h();
+    const bottom = vis.y + vis.height;
+    const floor = snap.platforms.find((p) => p.semantic === 'edge' && Math.abs(p.rect.y - bottom) < 1);
+    const best = floor && this.#floorPick(floor, vis);
+    if (!floor || !best) return false;
+    const from = bottom + this.#heightPx * this.#scale * this.#paintBox.above + 2;
+    const sol = solveJump(best.x, from, best.x, floor.rect.y, this.#p.gravityPx * this.#scale, h * 0.3, Infinity);
+    if (!sol) return false;
+    if (this.#nav?.kind !== 'platform') this.#abandonRoute();
+    s.x = best.x;
+    s.y = from;
     this.#prev = { ...s };
-    this.#fall(false);
-    // 从顶上落回挑好的那块台面：路过的标题、卡片顶边不接（那些地方站上去压字、头出画，才没挑它们）
-    if (pick?.id !== undefined) this.#flight = { targetId: pick.id, targetTop: findPlatform(snap, pick.id)?.rect.y, thrown: false, onlyTarget: true };
+    this.#launch(0, sol.vy, floor.id, false);
+    return true;
+  }
+
+  /** 窗口下沿不压字、不挨着同伴的地方里离它最近的一处 */
+  #floorPick(floor: Platform, vis: PetWorld['viewport']['visible']): { readonly x: number; readonly d: number } | null {
+    const inset = Math.max(this.#hw(), this.#edgeInset());
+    const x0 = clamp(this.#cur.x, vis.x + inset, vis.x + vis.width - inset);
+    let best: { readonly x: number; readonly d: number } | null = null;
+    for (const [a, b] of floor.walkableSegments) {
+      const lo = Math.max(a + this.#hw() * 0.6, vis.x + inset);
+      const hi = Math.min(b - this.#hw() * 0.6, vis.x + vis.width - inset);
+      if (hi < lo) continue;
+      const x = this.#clearOfPeers(floor.id, floor.rect.y, clamp(x0, lo, hi), lo, hi);
+      const d = Math.abs(x - x0) + (this.#peerTaken(floor.id, floor.rect.y, x) ? PEER_TAKEN_COST : 0);
+      if (this.#onPeer(floor.id, floor.rect.y, x) || (best && best.d <= d)) continue;
+      best = { x, d };
+    }
+    return best;
+  }
+
+  /**
+   * 刚打开页面、一只都还没露过面，可见区里却没有一处不压字（手机上整屏正文）：站到压字最少的地方，
+   * 最多压 SQUEEZE_MAX_COVER，不然访客根本不知道有宠物。那样的地方也没有就在画外等页面滚动，返回 false
+   */
+  #squeezeIn(vp: PetWorld['viewport']): boolean {
+    const page = this.#page;
+    if (!page) return false;
+    const s = this.#cur;
+    const vis = vp.visible;
+    const above = this.#heightPx * this.#scale * this.#paintBox.above;
+    const half = this.#heightPx * this.#scale * this.#paintBox.halfWidth;
+    const bottom = vis.y + vis.height;
+    if (!this.#waiting || this.#midPage(page, vp) || this.#peers.some((p) => p.y >= vis.y && p.y <= bottom + 1)) return false;
+    const words = wordRects(page);
+    const keep = this.#keepClear();
+    const inset = Math.max(this.#hw(), this.#edgeInset());
+    let best: { readonly id: EntityId; readonly x: number; readonly y: number; readonly cost: number } | null = null;
+    for (const p of page.platforms) {
+      const floor = p.semantic === 'edge';
+      const y = p.rect.y;
+      if (p.perch === 'never' || y - above < vis.y || y > bottom + (floor ? 1 : -VISIBLE_FEET_PX)) continue;
+      for (const [a, b] of floor ? [[p.rect.x, p.rect.x + p.rect.width] as const] : p.walkableSegments) {
+        const lo = Math.max(a + this.#hw() * 0.5, vis.x + inset);
+        const hi = Math.min(b - this.#hw() * 0.5, vis.x + vis.width - inset);
+        for (let x = lo; x <= hi; x += this.#hw()) {
+          const body = { x: x - half, y: y - above, width: half * 2, height: above };
+          const over = (r: { x: number; y: number; width: number; height: number }): number =>
+            Math.max(0, Math.min(r.x + r.width, body.x + body.width) - Math.max(r.x, body.x)) * Math.max(0, Math.min(r.y + r.height, body.y + body.height) - Math.max(r.y, body.y));
+          if (this.#underFront(x, y) || keep.some((r) => over(r) > 0)) continue;
+          const cover = words.reduce((sum, r) => sum + over(r), 0) / (body.width * body.height);
+          const cost = cover + (bottom - y) / vis.height / 20;
+          if (cover <= SQUEEZE_MAX_COVER && (!best || cost < best.cost)) best = { id: p.id, x, y, cost };
+        }
+      }
+    }
+    if (!best) return false;
+    const from = bottom + above + 2;
+    const sol = solveJump(best.x, from, best.x, best.y, this.#p.gravityPx * this.#scale, this.#h() * 0.3, Infinity);
+    if (!sol) return false;
+    this.#abandonRoute();
+    this.#squeezedAt = this.#scrolledTo(page, vp);
+    s.x = best.x;
+    s.y = from;
+    this.#prev = { ...s };
+    this.#launch(0, sol.vy, best.id, false);
+    if (this.#flight) this.#flight = { ...this.#flight, raw: true, onlyTarget: true };
     return true;
   }
 
@@ -2640,7 +2845,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     const hit = (q: { x: number; y: number; width: number; height: number }): boolean => q.x < r.x + r.width && q.x + q.width > r.x && q.y < r.y + r.height && q.y + q.height > r.y;
     for (const p of page?.platforms ?? []) {
       if (p.id === except || p.semantic === 'edge' || !hit(p.rect)) continue;
-      if (isWords(p) || p.perch === 'never') return true;
+      if (isWords(p) || p.perch === 'never') {
+        if (!p.lines || p.lines.some(hit)) return true;
+        continue;
+      }
       // 卡片：只有它的上下边落在这一片里才算挡着（整个把这一片包住的大区块不算）
       const top = p.rect.y;
       const bottom = p.rect.y + p.rect.height;
@@ -2675,7 +2883,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const overlaps = (r: { x: number; width: number }): boolean => r.x < x + hw && r.x + r.width > x - hw;
     for (const p of page?.platforms ?? []) {
       if (p.semantic === 'edge' || p.perch === 'never' || !overlaps(p.rect)) continue;
-      if (isWords(p)) block(p.rect.y + p.rect.height);
+      if (isWords(p)) for (const r of p.lines ?? [p.rect]) block(overlaps(r) ? r.y + r.height : topY);
       else {
         block(p.rect.y);
         block(p.rect.y + p.rect.height);
@@ -2712,7 +2920,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       scrollParentId: anchorPlat?.scrollParentId ?? null,
       peekOccluderId: this.#peek,
       inTransit: this.#nav !== null || this.#path.length > 0 || (b.stance === 'climbing' && this.#hang?.phase !== 'hold') || (this.#flight?.targetId ?? null) !== null,
-      offscreenDurationSec: this.#offscreen,
+      offscreenDurationSec: this.#floorStay ? 0 : this.#offscreen,
       squashStretch: { sx: 1 / Math.sqrt(squash), sy: squash, tiltRad: b.tilt },
       roam: this.#roam ? (this.#roam.gone ? 'gone' : 'exiting') : null,
     };

@@ -211,6 +211,7 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): P
   // 视口侧壁（不属于任何元素的墙）：从贴墙的台面爬上去
   const screenWalls = snapshot.walls.filter((w) => w.platformId === undefined);
 
+  const { top: seenTop = 0, bottom: seenBottom = snapshot.viewport.height } = snapshot.viewport;
   const edgesOf = (ai: number): Edge[] => {
     const a = surfaces[ai];
     if (!a) return [];
@@ -219,7 +220,7 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): P
       const b = surfaces[bi];
       if (!b || bi === ai) continue;
       // 中途落脚点要看得见：不经过视口上沿外、底边外的台面（爬一整面墙到画外的台顶再下来，一路都在对着空白爬）
-      if (!goalIdxs.has(bi) && (b.y - req.heightPx < 0 || b.y > snapshot.viewport.height + 1)) continue;
+      if (!goalIdxs.has(bi) && (b.y - req.heightPx < seenTop || b.y > seenBottom + 1)) continue;
       // 视口底边的地面（窗口下沿）什么也没画：不当路上的落脚点。从卡片上跳下去、沿屏幕底边走一段再上来，
       // 一路都像踩着屏幕边；本来就站在下沿上的从那儿出发照常
       if (b.platform.semantic === 'edge' && !goalIdxs.has(bi)) continue;
@@ -289,7 +290,7 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): P
 
       // 2c. 出画再落回：a 是视口底边的地面、有一头贴着屏幕边，b 整个在可见区里（别无他路、又不爬视口边时）。
       // 只从地面走：站在半空的台面上走到屏幕边就凭空消失，看着像掉进了透明的洞
-      if (screenEdges === 'reenter' && a.platform.semantic === 'edge' && b.y - req.heightPx >= 0 && b.y <= snapshot.viewport.height) {
+      if (screenEdges === 'reenter' && a.platform.semantic === 'edge' && b.y - req.heightPx >= seenTop && b.y <= seenBottom) {
         const vw = snapshot.viewport.width;
         const lx = clamp((b.x0 + b.x1) / 2, Math.max(b.x0, hw * 0.9), Math.min(b.x1, vw - hw * 0.9));
         const fall = fallTime(b.y + req.heightPx, g);

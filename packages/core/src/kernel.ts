@@ -1279,7 +1279,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       const control = p.semantic === 'control' && p.rect.height <= BUBBLE_CONTROL_MAX_PX;
       const words = control || p.semantic === 'heading' || p.semantic === 'code' || (p.semantic === 'text' && !(p.framed ?? (p.climbLeft || p.climbRight)));
       // 透明底插图（perch=never）不是台面，但画出来的东西也不能压
-      if ((words || p.perch === 'never') && near(p.rect)) out.push(p.rect);
+      if (words || p.perch === 'never') out.push(...(p.lines ?? [p.rect]).filter(near));
     }
     for (const r of snap.bareText ?? []) if (near(r)) out.push(r);
     // 吸顶的页头盖在宠物前面，气泡却画在最上层：不让开就压住导航

@@ -23,6 +23,7 @@ import {
   MIN_SEGMENT_PX,
   MAX_STICKY_REMEASURE,
   NEAR_VIEWPORT_RATIO,
+  SCROLLBAR_MAX_PX,
   STORM_CALM_MS,
   STORM_RECORDS_PER_SEC,
   STORM_SUSTAIN_MS,
@@ -31,7 +32,7 @@ import {
 import { EdgeProbe } from './edges.js';
 import { IdleRunner } from './idle.js';
 import { detectModal, type ModalState } from './modal.js';
-import { clipOf, inkBox, intersect, recomputeClip, subtractSpan, translateSubtree, visibleSegments, walkableSegments, type Entity, type Scroller } from './model.js';
+import { clipOf, inkBox, inkRects, intersect, recomputeClip, subtractSpan, translateSubtree, visibleSegments, walkableSegments, type Entity, type Scroller } from './model.js';
 import { Scanner } from './scanner.js';
 import { supportsCompositeAdd } from './shared/waapi.js';
 import { SignalTracker } from './signals.js';
@@ -80,6 +81,8 @@ export class DomPerception implements PerceptionController {
   readonly #tuning: PerceptionTuning;
   readonly #entities = new Map<EntityId, Entity>();
   readonly #scrollers = new Map<EntityId, Scroller>();
+  /** 站点或访客点过名的元素（registerDynamicElement）：不是台面的小图案也登记下来，好让技能对着它演 */
+  readonly #asked = new WeakSet<Element>();
   readonly #byElement = new WeakMap<Element, Entity>();
   readonly #scrollerByElement = new WeakMap<Element, Scroller>();
   readonly #overlays = new Set<Element>();
@@ -104,6 +107,9 @@ export class DomPerception implements PerceptionController {
   #finishPending = false;
   #winX: number;
   #winY: number;
+  /** 看得见的窗口在布局视口里平移到哪儿了（见 #windowRect） */
+  #panY = 0;
+  #panDirty = false;
   #winDirty = false;
   #lastSync: number;
   #scrolled = false;
@@ -182,6 +188,7 @@ export class DomPerception implements PerceptionController {
       viewport: () => this.#viewportSize(),
       highlightApi,
       compositeAdd,
+      asked: (el) => this.#asked.has(el),
       observe: (el) => {
         this.#ro?.observe(el);
         this.#io?.observe(el);
@@ -240,6 +247,7 @@ export class DomPerception implements PerceptionController {
   registerDynamicElement(el: Element): EntityId | null {
     if (this.#disposed || !el.isConnected) return null;
     this.#reconcileScroll();
+    this.#asked.add(el);
     this.#scanner.enqueueSubtree(el);
     this.#scanner.step(this.#now() + 4); // 即时补测：栈顶就是它，先测它
     const added = this.#byElement.get(el);
@@ -322,6 +330,12 @@ export class DomPerception implements PerceptionController {
         }
         this.#idle.schedule();
       }, { capture: true, passive: true, signal });
+    }
+    // 看得见的窗口在布局视口里平移、软键盘弹出收起：页面元素的坐标不变，只有窗口下沿跟着走
+    for (const type of ['scroll', 'resize'] as const) {
+      win.visualViewport?.addEventListener(type, () => {
+        this.#panDirty = true;
+      }, { passive: true, signal });
     }
     win.addEventListener('resize', () => {
       this.#fullRequested = true;
@@ -506,6 +520,13 @@ export class DomPerception implements PerceptionController {
       translateSubtree(s, dx, dy);
       recomputeClip(s);
       this.#scrollTravel += Math.abs(dx) + Math.abs(dy);
+      this.#geomVersion++;
+    }
+    if (this.#panDirty) {
+      this.#panDirty = false;
+      const y = this.#windowRect(this.#viewportSize()).y;
+      if (y !== this.#panY) this.#signals.noteScroll(y - this.#panY, now - this.#lastSync);
+      this.#panY = y;
       this.#geomVersion++;
     }
     this.#lastSync = now;
@@ -706,7 +727,26 @@ export class DomPerception implements PerceptionController {
   #viewportSize(): { width: number; height: number } {
     // 没写 doctype 的老页面（怪异模式）：documentElement 的 clientHeight 是整页的高，视口要问 body（scrollingElement）
     const root = this.#win.document.scrollingElement ?? this.#win.document.documentElement;
-    return { width: root.clientWidth || this.#win.innerWidth, height: root.clientHeight || this.#win.innerHeight };
+    // 内容比手机屏幕宽的页面：布局视口比 clientHeight 高，看得见的窗口在它里面平移；宽度仍按屏幕算（与舞台的 measureViewport 一致）
+    const win = this.#win;
+    const vv = win.visualViewport;
+    const cw = root.clientWidth || win.innerWidth;
+    const ch = root.clientHeight || win.innerHeight;
+    const wide = win.innerWidth - cw > SCROLLBAR_MAX_PX || win.innerHeight - ch > SCROLLBAR_MAX_PX;
+    return {
+      width: Math.max(cw, Math.floor(vv?.width ?? 0)),
+      height: Math.max(ch, Math.floor(vv?.height ?? 0), wide ? win.innerHeight : 0),
+    };
+  }
+
+  /**
+   * 看得见的窗口在布局视口里的哪一块：平时就是整个视口；内容比手机屏幕宽的页面、弹出软键盘时小一圈，会平移。
+   * 双指放大看局部时不跟着缩：窗口下沿还在整屏的底边
+   */
+  #windowRect(vp: { readonly width: number; readonly height: number }): Rect2D {
+    const vv = this.#win.visualViewport;
+    if (!vv || vv.scale > 1.01 || vp.height - vv.height < 1) return { x: 0, y: 0, width: vp.width, height: vp.height };
+    return { x: 0, y: vv.offsetTop, width: vp.width, height: vv.height };
   }
 
   #offsetsChanged(): boolean {
@@ -732,9 +772,11 @@ export class DomPerception implements PerceptionController {
     const signals = this.#signals.read(pageVisible, this.#appLike, this.#focusedAvoidZone());
     const prev = this.#snapshot;
     const geometryChanged = this.#offsetsChanged() || this.#builtVersion !== this.#geomVersion || prev === null || prev.viewport.width !== vp.width || prev.viewport.height !== vp.height;
+    const seen = this.#windowRect(vp);
     const viewport: PageSnapshot['viewport'] = {
       width: vp.width,
       height: vp.height,
+      ...(seen.height < vp.height ? { top: seen.y, bottom: seen.y + seen.height } : {}),
       dpr: this.#win.devicePixelRatio || 1,
       theme: themeOf(this.#scanner.pageBackground),
       modalActive: this.#modal.active,
@@ -747,8 +789,8 @@ export class DomPerception implements PerceptionController {
     const platforms: Platform[] = [];
     const occluders: Array<PageSnapshot['occluders'][number]> = [];
     const walls: Array<PageSnapshot['walls'][number]> = [
-      { side: 'left', x: 0, top: 0, bottom: vp.height },
-      { side: 'right', x: vp.width, top: 0, bottom: vp.height },
+      { side: 'left', x: seen.x, top: seen.y, bottom: seen.y + seen.height },
+      { side: 'right', x: seen.x + seen.width, top: seen.y, bottom: seen.y + seen.height },
     ];
     const staticAvoid: Array<PageSnapshot['avoidZones'][number]> = [];
     // 字、标题、按钮、代码：伸到视口底边的那一截下面不铺地面（站在那儿身子就压着它们）
@@ -773,6 +815,7 @@ export class DomPerception implements PerceptionController {
         // 纯文字块：台面就是字（见 PlatformInfo.ink）
         const ink = p.ink ? inkBox(e.layout, p.ink) : null;
         const shown = ink ? intersect(ink.rect, clip) : visible;
+        const rects = p.ink ? inkRects(e.layout, p.ink).map((q) => intersect(q, clip)).filter((q) => q.width > 0 && q.height > 0) : [];
         // 看不见外框的字（正文、标题一样）不当台面：脚下没有可见的边，站上去是悬在字上。
         // 还记在快照里（rect 是字的外框），身子、气泡照样让开
         // 有框的也一样：上沿和周围同色、被盖住、是插图透明的边，都只留看得见的那几段。页面点名要宠物站的（perch=preferred）照站
@@ -803,13 +846,14 @@ export class DomPerception implements PerceptionController {
           climbLeft,
           climbRight,
           framed: ink === null,
+          ...(rects.length > 1 ? { lines: rects } : {}),
           isFixed: e.fixed,
           perch: unseen && p.semantic === 'media' ? 'never' : p.perch,
           effectOffset: this.#leases.effectOffset(e.id),
           hostCue: p.hostCue,
           domCapabilities: p.domCapabilities,
         });
-        if (shown.width > 0 && shown.height > 0 && isWords(p, shown)) words.push(shown);
+        if (shown.width > 0 && shown.height > 0 && isWords(p, shown)) words.push(...(rects.length > 0 ? rects : [shown]));
         const bottom = visible.y + visible.height;
         if (climbLeft) {
           const top = e.fixed ? visible.y : belowCovers(e.layout.x, visible.y, bottom, covers);
@@ -822,8 +866,9 @@ export class DomPerception implements PerceptionController {
         }
       }
       if (e.bareText && !e.fixed && visible.width > 0 && visible.height > 0) {
-        const t = intersect(inkBox(e.layout, e.bareText).rect, clip);
-        if (t.width > 0 && t.height > 0) {
+        for (const q of inkRects(e.layout, e.bareText)) {
+          const t = intersect(q, clip);
+          if (t.width <= 0 || t.height <= 0) continue;
           bareText.push(t);
           words.push(t);
         }
@@ -837,8 +882,8 @@ export class DomPerception implements PerceptionController {
     platforms.push({
       id: GROUND,
       scrollParentId: null,
-      rect: { x: 0, y: vp.height, width: vp.width, height: 0 },
-      walkableSegments: groundSegments(vp, staticAvoid, words),
+      rect: { x: seen.x, y: seen.y + seen.height, width: seen.width, height: 0 },
+      walkableSegments: groundSegments(seen, staticAvoid, words),
       semantic: 'edge',
       material: 'ground',
       materialSource: 'inferred',
@@ -934,13 +979,15 @@ function isWords(p: { readonly semantic: PageSnapshot['platforms'][number]['sema
  * 一段都不剩时地面不能站，宠物等有台面进入视口再回来。
  */
 export function groundSegments(
-  vp: { readonly width: number; readonly height: number },
+  vp: { readonly x?: number; readonly y?: number; readonly width: number; readonly height: number },
   avoid: ReadonlyArray<{ readonly rect: Rect2D; readonly reason: PageSnapshot['avoidZones'][number]['reason'] }>,
   words: ReadonlyArray<Rect2D> = [],
 ): Array<[number, number]> {
-  let segs: Array<[number, number]> = [[0, vp.width]];
+  const left = vp.x ?? 0;
+  const bottom = (vp.y ?? 0) + vp.height;
+  let segs: Array<[number, number]> = [[left, left + vp.width]];
   const cut = (r: Rect2D): void => {
-    if (r.y > vp.height || r.y + r.height < vp.height - GROUND_KEEP_CLEAR_BAND_PX) return;
+    if (r.y > bottom || r.y + r.height < bottom - GROUND_KEEP_CLEAR_BAND_PX) return;
     const x0 = r.x;
     const x1 = r.x + r.width;
     const next: Array<[number, number]> = [];

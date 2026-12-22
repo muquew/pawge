@@ -14,6 +14,11 @@ export const MIN_PLATFORM_WIDTH = 48;
 export const MIN_PLATFORM_HEIGHT = 16;
 /** 一道分隔线（矮于 MIN_PLATFORM_HEIGHT）至少这么长才当台面 */
 export const MIN_RULE_WIDTH = 120;
+/** 点了名的元素不大于这么多才当小图案登记（图标、画出来的光标）；大的外壳不算，不然整块都站不了 */
+export const ASKED_MAX_PX = 240;
+/** 只有图标的按钮、链接：边长在这之间才记下来，身子和气泡让开 */
+export const ICON_MIN_PX = 12;
+export const ICON_MAX_PX = 72;
 /** walkableSegments 中短于该值的段丢弃 */
 export const MIN_SEGMENT_PX = 12;
 /** 距视口多远以内的元素算“附近”（以视口高度为单位，对应 IntersectionObserver rootMargin 50%） */
@@ -50,6 +55,8 @@ export const SENSITIVE_NAME_PATTERN: RegExp = /(card|cc-?num|cvc|cvv|csc|otp|pin
 export const COMPLEX_SCRIPT_LANGS: ReadonlySet<string> = new Set(['ar', 'fa', 'ur', 'ps', 'he', 'yi', 'hi', 'mr', 'ne', 'bn', 'pa', 'gu', 'or', 'ta', 'te', 'kn', 'ml', 'si', 'th', 'lo', 'km', 'my', 'bo']);
 /** 平台合成 id：视口底边地面 */
 export const GROUND_ID: string = 'pawge:ground';
+/** 滚动条再宽也就这么宽：innerHeight 比 clientHeight 多出不止这些，就是手机上内容比屏幕宽、布局视口跟着变大的页面 */
+export const SCROLLBAR_MAX_PX = 20;
 /**
  * 地面让开留白区（data-pawge-avoid）：留白区伸进视口底边往上这么高的一条里，地面在它下面就断开，
  * 宠物沿底边走时不会停在它前面（最大的宠物站着约这么高）

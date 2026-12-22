@@ -146,6 +146,12 @@ test('中文浏览器首访进 /zh/', async ({ page }) => {
   await expect(page).toHaveURL(/\/zh\/$/);
 });
 
+test('/docs/ 带到“快速开始”，不是打不开的页面', async ({ page }) => {
+  await page.goto('/en/docs/');
+  await expect(page).toHaveURL(/\/en\/docs\/start\/$/);
+  await expect(page.locator('h1')).toContainText('Get started');
+});
+
 test('首页控制栏：切换效果深度与宠物，换页后沿用', async ({ page }) => {
   const w = await watch(page);
   await page.goto('/zh/');
@@ -213,6 +219,38 @@ for (const pet of ['bookmark', 'chameleon'] as const) {
       )
       .toMatch(/开始表演|表演完成|表演被打断/);
     expect(await w.csp()).toEqual([]);
+    expect(w.errors).toEqual([]);
+  });
+}
+
+for (const pet of ['bookmark', 'chameleon'] as const) {
+  test(`图鉴 ${pet}：每一个演示都真的演起来，并演完`, async ({ page }) => {
+    test.setTimeout(240_000);
+    const w = await watch(page);
+    await page.goto(`/zh/pets/${pet}/`);
+    await expect.poll(() => stageCount(page), { timeout: 15_000 }).toBe(1);
+    const status = page.locator('#skill-status');
+    const buttons = page.locator('button[data-skill]:visible');
+    await expect(buttons.first()).toBeEnabled();
+    const ids = await buttons.evaluateAll((all) => all.map((b) => (b as HTMLElement).dataset['skill'] ?? ''));
+    expect(ids.length).toBeGreaterThanOrEqual(5);
+    for (const id of ids) {
+      const button = page.locator(`button[data-skill="${id}"]:visible`);
+      await button.scrollIntoViewIfNeeded();
+      // 正在打招呼、刚演完上一个：再点一次就接单；演起来之后不再点
+      await expect
+        .poll(
+          async () => {
+            if (/开始表演/.test((await status.textContent()) ?? '')) return true;
+            await button.click();
+            await page.waitForTimeout(900);
+            return /开始表演/.test((await status.textContent()) ?? '');
+          },
+          { timeout: 25_000, intervals: [600], message: `${id} 没有开始表演` },
+        )
+        .toBe(true);
+      await expect(status, `${id} 没有演完`).toHaveText(/表演完成/, { timeout: 30_000 });
+    }
     expect(w.errors).toEqual([]);
   });
 }

@@ -387,7 +387,7 @@ function lineNear(ctx: SkillExecutionContext, p: Platform): Rect2D | null {
   let best: Rect2D | null = null;
   let d0 = Infinity;
   for (const l of ctx.world.domSandbox.textLines?.(p.id) ?? []) {
-    if (l.width < 8 || l.height < 4 || l.y < 0 || l.y + l.height > vp.height) continue;
+    if (l.width < 8 || l.height < 4 || l.y < vp.visible.y || l.y + l.height > vp.visible.y + vp.visible.height) continue;
     const dx = Math.max(0, l.x - head.x, head.x - (l.x + l.width));
     const dy = Math.abs(l.y + l.height / 2 - head.y);
     const d = Math.hypot(dx, dy * 2);
@@ -515,7 +515,8 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
       if (!pause.open(snap, CODE_READ_MS)) return null;
       const code = readingSpot(snap, isCode);
       // only when the code is what's in the middle of the screen
-      const mid = snap.viewport.height * 0.45;
+      const { top: vy = 0, bottom: vh = snap.viewport.height } = snap.viewport;
+      const mid = vy + (vh - vy) * 0.45;
       return code && code.rect.y < mid + 160 && code.rect.y + code.rect.height > mid - 160 ? code : null;
     }),
     canTarget: only(ok, 'kit.target.semantic'),
@@ -549,7 +550,7 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
 /** Somewhere to stand that a paper plane could reach from here: far enough sideways, not much higher up. */
 function planeTargets(snap: PageSnapshot, loco: LocomotionSnapshot, h: number): Platform[] {
   const vw = snap.viewport.width;
-  const vh = snap.viewport.height;
+  const vh = snap.viewport.bottom ?? snap.viewport.height;
   return snap.platforms.filter((p) => {
     if (p.semantic === 'edge' || p.semantic === 'control' || p.rect.width < 64 || p.id === loco.anchorPlatformId) return false;
     if (p.rect.x + p.rect.width < 0 || p.rect.x > vw || p.rect.y < h || p.rect.y > vh - 8) return false;

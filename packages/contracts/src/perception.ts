@@ -21,6 +21,12 @@ export interface PageSnapshot {
   readonly viewport: {
     readonly width: number;
     readonly height: number;
+    /**
+     * 看得见的窗口上沿、下沿（布局视口坐标），省略时就是 0 和 height。
+     * 手机上内容比屏幕宽的页面、弹出软键盘时，布局视口比屏幕高，看得见的只是其中一块
+     */
+    readonly top?: number;
+    readonly bottom?: number;
     readonly dpr: number;
     readonly theme: 'light' | 'dark';
     readonly modalActive: boolean;
@@ -41,6 +47,8 @@ export interface PageSnapshot {
     readonly climbRight: boolean;
     /** 有看得见的外框（底色、描边、投影）；false 是一段没有外框的字，rect 是字的外框，不能站。手写的快照不给时按两侧能不能爬猜 */
     readonly framed?: boolean | undefined;
+    /** 字实际占的几块：末行比上面短，就分成“末行以上”和“末行”两块，末行后面的空白不算字。不给时整个 rect 都算 */
+    readonly lines?: ReadonlyArray<Rect2D> | undefined;
     readonly isFixed: boolean;
     readonly perch: 'preferred' | 'normal' | 'never'; // 来自 data-pawge-perch
     readonly effectOffset: { readonly dx: number; readonly dy: number; readonly rotRad: number } | null; // 本平台正承受的 T1 效果位移（第 4.4 节）

@@ -443,6 +443,48 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     await r.until(() => segs('#shiny').length === 1);
   });
 
+  it('贴着外层上沿的标志图：不另算台面，但记成要让开的字；照片不记。两头是圆的长条没有直边，不能爬', async () => {
+    const svg = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="60"><circle cx="40" cy="30" r="20"/></svg>')}`;
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [180, 60];
+    canvas.getContext('2d')?.fillRect(0, 0, 180, 60);
+    const jpg = canvas.toDataURL('image/jpeg');
+    fixture(`
+      <div style="${CARD}height:200px"><div style="height:8px"></div><img id="logo" src="${svg}" style="display:block"></div>
+      <div style="${CARD}height:200px;margin-top:20px"><div style="height:8px"></div><img id="photo" src="${jpg}" style="display:block"></div>
+      <div id="pill" style="${CARD}height:44px;border-radius:999px;margin-top:20px"></div>
+      <div id="card" style="${CARD}height:44px;border-radius:8px;margin-top:20px"></div>`);
+    await Promise.all([$('#logo'), $('#photo')].map((i) => (i as HTMLImageElement).decode()));
+    r = rig();
+    const s = await r.until((x) => (x.bareText?.length ?? 0) >= 1 && x.platforms.some((p) => p.id === r?.idOf($('#card')) && p.climbLeft));
+    expect(s.bareText?.map((t) => Math.round(t.y))).toEqual([Math.round(rectOf($('#logo')).y)]);
+    expect(s.platforms.find((p) => p.id === r?.idOf($('#pill')))).toMatchObject({ climbLeft: false, climbRight: false });
+  });
+
+  it('大版块的下沿也是台面：下面一段没有自己的框、还隔着空白也照样认；淡进页面的、下面紧接着另一块的不重复算；小卡片没有', async () => {
+    const block = 'width:380px;height:240px;';
+    fixture(`
+      <header id="hero" style="${block}background:#345;margin-bottom:48px"></header><section style="height:60px"></section>
+      <header id="fade" style="${block}background:linear-gradient(to bottom, #345, #fff)"></header><section style="height:60px"></section>
+      <header id="one" style="${block}background:#345"></header><section id="two" style="${block}background:#cde"></section>
+      <div id="card" style="${CARD}"></div>`);
+    r = rig();
+    const foot = (id: string) => r?.p.getSnapshot().platforms.find((p) => p.id === `${String(r?.idOf($(id)))}:foot`);
+    const check = async (id: string, want: number): Promise<void> => {
+      $(id).scrollIntoView({ block: 'center' });
+      await r?.until(() => segs(id).length === 1);
+      await r?.settle(300);
+      expect(foot(id)?.walkableSegments.length ?? 0, id).toBe(want);
+    };
+    await check('#hero', 1);
+    expect(foot('#hero')?.rect.y).toBeCloseTo(rectOf($('#hero')).y + 240, 0);
+    expect(foot('#hero')).toMatchObject({ framed: true, climbLeft: false, climbRight: false });
+    await check('#fade', 0);
+    await check('#one', 0);
+    await check('#two', 1);
+    await check('#card', 0);
+  });
+
   it('有外框的代码块：字只算到写着的地方（lines），四周的留白、短的末行后面不算；台面还是整个框', async () => {
     fixture(`<pre id="code" style="width:320px;margin:40px;padding:20px;background:#111;color:#fff;font:14px/20px monospace;box-sizing:border-box">const pawge = create({ pets });
 go();</pre>`);

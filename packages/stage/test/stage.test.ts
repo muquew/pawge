@@ -460,14 +460,19 @@ describe('DefaultChrome 头顶放不下、和别的气泡叠在一起', () => {
       // 两只挨着：可省的那句和已经在说的那句叠在一起，就不说
       chrome.showBubble({ slotId: 'a', anchorX: 900, anchorY: 400, text: '这行是重点', theme: 'light', durationMs: 0 }, []);
       chrome.showBubble({ slotId: 'b', anchorX: 930, anchorY: 400, text: '尾巴倒挂', theme: 'light', durationMs: 0, optional: true }, []);
-      const a = layer.querySelector<HTMLElement>('.pawge-bubble[data-slot="a"]');
-      const b = layer.querySelector<HTMLElement>('.pawge-bubble[data-slot="b"]');
-      expect(a).not.toBeNull();
-      if (b) {
-        const ay = parseFloat(a?.style.top ?? '0');
-        const by = parseFloat(b.style.top);
-        expect(Math.abs(ay - by)).toBeGreaterThanOrEqual(30);
-      }
+      expect(layer.querySelector('.pawge-bubble[data-slot="a"]')).not.toBeNull();
+      expect(layer.querySelector('.pawge-bubble[data-slot="b"]')).toBeNull();
+      // 两句都必说：上下摞开，上面那个的尾巴（伸出 24px）也不戳进下面那个
+      chrome.showBubble({ slotId: 'b', anchorX: 930, anchorY: 400, text: '尾巴倒挂', theme: 'light', durationMs: 0 }, []);
+      const topOf = (slot: string): number => parseFloat(layer.querySelector<HTMLElement>(`.pawge-bubble[data-slot="${slot}"]`)?.style.top ?? '');
+      const height = layer.querySelector<HTMLElement>('.pawge-bubble[data-slot="b"]')?.offsetHeight ?? 0;
+      expect(topOf('a') - topOf('b') - height).toBeGreaterThanOrEqual(24);
+      // 反过来：别的宠物正说着可省的话，必说的话压上来，闲话收起
+      chrome.showBubble({ slotId: 'c', anchorX: 400, anchorY: 600, text: '嗯，今天天气不错', theme: 'light', durationMs: 0, optional: true }, []);
+      expect(layer.querySelector('.pawge-bubble[data-slot="c"][data-shown]')).not.toBeNull();
+      chrome.showBubble({ slotId: 'd', anchorX: 420, anchorY: 600, text: '记住这一页', theme: 'light', durationMs: 0 }, []);
+      expect(layer.querySelector('.pawge-bubble[data-slot="d"][data-shown]')).not.toBeNull();
+      expect(layer.querySelector('.pawge-bubble[data-slot="c"][data-shown]')).toBeNull();
     } finally {
       chrome.dispose();
       layer.remove();

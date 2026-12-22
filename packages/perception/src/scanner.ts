@@ -18,6 +18,9 @@ import {
   ASKED_MAX_PX,
   FLOATING_WIDGET_EDGE_PX,
   FLOATING_WIDGET_MAX_AREA,
+  FOOT_HEIGHT_PX,
+  FOOT_MIN_HEIGHT_PX,
+  FOOT_MIN_WIDTH_RATIO,
   FRONT_OCCLUDER_MAX_AREA,
   ICON_MAX_PX,
   ICON_MIN_PX,
@@ -27,16 +30,15 @@ import {
   MIN_RULE_WIDTH,
   MIN_PLATFORM_WIDTH,
   NEAR_VIEWPORT_RATIO,
+  NESTED_TOP_SNAP_PX,
 } from './constants.js';
-import { showsBox, underneath, type Under } from './edges.js';
+import { fullyPainted, showsBox, underneath, type Under } from './edges.js';
 import { recomputeClip, type Entity, type Ink, type PlatformInfo, type Scroller } from './model.js';
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'HEAD', 'TITLE', 'BASE', 'SOURCE', 'TRACK', 'PARAM', 'BR', 'WBR', 'OPTION', 'OPTGROUP', 'DATALIST', 'MAP', 'AREA', 'SLOT']);
 /** 不需要底色边框也算平台的块级语义元素 */
 const BLOCK_PLATFORM_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'IMG', 'SVG', 'PICTURE', 'CANVAS', 'TABLE', 'FIGURE', 'BUTTON', 'SUMMARY', 'DT', 'DD', 'HR']);
 const REPLACED = new Set(['IMG', 'SVG', 'CANVAS', 'PICTURE', 'VIDEO', 'IFRAME', 'OBJECT', 'EMBED']);
-/** 子元素顶边在外层台面顶边下面不到这么多像素，就不另算一块台面（宠物站在那上面会陷进外层的上沿） */
-const NESTED_TOP_SNAP_PX = 14;
 /** 没有可见外框时只算字的文字块（见 PlatformInfo.ink）；表格、插图、分隔线等结构元素照元素框算 */
 const INK_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'DT', 'DD', 'SUMMARY', 'BUTTON']);
 /** INK_TAGS 里能装下整块内容（卡片、图、别的段落）的：自己没有字时由里面的元素各自当台面 */
@@ -228,6 +230,19 @@ function iconControl(el: Element, r: DOMRect, boxed: boolean): boolean {
   return boxed || el.childElementCount > 0;
 }
 
+/** 标志、小插图最高这么高；再大就是整幅的画，不当“字”让开一大片 */
+const LOGO_MAX_HEIGHT = 160;
+/** 两侧至少有这么长一截直边才爬 */
+const MIN_STRAIGHT_SIDE_PX = 16;
+
+/** 下沿台面的 id：元素的 id 加这个后缀 */
+const FOOT_SUFFIX = ':foot';
+
+/** 元素下沿那道线 */
+function footOf(r: DOMRect): { x: number; y: number; width: number; height: number } {
+  return { x: r.x, y: r.bottom, width: r.width, height: FOOT_HEIGHT_PX };
+}
+
 interface Ctx {
   readonly scroller: Scroller | null;
   readonly fixed: boolean;
@@ -259,6 +274,8 @@ export interface ScanWorld {
   readonly entities: Map<EntityId, Entity>;
   readonly scrollers: Map<EntityId, Scroller>;
   readonly byElement: WeakMap<Element, Entity>;
+  /** 大版块、大图的下沿（Entity.foot） */
+  readonly feet: WeakMap<Element, Entity>;
   readonly scrollerByElement: WeakMap<Element, Scroller>;
   readonly overlays: Set<Element>;
   readonly viewport: () => { readonly width: number; readonly height: number };
@@ -395,6 +412,12 @@ export class Scanner {
     if (!el?.isConnected) return;
     if (this.#w.leases.isFrozen(e.id)) return; // 租约期间冻结为签发前几何（4.4）
     const r = el.getBoundingClientRect();
+    if (e.foot) {
+      Object.assign(e.layout, footOf(r));
+      e.dirty = false;
+      e.edgesStale = true;
+      return;
+    }
     e.layout.x = r.x;
     e.layout.y = r.y;
     e.layout.width = r.width;
@@ -586,6 +609,8 @@ export class Scanner {
     if (small && duplicate && boxed && r.height >= MIN_PLATFORM_HEIGHT) bare = [wholeBox(r)];
     else if (small && (!isPlatformCandidate || duplicate || boxed) && hasOwnText(el, !inline && INK_TAGS.has(tag))) bare = [inkOf(el, r) ?? wholeBox(r)];
     else if (small && !isPlatformCandidate && iconControl(el, r, boxed)) bare = [wholeBox(r)];
+    // 贴着外层上沿的标志、插图不另算台面，画的东西照样不能挡；照片不算（宠物本来就能站在照片前面）
+    else if (duplicate && isPlatformCandidate && !boxed && !front && !ctx.front && (tag === 'IMG' || tag === 'SVG') && r.height <= LOGO_MAX_HEIGHT && this.#bareTextCount < MAX_BARE_TEXT && !fullyPainted(el, style)) bare = [wholeBox(r)];
     else if (loose) bare = looseInk(el, r, (c) => this.#inline(c));
     this.#bareTextCount += bare.length;
 
@@ -601,6 +626,11 @@ export class Scanner {
       entity.bareLoose = loose;
       entity.occluder = front || peekable ? { zOrder: this.#zOrder(style, fixed), alwaysFront: front, borderRadius: borderRadius(style, r.width, r.height) } : null;
     }
+
+    if (
+      (boxed || tag === 'IMG' || tag === 'VIDEO') && avoid === null && !floating && !fixed && !sticky && ctx.sticky === null && !front && !ctx.front && !isOverlay && !ctx.inInput && tag !== 'BODY' &&
+      r.width >= vp.width * FOOT_MIN_WIDTH_RATIO && r.height >= FOOT_MIN_HEIGHT_PX && el.getAttribute('data-pawge-perch') !== 'never'
+    ) this.#footEntity(el, style, r, ctx.scroller);
 
     const childCtx: Ctx = {
       scroller,
@@ -632,7 +662,7 @@ export class Scanner {
     let e = this.#w.byElement.get(el);
     if (!e) {
       const id = this.#w.registrar.register(el);
-      e = { id, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, bareText: null, bareLoose: false, occluder: null, avoid: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: { key: '', seen: [] }, near: true, dirty: false, seenPass: this.#pass, stickyHost };
+      e = { id, foot: false, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, bareText: null, bareLoose: false, occluder: null, avoid: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: { key: '', seen: [] }, near: true, dirty: false, seenPass: this.#pass, stickyHost };
       this.#w.byElement.set(el, e);
       this.#w.entities.set(id, e);
       this.#w.observe(el);
@@ -655,6 +685,38 @@ export class Scanner {
     }
     scroller?.entities.add(e);
     return e;
+  }
+
+  /** 大版块、大图的下沿登记成单独一块台面；看不看得见由 edges.ts 核对 */
+  #footEntity(el: Element, style: StyleView, r: DOMRect, scroller: Scroller | null): void {
+    let e = this.#w.feet.get(el);
+    if (!e || e.scrollParent !== scroller) {
+      if (e) e.scrollParent?.entities.delete(e);
+      const id = `${this.#w.registrar.register(el)}${FOOT_SUFFIX}` as EntityId;
+      e = { id, foot: true, ref: new WeakRef(el), scrollParent: scroller, layout: footOf(r), fixed: false, sticky: false, platform: null, bareText: null, bareLoose: false, occluder: null, avoid: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: { key: '', seen: [] }, near: true, dirty: false, seenPass: this.#pass, stickyHost: null };
+      this.#w.feet.set(el, e);
+      this.#w.observe(el);
+    }
+    this.#w.entities.set(e.id, e);
+    Object.assign(e.layout, footOf(r));
+    e.seenPass = this.#pass;
+    e.dirty = false;
+    e.edgesStale = true;
+    e.platform = {
+      semantic: 'media',
+      material: 'ground',
+      materialSource: 'inferred',
+      surfaceColor: this.#pageBg,
+      borderRadius: borderRadius(style, r.width, r.height),
+      perch: 'normal',
+      hostCue: null,
+      domCapabilities: { canComposite: false, canClip: false, canLiftGlyph: false, liftRegion: null },
+      climbable: false,
+      boxed: true,
+      ink: null,
+      inner: null,
+    };
+    scroller?.entities.add(e);
   }
 
   #ensureScroller(el: Element, r: DOMRect, style: StyleView, ctx: Ctx): Scroller {
@@ -740,7 +802,8 @@ export class Scanner {
         solidBackground: surface[3] >= 250,
       }),
       // 看不见外框的文字块没有墙可爬；两侧看不看得见（只有一道横线的条目就没有）进了画面再核对
-      climbable: ink === null && perchAttr !== 'never' && r.height >= 40 && r.width >= 48,
+      // 胶囊形的条、圆形的两头是弧，没有一截直边可抓：爬上去身子悬在弧外面的空处
+      climbable: ink === null && perchAttr !== 'never' && r.height >= 40 && r.width >= 48 && r.height - 2 * borderRadius(style, r.width, r.height) >= MIN_STRAIGHT_SIDE_PX,
       boxed,
       ink,
       inner: semantic === 'code' && ink === null ? inkOf(el, r) ?? outlineOf(el, r) : null,

@@ -384,10 +384,14 @@ function lineNear(ctx: SkillExecutionContext, p: Platform): Rect2D | null {
   const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
   const vp = ctx.world.viewport;
   const head = { x: s.x, y: s.y - h };
+  // a button's label inside the block is not a line to read: yellow across it looks like a stain on the button
+  const snap = ctx.world.getSnapshot();
+  const buttons = [...snap.platforms.filter((q) => q.id !== p.id && q.semantic === 'control').map((q) => q.rect), ...snap.avoidZones.map((z) => z.rect)];
+  const onButton = (l: Rect2D): boolean => buttons.some((r) => l.x + l.width / 2 > r.x && l.x + l.width / 2 < r.x + r.width && l.y + l.height / 2 > r.y && l.y + l.height / 2 < r.y + r.height);
   let best: Rect2D | null = null;
   let d0 = Infinity;
   for (const l of ctx.world.domSandbox.textLines?.(p.id) ?? []) {
-    if (l.width < 8 || l.height < 4 || l.y < vp.visible.y || l.y + l.height > vp.visible.y + vp.visible.height) continue;
+    if (l.width < 8 || l.height < 4 || l.y < vp.visible.y || l.y + l.height > vp.visible.y + vp.visible.height || onButton(l)) continue;
     const dx = Math.max(0, l.x - head.x, head.x - (l.x + l.width));
     const dy = Math.abs(l.y + l.height / 2 - head.y);
     const d = Math.hypot(dx, dy * 2);

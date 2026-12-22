@@ -129,6 +129,11 @@ export interface Scroller {
 
 export interface Entity {
   readonly id: EntityId;
+  /**
+   * 不是元素自己，是它的下沿：大图、整段底色的下边缘，下面一段常常没有自己的框，那道看得见的边谁也不认领。
+   * 单独算一块一道线厚的台面，layout 是那道线；没有对应的元素，不当技能目标
+   */
+  readonly foot: boolean;
   readonly ref: WeakRef<Element>;
   scrollParent: Scroller | null;
   readonly layout: MutRect;

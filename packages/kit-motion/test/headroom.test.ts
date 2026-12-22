@@ -119,8 +119,18 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
 
   it('一行字刚从窗口底边露出几像素：窗口下沿不为它让开；露出一整行了才让', () => {
     const peek = (y: number) => createSnapshot({ width: 412, platforms: [ground], bareText: [{ x: 40, y, width: 332, height: 40 }] });
-    expect(segsOf(withHeadroom(peek(792), 95, 42), 'ground')).toEqual([[0, 412]]);
-    expect(covers(segsOf(withHeadroom(peek(780), 95, 42), 'ground'), 40, 372)).toBe(false);
+    expect(segsOf(withHeadroom(peek(796), 95, 42), 'ground')).toEqual([[0, 412]]);
+    expect(covers(segsOf(withHeadroom(peek(790), 95, 42), 'ground'), 40, 372)).toBe(false);
+  });
+
+  it('浮在底部的提示条：页面里的标题从它后面露出上半截，条的上沿在标题两侧让开；条自己的字、刚露一点的不算', () => {
+    const bar = platform('bar', { x: 0, y: 600, width: 1000, height: 200 }, { isFixed: true, climbLeft: false, climbRight: false });
+    const page = (y: number) => createSnapshot({
+      width: 1000,
+      platforms: [ground, bar, platform('title', { x: 300, y, width: 200, height: 40 }, { semantic: 'heading', ...words }), platform('own', { x: 700, y: 590, width: 200, height: 40 }, { semantic: 'heading', isFixed: true, ...words })],
+    });
+    expect(segsOf(withHeadroom(page(580), 95, 42), 'bar')).toEqual([[0, 300 - 46], [500 + 46, 1000]]);
+    expect(segsOf(withHeadroom(page(596), 95, 42), 'bar')).toEqual([[0, 1000]]);
   });
 
   it('段落末行短：台面只在有字的那一截断开；overBoxes 时不管卡片的边', () => {

@@ -171,7 +171,7 @@ const CROWD_STAY_SEC = 14;
 /** 松手落下的地方压着字：同一块台面上这么多个身高以内有宽敞的地方，就照样落下去再挪 */
 const DROP_SETTLE_REACH = 2.5;
 /** 离同伴不到应有间距的这么多：不是挨着，是叠着 */
-const ON_PEER_RATIO = 0.6;
+const ON_PEER_RATIO = 0.8;
 /** 那样往下跳，最多跳下可见区高的这么多 */
 const LEAP_BACK_DROP_VIEW = 0.45;
 /** 从页头底下往下掉、从可见区顶边落回：最多落这么深（可见区高的比例）。再深就像从半空掉过半个屏幕，改从屏幕边、底边跳进来 */
@@ -206,7 +206,7 @@ const COVER_OK = 0.06;
 /** 一小块字（标签、图标按钮）被挡住一半以上就算整个挡住了，占身子再小也不行 */
 const HIDDEN_WORD = 0.5;
 /** 和同伴叠在一起让不开，等这么久到两倍这么久，其中一只走开 */
-const STACKED_SEC = 2;
+const STACKED_SEC = 0.8;
 /** 两只都等在画外时，另一只晚这么久再回来 */
 const GIVE_WAY_SEC = 0.5;
 /** 可见区里没处站、站在窗口下沿上时，隔多久看一次有没有能跳上去的 */
@@ -354,14 +354,14 @@ export class MotionLocomotion implements LocomotionAdapter {
    * 再保证两个身体的半宽之和加一点缝隙，否则中心隔开了身体仍会叠在一起
    */
   /**
-   * 需要互相让开的同伴：同一台面上的，以及站在别的台面上、但脚下高度差不到一个身高的
-   * （例如标题顶边与紧贴它的导航栏底边：台面不同，两个身体却画在同一处）
+   * 需要互相让开的同伴：同一台面上的，以及站在别的台面上、但站得低的那只的身子伸到另一只脚下那么高的
+   * （例如标题顶边与紧贴它的导航栏底边、叠着的两行条目：台面不同，两个身体却画在同一处）
    */
   #crowds(peer: PetPeerInfo, platformId: EntityId, y: number): boolean {
     if (peer.anchorPlatformId === platformId) return true;
     if (peer.anchorPlatformId === null) return false;
-    const peerH = peer.bounds ? peer.bounds.height : this.#h();
-    return Math.abs(peer.y - y) < Math.min(this.#h(), peerH) * 0.9;
+    const lower = y >= peer.y ? this.#heightPx * this.#scale * this.#paintBox.above : peer.bounds ? peer.bounds.height : this.#h();
+    return Math.abs(peer.y - y) < lower * 0.9;
   }
 
   #gapTo(peer: PetPeerInfo): number {
@@ -378,7 +378,13 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   /** 站到那儿等于叠在同伴身上（不只是挨得近）：自己挑地方时宁可先不来，也不叠上去 */
   #onPeer(platformId: EntityId, y: number, x: number): boolean {
-    return this.#peers.some((p) => p.stance !== 'airborne' && (p.anchorPlatformId === platformId || Math.abs(p.y - y) < 4) && Math.abs(p.x - x) < this.#gapTo(p) * ON_PEER_RATIO);
+    return this.#peers.some((p) => (p.stance === 'airborne' ? this.#comingIn(p) : this.#crowds(p, platformId, y)) && Math.abs(p.x - x) < this.#gapTo(p) * ON_PEER_RATIO);
+  }
+
+  /** 在半空、看得见的同伴（刚从窗口底边跳上来、正落下来的）：多半就落在它正下方。藏在画外等着的不算 */
+  #comingIn(p: PetPeerInfo): boolean {
+    const vis = this.#vis;
+    return vis !== null && p.y >= vis.y && p.y <= vis.y + vis.height + this.#heightPx * this.#scale * this.#paintBox.above;
   }
 
   /** 同台同伴里挡在 x0 → x 这段路上的：停在它跟前，不从它身上穿过去（已经叠在一起时往外走不拦） */
@@ -2104,6 +2110,13 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#stacked += FIXED_DT;
     if (this.#stacked < this.#patience) return false;
     this.#stacked = 0;
+    // 脚下这截还有让得开的地方：走两步过去就好，不用跳去别处
+    const seg = this.#squeezedOn === anchor.id ? undefined : anchor.walkableSegments[segmentAt(anchor, s.x, 1)];
+    if (seg) {
+      const inset = Math.min(this.#hw(), (seg[1] - seg[0]) / 2);
+      const x = this.#clearOfPeers(anchor.id, s.y, clamp(s.x, seg[0] + inset, seg[1] - inset), seg[0] + inset, seg[1] - inset);
+      if (!this.#onPeer(anchor.id, s.y, x)) return this.moveToPoint(x);
+    }
     return this.#moveAway(snap, vp);
   }
 
@@ -2516,8 +2529,8 @@ export class MotionLocomotion implements LocomotionAdapter {
         const p = surf.platform;
         if (p.semantic === 'edge' || p.id === s.anchor || surf.y - h < vis.y || surf.y > bottom - VISIBLE_FEET_PX) continue;
         const inset = Math.min(hw, (surf.x1 - surf.x0) / 2);
-        const x = clamp(s.x, surf.x0 + inset, surf.x1 - inset);
-        if (this.#underFront(x, surf.y) || (!far && this.#onPeer(p.id, surf.y, x))) continue;
+        const x = this.#clearOfPeers(p.id, surf.y, clamp(s.x, surf.x0 + inset, surf.x1 - inset), surf.x0 + inset, surf.x1 - inset);
+        if (this.#underFront(x, surf.y) || (!this.#dropped && this.#onPeer(p.id, surf.y, x))) continue;
         const d = Math.hypot(x - s.x, surf.y - bottom) + (this.#peerTaken(p.id, surf.y, x) ? PEER_TAKEN_COST : 0) + (raw ? OVER_WORDS_COST : 0) + (far && this.#headUnder(x, surf.y) ? HEAD_UNDER_COST : 0);
         cands.push({ platform: p, x, d, raw });
       }
@@ -2548,7 +2561,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       const p = surf.platform;
       if (p.semantic === 'edge' || p.id === s.anchor || surf.y - h < vis.y || surf.y > vis.y + vis.height - VISIBLE_FEET_PX) continue;
       const inset = Math.min(hw, (surf.x1 - surf.x0) / 2);
-      const x = clamp(s.x, surf.x0 + inset, surf.x1 - inset);
+      const x = this.#clearOfPeers(p.id, surf.y, clamp(s.x, surf.x0 + inset, surf.x1 - inset), surf.x0 + inset, surf.x1 - inset);
       if (this.#underFront(x, surf.y)) continue;
       if (this.#onPeer(p.id, surf.y, x)) continue;
       cands.push({ platform: p, x, d: Math.hypot(x - s.x, surf.y - s.y) + (this.#peerTaken(p.id, surf.y, x) ? PEER_TAKEN_COST : 0) });

@@ -1129,6 +1129,31 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       return longest;
     };
 
+    it('矮个子的同伴站在上面一行、两行隔不到自己一个身高：自己往旁边挪，头不插在它身上', () => {
+      const row = platform('row', { x: 300, y: 360, width: 400, height: 50 }, { climbLeft: false, climbRight: false });
+      const snap = createSnapshot({ platforms: [ground, row], walls: [] });
+      const [l] = two();
+      standOn(l, snap, 'row');
+      const at = l.getState();
+      const above: PetPeerInfo = { ...peer('b', at), y: 300, anchorPlatformId: id('upper'), bounds: { x: at.x - 30, y: 248, width: 60, height: 52 } };
+      const r = runUntil(l, snap, viewportFor(snap), (s) => Math.abs(s.x - at.x) > 55, { maxSec: 4, peers: [above] });
+      expect(r.ok).toBe(true);
+      expect(r.state.anchorPlatformId).toBe(id('row'));
+    });
+
+    it('同伴正从窗口底边往上跳：在画外等着的那只不跟着跳到同一处', () => {
+      const cut = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { walkableSegments: [], semantic: 'edge', isFixed: true });
+      const full = createSnapshot({ platforms: [cut, platform('w', { x: 0, y: 760, width: 1280, height: 60 }, { walkableSegments: [], semantic: 'text', framed: false, climbLeft: false, climbRight: false })], walls: [] });
+      const snap = createSnapshot({ platforms: [cut, platform('perch', { x: 600, y: 700, width: 80, height: 40 }, { climbLeft: false, climbRight: false })], walls: [] });
+      const vp = viewportFor(snap);
+      const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false } });
+      l.spawn(full, [], vp);
+      expect(runUntil(l, full, vp, () => false, { maxSec: 3 }).state.y).toBeGreaterThan(800);
+      const coming: PetPeerInfo = { ...peer('b', l.getState()), x: 640, y: 640, stance: 'airborne', anchorPlatformId: null };
+      expect(runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('perch'), { maxSec: 5, peers: [coming] }).ok).toBe(false);
+      expect(runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('perch'), { maxSec: 6, peers: [{ ...coming, x: 100 }] }).ok).toBe(true);
+    });
+
     it('脚下只有一小截能站、两只叠在一起让不开：过几秒其中一只换个地方，不一直画在同一处', () => {
       const perch = platform('perch', { x: 600, y: 300, width: 60, height: 40 }, { climbLeft: false, climbRight: false });
       const shelf = platform('shelf', { x: 200, y: 460, width: 300, height: 30 }, { climbLeft: false, climbRight: false });
@@ -1137,7 +1162,8 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       for (const l of pair) standOn(l, alone, 'perch');
       expect(together(pair, createSnapshot({ platforms: [ground, perch, shelf], walls: [] }), 10)).toBeLessThan(5);
       const [a, b] = pair.map((l) => l.getState());
-      expect(a?.stance === 'grounded' && b?.stance === 'grounded' && a.anchorPlatformId !== b.anchorPlatformId).toBe(true);
+      // 一只留下、一只换了地方；或者两只都去了宽的那条、各站一头
+      expect(a?.stance === 'grounded' && b?.stance === 'grounded' && (a.anchorPlatformId !== b.anchorPlatformId || Math.abs(a.x - b.x) > 64)).toBe(true);
     });
 
     it('两只都等在画外、同一刻等到了地方：前后脚回来，不落在同一处', () => {

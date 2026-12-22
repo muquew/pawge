@@ -68,16 +68,19 @@ function splitTop(list: string): string[] {
 
 const COLOR = /(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^()]*\)|\btransparent\b/g;
 
-/** 渐变在上沿那一行的颜色：竖着的取头一个（或末一个）色标，斜的、放射的取平均 */
-function gradientColor(layer: string, atTop: boolean): RGBA | null {
+/** 看哪一头：渐变竖着铺时上沿、下沿的颜色不一样；null 取平均 */
+type At = 'top' | 'bottom' | null;
+
+/** 渐变在上沿（下沿）那一行的颜色：竖着的取头一个（或末一个）色标，斜的、放射的取平均 */
+function gradientColor(layer: string, at: At): RGBA | null {
   const stops = (layer.match(COLOR) ?? []).map(parseColor).filter((c): c is RGBA => c !== null);
   const first = stops[0];
   const last = stops[stops.length - 1];
   if (!first || !last) return null;
-  if (atTop && layer.startsWith('linear-gradient(')) {
+  if (at !== null && layer.startsWith('linear-gradient(')) {
     const dir = /^linear-gradient\(\s*(to [a-z ]+|-?[\d.]+deg)?/.exec(layer)?.[1];
-    if (dir === undefined || dir === 'to bottom' || dir === '180deg') return first;
-    if (dir === 'to top' || dir === '0deg') return last;
+    if (dir === undefined || dir === 'to bottom' || dir === '180deg') return at === 'top' ? first : last;
+    if (dir === 'to top' || dir === '0deg') return at === 'top' ? last : first;
   }
   const sum = [0, 0, 0, 0];
   for (const c of stops) {
@@ -105,7 +108,7 @@ interface Fill {
 }
 
 /** 元素自己的底：底色加上渐变；`background-clip: text` 的只染字，不画框 */
-function fillOf(style: Style, atTop: boolean): Fill {
+function fillOf(style: Style, at: At): Fill {
   if (style.backgroundClip.includes('text')) return { color: [0, 0, 0, 0], picture: false };
   let color = parseColor(style.backgroundColor) ?? [0, 0, 0, 0];
   let picture = false;
@@ -118,7 +121,7 @@ function fillOf(style: Style, atTop: boolean): Fill {
       const size = sizes[i % Math.max(1, sizes.length)];
       if (layer.includes('gradient(')) {
         if (!fillsBox(size)) continue;
-        const g = gradientColor(layer, atTop);
+        const g = gradientColor(layer, at);
         if (g) color = stack(g, color);
       } else if (layer !== 'none') {
         // 平铺、铺满的才算底；不平铺又没说铺满的多半是角上的小图标
@@ -185,7 +188,7 @@ export type Under = RGBA | null;
 
 /** 这个元素往下传给子元素的底色 */
 export function underneath(style: Style, under: Under): Under {
-  const f = fillOf(style, false);
+  const f = fillOf(style, null);
   if (f.picture) return null;
   if (f.color[3] >= 250) return f.color;
   if (under === null) return f.color[3] >= 200 ? over(f.color, PICTURE_GREY) : null;
@@ -194,7 +197,7 @@ export function underneath(style: Style, under: Under): Under {
 
 /** 元素自己画出了一个和周围分得开的框：底色、描边、投影里至少有一样看得见 */
 export function showsBox(style: Style, under: Under): boolean {
-  const f = fillOf(style, true);
+  const f = fillOf(style, 'top');
   if (f.picture) return true;
   const base = under ?? PICTURE_GREY;
   const need = under === null ? VISIBLE_OVER_PICTURE : VISIBLE_DISTANCE;
@@ -215,7 +218,7 @@ interface Paint {
 }
 
 /** 图片右下左上都画满：照片格式、裁切铺满的、被切了圆角的；四周可能透明的插图、图标不算 */
-function fullyPainted(el: Element, style: Style): boolean {
+export function fullyPainted(el: Element, style: Style): boolean {
   const tag = el.tagName.toUpperCase();
   if (tag === 'VIDEO') return true;
   if (tag !== 'IMG') return style.backgroundSize.includes('cover');
@@ -246,23 +249,39 @@ function shapeColor(style: Style): RGBA | null {
 }
 
 /** 图片按比例缩进框里（object-fit: contain 等）时真正画到的范围 */
-function paintedBox(el: Element, style: Style, r: DOMRect): { readonly x0: number; readonly x1: number; readonly y0: number } {
+function paintedBox(el: Element, style: Style, r: DOMRect): { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number } {
   const img = el as Partial<Pick<HTMLImageElement, 'naturalWidth' | 'naturalHeight'>>;
   const nw = img.naturalWidth ?? 0;
   const nh = img.naturalHeight ?? 0;
-  if (el.tagName.toUpperCase() !== 'IMG' || nw === 0 || nh === 0 || !['contain', 'scale-down', 'none'].includes(style.objectFit)) return { x0: r.left, x1: r.right, y0: r.top };
+  if (el.tagName.toUpperCase() !== 'IMG' || nw === 0 || nh === 0 || !['contain', 'scale-down', 'none'].includes(style.objectFit)) return { x0: r.left, x1: r.right, y0: r.top, y1: r.bottom };
   let k = Math.min(r.width / nw, r.height / nh);
   if (style.objectFit !== 'contain') k = Math.min(1, k);
   const w = nw * k;
   const h = nh * k;
-  return { x0: r.left + (r.width - w) / 2, x1: r.left + (r.width + w) / 2, y0: r.top + (r.height - h) / 2 };
+  return { x0: r.left + (r.width - w) / 2, x1: r.left + (r.width + w) / 2, y0: r.top + (r.height - h) / 2, y1: r.top + (r.height + h) / 2 };
 }
 
 const SIDES = ['Top', 'Bottom', 'Left', 'Right'] as const;
 
+/** 一格一格的结果连成一段段；两头的格子一直算到画出来的边 `from`、`to`（圆角由台面几何另外缩进） */
+function runsOf(seen: readonly boolean[], x0: number, cell: number, from: number, to: number): Array<[number, number]> {
+  const runs: Array<[number, number]> = [];
+  for (const [i, hit] of seen.entries()) {
+    if (!hit) continue;
+    const a = i === 0 ? from : x0 + cell * i;
+    const b = i === seen.length - 1 ? to : x0 + cell * (i + 1);
+    const last = runs[runs.length - 1];
+    if (last && a - last[1] < 1) last[1] = b;
+    else runs.push([a, b]);
+  }
+  return runs;
+}
+
 /** 元素自己画的底和四边 */
 interface Look {
   readonly color: RGBA;
+  /** 下半截的底：竖着的渐变两头颜色不一样 */
+  readonly bottom: RGBA;
   readonly picture: boolean;
   readonly borders: ReadonlyArray<{ readonly side: Side; readonly width: number; readonly color: RGBA }>;
 }
@@ -292,9 +311,9 @@ export class EdgeProbe {
     this.#win = win;
     this.#styleOf = styleOf;
     const doc = win.document;
-    const own = fillOf(styleOf(doc.documentElement), false);
+    const own = fillOf(styleOf(doc.documentElement), null);
     this.#bodyIsCanvas = own.color[3] <= 0 && !own.picture && (doc.body as HTMLElement | null) !== null;
-    const f = this.#bodyIsCanvas ? fillOf(styleOf(doc.body), false) : own;
+    const f = this.#bodyIsCanvas ? fillOf(styleOf(doc.body), null) : own;
     this.#canvas = { color: f.picture ? PICTURE_GREY : over(f.color, base), picture: f.picture ? doc.documentElement : null };
   }
 
@@ -333,8 +352,58 @@ export class EdgeProbe {
       points.push({ side: 'Top', out: { x, y: r.top - OUTSIDE_GAP_PX }, inside: { x, y: inside }, line: { x, y: r.top + 0.5 } });
     }
     points.push(...left, ...right);
-    // 只看相对元素自己的位置：整页滚动时接得上
-    const key = [x0 - r.left, x1 - r.left, r.width, r.height, points.length].map(Math.round).join();
+    const seen = this.#ask(el, style, points, [x0 - r.left, x1 - r.left, r.width, r.height], progress, late);
+    if (seen === 'more') return 'more';
+    const runs = runsOf(seen.slice(0, n), x0 - r.left, cell, painted.x0 - r.left, painted.x1 - r.left);
+    const hits = seen.slice(0, n).filter(Boolean).length;
+    // 自己没画框、靠里面的东西显出边来的（表格、插图）：大半条都有才算，零星碰上一根线条的不算
+    if (!boxed && hits < n * 0.6) runs.length = 0;
+    const wall = (from: number, count: number): boolean => seen.slice(from, from + count).filter(Boolean).length >= 2;
+    return { top: runs, left: wall(n, left.length), right: wall(n + left.length, right.length) };
+  }
+
+  /** 只核对下沿：大图、整段底色的下边缘和下面那一段分得开吗。`top` 里是看得见的那几段下沿 */
+  foot(el: Element, clip: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }, vp: { readonly width: number; readonly height: number }, progress: ProbeProgress, late: () => boolean): VisibleEdges | 'more' | null {
+    const r = this.#rect(el);
+    const style = this.#styleOf(el);
+    const painted = paintedBox(el, style, r);
+    if (r.bottom - INSIDE_GAP_PX < 0 || r.bottom + OUTSIDE_GAP_PX >= vp.height) return null;
+    // 被外层裁掉了，或者图片按比例缩在框里、真正的下沿比框高
+    if (r.bottom > clip.y + clip.height + 0.5 || r.bottom - painted.y1 > 3) return { top: [], left: false, right: false };
+    if (this.#fadesOut(el, style)) return { top: [], left: false, right: false };
+    const inset = cornerInset(borderRadius(style, r.width, r.height));
+    const x0 = Math.max(painted.x0 + inset, clip.x, 0);
+    const x1 = Math.min(painted.x1 - inset, clip.x + clip.width, vp.width);
+    if (x1 - x0 < 4) return null;
+    const n = Math.min(MAX_PROBES, Math.max(MIN_PROBES, Math.round((x1 - x0) / PROBE_EVERY_PX)));
+    const cell = (x1 - x0) / n;
+    const border = borderOf(style, 'Bottom')?.width ?? 0;
+    const points = Array.from({ length: n }, (_, i): ProbePoint => {
+      const x = x0 + cell * (i + 0.5);
+      return { side: 'Bottom', out: { x, y: r.bottom + OUTSIDE_GAP_PX }, inside: { x, y: r.bottom - border - INSIDE_GAP_PX }, line: { x, y: r.bottom - 0.5 } };
+    });
+    const seen = this.#ask(el, style, points, [x0 - r.left, x1 - r.left, r.width, r.height], progress, late);
+    return seen === 'more' ? 'more' : { top: runsOf(seen, x0 - r.left, cell, painted.x0 - r.left, painted.x1 - r.left), left: false, right: false };
+  }
+
+  /**
+   * 下边缘渐渐淡进页面里的头图（蒙版，或者用 ::before / ::after 盖一层渐变）：那儿看不出一道边。
+   * 伪元素不在“某一点叠着哪些元素”里，浏览器不报，单独问一句
+   */
+  #fadesOut(el: Element, style: Style): boolean {
+    // 旧一点的 Safari 只认带前缀的，读出来是 undefined
+    const masked = (s: Style): boolean => ((s.maskImage as string | undefined) ?? 'none').replace('none', '') !== '';
+    if (masked(style)) return true;
+    return ['::before', '::after'].some((pseudo) => {
+      const s = this.#win.getComputedStyle(el, pseudo);
+      if (s.content === 'none' || s.content === 'normal' || (s.position !== 'absolute' && s.position !== 'fixed')) return false;
+      return s.backgroundImage.includes('gradient(') || masked(s);
+    });
+  }
+
+  /** 一点一点问过去，时间用完就停；`at` 只看相对元素自己的位置，整页滚动时接得上 */
+  #ask(el: Element, style: Style, points: ReadonlyArray<ProbePoint>, at: readonly number[], progress: ProbeProgress, late: () => boolean): readonly boolean[] | 'more' {
+    const key = [...at, points.length].map(Math.round).join();
     if (progress.key !== key) {
       progress.key = key;
       progress.seen.length = 0;
@@ -344,22 +413,7 @@ export class EdgeProbe {
       seen.push(this.#differs(el, style, p.side, p.out, p.inside, p.line));
       if (seen.length < points.length && late()) return 'more';
     }
-    const runs: Array<[number, number]> = [];
-    let hits = 0;
-    for (let i = 0; i < n; i++) {
-      if (seen[i] !== true) continue;
-      hits++;
-      // 两头的格子一直算到元素自己的边（圆角由台面几何另外缩进）
-      const a = (i === 0 ? painted.x0 : x0 + cell * i) - r.left;
-      const b = (i === n - 1 ? painted.x1 : x0 + cell * (i + 1)) - r.left;
-      const last = runs[runs.length - 1];
-      if (last && a - last[1] < 1) last[1] = b;
-      else runs.push([a, b]);
-    }
-    // 自己没画框、靠里面的东西显出边来的（表格、插图）：大半条都有才算，零星碰上一根线条的不算
-    if (!boxed && hits < n * 0.6) runs.length = 0;
-    const wall = (from: number, count: number): boolean => seen.slice(from, from + count).filter(Boolean).length >= 2;
-    return { top: runs, left: wall(n, left.length), right: wall(n + left.length, right.length) };
+    return seen;
   }
 
   #sidePoints(style: Style, r: DOMRect, side: 'Left' | 'Right', clip: { readonly y: number; readonly height: number }, vp: { readonly width: number; readonly height: number }): ProbePoint[] {
@@ -385,7 +439,7 @@ export class EdgeProbe {
     // 这一点上根本没有它：圆角外、被裁掉了
     if (!inStack.includes(el)) return false;
     // 外面那一点按紧贴着边的半个像素算颜色（上面那块 1px 的下边线就在那儿）；浏览器按整像素答，问的时候要退够一格
-    const k = side === 'Top' ? { x: 0, y: 0.5 } : { x: side === 'Left' ? 0.5 : -0.5, y: 0 };
+    const k = side === 'Top' ? { x: 0, y: 0.5 } : side === 'Bottom' ? { x: 0, y: -0.5 } : { x: side === 'Left' ? 0.5 : -0.5, y: 0 };
     const a = this.#paint(outStack, out.x + k.x, out.y + k.y);
     const b = this.#paint(inStack, inside.x, inside.y);
     const l = this.#paint(inStack, line.x, line.y);
@@ -450,7 +504,7 @@ export class EdgeProbe {
       if (!look) continue;
       const o = this.#fade(e);
       if (o <= 0.02) continue;
-      put(look.color, o);
+      put(y - r.top > r.height / 2 ? look.bottom : look.color, o);
       if (look.picture) {
         picture = e;
         color = PICTURE_GREY;
@@ -481,15 +535,16 @@ export class EdgeProbe {
     const style = this.#styleOf(el);
     if (isShape(el)) {
       const c = shapeColor(style);
-      return { color: c ?? [0, 0, 0, 0], picture: c === null, borders: [] };
+      return { color: c ?? [0, 0, 0, 0], bottom: c ?? [0, 0, 0, 0], picture: c === null, borders: [] };
     }
-    const f = fillOf(style, true);
+    const f = fillOf(style, 'top');
+    const bottom = style.backgroundImage.includes('gradient(') ? fillOf(style, 'bottom').color : f.color;
     const borders = SIDES.flatMap((side) => {
       const b = borderOf(style, side);
       return b ? [{ side, ...b }] : [];
     });
     // svg 自己是透明的，点得中里面的图形才算画了东西
-    return { color: f.color, picture: f.picture || tag === 'IMG' || tag === 'CANVAS' || tag === 'VIDEO' || tag === 'IFRAME', borders };
+    return { color: f.color, bottom, picture: f.picture || tag === 'IMG' || tag === 'CANVAS' || tag === 'VIDEO' || tag === 'IFRAME', borders };
   }
 
   #rect(el: Element): DOMRect {

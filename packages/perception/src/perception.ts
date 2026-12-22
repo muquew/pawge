@@ -24,6 +24,7 @@ import {
   GROUND_KEEP_CLEAR_BAND_PX,
   GROUND_MIN_SEGMENT_PX,
   MIN_SEGMENT_PX,
+  NESTED_TOP_SNAP_PX,
   MAX_STICKY_REMEASURE,
   NEAR_VIEWPORT_RATIO,
   SCROLLBAR_MAX_PX,
@@ -88,6 +89,7 @@ export class DomPerception implements PerceptionController {
   /** 站点或访客点过名的元素（registerDynamicElement）：不是台面的小图案也登记下来，好让技能对着它演 */
   readonly #asked = new WeakSet<Element>();
   readonly #byElement = new WeakMap<Element, Entity>();
+  readonly #feet = new WeakMap<Element, Entity>();
   readonly #scrollerByElement = new WeakMap<Element, Scroller>();
   readonly #overlays = new Set<Element>();
   readonly #scanner: Scanner;
@@ -180,11 +182,12 @@ export class DomPerception implements PerceptionController {
     if (win.document.body as HTMLElement | null) this.#ro?.observe(win.document.body);
     this.#io = typeof win.IntersectionObserver === 'function' ? new win.IntersectionObserver((entries) => {
       for (const en of entries) {
-        const e = this.#byElement.get(en.target);
-        if (!e) continue;
-        if (en.isIntersecting && !e.near) e.dirty = true; // 回到附近时补测
-        e.near = en.isIntersecting;
-        this.#geomVersion++;
+        for (const e of [this.#byElement.get(en.target), this.#feet.get(en.target)]) {
+          if (!e) continue;
+          if (en.isIntersecting && !e.near) e.dirty = true; // 回到附近时补测
+          e.near = en.isIntersecting;
+          this.#geomVersion++;
+        }
       }
       this.#idle.schedule();
     }, { rootMargin: `${String(NEAR_VIEWPORT_RATIO * 100)}%` }) : null;
@@ -195,6 +198,7 @@ export class DomPerception implements PerceptionController {
       entities: this.#entities,
       scrollers: this.#scrollers,
       byElement: this.#byElement,
+      feet: this.#feet,
       scrollerByElement: this.#scrollerByElement,
       overlays: this.#overlays,
       viewport: () => this.#viewportSize(),
@@ -397,8 +401,7 @@ export class DomPerception implements PerceptionController {
   }
 
   #markDirty(el: Element): void {
-    const e = this.#byElement.get(el);
-    if (e) e.dirty = true;
+    for (const e of [this.#byElement.get(el), this.#feet.get(el)]) if (e) e.dirty = true;
     const s = this.#scrollerByElement.get(el);
     if (s) this.#dirtyRoots.add(el);
   }
@@ -671,7 +674,8 @@ export class DomPerception implements PerceptionController {
       if (!el?.isConnected) continue;
       probe ??= new EdgeProbe(this.#win, (x) => this.#scanner.styleOf(x), this.#scanner.base);
       this.#edgesWaited = 0;
-      const edges = probe.probe(el, clipOf(e.scrollParent), vp, e.platform?.boxed ?? true, e.platform?.climbable === true, e.edgesProgress, () => this.#now() >= deadline);
+      const late = (): boolean => this.#now() >= deadline;
+      const edges = e.foot ? probe.foot(el, clipOf(e.scrollParent), vp, e.edgesProgress, late) : probe.probe(el, clipOf(e.scrollParent), vp, e.platform?.boxed ?? true, e.platform?.climbable === true, e.edgesProgress, late);
       if (edges === 'more') return true;
       e.edgesProgress.seen.length = 0;
       e.edgesAt = now;
@@ -714,7 +718,8 @@ export class DomPerception implements PerceptionController {
     this.#entities.delete(e.id);
     e.scrollParent?.entities.delete(e);
     const el = e.ref.deref();
-    if (el) {
+    if (el && e.foot) this.#feet.delete(el);
+    else if (el) {
       this.#byElement.delete(el);
       this.#ro?.unobserve(el);
       this.#io?.unobserve(el);
@@ -827,6 +832,7 @@ export class DomPerception implements PerceptionController {
     const bareText: Rect2D[] = [];
     // 吸在视口上的页头、留白区：页面滚到它们底下的台面顶边看不见，宠物站上去就压在页头上
     const covers: Rect2D[] = [];
+    const feet = new Set<EntityId>();
     // 画面里还有没核对过边的台面：核对出来之前不让站
     let edgesPending = false;
     for (const e of this.#entities.values()) {
@@ -857,11 +863,12 @@ export class DomPerception implements PerceptionController {
         }
         // 整条上沿都看不见：插图的透明边照样不站、身子让开画出来的东西；只装着别的东西的底板等于不存在
         const unseen = e.edges?.top.length === 0 && !ink && p.perch === 'normal';
-        const nothing = unseen && p.semantic === 'text' && p.hostCue === null && p.materialSource !== 'declared';
+        const nothing = unseen && ((p.semantic === 'text' && p.hostCue === null && p.materialSource !== 'declared') || e.foot);
         if (!e.fixed) segs = uncovered(segs, ink ? ink.rect.y : e.layout.y, covers);
         const sides = e.edges ?? { left: p.boxed && !onScreen, right: p.boxed && !onScreen };
         const climbLeft = !nothing && p.climbable && sides.left && !e.fixed && e.layout.x >= clip.x && e.layout.x <= clip.x + clip.width;
         const climbRight = !nothing && p.climbable && sides.right && !e.fixed && e.layout.x + e.layout.width >= clip.x && e.layout.x + e.layout.width <= clip.x + clip.width;
+        if (e.foot) feet.add(e.id);
         if (!nothing && shown.width > 0 && shown.height > 0) platforms.push({
           id: e.id,
           scrollParentId: e.scrollParent?.id ?? null,
@@ -907,6 +914,16 @@ export class DomPerception implements PerceptionController {
         occluders.push({ id: e.id, scrollParentId: e.scrollParent?.id ?? null, rect: visible, borderRadius: e.occluder.borderRadius, zOrder: e.occluder.zOrder, alwaysFront: e.occluder.alwaysFront });
       }
       if (e.avoid && e.avoid !== 'video' && visible.width > 0 && visible.height > 0) staticAvoid.push({ id: e.id, rect: visible, reason: e.avoid });
+    }
+    // 下面紧接着另一块有框的东西：那道边已经是它的上沿了，不算两块
+    for (const [i, p] of platforms.entries()) {
+      if (!feet.has(p.id)) continue;
+      let segs = p.walkableSegments;
+      for (const q of platforms) {
+        if (q === p || q.walkableSegments.length === 0 || Math.abs(q.rect.y - p.rect.y) >= NESTED_TOP_SNAP_PX || (feet.has(q.id) && platforms.indexOf(q) > i)) continue;
+        for (const [a, b] of q.walkableSegments) segs = subtractSpan(segs, a, b, MIN_SEGMENT_PX);
+      }
+      if (segs !== p.walkableSegments) platforms[i] = { ...p, walkableSegments: segs };
     }
     platforms.push({
       id: GROUND,

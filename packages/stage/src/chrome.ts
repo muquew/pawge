@@ -7,6 +7,8 @@ interface Box {
   h: number;
   /** 头顶放不下（宠物贴着浮层上沿）：放在头的旁边、不带尾巴，不再掉到锚点下面盖住宠物自己和下面的字 */
   side?: boolean;
+  /** 摞在别的宠物的气泡上面 */
+  stacked?: boolean;
 }
 
 /** 头顶放不下时，气泡离头的水平距离 */
@@ -14,6 +16,8 @@ const SIDE_GAP = 26;
 
 /** 气泡底边到锚点（宠物头顶）的距离：比燕尾尾巴（伸出 20px）长一点，尾尖刚好停在头顶上方 */
 const GAP = 22;
+/** 两个气泡摞着时隔这么多：上面那个的尾巴（连投影）不戳进下面那个的字里 */
+const STACK_GAP = 26;
 /** 气泡（连同描边和右下硬投影）离浮层边缘至少这么远，手机上也不会贴着屏幕边、看起来像被切掉 */
 const EDGE = 12;
 /** 描边 1.5px 四周都有；硬投影再往右下多出 2.5px（与 host.ts 的 box-shadow 一致） */
@@ -70,17 +74,18 @@ export class DefaultChrome implements StageChromeProvider {
     layer.append(el);
     const w = el.offsetWidth;
     const h = el.offsetHeight;
-    const { dx, covered } = this.#leastCovering(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors, payload.keepOff ?? []);
+    const { dx, covered } = this.#leastCovering(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors, payload.keepOff ?? [], payload.optional === true);
     if (payload.optional === true && covered > TEXT_COVER_MAX) {
       el.remove();
       return;
     }
-    const box = this.#place(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors, dx);
-    // 可省的话：头顶放不下、或怎么挪都和别的气泡叠在一起，就不说
-    if (payload.optional === true && (box.side === true || this.#overlapsOther(payload.slotId, box))) {
+    const box = this.#place(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors, dx, payload.optional === true);
+    // 可省的话：头顶放不下、或得摞在别的气泡上面，就不说（两只挨着时一只说完另一只再说，不摞成一叠）
+    if (payload.optional === true && (box.side === true || box.stacked === true || this.#overlapsOther(payload.slotId, box))) {
       el.remove();
       return;
     }
+    this.#clearUnder(payload.slotId, box);
     el.toggleAttribute('data-side', box.side === true);
     el.style.left = `${String(box.x)}px`;
     el.style.top = `${String(box.y)}px`;
@@ -100,23 +105,24 @@ export class DefaultChrome implements StageChromeProvider {
   moveBubble(slotId: string, anchorX: number, anchorY: number, keepOff?: ReadonlyArray<Rect2D>): void {
     const b = this.#bubbles.get(slotId);
     if (!b || b.removeTimer !== null) return;
-    let box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, [], b.dx);
+    let box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, [], b.dx, b.optional);
     // 跟到了字上面：可省的话收起；必说的话重新挑左右（只在压住字时挑，平时沿用，免得一路左右跳）
     if (keepOff && keepOff.length > 0 && this.#covered(box, keepOff) > TEXT_COVER_MAX) {
       if (b.optional) {
         this.#dropBubble(slotId, false);
         return;
       }
-      b.dx = this.#leastCovering(slotId, anchorX, anchorY, b.box.w, b.box.h, [], keepOff).dx;
-      box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, [], b.dx);
+      b.dx = this.#leastCovering(slotId, anchorX, anchorY, b.box.w, b.box.h, [], keepOff, b.optional).dx;
+      box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, [], b.dx, b.optional);
     }
-    if (b.optional && (box.side === true || this.#overlapsOther(slotId, box))) {
+    if (b.optional && (box.side === true || box.stacked === true || this.#overlapsOther(slotId, box))) {
       this.#dropBubble(slotId, false);
       return;
     }
     const tailX = Math.min(Math.max(anchorX - box.x, TAIL_INSET), Math.max(TAIL_INSET, box.w - TAIL_INSET));
     // 每帧都会调到这里：位置没变就不写样式，免得宠物站着不动时也让宿主页每帧重排
     if (box.x === b.box.x && box.y === b.box.y && tailX === b.tailX && box.side === b.box.side) return;
+    this.#clearUnder(slotId, box);
     b.el.toggleAttribute('data-side', box.side === true);
     b.box = box;
     b.tailX = tailX;
@@ -170,7 +176,7 @@ export class DefaultChrome implements StageChromeProvider {
    * 气泡在锚点上方左右挪多少（尾巴仍要够得着锚点）：挑压住 keepOff 最少的位置，挪得越远代价越大；
    * 一点都没压住就不挪。只在显示时挑一次，跟着宠物走时沿用，免得气泡一路左右跳。
    */
-  #leastCovering(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>, keepOff: ReadonlyArray<Rect2D>): { dx: number; covered: number } {
+  #leastCovering(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>, keepOff: ReadonlyArray<Rect2D>, optional: boolean): { dx: number; covered: number } {
     if (keepOff.length === 0) return { dx: 0, covered: 0 };
     const reach = Math.max(0, w / 2 - TAIL_INSET);
     const area = (w + RING + DROP) * (h + RING + DROP);
@@ -178,7 +184,7 @@ export class DefaultChrome implements StageChromeProvider {
     let bestCovered = 0;
     let bestCost = Infinity;
     for (const dx of [0, -reach / 2, reach / 2, -reach, reach]) {
-      const box = this.#place(slotId, ax, ay, w, h, peers, dx);
+      const box = this.#place(slotId, ax, ay, w, h, peers, dx, optional);
       const covered = this.#covered(box, keepOff) * area;
       const cost = covered + (reach > 0 ? (Math.abs(dx) / reach) * 0.08 * w * h : 0);
       if (cost < bestCost - 0.5) {
@@ -202,7 +208,7 @@ export class DefaultChrome implements StageChromeProvider {
     return covered / ((box.w + RING + DROP) * (box.h + RING + DROP));
   }
 
-  #place(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>, dx = 0): Box {
+  #place(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>, dx: number, optional: boolean): Box {
     const layer = this.#layer;
     const W = layer?.offsetWidth ?? 0;
     const box: Box = { x: ax - w / 2 + dx, y: ay - h - GAP, w, h };
@@ -214,11 +220,12 @@ export class DefaultChrome implements StageChromeProvider {
         box.x += toLeft < toRight ? -toLeft : toRight;
       }
     }
-    // 与其他气泡错开：向上堆叠
+    // 与其他气泡错开：向上堆叠，尾巴也不戳进下面那个气泡里。必说的话不为别人可省的闲话让位（那句会收起，见 #clearUnder）
     for (let i = 0; i < 6; i++) {
-      const hit = [...this.#bubbles].find(([id, b]) => id !== slotId && b.removeTimer === null && overlap(box, b.box));
+      const hit = [...this.#bubbles].find(([id, b]) => id !== slotId && b.removeTimer === null && (optional || !b.optional) && overlap(box, b.box));
       if (!hit) break;
-      box.y = hit[1].box.y - h - 6;
+      box.y = hit[1].box.y - h - STACK_GAP;
+      box.stacked = true;
     }
     const minX = EDGE + RING;
     if (box.y < EDGE + RING) {
@@ -235,6 +242,11 @@ export class DefaultChrome implements StageChromeProvider {
   /** 和别的（还没在收起的）气泡叠在一起 */
   #overlapsOther(slotId: string, box: Box): boolean {
     return [...this.#bubbles].some(([id, b]) => id !== slotId && b.removeTimer === null && overlap(box, b.box));
+  }
+
+  /** 这个气泡要占的地方上，别的宠物可省的气泡收起来：必说的话不和闲话叠在一起 */
+  #clearUnder(slotId: string, box: Box): void {
+    for (const [id, b] of [...this.#bubbles]) if (id !== slotId && b.optional && b.removeTimer === null && overlap(box, b.box)) this.#dropBubble(id, false);
   }
 
   #dropBubble(slotId: string, immediate: boolean): void {

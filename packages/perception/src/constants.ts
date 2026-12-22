@@ -23,6 +23,8 @@ export const ICON_MIN_PX = 12;
 export const ICON_MAX_PX = 72;
 /** walkableSegments 中短于该值的段丢弃 */
 export const MIN_SEGMENT_PX = 12;
+/** 子元素顶边在外层台面顶边下面不到这么多像素，就不另算一块台面（宠物站在那上面会陷进外层的上沿）；上下两块挨着的边同理 */
+export const NESTED_TOP_SNAP_PX = 14;
 /** 距视口多远以内的元素算“附近”（以视口高度为单位，对应 IntersectionObserver rootMargin 50%） */
 export const NEAR_VIEWPORT_RATIO = 0.5;
 /** 悬浮挂件：面积小于视口该比例、贴近底角 */
@@ -79,5 +81,13 @@ export const EDGE_RECHECK_MAX_MS = 2000;
 export const EDGE_SLICE_MS = 3;
 /** 扫描把一片时间用完了就不再核对边，最多连着让这么多片 */
 export const EDGE_WAIT_SLICES = 3;
+/**
+ * 下沿也能站的大版块、大图（铺满屏幕的头图、整段的底色）：至少占可见区这么宽、这么高（px）。
+ * 小卡片的下沿不算：上沿就在头顶不远，站在框里像关在盒子里
+ */
+export const FOOT_MIN_WIDTH_RATIO = 0.6;
+export const FOOT_MIN_HEIGHT_PX = 200;
+/** 下沿这块台面有多厚（只是一道线） */
+export const FOOT_HEIGHT_PX = 1;
 /** 滚动停下这么久才算停稳，再核对已经核对过的边 */
 export const EDGE_SETTLE_MS = 200;

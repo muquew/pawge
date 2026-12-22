@@ -642,6 +642,22 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(hints).toHaveLength(1);
   });
 
+  it('两只宠物有同一句操作提示：一只说了，另一只一分钟里不跟着说；必说的话不受影响', async () => {
+    const pets = [new ProbePet(h.log, { id: 'a' }), new ProbePet(h.log, { id: 'b' })];
+    for (const p of pets) await h.kernel.addPet(p);
+    await flushMicrotasks();
+    h.frames(3);
+    const said = (): number => h.rt.stage().calls.filter((c) => c.op === 'showBubble' && c.payload.text === '同一句').length;
+    const say = (i: number, optional: boolean): void => pets[i]?.world?.bubble.show(400, 300, { text: '同一句', optional });
+    say(0, true);
+    say(1, true);
+    expect(said()).toBe(1);
+    say(0, true);
+    expect(said()).toBe(2);
+    say(1, false);
+    expect(said()).toBe(3);
+  });
+
   it('首次见面：窄屏改用短句，避免长气泡压住正文', async () => {
     const stage = h.rt.stage();
     stage.viewport = { ...stage.viewport, width: 390, visible: { x: 0, y: 0, width: 390, height: 800 } };

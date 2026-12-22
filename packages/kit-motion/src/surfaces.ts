@@ -80,8 +80,8 @@ const HEADROOM_GAP_PX = 4;
  */
 const HEADROOM_TOP_SLACK_PX = 4;
 
-/** 一行字刚从窗口底边露出这么一点，还看不出是什么字：不为它把整条窗口下沿让出来 */
-const PEEKING_WORD_PX = 12;
+/** 一行字刚从窗口底边（或者贴在底部的提示条上沿）露出这么一点，还看不出是什么字：不为它把整条边让出来 */
+const PEEKING_WORD_PX = 6;
 
 /** 看得见的字：标题、代码、按钮（一行高的），以及没有外框的正文块（感知只按字的范围给它们台面，两侧不能爬） */
 export function isWords(q: Platform): boolean {
@@ -132,9 +132,11 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
     const cuts: Array<readonly [number, number]> = [];
     for (const w of words) {
       // 只算整个在台面顶边上方的字（把台面包在里面的外层文字块不算：那是台面自己所在的地方）
-      // 窗口下沿没有“里面”：被窗口底边切掉半截的一大段字也在身子后面，照样让开
+      // 窗口下沿没有“里面”：被窗口底边切掉半截的一大段字也在身子后面，照样让开。浮在页面上面的提示条、工具条同理：
+      // 页面里的字从它后面露出上半截
       const bottom = w.rect.y + w.rect.height;
-      if (w.of === p || (p.semantic === 'edge' ? w.rect.y > top - PEEKING_WORD_PX : bottom > top + 1) || bottom <= head + w.slack) continue;
+      const over = p.semantic === 'edge' || (p.isFixed && w.of?.isFixed !== true);
+      if (w.of === p || (over ? w.rect.y > top - PEEKING_WORD_PX : bottom > top + 1) || bottom <= head + w.slack) continue;
       cuts.push([w.rect.x - pad, w.rect.x + w.rect.width + pad]);
     }
     if (p.semantic !== 'edge') {

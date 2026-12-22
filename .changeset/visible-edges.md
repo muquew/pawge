@@ -38,7 +38,13 @@
   screen on pages with `html, body { height: 100% }`.
 - A framed code block reports where its text is (`lines`); its padding is free.
 - A card's edge that lies under a cookie notice or another overlay is no longer a ledge.
-- Two pets no longer stay drawn on top of each other: after a few seconds one of them moves, and two waiting off screen
-  come back one after the other.
+- Two pets no longer stay drawn on top of each other: they step aside within a second or two, on one ledge or on two rows
+  close together, and two waiting off screen come back one after the other.
+- The lower edge of a wide photo or section is a ledge too, when it can be told from what comes below it. Pages that open
+  with a full-width photo no longer have nowhere to stand on a phone.
+- A pet on a cookie notice or another floating bar keeps off the words showing from behind it.
+- Pets keep off a logo that sits at the very top of its block, and don't climb the round ends of pill-shaped bars.
+- Two pets don't repeat the same tip within a minute, and small talk isn't stacked on another pet's bubble.
+- The highlighter leaves button labels alone.
 - Checking edges is spread over idle slices and backs off on pages that change all the time, so one scan stays within
   its budget on slower engines.

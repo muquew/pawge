@@ -65,6 +65,9 @@ const BUBBLE_CONTROL_MAX_PX = 80;
 const HINT_NARROW_PX = 600;
 const HINT_BUBBLE_NARROW_MS = 4000;
 
+/** 一只宠物说过的闲话、提示，这么久以内别的宠物不再说同一句 */
+const ECHO_MS = 60_000;
+
 /**
  * 头顶一带挤满了字：一个 w 宽的气泡（尾巴还够得着锚点、不出视口）左右怎么挪都会压到 keepOff 里的字。
  * 只用来推迟可以晚点说的话（初次见面的操作提示），等宠物走到空一点的地方再说
@@ -150,6 +153,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   #rt: Runtime | null = null;
   /** 本页是否已经弹过首次引导（跨槽位，只弹一次） */
   #hintShown = false;
+  /** 最近一句可省的话是谁、什么时候说的 */
+  #lastSaid: { readonly slotId: string; readonly text: string; readonly at: number } | null = null;
   #mounting: Promise<void> | null = null;
   #epoch = 0;
   /** Payload of the last `ready` for this mount (replayed to late subscribers); null while unmounted or mounting */
@@ -1261,6 +1266,11 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number, optional = false): void {
     const rt = this.#rt;
     if (!rt || !this.#visible) return;
+    if (optional && text !== '') {
+      // 两只宠物的词典里有同一句（操作提示）：一只刚说过，另一只不跟着再说一遍
+      if (this.#lastSaid !== null && this.#lastSaid.slotId !== slot.id && this.#lastSaid.text === text && this.#frameNow - this.#lastSaid.at < ECHO_MS) return;
+      this.#lastSaid = { slotId: slot.id, text, at: this.#frameNow };
+    }
     slot.bubbleAnchor = { x, y };
     slot.bubbleOffset = { x: x - slot.state.x, y: y - slot.state.y };
     slot.bubbleLift = 0;

@@ -1,4 +1,4 @@
-import { createSnapshot, platform } from '@pawge/testkit';
+import { createSnapshot, entityId, platform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { crowdedAbove } from '../src/bubble.js';
 
@@ -37,5 +37,19 @@ describe('crowdedAbove：头顶上是不是挤满了字（可以晚点说的话�
   it('有外框的卡片不算字（气泡本来就浮在卡片上）', () => {
     const snap = createSnapshot({ width: 412, platforms: [ground, platform('card', { x: 20, y: 300, width: 372, height: 300 })] });
     expect(crowdedAbove(snap, 200, 470)).toBe(false);
+  });
+
+  it('横贯整个窗口的色块两侧爬不了，但有外框，不算字；没有外框的字两侧看着能爬也算字', () => {
+    const at = (framed: boolean, climb: boolean): ReturnType<typeof createSnapshot> =>
+      createSnapshot({ width: 412, platforms: [ground, platform('p', { x: 0, y: 380, width: 412, height: 90 }, { framed, climbLeft: climb, climbRight: climb })] });
+    expect(crowdedAbove(at(true, false), 200, 470)).toBe(false);
+    expect(crowdedAbove(at(false, true), 200, 470)).toBe(true);
+  });
+
+  it('吸顶的页头也让开：气泡画在最上层，会压住导航', () => {
+    const header = { id: entityId('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 412, height: 90 }, borderRadius: 0, zOrder: 10, alwaysFront: true };
+    const snap = createSnapshot({ width: 412, platforms: [ground], occluders: [header] });
+    expect(crowdedAbove(snap, 200, 150)).toBe(true);
+    expect(crowdedAbove(createSnapshot({ width: 412, platforms: [ground], occluders: [{ ...header, alwaysFront: false }] }), 200, 150)).toBe(false);
   });
 });

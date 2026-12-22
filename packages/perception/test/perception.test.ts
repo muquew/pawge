@@ -22,10 +22,10 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
       <button id="btn" style="width:120px;height:36px">Go</button>
       <pre id="code" style="width:300px;height:60px">const a = 1;</pre>
       <img id="img" width="120" height="80" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
-      <div id="glass" style="width:200px;height:80px;background:rgba(255,255,255,0.4)">glass</div>
+      <div style="background:#2b5fb4;padding:20px"><div id="glass" style="width:200px;height:80px;background:rgba(255,255,255,0.4)">glass</div></div>
       <div id="decl" data-pawge-material="code" style="${CARD}">declared</div>`);
     r = rig();
-    await r.until((s) => s.platforms.length >= 9);
+    await r.until((s) => s.platforms.length >= 9 && r?.platformOf($('#decl')) !== undefined);
     const pick = (id: string) => r?.platformOf($(id));
     expect(pick('#card')).toMatchObject({ semantic: 'text', material: 'paper', materialSource: 'inferred', borderRadius: 8 });
     expect(pick('#h')).toMatchObject({ semantic: 'heading', material: 'paper' });
@@ -216,7 +216,7 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
       <div style="height:2000px"></div>`);
     r = rig();
     await r.until((s) => s.platforms.some((p) => p.id === r?.idOf($('#card'))));
-    expect(r.platformOf($('#card'))?.walkableSegments.length).toBe(1);
+    await r.until(() => r?.platformOf($('#card'))?.walkableSegments.length === 1);
     // 卡片顶边滚到页头下面
     window.scrollTo(0, rectOf($('#card')).y - 30);
     const s = await r.until((x) => {
@@ -260,6 +260,136 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     expect(r.idOf($('#ign'))).toBeUndefined();
     expect(r.idOf(late)).toBeUndefined();
     expect(r.platformOf($('#card'))).toBeDefined();
+  });
+});
+
+describe('台面的边要看得见（任何网站都不站在透明的盒子上）', () => {
+  /** 画面里的台面都核对过边之后，某个元素能站的那几段（不在快照里、不能站都是空） */
+  const segs = (id: string): ReadonlyArray<readonly [number, number]> => {
+    const p = r?.platformOf($(id));
+    return p && p.perch !== 'never' ? p.walkableSegments : [];
+  };
+  const SVG = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><circle cx="100" cy="50" r="40" fill="red"/></svg>')}`;
+
+  it('有盒子没有边的都不能站：底色和周围一样、投影全透明、描边和底色一样、渐变只染字、透明底插图', async () => {
+    fixture(`
+      <div id="ok" style="${CARD}">card</div>
+      <div id="same" style="width:300px;height:60px;margin:20px;background:#fff">white on white</div>
+      <div id="near" style="width:300px;height:60px;margin:20px;background:#fdfdfd">nearly white on white</div>
+      <div id="ghost" style="width:300px;height:60px;margin:20px;box-shadow:rgba(0,0,0,0) 0 0 0 0, rgba(0,0,0,0) 0 1px 3px 0">tailwind shadow</div>
+      <div id="border" style="width:300px;height:60px;margin:20px;border:1px solid #fff">white border</div>
+      <h2 id="title" style="width:300px;margin:20px;background-image:linear-gradient(90deg,#f00,#00f);background-clip:text;-webkit-background-clip:text;color:transparent">Gradient</h2>
+      <img id="art" width="200" height="100" src="${SVG}" />`);
+    r = rig();
+    await r.until(() => segs('#ok').length === 1);
+    await r.settle(300);
+    for (const id of ['#same', '#near', '#ghost', '#border', '#title', '#art']) expect(segs(id), id).toEqual([]);
+    // 两侧也不是墙，躲在后面探头的遮挡物也不算
+    const ids = ['#same', '#near', '#ghost', '#border', '#art'].map((id) => r?.idOf($(id)));
+    const s = r.p.getSnapshot();
+    expect(s.walls.filter((w) => ids.includes(w.platformId))).toEqual([]);
+    expect(s.occluders.filter((o) => ids.includes(o.id))).toEqual([]);
+    // 插图画着东西：不站，身子照样让开
+    expect(r.platformOf($('#art'))?.perch).toBe('never');
+  });
+
+  it('看得见的都能站：浅灰底、只有描边、只有投影、oklch 底色、照片、外层切了圆角的封面图、不收指针事件的卡片、open shadow 里的卡片', async () => {
+    const PHOTO = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="teal"/></svg>';
+    fixture(`
+      <div id="grey" style="width:200px;height:50px;margin:12px;background:#f3f4f6"></div>
+      <div id="line" style="width:200px;height:50px;margin:12px;border:1px solid #ddd"></div>
+      <div id="ring" style="width:200px;height:50px;margin:12px;box-shadow:0 0 0 1px rgba(0,0,0,.2)"></div>
+      <div id="ok" style="width:200px;height:50px;margin:12px;background:oklch(0.6 0.2 250)"></div>
+      <img id="photo" style="display:block;object-fit:cover;margin:12px" width="200" height="50" src='${PHOTO}' />
+      <div style="width:200px;height:60px;margin:12px;overflow:hidden;border-radius:10px"><img id="cover" style="display:block" width="200" height="60" src='${PHOTO}' /></div>
+      <div id="inert" style="width:200px;height:50px;margin:12px;background:#234;pointer-events:none"></div>
+      <div id="host"></div>`);
+    const shadow = $('#host').attachShadow({ mode: 'open' });
+    const inner = document.createElement('div');
+    inner.style.cssText = 'width:200px;height:50px;margin:12px;background:#345';
+    shadow.append(inner);
+    r = rig();
+    const all = ['#grey', '#line', '#ring', '#ok', '#photo', '#cover', '#inert'];
+    await r.until(() => all.every((id) => segs(id).length === 1) && (r?.platformOf(inner)?.walkableSegments.length ?? 0) === 1);
+    for (const id of all) expect(segs(id).length, id).toBe(1);
+  });
+
+  it('紧挨着的同色版块之间没有边；换了颜色的才有', async () => {
+    fixture(`
+      <section id="a" style="height:100px;background:#eef2ff"></section>
+      <section id="b" style="height:100px;background:#eef2ff"></section>
+      <section id="c" style="height:100px;background:#1e293b"></section>`);
+    r = rig();
+    await r.until(() => segs('#c').length === 1);
+    await r.settle(300);
+    expect(segs('#b')).toEqual([]);
+  });
+
+  it('被浮层盖住的那一截不能站，浮层收走后又能站', async () => {
+    fixture(`
+      <div id="card" style="${CARD};width:600px"></div>
+      <div id="sheet" style="position:fixed;left:300px;top:0;width:900px;height:300px;background:#fff"></div>`);
+    r = rig();
+    const right = (): number => Math.max(0, ...segs('#card').map((q) => q[1]));
+    await r.until(() => segs('#card').length === 1);
+    expect(right()).toBeLessThan(360);
+    $('#sheet').style.display = 'none';
+    await r.until(() => right() > 600);
+  });
+
+  it('按比例缩进框里的图片：框的上沿是空的，不能站', async () => {
+    const WIDE = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100"><rect width="400" height="100" fill="teal"/></svg>';
+    fixture(`<div id="ok" style="${CARD}"></div><img id="fit" style="object-fit:contain;border-radius:4px" width="200" height="200" src='${WIDE}' />`);
+    r = rig();
+    await r.until(() => segs('#ok').length === 1);
+    await r.settle(300);
+    expect(segs('#fit')).toEqual([]);
+  });
+
+  it('一道分隔线（1px 的 <hr>、细色条）也是看得见的边，能站；短的不算', async () => {
+    fixture(`
+      <hr id="hr" style="width:400px;margin:40px" />
+      <div id="bar" style="width:300px;height:2px;margin:40px;background:#888"></div>
+      <div id="dash" style="width:30px;height:2px;margin:40px;background:#888"></div>
+      <div id="blank" style="width:300px;height:2px;margin:40px;background:#fff"></div>`);
+    r = rig();
+    await r.until(() => segs('#hr').length === 1 && segs('#bar').length === 1);
+    expect(segs('#dash')).toEqual([]);
+    expect(segs('#blank')).toEqual([]);
+  });
+
+  it('内联 SVG：画着满幅底的能站，四周透明的不能', async () => {
+    fixture(`
+      <svg id="full" width="240" height="90" style="display:block;margin:20px"><rect width="240" height="90" fill="#0b1020"/></svg>
+      <svg id="round" width="240" height="90" style="display:block;margin:20px"><circle cx="120" cy="50" r="30" fill="#0b1020"/></svg>`);
+    r = rig();
+    await r.until(() => segs('#full').length === 1);
+    expect(segs('#round')).toEqual([]);
+  });
+
+  it('圆形照片：顶上那一小段弧能站，百分比圆角按元素自己的大小算', async () => {
+    const PHOTO = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="160" height="160" fill="teal"/></svg>';
+    fixture(`<img id="face" style="display:block;margin:40px;border-radius:50%" width="160" height="160" src='${PHOTO}' />`);
+    r = rig();
+    await r.until(() => segs('#face').length === 1);
+    const left = $('#face').getBoundingClientRect().left;
+    const [a, b] = segs('#face')[0] ?? [0, 0];
+    expect(a - left).toBeGreaterThan(20);
+    expect((a + b) / 2 - left).toBeCloseTo(80, 0);
+  });
+
+  it('快照说得出哪块有外框、哪块只是字：横贯整个窗口的色块两侧爬不了，也算有外框', async () => {
+    fixture(`<section id="band" style="height:120px;background:#1e293b"></section><p id="words" style="margin:40px">Plain words with no box around them.</p>`);
+    r = rig();
+    await r.until(() => segs('#band').length === 1 && r?.platformOf($('#words')) !== undefined);
+    expect(r.platformOf($('#band'))?.framed).toBe(true);
+    expect(r.platformOf($('#words'))?.framed).toBe(false);
+  });
+
+  it('页面点名要宠物站的（data-pawge-perch="preferred"）照站', async () => {
+    fixture(`<div id="stage" data-pawge-perch="preferred" style="width:300px;height:60px;margin:40px"></div>`);
+    r = rig();
+    await r.until(() => segs('#stage').length === 1);
   });
 });
 

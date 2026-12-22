@@ -85,7 +85,7 @@ export function isWords(q: Platform): boolean {
   if (q.perch === 'never') return false;
   if (q.semantic === 'heading' || q.semantic === 'code') return true;
   if (q.semantic === 'control') return q.rect.height <= WORD_CONTROL_MAX_PX;
-  return q.semantic === 'text' && !q.climbLeft && !q.climbRight;
+  return q.semantic === 'text' && !(q.framed ?? (q.climbLeft || q.climbRight));
 }
 
 /** 有外框的东西（卡片、图片、分隔线）：身子跨在它的边上就像半截插在卡片里 */

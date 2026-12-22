@@ -77,18 +77,10 @@ export function hasVisualBox(style: StyleView): boolean {
   return filled(style) || line(style.borderTopWidth, style.borderTopStyle, style.borderTopColor);
 }
 
-/**
- * 两侧看得见：有底色、投影、背景图，或者左右有边线。
- * 只有一道上边线的分隔条目（列表的横线）两侧什么都没有，不能当墙爬。
- * 没有可见外框的结构元素（插图、表格）照旧，由里面的内容决定样子。
- */
-export function hasVisibleSides(style: StyleView): boolean {
-  if (!hasVisualBox(style)) return true;
-  return filled(style) || line(style.borderLeftWidth, style.borderLeftStyle, style.borderLeftColor) || line(style.borderRightWidth, style.borderRightStyle, style.borderRightColor);
-}
-
-export function borderRadius(style: StyleView): number {
-  return Number.parseFloat(style.borderTopLeftRadius) || 0;
+/** 左上圆角的半径（px）：百分数按元素自己的宽算，最多到半宽、半高（圆形头像、胶囊按钮） */
+export function borderRadius(style: StyleView, width: number, height: number): number {
+  const v = Number.parseFloat(style.borderTopLeftRadius) || 0;
+  return Math.min(style.borderTopLeftRadius.includes('%') ? (v / 100) * width : v, width / 2, height / 2);
 }
 
 function lower(el: Element, name: string): string {

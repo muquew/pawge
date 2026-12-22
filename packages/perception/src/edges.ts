@@ -1,0 +1,441 @@
+import { STAGE_HOST_TAG } from '@pawge/vocab';
+import { borderRadius } from './classify.js';
+import { colorDistance, over, parseColor, type RGBA } from './color.js';
+import { cornerInset } from './model.js';
+
+/**
+ * 台面的边看不看得见。任何网站都有大量“有盒子、没有边”的元素：底色和周围一样的卡片和整段版块、`box-shadow` 全透明、
+ * 四周透明的插图、被别的东西盖住的卡片。宠物站在它们的上沿上，看着就是站在透明的盒子上。
+ *
+ * 做法是按样式推算“紧挨着上沿的外面”和“紧挨着上沿的里面”各画着什么颜色，两边分得开才算有边：
+ * - 扫描时先沿祖先粗算一遍（showsBox）：这个元素自己画没画出一个看得见的框；
+ * - 进了画面再逐点核对（EdgeProbe）：那一点从上到下叠着哪些元素，盖住它的、紧挨着它的同色邻居都算进去。
+ * 只读样式和几何，不读图片像素、不读文字
+ */
+
+/** 两边颜色差到这么多才算看得出一道边 */
+const VISIBLE_DISTANCE = 3;
+/** 照片上面叠一层半透明的色块：照片本身花，差得多一些才分得出 */
+const VISIBLE_OVER_PICTURE = 6;
+/** 一段上沿隔这么宽取一个点 */
+const PROBE_EVERY_PX = 90;
+const MIN_PROBES = 3;
+const MAX_PROBES = 9;
+/** 取点离边多远：外面贴着一点取（上面那块的下边线紧挨着它，也是一道看得见的边），里面在边线以内取 */
+const OUTSIDE_GAP_PX = 1;
+const INSIDE_GAP_PX = 1.5;
+/** 侧边：在这几个高度上取点，多数看得见才算墙 */
+const SIDE_PROBES = [0.25, 0.5, 0.75] as const;
+/** 看不出内容的图片底下按中灰算 */
+const PICTURE_GREY: RGBA = [128, 128, 128, 255];
+
+/** 看得见的一段段上沿（相对元素框左边） */
+export type EdgeRuns = ReadonlyArray<readonly [number, number]>;
+
+export interface VisibleEdges {
+  readonly top: EdgeRuns;
+  readonly left: boolean;
+  readonly right: boolean;
+}
+
+type Style = CSSStyleDeclaration;
+
+function splitTop(list: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    if (c === '(') depth++;
+    else if (c === ')') depth--;
+    else if (c === ',' && depth === 0) {
+      out.push(list.slice(from, i).trim());
+      from = i + 1;
+    }
+  }
+  out.push(list.slice(from).trim());
+  return out;
+}
+
+const COLOR = /(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^()]*\)|\btransparent\b/g;
+
+/** 渐变在上沿那一行的颜色：竖着的取头一个（或末一个）色标，斜的、放射的取平均 */
+function gradientColor(layer: string, atTop: boolean): RGBA | null {
+  const stops = (layer.match(COLOR) ?? []).map(parseColor).filter((c): c is RGBA => c !== null);
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  if (!first || !last) return null;
+  if (atTop && layer.startsWith('linear-gradient(')) {
+    const dir = /^linear-gradient\(\s*(to [a-z ]+|-?[\d.]+deg)?/.exec(layer)?.[1];
+    if (dir === undefined || dir === 'to bottom' || dir === '180deg') return first;
+    if (dir === 'to top' || dir === '0deg') return last;
+  }
+  const sum = [0, 0, 0, 0];
+  for (const c of stops) {
+    for (const i of [0, 1, 2] as const) sum[i] = (sum[i] ?? 0) + c[i] * c[3];
+    sum[3] = (sum[3] ?? 0) + c[3];
+  }
+  const a = sum[3] ?? 0;
+  if (a === 0) return [0, 0, 0, 0];
+  return [(sum[0] ?? 0) / a, (sum[1] ?? 0) / a, (sum[2] ?? 0) / a, a / stops.length];
+}
+
+/** 背景图铺满整个框（小图标、下划线那种只占一角的不算） */
+function fillsBox(size: string | undefined): boolean {
+  if (size === undefined || size === '' || size === 'auto' || size === 'auto auto') return true;
+  if (size.includes('cover')) return true;
+  const [w = 'auto', h = 'auto'] = size.split(/\s+/);
+  const full = (v: string): boolean => v.endsWith('%') && Number.parseFloat(v) >= 99;
+  return full(w) && (h === 'auto' || full(h));
+}
+
+interface Fill {
+  readonly color: RGBA;
+  /** 铺满的背景图：画的是什么看不出来 */
+  readonly picture: boolean;
+}
+
+/** 元素自己的底：底色加上渐变；`background-clip: text` 的只染字，不画框 */
+function fillOf(style: Style, atTop: boolean): Fill {
+  if (style.backgroundClip.includes('text')) return { color: [0, 0, 0, 0], picture: false };
+  let color = parseColor(style.backgroundColor) ?? [0, 0, 0, 0];
+  let picture = false;
+  if (style.backgroundImage !== 'none' && style.backgroundImage !== '') {
+    const layers = splitTop(style.backgroundImage);
+    const sizes = splitTop(style.backgroundSize);
+    const repeats = splitTop(style.backgroundRepeat);
+    for (let i = layers.length - 1; i >= 0; i--) {
+      const layer = layers[i] ?? '';
+      const size = sizes[i % Math.max(1, sizes.length)];
+      if (layer.includes('gradient(')) {
+        if (!fillsBox(size)) continue;
+        const g = gradientColor(layer, atTop);
+        if (g) color = stack(g, color);
+      } else if (layer !== 'none') {
+        // 平铺、铺满的才算底；不平铺又没说铺满的多半是角上的小图标
+        const repeat = repeats[i % Math.max(1, repeats.length)] ?? '';
+        if (size?.includes('cover') === true || (size !== 'auto' && size !== 'auto auto' && fillsBox(size)) || (!repeat.includes('no-repeat') && fillsBox(size))) picture = true;
+      }
+    }
+  }
+  return { color, picture };
+}
+
+/** 两层都可能半透明的叠加 */
+function stack(fg: RGBA, bg: RGBA): RGBA {
+  const fa = fg[3] / 255;
+  const ba = bg[3] / 255;
+  const a = fa + ba * (1 - fa);
+  if (a <= 0) return [0, 0, 0, 0];
+  const ch = (f: number, b: number): number => (f * fa + b * ba * (1 - fa)) / a;
+  return [ch(fg[0], bg[0]), ch(fg[1], bg[1]), ch(fg[2], bg[2]), a * 255];
+}
+
+function faded(c: RGBA, opacity: number): RGBA {
+  return opacity >= 1 ? c : [c[0], c[1], c[2], c[3] * opacity];
+}
+
+type Side = 'Top' | 'Left' | 'Right' | 'Bottom';
+
+function borderOf(style: Style, side: Side): { readonly width: number; readonly color: RGBA } | null {
+  const width = Number.parseFloat(style[`border${side}Width`]);
+  const kind = style[`border${side}Style`];
+  if (!(width > 0) || kind === 'none' || kind === 'hidden') return null;
+  const color = parseColor(style[`border${side}Color`]);
+  return color && color[3] > 0 ? { width, color } : null;
+}
+
+/** 投影在框外紧挨着那条边的地方有多浓（inset 的画在里面，看 inner） */
+function shadowAt(style: Style, side: Side): { readonly outer: RGBA; readonly inner: RGBA } {
+  let outer: RGBA = [0, 0, 0, 0];
+  let inner: RGBA = [0, 0, 0, 0];
+  if (style.boxShadow !== 'none' && style.boxShadow !== '') {
+    for (const layer of splitTop(style.boxShadow).reverse()) {
+      const color = parseColor(layer.match(COLOR)?.[0] ?? '');
+      if (!color || color[3] === 0) continue;
+      const [ox = 0, oy = 0, blur = 0, spread = 0] = (layer.replace(COLOR, '').match(/-?[\d.]+(?=px)/g) ?? []).map(Number);
+      const inset = layer.includes('inset');
+      // 往这条边外面伸出多少（inset 是往里伸进多少）
+      const along = side === 'Top' ? -oy : side === 'Bottom' ? oy : side === 'Left' ? -ox : ox;
+      const reach = inset ? spread - along : spread + along;
+      const strength = blur <= 0 ? (reach >= 0.75 ? 1 : 0) : 1 / (1 + Math.exp((-1.7 * (reach - 1)) / (blur / 2)));
+      const c: RGBA = [color[0], color[1], color[2], color[3] * strength];
+      if (inset) inner = stack(c, inner);
+      else outer = stack(c, outer);
+    }
+  }
+  if (Number.parseFloat(style.outlineWidth) > 0 && style.outlineStyle !== 'none' && Number.parseFloat(style.outlineOffset) < 4) {
+    const c = parseColor(style.outlineColor);
+    if (c) outer = stack(c, outer);
+  }
+  return { outer, inner };
+}
+
+/** 扫描时沿祖先带下来的“底下是什么颜色”；null 表示底下是图片，看不出颜色 */
+export type Under = RGBA | null;
+
+/** 这个元素往下传给子元素的底色 */
+export function underneath(style: Style, under: Under): Under {
+  const f = fillOf(style, false);
+  if (f.picture) return null;
+  if (f.color[3] >= 250) return f.color;
+  if (under === null) return f.color[3] >= 200 ? over(f.color, PICTURE_GREY) : null;
+  return f.color[3] <= 0 ? under : over(f.color, under);
+}
+
+/** 元素自己画出了一个和周围分得开的框：底色、描边、投影里至少有一样看得见 */
+export function showsBox(style: Style, under: Under): boolean {
+  const f = fillOf(style, true);
+  if (f.picture) return true;
+  const base = under ?? PICTURE_GREY;
+  const need = under === null ? VISIBLE_OVER_PICTURE : VISIBLE_DISTANCE;
+  const seen = (c: RGBA, on: RGBA): boolean => c[3] > 0 && colorDistance(over(c, on), on) >= need;
+  if (seen(f.color, base)) return true;
+  const inside = over(f.color, base);
+  const top = borderOf(style, 'Top');
+  if (top && seen(top.color, inside)) return true;
+  // 只有一侧、只有底下一道线的（侧栏的竖线、标题的下划线）上面没有边，不算框
+  const s = shadowAt(style, 'Top');
+  return seen(s.outer, base) || seen(s.inner, inside) || (seen(shadowAt(style, 'Bottom').outer, base) && seen(shadowAt(style, 'Left').outer, base));
+}
+
+interface Paint {
+  readonly color: RGBA;
+  /** 露在最上面的是一张图（看不出画的什么）：图片元素，或者铺着背景图的框 */
+  readonly picture: Element | null;
+}
+
+/** 图片右下左上都画满：照片格式、裁切铺满的、被切了圆角的；四周可能透明的插图、图标不算 */
+function fullyPainted(el: Element, style: Style): boolean {
+  const tag = el.tagName.toUpperCase();
+  if (tag === 'VIDEO') return true;
+  if (tag !== 'IMG') return style.backgroundSize.includes('cover');
+  const img = el as HTMLImageElement;
+  if (!img.complete || img.naturalWidth === 0) return false;
+  if (style.objectFit === 'cover') return true;
+  if (/\.jpe?g(?:$|[?#])|^data:image\/jpeg|[?&,/](?:fm|format|f)[=_]jpe?g\b/i.test(img.currentSrc)) return true;
+  if (Number.parseFloat(style.borderTopLeftRadius) > 0) return true;
+  // 圆角卡片顶上的封面图：圆角是外层切的
+  const parent = img.parentElement;
+  const ps = parent && img.ownerDocument.defaultView?.getComputedStyle(parent);
+  if (!parent || !ps || ps.overflowX === 'visible' || !(Number.parseFloat(ps.borderTopLeftRadius) > 0)) return false;
+  const r = img.getBoundingClientRect();
+  const p = parent.getBoundingClientRect();
+  return r.width >= p.width * 0.95 && Math.abs(r.top - p.top) < 4;
+}
+
+/** 内联 SVG 里的图形（svg 自己不算） */
+function isShape(el: Element): boolean {
+  return ((el as Partial<SVGElement>).ownerSVGElement ?? null) !== null;
+}
+
+/** 图形的填色（没填就看描边）；渐变、图案（多半是淡淡的底纹）填的看不出颜色，按看不清的图片算 */
+function shapeColor(style: Style): RGBA | null {
+  const [paint, opacity] = style.fill === 'none' ? [style.stroke, style.strokeOpacity] : [style.fill, style.fillOpacity];
+  const c = parseColor(paint);
+  return c ? faded(c, Number.parseFloat(opacity) || 0) : null;
+}
+
+/** 图片按比例缩进框里（object-fit: contain 等）时真正画到的范围 */
+function paintedBox(el: Element, style: Style, r: DOMRect): { readonly x0: number; readonly x1: number; readonly y0: number } {
+  const img = el as Partial<Pick<HTMLImageElement, 'naturalWidth' | 'naturalHeight'>>;
+  const nw = img.naturalWidth ?? 0;
+  const nh = img.naturalHeight ?? 0;
+  if (el.tagName.toUpperCase() !== 'IMG' || nw === 0 || nh === 0 || !['contain', 'scale-down', 'none'].includes(style.objectFit)) return { x0: r.left, x1: r.right, y0: r.top };
+  let k = Math.min(r.width / nw, r.height / nh);
+  if (style.objectFit !== 'contain') k = Math.min(1, k);
+  const w = nw * k;
+  const h = nh * k;
+  return { x0: r.left + (r.width - w) / 2, x1: r.left + (r.width + w) / 2, y0: r.top + (r.height - h) / 2 };
+}
+
+/** 逐点核对一个元素的边：只对画面里的元素有效（浏览器只答得出视口里某一点叠着哪些元素） */
+export class EdgeProbe {
+  readonly #win: Window;
+  readonly #styleOf: (el: Element) => Style;
+  /** 整张画布的底：html 的底色，没有就是 body 的（浏览器把它铺满整页） */
+  readonly #canvas: Paint;
+  readonly #bodyIsCanvas: boolean;
+  readonly #rects = new Map<Element, DOMRect>();
+  readonly #opacity = new Map<Element, number>();
+
+  /** 一次核对用一个：里面缓存着这一刻量到的框。`base` 是浏览器自己的底色（浅色主题白、深色主题黑） */
+  constructor(win: Window, styleOf: (el: Element) => Style, base: RGBA) {
+    this.#win = win;
+    this.#styleOf = styleOf;
+    const doc = win.document;
+    const own = fillOf(styleOf(doc.documentElement), false);
+    this.#bodyIsCanvas = own.color[3] <= 0 && !own.picture && (doc.body as HTMLElement | null) !== null;
+    const f = this.#bodyIsCanvas ? fillOf(styleOf(doc.body), false) : own;
+    this.#canvas = { color: f.picture ? PICTURE_GREY : over(f.color, base), picture: f.picture ? doc.documentElement : null };
+  }
+
+  /**
+   * `clip`：祖先裁剪后看得见的范围；`boxed`：扫描时粗算它自己画了框；`sides`：要不要也看两侧。
+   * 上沿不在画面里时返回 null（这会儿答不出）
+   */
+  probe(el: Element, clip: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }, vp: { readonly width: number; readonly height: number }, boxed: boolean, sides: boolean): VisibleEdges | null {
+    const r = this.#rect(el);
+    const style = this.#styleOf(el);
+    const painted = paintedBox(el, style, r);
+    if (r.top - OUTSIDE_GAP_PX < 0 || r.top + INSIDE_GAP_PX >= vp.height) return null;
+    // 图片按比例缩在框里，真正的上沿比框低：框的上沿是空的
+    if (painted.y0 - r.top > 3) return { top: [], left: false, right: false };
+    const inset = cornerInset(borderRadius(style, r.width, r.height));
+    const x0 = Math.max(painted.x0 + inset, clip.x, 0);
+    const x1 = Math.min(painted.x1 - inset, clip.x + clip.width, vp.width);
+    if (x1 - x0 < 4) return null;
+    const n = Math.min(MAX_PROBES, Math.max(MIN_PROBES, Math.round((x1 - x0) / PROBE_EVERY_PX)));
+    const cell = (x1 - x0) / n;
+    const border = borderOf(style, 'Top')?.width ?? 0;
+    const inside = Math.min(r.top + border + INSIDE_GAP_PX, r.top + Math.max(0.5, r.height - 0.5), vp.height - 1);
+    const runs: Array<[number, number]> = [];
+    let hits = 0;
+    for (let i = 0; i < n; i++) {
+      const x = x0 + cell * (i + 0.5);
+      if (!this.#differs(el, style, 'Top', { x, y: r.top - OUTSIDE_GAP_PX }, { x, y: inside }, { x, y: r.top + 0.5 })) continue;
+      hits++;
+      // 两头的格子一直算到元素自己的边（圆角由台面几何另外缩进）
+      const a = (i === 0 ? painted.x0 : x0 + cell * i) - r.left;
+      const b = (i === n - 1 ? painted.x1 : x0 + cell * (i + 1)) - r.left;
+      const last = runs[runs.length - 1];
+      if (last && a - last[1] < 1) last[1] = b;
+      else runs.push([a, b]);
+    }
+    // 自己没画框、靠里面的东西显出边来的（表格、插图）：大半条都有才算，零星碰上一根线条的不算
+    if (!boxed && hits < n * 0.6) runs.length = 0;
+    return { top: runs, left: sides && this.#side(el, style, r, 'Left', clip, vp), right: sides && this.#side(el, style, r, 'Right', clip, vp) };
+  }
+
+  #side(el: Element, style: Style, r: DOMRect, side: 'Left' | 'Right', clip: { readonly y: number; readonly height: number }, vp: { readonly width: number; readonly height: number }): boolean {
+    const dir = side === 'Left' ? -1 : 1;
+    const at = side === 'Left' ? r.left : r.right;
+    const outX = at + dir * OUTSIDE_GAP_PX;
+    // 贴着窗口边：那儿没有边，只有窗口自己
+    if (outX < 0 || outX >= vp.width) return false;
+    const border = borderOf(style, side)?.width ?? 0;
+    const y0 = Math.max(r.top, clip.y, 0);
+    const y1 = Math.min(r.bottom, clip.y + clip.height, vp.height);
+    if (y1 - y0 < 8) return false;
+    let seen = 0;
+    for (const f of SIDE_PROBES) {
+      const y = y0 + (y1 - y0) * f;
+      if (this.#differs(el, style, side, { x: outX, y }, { x: at - dir * (border + INSIDE_GAP_PX), y }, { x: at - dir * 0.5, y })) seen++;
+    }
+    return seen >= 2;
+  }
+
+  /** 紧挨着边的外面、边线上、里面三处颜色分得开吗 */
+  #differs(el: Element, style: Style, side: Side, out: { readonly x: number; readonly y: number }, inside: { readonly x: number; readonly y: number }, line: { readonly x: number; readonly y: number }): boolean {
+    const inStack = this.#stack(inside.x, inside.y, el);
+    const outStack = this.#stack(out.x, out.y, null);
+    // 这一点上根本没有它：圆角外、被裁掉了
+    if (!inStack.includes(el)) return false;
+    // 外面那一点按紧贴着边的半个像素算颜色（上面那块 1px 的下边线就在那儿）；浏览器按整像素答，问的时候要退够一格
+    const k = side === 'Top' ? { x: 0, y: 0.5 } : { x: side === 'Left' ? 0.5 : -0.5, y: 0 };
+    const a = this.#paint(outStack, out.x + k.x, out.y + k.y);
+    const b = this.#paint(inStack, inside.x, inside.y);
+    const l = this.#paint(inStack, line.x, line.y);
+    const shadow = shadowAt(style, side);
+    const o = this.#fade(el);
+    // 自己的投影落在外面；外面那点要是被别的东西盖着，投影也看不见
+    const under = outStack[0];
+    const outside = under === undefined || under.contains(el) ? over(faded(shadow.outer, o), a.color) : a.color;
+    // 图片、内嵌页面画在自己的内阴影上面，内阴影看不见
+    const edge = over(faded(b.picture === el ? [0, 0, 0, 0] : shadow.inner, o), l.color);
+    if (b.picture !== null && b.picture !== a.picture) {
+      if (fullyPainted(b.picture, this.#styleOf(b.picture))) return true;
+      // 图片四周可能是透明的，看它有没有描边、投影
+      const line2 = l.picture === null && colorDistance(edge, outside) >= VISIBLE_DISTANCE;
+      return line2 || colorDistance(outside, a.color) >= VISIBLE_DISTANCE;
+    }
+    if (b.picture === null && a.picture !== null) return true;
+    const need = b.picture === null ? VISIBLE_DISTANCE : VISIBLE_OVER_PICTURE;
+    return colorDistance(b.color, outside) >= need || colorDistance(edge, outside) >= need || colorDistance(edge, b.color) >= need;
+  }
+
+  /** 某一点从上到下叠着的元素（进 open shadow，舞台自己不算）；el 不收指针事件时浏览器不报它，补在它该在的位置 */
+  #stack(x: number, y: number, el: Element | null): Element[] {
+    const out: Element[] = [];
+    const walk = (root: Document | ShadowRoot): void => {
+      for (const e of root.elementsFromPoint(x, y)) {
+        if (e.getRootNode() !== root || e.localName === STAGE_HOST_TAG) continue;
+        if (e.shadowRoot) walk(e.shadowRoot);
+        out.push(e);
+      }
+    };
+    walk(this.#win.document);
+    if (el && !out.includes(el)) {
+      const chain: Element[] = [];
+      for (let cur: Element | null = el; cur && !out.includes(cur) && this.#styleOf(cur).pointerEvents === 'none'; cur = cur.parentElement) {
+        const r = this.#rect(cur);
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) chain.push(cur);
+      }
+      const host = chain[chain.length - 1]?.parentElement;
+      const at = host ? out.indexOf(host) : -1;
+      if (chain.length > 0) out.splice(at < 0 ? 0 : at, 0, ...chain);
+    }
+    return out;
+  }
+
+  /** 这一点上一层层画下来是什么颜色 */
+  #paint(els: ReadonlyArray<Element>, x: number, y: number): Paint {
+    let { color, picture } = this.#canvas;
+    const put = (c: RGBA, opacity: number): void => {
+      const f = faded(c, opacity);
+      if (f[3] <= 0) return;
+      color = over(f, color);
+      if (f[3] >= 245) picture = null;
+    };
+    for (let i = els.length - 1; i >= 0; i--) {
+      const e = els[i];
+      if (!e) continue;
+      const tag = e.tagName.toUpperCase();
+      const r = this.#rect(e);
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+      if (tag === 'HTML' || (tag === 'BODY' && this.#bodyIsCanvas)) continue;
+      const style = this.#styleOf(e);
+      const o = this.#fade(e);
+      if (o <= 0.02) continue;
+      if (isShape(e)) {
+        const c = shapeColor(style);
+        if (c) put(c, o);
+        else {
+          picture = e;
+          color = PICTURE_GREY;
+        }
+        continue;
+      }
+      const f = fillOf(style, true);
+      put(f.color, o);
+      // svg 自己是透明的，点得中里面的图形才算画了东西
+      if (f.picture || tag === 'IMG' || tag === 'CANVAS' || tag === 'VIDEO' || tag === 'IFRAME') {
+        picture = e;
+        color = PICTURE_GREY;
+      }
+      for (const side of ['Top', 'Bottom', 'Left', 'Right'] as const) {
+        const depth = side === 'Top' ? y - r.top : side === 'Bottom' ? r.bottom - y : side === 'Left' ? x - r.left : r.right - x;
+        if (depth < 0 || depth > 12) continue;
+        const b = borderOf(style, side);
+        if (b && depth < b.width) put(b.color, o);
+      }
+    }
+    return { color, picture };
+  }
+
+  #rect(el: Element): DOMRect {
+    let r = this.#rects.get(el);
+    if (!r) this.#rects.set(el, (r = el.getBoundingClientRect()));
+    return r;
+  }
+
+  /** 连同祖先一起算的不透明度 */
+  #fade(el: Element): number {
+    const known = this.#opacity.get(el);
+    if (known !== undefined) return known;
+    const own = Number.parseFloat(this.#styleOf(el).opacity);
+    const o = (Number.isFinite(own) ? own : 1) * (el.parentElement ? this.#fade(el.parentElement) : 1);
+    this.#opacity.set(el, o);
+    return o;
+  }
+}

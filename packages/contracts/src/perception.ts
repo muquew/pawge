@@ -39,6 +39,8 @@ export interface PageSnapshot {
     readonly borderRadius: number;
     readonly climbLeft: boolean;
     readonly climbRight: boolean;
+    /** 有看得见的外框（底色、描边、投影）；false 是一段没有外框的字，rect 是字的外框，不能站。手写的快照不给时按两侧能不能爬猜 */
+    readonly framed?: boolean | undefined;
     readonly isFixed: boolean;
     readonly perch: 'preferred' | 'normal' | 'never'; // 来自 data-pawge-perch
     readonly effectOffset: { readonly dx: number; readonly dy: number; readonly rotRad: number } | null; // 本平台正承受的 T1 效果位移（第 4.4 节）

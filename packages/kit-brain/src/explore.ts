@@ -91,7 +91,7 @@ function inset(r: Rect2D, d: number): Rect2D {
 /** 看得见的字：标题、按钮、代码，以及没有外框的正文块（感知只按字的范围给它们台面，两侧不能爬） */
 function isWords(q: Platform): boolean {
   if (q.perch === 'never') return false;
-  return q.semantic === 'heading' || q.semantic === 'control' || q.semantic === 'code' || (q.semantic === 'text' && !q.climbLeft && !q.climbRight);
+  return q.semantic === 'heading' || q.semantic === 'control' || q.semantic === 'code' || (q.semantic === 'text' && !(q.framed ?? (q.climbLeft || q.climbRight)));
 }
 
 function overlaps(a: Rect2D, b: Rect2D): boolean {

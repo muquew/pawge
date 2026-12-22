@@ -21,11 +21,10 @@ const art = PET_ART[pet.id];
 const pixel = art.pixel;
 ---
 <a class="resident" href={href(lang, `pets/${pet.id}/`)}>
-  {/* Transparent art: its box is not something to stand on, only the drawing is (data-pawge-perch="never") */}
-  <div class="art"><img class:list={{ pixel }} {...sized(art.portrait, art.portraitK)} alt="" data-pawge-perch="never" /></div>
+  <div class="art"><img class:list={{ pixel }} {...sized(art.portrait, art.portraitK)} alt="" /></div>
   {strip && (
     <div class="resident-strip" aria-hidden="true">
-      {art.poses.slice(0, 4).map((p) => <img class:list={{ pixel }} {...sized(p, art.stripK)} alt="" data-pawge-perch="never" />)}
+      {art.poses.slice(0, 4).map((p) => <img class:list={{ pixel }} {...sized(p, art.stripK)} alt="" />)}
     </div>
   )}
   <div>

@@ -6,8 +6,6 @@ import {
   borderRadius,
   clipsContent,
   domCapabilitiesOf,
-  hasVisibleSides,
-  hasVisualBox,
   isRendered,
   isScroller,
   materialOf,
@@ -15,16 +13,18 @@ import {
   surfaceColorOf,
   type StyleView,
 } from './classify.js';
-import type { RGBA } from './color.js';
+import { over, type RGBA } from './color.js';
 import {
   FLOATING_WIDGET_EDGE_PX,
   FLOATING_WIDGET_MAX_AREA,
   FRONT_OCCLUDER_MAX_AREA,
   MAX_CANDIDATES,
   MIN_PLATFORM_HEIGHT,
+  MIN_RULE_WIDTH,
   MIN_PLATFORM_WIDTH,
   NEAR_VIEWPORT_RATIO,
 } from './constants.js';
+import { showsBox, underneath, type Under } from './edges.js';
 import { recomputeClip, type Entity, type Ink, type PlatformInfo, type Scroller } from './model.js';
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'HEAD', 'TITLE', 'BASE', 'SOURCE', 'TRACK', 'PARAM', 'BR', 'WBR', 'OPTION', 'OPTGROUP', 'DATALIST', 'MAP', 'AREA', 'SLOT']);
@@ -141,6 +141,8 @@ interface Ctx {
   readonly platformTop: { readonly y: number; readonly x0: number; readonly x1: number } | null;
   /** 祖先里已经有按字算范围的块（文字台面、当不了台面的字）：里面的行内字已经算进去了 */
   readonly inText: boolean;
+  /** 祖先一层层画下来，这里底下是什么颜色（null：底下是图片） */
+  readonly under: Under;
 }
 
 interface Frame {
@@ -166,7 +168,12 @@ export interface ScanWorld {
   readonly forgetInside: (el: Element) => void;
 }
 
-const ROOT_CTX: Ctx = { scroller: null, fixed: false, sensitive: false, noFx: false, inInput: false, sticky: null, platformTop: null, inText: false };
+const ROOT_CTX: Ctx = { scroller: null, fixed: false, sensitive: false, noFx: false, inInput: false, sticky: null, platformTop: null, inText: false, under: [255, 255, 255, 255] };
+
+/** 底色已经算进页面底色里的 */
+function isRoot(el: Element): boolean {
+  return el === el.ownerDocument.documentElement || el === el.ownerDocument.body;
+}
 
 function parentAcrossShadow(el: Element): Element | null {
   if (el.parentElement) return el.parentElement;
@@ -217,7 +224,7 @@ export class Scanner {
     this.#stack = [];
     this.#pageBg = this.#computePageBg();
     const body = doc.body as Element | null;
-    if (body) this.#stack.push({ el: body, ctx: ROOT_CTX });
+    if (body) this.#stack.push({ el: body, ctx: { ...ROOT_CTX, under: this.#pageBg } });
   }
 
   /** 只重扫某个子树（脏区），不开新的一轮 */
@@ -255,6 +262,7 @@ export class Scanner {
     e.layout.width = r.width;
     e.layout.height = r.height;
     e.dirty = false;
+    e.edgesStale = true;
     // 尺寸变了，文字随之重排：字的范围也重量
     if (e.platform?.ink) e.platform = { ...e.platform, ink: e.platform.ink.whole === true ? wholeBox(r) : inkOf(el, r) ?? e.platform.ink };
     if (e.bareText) e.bareText = e.bareText.whole === true ? wholeBox(r) : inkOf(el, r) ?? e.bareText;
@@ -268,14 +276,22 @@ export class Scanner {
     if (el?.isConnected) this.#measureScroller(s, el, el.getBoundingClientRect());
   }
 
+  /** 浏览器自己的底色：页面什么底都没铺时露出来的 */
+  get base(): RGBA {
+    return this.#win.matchMedia('(prefers-color-scheme: dark)').matches && this.#style(this.#win.document.documentElement).colorScheme.includes('dark') ? [18, 18, 18, 255] : [255, 255, 255, 255];
+  }
+
+  /** html、body 的底色叠在一起（半透明的也叠上去） */
   #computePageBg(): RGBA {
     const doc = this.#win.document;
-    for (const el of [doc.body as Element | null, doc.documentElement]) {
-      if (!el) continue;
-      const bg = background(this.#style(el));
-      if (bg[3] >= 217) return bg;
-    }
-    return this.#win.matchMedia('(prefers-color-scheme: dark)').matches && this.#style(doc.documentElement).colorScheme.includes('dark') ? [18, 18, 18, 255] : [255, 255, 255, 255];
+    let bg = this.base;
+    for (const el of [doc.documentElement as Element, doc.body as Element | null]) if (el) bg = over(background(this.#style(el)), bg);
+    return bg;
+  }
+
+  /** 逐点核对边用的（EdgeProbe）：样式缓存共用一份 */
+  styleOf(el: Element): CSSStyleDeclaration {
+    return this.#style(el);
   }
 
   #style(el: Element): CSSStyleDeclaration {
@@ -323,7 +339,16 @@ export class Scanner {
         platformTop = { y: r.top, x0: r.left, x1: r.right };
       }
     }
-    return { scroller, fixed, sensitive, noFx, inInput, sticky, platformTop, inText };
+    return { scroller, fixed, sensitive, noFx, inInput, sticky, platformTop, inText, under: this.#underOf(el) };
+  }
+
+  /** 某个元素底下是什么颜色：从最近的一层实底往里叠 */
+  #underOf(el: Element): Under {
+    const chain: Element[] = [];
+    for (let cur = parentAcrossShadow(el); cur && chain.length < 64; cur = parentAcrossShadow(cur)) chain.push(cur);
+    let under: Under = this.#pageBg;
+    for (const e of chain.reverse()) if (!isRoot(e)) under = underneath(this.#style(e), under);
+    return under;
   }
 
   #visit(frame: Frame, vp: { readonly width: number; readonly height: number }): void {
@@ -368,17 +393,20 @@ export class Scanner {
     const isOverlay = fixed && r.width >= vp.width * 0.85 && r.height >= vp.height * 0.85 && background(style)[3] >= 38 && avoid === null;
     if (isOverlay) this.#w.overlays.add(el);
 
+    const boxed = showsBox(style, ctx.under);
+    // 一道横线（<hr>、1px 高的分隔块）：看得见、够长就能站
+    const rule = boxed && r.height < MIN_PLATFORM_HEIGHT && r.width >= MIN_RULE_WIDTH && el.childElementCount === 0 && !hasOwnText(el, false);
     const isPlatformCandidate =
       avoid === null &&
       !floating &&
       !ctx.inInput &&
       tag !== 'BODY' &&
       r.width >= MIN_PLATFORM_WIDTH &&
-      r.height >= MIN_PLATFORM_HEIGHT &&
+      (r.height >= MIN_PLATFORM_HEIGHT || rule) &&
       !isOverlay &&
       (style.display !== 'inline' || REPLACED.has(tag)) &&
-      (BLOCK_PLATFORM_TAGS.has(tag) || hasVisualBox(style) || el.hasAttribute('data-pawge-perch') || el.hasAttribute('data-pawge-material') || el.hasAttribute('data-pawge-cue') || el.getAttribute('role') === 'button') &&
-      !(r.width >= vp.width * 0.95 && r.height >= vp.height * 0.9 && !hasVisualBox(style));
+      (BLOCK_PLATFORM_TAGS.has(tag) || boxed || el.hasAttribute('data-pawge-perch') || el.hasAttribute('data-pawge-material') || el.hasAttribute('data-pawge-cue') || el.getAttribute('role') === 'button') &&
+      !(r.width >= vp.width * 0.95 && r.height >= vp.height * 0.9 && !boxed);
     // 顶边和外层台面重合，或只在它下面几像素（窗口标题栏里的地址框）：站上去脚就陷在外层的上沿里，算同一块台面
     const below = ctx.platformTop === null ? 0 : r.top - ctx.platformTop.y;
     const duplicate = ctx.platformTop !== null && below > -3 && below < NESTED_TOP_SNAP_PX && r.left >= ctx.platformTop.x0 - 1 && r.right <= ctx.platformTop.x1 + 1;
@@ -396,10 +424,10 @@ export class Scanner {
     // 整条记下来，宠物身子不从下面探进它、气泡也不压它
     const inline = style.display === 'inline' && !REPLACED.has(tag);
     const ok = !ctx.inText && avoid === null && !floating && !fixed && !ctx.inInput && !isOverlay && tag !== 'BODY' && this.#bareTextCount < MAX_BARE_TEXT && r.height <= BARE_TEXT_MAX_HEIGHT;
-    const strip = ok && duplicate && hasVisualBox(style) && r.height >= MIN_PLATFORM_HEIGHT;
+    const strip = ok && duplicate && boxed && r.height >= MIN_PLATFORM_HEIGHT;
     const bare = strip
       ? wholeBox(r)
-      : ok && (!isPlatformCandidate || duplicate || hasVisualBox(style)) && hasOwnText(el, !inline && INK_TAGS.has(tag))
+      : ok && (!isPlatformCandidate || duplicate || boxed) && hasOwnText(el, !inline && INK_TAGS.has(tag))
         ? inkOf(el, r)
         : null;
     if (bare) this.#bareTextCount++;
@@ -410,9 +438,10 @@ export class Scanner {
       const was = entity.avoid;
       entity.avoid = floating ? 'floatingWidget' : avoid;
       if (entity.avoid === 'keepClear' && was !== 'keepClear') this.#w.forgetInside(el);
-      entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, sensitive || noFx || ctx.inInput, vp) : null;
+      entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, boxed, sensitive || noFx || ctx.inInput, vp) : null;
+      entity.edgesStale = true;
       entity.bareText = bare;
-      entity.occluder = front || peekable ? { zOrder: this.#zOrder(style, fixed), alwaysFront: front, borderRadius: borderRadius(style) } : null;
+      entity.occluder = front || peekable ? { zOrder: this.#zOrder(style, fixed), alwaysFront: front, borderRadius: borderRadius(style, r.width, r.height) } : null;
     }
 
     const childCtx: Ctx = {
@@ -424,6 +453,7 @@ export class Scanner {
       sticky: sticky && entity ? entity : ctx.sticky,
       platformTop: entity?.platform ? { y: r.top, x0: r.left, x1: r.right } : ctx.platformTop,
       inText: ctx.inText || bare !== null || (entity?.platform?.ink ?? null) !== null,
+      under: isRoot(el) ? ctx.under : underneath(style, ctx.under),
     };
     if (tag === 'SVG' || tag === 'VIDEO' || tag === 'AUDIO' || tag === 'CANVAS' || tag === 'IFRAME' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     // 留白区（[data-pawge-avoid]）整块回避：里面的元素不作平台、不作目标
@@ -442,7 +472,7 @@ export class Scanner {
     let e = this.#w.byElement.get(el);
     if (!e) {
       const id = this.#w.registrar.register(el);
-      e = { id, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, bareText: null, occluder: null, avoid: null, near: true, dirty: false, seenPass: this.#pass, stickyHost };
+      e = { id, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, bareText: null, occluder: null, avoid: null, edges: null, edgesStale: true, edgesAt: 0, near: true, dirty: false, seenPass: this.#pass, stickyHost };
       this.#w.byElement.set(el, e);
       this.#w.entities.set(id, e);
       this.#w.observe(el);
@@ -524,12 +554,12 @@ export class Scanner {
     return control || hasOwnText(el, !BLOCK_HOLDERS.has(el.tagName.toUpperCase())) ? wholeBox(r) : 'nothing';
   }
 
-  #platformInfo(el: Element, style: CSSStyleDeclaration, r: DOMRect, restricted: boolean, vp: { readonly width: number; readonly height: number }): PlatformInfo | null {
+  #platformInfo(el: Element, style: CSSStyleDeclaration, r: DOMRect, boxed: boolean, restricted: boolean, vp: { readonly width: number; readonly height: number }): PlatformInfo | null {
     const semantic = semanticOf(el, style);
     const mat = materialOf(el, style, semantic);
     const surface = surfaceColorOf(el, (e) => this.#style(e), this.#pageBg);
     const perchAttr = el.getAttribute('data-pawge-perch');
-    const wordy = (semantic === 'heading' || semantic === 'text' || semantic === 'code' || semantic === 'control') && INK_TAGS.has(el.tagName.toUpperCase()) && !hasVisualBox(style);
+    const wordy = (semantic === 'heading' || semantic === 'text' || semantic === 'code' || semantic === 'control') && INK_TAGS.has(el.tagName.toUpperCase()) && !boxed;
     const ink = wordy ? inkOf(el, r) ?? this.#unmeasured(el, r, semantic === 'control') : null;
     if (ink === 'nothing') return null;
     return {
@@ -537,7 +567,7 @@ export class Scanner {
       material: mat.material,
       materialSource: mat.source,
       surfaceColor: surface,
-      borderRadius: borderRadius(style),
+      borderRadius: borderRadius(style, r.width, r.height),
       perch: perchAttr === 'preferred' || perchAttr === 'never' ? perchAttr : 'normal',
       hostCue: el.getAttribute('data-pawge-cue'),
       domCapabilities: domCapabilitiesOf(el, style, semantic, {
@@ -549,8 +579,9 @@ export class Scanner {
         compositeAdd: this.#w.compositeAdd,
         solidBackground: surface[3] >= 250,
       }),
-      // 看不见外框的文字块、只有一道横线的条目没有墙可爬
-      climbable: ink === null && perchAttr !== 'never' && r.height >= 40 && r.width >= 48 && hasVisibleSides(style),
+      // 看不见外框的文字块没有墙可爬；两侧看不看得见（只有一道横线的条目就没有）进了画面再核对
+      climbable: ink === null && perchAttr !== 'never' && r.height >= 40 && r.width >= 48,
+      boxed,
       ink,
     };
   }

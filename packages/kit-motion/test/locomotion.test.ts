@@ -1081,6 +1081,23 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(l.navigateToPlatform(id('shelf'))).toBe(true);
     });
 
+    it('连窗口下沿也整条贴着字：不站在屏幕底边正中的字上，先在画外等，滚到有地方了再进来', () => {
+      const covered = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { walkableSegments: [], semantic: 'edge', isFixed: true });
+      const full = createSnapshot({ platforms: [covered, words('a', 250), words('b', 420), words('c', 760)], walls: [] });
+      const vp = viewportFor(full);
+      // 出生时台面已经认出来了；或者出生时页面还没扫完，过一会儿才认出来
+      for (const first of [full, createSnapshot({ platforms: [], walls: [] })]) {
+        const l = official();
+        l.spawn(first, [], vp);
+        const r = runUntil(l, () => full, vp, () => false, { maxSec: 3 });
+        expect(r.state.stance).toBe('airborne');
+        expect(r.state.y).toBeGreaterThan(vp.visible.y + vp.visible.height);
+        const open = createSnapshot({ platforms: [ground, words('a', 250), platform('shelf', { x: 200, y: 620, width: 700, height: 30 })], walls: [] });
+        const back = runUntil(l, () => open, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('shelf'), { maxSec: 8 });
+        expect(back.ok).toBe(true);
+      }
+    });
+
     it('在页面开头被带出了画：没人滚动也不会一直等在画外，过几秒回来露个面', () => {
       const l = official();
       let dy = 0;

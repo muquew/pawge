@@ -46,7 +46,7 @@ const manners = zh
   <section class="hero" aria-labelledby="hero-title">
     <div class="container">
       <div class="hero-grid">
-        <div class="hero-copy" data-pawge-avoid>
+        <div class="hero-copy">
           <h1 id="hero-title" class="display">{zh ? <><span class="line">给网页，</span><span class="line">养只<span class="hl">宠物</span>。</span></> : <><span class="line">Keep a <span class="hl">pet</span></span> <span class="line">on your page.</span></>}</h1>
           <p class="lead hero-sub">{zh ? '它会在标题上散步，在按钮上蹦跳，玩够了把页面原样还你。' : 'It strolls along your headings, hops on your buttons, and hands the page back exactly as it found it.'}</p>
           <div class="hero-actions">
@@ -55,7 +55,7 @@ const manners = zh
           </div>
         </div>
 
-        <div class="window hero-window" data-pawge-perch="preferred" data-trick-stage>
+        <div class="window hero-window" data-trick-stage>
           <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>your-site.com/notes/the-life-of-a-page</span></div>
           <article class="specimen" aria-label={zh ? '示例网页' : 'Sample page'}>
             <div class="sp-main">
@@ -73,11 +73,11 @@ const manners = zh
               <pre class="sp-code" id="t-code"><code>const page = book.open(42);</code></pre>
             </div>
             <div class="sp-side">
-              <section class="sp-card" id="t-card" aria-labelledby="t-card-title" data-pawge-perch="preferred">
+              <section class="sp-card" id="t-card" aria-labelledby="t-card-title">
                 <h4 id="t-card-title">{zh ? '纸张会记住折痕' : 'Paper remembers'}</h4>
                 <p>{zh ? '折过的角即使抚平，也会留下一道浅浅的线。' : 'A smoothed-out fold still leaves a faint line.'}</p>
               </section>
-              <p class="sp-note" id="t-note" data-pawge-perch="preferred">{zh ? '记得把这页读完。' : 'Finish this page.'}</p>
+              <p class="sp-note" id="t-note">{zh ? '记得把这页读完。' : 'Finish this page.'}</p>
               <img class="sp-badge" id="t-badge" src="/images/badge-star.svg" alt={zh ? '星星徽章' : 'Star badge'} width="52" height="52" />
             </div>
           </article>
@@ -87,7 +87,7 @@ const manners = zh
       {/* The line over the tricks is its own element, outside the keep-clear panel: a pet dropped beside the sample page
           lands on the line you can see instead of falling past it */}
       <i class="trick-rule" aria-hidden="true"></i>
-      <div class="trick-panel" role="group" aria-labelledby="tricks-title" data-pawge-avoid>
+      <div class="trick-panel" role="group" aria-labelledby="tricks-title">
         <div class="panel-head">
           <h2 id="tricks-title">{zh ? '点一下，看它表演' : 'Ask for a trick'}</h2>
           <p>{zh ? '宠物会走到上面的网页里，对着那个元素演给你看。' : 'The pet walks over to the page above and performs on it.'}</p>

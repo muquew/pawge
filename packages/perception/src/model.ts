@@ -1,5 +1,6 @@
 import type { EntityId, PageSnapshot, PlatformMaterial, PlatformSemantic, Rect2D } from '@pawge/contracts';
 import { MIN_SEGMENT_PX } from './constants.js';
+import type { EdgeRuns, VisibleEdges } from './edges.js';
 
 type AvoidReason = PageSnapshot['avoidZones'][number]['reason'];
 type DomCaps = PageSnapshot['platforms'][number]['domCapabilities'];
@@ -23,6 +24,8 @@ export interface PlatformInfo {
   readonly hostCue: string | null;
   readonly domCapabilities: DomCaps;
   readonly climbable: boolean;
+  /** 按样式粗算它画没画出一个和周围分得开的框（edges.ts showsBox）；进了画面以逐点核对的结果（Entity.edges）为准 */
+  readonly boxed: boolean;
   /**
    * 纯文字块（标题、段落、列表项……自身没有底色、边框、阴影）：字实际占的范围，相对元素框左上角。
    * 这类元素的盒子在页面上看不见：不当台面站（脚下没有可见的边，站上去是悬在字上），也不能当墙爬；
@@ -62,6 +65,19 @@ export function subtractSpan(segs: ReadonlyArray<readonly [number, number]>, a: 
     }
     if (a - x0 >= min) out.push([x0, a]);
     if (x1 - b >= min) out.push([b, x1]);
+  }
+  return out;
+}
+
+/** 台面只留下上沿看得见的那几段（runs 相对元素框左边） */
+export function visibleSegments(segs: ReadonlyArray<readonly [number, number]>, runs: EdgeRuns, left: number): Array<readonly [number, number]> {
+  const out: Array<readonly [number, number]> = [];
+  for (const [a, b] of segs) {
+    for (const [r0, r1] of runs) {
+      const x0 = Math.max(a, left + r0);
+      const x1 = Math.min(b, left + r1);
+      if (x1 - x0 >= MIN_SEGMENT_PX) out.push([x0, x1]);
+    }
   }
   return out;
 }
@@ -108,6 +124,12 @@ export interface Entity {
   bareText: Ink | null;
   occluder: OccluderInfo | null;
   avoid: AvoidReason | null;
+  /** 上沿和两侧哪些看得见（进了画面才核对得出，见 edges.ts）；null 表示还没核对过 */
+  edges: VisibleEdges | null;
+  /** 核对之后它或它周围变过，要再核对；上一次的结果在那之前照用 */
+  edgesStale: boolean;
+  /** 上一次核对的时刻 */
+  edgesAt: number;
   near: boolean;
   dirty: boolean;
   /** 所在的最近 sticky 祖先实体：它吸附时额外的位移要带给子树 */
@@ -149,11 +171,17 @@ export function translateSubtree(s: Scroller, dx: number, dy: number): void {
   }
 }
 
+/** 圆角这一头不能站多宽：小圆角整个让开；大圆角（圆形头像、胶囊）让到弧线只比顶低 3px 的地方，再往外脚下就悬空了 */
+export function cornerInset(radius: number): number {
+  const drop = 3;
+  return Math.max(Math.min(radius, 12), radius - Math.sqrt(Math.max(0, 2 * drop * radius - drop * drop)));
+}
+
 /** 平台顶边与祖先裁剪求交后的可站立段；顶边被裁掉时为空（滚入遮罩后外露段即时归零） */
 export function walkableSegments(visible: Rect2D, layout: Rect2D, clip: Rect2D, radius: number): Array<readonly [number, number]> {
   const top = layout.y;
   if (top < clip.y - 0.5 || top > clip.y + clip.height + 0.5 || visible.width <= 0) return [];
-  const inset = Math.min(radius, layout.width / 4);
+  const inset = cornerInset(radius);
   const x0 = Math.max(layout.x + inset, clip.x);
   const x1 = Math.min(layout.x + layout.width - inset, clip.x + clip.width);
   return x1 - x0 >= MIN_SEGMENT_PX ? [[x0, x1]] : [];

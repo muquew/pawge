@@ -513,6 +513,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 等滚到有地方的时候由看门狗落进来
     const floor = waiting ? null : findPlatform(snapshot, this.#cur.anchor);
     if (floor?.semantic === 'edge' && (this.#midPage(page, viewport) || this.#floorSpot(floor, this.#cur.x) === null)) this.#waitOffscreen(viewport.visible);
+    // 台面都认出来了，却连窗口下沿都整条贴着字（手机上一屏全是字）：没有出生点，不站在屏幕底边正中的字上
+    else if (!waiting && this.#cur.anchor === null && page.platforms.some((p) => p.semantic === 'edge')) this.#waitOffscreen(viewport.visible);
     this.#lastOut = this.#output(1);
   }
 
@@ -1051,6 +1053,21 @@ export class MotionLocomotion implements LocomotionAdapter {
       }
     } else {
       s.y = Math.min(s.y, vp.height);
+      // 出生时页面还一块台面都没认出来，先站在屏幕底边正中；现在认出来了：脚边有不压字的窗口下沿就站到那儿，
+      // 整条都贴着字就去画外等，不一直站在字上一动不动（两只都这样出生时还会叠在同一处）
+      const floor = this.#floorUnder(snap, vp);
+      if (floor !== null) {
+        const x = this.#floorSpot(floor, s.x);
+        if (x === null) {
+          this.#waitOffscreen(vp.visible);
+          return;
+        }
+        s.x = x;
+        s.y = floor.rect.y;
+        s.anchor = floor.id;
+        this.#anchorRect = { x: floor.rect.x, width: floor.rect.width };
+        return;
+      }
     }
 
     // 跟着台面滚出了视口上沿、或闲着藏在吸顶栏后面：原地等着落回（离屏回归会重新安排），

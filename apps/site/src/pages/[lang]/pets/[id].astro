@@ -25,8 +25,8 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
     <section class="pet-hero" aria-labelledby="pet-title">
       {/* The dark card is the live pet's spot on this page (it stands on its top edge, by its own portrait); the
           transparent picture inside is only a drawing, not something to stand on */}
-      <div class="pet-stage" data-pawge-perch="preferred">
-        <img class:list={{ pixel }} {...sized(art.portrait, art.portraitK)} alt={zh ? `${pet.name[lang]}的立绘` : `${pet.name[lang]}, standing`} data-pawge-perch="never" />
+      <div class="pet-stage">
+        <img class:list={{ pixel }} {...sized(art.portrait, art.portraitK)} alt={zh ? `${pet.name[lang]}的立绘` : `${pet.name[lang]}, standing`} />
       </div>
       <div class="pet-copy">
         <p class="crumbs"><a href={href(lang, 'pets/')}>{zh ? '宠物' : 'Pets'}</a></p>
@@ -51,16 +51,16 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
 
   <section class="section" aria-labelledby="skills">
     <div class="container">
-      <div class="section-head" data-pawge-avoid>
+      <div class="section-head">
         <h2 id="skills" class="h2">{zh ? '按一下，它就演。' : 'Press, and it performs.'}</h2>
         <p class="lead">{zh ? '每张卡片里都有一个真实的页面元素，宠物会走过去对着它表演。' : 'Each card holds a real page element. The pet walks over and performs on it.'}</p>
       </div>
       {/* Above the cards the pet keeps clear of the heading and the switch: it sits in the hero until a card calls it */}
-      <form class="skills-toolbar js-only" id="depth-form" aria-labelledby="depth-legend" data-pawge-avoid>
-        <fieldset class="segmented" data-pawge-perch="never">
+      <form class="skills-toolbar js-only" id="depth-form" aria-labelledby="depth-legend">
+        <fieldset class="segmented">
           <legend id="depth-legend">{zh ? '能碰页面到什么程度' : 'How much it may touch the page'}</legend>
           {[['full', zh ? '尽情玩' : 'Freely'], ['composite-only', zh ? '轻轻碰' : 'Lightly'], ['overlay-only', zh ? '只画在自己那一层' : 'Its own layer only'], ['off', zh ? '完全不碰' : 'Not at all']].map(([v, label], i) => (
-            <label data-pawge-perch="never"><input type="radio" name="depth" value={v} checked={i === 0} /><span>{label}</span></label>
+            <label><input type="radio" name="depth" value={v} checked={i === 0} /><span>{label}</span></label>
           ))}
         </fieldset>
         <p>{zh ? '调低之后它碰页面更少，技能照样完整演完。' : 'Turn it down and it touches the page less; every skill still plays out in full.'}</p>
@@ -85,7 +85,7 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
                   {s.demo === 'swatch' && <div class="demo-swatch"><b>{line}</b>{more && <span>{more}</span>}</div>}
                   {/* A pointer drawn resting beside it (a phone has none): the element it is asked to catch, its centre on the arrow's tip.
                       52px square because the page scanner skips anything narrower than 48px */}
-                  {s.demo === 'spot' && <span class="demo-bug" aria-hidden="true" data-pawge-perch="never"><svg class="cursor" viewBox="0 0 20 28" width="20" height="28"><path d="M2 2 L2 22 L7 17 L10.5 25 L14 23.5 L10.5 15.8 L17.5 15.8 Z" /></svg></span>}
+                  {s.demo === 'spot' && <span class="demo-bug" aria-hidden="true"><svg class="cursor" viewBox="0 0 20 28" width="20" height="28"><path d="M2 2 L2 22 L7 17 L10.5 25 L14 23.5 L10.5 15.8 L17.5 15.8 Z" /></svg></span>}
                   {s.demo === 'page' && <p class="demo-page"><span>{line}</span><span>{more}</span></p>}
                   {s.id === 'stamp' && <p class="scene-kicker" aria-hidden="true">{zh ? '第一节 · 纸从哪里来' : 'Section 1 · Where paper comes from'}</p>}
                   {s.id === 'magnifier' && <p class="scene-kicker" aria-hidden="true">{zh ? '这行代码的字有点小：' : 'This line of code is a bit small:'}</p>}
@@ -103,7 +103,7 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
               <div class="skill-body">
                 <h3 id={`skill-${s.id}`}>{s.name[lang]}{s.signature && <span class="pill mark">{zh ? '拿手好戏' : 'Signature'}</span>}</h3>
                 <p>{s.desc[lang]}</p>
-                <button type="button" class="btn small play js-only" data-pawge-perch="never" data-skill={s.id} data-pet={pet.id} data-target={`#demo-${s.id} > :first-child`}>{zh ? '演示' : 'Play'}</button>
+                <button type="button" class="btn small play js-only" data-skill={s.id} data-pet={pet.id} data-target={`#demo-${s.id} > :first-child`}>{zh ? '演示' : 'Play'}</button>
               </div>
             </article>
           );
@@ -132,7 +132,7 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
       </div>
       <i class="section-rule poses-rule" aria-hidden="true"></i>
       {/* A sheet of drawings of the pet: the live pet keeps out, so it never stands among pictures of itself */}
-      <ul class="poses" data-pawge-avoid>
+      <ul class="poses">
         {art.poses.map((p) => (
           <li><figure><span class="pose-art">{p.inCard ? <span class="pose-fig"><img {...sized(p, art.sheetK)} alt="" loading="lazy" /><i class="pose-card"></i></span> : <img class:list={{ pixel }} {...sized(p, art.sheetK)} alt="" loading="lazy" />}</span><figcaption>{p.caption[lang]}</figcaption></figure></li>
         ))}

@@ -16,4 +16,16 @@ describe('measureViewport', () => {
     expect(info.pinchScale).toBe(1);
     expect(info.width).toBeGreaterThan(0);
   });
+
+  it('没写 doctype 的老页面：视口的高取窗口的，不取整页的', () => {
+    // 怪异模式下 documentElement.clientHeight 是整页的高，scrollingElement 是 body，它的才是窗口的高
+    const view = {
+      innerWidth: 300,
+      innerHeight: 200,
+      devicePixelRatio: 1,
+      matchMedia: () => ({ matches: false }),
+      document: { compatMode: 'BackCompat', documentElement: { clientWidth: 300, clientHeight: 3000 }, scrollingElement: { clientWidth: 300, clientHeight: 200 } },
+    } as unknown as Window;
+    expect(measureViewport(view)).toMatchObject({ width: 300, height: 200, visible: { height: 200 } });
+  });
 });

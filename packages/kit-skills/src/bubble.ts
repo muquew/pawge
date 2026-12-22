@@ -25,9 +25,11 @@ function wordsOf(snapshot: PageSnapshot): Rect2D[] {
   const out: Rect2D[] = [];
   for (const p of snapshot.platforms) {
     if (p.perch === 'never') continue;
-    const words = p.semantic === 'heading' || p.semantic === 'code' || (p.semantic === 'control' && p.rect.height <= WORD_CONTROL_MAX_PX) || (p.semantic === 'text' && !p.climbLeft && !p.climbRight);
+    const words = p.semantic === 'heading' || p.semantic === 'code' || (p.semantic === 'control' && p.rect.height <= WORD_CONTROL_MAX_PX) || (p.semantic === 'text' && !(p.framed ?? (p.climbLeft || p.climbRight)));
     if (words) out.push(p.rect);
   }
+  // 吸顶的页头：气泡画在最上层，会压住导航
+  for (const o of snapshot.occluders) if (o.alwaysFront) out.push(o.rect);
   return out.concat(snapshot.bareText ?? []);
 }
 

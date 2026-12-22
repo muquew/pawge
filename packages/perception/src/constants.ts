@@ -12,6 +12,8 @@ export const MAX_CANDIDATES = 600;
 /** 平台的最小尺寸（CSS 像素） */
 export const MIN_PLATFORM_WIDTH = 48;
 export const MIN_PLATFORM_HEIGHT = 16;
+/** 一道分隔线（矮于 MIN_PLATFORM_HEIGHT）至少这么长才当台面 */
+export const MIN_RULE_WIDTH = 120;
 /** walkableSegments 中短于该值的段丢弃 */
 export const MIN_SEGMENT_PX = 12;
 /** 距视口多远以内的元素算“附近”（以视口高度为单位，对应 IntersectionObserver rootMargin 50%） */
@@ -55,3 +57,7 @@ export const GROUND_ID: string = 'pawge:ground';
 export const GROUND_KEEP_CLEAR_BAND_PX = 96;
 /** 断开后剩下的地面窄于这个宽度就不要了：放不下一只宠物再留点空，站上去会贴着旁边的留白区（例如卡片网格两边的页边） */
 export const GROUND_MIN_SEGMENT_PX = 120;
+/** 画面里的台面被浮在上面的东西盖着、或者周围一直在变：隔这么久再核对一次边 */
+export const EDGE_RECHECK_MS = 500;
+/** 滚动停下这么久才算停稳，再核对已经核对过的边 */
+export const EDGE_SETTLE_MS = 200;

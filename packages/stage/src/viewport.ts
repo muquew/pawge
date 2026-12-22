@@ -18,8 +18,10 @@ function same(a: StageViewportInfo, b: StageViewportInfo): boolean {
 /** 读取当前视口信息；坐标以布局视口为准（蓝图第 2 章不变量） */
 export function measureViewport(win: Window): StageViewportInfo {
   const doc = win.document;
-  const width = doc.documentElement.clientWidth || win.innerWidth;
-  const height = doc.documentElement.clientHeight || win.innerHeight;
+  // 没写 doctype 的老页面（怪异模式）：documentElement 的 clientHeight 是整页的高，视口要问 body（scrollingElement）
+  const root = doc.scrollingElement ?? doc.documentElement;
+  const width = root.clientWidth || win.innerWidth;
+  const height = root.clientHeight || win.innerHeight;
   const vv = win.visualViewport;
   const visible = vv ? { x: vv.offsetLeft, y: vv.offsetTop, width: vv.width, height: vv.height } : { x: 0, y: 0, width, height };
   return {

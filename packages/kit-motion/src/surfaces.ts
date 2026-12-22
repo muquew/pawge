@@ -80,6 +80,9 @@ const HEADROOM_GAP_PX = 4;
  */
 const HEADROOM_TOP_SLACK_PX = 4;
 
+/** 一行字刚从窗口底边露出这么一点，还看不出是什么字：不为它把整条窗口下沿让出来 */
+const PEEKING_WORD_PX = 12;
+
 /** 看得见的字：标题、代码、按钮（一行高的），以及没有外框的正文块（感知只按字的范围给它们台面，两侧不能爬） */
 export function isWords(q: Platform): boolean {
   if (q.perch === 'never') return false;
@@ -93,9 +96,9 @@ export function wordRects(page: PageSnapshot): Array<Platform['rect']> {
   return [...page.platforms.flatMap((q) => (isWords(q) || q.perch === 'never' ? (q.lines ?? [q.rect]) : [])), ...(page.bareText ?? [])];
 }
 
-/** 有外框的东西（卡片、图片、分隔线）：身子跨在它的边上就像半截插在卡片里 */
-function isBox(q: Platform): boolean {
-  return q.semantic !== 'edge' && q.perch !== 'never' && !q.isFixed && !isWords(q);
+/** 有外框的东西（卡片、图片、分隔线、量出了字的范围的代码块）：身子跨在它的边上就像半截插在卡片里 */
+export function isBox(q: Platform): boolean {
+  return q.semantic !== 'edge' && q.perch !== 'never' && !q.isFixed && (!isWords(q) || (q.semantic === 'code' && q.framed === true && q.lines !== undefined));
 }
 
 const headroomCache = new WeakMap<ReadonlyArray<Platform>, { h: number; hw: number; bare: PageSnapshot['bareText']; zones: PageSnapshot['avoidZones']; out: Platform[] }>();
@@ -131,7 +134,7 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
       // 只算整个在台面顶边上方的字（把台面包在里面的外层文字块不算：那是台面自己所在的地方）
       // 窗口下沿没有“里面”：被窗口底边切掉半截的一大段字也在身子后面，照样让开
       const bottom = w.rect.y + w.rect.height;
-      if (w.of === p || (p.semantic === 'edge' ? w.rect.y >= top : bottom > top + 1) || bottom <= head + w.slack) continue;
+      if (w.of === p || (p.semantic === 'edge' ? w.rect.y > top - PEEKING_WORD_PX : bottom > top + 1) || bottom <= head + w.slack) continue;
       cuts.push([w.rect.x - pad, w.rect.x + w.rect.width + pad]);
     }
     if (p.semantic !== 'edge') {

@@ -38,6 +38,15 @@ export interface VisibleEdges {
   readonly right: boolean;
 }
 
+/**
+ * 一个元素核对到哪一点了。问浏览器“这一点叠着什么”不便宜（低端手机、Safari 上一整个元素要好几毫秒），
+ * 一片时间不够就停在这儿，下一片接着问。`key` 是取点的位置：框变了、露出的范围变了就从头来
+ */
+export interface ProbeProgress {
+  key: string;
+  readonly seen: boolean[];
+}
+
 type Style = CSSStyleDeclaration;
 
 function splitTop(list: string): string[] {
@@ -249,6 +258,22 @@ function paintedBox(el: Element, style: Style, r: DOMRect): { readonly x0: numbe
   return { x0: r.left + (r.width - w) / 2, x1: r.left + (r.width + w) / 2, y0: r.top + (r.height - h) / 2 };
 }
 
+const SIDES = ['Top', 'Bottom', 'Left', 'Right'] as const;
+
+/** 元素自己画的底和四边 */
+interface Look {
+  readonly color: RGBA;
+  readonly picture: boolean;
+  readonly borders: ReadonlyArray<{ readonly side: Side; readonly width: number; readonly color: RGBA }>;
+}
+
+interface ProbePoint {
+  readonly side: Side;
+  readonly out: { readonly x: number; readonly y: number };
+  readonly inside: { readonly x: number; readonly y: number };
+  readonly line: { readonly x: number; readonly y: number };
+}
+
 /** 逐点核对一个元素的边：只对画面里的元素有效（浏览器只答得出视口里某一点叠着哪些元素） */
 export class EdgeProbe {
   readonly #win: Window;
@@ -258,6 +283,9 @@ export class EdgeProbe {
   readonly #bodyIsCanvas: boolean;
   readonly #rects = new Map<Element, DOMRect>();
   readonly #opacity = new Map<Element, number>();
+  readonly #looks = new Map<Element, Look | null>();
+  /** 正在核对的那个元素四边的投影 */
+  #shadows: { el: Element | null } & Partial<Record<Side, ReturnType<typeof shadowAt>>> = { el: null };
 
   /** 一次核对用一个：里面缓存着这一刻量到的框。`base` 是浏览器自己的底色（浅色主题白、深色主题黑） */
   constructor(win: Window, styleOf: (el: Element) => Style, base: RGBA) {
@@ -272,9 +300,17 @@ export class EdgeProbe {
 
   /**
    * `clip`：祖先裁剪后看得见的范围；`boxed`：扫描时粗算它自己画了框；`sides`：要不要也看两侧。
-   * 上沿不在画面里时返回 null（这会儿答不出）
+   * 上沿不在画面里时返回 null（这会儿答不出）；每问完一点看一眼 `late`，时间用完返回 'more'，下回带着同一个 `progress` 接着来
    */
-  probe(el: Element, clip: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }, vp: { readonly width: number; readonly height: number }, boxed: boolean, sides: boolean): VisibleEdges | null {
+  probe(
+    el: Element,
+    clip: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+    vp: { readonly width: number; readonly height: number },
+    boxed: boolean,
+    sides: boolean,
+    progress: ProbeProgress,
+    late: () => boolean,
+  ): VisibleEdges | 'more' | null {
     const r = this.#rect(el);
     const style = this.#styleOf(el);
     const painted = paintedBox(el, style, r);
@@ -289,11 +325,29 @@ export class EdgeProbe {
     const cell = (x1 - x0) / n;
     const border = borderOf(style, 'Top')?.width ?? 0;
     const inside = Math.min(r.top + border + INSIDE_GAP_PX, r.top + Math.max(0.5, r.height - 0.5), vp.height - 1);
+    const left = sides ? this.#sidePoints(style, r, 'Left', clip, vp) : [];
+    const right = sides ? this.#sidePoints(style, r, 'Right', clip, vp) : [];
+    const points: ProbePoint[] = [];
+    for (let i = 0; i < n; i++) {
+      const x = x0 + cell * (i + 0.5);
+      points.push({ side: 'Top', out: { x, y: r.top - OUTSIDE_GAP_PX }, inside: { x, y: inside }, line: { x, y: r.top + 0.5 } });
+    }
+    points.push(...left, ...right);
+    // 只看相对元素自己的位置：整页滚动时接得上
+    const key = [x0 - r.left, x1 - r.left, r.width, r.height, points.length].map(Math.round).join();
+    if (progress.key !== key) {
+      progress.key = key;
+      progress.seen.length = 0;
+    }
+    const seen = progress.seen;
+    for (const p of points.slice(seen.length)) {
+      seen.push(this.#differs(el, style, p.side, p.out, p.inside, p.line));
+      if (seen.length < points.length && late()) return 'more';
+    }
     const runs: Array<[number, number]> = [];
     let hits = 0;
     for (let i = 0; i < n; i++) {
-      const x = x0 + cell * (i + 0.5);
-      if (!this.#differs(el, style, 'Top', { x, y: r.top - OUTSIDE_GAP_PX }, { x, y: inside }, { x, y: r.top + 0.5 })) continue;
+      if (seen[i] !== true) continue;
       hits++;
       // 两头的格子一直算到元素自己的边（圆角由台面几何另外缩进）
       const a = (i === 0 ? painted.x0 : x0 + cell * i) - r.left;
@@ -304,25 +358,24 @@ export class EdgeProbe {
     }
     // 自己没画框、靠里面的东西显出边来的（表格、插图）：大半条都有才算，零星碰上一根线条的不算
     if (!boxed && hits < n * 0.6) runs.length = 0;
-    return { top: runs, left: sides && this.#side(el, style, r, 'Left', clip, vp), right: sides && this.#side(el, style, r, 'Right', clip, vp) };
+    const wall = (from: number, count: number): boolean => seen.slice(from, from + count).filter(Boolean).length >= 2;
+    return { top: runs, left: wall(n, left.length), right: wall(n + left.length, right.length) };
   }
 
-  #side(el: Element, style: Style, r: DOMRect, side: 'Left' | 'Right', clip: { readonly y: number; readonly height: number }, vp: { readonly width: number; readonly height: number }): boolean {
+  #sidePoints(style: Style, r: DOMRect, side: 'Left' | 'Right', clip: { readonly y: number; readonly height: number }, vp: { readonly width: number; readonly height: number }): ProbePoint[] {
     const dir = side === 'Left' ? -1 : 1;
     const at = side === 'Left' ? r.left : r.right;
     const outX = at + dir * OUTSIDE_GAP_PX;
     // 贴着窗口边：那儿没有边，只有窗口自己
-    if (outX < 0 || outX >= vp.width) return false;
+    if (outX < 0 || outX >= vp.width) return [];
     const border = borderOf(style, side)?.width ?? 0;
     const y0 = Math.max(r.top, clip.y, 0);
     const y1 = Math.min(r.bottom, clip.y + clip.height, vp.height);
-    if (y1 - y0 < 8) return false;
-    let seen = 0;
-    for (const f of SIDE_PROBES) {
+    if (y1 - y0 < 8) return [];
+    return SIDE_PROBES.map((f) => {
       const y = y0 + (y1 - y0) * f;
-      if (this.#differs(el, style, side, { x: outX, y }, { x: at - dir * (border + INSIDE_GAP_PX), y }, { x: at - dir * 0.5, y })) seen++;
-    }
-    return seen >= 2;
+      return { side, out: { x: outX, y }, inside: { x: at - dir * (border + INSIDE_GAP_PX), y }, line: { x: at - dir * 0.5, y } };
+    });
   }
 
   /** 紧挨着边的外面、边线上、里面三处颜色分得开吗 */
@@ -336,13 +389,14 @@ export class EdgeProbe {
     const a = this.#paint(outStack, out.x + k.x, out.y + k.y);
     const b = this.#paint(inStack, inside.x, inside.y);
     const l = this.#paint(inStack, line.x, line.y);
-    const shadow = shadowAt(style, side);
+    const shadow = this.#shadow(el, style, side);
     const o = this.#fade(el);
     // 自己的投影落在外面；外面那点要是被别的东西盖着，投影也看不见
     const under = outStack[0];
     const outside = under === undefined || under.contains(el) ? over(faded(shadow.outer, o), a.color) : a.color;
-    // 图片、内嵌页面画在自己的内阴影上面，内阴影看不见
-    const edge = over(faded(b.picture === el ? [0, 0, 0, 0] : shadow.inner, o), l.color);
+    // 图片、内嵌页面画在自己的内阴影上面，内阴影看不见；整个框被别的东西（提示条、弹窗）盖着的也看不见
+    const covered = b.picture === el || !el.contains(inStack[0] ?? el);
+    const edge = over(faded(covered ? [0, 0, 0, 0] : shadow.inner, o), l.color);
     if (b.picture !== null && b.picture !== a.picture) {
       if (fullyPainted(b.picture, this.#styleOf(b.picture))) return true;
       // 图片四周可能是透明的，看它有没有描边、投影
@@ -390,37 +444,52 @@ export class EdgeProbe {
     for (let i = els.length - 1; i >= 0; i--) {
       const e = els[i];
       if (!e) continue;
-      const tag = e.tagName.toUpperCase();
       const r = this.#rect(e);
       if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
-      if (tag === 'HTML' || (tag === 'BODY' && this.#bodyIsCanvas)) continue;
-      const style = this.#styleOf(e);
+      const look = this.#look(e);
+      if (!look) continue;
       const o = this.#fade(e);
       if (o <= 0.02) continue;
-      if (isShape(e)) {
-        const c = shapeColor(style);
-        if (c) put(c, o);
-        else {
-          picture = e;
-          color = PICTURE_GREY;
-        }
-        continue;
-      }
-      const f = fillOf(style, true);
-      put(f.color, o);
-      // svg 自己是透明的，点得中里面的图形才算画了东西
-      if (f.picture || tag === 'IMG' || tag === 'CANVAS' || tag === 'VIDEO' || tag === 'IFRAME') {
+      put(look.color, o);
+      if (look.picture) {
         picture = e;
         color = PICTURE_GREY;
       }
-      for (const side of ['Top', 'Bottom', 'Left', 'Right'] as const) {
+      for (const { side, width, color: line } of look.borders) {
         const depth = side === 'Top' ? y - r.top : side === 'Bottom' ? r.bottom - y : side === 'Left' ? x - r.left : r.right - x;
-        if (depth < 0 || depth > 12) continue;
-        const b = borderOf(style, side);
-        if (b && depth < b.width) put(b.color, o);
+        if (depth >= 0 && depth <= 12 && depth < width) put(line, o);
       }
     }
     return { color, picture };
+  }
+
+  #shadow(el: Element, style: Style, side: Side): ReturnType<typeof shadowAt> {
+    if (this.#shadows.el !== el) this.#shadows = { el };
+    return (this.#shadows[side] ??= shadowAt(style, side));
+  }
+
+  /** 元素自己画了什么；画布（html、铺满整页的 body）另算，返回 null。同一层底被问到很多次，只读一次样式 */
+  #look(el: Element): Look | null {
+    let look = this.#looks.get(el);
+    if (look === undefined) this.#looks.set(el, (look = this.#lookOf(el)));
+    return look;
+  }
+
+  #lookOf(el: Element): Look | null {
+    const tag = el.tagName.toUpperCase();
+    if (tag === 'HTML' || (tag === 'BODY' && this.#bodyIsCanvas)) return null;
+    const style = this.#styleOf(el);
+    if (isShape(el)) {
+      const c = shapeColor(style);
+      return { color: c ?? [0, 0, 0, 0], picture: c === null, borders: [] };
+    }
+    const f = fillOf(style, true);
+    const borders = SIDES.flatMap((side) => {
+      const b = borderOf(style, side);
+      return b ? [{ side, ...b }] : [];
+    });
+    // svg 自己是透明的，点得中里面的图形才算画了东西
+    return { color: f.color, picture: f.picture || tag === 'IMG' || tag === 'CANVAS' || tag === 'VIDEO' || tag === 'IFRAME', borders };
   }
 
   #rect(el: Element): DOMRect {

@@ -1,6 +1,6 @@
 import type { EntityId, PageSnapshot, PlatformMaterial, PlatformSemantic, Rect2D } from '@pawge/contracts';
 import { MIN_SEGMENT_PX } from './constants.js';
-import type { EdgeRuns, VisibleEdges } from './edges.js';
+import type { EdgeRuns, ProbeProgress, VisibleEdges } from './edges.js';
 
 type AvoidReason = PageSnapshot['avoidZones'][number]['reason'];
 type DomCaps = PageSnapshot['platforms'][number]['domCapabilities'];
@@ -32,6 +32,8 @@ export interface PlatformInfo {
    * 快照里的 rect 只是字的外框，身子、气泡照它让开。null 表示照元素框算（有可见外框）
    */
   readonly ink: Ink | null;
+  /** 有外框的代码块里字实际占的范围：四周的留白、短的末行后面没有字，身子伸过去不算挡字（PageSnapshot.lines） */
+  readonly inner: Ink | null;
 }
 
 /** 字的范围（相对元素框左上角）：整块 l / t / r / b，第一行 fl / fr，最后一行的左右 ll / lr 和顶边 lt */
@@ -137,15 +139,19 @@ export interface Entity {
    * 当不了台面的字（太窄、太矮，或不是段落类标签又没有外框）：字的范围，相对元素框左上角。
    * 只用来让宠物的身子和气泡别压住它（PageSnapshot.bareText），不站、不当目标
    */
-  bareText: Ink | null;
+  bareText: ReadonlyArray<Ink> | null;
+  /** bareText 只量了元素自己直接写着的字（高的容器），里面的块各记各的 */
+  bareLoose: boolean;
   occluder: OccluderInfo | null;
   avoid: AvoidReason | null;
   /** 上沿和两侧哪些看得见（进了画面才核对得出，见 edges.ts）；null 表示还没核对过 */
   edges: VisibleEdges | null;
   /** 核对之后它或它周围变过，要再核对；上一次的结果在那之前照用 */
   edgesStale: boolean;
-  /** 上一次核对的时刻 */
+  /** 上一次核对完的时刻 */
   edgesAt: number;
+  /** 这一次核对到哪一点了 */
+  readonly edgesProgress: ProbeProgress;
   near: boolean;
   dirty: boolean;
   /** 所在的最近 sticky 祖先实体：它吸附时额外的位移要带给子树 */

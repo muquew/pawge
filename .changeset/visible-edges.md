@@ -23,9 +23,8 @@
 - Pages without a doctype report the window's height as the viewport, not the whole page's.
 - Speech bubbles keep off sticky headers.
 - With no clear ledge in view, the official pets hop up from below and stand on the window's bottom edge where no words
-  are, instead of staying away until you scroll. If even that edge is all words they accept a ledge where the body
-  crosses a card's border but still covers no text, and otherwise wait off screen. On first opening such a page one pet
-  shows itself where it covers the least.
+  are, instead of staying away until you scroll. If even that edge is all words they take a spot where the body covers
+  next to no text (6% at most), and otherwise wait off screen until the page moves.
 - A pet that finds out, once the page has been read, that its ledge is under a line of text moves off it.
 - Pets no longer chase a place that has been scrolled out of the window.
 - `PageSnapshot.platforms[].lines`: a paragraph's short last line is reported on its own, so the space after it is free.
@@ -34,3 +33,12 @@
   (`PageSnapshot.viewport.top` / `bottom`), not of the larger layout viewport.
 - Small elements a site names as a target are found even when they are too small to stand on.
 - A line with a `{verb}` placeholder is never spoken with the placeholder showing.
+- All the words on a page are found: big headings that aren't heading tags, prices and other text written straight into
+  a card, text in notices and dialogs, dialogs hung in a tiny or off-screen wrapper, and everything below the first
+  screen on pages with `html, body { height: 100% }`.
+- A framed code block reports where its text is (`lines`); its padding is free.
+- A card's edge that lies under a cookie notice or another overlay is no longer a ledge.
+- Two pets no longer stay drawn on top of each other: after a few seconds one of them moves, and two waiting off screen
+  come back one after the other.
+- Checking edges is spread over idle slices and backs off on pages that change all the time, so one scan stays within
+  its budget on slower engines.

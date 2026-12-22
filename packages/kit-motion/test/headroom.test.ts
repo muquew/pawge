@@ -109,6 +109,20 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
     expect(segsOf(withHeadroom(snap, 95, 42), 'ground')).toEqual([[0, 250 - 46], [1030 + 46, 1280]]);
   });
 
+  it('有外框的代码块只有写着字的那几行算字：窗口下沿上头顶伸进它的留白照样站；别的台面上身子不跨在它的边上', () => {
+    const code = platform('code', { x: 20, y: 600, width: 372, height: 120 }, { semantic: 'code', framed: true, lines: [{ x: 40, y: 620, width: 332, height: 60 }] });
+    const snap = createSnapshot({ width: 412, platforms: [ground, code] });
+    expect(segsOf(withHeadroom(snap, 95, 42), 'ground')).toEqual([[0, 412]]);
+    const near = createSnapshot({ width: 412, platforms: [ground, code, platform('card', { x: 20, y: 780, width: 372, height: 200 })] });
+    expect(segsOf(withHeadroom(near, 95, 42), 'card')).toEqual([]);
+  });
+
+  it('一行字刚从窗口底边露出几像素：窗口下沿不为它让开；露出一整行了才让', () => {
+    const peek = (y: number) => createSnapshot({ width: 412, platforms: [ground], bareText: [{ x: 40, y, width: 332, height: 40 }] });
+    expect(segsOf(withHeadroom(peek(792), 95, 42), 'ground')).toEqual([[0, 412]]);
+    expect(covers(segsOf(withHeadroom(peek(780), 95, 42), 'ground'), 40, 372)).toBe(false);
+  });
+
   it('段落末行短：台面只在有字的那一截断开；overBoxes 时不管卡片的边', () => {
     const para = platform('para', { x: 20, y: 440, width: 372, height: 80 }, { semantic: 'text', framed: false, climbLeft: false, climbRight: false, walkableSegments: [], lines: [{ x: 20, y: 440, width: 372, height: 20 }, { x: 20, y: 460, width: 100, height: 60 }] });
     const rule = platform('rule', { x: 20, y: 540, width: 372, height: 2 });

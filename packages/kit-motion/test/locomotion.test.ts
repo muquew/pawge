@@ -1017,7 +1017,7 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(runUntil(l, full, vp, (s) => s.y > 801 || s.stance !== 'grounded', { maxSec: 4 }).ok).toBe(false);
     });
 
-    it('出生时认出了一部分台面、先站在窗口下沿上，随后才认出满屏是字、没有一处不压字：换到压字最少的地方，不沉下去再也不露面', () => {
+    it('出生时认出了一部分台面、先站在窗口下沿上，随后才认出满屏是字、没有一处不压字：不留在字前面，等滚到有地方再露面', () => {
       const lines = [100, 180, 260, 340, 420, 500, 580, 660].map((y) => platform(`w${y}`, { x: 40, y, width: 1200, height: 60 }, { semantic: 'text', framed: false, climbLeft: false, climbRight: false, walkableSegments: [] }));
       const last = platform('last', { x: 40, y: 740, width: 1200, height: 24 }, { semantic: 'text', framed: false, climbLeft: false, climbRight: false, walkableSegments: [] });
       const cut = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false, isFixed: true, walkableSegments: [] });
@@ -1027,8 +1027,10 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       l.spawn(early, [], vp);
       expect(runUntil(l, early, vp, (s) => s.stance === 'grounded', { maxSec: 5 }).state.anchorPlatformId).toBe(ground.id);
       const full = createSnapshot({ platforms: [cut, ...lines.slice(0, 7), last], walls: [] });
-      runUntil(l, full, vp, () => false, { maxSec: 6 });
-      expect(runUntil(l, full, vp, (s) => s.y > 801 || s.stance !== 'grounded', { maxSec: 4 }).ok).toBe(false);
+      runUntil(l, full, vp, () => false, { maxSec: 4 });
+      expect(runUntil(l, full, vp, (s) => s.y <= 800, { maxSec: 6 }).ok).toBe(false);
+      const open = createSnapshot({ platforms: [ground, lines[0] as (typeof lines)[number], platform('shelf', { x: 200, y: 620, width: 700, height: 30 })], walls: [] });
+      expect(runUntil(l, open, vp, (s) => s.stance === 'grounded', { maxSec: 5 }).ok).toBe(true);
     });
 
     it('放下的那一刻窗口下沿挪了位置（双指放大）、可见区里什么也没有：错过了下沿也马上回来，不等到下一次滚动', () => {
@@ -1109,6 +1111,50 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(runUntil(l, snap, vp, (s) => s.y > 801, { maxSec: 5, peers }).ok).toBe(false);
   });
 
+  describe('两只官方宠物', () => {
+    const two = (): [MotionLocomotion, MotionLocomotion] => [createMotionLocomotion({ heightPx: 72, random: seededRandom(3), params: { climbViewportWalls: false } }), createMotionLocomotion({ heightPx: 72, random: seededRandom(4), params: { climbViewportWalls: false } })];
+    /** 两只一起走 sec 秒，返回最长叠在一起（两只都站着、中心隔不到 sep）多少秒 */
+    const together = (pair: [MotionLocomotion, MotionLocomotion], snap: PageSnapshot, sec: number, sep = 30): number => {
+      const vp = viewportFor(snap);
+      let run = 0;
+      let longest = 0;
+      for (let i = 0; i < sec * 60; i++) {
+        const [a, b] = [pair[0].getState(), pair[1].getState()];
+        pair[0].step(1 / 60, snap, [peer('b', b)], vp);
+        pair[1].step(1 / 60, snap, [peer('a', a)], vp);
+        const [p, q] = [pair[0].getState(), pair[1].getState()];
+        run = p.stance === 'grounded' && q.stance === 'grounded' && Math.abs(p.y - q.y) < 30 && Math.abs(p.x - q.x) < sep ? run + 1 / 60 : 0;
+        longest = Math.max(longest, run);
+      }
+      return longest;
+    };
+
+    it('脚下只有一小截能站、两只叠在一起让不开：过几秒其中一只换个地方，不一直画在同一处', () => {
+      const perch = platform('perch', { x: 600, y: 300, width: 60, height: 40 }, { climbLeft: false, climbRight: false });
+      const shelf = platform('shelf', { x: 200, y: 460, width: 300, height: 30 }, { climbLeft: false, climbRight: false });
+      const pair = two();
+      const alone = createSnapshot({ platforms: [ground, perch], walls: [] });
+      for (const l of pair) standOn(l, alone, 'perch');
+      expect(together(pair, createSnapshot({ platforms: [ground, perch, shelf], walls: [] }), 10)).toBeLessThan(5);
+      const [a, b] = pair.map((l) => l.getState());
+      expect(a?.stance === 'grounded' && b?.stance === 'grounded' && a.anchorPlatformId !== b.anchorPlatformId).toBe(true);
+    });
+
+    it('两只都等在画外、同一刻等到了地方：前后脚回来，不落在同一处', () => {
+      const words = platform('w', { x: 0, y: 700, width: 1280, height: 60 }, { walkableSegments: [], semantic: 'text', framed: false, climbLeft: false, climbRight: false });
+      const cut = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { walkableSegments: [], semantic: 'edge', isFixed: true });
+      const full = createSnapshot({ platforms: [cut, words], walls: [] });
+      const open = createSnapshot({ platforms: [cut, words, platform('shelf', { x: 100, y: 400, width: 1000, height: 30 })], walls: [] });
+      for (let seed = 1; seed <= 6; seed++) {
+        const pair: [MotionLocomotion, MotionLocomotion] = [createMotionLocomotion({ heightPx: 72, random: seededRandom(seed), params: { climbViewportWalls: false } }), createMotionLocomotion({ heightPx: 72, random: seededRandom(seed + 50), params: { climbViewportWalls: false } })];
+        for (const l of pair) l.spawn(full, [], viewportFor(full));
+        together(pair, full, 4);
+        expect(together(pair, open, 5)).toBeLessThan(0.3);
+        expect(pair.every((l) => l.getState().stance === 'grounded')).toBe(true);
+      }
+    });
+  });
+
   describe('整页全是字，没有一处站上去不压字的台面', () => {
     // 两行字各占满一整排，卡片的上沿离上面那行字只有 20px：站上去身子一定压着字
     const words = (name: string, y: number): ReturnType<typeof platform> => platform(name, { x: 0, y, width: 1280, height: 60 }, { walkableSegments: [], semantic: 'text', framed: false, climbLeft: false, climbRight: false });
@@ -1175,6 +1221,31 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(r.ok).toBe(true);
       expect(r.state.x).toBeGreaterThan(460 + 20);
       expect(runUntil(l, () => full, vp, (s) => s.anchorPlatformId !== id('two'), { maxSec: 4 }).ok).toBe(false);
+    });
+
+    it('没有一处完全空着，有一处身子只擦着一点字：站到那儿，不在字前面来回走；压得多的地方不去', () => {
+      const covered = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { walkableSegments: [], semantic: 'edge', isFixed: true });
+      // 底边上方只空出 52px 宽的一条：身子两边各擦着一点字
+      const left = platform('l', { x: 0, y: 740, width: 600, height: 40 }, { walkableSegments: [], semantic: 'text', framed: false, climbLeft: false, climbRight: false });
+      const right = platform('r', { x: 652, y: 740, width: 628, height: 40 }, { walkableSegments: [], semantic: 'text', framed: false, climbLeft: false, climbRight: false });
+      const full = createSnapshot({ platforms: [covered, words('a', 250), words('b', 420), left, right], walls: [] });
+      const vp = viewportFor(full);
+      const l = official();
+      l.spawn(full, [], vp);
+      const r = runUntil(l, () => full, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === covered.id, { maxSec: 6 });
+      expect(r.ok).toBe(true);
+      expect(Math.abs(r.state.x - 626)).toBeLessThan(12);
+      l.moveToPoint(200);
+      expect(runUntil(l, () => full, vp, (s) => Math.abs(s.x - 626) > 14 || s.y > 801, { maxSec: 5 }).ok).toBe(false);
+    });
+
+    it('一行字刚从窗口底边露出几像素：不为它让出整条下沿，照样进来站着', () => {
+      const text = platform('t', { x: 100, y: 794, width: 1080, height: 46 }, { walkableSegments: [], semantic: 'heading', framed: false, climbLeft: false, climbRight: false });
+      const snap = createSnapshot({ platforms: [ground, words('a', 250), text], walls: [] });
+      const vp = viewportFor(snap);
+      const l = official();
+      l.spawn(createSnapshot({ platforms: [], walls: [] }), [], vp);
+      expect(runUntil(l, () => snap, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === ground.id, { maxSec: 5 }).ok).toBe(true);
     });
 
     it('在页面开头被带出了画：没人滚动也不会一直等在画外，回来站在窗口下沿没有字的地方，不去压着字', () => {

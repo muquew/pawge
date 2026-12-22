@@ -432,6 +432,75 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect(r.platformOf($('#words'))?.framed).toBe(false);
   });
 
+  it('卡片顶上只有一条高光（内阴影）、整个被提示条盖着：看不见，不能站；提示条收走后照站', async () => {
+    fixture(`
+      <div id="shiny" style="position:absolute;left:100px;top:200px;width:500px;height:200px;box-shadow:rgba(0,0,0,0.6) 0 1px 0 0 inset"></div>
+      <div id="notice" style="position:fixed;left:60px;top:120px;width:600px;height:320px;background:#202020;color:#fff"></div>`);
+    r = rig();
+    await r.settle(700);
+    expect(segs('#shiny')).toEqual([]);
+    $('#notice').remove();
+    await r.until(() => segs('#shiny').length === 1);
+  });
+
+  it('有外框的代码块：字只算到写着的地方（lines），四周的留白、短的末行后面不算；台面还是整个框', async () => {
+    fixture(`<pre id="code" style="width:320px;margin:40px;padding:20px;background:#111;color:#fff;font:14px/20px monospace;box-sizing:border-box">const pawge = create({ pets });
+go();</pre>`);
+    r = rig();
+    await r.until(() => segs('#code').length === 1);
+    const box = rectOf($('#code'));
+    const lines = r.platformOf($('#code'))?.lines ?? [];
+    expect(lines.length).toBe(2);
+    for (const t of lines) {
+      expect(t.x).toBeGreaterThanOrEqual(box.x + 19);
+      expect(t.y).toBeGreaterThanOrEqual(box.y + 19);
+      expect(t.y + t.height).toBeLessThanOrEqual(box.y + box.height - 19);
+    }
+    expect(lines[1]?.width).toBeLessThan(60);
+    expect(r.platformOf($('#code'))?.rect.width).toBeCloseTo(box.width, 0);
+  });
+
+  it('不是段落标签的大标题、标题下面的价钱、浮在页面上的提示里的字：都算字，身子让开', async () => {
+    fixture(`
+      <div id="hero" style="position:absolute;left:40px;top:40px;width:420px;font:700 60px/64px sans-serif">Big words on two lines</div>
+      <div id="card" style="position:absolute;left:40px;top:190px;width:200px;padding:20px 0;border:1px solid #999;text-align:center"><h5 style="margin:0 0 30px">Fancy item</h5>$40.00 to $80.00</div>
+      <div id="notice" style="position:fixed;left:40px;bottom:0;width:80%;height:60vh;background:#fff;border:1px solid #333"><div id="said" style="font:16px/20px sans-serif;height:140px">We keep a few cookies.</div></div>`);
+    r = rig();
+    const covered = (el: Element): boolean => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const q = [...range.getClientRects()].at(-1);
+      if (!q) return false;
+      const x = (q.left + q.right) / 2;
+      const y = (q.top + q.bottom) / 2;
+      return (r?.p.getSnapshot().bareText ?? []).some((t) => x > t.x && x < t.x + t.width && y > t.y && y < t.y + t.height);
+    };
+    await r.until(() => covered($('#hero')) && covered($('#card')) && covered($('#said')));
+  });
+
+  it('html、body 写死一屏高、内容长得多：滚下去好几屏，页面上的东西照样认得', async () => {
+    fixture(`<div id="screen" style="height:100vh"><div style="height:3000px"></div><div id="deep" style="${CARD}">card</div><p id="words">Words far down the page.</p></div>`);
+    const spacer = document.createElement('div');
+    spacer.style.height = '2600px';
+    document.body.append(spacer);
+    r = rig();
+    try {
+      window.scrollTo(0, 2900);
+      await r.until(() => segs('#deep').length === 1 && r?.platformOf($('#words')) !== undefined);
+    } finally {
+      window.scrollTo(0, 0);
+      spacer.remove();
+    }
+  });
+
+  it('弹窗挂在页面末尾一个很小的空壳里：不因为空壳在画面外就漏掉它', async () => {
+    fixture(`
+      <div style="height:4000px"></div>
+      <div style="position:relative;height:0"><div id="shell" style="position:absolute;width:30px;height:30px"><div id="modal" style="position:fixed;inset:0;display:flex;align-items:flex-end"><div id="box" style="width:600px;height:240px;background:#fff;border:1px solid #333"><p id="said">We keep a few cookies.</p></div></div></div></div>`);
+    r = rig();
+    await r.until(() => segs('#box').length === 1 && r?.platformOf($('#said')) !== undefined);
+  });
+
   it('页面点名要宠物站的（data-pawge-perch="preferred"）照站', async () => {
     fixture(`<div id="stage" data-pawge-perch="preferred" style="width:300px;height:60px;margin:40px"></div>`);
     r = rig();
@@ -531,6 +600,8 @@ describe('回避区与敏感分级（蓝图 4.1 第 3、4 条）', () => {
     expect(groundSegments(vp, [], [r(200, 820, 600, 40)])).toEqual([[0, 200], [800, 1440]]);
     // 字离底边一个身高以上：不影响
     expect(groundSegments(vp, [], [r(200, 600, 600, 40)])).toEqual([[0, 1440]]);
+    // 刚从底边露出几像素、还看不出是什么字：不为它断开
+    expect(groundSegments(vp, [], [r(200, 893, 600, 40)])).toEqual([[0, 1440]]);
     // 整屏宽的段落压着底边：一段地面都不剩
     expect(groundSegments(vp, [], [r(20, 700, 1400, 260)])).toEqual([]);
     // 看得见的窗口在布局视口里平移了：按它的底边算

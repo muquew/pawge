@@ -9,6 +9,8 @@ export const SCAN_BUDGET_MS = 8;
 export const SCAN_FINISH_RESERVE_MS = 2;
 /** 一轮全量扫描最多测量的候选节点数 */
 export const MAX_CANDIDATES = 600;
+/** 名额用完后，画面里看得见的还接着量，到这么多为止 */
+export const MAX_ON_SCREEN_CANDIDATES = 2000;
 /** 平台的最小尺寸（CSS 像素） */
 export const MIN_PLATFORM_WIDTH = 48;
 export const MIN_PLATFORM_HEIGHT = 16;
@@ -62,9 +64,20 @@ export const SCROLLBAR_MAX_PX = 20;
  * 宠物沿底边走时不会停在它前面（最大的宠物站着约这么高）
  */
 export const GROUND_KEEP_CLEAR_BAND_PX = 96;
+/** 一行字刚从视口底边露出这么一点，还看不出是什么字：不为它断开地面 */
+export const PEEKING_WORD_PX = 12;
 /** 断开后剩下的地面窄于这个宽度就不要了：放不下一只宠物再留点空，站上去会贴着旁边的留白区（例如卡片网格两边的页边） */
 export const GROUND_MIN_SEGMENT_PX = 120;
 /** 画面里的台面被浮在上面的东西盖着、或者周围一直在变：隔这么久再核对一次边 */
 export const EDGE_RECHECK_MS = 500;
+/** 一直在变、核对结果却一直不变的页面，最久隔这么久核对一次 */
+export const EDGE_RECHECK_MAX_MS = 2000;
+/**
+ * 一片里核对边最多用到第几毫秒：一直在变的页面上几乎每片都要核对，回回用满整片，机器一忙就超出单次扫描的预算；
+ * 早点收手、分到多几片里做，反正画面里就那么几十个台面
+ */
+export const EDGE_SLICE_MS = 3;
+/** 扫描把一片时间用完了就不再核对边，最多连着让这么多片 */
+export const EDGE_WAIT_SLICES = 3;
 /** 滚动停下这么久才算停稳，再核对已经核对过的边 */
 export const EDGE_SETTLE_MS = 200;

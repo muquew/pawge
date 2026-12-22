@@ -16,6 +16,8 @@ export interface PageSnapshot {
   readonly frameId: number;
   readonly timestamp: number;
   readonly routeEpoch: number; // 每次 SPA 路由切换自增，纯数字零 URL 隐私泄露
+  /** 整页（窗口）滚动位置，和这一帧的各个 rect 同步。一下跳滚很远时旧台面会整批消失，靠它知道页面往哪边、走了多远 */
+  readonly scrollY?: number;
   readonly viewport: {
     readonly width: number;
     readonly height: number;

@@ -378,6 +378,10 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 
 /* ───────── home: residents (the dark stage) ───────── */
 .stage { position: relative; background: var(--stage); color: var(--on-stage); }
+/* the line is the panel's floor; on phones the panel is tight and the cards' own edges do the job */
+.stage .section-rule { border-top-color: rgb(255 255 255 / 0.34); }
+.stage:has(.section-rule) { padding-bottom: 40px; }
+@media (max-width: 860px) { .stage .section-rule { display: none; } }
 /* On the home page the dark stage is a framed panel set into the paper, not a slab that cuts across it */
 .home .stage { margin-inline: clamp(10px, 1.6vw, 24px); border-radius: clamp(22px, 2.4vw, 36px); }
 .stage .h2, .stage h2, .stage h3 { color: var(--on-stage); }
@@ -398,6 +402,13 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 img.pixel { max-width: none; image-rendering: pixelated; }
 .resident .art img.pixel, .pet-stage img.pixel { zoom: 5; }
 @media (max-width: 1000px) { .resident .art img.pixel, .pet-stage img.pixel { zoom: 4; } }
+/* On the home page the two cards and the floor line under them fit one laptop window: there is always a line in view to stand on */
+@media (min-width: 1001px) {
+  .home .resident { min-height: 0; padding-block: 36px 40px; }
+  .home .resident .art { padding-top: 0; }
+  .home .resident .art img.pixel { zoom: 4; }
+  .home .resident .art img:not(.pixel) { width: 288px; height: auto; }
+}
 @media (max-width: 420px) { .resident .art img.pixel, .pet-stage img.pixel { zoom: 3; } }
 .resident :is(h2, h3) { color: var(--on-stage); font-family: var(--font-display); font-size: clamp(34px, 3.6vw, 52px); line-height: 1; letter-spacing: -0.016em; font-weight: 700; }
 :lang(zh-CN) .resident :is(h2, h3) { font-weight: 400; letter-spacing: 0; }

@@ -870,6 +870,48 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(runUntil(l, snapAt, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('card'), { maxSec: 3 }).ok).toBe(true);
   });
 
+  describe('官方宠物遇上一下跳滚很远（页内链接、回到顶部）：旧台面当场就不在快照里了', () => {
+    const title = platform('title', { x: 0, y: 560, width: 900, height: 60 }, { semantic: 'heading', perch: 'never' });
+    const line = platform('line', { x: 0, y: 640, width: 1280, height: 16 });
+    const card = platform('card', { x: 200, y: 400, width: 500, height: 200 });
+    const before = createSnapshot({ platforms: [ground, card], walls: [], scrollY: 1000 });
+    const jump = (scrollY: number): { ys: number[]; end: LocomotionSnapshot; ok: boolean } => {
+      const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false } });
+      standOn(l, before, 'card');
+      const vp = viewportFor(before);
+      l.step(1 / 60, before, [], vp);
+      // 感知先丢掉旧台面，下一帧才扫到新的一屏
+      const blank = createSnapshot({ platforms: [ground], walls: [], scrollY });
+      const after = createSnapshot({ platforms: [ground, title, line], walls: [], scrollY });
+      const ys = [l.step(1 / 60, blank, [], vp).y];
+      const r = runUntil(l, after, vp, (s) => {
+        ys.push(s.y);
+        return s.stance === 'grounded' && !s.inTransit && s.anchorPlatformId === id('line');
+      }, { maxSec: 6 });
+      return { ys, end: r.state, ok: r.ok };
+    };
+
+    it('往下跳：跟着旧的一屏从上面出画，再回到新一屏里不压字的地方，不当场掉在标题上', () => {
+      const { ys, end, ok } = jump(4000);
+      expect(ys[0]).toBeLessThan(0);
+      expect(ok).toBe(true);
+      expect(end.x).toBeGreaterThan(900);
+    });
+
+    it('往回跳：从底边出画，再从底边跳回来', () => {
+      const { ys, end, ok } = jump(0);
+      expect(ys[0]).toBeGreaterThan(800);
+      expect(ok).toBe(true);
+      expect(end.x).toBeGreaterThan(900);
+    });
+
+    it('页面只滚了一点、台面是自己没了的：照常往下落，不出画', () => {
+      const { ys } = jump(1010);
+      expect(ys[0]).toBeGreaterThan(380);
+      expect(Math.max(...ys)).toBeLessThanOrEqual(801);
+    });
+  });
+
   describe('官方宠物被访客放下（climbViewportWalls: false）：怎么放都不会弄丢', () => {
     const own = (seed = 1): MotionLocomotion => createMotionLocomotion({ heightPx: 72, random: seededRandom(seed), params: { climbViewportWalls: false } });
     /** 在 (x, y) 松手，跟到站稳在 target 上；返回途中有没有掉出窗口底边 */

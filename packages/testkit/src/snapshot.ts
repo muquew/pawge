@@ -40,6 +40,7 @@ export interface SnapshotInit {
   readonly signals?: Partial<PageSnapshot['signals']>;
   readonly viewport?: Partial<PageSnapshot['viewport']>;
   readonly routeEpoch?: number;
+  readonly scrollY?: number;
   readonly frameId?: number;
   readonly timestamp?: number;
 }
@@ -56,6 +57,7 @@ export function createSnapshot(init: SnapshotInit = {}): PageSnapshot {
     frameId: init.frameId ?? 0,
     timestamp: init.timestamp ?? 0,
     routeEpoch: init.routeEpoch ?? 0,
+    ...(init.scrollY === undefined ? {} : { scrollY: init.scrollY }),
     viewport: { width, height, dpr: init.dpr ?? 1, theme: 'light', modalActive: false, modalMinZIndex: null, ...init.viewport },
     scrollContainers: [],
     platforms,

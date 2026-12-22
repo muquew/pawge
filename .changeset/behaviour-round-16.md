@@ -2,6 +2,7 @@
 "@pawge/kit-motion": minor
 "@pawge/kit-skills": minor
 "@pawge/contracts": minor
+"@pawge/perception": minor
 "@pawge/pet-chameleon": minor
 ---
 
@@ -17,3 +18,5 @@ However you put a pet down, it stays with you, and a trick either happens or say
 - New `SkillDefinition.leavesTarget`: the skill steps off its target before touching it, so it can be cast on the very
   thing the pet is standing on. The chameleon's tongue tricks and Badge Heist use it.
 - A skill that ends while still on its way (it couldn't reach its target) is reported as interrupted, not complete.
+- New optional `PageSnapshot.scrollY`. When the page jumps a long way at once (an in-page link, back to top), the pet
+  leaves with the part of the page it stood on and comes back in, instead of dropping on the spot onto the new heading.

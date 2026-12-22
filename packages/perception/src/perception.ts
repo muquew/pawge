@@ -727,6 +727,7 @@ export class DomPerception implements PerceptionController {
       frameId: this.#frameId,
       timestamp: nowMs,
       routeEpoch: this.#routeEpoch,
+      scrollY: this.#winY,
       viewport,
       scrollContainers,
       platforms,

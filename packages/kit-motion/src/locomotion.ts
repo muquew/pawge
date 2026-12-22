@@ -274,6 +274,8 @@ export class MotionLocomotion implements LocomotionAdapter {
   /** 页面滚动：上一帧各台面的顶边，和离上一次看到页面在动过了多久（秒） */
   #lastTops = new Map<EntityId, number>();
   #sinceScroll = Infinity;
+  /** 上一帧的整页滚动位置（老快照没有就是 null） */
+  #scrollY: number | null = null;
   /** 刚被松手：下一子步看一眼会落到哪儿（落出画、从字前面掉过去就改跳到近处看得见的台面上） */
   #checkLanding = false;
   /** 漫游离场：朝哪条边走出去；gone 表示已完全离开视口 */
@@ -791,6 +793,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#lastOut = this.#output(1);
       return this.#lastOut;
     }
+    this.#rideTeleport(page, viewport);
     this.#trackScroll(page, Math.max(0, dt));
     this.#acc += Math.max(0, dt);
     while (this.#acc >= FIXED_DT - 1e-9) {
@@ -822,6 +825,37 @@ export class MotionLocomotion implements LocomotionAdapter {
     const jumped = deltas.length === 0 && this.#lastTops.size >= 3 && next.size > 0;
     this.#sinceScroll = Math.abs(mid) > 0.5 || jumped ? 0 : this.#sinceScroll + dt;
     this.#lastTops = next;
+  }
+
+  /**
+   * 一下跳滚很远（点页内链接、回到顶部）：站着的、正在爬的那块台面当场就出了扫描范围，快照里已经没有它了。
+   * 它是跟着页面走的，宠物也该跟着走：按页面滚过的距离挪出画，再由看门狗带回来，
+   * 不留在屏幕原处、当成踩空往下掉，压在新滚过来的那一屏字上。
+   * 挪完还在画里的不算：那是台面自己没了，照常往下落
+   */
+  #rideTeleport(page: PageSnapshot, vp: PetWorld['viewport']): void {
+    const was = this.#scrollY;
+    this.#scrollY = page.scrollY ?? null;
+    if (was === null || this.#scrollY === null || was === this.#scrollY || !this.#floorIsTransit()) return;
+    const s = this.#cur;
+    const wall = this.#hang?.id ?? (this.#climb !== null && this.#climb.wall === null ? this.#climb.toId : null);
+    const held = s.stance === 'grounded' ? s.anchor : s.stance === 'climbing' ? wall : null;
+    if (held === null || !this.#lastTops.has(held) || findPlatform(page, held) !== null) return;
+    const y = s.y - (this.#scrollY - was);
+    const vis = vp.visible;
+    if (y >= vis.y && y - this.#h() <= vis.y + vis.height) return;
+    s.y = y;
+    s.vx = 0;
+    s.vy = 0;
+    if (s.stance === 'climbing') {
+      this.#climb = null;
+      this.#hang = null;
+      s.stance = 'grounded';
+      s.anchor = held;
+    }
+    this.#path = [];
+    this.#prev = { ...s };
+    this.#sinceScroll = 0;
   }
 
   /** 页面正在滚（或刚滚完、还没停稳） */

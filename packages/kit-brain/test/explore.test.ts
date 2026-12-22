@@ -40,6 +40,22 @@ describe('scorePlatforms', () => {
     expect(ids).not.toContain('ground');
   });
 
+  it('视口底边的地面（窗口下沿）不当去处：别处都去不了也不专门去那儿', () => {
+    const snapshot = createSnapshot({
+      viewport: { width: 1000, height: 800 },
+      platforms: [platform('ground', { x: 0, y: 800, width: 1000, height: 0 }, { semantic: 'edge', walkableSegments: [[0, 1000]] })],
+    });
+    const out = scorePlatforms(snapshot, new ExploreMemory(), {
+      personality: PERSONALITY,
+      favoriteSemantic: null,
+      interests: {},
+      here: { x: 500, y: 300 },
+      anchorId: null,
+      bodyRect: (x, y) => ({ x: x - 20, y: y - 72, width: 40, height: 72 }),
+    });
+    expect(out).toEqual([]);
+  });
+
   it('顶边贴着视口底边的台面（站上去脚在画外，像踩着窗口下沿）不去', () => {
     const snapshot = createSnapshot({
       viewport: { width: 1000, height: 800 },

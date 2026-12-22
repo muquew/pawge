@@ -102,9 +102,6 @@ const REENTER_OVERHEAD_SEC = 2.5;
 /** 视口两边怎么用：不用 / 爬上去再侧跃 / 从侧边出画、从顶边落回 */
 type ScreenEdges = 'none' | 'climb' | 'reenter';
 
-/** 路线中途落到视口底边地面上的额外代价（秒）：宁可多跳一两下也不沿屏幕底边走 */
-const GROUND_DETOUR_SEC = 6;
-
 function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): PathStep[] | null {
   const { snapshot, params } = req;
   const surfaces = surfacesOf(snapshot);
@@ -223,8 +220,10 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): P
       if (!b || bi === ai) continue;
       // 中途落脚点要看得见：不经过视口上沿外、底边外的台面（爬一整面墙到画外的台顶再下来，一路都在对着空白爬）
       if (!goalIdxs.has(bi) && (b.y - req.heightPx < 0 || b.y > snapshot.viewport.height + 1)) continue;
-      // 绕道视口底边的地面（那儿什么也没画，走在上面像踩着屏幕边）：只在别无他路时才走
-      const penalty = scrollPenalty(a, b) + (b.platform.semantic === 'edge' && !goalIdxs.has(bi) ? GROUND_DETOUR_SEC : 0);
+      // 视口底边的地面（窗口下沿）什么也没画：不当路上的落脚点。从卡片上跳下去、沿屏幕底边走一段再上来，
+      // 一路都像踩着屏幕边；本来就站在下沿上的从那儿出发照常
+      if (b.platform.semantic === 'edge' && !goalIdxs.has(bi)) continue;
+      const penalty = scrollPenalty(a, b);
       const aId = a.platform.id;
       const bId = b.platform.id;
 

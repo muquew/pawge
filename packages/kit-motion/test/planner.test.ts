@@ -94,6 +94,11 @@ describe('planPath：嵌套滚动感知 A*', () => {
     const hop = createSnapshot({ platforms: [ground, platform('a', { x: 100, y: 600, width: 300, height: 200 }), platform('b', { x: 520, y: 600, width: 300, height: 200 })], walls: [] });
     const p = planPath({ ...base, params: noWalls, snapshot: hop, startPlatformId: entityId('a'), startX: 200, goalPlatformId: entityId('b'), goalX: 700 });
     expect(p?.some((s) => 'toId' in s && s.toId === entityId('ground')) ?? true).toBe(false);
+    // 两张卡片隔得太远、跳不过去：不从卡片上跳到窗口下沿、沿屏幕底边走过去再爬上去（没有路线，大脑换个去处）
+    const far = createSnapshot({ platforms: [ground, platform('a', { x: 40, y: 300, width: 200, height: 400 }), platform('b', { x: 900, y: 600, width: 300, height: 200 })], walls: [] });
+    expect(planPath({ ...base, params: noWalls, snapshot: far, startPlatformId: entityId('a'), startX: 140, goalPlatformId: entityId('b'), goalX: 1000, viaOffscreen: false })).toBeNull();
+    // 本来就站在窗口下沿上：从那儿出发照常（走过去、爬上去）
+    expect(planPath({ ...base, params: noWalls, snapshot: far, startPlatformId: entityId('ground'), startX: 700, goalPlatformId: entityId('b'), goalX: 1000 })).not.toBeNull();
   });
 
   it('走下台沿往下落时不从字前面掉过去：右边那一竖条有小字，就从左边下', () => {

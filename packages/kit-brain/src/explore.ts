@@ -104,7 +104,8 @@ export function scorePlatforms(snapshot: PageSnapshot, mem: ExploreMemory, o: In
   const vw = snapshot.viewport.width;
   const vh = snapshot.viewport.height;
   for (const p of snapshot.platforms) {
-    if (p.perch === 'never' || p.walkableSegments.length === 0 || p.id === o.anchorId) continue;
+    // 视口底边的地面（窗口下沿）上什么也没画，站在那儿像踩在屏幕边上：从不专门去那儿（松手、被滚走时临时落脚另说）
+    if (p.perch === 'never' || p.semantic === 'edge' || p.walkableSegments.length === 0 || p.id === o.anchorId) continue;
     // 正承受效果的平台不得被选为新的跳跃或攀爬目标（蓝图 5.7 第 4 条）
     if (p.effectOffset !== null) continue;
     const seg = p.walkableSegments[0];
@@ -112,7 +113,7 @@ export function scorePlatforms(snapshot: PageSnapshot, mem: ExploreMemory, o: In
     const body = o.bodyRect(cx, p.rect.y);
     // 只去看得见的地方：站上去整个身子都在屏幕里，脚也看得见（感知会扫到视口外半屏的元素，那些地方去了也看不见它；
     // 顶边贴着视口底边的台面，站上去像踩着窗口下沿）
-    if (body.y < -4 || p.rect.y > vh - (p.semantic === 'edge' ? -0.5 : 6) || cx < 0 || cx > vw) continue;
+    if (body.y < -4 || p.rect.y > vh - 6 || cx < 0 || cx > vw) continue;
     if (snapshot.avoidZones.some((z) => overlaps(body, z.rect))) continue;
     // 站上去身子会挡住上面的字、标题或按钮（卡片里的正文紧挨着卡片标题；视口底边的地面压着页脚小字）：不去
     if (snapshot.platforms.some((q) => q !== p && (isWords(q) || q.perch === 'never') && overlaps(body, inset(q.rect, 2)))) continue;
@@ -125,8 +126,6 @@ export function scorePlatforms(snapshot: PageSnapshot, mem: ExploreMemory, o: In
     score *= 1 / (1 + d / 900);
     if (p.isFixed) score *= 0.5;
     if (o.occupied?.includes(p.id) === true && seg !== undefined && seg[1] - seg[0] < (body.width + 24) * 3) score *= 0.08;
-    // 视口底边的地面上什么也没画，站在那儿像踩在屏幕边上：只在别处都去不了时才去
-    if (p.semantic === 'edge') score *= 0.02;
     out.push({ platform: p, score });
   }
   return out.sort((a, b) => b.score - a.score);

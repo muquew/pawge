@@ -674,7 +674,7 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(gone).toBe(0);
   });
 
-  it('台面随页面往下滚、滑出窗口底边：留在窗口下沿上（不跟着出画再从别处冒出来），再跳回看得见的台面', () => {
+  it('台面随页面往下滚、滑出窗口底边，那截窗口下沿贴着字：不站在字上，从底边跳回看得见的台面', () => {
     let dy = 0;
     const card = (): ReturnType<typeof platform> => platform('card', { x: 300, y: 600 + dy, width: 600, height: 200 });
     const shelf = (): ReturnType<typeof platform> => platform('shelf', { x: 250, y: 380 + dy * 0.2, width: 400, height: 30 });
@@ -685,16 +685,19 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     const l = make();
     standOn(l, snapAt(), 'card');
     let below = 0;
+    let onText = 0;
     const r = runUntil(l, () => {
       dy = Math.min(300, dy + 6);
       return snapAt();
     }, vp, (s) => {
       if (s.y > 800 + 2) below++;
+      if (s.stance === 'grounded' && s.anchorPlatformId === id('ground') && s.x > 200 && s.x < 1000) onText++;
       return dy >= 300 && s.stance === 'grounded' && s.anchorPlatformId === id('shelf');
     }, { maxSec: 6 });
     expect(r.ok).toBe(true);
-    // 一帧也没掉到底边下面（脚始终看得见）
-    expect(below).toBe(0);
+    expect(onText).toBe(0);
+    // 脚在底边下面最多一小会儿（60fps 下 0.5 s 以内）
+    expect(below).toBeLessThanOrEqual(30);
     expect(r.stances.has('airborne')).toBe(true);
   });
 
@@ -880,7 +883,7 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(Math.abs(r.state.y - 800)).toBeLessThan(4);
   });
 
-  it('松在空白处、下面什么也没有（视口底边的地面在那儿被切掉了）：也落在窗口下沿上，再跳回够得着的台面', () => {
+  it('松在空白处、下面什么也没有、那截窗口下沿贴着字（被切掉了）：不站在字上，掉出画再落回够得着的台面', () => {
     const card = platform('k', { x: 400, y: 680, width: 300, height: 60 });
     const floor = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false, walkableSegments: [[900, 1280]] });
     const snap = createSnapshot({ platforms: [floor, card], walls: [] });
@@ -890,19 +893,13 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     l.beginDrag(200, 300);
     runUntil(l, snap, vp, () => false, { maxSec: 0.3 });
     l.releaseDrag(0, 0);
-    let maxY = 0;
-    const landed = runUntil(l, snap, vp, (s) => {
-      maxY = Math.max(maxY, s.y);
-      return s.stance === 'grounded';
-    }, { maxSec: 4 });
-    expect(landed.state.anchorPlatformId).toBe(id('ground'));
-    expect(maxY).toBeLessThanOrEqual(800.5);
+    let onText = 0;
     const back = runUntil(l, snap, vp, (s) => {
-      maxY = Math.max(maxY, s.y);
+      if (s.stance === 'grounded' && s.anchorPlatformId === id('ground') && s.x < 900) onText++;
       return s.stance === 'grounded' && s.anchorPlatformId === id('k');
-    }, { maxSec: 6 });
+    }, { maxSec: 8 });
     expect(back.ok).toBe(true);
-    expect(maxY).toBeLessThanOrEqual(800.5);
+    expect(onText).toBe(0);
   });
 
   it('松在窗口下沿上、一跳够不着任何台面、也走不到屏幕边（那截地面整个被切掉）：从下沿掉出画再落到台面上，不在下沿上干等，也不踩着底边下面的卡片又被挪回下沿', () => {

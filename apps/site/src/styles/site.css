@@ -478,7 +478,8 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .make-your-own p { margin-top: 6px; color: var(--ink-2); }
 
 .pet-hero { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 5vw, 80px); align-items: center; padding-block: clamp(48px, 7vw, 104px) clamp(56px, 7vw, 112px); }
-@media (max-width: 900px) { .pet-hero { grid-template-columns: 1fr; } }
+/* one column: the card comes first, right under the sticky header; leave room above it for the pet standing on it */
+@media (max-width: 900px) { .pet-hero { grid-template-columns: 1fr; padding-top: 96px; } }
 .pet-stage { position: relative; display: grid; place-items: end center; min-height: 520px; padding: 48px 32px 64px; border-radius: var(--radius-lg); background: var(--stage-2); background-image: radial-gradient(60% 46% at 50% 66%, rgb(255 255 255 / 0.1), transparent 70%); box-shadow: var(--lift-2); }
 .pet-stage img { position: relative; z-index: 1; }
 .pet-stage::after { bottom: 56px; }

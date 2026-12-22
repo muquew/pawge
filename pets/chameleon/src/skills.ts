@@ -42,6 +42,12 @@ function platformOf(ctx: SkillExecutionContext, id: EntityId | null = ctx.target
   return id === null ? undefined : ctx.world.getSnapshot().platforms.find((p) => p.id === id);
 }
 
+/** Still standing on the target (nowhere near to step off to): moving it now would pull the floor from under its own feet */
+function standsOn(ctx: SkillExecutionContext, p: Platform): boolean {
+  const s = ctx.locomotion.getState();
+  return s.stance === 'grounded' && s.anchorPlatformId === p.id;
+}
+
 /** 喊出起手台词（气泡挂在头顶） */
 function call(ctx: SkillExecutionContext, skillId: string): void {
   const a = bubbleAnchor(ctx.puppet);
@@ -281,6 +287,7 @@ function tonguePull(): SkillDefinition {
     verbs: ['tilt'],
     scoreSuitability: score(['tilt'], isControl, 0.55),
     canTarget: only(isControl, 'kit.target.semantic'),
+    leavesTarget: true,
     async execute(ctx) {
       const { fx, stopped } = stage(ctx);
       try {
@@ -288,7 +295,7 @@ function tonguePull(): SkillDefinition {
         await approachWithin(ctx, TONGUE_RANGE_PX * ctx.world.viewport.scale, true);
         if (stopped()) return;
         const p = platformOf(ctx);
-        if (!p) return;
+        if (!p || standsOn(ctx, p)) return;
         ctx.setStage('windup');
         call(ctx, 'tongue-pull');
         ctx.setPoseAndExpr('x-eyeSwivel', 'focused');
@@ -333,6 +340,7 @@ function tongueGlyph(): SkillDefinition {
     verbs: ['pluck'],
     scoreSuitability: score(['pluck'], isHeading, 0.45),
     canTarget: only(isHeading, 'kit.target.semantic'),
+    leavesTarget: true,
     async execute(ctx) {
       const { fx, stopped } = stage(ctx);
       try {
@@ -340,7 +348,7 @@ function tongueGlyph(): SkillDefinition {
         await approachWithin(ctx, TONGUE_RANGE_PX * ctx.world.viewport.scale, false, true);
         if (stopped()) return;
         const p = platformOf(ctx);
-        if (!p) return;
+        if (!p || standsOn(ctx, p)) return;
         ctx.setStage('windup');
         call(ctx, 'tongue-glyph');
         ctx.setPoseAndExpr('x-eyeSwivel', 'curious');
@@ -471,6 +479,7 @@ function badgeCarry(): SkillDefinition {
       if (!p || (p.semantic !== 'media' && p.semantic !== 'control')) return { reasonKey: 'kit.target.semantic' };
       return p.rect.width * p.rect.height <= BADGE_MAX_AREA ? true : { reasonKey: 'reason.badge.size' };
     },
+    leavesTarget: true,
     async execute(ctx) {
       const { fx, stopped } = stage(ctx);
       try {
@@ -478,7 +487,7 @@ function badgeCarry(): SkillDefinition {
         await approachWithin(ctx, TONGUE_RANGE_PX * ctx.world.viewport.scale);
         if (stopped()) return;
         const p = platformOf(ctx);
-        if (!p) return;
+        if (!p || standsOn(ctx, p)) return;
         ctx.setStage('windup');
         call(ctx, 'badge-carry');
         ctx.setPoseAndExpr('x-eyeSwivel', 'x-sneaky');

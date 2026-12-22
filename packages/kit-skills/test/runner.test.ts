@@ -426,4 +426,37 @@ describe('接触标记与目标选择', () => {
     expect(fold[id('card-b')]).toBe(true);
     expect(press[id('card-a')]).toBe(true);
   });
+
+  it('动手前自己会从目标上走下来的技能（leavesTarget）：脚下那块也能点；自主施放照旧不挑脚下的', async () => {
+    const verbs = ['fold'] as const;
+    const r = rig([testSkill('stays', { verbs }), testSkill('leaves', { verbs, leavesTarget: true })]);
+    r.loco.navigateToPlatform(id('card-a'));
+    await r.run(3);
+    expect(r.loco.getState().anchorPlatformId).toBe(id('card-a'));
+    expect(r.cast({ skillId: 'stays', targetId: id('card-a'), origin: 'user' })).toBe('rejected');
+    expect(r.runner.candidates('leaves', r.fw.world, r.fw.snapshot, r.loco.getState()).find((c) => c.id === id('card-a'))?.ok).toBe(true);
+    expect(r.ready('leaves')).toBe(false);
+    expect(r.cast({ skillId: 'leaves', targetId: id('card-a'), origin: 'user' })).toBe('started');
+  });
+
+  it('停在“走过去”就收场的（到不了目标）报中止，不报演完；没说过自己在哪一步的照旧算演完', async () => {
+    const gaveUp = testSkill('gave-up', {
+      execute: async (ctx) => {
+        ctx.setStage('approach');
+        await ctx.waitSeconds(0.2);
+      },
+    });
+    const silent = testSkill('silent', { execute: (ctx) => ctx.waitSeconds(0.2) });
+    const r = rig([gaveUp, silent]);
+    r.cast({ skillId: 'gave-up', origin: 'user' });
+    await r.run(1);
+    r.cast({ skillId: 'silent', origin: 'user' });
+    await r.run(1);
+    expect(r.events).toEqual([
+      ['gave-up', 'start'],
+      ['gave-up', 'aborted'],
+      ['silent', 'start'],
+      ['silent', 'complete'],
+    ]);
+  });
 });

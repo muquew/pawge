@@ -154,14 +154,15 @@ export function startTricks(): void {
         finished(skillId);
       };
       let timer = 0;
-      window.addEventListener(
-        'scroll',
-        () => {
-          window.clearTimeout(timer);
-          timer = window.setTimeout(settle, READ_SETTLE_MS);
-        },
-        { passive: true },
-      );
+      const later = (): void => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(settle, READ_SETTLE_MS);
+      };
+      window.addEventListener('scroll', later, { passive: true });
+      // Reloaded, or come back to, part-way down the page: nothing scrolls, but there is a card in front of the reader
+      window.addEventListener('pageshow', later);
+      inst.on('petLoaded', later);
+      later();
     };
     const nameOf = (skillId: string): string => buttons.find((b) => b.dataset['skill'] === skillId)?.dataset['name'] ?? buttons.find((b) => b.dataset['skill'] === skillId)?.textContent.trim() ?? skillId;
     // Pet pages label their buttons “Play”: name the skill from its card heading instead

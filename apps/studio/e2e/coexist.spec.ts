@@ -66,6 +66,16 @@ async function dropOnCard(page: Page, slotId: string, fx: number): Promise<void>
   );
 }
 
+/**
+ * 让页面里的“现在”总是下午三点前后：两只宠物都有作息，书签精灵夜里在睡觉，睡着了不打招呼。
+ * 不固定的话“互相打招呼”过不过要看 CI 几点跑。Etc/GMT 的正负号和平常相反（Etc/GMT-8 是东八区）
+ */
+function afternoonZone(): string {
+  const offset = Math.min(14, 15 - new Date().getUTCHours());
+  return offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${String(Math.abs(offset))}`;
+}
+test.use({ timezoneId: afternoonZone() });
+
 test.describe('异构共存与热切换（P4.4）', () => {
   test('超严苛 CSP：书签精灵与像素变色龙同屏零违规、零外部资源，两只都画出像素', async ({ page }) => {
     const { consoleErrors, requests } = await open(page);

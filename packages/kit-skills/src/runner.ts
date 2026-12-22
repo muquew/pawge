@@ -94,6 +94,8 @@ interface Run {
   readonly targetId: EntityId | null;
   readonly tier: EffectTier;
   stage: string;
+  /** 技能自己说过“正走过去”、还没进到下一步 */
+  approaching: boolean;
   readonly layers: Set<SkillRenderLayer>;
   readonly decals: WorldDecalSpec[];
   pose: { readonly pose: string; readonly expression: string | undefined } | null;
@@ -203,9 +205,10 @@ export class SkillRunner {
 
   // —— 就绪表与菜单 ——
 
-  #verbCtx(world: PetWorld, loco: LocomotionSnapshot): VerbContext {
+  /** stepsOff：这个技能动手前自己会从目标上走下来（SkillDefinition.leavesTarget），脚下那块也能点 */
+  #verbCtx(world: PetWorld, loco: LocomotionSnapshot, stepsOff = false): VerbContext {
     const ids = new Set<EntityId>();
-    if (loco.anchorPlatformId !== null) ids.add(loco.anchorPlatformId);
+    if (loco.anchorPlatformId !== null && !stepsOff) ids.add(loco.anchorPlatformId);
     return { viewportArea: world.viewport.width * world.viewport.height, anchoredIds: ids };
   }
 
@@ -286,7 +289,7 @@ export class SkillRunner {
   candidates(skillId: string, world: PetWorld, snapshot: PageSnapshot, loco: LocomotionSnapshot): Array<{ id: EntityId; ok: true | { reasonKey: string } }> {
     const def = this.#skills.find((s) => s.meta.id === skillId);
     if (!def) return [];
-    const vctx = this.#verbCtx(world, loco);
+    const vctx = this.#verbCtx(world, loco, def.leavesTarget === true);
     return snapshot.platforms.map((p) => {
       const byMaterial: true | VerbRejection = skillCanTarget(def.verbs, p, vctx);
       if (byMaterial !== true) return { id: p.id, ok: { reasonKey: byMaterial } };
@@ -329,7 +332,7 @@ export class SkillRunner {
     }
     let target: EntityId | null;
     if (req.targetId !== undefined && req.targetId !== null) {
-      if (!this.#validTarget(def, req.targetId, snapshot, vctx)) {
+      if (!this.#validTarget(def, req.targetId, snapshot, this.#verbCtx(world, loco, def.leavesTarget === true))) {
         this.#shrug(world, 'kit.skill.noTarget', def);
         return 'rejected';
       }
@@ -370,7 +373,7 @@ export class SkillRunner {
     const tier = allowedTierFor({ maxTier: def.meta.maxTier, policy: world.domSandbox.policy, reducedMotion: world.viewport.reducedMotion, safety: world.safety, verbs: def.verbs, platform });
     const controller = new AbortController();
     const run: Run = {
-      def, controller, origin, targetId, tier, stage: 'approach',
+      def, controller, origin, targetId, tier, stage: 'approach', approaching: false,
       layers: new Set(), decals: [], pose: null, palette: null,
       waiters: [], arrivals: [], markers: [], settled: false, tornDown: false, abortedAt: null, world,
     };
@@ -407,7 +410,9 @@ export class SkillRunner {
       response: platform ? responseFor(platform) : null,
       allowedTier: run.tier,
       setStage: (stage) => {
-        if (!signal.aborted) run.stage = stage;
+        if (signal.aborted) return;
+        run.stage = stage;
+        run.approaching = stage === 'approach';
       },
       setPoseAndExpr: (pose, expression) => {
         if (!signal.aborted) run.pose = { pose, expression };
@@ -492,7 +497,8 @@ export class SkillRunner {
     if (run.origin === 'user') this.#lastUserEnd = this.#t;
     const aborted = run.controller.signal.aborted;
     if (!aborted) run.controller.abort();
-    this.#teardown(run, aborted || err !== null ? 'aborted' : 'complete');
+    // 停在“走过去”这一步就收场的（到不了目标、目标没了）：什么也没演，不能报“演完了”
+    this.#teardown(run, aborted || err !== null || run.approaching ? 'aborted' : 'complete');
     if (this.#run === run) this.#run = null;
     if (this.#draining === run) this.#draining = null;
     if (err !== null && !aborted && !this.#disposed) this.#fault ??= err;

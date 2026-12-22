@@ -870,6 +870,118 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(runUntil(l, snapAt, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('card'), { maxSec: 3 }).ok).toBe(true);
   });
 
+  describe('官方宠物被访客放下（climbViewportWalls: false）：怎么放都不会弄丢', () => {
+    const own = (seed = 1): MotionLocomotion => createMotionLocomotion({ heightPx: 72, random: seededRandom(seed), params: { climbViewportWalls: false } });
+    /** 在 (x, y) 松手，跟到站稳在 target 上；返回途中有没有掉出窗口底边 */
+    const drop = (l: MotionLocomotion, snap: PageSnapshot, x: number, y: number, target: string, maxSec = 4): { ok: boolean; left: boolean; floorSec: number } => {
+      const vp = viewportFor(snap);
+      l.beginDrag(x, y);
+      runUntil(l, snap, vp, () => false, { maxSec: 0.3 });
+      l.releaseDrag(0, 0);
+      let left = false;
+      let floorSec = 0;
+      l.step(1 / 60, snap, [], vp);
+      const r = runUntil(l, snap, vp, (s) => {
+        if (s.y > vp.visible.y + vp.visible.height + 1) left = true;
+        if (s.stance === 'grounded' && s.anchorPlatformId === ground.id) floorSec += 1 / 60;
+        return s.stance === 'grounded' && s.anchorPlatformId === id(target);
+      }, { maxSec });
+      return { ok: r.ok, left, floorSec };
+    };
+
+    it('松得很低、唯一的台面在老远的另一头（比平常的大跳远）：从窗口底边弹回去，不掉出画再从顶上冒出来', () => {
+      const card = platform('far', { x: 1000, y: 76, width: 240, height: 400 }, { climbLeft: false, climbRight: false });
+      const snap = createSnapshot({ platforms: [ground, card], walls: [] });
+      const l = own();
+      standOn(l, snap, 'far');
+      const r = drop(l, snap, 120, 760, 'far');
+      expect(r).toMatchObject({ ok: true, left: false });
+      expect(r.floorSec).toBeLessThan(0.1);
+    });
+
+    it('可见区里唯一的台面上面紧挨着字（站上去身子会压到字）：也跳上去，不掉出画等到下一次滚动', () => {
+      const words = platform('words', { x: 0, y: 560, width: 1280, height: 60 }, { semantic: 'text', perch: 'never' });
+      const line = platform('line', { x: 0, y: 640, width: 1280, height: 40 });
+      const snap = createSnapshot({ platforms: [ground, words, line], walls: [] });
+      const l = own();
+      standOn(l, snap, 'line');
+      expect(drop(l, snap, 600, 770, 'line')).toMatchObject({ ok: true, left: false });
+    });
+
+    it('松在卡片标题上：跳上旁边的那条线，不穿过正文和按钮掉到下一张卡片上', () => {
+      const shelf = platform('shelf', { x: 200, y: 300, width: 400, height: 16 });
+      const title = platform('title', { x: 220, y: 330, width: 300, height: 30 }, { semantic: 'heading', perch: 'never' });
+      const text = platform('text', { x: 220, y: 380, width: 360, height: 60 }, { semantic: 'text', perch: 'never' });
+      const next = platform('next', { x: 200, y: 640, width: 400, height: 120 });
+      const snap = createSnapshot({ platforms: [ground, shelf, title, text, next], walls: [] });
+      const l = own();
+      standOn(l, snap, 'shelf');
+      const r = drop(l, snap, 360, 310, 'shelf', 2);
+      expect(r).toMatchObject({ ok: true, left: false });
+      // 扔出去的不改落点：照抛物线落到下面
+      l.beginDrag(360, 310);
+      runUntil(l, snap, viewportFor(snap), () => false, { maxSec: 0.3 });
+      l.releaseDrag(0, 700);
+      expect(runUntil(l, snap, viewportFor(snap), (s) => s.stance === 'grounded' && s.anchorPlatformId === id('next'), { maxSec: 2 }).ok).toBe(true);
+    });
+
+    it('出生时页面还没扫完、扫完发现满屏是字：落在压着字的台面上，不一直等在画外', () => {
+      const words = platform('words', { x: 0, y: 300, width: 1280, height: 90 }, { semantic: 'text', perch: 'never' });
+      const card = platform('card', { x: 40, y: 410, width: 1200, height: 380 });
+      const full = createSnapshot({ platforms: [platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false, walkableSegments: [] }), words, card], walls: [] });
+      const empty = createSnapshot({ platforms: [ground], walls: [] });
+      const vp = viewportFor(full);
+      const l = own();
+      l.spawn(empty, [], vp);
+      runUntil(l, empty, vp, () => false, { maxSec: 0.2 });
+      expect(runUntil(l, full, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('card'), { maxSec: 4 }).ok).toBe(true);
+    });
+
+    it('出生时先落在了窗口下沿上，随后才认出那儿和满屏都是字：跳到压着字的台面上，不掉出画一去不回', () => {
+      const words = platform('words', { x: 0, y: 300, width: 1280, height: 90 }, { semantic: 'text', perch: 'never' });
+      const card = platform('card', { x: 40, y: 410, width: 1200, height: 380 });
+      const cut = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false, walkableSegments: [] });
+      const vp = viewportFor(createSnapshot({ platforms: [ground], walls: [] }));
+      const l = own();
+      const early = createSnapshot({ platforms: [ground], walls: [] });
+      l.spawn(early, [], vp);
+      expect(runUntil(l, early, vp, (s) => s.stance === 'grounded', { maxSec: 5 }).state.anchorPlatformId).toBe(ground.id);
+      const full = createSnapshot({ platforms: [cut, words, card], walls: [] });
+      expect(runUntil(l, full, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('card'), { maxSec: 4 }).ok).toBe(true);
+    });
+
+    it('放下的那一刻窗口下沿挪了位置（双指放大）、可见区里什么也没有：错过了下沿也马上回来，不等到下一次滚动', () => {
+      const words: PageSnapshot = createSnapshot({ platforms: [platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false, walkableSegments: [] })], walls: [] });
+      const wide = viewportFor(words);
+      const zoomed = { ...wide, visible: { x: 0, y: 0, width: 640, height: 400 } };
+      const l = own();
+      l.spawn(words, [], wide);
+      l.beginDrag(320, 100);
+      runUntil(l, words, wide, () => false, { maxSec: 0.3 });
+      l.releaseDrag(0, 0);
+      const r = runUntil(l, words, zoomed, (s) => s.stance === 'grounded', { maxSec: 5 });
+      expect(r.ok).toBe(true);
+      expect(r.state.y).toBeCloseTo(400, 0);
+    });
+
+    it('点了名的台面就在画面里、比平常的大跳还远：直接跳过去', () => {
+      const here = platform('here', { x: 40, y: 500, width: 60, height: 60 }, { climbLeft: false, climbRight: false });
+      const there = platform('there', { x: 1000, y: 480, width: 240, height: 120 }, { climbLeft: false, climbRight: false });
+      const snap = createSnapshot({ platforms: [ground, here, there], walls: [] });
+      const vp = viewportFor(snap);
+      const l = own();
+      standOn(l, snap, 'here');
+      expect(l.navigateToPlatform(id('there'))).toBe(true);
+      let left = false;
+      const r = runUntil(l, snap, vp, (s) => {
+        if (s.y > 801 || s.x < 0) left = true;
+        return s.stance === 'grounded' && s.anchorPlatformId === id('there');
+      }, { maxSec: 6 });
+      expect(r.ok).toBe(true);
+      expect(left).toBe(false);
+    });
+  });
+
   it('台面停在吸顶栏下沿下面一点点、身子大半藏在吸顶栏后面：不在那儿站着走着只露一截脚，换到看得见的台面上', () => {
     const header = { id: id('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 1280, height: 56 }, borderRadius: 0, zOrder: 10, alwaysFront: true };
     let dy = 0;

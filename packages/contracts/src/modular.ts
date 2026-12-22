@@ -214,6 +214,11 @@ export interface SkillDefinition {
   scoreSuitability(snapshot: PageSnapshot, loco: LocomotionSnapshot): { readonly targetId: EntityId | null; readonly score: number };
   /** 选目标模式下逐个过滤候选（在材质反应表过滤之后），返回 false 时附带给用户看的原因键 */
   canTarget?(platformId: EntityId, snapshot: PageSnapshot): true | { readonly reasonKey: string };
+  /**
+   * 动手之前会先从目标上走下来（隔着一段距离吐舌头够它这类）：访客点名的目标正好是它脚下那块时也接，
+   * 不按“我正站在它上面”挡回去。实现者要自己保证：没走下来就不动目标
+   */
+  readonly leavesTarget?: boolean | undefined;
   execute(ctx: SkillExecutionContext): Promise<void>;
 }
 

@@ -22,6 +22,8 @@ export interface PluckOptions {
    */
   readonly pullSec?: number | undefined;
   readonly onPull?: ((p: Point2D) => void) | undefined;
+  /** 颠完送回原位的每一帧：字的位置与进度 k（0→1）。舌头可以跟着把字推回去，字不自己飘回去 */
+  readonly onReturn?: ((p: Point2D, k: number) => void) | undefined;
 }
 
 export const GLYPH_GRAVITY = 1500;
@@ -54,10 +56,17 @@ export class PhysicalGlyphToy {
       }
       return this.#sparkle(id);
     }
-    return this.#juggle(lease, Math.round(clamp(o.juggles ?? 3, 1, 8)), o.catchAt ?? (() => fx.head()), Math.max(0, o.pullSec ?? 0), o.onPull);
+    return this.#juggle(lease, Math.round(clamp(o.juggles ?? 3, 1, 8)), o.catchAt ?? (() => fx.head()), Math.max(0, o.pullSec ?? 0), o.onPull, o.onReturn);
   }
 
-  async #juggle(lease: GlyphLease, juggles: number, catchAt: () => Point2D, pullSec = 0, onPull?: (p: Point2D) => void): Promise<EffectOutcome> {
+  async #juggle(
+    lease: GlyphLease,
+    juggles: number,
+    catchAt: () => Point2D,
+    pullSec = 0,
+    onPull?: (p: Point2D) => void,
+    onReturn?: (p: Point2D, k: number) => void,
+  ): Promise<EffectOutcome> {
     const fx = this.#fx;
     const o0 = lease.getCurrentOriginRect();
     if (!o0) {
@@ -149,8 +158,10 @@ export class PhysicalGlyphToy {
         state.rot = 0;
         state.scale = 1;
         st.done = true;
+        onReturn?.({ x: state.x, y: state.y }, 1);
         return false;
       }
+      onReturn?.({ x: state.x, y: state.y }, k);
       return true;
     });
     // 像素对齐的那一帧已画出，下一帧释放隐字：原字在原位重新显示

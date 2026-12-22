@@ -213,12 +213,41 @@ describe('组装后的书签精灵', () => {
       const fw = createFakeWorld({ snapshot: createSnapshot({ viewport: { width: 1280, height: 800 }, platforms }) });
       await pet.mount(fw.world);
       const keys = (): string[] => fw.bubbles.flatMap((b) => (b !== 'hide' && b.key !== undefined ? [b.key] : []));
-      drivePet(pet, fw, { fps: 60, seconds: 14 });
+      // 异步推进：它自己演的技能（协程里有 await）要真的演完，提示等技能演完几秒才说
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 20 });
       expect(keys()).toContain('line.hello.first');
       expect(keys()).toContain('line.hint.first');
       fw.setSafety('avertGaze');
       drivePet(pet, fw, { fps: 60, seconds: 0.5 });
       expect(keys()).toContain('line.privacy.cover');
+      pet.unmount();
+    });
+  });
+
+  it('访客刚点了演示：演着、刚演完的几秒里不插“右键点我”', async () => {
+    await withSeededRandom(9, async () => {
+      const pet = createBookmark();
+      const platforms = defaultPlatforms(1280, 800).filter((q) => q.id !== entityId('heading'));
+      const fw = createFakeWorld({ snapshot: createSnapshot({ viewport: { width: 1280, height: 800 }, platforms }) });
+      await pet.mount(fw.world);
+      const said = (key: string): number => fw.bubbles.findIndex((b) => b !== 'hide' && b.key === key);
+      let t = 0;
+      while (said('line.hello.first') < 0 && t < 20) {
+        drivePet(pet, fw, { fps: 60, seconds: 0.25 });
+        t += 0.25;
+      }
+      expect(said('line.hello.first')).toBeGreaterThanOrEqual(0);
+      expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'paper-plane', origin: 'user' }, fw.world)).toBe(true);
+      let endedAt: number | null = null;
+      let hintAt: number | null = null;
+      for (let k = 0; k < 30 / 0.1 && hintAt === null; k++) {
+        await drivePetAsync(pet, fw, { fps: 60, seconds: 0.1 });
+        const skill = pet.getInspectState().activeSkill ?? null;
+        if (skill === null && endedAt === null) endedAt = k * 0.1;
+        if (said('line.hint.first') >= 0) hintAt = k * 0.1;
+      }
+      expect([endedAt === null, hintAt === null], '演完了、也说了提示').toEqual([false, false]);
+      expect(hintAt ?? 0).toBeGreaterThanOrEqual((endedAt ?? 0) + 3.9);
       pet.unmount();
     });
   });
@@ -231,7 +260,8 @@ describe('组装后的书签精灵', () => {
       const fw = createFakeWorld({ snapshot: createSnapshot({ viewport: { width: 390, height: 844 }, platforms }) });
       await pet.mount(fw.world);
       const keys = (): string[] => fw.bubbles.flatMap((b) => (b !== 'hide' && b.key !== undefined ? [b.key] : []));
-      drivePet(pet, fw, { fps: 60, seconds: 14 });
+      // 异步推进：它自己演的技能（协程里有 await）要真的演完，提示等技能演完几秒才说
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 20 });
       expect(keys()).toContain('line.hello.first');
       expect(keys()).toContain('line.hint.firstTouch');
       expect(keys()).not.toContain('line.hint.first');

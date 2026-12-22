@@ -655,12 +655,9 @@ export class DomPerception implements PerceptionController {
         // 纯文字块：台面就是字（见 PlatformInfo.ink）
         const ink = p.ink ? inkBox(e.layout, p.ink) : null;
         const shown = ink ? intersect(ink.rect, clip) : visible;
-        // 正文那样的细字不当台面（PlatformInfo.ledge）：还记在快照里，身子、气泡照样让开
-        let segs = ink
-          ? p.ledge
-            ? walkableSegments(shown, { x: ink.x0, y: ink.rect.y, width: ink.x1 - ink.x0, height: ink.rect.height }, clip, 0)
-            : []
-          : walkableSegments(visible, e.layout, clip, p.borderRadius);
+        // 看不见外框的字（正文、标题一样）不当台面：脚下没有可见的边，站上去是悬在字上。
+        // 还记在快照里（rect 是字的外框），身子、气泡照样让开
+        let segs = ink ? [] : walkableSegments(visible, e.layout, clip, p.borderRadius);
         if (!e.fixed) segs = uncovered(segs, ink ? ink.rect.y : e.layout.y, covers);
         const climbLeft = p.climbable && !e.fixed && e.layout.x >= clip.x && e.layout.x <= clip.x + clip.width;
         const climbRight = p.climbable && !e.fixed && e.layout.x + e.layout.width >= clip.x && e.layout.x + e.layout.width <= clip.x + clip.width;

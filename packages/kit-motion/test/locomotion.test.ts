@@ -12,6 +12,11 @@ function make(seed = 1): MotionLocomotion {
   return createMotionLocomotion({ heightPx: 72, random: seededRandom(seed) });
 }
 
+/** 页面跳滚时跟着台面出画（测离屏回归本身：怎么从画外回来） */
+function makeCarried(): MotionLocomotion {
+  return createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { dropOnJumpScroll: false } });
+}
+
 /** 只给出生器看这一块台面：宠物就生在它上面 */
 function standOn(l: MotionLocomotion, snap: PageSnapshot, platformId: string): void {
   const vp = viewportFor(snap);
@@ -669,6 +674,59 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(gone).toBe(0);
   });
 
+  it('台面随页面往下滚、滑出窗口底边：留在窗口下沿上（不跟着出画再从别处冒出来），再跳回看得见的台面', () => {
+    let dy = 0;
+    const card = (): ReturnType<typeof platform> => platform('card', { x: 300, y: 600 + dy, width: 600, height: 200 });
+    const shelf = (): ReturnType<typeof platform> => platform('shelf', { x: 250, y: 380 + dy * 0.2, width: 400, height: 30 });
+    // 窗口下沿在卡片那一截被切掉了（贴着底边的字上面站不下）：台面滑下去时没法顺势踩到下沿上
+    const floor = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false, walkableSegments: [[0, 200], [1000, 1280]] });
+    const snapAt = (): PageSnapshot => createSnapshot({ platforms: [floor, card(), shelf()], walls: [], occluders: [] });
+    const vp = viewportFor(snapAt());
+    const l = make();
+    standOn(l, snapAt(), 'card');
+    let below = 0;
+    const r = runUntil(l, () => {
+      dy = Math.min(300, dy + 6);
+      return snapAt();
+    }, vp, (s) => {
+      if (s.y > 800 + 2) below++;
+      return dy >= 300 && s.stance === 'grounded' && s.anchorPlatformId === id('shelf');
+    }, { maxSec: 6 });
+    expect(r.ok).toBe(true);
+    // 一帧也没掉到底边下面（脚始终看得见）
+    expect(below).toBe(0);
+    expect(r.stances.has('airborne')).toBe(true);
+  });
+
+  it('爬着的那面墙随页面往下滚出窗口底边：松手站到窗口下沿上，不贴着看不见的墙在画外接着爬', () => {
+    let dy = 0;
+    const shelf = (): ReturnType<typeof platform> => platform('shelf', { x: 100, y: 760 + dy, width: 1000, height: 20 }, { climbLeft: false, climbRight: false });
+    const tower = (): ReturnType<typeof platform> => platform('tower', { x: 600, y: 420 + dy, width: 300, height: 340 });
+    const snapAt = (): PageSnapshot => createSnapshot({ platforms: [ground, shelf(), tower()], walls: [], occluders: [] });
+    const vp = viewportFor(snapAt());
+    const l = make();
+    standOn(l, snapAt(), 'shelf');
+    expect(l.navigateToPlatform(id('tower'))).toBe(true);
+    const up = runUntil(l, snapAt, vp, (s) => s.stance === 'climbing' && s.y < 700, { maxSec: 20 });
+    expect(up.ok).toBe(true);
+    // 一次滚轮：0.33 s 里往下滚 300px
+    let hidden = 0;
+    let floor = false;
+    const r = runUntil(l, () => {
+      dy = Math.min(300, dy + 15);
+      return snapAt();
+    }, vp, (s) => {
+      if (s.y > 800 + 2) hidden++;
+      if (s.stance === 'grounded' && s.anchorPlatformId === id('ground')) floor = true;
+      // 之后从窗口下沿接着爬上那块台面（墙的下半截在窗口外，上半截看得见）
+      return dy >= 300 && s.stance === 'grounded' && s.anchorPlatformId === id('tower') && !s.inTransit;
+    }, { maxSec: 10 });
+    expect(r.ok).toBe(true);
+    expect(floor).toBe(true);
+    // 脚在窗口底边下面最多几帧（60fps 下 0.3 s 以内）
+    expect(hidden).toBeLessThanOrEqual(18);
+  });
+
   it('台面停在吸顶栏下沿下面一点点、身子大半藏在吸顶栏后面：不在那儿站着走着只露一截脚，换到看得见的台面上', () => {
     const header = { id: id('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 1280, height: 56 }, borderRadius: 0, zOrder: 10, alwaysFront: true };
     let dy = 0;
@@ -950,7 +1008,7 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     const shelf = (): ReturnType<typeof platform> => platform('p', { x: 500, y: phase === 0 ? 300 : -300, width: 300, height: 40 });
     const snapAt = (): PageSnapshot => createSnapshot({ platforms: phase < 2 ? [ground, heading, card, shelf()] : [ground, heading, card], walls: [] });
     const vp = viewportFor(snapAt());
-    const l = make();
+    const l = makeCarried();
     standOn(l, snapAt(), 'p');
     // 一下滚走：台面带着宠物出了视口上沿，接着台面也不在快照里了
     phase = 1;
@@ -985,12 +1043,33 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(runUntil(l, snapAt, vp, (s) => !s.inTransit, { maxSec: 4 }).ok).toBe(true);
   });
 
+  it('页面一下跳了老远、把站的台面连同它带出了视口上沿：留在原来的屏幕位置上往下掉，落在下面看得见的台面上，一帧也不出画', () => {
+    const card = platform('k', { x: 100, y: 600, width: 1080, height: 100 });
+    let away = false;
+    const snapAt = (): PageSnapshot => createSnapshot({ platforms: [ground, card, platform('p', { x: 200, y: away ? -300 : 300, width: 300, height: 40 })], walls: [] });
+    const vp = viewportFor(snapAt());
+    const l = make();
+    standOn(l, snapAt(), 'p');
+    const x0 = l.getState().x;
+    away = true;
+    let out = 0;
+    const r = runUntil(l, snapAt, vp, (s) => {
+      if (s.y < 0) out++;
+      return s.stance === 'grounded' && s.anchorPlatformId === id('k');
+    }, { maxSec: 2 });
+    expect(r.ok).toBe(true);
+    expect(out).toBe(0);
+    expect(r.stances.has('airborne')).toBe(true);
+    // 直直地往下掉，不斜着飞过去
+    expect(Math.abs(r.state.x - x0)).toBeLessThan(72 * 1.5);
+  });
+
   it('站的台面早滚出了快照、宠物在画外：叫它去一块看得见的台面照样答应，落回画面就落在那上面', () => {
     const card = platform('k', { x: 400, y: 500, width: 400, height: 100 });
     let away = false;
     const snapAt = (): PageSnapshot => createSnapshot({ platforms: away ? [ground, card] : [ground, card, platform('p', { x: 200, y: 300, width: 300, height: 40 })], walls: [] });
     const vp = viewportFor(snapAt());
-    const l = make();
+    const l = makeCarried();
     standOn(l, snapAt(), 'p');
     // 一下滚出去很远：台面不在快照里了，宠物停在画外
     away = true;
@@ -1007,7 +1086,7 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     const snapAt = (): PageSnapshot =>
       createSnapshot({ platforms: [platform('high', { x: 100, y: 300 - dy, width: 200, height: 200 }), platform('k', { x: 900, y: 550, width: 300, height: 60 })], walls: [] });
     const vp = viewportFor(snapAt());
-    const l = make();
+    const l = makeCarried();
     standOn(l, snapAt(), 'high');
     // 台面滑到视口上沿外面：宠物跟着出了画
     dy = 500;
@@ -1077,7 +1156,7 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     const high = platform('high', { x: 300, y: 700, width: 300, height: 100 });
     let snap = createSnapshot({ platforms: [ground, high] });
     const vp = viewportFor(snap);
-    const l = make();
+    const l = makeCarried();
     l.spawn(snap, [], vp);
     settle(l, snap, vp);
     l.navigateToPlatform(id('high'));
@@ -1107,7 +1186,7 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     const high = platform('high', { x: 300, y: 700, width: 300, height: 100 });
     let snap = createSnapshot({ platforms: [ground, high] });
     const vp = viewportFor(snap);
-    const l = make();
+    const l = makeCarried();
     l.spawn(snap, [], vp);
     settle(l, snap, vp);
     l.navigateToPlatform(id('high'));

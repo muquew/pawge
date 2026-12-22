@@ -1620,6 +1620,8 @@ export class MotionLocomotion implements LocomotionAdapter {
       if (flight?.onlyTarget && p.id !== flight.targetId) continue;
       if (p.id === flight?.passThroughId) continue;
       if (flight?.landBelowY !== undefined && top <= flight.landBelowY + 0.5) continue;
+      // 自由下落不落在窗口底边上下那一截（脚看不见，像腿被屏幕边切掉）：窗口下沿接住
+      if (free && p.semantic !== 'edge' && top > vp.visible.y + vp.visible.height - VISIBLE_FEET_PX) continue;
       if (segmentAt(p, s.x) < 0) {
         // 瞄着这块跳的：逐帧积分比解析弧线落得早一点点，差在半个身宽以内就算落到了，脚挪进台面那一截
         if (p.id !== flight?.targetId || this.#nearSeg(p, s.x) === null) continue;
@@ -1814,20 +1816,35 @@ export class MotionLocomotion implements LocomotionAdapter {
     const anchor = s.stance === 'grounded' && s.anchor !== null ? findPlatform(snap, s.anchor) : null;
     const above = s.y < vis.y;
     const feetHidden = above || this.#underFront(s.x, s.y);
-    if (anchor !== null && Math.abs(s.y - this.#prev.y) > CARRIED_JUMP_VIEW * vis.height) this.#jumpedAway = true;
-    else if (!feetHidden) this.#jumpedAway = false;
+    if (anchor !== null && Math.abs(s.y - this.#prev.y) > CARRIED_JUMP_VIEW * vis.height) {
+      // 页面一下跳了老远（滚轮、键盘翻页、点了页内链接），把站的台面连同它一起带出了画面：它刚才还在画面里，
+      // 就留在原来那个屏幕位置上往下掉（落在下面看得见、不压字的台面上，接不住落在窗口下沿上），
+      // 不跟着台面出画、过几秒再从屏幕边冒出来
+      const bottomNow = vis.y + vis.height;
+      const was = this.#prev.y >= vis.y && this.#prev.y <= bottomNow && !this.#underFront(this.#prev.x, this.#prev.y);
+      if (this.#p.dropOnJumpScroll && was && (feetHidden || s.y > bottomNow) && anchor.semantic !== 'edge' && !anchor.isFixed && this.#hang === null) {
+        s.y = this.#prev.y;
+        this.#climb = null;
+        this.#carried = 0;
+        this.#offscreen = 0;
+        this.#dropDown();
+        this.#safeLanding(snap, vp, snap.platforms);
+        this.#prev = { ...s };
+        return true;
+      }
+      this.#jumpedAway = true;
+    } else if (!feetHidden) this.#jumpedAway = false;
     // 只有头顶伸进页头底下：已经在往别处走的让它走完
     const headOnly = !feetHidden && this.#nav === null && this.#headUnder(s.x, s.y);
-    const up =
-      anchor !== null &&
-      anchor.semantic !== 'edge' &&
-      !anchor.isFixed &&
-      !this.#jumpedAway &&
-      s.x >= vis.x &&
-      s.x <= vis.x + vis.width &&
-      s.y >= vis.y - Math.max(CARRIED_MAX_RISE * this.#h(), CARRIED_MAX_RISE_VIEW * vis.height) &&
-      (feetHidden || headOnly);
-    if (!up) {
+    const bottom = vis.y + vis.height;
+    const reach = Math.max(CARRIED_MAX_RISE * this.#h(), CARRIED_MAX_RISE_VIEW * vis.height);
+    const carried = anchor !== null && anchor.semantic !== 'edge' && !anchor.isFixed && !this.#jumpedAway && s.x >= vis.x && s.x <= vis.x + vis.width;
+    const up = carried && s.y >= vis.y - reach && (feetHidden || headOnly);
+    // 正在爬的那面墙随页面往下滚、把它带到窗口底边下面：跟站着的一样松手，站到窗口下沿上，不贴着看不见的墙在画外接着爬
+    const clinging = s.stance === 'climbing' && this.#climb !== null && this.#climb.wall === null && this.#climb.lastTop !== undefined && s.x >= vis.x && s.x <= vis.x + vis.width;
+    // 往下滑出窗口底边（脚到了底边下面）：躲在卡片后面探头的不算
+    const down = (carried || clinging) && !up && s.y > bottom + 1 && s.y <= bottom + reach && this.#peek === null && this.#pendingPeek === null;
+    if (!up && !down) {
       this.#carried = 0;
       return false;
     }
@@ -1835,6 +1852,13 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (this.#carried < (headOnly ? HEAD_UNDER_SEC : CARRIED_DROP_SEC)) return false;
     this.#carried = 0;
     this.#offscreen = 0;
+    // 台面随页面往下滚、滑出窗口底边：它留在窗口下沿上（像站在任务栏上），不跟着卡片出画再从别处冒出来；
+    // 之后像平常一样从下沿走回、跳回内容上
+    if (down) {
+      this.#abandonRoute();
+      this.#standOnFloor(snap, vp);
+      return true;
+    }
     // 头顶被切掉一截、脚还站得稳：挪到近处整个看得见的台面上，挪不过去就先站着（不从站得好好的卡片上掉下去）
     if (headOnly) return this.#walkBackIn(snap, vp, false);
     if (!above && this.#nav?.kind !== 'platform' && this.#walkBackIn(snap, vp)) return true;

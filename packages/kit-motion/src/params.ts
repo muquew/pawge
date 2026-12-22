@@ -30,6 +30,11 @@ export interface MotionParams {
    * 官方宠物关掉，只爬元素自己看得见的侧边（底色、描边）；别无他路时（落在视口底边、页面内容够不着）从屏幕侧边走出去、再从顶上落到目标台面。
    */
   readonly climbViewportWalls: boolean;
+  /**
+   * 页面一下跳了老远（滚轮、翻页键、页内链接）、把它站的台面连同它一起带出画面时：留在原来的屏幕位置上往下掉（true），
+   * 还是跟着台面出画、由离屏回归把它落回来（false）
+   */
+  readonly dropOnJumpScroll: boolean;
 }
 
 export const MOTION_PARAMS: MotionParams = {
@@ -49,6 +54,7 @@ export const MOTION_PARAMS: MotionParams = {
   offscreenReturnSec: 1.2,
   climbViewportWalls: true,
   runDistancePx: 400,
+  dropOnJumpScroll: true,
 };
 
 /** 固定物理子步（蓝图 8.3）：内核已把 dt 钳制到 ≤ 1/15s，故单帧至多 8 子步 */

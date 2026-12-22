@@ -221,9 +221,11 @@ export interface SealSpot {
  * centred on that line; it has to fit there at its landing size and tilt, as whatever sticks out of the box is clipped.
  * When the last line runs too close to the edge for that, or without a label, it is the round seal as before: only
  * as big as that blank allows (8–46 px across). Without line boxes it goes in the box's bottom-right corner at 0.3
- * of the shorter side.
+ * of the shorter side. Given `nearX` (where the pet stands), the text seal slides along that blank towards it, as
+ * far as the end of the box: a long blank after a short last line can be wider than the pet's reach, and the seal
+ * turning up at the far end of it from the pet reads as the page stamping itself.
  */
-export function sealSpot(box: Rect2D, lines: ReadonlyArray<Rect2D>, label?: string): SealSpot {
+export function sealSpot(box: Rect2D, lines: ReadonlyArray<Rect2D>, label?: string, nearX?: number): SealSpot {
   const right = box.x + box.width - 2;
   const bottom = box.y + box.height - 1;
   let last: Rect2D | null = null;
@@ -234,9 +236,12 @@ export function sealSpot(box: Rect2D, lines: ReadonlyArray<Rect2D>, label?: stri
     // tilted about 9°: the box it sweeps grows by about a sixth of the other side
     const halfW = ((w + h * 0.16) / 2) * LABEL_SEAL_LANDING;
     const halfH = ((h + w * 0.16) / 2) * LABEL_SEAL_LANDING;
-    const x = last.x + last.width + LABEL_SEAL_GAP + halfW;
+    const x0 = last.x + last.width + LABEL_SEAL_GAP + halfW;
     const y = Math.min(last.y + last.height / 2, bottom - halfH);
-    if (x + halfW <= right + 2 && y - halfH >= box.y - 1) return { at: { x, y }, radius: h / 2, label };
+    if (x0 + halfW <= right + 2 && y - halfH >= box.y - 1) {
+      const x = nearX === undefined ? x0 : Math.min(Math.max(x0, right + 2 - halfW), Math.max(x0, nearX));
+      return { at: { x, y }, radius: h / 2, label };
+    }
   }
   if (last) {
     const x0 = last.x + last.width + 4;
@@ -273,7 +278,12 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         const spot = p0 ? sealSpot(p0.rect, ctx.world.domSandbox.textLines?.(p0.id) ?? [], label) : null;
         const sealX = spot?.at.x;
         await approach(ctx, 'below', p0 && spot ? Math.min(0.95, Math.max(0.05, (spot.at.x - p0.rect.x) / Math.max(1, p0.rect.width))) : 0.9, sealX);
-        if (stopped() || !reach(ctx, sealX)) return;
+        if (stopped()) return;
+        // where it got to: the seal slides along the blank after the last word towards it (the floor under the words
+        // can be cut where its body would cover them, so it may stand past the end of the paragraph)
+        const stood = ctx.locomotion.getState().x;
+        const near = p0 ? sealSpot(p0.rect, ctx.world.domSandbox.textLines?.(p0.id) ?? [], label, stood) : null;
+        if (!reach(ctx, near?.at.x ?? sealX)) return;
         ctx.setStage('windup');
         ctx.setPoseAndExpr('read', 'focused');
         await ctx.waitSeconds(0.8);
@@ -287,7 +297,7 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         await ctx.waitForMarker('footDown', 0.8);
         if (stopped()) return;
         const p = platformOf(ctx);
-        const seal = p ? sealSpot(p.rect, ctx.world.domSandbox.textLines?.(p.id) ?? [], label) : null;
+        const seal = p ? sealSpot(p.rect, ctx.world.domSandbox.textLines?.(p.id) ?? [], label, stood) : null;
         await fx.mark({ kind: 'stamp', drawSec: 0.3, ttlSec: 12, color: STAMP_INK, ...(seal ? { at: seal.at, radiusPx: seal.radius, label: seal.label } : {}) });
         if (stopped()) return;
         ctx.setStage('resolve');
@@ -353,6 +363,25 @@ const HIGHLIGHT_PX_PER_SEC = 240;
 const RIBBON_CORAL = '#EA6B58';
 const RIBBON_INK = '#3C3633';
 const RIBBON_NIB = 'rgba(255, 214, 64, 0.95)';
+
+/** How far its ribbon stretches from its hand to a line (body heights) */
+const RIBBON_REACH = 4.5;
+
+/** On its feet and in sight, with a line of the target within its ribbon's reach (or no line boxes: then as reach()). */
+function ribbonReach(ctx: SkillExecutionContext): boolean {
+  const p = platformOf(ctx);
+  if (!p) return false;
+  const s = ctx.locomotion.getState();
+  if (s.stance !== 'grounded' || s.offscreenDurationSec > 0) return false;
+  if (!ctx.world.domSandbox.textLines) return reach(ctx);
+  const line = lineNear(ctx, p);
+  if (!line) return false;
+  const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
+  const hand = { x: s.x, y: s.y - h * 1.08 };
+  const dx = Math.max(0, line.x - hand.x, hand.x - (line.x + line.width));
+  const dy = Math.max(0, line.y - hand.y, hand.y - (line.y + line.height));
+  return Math.hypot(dx, dy) <= h * RIBBON_REACH;
+}
 
 /** The paragraph's line nearest its head, on screen (null: no line boxes to be had). */
 function lineNear(ctx: SkillExecutionContext, p: Platform): Rect2D | null {
@@ -444,7 +473,9 @@ function highlight(reader: ReaderWatch): SkillDefinition {
       try {
         ctx.setStage('approach');
         await approach(ctx, 'below', 0.1);
-        if (stopped() || !reach(ctx)) return;
+        // its ribbon stretches: close enough is a line within its reach from where it stands (in sight, on its feet),
+        // not only right above it
+        if (stopped() || !ribbonReach(ctx)) return;
         ctx.setStage('windup');
         call(ctx, 'skill.highlight.call');
         ctx.setPoseAndExpr('look', 'x-squint');

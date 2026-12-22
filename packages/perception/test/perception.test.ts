@@ -113,7 +113,7 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     expect(p?.walkableSegments).toEqual([[real.x + 8, real.x + real.width - 8]]);
   });
 
-  it('看不见外框的文字块只算字：短标题的站立段只到最后一个字，正文不当台面，段落两侧不是墙；有外框的卡片照旧', async () => {
+  it('看不见外框的文字块只算字：标题、正文都不当台面（rect 是字的外框，只到最后一个字），两侧不是墙；有外框的卡片照旧', async () => {
     fixture(`
       <h2 id="short" style="width:600px;margin:40px 0 0 40px;font:32px/1.4 sans-serif">Hi there</h2>
       <p id="para" style="width:400px;margin:40px;font:16px/1.5 sans-serif">One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen.</p>
@@ -124,12 +124,14 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     range.selectNodeContents($('#short'));
     const text = range.getBoundingClientRect();
     const h = r.platformOf($('#short'));
-    expect(h?.walkableSegments.length).toBe(1);
-    const [x0, x1] = h?.walkableSegments[0] ?? [0, 0];
+    // 脚下没有可见的边：大标题也不站（站上去是悬在字上）
+    expect(h?.walkableSegments).toEqual([]);
+    const x0 = h?.rect.x ?? 0;
+    const x1 = x0 + (h?.rect.width ?? 0);
     expect(Math.abs(x0 - text.left)).toBeLessThanOrEqual(1);
     expect(Math.abs(x1 - text.right)).toBeLessThanOrEqual(1);
     expect(x1).toBeLessThan(rectOf($('#short')).x + 300);
-    // 台面顶边就是字的上沿（行盒顶边往下约 6.5% 行高，见 scanner GLYPH_TOP_INSET），rect 是字的外框
+    // rect 是字的外框：顶边是字的上沿（行盒顶边往下约 6.5% 行高，见 scanner GLYPH_TOP_INSET）
     expect(Math.abs((h?.rect.y ?? 0) - (text.top + text.height * 0.065))).toBeLessThanOrEqual(1);
     expect(h?.climbLeft).toBe(false);
     expect(h?.climbRight).toBe(false);
@@ -137,7 +139,7 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     expect(p?.climbLeft).toBe(false);
     expect(p?.climbRight).toBe(false);
     expect(r.p.getSnapshot().walls.some((w) => w.platformId === p?.id)).toBe(false);
-    // 16px 的正文撑不住宠物（站上去看着悬空）：不当台面，只当字让开（LEDGE_FONT_PX）
+    // 正文同样不当台面，只当字让开
     expect(p?.walkableSegments).toEqual([]);
     const card = r.platformOf($('#card'));
     expect(card?.climbLeft).toBe(true);

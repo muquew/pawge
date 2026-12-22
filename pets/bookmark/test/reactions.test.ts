@@ -187,6 +187,21 @@ describe('读完盖章：章盖在最后一行字后面的空白里', () => {
     expect(seal.at.y).toBeLessThan(last.y + last.height);
   });
 
+  it('知道它站在哪：字章沿最后一行后面的空白滑向它，最远到框的右边，从不压字', () => {
+    const plain = sealSpot(box, lines, '已读');
+    const h = plain.radius * 2;
+    const halfW = ((labelSealWidth('已读', h) + h * 0.16) / 2) * LABEL_SEAL_LANDING;
+    // standing past the end of the paragraph: the seal goes to the box's right end, near it
+    const far = sealSpot(box, lines, '已读', 600);
+    expect(far.at.x + halfW).toBeLessThanOrEqual(box.x + box.width + 2);
+    expect(far.at.x + halfW).toBeGreaterThan(box.x + box.width - 4);
+    expect(far.at.y).toBe(plain.at.y);
+    // standing under the blank: right above it
+    expect(sealSpot(box, lines, '已读', 380).at.x).toBeCloseTo(380);
+    // standing under the words: no further back than just after the last word
+    expect(sealSpot(box, lines, '已读', 150).at.x).toBe(plain.at.x);
+  });
+
   it('最后一行写到了头、后面放不下字章时，改盖小圆章', () => {
     const full = [{ x: 100, y: 200, width: 400, height: 28 }, { x: 100, y: 228, width: 380, height: 28 }];
     const seal = sealSpot(box, full, '已读');

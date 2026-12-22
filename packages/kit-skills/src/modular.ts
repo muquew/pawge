@@ -57,6 +57,8 @@ const HINT_RETRY_SEC = 2;
 const HINT_GIVE_UP_SEC = 40;
 /** 初次招呼之后多久说操作提示（秒） */
 export const HINT_AFTER_HELLO_SEC = 4;
+/** 技能演着、刚演完这几秒里不插操作提示：不然演示中途冒出“右键点我”，像在抢戏 */
+export const HINT_AFTER_SKILL_SEC = 4;
 /** 大脑决策能打断正在进行的技能的最低紧急度：P0–P2（手势反馈、同伴社交、hostCue）可以，P3 的日常决策不行（蓝图 8.4、实施计划 G15） */
 export const SKILL_INTERRUPT_PRIORITY = 2;
 
@@ -90,6 +92,8 @@ export class ModularPet implements PetModule {
   #wasRoaming = false;
   #hintIn: number | null = null;
   #hintWaited = 0;
+  /** 离上一次技能演完过了多久（演着时为 0） */
+  #sinceSkill = Infinity;
   #unsubscribeFlush: (() => void) | null = null;
   readonly #skillEvents: Array<{ skillId: string; stage: SkillLifecycle }> = [];
   #planTimer = 0;
@@ -182,6 +186,7 @@ export class ModularPet implements PetModule {
     const decision = mind.decision ?? planned;
     // 访客点名要的技能只让拎起、点别的打断：问好、同伴社交这些大脑决策等它演完，台词也先不插嘴
     const running = this.#runner.active;
+    this.#sinceSkill = running !== null ? 0 : this.#sinceSkill + dt;
     const performingForUser = running?.origin === 'user';
     let applied = false;
     if (decision && !blocked && !performingForUser) {
@@ -436,6 +441,10 @@ export class ModularPet implements PetModule {
     this.#wasRoaming = roaming;
     if (this.#hintIn !== null) {
       this.#hintIn -= dt;
+      if (this.#hintIn <= 0 && this.#sinceSkill < HINT_AFTER_SKILL_SEC) {
+        this.#hintIn = HINT_RETRY_SEC;
+        return;
+      }
       if (this.#hintIn <= 0) {
         const a = this.#puppet ? bubbleAnchor(this.#puppet) : null;
         const crowded = a !== null && crowdedAbove(world.getSnapshot(), a.x, a.y);

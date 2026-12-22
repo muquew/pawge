@@ -35,8 +35,6 @@ const REPLACED = new Set(['IMG', 'SVG', 'CANVAS', 'PICTURE', 'VIDEO', 'IFRAME', 
 const NESTED_TOP_SNAP_PX = 14;
 /** 没有可见外框时只算字的文字块（见 PlatformInfo.ink）；表格、插图、分隔线等结构元素照元素框算 */
 const INK_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'DT', 'DD', 'SUMMARY', 'BUTTON']);
-/** 没有外框的文字块，字号到这么大才当台面站（见 PlatformInfo.ledge） */
-const LEDGE_FONT_PX = 20;
 /** 量字时最多走多少个节点：再多就是个大容器，照元素框算 */
 const INK_MAX_NODES = 120;
 /** 行内的可见替换元素：图标、行内图片也算“字” */
@@ -532,7 +530,6 @@ export class Scanner {
       // 看不见外框的文字块、只有一道横线的条目没有墙可爬
       climbable: ink === null && perchAttr !== 'never' && r.height >= 40 && r.width >= 48 && hasVisibleSides(style),
       ink,
-      ledge: ink !== null && Number.parseFloat(style.fontSize) >= LEDGE_FONT_PX,
     };
   }
 }

@@ -372,6 +372,12 @@ function tongueGlyph(): SkillDefinition {
             tip.x = q.x;
             tip.y = q.y;
           },
+          // 颠完：舌头再伸出去，粘着字把它送回原位（不是字自己飘回去）
+          onReturn: (q) => {
+            tip.x = q.x;
+            tip.y = q.y;
+            tongue.extension = 1;
+          },
         });
         // 字到了嘴边，舌头剩下的一小截一下收进去
         const reel = ctx.waitSeconds(GLYPH_REEL_SEC).then(() => retract(ctx, tongue, 0.08));
@@ -380,6 +386,9 @@ function tongueGlyph(): SkillDefinition {
         fx.sound('tongue', 0.4);
         ctx.setPoseAndExpr('toss', 'x-blep');
         await play;
+        if (stopped()) return;
+        // 字放回去了：舌头收回来
+        if (tongue.extension > 0) await retract(ctx, tongue, 0.16);
         if (stopped()) return;
         ctx.setStage('resolve');
         ctx.setPoseAndExpr('idle', 'x-blep');
@@ -550,6 +559,40 @@ function badgeCarry(): SkillDefinition {
 }
 
 /** The pointer, resting near its mouth (null: nowhere near, moving, or outside the page). */
+/** How much farther than its usual tongue it reaches for a pointer the visitor asked it to catch */
+const USER_CATCH_REACH = 3;
+
+/**
+ * The stand on screen whose top is nearest a point, if standing there brings its mouth closer than where it is now;
+ * ratio: where along it, under the point. null: nowhere closer
+ */
+function standNear(snap: PageSnapshot, vis: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }, at: Point, loco: LocomotionSnapshot): { readonly id: Platform['id']; readonly ratio: number } | null {
+  let best: { id: Platform['id']; ratio: number; d: number } | null = null;
+  const here = Math.hypot(at.x - loco.x, at.y - (loco.y - 40));
+  for (const q of snap.platforms) {
+    const r = q.rect;
+    if (q.semantic === 'edge' || q.perch === 'never' || r.y < vis.y + 40 || r.y > vis.y + vis.height - 8) continue;
+    for (const [x0, x1] of q.walkableSegments) {
+      if (x1 - x0 < HALF_BODY_PX * 2) continue;
+      const x = Math.max(x0 + HALF_BODY_PX, Math.min(x1 - HALF_BODY_PX, at.x));
+      const d = Math.hypot(at.x - x, at.y - (r.y - 40));
+      if (d < here - 60 && (best === null || d < best.d)) best = { id: q.id, ratio: (x - r.x) / Math.max(1, r.width), d };
+    }
+  }
+  return best;
+}
+
+/** The smallest thing on the page under a point (a button the pointer rests on, else the card round it); null: bare page */
+function platformUnder(snap: PageSnapshot, at: Point): Platform | null {
+  let best: Platform | null = null;
+  for (const q of snap.platforms) {
+    const r = q.rect;
+    if (q.semantic === 'edge' || at.x < r.x - 4 || at.x > r.x + r.width + 4 || at.y < r.y - 4 || at.y > r.y + r.height + 4) continue;
+    if (best === null || r.width * r.height < best.rect.width * best.rect.height) best = q;
+  }
+  return best;
+}
+
 function restingPointer(snap: PageSnapshot, loco: LocomotionSnapshot): { readonly x: number; readonly y: number } | null {
   const ptr = snap.signals.pointer;
   if (!ptr.insideViewport || snap.signals.idleMs < BUG_REST_MS) return null;
@@ -591,10 +634,23 @@ function cursorCatch(w: Watch): SkillDefinition {
       try {
         ctx.setStage('approach');
         // turn to face it (a step toward it), and come within reach
-        const s = ctx.locomotion.getState();
         const bug = shown ? null : pointer();
         if (shown) await approachWithin(ctx, TONGUE_RANGE_PX * scale);
         else if (bug) {
+          // a pointer up or down the page from it (resting on a button it was just asked from): first to a stand at
+          // that height, beside the thing under the pointer; a tongue cut short in mid air catches nothing
+          if (Math.abs(bug.y - mouthOf(ctx).y) > TONGUE_RANGE_PX * scale * 0.6) {
+            const snap = ctx.world.getSnapshot();
+            const under = platformUnder(snap, bug);
+            if (under !== null) await getNear(ctx, under, TONGUE_RANGE_PX * scale, bug.x);
+            else {
+              // nothing under it to stand beside (a strip of buttons kept clear of pets): the stand on screen nearest it
+              const near = standNear(snap, ctx.world.viewport.visible, bug, ctx.locomotion.getState());
+              if (near !== null && ctx.locomotion.navigateToPlatform(near.id, { anchorRatio: near.ratio })) await ctx.waitUntilArrived(6);
+            }
+            if (stopped()) return;
+          }
+          const s = ctx.locomotion.getState();
           const dir = bug.x >= s.x ? 1 : -1;
           const far = Math.abs(bug.x - s.x) - BUG_NEAR_PX * 0.6 * scale;
           const to = far > 0 ? s.x + dir * far : s.facing !== dir ? s.x + dir * 14 : null;
@@ -614,11 +670,12 @@ function cursorCatch(w: Watch): SkillDefinition {
         const m = mouthOf(ctx);
         const facing = ctx.locomotion.getState().facing;
         const target = (shown ? spot() : pointer()) ?? { x: m.x + facing * 110 * scale, y: m.y - 30 * scale };
-        // only as far as the tongue reaches
+        // only as far as the tongue reaches; asked to show it (a pointer left on the button it was asked from, with no
+        // stand anywhere near), the tongue goes the whole way: it shoots out a long one rather than stop short in mid air
         const dx = target.x - m.x;
         const dy = target.y - m.y;
         const d = Math.hypot(dx, dy);
-        const reach = TONGUE_RANGE_PX * scale;
+        const reach = TONGUE_RANGE_PX * scale * (ctx.origin === 'user' && !shown ? USER_CATCH_REACH : 1);
         const at: Point = d > reach ? { x: m.x + (dx / d) * reach, y: m.y + (dy / d) * reach } : target;
         const tongue = tongueFor(ctx, fx, () => at);
         ctx.setPoseAndExpr('x-tongueShot', 'focused');

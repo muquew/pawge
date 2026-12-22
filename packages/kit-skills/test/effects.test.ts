@@ -180,6 +180,23 @@ describe('PhysicalGlyphToy（pluck）', () => {
     CLEAN(r);
   });
 
+  it('onReturn：送回原位的每一帧把字的位置交出来（舌头跟着推回去），最后一帧在原位、k = 1', async () => {
+    const r = effectRig('proxy', 'heading');
+    const seen: Array<{ x: number; y: number; k: number }> = [];
+    const out = await r.play((fx) => fx.pluck({ juggles: 1, onReturn: (p, k) => seen.push({ ...p, k }) }));
+    expect(out.tier).toBe('proxy');
+    // 0.6 s 的归位段，一帧不落
+    expect(seen.length).toBeGreaterThan(10);
+    for (let i = 1; i < seen.length; i++) expect(seen[i]?.k ?? 0).toBeGreaterThanOrEqual(seen[i - 1]?.k ?? 0);
+    const last = seen.at(-1);
+    expect(last?.k).toBe(1);
+    expect(last?.x).toBeCloseTo(120 + 520 / 2, 6);
+    expect(last?.y).toBeCloseTo(120 + 48 / 2, 6);
+    const poses = r.fw.sandbox.leases[0]?.proxyPoses ?? [];
+    expect(poses.at(-1)?.x).toBeCloseTo(last?.x ?? 0, 6);
+    CLEAN(r);
+  });
+
   it('composite：退为标题被顶得晃一晃；overlay：迸出星点；code 不可抠', async () => {
     const c = effectRig('composite', 'heading');
     expect((await c.play((fx) => fx.pluck())).tier).toBe('composite');

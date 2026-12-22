@@ -173,6 +173,35 @@ describe('六个技能在四档 domEffects 策略下都完整表演', () => {
     }
   }
 
+  it('抓光标：指针停在上面老远（舌头够不着）先走到那一层、指针旁边的台面上再抓，不朝半空吐一截舌头', async () => {
+    const s = createChameleonSkills().find((x) => x.meta.id === 'cursor-catch');
+    if (!s) throw new Error('skill');
+    const base = createSnapshot();
+    const far = { ...base, signals: { ...base.signals, idleMs: 5000, pointer: { x: 300, y: 300, speed: 0, insideViewport: true } } };
+    const fw = createFakeWorld({ snapshot: far });
+    const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: null, origin: 'user' });
+    const st = { done: false };
+    const p = s.execute(fc.ctx).finally(() => {
+      st.done = true;
+    });
+    for (let t = 0; t < 30 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+    await p;
+    const log = (fc.ctx.locomotion as unknown as { log: string[] }).log;
+    expect(log.some((l) => l.startsWith('navigate:'))).toBe(true);
+    expect(fc.poses.map((x) => x.pose)).toContain('x-tongueShot');
+    // 近在眼前的指针不挪窝
+    const nearSnap = { ...base, signals: { ...base.signals, idleMs: 5000, pointer: { x: 330, y: 700, speed: 0, insideViewport: true } } };
+    const fw2 = createFakeWorld({ snapshot: nearSnap });
+    const fc2 = createFakeSkillContext(fw2, { allowedTier: 'overlay', targetPlatformId: null, origin: 'user' });
+    const st2 = { done: false };
+    const p2 = s.execute(fc2.ctx).finally(() => {
+      st2.done = true;
+    });
+    for (let t = 0; t < 30 && !st2.done; t += 1 / 30) await fc2.pump(1 / 30);
+    await p2;
+    expect((fc2.ctx.locomotion as unknown as { log: string[] }).log.some((l) => l.startsWith('navigate:'))).toBe(false);
+  });
+
   it(`拟态定格保持约 ${String(CAMO_HOLD_SEC)} 秒才变回来`, async () => {
     const s = createChameleonSkills()[0];
     if (!s) throw new Error('skill');

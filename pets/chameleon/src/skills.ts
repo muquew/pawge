@@ -7,7 +7,7 @@
  * plays in full under any policy.
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
-import { bubbleAnchor, createSkillEffects, pickTarget, ReaderWatch, rectInside, sceneAround, standsIn, type VerbEffects } from '@pawge/kit-skills';
+import { bubbleAnchor, createSkillEffects, goToStand, pickTarget, ReaderWatch, rectInside, sceneAround, standsIn, type VerbEffects } from '@pawge/kit-skills';
 import { CAMO_WAVE_SEC } from './art/sprite.js';
 import { CHAMELEON_CHARACTER, CHAMELEON_VOICE } from './character.js';
 import { mouthOf, retract, shoot, TONGUE_RANGE_PX, TongueProp, type Point } from './tongue.js';
@@ -107,6 +107,9 @@ async function approachWithin(ctx: SkillExecutionContext, rangePx: number, slant
   if (ctx.locomotion.moveToPoint(want)) await ctx.waitUntilArrived(10);
 }
 
+/** Asked for by the visitor: how far (in tongue lengths) from the target it may stand when nothing is nearer */
+const USER_STRETCH = 1.4;
+
 /**
  * 先到目标那一层：站在画外、或者离目标上下差得比舌头够得着的一半还多时，走（跳）到目标旁边能站的台面上
  * （目标脚下那条线、同一行的卡片），离目标最近的先试。不然舌头从屏幕外、从老远的地方射过去，看着像舌头自己长出来的
@@ -125,22 +128,23 @@ async function getNear(ctx: SkillExecutionContext, p: Platform, rangePx: number,
   if (seen && s.stance === 'grounded' && s.anchorPlatformId !== p.id && standsIn(snap, scene, s.anchorPlatformId) && Math.abs(mouth.y - (r.y + r.height / 2)) < rangePx * 0.5) return;
   // where to land on the stand it picks: under the middle of the target, or where the caller wants to stand
   const cx = standX ?? r.x + r.width / 2;
-  const reach = rangePx * 0.6;
   // somewhere to stand: wider than its body (not on top of the next badge along), near the target's height
   const wide = HALF_BODY_PX * 2.4 * ctx.world.viewport.scale;
+  const at = (q: Platform): number => Math.min(0.9, Math.max(0.1, (cx - q.rect.x) / Math.max(1, q.rect.width)));
   // (a stand up to a full reach above it counts: a badge sitting under a note is fetched from the note, not from the card
   // two rows up with a tongue as long as the page)
-  const all = snap.platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.width >= wide && q.rect.y >= r.y - reach && q.rect.y <= r.y + r.height + reach && q.rect.x < r.x + r.width + reach && q.rect.x + q.rect.width > r.x - reach);
-  const mine = all.filter(inScene);
-  const near = (mine.length > 0 ? mine : all)
-    .map((q) => ({ q, d: Math.abs(q.rect.y - (r.y + r.height)) + Math.max(0, q.rect.x - (r.x + r.width), r.x - (q.rect.x + q.rect.width)) }))
-    .sort((a, b) => a.d - b.d);
-  for (const { q } of near) {
-    const at = Math.min(0.9, Math.max(0.1, (cx - q.rect.x) / Math.max(1, q.rect.width)));
-    if (ctx.locomotion.navigateToPlatform(q.id, { anchorRatio: at })) {
-      await ctx.waitUntilArrived(10);
-      return;
-    }
+  const within = (reach: number): Platform[] => {
+    const all = snap.platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.width >= wide && q.rect.y >= r.y - reach && q.rect.y <= r.y + r.height + reach && q.rect.x < r.x + r.width + reach && q.rect.x + q.rect.width > r.x - reach);
+    const mine = all.filter(inScene);
+    return (mine.length > 0 ? mine : all)
+      .map((q) => ({ q, d: Math.abs(q.rect.y - (r.y + r.height)) + Math.max(0, q.rect.x - (r.x + r.width), r.x - (q.rect.x + q.rect.width)) }))
+      .sort((a, b) => a.d - b.d)
+      .map(({ q }) => q);
+  };
+  // asked for by the visitor on a button with nothing beside it to stand on: from the next thing along, tongue at full
+  // stretch, rather than not at all
+  for (const reach of ctx.origin === 'user' ? [rangePx * 0.6, rangePx * USER_STRETCH] : [rangePx * 0.6]) {
+    if (await goToStand(ctx, within(reach).map((q) => ({ id: q.id, anchorRatio: at(q) })), 10)) return;
   }
 }
 
@@ -238,8 +242,7 @@ function camouflage(w: Watch): SkillDefinition {
         ctx.setStage('approach');
         const anchor = ctx.locomotion.getState().anchorPlatformId;
         if (ctx.targetPlatformId !== null && anchor !== ctx.targetPlatformId) {
-          if (ctx.locomotion.navigateToPlatform(ctx.targetPlatformId)) await ctx.waitUntilArrived(10);
-          else {
+          if (!(await goToStand(ctx, [{ id: ctx.targetPlatformId }], 10))) {
             // no room to stand on it (its top too close under the page header, say): change colour beside it, never
             // out of sight where the visitor who asked for it can't see it
             const p = platformOf(ctx);
@@ -777,7 +780,7 @@ function tailHang(w: Watch): SkillDefinition {
       try {
         ctx.setStage('approach');
         const p = platformOf(ctx);
-        if (p && loco.getState().anchorPlatformId !== p.id && loco.navigateToPlatform(p.id)) await ctx.waitUntilArrived(12);
+        if (p && loco.getState().anchorPlatformId !== p.id) await goToStand(ctx, [{ id: p.id }], 12);
         // couldn't get onto the card: no hanging upside down from whatever it is standing on instead
         if (stopped() || (p !== undefined && loco.getState().anchorPlatformId !== p.id)) return;
         ctx.setStage('windup');

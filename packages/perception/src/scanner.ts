@@ -35,7 +35,9 @@ const REPLACED = new Set(['IMG', 'SVG', 'CANVAS', 'PICTURE', 'VIDEO', 'IFRAME', 
 const NESTED_TOP_SNAP_PX = 14;
 /** 没有可见外框时只算字的文字块（见 PlatformInfo.ink）；表格、插图、分隔线等结构元素照元素框算 */
 const INK_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'DT', 'DD', 'SUMMARY', 'BUTTON']);
-/** 量字时最多走多少个节点：再多就是个大容器，照元素框算 */
+/** INK_TAGS 里能装下整块内容（卡片、图、别的段落）的：自己没有字时由里面的元素各自当台面 */
+const BLOCK_HOLDERS = new Set(['LI', 'BLOCKQUOTE', 'DD']);
+/** 量字时最多走多少个节点：再多就不逐个量了 */
 const INK_MAX_NODES = 120;
 /** 行内的可见替换元素：图标、行内图片也算“字” */
 const INK_MEDIA = new Set(['IMG', 'SVG', 'CANVAS', 'PICTURE', 'VIDEO', 'INPUT', 'SELECT', 'TEXTAREA']);
@@ -254,7 +256,7 @@ export class Scanner {
     e.layout.height = r.height;
     e.dirty = false;
     // 尺寸变了，文字随之重排：字的范围也重量
-    if (e.platform?.ink) e.platform = { ...e.platform, ink: inkOf(el, r) ?? e.platform.ink };
+    if (e.platform?.ink) e.platform = { ...e.platform, ink: e.platform.ink.whole === true ? wholeBox(r) : inkOf(el, r) ?? e.platform.ink };
     if (e.bareText) e.bareText = e.bareText.whole === true ? wholeBox(r) : inkOf(el, r) ?? e.bareText;
     const s = this.#w.scrollerByElement.get(el);
     if (s) this.#measureScroller(s, el, r);
@@ -510,12 +512,26 @@ export class Scanner {
     return (Number.isFinite(z) ? z : 0) + (fixed ? 1 : 0);
   }
 
-  #platformInfo(el: Element, style: CSSStyleDeclaration, r: DOMRect, restricted: boolean, vp: { readonly width: number; readonly height: number }): PlatformInfo {
+  /**
+   * 没有可见外框、里面也量不出字的段落类元素占着的范围：
+   * - 空的（等着填提示的状态行、占位的空段落）页面上什么也看不见：不登记，站上去就是站在透明的线上；
+   * - 只装着别的块的列表项、引用：同样不登记，里面的卡片、图各自当台面；
+   * - 字太多没逐个量的长段落、只靠伪元素画图标的按钮：整个框都算字，不站，身子让开。
+   * 页面点名要用的（data-pawge-perch / material / cue）照元素框算
+   */
+  #unmeasured(el: Element, r: DOMRect, control: boolean): Ink | 'nothing' | null {
+    if (el.hasAttribute('data-pawge-perch') || el.hasAttribute('data-pawge-material') || el.hasAttribute('data-pawge-cue')) return null;
+    return control || hasOwnText(el, !BLOCK_HOLDERS.has(el.tagName.toUpperCase())) ? wholeBox(r) : 'nothing';
+  }
+
+  #platformInfo(el: Element, style: CSSStyleDeclaration, r: DOMRect, restricted: boolean, vp: { readonly width: number; readonly height: number }): PlatformInfo | null {
     const semantic = semanticOf(el, style);
     const mat = materialOf(el, style, semantic);
     const surface = surfaceColorOf(el, (e) => this.#style(e), this.#pageBg);
     const perchAttr = el.getAttribute('data-pawge-perch');
-    const ink = (semantic === 'heading' || semantic === 'text' || semantic === 'code' || semantic === 'control') && INK_TAGS.has(el.tagName.toUpperCase()) && !hasVisualBox(style) ? inkOf(el, r) : null;
+    const wordy = (semantic === 'heading' || semantic === 'text' || semantic === 'code' || semantic === 'control') && INK_TAGS.has(el.tagName.toUpperCase()) && !hasVisualBox(style);
+    const ink = wordy ? inkOf(el, r) ?? this.#unmeasured(el, r, semantic === 'control') : null;
+    if (ink === 'nothing') return null;
     return {
       semantic,
       material: mat.material,

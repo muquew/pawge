@@ -14,7 +14,6 @@ export function startControls(): void {
   for (const b of petBoxes) b.checked = prefs.pets.includes(b.value as SitePetName);
   if (effects) effects.value = prefs.domEffects;
   if (muted) muted.checked = prefs.muted;
-  form.hidden = false;
   form.addEventListener('submit', (e) => {
     e.preventDefault();
   });

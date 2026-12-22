@@ -4,6 +4,7 @@
  * Buttons start disabled in the HTML and are enabled once the pet they belong to is on the page.
  */
 import type { PawgeSdkInstance } from '@pawge/sdk';
+import { introRunning } from './intro';
 import { whenSitePawge } from './site-pawge';
 
 const MESSAGES = {
@@ -55,7 +56,6 @@ export function startTricks(): void {
   };
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('button[data-skill][data-pet]')];
   if (buttons.length === 0) return;
-  for (const el of document.querySelectorAll<HTMLElement>('.js-only')) el.hidden = false;
   // Home page: three tricks per pet up front, the rest open in place behind “More”
   for (const more of document.querySelectorAll<HTMLButtonElement>('button[data-more]')) {
     const list = more.closest('ul');
@@ -76,6 +76,8 @@ export function startTricks(): void {
      * is not ours to report.
      */
     const asked = new Map<string, boolean>();
+    /** Skills being performed right now, asked for or not */
+    const running = new Set<string>();
     const slotOf = (petId: string | undefined): string | undefined => inst.getStatus().slots.find((s) => s.petId === petId)?.slotId;
     const sync = (): void => {
       for (const b of buttons) b.disabled = slotOf(b.dataset['pet']) === undefined;
@@ -180,12 +182,15 @@ export function startTricks(): void {
     inst.on('skill', (e) => {
       const key = `${e.petId}:${e.skillId}`;
       if (e.stage === 'start') {
-        busy(e.petId, e.skillId);
+        running.add(key);
+        // A button lights up for the visitor who pressed it, not for what the pets do on their own
         if (asked.has(key)) {
+          busy(e.petId, e.skillId);
           asked.set(key, true);
           say(m.start + nameOf(e.skillId));
         }
       } else {
+        running.delete(key);
         busy(e.petId, null);
         if (asked.get(key) === true) {
           asked.delete(key);
@@ -218,8 +223,16 @@ export function startTricks(): void {
       const target = sel ? (document.querySelector(sel) ?? undefined) : undefined;
       // Marked before casting: the start event may fire while castSkill is still running
       const key = `${b.dataset['pet'] ?? ''}:${b.dataset['skill'] ?? ''}`;
-      asked.set(key, false);
       const skillId = b.dataset['skill'] ?? '';
+      // Already at it for this button (or in the opening flight, which is the same trick on the same element): it
+      // carries on. Breaking off and starting over looked like the press had stopped it
+      if (running.has(key) && (asked.get(key) === true || introRunning.has(key))) {
+        asked.set(key, true);
+        busy(b.dataset['pet'] ?? '', skillId);
+        say(m.start + nameOf(skillId));
+        return;
+      }
+      asked.set(key, false);
       const card = cardOf(skillId);
       // A card that was closed opens first, and the pet gets a moment to see what's in it (the floor it stands on)
       const opening = card !== null && !card.hasAttribute('data-playing');

@@ -92,7 +92,7 @@ const SKILL_TEXT: Readonly<Record<string, { readonly desc: Bi; readonly demo: De
   },
   'cursor-catch': {
     demo: 'spot',
-    desc: { zh: '把指针停在它旁边不动，它会当成小虫：两只眼一起盯住，晃两下瞄准，舌头一弹点一下。', en: 'Rest the pointer near it and it takes it for a bug: both eyes lock on, it rocks to aim, and its tongue flicks out to tap it.' },
+    desc: { zh: '指针停在旁边不动，它就当成小虫：两只眼一起盯住，晃两下瞄准，舌头一弹点一下。', en: 'A pointer resting nearby looks like a bug to it: both eyes lock on, it rocks to aim, and its tongue flicks out to tap it.' },
     demoText: { zh: ['一只停着不动的指针'], en: ['A pointer, keeping still'] },
   },
   'tongue-pull': {

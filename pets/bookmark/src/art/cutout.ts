@@ -15,7 +15,7 @@ import { type ChainSlot, type LocalBox, type VectorBody, type VectorDrawState } 
 import { CONTACT_MARKERS, CORE_EXPRESSIONS } from '@pawge/vocab';
 import { BOOKMARK_PRIVATE_EXPRESSIONS } from '../character.js';
 import { ATLAS_REGIONS, ATLAS_SCALE, ATLAS_WEBP, type AtlasPart } from './atlas.js';
-import { blendRig, clamp, evalPose, lerp, moodRig, POSE_NAMES, REST, smooth, timing, type Rig } from './poses.js';
+import { blendRig, clamp, evalPose, lerp, moodRig, POSE_NAMES, REST, smooth, TAU, timing, type Rig } from './poses.js';
 
 // ———————————————— geometry (body texture pixels → design units) ————————————————
 
@@ -1140,7 +1140,8 @@ export function createBookmarkCutoutBody(): VectorBody {
     const key = `${s.pose}|${String(s.poseTime)}|${String(s.time)}|${String(s.input.gaitPhase)}|${String(s.gaze.turn)}|${s.expression.dominant}`;
     if (key === lastKey && lastFrame) return lastFrame;
     if (s.pose !== current) {
-      from = last;
+      // whole turns are the same picture: a somersault that ended at −360° must not spin back through them
+      from = { ...last, rot: last.rot - TAU * Math.round(last.rot / TAU) };
       current = s.pose;
       moodAt = 0;
     }

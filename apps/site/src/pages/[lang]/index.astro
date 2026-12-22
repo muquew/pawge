@@ -99,18 +99,18 @@ const manners = zh
               {tricksOf(p).map((s) => (
                 <li hidden={s.extra} data-extra={s.extra ? '' : undefined}><button type="button" class="trick" data-skill={s.id} data-pet={p.id} data-target={TRICK_TARGETS[s.id]} disabled>{s.name[lang]}</button></li>
               ))}
-              <li class="js-only" hidden><button type="button" class="trick more" data-more aria-expanded="false" aria-controls={`tricks-${p.id}`} data-less={zh ? '收起' : 'Less'}>{zh ? '更多' : 'More'}</button></li>
+              <li class="js-only"><button type="button" class="trick more" data-more aria-expanded="false" aria-controls={`tricks-${p.id}`} data-less={zh ? '收起' : 'Less'}>{zh ? '更多' : 'More'}</button></li>
             </ul>
           </div>
         ))}
         <p class="visually-hidden" id="skill-status" role="status" aria-live="polite"></p>
-        <form class="controls" id="pet-controls" hidden aria-labelledby="controls-legend">
+        <form class="controls js-only" id="pet-controls" aria-labelledby="controls-legend">
           <details>
           <summary>{zh ? '设置' : 'Settings'}</summary>
           <fieldset>
             <legend id="controls-legend">{zh ? '设置' : 'Settings'}</legend>
             <div class="control-row">
-              <span class="label">{zh ? '页面上的宠物' : 'Pets on this page'}</span>
+              <span class="label">{zh ? '页面上的宠物（至少留一只）' : 'Pets on this page (at least one)'}</span>
               {PETS.map((p) => <label class="chip-check"><input type="checkbox" name="pet" value={p.id} />{p.name[lang]}</label>)}
             </div>
             <div class="control-row">

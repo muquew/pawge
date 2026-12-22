@@ -1058,6 +1058,69 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(r.ok).toBe(true);
   });
 
+  describe('整页全是字，没有一处站上去不压字的台面', () => {
+    // 两行字各占满一整排，卡片的上沿离上面那行字只有 20px：站上去身子一定压着字
+    const words = (name: string, y: number): ReturnType<typeof platform> => platform(name, { x: 0, y, width: 1280, height: 60 }, { walkableSegments: [], semantic: 'text' });
+    const official = (): MotionLocomotion => createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false } });
+
+    it('自己不去；访客点名要的（overContent）才去，站够了就不再算能站的地方', () => {
+      const l = official();
+      const roomy = createSnapshot({ platforms: [ground, words('a', 250), platform('card', { x: 200, y: 330, width: 700, height: 60 }), platform('shelf', { x: 200, y: 620, width: 700, height: 30 })], walls: [] });
+      const vp = viewportFor(roomy);
+      standOn(l, roomy, 'shelf');
+      runUntil(l, () => roomy, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('shelf'), { maxSec: 2 });
+      expect(l.navigateToPlatform(id('card'))).toBe(false);
+      expect(l.navigateToPlatform(id('card'), { overContent: true })).toBe(true);
+      const there = runUntil(l, () => roomy, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('card'), { maxSec: 8 });
+      expect(there.ok).toBe(true);
+      // 在上面还能照着技能的意思挪步
+      expect(l.moveToPoint(600)).toBe(true);
+      // 待够了：不再认这块，只能去别处
+      runUntil(l, () => roomy, vp, () => false, { maxSec: 16 });
+      expect(l.navigateToPlatform(id('card'))).toBe(false);
+      expect(l.navigateToPlatform(id('shelf'))).toBe(true);
+    });
+
+    it('在页面开头被带出了画：没人滚动也不会一直等在画外，过几秒回来露个面', () => {
+      const l = official();
+      let dy = 0;
+      // 上面塞进来一大块内容，脚下那张卡片被顶到窗口下面去了；画面里剩下的那张站上去也压着字
+      const snapAt = (): PageSnapshot =>
+        createSnapshot({
+          platforms: [ground, words('a', 250), platform('card', { x: 200, y: 330, width: 700, height: 60 }), words('b', 420), platform('own', { x: 200, y: 600 + dy, width: 700, height: 60 }), words('c', 700)],
+          walls: [],
+        });
+      const vp = viewportFor(snapAt());
+      standOn(l, snapAt(), 'own');
+      runUntil(l, () => {
+        dy = Math.min(500, dy + 25);
+        return snapAt();
+      }, vp, () => dy >= 500, { maxSec: 2 });
+      const back = runUntil(l, snapAt, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('card'), { maxSec: 12 });
+      expect(back.ok).toBe(true);
+      // 有等过：先指望访客滚动
+      expect(back.frames).toBeGreaterThan(120);
+    });
+  });
+
+  it('页头下面还贴着一条吸顶栏：台面滑到第二条后面，也算藏起来了，滚停后回到看得见的台面上，不一直躲在那儿', () => {
+    const bar = (name: string, y: number, height: number, z: number): PageSnapshot['occluders'][number] => ({ id: id(name), scrollParentId: null, rect: { x: 0, y, width: 1280, height }, borderRadius: 0, zOrder: z, alwaysFront: true });
+    let dy = 0;
+    // 卡片停在第二条吸顶栏（56–166）后面：脚离页头下沿老远，但一点也看不见
+    const card = (): ReturnType<typeof platform> => platform('card', { x: 300, y: 400 - dy, width: 600, height: 600 }, { walkableSegments: 400 - dy <= 206 ? [] : [[300, 900]] });
+    const shelf = (): ReturnType<typeof platform> => platform('shelf', { x: 500, y: 760 - dy, width: 300, height: 30 });
+    const snapAt = (): PageSnapshot => createSnapshot({ platforms: [ground, card(), shelf()], walls: [], occluders: [bar('tools', 56, 110, 9), bar('header', 0, 56, 10)] });
+    const vp = viewportFor(snapAt());
+    const l = make();
+    standOn(l, snapAt(), 'card');
+    runUntil(l, () => {
+      dy = Math.min(248, dy + 4);
+      return snapAt();
+    }, vp, () => dy >= 248, { maxSec: 3 });
+    const r = runUntil(l, snapAt, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('shelf'), { maxSec: 6 });
+    expect(r.ok).toBe(true);
+  });
+
   it('藏在吸顶栏后面时正要沿台面走去别处（例如找同样被盖住的同伴）：不卡在那儿一直走不动，过一会儿照样换到看得见的台面上', () => {
     const header = { id: id('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 1280, height: 56 }, borderRadius: 0, zOrder: 10, alwaysFront: true };
     let dy = 0;

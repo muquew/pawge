@@ -113,6 +113,28 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     expect(p?.walkableSegments).toEqual([[real.x + 8, real.x + real.width - 8]]);
   });
 
+  it('页面上什么也看不见的块不登记：空的状态行、占位的空段落不是台面；填上字以后算字。只装着卡片的长列表项由里面的卡片当台面', async () => {
+    fixture(`
+      <p id="status" style="width:500px;height:24px;margin:40px;font:16px/24px sans-serif"></p>
+      <ul style="margin:40px;padding:0;list-style:none"><li id="item" style="width:500px;padding-top:30px">
+        <div id="card" style="${CARD}">card</div>
+        ${'<div style="float:left"><i></i></div>'.repeat(70)}
+      </li></ul>
+      <p id="long" style="width:900px;margin:40px;font:14px/1.3 sans-serif">${'<span>w</span> '.repeat(90)}</p>`);
+    r = rig();
+    const s = await r.until((x) => x.platforms.some((p) => p.id === r?.idOf($('#card'))) && x.platforms.some((p) => p.id === r?.idOf($('#long'))));
+    expect(s.platforms.some((p) => p.id === r?.idOf($('#status')))).toBe(false);
+    expect(s.platforms.some((p) => p.id === r?.idOf($('#item')))).toBe(false);
+    expect(s.platforms.find((p) => p.id === r?.idOf($('#card')))?.walkableSegments.length).toBe(1);
+    // 字太多没逐个量的长段落：整个框都算字，不站
+    expect(s.platforms.find((p) => p.id === r?.idOf($('#long')))?.walkableSegments).toEqual([]);
+    $('#status').textContent = 'Finished: page turn';
+    const after = await r.until((x) => x.platforms.some((p) => p.id === r?.idOf($('#status'))));
+    const line = after.platforms.find((p) => p.id === r?.idOf($('#status')));
+    expect(line?.walkableSegments).toEqual([]);
+    expect(line?.rect.width).toBeLessThan(300);
+  });
+
   it('看不见外框的文字块只算字：标题、正文都不当台面（rect 是字的外框，只到最后一个字），两侧不是墙；有外框的卡片照旧', async () => {
     fixture(`
       <h2 id="short" style="width:600px;margin:40px 0 0 40px;font:32px/1.4 sans-serif">Hi there</h2>

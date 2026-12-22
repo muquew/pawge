@@ -9,7 +9,7 @@
  * Effects go through the kit's verb effectors, which fall back to the overlay tier or pose-only on their own.
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, Rect2D, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
-import { bubbleAnchor, createSkillEffects, LABEL_SEAL_LANDING, labelSealWidth, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, type VerbEffects } from '@pawge/kit-skills';
+import { bubbleAnchor, createSkillEffects, goToStand, LABEL_SEAL_LANDING, labelSealWidth, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, type VerbEffects } from '@pawge/kit-skills';
 import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
@@ -62,7 +62,7 @@ async function approach(ctx: SkillExecutionContext, how: 'onto' | 'below', ratio
     await approachBelow(ctx, p, ratio, nearX);
     return;
   }
-  if (ctx.locomotion.navigateToPlatform(p.id)) await ctx.waitUntilArrived(10);
+  await goToStand(ctx, [{ id: p.id }], 10);
   if (!ctx.signal.aborted && ratio !== 0.5) {
     if (ctx.locomotion.moveToPoint(p.rect.x + p.rect.width * ratio)) await ctx.waitUntilArrived(6);
   }
@@ -92,13 +92,8 @@ async function approachBelow(ctx: SkillExecutionContext, p: Platform, ratio: num
     const all = snap.platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.y >= r.y + r.height - 2 && q.rect.y <= r.y + r.height + REACH_BELOW * h && q.rect.x < r.x + r.width && q.rect.x + q.rect.width > r.x);
     const mine = all.filter((q) => scene === null || (q.id !== scene.id && rectInside(scene.rect, q.rect)));
     const below = (mine.length > 0 ? mine : all).sort((a, b) => a.rect.y - b.rect.y);
-    for (const q of onWords ? below : [...below, p]) {
-      const at = Math.min(0.95, Math.max(0.05, (wantX - q.rect.x) / Math.max(1, q.rect.width)));
-      if (ctx.locomotion.navigateToPlatform(q.id, { anchorRatio: at })) {
-        await ctx.waitUntilArrived(10);
-        break;
-      }
-    }
+    const at = (q: Platform): number => Math.min(0.95, Math.max(0.05, (wantX - q.rect.x) / Math.max(1, q.rect.width)));
+    await goToStand(ctx, (onWords ? below : [...below, p]).map((q) => ({ id: q.id, anchorRatio: at(q) })), 10);
   }
   if (aborted(ctx)) return;
   // along to the spot; where that is right under the words (it can't stand there), just past either end of them
@@ -607,7 +602,7 @@ function paperPlane(): SkillDefinition {
       if (p && canGlide && (!from || from.semantic === 'edge' || on.y < vis.y || on.y > vis.y + vis.height)) {
         // nothing to take off from (off screen, or on the window's bottom edge): go to the card first and fly across it
         const nearLeft = Math.abs(on.x - p.rect.x) < Math.abs(on.x - (p.rect.x + p.rect.width));
-        if (loco.navigateToPlatform(p.id, { anchorRatio: nearLeft ? 0.05 : 0.95 })) await ctx.waitUntilArrived(8);
+        await goToStand(ctx, [{ id: p.id, anchorRatio: nearLeft ? 0.05 : 0.95 }], 8);
         if (stopped()) return;
         on = loco.getState();
       }
@@ -626,7 +621,7 @@ function paperPlane(): SkillDefinition {
           const edge = dir > 0 ? here.rect.x + here.rect.width - 16 : here.rect.x + 16;
           if (Math.abs(edge - st.x) < 360 && loco.moveToPoint(edge)) await ctx.waitUntilArrived(6);
         } else if (loco.moveToPoint(st.x + dir * 24)) await ctx.waitUntilArrived(2);
-      } else if (p && loco.navigateToPlatform(p.id)) await ctx.waitUntilArrived(12);
+      } else if (p) await goToStand(ctx, [{ id: p.id }], 12);
       if (stopped()) return;
       ctx.setStage('windup');
       call(ctx, 'skill.paper-plane.call');
@@ -670,7 +665,7 @@ function pageFlip(reader: ReaderWatch): SkillDefinition {
       ctx.setStage('approach');
       // asked to do it on a particular page (the demo card): over there first
       const asked = ctx.targetPlatformId;
-      if (asked !== null && ctx.locomotion.getState().anchorPlatformId !== asked && ctx.locomotion.navigateToPlatform(asked)) await ctx.waitUntilArrived(8);
+      if (asked !== null && ctx.locomotion.getState().anchorPlatformId !== asked) await goToStand(ctx, [{ id: asked }], 8);
       if (stopped()) return;
       // stands still for it: stop walking first
       const st = ctx.locomotion.getState();

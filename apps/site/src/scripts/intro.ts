@@ -12,6 +12,8 @@ const SEEN_KEY = 'pawge-site:intro';
 const CUES = [
   { pet: 'bookmark', skill: 'paper-plane', target: 't-card', atMs: 1600 },
 ] as const;
+/** Opening tricks under way, as `pet:skill`: a visitor who presses that very button joins in instead of breaking it off (tricks.ts) */
+export const introRunning = new Set<string>();
 const RETRY_MS = 1200;
 const ATTEMPTS = 4;
 
@@ -28,6 +30,9 @@ function firstVisit(): boolean {
 export function startIntro(): void {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || !firstVisit()) return;
   void whenSitePawge().then((inst) => {
+    inst.on('skill', (e) => {
+      if (e.stage !== 'start') introRunning.delete(`${e.petId}:${e.skillId}`);
+    });
     const inView = (el: Element): boolean => {
       const r = el.getBoundingClientRect();
       return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
@@ -37,7 +42,11 @@ export function startIntro(): void {
         const slotId = inst.getStatus().slots.find((s) => s.petId === cue.pet)?.slotId;
         const target = document.getElementById(cue.target);
         if (slotId === undefined || !target || !inView(target)) return;
-        if (!inst.director.castSkill(cue.skill, { slotId, target }) && left > 1) setTimeout(() => attempt(left - 1), RETRY_MS);
+        const key = `${cue.pet}:${cue.skill}`;
+        introRunning.add(key);
+        if (inst.director.castSkill(cue.skill, { slotId, target })) return;
+        introRunning.delete(key);
+        if (left > 1) setTimeout(() => attempt(left - 1), RETRY_MS);
       };
       setTimeout(() => attempt(ATTEMPTS), cue.atMs);
     }

@@ -157,6 +157,10 @@ const LEAP_MIN_HOP = 0.25;
 const LEAP_BACK_SIDE = 3;
 /** 回画面、跳回内容上时，落点那截台面已经站着同伴、容不下两只并排：算远这么多（px），先挑别处 */
 const PEER_TAKEN_COST = 500;
+/** 在页面开头掉出了画、可见区里又一处宽敞的都没有：过这么久（秒）就肯站到会压住字的台面上，不一直等在画外 */
+const GONE_TOO_LONG_SEC = 4;
+/** 访客点名的技能让它站到压着字的台面上：到了以后最多待这么久（秒），够把技能演完 */
+const CROWD_STAY_SEC = 14;
 /** 松手落下的地方压着字：同一块台面上这么多个身高以内有宽敞的地方，就照样落下去再挪 */
 const DROP_SETTLE_REACH = 2.5;
 /** 离同伴不到应有间距的这么多：不是挨着，是叠着 */
@@ -269,6 +273,10 @@ export class MotionLocomotion implements LocomotionAdapter {
    * 都没有时放宽（跳得更远、站上去身子会压到字的也行），再不行就站在窗口下沿上，不从访客手里掉出画去
    */
   #dropped = false;
+  /** 不在画面里多久了（秒，#trackGone） */
+  #goneSec = 0;
+  /** 访客点名的技能要去的那块台面：站上去身子会压住字，但一处不压字的都没有。left 是还能在上面站几秒 */
+  #crowd: { readonly id: EntityId; left: number } | null = null;
   /** 站的台面被滚到页头底下、可见区上面多久了（#carriedOff） */
   #carried = 0;
   /** 站的台面是一下跳着滚走的：回到画面里之前不算“刚被滚走” */
@@ -451,10 +459,11 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   /**
    * 实在没有宽敞的地方时，肯不肯站到会压住字的台面上：访客刚放下的（总得站在哪儿）、在页面开头出生的（总得露个面）肯；
-   * 刷新、返回、点进页面中段时不肯：访客正读到那儿，等滚到有地方再进来
+   * 刷新、返回、点进页面中段时不肯：访客正读到那儿，等滚到有地方再进来。
+   * 在页面开头掉出了画、又一处宽敞的都没有（手机上一屏全是字）：没人滚动就永远回不来，等一阵也肯
    */
   #settleForWords(page: PageSnapshot, vp: PetWorld['viewport']): boolean {
-    return this.#dropped || (this.#waiting && !this.#midPage(page, vp));
+    return this.#dropped || ((this.#waiting || (this.#floorIsTransit() && this.#goneSec >= GONE_TOO_LONG_SEC)) && !this.#midPage(page, vp));
   }
 
   /** 官方宠物来到的是页面中段（刷新、返回、页内链接）：访客正在读这儿 */
@@ -497,6 +506,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#anchorRect = null;
     this.#waiting = false;
     this.#dropped = false;
+    this.#goneSec = 0;
+    this.#crowd = null;
     const waiting = this.#waitForPage(page, viewport.visible);
     // 出生点落在窗口下沿上、那一截贴着字（可见区里别无可站，手机上一屏全是字）：不站在字上，先在画外等着，
     // 等滚到有地方的时候由看门狗落进来
@@ -640,10 +651,19 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   navigateToPlatform(
     platformId: EntityId,
-    opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined; readonly viaOffscreen?: boolean | undefined },
+    opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined; readonly viaOffscreen?: boolean | undefined; readonly overContent?: boolean | undefined },
   ): boolean {
+    if (this.#cur.stance === 'dragged') return false;
+    const crowd = this.#crowd;
+    if (opts?.overContent === true && this.#snap && this.#page) {
+      this.#crowd = { id: platformId, left: CROWD_STAY_SEC };
+      this.#snap = this.#withCrowd(this.#snap, this.#page, platformId);
+    }
     const target = findPlatform(this.#snap, platformId);
-    if (!target || !standable(target) || this.#cur.stance === 'dragged') return false;
+    if (!target || !standable(target)) {
+      this.#crowd = crowd;
+      return false;
+    }
     this.#roam = null;
     this.#clearPeek();
     this.#releaseHang();
@@ -816,7 +836,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 走动只认宽敞视图（可见区里一处都没有就哪儿也不去、不落回）；掉下来按原样台面接住，不会穿过去一直往下掉
     // 出生还没落过地（出生时页面没扫完，在画外等着）、刚被访客放下的例外：可见区里一处宽敞的都没有（手机上一屏全是字）
     // 就和出生时一样照原样用整页台面，不然它永远等在画外
-    const snapshot = this.#roomy(page, viewport, this.#settleForWords(page, viewport));
+    const clear = this.#roomy(page, viewport, this.#settleForWords(page, viewport));
+    const snapshot = this.#keepsCrowd() && this.#crowd ? this.#withCrowd(clear, page, this.#crowd.id) : clear;
     this.#snap = snapshot;
     this.#page = page;
     this.#vis = viewport.visible;
@@ -836,6 +857,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#substep(snapshot, viewport);
       this.#acc -= FIXED_DT;
     }
+    this.#trackGone(viewport.visible, Math.max(0, dt));
     // 拖拽是直接操控：输出最新子步，不插值，避免跟手慢一个子步
     const alpha = this.#cur.stance === 'dragged' ? 1 : clamp(this.#acc / FIXED_DT, 0, 1);
     this.#lastOut = this.#output(alpha);
@@ -891,6 +913,35 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#path = [];
     this.#prev = { ...s };
     this.#sinceScroll = 0;
+  }
+
+  /** 不在画面里、也没落过地多久了（#settleForWords）。落在看得见的地方、被拎着都清零；半空中只要还没站稳就接着算 */
+  #trackGone(vis: PetWorld['viewport']['visible'], dt: number): void {
+    const s = this.#cur;
+    const settled = s.stance !== 'airborne' && s.y >= vis.y && s.y <= vis.y + vis.height && s.x >= vis.x && s.x <= vis.x + vis.width;
+    if (settled || s.stance === 'dragged') this.#goneSec = 0;
+    else this.#goneSec += dt;
+    const crowd = this.#crowd;
+    if (crowd && s.stance === 'grounded' && s.anchor === crowd.id) crowd.left -= dt;
+  }
+
+  /** 访客点名要去的那块压着字的台面还算不算数：正在去、站在上面还没待够；去了别处、待够了就作废，照常只认不压字的 */
+  #keepsCrowd(): boolean {
+    const c = this.#crowd;
+    if (!c) return false;
+    const s = this.#cur;
+    const going = (this.#nav?.kind === 'platform' && this.#nav.id === c.id) || this.#flight?.targetId === c.id;
+    const there = (s.stance === 'grounded' && s.anchor === c.id && c.left > 0) || (s.stance === 'climbing' && (this.#hang?.id === c.id || this.#climb?.toId === c.id));
+    if (going || there) return true;
+    this.#crowd = null;
+    return false;
+  }
+
+  /** 宽敞视图里把这一块换回原样的台面 */
+  #withCrowd(clear: PageSnapshot, page: PageSnapshot, id: EntityId): PageSnapshot {
+    const raw = findPlatform(page, id);
+    if (raw === null || clear === page) return clear;
+    return { ...clear, platforms: clear.platforms.map((p) => (p.id === id ? raw : p)) };
   }
 
   /** 页面正在滚（或刚滚完、还没停稳） */
@@ -1057,32 +1108,35 @@ export class MotionLocomotion implements LocomotionAdapter {
   }
 
   /**
+   * x 这一列里吸顶的一叠（总在最前、从窗口顶边一层接一层贴下来的浮层：页头，页头下面再贴一条工具栏）的下沿；没有就是 null。
+   * 只认贴着窗口顶边的那一条的话，站的卡片滑到第二条后面，宠物会一直躲在那儿不出来
+   */
+  #frontBottom(x: number): number | null {
+    const front = (this.#page?.occluders ?? []).filter((o) => o.alwaysFront && x >= o.rect.x && x <= o.rect.x + o.rect.width).sort((a, b) => a.rect.y - b.rect.y);
+    let bottom: number | null = null;
+    for (const o of front) if (o.rect.y <= (bottom ?? 0) + 1) bottom = Math.max(bottom ?? 0, o.rect.y + o.rect.height);
+    return bottom;
+  }
+
+  /**
    * 身子大半藏在吸顶栏（总在最前的浮层）后面：露在下面的不到画出来身高的四成（只剩一截脚）。
    * 这样站着、走着都像被页头夹住，算出了画，原地等着落回别处
    */
   #underFront(x: number, y: number): boolean {
-    const shown = this.#heightPx * this.#scale * this.#paintBox.above * 0.4;
-    for (const o of this.#page?.occluders ?? []) {
-      if (o.alwaysFront && o.rect.y <= 1 && x >= o.rect.x && x <= o.rect.x + o.rect.width && y < o.rect.y + o.rect.height + shown) return true;
-    }
-    return false;
+    const front = this.#frontBottom(x);
+    return front !== null && y < front + this.#heightPx * this.#scale * this.#paintBox.above * 0.4;
   }
 
   /** 脚在吸顶页头的下沿上面：整个身子都藏在页头后面，看不见 */
   #behindHeader(x: number, y: number): boolean {
-    for (const o of this.#page?.occluders ?? []) {
-      if (o.alwaysFront && o.rect.y <= 1 && x >= o.rect.x && x <= o.rect.x + o.rect.width && y <= o.rect.y + o.rect.height) return true;
-    }
-    return false;
+    const front = this.#frontBottom(x);
+    return front !== null && y <= front;
   }
 
   /** 站在 (x, y) 时画出来的身子顶上伸进了吸顶页头（总在前、贴着视口顶边的遮挡物）底下 */
   #headUnder(x: number, y: number): boolean {
-    const top = y - this.#heightPx * this.#scale * this.#paintBox.above;
-    for (const o of this.#page?.occluders ?? []) {
-      if (o.alwaysFront && o.rect.y <= 1 && x >= o.rect.x && x <= o.rect.x + o.rect.width && top < o.rect.y + o.rect.height) return true;
-    }
-    return false;
+    const front = this.#frontBottom(x);
+    return front !== null && y - this.#heightPx * this.#scale * this.#paintBox.above < front;
   }
 
   /** x 差一点没落在台面的可走区段上（半个身宽以内）：挪进去之后的 x；差得远就是 null */

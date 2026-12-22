@@ -92,14 +92,13 @@ export interface LocomotionAdapter {
   moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined }): boolean;
   /**
    * 走到目标台面。opts.speed 为 'run' 时一定跑；缺省（或 'walk'）时由运动实现按距离自动选：远了就跑。
-   * 不想自动跑的宠物（变色龙只在受惊时跑）把运动参数里的跑步距离阈值设成无穷大
-   */
-  /**
-   * 走到某块台面上。viaOffscreen（默认 true）：别无他路时可以走出画、再从顶上落回；大脑闲逛时传 false，到不了就换个去处
+   * 不想自动跑的宠物（变色龙只在受惊时跑）把运动参数里的跑步距离阈值设成无穷大。
+   * viaOffscreen（默认 true）：别无他路时可以走出画、再从顶上落回；大脑闲逛时传 false，到不了就换个去处。
+   * overContent（默认 false）：站上去身子会压住字的台面也肯去。只给访客点名要的技能，在一处不压字的都没有时用；不支持的实现忽略它
    */
   navigateToPlatform(
     platformId: EntityId,
-    opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined; readonly viaOffscreen?: boolean | undefined },
+    opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined; readonly viaOffscreen?: boolean | undefined; readonly overContent?: boolean | undefined },
   ): boolean;
   enterPeek(occluderId: EntityId): boolean;
   exitPeek(): void;

@@ -56,8 +56,8 @@ const longText = zh
         </div>
         <div>
           <div class="pg-actions">
-            <button type="button" id="open-dialog" hidden>{zh ? '打开原生 <dialog>' : 'Open a native <dialog>'}</button>
-            <button type="button" id="open-modal" class="secondary" hidden>{zh ? '打开自定义弹窗' : 'Open a custom modal'}</button>
+            <button type="button" id="open-dialog" class="js-only">{zh ? '打开原生 <dialog>' : 'Open a native <dialog>'}</button>
+            <button type="button" id="open-modal" class="secondary js-only">{zh ? '打开自定义弹窗' : 'Open a custom modal'}</button>
           </div>
           <noscript><p class="muted">{zh ? '弹窗演示需要 JavaScript。' : 'The dialog demos need JavaScript.'}</p></noscript>
         </div>

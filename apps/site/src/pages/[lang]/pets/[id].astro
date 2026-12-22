@@ -56,7 +56,7 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
         <p class="lead">{zh ? '每张卡片里都有一个真实的页面元素，宠物会走过去对着它表演。' : 'Each card holds a real page element. The pet walks over and performs on it.'}</p>
       </div>
       {/* Above the cards the pet keeps clear of the heading and the switch: it sits in the hero until a card calls it */}
-      <form class="skills-toolbar js-only" hidden id="depth-form" aria-labelledby="depth-legend" data-pawge-avoid>
+      <form class="skills-toolbar js-only" id="depth-form" aria-labelledby="depth-legend" data-pawge-avoid>
         <fieldset class="segmented" data-pawge-perch="never">
           <legend id="depth-legend">{zh ? '能碰页面到什么程度' : 'How much it may touch the page'}</legend>
           {[['full', zh ? '尽情玩' : 'Freely'], ['composite-only', zh ? '轻轻碰' : 'Lightly'], ['overlay-only', zh ? '只画在自己那一层' : 'Its own layer only'], ['off', zh ? '完全不碰' : 'Not at all']].map(([v, label], i) => (
@@ -103,7 +103,7 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
               <div class="skill-body">
                 <h3 id={`skill-${s.id}`}>{s.name[lang]}{s.signature && <span class="pill mark">{zh ? '拿手好戏' : 'Signature'}</span>}</h3>
                 <p>{s.desc[lang]}</p>
-                <button type="button" class="btn small play js-only" hidden data-pawge-perch="never" data-skill={s.id} data-pet={pet.id} data-target={`#demo-${s.id} > :first-child`}>{zh ? '演示' : 'Play'}</button>
+                <button type="button" class="btn small play js-only" data-pawge-perch="never" data-skill={s.id} data-pet={pet.id} data-target={`#demo-${s.id} > :first-child`}>{zh ? '演示' : 'Play'}</button>
               </div>
             </article>
           );

@@ -108,6 +108,24 @@ describe('书签精灵剪影：双主题 × 三档尺寸（蓝图 2.4 第 3 条�
     }
   }
 
+  it('翻页转完一圈接下一个姿态：不倒着再转回来（身子不翻到脚底下去）', () => {
+    const size = 120;
+    const floor = 200;
+    const vp = { ...TEST_VIEWPORT, scale: size / character.heightPx, theme: 'light' as const };
+    const p = createBookmarkPuppet('paper');
+    p.mount(vp);
+    const step = (pose: string): number => {
+      p.step(1 / 60, frameInput(pose, { x: 200, y: floor, turnTarget: 0 }));
+      const b = p.getBounds();
+      return b ? b.y + b.height - floor : 0;
+    };
+    for (let i = 0; i < 30; i++) step('idle');
+    for (let i = 0; i < 69; i++) step('x-flip');
+    const under = Array.from({ length: 20 }, () => step('cheer'));
+    p.dispose();
+    expect(Math.max(...under)).toBeLessThan(size * 0.12);
+  });
+
   it('私有姿态的剪影与站立明显不同（最小尺寸、两种背景）', () => {
     // one-shot moves that end standing up are shot in the middle: the somersault upside down, waking with arms up
     const MID: Readonly<Record<string, number>> = { 'x-flip': 40, 'x-wake': 36 };

@@ -3,7 +3,7 @@ import type { PawgeKernel } from './kernel.js';
 
 /**
  * 宿主协同（蓝图 7.4）：站长的编排一律经内核校验后转成 PetDirectorCommand，宠物返回是否接受。
- * castSkill 按用户点播（origin: 'user'）处理：不受频率与静默时机限制，仍受冷却、配额与安全约束。
+ * castSkill 按用户点播（origin: 'user'）处理：不受频率与静默时机限制；技能冷却只隔开几秒（排队演），仍受配额与安全约束。
  */
 export function createDirector(kernel: PawgeKernel): PawgeDirector {
   return {

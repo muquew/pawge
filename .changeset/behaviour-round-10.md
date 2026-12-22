@@ -2,6 +2,8 @@
 "@pawge/kit-motion": patch
 "@pawge/kit-skills": patch
 "@pawge/kit-brain": patch
+"@pawge/perception": patch
+"@pawge/core": patch
 "@pawge/pet-bookmark": patch
 "@pawge/pet-chameleon": patch
 ---
@@ -25,3 +27,15 @@ The chameleon puts a badge back from beside it: it walks back next to the badge 
 under the note it stands on) and sets it down there, instead of the badge flying back across the page on its own
 (lift takes a `putWhen`). It fetches a badge under a note from the note, not with a tongue as long as the page from
 the card two rows up. On a phone the badge sits next to the note on the home page's sample page.
+
+Pets only stand where something is drawn under their feet: plain body text (a paragraph with no box, smaller than
+20px) is no longer a floor, only words their bodies and bubbles keep clear of. Large headings still are.
+
+Scrolling no longer makes the pets vanish and leap back in from the side. When the card a pet stands on scrolls up
+under the sticky header or just off the top, the pet hops to a nearby visible spot, or drops straight down onto one
+(sideways to one within three body heights when there is a gap right below), or onto the window's bottom edge. A pet
+whose head pokes under the header moves too. From the window's bottom edge a pet jumps up to a card half a screen high
+in one visible leap, instead of sinking out of the window and dropping in from the top.
+
+A visitor can always replay a trick: a skill the visitor (or the page, like the home page's opening paper plane) just
+asked for plays again after a few seconds instead of the button doing nothing until its cooldown runs out.

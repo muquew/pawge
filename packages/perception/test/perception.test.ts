@@ -113,7 +113,7 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     expect(p?.walkableSegments).toEqual([[real.x + 8, real.x + real.width - 8]]);
   });
 
-  it('看不见外框的文字块只算字：短标题的站立段只到最后一个字，段落两侧不是墙；有外框的卡片照旧', async () => {
+  it('看不见外框的文字块只算字：短标题的站立段只到最后一个字，正文不当台面，段落两侧不是墙；有外框的卡片照旧', async () => {
     fixture(`
       <h2 id="short" style="width:600px;margin:40px 0 0 40px;font:32px/1.4 sans-serif">Hi there</h2>
       <p id="para" style="width:400px;margin:40px;font:16px/1.5 sans-serif">One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen.</p>
@@ -137,6 +137,8 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     expect(p?.climbLeft).toBe(false);
     expect(p?.climbRight).toBe(false);
     expect(r.p.getSnapshot().walls.some((w) => w.platformId === p?.id)).toBe(false);
+    // 16px 的正文撑不住宠物（站上去看着悬空）：不当台面，只当字让开（LEDGE_FONT_PX）
+    expect(p?.walkableSegments).toEqual([]);
     const card = r.platformOf($('#card'));
     expect(card?.climbLeft).toBe(true);
     expect(Math.abs((card?.rect.width ?? 0) - rectOf($('#card')).width)).toBeLessThanOrEqual(0.5);

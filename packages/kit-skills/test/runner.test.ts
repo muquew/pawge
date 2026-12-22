@@ -34,7 +34,7 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
     expect(r.runner.decals.length).toBe(0);
   });
 
-  it('它自己刚演过的技能，访客马上点播：排上队，隔开那几秒就演（不回“忙着”）；访客点播过的仍按冷却', async () => {
+  it('刚演过的技能，访客马上点播：排上队，隔开那几秒就演（不回“忙着”）；访客点播过的再点也一样，不等冷却', async () => {
     const s = testSkill('poke', { meta: { cooldownSec: 60 } });
     const r = rig([s]);
     expect(r.cast({ skillId: 'poke', origin: 'auto' })).toBe('started');
@@ -49,7 +49,11 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
     expect(r.events.filter(([, stage]) => stage === 'start')).toHaveLength(2);
     await r.run(1.2);
     await r.run(10);
-    expect(r.cast({ skillId: 'poke', origin: 'user' })).toBe('rejected');
+    // 访客点的那次演完、离冷却结束还早：再点照样演（官网首页开场替访客点过纸飞机，访客再点不能是个哑按钮）
+    expect(r.ready('poke')).toBe(false);
+    expect(r.cast({ skillId: 'poke', origin: 'user' })).toBe('started');
+    await r.run(1.2);
+    expect(r.cast({ skillId: 'poke', origin: 'user' })).toBe('queued');
   });
 
   it('技能名气泡与 skillNameBubble 偏好：它自己起手时顶一下；访客点的不顶（点的人知道是什么）', () => {

@@ -107,13 +107,13 @@ const headroomCache = new WeakMap<ReadonlyArray<Platform>, { h: number; hw: numb
 export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWidth: number): PageSnapshot {
   const cached = headroomCache.get(snapshot.platforms);
   if (cached?.h === bodyHeight && cached.hw === halfWidth && cached.bare === snapshot.bareText && cached.zones === snapshot.avoidZones) return { ...snapshot, platforms: cached.out };
-  const words: Array<{ readonly rect: PageSnapshot['platforms'][number]['rect']; readonly of: Platform | null }> = [];
+  const words: Array<{ readonly rect: PageSnapshot['platforms'][number]['rect']; readonly of: Platform | null; readonly slack: number }> = [];
   // 透明底插图（perch=never）的框不是台面，但画出来的东西照样不能挡：和字一样让开
-  for (const q of snapshot.platforms) if (isWords(q) || q.perch === 'never') words.push({ rect: q.rect, of: q });
-  for (const r of snapshot.bareText ?? []) words.push({ rect: r, of: null });
+  for (const q of snapshot.platforms) if (isWords(q) || q.perch === 'never') words.push({ rect: q.rect, of: q, slack: HEADROOM_TOP_SLACK_PX });
+  for (const r of snapshot.bareText ?? []) words.push({ rect: r, of: null, slack: HEADROOM_TOP_SLACK_PX });
   // 页面标出的留白区（页头、演示卡片、按钮组、输入框）：身子也不伸进去。里面的东西不进快照，不让开就会挡住按钮、
-  // 挡住页头里的导航（访客点的按钮被它的身子接住了）
-  for (const z of snapshot.avoidZones) words.push({ rect: z.rect, of: null });
+  // 挡住页头里的导航（访客点的按钮被它的身子接住了）。它们的框画到底（吸顶页头盖在宠物前面），头顶不留余量，还要空开一点
+  for (const z of snapshot.avoidZones) words.push({ rect: z.rect, of: null, slack: -HEADROOM_GAP_PX });
   const boxes = snapshot.platforms.filter(isBox);
   const pad = halfWidth + HEADROOM_GAP_PX;
   const out = snapshot.platforms.map((p) => {
@@ -124,7 +124,7 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
     for (const w of words) {
       // 只算整个在台面顶边上方的字（把台面包在里面的外层文字块不算：那是台面自己所在的地方）
       const bottom = w.rect.y + w.rect.height;
-      if (w.of === p || bottom > top + 1 || bottom <= head + HEADROOM_TOP_SLACK_PX) continue;
+      if (w.of === p || bottom > top + 1 || bottom <= head + w.slack) continue;
       cuts.push([w.rect.x - pad, w.rect.x + w.rect.width + pad]);
     }
     if (p.semantic !== 'edge') {

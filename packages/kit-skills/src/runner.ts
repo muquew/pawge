@@ -36,7 +36,7 @@ export const MARKER_FALLBACK_SEC = 0.25;
 export const ABORT_SETTLE_LIMIT_SEC = 2;
 /** 失败反馈（摊手 / 歪头）的时长 */
 export const SHRUG_SEC = 1.4;
-/** 它自己刚演过某个技能后，访客点播同一个技能要隔开的最短时间（秒）；访客点播的照常按技能冷却 */
+/** 某个技能刚演过（谁要演的都算），访客点播同一个技能要隔开的最短时间（秒）：访客点播不等技能冷却 */
 export const USER_AFTER_AUTO_SEC = 3;
 /**
  * 访客点播的技能演完后，它自己的技能（包括被访客举动触发的）至少隔开这么久（秒）：刚按完“演示”的指针还停在按钮上，
@@ -137,8 +137,6 @@ export class SkillRunner {
   #draining: Run | null = null;
   #pending: Pending | null = null;
   readonly #lastUse = new Map<string, number>();
-  /** 上一次是谁要演的：自己演的冷却挡不住访客点播 */
-  readonly #lastOrigin = new Map<string, 'auto' | 'user'>();
   #lastAuto = Number.NEGATIVE_INFINITY;
   readonly #firstAutoSec: number;
   /** 上一次访客点播的技能结束的时刻 */
@@ -214,9 +212,10 @@ export class SkillRunner {
   #cooldownLeft(def: SkillDefinition, origin: 'auto' | 'user' = 'auto'): number {
     const last = this.#lastUse.get(def.meta.id);
     if (last === undefined) return 0;
-    // 访客点播：上一次是它自己演的，就不让访客等它的冷却（只隔开一小会儿，不接着连演）
+    // 访客点播不等技能的冷却（冷却是给它自己演的节奏用的）：只和上一次隔开一小会儿，不接着连演。
+    // 不然访客点过一次（或页面替访客点过：官网首页的开场纸飞机）的技能，半分钟内再点只回一句看不见的“忙着”
     const own = def.meta.cooldownSec ?? 0;
-    const cd = origin === 'user' && this.#lastOrigin.get(def.meta.id) === 'auto' ? Math.min(USER_AFTER_AUTO_SEC, own) : own;
+    const cd = origin === 'user' ? Math.min(USER_AFTER_AUTO_SEC, own) : own;
     return Math.max(0, cd - (this.#t - last));
   }
 
@@ -306,7 +305,7 @@ export class SkillRunner {
 
   /**
    * 发起施放。自主施放须已在就绪表中（大脑只能从 ready 的技能里选）；用户点播不受频率与静默时机限制，
-   * 但仍受冷却、安全裁决与配额约束（配额被占时排队，并在气泡里提示“稍等”）。
+   * 技能冷却只隔开 USER_AFTER_AUTO_SEC（排队演），仍受安全裁决与配额约束（配额被占时排队，并在气泡里提示“稍等”）。
    */
   cast(req: CastRequest, world: PetWorld, snapshot: PageSnapshot, loco: LocomotionSnapshot): CastOutcome {
     if (this.#disposed) return 'rejected';
@@ -322,10 +321,9 @@ export class SkillRunner {
       this.#begin(def, target, 'auto', world, snapshot);
       return 'started';
     }
-    // 它自己刚演过：访客只等这一小会儿（USER_AFTER_AUTO_SEC），排上队演，不回一句“忙着”
-    const gap = this.#cooldownLeft(def, 'user');
-    const shortGap = gap > 0 && this.#lastOrigin.get(def.meta.id) === 'auto';
-    if (!world.safety.allowSkills || (gap > 0 && !shortGap) || loco.stance === 'dragged') {
+    // 刚演过：访客只等这一小会儿（USER_AFTER_AUTO_SEC），排上队演，不回一句“忙着”
+    const shortGap = this.#cooldownLeft(def, 'user') > 0;
+    if (!world.safety.allowSkills || loco.stance === 'dragged') {
       this.#shrug(world, 'kit.skill.blocked');
       return 'rejected';
     }
@@ -485,7 +483,6 @@ export class SkillRunner {
       // 世界已过期（宠物已卸载）
     }
     this.#lastUse.set(run.def.meta.id, this.#t);
-    this.#lastOrigin.set(run.def.meta.id, run.origin);
     this.#onLifecycle?.(run.def.meta.id, stage);
   }
 

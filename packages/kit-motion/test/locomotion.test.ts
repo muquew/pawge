@@ -65,7 +65,8 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
   });
 
   it('不可达目标返回 false；perch: never 的平台拒绝导航', () => {
-    const snap = createSnapshot({ platforms: [ground, platform('sky', { x: 600, y: 100, width: 100, height: 10 }, { climbLeft: false, climbRight: false }), platform('never', { x: 100, y: 700, width: 100, height: 100 }, { perch: 'never' })], walls: [] });
+    // sky 比窗口下沿高出十个身高还多：一大跳也够不着（LEAP_MAX_RISE）
+    const snap = createSnapshot({ platforms: [ground, platform('sky', { x: 600, y: 40, width: 100, height: 10 }, { climbLeft: false, climbRight: false }), platform('never', { x: 100, y: 700, width: 100, height: 100 }, { perch: 'never' })], walls: [] });
     const vp = viewportFor(snap);
     const l = make();
     l.spawn(snap, [], vp);
@@ -171,7 +172,7 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     }
   });
 
-  it('不爬视口边的宠物困在底边、目标悬在半空：不沿窗口下沿走上好几秒，直接从底边掉出画，再从顶上落到目标上（不贴着屏幕边往上爬）', () => {
+  it('不爬视口边的宠物困在底边、目标悬在半空：不沿窗口下沿走上好几秒，看得见地一大跳跳上去（不掉出画再从别处冒出来，不贴着屏幕边往上爬）', () => {
     const snap = createSnapshot({
       viewport: { width: 1280, height: 800 },
       platforms: [
@@ -198,7 +199,7 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     }, { maxSec: 30 });
     expect(r.ok).toBe(true);
     expect(climbed).toBe(false);
-    expect(below).toBe(true);
+    expect(below).toBe(false);
     expect(walked).toBeLessThan(72 * 2 + 1);
   });
 
@@ -640,7 +641,7 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(r.state.y).toBeCloseTo(230, 3);
   });
 
-  it('台面滑到吸顶栏后面（感知把那一截切掉）：跟着台面滑进去被挡住，不在半空松手掉下去', () => {
+  it('台面滑到吸顶栏后面（感知把那一截切掉）：不跟着滑进去只露一截脚，当场往下掉，落在窗口下沿上', () => {
     const header = { id: id('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 1280, height: 56 }, borderRadius: 0, zOrder: 10, alwaysFront: true };
     let dy = 0;
     // 感知在吸顶栏下沿往下 40px 内把台面段切掉
@@ -649,17 +650,23 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     const vp = viewportFor(snapAt());
     const l = make();
     standOn(l, snapAt(), 'card');
-    const ys: number[] = [];
+    // 站在页头下沿往下一点（身子大半藏在页头后面）的帧数
+    let hidden = 0;
+    let gone = 0;
     const r = runUntil(l, () => {
       dy = Math.min(380, dy + 4);
       return snapAt();
     }, vp, (s) => {
-      ys.push(s.y);
-      return dy >= 380;
-    }, { maxSec: 3 });
-    expect(r.stances.has('airborne')).toBe(false);
-    expect(r.state.anchorPlatformId).toBe(id('card'));
-    expect(r.state.y).toBeCloseTo(20, 3);
+      if (s.stance === 'grounded' && s.y < 56 + 30) hidden++;
+      if (s.y < 0) gone++;
+      return dy >= 380 && s.stance === 'grounded';
+    }, { maxSec: 4 });
+    expect(r.ok).toBe(true);
+    expect(r.stances.has('airborne')).toBe(true);
+    expect(r.state.anchorPlatformId).toBe(ground.id);
+    expect(hidden / 60).toBeLessThan(0.3);
+    // 不跟着台面出画（不凭空消失）
+    expect(gone).toBe(0);
   });
 
   it('台面停在吸顶栏下沿下面一点点、身子大半藏在吸顶栏后面：不在那儿站着走着只露一截脚，换到看得见的台面上', () => {

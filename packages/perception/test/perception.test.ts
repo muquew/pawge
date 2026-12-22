@@ -550,6 +550,41 @@ describe('租约几何与动态补测（蓝图 4.4）', () => {
     }
   });
 
+  it('上面的折叠内容展开（在留白区、被忽略的面板里也一样）：下面没变大小的卡片跟着挪，收起来再挪回去', async () => {
+    fixture(`<div data-pawge-avoid style="width:300px;padding:8px"><details id="fold"><summary>Settings</summary><div style="height:140px">rows</div></details></div>
+      <div data-pawge-ignore><details id="panel"><summary>Panel</summary><div style="height:90px">rows</div></details></div>
+      <div id="card" style="${CARD}">c</div>`);
+    r = rig();
+    await r.until((s) => s.platforms.some((p) => p.id === r?.idOf($('#card'))));
+    await r.settle(150);
+    const matches = async (): Promise<void> => {
+      const want = rectOf($('#card')).y;
+      await r?.until((s) => Math.abs((s.platforms.find((p) => p.id === r?.idOf($('#card')))?.rect.y ?? -1) - want) < 0.5, 1500);
+      expect(Math.abs((r?.platformOf($('#card'))?.rect.y ?? -1) - want)).toBeLessThan(0.5);
+    };
+    const start = rectOf($('#card')).y;
+    ($('#fold') as HTMLDetailsElement).open = true;
+    expect(rectOf($('#card')).y).toBeGreaterThan(start + 100);
+    await matches();
+    ($('#panel') as HTMLDetailsElement).open = true;
+    await matches();
+    ($('#fold') as HTMLDetailsElement).open = false;
+    await matches();
+  });
+
+  it('固定高度的滚动区里插进一条内容：页面总高没变，下面的卡片也跟着挪', async () => {
+    fixture(`<div id="pane" style="height:420px;overflow:auto"><div id="slot"></div><div id="card" style="${CARD}">c</div></div>`);
+    r = rig();
+    await r.until((s) => s.platforms.some((p) => p.id === r?.idOf($('#card'))));
+    await r.settle(150);
+    const bar = document.createElement('div');
+    bar.style.height = '64px';
+    $('#slot').append(bar);
+    const want = rectOf($('#card')).y;
+    await r.until((s) => Math.abs((s.platforms.find((p) => p.id === r?.idOf($('#card')))?.rect.y ?? -1) - want) < 0.5, 1500);
+    expect(Math.abs((r.platformOf($('#card'))?.rect.y ?? -1) - want)).toBeLessThan(0.5);
+  });
+
   it('registerDynamicElement 即时补测新节点', async () => {
     fixture(`<div id="host"></div>`);
     r = rig();

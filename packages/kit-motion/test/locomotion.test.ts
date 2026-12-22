@@ -967,6 +967,22 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(runUntil(l, snap, viewportFor(snap), (s) => s.stance === 'grounded' && s.anchorPlatformId === id('next'), { maxSec: 2 }).ok).toBe(true);
     });
 
+    it('松在正文上、正下方那块台面整条都压着字：不落在那儿盖着字，跳到下面空着的那条线上', () => {
+      const text = platform('text', { x: 200, y: 300, width: 600, height: 90 }, { semantic: 'text', perch: 'never' });
+      const chips = platform('chips', { x: 200, y: 410, width: 600, height: 40 });
+      const line = platform('line', { x: 200, y: 640, width: 600, height: 16 });
+      const snap = createSnapshot({ platforms: [ground, text, chips, line], walls: [] });
+      const vp = viewportFor(snap);
+      const l = own();
+      standOn(l, snap, 'line');
+      l.beginDrag(500, 340);
+      runUntil(l, snap, vp, () => false, { maxSec: 0.3 });
+      l.releaseDrag(0, 0);
+      l.step(1 / 60, snap, [], vp);
+      const r = runUntil(l, snap, vp, (s) => s.stance === 'grounded', { maxSec: 3 });
+      expect(r.state.anchorPlatformId).toBe(id('line'));
+    });
+
     it('出生时页面还没扫完、扫完发现满屏是字：落在压着字的台面上，不一直等在画外', () => {
       const words = platform('words', { x: 0, y: 300, width: 1280, height: 90 }, { semantic: 'text', perch: 'never' });
       const card = platform('card', { x: 40, y: 410, width: 1200, height: 380 });
@@ -1218,7 +1234,9 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     const snap = createSnapshot({ platforms: [floor, high], walls: [] });
     const vp = viewportFor(snap);
     const l = createMotionLocomotion({ heightPx: 72, params: { climbViewportWalls: false }, random: seededRandom(1) });
-    standOn(l, snap, 'ground');
+    // 页面上起先什么也没有，只好站在下沿上；卡片这才出现
+    standOn(l, createSnapshot({ platforms: [floor], walls: [] }), 'ground');
+    l.step(1 / 60, snap, [], vp);
     expect(l.navigateToPlatform(id('hi'))).toBe(true);
     let floorSec = 0;
     const r = runUntil(l, snap, vp, (s) => {
@@ -1580,5 +1598,74 @@ describe('MotionLocomotion：漫游离场与入场（蓝图 6.2）', () => {
     expect(r.state.x).toBeLessThan(1280);
     expect(r.state.x).toBeGreaterThan(1100);
     expect(r.state.roam ?? null).toBe(null);
+  });
+
+  describe('官方宠物从上一页接过来、在页面中段出生（climbViewportWalls: false）', () => {
+    const own = (): MotionLocomotion => createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false } });
+    const card = platform('card', { x: 0, y: 420, width: 500, height: 200 });
+    const words = platform('words', { x: 0, y: 330, width: 1280, height: 70 }, { semantic: 'text', perch: 'never' });
+
+    it('页面还没扫完就交接过来：在画外等，扫完直接从那一侧跳上台面，不沿着窗口下沿走进来', () => {
+      const empty = createSnapshot({ platforms: [ground], walls: [], scrollY: 2000 });
+      const full = createSnapshot({ platforms: [ground, card], walls: [], scrollY: 2000 });
+      const vp = viewportFor(full);
+      const l = own();
+      l.enterFromEdge('left', 0.95, 1, empty, [], vp);
+      let t = 0;
+      const r = runUntil(l, () => (t++ < 20 ? empty : full), vp, (s) => {
+        expect(s.stance === 'grounded' && s.y >= 799).toBe(false);
+        return s.stance === 'grounded' && s.anchorPlatformId === id('card');
+      }, { maxSec: 4 });
+      expect(r.ok).toBe(true);
+    });
+
+    it('靠边的台面上已经站着同伴：落在它旁边，不落在它身上', () => {
+      const full = createSnapshot({ platforms: [ground, card], walls: [], scrollY: 2000 });
+      const vp = viewportFor(full);
+      const l = own();
+      const mate: PetPeerInfo = { ...peer('mate', l.getState()), x: 90, y: 420, stance: 'grounded', anchorPlatformId: id('card') };
+      l.enterFromEdge('left', 0.5, 1, full, [mate], vp);
+      let landed: LocomotionSnapshot | null = null;
+      for (let i = 0; i < 300 && !landed; i++) {
+        const s = l.step(1 / 60, full, [mate], vp);
+        if (s.stance === 'grounded' && s.anchorPlatformId === id('card')) landed = s;
+      }
+      expect(landed).not.toBeNull();
+      expect(Math.abs((landed?.x ?? 90) - 90)).toBeGreaterThan(60);
+    });
+
+    it('两只一起从同一侧接过来：后一只等前一只落定再进，落在旁边，全程不叠着', () => {
+      const full = createSnapshot({ platforms: [ground, card], walls: [], scrollY: 2000 });
+      const vp = viewportFor(full);
+      const a = own();
+      const b = createMotionLocomotion({ heightPx: 72, random: seededRandom(2), params: { climbViewportWalls: false } });
+      a.enterFromEdge('left', 0.5, 1, full, [], vp);
+      b.enterFromEdge('left', 0.5, 1, full, [peer('a', a.getState())], vp);
+      let stacked = 0;
+      let both = false;
+      for (let i = 0; i < 360; i++) {
+        const sa = a.step(1 / 60, full, [peer('b', b.getState())], vp);
+        const sb = b.step(1 / 60, full, [peer('a', sa)], vp);
+        if (sa.x > 0 && sb.x > 0 && Math.abs(sa.x - sb.x) < 40 && Math.abs(sa.y - sb.y) < 40) stacked += 1 / 60;
+        both ||= sa.anchorPlatformId === id('card') && sb.anchorPlatformId === id('card');
+      }
+      expect(both).toBe(true);
+      expect(stacked).toBeLessThan(0.15);
+    });
+
+    it('可见区里只有压着字的台面：在页面中段先不进来，滚到有地方再进；在页面开头照样露面', () => {
+      const covered = platform('covered', { x: 0, y: 420, width: 1280, height: 330 });
+      const at = (scrollY: number): PageSnapshot => createSnapshot({ platforms: [ground, words, covered], walls: [], scrollY });
+      const vp = viewportFor(at(0));
+      const mid = own();
+      mid.spawn(createSnapshot({ platforms: [ground], walls: [], scrollY: 2000 }), [], vp);
+      const away = runUntil(mid, at(2000), vp, (s) => s.y < 790, { maxSec: 4 });
+      expect(away.ok).toBe(false);
+      const open = createSnapshot({ platforms: [ground, card], walls: [], scrollY: 2300 });
+      expect(runUntil(mid, open, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('card'), { maxSec: 4 }).ok).toBe(true);
+      const top = own();
+      top.spawn(createSnapshot({ platforms: [ground], walls: [], scrollY: 0 }), [], vp);
+      expect(runUntil(top, at(0), vp, (s) => s.stance === 'grounded' && s.y < 799, { maxSec: 6 }).ok).toBe(true);
+    });
   });
 });

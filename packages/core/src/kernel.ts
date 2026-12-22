@@ -273,15 +273,18 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (presence) this.#subscribePresence(rt, presence);
     this.#syncAudio(true);
     this.#lastFlush = this.#frameNow;
+    let pending = relay;
     for (const input of this.#config.pets) {
       try {
-        await this.addPet(input);
+        const slotId = await this.addPet(input);
+        // 从上一页接过来的：一加载好就从边缘进来，不等别的宠物。等齐了再交，它会先在出生点露个面，又从屏幕边重新进来
+        if (pending && this.#primary && epoch === this.#epoch) pending = this.#enterNow(slotId, pending);
       } catch {
         // 失败已作为 error 事件发出；其余宠物照常加载
       }
       if (epoch !== this.#epoch) return;
     }
-    if (relay) this.#queueEnter(relay);
+    if (pending) this.#queueEnter(pending);
     this.#ready = { slotIds: [...this.#slots.keys()] };
     this.#events.emit('ready', this.#ready);
   }
@@ -1057,6 +1060,22 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     }
   }
 
+  /** 接力里有这只宠物的一条就立刻交给它，返回剩下的（交完了是 null） */
+  #enterNow(slotId: string, bundle: RoamingHandoffBundle): RoamingHandoffBundle | null {
+    const slot = this.#slots.get(slotId);
+    if (!slot?.live || !slot.meta) return bundle;
+    const h = assignEnters(bundle, [{ slotId, petId: slot.meta.id, roamedOut: null }]).get(slotId);
+    if (!h) return bundle;
+    this.#enter(slot, h);
+    const slots = bundle.slots.filter((x) => x !== h);
+    return slots.length > 0 ? { ...bundle, slots } : null;
+  }
+
+  #enter(slot: Slot, h: RoamingSlotHandoff): void {
+    const ok = this.command(slot, { type: 'roamEnter', handoff: h });
+    this.#record({ level: 'info', code: 'presence.enter', detail: `${slot.id}: ${h.enterEdge}${ok ? '' : ' (respawn)'}` });
+  }
+
   /** 拿到主权后：交接包按 petId 交给各槽位；自己走出过边缘却没收到记录的槽位原路走回 */
   #applyEnters(): void {
     const bundle = this.#pendingEnter;
@@ -1069,9 +1088,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     for (const slot of live) {
       slot.roamedOut = null;
       const h = plan.get(slot.id);
-      if (!h) continue;
-      const ok = this.command(slot, { type: 'roamEnter', handoff: h });
-      this.#record({ level: 'info', code: 'presence.enter', detail: `${slot.id}: ${h.enterEdge}${ok ? '' : ' (respawn)'}` });
+      if (h) this.#enter(slot, h);
     }
   }
 

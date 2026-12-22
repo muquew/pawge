@@ -1134,6 +1134,22 @@ describe('跨标签页漫游（蓝图 6.2）', () => {
     await h.kernel.unmount();
   });
 
+  it('接力里的宠物一加载好就从边缘进来，不等后面的宠物加载完（不先在出生点露一面）', async () => {
+    const seen: string[] = [];
+    const first = new ProbePet([], { id: 'a' });
+    const second = async (): Promise<ProbePet> => {
+      await flushMicrotasks();
+      seen.push(...roamCmds(first).map((c) => c.type));
+      return new ProbePet([], { id: 'b' });
+    };
+    const handoff = { petId: 'a', enterEdge: 'right', yRatio: 0.5, vxSign: -1 } as const;
+    const h = await harness({ presenceMode: 'roaming', pets: [first, second] }, { relay: { emittedAt: 1, slots: [handoff] } });
+    await flushMicrotasks();
+    expect(seen).toEqual(['roamEnter']);
+    expect(roamCmds(first)).toEqual([{ type: 'roamEnter', handoff }]);
+    await h.kernel.unmount();
+  });
+
   it('同标签页整页跳转：主权页 pagehide 写接力（同侧边缘）；新页面挂载后交给 roamEnter', async () => {
     const h = await harness({ presenceMode: 'roaming' }, { relay: null });
     await h.kernel.addPet(new RoamingProbe(h.log, { id: 'a', bounds: { x: 1000, y: 300, width: 40, height: 40 } }));

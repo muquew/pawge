@@ -424,11 +424,16 @@ img.pixel { max-width: none; image-rendering: pixelated; }
   /* the framed dark panel on a phone: no tall band of black over the title, and below the last card only as much as at its sides */
   .home .stage { padding-block: 52px 12px; }
   .home .stage .section-head { margin-bottom: 24px; }
+  /* the line between the two cards, and the one under the next title, have the height of a pet free above them */
+  .resident { padding-bottom: 60px; }
+  .resident:last-child { padding-bottom: 28px; }
+  .home .stage + .section { padding-top: 56px; }
+  .resident-strip { display: none; }
+  .home .section-head:has(+ .manners) { margin-bottom: 104px; }
   .resident .art { padding: 4px 0 30px; }
   .resident .art::after { bottom: 22px; }
   .resident .art img:not(.pixel) { width: min(58%, 220px); height: auto; }
 }
-@media (max-width: 480px) { .resident-strip img:nth-child(4) { display: none; } }
 .stage-band { padding-block: clamp(40px, 5vw, 72px); }
 
 /* ───────── home: manners ───────── */
@@ -474,7 +479,8 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 /* ───────── footer ───────── */
 .site-footer { margin-top: clamp(40px, 6vw, 80px); border-top: 1px solid var(--rule); }
 .footer-grid { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 32px; padding-block: 64px 40px; }
-@media (max-width: 860px) { .footer-grid { grid-template-columns: 1fr 1fr; } }
+/* Phones: a shorter footer, so at the very end of a page the card or line above it is still clear of the header */
+@media (max-width: 860px) { .footer-grid { grid-template-columns: 1fr 1fr; gap: 28px; padding-block: 40px 28px; } }
 .foot-brand p { margin-top: 14px; max-width: 22em; color: var(--ink-3); font-size: 15px; }
 .site-footer h2 { margin-bottom: 14px; color: var(--ink-3); font: 600 14px/1 var(--font-ui); }
 .site-footer ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -490,7 +496,7 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 /* ───────── pets index & pet page ───────── */
 .pets-index { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; border-radius: var(--radius-lg); overflow: hidden; background: var(--stage-rule); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16); margin-bottom: 64px; }
 @media (max-width: 860px) { .pets-index { grid-template-columns: 1fr; } }
-.make-your-own { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; padding: 32px 0; border-top: 1px solid var(--rule); }
+.make-your-own { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; margin-block: 104px 24px; padding: 32px 0; border-top: 1px solid var(--rule); }
 .make-your-own h2 { font: 750 24px/1.2 var(--font-ui); letter-spacing: -0.02em; }
 .make-your-own p { margin-top: 6px; color: var(--ink-2); }
 
@@ -500,6 +506,11 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .pet-stage { position: relative; display: grid; place-items: end center; min-height: 520px; padding: 48px 32px 64px; border-radius: var(--radius-lg); background: var(--stage-2); background-image: radial-gradient(60% 46% at 50% 66%, rgb(255 255 255 / 0.1), transparent 70%); box-shadow: var(--lift-2); }
 .pet-stage img { position: relative; z-index: 1; }
 .pet-stage::after { bottom: 56px; }
+@media (max-width: 480px) {
+  /* the same height of a pet free above the first card or line under a page title */
+  .page-head { padding-bottom: 104px; }
+  .pet-stage { min-height: 0; padding-top: 32px; }
+}
 /* a heading that wraps breaks between its phrases, never inside a word */
 .phrase { display: inline-block; }
 .pet-copy { display: grid; gap: 22px; align-content: center; }
@@ -670,6 +681,13 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .poses img.pixel { zoom: 2; }
 @media (min-width: 1000px) and (max-width: 1299px), (max-width: 479px) { .poses img.pixel { zoom: 1.5; } }
 @media (max-width: 399px) { .poses img.pixel { zoom: 1; } }
+/* Phones: the whole sheet is no taller than a screen, so one of the two lines around it is always in view */
+@media (max-width: 480px) {
+  .poses { gap: 10px; }
+  .poses figure { gap: 8px; padding: 10px; }
+  .pose-art { min-height: 96px; }
+  .pose-art > :not(.pixel) { zoom: 0.72; }
+}
 /* Asleep in a card: the card's top edge sits on the pet's ground line (329 of bookmark-sleep-card.png's 637 rows) */
 .pose-fig { position: relative; display: block; isolation: isolate; }
 .pose-card { position: absolute; z-index: -1; left: 50%; top: 51.65%; width: 132%; height: 48.35%; transform: translateX(-50%); border-radius: 10px; background: var(--paper); box-shadow: var(--lift-1); }
@@ -692,7 +710,6 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 
 /* ───────── docs ───────── */
 .doc-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: clamp(32px, 5vw, 88px); padding-block: clamp(48px, 6vw, 88px) 64px; }
-@media (max-width: 960px) { .doc-layout { grid-template-columns: 1fr; } .doc-side { display: none; } }
 .doc-side { position: sticky; top: calc(var(--header-h) + 32px); align-self: start; display: grid; gap: 32px; max-height: calc(100vh - var(--header-h) - 64px); overflow: auto; }
 .doc-side h2 { margin-bottom: 10px; color: var(--ink-3); font: 600 14px/1 var(--font-ui); }
 .doc-side ul, .doc-side ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -700,7 +717,17 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .doc-side a:hover { background: var(--paper-2); color: var(--ink); }
 .doc-side a[aria-current="page"] { background: var(--paper-2); color: var(--ink); font-weight: 700; }
 .doc-mobile-nav { display: none; margin-bottom: 28px; }
-@media (max-width: 960px) { .doc-mobile-nav { display: block; } }
+/* After .doc-side on purpose: same specificity, so the later rule wins */
+@media (max-width: 960px) {
+  .doc-layout { grid-template-columns: minmax(0, 1fr); }
+  .doc-side { display: none; }
+  .doc-mobile-nav { display: block; }
+}
+@media (max-width: 480px) {
+  /* room for a pet on the contents box at the top and on the line over every section */
+  .doc-layout { padding-top: 108px; }
+  .doc-layout .prose h2 { margin-top: 104px; }
+}
 .doc-mobile-nav details { border-radius: var(--radius); background: var(--paper-2); }
 .doc-mobile-nav summary { padding: 14px 18px; font: 650 15.5px/1 var(--font-ui); cursor: pointer; }
 .doc-mobile-nav ul { margin: 0; padding: 0 10px 12px; list-style: none; }
@@ -727,6 +754,14 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .prose th, .prose td { padding: 11px 14px 11px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
 .prose th { color: var(--ink-3); font: 600 14px/1.3 var(--font-ui); }
 .prose td code { white-space: nowrap; }
+/* Phones: a table of three or more columns reads as a list of entries, one under the other, instead of a sliver per column */
+@media (max-width: 640px) {
+  .prose table:has(tr > :nth-child(3)) :is(tbody, tr, td, tbody th) { display: block; }
+  .prose table:has(tr > :nth-child(3)) thead { display: none; }
+  .prose table:has(tr > :nth-child(3)) tr { padding: 14px 0; border-bottom: 1px solid var(--rule); }
+  .prose table:has(tr > :nth-child(3)) :is(td, tbody th) { padding: 3px 0; border: 0; }
+  .prose table:has(tr > :nth-child(3)) td code { white-space: normal; }
+}
 .prose blockquote { margin: 0 0 22px; padding: 4px 0 4px 20px; border-left: 3px solid var(--mark); color: var(--ink-2); }
 .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 72px; }
 .pager a { display: grid; gap: 6px; padding: 20px 22px; border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); font: 700 18px/1.25 var(--font-ui); text-decoration: none; }
@@ -772,7 +807,7 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .pg-sticky b { font-family: var(--font-ui); }
 .pg-zones { display: grid; gap: 18px; margin-bottom: 64px; }
 .pg-zone { display: grid; grid-template-columns: minmax(260px, 1fr) 1.3fr; gap: clamp(20px, 4vw, 56px); padding: clamp(24px, 3vw, 40px); border-radius: var(--radius-lg); background: var(--paper-2); }
-@media (max-width: 860px) { .pg-zone { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .pg-zone { grid-template-columns: minmax(0, 1fr); } }
 .pg-zone h2 { font: 750 24px/1.2 var(--font-ui); letter-spacing: -0.02em; }
 :lang(zh-CN) .pg-zone h2 { font-family: var(--font-display); font-weight: 400; font-size: 32px; letter-spacing: 0; }
 .pg-zone > div > p { margin-top: 10px; color: var(--ink-2); font-size: 16px; }

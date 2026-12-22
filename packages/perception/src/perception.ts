@@ -53,6 +53,10 @@ type Platform = PageSnapshot['platforms'][number];
 const ATTRIBUTE_FILTER = ['class', 'style', 'hidden', 'open', 'aria-modal', 'data-pawge-perch', 'data-pawge-cue', 'data-pawge-sensitive', 'data-pawge-no-fx', 'data-pawge-ignore', 'data-pawge-avoid', 'data-pawge-occluder', 'data-pawge-material'];
 const KNOWN_PAWGE_ATTRS = new Set(['data-pawge-perch', 'data-pawge-cue', 'data-pawge-sensitive', 'data-pawge-no-fx', 'data-pawge-ignore', 'data-pawge-avoid', 'data-pawge-occluder', 'data-pawge-material']);
 const GROUND = GROUND_ID as EntityId;
+/** 页面有变更后抽查几个元素的真实位置（看版面有没有整体挪动） */
+const SHIFT_PROBES = 8;
+/** 位置、高度差到这么多才算挪了（亚像素取整不算） */
+const SHIFT_EPS_PX = 0.5;
 const DOMINANT = 'canvas, iframe, [role="application"], [contenteditable=""], [contenteditable="true"], .monaco-editor, .cm-editor, .ProseMirror, .leaflet-container, .mapboxgl-map, .maplibregl-map';
 
 function percentile(sorted: ReadonlyArray<number>, p: number): number {
@@ -83,6 +87,12 @@ export class DomPerception implements PerceptionController {
   readonly #mo: MutationObserver;
   readonly #ro: ResizeObserver | null;
   readonly #io: IntersectionObserver | null;
+  /** 各观察对象上一次的高度：变了说明排在它后面的元素都挪了位置 */
+  readonly #heights = new WeakMap<Element, number>();
+  /** 版面挪过、附近的元素还没重测 */
+  #shifted = false;
+  /** 有变更刚处理过：抽查一下版面挪没挪 */
+  #probe = false;
   readonly #dirtyRoots = new Set<Element>();
   readonly #scanDurations: number[] = [];
   #fullRequested = true;
@@ -131,9 +141,18 @@ export class DomPerception implements PerceptionController {
     const compositeAdd = supportsCompositeAdd(win);
 
     this.#ro = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver((entries) => {
-      for (const en of entries) this.#markDirty(en.target);
+      for (const en of entries) {
+        this.#markDirty(en.target);
+        const h = en.borderBoxSize[0]?.blockSize ?? en.contentRect.height;
+        const was = this.#heights.get(en.target);
+        this.#heights.set(en.target, h);
+        // 开始观察时的第一次回调只是报到；之后高度变了，排在它后面的元素大小没变、位置却都挪了，没有别的信号会说
+        if (was !== undefined && Math.abs(was - h) > SHIFT_EPS_PX) this.#shifted = true;
+      }
       this.#idle.schedule();
     }) : null;
+    this.#ro?.observe(win.document.documentElement);
+    if (win.document.body as HTMLElement | null) this.#ro?.observe(win.document.body);
     this.#io = typeof win.IntersectionObserver === 'function' ? new win.IntersectionObserver((entries) => {
       for (const en of entries) {
         const e = this.#byElement.get(en.target);
@@ -192,6 +211,7 @@ export class DomPerception implements PerceptionController {
 
   beginFrame(nowMs: number): PageSnapshot {
     if (this.#disposed || this.#paused) return this.getSnapshot();
+    if (this.#shifted && !this.#anyFrozen()) this.#idle.schedule();
     this.#syncScroll();
     if (this.#scrolled) {
       this.#scrolled = false;
@@ -301,6 +321,42 @@ export class DomPerception implements PerceptionController {
       for (const e of this.#entities.values()) e.dirty = true;
       this.#idle.schedule();
     }, { signal });
+  }
+
+  #anyFrozen(): boolean {
+    for (const id of this.#entities.keys()) if (this.#leases.isFrozen(id)) return true;
+    return false;
+  }
+
+  /**
+   * 版面整体挪动（上面的折叠内容展开、图片载入、插进一条横幅）：下面的元素大小没变，ResizeObserver 不报，
+   * 变更记录也只指着展开的那一块。附近的元素全部重测，不让宠物还站在旧位置上（看着就是站在透明的盒子上）。
+   * 宠物正借着元素做动作时先等着：那会儿量到的是动作里的位置
+   */
+  #applyShift(): void {
+    if (this.#probe) {
+      this.#probe = false;
+      this.#shifted ||= this.#layoutMoved();
+    }
+    if (!this.#shifted || this.#anyFrozen()) return;
+    this.#shifted = false;
+    for (const e of this.#entities.values()) if (e.near) e.dirty = true;
+    for (const s of this.#scrollers.values()) this.#scanner.remeasureScroller(s);
+  }
+
+  /** 抽查几个附近的台面、留白区：真实位置和记着的对不上，就是版面挪了 */
+  #layoutMoved(): boolean {
+    const near: Entity[] = [];
+    for (const e of this.#entities.values()) if (e.near && !e.dirty && !e.fixed && !e.sticky && e.stickyHost === null && !this.#leases.isFrozen(e.id)) near.push(e);
+    const every = Math.max(1, Math.floor(near.length / SHIFT_PROBES));
+    for (let i = near.length - 1; i >= 0; i -= every) {
+      const e = near[i];
+      const el = e?.ref.deref();
+      if (!e || !el?.isConnected) continue;
+      const r = el.getBoundingClientRect();
+      if (Math.abs(r.y - e.layout.y) > SHIFT_EPS_PX || Math.abs(r.x - e.layout.x) > SHIFT_EPS_PX) return true;
+    }
+    return false;
   }
 
   #markDirty(el: Element): void {
@@ -496,8 +552,10 @@ export class DomPerception implements PerceptionController {
       this.#scanner.startFull();
       this.#passFresh = true;
     }
+    if (this.#dirtyRoots.size > 0) this.#probe = true;
     for (const root of this.#dirtyRoots) this.#scanner.enqueueSubtree(root);
     this.#dirtyRoots.clear();
+    this.#applyShift();
     for (const e of this.#entities.values()) {
       if (this.#now() >= scanDeadline) break;
       if (e.dirty && e.near) this.#scanner.remeasure(e);

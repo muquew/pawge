@@ -260,6 +260,12 @@ export class Scanner {
     if (s) this.#measureScroller(s, el, r);
   }
 
+  /** 只重测滚动容器自己的外框与滚动位置（里面的元素各自重测） */
+  remeasureScroller(s: Scroller): void {
+    const el = s.ref.deref();
+    if (el?.isConnected) this.#measureScroller(s, el, el.getBoundingClientRect());
+  }
+
   #computePageBg(): RGBA {
     const doc = this.#win.document;
     for (const el of [doc.body as Element | null, doc.documentElement]) {

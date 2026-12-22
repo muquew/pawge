@@ -1,6 +1,6 @@
 import { entityId, withPlatform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { FOLD_BLEED_PX, Spring, drawDecal, elasticStyle, foldClipPath, pickTarget } from '../src/index.js';
+import { FOLD_BLEED_PX, MAGNIFY, Spring, drawDecal, elasticStyle, foldClipPath, pickTarget } from '../src/index.js';
 import { effectRig, num, richSnapshot, transformsOf } from './effects-helpers.js';
 
 const CLEAN = (r: ReturnType<typeof effectRig>): void => {
@@ -251,6 +251,23 @@ describe('LensMagnifier（lens）', () => {
     expect(transformsOf(r)).toEqual([]);
     expect(r.maxInk).toBeGreaterThan(20);
     CLEAN(r);
+  });
+
+  it('读得了整块的目标：镜片里画它放大的复绘（原物不动、不留合成变换），演完交还', async () => {
+    const r = effectRig('proxy', 'badge');
+    const out = await r.play((fx) => fx.magnify({ durationSec: 1 }));
+    expect(out.tier).toBe('proxy');
+    expect(r.fw.sandbox.leases.map((l) => l.kind)).toEqual(['region']);
+    const rec = r.fw.sandbox.leases[0];
+    expect(rec?.lease.active).toBe(false);
+    expect(rec?.proxyPoses.length).toBeGreaterThan(5);
+    expect(rec?.proxyPoses.every((p) => p.scale === MAGNIFY)).toBe(true);
+    expect(transformsOf(r)).toEqual([]);
+    CLEAN(r);
+    // 策略不许整块代理（合成档）：只有镜框
+    const c = effectRig('composite', 'badge');
+    expect((await c.play((fx) => fx.magnify({ durationSec: 0.8 }))).tier).toBe('overlay');
+    expect(c.fw.sandbox.leases).toHaveLength(0);
   });
 
   it('overlay：只画镜框；玻璃不可放大', async () => {

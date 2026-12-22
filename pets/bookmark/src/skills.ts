@@ -345,6 +345,90 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
   };
 }
 
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+
+/** How fast the highlight runs along a line (px/s at scale 1): about as fast as it walks */
+const HIGHLIGHT_PX_PER_SEC = 240;
+/** The ribbon's coral, its ink outline, and the yellow on its tip */
+const RIBBON_CORAL = '#EA6B58';
+const RIBBON_INK = '#3C3633';
+const RIBBON_NIB = 'rgba(255, 214, 64, 0.95)';
+
+/** The paragraph's line nearest its head, on screen (null: no line boxes to be had). */
+function lineNear(ctx: SkillExecutionContext, p: Platform): Rect2D | null {
+  const s = ctx.locomotion.getState();
+  const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
+  const vp = ctx.world.viewport;
+  const head = { x: s.x, y: s.y - h };
+  let best: Rect2D | null = null;
+  let d0 = Infinity;
+  for (const l of ctx.world.domSandbox.textLines?.(p.id) ?? []) {
+    if (l.width < 8 || l.height < 4 || l.y < 0 || l.y + l.height > vp.height) continue;
+    const dx = Math.max(0, l.x - head.x, head.x - (l.x + l.width));
+    const dy = Math.abs(l.y + l.height / 2 - head.y);
+    const d = Math.hypot(dx, dy * 2);
+    if (d < d0) {
+      d0 = d;
+      best = l;
+    }
+  }
+  return best;
+}
+
+/**
+ * The ribbon stretched from its raised hand up to the end of the yellow, following it along the line as it is
+ * drawn (the highlight is its doing, not the page's). The line keeps its place on the paragraph as the page scrolls.
+ */
+function reachRibbon(ctx: SkillExecutionContext, fx: VerbEffects, p: Platform, line: Rect2D, drawSec: number): () => void {
+  const rel = { x: line.x - p.rect.x, y: line.y - p.rect.y };
+  const clock = ctx.world.clock;
+  const t0 = clock.now();
+  return fx.layer({
+    renderForegroundProps: (c) => {
+      const r = fx.rectOf(p.id);
+      if (!r) return null;
+      const u = clamp((clock.now() - t0) / 1000 / drawSec, 0, 1);
+      const k = 1 - Math.pow(1 - u, 3);
+      const sc = ctx.world.viewport.scale;
+      const s = ctx.locomotion.getState();
+      const h = BOOKMARK_CHARACTER.heightPx * sc;
+      const hand = { x: s.x + s.facing * h * 0.3, y: s.y - h * 1.08 };
+      const tip = { x: r.x + rel.x + (line.width + 4) * k - 1, y: r.y + rel.y + line.height * 0.75 };
+      // a little slack in it: it bows away from the words
+      const mid = { x: (hand.x + tip.x) / 2, y: Math.max(hand.y, tip.y) + 10 * sc };
+      c.save();
+      c.lineCap = 'round';
+      const stroke = (w: number, col: string): void => {
+        c.strokeStyle = col;
+        c.lineWidth = w;
+        c.beginPath();
+        c.moveTo(hand.x, hand.y);
+        c.quadraticCurveTo(mid.x, mid.y, tip.x, tip.y);
+        c.stroke();
+      };
+      stroke(6 * sc, RIBBON_INK);
+      stroke(4 * sc, RIBBON_CORAL);
+      // the nib: a slanted dab of yellow where it touches the line
+      c.fillStyle = RIBBON_NIB;
+      c.strokeStyle = RIBBON_INK;
+      c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(tip.x - 3 * sc, tip.y - 4 * sc);
+      c.lineTo(tip.x + 3 * sc, tip.y - 6 * sc);
+      c.lineTo(tip.x + 4 * sc, tip.y + 2 * sc);
+      c.lineTo(tip.x - 2 * sc, tip.y + 4 * sc);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.restore();
+      const pad = 10 * sc;
+      const x0 = Math.min(hand.x, tip.x, mid.x) - pad;
+      const y0 = Math.min(hand.y, tip.y, mid.y) - pad;
+      return { x: x0, y: y0, width: Math.max(hand.x, tip.x, mid.x) + pad - x0, height: Math.max(hand.y, tip.y, mid.y) + pad - y0 };
+    },
+  });
+}
+
 /** Highlighter: when you stop on a paragraph to read it closely, sweeps its ribbon along a line, leaving yellow. */
 function highlight(reader: ReaderWatch): SkillDefinition {
   const isText = semanticIs('text');
@@ -369,9 +453,19 @@ function highlight(reader: ReaderWatch): SkillDefinition {
         ctx.setStage('sustain');
         ctx.setPoseAndExpr('wave', 'focused');
         const p = platformOf(ctx);
-        // walks along the line as it sweeps
-        if (p) ctx.locomotion.moveToPoint(p.rect.x + p.rect.width * 0.9);
-        await fx.mark({ kind: 'highlight', drawSec: 1.4, ttlSec: 10, color: HIGHLIGHT_INK });
+        // the line next to its head, not the paragraph's first line a long way up: its ribbon reaches up to it and
+        // sweeps along it (the words in between are no floor to stand on), and it walks along underneath
+        const line = p ? lineNear(ctx, p) : null;
+        const drawSec = line ? clamp(line.width / HIGHLIGHT_PX_PER_SEC, 1.2, 2.6) : 1.4;
+        let offRibbon = (): void => undefined;
+        if (p && line) {
+          // nothing between its hand and the line: the call has been said
+          ctx.world.bubble.hide();
+          offRibbon = reachRibbon(ctx, fx, p, line, drawSec);
+          ctx.locomotion.moveToPoint(line.x + line.width * 0.85);
+        } else if (p) ctx.locomotion.moveToPoint(p.rect.x + p.rect.width * 0.9);
+        await fx.mark({ kind: 'highlight', drawSec, ttlSec: 10, color: HIGHLIGHT_INK, lines: line ? [line] : undefined });
+        offRibbon();
         if (stopped()) return;
         ctx.setStage('resolve');
         ctx.setPoseAndExpr('read', 'happy');
@@ -389,7 +483,7 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
   const isCode = semanticIs('code');
   const pause = new PauseGate(reader);
   return {
-    meta: { id: 'magnifier', nameKey: 'skill.magnifier.name', cooldownSec: 40, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: true },
+    meta: { id: 'magnifier', nameKey: 'skill.magnifier.name', cooldownSec: 40, maxTier: 'proxy', trigger: 'both', signature: false, userTargeting: true },
     verbs: ['lens'],
     scoreSuitability: reactive(reader, ['lens'], ok, false, (snap) => {
       if (!pause.open(snap, CODE_READ_MS)) return null;

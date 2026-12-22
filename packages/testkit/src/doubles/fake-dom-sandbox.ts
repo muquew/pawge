@@ -9,6 +9,7 @@ import type {
   GlyphLease,
   LeaseGeometryView,
   Rect2D,
+  RegionClip,
   RegionLease,
   RollbackReason,
   SlotDomSandbox,
@@ -253,11 +254,16 @@ export class FakeLease implements CompositeLease, GlyphLease, RegionLease {
     ctx.fillText(this.char, cx, cy);
   }
 
-  moveProxy(cx: number, cy: number, rotationRad: number, scale: number, ctx?: CanvasRenderingContext2D): void {
+  moveProxy(cx: number, cy: number, rotationRad: number, scale: number, ctx?: CanvasRenderingContext2D, clip?: RegionClip): void {
     if (!this.#active) return;
     this.#rec.proxyPoses.push({ x: cx, y: cy, rotationRad, scale });
     if (ctx && this.#rect) {
       ctx.save();
+      if (clip) {
+        ctx.beginPath();
+        ctx.arc(clip.x, clip.y, Math.max(0, clip.r), 0, Math.PI * 2);
+        ctx.clip();
+      }
       ctx.translate(cx, cy);
       ctx.rotate(rotationRad);
       ctx.scale(scale, scale);

@@ -86,6 +86,43 @@ describe('T2 整块租约（蓝图 5.3 整块代理）', () => {
     expect(diffDomSnapshots(before, takeDomSnapshot())).toEqual([]);
   });
 
+  it('keepOrigin（放大镜）：原物照常显示；复绘只画进 clip 圆里，克隆体给 clip 之前什么都不露', async () => {
+    fixture(`<span id="b" style="${BADGE}">New <b>3</b></span>
+      <a id="card" href="/x" style="display:block;width:220px;padding:8px;margin:20px;background:#fafafa;border:1px solid #ddd"><ul><li>One</li><li>Two</li></ul></a>`);
+    r = rig();
+    const before = takeDomSnapshot();
+    const s = r.open('a');
+    const l = s.liftRegion(r.id($('#b')), { maxDurationMs: 2000, keepOrigin: true });
+    expect(l?.strategy).toBe('paint');
+    expect(getComputedStyle($('#b')).opacity).toBe('1');
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || !l) throw new Error('setup');
+    const rect = l.getCurrentOriginRect();
+    const left = 100 - (rect?.width ?? 0) / 2 + 5;
+    // a lens of radius 6 on the left end of the badge: background inside it, nothing outside it
+    l.moveProxy(100, 50, 0, 1, ctx, { x: left, y: 50, r: 6 });
+    expect(inkAt(ctx, left, 50)[3]).toBe(255);
+    expect(inkAt(ctx, left + 20, 50)[3]).toBe(0);
+    const c = s.liftRegion(r.id($('#card')), { maxDurationMs: 2000, keepOrigin: true });
+    expect(c?.strategy).toBe('clone');
+    expect(getComputedStyle($('#card')).opacity).toBe('1');
+    const wrap = r.proxyHost.firstElementChild as HTMLElement | null;
+    expect(wrap?.style.clipPath).toContain('circle(0px');
+    const orig = $('#card').getBoundingClientRect();
+    c?.moveProxy(orig.left + orig.width / 2, orig.top + orig.height / 2, 0, 2, undefined, { x: orig.left + orig.width / 2 + 20, y: orig.top + orig.height / 2, r: 30 });
+    // the circle in the clone's own (unscaled) box: radius 30 / 2, centre 20 / 2 right of its middle
+    expect(wrap?.style.clipPath).toBe(`circle(15px at ${String(orig.width / 2 + 10)}px ${String(orig.height / 2)}px)`);
+    l.release();
+    c?.release();
+    expect(r.proxyHost.childElementCount).toBe(0);
+    await flushObservers();
+    expect(diffDomSnapshots(before, takeDomSnapshot())).toEqual([]);
+    expect(r.diagnostics).toEqual([]);
+  });
+
   it('一张图片本身（徽章 <img>、内联 SVG）走 clone：画布复绘只画盒子和字，叼起来会只剩空位', () => {
     const star = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="52" height="52"><circle cx="26" cy="26" r="24" fill="gold"/></svg>');
     fixture(`<img id="badge" src="${star}" width="52" height="52" alt="Star" style="display:block;margin:20px"><svg id="ico" width="52" height="52" style="display:block"><circle cx="26" cy="26" r="20"/></svg>`);

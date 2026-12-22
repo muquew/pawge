@@ -62,5 +62,5 @@ export { DomElasticReactor, drawImpact, drawShine, elasticStyle, type ElasticOpt
 export { PaperCornerFolder, FOLD_BLEED_PX, FOLD_MAX_PX, FOLD_MAX_RATIO, drawFoldFlap, foldClipPath, foldGeometry, type FoldCorner, type FoldOptions } from './fold.js';
 export { PhysicalGlyphToy, GLYPH_GRAVITY, GLYPH_POP_VY, drawSparkles, type PluckOptions } from './glyph-toy.js';
 export { RegionLiftActor, drawLiftHalo, type LiftOptions } from './region-lift.js';
-export { LensMagnifier, drawLensFrame, type LensOptions } from './lens.js';
+export { LensMagnifier, MAGNIFY, drawLensFrame, type LensOptions } from './lens.js';
 export { PlatformDecalProjector, drawDecal, LABEL_SEAL_LANDING, labelSealWidth, type DecalKind, type MarkOptions } from './decal-projector.js';

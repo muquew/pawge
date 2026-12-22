@@ -274,7 +274,7 @@ export class DomSandbox implements DomSandboxController {
         if (!el) return null;
         const strategy = regionStrategyOf(el, this.#viewportArea(), this.#view);
         if (!strategy) return null;
-        return this.#adopt(state, new RegionLeaseImpl({ ...this.#init(state, targetId, el), maxDurationMs: clampDuration(opts.maxDurationMs), strategy }));
+        return this.#adopt(state, new RegionLeaseImpl({ ...this.#init(state, targetId, el), maxDurationMs: clampDuration(opts.maxDurationMs), strategy, keepOrigin: opts.keepOrigin }));
       },
       close: () => this.#closeSession(state, 'completed'),
     };

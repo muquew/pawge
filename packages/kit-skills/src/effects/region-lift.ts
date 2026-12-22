@@ -22,6 +22,8 @@ export interface LiftOptions {
    * 不然时间一到，原物从宠物嘴里飞回老远的原处，像弹回去的
    */
   readonly putWhen?: (() => boolean) | undefined;
+  /** 每帧原物（代理）中心到了哪、在哪一段：pick 被叼起、hold 叼着、put 放回（舌头之类跟着它走） */
+  readonly onMove?: ((p: Point2D, phase: 'pick' | 'hold' | 'put') => void) | undefined;
 }
 
 const PICK_SEC = 0.4;
@@ -52,10 +54,18 @@ export class RegionLiftActor {
       }
       return this.#halo(id);
     }
-    return this.#carry(lease, o.anchor ?? (() => fx.head()), carrySec, o.hold ?? 'over', clamp(o.heldScale ?? 1.06, 0.3, 1.5), o.putWhen);
+    return this.#carry(lease, o.anchor ?? (() => fx.head()), carrySec, o.hold ?? 'over', clamp(o.heldScale ?? 1.06, 0.3, 1.5), o.putWhen, o.onMove);
   }
 
-  async #carry(lease: RegionLease, anchor: () => Point2D, carrySec: number, hold: 'over' | 'at', heldScale: number, putWhen: (() => boolean) | undefined): Promise<EffectOutcome> {
+  async #carry(
+    lease: RegionLease,
+    anchor: () => Point2D,
+    carrySec: number,
+    hold: 'over' | 'at',
+    heldScale: number,
+    putWhen: (() => boolean) | undefined,
+    onMove: LiftOptions['onMove'],
+  ): Promise<EffectOutcome> {
     const fx = this.#fx;
     const o0 = lease.getCurrentOriginRect();
     if (!o0) {
@@ -87,7 +97,9 @@ export class RegionLiftActor {
       const home = center(origin);
       const a = anchor();
       const held = hold === 'at' ? a : { x: a.x, y: a.y - (origin.height * heldScale) / 2 + 4 };
+      let phase: 'pick' | 'hold' | 'put' = 'put';
       if (t < PICK_SEC) {
+        phase = 'pick';
         const k = easeOutCubic(t / PICK_SEC);
         const p = quadBezier(home, held, 30, k);
         pose.x = p.x;
@@ -95,6 +107,7 @@ export class RegionLiftActor {
         pose.scale = 1 + (heldScale - 1) * k;
         pose.rot = 0.12 * k;
       } else if (putAt === null && t < PICK_SEC + carrySec && putWhen?.() !== true) {
+        phase = 'hold';
         const u = t - PICK_SEC;
         pose.x = held.x;
         pose.y = held.y + Math.sin(u * 9) * 2;
@@ -118,6 +131,7 @@ export class RegionLiftActor {
         }
       }
       if (!paint) lease.moveProxy(pose.x, pose.y, pose.rot, pose.scale);
+      onMove?.({ x: pose.x, y: pose.y }, phase);
       return !st.done;
     });
     if (st.done && !fx.aborted) await fx.ctx.waitSeconds(0);

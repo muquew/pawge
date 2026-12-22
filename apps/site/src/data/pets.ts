@@ -137,7 +137,8 @@ export const TRICK_TARGETS: Readonly<Record<string, string | null>> = {
   'fold-corner': '#t-card',
   'magnifier': '#t-code',
   'paper-plane': '#t-card',
-  'page-flip': null,
+  // the flip needs no target, but on the card it happens where the visitor is looking (the page scrolls there first)
+  'page-flip': '#t-card',
   'camouflage': '#t-note',
   'tongue-pull': '#t-share',
   'tongue-glyph': '#t-title',

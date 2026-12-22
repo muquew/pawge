@@ -106,6 +106,8 @@ interface Climb {
   readonly wall: { readonly which: 'left' | 'right'; readonly landDx: number } | null;
   /** 上一子步目标台面的顶边：页面滚动时宠物跟着墙一起移动 */
   lastTop?: number;
+  /** 翻上台面（crest）开始时脚的高度：身子从侧边上慢慢翻到台面上，不一下跳上去 */
+  crestY?: number;
 }
 
 /** 有人在等它（技能、点名要它去某块台面）时，出了画多久（秒）就落回来：不让访客干等离屏回归的那 2.5 秒 */
@@ -1403,7 +1405,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 离屏幕边不到一个身宽的元素墙（手机上通栏卡片的外侧）：身子收进屏幕，搭在卡片边上爬，不让半个身子露在屏幕外
     const inset = this.#hw() * 0.9;
     if (!c.wall && snap.viewport.width > 2 * inset) hugX = clamp(hugX, inset, snap.viewport.width - inset);
-    const topY = c.wall ? to.rect.y - WALL_LEAP_RISE_RATIO * this.#h() : to.rect.y;
+    // 元素侧壁：爬到头顶齐着台面顶边就翻上去（爬的姿势是竖着贴在墙上的，脚再往上爬，整个身子就在墙顶上面贴着空气）
+    const topY = c.wall ? to.rect.y - WALL_LEAP_RISE_RATIO * this.#h() : to.rect.y + Math.min(this.#h(), Math.max(0, to.rect.height));
     if (!c.wall) {
       // 贴在元素墙上：页面滚动时跟着墙走，不留在原处对着空气爬
       if (c.lastTop !== undefined) s.y += to.rect.y - c.lastTop;
@@ -1438,6 +1441,7 @@ export class MotionLocomotion implements LocomotionAdapter {
           }
           c.phase = 'crest';
           c.t = 0;
+          c.crestY = s.y - to.rect.y;
         }
         break;
       }
@@ -1446,7 +1450,7 @@ export class MotionLocomotion implements LocomotionAdapter {
         const u = Math.min(1, c.t / CLIMB_CREST_SEC);
         const e = u * u * (3 - 2 * u);
         s.x = hugX + (crestX - hugX) * e;
-        s.y = to.rect.y;
+        s.y = to.rect.y + (c.crestY ?? 0) * (1 - e);
         if (u >= 1) {
           s.stance = 'grounded';
           s.anchor = to.id;
@@ -1489,8 +1493,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     s.vy = 0;
     switch (hang.phase) {
       case 'latch': {
+        // 翻过台面边沿、贴到侧边上：爬的姿势竖着贴墙，脚落到顶边下面一个身高（侧边没那么高就到底边），身子才贴着侧边
         const u = Math.min(1, hang.t / CLIMB_LATCH_SEC);
         s.x += (hugX - s.x) * u;
+        s.y += (Math.min(p.rect.y + h, bottom) - s.y) * u;
         s.facing = hang.side < 0 ? 1 : -1;
         if (hang.t >= CLIMB_LATCH_SEC) {
           hang.phase = 'down';
@@ -1499,12 +1505,14 @@ export class MotionLocomotion implements LocomotionAdapter {
         break;
       }
       case 'down': {
+        // 沿侧边往下爬到脚齐底边，就绕到下沿倒挂（不接着往下爬到底边下面、贴着空气）
         s.x = hugX;
         s.facing = hang.side < 0 ? 1 : -1;
         s.vy = v;
-        s.y = Math.min(hangY, s.y + v * FIXED_DT);
+        s.y = Math.min(bottom, s.y + v * FIXED_DT);
         this.#advanceGait(v * FIXED_DT);
-        if (s.y >= hangY) {
+        if (s.y >= bottom) {
+          s.y = hangY;
           hang.phase = 'under';
           hang.t = 0;
         }
@@ -1522,8 +1530,9 @@ export class MotionLocomotion implements LocomotionAdapter {
             hang.phase = 'hold';
             hang.t = 0;
           } else {
-            // 回到侧边：交给普通攀爬（climb → crest）翻上台面
+            // 回到侧边：交给普通攀爬（climb → crest）翻上台面。从下沿绕回侧边上（脚齐底边），身子贴着侧边往上爬
             this.#hang = null;
+            s.y = bottom;
             this.#climb = { phase: 'climb', t: 0, toId: p.id, side: hang.side, wall: null };
           }
         } else {

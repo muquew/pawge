@@ -2,7 +2,7 @@
  * T2 整块租约（蓝图 5.3 整块代理、5.4 RegionLease）：原元素在同一租约内以 WAAPI opacity:0 隐形留位（零回流），
  * 代理体二选一：画布复绘（paint，零 DOM）或样式内联克隆（clone，放入舞台 Shadow 的代理层）。
  */
-import type { EntityId, Rect2D, RegionLease } from '@pawge/contracts';
+import type { EntityId, Rect2D, RegionClip, RegionLease } from '@pawge/contracts';
 import { CLONE_MAX_NODES, PAINT_MAX_DESCENDANTS, REGION_MAX_AREA } from './constants.js';
 import { readTextRuns } from './glyph-read.js';
 import { typographyOf, type Typography } from './glyph.js';
@@ -325,7 +325,17 @@ export class RegionLeaseImpl extends LeaseBase implements RegionLease {
   #clone: HTMLElement | null;
   readonly #size: { readonly w: number; readonly h: number };
 
-  constructor(init: { readonly id: string; readonly targetId: EntityId; readonly slotId: string; readonly sessionId: number; readonly el: Element; readonly host: LeaseHost; readonly maxDurationMs: number; readonly strategy: RegionStrategy }) {
+  constructor(init: {
+    readonly id: string;
+    readonly targetId: EntityId;
+    readonly slotId: string;
+    readonly sessionId: number;
+    readonly el: Element;
+    readonly host: LeaseHost;
+    readonly maxDurationMs: number;
+    readonly strategy: RegionStrategy;
+    readonly keepOrigin?: boolean | undefined;
+  }) {
     super(init);
     const view = init.host.view;
     this.strategy = init.strategy;
@@ -333,6 +343,12 @@ export class RegionLeaseImpl extends LeaseBase implements RegionLease {
     this.#size = { w: rect.width, h: rect.height };
     this.#box = init.strategy === 'paint' ? buildPaintBox(init.el, view) : null;
     this.#clone = init.strategy === 'clone' ? buildClone(init.el, rect, view, init.host.proxyHost) : null;
+    if (init.keepOrigin === true) {
+      // 原物照常显示：代理只是镜片里那一块放大的像，给 clip 之前什么都不露
+      this.#clone?.style.setProperty('clip-path', 'circle(0px at 0px 0px)');
+      this.arm(init.maxDurationMs);
+      return;
+    }
     // 原物隐形留位：占位不变、零回流；属于本租约，不另占合成租约
     const effect = new view.KeyframeEffect(init.el, [{ opacity: '0' }, { opacity: '0' }], { duration: 0, fill: 'forwards' });
     const anim = new view.Animation(effect, init.el.ownerDocument.timeline);
@@ -349,17 +365,29 @@ export class RegionLeaseImpl extends LeaseBase implements RegionLease {
     return this.active ? toRect2D(this.el.getBoundingClientRect()) : null;
   }
 
-  moveProxy(cx: number, cy: number, rotationRad: number, scale: number, ctx?: CanvasRenderingContext2D): void {
+  moveProxy(cx: number, cy: number, rotationRad: number, scale: number, ctx?: CanvasRenderingContext2D, clip?: RegionClip): void {
     if (!this.active) return;
     const { w, h } = this.#size;
     if (this.#clone) {
       const rot = rotationRad !== 0 ? ` rotate(${String(rotationRad)}rad)` : '';
       const sc = scale !== 1 ? ` scale(${String(scale)})` : '';
       this.#clone.style.setProperty('transform', `translate(${String(cx - w / 2)}px, ${String(cy - h / 2)}px)${rot}${sc}`);
+      if (clip) {
+        // 圆心换到克隆体自己的坐标里（变换以它的中心为原点；镜片不转，只按缩放折算）
+        const s = scale > 0 ? scale : 1;
+        const lx = w / 2 + (clip.x - cx) / s;
+        const ly = h / 2 + (clip.y - cy) / s;
+        this.#clone.style.setProperty('clip-path', `circle(${String(Math.max(0, clip.r / s))}px at ${String(lx)}px ${String(ly)}px)`);
+      }
       return;
     }
     if (this.#box && ctx) {
       ctx.save();
+      if (clip) {
+        ctx.beginPath();
+        ctx.arc(clip.x, clip.y, Math.max(0, clip.r), 0, Math.PI * 2);
+        ctx.clip();
+      }
       ctx.translate(cx, cy);
       if (rotationRad !== 0) ctx.rotate(rotationRad);
       if (scale !== 1) ctx.scale(scale, scale);

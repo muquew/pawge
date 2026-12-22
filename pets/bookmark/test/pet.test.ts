@@ -66,7 +66,7 @@ const SKILLS: ReadonlyArray<{ id: string; name: readonly [string, string]; call:
   { id: 'stamp', name: ['读完盖章', 'Read Stamp'], call: ['啪！已读', 'Stamp! Read.'], verbs: ['mark'], maxTier: 'overlay', trigger: 'both' },
   { id: 'fold-corner', name: ['折个书签角', 'Dog-ear'], call: ['折个角，记下', 'Fold it, remember it.'], verbs: ['fold', 'mark'], maxTier: 'composite', trigger: 'both' },
   { id: 'highlight', name: ['荧光划线', 'Highlighter'], call: ['这句重要', 'This one matters.'], verbs: ['mark'], maxTier: 'overlay', trigger: 'both' },
-  { id: 'magnifier', name: ['放大镜', 'Magnifier'], call: ['让我仔细看看', 'Let me take a closer look.'], verbs: ['lens'], maxTier: 'overlay', trigger: 'both' },
+  { id: 'magnifier', name: ['放大镜', 'Magnifier'], call: ['让我仔细看看', 'Let me take a closer look.'], verbs: ['lens'], maxTier: 'proxy', trigger: 'both' },
   { id: 'paper-plane', name: ['纸飞机', 'Paper Plane'], call: ['起飞！', 'Takeoff!'], verbs: [], maxTier: 'overlay', trigger: 'both' },
   { id: 'page-flip', name: ['翻页', 'Page Turn'], call: ['新的一页！', 'A new page!'], verbs: [], maxTier: 'overlay', trigger: 'both' },
 ];

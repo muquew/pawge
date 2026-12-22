@@ -296,7 +296,9 @@ function tonguePull(): SkillDefinition {
         if (stopped()) return;
         ctx.setStage('sustain');
         const at = stickPoint(ctx, p);
-        const tongue = tongueFor(ctx, fx, () => at);
+        // the tip: stuck to the badge, so the tongue is what drags it to its mouth and pushes it back home
+        const tip = { x: at.x, y: at.y };
+        const tongue = tongueFor(ctx, fx, () => tip);
         ctx.setPoseAndExpr('x-tongueShot', 'focused');
         await ctx.waitForMarker('tongueReach', 1.2);
         if (stopped()) return;
@@ -321,6 +323,9 @@ function tonguePull(): SkillDefinition {
 }
 
 /** 舌卷一个字：舌头射到标题上，卷回一个字含在嘴边颠两下，玩够了原样放回 */
+/** 舌头卷着字拽回嘴边用的秒数 */
+const GLYPH_REEL_SEC = 0.32;
+
 function tongueGlyph(): SkillDefinition {
   const isHeading = semanticIs('heading');
   return {
@@ -343,7 +348,9 @@ function tongueGlyph(): SkillDefinition {
         if (stopped()) return;
         ctx.setStage('sustain');
         const at = stickPoint(ctx, p, 'start');
-        const tongue = tongueFor(ctx, fx, () => at);
+        // 舌尖：粘住字以后跟着字走（字被舌头拽回嘴边，不是自己飘过去）
+        const tip = { x: at.x, y: at.y };
+        const tongue = tongueFor(ctx, fx, () => tip);
         ctx.setPoseAndExpr('x-tongueShot', 'focused');
         await ctx.waitForMarker('tongueReach', 1.2);
         if (stopped()) return;
@@ -355,9 +362,19 @@ function tongueGlyph(): SkillDefinition {
           const m = mouthOf(ctx);
           return { x: m.x, y: m.y - 6 * ctx.world.viewport.scale };
         };
-        const reel = retract(ctx, tongue, 0.3);
         ctx.setPoseAndExpr('catch', 'joy');
-        const play = fx.pluck({ juggles: 2, prefer: 'start', catchAt });
+        const play = fx.pluck({
+          juggles: 2,
+          prefer: 'start',
+          catchAt,
+          pullSec: GLYPH_REEL_SEC,
+          onPull: (q) => {
+            tip.x = q.x;
+            tip.y = q.y;
+          },
+        });
+        // 字到了嘴边，舌头剩下的一小截一下收进去
+        const reel = ctx.waitSeconds(GLYPH_REEL_SEC).then(() => retract(ctx, tongue, 0.08));
         await reel;
         if (stopped()) return;
         fx.sound('tongue', 0.4);
@@ -428,8 +445,11 @@ function besideSpot(ctx: SkillExecutionContext, p: Platform): number | null {
 const CARRY_SEC = 2.4;
 /** The longest it holds the badge, walk back included (s): it puts it back wherever it is by then */
 const CARRY_MAX_SEC = 6;
-/** The badge in its mouth, as a share of its size on the page: about as big as its head */
-const HELD_SCALE = 0.6;
+/**
+ * The badge in its mouth, as a share of its size on the page: a little smaller (held up front, not a disc on its head),
+ * not shrunk to half (things don't shrink when you pick them up)
+ */
+const HELD_SCALE = 0.85;
 
 function badgeCarry(): SkillDefinition {
   const ok = (p: Platform): boolean => (p.semantic === 'media' || p.semantic === 'control') && p.rect.width * p.rect.height <= BADGE_MAX_AREA;
@@ -457,7 +477,9 @@ function badgeCarry(): SkillDefinition {
         if (stopped()) return;
         ctx.setStage('sustain');
         const at = stickPoint(ctx, p);
-        const tongue = tongueFor(ctx, fx, () => at);
+        // the tip: stuck to the badge, so the tongue is what drags it to its mouth and pushes it back home
+        const tip = { x: at.x, y: at.y };
+        const tongue = tongueFor(ctx, fx, () => tip);
         ctx.setPoseAndExpr('x-tongueShot', 'focused');
         await ctx.waitForMarker('tongueReach', 1.2);
         if (stopped()) return;
@@ -470,13 +492,32 @@ function badgeCarry(): SkillDefinition {
           const s = ctx.locomotion.getState();
           return { x: m.x + s.facing * 10 * ctx.world.viewport.scale, y: m.y + 2 * ctx.world.viewport.scale };
         };
-        void retract(ctx, tongue, 0.35);
         ctx.setPoseAndExpr('carry', 'x-sneaky');
         // 叼着溜开一小段（身子留在脚下这块台面上，不走到小场景的边外），再溜回来放下
         const s = ctx.locomotion.getState();
         const away = strollSpot(ctx, s.facing === 1 ? -1 : 1, 90 * ctx.world.viewport.scale);
         let putDown = false;
-        const carry = fx.lift({ carrySec: CARRY_MAX_SEC, anchor: hold, hold: 'at', heldScale: HELD_SCALE, putWhen: () => putDown });
+        let held = false;
+        const carry = fx.lift({
+          carrySec: CARRY_MAX_SEC,
+          anchor: hold,
+          hold: 'at',
+          heldScale: HELD_SCALE,
+          putWhen: () => putDown,
+          onMove: (q, phase) => {
+            tip.x = q.x;
+            tip.y = q.y;
+            if (phase === 'hold' && !held) {
+              // in its mouth: the last bit of tongue goes in
+              held = true;
+              void retract(ctx, tongue, 0.1);
+            } else if (phase === 'put' && held) {
+              // putting it back: the tongue comes out with it and pushes it home
+              held = false;
+              tongue.extension = 1;
+            }
+          },
+        });
         if (away !== null) {
           ctx.locomotion.moveToPoint(away);
           await ctx.waitSeconds(0.4 + CARRY_SEC * 0.5);
@@ -495,6 +536,8 @@ function badgeCarry(): SkillDefinition {
         await ctx.waitSeconds(0.15);
         putDown = true;
         await carry;
+        if (stopped()) return;
+        await retract(ctx, tongue, 0.2);
         if (stopped()) return;
         ctx.setStage('resolve');
         ctx.setPoseAndExpr('idle', 'happy');

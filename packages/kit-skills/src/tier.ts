@@ -30,19 +30,21 @@ export const VERB_TIER: Readonly<Record<InteractionVerb, EffectTier>> = Object.f
   tilt: 'composite',
   bump: 'composite',
   fold: 'composite',
-  lens: 'composite',
+  lens: 'proxy',
   pluck: 'proxy',
   lift: 'proxy',
   mark: 'overlay',
 });
 
 /** 需要 clip-path 的动词 */
-const CLIP_VERBS: ReadonlySet<InteractionVerb> = new Set(['fold', 'lens']);
+const CLIP_VERBS: ReadonlySet<InteractionVerb> = new Set(['fold']);
 
 /** 目标平台对该动词能给出的最高等级（感知层 domCapabilities 预检，5.2 适用条件） */
 export function verbCapOn(verb: InteractionVerb, platform: Platform): EffectTier {
   const caps = platform.domCapabilities;
   const need = VERB_TIER[verb];
+  // 放大镜不裁真实元素：读得了整块（镜片里画放大的复绘）才有代理档，不然只有覆盖层的镜框
+  if (verb === 'lens') return caps.liftRegion !== null ? 'proxy' : 'overlay';
   if (need === 'proxy') {
     if (verb === 'pluck' ? caps.canLiftGlyph : caps.liftRegion !== null) return 'proxy';
     return caps.canComposite ? 'composite' : 'overlay';

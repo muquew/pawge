@@ -49,7 +49,7 @@ export const PET_ART: Readonly<Record<'bookmark' | 'chameleon', PetArt>> = {
     portrait: img('bookmark.png', 783, 876, '书签精灵', 'Bookmark Sprite'),
     portraitK: 0.46,
     poses: [
-      img('bookmark-read.png', 497, 621, '陪你读', 'Reading along'),
+      img('bookmark-read.png', 492, 476, '陪你读', 'Reading along'),
       img('bookmark-plane.png', 1139, 468, '纸飞机', 'Paper plane'),
       img('bookmark-flip.png', 728, 658, '翻页', 'Page turn'),
       img('bookmark-curl.png', 657, 387, '卷成纸卷睡', 'Asleep, rolled up'),
@@ -63,7 +63,7 @@ export const PET_ART: Readonly<Record<'bookmark' | 'chameleon', PetArt>> = {
     skills: {
       'stamp': { image: img('skill-stamp.png', 338, 422, '盖章', 'Stamping') },
       'fold-corner': { image: img('skill-fold-corner.png', 287, 424, '折角', 'Folding a corner') },
-      'magnifier': { image: img('skill-magnifier.png', 321, 393, '细看', 'Peering') },
+      'magnifier': { image: img('skill-magnifier.png', 320, 301, '细看', 'Peering') },
       'paper-plane': { image: img('skill-paper-plane.png', 704, 305, '纸飞机', 'Paper plane') },
       'page-flip': { image: img('skill-page-flip.png', 453, 441, '翻页', 'Page turn') },
       'highlight': { image: img('skill-highlight.png', 409, 414, '划线', 'Highlighting') },

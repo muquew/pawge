@@ -1,10 +1,12 @@
 /**
  * LensMagnifier（蓝图 8.5 第 5 项；动词 lens）：覆盖层画镜片、镜框、镜柄与反光，镜柄朝着拿镜子的宠物。
  * 不再对真实元素施加 scale + 圆形 clip-path：clip-path 只能裁整个元素，镜片外面的内容会整块消失（代码块只剩镜片里一圈字）。
- * 镜片的路径缺省在宠物所在的那一侧来回扫，不跑到离宠物几百像素外。纯姿态只给躯体冲量。
+ * 镜片里的放大：向沙箱要一份原物不动的整块代理（keepOrigin），按镜片中心放大 MAGNIFY 倍、只画进镜片那个圆；
+ * 要不到（策略不许、元素太复杂）就只有镜框。
+ * 镜片的路径缺省在宠物身边那一行字上来回扫，不跑到离宠物几百像素外、也不扫到没有字的空白处。纯姿态只给躯体冲量。
  */
-import type { EntityId, Rect2D } from '@pawge/contracts';
-import { clamp, type EffectOutcome, type Point2D, type SkillEffects, type VerbTier } from './core.js';
+import type { EntityId, Rect2D, RegionLease } from '@pawge/contracts';
+import { center, clamp, type EffectOutcome, type Point2D, type SkillEffects, type VerbTier } from './core.js';
 
 export interface LensOptions {
   readonly targetId?: EntityId | null | undefined;
@@ -17,6 +19,9 @@ export interface LensOptions {
 
 /** 缺省路径在宠物两侧各扫这么宽（相对目标宽度，至少一个镜片宽） */
 const SWEEP_HALF = 0.18;
+
+/** 镜片里放大几倍 */
+export const MAGNIFY = 1.7;
 
 const FADE_SEC = 0.25;
 
@@ -83,6 +88,34 @@ export function drawLensFrame(ctx: CanvasRenderingContext2D, c: Point2D, radius:
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 }
 
+/**
+ * 缺省路径：在离宠物最近的那一行字上，从它正上方往两侧各扫一小段再回来（宽卡片上不跑到另一头去，
+ * 也不扫到一行字后面的空白里）。没有逐行外框时按整个元素框。
+ */
+function sweepNear(r: Rect2D, radius: number, h: Point2D, lines: ReadonlyArray<Rect2D>): (u: number) => Point2D {
+  const w = Math.max(1, r.width);
+  const hh = Math.max(1, r.height);
+  let line: Rect2D | null = null;
+  let best = Infinity;
+  for (const l of lines) {
+    if (l.width < 2 || l.height < 2) continue;
+    const dx = Math.max(0, l.x - h.x, h.x - (l.x + l.width));
+    const dy = Math.max(0, l.y - h.y, h.y - (l.y + l.height));
+    const d = Math.hypot(dx, dy * 1.5);
+    if (d < best) {
+      best = d;
+      line = l;
+    }
+  }
+  const x0 = line ? line.x : r.x;
+  const x1 = line ? line.x + line.width : r.x + r.width;
+  const y = line ? line.y + line.height / 2 : r.y + r.height / 2;
+  // the middle of the sweep: over the pet, but the lens's centre stays on the words
+  const span = Math.min(Math.max(SWEEP_HALF * w, radius), Math.max(0, (x1 - x0) / 2));
+  const mid = clamp(h.x, x0 + span, Math.max(x0 + span, x1 - span));
+  return (u: number): Point2D => ({ x: (mid + span * Math.sin(u * Math.PI * 2) - r.x) / w, y: (y - r.y) / hh });
+}
+
 export class LensMagnifier {
   readonly #fx: SkillEffects;
 
@@ -102,17 +135,31 @@ export class LensMagnifier {
       const s = fx.ctx.locomotion.getState();
       return { x: s.x, y: s.y - 40 };
     };
-    // 缺省路径：从宠物正上方往两侧各扫一小段再回来（宽卡片上不跑到另一头去）
     const h0 = holder();
-    const mid = clamp((h0.x - r0.x) / Math.max(1, r0.width), 0, 1);
-    const half = Math.max(SWEEP_HALF, radiusOf(r0) / Math.max(1, r0.width));
-    const path = o.path ?? ((u: number): Point2D => ({ x: mid + half * Math.sin(u * Math.PI * 2), y: 0.5 }));
+    const path = o.path ?? sweepNear(r0, radiusOf(r0), h0, fx.ctx.world.domSandbox.textLines?.(id) ?? []);
+    // 镜片里那一块放大的像：原物不动的整块代理（只读复绘或克隆体），按镜片中心放大、只露镜片那个圆
+    const lease: RegionLease | null = tier === 'proxy' ? fx.region(id, Math.ceil((duration + 1) * 1000), true) : null;
+    const paint = lease?.strategy === 'paint';
 
     let c: Point2D = { x: r0.x, y: r0.y };
     let radius = radiusOf(r0);
     let alpha = 0;
     let hand: Point2D | null = h0;
-    const removeLayer = fx.layer({ renderForegroundProps: (ctx2d) => drawLensFrame(ctx2d, c, radius, alpha, hand) });
+    const magnified = (ctx2d?: CanvasRenderingContext2D): void => {
+      if (!lease?.active) return;
+      const or = lease.getCurrentOriginRect();
+      if (!or) return;
+      const oc = center(or);
+      // 镜片中心不动，周围的东西离它 MAGNIFY 倍远：原物中心挪到这里、放大 MAGNIFY 倍
+      const glass = Math.max(0, radius - 1) * Math.min(1, alpha * 1.4);
+      lease.moveProxy(c.x + (oc.x - c.x) * MAGNIFY, c.y + (oc.y - c.y) * MAGNIFY, 0, MAGNIFY, ctx2d, { x: c.x, y: c.y, r: glass });
+    };
+    const removeLayer = fx.layer({
+      renderForegroundProps: (ctx2d) => {
+        if (paint && alpha > 0) magnified(ctx2d);
+        return drawLensFrame(ctx2d, c, radius, alpha, hand);
+      },
+    });
     fx.sound('chirp', 0.3);
     await fx.frames(duration + 0.05, (_dt, t) => {
       const r = fx.rectOf(id);
@@ -123,9 +170,11 @@ export class LensMagnifier {
       c = { x: r.x + clamp(rel.x, 0, 1) * r.width, y: r.y + clamp(rel.y, 0, 1) * r.height };
       hand = holder();
       alpha = Math.min(1, t / FADE_SEC, (duration - t) / FADE_SEC);
+      if (lease && !paint) magnified();
       return t < duration;
     });
+    lease?.release();
     removeLayer();
-    return fx.outcome('overlay');
+    return fx.outcome(lease ? 'proxy' : 'overlay');
   }
 }

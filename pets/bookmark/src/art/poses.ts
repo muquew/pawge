@@ -533,17 +533,15 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   read: {
     cycle: 2.4,
     loop: true,
-    // Reading the line it stands on (it has no book of its own: both hands up in front read as folded arms):
-    // bowed right over the words, eyes down, chin propped on the ribbon-side hand. A cut-out arm has no elbow, so
-    // that arm comes out low on the tag's edge (fDrop, the elbow at the waist) and rises steeply to just under the
-    // mouth: from the shoulder it could only lie across the mouth like a gag. What makes it read as a propped chin
-    // rather than a hand on the chest is the head: the upper panel leans over onto that hand (bend), its weight on
-    // the palm. Straighter up, the hand reaches the eye and it rubs it; out to the side, it waves; level with the
-    // mouth, it covers it. The other arm is out on the open side pointing down at the line ahead of its feet, clear
-    // of the ribbon. The finger runs out along the line and hops back at the end of each pass; it sways along with it
+    // Reading the line it sits on (it has no book of its own): sat down on the words like on a step, bowed over
+    // them, eyes down, chin propped on the ribbon-side hand. A cut-out arm has no elbow, so that arm comes out low on
+    // the tag's edge (fDrop, the elbow at the waist) and rises steeply to just under the mouth; the head leans over
+    // onto it (bend). Stood up, the other arm had nowhere to go but out into the air (a standing figure can't reach
+    // the line under its feet): sitting, it rests by its side with the hand on the line, and slides a little along it
+    // with each pass
     rig: ({ ph: pass }) => {
       const run = pass < 0.82 ? pass / 0.82 : 1 - smooth((pass - 0.82) / 0.18);
-      return R({ bow: 0.42 + 0.04 * Math.sin(pass * Math.PI), look: 1, rot: 0.05 + 0.04 * run, dx: 0.4 + 1.2 * run, bend: 0.22, fA: -2.1, fE: 0, fLen: 0.52, fDrop: 1, nA: 0.36 + 0.36 * run, nE: -0.4 - 0.1 * run, sy: 0.98, nFx: -1.2, fFx: 2.4, fFy: -0.6 });
+      return R({ dy: 15.4, fold: 0.22, bow: 0.55, look: 1, rot: 0.04, bend: 0.22, fA: -2.1, fE: 0, fLen: 0.52, fDrop: 1, nA: -0.1 + 0.2 * run, nE: 0, nLen: 0.9, nFx: 17, nFy: -0.5, fFx: 21, fFy: -0.8 });
     },
   },
   shrug: {

@@ -646,32 +646,56 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(r.state.y).toBeCloseTo(230, 3);
   });
 
-  it('台面滑到吸顶栏后面（感知把那一截切掉）：不跟着滑进去只露一截脚，当场往下掉，落在窗口下沿上', () => {
+  it('页面滚动把站的卡片带进吸顶页头后面：滚的时候跟着卡片走（不往下掉、不掠过整屏），滚停后很快从页头后面落回看得见的台面', () => {
     const header = { id: id('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 1280, height: 56 }, borderRadius: 0, zOrder: 10, alwaysFront: true };
     let dy = 0;
     // 感知在吸顶栏下沿往下 40px 内把台面段切掉
     const card = (): ReturnType<typeof platform> => platform('card', { x: 300, y: 400 - dy, width: 600, height: 200 }, { walkableSegments: 400 - dy <= 96 ? [] : [[300, 900]] });
-    const snapAt = (): PageSnapshot => createSnapshot({ platforms: [ground, card()], walls: [], occluders: [header] });
+    const shelf = (): ReturnType<typeof platform> => platform('shelf', { x: 250, y: 640 - dy * 0.2, width: 700, height: 30 });
+    const snapAt = (): PageSnapshot => createSnapshot({ platforms: [ground, card(), shelf()], walls: [], occluders: [header] });
     const vp = viewportFor(snapAt());
     const l = make();
     standOn(l, snapAt(), 'card');
-    // 站在页头下沿往下一点（身子大半藏在页头后面）的帧数
-    let hidden = 0;
-    let gone = 0;
-    const r = runUntil(l, () => {
+    let airborne = 0;
+    const ride = runUntil(l, () => {
       dy = Math.min(380, dy + 4);
       return snapAt();
     }, vp, (s) => {
-      if (s.stance === 'grounded' && s.y < 56 + 30) hidden++;
-      if (s.y < 0) gone++;
-      return dy >= 380 && s.stance === 'grounded';
+      if (s.stance === 'airborne') airborne++;
+      return dy >= 380;
+    }, { maxSec: 4 });
+    expect(ride.ok).toBe(true);
+    // 滚的时候一直站在卡片上，跟着进了页头后面
+    expect(airborne).toBe(0);
+    expect(ride.state.anchorPlatformId).toBe(id('card'));
+    // 滚停后两秒来钟回到看得见的台面上（不落到窗口下沿上）：等 0.8 s 左右，再从页头后面落下来
+    const back = runUntil(l, snapAt, vp, (s) => {
+      expect(s.anchorPlatformId).not.toBe(ground.id);
+      return s.stance === 'grounded' && s.anchorPlatformId === id('shelf');
+    }, { maxSec: 2.2 });
+    expect(back.ok).toBe(true);
+  });
+
+  it('官方宠物（不把视口边当路）松手落在空处、一路掉到窗口底边：落地这一下就弹回近处的卡片上，不站在窗口下沿上、不掉出画', () => {
+    const card = platform('card', { x: 700, y: 420, width: 300, height: 120 });
+    const snap = createSnapshot({ platforms: [ground, card], walls: [] });
+    const vp = viewportFor(snap);
+    const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false } });
+    standOn(l, snap, 'card');
+    l.beginDrag(300, 200);
+    l.moveDrag(300, 200, 0, 0);
+    l.step(1 / 60, snap, [], vp);
+    l.releaseDrag(0, 0);
+    let onFloor = 0;
+    let maxY = 0;
+    const r = runUntil(l, snap, vp, (s) => {
+      if (s.stance === 'grounded' && s.anchorPlatformId === ground.id) onFloor++;
+      maxY = Math.max(maxY, s.y);
+      return s.stance === 'grounded' && s.anchorPlatformId === id('card');
     }, { maxSec: 4 });
     expect(r.ok).toBe(true);
-    expect(r.stances.has('airborne')).toBe(true);
-    expect(r.state.anchorPlatformId).toBe(ground.id);
-    expect(hidden / 60).toBeLessThan(0.3);
-    // 不跟着台面出画（不凭空消失）
-    expect(gone).toBe(0);
+    expect(onFloor).toBe(0);
+    expect(maxY).toBeLessThanOrEqual(800.5);
   });
 
   it('站的卡片顶边贴在吸顶页头下面（脚露着、头伸进页头底下），正在卡片上溜达：不沿着页头底下一直走，挪到整个看得见的台面上', () => {
@@ -709,14 +733,15 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       dy = Math.min(300, dy + 6);
       return snapAt();
     }, vp, (s) => {
-      if (s.y > 800 + 2) below++;
+      // 滚的时候跟着卡片走（会被带到底边下面）；滚停后才算
+      if (s.y > 800 + 2 && dy >= 300) below++;
       if (s.stance === 'grounded' && s.anchorPlatformId === id('ground') && s.x > 200 && s.x < 1000) onText++;
       return dy >= 300 && s.stance === 'grounded' && s.anchorPlatformId === id('shelf');
     }, { maxSec: 6 });
     expect(r.ok).toBe(true);
     expect(onText).toBe(0);
-    // 脚在底边下面最多一小会儿（60fps 下 0.5 s 以内）
-    expect(below).toBeLessThanOrEqual(30);
+    // 滚停后脚在底边下面最多一小会儿（60fps 下 0.6 s 以内）
+    expect(below).toBeLessThanOrEqual(36);
     expect(r.stances.has('airborne')).toBe(true);
   });
 
@@ -786,7 +811,7 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(r.ok).toBe(true);
   });
 
-  it('台面滑到吸顶栏后面、左右三个身高内没处站：原地往下掉、落在窗口下沿上再走过去，不消失后从屏幕边冒出来，也不斜着飞过去', () => {
+  it('台面滑到吸顶栏后面、能站的只在右边老远：跟着卡片进页头后面，滚停后从页头后面、屏幕边回到那块台面上，不落到窗口下沿上走过去', () => {
     const header = { id: id('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 1280, height: 56 }, borderRadius: 0, zOrder: 10, alwaysFront: true };
     let dy = 0;
     const card = (): ReturnType<typeof platform> => platform('card', { x: 300, y: 400 - dy, width: 600, height: 200 }, { walkableSegments: 400 - dy <= 96 ? [] : [[300, 900]] });
@@ -800,22 +825,10 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       dy = Math.min(334, dy + 4);
       return snapAt();
     }, vp, () => dy >= 334, { maxSec: 3 });
-    const x0 = l.getState().x;
-    expect(x0).toBeLessThan(900);
-    const xs: number[] = [];
-    const fell = runUntil(l, snapAt, vp, (s) => {
-      if (s.stance === 'airborne') xs.push(s.x);
-      return s.stance === 'grounded' && s.anchorPlatformId !== id('card');
-    }, { maxSec: 4 });
-    expect(fell.ok).toBe(true);
-    expect(fell.state.anchorPlatformId).toBe(id('ground'));
-    expect(xs.length).toBeGreaterThan(0);
-    for (const x of xs) expect(Math.abs(x - x0)).toBeLessThan(2);
     const back = runUntil(l, snapAt, vp, (s) => {
-      expect(s.x).toBeGreaterThan(0);
-      expect(s.x).toBeLessThan(1280);
+      expect(s.anchorPlatformId).not.toBe(ground.id);
       return s.stance === 'grounded' && s.anchorPlatformId === id('shelf');
-    }, { maxSec: 12 });
+    }, { maxSec: 3 });
     expect(back.ok).toBe(true);
   });
 
@@ -1148,7 +1161,7 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(later.y).toBeLessThanOrEqual(vp.visible.height + 72 * 3);
   });
 
-  it('被抛出左侧视口：1.2s 后从最近侧边跳回台面', () => {
+  it('被抛出左侧视口：0.8s 后从最近侧边跳回台面', () => {
     const snap = createSnapshot({ platforms: [ground] });
     const vp = viewportFor(snap);
     const l = make();
@@ -1161,10 +1174,10 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     let sawOffscreen = 0;
     const r = runUntil(l, snap, vp, (s) => {
       sawOffscreen = Math.max(sawOffscreen, s.offscreenDurationSec);
-      return s.x >= 0 && s.stance === 'grounded' && s.offscreenDurationSec === 0 && sawOffscreen > 1;
+      return s.x >= 0 && s.stance === 'grounded' && s.offscreenDurationSec === 0 && sawOffscreen > 0.7;
     }, { maxSec: 8 });
     expect(r.ok).toBe(true);
-    expect(sawOffscreen).toBeGreaterThanOrEqual(1.1);
+    expect(sawOffscreen).toBeGreaterThanOrEqual(0.75);
     expect(r.state.x).toBeLessThan(300);
   });
 

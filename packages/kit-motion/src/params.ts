@@ -35,6 +35,11 @@ export interface MotionParams {
    * 还是跟着台面出画、由离屏回归把它落回来（false）
    */
   readonly dropOnJumpScroll: boolean;
+  /**
+   * 页面还在滚（台面这么多秒内还在动）时，站着的宠物跟着脚下的台面走（像站在纸上），不往下掉、不提前跳开；
+   * 滚停了再看要不要挪回画面。被带出画的从屏幕边跳回来。0 = 不等，台面一被带走就处理（dropOnJumpScroll 等照旧）
+   */
+  readonly scrollSettleSec: number;
 }
 
 export const MOTION_PARAMS: MotionParams = {
@@ -51,10 +56,11 @@ export const MOTION_PARAMS: MotionParams = {
   dragSwingGain: 0.00045,
   dragSwingMaxRad: 0.66,
   peerSpacingPx: 72,
-  offscreenReturnSec: 1.2,
+  offscreenReturnSec: 0.8,
   climbViewportWalls: true,
   runDistancePx: 400,
   dropOnJumpScroll: true,
+  scrollSettleSec: 0.25,
 };
 
 /** 固定物理子步（蓝图 8.3）：内核已把 dt 钳制到 ≤ 1/15s，故单帧至多 8 子步 */

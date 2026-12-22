@@ -674,6 +674,25 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(gone).toBe(0);
   });
 
+  it('站的卡片顶边贴在吸顶页头下面（脚露着、头伸进页头底下），正在卡片上溜达：不沿着页头底下一直走，挪到整个看得见的台面上', () => {
+    const header = { id: id('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 1280, height: 56 }, borderRadius: 0, zOrder: 10, alwaysFront: true };
+    const top = platform('top', { x: 100, y: 110, width: 1000, height: 200 });
+    const low = platform('low', { x: 300, y: 420, width: 600, height: 120 });
+    const snap = createSnapshot({ platforms: [ground, top, low], walls: [], occluders: [header] });
+    const vp = viewportFor(snap);
+    const l = make();
+    standOn(l, snap, 'top');
+    expect(l.moveToPoint(1050)).toBe(true);
+    let under = 0;
+    const r = runUntil(l, snap, vp, (s) => {
+      if (s.stance === 'grounded' && s.anchorPlatformId === id('top')) under++;
+      return s.stance === 'grounded' && s.anchorPlatformId === id('low') && !s.inTransit;
+    }, { maxSec: 6 });
+    expect(r.ok).toBe(true);
+    // 头在页头底下待不到 1.5 s（HEAD_UNDER_SEC 0.5 s 后就动身）
+    expect(under / 60).toBeLessThan(1.5);
+  });
+
   it('台面随页面往下滚、滑出窗口底边，那截窗口下沿贴着字：不站在字上，从底边跳回看得见的台面', () => {
     let dy = 0;
     const card = (): ReturnType<typeof platform> => platform('card', { x: 300, y: 600 + dy, width: 600, height: 200 });

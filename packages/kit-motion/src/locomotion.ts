@@ -1862,8 +1862,10 @@ export class MotionLocomotion implements LocomotionAdapter {
       }
       this.#jumpedAway = true;
     } else if (!feetHidden) this.#jumpedAway = false;
-    // 只有头顶伸进页头底下：已经在往别处走的让它走完
-    const headOnly = !feetHidden && this.#nav === null && this.#headUnder(s.x, s.y);
+    // 只有头顶伸进页头底下：已经在往别处走的让它走完。在同一块台面上来回溜达（走到台面上某一点）不算，
+    // 页头横贯整个视口，沿着台面走多远头都还在页头底下
+    const strolling = this.#nav === null || (this.#nav.kind === 'point' && this.#roam === null);
+    const headOnly = !feetHidden && strolling && this.#headUnder(s.x, s.y);
     const bottom = vis.y + vis.height;
     const reach = Math.max(CARRIED_MAX_RISE * this.#h(), CARRIED_MAX_RISE_VIEW * vis.height);
     const carried = anchor !== null && anchor.semantic !== 'edge' && !anchor.isFixed && !this.#jumpedAway && s.x >= vis.x && s.x <= vis.x + vis.width;

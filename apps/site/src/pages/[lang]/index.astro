@@ -84,6 +84,9 @@ const manners = zh
         </div>
       </div>
 
+      {/* The line over the tricks is its own element, outside the keep-clear panel: a pet dropped beside the sample page
+          lands on the line you can see instead of falling past it */}
+      <i class="trick-rule" aria-hidden="true"></i>
       <div class="trick-panel" role="group" aria-labelledby="tricks-title" data-pawge-avoid>
         <div class="panel-head">
           <h2 id="tricks-title">{zh ? '点一下，看它表演' : 'Ask for a trick'}</h2>

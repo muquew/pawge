@@ -237,7 +237,8 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 
 /* ───────── home: the trick bar ───────── */
-.trick-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px clamp(28px, 3.6vw, 56px); align-items: start; margin-top: clamp(28px, 2.6vw, 40px); padding-top: clamp(18px, 1.6vw, 22px); border-top: 1.5px solid var(--ink); }
+.trick-rule { display: block; box-sizing: border-box; height: 16px; margin-top: clamp(28px, 2.6vw, 40px); border-top: 1.5px solid var(--ink); }
+.trick-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px clamp(28px, 3.6vw, 56px); align-items: start; padding-top: calc(clamp(18px, 1.6vw, 22px) - 14.5px); }
 @media (max-width: 720px) { .trick-panel { grid-template-columns: 1fr; } }
 .panel-head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
 .panel-head h2 { font-family: var(--font-display); font-size: clamp(26px, 2.3vw, 32px); line-height: 1.08; letter-spacing: -0.016em; font-weight: 700; }
@@ -479,7 +480,7 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 
 .pet-hero { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 5vw, 80px); align-items: center; padding-block: clamp(48px, 7vw, 104px) clamp(56px, 7vw, 112px); }
 /* one column: the card comes first, right under the sticky header; leave room above it for the pet standing on it */
-@media (max-width: 900px) { .pet-hero { grid-template-columns: 1fr; padding-top: 96px; } }
+@media (max-width: 900px) { .pet-hero { grid-template-columns: 1fr; padding-top: 112px; } }
 .pet-stage { position: relative; display: grid; place-items: end center; min-height: 520px; padding: 48px 32px 64px; border-radius: var(--radius-lg); background: var(--stage-2); background-image: radial-gradient(60% 46% at 50% 66%, rgb(255 255 255 / 0.1), transparent 70%); box-shadow: var(--lift-2); }
 .pet-stage img { position: relative; z-index: 1; }
 .pet-stage::after { bottom: 56px; }

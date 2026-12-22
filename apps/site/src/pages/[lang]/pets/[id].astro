@@ -126,7 +126,8 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
           ? (zh ? '用的是 Pixel Frog《Pixel Adventure 2》里的原作像素（CC0）。原作没有的动作，照像素画师扩表的做法从原帧改出来；换色只是换一张调色板。' : 'This is Pixel Frog’s own sprite from Pixel Adventure 2 (CC0). Poses the pack didn’t have are edited from its frames the way pixel artists extend a sheet, and changing colour just swaps the palette.')
           : (zh ? '身体、手脚、回形针、丝带和十张脸，都是从它的原设定图上剪下来的，没有重画。页面上它是一只剪纸木偶：在折痕处弯腰，转身时露出纸背。' : 'Its body, limbs, clip, ribbon and ten faces are cut straight from its design sheets, not redrawn. On the page it is a paper puppet that bends at its fold and shows the back of the card when it turns.')}</p>
       </div>
-      <ul class="poses">
+      {/* A sheet of drawings of the pet: the live pet keeps out, so it never stands among pictures of itself */}
+      <ul class="poses" data-pawge-avoid>
         {art.poses.map((p) => (
           <li><figure><span class="pose-art">{p.inCard ? <span class="pose-fig"><img {...sized(p, art.sheetK)} alt="" loading="lazy" /><i class="pose-card"></i></span> : <img class:list={{ pixel }} {...sized(p, art.sheetK)} alt="" loading="lazy" />}</span><figcaption>{p.caption[lang]}</figcaption></figure></li>
         ))}

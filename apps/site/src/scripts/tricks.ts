@@ -15,8 +15,14 @@ const MESSAGES = {
 const CARD_OPEN_MS = 350;
 /** A smooth scroll that brings a demo's stage into view is over by then */
 const SCROLL_SETTLE_MS = 550;
+/** How long the page has to stand still before the card in front of the reader comes alive */
+const READ_SETTLE_MS = 200;
 /** Room the pet needs between the page header and the top of a demo's stage: it stands on things near the stage's top */
 const STAGE_HEADROOM_PX = 48;
+
+function headerHeight(): number {
+  return Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 68;
+}
 
 /**
  * Bring what the pet performs on into view first, and say whether that took a scroll.
@@ -29,8 +35,7 @@ const STAGE_HEADROOM_PX = 48;
 function showStage(card: HTMLElement | null, target: Element | undefined): boolean {
   const stage = card?.querySelector<HTMLElement>('.scene') ?? target?.closest<HTMLElement>('[data-trick-stage]') ?? null;
   if (!stage) return false;
-  const header = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 68;
-  const top = header + STAGE_HEADROOM_PX;
+  const top = headerHeight() + STAGE_HEADROOM_PX;
   const r = stage.getBoundingClientRect();
   const fits = r.height <= window.innerHeight - top;
   const shown = fits ? stage : (target ?? stage);
@@ -124,6 +129,40 @@ export function startTricks(): void {
       card.setAttribute('data-lingering', '');
       linger.observe(card);
     };
+    /**
+     * Pet pages, reading down the cards: the card you stop at comes alive. Its still picture steps aside and the live
+     * pet, whose own spot at the top of the page has scrolled away, comes to stand in it, so it keeps you company
+     * and is already there when you press Play. One card at a time, only once the scroll has settled, and never while the
+     * pet can still be seen where it was. The card goes back to its picture once it scrolls away, as after a trick.
+     */
+    const readAlong = (petId: string): void => {
+      const cards = [...document.querySelectorAll<HTMLElement>('[data-skill-card]')];
+      const home = document.querySelector<HTMLElement>('.pet-stage');
+      if (cards.length === 0 || !linger || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const settle = (): void => {
+        if (!primary || slotOf(petId) === undefined) return;
+        const top = headerHeight();
+        if (home && home.getBoundingClientRect().top > top) return;
+        const scenes = cards.map((card) => ({ card, r: (card.querySelector('.scene') ?? card).getBoundingClientRect() }));
+        if (scenes.some(({ card, r }) => card.hasAttribute('data-playing') && r.bottom > top + r.height / 2 && r.top < window.innerHeight)) return;
+        const middle = (top + window.innerHeight) / 2;
+        const inView = scenes.filter(({ r }) => r.top >= top && r.bottom <= window.innerHeight);
+        inView.sort((a, b) => Math.abs((a.r.top + a.r.bottom) / 2 - middle) - Math.abs((b.r.top + b.r.bottom) / 2 - middle));
+        const skillId = inView[0]?.card.dataset['skillCard'];
+        if (skillId === undefined) return;
+        playing(skillId, true);
+        finished(skillId);
+      };
+      let timer = 0;
+      window.addEventListener(
+        'scroll',
+        () => {
+          window.clearTimeout(timer);
+          timer = window.setTimeout(settle, READ_SETTLE_MS);
+        },
+        { passive: true },
+      );
+    };
     const nameOf = (skillId: string): string => buttons.find((b) => b.dataset['skill'] === skillId)?.dataset['name'] ?? buttons.find((b) => b.dataset['skill'] === skillId)?.textContent.trim() ?? skillId;
     // Pet pages label their buttons “Play”: name the skill from its card heading instead
     for (const b of buttons) {
@@ -155,6 +194,9 @@ export function startTricks(): void {
       }
     });
 
+    const cardPet = document.querySelector<HTMLElement>('[data-skill-card] button[data-pet]')?.dataset['pet'];
+    if (cardPet !== undefined) readAlong(cardPet);
+
     for (const b of buttons) {
       b.addEventListener('click', () => {
         cast(inst, b);
@@ -178,20 +220,25 @@ export function startTricks(): void {
       asked.set(key, false);
       const skillId = b.dataset['skill'] ?? '';
       const card = cardOf(skillId);
+      // A card that was closed opens first, and the pet gets a moment to see what's in it (the floor it stands on)
+      const opening = card !== null && !card.hasAttribute('data-playing');
+      /** It never got to perform: a card opened for this goes back to its picture, one it already stands in stays open */
+      const giveUp = (): void => {
+        if (opening) playing(skillId, false);
+        else finished(skillId);
+      };
       const go = (): void => {
         if (!pawge.director.castSkill(skillId, { slotId, ...(target ? { target } : {}) })) {
           asked.delete(key);
-          playing(skillId, false);
+          giveUp();
           say(m.busy);
           return;
         }
         // Never got going (the pet was picked up on the way, say): put the still picture back
         window.setTimeout(() => {
-          if (asked.get(key) === false) playing(skillId, false);
+          if (asked.get(key) === false) giveUp();
         }, 8000);
       };
-      // A card that was closed opens first, and the pet gets a moment to see what's in it (the floor it stands on)
-      const opening = card !== null && !card.hasAttribute('data-playing');
       playing(skillId, true);
       const wait = Math.max(opening ? CARD_OPEN_MS : 0, showStage(card, target) ? SCROLL_SETTLE_MS : 0);
       if (wait > 0) window.setTimeout(go, wait);

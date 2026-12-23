@@ -266,6 +266,48 @@ describe('刚滑到一张卡片就点演示：页面还没认全，先等一等�
   });
 });
 
+describe('放大镜：宠物本来就站在那块代码框上', () => {
+  const code = entityId('code');
+  const floor = entityId('floor');
+  /** floorClear：框底下那条线上有没有不压字的地方。返回演的时候脚下是什么 */
+  async function run(floorClear: boolean): Promise<{ on: string | null; stages: ReadonlyArray<string> }> {
+    const base = createSnapshot();
+    const under = base.platforms.find((p) => p.id === entityId('card-a'));
+    if (!under) throw new Error('card-a');
+    const snap = { ...base, platforms: [...base.platforms, { ...under, id: floor, rect: { x: 100, y: 690, width: 500, height: 40 } }] };
+    const fw = createFakeWorld({ snapshot: snap });
+    const s = createBookmarkSkills().find((x) => x.meta.id === 'magnifier');
+    if (!s) throw new Error('magnifier');
+    const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: code, origin: 'user' });
+    const go = fc.ctx.locomotion.navigateToPlatform.bind(fc.ctx.locomotion);
+    go(code);
+    Object.assign(fc.ctx.locomotion, {
+      navigateToPlatform: (...args: Parameters<typeof go>) => (args[0] === floor && !floorClear && args[1]?.overContent !== true ? false : go(...args)),
+    });
+    const st = { done: false };
+    const p = s.execute(fc.ctx).finally(() => {
+      st.done = true;
+    });
+    let on: string | null = null;
+    for (let t = 0; t < 20 && !st.done; t += 1 / 30) {
+      await fc.pump(1 / 30);
+      if (on === null && fc.stages.includes('sustain')) on = fc.ctx.locomotion.getState().anchorPlatformId;
+    }
+    await p;
+    return { on, stages: fc.stages };
+  }
+
+  it('底下站着会挡住字：留在框上演，不爬下来挡在自己要看的那行前面', async () => {
+    const r = await run(false);
+    expect(r.stages).toContain('sustain');
+    expect(r.on).toBe(code);
+  });
+
+  it('底下有空处：下来，在字的下面演', async () => {
+    expect((await run(true)).on).toBe(floor);
+  });
+});
+
 describe('组装后的书签精灵', () => {
   it('约定台词：初次招呼后说操作提示；进入隐私回避时说“我不看”', async () => {
     await withSeededRandom(9, async () => {

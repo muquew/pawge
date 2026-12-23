@@ -118,3 +118,8 @@
 - The read stamp keeps off the line above and never lands on a name or label with no blank after it, unless a visitor
   picks one.
 - Icon buttons with a badge ("3+" on a bell) are kept clear as a whole, not only the badge's digits.
+- A trick that works on a box's words is done from on top of the box when there is nowhere clear under it. The magnifier
+  used to climb down and stand in front of the line it was reading.
+- A visitor who asks for a trick the pet has just done waits one second, not three (`USER_AFTER_AUTO_SEC`), and not at all
+  when the pet was in the middle of doing that trick by itself.
+- A pet about to fall asleep at the very end of a ledge steps inside first, so its whole body is on it.

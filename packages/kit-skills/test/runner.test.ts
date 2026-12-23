@@ -41,10 +41,10 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
     await r.run(1.2);
     expect(r.cast({ skillId: 'poke', origin: 'user' })).toBe('queued');
     expect(r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'kit.skill.wait')).toBe(true);
-    await r.run(1.5);
+    await r.run(0.4);
     expect(r.runner.active).toBeNull();
     expect(r.ready('poke')).toBe(false);
-    await r.run(2);
+    await r.run(0.8);
     expect(r.runner.active?.id).toBe('poke');
     expect(r.events.filter(([, stage]) => stage === 'start')).toHaveLength(2);
     await r.run(1.2);
@@ -54,6 +54,16 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
     expect(r.cast({ skillId: 'poke', origin: 'user' })).toBe('started');
     await r.run(1.2);
     expect(r.cast({ skillId: 'poke', origin: 'user' })).toBe('queued');
+  });
+
+  it('它自己正演着，访客点的就是这一个：放下手里的马上重新演给访客看，不再干等', async () => {
+    const r = rig([testSkill('poke', { meta: { cooldownSec: 60 } })]);
+    expect(r.cast({ skillId: 'poke', origin: 'auto' })).toBe('started');
+    await r.run(0.3);
+    r.cast({ skillId: 'poke', origin: 'user' });
+    await r.run(0.1);
+    expect(r.runner.active?.id).toBe('poke');
+    expect(r.events.map(([, stage]) => stage)).toEqual(['start', 'aborted', 'start']);
   });
 
   it('技能名气泡与 skillNameBubble 偏好：它自己起手时顶一下；访客点的不顶（点的人知道是什么）', () => {

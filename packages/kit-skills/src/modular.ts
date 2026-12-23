@@ -56,6 +56,8 @@ const HINT_NARROW_PX = 600;
 /** 操作提示要说的时候头顶上挤满了字（气泡挪到哪儿都压字）：隔这么久再看一次，总共最多等这么久，还是没空地方就不说了 */
 const HINT_RETRY_SEC = 2;
 const HINT_GIVE_UP_SEC = 40;
+/** 睡下时离台面两头至少这么远（身高的倍数）：整个身子都在台面里 */
+const SLEEP_INSIDE = 0.5;
 /** 初次招呼之后多久说操作提示（秒） */
 export const HINT_AFTER_HELLO_SEC = 4;
 /** 技能演着、刚演完这几秒里不插操作提示：不然演示中途冒出“右键点我”，像在抢戏 */
@@ -511,6 +513,12 @@ export class ModularPet implements PetModule {
     // 刚睡下时的姿势就是照着这儿挑的
     if (this.#bed !== null) this.#pose.pose = this.#styled('sleep', snapshot, ls);
     this.#bed = { id: ls.anchorPlatformId, x: ls.x };
+    // 站着时脚踩在角上就行；睡下（插在卡片后面、蜷在上面）半个身子伸出角外，就是悬在空处。往里挪半步再睡
+    const on = snapshot.platforms.find((p) => p.id === ls.anchorPlatformId);
+    const half = this.#config.character.heightPx * (this.#world?.viewport.scale ?? 1) * SLEEP_INSIDE;
+    if (!on || on.semantic === 'edge' || on.rect.width < half * 3) return;
+    const x = Math.min(on.rect.x + on.rect.width - half, Math.max(on.rect.x + half, ls.x));
+    if (Math.abs(x - ls.x) > 3) this.#loco.moveToPoint(x);
   }
 
   #apply(decision: BrainDecision, snapshot: PageSnapshot, loco: LocomotionSnapshot): void {

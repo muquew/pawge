@@ -181,6 +181,19 @@ test('首页控制栏：切换效果深度与宠物，换页后沿用', async ({
   expect(w.errors).toEqual([]);
 });
 
+test('首页刚打开、开场的纸飞机还在飞时点“纸飞机”：按钮马上亮，飞完那一趟再给访客飞一趟', async ({ page }) => {
+  await page.goto('/zh/');
+  await page.setViewportSize({ width: 1280, height: 1300 });
+  const button = page.locator('button[data-skill="paper-plane"]');
+  await expect(button).toBeEnabled({ timeout: 15_000 });
+  await page.waitForTimeout(2600);
+  await button.click();
+  await expect(button).toHaveAttribute('aria-busy', 'true', { timeout: 300 });
+  await expect(page.locator('#skill-status')).toHaveText(/开始表演/, { timeout: 12_000 });
+  await expect(page.locator('#skill-status')).toHaveText(/表演完成/, { timeout: 15_000 });
+  await expect(button).not.toHaveAttribute('aria-busy', 'true');
+});
+
 test('首页把戏：每只宠物先露三个，“更多”就地展开、再点收起', async ({ page }) => {
   await page.goto('/zh/');
   for (const pet of ['bookmark', 'chameleon'] as const) {

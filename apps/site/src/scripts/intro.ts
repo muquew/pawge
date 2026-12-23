@@ -12,7 +12,7 @@ const SEEN_KEY = 'pawge-site:intro';
 const CUES = [
   { pet: 'bookmark', skill: 'paper-plane', target: 't-card', atMs: 1600 },
 ] as const;
-/** Opening tricks under way, as `pet:skill`: a visitor who presses that very button joins in instead of breaking it off (tricks.ts) */
+/** Opening tricks under way, as `pet:skill`: a visitor who presses that very button gets a flight of their own after it (tricks.ts) */
 export const introRunning = new Set<string>();
 const RETRY_MS = 1200;
 const ATTEMPTS = 4;

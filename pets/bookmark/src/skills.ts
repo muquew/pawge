@@ -99,7 +99,8 @@ async function standBelow(ctx: SkillExecutionContext, p: Platform, ratio: number
   const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
   const wantX = r.x + r.width * ratio;
   let there = true;
-  // standing on the words themselves counts only when there is nothing underneath to work from
+  // already on the box the words are in: something underneath is better to work from, but only if it is clear of them;
+  // else it stays up there rather than climb down and stand in front of the very line it reads
   const onWords = ctx.locomotion.getState().anchorPlatformId === p.id;
   if (onWords || !inReach(ctx, p, nearX)) {
     const snap = ctx.world.getSnapshot();
@@ -109,7 +110,7 @@ async function standBelow(ctx: SkillExecutionContext, p: Platform, ratio: number
     const mine = all.filter((q) => scene === null || (q.id !== scene.id && rectInside(scene.rect, q.rect)));
     const below = (mine.length > 0 ? mine : all).sort((a, b) => a.rect.y - b.rect.y);
     const at = (q: Platform): number => Math.min(0.95, Math.max(0.05, (wantX - q.rect.x) / Math.max(1, q.rect.width)));
-    const stands = onWords ? below : [...below, p];
+    const stands = [...below, p];
     const went = await goToStand(ctx, stands.map((q) => ({ id: q.id, anchorRatio: at(q) })), 10, last && ctx.origin === 'user');
     const on = ctx.locomotion.getState().anchorPlatformId;
     there = went && stands.some((q) => q.id === on);

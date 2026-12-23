@@ -83,11 +83,17 @@ export function startTricks(): void {
     const latest = new Map<string, { readonly key: string }>();
     /** Skills being performed right now, asked for or not */
     const running = new Set<string>();
+    /** The button lit up for each pet, from the press to the end of the trick: the pet may take a moment to get going */
+    const lit = new Map<string, string>();
+    /** Pressed during the opening flight: performed again, for the visitor, once that is over */
+    const again = new Map<string, HTMLButtonElement>();
     const slotOf = (petId: string | undefined): string | undefined => inst.getStatus().slots.find((s) => s.petId === petId)?.slotId;
     const sync = (): void => {
       for (const b of buttons) b.disabled = slotOf(b.dataset['pet']) === undefined;
     };
-    const busy = (petId: string, skillId: string | null): void => {
+    const light = (petId: string, skillId: string | null): void => {
+      if (skillId === null) lit.delete(petId);
+      else lit.set(petId, skillId);
       for (const b of buttons) {
         if (b.dataset['pet'] !== petId) continue;
         if (b.dataset['skill'] === skillId) b.setAttribute('aria-busy', 'true');
@@ -190,15 +196,25 @@ export function startTricks(): void {
         running.add(key);
         // A button lights up for the visitor who pressed it, not for what the pets do on their own
         if (asked.has(key)) {
-          busy(e.petId, e.skillId);
+          light(e.petId, e.skillId);
           asked.set(key, true);
           say(m.start + nameOf(e.skillId));
         }
       } else {
         running.delete(key);
-        busy(e.petId, null);
+        const next = again.get(key);
+        if (next) {
+          again.delete(key);
+          // not from inside the event: the pet is still putting the old trick away
+          window.setTimeout(() => {
+            cast(inst, next);
+          });
+          return;
+        }
         if (asked.get(key) === true) {
           asked.delete(key);
+          // another button may have been pressed for this pet meanwhile: that one stays lit
+          if (lit.get(e.petId) === e.skillId) light(e.petId, null);
           finished(e.skillId);
           say((e.stage === 'complete' ? m.complete : m.aborted) + nameOf(e.skillId));
         }
@@ -228,18 +244,18 @@ export function startTricks(): void {
       if (!pawge.getStatus().visible) pawge.setVisible(true);
       const sel = b.dataset['target'];
       const target = sel ? (document.querySelector(sel) ?? undefined) : undefined;
-      // Marked before casting: the start event may fire while castSkill is still running
-      const key = `${b.dataset['pet'] ?? ''}:${b.dataset['skill'] ?? ''}`;
+      const petId = b.dataset['pet'] ?? '';
       const skillId = b.dataset['skill'] ?? '';
-      // Already at it for this button (or in the opening flight, which is the same trick on the same element): it
-      // carries on. Breaking off and starting over looked like the press had stopped it
-      if (running.has(key) && (asked.get(key) === true || introRunning.has(key))) {
-        asked.set(key, true);
-        busy(b.dataset['pet'] ?? '', skillId);
-        say(m.start + nameOf(skillId));
+      const key = `${petId}:${skillId}`;
+      light(petId, skillId);
+      // Already at it for this button: it carries on. Breaking off and starting over looked like the press had stopped it
+      if (running.has(key) && asked.get(key) === true) return;
+      // The opening flight is the same trick, but not the one asked for (it may be all but over): that one comes next
+      if (running.has(key) && introRunning.has(key)) {
+        again.set(key, b);
         return;
       }
-      asked.set(key, false);
+      for (const k of again.keys()) if (k.startsWith(`${petId}:`)) again.delete(k);
       const press = { key };
       latest.set(slotId, press);
       const card = cardOf(skillId);
@@ -247,10 +263,14 @@ export function startTricks(): void {
       const opening = card !== null && !card.hasAttribute('data-playing');
       /** It never got to perform: a card opened for this goes back to its picture, one it already stands in stays open */
       const giveUp = (): void => {
+        if (lit.get(petId) === skillId) light(petId, null);
         if (opening) playing(skillId, false);
         else finished(skillId);
       };
       const go = (left = RETRIES): void => {
+        // Marked just before casting: the start event may fire while castSkill is still running. Not any sooner: while
+        // the card opens the pet may set off on the same trick by itself, and that one ends as ours begins
+        asked.set(key, false);
         if (!pawge.director.castSkill(skillId, { slotId, ...(target ? { target } : {}) })) {
           if (left > 0) {
             window.setTimeout(() => {
@@ -274,7 +294,8 @@ export function startTricks(): void {
       playing(skillId, true);
       const wait = Math.max(opening ? CARD_OPEN_MS : 0, showStage(card, target) ? SCROLL_SETTLE_MS : 0);
       if (wait > 0) window.setTimeout(() => {
-        go();
+        // pressed again, or another button, in the meantime: that press counts
+        if (latest.get(slotId) === press) go();
       }, wait);
       else go();
     }

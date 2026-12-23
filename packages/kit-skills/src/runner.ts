@@ -36,8 +36,8 @@ export const MARKER_FALLBACK_SEC = 0.25;
 export const ABORT_SETTLE_LIMIT_SEC = 2;
 /** 失败反馈（摊手 / 歪头）的时长 */
 export const SHRUG_SEC = 1.4;
-/** 某个技能刚演过（谁要演的都算），访客点播同一个技能要隔开的最短时间（秒）：访客点播不等技能冷却 */
-export const USER_AFTER_AUTO_SEC = 3;
+/** 某个技能刚演完（谁要演的都算），访客点播同一个技能要隔开的最短时间（秒）：访客点播不等技能冷却，隔久了像按钮坏了 */
+export const USER_AFTER_AUTO_SEC = 1;
 /**
  * 访客点播的技能演完后，它自己的技能（包括被访客举动触发的）至少隔开这么久（秒）：刚按完“演示”的指针还停在按钮上，
  * 不该紧接着被当成小虫再演一出；一页演示连着点，也不在两次点播之间插自己的戏
@@ -345,8 +345,14 @@ export class SkillRunner {
       }
       target = best.targetId;
     }
-    // 点播优先：让出自己正在进行的技能
-    if (this.#run) this.abort();
+    // 点播优先：让出自己正在进行的技能。让出的正好是同一个技能时，那次不算“刚演过”：访客看到的是半截，接着就演他点的
+    const yielded = this.#run;
+    const before = this.#lastUse.get(def.meta.id);
+    if (yielded) this.abort();
+    if (yielded?.def === def && !shortGap) {
+      if (before === undefined) this.#lastUse.delete(def.meta.id);
+      else this.#lastUse.set(def.meta.id, before);
+    }
     const needsDom = tierRank(this.#envTier(def, world)) > tierRank('overlay');
     if (shortGap || this.#draining !== null || (needsDom && !world.domSandbox.sessionAvailable('user'))) {
       this.#pending = { def, targetId: target, since: this.#t };

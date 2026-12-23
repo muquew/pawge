@@ -87,7 +87,7 @@ const auto = pet.skills.filter((s) => s.trigger === 'auto');
                       52px square because the page scanner skips anything narrower than 48px */}
                   {s.demo === 'spot' && <span class="demo-bug" aria-hidden="true"><svg class="cursor" viewBox="0 0 20 28" width="20" height="28"><path d="M2 2 L2 22 L7 17 L10.5 25 L14 23.5 L10.5 15.8 L17.5 15.8 Z" /></svg></span>}
                   {s.demo === 'page' && <p class="demo-page"><span>{line}</span><span>{more}</span></p>}
-                  {s.id === 'stamp' && <p class="scene-kicker" aria-hidden="true">{zh ? '第一节 · 纸从哪里来' : 'Section 1 · Where paper comes from'}</p>}
+                  {s.id === 'stamp' && <p class="scene-kicker" aria-hidden="true">{zh ? '第一节 · 纸从哪里来' : 'Section 1 · Paper'}</p>}
                   {s.id === 'magnifier' && <p class="scene-kicker" aria-hidden="true">{zh ? '这行代码的字有点小：' : 'This line of code is a bit small:'}</p>}
                   {s.demo === 'badge' && <span class="shelf" aria-hidden="true"><img src="/images/badge-leaf.svg" alt="" width="52" height="52" /><img src="/images/badge-heart.svg" alt="" width="52" height="52" /></span>}
                   {s.demo === 'button' && <p class="scene-note" aria-hidden="true">{zh ? '喜欢这页？收藏起来，下次接着读。' : 'Like this page? Save it for later.'}</p>}

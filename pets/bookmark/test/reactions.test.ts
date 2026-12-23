@@ -173,7 +173,7 @@ describe('读完盖章：章盖在最后一行字后面的空白里', () => {
     const seal = sealSpot(box, lines, '已读');
     expect(seal.label).toBe('已读');
     const h = seal.radius * 2;
-    expect(h).toBeGreaterThanOrEqual(28);
+    expect(h).toBeGreaterThanOrEqual(20);
     const w = labelSealWidth('已读', h);
     const halfW = ((w + h * 0.16) / 2) * LABEL_SEAL_LANDING;
     const halfH = ((h + w * 0.16) / 2) * LABEL_SEAL_LANDING;
@@ -181,7 +181,8 @@ describe('读完盖章：章盖在最后一行字后面的空白里', () => {
     expect(seal.at.x - halfW).toBeLessThan(270);
     expect(seal.at.x + halfW).toBeLessThanOrEqual(box.x + box.width);
     expect(seal.at.y + halfH).toBeLessThanOrEqual(box.y + box.height + 1);
-    // 竖着落在最后一行上：不压上一行
+    // 竖着落在最后一行上：不压上一行的字（字的下沿比行框高出一截）
+    expect(seal.at.y - (h + w * 0.16) / 2).toBeGreaterThanOrEqual(200 + 28 * 0.8);
     const last = { x: 100, y: 228, width: 150, height: 28 };
     expect(seal.at.y).toBeGreaterThan(last.y);
     expect(seal.at.y).toBeLessThan(last.y + last.height);
@@ -206,6 +207,12 @@ describe('读完盖章：章盖在最后一行字后面的空白里', () => {
     const full = [{ x: 100, y: 200, width: 400, height: 28 }, { x: 100, y: 228, width: 380, height: 28 }];
     const seal = sealSpot(box, full, '已读');
     expect(seal.label).toBeUndefined();
+  });
+
+  it('框和字一样宽（一个人名）：没有空白可盖，说明白会压着字；它自己起意时就不盖', () => {
+    const name = { x: 150, y: 80, width: 236, height: 28 };
+    expect(sealSpot(name, [{ x: 150, y: 80, width: 234, height: 26 }], 'READ').onWords).toBe(true);
+    expect(sealSpot(box, lines, 'READ').onWords).toBeUndefined();
   });
 
   it('拿不到逐行外框时照旧盖在框的右下角', () => {

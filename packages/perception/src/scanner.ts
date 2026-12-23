@@ -304,10 +304,16 @@ export function hasOwnText(el: Element, deep: boolean): boolean {
   return false;
 }
 
+/** 画图标常用的元素 */
+const ICONS = 'svg, img, picture, canvas, i';
+const CONTROLS = 'button, a[href], summary, [role="button"], [role="link"], [role="tab"], [role="switch"], [role="checkbox"]';
+/** 列表项、段落里装着带图标的按钮或链接：它的字可能只是图标上的角标，得一个个往里看，不能只算字 */
+const ICON_CONTROLS = `:is(${CONTROLS}) :is(${ICONS})`;
+
 /** 只有图标、没有字的按钮和链接（页头的搜索、菜单，侧栏的收起钮）：够小、画着东西才算。身子盖住它，访客就点不着、看不见 */
 function iconControl(el: Element, r: DOMRect, boxed: boolean): boolean {
   if (r.width < ICON_MIN_PX || r.height < ICON_MIN_PX || r.width > ICON_MAX_PX || r.height > ICON_MAX_PX) return false;
-  if (!el.matches('button, a[href], summary, [role="button"], [role="link"], [role="tab"], [role="switch"], [role="checkbox"]')) return false;
+  if (!el.matches(CONTROLS)) return false;
   return boxed || el.childElementCount > 0;
 }
 
@@ -738,7 +744,9 @@ export class Scanner {
     const loose = ok && !small && (!isPlatformCandidate || duplicate || boxed);
     let bare: Ink[] = [];
     if (small && duplicate && boxed && r.height >= MIN_PLATFORM_HEIGHT) bare = [wholeBox(r)];
-    else if (small && (!isPlatformCandidate || duplicate || boxed) && hasOwnText(el, !inline && INK_TAGS.has(tag))) bare = [inkOf(el, r) ?? wholeBox(r)];
+    // 图标带个角标数字的（铃铛上的“3+”）：字只有角标那一点，图标也不能挡，整个算；没有底色的 role="button" 同样
+    else if (small && !inline && !boxed && iconControl(el, r, boxed) && el.querySelector(ICONS) !== null && (isPlatformCandidate || hasOwnText(el, true))) bare = [wholeBox(r)];
+    else if (small && (!isPlatformCandidate || duplicate || boxed) && hasOwnText(el, !inline && INK_TAGS.has(tag) && el.querySelector(ICON_CONTROLS) === null)) bare = [inkOf(el, r) ?? wholeBox(r)];
     else if (small && !isPlatformCandidate && iconControl(el, r, boxed)) bare = [wholeBox(r)];
     // 贴着外层上沿的标志、插图不另算台面，画的东西照样不能挡；照片不算（宠物本来就能站在照片前面）
     else if (duplicate && isPlatformCandidate && !boxed && !front && !ctx.front && (tag === 'IMG' || tag === 'SVG') && r.height <= LOGO_MAX_HEIGHT && this.#bareTextCount < MAX_BARE_TEXT && !fullyPainted(el, style)) bare = [wholeBox(r)];

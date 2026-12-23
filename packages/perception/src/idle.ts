@@ -1,4 +1,4 @@
-import { SCAN_BUDGET_MS, SCAN_FRAME_BUDGET_MS } from './constants.js';
+import { SCAN_BUDGET_MS, SCAN_FRAME_BUDGET_MS, SCAN_WAIT_MS } from './constants.js';
 
 /**
  * 空闲时间片调度（蓝图 4.1 第 2 条）：优先 requestIdleCallback；不支持时以“下一帧 rAF 之后的 setTimeout(0)”模拟。
@@ -9,16 +9,18 @@ export class IdleRunner {
   readonly #now: () => number;
   readonly #task: (deadline: number) => boolean;
   readonly #frameBudget: () => number;
+  readonly #wait: () => number;
   #handle: { kind: 'idle' | 'raf' | 'timeout'; id: number } | null = null;
   #disposed = false;
   #paused = false;
 
-  /** frameBudget：没有 requestIdleCallback 时这一片排多少毫秒 */
-  constructor(win: Window, now: () => number, task: (deadline: number) => boolean, frameBudget: () => number = () => SCAN_FRAME_BUDGET_MS) {
+  /** frameBudget：没有 requestIdleCallback、或浏览器一直没空等到了超时的，这一片排多少毫秒；wait：最多等多久 */
+  constructor(win: Window, now: () => number, task: (deadline: number) => boolean, frameBudget: () => number = () => SCAN_FRAME_BUDGET_MS, wait: () => number = () => SCAN_WAIT_MS) {
     this.#win = win;
     this.#now = now;
     this.#task = task;
     this.#frameBudget = frameBudget;
+    this.#wait = wait;
   }
 
   get scheduled(): boolean {
@@ -32,8 +34,8 @@ export class IdleRunner {
       this.#handle = {
         kind: 'idle',
         id: w.requestIdleCallback((d) => {
-          this.#run(Math.min(d.timeRemaining(), SCAN_BUDGET_MS));
-        }, { timeout: 500 }),
+          this.#run(d.didTimeout ? this.#frameBudget() : Math.min(d.timeRemaining(), SCAN_BUDGET_MS));
+        }, { timeout: this.#wait() }),
       };
       return;
     }
@@ -67,7 +69,7 @@ export class IdleRunner {
   #run(budgetMs: number): void {
     this.#handle = null;
     if (this.#disposed || this.#paused) return;
-    // 至少给 2ms：idle 回调可能在 timeRemaining 很小时被超时强制触发
+    // 至少给 2ms：空闲片末尾才轮到时 timeRemaining 很小
     const more = this.#task(this.#now() + Math.max(2, budgetMs));
     if (more) this.schedule();
   }

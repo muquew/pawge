@@ -70,4 +70,29 @@ describe('IdleRunner 回退', () => {
     runner.dispose();
     expect(got).toEqual([7, 5]);
   });
+
+  it('有 requestIdleCallback 但浏览器一直没空（手指刚滑过页面）：很快就不等了，这一片按一帧的份量排，不是只给零头', () => {
+    const asked: Array<{ readonly cb: IdleRequestCallback; readonly timeout: number }> = [];
+    const fake = {
+      requestIdleCallback: (cb: IdleRequestCallback, o: IdleRequestOptions) => asked.push({ cb, timeout: o.timeout ?? Infinity }),
+      cancelIdleCallback: () => undefined,
+    } as unknown as Window;
+    const got: number[] = [];
+    let wait = 50;
+    const runner = new IdleRunner(fake, () => 0, (deadline) => {
+      got.push(deadline);
+      return true;
+    }, () => 7, () => wait);
+    runner.schedule();
+    expect(asked[0]?.timeout).toBe(50);
+    wait = 100;
+    asked[0]?.cb({ didTimeout: true, timeRemaining: () => 0 });
+    expect(got).toEqual([7]);
+    expect(asked[1]?.timeout).toBe(100);
+    asked[1]?.cb({ didTimeout: false, timeRemaining: () => 3 });
+    asked[2]?.cb({ didTimeout: false, timeRemaining: () => 40 });
+    expect(got).toEqual([7, 3, SCAN_BUDGET_MS]);
+    runner.dispose();
+    expect(new IdleRunner(fake, () => 0, () => false).scheduled).toBe(false);
+  });
 });

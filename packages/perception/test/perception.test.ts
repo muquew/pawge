@@ -396,6 +396,26 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect(at('#empty')).toBe(false);
   });
 
+  it('图标上带角标数字、没有底色的 role="button"：整个图标都让开，不只是角标那几个字', async () => {
+    const ICON = '<svg width="20" height="20" viewBox="0 0 20 20"><circle cx="9" cy="9" r="6" fill="none" stroke="#111"/></svg>';
+    fixture(`
+      <ul style="display:flex;gap:20px;margin:40px;height:70px;list-style:none;padding:0">
+        <li><a id="bell" href="#b" style="display:flex;align-items:center;width:44px;height:70px;position:relative">${ICON}<span style="position:absolute;left:26px;top:20px;font:10px monospace">3+</span></a></li>
+        <div><a id="me" href="#m" role="button" style="display:flex;align-items:center;width:56px;height:70px"><span style="display:none">Me</span>${ICON}</a></div>
+        <li id="word" style="width:70px;font:14px monospace">Docs</li>
+      </ul>`);
+    r = rig();
+    /** 按钮下半截（角标和字都不在那儿）算不算有东西 */
+    const low = (id: string): boolean => {
+      const q = $(id).getBoundingClientRect();
+      const [x, y] = [q.x + q.width / 2, q.bottom - 14];
+      return (r?.p.getSnapshot().bareText ?? []).some((t) => t.x < x && t.x + t.width > x && t.y < y && t.y + t.height > y);
+    };
+    await r.until(() => low('#bell') && low('#me'));
+    // 只有字的一项还是只算字的那一块
+    expect(low('#word')).toBe(false);
+  });
+
   it('站点点了名的小图案（画出来的光标）：认得它、不站上去；没点名的不登记，大的外壳点了名也不算', async () => {
     fixture(`
       <span id="bug" style="position:absolute;left:60px;top:60px;width:52px;height:52px"><svg width="20" height="28"><path d="M2 2 L2 22 L17 15 Z"/></svg></span>

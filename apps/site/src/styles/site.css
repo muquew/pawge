@@ -651,6 +651,16 @@ img.pixel { max-width: none; image-rendering: pixelated; }
   .skill-paper-plane .trail { top: 42px; left: -52px; }
   .skill-tail-hang .demo-card { width: calc(100% - 48px); }
   .skill-tail-hang .scene-pet { left: calc(100% - 136px); }
+  :lang(en) .skill-tongue-glyph h4 { font-size: 22px; }
+}
+/* The narrowest phones (320px): less text in the same scenes */
+@container (max-width: 270px) {
+  .skill-stamp .scene-kicker, .skill-fold-corner .demo-card span { display: none; }
+  .skill-stamp .scene-page p { right: 112px; font-size: 14px; }
+  .skill-camouflage .demo-swatch { width: 82%; }
+  :lang(en) .skill-tongue-glyph h4 { right: 6px; left: 178px; font-size: 16px; }
+  :lang(zh-CN) .skill-tongue-glyph h4 { right: 6px; left: 178px; font-size: 20px; }
+  .skill-tongue-pull .scene-page button { left: 196px; padding: 0 12px; font-size: 13px; }
 }
 .skill-status { min-height: 1.6em; margin-top: 18px; color: var(--ink-3); font: 500 14.5px/1.5 var(--font-ui); }
 

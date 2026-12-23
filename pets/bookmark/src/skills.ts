@@ -76,13 +76,29 @@ const REACH_SIDE = 1.2;
 const REACH_SPOT = 1.4;
 
 /**
+ * With nowhere clear to stand under the words yet (their card has only just scrolled in or opened), look again: this
+ * many looks in all, and only the last one settles for a spot where it covers some of them
+ */
+const LOOKS = 3;
+const LOOK_AGAIN_SEC = 0.3;
+
+/**
  * To the words from underneath: onto whatever it can stand on just below them (the line under a paragraph, the card a
  * code block sits in), or onto the words themselves; nearest first. Then along to `ratio` of their width.
  */
 async function approachBelow(ctx: SkillExecutionContext, p: Platform, ratio: number, nearX?: number): Promise<void> {
+  for (let look = 1; !(await standBelow(ctx, p, ratio, nearX, look === LOOKS)) && look < LOOKS && !aborted(ctx); look++) await ctx.waitSeconds(LOOK_AGAIN_SEC);
+  if (aborted(ctx) || inReach(ctx, p, nearX)) return;
+  // nothing underneath to stand on: onto the words themselves
+  if (ctx.locomotion.navigateToPlatform(p.id, { anchorRatio: ratio })) await ctx.waitUntilArrived(10);
+}
+
+/** One go at it; false when it found nowhere to stand there (worth another look), whether or not it is in reach */
+async function standBelow(ctx: SkillExecutionContext, p: Platform, ratio: number, nearX: number | undefined, last: boolean): Promise<boolean> {
   const r = p.rect;
   const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
   const wantX = r.x + r.width * ratio;
+  let there = true;
   // standing on the words themselves counts only when there is nothing underneath to work from
   const onWords = ctx.locomotion.getState().anchorPlatformId === p.id;
   if (onWords || !inReach(ctx, p, nearX)) {
@@ -93,9 +109,12 @@ async function approachBelow(ctx: SkillExecutionContext, p: Platform, ratio: num
     const mine = all.filter((q) => scene === null || (q.id !== scene.id && rectInside(scene.rect, q.rect)));
     const below = (mine.length > 0 ? mine : all).sort((a, b) => a.rect.y - b.rect.y);
     const at = (q: Platform): number => Math.min(0.95, Math.max(0.05, (wantX - q.rect.x) / Math.max(1, q.rect.width)));
-    await goToStand(ctx, (onWords ? below : [...below, p]).map((q) => ({ id: q.id, anchorRatio: at(q) })), 10);
+    const stands = onWords ? below : [...below, p];
+    const went = await goToStand(ctx, stands.map((q) => ({ id: q.id, anchorRatio: at(q) })), 10, last && ctx.origin === 'user');
+    const on = ctx.locomotion.getState().anchorPlatformId;
+    there = went && stands.some((q) => q.id === on);
   }
-  if (aborted(ctx)) return;
+  if (aborted(ctx) || !there) return there;
   // along to the spot; where that is right under the words (it can't stand there), just past either end of them
   const hw = h * 0.6;
   for (const x of [wantX, r.x + r.width + hw, r.x - hw]) {
@@ -103,9 +122,7 @@ async function approachBelow(ctx: SkillExecutionContext, p: Platform, ratio: num
     await ctx.waitUntilArrived(6);
     break;
   }
-  if (aborted(ctx) || inReach(ctx, p, nearX)) return;
-  // nothing underneath to stand on: onto the words themselves
-  if (ctx.locomotion.navigateToPlatform(p.id, { anchorRatio: ratio })) await ctx.waitUntilArrived(10);
+  return true;
 }
 
 /**
@@ -208,12 +225,20 @@ export interface SealSpot {
   readonly radius: number;
   /** Set when the seal is a text seal (the "read" chop, as in the still picture). */
   readonly label?: string;
+  /** No blank after the last word at all: even the smallest seal lands on its letters. */
+  readonly onWords?: boolean;
 }
+
+/** Letters end above the bottom of their line box: a seal may come this far (share of the box) into the line above. */
+const LINE_FOOT = 0.15;
+/** With less blank than this after the last word (px), a round seal lands on the letters. */
+const SEAL_ROOM_PX = 12;
 
 /**
  * Where the read seal goes: in the blank after the end of the last line, like the chop after the last word of a
- * letter, never on the words. Given a label it is a text seal one line tall (the size the still picture draws),
- * centred on that line; it has to fit there at its landing size and tilt, as whatever sticks out of the box is clipped.
+ * letter, never on the words. Given a label it is a text seal one line tall (the size the still picture draws), or as
+ * much smaller as it takes, centred on that line; it has to fit there at its landing size and tilt, as whatever sticks
+ * out of the box is clipped, and to keep off the line above, which usually runs on over that blank.
  * When the last line runs too close to the edge for that, or without a label, it is the round seal as before: only
  * as big as that blank allows (8–46 px across). Without line boxes it goes in the box's bottom-right corner at 0.3
  * of the shorter side. Given `nearX` (where the pet stands), the text seal slides along that blank towards it, as
@@ -226,23 +251,28 @@ export function sealSpot(box: Rect2D, lines: ReadonlyArray<Rect2D>, label?: stri
   let last: Rect2D | null = null;
   for (const l of lines) if (l.y < box.y + box.height && l.y + l.height > box.y && (!last || l.y + l.height > last.y + last.height)) last = l;
   if (last && label) {
-    const h = Math.min(LABEL_SEAL_MAX_PX, Math.max(LABEL_SEAL_MIN_PX, last.height * LABEL_SEAL_LINE));
-    const w = labelSealWidth(label, h);
-    // tilted about 9°: the box it sweeps grows by about a sixth of the other side
-    const halfW = ((w + h * 0.16) / 2) * LABEL_SEAL_LANDING;
-    const halfH = ((h + w * 0.16) / 2) * LABEL_SEAL_LANDING;
-    const x0 = last.x + last.width + LABEL_SEAL_GAP + halfW;
-    const y = Math.min(last.y + last.height / 2, bottom - halfH);
-    if (x0 + halfW <= right + 2 && y - halfH >= box.y - 1) {
-      const x = nearX === undefined ? x0 : Math.min(Math.max(x0, right + 2 - halfW), Math.max(x0, nearX));
-      return { at: { x, y }, radius: h / 2, label };
+    const mid = last.y + last.height / 2;
+    const after = last.x + last.width + LABEL_SEAL_GAP;
+    for (let h = Math.min(LABEL_SEAL_MAX_PX, Math.max(LABEL_SEAL_MIN_PX, last.height * LABEL_SEAL_LINE)); h >= LABEL_SEAL_MIN_PX; h--) {
+      const w = labelSealWidth(label, h);
+      // tilted about 9°: the box it sweeps grows by about a sixth of the other side
+      const halfW = (w + h * 0.16) / 2;
+      const halfH = (h + w * 0.16) / 2;
+      const x0 = after + halfW * LABEL_SEAL_LANDING;
+      if (x0 + halfW * LABEL_SEAL_LANDING > right + 2) continue;
+      const x = nearX === undefined ? x0 : Math.min(Math.max(x0, right + 2 - halfW * LABEL_SEAL_LANDING), Math.max(x0, nearX));
+      let above = box.y - 1 + halfH * (LABEL_SEAL_LANDING - 1);
+      for (const l of lines) if (l.y + l.height / 2 < last.y && l.x < x + halfW && l.x + l.width > x - halfW) above = Math.max(above, l.y + l.height * (1 - LINE_FOOT));
+      const top = above + halfH;
+      const low = bottom - halfH * LABEL_SEAL_LANDING;
+      if (top <= low) return { at: { x, y: Math.min(low, Math.max(top, mid)) }, radius: h / 2, label };
     }
   }
   if (last) {
     const x0 = last.x + last.width + 4;
     const y0 = last.y;
     const radius = Math.max(8, Math.min(46, (right - x0) / 2, (bottom - y0) / 2) / SEAL_LANDING);
-    return { at: { x: Math.min(right - radius * SEAL_LANDING, x0 + radius * SEAL_LANDING), y: Math.max(y0 + radius * SEAL_LANDING, bottom - radius * SEAL_LANDING) }, radius };
+    return { at: { x: Math.min(right - radius * SEAL_LANDING, x0 + radius * SEAL_LANDING), y: Math.max(y0 + radius * SEAL_LANDING, bottom - radius * SEAL_LANDING) }, radius, ...(right - x0 < SEAL_ROOM_PX ? { onWords: true } : {}) };
   }
   const radius = Math.min(46, Math.max(16, Math.min(box.width, box.height) * 0.3));
   const r = radius * SEAL_LANDING;
@@ -271,6 +301,8 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         const label = ctx.world.i18n.t('skill.stamp.seal');
         const p0 = platformOf(ctx);
         const spot = p0 ? sealSpot(p0.rect, ctx.world.domSandbox.textLines?.(p0.id) ?? [], label) : null;
+        // by itself it only stamps where there is a blank to stamp in, never the last letters of a name
+        if (spot?.onWords === true && ctx.origin === 'auto') return;
         const sealX = spot?.at.x;
         await approach(ctx, 'below', p0 && spot ? Math.min(0.95, Math.max(0.05, (spot.at.x - p0.rect.x) / Math.max(1, p0.rect.width))) : 0.9, sealX);
         if (stopped()) return;

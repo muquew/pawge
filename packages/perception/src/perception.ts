@@ -41,6 +41,8 @@ import {
   SCAN_FRAME_BUDGET_MS,
   SCAN_HURRY_BUDGET_MS,
   SCAN_HURRY_MS,
+  SCAN_HURRY_WAIT_MS,
+  SCAN_WAIT_MS,
 } from './constants.js';
 import { EdgeProbe, SAMPLE_EVERY, type VisibleEdges } from './edges.js';
 import { IdleRunner } from './idle.js';
@@ -240,7 +242,7 @@ export class DomPerception implements PerceptionController {
         if (gone) this.#geomVersion++;
       },
     });
-    this.#idle = new IdleRunner(win, this.#now, (deadline) => this.#idleTask(deadline), () => (this.#hurrying() ? SCAN_HURRY_BUDGET_MS : SCAN_FRAME_BUDGET_MS));
+    this.#idle = new IdleRunner(win, this.#now, (deadline) => this.#idleTask(deadline), () => (this.#hurrying() ? SCAN_HURRY_BUDGET_MS : SCAN_FRAME_BUDGET_MS), () => (this.#hurrying() ? SCAN_HURRY_WAIT_MS : SCAN_WAIT_MS));
     this.#signals = new SignalTracker(win, this.#now);
     this.#signals.onRouteChange = () => {
       this.#routeEpoch++;

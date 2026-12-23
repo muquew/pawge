@@ -222,6 +222,50 @@ describe('划线和放大镜只在它走到那段字跟前时才画', () => {
   }
 });
 
+describe('刚滑到一张卡片就点演示：页面还没认全，先等一等再找落脚处', () => {
+  /** clearAt：过多少秒才有不压字的落脚处（null = 一直没有）；压着字的地方随时去得了 */
+  async function run(clearAt: number | null): Promise<{ first: { at: number; over: boolean } | null; stages: ReadonlyArray<string> }> {
+    const snap = createSnapshot();
+    const fw = createFakeWorld({ snapshot: snap });
+    const s = createBookmarkSkills().find((x) => x.meta.id === 'stamp');
+    if (!s) throw new Error('stamp');
+    const target = s.scoreSuitability(snap, createFakeSkillContext(fw).ctx.locomotion.getState()).targetId;
+    const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: target, origin: 'user' });
+    const go = fc.ctx.locomotion.navigateToPlatform.bind(fc.ctx.locomotion);
+    let t = 0;
+    let first: { at: number; over: boolean } | null = null;
+    Object.assign(fc.ctx.locomotion, {
+      navigateToPlatform: (...args: Parameters<typeof go>) => {
+        const over = args[1]?.overContent === true;
+        if (!over && (clearAt === null || t < clearAt)) return false;
+        const ok = go(...args);
+        if (ok) first ??= { at: t, over };
+        return ok;
+      },
+    });
+    const st = { done: false };
+    const p = s.execute(fc.ctx).finally(() => {
+      st.done = true;
+    });
+    for (; t < 20 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+    await p;
+    return { first, stages: fc.stages };
+  }
+
+  it('半秒后认出了空处：走过去，不压着字站', async () => {
+    const r = await run(0.5);
+    expect(r.first).not.toBeNull();
+    expect(r.first?.over).toBe(false);
+  });
+
+  it('一直没有空处：等不到一秒就先压着几个字站，照样演', async () => {
+    const r = await run(null);
+    expect(r.first?.over).toBe(true);
+    expect(r.first?.at).toBeGreaterThan(0.5);
+    expect(r.first?.at).toBeLessThan(1);
+  });
+});
+
 describe('组装后的书签精灵', () => {
   it('约定台词：初次招呼后说操作提示；进入隐私回避时说“我不看”', async () => {
     await withSeededRandom(9, async () => {

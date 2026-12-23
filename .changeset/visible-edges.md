@@ -4,6 +4,7 @@
 "@pawge/dom-sandbox": patch
 "@pawge/kit-brain": patch
 "@pawge/kit-motion": patch
+"@pawge/kit-render-2d": patch
 "@pawge/kit-skills": patch
 "@pawge/perception": patch
 "@pawge/stage": patch
@@ -108,3 +109,12 @@
   hop back before it lands. `PetPeerInfo.holding` and `LocomotionSnapshot.holding` say which ledge that is.
 - The magnifier is held: its handle points at the pet, and the Bookmark Sprite's ribbon reaches up to it when the line is
   too far away for its hand. `fx.magnify()` takes `holder` and `onMove`.
+- Pages are read faster right after a swipe. Browsers give no idle time while a finger scrolls and for a moment after,
+  so a card that had just come into view took about two seconds to be recognised; it now takes about 0.2 s.
+- Tricks asked for right after scrolling to a card look again for a clear place to stand under the words before they
+  settle for one in front of them.
+- The Bookmark Sprite climbs with both hands on the wall side, never across its face, and its ribbon curls in behind its
+  feet where it reaches the ground, with the tail whole. `VectorBody.chainPath` (optional) says where a chain is drawn.
+- The read stamp keeps off the line above and never lands on a name or label with no blank after it, unless a visitor
+  picks one.
+- Icon buttons with a badge ("3+" on a bell) are kept clear as a whole, not only the badge's digits.

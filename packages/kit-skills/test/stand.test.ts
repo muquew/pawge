@@ -41,6 +41,12 @@ describe('goToStand', () => {
     expect(t.tried).toEqual(['a', 'b', 'a!', 'b!']);
   });
 
+  it('told to leave the crowded ones out, it reports there is nowhere yet instead of covering words', async () => {
+    const t = ctxFor('user', [], ['b']);
+    expect(await goToStand(t.ctx, choices, 5, false)).toBe(false);
+    expect(t.tried).toEqual(['a', 'b']);
+  });
+
   it('on its own it never covers words', async () => {
     const t = ctxFor('auto', [], ['a', 'b']);
     expect(await goToStand(t.ctx, choices, 5)).toBe(false);

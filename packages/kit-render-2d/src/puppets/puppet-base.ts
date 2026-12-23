@@ -188,9 +188,14 @@ export abstract class PuppetBase implements PuppetAdapter {
     out.angle = Math.PI;
   }
 
+  /** 链画在哪里（世界坐标）：默认就是物理节点；后端可以改走样（例如垂到地面的丝带顺着地面铺开），绘制盒跟着算 */
+  protected chainPath(_slot: ChainSlot, chain: PhysicsChain): ReadonlyArray<{ readonly x: number; readonly y: number }> {
+    return chain.nodes;
+  }
+
   /** 画一条链；默认是按宽度渐细的圆头丝带。ctx 为世界坐标 */
   protected drawChain(ctx: CanvasRenderingContext2D, slot: ChainSlot, chain: PhysicsChain): void {
-    const nodes = chain.nodes;
+    const nodes = this.chainPath(slot, chain);
     const s = this.#scale();
     if (slot.ribbon) {
       drawRibbon(ctx, nodes, [slot.width[0] * s, slot.width[1] * s], slot.ribbon, { front: this.palette.rgb(slot.token), outline: this.palette.rgb('outline') }, s);
@@ -321,7 +326,7 @@ export abstract class PuppetBase implements PuppetAdapter {
     const s = this.#scale();
     for (const c of this.#chains) {
       const pad = Math.max(c.slot.width[0], c.slot.width[1]) * s * 0.5 + 1;
-      for (const n of c.chain.nodes) r = union(r, { x: n.x - pad, y: n.y - pad, width: pad * 2, height: pad * 2 });
+      for (const n of this.chainPath(c.slot, c.chain)) r = union(r, { x: n.x - pad, y: n.y - pad, width: pad * 2, height: pad * 2 });
     }
     return r ? { x: r.x - 2, y: r.y - 2, width: r.width + 4, height: r.height + 4 } : null;
   }

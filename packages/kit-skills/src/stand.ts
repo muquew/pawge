@@ -11,10 +11,11 @@ export interface StandChoice {
  * come first, all of them. On a page packed with text there may be none near the target; if the visitor asked for the
  * skill, it then takes the first one it can reach even though it covers some words for a moment: doing nothing when
  * asked is worse. What a pet does on its own never covers words, and never takes it out of the window to a stand the
- * visitor can't see. Resolves to false if it could get to none of them.
+ * visitor can't see. Resolves to false if it could get to none of them. `orOverContent: false` leaves out the second
+ * choice (to look again in a moment, say, when the page is still being read).
  */
-export async function goToStand(ctx: SkillExecutionContext, choices: ReadonlyArray<StandChoice>, maxWaitSec: number): Promise<boolean> {
-  for (const overContent of ctx.origin === 'user' ? [false, true] : [false]) {
+export async function goToStand(ctx: SkillExecutionContext, choices: ReadonlyArray<StandChoice>, maxWaitSec: number, orOverContent: boolean = ctx.origin === 'user'): Promise<boolean> {
+  for (const overContent of orOverContent ? [false, true] : [false]) {
     for (const c of choices) {
       if (ctx.origin !== 'user' && !inView(ctx, c.id)) continue;
       if (!ctx.locomotion.navigateToPlatform(c.id, { anchorRatio: c.anchorRatio, overContent })) continue;

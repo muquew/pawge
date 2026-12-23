@@ -317,6 +317,43 @@ async function openPetMenu(page: Page, path = '/zh/pets/bookmark/'): Promise<{
 
 const petHidden = (page: Page): Promise<boolean | undefined> => page.evaluate(() => (window as unknown as { __stage: ShadowRoot }).__stage.querySelector('.pawge-viewport')?.hasAttribute('data-hidden'));
 
+for (const lang of LANGS) {
+  test(`图鉴 ${lang}：手机宽度下演示卡片里的字不叠在一起，也不出框`, async ({ page }) => {
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const pet of ['bookmark', 'chameleon']) {
+        await page.goto(`/${lang}/pets/${pet}/`);
+        await page.evaluate(() => document.fonts.ready);
+        const bad = await page.evaluate(() => {
+          const out: string[] = [];
+          for (const scene of document.querySelectorAll<HTMLElement>('.scene')) {
+            const words: { text: string; node: Node; at: DOMRect; box: DOMRect }[] = [];
+            const walk = document.createTreeWalker(scene.querySelector('.scene-page') ?? scene, NodeFilter.SHOW_TEXT);
+            for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+              // 印章是盖上去的，本来就压着
+              if (!n.textContent?.trim() || n.parentElement?.closest('.fx-stamp')) continue;
+              const r = document.createRange();
+              r.selectNodeContents(n);
+              const box = (n.parentElement?.closest('.demo-card, .demo-swatch, button, pre, .demo-page') ?? scene).getBoundingClientRect();
+              for (const at of r.getClientRects()) words.push({ text: n.textContent.trim().slice(0, 20), node: n, at, box });
+            }
+            for (const w of words) {
+              if (w.at.bottom > w.box.bottom + 1 || w.at.right > w.box.right + 1 || w.at.top < w.box.top - 1) out.push(`${w.text} 出框`);
+              for (const o of words) {
+                const wide = Math.min(w.at.right, o.at.right) - Math.max(w.at.left, o.at.left);
+                const tall = Math.min(w.at.bottom, o.at.bottom) - Math.max(w.at.top, o.at.top);
+                if (o.node !== w.node && wide > 3 && tall > 5) out.push(`${w.text} 压着 ${o.text}`);
+              }
+            }
+          }
+          return out;
+        });
+        expect(bad, `${pet} ${String(width)}px`).toEqual([]);
+      }
+    }
+  });
+}
+
 test('右键宠物，用鼠标点菜单：子菜单打得开、不盖住这一层，“暂时隐藏”真的把宠物收起来', async ({ page }) => {
   const menu = await openPetMenu(page);
   const skills = await menu.mid('技能');

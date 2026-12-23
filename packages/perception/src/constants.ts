@@ -11,6 +11,12 @@ export const SCAN_FRAME_BUDGET_MS = 5;
 export const SCAN_HURRY_BUDGET_MS = 7;
 export const SCAN_HURRY_MS = 1000;
 /**
+ * 浏览器一直说没空也最多等这么久就排一片。手指刚滑过、刚点过的一两秒里 Chrome 不给空闲时间片（它在等下一个手势），
+ * 全靠超时：等得久、一片又短，新露出来的卡片要两秒才认得出，访客那时点的演示宠物就找不到地方站
+ */
+export const SCAN_WAIT_MS = 100;
+export const SCAN_HURRY_WAIT_MS = 50;
+/**
  * 时间片末尾为收尾工作（淘汰过期实体、模态与应用型判断）预留的时间：遍历在“截止 - 预留”处停下，
  * 预留不够时收尾挪到下一片，保证单片总耗时不越过预算（单个节点的测量无法再切分，仍可能略超）。
  */

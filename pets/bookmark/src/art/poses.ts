@@ -373,18 +373,14 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     gait: true,
     markers: [{ marker: 'footDown', at: 0.5 }],
     rig: ({ ph }) => {
-      // Hand over hand up the wall it faces, seen side-on: the card turns nearly edge-on to the wall and both
-      // hands are on the wall side, the far one out past its own edge and the near one crossed in front (under the
-      // face while it pulls, up beside the top of the head while it reaches). Arms out on both sides of a card facing the viewer read as waving, so neither ever points away from
-      // the wall. The hands trade every half cycle, one reaching up past the head while the other pulls down to
-      // the chest; at each reach the opposite knee comes up to step. The body rises once a cycle: bobbing twice a
-      // cycle pumps the ribbon (a pendulum swinging at about half that rate) until it flings out wide, so the turn,
-      // lean and bob stay small. The turn never changes, so every frame faces the same way
+      // Hand over hand up the wall it faces, seen side-on: the card turns nearly edge-on to the wall, both shoulders
+      // come round to the wall side and both arms point at the wall, never across the face and never away from it
+      // (arms out on both sides of a card facing the viewer read as waving). The hands trade every half cycle, one
+      // reaching up the wall while the other pulls down past the chest; at each reach the opposite knee comes up to
+      // step. The body rises once a cycle: bobbing twice a cycle pumps the ribbon (a pendulum swinging at about half
+      // that rate) until it flings out wide, so the turn, lean and bob stay small. The turn never changes, so every
+      // frame faces the same way
       const a = Math.cos(ph * TAU);
-      const reachN = (1 + a) / 2;
-      // the reaching hand swings up past the face quickly and spends the reach beside the top of the head, on the
-      // wall side, never across the eyes
-      const lift = smooth((reachN - 0.5) / 0.35);
       const up = Math.max(0, a);
       const dn = Math.max(0, -a);
       return R({
@@ -393,10 +389,10 @@ const POSES: Readonly<Record<string, PoseDef>> = {
         bow: 0.1,
         bend: 0.02 * a,
         dy: -3 * (1 - a) / 2,
-        nA: -1.2 - 0.9 * reachN - 1.45 * lift,
+        nA: -1.75 - 0.8 * a,
         nE: 0,
-        nLen: 1 + 0.25 * up,
-        fA: 1.2 + 1.65 * (1 - reachN),
+        nLen: 1.15,
+        fA: 1.75 - 0.8 * a,
         fE: 0,
         nFx: 2 + 3 * dn,
         nFy: -1 - 13 * dn,

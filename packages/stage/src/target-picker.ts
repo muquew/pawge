@@ -9,12 +9,16 @@ export interface TargetPickerDom {
   readonly chromeLayer: HTMLElement;
   /** listbox 选项的可读名称 */
   readonly labelFor: (c: TargetCandidate, index: number) => string;
+  /** 下方的一句话：现在该做什么（“点一下想让它演的地方”） */
+  readonly hint?: string | undefined;
+  readonly theme?: 'light' | 'dark' | undefined;
 }
 
 /**
  * 选目标模式（蓝图 5.8，`StageController.pickTarget`）：
  * 拦截层显示候选高亮，点中可选候选即返回其 id；点空白、Esc、超时或中止返回 null。
- * 同时提供 role="listbox" 让键盘与读屏用户用方向键挑选。
+ * 同时提供 role="listbox" 让键盘与读屏用户用方向键挑选：选到哪个，页面上就亮哪个框；列表自己不画出来，
+ * 一串编号对着页面看不出谁是谁。
  */
 export function pickTarget(dom: TargetPickerDom, candidates: ReadonlyArray<TargetCandidate>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal }): Promise<EntityId | null> {
   if (opts.signal.aborted || candidates.length === 0) return Promise.resolve(null);
@@ -31,6 +35,7 @@ export function pickTarget(dom: TargetPickerDom, candidates: ReadonlyArray<Targe
       clearTimeout(timer);
       for (const b of boxes) b.remove();
       listbox.remove();
+      tip?.remove();
       dom.layer.removeAttribute('data-active');
       if (restore instanceof HTMLElement && restore.isConnected) restore.focus({ preventScroll: true });
       resolve(id);
@@ -70,10 +75,20 @@ export function pickTarget(dom: TargetPickerDom, candidates: ReadonlyArray<Targe
     }, { signal: ac.signal });
     dom.layer.setAttribute('data-active', '');
 
+    const tip = dom.hint === undefined ? null : doc.createElement('div');
+    if (tip) {
+      tip.className = 'pawge-pick-hint';
+      tip.id = 'pawge-pick-hint';
+      tip.dataset['theme'] = dom.theme ?? 'light';
+      tip.textContent = dom.hint ?? '';
+      dom.chromeLayer.append(tip);
+    }
+
     const listbox = doc.createElement('div');
     listbox.className = 'pawge-listbox';
     listbox.setAttribute('role', 'listbox');
     listbox.tabIndex = 0;
+    if (tip) listbox.setAttribute('aria-labelledby', tip.id);
     const options = candidates.map((c, i) => {
       const o = doc.createElement('div');
       o.className = 'pawge-option';
@@ -90,12 +105,14 @@ export function pickTarget(dom: TargetPickerDom, candidates: ReadonlyArray<Targe
       listbox.append(o);
       return o;
     });
+    // 用上了方向键才亮“当前”那一框：拿鼠标、手指点的人不需要一个先亮着的
+    let keyed = false;
     const sync = (): void => {
       options.forEach((o, i) => {
         o.setAttribute('aria-selected', String(i === current));
       });
       boxes.forEach((b, i) => {
-        b.toggleAttribute('data-current', i === current);
+        b.toggleAttribute('data-current', keyed && i === current);
       });
       if (current >= 0) listbox.setAttribute('aria-activedescendant', `pawge-option-${String(current)}`);
     };
@@ -110,6 +127,7 @@ export function pickTarget(dom: TargetPickerDom, candidates: ReadonlyArray<Targe
       else return;
       e.preventDefault();
       e.stopPropagation();
+      keyed = true;
       sync();
     }, { signal: ac.signal });
     dom.chromeLayer.append(listbox);

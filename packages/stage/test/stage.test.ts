@@ -665,6 +665,25 @@ describe('选目标模式（蓝图 5.8）', () => {
     s.stage.dispose();
   });
 
+  it('下方有一句话告诉访客点哪儿，编号列表只给读屏用；选完一起收走', async () => {
+    const s = makeStage();
+    const p = s.stage.pickTarget(cands, { timeoutMs: 5000, signal: new AbortController().signal, hint: '点一下想让它演的地方', theme: 'dark' });
+    const tip = s.root().querySelector<HTMLElement>('.pawge-pick-hint');
+    const lb = s.root().querySelector<HTMLElement>('.pawge-listbox');
+    expect(tip?.textContent).toBe('点一下想让它演的地方');
+    expect(tip?.dataset['theme']).toBe('dark');
+    expect(lb?.getAttribute('aria-labelledby')).toBe(tip?.id);
+    expect(lb?.getBoundingClientRect().width ?? 99).toBeLessThanOrEqual(1);
+    // 用上方向键之前，页面上没有哪一框先亮着
+    expect(s.root().querySelector('.pawge-target[data-current]')).toBeNull();
+    lb?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(s.root().querySelectorAll('.pawge-target[data-current]').length).toBe(1);
+    lb?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(await p).toBeNull();
+    expect(s.root().querySelector('.pawge-pick-hint')).toBeNull();
+    s.stage.dispose();
+  });
+
   it('中止与超时返回 null', async () => {
     const s = makeStage();
     const ac = new AbortController();

@@ -294,11 +294,11 @@ export class DomStage implements StageController {
     if (slot) slot.surfaces.container.style.opacity = opacity >= 1 ? '' : String(Math.max(0, opacity));
   }
 
-  async pickTarget(candidates: ReadonlyArray<TargetCandidate>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal }): Promise<EntityId | null> {
+  async pickTarget(candidates: ReadonlyArray<TargetCandidate>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal; readonly hint?: string | undefined; readonly theme?: 'light' | 'dark' | undefined }): Promise<EntityId | null> {
     this.#picking++;
     this.#input.reset();
     try {
-      return await pickTarget({ layer: this.#dom.targetLayer, chromeLayer: this.#dom.chromeLayer, labelFor: (c, i) => (c.ok === true ? String(i + 1) : `${String(i + 1)} · ${c.ok.reason}`) }, candidates, opts);
+      return await pickTarget({ layer: this.#dom.targetLayer, chromeLayer: this.#dom.chromeLayer, hint: opts.hint, theme: opts.theme, labelFor: (c, i) => (c.ok === true ? String(i + 1) : `${String(i + 1)} · ${c.ok.reason}`) }, candidates, opts);
     } finally {
       this.#picking--;
     }

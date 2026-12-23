@@ -737,7 +737,7 @@ export class DomPerception implements PerceptionController {
       if (!el?.isConnected) continue;
       probe ??= new EdgeProbe(this.#win, (x) => this.#scanner.styleOf(x), this.#scanner.base);
       this.#edgesWaited = 0;
-      const edges = e.foot ? probe.foot(el, clipOf(e.scrollParent), vp, e.edgesProgress, late) : probe.probe(el, clipOf(e.scrollParent), vp, e.platform?.boxed ?? true, e.platform?.climbable === true, e.edgesProgress, late);
+      const edges = e.foot ? probe.foot(el, clipOf(e.scrollParent), vp, e.edgesProgress, late) : probe.probe(el, clipOf(e.scrollParent), vp, e.platform?.boxed ?? true, e.platform?.climbable === true && e.platform.drawn?.sides !== false, e.edgesProgress, late);
       if (edges === 'more') return true;
       e.edgesProgress.seen.length = 0;
       e.edgesAt = now;
@@ -933,9 +933,11 @@ export class DomPerception implements PerceptionController {
         // 点了名的除外：站不了，表演照样对着它演
         const nothing = unseen && !this.#wasAsked(e) && ((p.semantic === 'text' && p.hostCue === null && p.materialSource !== 'declared') || e.foot);
         if (!e.fixed) segs = uncovered(segs, ink ? ink.rect.y : e.layout.y, covers);
+        // 自己没画两侧的（只有顶上一道线的分节）没有墙：量到的是里面贴着边的卡片，那张卡片另有它自己的墙
+        const walled = p.climbable && p.drawn?.sides !== false;
         const sides = e.edges ?? { left: p.boxed && !onScreen, right: p.boxed && !onScreen };
-        const climbLeft = !nothing && p.climbable && sides.left && !e.fixed && e.layout.x >= clip.x && e.layout.x <= clip.x + clip.width;
-        const climbRight = !nothing && p.climbable && sides.right && !e.fixed && e.layout.x + e.layout.width >= clip.x && e.layout.x + e.layout.width <= clip.x + clip.width;
+        const climbLeft = !nothing && walled && sides.left && !e.fixed && e.layout.x >= clip.x && e.layout.x <= clip.x + clip.width;
+        const climbRight = !nothing && walled && sides.right && !e.fixed && e.layout.x + e.layout.width >= clip.x && e.layout.x + e.layout.width <= clip.x + clip.width;
         if (e.foot) feet.add(e.id);
         if (!nothing && shown.width > 0 && shown.height > 0) platforms.push({
           id: e.id,

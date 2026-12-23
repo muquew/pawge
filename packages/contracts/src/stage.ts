@@ -111,8 +111,8 @@ export interface StageController {
   setSlotParked(slotId: string, parked: boolean): void;
   /** 隐私面纱：以槽位容器 CSS opacity 施加，1 为正常（第 7.2 节） */
   setSlotVeil(slotId: string, opacity: number): void;
-  /** 选目标模式（第 5.8 节）：显示拦截层与候选高亮，返回用户选中的 EntityId，取消时为 null */
-  pickTarget(candidates: ReadonlyArray<{ readonly id: EntityId; readonly rect: Rect2D; readonly ok: true | { readonly reason: string } }>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal }): Promise<EntityId | null>;
+  /** 选目标模式（第 5.8 节）：显示拦截层与候选高亮，返回用户选中的 EntityId，取消时为 null。hint 是显示在下方的一句话，告诉访客点哪儿 */
+  pickTarget(candidates: ReadonlyArray<{ readonly id: EntityId; readonly rect: Rect2D; readonly ok: true | { readonly reason: string } }>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal; readonly hint?: string | undefined; readonly theme?: 'light' | 'dark' | undefined }): Promise<EntityId | null>;
   /** 经 .pawge-live 区域朗读（仅站长 announce 时使用） */
   announce(text: string): void;
   /** 菜单“记忆 → 导出”：以下载方式把文本交给用户（第 6.1 节） */

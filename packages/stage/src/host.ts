@@ -9,9 +9,10 @@ export const BASE_CSS = `
 .pawge-sandbox-proxies, .pawge-slot, .pawge-target-layer { position: absolute; inset: 0; pointer-events: none; }
 .pawge-slot > canvas { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }
 .pawge-target-layer[data-active] { pointer-events: auto; cursor: crosshair; }
-.pawge-target { position: absolute; box-sizing: border-box; border-radius: 8px; border: 2px dashed rgba(22, 19, 15, 0.85); background: rgba(255, 225, 74, 0.22); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
-.pawge-target[data-ok="false"] { border-color: rgba(128, 128, 128, 0.6); background: rgba(128, 128, 128, 0.12); box-shadow: none; cursor: not-allowed; }
-.pawge-target[data-current] { border-style: solid; background: rgba(255, 225, 74, 0.4); }
+.pawge-target { position: absolute; box-sizing: border-box; border-radius: 6px; outline: 2px dashed rgba(22, 19, 15, 0.6); outline-offset: 3px; background: rgba(255, 225, 74, 0.1); }
+.pawge-target[data-ok="false"] { outline: none; background: none; cursor: not-allowed; }
+.pawge-target[data-ok="true"]:hover, .pawge-target[data-current] { outline: 2.5px solid #16130f; background: rgba(255, 225, 74, 0.32); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.8); }
+.pawge-target[data-current][data-ok="false"] { outline-color: rgba(128, 128, 128, 0.8); background: rgba(128, 128, 128, 0.12); }
 .pawge-chrome-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
 .pawge-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 `;
@@ -25,8 +26,8 @@ export const BASE_CSS = `
  * and a filter would be re-rasterised on each move (costly in WebKit's software path).
  */
 export const CHROME_CSS = `
-.pawge-bubble, .pawge-menu, .pawge-listbox { --pw-bg: #fffdf8; --pw-ink: #16130f; --pw-ink-2: #6f675c; --pw-rule: rgba(22, 19, 15, 0.13); --pw-hover: rgba(22, 19, 15, 0.06); --pw-accent: #ffe14a; --pw-focus: #2a5bff; --pw-edge: #16130f; --pw-drop: #16130f; font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--pw-ink); background: var(--pw-bg); }
-.pawge-bubble[data-theme="dark"], .pawge-menu[data-theme="dark"], .pawge-listbox[data-theme="dark"] { --pw-bg: #1d1a16; --pw-ink: #f4f1ea; --pw-ink-2: #a9a195; --pw-rule: rgba(255, 255, 255, 0.14); --pw-hover: rgba(255, 255, 255, 0.08); --pw-focus: #8aa8ff; --pw-edge: #f4f1ea; --pw-drop: #000000; }
+.pawge-bubble, .pawge-menu, .pawge-pick-hint { --pw-bg: #fffdf8; --pw-ink: #16130f; --pw-ink-2: #6f675c; --pw-rule: rgba(22, 19, 15, 0.13); --pw-hover: rgba(22, 19, 15, 0.06); --pw-accent: #ffe14a; --pw-focus: #2a5bff; --pw-edge: #16130f; --pw-drop: #16130f; font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--pw-ink); background: var(--pw-bg); }
+.pawge-bubble[data-theme="dark"], .pawge-menu[data-theme="dark"], .pawge-pick-hint[data-theme="dark"] { --pw-bg: #1d1a16; --pw-ink: #f4f1ea; --pw-ink-2: #a9a195; --pw-rule: rgba(255, 255, 255, 0.14); --pw-hover: rgba(255, 255, 255, 0.08); --pw-focus: #8aa8ff; --pw-edge: #f4f1ea; --pw-drop: #000000; }
 .pawge-bubble { position: absolute; max-width: 240px; padding: 6px 11px 7px; border-radius: 10px; font-size: 13.5px; line-height: 1.4; font-weight: 600; letter-spacing: -0.005em; box-shadow: 0 0 0 1.5px var(--pw-edge), 2.5px 2.5px 0 1.5px var(--pw-drop); pointer-events: none; white-space: pre-wrap; text-wrap: pretty; overflow-wrap: anywhere; opacity: 0; transform: translateY(4px) scale(0.96); transform-origin: var(--tail-x, 50%) 100%; transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.9, 0.3, 1.3); }
 .pawge-bubble[data-shown] { opacity: 1; transform: none; }
 .pawge-bubble::before, .pawge-bubble-tail { content: ""; position: absolute; left: var(--tail-x, 50%); top: calc(100% - 2px); width: 28px; height: 26px; margin-left: -12px; }
@@ -51,10 +52,8 @@ export const CHROME_CSS = `
 .pawge-menuitem-badge { width: 7px; height: 7px; border-radius: 50%; background: #d4412b; margin-inline-start: 6px; flex: none; }
 .pawge-menuitem-progress { position: absolute; left: 10px; right: 10px; bottom: 3px; height: 2px; border-radius: 1px; background: var(--pw-rule); }
 .pawge-menuitem-progress > span { display: block; height: 100%; border-radius: 1px; background: var(--pw-ink); }
-.pawge-listbox { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); max-height: 40%; overflow: auto; padding: 6px; border-radius: 12px; font-size: 13.5px; line-height: 1.3; box-shadow: 0 0 0 1.5px var(--pw-edge), 4px 4px 0 1.5px var(--pw-drop); pointer-events: auto; }
-.pawge-option { padding: 7px 10px; border-radius: 8px; }
-.pawge-option[aria-selected="true"] { background: var(--pw-accent); color: #16130f; }
-.pawge-option[aria-disabled="true"] { color: var(--pw-ink-2); }
+.pawge-pick-hint { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box; padding: 9px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; line-height: 1.35; text-align: center; box-shadow: 0 0 0 1.5px var(--pw-edge), 3px 3px 0 1.5px var(--pw-drop); pointer-events: none; }
+.pawge-listbox { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .pawge-bubble { transition: none; transform: none; } }
 @media (max-width: 600px) { .pawge-bubble { max-width: min(208px, calc(100vw - 40px)); padding: 5px 10px 6px; border-radius: 9px; font-size: 13px; } }
 `;

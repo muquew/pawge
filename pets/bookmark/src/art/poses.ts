@@ -548,9 +548,9 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     rig: ({ ph: pass }) => {
       const run = pass < 0.8 ? pass / 0.8 : 1 - smooth((pass - 0.8) / 0.2);
       // the fingertip stays on the line: the farther out it reaches, the longer the arm
-      const out = 0.35 + 0.52 * run;
+      const out = 0.72 + 0.46 * run;
       const lift = pass < 0.8 ? 0 : Math.sin(((pass - 0.8) / 0.2) * Math.PI) * 0.14;
-      return R({ dy: 15.4, fold: 0.22, bow: 0.55, look: 1.7, rot: 0.04, bend: 0.22, fA: -2.1, fE: 0, fLen: 0.52, fDrop: 1, nA: hanging(out), nE: 0, nLen: 0.86 / Math.cos(out) - lift, nDrop: 0.75, nFx: 17, nFy: -0.5, fFx: 21, fFy: -0.8 });
+      return R({ dy: 15.4, fold: 0.22, bow: 0.55, look: 1.7, rot: 0.04, bend: 0.22, fA: -2.1, fE: 0, fLen: 0.52, fDrop: 1, nA: hanging(out), nE: 0, nLen: 0.68 / Math.cos(out) - lift, nDrop: 1, nFx: 17, nFy: -0.5, fFx: 21, fFy: -0.8 });
     },
   },
   shrug: {

@@ -1588,7 +1588,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     const gen = slot.generation;
     let picked: EntityId | null;
     try {
-      picked = await rt.stage.pickTarget(withRects, { timeoutMs: PICK_TARGET_TIMEOUT_MS, signal: ac.signal });
+      picked = await rt.stage.pickTarget(withRects, { timeoutMs: PICK_TARGET_TIMEOUT_MS, signal: ac.signal, hint: this.#i18n.t('menu.skill.pick'), theme: snap.viewport.theme });
     } catch (err) {
       this.#record({ level: 'warn', code: 'stage.pickTarget', detail: describeError(err) });
       picked = null;

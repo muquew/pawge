@@ -8,6 +8,7 @@ export const EN = {
   'menu.skill.blocked': 'Not now',
   'menu.skill.cooldown': 'Cooling down',
   'menu.skill.noTarget': 'Nothing suitable here',
+  'menu.skill.pick': 'Pick a spot for it to perform on, or press a blank place to cancel',
   'menu.sleep': 'Sleep',
   'menu.wake': 'Wake up',
   'menu.appearance': 'Appearance',

@@ -74,3 +74,6 @@
 - On slow machines, cards and dialogs are found while something else on the page keeps repainting.
 - "Sleep" in the pet menu lasts (`MindAdapter.sleep`, optional): the pet naps for a few minutes unless it is woken.
 - Reading, the Bookmark Sprite follows the line it sits on with a fingertip.
+- A side that isn't drawn is no longer a wall to climb, also when a card inside happens to share that side line.
+- Choosing where a trick goes shows one line of help and a light frame around each choice, instead of a list of bare
+  numbers. The list is still there for screen readers (`StageController.pickTarget` takes an optional `hint` and `theme`).

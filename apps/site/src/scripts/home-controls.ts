@@ -34,6 +34,8 @@ export function startControls(): void {
           return;
         }
         prefs = { ...prefs, pets: SITE_PET_NAMES.filter((n) => chosen.includes(n)) };
+        // Choosing pets here also ends a “Hide for now” from the pet menu
+        inst.setVisible(true);
         const slots = inst.getStatus().slots;
         for (const s of slots) if (!chosen.includes(s.petId as SitePetName)) await inst.removePet(s.slotId);
         for (const name of chosen) {

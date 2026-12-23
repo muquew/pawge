@@ -987,6 +987,18 @@ describe('租约几何与动态补测（蓝图 4.4）', () => {
     expect(r.platformOf($('#card'))?.drawn).toBeUndefined();
   });
 
+  it('分节只有顶上一道线，里面的卡片和它左右对齐：只有卡片那一截是墙，上面空着的地方不能爬', async () => {
+    fixture(`
+      <div id="part" style="margin:40px;width:300px;border-top:4px solid #999">
+        <div style="height:200px"></div>
+        <div id="inner" style="${CARD};width:100%;box-sizing:border-box;height:160px"></div>
+      </div>`);
+    r = rig();
+    const s = await r.until(() => r?.platformOf($('#inner'))?.climbRight === true && (r.platformOf($('#part'))?.walkableSegments.length ?? 0) > 0);
+    expect(r.platformOf($('#part'))).toMatchObject({ climbLeft: false, climbRight: false });
+    expect(Math.min(...s.walls.filter((w) => w.platformId !== undefined).map((w) => w.top))).toBeGreaterThan(rectOf($('#part')).y + 190);
+  });
+
   it('页面往回滚、卡片刚从吸顶页头底下出来就被点名：这一刻就认得它，站得住的地方也在', async () => {
     fixture(`
       <header style="position:fixed;top:0;left:0;width:100%;height:60px;background:#fff;z-index:5"></header>

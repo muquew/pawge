@@ -385,7 +385,8 @@ export class EdgeProbe {
     const hits = seen.slice(0, n).filter(Boolean).length;
     // 自己没画框、靠里面的东西显出边来的（表格、插图）：大半条都有才算，零星碰上一根线条的不算
     if (!boxed && hits < n * 0.6) runs.length = 0;
-    const wall = (from: number, count: number): boolean => seen.slice(from, from + count).filter(Boolean).length >= 2;
+    // 自己没画框的两侧要从上到下都看得见：只有一截是里面那张卡片的边，别的地方是空的，爬上去就是爬一堵看不见的墙
+    const wall = (from: number, count: number): boolean => seen.slice(from, from + count).filter(Boolean).length >= (boxed ? 2 : Math.max(2, count));
     return { top: runs, left: wall(n, left.length), right: wall(n + left.length, right.length) };
   }
 

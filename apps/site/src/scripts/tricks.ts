@@ -224,6 +224,8 @@ export function startTricks(): void {
         say(m.away);
         return;
       }
+      // Sent away with “Hide for now” in the pet menu: asking one to perform calls them back
+      if (!pawge.getStatus().visible) pawge.setVisible(true);
       const sel = b.dataset['target'];
       const target = sel ? (document.querySelector(sel) ?? undefined) : undefined;
       // Marked before casting: the start event may fire while castSkill is still running

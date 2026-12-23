@@ -119,6 +119,16 @@ export function isBox(q: Platform): boolean {
   return q.semantic !== 'edge' && q.perch !== 'never' && !q.isFixed && (!isWords(q) || (q.semantic === 'code' && q.framed === true && q.lines !== undefined));
 }
 
+/** 从一段段里挖掉 cuts；什么都没挖着就原样返回同一个数组 */
+function cutOut(from: ReadonlyArray<readonly [number, number]>, cuts: ReadonlyArray<readonly [number, number]>): ReadonlyArray<readonly [number, number]> {
+  let segs = from;
+  for (const [x0, x1] of cuts) {
+    if (!segs.some((s) => x1 > s[0] && x0 < s[1])) continue;
+    segs = segs.flatMap((s) => (x1 <= s[0] || x0 >= s[1] ? [s] : [...(x0 > s[0] ? [[s[0], x0] as const] : []), ...(x1 < s[1] ? [[x1, s[1]] as const] : [])]));
+  }
+  return segs;
+}
+
 const headroomCache = new WeakMap<ReadonlyArray<Platform>, { h: number; hw: number; bare: PageSnapshot['bareText']; zones: PageSnapshot['avoidZones']; fronts: PageSnapshot['occluders']; vtop: number | undefined; out: Platform[] }>();
 
 /**
@@ -147,6 +157,7 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
   const pad = halfWidth + HEADROOM_GAP_PX;
   const headers = headerStack(snapshot);
   const vtop = snapshot.viewport.top ?? 0;
+  const pictures = snapshot.platforms.filter((q) => q.semantic === 'media' && q.perch !== 'never').map((q) => q.rect);
   const out = snapshot.platforms.map((p) => {
     if (!standable(p)) return p;
     const top = p.rect.y;
@@ -180,21 +191,14 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
         }
       }
     }
-    let segs: ReadonlyArray<readonly [number, number]> = p.walkableSegments;
-    let changed = false;
-    for (const [x0, x1] of cuts) {
-      const next: Array<readonly [number, number]> = [];
-      for (const s of segs) {
-        if (x1 <= s[0] || x0 >= s[1]) {
-          next.push(s);
-          continue;
-        }
-        changed = true;
-        if (x0 > s[0]) next.push([s[0], x0]);
-        if (x1 < s[1]) next.push([x1, s[1]]);
-      }
-      segs = next;
+    let segs = cutOut(p.walkableSegments, cuts);
+    // 窗口下沿：站在一张图前面就挡着图里的东西（界面截图里的字、照片里的人）。旁边有空地就站旁边；
+    // 整个窗口都是图的（手机上的通栏大图）没得挑，照样站
+    if (p.semantic === 'edge') {
+      const beside = cutOut(segs, pictures.filter((q) => q.y < top - PEEKING_WORD_PX && q.y + q.height > head).map((q) => [q.x - pad, q.x + q.width + pad] as const));
+      if (beside !== segs && beside.some(([a, b]) => b - a >= pad * 2)) segs = beside;
     }
+    const changed = segs !== p.walkableSegments;
     // 贴着窗口左右边的一小条：脚踩在它最靠里的那头，身子还是伸到窗口外面
     const vw = snapshot.viewport.width;
     const room = halfWidth * WINDOW_SIDE_ROOM;

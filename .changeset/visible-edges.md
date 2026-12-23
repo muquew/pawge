@@ -1,6 +1,7 @@
 ---
 "@pawge/contracts": patch
 "@pawge/core": patch
+"@pawge/dom-sandbox": patch
 "@pawge/kit-brain": patch
 "@pawge/kit-motion": patch
 "@pawge/kit-skills": patch
@@ -85,3 +86,7 @@
 - Tricks a pet starts by itself never take it below the fold.
 - Lists nested several levels deep are no longer taken for one block of words as wide as the column, so pets use the
   empty side of long tables of contents.
+- The highlighter only marks lines people can see. In a box that scrolls it could pick a line scrolled out of sight and
+  paint thick bands across the whole box instead.
+- On the window's bottom edge pets stand beside a picture, not in front of it, when there is room for them.
+- A pet strolling around doesn't visit a short ledge that another pet already fills.

@@ -392,6 +392,8 @@ function lineNear(ctx: SkillExecutionContext, p: Platform): Rect2D | null {
   let d0 = Infinity;
   for (const l of ctx.world.domSandbox.textLines?.(p.id) ?? []) {
     if (l.width < 8 || l.height < 4 || l.y < vp.visible.y || l.y + l.height > vp.visible.y + vp.visible.height || onButton(l)) continue;
+    // scrolled out of the box the block shows them in: there, but not to be seen
+    if (l.y < p.rect.y - 2 || l.y + l.height > p.rect.y + p.rect.height + 2) continue;
     const dx = Math.max(0, l.x - head.x, head.x - (l.x + l.width));
     const dy = Math.abs(l.y + l.height / 2 - head.y);
     const d = Math.hypot(dx, dy * 2);

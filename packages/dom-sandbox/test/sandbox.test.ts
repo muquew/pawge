@@ -244,6 +244,14 @@ describe('禁碰名单与冲突检测（蓝图 5.5 第 1–3、6 条）', () => 
 });
 
 describe('文字逐行外框（textLines）', () => {
+  it('滚动区里滚到框外、被裁掉的行不算', () => {
+    fixture('<div id="box" style="width:300px;height:100px;overflow:auto;font:16px/24px sans-serif"><p style="margin:0">一<br>二<br>三</p><div style="height:40px;overflow:hidden"><p style="margin:0">四<br>五<br>六</p></div></div>');
+    const r = rig();
+    const lines = r.slot('a').textLines?.(r.id($('#box'))) ?? [];
+    const top = $('#box').getBoundingClientRect().top;
+    expect(lines.map((l) => Math.round((l.y - top) / 24))).toEqual([0, 1, 2, 3]);
+  });
+
   afterEach(cleanup);
 
   it('按行给出文字的外框：两行的段落给两条，末行比元素窄；输入控件与敏感区给空', () => {

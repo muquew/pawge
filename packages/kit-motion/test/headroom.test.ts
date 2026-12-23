@@ -29,6 +29,16 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
     expect(covers(tall, 240, 392)).toBe(true);
   });
 
+  it('窗口下沿：图片前面不站，去旁边空着的地方；整个窗口都是图时照样站', () => {
+    const at = (x: number, width: number): PageSnapshot => createSnapshot({ width: 412, platforms: [ground, platform('shot', { x, y: 300, width, height: 700 }, { semantic: 'media' })] });
+    const segs = segsOf(withHeadroom(at(20, 180), 95, 42), 'ground');
+    expect(covers(segs, 0, 200 + 42 + 4 - 1)).toBe(false);
+    expect(covers(segs, 260, 412)).toBe(true);
+    expect(covers(segsOf(withHeadroom(at(0, 412), 95, 42), 'ground'), 150, 250)).toBe(true);
+    // 旁边只剩一条缝、站不下整个身子：等于没得挑
+    expect(covers(segsOf(withHeadroom(at(0, 360), 95, 42), 'ground'), 150, 250)).toBe(true);
+  });
+
   it('留白区（演示卡片、页头）在台面上方一个身高里：身子不伸进去，正下方那截不站（不然挡住里面的按钮）', () => {
     const snap = createSnapshot({
       width: 412,

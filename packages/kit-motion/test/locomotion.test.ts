@@ -1203,6 +1203,20 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(left).toBeLessThanOrEqual(1);
     });
 
+    it('同伴站着的一小截容不下两只：自己闲逛不去凑，访客点名的照去', () => {
+      const small = platform('small', { x: 520, y: 500, width: 90, height: 30 }, { climbLeft: false, climbRight: false });
+      const wide = platform('wide', { x: 200, y: 640, width: 700, height: 40 }, { climbLeft: false, climbRight: false });
+      const snap = createSnapshot({ platforms: [ground, small, wide], walls: [] });
+      const [l] = two();
+      standOn(l, snap, 'wide');
+      const at = { ...l.getState(), x: 565, y: 500, anchorPlatformId: id('small') };
+      l.step(1 / 60, snap, [peer('b', at)], viewportFor(snap));
+      expect(l.navigateToPlatform(id('small'), { viaOffscreen: false })).toBe(false);
+      expect(l.navigateToPlatform(id('small'))).toBe(true);
+      l.step(1 / 60, snap, [], viewportFor(snap));
+      expect(l.navigateToPlatform(id('small'), { viaOffscreen: false })).toBe(true);
+    });
+
     it('挤着让不开、画面里又没有别处：朝近的屏幕边跳出去，不从脚下那条线中间漏下去；页面不动就不再回来挤', () => {
       const perch = platform('perch', { x: 60, y: 400, width: 60, height: 40 }, { climbLeft: false, climbRight: false });
       const words = platform('w', { x: 0, y: 460, width: 390, height: 384 }, { walkableSegments: [], semantic: 'text', framed: false, climbLeft: false, climbRight: false });

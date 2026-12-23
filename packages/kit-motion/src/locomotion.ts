@@ -483,6 +483,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 正在半空的同伴也算（落回画面的、从页头底下掉下来的都差不多落在它正下方）：两只前后脚回画面时，
     // 后一只不落到前一只要落的地方。它这会儿可能还在画外老高的地方，所以不按高度筛
     const peers = this.#peers.filter((p) => this.#crowds(p, platformId, y) || p.stance === 'airborne');
+    return this.#spaced(peers, x, lo, hi);
+  }
+
+  #spaced(peers: ReadonlyArray<PetPeerInfo>, x: number, lo: number, hi: number): number {
     if (peers.length === 0 || hi < lo) return x;
     const at = reservePerch(x, lo, hi, peers.map((p) => p.x), this.#spacing(), peers.map((p) => this.#gapTo(p)));
     // 整段排不下应有的间距：去离同伴远的那一头，不留在原来想去的地方挤着
@@ -742,6 +746,8 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#crowd = crowd;
       return false;
     }
+    // 自己闲逛：同伴已经站满的一小截不去。挤上去只会叠在一起，再把原来站着的那只挤走
+    if (opts?.viaOffscreen === false && this.#floorIsTransit() && target.id !== this.#cur.anchor && this.#onPeer(target.id, target.rect.y, this.#perchX(target, opts.anchorRatio ?? 0.5))) return false;
     this.#roam = null;
     this.#clearPeek();
     this.#releaseHang();
@@ -1681,8 +1687,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const [a, b] = best ?? [target.rect.x, target.rect.x + target.rect.width];
     const [lo, hi] = this.#onScreen(a + hw * 0.5, b - hw * 0.5, this.#snap?.viewport.width ?? Infinity);
     const desired = lo <= hi ? lo + (hi - lo) * clamp(ratio, 0, 1) : (a + b) / 2;
-    const peers = this.#peers.filter((p) => this.#crowds(p, target.id, target.rect.y));
-    return reservePerch(desired, lo, hi, peers.map((p) => p.x), this.#spacing(), peers.map((p) => this.#gapTo(p)));
+    return this.#spaced(this.#peers.filter((p) => this.#crowds(p, target.id, target.rect.y)), desired, lo, hi);
   }
 
   #plan(snap: PageSnapshot): boolean {

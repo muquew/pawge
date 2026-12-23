@@ -337,6 +337,9 @@ describe('PlatformDecalProjector（mark）', () => {
   });
 
   it('缺省印记取材质表；地面也能留脚印；没有目标只做姿态', async () => {
+    // 给了文字行、可哪一行都不在目标框里（滚到滚动区外面去了）：不划，不拿均分的几道横穿整块字
+    const off = effectRig('overlay', 'button');
+    expect((await off.play((fx) => fx.mark({ kind: 'highlight', drawSec: 0.1, lines: [{ x: -900, y: -900, width: 100, height: 20 }] }))).tier).toBe('pose');
     const r = effectRig('overlay', 'button');
     await r.play((fx) => fx.mark({ drawSec: 0.1 }));
     expect(r.maxInk).toBeGreaterThan(0);

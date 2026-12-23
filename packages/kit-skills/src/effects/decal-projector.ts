@@ -313,10 +313,12 @@ export class PlatformDecalProjector {
     const color = o.color ?? DEFAULT_COLOR[kind];
     const seed = o.seed ?? Math.floor(r0.x * 31 + r0.y * 17 + rel.x * 7);
     // 文字行换成相对平台左上角的偏移，印记跟着平台滚动；只留落在平台可见框里的行
-    const textLines = kind === 'highlight' ? (o.lines ?? fx.ctx.world.domSandbox.textLines?.(id) ?? []) : [];
-    const lines = textLines
+    const textLines = kind === 'highlight' ? (o.lines ?? fx.ctx.world.domSandbox.textLines?.(id)) : undefined;
+    const lines = (textLines ?? [])
       .filter((l) => l.y + l.height > r0.y && l.y < r0.y + r0.height && l.x + l.width > r0.x && l.x < r0.x + r0.width)
       .map((l) => ({ x: l.x - r0.x, y: l.y - r0.y, width: l.width, height: l.height }));
+    // 量得出文字行、可一行都不在框里看得见：不划。照元素框均分的几道是给量不出行的环境用的，划在这儿就是横穿好几行字
+    if (textLines && lines.length === 0) return fx.poseOnly(0.4);
     const spec: WorldDecalSpec = {
       platformId: id,
       ttlSec: clamp(o.ttlSec ?? 8, 0.5, 120),

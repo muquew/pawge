@@ -194,6 +194,24 @@ test('首页刚打开、开场的纸飞机还在飞时点“纸飞机”：按�
   await expect(button).not.toHaveAttribute('aria-busy', 'true');
 });
 
+test('首页刚打开就点书签精灵的把戏：演的是点的那个，开场的纸飞机不来打断', async ({ page }) => {
+  await page.goto('/zh/');
+  await page.setViewportSize({ width: 1280, height: 1300 });
+  const status = page.locator('#skill-status');
+  const heard: string[] = [];
+  await page.exposeFunction('heardStatus', (text: string) => heard.push(text));
+  await status.evaluate((el) => {
+    new MutationObserver(() => {
+      void (window as unknown as { heardStatus: (text: string) => Promise<void> }).heardStatus(el.textContent);
+    }).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  const button = page.locator('button[data-skill="stamp"]');
+  await expect(button).toBeEnabled({ timeout: 15_000 });
+  await button.click();
+  await expect(status).toHaveText(/表演完成/, { timeout: 20_000 });
+  expect(heard.filter((text) => text.includes('打断'))).toEqual([]);
+});
+
 test('首页把戏：每只宠物先露三个，“更多”就地展开、再点收起', async ({ page }) => {
   await page.goto('/zh/');
   for (const pet of ['bookmark', 'chameleon'] as const) {

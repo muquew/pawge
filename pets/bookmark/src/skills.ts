@@ -370,7 +370,10 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
         await fx.fold({ corner: 'top-right', holdSec: welcomeBack ? 2.2 : 1.4 });
         if (stopped()) return;
         const p = platformOf(ctx);
-        if (p) await fx.mark({ kind: 'shine', at: { x: p.rect.x + p.rect.width - 14, y: p.rect.y + 14 }, drawSec: 0.3, ttlSec: 6 });
+        if (p) {
+          // a glint on the smoothed corner only: any longer and it runs white through the end of the title
+          await fx.mark({ kind: 'shine', at: { x: p.rect.x + p.rect.width - 14, y: p.rect.y + 14 }, radiusPx: 10, drawSec: 0.3, ttlSec: 6 });
+        }
         if (stopped()) return;
         ctx.setStage('resolve');
         ctx.setPoseAndExpr('x-standInCard', 'happy');

@@ -791,14 +791,17 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     return slot.live && this.#visible && !this.#paused && this.#primary && !this.#appHidden();
   }
 
-  /** 按槽位叠放逆序（后加入者在上）做 getBounds + hitTest，O(槽位数) */
+  /**
+   * 按槽位叠放逆序（后加入者在上）做绘制包围盒 + hitTest，O(槽位数)。用绘制包围盒而不是碰撞盒粗筛：
+   * 高出头顶的回形针、甩开的丝带也看得见，点上去就该有反应；hitTest 自己按轮廓逐像素判
+   */
   #hitTest(x: number, y: number): string | null {
     if (!this.#visible || !this.#primary || this.#appHidden()) return null;
     const slots = [...this.#slots.values()].reverse();
     for (const slot of slots) {
       const pet = slot.pet;
       if (!slot.live || !pet) continue;
-      const b = this.#breaker.call(slot.id, 'getBounds', () => pet.getBounds?.() ?? pet.getPaintBounds());
+      const b = this.#breaker.call(slot.id, 'getPaintBounds', () => pet.getPaintBounds());
       if (b === FAULT || b === null) continue;
       if (x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height) continue;
       const hit = this.#breaker.call(slot.id, 'hitTest', () => pet.hitTest(x, y));

@@ -128,3 +128,5 @@
   line passing behind a pet's body no longer keeps it off the line below.
 - Sleeping pets don't get up when the page changes its address (some sites do that on scroll).
 - `paceTo` (kit-skills): a pet runs, not strolls, to where a visitor asked it to perform.
+- Everything you can see of a pet can be pressed: the paper clip above its head and a ribbon flung out to the side used to ignore clicks and taps.
+- Dog-ear: the glint left on the smoothed corner stays on the corner instead of running through the end of the card's title.

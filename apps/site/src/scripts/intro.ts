@@ -2,8 +2,8 @@
  * The home page's one orchestrated moment: on the first visit of a session the Bookmark Sprite glides onto the card as
  * a paper plane. Only the one: the chameleon used to hide on the yellow note a moment later, and two tricks in the
  * first seconds (with the chameleon marching over to where the bookmark stood) read as noise, not as an entrance.
- * Nothing happens if the visitor asked for reduced motion, if the sample page is out of view, or if the pet is busy
- * (it simply carries on with what it was doing).
+ * Nothing happens if the visitor asked for reduced motion, if the sample page is out of view, if the pet is busy
+ * (it simply carries on with what it was doing), or if the visitor has already asked it for a trick.
  */
 import { whenSitePawge } from './site-pawge';
 
@@ -16,6 +16,13 @@ const CUES = [
 export const introRunning = new Set<string>();
 const RETRY_MS = 1200;
 const ATTEMPTS = 4;
+/** Pets a visitor has already asked for a trick: the opening is off, or it would cut that trick short */
+const calledOff = new Set<string>();
+
+/** A visitor pressed a trick button for this pet: that is the trick to see, not the opening one */
+export function callOffIntro(petId: string): void {
+  calledOff.add(petId);
+}
 
 function firstVisit(): boolean {
   try {
@@ -31,7 +38,10 @@ export function startIntro(): void {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || !firstVisit()) return;
   void whenSitePawge().then((inst) => {
     inst.on('skill', (e) => {
-      if (e.stage !== 'start') introRunning.delete(`${e.petId}:${e.skillId}`);
+      const key = `${e.petId}:${e.skillId}`;
+      if (e.stage !== 'start') introRunning.delete(key);
+      // Already performing something else, asked for from its own menu, say
+      else if (!introRunning.has(key)) calledOff.add(e.petId);
     });
     const inView = (el: Element): boolean => {
       const r = el.getBoundingClientRect();
@@ -39,6 +49,7 @@ export function startIntro(): void {
     };
     for (const cue of CUES) {
       const attempt = (left: number): void => {
+        if (calledOff.has(cue.pet)) return;
         const slotId = inst.getStatus().slots.find((s) => s.petId === cue.pet)?.slotId;
         const target = document.getElementById(cue.target);
         if (slotId === undefined || !target || !inView(target)) return;

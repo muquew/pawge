@@ -1168,6 +1168,16 @@ describe('跨标签页漫游（蓝图 6.2）', () => {
     await h.kernel.unmount();
   });
 
+  it('画出来的地方都点得到：伸出碰撞盒的回形针、丝带也算，再往外不算', async () => {
+    const h = await harness();
+    await h.kernel.addPet(new ProbePet(h.log, { id: 'a', bounds: { x: 100, y: 100, width: 40, height: 40 }, paintBounds: { x: 90, y: 70, width: 60, height: 80 } }));
+    const { hooks } = h.rt.stage();
+    expect(hooks.hitTestSlots(120, 120)).not.toBeNull();
+    expect(hooks.hitTestSlots(120, 80)).not.toBeNull();
+    expect(hooks.hitTestSlots(120, 60)).toBeNull();
+    await h.kernel.unmount();
+  });
+
   it('非主权页菜单：只有“它在别处 / 叫它过来”与设置，点击即请求主权；画面上没有可点的宠物', async () => {
     const h = await harness({ presenceMode: 'roaming' }, { primary: false });
     await h.kernel.addPet(new ProbePet(h.log, { id: 'a' }));

@@ -10,6 +10,8 @@ export interface ProbeOptions {
   readonly apiVersion?: number;
   readonly renderMode?: 'canvas2d' | 'webgl2';
   readonly bounds?: Rect2D | null;
+  /** 画出来的范围（缺省同 bounds）：头顶的回形针、甩开的丝带会伸出碰撞盒 */
+  readonly paintBounds?: Rect2D | null;
   /** 自动在每帧以 safetyAck 确认当前模式（完全自治宠物的合规行为） */
   readonly ack?: boolean;
   readonly skills?: ReadonlyArray<PetSkillMeta>;
@@ -136,7 +138,7 @@ export class ProbePet implements PetModule {
   }
 
   getPaintBounds(): Rect2D | null {
-    return this.bounds;
+    return this.#opts.paintBounds ?? this.bounds;
   }
 
   unmount(): void {

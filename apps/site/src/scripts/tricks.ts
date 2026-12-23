@@ -4,7 +4,7 @@
  * Buttons start disabled in the HTML and are enabled once the pet they belong to is on the page.
  */
 import type { PawgeSdkInstance } from '@pawge/sdk';
-import { introRunning } from './intro';
+import { callOffIntro, introRunning } from './intro';
 import { whenSitePawge } from './site-pawge';
 
 const MESSAGES = {
@@ -248,6 +248,7 @@ export function startTricks(): void {
       const skillId = b.dataset['skill'] ?? '';
       const key = `${petId}:${skillId}`;
       light(petId, skillId);
+      callOffIntro(petId);
       // Already at it for this button: it carries on. Breaking off and starting over looked like the press had stopped it
       if (running.has(key) && asked.get(key) === true) return;
       // The opening flight is the same trick, but not the one asked for (it may be all but over): that one comes next

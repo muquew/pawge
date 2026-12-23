@@ -279,7 +279,7 @@ export function drawDecal(ctx: CanvasRenderingContext2D, kind: DecalKind, r: Rec
       break;
     }
     case 'shine': {
-      const len = Math.min(r.width, 120) * k;
+      const len = (radiusPx === undefined ? Math.min(r.width, 120) : radiusPx * 2) * k;
       ctx.lineWidth = 3;
       ctx.lineCap = 'round';
       ctx.beginPath();

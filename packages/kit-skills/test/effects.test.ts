@@ -328,6 +328,17 @@ describe('PlatformDecalProjector（mark）', () => {
     }
   });
 
+  it('反光给了半径就只亮那一小截：卡片再宽也不横穿到标题上', () => {
+    const xs: number[] = [];
+    const at = (x: number): void => void xs.push(x);
+    const none = (): void => undefined;
+    const ctx = { save: none, restore: none, beginPath: none, stroke: none, moveTo: at, lineTo: at } as unknown as CanvasRenderingContext2D;
+    const card = { x: 0, y: 0, width: 300, height: 100 };
+    drawDecal(ctx, 'shine', card, { x: 286, y: 14 }, 1, 1, '#fff', 1, undefined, 10);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(275);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(297);
+  });
+
   it('荧光笔给了文字行就只盖住字：每道贴着一行，短的末行不刷到元素右边', () => {
     // 只记路径：每次 beginPath 开一道新笔画
     const strokes: Array<Array<readonly [number, number]>> = [];

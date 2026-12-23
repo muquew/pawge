@@ -240,6 +240,28 @@ test('宠物还没加载好就点：“更多”照样展开，单宠页的“�
   await expect(play).not.toHaveAttribute('aria-busy', 'true');
 });
 
+test('手机上点了把戏、又滚回按钮再点一次：接着演完，不会停在“被打断”', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const page = await context.newPage();
+  await page.goto('/zh/');
+  await expect(page.locator('html[data-tricks-ready]')).toBeAttached({ timeout: 20_000 });
+  const stamp = page.locator('#tricks-bookmark button[data-skill="stamp"]');
+  const status = page.locator('#skill-status');
+  const press = async (): Promise<void> => {
+    await stamp.evaluate((el) => {
+      el.scrollIntoView({ block: 'center', behavior: 'instant' });
+    });
+    await stamp.click();
+  };
+  await expect(stamp).toBeEnabled({ timeout: 20_000 });
+  await press();
+  await expect(status).toHaveText('开始表演：读完盖章', { timeout: 15_000 });
+  await page.waitForTimeout(700);
+  await press();
+  await expect(status).toHaveText('表演完成：读完盖章', { timeout: 25_000 });
+  await context.close();
+});
+
 test('首页把戏：每只宠物先露三个，“更多”就地展开、再点收起', async ({ page }) => {
   await page.goto('/zh/');
   for (const pet of ['bookmark', 'chameleon'] as const) {

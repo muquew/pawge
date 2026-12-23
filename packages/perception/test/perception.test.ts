@@ -80,6 +80,45 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     expect(s.platforms.some((p) => p.id === r?.idOf($('#label')) || p.id === r?.idOf($('#legal')))).toBe(false);
   });
 
+  it('样式表写上去的字（::before / ::after）也算字：目录里的 “deprecated” 小标签、章节号、空标签里的“New”、提示框的抬头；看不见的提示、清浮动的空串不算', async () => {
+    fixture(`
+      <style>
+        #fixture .dep::after { content: 'deprecated'; margin-left: 6px; padding: 2px 6px; background: #c00; color: #fff; font: 14px sans-serif; }
+        #fixture #title::before { content: 'Chapter 12  '; white-space: pre; }
+        #fixture .new::after { content: attr(data-label); font: 12px sans-serif; }
+        #fixture #tip::before { content: 'Warning'; display: block; font: 700 16px/20px sans-serif; }
+        #fixture .corner::after { content: 'Beta'; position: absolute; left: 60px; top: 10px; font: 12px/16px sans-serif; }
+        #fixture .hint::after { content: 'Copy this link'; position: absolute; left: 0; top: 0; opacity: 0; }
+        #fixture .clear::after { content: ''; display: table; clear: both; }
+      </style>
+      <ul style="margin:40px;padding:0;list-style:none;font:16px/1.5 sans-serif;width:600px"><li id="item"><span id="dep" class="dep"><a href="#x">fs.exists(path, callback)</a></span></li></ul>
+      <h2 id="title" style="margin:40px;width:500px;font:700 24px/1.3 sans-serif">The page</h2>
+      <div style="margin:40px;display:flex;gap:12px"><span id="new" class="new" data-label="New"></span></div>
+      <div id="tip" style="margin:40px;width:400px;height:140px;padding:16px;border:2px solid #222;box-sizing:border-box"><div style="height:30px"></div></div>
+      <div id="corner" class="corner" style="position:relative;margin:40px;width:20px;height:20px"></div>
+      <div id="hint" class="hint" style="position:relative;margin:40px;width:200px;height:20px"></div>
+      <div id="clear" class="clear" style="margin:40px;width:200px;height:20px"></div>`);
+    r = rig();
+    const s = await r.until((x) => (x.bareText?.length ?? 0) >= 3 && x.platforms.some((p) => p.id === r?.idOf($('#title'))));
+    const bare = s.bareText ?? [];
+    const covers = (x: number, y: number): boolean => bare.some((t) => x > t.x && x < t.x + t.width && y > t.y && y < t.y + t.height);
+    // 目录：小标签的右端也在字的范围里
+    const dep = rectOf($('#dep'));
+    const item = r.platformOf($('#item'));
+    expect(item && item.rect.x + item.rect.width).toBeCloseTo(dep.x + dep.width, 0);
+    // 标题：章节号从最左边开始
+    const title = r.platformOf($('#title'));
+    expect(title && Math.abs(title.rect.x - rectOf($('#title')).x)).toBeLessThan(12);
+    const badge = rectOf($('#new'));
+    expect(covers(badge.x + badge.width / 2, badge.y + badge.height / 2)).toBe(true);
+    const tip = rectOf($('#tip'));
+    expect(covers(tip.x + 40, tip.y + 28)).toBe(true);
+    expect(covers(tip.x + 200, tip.y + 28)).toBe(false);
+    const corner = rectOf($('#corner'));
+    expect(covers(corner.x + 70, corner.y + 18)).toBe(true);
+    for (const q of ['#hint', '#clear']) expect(covers(rectOf($(q)).x + 20, rectOf($(q)).y + 10)).toBe(false);
+  });
+
   it('有底色的框里自己带的字也记进 bareText（便签上的字，框照样是台面）；贴着窗口上沿的工具条整条记下', async () => {
     fixture(`
       <div id="win" style="margin:40px;width:500px;height:240px;background:#fff;border:2px solid #222">

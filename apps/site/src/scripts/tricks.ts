@@ -77,6 +77,8 @@ export function startTricks(): void {
     const lit = new Map<string, string>();
     /** Pressed during the opening flight: performed again, for the visitor, once that is over */
     const again = new Map<string, HTMLButtonElement>();
+    /** Pressed a second time during the trick itself: performed again only if that one gets cut short */
+    const encore = new Map<string, HTMLButtonElement>();
     const slotOf = (petId: string | undefined): string | undefined => inst.getStatus().slots.find((s) => s.petId === petId)?.slotId;
     const sync = (): void => {
       for (const b of buttons) b.disabled = slotOf(b.dataset['pet']) === undefined;
@@ -192,7 +194,8 @@ export function startTricks(): void {
         }
       } else {
         running.delete(key);
-        const next = again.get(key);
+        const next = again.get(key) ?? (e.stage === 'complete' ? undefined : encore.get(key));
+        encore.delete(key);
         if (next) {
           again.delete(key);
           // not from inside the event: the pet is still putting the old trick away
@@ -248,14 +251,20 @@ export function startTricks(): void {
       const key = `${petId}:${skillId}`;
       light(petId, skillId);
       callOffIntro(petId);
-      // Already at it for this button: it carries on. Breaking off and starting over looked like the press had stopped it
-      if (running.has(key) && asked.get(key) === true) return;
+      // Already at it for this button: it carries on. Breaking off and starting over looked like the press had stopped it.
+      // Back at the button, the reader may have scrolled the show off the screen: bring it back, and if that has cut
+      // the trick short, it is performed again
+      if (running.has(key) && asked.get(key) === true) {
+        encore.set(key, b);
+        showStage(cardOf(skillId), target);
+        return;
+      }
       // The opening flight is the same trick, but not the one asked for (it may be all but over): that one comes next
       if (running.has(key) && introRunning.has(key)) {
         again.set(key, b);
         return;
       }
-      for (const k of again.keys()) if (k.startsWith(`${petId}:`)) again.delete(k);
+      for (const waiting of [again, encore]) for (const k of waiting.keys()) if (k.startsWith(`${petId}:`)) waiting.delete(k);
       const press = { key };
       latest.set(slotId, press);
       const card = cardOf(skillId);

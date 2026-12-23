@@ -128,15 +128,118 @@ export function inkOf(el: Element, r: DOMRect): Ink | null {
   const walker = doc.createTreeWalker(el, view.NodeFilter.SHOW_TEXT | view.NodeFilter.SHOW_ELEMENT, (node) => (node.parentNode?.nodeName.toUpperCase() === 'SVG' ? view.NodeFilter.FILTER_REJECT : view.NodeFilter.FILTER_ACCEPT));
   const range = doc.createRange();
   const meter = new InkMeter();
+  for (const w of styledWords(el)) meter.add(w);
   let n = 0;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (++n > INK_MAX_NODES) return null;
     if (node.nodeType === 3) {
       range.selectNodeContents(node);
       meter.range(range);
-    } else if (INK_MEDIA.has((node as Element).tagName.toUpperCase())) for (const q of (node as Element).getClientRects()) if (q.height <= r.height * 1.5) meter.add(q);
+    } else if (INK_MEDIA.has((node as Element).tagName.toUpperCase())) {
+      for (const q of (node as Element).getClientRects()) if (q.height <= r.height * 1.5) meter.add(q);
+    } else for (const w of styledWords(node as Element)) meter.add(w);
   }
   return meter.ink(r);
+}
+
+/** 估一个字符多宽（相对字号）：拉丁字母、数字约半个字宽，中日韩整个字宽 */
+const LATIN_ADVANCE = 0.56;
+/** 计数器写出来的数（章节号、行号）按两个字符估 */
+const COUNTER_CHARS = 2;
+const PSEUDOS = ['::before', '::after'] as const;
+
+/**
+ * 样式表的 content 写出来多宽（以字号为单位）；没写字的（没有 content、清浮动的空串、只放一张图）是 0。
+ * letters：只认真正的字（图标字体的私有码位、装饰用的点和箭头不算）
+ */
+function contentEms(el: Element, content: string, letters: boolean): number {
+  if (content === '' || content === 'none' || content === 'normal') return 0;
+  let ems = 0;
+  let words = false;
+  // content 可以拼好几段：带引号的字、counter()、attr()
+  for (const m of content.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|counters?\([^)]*\)|attr\(\s*([\w-]+)[^)]*\)/g)) {
+    const text = m[1] ?? m[2];
+    if (text !== undefined) {
+      for (const ch of text) ems += /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uff60\ue000-\uf8ff]/.test(ch) ? 1 : LATIN_ADVANCE;
+      words ||= /[\p{L}\p{N}]/u.test(text);
+      if (text.trim() === '') ems = 0;
+    } else {
+      ems += (m[3] === undefined ? COUNTER_CHARS : (el.getAttribute(m[3])?.length ?? 0)) * LATIN_ADVANCE;
+      words = true;
+    }
+  }
+  return letters && !words ? 0 : ems;
+}
+
+/**
+ * 样式表写上去的字（`::before` / `::after` 的 content：文档里红色的 “deprecated” 小标签、标题前的章节号、“新”角标、提示框的抬头）。
+ * 页面里没有对应的文本节点，Range 量不到，但访客看得见，照样不能挡。
+ * 行内元素的框本来就包着它们；别的按样式算出来的位置、按字数估的宽度给一个框
+ */
+export function styledWords(el: Element, letters = false): Box[] {
+  const win = el.ownerDocument.defaultView;
+  if (!win) return [];
+  const out: Box[] = [];
+  let host: CSSStyleDeclaration | null = null;
+  for (const which of PSEUDOS) {
+    const s = win.getComputedStyle(el, which);
+    const ems = contentEms(el, s.content, letters);
+    if (ems === 0 || s.display === 'none' || s.visibility !== 'visible' || Number.parseFloat(s.opacity) < 0.1) continue;
+    host ??= win.getComputedStyle(el);
+    const px = (v: string): number => Number.parseFloat(v) || 0;
+    const loose = s.position === 'absolute' || s.position === 'fixed';
+    if (host.display === 'inline' && !loose) {
+      for (const q of el.getClientRects()) out.push(q);
+      return out;
+    }
+    const box = el.getBoundingClientRect();
+    const font = px(s.fontSize);
+    const pad = px(s.paddingLeft) + px(s.paddingRight) + px(s.borderLeftWidth) + px(s.borderRightWidth);
+    const written = ems * font + pad;
+    // 块、浮动、弹性项目有算好的宽高；行内的只能按字数估
+    const width = s.width === 'auto' ? written : Math.min(written, px(s.width) + (s.boxSizing === 'border-box' ? 0 : pad));
+    const height = s.height === 'auto' ? font * 1.2 : px(s.height) + (s.boxSizing === 'border-box' ? 0 : px(s.paddingTop) + px(s.paddingBottom));
+    const add = (left: number, top: number, w = width, h = height): void => {
+      out.push({ left, top, right: left + w, bottom: top + h, width: w, height: h });
+    };
+    if (loose) {
+      // 位置是相对最近的定位祖先算的：就是它自己时才知道在哪儿
+      if (s.position === 'absolute' && host.position !== 'static' && s.left !== 'auto' && s.top !== 'auto') add(box.left + px(host.borderLeftWidth) + px(s.left) + px(s.marginLeft), box.top + px(host.borderTopWidth) + px(s.top) + px(s.marginTop));
+      continue;
+    }
+    const left = box.left + px(host.borderLeftWidth) + px(host.paddingLeft);
+    const right = box.right - px(host.borderRightWidth) - px(host.paddingRight);
+    const top = box.top + px(host.borderTopWidth) + px(host.paddingTop);
+    const bottom = box.bottom - px(host.borderBottomWidth) - px(host.paddingBottom);
+    const before = which === '::before';
+    if (s.display !== 'inline' && s.display !== 'inline-block' && s.float === 'none' && !host.display.includes('flex')) {
+      add(left, before ? top : bottom - height);
+      continue;
+    }
+    const range = el.ownerDocument.createRange();
+    range.selectNodeContents(el);
+    const lines = range.getClientRects();
+    const next = lines[before ? 0 : lines.length - 1];
+    if (!next || next.width < 1) {
+      // 里面只有它：整个框小就是一枚小标签，框大按对齐方式放
+      const w = Math.min(width, right - left);
+      const at = host.textAlign === 'center' || host.justifyContent === 'center' ? (left + right - w) / 2 : host.textAlign === 'right' || host.textAlign === 'end' ? right - w : left;
+      add(at, top, w, Math.min(height, Math.max(1, bottom - top)));
+    } else if (before) add(Math.max(left, next.left - width), next.top, Math.max(1, Math.min(width, next.left - left)), next.height);
+    // 末行放不下就折到下一行
+    else if (next.right + width > right + 1 && bottom - next.bottom > font * 0.8) add(left, next.bottom, Math.min(width, right - left), bottom - next.bottom);
+    else add(next.right, next.top, Math.max(1, Math.min(width, right - next.right)), next.height);
+  }
+  return out;
+}
+
+/** 元素自己头尾由样式表写上去的字，一处一块 */
+function styledInk(el: Element, r: DOMRect, letters: boolean): Ink[] {
+  return styledWords(el, letters).flatMap((w) => {
+    const meter = new InkMeter();
+    meter.add(w);
+    return meter.ink(r) ?? [];
+  });
 }
 
 /** 节点太多没逐个量的（高亮过的长代码）：只要里面东西的外框 */
@@ -150,12 +253,13 @@ function outlineOf(el: Element, r: DOMRect): Ink | null {
 
 /**
  * 高的容器里直接写着的字（不是段落标签的大标题、卡片里标题下面那行价钱、几行长的提示）：
- * 挨在一起的文本节点和行内元素算一段，被里面的块隔开的各算各的，块里的字由块自己记。自己没有直接写字的返回空数组
+ * 挨在一起的文本节点和行内元素算一段，被里面的块隔开的各算各的，块里的字由块自己记。样式表写在它自己头尾的字（提示框的“注意”）另算。
+ * 自己没有直接写字的返回空数组
  */
 export function looseInk(el: Element, r: DOMRect, isInline: (el: Element) => boolean): Ink[] {
-  if (!hasOwnText(el, false)) return [];
+  const out = styledInk(el, r, true);
+  if (!hasOwnText(el, false)) return out;
   const range = el.ownerDocument.createRange();
-  const out: Ink[] = [];
   let from: Node | null = null;
   let to: Node | null = null;
   const flush = (): void => {
@@ -253,6 +357,7 @@ function runsOf(el: Element, r: DOMRect, isInline: (el: Element) => boolean, dep
   const first = runs[0];
   const last = runs.at(-1);
   if (!broken || (runs.length < 2 && !skipped) || !first || !last) return null;
+  runs.push(...styledInk(el, r, false));
   return {
     l: Math.min(...runs.map((q) => q.l)),
     t: Math.min(...runs.map((q) => q.t)),
@@ -749,6 +854,8 @@ export class Scanner {
     else if (small && !inline && !boxed && iconControl(el, r, boxed) && el.querySelector(ICONS) !== null && (isPlatformCandidate || hasOwnText(el, true))) bare = [wholeBox(r)];
     else if (small && (!isPlatformCandidate || duplicate || boxed) && hasOwnText(el, !inline && INK_TAGS.has(tag) && el.querySelector(ICON_CONTROLS) === null)) bare = [inkOf(el, r) ?? wholeBox(r)];
     else if (small && !isPlatformCandidate && iconControl(el, r, boxed)) bare = [wholeBox(r)];
+    // 自己没有字、字全是样式表写上去的小标签（“新”、“deprecated”）
+    else if (small && (!isPlatformCandidate || duplicate || boxed) && styledWords(el, true).length > 0) bare = [inkOf(el, r) ?? wholeBox(r)];
     // 贴着外层上沿的标志、插图不另算台面，画的东西照样不能挡；照片不算（宠物本来就能站在照片前面）
     else if (duplicate && isPlatformCandidate && !boxed && !front && !ctx.front && (tag === 'IMG' || tag === 'SVG') && r.height <= LOGO_MAX_HEIGHT && this.#bareTextCount < MAX_BARE_TEXT && !fullyPainted(el, style)) bare = [wholeBox(r)];
     else if (avoid === null && !floating && !front && !ctx.front && this.#bareTextCount < MAX_BARE_TEXT && chart(el, tag, style, r, vpArea)) bare = [wholeBox(r)];

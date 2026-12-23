@@ -135,3 +135,5 @@
 - “Come here” goes to the ledge nearest the pointer, and for a few seconds follows the pointer if it moves on.
 - `PetSkillMeta.needsPointer` (contracts): skills that need a mouse pointer are left out of the menu on touch screens.
   `standsNear` (kit-skills) lists the places to stand nearest a point.
+- Words drawn by a page's style sheet (`::before` / `::after`: “deprecated” tags, chapter numbers, “New” badges, the
+  titles of callouts) count as text too: pets and bubbles keep off them.

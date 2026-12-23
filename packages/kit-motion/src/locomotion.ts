@@ -55,6 +55,8 @@ type Nav =
       readonly exactX: number | null;
       /** 别无他路时可以走出画再从顶上落回（PathStep 'reenter'） */
       readonly viaOffscreen: boolean;
+      /** 自己闲逛（大脑挑的去处）：同伴挡在路上、又跳不过去，就不去了 */
+      stroll?: boolean;
       replans: number;
       /** 在画外（或只探出半截、脚不在可见区里）时规划不通：原地等着，看门狗把它直接落进画面、落到目标上，落地后再规划 */
       enter?: boolean;
@@ -150,6 +152,11 @@ const HEAD_UNDER_SEC = 0.5;
 const RETURN_JITTER_SEC = 0.6;
 /** 同伴挡在路上、离它不到这么多个间距时跳过去 */
 const PEER_HOP_START = 0.9;
+/**
+ * 闲着的两只近到应有间距的这么多才开始挪开，一挪就挪到应有的间距。比停在同伴跟前的距离（PEER_HOP_START）近：
+ * 同伴只是走到旁边、或换了个宽一点的姿势，坐着的不用起身
+ */
+const EDGE_AWAY_RATIO = 0.8;
 /** 在脚下这块台面上从一头滑翔到另一头，至少要隔这么多个身高 */
 const GLIDE_SAME_MIN = 2;
 /**
@@ -321,6 +328,10 @@ export class MotionLocomotion implements LocomotionAdapter {
   #floorStay = false;
   /** 访客点名的技能要去的那块台面：站上去身子会压住字，但一处不压字的都没有。left 是还能在上面站几秒 */
   #crowd: { readonly id: EntityId; left: number } | null = null;
+  /** 正演着访客点名的技能（holdGround）：挤在一起也由同伴让 */
+  #holding = false;
+  /** 正从同伴身边挪开（#repel） */
+  #edging = false;
   /** 站的台面被滚到页头底下、可见区上面多久了（#carriedOff） */
   #carried = 0;
   /** 站的台面是一下跳着滚走的：回到画面里之前不算“刚被滚走” */
@@ -414,7 +425,8 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   /**
    * 沿台面赶路、同伴正站在前面路上：轻轻一跳从它头顶越过去，不从它身上穿过去叠成一团。
-   * 落点在同伴另一边一个间距处、还在脚下这截台面上；跳起来扫过的那一片有字、小字、卡片边就照常走过去
+   * 落点在同伴另一边一个间距处、还在脚下这截台面上。跳起来扫过的那一片有字、小字、卡片边时，自己闲逛的停在同伴跟前、
+   * 不去了；访客点了名的照样跳（从字前面一晃而过，总比从同伴身上慢慢穿过去好）
    */
   #hopOverPeer(anchor: Platform, targetX: number): boolean {
     const s = this.#cur;
@@ -431,21 +443,31 @@ export class MotionLocomotion implements LocomotionAdapter {
       const ahead = (peer.x - s.x) * dir;
       if (ahead <= 0 || ahead > gap * PEER_HOP_START) continue;
       // 起跳点就在它脚边（要从它站的那头跳到别处）：在这儿就起跳，不先挤到它身上
-      if ((targetX - peer.x) * dir < gap * 0.5) return this.#earlyTakeoff(anchor, dir);
+      if ((targetX - peer.x) * dir < gap * 0.5) return this.#earlyTakeoff(anchor, dir) || this.#turnBack();
       const landX = peer.x + dir * gap;
-      if (landX < seg[0] + hw * 0.5 || landX > seg[1] - hw * 0.5) return false;
+      if (landX < seg[0] + hw * 0.5 || landX > seg[1] - hw * 0.5) return this.#turnBack();
       const peerTall = peer.bounds ? peer.bounds.height : h;
       const rise = clamp(peerTall * 0.75, h * 0.5, h * 1.2);
       const bodyAbove = this.#heightPx * this.#scale * this.#paintBox.above;
       const band = { x: Math.min(s.x, landX) - hw, y: anchor.rect.y - rise - bodyAbove, width: Math.abs(landX - s.x) + hw * 2, height: rise + bodyAbove - 1 };
-      if (this.#crowded(band, anchor.id)) return false;
+      if (this.#crowded(band, anchor.id) && this.#turnBack()) return true;
       const sol = solveJump(s.x, s.y, landX, anchor.rect.y, this.#p.gravityPx * this.#scale, rise, Infinity);
       if (!sol) return false;
       s.facing = dir < 0 ? -1 : 1;
       this.#launch(sol.vx, sol.vy, anchor.id, false);
+      if (this.#flight) this.#flight.onlyTarget = true;
       return true;
     }
     return false;
+  }
+
+  /** 自己闲逛时路让同伴挡住了：停下，不去了（返回 true）。访客点名的去处不能算了（返回 false） */
+  #turnBack(): boolean {
+    if (this.#nav?.kind !== 'platform' || this.#nav.stroll !== true) return false;
+    this.#nav = null;
+    this.#path = [];
+    this.#cur.vx = 0;
+    return true;
   }
 
   /** 路线下一步是从这块台面跳到别处、起跳点被同伴占着：从脚下直接跳过去（扫过的那一片挤着字就不跳，照常走） */
@@ -751,7 +773,9 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#roam = null;
     this.#clearPeek();
     this.#releaseHang();
-    return this.#beginNav(target, opts?.anchorRatio ?? 0.5, opts?.preferClimb ?? false, null, opts?.speed === 'run', opts?.viaOffscreen ?? true);
+    const going = this.#beginNav(target, opts?.anchorRatio ?? 0.5, opts?.preferClimb ?? false, null, opts?.speed === 'run', opts?.viaOffscreen ?? true);
+    if (going && this.#nav?.kind === 'platform') this.#nav.stroll = opts?.viaOffscreen === false;
+    return going;
   }
 
   /**
@@ -1003,8 +1027,13 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#sinceScroll = 0;
   }
 
+  holdGround(): void {
+    this.#holding = true;
+  }
+
   /** 把戏演完了：不再赖在压着字的台面上，过一会儿（OFF_WORDS_SEC）就挪开 */
   endOverContent(): void {
+    this.#holding = false;
     if (this.#crowd) this.#crowd.left = 0;
   }
 
@@ -1537,16 +1566,18 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#flight = { targetId: null, thrown };
   }
 
-  /** 空闲时与同台同伴保持 72px × scale：慢慢挪开，不越出台面 */
+  /** 空闲时与同台同伴保持 72px × scale：近到 EDGE_AWAY_RATIO 就慢慢走开，不越出台面。vx 照实报：腿跟着迈，不坐着平移 */
   #repel(anchor: Platform | null): void {
     const s = this.#cur;
-    if (!anchor) return;
+    const near = this.#edging ? 1 : EDGE_AWAY_RATIO;
+    this.#edging = false;
+    if (!anchor || this.#holding) return;
     let push = 0;
     for (const peer of this.#peers) {
       if (!this.#crowds(peer, anchor.id, s.y)) continue;
       const d = s.x - peer.x;
       const spacing = this.#gapTo(peer);
-      if (Math.abs(d) >= spacing) continue;
+      if (Math.abs(d) >= spacing * near) continue;
       // 完全重合时用随机方向打破对称
       const dir = d === 0 ? (this.#random() < 0.5 ? -1 : 1) : Math.sign(d);
       push += dir * (1 - Math.abs(d) / spacing);
@@ -1560,6 +1591,8 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#advanceGait(Math.abs(nx - s.x));
       s.facing = nx < s.x ? -1 : 1;
       s.x = nx;
+      s.vx = v;
+      this.#edging = true;
     }
   }
 
@@ -2141,7 +2174,7 @@ export class MotionLocomotion implements LocomotionAdapter {
   #makeRoom(snap: PageSnapshot, vp: PetWorld['viewport'], anchor: Platform): boolean {
     const s = this.#cur;
     const stacked =
-      this.#floorIsTransit() && this.#crowd === null && !this.#dropped && this.#peek === null && !this.#scrolling() &&
+      this.#floorIsTransit() && this.#crowd === null && !this.#holding && !this.#dropped && this.#peek === null && !this.#scrolling() &&
       this.#peers.some((p) => (p.stance === 'grounded' || p.stance === 'sleeping') && this.#crowds(p, anchor.id, s.y) && Math.abs(p.x - s.x) < this.#gapTo(p) * STACKED_RATIO);
     if (!stacked) {
       this.#stacked = 0;

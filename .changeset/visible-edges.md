@@ -90,3 +90,12 @@
   paint thick bands across the whole box instead.
 - On the window's bottom edge pets stand beside a picture, not in front of it, when there is room for them.
 - A pet strolling around doesn't visit a short ledge that another pet already fills.
+- Pets don't walk through each other. A pet strolling along a ledge under words stops in front of the other one; one that
+  a visitor sent somewhere hops over it.
+- A pet doing a trick a visitor asked for stays where the trick belongs, and the other pet steps aside
+  (`LocomotionAdapter.holdGround`, optional). Camouflage used to end up on the wrong card.
+- A seated pet no longer glides sideways when another one comes near. It gets up only when they really are too close, and
+  then it walks.
+- A pet that fell asleep keeps its sleeping pose for as long as it sleeps, instead of standing up with its eyes shut
+  after half a minute.
+- Speech bubbles no longer cut a letter off the end of a word next to them.

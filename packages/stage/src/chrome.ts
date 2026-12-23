@@ -33,6 +33,13 @@ const TAIL_INSET = 22;
  * 跟着宠物走到字上超过它，可省的收起、必说的重挑左右。只留一点余量给描边、投影擦过字框的边角
  */
 const TEXT_COVER_MAX = 0.015;
+/**
+ * 咬住字的一头：横着盖住 BITE_PX 以上、竖着盖住行高的 BITE_TALL 以上，就看得出少了一个字母。面积再小也按气泡面积的
+ * BITE_SHARE 算：比挪到最边上的代价还大，能挪就挪，挪不开的闲话不说
+ */
+const BITE_PX = 2;
+const BITE_TALL = 0.35;
+const BITE_SHARE = 0.1;
 
 function overlap(a: Box, b: Box): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -186,7 +193,8 @@ export class DefaultChrome implements StageChromeProvider {
     let best = 0;
     let bestCovered = 0;
     let bestCost = Infinity;
-    for (const dx of [0, -reach / 2, reach / 2, -reach, reach]) {
+    for (const at of [0, -0.25, 0.25, -0.5, 0.5, -0.75, 0.75, -1, 1]) {
+      const dx = reach * at;
       const box = this.#place(slotId, ax, ay, w, h, peers, dx, optional);
       const covered = this.#covered(box, keepOff) * area;
       const cost = covered + (reach > 0 ? (Math.abs(dx) / reach) * 0.08 * w * h : 0);
@@ -200,15 +208,17 @@ export class DefaultChrome implements StageChromeProvider {
     return { dx: best, covered: bestCovered / area };
   }
 
-  /** 气泡（连描边和硬投影）压住 keepOff 的面积占自身的比例 */
+  /** 气泡（连描边和硬投影）压住 keepOff 的面积占自身的比例。咬掉一个字母也算实实在在压着字 */
   #covered(box: Box, keepOff: ReadonlyArray<Rect2D>): number {
+    const area = (box.w + RING + DROP) * (box.h + RING + DROP);
     let covered = 0;
     for (const r of keepOff) {
       const ix = Math.min(box.x + box.w + DROP, r.x + r.width) - Math.max(box.x - RING, r.x);
       const iy = Math.min(box.y + box.h + DROP, r.y + r.height) - Math.max(box.y - RING, r.y);
-      if (ix > 0 && iy > 0) covered += ix * iy;
+      if (ix <= 0 || iy <= 0) continue;
+      covered += ix > BITE_PX && iy > r.height * BITE_TALL ? Math.max(ix * iy, area * BITE_SHARE) : ix * iy;
     }
-    return covered / ((box.w + RING + DROP) * (box.h + RING + DROP));
+    return covered / area;
   }
 
   #place(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>, dx: number, optional: boolean): Box {

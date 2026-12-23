@@ -79,7 +79,7 @@ export class ModularPet implements PetModule {
   #world: PetWorld | null = null;
   #ls: LocomotionSnapshot | null = null;
   #mindOut: MindOut | null = null;
-  #pose: { pose: string; expression: string | null; remaining: number } | null = null;
+  #pose: { pose: string; expression: string | null; remaining: number; asleep?: boolean } | null = null;
   #peekTimer = 0;
   #landTimer = 0;
   #wasAirborne = false;
@@ -229,7 +229,8 @@ export class ModularPet implements PetModule {
     }
     if (this.#pose) {
       this.#pose.remaining -= dt;
-      if (this.#pose.remaining <= 0) this.#pose = null;
+      // 睡姿睡多久摆多久：到点就收的话，后半夜成了闭着眼站着
+      if (this.#pose.asleep ? !this.#sleeping : this.#pose.remaining <= 0) this.#pose = null;
     }
 
     // 5. 姿态解析与合成
@@ -525,7 +526,7 @@ export class ModularPet implements PetModule {
         if (world) this.#runner.cast({ skillId: decision.skillId, targetId: decision.targetPlatformId, origin: 'auto' }, world, snapshot, loco);
         break;
       case 'sleep':
-        this.#pose = { pose: this.#styled('sleep', snapshot, loco), expression: 'sleepy', remaining: 30 };
+        this.#pose = { pose: this.#styled('sleep', snapshot, loco), expression: 'sleepy', remaining: 0, asleep: true };
         this.#sleeping = true;
         break;
     }
@@ -600,7 +601,7 @@ export class ModularPet implements PetModule {
     if (asleep) {
       this.#runner.abort();
       this.#intent = 'sleep';
-      this.#pose = { pose: this.#styled('sleep'), expression: 'sleepy', remaining: 600 };
+      this.#pose = { pose: this.#styled('sleep'), expression: 'sleepy', remaining: 0, asleep: true };
       this.#sleeping = true;
       this.#mind.sleep?.();
     } else {
@@ -633,6 +634,8 @@ export class ModularPet implements PetModule {
     if (ls.stance === 'airborne') return Math.hypot(ls.vx, ls.vy) > 1200 ? 'thrown' : ls.vy < 0 ? 'jump' : 'fall';
     if (this.#landTimer > 0) return 'land';
     if (ls.peekOccluderId !== null) return 'peek';
+    // 睡着时被同伴轻轻挤开一点：接着睡，不闭着眼起来走
+    if (this.#sleeping && this.#pose?.asleep && !ls.inTransit) return this.#pose.pose;
     if (Math.abs(ls.vx) > 150) return 'run';
     if (Math.abs(ls.vx) > 5) return 'walk';
     return this.#pose?.pose ?? 'idle';

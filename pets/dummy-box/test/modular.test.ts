@@ -355,6 +355,37 @@ describe('按场合挑姿态与随台面变色', () => {
     pet.unmount();
   });
 
+  it('自己睡下的，睡多久睡姿就摆多久，不到半分钟就闭着眼站起来；叫醒了就收', async () => {
+    class DozeMind extends BoxMind {
+      doze: 'yes' | 'done' | 'no' = 'no';
+      override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+        const out = super.step(dt, ctx);
+        const now = this.doze === 'yes';
+        if (now) this.doze = 'done';
+        return { ...out, decision: now ? { type: 'sleep' } : null };
+      }
+    }
+    const mind = new DozeMind();
+    let puppet: SpyPuppet | null = null;
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills: [], createMind: () => mind, createPuppet: () => (puppet = new SpyPuppet({ character: DUMMY_CHARACTER })) });
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    await run(pet, fw, 0.3);
+    mind.doze = 'yes';
+    await run(pet, fw, 1);
+    const spy = puppet as SpyPuppet | null;
+    if (!spy) throw new Error('puppet not created');
+    const asleep = spy.inputs.at(-1)?.pose;
+    expect(asleep).not.toBe('idle');
+    await run(pet, fw, 45);
+    expect(fw.lastState().stance).toBe('sleeping');
+    expect(spy.inputs.at(-1)?.pose).toBe(asleep);
+    expect(pet.onDirectorCommand({ type: 'rest', asleep: false }, fw.world)).toBe(true);
+    await run(pet, fw, 3);
+    expect(spy.inputs.at(-1)?.pose).not.toBe(asleep);
+    pet.unmount();
+  });
+
   it('给访客演技能时大脑决定睡下：这一下没采纳，就叫大脑别当自己睡着了', async () => {
     class SleepyMind extends QuietMind {
       woken = 0;

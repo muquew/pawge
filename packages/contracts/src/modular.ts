@@ -100,7 +100,9 @@ export interface LocomotionAdapter {
     platformId: EntityId,
     opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined; readonly viaOffscreen?: boolean | undefined; readonly overContent?: boolean | undefined },
   ): boolean;
-  /** 访客点名的技能演完了（可选）：overContent 的许可到此为止，还站在压着字的地方就自己挪开。没有许可时什么也不做 */
+  /** 访客点名的技能开演了（可选）：到 endOverContent 为止站定不让位，和同伴挤在一起时由同伴走开（不然戏会演到别的台面上去） */
+  holdGround?(): void;
+  /** 访客点名的技能演完了（可选）：holdGround 到此为止，overContent 的许可也到此为止，还站在压着字的地方就自己挪开。没有许可时什么也不做 */
   endOverContent?(): void;
   enterPeek(occluderId: EntityId): boolean;
   exitPeek(): void;

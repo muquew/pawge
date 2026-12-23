@@ -1203,6 +1203,73 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(left).toBeLessThanOrEqual(1);
     });
 
+    // 一条长线，上面整行字（同伴头顶过不去），两头各通一处
+    const underWords = (): { snap: PageSnapshot; left: MotionLocomotion; still: PetPeerInfo } => {
+      const line = platform('line', { x: 200, y: 600, width: 700, height: 2 }, { climbLeft: false, climbRight: false });
+      const far = platform('far', { x: 960, y: 640, width: 250, height: 40 }, { climbLeft: false, climbRight: false });
+      const words = platform('words', { x: 200, y: 470, width: 700, height: 40 }, { semantic: 'text', perch: 'never', walkableSegments: [], climbLeft: false, climbRight: false });
+      const snap = createSnapshot({ platforms: [ground, line, far, words], walls: [] });
+      const [left] = two();
+      standOn(left, snap, 'line');
+      left.moveToPoint(300);
+      runUntil(left, snap, viewportFor(snap), (s) => !s.inTransit, { maxSec: 5 });
+      return { snap, left, still: { ...peer('b', left.getState()), x: 550, stance: 'grounded', anchorPlatformId: id('line') } };
+    };
+    // 站在同一条线上时离同伴最近多少
+    const nearest = (l: MotionLocomotion, snap: PageSnapshot, still: PetPeerInfo, sec: number): number => {
+      let near = Infinity;
+      for (let f = 0; f < 60 * sec; f++) {
+        const s = l.step(1 / 60, snap, [still], viewportFor(snap));
+        if (s.stance === 'grounded' && s.anchorPlatformId === id('line')) near = Math.min(near, Math.abs(s.x - still.x));
+      }
+      return near;
+    };
+
+    it('同伴挡在路上、头顶上是一行字：自己闲逛的停在它跟前不去了，不从它身上穿过去', () => {
+      const { snap, left, still } = underWords();
+      expect(left.navigateToPlatform(id('far'), { viaOffscreen: false })).toBe(true);
+      expect(nearest(left, snap, still, 8)).toBeGreaterThan(60);
+      expect(left.getState()).toMatchObject({ anchorPlatformId: id('line'), inTransit: false });
+      expect(left.getState().x).toBeLessThan(still.x);
+    });
+
+    it('同样挡着，访客点了名的去处：从同伴头顶跳过去，也不从它身上穿过去', () => {
+      const { snap, left, still } = underWords();
+      expect(left.navigateToPlatform(id('far'))).toBe(true);
+      expect(nearest(left, snap, still, 10)).toBeGreaterThan(60);
+      expect(left.getState().anchorPlatformId).toBe(id('far'));
+    });
+
+    it('同伴只是走到旁边：坐着的不动；真挤上来了才走开，走的时候腿在迈', () => {
+      const { snap, left, still } = underWords();
+      const x = left.getState().x;
+      nearest(left, snap, { ...still, x: x + 68 }, 2);
+      expect(Math.abs(left.getState().x - x)).toBeLessThan(1);
+      const s = left.step(1 / 60, snap, [{ ...still, x: x + 40 }], viewportFor(snap));
+      expect(s.vx).toBeLessThan(-5);
+      nearest(left, snap, { ...still, x: x + 40 }, 3);
+      expect(left.getState().x).toBeLessThan(x + 40 - 70);
+      expect(left.getState().vx).toBe(0);
+    });
+
+    it('正演着访客点名的技能：挤在一小截上也不走，让的是同伴；演完了照常让', () => {
+      const perch = platform('perch', { x: 600, y: 300, width: 60, height: 40 }, { climbLeft: false, climbRight: false });
+      const shelf = platform('shelf', { x: 200, y: 460, width: 300, height: 30 }, { climbLeft: false, climbRight: false });
+      const pair = two();
+      const alone = createSnapshot({ platforms: [ground, perch], walls: [] });
+      for (const l of pair) standOn(l, alone, 'perch');
+      const [actor, other] = pair;
+      const snap = createSnapshot({ platforms: [ground, perch, shelf], walls: [] });
+      actor.holdGround();
+      const x = actor.getState().x;
+      together(pair, snap, 6);
+      expect(actor.getState()).toMatchObject({ anchorPlatformId: id('perch'), x });
+      expect(other.getState().anchorPlatformId).not.toBe(id('perch'));
+      actor.endOverContent();
+      const back = { ...peer('b', actor.getState()), anchorPlatformId: id('perch') };
+      expect(runUntil(actor, snap, viewportFor(snap), (s) => s.anchorPlatformId === id('shelf'), { maxSec: 8, peers: [back] }).ok).toBe(true);
+    });
+
     it('同伴站着的一小截容不下两只：自己闲逛不去凑，访客点名的照去', () => {
       const small = platform('small', { x: 520, y: 500, width: 90, height: 30 }, { climbLeft: false, climbRight: false });
       const wide = platform('wide', { x: 200, y: 640, width: 700, height: 40 }, { climbLeft: false, climbRight: false });

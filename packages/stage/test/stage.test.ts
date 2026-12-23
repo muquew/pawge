@@ -522,6 +522,10 @@ describe('DefaultChrome 气泡避开正文', () => {
       expect(left + tailX).toBeCloseTo(400, 5);
       chrome.moveBubble('s', 430, 300);
       expect(parseFloat(moved.style.left)).toBeCloseTo(left + 30, 5);
+      // 只咬住行尾一个字母（面积不到气泡的 2%）：也挪开，不让人少看一个字母
+      const word = { x: 250, y: 252, width: 94, height: 10 };
+      chrome.showBubble({ slotId: 's', anchorX: 400, anchorY: 300, text: '我在下面陪你读', theme: 'light', durationMs: 0, keepOff: [word] }, []);
+      expect(parseFloat(layer.querySelector<HTMLElement>('.pawge-bubble')?.style.left ?? 'NaN') - 1.5).toBeGreaterThanOrEqual(word.x + word.width - 2);
       // 两边都是字、哪儿都盖得住：留在默认位置
       chrome.showBubble({ slotId: 's', anchorX: 400, anchorY: 300, text: '我在下面陪你读', theme: 'light', durationMs: 0, keepOff: [{ x: 0, y: 240, width: 800, height: 24 }] }, []);
       const stay = layer.querySelector<HTMLElement>('.pawge-bubble');

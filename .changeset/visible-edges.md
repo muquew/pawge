@@ -48,3 +48,9 @@
 - The highlighter leaves button labels alone.
 - Checking edges is spread over idle slices and backs off on pages that change all the time, so one scan stays within
   its budget on slower engines.
+- A pet no longer stays with its head cut off by a sticky header or the top of the window. Ledges without room for its
+  head are not places to go, and a pet left on one by a scroll runs out to a clear place or leaves until the page moves.
+- After a trick a visitor picked, the pet steps off any words it had to stand in front of
+  (`LocomotionAdapter.endOverContent`, optional).
+- Links styled as buttons count as buttons when they only have side padding, and in Safari too.
+- Pressing a pet closes an open pet menu.

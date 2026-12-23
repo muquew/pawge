@@ -142,4 +142,37 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
     expect(segsOf(withHeadroom(boxed, 75, 30), 'rule')).toEqual([]);
     expect(segsOf(withHeadroom(boxed, 75, 30, true), 'rule')).toEqual([[120 + 34, 392]]);
   });
+
+  describe('头顶要看得见', () => {
+    const shelfAt = (y: number): ReturnType<typeof platform> => platform('shelf', { x: 0, y, width: 412, height: 60 });
+    const bar = (name: string, x: number, y: number, width: number, height: number): PageSnapshot['occluders'][number] => ({ id: entityId(name), scrollParentId: null, rect: { x, y, width, height }, borderRadius: 0, zOrder: 10, alwaysFront: true });
+
+    it('离窗口顶边不到一个身高的台面不站（只看得见两条腿）；差几像素看不出来，照样站', () => {
+      const at = (y: number): ReadonlyArray<readonly [number, number]> => segsOf(withHeadroom(createSnapshot({ width: 412, platforms: [ground, shelfAt(y)] }), 95, 42), 'shelf');
+      expect(at(57)).toEqual([]);
+      expect(at(91)).toEqual([[0, 412]]);
+    });
+
+    it('吸顶页头、页头下面再贴一条工具栏：从最底下那条的下沿往下量；只盖住半边的，另外半边照样站', () => {
+      const page = (y: number, occluders: PageSnapshot['occluders']): PageSnapshot => ({ ...createSnapshot({ width: 412, platforms: [ground, shelfAt(y)] }), occluders });
+      const header = bar('header', 0, 0, 412, 56);
+      expect(segsOf(withHeadroom(page(120, [header]), 95, 42), 'shelf')).toEqual([]);
+      expect(segsOf(withHeadroom(page(160, [header]), 95, 42), 'shelf')).toEqual([[0, 412]]);
+      expect(segsOf(withHeadroom(page(160, [header, bar('tools', 0, 56, 180, 44)]), 95, 42), 'shelf')).toEqual([[180, 412]]);
+      // 飘在半空的浮层不是页头
+      expect(segsOf(withHeadroom(page(260, [bar('toast', 0, 150, 412, 60)]), 95, 42), 'shelf')).toEqual([[0, 412]]);
+    });
+
+    it('页面比手机屏幕宽、看得见的窗口往下平移了一截：从窗口的顶边量', () => {
+      const base = createSnapshot({ width: 412, platforms: [ground, shelfAt(160)] });
+      expect(segsOf(withHeadroom(base, 95, 42), 'shelf')).toEqual([[0, 412]]);
+      expect(segsOf(withHeadroom({ ...base, viewport: { ...base.viewport, top: 100 } }, 95, 42), 'shelf')).toEqual([]);
+    });
+
+    it('同一份台面、页头刚收起来：重新算，不沿用旧的', () => {
+      const base = createSnapshot({ width: 412, platforms: [ground, shelfAt(120)] });
+      expect(segsOf(withHeadroom({ ...base, occluders: [bar('header', 0, 0, 412, 56)] }, 95, 42), 'shelf')).toEqual([]);
+      expect(segsOf(withHeadroom({ ...base, occluders: [] }, 95, 42), 'shelf')).toEqual([[0, 412]]);
+    });
+  });
 });

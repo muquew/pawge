@@ -46,6 +46,7 @@ export type StyleView = Pick<
   | 'top'
   | 'cursor'
   | 'paddingTop'
+  | 'paddingLeft'
 > & { readonly backdropFilter?: string; readonly webkitTextStroke?: string; readonly webkitBackdropFilter?: string };
 
 export function isRendered(style: StyleView): boolean {
@@ -139,8 +140,9 @@ function isControl(el: Element, style: StyleView): boolean {
     const t = lower(el, 'type');
     return t === 'button' || t === 'submit' || t === 'reset';
   }
-  // 按钮样式的链接：有底色或边框、有内边距、指针手势
-  return tag === 'A' && style.cursor === 'pointer' && hasVisualBox(style) && Number.parseFloat(style.paddingTop) >= 4;
+  // 按钮样式的链接：有底色或边框、有内边距。定高的按钮常常只写左右的内边距；
+  // Safari 里链接的手势算出来是 auto，不能只认 pointer
+  return tag === 'A' && (style.cursor === 'pointer' || el.hasAttribute('href')) && hasVisualBox(style) && Math.max(Number.parseFloat(style.paddingTop), Number.parseFloat(style.paddingLeft)) >= 4;
 }
 
 function hasTextChildren(el: Element): boolean {

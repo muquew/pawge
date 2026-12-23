@@ -1,4 +1,4 @@
-import { SCAN_BUDGET_MS } from './constants.js';
+import { SCAN_BUDGET_MS, SCAN_FRAME_BUDGET_MS } from './constants.js';
 
 /**
  * 空闲时间片调度（蓝图 4.1 第 2 条）：优先 requestIdleCallback；不支持时以“下一帧 rAF 之后的 setTimeout(0)”模拟。
@@ -40,7 +40,7 @@ export class IdleRunner {
         this.#handle = {
           kind: 'timeout',
           id: w.setTimeout(() => {
-            this.#run(SCAN_BUDGET_MS);
+            this.#run(SCAN_FRAME_BUDGET_MS);
           }, 0),
         };
       }),

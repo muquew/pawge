@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { SCAN_BUDGET_MS } from '../src/constants.js';
+import { SCAN_BUDGET_MS, SCAN_FRAME_BUDGET_MS } from '../src/constants.js';
 import { IdleRunner } from '../src/idle.js';
 
-/** 没有 requestIdleCallback 的引擎（蓝图 11.5：旧版 Safari）：以 rAF 之后的 setTimeout(0) 模拟，同样受 8ms 预算约束 */
+/** 没有 requestIdleCallback 的引擎（蓝图 11.5：旧版 Safari）：以 rAF 之后的 setTimeout(0) 模拟，每片排得比 8ms 预算再短一点 */
 describe('IdleRunner 回退', () => {
   it('不支持 requestIdleCallback：下一帧之后的 setTimeout(0) 执行，截止时间为扫描预算；暂停与销毁取消待执行的片', async () => {
     const calls: string[] = [];
@@ -34,7 +34,8 @@ describe('IdleRunner 回退', () => {
     runner.schedule();
     await new Promise((r) => setTimeout(r, 120));
     expect(calls.slice(0, 2)).toEqual(['raf', 'timeout:0']);
-    expect(deadlines).toEqual([SCAN_BUDGET_MS, SCAN_BUDGET_MS]);
+    expect(deadlines).toEqual([SCAN_FRAME_BUDGET_MS, SCAN_FRAME_BUDGET_MS]);
+    expect(SCAN_FRAME_BUDGET_MS).toBeLessThan(SCAN_BUDGET_MS);
     expect(runner.scheduled).toBe(false);
 
     runner.schedule();

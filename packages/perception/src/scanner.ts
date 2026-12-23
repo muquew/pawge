@@ -32,7 +32,7 @@ import {
   NEAR_VIEWPORT_RATIO,
   NESTED_TOP_SNAP_PX,
 } from './constants.js';
-import { fullyPainted, showsBox, underneath, type Under } from './edges.js';
+import { fullyPainted, newProgress, showsBox, underneath, type Under } from './edges.js';
 import { recomputeClip, type Entity, type Ink, type PlatformInfo, type Scroller } from './model.js';
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'HEAD', 'TITLE', 'BASE', 'SOURCE', 'TRACK', 'PARAM', 'BR', 'WBR', 'OPTION', 'OPTGROUP', 'DATALIST', 'MAP', 'AREA', 'SLOT']);
@@ -662,7 +662,7 @@ export class Scanner {
     let e = this.#w.byElement.get(el);
     if (!e) {
       const id = this.#w.registrar.register(el);
-      e = { id, foot: false, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, bareText: null, bareLoose: false, occluder: null, avoid: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: { key: '', seen: [] }, near: true, dirty: false, seenPass: this.#pass, stickyHost };
+      e = { id, foot: false, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, bareText: null, bareLoose: false, occluder: null, avoid: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), near: true, dirty: false, seenPass: this.#pass, stickyHost };
       this.#w.byElement.set(el, e);
       this.#w.entities.set(id, e);
       this.#w.observe(el);
@@ -693,7 +693,7 @@ export class Scanner {
     if (!e || e.scrollParent !== scroller) {
       if (e) e.scrollParent?.entities.delete(e);
       const id = `${this.#w.registrar.register(el)}${FOOT_SUFFIX}` as EntityId;
-      e = { id, foot: true, ref: new WeakRef(el), scrollParent: scroller, layout: footOf(r), fixed: false, sticky: false, platform: null, bareText: null, bareLoose: false, occluder: null, avoid: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: { key: '', seen: [] }, near: true, dirty: false, seenPass: this.#pass, stickyHost: null };
+      e = { id, foot: true, ref: new WeakRef(el), scrollParent: scroller, layout: footOf(r), fixed: false, sticky: false, platform: null, bareText: null, bareLoose: false, occluder: null, avoid: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), near: true, dirty: false, seenPass: this.#pass, stickyHost: null };
       this.#w.feet.set(el, e);
       this.#w.observe(el);
     }

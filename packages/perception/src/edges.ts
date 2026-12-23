@@ -40,12 +40,22 @@ export interface VisibleEdges {
 
 /**
  * 一个元素核对到哪一点了。问浏览器“这一点叠着什么”不便宜（低端手机、Safari 上一整个元素要好几毫秒），
- * 一片时间不够就停在这儿，下一片接着问。`key` 是取点的位置：框变了、露出的范围变了就从头来
+ * 一片时间不够就停在这儿，下一片接着问。`key` 是取点的位置：框变了、露出的范围变了就从头来。
+ * `last` 是上一回问完的答案：框没变时每回只抽查其中三分之一（`turn` 轮着来），有一处变了才整个重问
  */
 export interface ProbeProgress {
   key: string;
   readonly seen: boolean[];
+  last: { readonly key: string; readonly seen: readonly boolean[] } | null;
+  turn: number;
 }
+
+export function newProgress(): ProbeProgress {
+  return { key: '', seen: [], last: null, turn: 0 };
+}
+
+/** 再核对时每隔这么多点抽一点 */
+export const SAMPLE_EVERY = 3;
 
 type Style = CSSStyleDeclaration;
 
@@ -370,7 +380,8 @@ export class EdgeProbe {
     if (r.bottom - INSIDE_GAP_PX < 0 || r.bottom + OUTSIDE_GAP_PX >= vp.height) return null;
     // 被外层裁掉了，或者图片按比例缩在框里、真正的下沿比框高
     if (r.bottom > clip.y + clip.height + 0.5 || r.bottom - painted.y1 > 3) return { top: [], left: false, right: false };
-    if (this.#fadesOut(el, style)) return { top: [], left: false, right: false };
+    // 接着问上一片没问完的点时不再看一遍
+    if (progress.seen.length === 0 && this.#fadesOut(el, style)) return { top: [], left: false, right: false };
     const inset = cornerInset(borderRadius(style, r.width, r.height));
     const x0 = Math.max(painted.x0 + inset, clip.x, 0);
     const x1 = Math.min(painted.x1 - inset, clip.x + clip.width, vp.width);
@@ -409,10 +420,23 @@ export class EdgeProbe {
       progress.seen.length = 0;
     }
     const seen = progress.seen;
-    for (const p of points.slice(seen.length)) {
-      seen.push(this.#differs(el, style, p.side, p.out, p.inside, p.line));
+    while (seen.length < points.length) {
+      const i = seen.length;
+      const known = progress.last?.key === key ? progress.last.seen[i] : undefined;
+      if (known !== undefined && i % SAMPLE_EVERY !== progress.turn) {
+        seen.push(known);
+        continue;
+      }
+      const p = points[i] as ProbePoint;
+      const now = this.#differs(el, style, p.side, p.out, p.inside, p.line);
+      if (known !== undefined && now !== known) {
+        progress.last = null;
+        seen.length = 0;
+      } else seen.push(now);
       if (seen.length < points.length && late()) return 'more';
     }
+    progress.last = { key, seen: [...seen] };
+    progress.turn = (progress.turn + 1) % SAMPLE_EVERY;
     return seen;
   }
 

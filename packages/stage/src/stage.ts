@@ -175,6 +175,9 @@ export class DomStage implements StageController {
       now: this.#now,
       interactive: () => this.#visible && !this.#modalYield && this.#picking === 0 && this.#viewport.info.pageVisible,
       isChromeTarget: (path) => path.includes(this.#dom.chromeLayer) || path.includes(this.#dom.targetLayer),
+      onPetPress: () => {
+        this.#chrome.closeContextMenu();
+      },
     });
     this.#chrome.mount(this.#dom.chromeLayer);
     this.#layoutChrome(this.#viewport.info);

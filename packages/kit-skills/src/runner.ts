@@ -494,7 +494,10 @@ export class SkillRunner {
   #finish(run: Run, err: unknown): void {
     if (run.settled) return;
     run.settled = true;
-    if (run.origin === 'user') this.#lastUserEnd = this.#t;
+    if (run.origin === 'user') {
+      this.#lastUserEnd = this.#t;
+      this.#loco.endOverContent?.();
+    }
     const aborted = run.controller.signal.aborted;
     if (!aborted) run.controller.abort();
     // 停在“走过去”这一步就收场的（到不了目标、目标没了）：什么也没演，不能报“演完了”

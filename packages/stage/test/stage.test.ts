@@ -222,6 +222,18 @@ describe('穿透输入管线（蓝图 3.3）', () => {
     s.stage.dispose();
   });
 
+  it('菜单开着时按住另一只宠物：菜单关掉，不留在页面上', () => {
+    const s = makeStage({ chrome: new DefaultChrome() }, (x) => (x > 100 ? 'slot-0' : null));
+    s.stage.allocateSlotSurfaces('slot-0', 'canvas2d');
+    s.stage.openMenu(10, 10, [{ id: 'a', label: 'A', onSelect: () => undefined }], { theme: 'light', via: 'pointer' });
+    const menu = (): Element | null => s.stage.hostElement.shadowRoot?.querySelector('[role="menu"]') ?? null;
+    expect(menu()).not.toBeNull();
+    pointer('pointerdown', { clientX: 200, clientY: 200 });
+    expect(menu()).toBeNull();
+    pointer('pointerup', { clientX: 200, clientY: 200 });
+    s.stage.dispose();
+  });
+
   it('右键宠物：请求菜单，浏览器原生菜单被吞掉', () => {
     const s = makeStage({}, () => 'slot-0');
     pointer('pointerdown', { clientX: 50, clientY: 60, button: 2 });

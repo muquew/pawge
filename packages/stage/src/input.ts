@@ -12,6 +12,8 @@ export interface InputDeps {
   readonly interactive: () => boolean;
   /** 菜单是否打开、某个节点是否属于舞台浮层（按在浮层上的事件不做宠物命中） */
   readonly isChromeTarget: (path: ReadonlyArray<EventTarget>) => boolean;
+  /** 按在了宠物上：这一下不再往下传，菜单自己听不见，由这里关掉开着的菜单 */
+  readonly onPetPress: () => void;
 }
 
 interface Swallow {
@@ -217,6 +219,7 @@ export class InputPipeline {
     e.stopImmediatePropagation();
     this.#swallow = { pointerId: e.pointerId, mousedownPending: true, endedAt: null };
     this.hover.leave(x, y);
+    this.#d.onPetPress();
     this.gestures.down({ pointerId: e.pointerId, x, y, t: this.#d.now(), kind: kindOf(e), button: e.button }, slotId);
     if (this.gestures.activePointerId === null) this.#swallow.endedAt = this.#d.now(); // 右键菜单等不形成序列
   }

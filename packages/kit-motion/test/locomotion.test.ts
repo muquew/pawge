@@ -1204,6 +1204,21 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(l.navigateToPlatform(id('shelf'))).toBe(true);
     });
 
+    it('访客点名的把戏演完了：不等站够那十几秒，几秒里就从字前面挪开', () => {
+      const roomy = createSnapshot({ platforms: [ground, words('a', 250), platform('card', { x: 200, y: 330, width: 700, height: 60 }), platform('shelf', { x: 200, y: 620, width: 700, height: 30 })], walls: [] });
+      const vp = viewportFor(roomy);
+      const left = (done: boolean): number => {
+        const l = official();
+        standOn(l, roomy, 'shelf');
+        expect(l.navigateToPlatform(id('card'), { overContent: true })).toBe(true);
+        expect(runUntil(l, () => roomy, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('card') && !s.inTransit, { maxSec: 8 }).ok).toBe(true);
+        if (done) l.endOverContent();
+        return runUntil(l, () => roomy, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId !== id('card'), { maxSec: 30 }).frames / 60;
+      };
+      expect(left(false)).toBeGreaterThan(10);
+      expect(left(true)).toBeLessThan(5);
+    });
+
     it('连窗口下沿也整条贴着字：不站在屏幕底边正中的字上，先在画外等，滚到有地方了再进来', () => {
       const covered = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { walkableSegments: [], semantic: 'edge', isFixed: true });
       const full = createSnapshot({ platforms: [covered, words('a', 250), words('b', 420), words('c', 760)], walls: [] });
@@ -1922,6 +1937,55 @@ describe('MotionLocomotion：漫游离场与入场（蓝图 6.2）', () => {
       const top = own();
       top.spawn(createSnapshot({ platforms: [ground], walls: [], scrollY: 0 }), [], vp);
       expect(runUntil(top, at(0), vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === ground.id, { maxSec: 6 }).ok).toBe(true);
+    });
+
+    it('滚动停下后脚下的卡片离页头不到一个身高、别处又没有台面：不一直只露着两条腿，跳到窗口下沿', () => {
+      const header = { id: id('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 1280, height: 56 }, borderRadius: 0, zOrder: 10, alwaysFront: true };
+      const at = (y: number, scrollY: number): PageSnapshot => ({ ...createSnapshot({ platforms: [ground, platform('card', { x: 300, y, width: 500, height: 200 })], walls: [], scrollY }), occluders: [header] });
+      const vp = viewportFor(at(400, 1000));
+      const cutFor = (l: MotionLocomotion): number => {
+        let cut = 0;
+        for (let i = 0; i < 60 * 8; i++) {
+          const s = l.step(1 / 60, at(100, 1300), [], vp);
+          if (s.stance === 'grounded' && s.anchorPlatformId === id('card')) cut += 1 / 60;
+        }
+        return cut;
+      };
+      const l = own();
+      standOn(l, at(400, 1000), 'card');
+      expect(cutFor(l)).toBeLessThan(2.5);
+      expect(l.getState().anchorPlatformId).toBe(ground.id);
+    });
+
+    it('脚下的线刚露出页头、画面里别处全是字：不只露着两条腿一直挂在页头下面，先离开，滚到有地方再回来', () => {
+      const header = { id: id('header'), scrollParentId: null, rect: { x: 0, y: 0, width: 1280, height: 56 }, borderRadius: 0, zOrder: 10, alwaysFront: true };
+      const text = platform('text', { x: 0, y: 150, width: 1280, height: 650 }, { walkableSegments: [], semantic: 'text', framed: false, climbLeft: false, climbRight: false });
+      const floor = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { walkableSegments: [], semantic: 'edge', isFixed: true });
+      // 离页头下沿不到 40px 的那条线，感知已经把能站的段切掉了
+      const line = (y: number, segs?: Array<[number, number]>): ReturnType<typeof platform> => platform('line', { x: 0, y, width: 1280, height: 1 }, { semantic: 'media', climbLeft: false, climbRight: false, ...(segs ? { walkableSegments: segs } : {}) });
+      const at = (scrollY: number, ...ps: Array<ReturnType<typeof platform>>): PageSnapshot => ({ ...createSnapshot({ platforms: [floor, ...ps], walls: [], scrollY }), occluders: [header] });
+      const before = at(1000, line(400));
+      const after = at(1320, line(80, []), text);
+      const vp = viewportFor(before);
+      const l = own();
+      standOn(l, before, 'line');
+      let legs = 0;
+      for (let i = 0; i < 60 * 8; i++) {
+        const s = l.step(1 / 60, after, [], vp);
+        if (s.stance === 'grounded' && s.y > 56 && s.y < 100) legs += 1 / 60;
+      }
+      expect(legs).toBeLessThan(3);
+      expect(l.getState().stance === 'grounded' && l.getState().y < 800).toBe(false);
+      expect(runUntil(l, before, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('line'), { maxSec: 4 }).ok).toBe(true);
+    });
+
+    it('访客点名去的台面离窗口顶边不到一个身高：不答应去（站过去也看不见脸）', () => {
+      const full = createSnapshot({ platforms: [ground, card, platform('menu', { x: 700, y: 57, width: 400, height: 40 })], walls: [] });
+      const l = own();
+      standOn(l, full, 'card');
+      const r = l.navigateToPlatform(id('menu'), { overContent: true });
+      const s = runUntil(l, full, viewportFor(full), (q) => q.anchorPlatformId === id('menu') && !q.inTransit, { maxSec: 6 });
+      expect([r, s.ok]).toEqual([false, false]);
     });
   });
 });

@@ -20,17 +20,19 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
       <h2 id="h">A heading here</h2>
       <p id="para" style="width:400px">Some paragraph text that is long enough.</p>
       <button id="btn" style="width:120px;height:36px">Go</button>
+      <a id="cta" href="#x" style="display:inline-flex;align-items:center;height:48px;padding:0 26px;border-radius:24px;background:#111;color:#fff;cursor:auto">Get started</a>
       <pre id="code" style="width:300px;height:60px">const a = 1;</pre>
       <img id="img" width="120" height="80" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
       <div style="background:#2b5fb4;padding:20px"><div id="glass" style="width:200px;height:80px;background:rgba(255,255,255,0.4)">glass</div></div>
       <div id="decl" data-pawge-material="code" style="${CARD}">declared</div>`);
     r = rig();
-    await r.until((s) => s.platforms.length >= 9 && r?.platformOf($('#decl')) !== undefined);
+    await r.until((s) => s.platforms.length >= 10 && r?.platformOf($('#decl')) !== undefined);
     const pick = (id: string) => r?.platformOf($(id));
     expect(pick('#card')).toMatchObject({ semantic: 'text', material: 'paper', materialSource: 'inferred', borderRadius: 8 });
     expect(pick('#h')).toMatchObject({ semantic: 'heading', material: 'paper' });
     expect(pick('#para')).toMatchObject({ semantic: 'text', material: 'paper' });
     expect(pick('#btn')).toMatchObject({ semantic: 'control', material: 'control' });
+    expect(pick('#cta')).toMatchObject({ semantic: 'control', material: 'control' });
     expect(pick('#code')).toMatchObject({ semantic: 'code', material: 'code' });
     expect(pick('#img')).toMatchObject({ semantic: 'media', material: 'media' });
     expect(pick('#glass')).toMatchObject({ material: 'glass' });

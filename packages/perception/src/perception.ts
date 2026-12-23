@@ -18,7 +18,9 @@ import {
   EDGE_RECHECK_MAX_MS,
   EDGE_RECHECK_MS,
   EDGE_SETTLE_MS,
+  EDGE_SHARE_MS,
   EDGE_SLICE_MS,
+  EDGE_SLICE_POINTS,
   EDGE_WAIT_SLICES,
   GROUND_ID,
   GROUND_KEEP_CLEAR_BAND_PX,
@@ -34,7 +36,7 @@ import {
   PEEKING_WORD_PX,
   SCAN_FINISH_RESERVE_MS,
 } from './constants.js';
-import { EdgeProbe, type VisibleEdges } from './edges.js';
+import { EdgeProbe, SAMPLE_EVERY, type VisibleEdges } from './edges.js';
 import { IdleRunner } from './idle.js';
 import { detectModal, type ModalState } from './modal.js';
 import { clipOf, inkBox, inkRects, intersect, recomputeClip, subtractSpan, translateSubtree, visibleSegments, walkableSegments, type Entity, type Scroller } from './model.js';
@@ -137,6 +139,11 @@ export class DomPerception implements PerceptionController {
   #needsSweep = false;
   /** 页面滚过、变过：浮在上面的东西可能盖住或露出了别的台面，画面里的边都要再核对（隔 EDGE_RECHECK_MS 一次） */
   #edgesMoved = false;
+  /** 上一片没核对完、或者没轮上：下一片只核对边，不补扫也不收尾；再下一片照常 */
+  #edgesLeft = false;
+  #edgesTurn = false;
+  /** 每回只抽查三分之一的点（edges.ts）：页面动过之后要连着查这么多回，才算全看过 */
+  #edgesTurns = 0;
   #edgesNext = 0;
   /** 一直在变的页面上，核对了几轮结果都没变就隔得久一点；结果变了、滚过、有东西进出画面就恢复 */
   #edgesEvery = EDGE_RECHECK_MS;
@@ -242,7 +249,7 @@ export class DomPerception implements PerceptionController {
   beginFrame(nowMs: number): PageSnapshot {
     if (this.#disposed || this.#paused) return this.getSnapshot();
     if (this.#shifted && !this.#anyFrozen()) this.#idle.schedule();
-    if (this.#edgesMoved && this.#now() >= Math.max(this.#edgesNext, this.#scrolledAt + EDGE_SETTLE_MS)) this.#idle.schedule();
+    if ((this.#edgesMoved || this.#edgesTurns > 0) && this.#now() >= Math.max(this.#edgesNext, this.#scrolledAt + EDGE_SETTLE_MS)) this.#idle.schedule();
     this.#syncScroll();
     if (this.#scrolled) {
       this.#scrolled = false;
@@ -614,20 +621,21 @@ export class DomPerception implements PerceptionController {
       if (this.#now() >= scanDeadline) break;
       if (e.dirty && e.near) this.#scanner.remeasure(e);
     }
-    let more = this.#scanner.step(scanDeadline);
+    this.#edgesTurn = this.#edgesLeft && !this.#edgesTurn;
+    let more = this.#edgesTurn || this.#scanner.step(scanDeadline);
     if (!more && this.#lookAround && this.#now() < scanDeadline) {
       this.#lookAround = this.#scanner.lookAround(this.#viewportSize(), scanDeadline);
       more = this.#scanner.step(scanDeadline);
     }
-    const edgesLeft = this.#probeEdges(Math.min(scanDeadline, t0 + EDGE_SLICE_MS), this.#entities.values());
     if (!more) this.#finishPending = true;
     // 收尾放在本片剩余时间里做；不够就留到下一片
-    if (this.#finishPending && this.#now() < deadline - SCAN_FINISH_RESERVE_MS / 2) {
+    if (this.#finishPending && !this.#edgesTurn && this.#now() < deadline - SCAN_FINISH_RESERVE_MS / 2) {
       this.#finishPending = false;
       this.#finishPass();
       // 局部补扫结束后也刷新模态 / 应用型判断（dialog 打开、遮罩插入都只是局部变更）
       if (this.#pageStateDirty) this.#refreshPageState();
     }
+    this.#edgesLeft = this.#probeEdges(Math.min(scanDeadline, t0 + EDGE_SLICE_MS), this.#entities.values(), t0 + (this.#edgesTurn ? EDGE_SLICE_MS : EDGE_SHARE_MS));
     this.#geomVersion++;
     this.#recordScan(this.#now() - t0);
     let pendingDirty = false;
@@ -637,7 +645,7 @@ export class DomPerception implements PerceptionController {
         break;
       }
     }
-    return more || this.#lookAround || edgesLeft || this.#finishPending || pendingDirty || this.#fullRequested || this.#dirtyRoots.size > 0 || this.#degradedAt !== null;
+    return more || this.#lookAround || this.#edgesLeft || this.#finishPending || pendingDirty || this.#fullRequested || this.#dirtyRoots.size > 0 || this.#degradedAt !== null;
   }
 
   /** 上沿在画面里：这一刻核对得出它看不看得见 */
@@ -650,11 +658,12 @@ export class DomPerception implements PerceptionController {
    * 但最多连着让 EDGE_WAIT_SLICES 片。返回还有没有剩下的。
    * 正被借去做动作的元素不核对：那会儿量到的是动作里的样子
    */
-  #probeEdges(deadline: number, among: Iterable<Entity>): boolean {
+  #probeEdges(deadline: number, among: Iterable<Entity>, startBy = deadline): boolean {
     const now = this.#now();
     // 正在滚：只核对刚进画面、还没核对过的；核对过的等停稳了再说（吸顶页头盖住的那一截另有几何判断）
     const scrolling = now < this.#scrolledAt + EDGE_SETTLE_MS;
-    if (!scrolling && this.#edgesMoved && now >= this.#edgesNext) {
+    if (!scrolling && (this.#edgesMoved || this.#edgesTurns > 0) && now >= this.#edgesNext) {
+      this.#edgesTurns = this.#edgesMoved ? SAMPLE_EVERY - 1 : this.#edgesTurns - 1;
       this.#edgesMoved = false;
       const same = !this.#edgesChanged && this.#entities.size === this.#edgesKnown;
       this.#edgesEvery = same ? Math.min(EDGE_RECHECK_MAX_MS, this.#edgesEvery * 2) : EDGE_RECHECK_MS;
@@ -666,15 +675,16 @@ export class DomPerception implements PerceptionController {
     } else if (this.#entities.size !== this.#edgesKnown) this.#edgesNext = Math.min(this.#edgesNext, now + EDGE_RECHECK_MS);
     const vp = this.#viewportSize();
     let probe: EdgeProbe | null = null;
+    let asked = 0;
+    const late = (): boolean => ++asked >= EDGE_SLICE_POINTS && this.#now() >= deadline;
     for (const e of among) {
       if (!e.edgesStale || !e.near || e.dirty || !hasEdges(e) || !this.#edgeOnScreen(e, vp.height) || this.#leases.isFrozen(e.id)) continue;
       if (e.edges === null ? now - e.edgesAt < EDGE_RECHECK_MS : scrolling) continue;
-      if (this.#now() >= deadline && (probe !== null || ++this.#edgesWaited <= EDGE_WAIT_SLICES)) return true;
+      if (probe !== null ? asked >= EDGE_SLICE_POINTS && this.#now() >= deadline : this.#now() >= startBy && ++this.#edgesWaited <= EDGE_WAIT_SLICES) return true;
       const el = e.ref.deref();
       if (!el?.isConnected) continue;
       probe ??= new EdgeProbe(this.#win, (x) => this.#scanner.styleOf(x), this.#scanner.base);
       this.#edgesWaited = 0;
-      const late = (): boolean => this.#now() >= deadline;
       const edges = e.foot ? probe.foot(el, clipOf(e.scrollParent), vp, e.edgesProgress, late) : probe.probe(el, clipOf(e.scrollParent), vp, e.platform?.boxed ?? true, e.platform?.climbable === true, e.edgesProgress, late);
       if (edges === 'more') return true;
       e.edgesProgress.seen.length = 0;

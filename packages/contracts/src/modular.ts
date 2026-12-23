@@ -100,6 +100,8 @@ export interface LocomotionAdapter {
     platformId: EntityId,
     opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined; readonly viaOffscreen?: boolean | undefined; readonly overContent?: boolean | undefined },
   ): boolean;
+  /** 访客点名的技能演完了（可选）：overContent 的许可到此为止，还站在压着字的地方就自己挪开。没有许可时什么也不做 */
+  endOverContent?(): void;
   enterPeek(occluderId: EntityId): boolean;
   exitPeek(): void;
   hop(impulseVy?: number, vx?: number): void;

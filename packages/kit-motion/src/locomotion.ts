@@ -3,7 +3,7 @@ import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, FIXED_DT, JUMP_CLEARANCE_RATIO, MAX_THROW_SPEED, MOTION_PARAMS, type MotionParams } from './params.js';
 import { planPath, solveJump, THROUGH_HOP_RATIO, WALL_LEAP_CLEARANCE_RATIO, WALL_LEAP_RISE_RATIO, type PathStep } from './planner.js';
 import { reservePerch, SmartSpawnSolver } from './spawn.js';
-import { findPlatform, isBox, isWords, nearestStandX, segmentAt, standable, surfaceBelow, surfacesOf, withHeadroom, wordRects, type Platform } from './surfaces.js';
+import { findPlatform, HEAD_CUT_PX, headerStack, isBox, isWords, nearestStandX, segmentAt, standable, surfaceBelow, surfacesOf, withHeadroom, wordRects, type Platform } from './surfaces.js';
 
 export interface MotionLocomotionOptions {
   /** CharacterSpec.heightPx（scale = 1 时的站立高度） */
@@ -976,6 +976,11 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#sinceScroll = 0;
   }
 
+  /** 把戏演完了：不再赖在压着字的台面上，过一会儿（OFF_WORDS_SEC）就挪开 */
+  endOverContent(): void {
+    if (this.#crowd) this.#crowd.left = 0;
+  }
+
   /** 访客点名去的那块压着字的台面：站在上面的时间一点点用掉 */
   #trackCrowd(dt: number): void {
     const s = this.#cur;
@@ -998,7 +1003,8 @@ export class MotionLocomotion implements LocomotionAdapter {
   /** 宽敞视图里把这一块换回原样的台面 */
   #withCrowd(clear: PageSnapshot, page: PageSnapshot, id: EntityId): PageSnapshot {
     const raw = findPlatform(page, id);
-    if (raw === null || clear === page) return clear;
+    // 顶上不够高的照样不去：访客点了也只看得见两条腿
+    if (raw === null || clear === page || this.#headUnder(raw.rect.x + raw.rect.width / 2, raw.rect.y)) return clear;
     return { ...clear, platforms: clear.platforms.map((p) => (p.id === id ? raw : p)) };
   }
 
@@ -1189,9 +1195,8 @@ export class MotionLocomotion implements LocomotionAdapter {
    * 只认贴着窗口顶边的那一条的话，站的卡片滑到第二条后面，宠物会一直躲在那儿不出来
    */
   #frontBottom(x: number): number | null {
-    const front = (this.#page?.occluders ?? []).filter((o) => o.alwaysFront && x >= o.rect.x && x <= o.rect.x + o.rect.width).sort((a, b) => a.rect.y - b.rect.y);
     let bottom: number | null = null;
-    for (const o of front) if (o.rect.y <= (bottom ?? 0) + 1) bottom = Math.max(bottom ?? 0, o.rect.y + o.rect.height);
+    for (const h of this.#page ? headerStack(this.#page) : []) if (x >= h.x0 && x <= h.x1) bottom = Math.max(bottom ?? h.bottom, h.bottom);
     return bottom;
   }
 
@@ -1210,10 +1215,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     return front !== null && y <= front;
   }
 
-  /** 站在 (x, y) 时画出来的身子顶上伸进了吸顶页头（总在前、贴着视口顶边的遮挡物）底下 */
+  /** 站在 (x, y) 时画出来的身子顶上伸进了吸顶页头（总在前、贴着视口顶边的遮挡物）底下，或伸出了窗口顶边：看不见脸 */
   #headUnder(x: number, y: number): boolean {
-    const front = this.#frontBottom(x);
-    return front !== null && y - this.#heightPx * this.#scale * this.#paintBox.above < front;
+    const ceiling = Math.max(this.#page?.viewport.top ?? 0, this.#frontBottom(x) ?? -Infinity);
+    return y - this.#heightPx * this.#scale * this.#paintBox.above + HEAD_CUT_PX < ceiling;
   }
 
   /** x 差一点没落在台面的可走区段上（半个身宽以内）：挪进去之后的 x；差得远就是 null */
@@ -2314,7 +2319,11 @@ export class MotionLocomotion implements LocomotionAdapter {
     } else if (lost && s.stance === 'airborne') this.#standOnFloor(snap, vp, putDown);
     else if (this.#floorIsTransit() && (this.#floorEntry(snap, vp) || this.#squeezeIn(vp))) {
       if (this.#nav?.kind === 'platform') this.#nav.enter = false;
-    } else this.#gaveWay = false; // 这回没找到地方：下回照样先让一让
+    } else {
+      this.#gaveWay = false; // 这回没找到地方：下回照样先让一让
+      // 只露着两条腿、画面里又哪儿都去不了：掉出画等着，不一直那样挂在页头下面。访客点名要它来的先站着
+      if (underFront && s.stance === 'grounded' && !this.#behindHeader(s.x, s.y) && this.#floorIsTransit() && this.#crowd === null) this.#sinkOut();
+    }
   }
 
   /**
@@ -2402,8 +2411,9 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#downRefused = true;
       return false;
     }
-    // 头顶被切掉一截、脚还站得稳：挪到近处整个看得见的台面上，挪不过去就先站着（不从站得好好的卡片上掉下去）
-    if (headOnly) return this.#walkBackIn(snap, vp, false);
+    // 头顶被切掉一截、脚还站得稳：挪到近处整个看得见的台面上；挪不过去就跳到窗口下沿、或先离开画面，
+    // 不一直只露着两条腿。访客点名要它来的先站着
+    if (headOnly) return this.#floorIsTransit() && this.#crowd === null ? this.#moveAway(snap, vp) : this.#walkBackIn(snap, vp, false);
     if (!above && this.#nav?.kind !== 'platform' && this.#walkBackIn(snap, vp, false)) return true;
     // 正下方不远处没有接得住的：先跟着台面待在页头底下，等看门狗、大脑挪它，不一路掉过半个屏幕
     if (this.#nav?.kind !== 'platform' && !this.#shortDropBelow(snap, vp)) {
@@ -2568,8 +2578,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
     cands.sort((a, b) => a.d - b.d);
     const onFloor = findPlatform(snap, s.anchor)?.semantic === 'edge';
+    // 只露着半截身子走出来：跑着去，不在页头底下慢慢踱半分屏
+    const hurry = !onFloor && this.#headUnder(s.x, s.y);
     for (const c of cands.slice(0, 4)) {
-      if (this.#beginNav(c.platform, 0.5, false, c.x, false, false)) return true;
+      if (this.#beginNav(c.platform, 0.5, false, c.x, hurry, false)) return true;
     }
     // 规划不通（脚下那截台面被页头那一带切掉了，路线没有起点）：先挑左右三个身高以内的跳下去（差不多是正下方）。
     // 站在窗口下沿上的再挑一跳够得着的
@@ -2860,7 +2872,7 @@ export class MotionLocomotion implements LocomotionAdapter {
         const lo = Math.max(a + this.#hw() * 0.5, vis.x + inset);
         const hi = Math.min(b - this.#hw() * 0.5, vis.x + vis.width - inset);
         for (let x = lo; x <= hi; x += this.#hw() * 0.25) {
-          if (this.#underFront(x, y) || this.#onPeer(p.id, y, x) || keep.some((r) => r.x < x + half && r.x + r.width > x - half && r.y < y && r.y + r.height > y - above)) continue;
+          if (this.#headUnder(x, y) || this.#onPeer(p.id, y, x) || keep.some((r) => r.x < x + half && r.x + r.width > x - half && r.y < y && r.y + r.height > y - above)) continue;
           const cover = this.#coverAt(x, y, near);
           const cost = cover * 10 + (bottom - y) / vis.height + (this.#peerTaken(p.id, y, x) ? 1 : 0);
           if (cover <= COVER_OK && (!best || cost < best.cost)) best = { id: p.id, x, y, cost };

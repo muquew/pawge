@@ -97,6 +97,23 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
     expect(r.ready('b')).toBe(true);
   });
 
+  it('访客点播的技能一演完就告诉运动层：准它站在字前面的许可到此为止；它自己演的没有这个许可', async () => {
+    const r = rig([testSkill('a')]);
+    let ended = 0;
+    r.loco.endOverContent = () => {
+      ended++;
+    };
+    r.cast({ skillId: 'a', origin: 'auto' });
+    await r.run(1.2);
+    expect(ended).toBe(0);
+    await r.run(60);
+    expect(r.cast({ skillId: 'a', origin: 'user' })).toBe('started');
+    await r.run(0.5);
+    expect(ended).toBe(0);
+    await r.run(0.7);
+    expect(ended).toBe(1);
+  });
+
   it(`刚上场的 ${String(FIRST_AUTO_SEC)}s 里不自己演（页面一打开不同时折纸飞机、变色）；点播照常`, async () => {
     const r = rig([testSkill('a'), testSkill('b')], { firstAutoSec: FIRST_AUTO_SEC });
     expect(r.ready('a')).toBe(false);

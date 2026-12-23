@@ -21,6 +21,7 @@ import {
   EDGE_SHARE_MS,
   EDGE_SLICE_MS,
   EDGE_SLICE_POINTS,
+  EDGE_TURN_EVERY,
   EDGE_WAIT_SLICES,
   GROUND_ID,
   GROUND_KEEP_CLEAR_BAND_PX,
@@ -35,6 +36,9 @@ import {
   STORM_SUSTAIN_MS,
   PEEKING_WORD_PX,
   SCAN_FINISH_RESERVE_MS,
+  SCAN_FRAME_BUDGET_MS,
+  SCAN_HURRY_BUDGET_MS,
+  SCAN_HURRY_MS,
 } from './constants.js';
 import { EdgeProbe, SAMPLE_EVERY, type VisibleEdges } from './edges.js';
 import { IdleRunner } from './idle.js';
@@ -142,6 +146,11 @@ export class DomPerception implements PerceptionController {
   /** 上一片没核对完、或者没轮上：下一片只核对边，不补扫也不收尾；再下一片照常 */
   #edgesLeft = false;
   #edgesTurn = false;
+  /** 上一回专门核对边之后又过了几片 */
+  #edgesSkipped = 0;
+  #fullAt = -Infinity;
+  /** 画面里还有一次都没核对过边的：它们还不在快照里，先看它们 */
+  #edgesFresh = false;
   /** 每回只抽查三分之一的点（edges.ts）：页面动过之后要连着查这么多回，才算全看过 */
   #edgesTurns = 0;
   #edgesNext = 0;
@@ -227,7 +236,7 @@ export class DomPerception implements PerceptionController {
         if (gone) this.#geomVersion++;
       },
     });
-    this.#idle = new IdleRunner(win, this.#now, (deadline) => this.#idleTask(deadline));
+    this.#idle = new IdleRunner(win, this.#now, (deadline) => this.#idleTask(deadline), () => (this.#hurrying() ? SCAN_HURRY_BUDGET_MS : SCAN_FRAME_BUDGET_MS));
     this.#signals = new SignalTracker(win, this.#now);
     this.#signals.onRouteChange = () => {
       this.#routeEpoch++;
@@ -597,6 +606,11 @@ export class DomPerception implements PerceptionController {
 
   // —— 空闲批处理 ——
 
+  /** 刚打开、刚滚过：画面里的东西还没认全 */
+  #hurrying(): boolean {
+    return (this.#passFresh || this.#edgesFresh || this.#fullRequested || this.#scanner.running) && this.#now() < Math.max(this.#scrolledAt, this.#fullAt) + SCAN_HURRY_MS;
+  }
+
   #idleTask(deadline: number): boolean {
     if (this.#disposed) return false;
     const t0 = this.#now();
@@ -607,6 +621,7 @@ export class DomPerception implements PerceptionController {
       this.#fullRequested = false;
       this.#overlays.clear();
       this.#scanner.startFull();
+      this.#fullAt = t0;
       this.#passFresh = true;
       this.#lookAround = true;
     }
@@ -621,7 +636,8 @@ export class DomPerception implements PerceptionController {
       if (this.#now() >= scanDeadline) break;
       if (e.dirty && e.near) this.#scanner.remeasure(e);
     }
-    this.#edgesTurn = this.#edgesLeft && !this.#edgesTurn;
+    this.#edgesTurn = this.#edgesLeft && ++this.#edgesSkipped >= (this.#edgesFresh ? 2 : EDGE_TURN_EVERY);
+    if (this.#edgesTurn) this.#edgesSkipped = 0;
     let more = this.#edgesTurn || this.#scanner.step(scanDeadline);
     if (!more && this.#lookAround && this.#now() < scanDeadline) {
       this.#lookAround = this.#scanner.lookAround(this.#viewportSize(), scanDeadline);
@@ -635,7 +651,14 @@ export class DomPerception implements PerceptionController {
       // 局部补扫结束后也刷新模态 / 应用型判断（dialog 打开、遮罩插入都只是局部变更）
       if (this.#pageStateDirty) this.#refreshPageState();
     }
-    this.#edgesLeft = this.#probeEdges(Math.min(scanDeadline, t0 + EDGE_SLICE_MS), this.#entities.values(), t0 + (this.#edgesTurn ? EDGE_SLICE_MS : EDGE_SHARE_MS));
+    // 先看刚进画面、一次都没核对过的，再回头核对看过的
+    const edgesBy = Math.min(scanDeadline, t0 + EDGE_SLICE_MS);
+    const startBy = t0 + (this.#edgesTurn ? EDGE_SLICE_MS : EDGE_SHARE_MS);
+    const freshBy = this.#hurrying() ? scanDeadline : edgesBy;
+    const fresh: Entity[] = [];
+    for (const e of this.#entities.values()) if (e.edges === null) fresh.push(e);
+    this.#edgesFresh = this.#probeEdges(freshBy, fresh, this.#hurrying() ? freshBy : startBy);
+    this.#edgesLeft = this.#edgesFresh || this.#probeEdges(edgesBy, this.#entities.values(), startBy);
     this.#geomVersion++;
     this.#recordScan(this.#now() - t0);
     let pendingDirty = false;

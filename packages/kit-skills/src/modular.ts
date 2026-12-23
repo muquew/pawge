@@ -49,7 +49,7 @@ export const THROWN_DIZZY_LINE = 'line.thrown.dizzy';
 export const PRIVACY_COVER_LINE = 'line.privacy.cover';
 export const ROAM_LEAVE_LINE = 'line.roam.leave';
 export const HINT_FIRST_LINE = 'line.hint.first';
-/** 窄屏（手机）上的操作提示：没有右键可讲，改说长按（与内核 onboarding.hintTouch 同一道 600px 门槛） */
+/** 手机、平板上的操作提示：没有右键可讲，改说长按（与内核 onboarding.hintTouch 同样判断：用手指点的，或者窄于 600px） */
 export const HINT_FIRST_TOUCH_LINE = 'line.hint.firstTouch';
 const HINT_NARROW_PX = 600;
 /** 操作提示要说的时候头顶上挤满了字（气泡挪到哪儿都压字）：隔这么久再看一次，总共最多等这么久，还是没空地方就不说了 */
@@ -455,9 +455,9 @@ export class ModularPet implements PetModule {
         }
         this.#hintIn = null;
         if (crowded) return;
-        const narrow = world.viewport.visible.width < HINT_NARROW_PX && this.#hasLine(HINT_FIRST_TOUCH_LINE);
+        const touch = (world.viewport.touch === true || world.viewport.visible.width < HINT_NARROW_PX) && this.#hasLine(HINT_FIRST_TOUCH_LINE);
         // 说的时候头顶不挤；之后跟着宠物走到字上就收起（可省）
-        this.#say(world, narrow ? HINT_FIRST_TOUCH_LINE : HINT_FIRST_LINE, 4200, true);
+        this.#say(world, touch ? HINT_FIRST_TOUCH_LINE : HINT_FIRST_LINE, 4200, true);
       }
     }
   }

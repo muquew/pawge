@@ -1251,6 +1251,21 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(r.state.x < 200 || r.state.x > 1000).toBe(true);
     });
 
+    it('窗口下沿唯一不压字的那截已经站着同伴，自己被挤在旁边的字前面：过一会儿就走，不一直挤着', () => {
+      const cut = platform('ground', { x: 0, y: 844, width: 390, height: 0 }, { walkableSegments: [[0, 103]], semantic: 'edge', isFixed: true, climbLeft: false, climbRight: false });
+      const text = platform('t', { x: 149, y: 780, width: 192, height: 60 }, { walkableSegments: [], semantic: 'text', framed: false, climbLeft: false, climbRight: false });
+      const empty = createSnapshot({ width: 390, height: 844, platforms: [platform('ground', { x: 0, y: 844, width: 390, height: 0 }, { semantic: 'edge', isFixed: true, climbLeft: false, climbRight: false })], walls: [] });
+      const full = createSnapshot({ width: 390, height: 844, platforms: [cut, text], walls: [] });
+      const vp = viewportFor(full);
+      const l = official();
+      l.spawn(empty, [], vp);
+      expect(runUntil(l, () => empty, vp, (s) => s.stance === 'grounded' && s.y === 844, { maxSec: 6 }).ok).toBe(true);
+      l.moveToPoint(137);
+      expect(runUntil(l, () => empty, vp, (s) => s.stance === 'grounded' && Math.abs(s.x - 137) < 4, { maxSec: 6 }).ok).toBe(true);
+      const mate: PetPeerInfo = { ...peer('b', l.getState()), x: 65, y: 844, stance: 'grounded', anchorPlatformId: cut.id };
+      expect(runUntil(l, () => full, vp, (s) => s.stance === 'airborne', { maxSec: 3, peers: [mate] }).ok).toBe(true);
+    });
+
     it('卡片挨着卡片、窗口下沿也贴着字：站到上一张卡片末行短、后面空着的那一头，身子跨在卡片边上也不压字', () => {
       const covered = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { walkableSegments: [], semantic: 'edge', isFixed: true });
       const text = platform('t', { x: 60, y: 480, width: 1160, height: 100 }, { walkableSegments: [], semantic: 'text', framed: false, climbLeft: false, climbRight: false, lines: [{ x: 60, y: 480, width: 1160, height: 40 }, { x: 60, y: 520, width: 400, height: 60 }] });

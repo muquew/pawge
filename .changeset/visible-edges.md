@@ -6,6 +6,7 @@
 "@pawge/kit-skills": patch
 "@pawge/perception": patch
 "@pawge/stage": patch
+"@pawge/testkit": patch
 "@pawge/pet-bookmark": patch
 "@pawge/pet-chameleon": patch
 ---
@@ -54,3 +55,11 @@
   (`LocomotionAdapter.endOverContent`, optional).
 - Links styled as buttons count as buttons when they only have side padding, and in Safari too.
 - Pressing a pet closes an open pet menu.
+- The pet menu works with a mouse or a finger again. Presses inside it were taken for presses outside, because the
+  stage's shadow root is closed, and closed the menu before the click arrived.
+- Long preformatted text split by a rule (a directory listing) is read piece by piece, so pets see the clear stretches.
+- Pets don't stand on the few pixels of a ledge left at the side of the window, with half the body outside.
+- A pet squeezed in front of words because another pet has the clear stretch moves somewhere else within a second or two.
+- On a touch tablet the tips say "press and hold", not "right-click" (`StageViewportInfo.touch`, `PetWorld.viewport.touch`,
+  optional).
+- Newly scrolled-to cards are read before edges already known are checked again.

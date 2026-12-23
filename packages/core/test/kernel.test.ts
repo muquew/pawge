@@ -633,6 +633,17 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(hints).toHaveLength(1);
   });
 
+  it('用手指点的平板：屏幕再宽，引导气泡也说长按、不说右键', async () => {
+    const stage = h.rt.stage();
+    stage.viewport = { ...stage.viewport, touch: true };
+    await h.kernel.addPet(new ProbePet(h.log));
+    await flushMicrotasks();
+    h.frames(3);
+    const said = stage.calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload.text] : []));
+    expect(said.filter((t) => t.startsWith('Long-press me'))).toHaveLength(1);
+    expect(said.filter((t) => t.includes('Right-click'))).toHaveLength(0);
+  });
+
   it('首次见面：同页多只宠物只弹一个引导气泡', async () => {
     await h.kernel.addPet(new ProbePet(h.log, { id: 'a' }));
     await h.kernel.addPet(new ProbePet(h.log, { id: 'b' }));

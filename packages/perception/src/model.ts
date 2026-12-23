@@ -49,6 +49,8 @@ export interface Ink {
   readonly lt: number;
   /** 整个框都算（贴着外层上沿的工具条），重测时按新框记，不去量里面的字 */
   readonly whole?: boolean;
+  /** 中间夹着分隔线、别的块：隔开的各是一段，段与段之间没有字（上面的 l / t / r / b 仍是整个外框） */
+  readonly runs?: readonly Ink[];
 }
 
 /** 元素框加上字的范围：返回字的外框（视口坐标）与第一行的左右 */
@@ -65,6 +67,7 @@ const SHORT_LINE_PX = 24;
 
 /** 字实际占的几块（视口坐标）：最后一行明显短的，拆成“末行以上”和“末行”；不用拆就是一整块 */
 export function inkRects(layout: Rect2D, ink: Ink): Rect2D[] {
+  if (ink.runs) return ink.runs.flatMap((q) => inkRects(layout, q));
   const whole = inkBox(layout, ink).rect;
   if (ink.lt - ink.t < 8 || ink.r - ink.l - (ink.lr - ink.ll) < SHORT_LINE_PX) return [whole];
   return [

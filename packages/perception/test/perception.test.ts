@@ -487,6 +487,20 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     await check('#card', 0);
   });
 
+  it('文字块中间夹着一道分隔线（<pre> 里的文件列表）：线上下的字分开量，线上没有字的那头不算压着字', async () => {
+    const rows = Array.from({ length: 90 }, (_, i) => `<a href="#${String(i)}">dir-${String(i)}/</a>      2026-05-02 01:00    -\n`).join('');
+    fixture(`<pre id="list" style="width:380px;margin:40px 0;font:14px/20px monospace"><pre style="margin:0"><a href="#n">Name</a>      <a href="#m">Last</a><hr id="rule" style="margin:4px 0">${rows}</pre></pre>`);
+    r = rig();
+    await r.until(() => (r?.platformOf($('#list'))?.lines?.length ?? 0) >= 2 && r?.platformOf($('#rule')) !== undefined);
+    const rule = rectOf($('#rule'));
+    const lines = r.platformOf($('#list'))?.lines ?? [];
+    const head = lines.filter((q) => q.y + q.height <= rule.y + 2);
+    expect(head.length).toBe(1);
+    expect(head[0]?.width).toBeLessThan(300);
+    // 没有哪一块横跨那道线
+    expect(lines.some((q) => q.y < rule.y - 2 && q.y + q.height > rule.y + 4)).toBe(false);
+  });
+
   it('有外框的代码块：字只算到写着的地方（lines），四周的留白、短的末行后面不算；台面还是整个框', async () => {
     fixture(`<pre id="code" style="width:320px;margin:40px;padding:20px;background:#111;color:#fff;font:14px/20px monospace;box-sizing:border-box">const pawge = create({ pets });
 go();</pre>`);

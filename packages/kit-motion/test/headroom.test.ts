@@ -86,6 +86,12 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
     expect(covers(segsOf(withHeadroom(para(412), 95, 42), 'code'), 40, 340 + 42 + 4 - 1)).toBe(false);
   });
 
+  it('窗口边上只露出窄窄一条的台面（被大图占去、只剩卡片旁边十几像素）：站上去半个身子在窗口外面，不站；够宽的照样', () => {
+    const at = (...segs: Array<readonly [number, number]>): PageSnapshot => createSnapshot({ width: 390, platforms: [ground, platform('foot', { x: 0, y: 536, width: 390, height: 0 }, { walkableSegments: segs, ...words })] });
+    expect(segsOf(withHeadroom(at([0, 16], [374, 390]), 95, 42), 'foot')).toEqual([]);
+    expect(segsOf(withHeadroom(at([0, 60], [330, 390]), 95, 42), 'foot')).toEqual([[0, 60], [330, 390]]);
+  });
+
   it('当不了台面的小字（页脚栏目名）也算字：正下方的分隔线不站', () => {
     const snap = createSnapshot({
       width: 412,

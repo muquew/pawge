@@ -252,12 +252,12 @@ describe('组装后的书签精灵', () => {
     });
   });
 
-  it('窄屏（手机）上的操作提示说长按，不提右键', async () => {
+  it.each([['窄屏（手机）', 390, 844, undefined], ['用手指点的平板', 768, 1024, true]] as const)('%s上的操作提示说长按，不提右键', async (_, width, height, touch) => {
     await withSeededRandom(9, async () => {
       const pet = createBookmark();
       // 这条只看提示怎么说：去掉标题，免得它站到标题正下方、提示因为头顶一整排字先不说
-      const platforms = defaultPlatforms(390, 844).filter((q) => q.id !== entityId('heading'));
-      const fw = createFakeWorld({ snapshot: createSnapshot({ viewport: { width: 390, height: 844 }, platforms }) });
+      const platforms = defaultPlatforms(width, height).filter((q) => q.id !== entityId('heading'));
+      const fw = createFakeWorld({ touch, snapshot: createSnapshot({ viewport: { width, height }, platforms }) });
       await pet.mount(fw.world);
       const keys = (): string[] => fw.bubbles.flatMap((b) => (b !== 'hide' && b.key !== undefined ? [b.key] : []));
       // 异步推进：它自己演的技能（协程里有 await）要真的演完，提示等技能演完几秒才说

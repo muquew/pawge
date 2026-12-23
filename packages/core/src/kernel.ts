@@ -1212,6 +1212,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       visible: vp.visible,
       pinchScale: vp.pinchScale,
       reducedMotion: vp.reducedMotion,
+      touch: vp.touch,
       theme: this.#snapshot?.viewport.theme ?? 'light',
       modalActive: this.#snapshot?.viewport.modalActive ?? false,
     };
@@ -1392,10 +1393,11 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     const b = slot.bounds;
     const x = b ? b.x + b.width / 2 : slot.state.x;
     const y = b ? b.y : slot.state.y;
-    // 窄屏（手机）用短句：没有右键可讲，长气泡会压住整段正文
-    const vw = this.#rt?.stage.viewport.visible.width ?? Infinity;
+    // 窄屏（手机）用短句：长气泡会压住整段正文。窄屏、用手指点的平板都没有右键可讲
+    const vp = this.#rt?.stage.viewport;
+    const vw = vp?.visible.width ?? Infinity;
     const narrow = vw < HINT_NARROW_PX;
-    const text = this.#i18n.t(narrow ? 'onboarding.hintTouch' : 'onboarding.hint');
+    const text = this.#i18n.t(narrow || vp?.touch === true ? 'onboarding.hintTouch' : 'onboarding.hint');
     // 头顶挤满字（气泡挪到哪儿都压字）：先不说，等它站到空一点的地方
     if (crowdedAbove(this.#bubbleKeepOff(x, y), x, y, bubbleWidth(text, narrow), vw)) return;
     slot.hintPending = false;

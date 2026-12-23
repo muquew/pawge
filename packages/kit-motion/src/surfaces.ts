@@ -176,7 +176,6 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
         }
       }
     }
-    if (cuts.length === 0) return p;
     let segs: ReadonlyArray<readonly [number, number]> = p.walkableSegments;
     let changed = false;
     for (const [x0, x1] of cuts) {
@@ -192,8 +191,11 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
       }
       segs = next;
     }
-    if (!changed) return p;
-    return { ...p, walkableSegments: segs.filter(([a, b]) => b - a >= halfWidth) };
+    // 贴着窗口左右边、整截都不到半个身宽的一条：站上去身子有一半在窗口外面
+    const vw = snapshot.viewport.width;
+    const kept = segs.filter(([a, b]) => (!changed || b - a >= halfWidth) && (p.semantic === 'edge' || (b > halfWidth && a < vw - halfWidth)));
+    if (!changed && kept.length === segs.length) return p;
+    return { ...p, walkableSegments: kept };
   });
   if (!overBoxes) headroomCache.set(snapshot.platforms, { h: bodyHeight, hw: halfWidth, bare: snapshot.bareText, zones: snapshot.avoidZones, fronts: snapshot.occluders, vtop: snapshot.viewport.top, out });
   return { ...snapshot, platforms: out };

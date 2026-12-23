@@ -105,6 +105,8 @@ export interface PetWorld {
     readonly visible: Rect2D;
     readonly pinchScale: number;
     readonly reducedMotion: boolean;
+    /** 主要靠手指点（手机、平板）：没有右键可讲 */
+    readonly touch?: boolean | undefined;
     readonly theme: 'light' | 'dark';
     readonly modalActive: boolean;
   };

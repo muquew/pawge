@@ -182,6 +182,80 @@ export function looseInk(el: Element, r: DOMRect, isInline: (el: Element) => boo
   return out;
 }
 
+/** 块里套块最多往里分这么多层 */
+const RUNS_MAX_DEPTH = 2;
+
+/** 文字块里单独占一行的图 */
+function mediaInk(el: Element, r: DOMRect): Ink | null {
+  const meter = new InkMeter();
+  meter.add(el.getBoundingClientRect());
+  return meter.ink(r);
+}
+
+/** 平常就是行内的标签：不必算样式 */
+const INLINE_TAGS = new Set(['A', 'ABBR', 'B', 'BR', 'CODE', 'EM', 'I', 'IMG', 'KBD', 'MARK', 'S', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'SVG', 'TIME', 'U', 'WBR']);
+
+/**
+ * 中间夹着分隔线、列表、别的块的文字块（<pre> 里的文件列表、套着子列表的列表项）：隔开的一段段分开量。
+ * 合成一个大框的话，夹在里面的那条线整条都算压着字，宠物在线上哪儿都一样，就不知道往没有字的那头让。
+ * 没有隔开的返回 null
+ */
+function runsOf(el: Element, r: DOMRect, isInline: (el: Element) => boolean, depth = 0): Ink | null {
+  if (el.childElementCount === 0) return null;
+  const range = el.ownerDocument.createRange();
+  const runs: Ink[] = [];
+  let from: Node | null = null;
+  let to: Node | null = null;
+  let nodes = 0;
+  let broken = false;
+  const flush = (): void => {
+    if (!from || !to) return;
+    range.setStartBefore(from);
+    range.setEndAfter(to);
+    const meter = new InkMeter();
+    if (nodes > INK_MAX_NODES) meter.add(range.getBoundingClientRect());
+    else meter.range(range);
+    const ink = meter.ink(r);
+    if (ink) runs.push(ink);
+    from = to = null;
+    nodes = 0;
+  };
+  let n = 0;
+  for (let c = el.firstChild; c; c = c.nextSibling) {
+    if (c.nodeType !== 3 && c.nodeType !== 1) continue;
+    // 太长的不往下分了：剩下的算一整段
+    if (++n > LOOSE_MAX_CHILDREN) {
+      from ??= c;
+      to = el.lastChild;
+      nodes = Infinity;
+      break;
+    }
+    if (c.nodeType === 1 && !INLINE_TAGS.has(c.nodeName.toUpperCase()) && !isInline(c as Element)) {
+      broken = true;
+      flush();
+      const inner = depth < RUNS_MAX_DEPTH ? runsOf(c as Element, r, isInline, depth + 1) : null;
+      const ink = INK_MEDIA.has(c.nodeName.toUpperCase()) ? mediaInk(c as Element, r) : inner ?? inkOf(c as Element, r) ?? (hasOwnText(c as Element, true) ? outlineOf(c as Element, r) : null);
+      if (ink) runs.push(...(ink.runs ?? [ink]));
+      continue;
+    }
+    from ??= c;
+    to = c;
+    nodes++;
+  }
+  flush();
+  const first = runs[0];
+  const last = runs.at(-1);
+  if (!broken || runs.length < 2 || !first || !last) return null;
+  return {
+    l: Math.min(...runs.map((q) => q.l)),
+    t: Math.min(...runs.map((q) => q.t)),
+    r: Math.max(...runs.map((q) => q.r)),
+    b: Math.max(...runs.map((q) => q.b)),
+    fl: first.fl, fr: first.fr, ll: last.ll, lr: last.lr, lt: last.lt,
+    runs,
+  };
+}
+
 /** 文本行盒顶边到字面顶边：按行盒高的比例（得意黑、系统中文字体实测 6~8%，取偏小的一头，宁可悬空一两像素也不陷进字里） */
 const GLYPH_TOP_INSET = 0.065;
 function wholeBox(r: DOMRect): Ink {
@@ -425,7 +499,7 @@ export class Scanner {
     e.dirty = false;
     e.edgesStale = true;
     // 尺寸变了，文字随之重排：字的范围也重量
-    if (e.platform?.ink) e.platform = { ...e.platform, ink: e.platform.ink.whole === true ? wholeBox(r) : inkOf(el, r) ?? e.platform.ink };
+    if (e.platform?.ink) e.platform = { ...e.platform, ink: e.platform.ink.whole === true ? wholeBox(r) : runsOf(el, r, (c) => this.#inline(c)) ?? inkOf(el, r) ?? e.platform.ink };
     if (e.platform?.inner) e.platform = { ...e.platform, inner: inkOf(el, r) ?? outlineOf(el, r) };
     if (e.bareText) e.bareText = e.bareLoose ? looseInk(el, r, (c) => this.#inline(c)) : e.bareText.map((t) => (t.whole === true ? wholeBox(r) : inkOf(el, r) ?? t));
     const s = this.#w.scrollerByElement.get(el);
@@ -782,7 +856,7 @@ export class Scanner {
     const surface = surfaceColorOf(el, (e) => this.#style(e), this.#pageBg);
     const perchAttr = el.getAttribute('data-pawge-perch');
     const wordy = (semantic === 'heading' || semantic === 'text' || semantic === 'code' || semantic === 'control') && INK_TAGS.has(el.tagName.toUpperCase()) && !boxed;
-    const ink = wordy ? inkOf(el, r) ?? this.#unmeasured(el, r, semantic === 'control') : null;
+    const ink = wordy ? runsOf(el, r, (c) => this.#inline(c)) ?? inkOf(el, r) ?? this.#unmeasured(el, r, semantic === 'control') : null;
     if (ink === 'nothing') return null;
     return {
       semantic,

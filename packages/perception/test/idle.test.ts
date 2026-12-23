@@ -47,4 +47,27 @@ describe('IdleRunner 回退', () => {
     runner.schedule();
     expect(runner.scheduled).toBe(false);
   });
+
+  it('每一片排多少毫秒可以由外面定：刚滚过页面时多排一点', async () => {
+    const fake = {
+      requestAnimationFrame: (cb: FrameRequestCallback) => window.requestAnimationFrame(cb),
+      cancelAnimationFrame: (id: number) => {
+        window.cancelAnimationFrame(id);
+      },
+      setTimeout: (cb: () => void, ms: number) => window.setTimeout(cb, ms),
+      clearTimeout: (id: number) => {
+        window.clearTimeout(id);
+      },
+    } as unknown as Window;
+    const budgets = [7, 5];
+    const got: number[] = [];
+    const runner = new IdleRunner(fake, () => 0, (deadline) => {
+      got.push(deadline);
+      return got.length < 2;
+    }, () => budgets[got.length] ?? 0);
+    runner.schedule();
+    await new Promise((r) => setTimeout(r, 120));
+    runner.dispose();
+    expect(got).toEqual([7, 5]);
+  });
 });

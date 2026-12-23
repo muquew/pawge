@@ -60,6 +60,8 @@ export interface StageViewportInfo {
   readonly visible: Rect2D;
   readonly pinchScale: number;
   readonly reducedMotion: boolean;
+  /** 主要靠手指点（指点设备不能悬停：手机、平板）：操作提示说“长按”，不说“右键”。不填按不是算 */
+  readonly touch?: boolean | undefined;
   readonly pageVisible: boolean;
 }
 

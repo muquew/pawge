@@ -7,6 +7,7 @@ function same(a: StageViewportInfo, b: StageViewportInfo): boolean {
     a.dpr === b.dpr &&
     a.pinchScale === b.pinchScale &&
     a.reducedMotion === b.reducedMotion &&
+    a.touch === b.touch &&
     a.pageVisible === b.pageVisible &&
     a.visible.x === b.visible.x &&
     a.visible.y === b.visible.y &&
@@ -39,6 +40,7 @@ export function measureViewport(win: Window): StageViewportInfo {
     visible,
     pinchScale: vv?.scale ?? 1,
     reducedMotion: win.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    touch: win.matchMedia('(hover: none)').matches,
     pageVisible: doc.visibilityState !== 'hidden',
   };
 }
@@ -67,11 +69,17 @@ export class ViewportTracker {
     win.addEventListener('resize', update, { passive: true, signal });
     win.visualViewport?.addEventListener('resize', update, { passive: true, signal });
     win.visualViewport?.addEventListener('scroll', update, { passive: true, signal });
-    const rm = win.matchMedia('(prefers-reduced-motion: reduce)');
-    rm.addEventListener('change', update);
-    this.#mqls.push(() => {
-      rm.removeEventListener('change', update);
-    });
+    // 平板接上、拔掉鼠标时 hover 会变
+    for (const query of ['(prefers-reduced-motion: reduce)', '(hover: none)']) {
+      const mq = win.matchMedia(query);
+      const onChange = (): void => {
+        this.refresh();
+      };
+      mq.addEventListener('change', onChange);
+      this.#mqls.push(() => {
+        mq.removeEventListener('change', onChange);
+      });
+    }
     win.document.addEventListener('visibilitychange', update, { signal });
     this.#bindDpr();
   }

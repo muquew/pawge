@@ -8,14 +8,17 @@ export class IdleRunner {
   readonly #win: Window;
   readonly #now: () => number;
   readonly #task: (deadline: number) => boolean;
+  readonly #frameBudget: () => number;
   #handle: { kind: 'idle' | 'raf' | 'timeout'; id: number } | null = null;
   #disposed = false;
   #paused = false;
 
-  constructor(win: Window, now: () => number, task: (deadline: number) => boolean) {
+  /** frameBudget：没有 requestIdleCallback 时这一片排多少毫秒 */
+  constructor(win: Window, now: () => number, task: (deadline: number) => boolean, frameBudget: () => number = () => SCAN_FRAME_BUDGET_MS) {
     this.#win = win;
     this.#now = now;
     this.#task = task;
+    this.#frameBudget = frameBudget;
   }
 
   get scheduled(): boolean {
@@ -40,7 +43,7 @@ export class IdleRunner {
         this.#handle = {
           kind: 'timeout',
           id: w.setTimeout(() => {
-            this.#run(SCAN_FRAME_BUDGET_MS);
+            this.#run(this.#frameBudget());
           }, 0),
         };
       }),

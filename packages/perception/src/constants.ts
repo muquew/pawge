@@ -7,6 +7,9 @@ export const SCAN_BUDGET_MS = 8;
  * 最后一个节点常常多花两三毫秒。每片少排一点，超出去的也还在预算里
  */
 export const SCAN_FRAME_BUDGET_MS = 5;
+/** 刚打开、刚滚过页面，画面里的东西还没认全的这一会儿多排一点：一帧才做一片，排短了刚滚到的卡片要多隔好几帧才认得出来 */
+export const SCAN_HURRY_BUDGET_MS = 7;
+export const SCAN_HURRY_MS = 1000;
 /**
  * 时间片末尾为收尾工作（淘汰过期实体、模态与应用型判断）预留的时间：遍历在“截止 - 预留”处停下，
  * 预留不够时收尾挪到下一片，保证单片总耗时不越过预算（单个节点的测量无法再切分，仍可能略超）。
@@ -88,6 +91,11 @@ export const EDGE_SLICE_MS = 3;
 export const EDGE_SHARE_MS = 1;
 /** 每片至少问这么多点：贵的是一片里的头一次（浏览器先把页面的样式、布局算完），后面的很便宜；只问一点就停，片数反而翻几倍 */
 export const EDGE_SLICE_POINTS = 8;
+/**
+ * 扫描和核对边都没做完时，每这么多片里留一整片给核对边，其余的先扫描。
+ * 画面里还有一次都没核对过的（没核对过的不算台面）就隔一片一次：刚滚到的卡片早点能站
+ */
+export const EDGE_TURN_EVERY = 4;
 /** 扫描把一片时间用完了就不再核对边，最多连着让这么多片 */
 export const EDGE_WAIT_SLICES = 3;
 /**

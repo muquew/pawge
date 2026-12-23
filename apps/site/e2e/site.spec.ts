@@ -255,6 +255,52 @@ for (const pet of ['bookmark', 'chameleon'] as const) {
   });
 }
 
+test('右键宠物，用鼠标点菜单：子菜单打得开，“暂时隐藏”真的把宠物收起来', async ({ page }) => {
+  // 舞台的 Shadow 是 closed 的（上线时的默认），从页面里拿不到；只在测试里记下它，模式不变
+  await page.addInitScript(() => {
+    const attach: (this: Element, init: ShadowRootInit) => ShadowRoot = Reflect.get(Element.prototype, 'attachShadow');
+    Element.prototype.attachShadow = function (init) {
+      const root = attach.call(this, init);
+      if (this.localName === 'pawge-stage-host') (window as unknown as { __stage: ShadowRoot }).__stage = root;
+      return root;
+    };
+  });
+  await page.goto('/zh/pets/bookmark/');
+  await expect.poll(() => stageCount(page), { timeout: 15_000 }).toBe(1);
+  expect(await page.evaluate(() => document.querySelector('pawge-stage-host')?.shadowRoot ?? null)).toBeNull();
+  /** 菜单项（或宠物身上）的中点 */
+  const at = (sel: string, text?: string): Promise<{ x: number; y: number } | null> =>
+    page.evaluate(
+      ([css, label]) => {
+        const all = [...(window as unknown as { __stage: ShadowRoot }).__stage.querySelectorAll<HTMLElement>(css)];
+        const r = all.find((e) => label === null || e.textContent.startsWith(label))?.getBoundingClientRect();
+        return r && r.width > 0 && r.y >= 0 && r.bottom <= innerHeight ? { x: r.x + r.width / 2, y: r.y + r.height * 0.55 } : null;
+      },
+      [sel, text ?? null] as const,
+    );
+  // 宠物会走动：右键到打开菜单为止
+  await expect
+    .poll(
+      async () => {
+        const pet = await at('.pawge-slot > canvas');
+        if (pet) await page.mouse.click(pet.x, pet.y, { button: 'right' });
+        return (await at('.pawge-menuitem', '暂时隐藏')) !== null;
+      },
+      { timeout: 20_000, intervals: [500] },
+    )
+    .toBe(true);
+  const press = async (label: string): Promise<void> => {
+    const p = await at('.pawge-menuitem', label);
+    if (!p) throw new Error(`菜单里没有“${label}”`);
+    await page.mouse.click(p.x, p.y);
+  };
+  await press('技能');
+  await expect.poll(() => at('.pawge-menuitem', '纸飞机')).not.toBeNull();
+  await press('暂时隐藏');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __stage: ShadowRoot }).__stage.querySelector('.pawge-viewport')?.hasAttribute('data-hidden'))).toBe(true);
+  expect(await at('.pawge-menuitem')).toBeNull();
+});
+
 test('试验场：两种弹窗可开合，焦点回到触发按钮；视频在播放', async ({ page, browserName }) => {
   const w = await watch(page);
   await page.goto('/zh/playground/');

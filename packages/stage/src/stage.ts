@@ -12,7 +12,7 @@ import type {
 } from '@pawge/contracts';
 import { API_VERSION } from '@pawge/vocab';
 import { HANDSHAKE_EVENT, STAGE_ORIGIN_ATTR } from './constants.js';
-import { buildStageDom, findExistingStage, type StageDom } from './host.js';
+import { buildStageDom, findExistingStage, pressedIn, type StageDom } from './host.js';
 import { InputPipeline } from './input.js';
 import { FrameScheduler, type FrameClock, type StageTier } from './scheduler.js';
 import { DomSlotSurfaces, WebGLCanvasPool } from './surfaces.js';
@@ -174,7 +174,7 @@ export class DomStage implements StageController {
       hotkeys: opts.hotkeys,
       now: this.#now,
       interactive: () => this.#visible && !this.#modalYield && this.#picking === 0 && this.#viewport.info.pageVisible,
-      isChromeTarget: (path) => path.includes(this.#dom.chromeLayer) || path.includes(this.#dom.targetLayer),
+      isChromeTarget: (e, x, y) => pressedIn(this.#dom.chromeLayer, e, x, y) || pressedIn(this.#dom.targetLayer, e, x, y),
       onPetPress: () => {
         this.#chrome.closeContextMenu();
       },

@@ -87,6 +87,18 @@ function supportsAdopted(doc: Document): boolean {
 }
 
 /**
+ * 这一下按在 el 里面吗。window 上听到的事件从 closed Shadow 里出来时，composedPath() 只剩宿主元素，看不见里面按的是谁
+ * （默认就是 closed；只认 composedPath 的话，按菜单项会被当成按在菜单外面），这时改问 Shadow 自己那一点上是什么
+ */
+export function pressedIn(el: Element, e: Event, x: number, y: number): boolean {
+  const path = e.composedPath();
+  if (path.includes(el)) return true;
+  const tree = el.getRootNode();
+  if (!('host' in tree) || path[0] !== (tree as ShadowRoot).host) return false;
+  return el.contains((tree as ShadowRoot).elementFromPoint(x, y));
+}
+
+/**
  * 构建舞台 DOM（蓝图 3.1 结构图）：<pawge-stage-host> → closed/open Shadow → viewport（代理体层、槽位、选目标层）+ 浮层层。
  * 样式优先 adoptedStyleSheets；不支持时在 Shadow 内回退为带 styleNonce 的 <style>。
  */

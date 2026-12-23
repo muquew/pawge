@@ -200,7 +200,7 @@ const FLOOR_LEAVE_SEC = 0.3;
 /** 落回、挪回时，台面顶边至少要在视口底边上面这么多（px），脚才看得见 */
 const VISIBLE_FEET_PX = 6;
 /** 站上去才认出这块台面整条都压着字：这么久还没有别的安排就换个地方 */
-const OFF_WORDS_SEC = 2;
+const OFF_WORDS_SEC = 1.2;
 /** 身子只擦着字这么一点（按身子的面积算）不算挡着字：没有完全空的地方时可以站 */
 const COVER_OK = 0.06;
 /** 一小块字（标签、图标按钮）被挡住一半以上就算整个挡住了，占身子再小也不行 */
@@ -1145,9 +1145,10 @@ export class MotionLocomotion implements LocomotionAdapter {
       return;
     }
     // 闲着站在被切掉的那截上（落下来、台面上面冒出了字）：就近挪到这块台面上宽敞的地方
-    if (anchor && this.#nav === null && !leaving) {
-      this.#settle(snap, anchor.id);
-      if (this.#offWords(snap, vp, anchor) || this.#makeRoom(snap, vp, anchor)) return;
+    if (anchor && !leaving) {
+      const idle = this.#nav === null;
+      if (idle) this.#settle(snap, anchor.id);
+      if (this.#offWords(snap, vp, anchor) || (idle && this.#makeRoom(snap, vp, anchor))) return;
     }
     const target = this.#walkTarget(snap, anchor, vp);
     if (s.stance !== 'grounded') return; // 路径执行中起跳或开始攀爬
@@ -2076,23 +2077,28 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (!seg) return;
     const hw = this.#hw();
     const [lo, hi] = this.#onScreen(Math.min(seg[0] + hw * 0.5, (seg[0] + seg[1]) / 2), Math.max(seg[1] - hw * 0.5, (seg[0] + seg[1]) / 2), vw);
-    const x = clamp(s.x, lo, hi);
+    // 那一截已经站着同伴、挤不进去：不一次次往它身上走（走到就被推回来，等于一直站在字前面），留给 #offWords 换地方
+    const x = this.#clearOfPeers(id, s.y, clamp(s.x, lo, hi), lo, hi);
+    if (on < 0 && segmentAt(roomy, this.#stopShortOfPeers(id, s.y, s.x, x), 1) < 0) return;
     if (Math.abs(x - s.x) > 0.5) this.#nav = { kind: 'point', x, speed: this.#p.walkSpeedPx };
   }
 
   /**
-   * 站的这块台面上没有一截不压字的（刚打开页面时先站上去，随后才认出上面那行字）：待够 OFF_WORDS_SEC 就换个地方，
+   * 脚下压着字，这块台面上又没有一截不压字的（刚打开页面时先站上去，随后才认出上面那行字），或者有、却被同伴占着：
+   * 待够 OFF_WORDS_SEC 就换个地方，
    * 哪儿都没有就从窗口底边离开，等滚到有地方再回来，不一直挡着字。只擦着一点边的（COVER_OK）、访客刚放在这儿的、
    * 访客点名要它站的（#crowd）留着
    */
   #offWords(snap: PageSnapshot, vp: PetWorld['viewport'], anchor: Platform): boolean {
     const s = this.#cur;
-    if (!this.#floorIsTransit() || anchor.semantic === 'edge' || anchor.walkableSegments.length > 0 || this.#crowd !== null || this.#dropped || this.#peek !== null || this.#scrolling()) {
+    if (!this.#floorIsTransit() || segmentAt(anchor, s.x, 1) >= 0 || this.#crowd !== null || this.#dropped || this.#peek !== null || this.#scrolling()) {
       this.#overWords = 0;
       return false;
     }
+    if (this.#nav?.kind === 'platform') return false; // 正要离开这儿
     this.#overWords += FIXED_DT;
-    if (this.#overWords < OFF_WORDS_SEC) return false;
+    // 正往这块台面上空着的那截走：多给一倍时间。走走停停也接着算，不从头等一遍
+    if (this.#overWords < OFF_WORDS_SEC * (this.#nav ? 2 : 1)) return false;
     this.#overWords = 0;
     if (this.#coverAt(s.x, s.y) <= COVER_OK) return false;
     return this.#moveAway(snap, vp);
@@ -2130,7 +2136,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const s = this.#cur;
     if (this.#walkBackIn(snap, vp, false)) return true;
     const floor = this.#floorUnder(snap, vp);
-    const spot = floor && floor.id !== s.anchor ? this.#floorPick(floor, vp.visible) : null;
+    const spot = floor && (floor.id !== s.anchor || segmentAt(floor, s.x, 1) < 0) ? this.#floorPick(floor, vp.visible) : null;
     const sol = floor && spot ? solveJump(s.x, s.y, spot.x, floor.rect.y, this.#p.gravityPx * this.#scale, this.#h() * 0.5, Infinity) : null;
     this.#abandonRoute();
     if (floor && sol) {
@@ -2578,8 +2584,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
     cands.sort((a, b) => a.d - b.d);
     const onFloor = findPlatform(snap, s.anchor)?.semantic === 'edge';
-    // 只露着半截身子走出来：跑着去，不在页头底下慢慢踱半分屏
-    const hurry = !onFloor && this.#headUnder(s.x, s.y);
+    // 只露着半截身子、身后就是字：跑着去，不在页头底下、字前面慢慢踱半分屏
+    const hurry = !onFloor && (this.#headUnder(s.x, s.y) || this.#coverAt(s.x, s.y) > COVER_OK);
     for (const c of cands.slice(0, 4)) {
       if (this.#beginNav(c.platform, 0.5, false, c.x, hurry, false)) return true;
     }

@@ -1,4 +1,5 @@
 import type { BubbleRenderPayload, ContextMenuAction, Rect2D, StageChromeProvider } from '@pawge/contracts';
+import { pressedIn } from './host.js';
 
 interface Box {
   x: number;
@@ -148,7 +149,7 @@ export class DefaultChrome implements StageChromeProvider {
     this.#menu = { root, ac, restore };
     // 空白处按下即关，并放行该事件（蓝图 3.1 结构图注释）
     doc.defaultView?.addEventListener('pointerdown', (e) => {
-      if (!e.composedPath().includes(root)) this.closeContextMenu();
+      if (!pressedIn(root, e, e.clientX, e.clientY)) this.closeContextMenu();
     }, { capture: true, signal: ac.signal });
     this.#focusFirst(main);
   }

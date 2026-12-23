@@ -9,7 +9,7 @@
  * Effects go through the kit's verb effectors, which fall back to the overlay tier or pose-only on their own.
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, Rect2D, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
-import { bubbleAnchor, createSkillEffects, goToStand, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, type VerbEffects } from '@pawge/kit-skills';
+import { bubbleAnchor, createSkillEffects, goToStand, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, type VerbEffects } from '@pawge/kit-skills';
 import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
@@ -99,10 +99,9 @@ async function standBelow(ctx: SkillExecutionContext, p: Platform, ratio: number
   const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
   const wantX = r.x + r.width * ratio;
   let there = true;
-  // already on the box the words are in: something underneath is better to work from, but only if it is clear of them;
-  // else it stays up there rather than climb down and stand in front of the very line it reads
-  const onWords = ctx.locomotion.getState().anchorPlatformId === p.id;
-  if (onWords || !inReach(ctx, p, nearX)) {
+  // already on the box the words are in: it works from up there, clear of them, rather than climb down in front of the
+  // very line it reads, or go for a stroll underneath first
+  if (!inReach(ctx, p, nearX)) {
     const snap = ctx.world.getSnapshot();
     // inside the card (demo scene) the words are in: never from the card next door
     const scene = sceneAround(snap, r);
@@ -119,7 +118,7 @@ async function standBelow(ctx: SkillExecutionContext, p: Platform, ratio: number
   // along to the spot; where that is right under the words (it can't stand there), just past either end of them
   const hw = h * 0.6;
   for (const x of [wantX, r.x + r.width + hw, r.x - hw]) {
-    if (!ctx.locomotion.moveToPoint(x)) continue;
+    if (!ctx.locomotion.moveToPoint(x, { speed: paceTo(ctx, x) })) continue;
     await ctx.waitUntilArrived(6);
     break;
   }
@@ -438,11 +437,11 @@ function lineNear(ctx: SkillExecutionContext, p: Platform): Rect2D | null {
   return best;
 }
 
-/** Its hand when that arm is up (the 'wave' pose), where a stretched ribbon starts. */
+/** Its hand when that arm is up (the 'wave' pose, whose hand swings a few px around here), where a stretched ribbon starts. */
 function raisedHand(ctx: SkillExecutionContext): { x: number; y: number } {
   const s = ctx.locomotion.getState();
   const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
-  return { x: s.x + s.facing * h * 0.3, y: s.y - h * 1.08 };
+  return { x: s.x + s.facing * h * 0.35, y: s.y - h * 0.86 };
 }
 
 /** The ribbon stretched from its raised hand to `tipOf()` (null: not drawn), with a dab of yellow on the tip if `nib`. */

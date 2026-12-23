@@ -1,6 +1,6 @@
 import type { EntityId, SkillExecutionContext } from '@pawge/contracts';
 import { describe, expect, it } from 'vitest';
-import { goToStand } from '../src/stand.js';
+import { goToStand, paceTo } from '../src/stand.js';
 
 const id = (s: string): EntityId => s as EntityId;
 
@@ -61,5 +61,16 @@ describe('goToStand', () => {
     const user = ctxFor('user', ['a'], [], { a: 956 });
     expect(await goToStand(user.ctx, choices, 5)).toBe(true);
     expect(user.tried).toEqual(['a']);
+  });
+});
+
+describe('paceTo', () => {
+  const at = (origin: SkillExecutionContext['origin']) => ({ origin, world: { viewport: { scale: 1 } }, locomotion: { getState: () => ({ x: 300 }) } }) as unknown as SkillExecutionContext;
+
+  it('runs a long way to where the visitor asked for a trick, walks the last few steps; on its own it always walks', () => {
+    expect(paceTo(at('user'), 600)).toBe('run');
+    expect(paceTo(at('user'), 20)).toBe('run');
+    expect(paceTo(at('user'), 340)).toBe('walk');
+    expect(paceTo(at('auto'), 600)).toBe('walk');
   });
 });

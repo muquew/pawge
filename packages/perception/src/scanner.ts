@@ -32,7 +32,7 @@ import {
   NEAR_VIEWPORT_RATIO,
   NESTED_TOP_SNAP_PX,
 } from './constants.js';
-import { drawnEdges, fullyPainted, newProgress, showsBox, underneath, type Under } from './edges.js';
+import { drawnEdges, fullyPainted, newProgress, showsBox, underlined, underneath, visibleFrom, type Under } from './edges.js';
 import { recomputeClip, type Entity, type Ink, type PlatformInfo, type Scroller } from './model.js';
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'HEAD', 'TITLE', 'BASE', 'SOURCE', 'TRACK', 'PARAM', 'BR', 'WBR', 'OPTION', 'OPTGROUP', 'DATALIST', 'MAP', 'AREA', 'SLOT']);
@@ -379,7 +379,7 @@ export interface ScanWorld {
   readonly entities: Map<EntityId, Entity>;
   readonly scrollers: Map<EntityId, Scroller>;
   readonly byElement: WeakMap<Element, Entity>;
-  /** 大版块、大图的下沿（Entity.foot） */
+  /** 大版块、大图、底下画了线的行的下沿（Entity.foot） */
   readonly feet: WeakMap<Element, Entity>;
   readonly scrollerByElement: WeakMap<Element, Scroller>;
   readonly overlays: Set<Element>;
@@ -705,7 +705,8 @@ export class Scanner {
     const isOverlay = fixed && r.width >= vp.width * 0.85 && r.height >= vp.height * 0.85 && background(style)[3] >= 38 && avoid === null;
     if (isOverlay) this.#w.overlays.add(el);
 
-    const boxed = showsBox(style, ctx.under);
+    const visible = visibleFrom(el);
+    const boxed = showsBox(style, ctx.under, visible);
     // 一道横线（<hr>、1px 高的分隔块）：看得见、够长就能站
     const rule = boxed && r.height < MIN_PLATFORM_HEIGHT && r.width >= MIN_RULE_WIDTH && el.childElementCount === 0 && !hasOwnText(el, false);
     // 点了名的小图案（图标、画出来的光标）：本身不是台面，也认得它，技能好对着它演；不站上去，身子让开
@@ -760,17 +761,17 @@ export class Scanner {
       const was = entity.avoid;
       entity.avoid = floating ? 'floatingWidget' : avoid;
       if (entity.avoid === 'keepClear' && was !== 'keepClear') this.#w.forgetInside(el);
-      entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, boxed ? drawnEdges(style, ctx.under) : null, asked && !boxed && !BLOCK_PLATFORM_TAGS.has(tag), sensitive || noFx || ctx.inInput, vp) : null;
+      entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, boxed ? drawnEdges(style, ctx.under, visible) : null, asked && !boxed && !BLOCK_PLATFORM_TAGS.has(tag), sensitive || noFx || ctx.inInput, vp) : null;
       entity.edgesStale = true;
       entity.bareText = bare.length > 0 ? bare : null;
       entity.bareLoose = loose;
       entity.occluder = front || peekable ? { zOrder: this.#zOrder(style, fixed), alwaysFront: front, borderRadius: borderRadius(style, r.width, r.height) } : null;
     }
 
-    if (
-      (boxed || tag === 'IMG' || tag === 'VIDEO') && avoid === null && !floating && !fixed && !sticky && ctx.sticky === null && !front && !ctx.front && !isOverlay && !ctx.inInput && tag !== 'BODY' &&
-      r.width >= vp.width * FOOT_MIN_WIDTH_RATIO && r.height >= FOOT_MIN_HEIGHT_PX && el.getAttribute('data-pawge-perch') !== 'never'
-    ) this.#footEntity(el, style, r, ctx.scroller);
+    if (avoid === null && !floating && !fixed && !sticky && ctx.sticky === null && !front && !ctx.front && !isOverlay && !ctx.inInput && !inline && tag !== 'BODY' && el.getAttribute('data-pawge-perch') !== 'never') {
+      const large = (boxed || tag === 'IMG' || tag === 'VIDEO') && r.width >= vp.width * FOOT_MIN_WIDTH_RATIO && r.height >= FOOT_MIN_HEIGHT_PX;
+      if (large || (r.width >= MIN_RULE_WIDTH && r.height >= MIN_PLATFORM_HEIGHT && underlined(style, ctx.under))) this.#footEntity(el, style, r, ctx.scroller);
+    }
 
     const childCtx: Ctx = {
       scroller,
@@ -827,7 +828,7 @@ export class Scanner {
     return e;
   }
 
-  /** 大版块、大图的下沿登记成单独一块台面；看不看得见由 edges.ts 核对 */
+  /** 大版块、大图的下沿，和只在底下画了一道线的（表格行、列表行、标题），登记成单独一块台面；看不看得见由 edges.ts 核对 */
   #footEntity(el: Element, style: StyleView, r: DOMRect, scroller: Scroller | null): void {
     let e = this.#w.feet.get(el);
     if (!e || e.scrollParent !== scroller) {

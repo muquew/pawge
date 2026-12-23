@@ -395,7 +395,8 @@ export class LifeMind implements MindAdapter {
       if (this.#routeEpoch >= 0) {
         routeChanged = true;
         this.#drives.curiosity = clamp100(this.#drives.curiosity + 12);
-        if (this.#random() < 0.3 + this.#p.curious * 0.4) this.#pending.push({ id: 'routeNew', decision: { type: 'pose', pose: 'look', expression: 'curious', gaze: null, durationSec: 1.5 }, say: 'line.route.new' });
+        // 睡着了不为换页面起来看：有的网站滚一滚就改一次地址，起来看一眼就没人叫它再躺下，闭着眼站到天亮
+        if (!this.#asleep && this.#random() < 0.3 + this.#p.curious * 0.4) this.#pending.push({ id: 'routeNew', decision: { type: 'pose', pose: 'look', expression: 'curious', gaze: null, durationSec: 1.5 }, say: 'line.route.new' });
       }
       this.#routeEpoch = snap.routeEpoch;
     }

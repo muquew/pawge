@@ -303,8 +303,10 @@ describe('放大镜：宠物本来就站在那块代码框上', () => {
     expect(r.on).toBe(code);
   });
 
-  it('底下有空处：下来，在字的下面演', async () => {
-    expect((await run(true)).on).toBe(floor);
+  it('底下有空处也不下来绕一圈：就在框上演', async () => {
+    const r = await run(true);
+    expect(r.stages).toContain('sustain');
+    expect(r.on).toBe(code);
   });
 });
 

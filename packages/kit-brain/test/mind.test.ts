@@ -76,6 +76,21 @@ describe('LifeMind：交互响应表与 P2 手势反馈', () => {
     expect(woke.some((r) => r.decision?.type === 'sleep')).toBe(false);
   });
 
+  it('睡着时页面换了地址（有的网站滚一滚就改一次）：接着睡，不起来看', () => {
+    const m = make(3);
+    const night = { hour: 3 };
+    run(m, 5, night);
+    m.sleep();
+    for (let k = 1; k <= 20; k++) {
+      const outs = run(m, 1, { ...night, snap: { ...createSnapshot(), routeEpoch: k } });
+      expect(outs.every((r) => r.decision === null && r.inspect.action === 'sleep'), `第 ${String(k)} 次`).toBe(true);
+    }
+    // 醒着就会好奇地看一眼
+    m.wake();
+    const awake = Array.from({ length: 20 }, (_, k) => run(m, 1, { hour: 14, snap: { ...createSnapshot(), routeEpoch: 100 + k } })).flat();
+    expect(awake.some((r) => r.decision?.type === 'pose' && r.decision.pose === 'look')).toBe(true);
+  });
+
   it('大白天精神正好时被叫去睡：真的睡着，睡够一小觉才醒；中途点它一下就醒', () => {
     const m = make(3);
     const noon = { hour: 12 };

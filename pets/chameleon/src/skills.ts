@@ -7,7 +7,7 @@
  * plays in full under any policy.
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
-import { bubbleAnchor, createSkillEffects, goToStand, pickTarget, ReaderWatch, rectInside, sceneAround, standsIn, type VerbEffects } from '@pawge/kit-skills';
+import { bubbleAnchor, createSkillEffects, goToStand, paceTo, pickTarget, ReaderWatch, rectInside, sceneAround, standsIn, type VerbEffects } from '@pawge/kit-skills';
 import { CAMO_WAVE_SEC } from './art/sprite.js';
 import { CHAMELEON_CHARACTER, CHAMELEON_VOICE } from './character.js';
 import { mouthOf, retract, shoot, TONGUE_RANGE_PX, TongueProp, type Point } from './tongue.js';
@@ -101,10 +101,10 @@ async function approachWithin(ctx: SkillExecutionContext, rangePx: number, slant
   if (s.facing === toward && Math.abs(s.x - want) < 60) return;
   if (Math.abs(s.x - cx) <= Math.abs(want - cx) + 12) {
     // 离得太近或背对着：先退开一点，再朝目标走回来
-    if (ctx.locomotion.moveToPoint(want + side * 48)) await ctx.waitUntilArrived(6);
+    if (ctx.locomotion.moveToPoint(want + side * 48, { speed: paceTo(ctx, want + side * 48) })) await ctx.waitUntilArrived(6);
     if (aborted(ctx)) return;
   }
-  if (ctx.locomotion.moveToPoint(want)) await ctx.waitUntilArrived(10);
+  if (ctx.locomotion.moveToPoint(want, { speed: paceTo(ctx, want) })) await ctx.waitUntilArrived(10);
 }
 
 /** Asked for by the visitor: how far (in tongue lengths) from the target it may stand when nothing is nearer */

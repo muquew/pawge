@@ -123,3 +123,8 @@
 - A visitor who asks for a trick the pet has just done waits one second, not three (`USER_AFTER_AUTO_SEC`), and not at all
   when the pet was in the middle of doing that trick by itself.
 - A pet about to fall asleep at the very end of a ledge steps inside first, so its whole body is on it.
+- A line drawn only under something (table and list rows, underlined headings) is a ledge now, and so is a code box with a
+  very pale fill (`#f6f8fa` on white). On phones many pages had nothing else to stand on, and the pets stayed away. A thin
+  line passing behind a pet's body no longer keeps it off the line below.
+- Sleeping pets don't get up when the page changes its address (some sites do that on scroll).
+- `paceTo` (kit-skills): a pet runs, not strolls, to where a visitor asked it to perform.

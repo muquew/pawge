@@ -507,6 +507,39 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     await check('#card', 0);
   });
 
+  it('只在底下画了一道线的行（手机上的表格、列表、带下划线的标题）：那道线是台面；画着整个框的格子、太窄的、看不出颜色的不算', async () => {
+    const row = 'display:block;width:350px;height:148px;';
+    fixture(`
+      <table style="display:block"><tbody style="display:block">
+        <tr id="one" style="${row}border-bottom:1px solid #e6e2db"><td>scale</td></tr>
+        <tr id="two" style="${row}border-bottom:1px solid #e6e2db"><td>zIndex</td></tr>
+        <tr id="faint" style="${row}border-bottom:1px solid #f4f4f4"><td>shadow</td></tr>
+        <tr id="none" style="${row}"><td>nonce</td></tr>
+      </tbody></table>
+      <div id="tab" style="width:80px;height:40px;border-bottom:2px solid #333">Tab</div>
+      <div id="card" style="${CARD}"></div>`);
+    r = rig();
+    const foot = (id: string) => r?.p.getSnapshot().platforms.find((p) => p.id === `${String(r?.idOf($(id)))}:foot`);
+    await r.until(() => (foot('#one')?.walkableSegments.length ?? 0) === 1 && (foot('#two')?.walkableSegments.length ?? 0) === 1);
+    expect(foot('#one')?.rect.y).toBeCloseTo(rectOf($('#one')).y + rectOf($('#one')).height, 0);
+    expect(foot('#one')?.rect.width).toBeCloseTo(350, 0);
+    expect(foot('#one')).toMatchObject({ framed: true, climbLeft: false, climbRight: false });
+    for (const id of ['#faint', '#none', '#tab', '#card']) {
+      $(id).scrollIntoView({ block: 'center' });
+      await r.settle(500);
+      expect(foot(id)?.walkableSegments.length ?? 0, id).toBe(0);
+    }
+  });
+
+  it('底色很浅的代码框（白底上的 #f6f8fa）能站，外面那层画底色的也一样；同样浅的空版块看不出边，不站', async () => {
+    const box = 'width:320px;height:120px;margin:40px;background:#f6f8fa;';
+    fixture(`<pre id="pre" style="${box}">const a = 1;</pre><div id="wrap" style="${box}"><pre style="margin:0;padding:16px">const b = 2;</pre></div><div id="plain" style="${box}"></div>`);
+    r = rig();
+    await r.until(() => segs('#pre').length === 1 && segs('#wrap').length === 1);
+    await r.settle(300);
+    expect(segs('#plain')).toEqual([]);
+  });
+
   it('文字块中间夹着一道分隔线（<pre> 里的文件列表）：线上下的字分开量，线上没有字的那头不算压着字', async () => {
     const rows = Array.from({ length: 90 }, (_, i) => `<a href="#${String(i)}">dir-${String(i)}/</a>      2026-05-02 01:00    -\n`).join('');
     fixture(`<pre id="list" style="width:380px;margin:40px 0;font:14px/20px monospace"><pre style="margin:0"><a href="#n">Name</a>      <a href="#m">Last</a><hr id="rule" style="margin:4px 0">${rows}</pre></pre>`);

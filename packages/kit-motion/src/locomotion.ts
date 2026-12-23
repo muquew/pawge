@@ -3102,8 +3102,8 @@ export class MotionLocomotion implements LocomotionAdapter {
       if (p.id === except || p.semantic === 'edge' || !hit(p.rect)) continue;
       if (isWords(p) || p.perch === 'never') {
         if (!p.lines || p.lines.some(hit)) return true;
-        if (!isBox(p)) continue;
       }
+      if (!isBox(p)) continue;
       // 卡片：只有它的上下边落在这一片里才算挡着（整个把这一片包住的大区块不算）
       const top = p.rect.y;
       const bottom = p.rect.y + p.rect.height;
@@ -3139,7 +3139,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     for (const p of page?.platforms ?? []) {
       if (p.semantic === 'edge' || p.perch === 'never' || !overlaps(p.rect)) continue;
       if (isWords(p)) for (const r of p.lines ?? [p.rect]) block(overlaps(r) ? r.y + r.height : topY);
-      if (!isWords(p) || isBox(p)) {
+      if (isBox(p)) {
         block(p.rect.y);
         if (p.drawn?.bottom !== false) block(p.rect.y + p.rect.height);
       }

@@ -112,6 +112,13 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
     expect(covers(segsOf(withHeadroom(at(), 95, 42), 'line'), 100, 1340)).toBe(false);
   });
 
+  it('一行行隔开的细线：站在这一道上，上面那道从身子后面穿过去不碍事；上面是一条有厚度的带子就不行', () => {
+    const at = (height: number): PageSnapshot =>
+      createSnapshot({ width: 412, platforms: [ground, platform('above', { x: 20, y: 440, width: 372, height }, { framed: true, ...words }), platform('row', { x: 20, y: 500, width: 372, height: 1 }, { framed: true, ...words })] });
+    expect(segsOf(withHeadroom(at(1), 95, 42), 'row')).toEqual([[20, 392]]);
+    expect(covers(segsOf(withHeadroom(at(20), 95, 42), 'row'), 20, 392)).toBe(false);
+  });
+
   it('当不了台面的小字（页脚栏目名）也算字：正下方的分隔线不站', () => {
     const snap = createSnapshot({
       width: 412,

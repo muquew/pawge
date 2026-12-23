@@ -33,3 +33,11 @@ function inView(ctx: SkillExecutionContext, id: EntityId): boolean {
   const vis = ctx.world.viewport.visible;
   return p.rect.y > vis.y && p.rect.y <= vis.y + vis.height;
 }
+
+/** Farther than this (px at scale 1) it runs to where a visitor asked it to perform */
+const RUN_FROM_PX = 90;
+
+/** How fast to go along to `x`: a visitor who pressed a button is waiting, so anything more than a few steps is run; on its own it strolls */
+export function paceTo(ctx: SkillExecutionContext, x: number): 'walk' | 'run' {
+  return ctx.origin === 'user' && Math.abs(x - ctx.locomotion.getState().x) > RUN_FROM_PX * ctx.world.viewport.scale ? 'run' : 'walk';
+}

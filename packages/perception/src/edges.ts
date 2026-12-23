@@ -15,6 +15,10 @@ import { cornerInset } from './model.js';
 
 /** 两边颜色差到这么多才算看得出一道边 */
 const VISIBLE_DISTANCE = 3;
+/** 代码框：里面是一行行等宽的字、四周留着空，底色浅一点（GitHub 那种 #f6f8fa）也看得出是个框 */
+const VISIBLE_CODE = 2.5;
+/** 细细一道线要比一大块底色差得多一些才看得见：白底上 1px 的 #f4f4f4 几乎没有，#eee 才算一道线 */
+const VISIBLE_LINE = 5;
 /** 照片上面叠一层半透明的色块：照片本身花，差得多一些才分得出 */
 const VISIBLE_OVER_PICTURE = 6;
 /** 一段上沿隔这么宽取一个点 */
@@ -205,12 +209,17 @@ export function underneath(style: Style, under: Under): Under {
   return f.color[3] <= 0 ? under : over(f.color, under);
 }
 
+/** 这个元素的底色和周围差多少才算看得见 */
+export function visibleFrom(el: Element): number {
+  return el.matches('pre, pre > code') || el.querySelector(':scope > pre') !== null ? VISIBLE_CODE : VISIBLE_DISTANCE;
+}
+
 /** 元素自己画出了一个和周围分得开的框：底色、描边、投影里至少有一样看得见 */
-export function showsBox(style: Style, under: Under): boolean {
+export function showsBox(style: Style, under: Under, visible: number = VISIBLE_DISTANCE): boolean {
   const f = fillOf(style, 'top');
   if (f.picture) return true;
   const base = under ?? PICTURE_GREY;
-  const need = under === null ? VISIBLE_OVER_PICTURE : VISIBLE_DISTANCE;
+  const need = under === null ? VISIBLE_OVER_PICTURE : visible;
   const seen = (c: RGBA, on: RGBA): boolean => c[3] > 0 && colorDistance(over(c, on), on) >= need;
   if (seen(f.color, base)) return true;
   const inside = over(f.color, base);
@@ -222,11 +231,11 @@ export function showsBox(style: Style, under: Under): boolean {
 }
 
 /** showsBox 的框：两侧、下沿各自有没有画出来。只有顶上一道线的条目、分节，下面和两边都是空的 */
-export function drawnEdges(style: Style, under: Under): { readonly sides: boolean; readonly bottom: boolean } {
+export function drawnEdges(style: Style, under: Under, visible: number = VISIBLE_DISTANCE): { readonly sides: boolean; readonly bottom: boolean } {
   const f = fillOf(style, 'bottom');
   if (f.picture) return { sides: true, bottom: true };
   const base = under ?? PICTURE_GREY;
-  const need = under === null ? VISIBLE_OVER_PICTURE : VISIBLE_DISTANCE;
+  const need = under === null ? VISIBLE_OVER_PICTURE : visible;
   const seen = (c: RGBA, on: RGBA): boolean => c[3] > 0 && colorDistance(over(c, on), on) >= need;
   const at = (side: Side): boolean => {
     const inside = over(fillOf(style, side === 'Bottom' ? 'bottom' : 'top').color, base);
@@ -236,6 +245,13 @@ export function drawnEdges(style: Style, under: Under): { readonly sides: boolea
     return (line !== null && seen(line.color, inside)) || seen(s.outer, base) || seen(s.inner, inside);
   };
   return { sides: at('Left') || at('Right'), bottom: at('Bottom') };
+}
+
+/** 没有底色、两侧也没有边，只在底下画了一道看得见的线：手机上一行行隔开的表格、列表、带下划线的标题，线就画在下边框上 */
+export function underlined(style: Style, under: Under): boolean {
+  if (borderOf(style, 'Bottom') === null) return false;
+  const drawn = drawnEdges(style, under, VISIBLE_LINE);
+  return drawn.bottom && !drawn.sides;
 }
 
 interface Paint {
@@ -500,7 +516,7 @@ export class EdgeProbe {
       return line2 || colorDistance(outside, a.color) >= VISIBLE_DISTANCE;
     }
     if (b.picture === null && a.picture !== null) return true;
-    const need = b.picture === null ? VISIBLE_DISTANCE : VISIBLE_OVER_PICTURE;
+    const need = b.picture === null ? visibleFrom(el) : VISIBLE_OVER_PICTURE;
     return colorDistance(b.color, outside) >= need || colorDistance(edge, outside) >= need || colorDistance(edge, b.color) >= need;
   }
 

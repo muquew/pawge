@@ -114,9 +114,12 @@ export function wordRects(page: PageSnapshot): Array<Platform['rect']> {
 /** 贴着窗口左右边的台面至少往里伸出半个身宽的这么多倍：半个身子，加上脚离台面那一头的一点 */
 const WINDOW_SIDE_ROOM = 1.35;
 
-/** 有外框的东西（卡片、图片、分隔线、量出了字的范围的代码块）：身子跨在它的边上就像半截插在卡片里 */
+/** 细细一道线（分隔线、表格和列表一行行之间的线）：能站，从身子后面穿过去也不碍事，和站在横格纸前面一样 */
+const HAIRLINE_PX = 3;
+
+/** 有外框的东西（卡片、图片、量出了字的范围的代码块）：身子跨在它的边上就像半截插在卡片里 */
 export function isBox(q: Platform): boolean {
-  return q.semantic !== 'edge' && q.perch !== 'never' && !q.isFixed && (!isWords(q) || (q.semantic === 'code' && q.framed === true && q.lines !== undefined));
+  return q.semantic !== 'edge' && q.rect.height > HAIRLINE_PX && q.perch !== 'never' && !q.isFixed && (!isWords(q) || (q.semantic === 'code' && q.framed === true && q.lines !== undefined));
 }
 
 /** 从一段段里挖掉 cuts；什么都没挖着就原样返回同一个数组 */
@@ -157,7 +160,7 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
   const pad = halfWidth + HEADROOM_GAP_PX;
   const headers = headerStack(snapshot);
   const vtop = snapshot.viewport.top ?? 0;
-  const pictures = snapshot.platforms.filter((q) => q.semantic === 'media' && q.perch !== 'never').map((q) => q.rect);
+  const pictures = snapshot.platforms.filter((q) => q.semantic === 'media' && q.perch !== 'never' && isBox(q)).map((q) => q.rect);
   const out = snapshot.platforms.map((p) => {
     if (!standable(p)) return p;
     const top = p.rect.y;

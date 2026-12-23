@@ -32,7 +32,7 @@ import {
   NEAR_VIEWPORT_RATIO,
   NESTED_TOP_SNAP_PX,
 } from './constants.js';
-import { fullyPainted, newProgress, showsBox, underneath, type Under } from './edges.js';
+import { drawnEdges, fullyPainted, newProgress, showsBox, underneath, type Under } from './edges.js';
 import { recomputeClip, type Entity, type Ink, type PlatformInfo, type Scroller } from './model.js';
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'HEAD', 'TITLE', 'BASE', 'SOURCE', 'TRACK', 'PARAM', 'BR', 'WBR', 'OPTION', 'OPTGROUP', 'DATALIST', 'MAP', 'AREA', 'SLOT']);
@@ -306,6 +306,21 @@ function iconControl(el: Element, r: DOMRect, boxed: boolean): boolean {
 
 /** 标志、小插图最高这么高；再大就是整幅的画，不当“字”让开一大片 */
 const LOGO_MAX_HEIGHT = 160;
+/** 图表比这小的是图标、迷你走势线；占到视口这么大一片的多半是铺在页面后面的背景画布 */
+const CHART_MIN_WIDTH = 96;
+const CHART_MIN_HEIGHT = 48;
+const CHART_MAX_AREA = 0.6;
+
+/**
+ * 画在画布或 SVG 里的图表：刻度、日期、图例是画上去的，量不出一个个字在哪儿，整张都按字让开。
+ * SVG 里面有文字元素才算（插画不算）；画布里画了什么看不见，只排除铺在后面当背景的
+ */
+function chart(el: Element, tag: string, style: CSSStyleDeclaration, r: DOMRect, vpArea: number): boolean {
+  if ((tag !== 'CANVAS' && tag !== 'SVG') || r.width < CHART_MIN_WIDTH || r.height < CHART_MIN_HEIGHT || r.width * r.height > vpArea * CHART_MAX_AREA) return false;
+  if (tag === 'SVG') return el.querySelector('text') !== null;
+  return style.pointerEvents !== 'none' && !(Number.parseInt(style.zIndex, 10) < 0);
+}
+
 /** 两侧至少有这么长一截直边才爬 */
 const MIN_STRAIGHT_SIDE_PX = 16;
 
@@ -338,8 +353,11 @@ interface Ctx {
 }
 
 interface Frame {
-  readonly el: Element;
-  readonly ctx: Ctx;
+  /** null：排在它上面的这一批到此扫完了（full：整页那一轮） */
+  readonly el: Element | null;
+  /** null：补扫的子树，轮到它时再看它在哪儿（外层这会儿可能还没扫） */
+  readonly ctx: Ctx | null;
+  readonly full?: boolean;
 }
 
 export interface ScanWorld {
@@ -386,7 +404,12 @@ export class Scanner {
   readonly #w: ScanWorld;
   readonly #win: Window;
   readonly #now: () => number;
+  /** 末尾先扫。补扫的子树排在最前面：一直在重画的那一块不会把整页那一轮、先排的子树一直压着 */
   #stack: Frame[] = [];
+  /** 排着队、还没轮到的补扫子树 */
+  readonly #queued = new Set<Element>();
+  #ended = false;
+  #fullDone = false;
   #measured = 0;
   #pass = 0;
   #bareTextCount = 0;
@@ -412,6 +435,18 @@ export class Scanner {
     return this.#stack.length > 0;
   }
 
+  /** 整页那一轮扫完了 */
+  get fullDone(): boolean {
+    return this.#fullDone;
+  }
+
+  /** 上次问过之后有没有哪一批扫完了（后面可能还排着别的） */
+  takeEnded(): boolean {
+    const ended = this.#ended;
+    this.#ended = false;
+    return ended;
+  }
+
   get pageBackground(): RGBA {
     return this.#pageBg;
   }
@@ -422,18 +457,23 @@ export class Scanner {
     this.#pass++;
     this.#measured = 0;
     this.#bareTextCount = 0;
-    this.#stack = [];
+    this.#stack = [{ el: null, ctx: null, full: true }];
+    this.#queued.clear();
+    this.#fullDone = false;
     this.#pageBg = this.#computePageBg();
     const body = doc.body as Element | null;
     if (body) this.#stack.push({ el: body, ctx: { ...ROOT_CTX, under: this.#pageBg } });
   }
 
-  /** 只重扫某个子树（脏区），不开新的一轮 */
-  enqueueSubtree(root: Element): void {
-    if (!root.isConnected || this.#skipped(root)) return;
-    const ctx = this.#contextFor(root);
+  /** 只重扫某个子树（脏区），不开新的一轮。排在已经排着的后面，还没轮到的不重复排；first：插到最前，马上就扫 */
+  enqueueSubtree(root: Element, first = false): void {
+    if (!root.isConnected || this.#skipped(root) || (!first && this.#queued.has(root))) return;
     if (this.#stack.length === 0) this.#bareTextCount = 0;
-    if (ctx) this.#stack.push({ el: root, ctx });
+    if (first) this.#stack.push({ el: root, ctx: null });
+    else {
+      this.#queued.add(root);
+      this.#stack.unshift({ el: null, ctx: null }, { el: root, ctx: null });
+    }
   }
 
   /**
@@ -471,11 +511,22 @@ export class Scanner {
       if (this.#now() >= deadline) return true;
       if (this.#measured >= MAX_ON_SCREEN_CANDIDATES) {
         this.#stack = [];
+        this.#queued.clear();
+        this.#ended = true;
+        this.#fullDone = true;
         return false;
       }
       const frame = this.#stack.pop();
-      if (!frame?.el.isConnected) continue;
-      this.#visit(frame, vp);
+      if (!frame) break;
+      if (frame.el === null) {
+        this.#ended = true;
+        if (frame.full === true) this.#fullDone = true;
+        continue;
+      }
+      if (frame.ctx === null) this.#queued.delete(frame.el);
+      if (!frame.el.isConnected) continue;
+      const ctx = frame.ctx ?? this.#contextFor(frame.el);
+      if (ctx) this.#visit(frame.el, ctx, vp);
     }
     return false;
   }
@@ -594,8 +645,7 @@ export class Scanner {
     return under;
   }
 
-  #visit(frame: Frame, vp: { readonly width: number; readonly height: number }): void {
-    const { el, ctx } = frame;
+  #visit(el: Element, ctx: Ctx, vp: { readonly width: number; readonly height: number }): void {
     if (this.#skipped(el)) return;
     const r = el.getBoundingClientRect();
     const tag = el.tagName.toUpperCase();
@@ -685,6 +735,7 @@ export class Scanner {
     else if (small && !isPlatformCandidate && iconControl(el, r, boxed)) bare = [wholeBox(r)];
     // 贴着外层上沿的标志、插图不另算台面，画的东西照样不能挡；照片不算（宠物本来就能站在照片前面）
     else if (duplicate && isPlatformCandidate && !boxed && !front && !ctx.front && (tag === 'IMG' || tag === 'SVG') && r.height <= LOGO_MAX_HEIGHT && this.#bareTextCount < MAX_BARE_TEXT && !fullyPainted(el, style)) bare = [wholeBox(r)];
+    else if (avoid === null && !floating && !front && !ctx.front && this.#bareTextCount < MAX_BARE_TEXT && chart(el, tag, style, r, vpArea)) bare = [wholeBox(r)];
     else if (loose) bare = looseInk(el, r, (c) => this.#inline(c));
     this.#bareTextCount += bare.length;
 
@@ -694,7 +745,7 @@ export class Scanner {
       const was = entity.avoid;
       entity.avoid = floating ? 'floatingWidget' : avoid;
       if (entity.avoid === 'keepClear' && was !== 'keepClear') this.#w.forgetInside(el);
-      entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, boxed, asked && !boxed && !BLOCK_PLATFORM_TAGS.has(tag), sensitive || noFx || ctx.inInput, vp) : null;
+      entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, boxed ? drawnEdges(style, ctx.under) : null, asked && !boxed && !BLOCK_PLATFORM_TAGS.has(tag), sensitive || noFx || ctx.inInput, vp) : null;
       entity.edgesStale = true;
       entity.bareText = bare.length > 0 ? bare : null;
       entity.bareLoose = loose;
@@ -787,6 +838,7 @@ export class Scanner {
       domCapabilities: { canComposite: false, canClip: false, canLiftGlyph: false, liftRegion: null },
       climbable: false,
       boxed: true,
+      drawn: { sides: false, bottom: false },
       ink: null,
       inner: null,
     };
@@ -850,7 +902,8 @@ export class Scanner {
     return control || hasOwnText(el, !BLOCK_HOLDERS.has(el.tagName.toUpperCase())) ? wholeBox(r) : 'nothing';
   }
 
-  #platformInfo(el: Element, style: CSSStyleDeclaration, r: DOMRect, boxed: boolean, named: boolean, restricted: boolean, vp: { readonly width: number; readonly height: number }): PlatformInfo | null {
+  #platformInfo(el: Element, style: CSSStyleDeclaration, r: DOMRect, drawn: PlatformInfo['drawn'], named: boolean, restricted: boolean, vp: { readonly width: number; readonly height: number }): PlatformInfo | null {
+    const boxed = drawn !== null;
     const semantic = semanticOf(el, style);
     const mat = materialOf(el, style, semantic);
     const surface = surfaceColorOf(el, (e) => this.#style(e), this.#pageBg);
@@ -879,6 +932,7 @@ export class Scanner {
       // 胶囊形的条、圆形的两头是弧，没有一截直边可抓：爬上去身子悬在弧外面的空处
       climbable: ink === null && perchAttr !== 'never' && r.height >= 40 && r.width >= 48 && r.height - 2 * borderRadius(style, r.width, r.height) >= MIN_STRAIGHT_SIDE_PX,
       boxed,
+      drawn,
       ink,
       inner: semantic === 'code' && ink === null ? inkOf(el, r) ?? outlineOf(el, r) : null,
     };

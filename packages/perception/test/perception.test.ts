@@ -820,6 +820,40 @@ describe('复杂拓扑（蓝图 4.2）', () => {
 });
 
 describe('模态退让信息（蓝图 3.4）', () => {
+  it('机器慢、页面上有一块每帧都在重画：后面的卡片照样认得出来，弹窗开了、关了照样知道', async () => {
+    fixture(`<div id="busy" style="width:300px"></div><div id="cards">${Array.from({ length: 8 }, (_, i) => `<div class="card" style="width:300px;height:40px;margin:12px;border:2px solid #333">卡片 ${String(i)}</div>`).join('')}</div><div id="host"></div>`);
+    const busy = $('#busy');
+    let on = true;
+    let n = 0;
+    const tick = (): void => {
+      if (!on) return;
+      n++;
+      busy.innerHTML = Array.from({ length: 60 }, (_, i) => `<div style="width:${String(200 + ((n + i) % 7))}px;height:4px;border:1px solid #888"><span>${String(n)}</span></div>`).join('');
+      requestAnimationFrame(tick);
+    };
+    tick();
+    try {
+      const slow = rig({ stormRecordsPerSec: 1e9 }, 10);
+      r = slow;
+      const drive = async (cond: () => boolean, ms: number): Promise<boolean> => {
+        for (const t0 = performance.now(); performance.now() - t0 < ms; ) {
+          slow.p.beginFrame(performance.now() * 10);
+          if (cond()) return true;
+          await new Promise((k) => requestAnimationFrame(k));
+        }
+        return false;
+      };
+      const last = $('.card:last-child');
+      expect(await drive(() => slow.platformOf(last) !== undefined, 4000)).toBe(true);
+      $('#host').innerHTML = '<div id="shade" style="position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.5)"><div role="dialog" aria-modal="true" style="width:300px;height:200px;background:#fff;margin:100px auto">x</div></div>';
+      expect(await drive(() => slow.p.getSnapshot().viewport.modalActive, 3000)).toBe(true);
+      $('#host').innerHTML = '';
+      expect(await drive(() => !slow.p.getSnapshot().viewport.modalActive, 3000)).toBe(true);
+    } finally {
+      on = false;
+    }
+  });
+
   it('自定义 aria-modal 弹窗：给出根层叠上下文 z-index', async () => {
     fixture(`<div style="position:relative;z-index:1000"><div style="position:fixed;inset:0;background:rgba(0,0,0,.5)"><div role="dialog" aria-modal="true" style="width:300px;height:200px;background:#fff;margin:100px auto">x</div></div></div>`);
     r = rig();
@@ -926,6 +960,53 @@ describe('租约几何与动态补测（蓝图 4.4）', () => {
     // 同一帧内（不等下一次 beginFrame）就能在快照里看到它：编排 API 登记后紧接着就要按快照校验目标
     expect(r.p.getSnapshot().platforms.some((p) => p.id === id)).toBe(true);
     expect(r.p.beginFrame(performance.now()).platforms.some((p) => p.id === id)).toBe(true);
+  });
+
+  it('画布、带文字的 SVG 图表：刻度日期是画上去的，整张按字让开；插画、铺在后面的背景画布、小走势线不算', async () => {
+    fixture(`
+      <div style="${CARD};height:auto"><canvas id="plot" width="280" height="100" style="display:block"></canvas></div>
+      <svg id="labelled" width="280" height="100" style="display:block;margin-top:20px"><text x="4" y="90">Jan</text></svg>
+      <svg id="art" width="280" height="100" style="display:block;margin-top:20px"><circle cx="50" cy="50" r="40"/></svg>
+      <canvas id="spark" width="80" height="24" style="display:block;margin-top:20px"></canvas>
+      <canvas id="behind" width="280" height="100" style="display:block;margin-top:20px;pointer-events:none"></canvas>`);
+    r = rig();
+    const marked = (s: ReturnType<Rig['p']['getSnapshot']>, q: string): boolean => (s.bareText ?? []).some((t) => Math.abs(t.y - rectOf($(q)).y) < 1 && Math.abs(t.height - rectOf($(q)).height) < 1);
+    const s = await r.until((x) => marked(x, '#plot') && marked(x, '#labelled'));
+    expect(['#art', '#spark', '#behind'].filter((q) => marked(s, q))).toEqual([]);
+  });
+
+  it('只画了顶上一道线、画了上下两道线、整个画了框：报得出两侧和下沿有没有边', async () => {
+    fixture(`
+      <div id="line" style="margin:40px;width:300px;height:80px;border-top:1px solid #999"></div>
+      <div id="rows" style="margin:40px;width:300px;height:80px;border:solid #999;border-width:1px 0"></div>
+      <div id="card" style="${CARD}"></div>`);
+    r = rig();
+    await r.until(() => ['#line', '#rows', '#card'].every((q) => (r?.platformOf($(q))?.walkableSegments.length ?? 0) > 0));
+    expect(r.platformOf($('#line'))?.drawn).toEqual({ sides: false, bottom: false });
+    expect(r.platformOf($('#rows'))?.drawn).toEqual({ sides: false, bottom: true });
+    expect(r.platformOf($('#card'))?.drawn).toBeUndefined();
+  });
+
+  it('页面往回滚、卡片刚从吸顶页头底下出来就被点名：这一刻就认得它，站得住的地方也在', async () => {
+    fixture(`
+      <header style="position:fixed;top:0;left:0;width:100%;height:60px;background:#fff;z-index:5"></header>
+      <div style="height:900px"></div>
+      <div id="card" style="${CARD};height:120px"></div>
+      <div style="height:2000px"></div>`);
+    const at = rectOf($('#card')).y;
+    window.scrollTo(0, at + 200); // 卡片整个在画面上面
+    r = rig();
+    await r.settle(700);
+    const step = async (y: number): Promise<void> => {
+      window.scrollTo(0, at - y);
+      await r?.settle(20);
+    };
+    for (let y = 4; y <= 48; y += 2) await step(y); // 上沿慢慢从页头底下经过
+    window.scrollTo(0, at - 200);
+    r.p.beginFrame(performance.now());
+    const id = r.p.registerDynamicElement($('#card'));
+    const card = r.p.getSnapshot().platforms.find((p) => p.id === id);
+    expect(card?.walkableSegments.length).toBe(1);
   });
 });
 

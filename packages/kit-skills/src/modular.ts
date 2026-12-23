@@ -602,8 +602,10 @@ export class ModularPet implements PetModule {
       this.#intent = 'sleep';
       this.#pose = { pose: this.#styled('sleep'), expression: 'sleepy', remaining: 600 };
       this.#sleeping = true;
+      this.#mind.sleep?.();
     } else {
       this.#sleeping = false;
+      this.#mind.wake?.();
       this.#pose = { pose: this.#styled('stretch'), expression: 'sleepy', remaining: 1.2 };
     }
     return true;

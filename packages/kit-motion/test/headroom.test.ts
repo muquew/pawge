@@ -90,6 +90,16 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
     const at = (...segs: Array<readonly [number, number]>): PageSnapshot => createSnapshot({ width: 390, platforms: [ground, platform('foot', { x: 0, y: 536, width: 390, height: 0 }, { walkableSegments: segs, ...words })] });
     expect(segsOf(withHeadroom(at([0, 16], [374, 390]), 95, 42), 'foot')).toEqual([]);
     expect(segsOf(withHeadroom(at([0, 60], [330, 390]), 95, 42), 'foot')).toEqual([[0, 60], [330, 390]]);
+    // 只伸进来半个身宽多一点：脚踩在最靠里的那头，身子还是探到窗口外面
+    expect(segsOf(withHeadroom(at([0, 50], [340, 390]), 95, 42), 'foot')).toEqual([]);
+  });
+
+  it('上面那块只画了顶上一道线：它看不见的下沿和两侧不用绕开；画了下沿的照样绕', () => {
+    const at = (drawn?: { sides: boolean; bottom: boolean }): PageSnapshot =>
+      createSnapshot({ width: 1440, platforms: [ground, platform('row', { x: 100, y: 330, width: 1240, height: 150 }, { drawn, framed: true, ...words }), platform('line', { x: 0, y: 540, width: 1440, height: 1 }, { framed: true, ...words })] });
+    expect(segsOf(withHeadroom(at({ sides: false, bottom: false }), 95, 42), 'line')).toEqual([[0, 1440]]);
+    expect(covers(segsOf(withHeadroom(at({ sides: false, bottom: true }), 95, 42), 'line'), 100, 1340)).toBe(false);
+    expect(covers(segsOf(withHeadroom(at(), 95, 42), 'line'), 100, 1340)).toBe(false);
   });
 
   it('当不了台面的小字（页脚栏目名）也算字：正下方的分隔线不站', () => {

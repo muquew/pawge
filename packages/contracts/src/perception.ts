@@ -47,6 +47,8 @@ export interface PageSnapshot {
     readonly climbRight: boolean;
     /** 有看得见的外框（底色、描边、投影）；false 是一段没有外框的字，rect 是字的外框，不能站。手写的快照不给时按两侧能不能爬猜 */
     readonly framed?: boolean | undefined;
+    /** 两侧、下沿画没画出看得见的边：只有顶上一道线的条目、分节两样都没有，身子从那儿伸过去不挡什么。不给时都算画了 */
+    readonly drawn?: { readonly sides: boolean; readonly bottom: boolean } | undefined;
     /** 字实际占的几块：末行比上面短，就分成“末行以上”和“末行”两块，末行后面的空白不算字；有外框的代码块不含四周的留白。不给时整个 rect 都算 */
     readonly lines?: ReadonlyArray<Rect2D> | undefined;
     readonly isFixed: boolean;

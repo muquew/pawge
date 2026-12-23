@@ -111,6 +111,9 @@ export function wordRects(page: PageSnapshot): Array<Platform['rect']> {
   return [...page.platforms.flatMap((q) => (isWords(q) || q.perch === 'never' ? (q.lines ?? [q.rect]) : [])), ...(page.bareText ?? [])];
 }
 
+/** 贴着窗口左右边的台面至少往里伸出半个身宽的这么多倍：半个身子，加上脚离台面那一头的一点 */
+const WINDOW_SIDE_ROOM = 1.35;
+
 /** 有外框的东西（卡片、图片、分隔线、量出了字的范围的代码块）：身子跨在它的边上就像半截插在卡片里 */
 export function isBox(q: Platform): boolean {
   return q.semantic !== 'edge' && q.perch !== 'never' && !q.isFixed && (!isWords(q) || (q.semantic === 'code' && q.framed === true && q.lines !== undefined));
@@ -124,6 +127,7 @@ const headroomCache = new WeakMap<ReadonlyArray<Platform>, { h: number; hw: numb
  *   卡片网格上沿紧挨着分段标题、页脚分隔线贴着小字、卡片里标题上面就是代码块的末行，宠物站在那儿就是挡在字前面。
  * - 外框：卡片的上沿或下沿落在身子的高度里（站在卡片里离上沿太近的标题上，上半身从卡片顶上探出去；
  *   站在紧挨着上一张卡片的台面上，身子盖住那张卡片的下半截），边线正下方断开；卡片从头到脚都包住身子时，只在它两侧的竖边附近断开。
+ *   只有顶上一道线的条目、分节（Platform.drawn），看不见的下沿和两侧不算：那儿什么都没有，绕开它就是绕开一个看不见的盒子。
  * - 头顶：离窗口顶边、吸顶页头的下沿不到一个身高的台面也不站，不然只看见两条腿、看不见脸。
  * 视口底边的地面只按字算（宠物是站在窗口下沿上），伸到窗口外面的字也算。左右各让半个身宽再多 4px。
  * overBoxes：只按字算，身子跨在卡片边上也行（别处实在没有地方时）。
@@ -169,8 +173,8 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
         if (q === p || qTop >= top - 2 || qBottom <= head) continue;
         const x0 = q.rect.x;
         const x1 = q.rect.x + q.rect.width;
-        if (qTop > head || qBottom < top - 2) cuts.push([x0 - pad, x1 + pad]);
-        else {
+        if (qTop > head || (qBottom < top - 2 && q.drawn?.bottom !== false)) cuts.push([x0 - pad, x1 + pad]);
+        else if (q.drawn?.sides !== false) {
           cuts.push([x0 - pad, x0 + pad]);
           cuts.push([x1 - pad, x1 + pad]);
         }
@@ -191,9 +195,10 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
       }
       segs = next;
     }
-    // 贴着窗口左右边、整截都不到半个身宽的一条：站上去身子有一半在窗口外面
+    // 贴着窗口左右边的一小条：脚踩在它最靠里的那头，身子还是伸到窗口外面
     const vw = snapshot.viewport.width;
-    const kept = segs.filter(([a, b]) => (!changed || b - a >= halfWidth) && (p.semantic === 'edge' || (b > halfWidth && a < vw - halfWidth)));
+    const room = halfWidth * WINDOW_SIDE_ROOM;
+    const kept = segs.filter(([a, b]) => (!changed || b - a >= halfWidth) && (p.semantic === 'edge' || (b >= room && a <= vw - room)));
     if (!changed && kept.length === segs.length) return p;
     return { ...p, walkableSegments: kept };
   });

@@ -255,7 +255,13 @@ for (const pet of ['bookmark', 'chameleon'] as const) {
   });
 }
 
-test('右键宠物，用鼠标点菜单：子菜单打得开，“暂时隐藏”真的把宠物收起来', async ({ page }) => {
+/** 用鼠标右键点开书签精灵的菜单；返回找菜单项的几个小工具 */
+async function openPetMenu(page: Page): Promise<{
+  /** 菜单项（或宠物身上）的框；没有、看不见、不在窗口里返回 null */
+  box(sel: string, text?: string): Promise<{ x: number; y: number; width: number; height: number } | null>;
+  /** 菜单项的中点；没有就抛错 */
+  mid(label: string): Promise<{ x: number; y: number }>;
+}> {
   // 舞台的 Shadow 是 closed 的（上线时的默认），从页面里拿不到；只在测试里记下它，模式不变
   await page.addInitScript(() => {
     const attach: (this: Element, init: ShadowRootInit) => ShadowRoot = Reflect.get(Element.prototype, 'attachShadow');
@@ -268,13 +274,12 @@ test('右键宠物，用鼠标点菜单：子菜单打得开，“暂时隐藏�
   await page.goto('/zh/pets/bookmark/');
   await expect.poll(() => stageCount(page), { timeout: 15_000 }).toBe(1);
   expect(await page.evaluate(() => document.querySelector('pawge-stage-host')?.shadowRoot ?? null)).toBeNull();
-  /** 菜单项（或宠物身上）的中点 */
-  const at = (sel: string, text?: string): Promise<{ x: number; y: number } | null> =>
+  const box = (sel: string, text?: string): Promise<{ x: number; y: number; width: number; height: number } | null> =>
     page.evaluate(
       ([css, label]) => {
         const all = [...(window as unknown as { __stage: ShadowRoot }).__stage.querySelectorAll<HTMLElement>(css)];
-        const r = all.find((e) => label === null || e.textContent.startsWith(label))?.getBoundingClientRect();
-        return r && r.width > 0 && r.y >= 0 && r.bottom <= innerHeight ? { x: r.x + r.width / 2, y: r.y + r.height * 0.55 } : null;
+        const r = all.find((e) => (label === null || e.textContent.includes(label)) && e.getBoundingClientRect().width > 0)?.getBoundingClientRect();
+        return r && r.y >= 0 && r.bottom <= innerHeight ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
       },
       [sel, text ?? null] as const,
     );
@@ -282,23 +287,59 @@ test('右键宠物，用鼠标点菜单：子菜单打得开，“暂时隐藏�
   await expect
     .poll(
       async () => {
-        const pet = await at('.pawge-slot > canvas');
-        if (pet) await page.mouse.click(pet.x, pet.y, { button: 'right' });
-        return (await at('.pawge-menuitem', '暂时隐藏')) !== null;
+        const pet = await box('.pawge-slot > canvas');
+        if (pet) await page.mouse.click(pet.x + pet.width / 2, pet.y + pet.height * 0.55, { button: 'right' });
+        return (await box('.pawge-menuitem', '暂时隐藏')) !== null;
       },
       { timeout: 20_000, intervals: [500] },
     )
     .toBe(true);
-  const press = async (label: string): Promise<void> => {
-    const p = await at('.pawge-menuitem', label);
-    if (!p) throw new Error(`菜单里没有“${label}”`);
-    await page.mouse.click(p.x, p.y);
+  return {
+    box,
+    async mid(label) {
+      const b = await box('.pawge-menuitem', label);
+      if (!b) throw new Error(`菜单里没有“${label}”`);
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    },
   };
-  await press('技能');
-  await expect.poll(() => at('.pawge-menuitem', '纸飞机')).not.toBeNull();
-  await press('暂时隐藏');
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __stage: ShadowRoot }).__stage.querySelector('.pawge-viewport')?.hasAttribute('data-hidden'))).toBe(true);
-  expect(await at('.pawge-menuitem')).toBeNull();
+}
+
+const petHidden = (page: Page): Promise<boolean | undefined> => page.evaluate(() => (window as unknown as { __stage: ShadowRoot }).__stage.querySelector('.pawge-viewport')?.hasAttribute('data-hidden'));
+
+test('右键宠物，用鼠标点菜单：子菜单打得开、不盖住这一层，“暂时隐藏”真的把宠物收起来', async ({ page }) => {
+  const menu = await openPetMenu(page);
+  const skills = await menu.mid('技能');
+  await page.mouse.click(skills.x, skills.y);
+  await expect.poll(() => menu.box('.pawge-menuitem', '纸飞机')).not.toBeNull();
+  const [main, sub, hide] = [await menu.box('.pawge-menu'), await menu.box('.pawge-menu', '纸飞机'), await menu.mid('暂时隐藏')];
+  if (!main || !sub) throw new Error('菜单不见了');
+  expect(Math.min(main.x + main.width, sub.x + sub.width) - Math.max(main.x, sub.x)).toBeLessThanOrEqual(8);
+  // 鼠标一路划下去点：划过别的条目，点到的还是它
+  await page.mouse.move(hide.x, hide.y, { steps: 12 });
+  await page.mouse.click(hide.x, hide.y);
+  await expect.poll(() => petHidden(page)).toBe(true);
+  expect(await menu.box('.pawge-menuitem')).toBeNull();
+});
+
+test.describe('手机上的宠物菜单', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('手指点“技能”只打开技能单，不会顺手点中里面的把戏；点第一行回到上一层', async ({ page }) => {
+    const menu = await openPetMenu(page);
+    const tap = async (label: string): Promise<void> => {
+      const at = await menu.mid(label);
+      await page.touchscreen.tap(at.x, at.y);
+    };
+    await tap('技能');
+    await expect.poll(() => menu.box('.pawge-menuitem', '纸飞机')).not.toBeNull();
+    // 技能单换到了原地：上一层收起来，看得见的只有这一单
+    expect(await menu.box('.pawge-menuitem', '暂时隐藏')).toBeNull();
+    await tap('技能');
+    await expect.poll(() => menu.box('.pawge-menuitem', '暂时隐藏')).not.toBeNull();
+    expect(await menu.box('.pawge-menuitem', '纸飞机')).toBeNull();
+    await tap('暂时隐藏');
+    await expect.poll(() => petHidden(page)).toBe(true);
+  });
 });
 
 test('试验场：两种弹窗可开合，焦点回到触发按钮；视频在播放', async ({ page, browserName }) => {

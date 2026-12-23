@@ -60,6 +60,8 @@ export interface Rig {
   /** The far arm's root slides down the tag's edge from the shoulder toward the hip, 0..1: a forearm propping the
    *  chin with its elbow at the waist (a cut-out arm has no elbow of its own to bend). */
   fDrop: number;
+  /** The same for the near arm: a hand reaching down to the line it sits on. */
+  nDrop: number;
   /** Feet targets (design units, relative to the rest feet) and lift. */
   nFx: number;
   nFy: number;
@@ -82,7 +84,7 @@ export interface Rig {
 type RigKey = keyof Rig;
 export const RIG_KEYS: ReadonlyArray<RigKey> = [
   'dx', 'dy', 'rot', 'sx', 'sy', 'fold', 'bow', 'bend', 'back', 'side', 'nLen', 'fLen',
-  'nA', 'nE', 'fA', 'fE', 'fDrop', 'nFx', 'nFy', 'fFx', 'fFy', 'curl', 'tuck', 'cover', 'look', 'hook', 'clip',
+  'nA', 'nE', 'fA', 'fE', 'fDrop', 'nDrop', 'nFx', 'nFy', 'fFx', 'fFy', 'curl', 'tuck', 'cover', 'look', 'hook', 'clip',
 ];
 
 export const REST: Rig = {
@@ -103,6 +105,7 @@ export const REST: Rig = {
   fA: 0.2,
   fE: 0.15,
   fDrop: 0,
+  nDrop: 0,
   nFx: 0,
   nFy: 0,
   fFx: 0,
@@ -116,6 +119,9 @@ export const REST: Rig = {
 };
 
 const R = (o: Partial<Rig>): Rig => ({ ...REST, ...o });
+
+/** The arm key that draws a straight arm this far out from hanging (cutout.ts armAngle, the other way round). */
+const hanging = (out: number): number => (out - 0.45) / (1 - 0.45 / Math.PI);
 
 /**
  * Lying on its side: turned a quarter about the feet, then slid back along its length and lifted by half its
@@ -540,8 +546,11 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     // the line under its feet): sitting, it rests by its side with the hand on the line, and slides a little along it
     // with each pass
     rig: ({ ph: pass }) => {
-      const run = pass < 0.82 ? pass / 0.82 : 1 - smooth((pass - 0.82) / 0.18);
-      return R({ dy: 15.4, fold: 0.22, bow: 0.55, look: 1, rot: 0.04, bend: 0.22, fA: -2.1, fE: 0, fLen: 0.52, fDrop: 1, nA: -0.1 + 0.2 * run, nE: 0, nLen: 0.9, nFx: 17, nFy: -0.5, fFx: 21, fFy: -0.8 });
+      const run = pass < 0.8 ? pass / 0.8 : 1 - smooth((pass - 0.8) / 0.2);
+      // the fingertip stays on the line: the farther out it reaches, the longer the arm
+      const out = 0.35 + 0.52 * run;
+      const lift = pass < 0.8 ? 0 : Math.sin(((pass - 0.8) / 0.2) * Math.PI) * 0.14;
+      return R({ dy: 15.4, fold: 0.22, bow: 0.55, look: 1.7, rot: 0.04, bend: 0.22, fA: -2.1, fE: 0, fLen: 0.52, fDrop: 1, nA: hanging(out), nE: 0, nLen: 0.86 / Math.cos(out) - lift, nDrop: 0.75, nFx: 17, nFy: -0.5, fFx: 21, fFy: -0.8 });
     },
   },
   shrug: {

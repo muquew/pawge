@@ -26,6 +26,8 @@ export interface PlatformInfo {
   readonly climbable: boolean;
   /** 按样式粗算它画没画出一个和周围分得开的框（edges.ts showsBox）；进了画面以逐点核对的结果（Entity.edges）为准 */
   readonly boxed: boolean;
+  /** 自己画了框的：两侧、下沿画没画（edges.ts drawnEdges）；没自己画框的不知道，null */
+  readonly drawn: { readonly sides: boolean; readonly bottom: boolean } | null;
   /**
    * 纯文字块（标题、段落、列表项……自身没有底色、边框、阴影）：字实际占的范围，相对元素框左上角。
    * 这类元素的盒子在页面上看不见：不当台面站（脚下没有可见的边，站上去是悬在字上），也不能当墙爬；

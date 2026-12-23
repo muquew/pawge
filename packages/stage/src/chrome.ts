@@ -21,6 +21,8 @@ const GAP = 22;
 const STACK_GAP = 26;
 /** 气泡（连同描边和右下硬投影）离浮层边缘至少这么远，手机上也不会贴着屏幕边、看起来像被切掉 */
 const EDGE = 12;
+/** 子菜单和上一层搭上这么一点：鼠标挪过去的路上不经过空处 */
+const SUBMENU_OVERLAP = 4;
 /** 描边 1.5px 四周都有；硬投影再往右下多出 2.5px（与 host.ts 的 box-shadow 一致） */
 const RING = 1.5;
 const DROP = 4;
@@ -281,21 +283,39 @@ export class DefaultChrome implements StageChromeProvider {
     const layer = this.#layer;
     const W = layer?.offsetWidth ?? 0;
     const H = layer?.offsetHeight ?? 0;
+    // 屏幕矮、条目多：放不下就在菜单里上下滚
+    if (H > 0) menu.style.maxHeight = `${String(H - EDGE * 2)}px`;
     const w = menu.offsetWidth;
     const h = menu.offsetHeight;
-    const left = W > 0 && x + w > W - EDGE ? Math.max(EDGE, x - w) : x;
-    const top = H > 0 && y + h > H - EDGE ? Math.max(EDGE, H - h - EDGE) : y;
+    const left = W > 0 && x + w > W - EDGE ? Math.max(EDGE, x - w) : W > 0 ? Math.max(EDGE, x) : x;
+    const top = H > 0 && y + h > H - EDGE ? Math.max(EDGE, H - h - EDGE) : H > 0 ? Math.max(EDGE, y) : y;
     menu.style.left = `${String(left)}px`;
     menu.style.top = `${String(top)}px`;
   }
 
   #focusFirst(menu: HTMLElement): void {
-    const first = this.#items(menu).find((i) => i.getAttribute('aria-disabled') !== 'true') ?? this.#items(menu)[0];
+    const first = this.#items(menu).find((i) => i.getAttribute('aria-disabled') !== 'true' && !('back' in i.dataset)) ?? this.#items(menu)[0];
     (first ?? menu).focus({ preventScroll: true });
   }
 
   #items(menu: HTMLElement): HTMLElement[] {
     return [...menu.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.classList.contains('pawge-menuitem'));
+  }
+
+  /** 一行：前面的小图案（勾、返回箭头）加文字 */
+  #item(doc: Document, mark: string, text: string): HTMLElement {
+    const item = doc.createElement('div');
+    item.className = 'pawge-menuitem';
+    item.tabIndex = -1;
+    item.setAttribute('role', 'menuitem');
+    const check = doc.createElement('span');
+    check.className = 'pawge-menuitem-check';
+    check.textContent = mark;
+    const label = doc.createElement('span');
+    label.className = 'pawge-menuitem-label';
+    label.textContent = text;
+    item.append(check, label);
+    return item;
   }
 
   #buildMenu(doc: Document, container: HTMLElement, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark', signal: AbortSignal, parentItem: HTMLElement | null, parentLabel: string | null = null): HTMLElement {
@@ -311,14 +331,45 @@ export class DefaultChrome implements StageChromeProvider {
       openChild.item.setAttribute('aria-expanded', 'false');
       openChild.menu.remove();
       openChild = null;
+      menu.hidden = false;
     };
-    const openSub = (item: HTMLElement, action: ContextMenuAction, focus: boolean): void => {
+    // 子菜单放在旁边：右边放不下就放左边，不盖住这一层（盖住了，点“睡觉”就点成了子菜单里的条目）。
+    // 两边都放不下（手机）就换到原地，顶上一条返回；只在点下去时才换，鼠标路过不换
+    const openSub = (item: HTMLElement, action: ContextMenuAction, how: 'hover' | 'press' | 'key'): void => {
       if (openChild?.item === item) return;
       closeChild();
       const sub = this.#buildMenu(doc, container, action.children ?? [], theme, signal, item, action.label);
       container.append(sub);
-      const r = { x: menu.offsetLeft + menu.offsetWidth - 4, y: menu.offsetTop + item.offsetTop };
-      this.#position(sub, r.x, r.y);
+      const W = this.#layer?.offsetWidth ?? 0;
+      const at = { x: menu.offsetLeft, y: menu.offsetTop };
+      const right = at.x + menu.offsetWidth - SUBMENU_OVERLAP;
+      const left = at.x - sub.offsetWidth + SUBMENU_OVERLAP;
+      const inPlace = W > 0 && right + sub.offsetWidth > W - EDGE && left < EDGE;
+      if (inPlace && how === 'hover') {
+        sub.remove();
+        return;
+      }
+      if (inPlace) {
+        const back = this.#item(doc, '‹', action.label);
+        back.dataset['back'] = '';
+        const leave = (): void => {
+          closeChild();
+          item.focus({ preventScroll: true });
+        };
+        back.addEventListener('click', (e) => {
+          e.stopPropagation();
+          leave();
+        }, { signal });
+        back.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          e.stopPropagation();
+          leave();
+        }, { signal });
+        sub.prepend(back);
+        this.#position(sub, at.x, at.y);
+        menu.hidden = true;
+      } else this.#position(sub, W === 0 || right + sub.offsetWidth <= W - EDGE ? right : left, at.y + item.offsetTop - menu.scrollTop);
       item.setAttribute('aria-expanded', 'true');
       openChild = { menu: sub, item };
       sub.addEventListener('keydown', (e) => {
@@ -329,17 +380,18 @@ export class DefaultChrome implements StageChromeProvider {
           item.focus({ preventScroll: true });
         }
       }, { signal });
-      if (focus) this.#focusFirst(sub);
+      if (how === 'key') this.#focusFirst(sub);
+      else if (inPlace) sub.focus({ preventScroll: true });
     };
 
     for (const action of items) {
-      const item = doc.createElement('div');
-      item.className = 'pawge-menuitem';
-      item.tabIndex = -1;
+      const item = this.#item(doc, action.checked === true ? '✓' : action.icon ?? '', action.label);
       item.dataset['id'] = action.id;
       const hasChildren = (action.children?.length ?? 0) > 0;
-      item.setAttribute('role', action.checked !== undefined ? 'menuitemcheckbox' : 'menuitem');
-      if (action.checked !== undefined) item.setAttribute('aria-checked', String(action.checked));
+      if (action.checked !== undefined) {
+        item.setAttribute('role', 'menuitemcheckbox');
+        item.setAttribute('aria-checked', String(action.checked));
+      }
       if (hasChildren) {
         item.setAttribute('aria-haspopup', 'menu');
         item.setAttribute('aria-expanded', 'false');
@@ -351,13 +403,6 @@ export class DefaultChrome implements StageChromeProvider {
           item.setAttribute('aria-description', action.disabledReason);
         }
       }
-      const check = doc.createElement('span');
-      check.className = 'pawge-menuitem-check';
-      check.textContent = action.checked === true ? '✓' : action.icon ?? '';
-      const label = doc.createElement('span');
-      label.className = 'pawge-menuitem-label';
-      label.textContent = action.label;
-      item.append(check, label);
       if (action.badge === true) {
         const dot = doc.createElement('span');
         dot.className = 'pawge-menuitem-badge';
@@ -384,7 +429,7 @@ export class DefaultChrome implements StageChromeProvider {
       const activate = (viaKeyboard: boolean): void => {
         if (action.disabled === true) return;
         if (hasChildren) {
-          openSub(item, action, viaKeyboard);
+          openSub(item, action, viaKeyboard ? 'key' : 'press');
           return;
         }
         this.closeContextMenu();
@@ -394,9 +439,11 @@ export class DefaultChrome implements StageChromeProvider {
         e.stopPropagation();
         activate(false);
       }, { signal });
-      item.addEventListener('pointerenter', () => {
+      item.addEventListener('pointerenter', (e) => {
+        // 手指没有“路过”：碰到就等于按下，子菜单这时冒出来，抬手就点在了它上面。等抬手的那一下（click）再开
+        if (e.pointerType === 'touch') return;
         item.focus({ preventScroll: true });
-        if (hasChildren) openSub(item, action, false);
+        if (hasChildren) openSub(item, action, 'hover');
         else closeChild();
       }, { signal });
       item.addEventListener('keydown', (e) => {

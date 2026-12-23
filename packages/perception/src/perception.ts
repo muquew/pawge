@@ -35,6 +35,8 @@ import {
   STORM_RECORDS_PER_SEC,
   STORM_SUSTAIN_MS,
   PEEKING_WORD_PX,
+  LOOK_WAIT_SLICES,
+  REMEASURE_SHARE,
   SCAN_FINISH_RESERVE_MS,
   SCAN_FRAME_BUDGET_MS,
   SCAN_HURRY_BUDGET_MS,
@@ -149,6 +151,8 @@ export class DomPerception implements PerceptionController {
   /** 上一回专门核对边之后又过了几片 */
   #edgesSkipped = 0;
   #fullAt = -Infinity;
+  #remeasureAt = 0;
+  #lookWaited = 0;
   /** 画面里还有一次都没核对过边的：它们还不在快照里，先看它们 */
   #edgesFresh = false;
   /** 每回只抽查三分之一的点（edges.ts）：页面动过之后要连着查这么多回，才算全看过 */
@@ -280,10 +284,10 @@ export class DomPerception implements PerceptionController {
     if (this.#disposed || !el.isConnected) return null;
     this.#reconcileScroll();
     this.#asked.add(el);
-    this.#scanner.enqueueSubtree(el);
-    this.#scanner.step(this.#now() + 4); // 即时补测：栈顶就是它，先测它
+    this.#scanner.enqueueSubtree(el, true);
+    this.#scanner.step(this.#now() + 4); // 即时补测：插到了最前，先测它
     const added = this.#byElement.get(el);
-    if (added) this.#probeEdges(Infinity, [added]); // 只有它一个，一次核对完
+    if (added) this.#probeEdges(Infinity, [added], Infinity, true); // 只有它一个，一次核对完
     this.#geomVersion++;
     this.#snapshot = null; // 同一帧内紧接着的 getSnapshot() 就要看得到它（编排 API 随后即按快照校验目标）
     if (this.#scanner.running) this.#idle.schedule();
@@ -632,25 +636,20 @@ export class DomPerception implements PerceptionController {
     for (const root of this.#dirtyRoots) this.#scanner.enqueueSubtree(root);
     this.#dirtyRoots.clear();
     this.#applyShift();
-    for (const e of this.#entities.values()) {
-      if (this.#now() >= scanDeadline) break;
-      if (e.dirty && e.near) this.#scanner.remeasure(e);
-    }
     this.#edgesTurn = this.#edgesLeft && ++this.#edgesSkipped >= (this.#edgesFresh ? 2 : EDGE_TURN_EVERY);
     if (this.#edgesTurn) this.#edgesSkipped = 0;
+    // 上一片没轮上收尾：这一片先做它。机器慢、页面一直在变时，每片都让重测和扫描用满，留到最后就永远轮不上
+    if (this.#finishPending && !this.#edgesTurn) this.#finish();
+    this.#remeasureDirty(this.#scanner.running && !this.#edgesTurn ? t0 + (scanDeadline - t0) * REMEASURE_SHARE : scanDeadline);
     let more = this.#edgesTurn || this.#scanner.step(scanDeadline);
-    if (!more && this.#lookAround && this.#now() < scanDeadline) {
+    if (this.#lookAround && !this.#edgesTurn && this.#scanner.fullDone && (this.#now() < scanDeadline || ++this.#lookWaited > LOOK_WAIT_SLICES)) {
+      this.#lookWaited = 0;
       this.#lookAround = this.#scanner.lookAround(this.#viewportSize(), scanDeadline);
       more = this.#scanner.step(scanDeadline);
     }
-    if (!more) this.#finishPending = true;
+    if (this.#scanner.takeEnded() || !more) this.#finishPending = true;
     // 收尾放在本片剩余时间里做；不够就留到下一片
-    if (this.#finishPending && !this.#edgesTurn && this.#now() < deadline - SCAN_FINISH_RESERVE_MS / 2) {
-      this.#finishPending = false;
-      this.#finishPass();
-      // 局部补扫结束后也刷新模态 / 应用型判断（dialog 打开、遮罩插入都只是局部变更）
-      if (this.#pageStateDirty) this.#refreshPageState();
-    }
+    if (this.#finishPending && !this.#edgesTurn && this.#now() < deadline - SCAN_FINISH_RESERVE_MS / 2) this.#finish();
     // 先看刚进画面、一次都没核对过的，再回头核对看过的
     const edgesBy = Math.min(scanDeadline, t0 + EDGE_SLICE_MS);
     const startBy = t0 + (this.#edgesTurn ? EDGE_SLICE_MS : EDGE_SHARE_MS);
@@ -671,6 +670,35 @@ export class DomPerception implements PerceptionController {
     return more || this.#lookAround || this.#edgesLeft || this.#finishPending || pendingDirty || this.#fullRequested || this.#dirtyRoots.size > 0 || this.#degradedAt !== null;
   }
 
+  #finish(): void {
+    this.#finishPending = false;
+    this.#finishPass();
+    // 局部补扫结束后也刷新模态 / 应用型判断（dialog 打开、遮罩插入都只是局部变更）
+    if (this.#pageStateDirty) this.#refreshPageState();
+  }
+
+  /**
+   * 重测尺寸变过的，到 until 为止，至少测一个。每次接着上回停下的地方往后轮：页面上有一块每帧都在变时，
+   * 从头测起永远只测到那一块，后面的一直等着
+   */
+  #remeasureDirty(until: number): void {
+    const dirty: Entity[] = [];
+    for (const e of this.#entities.values()) if (e.dirty && e.near) dirty.push(e);
+    let done = 0;
+    for (const start = this.#remeasureAt; done < dirty.length; done++) {
+      if (done > 0 && this.#now() >= until) break;
+      const e = dirty[(start + done) % dirty.length];
+      if (e) this.#scanner.remeasure(e);
+    }
+    this.#remeasureAt = done < dirty.length ? this.#remeasureAt + done : 0;
+  }
+
+  /** 站点或访客点过名（registerDynamicElement） */
+  #wasAsked(e: Entity): boolean {
+    const el = e.ref.deref();
+    return el !== undefined && !e.foot && this.#asked.has(el);
+  }
+
   /** 上沿在画面里：这一刻核对得出它看不看得见 */
   #edgeOnScreen(e: Entity, height: number): boolean {
     return e.layout.y >= 2 && e.layout.y < height - 2;
@@ -679,9 +707,10 @@ export class DomPerception implements PerceptionController {
   /**
    * 逐点核对画面里各个台面的边（edges.ts）。时间用完就停在问到的那一点，下一片接着来；这一片一点时间都没剩就先不问，
    * 但最多连着让 EDGE_WAIT_SLICES 片。返回还有没有剩下的。
-   * 正被借去做动作的元素不核对：那会儿量到的是动作里的样子
+   * 正被借去做动作的元素不核对：那会儿量到的是动作里的样子。
+   * `asked`：刚被点了名的，这一刻就要准，页面还在滚也重新核对
    */
-  #probeEdges(deadline: number, among: Iterable<Entity>, startBy = deadline): boolean {
+  #probeEdges(deadline: number, among: Iterable<Entity>, startBy = deadline, asked = false): boolean {
     const now = this.#now();
     // 正在滚：只核对刚进画面、还没核对过的；核对过的等停稳了再说（吸顶页头盖住的那一截另有几何判断）
     const scrolling = now < this.#scrolledAt + EDGE_SETTLE_MS;
@@ -698,12 +727,12 @@ export class DomPerception implements PerceptionController {
     } else if (this.#entities.size !== this.#edgesKnown) this.#edgesNext = Math.min(this.#edgesNext, now + EDGE_RECHECK_MS);
     const vp = this.#viewportSize();
     let probe: EdgeProbe | null = null;
-    let asked = 0;
-    const late = (): boolean => ++asked >= EDGE_SLICE_POINTS && this.#now() >= deadline;
+    let points = 0;
+    const late = (): boolean => ++points >= EDGE_SLICE_POINTS && this.#now() >= deadline;
     for (const e of among) {
       if (!e.edgesStale || !e.near || e.dirty || !hasEdges(e) || !this.#edgeOnScreen(e, vp.height) || this.#leases.isFrozen(e.id)) continue;
-      if (e.edges === null ? now - e.edgesAt < EDGE_RECHECK_MS : scrolling) continue;
-      if (probe !== null ? asked >= EDGE_SLICE_POINTS && this.#now() >= deadline : this.#now() >= startBy && ++this.#edgesWaited <= EDGE_WAIT_SLICES) return true;
+      if (!asked && (e.edges === null ? now - e.edgesAt < EDGE_RECHECK_MS : scrolling)) continue;
+      if (probe !== null ? points >= EDGE_SLICE_POINTS && this.#now() >= deadline : this.#now() >= startBy && ++this.#edgesWaited <= EDGE_WAIT_SLICES) return true;
       const el = e.ref.deref();
       if (!el?.isConnected) continue;
       probe ??= new EdgeProbe(this.#win, (x) => this.#scanner.styleOf(x), this.#scanner.base);
@@ -716,6 +745,11 @@ export class DomPerception implements PerceptionController {
         this.#edgesMoved = true; // 记着的位置和真实的对不上（正在动）：过一会儿再来
         continue;
       }
+      if (scrolling && !asked && edges.top.length === 0) {
+        // 滚动路上看不见，多半是正从吸顶页头底下经过：不能记成“这儿什么都没有”，停稳了再问
+        this.#edgesMoved = true;
+        continue;
+      }
       if (!sameEdges(e.edges, edges)) this.#edgesChanged = true;
       e.edges = edges;
       e.edgesStale = false;
@@ -725,7 +759,7 @@ export class DomPerception implements PerceptionController {
   }
 
   #finishPass(): void {
-    if (this.#passFresh) {
+    if (this.#passFresh && this.#scanner.fullDone) {
       this.#passFresh = false;
       // 本轮没再见到的实体（已移除、已远离或不再符合条件）淘汰，回到附近时重新发现
       for (const [id, e] of this.#entities) {
@@ -896,7 +930,8 @@ export class DomPerception implements PerceptionController {
         }
         // 整条上沿都看不见：插图的透明边照样不站、身子让开画出来的东西；只装着别的东西的底板等于不存在
         const unseen = e.edges?.top.length === 0 && !ink && p.perch === 'normal';
-        const nothing = unseen && ((p.semantic === 'text' && p.hostCue === null && p.materialSource !== 'declared') || e.foot);
+        // 点了名的除外：站不了，表演照样对着它演
+        const nothing = unseen && !this.#wasAsked(e) && ((p.semantic === 'text' && p.hostCue === null && p.materialSource !== 'declared') || e.foot);
         if (!e.fixed) segs = uncovered(segs, ink ? ink.rect.y : e.layout.y, covers);
         const sides = e.edges ?? { left: p.boxed && !onScreen, right: p.boxed && !onScreen };
         const climbLeft = !nothing && p.climbable && sides.left && !e.fixed && e.layout.x >= clip.x && e.layout.x <= clip.x + clip.width;
@@ -915,6 +950,7 @@ export class DomPerception implements PerceptionController {
           climbLeft,
           climbRight,
           framed: ink === null,
+          ...(p.drawn && !(p.drawn.sides && p.drawn.bottom) ? { drawn: p.drawn } : {}),
           ...(rects.length > (p.ink ? 1 : 0) ? { lines: rects } : {}),
           isFixed: e.fixed,
           perch: unseen && p.semantic === 'media' ? 'never' : p.perch,

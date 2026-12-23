@@ -15,6 +15,10 @@ export const SCAN_HURRY_MS = 1000;
  * 预留不够时收尾挪到下一片，保证单片总耗时不越过预算（单个节点的测量无法再切分，仍可能略超）。
  */
 export const SCAN_FINISH_RESERVE_MS = 2;
+/** 还有没扫到的东西时，重测尺寸变过的最多用掉一片里的这么多 */
+export const REMEASURE_SHARE = 0.5;
+/** 扫描一直占满时间时，最多让这么多片就去屏幕上取点看看有没有漏掉的弹窗 */
+export const LOOK_WAIT_SLICES = 6;
 /** 一轮全量扫描最多测量的候选节点数 */
 export const MAX_CANDIDATES = 600;
 /** 名额用完后，画面里看得见的还接着量，到这么多为止 */

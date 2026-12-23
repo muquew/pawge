@@ -263,6 +263,11 @@ export interface MindAdapter {
    * 不实现时由 createModularPet 只收起睡姿，大脑的睡眠状态照旧
    */
   wake?(): void;
+  /**
+   * 访客、站长叫它睡（菜单“睡觉”）：当作自己睡下了，睡到被碰醒、被点名，或睡够一小觉。
+   * 不实现时只摆出睡姿，大脑下一个决定就会把它叫起来
+   */
+  sleep?(): void;
   step(dt: number, ctx: {
     readonly snapshot: PageSnapshot;
     readonly loco: LocomotionSnapshot;

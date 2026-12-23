@@ -221,6 +221,23 @@ export function showsBox(style: Style, under: Under): boolean {
   return seen(s.outer, base) || seen(s.inner, inside) || (seen(shadowAt(style, 'Bottom').outer, base) && seen(shadowAt(style, 'Left').outer, base));
 }
 
+/** showsBox 的框：两侧、下沿各自有没有画出来。只有顶上一道线的条目、分节，下面和两边都是空的 */
+export function drawnEdges(style: Style, under: Under): { readonly sides: boolean; readonly bottom: boolean } {
+  const f = fillOf(style, 'bottom');
+  if (f.picture) return { sides: true, bottom: true };
+  const base = under ?? PICTURE_GREY;
+  const need = under === null ? VISIBLE_OVER_PICTURE : VISIBLE_DISTANCE;
+  const seen = (c: RGBA, on: RGBA): boolean => c[3] > 0 && colorDistance(over(c, on), on) >= need;
+  const at = (side: Side): boolean => {
+    const inside = over(fillOf(style, side === 'Bottom' ? 'bottom' : 'top').color, base);
+    if (seen(inside, base)) return true;
+    const line = borderOf(style, side);
+    const s = shadowAt(style, side);
+    return (line !== null && seen(line.color, inside)) || seen(s.outer, base) || seen(s.inner, inside);
+  };
+  return { sides: at('Left') || at('Right'), bottom: at('Bottom') };
+}
+
 interface Paint {
   readonly color: RGBA;
   /** 露在最上面的是一张图（看不出画的什么）：图片元素，或者铺着背景图的框 */

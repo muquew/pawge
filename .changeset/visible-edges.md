@@ -63,3 +63,14 @@
 - On a touch tablet the tips say "press and hold", not "right-click" (`StageViewportInfo.touch`, `PetWorld.viewport.touch`,
   optional).
 - Newly scrolled-to cards are read before edges already known are checked again.
+- The pet menu's "Skills" list no longer opens on top of the menu, where the press that opened it picked a trick. It
+  opens beside the menu, on whichever side has room; on a phone it takes the menu's place, with a row to go back. Rows
+  are taller for fingers, and a menu taller than the window scrolls.
+- `PageSnapshot.platforms[].drawn` says whether a block's sides and lower edge are drawn. Rows and sections that only
+  have a line on top are no longer walked around as if they were boxes.
+- A pet let go of at the very side of the window, or left there, steps fully inside.
+- Charts drawn on a canvas or in SVG count as words: their dates and scales can't be told apart from the picture.
+- A target that has only just scrolled out from under a sticky header is found the moment it is asked for.
+- On slow machines, cards and dialogs are found while something else on the page keeps repainting.
+- "Sleep" in the pet menu lasts (`MindAdapter.sleep`, optional): the pet naps for a few minutes unless it is woken.
+- Reading, the Bookmark Sprite follows the line it sits on with a fingertip.

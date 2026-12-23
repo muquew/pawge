@@ -947,6 +947,18 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(r.floorSec).toBeLessThan(0.1);
     });
 
+    it('松在通栏细线贴着窗口边的那一头、旁边那截因为上面的字不能站：走进窗口里，不半个身子留在外面', () => {
+      const line = platform('line', { x: 0, y: 540, width: 1280, height: 1 }, { climbLeft: false, climbRight: false });
+      const words = platform('words', { x: 900, y: 460, width: 280, height: 40 }, { semantic: 'text', climbLeft: false, climbRight: false, walkableSegments: [] });
+      const snap = createSnapshot({ platforms: [ground, line, words], walls: [] });
+      const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false }, paintBox: { above: 1.32, halfWidth: 0.58 } });
+      standOn(l, snap, 'line');
+      drop(l, snap, 1268, 500, 'line');
+      const half = 72 * 0.58;
+      const r = runUntil(l, snap, viewportFor(snap), (s) => s.stance === 'grounded' && s.x + half <= 1280 && !s.inTransit, { maxSec: 8 });
+      expect(r.ok).toBe(true);
+    });
+
     it('可见区里唯一的台面上面紧挨着字（站上去身子会压到字）：也跳上去，不掉出画等到下一次滚动', () => {
       const words = platform('words', { x: 0, y: 560, width: 1280, height: 60 }, { semantic: 'text', perch: 'never' });
       const line = platform('line', { x: 0, y: 640, width: 1280, height: 40 });

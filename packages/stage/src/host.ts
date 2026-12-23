@@ -36,13 +36,15 @@ export const CHROME_CSS = `
 .pawge-bubble-tail::after { background: var(--pw-bg); clip-path: polygon(3.5px 0, 20.5px 0, 20.5px 19.1px, 12px 13.2px, 3.5px 19.1px); }
 .pawge-bubble[data-side]::before, .pawge-bubble[data-side] .pawge-bubble-tail { display: none; }
 .pawge-bubble-icon { margin-right: 5px; }
-.pawge-menu { position: absolute; min-width: 188px; padding: 6px; border-radius: 12px; font-size: 13.5px; line-height: 1.3; box-shadow: 0 0 0 1.5px var(--pw-edge), 4px 4px 0 1.5px var(--pw-drop); pointer-events: auto; outline: none; }
+.pawge-menu { position: absolute; box-sizing: border-box; min-width: 188px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 6px; border-radius: 12px; font-size: 13.5px; line-height: 1.3; box-shadow: 0 0 0 1.5px var(--pw-edge), 4px 4px 0 1.5px var(--pw-drop); pointer-events: auto; outline: none; }
 .pawge-menu[hidden] { display: none; }
 .pawge-menuitem { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 7px 10px; border-radius: 8px; cursor: default; position: relative; font-weight: 500; }
+@media (hover: none) { .pawge-menuitem { min-height: 44px; } }
 .pawge-menuitem:hover { background: var(--pw-accent); color: #16130f; }
 .pawge-menuitem:hover .pawge-menuitem-arrow { color: #16130f; }
 .pawge-menuitem:focus-visible { background: var(--pw-hover); box-shadow: inset 0 0 0 2px var(--pw-focus); }
 .pawge-menuitem[aria-disabled="true"] { color: var(--pw-ink-2); }
+.pawge-menuitem[data-back] { margin-bottom: 4px; font-weight: 700; }
 .pawge-menuitem-label { flex: 1; }
 .pawge-menuitem-check { width: 1em; text-align: center; }
 .pawge-menuitem-arrow { color: var(--pw-ink-2); }

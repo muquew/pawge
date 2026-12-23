@@ -16,6 +16,9 @@ const MESSAGES = {
 const CARD_OPEN_MS = 350;
 /** A smooth scroll that brings a demo's stage into view is over by then */
 const SCROLL_SETTLE_MS = 550;
+/** Turned down (its target has just scrolled in, the pet is being carried): ask again a few times before saying it's busy */
+const RETRY_MS = 400;
+const RETRIES = 5;
 /** How long the page has to stand still before the card in front of the reader comes alive */
 const READ_SETTLE_MS = 200;
 /** Room the pet needs between the page header and the top of a demo's stage: it stands on things near the stage's top */
@@ -76,6 +79,8 @@ export function startTricks(): void {
      * is not ours to report.
      */
     const asked = new Map<string, boolean>();
+    /** The last press for each pet */
+    const latest = new Map<string, { readonly key: string }>();
     /** Skills being performed right now, asked for or not */
     const running = new Set<string>();
     const slotOf = (petId: string | undefined): string | undefined => inst.getStatus().slots.find((s) => s.petId === petId)?.slotId;
@@ -233,6 +238,8 @@ export function startTricks(): void {
         return;
       }
       asked.set(key, false);
+      const press = { key };
+      latest.set(slotId, press);
       const card = cardOf(skillId);
       // A card that was closed opens first, and the pet gets a moment to see what's in it (the floor it stands on)
       const opening = card !== null && !card.hasAttribute('data-playing');
@@ -241,8 +248,17 @@ export function startTricks(): void {
         if (opening) playing(skillId, false);
         else finished(skillId);
       };
-      const go = (): void => {
+      const go = (left = RETRIES): void => {
         if (!pawge.director.castSkill(skillId, { slotId, ...(target ? { target } : {}) })) {
+          if (left > 0) {
+            window.setTimeout(() => {
+              // Another button for this pet was pressed meanwhile: that one counts
+              const now = latest.get(slotId);
+              if (now === press) go(left - 1);
+              else if (now?.key !== key) asked.delete(key);
+            }, RETRY_MS);
+            return;
+          }
           asked.delete(key);
           giveUp();
           say(m.busy);
@@ -255,7 +271,9 @@ export function startTricks(): void {
       };
       playing(skillId, true);
       const wait = Math.max(opening ? CARD_OPEN_MS : 0, showStage(card, target) ? SCROLL_SETTLE_MS : 0);
-      if (wait > 0) window.setTimeout(go, wait);
+      if (wait > 0) window.setTimeout(() => {
+        go();
+      }, wait);
       else go();
     }
   });

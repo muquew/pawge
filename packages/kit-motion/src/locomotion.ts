@@ -1611,13 +1611,14 @@ export class MotionLocomotion implements LocomotionAdapter {
   /**
    * 站点范围再收进屏幕里：台面伸到视口边（页脚分隔线、视口底边）时，停在那一头的宠物半个身子在屏幕外。
    * 按画出来的身子（书签精灵的丝带、变色龙的尾巴比碰撞宽）再离屏幕边留几像素，不贴着屏幕边、不被裁掉半截。
-   * 台面本身整段都在屏幕边上、收不进来时保持原样
+   * 台面本身整段都在屏幕边上、收不进来时，停在它最靠里的那一头
    */
   #onScreen(lo: number, hi: number, viewportWidth: number): readonly [number, number] {
     const inset = this.#edgeInset();
     const l = Math.max(lo, inset);
     const h = Math.min(hi, viewportWidth - inset);
-    return l <= h ? [l, h] : [lo, hi];
+    if (l <= h || lo > hi) return l <= h ? [l, h] : [lo, hi];
+    return lo > h ? [lo, lo] : [hi, hi];
   }
 
   /** 停下的地方离屏幕左右边至少多远：画出来的半个身子再留出 SCREEN_EDGE_GAP_PX */
@@ -2966,7 +2967,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       // 卡片：只有它的上下边落在这一片里才算挡着（整个把这一片包住的大区块不算）
       const top = p.rect.y;
       const bottom = p.rect.y + p.rect.height;
-      if ((top > r.y && top < r.y + r.height) || (bottom > r.y && bottom < r.y + r.height)) return true;
+      if ((top > r.y && top < r.y + r.height) || (p.drawn?.bottom !== false && bottom > r.y && bottom < r.y + r.height)) return true;
     }
     for (const q of page?.bareText ?? []) if (hit(q)) return true;
     for (const z of this.#keepClear()) if (hit(z)) return true;
@@ -3000,7 +3001,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       if (isWords(p)) for (const r of p.lines ?? [p.rect]) block(overlaps(r) ? r.y + r.height : topY);
       if (!isWords(p) || isBox(p)) {
         block(p.rect.y);
-        block(p.rect.y + p.rect.height);
+        if (p.drawn?.bottom !== false) block(p.rect.y + p.rect.height);
       }
     }
     for (const r of page?.bareText ?? []) if (overlaps(r)) block(r.y + r.height);

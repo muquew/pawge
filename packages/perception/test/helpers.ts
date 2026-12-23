@@ -34,7 +34,8 @@ export function cleanup(): void {
   window.scrollTo(0, 0);
 }
 
-export function rig(tuning?: Partial<PerceptionTuning>): Rig {
+/** speed：感知眼里的时间快几倍（慢机器：同样一片时间做得完的事少几倍） */
+export function rig(tuning?: Partial<PerceptionTuning>, speed = 1): Rig {
   const ids = new Map<EntityId, Element>();
   const reverse = new WeakMap<Element, EntityId>();
   const diagnostics: DiagnosticEntry[] = [];
@@ -64,7 +65,7 @@ export function rig(tuning?: Partial<PerceptionTuning>): Rig {
       leases,
       onDiagnostic: (d) => diagnostics.push(d),
     },
-    { window, tuning },
+    speed === 1 ? { window, tuning } : { window, tuning, now: () => performance.now() * speed },
   );
   const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
   const self: Rig = {

@@ -1,7 +1,7 @@
 import type { BrainDecision, LocomotionSnapshot, MindAdapter, PageSnapshot, PetPeerInfo, PetSkillMeta, SkillReadiness } from '@pawge/contracts';
 import { createSnapshot, defaultPlatforms, entityId, platform, seededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_INTENTS, createLifeMind, type IntentContext, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, type RoutineChain, skillHabitIntent, triggeredSkillIntent } from '../src/index.js';
+import { BUILTIN_INTENTS, createLifeMind, type IntentContext, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, type RoutineChain, skillHabitIntent, TOLD_SLEEP_SEC, triggeredSkillIntent } from '../src/index.js';
 
 const LOCO: LocomotionSnapshot = {
   x: 300, y: 800, vx: 0, vy: 0, facing: 1, gaitPhase: 0, stance: 'grounded', groundDistancePx: 0,
@@ -74,6 +74,19 @@ describe('LifeMind：交互响应表与 P2 手势反馈', () => {
     const woke = run(m, 100, night);
     expect(says(woke)).toContain('line.wake');
     expect(woke.some((r) => r.decision?.type === 'sleep')).toBe(false);
+  });
+
+  it('大白天精神正好时被叫去睡：真的睡着，睡够一小觉才醒；中途点它一下就醒', () => {
+    const m = make(3);
+    const noon = { hour: 12 };
+    run(m, 5, noon);
+    m.sleep();
+    const nap = run(m, 60, noon);
+    expect(nap.every((r) => r.inspect.action === 'sleep' && r.decision === null)).toBe(true);
+    m.onInteraction({ type: 'doubleTap', x: 0, y: 0 }, LOCO);
+    expect(run(m, 0.5, noon).at(-1)?.inspect.action).not.toBe('sleep');
+    m.sleep();
+    expect(run(m, TOLD_SLEEP_SEC + 5, noon).at(-1)?.inspect.action).not.toBe('sleep');
   });
 
   it('被点名演技能时 wake()：立刻醒，不伸懒腰、不说起床的话（技能马上要用身子和嘴）', () => {

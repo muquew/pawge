@@ -71,6 +71,8 @@ export const GENTLE_RELEASE_SPEED = 500;
 export const FIRST_HELLO_DELAY_SEC = 7.5;
 /** 熟睡最长时长：到点无论如何醒来 */
 export const MAX_SLEEP_SEC: number = 10 * 3600;
+/** 被叫去睡的（不是自己困了）至少睡这么久：体力是满的，按体力算躺下就会醒 */
+export const TOLD_SLEEP_SEC = 300;
 
 type StepCtx = Parameters<MindAdapter['step']>[1];
 type StepOut = ReturnType<MindAdapter['step']>;
@@ -129,6 +131,8 @@ export class LifeMind implements MindAdapter {
   #streak: { id: string; since: number } | null = null;
   #pending: Pending[] = [];
   #asleep = false;
+  /** 这一觉是被叫去睡的 */
+  #told = false;
   #sleptSec = 0;
   #wakeProtect = 0;
   #dizzyPending = false;
@@ -346,6 +350,14 @@ export class LifeMind implements MindAdapter {
     }
   }
 
+  sleep(): void {
+    this.#asleep = true;
+    this.#sleptSec = 0;
+    this.#told = true;
+    this.#current = null;
+    this.#pending.length = 0;
+  }
+
   wake(): void {
     if (!this.#asleep) return;
     this.#asleep = false;
@@ -442,6 +454,7 @@ export class LifeMind implements MindAdapter {
     if (decision?.type === 'sleep' && !this.#asleep) {
       this.#asleep = true;
       this.#sleptSec = 0;
+      this.#told = false;
       if (say === null && this.#random() < 0.5) say = 'line.sleep';
     }
     if (say !== null && this.#t - this.#lastLineAt < LINE_COOLDOWN_SEC) say = null;
@@ -532,6 +545,7 @@ export class LifeMind implements MindAdapter {
       // 熟睡：体力回满且作息允许、或白天体力够了、或睡满上限时醒来
       const c = ctx.schedule;
       const e = this.#drives.energy;
+      if (this.#told && this.#sleptSec < TOLD_SLEEP_SEC) return null;
       if ((e >= 98 && c >= 0.6) || (c >= 0.95 && e >= 70) || this.#sleptSec >= MAX_SLEEP_SEC) {
         this.#asleep = false;
         this.#current = null;

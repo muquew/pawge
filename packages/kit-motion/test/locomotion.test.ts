@@ -1178,6 +1178,52 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(a?.stance === 'grounded' && b?.stance === 'grounded' && (a.anchorPlatformId !== b.anchorPlatformId || Math.abs(a.x - b.x) > 64)).toBe(true);
     });
 
+    it('一小截只够两只肩挨肩站着：各站一头，谁也不来回掉出画面', () => {
+      // 手机上“上一页”按钮上面那条横线：不压字的只有左边一百来像素
+      const line = platform('line', { x: 12, y: 675, width: 366, height: 1 }, { climbLeft: false, climbRight: false, walkableSegments: [[12, 126]] });
+      const words = platform('w', { x: 12, y: 700, width: 366, height: 100 }, { walkableSegments: [], semantic: 'text', framed: false, climbLeft: false, climbRight: false });
+      const cut = platform('ground', { x: 0, y: 844, width: 390, height: 0 }, { walkableSegments: [], semantic: 'edge', isFixed: true });
+      const snap = createSnapshot({ platforms: [cut, line, words], walls: [], viewport: { width: 390, height: 844 } });
+      const vp = viewportFor(snap);
+      const pair = two();
+      for (const l of pair) standOn(l, snap, 'line');
+      let left = 0;
+      let width = 60;
+      for (let i = 0; i < 40 * 60; i++) {
+        // 同伴的身子随姿势时宽时窄
+        width = 74 + 40 * Math.abs(Math.sin(i / 25));
+        const states = pair.map((l) => l.getState());
+        pair.forEach((l, k) => {
+          const o = states[1 - k];
+          if (!o) return;
+          l.step(1 / 60, snap, [{ ...peer(k ? 'a' : 'b', o), bounds: { x: o.x - width / 2, y: o.y - 100, width, height: 100 } }], vp);
+          if (states[k]?.stance === 'grounded' && l.getState().stance === 'airborne') left++;
+        });
+      }
+      expect(left).toBeLessThanOrEqual(1);
+    });
+
+    it('挤着让不开、画面里又没有别处：朝近的屏幕边跳出去，不从脚下那条线中间漏下去；页面不动就不再回来挤', () => {
+      const perch = platform('perch', { x: 60, y: 400, width: 60, height: 40 }, { climbLeft: false, climbRight: false });
+      const words = platform('w', { x: 0, y: 460, width: 390, height: 384 }, { walkableSegments: [], semantic: 'text', framed: false, climbLeft: false, climbRight: false });
+      const cut = platform('ground', { x: 0, y: 844, width: 390, height: 0 }, { walkableSegments: [], semantic: 'edge', isFixed: true });
+      const snap = createSnapshot({ platforms: [cut, perch, words], walls: [], viewport: { width: 390, height: 844 } });
+      const vp = viewportFor(snap);
+      const [l] = two();
+      standOn(l, snap, 'perch');
+      const peers = [{ ...peer('b', l.getState()), stance: 'sleeping' as const }];
+      let lowest = 0;
+      const r = runUntil(l, snap, vp, (s) => {
+        if (s.x > -30) lowest = Math.max(lowest, s.y);
+        return s.x < -30;
+      }, { maxSec: 5, peers });
+      expect(r.ok).toBe(true);
+      expect(lowest).toBeLessThan(440);
+      expect(runUntil(l, snap, vp, (s) => s.stance === 'grounded', { maxSec: 15, peers }).ok).toBe(false);
+      // 停在画外，不越漂越远
+      expect(l.getState().x).toBeGreaterThan(-400);
+    });
+
     it('两只都等在画外、同一刻等到了地方：前后脚回来，不落在同一处', () => {
       const words = platform('w', { x: 0, y: 700, width: 1280, height: 60 }, { walkableSegments: [], semantic: 'text', framed: false, climbLeft: false, climbRight: false });
       const cut = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { walkableSegments: [], semantic: 'edge', isFixed: true });
@@ -1197,6 +1243,22 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     // 两行字各占满一整排，卡片的上沿离上面那行字只有 20px：站上去身子一定压着字
     const words = (name: string, y: number): ReturnType<typeof platform> => platform(name, { x: 0, y, width: 1280, height: 60 }, { walkableSegments: [], semantic: 'text', framed: false, climbLeft: false, climbRight: false });
     const official = (): MotionLocomotion => createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false } });
+
+    it('访客亲手放在压着字的台面上、画面里又没有别处：留在那儿；页面滚动之后才走', () => {
+      const l = official();
+      const at = (dy: number): PageSnapshot => createSnapshot({ platforms: [platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { walkableSegments: [], semantic: 'edge', isFixed: true }), words('a', 250 + dy), platform('card', { x: 0, y: 330 + dy, width: 1280, height: 60 }), words('b', 400 + dy), words('c', 740 + dy)], walls: [] });
+      const vp = viewportFor(at(0));
+      l.spawn(at(0), [], vp);
+      l.beginDrag(600, 300);
+      l.step(1 / 60, at(0), [], vp);
+      l.releaseDrag(0, 0);
+      expect(runUntil(l, at(0), vp, (s) => s.stance === 'grounded', { maxSec: 4 }).ok).toBe(true);
+      const on = l.getState().anchorPlatformId;
+      expect(runUntil(l, at(0), vp, (s) => s.stance !== 'grounded', { maxSec: 12 }).ok).toBe(false);
+      expect(l.getState().anchorPlatformId).toBe(on);
+      let dy = 0;
+      expect(runUntil(l, () => at((dy = Math.max(-60, dy - 4))), vp, (s) => s.stance !== 'grounded', { maxSec: 8 }).ok).toBe(true);
+    });
 
     it('自己不去；访客点名要的（overContent）才去，站够了就不再算能站的地方', () => {
       const l = official();

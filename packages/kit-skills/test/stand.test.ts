@@ -5,11 +5,12 @@ import { goToStand } from '../src/stand.js';
 const id = (s: string): EntityId => s as EntityId;
 
 /** clear: stands it can reach without covering words; crowded: reachable only over words */
-function ctxFor(origin: SkillExecutionContext['origin'], clear: string[], crowded: string[]) {
+function ctxFor(origin: SkillExecutionContext['origin'], clear: string[], crowded: string[], tops: Record<string, number> = {}) {
   const tried: string[] = [];
   let waited = 0;
   const ctx = {
     origin,
+    world: { getSnapshot: () => ({ platforms: Object.entries(tops).map(([p, y]) => ({ id: p, rect: { x: 0, y, width: 300, height: 40 } })) }), viewport: { visible: { x: 0, y: 0, width: 390, height: 844 } } },
     locomotion: {
       navigateToPlatform: (p: EntityId, o?: { overContent?: boolean }) => {
         tried.push(`${p}${o?.overContent === true ? '!' : ''}`);
@@ -45,5 +46,14 @@ describe('goToStand', () => {
     expect(await goToStand(t.ctx, choices, 5)).toBe(false);
     expect(t.tried).toEqual(['a', 'b']);
     expect(t.waits()).toBe(0);
+  });
+
+  it('on its own it stays in the window: a stand below the fold is left out; the visitor can still ask for it', async () => {
+    const auto = ctxFor('auto', ['a', 'b'], [], { a: 956, b: 500 });
+    expect(await goToStand(auto.ctx, choices, 5)).toBe(true);
+    expect(auto.tried).toEqual(['b']);
+    const user = ctxFor('user', ['a'], [], { a: 956 });
+    expect(await goToStand(user.ctx, choices, 5)).toBe(true);
+    expect(user.tried).toEqual(['a']);
   });
 });

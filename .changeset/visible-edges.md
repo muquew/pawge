@@ -77,3 +77,11 @@
 - A side that isn't drawn is no longer a wall to climb, also when a card inside happens to share that side line.
 - Choosing where a trick goes shows one line of help and a light frame around each choice, instead of a list of bare
   numbers. The list is still there for screen readers (`StageController.pickTarget` takes an optional `hint` and `theme`).
+- Two pets side by side on a short ledge stay there. They used to take turns dropping through it and coming back,
+  because the room they took up changed with every pose. A pet that has to leave for want of room hops off past the
+  nearer side of the window instead of falling through the page, and doesn't come back to the same squeeze.
+- A pet a visitor put down stays where it was put, even in front of words, when nothing else in view is clear. It moves
+  on once the page scrolls.
+- Tricks a pet starts by itself never take it below the fold.
+- Lists nested several levels deep are no longer taken for one block of words as wide as the column, so pets use the
+  empty side of long tables of contents.

@@ -184,6 +184,7 @@ export function looseInk(el: Element, r: DOMRect, isInline: (el: Element) => boo
 
 /** 块里套块最多往里分这么多层 */
 const RUNS_MAX_DEPTH = 2;
+const LISTS = new Set(['UL', 'OL', 'DL', 'MENU']);
 
 /** 文字块里单独占一行的图 */
 function mediaInk(el: Element, r: DOMRect): Ink | null {
@@ -208,6 +209,7 @@ function runsOf(el: Element, r: DOMRect, isInline: (el: Element) => boolean, dep
   let to: Node | null = null;
   let nodes = 0;
   let broken = false;
+  let skipped = false;
   const flush = (): void => {
     if (!from || !to) return;
     range.setStartBefore(from);
@@ -233,6 +235,11 @@ function runsOf(el: Element, r: DOMRect, isInline: (el: Element) => boolean, dep
     if (c.nodeType === 1 && !INLINE_TAGS.has(c.nodeName.toUpperCase()) && !isInline(c as Element)) {
       broken = true;
       flush();
+      // 套得更深的列表不再合成一整块：每一条都单独记着。合起来的框有整栏宽、几屏高，右边空着的地方也全算压着字
+      if (depth >= RUNS_MAX_DEPTH && LISTS.has(c.nodeName.toUpperCase())) {
+        skipped = true;
+        continue;
+      }
       const inner = depth < RUNS_MAX_DEPTH ? runsOf(c as Element, r, isInline, depth + 1) : null;
       const ink = INK_MEDIA.has(c.nodeName.toUpperCase()) ? mediaInk(c as Element, r) : inner ?? inkOf(c as Element, r) ?? (hasOwnText(c as Element, true) ? outlineOf(c as Element, r) : null);
       if (ink) runs.push(...(ink.runs ?? [ink]));
@@ -245,7 +252,7 @@ function runsOf(el: Element, r: DOMRect, isInline: (el: Element) => boolean, dep
   flush();
   const first = runs[0];
   const last = runs.at(-1);
-  if (!broken || runs.length < 2 || !first || !last) return null;
+  if (!broken || (runs.length < 2 && !skipped) || !first || !last) return null;
   return {
     l: Math.min(...runs.map((q) => q.l)),
     t: Math.min(...runs.map((q) => q.t)),

@@ -78,6 +78,8 @@ interface Flight {
    * 落回去就成了两层之间来回弹
    */
   readonly landBelowY?: number | undefined;
+  /** 正从屏幕侧边跳出画面（#hopOut）：不被视口两边弹回来 */
+  readonly leaving?: boolean | undefined;
   /** 自由下落也只按宽敞视图接住（身子会压字、跨卡片边的那截不落），接不住就落在窗口下沿上 */
   readonly roomy?: boolean | undefined;
   /** 预定落点按原样台面接住：宽敞视图里那块台面被切掉了（站上去身子会压到字），但访客刚把它放下，总得有个地方落 */
@@ -172,6 +174,13 @@ const CROWD_STAY_SEC = 14;
 const DROP_SETTLE_REACH = 2.5;
 /** 离同伴不到应有间距的这么多：不是挨着，是叠着 */
 const ON_PEER_RATIO = 0.8;
+/**
+ * 站在一起的两只，近到应有间距的这么多才算叠着、要走开一只。比 ON_PEER_RATIO 松一大截：同伴的身子随姿势时宽时窄（丝带飘起来），
+ * 两条线一样的话，刚按“站得下”进来的，下一拍就按“叠着”走，走了又回来
+ */
+const STACKED_RATIO = 0.6;
+/** 没处去、要离开画面时：屏幕边在这么多个身高以内就从侧边跳出去 */
+const SIDE_EXIT_REACH = 5;
 /** 那样往下跳，最多跳下可见区高的这么多 */
 const LEAP_BACK_DROP_VIEW = 0.45;
 /** 从页头底下往下掉、从可见区顶边落回：最多落这么深（可见区高的比例）。再深就像从半空掉过半个屏幕，改从屏幕边、底边跳进来 */
@@ -292,6 +301,8 @@ export class MotionLocomotion implements LocomotionAdapter {
    * 都没有时放宽（跳得更远、站上去身子会压到字的也行），再不行就站在窗口下沿上，不从访客手里掉出画去
    */
   #dropped = false;
+  /** 访客放下后落在的那块台面：站上去压着字也只挪去画面里别的地方，没有就留着，不当着访客的面走掉。页面一滚就不算了 */
+  #placedOn: EntityId | null = null;
   /** 站在一截不压字的地方都没有的台面上多久了（#offWords） */
   #overWords = 0;
   /** 只擦着一点字、挤着站的那块台面（#squeezeIn）：在上面不来回走，一走就走到字前面 */
@@ -299,6 +310,8 @@ export class MotionLocomotion implements LocomotionAdapter {
   /** 和同伴叠在一起、让不开多久了，这回等多久就走开（#makeRoom） */
   #stacked = 0;
   #patience = 0;
+  /** 刚因为和同伴挤着走开：页面滚动之前，只回两只并排站得宽松的地方（#onPeer），不回到原处再挤一遍 */
+  #crowdedOut = false;
   /** 同伴也在画外等着回来时，这一回已经让它先走过了（#giveWay） */
   #gaveWay = false;
   #yieldSec = 0;
@@ -378,7 +391,7 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   /** 站到那儿等于叠在同伴身上（不只是挨得近）：自己挑地方时宁可先不来，也不叠上去 */
   #onPeer(platformId: EntityId, y: number, x: number): boolean {
-    return this.#peers.some((p) => (p.stance === 'airborne' ? this.#comingIn(p) : this.#crowds(p, platformId, y)) && Math.abs(p.x - x) < this.#gapTo(p) * ON_PEER_RATIO);
+    return this.#peers.some((p) => (p.stance === 'airborne' ? this.#comingIn(p) : this.#crowds(p, platformId, y)) && Math.abs(p.x - x) < this.#gapTo(p) * (this.#crowdedOut ? 1 : ON_PEER_RATIO));
   }
 
   /** 在半空、看得见的同伴（刚从窗口底边跳上来、正落下来的）：多半就落在它正下方。藏在画外等着的不算 */
@@ -471,7 +484,11 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 后一只不落到前一只要落的地方。它这会儿可能还在画外老高的地方，所以不按高度筛
     const peers = this.#peers.filter((p) => this.#crowds(p, platformId, y) || p.stance === 'airborne');
     if (peers.length === 0 || hi < lo) return x;
-    return reservePerch(x, lo, hi, peers.map((p) => p.x), this.#spacing(), peers.map((p) => this.#gapTo(p)));
+    const at = reservePerch(x, lo, hi, peers.map((p) => p.x), this.#spacing(), peers.map((p) => this.#gapTo(p)));
+    // 整段排不下应有的间距：去离同伴远的那一头，不留在原来想去的地方挤着
+    const room = (q: number): number => Math.min(...peers.map((p) => Math.abs(p.x - q) / this.#gapTo(p)));
+    if (room(at) >= 1) return at;
+    return [lo, hi].reduce((best, q) => (room(q) > room(best) + 0.01 ? q : best), at);
   }
 
   /**
@@ -942,6 +959,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     const mid = deltas.length > 0 ? (deltas[deltas.length >> 1] ?? 0) : 0;
     const jumped = deltas.length === 0 && this.#lastTops.size >= 3 && next.size > 0;
     this.#sinceScroll = Math.abs(mid) > 0.5 || jumped ? 0 : this.#sinceScroll + dt;
+    if (this.#sinceScroll === 0) {
+      this.#crowdedOut = false;
+      this.#placedOn = null;
+    }
     this.#lastTops = next;
   }
 
@@ -1045,7 +1066,7 @@ export class MotionLocomotion implements LocomotionAdapter {
         break;
     }
 
-    if (s.stance === 'airborne' && !this.#roam) this.#walls(vp);
+    if (s.stance === 'airborne' && !this.#roam && this.#flight?.leaving !== true) this.#walls(vp);
     this.#springs();
     if (this.#roam) this.#roamStep(vp);
     else this.#watchdog(snap, vp);
@@ -2039,7 +2060,10 @@ export class MotionLocomotion implements LocomotionAdapter {
       s.anchor = best.id;
       this.#anchorRect = { x: best.rect.x, width: best.rect.width };
       this.#flight = null;
-      if (best.semantic !== 'edge') this.#dropped = false;
+      if (best.semantic !== 'edge') {
+        if (this.#dropped) this.#placedOn = best.id;
+        this.#dropped = false;
+      }
       if (best.semantic !== 'edge' || !this.#floorIsTransit()) this.#waiting = false;
       if (free) this.#settle(snap, best.id);
       const nav = this.#nav;
@@ -2102,7 +2126,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (this.#overWords < OFF_WORDS_SEC * (this.#nav ? 2 : 1)) return false;
     this.#overWords = 0;
     if (this.#coverAt(s.x, s.y) <= COVER_OK) return false;
-    return this.#moveAway(snap, vp);
+    return this.#moveAway(snap, vp, this.#placedOn === anchor.id);
   }
 
   /**
@@ -2113,7 +2137,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const s = this.#cur;
     const stacked =
       this.#floorIsTransit() && this.#crowd === null && !this.#dropped && this.#peek === null && !this.#scrolling() &&
-      this.#peers.some((p) => (p.stance === 'grounded' || p.stance === 'sleeping') && this.#crowds(p, anchor.id, s.y) && Math.abs(p.x - s.x) < this.#gapTo(p) * ON_PEER_RATIO);
+      this.#peers.some((p) => (p.stance === 'grounded' || p.stance === 'sleeping') && this.#crowds(p, anchor.id, s.y) && Math.abs(p.x - s.x) < this.#gapTo(p) * STACKED_RATIO);
     if (!stacked) {
       this.#stacked = 0;
       return false;
@@ -2129,16 +2153,18 @@ export class MotionLocomotion implements LocomotionAdapter {
       const x = this.#clearOfPeers(anchor.id, s.y, clamp(s.x, seg[0] + inset, seg[1] - inset), seg[0] + inset, seg[1] - inset);
       if (!this.#onPeer(anchor.id, s.y, x)) return this.moveToPoint(x);
     }
+    this.#crowdedOut = true;
     return this.#moveAway(snap, vp);
   }
 
-  /** 离开脚下这块台面：走、跳到近处宽敞的地方，或窗口下沿不压字的地方；都没有就从窗口底边掉出画，由看门狗等有地方了再回来 */
-  #moveAway(snap: PageSnapshot, vp: PetWorld['viewport']): boolean {
+  /** 离开脚下这块台面：走、跳到近处宽敞的地方，或窗口下沿不压字的地方；都没有就离开画面（stay：就留着），由看门狗等有地方了再回来 */
+  #moveAway(snap: PageSnapshot, vp: PetWorld['viewport'], stay = false): boolean {
     const s = this.#cur;
     if (this.#walkBackIn(snap, vp, false)) return true;
     const floor = this.#floorUnder(snap, vp);
     const spot = floor && (floor.id !== s.anchor || segmentAt(floor, s.x, 1) < 0) ? this.#floorPick(floor, vp.visible) : null;
     const sol = floor && spot ? solveJump(s.x, s.y, spot.x, floor.rect.y, this.#p.gravityPx * this.#scale, this.#h() * 0.5, Infinity) : null;
+    if (stay && !sol) return false;
     this.#abandonRoute();
     if (floor && sol) {
       s.facing = sol.vx < 0 ? -1 : 1;
@@ -2146,8 +2172,31 @@ export class MotionLocomotion implements LocomotionAdapter {
       if (this.#flight) this.#flight = { ...this.#flight, onlyTarget: true };
       return true;
     }
-    this.#sinkOut();
+    this.#hopOut(snap, vp);
     return true;
+  }
+
+  /**
+   * 站在内容上、画面里没处可去：朝近的那条屏幕边跳出去。不从脚下那条线中间漏下去、穿过下面的字，那看着像掉出了页面。
+   * 屏幕边太远的往上蹦一下再落下去；站在窗口下沿上的就从下沿缩回去
+   */
+  #hopOut(snap: PageSnapshot, vp: PetWorld['viewport']): void {
+    const s = this.#cur;
+    const vis = vp.visible;
+    const onFloor = findPlatform(snap, s.anchor)?.semantic === 'edge';
+    this.#sinkOut();
+    if (onFloor) return;
+    const h = this.#h();
+    const half = this.#heightPx * this.#scale * this.#paintBox.halfWidth + 4;
+    const left = s.x - vis.x <= vis.x + vis.width - s.x;
+    const x = left ? vis.x - half : vis.x + vis.width + half;
+    const near = Math.abs(x - s.x) <= h * SIDE_EXIT_REACH;
+    const sol = solveJump(s.x, s.y, near ? x : s.x, s.y, this.#p.gravityPx * this.#scale, h * 0.6, Infinity);
+    if (!sol) return;
+    s.vx = sol.vx;
+    s.vy = sol.vy;
+    if (near) s.facing = left ? -1 : 1;
+    this.#flight = { targetId: null, thrown: false, landBelowY: Infinity, leaving: true };
   }
 
   /** 站在 (x, y) 身子压住多少字（占身子的比例）。整个挡住一小块（一个标签、一个图标按钮）算全压住 */
@@ -2262,6 +2311,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (s.stance === 'airborne' && s.y > below) {
       s.y = below;
       s.vy = Math.min(s.vy, 0);
+      s.vx = 0; // 从侧边跳出去的也停下，不越漂越远
       this.#prev = { ...this.#prev, y: below };
     }
     if (this.#offscreen === 0) this.#returnLag = this.#peers.length > 0 ? this.#random() * RETURN_JITTER_SEC : 0;

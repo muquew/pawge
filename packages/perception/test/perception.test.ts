@@ -501,6 +501,19 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect(lines.some((q) => q.y < rule.y - 2 && q.y + q.height > rule.y + 4)).toBe(false);
   });
 
+  it('列表里一层层套着列表：每一条各记各的字，外层不把里面几层合成整栏宽的一块', async () => {
+    const nest = (depth: number): string => `<ul>${Array.from({ length: depth === 5 ? 80 : 3 }, (_, i) => `<li><a href="#x">item ${String(depth)} ${String(i)}</a>${depth < 5 && i === 0 ? nest(depth + 1) : ''}</li>`).join('')}</ul>`;
+    fixture(`<div style="width:380px;font:16px/24px sans-serif">${nest(1)}</div>`);
+    r = rig();
+    await r.until((x) => x.platforms.filter((q) => q.framed === false).length > 8);
+    const snap = await r.settle(400);
+    const words = snap.platforms.filter((q) => q.framed === false).flatMap((q) => q.lines ?? [q.rect]);
+    expect(Math.max(...words.map((q) => q.x + q.width))).toBeLessThan(330);
+    // 最里面那几条没漏掉
+    const [first, second] = document.querySelectorAll('ul ul ul ul ul li');
+    for (const box of [first?.getBoundingClientRect(), second?.getBoundingClientRect()]) expect(box && [...words, ...(snap.bareText ?? [])].some((q) => q.y < box.bottom && q.y + q.height > box.top && q.x < box.left + 40)).toBe(true);
+  });
+
   it('有外框的代码块：字只算到写着的地方（lines），四周的留白、短的末行后面不算；台面还是整个框', async () => {
     fixture(`<pre id="code" style="width:320px;margin:40px;padding:20px;background:#111;color:#fff;font:14px/20px monospace;box-sizing:border-box">const pawge = create({ pets });
 go();</pre>`);

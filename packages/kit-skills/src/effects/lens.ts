@@ -15,7 +15,14 @@ export interface LensOptions {
   readonly durationSec?: number | undefined;
   /** 镜片中心的轨迹：u ∈ [0,1] → 目标内的相对坐标（0..1）；缺省在宠物正上方左右扫一小段 */
   readonly path?: ((u: number) => Point2D) | undefined;
+  /** 拿镜子的手在哪儿（镜柄朝着它）；缺省是宠物身子中间 */
+  readonly holder?: (() => Point2D) | undefined;
+  /** 每帧报一次镜柄末端在哪儿、镜子这会儿多实（0..1，淡入淡出）：镜子离得远、手够不着时，宠物拿它把手（丝带、尾巴）接到镜柄上 */
+  readonly onMove?: ((grip: Point2D, alpha: number) => void) | undefined;
 }
+
+/** 镜柄末端离镜片中心几个镜片半径 */
+export const LENS_GRIP = 1.7;
 
 /** 缺省路径在宠物两侧各扫这么宽（相对目标宽度，至少一个镜片宽） */
 const SWEEP_HALF = 0.18;
@@ -51,7 +58,7 @@ export function drawLensFrame(ctx: CanvasRenderingContext2D, c: Point2D, radius:
   const handle = (): void => {
     ctx.beginPath();
     ctx.moveTo(hx0, hy0);
-    ctx.lineTo(hx0 + Math.cos(ang) * radius * 0.7, hy0 + Math.sin(ang) * radius * 0.7);
+    ctx.lineTo(c.x + Math.cos(ang) * radius * LENS_GRIP, c.y + Math.sin(ang) * radius * LENS_GRIP);
     ctx.stroke();
   };
   const frame = (): void => {
@@ -79,7 +86,7 @@ export function drawLensFrame(ctx: CanvasRenderingContext2D, c: Point2D, radius:
   ctx.arc(c.x, c.y, radius * 0.72, Math.PI * 1.1, Math.PI * 1.45);
   ctx.stroke();
   ctx.restore();
-  const reach = radius * 1.7 + 8 + LENS_HALO_PX;
+  const reach = radius * LENS_GRIP + 8 + LENS_HALO_PX;
   const m = 8 + LENS_HALO_PX;
   const x0 = Math.min(c.x - radius, c.x + Math.cos(ang) * reach) - m;
   const y0 = Math.min(c.y - radius, c.y + Math.sin(ang) * reach) - m;
@@ -116,6 +123,11 @@ function sweepNear(r: Rect2D, radius: number, h: Point2D, lines: ReadonlyArray<R
   return (u: number): Point2D => ({ x: (mid + span * Math.sin(u * Math.PI * 2) - r.x) / w, y: (y - r.y) / hh });
 }
 
+/** 镜片缺省多大：按目标短边取 */
+export function lensRadius(r: Rect2D): number {
+  return clamp(Math.min(r.width, r.height) * 0.45, 16, 120);
+}
+
 export class LensMagnifier {
   readonly #fx: SkillEffects;
 
@@ -130,11 +142,11 @@ export class LensMagnifier {
     const tier: VerbTier = fx.tierFor('lens', id);
     if (tier === 'pose' || !r0 || id === null) return fx.poseOnly(0.5);
     const duration = clamp(o.durationSec ?? 2.4, 0.6, 8);
-    const radiusOf = (r: Rect2D): number => clamp(o.radiusPx ?? Math.min(r.width, r.height) * 0.45, 16, 120);
-    const holder = (): Point2D => {
+    const radiusOf = (r: Rect2D): number => o.radiusPx === undefined ? lensRadius(r) : clamp(o.radiusPx, 16, 120);
+    const holder = o.holder ?? ((): Point2D => {
       const s = fx.ctx.locomotion.getState();
       return { x: s.x, y: s.y - 40 };
-    };
+    });
     const h0 = holder();
     const path = o.path ?? sweepNear(r0, radiusOf(r0), h0, fx.ctx.world.domSandbox.textLines?.(id) ?? []);
     // 镜片里那一块放大的像：原物不动的整块代理（只读复绘或克隆体），按镜片中心放大、只露镜片那个圆
@@ -169,7 +181,9 @@ export class LensMagnifier {
       radius = radiusOf(r);
       c = { x: r.x + clamp(rel.x, 0, 1) * r.width, y: r.y + clamp(rel.y, 0, 1) * r.height };
       hand = holder();
-      alpha = Math.min(1, t / FADE_SEC, (duration - t) / FADE_SEC);
+      alpha = clamp(Math.min(t, duration - t) / FADE_SEC, 0, 1);
+      const ang = Math.atan2(hand.y - c.y, hand.x - c.x);
+      o.onMove?.({ x: c.x + Math.cos(ang) * radius * LENS_GRIP, y: c.y + Math.sin(ang) * radius * LENS_GRIP }, alpha);
       if (lease && !paint) magnified();
       return t < duration;
     });

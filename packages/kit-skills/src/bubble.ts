@@ -34,13 +34,13 @@ function wordsOf(snapshot: PageSnapshot): Rect2D[] {
 }
 
 /**
- * 锚点上方挤满了字：一个气泡左右怎么挪（尾巴还够得着锚点、不出视口）都会压到字。
+ * 锚点上方挤满了字（或同伴的身子，bodies）：一个气泡左右怎么挪（尾巴还够得着锚点、不出视口）都会压到字。
  * 可以晚点说的话（初次见面后的操作提示）就先等等，换个地方再说
  */
-export function crowdedAbove(snapshot: PageSnapshot, x: number, y: number): boolean {
+export function crowdedAbove(snapshot: PageSnapshot, x: number, y: number, bodies: ReadonlyArray<Rect2D> = []): boolean {
   const top = y - BUBBLE_GAP - BUBBLE_H;
   const bottom = y - BUBBLE_GAP + 4;
-  const spans = wordsOf(snapshot)
+  const spans = [...wordsOf(snapshot), ...bodies]
     .filter((r) => r.y < bottom && r.y + r.height > top)
     .map((r) => [r.x, r.x + r.width] as const);
   const lo = Math.max(EDGE, x - BUBBLE_W + TAIL_INSET);

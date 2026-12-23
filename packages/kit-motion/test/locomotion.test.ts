@@ -1270,6 +1270,23 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(runUntil(actor, snap, viewportFor(snap), (s) => s.anchorPlatformId === id('shelf'), { maxSec: 8, peers: [back] }).ok).toBe(true);
     });
 
+    it('同伴点了名要来脚下这一小截演技能、还在路上：早早让开，也不在它落下来之前又跳回来；够宽的不用让', () => {
+      const small = platform('small', { x: 560, y: 500, width: 110, height: 30 }, { climbLeft: false, climbRight: false });
+      const shelf = platform('shelf', { x: 200, y: 640, width: 300, height: 30 }, { climbLeft: false, climbRight: false });
+      const snap = createSnapshot({ platforms: [ground, small, shelf], walls: [] });
+      const vp = viewportFor(snap);
+      const [l] = two();
+      standOn(l, snap, 'small');
+      const coming: PetPeerInfo = { ...peer('b', l.getState()), x: 900, y: 260, stance: 'grounded', anchorPlatformId: id('upper'), holding: id('small') };
+      expect(runUntil(l, snap, vp, (s) => s.anchorPlatformId !== id('small'), { maxSec: 1, peers: [coming] }).ok).toBe(true);
+      expect(runUntil(l, snap, vp, (s) => s.anchorPlatformId === id('small'), { maxSec: 6, peers: [coming] }).ok).toBe(false);
+      expect(l.navigateToPlatform(id('small'), { viaOffscreen: false })).toBe(false);
+      const wide = createSnapshot({ platforms: [ground, platform('small', { x: 400, y: 500, width: 400, height: 30 }, { climbLeft: false, climbRight: false }), shelf], walls: [] });
+      const [m] = two();
+      standOn(m, wide, 'small');
+      expect(runUntil(m, wide, vp, (s) => s.anchorPlatformId !== id('small'), { maxSec: 3, peers: [coming] }).ok).toBe(false);
+    });
+
     it('同伴站着的一小截容不下两只：自己闲逛不去凑，访客点名的照去', () => {
       const small = platform('small', { x: 520, y: 500, width: 90, height: 30 }, { climbLeft: false, climbRight: false });
       const wide = platform('wide', { x: 200, y: 640, width: 700, height: 40 }, { climbLeft: false, climbRight: false });
@@ -1448,6 +1465,21 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(Math.abs(r.state.x - 626)).toBeLessThan(12);
       l.moveToPoint(200);
       expect(runUntil(l, () => full, vp, (s) => Math.abs(s.x - 626) > 14 || s.y > 801, { maxSec: 5 }).ok).toBe(false);
+    });
+
+    it('两列字当中的窄缝，一边字矮一边字高：站在缝里，不为了躲高的那边把矮的那边几个字母整个挡住', () => {
+      const covered = platform('ground', { x: 0, y: 844, width: 390, height: 0 }, { walkableSegments: [], semantic: 'edge', isFixed: true });
+      const cell = (name: string, x: number, y: number, width: number, height: number): ReturnType<typeof platform> => platform(name, { x, y, width, height }, { walkableSegments: [], semantic: 'text', framed: false, climbLeft: false, climbRight: false });
+      const full = createSnapshot({ width: 390, height: 844, platforms: [covered, cell('above', 20, 560, 350, 170), cell('name', 25, 825, 127, 14), cell('note', 203, 748, 159, 44), cell('more', 203, 822, 154, 69)], walls: [] });
+      const vp = viewportFor(full);
+      const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false }, paintBox: { above: 1.32, halfWidth: 0.58 } });
+      l.spawn(full, [], vp);
+      const r = runUntil(l, () => full, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === covered.id, { maxSec: 6 });
+      expect(r.ok).toBe(true);
+      // 缝是 152–203：身子中间那一半（±21px）不碰任何一边的字
+      expect(r.state.x).toBeGreaterThanOrEqual(152 + 19);
+      expect(r.state.x).toBeLessThanOrEqual(203 - 19);
+      expect(runUntil(l, () => full, vp, (s) => Math.abs(s.x - r.state.x) > 6 || s.y > 845, { maxSec: 5 }).ok).toBe(false);
     });
 
     it('一行字刚从窗口底边露出几像素：不为它让出整条下沿，照样进来站着', () => {

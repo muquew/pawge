@@ -1255,7 +1255,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     for (const s of this.#slots.values()) {
       if (s === slot || !s.live || !s.meta) continue;
       const st = s.state;
-      out.push({ slotId: s.id, petId: s.meta.id, x: st.x, y: st.y, facing: st.facing, stance: st.stance, anchorPlatformId: st.anchorPlatformId, action: st.action, expression: st.expression, bounds: s.bounds });
+      out.push({ slotId: s.id, petId: s.meta.id, x: st.x, y: st.y, facing: st.facing, stance: st.stance, anchorPlatformId: st.anchorPlatformId, action: st.action, expression: st.expression, bounds: s.bounds, holding: st.holding });
     }
     return out;
   }
@@ -1275,8 +1275,24 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     slot.bubbleAnchor = { x, y };
     slot.bubbleOffset = { x: x - slot.state.x, y: y - slot.state.y };
     slot.bubbleLift = 0;
+    slot.bubbleOptional = optional;
     slot.bubbleUntil = this.#frameNow + durationMs;
-    rt.stage.showBubble({ slotId: slot.id, anchorX: x, anchorY: y, text, icon, theme: this.#theme(), durationMs, keepOff: this.#bubbleKeepOff(x, y), optional }, this.#peerAnchors(slot));
+    rt.stage.showBubble({ slotId: slot.id, anchorX: x, anchorY: y, text, icon, theme: this.#theme(), durationMs, keepOff: [...this.#bubbleKeepOff(x, y), ...this.#peerBodies(slot, x, y)], optional }, this.#peerAnchors(slot));
+  }
+
+  /**
+   * 锚点上方一带的同伴身子：气泡不盖在另一只脸上。左右和头顶各让进去一点（丝带、尾巴、回形针晃来晃去，
+   * 擦着边不算盖住）
+   */
+  #peerBodies(slot: Slot, x: number, y: number): Rect2D[] {
+    const out: Rect2D[] = [];
+    for (const s of this.#slots.values()) {
+      const b = s === slot || !s.live ? null : s.bounds;
+      if (!b) continue;
+      const r = { x: b.x + b.width * 0.12, y: b.y + b.height * 0.08, width: b.width * 0.76, height: b.height * 0.92 };
+      if (r.x < x + BUBBLE_REACH_X && r.x + r.width > x - BUBBLE_REACH_X && r.y < y && r.y + r.height > y - BUBBLE_REACH_Y) out.push(r);
+    }
+    return out;
   }
 
   /** 锚点上方一带的字、标题、按钮和留白区：气泡挑位置时尽量别压住它们（有外框的卡片本身不算，气泡本来就浮在卡片上） */
@@ -1317,9 +1333,11 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       if (a === null || !s.live) continue;
       const x = s.state.x + s.bubbleOffset.x;
       const y = s.state.y + s.bubbleOffset.y + s.bubbleLift;
-      if (Math.abs(x - a.x) + Math.abs(y - a.y) < 0.5) continue;
+      // 可省的话：同伴走到气泡底下也收起。必说的不管同伴，免得跟着它左右跳
+      const bodies = s.bubbleOptional ? this.#peerBodies(s, x, y) : [];
+      if (Math.abs(x - a.x) + Math.abs(y - a.y) < 0.5 && bodies.length === 0) continue;
       s.bubbleAnchor = { x, y };
-      rt.stage.moveBubble(s.id, x, y, this.#bubbleKeepOff(x, y));
+      rt.stage.moveBubble(s.id, x, y, [...this.#bubbleKeepOff(x, y), ...bodies]);
     }
   }
 
@@ -1349,6 +1367,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (patch.x !== undefined && Number.isFinite(patch.x)) st.x = patch.x;
     if (patch.y !== undefined && Number.isFinite(patch.y)) st.y = patch.y;
     if (patch.facing !== undefined) st.facing = patch.facing;
+    st.holding = patch.holding ?? null;
     if (patch.safetyAck !== undefined) slot.compliance.acknowledge(patch.safetyAck);
     if (patch.skillEvent !== undefined && slot.meta) this.#events.emit('skill', { slotId: slot.id, petId: slot.meta.id, skillId: patch.skillEvent.skillId, stage: patch.skillEvent.stage });
     if (changed && slot.meta) this.#events.emit('stateChange', { slotId: slot.id, petId: slot.meta.id, action: st.action, expression: st.expression });
@@ -1399,7 +1418,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     const narrow = vw < HINT_NARROW_PX;
     const text = this.#i18n.t(narrow || vp?.touch === true ? 'onboarding.hintTouch' : 'onboarding.hint');
     // 头顶挤满字（气泡挪到哪儿都压字）：先不说，等它站到空一点的地方
-    if (crowdedAbove(this.#bubbleKeepOff(x, y), x, y, bubbleWidth(text, narrow), vw)) return;
+    if (crowdedAbove([...this.#bubbleKeepOff(x, y), ...this.#peerBodies(slot, x, y)], x, y, bubbleWidth(text, narrow), vw)) return;
     slot.hintPending = false;
     this.#saveOnboarding(slot);
     this.#hintShown = true;

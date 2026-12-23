@@ -1,6 +1,6 @@
 import { entityId, withPlatform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { FOLD_BLEED_PX, MAGNIFY, Spring, drawDecal, elasticStyle, foldClipPath, pickTarget } from '../src/index.js';
+import { FOLD_BLEED_PX, LENS_GRIP, MAGNIFY, Spring, drawDecal, elasticStyle, foldClipPath, pickTarget } from '../src/index.js';
 import { effectRig, num, richSnapshot, transformsOf } from './effects-helpers.js';
 
 const CLEAN = (r: ReturnType<typeof effectRig>): void => {
@@ -294,6 +294,23 @@ describe('LensMagnifier（lens）', () => {
     expect(r.maxInk).toBeGreaterThan(20);
     const g = effectRig('composite', 'glass');
     expect((await g.play((fx) => fx.magnify())).tier).toBe('pose');
+  });
+});
+
+describe('镜柄有人拿着（lens holder / onMove）', () => {
+  it('镜柄朝着拿它的手，每帧报末端在哪儿、镜子多实：淡入淡出时是半实的', async () => {
+    const r = effectRig('overlay', 'code');
+    const hand = { x: 5000, y: 300 };
+    const seen: Array<{ readonly at: { readonly x: number; readonly y: number }; readonly alpha: number }> = [];
+    await r.play((fx) => fx.magnify({ durationSec: 1.2, radiusPx: 30, path: () => ({ x: 0.5, y: 0.5 }), holder: () => hand, onMove: (at, alpha) => void seen.push({ at, alpha }) }));
+    const rect = r.fw.world.getSnapshot().platforms.find((p) => p.id === entityId('code'))?.rect;
+    if (!rect) throw new Error('no target');
+    const mid = seen[Math.floor(seen.length / 2)];
+    expect(mid?.alpha).toBe(1);
+    expect(mid?.at.x).toBeCloseTo(rect.x + rect.width / 2 + 30 * LENS_GRIP, 0);
+    expect(seen[0]?.alpha).toBeLessThan(0.5);
+    expect(seen.at(-1)?.alpha).toBeLessThan(0.5);
+    CLEAN(r);
   });
 });
 

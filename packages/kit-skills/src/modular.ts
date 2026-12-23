@@ -5,6 +5,7 @@
 import { bubbleAnchor, crowdedAbove } from './bubble.js';
 import type {
   BrainDecision,
+  EntityId,
   LocomotionAdapter,
   LocomotionSnapshot,
   MindAdapter,
@@ -80,6 +81,8 @@ export class ModularPet implements PetModule {
   #ls: LocomotionSnapshot | null = null;
   #mindOut: MindOut | null = null;
   #pose: { pose: string; expression: string | null; remaining: number; asleep?: boolean } | null = null;
+  /** 眼下的睡姿是照着哪儿挑的 */
+  #bed: { readonly id: EntityId | null; readonly x: number } | null = null;
   #peekTimer = 0;
   #landTimer = 0;
   #wasAirborne = false;
@@ -231,6 +234,7 @@ export class ModularPet implements PetModule {
       this.#pose.remaining -= dt;
       // 睡姿睡多久摆多久：到点就收的话，后半夜成了闭着眼站着
       if (this.#pose.asleep ? !this.#sleeping : this.#pose.remaining <= 0) this.#pose = null;
+      else if (this.#pose.asleep) this.#resettle(snapshot, ls);
     }
 
     // 5. 姿态解析与合成
@@ -265,7 +269,7 @@ export class ModularPet implements PetModule {
       world.requestFrameRate(rate);
     }
     const stance: PetStance = this.#sleeping && ls.stance === 'grounded' ? 'sleeping' : ls.stance;
-    const base = { action: pose, expression, stance, anchorPlatformId: ls.anchorPlatformId, intent: this.#intent, x: ls.x, y: ls.y, facing: ls.facing, safetyAck: safety.mode };
+    const base = { action: pose, expression, stance, anchorPlatformId: ls.anchorPlatformId, intent: this.#intent, x: ls.x, y: ls.y, facing: ls.facing, holding: ls.holding ?? null, safetyAck: safety.mode };
     const events = this.#skillEvents.splice(0);
     if (events.length === 0) world.emitState(base);
     else for (const e of events) world.emitState({ ...base, skillEvent: e });
@@ -448,7 +452,7 @@ export class ModularPet implements PetModule {
       }
       if (this.#hintIn <= 0) {
         const a = this.#puppet ? bubbleAnchor(this.#puppet) : null;
-        const crowded = a !== null && crowdedAbove(world.getSnapshot(), a.x, a.y);
+        const crowded = a !== null && crowdedAbove(world.getSnapshot(), a.x, a.y, world.getPeers().flatMap((p) => p.bounds ?? []));
         if (crowded && this.#hintWaited < HINT_GIVE_UP_SEC) {
           this.#hintWaited += HINT_RETRY_SEC;
           this.#hintIn = HINT_RETRY_SEC;
@@ -499,6 +503,16 @@ export class ModularPet implements PetModule {
     return pose;
   }
 
+  /** 睡着睡着换了地方（页面滚走了它睡的卡片，落到窗口下沿上）：照新地方重挑睡姿，不把躺着的姿势搬到窄得躺不下的地方 */
+  #resettle(snapshot: PageSnapshot, ls: LocomotionSnapshot): void {
+    if (ls.stance !== 'grounded' || ls.inTransit || !this.#pose) return;
+    const same = this.#bed !== null && this.#bed.id === ls.anchorPlatformId && Math.abs(this.#bed.x - ls.x) < 4;
+    if (same) return;
+    // 刚睡下时的姿势就是照着这儿挑的
+    if (this.#bed !== null) this.#pose.pose = this.#styled('sleep', snapshot, ls);
+    this.#bed = { id: ls.anchorPlatformId, x: ls.x };
+  }
+
   #apply(decision: BrainDecision, snapshot: PageSnapshot, loco: LocomotionSnapshot): void {
     const world = this.#world;
     this.#intent = decision.type;
@@ -527,6 +541,7 @@ export class ModularPet implements PetModule {
         break;
       case 'sleep':
         this.#pose = { pose: this.#styled('sleep', snapshot, loco), expression: 'sleepy', remaining: 0, asleep: true };
+        this.#bed = null;
         this.#sleeping = true;
         break;
     }
@@ -602,6 +617,7 @@ export class ModularPet implements PetModule {
       this.#runner.abort();
       this.#intent = 'sleep';
       this.#pose = { pose: this.#styled('sleep'), expression: 'sleepy', remaining: 0, asleep: true };
+      this.#bed = null;
       this.#sleeping = true;
       this.#mind.sleep?.();
     } else {

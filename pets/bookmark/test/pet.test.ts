@@ -85,7 +85,7 @@ describe('书签精灵角色档案', () => {
     for (const expr of ['x-proud', 'x-squint']) expect(character.fallback[expr]).toBeDefined();
   });
 
-  it('睡觉、醒来、歇脚按所在的地方选姿态：卡片上插进去睡、醒来弹出；地上卷成纸卷、伸懒腰', () => {
+  it('睡觉、醒来、歇脚按所在的地方选姿态：卡片上、窗口下沿上插进去睡、醒来弹出；歇脚时卡片上插着站、窗口下沿上坐着', () => {
     const snap = createSnapshot();
     const card = snap.platforms.find((p) => p.id === entityId('card-a'));
     expect(card).toBeDefined();
@@ -97,10 +97,28 @@ describe('书签精灵角色档案', () => {
     expect(style('stretch', onCard)).toBe('x-wake');
     expect(style('stretch', onCard)).toBeNull();
     expect(style('lie', onCard)).toBe('x-standInCard');
-    expect(style('sleep', onGround)).toBe('x-curlSleep');
+    expect(style('sleep', onGround)).toBe('x-sleepInCard');
+    expect(style('stretch', onGround)).toBe('x-wake');
     expect(style('stretch', onGround)).toBeNull();
     expect(style('lie', onGround)).toBe('sit');
     expect(style('sit', onGround)).toBe('sit');
+  });
+
+  it('一条细线上：空着才躺成纸卷睡；旁边挨着字就插进线后面睡，不躺平了压着字，醒来照样弹出来', () => {
+    const base = createSnapshot();
+    const proto = base.platforms[0];
+    if (!proto) throw new Error('no platform');
+    const line = { ...proto, id: entityId('line'), semantic: 'media' as const, framed: true, rect: { x: 100, y: 500, width: 400, height: 1 } };
+    const words = { ...proto, id: entityId('words'), rect: { x: 345, y: 470, width: 120, height: 20 }, semantic: 'text' as const, framed: false };
+    const at = (platforms: typeof base.platforms, on: typeof proto): Parameters<ReturnType<typeof createBookmarkStyle>>[1] => ({
+      snapshot: { ...base, platforms, bareText: [] },
+      loco: { ...LOCO, x: 300, y: on.rect.y, anchorPlatformId: on.id },
+    });
+    const style = createBookmarkStyle();
+    expect(style('sleep', at([line], line))).toBe('x-curlSleep');
+    expect(style('stretch', at([line], line))).toBeNull();
+    expect(style('sleep', at([line, words], line))).toBe('x-sleepInCard');
+    expect(style('stretch', at([line, words], line))).toBe('x-wake');
   });
 
   it('词典：中英键集合一致；每条台词至少两条变体；首条与蓝图台词表一致', () => {

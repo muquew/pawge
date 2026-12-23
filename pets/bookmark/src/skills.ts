@@ -9,7 +9,7 @@
  * Effects go through the kit's verb effectors, which fall back to the overlay tier or pose-only on their own.
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, Rect2D, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
-import { bubbleAnchor, createSkillEffects, goToStand, LABEL_SEAL_LANDING, labelSealWidth, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, type VerbEffects } from '@pawge/kit-skills';
+import { bubbleAnchor, createSkillEffects, goToStand, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, type VerbEffects } from '@pawge/kit-skills';
 import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
@@ -405,25 +405,21 @@ function lineNear(ctx: SkillExecutionContext, p: Platform): Rect2D | null {
   return best;
 }
 
-/**
- * The ribbon stretched from its raised hand up to the end of the yellow, following it along the line as it is
- * drawn (the highlight is its doing, not the page's). The line keeps its place on the paragraph as the page scrolls.
- */
-function reachRibbon(ctx: SkillExecutionContext, fx: VerbEffects, p: Platform, line: Rect2D, drawSec: number): () => void {
-  const rel = { x: line.x - p.rect.x, y: line.y - p.rect.y };
-  const clock = ctx.world.clock;
-  const t0 = clock.now();
+/** Its hand when that arm is up (the 'wave' pose), where a stretched ribbon starts. */
+function raisedHand(ctx: SkillExecutionContext): { x: number; y: number } {
+  const s = ctx.locomotion.getState();
+  const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
+  return { x: s.x + s.facing * h * 0.3, y: s.y - h * 1.08 };
+}
+
+/** The ribbon stretched from its raised hand to `tipOf()` (null: not drawn), with a dab of yellow on the tip if `nib`. */
+function stretchRibbon(ctx: SkillExecutionContext, fx: VerbEffects, tipOf: () => { x: number; y: number } | null, nib: boolean): () => void {
   return fx.layer({
     renderForegroundProps: (c) => {
-      const r = fx.rectOf(p.id);
-      if (!r) return null;
-      const u = clamp((clock.now() - t0) / 1000 / drawSec, 0, 1);
-      const k = 1 - Math.pow(1 - u, 3);
+      const tip = tipOf();
+      if (!tip) return null;
       const sc = ctx.world.viewport.scale;
-      const s = ctx.locomotion.getState();
-      const h = BOOKMARK_CHARACTER.heightPx * sc;
-      const hand = { x: s.x + s.facing * h * 0.3, y: s.y - h * 1.08 };
-      const tip = { x: r.x + rel.x + (line.width + 4) * k - 1, y: r.y + rel.y + line.height * 0.75 };
+      const hand = raisedHand(ctx);
       // a little slack in it: it bows away from the words
       const mid = { x: (hand.x + tip.x) / 2, y: Math.max(hand.y, tip.y) + 10 * sc };
       c.save();
@@ -438,18 +434,20 @@ function reachRibbon(ctx: SkillExecutionContext, fx: VerbEffects, p: Platform, l
       };
       stroke(6 * sc, RIBBON_INK);
       stroke(4 * sc, RIBBON_CORAL);
-      // the nib: a slanted dab of yellow where it touches the line
-      c.fillStyle = RIBBON_NIB;
-      c.strokeStyle = RIBBON_INK;
-      c.lineWidth = 1;
-      c.beginPath();
-      c.moveTo(tip.x - 3 * sc, tip.y - 4 * sc);
-      c.lineTo(tip.x + 3 * sc, tip.y - 6 * sc);
-      c.lineTo(tip.x + 4 * sc, tip.y + 2 * sc);
-      c.lineTo(tip.x - 2 * sc, tip.y + 4 * sc);
-      c.closePath();
-      c.fill();
-      c.stroke();
+      if (nib) {
+        // a slanted dab of yellow where it touches the line
+        c.fillStyle = RIBBON_NIB;
+        c.strokeStyle = RIBBON_INK;
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(tip.x - 3 * sc, tip.y - 4 * sc);
+        c.lineTo(tip.x + 3 * sc, tip.y - 6 * sc);
+        c.lineTo(tip.x + 4 * sc, tip.y + 2 * sc);
+        c.lineTo(tip.x - 2 * sc, tip.y + 4 * sc);
+        c.closePath();
+        c.fill();
+        c.stroke();
+      }
       c.restore();
       const pad = 10 * sc;
       const x0 = Math.min(hand.x, tip.x, mid.x) - pad;
@@ -457,6 +455,23 @@ function reachRibbon(ctx: SkillExecutionContext, fx: VerbEffects, p: Platform, l
       return { x: x0, y: y0, width: Math.max(hand.x, tip.x, mid.x) + pad - x0, height: Math.max(hand.y, tip.y, mid.y) + pad - y0 };
     },
   });
+}
+
+/**
+ * The ribbon follows the end of the yellow along the line as it is drawn (the highlight is its doing, not the
+ * page's). The line keeps its place on the paragraph as the page scrolls.
+ */
+function reachRibbon(ctx: SkillExecutionContext, fx: VerbEffects, p: Platform, line: Rect2D, drawSec: number): () => void {
+  const rel = { x: line.x - p.rect.x, y: line.y - p.rect.y };
+  const clock = ctx.world.clock;
+  const t0 = clock.now();
+  return stretchRibbon(ctx, fx, () => {
+    const r = fx.rectOf(p.id);
+    if (!r) return null;
+    const u = clamp((clock.now() - t0) / 1000 / drawSec, 0, 1);
+    const k = 1 - Math.pow(1 - u, 3);
+    return { x: r.x + rel.x + (line.width + 4) * k - 1, y: r.y + rel.y + line.height * 0.75 };
+  }, true);
 }
 
 /** Highlighter: when you stop on a paragraph to read it closely, sweeps its ribbon along a line, leaving yellow. */
@@ -509,6 +524,14 @@ function highlight(reader: ReaderWatch): SkillDefinition {
   };
 }
 
+/** Whether the lens over the line it reads would hang clear above its head, handle and all */
+function outOfHand(ctx: SkillExecutionContext, p: Platform): boolean {
+  const line = lineNear(ctx, p) ?? p.rect;
+  const s = ctx.locomotion.getState();
+  const head = s.y - BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
+  return line.y + line.height / 2 + lensRadius(p.rect) * LENS_GRIP < head;
+}
+
 /** Magnifier: bends its clip into a lens and slowly reads over the code block (or small print) you stopped on. */
 function magnifier(reader: ReaderWatch): SkillDefinition {
   const ok = semanticIs('text', 'code');
@@ -539,9 +562,20 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
         await ctx.waitSeconds(0.7);
         if (stopped()) return;
         ctx.setStage('sustain');
-        ctx.setPoseAndExpr('read', 'x-squint');
         // 镜片在它头顶那一截来回扫（缺省路径），不跑到宽代码块的另一头去
-        await fx.magnify({ durationSec: 3.2 });
+        const p = platformOf(ctx);
+        if (p && outOfHand(ctx, p)) {
+          // the words are further up than the handle is long: its ribbon holds the handle, or the lens would float there
+          ctx.world.bubble.hide();
+          ctx.setPoseAndExpr('wave', 'x-squint');
+          let grip: { x: number; y: number } | null = null;
+          const offRibbon = stretchRibbon(ctx, fx, () => grip, false);
+          await fx.magnify({ durationSec: 3.2, holder: () => raisedHand(ctx), onMove: (at, alpha) => (grip = alpha > 0.5 ? at : null) });
+          offRibbon();
+        } else {
+          ctx.setPoseAndExpr('read', 'x-squint');
+          await fx.magnify({ durationSec: 3.2 });
+        }
         if (stopped()) return;
         ctx.setStage('resolve');
         ctx.setPoseAndExpr('look', 'happy');

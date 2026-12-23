@@ -1,6 +1,6 @@
 import type { BrainDecision, MindAdapter, PuppetFrameInput, SkillDefinition } from '@pawge/contracts';
 import { createModularPet, FIRST_AUTO_SEC } from '@pawge/kit-skills';
-import { createFakeWorld, describePetModuleConformance, describeSkillConformance, entityId, platform, withSeededRandom, type FakeWorld } from '@pawge/testkit';
+import { createFakeWorld, createSnapshot, describePetModuleConformance, describeSkillConformance, entityId, platform, withSeededRandom, type FakeWorld } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { BoxMind, BoxPuppet, DUMMY_CHARACTER, DUMMY_CONFIG } from '../src/index.js';
 
@@ -383,6 +383,43 @@ describe('按场合挑姿态与随台面变色', () => {
     expect(pet.onDirectorCommand({ type: 'rest', asleep: false }, fw.world)).toBe(true);
     await run(pet, fw, 3);
     expect(spy.inputs.at(-1)?.pose).not.toBe(asleep);
+    pet.unmount();
+  });
+
+  it('睡着时换了地方（睡的卡片被滚走，落到别处）：照新地方重挑睡姿；没挪就不重挑', async () => {
+    let puppet: SpyPuppet | null = null;
+    const asked: Array<string | null> = [];
+    const pet = createModularPet({
+      ...DUMMY_CONFIG,
+      skills: [],
+      createMind: () => new QuietMind(),
+      createPuppet: () => (puppet = new SpyPuppet({ character: DUMMY_CHARACTER })),
+      stylePose: (pose, { loco }) => {
+        if (pose !== 'sleep') return null;
+        asked.push(loco.anchorPlatformId);
+        return loco.anchorPlatformId === entityId('ground') ? 'sit' : 'sleep';
+      },
+    });
+    const all = createSnapshot();
+    const fw = createFakeWorld({ snapshot: all });
+    await pet.mount(fw.world);
+    await run(pet, fw, 2);
+    const spy = puppet as SpyPuppet | null;
+    if (!spy) throw new Error('puppet not created');
+    const card = all.platforms.find((p) => p.id === entityId('card-a'));
+    if (!card) throw new Error('no card');
+    fw.snapshot = { ...all, platforms: all.platforms.filter((p) => p.id === entityId('ground') || p.id === card.id) };
+    pet.onDirectorCommand({ type: 'goToPlatform', targetId: card.id }, fw.world);
+    for (let i = 0; i < 40 && fw.lastState().anchorPlatformId !== card.id; i++) await run(pet, fw, 0.25);
+    expect(fw.lastState().anchorPlatformId).toBe(card.id);
+    expect(pet.onDirectorCommand({ type: 'rest', asleep: true }, fw.world)).toBe(true);
+    await run(pet, fw, 2);
+    expect(spy.inputs.at(-1)?.pose).toBe('sleep');
+    expect(asked).toHaveLength(1);
+    fw.snapshot = { ...all, platforms: all.platforms.filter((p) => p.id === entityId('ground')) };
+    await run(pet, fw, 4);
+    expect(fw.lastState()).toMatchObject({ stance: 'sleeping', anchorPlatformId: entityId('ground') });
+    expect(spy.inputs.at(-1)?.pose).toBe('sit');
     pet.unmount();
   });
 

@@ -1,4 +1,4 @@
-import type { EntityId, PawgeEventMap, PetDirectorCommand, PetInspectState } from '@pawge/contracts';
+import type { EntityId, PawgeEventMap, PetDirectorCommand, PetInspectState, Rect2D } from '@pawge/contracts';
 import { createFakeRuntime, createSnapshot, describeRuntimeModulesConformance, entityId, platform, type NullPresence } from '@pawge/testkit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BREAKER_TRIP_COUNT, createPawgeKernel, PRIVACY_VEIL_OPACITY } from '../src/index.js';
@@ -915,6 +915,29 @@ describe('PawgeDirector（蓝图 7.4）', () => {
     h.frames(60);
     const back = stage.calls.filter((c) => c.op === 'moveBubble').at(-1);
     expect(back?.op === 'moveBubble' && Math.abs(back.anchorY - 100) < 0.5).toBe(true);
+  });
+
+  it('气泡让开另一只宠物的身子：头顶上站着同伴时把它算进要避开的地方，离得远的不算；可以不说的话，同伴走到气泡底下也重新算', async () => {
+    const a = new ProbePet(h.log, { id: 'a', onDirector: false, bounds: { x: 400, y: 300, width: 40, height: 40 } });
+    const b = new ProbePet(h.log, { id: 'b', onDirector: false, bounds: { x: 390, y: 200, width: 60, height: 80 } });
+    await h.kernel.addPet(a);
+    await h.kernel.addPet(b);
+    h.frames(3);
+    const stage = h.rt.stage();
+    const covers = (rects: ReadonlyArray<Rect2D> | undefined, x: number, y: number): boolean => (rects ?? []).some((r) => r.x < x && r.x + r.width > x && r.y < y && r.y + r.height > y);
+    const shown = (text: string): ReadonlyArray<Rect2D> | undefined => stage.calls.flatMap((c) => (c.op === 'showBubble' && c.payload.text === text ? [c.payload.keepOff ?? []] : [])).at(-1);
+    a.world?.bubble.show(420, 300, { text: '在上面' });
+    expect(covers(shown('在上面'), 420, 240)).toBe(true);
+    b.bounds = { x: 900, y: 200, width: 60, height: 80 };
+    h.frames(1);
+    a.world?.bubble.show(420, 300, { text: '走开了', optional: true, durationMs: 4000 });
+    expect(covers(shown('走开了'), 930, 240)).toBe(false);
+    const before = stage.calls.filter((c) => c.op === 'moveBubble').length;
+    h.frames(3);
+    expect(stage.calls.filter((c) => c.op === 'moveBubble')).toHaveLength(before);
+    b.bounds = { x: 390, y: 200, width: 60, height: 80 };
+    h.frames(2);
+    expect(stage.calls.filter((c) => c.op === 'moveBubble').length).toBeGreaterThan(before);
   });
 
   it('emitCue 广播给全部健康槽位', async () => {

@@ -52,6 +52,8 @@ export interface PetPeerInfo {
   readonly action: string;
   readonly expression: string;
   readonly bounds: Rect2D | null;
+  /** 访客点名的技能正在哪块台面上演、或正要去哪块演：那儿挤不下两只的话由同伴先让开 */
+  readonly holding?: EntityId | null | undefined;
 }
 
 export type PetDirectorCommand =
@@ -154,6 +156,8 @@ export interface PetWorld {
     readonly x?: number | undefined;
     readonly y?: number | undefined;
     readonly facing?: -1 | 1 | undefined;
+    /** 见 PetPeerInfo.holding；缺省为没有 */
+    readonly holding?: EntityId | null | undefined;
     /** 宠物确认已进入的安全模式（第 7.2 节）；完全自治宠物靠它通过合规检查 */
     readonly safetyAck?: SafetyMode | undefined;
     /** 技能生命周期（实施计划 G13）：内核据此发出 PawgeEventMap['skill'] 事件（第 7.4 节） */

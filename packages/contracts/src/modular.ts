@@ -84,6 +84,8 @@ export interface LocomotionSnapshot {
   readonly squashStretch: { readonly sx: number; readonly sy: number; readonly tiltRad: number };
   /** 漫游（第 6.2 节）：'exiting' 正走出视口边缘，'gone' 已完全离开（此后原地静止、不触发离屏回归）；不在漫游时为 null 或缺省 */
   readonly roam?: 'exiting' | 'gone' | null | undefined;
+  /** holdGround 期间站着、或正要去的那块台面（经 emitState 报给同伴，见 PetPeerInfo.holding）；平时为 null 或缺省 */
+  readonly holding?: EntityId | null | undefined;
 }
 
 export interface LocomotionAdapter {

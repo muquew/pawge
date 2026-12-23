@@ -26,7 +26,8 @@
 - Speech bubbles keep off sticky headers.
 - With no clear ledge in view, the official pets hop up from below and stand on the window's bottom edge where no words
   are, instead of staying away until you scroll. If even that edge is all words they take a spot where the body covers
-  next to no text (6% at most), and otherwise wait off screen until the page moves.
+  next to no text (6% at most; between two columns they stand in the middle, where only an arm or the ribbon brushes
+  the words), and otherwise wait off screen until the page moves.
 - A pet that finds out, once the page has been read, that its ledge is under a line of text moves off it.
 - Pets no longer chase a place that has been scrolled out of the window.
 - `PageSnapshot.platforms[].lines`: a paragraph's short last line is reported on its own, so the space after it is free.
@@ -99,3 +100,11 @@
 - A pet that fell asleep keeps its sleeping pose for as long as it sleeps, instead of standing up with its eyes shut
   after half a minute.
 - Speech bubbles no longer cut a letter off the end of a word next to them.
+- The Bookmark Sprite sleeps tucked in behind the window's bottom edge, and behind a thin line with words beside it,
+  instead of lying flat across the text. A pet that ends up somewhere else in its sleep picks its pose again for the
+  new place.
+- Speech bubbles keep off the other pet's body. `BubbleRenderPayload.keepOff` includes it.
+- A pet on a small ledge leaves early when the other one is on its way there for a trick a visitor asked for, and doesn't
+  hop back before it lands. `PetPeerInfo.holding` and `LocomotionSnapshot.holding` say which ledge that is.
+- The magnifier is held: its handle points at the pet, and the Bookmark Sprite's ribbon reaches up to it when the line is
+  too far away for its hand. `fx.magnify()` takes `holder` and `onMove`.

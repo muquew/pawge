@@ -28,6 +28,7 @@ export interface SlotPetState {
   x: number;
   y: number;
   facing: -1 | 1;
+  holding: EntityId | null;
 }
 
 /** 槽位：宠物、它的世界与内核对它的全部簿记。宠物每次装入换一个 generation，旧世界上的调用随之失效 */
@@ -48,7 +49,7 @@ export class Slot {
   audio: AudioBus | null = null;
   readonly flushHandlers: Set<() => Promise<void> | void> = new Set();
   readonly interactions: StageInteractionEvent[] = [];
-  state: SlotPetState = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: 0, y: 0, facing: 1 };
+  state: SlotPetState = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: 0, y: 0, facing: 1, holding: null };
   bounds: Rect2D | null = null;
   verdict: SafetyVerdict | null = null;
   compliance: ComplianceTracker = new ComplianceTracker();
@@ -68,6 +69,8 @@ export class Slot {
   bubbleOffset: { x: number; y: number } = { x: 0, y: 0 };
   /** 宠物跳起、伸懒腰时头会顶进气泡：气泡临时往上让开的距离（≤ 0，视口像素） */
   bubbleLift = 0;
+  /** 正说着的是可省的话 */
+  bubbleOptional = false;
   /** 首次引导（蓝图 5.8 第三部分）：hintPending 等宠物落地后提示一次；badge 为菜单“技能”小红点 */
   hintPending = false;
   badge = false;
@@ -85,7 +88,7 @@ export class Slot {
   resetForPet(): void {
     this.flushHandlers.clear();
     this.interactions.length = 0;
-    this.state = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: this.state.x, y: this.state.y, facing: this.state.facing };
+    this.state = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: this.state.x, y: this.state.y, facing: this.state.facing, holding: null };
     this.bounds = null;
     this.verdict = null;
     this.compliance = new ComplianceTracker();

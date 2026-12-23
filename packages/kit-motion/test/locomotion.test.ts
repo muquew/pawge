@@ -238,6 +238,37 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     expect(away).toBe(false);
   });
 
+  it('正往点名的台面跳、页面一滚它没地方站了（头会伸进页头底下）：落下来就作罢，不在半空一遍遍弹', () => {
+    const at = (gone: boolean): PageSnapshot => createSnapshot({
+      viewport: { width: 1280, height: 800 },
+      platforms: [
+        platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }),
+        platform('left', { x: 60, y: 700, width: 380, height: 1 }, { climbLeft: false, climbRight: false }),
+        platform('shelf', { x: 640, y: 700 - 72 * 3.4, width: 400, height: 1 }, { climbLeft: false, climbRight: false, ...(gone ? { walkableSegments: [] } : {}) }),
+        platform('floor', { x: 480, y: 700, width: 740, height: 1 }, { climbLeft: false, climbRight: false }),
+      ],
+    });
+    const snap = at(false);
+    const vp = viewportFor(snap);
+    const l = createMotionLocomotion({ heightPx: 72, params: { climbViewportWalls: false }, random: seededRandom(3) });
+    l.spawn(snap, [], vp);
+    runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 });
+    l.beginDrag(250, 600);
+    l.moveDrag(250, 640);
+    l.step(1 / 60, snap, [], vp);
+    l.releaseDrag(0, 0);
+    runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 });
+    expect(l.navigateToPlatform(id('shelf'))).toBe(true);
+    runUntil(l, snap, vp, (s) => s.stance === 'airborne', { maxSec: 5 });
+    let air = 0;
+    runUntil(l, at(true), vp, (s) => {
+      if (s.stance === 'airborne') air += 1 / 60;
+      return false;
+    }, { maxSec: 8 });
+    expect(air).toBeLessThan(2.5);
+    expect(l.getState().stance).toBe('grounded');
+  });
+
   it('站上去身子会压住上面的字：那一截台面不站（分段标题紧贴着下面网格的上沿）', () => {
     const snap = createSnapshot({
       viewport: { width: 412, height: 800 },
@@ -1057,6 +1088,25 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       const r = runUntil(l, words, zoomed, (s) => s.stance === 'grounded', { maxSec: 5 });
       expect(r.ok).toBe(true);
       expect(r.state.y).toBeCloseTo(400, 0);
+    });
+
+    it('松手在卡片旁边、屏幕边上露出来的一小截线上：半个身子在屏幕外，挪到卡片上', () => {
+      const width = 390;
+      const floor = platform('ground', { x: 0, y: 844, width, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+      const foot = platform('foot', { x: 0, y: 536, width, height: 1 }, { semantic: 'media', climbLeft: false, climbRight: false, walkableSegments: [[0, 28], [362, 390]] });
+      const card = platform('card', { x: 16, y: 536, width: 358, height: 170 }, { climbLeft: false, climbRight: false, walkableSegments: [[28, 362]] });
+      // 上面一行链接占着中间：这一屏没有一处不压字，按整页的台面算，那一小截也站得住
+      const link = platform('link', { x: 100, y: 470, width: 190, height: 24 }, { climbLeft: false, climbRight: false, walkableSegments: [] });
+      const snap = createSnapshot({ width, height: 844, platforms: [floor, link, foot, card], walls: [] });
+      const l = createMotionLocomotion({ heightPx: 72, paintBox: { above: 1.32, halfWidth: 0.58 }, random: seededRandom(1), params: { climbViewportWalls: false } });
+      standOn(l, snap, 'card');
+      l.beginDrag(4, 366);
+      runUntil(l, snap, viewportFor(snap), () => false, { maxSec: 0.3 });
+      l.releaseDrag(0, 0);
+      const end = runUntil(l, snap, viewportFor(snap), () => false, { maxSec: 6 }).state;
+      expect(end.stance).toBe('grounded');
+      expect(end.anchorPlatformId).toBe(id('card'));
+      expect(end.x).toBeGreaterThan(40);
     });
 
     it('点了名的台面就在画面里、比平常的大跳还远：直接跳过去', () => {

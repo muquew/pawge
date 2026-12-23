@@ -23,6 +23,8 @@ export interface PetSkillMeta {
   readonly signature?: boolean | undefined;
   /** 用户点选时是否进入选目标模式（第 5.8 节）；false 表示宠物自行挑选最合适目标 */
   readonly userTargeting?: boolean | undefined;
+  /** 要有鼠标指针才演得成（如把指针当小虫抓）：触屏上菜单里不列；站点仍可带目标点播 */
+  readonly needsPointer?: boolean | undefined;
   /** 用于菜单与技能盘的图标名（取自宠物 locales 之外的内置图标集或宠物自绘） */
   readonly icon?: string | undefined;
 }

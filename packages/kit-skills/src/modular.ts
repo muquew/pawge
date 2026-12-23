@@ -29,6 +29,7 @@ import type {
 import { withKitLocales } from './locales.js';
 import { resolveExpression, resolvePose } from './pose.js';
 import { SkillRunner, type SkillLifecycle } from './runner.js';
+import { standsNear } from './stand.js';
 
 type MindOut = ReturnType<MindAdapter['step']>;
 
@@ -58,6 +59,8 @@ const HINT_RETRY_SEC = 2;
 const HINT_GIVE_UP_SEC = 40;
 /** 睡下时离台面两头至少这么远（身高的倍数）：整个身子都在台面里 */
 const SLEEP_INSIDE = 0.5;
+/** “过来”：离那一点最近的几块台面挨个试，都上不去就在脚下这块上走过去 */
+const COME_TRIES = 6;
 /** 初次招呼之后多久说操作提示（秒） */
 export const HINT_AFTER_HELLO_SEC = 4;
 /** 技能演着、刚演完这几秒里不插操作提示：不然演示中途冒出“右键点我”，像在抢戏 */
@@ -336,7 +339,8 @@ export class ModularPet implements PetModule {
       case 'goToPoint':
         this.#intent = 'director';
         this.#runner.abort();
-        return this.#loco.moveToPoint(cmd.x);
+        this.#freshen(world);
+        return this.#comeTo(cmd, world);
       case 'goToPlatform':
         this.#intent = 'director';
         this.#runner.abort();
@@ -365,6 +369,24 @@ export class ModularPet implements PetModule {
       case 'roamEnter':
         return this.#roamEnter(cmd.handoff, world);
     }
+  }
+
+  /**
+   * 到这一点跟前：先去离它最近、站得上去的台面（在它上下老远的地方光是横着走，等于没过来），就在脚下这块上就走过去。
+   * 睡着的先醒过来，不闭着眼走
+   */
+  #comeTo(at: { readonly x: number; readonly y: number }, world: PetWorld): boolean {
+    if (this.#sleeping || this.#pose?.expression === 'sleepy') this.#pose = null;
+    if (this.#sleeping) {
+      this.#sleeping = false;
+      this.#mind.wake?.();
+    }
+    const here = this.#loco.getState();
+    for (const stand of standsNear(world.getSnapshot(), world.viewport.visible, at).slice(0, COME_TRIES)) {
+      if (stand.id === here.anchorPlatformId) break;
+      if (this.#loco.navigateToPlatform(stand.id, { anchorRatio: stand.anchorRatio, speed: 'run' })) return true;
+    }
+    return this.#loco.moveToPoint(at.x, { speed: 'run' });
   }
 
   /**

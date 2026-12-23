@@ -21,6 +21,7 @@ const castable = pet.skills.filter((s) => s.trigger !== 'auto');
 const auto = pet.skills.filter((s) => s.trigger === 'auto');
 ---
 <Base lang={lang} path={`pets/${pet.id}/`} title={pet.name[lang]} description={pet.oneLiner[lang]} pets={pet.id} lockPets bodyClass="pet-page">
+  <script slot="head" is:inline src="/early-press.js" defer></script>
   <div class="container">
     <section class="pet-hero" aria-labelledby="pet-title">
       {/* The dark card is the live pet's spot on this page (it stands on its top edge, by its own portrait); the

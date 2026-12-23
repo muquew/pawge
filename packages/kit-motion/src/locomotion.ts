@@ -1655,6 +1655,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     const v = this.#vis;
     const h = this.#h();
     if (!v || s.stance !== 'grounded' || this.#feetUnseen() || !this.#seenFrom(target)) return false;
+    // 目标这会儿没有一截站得住（页面滚过去，头会伸进页头底下）：跳上去也接不住，会从它面前掉下来，再规划、再跳，在半空来回弹好几秒
+    if (opts.raw !== true && !standable(target)) return false;
     const dx = goalX - s.x;
     const drop = target.rect.y - s.y; // 正数 = 目标更低
     // far：不这么跳就只能掉出画、或者点了名却一动不动，画面里再远也跳
@@ -2163,11 +2165,13 @@ export class MotionLocomotion implements LocomotionAdapter {
    * 脚下压着字，这块台面上又没有一截不压字的（刚打开页面时先站上去，随后才认出上面那行字），或者有、却被同伴占着：
    * 待够 OFF_WORDS_SEC 就换个地方，
    * 哪儿都没有就从窗口底边离开，等滚到有地方再回来，不一直挡着字。只擦着一点边的（COVER_OK）、访客刚放在这儿的、
-   * 访客点名要它站的（#crowd）留着
+   * 访客点名要它站的（#crowd）留着；半个身子在屏幕外的也挪进来
    */
   #offWords(snap: PageSnapshot, vp: PetWorld['viewport'], anchor: Platform): boolean {
     const s = this.#cur;
-    if (!this.#floorIsTransit() || segmentAt(anchor, s.x, 1) >= 0 || this.#crowd !== null || this.#dropped || this.#peek !== null || this.#scrolling()) {
+    // 没压着字，但半个身子在屏幕外（放在了卡片旁边、屏幕边上露出来的那一小截线上）：近处有地方就挪过去，没有就留着
+    const cut = this.#cutByEdge(snap.viewport.width);
+    if (!this.#floorIsTransit() || (!cut && segmentAt(anchor, s.x, 1) >= 0) || this.#crowd !== null || this.#dropped || this.#peek !== null || this.#scrolling()) {
       this.#overWords = 0;
       return false;
     }
@@ -2176,8 +2180,29 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 正往这块台面上空着的那截走：多给一倍时间。走走停停也接着算，不从头等一遍
     if (this.#overWords < OFF_WORDS_SEC * (this.#nav ? 2 : 1)) return false;
     this.#overWords = 0;
-    if (this.#grazing(s.x, s.y)) return false;
-    return this.#moveAway(snap, vp, this.#placedOn === anchor.id);
+    if (!cut && this.#grazing(s.x, s.y)) return false;
+    if (cut && this.#hopInside(vp)) return true;
+    return this.#moveAway(snap, vp, cut || this.#placedOn === anchor.id);
+  }
+
+  /** 半个身子在屏幕外：跳到身边整个身子在画面里、最多只擦着一点字的地方 */
+  #hopInside(vp: PetWorld['viewport']): boolean {
+    const s = this.#cur;
+    const spot = this.#squeezeSpot(vp, s);
+    const sol = spot && solveJump(s.x, s.y, spot.x, spot.y, this.#p.gravityPx * this.#scale, this.#h() * 0.3, Infinity);
+    if (!spot || !sol) return false;
+    this.#abandonRoute();
+    s.facing = sol.vx < 0 ? -1 : 1;
+    this.#launch(sol.vx, sol.vy, spot.id, false);
+    if (this.#flight) this.#flight = { ...this.#flight, raw: true, onlyTarget: true };
+    this.#squeezedOn = spot.id;
+    return true;
+  }
+
+  /** 身子被屏幕左右边切掉一大块 */
+  #cutByEdge(viewportWidth: number): boolean {
+    const inset = this.#edgeInset() * 0.7;
+    return viewportWidth > inset * 4 && (this.#cur.x < inset || this.#cur.x > viewportWidth - inset);
   }
 
   /** 同伴点名要来这块台面上演技能（还没到），x 那一截又容不下两只 */
@@ -2999,9 +3024,31 @@ export class MotionLocomotion implements LocomotionAdapter {
    * 从窗口底边跳上去。那样的地方也没有就在画外等页面滚动，返回 false
    */
   #squeezeIn(vp: PetWorld['viewport']): boolean {
-    const page = this.#page;
-    if (!page) return false;
     const s = this.#cur;
+    const vis = vp.visible;
+    const best = this.#squeezeSpot(vp);
+    if (!best) return false;
+    const above = this.#heightPx * this.#scale * this.#paintBox.above;
+    const from = vis.y + vis.height + above + 2;
+    const sol = solveJump(best.x, from, best.x, best.y, this.#p.gravityPx * this.#scale, this.#h() * 0.3, Infinity);
+    if (!sol) return false;
+    if (this.#nav?.kind !== 'platform') this.#abandonRoute();
+    s.x = best.x;
+    s.y = from;
+    this.#prev = { ...s };
+    this.#launch(0, sol.vy, best.id, false);
+    if (this.#flight) this.#flight = { ...this.#flight, raw: true, onlyTarget: true };
+    this.#squeezedOn = best.id;
+    return true;
+  }
+
+  /**
+   * 可见区里身子只擦着一点字、整个在画面里的地方（COVER_OK 以内，卡片边不管）。near：离这一点近的先挑、三个身高以外的不要；
+   * 不给就挑离窗口底边近的（从那儿跳上来）
+   */
+  #squeezeSpot(vp: PetWorld['viewport'], near: { readonly x: number; readonly y: number } | null = null): { readonly id: EntityId; readonly x: number; readonly y: number } | null {
+    const page = this.#page;
+    if (!page) return null;
     const vis = vp.visible;
     const h = this.#h();
     const above = this.#heightPx * this.#scale * this.#paintBox.above;
@@ -3013,31 +3060,22 @@ export class MotionLocomotion implements LocomotionAdapter {
     for (const p of page.platforms) {
       const floor = p.semantic === 'edge';
       const y = p.rect.y;
-      if (p.perch === 'never' || y - above < vis.y || y < bottom - LEAP_MAX_RISE * h || y > bottom + (floor ? 1 : -VISIBLE_FEET_PX)) continue;
-      const near = this.#wordsNear(y);
+      if (p.perch === 'never' || y - above < vis.y || (near === null && y < bottom - LEAP_MAX_RISE * h) || y > bottom + (floor ? 1 : -VISIBLE_FEET_PX)) continue;
+      const words = this.#wordsNear(y);
       for (const [a, b] of floor ? [[p.rect.x, p.rect.x + p.rect.width] as const] : p.walkableSegments) {
         const lo = Math.max(a + this.#hw() * 0.5, vis.x + inset);
         const hi = Math.min(b - this.#hw() * 0.5, vis.x + vis.width - inset);
         for (let x = lo; x <= hi; x += this.#hw() * 0.25) {
           if (this.#headUnder(x, y) || this.#onPeer(p.id, y, x) || keep.some((r) => r.x < x + half && r.x + r.width > x - half && r.y < y && r.y + r.height > y - above)) continue;
-          const cover = this.#coverAt(x, y, near);
-          const cost = cover * 10 + (bottom - y) / vis.height + (this.#peerTaken(p.id, y, x) ? 1 : 0);
-          if (cover <= COVER_OK && (!best || cost < best.cost)) best = { id: p.id, x: this.#centredIn(x, y, near, lo, hi), y, cost };
+          const cover = this.#coverAt(x, y, words);
+          const far = near === null ? (bottom - y) / vis.height : Math.hypot(x - near.x, y - near.y) / h;
+          if (near !== null && far > DROP_REDIRECT_REACH) continue;
+          const cost = cover * 10 + far + (this.#peerTaken(p.id, y, x) ? 1 : 0);
+          if (cover <= COVER_OK && (!best || cost < best.cost)) best = { id: p.id, x: this.#centredIn(x, y, words, lo, hi), y, cost };
         }
       }
     }
-    if (!best) return false;
-    const from = bottom + above + 2;
-    const sol = solveJump(best.x, from, best.x, best.y, this.#p.gravityPx * this.#scale, h * 0.3, Infinity);
-    if (!sol) return false;
-    if (this.#nav?.kind !== 'platform') this.#abandonRoute();
-    s.x = best.x;
-    s.y = from;
-    this.#prev = { ...s };
-    this.#launch(0, sol.vy, best.id, false);
-    if (this.#flight) this.#flight = { ...this.#flight, raw: true, onlyTarget: true };
-    this.#squeezedOn = best.id;
-    return true;
+    return best;
   }
 
   /**

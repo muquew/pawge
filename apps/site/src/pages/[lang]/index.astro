@@ -43,6 +43,7 @@ const manners = zh
     ];
 ---
 <Base lang={lang} path="" bodyClass="home" title={zh ? '首页' : 'Home'} description={zh ? 'Pawge 给网页养一只宠物：它在标题上散步，在按钮上蹦跳，玩够了把页面原样还你。' : 'Pawge keeps a pet on your web page. It strolls along headings, hops on buttons, and hands the page back exactly as it found it.'}>
+  <script slot="head" is:inline src="/early-press.js" defer></script>
   <section class="hero" aria-labelledby="hero-title">
     <div class="container">
       <div class="hero-grid">

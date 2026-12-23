@@ -130,3 +130,8 @@
 - `paceTo` (kit-skills): a pet runs, not strolls, to where a visitor asked it to perform.
 - Everything you can see of a pet can be pressed: the paper clip above its head and a ribbon flung out to the side used to ignore clicks and taps.
 - Dog-ear: the glint left on the smoothed corner stays on the corner instead of running through the end of the card's title.
+- A jump toward a ledge that has scrolled under the page header is called off instead of being tried again and again in
+  mid-air, and a pet dropped where the edge of the screen cuts it in half steps inside.
+- “Come here” goes to the ledge nearest the pointer, and for a few seconds follows the pointer if it moves on.
+- `PetSkillMeta.needsPointer` (contracts): skills that need a mouse pointer are left out of the menu on touch screens.
+  `standsNear` (kit-skills) lists the places to stand nearest a point.

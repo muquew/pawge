@@ -444,6 +444,25 @@ describe('按场合挑姿态与随台面变色', () => {
     pet.unmount();
   });
 
+  it('叫它到上面那一点：上到离那一点最近的台面上，不光在脚下这块上横着走', async () => {
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills: [], createMind: () => new QuietMind() });
+    const all = createSnapshot();
+    const fw = createFakeWorld({ snapshot: all });
+    await pet.mount(fw.world);
+    await run(pet, fw, 2);
+    const card = all.platforms.find((p) => p.id === entityId('card-a'));
+    if (!card) throw new Error('no card');
+    pet.onDirectorCommand({ type: 'goToPlatform', targetId: entityId('ground') }, fw.world);
+    for (let i = 0; i < 40 && fw.lastState().anchorPlatformId !== entityId('ground'); i++) await run(pet, fw, 0.25);
+    const x = card.rect.x + card.rect.width / 2;
+    expect(pet.onDirectorCommand({ type: 'goToPoint', x, y: card.rect.y - 20 }, fw.world)).toBe(true);
+    for (let i = 0; i < 40 && fw.lastState().anchorPlatformId !== card.id; i++) await run(pet, fw, 0.25);
+    await run(pet, fw, 1);
+    expect(fw.lastState().anchorPlatformId).toBe(card.id);
+    expect(Math.abs((fw.lastState().x ?? 0) - x)).toBeLessThan(40);
+    pet.unmount();
+  });
+
   it('给访客演技能时大脑决定睡下：这一下没采纳，就叫大脑别当自己睡着了', async () => {
     class SleepyMind extends QuietMind {
       woken = 0;

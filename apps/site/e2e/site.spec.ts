@@ -185,7 +185,7 @@ test('首页刚打开、开场的纸飞机还在飞时点“纸飞机”：按�
   await page.goto('/zh/');
   await page.setViewportSize({ width: 1280, height: 1300 });
   const button = page.locator('button[data-skill="paper-plane"]');
-  await expect(button).toBeEnabled({ timeout: 15_000 });
+  await expect(page.locator('html[data-tricks-ready]')).toBeAttached({ timeout: 15_000 });
   await page.waitForTimeout(2600);
   await button.click();
   await expect(button).toHaveAttribute('aria-busy', 'true', { timeout: 300 });
@@ -210,6 +210,34 @@ test('首页刚打开就点书签精灵的把戏：演的是点的那个，开�
   await button.click();
   await expect(status).toHaveText(/表演完成/, { timeout: 20_000 });
   expect(heard.filter((text) => text.includes('打断'))).toEqual([]);
+});
+
+test('宠物还没加载好就点：“更多”照样展开，单宠页的“演示”先亮起来，宠物到了马上演', async ({ page }) => {
+  // 手机网慢：页面先出来，宠物的脚本压着不放
+  let letGo = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    letGo = resolve;
+  });
+  await page.route(/\/assets\/.*\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/zh/', { waitUntil: 'commit' });
+  const more = page.locator('#tricks-bookmark button[data-more]');
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#tricks-bookmark button[data-skill]:visible')).toHaveCount(6);
+
+  await page.goto('/zh/pets/bookmark/', { waitUntil: 'commit' });
+  const play = page.locator('button.play[data-skill="stamp"]');
+  const other = page.locator('button.play[data-skill="paper-plane"]');
+  await other.click();
+  await play.click();
+  await expect(play).toHaveAttribute('aria-busy', 'true');
+  await expect(other).not.toHaveAttribute('aria-busy', 'true');
+  letGo();
+  await expect(page.locator('#skill-status')).toHaveText('表演完成：读完盖章', { timeout: 25_000 });
+  await expect(play).not.toHaveAttribute('aria-busy', 'true');
 });
 
 test('首页把戏：每只宠物先露三个，“更多”就地展开、再点收起', async ({ page }) => {

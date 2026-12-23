@@ -1,4 +1,4 @@
-import type { EntityId, SkillExecutionContext } from '@pawge/contracts';
+import type { EntityId, PageSnapshot, Rect2D, SkillExecutionContext } from '@pawge/contracts';
 
 /** One place to stand: the platform, and how far along it (0 left, 1 right; the middle by default) */
 export interface StandChoice {
@@ -40,4 +40,28 @@ const RUN_FROM_PX = 90;
 /** How fast to go along to `x`: a visitor who pressed a button is waiting, so anything more than a few steps is run; on its own it strolls */
 export function paceTo(ctx: SkillExecutionContext, x: number): 'walk' | 'run' {
   return ctx.origin === 'user' && Math.abs(x - ctx.locomotion.getState().x) > RUN_FROM_PX * ctx.world.viewport.scale ? 'run' : 'walk';
+}
+
+/** A stand this close to the top or bottom of the visible area leaves the pet without its head, or its feet (px) */
+const NEAR_HEAD_PX = 40;
+const NEAR_FEET_PX = 8;
+
+/**
+ * The stands on screen, nearest to a point first; `anchorRatio` is the spot along each that is closest to it. For
+ * “come here”: a pet that only walked along the ledge it is on would stay a screen away from a pointer above or below.
+ */
+export function standsNear(snap: PageSnapshot, visible: Rect2D, at: { readonly x: number; readonly y: number }): StandChoice[] {
+  const found: Array<{ readonly stand: StandChoice; readonly d: number }> = [];
+  for (const p of snap.platforms) {
+    const r = p.rect;
+    if (p.semantic === 'edge' || p.perch === 'never' || r.y < visible.y + NEAR_HEAD_PX || r.y > visible.y + visible.height - NEAR_FEET_PX) continue;
+    let best: { readonly x: number; readonly d: number } | null = null;
+    for (const [x0, x1] of p.walkableSegments) {
+      const x = Math.max(x0, Math.min(x1, at.x));
+      const d = Math.hypot(at.x - x, at.y - r.y);
+      if (best === null || d < best.d) best = { x, d };
+    }
+    if (best) found.push({ stand: { id: p.id, anchorRatio: (best.x - r.x) / Math.max(1, r.width) }, d: best.d });
+  }
+  return found.sort((a, b) => a.d - b.d).map((f) => f.stand);
 }

@@ -1,7 +1,9 @@
 /**
  * Skill buttons (`button[data-skill][data-pet]`, optional `data-target` selector): the home page's tricks and the pet
  * pages' demos. Pressing one asks that pet to walk over and perform on the target; `#skill-status` narrates it.
- * Buttons start disabled in the HTML and are enabled once the pet they belong to is on the page.
+ * Buttons are disabled in the HTML, for visitors without JavaScript. public/early-press.js enables them as soon as the
+ * page is parsed and keeps what is pressed before the pets are here; from `data-tricks-ready` on, it is up to this file.
+ * “More” opens there too.
  */
 import type { PawgeSdkInstance } from '@pawge/sdk';
 import { callOffIntro, introRunning } from './intro';
@@ -59,18 +61,6 @@ export function startTricks(): void {
   };
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('button[data-skill][data-pet]')];
   if (buttons.length === 0) return;
-  // Home page: three tricks per pet up front, the rest open in place behind “More”
-  for (const more of document.querySelectorAll<HTMLButtonElement>('button[data-more]')) {
-    const list = more.closest('ul');
-    const label = more.textContent;
-    more.addEventListener('click', () => {
-      const open = more.getAttribute('aria-expanded') !== 'true';
-      more.setAttribute('aria-expanded', String(open));
-      for (const li of list?.querySelectorAll<HTMLElement>('li[data-extra]') ?? []) li.hidden = !open;
-      more.textContent = open ? (more.dataset['less'] ?? label) : label;
-    });
-  }
-
   void whenSitePawge().then((inst) => {
     let primary = true;
     /**
@@ -228,6 +218,15 @@ export function startTricks(): void {
       b.addEventListener('click', () => {
         cast(inst, b);
       });
+    }
+    // Pressed while the pets were still loading: that one now, unless the reader has moved on (it would pull the page back)
+    document.documentElement.setAttribute('data-tricks-ready', '');
+    for (const b of buttons) {
+      if (!b.hasAttribute('data-pressed')) continue;
+      b.removeAttribute('data-pressed');
+      b.removeAttribute('aria-busy');
+      const r = b.getBoundingClientRect();
+      if (r.bottom > 0 && r.top < window.innerHeight) cast(inst, b);
     }
 
     function cast(pawge: PawgeSdkInstance, b: HTMLButtonElement): void {

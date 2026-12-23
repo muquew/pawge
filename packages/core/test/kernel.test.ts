@@ -608,6 +608,49 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(general.items.map((i) => i.id)).toEqual(['settings', 'hide']);
   });
 
+  it('要靠鼠标指针演的技能：触屏上菜单里不列', async () => {
+    await h.kernel.addPet(new ProbePet(h.log, { skills: [...skills, { id: 'bug', nameKey: 'skill.zap', maxTier: 'overlay', trigger: 'both', needsPointer: true }] }));
+    const stage = h.rt.stage();
+    const listed = (): ReadonlyArray<string> | undefined => {
+      stage.requestMenu('slot-1', 110, 110);
+      const menu = stage.calls.filter((c) => c.op === 'openMenu').at(-1);
+      return menu?.op === 'openMenu' ? menu.items.find((i) => i.id === 'skills')?.children?.map((i) => i.id) : undefined;
+    };
+    expect(listed()).toEqual(['skill:poke', 'skill:zap', 'skill:bug']);
+    stage.viewport = { ...stage.viewport, touch: true };
+    expect(listed()).toEqual(['skill:poke', 'skill:zap']);
+  });
+
+  it('叫过来：菜单就开在宠物身边，点完指针挪到别处停下，跟到那儿；几秒后指针再动就不跟了', async () => {
+    const pet = new ProbePet(h.log);
+    await h.kernel.addPet(pet);
+    const stage = h.rt.stage();
+    const perception = h.rt.perception();
+    const pointerAt = (x: number, y: number, idleMs: number): void => {
+      const s = perception.snapshot;
+      perception.snapshot = { ...s, signals: { ...s.signals, idleMs, pointer: { x, y, speed: 0, insideViewport: true } } };
+    };
+    const went = (): unknown[] => pet.commands.filter((c) => c.type === 'goToPoint');
+    pointerAt(120, 130, 0);
+    h.frames(1);
+    stage.requestMenu('slot-1', 110, 110);
+    const menu = stage.calls.filter((c) => c.op === 'openMenu').at(-1);
+    if (menu?.op !== 'openMenu') throw new Error('menu not opened');
+    menu.items.find((i) => i.id === 'call')?.onSelect?.();
+    expect(went()).toHaveLength(1);
+    // 还在挪：不跟；停住了：跟过去，只跟一次
+    pointerAt(600, 400, 20);
+    h.frames(5);
+    expect(went()).toHaveLength(1);
+    pointerAt(640, 420, 400);
+    h.frames(5);
+    expect(went()).toHaveLength(2);
+    h.frames(300);
+    pointerAt(100, 100, 400);
+    h.frames(5);
+    expect(went()).toHaveLength(2);
+  });
+
   it('技能项首次显示小红点，打开过一次后不再显示（存于宠物记忆）', async () => {
     await h.kernel.addPet(new ProbePet(h.log, { skills }));
     await flushMicrotasks();

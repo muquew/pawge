@@ -623,7 +623,7 @@ function restingPointer(snap: PageSnapshot, loco: LocomotionSnapshot): { readonl
  */
 function cursorCatch(w: Watch): SkillDefinition {
   return {
-    meta: { id: 'cursor-catch', nameKey: 'skill.cursor-catch.name', cooldownSec: 20, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: false },
+    meta: { id: 'cursor-catch', nameKey: 'skill.cursor-catch.name', cooldownSec: 20, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: false, needsPointer: true },
     verbs: [],
     scoreSuitability: (snapshot, loco) => {
       w.observe(snapshot, loco);

@@ -127,6 +127,10 @@ function clampScale(s: number): number {
 
 /** 已弹出的气泡跟着头横向挪动的缓动时间常数（秒） */
 const BUBBLE_FOLLOW_TAU_S = 0.12;
+/** 叫过来之后跟着指针走多久（毫秒）；指针停住这么久、挪开这么远（像素）才算在那儿等它 */
+const CALL_FOLLOW_MS = 4000;
+const CALL_REST_MS = 150;
+const CALL_MOVED_PX = 80;
 
 function clampDt(dt: number): number {
   return Number.isFinite(dt) && dt > 0 ? Math.min(dt, MAX_DT_SEC) : 0;
@@ -159,6 +163,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   #epoch = 0;
   /** Payload of the last `ready` for this mount (replayed to late subscribers); null while unmounted or mounting */
   #ready: PawgeEventMap['ready'] | null = null;
+  /** 刚从菜单里叫过来的宠物，和它正去的那一点（#followCall） */
+  #calling: { readonly slotId: string; readonly x: number; readonly y: number; readonly until: number } | null = null;
   #slotSeq = 0;
   #paused = false;
   #visible = true;
@@ -823,6 +829,23 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (pet && meta) this.#events.emit('interaction', { slotId, petId: meta.id, event });
   }
 
+  /**
+   * “叫过来”是在宠物旁边的菜单里点的，点的那一下指针就在它身边：接下来几秒里指针挪到别处停下，就是在那儿等它，跟过去
+   */
+  #followCall(snap: PageSnapshot, now: number): void {
+    const call = this.#calling;
+    if (!call) return;
+    const slot = this.#slots.get(call.slotId);
+    if (!slot?.live || slot.dragged || now > call.until) {
+      this.#calling = null;
+      return;
+    }
+    const { pointer, idleMs } = snap.signals;
+    if (!pointer.insideViewport || idleMs < CALL_REST_MS || Math.hypot(pointer.x - call.x, pointer.y - call.y) < CALL_MOVED_PX) return;
+    this.#calling = { ...call, x: pointer.x, y: pointer.y };
+    this.command(slot, { type: 'goToPoint', x: pointer.x, y: pointer.y });
+  }
+
   #onFrame(frame: StageFrame): void {
     const rt = this.#rt;
     if (!rt) return;
@@ -843,6 +866,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     this.#syncAudio(false);
     this.#syncPresence(rt);
     this.#syncAppLike(snap, frame.nowMs);
+    this.#followCall(snap, frame.nowMs);
     // 第 4 步：到期槽位隔离步进
     for (const due of frame.dueSlots) {
       const slot = this.#slots.get(due.slotId);
@@ -1445,7 +1469,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       t: (key, params) => this.#i18n.t(key, params),
       petText: (slot, key) => (slot.meta ? petTranslate(slot.meta.locales, this.#i18n.locale, slot.meta.defaultLocale, key) : null),
       petName: (slot) => this.#petName(slot),
-      skills: (slot) => this.#skillsOf(slot),
+      // 要靠鼠标指针演的，手指点的屏幕上不列：没有指针可看，点了只会对着空处演
+      skills: (slot) => this.#skillsOf(slot).filter((s) => s.needsPointer !== true || this.#rt?.stage.viewport.touch !== true),
       skillStates: (slot) => {
         const pet = slot.pet;
         if (!pet?.getSkillStates) return [];
@@ -1472,6 +1497,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
           const x = pointer?.insideViewport === true ? pointer.x : (vp?.width ?? 0) / 2;
           const y = pointer?.insideViewport === true ? pointer.y : (vp?.height ?? 0) / 2;
           this.command(slot, { type: 'goToPoint', x, y });
+          this.#calling = { slotId: slot.id, x, y, until: this.#frameNow + CALL_FOLLOW_MS };
         },
         castSkill: (slot, skillId) => {
           void this.castUserSkill(slot, skillId, null);
@@ -1570,6 +1596,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
 
   /** 交给宠物一条指令；返回宠物是否接受（未实现 onDirectorCommand 或出错视为不接受） */
   command(slot: Slot, cmd: PetDirectorCommand): boolean {
+    if (cmd.type !== 'goToPoint' && this.#calling?.slotId === slot.id) this.#calling = null;
     const pet = slot.pet;
     const world = slot.world;
     if (!slot.live || !pet?.onDirectorCommand || !world) return false;

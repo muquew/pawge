@@ -541,6 +541,8 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .skill-body { display: grid; flex: 1; align-content: start; justify-items: start; gap: 10px; padding: 20px 14px 12px; }
 .skill-body p { color: var(--ink-2); font-size: 16px; }
 .skill-body .play { margin-top: 8px; }
+/* Lit from the press to the end of the trick: the pet may still be loading, or on its way over */
+.play[aria-busy="true"] { background: var(--mark); color: var(--mark-ink); }
 .play::before { content: ""; width: 0; height: 0; border-left: 9px solid currentColor; border-top: 5.5px solid transparent; border-bottom: 5.5px solid transparent; }
 .skill h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font: 750 22px/1.2 var(--font-ui); letter-spacing: -0.02em; }
 .pill { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--ink-2); font: 650 14px/1 var(--font-ui); letter-spacing: 0; }

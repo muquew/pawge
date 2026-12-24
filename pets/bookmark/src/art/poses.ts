@@ -537,16 +537,16 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     loop: true,
     // Reading the line it sits on (it has no book of its own): sat down on the words like on a step, bowed over
     // them, eyes down, chin propped on the ribbon-side hand. A cut-out arm has no elbow, so that arm comes out low on
-    // the tag's edge (fDrop, the elbow at the waist) and rises steeply to just under the mouth; the head leans over
-    // onto it (bend). Stood up, the other arm had nowhere to go but out into the air (a standing figure can't reach
-    // the line under its feet): sitting, it rests by its side with the hand on the line, and slides a little along it
-    // with each pass
+    // the tag's edge (fDrop, the elbow at the waist) and rises to the lower edge of the face, fingertips under the
+    // chin and clear of the mouth; the head leans over onto it (bend). Stood up, the other arm had nowhere to go but
+    // out into the air (a standing figure can't reach the line under its feet): sitting, it rests by its side with
+    // the hand on the line, and slides a little along it with each pass
     rig: ({ ph: pass }) => {
       const run = pass < 0.8 ? pass / 0.8 : 1 - smooth((pass - 0.8) / 0.2);
       // the fingertip stays on the line: the farther out it reaches, the longer the arm
       const out = 0.72 + 0.46 * run;
       const lift = pass < 0.8 ? 0 : Math.sin(((pass - 0.8) / 0.2) * Math.PI) * 0.14;
-      return R({ dy: 15.4, fold: 0.22, bow: 0.55, look: 1.7, rot: 0.04, bend: 0.22, fA: -2.1, fE: 0, fLen: 0.52, fDrop: 1, nA: hanging(out), nE: 0, nLen: 0.68 / Math.cos(out) - lift, nDrop: 1, nFx: 17, nFy: -0.5, fFx: 21, fFy: -0.8 });
+      return R({ dy: 15.4, fold: 0.22, bow: 0.55, look: 1.7, rot: 0.04, bend: 0.22, fA: -1.95, fE: 0, fLen: 0.46, fDrop: 1, nA: hanging(out), nE: 0, nLen: 0.68 / Math.cos(out) - lift, nDrop: 1, nFx: 17, nFy: -0.5, fFx: 21, fFy: -0.8 });
     },
   },
   shrug: {

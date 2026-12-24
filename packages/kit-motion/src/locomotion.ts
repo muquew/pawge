@@ -3,7 +3,7 @@ import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, FIXED_DT, JUMP_CLEARANCE_RATIO, MAX_THROW_SPEED, MOTION_PARAMS, type MotionParams } from './params.js';
 import { planPath, solveJump, THROUGH_HOP_RATIO, WALL_LEAP_CLEARANCE_RATIO, WALL_LEAP_RISE_RATIO, type PathStep } from './planner.js';
 import { reservePerch, SmartSpawnSolver } from './spawn.js';
-import { findPlatform, HEAD_CUT_PX, headerStack, isBox, isWords, nearestStandX, segmentAt, standable, surfaceBelow, surfacesOf, withHeadroom, wordRects, type Platform } from './surfaces.js';
+import { bottomBars, findPlatform, HEAD_CUT_PX, headerStack, isBox, isWords, nearestStandX, segmentAt, standable, surfaceBelow, surfacesOf, withHeadroom, wordRects, type Platform } from './surfaces.js';
 
 export interface MotionLocomotionOptions {
   /** CharacterSpec.heightPx（scale = 1 时的站立高度） */
@@ -2336,14 +2336,14 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#flight = { targetId: null, thrown: false, landBelowY: Infinity, leaving: true };
   }
 
-  /** 站在 (x, y) 时身子沉在窗口底部总在最前的条后面（手机标签栏、一行高的 Cookie 条、浮在底边的提示） */
+  /** 站在 (x, y) 时身子和窗口底部的条叠在一起：沉在总在最前的条后面（手机标签栏、一行高的 Cookie 条、浮在底边的提示），或挡在应用外壳的标签栏前面 */
   #behindBar(x: number, y: number): boolean {
     const v = this.#vis;
-    if (!v) return false;
+    if (!v || !this.#page) return false;
     const above = this.#heightPx * this.#scale * this.#paintBox.above;
     const half = this.#heightPx * this.#scale * this.#paintBox.halfWidth;
-    return (this.#page?.occluders ?? []).some(
-      ({ alwaysFront, rect: r }) => alwaysFront && r.y > v.y + v.height / 2 && r.y < y - HEAD_CUT_PX && r.y + r.height > y - above + HEAD_CUT_PX && r.x < x + half && r.x + r.width > x - half,
+    return bottomBars(this.#page).some(
+      (r) => r.y > v.y + v.height / 2 && r.y < y - HEAD_CUT_PX && r.y + r.height > y - above + HEAD_CUT_PX && r.x < x + half && r.x + r.width > x - half,
     );
   }
 

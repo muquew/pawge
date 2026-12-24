@@ -2024,6 +2024,24 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(s.stance === 'grounded' && s.y > 788 && s.y < 900).toBe(false);
   });
 
+  it('应用外壳里排在内容区下面的标签栏（没有固定，底边正好贴着窗口底边）：站在条的上沿上，不站在窗口下沿上挡在标签前面', () => {
+    const phone = platform('ground', { x: 0, y: 844, width: 390, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+    const tabs = platform('tabs', { x: 0, y: 802, width: 390, height: 42 }, { framed: true, drawn: { sides: false, bottom: false }, climbLeft: false, climbRight: false });
+    const at = (wordsAt: number): PageSnapshot => ({
+      ...createSnapshot({ width: 390, height: 844, platforms: [phone, tabs], walls: [] }),
+      // 标签只有字，两个标签之间放得下一只宠物
+      bareText: [{ x: 0, y: wordsAt, width: 390, height: 24 }, { x: 30, y: 812, width: 40, height: 20 }, { x: 320, y: 812, width: 40, height: 20 }],
+    });
+    const run = (snap: PageSnapshot): LocomotionSnapshot => {
+      const vp = viewportFor(snap);
+      const l = createMotionLocomotion({ heightPx: 64, random: seededRandom(3), paintBox: { above: 1, halfWidth: 0.58 }, params: { climbViewportWalls: false } });
+      l.spawn(snap, [], vp);
+      return runUntil(l, snap, vp, () => false, { maxSec: 6 }).state;
+    };
+    expect(run(at(300))).toMatchObject({ stance: 'grounded', anchorPlatformId: id('tabs'), y: 802 });
+    expect(run(at(760)).y).toBeGreaterThan(844 + 64);
+  });
+
   it('整页高的侧栏，顶上在窗口外面：点名去也不爬（爬上去就出了画，从底边回来又接着爬）；爬到一半页面滚过去就松手，不爬出画', () => {
     let top = -720;
     const snapAt = (): PageSnapshot => createSnapshot({ platforms: [ground, platform('side', { x: 0, y: top, width: 240, height: 2200 }, { climbLeft: false }), platform('shelf', { x: 250, y: 700, width: 500, height: 90 })], walls: [] });

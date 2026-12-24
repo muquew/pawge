@@ -69,9 +69,10 @@ export function pickTarget(dom: TargetPickerDom, candidates: ReadonlyArray<Targe
     // 所以等 click 到了拦截层再算数，整串事件都不漏给网页（划一下仍是滚动，不算选）
     for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'] as const) {
       dom.layer.addEventListener(type, (e) => {
-        if (type === 'pointerdown') e.preventDefault();
+        // 不让焦点和选区被这一下带走。拦 mousedown，不拦 pointerdown：WebKit（iPhone）拦了 pointerdown 就不再补发 click，点了没反应
+        if (type === 'mousedown') e.preventDefault();
         e.stopPropagation();
-      }, { signal: ac.signal, passive: type !== 'pointerdown' });
+      }, { signal: ac.signal, passive: type !== 'mousedown' });
     }
     dom.layer.addEventListener('click', (e) => {
       e.preventDefault();

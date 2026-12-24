@@ -113,9 +113,15 @@ test.describe('Studio 试验场：阶段 1 准出', () => {
     await open(page);
     await page.evaluate(() => document.getElementById('pg-twin')?.scrollIntoView({ block: 'center' }));
     await settle(page, 800);
+    // 要核对的是位置对不对，不是认得多快：机器忙时栏里的卡片晚一点才认出来，等到有了再比
     const check = async (): Promise<void> => {
       await settle(page, 300);
-      const diffs = await page.evaluate(() => {
+      let diffs: number[] = [];
+      await expect.poll(async () => (diffs = await read()).length).toBeGreaterThan(0);
+      for (const d of diffs) expect(d).toBeLessThanOrEqual(1.5);
+    };
+    const read = (): Promise<number[]> =>
+      page.evaluate(() => {
         const s = window.__pawgeStudio;
         const snap = s?.snapshot();
         if (!s || !snap) throw new Error('no snapshot');
@@ -134,9 +140,6 @@ test.describe('Studio 试验场：阶段 1 准出', () => {
         }
         return out;
       });
-      expect(diffs.length).toBeGreaterThan(0);
-      for (const d of diffs) expect(d).toBeLessThanOrEqual(1.5);
-    };
     await check();
     await page.evaluate(() => {
       const col = document.getElementById('pg-col-left');

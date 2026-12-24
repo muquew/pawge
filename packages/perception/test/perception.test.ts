@@ -1326,6 +1326,28 @@ describe('租约几何与动态补测（蓝图 4.4）', () => {
     expect(Math.abs((r.platformOf($('#card'))?.rect.y ?? -1) - want)).toBeLessThan(0.5);
   });
 
+  it('别处的数字一直在跳，版面没动：画了下边线的一行行（记的是底边的位置）不当成挪了，不跟着每一跳全部重测、重新核对', async () => {
+    fixture(`<div style="width:320px">${[1, 2, 3, 4, 5, 6].map((i) => `<div class="row" style="padding:10px 12px;border-bottom:1px solid #999;background:#fff">row ${String(i)}</div>`).join('')}</div><p style="margin:80px 0 0">Live <b id="live">0</b></p>`);
+    r = rig();
+    await r.until((s) => s.platforms.some((p) => p.id === `${String(r?.idOf($('.row')))}:foot`));
+    await r.settle(400);
+    let asked = 0;
+    const real = document.elementsFromPoint.bind(document);
+    document.elementsFromPoint = (x: number, y: number) => {
+      asked++;
+      return real(x, y);
+    };
+    try {
+      for (let i = 0; i < 20; i++) {
+        $('#live').textContent = String(i);
+        await r.settle(30);
+      }
+    } finally {
+      Reflect.deleteProperty(document, 'elementsFromPoint');
+    }
+    expect(asked).toBeLessThan(200);
+  });
+
   it('registerDynamicElement 即时补测新节点', async () => {
     fixture(`<div id="host"></div>`);
     r = rig();

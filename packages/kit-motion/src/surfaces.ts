@@ -106,6 +106,26 @@ export function isWords(q: Platform): boolean {
   return q.semantic === 'text' && !(q.framed ?? (q.climbLeft || q.climbRight));
 }
 
+/** 贴着窗口底边、矮得站在窗口下沿上身子就整个挡在它前面的一条：至多这么高，至少占窗口这么宽 */
+const BOTTOM_BAR_MAX_PX = 120;
+const BOTTOM_BAR_MIN_WIDTH = 0.4;
+
+const barsCache = new WeakMap<ReadonlyArray<Platform>, { readonly fronts: PageSnapshot['occluders']; readonly out: ReadonlyArray<Platform['rect']> }>();
+
+/**
+ * 窗口底部的条：总盖在宠物前面的（fixed、sticky 的标签栏、Cookie 条），和应用外壳里排在内容区下面、
+ * 底边正好贴着窗口底边的一条（只有字的标签栏、输入栏、状态栏）。宠物站在条的上沿上，不站在窗口下沿上挡在它前面、躲在它后面
+ */
+export function bottomBars(page: PageSnapshot): ReadonlyArray<Platform['rect']> {
+  const cached = barsCache.get(page.platforms);
+  if (cached?.fronts === page.occluders) return cached.out;
+  const floor = page.platforms.find((q) => q.semantic === 'edge')?.rect.y ?? Infinity;
+  const slim = page.platforms.filter((q) => q.semantic !== 'edge' && !isWords(q) && q.rect.height > HAIRLINE_PX && q.rect.height <= BOTTOM_BAR_MAX_PX && Math.abs(q.rect.y + q.rect.height - floor) <= 2 && q.rect.width >= page.viewport.width * BOTTOM_BAR_MIN_WIDTH);
+  const out = [...page.occluders.filter((o) => o.alwaysFront), ...slim].map((o) => o.rect);
+  barsCache.set(page.platforms, { fronts: page.occluders, out });
+  return out;
+}
+
 /** 页面上看得见的字和画出来的插图占的地方：身子挡在它们前面就算压字 */
 export function wordRects(page: PageSnapshot): Array<Platform['rect']> {
   return [...page.platforms.flatMap((q) => (isWords(q) || q.perch === 'never' ? (q.lines ?? [q.rect]) : [])), ...(page.bareText ?? [])];
@@ -191,8 +211,11 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
   const pad = halfWidth + HEADROOM_GAP_PX;
   const headers = headerStack(snapshot);
   const vtop = snapshot.viewport.top ?? 0;
-  // 总盖在宠物前面的条（手机底部的标签栏、一行高的 Cookie 条）：站在窗口下沿上就沉到了它后面，只露个头
-  const bars = snapshot.occluders.filter((o) => o.alwaysFront).map((o) => o.rect);
+  // 底部的条（手机的标签栏、一行高的 Cookie 条）：站在窗口下沿上就沉到了它后面只露个头，或者整个挡在它前面
+  const bars = bottomBars(snapshot);
+  // 不随页面走、页面从它后面滚过去的：fixed 的，和吸在窗口边上的 sticky 条（加购条、标签栏）
+  const front = new Set(snapshot.occluders.filter((o) => o.alwaysFront).map((o) => o.id));
+  const afloat = (q: Platform): boolean => q.isFixed || front.has(q.id);
   const pictures = snapshot.platforms.filter((q) => q.semantic === 'media' && q.perch !== 'never' && isBox(q)).map((q) => q.rect);
   const out = snapshot.platforms.map((p) => {
     if (!standable(p)) return p;
@@ -204,7 +227,7 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
       // 窗口下沿没有“里面”：被窗口底边切掉半截的一大段字也在身子后面，照样让开。浮在页面上面的提示条、工具条同理：
       // 页面里的字从它后面露出上半截
       const bottom = w.rect.y + w.rect.height;
-      const over = p.semantic === 'edge' || (p.isFixed && w.of?.isFixed !== true);
+      const over = p.semantic === 'edge' || (afloat(p) && !(w.of !== null && afloat(w.of)));
       if (w.of === p || (over ? w.rect.y > top - PEEKING_WORD_PX : bottom > top + 1) || bottom <= head + w.slack) continue;
       cuts.push([w.rect.x - pad, w.rect.x + w.rect.width + pad]);
     }

@@ -184,6 +184,15 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
     expect(segsOf(withHeadroom(page(596), 95, 42), 'bar')).toEqual([[0, 1000]]);
   });
 
+  it('吸在底部的条（sticky，加购条、标签栏）和 fixed 的一样：页面里的字从它后面滚过去，条的上沿在字两侧让开', () => {
+    const stuck = platform('bar', { x: 0, y: 700, width: 1000, height: 100 }, { climbLeft: false, climbRight: false });
+    const front = { id: stuck.id, scrollParentId: null, rect: stuck.rect, borderRadius: 0, zOrder: 10, alwaysFront: true };
+    const page = (occluders: PageSnapshot['occluders']) => ({ ...createSnapshot({ width: 1000, platforms: [ground, stuck], bareText: [{ x: 300, y: 660, width: 200, height: 100 }] }), occluders });
+    expect(segsOf(withHeadroom(page([front]), 95, 42), 'bar')).toEqual([[0, 300 - 46], [500 + 46, 1000]]);
+    // 普通卡片：把上沿包在里面的外层文字块照旧不算
+    expect(segsOf(withHeadroom(page([]), 95, 42), 'bar')).toEqual([[0, 1000]]);
+  });
+
   it('段落末行短：台面只在有字的那一截断开；overBoxes 时不管卡片的边', () => {
     const para = platform('para', { x: 20, y: 440, width: 372, height: 80 }, { semantic: 'text', framed: false, climbLeft: false, climbRight: false, walkableSegments: [], lines: [{ x: 20, y: 440, width: 372, height: 20 }, { x: 20, y: 460, width: 100, height: 60 }] });
     const rule = platform('rule', { x: 20, y: 540, width: 372, height: 2 });

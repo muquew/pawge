@@ -469,7 +469,7 @@ const MIN_STRAIGHT_SIDE_PX = 16;
 const FOOT_SUFFIX = ':foot';
 
 /** 元素下沿那道线 */
-function footOf(r: DOMRect): { x: number; y: number; width: number; height: number } {
+export function footOf(r: DOMRect): { x: number; y: number; width: number; height: number } {
   return { x: r.x, y: r.bottom, width: r.width, height: FOOT_HEIGHT_PX };
 }
 

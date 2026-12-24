@@ -48,7 +48,7 @@ import { EdgeProbe, fullyPainted, SAMPLE_EVERY, type VisibleEdges } from './edge
 import { IdleRunner } from './idle.js';
 import { detectModal, type ModalState } from './modal.js';
 import { clipOf, inkBox, inkRects, intersect, recomputeClip, subtractSpan, translateSubtree, visibleSegments, walkableSegments, type Entity, type Scroller } from './model.js';
-import { parentAcrossShadow, Scanner } from './scanner.js';
+import { footOf, parentAcrossShadow, Scanner } from './scanner.js';
 import { supportsCompositeAdd } from './shared/waapi.js';
 import { SignalTracker } from './signals.js';
 
@@ -425,7 +425,8 @@ export class DomPerception implements PerceptionController {
       const e = near[i];
       const el = e?.ref.deref();
       if (!e || !el?.isConnected) continue;
-      const r = el.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      const r = e.foot ? footOf(box) : box; // 下沿那块记的是底边的位置，拿顶边去比就永远“挪了”，页面每变一下都全部重测
       if (Math.abs(r.y - e.layout.y) > SHIFT_EPS_PX || Math.abs(r.x - e.layout.x) > SHIFT_EPS_PX) return true;
     }
     return false;

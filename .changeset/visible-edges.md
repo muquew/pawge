@@ -188,3 +188,9 @@
 - Tick boxes, radio buttons, sliders and switches are kept clear, however small.
 - A bar that sticks to the bottom of the window with `position: sticky` is stood on like a fixed one.
 - Bubbles keep their own reading direction on right-to-left pages.
+- A bar that sticks to the bottom of the window with `position: sticky` keeps the words scrolling behind it clear, like a
+  fixed one; so does a tab bar at the end of an app's own layout: pets stand on its top edge, not in front of its labels.
+- Picking a spot works on iPhone again: WebKit sends no click after a prevented `pointerdown`, so a tap did nothing.
+- Pages where something changes all the time (a live counter, a ticker) and rows with a line under them: every change made
+  the pets check every edge again, about a tenth of one processor core. Now it takes a few checks a second.
+- While reading, the Bookmark Sprite's hand rests under its chin, not at the corner of its mouth.

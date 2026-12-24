@@ -269,18 +269,20 @@ describe('刚滑到一张卡片就点演示：页面还没认全，先等一等�
 describe('放大镜：宠物本来就站在那块代码框上', () => {
   const code = entityId('code');
   const floor = entityId('floor');
-  /** floorClear：框底下那条线上有没有不压字的地方。返回演的时候脚下是什么 */
-  async function run(floorClear: boolean): Promise<{ on: string | null; stages: ReadonlyArray<string> }> {
+  /** floorClear：框底下那条线上有没有不压字的地方；gap：那条线在框下面多远；from：它原来站在哪儿。返回演的时候脚下是什么 */
+  async function run(floorClear: boolean, gap?: number, from = code): Promise<{ on: string | null; stages: ReadonlyArray<string> }> {
     const base = createSnapshot();
+    const box = base.platforms.find((p) => p.id === code)?.rect;
+    if (!box) throw new Error('code');
     const under = base.platforms.find((p) => p.id === entityId('card-a'));
     if (!under) throw new Error('card-a');
-    const snap = { ...base, platforms: [...base.platforms, { ...under, id: floor, rect: { x: 100, y: 690, width: 500, height: 40 } }] };
+    const snap = { ...base, platforms: [...base.platforms, { ...under, id: floor, rect: { x: 100, y: gap === undefined ? 690 : box.y + box.height + gap, width: 500, height: 40 } }] };
     const fw = createFakeWorld({ snapshot: snap });
     const s = createBookmarkSkills().find((x) => x.meta.id === 'magnifier');
     if (!s) throw new Error('magnifier');
     const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: code, origin: 'user' });
     const go = fc.ctx.locomotion.navigateToPlatform.bind(fc.ctx.locomotion);
-    go(code);
+    go(from);
     Object.assign(fc.ctx.locomotion, {
       navigateToPlatform: (...args: Parameters<typeof go>) => (args[0] === floor && !floorClear && args[1]?.overContent !== true ? false : go(...args)),
     });
@@ -301,6 +303,11 @@ describe('放大镜：宠物本来就站在那块代码框上', () => {
     const r = await run(false);
     expect(r.stages).toContain('sustain');
     expect(r.on).toBe(code);
+  });
+
+  it('从别处过来：底下近处有空就站在下面；那条线离得远就直接上框，不先跑下去再回来', async () => {
+    expect((await run(true, 40, entityId('card-a'))).on).toBe(floor);
+    expect((await run(true, 130, entityId('card-a'))).on).toBe(code);
   });
 
   it('底下有空处也不下来绕一圈：就在框上演', async () => {

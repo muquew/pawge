@@ -71,6 +71,8 @@ async function approach(ctx: SkillExecutionContext, how: 'onto' | 'below', ratio
 
 /** How far below the words it can stand and still work on them (in body heights, from the bottom of the words) */
 const REACH_BELOW = 2.2;
+/** Under the words and this close (in body heights) beats standing on top of their box */
+const CLOSE_BELOW = 1;
 /** How far past either end of the words (in body heights): just beside the end of a paragraph is close enough */
 const REACH_SIDE = 1.2;
 /** Work on one spot of the words (the seal after the last word): within this many body heights of it, either side */
@@ -110,7 +112,10 @@ async function standBelow(ctx: SkillExecutionContext, p: Platform, ratio: number
     const mine = all.filter((q) => scene === null || (q.id !== scene.id && rectInside(scene.rect, q.rect)));
     const below = (mine.length > 0 ? mine : all).sort((a, b) => a.rect.y - b.rect.y);
     const at = (q: Platform): number => Math.min(0.95, Math.max(0.05, (wantX - q.rect.x) / Math.max(1, q.rect.width)));
-    const stands = [...below, p];
+    // a line far down the page comes after the box itself: from up there it has the words right at its feet, instead of
+    // hopping over the box, down to that line and back
+    const close = (q: Platform): boolean => q.rect.y <= r.y + r.height + CLOSE_BELOW * h;
+    const stands = [...below.filter(close), p, ...below.filter((q) => !close(q))];
     const went = await goToStand(ctx, stands.map((q) => ({ id: q.id, anchorRatio: at(q) })), 10, last && ctx.origin === 'user');
     const on = ctx.locomotion.getState().anchorPlatformId;
     there = went && stands.some((q) => q.id === on);

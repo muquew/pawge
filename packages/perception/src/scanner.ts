@@ -429,6 +429,9 @@ export function hasOwnText(el: Element, deep: boolean): boolean {
 /** 画图标常用的元素 */
 const ICONS = 'svg, img, picture, canvas, i';
 const CONTROLS = 'button, a[href], summary, [role="button"], [role="link"], [role="tab"], [role="switch"], [role="checkbox"]';
+/** 勾选框、单选、滑杆、开关：多小都是要点的，身子盖住就点不着（表格每行开头那一格） */
+const TICKS = 'input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"]), [role="checkbox"], [role="radio"], [role="switch"], [role="slider"]';
+const TICK_MIN_PX = 6;
 /** 列表项、段落里装着带图标的按钮或链接：它的字可能只是图标上的角标，得一个个往里看，不能只算字 */
 const ICON_CONTROLS = `:is(${CONTROLS}) :is(${ICONS})`;
 
@@ -879,6 +882,7 @@ export class Scanner {
     const loose = ok && !small && (!isPlatformCandidate || duplicate || boxed);
     let bare: Ink[] = [];
     if (small && duplicate && boxed && r.height >= MIN_PLATFORM_HEIGHT) bare = [wholeBox(r)];
+    else if (small && Math.min(r.width, r.height) >= TICK_MIN_PX && el.matches(TICKS)) bare = [wholeBox(r)];
     // 图标带个角标数字的（铃铛上的“3+”）：字只有角标那一点，图标也不能挡，整个算；没有底色的 role="button" 同样
     else if (small && !inline && !boxed && iconControl(el, r, boxed) && el.querySelector(ICONS) !== null && (isPlatformCandidate || hasOwnText(el, true))) bare = [wholeBox(r)];
     else if (small && (!isPlatformCandidate || duplicate || boxed) && hasOwnText(el, !inline && INK_TAGS.has(tag) && el.querySelector(ICON_CONTROLS) === null)) bare = [inkOf(el, r) ?? wholeBox(r)];

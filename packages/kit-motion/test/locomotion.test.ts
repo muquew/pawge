@@ -1980,6 +1980,23 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(top.state.y).toBeCloseTo(400, 3);
   });
 
+  it('闲逛不专程去窗口下沿（找站在那儿的同伴）：去了马上被弹回来，去处还在又再去，来回跳个不停；访客叫的照去', () => {
+    const snap = createSnapshot({ platforms: [ground, platform('card', { x: 500, y: 700, width: 500, height: 60 })], walls: [] });
+    const vp = viewportFor(snap);
+    const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(3), params: { climbViewportWalls: false } });
+    standOn(l, snap, 'card');
+    expect(l.navigateToPlatform(ground.id, { viaOffscreen: false })).toBe(false);
+    let hops = 0;
+    let was = l.getState().stance;
+    runUntil(l, snap, vp, (s) => {
+      if (s.stance === 'airborne' && was !== 'airborne') hops++;
+      was = s.stance;
+      return false;
+    }, { maxSec: 6 });
+    expect(hops).toBe(0);
+    expect(l.navigateToPlatform(ground.id)).toBe(true);
+  });
+
   it('手机页面底部贴着总在最前的标签栏：不沉到它后面只露个头；条的上沿空着就站上去，贴着字就在画外等；条晚一点才出来也挪走', () => {
     const phone = platform('ground', { x: 0, y: 844, width: 390, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
     const bar = { x: 0, y: 788, width: 390, height: 56 };

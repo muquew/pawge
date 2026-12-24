@@ -207,7 +207,9 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     decide: (ctx) => {
       const p = nearPeer(ctx, greetReach(ctx));
       if (!p) return null;
-      return p.anchorPlatformId !== null && p.anchorPlatformId !== ctx.loco.anchorPlatformId && roomBeside(ctx, p)
+      // a peer on the bottom edge of the window is waved at from here: that edge is where pets wait for want of a better place
+      const onFloor = ctx.snapshot.platforms.some((q) => q.id === p.anchorPlatformId && q.semantic === 'edge');
+      return p.anchorPlatformId !== null && p.anchorPlatformId !== ctx.loco.anchorPlatformId && !onFloor && roomBeside(ctx, p)
         ? { type: 'navigate', targetPlatformId: p.anchorPlatformId, speed: 'walk', expression: 'happy' }
         : { type: 'pose', pose: 'wave', expression: 'happy', gaze: { x: p.x, y: p.y - 40 }, durationSec: 1.8 };
     },

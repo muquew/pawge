@@ -425,6 +425,16 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect(zones).not.toContain(r.idOf($('#tabs')));
   });
 
+  it('吸在窗口底边的 sticky 条（加购条、保存条）：上沿照样能站，和 fixed 的一样；它盖住的台面不能站', async () => {
+    fixture(`
+      <main style="height:3000px;background:#fff"><div id="under" style="position:absolute;top:${String(window.innerHeight - 40)}px;left:40px;width:200px;height:200px;background:#ddd"></div></main>
+      <div id="bar" style="position:sticky;bottom:0;height:72px;background:#111827;color:#fff">£38</div>`);
+    r = rig();
+    await r.until(() => segs('#bar').length === 1);
+    expect(r.p.getSnapshot().occluders.find((o) => o.id === r?.idOf($('#bar')))?.alwaysFront).toBe(true);
+    expect(segs('#under')).toEqual([]);
+  });
+
   it('高一点的 Cookie 条里的按钮：不站到按钮上沿去（宠物画在条的后面，下半身会被切掉）；条的上沿照站', async () => {
     fixture(`
       <div id="bar" style="position:fixed;left:0;right:0;bottom:0;height:90px;background:#fff;border-top:1px solid #ccc">
@@ -526,6 +536,20 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     };
     await r.until(() => at('#search') && at('#fold'));
     expect(at('#empty')).toBe(false);
+  });
+
+  it('勾选框、单选、滑杆、开关：多小都要让开（盖住就点不着），藏起来的不算', async () => {
+    fixture(`
+      <div style="width:300px;overflow:auto"><table><tr><td style="padding:12px 16px"><input id="tick" type="checkbox"></td><td>#2041</td></tr></table></div>
+      <div><input id="pick" type="radio"><input id="slide" type="range"><span id="switch" role="switch" style="display:inline-block;width:30px;height:16px;border-radius:9px;background:#ccc"></span></div>
+      <input id="gone" type="checkbox" style="opacity:0;position:absolute;top:300px;left:40px">`);
+    r = rig();
+    const over = (sel: string): boolean => {
+      const b = $(sel).getBoundingClientRect();
+      return (r?.p.getSnapshot().bareText ?? []).some((q) => q.x <= b.x + 1 && q.y <= b.y + 1 && q.x + q.width >= b.right - 1 && q.y + q.height >= b.bottom - 1);
+    };
+    await r.until(() => over('#tick') && over('#pick') && over('#slide') && over('#switch'));
+    expect(over('#gone')).toBe(false);
   });
 
   it('标志链接里图标和站名并排（各是一个元素）：图标也要让开，不只是站名那几个字；链接外面的装饰小图不算', async () => {

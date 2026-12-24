@@ -318,6 +318,14 @@ describe('LifeMind：技能、习惯链与扩展', () => {
     expect(at(600)).toMatchObject({ type: 'navigate', targetPlatformId: entityId('note') });
   });
 
+  it('同伴站在窗口下沿上：在原地朝它挥手，不专程跳下去（那儿只是没处可站时的落脚处）', () => {
+    const greet = BUILTIN_INTENTS.find((i) => i.id === 'greetPeer');
+    const snap = createSnapshot({ platforms: [platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge' }), platform('card', { x: 200, y: 600, width: 600, height: 60 })] });
+    const p: PetPeerInfo = { slotId: 'b', petId: 'bookmark', x: 400, y: 800, facing: -1, stance: 'grounded', anchorPlatformId: entityId('ground'), action: 'idle', expression: 'neutral', bounds: null };
+    const ctx = { snapshot: snap, loco: { ...LOCO, anchorPlatformId: entityId('card') }, peers: [p], bodyRect: (x: number, y: number) => ({ x: x - 30, y: y - 80, width: 60, height: 80 }) } as unknown as IntentContext;
+    expect(greet?.decide(ctx)).toMatchObject({ type: 'pose', pose: 'wave' });
+  });
+
   it('自定义意图参与打分（可扩展 Utility AI）', () => {
     const dance: IntentDefinition = { id: 'dance', score: () => 2, decide: () => ({ type: 'pose', pose: 'cheer', expression: 'joy', gaze: null, durationSec: 2 }), holdSec: () => 2 };
     const m = make(2, { intents: [dance] });

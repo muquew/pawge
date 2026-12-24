@@ -783,6 +783,9 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#crowd = crowd;
       return false;
     }
+    // 自己闲逛：不专程去踩窗口下沿（找站在那儿的同伴打招呼）。那儿只是没处可站时的落脚处，落上去马上又跳回内容上，
+    // 去处还在就再去一趟，没完没了
+    if (opts?.viaOffscreen === false && target.semantic === 'edge' && this.#floorIsTransit() && this.#cur.anchor !== target.id) return false;
     // 自己闲逛：同伴已经站满的一小截不去。挤上去只会叠在一起，再把原来站着的那只挤走
     if (opts?.viaOffscreen === false && this.#floorIsTransit() && target.id !== this.#cur.anchor && this.#onPeer(target.id, target.rect.y, this.#perchX(target, opts.anchorRatio ?? 0.5))) return false;
     this.#roam = null;
@@ -2748,7 +2751,11 @@ export class MotionLocomotion implements LocomotionAdapter {
     const nav = this.#nav;
     if (nav?.kind === 'platform') {
       const target = findPlatform(snap, nav.id);
-      if (target && target.semantic !== 'edge' && standable(target) && this.#leapTo(target, nav.exactX ?? this.#perchX(target, nav.anchorRatio))) return true;
+      // 要去的就是窗口下沿（闲逛时脚下的台面被页面收走，落到了这儿）：到了就算到了，跳回内容上以后不再回来
+      if (target?.semantic === 'edge' && nav.stroll === true) {
+        this.#nav = null;
+        this.#path = [];
+      } else if (target && target.semantic !== 'edge' && standable(target) && this.#leapTo(target, nav.exactX ?? this.#perchX(target, nav.anchorRatio))) return true;
     }
     return this.#leapUpFromBottom(snap, vp);
   }

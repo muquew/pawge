@@ -947,14 +947,14 @@ export class DomPerception implements PerceptionController {
     // 当不了台面的小字（页脚栏目名、并排小字）：宠物身子和气泡让开
     const bareText: Rect2D[] = [];
     // 吸在视口上的页头、留白区：页面滚到它们底下的台面顶边看不见，宠物站上去就压在页头上
-    const covers: Rect2D[] = [];
+    const covers: Array<Rect2D & { readonly of: Entity }> = [];
     const feet = new Set<EntityId>();
     // 画面里还有没核对过边的台面：核对出来之前不让站
     let edgesPending = false;
     for (const e of this.#entities.values()) {
       if (!e.near || !(e.fixed || e.sticky) || !(e.occluder?.alwaysFront === true || e.avoid === 'keepClear')) continue;
       const v = intersect(e.layout, clipOf(e.scrollParent));
-      if (v.width > 0 && v.height > 0) covers.push(v);
+      if (v.width > 0 && v.height > 0) covers.push({ ...v, of: e });
     }
     for (const e of this.#entities.values()) {
       if (!e.near) continue;
@@ -981,7 +981,9 @@ export class DomPerception implements PerceptionController {
         const unseen = e.edges?.top.length === 0 && !ink && p.perch === 'normal';
         // 点了名的除外：站不了，表演照样对着它演
         const nothing = unseen && !this.#wasAsked(e) && ((p.semantic === 'text' && p.hostCue === null && p.materialSource !== 'declared') || e.foot);
-        if (!e.fixed) segs = uncovered(segs, ink ? ink.rect.y : e.layout.y, covers);
+        // 吸在窗口底边的条（sticky 的加购条、保存条）和 fixed 的一样：它的上沿能站，不当成被自己盖住
+        const own = e.sticky && e.layout.y > vp.height / 2;
+        if (!e.fixed) segs = uncovered(segs, ink ? ink.rect.y : e.layout.y, own ? covers.filter((c) => c.of !== e) : covers);
         // 自己没画两侧的（只有顶上一道线的分节）没有墙：量到的是里面贴着边的卡片，那张卡片另有它自己的墙
         const walled = p.climbable && p.drawn?.sides !== false;
         const sides = e.edges ?? { left: p.boxed && !onScreen, right: p.boxed && !onScreen };

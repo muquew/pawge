@@ -71,6 +71,7 @@ export class DefaultChrome implements StageChromeProvider {
     el.dataset['theme'] = payload.theme;
     el.dataset['slot'] = payload.slotId;
     el.setAttribute('aria-hidden', 'true'); // 3.5 第 3 条：气泡默认不朗读
+    el.dir = 'auto'; // 从右往左写的网页上，中文、英文的句号还在句末；台词是阿拉伯文、希伯来文时照样从右往左
     if (payload.icon !== undefined) {
       const icon = doc.createElement('span');
       icon.className = 'pawge-bubble-icon';

@@ -165,4 +165,19 @@ test.describe('画布、帧率与 CSP（蓝图 3.1、3.4、11.4）', () => {
     await page.keyboard.press('Alt+Shift+KeyP');
     await expect.poll(() => logTypes(page)).toContain('hotkey');
   });
+
+  test('从右往左写的网页：中文、英文的气泡句号照样在句末（气泡不跟着网页的方向）', async ({ page }) => {
+    await openFixture(page);
+    const dirs = await page.evaluate(() => {
+      document.documentElement.dir = 'rtl';
+      const show = (text: string): string => {
+        window.__pawge.stage.showBubble({ slotId: 'slot-0', anchorX: 300, anchorY: 250, text, theme: 'light', durationMs: 0 }, []);
+        const host = document.querySelector('pawge-stage-host');
+        const el = [...(host?.shadowRoot?.querySelectorAll('.pawge-bubble') ?? [])].at(-1);
+        return el ? getComputedStyle(el).direction : 'none';
+      };
+      return [show('Hello there.'), show('记住这一页。'), show('مرحبا.')];
+    });
+    expect(dirs).toEqual(['ltr', 'ltr', 'rtl']);
+  });
 });

@@ -60,7 +60,7 @@ export const CHROME_CSS = `
 `;
 
 function hostCss(zIndex: number): string {
-  return `:host { all: initial !important; display: block !important; position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; pointer-events: none !important; z-index: ${String(zIndex)} !important; contain: layout style !important; }`;
+  return `:host { all: initial !important; direction: ltr !important; display: block !important; position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; pointer-events: none !important; z-index: ${String(zIndex)} !important; contain: layout style !important; }`;
 }
 
 export interface StageDom {

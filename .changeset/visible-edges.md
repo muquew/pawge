@@ -183,3 +183,8 @@
 - Bars and floating buttons that sit in an empty wrapper, or inside a footer far down the page, are noticed. Pets used to
   stand in front of an "Add to basket" bar or a "Book" button whose wrapper has no size of its own.
 - Buttons inside a bar that is always in front (a cookie bar, a tab bar) are never stood on: the bar hid the pet's legs.
+- A pet no longer strolls to the bottom edge of the window to greet another pet waiting there: it was sent back at once,
+  set off again, and hopped to and fro for up to a minute. It waves from where it is.
+- Tick boxes, radio buttons, sliders and switches are kept clear, however small.
+- A bar that sticks to the bottom of the window with `position: sticky` is stood on like a fixed one.
+- Bubbles keep their own reading direction on right-to-left pages.

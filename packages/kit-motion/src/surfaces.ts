@@ -113,6 +113,9 @@ export function wordRects(page: PageSnapshot): Array<Platform['rect']> {
 
 /** 倒挂只挂在卡片下沿的两头附近：离边角最远一个身高的这么多倍（在下沿底下横着爬得久了，像踩着空气走） */
 const HANG_NEAR_CORNER = 1.5;
+/** 尾巴伸到下沿上面多高、多宽（占身高；宽是一半） */
+const HANG_TAIL_UP = 0.36;
+const HANG_TAIL_HALF = 0.22;
 /** 找倒挂的地方时一次挪这么多 */
 const HANG_STEP_PX = 6;
 
@@ -125,11 +128,16 @@ export function hangSpots(page: PageSnapshot, p: Platform, bodyHeight: number, h
   const left = p.rect.x + halfWidth;
   const right = p.rect.x + p.rect.width - halfWidth;
   const near = bodyHeight * HANG_NEAR_CORNER;
-  const words = wordRects(page).filter((w) => w.y < bottom + bodyHeight + HEADROOM_GAP_PX && w.y + w.height > bottom);
+  const all = [...wordRects(page), ...page.avoidZones.map((z) => z.rect)]; // 输入框、留白区里也不垂下去
+  const words = all.filter((w) => w.y < bottom + bodyHeight + HEADROOM_GAP_PX && w.y + w.height > bottom);
+  // 尾巴勾在下沿上面一截：细细一条，但也别盖住卡片角上的小图标
+  const tail = bodyHeight * HANG_TAIL_UP;
+  const hooks = all.filter((w) => w.y < bottom && w.y + w.height > bottom - tail);
   const out: number[] = [];
   for (let x = left; x <= right; x += HANG_STEP_PX) {
     if (x - left > near && right - x > near) continue;
-    if (!words.some((w) => w.x < x + halfWidth + HEADROOM_GAP_PX && w.x + w.width > x - halfWidth - HEADROOM_GAP_PX)) out.push(x);
+    const over = (rects: ReadonlyArray<Platform['rect']>, half: number): boolean => rects.some((w) => w.x < x + half && w.x + w.width > x - half);
+    if (!over(words, halfWidth + HEADROOM_GAP_PX) && !over(hooks, bodyHeight * HANG_TAIL_HALF)) out.push(x);
   }
   return out;
 }

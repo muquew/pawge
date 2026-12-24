@@ -854,6 +854,8 @@ export class Scanner {
     else if (small && !inline && !boxed && iconControl(el, r, boxed) && el.querySelector(ICONS) !== null && (isPlatformCandidate || hasOwnText(el, true))) bare = [wholeBox(r)];
     else if (small && (!isPlatformCandidate || duplicate || boxed) && hasOwnText(el, !inline && INK_TAGS.has(tag) && el.querySelector(ICON_CONTROLS) === null)) bare = [inkOf(el, r) ?? wholeBox(r)];
     else if (small && !isPlatformCandidate && iconControl(el, r, boxed)) bare = [wholeBox(r)];
+    // 链接、按钮里和字并排的小标志、小图标（“图标 + 站名”的标志链接）：字由旁边那个元素自己记，图也不能挡
+    else if ((!isPlatformCandidate || duplicate) && !counted && avoid === null && !floating && !front && !ctx.front && !ctx.inInput && this.#bareTextCount < MAX_BARE_TEXT && (tag === 'IMG' || tag === 'SVG') && Math.min(r.width, r.height) >= ICON_MIN_PX && r.height <= ICON_MAX_PX && el.closest(CONTROLS) !== null) bare = [wholeBox(r)];
     // 自己没有字、字全是样式表写上去的小标签（“新”、“deprecated”）
     else if (small && (!isPlatformCandidate || duplicate || boxed) && styledWords(el, true).length > 0) bare = [inkOf(el, r) ?? wholeBox(r)];
     // 贴着外层上沿的标志、插图不另算台面，画的东西照样不能挡；照片不算（宠物本来就能站在照片前面）

@@ -1,7 +1,7 @@
 import type { PageSnapshot } from '@pawge/contracts';
 import { createSnapshot, entityId, platform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { withHeadroom } from '../src/surfaces.js';
+import { hangSpots, withHeadroom } from '../src/surfaces.js';
 
 const ground = platform('ground', { x: 0, y: 800, width: 412, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
 const words = { climbLeft: false, climbRight: false } as const;
@@ -207,5 +207,29 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
       expect(segsOf(withHeadroom({ ...base, occluders: [bar('header', 0, 0, 412, 56)] }, 95, 42), 'shelf')).toEqual([]);
       expect(segsOf(withHeadroom({ ...base, occluders: [] }, 95, 42), 'shelf')).toEqual([[0, 412]]);
     });
+  });
+});
+
+describe('hangSpots：倒挂在卡片下沿时不挡字', () => {
+  const card = platform('card', { x: 100, y: 200, width: 300, height: 100 });
+  const spots = (...bare: Array<[number, number, number, number]>): number[] =>
+    hangSpots({ ...createSnapshot({ width: 600, platforms: [ground, card] }), bareText: bare.map(([x, y, width, height]) => ({ x, y, width, height })) }, card, 72, 42);
+
+  it('只在两头附近；下面有字的那一头不挂，两头都有就没处挂', () => {
+    const free = spots();
+    expect(Math.min(...free)).toBe(142);
+    expect(Math.max(...free)).toBeGreaterThan(350);
+    const right = spots([110, 314, 120, 20]);
+    expect(right.length).toBeGreaterThan(0);
+    expect(Math.min(...right)).toBeGreaterThan(230 + 42);
+    expect(spots([110, 314, 280, 20])).toEqual([]);
+    // 离得够远的不碍事
+    expect(spots([110, 380, 280, 20])).toEqual(free);
+  });
+
+  it('尾巴勾着的下沿上面有小图标：往旁边让开', () => {
+    const at = spots([360, 270, 20, 20]);
+    expect(at.some((x) => x > 350)).toBe(false);
+    expect(at.length).toBeGreaterThan(0);
   });
 });

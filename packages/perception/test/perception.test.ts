@@ -435,6 +435,20 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect(at('#empty')).toBe(false);
   });
 
+  it('标志链接里图标和站名并排（各是一个元素）：图标也要让开，不只是站名那几个字；链接外面的装饰小图不算', async () => {
+    const ICON = '<svg width="32" height="32" viewBox="0 0 20 20"><circle cx="9" cy="9" r="6" fill="#d33"/></svg>';
+    fixture(`
+      <a id="logo" href="/" style="display:flex;align-items:center;width:200px;height:32px;margin:40px">${ICON}<span style="font:20px sans-serif">RubyGems</span></a>
+      <div id="deco" style="width:200px;height:32px;margin:40px">${ICON}</div>`);
+    r = rig();
+    const over = (id: string): boolean => {
+      const q = $(`${id} svg`).getBoundingClientRect();
+      return (r?.p.getSnapshot().bareText ?? []).some((t) => t.x < q.x + 16 && t.x + t.width > q.x + 16 && t.y < q.y + 16 && t.y + t.height > q.y + 16);
+    };
+    await r.until(() => over('#logo'));
+    expect(over('#deco')).toBe(false);
+  });
+
   it('图标上带角标数字、没有底色的 role="button"：整个图标都让开，不只是角标那几个字', async () => {
     const ICON = '<svg width="20" height="20" viewBox="0 0 20 20"><circle cx="9" cy="9" r="6" fill="none" stroke="#111"/></svg>';
     fixture(`

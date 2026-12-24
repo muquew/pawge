@@ -225,6 +225,8 @@ const COVER_OK = 0.06;
  */
 const ARMS_ONLY = 0.55;
 const COVER_GAP = 0.14;
+/** 字伸进身子外侧不到这么多（占半个身宽）：碰着的只是胳膊边上的空隙，看不出挡住了什么 */
+const BARELY_IN = 0.25;
 /** 一小块字（标签、图标按钮）被挡住一半以上就算整个挡住了，占身子再小也不行 */
 const HIDDEN_WORD = 0.5;
 /** 和同伴叠在一起让不开，等这么久到两倍这么久，其中一只走开 */
@@ -2182,7 +2184,11 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 正往这块台面上空着的那截走：多给一倍时间。走走停停也接着算，不从头等一遍
     if (this.#overWords < OFF_WORDS_SEC * (this.#nav ? 2 : 1)) return false;
     this.#overWords = 0;
-    if (!cut && this.#grazing(s.x, s.y)) return false;
+    if (!cut && this.#grazing(s.x, s.y)) {
+      // 只擦着一点字：特意挤着站的、只碰着胳膊外侧的留着；挡住了一两个字母的（空着的那截被同伴占着），别处有空地方就过去
+      if (this.#squeezedOn === anchor.id || this.#reachIn(s.x, s.y) <= BARELY_IN) return false;
+      return this.#moveAway(snap, vp, true);
+    }
     if (cut && this.#hopInside(vp)) return true;
     return this.#moveAway(snap, vp, cut || this.#placedOn === anchor.id);
   }

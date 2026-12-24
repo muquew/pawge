@@ -140,3 +140,4 @@
 - The chameleon hangs only from the end of a card that has nothing written under it (`hangSpots`, `wordRects` in
   kit-motion). The “read” stamp keeps off other words on the same line.
 - A pet asked to perform far across the window gets there even if it was still in the air when asked, and runs.
+- Small logos and icons beside the words of a link or button are kept clear too.

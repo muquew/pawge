@@ -269,9 +269,10 @@ export interface MindAdapter {
   onHostCue(cue: string, platformId: EntityId | null): void;
   /**
    * 被点名演技能（访客点播、导演）：睡着的话醒过来，接着就演；不伸懒腰、不说起床的话（技能马上要用身子和嘴）。
-   * 不实现时由 createModularPet 只收起睡姿，大脑的睡眠状态照旧
+   * 不实现时由 createModularPet 只收起睡姿，大脑的睡眠状态照旧。
+   * `stay`：就是有人要它醒着（菜单“醒醒”、“过来”），接下来一阵子不再自己睡下，夜里也一样
    */
-  wake?(): void;
+  wake?(stay?: boolean): void;
   /**
    * 访客、站长叫它睡（菜单“睡觉”）：当作自己睡下了，睡到被碰醒、被点名，或睡够一小觉。
    * 不实现时只摆出睡姿，大脑下一个决定就会把它叫起来

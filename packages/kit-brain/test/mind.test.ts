@@ -120,6 +120,17 @@ describe('LifeMind：交互响应表与 P2 手势反馈', () => {
     expect(says(after)).not.toContain('line.wake');
   });
 
+  it('夜里被叫醒（菜单“醒醒”、“过来”）：wake(true) 之后至少一分半钟不自己躺回去；只是被点名演技能的不管', () => {
+    const night = { hour: 3 };
+    for (const stay of [true, false]) {
+      const m = make(3);
+      m.sleep();
+      run(m, 5, night);
+      m.wake(stay);
+      expect(run(m, 90, night).some((r) => r.decision?.type === 'sleep'), `stay ${String(stay)}`).toBe(!stay);
+    }
+  });
+
   it('同伴 < 260px：转向挥手 + 啾鸣（P2），90s 内不重复；隔一天以上再见是欢呼重逢', () => {
     const peer: PetPeerInfo = { slotId: 's2', petId: 'chameleon', x: 450, y: 800, facing: -1, stance: 'grounded', anchorPlatformId: entityId('ground'), action: 'idle', expression: 'neutral', bounds: null };
     const m = make(5, { personality: { social: 1 } });

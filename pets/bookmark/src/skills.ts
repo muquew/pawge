@@ -77,6 +77,8 @@ const CLOSE_BELOW = 1;
 const REACH_SIDE = 1.2;
 /** Work on one spot of the words (the seal after the last word): within this many body heights of it, either side */
 const REACH_SPOT = 1.4;
+/** Asked for by the visitor on words with nothing nearer to stand on (a big headline): stamped from this far, not left undone */
+const REACH_SPOT_ASKED = 3;
 
 /**
  * With nowhere clear to stand under the words yet (their card has only just scrolled in or opened), look again: this
@@ -110,7 +112,9 @@ async function standBelow(ctx: SkillExecutionContext, p: Platform, ratio: number
     const scene = sceneAround(snap, r);
     const all = snap.platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.y >= r.y + r.height - 2 && q.rect.y <= r.y + r.height + REACH_BELOW * h && q.rect.x < r.x + r.width && q.rect.x + q.rect.width > r.x);
     const mine = all.filter((q) => scene === null || (q.id !== scene.id && rectInside(scene.rect, q.rect)));
-    const below = (mine.length > 0 ? mine : all).sort((a, b) => a.rect.y - b.rect.y);
+    // nearest to the spot it works on: of two buttons side by side under a headline, the one under the end of it
+    const far = (q: Platform): number => q.rect.y + Math.max(0, q.rect.x - wantX, wantX - (q.rect.x + q.rect.width));
+    const below = (mine.length > 0 ? mine : all).sort((a, b) => far(a) - far(b));
     const at = (q: Platform): number => Math.min(0.95, Math.max(0.05, (wantX - q.rect.x) / Math.max(1, q.rect.width)));
     // a line far down the page comes after the box itself: from up there it has the words right at its feet, instead of
     // hopping over the box, down to that line and back
@@ -136,7 +140,7 @@ async function standBelow(ctx: SkillExecutionContext, p: Platform, ratio: number
  * its feet across the target's width and within about a body height of its box. A highlight or a lens drawn while
  * the pet stands somewhere else reads as the page doing it by itself.
  */
-function inReach(ctx: SkillExecutionContext, p: Platform, nearX?: number): boolean {
+function inReach(ctx: SkillExecutionContext, p: Platform, nearX?: number, spot: number = REACH_SPOT): boolean {
   const s = ctx.locomotion.getState();
   const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
   const r = p.rect;
@@ -149,14 +153,14 @@ function inReach(ctx: SkillExecutionContext, p: Platform, nearX?: number): boole
     const a = snap.platforms.find((q) => q.id === s.anchorPlatformId);
     if (!a || a.rect.x >= r.x + r.width || a.rect.x + a.rect.width <= r.x) return false;
   }
-  if (nearX !== undefined && Math.abs(s.x - nearX) > h * REACH_SPOT) return false;
+  if (nearX !== undefined && Math.abs(s.x - nearX) > h * spot) return false;
   return s.x > r.x - h * REACH_SIDE && s.x < r.x + r.width + h * REACH_SIDE && s.y > r.y - h * 0.8 && s.y < r.y + r.height + h * REACH_BELOW + 2;
 }
 
 /** After the approach: close enough to work on the target (on `nearX` of it, if given)? If not, nothing is drawn: it couldn't get there. */
 function reach(ctx: SkillExecutionContext, nearX?: number): boolean {
   const p = platformOf(ctx);
-  return !ctx.signal.aborted && p !== undefined && inReach(ctx, p, nearX);
+  return !ctx.signal.aborted && p !== undefined && inReach(ctx, p, nearX, ctx.origin === 'user' ? REACH_SPOT_ASKED : REACH_SPOT);
 }
 
 /** Common frame: make the effectors, check for abort between stages, release in finally. */
@@ -712,7 +716,8 @@ function paperPlane(): SkillDefinition {
         // already on the card it should fly to (on a phone the demo card fills the row): walk to the nearer end and
         // fly across to the far one
         const fromLeft = on.x < p.rect.x + p.rect.width / 2;
-        if (loco.moveToPoint(fromLeft ? p.rect.x + 16 : p.rect.x + p.rect.width - 16)) await ctx.waitUntilArrived(4);
+        const end = fromLeft ? p.rect.x + 16 : p.rect.x + p.rect.width - 16;
+        if (loco.moveToPoint(end, { speed: paceTo(ctx, end) })) await ctx.waitUntilArrived(4);
         ratio = fromLeft ? 0.95 : 0.05;
       } else if (p && canGlide) {
         // walk out to the edge of the card it stands on, facing where it will fly
@@ -721,7 +726,7 @@ function paperPlane(): SkillDefinition {
         const dir = p.rect.x + p.rect.width / 2 > st.x ? 1 : -1;
         if (here && here.semantic !== 'edge') {
           const edge = dir > 0 ? here.rect.x + here.rect.width - 16 : here.rect.x + 16;
-          if (Math.abs(edge - st.x) < 360 && loco.moveToPoint(edge)) await ctx.waitUntilArrived(6);
+          if (Math.abs(edge - st.x) < 360 && loco.moveToPoint(edge, { speed: paceTo(ctx, edge) })) await ctx.waitUntilArrived(6);
         } else if (loco.moveToPoint(st.x + dir * 24)) await ctx.waitUntilArrived(2);
       } else if (p) await goToStand(ctx, [{ id: p.id }], 12);
       if (stopped()) return;

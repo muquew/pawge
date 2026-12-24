@@ -203,6 +203,28 @@ describe('六个技能在四档 domEffects 策略下都完整表演', () => {
     expect((fc2.ctx.locomotion as unknown as { log: string[] }).log.some((l) => l.startsWith('navigate:'))).toBe(false);
   });
 
+  it('拟态变色：点名的那块站不上去时原地变色，不跑到它跟前挡着它的字', async () => {
+    const s = createChameleonSkills().find((x) => x.meta.id === 'camouflage');
+    if (!s) throw new Error('skill');
+    const note = platform('note', { x: 60, y: 60, width: 160, height: 50 }, { surfaceColor: [255, 225, 74, 255] });
+    const under = platform('under', { x: 20, y: 130, width: 350, height: 2 }, { semantic: 'media' });
+    const line = platform('line', { x: 20, y: 600, width: 350, height: 2 }, { semantic: 'media', surfaceColor: [250, 236, 200, 255] });
+    const fw = createFakeWorld({ snapshot: createSnapshot({ platforms: [note, under, line] }) });
+    const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: note.id, origin: 'user' });
+    const go = fc.ctx.locomotion.navigateToPlatform.bind(fc.ctx.locomotion);
+    go(line.id);
+    Object.assign(fc.ctx.locomotion, { navigateToPlatform: (...args: Parameters<typeof go>) => args[0] !== note.id && go(...args) });
+    const st = { done: false };
+    const p = s.execute(fc.ctx).finally(() => {
+      st.done = true;
+    });
+    for (let t = 0; t < 30 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+    await p;
+    expect(fc.ctx.locomotion.getState().anchorPlatformId).toBe(line.id);
+    expect(fc.stages).toContain('resolve');
+    expect(fc.palette).toContainEqual([250, 236, 200]);
+  });
+
   it('吐舌拽按钮：按钮靠着卡片右边、右边退不开，就换到左边去；右边宽敞时留在右边', async () => {
     const s = createChameleonSkills().find((x) => x.meta.id === 'tongue-pull');
     if (!s) throw new Error('skill');

@@ -10,6 +10,7 @@ import {
   drivePet,
   drivePetAsync,
   withSeededRandom,
+  platform,
 } from '@pawge/testkit';
 import { allowedTierFor } from '@pawge/kit-skills';
 import { DOM_EFFECTS_POLICIES } from '@pawge/vocab';
@@ -263,6 +264,43 @@ describe('刚滑到一张卡片就点演示：页面还没认全，先等一等�
     expect(r.first?.over).toBe(true);
     expect(r.first?.at).toBeGreaterThan(0.5);
     expect(r.first?.at).toBeLessThan(1);
+  });
+});
+
+describe('读完盖章：访客点名的是一个大标题', () => {
+  /** 标题底下一段字，再下面并排两个按钮；at：能站的那些按钮 */
+  async function run(at: ReadonlyArray<string>, origin: 'user' | 'auto' = 'user'): Promise<{ on: string | null; sealed: boolean }> {
+    const title = platform('title', { x: 100, y: 200, width: 350, height: 160 }, { semantic: 'heading' });
+    const left = platform('left', { x: 100, y: 500, width: 180, height: 50 }, { semantic: 'control' });
+    const right = platform('right', { x: 292, y: 500, width: 190, height: 50 }, { semantic: 'control' });
+    const snap = createSnapshot({ platforms: [title, left, right] });
+    const fw = createFakeWorld({ snapshot: snap });
+    Object.assign(fw.sandbox, { textLines: () => [{ x: 100, y: 200, width: 340, height: 80 }, { x: 100, y: 280, width: 200, height: 80 }] });
+    const s = createBookmarkSkills().find((x) => x.meta.id === 'stamp');
+    if (!s) throw new Error('stamp');
+    const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: title.id, origin });
+    const go = fc.ctx.locomotion.navigateToPlatform.bind(fc.ctx.locomotion);
+    Object.assign(fc.ctx.locomotion, {
+      navigateToPlatform: (...args: Parameters<typeof go>) => at.some((id) => entityId(id) === args[0]) && go(...args),
+      // 只在它站着的那个按钮上走得动
+      moveToPoint: () => false,
+    });
+    const st = { done: false };
+    const p = s.execute(fc.ctx).finally(() => {
+      st.done = true;
+    });
+    for (let t = 0; t < 20 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+    await p;
+    return { on: fc.ctx.locomotion.getState().anchorPlatformId, sealed: fc.decals.length > 0 };
+  }
+
+  it('两个按钮并排：站到离最后一个字近的那个上', async () => {
+    expect(await run(['left', 'right'])).toEqual({ on: entityId('right'), sealed: true });
+  });
+
+  it('只有远一点的那个站得下：访客要的照样盖；它自己不隔这么远盖', async () => {
+    expect(await run(['left'])).toEqual({ on: entityId('left'), sealed: true });
+    expect((await run(['left'], 'auto')).sealed).toBe(false);
   });
 });
 

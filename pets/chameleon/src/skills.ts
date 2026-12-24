@@ -125,6 +125,13 @@ function roomierSide(ctx: SkillExecutionContext, cx: number, off: number, clear:
   return room(near) >= clear || room(far) <= room(near) ? near : far;
 }
 
+/** On its feet where the visitor can see it */
+function onStage(ctx: SkillExecutionContext): boolean {
+  const s = ctx.locomotion.getState();
+  const vis = ctx.world.viewport.visible;
+  return s.stance === 'grounded' && s.offscreenDurationSec === 0 && s.y > vis.y && s.y < vis.y + vis.height;
+}
+
 /** Asked for by the visitor: how far (in tongue lengths) from the target it may stand when nothing is nearer */
 const USER_STRETCH = 1.4;
 
@@ -134,16 +141,14 @@ const USER_STRETCH = 1.4;
  */
 async function getNear(ctx: SkillExecutionContext, p: Platform, rangePx: number, standX?: number): Promise<void> {
   const s = ctx.locomotion.getState();
-  const vis = ctx.world.viewport.visible;
   const r = p.rect;
   const mouth = mouthOf(ctx);
   const snap = ctx.world.getSnapshot();
-  const seen = s.offscreenDurationSec === 0 && s.y > vis.y && s.y < vis.y + vis.height;
   // the card (demo scene) the target is in: it performs from inside it, never from the card next door across the gap
   const scene = sceneAround(snap, r);
   const inScene = (q: Platform): boolean => scene === null || (q.id !== scene.id && rectInside(scene.rect, q.rect));
   // standing on the thing itself (a badge on the floor) is no place to shoot a tongue at it from: off it first
-  if (seen && s.stance === 'grounded' && s.anchorPlatformId !== p.id && standsIn(snap, scene, s.anchorPlatformId) && Math.abs(mouth.y - (r.y + r.height / 2)) < rangePx * 0.5) return;
+  if (onStage(ctx) && s.anchorPlatformId !== p.id && standsIn(snap, scene, s.anchorPlatformId) && Math.abs(mouth.y - (r.y + r.height / 2)) < rangePx * 0.5) return;
   // where to land on the stand it picks: under the middle of the target, or where the caller wants to stand
   const cx = standX ?? r.x + r.width / 2;
   // somewhere to stand: wider than its body (not on top of the next badge along), near the target's height
@@ -261,10 +266,11 @@ function camouflage(w: Watch): SkillDefinition {
         const anchor = ctx.locomotion.getState().anchorPlatformId;
         if (ctx.targetPlatformId !== null && anchor !== ctx.targetPlatformId) {
           if (!(await goToStand(ctx, [{ id: ctx.targetPlatformId }], 10))) {
-            // no room to stand on it (its top too close under the page header, say): change colour beside it, never
-            // out of sight where the visitor who asked for it can't see it
+            // no room to stand on it (its top too close under the page header, say): change colour right where it is,
+            // into what is under its feet, not in front of the very thing it couldn't stand on; only from out of sight,
+            // where the visitor who asked for it can't see it, does it come over
             const p = platformOf(ctx);
-            if (p) await getNear(ctx, p, TONGUE_RANGE_PX);
+            if (p && !onStage(ctx)) await getNear(ctx, p, TONGUE_RANGE_PX);
           }
         }
         if (stopped()) return;

@@ -393,10 +393,8 @@ export class ModularPet implements PetModule {
    */
   #comeTo(at: { readonly x: number; readonly y: number }, world: PetWorld): boolean {
     if (this.#sleeping || this.#pose?.expression === 'sleepy') this.#pose = null;
-    if (this.#sleeping) {
-      this.#sleeping = false;
-      this.#mind.wake?.();
-    }
+    this.#sleeping = false;
+    this.#mind.wake?.(true);
     const here = this.#loco.getState();
     const clear = this.#loco.clearGround?.() ?? null;
     const ground = clear ?? world.getSnapshot();
@@ -678,7 +676,7 @@ export class ModularPet implements PetModule {
       this.#mind.sleep?.();
     } else {
       this.#sleeping = false;
-      this.#mind.wake?.();
+      this.#mind.wake?.(true);
       this.#pose = { pose: this.#styled('stretch'), expression: 'sleepy', remaining: 1.2 };
     }
     return true;

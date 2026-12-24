@@ -74,6 +74,28 @@ test.describe('触屏仲裁（蓝图 3.3）', () => {
     await swipe(800, 600, 200);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(50);
   });
+
+  test('选目标时点中底下是链接的框：选中它，链接不被点开；滚动时框跟着内容走', async ({ page }) => {
+    await openFixture(page);
+    await page.evaluate(() => {
+      const a = document.createElement('a');
+      a.id = 'link';
+      a.href = '#gone';
+      a.textContent = 'A link to pick';
+      a.style.cssText = 'position:absolute;left:300px;top:500px;width:160px;height:40px';
+      document.body.append(a);
+      Object.assign(window, { picked: undefined });
+      void window.__pawge.stage.pickTarget([{ id: 'link' as never, rect: { x: 300, y: 500, width: 160, height: 40 }, ok: true }], { timeoutMs: 20_000, signal: new AbortController().signal }).then((id) => Object.assign(window, { picked: id }));
+      window.scrollTo(0, 200);
+    });
+    const box = page.locator('.pawge-target');
+    await expect.poll(async () => (await box.boundingBox())?.y).toBe(300);
+    await page.touchscreen.tap(380, 320);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { picked?: string }).picked)).toBe('link');
+    // 补发的 click 晚一点才来
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => location.hash)).toBe('');
+  });
 });
 
 test.describe('画布、帧率与 CSP（蓝图 3.1、3.4、11.4）', () => {

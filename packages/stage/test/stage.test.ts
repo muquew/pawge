@@ -648,8 +648,11 @@ describe('选目标模式（蓝图 5.8）', () => {
     const boxes = s.root().querySelectorAll<HTMLElement>('.pawge-target');
     expect(boxes.length).toBe(3);
     expect(s.root().querySelector('.pawge-target-layer')?.hasAttribute('data-active')).toBe(true);
-    boxes[1]?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    boxes[1]?.click();
+    // 按下还不算：层要留到 click 来，不然 click 会落到底下的网页上
     boxes[2]?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    expect(s.root().querySelector('.pawge-target-layer')?.hasAttribute('data-active')).toBe(true);
+    boxes[2]?.click();
     expect(await p).toBe('p3');
     expect(s.root().querySelector('.pawge-target-layer')?.hasAttribute('data-active')).toBe(false);
     expect(s.root().querySelector('.pawge-listbox')).toBeNull();

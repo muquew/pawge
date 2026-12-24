@@ -1,6 +1,6 @@
 import type { EntityId, Rect2D } from '@pawge/contracts';
 
-export type TargetCandidate = { readonly id: EntityId; readonly rect: Rect2D; readonly ok: true | { readonly reason: string } };
+export type TargetCandidate = { readonly id: EntityId; readonly rect: Rect2D; readonly ok: true | { readonly reason: string }; readonly isFixed?: boolean | undefined };
 
 export interface TargetPickerDom {
   /** .pawge-target-layer：期间临时 pointer-events: auto 的拦截层（aria-hidden） */
@@ -48,7 +48,7 @@ export function pickTarget(dom: TargetPickerDom, candidates: ReadonlyArray<Targe
       finish(null);
     }, { signal: ac.signal });
 
-    candidates.forEach((c, i) => {
+    candidates.forEach((c) => {
       const b = doc.createElement('div');
       b.className = 'pawge-target';
       b.dataset['ok'] = String(c.ok === true);
@@ -57,22 +57,35 @@ export function pickTarget(dom: TargetPickerDom, candidates: ReadonlyArray<Targe
       b.style.width = `${String(c.rect.width)}px`;
       b.style.height = `${String(c.rect.height)}px`;
       if (c.ok !== true) b.title = c.ok.reason;
-      b.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (c.ok === true) finish(c.id);
-        else current = i;
-      }, { signal: ac.signal });
       boxes.push(b);
       dom.layer.append(b);
     });
-    // 点空白处取消
-    dom.layer.addEventListener('pointerdown', (e) => {
-      if (e.target === dom.layer) {
-        e.preventDefault();
-        finish(null);
-      }
+    // 按下时什么都不收：手指抬起后浏览器才补发 click，那时拦截层若已撤走，click 就落到底下的链接上，页面跟着跳走。
+    // 所以等 click 到了拦截层再算数，整串事件都不漏给网页（划一下仍是滚动，不算选）
+    for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'] as const) {
+      dom.layer.addEventListener(type, (e) => {
+        if (type === 'pointerdown') e.preventDefault();
+        e.stopPropagation();
+      }, { signal: ac.signal, passive: type !== 'pointerdown' });
+    }
+    dom.layer.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const i = boxes.findIndex((b) => b === e.target);
+      const c = candidates[i];
+      if (!c) finish(null); // 点空白处取消
+      else if (c.ok === true) finish(c.id);
+      else current = i;
     }, { signal: ac.signal });
+    // 挑的时候页面仍能滚：框跟着自己那块内容走（固定在窗口上的除外）
+    const win = doc.defaultView;
+    const from = { x: win?.scrollX ?? 0, y: win?.scrollY ?? 0 };
+    win?.addEventListener('scroll', () => {
+      candidates.forEach((c, i) => {
+        const b = boxes[i];
+        if (b && c.isFixed !== true) b.style.transform = `translate(${String(from.x - win.scrollX)}px, ${String(from.y - win.scrollY)}px)`;
+      });
+    }, { signal: ac.signal, passive: true });
     dom.layer.setAttribute('data-active', '');
 
     const tip = dom.hint === undefined ? null : doc.createElement('div');

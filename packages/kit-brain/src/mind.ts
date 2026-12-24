@@ -358,7 +358,8 @@ export class LifeMind implements MindAdapter {
     this.#pending.length = 0;
   }
 
-  wake(): void {
+  wake(stay = false): void {
+    if (stay) this.#wakeProtect = WAKE_PROTECT_SEC;
     if (!this.#asleep) return;
     this.#asleep = false;
     this.#current = null;

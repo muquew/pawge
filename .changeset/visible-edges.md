@@ -151,3 +151,10 @@
   that is already there hops to show it heard. It then stays for a few seconds instead of walking off at once.
 - A pet jumping from one cell of a table down to the next row is no longer caught by the line of the cell beside it,
   which sent it to and fro between the two for as long as it wanted to go there.
+- Picking a spot for a trick on a touch screen no longer opens the link under it, and the frames move with the page when
+  it is scrolled meanwhile.
+- Camouflage: a chameleon that can't stand on what it was asked to blend into changes colour where it is, instead of
+  standing in front of it.
+- Read Stamp works on big headlines: the sprite goes to the stand nearest the last word, and a visitor's stamp is not
+  dropped for being a little far away. Paper Plane runs to the edge it takes off from.
+- "Wake up" and "Come here" keep a pet up for two minutes, at night too (`MindAdapter.wake(stay)`).

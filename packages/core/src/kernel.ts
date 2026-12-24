@@ -1625,7 +1625,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       const p = snap.platforms.find((x) => x.id === c.id);
       if (!p) return [];
       const ok: true | { readonly reason: string } = c.ok === true ? true : { reason: (slot.meta && petTranslate(slot.meta.locales, this.#i18n.locale, slot.meta.defaultLocale, c.ok.reasonKey)) ?? this.#i18n.t('menu.skill.blocked') };
-      return [{ id: c.id, rect: p.rect, ok }];
+      return [{ id: c.id, rect: p.rect, ok, isFixed: p.isFixed }];
     });
     if (!withRects.some((c) => c.ok === true)) {
       this.#notice(slot, 'menu.skill.noTarget');

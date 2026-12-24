@@ -381,6 +381,23 @@ const BARE_TEXT_MAX_HEIGHT = 96;
 /** 扫完一遍后在屏幕上取这么多列、这么多行的点 */
 const LOOK_COLUMNS = 3;
 const LOOK_ROWS = 5;
+/** 再沿着窗口底边取两排、顶边取一排：手机标签栏、一行高的条、悬浮按钮矮得钻得过上面那些点。离底边（负的）、顶边多远 */
+const LOOK_EDGES = [-36, -14, 20];
+/** 每排五个点：两个角落里离侧边这么远（圆形的小按钮），其余均分 */
+const LOOK_CORNER_PX = 44;
+const LOOK_ACROSS = 5;
+const LOOK_GRID = LOOK_COLUMNS * LOOK_ROWS;
+const LOOK_POINTS = LOOK_GRID + LOOK_EDGES.length * LOOK_ACROSS;
+
+/** 屏幕上第 i 个取点 */
+function lookPoint(i: number, vp: { readonly width: number; readonly height: number }): [number, number] {
+  if (i < LOOK_GRID) return [(vp.width * ((i % LOOK_COLUMNS) + 0.5)) / LOOK_COLUMNS, (vp.height * (Math.floor(i / LOOK_COLUMNS) + 0.5)) / LOOK_ROWS];
+  const at = (i - LOOK_GRID) % LOOK_ACROSS;
+  const off = LOOK_EDGES[Math.floor((i - LOOK_GRID) / LOOK_ACROSS)] ?? 0;
+  const x = at === 0 ? LOOK_CORNER_PX : at === LOOK_ACROSS - 1 ? vp.width - LOOK_CORNER_PX : (vp.width * at) / (LOOK_ACROSS - 1);
+  return [x, off < 0 ? vp.height + off : off];
+}
+
 /** 高的容器里最多看这么多个直接子节点 */
 const LOOSE_MAX_CHILDREN = 400;
 /** 最多量这么多个文本节点 */
@@ -608,7 +625,7 @@ export class Scanner {
     const found = new Set<Element>();
     do {
       const i = this.#looked;
-      let el = this.#win.document.elementFromPoint((vp.width * ((i % LOOK_COLUMNS) + 0.5)) / LOOK_COLUMNS, (vp.height * (Math.floor(i / LOOK_COLUMNS) + 0.5)) / LOOK_ROWS);
+      let el = this.#win.document.elementFromPoint(...lookPoint(i, vp));
       let top: Element | null = null;
       for (; el && !this.#seen(el); el = el.parentElement) {
         const r = el.getBoundingClientRect();
@@ -616,7 +633,7 @@ export class Scanner {
         top = el;
       }
       if (top) found.add(top);
-      this.#looked = (i + 1) % (LOOK_COLUMNS * LOOK_ROWS);
+      this.#looked = (i + 1) % LOOK_POINTS;
     } while (this.#looked !== 0 && this.#now() < deadline);
     for (const el of found) this.enqueueSubtree(el);
     return this.#looked !== 0;
@@ -772,14 +789,18 @@ export class Scanner {
     if (this.#skipped(el)) return;
     const r = el.getBoundingClientRect();
     const tag = el.tagName.toUpperCase();
-    if (r.width === 0 && r.height === 0) {
-      // display: contents 的元素自身无盒但子元素可见
-      if (el.childElementCount > 0 && this.#style(el).display === 'contents') this.#pushChildren(el, ctx);
-      else if (el.shadowRoot) this.#pushChildren(el, ctx);
-      return;
-    }
     const nearY = vp.height * NEAR_VIEWPORT_RATIO;
     const far = r.bottom < -nearY || r.top > vp.height + nearY || r.right < -vp.width * 0.5 || r.left > vp.width * 1.5;
+    // 没有面积的空壳：display: contents，或者里面全是 fixed / absolute 的东西（组件挂载点、插件塞进页面末尾的一层）。
+    // 自己在哪儿不说明里面的在哪儿：手机标签栏、悬浮按钮、Cookie 条常常就套在页面最底下的这种壳里
+    if ((r.width === 0 && r.height === 0) || (far && !ctx.fixed && (r.width === 0 || r.height === 0))) {
+      if (el.childElementCount === 0 && !el.shadowRoot) return;
+      const shell = this.#style(el);
+      if (shell.display === 'none') return;
+      this.#visited.set(el, this.#pass);
+      this.#pushChildren(el, shell.position === 'fixed' ? { ...ctx, fixed: true } : ctx);
+      return;
+    }
     if (far && !ctx.fixed) {
       // 远离视口：小元素连同子树一起跳过；大容器继续向下找靠近视口的部分。
       // 内容可能比框长得多（html、body 写了 height: 100%，浮动的栏目撑不开外层）：框早滚出画面了，内容还在眼前
@@ -879,6 +900,8 @@ export class Scanner {
       entity.avoid = floating ? 'floatingWidget' : avoid;
       if (entity.avoid === 'keepClear' && was !== 'keepClear') this.#w.forgetInside(el);
       entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, boxed ? drawnEdges(style, ctx.under, r, visible) : null, asked && !boxed && !BLOCK_PLATFORM_TAGS.has(tag), sensitive || noFx || ctx.inInput, vp) : null;
+      // 总盖在宠物前面的条（页头、标签栏、Cookie 条）里的按钮：宠物画在条的后面，站到按钮上沿下半身就被条切掉了
+      if (ctx.front && entity.platform) entity.platform = { ...entity.platform, perch: 'never', climbable: false };
       entity.edgesStale = true;
       entity.bareText = bare.length > 0 ? bare : null;
       entity.bareLoose = loose;

@@ -180,3 +180,6 @@
 - Picking a spot: a press on a heading inside an offered card picks the card, and the hint moves to the top of the window
   when it would cover offered spots at the bottom.
 - Camouflage on the bottom edge of the window takes the colour of the section behind the body.
+- Bars and floating buttons that sit in an empty wrapper, or inside a footer far down the page, are noticed. Pets used to
+  stand in front of an "Add to basket" bar or a "Book" button whose wrapper has no size of its own.
+- Buttons inside a bar that is always in front (a cookie bar, a tab bar) are never stood on: the bar hid the pet's legs.

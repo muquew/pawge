@@ -425,6 +425,20 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect(zones).not.toContain(r.idOf($('#tabs')));
   });
 
+  it('高一点的 Cookie 条里的按钮：不站到按钮上沿去（宠物画在条的后面，下半身会被切掉）；条的上沿照站', async () => {
+    fixture(`
+      <div id="bar" style="position:fixed;left:0;right:0;bottom:0;height:90px;background:#fff;border-top:1px solid #ccc">
+        <button id="yes" style="position:absolute;left:162px;top:24px;width:70px;height:42px;border:0;background:#166534;color:#fff">Accept</button></div>`);
+    r = rig();
+    await r.until(() => segs('#bar').length === 1 && r?.platformOf($('#yes')) !== undefined);
+    expect(r.platformOf($('#yes'))).toMatchObject({ perch: 'never', climbLeft: false, climbRight: false });
+    // 只重扫条里面的一块时也一样
+    $('#yes').textContent = 'Yes';
+    $('#yes').style.width = '88px';
+    await r.until(() => (r?.platformOf($('#yes'))?.rect.width ?? 0) > 80);
+    expect(r.platformOf($('#yes'))).toMatchObject({ perch: 'never', climbLeft: false, climbRight: false });
+  });
+
   it('提示淡出后还留在页面里（opacity: 0、连同里面的字）：不再挡着宠物、也不让开它；不用等页面滚动', async () => {
     const BAR = 'position:fixed;left:0;right:0;bottom:0;height:56px;background:#fff;border-top:1px solid #ccc';
     for (const how of ['transition', 'at once', 'parent'] as const) {
@@ -868,6 +882,35 @@ go();</pre>`);
       <div style="position:relative;height:0"><div id="shell" style="position:absolute;width:30px;height:30px"><div id="modal" style="position:fixed;inset:0;display:flex;align-items:flex-end"><div id="box" style="width:600px;height:240px;background:#fff;border:1px solid #333"><p id="said">We keep a few cookies.</p></div></div></div></div>`);
     r = rig();
     await r.until(() => segs('#box').length === 1 && r?.platformOf($('#said')) !== undefined);
+  });
+
+  it('底部的条、悬浮按钮套在没有高度的空壳里、或者夹在远处的页脚里：照样认得出（手机标签栏、加购条、一行高的 Cookie 条）', async () => {
+    const TABS = '<nav id="tabs" style="position:fixed;left:0;right:0;bottom:0;height:46px;background:#fff;border-top:1px solid #ccc;display:flex;justify-content:space-around"><a href="#a">Home</a><a href="#b">Saved</a></nav>';
+    const PILL = '<button id="pill" style="position:fixed;left:50%;transform:translateX(-50%);bottom:12px;height:46px;width:160px;border:0;border-radius:999px;background:#111;color:#fff">Book a kayak</button>';
+    const shells: ReadonlyArray<readonly [string, (inner: string) => string]> = [
+      ['没有高度', (x) => `<div>${x}</div>`],
+      ['宽高都是零', (x) => `<div style="position:absolute;width:0;height:0">${x}</div>`],
+      ['行内的自定义元素', (x) => `<site-bar>${x}</site-bar>`],
+      ['两层', (x) => `<div><div style="position:relative;width:0;height:0">${x}</div></div>`],
+      ['远处的页脚', (x) => `<footer style="height:200px"><p>Footer</p>${x}</footer>`],
+    ];
+    for (const [name, shell] of shells) {
+      fixture(`<div style="height:4000px"></div>${shell(TABS)}`);
+      r?.dispose();
+      r = rig();
+      const s = await r.until(() => segs('#tabs').length === 1);
+      expect(s.occluders.find((o) => o.id === r?.idOf($('#tabs')))?.alwaysFront, name).toBe(true);
+      fixture(`<div style="height:4000px"></div>${shell(PILL)}`);
+      r.dispose();
+      r = rig();
+      await r.until((x) => x.avoidZones.some((z) => z.id === r?.idOf($('#pill'))));
+    }
+    // 藏起来的壳不算
+    fixture(`<div style="height:4000px"></div><div id="card" style="position:absolute;top:200px;left:20px;width:200px;height:80px;background:#ddd"></div><div style="display:none">${TABS}</div>`);
+    r?.dispose();
+    r = rig();
+    await r.until(() => segs('#card').length === 1);
+    expect(r.platformOf($('#tabs'))).toBeUndefined();
   });
 
   it('页面点名要宠物站的（data-pawge-perch="preferred"）照站', async () => {

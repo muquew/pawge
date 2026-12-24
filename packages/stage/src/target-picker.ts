@@ -26,6 +26,11 @@ export function pickTarget(dom: TargetPickerDom, candidates: ReadonlyArray<Targe
   return new Promise<EntityId | null>((resolve) => {
     const ac = new AbortController();
     const boxes: HTMLElement[] = [];
+    // 挑的时候页面仍能滚：框跟着自己那块内容走（固定在窗口上的除外）
+    const win = doc.defaultView;
+    const from = { x: win?.scrollX ?? 0, y: win?.scrollY ?? 0 };
+    const placeOf = (c: TargetCandidate): { readonly x: number; readonly y: number } =>
+      c.isFixed === true ? c.rect : { x: c.rect.x + from.x - (win?.scrollX ?? 0), y: c.rect.y + from.y - (win?.scrollY ?? 0) };
     const restore = doc.activeElement;
     let current = candidates.findIndex((c) => c.ok === true);
 
@@ -71,15 +76,16 @@ export function pickTarget(dom: TargetPickerDom, candidates: ReadonlyArray<Targe
     dom.layer.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const i = boxes.findIndex((b) => b === e.target);
-      const c = candidates[i];
-      if (!c) finish(null); // 点空白处取消
-      else if (c.ok === true) finish(c.id);
-      else current = i;
+      // 按下的地方叠着好几个框：选得中的里面最小的那个。卡片里的标题自己选不了，点它就是点那张卡片
+      const hit = candidates.filter((c, i) => {
+        const { x, y } = placeOf(c);
+        return boxes[i] === e.target || (e.clientX >= x && e.clientX <= x + c.rect.width && e.clientY >= y && e.clientY <= y + c.rect.height);
+      });
+      const best = hit.filter((c) => c.ok === true).sort((a, b) => a.rect.width * a.rect.height - b.rect.width * b.rect.height)[0];
+      if (best) finish(best.id);
+      else if (hit[0]) current = candidates.indexOf(hit[0]);
+      else finish(null); // 点空白处取消
     }, { signal: ac.signal });
-    // 挑的时候页面仍能滚：框跟着自己那块内容走（固定在窗口上的除外）
-    const win = doc.defaultView;
-    const from = { x: win?.scrollX ?? 0, y: win?.scrollY ?? 0 };
     win?.addEventListener('scroll', () => {
       candidates.forEach((c, i) => {
         const b = boxes[i];
@@ -95,6 +101,20 @@ export function pickTarget(dom: TargetPickerDom, candidates: ReadonlyArray<Targe
       tip.dataset['theme'] = dom.theme ?? 'light';
       tip.textContent = dom.hint ?? '';
       dom.chromeLayer.append(tip);
+      // 下方正好有能选的框就挪到上方去，别盖着让人点的地方；上方盖得更多就还放下方
+      const covering = (): number => {
+        const t = tip.getBoundingClientRect();
+        return boxes.reduce((sum, b, i) => {
+          const r = b.getBoundingClientRect();
+          const area = Math.max(0, Math.min(r.right, t.right) - Math.max(r.left, t.left)) * Math.max(0, Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top));
+          return candidates[i]?.ok === true ? sum + area : sum;
+        }, 0);
+      };
+      const below = covering();
+      if (below > 0) {
+        tip.dataset['at'] = 'top';
+        if (covering() >= below) delete tip.dataset['at'];
+      }
     }
 
     const listbox = doc.createElement('div');

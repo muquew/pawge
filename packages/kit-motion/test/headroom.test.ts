@@ -39,6 +39,24 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
     expect(covers(segsOf(withHeadroom(at(0, 360), 95, 42), 'ground'), 150, 250)).toBe(true);
   });
 
+  it('窗口底部贴着总在最前的条（手机标签栏、一行高的 Cookie 条）：它挡着的那一截窗口下沿不站，条的上沿照样站', () => {
+    const at = (x: number, y: number, width: number, height: number): PageSnapshot => ({
+      ...createSnapshot({ width: 1440, platforms: [platform('ground', { x: 0, y: 800, width: 1440, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }), platform('bar', { x, y, width, height }, { isFixed: true })] }),
+      occluders: [{ id: entityId('bar'), scrollParentId: null, rect: { x, y, width, height }, borderRadius: 0, zOrder: 9, alwaysFront: true }],
+    });
+    for (const h of [48, 56, 84]) {
+      const out = withHeadroom(at(0, 800 - h, 1440, h), 95, 42);
+      expect(segsOf(out, 'ground'), String(h)).toEqual([]);
+      expect(covers(segsOf(out, 'bar'), 300, 900), String(h)).toBe(true);
+    }
+    // 浮在中间、离底边还有一点的提示条：两边空着的地方照样站，留出半个身宽
+    const toast = segsOf(withHeadroom(at(420, 730, 600, 54), 95, 42), 'ground');
+    expect(covers(toast, 420 - 46 + 1, 1020 + 46 - 1)).toBe(false);
+    expect(covers(toast, 0, 300) && covers(toast, 1100, 1440)).toBe(true);
+    // 吸顶的页头和它不相干
+    expect(covers(segsOf(withHeadroom(at(0, 0, 1440, 64), 95, 42), 'ground'), 0, 1440)).toBe(true);
+  });
+
   it('留白区（演示卡片、页头）在台面上方一个身高里：身子不伸进去，正下方那截不站（不然挡住里面的按钮）', () => {
     const snap = createSnapshot({
       width: 412,

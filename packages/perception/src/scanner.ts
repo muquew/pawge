@@ -422,6 +422,9 @@ function iconControl(el: Element, r: DOMRect, boxed: boolean): boolean {
   return boxed || el.childElementCount > 0;
 }
 
+/** 占到窗口这么宽就是横贯底部的条，不是角上的挂件 */
+const BOTTOM_BAR_WIDTH = 0.8;
+
 /** 标志、小插图最高这么高；再大就是整幅的画，不当“字”让开一大片 */
 const LOGO_MAX_HEIGHT = 160;
 /** 图表比这小的是图标、迷你走势线；占到视口这么大一片的多半是铺在页面后面的背景画布 */
@@ -498,6 +501,8 @@ export interface ScanWorld {
   readonly observe: (el: Element) => void;
   /** 元素刚变成留白区：里面已登记的实体立刻淘汰（不等下一整轮），宠物不会还站在里面的旧台面上 */
   readonly forgetInside: (el: Element) => void;
+  /** 走到它时已经看不见了（淡出后还留在页面里的提示）：`whole` 时连同里面的，false 时只有它自己（里面的可能另外看得见） */
+  readonly unseen: (el: Element, whole: boolean) => void;
 }
 
 const ROOT_CTX: Ctx = { scroller: null, fixed: false, sensitive: false, noFx: false, inInput: false, sticky: null, platformTop: null, inText: false, front: false, under: [255, 255, 255, 255] };
@@ -507,7 +512,7 @@ function isRoot(el: Element): boolean {
   return el === el.ownerDocument.documentElement || el === el.ownerDocument.body;
 }
 
-function parentAcrossShadow(el: Element): Element | null {
+export function parentAcrossShadow(el: Element): Element | null {
   if (el.parentElement) return el.parentElement;
   const root = el.getRootNode();
   return root instanceof ShadowRoot ? root.host : null;
@@ -790,7 +795,9 @@ export class Scanner {
     const style = this.#style(el);
     this.#measured++;
     if (!isRendered(style)) {
-      if (style.visibility === 'hidden' && style.display !== 'none') this.#pushChildren(el, ctx);
+      const holds = style.visibility === 'hidden' && style.display !== 'none' && Number.parseFloat(style.opacity) > 0.05;
+      this.#w.unseen(el, !holds);
+      if (holds) this.#pushChildren(el, ctx);
       return;
     }
     const fixed = ctx.fixed || style.position === 'fixed';
@@ -806,7 +813,11 @@ export class Scanner {
     let scroller = ctx.scroller;
     if (clipsContent(style) && tag !== 'BODY' && tag !== 'HTML' && !REPLACED.has(tag)) scroller = this.#ensureScroller(el, r, style, ctx);
 
-    const floating = fixed && area < vpArea * FLOATING_WIDGET_MAX_AREA && r.bottom >= vp.height - FLOATING_WIDGET_EDGE_PX && (r.left <= FLOATING_WIDGET_EDGE_PX || r.right >= vp.width - FLOATING_WIDGET_EDGE_PX) && r.top > vp.height * 0.5;
+    const sticky = style.position === 'sticky';
+    const bg = background(style);
+    const front = el.getAttribute('data-pawge-occluder') === 'front' || ((fixed || sticky) && area <= vpArea * FRONT_OCCLUDER_MAX_AREA && bg[3] >= 217 && r.width >= vp.width * 0.4);
+    // 贴着底角的小挂件（聊天按钮）整个让开；横贯窗口底部的条（手机标签栏、一行高的 Cookie 条）不是挂件，它的上沿和高一点的条一样能站
+    const floating = fixed && !(front && r.width >= vp.width * BOTTOM_BAR_WIDTH) && area < vpArea * FLOATING_WIDGET_MAX_AREA && r.bottom >= vp.height - FLOATING_WIDGET_EDGE_PX && (r.left <= FLOATING_WIDGET_EDGE_PX || r.right >= vp.width - FLOATING_WIDGET_EDGE_PX) && r.top > vp.height * 0.5;
     const isOverlay = fixed && r.width >= vp.width * 0.85 && r.height >= vp.height * 0.85 && background(style)[3] >= 38 && avoid === null;
     if (isOverlay) this.#w.overlays.add(el);
 
@@ -831,9 +842,6 @@ export class Scanner {
     const below = ctx.platformTop === null ? 0 : r.top - ctx.platformTop.y;
     const duplicate = ctx.platformTop !== null && below > -3 && below < NESTED_TOP_SNAP_PX && r.left >= ctx.platformTop.x0 - 1 && r.right <= ctx.platformTop.x1 + 1;
 
-    const sticky = style.position === 'sticky';
-    const bg = background(style);
-    const front = el.getAttribute('data-pawge-occluder') === 'front' || ((fixed || sticky) && area <= vpArea * FRONT_OCCLUDER_MAX_AREA && bg[3] >= 217 && r.width >= vp.width * 0.4);
     const peekable = isPlatformCandidate && bg[3] >= 217 && r.height >= 48 && r.width >= 64 && !fixed;
 
     // 当不了台面的字（页脚栏目名这种 14px 高的小标题、并排的小字、卡片底下那行链接）：记下字的范围，宠物身子和气泡都让开。

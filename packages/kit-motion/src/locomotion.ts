@@ -779,7 +779,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#snap = this.#withCrowd(this.#snap, this.#page, platformId);
     }
     const target = findPlatform(this.#snap, platformId);
-    if (!target || !standable(target)) {
+    if (!target || !standable(target) || this.#topAbove(target)) {
       this.#crowd = crowd;
       return false;
     }
@@ -1359,7 +1359,8 @@ export class MotionLocomotion implements LocomotionAdapter {
       case 'climb': {
         if (step.fromId !== anchor.id) return this.#replan(snap) ? this.#walkTarget(snap, anchor, vp) : null;
         const to = findPlatform(snap, step.toId);
-        if (!to) return this.#replan(snap) ? this.#walkTarget(snap, anchor, vp) : null;
+        // 走到墙脚的工夫里页面滚过去，墙顶出了窗口：不爬了
+        if (!to || this.#topAbove(to)) return this.#replan(snap) ? this.#walkTarget(snap, anchor, vp) : null;
         const wallX = step.side < 0 ? to.rect.x : to.rect.x + to.rect.width;
         // 与 planner 一致：墙脚落脚点收进屏幕、也收在脚下台面里
         const seg = anchor.walkableSegments[Math.max(0, segmentAt(anchor, s.x, 1))];
@@ -1807,6 +1808,15 @@ export class MotionLocomotion implements LocomotionAdapter {
     return { ...snap, platforms: snap.platforms.map((p) => (this.#inView(p) || p.id === start || p.walkableSegments.length === 0 ? p : { ...p, walkableSegments: [] })) };
   }
 
+  /**
+   * 身子还在画面里、顶上已经在窗口上沿外面的台面（滚过一屏的侧栏、长长的版块）：站上去就出了画。爬上去也一样，
+   * 从底边回来又接着爬，没完没了。把视口当桌面的宠物本来就爬进爬出，不管
+   */
+  #topAbove(p: Platform): boolean {
+    const v = this.#vis;
+    return v !== null && this.#floorIsTransit() && p.semantic !== 'edge' && p.rect.y < v.y && p.rect.y + p.rect.height > v.y;
+  }
+
   #inView(p: Platform): boolean {
     const v = this.#vis;
     return !v || (p.rect.y >= v.y && p.rect.y <= v.y + v.height + 0.5);
@@ -1868,6 +1878,14 @@ export class MotionLocomotion implements LocomotionAdapter {
       // 贴在元素墙上：页面滚动时跟着墙走，不留在原处对着空气爬
       if (c.lastTop !== undefined) s.y += to.rect.y - c.lastTop;
       c.lastTop = to.rect.y;
+      // 爬到一半页面滚过去，墙顶出了窗口：停稳后松手落下来，不爬出画去
+      if (this.#topAbove(to) && !this.#scrolling()) {
+        this.#climb = null;
+        this.#nav = null;
+        this.#path = [];
+        this.#fall(false);
+        return;
+      }
     }
     c.t += FIXED_DT;
     s.vx = 0;
@@ -2315,8 +2333,20 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#flight = { targetId: null, thrown: false, landBelowY: Infinity, leaving: true };
   }
 
-  /** 站在 (x, y) 身子压住多少字（占身子的比例）。整个挡住一小块（一个标签、一个图标按钮）算全压住 */
+  /** 站在 (x, y) 时身子沉在窗口底部总在最前的条后面（手机标签栏、一行高的 Cookie 条、浮在底边的提示） */
+  #behindBar(x: number, y: number): boolean {
+    const v = this.#vis;
+    if (!v) return false;
+    const above = this.#heightPx * this.#scale * this.#paintBox.above;
+    const half = this.#heightPx * this.#scale * this.#paintBox.halfWidth;
+    return (this.#page?.occluders ?? []).some(
+      ({ alwaysFront, rect: r }) => alwaysFront && r.y > v.y + v.height / 2 && r.y < y - HEAD_CUT_PX && r.y + r.height > y - above + HEAD_CUT_PX && r.x < x + half && r.x + r.width > x - half,
+    );
+  }
+
+  /** 站在 (x, y) 身子压住多少字（占身子的比例）。整个挡住一小块（一个标签、一个图标按钮）、自己沉在底部的条后面算全压住 */
   #coverAt(x: number, y: number, near?: ReadonlyArray<Rect2D>): number {
+    if (this.#behindBar(x, y)) return 1;
     const above = this.#heightPx * this.#scale * this.#paintBox.above;
     const half = this.#heightPx * this.#scale * this.#paintBox.halfWidth;
     let sum = 0;

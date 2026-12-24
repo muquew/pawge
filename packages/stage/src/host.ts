@@ -53,6 +53,7 @@ export const CHROME_CSS = `
 .pawge-menuitem-progress { position: absolute; left: 10px; right: 10px; bottom: 3px; height: 2px; border-radius: 1px; background: var(--pw-rule); }
 .pawge-menuitem-progress > span { display: block; height: 100%; border-radius: 1px; background: var(--pw-ink); }
 .pawge-pick-hint { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box; padding: 9px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; line-height: 1.35; text-align: center; box-shadow: 0 0 0 1.5px var(--pw-edge), 3px 3px 0 1.5px var(--pw-drop); pointer-events: none; }
+.pawge-pick-hint[data-at="top"] { top: 24px; bottom: auto; }
 .pawge-listbox { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .pawge-bubble { transition: none; transform: none; } }
 @media (max-width: 600px) { .pawge-bubble { max-width: min(208px, calc(100vw - 40px)); padding: 5px 10px 6px; border-radius: 9px; font-size: 13px; } }

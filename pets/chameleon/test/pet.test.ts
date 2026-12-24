@@ -225,13 +225,13 @@ describe('六个技能在四档 domEffects 策略下都完整表演', () => {
     expect(fc.palette).toContainEqual([250, 236, 200]);
   });
 
-  it('拟态变色：身子就挡在点名的那块前面，变成那块的颜色；踩在窗口下沿上（脚下什么也没有）变成网页底色，不变成远处那块的颜色', async () => {
+  it('拟态变色：身子就挡在点名的那块前面，变成那块的颜色；踩在窗口下沿上（脚下什么也没有）变成网页底色，不变成远处那块的颜色；身后是一整块深色版块就变成版块的颜色', async () => {
     const s = createChameleonSkills().find((x) => x.meta.id === 'camouflage');
     if (!s) throw new Error('skill');
-    const run = async (noteY: number, floor: boolean): Promise<ReadonlyArray<unknown>> => {
+    const run = async (noteY: number, floor: boolean, behind: ReturnType<typeof platform>[] = []): Promise<ReadonlyArray<unknown>> => {
       const note = platform('note', { x: 60, y: noteY, width: 160, height: 60 }, { surfaceColor: [255, 225, 74, 255] });
       const line = platform('line', { x: 20, y: 600, width: 350, height: 2 }, { semantic: 'media', surfaceColor: [255, 255, 255, 255] });
-      const fw = createFakeWorld({ snapshot: createSnapshot({ platforms: [note, line] }) });
+      const fw = createFakeWorld({ snapshot: createSnapshot({ platforms: [note, line, ...behind] }) });
       const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: note.id, origin: 'user' });
       const loco = fc.ctx.locomotion;
       loco.navigateToPlatform(line.id);
@@ -251,6 +251,9 @@ describe('六个技能在四档 domEffects 策略下都完整表演', () => {
     expect(await run(535, false)).toContainEqual([255, 225, 74]);
     expect(await run(100, false)).toContainEqual([255, 255, 255]);
     expect(await run(100, true)).toContainEqual([246, 246, 244]);
+    const dark = platform('dark', { x: 0, y: 300, width: 414, height: 900 }, { surfaceColor: [20, 20, 22, 255] });
+    const page = platform('page', { x: 0, y: 0, width: 414, height: 4000 }, { surfaceColor: [255, 255, 255, 255] });
+    expect(await run(100, true, [page, dark])).toContainEqual([20, 20, 22]);
   });
 
   it('吐舌拽按钮：按钮靠着卡片右边、右边退不开，就换到左边去；右边宽敞时留在右边', async () => {

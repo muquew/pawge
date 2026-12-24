@@ -247,7 +247,8 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): P
       }
 
       // 2. 四段攀爬：b 在上方，且 b 的侧壁底端够得着 a 的台面
-      if (b.y < a.y - 4) {
+      // 顶上在窗口外面的（整页高的侧栏）不爬，点了名要去也不爬：爬上去就出了画，从底边回来又接着爬
+      if (b.y < a.y - 4 && (screenEdges === 'climb' || b.y - req.heightPx >= seenTop)) {
         const bottom = b.platform.rect.y + b.platform.rect.height;
         if (bottom >= a.y - reach) {
           for (const side of [-1, 1] as const) {

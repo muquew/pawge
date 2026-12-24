@@ -47,6 +47,17 @@ const SOFT_BLUR_PX = 4;
 /** 投影不怎么虚化、伸出去不太宽的，是一圈描边；宽的是给整个窗口蒙的一层（`0 0 0 100vmax`），边不在这儿 */
 const RING_BLUR_PX = 1;
 const RING_MAX_PX = 8;
+/**
+ * 照片的底常常就是纯白、纯黑（网店的商品图）：挨着差不多的白、黑时，照片和页面之间多半看不出边。
+ * 颜色离纯白、纯黑这么近就当作“看不出”，另找描边、投影
+ */
+const PLAIN_WITHIN = 6;
+const WHITE: RGBA = [255, 255, 255, 255];
+const BLACK: RGBA = [0, 0, 0, 255];
+/** 写在背景照片上的字和外面同色（白页面上的头图写着白字）：字要看得清，照片就不能是那个颜色 */
+const SAME_TONE = 20;
+const WORDS_ON_PICTURE = 'h1, h2, h3, h4, p, a, button, li';
+const WORDS_LOOKED_AT = 6;
 /** 看不出内容的图片底下按中灰算 */
 const PICTURE_GREY: RGBA = [128, 128, 128, 255];
 
@@ -103,16 +114,19 @@ interface Fill {
 interface Ground {
   readonly layers: ReadonlyArray<RGBA | ((p: Spot | null) => RGBA)>;
   readonly picture: boolean;
+  /** 叠在背景图上面的渐变（给照片压暗的那一层） */
+  readonly veil: Ground['layers'];
   /** 只有渐变、而且渐变有一头是透明的：一团光，不是一块底 */
   readonly glow: boolean;
 }
 
 /** 元素自己的底：底色加上渐变；`background-clip: text` 的只染字，不画框 */
 function groundOf(style: Style): Ground {
-  if (style.backgroundClip.includes('text')) return { layers: [], picture: false, glow: false };
+  if (style.backgroundClip.includes('text')) return { layers: [], picture: false, veil: [], glow: false };
   const flat = parseColor(style.backgroundColor) ?? [0, 0, 0, 0];
   const own: Array<RGBA | ((p: Spot | null) => RGBA)> = [flat];
   let picture = false;
+  let veilFrom = 0;
   let glow = false;
   if (style.backgroundImage !== 'none' && style.backgroundImage !== '') {
     const layers = splitTop(style.backgroundImage);
@@ -130,17 +144,20 @@ function groundOf(style: Style): Ground {
       } else if (layer !== 'none') {
         // 平铺、铺满的才算底；不平铺又没说铺满的多半是角上的小图标
         const repeat = repeats[i % Math.max(1, repeats.length)] ?? '';
-        if (size?.includes('cover') === true || (size !== 'auto' && size !== 'auto auto' && fillsBox(size)) || (!repeat.includes('no-repeat') && fillsBox(size))) picture = true;
+        if (size?.includes('cover') === true || (size !== 'auto' && size !== 'auto auto' && fillsBox(size)) || (!repeat.includes('no-repeat') && fillsBox(size))) {
+          picture = true;
+          veilFrom = own.length;
+        }
       }
     }
   }
-  return { layers: own, picture, glow: glow && !picture && flat[3] === 0 };
+  return { layers: own, picture, veil: picture ? own.slice(veilFrom) : [], glow: glow && !picture && flat[3] === 0 };
 }
 
 /** 底在这一点的颜色；null 取平均 */
-function groundAt(g: Ground, p: Spot | null): RGBA {
+function groundAt(g: Ground, p: Spot | null, layers: Ground['layers'] = g.layers): RGBA {
   let color: RGBA = [0, 0, 0, 0];
-  for (const layer of g.layers) color = stack(typeof layer === 'function' ? layer(p) : layer, color);
+  for (const layer of layers) color = stack(typeof layer === 'function' ? layer(p) : layer, color);
   return color;
 }
 
@@ -161,6 +178,11 @@ function stack(fg: RGBA, bg: RGBA): RGBA {
 
 function faded(c: RGBA, opacity: number): RGBA {
   return opacity >= 1 ? c : [c[0], c[1], c[2], c[3] * opacity];
+}
+
+/** 差不多是纯白或者纯黑 */
+function plain(c: RGBA): boolean {
+  return colorDistance(c, WHITE) < PLAIN_WITHIN || colorDistance(c, BLACK) < PLAIN_WITHIN;
 }
 
 type Side = 'Top' | 'Left' | 'Right' | 'Bottom';
@@ -472,6 +494,7 @@ export class EdgeProbe {
   readonly #blurs = new Map<Element, number>();
   readonly #masks = new Map<Element, ReadonlyArray<{ readonly el: Element; readonly layers: readonly MaskLayer[] | null }>>();
   readonly #looks = new Map<Element, Look | null>();
+  readonly #letters = new Map<Element, RGBA[]>();
   /** 正在核对的那个元素四边的投影 */
   #shadows: { el: Element | null } & Partial<Record<Side, ReturnType<typeof shadowAt>>> = { el: null };
 
@@ -669,14 +692,36 @@ export class EdgeProbe {
     const covered = b.picture === el || !el.contains(inStack[0] ?? el);
     const edge = over(faded(covered ? [0, 0, 0, 0] : shadow.inner, o), l.color);
     if (b.picture !== null && b.picture !== a.picture) {
-      if (fullyPainted(b.picture, this.#styleOf(b.picture))) return true;
-      // 图片四周可能是透明的，看它有没有描边、投影
-      const line2 = l.picture === null && colorDistance(edge, outside) >= VISIBLE_DISTANCE;
-      return line2 || colorDistance(outside, a.color) >= VISIBLE_DISTANCE;
+      // 图片四周可能是透明的，照片的底可能和外面一个颜色：看它有没有描边、投影
+      if ((l.picture === null && colorDistance(edge, outside) >= VISIBLE_DISTANCE) || colorDistance(outside, a.color) >= VISIBLE_DISTANCE) return true;
+      if (!fullyPainted(b.picture, this.#styleOf(b.picture))) return false;
+      if (a.picture !== null || !plain(a.color)) return true;
+      // 照片就算和外面一个颜色，上面压着的那层半透明色块也分得开
+      return colorDistance(this.#paint(inStack, inside.x, inside.y, a.color).color, a.color) >= VISIBLE_OVER_PICTURE || this.#lettered(b.picture, a.color);
     }
-    if (b.picture === null && a.picture !== null) return true;
+    if (b.picture === null && a.picture !== null) {
+      // 白底照片底下紧接着一块白的说明栏：同样要看描边、投影
+      const photo = a.picture.tagName.toUpperCase() === 'IMG' || a.picture.tagName.toUpperCase() === 'VIDEO';
+      return !photo || !plain(b.color) || colorDistance(outside, a.color) >= VISIBLE_DISTANCE || colorDistance(edge, b.color) >= VISIBLE_DISTANCE;
+    }
     const need = b.picture !== null ? VISIBLE_OVER_PICTURE : this.#look(el)?.ground.glow === true ? VISIBLE_GLOW : visibleFrom(el);
     return colorDistance(b.color, outside) >= need || colorDistance(edge, outside) >= need || colorDistance(edge, b.color) >= need;
+  }
+
+  /** 背景照片上写着字，字的颜色和 `color` 差不多：照片就不是那个颜色。字自己垫着底色的不算 */
+  #lettered(picture: Element, color: RGBA): boolean {
+    let known = this.#letters.get(picture);
+    if (!known) {
+      known = [];
+      for (const el of [...picture.querySelectorAll(WORDS_ON_PICTURE)].slice(0, WORDS_LOOKED_AT)) {
+        let bare = true;
+        for (let cur: Element | null = el; cur && cur !== picture; cur = cur.parentElement) bare &&= groundAt(groundOf(this.#styleOf(cur)), null)[3] < 128;
+        const c = bare ? parseColor(this.#styleOf(el).color) : null;
+        if (c) known.push([c[0], c[1], c[2], 255]);
+      }
+      this.#letters.set(picture, known);
+    }
+    return known.some((c) => colorDistance(c, color) < SAME_TONE);
   }
 
   /** 某一点从上到下叠着的元素（进 open shadow，舞台自己不算）；el 不收指针事件时浏览器不报它，补在它该在的位置 */
@@ -703,8 +748,8 @@ export class EdgeProbe {
     return out;
   }
 
-  /** 这一点上一层层画下来是什么颜色 */
-  #paint(els: ReadonlyArray<Element>, x: number, y: number): Paint {
+  /** 这一点上一层层画下来是什么颜色；看不出内容的图片当成 `guess` */
+  #paint(els: ReadonlyArray<Element>, x: number, y: number, guess: RGBA = PICTURE_GREY): Paint {
     let { color, picture } = this.#canvas;
     const put = (c: RGBA, opacity: number): void => {
       const f = faded(c, opacity);
@@ -721,10 +766,12 @@ export class EdgeProbe {
       if (!look) continue;
       const o = this.#alpha(e, x, y);
       if (o <= 0.02) continue;
-      put(groundAt(look.ground, { x: x - r.left, y: y - r.top, width: r.width, height: r.height }), o);
+      const spot = { x: x - r.left, y: y - r.top, width: r.width, height: r.height };
+      put(groundAt(look.ground, spot), o);
       if (look.picture && o >= FAINT) {
         picture = e;
-        color = PICTURE_GREY;
+        color = guess;
+        put(groundAt(look.ground, spot, look.ground.veil), o);
       }
       for (const { side, width, color: line } of look.borders) {
         const depth = side === 'Top' ? y - r.top : side === 'Bottom' ? r.bottom - y : side === 'Left' ? x - r.left : r.right - x;
@@ -753,7 +800,7 @@ export class EdgeProbe {
     const blur = this.#blur(el);
     if (isShape(el)) {
       const c = shapeColor(style);
-      return { ground: { layers: c ? [c] : [], picture: false, glow: false }, picture: c === null, blur, radius: 0, borders: [] };
+      return { ground: { layers: c ? [c] : [], picture: false, veil: [], glow: false }, picture: c === null, blur, radius: 0, borders: [] };
     }
     const ground = groundOf(style);
     const borders = SIDES.flatMap((side) => {

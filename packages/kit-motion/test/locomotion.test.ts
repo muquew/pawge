@@ -1980,6 +1980,53 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(top.state.y).toBeCloseTo(400, 3);
   });
 
+  it('手机页面底部贴着总在最前的标签栏：不沉到它后面只露个头；条的上沿空着就站上去，贴着字就在画外等；条晚一点才出来也挪走', () => {
+    const phone = platform('ground', { x: 0, y: 844, width: 390, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+    const bar = { x: 0, y: 788, width: 390, height: 56 };
+    const at = (shown: boolean, wordsAt: number): PageSnapshot => ({
+      ...createSnapshot({ width: 390, height: 844, platforms: shown ? [phone, platform('tabs', bar, { isFixed: true, climbLeft: false, climbRight: false })] : [phone], walls: [] }),
+      bareText: [{ x: 20, y: 60, width: 340, height: 80 }, { x: 0, y: wordsAt, width: 390, height: 24 }],
+      occluders: shown ? [{ id: id('tabs'), scrollParentId: null, rect: bar, borderRadius: 0, zOrder: 9, alwaysFront: true }] : [],
+    });
+    const run = (first: PageSnapshot, then: PageSnapshot): LocomotionSnapshot => {
+      const vp = viewportFor(first);
+      const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(3), paintBox: { above: 1.32, halfWidth: 0.58 }, params: { climbViewportWalls: false } });
+      l.spawn(first, [], vp);
+      runUntil(l, first, vp, () => false, { maxSec: 5 });
+      return runUntil(l, then, vp, () => false, { maxSec: 5 }).state;
+    };
+    const free = at(true, 300);
+    expect(run(free, free)).toMatchObject({ stance: 'grounded', anchorPlatformId: id('tabs'), y: 788 });
+    const tight = at(true, 740);
+    expect(run(tight, tight).y).toBeGreaterThan(844 + 95);
+    expect(run(at(false, 300), free)).toMatchObject({ stance: 'grounded', anchorPlatformId: id('tabs'), y: 788 });
+    expect(run(at(false, 700), at(true, 740)).y).toBeGreaterThan(844 + 95);
+    // 条自己不算台面（满是图标的浮条）：也不站到它后面的窗口下沿上
+    const only = { ...free, platforms: free.platforms.filter((p) => p.id === phone.id) };
+    const s = run(only, only);
+    expect(s.stance === 'grounded' && s.y > 788 && s.y < 900).toBe(false);
+  });
+
+  it('整页高的侧栏，顶上在窗口外面：点名去也不爬（爬上去就出了画，从底边回来又接着爬）；爬到一半页面滚过去就松手，不爬出画', () => {
+    let top = -720;
+    const snapAt = (): PageSnapshot => createSnapshot({ platforms: [ground, platform('side', { x: 0, y: top, width: 240, height: 2200 }, { climbLeft: false }), platform('shelf', { x: 250, y: 700, width: 500, height: 90 })], walls: [] });
+    const vp = viewportFor(snapAt());
+    const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(3), params: { climbViewportWalls: false } });
+    l.spawn(snapAt(), [], vp);
+    settle(l, snapAt(), vp);
+    expect(l.navigateToPlatform(id('side'))).toBe(false);
+    // 顶上还在画面里时照爬；爬到一半页面往下滚
+    top = 90;
+    l.step(1 / 60, snapAt(), [], vp);
+    expect(l.navigateToPlatform(id('side'))).toBe(true);
+    expect(runUntil(l, snapAt, vp, (s) => s.stance === 'climbing' && s.y < 560, { maxSec: 20 }).ok).toBe(true);
+    top = -400;
+    const after = runUntil(l, snapAt, vp, (s) => s.stance === 'grounded' && s.y > 100 && !s.inTransit, { maxSec: 8 });
+    expect(after.ok).toBe(true);
+    const again = runUntil(l, snapAt, vp, (s) => s.stance === 'climbing' || s.y < 0, { maxSec: 10 });
+    expect(again.ok).toBe(false);
+  });
+
   it('掉出视口底边、可见区里什么也接不住：停在画外等，不一直加速往下掉', () => {
     const words = platform('a', { x: 200, y: 0, width: 600, height: 200 }, { climbLeft: false, climbRight: false });
     const snap = createSnapshot({ platforms: [words], walls: [] });

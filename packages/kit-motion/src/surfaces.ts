@@ -173,7 +173,7 @@ const headroomCache = new WeakMap<ReadonlyArray<Platform>, { h: number; hw: numb
  *   站在紧挨着上一张卡片的台面上，身子盖住那张卡片的下半截），边线正下方断开；卡片从头到脚都包住身子时，只在它两侧的竖边附近断开。
  *   只有顶上一道线的条目、分节（Platform.drawn），看不见的下沿和两侧不算：那儿什么都没有，绕开它就是绕开一个看不见的盒子。
  * - 头顶：离窗口顶边、吸顶页头的下沿不到一个身高的台面也不站，不然只看见两条腿、看不见脸。
- * 视口底边的地面只按字算（宠物是站在窗口下沿上），伸到窗口外面的字也算。左右各让半个身宽再多 4px。
+ * 视口底边的地面只按字算（宠物是站在窗口下沿上），伸到窗口外面的字也算；贴在底部、总在最前的条挡着的那一截也不站。左右各让半个身宽再多 4px。
  * overBoxes：只按字算，身子跨在卡片边上也行（别处实在没有地方时）。
  * 同一份台面数组（感知没重算几何的帧）只算一次。
  */
@@ -191,6 +191,8 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
   const pad = halfWidth + HEADROOM_GAP_PX;
   const headers = headerStack(snapshot);
   const vtop = snapshot.viewport.top ?? 0;
+  // 总盖在宠物前面的条（手机底部的标签栏、一行高的 Cookie 条）：站在窗口下沿上就沉到了它后面，只露个头
+  const bars = snapshot.occluders.filter((o) => o.alwaysFront).map((o) => o.rect);
   const pictures = snapshot.platforms.filter((q) => q.semantic === 'media' && q.perch !== 'never' && isBox(q)).map((q) => q.rect);
   const out = snapshot.platforms.map((p) => {
     if (!standable(p)) return p;
@@ -206,6 +208,7 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
       if (w.of === p || (over ? w.rect.y > top - PEEKING_WORD_PX : bottom > top + 1) || bottom <= head + w.slack) continue;
       cuts.push([w.rect.x - pad, w.rect.x + w.rect.width + pad]);
     }
+    if (p.semantic === 'edge') for (const r of bars) if (r.y < top - HEAD_CUT_PX && r.y + r.height > head + HEAD_CUT_PX) cuts.push([r.x - pad, r.x + r.width + pad]);
     if (p.semantic !== 'edge') {
       if (top >= vtop) {
         if (head + HEAD_CUT_PX < vtop) return p.walkableSegments.length === 0 ? p : { ...p, walkableSegments: [] };

@@ -96,6 +96,25 @@ test.describe('触屏仲裁（蓝图 3.3）', () => {
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => location.hash)).toBe('');
   });
+
+  test('选目标的提示不盖着能选的框：下方有框就挪到上方，上下都有就还在下方', async ({ page }) => {
+    await openFixture(page);
+    const tipTop = (frames: ReadonlyArray<{ readonly y: number; readonly height: number }>): Promise<number> =>
+      page.evaluate(async (list) => {
+        const ac = new AbortController();
+        const done = window.__pawge.stage.pickTarget(list.map((f, i) => ({ id: `t${String(i)}` as never, rect: { x: 0, width: window.innerWidth, ...f }, ok: true as const })), { timeoutMs: 20_000, signal: ac.signal, hint: 'Pick a spot' });
+        const host = document.querySelector('pawge-stage-host');
+        const top = host?.shadowRoot?.querySelector('.pawge-pick-hint')?.getBoundingClientRect().top ?? -1;
+        ac.abort();
+        await done;
+        return top;
+      }, frames);
+    const height = await page.evaluate(() => window.innerHeight);
+    const usual = await tipTop([{ y: 200, height: 60 }]);
+    expect(usual).toBeGreaterThan(height / 2);
+    expect(await tipTop([{ y: height - 160, height: 150 }])).toBeLessThan(100);
+    expect(await tipTop([{ y: 0, height }])).toBe(usual);
+  });
 });
 
 test.describe('画布、帧率与 CSP（蓝图 3.1、3.4、11.4）', () => {

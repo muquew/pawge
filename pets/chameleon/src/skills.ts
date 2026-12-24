@@ -138,7 +138,21 @@ function backdrop(ctx: SkillExecutionContext): Platform | undefined {
   const h = CHAMELEON_CHARACTER.heightPx * ctx.world.viewport.scale;
   const r = platformOf(ctx)?.rect;
   const shared = r && s.x > r.x && s.x < r.x + r.width ? Math.min(s.y, r.y + r.height) - Math.max(s.y - h, r.y) : 0;
-  return shared > h / 2 ? platformOf(ctx) : s.anchorPlatformId === null ? undefined : platformOf(ctx, s.anchorPlatformId);
+  if (shared > h / 2) return platformOf(ctx);
+  const stand = s.anchorPlatformId === null ? undefined : platformOf(ctx, s.anchorPlatformId);
+  // the bottom edge of the window has no colour of its own: the innermost box behind its body, a dark section say
+  return !stand || stand.semantic === 'edge' ? (innermostAt(ctx.world.getSnapshot(), { x: s.x, y: s.y - h / 2 }) ?? stand) : stand;
+}
+
+/** The smallest box around a point */
+function innermostAt(snap: PageSnapshot, at: Point): Platform | undefined {
+  let best: Platform | undefined;
+  for (const p of snap.platforms) {
+    const r = p.rect;
+    if (p.semantic === 'edge' || at.x < r.x || at.x > r.x + r.width || at.y < r.y || at.y > r.y + r.height) continue;
+    if (!best || r.width * r.height < best.rect.width * best.rect.height) best = p;
+  }
+  return best;
 }
 
 /** Asked for by the visitor: how far (in tongue lengths) from the target it may stand when nothing is nearer */

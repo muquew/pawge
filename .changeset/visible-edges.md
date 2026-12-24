@@ -171,3 +171,12 @@
 - A pet out of sight doesn't leave half a speech bubble at the edge of the window.
 - Camouflage in front of the thing it was asked for takes that thing's colour; on the window's bottom edge, the page's.
 - A visitor's Read Stamp on a paragraph that runs on below the window lands after the last line on screen.
+- A photo without a frame on a pure white or black page is no ledge: product shots fade into such a page, and where the
+  picture ends can't be known without reading its pixels. A line, a shadow, a veil or words on it make it one again.
+- Slim bars across the bottom of the window (a phone's tab bar, a cookie strip) are stood on like tall ones; pets no
+  longer wait half hidden behind them. A bar that comes up later takes the pets up with it.
+- Messages that fade out but stay in the page no longer count, and pets make room for ones that fade in.
+- A sidebar whose top is above the window is no longer climbed: a pet that did slid back from the top again and again.
+- Picking a spot: a press on a heading inside an offered card picks the card, and the hint moves to the top of the window
+  when it would cover offered spots at the bottom.
+- Camouflage on the bottom edge of the window takes the colour of the section behind the body.

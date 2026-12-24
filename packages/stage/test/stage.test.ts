@@ -659,6 +659,20 @@ describe('选目标模式（蓝图 5.8）', () => {
     s.stage.dispose();
   });
 
+  it('框里叠着选不了的标题：点标题就是点外面那张卡片；几层都能选时选最里面那层', async () => {
+    const [w, h] = [window.innerWidth, window.innerHeight];
+    const nested = [
+      { id: 'section' as never, rect: { x: 0, y: h * 0.4, width: w, height: h * 0.6 }, ok: true as const },
+      { id: 'card' as never, rect: { x: 20, y: h * 0.5, width: 200, height: 120 }, ok: true as const },
+      { id: 'title' as never, rect: { x: 30, y: h * 0.5 + 10, width: 150, height: 30 }, ok: { reason: '太小了' } },
+    ];
+    const s = makeStage();
+    const p = s.stage.pickTarget(nested, { timeoutMs: 5000, signal: new AbortController().signal });
+    s.root().querySelectorAll<HTMLElement>('.pawge-target')[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 60, clientY: h * 0.5 + 20 }));
+    expect(await p).toBe('card');
+    s.stage.dispose();
+  });
+
   it('键盘：listbox 方向键 + Enter；不可选项跳不过去也选不中', async () => {
     const s = makeStage();
     const p = s.stage.pickTarget(cands, { timeoutMs: 5000, signal: new AbortController().signal });

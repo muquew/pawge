@@ -9,7 +9,7 @@ import type {
   PerceptionStats,
   Rect2D,
 } from '@pawge/contracts';
-import { themeOf } from './classify.js';
+import { isRendered, themeOf } from './classify.js';
 import {
   APP_DOMINANT_AREA,
   APP_MIN_PLATFORMS,
@@ -44,11 +44,11 @@ import {
   SCAN_HURRY_WAIT_MS,
   SCAN_WAIT_MS,
 } from './constants.js';
-import { EdgeProbe, SAMPLE_EVERY, type VisibleEdges } from './edges.js';
+import { EdgeProbe, fullyPainted, SAMPLE_EVERY, type VisibleEdges } from './edges.js';
 import { IdleRunner } from './idle.js';
 import { detectModal, type ModalState } from './modal.js';
 import { clipOf, inkBox, inkRects, intersect, recomputeClip, subtractSpan, translateSubtree, visibleSegments, walkableSegments, type Entity, type Scroller } from './model.js';
-import { Scanner } from './scanner.js';
+import { parentAcrossShadow, Scanner } from './scanner.js';
 import { supportsCompositeAdd } from './shared/waapi.js';
 import { SignalTracker } from './signals.js';
 
@@ -102,6 +102,8 @@ export class DomPerception implements PerceptionController {
   readonly #asked = new WeakSet<Element>();
   readonly #byElement = new WeakMap<Element, Entity>();
   readonly #feet = new WeakMap<Element, Entity>();
+  /** 扫到时已经看不见的，等收尾时淘汰（#forgetGone） */
+  readonly #gone = new Set<Element>();
   readonly #scrollerByElement = new WeakMap<Element, Scroller>();
   readonly #overlays = new Set<Element>();
   readonly #scanner: Scanner;
@@ -243,6 +245,10 @@ export class DomPerception implements PerceptionController {
         }
         if (gone) this.#geomVersion++;
       },
+      unseen: (el, whole) => {
+        if (whole) this.#gone.add(el);
+        else for (const e of [this.#byElement.get(el), this.#feet.get(el)]) if (e && !this.#leases.isFrozen(e.id)) this.#evict(e);
+      },
     });
     this.#idle = new IdleRunner(win, this.#now, (deadline) => this.#idleTask(deadline), () => (this.#hurrying() ? SCAN_HURRY_BUDGET_MS : SCAN_FRAME_BUDGET_MS), () => (this.#hurrying() ? SCAN_HURRY_WAIT_MS : SCAN_WAIT_MS));
     this.#signals = new SignalTracker(win, this.#now);
@@ -364,8 +370,9 @@ export class DomPerception implements PerceptionController {
         if (t instanceof Element) {
           this.#markDirty(t);
           // 一段位移动画（入场时整块滑上来）连同整棵子树一起挪了位置，而子树里的元素尺寸没变、不会触发 ResizeObserver：
-          // 只重测它自己，里面的标题、按钮就一直停在动画途中的位置（手机首页示范窗口里的台面整体偏下 18px）
-          if (t.childElementCount > 0 && movesBoxes(e)) this.#dirtyRoots.add(t);
+          // 只重测它自己，里面的标题、按钮就一直停在动画途中的位置（手机首页示范窗口里的台面整体偏下 18px）。
+          // 淡入淡出、换底色的也重扫：变更记录在动画开头就来了，那会儿它还是透明的（或者还没透明）
+          if (t.childElementCount > 0 ? changes(e, BOX_PROPERTY) || changes(e, LOOK_PROPERTY) : changes(e, LOOK_PROPERTY)) this.#dirtyRoots.add(t);
           this.#edgesMoved = true; // 淡入淡出的浮层
         }
         this.#idle.schedule();
@@ -697,6 +704,12 @@ export class DomPerception implements PerceptionController {
     this.#remeasureAt = done < dirty.length ? this.#remeasureAt + done : 0;
   }
 
+  /** 边看不看得见另说，画面是满的：身子可以从它前面经过，不像四周透明的插图那样要让开 */
+  #isPhoto(e: Entity): boolean {
+    const el = e.ref.deref();
+    return el !== undefined && fullyPainted(el, this.#scanner.styleOf(el));
+  }
+
   /** 站点或访客点过名（registerDynamicElement） */
   #wasAsked(e: Entity): boolean {
     const el = e.ref.deref();
@@ -776,7 +789,25 @@ export class DomPerception implements PerceptionController {
     return out;
   }
 
+  /** 扫到时已经看不见的（淡出后还留在页面里）连同里面的一起淘汰：不等下一整轮，否则宠物一直被一块看不见的东西挡着 */
+  #forgetGone(): void {
+    // 等收尾的工夫里又显出来的不算
+    for (const el of this.#gone) if (isRendered(this.#scanner.styleOf(el))) this.#gone.delete(el);
+    if (this.#gone.size === 0) return;
+    for (const e of this.#entities.values()) {
+      if (this.#leases.isFrozen(e.id)) continue;
+      for (let cur = e.ref.deref() ?? null; cur; cur = parentAcrossShadow(cur)) {
+        if (!this.#gone.has(cur)) continue;
+        this.#evict(e);
+        this.#geomVersion++;
+        break;
+      }
+    }
+    this.#gone.clear();
+  }
+
   #finishPass(): void {
+    this.#forgetGone();
     if (this.#passFresh && this.#scanner.fullDone) {
       this.#passFresh = false;
       // 本轮没再见到的实体（已移除、已远离或不再符合条件）淘汰，回到附近时重新发现
@@ -973,7 +1004,7 @@ export class DomPerception implements PerceptionController {
           ...(p.drawn && !(p.drawn.sides && p.drawn.bottom) ? { drawn: p.drawn } : {}),
           ...(rects.length > (p.ink ? 1 : 0) ? { lines: rects } : {}),
           isFixed: e.fixed,
-          perch: unseen && p.semantic === 'media' ? 'never' : p.perch,
+          perch: unseen && p.semantic === 'media' && !this.#isPhoto(e) ? 'never' : p.perch,
           effectOffset: this.#leases.effectOffset(e.id),
           hostCue: p.hostCue,
           domCapabilities: p.domCapabilities,
@@ -1148,9 +1179,12 @@ export function groundSegments(
 /** 会挪动盒子的过渡属性；动画结束事件不说动了哪些属性，一律当作挪动过 */
 const BOX_PROPERTY = /^(transform|translate|rotate|scale|top|left|right|bottom|inset|margin|padding|width|height|font-size|line-height|letter-spacing)/;
 
-function movesBoxes(e: Event): boolean {
+/** 会让东西出现、消失、变实变透的过渡属性 */
+const LOOK_PROPERTY = /^(opacity|visibility|display|filter|background|clip-path)/;
+
+function changes(e: Event, what: RegExp): boolean {
   const prop = (e as Partial<TransitionEvent>).propertyName;
-  return typeof prop !== 'string' || BOX_PROPERTY.test(prop);
+  return typeof prop !== 'string' || what.test(prop);
 }
 
 /** 顶边落在吸顶页头里、或紧贴在它下面（宠物站上去身子就伸进页头）的那几段不能站 */

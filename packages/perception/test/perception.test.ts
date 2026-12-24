@@ -335,15 +335,17 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect(r.platformOf($('#art'))?.perch).toBe('never');
   });
 
-  it('看得见的都能站：浅灰底、只有描边、只有投影、oklch 底色、照片、外层切了圆角的封面图、不收指针事件的卡片、open shadow 里的卡片', async () => {
+  it('看得见的都能站：浅灰底、只有描边、只有投影、oklch 底色、带底色版块里的照片和切了圆角的封面图、不收指针事件的卡片、open shadow 里的卡片', async () => {
     const PHOTO = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="teal"/></svg>';
     fixture(`
       <div id="grey" style="width:200px;height:50px;margin:12px;background:#f3f4f6"></div>
       <div id="line" style="width:200px;height:50px;margin:12px;border:1px solid #ddd"></div>
       <div id="ring" style="width:200px;height:50px;margin:12px;box-shadow:0 0 0 1px rgba(0,0,0,.2)"></div>
       <div id="ok" style="width:200px;height:50px;margin:12px;background:oklch(0.6 0.2 250)"></div>
-      <img id="photo" style="display:block;object-fit:cover;margin:12px" width="200" height="50" src='${PHOTO}' />
-      <div style="width:200px;height:60px;margin:12px;overflow:hidden;border-radius:10px"><img id="cover" style="display:block" width="200" height="60" src='${PHOTO}' /></div>
+      <div style="background:#f3e9d2;padding:12px 0">
+        <img id="photo" style="display:block;object-fit:cover;margin:12px" width="200" height="50" src='${PHOTO}' />
+        <div style="width:200px;height:60px;margin:12px;overflow:hidden;border-radius:10px"><img id="cover" style="display:block" width="200" height="60" src='${PHOTO}' /></div>
+      </div>
       <div id="inert" style="width:200px;height:50px;margin:12px;background:#234;pointer-events:none"></div>
       <div id="host"></div>`);
     const shadow = $('#host').attachShadow({ mode: 'open' });
@@ -354,6 +356,38 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     const all = ['#grey', '#line', '#ring', '#ok', '#photo', '#cover', '#inert'];
     await r.until(() => all.every((id) => segs(id).length === 1) && (r?.platformOf(inner)?.walkableSegments.length ?? 0) === 1);
     for (const id of all) expect(segs(id).length, id).toBe(1);
+  });
+
+  it('白页面、黑页面上的照片不知道底是不是一个颜色：没有描边、投影就不站；压暗的头图、写着白字的头图照站', async () => {
+    // 网店的商品图：jpg，底和页面一样白
+    const c = document.createElement('canvas');
+    c.width = 300;
+    c.height = 240;
+    const g = c.getContext('2d');
+    if (!g) throw new Error('no 2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, 300, 240);
+    g.fillStyle = '#c2410c';
+    g.fillRect(110, 90, 80, 80);
+    const SHOT = c.toDataURL('image/jpeg');
+    const img = (id: string, css = ''): string => `<img id="${id}" style="display:block;object-fit:cover;margin:16px;${css}" width="300" height="60" src="${SHOT}" />`;
+    const hero = (id: string, bg: string, words: string): string => `<section id="${id}" style="height:60px;margin:16px 0;background:${bg} center / cover">${words}</section>`;
+    fixture(`
+      <div id="ok" style="${CARD}"></div>
+      ${img('bare')}${img('round', 'border-radius:12px')}
+      <div style="width:300px;margin:16px"><img id="shot" style="display:block;object-fit:cover" width="300" height="60" src="${SHOT}" /><div id="caption" style="height:40px;background:#fff"></div></div>
+      ${img('lined', 'border:1px solid #bbb')}
+      ${hero('light', `url(${SHOT})`, '<p style="color:#222">Spring sale</p>')}
+      ${hero('veiled', `linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.5)), url(${SHOT})`, '')}
+      ${hero('lettered', `url(${SHOT})`, '<h2 style="color:#fff;margin:0">Spring sale</h2>')}
+      <div style="background:#000;padding:1px 0;margin-top:16px">${img('night')}</div>
+      <div style="background:#d6e4f0;padding:1px 0">${img('tinted')}</div>`);
+    r = rig();
+    await r.until(() => ['#ok', '#lined', '#veiled', '#lettered', '#tinted'].every((id) => segs(id).length === 1));
+    await r.settle(300);
+    for (const id of ['#bare', '#round', '#shot', '#caption', '#light', '#night']) expect(segs(id), id).toEqual([]);
+    // 照片前面照样能经过：不像插图那样当成字让开
+    expect(r.platformOf($('#bare'))?.perch).toBe('normal');
   });
 
   it('紧挨着的同色版块之间没有边；换了颜色的才有', async () => {
@@ -377,6 +411,51 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect(right()).toBeLessThan(360);
     $('#sheet').style.display = 'none';
     await r.until(() => right() > 600);
+  });
+
+  it('横贯窗口底部的窄条（手机标签栏、一行高的 Cookie 条）：上沿能站，不当成角上的小挂件；圆形的聊天按钮照样让开', async () => {
+    fixture(`
+      <nav id="tabs" style="position:fixed;left:0;right:0;bottom:0;height:56px;background:#fff;border-top:1px solid #ccc;display:flex"><a href="#a">Home</a><a href="#b">Search</a></nav>
+      <button id="chat" style="position:fixed;right:16px;bottom:80px;width:56px;height:56px;border-radius:50%;border:0;background:#4f46e5">?</button>`);
+    r = rig();
+    const s = await r.until(() => segs('#tabs').length === 1);
+    expect(s.occluders.find((o) => o.id === r?.idOf($('#tabs')))?.alwaysFront).toBe(true);
+    const zones = s.avoidZones.map((z) => z.id);
+    expect(zones).toContain(r.idOf($('#chat')));
+    expect(zones).not.toContain(r.idOf($('#tabs')));
+  });
+
+  it('提示淡出后还留在页面里（opacity: 0、连同里面的字）：不再挡着宠物、也不让开它；不用等页面滚动', async () => {
+    const BAR = 'position:fixed;left:0;right:0;bottom:0;height:56px;background:#fff;border-top:1px solid #ccc';
+    for (const how of ['transition', 'at once', 'parent'] as const) {
+      fixture(`
+        <div id="card" style="${CARD}"></div>
+        <div id="wrap" style="${how === 'transition' ? 'transition:opacity 120ms' : ''}"><div id="bar" style="${BAR}${how === 'transition' ? ';transition:opacity 120ms' : ''}"></div></div>
+        <div id="chip" style="position:fixed;left:40px;bottom:180px;width:110px;padding:12px;background:#222;color:#fff${how === 'transition' ? ';transition:opacity 120ms' : ''}">Sent</div>`);
+      r?.dispose();
+      r = rig();
+      const chip = (): boolean => (r?.p.getSnapshot().bareText ?? []).some((q) => q.y > window.innerHeight - 260 && q.x < 200);
+      await r.until((s) => segs('#card').length === 1 && s.occluders.some((o) => o.alwaysFront) && chip());
+      $(how === 'parent' ? '#wrap' : '#bar').style.opacity = '0';
+      $('#chip').style.opacity = '0';
+      await r.until((s) => !s.occluders.some((o) => o.alwaysFront) && !chip());
+      expect(r.platformOf($('#bar')), how).toBeUndefined();
+      expect(r.platformOf($('#chip')), how).toBeUndefined();
+      expect(segs('#card').length, how).toBe(1);
+    }
+  });
+
+  it('提示淡入：动画开头它还是透明的，淡完就认得出（盖在宠物前面的条、要让开的字）', async () => {
+    fixture(`
+      <div id="card" style="${CARD}"></div>
+      <div id="bar" style="position:fixed;left:0;right:0;bottom:0;height:120px;background:#fff;border-top:1px solid #ccc;opacity:0;transition:opacity 300ms"><p style="margin:12px">We use cookies.</p><button>Only needed ones</button></div>
+      <div id="chip" style="position:fixed;left:40px;bottom:180px;width:110px;padding:12px;background:#222;color:#fff;opacity:0;transition:opacity 300ms">Saved</div>`);
+    r = rig();
+    await r.until(() => segs('#card').length === 1);
+    expect(r.p.getSnapshot().occluders.some((o) => o.alwaysFront)).toBe(false);
+    $('#bar').style.opacity = '1';
+    $('#chip').style.opacity = '1';
+    await r.until((s) => s.occluders.some((o) => o.alwaysFront) && (s.bareText ?? []).some((q) => q.y > window.innerHeight - 260 && q.x < 200));
   });
 
   it('按比例缩进框里的图片：框的上沿是空的，不能站', async () => {
@@ -411,7 +490,7 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
 
   it('圆形照片：顶上那一小段弧能站，百分比圆角按元素自己的大小算', async () => {
     const PHOTO = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="160" height="160" fill="teal"/></svg>';
-    fixture(`<img id="face" style="display:block;margin:40px;border-radius:50%" width="160" height="160" src='${PHOTO}' />`);
+    fixture(`<div style="background:#f3e9d2;padding:40px"><img id="face" style="display:block;border-radius:50%" width="160" height="160" src='${PHOTO}' /></div>`);
     r = rig();
     await r.until(() => segs('#face').length === 1);
     const left = $('#face').getBoundingClientRect().left;

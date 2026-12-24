@@ -146,3 +146,8 @@
   section under it. The end is now measured to a few pixels, and boxes that cross an edge between two points are seen.
 - Edges faded out by a CSS mask and boxes made see-through by `filter: opacity()` are no longer ledges.
 - Tongue Tug: a chameleon squeezed between a button and the end of its ledge goes round to the roomier side.
+- The magnifier hops straight onto the code box instead of running down to a far line and back first.
+- “Come here” picks the nearest place where the body covers no words (`LocomotionAdapter.clearGround`, optional), and a pet
+  that is already there hops to show it heard. It then stays for a few seconds instead of walking off at once.
+- A pet jumping from one cell of a table down to the next row is no longer caught by the line of the cell beside it,
+  which sent it to and fro between the two for as long as it wanted to go there.

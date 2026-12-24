@@ -463,6 +463,51 @@ describe('按场合挑姿态与随台面变色', () => {
     pet.unmount();
   });
 
+  it('正走去别处时叫它到脚边：就停在这儿，不接着走去原来那处', async () => {
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills: [], createMind: () => new QuietMind() });
+    const all = createSnapshot();
+    const fw = createFakeWorld({ snapshot: all });
+    await pet.mount(fw.world);
+    await run(pet, fw, 2);
+    const card = all.platforms.find((p) => p.id === entityId('card-a'));
+    if (!card) throw new Error('no card');
+    pet.onDirectorCommand({ type: 'goToPlatform', targetId: card.id }, fw.world);
+    for (let i = 0; i < 600 && fw.lastState().anchorPlatformId !== card.id; i++) await run(pet, fw, 1 / 60);
+    const x = fw.lastState().x ?? 0;
+    expect(Math.abs(x - (card.rect.x + card.rect.width / 2))).toBeGreaterThan(60);
+    expect(pet.onDirectorCommand({ type: 'goToPoint', x, y: card.rect.y }, fw.world)).toBe(true);
+    await run(pet, fw, 3);
+    expect(Math.abs((fw.lastState().x ?? 0) - x)).toBeLessThan(20);
+    pet.unmount();
+  });
+
+  it('叫过来了先陪几秒：大脑这时想去别处也先放一放，过后照去', async () => {
+    let restless = false;
+    class RestlessMind extends BoxMind {
+      override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+        const away = restless && ctx.loco.anchorPlatformId === entityId('card-a') && !ctx.loco.inTransit;
+        return { ...super.step(dt, ctx), decision: away ? { type: 'navigate', targetPlatformId: entityId('ground'), speed: 'walk' } : null };
+      }
+    }
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills: [], createMind: () => new RestlessMind() });
+    const all = createSnapshot();
+    const fw = createFakeWorld({ snapshot: all });
+    await pet.mount(fw.world);
+    await run(pet, fw, 2);
+    const card = all.platforms.find((p) => p.id === entityId('card-a'));
+    if (!card) throw new Error('no card');
+    pet.onDirectorCommand({ type: 'goToPlatform', targetId: entityId('ground') }, fw.world);
+    for (let i = 0; i < 40 && fw.lastState().anchorPlatformId !== entityId('ground'); i++) await run(pet, fw, 0.25);
+    restless = true;
+    expect(pet.onDirectorCommand({ type: 'goToPoint', x: card.rect.x + card.rect.width / 2, y: card.rect.y - 20 }, fw.world)).toBe(true);
+    for (let i = 0; i < 40 && fw.lastState().anchorPlatformId !== card.id; i++) await run(pet, fw, 0.25);
+    await run(pet, fw, 4);
+    expect(fw.lastState().anchorPlatformId).toBe(card.id);
+    for (let i = 0; i < 40 && fw.lastState().anchorPlatformId === card.id; i++) await run(pet, fw, 0.25);
+    expect(fw.lastState().anchorPlatformId).not.toBe(card.id);
+    pet.unmount();
+  });
+
   it('给访客演技能时大脑决定睡下：这一下没采纳，就叫大脑别当自己睡着了', async () => {
     class SleepyMind extends QuietMind {
       woken = 0;

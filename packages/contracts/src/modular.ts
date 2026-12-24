@@ -102,6 +102,11 @@ export interface LocomotionAdapter {
     platformId: EntityId,
     opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined; readonly viaOffscreen?: boolean | undefined; readonly overContent?: boolean | undefined },
   ): boolean;
+  /**
+   * 这一刻它站得下的地方（可选）：快照里每块台面只留身子不压字的那几截。“过来”照着它挑离指针最近的一处；
+   * 照着整条边挑，人走到了，身子却压着字，两秒后又得自己走开。还没有快照时为 null
+   */
+  clearGround?(): PageSnapshot | null;
   /** 访客点名的技能开演了（可选）：到 endOverContent 为止站定不让位，和同伴挤在一起时由同伴走开（不然戏会演到别的台面上去） */
   holdGround?(): void;
   /** 访客点名的技能演完了（可选）：holdGround 到此为止，overContent 的许可也到此为止，还站在压着字的地方就自己挪开。没有许可时什么也不做 */

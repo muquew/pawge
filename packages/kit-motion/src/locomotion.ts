@@ -901,6 +901,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
   }
 
+  clearGround(): PageSnapshot | null {
+    return this.#snap;
+  }
+
   hop(impulseVy?: number, vx?: number): void {
     this.#pendingHop = { vy: impulseVy ?? -560 * Math.sqrt(this.#scale), vx: vx ?? this.#cur.vx };
   }
@@ -1448,6 +1452,21 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
   }
 
+  /**
+   * 这一跳往下落的半路上会不会先碰到别的台面（表格里同一行左右两格的线：从右边一格跳到下一行，要从左边那格的线上掠过）。
+   * 会的话只落在目标上；让半路那条线接住，它从那儿又得绕回右边再跳，一遍遍来回蹦
+   */
+  #caughtOnTheWay(snap: PageSnapshot, vx: number, vy: number, to: Platform): boolean {
+    const s = this.#cur;
+    const g = this.#p.gravityPx * this.#scale;
+    const apex = s.y - (vy * vy) / (2 * g);
+    return snap.platforms.some((p) => {
+      if (p.id === to.id || p.rect.y < apex || p.rect.y >= to.rect.y - 1) return false;
+      const t = (-vy + Math.sqrt(vy * vy + 2 * g * (p.rect.y - s.y))) / g;
+      return segmentAt(p, s.x + vx * t, 1) >= 0;
+    });
+  }
+
   #takeoff(snap: PageSnapshot, step: Extract<PathStep, { kind: 'jump' }>): void {
     const s = this.#cur;
     const to = findPlatform(snap, step.toId);
@@ -1478,7 +1497,9 @@ export class MotionLocomotion implements LocomotionAdapter {
         return;
       }
       s.facing = sol.vx < 0 ? -1 : 1;
+      const caught = this.#caughtOnTheWay(snap, sol.vx, sol.vy, to);
       this.#launch(sol.vx, sol.vy, step.toId, false);
+      if (caught && this.#flight) this.#flight.onlyTarget = true;
       s.squashV += 3; // 起跳拉伸
     }
     this.#path.shift();
@@ -2128,7 +2149,9 @@ export class MotionLocomotion implements LocomotionAdapter {
         // 受控跳跃落到预定台面就继续路径，否则（被挡、被滚走、刚被抛下）重新规划
         if (!(flight?.targetId === best.id && this.#path.length > 0)) {
           this.#path = [];
-          if (!this.#plan(snap)) this.#replan(snap);
+          // 没落在说好的那块上：算一次，落空几回就不去了，不在两块台面之间没完没了地跳
+          if (flight?.targetId != null && flight.targetId !== best.id) nav.replans++;
+          if (nav.replans > MAX_REPLANS || !this.#plan(snap)) this.#replan(snap);
         }
       }
       return;

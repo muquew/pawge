@@ -69,6 +69,25 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     for (const x of climbXs) expect(Math.min(x, vp.width - x)).toBeGreaterThanOrEqual(27);
   });
 
+  it('表格里从右边一格跳到左边下一行：不让半路掠过的那条线接住，又绕回去重跳', () => {
+    // 照着官网文档页的参数表：每一行左右两格各有一条下边线，字占去了线的一头；同伴站在下一行的右头
+    const row = (name: string, x: number, y: number, width: number, seg: readonly [number, number]): ReturnType<typeof platform> =>
+      platform(name, { x, y, width, height: 1 }, { semantic: 'media', climbLeft: false, climbRight: false, walkableSegments: [seg] });
+    const snap = createSnapshot({ platforms: [ground, row('left', 412, 637, 329, [518, 703]), row('right', 741, 637, 431, [842, 1134]), row('below', 412, 711, 329, [528, 703])], walls: [] });
+    const vp = viewportFor(snap);
+    const l = createMotionLocomotion({ heightPx: 64, random: seededRandom(1), paintBox: { above: 1, halfWidth: 0.58 }, params: { climbViewportWalls: false } });
+    standOn(l, snap, 'right');
+    const at = l.getState();
+    const mate = [peer('b', { ...at, x: 682, y: 711, anchorPlatformId: id('below') })];
+    expect(l.navigateToPlatform(id('below'), { anchorRatio: 0.53, viaOffscreen: false })).toBe(true);
+    const ledges: string[] = [];
+    for (let i = 0; i < 60 * 6; i++) {
+      const on = String(l.step(1 / 60, snap, mate, vp).anchorPlatformId);
+      if (on !== 'null' && on !== ledges.at(-1)) ledges.push(on);
+    }
+    expect(ledges).toEqual([id('right'), id('below')]);
+  });
+
   it('不可达目标返回 false；perch: never 的平台拒绝导航', () => {
     // sky 比窗口下沿高出十个身高还多：一大跳也够不着（LEAP_MAX_RISE）
     const snap = createSnapshot({ platforms: [ground, platform('sky', { x: 600, y: 40, width: 100, height: 10 }, { climbLeft: false, climbRight: false }), platform('never', { x: 100, y: 700, width: 100, height: 100 }, { perch: 'never' })], walls: [] });

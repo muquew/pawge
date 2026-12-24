@@ -280,6 +280,29 @@ describe('怕生性格的专属意图', () => {
 });
 
 describe('组装后的像素变色龙', () => {
+  it('叫它过来：去离指针最近、身子又不压字的那一处；已经在那儿了就原地跳一下', async () => {
+    await withSeededRandom(5, async () => {
+      const pet = createChameleon();
+      const title = platform('title', { x: 100, y: 250, width: 330, height: 40 }, { semantic: 'heading', framed: false, walkableSegments: [], climbLeft: false, climbRight: false });
+      const near = platform('near', { x: 100, y: 300, width: 650, height: 2 }, { semantic: 'media' });
+      const next = platform('next', { x: 100, y: 420, width: 400, height: 2 }, { semantic: 'media' });
+      const fw = createFakeWorld({ snapshot: createSnapshot({ viewport: { width: 1280, height: 800 }, platforms: [title, near, next, platform('far', { x: 800, y: 600, width: 300, height: 100 })] }) });
+      await pet.mount(fw.world);
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 2 });
+      const at = { x: 200, y: 310 };
+      expect(pet.onDirectorCommand({ type: 'goToPoint', ...at }, fw.world)).toBe(true);
+      for (let i = 0; i < 24 && fw.lastState().anchorPlatformId !== next.id; i++) await drivePetAsync(pet, fw, { fps: 60, seconds: 0.25 });
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 0.4 });
+      expect(fw.lastState().anchorPlatformId).toBe(next.id);
+      const x = fw.lastState().x ?? 0;
+      expect(Math.abs(x - at.x)).toBeLessThan(30);
+      expect(pet.onDirectorCommand({ type: 'goToPoint', ...at, x }, fw.world)).toBe(true);
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 0.1 });
+      expect(fw.lastState().stance).toBe('airborne');
+      pet.unmount();
+    });
+  });
+
   it('约定台词：初次招呼后说操作提示；进入隐私回避时说“闭眼了”', async () => {
     await withSeededRandom(9, async () => {
       const pet = createChameleon();

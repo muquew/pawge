@@ -61,6 +61,11 @@ const HINT_GIVE_UP_SEC = 40;
 const SLEEP_INSIDE = 0.5;
 /** “过来”：离那一点最近的几块台面挨个试，都上不去就在脚下这块上走过去 */
 const COME_TRIES = 6;
+/** 离最近的那一处这么近就算已经到了 */
+const COME_THERE_PX = 16;
+/** 叫过来了先陪这么几秒，不转身就去忙自己的（大脑的走动、技能、睡觉都先放一放）；路上最多等它这么久 */
+const COME_STAY_SEC = 5;
+const COME_WAIT_SEC = 12;
 /** 初次招呼之后多久说操作提示（秒） */
 export const HINT_AFTER_HELLO_SEC = 4;
 /** 技能演着、刚演完这几秒里不插操作提示：不然演示中途冒出“右键点我”，像在抢戏 */
@@ -88,6 +93,8 @@ export class ModularPet implements PetModule {
   #pose: { pose: string; expression: string | null; remaining: number; asleep?: boolean } | null = null;
   /** 眼下的睡姿是照着哪儿挑的 */
   #bed: { readonly id: EntityId | null; readonly x: number } | null = null;
+  /** 刚被叫过来，还陪多久（秒）、路上还等多久；null 表示没有 */
+  #company: { stay: number; wait: number } | null = null;
   #peekTimer = 0;
   #landTimer = 0;
   #wasAirborne = false;
@@ -197,7 +204,14 @@ export class ModularPet implements PetModule {
     this.#sinceSkill = running !== null ? 0 : this.#sinceSkill + dt;
     const performingForUser = running?.origin === 'user';
     let applied = false;
-    if (decision && !blocked && !performingForUser) {
+    // 刚被叫过来：到了先陪几秒
+    if (this.#company) {
+      if (prev.inTransit || prev.stance !== 'grounded') this.#company.wait -= dt;
+      else this.#company.stay -= dt;
+      if (this.#company.wait <= 0 || this.#company.stay <= 0 || performingForUser || blocked) this.#company = null;
+    }
+    const staying = this.#company !== null && decision?.type !== 'pose';
+    if (decision && !blocked && !performingForUser && !staying) {
       if (running === null || mind.interruptPriority <= SKILL_INTERRUPT_PRIORITY) {
         if (running !== null && decision.type !== 'castSkill') this.#runner.abort();
         this.#apply(decision, snapshot, prev);
@@ -340,8 +354,10 @@ export class ModularPet implements PetModule {
         this.#intent = 'director';
         this.#runner.abort();
         this.#freshen(world);
+        this.#company = { stay: COME_STAY_SEC, wait: COME_WAIT_SEC };
         return this.#comeTo(cmd, world);
       case 'goToPlatform':
+        this.#company = null;
         this.#intent = 'director';
         this.#runner.abort();
         this.#freshen(world);
@@ -372,8 +388,8 @@ export class ModularPet implements PetModule {
   }
 
   /**
-   * 到这一点跟前：先去离它最近、站得上去的台面（在它上下老远的地方光是横着走，等于没过来），就在脚下这块上就走过去。
-   * 睡着的先醒过来，不闭着眼走
+   * 到这一点跟前：去离它最近、站得下的地方（在它上下老远的地方光是横着走，等于没过来）。已经在最近的那一处了，
+   * 就原地跳一下，让人知道它听见了。睡着的先醒过来，不闭着眼走
    */
   #comeTo(at: { readonly x: number; readonly y: number }, world: PetWorld): boolean {
     if (this.#sleeping || this.#pose?.expression === 'sleepy') this.#pose = null;
@@ -382,8 +398,18 @@ export class ModularPet implements PetModule {
       this.#mind.wake?.();
     }
     const here = this.#loco.getState();
-    for (const stand of standsNear(world.getSnapshot(), world.viewport.visible, at).slice(0, COME_TRIES)) {
-      if (stand.id === here.anchorPlatformId) break;
+    const clear = this.#loco.clearGround?.() ?? null;
+    const ground = clear ?? world.getSnapshot();
+    for (const stand of standsNear(ground, world.viewport.visible, at).slice(0, COME_TRIES)) {
+      if (stand.id === here.anchorPlatformId) {
+        const r = ground.platforms.find((p) => p.id === stand.id)?.rect;
+        const x = clear && r ? r.x + r.width * (stand.anchorRatio ?? 0.5) : at.x;
+        if (Math.abs(x - here.x) > COME_THERE_PX * world.viewport.scale && Math.abs(x - at.x) < Math.abs(here.x - at.x)) return this.#loco.moveToPoint(x, { speed: 'run' });
+        // 正要去别处、路过这儿：就停在这儿，原来要去的地方不去了
+        if (here.inTransit) return this.#loco.moveToPoint(here.x);
+        if (here.stance === 'grounded') this.#loco.hop();
+        return true;
+      }
       if (this.#loco.navigateToPlatform(stand.id, { anchorRatio: stand.anchorRatio, speed: 'run' })) return true;
     }
     return this.#loco.moveToPoint(at.x, { speed: 'run' });

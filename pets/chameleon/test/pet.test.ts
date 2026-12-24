@@ -10,6 +10,7 @@ import {
   drivePet,
   drivePetAsync,
   entityId,
+  platform,
   withSeededRandom,
 } from '@pawge/testkit';
 import { DOM_EFFECTS_POLICIES } from '@pawge/vocab';
@@ -200,6 +201,32 @@ describe('六个技能在四档 domEffects 策略下都完整表演', () => {
     for (let t = 0; t < 30 && !st2.done; t += 1 / 30) await fc2.pump(1 / 30);
     await p2;
     expect((fc2.ctx.locomotion as unknown as { log: string[] }).log.some((l) => l.startsWith('navigate:'))).toBe(false);
+  });
+
+  it('吐舌拽按钮：按钮靠着卡片右边、右边退不开，就换到左边去；右边宽敞时留在右边', async () => {
+    const s = createChameleonSkills().find((x) => x.meta.id === 'tongue-pull');
+    if (!s) throw new Error('skill');
+    const button = { x: 220, y: 700, width: 70, height: 40 };
+    const run = async (lineWidth: number): Promise<number> => {
+      const line = platform('line', { x: 30, y: 770, width: lineWidth, height: 2 }, { semantic: 'media' });
+      const fw = createFakeWorld({ snapshot: createSnapshot({ platforms: [line, platform('btn', button, { semantic: 'control' })] }) });
+      const fc = createFakeSkillContext(fw, { allowedTier: 'composite', targetPlatformId: entityId('btn'), origin: 'user' });
+      fc.ctx.locomotion.navigateToPlatform(entityId('line'));
+      fc.ctx.locomotion.moveToPoint(295); // 原来就站在按钮右边
+      const st = { done: false };
+      const p = s.execute(fc.ctx).finally(() => {
+        st.done = true;
+      });
+      let at = NaN;
+      for (let t = 0; t < 30 && !st.done; t += 1 / 30) {
+        await fc.pump(1 / 30);
+        if (Number.isNaN(at) && fc.poses.some((x) => x.pose === 'x-tongueShot')) at = fc.ctx.locomotion.getState().x;
+      }
+      await p;
+      return at;
+    };
+    expect(await run(300)).toBeLessThan(button.x);
+    expect(await run(600)).toBeGreaterThan(button.x + button.width);
   });
 
   it(`拟态定格保持约 ${String(CAMO_HOLD_SEC)} 秒才变回来`, async () => {

@@ -94,10 +94,11 @@ async function approachWithin(ctx: SkillExecutionContext, rangePx: number, slant
   const s = ctx.locomotion.getState();
   const cx = aimAtStart ? startX : p.rect.x + p.rect.width / 2;
   const half = aimAtStart ? 0 : p.rect.width / 2;
-  const side = aimAtStart ? -1 : s.x <= cx ? -1 : 1;
   const rise = Math.max(0, mouthOf(ctx).y - (p.rect.y + p.rect.height));
   const slant = Math.min(Math.max(70, rise * 1.2), Math.sqrt(Math.max(0, (rangePx * 0.9) ** 2 - rise ** 2)));
-  const want = cx + side * (slanted ? half + slant : aimAtStart ? startOff : Math.min(rangePx * 0.55, half + 70));
+  const off = slanted ? half + slant : aimAtStart ? startOff : Math.min(rangePx * 0.55, half + 70);
+  const side = aimAtStart ? -1 : roomierSide(ctx, cx, off, half + HALF_BODY_PX * ctx.world.viewport.scale);
+  const want = cx + side * off;
   const toward = -side;
   if (s.facing === toward && Math.abs(s.x - want) < 60) return;
   if (Math.abs(s.x - cx) <= Math.abs(want - cx) + 12) {
@@ -106,6 +107,22 @@ async function approachWithin(ctx: SkillExecutionContext, rangePx: number, slant
     if (aborted(ctx)) return;
   }
   if (ctx.locomotion.moveToPoint(want, { speed: paceTo(ctx, want) })) await ctx.waitUntilArrived(10);
+}
+
+/**
+ * 站到目标的哪一边：它本来在的那边；那边的台面短得退不开（按钮靠着卡片的右边），就换到宽敞的另一边去。
+ * 硬留在窄的那边，它会贴着按钮、背对着它吐舌头
+ */
+function roomierSide(ctx: SkillExecutionContext, cx: number, off: number, clear: number): -1 | 1 {
+  const s = ctx.locomotion.getState();
+  const near = s.x <= cx ? -1 : 1;
+  const stand = ctx.world.getSnapshot().platforms.find((q) => q.id === s.anchorPlatformId);
+  const seg = stand?.walkableSegments.find(([a, b]) => s.x >= a - 1 && s.x <= b + 1);
+  if (s.stance !== 'grounded' || !seg) return near;
+  const half = HALF_BODY_PX * ctx.world.viewport.scale;
+  const room = (side: -1 | 1): number => Math.min(off, side < 0 ? cx - (seg[0] + half) : seg[1] - half - cx);
+  const far = near < 0 ? 1 : -1;
+  return room(near) >= clear || room(far) <= room(near) ? near : far;
 }
 
 /** Asked for by the visitor: how far (in tongue lengths) from the target it may stand when nothing is nearer */

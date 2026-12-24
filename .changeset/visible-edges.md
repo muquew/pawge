@@ -141,3 +141,8 @@
   kit-motion). The “read” stamp keeps off other words on the same line.
 - A pet asked to perform far across the window gets there even if it was still in the air when asked, and runs.
 - Small logos and icons beside the words of a link or button are kept clear too.
+- A ledge ends where the card on top of it begins. Edges are checked at points some way apart, and the stretch between a
+  visible and a hidden point used to count as visible: a pet could walk behind a dark card along the lower edge of the
+  section under it. The end is now measured to a few pixels, and boxes that cross an edge between two points are seen.
+- Edges faded out by a CSS mask and boxes made see-through by `filter: opacity()` are no longer ledges.
+- Tongue Tug: a chameleon squeezed between a button and the end of its ledge goes round to the roomier side.

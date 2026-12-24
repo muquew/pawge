@@ -76,6 +76,8 @@ const GROUND = GROUND_ID as EntityId;
 const SHIFT_PROBES = 8;
 /** 位置、高度差到这么多才算挪了（亚像素取整不算） */
 const SHIFT_EPS_PX = 0.5;
+/** 别的块盖住一条边至少这么宽才值得专门问一点 */
+const CROSSING_MIN_PX = 8;
 const DOMINANT = 'canvas, iframe, [role="application"], [contenteditable=""], [contenteditable="true"], .monaco-editor, .cm-editor, .ProseMirror, .leaflet-container, .mapboxgl-map, .maplibregl-map';
 
 function percentile(sorted: ReadonlyArray<number>, p: number): number {
@@ -739,7 +741,8 @@ export class DomPerception implements PerceptionController {
       if (!el?.isConnected) continue;
       probe ??= new EdgeProbe(this.#win, (x) => this.#scanner.styleOf(x), this.#scanner.base);
       this.#edgesWaited = 0;
-      const edges = e.foot ? probe.foot(el, clipOf(e.scrollParent), vp, e.edgesProgress, late) : probe.probe(el, clipOf(e.scrollParent), vp, e.platform?.boxed ?? true, e.platform?.climbable === true && e.platform.drawn?.sides !== false, e.edgesProgress, late);
+      const crossing = this.#crossing(e);
+      const edges = e.foot ? probe.foot(el, clipOf(e.scrollParent), vp, crossing, e.edgesProgress, late) : probe.probe(el, clipOf(e.scrollParent), vp, e.platform?.boxed ?? true, e.platform?.climbable === true && e.platform.drawn?.sides !== false, crossing, e.edgesProgress, late);
       if (edges === 'more') return true;
       e.edgesProgress.seen.length = 0;
       e.edgesAt = now;
@@ -758,6 +761,19 @@ export class DomPerception implements PerceptionController {
       this.#geomVersion++;
     }
     return false;
+  }
+
+  /** 从这条边上横穿过去的别的块（盖在大版块下沿上的卡片）：露在这条边上的那一截中间在哪儿 */
+  #crossing(e: Entity): number[] {
+    const { x, y, width } = e.layout;
+    const out: number[] = [];
+    for (const q of this.#entities.values()) {
+      if (q === e || !q.near || q.layout.y >= y - 1 || q.layout.y + q.layout.height <= y + 1 || (q.platform !== null && q.platform.ink !== null)) continue;
+      const a = Math.max(x, q.layout.x);
+      const b = Math.min(x + width, q.layout.x + q.layout.width);
+      if (b - a >= CROSSING_MIN_PX && b - a < width - 1) out.push((a + b) / 2);
+    }
+    return out;
   }
 
   #finishPass(): void {

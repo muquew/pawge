@@ -518,6 +518,58 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     await r.until(() => segs('#shiny').length === 1);
   });
 
+  it('别的卡片盖住的那一截边不能站：看得见的一截刚好到卡片边上为止，窄窄一块盖在当中也断开', async () => {
+    // 浅色的大版块，几张卡片压在它的下沿和下面一段之间（很多网站的首屏都这样）
+    fixture(`
+      <div style="width:400px;position:relative">
+        <header id="hero" style="height:240px;background:#dde8f2"></header>
+        <div id="dark" style="position:absolute;left:70px;top:190px;width:130px;height:120px;background:#000"></div>
+        <div id="slim" style="position:absolute;left:270px;top:200px;width:60px;height:90px;background:#444"></div>
+        <section style="height:300px"></section>
+      </div>`);
+    r = rig();
+    const foot = () => r?.p.getSnapshot().platforms.find((p) => p.id === `${String(r?.idOf($('#hero')))}:foot`)?.walkableSegments ?? [];
+    await r.until(() => foot().length >= 3);
+    await r.settle(200);
+    const left = rectOf($('#hero')).x;
+    const at = foot().map(([a, b]) => [Math.round(a - left), Math.round(b - left)]);
+    expect(at).toHaveLength(3);
+    const near = (got: number | undefined, want: number): void => {
+      expect(Math.abs((got ?? NaN) - want), `${String(got)} ~ ${String(want)}`).toBeLessThanOrEqual(5);
+    };
+    near(at[0]?.[0], 0);
+    near(at[0]?.[1], 70);
+    near(at[1]?.[0], 200);
+    near(at[1]?.[1], 270);
+    near(at[2]?.[0], 330);
+    near(at[2]?.[1], 400);
+    // 看得见的一截不伸进卡片里
+    expect(at[0]?.[1]).toBeLessThanOrEqual(70);
+    expect(at[1]?.[0]).toBeGreaterThanOrEqual(200);
+    // 卡片挪走了，那一截照样能站
+    $('#dark').remove();
+    await r.until(() => foot().length === 2);
+  });
+
+  it('被蒙版淡掉的上沿、被滤镜变透明的框都看不见，不能站；蒙版只淡掉别处的照站', async () => {
+    const box = 'width:340px;height:100px;margin:0 0 40px 40px;background:#2a7;';
+    fixture(`<div style="height:30px"></div>
+      <div id="faded" style="${box}-webkit-mask-image:linear-gradient(transparent 60%,#000 60%);mask-image:linear-gradient(transparent 60%,#000 60%)"></div>
+      <div id="filtered" style="${box}filter:opacity(0)"></div>
+      <div id="badge" style="${box}-webkit-mask-image:radial-gradient(#000 40%,transparent);mask-image:radial-gradient(#000 40%,transparent)"></div>
+      <div id="foot" style="${box}-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)"></div>
+      <div id="belt" style="width:340px;margin-left:40px;-webkit-mask-image:linear-gradient(to right,transparent,#000 20%,#000 80%,transparent);mask-image:linear-gradient(to right,transparent,#000 20%,#000 80%,transparent)"><div id="card" style="height:80px;background:#c40"></div></div>`);
+    r = rig();
+    await r.until(() => segs('#foot').length === 1 && segs('#card').length === 1);
+    await r.settle(300);
+    expect(segs('#faded')).toEqual([]);
+    expect(segs('#filtered')).toEqual([]);
+    expect(segs('#badge')).toEqual([]);
+    // 两头淡出的传送带：中间照站
+    const [a, b] = segs('#card')[0] ?? [0, 0];
+    expect(b - a).toBeGreaterThan(200);
+  });
+
   it('贴着外层上沿的标志图：不另算台面，但记成要让开的字；照片不记。两头是圆的长条没有直边，不能爬', async () => {
     const svg = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="60"><circle cx="40" cy="30" r="20"/></svg>')}`;
     const canvas = document.createElement('canvas');

@@ -25,11 +25,17 @@ const VISIBLE_OVER_PICTURE = 6;
 const PROBE_EVERY_PX = 90;
 const MIN_PROBES = 3;
 const MAX_PROBES = 9;
+/** 相邻两点一处看得见、一处看不见：在中间对半问下去，量到只差这么宽为止。那儿多半是另一块的边（卡片盖住了大版块的下沿） */
+const CUT_WITHIN_PX = 4;
+/** 从边上横穿过去的别的块里最多各加问这么多点 */
+const MAX_CROSSING = 6;
 /** 取点离边多远：外面贴着一点取（上面那块的下边线紧挨着它，也是一道看得见的边），里面在边线以内取 */
 const OUTSIDE_GAP_PX = 1;
 const INSIDE_GAP_PX = 1.5;
 /** 侧边：在这几个高度上取点，多数看得见才算墙 */
 const SIDE_PROBES = [0.25, 0.5, 0.75] as const;
+/** 淡得只剩这么多的图片看不出边 */
+const FAINT = 0.15;
 /** 看不出内容的图片底下按中灰算 */
 const PICTURE_GREY: RGBA = [128, 128, 128, 255];
 
@@ -45,17 +51,21 @@ export interface VisibleEdges {
 /**
  * 一个元素核对到哪一点了。问浏览器“这一点叠着什么”不便宜（低端手机、Safari 上一整个元素要好几毫秒），
  * 一片时间不够就停在这儿，下一片接着问。`key` 是取点的位置：框变了、露出的范围变了就从头来。
+ * `cuts` 是看得见和看不见的分界量到了哪儿（第几点后面 → 靠里、靠外两个位置）。
  * `last` 是上一回问完的答案：框没变时每回只抽查其中三分之一（`turn` 轮着来），有一处变了才整个重问
  */
 export interface ProbeProgress {
   key: string;
   readonly seen: boolean[];
+  readonly cuts: Map<number, { yes: number; no: number }>;
+  /** 这一回已经看过（或刚量完）的分界 */
+  readonly checked: Set<number>;
   last: { readonly key: string; readonly seen: readonly boolean[] } | null;
   turn: number;
 }
 
 export function newProgress(): ProbeProgress {
-  return { key: '', seen: [], last: null, turn: 0 };
+  return { key: '', seen: [], cuts: new Map(), checked: new Set(), last: null, turn: 0 };
 }
 
 /** 再核对时每隔这么多点抽一点 */
@@ -260,6 +270,80 @@ interface Paint {
   readonly picture: Element | null;
 }
 
+/** 蒙版一层：沿着 `dir` 方向，走到百分之几（或几像素）透出多少 */
+interface MaskLayer {
+  readonly dir: 'top' | 'bottom' | 'left' | 'right';
+  readonly stops: ReadonlyArray<{ readonly at: number; readonly px: boolean; readonly alpha: number }>;
+}
+
+/** 旧一点的 Safari 只认带前缀的，不带前缀的读出来是空的 */
+function maskOf(style: Style): string {
+  const m = style.getPropertyValue('mask-image') || style.getPropertyValue('-webkit-mask-image');
+  return m === '' || /^none(?:,\s*none)*$/.test(m) ? '' : m;
+}
+
+const MASK_DIRS: Readonly<Record<string, MaskLayer['dir']>> = { 'to top': 'top', '0deg': 'top', 'to right': 'right', '90deg': 'right', 'to bottom': 'bottom', '180deg': 'bottom', 'to left': 'left', '270deg': 'left' };
+
+/** 横着竖着淡出的蒙版读得出哪儿透、哪儿不透；放射的、斜的、图片的读不出，返回 null */
+export function maskLayers(mask: string): MaskLayer[] | null {
+  const out: MaskLayer[] = [];
+  for (const layer of splitTop(mask)) {
+    const body = /^linear-gradient\((.*)\)$/s.exec(layer)?.[1];
+    if (body === undefined) return null;
+    const parts = splitTop(body);
+    const head = parts[0] ?? '';
+    const turned = /^(?:to |-?[\d.]+(?:deg|rad|turn))/.test(head);
+    const dir = turned ? MASK_DIRS[head] : 'bottom';
+    if (!dir) return null;
+    const stops: Array<{ at: number | null; px: boolean; alpha: number }> = [];
+    for (const part of turned ? parts.slice(1) : parts) {
+      const c = parseColor(part.match(COLOR)?.[0] ?? '');
+      const rest = [...part.replace(COLOR, '').matchAll(/(-?[\d.]+)(%|px)/g)];
+      if (!c || /calc\(/.test(part)) return null;
+      if (rest.length === 0) stops.push({ at: null, px: false, alpha: c[3] / 255 });
+      for (const [, v, unit] of rest) stops.push({ at: Number(v) / (unit === '%' ? 100 : 1), px: unit === 'px', alpha: c[3] / 255 });
+    }
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    if (!first || !last || stops.length < 2) return null;
+    first.at ??= 0;
+    if (last.at === null) [last.at, last.px] = [1, false];
+    // 中间没写位置的色标平均分在前后两个之间；单位混着写就不猜了
+    for (let i = 1; i < stops.length - 1; i++) {
+      const s = stops[i];
+      if (!s || s.at !== null) continue;
+      const a = stops[i - 1];
+      const j = stops.findIndex((q, k) => k > i && q.at !== null);
+      const b = stops[j];
+      if (!a || a.at === null || !b || b.at === null || a.px !== b.px) return null;
+      [s.at, s.px] = [a.at + (b.at - a.at) / (j - i + 1), a.px];
+    }
+    out.push({ dir, stops: stops.map((q) => ({ at: q.at ?? 0, px: q.px, alpha: q.alpha })) });
+  }
+  return out;
+}
+
+/** 蒙版在这一点透出多少；几层叠着的取最不透的那层 */
+function maskAlpha(layers: readonly MaskLayer[], r: DOMRect, x: number, y: number): number {
+  let out = 1;
+  for (const { dir, stops } of layers) {
+    const size = dir === 'top' || dir === 'bottom' ? r.height : r.width;
+    const d = dir === 'top' ? r.bottom - y : dir === 'bottom' ? y - r.top : dir === 'left' ? r.right - x : x - r.left;
+    let a = stops[0]?.alpha ?? 1;
+    let from = -Infinity;
+    for (const q of stops) {
+      const at = Math.max(from, q.px ? q.at : q.at * size);
+      if (d < at) {
+        if (from > -Infinity) a += (q.alpha - a) * ((d - from) / (at - from));
+        break;
+      }
+      [a, from] = [q.alpha, at];
+    }
+    out = Math.min(out, a);
+  }
+  return out;
+}
+
 /** 图片右下左上都画满：照片格式、裁切铺满的、被切了圆角的；四周可能透明的插图、图标不算 */
 export function fullyPainted(el: Element, style: Style): boolean {
   const tag = el.tagName.toUpperCase();
@@ -306,16 +390,33 @@ function paintedBox(el: Element, style: Style, r: DOMRect): { readonly x0: numbe
 
 const SIDES = ['Top', 'Bottom', 'Left', 'Right'] as const;
 
-/** 一格一格的结果连成一段段；两头的格子一直算到画出来的边 `from`、`to`（圆角由台面几何另外缩进） */
-function runsOf(seen: readonly boolean[], x0: number, cell: number, from: number, to: number): Array<[number, number]> {
+/** 沿着一条边从左到右取的点；`own` 是隔一段取一个的那些，其余是为了横穿过去的别的块加问的 */
+interface Row {
+  readonly xs: readonly number[];
+  readonly own: readonly boolean[];
+}
+
+function rowOf(x0: number, x1: number, crossing: readonly number[]): Row {
+  const n = Math.min(MAX_PROBES, Math.max(MIN_PROBES, Math.round((x1 - x0) / PROBE_EVERY_PX)));
+  const cell = (x1 - x0) / n;
+  const all = Array.from({ length: n }, (_, i) => ({ x: x0 + cell * (i + 0.5), own: true }));
+  for (const x of crossing) {
+    if (all.length >= n + MAX_CROSSING) break;
+    if (x > x0 && x < x1 && all.every((p) => Math.abs(p.x - x) > CUT_WITHIN_PX * 2)) all.push({ x, own: false });
+  }
+  all.sort((p, q) => p.x - q.x);
+  return { xs: all.map((p) => p.x), own: all.map((p) => p.own) };
+}
+
+/** 一点一点的结果连成一段段：两头一直算到画出来的边 `from`、`to`（圆角由台面几何另外缩进），中间断在量到的分界上 */
+function runsOf(seen: readonly boolean[], cuts: ProbeProgress['cuts'], from: number, to: number): Array<[number, number]> {
   const runs: Array<[number, number]> = [];
   for (const [i, hit] of seen.entries()) {
     if (!hit) continue;
-    const a = i === 0 ? from : x0 + cell * i;
-    const b = i === seen.length - 1 ? to : x0 + cell * (i + 1);
+    const b = i === seen.length - 1 ? to : (cuts.get(i)?.yes ?? to);
     const last = runs[runs.length - 1];
-    if (last && a - last[1] < 1) last[1] = b;
-    else runs.push([a, b]);
+    if (last && seen[i - 1]) last[1] = b;
+    else runs.push([i === 0 ? from : (cuts.get(i - 1)?.yes ?? from), b]);
   }
   return runs;
 }
@@ -345,6 +446,7 @@ export class EdgeProbe {
   readonly #bodyIsCanvas: boolean;
   readonly #rects = new Map<Element, DOMRect>();
   readonly #opacity = new Map<Element, number>();
+  readonly #masks = new Map<Element, ReadonlyArray<{ readonly el: Element; readonly layers: readonly MaskLayer[] | null }>>();
   readonly #looks = new Map<Element, Look | null>();
   /** 正在核对的那个元素四边的投影 */
   #shadows: { el: Element | null } & Partial<Record<Side, ReturnType<typeof shadowAt>>> = { el: null };
@@ -361,7 +463,8 @@ export class EdgeProbe {
   }
 
   /**
-   * `clip`：祖先裁剪后看得见的范围；`boxed`：扫描时粗算它自己画了框；`sides`：要不要也看两侧。
+   * `clip`：祖先裁剪后看得见的范围；`boxed`：扫描时粗算它自己画了框；`sides`：要不要也看两侧；
+   * `crossing`：别的块横穿这条边的地方（视口坐标），窄窄一块盖在两个取点中间也要问到。
    * 上沿不在画面里时返回 null（这会儿答不出）；每问完一点看一眼 `late`，时间用完返回 'more'，下回带着同一个 `progress` 接着来
    */
   probe(
@@ -370,6 +473,7 @@ export class EdgeProbe {
     vp: { readonly width: number; readonly height: number },
     boxed: boolean,
     sides: boolean,
+    crossing: readonly number[],
     progress: ProbeProgress,
     late: () => boolean,
   ): VisibleEdges | 'more' | null {
@@ -383,31 +487,26 @@ export class EdgeProbe {
     const x0 = Math.max(painted.x0 + inset, clip.x, 0);
     const x1 = Math.min(painted.x1 - inset, clip.x + clip.width, vp.width);
     if (x1 - x0 < 4) return null;
-    const n = Math.min(MAX_PROBES, Math.max(MIN_PROBES, Math.round((x1 - x0) / PROBE_EVERY_PX)));
-    const cell = (x1 - x0) / n;
+    const row = rowOf(x0, x1, crossing);
+    const n = row.xs.length;
     const border = borderOf(style, 'Top')?.width ?? 0;
     const inside = Math.min(r.top + border + INSIDE_GAP_PX, r.top + Math.max(0.5, r.height - 0.5), vp.height - 1);
     const left = sides ? this.#sidePoints(style, r, 'Left', clip, vp) : [];
     const right = sides ? this.#sidePoints(style, r, 'Right', clip, vp) : [];
-    const points: ProbePoint[] = [];
-    for (let i = 0; i < n; i++) {
-      const x = x0 + cell * (i + 0.5);
-      points.push({ side: 'Top', out: { x, y: r.top - OUTSIDE_GAP_PX }, inside: { x, y: inside }, line: { x, y: r.top + 0.5 } });
-    }
-    points.push(...left, ...right);
-    const seen = this.#ask(el, style, points, [x0 - r.left, x1 - r.left, r.width, r.height], progress, late);
-    if (seen === 'more') return 'more';
-    const runs = runsOf(seen.slice(0, n), x0 - r.left, cell, painted.x0 - r.left, painted.x1 - r.left);
-    const hits = seen.slice(0, n).filter(Boolean).length;
+    const at = (x: number): ProbePoint => ({ side: 'Top', out: { x, y: r.top - OUTSIDE_GAP_PX }, inside: { x, y: inside }, line: { x, y: r.top + 0.5 } });
+    const seen = this.#ask(el, style, [...row.xs.map(at), ...left, ...right], [x0 - r.left, x1 - r.left, r.width, r.height, ...row.xs.map((x) => x - r.left)], progress, late);
+    if (seen === 'more' || !this.#cut(el, style, row.xs, seen, at, r.left, progress, late)) return 'more';
+    const runs = runsOf(seen.slice(0, n), progress.cuts, painted.x0 - r.left, painted.x1 - r.left);
+    const hits = row.own.filter((own, i) => own && seen[i]).length;
     // 自己没画框、靠里面的东西显出边来的（表格、插图）：大半条都有才算，零星碰上一根线条的不算
-    if (!boxed && hits < n * 0.6) runs.length = 0;
+    if (!boxed && hits < row.own.filter(Boolean).length * 0.6) runs.length = 0;
     // 自己没画框的两侧要从上到下都看得见：只有一截是里面那张卡片的边，别的地方是空的，爬上去就是爬一堵看不见的墙
     const wall = (from: number, count: number): boolean => seen.slice(from, from + count).filter(Boolean).length >= (boxed ? 2 : Math.max(2, count));
     return { top: runs, left: wall(n, left.length), right: wall(n + left.length, right.length) };
   }
 
   /** 只核对下沿：大图、整段底色的下边缘和下面那一段分得开吗。`top` 里是看得见的那几段下沿 */
-  foot(el: Element, clip: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }, vp: { readonly width: number; readonly height: number }, progress: ProbeProgress, late: () => boolean): VisibleEdges | 'more' | null {
+  foot(el: Element, clip: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }, vp: { readonly width: number; readonly height: number }, crossing: readonly number[], progress: ProbeProgress, late: () => boolean): VisibleEdges | 'more' | null {
     const r = this.#rect(el);
     const style = this.#styleOf(el);
     const painted = paintedBox(el, style, r);
@@ -420,15 +519,46 @@ export class EdgeProbe {
     const x0 = Math.max(painted.x0 + inset, clip.x, 0);
     const x1 = Math.min(painted.x1 - inset, clip.x + clip.width, vp.width);
     if (x1 - x0 < 4) return null;
-    const n = Math.min(MAX_PROBES, Math.max(MIN_PROBES, Math.round((x1 - x0) / PROBE_EVERY_PX)));
-    const cell = (x1 - x0) / n;
+    const { xs } = rowOf(x0, x1, crossing);
     const border = borderOf(style, 'Bottom')?.width ?? 0;
-    const points = Array.from({ length: n }, (_, i): ProbePoint => {
-      const x = x0 + cell * (i + 0.5);
-      return { side: 'Bottom', out: { x, y: r.bottom + OUTSIDE_GAP_PX }, inside: { x, y: r.bottom - border - INSIDE_GAP_PX }, line: { x, y: r.bottom - 0.5 } };
-    });
-    const seen = this.#ask(el, style, points, [x0 - r.left, x1 - r.left, r.width, r.height], progress, late);
-    return seen === 'more' ? 'more' : { top: runsOf(seen, x0 - r.left, cell, painted.x0 - r.left, painted.x1 - r.left), left: false, right: false };
+    const at = (x: number): ProbePoint => ({ side: 'Bottom', out: { x, y: r.bottom + OUTSIDE_GAP_PX }, inside: { x, y: r.bottom - border - INSIDE_GAP_PX }, line: { x, y: r.bottom - 0.5 } });
+    const seen = this.#ask(el, style, xs.map(at), [x0 - r.left, x1 - r.left, r.width, r.height, ...xs.map((x) => x - r.left)], progress, late);
+    if (seen === 'more' || !this.#cut(el, style, xs, seen, at, r.left, progress, late)) return 'more';
+    return { top: runsOf(seen, progress.cuts, painted.x0 - r.left, painted.x1 - r.left), left: false, right: false };
+  }
+
+  /**
+   * 看得见的一截到哪儿为止：相邻两点答案不一样，就在中间对半问下去。只按取点的疏密算会差出大半个身子，
+   * 宠物会沿着大版块的下沿走进盖住它的卡片里。量过的留着，下回只看一眼分界两边还对不对；时间用完返回 false
+   */
+  #cut(el: Element, style: Style, xs: readonly number[], seen: readonly boolean[], at: (x: number) => ProbePoint, left: number, progress: ProbeProgress, late: () => boolean): boolean {
+    const ask = (x: number): boolean => {
+      const p = at(x + left);
+      return this.#differs(el, style, p.side, p.out, p.inside, p.line);
+    };
+    for (let i = 0; i < xs.length - 1; i++) {
+      if (seen[i] === seen[i + 1]) {
+        progress.cuts.delete(i);
+        continue;
+      }
+      const [a, b] = [(xs[i] ?? 0) - left, (xs[i + 1] ?? 0) - left];
+      const fresh = seen[i] ? { yes: a, no: b } : { yes: b, no: a };
+      let cut = progress.cuts.get(i);
+      if (!progress.checked.has(i)) {
+        if (!cut || !ask(cut.yes) || ask(cut.no)) progress.cuts.set(i, (cut = fresh));
+        progress.checked.add(i);
+        if (late()) return false;
+      }
+      if (!cut) continue;
+      while (Math.abs(cut.yes - cut.no) > CUT_WITHIN_PX) {
+        const mid = (cut.yes + cut.no) / 2;
+        if (ask(mid)) cut.yes = mid;
+        else cut.no = mid;
+        if (late()) return false;
+      }
+    }
+    progress.checked.clear();
+    return true;
   }
 
   /**
@@ -436,8 +566,7 @@ export class EdgeProbe {
    * 伪元素不在“某一点叠着哪些元素”里，浏览器不报，单独问一句
    */
   #fadesOut(el: Element, style: Style): boolean {
-    // 旧一点的 Safari 只认带前缀的，读出来是 undefined
-    const masked = (s: Style): boolean => ((s.maskImage as string | undefined) ?? 'none').replace('none', '') !== '';
+    const masked = (s: Style): boolean => maskOf(s) !== '';
     if (masked(style)) return true;
     return ['::before', '::after'].some((pseudo) => {
       const s = this.#win.getComputedStyle(el, pseudo);
@@ -452,8 +581,12 @@ export class EdgeProbe {
     if (progress.key !== key) {
       progress.key = key;
       progress.seen.length = 0;
+      progress.cuts.clear();
+      progress.checked.clear();
     }
     const seen = progress.seen;
+    // 点都问完了、停在量分界那一步的，接着去量
+    if (seen.length === points.length) return seen;
     while (seen.length < points.length) {
       const i = seen.length;
       const known = progress.last?.key === key ? progress.last.seen[i] : undefined;
@@ -502,7 +635,7 @@ export class EdgeProbe {
     const b = this.#paint(inStack, inside.x, inside.y);
     const l = this.#paint(inStack, line.x, line.y);
     const shadow = this.#shadow(el, style, side);
-    const o = this.#fade(el);
+    const o = this.#fade(el) * this.#unmasked(el, inside.x, inside.y);
     // 自己的投影落在外面；外面那点要是被别的东西盖着，投影也看不见
     const under = outStack[0];
     const outside = under === undefined || under.contains(el) ? over(faded(shadow.outer, o), a.color) : a.color;
@@ -560,10 +693,10 @@ export class EdgeProbe {
       if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
       const look = this.#look(e);
       if (!look) continue;
-      const o = this.#fade(e);
+      const o = this.#fade(e) * this.#unmasked(e, x, y);
       if (o <= 0.02) continue;
       put(y - r.top > r.height / 2 ? look.bottom : look.color, o);
-      if (look.picture) {
+      if (look.picture && o >= FAINT) {
         picture = e;
         color = PICTURE_GREY;
       }
@@ -615,9 +748,31 @@ export class EdgeProbe {
   #fade(el: Element): number {
     const known = this.#opacity.get(el);
     if (known !== undefined) return known;
-    const own = Number.parseFloat(this.#styleOf(el).opacity);
-    const o = (Number.isFinite(own) ? own : 1) * (el.parentElement ? this.#fade(el.parentElement) : 1);
+    const style = this.#styleOf(el);
+    const own = Number.parseFloat(style.opacity);
+    const filter = /\bopacity\(([\d.]+)(%?)\)/.exec(style.filter);
+    const o = (Number.isFinite(own) ? own : 1) * (filter ? Math.min(1, Number(filter[1]) / (filter[2] ? 100 : 1)) : 1) * (el.parentElement ? this.#fade(el.parentElement) : 1);
     this.#opacity.set(el, o);
     return o;
+  }
+
+  /** 它和祖先的蒙版在这一点透出多少；读不出来的蒙版当成全遮住：宁可少站一处，不站看不见的边 */
+  #unmasked(el: Element, x: number, y: number): number {
+    let o = 1;
+    for (const m of this.#masksOf(el)) o *= m.layers ? maskAlpha(m.layers, this.#rect(m.el), x, y) : 0;
+    return o;
+  }
+
+  #masksOf(el: Element): ReadonlyArray<{ readonly el: Element; readonly layers: readonly MaskLayer[] | null }> {
+    const known = this.#masks.get(el);
+    if (known) return known;
+    const above = el.parentElement ? this.#masksOf(el.parentElement) : [];
+    const style = this.#styleOf(el);
+    const mask = maskOf(style);
+    // 只铺满自己框的读得出；缩小了、挪了位置的当成读不出
+    const whole = /^(?:auto|100%|cover)/.test(style.getPropertyValue('mask-size') || style.getPropertyValue('-webkit-mask-size') || 'auto');
+    const all = mask === '' ? above : [...above, { el, layers: whole ? maskLayers(mask) : null }];
+    this.#masks.set(el, all);
+    return all;
   }
 }

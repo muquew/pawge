@@ -132,6 +132,15 @@ function onStage(ctx: SkillExecutionContext): boolean {
   return s.stance === 'grounded' && s.offscreenDurationSec === 0 && s.y > vis.y && s.y < vis.y + vis.height;
 }
 
+/** What it blends into: the thing it was asked for if its body is in front of it, or else what it stands on */
+function backdrop(ctx: SkillExecutionContext): Platform | undefined {
+  const s = ctx.locomotion.getState();
+  const h = CHAMELEON_CHARACTER.heightPx * ctx.world.viewport.scale;
+  const r = platformOf(ctx)?.rect;
+  const shared = r && s.x > r.x && s.x < r.x + r.width ? Math.min(s.y, r.y + r.height) - Math.max(s.y - h, r.y) : 0;
+  return shared > h / 2 ? platformOf(ctx) : s.anchorPlatformId === null ? undefined : platformOf(ctx, s.anchorPlatformId);
+}
+
 /** Asked for by the visitor: how far (in tongue lengths) from the target it may stand when nothing is nearer */
 const USER_STRETCH = 1.4;
 
@@ -281,9 +290,8 @@ function camouflage(w: Watch): SkillDefinition {
         await ctx.waitSeconds(frightened ? 0.3 : 0.9);
         if (stopped()) return;
         ctx.setStage('sustain');
-        const p = platformOf(ctx, ctx.locomotion.getState().anchorPlatformId ?? ctx.targetPlatformId);
-        const [r, g, b, a] = p?.surfaceColor ?? [0, 0, 0, 0];
-        // a see-through platform takes the page's background
+        const [r, g, b, a] = backdrop(ctx)?.surfaceColor ?? [0, 0, 0, 0];
+        // a see-through platform, or the bottom edge of the window, takes the page's background
         const rgb: readonly [number, number, number] = a > 0.2 ? [r, g, b] : ctx.world.viewport.theme === 'dark' ? [32, 33, 36] : [246, 246, 244];
         fx.sound('chirp', 0.35);
         ctx.setPoseAndExpr('x-camoFreeze', 'x-sneaky');

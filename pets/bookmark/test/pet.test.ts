@@ -197,9 +197,9 @@ describe('六个技能在四档 domEffects 策略下都完整表演', () => {
   }
 });
 
-describe('划线和放大镜只在它走到那段字跟前时才画', () => {
-  for (const id of ['highlight', 'magnifier'] as const) {
-    it(`${id}：走不到跟前（没有路、被滚走）就不画，不在离它很远的地方自己冒出来`, async () => {
+describe('划线和放大镜不在没有它的地方自己冒出来', () => {
+  for (const [id, why] of [['highlight', 'auto'], ['magnifier', 'auto'], ['highlight', 'away'], ['magnifier', 'away']] as const) {
+    it(`${id}：${why === 'auto' ? '它自己想演、走不到跟前（没有路、被滚走）就不画' : '访客点的，可它人在画外、进不来，也不画'}`, async () => {
       const snap = createSnapshot();
       const fw = createFakeWorld({ snapshot: snap });
       const s = createBookmarkSkills().find((x) => x.meta.id === id);
@@ -207,9 +207,10 @@ describe('划线和放大镜只在它走到那段字跟前时才画', () => {
       if (!s) return;
       const target = s.scoreSuitability(snap, createFakeSkillContext(fw).ctx.locomotion.getState()).targetId;
       expect(target).not.toBeNull();
-      const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: target, origin: 'user' });
-      // 够不着：导航不接单，宠物一直站在视口底边那头
-      Object.assign(fc.ctx.locomotion, { navigateToPlatform: () => false });
+      const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: target, origin: why === 'auto' ? 'auto' : 'user' });
+      // 够不着：导航不接单，宠物一直站在视口底边那头（或者画外）
+      const state = fc.ctx.locomotion.getState.bind(fc.ctx.locomotion);
+      Object.assign(fc.ctx.locomotion, { navigateToPlatform: () => false, ...(why === 'away' ? { getState: () => ({ ...state(), y: fw.world.viewport.height + 200, offscreenDurationSec: 3 }) } : {}) });
       const st = { done: false };
       const p = s.execute(fc.ctx).finally(() => {
         st.done = true;
@@ -275,7 +276,7 @@ describe('读完盖章：访客点名的是一个大标题', () => {
     const right = platform('right', { x: 292, y: 500, width: 190, height: 50 }, { semantic: 'control' });
     const snap = createSnapshot({ platforms: [title, left, right] });
     const fw = createFakeWorld({ snapshot: snap });
-    Object.assign(fw.sandbox, { textLines: () => [{ x: 100, y: 200, width: 340, height: 80 }, { x: 100, y: 280, width: 200, height: 80 }] });
+    Object.assign(fw.world.domSandbox, { textLines: () => [{ x: 100, y: 200, width: 340, height: 80 }, { x: 100, y: 280, width: 200, height: 80 }] });
     const s = createBookmarkSkills().find((x) => x.meta.id === 'stamp');
     if (!s) throw new Error('stamp');
     const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: title.id, origin });
@@ -302,6 +303,79 @@ describe('读完盖章：访客点名的是一个大标题', () => {
     expect(await run(['left'])).toEqual({ on: entityId('left'), sealed: true });
     expect((await run(['left'], 'auto')).sealed).toBe(false);
   });
+});
+
+describe('读完盖章：访客点的那段字下半截在窗口外面', () => {
+  it('盖在看得见的最后一行末尾，不盖到窗口底下去', async () => {
+    const base = createSnapshot();
+    const bottom = base.viewport.height;
+    const words = platform('words', { x: 300, y: bottom - 70, width: 400, height: 200 }, { semantic: 'text' });
+    const line = platform('line', { x: 60, y: bottom - 200, width: 700, height: 2 }, { semantic: 'media' });
+    const fw = createFakeWorld({ snapshot: createSnapshot({ platforms: [words, line] }) });
+    Object.assign(fw.world.domSandbox, { textLines: () => [0, 1, 2, 3, 4].map((i) => ({ x: 300, y: bottom - 70 + i * 40, width: 260, height: 28 })) });
+    const s = createBookmarkSkills().find((x) => x.meta.id === 'stamp');
+    if (!s) throw new Error('stamp');
+    const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: words.id, origin: 'user' });
+    fc.ctx.locomotion.navigateToPlatform(line.id);
+    // 把印记真的画出来，看墨落在哪几行像素上
+    let ink: ReadonlyArray<number> = [];
+    const c = Object.assign(document.createElement('canvas'), { width: 1280, height: bottom + 200 }).getContext('2d');
+    if (!c) throw new Error('canvas');
+    const spawn = fc.ctx.spawnDecal.bind(fc.ctx);
+    const ctx = {
+      ...fc.ctx,
+      spawnDecal: (d: Parameters<typeof spawn>[0]) => {
+        d.render(c, words.rect, 1, 1);
+        const px = c.getImageData(0, 0, c.canvas.width, c.canvas.height).data;
+        ink = Array.from({ length: c.canvas.height }, (_, y) => y).filter((y) => Array.from({ length: c.canvas.width }, (_, x) => px[(y * c.canvas.width + x) * 4 + 3] ?? 0).some((v) => v > 40));
+        return spawn(d);
+      },
+    };
+    const st = { done: false };
+    const p = s.execute(ctx).finally(() => {
+      st.done = true;
+    });
+    for (let t = 0; t < 30 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+    await p;
+    expect(fc.stages).toContain('resolve');
+    expect(ink.length).toBeGreaterThan(8);
+    expect(ink.at(-1)).toBeLessThanOrEqual(bottom);
+  });
+});
+
+describe('访客点了一段前后左右都没处站的字：隔着一段距离用丝带演，不是什么也不演', () => {
+  /** 字在上头，唯一能站的是老远的一条线。返回演到了哪几步、站在哪儿、留了几个印子 */
+  async function run(skillId: string, origin: 'user' | 'auto'): Promise<{ stages: ReadonlyArray<string>; on: string | null; marks: number }> {
+    const words = platform('words', { x: 700, y: 120, width: 300, height: 60 }, { semantic: 'text' });
+    const line = platform('line', { x: 60, y: 520, width: 360, height: 2 }, { semantic: 'media' });
+    const fw = createFakeWorld({ snapshot: createSnapshot({ platforms: [words, line] }) });
+    Object.assign(fw.world.domSandbox, { textLines: () => [{ x: 700, y: 120, width: 290, height: 28 }, { x: 700, y: 150, width: 180, height: 28 }] });
+    const s = createBookmarkSkills().find((x) => x.meta.id === skillId);
+    if (!s) throw new Error(skillId);
+    const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: words.id, origin });
+    const go = fc.ctx.locomotion.navigateToPlatform.bind(fc.ctx.locomotion);
+    go(line.id);
+    Object.assign(fc.ctx.locomotion, { navigateToPlatform: (...args: Parameters<typeof go>) => args[0] === line.id && go(...args), moveToPoint: () => false });
+    const st = { done: false };
+    const p = s.execute(fc.ctx).finally(() => {
+      st.done = true;
+    });
+    for (let t = 0; t < 40 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+    await p;
+    expect(st.done).toBe(true);
+    expect(fc.liveLayers.size).toBe(0);
+    return { stages: fc.stages, on: fc.ctx.locomotion.getState().anchorPlatformId, marks: fc.decals.length };
+  }
+
+  for (const id of ['stamp', 'highlight', 'magnifier']) {
+    it(`${id}：访客要的演完整；它自己想演的不隔这么远演`, async () => {
+      const asked = await run(id, 'user');
+      expect(asked.stages).toEqual(['approach', 'windup', 'sustain', 'resolve']);
+      expect(asked.on).toBe(entityId('line'));
+      if (id !== 'magnifier') expect(asked.marks).toBeGreaterThan(0);
+      expect((await run(id, 'auto')).stages).not.toContain('sustain');
+    });
+  }
 });
 
 describe('放大镜：宠物本来就站在那块代码框上', () => {

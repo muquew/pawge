@@ -1,6 +1,6 @@
 import { entityId, withPlatform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { FOLD_BLEED_PX, LENS_GRIP, MAGNIFY, Spring, drawDecal, elasticStyle, foldClipPath, pickTarget } from '../src/index.js';
+import { FOLD_BLEED_PX, LENS_GRIP, MAGNIFY, Spring, drawDecal, elasticStyle, foldClipPath, lensRadius, pickTarget } from '../src/index.js';
 import { effectRig, num, richSnapshot, transformsOf } from './effects-helpers.js';
 
 const CLEAN = (r: ReturnType<typeof effectRig>): void => {
@@ -294,6 +294,14 @@ describe('LensMagnifier（lens）', () => {
     expect(r.maxInk).toBeGreaterThan(20);
     const g = effectRig('composite', 'glass');
     expect((await g.play((fx) => fx.magnify())).tier).toBe('pose');
+  });
+});
+
+describe('镜片多大（lensRadius）', () => {
+  it('跟着目标走，但不比拿镜子的宠物大：对着一整张卡片也不把它自己盖住', () => {
+    expect(lensRadius({ x: 0, y: 0, width: 300, height: 60 })).toBe(27);
+    expect(lensRadius({ x: 0, y: 0, width: 900, height: 700 })).toBeLessThanOrEqual(48);
+    expect(lensRadius({ x: 0, y: 0, width: 300, height: 10 })).toBe(16);
   });
 });
 

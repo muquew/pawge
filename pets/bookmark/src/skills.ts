@@ -10,7 +10,7 @@
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, Rect2D, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
 import { wordRects } from '@pawge/kit-motion';
-import { bubbleAnchor, createSkillEffects, goToStand, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, type VerbEffects } from '@pawge/kit-skills';
+import { bubbleAnchor, createSkillEffects, goToStand, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, standsNear, type VerbEffects } from '@pawge/kit-skills';
 import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
@@ -77,8 +77,6 @@ const CLOSE_BELOW = 1;
 const REACH_SIDE = 1.2;
 /** Work on one spot of the words (the seal after the last word): within this many body heights of it, either side */
 const REACH_SPOT = 1.4;
-/** Asked for by the visitor on words with nothing nearer to stand on (a big headline): stamped from this far, not left undone */
-const REACH_SPOT_ASKED = 3;
 
 /**
  * With nowhere clear to stand under the words yet (their card has only just scrolled in or opened), look again: this
@@ -110,7 +108,8 @@ async function standBelow(ctx: SkillExecutionContext, p: Platform, ratio: number
     const snap = ctx.world.getSnapshot();
     // inside the card (demo scene) the words are in: never from the card next door
     const scene = sceneAround(snap, r);
-    const all = snap.platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.y >= r.y + r.height - 2 && q.rect.y <= r.y + r.height + REACH_BELOW * h && q.rect.x < r.x + r.width && q.rect.x + q.rect.width > r.x);
+    const vis = ctx.world.viewport.visible;
+    const all = snap.platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.y <= vis.y + vis.height && q.rect.y >= r.y + r.height - 2 && q.rect.y <= r.y + r.height + REACH_BELOW * h && q.rect.x < r.x + r.width && q.rect.x + q.rect.width > r.x);
     const mine = all.filter((q) => scene === null || (q.id !== scene.id && rectInside(scene.rect, q.rect)));
     // nearest to the spot it works on: of two buttons side by side under a headline, the one under the end of it
     const far = (q: Platform): number => q.rect.y + Math.max(0, q.rect.x - wantX, wantX - (q.rect.x + q.rect.width));
@@ -140,7 +139,7 @@ async function standBelow(ctx: SkillExecutionContext, p: Platform, ratio: number
  * its feet across the target's width and within about a body height of its box. A highlight or a lens drawn while
  * the pet stands somewhere else reads as the page doing it by itself.
  */
-function inReach(ctx: SkillExecutionContext, p: Platform, nearX?: number, spot: number = REACH_SPOT): boolean {
+function inReach(ctx: SkillExecutionContext, p: Platform, nearX?: number): boolean {
   const s = ctx.locomotion.getState();
   const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
   const r = p.rect;
@@ -153,14 +152,47 @@ function inReach(ctx: SkillExecutionContext, p: Platform, nearX?: number, spot: 
     const a = snap.platforms.find((q) => q.id === s.anchorPlatformId);
     if (!a || a.rect.x >= r.x + r.width || a.rect.x + a.rect.width <= r.x) return false;
   }
-  if (nearX !== undefined && Math.abs(s.x - nearX) > h * spot) return false;
+  if (nearX !== undefined && Math.abs(s.x - nearX) > h * REACH_SPOT) return false;
   return s.x > r.x - h * REACH_SIDE && s.x < r.x + r.width + h * REACH_SIDE && s.y > r.y - h * 0.8 && s.y < r.y + r.height + h * REACH_BELOW + 2;
 }
 
 /** After the approach: close enough to work on the target (on `nearX` of it, if given)? If not, nothing is drawn: it couldn't get there. */
 function reach(ctx: SkillExecutionContext, nearX?: number): boolean {
   const p = platformOf(ctx);
-  return !ctx.signal.aborted && p !== undefined && inReach(ctx, p, nearX, ctx.origin === 'user' ? REACH_SPOT_ASKED : REACH_SPOT);
+  return !ctx.signal.aborted && p !== undefined && inReach(ctx, p, nearX);
+}
+
+/** How far its ribbon stretches from its hand to what it works on (body heights) */
+const RIBBON_REACH = 4.5;
+
+/** On its feet, where the visitor can see it */
+function inSight(ctx: SkillExecutionContext): boolean {
+  const s = ctx.locomotion.getState();
+  const vis = ctx.world.viewport.visible;
+  return s.stance === 'grounded' && s.offscreenDurationSec === 0 && s.y > vis.y && s.y <= vis.y + vis.height;
+}
+
+/**
+ * The visitor picked this very spot and there is nothing to stand on beside it (a paragraph in the middle of a page):
+ * it does it from a distance, with its ribbon, rather than not at all. Further away than the ribbon looks right, it
+ * goes to the nearest place first where its body covers no words. False if it is out of sight, or acts on its own.
+ */
+async function fromAfar(ctx: SkillExecutionContext, at: { readonly x: number; readonly y: number }): Promise<boolean> {
+  if (ctx.origin !== 'user' || aborted(ctx)) return false;
+  const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
+  const s = ctx.locomotion.getState();
+  if (!inSight(ctx) || Math.hypot(s.x - at.x, s.y - h - at.y) > h * RIBBON_REACH) {
+    const vis = ctx.world.viewport.visible;
+    await goToStand(ctx, standsNear(ctx.locomotion.clearGround?.() ?? ctx.world.getSnapshot(), vis, at).slice(0, 8), 10);
+  }
+  return !aborted(ctx) && inSight(ctx);
+}
+
+/** The middle of the part of the target on screen */
+function middleOf(ctx: SkillExecutionContext, p: Platform): { x: number; y: number } {
+  const vis = ctx.world.viewport.visible;
+  const mid = (a: number, b: number, lo: number, hi: number): number => (Math.max(a, lo) + Math.min(b, hi)) / 2;
+  return { x: mid(p.rect.x, p.rect.x + p.rect.width, vis.x, vis.x + vis.width), y: mid(p.rect.y, p.rect.y + p.rect.height, vis.y, vis.y + vis.height) };
 }
 
 /** Common frame: make the effectors, check for abort between stages, release in finally. */
@@ -296,6 +328,19 @@ export function sealSpot(box: Rect2D, lines: ReadonlyArray<Rect2D>, label?: stri
   return { at: { x: box.x + Math.max(box.width / 2, box.width - r - 2), y: box.y + Math.max(box.height / 2, box.height - r - 2) }, radius };
 }
 
+/**
+ * The words of the target the visitor can see: a paragraph running on below the window ends, for the stamp, at the last
+ * line on screen. Stamped after the last word of all, the seal would land where nobody sees it.
+ */
+function wordsShown(ctx: SkillExecutionContext, p: Platform): { readonly box: Rect2D; readonly lines: ReadonlyArray<Rect2D> } {
+  const lines = ctx.world.domSandbox.textLines?.(p.id) ?? [];
+  const vis = ctx.world.viewport.visible;
+  const end = vis.y + vis.height;
+  const shown = lines.filter((l) => l.y >= vis.y && l.y + l.height <= end);
+  if (ctx.origin !== 'user' || shown.length === 0 || shown.length === lines.length || p.rect.y + p.rect.height <= end) return { box: p.rect, lines };
+  return { box: { ...p.rect, height: Math.max(...shown.map((l) => l.y + l.height)) + 2 - p.rect.y }, lines: shown };
+}
+
 /** Something else is written where the seal would land (another cell of the same row, a small label beside the words) */
 function overOthers(snap: PageSnapshot, own: Platform, seal: SealSpot): boolean {
   const halfW = seal.label === undefined ? seal.radius : labelSealWidth(seal.label, seal.radius * 2) / 2;
@@ -324,7 +369,8 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         // a column away from the stomp reads as the page doing it by itself
         const label = ctx.world.i18n.t('skill.stamp.seal');
         const p0 = platformOf(ctx);
-        const spot = p0 ? sealSpot(p0.rect, ctx.world.domSandbox.textLines?.(p0.id) ?? [], label) : null;
+        const words = p0 ? wordsShown(ctx, p0) : null;
+        const spot = words ? sealSpot(words.box, words.lines, label) : null;
         // by itself it only stamps where there is a blank to stamp in, never the last letters of a name
         if (ctx.origin === 'auto' && p0 && spot && (spot.onWords === true || overOthers(ctx.world.getSnapshot(), p0, spot))) return;
         const sealX = spot?.at.x;
@@ -332,15 +378,19 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         if (stopped()) return;
         // where it got to: the seal slides along the blank after the last word towards it (the floor under the words
         // can be cut where its body would cover them, so it may stand past the end of the paragraph)
-        const stood = ctx.locomotion.getState().x;
+        let stood = ctx.locomotion.getState().x;
         // but not onto something else written in that blank
         const sealOn = (q: Platform): SealSpot => {
-          const lines = ctx.world.domSandbox.textLines?.(q.id) ?? [];
-          const slid = sealSpot(q.rect, lines, label, stood);
-          return overOthers(ctx.world.getSnapshot(), q, slid) ? sealSpot(q.rect, lines, label) : slid;
+          const { box, lines } = wordsShown(ctx, q);
+          const slid = sealSpot(box, lines, label, stood);
+          return overOthers(ctx.world.getSnapshot(), q, slid) ? sealSpot(box, lines, label) : slid;
         };
         const near = p0 ? sealOn(p0) : null;
-        if (!reach(ctx, near?.at.x ?? sealX)) return;
+        const afar = !reach(ctx, near?.at.x ?? sealX);
+        if (afar) {
+          if (!near || !(await fromAfar(ctx, near.at))) return;
+          stood = ctx.locomotion.getState().x;
+        }
         ctx.setStage('windup');
         ctx.setPoseAndExpr('read', 'focused');
         await ctx.waitSeconds(0.8);
@@ -350,12 +400,23 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         await ctx.waitSeconds(0.4);
         if (stopped()) return;
         ctx.setStage('sustain');
-        ctx.setPoseAndExpr('stomp', 'joy');
-        await ctx.waitForMarker('footDown', 0.8);
-        if (stopped()) return;
         const p = platformOf(ctx);
         const seal = p ? sealOn(p) : null;
+        let back: (() => Promise<void>) | null = null;
+        if (afar && p && seal) {
+          // too far for its foot: the ribbon carries the seal over
+          ctx.world.bubble.hide();
+          ctx.setPoseAndExpr('wave', 'joy');
+          back = flingRibbon(ctx, fx, p, seal.at);
+          await ctx.waitSeconds(FLING_SEC);
+        } else {
+          ctx.setPoseAndExpr('stomp', 'joy');
+          await ctx.waitForMarker('footDown', 0.8);
+        }
+        if (stopped()) return;
         await fx.mark({ kind: 'stamp', drawSec: 0.3, ttlSec: 12, color: STAMP_INK, ...(seal ? { at: seal.at, radiusPx: seal.radius, label: seal.label } : {}) });
+        if (stopped()) return;
+        await back?.();
         if (stopped()) return;
         ctx.setStage('resolve');
         // hands on hips, chest out
@@ -423,9 +484,6 @@ const HIGHLIGHT_PX_PER_SEC = 240;
 const RIBBON_CORAL = '#EA6B58';
 const RIBBON_INK = '#3C3633';
 const RIBBON_NIB = 'rgba(255, 214, 64, 0.95)';
-
-/** How far its ribbon stretches from its hand to a line (body heights) */
-const RIBBON_REACH = 4.5;
 
 /** On its feet and in sight, with a line of the target within its ribbon's reach (or no line boxes: then as reach()). */
 function ribbonReach(ctx: SkillExecutionContext): boolean {
@@ -539,6 +597,31 @@ function reachRibbon(ctx: SkillExecutionContext, fx: VerbEffects, p: Platform, l
   }, true);
 }
 
+/** The ribbon shoots out to a spot, and back again (seconds each way) */
+const FLING_SEC = 0.28;
+
+/** Its ribbon shot out from its raised hand to a spot on the target, where it stays until called back. */
+function flingRibbon(ctx: SkillExecutionContext, fx: VerbEffects, p: Platform, at: { readonly x: number; readonly y: number }): () => Promise<void> {
+  const rel = { x: at.x - p.rect.x, y: at.y - p.rect.y };
+  const clock = ctx.world.clock;
+  let t0 = clock.now();
+  let out = true;
+  const off = stretchRibbon(ctx, fx, () => {
+    const r = fx.rectOf(p.id);
+    if (!r) return null;
+    const left = Math.pow(1 - clamp((clock.now() - t0) / 1000 / FLING_SEC, 0, 1), 3);
+    const k = out ? 1 - left : left;
+    const hand = raisedHand(ctx);
+    return { x: hand.x + (r.x + rel.x - hand.x) * k, y: hand.y + (r.y + rel.y - hand.y) * k };
+  }, false);
+  return async () => {
+    out = false;
+    t0 = clock.now();
+    await ctx.waitSeconds(FLING_SEC);
+    off();
+  };
+}
+
 /** Highlighter: when you stop on a paragraph to read it closely, sweeps its ribbon along a line, leaving yellow. */
 function highlight(reader: ReaderWatch): SkillDefinition {
   const isText = semanticIs('text');
@@ -556,7 +639,10 @@ function highlight(reader: ReaderWatch): SkillDefinition {
         await approach(ctx, 'below', 0.1);
         // its ribbon stretches: close enough is a line within its reach from where it stands (in sight, on its feet),
         // not only right above it
-        if (stopped() || !ribbonReach(ctx)) return;
+        if (stopped()) return;
+        const p0 = platformOf(ctx);
+        if (!ribbonReach(ctx) && !(p0 && (await fromAfar(ctx, middleOf(ctx, p0))))) return;
+        if (stopped()) return;
         ctx.setStage('windup');
         call(ctx, 'skill.highlight.call');
         ctx.setPoseAndExpr('look', 'x-squint');
@@ -620,7 +706,11 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
       try {
         ctx.setStage('approach');
         await approach(ctx, 'below', 0.3);
-        if (stopped() || !reach(ctx)) return;
+        if (stopped()) return;
+        const p0 = platformOf(ctx);
+        const afar = !reach(ctx);
+        if (afar && !(p0 && (await fromAfar(ctx, middleOf(ctx, p0))))) return;
+        if (stopped()) return;
         ctx.setStage('windup');
         call(ctx, 'skill.magnifier.call');
         ctx.setPoseAndExpr('x-adjustClip', 'curious');
@@ -629,8 +719,8 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
         ctx.setStage('sustain');
         // 镜片在它头顶那一截来回扫（缺省路径），不跑到宽代码块的另一头去
         const p = platformOf(ctx);
-        if (p && outOfHand(ctx, p)) {
-          // the words are further up than the handle is long: its ribbon holds the handle, or the lens would float there
+        if (p && (afar || outOfHand(ctx, p))) {
+          // the words are further away than the handle is long: its ribbon holds the handle, or the lens would float there
           ctx.world.bubble.hide();
           ctx.setPoseAndExpr('wave', 'x-squint');
           let grip: { x: number; y: number } | null = null;

@@ -585,6 +585,52 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect(b - a).toBeGreaterThan(200);
   });
 
+  it('用投影描的一圈边（0 0 0 2px）和框里同一个颜色：照样站得上；罩住整个窗口的投影、和页面同色的一圈不算', async () => {
+    fixture(`<div style="height:20px"></div>
+      <div id="ring" style="${CARD};border:0;background:#1b1916;box-shadow:0 0 0 2px #1b1916"></div>
+      <div id="glow" style="${CARD};margin-top:60px;border:0;background:#1b1916 radial-gradient(60% 46% at 50% 66%,rgba(255,255,255,.1),transparent 70%);box-shadow:0 0 0 1.5px #16130f,6px 6px 0 1.5px #16130f"></div>
+      <div id="ghost" style="${CARD};margin-top:60px;border:0;background:#fff;box-shadow:0 0 0 2px #fff"></div>`);
+    r = rig();
+    await r.settle(500);
+    const wide = (id: string): number => (r?.p.getSnapshot().platforms.find((q) => q.id === r?.idOf($(id)))?.walkableSegments ?? []).reduce((n, [a, b]) => n + b - a, 0);
+    expect(wide('#ring')).toBeGreaterThan(100);
+    expect(wide('#glow')).toBeGreaterThan(100);
+    expect(wide('#ghost')).toBe(0);
+  });
+
+  it('光晕（放射渐变、虚化的色块）到边上已经淡没了：四条边都不能站、不能爬；画到边上的渐变照站看得见的那一截', async () => {
+    const box = 'width:340px;height:240px;margin:0 0 60px 30px;';
+    const svg = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 240"><ellipse cx="170" cy="180" rx="90" ry="40" fill="#fc0"/></svg>')}`;
+    fixture(`<div style="height:20px"></div>
+      <div id="glow" style="${box}background:radial-gradient(circle,rgba(90,80,250,.45),transparent 70%)"></div>
+      <div id="blob" style="${box}border-radius:50%;background:#7c5cff;filter:blur(60px);opacity:.6"></div>
+      <div id="wrap" style="${box}"><div id="inner" style="height:100%;background:#7c5cff;filter:blur(40px)"></div></div>
+      <div id="half" style="${box}background:radial-gradient(ellipse at bottom,rgba(20,140,255,.6),transparent 65%)"></div>
+      <div id="spots" style="${box}background:url('${svg}') center/cover"></div>
+      <div id="beam" style="${box}background:linear-gradient(90deg,transparent 25%,rgba(30,120,255,.6),transparent 75%)"></div>
+      <div id="slant" style="${box}background:linear-gradient(135deg,#345,#89a)"></div>
+      <div id="last" style="${CARD}"></div>`);
+    r = rig();
+    const look = async (id: string): Promise<{ top: number; foot: number; climb: boolean }> => {
+      $(id).scrollIntoView({ block: 'center' });
+      await r?.settle(500);
+      const own = String(r?.idOf($(id)) ?? '?');
+      const ps = r?.p.getSnapshot().platforms ?? [];
+      const wide = (key: string): number => (ps.find((q) => q.id === key)?.walkableSegments ?? []).reduce((n, [a, b]) => n + b - a, 0);
+      const top = ps.find((q) => q.id === own);
+      return { top: wide(own), foot: wide(`${own}:foot`), climb: top?.climbLeft === true || top?.climbRight === true };
+    };
+    const none = { top: 0, foot: 0, climb: false };
+    for (const id of ['#glow', '#blob', '#wrap', '#inner', '#spots']) expect(await look(id), id).toEqual(none);
+    const half = await look('#half');
+    expect(half).toMatchObject({ top: 0, climb: false });
+    const beam = await look('#beam');
+    expect(beam.top).toBeGreaterThan(100);
+    expect(beam.top).toBeLessThan(200);
+    expect(beam.climb).toBe(false);
+    expect((await look('#slant')).top).toBeGreaterThan(300);
+  });
+
   it('贴着外层上沿的标志图：不另算台面，但记成要让开的字；照片不记。两头是圆的长条没有直边，不能爬', async () => {
     const svg = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="60"><circle cx="40" cy="30" r="20"/></svg>')}`;
     const canvas = document.createElement('canvas');

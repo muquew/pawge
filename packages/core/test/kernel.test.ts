@@ -755,6 +755,24 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(pet.commands.at(-1)).toEqual({ type: 'castSkill', skillId: 'zap', targetId: t1, origin: 'user' });
   });
 
+  it('选目标：占了大半个窗口的框不给选（把别的框都罩住，也没有空白处可点来取消）；画面里只有它时照给', async () => {
+    const ids = [entityId('page'), entityId('card')];
+    await h.kernel.addPet(new ProbePet(h.log, { skills, candidates: ids.map((id) => ({ id, ok: true as const })) }));
+    const stage = h.rt.stage();
+    const vis = stage.viewport.visible;
+    const offered = async (cardY: number): Promise<unknown> => {
+      h.rt.perception().snapshot = createSnapshot({ platforms: [platform('page', { x: 0, y: -200, width: vis.width, height: vis.height * 3 }), platform('card', { x: 40, y: cardY, width: 200, height: 40 })] });
+      h.frames(1);
+      stage.requestMenu('slot-1', 0, 0);
+      stage.selectMenu(['skills', 'skill:zap']);
+      await flushMicrotasks();
+      const pick = stage.calls.filter((c) => c.op === 'pickTarget').at(-1);
+      return pick?.op === 'pickTarget' ? pick.candidates.map((c) => c.id) : null;
+    };
+    expect(await offered(300)).toEqual([ids[1]]);
+    expect(await offered(vis.height + 500)).toEqual(ids);
+  });
+
   it('不需要选目标的技能直接交给宠物；安全裁决不允许技能时不施放并给出原因', async () => {
     const pet = new ProbePet(h.log, { skills, ack: true });
     await h.kernel.addPet(pet);
@@ -981,6 +999,32 @@ describe('PawgeDirector（蓝图 7.4）', () => {
     b.bounds = { x: 390, y: 200, width: 60, height: 80 };
     h.frames(2);
     expect(stage.calls.filter((c) => c.op === 'moveBubble').length).toBeGreaterThan(before);
+  });
+
+  it('身子在画外：可以不说的话不说，说着说着出了画也收起，窗口边上不冒没有主人的气泡；必说的照说', async () => {
+    const a = new ProbePet(h.log, { id: 'a', onDirector: false, bounds: { x: 400, y: 300, width: 40, height: 60 } });
+    await h.kernel.addPet(a);
+    h.frames(3);
+    const stage = h.rt.stage();
+    const bottom = stage.viewport.visible.y + stage.viewport.visible.height;
+    const said = (text: string): number => stage.calls.filter((c) => c.op === 'showBubble' && c.payload.text === text).length;
+    a.world?.bubble.show(420, 300, { text: '闲话', optional: true, durationMs: 9000 });
+    expect(said('闲话')).toBe(1);
+    const hidden = (): number => stage.calls.filter((c) => c.op === 'hideBubble').length;
+    const before = hidden();
+    h.frames(2);
+    expect(hidden()).toBe(before);
+    // 露着大半个身子还算在画里，只剩一点头顶就不算
+    a.bounds = { x: 400, y: bottom - 40, width: 40, height: 60 };
+    h.frames(2);
+    expect(hidden()).toBe(before);
+    a.bounds = { x: 400, y: bottom - 10, width: 40, height: 60 };
+    h.frames(2);
+    expect(hidden()).toBe(before + 1);
+    a.world?.bubble.show(420, bottom, { text: '又一句闲话', optional: true });
+    expect(said('又一句闲话')).toBe(0);
+    a.world?.bubble.show(420, bottom, { text: '必说的' });
+    expect(said('必说的')).toBe(1);
   });
 
   it('emitCue 广播给全部健康槽位', async () => {

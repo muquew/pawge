@@ -245,7 +245,8 @@ export class SkillRunner {
   /** 供大脑的就绪表（5.8 第一部分第 4 条）：只列自主可用的技能 */
   readiness(world: PetWorld, snapshot: PageSnapshot, loco: LocomotionSnapshot): SkillReadiness[] {
     const vctx = this.#verbCtx(world, loco);
-    const freqOk = this.#t >= this.#firstAutoSec && this.#t - this.#lastAuto >= minAutoIntervalSec(world.prefs.skillFrequency) && this.#t - this.#lastUserEnd >= AUTO_AFTER_USER_SEC;
+    // “关”的间隔是无穷大，从没演过也是负无穷：两个无穷大一比就放行了头一次，所以单独问
+    const freqOk = world.prefs.skillFrequency !== 'off' && this.#t >= this.#firstAutoSec && this.#t - this.#lastAuto >= minAutoIntervalSec(world.prefs.skillFrequency) && this.#t - this.#lastUserEnd >= AUTO_AFTER_USER_SEC;
     const out: SkillReadiness[] = [];
     for (const def of this.#skills) {
       if (def.meta.trigger === 'user') continue;
@@ -509,6 +510,8 @@ export class SkillRunner {
     if (!aborted) run.controller.abort();
     // 停在“走过去”这一步就收场的（到不了目标、目标没了）：什么也没演，不能报“演完了”
     this.#teardown(run, aborted || err !== null || run.approaching ? 'aborted' : 'complete');
+    // 访客点了名却没演成：吭一声，不能一声不响地走开
+    if (run.origin === 'user' && !aborted && err === null && run.approaching) this.#shrug(run.world, 'kit.skill.outOfReach', run.def);
     if (this.#run === run) this.#run = null;
     if (this.#draining === run) this.#draining = null;
     if (err !== null && !aborted && !this.#disposed) this.#fault ??= err;

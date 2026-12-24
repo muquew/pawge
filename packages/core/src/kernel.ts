@@ -53,6 +53,8 @@ type EmitStatePatch = Parameters<PetWorld['emitState']>[0];
 
 /** 选目标模式超时（蓝图 5.8） */
 export const PICK_TARGET_TIMEOUT_MS = 8000;
+/** 选目标时，露在窗口里的部分占到这么多的框不给选 */
+const PICK_MAX_SHARE = 0.6;
 /** 跳闸提示气泡时长 */
 const FAULT_BUBBLE_MS = 6000;
 /** 首次引导气泡时长 */
@@ -1294,6 +1296,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number, optional = false): void {
     const rt = this.#rt;
     if (!rt || !this.#visible) return;
+    // 身子在画外：可省的不说，不然窗口边上冒出半截没有主人的气泡
+    if (optional && this.#outOfSight(slot)) return;
     if (optional && text !== '') {
       // 两只宠物的词典里有同一句（操作提示）：一只刚说过，另一只不跟着再说一遍
       if (this.#lastSaid !== null && this.#lastSaid.slotId !== slot.id && this.#lastSaid.text === text && this.#frameNow - this.#lastSaid.at < ECHO_MS) return;
@@ -1305,6 +1309,16 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     slot.bubbleOptional = optional;
     slot.bubbleUntil = this.#frameNow + durationMs;
     rt.stage.showBubble({ slotId: slot.id, anchorX: x, anchorY: y, text, icon, theme: this.#theme(), durationMs, keepOff: [...this.#bubbleKeepOff(x, y), ...this.#peerBodies(slot, x, y)], optional }, this.#peerAnchors(slot));
+  }
+
+  /** 身子（头到脚）露在可见区里的不到三分之一 */
+  #outOfSight(slot: Slot): boolean {
+    const b = slot.bounds;
+    const vis = this.#rt?.stage.viewport.visible;
+    if (!b || !vis || b.width <= 0 || b.height <= 0) return false;
+    const w = Math.min(b.x + b.width, vis.x + vis.width) - Math.max(b.x, vis.x);
+    const h = Math.min(b.y + b.height, vis.y + vis.height) - Math.max(b.y, vis.y);
+    return w < b.width / 3 || h < b.height / 3;
   }
 
   /**
@@ -1358,6 +1372,11 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     for (const s of this.#slots.values()) {
       const a = s.bubbleAnchor;
       if (a === null || !s.live) continue;
+      // 说着说着走出画、被滚走：可省的跟着收起
+      if (s.bubbleOptional && this.#outOfSight(s)) {
+        this.#hideBubble(s);
+        continue;
+      }
       const x = s.state.x + s.bubbleOffset.x;
       const y = s.state.y + s.bubbleOffset.y + s.bubbleLift;
       // 可省的话：同伴走到气泡底下也收起。必说的不管同伴，免得跟着它左右跳
@@ -1429,7 +1448,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   }
 
   #maybeShowHint(slot: Slot): void {
-    if (!slot.hintPending || slot.state.stance !== 'grounded') return;
+    if (!slot.hintPending || slot.state.stance !== 'grounded' || this.#outOfSight(slot)) return;
     // 一页只提示一次：多只宠物同时登场时，后来的不再各弹一个气泡把正文盖住
     if (this.#hintShown) {
       slot.hintPending = false;
@@ -1627,6 +1646,15 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       const ok: true | { readonly reason: string } = c.ok === true ? true : { reason: (slot.meta && petTranslate(slot.meta.locales, this.#i18n.locale, slot.meta.defaultLocale, c.ok.reasonKey)) ?? this.#i18n.t('menu.skill.blocked') };
       return [{ id: c.id, rect: p.rect, ok, isFixed: p.isFixed }];
     });
+    // 占了大半个窗口的框（整页外壳、一整段大版块）不给选：它把别的框都罩在里面，访客也没有空白处可点来取消。只剩它们时照给
+    const vis = rt.stage.viewport.visible;
+    const share = (r: Rect2D): number => {
+      const w = Math.min(r.x + r.width, vis.x + vis.width) - Math.max(r.x, vis.x);
+      const h = Math.min(r.y + r.height, vis.y + vis.height) - Math.max(r.y, vis.y);
+      return (Math.max(0, w) * Math.max(0, h)) / Math.max(1, vis.width * vis.height);
+    };
+    const handy = withRects.filter((c) => share(c.rect) <= PICK_MAX_SHARE);
+    const offered = handy.some((c) => c.ok === true && share(c.rect) > 0) ? handy : withRects;
     if (!withRects.some((c) => c.ok === true)) {
       this.#notice(slot, 'menu.skill.noTarget');
       return false;
@@ -1637,7 +1665,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     const gen = slot.generation;
     let picked: EntityId | null;
     try {
-      picked = await rt.stage.pickTarget(withRects, { timeoutMs: PICK_TARGET_TIMEOUT_MS, signal: ac.signal, hint: this.#i18n.t('menu.skill.pick'), theme: snap.viewport.theme });
+      picked = await rt.stage.pickTarget(offered, { timeoutMs: PICK_TARGET_TIMEOUT_MS, signal: ac.signal, hint: this.#i18n.t('menu.skill.pick'), theme: snap.viewport.theme });
     } catch (err) {
       this.#record({ level: 'warn', code: 'stage.pickTarget', detail: describeError(err) });
       picked = null;

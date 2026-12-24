@@ -158,3 +158,16 @@
 - Read Stamp works on big headlines: the sprite goes to the stand nearest the last word, and a visitor's stamp is not
   dropped for being a little far away. Paper Plane runs to the edge it takes off from.
 - "Wake up" and "Come here" keep a pet up for two minutes, at night too (`MindAdapter.wake(stay)`).
+- Soft glows, blurred blobs and gradients that fade to nothing are no longer ledges: the colour at the very edge is what
+  counts, worked out from the gradient and the blur, not an average of the whole box. A background picture that is an SVG
+  doesn't count as filling its box either.
+- An outline drawn with a sharp `box-shadow` ring is an edge of its own, also when it has the same colour as the card.
+- Picking a spot for Read Stamp, Highlighter or Magnifier always gets a performance. With nothing to stand on beside the
+  words, the Bookmark Sprite does it from the nearest clear place, with its ribbon. A pet that really can't get there says
+  so (`kit.skill.outOfReach`).
+- Frames that would cover most of the window are left out when picking a spot, so there is always blank room to press to cancel.
+- Liveliness set to "Off" means no tricks at all. The first one used to slip through.
+- The magnifier is never bigger than the pet that holds it.
+- A pet out of sight doesn't leave half a speech bubble at the edge of the window.
+- Camouflage in front of the thing it was asked for takes that thing's colour; on the window's bottom edge, the page's.
+- A visitor's Read Stamp on a paragraph that runs on below the window lands after the last line on screen.

@@ -123,9 +123,12 @@ function sweepNear(r: Rect2D, radius: number, h: Point2D, lines: ReadonlyArray<R
   return (u: number): Point2D => ({ x: (mid + span * Math.sin(u * Math.PI * 2) - r.x) / w, y: (y - r.y) / hh });
 }
 
+/** 镜片缺省最大多少：拿镜子的宠物身高七十来像素，再大就把它自己盖住、伸到窗口外面去了 */
+const RADIUS_MAX = 48;
+
 /** 镜片缺省多大：按目标短边取 */
 export function lensRadius(r: Rect2D): number {
-  return clamp(Math.min(r.width, r.height) * 0.45, 16, 120);
+  return clamp(Math.min(r.width, r.height) * 0.45, 16, RADIUS_MAX);
 }
 
 export class LensMagnifier {

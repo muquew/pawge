@@ -811,7 +811,7 @@ export class Scanner {
     if (isOverlay) this.#w.overlays.add(el);
 
     const visible = visibleFrom(el);
-    const boxed = showsBox(style, ctx.under, visible);
+    const boxed = showsBox(style, ctx.under, r, visible);
     // 一道横线（<hr>、1px 高的分隔块）：看得见、够长就能站
     const rule = boxed && r.height < MIN_PLATFORM_HEIGHT && r.width >= MIN_RULE_WIDTH && el.childElementCount === 0 && !hasOwnText(el, false);
     // 点了名的小图案（图标、画出来的光标）：本身不是台面，也认得它，技能好对着它演；不站上去，身子让开
@@ -870,7 +870,7 @@ export class Scanner {
       const was = entity.avoid;
       entity.avoid = floating ? 'floatingWidget' : avoid;
       if (entity.avoid === 'keepClear' && was !== 'keepClear') this.#w.forgetInside(el);
-      entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, boxed ? drawnEdges(style, ctx.under, visible) : null, asked && !boxed && !BLOCK_PLATFORM_TAGS.has(tag), sensitive || noFx || ctx.inInput, vp) : null;
+      entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, boxed ? drawnEdges(style, ctx.under, r, visible) : null, asked && !boxed && !BLOCK_PLATFORM_TAGS.has(tag), sensitive || noFx || ctx.inInput, vp) : null;
       entity.edgesStale = true;
       entity.bareText = bare.length > 0 ? bare : null;
       entity.bareLoose = loose;
@@ -879,7 +879,7 @@ export class Scanner {
 
     if (avoid === null && !floating && !fixed && !sticky && ctx.sticky === null && !front && !ctx.front && !isOverlay && !ctx.inInput && !inline && tag !== 'BODY' && el.getAttribute('data-pawge-perch') !== 'never') {
       const large = (boxed || tag === 'IMG' || tag === 'VIDEO') && r.width >= vp.width * FOOT_MIN_WIDTH_RATIO && r.height >= FOOT_MIN_HEIGHT_PX;
-      if (large || (r.width >= MIN_RULE_WIDTH && r.height >= MIN_PLATFORM_HEIGHT && underlined(style, ctx.under))) this.#footEntity(el, style, r, ctx.scroller);
+      if (large || (r.width >= MIN_RULE_WIDTH && r.height >= MIN_PLATFORM_HEIGHT && underlined(style, ctx.under, r))) this.#footEntity(el, style, r, ctx.scroller);
     }
 
     const childCtx: Ctx = {

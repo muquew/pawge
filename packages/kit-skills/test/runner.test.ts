@@ -95,6 +95,14 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
     expect(r.cast({ skillId: 'b', origin: 'user' })).toBe('started');
   });
 
+  it('一上来就是 off：头一次也不自主（从没演过不等于隔够了）；点播照常', () => {
+    const r = rig([testSkill('a')]);
+    r.fw.setPrefs({ skillFrequency: 'off' });
+    expect(r.ready('a')).toBe(false);
+    expect(r.cast({ skillId: 'a', origin: 'auto' })).toBe('rejected');
+    expect(r.cast({ skillId: 'a', origin: 'user' })).toBe('started');
+  });
+
   it(`访客点播的技能演完后，它自己的技能隔 ${String(AUTO_AFTER_USER_SEC)}s 才就绪（刚按完“演示”的指针不该紧接着引出另一出戏）`, async () => {
     const r = rig([testSkill('a'), testSkill('b')]);
     expect(r.cast({ skillId: 'a', origin: 'user' })).toBe('started');
@@ -501,5 +509,22 @@ describe('接触标记与目标选择', () => {
       ['silent', 'start'],
       ['silent', 'complete'],
     ]);
+  });
+
+  it('访客点了名、它却到不了：说一句够不着，不一声不响地走开；它自己想演没演成的不说', async () => {
+    const gaveUp = (): ReturnType<typeof testSkill> =>
+      testSkill('gave-up', {
+        execute: async (ctx) => {
+          ctx.setStage('approach');
+          await ctx.waitSeconds(0.2);
+        },
+      });
+    const said = async (origin: 'user' | 'auto'): Promise<boolean> => {
+      const r = rig([gaveUp()]);
+      r.cast({ skillId: 'gave-up', origin });
+      await r.run(1);
+      return r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'kit.skill.outOfReach');
+    };
+    expect([await said('user'), await said('auto')]).toEqual([true, false]);
   });
 });

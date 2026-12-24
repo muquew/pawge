@@ -551,6 +551,21 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     await r.until(() => foot().length === 2);
   });
 
+  it('一头和上面那块同色：那一截不能站，只站颜色分得开的那一截', async () => {
+    // 深色标签栏下面，左边接着同色的侧栏，右边才是另一种颜色的画面
+    fixture(`<div style="height:60px"></div><div style="width:400px">
+      <div style="height:40px;background:#141414"></div>
+      <div id="stage" style="height:200px;background:linear-gradient(#531d3b,#531d3b);position:relative"><div style="position:absolute;left:0;top:0;width:44px;height:200px;background:#141414"></div></div></div>`);
+    r = rig();
+    await r.until(() => segs('#stage').length === 1);
+    await r.settle(200);
+    const [a, b] = segs('#stage')[0] ?? [0, 0];
+    const left = rectOf($('#stage')).x;
+    expect(a - left).toBeGreaterThanOrEqual(44);
+    expect(a - left).toBeLessThanOrEqual(49);
+    expect(b - left).toBeCloseTo(400, 0);
+  });
+
   it('被蒙版淡掉的上沿、被滤镜变透明的框都看不见，不能站；蒙版只淡掉别处的照站', async () => {
     const box = 'width:340px;height:100px;margin:0 0 40px 40px;background:#2a7;';
     fixture(`<div style="height:30px"></div>

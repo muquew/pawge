@@ -27,6 +27,9 @@ const MIN_PROBES = 3;
 const MAX_PROBES = 9;
 /** 相邻两点一处看得见、一处看不见：在中间对半问下去，量到只差这么宽为止。那儿多半是另一块的边（卡片盖住了大版块的下沿） */
 const CUT_WITHIN_PX = 4;
+/** 头一点离这条边的头超过这么远，两头各再问一点（离头这么近）：头上那一截和上面一块同色（深色栏下面接着深色侧栏）时，不能跟着算看得见 */
+const END_UNSEEN_PX = 24;
+const END_AT_PX = 8;
 /** 从边上横穿过去的别的块里最多各加问这么多点 */
 const MAX_CROSSING = 6;
 /** 取点离边多远：外面贴着一点取（上面那块的下边线紧挨着它，也是一道看得见的边），里面在边线以内取 */
@@ -390,7 +393,7 @@ function paintedBox(el: Element, style: Style, r: DOMRect): { readonly x0: numbe
 
 const SIDES = ['Top', 'Bottom', 'Left', 'Right'] as const;
 
-/** 沿着一条边从左到右取的点；`own` 是隔一段取一个的那些，其余是为了横穿过去的别的块加问的 */
+/** 沿着一条边从左到右取的点；`own` 是隔一段取一个的那些，其余是为了两头、为了横穿过去的别的块加问的 */
 interface Row {
   readonly xs: readonly number[];
   readonly own: readonly boolean[];
@@ -400,8 +403,9 @@ function rowOf(x0: number, x1: number, crossing: readonly number[]): Row {
   const n = Math.min(MAX_PROBES, Math.max(MIN_PROBES, Math.round((x1 - x0) / PROBE_EVERY_PX)));
   const cell = (x1 - x0) / n;
   const all = Array.from({ length: n }, (_, i) => ({ x: x0 + cell * (i + 0.5), own: true }));
+  if (cell / 2 > END_UNSEEN_PX) all.push({ x: x0 + END_AT_PX, own: false }, { x: x1 - END_AT_PX, own: false });
   for (const x of crossing) {
-    if (all.length >= n + MAX_CROSSING) break;
+    if (all.length >= n + 2 + MAX_CROSSING) break;
     if (x > x0 && x < x1 && all.every((p) => Math.abs(p.x - x) > CUT_WITHIN_PX * 2)) all.push({ x, own: false });
   }
   all.sort((p, q) => p.x - q.x);

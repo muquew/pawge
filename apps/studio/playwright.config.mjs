@@ -15,22 +15,36 @@ const all = [
 const reuse = !process.env['CI'];
 /** 标了 @slow 的耐久测试（浸泡、混沌、全技能矩阵）单条要数分钟：PR 上用 PAWGE_E2E_SKIP_SLOW=1 跳过，合入 next 后与每晚的 CI 照常全跑 */
 const skipSlow = Boolean(process.env['PAWGE_E2E_SKIP_SLOW']);
+/**
+ * 标了 @timing 的量的是毫秒：和别的用例同时跑，量到的是谁抢到了 CPU（WebKit 上单独跑 P95 5ms，三份同时跑 8–14ms）。
+ * 每个引擎单列一个项目，等别的用例都跑完再一个一个跑。预算不变，没过照样算失败
+ */
+const TIMING = /@timing/;
+const skipped = skipSlow ? [/@slow/] : [];
+const active = all.filter((p) => wanted.includes(p.engine ?? p.name));
+const main = active.map((p) => {
+  const { engine, ...project } = p;
+  void engine;
+  return { ...project, grepInvert: [TIMING, ...skipped] };
+});
+const timing = active
+  .filter((p) => p.engine === undefined)
+  .map((p, i, list) => ({
+    ...p,
+    name: `${p.name}-timing`,
+    grep: TIMING,
+    grepInvert: skipped,
+    dependencies: [...main.map((m) => m.name), ...list.slice(0, i).map((q) => `${q.name}-timing`)],
+  }));
 
 /** 同一份构建在两个端口提供：4173 为试验场，4174 只用来提供跨域 frame.html（端口不同即不同源） */
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.spec.ts',
   fullyParallel: true,
-  ...(skipSlow ? { grepInvert: /@slow/ } : {}),
   reporter: process.env['CI'] ? 'list' : 'line',
   use: { trace: 'off', baseURL: 'http://127.0.0.1:4173', viewport: { width: 1280, height: 800 } },
-  projects: all
-    .filter((p) => wanted.includes(p.engine ?? p.name))
-    .map((p) => {
-      const { engine, ...project } = p;
-      void engine;
-      return project;
-    }),
+  projects: [...main, ...timing],
   webServer: [
     { command: 'pnpm exec vite preview --port 4173 --strictPort --host 127.0.0.1', url: 'http://127.0.0.1:4173/', reuseExistingServer: reuse },
     { command: 'pnpm exec vite preview --port 4174 --strictPort --bypass-lock --host 127.0.0.1', url: 'http://127.0.0.1:4174/frame.html', reuseExistingServer: reuse },

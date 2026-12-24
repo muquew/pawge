@@ -81,8 +81,8 @@ async function settle(page: Page, ms: number): Promise<void> {
 }
 
 test.describe('Studio 试验场：阶段 1 准出', () => {
-  test('严苛 CSP 下挂载：零违规、零页面错误；React 高频重渲染期间单次扫描 P95 ≤ 8ms', async ({ page }) => {
-    // 计时基准取三次独立加载中最好的一次：CI 上多引擎、多 worker 并行，单次 P95 会被 CPU 争用抬高；
+  test('严苛 CSP 下挂载：零违规、零页面错误；React 高频重渲染期间单次扫描 P95 ≤ 8ms', { tag: '@timing' }, async ({ page }) => {
+    // 计时基准取三次独立加载中最好的一次：机器上别的进程抢 CPU 时，单次 P95 会被抬高（@timing 的用例等别的都跑完才跑，见 playwright.config.mjs）；
     // 预算本身（≤ 8ms）不放宽，零违规、零错误在每一次加载上都要成立
     let best = Number.POSITIVE_INFINITY;
     const attempts: string[] = [];

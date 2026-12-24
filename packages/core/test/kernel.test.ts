@@ -1123,6 +1123,16 @@ describe('杂项', () => {
     expect(reg.resolve(id)).toBe(el);
     el.remove();
     expect(reg.resolve(id)).toBeNull();
+    // 原地换上来的接着用它的 id，换下去的那个不再算
+    const heir = document.createElement('div');
+    document.body.append(heir);
+    const own = reg.register(heir);
+    reg.adopt(id, heir);
+    expect(reg.resolve(id)).toBe(heir);
+    expect(reg.register(heir)).toBe(id);
+    expect(reg.resolve(own)).toBeNull();
+    expect(reg.idOf(el)).toBeNull();
+    heir.remove();
     reg.sweepDisconnected();
     expect(reg.size).toBe(0);
   });

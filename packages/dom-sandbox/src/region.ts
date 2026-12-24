@@ -5,7 +5,7 @@
 import type { EntityId, Rect2D, RegionClip, RegionLease } from '@pawge/contracts';
 import { CLONE_MAX_NODES, PAINT_MAX_DESCENDANTS, REGION_MAX_AREA } from './constants.js';
 import { readTextRuns } from './glyph-read.js';
-import { typographyOf, type Typography } from './glyph.js';
+import { typographyOf, zoomOf, type Typography } from './glyph.js';
 import { LeaseBase, cancelOwn, toRect2D, type LeaseHost } from './lease-base.js';
 
 const FORBIDDEN_CLONE_TAGS = new Set(['VIDEO', 'CANVAS', 'IFRAME', 'OBJECT', 'EMBED', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'OPTION', 'FORM', 'AUDIO', 'DIALOG', 'SLOT', 'FRAME', 'FRAMESET', 'PORTAL']);
@@ -132,10 +132,11 @@ function parseShadow(value: string): PaintBox['shadow'] {
 function buildPaintBox(el: Element, view: Window & typeof globalThis): PaintBox {
   const cs = view.getComputedStyle(el);
   const rect = el.getBoundingClientRect();
-  const n = (v: string): number => parseFloat(v) || 0;
+  const zoom = zoomOf(el, view);
+  const n = (v: string): number => (parseFloat(v) || 0) * zoom;
   const runs = readTextRuns(el).map((run) => {
     const pcs = view.getComputedStyle(run.parent);
-    return { text: run.text, x: run.rect.left - rect.left, y: run.rect.top - rect.top, w: run.rect.width, h: run.rect.height, typo: typographyOf(pcs), decoration: pcs.textDecorationLine };
+    return { text: run.text, x: run.rect.left - rect.left, y: run.rect.top - rect.top, w: run.rect.width, h: run.rect.height, typo: typographyOf(pcs, zoomOf(run.parent, view)), decoration: pcs.textDecorationLine };
   });
   const widths: [number, number, number, number] = [n(cs.borderTopWidth), n(cs.borderRightWidth), n(cs.borderBottomWidth), n(cs.borderLeftWidth)];
   return {
@@ -297,8 +298,11 @@ function buildClone(el: Element, rect: DOMRectReadOnly, view: Window & typeof gl
   root.style.setProperty('margin', '0');
   root.style.setProperty('transform', 'none');
   root.style.setProperty('box-sizing', 'border-box');
-  root.style.setProperty('width', `${String(rect.width)}px`);
-  root.style.setProperty('height', `${String(rect.height)}px`);
+  // 抄来的样式是缩放前的尺寸，放进没有缩放的舞台里要自己缩放到看见的那么大
+  const zoom = zoomOf(el, view);
+  if (zoom !== 1) root.style.setProperty('zoom', String(zoom));
+  root.style.setProperty('width', `${String(rect.width / zoom)}px`);
+  root.style.setProperty('height', `${String(rect.height / zoom)}px`);
   const wrap = doc.createElement('div');
   wrap.setAttribute('inert', '');
   wrap.setAttribute('aria-hidden', 'true');

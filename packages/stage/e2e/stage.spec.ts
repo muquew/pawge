@@ -128,6 +128,39 @@ test.describe('画布、帧率与 CSP（蓝图 3.1、3.4、11.4）', () => {
     await expect.poll(async () => (await page.evaluate(() => window.__pawge.bodyCanvas()))?.width).toBe((before?.width ?? 0) * 2);
   });
 
+  test('网页给根元素设了缩放（html { zoom }），中途又改：舞台照样铺满窗口，画在哪儿就在哪儿，不跟着再缩一次', async ({ page }) => {
+    await openFixture(page);
+    const at = (): Promise<number[]> =>
+      page.evaluate(() => {
+        const layer = document.querySelector('pawge-stage-host')?.shadowRoot?.querySelector('.pawge-viewport');
+        if (!layer) throw new Error('no stage');
+        const dot = document.createElement('div');
+        dot.style.cssText = 'position:absolute;left:300px;top:200px;width:50px;height:40px';
+        layer.append(dot);
+        const all = [layer, dot].flatMap((el) => {
+          const r = el.getBoundingClientRect();
+          return [r.x, r.y, r.width, r.height].map((v) => Math.round(v));
+        });
+        dot.remove();
+        return all;
+      });
+    const right = await at();
+    expect(right.slice(4)).toEqual([300, 200, 50, 40]);
+    for (const zoom of ['0.8', '1.25', '1']) {
+      await page.evaluate((z) => {
+        document.documentElement.style.setProperty('zoom', z);
+      }, zoom);
+      await expect.poll(at, { message: `zoom ${zoom}` }).toEqual(right);
+    }
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('zoom', '0.8');
+    });
+    await expect.poll(at).toEqual(right);
+    // 按在画出来的宠物身上还是按得中
+    await page.mouse.click(PET.x, PET.y);
+    await expect.poll(() => logTypes(page)).toContain('tap');
+  });
+
   test('setVisible(false) 后零 rAF，恢复后继续', async ({ page }) => {
     await openFixture(page);
     await page.evaluate(() => {

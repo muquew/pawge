@@ -86,6 +86,22 @@ describe('T2 整块租约（蓝图 5.3 整块代理）', () => {
     expect(diffDomSnapshots(before, takeDomSnapshot())).toEqual([]);
   });
 
+  it('网页缩放过的（zoom）：克隆体和原物一样大、字一样大，复绘的字号也按看见的算', () => {
+    fixture(`<div style="zoom:0.8"><div id="card" style="width:240px;padding:8px;margin:20px;border:1px solid #ddd;font:16px sans-serif"><p id="p" style="margin:0">Some words here</p><ul><li>One</li></ul><svg width="12" height="12"></svg></div><span id="b" style="${BADGE}">New</span></div>`);
+    r = rig();
+    const s = r.open('a');
+    const l = s.liftRegion(r.id($('#card')), { maxDurationMs: 2000 });
+    expect(l?.strategy).toBe('clone');
+    const clone = r.proxyHost.firstElementChild?.firstElementChild;
+    for (const [made, from] of [[clone, $('#card')], [clone?.querySelector('p'), $('#p')]] as const) {
+      const a = made?.getBoundingClientRect();
+      const b = from.getBoundingClientRect();
+      for (const k of ['left', 'top', 'width', 'height'] as const) expect(Math.abs((a?.[k] ?? 0) - b[k]), k).toBeLessThan(1);
+    }
+    l?.release();
+    expect(s.liftGlyph(r.id($('#b')))?.typography.fontSizePx).toBeCloseTo(11.2, 3);
+  });
+
   it('keepOrigin（放大镜）：原物照常显示；复绘只画进 clip 圆里，克隆体给 clip 之前什么都不露', async () => {
     fixture(`<span id="b" style="${BADGE}">New <b>3</b></span>
       <a id="card" href="/x" style="display:block;width:220px;padding:8px;margin:20px;background:#fafafa;border:1px solid #ddd"><ul><li>One</li><li>Two</li></ul></a>`);

@@ -194,3 +194,10 @@
 - Pages where something changes all the time (a live counter, a ticker) and rows with a line under them: every change made
   the pets check every edge again, about a tenth of one processor core. Now it takes a few checks a second.
 - While reading, the Bookmark Sprite's hand rests under its chin, not at the corner of its mouth.
+- Pages with a zoom on their root element (`html { zoom }`): pets stand on the lines they see, at their own size. They used
+  to hang beside them, off by the zoom. Scrolling areas that are zoomed or scaled, and the copies the magnifier shows, keep
+  the right place and size too.
+- Lists that are drawn anew every few seconds (scores, departures): a row that comes back in the same place is the same row,
+  and the old one stays until the new one is known. Pets used to fall through at every redraw.
+- Chat buttons inside a much larger see-through frame: what is in there can't be read, so pets keep clear of the frame's
+  corner at the bottom of the window.

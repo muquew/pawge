@@ -1,5 +1,5 @@
 import type { EntityId, PageSnapshot, PlatformMaterial, PlatformSemantic, Rect2D } from '@pawge/contracts';
-import { MIN_SEGMENT_PX } from './constants.js';
+import { MIN_SEGMENT_PX, WIDGET_CORNER_PX } from './constants.js';
 import type { EdgeRuns, ProbeProgress, VisibleEdges } from './edges.js';
 
 type AvoidReason = PageSnapshot['avoidZones'][number]['reason'];
@@ -123,6 +123,8 @@ export interface Scroller {
   inset: { l: number; t: number; w: number; h: number };
   scrollLeft: number;
   scrollTop: number;
+  /** 里面的 1px 在屏幕上是多少（外面有缩放时不是 1）：滚动距离、内容区尺寸是缩放前的数，位置是缩放后的 */
+  scale: number;
   /** 与全部祖先求交后的可见裁剪框 */
   clip: Rect2D;
   /** 真正可滚动（overflow auto/scroll），只裁剪的容器不监听滚动 */
@@ -133,7 +135,8 @@ export interface Scroller {
 }
 
 export interface Entity {
-  readonly id: EntityId;
+  /** 顶替了被换掉的元素时跟着换成它的 id（Perception.#handOver） */
+  id: EntityId;
   /**
    * 不是元素自己，是它的下沿：大图、整段底色的下边缘，下面一段常常没有自己的框，那道看得见的边谁也不认领。
    * 单独算一块一道线厚的台面，layout 是那道线；没有对应的元素，不当技能目标
@@ -154,6 +157,8 @@ export interface Entity {
   bareLoose: boolean;
   occluder: OccluderInfo | null;
   avoid: AvoidReason | null;
+  /** 只让开底角上的一块，不是整个框（看不见里面的透明大框）：哪一边的角 */
+  avoidCorner: 'left' | 'right' | null;
   /** 上沿和两侧哪些看得见（进了画面才核对得出，见 edges.ts）；null 表示还没核对过 */
   edges: VisibleEdges | null;
   /** 核对之后它或它周围变过，要再核对；上一次的结果在那之前照用 */
@@ -162,6 +167,8 @@ export interface Entity {
   edgesAt: number;
   /** 这一次核对到哪一点了 */
   readonly edgesProgress: ProbeProgress;
+  /** 什么时候登记的；顶替了别的元素时算它的 */
+  bornAt: number;
   near: boolean;
   dirty: boolean;
   /** 所在的最近 sticky 祖先实体：它吸附时额外的位移要带给子树 */
@@ -176,6 +183,13 @@ export function intersect(a: Rect2D, b: Rect2D): Rect2D {
   const r = Math.min(a.x + a.width, b.x + b.width);
   const btm = Math.min(a.y + a.height, b.y + b.height);
   return { x, y, width: Math.max(0, r - x), height: Math.max(0, btm - y) };
+}
+
+/** 框的一个底角：WIDGET_CORNER_PX 见方，框比它小就是整个框 */
+export function cornerRect(r: Rect2D, side: 'left' | 'right'): Rect2D {
+  const width = Math.min(r.width, WIDGET_CORNER_PX);
+  const height = Math.min(r.height, WIDGET_CORNER_PX);
+  return { x: side === 'left' ? r.x : r.x + r.width - width, y: r.y + r.height - height, width, height };
 }
 
 export function clipOf(s: Scroller | null): Rect2D {

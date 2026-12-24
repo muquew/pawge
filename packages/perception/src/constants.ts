@@ -48,6 +48,8 @@ export const NEAR_VIEWPORT_RATIO = 0.5;
 /** 悬浮挂件：面积小于视口该比例、贴近底角 */
 export const FLOATING_WIDGET_MAX_AREA = 0.12;
 export const FLOATING_WIDGET_EDGE_PX = 160;
+/** 贴着底角的透明大框（聊天插件的 iframe，常比里面的按钮大得多）：按钮在哪儿读不到，让开框角上这么大一块 */
+export const WIDGET_CORNER_PX = 100;
 /** T1 合成效果允许的最大面积（视口占比） */
 export const COMPOSITE_MAX_AREA = 0.35;
 /** 常前遮挡体（吸顶栏等）最大面积 */
@@ -116,5 +118,7 @@ export const FOOT_MIN_WIDTH_RATIO = 0.6;
 export const FOOT_MIN_HEIGHT_PX = 200;
 /** 下沿这块台面有多厚（只是一道线） */
 export const FOOT_HEIGHT_PX = 1;
+/** 从页面里拿走的元素，它原来那一片还没重扫完：最多再留这么久，等顶替它的认出来 */
+export const SWEEP_WAIT_MS = 400;
 /** 滚动停下这么久才算停稳，再核对已经核对过的边 */
 export const EDGE_SETTLE_MS = 200;

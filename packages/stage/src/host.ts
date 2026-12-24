@@ -59,8 +59,18 @@ export const CHROME_CSS = `
 @media (max-width: 600px) { .pawge-bubble { max-width: min(208px, calc(100vw - 40px)); padding: 5px 10px 6px; border-radius: 9px; font-size: 13px; } }
 `;
 
-function hostCss(zIndex: number): string {
-  return `:host { all: initial !important; direction: ltr !important; display: block !important; position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; pointer-events: none !important; z-index: ${String(zIndex)} !important; contain: layout style !important; }`;
+/**
+ * 网页给根元素设的缩放（html { zoom: .9 }，按窗口宽度缩小整页的做法）：整页连同舞台一起被缩放，而元素位置、鼠标坐标、
+ * 滚动距离都是缩放之后的实际像素，照着画就再缩一次，宠物画到半空里、出了屏幕。舞台反着缩放回来，里面的 1px 就是屏幕上的 1px
+ */
+export function rootZoom(doc: Document): number {
+  const html = doc.documentElement;
+  const known = (html as { readonly currentCSSZoom?: number }).currentCSSZoom ?? parseFloat(doc.defaultView?.getComputedStyle(html).getPropertyValue('zoom') ?? '');
+  return known > 0 ? known : 1;
+}
+
+function hostCss(zIndex: number, zoom: number): string {
+  return `:host { all: initial !important;${zoom === 1 ? '' : ` zoom: ${String(1 / zoom)} !important;`} direction: ltr !important; display: block !important; position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; pointer-events: none !important; z-index: ${String(zIndex)} !important; contain: layout style !important; }`;
 }
 
 export interface StageDom {
@@ -72,6 +82,9 @@ export interface StageDom {
   readonly chromeLayer: HTMLElement;
   readonly liveEl: HTMLElement;
   setZIndex(z: number): void;
+  /** 根元素的缩放和舞台现在抵消的不一样了（rootZoom） */
+  zoomStale(): boolean;
+  syncZoom(): void;
   createSlotContainer(slotId: string): HTMLElement;
   destroy(): void;
 }
@@ -107,16 +120,17 @@ export function pressedIn(el: Element, e: Event, x: number, y: number): boolean 
 export function buildStageDom(doc: Document, opts: { readonly zIndex: number; readonly shadowMode: 'closed' | 'open'; readonly styleNonce: string | null }): StageDom {
   const host = doc.createElement(STAGE_HOST_TAG);
   const root = host.attachShadow({ mode: opts.shadowMode });
-  let setZ: (z: number) => void;
+  let z = opts.zIndex;
+  let zoom = rootZoom(doc);
+  let apply: () => void;
   const view = doc.defaultView;
   if (view && supportsAdopted(doc)) {
     const hostSheet = new view.CSSStyleSheet();
-    hostSheet.replaceSync(hostCss(opts.zIndex));
     const base = new view.CSSStyleSheet();
     base.replaceSync(BASE_CSS + CHROME_CSS);
     root.adoptedStyleSheets = [hostSheet, base];
-    setZ = (z) => {
-      hostSheet.replaceSync(hostCss(z));
+    apply = () => {
+      hostSheet.replaceSync(hostCss(z, zoom));
     };
   } else {
     const hostStyle = doc.createElement('style');
@@ -125,13 +139,13 @@ export function buildStageDom(doc: Document, opts: { readonly zIndex: number; re
       hostStyle.nonce = opts.styleNonce;
       base.nonce = opts.styleNonce;
     }
-    hostStyle.textContent = hostCss(opts.zIndex);
     base.textContent = BASE_CSS + CHROME_CSS;
     root.append(hostStyle, base);
-    setZ = (z) => {
-      hostStyle.textContent = hostCss(z);
+    apply = () => {
+      hostStyle.textContent = hostCss(z, zoom);
     };
   }
+  apply();
 
   const div = (cls: string): HTMLElement => {
     const el = doc.createElement('div');
@@ -160,8 +174,14 @@ export function buildStageDom(doc: Document, opts: { readonly zIndex: number; re
     targetLayer,
     chromeLayer,
     liveEl,
-    setZIndex: (z) => {
-      setZ(z);
+    setZIndex: (next) => {
+      z = next;
+      apply();
+    },
+    zoomStale: () => rootZoom(doc) !== zoom,
+    syncZoom: () => {
+      zoom = rootZoom(doc);
+      apply();
     },
     createSlotContainer(slotId) {
       const slot = div('pawge-slot');

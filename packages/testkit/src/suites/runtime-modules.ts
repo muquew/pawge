@@ -42,7 +42,7 @@ export function describeRuntimeModulesConformance(name: string, opts: RuntimeMod
           const id = `e:${String(ids.size)}` as Parameters<typeof sandbox.geometry.isFrozen>[0];
           ids.set(id, el);
           return id;
-        }, sweepDisconnected: () => undefined },
+        }, adopt: (id, el) => void ids.set(id, el), sweepDisconnected: () => undefined },
         leases: sandbox.geometry,
         onDiagnostic: () => undefined,
       });

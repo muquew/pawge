@@ -58,6 +58,12 @@ export function rig(tuning?: Partial<PerceptionTuning>, speed = 1): Rig {
           }
           return id;
         },
+        adopt(id, el) {
+          const own = reverse.get(el);
+          if (own !== undefined) ids.delete(own);
+          reverse.set(el, id);
+          ids.set(id, el);
+        },
         sweepDisconnected() {
           for (const [id, el] of ids) if (!el.isConnected) ids.delete(id);
         },

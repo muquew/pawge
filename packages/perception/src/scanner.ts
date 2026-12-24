@@ -38,6 +38,8 @@ import { recomputeClip, type Entity, type Ink, type PlatformInfo, type Scroller 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'HEAD', 'TITLE', 'BASE', 'SOURCE', 'TRACK', 'PARAM', 'BR', 'WBR', 'OPTION', 'OPTGROUP', 'DATALIST', 'MAP', 'AREA', 'SLOT']);
 /** 不需要底色边框也算平台的块级语义元素 */
 const BLOCK_PLATFORM_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'IMG', 'SVG', 'PICTURE', 'CANVAS', 'TABLE', 'FIGURE', 'BUTTON', 'SUMMARY', 'DT', 'DD', 'HR']);
+/** 另一个页面，里面有什么从外面读不到 */
+const EMBEDS = new Set(['IFRAME', 'OBJECT', 'EMBED']);
 const REPLACED = new Set(['IMG', 'SVG', 'CANVAS', 'PICTURE', 'VIDEO', 'IFRAME', 'OBJECT', 'EMBED']);
 /** 没有可见外框时只算字的文字块（见 PlatformInfo.ink）；表格、插图、分隔线等结构元素照元素框算 */
 const INK_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'PRE', 'DT', 'DD', 'SUMMARY', 'BUTTON']);
@@ -466,7 +468,14 @@ function chart(el: Element, tag: string, style: CSSStyleDeclaration, r: DOMRect,
 const MIN_STRAIGHT_SIDE_PX = 16;
 
 /** 下沿台面的 id：元素的 id 加这个后缀 */
-const FOOT_SUFFIX = ':foot';
+export const FOOT_SUFFIX = ':foot';
+
+/** 元素里的 1px 在屏幕上是多少（自己或外面有 zoom、transform: scale 时不是 1）；offsetWidth 取过整，差一点点的不算 */
+function scaleOf(el: Element, r: DOMRect): number {
+  const w = (el as Partial<HTMLElement>).offsetWidth ?? 0;
+  const k = w > 0 ? r.width / w : 1;
+  return Math.abs(k - 1) < 0.02 || !(k > 0) ? 1 : k;
+}
 
 /** 元素下沿那道线 */
 export function footOf(r: DOMRect): { x: number; y: number; width: number; height: number } {
@@ -526,6 +535,18 @@ export interface ScanWorld {
 }
 
 const ROOT_CTX: Ctx = { scroller: null, fixed: false, sensitive: false, noFx: false, inInput: false, sticky: null, platformTop: null, inText: false, front: false, under: [255, 255, 255, 255] };
+
+/** 里面读不到的框：嵌进来的页面，和关着 Shadow DOM 的组件（自定义标签，外面看是空的） */
+function sealed(el: Element, tag: string): boolean {
+  return EMBEDS.has(tag) || (tag.includes('-') && el.shadowRoot === null && el.childElementCount === 0);
+}
+
+/** 框贴着窗口的哪个底角；两边都贴着时算右边（聊天按钮几乎都在右下），都不贴返回 null */
+function cornerOf(r: DOMRect, vp: { readonly width: number; readonly height: number }): 'left' | 'right' | null {
+  const right = vp.width - r.right;
+  if (Math.abs(vp.height - r.bottom) > FLOATING_WIDGET_EDGE_PX || Math.min(r.left, right) > FLOATING_WIDGET_EDGE_PX) return null;
+  return right <= r.left ? 'right' : 'left';
+}
 
 /** 底色已经算进页面底色里的 */
 function isRoot(el: Element): boolean {
@@ -842,6 +863,8 @@ export class Scanner {
     const front = el.getAttribute('data-pawge-occluder') === 'front' || ((fixed || sticky) && area <= vpArea * FRONT_OCCLUDER_MAX_AREA && bg[3] >= 217 && r.width >= vp.width * 0.4);
     // 贴着底角的小挂件（聊天按钮）整个让开；横贯窗口底部的条（手机标签栏、一行高的 Cookie 条）不是挂件，它的上沿和高一点的条一样能站
     const floating = fixed && !(front && r.width >= vp.width * BOTTOM_BAR_WIDTH) && area < vpArea * FLOATING_WIDGET_MAX_AREA && r.bottom >= vp.height - FLOATING_WIDGET_EDGE_PX && (r.left <= FLOATING_WIDGET_EDGE_PX || r.right >= vp.width - FLOATING_WIDGET_EDGE_PX) && r.top > vp.height * 0.5;
+    // 比挂件大得多、自己什么也没画、里面又读不到的框：聊天插件给展开后的面板留的位置，平时只有角上一个按钮看得见
+    const corner = fixed && !floating && avoid === null && !front && sealed(el, tag) && !showsBox(style, ctx.under, r, visibleFrom(el)) ? cornerOf(r, vp) : null;
     const isOverlay = fixed && r.width >= vp.width * 0.85 && r.height >= vp.height * 0.85 && background(style)[3] >= 38 && avoid === null;
     if (isOverlay) this.#w.overlays.add(el);
 
@@ -898,10 +921,11 @@ export class Scanner {
     this.#bareTextCount += bare.length;
 
     let entity: Entity | null = null;
-    if (avoid !== null || floating || (isPlatformCandidate && !duplicate) || front || peekable || sticky || bare.length > 0) {
+    if (avoid !== null || floating || corner !== null || (isPlatformCandidate && !duplicate) || front || peekable || sticky || bare.length > 0) {
       entity = this.#ensureEntity(el, r, ctx.scroller, fixed, sticky, ctx.sticky);
       const was = entity.avoid;
-      entity.avoid = floating ? 'floatingWidget' : avoid;
+      entity.avoid = floating || corner !== null ? 'floatingWidget' : avoid;
+      entity.avoidCorner = corner;
       if (entity.avoid === 'keepClear' && was !== 'keepClear') this.#w.forgetInside(el);
       entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, boxed ? drawnEdges(style, ctx.under, r, visible) : null, asked && !boxed && !BLOCK_PLATFORM_TAGS.has(tag), sensitive || noFx || ctx.inInput, vp) : null;
       // 总盖在宠物前面的条（页头、标签栏、Cookie 条）里的按钮：宠物画在条的后面，站到按钮上沿下半身就被条切掉了
@@ -947,7 +971,7 @@ export class Scanner {
     let e = this.#w.byElement.get(el);
     if (!e) {
       const id = this.#w.registrar.register(el);
-      e = { id, foot: false, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, bareText: null, bareLoose: false, occluder: null, avoid: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), near: true, dirty: false, seenPass: this.#pass, stickyHost };
+      e = { id, foot: false, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, bareText: null, bareLoose: false, occluder: null, avoid: null, avoidCorner: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), bornAt: this.#now(), near: true, dirty: false, seenPass: this.#pass, stickyHost };
       this.#w.byElement.set(el, e);
       this.#w.entities.set(id, e);
       this.#w.observe(el);
@@ -978,7 +1002,7 @@ export class Scanner {
     if (!e || e.scrollParent !== scroller) {
       if (e) e.scrollParent?.entities.delete(e);
       const id = `${this.#w.registrar.register(el)}${FOOT_SUFFIX}` as EntityId;
-      e = { id, foot: true, ref: new WeakRef(el), scrollParent: scroller, layout: footOf(r), fixed: false, sticky: false, platform: null, bareText: null, bareLoose: false, occluder: null, avoid: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), near: true, dirty: false, seenPass: this.#pass, stickyHost: null };
+      e = { id, foot: true, ref: new WeakRef(el), scrollParent: scroller, layout: footOf(r), fixed: false, sticky: false, platform: null, bareText: null, bareLoose: false, occluder: null, avoid: null, avoidCorner: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), bornAt: this.#now(), near: true, dirty: false, seenPass: this.#pass, stickyHost: null };
       this.#w.feet.set(el, e);
       this.#w.observe(el);
     }
@@ -1018,6 +1042,7 @@ export class Scanner {
         inset: { l: 0, t: 0, w: r.width, h: r.height },
         scrollLeft: el.scrollLeft,
         scrollTop: el.scrollTop,
+        scale: 1,
         clip: { x: r.x, y: r.y, width: r.width, height: r.height },
         scrollable: isScroller(style),
         children: new Set(),
@@ -1038,7 +1063,8 @@ export class Scanner {
     s.layout.y = r.y;
     s.layout.width = r.width;
     s.layout.height = r.height;
-    s.inset = { l: el.clientLeft, t: el.clientTop, w: el.clientWidth || r.width, h: el.clientHeight || r.height };
+    s.scale = scaleOf(el, r);
+    s.inset = { l: el.clientLeft * s.scale, t: el.clientTop * s.scale, w: el.clientWidth * s.scale || r.width, h: el.clientHeight * s.scale || r.height };
     s.scrollLeft = el.scrollLeft;
     s.scrollTop = el.scrollTop;
     s.scrollDirty = false;

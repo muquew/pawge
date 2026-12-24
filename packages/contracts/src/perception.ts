@@ -94,6 +94,8 @@ export interface PageSnapshot {
 /** 微内核注入给 @pawge/perception 的极窄单向句柄登记器 */
 export interface ElementRegistrar {
   register(el: Element): EntityId;
+  /** 元素被原地换成了一个一模一样的（框架把列表整批重画）：id 跟着给顶替它的那个，拿着 id 的人不受影响 */
+  adopt(id: EntityId, el: Element): void;
   sweepDisconnected(): void;
 }
 

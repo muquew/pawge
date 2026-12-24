@@ -43,12 +43,13 @@ import {
   SCAN_HURRY_MS,
   SCAN_HURRY_WAIT_MS,
   SCAN_WAIT_MS,
+  SWEEP_WAIT_MS,
 } from './constants.js';
 import { EdgeProbe, fullyPainted, SAMPLE_EVERY, type VisibleEdges } from './edges.js';
 import { IdleRunner } from './idle.js';
 import { detectModal, type ModalState } from './modal.js';
-import { clipOf, inkBox, inkRects, intersect, recomputeClip, subtractSpan, translateSubtree, visibleSegments, walkableSegments, type Entity, type Scroller } from './model.js';
-import { footOf, parentAcrossShadow, Scanner } from './scanner.js';
+import { clipOf, cornerRect, inkBox, inkRects, intersect, recomputeClip, subtractSpan, translateSubtree, visibleSegments, walkableSegments, type Entity, type Scroller } from './model.js';
+import { FOOT_SUFFIX, footOf, parentAcrossShadow, Scanner } from './scanner.js';
 import { supportsCompositeAdd } from './shared/waapi.js';
 import { SignalTracker } from './signals.js';
 
@@ -149,6 +150,8 @@ export class DomPerception implements PerceptionController {
   #paused = false;
   #disposed = false;
   #needsSweep = false;
+  /** 这一批里最早被拿走的是什么时候 */
+  #removedAt = 0;
   /** 页面滚过、变过：浮在上面的东西可能盖住或露出了别的台面，画面里的边都要再核对（隔 EDGE_RECHECK_MS 一次） */
   #edgesMoved = false;
   /** 上一片没核对完、或者没轮上：下一片只核对边，不补扫也不收尾；再下一片照常 */
@@ -208,6 +211,8 @@ export class DomPerception implements PerceptionController {
     if (win.document.body as HTMLElement | null) this.#ro?.observe(win.document.body);
     this.#io = typeof win.IntersectionObserver === 'function' ? new win.IntersectionObserver((entries) => {
       for (const en of entries) {
+        // 被拿走的也会报一次“不在画面里”：它留到顶替它的认出来为止（#finishPass），这之前宠物还站在上面
+        if (!en.target.isConnected) continue;
         for (const e of [this.#byElement.get(en.target), this.#feet.get(en.target)]) {
           if (!e) continue;
           if (en.isIntersecting && !e.near) e.dirty = true; // 回到附近时补测
@@ -447,7 +452,10 @@ export class DomPerception implements PerceptionController {
       if (r.type === 'attributes' && r.attributeName?.startsWith('data-pawge-') === true && !KNOWN_PAWGE_ATTRS.has(r.attributeName)) continue;
       if (r.type === 'childList') {
         this.#detectRouteSwap(target, r);
-        if (r.removedNodes.length > 0) this.#needsSweep = true;
+        if (r.removedNodes.length > 0) {
+          if (!this.#needsSweep) this.#removedAt = now;
+          this.#needsSweep = true;
+        }
       }
       this.#pageStateDirty = true;
       this.#dirtyRoots.add(target);
@@ -560,10 +568,10 @@ export class DomPerception implements PerceptionController {
       s.scrollDirty = false;
       const el = s.ref.deref();
       if (!el) continue;
-      const dx = el.scrollLeft - s.scrollLeft;
-      const dy = el.scrollTop - s.scrollTop;
-      s.scrollLeft += dx;
-      s.scrollTop += dy;
+      const dx = (el.scrollLeft - s.scrollLeft) * s.scale;
+      const dy = (el.scrollTop - s.scrollTop) * s.scale;
+      s.scrollLeft = el.scrollLeft;
+      s.scrollTop = el.scrollTop;
       if (dx === 0 && dy === 0) continue;
       translateSubtree(s, dx, dy);
       recomputeClip(s);
@@ -819,8 +827,14 @@ export class DomPerception implements PerceptionController {
       this.#refreshPageState();
     }
     if (this.#needsSweep) {
+      // 列表整批换掉重画（每隔几秒刷新的比分、班次）：新的一行行认出来了再拿走旧的，宠物脚下不空一下
+      const replacing = (this.#dirtyRoots.size > 0 || this.#fullRequested || this.#scanner.running) && this.#now() < this.#removedAt + SWEEP_WAIT_MS;
       this.#needsSweep = false;
-      for (const e of this.#entities.values()) if (!e.ref.deref()?.isConnected) this.#evict(e);
+      for (const e of this.#entities.values()) {
+        if (e.ref.deref()?.isConnected === true) continue;
+        if (replacing && e.edges !== null) this.#needsSweep = true;
+        else this.#evict(e);
+      }
       for (const s of this.#scrollers.values()) {
         if (s.ref.deref()?.isConnected === true) continue;
         this.#scrollers.delete(s.id);
@@ -835,12 +849,58 @@ export class DomPerception implements PerceptionController {
     this.#entities.delete(e.id);
     e.scrollParent?.entities.delete(e);
     const el = e.ref.deref();
+    if (el?.isConnected !== true) this.#handOver(e);
     if (el && e.foot) this.#feet.delete(el);
     else if (el) {
       this.#byElement.delete(el);
       this.#ro?.unobserve(el);
       this.#io?.unobserve(el);
     }
+  }
+
+  /**
+   * 拿走的元素原地换上了一个一模一样的（框架把列表整批重画）：当成还是它。id 跟着过去，站在上面、正往那儿走的宠物
+   * 什么都不用变；核对过的边也先照用，随后再抽查。从头核对要好几百毫秒，那会儿它还不算台面，宠物就掉下去了
+   */
+  #handOver(gone: Entity): void {
+    if (gone.edges === null || gone.platform === null || this.#leases.isFrozen(gone.id)) return;
+    const heir = this.#heirOf(gone);
+    const el = heir?.ref.deref();
+    if (!el || this.#scrollerByElement.has(el)) return;
+    const base = (gone.foot ? gone.id.slice(0, -FOOT_SUFFIX.length) : gone.id) as EntityId;
+    this.#registrar.adopt(base, el);
+    // 元素自己和它的下沿是两块，一起换
+    for (const [next, id] of [[this.#byElement.get(el), base], [this.#feet.get(el), `${base}${FOOT_SUFFIX}` as EntityId]] as const) {
+      const was = gone.id === id ? gone : this.#entities.get(id);
+      if (was) {
+        this.#entities.delete(id);
+        was.scrollParent?.entities.delete(was);
+      }
+      if (!next) continue;
+      this.#entities.delete(next.id);
+      next.id = id;
+      next.bornAt = gone.bornAt; // 有主了，不再顶替别的
+      this.#entities.set(id, next);
+      if (!was || next.edges !== null || samePlace(was, next) < SAME_PLACE) continue;
+      next.edges = was.edges;
+      next.edgesAt = was.edgesAt;
+      next.edgesProgress.last = was.edgesProgress.last;
+      next.edgesProgress.turn = was.edgesProgress.turn;
+    }
+  }
+
+  /** 拿走之后才登记的、种类一样、最贴近原来位置的那一块 */
+  #heirOf(gone: Entity): Entity | null {
+    let best: Entity | null = null;
+    let most = SAME_PLACE;
+    for (const e of this.#entities.values()) {
+      if (e.bornAt < this.#removedAt || e.foot !== gone.foot || e.platform?.semantic !== gone.platform?.semantic || e.platform?.boxed !== gone.platform?.boxed) continue;
+      const share = samePlace(gone, e);
+      if (share < most || (share === most && best) || e.ref.deref()?.isConnected !== true) continue;
+      best = e;
+      most = share;
+    }
+    return best;
   }
 
   #refreshPageState(): void {
@@ -1036,7 +1096,7 @@ export class DomPerception implements PerceptionController {
       if (e.occluder && visible.width > 0 && visible.height > 0 && (e.occluder.alwaysFront || (e.edges ? e.edges.top.length > 0 : !this.#edgeOnScreen(e, vp.height)))) {
         occluders.push({ id: e.id, scrollParentId: e.scrollParent?.id ?? null, rect: visible, borderRadius: e.occluder.borderRadius, zOrder: e.occluder.zOrder, alwaysFront: e.occluder.alwaysFront });
       }
-      if (e.avoid && e.avoid !== 'video' && visible.width > 0 && visible.height > 0) staticAvoid.push({ id: e.id, rect: visible, reason: e.avoid });
+      if (e.avoid && e.avoid !== 'video' && visible.width > 0 && visible.height > 0) staticAvoid.push({ id: e.id, rect: e.avoidCorner === null ? visible : cornerRect(visible, e.avoidCorner), reason: e.avoid });
     }
     // 下面紧接着另一块有框的东西：那道边已经是它的上沿了，不算两块
     for (const [i, p] of platforms.entries()) {
@@ -1123,6 +1183,16 @@ export class DomPerception implements PerceptionController {
 /** PawgeRuntimeModules.createPerception 的官方实现 */
 export function createPerception(deps: PerceptionDeps, env: PerceptionEnv = { window: globalThis.window }): PerceptionController {
   return new DomPerception(deps, env);
+}
+
+/** 重画前后换了数字、换了行，框会宽一点高一点：盖住的地方有这么多是同一处，就还是同一块 */
+const SAME_PLACE = 0.6;
+
+/** 两块有多少在同一个地方（交集占并集，0–1）；上沿不在一条线上的不算，宠物是站在上沿的 */
+function samePlace({ layout: a }: Entity, { layout: b }: Entity): number {
+  if (Math.abs(a.y - b.y) > 1) return 0;
+  const shared = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.min(a.height, b.height);
+  return shared / (a.width * a.height + b.width * b.height - shared);
 }
 
 function sameEdges(a: VisibleEdges | null, b: VisibleEdges): boolean {

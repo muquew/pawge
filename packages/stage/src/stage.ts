@@ -181,6 +181,7 @@ export class DomStage implements StageController {
     });
     this.#chrome.mount(this.#dom.chromeLayer);
     this.#layoutChrome(this.#viewport.info);
+    this.#followZoom();
     this.#listenLifecycle();
   }
 
@@ -392,6 +393,23 @@ export class DomStage implements StageController {
       this.#syncRunning();
     }
     this.#hooks.onViewportChange(info);
+  }
+
+  /** 网页中途改了根元素的缩放（字号按钮、窗口变窄换了一档）：舞台在页面里占的尺寸跟着变，这时重新对齐 */
+  #followZoom(): void {
+    const Observer = (this.#win as Window & typeof globalThis).ResizeObserver as typeof ResizeObserver | undefined;
+    if (!Observer) return;
+    // 放到下一帧再改：在回调里改尺寸，浏览器会往网页的 window 上报一条 ResizeObserver loop 错误
+    const ro = new Observer(() => {
+      if (!this.#dom.zoomStale()) return;
+      this.#win.requestAnimationFrame(() => {
+        if (!this.#ac.signal.aborted) this.#dom.syncZoom();
+      });
+    });
+    ro.observe(this.#dom.viewportEl);
+    this.#ac.signal.addEventListener('abort', () => {
+      ro.disconnect();
+    });
   }
 
   #listenLifecycle(): void {

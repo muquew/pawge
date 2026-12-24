@@ -1,3 +1,4 @@
+import type { EntityId, PageSnapshot } from '@pawge/contracts';
 import { installLeakGuard, privacyViolations } from '@pawge/testkit';
 import { afterEach, describe, expect, it } from 'vitest';
 import { GROUND_ID } from '../src/constants.js';
@@ -986,6 +987,23 @@ describe('回避区与敏感分级（蓝图 4.1 第 3、4 条）', () => {
     expect(r.platformOf($('#widget'))).toBeUndefined();
   });
 
+  it('贴着底角、比里面的按钮大得多的透明框（聊天插件的 iframe）：让开角上那一块，不是整个框', async () => {
+    const frame = 'position:fixed;bottom:0;width:380px;height:520px;border:0';
+    fixture(`
+      <iframe id="right" title="Chat" style="${frame};right:0"></iframe>
+      <x-chat id="left" style="${frame};display:block;width:300px;left:0;bottom:10px"></x-chat>
+      <iframe id="drawn" title="Player" style="${frame};right:0;background:#123"></iframe>
+      <iframe id="high" title="Banner" style="${frame};right:0;bottom:auto;top:0;height:300px"></iframe>`);
+    r = rig();
+    const s = await r.until((x) => x.avoidZones.length >= 2);
+    const zone = (id: string) => s.avoidZones.find((z) => z.id === r?.idOf($(id)));
+    const { innerWidth: w, innerHeight: h } = window;
+    expect(zone('#right')).toMatchObject({ reason: 'floatingWidget', rect: { x: w - 100, y: h - 100, width: 100, height: 100 } });
+    expect(zone('#left')).toMatchObject({ reason: 'floatingWidget', rect: { x: 0, y: h - 110, width: 100, height: 100 } });
+    expect(zone('#drawn')).toBeUndefined();
+    expect(zone('#high')).toBeUndefined();
+  });
+
   it('留白区 [data-pawge-avoid]：整块成为 keepClear 回避区，里面的元素不作平台，里面的变更也不进感知', async () => {
     fixture(`
       <div id="card" style="${CARD}">a</div>
@@ -1147,6 +1165,23 @@ describe('复杂拓扑（蓝图 4.2）', () => {
         expect(e, `scrollTop=${String(top)}`).toBeDefined();
         expect(Math.abs((e?.rect.y ?? 0) - Math.max(real.y, clip.y))).toBeLessThanOrEqual(0.5);
       }
+    }
+  });
+
+  it('缩放过的滚动区（zoom、transform: scale）：滚一下，记着的位置和看见的一致，裁剪框也按看见的大小', async () => {
+    for (const css of ['zoom:0.75', 'transform:scale(0.75);transform-origin:0 0']) {
+      fixture(`<div style="${css}"><div id="sc" style="height:300px;width:340px;overflow:auto"><div style="height:150px"></div><div id="card" style="${CARD}">c</div><div style="height:900px"></div></div></div>`);
+      r = rig();
+      await r.until((s) => s.platforms.some((p) => p.id === r?.idOf($('#card'))));
+      for (const top of [40, 100, 150]) {
+        $('#sc').scrollTop = top;
+        await r.settle(60);
+        const real = rectOf($('#card'));
+        expect(Math.abs((r.platformOf($('#card'))?.rect.y ?? -1) - real.y), `${css} ${String(top)}`).toBeLessThan(0.75);
+      }
+      const clip = r.p.getSnapshot().scrollContainers[0]?.clipRect;
+      expect(clip?.height).toBeCloseTo(225, 0);
+      r.dispose();
     }
   });
 
@@ -1324,6 +1359,28 @@ describe('租约几何与动态补测（蓝图 4.4）', () => {
     const want = rectOf($('#card')).y;
     await r.until((s) => Math.abs((s.platforms.find((p) => p.id === r?.idOf($('#card')))?.rect.y ?? -1) - want) < 0.5, 1500);
     expect(Math.abs((r.platformOf($('#card'))?.rect.y ?? -1) - want)).toBeLessThan(0.5);
+  });
+
+  it.each([1, 4])('列表隔一会儿整批换掉重画（innerHTML）：同一行还是同一个 id，一帧都不会没法站（机器慢 %i 倍）', async (slow) => {
+    const draw = (t: number): string => `<table style="width:320px;border-collapse:collapse;background:#fff">${['Skerry', 'Harbour', 'Low Isle', 'North Pier'].map((n, i) => `<tr><td style="padding:14px 12px;border-bottom:1px solid #999">${n}</td><td style="padding:14px 12px;border-bottom:1px solid #999">${String(10 + ((t * 3 + i) % 50))}${t === 2 ? ' min' : ''}</td></tr>`).join('')}</table>`; // 换了字，列宽跟着变
+    fixture(`<div id="board">${draw(0)}</div><div id="card" style="${CARD}">c</div>`);
+    r = rig({}, slow);
+    const standable = (s: PageSnapshot): EntityId[] => s.platforms.filter((p) => p.semantic !== 'edge' && p.walkableSegments.length > 0).map((p) => p.id);
+    await r.until((s) => standable(s).length >= 4);
+    await r.settle(700);
+    const before = standable(r.p.getSnapshot());
+    for (let t = 1; t <= 3; t++) {
+      $('#board').innerHTML = draw(t);
+      const t0 = performance.now();
+      while (performance.now() - t0 < 600) {
+        const now = new Set(standable(await r.settle(8)));
+        expect(before.filter((id) => !now.has(id)), `redraw ${String(t)}`).toEqual([]);
+      }
+      for (const id of before) expect(r.ids.get(id.replace(':foot', '') as EntityId)?.isConnected).toBe(true);
+    }
+    // 真拿走了的不留着
+    $('#board').innerHTML = '';
+    await r.until((s) => standable(s).length === 1, 1500);
   });
 
   it('别处的数字一直在跳，版面没动：画了下边线的一行行（记的是底边的位置）不当成挪了，不跟着每一跳全部重测、重新核对', async () => {

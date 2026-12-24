@@ -71,6 +71,8 @@ export class Slot {
   bubbleLift = 0;
   /** 正说着的是可省的话 */
   bubbleOptional = false;
+  /** 上一次给气泡让位置时附近有哪些字（位置取整连起来）：网页滚过来、新画出来的字会钻到不动的气泡底下 */
+  bubbleWords = '';
   /** 首次引导（蓝图 5.8 第三部分）：hintPending 等宠物落地后提示一次；badge 为菜单“技能”小红点 */
   hintPending = false;
   badge = false;

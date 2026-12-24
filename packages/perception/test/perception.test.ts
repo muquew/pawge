@@ -566,8 +566,8 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
       <div><input id="t" type="checkbox" style="display:none"><label id="own" for="t" style="display:block;width:48px;height:24px;border-radius:12px;background:#2196f3"></label></div>
       <label id="custom"><input type="checkbox">Remember me</label>
       <div id="click" class="dot" style="background:#246;cursor:pointer"></div>
-      <div id="deco" class="dot" style="background:#246"></div>
-      <a href="#p" style="display:block;width:300px;height:60px;padding:30px;border:1px solid #888"><span id="inside" class="dot" style="background:#d9b44a"></span></a>`);
+      <div id="deco" class="dot" style="width:60px;height:60px;background:#246"></div>
+      <a href="#p" style="display:block;width:300px;height:60px;padding:30px;border:1px solid #888"><span id="inside" class="dot" style="width:60px;height:60px;background:#d9b44a"></span></a>`);
     r = rig();
     const over = (b: { left: number; top: number; right: number; bottom: number }): boolean => (r?.p.getSnapshot().bareText ?? []).some((q) => q.x <= b.left + 1 && q.y <= b.top + 1 && q.x + q.width >= b.right - 1 && q.y + q.height >= b.bottom - 1);
     const of = (sel: string): boolean => over($(sel).getBoundingClientRect());
@@ -645,11 +645,56 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect(lines.some((l) => l.y < 40 && l.x >= (parts[1]?.x ?? 0) - 1)).toBe(true);
   });
 
-  it('标志链接里图标和站名并排（各是一个元素）：图标也要让开，不只是站名那几个字；链接外面的装饰小图不算', async () => {
-    const ICON = '<svg width="32" height="32" viewBox="0 0 20 20"><circle cx="9" cy="9" r="6" fill="#d33"/></svg>';
+  it('没有字的小图案：对比表里的勾和叉（SVG、小图片、CSS 底图、图标字体、样式表拼的）、状态圆点都让开；格子空着的地方不算', async () => {
+    const PIC = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Cpath d='M3 11l5 5 9-12' stroke='green' fill='none'/%3E%3C/svg%3E";
     fixture(`
-      <a id="logo" href="/" style="display:flex;align-items:center;width:200px;height:32px;margin:40px">${ICON}<span style="font:20px sans-serif">RubyGems</span></a>
-      <div id="deco" style="width:200px;height:32px;margin:40px">${ICON}</div>`);
+      <style>
+        #fixture td { padding: 18px 40px; border-bottom: 1px solid #ddd; text-align: center; }
+        #fixture .fa::before { content: '\\2713'; } #fixture .fa { font: 20px sans-serif; }
+        #fixture .drawn::before { content: ''; display: inline-block; width: 9px; height: 17px; border: solid #16a34a; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+        #fixture .bg { display: inline-block; width: 20px; height: 20px; background: url("${PIC}"); }
+        #fixture .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #f59e0b; }
+      </style>
+      <table style="border-collapse:collapse"><tr>
+        <td id="svg"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 11l5 5 9-12" stroke="green" fill="none"/></svg></td>
+        <td id="img"><img src="${PIC}" width="20" height="20"></td>
+        <td id="bg"><span class="bg"></span></td>
+        <td id="font"><i class="fa"></i></td>
+      </tr><tr><td id="drawn" class="drawn"></td><td id="dot"><i class="dot"></i></td><td></td><td></td></tr></table>`);
+    r = rig();
+    const at = (id: string, dx = 0): boolean => {
+      const c = $(id).getBoundingClientRect();
+      const [x, y] = [c.x + c.width / 2 + dx, c.y + c.height / 2];
+      return (r?.p.getSnapshot().bareText ?? []).some((q) => q.x < x && q.x + q.width > x && q.y < y && q.y + q.height > y);
+    };
+    const ids = ['#svg', '#img', '#bg', '#font', '#drawn', '#dot'];
+    await r.until(() => ids.every((id) => at(id)));
+    for (const id of ids) expect(at(id, 30)).toBe(false);
+  });
+
+  it('浏览器自带的播放器：声音的整条、视频最下面的控制条都让开；没有控制条的视频不算', async () => {
+    fixture(`
+      <audio id="sound" controls style="display:block;width:300px;height:54px;margin:20px"></audio>
+      <video id="film" controls style="display:block;width:300px;height:170px;margin:20px"></video>
+      <video id="mute" style="display:block;width:300px;height:170px;margin:20px"></video>`);
+    r = rig();
+    const at = (id: string, up: number): boolean => {
+      const c = $(id).getBoundingClientRect();
+      return (r?.p.getSnapshot().bareText ?? []).some((q) => q.x <= c.x + 1 && q.x + q.width >= c.right - 1 && q.y < c.bottom - up && q.y + q.height > c.bottom - up);
+    };
+    await r.until(() => at('#sound', 27) && at('#film', 20));
+    $('#film').style.height = '200px'; // 重量一次也还是只有那一条
+    await r.settle(400);
+    expect(at('#film', 20)).toBe(true);
+    expect(at('#film', 120)).toBe(false);
+    expect(at('#mute', 20)).toBe(false);
+  });
+
+  it('标志链接里图标和站名并排（各是一个元素）：图标也要让开，不只是站名那几个字；链接外面大一点的装饰插图不算', async () => {
+    const icon = (px: number): string => `<svg width="${String(px)}" height="${String(px)}" viewBox="0 0 20 20"><circle cx="9" cy="9" r="6" fill="#d33"/></svg>`;
+    fixture(`
+      <a id="logo" href="/" style="display:flex;align-items:center;width:200px;height:32px;margin:40px">${icon(32)}<span style="font:20px sans-serif">RubyGems</span></a>
+      <div id="deco" style="width:200px;height:56px;margin:40px">${icon(56)}</div>`);
     r = rig();
     const over = (id: string): boolean => {
       const q = $(`${id} svg`).getBoundingClientRect();

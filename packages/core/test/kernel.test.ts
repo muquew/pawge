@@ -1001,6 +1001,27 @@ describe('PawgeDirector（蓝图 7.4）', () => {
     expect(stage.calls.filter((c) => c.op === 'moveBubble').length).toBeGreaterThan(before);
   });
 
+  it('宠物没动，网页的字滚到气泡底下：可以不说的话重新看一遍要避开的字（舞台据此收起）；必说的不跟着跳', async () => {
+    const a = new ProbePet(h.log, { id: 'a', onDirector: false, bounds: { x: 400, y: 300, width: 40, height: 60 } });
+    await h.kernel.addPet(a);
+    const p = h.rt.perception();
+    p.snapshot = createSnapshot({ bareText: [] });
+    h.frames(3);
+    const stage = h.rt.stage();
+    const moves = (): number => stage.calls.filter((c) => c.op === 'moveBubble').length;
+    a.world?.bubble.show(420, 300, { text: '闲话', optional: true, durationMs: 9000 });
+    h.frames(3);
+    const before = moves();
+    p.snapshot = createSnapshot({ bareText: [{ x: 380, y: 250, width: 100, height: 30 }] });
+    h.frames(3);
+    expect(moves()).toBe(before + 1);
+    a.world?.bubble.show(420, 300, { text: '必说的', durationMs: 9000 });
+    const then = moves();
+    p.snapshot = createSnapshot({ bareText: [{ x: 380, y: 240, width: 100, height: 30 }] });
+    h.frames(3);
+    expect(moves()).toBe(then);
+  });
+
   it('身子在画外：可以不说的话不说，说着说着出了画也收起，窗口边上不冒没有主人的气泡；必说的照说', async () => {
     const a = new ProbePet(h.log, { id: 'a', onDirector: false, bounds: { x: 400, y: 300, width: 40, height: 60 } });
     await h.kernel.addPet(a);

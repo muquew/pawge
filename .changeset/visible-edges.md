@@ -206,3 +206,6 @@
 - Words written by the style sheet stand where they show: floated to the left of a table cell on phones, pushed to the far
   side of a flex row, on a line of their own aligned to the right. The blank between label and value stays free.
 - Text set in columns: a paragraph that runs on into the next column counts in both, column by column.
+- Small marks without words (ticks and crosses in a plan table, star ratings, status dots, icons outside a button), however they
+  are drawn, are kept clear; so are the browser's own audio and video controls, progress bars and meters.
+- A hint goes away as soon as the page scrolls words under it, also when the pet itself stands still.

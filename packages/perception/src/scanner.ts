@@ -25,6 +25,8 @@ import {
   FRONT_OCCLUDER_MAX_AREA,
   ICON_MAX_PX,
   ICON_MIN_PX,
+  MARK_MAX_PX,
+  MARK_MIN_PX,
   MAX_CANDIDATES,
   MAX_ON_SCREEN_CANDIDATES,
   MIN_PLATFORM_HEIGHT,
@@ -288,7 +290,9 @@ function smallInk(el: Element, r: DOMRect): Ink[] {
   const own = styledInk(el, r, false);
   const text = own.length > 0 ? inkOf(el, r, false) : null;
   if (text && own.some((q) => q.r < text.l - STYLED_APART_PX || q.l > text.r + STYLED_APART_PX)) return [text, ...own];
-  return [inkOf(el, r) ?? wholeBox(r), ...drawnTicks(el)];
+  const ink = inkOf(el, r);
+  const marks = drawnMarks(el, r);
+  return ink ? [ink, ...marks] : marks.length > 0 ? marks : [wholeBox(r)];
 }
 
 /** 节点太多没逐个量的（高亮过的长代码）：只要里面东西的外框 */
@@ -425,6 +429,8 @@ function wholeBox(r: DOMRect): Ink {
 
 /** 一轮扫描最多记这么多处“当不了台面的字”（表格、长列表里每格都是小字，记多了只拖慢扫描） */
 const MAX_BARE_TEXT = 160;
+/** 没有字的小图案最多记这么多处 */
+const MAX_MARKS = 96;
 /** 比这高的就不是“一个小标签”了（多半是外层容器里夹着几个散字）：只量它自己直接写着的字（looseInk） */
 const BARE_TEXT_MAX_HEIGHT = 96;
 /** 扫完一遍后在屏幕上取这么多列、这么多行的点 */
@@ -478,8 +484,8 @@ export function hasOwnText(el: Element, deep: boolean): boolean {
 /** 画图标常用的元素 */
 const ICONS = 'svg, img, picture, canvas, i';
 const CONTROLS = 'button, a[href], summary, [role="button"], [role="link"], [role="tab"], [role="switch"], [role="checkbox"]';
-/** 勾选框、单选、滑杆、开关：多小都是要点的，身子盖住就点不着（表格每行开头那一格） */
-const TICKS = 'input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"]), [role="checkbox"], [role="radio"], [role="switch"], [role="slider"]';
+/** 勾选框、单选、滑杆、开关：多小都是要点的，身子盖住就点不着（表格每行开头那一格）；进度条、刻度条同样 */
+const TICKS = 'progress, meter, input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"]), [role="checkbox"], [role="radio"], [role="switch"], [role="slider"]';
 const TICK_MIN_PX = 6;
 /** 列表项、段落里装着带图标的按钮或链接：它的字可能只是图标上的角标，得一个个往里看，不能只算字 */
 const ICON_CONTROLS = `:is(${CONTROLS}) :is(${ICONS})`;
@@ -514,24 +520,56 @@ function drawnControl(el: Element, r: DOMRect, boxed: boolean, styleOf: (e: Elem
   return h.width <= POINTER_HOST_MAX_PX && h.height <= POINTER_HOST_MAX_PX;
 }
 
-/** 勾选框的标签上由样式表画的空格子、滑块（`::before { content: "" }`，绝对定位在字的左边）：标签的字量不到它 */
-function drawnTicks(el: Element): Ink[] {
+/**
+ * 样式表画的、没有字的小图案（`::before { content: "" }` 加底色、描边、底图）：标签上的勾选格、滑块，列表前的圆点，
+ * 表格里用两条边拼的勾。绝对定位的有算好的位置；跟着排版走的只在里面没有别的东西时认（按对齐方式放）
+ */
+function drawnMarks(el: Element, r: DOMRect): Ink[] {
   const win = el.ownerDocument.defaultView;
-  if (!win || !ofTick(el) || win.getComputedStyle(el).position === 'static') return [];
+  if (!win) return [];
   const out: Ink[] = [];
+  let host: CSSStyleDeclaration | null = null;
+  const px = (v: string): number => Number.parseFloat(v) || 0;
   for (const which of PSEUDOS) {
     const s = win.getComputedStyle(el, which);
-    if (!/^(""|'')$/.test(s.content) || s.position !== 'absolute' || !isRendered(s) || !hasVisualBox(s)) continue;
-    const px = (v: string): number => Number.parseFloat(v) || 0;
+    if (!/^(""|'')$/.test(s.content) || !isRendered(s) || !(hasVisualBox(s) || px(s.borderLeftWidth) + px(s.borderRightWidth) + px(s.borderBottomWidth) > 0)) continue;
     const pad = s.boxSizing === 'border-box' ? 0 : 1;
     const w = px(s.width) + pad * (px(s.paddingLeft) + px(s.paddingRight) + px(s.borderLeftWidth) + px(s.borderRightWidth));
     const h = px(s.height) + pad * (px(s.paddingTop) + px(s.paddingBottom) + px(s.borderTopWidth) + px(s.borderBottomWidth));
-    if (w < TICK_MIN_PX || h < TICK_MIN_PX || w > ICON_MAX_PX || h > ICON_MAX_PX) continue;
-    const l = el.clientLeft + px(s.left) + px(s.marginLeft);
-    const t = el.clientTop + px(s.top) + px(s.marginTop);
+    const most = ofTick(el) ? ICON_MAX_PX : MARK_MAX_PX;
+    if (w < TICK_MIN_PX || h < TICK_MIN_PX || w > most || h > most) continue;
+    host ??= win.getComputedStyle(el);
+    let l: number;
+    let t: number;
+    if (s.position === 'absolute') {
+      if (host.position === 'static') continue;
+      l = px(host.borderLeftWidth) + px(s.left) + px(s.marginLeft);
+      t = px(host.borderTopWidth) + px(s.top) + px(s.marginTop);
+    } else {
+      if (s.position === 'fixed' || el.childElementCount > 0 || hasOwnText(el, false)) continue;
+      const left = px(host.borderLeftWidth) + px(host.paddingLeft);
+      const right = r.width - px(host.borderRightWidth) - px(host.paddingRight);
+      l = host.display.includes('flex') ? (host.justifyContent === 'center' ? (left + right - w) / 2 : left) : alignedAt(host, left, right, w);
+      t = (r.height - h) / 2;
+    }
     out.push({ l, t, r: l + w, b: t + h, fl: l, fr: l + w, ll: l, lr: l + w, lt: t });
   }
   return out;
+}
+
+/** 没有字的小图案：小图标、小图片，画了底色或底图的小块，图标字体写的符号 */
+function wordlessMark(el: Element, tag: string, r: DOMRect, style: StyleView, boxed: boolean): boolean {
+  if (Math.min(r.width, r.height) < MARK_MIN_PX || Math.max(r.width, r.height) > MARK_MAX_PX) return false;
+  if (tag === 'IMG' || tag === 'SVG' || tag === 'CANVAS') return true;
+  return (boxed || style.backgroundImage.includes('url(') || (el.childElementCount === 0 && styledWords(el).length > 0)) && !hasOwnText(el, true);
+}
+
+/** 浏览器自带的播放器：声音的整条都是控件，视频的在最下面一条（时间、进度、音量、全屏） */
+const PLAYER_BAR_PX = 56;
+function playerBar(el: Element, tag: string, r: DOMRect): Ink[] {
+  if ((tag !== 'AUDIO' && tag !== 'VIDEO') || !(el as HTMLMediaElement).controls) return [];
+  const t = tag === 'AUDIO' ? 0 : Math.max(0, r.height - PLAYER_BAR_PX);
+  return [{ l: 0, t, r: r.width, b: r.height, fl: 0, fr: r.width, ll: 0, lr: r.width, lt: t }];
 }
 
 /** 占到窗口这么宽就是横贯底部的条，不是角上的挂件 */
@@ -667,6 +705,7 @@ export class Scanner {
   #measured = 0;
   #pass = 0;
   #bareTextCount = 0;
+  #markCount = 0;
   #pageBg: RGBA = [255, 255, 255, 255];
   readonly #styles = new WeakMap<Element, CSSStyleDeclaration>();
   /** 每个元素最近一次走到它是在哪一轮（整棵跳过的不算） */
@@ -710,7 +749,7 @@ export class Scanner {
     const doc = this.#win.document;
     this.#pass++;
     this.#measured = 0;
-    this.#bareTextCount = 0;
+    this.#bareTextCount = this.#markCount = 0;
     this.#stack = [{ el: null, ctx: null, full: true }];
     this.#queued.clear();
     this.#fullDone = false;
@@ -722,7 +761,7 @@ export class Scanner {
   /** 只重扫某个子树（脏区），不开新的一轮。排在已经排着的后面，还没轮到的不重复排；first：插到最前，马上就扫 */
   enqueueSubtree(root: Element, first = false): void {
     if (!root.isConnected || this.#skipped(root) || (!first && this.#queued.has(root))) return;
-    if (this.#stack.length === 0) this.#bareTextCount = 0;
+    if (this.#stack.length === 0) this.#bareTextCount = this.#markCount = 0;
     if (first) this.#stack.push({ el: root, ctx: null });
     else {
       this.#queued.add(root);
@@ -806,7 +845,8 @@ export class Scanner {
     // 尺寸变了，文字随之重排：字的范围也重量
     if (e.platform?.ink) e.platform = { ...e.platform, ink: e.platform.ink.whole === true ? wholeBox(r) : runsOf(el, r, (c) => this.#inline(c)) ?? inkOf(el, r) ?? e.platform.ink };
     if (e.platform?.inner) e.platform = { ...e.platform, inner: inkOf(el, r) ?? outlineOf(el, r) };
-    if (e.bareText) e.bareText = e.bareLoose ? looseInk(el, r, (c) => this.#inline(c)) : e.bareText.some((t) => t.whole === true) ? [wholeBox(r)] : smallInk(el, r);
+    const player = playerBar(el, el.tagName.toUpperCase(), r);
+    if (e.bareText) e.bareText = player.length > 0 ? player : e.bareLoose ? looseInk(el, r, (c) => this.#inline(c)) : e.bareText.some((t) => t.whole === true) ? [wholeBox(r)] : smallInk(el, r);
     const s = this.#w.scrollerByElement.get(el);
     if (s) this.#measureScroller(s, el, r);
   }
@@ -1010,6 +1050,14 @@ export class Scanner {
     else if (avoid === null && !floating && !front && !ctx.front && this.#bareTextCount < MAX_BARE_TEXT && chart(el, tag, style, r, vpArea)) bare = [wholeBox(r)];
     else if (loose) bare = looseInk(el, r, (c) => this.#inline(c));
     this.#bareTextCount += bare.length;
+    // 小图案另外记数：一张热力图几百个小格子，不能把字的名额占光
+    const clear = !counted && avoid === null && !floating && !ctx.front && !front && !ctx.inInput;
+    if (bare.length === 0 && clear && !isOverlay && this.#markCount < MAX_MARKS) {
+      if (wordlessMark(el, tag, r, style, boxed)) bare = [wholeBox(r)];
+      else if (small && el.childElementCount === 0 && !boxed) bare = drawnMarks(el, r);
+      this.#markCount += bare.length;
+    }
+    if (!floating && !ctx.front && !front) bare.push(...playerBar(el, tag, r));
 
     let entity: Entity | null = null;
     if (avoid !== null || floating || corner !== null || (isPlatformCandidate && !duplicate) || front || peekable || sticky || bare.length > 0) {

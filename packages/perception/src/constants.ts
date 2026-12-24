@@ -39,6 +39,9 @@ export const ASKED_MAX_PX = 240;
 /** 只有图标的按钮、链接：边长在这之间才记下来，身子和气泡让开 */
 export const ICON_MIN_PX = 12;
 export const ICON_MAX_PX = 72;
+/** 这么小的图案本身就是信息（对比表里的勾和叉、星级、状态圆点），在不在按钮里都让开；再大的多半是装饰插图 */
+export const MARK_MIN_PX = 8;
+export const MARK_MAX_PX = 40;
 /** walkableSegments 中短于该值的段丢弃 */
 export const MIN_SEGMENT_PX = 12;
 /** 子元素顶边在外层台面顶边下面不到这么多像素，就不另算一块台面（宠物站在那上面会陷进外层的上沿）；上下两块挨着的边同理 */

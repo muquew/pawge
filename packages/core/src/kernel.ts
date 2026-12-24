@@ -115,6 +115,11 @@ interface Runtime {
   readonly kernelStore: ScopedStorage;
 }
 
+/** 几处字各在哪儿，连成一串好比较 */
+function placesKey(rects: ReadonlyArray<Rect2D>): string {
+  return rects.map((r) => `${String(Math.round(r.x))},${String(Math.round(r.y))},${String(Math.round(r.width))},${String(Math.round(r.height))}`).join(' ');
+}
+
 function hostMatches(hostname: string, domains: ReadonlyArray<string>): boolean {
   const h = hostname.toLowerCase();
   return domains.some((d) => {
@@ -1307,8 +1312,10 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     slot.bubbleOffset = { x: x - slot.state.x, y: y - slot.state.y };
     slot.bubbleLift = 0;
     slot.bubbleOptional = optional;
+    const words = this.#bubbleKeepOff(x, y);
+    slot.bubbleWords = placesKey(words);
     slot.bubbleUntil = this.#frameNow + durationMs;
-    rt.stage.showBubble({ slotId: slot.id, anchorX: x, anchorY: y, text, icon, theme: this.#theme(), durationMs, keepOff: [...this.#bubbleKeepOff(x, y), ...this.#peerBodies(slot, x, y)], optional }, this.#peerAnchors(slot));
+    rt.stage.showBubble({ slotId: slot.id, anchorX: x, anchorY: y, text, icon, theme: this.#theme(), durationMs, keepOff: [...words, ...this.#peerBodies(slot, x, y)], optional }, this.#peerAnchors(slot));
   }
 
   /** 身子（头到脚）露在可见区里的不到三分之一 */
@@ -1379,11 +1386,16 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       }
       const x = s.state.x + s.bubbleOffset.x;
       const y = s.state.y + s.bubbleOffset.y + s.bubbleLift;
-      // 可省的话：同伴走到气泡底下也收起。必说的不管同伴，免得跟着它左右跳
+      // 可省的话：同伴走到气泡底下、网页的字滚到气泡底下也收起。必说的不管，免得跟着左右跳
       const bodies = s.bubbleOptional ? this.#peerBodies(s, x, y) : [];
-      if (Math.abs(x - a.x) + Math.abs(y - a.y) < 0.5 && bodies.length === 0) continue;
+      const still = Math.abs(x - a.x) + Math.abs(y - a.y) < 0.5 && bodies.length === 0;
+      if (still && !s.bubbleOptional) continue;
+      const words = this.#bubbleKeepOff(x, y);
+      const key = placesKey(words);
+      if (still && key === s.bubbleWords) continue;
+      s.bubbleWords = key;
       s.bubbleAnchor = { x, y };
-      rt.stage.moveBubble(s.id, x, y, [...this.#bubbleKeepOff(x, y), ...bodies]);
+      rt.stage.moveBubble(s.id, x, y, [...words, ...bodies]);
     }
   }
 

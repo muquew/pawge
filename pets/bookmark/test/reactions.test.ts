@@ -215,6 +215,14 @@ describe('读完盖章：章盖在最后一行字后面的空白里', () => {
     expect(sealSpot(box, lines, 'READ').onWords).toBeUndefined();
   });
 
+  it('同一行右边还写着字（左边版本号、右边日期）：章盖在那些字后面，后面没有空处就算压着字', () => {
+    const row = { x: 20, y: 525, width: 350, height: 44 };
+    const version = { x: 20, y: 536, width: 46, height: 22 };
+    const wide = sealSpot(row, [version, { x: 178, y: 540, width: 100, height: 14 }], 'READ');
+    expect(wide.at.x - wide.radius).toBeGreaterThan(278);
+    expect(sealSpot(row, [version, { x: 178, y: 540, width: 190, height: 14 }], 'READ').onWords).toBe(true);
+  });
+
   it('拿不到逐行外框时照旧盖在框的右下角', () => {
     const { at } = sealSpot(box, []);
     expect(at.x).toBeGreaterThan(box.x + box.width / 2);

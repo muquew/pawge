@@ -137,3 +137,6 @@
   `standsNear` (kit-skills) lists the places to stand nearest a point.
 - Words drawn by a page's style sheet (`::before` / `::after`: “deprecated” tags, chapter numbers, “New” badges, the
   titles of callouts) count as text too: pets and bubbles keep off them.
+- The chameleon hangs only from the end of a card that has nothing written under it (`hangSpots`, `wordRects` in
+  kit-motion). The “read” stamp keeps off other words on the same line.
+- A pet asked to perform far across the window gets there even if it was still in the air when asked, and runs.

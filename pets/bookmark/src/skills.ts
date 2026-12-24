@@ -9,6 +9,7 @@
  * Effects go through the kit's verb effectors, which fall back to the overlay tier or pose-only on their own.
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, Rect2D, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
+import { wordRects } from '@pawge/kit-motion';
 import { bubbleAnchor, createSkillEffects, goToStand, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, type VerbEffects } from '@pawge/kit-skills';
 import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
 
@@ -249,7 +250,14 @@ export function sealSpot(box: Rect2D, lines: ReadonlyArray<Rect2D>, label?: stri
   const right = box.x + box.width - 2;
   const bottom = box.y + box.height - 1;
   let last: Rect2D | null = null;
-  for (const l of lines) if (l.y < box.y + box.height && l.y + l.height > box.y && (!last || l.y + l.height > last.y + last.height)) last = l;
+  const inside = lines.filter((l) => l.y < box.y + box.height && l.y + l.height > box.y);
+  for (const l of inside) if (!last || l.y + l.height > last.y + last.height) last = l;
+  if (last) {
+    // more words further along the same line (a version on the left, its date on the right): after those
+    const { x, y, width, height } = last;
+    const end = Math.max(x + width, ...inside.filter((l) => l.y + l.height / 2 > y && l.y + l.height / 2 < y + height).map((l) => l.x + l.width));
+    last = { x, y, width: end - x, height };
+  }
   if (last && label) {
     const mid = last.y + last.height / 2;
     const after = last.x + last.width + LABEL_SEAL_GAP;
@@ -279,6 +287,13 @@ export function sealSpot(box: Rect2D, lines: ReadonlyArray<Rect2D>, label?: stri
   return { at: { x: box.x + Math.max(box.width / 2, box.width - r - 2), y: box.y + Math.max(box.height / 2, box.height - r - 2) }, radius };
 }
 
+/** Something else is written where the seal would land (another cell of the same row, a small label beside the words) */
+function overOthers(snap: PageSnapshot, own: Platform, seal: SealSpot): boolean {
+  const halfW = seal.label === undefined ? seal.radius : labelSealWidth(seal.label, seal.radius * 2) / 2;
+  const others = wordRects({ ...snap, platforms: snap.platforms.filter((q) => q.id !== own.id) });
+  return others.some((w) => w.x < seal.at.x + halfW && w.x + w.width > seal.at.x - halfW && w.y + 2 < seal.at.y + seal.radius && w.y + w.height - 2 > seal.at.y - seal.radius);
+}
+
 /** Read stamp (signature): when the reader finishes a section at reading pace, runs to its end and stamps it. */
 function stamp(reader: ReaderWatch): SkillDefinition {
   const ok = semanticIs('heading', 'text');
@@ -302,14 +317,20 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         const p0 = platformOf(ctx);
         const spot = p0 ? sealSpot(p0.rect, ctx.world.domSandbox.textLines?.(p0.id) ?? [], label) : null;
         // by itself it only stamps where there is a blank to stamp in, never the last letters of a name
-        if (spot?.onWords === true && ctx.origin === 'auto') return;
+        if (ctx.origin === 'auto' && p0 && spot && (spot.onWords === true || overOthers(ctx.world.getSnapshot(), p0, spot))) return;
         const sealX = spot?.at.x;
         await approach(ctx, 'below', p0 && spot ? Math.min(0.95, Math.max(0.05, (spot.at.x - p0.rect.x) / Math.max(1, p0.rect.width))) : 0.9, sealX);
         if (stopped()) return;
         // where it got to: the seal slides along the blank after the last word towards it (the floor under the words
         // can be cut where its body would cover them, so it may stand past the end of the paragraph)
         const stood = ctx.locomotion.getState().x;
-        const near = p0 ? sealSpot(p0.rect, ctx.world.domSandbox.textLines?.(p0.id) ?? [], label, stood) : null;
+        // but not onto something else written in that blank
+        const sealOn = (q: Platform): SealSpot => {
+          const lines = ctx.world.domSandbox.textLines?.(q.id) ?? [];
+          const slid = sealSpot(q.rect, lines, label, stood);
+          return overOthers(ctx.world.getSnapshot(), q, slid) ? sealSpot(q.rect, lines, label) : slid;
+        };
+        const near = p0 ? sealOn(p0) : null;
         if (!reach(ctx, near?.at.x ?? sealX)) return;
         ctx.setStage('windup');
         ctx.setPoseAndExpr('read', 'focused');
@@ -324,7 +345,7 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         await ctx.waitForMarker('footDown', 0.8);
         if (stopped()) return;
         const p = platformOf(ctx);
-        const seal = p ? sealSpot(p.rect, ctx.world.domSandbox.textLines?.(p.id) ?? [], label, stood) : null;
+        const seal = p ? sealOn(p) : null;
         await fx.mark({ kind: 'stamp', drawSec: 0.3, ttlSec: 12, color: STAMP_INK, ...(seal ? { at: seal.at, radiusPx: seal.radius, label: seal.label } : {}) });
         if (stopped()) return;
         ctx.setStage('resolve');
@@ -704,6 +725,11 @@ function paperPlane(): SkillDefinition {
       ctx.setPoseAndExpr('windup', 'focused');
       await ctx.waitSeconds(0.35);
       if (stopped()) return;
+      // the page has just been scrolled: what it stood on went under the header, and it is hopping back into view
+      if (loco.getState().stance !== 'grounded') {
+        await ctx.waitUntilArrived(3);
+        if (stopped()) return;
+      }
       ctx.setStage('sustain');
       ctx.setPoseAndExpr('x-plane', 'joy');
       const flying = p !== undefined && canGlide && loco.glideTo?.(p.id, ratio === undefined ? undefined : { anchorRatio: ratio }) === true;

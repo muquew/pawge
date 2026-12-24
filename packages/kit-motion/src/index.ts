@@ -4,6 +4,7 @@
  * 把 createVerletChain 作为 PhysicsChainFactory 注入躯体后端（实施计划 G14）。
  */
 export { MotionLocomotion, createMotionLocomotion, type MotionLocomotionOptions } from './locomotion.js';
+export { hangSpots, wordRects } from './surfaces.js';
 export { MOTION_PARAMS, FIXED_DT, type MotionParams } from './params.js';
 export { SmartSpawnSolver, reservePerch, type SpawnPoint, type SpawnRequest } from './spawn.js';
 export { planPath, solveJump, type PathStep, type PlanRequest } from './planner.js';

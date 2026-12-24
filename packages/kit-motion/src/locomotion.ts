@@ -1811,7 +1811,9 @@ export class MotionLocomotion implements LocomotionAdapter {
       // 技能、点名要去的地方（可以出画再落回的那种）：从落下的地方规划不通，但它和目标都在画面里，就一个大跳直接跳过去，
       // 和刚出发时一样（#beginNav）。不然从屏幕边跳进来落在了目标旁边，演示就在原地不了了之
       const target = nav.viaOffscreen && nav.replans <= MAX_REPLANS ? findPlatform(snap, nav.id) : null;
-      if (target && this.#leapTo(target, nav.exactX ?? this.#perchX(target, nav.anchorRatio))) return true;
+      const goalX = target ? nav.exactX ?? this.#perchX(target, nav.anchorRatio) : 0;
+      // 比平常的大跳还远也跳（同 #beginNav）：从屏幕边进来落在了画面另一头的线上
+      if (target && (this.#leapTo(target, goalX) || (this.#floorIsTransit() && this.#leapTo(target, goalX, { far: true })))) return true;
       this.#nav = null;
       this.#path = [];
       this.#pendingPeek = null;

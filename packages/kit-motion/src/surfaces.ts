@@ -111,6 +111,29 @@ export function wordRects(page: PageSnapshot): Array<Platform['rect']> {
   return [...page.platforms.flatMap((q) => (isWords(q) || q.perch === 'never' ? (q.lines ?? [q.rect]) : [])), ...(page.bareText ?? [])];
 }
 
+/** 倒挂只挂在卡片下沿的两头附近：离边角最远一个身高的这么多倍（在下沿底下横着爬得久了，像踩着空气走） */
+const HANG_NEAR_CORNER = 1.5;
+/** 找倒挂的地方时一次挪这么多 */
+const HANG_STEP_PX = 6;
+
+/**
+ * 倒挂在卡片下沿时身子不压着字的那些横坐标，从左到右；一处也没有就是空的。
+ * 身子垂在卡片下面一个身高：紧挨着卡片底下的链接、下一张卡片的标题都会被它挡住，得挑下面空着的那一头
+ */
+export function hangSpots(page: PageSnapshot, p: Platform, bodyHeight: number, halfWidth: number): number[] {
+  const bottom = p.rect.y + p.rect.height;
+  const left = p.rect.x + halfWidth;
+  const right = p.rect.x + p.rect.width - halfWidth;
+  const near = bodyHeight * HANG_NEAR_CORNER;
+  const words = wordRects(page).filter((w) => w.y < bottom + bodyHeight + HEADROOM_GAP_PX && w.y + w.height > bottom);
+  const out: number[] = [];
+  for (let x = left; x <= right; x += HANG_STEP_PX) {
+    if (x - left > near && right - x > near) continue;
+    if (!words.some((w) => w.x < x + halfWidth + HEADROOM_GAP_PX && w.x + w.width > x - halfWidth - HEADROOM_GAP_PX)) out.push(x);
+  }
+  return out;
+}
+
 /** 贴着窗口左右边的台面至少往里伸出半个身宽的这么多倍：半个身子，加上脚离台面那一头的一点 */
 const WINDOW_SIDE_ROOM = 1.35;
 

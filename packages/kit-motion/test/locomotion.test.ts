@@ -269,6 +269,31 @@ describe('MotionLocomotion：四段攀爬与导航', () => {
     expect(l.getState().stance).toBe('grounded');
   });
 
+  it('还在半空就点了名要去画面另一头高处的卡片：落在这头的线上以后照样跳过去，不停在半路', () => {
+    const snap = createSnapshot({
+      viewport: { width: 1440, height: 900 },
+      platforms: [
+        platform('ground', { x: 0, y: 900, width: 1440, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }),
+        platform('line', { x: 100, y: 706, width: 1240, height: 16 }, { climbLeft: false, climbRight: false, semantic: 'media' }),
+        platform('card', { x: 766, y: 196, width: 330, height: 56 }, { climbLeft: false, climbRight: false, semantic: 'media' }),
+      ],
+      walls: [],
+    });
+    const vp = viewportFor(snap);
+    const l = createMotionLocomotion({ heightPx: 72, params: { climbViewportWalls: false }, random: seededRandom(3) });
+    l.spawn(snap, [], vp);
+    runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 5 });
+    l.beginDrag(112, 600);
+    l.moveDrag(112, 640);
+    l.step(1 / 60, snap, [], vp);
+    l.releaseDrag(0, 0);
+    l.step(1 / 60, snap, [], vp);
+    expect(l.getState().stance).toBe('airborne');
+    expect(l.navigateToPlatform(id('card'))).toBe(true);
+    runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 8 });
+    expect(l.getState().anchorPlatformId).toBe(id('card'));
+  });
+
   it('站上去身子会压住上面的字：那一截台面不站（分段标题紧贴着下面网格的上沿）', () => {
     const snap = createSnapshot({
       viewport: { width: 412, height: 800 },

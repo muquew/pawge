@@ -105,6 +105,18 @@ describe('像素变色龙的技能由访客的举动引出来', () => {
     expect(short.score('tail-hang')).toBeLessThan(0.8);
   });
 
+  it('自己倒挂只挑下面没写字的卡片：下沿两头底下都紧挨着字的不挂，空着一头就行', () => {
+    const card = platform('card', { x: 800, y: 300, width: 360, height: 120 });
+    const under = (id: string, x: number, width: number): Platform => platform(id, { x, y: 436, width, height: 24 }, { semantic: 'text', climbLeft: false, climbRight: false, framed: false });
+    const hang = createChameleonSkills().find((s) => s.meta.id === 'tail-hang');
+    const only = (...extra: Platform[]): PageSnapshot => createSnapshot({ platforms: [...page(0).slice(0, 1), card, ...extra] });
+    expect(hang?.scoreSuitability(only(), LOCO).targetId).toBe(card.id);
+    expect(hang?.scoreSuitability(only(under('title', 820, 200)), LOCO).targetId).toBe(card.id);
+    expect(hang?.scoreSuitability(only(under('title', 820, 320)), LOCO).targetId).toBeNull();
+    // 点名要看的照样演
+    expect(hang?.canTarget?.(card.id, only(under('title', 820, 320)))).toBe(true);
+  });
+
   it('点名倒挂：卡片底下留得出它的身子就行；底边贴着视口下沿的不行', () => {
     const hang = createChameleonSkills().find((s) => s.meta.id === 'tail-hang');
     const low = platform('low', { x: 800, y: 540, width: 300, height: 120 }); // 底边 660，视口 800（它自己挑时要在 600 以上）

@@ -7,6 +7,7 @@
  * plays in full under any policy.
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
+import { hangSpots } from '@pawge/kit-motion';
 import { bubbleAnchor, createSkillEffects, goToStand, paceTo, pickTarget, ReaderWatch, rectInside, sceneAround, standsIn, type VerbEffects } from '@pawge/kit-skills';
 import { CAMO_WAVE_SEC } from './art/sprite.js';
 import { CHAMELEON_CHARACTER, CHAMELEON_VOICE } from './character.js';
@@ -716,6 +717,8 @@ function cursorCatch(w: Watch): SkillDefinition {
 }
 
 /** A card it can hang under: a real block, wide enough, its top and bottom both on screen. */
+/** Half its width as drawn hanging, tail and tongue included, as a share of its height */
+const HANG_HALF_WIDTH = 0.6;
 /** Room it needs under a card to hang there in view (CSS px) */
 const HANG_ROOM_PX = 120;
 /** Thinner than this it is a line, not a card with a bottom edge */
@@ -742,6 +745,17 @@ function hangable(p: Platform, vh: number, asked = false): boolean {
   );
 }
 
+/** Where along the card's bottom it can hang without covering what is written underneath */
+function clearSpots(snapshot: PageSnapshot, p: Platform, scale: number): number[] {
+  const h = CHAMELEON_CHARACTER.heightPx * scale;
+  return hangSpots(snapshot, p, h, h * HANG_HALF_WIDTH);
+}
+
+/** The clear spot nearest to x */
+function nearestSpot(spots: ReadonlyArray<number>, x: number): number | null {
+  return spots.reduce<number | null>((best, q) => (best === null || Math.abs(q - x) < Math.abs(best - x) ? q : best), null);
+}
+
 /**
  * Tail hang: when you stop after a long scroll down, it climbs onto a card and down its side and hangs under it by
  * its tail, upside down, reading along; then it climbs back up.
@@ -758,7 +772,8 @@ function tailHang(w: Watch): SkillDefinition {
       for (const p of snapshot.platforms) {
         if (!hangable(p, vh)) continue;
         const d = Math.abs(p.rect.x + p.rect.width / 2 - loco.x) + Math.abs(p.rect.y - loco.y);
-        if (d < bestD) {
+        // and nothing written right under it, at one end at least: it would hang in front of the words
+        if (d < bestD && clearSpots(snapshot, p, 1).length > 0) {
           best = p;
           bestD = d;
         }
@@ -780,7 +795,12 @@ function tailHang(w: Watch): SkillDefinition {
       try {
         ctx.setStage('approach');
         const p = platformOf(ctx);
-        if (p && loco.getState().anchorPlatformId !== p.id) await goToStand(ctx, [{ id: p.id }], 12);
+        const scale = ctx.world.viewport.scale;
+        const spotOn = (card: Platform): number | null => nearestSpot(clearSpots(ctx.world.getSnapshot(), card, scale), loco.getState().x);
+        if (p && loco.getState().anchorPlatformId !== p.id) {
+          const at = spotOn(p);
+          await goToStand(ctx, [{ id: p.id, ...(at === null ? {} : { anchorRatio: (at - p.rect.x) / p.rect.width }) }], 12);
+        }
         // couldn't get onto the card: no hanging upside down from whatever it is standing on instead
         if (stopped() || (p !== undefined && loco.getState().anchorPlatformId !== p.id)) return;
         ctx.setStage('windup');
@@ -790,11 +810,26 @@ function tailHang(w: Watch): SkillDefinition {
         if (stopped()) return;
         ctx.setStage('sustain');
         const st = loco.getState();
-        const here = platformOf(ctx, st.anchorPlatformId);
+        let here = platformOf(ctx, st.anchorPlatformId);
         // just round the corner it climbs down (the side nearer to it): the stretch it crawls along underneath is
-        // drawn upright, and a long crawl like that looks like it is standing on thin air
-        const corner = here === undefined ? st.x : st.x < here.rect.x + here.rect.width / 2 ? here.rect.x : here.rect.x + here.rect.width;
-        const hanging = here !== undefined && typeof loco.hangUnder === 'function' && loco.hangUnder(here.id, corner);
+        // drawn upright, and a long crawl like that looks like it is standing on thin air. The corner with nothing
+        // written under it; asked for by a visitor, the nearer one if both have
+        const sideOf = (card: Platform, x: number): number => (x < card.rect.x + card.rect.width / 2 ? card.rect.x : card.rect.x + card.rect.width);
+        const cornerSpot = (card: Platform, x: number): number | null => {
+          const spots = clearSpots(ctx.world.getSnapshot(), card, scale);
+          const own = spots.filter((q) => sideOf(card, q) === sideOf(card, x));
+          return own.length > 0 ? nearestSpot(own, sideOf(card, x)) : nearestSpot(spots, sideOf(card, spots[0] ?? x));
+        };
+        let spot = here ? cornerSpot(here, st.x) : null;
+        if (here && spot !== null && sideOf(here, spot) !== sideOf(here, st.x)) {
+          // the other end: over there first, along the top
+          if (loco.moveToPoint(spot, { speed: paceTo(ctx, spot) })) await ctx.waitUntilArrived(5);
+          if (stopped()) return;
+          here = platformOf(ctx, loco.getState().anchorPlatformId);
+          spot = here ? cornerSpot(here, loco.getState().x) : null;
+        }
+        if (spot === null && ctx.origin !== 'user') return;
+        const hanging = here !== undefined && typeof loco.hangUnder === 'function' && loco.hangUnder(here.id, spot ?? sideOf(here, st.x));
         // no edge to hang from here (too close to the bottom of the screen, say): the upside-down pose would hang in the air
         if (!hanging && typeof loco.hangUnder === 'function') return;
         if (hanging) {

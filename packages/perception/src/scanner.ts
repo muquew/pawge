@@ -6,6 +6,7 @@ import {
   borderRadius,
   clipsContent,
   domCapabilitiesOf,
+  hasVisualBox,
   isRendered,
   isScroller,
   materialOf,
@@ -75,9 +76,17 @@ class InkMeter {
   #lb = -Infinity;
   #ll = Infinity;
   #lr = -Infinity;
+  /** 分栏排版里从一栏接到下一栏的块：每一栏各量各的 */
+  readonly #columns: ReadonlyArray<{ readonly left: number; readonly right: number; readonly meter: InkMeter }>;
+
+  constructor(columns: ReadonlyArray<Box> = []) {
+    this.#columns = columns.map((c) => ({ left: c.left, right: c.right, meter: new InkMeter() }));
+  }
 
   add(q: Box): void {
     if (q.width < 1 || q.height < 2) return;
+    const mid = (q.left + q.right) / 2;
+    this.#columns.find((c) => mid >= c.left && mid <= c.right)?.meter.add(q);
     this.#x0 = Math.min(this.#x0, q.left);
     this.#x1 = Math.max(this.#x1, q.right);
     this.#y0 = Math.min(this.#y0, q.top);
@@ -114,23 +123,35 @@ class InkMeter {
   /** 量到的范围，相对元素框 r；什么也没量到返回 null */
   ink(r: DOMRect): Ink | null {
     if (!(this.#x1 > this.#x0) || !(this.#fr > this.#fl)) return null;
-    return { l: this.#x0 - r.x, t: this.#y0 - r.y, r: this.#x1 - r.x, b: this.#y1 - r.y, fl: this.#fl - r.x, fr: this.#fr - r.x, ll: this.#ll - r.x, lr: this.#lr - r.x, lt: this.#lt - r.y };
+    const runs = this.#columns.flatMap((c) => c.meter.ink(r) ?? []);
+    return { ...(runs.length > 1 ? { runs } : {}), l: this.#x0 - r.x, t: this.#y0 - r.y, r: this.#x1 - r.x, b: this.#y1 - r.y, fl: this.#fl - r.x, fr: this.#fr - r.x, ll: this.#ll - r.x, lr: this.#lr - r.x, lt: this.#lt - r.y };
   }
 }
 
 /**
- * 文字块里字实际占的范围（相对元素框 r）：逐个文本节点取行盒，行内图片取自身框。
- * 只用 Range 量几何，从不读文字内容（隐私测试数着 data / textContent 的读取次数）
+ * 分栏排版（column-count）里一段文字从这一栏底下接到下一栏顶上：它在每一栏占的框。合成一个大框的话，夹在栏里的卡片整张都落在
+ * “这段字”里面，分不清哪儿有字。没断开的、行内元素（折行的也有好几个框）返回空
  */
-export function inkOf(el: Element, r: DOMRect): Ink | null {
+function columnsOf(el: Element): ReadonlyArray<Box> {
+  const boxes = el.getClientRects();
+  if (boxes.length < 2) return [];
+  return el.ownerDocument.defaultView?.getComputedStyle(el).display === 'inline' ? [] : [...boxes];
+}
+
+/**
+ * 文字块里字实际占的范围（相对元素框 r）：逐个文本节点取行盒，行内图片取自身框。
+ * 只用 Range 量几何，从不读文字内容（隐私测试数着 data / textContent 的读取次数）。
+ * styled：样式表写在它自己头尾的字也算进去
+ */
+export function inkOf(el: Element, r: DOMRect, styled = true): Ink | null {
   const doc = el.ownerDocument;
   const view = doc.defaultView;
   if (!view) return null;
   // 图标、插图（svg）只看它自己的框，不走进里面几百个图形；比文字块高出许多的是垫在字后面的底图，不算字
   const walker = doc.createTreeWalker(el, view.NodeFilter.SHOW_TEXT | view.NodeFilter.SHOW_ELEMENT, (node) => (node.parentNode?.nodeName.toUpperCase() === 'SVG' ? view.NodeFilter.FILTER_REJECT : view.NodeFilter.FILTER_ACCEPT));
   const range = doc.createRange();
-  const meter = new InkMeter();
-  for (const w of styledWords(el)) meter.add(w);
+  const meter = new InkMeter(columnsOf(el));
+  if (styled) for (const w of styledWords(el)) meter.add(w);
   let n = 0;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (++n > INK_MAX_NODES) return null;
@@ -214,8 +235,15 @@ export function styledWords(el: Element, letters = false): Box[] {
     const top = box.top + px(host.borderTopWidth) + px(host.paddingTop);
     const bottom = box.bottom - px(host.borderBottomWidth) - px(host.paddingBottom);
     const before = which === '::before';
-    if (s.display !== 'inline' && s.display !== 'inline-block' && s.float === 'none' && !host.display.includes('flex')) {
-      add(left, before ? top : bottom - height);
+    // 手机上把表格一格排成一行，栏目名浮在左边、数值靠右；弹性排版两头对齐的也是：和里面的字不挨着
+    if (s.float !== 'none') {
+      add(s.float === 'right' || s.float === 'inline-end' ? right - width : left, top);
+      continue;
+    }
+    const flex = host.display.includes('flex');
+    if (flex ? host.flexDirection.startsWith('column') : s.display !== 'inline' && s.display !== 'inline-block') {
+      const w = Math.min(width, right - left);
+      add(alignedAt(s, left, right, w), before ? top : bottom - height, w);
       continue;
     }
     const range = el.ownerDocument.createRange();
@@ -227,12 +255,20 @@ export function styledWords(el: Element, letters = false): Box[] {
       const w = Math.min(width, right - left);
       const at = host.textAlign === 'center' || host.justifyContent === 'center' ? (left + right - w) / 2 : host.textAlign === 'right' || host.textAlign === 'end' ? right - w : left;
       add(at, top, w, Math.min(height, Math.max(1, bottom - top)));
-    } else if (before) add(Math.max(left, next.left - width), next.top, Math.max(1, Math.min(width, next.left - left)), next.height);
+    } else if (flex && host.justifyContent.includes('space-')) add(before ? left : right - width, next.top, width, next.height);
+    else if (before) add(Math.max(left, next.left - width), next.top, Math.max(1, Math.min(width, next.left - left)), next.height);
     // 末行放不下就折到下一行
     else if (next.right + width > right + 1 && bottom - next.bottom > font * 0.8) add(left, next.bottom, Math.min(width, right - left), bottom - next.bottom);
     else add(next.right, next.top, Math.max(1, Math.min(width, right - next.right)), next.height);
   }
   return out;
+}
+
+/** 一行 w 宽的字按 text-align 排在 left–right 之间时从哪儿开始 */
+function alignedAt(s: CSSStyleDeclaration, left: number, right: number, w: number): number {
+  const rtl = s.direction === 'rtl';
+  if (s.textAlign.includes('center')) return (left + right - w) / 2;
+  return s.textAlign.includes('right') || s.textAlign === (rtl ? 'start' : 'end') ? right - w : left;
 }
 
 /** 元素自己头尾由样式表写上去的字，一处一块 */
@@ -242,6 +278,17 @@ function styledInk(el: Element, r: DOMRect, letters: boolean): Ink[] {
     meter.add(w);
     return meter.ink(r) ?? [];
   });
+}
+
+/** 头尾由样式表写上去的字离里面的字这么远就分开记：一行两头的“栏目名 …… 数值”，中间空着的地方宠物能待 */
+const STYLED_APART_PX = 24;
+
+/** 小块里的字：连成一块；样式表写的头尾隔得远时各算各的，画出来的勾选格也是 */
+function smallInk(el: Element, r: DOMRect): Ink[] {
+  const own = styledInk(el, r, false);
+  const text = own.length > 0 ? inkOf(el, r, false) : null;
+  if (text && own.some((q) => q.r < text.l - STYLED_APART_PX || q.l > text.r + STYLED_APART_PX)) return [text, ...own];
+  return [inkOf(el, r) ?? wholeBox(r), ...drawnTicks(el)];
 }
 
 /** 节点太多没逐个量的（高亮过的长代码）：只要里面东西的外框 */
@@ -269,7 +316,7 @@ export function looseInk(el: Element, r: DOMRect, isInline: (el: Element) => boo
     range.setStartBefore(from);
     range.setEndAfter(to);
     from = to = null;
-    const meter = new InkMeter();
+    const meter = new InkMeter(columnsOf(el));
     meter.range(range);
     const ink = meter.ink(r);
     if (ink) out.push(ink);
@@ -320,11 +367,11 @@ function runsOf(el: Element, r: DOMRect, isInline: (el: Element) => boolean, dep
     if (!from || !to) return;
     range.setStartBefore(from);
     range.setEndAfter(to);
-    const meter = new InkMeter();
+    const meter = new InkMeter(columnsOf(el));
     if (nodes > INK_MAX_NODES) meter.add(range.getBoundingClientRect());
     else meter.range(range);
     const ink = meter.ink(r);
-    if (ink) runs.push(ink);
+    if (ink) runs.push(...(ink.runs ?? [ink]));
     from = to = null;
     nodes = 0;
   };
@@ -442,6 +489,49 @@ function iconControl(el: Element, r: DOMRect, boxed: boolean): boolean {
   if (r.width < ICON_MIN_PX || r.height < ICON_MIN_PX || r.width > ICON_MAX_PX || r.height > ICON_MAX_PX) return false;
   if (!el.matches(CONTROLS)) return false;
   return boxed || el.childElementCount > 0;
+}
+
+/** 整个能点的地方比这大，里面的小色块就是装饰，不是按钮本身 */
+const POINTER_HOST_MAX_PX = 108;
+
+/** 在一个勾选框、单选框的标签里（或者自己就是标签）；那个框藏没藏起来都一样 */
+function ofTick(el: Element): boolean {
+  const tick = el.closest('label')?.control;
+  return tick?.tagName === 'INPUT' && ((tick as HTMLInputElement).type === 'checkbox' || (tick as HTMLInputElement).type === 'radio');
+}
+
+/**
+ * 画出来的控件：真正的勾选框藏着，访客看见、点的是旁边一小块有颜色的东西（商品的颜色、尺码，设置里的开关），
+ * 或者一小块鼠标移上去变成手的色块。里面没有字，标签上也看不出是按钮
+ */
+function drawnControl(el: Element, r: DOMRect, boxed: boolean, styleOf: (e: Element) => StyleView): boolean {
+  if (!boxed || r.width < ICON_MIN_PX || r.height < ICON_MIN_PX || r.width > ICON_MAX_PX || r.height > ICON_MAX_PX || hasOwnText(el, true)) return false;
+  if (ofTick(el)) return true;
+  if (styleOf(el).cursor !== 'pointer') return false;
+  let host = el;
+  for (let up = el.parentElement; up && styleOf(up).cursor === 'pointer'; up = up.parentElement) host = up;
+  const h = host.getBoundingClientRect();
+  return h.width <= POINTER_HOST_MAX_PX && h.height <= POINTER_HOST_MAX_PX;
+}
+
+/** 勾选框的标签上由样式表画的空格子、滑块（`::before { content: "" }`，绝对定位在字的左边）：标签的字量不到它 */
+function drawnTicks(el: Element): Ink[] {
+  const win = el.ownerDocument.defaultView;
+  if (!win || !ofTick(el) || win.getComputedStyle(el).position === 'static') return [];
+  const out: Ink[] = [];
+  for (const which of PSEUDOS) {
+    const s = win.getComputedStyle(el, which);
+    if (!/^(""|'')$/.test(s.content) || s.position !== 'absolute' || !isRendered(s) || !hasVisualBox(s)) continue;
+    const px = (v: string): number => Number.parseFloat(v) || 0;
+    const pad = s.boxSizing === 'border-box' ? 0 : 1;
+    const w = px(s.width) + pad * (px(s.paddingLeft) + px(s.paddingRight) + px(s.borderLeftWidth) + px(s.borderRightWidth));
+    const h = px(s.height) + pad * (px(s.paddingTop) + px(s.paddingBottom) + px(s.borderTopWidth) + px(s.borderBottomWidth));
+    if (w < TICK_MIN_PX || h < TICK_MIN_PX || w > ICON_MAX_PX || h > ICON_MAX_PX) continue;
+    const l = el.clientLeft + px(s.left) + px(s.marginLeft);
+    const t = el.clientTop + px(s.top) + px(s.marginTop);
+    out.push({ l, t, r: l + w, b: t + h, fl: l, fr: l + w, ll: l, lr: l + w, lt: t });
+  }
+  return out;
 }
 
 /** 占到窗口这么宽就是横贯底部的条，不是角上的挂件 */
@@ -716,7 +806,7 @@ export class Scanner {
     // 尺寸变了，文字随之重排：字的范围也重量
     if (e.platform?.ink) e.platform = { ...e.platform, ink: e.platform.ink.whole === true ? wholeBox(r) : runsOf(el, r, (c) => this.#inline(c)) ?? inkOf(el, r) ?? e.platform.ink };
     if (e.platform?.inner) e.platform = { ...e.platform, inner: inkOf(el, r) ?? outlineOf(el, r) };
-    if (e.bareText) e.bareText = e.bareLoose ? looseInk(el, r, (c) => this.#inline(c)) : e.bareText.map((t) => (t.whole === true ? wholeBox(r) : inkOf(el, r) ?? t));
+    if (e.bareText) e.bareText = e.bareLoose ? looseInk(el, r, (c) => this.#inline(c)) : e.bareText.some((t) => t.whole === true) ? [wholeBox(r)] : smallInk(el, r);
     const s = this.#w.scrollerByElement.get(el);
     if (s) this.#measureScroller(s, el, r);
   }
@@ -903,17 +993,18 @@ export class Scanner {
     const ok = !counted && avoid === null && !floating && !ctx.front && !front && !ctx.inInput && !REPLACED.has(tag) && this.#bareTextCount < MAX_BARE_TEXT;
     const small = ok && !isOverlay && tag !== 'BODY' && r.height <= BARE_TEXT_MAX_HEIGHT;
     const loose = ok && !small && (!isPlatformCandidate || duplicate || boxed);
+    const drawn = ok && drawnControl(el, r, boxed, (e) => this.#style(e));
     let bare: Ink[] = [];
     if (small && duplicate && boxed && r.height >= MIN_PLATFORM_HEIGHT) bare = [wholeBox(r)];
-    else if (small && Math.min(r.width, r.height) >= TICK_MIN_PX && el.matches(TICKS)) bare = [wholeBox(r)];
+    else if (small && ((Math.min(r.width, r.height) >= TICK_MIN_PX && el.matches(TICKS)) || drawn)) bare = [wholeBox(r)];
     // 图标带个角标数字的（铃铛上的“3+”）：字只有角标那一点，图标也不能挡，整个算；没有底色的 role="button" 同样
     else if (small && !inline && !boxed && iconControl(el, r, boxed) && el.querySelector(ICONS) !== null && (isPlatformCandidate || hasOwnText(el, true))) bare = [wholeBox(r)];
-    else if (small && (!isPlatformCandidate || duplicate || boxed) && hasOwnText(el, !inline && INK_TAGS.has(tag) && el.querySelector(ICON_CONTROLS) === null)) bare = [inkOf(el, r) ?? wholeBox(r)];
+    else if (small && (!isPlatformCandidate || duplicate || boxed) && hasOwnText(el, !inline && INK_TAGS.has(tag) && el.querySelector(ICON_CONTROLS) === null)) bare = smallInk(el, r);
     else if (small && !isPlatformCandidate && iconControl(el, r, boxed)) bare = [wholeBox(r)];
     // 链接、按钮里和字并排的小标志、小图标（“图标 + 站名”的标志链接）：字由旁边那个元素自己记，图也不能挡
     else if ((!isPlatformCandidate || duplicate) && !counted && avoid === null && !floating && !front && !ctx.front && !ctx.inInput && this.#bareTextCount < MAX_BARE_TEXT && (tag === 'IMG' || tag === 'SVG') && Math.min(r.width, r.height) >= ICON_MIN_PX && r.height <= ICON_MAX_PX && el.closest(CONTROLS) !== null) bare = [wholeBox(r)];
     // 自己没有字、字全是样式表写上去的小标签（“新”、“deprecated”）
-    else if (small && (!isPlatformCandidate || duplicate || boxed) && styledWords(el, true).length > 0) bare = [inkOf(el, r) ?? wholeBox(r)];
+    else if (small && (!isPlatformCandidate || duplicate || boxed) && styledWords(el, true).length > 0) bare = smallInk(el, r);
     // 贴着外层上沿的标志、插图不另算台面，画的东西照样不能挡；照片不算（宠物本来就能站在照片前面）
     else if (duplicate && isPlatformCandidate && !boxed && !front && !ctx.front && (tag === 'IMG' || tag === 'SVG') && r.height <= LOGO_MAX_HEIGHT && this.#bareTextCount < MAX_BARE_TEXT && !fullyPainted(el, style)) bare = [wholeBox(r)];
     else if (avoid === null && !floating && !front && !ctx.front && this.#bareTextCount < MAX_BARE_TEXT && chart(el, tag, style, r, vpArea)) bare = [wholeBox(r)];
@@ -927,7 +1018,7 @@ export class Scanner {
       entity.avoid = floating || corner !== null ? 'floatingWidget' : avoid;
       entity.avoidCorner = corner;
       if (entity.avoid === 'keepClear' && was !== 'keepClear') this.#w.forgetInside(el);
-      entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, boxed ? drawnEdges(style, ctx.under, r, visible) : null, asked && !boxed && !BLOCK_PLATFORM_TAGS.has(tag), sensitive || noFx || ctx.inInput, vp) : null;
+      entity.platform = isPlatformCandidate && !duplicate ? this.#platformInfo(el, style, r, boxed ? drawnEdges(style, ctx.under, r, visible) : null, asked && !boxed && !BLOCK_PLATFORM_TAGS.has(tag), sensitive || noFx || ctx.inInput, vp, drawn) : null;
       // 总盖在宠物前面的条（页头、标签栏、Cookie 条）里的按钮：宠物画在条的后面，站到按钮上沿下半身就被条切掉了
       if (ctx.front && entity.platform) entity.platform = { ...entity.platform, perch: 'never', climbable: false };
       entity.edgesStale = true;
@@ -1088,9 +1179,9 @@ export class Scanner {
     return control || hasOwnText(el, !BLOCK_HOLDERS.has(el.tagName.toUpperCase())) ? wholeBox(r) : 'nothing';
   }
 
-  #platformInfo(el: Element, style: CSSStyleDeclaration, r: DOMRect, drawn: PlatformInfo['drawn'], named: boolean, restricted: boolean, vp: { readonly width: number; readonly height: number }): PlatformInfo | null {
+  #platformInfo(el: Element, style: CSSStyleDeclaration, r: DOMRect, drawn: PlatformInfo['drawn'], named: boolean, restricted: boolean, vp: { readonly width: number; readonly height: number }, control: boolean): PlatformInfo | null {
     const boxed = drawn !== null;
-    const semantic = semanticOf(el, style);
+    const semantic = control ? 'control' : semanticOf(el, style);
     const mat = materialOf(el, style, semantic);
     const surface = surfaceColorOf(el, (e) => this.#style(e), this.#pageBg);
     const perchAttr = el.getAttribute('data-pawge-perch');

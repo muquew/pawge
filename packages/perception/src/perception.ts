@@ -215,8 +215,9 @@ export class DomPerception implements PerceptionController {
         if (!en.target.isConnected) continue;
         for (const e of [this.#byElement.get(en.target), this.#feet.get(en.target)]) {
           if (!e) continue;
-          if (en.isIntersecting && !e.near) e.dirty = true; // 回到附近时补测
-          e.near = en.isIntersecting;
+          const near = en.isIntersecting || this.#runsOnNearby(en.target);
+          if (near && !e.near) e.dirty = true; // 回到附近时补测
+          e.near = near;
           this.#geomVersion++;
         }
       }
@@ -843,6 +844,13 @@ export class DomPerception implements PerceptionController {
       this.#registrar.sweepDisconnected();
       this.#refreshPageState();
     }
+  }
+
+  /** 分栏排版里断成几截的块：浏览器只拿第一截（可能在很下面）回答“在不在附近”，接到下一栏顶上的那截也许就在眼前 */
+  #runsOnNearby(el: Element): boolean {
+    const margin = this.#win.innerHeight * NEAR_VIEWPORT_RATIO;
+    const parts = el.getClientRects();
+    return parts.length > 1 && [...parts].some((r) => r.bottom > -margin && r.top < this.#win.innerHeight + margin);
   }
 
   #evict(e: Entity): void {

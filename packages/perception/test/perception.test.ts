@@ -553,6 +553,98 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect(over('#gone')).toBe(false);
   });
 
+  it('画出来的控件：真正的勾选框藏着，旁边一小块颜色、一个开关，或者标签上画的空格子；小色块自己能点的也算。表演不拿它当一段字', async () => {
+    fixture(`
+      <style>
+        #fixture label input { position: absolute; opacity: 0; width: 0; height: 0; }
+        #fixture .dot { display: block; width: 34px; height: 34px; border-radius: 50%; }
+        #fixture #custom { position: relative; margin-left: 40px; font: 16px/24px sans-serif; }
+        #fixture #custom::before { content: ''; position: absolute; left: -24px; top: 4px; width: 16px; height: 16px; box-sizing: border-box; border: 1px solid #888; }
+      </style>
+      <label><input type="radio" name="c"><span id="swatch" class="dot" style="background:#7a2e2e"></span></label>
+      <label style="position:relative;display:inline-block;width:52px;height:30px"><input type="checkbox"><span id="toggle" style="position:absolute;inset:0;background:#ccc;border-radius:30px"></span></label>
+      <div><input id="t" type="checkbox" style="display:none"><label id="own" for="t" style="display:block;width:48px;height:24px;border-radius:12px;background:#2196f3"></label></div>
+      <label id="custom"><input type="checkbox">Remember me</label>
+      <div id="click" class="dot" style="background:#246;cursor:pointer"></div>
+      <div id="deco" class="dot" style="background:#246"></div>
+      <a href="#p" style="display:block;width:300px;height:60px;padding:30px;border:1px solid #888"><span id="inside" class="dot" style="background:#d9b44a"></span></a>`);
+    r = rig();
+    const over = (b: { left: number; top: number; right: number; bottom: number }): boolean => (r?.p.getSnapshot().bareText ?? []).some((q) => q.x <= b.left + 1 && q.y <= b.top + 1 && q.x + q.width >= b.right - 1 && q.y + q.height >= b.bottom - 1);
+    const of = (sel: string): boolean => over($(sel).getBoundingClientRect());
+    await r.until(() => of('#swatch') && of('#toggle') && of('#own') && of('#click'));
+    const c = $('#custom').getBoundingClientRect();
+    expect(over({ left: c.left - 24, top: c.top + 4, right: c.left - 8, bottom: c.top + 20 })).toBe(true);
+    expect(of('#deco')).toBe(false);
+    expect(of('#inside')).toBe(false);
+    expect(r.platformOf($('#toggle'))?.semantic ?? 'control').toBe('control');
+  });
+
+  it('手机上把表格一格排成一行（td::before 写栏目名）：浮在左边的、弹性排版推到两头的、右对齐另起一行的都算字；中间空着的不算', async () => {
+    const cells = (id: string): string => `<div id="${id}" class="cell" data-title="Total including tax">12.00</div>`;
+    fixture(`
+      <style>
+        #fixture .cell { width: 340px; margin: 0 0 20px; padding: 9px 12px; border-top: 1px solid #ccc; font: 16px/24px sans-serif; text-align: right; box-sizing: border-box; }
+        #fixture .cell::before { content: attr(data-title) ': '; font-weight: 700; }
+        #fixture #float::before { float: left; }
+        #fixture #flex { display: flex; justify-content: space-between; }
+        #fixture #block::before { display: block; }
+      </style>${cells('float')}${cells('flex')}${cells('block')}`);
+    r = rig();
+    const at = (id: string, dx: number, dy = 21): boolean => {
+      const c = $(id).getBoundingClientRect();
+      const [x, y] = [dx < 0 ? c.right + dx : c.left + dx, c.top + dy];
+      return (r?.p.getSnapshot().bareText ?? []).some((q) => q.x < x && q.x + q.width > x && q.y < y && q.y + q.height > y);
+    };
+    await r.until(() => at('#float', 40) && at('#flex', 40) && at('#block', -120));
+    for (const id of ['#float', '#flex']) {
+      expect(at(id, 120)).toBe(true);
+      expect(at(id, -30)).toBe(true);
+      expect(at(id, 230)).toBe(false);
+    }
+    expect(at('#block', -30, 45)).toBe(true);
+    expect(at('#block', 40)).toBe(false);
+  });
+
+  it('分栏排版的文章：一段接到下一栏，两栏里的字各算各的；夹在栏里的卡片不算“在这段字里面”，站它上面不压着接下来的那几行', async () => {
+    const words = 'The council agreed on a new plan for the river path after two years of talks with residents. '.repeat(6);
+    fixture(`
+      <article style="columns:2 180px;column-gap:20px;width:380px;font:14px/20px sans-serif">
+        <p id="p" style="margin:0">${words}</p><div id="box" style="border:1px solid #333;padding:16px;margin:8px 0;break-inside:avoid">Good to know</div><p style="margin:0">${words}</p><p style="margin:0">${words}</p>
+      </article>`);
+    // 让第一段断在两栏之间
+    const p = $('#p');
+    $('article').setAttribute('style', `${$('article').getAttribute('style') ?? ''};height:${String(Math.round(p.getBoundingClientRect().height * 0.7 / 20) * 20)}px`);
+    expect(p.getClientRects().length).toBe(2);
+    r = rig();
+    const s = await r.until((x) => x.platforms.some((q) => q.id === r?.idOf($('#box'))) && x.platforms.some((q) => q.id === r?.idOf(p)));
+    const [one, two] = [...p.getClientRects()];
+    const lines = s.platforms.find((q) => q.id === r?.idOf(p))?.lines ?? [];
+    // 每一块字只在一栏里
+    for (const l of lines) expect(l.x >= (two?.x ?? 0) - 1 || l.x + l.width <= (one?.right ?? 0) + 1).toBe(true);
+    const box = $('#box').getBoundingClientRect();
+    const above = lines.filter((l) => l.x >= (two?.x ?? 0) - 1);
+    expect(above.length).toBeGreaterThan(0);
+    expect(Math.max(...above.map((l) => l.y + l.height))).toBeLessThanOrEqual(box.top + 1);
+  });
+
+  it('分栏排版的长文章：这一段从很下面（好几屏以外）的栏底接到眼前的栏顶，眼前的几行照样算字', async () => {
+    const down = Math.round(window.innerHeight * 1.8);
+    fixture(`
+      <article style="columns:2 180px;column-gap:20px;width:380px;height:${String(down + 60)}px;column-fill:auto;font:14px/20px sans-serif">
+        <div style="height:${String(down)}px"></div>
+        <p id="p" style="margin:0">${'The council agreed on a new plan for the river path after two years of talks with residents. '.repeat(3)}</p>
+        <div id="box" style="border:1px solid #333;padding:16px;margin:8px 0;break-inside:avoid">Good to know</div>
+      </article>`);
+    const parts = [...$('#p').getClientRects()];
+    expect(parts.length).toBe(2);
+    expect(parts[0]?.top).toBeGreaterThan(window.innerHeight * 1.5);
+    r = rig();
+    await r.until((x) => x.platforms.some((q) => q.id === r?.idOf($('#box')) && q.walkableSegments.length > 0));
+    await r.settle(300);
+    const lines = r.platformOf($('#p'))?.lines ?? [];
+    expect(lines.some((l) => l.y < 40 && l.x >= (parts[1]?.x ?? 0) - 1)).toBe(true);
+  });
+
   it('标志链接里图标和站名并排（各是一个元素）：图标也要让开，不只是站名那几个字；链接外面的装饰小图不算', async () => {
     const ICON = '<svg width="32" height="32" viewBox="0 0 20 20"><circle cx="9" cy="9" r="6" fill="#d33"/></svg>';
     fixture(`

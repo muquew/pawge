@@ -201,3 +201,8 @@
   and the old one stays until the new one is known. Pets used to fall through at every redraw.
 - Chat buttons inside a much larger see-through frame: what is in there can't be read, so pets keep clear of the frame's
   corner at the bottom of the window.
+- Controls that are drawn beside a hidden tick box or radio button (colour swatches, on/off switches, custom ticks), and small
+  coloured blocks that can be clicked, are kept clear like buttons, and nothing is stamped on them.
+- Words written by the style sheet stand where they show: floated to the left of a table cell on phones, pushed to the far
+  side of a flex row, on a line of their own aligned to the right. The blank between label and value stays free.
+- Text set in columns: a paragraph that runs on into the next column counts in both, column by column.

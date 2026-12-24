@@ -99,7 +99,7 @@ describe('T2 整块租约（蓝图 5.3 整块代理）', () => {
       for (const k of ['left', 'top', 'width', 'height'] as const) expect(Math.abs((a?.[k] ?? 0) - b[k]), k).toBeLessThan(1);
     }
     l?.release();
-    expect(s.liftGlyph(r.id($('#b')))?.typography.fontSizePx).toBeCloseTo(11.2, 3);
+    expect(s.liftGlyph(r.id($('#b')))?.typography.fontSizePx).toBeCloseTo(11.2, 1); // Firefox 把字号取成 1/60px 的整数倍
   });
 
   it('keepOrigin（放大镜）：原物照常显示；复绘只画进 clip 圆里，克隆体给 clip 之前什么都不露', async () => {

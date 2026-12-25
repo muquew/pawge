@@ -1,2 +1,0 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/site-pawge.V9pJy-Ai.js","assets/preload-helper.BxD-rllM.js"])))=>i.map(i=>d[i]);
-import{n as e}from"./lang-redirect.07GOx8DP.js";import{t}from"./preload-helper.BxD-rllM.js";e(),document.body.dataset.pets&&t(()=>import(`./site-pawge.V9pJy-Ai.js`).then(e=>e.t).then(e=>e.startSitePets()),__vite__mapDeps([0,1]));

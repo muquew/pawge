@@ -1,0 +1,1 @@
+import{t as e}from"./lang-redirect.Kp41uGt5.js";e();

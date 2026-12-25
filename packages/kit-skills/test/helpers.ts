@@ -12,6 +12,7 @@ export interface TestSkillOptions {
   readonly durationSec?: number;
   readonly execute?: (ctx: SkillExecutionContext) => Promise<void>;
   readonly canTarget?: SkillDefinition['canTarget'];
+  readonly leavesTarget?: boolean;
 }
 
 /** 标准测试技能：开会话 → 合成层租约 → 道具层 + 印记 → 等 durationSec → 收尾；全程尊重 signal */
@@ -24,6 +25,7 @@ export function testSkill(id: string, o: TestSkillOptions = {}): SkillDefinition
     verbs: o.verbs ?? ['press'],
     scoreSuitability: () => ({ targetId: target === null ? null : entityId(target), score: o.score ?? 0.8 }),
     ...(o.canTarget ? { canTarget: o.canTarget } : {}),
+    ...(o.leavesTarget === undefined ? {} : { leavesTarget: o.leavesTarget }),
     execute:
       o.execute ??
       (async (ctx) => {
@@ -66,12 +68,13 @@ export async function flushMicrotasks(): Promise<void> {
   for (let i = 0; i < 6; i++) await Promise.resolve();
 }
 
-export function rig(skills: ReadonlyArray<SkillDefinition>, opts: FakeWorldOptions = {}): Rig {
+export function rig(skills: ReadonlyArray<SkillDefinition>, opts: FakeWorldOptions & { readonly firstAutoSec?: number } = {}): Rig {
   const fw = createFakeWorld(opts);
   const loco = createFakeLocomotion(fw);
   const puppet = createFakePuppet();
   const events: Array<readonly [string, SkillLifecycle]> = [];
-  const runner = new SkillRunner({ skills, locomotion: loco, puppet: () => puppet, onLifecycle: (id, s) => events.push([id, s] as const), now: () => fw.nowMs() });
+  // 默认不等“刚上场”那几秒：大多数用例从第一帧就要测自主施放
+  const runner = new SkillRunner({ skills, locomotion: loco, puppet: () => puppet, onLifecycle: (id, s) => events.push([id, s] as const), now: () => fw.nowMs(), firstAutoSec: opts.firstAutoSec ?? 0 });
   return {
     fw,
     runner,

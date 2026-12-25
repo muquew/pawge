@@ -84,6 +84,8 @@ export interface LocomotionSnapshot {
   readonly squashStretch: { readonly sx: number; readonly sy: number; readonly tiltRad: number };
   /** 漫游（第 6.2 节）：'exiting' 正走出视口边缘，'gone' 已完全离开（此后原地静止、不触发离屏回归）；不在漫游时为 null 或缺省 */
   readonly roam?: 'exiting' | 'gone' | null | undefined;
+  /** holdGround 期间站着、或正要去的那块台面（经 emitState 报给同伴，见 PetPeerInfo.holding）；平时为 null 或缺省 */
+  readonly holding?: EntityId | null | undefined;
 }
 
 export interface LocomotionAdapter {
@@ -92,9 +94,23 @@ export interface LocomotionAdapter {
   moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined }): boolean;
   /**
    * 走到目标台面。opts.speed 为 'run' 时一定跑；缺省（或 'walk'）时由运动实现按距离自动选：远了就跑。
-   * 不想自动跑的宠物（变色龙只在受惊时跑）把运动参数里的跑步距离阈值设成无穷大
+   * 不想自动跑的宠物（变色龙只在受惊时跑）把运动参数里的跑步距离阈值设成无穷大。
+   * viaOffscreen（默认 true）：别无他路时可以走出画、再从顶上落回；大脑闲逛时传 false，到不了就换个去处。
+   * overContent（默认 false）：站上去身子会压住字的台面也肯去。只给访客点名要的技能，在一处不压字的都没有时用；不支持的实现忽略它
    */
-  navigateToPlatform(platformId: EntityId, opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined }): boolean;
+  navigateToPlatform(
+    platformId: EntityId,
+    opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly speed?: 'walk' | 'run' | undefined; readonly viaOffscreen?: boolean | undefined; readonly overContent?: boolean | undefined },
+  ): boolean;
+  /**
+   * 这一刻它站得下的地方（可选）：快照里每块台面只留身子不压字的那几截。“过来”照着它挑离指针最近的一处；
+   * 照着整条边挑，人走到了，身子却压着字，两秒后又得自己走开。还没有快照时为 null
+   */
+  clearGround?(): PageSnapshot | null;
+  /** 访客点名的技能开演了（可选）：到 endOverContent 为止站定不让位，和同伴挤在一起时由同伴走开（不然戏会演到别的台面上去） */
+  holdGround?(): void;
+  /** 访客点名的技能演完了（可选）：holdGround 到此为止，overContent 的许可也到此为止，还站在压着字的地方就自己挪开。没有许可时什么也不做 */
+  endOverContent?(): void;
   enterPeek(occluderId: EntityId): boolean;
   exitPeek(): void;
   hop(impulseVy?: number, vx?: number): void;
@@ -208,6 +224,11 @@ export interface SkillDefinition {
   scoreSuitability(snapshot: PageSnapshot, loco: LocomotionSnapshot): { readonly targetId: EntityId | null; readonly score: number };
   /** 选目标模式下逐个过滤候选（在材质反应表过滤之后），返回 false 时附带给用户看的原因键 */
   canTarget?(platformId: EntityId, snapshot: PageSnapshot): true | { readonly reasonKey: string };
+  /**
+   * 动手之前会先从目标上走下来（隔着一段距离吐舌头够它这类）：访客点名的目标正好是它脚下那块时也接，
+   * 不按“我正站在它上面”挡回去。实现者要自己保证：没走下来就不动目标
+   */
+  readonly leavesTarget?: boolean | undefined;
   execute(ctx: SkillExecutionContext): Promise<void>;
 }
 
@@ -221,7 +242,14 @@ export interface SkillReadiness {
 /** 4. 纯大脑决策契约 */
 export type BrainDecision =
   | { readonly type: 'pose'; readonly pose: string; readonly expression: string; readonly gaze: { readonly x: number; readonly y: number } | null; readonly durationSec: number }
-  | { readonly type: 'navigate'; readonly targetPlatformId: EntityId; readonly speed?: 'walk' | 'run' | undefined; readonly expression?: string | undefined }
+  | {
+      readonly type: 'navigate';
+      readonly targetPlatformId: EntityId;
+      readonly speed?: 'walk' | 'run' | undefined;
+      readonly expression?: string | undefined;
+      /** 非去不可（躲开留白区、站长点名）：别无他路时可以走出画、再从顶上落回。闲逛默认不这么走，到不了就换个去处 */
+      readonly viaOffscreen?: boolean | undefined;
+    }
   | { readonly type: 'wanderPlatform'; readonly offsetRatio: number; readonly speed?: 'walk' | 'run' | undefined }
   | { readonly type: 'peek'; readonly occluderId: EntityId; readonly durationSec: number }
   | { readonly type: 'castSkill'; readonly skillId: string; readonly targetPlatformId: EntityId | null }
@@ -239,6 +267,17 @@ export interface MindAdapter {
   resetMemory(): void;
   onInteraction(event: StageInteractionEvent, loco: LocomotionSnapshot): void;
   onHostCue(cue: string, platformId: EntityId | null): void;
+  /**
+   * 被点名演技能（访客点播、导演）：睡着的话醒过来，接着就演；不伸懒腰、不说起床的话（技能马上要用身子和嘴）。
+   * 不实现时由 createModularPet 只收起睡姿，大脑的睡眠状态照旧。
+   * `stay`：就是有人要它醒着（菜单“醒醒”、“过来”），接下来一阵子不再自己睡下，夜里也一样
+   */
+  wake?(stay?: boolean): void;
+  /**
+   * 访客、站长叫它睡（菜单“睡觉”）：当作自己睡下了，睡到被碰醒、被点名，或睡够一小觉。
+   * 不实现时只摆出睡姿，大脑下一个决定就会把它叫起来
+   */
+  sleep?(): void;
   step(dt: number, ctx: {
     readonly snapshot: PageSnapshot;
     readonly loco: LocomotionSnapshot;

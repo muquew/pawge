@@ -4,6 +4,7 @@ import type {
   EntityId,
   PetMeta,
   PawgeRuntimeModules,
+  Rect2D,
   StageChromeProvider,
   StageController,
   StageHooks,
@@ -11,7 +12,7 @@ import type {
 } from '@pawge/contracts';
 import { API_VERSION } from '@pawge/vocab';
 import { HANDSHAKE_EVENT, STAGE_ORIGIN_ATTR } from './constants.js';
-import { buildStageDom, findExistingStage, type StageDom } from './host.js';
+import { buildStageDom, findExistingStage, pressedIn, type StageDom } from './host.js';
 import { InputPipeline } from './input.js';
 import { FrameScheduler, type FrameClock, type StageTier } from './scheduler.js';
 import { DomSlotSurfaces, WebGLCanvasPool } from './surfaces.js';
@@ -173,10 +174,14 @@ export class DomStage implements StageController {
       hotkeys: opts.hotkeys,
       now: this.#now,
       interactive: () => this.#visible && !this.#modalYield && this.#picking === 0 && this.#viewport.info.pageVisible,
-      isChromeTarget: (path) => path.includes(this.#dom.chromeLayer) || path.includes(this.#dom.targetLayer),
+      isChromeTarget: (e, x, y) => pressedIn(this.#dom.chromeLayer, e, x, y) || pressedIn(this.#dom.targetLayer, e, x, y),
+      onPetPress: () => {
+        this.#chrome.closeContextMenu();
+      },
     });
     this.#chrome.mount(this.#dom.chromeLayer);
     this.#layoutChrome(this.#viewport.info);
+    this.#followZoom();
     this.#listenLifecycle();
   }
 
@@ -196,16 +201,25 @@ export class DomStage implements StageController {
 
   showBubble(payload: BubbleRenderPayload, peerAnchors: ReadonlyArray<{ readonly x: number; readonly y: number }>): void {
     const p = this.#toChrome(payload.anchorX, payload.anchorY);
-    this.#chrome.showBubble({ ...payload, anchorX: p.x, anchorY: p.y }, peerAnchors.map((a) => this.#toChrome(a.x, a.y)));
+    this.#chrome.showBubble({ ...payload, anchorX: p.x, anchorY: p.y, keepOff: this.#rectsToChrome(payload.keepOff) }, peerAnchors.map((a) => this.#toChrome(a.x, a.y)));
   }
 
   hideBubble(slotId: string): void {
     this.#chrome.hideBubble(slotId);
   }
 
-  moveBubble(slotId: string, anchorX: number, anchorY: number): void {
+  moveBubble(slotId: string, anchorX: number, anchorY: number, keepOff?: ReadonlyArray<Rect2D>): void {
     const p = this.#toChrome(anchorX, anchorY);
-    this.#chrome.moveBubble?.(slotId, p.x, p.y);
+    this.#chrome.moveBubble?.(slotId, p.x, p.y, this.#rectsToChrome(keepOff));
+  }
+
+  #rectsToChrome(rects: ReadonlyArray<Rect2D> | undefined): Rect2D[] | undefined {
+    if (!rects) return undefined;
+    const k = this.#viewport.info.pinchScale;
+    return rects.map((r) => {
+      const o = this.#toChrome(r.x, r.y);
+      return { x: o.x, y: o.y, width: r.width * k, height: r.height * k };
+    });
   }
 
   openMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, opts: { readonly theme: 'light' | 'dark'; readonly via: 'pointer' | 'keyboard' }): void {
@@ -281,11 +295,11 @@ export class DomStage implements StageController {
     if (slot) slot.surfaces.container.style.opacity = opacity >= 1 ? '' : String(Math.max(0, opacity));
   }
 
-  async pickTarget(candidates: ReadonlyArray<TargetCandidate>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal }): Promise<EntityId | null> {
+  async pickTarget(candidates: ReadonlyArray<TargetCandidate>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal; readonly hint?: string | undefined; readonly theme?: 'light' | 'dark' | undefined }): Promise<EntityId | null> {
     this.#picking++;
     this.#input.reset();
     try {
-      return await pickTarget({ layer: this.#dom.targetLayer, chromeLayer: this.#dom.chromeLayer, labelFor: (c, i) => (c.ok === true ? String(i + 1) : `${String(i + 1)} · ${c.ok.reason}`) }, candidates, opts);
+      return await pickTarget({ layer: this.#dom.targetLayer, chromeLayer: this.#dom.chromeLayer, hint: opts.hint, theme: opts.theme, labelFor: (c, i) => (c.ok === true ? String(i + 1) : `${String(i + 1)} · ${c.ok.reason}`) }, candidates, opts);
     } finally {
       this.#picking--;
     }
@@ -379,6 +393,23 @@ export class DomStage implements StageController {
       this.#syncRunning();
     }
     this.#hooks.onViewportChange(info);
+  }
+
+  /** 网页中途改了根元素的缩放（字号按钮、窗口变窄换了一档）：舞台在页面里占的尺寸跟着变，这时重新对齐 */
+  #followZoom(): void {
+    const Observer = (this.#win as Window & typeof globalThis).ResizeObserver as typeof ResizeObserver | undefined;
+    if (!Observer) return;
+    // 放到下一帧再改：在回调里改尺寸，浏览器会往网页的 window 上报一条 ResizeObserver loop 错误
+    const ro = new Observer(() => {
+      if (!this.#dom.zoomStale()) return;
+      this.#win.requestAnimationFrame(() => {
+        if (!this.#ac.signal.aborted) this.#dom.syncZoom();
+      });
+    });
+    ro.observe(this.#dom.viewportEl);
+    this.#ac.signal.addEventListener('abort', () => {
+      ro.disconnect();
+    });
   }
 
   #listenLifecycle(): void {

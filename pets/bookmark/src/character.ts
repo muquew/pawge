@@ -13,6 +13,12 @@ export const BOOKMARK_PRIVATE_EXPRESSIONS = ['x-proud', 'x-squint'] as const;
  * The ink keeps >= 3:1 against #ffffff; on dark themes the sprite gets a sticker outline in the PaletteRemapper's
  * lifted ink, >= 3:1 against #111111 (blueprint 2.4 item 3, asserted in tests).
  */
+/**
+ * How big the drawn sprite is around its feet, in heightPx: the paper clip stands about a third above the tag and the
+ * arms reach a bit past the collision box. Used to keep the whole drawn body off text and card edges where it stands.
+ */
+export const BOOKMARK_PAINT_BOX = { above: 1.32, halfWidth: 0.58 } as const;
+
 export const BOOKMARK_CHARACTER: CharacterSpec = {
   id: 'bookmark',
   heightPx: 72,

@@ -16,6 +16,8 @@ export interface FakeWorldOptions {
   readonly scale?: number | undefined;
   readonly localHour?: number | undefined;
   readonly reducedMotion?: boolean | undefined;
+  /** 主要靠手指点（手机、平板） */
+  readonly touch?: boolean | undefined;
   readonly locale?: string | undefined;
   readonly messages?: Readonly<Record<string, string>> | undefined;
   readonly peers?: ReadonlyArray<PetPeerInfo> | undefined;
@@ -76,6 +78,7 @@ export function createFakeWorld(opts: FakeWorldOptions = {}): FakeWorld {
     visible: { x: 0, y: 0, width: snapshot0.viewport.width, height: snapshot0.viewport.height },
     pinchScale: 1,
     reducedMotion: opts.reducedMotion ?? false,
+    touch: opts.touch,
     theme: 'light',
     modalActive: false,
   };

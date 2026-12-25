@@ -23,6 +23,8 @@ export interface PetSkillMeta {
   readonly signature?: boolean | undefined;
   /** 用户点选时是否进入选目标模式（第 5.8 节）；false 表示宠物自行挑选最合适目标 */
   readonly userTargeting?: boolean | undefined;
+  /** 要有鼠标指针才演得成（如把指针当小虫抓）：触屏上菜单里不列；站点仍可带目标点播 */
+  readonly needsPointer?: boolean | undefined;
   /** 用于菜单与技能盘的图标名（取自宠物 locales 之外的内置图标集或宠物自绘） */
   readonly icon?: string | undefined;
 }
@@ -52,6 +54,8 @@ export interface PetPeerInfo {
   readonly action: string;
   readonly expression: string;
   readonly bounds: Rect2D | null;
+  /** 访客点名的技能正在哪块台面上演、或正要去哪块演：那儿挤不下两只的话由同伴先让开 */
+  readonly holding?: EntityId | null | undefined;
 }
 
 export type PetDirectorCommand =
@@ -105,6 +109,8 @@ export interface PetWorld {
     readonly visible: Rect2D;
     readonly pinchScale: number;
     readonly reducedMotion: boolean;
+    /** 主要靠手指点（手机、平板）：没有右键可讲 */
+    readonly touch?: boolean | undefined;
     readonly theme: 'light' | 'dark';
     readonly modalActive: boolean;
   };
@@ -132,6 +138,8 @@ export interface PetWorld {
       readonly durationMs?: number | undefined;
       /** 键文案的插值参数（如 `{verb}`） */
       readonly params?: Readonly<Record<string, string | number>> | undefined;
+      /** 可有可无的闲话：挪到哪儿都会压住正文时就不显示（引导与站长让它说的话不要设） */
+      readonly optional?: boolean | undefined;
     }): void;
     hide(): void;
   };
@@ -150,6 +158,8 @@ export interface PetWorld {
     readonly x?: number | undefined;
     readonly y?: number | undefined;
     readonly facing?: -1 | 1 | undefined;
+    /** 见 PetPeerInfo.holding；缺省为没有 */
+    readonly holding?: EntityId | null | undefined;
     /** 宠物确认已进入的安全模式（第 7.2 节）；完全自治宠物靠它通过合规检查 */
     readonly safetyAck?: SafetyMode | undefined;
     /** 技能生命周期（实施计划 G13）：内核据此发出 PawgeEventMap['skill'] 事件（第 7.4 节） */

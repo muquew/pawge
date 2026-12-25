@@ -1,19 +1,33 @@
 /**
  * How the Bookmark Sprite lives on a page: when it's tired it yawns behind its hand, walks to the nearest card and
- * slips into it like a bookmark to sleep (or curls up where it is, with no card nearby); it wakes by popping out of
- * the card. It reacts to the reader at once (skills.ts) and folds itself into a paper plane to cross the page.
+ * slips into it like a bookmark to sleep (with no card nearby: down behind the window's bottom edge, or curled up on a
+ * bare line where there is room); it wakes by popping out again. It reacts to the reader at once (skills.ts) and folds
+ * itself into a paper plane to cross the page.
  */
-import type { LocomotionSnapshot, MindAdapter, PageSnapshot } from '@pawge/contracts';
+import type { LocomotionSnapshot, MindAdapter, PageSnapshot, Rect2D } from '@pawge/contracts';
 import { BUILTIN_ROUTINES, createLifeMind, skillHabitIntent, triggeredSkillIntent, type IntentContext, type RoutineChain } from '@pawge/kit-brain';
-import { BOOKMARK_CHARACTER, BOOKMARK_INTERESTS, BOOKMARK_PERSONALITY } from './character.js';
+import { BOOKMARK_CHARACTER, BOOKMARK_INTERESTS, BOOKMARK_PAINT_BOX, BOOKMARK_PERSONALITY } from './character.js';
 import { BOOKMARK_REACTIONS } from './skills.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
 /** A card it can sleep in: a real block on the page, wide enough to hold it. */
 function sleepsIn(p: Platform | undefined, x?: number): boolean {
-  if (!p || p.semantic === 'edge' || p.semantic === 'control' || p.rect.width < 56) return false;
+  // a card is a box you can see: its sides are drawn (perception only lets those be climbed). Slipped into a bare line of
+  // text, or a section that only has a rule along its top, the lower half would just vanish into the page
+  if (!p || p.semantic === 'edge' || p.semantic === 'control' || p.rect.width < 56 || !(p.climbLeft || p.climbRight)) return false;
   return x === undefined || (x >= p.rect.x + 8 && x <= p.rect.x + p.rect.width - 8);
+}
+
+/** Curled up asleep it lies this far to either side of its feet, and this high (px at scale 1) */
+const LYING_HALF_PX = 56;
+const LYING_TALL_PX = 44;
+
+/** Lying down is wider than standing: no words or buttons under it there */
+function roomToLie(snapshot: PageSnapshot, loco: LocomotionSnapshot): boolean {
+  const under = (r: Rect2D): boolean => r.x < loco.x + LYING_HALF_PX && r.x + r.width > loco.x - LYING_HALF_PX && r.y < loco.y - 2 && r.y + r.height > loco.y - LYING_TALL_PX;
+  const words = snapshot.platforms.filter((p) => p.id !== loco.anchorPlatformId && (p.semantic === 'control' || p.framed === false || p.perch === 'never'));
+  return ![...words.flatMap((p) => p.lines ?? [p.rect]), ...(snapshot.bareText ?? [])].some(under);
 }
 
 /** How far (sideways plus up or down, px) it will walk to a card for the night: about one screen. */
@@ -23,7 +37,7 @@ const BED_REACH_PX = 1200;
 function bedFor(ctx: IntentContext): Platform | null {
   const here = ctx.anchor();
   if (sleepsIn(here ?? undefined, ctx.loco.x)) return null;
-  const vh = ctx.snapshot.viewport.height;
+  const vh = ctx.snapshot.viewport.bottom ?? ctx.snapshot.viewport.height;
   const vw = ctx.snapshot.viewport.width;
   let best: Platform | null = null;
   let bestD = BED_REACH_PX;
@@ -43,6 +57,7 @@ function bedFor(ctx: IntentContext): Platform | null {
 const BEDTIME: RoutineChain = {
   id: 'bedtime',
   committed: true,
+  kind: 'rest',
   score: (ctx) => {
     if (ctx.wakeProtected) return 0;
     const night = Math.max(0, (1.0 - ctx.schedule) / 0.62);
@@ -66,6 +81,8 @@ const BEDTIME: RoutineChain = {
 /** Reading session: go and read something for a while, then tidy its clip (no stamping its own reading). */
 const READING: RoutineChain = {
   id: 'readingSession',
+  kind: 'move',
+  cooldownSec: 20,
   score: (ctx) => (ctx.drives.energy > 30 ? 0.05 + ctx.personality.studious * 0.4 : 0) * Math.min(1, ctx.schedule),
   beats: [
     {
@@ -86,6 +103,7 @@ export function createBookmarkMind(): MindAdapter {
     personality: BOOKMARK_PERSONALITY,
     schedule: 'day',
     heightPx: BOOKMARK_CHARACTER.heightPx,
+    paintBox: BOOKMARK_PAINT_BOX,
     interests: BOOKMARK_INTERESTS,
     // sleeping goes through the bedtime routine (find a card first); skills are reactions, not random acts
     disableIntents: ['performSignatureSkill', 'sleep'],
@@ -109,11 +127,12 @@ export function createBookmarkStyle(): (pose: string, ctx: { readonly snapshot: 
     const onCard = sleepsIn(here, ctx.loco.x);
     switch (pose) {
       case 'sleep':
-        // in a card like a bookmark; with no card underfoot, curled up like a sheet of paper
-        return onCard ? 'x-sleepInCard' : 'x-curlSleep';
+        // in a card like a bookmark, or down behind the window's bottom edge; on a bare line curled up like a sheet of
+        // paper, where that leaves the words beside it in sight
+        return onCard || here?.semantic === 'edge' || !roomToLie(ctx.snapshot, ctx.loco) ? 'x-sleepInCard' : 'x-curlSleep';
       case 'stretch':
-        // popping back out of the card it slept in
-        return last === 'x-sleepInCard' && onCard ? 'x-wake' : null;
+        // popping back out of the place it slept in
+        return last === 'x-sleepInCard' && here !== undefined ? 'x-wake' : null;
       case 'lie':
         // it doesn't lie about like a person: resting is standing in the card's edge, or sitting
         return onCard ? 'x-standInCard' : 'sit';

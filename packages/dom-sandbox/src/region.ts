@@ -2,15 +2,17 @@
  * T2 整块租约（蓝图 5.3 整块代理、5.4 RegionLease）：原元素在同一租约内以 WAAPI opacity:0 隐形留位（零回流），
  * 代理体二选一：画布复绘（paint，零 DOM）或样式内联克隆（clone，放入舞台 Shadow 的代理层）。
  */
-import type { EntityId, Rect2D, RegionLease } from '@pawge/contracts';
+import type { EntityId, Rect2D, RegionClip, RegionLease } from '@pawge/contracts';
 import { CLONE_MAX_NODES, PAINT_MAX_DESCENDANTS, REGION_MAX_AREA } from './constants.js';
 import { readTextRuns } from './glyph-read.js';
-import { typographyOf, type Typography } from './glyph.js';
+import { typographyOf, zoomOf, type Typography } from './glyph.js';
 import { LeaseBase, cancelOwn, toRect2D, type LeaseHost } from './lease-base.js';
 
 const FORBIDDEN_CLONE_TAGS = new Set(['VIDEO', 'CANVAS', 'IFRAME', 'OBJECT', 'EMBED', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'OPTION', 'FORM', 'AUDIO', 'DIALOG', 'SLOT', 'FRAME', 'FRAMESET', 'PORTAL']);
 const STRIP_TAGS = new Set(['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE', 'NOSCRIPT', 'META', 'BASE', 'SOURCE', 'TRACK']);
 /** 简单盒的后代只允许文字级行内元素 */
+/** Pictures: the canvas repaint draws boxes and text only, so a picture repainted would leave the hidden original's place empty */
+const PICTURE_TAGS = new Set(['IMG', 'SVG', 'PICTURE']);
 const PAINT_INLINE_TAGS = new Set(['SPAN', 'B', 'I', 'EM', 'STRONG', 'SMALL', 'SUP', 'SUB', 'BR', 'MARK', 'CODE', 'ABBR', 'S', 'U', 'Q', 'TIME', 'DATA', 'KBD', 'VAR', 'DEL', 'INS']);
 /** 克隆体逐节点写回的视觉相关计算样式（克隆体位于 Shadow 层，页面 CSS 作用不到） */
 const CLONE_PROPS = [
@@ -42,7 +44,7 @@ export function regionStrategyOf(el: Element, viewportArea: number, view: Window
   const descendants = el.getElementsByTagName('*');
   if (descendants.length > CLONE_MAX_NODES - 1) return null;
   if (FORBIDDEN_CLONE_TAGS.has(el.tagName.toUpperCase()) || el.tagName.includes('-')) return null;
-  let simple = descendants.length <= PAINT_MAX_DESCENDANTS;
+  let simple = descendants.length <= PAINT_MAX_DESCENDANTS && !PICTURE_TAGS.has(el.tagName.toUpperCase());
   for (const d of descendants) {
     const tag = d.tagName.toUpperCase();
     if (FORBIDDEN_CLONE_TAGS.has(tag) || tag.includes('-')) return null;
@@ -130,10 +132,11 @@ function parseShadow(value: string): PaintBox['shadow'] {
 function buildPaintBox(el: Element, view: Window & typeof globalThis): PaintBox {
   const cs = view.getComputedStyle(el);
   const rect = el.getBoundingClientRect();
-  const n = (v: string): number => parseFloat(v) || 0;
+  const zoom = zoomOf(el, view);
+  const n = (v: string): number => (parseFloat(v) || 0) * zoom;
   const runs = readTextRuns(el).map((run) => {
     const pcs = view.getComputedStyle(run.parent);
-    return { text: run.text, x: run.rect.left - rect.left, y: run.rect.top - rect.top, w: run.rect.width, h: run.rect.height, typo: typographyOf(pcs), decoration: pcs.textDecorationLine };
+    return { text: run.text, x: run.rect.left - rect.left, y: run.rect.top - rect.top, w: run.rect.width, h: run.rect.height, typo: typographyOf(pcs, zoomOf(run.parent, view)), decoration: pcs.textDecorationLine };
   });
   const widths: [number, number, number, number] = [n(cs.borderTopWidth), n(cs.borderRightWidth), n(cs.borderBottomWidth), n(cs.borderLeftWidth)];
   return {
@@ -295,8 +298,11 @@ function buildClone(el: Element, rect: DOMRectReadOnly, view: Window & typeof gl
   root.style.setProperty('margin', '0');
   root.style.setProperty('transform', 'none');
   root.style.setProperty('box-sizing', 'border-box');
-  root.style.setProperty('width', `${String(rect.width)}px`);
-  root.style.setProperty('height', `${String(rect.height)}px`);
+  // 抄来的样式是缩放前的尺寸，放进没有缩放的舞台里要自己缩放到看见的那么大
+  const zoom = zoomOf(el, view);
+  if (zoom !== 1) root.style.setProperty('zoom', String(zoom));
+  root.style.setProperty('width', `${String(rect.width / zoom)}px`);
+  root.style.setProperty('height', `${String(rect.height / zoom)}px`);
   const wrap = doc.createElement('div');
   wrap.setAttribute('inert', '');
   wrap.setAttribute('aria-hidden', 'true');
@@ -323,7 +329,17 @@ export class RegionLeaseImpl extends LeaseBase implements RegionLease {
   #clone: HTMLElement | null;
   readonly #size: { readonly w: number; readonly h: number };
 
-  constructor(init: { readonly id: string; readonly targetId: EntityId; readonly slotId: string; readonly sessionId: number; readonly el: Element; readonly host: LeaseHost; readonly maxDurationMs: number; readonly strategy: RegionStrategy }) {
+  constructor(init: {
+    readonly id: string;
+    readonly targetId: EntityId;
+    readonly slotId: string;
+    readonly sessionId: number;
+    readonly el: Element;
+    readonly host: LeaseHost;
+    readonly maxDurationMs: number;
+    readonly strategy: RegionStrategy;
+    readonly keepOrigin?: boolean | undefined;
+  }) {
     super(init);
     const view = init.host.view;
     this.strategy = init.strategy;
@@ -331,6 +347,12 @@ export class RegionLeaseImpl extends LeaseBase implements RegionLease {
     this.#size = { w: rect.width, h: rect.height };
     this.#box = init.strategy === 'paint' ? buildPaintBox(init.el, view) : null;
     this.#clone = init.strategy === 'clone' ? buildClone(init.el, rect, view, init.host.proxyHost) : null;
+    if (init.keepOrigin === true) {
+      // 原物照常显示：代理只是镜片里那一块放大的像，给 clip 之前什么都不露
+      this.#clone?.style.setProperty('clip-path', 'circle(0px at 0px 0px)');
+      this.arm(init.maxDurationMs);
+      return;
+    }
     // 原物隐形留位：占位不变、零回流；属于本租约，不另占合成租约
     const effect = new view.KeyframeEffect(init.el, [{ opacity: '0' }, { opacity: '0' }], { duration: 0, fill: 'forwards' });
     const anim = new view.Animation(effect, init.el.ownerDocument.timeline);
@@ -347,17 +369,29 @@ export class RegionLeaseImpl extends LeaseBase implements RegionLease {
     return this.active ? toRect2D(this.el.getBoundingClientRect()) : null;
   }
 
-  moveProxy(cx: number, cy: number, rotationRad: number, scale: number, ctx?: CanvasRenderingContext2D): void {
+  moveProxy(cx: number, cy: number, rotationRad: number, scale: number, ctx?: CanvasRenderingContext2D, clip?: RegionClip): void {
     if (!this.active) return;
     const { w, h } = this.#size;
     if (this.#clone) {
       const rot = rotationRad !== 0 ? ` rotate(${String(rotationRad)}rad)` : '';
       const sc = scale !== 1 ? ` scale(${String(scale)})` : '';
       this.#clone.style.setProperty('transform', `translate(${String(cx - w / 2)}px, ${String(cy - h / 2)}px)${rot}${sc}`);
+      if (clip) {
+        // 圆心换到克隆体自己的坐标里（变换以它的中心为原点；镜片不转，只按缩放折算）
+        const s = scale > 0 ? scale : 1;
+        const lx = w / 2 + (clip.x - cx) / s;
+        const ly = h / 2 + (clip.y - cy) / s;
+        this.#clone.style.setProperty('clip-path', `circle(${String(Math.max(0, clip.r / s))}px at ${String(lx)}px ${String(ly)}px)`);
+      }
       return;
     }
     if (this.#box && ctx) {
       ctx.save();
+      if (clip) {
+        ctx.beginPath();
+        ctx.arc(clip.x, clip.y, Math.max(0, clip.r), 0, Math.PI * 2);
+        ctx.clip();
+      }
       ctx.translate(cx, cy);
       if (rotationRad !== 0) ctx.rotate(rotationRad);
       if (scale !== 1) ctx.scale(scale, scale);

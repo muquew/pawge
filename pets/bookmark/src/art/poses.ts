@@ -47,11 +47,21 @@ export interface Rig {
   bend: number;
   /** Extra page-turn, 0 = as the gaze solver says, 1 = turned fully to show the back. */
   back: number;
+  /** Turned toward where it faces, 0 = as the gaze solver says, 1 = nearly edge-on (in profile against a wall). */
+  side: number;
+  /** Arms' drawn length, 1 = full; shorter when one points at the viewer (a forearm propping the chin). */
+  nLen: number;
+  fLen: number;
   /** Arms: shoulder angle from hanging (0) out and up (pi = overhead); elbow adds to it. Near = trailing side. */
   nA: number;
   nE: number;
   fA: number;
   fE: number;
+  /** The far arm's root slides down the tag's edge from the shoulder toward the hip, 0..1: a forearm propping the
+   *  chin with its elbow at the waist (a cut-out arm has no elbow of its own to bend). */
+  fDrop: number;
+  /** The same for the near arm: a hand reaching down to the line it sits on. */
+  nDrop: number;
   /** Feet targets (design units, relative to the rest feet) and lift. */
   nFx: number;
   nFy: number;
@@ -73,8 +83,8 @@ export interface Rig {
 
 type RigKey = keyof Rig;
 export const RIG_KEYS: ReadonlyArray<RigKey> = [
-  'dx', 'dy', 'rot', 'sx', 'sy', 'fold', 'bow', 'bend', 'back',
-  'nA', 'nE', 'fA', 'fE', 'nFx', 'nFy', 'fFx', 'fFy', 'curl', 'tuck', 'cover', 'look', 'hook', 'clip',
+  'dx', 'dy', 'rot', 'sx', 'sy', 'fold', 'bow', 'bend', 'back', 'side', 'nLen', 'fLen',
+  'nA', 'nE', 'fA', 'fE', 'fDrop', 'nDrop', 'nFx', 'nFy', 'fFx', 'fFy', 'curl', 'tuck', 'cover', 'look', 'hook', 'clip',
 ];
 
 export const REST: Rig = {
@@ -87,10 +97,15 @@ export const REST: Rig = {
   bow: 0,
   bend: 0,
   back: 0,
+  side: 0,
+  nLen: 1,
+  fLen: 1,
   nA: 0.2,
   nE: 0.15,
   fA: 0.2,
   fE: 0.15,
+  fDrop: 0,
+  nDrop: 0,
   nFx: 0,
   nFy: 0,
   fFx: 0,
@@ -104,6 +119,9 @@ export const REST: Rig = {
 };
 
 const R = (o: Partial<Rig>): Rig => ({ ...REST, ...o });
+
+/** The arm key that draws a straight arm this far out from hanging (cutout.ts armAngle, the other way round). */
+const hanging = (out: number): number => (out - 0.45) / (1 - 0.45 / Math.PI);
 
 /**
  * Lying on its side: turned a quarter about the feet, then slid back along its length and lifted by half its
@@ -302,9 +320,11 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     markers: [{ marker: 'footDown', at: 0 }, { marker: 'footDown', at: 0.4 }],
     rig: ({ ph }) => {
       // A real stride: the feet reach well apart (paper legs can't bend, so the step is in the spread), the card
-      // leans into the step, rises over the passing foot and sways at the waist; the arms swing against the legs
-      const g = gait(ph, 9, 6, 3, 1.0, 0.14);
-      return { ...g, bow: 0.12, bend: 0.12 * Math.sin(ph * TAU), dx: 1.2 * Math.sin(ph * TAU), nE: g.nE + 0.2, fE: g.fE + 0.2 };
+      // leans into the step, rises over the passing foot and sways at the waist. The arms are cut-outs on the
+      // card's edges, so a swing turns them out to the side: kept small and loose they read as a stroll, past
+      // about 45° they stick out like a scarecrow's
+      const g = gait(ph, 9, 6, 3, 0.42, 0.14);
+      return { ...g, bow: 0.12, bend: 0.12 * Math.sin(ph * TAU), dx: 1.2 * Math.sin(ph * TAU), nE: 0.12, fE: 0.12 };
     },
   },
   run: {
@@ -314,18 +334,19 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     markers: [{ marker: 'footDown', at: 0 }, { marker: 'footDown', at: 0.25 }],
     rig: ({ ph }) => {
       // Flat out: a long bounding stride with both feet off the page at the top, the card pitched well forward,
-      // elbows bent and pumping
-      const g = gait(ph, 12.5, 10, 5, 1.35, 0.26);
-      return { ...g, nE: g.nE + 1.2, fE: g.fE + 1.2, bow: 0.22, dy: g.dy - 2.5 * Math.abs(Math.sin(ph * TAU)), sy: 1 + 0.05 * Math.abs(Math.cos(ph * TAU)) };
+      // the arms pumping short and quick close to the body (a wide swing would flap them up like wings)
+      const g = gait(ph, 12.5, 10, 5, 0.42, 0.26);
+      return { ...g, nA: g.nA - 0.1, fA: g.fA - 0.1, nE: 0.25, fE: 0.25, bow: 0.22, dy: g.dy - 2.5 * Math.abs(Math.sin(ph * TAU)), sy: 1 + 0.05 * Math.abs(Math.cos(ph * TAU)) };
     },
   },
   jump: {
     cycle: 0.6,
     loop: false,
-    // Springs off its fold: still folded for a beat as it leaves the page, then stretched out, arms up
+    // Springs off its fold: still folded for a beat as it leaves the page, then stretched out, the leading arm
+    // reaching up for where it will land and the other swung back for balance (both straight up reads as a cheer)
     rig: ({ u }) => {
       const spring = 1 - smooth(u / 0.22);
-      return R({ sy: 1.06 - 0.04 * u - 0.12 * spring, sx: 0.95 + 0.08 * spring, fold: 0.3 * spring, nA: 2.4 - 1.4 * spring, fA: 2.6 - 1.4 * spring, nE: 0.3, fE: 0.3, nFx: -2, nFy: -7 + 4 * spring, fFx: 3, fFy: -9 + 5 * spring, bow: -0.08 + 0.12 * spring, dy: -2 });
+      return R({ sy: 1.06 - 0.04 * u - 0.12 * spring, sx: 0.95 + 0.08 * spring, fold: 0.3 * spring, nA: 0.45 - 0.2 * spring, fA: 2.15 - 1.3 * spring, nE: 0.15, fE: 0.2, rot: 0.06 * (1 - spring), nFx: -2, nFy: -7 + 4 * spring, fFx: 3, fFy: -9 + 5 * spring, bow: -0.08 + 0.12 * spring, dy: -2 });
     },
   },
   fall: {
@@ -352,23 +373,31 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     gait: true,
     markers: [{ marker: 'footDown', at: 0.5 }],
     rig: ({ ph }) => {
-      // Hand over hand: one arm reaches high while the opposite knee comes up; the paper leans into the wall
+      // Hand over hand up the wall it faces, seen side-on: the card turns nearly edge-on to the wall, both shoulders
+      // come round to the wall side and both arms point at the wall, never across the face and never away from it
+      // (arms out on both sides of a card facing the viewer read as waving). The hands trade every half cycle, one
+      // reaching up the wall while the other pulls down past the chest; at each reach the opposite knee comes up to
+      // step. The body rises once a cycle: bobbing twice a cycle pumps the ribbon (a pendulum swinging at about half
+      // that rate) until it flings out wide, so the turn, lean and bob stay small. The turn never changes, so every
+      // frame faces the same way
       const a = Math.cos(ph * TAU);
       const up = Math.max(0, a);
       const dn = Math.max(0, -a);
       return R({
-        rot: 0.2,
-        bow: 0.14,
-        bend: 0.05 * a,
-        dy: -1.2 * Math.abs(Math.sin(ph * TAU)),
-        nA: 2.5 + 0.55 * a,
-        nE: 0.1 + 0.5 * dn,
-        fA: 2.5 - 0.55 * a,
-        fE: 0.1 + 0.5 * up,
-        nFx: 1 + 2 * dn,
-        nFy: -1 - 6 * dn,
-        fFx: 3 + 2 * up,
-        fFy: -1 - 6 * up,
+        side: 0.85,
+        rot: 0.16 + 0.01 * a,
+        bow: 0.1,
+        bend: 0.02 * a,
+        dy: -3 * (1 - a) / 2,
+        nA: -1.75 - 0.8 * a,
+        nE: 0,
+        nLen: 1.15,
+        fA: 1.75 - 0.8 * a,
+        fE: 0,
+        nFx: 2 + 3 * dn,
+        nFy: -1 - 13 * dn,
+        fFx: 3 + 3 * up,
+        fFy: -1 - 13 * up,
       });
     },
   },
@@ -504,11 +533,21 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     rig: ({ ph }) => R({ bow: 0.1, bend: 0.12 + 0.03 * wave(ph), fA: 2.25, fE: 1.95, nA: 0.2, rot: 0.03 }),
   },
   read: {
-    cycle: 3.2,
+    cycle: 2.4,
     loop: true,
-    // Nose in a book: the top of the card bowed right over, eyes down, both hands up in front holding the page
-    // open, one foot crossed behind the other and the weight back on the heels
-    rig: ({ ph }) => R({ bow: 0.46 + 0.05 * Math.max(0, wave(ph)), look: 1, rot: -0.06, dx: -0.8, bend: 0.06, nA: -0.7, nE: -1.05, fA: -0.62, fE: -1.15, sy: 0.98, nFx: 2.8, fFx: -2.4, fFy: -0.8 }),
+    // Reading the line it sits on (it has no book of its own): sat down on the words like on a step, bowed over
+    // them, eyes down, chin propped on the ribbon-side hand. A cut-out arm has no elbow, so that arm comes out low on
+    // the tag's edge (fDrop, the elbow at the waist) and rises to the lower edge of the face, fingertips under the
+    // chin and clear of the mouth; the head leans over onto it (bend). Stood up, the other arm had nowhere to go but
+    // out into the air (a standing figure can't reach the line under its feet): sitting, it rests by its side with
+    // the hand on the line, and slides a little along it with each pass
+    rig: ({ ph: pass }) => {
+      const run = pass < 0.8 ? pass / 0.8 : 1 - smooth((pass - 0.8) / 0.2);
+      // the fingertip stays on the line: the farther out it reaches, the longer the arm
+      const out = 0.72 + 0.46 * run;
+      const lift = pass < 0.8 ? 0 : Math.sin(((pass - 0.8) / 0.2) * Math.PI) * 0.14;
+      return R({ dy: 15.4, fold: 0.22, bow: 0.55, look: 1.7, rot: 0.04, bend: 0.22, fA: -1.95, fE: 0, fLen: 0.46, fDrop: 1, nA: hanging(out), nE: 0, nLen: 0.68 / Math.cos(out) - lift, nDrop: 1, nFx: 17, nFy: -0.5, fFx: 21, fFy: -0.8 });
+    },
   },
   shrug: {
     cycle: 1.1,

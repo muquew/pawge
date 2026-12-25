@@ -185,10 +185,8 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   position: sticky;
   top: 0;
   z-index: 50;
-  /* 几乎不透明：滚过暗色展台时页头不能发灰 */
-  background: color-mix(in srgb, var(--paper) 96%, transparent);
-  backdrop-filter: saturate(1.4) blur(14px);
-  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  /* 不透明：滚过暗色展台、文字和示范窗时，页头后面不透出发灰、能看清的影子 */
+  background: var(--paper);
   border-bottom: 1px solid transparent;
 }
 .site-header::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: var(--rule); }
@@ -226,7 +224,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .section-head .lead { max-width: 640px; }
 
 /* ───────── home: hero (copy on the left, the live sample page on the right, the trick bar under both) ───────── */
-.hero { padding-block: clamp(24px, 2.6vw, 44px) clamp(88px, 11vw, 160px); }
+.hero { padding-block: clamp(24px, 2.6vw, 44px) clamp(40px, 5vw, 72px); }
 .hero-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: clamp(40px, 5vw, 80px); }
 /* 窄屏上示范窗口顶边是宠物的落脚点：上方留出一只宠物的高度，不压住首屏文案 */
 @media (max-width: 1080px) { .hero-grid { grid-template-columns: 1fr; gap: 96px; } }
@@ -237,11 +235,15 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .hero-sub { max-width: 24em; }
 :lang(zh-CN) .hero-sub { max-width: 16.4em; }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.hero-npm { color: var(--ink-3); font: 14.5px/1 var(--mono); }
-.hero-npm code { padding: 0; background: none; box-shadow: none; color: var(--ink-2); user-select: all; -webkit-user-select: all; }
 
 /* ───────── home: the trick bar ───────── */
-.trick-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px clamp(28px, 3.6vw, 56px); align-items: start; margin-top: clamp(28px, 2.6vw, 40px); padding-top: clamp(18px, 1.6vw, 22px); border-top: 1.5px solid var(--ink); }
+/* A line across the page: a divider for the reader, a ledge for the pets. 16px tall because the scanner skips anything thinner */
+.trick-rule, .section-rule { display: block; box-sizing: border-box; height: 16px; margin-top: clamp(28px, 2.6vw, 40px); border-top: 1.5px solid var(--ink); }
+/* pet pages: 112px of blank paper above every section line, so the pet standing on it covers no words */
+.section-rule { margin-top: 112px; }
+.pet-page .pet-hero { padding-bottom: 0; }
+.pet-page :is(.section, .section:not(.stage) + .section:not(.stage)) { padding-block: clamp(40px, 4vw, 60px) 0; }
+.trick-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px clamp(28px, 3.6vw, 56px); align-items: start; padding-top: calc(clamp(18px, 1.6vw, 22px) - 14.5px); }
 @media (max-width: 720px) { .trick-panel { grid-template-columns: 1fr; } }
 .panel-head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
 .panel-head h2 { font-family: var(--font-display); font-size: clamp(26px, 2.3vw, 32px); line-height: 1.08; letter-spacing: -0.016em; font-weight: 700; }
@@ -275,9 +277,24 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .trick:active { box-shadow: inset 0 0 0 1.5px var(--ink); transform: translate(1px, 1px); }
 .trick[aria-busy="true"] { background: var(--mark); box-shadow: inset 0 0 0 1.5px var(--ink), 3px 3px 0 0 var(--ink); color: var(--mark-ink); transform: translate(-1px, -1px); }
 .trick:disabled { cursor: default; color: var(--ink-3); background: transparent; box-shadow: inset 0 0 0 1px var(--rule); transform: none; }
+/* “More”: a quieter pill at the end of the row; the rest of the tricks open in place before it */
+.trick.more { display: inline-flex; align-items: center; gap: 7px; background: transparent; box-shadow: none; color: var(--ink-2); font-weight: 600; }
+.trick.more::after { content: ""; width: 10px; height: 10px; background: url("/images/chevron.svg") no-repeat center / 10px; transition: transform 0.15s var(--ease); }
+.trick.more[aria-expanded="true"]::after { transform: rotate(180deg); }
+.trick.more:hover { box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--ink); transform: none; }
+/* Phones: three tricks and “More” on one row */
+@media (max-width: 480px) { .trick-list { gap: 6px; } .trick { padding: 0 11px; } .trick.more { padding: 0 6px; } }
+/* Catching the cursor needs a cursor: on a touch screen there is none (the tongue would shoot at where the finger was) */
+@media (hover: none) { .trick-list li:has(> .trick[data-skill="cursor-catch"]) { display: none; } }
 
-.controls { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding-top: 18px; border-top: 1px solid var(--rule); }
-.controls fieldset { display: contents; }
+.controls { grid-column: 1 / -1; padding-top: 12px; border-top: 1px solid var(--rule); }
+/* Settings stay folded away: the trick buttons are what the section is about */
+.controls summary { display: inline-flex; align-items: center; gap: 8px; height: 36px; color: var(--ink-2); font: 600 14.5px/1 var(--font-ui); cursor: pointer; list-style: none; user-select: none; }
+.controls summary::-webkit-details-marker { display: none; }
+.controls summary::after { content: ""; width: 11px; height: 11px; background: url("/images/chevron.svg") no-repeat center / 11px; transition: transform 0.15s var(--ease); }
+.controls details[open] summary::after { transform: rotate(180deg); }
+.controls summary:hover { color: var(--ink); }
+.controls fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; min-width: 0; margin: 0; padding: 8px 0 4px; border: 0; }
 .controls legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .control-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .controls .label { margin-right: 4px; font-size: 14px; }
@@ -300,7 +317,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   cursor: pointer;
 }
 
-@media (prefers-color-scheme: dark) { .select select { background-image: url("/images/chevron-dark.svg"); } }
+@media (prefers-color-scheme: dark) { .select select, .controls summary::after { background-image: url("/images/chevron-dark.svg"); } }
 
 /* The extension page's console screenshot, beside the list of what it does */
 .prose .popup-shot { float: right; width: min(300px, 42%); height: auto; margin: 4px 0 28px 36px; border-radius: 16px; box-shadow: var(--lift-2); }
@@ -328,10 +345,18 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .sp-actions button { height: 42px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--ink); font: 600 15px/1 var(--font-ui); cursor: pointer; }
 .sp-actions button.primary { background: var(--ink); box-shadow: none; color: var(--paper); }
 /* Room above and under the card and the note for the pets: the bookmark lands on the card, the chameleon hangs under it
-   or sits on the note. 76px, so the chameleon (about 66px tall) stands on one without its crest touching the one above */
-.sp-side { display: grid; row-gap: 76px; align-content: start; padding-top: 40px; }
+   or sits on the note. 76px, so the chameleon (about 66px tall) stands on one without its crest touching the one above;
+   the note sits 24px further down, so a pet talking on it keeps its bubble clear of the card's text.
+   Above the card there is room for the tallest pet (the bookmark, about 100px with its clip) under the window's address
+   bar: with less, its head would be in the bar, so it could not stand on the card the tricks are aimed at (the paper
+   plane flew up and fell back). The badge comes up by the same amount, so the window is no taller */
+.sp-side { display: grid; row-gap: 76px; align-content: start; padding-top: 68px; }
+.sp-side .sp-note { margin-top: 24px; }
+.sp-side .sp-badge { margin-top: -28px; }
 .sp-main .sp-code { margin-top: 28px; }
-@media (max-width: 760px) { .sp-side { row-gap: 76px; padding-top: 48px; } }
+/* 窄屏：卡片一行，便签和徽章并排一行，少一截空白。卡片上面也给书签精灵留出一个身子的高度（上面是代码块）。
+   徽章紧挨着便签（不推到行尾）：变色龙站在便签上叼走它、再放回去，不用隔着半行把它扔回去 */
+@media (max-width: 760px) { .sp-side { grid-template-columns: max-content max-content minmax(0, 1fr); align-items: end; column-gap: 24px; row-gap: 76px; padding-top: 84px; } .sp-side .sp-badge { margin-top: 0; } .sp-card { grid-column: 1 / -1; } }
 .sp-card { padding: 22px; border-radius: var(--radius); background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule); }
 .sp-card h4 { font: 700 18px/1.3 var(--font-ui); }
 .sp-card p { margin-top: 8px; color: var(--ink-2); font-size: 15.5px; line-height: 1.6; }
@@ -347,17 +372,18 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   box-shadow: 3px 3px 0 0 var(--ink);
 }
 :lang(en) .sp-note { font-weight: 700; font-size: 19px; letter-spacing: -0.02em; }
-.sp-badges { display: flex; gap: 12px; }
-.sp-badges img { width: 52px; height: 52px; }
+.sp-badge { justify-self: start; width: 52px; height: 52px; }
 .sp-code { padding: 14px 16px; border-radius: 12px; background: var(--ink); color: var(--paper); font: 14px/1.6 var(--mono); overflow-x: auto; }
 .sp-code code { background: none; box-shadow: none; padding: 0; color: inherit; }
 
 /* ───────── home: residents (the dark stage) ───────── */
 .stage { position: relative; background: var(--stage); color: var(--on-stage); }
+/* On the home page the dark stage is a framed panel set into the paper, not a slab that cuts across it */
+.home .stage { margin-inline: clamp(10px, 1.6vw, 24px); border-radius: clamp(22px, 2.4vw, 36px); }
 .stage .h2, .stage h2, .stage h3 { color: var(--on-stage); }
 .stage .lead { color: var(--on-stage-2); }
 .stage a { text-decoration-color: color-mix(in srgb, var(--on-stage) 30%, transparent); }
-.residents { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; border-radius: var(--radius-lg); overflow: hidden; background: var(--stage-rule); }
+.residents { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; border-radius: var(--radius-lg); overflow: hidden; background: var(--stage-rule); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16); }
 @media (max-width: 860px) { .residents { grid-template-columns: 1fr; } }
 .resident { position: relative; display: grid; grid-template-rows: 1fr auto auto; min-height: 640px; padding: clamp(28px, 3.4vw, 48px); background: var(--stage-2); color: var(--on-stage); text-decoration: none; isolation: isolate; }
 .resident::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(60% 46% at 50% 64%, rgb(255 255 255 / 0.09), transparent 70%); }
@@ -372,6 +398,13 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 img.pixel { max-width: none; image-rendering: pixelated; }
 .resident .art img.pixel, .pet-stage img.pixel { zoom: 5; }
 @media (max-width: 1000px) { .resident .art img.pixel, .pet-stage img.pixel { zoom: 4; } }
+/* On the home page the two cards and the floor line under them fit one laptop window: there is always a line in view to stand on */
+@media (min-width: 1001px) {
+  .home .resident { min-height: 0; padding-block: 36px 40px; }
+  .home .resident .art { padding-top: 0; }
+  .home .resident .art img.pixel { zoom: 4; }
+  .home .resident .art img:not(.pixel) { width: 288px; height: auto; }
+}
 @media (max-width: 420px) { .resident .art img.pixel, .pet-stage img.pixel { zoom: 3; } }
 .resident :is(h2, h3) { color: var(--on-stage); font-family: var(--font-display); font-size: clamp(34px, 3.6vw, 52px); line-height: 1; letter-spacing: -0.016em; font-weight: 700; }
 :lang(zh-CN) .resident :is(h2, h3) { font-weight: 400; letter-spacing: 0; }
@@ -381,7 +414,22 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .resident-strip { display: flex; align-items: flex-end; justify-content: center; gap: clamp(14px, 2.4vw, 30px); min-height: 100px; margin: 0 0 36px; padding-top: 22px; border-top: 1px solid var(--stage-rule); }
 .resident-strip img { min-width: 0; max-width: calc(25% - 10px); height: auto; opacity: 0.9; }
 .resident-strip img.pixel { max-width: none; }
-@media (max-width: 480px) { .resident-strip img:nth-child(4) { display: none; } }
+/* 手机上住客卡片收紧：立绘小一号，不再一张占满一屏 */
+@media (max-width: 860px) { .resident { min-height: 0; } }
+@media (max-width: 480px) {
+  /* the framed dark panel on a phone: no tall band of black over the title, and below the last card only as much as at its sides */
+  .home .stage { padding-block: 52px 12px; }
+  .home .stage .section-head { margin-bottom: 24px; }
+  /* the line between the two cards, and the one under the next title, have the height of a pet free above them */
+  .resident { padding-bottom: 60px; }
+  .resident:last-child { padding-bottom: 28px; }
+  .home .stage + .section { padding-top: 56px; }
+  .resident-strip { display: none; }
+  .home .section-head:has(+ .manners) { margin-bottom: 104px; }
+  .resident .art { padding: 4px 0 30px; }
+  .resident .art::after { bottom: 22px; }
+  .resident .art img:not(.pixel) { width: min(58%, 220px); height: auto; }
+}
 .stage-band { padding-block: clamp(40px, 5vw, 72px); }
 
 /* ───────── home: manners ───────── */
@@ -391,21 +439,30 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .manner h3 { font-family: var(--font-display); font-size: clamp(30px, 3.4vw, 46px); line-height: 1.04; letter-spacing: -0.016em; font-weight: 700; }
 :lang(zh-CN) .manner h3 { font-weight: 400; letter-spacing: 0; }
 .manner p { color: var(--ink-2); max-width: 30em; }
+/* Phones keep the two-by-two grid: four short lines read faster than a tall column of them */
 @media (max-width: 720px) {
-  .manners { grid-template-columns: 1fr; }
-  .manner:nth-child(2n) { padding-left: 0; border-left: 0; }
+  .manner { gap: 6px; padding: 22px 14px 22px 0; }
+  .manner:nth-child(2n) { padding-left: 16px; }
+  .manner h3 { font-size: 26px; }
+  .manner p { font-size: 15px; }
 }
 .after-manners { margin-top: 28px; }
 
 /* ───────── home: ways in ───────── */
-.ways { display: grid; grid-template-columns: 1fr 1.3fr 0.9fr; gap: 18px; }
-@media (max-width: 980px) { .ways { grid-template-columns: 1fr; } }
+/* One snippet only: the script tag. npm and the extension are a line and a link each */
+.ways { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 980px) { .ways { grid-template-columns: 1fr 1fr; } .way:first-child { grid-column: 1 / -1; } }
 .way { display: grid; grid-template-rows: auto auto 1fr; gap: 12px; padding: 28px; border-radius: var(--radius-lg); background: var(--paper-2); }
 .way h3 { font: 750 22px/1.2 var(--font-ui); letter-spacing: -0.02em; }
 :lang(zh-CN) .way h3 { font-family: var(--font-display); font-weight: 400; font-size: 28px; letter-spacing: 0; }
 .way p { color: var(--ink-2); font-size: 16px; }
 .way .code, .way .way-foot { align-self: end; margin-top: 10px; }
 .way .code pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+@media (max-width: 560px) {
+  .way { padding: 22px 20px; }
+  .way:not(:first-child) h3 { font-size: 22px; }
+  .way:not(:first-child) p { font-size: 15px; }
+}
 
 /* ───────── code blocks ───────── */
 .code { min-width: 0; border-radius: 14px; background: var(--ink); color: var(--paper); overflow: hidden; }
@@ -418,7 +475,8 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 /* ───────── footer ───────── */
 .site-footer { margin-top: clamp(40px, 6vw, 80px); border-top: 1px solid var(--rule); }
 .footer-grid { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 32px; padding-block: 64px 40px; }
-@media (max-width: 860px) { .footer-grid { grid-template-columns: 1fr 1fr; } }
+/* Phones: a shorter footer, so at the very end of a page the card or line above it is still clear of the header */
+@media (max-width: 860px) { .footer-grid { grid-template-columns: 1fr 1fr; gap: 28px; padding-block: 40px 28px; } }
 .foot-brand p { margin-top: 14px; max-width: 22em; color: var(--ink-3); font-size: 15px; }
 .site-footer h2 { margin-bottom: 14px; color: var(--ink-3); font: 600 14px/1 var(--font-ui); }
 .site-footer ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -432,17 +490,25 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .crumbs a { color: inherit; }
 
 /* ───────── pets index & pet page ───────── */
-.pets-index { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; border-radius: var(--radius-lg); overflow: hidden; background: var(--stage-rule); margin-bottom: 64px; }
+.pets-index { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; border-radius: var(--radius-lg); overflow: hidden; background: var(--stage-rule); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16); margin-bottom: 64px; }
 @media (max-width: 860px) { .pets-index { grid-template-columns: 1fr; } }
-.make-your-own { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; padding: 32px 0; border-top: 1px solid var(--rule); }
+.make-your-own { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; margin-block: 104px 24px; padding: 32px 0; border-top: 1px solid var(--rule); }
 .make-your-own h2 { font: 750 24px/1.2 var(--font-ui); letter-spacing: -0.02em; }
 .make-your-own p { margin-top: 6px; color: var(--ink-2); }
 
 .pet-hero { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 5vw, 80px); align-items: center; padding-block: clamp(48px, 7vw, 104px) clamp(56px, 7vw, 112px); }
-@media (max-width: 900px) { .pet-hero { grid-template-columns: 1fr; } }
+/* one column: the card comes first, right under the sticky header; leave room above it for the pet standing on it */
+@media (max-width: 900px) { .pet-hero { grid-template-columns: 1fr; padding-top: 112px; } }
 .pet-stage { position: relative; display: grid; place-items: end center; min-height: 520px; padding: 48px 32px 64px; border-radius: var(--radius-lg); background: var(--stage-2); background-image: radial-gradient(60% 46% at 50% 66%, rgb(255 255 255 / 0.1), transparent 70%); box-shadow: var(--lift-2); }
 .pet-stage img { position: relative; z-index: 1; }
 .pet-stage::after { bottom: 56px; }
+@media (max-width: 480px) {
+  /* the same height of a pet free above the first card or line under a page title */
+  .page-head { padding-bottom: 104px; }
+  .pet-stage { min-height: 0; padding-top: 32px; }
+}
+/* a heading that wraps breaks between its phrases, never inside a word */
+.phrase { display: inline-block; }
 .pet-copy { display: grid; gap: 22px; align-content: center; }
 .pet-copy .story { color: var(--ink-2); }
 .facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; margin: 8px 0 0; border-top: 1px solid var(--rule); }
@@ -461,6 +527,7 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .skills-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; margin-bottom: 28px; }
 .skills-toolbar p { max-width: 520px; color: var(--ink-3); font-size: 15px; }
 .segmented { display: inline-flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 4px; border: 0; border-radius: 999px; background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule); }
+@media (max-width: 480px) { :lang(zh-CN) .segmented { gap: 2px; } :lang(zh-CN) .segmented span { padding-inline: 9px; font-size: 14px; } }
 .segmented legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .segmented label { position: relative; }
 .segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
@@ -474,6 +541,8 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .skill-body { display: grid; flex: 1; align-content: start; justify-items: start; gap: 10px; padding: 20px 14px 12px; }
 .skill-body p { color: var(--ink-2); font-size: 16px; }
 .skill-body .play { margin-top: 8px; }
+/* Lit from the press to the end of the trick: the pet may still be loading, or on its way over */
+.play[aria-busy="true"] { background: var(--mark); color: var(--mark-ink); }
 .play::before { content: ""; width: 0; height: 0; border-left: 9px solid currentColor; border-top: 5.5px solid transparent; border-bottom: 5.5px solid transparent; }
 .skill h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font: 750 22px/1.2 var(--font-ui); letter-spacing: -0.02em; }
 .pill { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--ink-2); font: 650 14px/1 var(--font-ui); letter-spacing: 0; }
@@ -482,8 +551,10 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 /* A skill card opens on a little page with the pet caught mid-skill in it: the element it works on, and what it does
    to it (the stamp, the dog-ear, the lens…). Everything stands on one floor line 30px up. When Play is pressed the
    still picture steps aside and the real pet walks over to the same element. Pixel art is 3 CSS px per art pixel. */
-.scene { container-type: inline-size; position: relative; height: 236px; overflow: hidden; border-radius: 18px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--rule); }
-.scene::after { content: ""; position: absolute; right: 0; bottom: 29px; left: 0; height: 1.5px; background: var(--rule-2); }
+/* The home page's sample page, scrolled into view before a trick plays on it: a little more room under the header */
+[data-trick-stage] { scroll-margin-top: 28px; }
+.scene { container-type: inline-size; position: relative; height: 236px; overflow: hidden; border-radius: 18px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--rule); scroll-margin-top: 36px; }
+.scene-floor { position: absolute; right: 0; bottom: 14.5px; left: 0; height: 16px; border-top: 1.5px solid var(--rule-2); }
 .scene-page > * { position: absolute; z-index: 1; margin: 0; }
 .scene-fx > *, .scene-pet { position: absolute; z-index: 2; }
 .scene-pet.pixel { image-rendering: pixelated; }
@@ -502,8 +573,6 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .demo-swatch b { font: 400 22px/1.2 var(--font-display); }
 :lang(en) .demo-swatch b { font-weight: 700; font-size: 19px; letter-spacing: -0.02em; }
 .demo-swatch span { font-size: 14.5px; }
-.demo-spot { display: flex; align-items: center; gap: 12px; }
-.demo-spot::before { content: ""; flex: none; width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ink); background: radial-gradient(circle, var(--ink) 0 3px, transparent 3.5px); }
 .demo-page { display: grid; grid-template-columns: 1fr 1fr; border-radius: 6px; background: var(--paper); box-shadow: var(--lift-1); }
 .demo-page span { padding: 18px 16px; color: var(--ink-2); font: 600 15px/1 var(--font-ui); }
 .demo-page span + span { border-left: 1.5px solid var(--ink); text-align: right; }
@@ -514,7 +583,8 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .scene-kicker { top: 28px; left: 24px; }
 .scene .scene-kicker { color: var(--ink-3); font: 650 14px/1.3 var(--font-ui); letter-spacing: 0.02em; }
 .fx-stamp { display: inline-block; margin-left: 8px; padding: 2px 7px; border: 2px solid var(--vermilion); border-radius: 5px; color: var(--vermilion); font: 800 14px/1.2 var(--font-ui); letter-spacing: 0.04em; transform: rotate(-9deg); transition: opacity 0.2s var(--ease); }
-.skill[data-playing] .fx-stamp { opacity: 0; }
+/* Gone (not just faded) while it plays: the live sprite stamps this paragraph, and the still seal would take the room after its last word */
+.skill[data-playing] .fx-stamp { display: none; }
 .skill-stamp .scene-pet { right: 40px; bottom: 25px; }
 /* Highlighter: the yellow line follows its ribbon along the sentence */
 .skill-highlight .scene-page p { top: 28px; right: 28px; left: 28px; color: var(--ink); font: 700 21px/1.6 var(--font-display); letter-spacing: -0.01em; text-wrap: pretty; }
@@ -544,11 +614,9 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .skill-camouflage .demo-swatch { bottom: 30px; left: 24px; width: min(62%, 320px); height: 104px; }
 .skill-camouflage .scene-pet { bottom: 131px; left: calc(24px + min(62%, 320px) - 126px); }
 /* Cursor catch: tongue on the pointer's tip */
-.skill-cursor-catch .demo-spot { top: 26px; right: 24px; max-width: min(50%, 260px); text-wrap: balance; }
-/* Chinese hint lines break at its commas, not inside a word (旁 | 边) */
-:lang(zh-CN) .skill-cursor-catch .demo-spot { word-break: keep-all; overflow-wrap: anywhere; }
 .skill-cursor-catch .scene-pet { bottom: 27px; left: 24px; }
-.cursor { bottom: 47px; left: 212px; overflow: visible; }
+.skill-cursor-catch .demo-bug { bottom: 47px; left: 188px; width: 52px; height: 52px; }
+.demo-bug .cursor { position: absolute; top: 24px; left: 24px; overflow: visible; }
 .cursor path { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
 /* Tongue tug: the button leans towards it on the end of a taut tongue */
 .skill-tongue-pull .scene-page button { bottom: 58px; left: 205px; }
@@ -570,9 +638,12 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .skill-badge-carry .scene-pet { bottom: 27px; left: 206px; }
 .skill-badge-carry .carried { bottom: 70px; left: 296px; z-index: 3; width: 24px; height: 24px; }
 /* Tail hang: under the card, hanging by its tail to read along */
-.skill-tail-hang .scene::after { display: none; }
-.skill-tail-hang .demo-card { top: 24px; left: 24px; width: min(64%, 330px); height: 84px; }
-.skill-tail-hang .scene-pet { top: 98px; left: calc(24px + min(64%, 330px) - 112px); }
+/* The card hangs low enough that the pet can stand on top of it with its whole body inside the scene, and high enough
+   that it can hop up to it from the floor; thin, so it still hangs clear of the floor underneath */
+/* The title sits at the top: hanging underneath, the tail curls up over the bottom edge about 24px onto the card */
+.skill-tail-hang .demo-card { top: 72px; left: 24px; width: min(64%, 330px); height: 56px; padding: 7px 18px 0; }
+.skill-tail-hang .demo-card span { display: none; }
+.skill-tail-hang .scene-pet { top: 118px; left: calc(24px + min(64%, 330px) - 112px); }
 /* Phone-width scenes: the same pictures, pulled in so nothing runs off the right edge */
 @container (max-width: 420px) {
   .skill-magnifier .lens { left: 136px; }
@@ -582,6 +653,16 @@ img.pixel { max-width: none; image-rendering: pixelated; }
   .skill-paper-plane .trail { top: 42px; left: -52px; }
   .skill-tail-hang .demo-card { width: calc(100% - 48px); }
   .skill-tail-hang .scene-pet { left: calc(100% - 136px); }
+  :lang(en) .skill-tongue-glyph h4 { font-size: 22px; }
+}
+/* The narrowest phones (320px): less text in the same scenes */
+@container (max-width: 270px) {
+  .skill-stamp .scene-kicker, .skill-fold-corner .demo-card span { display: none; }
+  .skill-stamp .scene-page p { right: 112px; font-size: 14px; }
+  .skill-camouflage .demo-swatch { width: 82%; }
+  :lang(en) .skill-tongue-glyph h4 { right: 6px; left: 178px; font-size: 16px; }
+  :lang(zh-CN) .skill-tongue-glyph h4 { right: 6px; left: 178px; font-size: 20px; }
+  .skill-tongue-pull .scene-page button { left: 196px; padding: 0 12px; font-size: 13px; }
 }
 .skill-status { min-height: 1.6em; margin-top: 18px; color: var(--ink-3); font: 500 14.5px/1.5 var(--font-ui); }
 
@@ -597,6 +678,8 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .rhythm { color: var(--ink-3); font-size: 15px; }
 .poses { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin: 0; padding: 0; list-style: none; }
 @media (max-width: 999px) { .poses { grid-template-columns: repeat(2, 1fr); gap: 12px; } }
+/* the sheet is about as tall as the screen, so it gets a line of its own above it too */
+.section-head:has(+ .poses-rule) { margin-bottom: 0; }
 .poses li { display: grid; border-radius: var(--radius-lg); background: var(--paper-2); }
 .poses figure { display: grid; grid-template-rows: 1fr auto; gap: 14px; margin: 0; padding: 16px; }
 @media (max-width: 420px) { .poses figure { padding: 14px 10px; } }
@@ -606,6 +689,13 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .poses img.pixel { zoom: 2; }
 @media (min-width: 1000px) and (max-width: 1299px), (max-width: 479px) { .poses img.pixel { zoom: 1.5; } }
 @media (max-width: 399px) { .poses img.pixel { zoom: 1; } }
+/* Phones: the whole sheet is no taller than a screen, so one of the two lines around it is always in view */
+@media (max-width: 480px) {
+  .poses { gap: 10px; }
+  .poses figure { gap: 8px; padding: 10px; }
+  .pose-art { min-height: 96px; }
+  .pose-art > :not(.pixel) { zoom: 0.72; }
+}
 /* Asleep in a card: the card's top edge sits on the pet's ground line (329 of bookmark-sleep-card.png's 637 rows) */
 .pose-fig { position: relative; display: block; isolation: isolate; }
 .pose-card { position: absolute; z-index: -1; left: 50%; top: 51.65%; width: 132%; height: 48.35%; transform: translateX(-50%); border-radius: 10px; background: var(--paper); box-shadow: var(--lift-1); }
@@ -617,7 +707,7 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .on-its-own li { display: grid; gap: 4px; }
 .on-its-own strong { font: 700 16.5px/1.3 var(--font-ui); }
 .on-its-own span { color: var(--ink-2); font-size: 15.5px; }
-.next-pet { position: relative; display: grid; gap: 8px; margin-block: clamp(24px, 4vw, 48px) 0; padding: clamp(28px, 3.4vw, 44px); border-radius: var(--radius-lg); background: var(--stage-2); color: var(--on-stage); text-decoration: none; overflow: hidden; }
+.next-pet { position: relative; display: grid; gap: 8px; margin-block: 128px 0; padding: clamp(28px, 3.4vw, 44px); border-radius: var(--radius-lg); background: var(--stage-2); color: var(--on-stage); text-decoration: none; overflow: hidden; }
 .next-pet .label { color: var(--on-stage-2); }
 .next-pet .next-name { font-family: var(--font-display); font-size: clamp(34px, 4vw, 56px); line-height: 1; letter-spacing: -0.016em; font-weight: 700; }
 :lang(zh-CN) .next-pet .next-name { font-weight: 400; letter-spacing: 0; }
@@ -628,7 +718,6 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 
 /* ───────── docs ───────── */
 .doc-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: clamp(32px, 5vw, 88px); padding-block: clamp(48px, 6vw, 88px) 64px; }
-@media (max-width: 960px) { .doc-layout { grid-template-columns: 1fr; } .doc-side { display: none; } }
 .doc-side { position: sticky; top: calc(var(--header-h) + 32px); align-self: start; display: grid; gap: 32px; max-height: calc(100vh - var(--header-h) - 64px); overflow: auto; }
 .doc-side h2 { margin-bottom: 10px; color: var(--ink-3); font: 600 14px/1 var(--font-ui); }
 .doc-side ul, .doc-side ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -636,7 +725,17 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .doc-side a:hover { background: var(--paper-2); color: var(--ink); }
 .doc-side a[aria-current="page"] { background: var(--paper-2); color: var(--ink); font-weight: 700; }
 .doc-mobile-nav { display: none; margin-bottom: 28px; }
-@media (max-width: 960px) { .doc-mobile-nav { display: block; } }
+/* After .doc-side on purpose: same specificity, so the later rule wins */
+@media (max-width: 960px) {
+  .doc-layout { grid-template-columns: minmax(0, 1fr); }
+  .doc-side { display: none; }
+  .doc-mobile-nav { display: block; }
+}
+@media (max-width: 480px) {
+  /* room for a pet on the contents box at the top and on the line over every section */
+  .doc-layout { padding-top: 108px; }
+  .doc-layout .prose h2 { margin-top: 104px; }
+}
 .doc-mobile-nav details { border-radius: var(--radius); background: var(--paper-2); }
 .doc-mobile-nav summary { padding: 14px 18px; font: 650 15.5px/1 var(--font-ui); cursor: pointer; }
 .doc-mobile-nav ul { margin: 0; padding: 0 10px 12px; list-style: none; }
@@ -663,6 +762,20 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .prose th, .prose td { padding: 11px 14px 11px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
 .prose th { color: var(--ink-3); font: 600 14px/1.3 var(--font-ui); }
 .prose td code { white-space: nowrap; }
+/* Three columns or more: the name in front stays whole, the signature beside it wraps, and the table fits its column */
+@media (min-width: 1181px) {
+  .prose table:has(tr > :nth-child(3)) tbody th code { white-space: nowrap; }
+  .prose table:has(tr > :nth-child(3)) td code { white-space: normal; overflow-wrap: break-word; }
+  .prose table:has(tr > :nth-child(3)) :is(th, td):not(:last-child) { padding-right: 20px; }
+}
+/* Narrower: a table of three or more columns reads as a list of entries, one under the other, instead of a sliver per column */
+@media (max-width: 1180px) {
+  .prose table:has(tr > :nth-child(3)) :is(tbody, tr, td, tbody th) { display: block; }
+  .prose table:has(tr > :nth-child(3)) thead { display: none; }
+  .prose table:has(tr > :nth-child(3)) tr { padding: 14px 0; border-bottom: 1px solid var(--rule); }
+  .prose table:has(tr > :nth-child(3)) :is(td, tbody th) { padding: 3px 0; border: 0; }
+  .prose table:has(tr > :nth-child(3)) td code { white-space: normal; }
+}
 .prose blockquote { margin: 0 0 22px; padding: 4px 0 4px 20px; border-left: 3px solid var(--mark); color: var(--ink-2); }
 .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 72px; }
 .pager a { display: grid; gap: 6px; padding: 20px 22px; border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); font: 700 18px/1.25 var(--font-ui); text-decoration: none; }
@@ -696,9 +809,12 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .steps-grid ol { padding-left: 1.2em; }
 .steps-grid p { color: var(--ink-3); font-size: 15px; }
 .pledges { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; margin: 0 0 48px; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
-@media (max-width: 720px) { .pledges { grid-template-columns: 1fr; } }
 .pledge { display: grid; gap: 8px; padding: 22px 20px 22px 0; border-bottom: 1px solid var(--rule); }
 .pledge:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--rule); }
+@media (max-width: 720px) {
+  .pledges { grid-template-columns: 1fr; }
+  .pledge:nth-child(2n) { padding-left: 0; border-left: 0; }
+}
 .pledge strong { font-family: var(--font-display); font-size: 30px; line-height: 1.05; font-weight: 700; letter-spacing: -0.012em; }
 :lang(zh-CN) .pledge strong { font-weight: 400; letter-spacing: 0; font-size: 34px; }
 .pledge span { color: var(--ink-2); font-size: 15.5px; }
@@ -708,7 +824,13 @@ img.pixel { max-width: none; image-rendering: pixelated; }
 .pg-sticky b { font-family: var(--font-ui); }
 .pg-zones { display: grid; gap: 18px; margin-bottom: 64px; }
 .pg-zone { display: grid; grid-template-columns: minmax(260px, 1fr) 1.3fr; gap: clamp(20px, 4vw, 56px); padding: clamp(24px, 3vw, 40px); border-radius: var(--radius-lg); background: var(--paper-2); }
-@media (max-width: 860px) { .pg-zone { grid-template-columns: 1fr; } }
+/* One column: a pet's height of room above every area and above what it demonstrates, so pets stand on edges and not in front of the text */
+@media (max-width: 860px) {
+  .pg-sticky { margin-bottom: 104px; }
+  .pg-zones { gap: 104px; }
+  .pg-zone { grid-template-columns: minmax(0, 1fr); row-gap: 104px; }
+  .pg-zone:has(.pg-actions) { row-gap: 24px; }
+}
 .pg-zone h2 { font: 750 24px/1.2 var(--font-ui); letter-spacing: -0.02em; }
 :lang(zh-CN) .pg-zone h2 { font-family: var(--font-display); font-weight: 400; font-size: 32px; letter-spacing: 0; }
 .pg-zone > div > p { margin-top: 10px; color: var(--ink-2); font-size: 16px; }
@@ -747,9 +869,8 @@ dialog p, .pg-modal p { margin-bottom: 18px; color: var(--ink-2); }
 
 /* ───────── motion ───────── */
 @media (prefers-reduced-motion: no-preference) {
-  .hero-copy > *, .hero-window { animation: rise 0.9s var(--ease) both; }
+  .hero-copy > * { animation: rise 0.9s var(--ease) both; }
   .hero-copy > :not(h1) { animation-delay: 0.08s; }
-  .hero-window { animation-delay: 0.16s; }
   .hl::before { animation: swipe 0.7s 0.45s var(--ease) both; transform-origin: left center; }
 }
 /* Position only, never opacity: axe measures contrast mid-animation */

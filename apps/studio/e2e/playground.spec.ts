@@ -81,8 +81,8 @@ async function settle(page: Page, ms: number): Promise<void> {
 }
 
 test.describe('Studio 试验场：阶段 1 准出', () => {
-  test('严苛 CSP 下挂载：零违规、零页面错误；React 高频重渲染期间单次扫描 P95 ≤ 8ms', async ({ page }) => {
-    // 计时基准取三次独立加载中最好的一次：CI 上多引擎、多 worker 并行，单次 P95 会被 CPU 争用抬高；
+  test('严苛 CSP 下挂载：零违规、零页面错误；React 高频重渲染期间单次扫描 P95 ≤ 8ms', { tag: '@timing' }, async ({ page }) => {
+    // 计时基准取三次独立加载中最好的一次：机器上别的进程抢 CPU 时，单次 P95 会被抬高（@timing 的用例等别的都跑完才跑，见 playwright.config.mjs）；
     // 预算本身（≤ 8ms）不放宽，零违规、零错误在每一次加载上都要成立
     let best = Number.POSITIVE_INFINITY;
     const attempts: string[] = [];
@@ -113,9 +113,15 @@ test.describe('Studio 试验场：阶段 1 准出', () => {
     await open(page);
     await page.evaluate(() => document.getElementById('pg-twin')?.scrollIntoView({ block: 'center' }));
     await settle(page, 800);
+    // 要核对的是位置对不对，不是认得多快：机器忙时栏里的卡片晚一点才认出来，等到有了再比
     const check = async (): Promise<void> => {
       await settle(page, 300);
-      const diffs = await page.evaluate(() => {
+      let diffs: number[] = [];
+      await expect.poll(async () => (diffs = await read()).length).toBeGreaterThan(0);
+      for (const d of diffs) expect(d).toBeLessThanOrEqual(1.5);
+    };
+    const read = (): Promise<number[]> =>
+      page.evaluate(() => {
         const s = window.__pawgeStudio;
         const snap = s?.snapshot();
         if (!s || !snap) throw new Error('no snapshot');
@@ -134,9 +140,6 @@ test.describe('Studio 试验场：阶段 1 准出', () => {
         }
         return out;
       });
-      expect(diffs.length).toBeGreaterThan(0);
-      for (const d of diffs) expect(d).toBeLessThanOrEqual(1.5);
-    };
     await check();
     await page.evaluate(() => {
       const col = document.getElementById('pg-col-left');

@@ -40,6 +40,11 @@ export interface VectorBody {
   readonly chains?: ReadonlyArray<ChainSlot> | undefined;
   chainAnchor?(id: string, state: VectorDrawState, out: ChainAnchor): void;
   /**
+   * Where a chain is drawn, in world coordinates, when that is not simply its physics nodes (a ribbon that reaches
+   * the ground runs on along it). The paint bounds follow this path, and `drawChain` is given it as `nodes`.
+   */
+  chainPath?(slot: ChainSlot, nodes: ReadonlyArray<{ readonly x: number; readonly y: number }>, scale: number, state: VectorDrawState): ReadonlyArray<{ readonly x: number; readonly y: number }>;
+  /**
    * Draw a physics chain yourself (a tassel, a tail with a tip, a cord). `ctx` is in world coordinates;
    * `scale` converts character pixels to world pixels. Without it the chain is drawn as a tapered ribbon.
    */
@@ -132,8 +137,13 @@ export class ProceduralVectorPuppet extends PuppetBase {
     else super.chainAnchor(id, out);
   }
 
+  protected override chainPath(slot: ChainSlot, chain: PhysicsChain): ReadonlyArray<{ readonly x: number; readonly y: number }> {
+    if (this.#state && this.#body.chainPath) return this.#body.chainPath(slot, chain.nodes, this.scaleFactor(), this.#s());
+    return super.chainPath(slot, chain);
+  }
+
   protected override drawChain(ctx: CanvasRenderingContext2D, slot: ChainSlot, chain: PhysicsChain): void {
-    if (this.#state && this.#body.drawChain) this.#body.drawChain(ctx, slot, chain.nodes, this.scaleFactor(), this.#s());
+    if (this.#state && this.#body.drawChain) this.#body.drawChain(ctx, slot, this.chainPath(slot, chain), this.scaleFactor(), this.#s());
     else super.drawChain(ctx, slot, chain);
   }
 }

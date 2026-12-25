@@ -1,6 +1,6 @@
 import type { BrainDecision, MindAdapter, PuppetFrameInput, SkillDefinition } from '@pawge/contracts';
-import { createModularPet } from '@pawge/kit-skills';
-import { createFakeWorld, describePetModuleConformance, describeSkillConformance, entityId, withSeededRandom, type FakeWorld } from '@pawge/testkit';
+import { createModularPet, FIRST_AUTO_SEC } from '@pawge/kit-skills';
+import { createFakeWorld, createSnapshot, describePetModuleConformance, describeSkillConformance, entityId, platform, withSeededRandom, type FakeWorld } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { BoxMind, BoxPuppet, DUMMY_CHARACTER, DUMMY_CONFIG } from '../src/index.js';
 
@@ -58,6 +58,17 @@ describe('createModularPet 粘合层（实施计划 P2.2）', () => {
     expect(events).toEqual(['press:start', 'press:complete']);
     expect(fw.sandbox.activeLeaseCount).toBe(0);
     expect(pet.getSkillStates()[0]).toMatchObject({ id: 'press', disabledReasonKey: 'kit.skill.cooldown' });
+    pet.unmount();
+  });
+
+  it('站长点名去一块刚出现的台面（这一刻感知才认得它）：照样认得、走过去', async () => {
+    const pet = skilledBox();
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    await run(pet, fw, 0.3);
+    // 演示卡片刚打开：台面这一刻才进快照，运动层还没步进过
+    fw.snapshot = { ...fw.snapshot, platforms: [...fw.snapshot.platforms, platform('fresh', { x: 600, y: 400, width: 200, height: 60 })] };
+    expect(pet.onDirectorCommand({ type: 'goToPlatform', targetId: entityId('fresh') }, fw.world)).toBe(true);
     pet.unmount();
   });
 
@@ -121,7 +132,11 @@ describe('createModularPet 粘合层（实施计划 P2.2）', () => {
     const fw = createFakeWorld();
     await pet.mount(fw.world);
     fw.setPrefs({ skillFrequency: 'lively' });
-    await run(pet, fw, 0.2);
+    // 刚上场的几秒不自己演：那几秒里的规划拿到的就绪表是空的
+    await run(pet, fw, FIRST_AUTO_SEC - 0.2);
+    expect(plans.every((p) => p.length === 0)).toBe(true);
+    plans.length = 0;
+    await run(pet, fw, 0.4);
     expect(plans[0]).toEqual(['press']);
     expect(pet.getInspectState().activeSkill?.id).toBe('press');
     await run(pet, fw, 1.5);
@@ -291,6 +306,233 @@ describe('按场合挑姿态与随台面变色', () => {
     pet.onInteraction({ type: 'doubleTap', x: 0, y: 0 }, fw.world);
     await run(pet, fw, 0.1);
     expect(spy.inputs.at(-1)?.paletteOverride ?? null).toBeNull();
+    pet.unmount();
+  });
+
+  it('睡着时被点名演技能：先醒过来，走过去和演完都不带睡脸，也不躺回睡姿', async () => {
+    class WakeSpyMind extends QuietMind {
+      woken = 0;
+      wake(): void {
+        this.woken++;
+      }
+    }
+    /** 先走一段再摆姿势的技能：走的这段用的是平常的走路表情 */
+    const walkThenPress: SkillDefinition = {
+      ...pressSkill(),
+      async execute(ctx) {
+        ctx.setStage('approach');
+        if (ctx.locomotion.moveToPoint(ctx.locomotion.getState().x + 160)) await ctx.waitUntilArrived(4);
+        ctx.setStage('sustain');
+        ctx.setPoseAndExpr('press', 'happy');
+        await ctx.waitSeconds(0.5);
+      },
+    };
+    let mind: WakeSpyMind | null = null;
+    let puppet: SpyPuppet | null = null;
+    const pet = createModularPet({
+      ...DUMMY_CONFIG,
+      skills: [walkThenPress],
+      createMind: () => (mind = new WakeSpyMind()),
+      createPuppet: () => (puppet = new SpyPuppet({ character: DUMMY_CHARACTER })),
+    });
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    await run(pet, fw, 0.3);
+    expect(pet.onDirectorCommand({ type: 'rest', asleep: true }, fw.world)).toBe(true);
+    await run(pet, fw, 0.5);
+    const spy = puppet as SpyPuppet | null;
+    if (!spy) throw new Error('puppet not created');
+    expect(spy.inputs.at(-1)?.expression).toBe('sleepy');
+    const from = spy.inputs.length;
+    expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'press', origin: 'user' }, fw.world)).toBe(true);
+    expect((mind as WakeSpyMind | null)?.woken).toBe(1);
+    await run(pet, fw, 3);
+    const during = spy.inputs.slice(from);
+    expect(during.some((i) => i.pose === 'walk')).toBe(true);
+    expect(during.filter((i) => i.expression === 'sleepy')).toHaveLength(0);
+    expect(during.filter((i) => i.pose === 'sleep')).toHaveLength(0);
+    expect(fw.lastState().stance).not.toBe('sleeping');
+    pet.unmount();
+  });
+
+  it('自己睡下的，睡多久睡姿就摆多久，不到半分钟就闭着眼站起来；叫醒了就收', async () => {
+    class DozeMind extends BoxMind {
+      doze: 'yes' | 'done' | 'no' = 'no';
+      override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+        const out = super.step(dt, ctx);
+        const now = this.doze === 'yes';
+        if (now) this.doze = 'done';
+        return { ...out, decision: now ? { type: 'sleep' } : null };
+      }
+    }
+    const mind = new DozeMind();
+    let puppet: SpyPuppet | null = null;
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills: [], createMind: () => mind, createPuppet: () => (puppet = new SpyPuppet({ character: DUMMY_CHARACTER })) });
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    await run(pet, fw, 0.3);
+    mind.doze = 'yes';
+    await run(pet, fw, 1);
+    const spy = puppet as SpyPuppet | null;
+    if (!spy) throw new Error('puppet not created');
+    const asleep = spy.inputs.at(-1)?.pose;
+    expect(asleep).not.toBe('idle');
+    await run(pet, fw, 45);
+    expect(fw.lastState().stance).toBe('sleeping');
+    expect(spy.inputs.at(-1)?.pose).toBe(asleep);
+    expect(pet.onDirectorCommand({ type: 'rest', asleep: false }, fw.world)).toBe(true);
+    await run(pet, fw, 3);
+    expect(spy.inputs.at(-1)?.pose).not.toBe(asleep);
+    pet.unmount();
+  });
+
+  it('睡着时换了地方（睡的卡片被滚走，落到别处）：照新地方重挑睡姿；没挪就不重挑', async () => {
+    let puppet: SpyPuppet | null = null;
+    const asked: Array<string | null> = [];
+    const pet = createModularPet({
+      ...DUMMY_CONFIG,
+      skills: [],
+      createMind: () => new QuietMind(),
+      createPuppet: () => (puppet = new SpyPuppet({ character: DUMMY_CHARACTER })),
+      stylePose: (pose, { loco }) => {
+        if (pose !== 'sleep') return null;
+        asked.push(loco.anchorPlatformId);
+        return loco.anchorPlatformId === entityId('ground') ? 'sit' : 'sleep';
+      },
+    });
+    const all = createSnapshot();
+    const fw = createFakeWorld({ snapshot: all });
+    await pet.mount(fw.world);
+    await run(pet, fw, 2);
+    const spy = puppet as SpyPuppet | null;
+    if (!spy) throw new Error('puppet not created');
+    const card = all.platforms.find((p) => p.id === entityId('card-a'));
+    if (!card) throw new Error('no card');
+    fw.snapshot = { ...all, platforms: all.platforms.filter((p) => p.id === entityId('ground') || p.id === card.id) };
+    pet.onDirectorCommand({ type: 'goToPlatform', targetId: card.id }, fw.world);
+    for (let i = 0; i < 40 && fw.lastState().anchorPlatformId !== card.id; i++) await run(pet, fw, 0.25);
+    expect(fw.lastState().anchorPlatformId).toBe(card.id);
+    expect(pet.onDirectorCommand({ type: 'rest', asleep: true }, fw.world)).toBe(true);
+    await run(pet, fw, 2);
+    expect(spy.inputs.at(-1)?.pose).toBe('sleep');
+    expect(asked).toHaveLength(1);
+    fw.snapshot = { ...all, platforms: all.platforms.filter((p) => p.id === entityId('ground')) };
+    await run(pet, fw, 4);
+    expect(fw.lastState()).toMatchObject({ stance: 'sleeping', anchorPlatformId: entityId('ground') });
+    expect(spy.inputs.at(-1)?.pose).toBe('sit');
+    pet.unmount();
+  });
+
+  it('站在卡片角上睡下：先往里挪，睡着的身子整个在卡片里，不伸出角外悬着', async () => {
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills: [], createMind: () => new QuietMind() });
+    const all = createSnapshot();
+    const fw = createFakeWorld({ snapshot: all });
+    await pet.mount(fw.world);
+    await run(pet, fw, 2);
+    const card = all.platforms.find((p) => p.id === entityId('card-a'));
+    if (!card) throw new Error('no card');
+    pet.onDirectorCommand({ type: 'goToPlatform', targetId: card.id }, fw.world);
+    for (let i = 0; i < 40 && fw.lastState().anchorPlatformId !== card.id; i++) await run(pet, fw, 0.25);
+    expect(pet.onDirectorCommand({ type: 'goToPoint', x: card.rect.x + 6, y: card.rect.y }, fw.world)).toBe(true);
+    await run(pet, fw, 5);
+    const half = DUMMY_CHARACTER.heightPx * fw.world.viewport.scale * 0.5;
+    expect(fw.lastState().x).toBeLessThan(card.rect.x + half - 8);
+    pet.onDirectorCommand({ type: 'rest', asleep: true }, fw.world);
+    await run(pet, fw, 4);
+    expect(fw.lastState()).toMatchObject({ stance: 'sleeping', anchorPlatformId: card.id });
+    expect(fw.lastState().x).toBeGreaterThan(card.rect.x + half - 4);
+    pet.unmount();
+  });
+
+  it('叫它到上面那一点：上到离那一点最近的台面上，不光在脚下这块上横着走', async () => {
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills: [], createMind: () => new QuietMind() });
+    const all = createSnapshot();
+    const fw = createFakeWorld({ snapshot: all });
+    await pet.mount(fw.world);
+    await run(pet, fw, 2);
+    const card = all.platforms.find((p) => p.id === entityId('card-a'));
+    if (!card) throw new Error('no card');
+    pet.onDirectorCommand({ type: 'goToPlatform', targetId: entityId('ground') }, fw.world);
+    for (let i = 0; i < 40 && fw.lastState().anchorPlatformId !== entityId('ground'); i++) await run(pet, fw, 0.25);
+    const x = card.rect.x + card.rect.width / 2;
+    expect(pet.onDirectorCommand({ type: 'goToPoint', x, y: card.rect.y - 20 }, fw.world)).toBe(true);
+    for (let i = 0; i < 40 && fw.lastState().anchorPlatformId !== card.id; i++) await run(pet, fw, 0.25);
+    await run(pet, fw, 1);
+    expect(fw.lastState().anchorPlatformId).toBe(card.id);
+    expect(Math.abs((fw.lastState().x ?? 0) - x)).toBeLessThan(40);
+    pet.unmount();
+  });
+
+  it('正走去别处时叫它到脚边：就停在这儿，不接着走去原来那处', async () => {
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills: [], createMind: () => new QuietMind() });
+    const all = createSnapshot();
+    const fw = createFakeWorld({ snapshot: all });
+    await pet.mount(fw.world);
+    await run(pet, fw, 2);
+    const card = all.platforms.find((p) => p.id === entityId('card-a'));
+    if (!card) throw new Error('no card');
+    pet.onDirectorCommand({ type: 'goToPlatform', targetId: card.id }, fw.world);
+    for (let i = 0; i < 600 && fw.lastState().anchorPlatformId !== card.id; i++) await run(pet, fw, 1 / 60);
+    const x = fw.lastState().x ?? 0;
+    expect(Math.abs(x - (card.rect.x + card.rect.width / 2))).toBeGreaterThan(60);
+    expect(pet.onDirectorCommand({ type: 'goToPoint', x, y: card.rect.y }, fw.world)).toBe(true);
+    await run(pet, fw, 3);
+    expect(Math.abs((fw.lastState().x ?? 0) - x)).toBeLessThan(20);
+    pet.unmount();
+  });
+
+  it('叫过来了先陪几秒：大脑这时想去别处也先放一放，过后照去', async () => {
+    let restless = false;
+    class RestlessMind extends BoxMind {
+      override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+        const away = restless && ctx.loco.anchorPlatformId === entityId('card-a') && !ctx.loco.inTransit;
+        return { ...super.step(dt, ctx), decision: away ? { type: 'navigate', targetPlatformId: entityId('ground'), speed: 'walk' } : null };
+      }
+    }
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills: [], createMind: () => new RestlessMind() });
+    const all = createSnapshot();
+    const fw = createFakeWorld({ snapshot: all });
+    await pet.mount(fw.world);
+    await run(pet, fw, 2);
+    const card = all.platforms.find((p) => p.id === entityId('card-a'));
+    if (!card) throw new Error('no card');
+    pet.onDirectorCommand({ type: 'goToPlatform', targetId: entityId('ground') }, fw.world);
+    for (let i = 0; i < 40 && fw.lastState().anchorPlatformId !== entityId('ground'); i++) await run(pet, fw, 0.25);
+    restless = true;
+    expect(pet.onDirectorCommand({ type: 'goToPoint', x: card.rect.x + card.rect.width / 2, y: card.rect.y - 20 }, fw.world)).toBe(true);
+    for (let i = 0; i < 40 && fw.lastState().anchorPlatformId !== card.id; i++) await run(pet, fw, 0.25);
+    await run(pet, fw, 4);
+    expect(fw.lastState().anchorPlatformId).toBe(card.id);
+    for (let i = 0; i < 40 && fw.lastState().anchorPlatformId === card.id; i++) await run(pet, fw, 0.25);
+    expect(fw.lastState().anchorPlatformId).not.toBe(card.id);
+    pet.unmount();
+  });
+
+  it('给访客演技能时大脑决定睡下：这一下没采纳，就叫大脑别当自己睡着了', async () => {
+    class SleepyMind extends QuietMind {
+      woken = 0;
+      wantSleep = false;
+      override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+        const out = super.step(dt, ctx);
+        return this.wantSleep ? { ...out, decision: { type: 'sleep' } } : out;
+      }
+      wake(): void {
+        this.woken++;
+      }
+    }
+    let mind: SleepyMind | null = null;
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills: [pressSkill({ durationSec: 1 })], createMind: () => (mind = new SleepyMind()) });
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    await run(pet, fw, 0.3);
+    const m = mind as SleepyMind | null;
+    if (!m) throw new Error('mind not created');
+    expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'press', origin: 'user' }, fw.world)).toBe(true);
+    m.wantSleep = true;
+    await run(pet, fw, 0.5);
+    expect(pet.getInspectState().activeSkill?.id).toBe('press');
+    expect(m.woken).toBeGreaterThan(0);
+    expect(fw.lastState().stance).not.toBe('sleeping');
     pet.unmount();
   });
 

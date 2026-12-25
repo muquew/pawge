@@ -90,7 +90,7 @@ export class ReaderWatch implements ReaderState {
 
   /** Document-flow platforms move together when the page scrolls: their median shift is the scroll. */
   #track(snap: PageSnapshot, now: number): void {
-    const vh = snap.viewport.height;
+    const { top: vy = 0, bottom: vh = snap.viewport.height } = snap.viewport;
     const deltas: number[] = [];
     const next = new Map<EntityId, number>();
     const fling = Math.abs(snap.signals.scrollVelocityY) > READ_FLING_PX_PER_SEC;
@@ -101,11 +101,11 @@ export class ReaderWatch implements ReaderState {
       const before = this.#ys.get(p.id);
       if (before !== undefined) deltas.push(y - before);
       if (p.semantic !== 'heading') continue;
-      if (y >= 0 && y < vh) {
+      if (y >= vy && y < vh) {
         if (!this.#seen.has(p.id)) this.#seen.set(p.id, now);
       } else if (y >= vh) this.#seen.delete(p.id);
       // left through the top edge, after a proper look, not flung past
-      if (before !== undefined && before >= 0 && y < 0) {
+      if (before !== undefined && before >= vy && y < vy) {
         const since = this.#seen.get(p.id);
         if (since !== undefined && now - since >= READ_SECTION_MIN_MS && !fling) this.sectionPassed = { headingId: p.id, at: now };
         this.#seen.delete(p.id);
@@ -125,13 +125,13 @@ export class ReaderWatch implements ReaderState {
  * screen (or, with no heading in view, the lowest text block in the top two thirds of the viewport).
  */
 export function sectionEnd(snap: PageSnapshot, filter: (p: Platform) => boolean = (p) => p.semantic === 'text'): Platform | null {
-  const vh = snap.viewport.height;
+  const { top: vy = 0, bottom: vh = snap.viewport.height } = snap.viewport;
   let nextHeading = Infinity;
-  for (const p of snap.platforms) if (p.semantic === 'heading' && p.rect.y > 0 && p.rect.y < vh) nextHeading = Math.min(nextHeading, p.rect.y);
-  const limit = Number.isFinite(nextHeading) ? nextHeading : vh * 0.67;
+  for (const p of snap.platforms) if (p.semantic === 'heading' && p.rect.y > vy && p.rect.y < vh) nextHeading = Math.min(nextHeading, p.rect.y);
+  const limit = Number.isFinite(nextHeading) ? nextHeading : vy + (vh - vy) * 0.67;
   let best: Platform | null = null;
   for (const p of snap.platforms) {
-    if (!filter(p) || p.rect.y < 0 || p.rect.y + p.rect.height > limit + 1) continue;
+    if (!filter(p) || p.rect.y < vy || p.rect.y + p.rect.height > limit + 1) continue;
     if (!best || p.rect.y > best.rect.y) best = p;
   }
   return best;
@@ -139,11 +139,12 @@ export function sectionEnd(snap: PageSnapshot, filter: (p: Platform) => boolean 
 
 /** The platform passing filter nearest the middle of the viewport (what the reader is looking at). */
 export function readingSpot(snap: PageSnapshot, filter: (p: Platform) => boolean): Platform | null {
-  const mid = snap.viewport.height * 0.45;
+  const { top: vy = 0, bottom: vh = snap.viewport.height } = snap.viewport;
+  const mid = vy + (vh - vy) * 0.45;
   let best: Platform | null = null;
   let bestD = Infinity;
   for (const p of snap.platforms) {
-    if (!filter(p) || p.rect.y + p.rect.height < 0 || p.rect.y > snap.viewport.height) continue;
+    if (!filter(p) || p.rect.y + p.rect.height < vy || p.rect.y > vh) continue;
     const d = p.rect.y <= mid && p.rect.y + p.rect.height >= mid ? 0 : Math.min(Math.abs(p.rect.y - mid), Math.abs(p.rect.y + p.rect.height - mid));
     if (d < bestD) {
       bestD = d;

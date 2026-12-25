@@ -1,4 +1,4 @@
-/** 试验场（蓝图 9.5）：原生 <dialog> 与自定义高 z-index 弹窗的开合；无 JS 时两个按钮保持隐藏 */
+/** 试验场（蓝图 9.5）：原生 <dialog> 与自定义高 z-index 弹窗的开合；无 JS 时两个按钮由 noscript.css 藏起 */
 export function startPlayground(): void {
   // 静音视频允许自动播放；个别浏览器设置会拦下 autoplay 属性，这里再请求一次，被拒就保留播放按钮给访客
   const video = document.getElementById('pg-video');
@@ -8,7 +8,6 @@ export function startPlayground(): void {
   const openModal = document.getElementById('open-modal');
   const modal = document.getElementById('pg-modal');
   if (openDialog instanceof HTMLButtonElement && dialog instanceof HTMLDialogElement) {
-    openDialog.hidden = false;
     openDialog.addEventListener('click', () => {
       dialog.showModal();
     });
@@ -17,7 +16,6 @@ export function startPlayground(): void {
     });
   }
   if (openModal instanceof HTMLButtonElement && modal instanceof HTMLElement) {
-    openModal.hidden = false;
     const close = (): void => {
       modal.hidden = true;
       openModal.focus();

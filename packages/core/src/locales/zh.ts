@@ -10,6 +10,7 @@ export const ZH: Readonly<Record<BaseMessageKey, string>> = {
   'menu.skill.blocked': '现在不方便',
   'menu.skill.cooldown': '冷却中',
   'menu.skill.noTarget': '这里没有合适的目标',
+  'menu.skill.pick': '点一下想让它演的地方，点空白处取消',
   'menu.sleep': '睡觉',
   'menu.wake': '叫醒',
   'menu.appearance': '外观',

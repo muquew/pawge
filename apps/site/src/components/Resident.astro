@@ -12,17 +12,21 @@ interface Props {
   lang: Lang;
   /** Heading level: h3 under a home-page section, h2 on the pets index */
   level?: 2 | 3;
+  /** The row of four small poses under the portrait: the pets index has room for it, the home page leaves it out */
+  strip?: boolean;
 }
-const { pet, lang, level = 3 } = Astro.props;
+const { pet, lang, level = 3, strip = true } = Astro.props;
 const Heading = level === 2 ? 'h2' : 'h3';
 const art = PET_ART[pet.id];
 const pixel = art.pixel;
 ---
 <a class="resident" href={href(lang, `pets/${pet.id}/`)}>
   <div class="art"><img class:list={{ pixel }} {...sized(art.portrait, art.portraitK)} alt="" /></div>
-  <div class="resident-strip" aria-hidden="true">
-    {art.poses.slice(0, 4).map((p) => <img class:list={{ pixel }} {...sized(p, art.stripK)} alt="" />)}
-  </div>
+  {strip && (
+    <div class="resident-strip" aria-hidden="true">
+      {art.poses.slice(0, 4).map((p) => <img class:list={{ pixel }} {...sized(p, art.stripK)} alt="" />)}
+    </div>
+  )}
   <div>
     <Heading>{pet.name[lang]}</Heading>
     <p>{pet.oneLiner[lang]}</p>

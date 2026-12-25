@@ -5,6 +5,7 @@
 export const KIT_SKILL_LOCALES: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
   en: Object.freeze({
     'kit.skill.noTarget': "There's nothing here I can play with.",
+    'kit.skill.outOfReach': "I can't get there from here.",
     'kit.skill.blocked': 'Not now.',
     'kit.skill.cooldown': 'Let me catch my breath.',
     'kit.skill.wait': 'One moment…',
@@ -18,6 +19,7 @@ export const KIT_SKILL_LOCALES: Readonly<Record<string, Readonly<Record<string, 
   }),
   zh: Object.freeze({
     'kit.skill.noTarget': '这里没有我能玩的东西。',
+    'kit.skill.outOfReach': '从这儿够不着……',
     'kit.skill.blocked': '现在不行哦。',
     'kit.skill.cooldown': '让我歇口气。',
     'kit.skill.wait': '稍等一下…',

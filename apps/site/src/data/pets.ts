@@ -58,12 +58,12 @@ const SKILL_TEXT: Readonly<Record<string, { readonly desc: Bi; readonly demo: De
   'stamp': {
     demo: 'paragraph',
     desc: { zh: '你按正常速度读完一节，它就跑到这一节末尾，盖一个“已读”章。这是书签精灵的拿手好戏。', en: 'Read a section at a reading pace and it runs to the end of it and stamps it “read”. The Bookmark Sprite’s signature move.' },
-    demoText: { zh: ['这一节读完了。它会跑到这段话的末尾，盖一个小小的“已读”章，十几秒后褪掉。'], en: ['That’s the end of the section. It runs to the end of this paragraph and leaves a small “read” stamp, which fades after a while.'] },
+    demoText: { zh: ['这一节读完了。它会跑到这段话的末尾，盖一个小小的“已读”章，十几秒后褪掉。'], en: ['The section ends here. It runs over and stamps “read” after the last word.'] },
   },
   'fold-corner': {
     demo: 'card',
     desc: { zh: '你切到别的标签页再回来，它会在你读到的那张卡片上折个角：“上次读到这儿。”', en: 'Leave for another tab and come back, and it dog-ears the card you were reading: “You were here.”' },
-    demoText: { zh: ['第三章 · 纸的记忆', '上次读到这儿。'], en: ['Chapter 3 · Paper remembers', 'You were here.'] },
+    demoText: { zh: ['第三章 · 纸的记忆', '上次读到这儿。'], en: ['Chapter 3 · Memory', 'You were here.'] },
   },
   'highlight': {
     demo: 'paragraph',
@@ -88,12 +88,12 @@ const SKILL_TEXT: Readonly<Record<string, { readonly desc: Bi; readonly demo: De
   'camouflage': {
     demo: 'swatch',
     desc: { zh: '在亮色卡片上待久了，或者被指针猛地一扫吓到，它就从头到尾一波波变成脚下的颜色，眼睛还偷偷跟着你。它只改自己的颜色，不碰页面。这是变色龙的拿手好戏。', en: 'Left on a bright card for a while, or startled by a quick swipe of the pointer, it turns the colour underfoot in waves from head to tail while its eyes keep following you. It only recolours itself, never the page. The chameleon’s signature move.' },
-    demoText: { zh: ['一张黄色便签', '它站上来，就会一点点变成黄色。'], en: ['A yellow sticky note', 'Once it stands here, it slowly turns yellow.'] },
+    demoText: { zh: ['一张黄色便签', '它站上来，就会一点点变成黄色。'], en: ['A sticky note', 'Once it stands here, it slowly turns yellow.'] },
   },
   'cursor-catch': {
     demo: 'spot',
-    desc: { zh: '把指针停在它旁边不动，它会当成小虫：两只眼一起盯住，晃两下瞄准，舌头一弹点一下。', en: 'Rest the pointer near it and it takes it for a bug: both eyes lock on, it rocks to aim, and its tongue flicks out to tap it.' },
-    demoText: { zh: ['点“演示”后，把指针停在它旁边，别动。'], en: ['Press Play, then rest your pointer next to it and keep still.'] },
+    desc: { zh: '指针停在旁边不动，它就当成小虫：两只眼一起盯住，晃两下瞄准，舌头一弹点一下。', en: 'A pointer resting nearby looks like a bug to it: both eyes lock on, it rocks to aim, and its tongue flicks out to tap it.' },
+    demoText: { zh: ['一只停着不动的指针'], en: ['A pointer, keeping still'] },
   },
   'tongue-pull': {
     demo: 'button',
@@ -103,7 +103,7 @@ const SKILL_TEXT: Readonly<Record<string, { readonly desc: Bi; readonly demo: De
   'tongue-glyph': {
     demo: 'heading',
     desc: { zh: '用舌头从标题里卷走一个字，含一会儿再放回去；复制文字始终完整。', en: 'Snatches a letter from a heading with its tongue, holds it a moment and puts it back. Copied text always stays intact.' },
-    demoText: { zh: ['书页之间的一行标题'], en: ['A heading between the pages'] },
+    demoText: { zh: ['书页之间的一行标题'], en: ['Between the pages'] },
   },
   'badge-carry': {
     demo: 'badge',
@@ -137,7 +137,8 @@ export const TRICK_TARGETS: Readonly<Record<string, string | null>> = {
   'fold-corner': '#t-card',
   'magnifier': '#t-code',
   'paper-plane': '#t-card',
-  'page-flip': null,
+  // the flip needs no target, but on the card it happens where the visitor is looking (the page scrolls there first)
+  'page-flip': '#t-card',
   'camouflage': '#t-note',
   'tongue-pull': '#t-share',
   'tongue-glyph': '#t-title',

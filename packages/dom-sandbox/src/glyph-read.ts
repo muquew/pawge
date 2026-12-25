@@ -223,19 +223,60 @@ function distanceToRect(p: { readonly x: number; readonly y: number }, r: DOMRec
   return Math.hypot(dx, dy);
 }
 
+interface ClipWindow {
+  readonly x0: number;
+  readonly x1: number;
+  readonly y0: number;
+  readonly y1: number;
+}
+
+/** 某个元素里的东西透过一层层滚动区、裁切框还看得见的那一块（视口坐标）。同一次量里按元素缓存 */
+function clipWindows(doc: Document): (el: Element | null) => ClipWindow {
+  const all: ClipWindow = { x0: -Infinity, x1: Infinity, y0: -Infinity, y1: Infinity };
+  const view = doc.defaultView;
+  const known = new Map<Element, ClipWindow>();
+  const of = (el: Element | null): ClipWindow => {
+    if (!el || !view || el === doc.documentElement || el === doc.body) return all;
+    const had = known.get(el);
+    if (had) return had;
+    const outer = of(el.parentElement);
+    const st = view.getComputedStyle(el);
+    const [cx, cy] = [st.overflowX !== 'visible', st.overflowY !== 'visible'];
+    let win = outer;
+    if ((cx || cy) && st.display !== 'inline' && st.display !== 'contents') {
+      const r = el.getBoundingClientRect();
+      win = { x0: cx ? Math.max(outer.x0, r.left) : outer.x0, x1: cx ? Math.min(outer.x1, r.right) : outer.x1, y0: cy ? Math.max(outer.y0, r.top) : outer.y0, y1: cy ? Math.min(outer.y1, r.bottom) : outer.y1 };
+    }
+    known.set(el, win);
+    return win;
+  };
+  return of;
+}
+
+/** 同一高度的两段字横向隔开超过这么多倍行高，就是两栏里的两行 */
+const LINE_GAP_EM = 1.5;
+
 /**
  * 元素里文字的逐行外框（视口坐标，从上到下）：把每个文本节点的行盒按行合并（竖向重叠过半算同一行）。
  * 只读几何，不读文字；看不见的文本节点（零宽、被隐藏）自然没有行盒。最多 64 行。
  */
 export function textLineRects(el: Element): Rect2D[] {
   const range = el.ownerDocument.createRange();
+  const windowOf = clipWindows(el.ownerDocument);
   const lines: Array<{ x0: number; x1: number; y0: number; y1: number }> = [];
   for (const node of textNodesOf(el)) {
     if (node.data.trim().length === 0) continue;
     range.selectNodeContents(node);
+    const seen = windowOf(node.parentElement);
     for (const r of range.getClientRects()) {
       if (r.width < 1 || r.height < 1) continue;
-      const line = lines.find((l) => Math.min(l.y1, r.bottom) - Math.max(l.y0, r.top) > Math.min(l.y1 - l.y0, r.height) * 0.5);
+      // 滚动区里滚到框外去的行看不见：不算（露出多半行高、露着一截的照算）
+      if (Math.min(r.bottom, seen.y1) - Math.max(r.top, seen.y0) < r.height * 0.6 || Math.min(r.right, seen.x1) - Math.max(r.left, seen.x0) < 1) continue;
+      // 同一行：竖向大半重叠，且横向挨着（两栏、两张卡片里同一高度的字是两行，不连成一条跨过中间空白的线）
+      const line = lines.find((l) => {
+        const h = Math.min(l.y1 - l.y0, r.height);
+        return Math.min(l.y1, r.bottom) - Math.max(l.y0, r.top) > h * 0.5 && Math.max(l.x0 - r.right, r.left - l.x1) <= h * LINE_GAP_EM;
+      });
       if (line) {
         line.x0 = Math.min(line.x0, r.left);
         line.x1 = Math.max(line.x1, r.right);

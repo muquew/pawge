@@ -19,6 +19,7 @@ export interface PickTargetOptions {
 export function pickTarget(verbs: ReadonlyArray<InteractionVerb>, snapshot: PageSnapshot, loco: LocomotionSnapshot, opts: PickTargetOptions = {}): { readonly targetId: EntityId | null; readonly score: number } {
   const vw = snapshot.viewport.width;
   const vh = snapshot.viewport.height;
+  const { top: seenTop = 0, bottom: seenBottom = vh } = snapshot.viewport;
   const anchored = new Set<EntityId>();
   if (loco.anchorPlatformId !== null) anchored.add(loco.anchorPlatformId);
   const vctx = { viewportArea: vw * vh, anchoredIds: anchored };
@@ -31,7 +32,7 @@ export function pickTarget(verbs: ReadonlyArray<InteractionVerb>, snapshot: Page
   let bestScore = 0;
   for (const p of snapshot.platforms) {
     if (p.rect.width <= 0 || p.rect.height <= 0) continue;
-    const visible = p.rect.x < vw && p.rect.x + p.rect.width > 0 && p.rect.y < vh && p.rect.y + p.rect.height > 0;
+    const visible = p.rect.x < vw && p.rect.x + p.rect.width > 0 && p.rect.y < seenBottom && p.rect.y + p.rect.height > seenTop;
     if (!visible || platformBusy(p)) continue;
     if (opts.allowAnchored !== true && anchored.has(p.id)) continue;
     if (opts.filter && !opts.filter(p)) continue;

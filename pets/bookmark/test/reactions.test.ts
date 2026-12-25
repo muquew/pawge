@@ -1,7 +1,9 @@
 import type { LocomotionSnapshot, PageSnapshot, SkillDefinition } from '@pawge/contracts';
+import { LABEL_SEAL_LANDING, labelSealWidth } from '@pawge/kit-skills';
 import { createSnapshot, entityId, platform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { createBookmarkSkills, TRIGGERED } from '../src/index.js';
+import { sealSpot } from '../src/skills.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
@@ -146,5 +148,84 @@ describe('书签精灵的技能由读者的举动引出来', () => {
     const r = plane.scoreSuitability(snap, { ...LOCO, x: 300, y: 400, anchorPlatformId: entityId('here') });
     expect(r.targetId).toBe(entityId('far'));
     expect(r.score).toBeGreaterThanOrEqual(0.4);
+  });
+});
+
+describe('读完盖章：章盖在最后一行字后面的空白里', () => {
+  const box = { x: 100, y: 200, width: 400, height: 56 };
+  const lines = [
+    { x: 100, y: 200, width: 400, height: 28 },
+    { x: 100, y: 228, width: 150, height: 28 },
+  ];
+  const cover = (c: { x: number; y: number }, r: number, l: { x: number; y: number; width: number; height: number }): boolean =>
+    c.x + r > l.x && c.x - r < l.x + l.width && c.y + r > l.y && c.y - r < l.y + l.height;
+
+  it('连落下那一下放大的 1.3 倍也不压字，也不出框', () => {
+    const { at, radius } = sealSpot(box, lines);
+    const r = radius * 1.3;
+    for (const l of lines) expect(cover(at, r, l)).toBe(false);
+    expect(at.x + r).toBeLessThanOrEqual(box.x + box.width);
+    expect(at.y + r).toBeLessThanOrEqual(box.y + box.height);
+    expect(at.x - r).toBeGreaterThanOrEqual(250);
+  });
+
+  it('有印文时盖一枚一行字高的字章，挨着最后一个字，连落下放大和歪斜也不压字、不出框', () => {
+    const seal = sealSpot(box, lines, '已读');
+    expect(seal.label).toBe('已读');
+    const h = seal.radius * 2;
+    expect(h).toBeGreaterThanOrEqual(20);
+    const w = labelSealWidth('已读', h);
+    const halfW = ((w + h * 0.16) / 2) * LABEL_SEAL_LANDING;
+    const halfH = ((h + w * 0.16) / 2) * LABEL_SEAL_LANDING;
+    expect(seal.at.x - halfW).toBeGreaterThanOrEqual(250);
+    expect(seal.at.x - halfW).toBeLessThan(270);
+    expect(seal.at.x + halfW).toBeLessThanOrEqual(box.x + box.width);
+    expect(seal.at.y + halfH).toBeLessThanOrEqual(box.y + box.height + 1);
+    // 竖着落在最后一行上：不压上一行的字（字的下沿比行框高出一截）
+    expect(seal.at.y - (h + w * 0.16) / 2).toBeGreaterThanOrEqual(200 + 28 * 0.8);
+    const last = { x: 100, y: 228, width: 150, height: 28 };
+    expect(seal.at.y).toBeGreaterThan(last.y);
+    expect(seal.at.y).toBeLessThan(last.y + last.height);
+  });
+
+  it('知道它站在哪：字章沿最后一行后面的空白滑向它，最远到框的右边，从不压字', () => {
+    const plain = sealSpot(box, lines, '已读');
+    const h = plain.radius * 2;
+    const halfW = ((labelSealWidth('已读', h) + h * 0.16) / 2) * LABEL_SEAL_LANDING;
+    // standing past the end of the paragraph: the seal goes to the box's right end, near it
+    const far = sealSpot(box, lines, '已读', 600);
+    expect(far.at.x + halfW).toBeLessThanOrEqual(box.x + box.width + 2);
+    expect(far.at.x + halfW).toBeGreaterThan(box.x + box.width - 4);
+    expect(far.at.y).toBe(plain.at.y);
+    // standing under the blank: right above it
+    expect(sealSpot(box, lines, '已读', 380).at.x).toBeCloseTo(380);
+    // standing under the words: no further back than just after the last word
+    expect(sealSpot(box, lines, '已读', 150).at.x).toBe(plain.at.x);
+  });
+
+  it('最后一行写到了头、后面放不下字章时，改盖小圆章', () => {
+    const full = [{ x: 100, y: 200, width: 400, height: 28 }, { x: 100, y: 228, width: 380, height: 28 }];
+    const seal = sealSpot(box, full, '已读');
+    expect(seal.label).toBeUndefined();
+  });
+
+  it('框和字一样宽（一个人名）：没有空白可盖，说明白会压着字；它自己起意时就不盖', () => {
+    const name = { x: 150, y: 80, width: 236, height: 28 };
+    expect(sealSpot(name, [{ x: 150, y: 80, width: 234, height: 26 }], 'READ').onWords).toBe(true);
+    expect(sealSpot(box, lines, 'READ').onWords).toBeUndefined();
+  });
+
+  it('同一行右边还写着字（左边版本号、右边日期）：章盖在那些字后面，后面没有空处就算压着字', () => {
+    const row = { x: 20, y: 525, width: 350, height: 44 };
+    const version = { x: 20, y: 536, width: 46, height: 22 };
+    const wide = sealSpot(row, [version, { x: 178, y: 540, width: 100, height: 14 }], 'READ');
+    expect(wide.at.x - wide.radius).toBeGreaterThan(278);
+    expect(sealSpot(row, [version, { x: 178, y: 540, width: 190, height: 14 }], 'READ').onWords).toBe(true);
+  });
+
+  it('拿不到逐行外框时照旧盖在框的右下角', () => {
+    const { at } = sealSpot(box, []);
+    expect(at.x).toBeGreaterThan(box.x + box.width / 2);
+    expect(at.y).toBeGreaterThanOrEqual(box.y + box.height / 2);
   });
 });

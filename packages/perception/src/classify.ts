@@ -28,6 +28,12 @@ export type StyleView = Pick<
   | 'borderTopWidth'
   | 'borderTopStyle'
   | 'borderTopColor'
+  | 'borderLeftWidth'
+  | 'borderLeftStyle'
+  | 'borderLeftColor'
+  | 'borderRightWidth'
+  | 'borderRightStyle'
+  | 'borderRightColor'
   | 'borderTopLeftRadius'
   | 'boxShadow'
   | 'fontFamily'
@@ -40,6 +46,7 @@ export type StyleView = Pick<
   | 'top'
   | 'cursor'
   | 'paddingTop'
+  | 'paddingLeft'
 > & { readonly backdropFilter?: string; readonly webkitTextStroke?: string; readonly webkitBackdropFilter?: string };
 
 export function isRendered(style: StyleView): boolean {
@@ -59,14 +66,22 @@ export function background(style: StyleView): RGBA {
   return parseColor(style.backgroundColor) ?? [0, 0, 0, 0];
 }
 
-export function hasVisualBox(style: StyleView): boolean {
-  const bg = background(style);
-  const border = Number.parseFloat(style.borderTopWidth) > 0 && style.borderTopStyle !== 'none' && (parseColor(style.borderTopColor)?.[3] ?? 0) > 20;
-  return bg[3] > 12 || border || (style.boxShadow !== 'none' && style.boxShadow !== '') || style.backgroundImage !== 'none';
+function line(width: string, lineStyle: string, color: string): boolean {
+  return Number.parseFloat(width) > 0 && lineStyle !== 'none' && lineStyle !== 'hidden' && (parseColor(color)?.[3] ?? 0) > 20;
 }
 
-export function borderRadius(style: StyleView): number {
-  return Number.parseFloat(style.borderTopLeftRadius) || 0;
+function filled(style: StyleView): boolean {
+  return background(style)[3] > 12 || (style.boxShadow !== 'none' && style.boxShadow !== '') || style.backgroundImage !== 'none';
+}
+
+export function hasVisualBox(style: StyleView): boolean {
+  return filled(style) || line(style.borderTopWidth, style.borderTopStyle, style.borderTopColor);
+}
+
+/** 左上圆角的半径（px）：百分数按元素自己的宽算，最多到半宽、半高（圆形头像、胶囊按钮） */
+export function borderRadius(style: StyleView, width: number, height: number): number {
+  const v = Number.parseFloat(style.borderTopLeftRadius) || 0;
+  return Math.min(style.borderTopLeftRadius.includes('%') ? (v / 100) * width : v, width / 2, height / 2);
 }
 
 function lower(el: Element, name: string): string {
@@ -125,8 +140,9 @@ function isControl(el: Element, style: StyleView): boolean {
     const t = lower(el, 'type');
     return t === 'button' || t === 'submit' || t === 'reset';
   }
-  // 按钮样式的链接：有底色或边框、有内边距、指针手势
-  return tag === 'A' && style.cursor === 'pointer' && hasVisualBox(style) && Number.parseFloat(style.paddingTop) >= 4;
+  // 按钮样式的链接：有底色或边框、有内边距。定高的按钮常常只写左右的内边距；
+  // Safari 里链接的手势算出来是 auto，不能只认 pointer
+  return tag === 'A' && (style.cursor === 'pointer' || el.hasAttribute('href')) && hasVisualBox(style) && Math.max(Number.parseFloat(style.paddingTop), Number.parseFloat(style.paddingLeft)) >= 4;
 }
 
 function hasTextChildren(el: Element): boolean {
@@ -236,7 +252,8 @@ function liftRegionOf(el: Element, descendants: HTMLCollectionOf<Element>, ctx: 
   if (ctx.area > ctx.viewportArea * 0.25) return null;
   const all = [el, ...Array.from(descendants).slice(0, CLONE_MAX_NODES + 1)];
   if (all.length - 1 > CLONE_MAX_NODES) return null;
-  let simple = descendants.length <= PAINT_MAX_DESCENDANTS;
+  // a picture itself (a badge <img>) can't be repainted on the canvas: it goes as a clone
+  let simple = descendants.length <= PAINT_MAX_DESCENDANTS && !['IMG', 'SVG', 'PICTURE'].includes(el.tagName.toUpperCase());
   for (const d of all) {
     const tag = d.tagName.toUpperCase();
     if (FORBIDDEN_CLONE_TAGS.has(tag) || tag.includes('-')) return null;

@@ -16,9 +16,17 @@ export interface PageSnapshot {
   readonly frameId: number;
   readonly timestamp: number;
   readonly routeEpoch: number; // 每次 SPA 路由切换自增，纯数字零 URL 隐私泄露
+  /** 整页（窗口）滚动位置，和这一帧的各个 rect 同步。一下跳滚很远时旧台面会整批消失，靠它知道页面往哪边、走了多远 */
+  readonly scrollY?: number;
   readonly viewport: {
     readonly width: number;
     readonly height: number;
+    /**
+     * 看得见的窗口上沿、下沿（布局视口坐标），省略时就是 0 和 height。
+     * 手机上内容比屏幕宽的页面、弹出软键盘时，布局视口比屏幕高，看得见的只是其中一块
+     */
+    readonly top?: number;
+    readonly bottom?: number;
     readonly dpr: number;
     readonly theme: 'light' | 'dark';
     readonly modalActive: boolean;
@@ -37,6 +45,12 @@ export interface PageSnapshot {
     readonly borderRadius: number;
     readonly climbLeft: boolean;
     readonly climbRight: boolean;
+    /** 有看得见的外框（底色、描边、投影）；false 是一段没有外框的字，rect 是字的外框，不能站。手写的快照不给时按两侧能不能爬猜 */
+    readonly framed?: boolean | undefined;
+    /** 两侧、下沿画没画出看得见的边：只有顶上一道线的条目、分节两样都没有，身子从那儿伸过去不挡什么。不给时都算画了 */
+    readonly drawn?: { readonly sides: boolean; readonly bottom: boolean } | undefined;
+    /** 字实际占的几块：末行比上面短，就分成“末行以上”和“末行”两块，末行后面的空白不算字；有外框的代码块不含四周的留白。不给时整个 rect 都算 */
+    readonly lines?: ReadonlyArray<Rect2D> | undefined;
     readonly isFixed: boolean;
     readonly perch: 'preferred' | 'normal' | 'never'; // 来自 data-pawge-perch
     readonly effectOffset: { readonly dx: number; readonly dy: number; readonly rotRad: number } | null; // 本平台正承受的 T1 效果位移（第 4.4 节）
@@ -56,6 +70,11 @@ export interface PageSnapshot {
     /** keepClear：页面作者用 [data-pawge-avoid] 标出的留白区（大标题、工具栏），宠物不在那里出生、停留或闲逛 */
     readonly reason: 'sensitiveInput' | 'input' | 'video' | 'activeControl' | 'floatingWidget' | 'keepClear';
   }>;
+  /**
+   * 当不了台面的字（宽不到 48px 或高不到 16px 的标签、页脚栏目名，不是段落标签、自己又没有外框的小字）：视口坐标的字框。
+   * 宠物站的地方身子不压它们，气泡也让开；它们不能站、不能当目标。手写的快照可以不给
+   */
+  readonly bareText?: ReadonlyArray<Rect2D> | undefined;
   readonly signals: {
     readonly pointer: { readonly x: number; readonly y: number; readonly speed: number; readonly insideViewport: boolean };
     readonly scrollVelocityY: number;
@@ -75,6 +94,8 @@ export interface PageSnapshot {
 /** 微内核注入给 @pawge/perception 的极窄单向句柄登记器 */
 export interface ElementRegistrar {
   register(el: Element): EntityId;
+  /** 元素被原地换成了一个一模一样的（框架把列表整批重画）：id 跟着给顶替它的那个，拿着 id 的人不受影响 */
+  adopt(id: EntityId, el: Element): void;
   sweepDisconnected(): void;
 }
 

@@ -26,6 +26,58 @@ export interface MarkOptions {
    * 拿不到时按元素框均分成至多三道
    */
   readonly lines?: ReadonlyArray<Rect2D> | undefined;
+  /** 印章落定后的半径（px）；缺省按目标框短边的 0.3、16–46 px。落下那一下会先大到 1.3 倍。有 label 时是字章高度的一半 */
+  readonly radiusPx?: number | undefined;
+  /**
+   * 印章的印文（如“已读”）：有字时盖成圆角方框里的一枚字章，高约一行字，宽随字数；落下那一下只大到 1.15 倍。
+   * 没有字时是双圈加对勾的圆章
+   */
+  readonly label?: string | undefined;
+}
+
+/** 字章：落下时先大到这么多倍再压回原大 */
+export const LABEL_SEAL_LANDING = 1.15;
+
+/** 字章的字号与高度之比，和左右各留的边（占高度） */
+const LABEL_FONT_RATIO = 0.64;
+const LABEL_PAD_RATIO = 0.32;
+const LABEL_FONT = '"PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif';
+
+/**
+ * 字章的宽度估计（px）：画之前还没有画布可量字，按汉字一个字号宽、其余 0.62 个字号宽算，宁宽勿窄。
+ * 盖的时候按量出来的真宽画，比这个估计窄一点
+ */
+export function labelSealWidth(label: string, heightPx: number): number {
+  const font = heightPx * LABEL_FONT_RATIO;
+  let em = 0;
+  for (const ch of label) em += /[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(ch) ? 1 : 0.62;
+  return em * font + heightPx * LABEL_PAD_RATIO * 2;
+}
+
+/** 字章（已读）：圆角方框、印文居中，略斜；边框分段描，留两道缺墨的断口 */
+function drawLabelSeal(ctx: CanvasRenderingContext2D, label: string, half: number, k: number, rand: () => number): void {
+  const land = k < 0.6 ? LABEL_SEAL_LANDING - (LABEL_SEAL_LANDING - 0.97) * (k / 0.6) : 0.97 + 0.03 * ((k - 0.6) / 0.4);
+  const h = half * 2;
+  ctx.font = `800 ${(h * LABEL_FONT_RATIO).toFixed(1)}px ${LABEL_FONT}`;
+  const w = Math.min(labelSealWidth(label, h), ctx.measureText(label).width + h * LABEL_PAD_RATIO * 2);
+  ctx.rotate(-0.16 + rand() * 0.05);
+  ctx.scale(land, land);
+  ctx.lineWidth = Math.max(1.6, h * 0.095);
+  ctx.lineJoin = 'round';
+  const rr = h * 0.24;
+  // 边框一笔描完，虚线图案只留两道缺墨的短断口（周长按圆角矩形算）
+  const per = 2 * (w + h) - (8 - 2 * Math.PI) * rr;
+  const gap = Math.max(1.5, h * 0.1);
+  const first = per * (0.3 + rand() * 0.25);
+  ctx.setLineDash([first, gap, per - first - 2 * gap, gap]);
+  ctx.lineDashOffset = -rand() * per;
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, -h / 2, w, h, rr);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 0, h * 0.04, w - h * 0.3);
 }
 
 /** 荧光笔一次最多划几行 */
@@ -56,7 +108,7 @@ function rng(seed: number): () => number {
  * 绘制一枚印记：rel 为印记中心相对平台左上角的偏移（随平台移动），progress 为绘制进度 0..1。
  * ctx 已由管线裁剪到平台矩形。
  */
-export function drawDecal(ctx: CanvasRenderingContext2D, kind: DecalKind, r: Rect2D, rel: Point2D, progress: number, alpha: number, color: string, seed: number, lines?: ReadonlyArray<Rect2D>): void {
+export function drawDecal(ctx: CanvasRenderingContext2D, kind: DecalKind, r: Rect2D, rel: Point2D, progress: number, alpha: number, color: string, seed: number, lines?: ReadonlyArray<Rect2D>, radiusPx?: number, label?: string): void {
   if (alpha <= 0 || progress <= 0) return;
   const k = easeOutCubic(progress);
   const p = { x: r.x + rel.x, y: r.y + rel.y };
@@ -106,9 +158,14 @@ export function drawDecal(ctx: CanvasRenderingContext2D, kind: DecalKind, r: Rec
       break;
     }
     case 'stamp': {
+      if (label) {
+        ctx.translate(p.x, p.y);
+        drawLabelSeal(ctx, label, radiusPx ?? clamp(Math.min(r.width, r.height) * 0.2, 8, 16), k, rand);
+        break;
+      }
       // 印章：落下时从 1.3 倍压到原大并轻微回弹；双圈 + 对勾，印泥边缘有缺墨的断口与零星墨点
       const land = k < 0.7 ? 1.3 - 0.36 * (k / 0.7) : 0.94 + 0.06 * ((k - 0.7) / 0.3);
-      const rad = clamp(Math.min(r.width, r.height) * 0.3, 16, 46) * land;
+      const rad = (radiusPx ?? clamp(Math.min(r.width, r.height) * 0.3, 16, 46)) * land;
       ctx.translate(p.x, p.y);
       ctx.rotate(-0.22 + rand() * 0.16);
       ctx.lineCap = 'round';
@@ -222,7 +279,7 @@ export function drawDecal(ctx: CanvasRenderingContext2D, kind: DecalKind, r: Rec
       break;
     }
     case 'shine': {
-      const len = Math.min(r.width, 120) * k;
+      const len = (radiusPx === undefined ? Math.min(r.width, 120) : radiusPx * 2) * k;
       ctx.lineWidth = 3;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -256,14 +313,16 @@ export class PlatformDecalProjector {
     const color = o.color ?? DEFAULT_COLOR[kind];
     const seed = o.seed ?? Math.floor(r0.x * 31 + r0.y * 17 + rel.x * 7);
     // 文字行换成相对平台左上角的偏移，印记跟着平台滚动；只留落在平台可见框里的行
-    const textLines = kind === 'highlight' ? (o.lines ?? fx.ctx.world.domSandbox.textLines?.(id) ?? []) : [];
-    const lines = textLines
+    const textLines = kind === 'highlight' ? (o.lines ?? fx.ctx.world.domSandbox.textLines?.(id)) : undefined;
+    const lines = (textLines ?? [])
       .filter((l) => l.y + l.height > r0.y && l.y < r0.y + r0.height && l.x + l.width > r0.x && l.x < r0.x + r0.width)
       .map((l) => ({ x: l.x - r0.x, y: l.y - r0.y, width: l.width, height: l.height }));
+    // 量得出文字行、可一行都不在框里看得见：不划。照元素框均分的几道是给量不出行的环境用的，划在这儿就是横穿好几行字
+    if (textLines && lines.length === 0) return fx.poseOnly(0.4);
     const spec: WorldDecalSpec = {
       platformId: id,
       ttlSec: clamp(o.ttlSec ?? 8, 0.5, 120),
-      render: (ctx, platformRect, ageSec, alpha) => drawDecal(ctx, kind, platformRect, rel, ageSec / drawSec, alpha, color, seed, lines),
+      render: (ctx, platformRect, ageSec, alpha) => drawDecal(ctx, kind, platformRect, rel, ageSec / drawSec, alpha, color, seed, lines, o.radiusPx, kind === 'stamp' ? o.label : undefined),
     };
     fx.ctx.spawnDecal(spec);
     fx.sound(kind === 'stamp' ? 'stamp' : resp.sound, 0.35);

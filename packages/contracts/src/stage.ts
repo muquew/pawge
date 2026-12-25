@@ -11,6 +11,16 @@ export interface BubbleRenderPayload {
   readonly icon?: string | undefined;
   readonly theme: 'light' | 'dark';
   readonly durationMs: number;
+  /**
+   * 气泡最好别压住的地方（锚点附近的正文、标题、按钮），与锚点同一坐标系。
+   * 浮层在锚点上方左右挪一挪、往上抬一点，挑盖得最少的位置；都盖得住时仍放默认位置（可选）。
+   */
+  readonly keepOff?: ReadonlyArray<Rect2D> | undefined;
+  /**
+   * 可有可无的话（宠物自己的闲话、技能名）：挪到哪儿都要压住 keepOff 三分之一以上时干脆不说，
+   * 不在访客正读的字上面插话。引导、故障提示、站长让它说的话不设（可选）
+   */
+  readonly optional?: boolean | undefined;
 }
 
 export interface ContextMenuAction {
@@ -30,8 +40,12 @@ export interface StageChromeProvider {
   mount(hostLayer: HTMLElement): void;
   showBubble(payload: BubbleRenderPayload, peerAnchors: ReadonlyArray<{ x: number; y: number }>): void;
   hideBubble(slotId: string): void;
-  /** 气泡跟着宠物走：锚点移动时由舞台转交（可选；不实现时气泡停在显示时的位置） */
-  moveBubble?(slotId: string, anchorX: number, anchorY: number): void;
+  /**
+   * 气泡跟着宠物走：锚点移动时由舞台转交（可选；不实现时气泡停在显示时的位置）。
+   * keepOff 是新位置附近要尽量让开的字（同 BubbleRenderPayload.keepOff）：跟过去压住三分之一以上时，
+   * 可省的气泡收起，必说的气泡重新挑左右位置
+   */
+  moveBubble?(slotId: string, anchorX: number, anchorY: number, keepOff?: ReadonlyArray<Rect2D>): void;
   openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark'): void;
   closeContextMenu(): void;
   dispose(): void;
@@ -46,6 +60,8 @@ export interface StageViewportInfo {
   readonly visible: Rect2D;
   readonly pinchScale: number;
   readonly reducedMotion: boolean;
+  /** 主要靠手指点（指点设备不能悬停：手机、平板）：操作提示说“长按”，不说“右键”。不填按不是算 */
+  readonly touch?: boolean | undefined;
   readonly pageVisible: boolean;
 }
 
@@ -81,8 +97,8 @@ export interface StageController {
   /** 浮层转交（StageChromeProvider 渲染）：文本与菜单项由 core 组装，舞台负责定位、1 / pinchScale 反向缩放与焦点管理 */
   showBubble(payload: BubbleRenderPayload, peerAnchors: ReadonlyArray<{ readonly x: number; readonly y: number }>): void;
   hideBubble(slotId: string): void;
-  /** 把已显示的气泡移到新锚点（宠物走动时每帧调用，锚点不变时不调用） */
-  moveBubble?(slotId: string, anchorX: number, anchorY: number): void;
+  /** 把已显示的气泡移到新锚点（宠物走动时每帧调用，锚点不变时不调用）；keepOff 见 StageChromeProvider.moveBubble */
+  moveBubble?(slotId: string, anchorX: number, anchorY: number, keepOff?: ReadonlyArray<Rect2D>): void;
   openMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, opts: { readonly theme: 'light' | 'dark'; readonly via: 'pointer' | 'keyboard' }): void;
   closeMenu(): void;
   /** 为槽位创建分层自适应画布组（body 常驻，fxUnder/fxOver 惰性创建与回收）；renderMode 为 webgl2 而浏览器拿不到 WebGL2 上下文时立即以 ERR_SURFACE_UNAVAILABLE 抛出 */
@@ -95,8 +111,8 @@ export interface StageController {
   setSlotParked(slotId: string, parked: boolean): void;
   /** 隐私面纱：以槽位容器 CSS opacity 施加，1 为正常（第 7.2 节） */
   setSlotVeil(slotId: string, opacity: number): void;
-  /** 选目标模式（第 5.8 节）：显示拦截层与候选高亮，返回用户选中的 EntityId，取消时为 null */
-  pickTarget(candidates: ReadonlyArray<{ readonly id: EntityId; readonly rect: Rect2D; readonly ok: true | { readonly reason: string } }>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal }): Promise<EntityId | null>;
+  /** 选目标模式（第 5.8 节）：显示拦截层与候选高亮，返回用户选中的 EntityId，取消时为 null。hint 是显示在下方的一句话，告诉访客点哪儿 */
+  pickTarget(candidates: ReadonlyArray<{ readonly id: EntityId; readonly rect: Rect2D; readonly ok: true | { readonly reason: string } ; readonly isFixed?: boolean | undefined }>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal; readonly hint?: string | undefined; readonly theme?: 'light' | 'dark' | undefined }): Promise<EntityId | null>;
   /** 经 .pawge-live 区域朗读（仅站长 announce 时使用） */
   announce(text: string): void;
   /** 菜单“记忆 → 导出”：以下载方式把文本交给用户（第 6.1 节） */

@@ -1,7 +1,7 @@
 import { createFakeLocomotion, createFakePuppet, createFakeWorld, withPlatform } from '@pawge/testkit';
 import { SKILL_FREQUENCY_MIN_INTERVAL_SEC } from '@pawge/vocab';
 import { describe, expect, it } from 'vitest';
-import { ABORT_SETTLE_LIMIT_SEC, MARKER_FALLBACK_SEC, SkillRunner, USER_QUEUE_TIMEOUT_SEC } from '../src/index.js';
+import { ABORT_SETTLE_LIMIT_SEC, AUTO_AFTER_USER_SEC, FIRST_AUTO_SEC, MARKER_FALLBACK_SEC, SkillRunner, USER_QUEUE_TIMEOUT_SEC } from '../src/index.js';
 import { DT, flushMicrotasks, id, rig, testSkill } from './helpers.js';
 
 const NORMAL_GAP = SKILL_FREQUENCY_MIN_INTERVAL_SEC.normal;
@@ -34,14 +34,49 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
     expect(r.runner.decals.length).toBe(0);
   });
 
-  it('技能名气泡与 skillNameBubble 偏好', () => {
+  it('刚演过的技能，访客马上点播：排上队，隔开那几秒就演（不回“忙着”）；访客点播过的再点也一样，不等冷却', async () => {
+    const s = testSkill('poke', { meta: { cooldownSec: 60 } });
+    const r = rig([s]);
+    expect(r.cast({ skillId: 'poke', origin: 'auto' })).toBe('started');
+    await r.run(1.2);
+    expect(r.cast({ skillId: 'poke', origin: 'user' })).toBe('queued');
+    expect(r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'kit.skill.wait')).toBe(true);
+    await r.run(0.4);
+    expect(r.runner.active).toBeNull();
+    expect(r.ready('poke')).toBe(false);
+    await r.run(0.8);
+    expect(r.runner.active?.id).toBe('poke');
+    expect(r.events.filter(([, stage]) => stage === 'start')).toHaveLength(2);
+    await r.run(1.2);
+    await r.run(10);
+    // 访客点的那次演完、离冷却结束还早：再点照样演（官网首页开场替访客点过纸飞机，访客再点不能是个哑按钮）
+    expect(r.ready('poke')).toBe(false);
+    expect(r.cast({ skillId: 'poke', origin: 'user' })).toBe('started');
+    await r.run(1.2);
+    expect(r.cast({ skillId: 'poke', origin: 'user' })).toBe('queued');
+  });
+
+  it('它自己正演着，访客点的就是这一个：放下手里的马上重新演给访客看，不再干等', async () => {
+    const r = rig([testSkill('poke', { meta: { cooldownSec: 60 } })]);
+    expect(r.cast({ skillId: 'poke', origin: 'auto' })).toBe('started');
+    await r.run(0.3);
+    r.cast({ skillId: 'poke', origin: 'user' });
+    await r.run(0.1);
+    expect(r.runner.active?.id).toBe('poke');
+    expect(r.events.map(([, stage]) => stage)).toEqual(['start', 'aborted', 'start']);
+  });
+
+  it('技能名气泡与 skillNameBubble 偏好：它自己起手时顶一下；访客点的不顶（点的人知道是什么）', () => {
     const r = rig([testSkill('a'), testSkill('b')]);
-    r.cast({ skillId: 'a', origin: 'user' });
+    r.cast({ skillId: 'a', origin: 'auto' });
     expect(r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'skill.a')).toBe(true);
     r.runner.abort();
+    const u = rig([testSkill('a')]);
+    u.cast({ skillId: 'a', origin: 'user' });
+    expect(u.fw.bubbles.some((b) => b !== 'hide' && b.key === 'skill.a')).toBe(false);
     const q = rig([testSkill('a')]);
     q.fw.setPrefs({ skillNameBubble: false });
-    q.cast({ skillId: 'a', origin: 'user' });
+    q.cast({ skillId: 'a', origin: 'auto' });
     expect(q.fw.bubbles).toEqual([]);
   });
 
@@ -58,6 +93,59 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
     r.fw.setPrefs({ skillFrequency: 'off' });
     expect(r.ready('b')).toBe(false);
     expect(r.cast({ skillId: 'b', origin: 'user' })).toBe('started');
+  });
+
+  it('一上来就是 off：头一次也不自主（从没演过不等于隔够了）；点播照常', () => {
+    const r = rig([testSkill('a')]);
+    r.fw.setPrefs({ skillFrequency: 'off' });
+    expect(r.ready('a')).toBe(false);
+    expect(r.cast({ skillId: 'a', origin: 'auto' })).toBe('rejected');
+    expect(r.cast({ skillId: 'a', origin: 'user' })).toBe('started');
+  });
+
+  it(`访客点播的技能演完后，它自己的技能隔 ${String(AUTO_AFTER_USER_SEC)}s 才就绪（刚按完“演示”的指针不该紧接着引出另一出戏）`, async () => {
+    const r = rig([testSkill('a'), testSkill('b')]);
+    expect(r.cast({ skillId: 'a', origin: 'user' })).toBe('started');
+    await r.run(1.2);
+    expect(r.runner.active).toBeNull();
+    expect(r.ready('b')).toBe(false);
+    await r.run(AUTO_AFTER_USER_SEC - 1);
+    expect(r.ready('b')).toBe(false);
+    await r.run(1.2);
+    expect(r.ready('b')).toBe(true);
+  });
+
+  it('访客点播的技能开演时站定不让位，一演完就告诉运动层：不让位、准它站在字前面的许可都到此为止；它自己演的没有这些', async () => {
+    const r = rig([testSkill('a')]);
+    let ended = 0;
+    let held = 0;
+    r.loco.endOverContent = () => {
+      ended++;
+    };
+    r.loco.holdGround = () => {
+      held++;
+    };
+    r.cast({ skillId: 'a', origin: 'auto' });
+    await r.run(1.2);
+    expect([held, ended]).toEqual([0, 0]);
+    await r.run(60);
+    expect(r.cast({ skillId: 'a', origin: 'user' })).toBe('started');
+    await r.run(0.5);
+    expect([held, ended]).toEqual([1, 0]);
+    await r.run(0.7);
+    expect(ended).toBe(1);
+  });
+
+  it(`刚上场的 ${String(FIRST_AUTO_SEC)}s 里不自己演（页面一打开不同时折纸飞机、变色）；点播照常`, async () => {
+    const r = rig([testSkill('a'), testSkill('b')], { firstAutoSec: FIRST_AUTO_SEC });
+    expect(r.ready('a')).toBe(false);
+    expect(r.cast({ skillId: 'a', origin: 'auto' })).toBe('rejected');
+    await r.run(FIRST_AUTO_SEC - 0.5);
+    expect(r.ready('a')).toBe(false);
+    await r.run(0.6);
+    expect(r.ready('a')).toBe(true);
+    const u = rig([testSkill('a')], { firstAutoSec: FIRST_AUTO_SEC });
+    expect(u.cast({ skillId: 'a', origin: 'user' })).toBe('started');
   });
 
   it('静默时机：打字、刚滚动、有选区、指针靠近目标时不就绪；点播照常', () => {
@@ -368,6 +456,18 @@ describe('接触标记与目标选择', () => {
     expect(fw.bubbles.at(-1)).toMatchObject({ key: 'kit.skill.interrupted' });
   });
 
+  it('宠物词典里没有这个技能的动词：说通用的句子，不把 {verb} 或英文动词露出来', () => {
+    const fw = createFakeWorld();
+    const loco = createFakeLocomotion(fw);
+    const puppet = createFakePuppet();
+    const own = new Set(['line.skill.noTarget']);
+    const runner = new SkillRunner({ skills: [testSkill('p', { verbs: ['pluck'] })], locomotion: loco, puppet: () => puppet, hasLine: (k) => own.has(k), now: () => fw.nowMs() });
+    expect(runner.cast({ skillId: 'p', targetId: id('code'), origin: 'user' }, fw.world, fw.snapshot, loco.getState())).toBe('rejected');
+    const said = fw.bubbles.find((b) => b !== 'hide');
+    expect(said).toMatchObject({ key: 'kit.skill.noTarget' });
+    expect(said).not.toHaveProperty('params.verb');
+  });
+
   it('锚定平台规则：宠物站在卡片上时，卡片只能被 press / bump', () => {
     const r = rig([testSkill('fold', { verbs: ['fold'] }), testSkill('press', { verbs: ['press'] })]);
     r.loco.navigateToPlatform(id('card-a'));
@@ -376,5 +476,55 @@ describe('接触标记与目标选择', () => {
     expect(fold[id('card-a')]).toEqual({ reasonKey: 'kit.target.anchored' });
     expect(fold[id('card-b')]).toBe(true);
     expect(press[id('card-a')]).toBe(true);
+  });
+
+  it('动手前自己会从目标上走下来的技能（leavesTarget）：脚下那块也能点；自主施放照旧不挑脚下的', async () => {
+    const verbs = ['fold'] as const;
+    const r = rig([testSkill('stays', { verbs }), testSkill('leaves', { verbs, leavesTarget: true })]);
+    r.loco.navigateToPlatform(id('card-a'));
+    await r.run(3);
+    expect(r.loco.getState().anchorPlatformId).toBe(id('card-a'));
+    expect(r.cast({ skillId: 'stays', targetId: id('card-a'), origin: 'user' })).toBe('rejected');
+    expect(r.runner.candidates('leaves', r.fw.world, r.fw.snapshot, r.loco.getState()).find((c) => c.id === id('card-a'))?.ok).toBe(true);
+    expect(r.ready('leaves')).toBe(false);
+    expect(r.cast({ skillId: 'leaves', targetId: id('card-a'), origin: 'user' })).toBe('started');
+  });
+
+  it('停在“走过去”就收场的（到不了目标）报中止，不报演完；没说过自己在哪一步的照旧算演完', async () => {
+    const gaveUp = testSkill('gave-up', {
+      execute: async (ctx) => {
+        ctx.setStage('approach');
+        await ctx.waitSeconds(0.2);
+      },
+    });
+    const silent = testSkill('silent', { execute: (ctx) => ctx.waitSeconds(0.2) });
+    const r = rig([gaveUp, silent]);
+    r.cast({ skillId: 'gave-up', origin: 'user' });
+    await r.run(1);
+    r.cast({ skillId: 'silent', origin: 'user' });
+    await r.run(1);
+    expect(r.events).toEqual([
+      ['gave-up', 'start'],
+      ['gave-up', 'aborted'],
+      ['silent', 'start'],
+      ['silent', 'complete'],
+    ]);
+  });
+
+  it('访客点了名、它却到不了：说一句够不着，不一声不响地走开；它自己想演没演成的不说', async () => {
+    const gaveUp = (): ReturnType<typeof testSkill> =>
+      testSkill('gave-up', {
+        execute: async (ctx) => {
+          ctx.setStage('approach');
+          await ctx.waitSeconds(0.2);
+        },
+      });
+    const said = async (origin: 'user' | 'auto'): Promise<boolean> => {
+      const r = rig([gaveUp()]);
+      r.cast({ skillId: 'gave-up', origin });
+      await r.run(1);
+      return r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'kit.skill.outOfReach');
+    };
+    expect([await said('user'), await said('auto')]).toEqual([true, false]);
   });
 });

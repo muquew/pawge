@@ -15,13 +15,30 @@ export interface Typography {
   readonly letterSpacing: string;
 }
 
-/** 计算样式 → canvas font 简写（Firefox 的计算样式不提供 font 简写，统一自行拼装） */
-export function typographyOf(style: CSSStyleDeclaration): Typography {
+function scaled(length: string, zoom: number): string {
+  const px = parseFloat(length);
+  return zoom === 1 || Number.isNaN(px) ? length : `${String(px * zoom)}px`;
+}
+
+/** 元素连同外面各层一共被 zoom 缩放了多少：计算样式里的尺寸是缩放前的，量到的位置是缩放后的 */
+export function zoomOf(el: Element, view: Window & typeof globalThis): number {
+  const known = (el as { readonly currentCSSZoom?: number }).currentCSSZoom;
+  if (known !== undefined) return known > 0 ? known : 1;
+  let zoom = 1;
+  for (let cur: Element | null = el; cur; cur = composedParent(cur)) {
+    const own = parseFloat(view.getComputedStyle(cur).getPropertyValue('zoom'));
+    if (own > 0) zoom *= own;
+  }
+  return zoom;
+}
+
+/** 计算样式 → canvas font 简写（Firefox 的计算样式不提供 font 简写，统一自行拼装）；zoom：见 zoomOf */
+export function typographyOf(style: CSSStyleDeclaration, zoom = 1): Typography {
   const caps = style.fontVariantCaps === 'small-caps' ? 'small-caps ' : '';
   const stretch = style.fontStretch !== '' && style.fontStretch !== 'normal' && style.fontStretch !== '100%' ? `${style.fontStretch} ` : '';
-  const font = `${style.fontStyle} ${caps}${style.fontWeight} ${stretch}${style.fontSize} ${style.fontFamily}`.replace(/\s+/g, ' ').trim();
+  const font = `${style.fontStyle} ${caps}${style.fontWeight} ${stretch}${scaled(style.fontSize, zoom)} ${style.fontFamily}`.replace(/\s+/g, ' ').trim();
   const fill = style.getPropertyValue('-webkit-text-fill-color');
-  return { font, color: fill !== '' ? fill : style.color, fontSizePx: parseFloat(style.fontSize) || 16, letterSpacing: style.letterSpacing };
+  return { font, color: fill !== '' ? fill : style.color, fontSizePx: (parseFloat(style.fontSize) || 16) * zoom, letterSpacing: scaled(style.letterSpacing, zoom) };
 }
 
 /** 纯色背景：沿祖先找到第一个不透明背景色；途中遇到背景图则不是纯色 */
@@ -63,7 +80,7 @@ export class GlyphLeaseImpl extends LeaseBase implements GlyphLease {
     const view = init.host.view;
     this.#range = init.location.range;
     this.char = init.location.char;
-    this.typography = typographyOf(view.getComputedStyle(init.location.parent));
+    this.typography = typographyOf(view.getComputedStyle(init.location.parent), zoomOf(init.location.parent, view));
     const root = init.location.parent.getRootNode();
     this.#scope = root instanceof view.ShadowRoot ? root : init.el.ownerDocument;
     this.#styles = init.styles;

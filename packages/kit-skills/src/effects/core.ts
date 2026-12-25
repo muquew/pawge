@@ -201,10 +201,11 @@ export class SkillEffects {
     return s.liftGlyph(id, opts);
   }
 
-  region(id: EntityId, maxDurationMs: number): RegionLease | null {
+  /** keepOrigin：原物照常显示，代理只画进 clip 圆（放大镜） */
+  region(id: EntityId, maxDurationMs: number, keepOrigin = false): RegionLease | null {
     const s = this.session();
     if (!s || !s.canLease(id, 'region')) return null;
-    return s.liftRegion(id, { maxDurationMs });
+    return s.liftRegion(id, { maxDurationMs, keepOrigin });
   }
 
   /** 注册道具层；返回的函数可提前收回，dispose 时统一收回 */

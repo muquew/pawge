@@ -1,21 +1,45 @@
-import type { BubbleRenderPayload, ContextMenuAction, StageChromeProvider } from '@pawge/contracts';
+import type { BubbleRenderPayload, ContextMenuAction, Rect2D, StageChromeProvider } from '@pawge/contracts';
+import { pressedIn } from './host.js';
 
 interface Box {
   x: number;
   y: number;
   w: number;
   h: number;
+  /** 头顶放不下（宠物贴着浮层上沿）：放在头的旁边、不带尾巴，不再掉到锚点下面盖住宠物自己和下面的字 */
+  side?: boolean;
+  /** 摞在别的宠物的气泡上面 */
+  stacked?: boolean;
 }
+
+/** 头顶放不下时，气泡离头的水平距离 */
+const SIDE_GAP = 26;
 
 /** 气泡底边到锚点（宠物头顶）的距离：比燕尾尾巴（伸出 20px）长一点，尾尖刚好停在头顶上方 */
 const GAP = 22;
+/** 两个气泡摞着时隔这么多：上面那个的尾巴（连投影）不戳进下面那个的字里 */
+const STACK_GAP = 26;
 /** 气泡（连同描边和右下硬投影）离浮层边缘至少这么远，手机上也不会贴着屏幕边、看起来像被切掉 */
 const EDGE = 12;
+/** 子菜单和上一层搭上这么一点：鼠标挪过去的路上不经过空处 */
+const SUBMENU_OVERLAP = 4;
 /** 描边 1.5px 四周都有；硬投影再往右下多出 2.5px（与 host.ts 的 box-shadow 一致） */
 const RING = 1.5;
 const DROP = 4;
 /** 尾巴离气泡左右边至少这么远：丝带宽 20px，不能压到 10px 的圆角上 */
 const TAIL_INSET = 22;
+/**
+ * 压字的门槛（占气泡面积）：可有可无的话挪到最好的位置仍压住这么多字（链接、页脚小字、一行短字都算）就不说了；
+ * 跟着宠物走到字上超过它，可省的收起、必说的重挑左右。只留一点余量给描边、投影擦过字框的边角
+ */
+const TEXT_COVER_MAX = 0.015;
+/**
+ * 咬住字的一头：横着盖住 BITE_PX 以上、竖着盖住行高的 BITE_TALL 以上，就看得出少了一个字母。面积再小也按气泡面积的
+ * BITE_SHARE 算：比挪到最边上的代价还大，能挪就挪，挪不开的闲话不说
+ */
+const BITE_PX = 2;
+const BITE_TALL = 0.35;
+const BITE_SHARE = 0.1;
 
 function overlap(a: Box, b: Box): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -29,7 +53,7 @@ function overlap(a: Box, b: Box): boolean {
 export class DefaultChrome implements StageChromeProvider {
   #layer: HTMLElement | null = null;
   #doc: Document | null = null;
-  readonly #bubbles = new Map<string, { el: HTMLElement; box: Box; tailX: number; timer: ReturnType<typeof setTimeout> | null; removeTimer: ReturnType<typeof setTimeout> | null }>();
+  readonly #bubbles = new Map<string, { el: HTMLElement; box: Box; tailX: number; dx: number; optional: boolean; timer: ReturnType<typeof setTimeout> | null; removeTimer: ReturnType<typeof setTimeout> | null }>();
   #menu: { root: HTMLElement; ac: AbortController; restore: Element | null } | null = null;
 
   mount(hostLayer: HTMLElement): void {
@@ -47,6 +71,7 @@ export class DefaultChrome implements StageChromeProvider {
     el.dataset['theme'] = payload.theme;
     el.dataset['slot'] = payload.slotId;
     el.setAttribute('aria-hidden', 'true'); // 3.5 第 3 条：气泡默认不朗读
+    el.dir = 'auto'; // 从右往左写的网页上，中文、英文的句号还在句末；台词是阿拉伯文、希伯来文时照样从右往左
     if (payload.icon !== undefined) {
       const icon = doc.createElement('span');
       icon.className = 'pawge-bubble-icon';
@@ -60,7 +85,19 @@ export class DefaultChrome implements StageChromeProvider {
     layer.append(el);
     const w = el.offsetWidth;
     const h = el.offsetHeight;
-    const box = this.#place(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors);
+    const { dx, covered } = this.#leastCovering(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors, payload.keepOff ?? [], payload.optional === true);
+    if (payload.optional === true && covered > TEXT_COVER_MAX) {
+      el.remove();
+      return;
+    }
+    const box = this.#place(payload.slotId, payload.anchorX, payload.anchorY, w, h, peerAnchors, dx, payload.optional === true);
+    // 可省的话：头顶放不下、或得摞在别的气泡上面，就不说（两只挨着时一只说完另一只再说，不摞成一叠）
+    if (payload.optional === true && (box.side === true || box.stacked === true || this.#overlapsOther(payload.slotId, box))) {
+      el.remove();
+      return;
+    }
+    this.#clearUnder(payload.slotId, box);
+    el.toggleAttribute('data-side', box.side === true);
     el.style.left = `${String(box.x)}px`;
     el.style.top = `${String(box.y)}px`;
     const tailX = Math.min(Math.max(payload.anchorX - box.x, TAIL_INSET), Math.max(TAIL_INSET, w - TAIL_INSET));
@@ -69,20 +106,35 @@ export class DefaultChrome implements StageChromeProvider {
     const timer = payload.durationMs > 0 ? setTimeout(() => {
       this.hideBubble(payload.slotId);
     }, payload.durationMs) : null;
-    this.#bubbles.set(payload.slotId, { el, box, tailX, timer, removeTimer: null });
+    this.#bubbles.set(payload.slotId, { el, box, tailX, dx, optional: payload.optional === true, timer, removeTimer: null });
   }
 
   hideBubble(slotId: string): void {
     this.#dropBubble(slotId, false);
   }
 
-  moveBubble(slotId: string, anchorX: number, anchorY: number): void {
+  moveBubble(slotId: string, anchorX: number, anchorY: number, keepOff?: ReadonlyArray<Rect2D>): void {
     const b = this.#bubbles.get(slotId);
     if (!b || b.removeTimer !== null) return;
-    const box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, []);
+    let box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, [], b.dx, b.optional);
+    // 跟到了字上面：可省的话收起；必说的话重新挑左右（只在压住字时挑，平时沿用，免得一路左右跳）
+    if (keepOff && keepOff.length > 0 && this.#covered(box, keepOff) > TEXT_COVER_MAX) {
+      if (b.optional) {
+        this.#dropBubble(slotId, false);
+        return;
+      }
+      b.dx = this.#leastCovering(slotId, anchorX, anchorY, b.box.w, b.box.h, [], keepOff, b.optional).dx;
+      box = this.#place(slotId, anchorX, anchorY, b.box.w, b.box.h, [], b.dx, b.optional);
+    }
+    if (b.optional && (box.side === true || box.stacked === true || this.#overlapsOther(slotId, box))) {
+      this.#dropBubble(slotId, false);
+      return;
+    }
     const tailX = Math.min(Math.max(anchorX - box.x, TAIL_INSET), Math.max(TAIL_INSET, box.w - TAIL_INSET));
     // 每帧都会调到这里：位置没变就不写样式，免得宠物站着不动时也让宿主页每帧重排
-    if (box.x === b.box.x && box.y === b.box.y && tailX === b.tailX) return;
+    if (box.x === b.box.x && box.y === b.box.y && tailX === b.tailX && box.side === b.box.side) return;
+    this.#clearUnder(slotId, box);
+    b.el.toggleAttribute('data-side', box.side === true);
     b.box = box;
     b.tailX = tailX;
     b.el.style.left = `${String(box.x)}px`;
@@ -107,7 +159,7 @@ export class DefaultChrome implements StageChromeProvider {
     this.#menu = { root, ac, restore };
     // 空白处按下即关，并放行该事件（蓝图 3.1 结构图注释）
     doc.defaultView?.addEventListener('pointerdown', (e) => {
-      if (!e.composedPath().includes(root)) this.closeContextMenu();
+      if (!pressedIn(root, e, e.clientX, e.clientY)) this.closeContextMenu();
     }, { capture: true, signal: ac.signal });
     this.#focusFirst(main);
   }
@@ -131,10 +183,49 @@ export class DefaultChrome implements StageChromeProvider {
 
   // —— 气泡 ——
 
-  #place(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>): Box {
+  /**
+   * 气泡在锚点上方左右挪多少（尾巴仍要够得着锚点）：挑压住 keepOff 最少的位置，挪得越远代价越大；
+   * 一点都没压住就不挪。只在显示时挑一次，跟着宠物走时沿用，免得气泡一路左右跳。
+   */
+  #leastCovering(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>, keepOff: ReadonlyArray<Rect2D>, optional: boolean): { dx: number; covered: number } {
+    if (keepOff.length === 0) return { dx: 0, covered: 0 };
+    const reach = Math.max(0, w / 2 - TAIL_INSET);
+    const area = (w + RING + DROP) * (h + RING + DROP);
+    let best = 0;
+    let bestCovered = 0;
+    let bestCost = Infinity;
+    for (const at of [0, -0.25, 0.25, -0.5, 0.5, -0.75, 0.75, -1, 1]) {
+      const dx = reach * at;
+      const box = this.#place(slotId, ax, ay, w, h, peers, dx, optional);
+      const covered = this.#covered(box, keepOff) * area;
+      const cost = covered + (reach > 0 ? (Math.abs(dx) / reach) * 0.08 * w * h : 0);
+      if (cost < bestCost - 0.5) {
+        best = dx;
+        bestCovered = covered;
+        bestCost = cost;
+      }
+      if (covered === 0 && dx === 0) break;
+    }
+    return { dx: best, covered: bestCovered / area };
+  }
+
+  /** 气泡（连描边和硬投影）压住 keepOff 的面积占自身的比例。咬掉一个字母也算实实在在压着字 */
+  #covered(box: Box, keepOff: ReadonlyArray<Rect2D>): number {
+    const area = (box.w + RING + DROP) * (box.h + RING + DROP);
+    let covered = 0;
+    for (const r of keepOff) {
+      const ix = Math.min(box.x + box.w + DROP, r.x + r.width) - Math.max(box.x - RING, r.x);
+      const iy = Math.min(box.y + box.h + DROP, r.y + r.height) - Math.max(box.y - RING, r.y);
+      if (ix <= 0 || iy <= 0) continue;
+      covered += ix > BITE_PX && iy > r.height * BITE_TALL ? Math.max(ix * iy, area * BITE_SHARE) : ix * iy;
+    }
+    return covered / area;
+  }
+
+  #place(slotId: string, ax: number, ay: number, w: number, h: number, peers: ReadonlyArray<{ x: number; y: number }>, dx: number, optional: boolean): Box {
     const layer = this.#layer;
     const W = layer?.offsetWidth ?? 0;
-    const box: Box = { x: ax - w / 2, y: ay - h - GAP, w, h };
+    const box: Box = { x: ax - w / 2 + dx, y: ay - h - GAP, w, h };
     // 不遮住其他宠物：气泡盖住同伴锚点时横向让开
     for (const p of peers) {
       if (p.x >= box.x && p.x <= box.x + w && p.y >= box.y && p.y <= box.y + h + GAP) {
@@ -143,16 +234,33 @@ export class DefaultChrome implements StageChromeProvider {
         box.x += toLeft < toRight ? -toLeft : toRight;
       }
     }
-    // 与其他气泡错开：向上堆叠
+    // 与其他气泡错开：向上堆叠，尾巴也不戳进下面那个气泡里。必说的话不为别人可省的闲话让位（那句会收起，见 #clearUnder）
     for (let i = 0; i < 6; i++) {
-      const hit = [...this.#bubbles].find(([id, b]) => id !== slotId && b.removeTimer === null && overlap(box, b.box));
+      const hit = [...this.#bubbles].find(([id, b]) => id !== slotId && b.removeTimer === null && (optional || !b.optional) && overlap(box, b.box));
       if (!hit) break;
-      box.y = hit[1].box.y - h - 6;
+      box.y = hit[1].box.y - h - STACK_GAP;
+      box.stacked = true;
     }
     const minX = EDGE + RING;
+    if (box.y < EDGE + RING) {
+      // 顶部放不下：贴着上沿、放到头的旁边（哪边放得下放哪边），不带尾巴
+      box.y = EDGE + RING;
+      box.side = true;
+      const right = ax + SIDE_GAP;
+      box.x = W > 0 && right + w + DROP + EDGE > W ? ax - SIDE_GAP - w : right;
+    }
     if (W > 0) box.x = Math.min(Math.max(minX, box.x), Math.max(minX, W - w - DROP - EDGE));
-    if (box.y < EDGE + RING) box.y = ay + GAP * 2; // 顶部放不下时放到锚点下方
     return box;
+  }
+
+  /** 和别的（还没在收起的）气泡叠在一起 */
+  #overlapsOther(slotId: string, box: Box): boolean {
+    return [...this.#bubbles].some(([id, b]) => id !== slotId && b.removeTimer === null && overlap(box, b.box));
+  }
+
+  /** 这个气泡要占的地方上，别的宠物可省的气泡收起来：必说的话不和闲话叠在一起 */
+  #clearUnder(slotId: string, box: Box): void {
+    for (const [id, b] of [...this.#bubbles]) if (id !== slotId && b.optional && b.removeTimer === null && overlap(box, b.box)) this.#dropBubble(id, false);
   }
 
   #dropBubble(slotId: string, immediate: boolean): void {
@@ -186,21 +294,39 @@ export class DefaultChrome implements StageChromeProvider {
     const layer = this.#layer;
     const W = layer?.offsetWidth ?? 0;
     const H = layer?.offsetHeight ?? 0;
+    // 屏幕矮、条目多：放不下就在菜单里上下滚
+    if (H > 0) menu.style.maxHeight = `${String(H - EDGE * 2)}px`;
     const w = menu.offsetWidth;
     const h = menu.offsetHeight;
-    const left = W > 0 && x + w > W - EDGE ? Math.max(EDGE, x - w) : x;
-    const top = H > 0 && y + h > H - EDGE ? Math.max(EDGE, H - h - EDGE) : y;
+    const left = W > 0 && x + w > W - EDGE ? Math.max(EDGE, x - w) : W > 0 ? Math.max(EDGE, x) : x;
+    const top = H > 0 && y + h > H - EDGE ? Math.max(EDGE, H - h - EDGE) : H > 0 ? Math.max(EDGE, y) : y;
     menu.style.left = `${String(left)}px`;
     menu.style.top = `${String(top)}px`;
   }
 
   #focusFirst(menu: HTMLElement): void {
-    const first = this.#items(menu).find((i) => i.getAttribute('aria-disabled') !== 'true') ?? this.#items(menu)[0];
+    const first = this.#items(menu).find((i) => i.getAttribute('aria-disabled') !== 'true' && !('back' in i.dataset)) ?? this.#items(menu)[0];
     (first ?? menu).focus({ preventScroll: true });
   }
 
   #items(menu: HTMLElement): HTMLElement[] {
     return [...menu.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.classList.contains('pawge-menuitem'));
+  }
+
+  /** 一行：前面的小图案（勾、返回箭头）加文字 */
+  #item(doc: Document, mark: string, text: string): HTMLElement {
+    const item = doc.createElement('div');
+    item.className = 'pawge-menuitem';
+    item.tabIndex = -1;
+    item.setAttribute('role', 'menuitem');
+    const check = doc.createElement('span');
+    check.className = 'pawge-menuitem-check';
+    check.textContent = mark;
+    const label = doc.createElement('span');
+    label.className = 'pawge-menuitem-label';
+    label.textContent = text;
+    item.append(check, label);
+    return item;
   }
 
   #buildMenu(doc: Document, container: HTMLElement, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark', signal: AbortSignal, parentItem: HTMLElement | null, parentLabel: string | null = null): HTMLElement {
@@ -216,14 +342,45 @@ export class DefaultChrome implements StageChromeProvider {
       openChild.item.setAttribute('aria-expanded', 'false');
       openChild.menu.remove();
       openChild = null;
+      menu.hidden = false;
     };
-    const openSub = (item: HTMLElement, action: ContextMenuAction, focus: boolean): void => {
+    // 子菜单放在旁边：右边放不下就放左边，不盖住这一层（盖住了，点“睡觉”就点成了子菜单里的条目）。
+    // 两边都放不下（手机）就换到原地，顶上一条返回；只在点下去时才换，鼠标路过不换
+    const openSub = (item: HTMLElement, action: ContextMenuAction, how: 'hover' | 'press' | 'key'): void => {
       if (openChild?.item === item) return;
       closeChild();
       const sub = this.#buildMenu(doc, container, action.children ?? [], theme, signal, item, action.label);
       container.append(sub);
-      const r = { x: menu.offsetLeft + menu.offsetWidth - 4, y: menu.offsetTop + item.offsetTop };
-      this.#position(sub, r.x, r.y);
+      const W = this.#layer?.offsetWidth ?? 0;
+      const at = { x: menu.offsetLeft, y: menu.offsetTop };
+      const right = at.x + menu.offsetWidth - SUBMENU_OVERLAP;
+      const left = at.x - sub.offsetWidth + SUBMENU_OVERLAP;
+      const inPlace = W > 0 && right + sub.offsetWidth > W - EDGE && left < EDGE;
+      if (inPlace && how === 'hover') {
+        sub.remove();
+        return;
+      }
+      if (inPlace) {
+        const back = this.#item(doc, '‹', action.label);
+        back.dataset['back'] = '';
+        const leave = (): void => {
+          closeChild();
+          item.focus({ preventScroll: true });
+        };
+        back.addEventListener('click', (e) => {
+          e.stopPropagation();
+          leave();
+        }, { signal });
+        back.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          e.stopPropagation();
+          leave();
+        }, { signal });
+        sub.prepend(back);
+        this.#position(sub, at.x, at.y);
+        menu.hidden = true;
+      } else this.#position(sub, W === 0 || right + sub.offsetWidth <= W - EDGE ? right : left, at.y + item.offsetTop - menu.scrollTop);
       item.setAttribute('aria-expanded', 'true');
       openChild = { menu: sub, item };
       sub.addEventListener('keydown', (e) => {
@@ -234,17 +391,18 @@ export class DefaultChrome implements StageChromeProvider {
           item.focus({ preventScroll: true });
         }
       }, { signal });
-      if (focus) this.#focusFirst(sub);
+      if (how === 'key') this.#focusFirst(sub);
+      else if (inPlace) sub.focus({ preventScroll: true });
     };
 
     for (const action of items) {
-      const item = doc.createElement('div');
-      item.className = 'pawge-menuitem';
-      item.tabIndex = -1;
+      const item = this.#item(doc, action.checked === true ? '✓' : action.icon ?? '', action.label);
       item.dataset['id'] = action.id;
       const hasChildren = (action.children?.length ?? 0) > 0;
-      item.setAttribute('role', action.checked !== undefined ? 'menuitemcheckbox' : 'menuitem');
-      if (action.checked !== undefined) item.setAttribute('aria-checked', String(action.checked));
+      if (action.checked !== undefined) {
+        item.setAttribute('role', 'menuitemcheckbox');
+        item.setAttribute('aria-checked', String(action.checked));
+      }
       if (hasChildren) {
         item.setAttribute('aria-haspopup', 'menu');
         item.setAttribute('aria-expanded', 'false');
@@ -256,13 +414,6 @@ export class DefaultChrome implements StageChromeProvider {
           item.setAttribute('aria-description', action.disabledReason);
         }
       }
-      const check = doc.createElement('span');
-      check.className = 'pawge-menuitem-check';
-      check.textContent = action.checked === true ? '✓' : action.icon ?? '';
-      const label = doc.createElement('span');
-      label.className = 'pawge-menuitem-label';
-      label.textContent = action.label;
-      item.append(check, label);
       if (action.badge === true) {
         const dot = doc.createElement('span');
         dot.className = 'pawge-menuitem-badge';
@@ -289,7 +440,7 @@ export class DefaultChrome implements StageChromeProvider {
       const activate = (viaKeyboard: boolean): void => {
         if (action.disabled === true) return;
         if (hasChildren) {
-          openSub(item, action, viaKeyboard);
+          openSub(item, action, viaKeyboard ? 'key' : 'press');
           return;
         }
         this.closeContextMenu();
@@ -299,9 +450,11 @@ export class DefaultChrome implements StageChromeProvider {
         e.stopPropagation();
         activate(false);
       }, { signal });
-      item.addEventListener('pointerenter', () => {
+      item.addEventListener('pointerenter', (e) => {
+        // 手指没有“路过”：碰到就等于按下，子菜单这时冒出来，抬手就点在了它上面。等抬手的那一下（click）再开
+        if (e.pointerType === 'touch') return;
         item.focus({ preventScroll: true });
-        if (hasChildren) openSub(item, action, false);
+        if (hasChildren) openSub(item, action, 'hover');
         else closeChild();
       }, { signal });
       item.addEventListener('keydown', (e) => {

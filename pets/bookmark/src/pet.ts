@@ -3,7 +3,7 @@ import { createMotionLocomotion, createVerletChain } from '@pawge/kit-motion';
 import { createCanvas2DPipeline, createProceduralVectorPuppet } from '@pawge/kit-render-2d';
 import { createModularPet, type ModularPet } from '@pawge/kit-skills';
 import { createBookmarkCutoutBody, whenBookmarkArtReady } from './art/cutout.js';
-import { BOOKMARK_CHARACTER, BOOKMARK_META, BOOKMARK_POSE_STYLE, BOOKMARK_VOICE } from './character.js';
+import { BOOKMARK_CHARACTER, BOOKMARK_META, BOOKMARK_PAINT_BOX, BOOKMARK_POSE_STYLE, BOOKMARK_VOICE } from './character.js';
 import { createBookmarkMind, createBookmarkStyle } from './mind.js';
 import { createBookmarkSkills } from './skills.js';
 
@@ -28,7 +28,7 @@ export function createBookmarkConfig(): ModularPetConfig {
     meta: BOOKMARK_META,
     character,
     createPuppet: createBookmarkPuppet,
-    createLocomotion: () => createMotionLocomotion({ heightPx: character.heightPx }),
+    createLocomotion: () => createMotionLocomotion({ heightPx: character.heightPx, paintBox: BOOKMARK_PAINT_BOX, params: { climbViewportWalls: false } }),
     createMind: createBookmarkMind,
     createRenderPipeline: createBookmarkPipeline,
     skills: createBookmarkSkills(),

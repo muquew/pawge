@@ -2,6 +2,7 @@ import type { PuppetAdapter } from '@pawge/contracts';
 import { darkThemeOutline, parseColor, toCss } from '@pawge/kit-render-2d';
 import { describePuppetConformance, frameInput, TEST_VIEWPORT, validateCapabilities } from '@pawge/testkit';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { ribbonPath } from '../src/art/cutout.js';
 import { BOOKMARK_CHARACTER, createBookmarkPuppet, whenBookmarkArtReady } from '../src/index.js';
 
 const character = BOOKMARK_CHARACTER;
@@ -79,3 +80,55 @@ describe('书签精灵的剪纸木偶', () => {
 });
 
 describePuppetConformance('书签精灵 · paper', { create, character, renderMode: 'canvas2d' });
+
+describe('丝带垂到地面：往脚后面卷回去，不在线上挤成一团，也不往旁边的字上铺', () => {
+  type Pt = { readonly x: number; readonly y: number };
+  const lengthOf = (pts: ReadonlyArray<Pt>): number => pts.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - (pts[i]?.x ?? 0), p.y - (pts[i]?.y ?? 0)), 0);
+  /** 从 x 处垂下 70px 的丝带，lean 是往右偏的角度 */
+  const hanging = (x: number, lean = 0): Pt[] => Array.from({ length: 10 }, (_, i) => ({ x: x + i * 7.8 * Math.sin(lean), y: 700 + i * 7.8 * Math.cos(lean) }));
+  const ground = { x: 400, y: 755, pose: 'idle', groundDistancePx: 0 };
+  /** 相邻两小段最大的拐角：折得太急，燕尾就被折掉了 */
+  const sharpest = (path: ReadonlyArray<Pt>): number => {
+    let most = 0;
+    for (let i = 2; i < path.length; i++) {
+      const [a, b, c] = [path[i - 2], path[i - 1], path[i]];
+      if (!a || !b || !c) continue;
+      const turn = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x);
+      most = Math.max(most, Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))));
+    }
+    return most;
+  };
+
+  it('比离地高度长：多出来的那截往身子这边卷，总长不变，不沉到地面下，拐得圆', () => {
+    for (const side of [-1, 1] as const) {
+      const chain = hanging(400 + side * 30);
+      const path = ribbonPath(chain, 1, ground, 1);
+      expect(Math.max(...path.map((p) => p.y))).toBeLessThan(ground.y);
+      expect(lengthOf(path)).toBeCloseTo(lengthOf(chain), 0);
+      expect(((path.at(-1)?.x ?? 0) - (chain[0]?.x ?? 0)) * side).toBeLessThan(-15);
+      expect(sharpest(path)).toBeLessThan(0.35);
+    }
+  });
+
+  it('走路时往外飘着（甚至往上扬）也不折：不比它自己飘的更靠外', () => {
+    for (const lean of [0.6, 1.2, 1.7]) {
+      const chain = hanging(430, lean);
+      const path = ribbonPath(chain, 1, ground, 1);
+      expect(Math.max(...path.map((p) => p.x))).toBeLessThanOrEqual(Math.max(...chain.map((p) => p.x)) + 0.01);
+      expect(sharpest(path.slice(4)), String(lean)).toBeLessThan(0.45);
+    }
+  });
+
+  it('转身时绳结从身后换到另一边：卷起的那截跟着收短，不会一帧之间甩到对面', () => {
+    const end = (x: number): number => ribbonPath(hanging(x), 1, ground, 1).at(-1)?.x ?? 0;
+    expect(Math.abs(end(401) - end(399))).toBeLessThan(8);
+  });
+
+  it('脚不在地上（爬墙、被拎着）就照样垂着；离地有多高就垂多低', () => {
+    const chain = hanging(420);
+    const end = (input: typeof ground): number => ribbonPath(chain, 1, input, 1).at(-1)?.y ?? 0;
+    expect(end({ ...ground, pose: 'climb' })).toBeCloseTo(770.2, 0);
+    expect(end({ ...ground, pose: 'dragged', groundDistancePx: 300 })).toBeCloseTo(770.2, 0);
+    expect(end({ ...ground, pose: 'fall', groundDistancePx: 4 })).toBeLessThan(759);
+  });
+});

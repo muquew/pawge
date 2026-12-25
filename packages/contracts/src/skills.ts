@@ -10,7 +10,7 @@ export type InteractionVerb =
   | 'fold'   // 折角：clip-path 裁角 + fxOver 纸背（T1 + T0）
   | 'pluck'  // 抠字：单字代理颠球后归位（T2 文字）
   | 'lift'   // 叼走：整块代理搬运后归位（T2 整块）
-  | 'lens'   // 放大镜：scale + 圆形 clip-path（T1）
+  | 'lens'   // 放大镜：原物不动，镜片里画它放大的复绘（T2 整块代理 keepOrigin + 圆形裁切；读不了整块时只有镜框）
   | 'mark';  // 印记：划线、盖章、脚印、蜕皮（T0）
 
 export interface MaterialResponse {

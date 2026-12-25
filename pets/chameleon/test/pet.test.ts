@@ -8,7 +8,9 @@ import {
   describePetModuleConformance,
   describeSkillConformance,
   drivePet,
+  drivePetAsync,
   entityId,
+  platform,
   withSeededRandom,
 } from '@pawge/testkit';
 import { DOM_EFFECTS_POLICIES } from '@pawge/vocab';
@@ -172,6 +174,114 @@ describe('六个技能在四档 domEffects 策略下都完整表演', () => {
     }
   }
 
+  it('抓光标：指针停在上面老远（舌头够不着）先走到那一层、指针旁边的台面上再抓，不朝半空吐一截舌头', async () => {
+    const s = createChameleonSkills().find((x) => x.meta.id === 'cursor-catch');
+    if (!s) throw new Error('skill');
+    const base = createSnapshot();
+    const far = { ...base, signals: { ...base.signals, idleMs: 5000, pointer: { x: 300, y: 300, speed: 0, insideViewport: true } } };
+    const fw = createFakeWorld({ snapshot: far });
+    const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: null, origin: 'user' });
+    const st = { done: false };
+    const p = s.execute(fc.ctx).finally(() => {
+      st.done = true;
+    });
+    for (let t = 0; t < 30 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+    await p;
+    const log = (fc.ctx.locomotion as unknown as { log: string[] }).log;
+    expect(log.some((l) => l.startsWith('navigate:'))).toBe(true);
+    expect(fc.poses.map((x) => x.pose)).toContain('x-tongueShot');
+    // 近在眼前的指针不挪窝
+    const nearSnap = { ...base, signals: { ...base.signals, idleMs: 5000, pointer: { x: 330, y: 700, speed: 0, insideViewport: true } } };
+    const fw2 = createFakeWorld({ snapshot: nearSnap });
+    const fc2 = createFakeSkillContext(fw2, { allowedTier: 'overlay', targetPlatformId: null, origin: 'user' });
+    const st2 = { done: false };
+    const p2 = s.execute(fc2.ctx).finally(() => {
+      st2.done = true;
+    });
+    for (let t = 0; t < 30 && !st2.done; t += 1 / 30) await fc2.pump(1 / 30);
+    await p2;
+    expect((fc2.ctx.locomotion as unknown as { log: string[] }).log.some((l) => l.startsWith('navigate:'))).toBe(false);
+  });
+
+  it('拟态变色：点名的那块站不上去时原地变色，不跑到它跟前挡着它的字', async () => {
+    const s = createChameleonSkills().find((x) => x.meta.id === 'camouflage');
+    if (!s) throw new Error('skill');
+    const note = platform('note', { x: 60, y: 60, width: 160, height: 50 }, { surfaceColor: [255, 225, 74, 255] });
+    const under = platform('under', { x: 20, y: 130, width: 350, height: 2 }, { semantic: 'media' });
+    const line = platform('line', { x: 20, y: 600, width: 350, height: 2 }, { semantic: 'media', surfaceColor: [250, 236, 200, 255] });
+    const fw = createFakeWorld({ snapshot: createSnapshot({ platforms: [note, under, line] }) });
+    const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: note.id, origin: 'user' });
+    const go = fc.ctx.locomotion.navigateToPlatform.bind(fc.ctx.locomotion);
+    go(line.id);
+    Object.assign(fc.ctx.locomotion, { navigateToPlatform: (...args: Parameters<typeof go>) => args[0] !== note.id && go(...args) });
+    const st = { done: false };
+    const p = s.execute(fc.ctx).finally(() => {
+      st.done = true;
+    });
+    for (let t = 0; t < 30 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+    await p;
+    expect(fc.ctx.locomotion.getState().anchorPlatformId).toBe(line.id);
+    expect(fc.stages).toContain('resolve');
+    expect(fc.palette).toContainEqual([250, 236, 200]);
+  });
+
+  it('拟态变色：身子就挡在点名的那块前面，变成那块的颜色；踩在窗口下沿上（脚下什么也没有）变成网页底色，不变成远处那块的颜色；身后是一整块深色版块就变成版块的颜色', async () => {
+    const s = createChameleonSkills().find((x) => x.meta.id === 'camouflage');
+    if (!s) throw new Error('skill');
+    const run = async (noteY: number, floor: boolean, behind: ReturnType<typeof platform>[] = []): Promise<ReadonlyArray<unknown>> => {
+      const note = platform('note', { x: 60, y: noteY, width: 160, height: 60 }, { surfaceColor: [255, 225, 74, 255] });
+      const line = platform('line', { x: 20, y: 600, width: 350, height: 2 }, { semantic: 'media', surfaceColor: [255, 255, 255, 255] });
+      const fw = createFakeWorld({ snapshot: createSnapshot({ platforms: [note, line, ...behind] }) });
+      const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: note.id, origin: 'user' });
+      const loco = fc.ctx.locomotion;
+      loco.navigateToPlatform(line.id);
+      const state = loco.getState.bind(loco);
+      Object.assign(loco, {
+        navigateToPlatform: () => false,
+        getState: () => ({ ...state(), x: 140, y: 600, ...(floor ? { anchorPlatformId: null } : {}) }),
+      });
+      const st = { done: false };
+      const p = s.execute(fc.ctx).finally(() => {
+        st.done = true;
+      });
+      for (let t = 0; t < 30 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+      await p;
+      return fc.palette;
+    };
+    expect(await run(535, false)).toContainEqual([255, 225, 74]);
+    expect(await run(100, false)).toContainEqual([255, 255, 255]);
+    expect(await run(100, true)).toContainEqual([246, 246, 244]);
+    const dark = platform('dark', { x: 0, y: 300, width: 414, height: 900 }, { surfaceColor: [20, 20, 22, 255] });
+    const page = platform('page', { x: 0, y: 0, width: 414, height: 4000 }, { surfaceColor: [255, 255, 255, 255] });
+    expect(await run(100, true, [page, dark])).toContainEqual([20, 20, 22]);
+  });
+
+  it('吐舌拽按钮：按钮靠着卡片右边、右边退不开，就换到左边去；右边宽敞时留在右边', async () => {
+    const s = createChameleonSkills().find((x) => x.meta.id === 'tongue-pull');
+    if (!s) throw new Error('skill');
+    const button = { x: 220, y: 700, width: 70, height: 40 };
+    const run = async (lineWidth: number): Promise<number> => {
+      const line = platform('line', { x: 30, y: 770, width: lineWidth, height: 2 }, { semantic: 'media' });
+      const fw = createFakeWorld({ snapshot: createSnapshot({ platforms: [line, platform('btn', button, { semantic: 'control' })] }) });
+      const fc = createFakeSkillContext(fw, { allowedTier: 'composite', targetPlatformId: entityId('btn'), origin: 'user' });
+      fc.ctx.locomotion.navigateToPlatform(entityId('line'));
+      fc.ctx.locomotion.moveToPoint(295); // 原来就站在按钮右边
+      const st = { done: false };
+      const p = s.execute(fc.ctx).finally(() => {
+        st.done = true;
+      });
+      let at = NaN;
+      for (let t = 0; t < 30 && !st.done; t += 1 / 30) {
+        await fc.pump(1 / 30);
+        if (Number.isNaN(at) && fc.poses.some((x) => x.pose === 'x-tongueShot')) at = fc.ctx.locomotion.getState().x;
+      }
+      await p;
+      return at;
+    };
+    expect(await run(300)).toBeLessThan(button.x);
+    expect(await run(600)).toBeGreaterThan(button.x + button.width);
+  });
+
   it(`拟态定格保持约 ${String(CAMO_HOLD_SEC)} 秒才变回来`, async () => {
     const s = createChameleonSkills()[0];
     if (!s) throw new Error('skill');
@@ -223,6 +333,29 @@ describe('怕生性格的专属意图', () => {
 });
 
 describe('组装后的像素变色龙', () => {
+  it('叫它过来：去离指针最近、身子又不压字的那一处；已经在那儿了就原地跳一下', async () => {
+    await withSeededRandom(5, async () => {
+      const pet = createChameleon();
+      const title = platform('title', { x: 100, y: 250, width: 330, height: 40 }, { semantic: 'heading', framed: false, walkableSegments: [], climbLeft: false, climbRight: false });
+      const near = platform('near', { x: 100, y: 300, width: 650, height: 2 }, { semantic: 'media' });
+      const next = platform('next', { x: 100, y: 420, width: 400, height: 2 }, { semantic: 'media' });
+      const fw = createFakeWorld({ snapshot: createSnapshot({ viewport: { width: 1280, height: 800 }, platforms: [title, near, next, platform('far', { x: 800, y: 600, width: 300, height: 100 })] }) });
+      await pet.mount(fw.world);
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 2 });
+      const at = { x: 200, y: 310 };
+      expect(pet.onDirectorCommand({ type: 'goToPoint', ...at }, fw.world)).toBe(true);
+      for (let i = 0; i < 24 && fw.lastState().anchorPlatformId !== next.id; i++) await drivePetAsync(pet, fw, { fps: 60, seconds: 0.25 });
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 0.4 });
+      expect(fw.lastState().anchorPlatformId).toBe(next.id);
+      const x = fw.lastState().x ?? 0;
+      expect(Math.abs(x - at.x)).toBeLessThan(30);
+      expect(pet.onDirectorCommand({ type: 'goToPoint', ...at, x }, fw.world)).toBe(true);
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 0.1 });
+      expect(fw.lastState().stance).toBe('airborne');
+      pet.unmount();
+    });
+  });
+
   it('约定台词：初次招呼后说操作提示；进入隐私回避时说“闭眼了”', async () => {
     await withSeededRandom(9, async () => {
       const pet = createChameleon();
@@ -249,7 +382,7 @@ describe('组装后的像素变色龙', () => {
       const fw = createFakeWorld();
       await pet.mount(fw.world);
       const actions = new Set<string>();
-      drivePet(pet, fw, {
+      await drivePetAsync(pet, fw, {
         fps: 60,
         seconds: 600,
         onFrame: () => {

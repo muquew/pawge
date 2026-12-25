@@ -16,7 +16,8 @@ function page(scroll: number, extra: Platform[] = []): Platform[] {
   for (let i = 0; i < 8; i++) {
     const top = 120 + i * 300 - scroll;
     out.push(platform(`h${String(i)}`, { x: 120, y: top, width: 600, height: 40 }, { semantic: 'heading' }));
-    out.push(platform(`p${String(i)}`, { x: 120, y: top + 80, width: 600, height: 160 }));
+    // 卡片下面空出 70px：倒挂的身子（64 高）垂得下来，压不到下一节的标题
+    out.push(platform(`p${String(i)}`, { x: 120, y: top + 80, width: 600, height: 150 }));
   }
   return out;
 }
@@ -105,6 +106,18 @@ describe('像素变色龙的技能由访客的举动引出来', () => {
     expect(short.score('tail-hang')).toBeLessThan(0.8);
   });
 
+  it('自己倒挂只挑下面没写字的卡片：下沿两头底下都紧挨着字的不挂，空着一头就行', () => {
+    const card = platform('card', { x: 800, y: 300, width: 360, height: 120 });
+    const under = (id: string, x: number, width: number): Platform => platform(id, { x, y: 436, width, height: 24 }, { semantic: 'text', climbLeft: false, climbRight: false, framed: false });
+    const hang = createChameleonSkills().find((s) => s.meta.id === 'tail-hang');
+    const only = (...extra: Platform[]): PageSnapshot => createSnapshot({ platforms: [...page(0).slice(0, 1), card, ...extra] });
+    expect(hang?.scoreSuitability(only(), LOCO).targetId).toBe(card.id);
+    expect(hang?.scoreSuitability(only(under('title', 820, 200)), LOCO).targetId).toBe(card.id);
+    expect(hang?.scoreSuitability(only(under('title', 820, 320)), LOCO).targetId).toBeNull();
+    // 点名要看的照样演
+    expect(hang?.canTarget?.(card.id, only(under('title', 820, 320)))).toBe(true);
+  });
+
   it('点名倒挂：卡片底下留得出它的身子就行；底边贴着视口下沿的不行', () => {
     const hang = createChameleonSkills().find((s) => s.meta.id === 'tail-hang');
     const low = platform('low', { x: 800, y: 540, width: 300, height: 120 }); // 底边 660，视口 800（它自己挑时要在 600 以上）
@@ -112,6 +125,13 @@ describe('像素变色龙的技能由访客的举动引出来', () => {
     const snap = createSnapshot({ platforms: page(0, [low, edge]) });
     expect(hang?.canTarget?.(entityId('low'), snap)).toBe(true);
     expect(hang?.canTarget?.(entityId('edge'), snap)).toEqual({ reasonKey: 'reason.hang.target' });
+  });
+
+  it('倒挂只挂有外框的卡片：没有框的一段字（爬不上侧边、底下也没有画出来的边）不挂', () => {
+    const hang = createChameleonSkills().find((s) => s.meta.id === 'tail-hang');
+    const words = platform('words', { x: 800, y: 300, width: 300, height: 60 }, { climbLeft: false, climbRight: false });
+    const snap = createSnapshot({ platforms: page(0, [words]) });
+    expect(hang?.canTarget?.(entityId('words'), snap)).toEqual({ reasonKey: 'reason.hang.target' });
   });
 
   it('在颜色鲜明的卡片上坐一会儿，越来越想融进去（习惯分，不到触发线）；白卡片不会', () => {

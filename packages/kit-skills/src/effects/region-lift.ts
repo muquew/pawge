@@ -13,6 +13,17 @@ export interface LiftOptions {
   readonly carrySec?: number | undefined;
   /** 叼住点：缺省为宠物头顶；给函数时每帧取值 */
   readonly anchor?: (() => Point2D) | undefined;
+  /** 叼住点和原物的关系：over（缺省）原物底边搁在叼住点上（顶在头上）；at 原物中心就在叼住点（含在嘴里） */
+  readonly hold?: 'over' | 'at' | undefined;
+  /** 叼着时是原物的几倍大：缺省 1.06（拎起来稍微凑近一点）；含在嘴里的小徽章缩小些，看着才像含着而不是顶着个大圆盘 */
+  readonly heldScale?: number | undefined;
+  /**
+   * 什么时候放回去：每帧问一次，答 true 就开始放（宠物走回原物旁边了）。缺省叼满 carrySec 就放；给了它，carrySec 是最多叼多久。
+   * 不然时间一到，原物从宠物嘴里飞回老远的原处，像弹回去的
+   */
+  readonly putWhen?: (() => boolean) | undefined;
+  /** 每帧原物（代理）中心到了哪、在哪一段：pick 被叼起、hold 叼着、put 放回（舌头之类跟着它走） */
+  readonly onMove?: ((p: Point2D, phase: 'pick' | 'hold' | 'put') => void) | undefined;
 }
 
 const PICK_SEC = 0.4;
@@ -43,10 +54,18 @@ export class RegionLiftActor {
       }
       return this.#halo(id);
     }
-    return this.#carry(lease, o.anchor ?? (() => fx.head()), carrySec);
+    return this.#carry(lease, o.anchor ?? (() => fx.head()), carrySec, o.hold ?? 'over', clamp(o.heldScale ?? 1.06, 0.3, 1.5), o.putWhen, o.onMove);
   }
 
-  async #carry(lease: RegionLease, anchor: () => Point2D, carrySec: number): Promise<EffectOutcome> {
+  async #carry(
+    lease: RegionLease,
+    anchor: () => Point2D,
+    carrySec: number,
+    hold: 'over' | 'at',
+    heldScale: number,
+    putWhen: (() => boolean) | undefined,
+    onMove: LiftOptions['onMove'],
+  ): Promise<EffectOutcome> {
     const fx = this.#fx;
     const o0 = lease.getCurrentOriginRect();
     if (!o0) {
@@ -68,6 +87,7 @@ export class RegionLiftActor {
     fx.ctx.puppet.triggerImpulse('poke', 0.6);
     fx.sound('pop', 0.4);
     let putFrom: Point2D | null = null;
+    let putAt: number | null = null;
     const st = { done: false };
     const total = PICK_SEC + carrySec + PUT_SEC;
     await fx.frames(total + 0.5, (_dt, t) => {
@@ -76,28 +96,32 @@ export class RegionLiftActor {
       if (!origin) return false;
       const home = center(origin);
       const a = anchor();
-      const held = { x: a.x, y: a.y - origin.height / 2 + 4 };
+      const held = hold === 'at' ? a : { x: a.x, y: a.y - (origin.height * heldScale) / 2 + 4 };
+      let phase: 'pick' | 'hold' | 'put' = 'put';
       if (t < PICK_SEC) {
+        phase = 'pick';
         const k = easeOutCubic(t / PICK_SEC);
         const p = quadBezier(home, held, 30, k);
         pose.x = p.x;
         pose.y = p.y;
-        pose.scale = 1 + 0.06 * k;
+        pose.scale = 1 + (heldScale - 1) * k;
         pose.rot = 0.12 * k;
-      } else if (t < PICK_SEC + carrySec) {
+      } else if (putAt === null && t < PICK_SEC + carrySec && putWhen?.() !== true) {
+        phase = 'hold';
         const u = t - PICK_SEC;
         pose.x = held.x;
         pose.y = held.y + Math.sin(u * 9) * 2;
         pose.rot = 0.12 * Math.cos(u * 7.5);
-        pose.scale = 1.06;
+        pose.scale = heldScale;
       } else {
+        putAt ??= t;
         putFrom ??= { x: pose.x, y: pose.y };
-        const k = easeInOutCubic((t - PICK_SEC - carrySec) / PUT_SEC);
+        const k = easeInOutCubic((t - putAt) / PUT_SEC);
         const p = quadBezier(putFrom, home, 40, k);
         pose.x = p.x;
         pose.y = p.y;
         pose.rot *= 1 - k;
-        pose.scale = 1 + 0.06 * (1 - k);
+        pose.scale = 1 + (heldScale - 1) * (1 - k);
         if (k >= 1) {
           pose.x = home.x;
           pose.y = home.y;
@@ -107,6 +131,7 @@ export class RegionLiftActor {
         }
       }
       if (!paint) lease.moveProxy(pose.x, pose.y, pose.rot, pose.scale);
+      onMove?.({ x: pose.x, y: pose.y }, phase);
       return !st.done;
     });
     if (st.done && !fx.aborted) await fx.ctx.waitSeconds(0);

@@ -11,7 +11,9 @@ export interface InputDeps {
   /** 舞台当前是否可交互（隐藏、退让到弹窗后、选目标中时不接管任何按下） */
   readonly interactive: () => boolean;
   /** 菜单是否打开、某个节点是否属于舞台浮层（按在浮层上的事件不做宠物命中） */
-  readonly isChromeTarget: (path: ReadonlyArray<EventTarget>) => boolean;
+  readonly isChromeTarget: (e: Event, x: number, y: number) => boolean;
+  /** 按在了宠物上：这一下不再往下传，菜单自己听不见，由这里关掉开着的菜单 */
+  readonly onPetPress: () => void;
 }
 
 interface Swallow {
@@ -172,7 +174,7 @@ export class InputPipeline {
     win.addEventListener('touchstart', (e) => {
       const t0 = this.#d.now();
       const touch = e.changedTouches[0];
-      if (touch && this.#d.interactive() && !this.#d.isChromeTarget(e.composedPath()) && this.#d.hooks.hitTestSlots(touch.clientX, touch.clientY) !== null) e.preventDefault();
+      if (touch && this.#d.interactive() && !this.#d.isChromeTarget(e, touch.clientX, touch.clientY) && this.#d.hooks.hitTestSlots(touch.clientX, touch.clientY) !== null) e.preventDefault();
       const spent = this.#d.now() - t0;
       if (spent > TOUCHSTART_WARN_MS) this.#d.hooks.onDiagnostic({ level: 'warn', code: 'stage.touchstart.slow', detail: `${spent.toFixed(2)}ms` });
     }, { capture: true, passive: false, signal });
@@ -210,13 +212,14 @@ export class InputPipeline {
     // 新的一次按下意味着上一串（按在宠物上的那串）的兼容鼠标事件与 click 都已过去：收尾窗口到此为止。
     // 否则松手后 0.5 秒内按别处（例如关掉菜单紧接着点工具栏）的 mousedown / click 会被误吞
     if (this.#swallow?.endedAt != null) this.#swallow = null;
-    if (!e.isPrimary || !this.#d.interactive() || this.#d.isChromeTarget(e.composedPath())) return;
+    if (!e.isPrimary || !this.#d.interactive() || this.#d.isChromeTarget(e, x, y)) return;
     const slotId = hooks.hitTestSlots(x, y);
     if (slotId === null) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     this.#swallow = { pointerId: e.pointerId, mousedownPending: true, endedAt: null };
     this.hover.leave(x, y);
+    this.#d.onPetPress();
     this.gestures.down({ pointerId: e.pointerId, x, y, t: this.#d.now(), kind: kindOf(e), button: e.button }, slotId);
     if (this.gestures.activePointerId === null) this.#swallow.endedAt = this.#d.now(); // 右键菜单等不形成序列
   }

@@ -4,6 +4,8 @@ import type { Rect2D } from '@pawge/contracts';
 export const HIT_SIZE = 128;
 /** 像素级轮廓拾取的 alpha 阈值 */
 export const HIT_ALPHA = 16;
+/** 轮廓往外放宽的像素：细铁丝弯的回形针，点在两根铁丝中间也算点中它 */
+export const HIT_SLOP_PX = 3;
 
 /**
  * 像素级轮廓拾取：把躯体按绘制包围盒等比缩进 128 × 128 离屏画布，读回 alpha > 16 的像素做命中检测。
@@ -53,6 +55,10 @@ export class HitTestHelper {
   }
 
   hitTest(x: number, y: number): boolean {
+    return this.#inked(x, y) || this.#inked(x - HIT_SLOP_PX, y) || this.#inked(x + HIT_SLOP_PX, y) || this.#inked(x, y - HIT_SLOP_PX) || this.#inked(x, y + HIT_SLOP_PX);
+  }
+
+  #inked(x: number, y: number): boolean {
     const b = this.#bounds;
     if (!b) return false;
     const u = Math.floor((x - b.x) * this.#scale);

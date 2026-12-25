@@ -36,6 +36,18 @@ export const MARKER_FALLBACK_SEC = 0.25;
 export const ABORT_SETTLE_LIMIT_SEC = 2;
 /** 失败反馈（摊手 / 歪头）的时长 */
 export const SHRUG_SEC = 1.4;
+/** 某个技能刚演完（谁要演的都算），访客点播同一个技能要隔开的最短时间（秒）：访客点播不等技能冷却，隔久了像按钮坏了 */
+export const USER_AFTER_AUTO_SEC = 1;
+/**
+ * 访客点播的技能演完后，它自己的技能（包括被访客举动触发的）至少隔开这么久（秒）：刚按完“演示”的指针还停在按钮上，
+ * 不该紧接着被当成小虫再演一出；一页演示连着点，也不在两次点播之间插自己的戏
+ */
+export const AUTO_AFTER_USER_SEC = 12;
+/**
+ * 刚上场（页面刚打开、宠物刚放出来）这么久（秒）里不自己演技能：访客先看到它落地、东张西望，
+ * 不是一打开页面两只就同时折纸飞机、变色
+ */
+export const FIRST_AUTO_SEC = 8;
 
 export type SkillLifecycle = 'start' | 'complete' | 'aborted';
 
@@ -52,6 +64,8 @@ export interface SkillRunnerOptions {
   readonly hasLine?: ((key: string) => boolean) | undefined;
   /** 真实时钟（毫秒），用于判定中止后是否按时结算；默认 performance.now */
   readonly now?: (() => number) | undefined;
+  /** 刚上场多少秒里不自己演技能；默认 FIRST_AUTO_SEC */
+  readonly firstAutoSec?: number | undefined;
 }
 
 interface Waiter {
@@ -80,6 +94,8 @@ interface Run {
   readonly targetId: EntityId | null;
   readonly tier: EffectTier;
   stage: string;
+  /** 技能自己说过“正走过去”、还没进到下一步 */
+  approaching: boolean;
   readonly layers: Set<SkillRenderLayer>;
   readonly decals: WorldDecalSpec[];
   pose: { readonly pose: string; readonly expression: string | undefined } | null;
@@ -124,6 +140,9 @@ export class SkillRunner {
   #pending: Pending | null = null;
   readonly #lastUse = new Map<string, number>();
   #lastAuto = Number.NEGATIVE_INFINITY;
+  readonly #firstAutoSec: number;
+  /** 上一次访客点播的技能结束的时刻 */
+  #lastUserEnd = Number.NEGATIVE_INFINITY;
   #shrugUntil = 0;
   #fault: unknown = null;
   #disposed = false;
@@ -136,6 +155,7 @@ export class SkillRunner {
     this.#onLifecycle = opts.onLifecycle;
     this.#hasLine = opts.hasLine ?? (() => false);
     this.#now = opts.now ?? (() => performance.now());
+    this.#firstAutoSec = opts.firstAutoSec ?? FIRST_AUTO_SEC;
   }
 
   get skills(): ReadonlyArray<SkillDefinition> {
@@ -185,16 +205,21 @@ export class SkillRunner {
 
   // —— 就绪表与菜单 ——
 
-  #verbCtx(world: PetWorld, loco: LocomotionSnapshot): VerbContext {
+  /** stepsOff：这个技能动手前自己会从目标上走下来（SkillDefinition.leavesTarget），脚下那块也能点 */
+  #verbCtx(world: PetWorld, loco: LocomotionSnapshot, stepsOff = false): VerbContext {
     const ids = new Set<EntityId>();
-    if (loco.anchorPlatformId !== null) ids.add(loco.anchorPlatformId);
+    if (loco.anchorPlatformId !== null && !stepsOff) ids.add(loco.anchorPlatformId);
     return { viewportArea: world.viewport.width * world.viewport.height, anchoredIds: ids };
   }
 
-  #cooldownLeft(def: SkillDefinition): number {
+  #cooldownLeft(def: SkillDefinition, origin: 'auto' | 'user' = 'auto'): number {
     const last = this.#lastUse.get(def.meta.id);
     if (last === undefined) return 0;
-    return Math.max(0, (def.meta.cooldownSec ?? 0) - (this.#t - last));
+    // 访客点播不等技能的冷却（冷却是给它自己演的节奏用的）：只和上一次隔开一小会儿，不接着连演。
+    // 不然访客点过一次（或页面替访客点过：官网首页的开场纸飞机）的技能，半分钟内再点只回一句看不见的“忙着”
+    const own = def.meta.cooldownSec ?? 0;
+    const cd = origin === 'user' ? Math.min(USER_AFTER_AUTO_SEC, own) : own;
+    return Math.max(0, cd - (this.#t - last));
   }
 
   /** 技能的最佳目标（经材质反应表过滤）；不需要目标的技能可返回 null 目标 */
@@ -220,7 +245,8 @@ export class SkillRunner {
   /** 供大脑的就绪表（5.8 第一部分第 4 条）：只列自主可用的技能 */
   readiness(world: PetWorld, snapshot: PageSnapshot, loco: LocomotionSnapshot): SkillReadiness[] {
     const vctx = this.#verbCtx(world, loco);
-    const freqOk = this.#t - this.#lastAuto >= minAutoIntervalSec(world.prefs.skillFrequency);
+    // “关”的间隔是无穷大，从没演过也是负无穷：两个无穷大一比就放行了头一次，所以单独问
+    const freqOk = world.prefs.skillFrequency !== 'off' && this.#t >= this.#firstAutoSec && this.#t - this.#lastAuto >= minAutoIntervalSec(world.prefs.skillFrequency) && this.#t - this.#lastUserEnd >= AUTO_AFTER_USER_SEC;
     const out: SkillReadiness[] = [];
     for (const def of this.#skills) {
       if (def.meta.trigger === 'user') continue;
@@ -264,7 +290,7 @@ export class SkillRunner {
   candidates(skillId: string, world: PetWorld, snapshot: PageSnapshot, loco: LocomotionSnapshot): Array<{ id: EntityId; ok: true | { reasonKey: string } }> {
     const def = this.#skills.find((s) => s.meta.id === skillId);
     if (!def) return [];
-    const vctx = this.#verbCtx(world, loco);
+    const vctx = this.#verbCtx(world, loco, def.leavesTarget === true);
     return snapshot.platforms.map((p) => {
       const byMaterial: true | VerbRejection = skillCanTarget(def.verbs, p, vctx);
       if (byMaterial !== true) return { id: p.id, ok: { reasonKey: byMaterial } };
@@ -283,7 +309,7 @@ export class SkillRunner {
 
   /**
    * 发起施放。自主施放须已在就绪表中（大脑只能从 ready 的技能里选）；用户点播不受频率与静默时机限制，
-   * 但仍受冷却、安全裁决与配额约束（配额被占时排队，并在气泡里提示“稍等”）。
+   * 技能冷却只隔开 USER_AFTER_AUTO_SEC（排队演），仍受安全裁决与配额约束（配额被占时排队，并在气泡里提示“稍等”）。
    */
   cast(req: CastRequest, world: PetWorld, snapshot: PageSnapshot, loco: LocomotionSnapshot): CastOutcome {
     if (this.#disposed) return 'rejected';
@@ -299,13 +325,15 @@ export class SkillRunner {
       this.#begin(def, target, 'auto', world, snapshot);
       return 'started';
     }
-    if (!world.safety.allowSkills || this.#cooldownLeft(def) > 0 || loco.stance === 'dragged') {
+    // 刚演过：访客只等这一小会儿（USER_AFTER_AUTO_SEC），排上队演，不回一句“忙着”
+    const shortGap = this.#cooldownLeft(def, 'user') > 0;
+    if (!world.safety.allowSkills || loco.stance === 'dragged') {
       this.#shrug(world, 'kit.skill.blocked');
       return 'rejected';
     }
     let target: EntityId | null;
     if (req.targetId !== undefined && req.targetId !== null) {
-      if (!this.#validTarget(def, req.targetId, snapshot, vctx)) {
+      if (!this.#validTarget(def, req.targetId, snapshot, this.#verbCtx(world, loco, def.leavesTarget === true))) {
         this.#shrug(world, 'kit.skill.noTarget', def);
         return 'rejected';
       }
@@ -318,10 +346,16 @@ export class SkillRunner {
       }
       target = best.targetId;
     }
-    // 点播优先：让出自己正在进行的技能
-    if (this.#run) this.abort();
+    // 点播优先：让出自己正在进行的技能。让出的正好是同一个技能时，那次不算“刚演过”：访客看到的是半截，接着就演他点的
+    const yielded = this.#run;
+    const before = this.#lastUse.get(def.meta.id);
+    if (yielded) this.abort();
+    if (yielded?.def === def && !shortGap) {
+      if (before === undefined) this.#lastUse.delete(def.meta.id);
+      else this.#lastUse.set(def.meta.id, before);
+    }
     const needsDom = tierRank(this.#envTier(def, world)) > tierRank('overlay');
-    if (this.#draining !== null || (needsDom && !world.domSandbox.sessionAvailable('user'))) {
+    if (shortGap || this.#draining !== null || (needsDom && !world.domSandbox.sessionAvailable('user'))) {
       this.#pending = { def, targetId: target, since: this.#t };
       this.#say(world, 'kit.skill.wait', 1500);
       return 'queued';
@@ -346,7 +380,7 @@ export class SkillRunner {
     const tier = allowedTierFor({ maxTier: def.meta.maxTier, policy: world.domSandbox.policy, reducedMotion: world.viewport.reducedMotion, safety: world.safety, verbs: def.verbs, platform });
     const controller = new AbortController();
     const run: Run = {
-      def, controller, origin, targetId, tier, stage: 'approach',
+      def, controller, origin, targetId, tier, stage: 'approach', approaching: false,
       layers: new Set(), decals: [], pose: null, palette: null,
       waiters: [], arrivals: [], markers: [], settled: false, tornDown: false, abortedAt: null, world,
     };
@@ -354,7 +388,10 @@ export class SkillRunner {
     if (origin === 'auto') this.#lastAuto = this.#t;
     controller.signal.addEventListener('abort', () => this.#settleWaiters(run), { once: true });
     const ctx = this.#context(run, world, platform);
-    if (world.prefs.skillNameBubble) this.#show(world, def.meta.nameKey, 1600);
+    // 技能名气泡只在它自己起手时顶一下（告诉访客它在干什么）。访客点的，点的人知道是什么（页面上也报了），
+    // 再顶个技能名就像调试标签，紧接着还有技能自己的台词
+    if (world.prefs.skillNameBubble && origin === 'auto') this.#show(world, def.meta.nameKey, 1600);
+    if (run.origin === 'user') this.#loco.holdGround?.();
     this.#onLifecycle?.(def.meta.id, 'start');
     let execution: Promise<void>;
     try {
@@ -381,7 +418,9 @@ export class SkillRunner {
       response: platform ? responseFor(platform) : null,
       allowedTier: run.tier,
       setStage: (stage) => {
-        if (!signal.aborted) run.stage = stage;
+        if (signal.aborted) return;
+        run.stage = stage;
+        run.approaching = stage === 'approach';
       },
       setPoseAndExpr: (pose, expression) => {
         if (!signal.aborted) run.pose = { pose, expression };
@@ -463,9 +502,16 @@ export class SkillRunner {
   #finish(run: Run, err: unknown): void {
     if (run.settled) return;
     run.settled = true;
+    if (run.origin === 'user') {
+      this.#lastUserEnd = this.#t;
+      this.#loco.endOverContent?.();
+    }
     const aborted = run.controller.signal.aborted;
     if (!aborted) run.controller.abort();
-    this.#teardown(run, aborted || err !== null ? 'aborted' : 'complete');
+    // 停在“走过去”这一步就收场的（到不了目标、目标没了）：什么也没演，不能报“演完了”
+    this.#teardown(run, aborted || err !== null || run.approaching ? 'aborted' : 'complete');
+    // 访客点了名却没演成：吭一声，不能一声不响地走开
+    if (run.origin === 'user' && !aborted && err === null && run.approaching) this.#shrug(run.world, 'kit.skill.outOfReach', run.def);
     if (this.#run === run) this.#run = null;
     if (this.#draining === run) this.#draining = null;
     if (err !== null && !aborted && !this.#disposed) this.#fault ??= err;
@@ -542,7 +588,7 @@ export class SkillRunner {
       if (!world.safety.allowSkills || this.#t - pending.since > USER_QUEUE_TIMEOUT_SEC) {
         this.#pending = null;
         this.#shrug(world, 'kit.skill.blocked');
-      } else if (!needsDom || world.domSandbox.sessionAvailable('user')) {
+      } else if (this.#cooldownLeft(pending.def, 'user') <= 0 && (!needsDom || world.domSandbox.sessionAvailable('user'))) {
         this.#pending = null;
         this.#begin(pending.def, pending.targetId, 'user', world, snapshot);
       }
@@ -561,14 +607,13 @@ export class SkillRunner {
 
   /**
    * 引擎通用文案键 `kit.skill.x` → 宠物有 `line.skill.x` 时换成宠物自己的台词；
-   * `{verb}` 参数取宠物词典的 `verb.<动词>`（没有时用动词 id）。
+   * `{verb}` 参数取宠物词典的 `verb.<技能 id>`，没有就取 `verb.<动词>`；两个都没有时说引擎的通用句子，不把占位符或英文动词 id 露给访客。
    */
   #say(world: PetWorld, kitKey: string, durationMs: number, def?: SkillDefinition): void {
     const own = kitKey.startsWith('kit.skill.') ? `line.skill.${kitKey.slice('kit.skill.'.length)}` : null;
-    const key = own !== null && this.#hasLine(own) ? own : kitKey;
-    const verb = def?.verbs[0];
-    const params = verb === undefined ? undefined : { verb: this.#hasLine(`verb.${verb}`) ? world.i18n.t(`verb.${verb}`) : verb };
-    this.#show(world, key, durationMs, params);
+    const verb = def ? [`verb.${def.meta.id}`, `verb.${def.verbs[0]}`].find((k) => this.#hasLine(k)) : undefined;
+    const key = own !== null && this.#hasLine(own) && (def === undefined || verb !== undefined) ? own : kitKey;
+    this.#show(world, key, durationMs, verb === undefined ? undefined : { verb: world.i18n.t(verb) });
   }
 
   #show(world: PetWorld, key: string, durationMs: number, params?: Readonly<Record<string, string>>): void {
@@ -579,7 +624,7 @@ export class SkillRunner {
       a = null; // 躯体尚未挂载或已卸载
     }
     if (!a) return;
-    world.bubble.show(a.x, a.y, { key, durationMs, params });
+    world.bubble.show(a.x, a.y, { key, durationMs, params, optional: true });
   }
 
   /** 清空印记池（如访客关闭特效） */

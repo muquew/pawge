@@ -9,26 +9,47 @@ import type {
   PerceptionStats,
   Rect2D,
 } from '@pawge/contracts';
-import { themeOf } from './classify.js';
+import { isRendered, themeOf } from './classify.js';
 import {
   APP_DOMINANT_AREA,
   APP_MIN_PLATFORMS,
   APP_SCROLL_RATIO,
   DEGRADED_RESCAN_MS,
+  EDGE_RECHECK_MAX_MS,
+  EDGE_RECHECK_MS,
+  EDGE_SETTLE_MS,
+  EDGE_SHARE_MS,
+  EDGE_SLICE_MS,
+  EDGE_SLICE_POINTS,
+  EDGE_TURN_EVERY,
+  EDGE_WAIT_SLICES,
   GROUND_ID,
   GROUND_KEEP_CLEAR_BAND_PX,
   GROUND_MIN_SEGMENT_PX,
+  MIN_SEGMENT_PX,
+  NESTED_TOP_SNAP_PX,
   MAX_STICKY_REMEASURE,
   NEAR_VIEWPORT_RATIO,
+  SCROLLBAR_MAX_PX,
   STORM_CALM_MS,
   STORM_RECORDS_PER_SEC,
   STORM_SUSTAIN_MS,
+  PEEKING_WORD_PX,
+  LOOK_WAIT_SLICES,
+  REMEASURE_SHARE,
   SCAN_FINISH_RESERVE_MS,
+  SCAN_FRAME_BUDGET_MS,
+  SCAN_HURRY_BUDGET_MS,
+  SCAN_HURRY_MS,
+  SCAN_HURRY_WAIT_MS,
+  SCAN_WAIT_MS,
+  SWEEP_WAIT_MS,
 } from './constants.js';
+import { EdgeProbe, fullyPainted, SAMPLE_EVERY, type VisibleEdges } from './edges.js';
 import { IdleRunner } from './idle.js';
 import { detectModal, type ModalState } from './modal.js';
-import { clipOf, intersect, recomputeClip, translateSubtree, walkableSegments, type Entity, type Scroller } from './model.js';
-import { Scanner } from './scanner.js';
+import { clipOf, cornerRect, inkBox, inkRects, intersect, recomputeClip, subtractSpan, translateSubtree, visibleSegments, walkableSegments, type Entity, type Scroller } from './model.js';
+import { FOOT_SUFFIX, footOf, parentAcrossShadow, Scanner } from './scanner.js';
 import { supportsCompositeAdd } from './shared/waapi.js';
 import { SignalTracker } from './signals.js';
 
@@ -52,6 +73,12 @@ type Platform = PageSnapshot['platforms'][number];
 const ATTRIBUTE_FILTER = ['class', 'style', 'hidden', 'open', 'aria-modal', 'data-pawge-perch', 'data-pawge-cue', 'data-pawge-sensitive', 'data-pawge-no-fx', 'data-pawge-ignore', 'data-pawge-avoid', 'data-pawge-occluder', 'data-pawge-material'];
 const KNOWN_PAWGE_ATTRS = new Set(['data-pawge-perch', 'data-pawge-cue', 'data-pawge-sensitive', 'data-pawge-no-fx', 'data-pawge-ignore', 'data-pawge-avoid', 'data-pawge-occluder', 'data-pawge-material']);
 const GROUND = GROUND_ID as EntityId;
+/** 页面有变更后抽查几个元素的真实位置（看版面有没有整体挪动） */
+const SHIFT_PROBES = 8;
+/** 位置、高度差到这么多才算挪了（亚像素取整不算） */
+const SHIFT_EPS_PX = 0.5;
+/** 别的块盖住一条边至少这么宽才值得专门问一点 */
+const CROSSING_MIN_PX = 8;
 const DOMINANT = 'canvas, iframe, [role="application"], [contenteditable=""], [contenteditable="true"], .monaco-editor, .cm-editor, .ProseMirror, .leaflet-container, .mapboxgl-map, .maplibregl-map';
 
 function percentile(sorted: ReadonlyArray<number>, p: number): number {
@@ -72,7 +99,12 @@ export class DomPerception implements PerceptionController {
   readonly #tuning: PerceptionTuning;
   readonly #entities = new Map<EntityId, Entity>();
   readonly #scrollers = new Map<EntityId, Scroller>();
+  /** 站点或访客点过名的元素（registerDynamicElement）：不是台面的小图案也登记下来，好让技能对着它演 */
+  readonly #asked = new WeakSet<Element>();
   readonly #byElement = new WeakMap<Element, Entity>();
+  readonly #feet = new WeakMap<Element, Entity>();
+  /** 扫到时已经看不见的，等收尾时淘汰（#forgetGone） */
+  readonly #gone = new Set<Element>();
   readonly #scrollerByElement = new WeakMap<Element, Scroller>();
   readonly #overlays = new Set<Element>();
   readonly #scanner: Scanner;
@@ -82,14 +114,25 @@ export class DomPerception implements PerceptionController {
   readonly #mo: MutationObserver;
   readonly #ro: ResizeObserver | null;
   readonly #io: IntersectionObserver | null;
+  /** 各观察对象上一次的高度：变了说明排在它后面的元素都挪了位置 */
+  readonly #heights = new WeakMap<Element, number>();
+  /** 版面挪过、附近的元素还没重测 */
+  #shifted = false;
+  /** 有变更刚处理过：抽查一下版面挪没挪 */
+  #probe = false;
   readonly #dirtyRoots = new Set<Element>();
   readonly #scanDurations: number[] = [];
   #fullRequested = true;
+  /** 扫过东西，扫完后要看一眼屏幕上还有没有漏掉的（Scanner.lookAround） */
+  #lookAround = false;
   #passFresh = false;
   /** 遍历已完成、收尾工作尚未做（上一片时间不够） */
   #finishPending = false;
   #winX: number;
   #winY: number;
+  /** 看得见的窗口在布局视口里平移到哪儿了（见 #windowRect） */
+  #panY = 0;
+  #panDirty = false;
   #winDirty = false;
   #lastSync: number;
   #scrolled = false;
@@ -107,6 +150,30 @@ export class DomPerception implements PerceptionController {
   #paused = false;
   #disposed = false;
   #needsSweep = false;
+  /** 这一批里最早被拿走的是什么时候 */
+  #removedAt = 0;
+  /** 页面滚过、变过：浮在上面的东西可能盖住或露出了别的台面，画面里的边都要再核对（隔 EDGE_RECHECK_MS 一次） */
+  #edgesMoved = false;
+  /** 上一片没核对完、或者没轮上：下一片只核对边，不补扫也不收尾；再下一片照常 */
+  #edgesLeft = false;
+  #edgesTurn = false;
+  /** 上一回专门核对边之后又过了几片 */
+  #edgesSkipped = 0;
+  #fullAt = -Infinity;
+  #remeasureAt = 0;
+  #lookWaited = 0;
+  /** 画面里还有一次都没核对过边的：它们还不在快照里，先看它们 */
+  #edgesFresh = false;
+  /** 每回只抽查三分之一的点（edges.ts）：页面动过之后要连着查这么多回，才算全看过 */
+  #edgesTurns = 0;
+  #edgesNext = 0;
+  /** 一直在变的页面上，核对了几轮结果都没变就隔得久一点；结果变了、滚过、有东西进出画面就恢复 */
+  #edgesEvery = EDGE_RECHECK_MS;
+  #edgesChanged = false;
+  #edgesKnown = 0;
+  /** 连着几片时间都让扫描用完了，没轮上核对 */
+  #edgesWaited = 0;
+  #scrolledAt = -Infinity;
   #staticAvoid: Array<PageSnapshot['avoidZones'][number]> = [];
   // 变更风暴
   #stormBucketStart = 0;
@@ -130,16 +197,29 @@ export class DomPerception implements PerceptionController {
     const compositeAdd = supportsCompositeAdd(win);
 
     this.#ro = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver((entries) => {
-      for (const en of entries) this.#markDirty(en.target);
+      for (const en of entries) {
+        this.#markDirty(en.target);
+        const h = en.borderBoxSize[0]?.blockSize ?? en.contentRect.height;
+        const was = this.#heights.get(en.target);
+        this.#heights.set(en.target, h);
+        // 开始观察时的第一次回调只是报到；之后高度变了，排在它后面的元素大小没变、位置却都挪了，没有别的信号会说
+        if (was !== undefined && Math.abs(was - h) > SHIFT_EPS_PX) this.#shifted = true;
+      }
       this.#idle.schedule();
     }) : null;
+    this.#ro?.observe(win.document.documentElement);
+    if (win.document.body as HTMLElement | null) this.#ro?.observe(win.document.body);
     this.#io = typeof win.IntersectionObserver === 'function' ? new win.IntersectionObserver((entries) => {
       for (const en of entries) {
-        const e = this.#byElement.get(en.target);
-        if (!e) continue;
-        if (en.isIntersecting && !e.near) e.dirty = true; // 回到附近时补测
-        e.near = en.isIntersecting;
-        this.#geomVersion++;
+        // 被拿走的也会报一次“不在画面里”：它留到顶替它的认出来为止（#finishPass），这之前宠物还站在上面
+        if (!en.target.isConnected) continue;
+        for (const e of [this.#byElement.get(en.target), this.#feet.get(en.target)]) {
+          if (!e) continue;
+          const near = en.isIntersecting || this.#runsOnNearby(en.target);
+          if (near && !e.near) e.dirty = true; // 回到附近时补测
+          e.near = near;
+          this.#geomVersion++;
+        }
       }
       this.#idle.schedule();
     }, { rootMargin: `${String(NEAR_VIEWPORT_RATIO * 100)}%` }) : null;
@@ -150,11 +230,13 @@ export class DomPerception implements PerceptionController {
       entities: this.#entities,
       scrollers: this.#scrollers,
       byElement: this.#byElement,
+      feet: this.#feet,
       scrollerByElement: this.#scrollerByElement,
       overlays: this.#overlays,
       viewport: () => this.#viewportSize(),
       highlightApi,
       compositeAdd,
+      asked: (el) => this.#asked.has(el),
       observe: (el) => {
         this.#ro?.observe(el);
         this.#io?.observe(el);
@@ -169,8 +251,12 @@ export class DomPerception implements PerceptionController {
         }
         if (gone) this.#geomVersion++;
       },
+      unseen: (el, whole) => {
+        if (whole) this.#gone.add(el);
+        else for (const e of [this.#byElement.get(el), this.#feet.get(el)]) if (e && !this.#leases.isFrozen(e.id)) this.#evict(e);
+      },
     });
-    this.#idle = new IdleRunner(win, this.#now, (deadline) => this.#idleTask(deadline));
+    this.#idle = new IdleRunner(win, this.#now, (deadline) => this.#idleTask(deadline), () => (this.#hurrying() ? SCAN_HURRY_BUDGET_MS : SCAN_FRAME_BUDGET_MS), () => (this.#hurrying() ? SCAN_HURRY_WAIT_MS : SCAN_WAIT_MS));
     this.#signals = new SignalTracker(win, this.#now);
     this.#signals.onRouteChange = () => {
       this.#routeEpoch++;
@@ -191,6 +277,8 @@ export class DomPerception implements PerceptionController {
 
   beginFrame(nowMs: number): PageSnapshot {
     if (this.#disposed || this.#paused) return this.getSnapshot();
+    if (this.#shifted && !this.#anyFrozen()) this.#idle.schedule();
+    if ((this.#edgesMoved || this.#edgesTurns > 0) && this.#now() >= Math.max(this.#edgesNext, this.#scrolledAt + EDGE_SETTLE_MS)) this.#idle.schedule();
     this.#syncScroll();
     if (this.#scrolled) {
       this.#scrolled = false;
@@ -211,8 +299,11 @@ export class DomPerception implements PerceptionController {
   registerDynamicElement(el: Element): EntityId | null {
     if (this.#disposed || !el.isConnected) return null;
     this.#reconcileScroll();
-    this.#scanner.enqueueSubtree(el);
-    this.#scanner.step(this.#now() + 4); // 即时补测：栈顶就是它，先测它
+    this.#asked.add(el);
+    this.#scanner.enqueueSubtree(el, true);
+    this.#scanner.step(this.#now() + 4); // 即时补测：插到了最前，先测它
+    const added = this.#byElement.get(el);
+    if (added) this.#probeEdges(Infinity, [added], Infinity, true); // 只有它一个，一次核对完
     this.#geomVersion++;
     this.#snapshot = null; // 同一帧内紧接着的 getSnapshot() 就要看得到它（编排 API 随后即按快照校验目标）
     if (this.#scanner.running) this.#idle.schedule();
@@ -281,9 +372,23 @@ export class DomPerception implements PerceptionController {
     }, { passive: true, signal });
     for (const type of ['transitionend', 'animationend'] as const) {
       doc.addEventListener(type, (e) => {
-        if (e.target instanceof Element) this.#markDirty(e.target);
+        const t = e.target;
+        if (t instanceof Element) {
+          this.#markDirty(t);
+          // 一段位移动画（入场时整块滑上来）连同整棵子树一起挪了位置，而子树里的元素尺寸没变、不会触发 ResizeObserver：
+          // 只重测它自己，里面的标题、按钮就一直停在动画途中的位置（手机首页示范窗口里的台面整体偏下 18px）。
+          // 淡入淡出、换底色的也重扫：变更记录在动画开头就来了，那会儿它还是透明的（或者还没透明）
+          if (t.childElementCount > 0 ? changes(e, BOX_PROPERTY) || changes(e, LOOK_PROPERTY) : changes(e, LOOK_PROPERTY)) this.#dirtyRoots.add(t);
+          this.#edgesMoved = true; // 淡入淡出的浮层
+        }
         this.#idle.schedule();
       }, { capture: true, passive: true, signal });
+    }
+    // 看得见的窗口在布局视口里平移、软键盘弹出收起：页面元素的坐标不变，只有窗口下沿跟着走
+    for (const type of ['scroll', 'resize'] as const) {
+      win.visualViewport?.addEventListener(type, () => {
+        this.#panDirty = true;
+      }, { passive: true, signal });
     }
     win.addEventListener('resize', () => {
       this.#fullRequested = true;
@@ -296,9 +401,45 @@ export class DomPerception implements PerceptionController {
     }, { signal });
   }
 
+  #anyFrozen(): boolean {
+    for (const id of this.#entities.keys()) if (this.#leases.isFrozen(id)) return true;
+    return false;
+  }
+
+  /**
+   * 版面整体挪动（上面的折叠内容展开、图片载入、插进一条横幅）：下面的元素大小没变，ResizeObserver 不报，
+   * 变更记录也只指着展开的那一块。附近的元素全部重测，不让宠物还站在旧位置上（看着就是站在透明的盒子上）。
+   * 宠物正借着元素做动作时先等着：那会儿量到的是动作里的位置
+   */
+  #applyShift(): void {
+    if (this.#probe) {
+      this.#probe = false;
+      this.#shifted ||= this.#layoutMoved();
+    }
+    if (!this.#shifted || this.#anyFrozen()) return;
+    this.#shifted = false;
+    for (const e of this.#entities.values()) if (e.near) e.dirty = true;
+    for (const s of this.#scrollers.values()) this.#scanner.remeasureScroller(s);
+  }
+
+  /** 抽查几个附近的台面、留白区：真实位置和记着的对不上，就是版面挪了 */
+  #layoutMoved(): boolean {
+    const near: Entity[] = [];
+    for (const e of this.#entities.values()) if (e.near && !e.dirty && !e.fixed && !e.sticky && e.stickyHost === null && !this.#leases.isFrozen(e.id)) near.push(e);
+    const every = Math.max(1, Math.floor(near.length / SHIFT_PROBES));
+    for (let i = near.length - 1; i >= 0; i -= every) {
+      const e = near[i];
+      const el = e?.ref.deref();
+      if (!e || !el?.isConnected) continue;
+      const box = el.getBoundingClientRect();
+      const r = e.foot ? footOf(box) : box; // 下沿那块记的是底边的位置，拿顶边去比就永远“挪了”，页面每变一下都全部重测
+      if (Math.abs(r.y - e.layout.y) > SHIFT_EPS_PX || Math.abs(r.x - e.layout.x) > SHIFT_EPS_PX) return true;
+    }
+    return false;
+  }
+
   #markDirty(el: Element): void {
-    const e = this.#byElement.get(el);
-    if (e) e.dirty = true;
+    for (const e of [this.#byElement.get(el), this.#feet.get(el)]) if (e) e.dirty = true;
     const s = this.#scrollerByElement.get(el);
     if (s) this.#dirtyRoots.add(el);
   }
@@ -312,7 +453,10 @@ export class DomPerception implements PerceptionController {
       if (r.type === 'attributes' && r.attributeName?.startsWith('data-pawge-') === true && !KNOWN_PAWGE_ATTRS.has(r.attributeName)) continue;
       if (r.type === 'childList') {
         this.#detectRouteSwap(target, r);
-        if (r.removedNodes.length > 0) this.#needsSweep = true;
+        if (r.removedNodes.length > 0) {
+          if (!this.#needsSweep) this.#removedAt = now;
+          this.#needsSweep = true;
+        }
       }
       this.#pageStateDirty = true;
       this.#dirtyRoots.add(target);
@@ -413,6 +557,9 @@ export class DomPerception implements PerceptionController {
           recomputeClip(s);
         }
         this.#signals.noteScroll(dy, now - this.#lastSync);
+        this.#edgesMoved = true;
+        this.#edgesEvery = EDGE_RECHECK_MS;
+        this.#scrolledAt = now;
         this.#scrollTravel += Math.abs(dx) + Math.abs(dy);
         this.#geomVersion++;
       }
@@ -422,14 +569,21 @@ export class DomPerception implements PerceptionController {
       s.scrollDirty = false;
       const el = s.ref.deref();
       if (!el) continue;
-      const dx = el.scrollLeft - s.scrollLeft;
-      const dy = el.scrollTop - s.scrollTop;
-      s.scrollLeft += dx;
-      s.scrollTop += dy;
+      const dx = (el.scrollLeft - s.scrollLeft) * s.scale;
+      const dy = (el.scrollTop - s.scrollTop) * s.scale;
+      s.scrollLeft = el.scrollLeft;
+      s.scrollTop = el.scrollTop;
       if (dx === 0 && dy === 0) continue;
       translateSubtree(s, dx, dy);
       recomputeClip(s);
       this.#scrollTravel += Math.abs(dx) + Math.abs(dy);
+      this.#geomVersion++;
+    }
+    if (this.#panDirty) {
+      this.#panDirty = false;
+      const y = this.#windowRect(this.#viewportSize()).y;
+      if (y !== this.#panY) this.#signals.noteScroll(y - this.#panY, now - this.#lastSync);
+      this.#panY = y;
       this.#geomVersion++;
     }
     this.#lastSync = now;
@@ -477,6 +631,11 @@ export class DomPerception implements PerceptionController {
 
   // —— 空闲批处理 ——
 
+  /** 刚打开、刚滚过：画面里的东西还没认全 */
+  #hurrying(): boolean {
+    return (this.#passFresh || this.#edgesFresh || this.#fullRequested || this.#scanner.running) && this.#now() < Math.max(this.#scrolledAt, this.#fullAt) + SCAN_HURRY_MS;
+  }
+
   #idleTask(deadline: number): boolean {
     if (this.#disposed) return false;
     const t0 = this.#now();
@@ -487,23 +646,39 @@ export class DomPerception implements PerceptionController {
       this.#fullRequested = false;
       this.#overlays.clear();
       this.#scanner.startFull();
+      this.#fullAt = t0;
       this.#passFresh = true;
+      this.#lookAround = true;
+    }
+    if (this.#dirtyRoots.size > 0) {
+      this.#probe = true;
+      this.#edgesMoved = true;
     }
     for (const root of this.#dirtyRoots) this.#scanner.enqueueSubtree(root);
     this.#dirtyRoots.clear();
-    for (const e of this.#entities.values()) {
-      if (this.#now() >= scanDeadline) break;
-      if (e.dirty && e.near) this.#scanner.remeasure(e);
+    this.#applyShift();
+    this.#edgesTurn = this.#edgesLeft && ++this.#edgesSkipped >= (this.#edgesFresh ? 2 : EDGE_TURN_EVERY);
+    if (this.#edgesTurn) this.#edgesSkipped = 0;
+    // 上一片没轮上收尾：这一片先做它。机器慢、页面一直在变时，每片都让重测和扫描用满，留到最后就永远轮不上
+    if (this.#finishPending && !this.#edgesTurn) this.#finish();
+    this.#remeasureDirty(this.#scanner.running && !this.#edgesTurn ? t0 + (scanDeadline - t0) * REMEASURE_SHARE : scanDeadline);
+    let more = this.#edgesTurn || this.#scanner.step(scanDeadline);
+    if (this.#lookAround && !this.#edgesTurn && this.#scanner.fullDone && (this.#now() < scanDeadline || ++this.#lookWaited > LOOK_WAIT_SLICES)) {
+      this.#lookWaited = 0;
+      this.#lookAround = this.#scanner.lookAround(this.#viewportSize(), scanDeadline);
+      more = this.#scanner.step(scanDeadline);
     }
-    const more = this.#scanner.step(scanDeadline);
-    if (!more) this.#finishPending = true;
+    if (this.#scanner.takeEnded() || !more) this.#finishPending = true;
     // 收尾放在本片剩余时间里做；不够就留到下一片
-    if (this.#finishPending && this.#now() < deadline - SCAN_FINISH_RESERVE_MS / 2) {
-      this.#finishPending = false;
-      this.#finishPass();
-      // 局部补扫结束后也刷新模态 / 应用型判断（dialog 打开、遮罩插入都只是局部变更）
-      if (this.#pageStateDirty) this.#refreshPageState();
-    }
+    if (this.#finishPending && !this.#edgesTurn && this.#now() < deadline - SCAN_FINISH_RESERVE_MS / 2) this.#finish();
+    // 先看刚进画面、一次都没核对过的，再回头核对看过的
+    const edgesBy = Math.min(scanDeadline, t0 + EDGE_SLICE_MS);
+    const startBy = t0 + (this.#edgesTurn ? EDGE_SLICE_MS : EDGE_SHARE_MS);
+    const freshBy = this.#hurrying() ? scanDeadline : edgesBy;
+    const fresh: Entity[] = [];
+    for (const e of this.#entities.values()) if (e.edges === null) fresh.push(e);
+    this.#edgesFresh = this.#probeEdges(freshBy, fresh, this.#hurrying() ? freshBy : startBy);
+    this.#edgesLeft = this.#edgesFresh || this.#probeEdges(edgesBy, this.#entities.values(), startBy);
     this.#geomVersion++;
     this.#recordScan(this.#now() - t0);
     let pendingDirty = false;
@@ -513,11 +688,137 @@ export class DomPerception implements PerceptionController {
         break;
       }
     }
-    return more || this.#finishPending || pendingDirty || this.#fullRequested || this.#dirtyRoots.size > 0 || this.#degradedAt !== null;
+    return more || this.#lookAround || this.#edgesLeft || this.#finishPending || pendingDirty || this.#fullRequested || this.#dirtyRoots.size > 0 || this.#degradedAt !== null;
+  }
+
+  #finish(): void {
+    this.#finishPending = false;
+    this.#finishPass();
+    // 局部补扫结束后也刷新模态 / 应用型判断（dialog 打开、遮罩插入都只是局部变更）
+    if (this.#pageStateDirty) this.#refreshPageState();
+  }
+
+  /**
+   * 重测尺寸变过的，到 until 为止，至少测一个。每次接着上回停下的地方往后轮：页面上有一块每帧都在变时，
+   * 从头测起永远只测到那一块，后面的一直等着
+   */
+  #remeasureDirty(until: number): void {
+    const dirty: Entity[] = [];
+    for (const e of this.#entities.values()) if (e.dirty && e.near) dirty.push(e);
+    let done = 0;
+    for (const start = this.#remeasureAt; done < dirty.length; done++) {
+      if (done > 0 && this.#now() >= until) break;
+      const e = dirty[(start + done) % dirty.length];
+      if (e) this.#scanner.remeasure(e);
+    }
+    this.#remeasureAt = done < dirty.length ? this.#remeasureAt + done : 0;
+  }
+
+  /** 边看不看得见另说，画面是满的：身子可以从它前面经过，不像四周透明的插图那样要让开 */
+  #isPhoto(e: Entity): boolean {
+    const el = e.ref.deref();
+    return el !== undefined && fullyPainted(el, this.#scanner.styleOf(el));
+  }
+
+  /** 站点或访客点过名（registerDynamicElement） */
+  #wasAsked(e: Entity): boolean {
+    const el = e.ref.deref();
+    return el !== undefined && !e.foot && this.#asked.has(el);
+  }
+
+  /** 上沿在画面里：这一刻核对得出它看不看得见 */
+  #edgeOnScreen(e: Entity, height: number): boolean {
+    return e.layout.y >= 2 && e.layout.y < height - 2;
+  }
+
+  /**
+   * 逐点核对画面里各个台面的边（edges.ts）。时间用完就停在问到的那一点，下一片接着来；这一片一点时间都没剩就先不问，
+   * 但最多连着让 EDGE_WAIT_SLICES 片。返回还有没有剩下的。
+   * 正被借去做动作的元素不核对：那会儿量到的是动作里的样子。
+   * `asked`：刚被点了名的，这一刻就要准，页面还在滚也重新核对
+   */
+  #probeEdges(deadline: number, among: Iterable<Entity>, startBy = deadline, asked = false): boolean {
+    const now = this.#now();
+    // 正在滚：只核对刚进画面、还没核对过的；核对过的等停稳了再说（吸顶页头盖住的那一截另有几何判断）
+    const scrolling = now < this.#scrolledAt + EDGE_SETTLE_MS;
+    if (!scrolling && (this.#edgesMoved || this.#edgesTurns > 0) && now >= this.#edgesNext) {
+      this.#edgesTurns = this.#edgesMoved ? SAMPLE_EVERY - 1 : this.#edgesTurns - 1;
+      this.#edgesMoved = false;
+      const same = !this.#edgesChanged && this.#entities.size === this.#edgesKnown;
+      this.#edgesEvery = same ? Math.min(EDGE_RECHECK_MAX_MS, this.#edgesEvery * 2) : EDGE_RECHECK_MS;
+      this.#edgesChanged = false;
+      this.#edgesKnown = this.#entities.size;
+      this.#edgesNext = now + this.#edgesEvery;
+      this.#lookAround = true; // 新挂上来的弹窗、提示条也在这时候找
+      for (const e of this.#entities.values()) e.edgesStale = true;
+    } else if (this.#entities.size !== this.#edgesKnown) this.#edgesNext = Math.min(this.#edgesNext, now + EDGE_RECHECK_MS);
+    const vp = this.#viewportSize();
+    let probe: EdgeProbe | null = null;
+    let points = 0;
+    const late = (): boolean => ++points >= EDGE_SLICE_POINTS && this.#now() >= deadline;
+    for (const e of among) {
+      if (!e.edgesStale || !e.near || e.dirty || !hasEdges(e) || !this.#edgeOnScreen(e, vp.height) || this.#leases.isFrozen(e.id)) continue;
+      if (!asked && (e.edges === null ? now - e.edgesAt < EDGE_RECHECK_MS : scrolling)) continue;
+      if (probe !== null ? points >= EDGE_SLICE_POINTS && this.#now() >= deadline : this.#now() >= startBy && ++this.#edgesWaited <= EDGE_WAIT_SLICES) return true;
+      const el = e.ref.deref();
+      if (!el?.isConnected) continue;
+      probe ??= new EdgeProbe(this.#win, (x) => this.#scanner.styleOf(x), this.#scanner.base);
+      this.#edgesWaited = 0;
+      const crossing = this.#crossing(e);
+      const edges = e.foot ? probe.foot(el, clipOf(e.scrollParent), vp, crossing, e.edgesProgress, late) : probe.probe(el, clipOf(e.scrollParent), vp, e.platform?.boxed ?? true, e.platform?.climbable === true && e.platform.drawn?.sides !== false, crossing, e.edgesProgress, late);
+      if (edges === 'more') return true;
+      e.edgesProgress.seen.length = 0;
+      e.edgesAt = now;
+      if (!edges) {
+        this.#edgesMoved = true; // 记着的位置和真实的对不上（正在动）：过一会儿再来
+        continue;
+      }
+      if (scrolling && !asked && edges.top.length === 0) {
+        // 滚动路上看不见，多半是正从吸顶页头底下经过：不能记成“这儿什么都没有”，停稳了再问
+        this.#edgesMoved = true;
+        continue;
+      }
+      if (!sameEdges(e.edges, edges)) this.#edgesChanged = true;
+      e.edges = edges;
+      e.edgesStale = false;
+      this.#geomVersion++;
+    }
+    return false;
+  }
+
+  /** 从这条边上横穿过去的别的块（盖在大版块下沿上的卡片）：露在这条边上的那一截中间在哪儿 */
+  #crossing(e: Entity): number[] {
+    const { x, y, width } = e.layout;
+    const out: number[] = [];
+    for (const q of this.#entities.values()) {
+      if (q === e || !q.near || q.layout.y >= y - 1 || q.layout.y + q.layout.height <= y + 1 || (q.platform !== null && q.platform.ink !== null)) continue;
+      const a = Math.max(x, q.layout.x);
+      const b = Math.min(x + width, q.layout.x + q.layout.width);
+      if (b - a >= CROSSING_MIN_PX && b - a < width - 1) out.push((a + b) / 2);
+    }
+    return out;
+  }
+
+  /** 扫到时已经看不见的（淡出后还留在页面里）连同里面的一起淘汰：不等下一整轮，否则宠物一直被一块看不见的东西挡着 */
+  #forgetGone(): void {
+    // 等收尾的工夫里又显出来的不算
+    for (const el of this.#gone) if (isRendered(this.#scanner.styleOf(el))) this.#gone.delete(el);
+    if (this.#gone.size === 0) return;
+    for (const e of this.#entities.values()) {
+      if (this.#leases.isFrozen(e.id)) continue;
+      for (let cur = e.ref.deref() ?? null; cur; cur = parentAcrossShadow(cur)) {
+        if (!this.#gone.has(cur)) continue;
+        this.#evict(e);
+        this.#geomVersion++;
+        break;
+      }
+    }
+    this.#gone.clear();
   }
 
   #finishPass(): void {
-    if (this.#passFresh) {
+    this.#forgetGone();
+    if (this.#passFresh && this.#scanner.fullDone) {
       this.#passFresh = false;
       // 本轮没再见到的实体（已移除、已远离或不再符合条件）淘汰，回到附近时重新发现
       for (const [id, e] of this.#entities) {
@@ -527,8 +828,14 @@ export class DomPerception implements PerceptionController {
       this.#refreshPageState();
     }
     if (this.#needsSweep) {
+      // 列表整批换掉重画（每隔几秒刷新的比分、班次）：新的一行行认出来了再拿走旧的，宠物脚下不空一下
+      const replacing = (this.#dirtyRoots.size > 0 || this.#fullRequested || this.#scanner.running) && this.#now() < this.#removedAt + SWEEP_WAIT_MS;
       this.#needsSweep = false;
-      for (const e of this.#entities.values()) if (!e.ref.deref()?.isConnected) this.#evict(e);
+      for (const e of this.#entities.values()) {
+        if (e.ref.deref()?.isConnected === true) continue;
+        if (replacing && e.edges !== null) this.#needsSweep = true;
+        else this.#evict(e);
+      }
       for (const s of this.#scrollers.values()) {
         if (s.ref.deref()?.isConnected === true) continue;
         this.#scrollers.delete(s.id);
@@ -539,15 +846,69 @@ export class DomPerception implements PerceptionController {
     }
   }
 
+  /** 分栏排版里断成几截的块：浏览器只拿第一截（可能在很下面）回答“在不在附近”，接到下一栏顶上的那截也许就在眼前 */
+  #runsOnNearby(el: Element): boolean {
+    const margin = this.#win.innerHeight * NEAR_VIEWPORT_RATIO;
+    const parts = el.getClientRects();
+    return parts.length > 1 && [...parts].some((r) => r.bottom > -margin && r.top < this.#win.innerHeight + margin);
+  }
+
   #evict(e: Entity): void {
     this.#entities.delete(e.id);
     e.scrollParent?.entities.delete(e);
     const el = e.ref.deref();
-    if (el) {
+    if (el?.isConnected !== true) this.#handOver(e);
+    if (el && e.foot) this.#feet.delete(el);
+    else if (el) {
       this.#byElement.delete(el);
       this.#ro?.unobserve(el);
       this.#io?.unobserve(el);
     }
+  }
+
+  /**
+   * 拿走的元素原地换上了一个一模一样的（框架把列表整批重画）：当成还是它。id 跟着过去，站在上面、正往那儿走的宠物
+   * 什么都不用变；核对过的边也先照用，随后再抽查。从头核对要好几百毫秒，那会儿它还不算台面，宠物就掉下去了
+   */
+  #handOver(gone: Entity): void {
+    if (gone.edges === null || gone.platform === null || this.#leases.isFrozen(gone.id)) return;
+    const heir = this.#heirOf(gone);
+    const el = heir?.ref.deref();
+    if (!el || this.#scrollerByElement.has(el)) return;
+    const base = (gone.foot ? gone.id.slice(0, -FOOT_SUFFIX.length) : gone.id) as EntityId;
+    this.#registrar.adopt(base, el);
+    // 元素自己和它的下沿是两块，一起换
+    for (const [next, id] of [[this.#byElement.get(el), base], [this.#feet.get(el), `${base}${FOOT_SUFFIX}` as EntityId]] as const) {
+      const was = gone.id === id ? gone : this.#entities.get(id);
+      if (was) {
+        this.#entities.delete(id);
+        was.scrollParent?.entities.delete(was);
+      }
+      if (!next) continue;
+      this.#entities.delete(next.id);
+      next.id = id;
+      next.bornAt = gone.bornAt; // 有主了，不再顶替别的
+      this.#entities.set(id, next);
+      if (!was || next.edges !== null || samePlace(was, next) < SAME_PLACE) continue;
+      next.edges = was.edges;
+      next.edgesAt = was.edgesAt;
+      next.edgesProgress.last = was.edgesProgress.last;
+      next.edgesProgress.turn = was.edgesProgress.turn;
+    }
+  }
+
+  /** 拿走之后才登记的、种类一样、最贴近原来位置的那一块 */
+  #heirOf(gone: Entity): Entity | null {
+    let best: Entity | null = null;
+    let most = SAME_PLACE;
+    for (const e of this.#entities.values()) {
+      if (e.bornAt < this.#removedAt || e.foot !== gone.foot || e.platform?.semantic !== gone.platform?.semantic || e.platform?.boxed !== gone.platform?.boxed) continue;
+      const share = samePlace(gone, e);
+      if (share < most || (share === most && best) || e.ref.deref()?.isConnected !== true) continue;
+      best = e;
+      most = share;
+    }
+    return best;
   }
 
   #refreshPageState(): void {
@@ -582,8 +943,28 @@ export class DomPerception implements PerceptionController {
   // —— 快照组装 ——
 
   #viewportSize(): { width: number; height: number } {
-    const de = this.#win.document.documentElement;
-    return { width: de.clientWidth || this.#win.innerWidth, height: de.clientHeight || this.#win.innerHeight };
+    // 没写 doctype 的老页面（怪异模式）：documentElement 的 clientHeight 是整页的高，视口要问 body（scrollingElement）
+    const root = this.#win.document.scrollingElement ?? this.#win.document.documentElement;
+    // 内容比手机屏幕宽的页面：布局视口比 clientHeight 高，看得见的窗口在它里面平移；宽度仍按屏幕算（与舞台的 measureViewport 一致）
+    const win = this.#win;
+    const vv = win.visualViewport;
+    const cw = root.clientWidth || win.innerWidth;
+    const ch = root.clientHeight || win.innerHeight;
+    const wide = win.innerWidth - cw > SCROLLBAR_MAX_PX || win.innerHeight - ch > SCROLLBAR_MAX_PX;
+    return {
+      width: Math.max(cw, Math.floor(vv?.width ?? 0)),
+      height: Math.max(ch, Math.floor(vv?.height ?? 0), wide ? win.innerHeight : 0),
+    };
+  }
+
+  /**
+   * 看得见的窗口在布局视口里的哪一块：平时就是整个视口；内容比手机屏幕宽的页面、弹出软键盘时小一圈，会平移。
+   * 双指放大看局部时不跟着缩：窗口下沿还在整屏的底边
+   */
+  #windowRect(vp: { readonly width: number; readonly height: number }): Rect2D {
+    const vv = this.#win.visualViewport;
+    if (!vv || vv.scale > 1.01 || vp.height - vv.height < 1) return { x: 0, y: 0, width: vp.width, height: vp.height };
+    return { x: 0, y: vv.offsetTop, width: vp.width, height: vv.height };
   }
 
   #offsetsChanged(): boolean {
@@ -609,9 +990,11 @@ export class DomPerception implements PerceptionController {
     const signals = this.#signals.read(pageVisible, this.#appLike, this.#focusedAvoidZone());
     const prev = this.#snapshot;
     const geometryChanged = this.#offsetsChanged() || this.#builtVersion !== this.#geomVersion || prev === null || prev.viewport.width !== vp.width || prev.viewport.height !== vp.height;
+    const seen = this.#windowRect(vp);
     const viewport: PageSnapshot['viewport'] = {
       width: vp.width,
       height: vp.height,
+      ...(seen.height < vp.height ? { top: seen.y, bottom: seen.y + seen.height } : {}),
       dpr: this.#win.devicePixelRatio || 1,
       theme: themeOf(this.#scanner.pageBackground),
       modalActive: this.#modal.active,
@@ -624,23 +1007,62 @@ export class DomPerception implements PerceptionController {
     const platforms: Platform[] = [];
     const occluders: Array<PageSnapshot['occluders'][number]> = [];
     const walls: Array<PageSnapshot['walls'][number]> = [
-      { side: 'left', x: 0, top: 0, bottom: vp.height },
-      { side: 'right', x: vp.width, top: 0, bottom: vp.height },
+      { side: 'left', x: seen.x, top: seen.y, bottom: seen.y + seen.height },
+      { side: 'right', x: seen.x + seen.width, top: seen.y, bottom: seen.y + seen.height },
     ];
     const staticAvoid: Array<PageSnapshot['avoidZones'][number]> = [];
+    // 字、标题、按钮、代码：伸到视口底边的那一截下面不铺地面（站在那儿身子就压着它们）
+    const words: Rect2D[] = [];
+    // 当不了台面的小字（页脚栏目名、并排小字）：宠物身子和气泡让开
+    const bareText: Rect2D[] = [];
+    // 吸在视口上的页头、留白区：页面滚到它们底下的台面顶边看不见，宠物站上去就压在页头上
+    const covers: Array<Rect2D & { readonly of: Entity }> = [];
+    const feet = new Set<EntityId>();
+    // 画面里还有没核对过边的台面：核对出来之前不让站
+    let edgesPending = false;
+    for (const e of this.#entities.values()) {
+      if (!e.near || !(e.fixed || e.sticky) || !(e.occluder?.alwaysFront === true || e.avoid === 'keepClear')) continue;
+      const v = intersect(e.layout, clipOf(e.scrollParent));
+      if (v.width > 0 && v.height > 0) covers.push({ ...v, of: e });
+    }
     for (const e of this.#entities.values()) {
       if (!e.near) continue;
       const clip = clipOf(e.scrollParent);
       const visible = intersect(e.layout, clip);
       if (e.platform && visible.width > 0 && visible.height > 0) {
         const p = e.platform;
-        const segs = walkableSegments(visible, e.layout, clip, p.borderRadius);
-        const climbLeft = p.climbable && !e.fixed && e.layout.x >= clip.x && e.layout.x <= clip.x + clip.width;
-        const climbRight = p.climbable && !e.fixed && e.layout.x + e.layout.width >= clip.x && e.layout.x + e.layout.width <= clip.x + clip.width;
-        platforms.push({
+        // 纯文字块：台面就是字（见 PlatformInfo.ink）
+        const ink = p.ink ? inkBox(e.layout, p.ink) : null;
+        const shown = ink ? intersect(ink.rect, clip) : visible;
+        const text = p.ink ?? p.inner;
+        const rects = text ? inkRects(e.layout, text).map((q) => intersect(q, p.ink ? clip : visible)).filter((q) => q.width > 0 && q.height > 0) : [];
+        // 看不见外框的字（正文、标题一样）不当台面：脚下没有可见的边，站上去是悬在字上。
+        // 还记在快照里（rect 是字的外框），身子、气泡照样让开
+        // 有框的也一样：上沿和周围同色、被盖住、是插图透明的边，都只留看得见的那几段。页面点名要宠物站的（perch=preferred）照站
+        const onScreen = this.#edgeOnScreen(e, vp.height);
+        let segs = ink ? [] : walkableSegments(visible, e.layout, clip, p.borderRadius);
+        if (p.perch !== 'preferred') {
+          if (e.edges) segs = visibleSegments(segs, e.edges.top, e.layout.x);
+          else if (onScreen || !p.boxed) segs = [];
+          if (onScreen && !ink && !e.edges && e.edgesAt === 0) edgesPending = true;
+        }
+        // 整条上沿都看不见：插图的透明边照样不站、身子让开画出来的东西；只装着别的东西的底板等于不存在
+        const unseen = e.edges?.top.length === 0 && !ink && p.perch === 'normal';
+        // 点了名的除外：站不了，表演照样对着它演
+        const nothing = unseen && !this.#wasAsked(e) && ((p.semantic === 'text' && p.hostCue === null && p.materialSource !== 'declared') || e.foot);
+        // 吸在窗口底边的条（sticky 的加购条、保存条）和 fixed 的一样：它的上沿能站，不当成被自己盖住
+        const own = e.sticky && e.layout.y > vp.height / 2;
+        if (!e.fixed) segs = uncovered(segs, ink ? ink.rect.y : e.layout.y, own ? covers.filter((c) => c.of !== e) : covers);
+        // 自己没画两侧的（只有顶上一道线的分节）没有墙：量到的是里面贴着边的卡片，那张卡片另有它自己的墙
+        const walled = p.climbable && p.drawn?.sides !== false;
+        const sides = e.edges ?? { left: p.boxed && !onScreen, right: p.boxed && !onScreen };
+        const climbLeft = !nothing && walled && sides.left && !e.fixed && e.layout.x >= clip.x && e.layout.x <= clip.x + clip.width;
+        const climbRight = !nothing && walled && sides.right && !e.fixed && e.layout.x + e.layout.width >= clip.x && e.layout.x + e.layout.width <= clip.x + clip.width;
+        if (e.foot) feet.add(e.id);
+        if (!nothing && shown.width > 0 && shown.height > 0) platforms.push({
           id: e.id,
           scrollParentId: e.scrollParent?.id ?? null,
-          rect: visible,
+          rect: shown,
           walkableSegments: segs,
           semantic: p.semantic,
           material: p.material,
@@ -649,25 +1071,56 @@ export class DomPerception implements PerceptionController {
           borderRadius: p.borderRadius,
           climbLeft,
           climbRight,
+          framed: ink === null,
+          ...(p.drawn && !(p.drawn.sides && p.drawn.bottom) ? { drawn: p.drawn } : {}),
+          ...(rects.length > (p.ink ? 1 : 0) ? { lines: rects } : {}),
           isFixed: e.fixed,
-          perch: p.perch,
+          perch: unseen && p.semantic === 'media' && !this.#isPhoto(e) ? 'never' : p.perch,
           effectOffset: this.#leases.effectOffset(e.id),
           hostCue: p.hostCue,
           domCapabilities: p.domCapabilities,
         });
-        if (climbLeft) walls.push({ side: 'left', x: e.layout.x, top: visible.y, bottom: visible.y + visible.height, platformId: e.id });
-        if (climbRight) walls.push({ side: 'right', x: e.layout.x + e.layout.width, top: visible.y, bottom: visible.y + visible.height, platformId: e.id });
+        if (shown.width > 0 && shown.height > 0 && isWords(p, shown)) words.push(...(rects.length > 0 ? rects : [shown]));
+        const bottom = visible.y + visible.height;
+        if (climbLeft) {
+          const top = e.fixed ? visible.y : belowCovers(e.layout.x, visible.y, bottom, covers);
+          if (top < bottom) walls.push({ side: 'left', x: e.layout.x, top, bottom, platformId: e.id });
+        }
+        if (climbRight) {
+          const x = e.layout.x + e.layout.width;
+          const top = e.fixed ? visible.y : belowCovers(x, visible.y, bottom, covers);
+          if (top < bottom) walls.push({ side: 'right', x, top, bottom, platformId: e.id });
+        }
       }
-      if (e.occluder && visible.width > 0 && visible.height > 0) {
+      if (e.bareText && visible.width > 0 && visible.height > 0) {
+        for (const q of e.bareText.flatMap((t) => inkRects(e.layout, t))) {
+          const t = intersect(q, clip);
+          if (t.width <= 0 || t.height <= 0) continue;
+          bareText.push(t);
+          words.push(t);
+        }
+      }
+      // 躲在后面探头的遮挡物也要看得见边，不然宠物是在一片空白后面凭空消失
+      if (e.occluder && visible.width > 0 && visible.height > 0 && (e.occluder.alwaysFront || (e.edges ? e.edges.top.length > 0 : !this.#edgeOnScreen(e, vp.height)))) {
         occluders.push({ id: e.id, scrollParentId: e.scrollParent?.id ?? null, rect: visible, borderRadius: e.occluder.borderRadius, zOrder: e.occluder.zOrder, alwaysFront: e.occluder.alwaysFront });
       }
-      if (e.avoid && e.avoid !== 'video' && visible.width > 0 && visible.height > 0) staticAvoid.push({ id: e.id, rect: visible, reason: e.avoid });
+      if (e.avoid && e.avoid !== 'video' && visible.width > 0 && visible.height > 0) staticAvoid.push({ id: e.id, rect: e.avoidCorner === null ? visible : cornerRect(visible, e.avoidCorner), reason: e.avoid });
+    }
+    // 下面紧接着另一块有框的东西：那道边已经是它的上沿了，不算两块
+    for (const [i, p] of platforms.entries()) {
+      if (!feet.has(p.id)) continue;
+      let segs = p.walkableSegments;
+      for (const q of platforms) {
+        if (q === p || q.walkableSegments.length === 0 || Math.abs(q.rect.y - p.rect.y) >= NESTED_TOP_SNAP_PX || (feet.has(q.id) && platforms.indexOf(q) > i)) continue;
+        for (const [a, b] of q.walkableSegments) segs = subtractSpan(segs, a, b, MIN_SEGMENT_PX);
+      }
+      if (segs !== p.walkableSegments) platforms[i] = { ...p, walkableSegments: segs };
     }
     platforms.push({
       id: GROUND,
       scrollParentId: null,
-      rect: { x: 0, y: vp.height, width: vp.width, height: 0 },
-      walkableSegments: groundSegments(vp, staticAvoid),
+      rect: { x: seen.x, y: seen.y + seen.height, width: seen.width, height: 0 },
+      walkableSegments: groundSegments(seen, staticAvoid, words),
       semantic: 'edge',
       material: 'ground',
       materialSource: 'inferred',
@@ -682,17 +1135,20 @@ export class DomPerception implements PerceptionController {
       domCapabilities: { canComposite: false, canClip: false, canLiftGlyph: false, liftRegion: null },
     });
     this.#staticAvoid = staticAvoid;
+    if (edgesPending) this.#idle.schedule();
     const scrollContainers = [...this.#scrollers.values()].map((s) => ({ id: s.id, parentId: s.parent?.id ?? null, clipRect: s.clip, scrollLeft: s.scrollLeft, scrollTop: s.scrollTop }));
     return {
       frameId: this.#frameId,
       timestamp: nowMs,
       routeEpoch: this.#routeEpoch,
+      scrollY: this.#winY,
       viewport,
       scrollContainers,
       platforms,
       walls,
       occluders: occluders.sort((a, b) => a.zOrder - b.zOrder),
       avoidZones: this.#avoidZones(signals.activeMediaPlaying),
+      bareText,
       signals,
     };
   }
@@ -737,17 +1193,54 @@ export function createPerception(deps: PerceptionDeps, env: PerceptionEnv = { wi
   return new DomPerception(deps, env);
 }
 
+/** 重画前后换了数字、换了行，框会宽一点高一点：盖住的地方有这么多是同一处，就还是同一块 */
+const SAME_PLACE = 0.6;
+
+/** 两块有多少在同一个地方（交集占并集，0–1）；上沿不在一条线上的不算，宠物是站在上沿的 */
+function samePlace({ layout: a }: Entity, { layout: b }: Entity): number {
+  if (Math.abs(a.y - b.y) > 1) return 0;
+  const shared = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.min(a.height, b.height);
+  return shared / (a.width * a.height + b.width * b.height - shared);
+}
+
+function sameEdges(a: VisibleEdges | null, b: VisibleEdges): boolean {
+  return a !== null && a.left === b.left && a.right === b.right && a.top.length === b.top.length && a.top.every((t, i) => t[0] === b.top[i]?.[0] && t[1] === b.top[i][1]);
+}
+
+/** 要核对边的：照元素框算的台面，躲在后面探头的遮挡物 */
+function hasEdges(e: Entity): boolean {
+  return (e.platform !== null && e.platform.ink === null) || (e.occluder !== null && !e.occluder.alwaysFront);
+}
+
+/** 控件高过这个就是整块面板（表单、工具条），不按“一行字”算 */
+const WORD_CONTROL_MAX_PX = 80;
+
+/** 宠物站在旁边、身子压上去就挡住内容的台面：字（无外框文字块）、标题、代码、按钮；perch: never 的不算（页面声明了不当台面） */
+function isWords(p: { readonly semantic: PageSnapshot['platforms'][number]['semantic']; readonly perch: string; readonly ink: unknown }, rect: Rect2D): boolean {
+  if (p.perch === 'never') return false;
+  if (p.semantic === 'heading' || p.semantic === 'code') return true;
+  if (p.semantic === 'control') return rect.height <= WORD_CONTROL_MAX_PX;
+  return p.semantic === 'text' && p.ink !== null;
+}
+
 /**
- * 视口底边地面的可走区段：留白区（keepClear）伸到底边往上 GROUND_KEEP_CLEAR_BAND_PX 以内的，地面在它正下方断开，
- * 剩下窄于 GROUND_MIN_SEGMENT_PX 的碎段也去掉。一段都不剩时地面不能站，宠物等有台面进入视口再回来。
+ * 视口底边地面的可走区段。视口底边本身什么也没画，宠物站在那儿只是“站在窗口下沿”：
+ * 底边往上 GROUND_KEEP_CLEAR_BAND_PX 以内有留白区（keepClear）或字、标题、按钮、代码时，地面在它正下方断开，
+ * 否则宠物沿底边走就压在内容前面。剩下窄于 GROUND_MIN_SEGMENT_PX 的碎段也去掉。
+ * 一段都不剩时地面不能站，宠物等有台面进入视口再回来。
  */
-export function groundSegments(vp: { readonly width: number; readonly height: number }, avoid: ReadonlyArray<{ readonly rect: Rect2D; readonly reason: PageSnapshot['avoidZones'][number]['reason'] }>): Array<[number, number]> {
-  let segs: Array<[number, number]> = [[0, vp.width]];
-  for (const z of avoid) {
-    if (z.reason !== 'keepClear') continue;
-    if (z.rect.y > vp.height || z.rect.y + z.rect.height < vp.height - GROUND_KEEP_CLEAR_BAND_PX) continue;
-    const x0 = z.rect.x;
-    const x1 = z.rect.x + z.rect.width;
+export function groundSegments(
+  vp: { readonly x?: number; readonly y?: number; readonly width: number; readonly height: number },
+  avoid: ReadonlyArray<{ readonly rect: Rect2D; readonly reason: PageSnapshot['avoidZones'][number]['reason'] }>,
+  words: ReadonlyArray<Rect2D> = [],
+): Array<[number, number]> {
+  const left = vp.x ?? 0;
+  const bottom = (vp.y ?? 0) + vp.height;
+  let segs: Array<[number, number]> = [[left, left + vp.width]];
+  const cut = (r: Rect2D, peek = 0): void => {
+    if (r.y > bottom - peek || r.y + r.height < bottom - GROUND_KEEP_CLEAR_BAND_PX) return;
+    const x0 = r.x;
+    const x1 = r.x + r.width;
     const next: Array<[number, number]> = [];
     for (const [a, b] of segs) {
       if (x1 <= a || x0 >= b) {
@@ -758,6 +1251,41 @@ export function groundSegments(vp: { readonly width: number; readonly height: nu
       if (x1 < b) next.push([x1, b]);
     }
     segs = next;
-  }
+  };
+  for (const z of avoid) if (z.reason === 'keepClear') cut(z.rect);
+  for (const r of words) cut(r, PEEKING_WORD_PX);
   return segs.filter(([a, b]) => b - a >= GROUND_MIN_SEGMENT_PX);
+}
+
+/** 会挪动盒子的过渡属性；动画结束事件不说动了哪些属性，一律当作挪动过 */
+const BOX_PROPERTY = /^(transform|translate|rotate|scale|top|left|right|bottom|inset|margin|padding|width|height|font-size|line-height|letter-spacing)/;
+
+/** 会让东西出现、消失、变实变透的过渡属性 */
+const LOOK_PROPERTY = /^(opacity|visibility|display|filter|background|clip-path)/;
+
+function changes(e: Event, what: RegExp): boolean {
+  const prop = (e as Partial<TransitionEvent>).propertyName;
+  return typeof prop !== 'string' || what.test(prop);
+}
+
+/** 顶边落在吸顶页头里、或紧贴在它下面（宠物站上去身子就伸进页头）的那几段不能站 */
+const COVER_ROOM_PX = 40;
+
+/** 墙也一样：被吸顶页头盖住（连同下面那一截）的部分不能爬，否则宠物爬进页头底下再掉下来 */
+function belowCovers(x: number, top: number, bottom: number, covers: ReadonlyArray<Rect2D>): number {
+  let t = top;
+  for (const c of covers) {
+    if (x < c.x || x > c.x + c.width || c.y > bottom || t > c.y + c.height + COVER_ROOM_PX) continue;
+    t = Math.max(t, c.y + c.height + COVER_ROOM_PX);
+  }
+  return t;
+}
+
+function uncovered(segs: Array<readonly [number, number]>, top: number, covers: ReadonlyArray<Rect2D>): Array<readonly [number, number]> {
+  let out = segs;
+  for (const c of covers) {
+    if (top < c.y - 1 || top > c.y + c.height + COVER_ROOM_PX) continue;
+    out = subtractSpan(out, c.x, c.x + c.width, MIN_SEGMENT_PX);
+  }
+  return out;
 }

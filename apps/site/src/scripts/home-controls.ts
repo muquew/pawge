@@ -14,7 +14,6 @@ export function startControls(): void {
   for (const b of petBoxes) b.checked = prefs.pets.includes(b.value as SitePetName);
   if (effects) effects.value = prefs.domEffects;
   if (muted) muted.checked = prefs.muted;
-  form.hidden = false;
   form.addEventListener('submit', (e) => {
     e.preventDefault();
   });
@@ -35,6 +34,8 @@ export function startControls(): void {
           return;
         }
         prefs = { ...prefs, pets: SITE_PET_NAMES.filter((n) => chosen.includes(n)) };
+        // Choosing pets here also ends a “Hide for now” from the pet menu
+        inst.setVisible(true);
         const slots = inst.getStatus().slots;
         for (const s of slots) if (!chosen.includes(s.petId as SitePetName)) await inst.removePet(s.slotId);
         for (const name of chosen) {

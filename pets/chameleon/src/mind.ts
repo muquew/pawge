@@ -5,7 +5,7 @@
  */
 import type { LocomotionSnapshot, MindAdapter, PageSnapshot } from '@pawge/contracts';
 import { LifeMind, skillHabitIntent, triggeredSkillIntent, type IntentDefinition } from '@pawge/kit-brain';
-import { CHAMELEON_CHARACTER, CHAMELEON_INTERESTS, CHAMELEON_PERSONALITY } from './character.js';
+import { CHAMELEON_CHARACTER, CHAMELEON_INTERESTS, CHAMELEON_PAINT_BOX, CHAMELEON_PERSONALITY } from './character.js';
 import { CHAMELEON_HABITS, CHAMELEON_REACTIONS } from './skills.js';
 
 /** Annoyance above this makes it want to hide */
@@ -24,6 +24,9 @@ export const HIDE_AND_PEEK: IntentDefinition = {
     return occ ? { type: 'peek', occluderId: occ.id, durationSec: 4 + ctx.random() * 5 } : null;
   },
   holdSec: () => 9,
+  // watching from behind a card is resting, for a chameleon; it picks a new card now and then, not every few seconds
+  kind: 'rest',
+  cooldownSec: 15,
 };
 
 /** Shy camouflage: poked a lot or flung about, it blends into the background (or just freezes). */
@@ -66,6 +69,7 @@ export function createChameleonMind(): MindAdapter {
     personality: CHAMELEON_PERSONALITY,
     schedule: 'balanced',
     heightPx: CHAMELEON_CHARACTER.heightPx,
+    paintBox: CHAMELEON_PAINT_BOX,
     interests: CHAMELEON_INTERESTS,
     intents: CHAMELEON_INTENTS,
     disableIntents: ['peekOccluder', 'performSignatureSkill'],

@@ -9,9 +9,10 @@ export const BASE_CSS = `
 .pawge-sandbox-proxies, .pawge-slot, .pawge-target-layer { position: absolute; inset: 0; pointer-events: none; }
 .pawge-slot > canvas { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }
 .pawge-target-layer[data-active] { pointer-events: auto; cursor: crosshair; }
-.pawge-target { position: absolute; box-sizing: border-box; border-radius: 8px; border: 2px dashed rgba(22, 19, 15, 0.85); background: rgba(255, 225, 74, 0.22); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
-.pawge-target[data-ok="false"] { border-color: rgba(128, 128, 128, 0.6); background: rgba(128, 128, 128, 0.12); box-shadow: none; cursor: not-allowed; }
-.pawge-target[data-current] { border-style: solid; background: rgba(255, 225, 74, 0.4); }
+.pawge-target { position: absolute; box-sizing: border-box; border-radius: 6px; outline: 2px dashed rgba(22, 19, 15, 0.6); outline-offset: 3px; background: rgba(255, 225, 74, 0.1); }
+.pawge-target[data-ok="false"] { outline: none; background: none; cursor: not-allowed; }
+.pawge-target[data-ok="true"]:hover, .pawge-target[data-current] { outline: 2.5px solid #16130f; background: rgba(255, 225, 74, 0.32); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.8); }
+.pawge-target[data-current][data-ok="false"] { outline-color: rgba(128, 128, 128, 0.8); background: rgba(128, 128, 128, 0.12); }
 .pawge-chrome-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
 .pawge-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 `;
@@ -25,8 +26,8 @@ export const BASE_CSS = `
  * and a filter would be re-rasterised on each move (costly in WebKit's software path).
  */
 export const CHROME_CSS = `
-.pawge-bubble, .pawge-menu, .pawge-listbox { --pw-bg: #fffdf8; --pw-ink: #16130f; --pw-ink-2: #6f675c; --pw-rule: rgba(22, 19, 15, 0.13); --pw-hover: rgba(22, 19, 15, 0.06); --pw-accent: #ffe14a; --pw-focus: #2a5bff; --pw-edge: #16130f; --pw-drop: #16130f; font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--pw-ink); background: var(--pw-bg); }
-.pawge-bubble[data-theme="dark"], .pawge-menu[data-theme="dark"], .pawge-listbox[data-theme="dark"] { --pw-bg: #1d1a16; --pw-ink: #f4f1ea; --pw-ink-2: #a9a195; --pw-rule: rgba(255, 255, 255, 0.14); --pw-hover: rgba(255, 255, 255, 0.08); --pw-focus: #8aa8ff; --pw-edge: #f4f1ea; --pw-drop: #000000; }
+.pawge-bubble, .pawge-menu, .pawge-pick-hint { --pw-bg: #fffdf8; --pw-ink: #16130f; --pw-ink-2: #6f675c; --pw-rule: rgba(22, 19, 15, 0.13); --pw-hover: rgba(22, 19, 15, 0.06); --pw-accent: #ffe14a; --pw-focus: #2a5bff; --pw-edge: #16130f; --pw-drop: #16130f; font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--pw-ink); background: var(--pw-bg); }
+.pawge-bubble[data-theme="dark"], .pawge-menu[data-theme="dark"], .pawge-pick-hint[data-theme="dark"] { --pw-bg: #1d1a16; --pw-ink: #f4f1ea; --pw-ink-2: #a9a195; --pw-rule: rgba(255, 255, 255, 0.14); --pw-hover: rgba(255, 255, 255, 0.08); --pw-focus: #8aa8ff; --pw-edge: #f4f1ea; --pw-drop: #000000; }
 .pawge-bubble { position: absolute; max-width: 240px; padding: 6px 11px 7px; border-radius: 10px; font-size: 13.5px; line-height: 1.4; font-weight: 600; letter-spacing: -0.005em; box-shadow: 0 0 0 1.5px var(--pw-edge), 2.5px 2.5px 0 1.5px var(--pw-drop); pointer-events: none; white-space: pre-wrap; text-wrap: pretty; overflow-wrap: anywhere; opacity: 0; transform: translateY(4px) scale(0.96); transform-origin: var(--tail-x, 50%) 100%; transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.9, 0.3, 1.3); }
 .pawge-bubble[data-shown] { opacity: 1; transform: none; }
 .pawge-bubble::before, .pawge-bubble-tail { content: ""; position: absolute; left: var(--tail-x, 50%); top: calc(100% - 2px); width: 28px; height: 26px; margin-left: -12px; }
@@ -34,30 +35,42 @@ export const CHROME_CSS = `
 .pawge-bubble-tail::before, .pawge-bubble-tail::after { content: ""; position: absolute; inset: 0; }
 .pawge-bubble-tail::before { background: var(--pw-edge); clip-path: polygon(2px 2px, 22px 2px, 22px 22px, 12px 15px, 2px 22px); }
 .pawge-bubble-tail::after { background: var(--pw-bg); clip-path: polygon(3.5px 0, 20.5px 0, 20.5px 19.1px, 12px 13.2px, 3.5px 19.1px); }
+.pawge-bubble[data-side]::before, .pawge-bubble[data-side] .pawge-bubble-tail { display: none; }
 .pawge-bubble-icon { margin-right: 5px; }
-.pawge-menu { position: absolute; min-width: 188px; padding: 6px; border-radius: 12px; font-size: 13.5px; line-height: 1.3; box-shadow: 0 0 0 1.5px var(--pw-edge), 4px 4px 0 1.5px var(--pw-drop); pointer-events: auto; outline: none; }
+.pawge-menu { position: absolute; box-sizing: border-box; min-width: 188px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 6px; border-radius: 12px; font-size: 13.5px; line-height: 1.3; box-shadow: 0 0 0 1.5px var(--pw-edge), 4px 4px 0 1.5px var(--pw-drop); pointer-events: auto; outline: none; }
 .pawge-menu[hidden] { display: none; }
 .pawge-menuitem { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 7px 10px; border-radius: 8px; cursor: default; position: relative; font-weight: 500; }
+@media (hover: none) { .pawge-menuitem { min-height: 44px; } }
 .pawge-menuitem:hover { background: var(--pw-accent); color: #16130f; }
 .pawge-menuitem:hover .pawge-menuitem-arrow { color: #16130f; }
 .pawge-menuitem:focus-visible { background: var(--pw-hover); box-shadow: inset 0 0 0 2px var(--pw-focus); }
 .pawge-menuitem[aria-disabled="true"] { color: var(--pw-ink-2); }
+.pawge-menuitem[data-back] { margin-bottom: 4px; font-weight: 700; }
 .pawge-menuitem-label { flex: 1; }
 .pawge-menuitem-check { width: 1em; text-align: center; }
 .pawge-menuitem-arrow { color: var(--pw-ink-2); }
 .pawge-menuitem-badge { width: 7px; height: 7px; border-radius: 50%; background: #d4412b; margin-inline-start: 6px; flex: none; }
 .pawge-menuitem-progress { position: absolute; left: 10px; right: 10px; bottom: 3px; height: 2px; border-radius: 1px; background: var(--pw-rule); }
 .pawge-menuitem-progress > span { display: block; height: 100%; border-radius: 1px; background: var(--pw-ink); }
-.pawge-listbox { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); max-height: 40%; overflow: auto; padding: 6px; border-radius: 12px; font-size: 13.5px; line-height: 1.3; box-shadow: 0 0 0 1.5px var(--pw-edge), 4px 4px 0 1.5px var(--pw-drop); pointer-events: auto; }
-.pawge-option { padding: 7px 10px; border-radius: 8px; }
-.pawge-option[aria-selected="true"] { background: var(--pw-accent); color: #16130f; }
-.pawge-option[aria-disabled="true"] { color: var(--pw-ink-2); }
+.pawge-pick-hint { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100% - 32px); box-sizing: border-box; padding: 9px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; line-height: 1.35; text-align: center; box-shadow: 0 0 0 1.5px var(--pw-edge), 3px 3px 0 1.5px var(--pw-drop); pointer-events: none; }
+.pawge-pick-hint[data-at="top"] { top: 24px; bottom: auto; }
+.pawge-listbox { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .pawge-bubble { transition: none; transform: none; } }
 @media (max-width: 600px) { .pawge-bubble { max-width: min(208px, calc(100vw - 40px)); padding: 5px 10px 6px; border-radius: 9px; font-size: 13px; } }
 `;
 
-function hostCss(zIndex: number): string {
-  return `:host { all: initial !important; display: block !important; position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; pointer-events: none !important; z-index: ${String(zIndex)} !important; contain: layout style !important; }`;
+/**
+ * 网页给根元素设的缩放（html { zoom: .9 }，按窗口宽度缩小整页的做法）：整页连同舞台一起被缩放，而元素位置、鼠标坐标、
+ * 滚动距离都是缩放之后的实际像素，照着画就再缩一次，宠物画到半空里、出了屏幕。舞台反着缩放回来，里面的 1px 就是屏幕上的 1px
+ */
+export function rootZoom(doc: Document): number {
+  const html = doc.documentElement;
+  const known = (html as { readonly currentCSSZoom?: number }).currentCSSZoom ?? parseFloat(doc.defaultView?.getComputedStyle(html).getPropertyValue('zoom') ?? '');
+  return known > 0 ? known : 1;
+}
+
+function hostCss(zIndex: number, zoom: number): string {
+  return `:host { all: initial !important;${zoom === 1 ? '' : ` zoom: ${String(1 / zoom)} !important;`} direction: ltr !important; display: block !important; position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; pointer-events: none !important; z-index: ${String(zIndex)} !important; contain: layout style !important; }`;
 }
 
 export interface StageDom {
@@ -69,6 +82,9 @@ export interface StageDom {
   readonly chromeLayer: HTMLElement;
   readonly liveEl: HTMLElement;
   setZIndex(z: number): void;
+  /** 根元素的缩放和舞台现在抵消的不一样了（rootZoom） */
+  zoomStale(): boolean;
+  syncZoom(): void;
   createSlotContainer(slotId: string): HTMLElement;
   destroy(): void;
 }
@@ -86,22 +102,35 @@ function supportsAdopted(doc: Document): boolean {
 }
 
 /**
+ * 这一下按在 el 里面吗。window 上听到的事件从 closed Shadow 里出来时，composedPath() 只剩宿主元素，看不见里面按的是谁
+ * （默认就是 closed；只认 composedPath 的话，按菜单项会被当成按在菜单外面），这时改问 Shadow 自己那一点上是什么
+ */
+export function pressedIn(el: Element, e: Event, x: number, y: number): boolean {
+  const path = e.composedPath();
+  if (path.includes(el)) return true;
+  const tree = el.getRootNode();
+  if (!('host' in tree) || path[0] !== (tree as ShadowRoot).host) return false;
+  return el.contains((tree as ShadowRoot).elementFromPoint(x, y));
+}
+
+/**
  * 构建舞台 DOM（蓝图 3.1 结构图）：<pawge-stage-host> → closed/open Shadow → viewport（代理体层、槽位、选目标层）+ 浮层层。
  * 样式优先 adoptedStyleSheets；不支持时在 Shadow 内回退为带 styleNonce 的 <style>。
  */
 export function buildStageDom(doc: Document, opts: { readonly zIndex: number; readonly shadowMode: 'closed' | 'open'; readonly styleNonce: string | null }): StageDom {
   const host = doc.createElement(STAGE_HOST_TAG);
   const root = host.attachShadow({ mode: opts.shadowMode });
-  let setZ: (z: number) => void;
+  let z = opts.zIndex;
+  let zoom = rootZoom(doc);
+  let apply: () => void;
   const view = doc.defaultView;
   if (view && supportsAdopted(doc)) {
     const hostSheet = new view.CSSStyleSheet();
-    hostSheet.replaceSync(hostCss(opts.zIndex));
     const base = new view.CSSStyleSheet();
     base.replaceSync(BASE_CSS + CHROME_CSS);
     root.adoptedStyleSheets = [hostSheet, base];
-    setZ = (z) => {
-      hostSheet.replaceSync(hostCss(z));
+    apply = () => {
+      hostSheet.replaceSync(hostCss(z, zoom));
     };
   } else {
     const hostStyle = doc.createElement('style');
@@ -110,13 +139,13 @@ export function buildStageDom(doc: Document, opts: { readonly zIndex: number; re
       hostStyle.nonce = opts.styleNonce;
       base.nonce = opts.styleNonce;
     }
-    hostStyle.textContent = hostCss(opts.zIndex);
     base.textContent = BASE_CSS + CHROME_CSS;
     root.append(hostStyle, base);
-    setZ = (z) => {
-      hostStyle.textContent = hostCss(z);
+    apply = () => {
+      hostStyle.textContent = hostCss(z, zoom);
     };
   }
+  apply();
 
   const div = (cls: string): HTMLElement => {
     const el = doc.createElement('div');
@@ -145,8 +174,14 @@ export function buildStageDom(doc: Document, opts: { readonly zIndex: number; re
     targetLayer,
     chromeLayer,
     liveEl,
-    setZIndex: (z) => {
-      setZ(z);
+    setZIndex: (next) => {
+      z = next;
+      apply();
+    },
+    zoomStale: () => rootZoom(doc) !== zoom,
+    syncZoom: () => {
+      zoom = rootZoom(doc);
+      apply();
     },
     createSlotContainer(slotId) {
       const slot = div('pawge-slot');

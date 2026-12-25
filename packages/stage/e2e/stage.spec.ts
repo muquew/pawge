@@ -74,6 +74,47 @@ test.describe('触屏仲裁（蓝图 3.3）', () => {
     await swipe(800, 600, 200);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(50);
   });
+
+  test('选目标时点中底下是链接的框：选中它，链接不被点开；滚动时框跟着内容走', async ({ page }) => {
+    await openFixture(page);
+    await page.evaluate(() => {
+      const a = document.createElement('a');
+      a.id = 'link';
+      a.href = '#gone';
+      a.textContent = 'A link to pick';
+      a.style.cssText = 'position:absolute;left:300px;top:500px;width:160px;height:40px';
+      document.body.append(a);
+      Object.assign(window, { picked: undefined });
+      void window.__pawge.stage.pickTarget([{ id: 'link' as never, rect: { x: 300, y: 500, width: 160, height: 40 }, ok: true }], { timeoutMs: 20_000, signal: new AbortController().signal }).then((id) => Object.assign(window, { picked: id }));
+      window.scrollTo(0, 200);
+    });
+    const box = page.locator('.pawge-target');
+    await expect.poll(async () => (await box.boundingBox())?.y).toBe(300);
+    await page.touchscreen.tap(380, 320);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { picked?: string }).picked)).toBe('link');
+    // 补发的 click 晚一点才来
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => location.hash)).toBe('');
+  });
+
+  test('选目标的提示不盖着能选的框：下方有框就挪到上方，上下都有就还在下方', async ({ page }) => {
+    await openFixture(page);
+    const tipTop = (frames: ReadonlyArray<{ readonly y: number; readonly height: number }>): Promise<number> =>
+      page.evaluate(async (list) => {
+        const ac = new AbortController();
+        const done = window.__pawge.stage.pickTarget(list.map((f, i) => ({ id: `t${String(i)}` as never, rect: { x: 0, width: window.innerWidth, ...f }, ok: true as const })), { timeoutMs: 20_000, signal: ac.signal, hint: 'Pick a spot' });
+        const host = document.querySelector('pawge-stage-host');
+        const top = host?.shadowRoot?.querySelector('.pawge-pick-hint')?.getBoundingClientRect().top ?? -1;
+        ac.abort();
+        await done;
+        return top;
+      }, frames);
+    const height = await page.evaluate(() => window.innerHeight);
+    const usual = await tipTop([{ y: 200, height: 60 }]);
+    expect(usual).toBeGreaterThan(height / 2);
+    expect(await tipTop([{ y: height - 160, height: 150 }])).toBeLessThan(100);
+    expect(await tipTop([{ y: 0, height }])).toBe(usual);
+  });
 });
 
 test.describe('画布、帧率与 CSP（蓝图 3.1、3.4、11.4）', () => {
@@ -85,6 +126,39 @@ test.describe('画布、帧率与 CSP（蓝图 3.1、3.4、11.4）', () => {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 700, deviceScaleFactor: 2, mobile: false });
     await expect.poll(() => page.evaluate(() => window.__pawge.log.some((e) => e.type === 'viewport' && e['dpr'] === 2))).toBe(true);
     await expect.poll(async () => (await page.evaluate(() => window.__pawge.bodyCanvas()))?.width).toBe((before?.width ?? 0) * 2);
+  });
+
+  test('网页给根元素设了缩放（html { zoom }），中途又改：舞台照样铺满窗口，画在哪儿就在哪儿，不跟着再缩一次', async ({ page }) => {
+    await openFixture(page);
+    const at = (): Promise<number[]> =>
+      page.evaluate(() => {
+        const layer = document.querySelector('pawge-stage-host')?.shadowRoot?.querySelector('.pawge-viewport');
+        if (!layer) throw new Error('no stage');
+        const dot = document.createElement('div');
+        dot.style.cssText = 'position:absolute;left:300px;top:200px;width:50px;height:40px';
+        layer.append(dot);
+        const all = [layer, dot].flatMap((el) => {
+          const r = el.getBoundingClientRect();
+          return [r.x, r.y, r.width, r.height].map((v) => Math.round(v));
+        });
+        dot.remove();
+        return all;
+      });
+    const right = await at();
+    expect(right.slice(4)).toEqual([300, 200, 50, 40]);
+    for (const zoom of ['0.8', '1.25', '1']) {
+      await page.evaluate((z) => {
+        document.documentElement.style.setProperty('zoom', z);
+      }, zoom);
+      await expect.poll(at, { message: `zoom ${zoom}` }).toEqual(right);
+    }
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('zoom', '0.8');
+    });
+    await expect.poll(at).toEqual(right);
+    // 按在画出来的宠物身上还是按得中
+    await page.mouse.click(PET.x, PET.y);
+    await expect.poll(() => logTypes(page)).toContain('tap');
   });
 
   test('setVisible(false) 后零 rAF，恢复后继续', async ({ page }) => {
@@ -123,5 +197,20 @@ test.describe('画布、帧率与 CSP（蓝图 3.1、3.4、11.4）', () => {
     await openFixture(page);
     await page.keyboard.press('Alt+Shift+KeyP');
     await expect.poll(() => logTypes(page)).toContain('hotkey');
+  });
+
+  test('从右往左写的网页：中文、英文的气泡句号照样在句末（气泡不跟着网页的方向）', async ({ page }) => {
+    await openFixture(page);
+    const dirs = await page.evaluate(() => {
+      document.documentElement.dir = 'rtl';
+      const show = (text: string): string => {
+        window.__pawge.stage.showBubble({ slotId: 'slot-0', anchorX: 300, anchorY: 250, text, theme: 'light', durationMs: 0 }, []);
+        const host = document.querySelector('pawge-stage-host');
+        const el = [...(host?.shadowRoot?.querySelectorAll('.pawge-bubble') ?? [])].at(-1);
+        return el ? getComputedStyle(el).direction : 'none';
+      };
+      return [show('Hello there.'), show('记住这一页。'), show('مرحبا.')];
+    });
+    expect(dirs).toEqual(['ltr', 'ltr', 'rtl']);
   });
 });

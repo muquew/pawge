@@ -25,6 +25,21 @@ export interface MotionParams {
   readonly offscreenReturnSec: number;
   /** 步行 / 奔跑的自动选择阈值：导航直线距离超过它就跑（设成 Infinity 则只在指令要求时跑） */
   readonly runDistancePx: number;
+  /**
+   * 视口左右两边算不算平常的路。视口边上什么也没画，在真实页面上贴着它爬像是扒着空气：
+   * 官方宠物关掉，只爬元素自己看得见的侧边（底色、描边）；别无他路时（落在视口底边、页面内容够不着）从屏幕侧边走出去、再从顶上落到目标台面。
+   */
+  readonly climbViewportWalls: boolean;
+  /**
+   * 页面一下跳了老远（滚轮、翻页键、页内链接）、把它站的台面连同它一起带出画面时：留在原来的屏幕位置上往下掉（true），
+   * 还是跟着台面出画、由离屏回归把它落回来（false）
+   */
+  readonly dropOnJumpScroll: boolean;
+  /**
+   * 页面还在滚（台面这么多秒内还在动）时，站着的宠物跟着脚下的台面走（像站在纸上），不往下掉、不提前跳开；
+   * 滚停了再看要不要挪回画面。被带出画的从屏幕边跳回来。0 = 不等，台面一被带走就处理（dropOnJumpScroll 等照旧）
+   */
+  readonly scrollSettleSec: number;
 }
 
 export const MOTION_PARAMS: MotionParams = {
@@ -41,8 +56,11 @@ export const MOTION_PARAMS: MotionParams = {
   dragSwingGain: 0.00045,
   dragSwingMaxRad: 0.66,
   peerSpacingPx: 72,
-  offscreenReturnSec: 2.5,
+  offscreenReturnSec: 0.8,
+  climbViewportWalls: true,
   runDistancePx: 400,
+  dropOnJumpScroll: true,
+  scrollSettleSec: 0.25,
 };
 
 /** 固定物理子步（蓝图 8.3）：内核已把 dt 钳制到 ≤ 1/15s，故单帧至多 8 子步 */

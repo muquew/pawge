@@ -16,6 +16,14 @@ export interface PluckOptions {
   readonly juggles?: number | undefined;
   /** 接字点（视口坐标，每帧取值）；缺省为宠物头顶 */
   readonly catchAt?: (() => Point2D) | undefined;
+  /**
+   * 先被拽到接字点（舌头卷回来）用的秒数：这段时间里字从原位直直地被拉到接字点，每帧把字的位置交给 onPull
+   * （舌尖跟着字走），到了再颠。缺省 0：字自己蹦起来再落到接字点上
+   */
+  readonly pullSec?: number | undefined;
+  readonly onPull?: ((p: Point2D) => void) | undefined;
+  /** 颠完送回原位的每一帧：字的位置与进度 k（0→1）。舌头可以跟着把字推回去，字不自己飘回去 */
+  readonly onReturn?: ((p: Point2D, k: number) => void) | undefined;
 }
 
 export const GLYPH_GRAVITY = 1500;
@@ -48,10 +56,17 @@ export class PhysicalGlyphToy {
       }
       return this.#sparkle(id);
     }
-    return this.#juggle(lease, Math.round(clamp(o.juggles ?? 3, 1, 8)), o.catchAt ?? (() => fx.head()));
+    return this.#juggle(lease, Math.round(clamp(o.juggles ?? 3, 1, 8)), o.catchAt ?? (() => fx.head()), Math.max(0, o.pullSec ?? 0), o.onPull, o.onReturn);
   }
 
-  async #juggle(lease: GlyphLease, juggles: number, catchAt: () => Point2D): Promise<EffectOutcome> {
+  async #juggle(
+    lease: GlyphLease,
+    juggles: number,
+    catchAt: () => Point2D,
+    pullSec = 0,
+    onPull?: (p: Point2D) => void,
+    onReturn?: (p: Point2D, k: number) => void,
+  ): Promise<EffectOutcome> {
     const fx = this.#fx;
     const o0 = lease.getCurrentOriginRect();
     if (!o0) {
@@ -61,6 +76,8 @@ export class PhysicalGlyphToy {
     const size = { w: o0.width, h: o0.height };
     const start = center(o0);
     const state = { x: start.x, y: start.y, vx: 0, vy: GLYPH_POP_VY * 0.8, rot: 0, vr: 0, scale: 1 };
+    // 被舌头拽过来的那一段（pullSec）：从原位直直地被拉到接字点，越拉越快；到了轻轻往上一抛，接着颠
+    let pullT = pullSec > 0 ? 0 : -1;
     let bounces = 0;
     let returnFrom: Point2D | null = null;
     let returnT = 0;
@@ -81,6 +98,23 @@ export class PhysicalGlyphToy {
       if (!lease.active) return false; // 用户触碰、复制或宿主改写：字已当帧复原
       const origin = lease.getCurrentOriginRect();
       if (!origin) return false;
+      if (pullT >= 0) {
+        pullT += dt;
+        const u = Math.min(1, pullT / pullSec);
+        const head = catchAt();
+        const k = u * u;
+        state.x = start.x + (head.x - start.x) * k;
+        state.y = start.y + (head.y - size.h / 2 - start.y) * k;
+        state.rot = -0.5 * Math.sin(Math.PI * u);
+        onPull?.({ x: state.x, y: state.y });
+        if (u >= 1) {
+          pullT = -1;
+          state.vx = 0;
+          state.vy = GLYPH_POP_VY * 0.7;
+          state.vr = 4;
+        }
+        return true;
+      }
       if (returnFrom === null) {
         const head = catchAt();
         // 宠物追着字块挪头：水平方向轻微吸向头顶
@@ -124,8 +158,10 @@ export class PhysicalGlyphToy {
         state.rot = 0;
         state.scale = 1;
         st.done = true;
+        onReturn?.({ x: state.x, y: state.y }, 1);
         return false;
       }
+      onReturn?.({ x: state.x, y: state.y }, k);
       return true;
     });
     // 像素对齐的那一帧已画出，下一帧释放隐字：原字在原位重新显示

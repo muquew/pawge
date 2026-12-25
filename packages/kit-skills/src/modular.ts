@@ -2,9 +2,10 @@
  * createModularPet（蓝图 2.2、1.4 第 4 步、8.5）：把 Puppet ⊥ Locomotion ⊥ Mind ⊥ RenderPipeline 与技能组粘合为标准 PetModule。
  * 每帧内部顺序：应用安全裁决 → Mind → SkillCoroutine → Locomotion（120Hz 子步由运动件自理）→ RenderPipeline 分层合成。
  */
-import { bubbleAnchor } from './bubble.js';
+import { bubbleAnchor, crowdedAbove } from './bubble.js';
 import type {
   BrainDecision,
+  EntityId,
   LocomotionAdapter,
   LocomotionSnapshot,
   MindAdapter,
@@ -28,6 +29,7 @@ import type {
 import { withKitLocales } from './locales.js';
 import { resolveExpression, resolvePose } from './pose.js';
 import { SkillRunner, type SkillLifecycle } from './runner.js';
+import { standsNear } from './stand.js';
 
 type MindOut = ReturnType<MindAdapter['step']>;
 
@@ -49,11 +51,25 @@ export const THROWN_DIZZY_LINE = 'line.thrown.dizzy';
 export const PRIVACY_COVER_LINE = 'line.privacy.cover';
 export const ROAM_LEAVE_LINE = 'line.roam.leave';
 export const HINT_FIRST_LINE = 'line.hint.first';
-/** 窄屏（手机）上的操作提示：没有右键可讲，改说长按（与内核 onboarding.hintTouch 同一道 600px 门槛） */
+/** 手机、平板上的操作提示：没有右键可讲，改说长按（与内核 onboarding.hintTouch 同样判断：用手指点的，或者窄于 600px） */
 export const HINT_FIRST_TOUCH_LINE = 'line.hint.firstTouch';
 const HINT_NARROW_PX = 600;
+/** 操作提示要说的时候头顶上挤满了字（气泡挪到哪儿都压字）：隔这么久再看一次，总共最多等这么久，还是没空地方就不说了 */
+const HINT_RETRY_SEC = 2;
+const HINT_GIVE_UP_SEC = 40;
+/** 睡下时离台面两头至少这么远（身高的倍数）：整个身子都在台面里 */
+const SLEEP_INSIDE = 0.5;
+/** “过来”：离那一点最近的几块台面挨个试，都上不去就在脚下这块上走过去 */
+const COME_TRIES = 6;
+/** 离最近的那一处这么近就算已经到了 */
+const COME_THERE_PX = 16;
+/** 叫过来了先陪这么几秒，不转身就去忙自己的（大脑的走动、技能、睡觉都先放一放）；路上最多等它这么久 */
+const COME_STAY_SEC = 5;
+const COME_WAIT_SEC = 12;
 /** 初次招呼之后多久说操作提示（秒） */
 export const HINT_AFTER_HELLO_SEC = 4;
+/** 技能演着、刚演完这几秒里不插操作提示：不然演示中途冒出“右键点我”，像在抢戏 */
+export const HINT_AFTER_SKILL_SEC = 4;
 /** 大脑决策能打断正在进行的技能的最低紧急度：P0–P2（手势反馈、同伴社交、hostCue）可以，P3 的日常决策不行（蓝图 8.4、实施计划 G15） */
 export const SKILL_INTERRUPT_PRIORITY = 2;
 
@@ -74,7 +90,11 @@ export class ModularPet implements PetModule {
   #world: PetWorld | null = null;
   #ls: LocomotionSnapshot | null = null;
   #mindOut: MindOut | null = null;
-  #pose: { pose: string; expression: string | null; remaining: number } | null = null;
+  #pose: { pose: string; expression: string | null; remaining: number; asleep?: boolean } | null = null;
+  /** 眼下的睡姿是照着哪儿挑的 */
+  #bed: { readonly id: EntityId | null; readonly x: number } | null = null;
+  /** 刚被叫过来，还陪多久（秒）、路上还等多久；null 表示没有 */
+  #company: { stay: number; wait: number } | null = null;
   #peekTimer = 0;
   #landTimer = 0;
   #wasAirborne = false;
@@ -86,6 +106,9 @@ export class ModularPet implements PetModule {
   #lastMode: SafetyMode = 'normal';
   #wasRoaming = false;
   #hintIn: number | null = null;
+  #hintWaited = 0;
+  /** 离上一次技能演完过了多久（演着时为 0） */
+  #sinceSkill = Infinity;
   #unsubscribeFlush: (() => void) | null = null;
   readonly #skillEvents: Array<{ skillId: string; stage: SkillLifecycle }> = [];
   #planTimer = 0;
@@ -178,18 +201,34 @@ export class ModularPet implements PetModule {
     const decision = mind.decision ?? planned;
     // 访客点名要的技能只让拎起、点别的打断：问好、同伴社交这些大脑决策等它演完，台词也先不插嘴
     const running = this.#runner.active;
+    this.#sinceSkill = running !== null ? 0 : this.#sinceSkill + dt;
     const performingForUser = running?.origin === 'user';
-    if (decision && !blocked && !performingForUser) {
+    let applied = false;
+    // 刚被叫过来：到了先陪几秒
+    if (this.#company) {
+      if (prev.inTransit || prev.stance !== 'grounded') this.#company.wait -= dt;
+      else this.#company.stay -= dt;
+      if (this.#company.wait <= 0 || this.#company.stay <= 0 || performingForUser || blocked) this.#company = null;
+    }
+    const staying = this.#company !== null && decision?.type !== 'pose';
+    if (decision && !blocked && !performingForUser && !staying) {
       if (running === null || mind.interruptPriority <= SKILL_INTERRUPT_PRIORITY) {
         if (running !== null && decision.type !== 'castSkill') this.#runner.abort();
         this.#apply(decision, snapshot, prev);
+        applied = true;
       }
     }
+    // 大脑决定睡下、这一帧却没采纳（正在给访客演、被拎着）：叫它别当自己睡着了。
+    // 不然演完它以为自己在睡，身子却站着，闭着眼走来走去
+    if (decision?.type === 'sleep' && !applied) this.#mind.wake?.();
     this.#schedulePlan(dt, snapshot, prev);
     // 大脑想说的台词与微音效（G15）：词典里没有的键静默忽略，音效经 AudioBus 的静音礼仪
     if (mind.say && !performingForUser && this.#hasLine(mind.say.key)) {
-      this.#say(world, mind.say.key, mind.say.durationMs);
-      if (mind.say.key === 'line.hello.first' && this.#hasLine(HINT_FIRST_LINE)) this.#hintIn = HINT_AFTER_HELLO_SEC;
+      this.#say(world, mind.say.key, mind.say.durationMs, true);
+      if (mind.say.key === 'line.hello.first' && this.#hasLine(HINT_FIRST_LINE)) {
+        this.#hintIn = HINT_AFTER_HELLO_SEC;
+        this.#hintWaited = 0;
+      }
     }
     this.#conventionLines(dt, world, safety.mode, (prev.roam ?? null) !== null);
     if (mind.sound) world.audio.playPreset(mind.sound, this.#config.voice ?? {});
@@ -212,7 +251,9 @@ export class ModularPet implements PetModule {
     }
     if (this.#pose) {
       this.#pose.remaining -= dt;
-      if (this.#pose.remaining <= 0) this.#pose = null;
+      // 睡姿睡多久摆多久：到点就收的话，后半夜成了闭着眼站着
+      if (this.#pose.asleep ? !this.#sleeping : this.#pose.remaining <= 0) this.#pose = null;
+      else if (this.#pose.asleep) this.#resettle(snapshot, ls);
     }
 
     // 5. 姿态解析与合成
@@ -247,7 +288,7 @@ export class ModularPet implements PetModule {
       world.requestFrameRate(rate);
     }
     const stance: PetStance = this.#sleeping && ls.stance === 'grounded' ? 'sleeping' : ls.stance;
-    const base = { action: pose, expression, stance, anchorPlatformId: ls.anchorPlatformId, intent: this.#intent, x: ls.x, y: ls.y, facing: ls.facing, safetyAck: safety.mode };
+    const base = { action: pose, expression, stance, anchorPlatformId: ls.anchorPlatformId, intent: this.#intent, x: ls.x, y: ls.y, facing: ls.facing, holding: ls.holding ?? null, safetyAck: safety.mode };
     const events = this.#skillEvents.splice(0);
     if (events.length === 0) world.emitState(base);
     else for (const e of events) world.emitState({ ...base, skillEvent: e });
@@ -298,7 +339,7 @@ export class ModularPet implements PetModule {
       case 'throwRelease':
         this.#loco.releaseDrag(event.vx, event.vy);
         // 约定台词键：宠物词典里有 line.thrown.dizzy 时，被用力抛出会晕乎乎地说一句
-        if (Math.hypot(event.vx, event.vy) > THROWN_DIZZY_SPEED && this.#hasLine(THROWN_DIZZY_LINE)) this.#say(world, THROWN_DIZZY_LINE, 1800);
+        if (Math.hypot(event.vx, event.vy) > THROWN_DIZZY_SPEED && this.#hasLine(THROWN_DIZZY_LINE)) this.#say(world, THROWN_DIZZY_LINE, 1800, true);
         break;
       default:
         break;
@@ -312,13 +353,21 @@ export class ModularPet implements PetModule {
       case 'goToPoint':
         this.#intent = 'director';
         this.#runner.abort();
-        return this.#loco.moveToPoint(cmd.x);
+        this.#freshen(world);
+        this.#company = { stay: COME_STAY_SEC, wait: COME_WAIT_SEC };
+        return this.#comeTo(cmd, world);
       case 'goToPlatform':
+        this.#company = null;
         this.#intent = 'director';
         this.#runner.abort();
+        this.#freshen(world);
         return this.#loco.navigateToPlatform(cmd.targetId);
       case 'castSkill': {
+        // 睡着时被点名：先醒过来。不然一路闭着眼走过去（睡脸），技能的姿势之间还会躺回睡姿
+        if (this.#sleeping || this.#pose?.expression === 'sleepy') this.#pose = null;
         this.#sleeping = false;
+        this.#mind.wake?.();
+        this.#freshen(world);
         const outcome = this.#runner.cast({ skillId: cmd.skillId, targetId: cmd.targetId ?? null, origin: cmd.origin }, world, world.getSnapshot(), ls);
         return outcome !== 'rejected';
       }
@@ -336,6 +385,40 @@ export class ModularPet implements PetModule {
       case 'roamEnter':
         return this.#roamEnter(cmd.handoff, world);
     }
+  }
+
+  /**
+   * 到这一点跟前：去离它最近、站得下的地方（在它上下老远的地方光是横着走，等于没过来）。已经在最近的那一处了，
+   * 就原地跳一下，让人知道它听见了。睡着的先醒过来，不闭着眼走
+   */
+  #comeTo(at: { readonly x: number; readonly y: number }, world: PetWorld): boolean {
+    if (this.#sleeping || this.#pose?.expression === 'sleepy') this.#pose = null;
+    this.#sleeping = false;
+    this.#mind.wake?.(true);
+    const here = this.#loco.getState();
+    const clear = this.#loco.clearGround?.() ?? null;
+    const ground = clear ?? world.getSnapshot();
+    for (const stand of standsNear(ground, world.viewport.visible, at).slice(0, COME_TRIES)) {
+      if (stand.id === here.anchorPlatformId) {
+        const r = ground.platforms.find((p) => p.id === stand.id)?.rect;
+        const x = clear && r ? r.x + r.width * (stand.anchorRatio ?? 0.5) : at.x;
+        if (Math.abs(x - here.x) > COME_THERE_PX * world.viewport.scale && Math.abs(x - at.x) < Math.abs(here.x - at.x)) return this.#loco.moveToPoint(x, { speed: 'run' });
+        // 正要去别处、路过这儿：就停在这儿，原来要去的地方不去了
+        if (here.inTransit) return this.#loco.moveToPoint(here.x);
+        if (here.stance === 'grounded') this.#loco.hop();
+        return true;
+      }
+      if (this.#loco.navigateToPlatform(stand.id, { anchorRatio: stand.anchorRatio, speed: 'run' })) return true;
+    }
+    return this.#loco.moveToPoint(at.x, { speed: 'run' });
+  }
+
+  /**
+   * 站长、访客点名要去的元素常常是刚出现的（演示卡片刚打开，感知这一刻才认得它）：运动层手里还是上一帧的快照，
+   * 先把这一刻的快照交给它（零时长的一步，不推进），它才认得目标、规划得出路线
+   */
+  #freshen(world: PetWorld): void {
+    this.#ls = this.#loco.step(0, world.getSnapshot(), world.getPeers(), world.viewport);
   }
 
   getSkills(): ReadonlyArray<PetSkillMeta> {
@@ -407,14 +490,27 @@ export class ModularPet implements PetModule {
   #conventionLines(dt: number, world: PetWorld, mode: SafetyMode, roaming: boolean): void {
     if (mode === 'avertGaze' && this.#lastMode !== 'avertGaze' && this.#hasLine(PRIVACY_COVER_LINE)) this.#say(world, PRIVACY_COVER_LINE, 2000);
     this.#lastMode = mode;
-    if (roaming && !this.#wasRoaming && this.#hasLine(ROAM_LEAVE_LINE)) this.#say(world, ROAM_LEAVE_LINE, 2000);
+    if (roaming && !this.#wasRoaming && this.#hasLine(ROAM_LEAVE_LINE)) this.#say(world, ROAM_LEAVE_LINE, 2000, true);
     this.#wasRoaming = roaming;
     if (this.#hintIn !== null) {
       this.#hintIn -= dt;
+      if (this.#hintIn <= 0 && this.#sinceSkill < HINT_AFTER_SKILL_SEC) {
+        this.#hintIn = HINT_RETRY_SEC;
+        return;
+      }
       if (this.#hintIn <= 0) {
+        const a = this.#puppet ? bubbleAnchor(this.#puppet) : null;
+        const crowded = a !== null && crowdedAbove(world.getSnapshot(), a.x, a.y, world.getPeers().flatMap((p) => p.bounds ?? []));
+        if (crowded && this.#hintWaited < HINT_GIVE_UP_SEC) {
+          this.#hintWaited += HINT_RETRY_SEC;
+          this.#hintIn = HINT_RETRY_SEC;
+          return;
+        }
         this.#hintIn = null;
-        const narrow = world.viewport.visible.width < HINT_NARROW_PX && this.#hasLine(HINT_FIRST_TOUCH_LINE);
-        this.#say(world, narrow ? HINT_FIRST_TOUCH_LINE : HINT_FIRST_LINE, 4200);
+        if (crowded) return;
+        const touch = (world.viewport.touch === true || world.viewport.visible.width < HINT_NARROW_PX) && this.#hasLine(HINT_FIRST_TOUCH_LINE);
+        // 说的时候头顶不挤；之后跟着宠物走到字上就收起（可省）
+        this.#say(world, touch ? HINT_FIRST_TOUCH_LINE : HINT_FIRST_LINE, 4200, true);
       }
     }
   }
@@ -455,6 +551,22 @@ export class ModularPet implements PetModule {
     return pose;
   }
 
+  /** 睡着睡着换了地方（页面滚走了它睡的卡片，落到窗口下沿上）：照新地方重挑睡姿，不把躺着的姿势搬到窄得躺不下的地方 */
+  #resettle(snapshot: PageSnapshot, ls: LocomotionSnapshot): void {
+    if (ls.stance !== 'grounded' || ls.inTransit || !this.#pose) return;
+    const same = this.#bed !== null && this.#bed.id === ls.anchorPlatformId && Math.abs(this.#bed.x - ls.x) < 4;
+    if (same) return;
+    // 刚睡下时的姿势就是照着这儿挑的
+    if (this.#bed !== null) this.#pose.pose = this.#styled('sleep', snapshot, ls);
+    this.#bed = { id: ls.anchorPlatformId, x: ls.x };
+    // 站着时脚踩在角上就行；睡下（插在卡片后面、蜷在上面）半个身子伸出角外，就是悬在空处。往里挪半步再睡
+    const on = snapshot.platforms.find((p) => p.id === ls.anchorPlatformId);
+    const half = this.#config.character.heightPx * (this.#world?.viewport.scale ?? 1) * SLEEP_INSIDE;
+    if (!on || on.semantic === 'edge' || on.rect.width < half * 3) return;
+    const x = Math.min(on.rect.x + on.rect.width - half, Math.max(on.rect.x + half, ls.x));
+    if (Math.abs(x - ls.x) > 3) this.#loco.moveToPoint(x);
+  }
+
   #apply(decision: BrainDecision, snapshot: PageSnapshot, loco: LocomotionSnapshot): void {
     const world = this.#world;
     this.#intent = decision.type;
@@ -465,7 +577,8 @@ export class ModularPet implements PetModule {
         break;
       case 'navigate':
         this.#pose = null;
-        this.#loco.navigateToPlatform(decision.targetPlatformId, { speed: decision.speed });
+        // 大脑闲逛想去的地方：到不了就算了，不从屏幕底边走出画再落回来（那一路都站在看不见的屏幕边上）
+        this.#loco.navigateToPlatform(decision.targetPlatformId, { speed: decision.speed, viaOffscreen: decision.viaOffscreen ?? false });
         break;
       case 'wanderPlatform': {
         this.#pose = null;
@@ -481,7 +594,8 @@ export class ModularPet implements PetModule {
         if (world) this.#runner.cast({ skillId: decision.skillId, targetId: decision.targetPlatformId, origin: 'auto' }, world, snapshot, loco);
         break;
       case 'sleep':
-        this.#pose = { pose: this.#styled('sleep', snapshot, loco), expression: 'sleepy', remaining: 30 };
+        this.#pose = { pose: this.#styled('sleep', snapshot, loco), expression: 'sleepy', remaining: 0, asleep: true };
+        this.#bed = null;
         this.#sleeping = true;
         break;
     }
@@ -556,10 +670,13 @@ export class ModularPet implements PetModule {
     if (asleep) {
       this.#runner.abort();
       this.#intent = 'sleep';
-      this.#pose = { pose: this.#styled('sleep'), expression: 'sleepy', remaining: 600 };
+      this.#pose = { pose: this.#styled('sleep'), expression: 'sleepy', remaining: 0, asleep: true };
+      this.#bed = null;
       this.#sleeping = true;
+      this.#mind.sleep?.();
     } else {
       this.#sleeping = false;
+      this.#mind.wake?.(true);
       this.#pose = { pose: this.#styled('stretch'), expression: 'sleepy', remaining: 1.2 };
     }
     return true;
@@ -587,6 +704,8 @@ export class ModularPet implements PetModule {
     if (ls.stance === 'airborne') return Math.hypot(ls.vx, ls.vy) > 1200 ? 'thrown' : ls.vy < 0 ? 'jump' : 'fall';
     if (this.#landTimer > 0) return 'land';
     if (ls.peekOccluderId !== null) return 'peek';
+    // 睡着时被同伴轻轻挤开一点：接着睡，不闭着眼起来走
+    if (this.#sleeping && this.#pose?.asleep && !ls.inTransit) return this.#pose.pose;
     if (Math.abs(ls.vx) > 150) return 'run';
     if (Math.abs(ls.vx) > 5) return 'walk';
     return this.#pose?.pose ?? 'idle';
@@ -600,11 +719,12 @@ export class ModularPet implements PetModule {
     return this.#puppet ? bubbleAnchor(this.#puppet) : null;
   }
 
-  #say(world: PetWorld, textOrKey: string, durationMs?: number): void {
+  /** optional：自己的闲话（压着访客正读的字时可以不说）；站长让它说的、引导、遮眼提示都要说出来 */
+  #say(world: PetWorld, textOrKey: string, durationMs?: number, optional = false): void {
     const a = this.#puppet ? bubbleAnchor(this.#puppet) : null;
     if (!a) return;
     const known = this.#hasLine(textOrKey);
-    world.bubble.show(a.x, a.y, known ? { key: textOrKey, durationMs } : { text: textOrKey, durationMs });
+    world.bubble.show(a.x, a.y, known ? { key: textOrKey, durationMs, optional } : { text: textOrKey, durationMs, optional });
   }
 }
 

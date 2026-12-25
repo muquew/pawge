@@ -8,7 +8,7 @@ export interface Rig {
   readonly frozen: Set<EntityId>;
   readonly offsets: Map<EntityId, { dx: number; dy: number; rotRad: number }>;
   idOf(el: Element): EntityId | undefined;
-  /** 推进若干帧并等待空闲扫描，直到条件满足或超时 */
+  /** 推进若干帧并等待空闲扫描，直到条件满足、边也核对完，或超时 */
   until(cond: (s: PageSnapshot) => boolean, timeoutMs?: number): Promise<PageSnapshot>;
   settle(ms?: number): Promise<PageSnapshot>;
   platformOf(el: Element): PageSnapshot['platforms'][number] | undefined;
@@ -34,7 +34,8 @@ export function cleanup(): void {
   window.scrollTo(0, 0);
 }
 
-export function rig(tuning?: Partial<PerceptionTuning>): Rig {
+/** speed：感知眼里的时间快几倍（慢机器：同样一片时间做得完的事少几倍） */
+export function rig(tuning?: Partial<PerceptionTuning>, speed = 1): Rig {
   const ids = new Map<EntityId, Element>();
   const reverse = new WeakMap<Element, EntityId>();
   const diagnostics: DiagnosticEntry[] = [];
@@ -57,6 +58,12 @@ export function rig(tuning?: Partial<PerceptionTuning>): Rig {
           }
           return id;
         },
+        adopt(id, el) {
+          const own = reverse.get(el);
+          if (own !== undefined) ids.delete(own);
+          reverse.set(el, id);
+          ids.set(id, el);
+        },
         sweepDisconnected() {
           for (const [id, el] of ids) if (!el.isConnected) ids.delete(id);
         },
@@ -64,7 +71,7 @@ export function rig(tuning?: Partial<PerceptionTuning>): Rig {
       leases,
       onDiagnostic: (d) => diagnostics.push(d),
     },
-    { window, tuning },
+    speed === 1 ? { window, tuning } : { window, tuning, now: () => performance.now() * speed },
   );
   const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
   const self: Rig = {
@@ -76,11 +83,21 @@ export function rig(tuning?: Partial<PerceptionTuning>): Rig {
     idOf: (el) => reverse.get(el),
     async until(cond, timeoutMs = 3000) {
       const t0 = performance.now();
+      // 边的核对分到好几片空闲时间里做：条件满足后再等到站得住的地方几帧没变（一直在动的页面最多多等 500 ms）
+      let since = 0;
+      let last = '';
+      let still = 0;
       for (;;) {
         await frame();
-        const s = p.beginFrame(performance.now());
-        if (cond(s)) return s;
-        if (performance.now() - t0 > timeoutMs) throw new Error('等待感知结果超时');
+        const now = performance.now();
+        const s = p.beginFrame(now);
+        const ok = cond(s);
+        if (!ok && now - t0 > timeoutMs) throw new Error('等待感知结果超时');
+        const key = ok ? JSON.stringify(s.platforms.map((x) => [x.id, x.walkableSegments, x.climbLeft, x.climbRight])) : '';
+        still = ok && key === last ? still + 1 : 0;
+        last = key;
+        since = ok ? since || now : 0;
+        if (ok && (still >= 6 || now - since > 500)) return s;
       }
     },
     async settle(ms = 300) {

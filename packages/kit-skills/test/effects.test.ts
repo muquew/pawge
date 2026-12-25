@@ -1,6 +1,6 @@
 import { entityId, withPlatform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { FOLD_BLEED_PX, Spring, drawDecal, elasticStyle, foldClipPath, lensStyle, pickTarget } from '../src/index.js';
+import { FOLD_BLEED_PX, LENS_GRIP, MAGNIFY, Spring, drawDecal, elasticStyle, foldClipPath, lensRadius, pickTarget } from '../src/index.js';
 import { effectRig, num, richSnapshot, transformsOf } from './effects-helpers.js';
 
 const CLEAN = (r: ReturnType<typeof effectRig>): void => {
@@ -30,13 +30,10 @@ describe('弹簧与样式（纯函数）', () => {
     expect(elasticStyle('bump', -1, 2, { x: 0, y: 0 }, rect, 1).translate).toBe('-2.00px 0px');
   });
 
-  it('折角 clip-path 只切掉一个三角；放大镜局部半径 × 倍率 = 屏幕半径', () => {
+  it('折角 clip-path 只切掉一个三角', () => {
     expect(foldClipPath(200, 100, 'top-right', 30, 0)).toBe('polygon(0.0px 0.0px, 170.0px 0.0px, 200.0px 30.0px, 200.0px 100.0px, 0.0px 100.0px)');
     // 默认四周放出一圈：卡片自己的外阴影不被裁掉，折线沿 45° 延长到放出的边上
     expect(foldClipPath(200, 100, 'top-right', 30, 10)).toBe('polygon(-10.0px -10.0px, 160.0px -10.0px, 210.0px 40.0px, 210.0px 110.0px, -10.0px 110.0px)');
-    const l = lensStyle({ x: 50, y: 20 }, 40, 2);
-    expect(l.clipPath).toBe('circle(20.00px at 50.0px 20.0px)');
-    expect(l.scale).toBe('2.0000');
   });
 });
 
@@ -183,6 +180,23 @@ describe('PhysicalGlyphToy（pluck）', () => {
     CLEAN(r);
   });
 
+  it('onReturn：送回原位的每一帧把字的位置交出来（舌头跟着推回去），最后一帧在原位、k = 1', async () => {
+    const r = effectRig('proxy', 'heading');
+    const seen: Array<{ x: number; y: number; k: number }> = [];
+    const out = await r.play((fx) => fx.pluck({ juggles: 1, onReturn: (p, k) => seen.push({ ...p, k }) }));
+    expect(out.tier).toBe('proxy');
+    // 0.6 s 的归位段，一帧不落
+    expect(seen.length).toBeGreaterThan(10);
+    for (let i = 1; i < seen.length; i++) expect(seen[i]?.k ?? 0).toBeGreaterThanOrEqual(seen[i - 1]?.k ?? 0);
+    const last = seen.at(-1);
+    expect(last?.k).toBe(1);
+    expect(last?.x).toBeCloseTo(120 + 520 / 2, 6);
+    expect(last?.y).toBeCloseTo(120 + 48 / 2, 6);
+    const poses = r.fw.sandbox.leases[0]?.proxyPoses ?? [];
+    expect(poses.at(-1)?.x).toBeCloseTo(last?.x ?? 0, 6);
+    CLEAN(r);
+  });
+
   it('composite：退为标题被顶得晃一晃；overlay：迸出星点；code 不可抠', async () => {
     const c = effectRig('composite', 'heading');
     expect((await c.play((fx) => fx.pluck())).tier).toBe('composite');
@@ -220,6 +234,20 @@ describe('RegionLiftActor（lift）', () => {
     CLEAN(r);
   });
 
+  it('putWhen：宠物说放才放（走回原物旁边了），carrySec 只是最多叼多久；放下照样回到原位', async () => {
+    const r = effectRig('proxy', 'badge');
+    let asked = 0;
+    const out = await r.play((fx) => fx.lift({ carrySec: 4, putWhen: () => ++asked > 30 }));
+    expect(out.tier).toBe('proxy');
+    const poses = r.fw.sandbox.leases[0]?.proxyPoses ?? [];
+    // 叼起 0.4 s + 叼着约 0.5 s + 放下 0.55 s，远不到叼满 4 s
+    expect(poses.length).toBeLessThan(60 * 2);
+    const home = { x: 1040 + 24, y: 140 + 24 };
+    expect(poses.at(-1)?.x).toBeCloseTo(home.x, 6);
+    expect(poses.at(-1)?.y).toBeCloseTo(home.y, 6);
+    CLEAN(r);
+  });
+
   it('大图不可叼（media lift < 4% 视口）；composite 退为倾斜，overlay 画轮廓光圈', async () => {
     const c = effectRig('composite', 'badge');
     expect((await c.play((fx) => fx.lift())).tier).toBe('composite');
@@ -232,15 +260,31 @@ describe('RegionLiftActor（lift）', () => {
 });
 
 describe('LensMagnifier（lens）', () => {
-  it('composite：对真实元素施加放大与圆形裁剪，镜框画在覆盖层', async () => {
+  it('composite 档也只画在覆盖层：不裁真实元素（圆形 clip-path 会让镜片外的内容整块消失）', async () => {
     const r = effectRig('composite', 'code');
     const out = await r.play((fx) => fx.magnify({ durationSec: 1 }));
-    expect(out.tier).toBe('composite');
-    const styles = transformsOf(r);
-    expect(styles.some((s) => typeof s['clipPath'] === 'string' && s['clipPath'].startsWith('circle('))).toBe(true);
-    expect(Math.max(...styles.map((s) => Number(s['scale'])))).toBeGreaterThan(1.7);
+    expect(out.tier).toBe('overlay');
+    expect(r.fw.sandbox.leases).toHaveLength(0);
+    expect(transformsOf(r)).toEqual([]);
     expect(r.maxInk).toBeGreaterThan(20);
     CLEAN(r);
+  });
+
+  it('读得了整块的目标：镜片里画它放大的复绘（原物不动、不留合成变换），演完交还', async () => {
+    const r = effectRig('proxy', 'badge');
+    const out = await r.play((fx) => fx.magnify({ durationSec: 1 }));
+    expect(out.tier).toBe('proxy');
+    expect(r.fw.sandbox.leases.map((l) => l.kind)).toEqual(['region']);
+    const rec = r.fw.sandbox.leases[0];
+    expect(rec?.lease.active).toBe(false);
+    expect(rec?.proxyPoses.length).toBeGreaterThan(5);
+    expect(rec?.proxyPoses.every((p) => p.scale === MAGNIFY)).toBe(true);
+    expect(transformsOf(r)).toEqual([]);
+    CLEAN(r);
+    // 策略不许整块代理（合成档）：只有镜框
+    const c = effectRig('composite', 'badge');
+    expect((await c.play((fx) => fx.magnify({ durationSec: 0.8 }))).tier).toBe('overlay');
+    expect(c.fw.sandbox.leases).toHaveLength(0);
   });
 
   it('overlay：只画镜框；玻璃不可放大', async () => {
@@ -250,6 +294,31 @@ describe('LensMagnifier（lens）', () => {
     expect(r.maxInk).toBeGreaterThan(20);
     const g = effectRig('composite', 'glass');
     expect((await g.play((fx) => fx.magnify())).tier).toBe('pose');
+  });
+});
+
+describe('镜片多大（lensRadius）', () => {
+  it('跟着目标走，但不比拿镜子的宠物大：对着一整张卡片也不把它自己盖住', () => {
+    expect(lensRadius({ x: 0, y: 0, width: 300, height: 60 })).toBe(27);
+    expect(lensRadius({ x: 0, y: 0, width: 900, height: 700 })).toBeLessThanOrEqual(48);
+    expect(lensRadius({ x: 0, y: 0, width: 300, height: 10 })).toBe(16);
+  });
+});
+
+describe('镜柄有人拿着（lens holder / onMove）', () => {
+  it('镜柄朝着拿它的手，每帧报末端在哪儿、镜子多实：淡入淡出时是半实的', async () => {
+    const r = effectRig('overlay', 'code');
+    const hand = { x: 5000, y: 300 };
+    const seen: Array<{ readonly at: { readonly x: number; readonly y: number }; readonly alpha: number }> = [];
+    await r.play((fx) => fx.magnify({ durationSec: 1.2, radiusPx: 30, path: () => ({ x: 0.5, y: 0.5 }), holder: () => hand, onMove: (at, alpha) => void seen.push({ at, alpha }) }));
+    const rect = r.fw.world.getSnapshot().platforms.find((p) => p.id === entityId('code'))?.rect;
+    if (!rect) throw new Error('no target');
+    const mid = seen[Math.floor(seen.length / 2)];
+    expect(mid?.alpha).toBe(1);
+    expect(mid?.at.x).toBeCloseTo(rect.x + rect.width / 2 + 30 * LENS_GRIP, 0);
+    expect(seen[0]?.alpha).toBeLessThan(0.5);
+    expect(seen.at(-1)?.alpha).toBeLessThan(0.5);
+    CLEAN(r);
   });
 });
 
@@ -265,6 +334,17 @@ describe('PlatformDecalProjector（mark）', () => {
         expect(r.maxInk, kind).toBeGreaterThan(kind === 'shine' ? 3 : 8);
       }
     }
+  });
+
+  it('反光给了半径就只亮那一小截：卡片再宽也不横穿到标题上', () => {
+    const xs: number[] = [];
+    const at = (x: number): void => void xs.push(x);
+    const none = (): void => undefined;
+    const ctx = { save: none, restore: none, beginPath: none, stroke: none, moveTo: at, lineTo: at } as unknown as CanvasRenderingContext2D;
+    const card = { x: 0, y: 0, width: 300, height: 100 };
+    drawDecal(ctx, 'shine', card, { x: 286, y: 14 }, 1, 1, '#fff', 1, undefined, 10);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(275);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(297);
   });
 
   it('荧光笔给了文字行就只盖住字：每道贴着一行，短的末行不刷到元素右边', () => {
@@ -293,6 +373,9 @@ describe('PlatformDecalProjector（mark）', () => {
   });
 
   it('缺省印记取材质表；地面也能留脚印；没有目标只做姿态', async () => {
+    // 给了文字行、可哪一行都不在目标框里（滚到滚动区外面去了）：不划，不拿均分的几道横穿整块字
+    const off = effectRig('overlay', 'button');
+    expect((await off.play((fx) => fx.mark({ kind: 'highlight', drawSec: 0.1, lines: [{ x: -900, y: -900, width: 100, height: 20 }] }))).tier).toBe('pose');
     const r = effectRig('overlay', 'button');
     await r.play((fx) => fx.mark({ drawSec: 0.1 }));
     expect(r.maxInk).toBeGreaterThan(0);

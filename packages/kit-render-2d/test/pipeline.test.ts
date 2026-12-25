@@ -50,7 +50,7 @@ describe('Canvas2DPipeline：像素采样', () => {
     expect(over?.alphaAt(620, 570)).toBe(255);
   });
 
-  it('接触阴影随离地高度淡出，240px 以上不画', () => {
+  it('接触阴影随离地高度淡出，40px 以上不画（跳到半空不在台面上留灰斑）', () => {
     const alphaUnder = (gd: number): number => {
       const surfaces = realSurfaces();
       const p = createCanvas2DPipeline();
@@ -60,11 +60,11 @@ describe('Canvas2DPipeline：像素采样', () => {
       return surfaces.layers.get('body')?.alphaAt(400, 600) ?? 0;
     };
     const near = alphaUnder(0);
-    const mid = alphaUnder(120);
+    const mid = alphaUnder(20);
     expect(near).toBeGreaterThan(40);
     expect(mid).toBeGreaterThan(0);
     expect(mid).toBeLessThan(near);
-    expect(alphaUnder(300)).toBe(0);
+    expect(alphaUnder(60)).toBe(0);
   });
 
   it('Pass 1：像素风关闭平滑，并把原点吸附到 round(pixelScale × scale) 网格', () => {

@@ -48,11 +48,21 @@ export interface GlyphLease extends EffectLease {
   drawProxy(ctx: CanvasRenderingContext2D, cx: number, cy: number, rotationRad: number, scale: number): void;
 }
 
+/** 视口坐标的一个圆：整块代理只露出圆里的那一部分（放大镜的镜片） */
+export interface RegionClip {
+  readonly x: number;
+  readonly y: number;
+  readonly r: number;
+}
+
 export interface RegionLease extends EffectLease {
   readonly strategy: 'paint' | 'clone';
   getCurrentOriginRect(): Rect2D | null;
-  /** paint：在 fxOver 层复绘；clone：更新 Shadow 克隆体的变换。两者统一以视口坐标中心、旋转与缩放驱动 */
-  moveProxy(cx: number, cy: number, rotationRad: number, scale: number, ctx?: CanvasRenderingContext2D): void;
+  /**
+   * paint：在 fxOver 层复绘；clone：更新 Shadow 克隆体的变换。两者统一以视口坐标中心、旋转与缩放驱动。
+   * 给了 clip 只露出圆里的那一部分
+   */
+  moveProxy(cx: number, cy: number, rotationRad: number, scale: number, ctx?: CanvasRenderingContext2D, clip?: RegionClip): void;
 }
 
 export type FxSessionDenial = 'quota' | 'busy' | 'policy' | 'safety';
@@ -62,7 +72,11 @@ export interface DomFxSession {
   canLease(targetId: EntityId, kind: 'composite' | 'clip' | 'glyph' | 'region'): boolean;
   composite(targetId: EntityId, opts: { readonly maxDurationMs: number }): CompositeLease | null;
   liftGlyph(targetId: EntityId, opts?: { readonly prefer?: 'start' | 'end' | 'nearPoint' | undefined; readonly x?: number | undefined; readonly y?: number | undefined; readonly maxDurationMs?: number | undefined }): GlyphLease | null;
-  liftRegion(targetId: EntityId, opts: { readonly maxDurationMs: number }): RegionLease | null;
+  /**
+   * 整块代理。keepOrigin：原物照常显示（不隐形），代理只画在 clip 圆里（放大镜里那一块放大的像）；
+   * 没给 clip 之前克隆体什么都不露
+   */
+  liftRegion(targetId: EntityId, opts: { readonly maxDurationMs: number; readonly keepOrigin?: boolean | undefined }): RegionLease | null;
   /** 释放会话内全部租约并归还配额；signal 中止时自动调用 */
   close(): void;
 }

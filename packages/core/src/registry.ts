@@ -18,6 +18,15 @@ export class ElementRegistry implements ElementRegistrar, ElementResolver {
     return id;
   }
 
+  adopt(id: EntityId, el: Element): void {
+    const before = this.#byId.get(id)?.deref();
+    if (before) this.#byElement.delete(before);
+    const own = this.#byElement.get(el);
+    if (own !== undefined) this.#byId.delete(own);
+    this.#byElement.set(el, id);
+    this.#byId.set(id, new WeakRef(el));
+  }
+
   /** 已登记则返回其 id，不登记新元素 */
   idOf(el: Element): EntityId | null {
     return this.#byElement.get(el) ?? null;

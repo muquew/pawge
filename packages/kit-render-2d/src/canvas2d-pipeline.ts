@@ -17,8 +17,11 @@ export interface Canvas2DPipelineOptions {
   readonly now?: (() => number) | undefined;
 }
 
-/** 接触阴影完全消失的离地高度（px，× scale） */
-export const SHADOW_FADE_PX = 240;
+/**
+ * 接触阴影完全消失的离地高度（px，× scale）。只是“贴地”的影子：离地一高还留着，就成了台面上一块跟身子脱开的灰斑
+ * （纸飞机飞过卡片、跳到半空时最明显）
+ */
+export const SHADOW_FADE_PX = 40;
 
 /**
  * 分层 Canvas 2D 标准合成器（蓝图 8.1 第 1 条）：
@@ -64,7 +67,8 @@ export class Canvas2DPipeline implements RenderPipeline {
     if (!paint || !puppet.render2D) return;
     const body = puppet.getBounds() ?? paint;
     const scale = viewport.scale;
-    const fade = Math.max(0, 1 - loco.groundDistancePx / (SHADOW_FADE_PX * scale));
+    // on a wall or hanging under a card it touches no floor: a shadow on whatever is below reads as a stray grey smudge
+    const fade = loco.stance === 'climbing' ? 0 : Math.max(0, 1 - loco.groundDistancePx / (SHADOW_FADE_PX * scale));
     // Narrower than the body (feet, not the tail or the arms), and it shrinks as the pet leaves the ground
     const rx = body.width * SHADOW_WIDTH * (0.6 + 0.4 * fade);
     const ry = Math.max(2 * scale, rx * 0.22);

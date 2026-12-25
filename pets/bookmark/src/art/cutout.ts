@@ -15,7 +15,7 @@ import { type ChainSlot, type LocalBox, type VectorBody, type VectorDrawState } 
 import { CONTACT_MARKERS, CORE_EXPRESSIONS } from '@pawge/vocab';
 import { BOOKMARK_PRIVATE_EXPRESSIONS } from '../character.js';
 import { ATLAS_REGIONS, ATLAS_SCALE, ATLAS_WEBP, type AtlasPart } from './atlas.js';
-import { blendRig, clamp, evalPose, lerp, moodRig, POSE_NAMES, REST, smooth, timing, type Rig } from './poses.js';
+import { blendRig, clamp, evalPose, lerp, moodRig, POSE_NAMES, REST, smooth, TAU, timing, type Rig } from './poses.js';
 
 // ———————————————— geometry (body texture pixels → design units) ————————————————
 
@@ -30,6 +30,12 @@ const HALF_W = ((285 - 6) / 2) * K;
 /** Shoulders (where the arms come out of the tag, at the fold) and hips (inside the lower panel), card coordinates. */
 const SHOULDER_N: P = card(22, 218);
 const SHOULDER_F: P = card(278, 218);
+/** Where the far arm comes out at full fDrop: low on the tag's edge, about where an elbow rests at the waist. */
+const ELBOW_F: P = card(282, 300);
+/** The near arm's root at full nDrop, the same place on the other edge */
+const ELBOW_N: P = card(18, 300);
+/** Side-on, the shoulder on the trailing edge comes round nearly to the leading one: this far across at full `side` */
+const SIDE_SHOULDER = 1;
 const HIP_N: P = card(84, 322);
 const HIP_F: P = card(214, 322);
 /** Rest length of a leg, hip to sole. */
@@ -45,6 +51,8 @@ const FACE_DY = 3;
 const HOOK_LEN = 13;
 /** How far the gaze solver's turn rotates the card (radians at turn = 1). */
 const YAW_PER_TURN = 0.78;
+/** How far round a pose's `side` turns the card: about 70°, narrow enough to read as side-on, wide enough to keep a face. */
+const SIDE_YAW = 1.22;
 
 /** Pivots in each part's own pixels: the shoulder end of an arm, the hip end of a leg, the clip's grip. */
 const PIVOT = {
@@ -60,6 +68,10 @@ const REST_SPREAD = 0.45;
 const ARM_REST = { 'arm-l': 0.693, 'arm-r': 1.059 } as const;
 
 type P = [number, number];
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
 /** Canvas affine [a, b, c, d, e, f]. */
 type M = [number, number, number, number, number, number];
 
@@ -230,14 +242,19 @@ function rimAtlas(color: string, radius: number): CanvasImageSource | null {
   return canvas;
 }
 
+/** Whether the outline is the light one drawn on dark pages */
+function onDark(s: VectorDrawState): boolean {
+  const o = s.palette.rgb('outline');
+  return 0.2126 * o[0] + 0.7152 * o[1] + 0.0722 * o[2] > INK_LUM + 12;
+}
+
 /**
  * The outline pass: the art's ink on light pages; on dark pages (the palette lifts its ink there) a paper rim,
  * like a die-cut sticker, well past 3:1 against the page. Its width is set in device pixels from the current
  * transform, so it stays a hair on a large sprite and doesn't vanish on a small one.
  */
 function rimPen(ctx: CanvasRenderingContext2D, s: VectorDrawState, unit = 1, darkPx = RIM_DARK_PX): Pen | null {
-  const o = s.palette.rgb('outline');
-  const dark = 0.2126 * o[0] + 0.7152 * o[1] + 0.0722 * o[2] > INK_LUM + 12;
+  const dark = onDark(s);
   const m = ctx.getTransform();
   // device pixels per design unit here (`unit` design units per drawing unit), and per atlas pixel of the body texture
   const dev = Math.hypot(m.a, m.b) * unit;
@@ -588,7 +605,7 @@ interface Frame {
 
 function frameOf(s: VectorDrawState, rig: Rig): Frame {
   const turn = Math.abs(s.gaze.turn);
-  const yaw = lerp(turn * YAW_PER_TURN, Math.PI - 0.35, rig.back);
+  const yaw = lerp(lerp(turn * YAW_PER_TURN, SIDE_YAW, rig.side), Math.PI - 0.35, rig.back);
   const cy = Math.cos(yaw);
   const sny = Math.sin(yaw);
   const w = Math.max(0.06, Math.abs(cy));
@@ -612,14 +629,15 @@ function frameOf(s: VectorDrawState, rig: Rig): Frame {
   const up: P = [(sb * w * cp + sp * sny) * rig.sy, -cb * cp * rig.sy];
   const upper: M = [lowerAcross[0], lowerAcross[1], -up[0], -up[1], C[0], C[1]];
   const spread = Math.max(0.55, w);
+  const shoulderN = lerpP(SHOULDER_N, SHOULDER_F, rig.side * SIDE_SHOULDER);
   return {
     rig,
     back: cy < 0,
     upper,
     lower,
     rot: rig.rot,
-    shoulderN: ap(upper, SHOULDER_N[0], SHOULDER_N[1]),
-    shoulderF: ap(upper, SHOULDER_F[0], SHOULDER_F[1]),
+    shoulderN: rig.nDrop > 0 ? lerpP(ap(upper, shoulderN[0], shoulderN[1]), ap(lower, ELBOW_N[0], ELBOW_N[1]), rig.nDrop) : ap(upper, shoulderN[0], shoulderN[1]),
+    shoulderF: rig.fDrop > 0 ? lerpP(ap(upper, SHOULDER_F[0], SHOULDER_F[1]), ap(lower, ELBOW_F[0], ELBOW_F[1]), rig.fDrop) : ap(upper, SHOULDER_F[0], SHOULDER_F[1]),
     hipN: ap(lower, HIP_N[0], HIP_N[1]),
     hipF: ap(lower, HIP_F[0], HIP_F[1]),
     footN: [HIP_N[0] * spread + rig.nFx, rig.nFy],
@@ -702,6 +720,14 @@ function drawArm(ctx: CanvasRenderingContext2D, pen: Pen, f: Frame, near: boolea
   const rotation = near ? phi - ARM_REST[name] : -(phi - ARM_REST[name]);
   ctx.rotate(rotation);
   ctx.scale(lerp(1, f.width, 0.35), 1);
+  const len = near ? r.nLen : r.fLen;
+  if (len !== 1) {
+    // foreshortened along the arm's own drawn direction, about the shoulder
+    const along = ARM_REST[name];
+    ctx.rotate(along);
+    ctx.scale(1, len);
+    ctx.rotate(-along);
+  }
   part(ctx, pen, name, px, py);
   ctx.restore();
 }
@@ -849,27 +875,77 @@ const RIBBON_MID = 78;
 /** How far the ribbon leaves the knot outward from the tag's edge (radians) */
 const RIBBON_FLARE = 0.4;
 
+/** How far off its centre line the ribbon is drawn, in character pixels */
+const RIBBON_HALF = Math.max(RIBBON_MID, ATLAS_REGIONS.ribbon.nh - RIBBON_MID) * ATLAS_REGIONS.ribbon.sy * K;
+
 const RIBBON: ChainSlot = {
   id: 'ribbon',
   spec: { segments: 9, segmentLengthPx: 7.8, restAngleRad: -0.015, stiffness: 0.06, damping: 0.86, gravityScale: 1, maxBendRad: 0.32, wave: { ampRad: 0.09, freqHz: 0.7, phasePerSeg: 0.8 } },
-  width: [4, 4],
+  // drawn by hand (drawRibbonStrips): the width only sizes the paint bounds
+  width: [RIBBON_HALF * 2, RIBBON_HALF * 2],
   token: 'accent',
   layer: 'back',
 };
 
-function drawRibbon(ctx: CanvasRenderingContext2D, chain: ReadonlyArray<{ readonly x: number; readonly y: number }>, scale: number, s: VectorDrawState, tucked: boolean): void {
-  const ground = s.input.y;
-  // the ribbon can't hang through the page it lies on: below the feet it runs along the ground instead (tucked into
-  // a card it simply goes in, cut off at the card's edge below)
-  const nodes = tucked ? smoothChain(chain) : smoothChain(chain).map((n) => (n.y > ground ? { x: n.x, y: ground } : n));
+/** Poses with no ground under the feet (off the ground the distance to it comes with the frame, when there is any) */
+const OFF_GROUND: ReadonlySet<string> = new Set(['climb', 'hang', 'jump', 'fall', 'dragged', 'thrown', 'x-plane']);
+/** With the knot this close to the middle of the body (character pixels) the sprite is turning: see `ribbonPath` */
+const RIBBON_TURNING = 12;
+
+/**
+ * The ribbon's centre line, in world coordinates. It can't hang through the page the sprite stands on: near the ground
+ * it curls back in behind the feet and runs on along the ground, so the tail lies there whole (squeezed up at the line
+ * instead, its red folded away and only broken ink was left). In, not out: laid out to the side it would cover the
+ * words next to the pet, which keeps only its body clear of them. The line stays half the ribbon's width (and its
+ * outline) above the ground, so lying flat the strip rests on it instead of half of it sinking through.
+ */
+export function ribbonPath(chain: ReadonlyArray<Point>, scale: number, input: { readonly x: number; readonly y: number; readonly pose: string; readonly groundDistancePx: number }, padPx: number): Point[] {
+  const smooth = smoothChain(chain);
+  const first = smooth[0];
+  if (!first || (OFF_GROUND.has(input.pose) && input.groundDistancePx <= 0)) return smooth;
+  const half = RIBBON_HALF * scale + padPx;
+  const floor = input.y + input.groundDistancePx - half;
+  // wide enough that the inner edge of the bend keeps over half its length: any tighter and a swallow-tail that ends
+  // in the bend is squeezed off at the tip
+  const radius = half * 2.4;
+  const inward = first.x < input.x ? 1 : -1;
+  // turning round, the knot passes behind the body to the other side: the curl shrinks away and grows out again
+  const curl = clamp(Math.abs(first.x - input.x) / (RIBBON_TURNING * scale), 0, 1);
+  let x = first.x;
+  let y = Math.min(first.y, floor);
+  const out: Point[] = [{ x, y }];
+  for (let i = 1; i < smooth.length; i++) {
+    const p = smooth[i - 1] ?? first;
+    const q = smooth[i] ?? first;
+    let dx = q.x - p.x;
+    let dy = q.y - p.y;
+    const len = Math.hypot(dx, dy);
+    // its heading, from straight in along the ground (0) over straight down to straight out (π) and up from there; this
+    // near the ground it can be no further round than the circle that lands flat
+    const angle = Math.atan2(dy, dx * inward);
+    const heading = angle < -Math.PI / 2 ? angle + 2 * Math.PI : angle;
+    const most = Math.acos(clamp(1 - (floor - y) / radius, -1, 1));
+    if (heading > most) {
+      dx = inward * len * Math.cos(most) * curl;
+      dy = len * Math.sin(most);
+    }
+    x += dx;
+    y = Math.min(y + dy, floor);
+    out.push({ x, y });
+  }
+  return out;
+}
+
+function drawRibbon(ctx: CanvasRenderingContext2D, nodes: ReadonlyArray<Point>, scale: number, s: VectorDrawState, tucked: boolean): void {
+  const img = atlas;
+  const rim = img ? rimPen(ctx, s, scale) : null;
+  // tucked into a card it simply goes in, cut off at the card's edge below
   if (tucked) {
     ctx.save();
     ctx.beginPath();
-    ctx.rect(-1e5, -1e5, 2e5, 1e5 + ground);
+    ctx.rect(-1e5, -1e5, 2e5, 1e5 + s.input.y);
     ctx.clip();
   }
-  const img = atlas;
-  const rim = img ? rimPen(ctx, s, scale) : null;
   if (rim) drawRibbonStrips(ctx, rim, nodes, scale);
   drawRibbonStrips(ctx, img ? { src: img, pad: 0, rim: false } : null, nodes, scale);
   if (tucked) ctx.restore();
@@ -879,8 +955,8 @@ function drawRibbon(ctx: CanvasRenderingContext2D, chain: ReadonlyArray<{ readon
 const RIBBON_SUBDIV = 4;
 
 /** The chain as a Catmull-Rom curve through its nodes, so the strips follow smooth turns instead of corners. */
-function smoothChain(chain: ReadonlyArray<{ readonly x: number; readonly y: number }>): Array<{ x: number; y: number }> {
-  const out: Array<{ x: number; y: number }> = [];
+function smoothChain(chain: ReadonlyArray<Point>): Point[] {
+  const out: Point[] = [];
   const n = chain.length;
   const node = (i: number): { readonly x: number; readonly y: number } => chain[clamp(i, 0, n - 1)] ?? { x: 0, y: 0 };
   for (let i = 0; i < n - 1; i++) {
@@ -1000,7 +1076,8 @@ function drawRibbonStrips(ctx: CanvasRenderingContext2D, pen: Pen | null, nodes:
   const v1 = r.nh - RIBBON_MID + g / ay;
   for (let c = 0; c < n; c++) {
     const i = cols[c] ?? 0;
-    const a = nodes[Math.max(0, i - 1)] ?? first;
+    // the end takes its direction from a longer stretch: one short last piece can point anywhere
+    const a = nodes[Math.max(0, i - (c === n - 1 ? 3 : 1))] ?? first;
     const b = nodes[Math.min(nodes.length - 1, i + 1)] ?? first;
     const p = nodes[i] ?? first;
     const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
@@ -1124,7 +1201,8 @@ export function createBookmarkCutoutBody(): VectorBody {
     const key = `${s.pose}|${String(s.poseTime)}|${String(s.time)}|${String(s.input.gaitPhase)}|${String(s.gaze.turn)}|${s.expression.dominant}`;
     if (key === lastKey && lastFrame) return lastFrame;
     if (s.pose !== current) {
-      from = last;
+      // whole turns are the same picture: a somersault that ended at −360° must not spin back through them
+      from = { ...last, rot: last.rot - TAU * Math.round(last.rot / TAU) };
       current = s.pose;
       moodAt = 0;
     }
@@ -1200,6 +1278,9 @@ export function createBookmarkCutoutBody(): VectorBody {
       // the ribbon leaves the knot along the card's downward edge, flaring out away from the tag
       out.angle = Math.atan2(-f.upper[3], -f.upper[2]) + Math.PI + f.rot - (f.back ? -RIBBON_FLARE : RIBBON_FLARE);
       out.curl = f.back ? -1 : 1;
+    },
+    chainPath(_slot, nodes, scale, s) {
+      return compute(s).rig.tuck > 0.5 ? smoothChain(nodes) : ribbonPath(nodes, scale, s.input, onDark(s) ? RIM_DARK_PX : RIM_LIGHT_PX);
     },
     drawChain(ctx, _slot, nodes, scale, s) {
       ctx.save();

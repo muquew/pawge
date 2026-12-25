@@ -83,6 +83,16 @@ function only(filter: (p: Platform) => boolean, reasonKey: string): NonNullable<
  * 不站到它正下方竖着往上射；舌长仍在射程九成以内
  */
 async function approachWithin(ctx: SkillExecutionContext, rangePx: number, slanted = false, aimAtStart = false): Promise<void> {
+  await walkUpTo(ctx, rangePx, slanted, aimAtStart);
+  // 点名时它在画外、旁边的台面又还没认出来：从屏幕边跳回来，可能正好落在目标自己身上。下来再走近一次，不就这么算了
+  for (let again = 0; again < 2 && !aborted(ctx); again++) {
+    const p = platformOf(ctx);
+    if (!p || !standsOn(ctx, p)) return;
+    await walkUpTo(ctx, rangePx, slanted, aimAtStart);
+  }
+}
+
+async function walkUpTo(ctx: SkillExecutionContext, rangePx: number, slanted: boolean, aimAtStart: boolean): Promise<void> {
   const p = platformOf(ctx);
   if (!p) return;
   // aimAtStart: the tongue goes for the first letter, so it stands off the start of the line, on that side (the tongue

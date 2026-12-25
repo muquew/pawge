@@ -369,12 +369,11 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 - 三目标：`dist/chromium`（Service Worker，`use_dynamic_url`）、`dist/firefox`（事件页、gecko 标识，`web-ext lint` 冒烟，唯一允许的警告是按扩展地址动态加载运行时）、`dist/safari`（`pnpm --filter @pawge/extension safari:wrap` 在 macOS 上用 Xcode 转换器生成包装工程，其他系统打印命令）。
 - 端到端（Chromium 加载 `dist/chromium-e2e`，仅此构建预授予本机测试主机权限）：127.0.0.1 与 localhost 两站之间切换标签，宠物带交接包漫游且同一时刻只在一个标签页；站长 SDK 先到时扩展让位、站长 SDK 后到时扩展舞台被请走，页面上始终只有一个舞台；meta off 与 Popup 的静音、本站关闭即时生效。
 
-实现说明（P5.3）：
-- `apps/site` 用 Astro 静态输出 25 页（中英各 12 页 + 根路径语言选择），样式与脚本一律外链，Markdown 代码块用只输出 class 的 Prism；页面在 `<meta>` CSP 下运行，端到端服务器另以响应头下发同一策略并加 `require-trusted-types-for 'script'`，证明宠物在 Trusted Types 下零违规。文档页正文是构建期 HTML，禁用 JS 时完整可读；只在有 JS 时才有用的控件默认 `hidden`。
-- 每一页都是真实宿主：访客在首页控制栏选的宠物、方案、效果深度与静音存在本机，换页沿用；宠物图鉴的单宠页锁定该宠物。配置参考页的数据表由单测逐项对账契约源码（选项、编排 API、实例方法、事件、诊断、错误码）与感知 / DOM 沙箱实际读取的 `data-pawge-*` 属性。
-- 试验场：吸顶栏、内外两层独立滚动区、`sandbox` 加载的跨源 iframe、原生 `<dialog>` 与高 `z-index` 自定义弹窗、密码与卡号框、循环播放的静音视频（6 秒，几 KB）。
+实现说明（P5.3；页面取舍 2026-12 重做过一轮，现状见 [`SITE_DESIGN.md`](SITE_DESIGN.md)）：
+- `apps/site` 用 Astro 静态输出（中英各 8 页 + 根路径语言选择 + 旧地址的跳转页），样式与脚本一律外链，Markdown 代码块用只输出 class 的 Prism；页面在 `<meta>` CSP 下运行，端到端服务器另以响应头下发同一策略并加 `require-trusted-types-for 'script'`，证明宠物在 Trusted Types 下零违规。文档页正文是构建期 HTML，禁用 JS 时完整可读。
+- 除配置参考与宠物创作外，每一页都是真实宿主；住哪几只由页面决定，其余设置在宠物自己的菜单里。配置参考页的数据表由单测逐项对账契约源码（选项、编排 API、实例方法、事件、诊断、错误码）、感知 / DOM 沙箱实际读取的 `data-pawge-*` 属性，以及 SDK 从脚本标签读取的 `data-*` 属性。
 - 扩展下载：站点构建最后把 `apps/extension/dist` 的三个目标打成 zip（固定时间戳、同输入同字节）并附 `.sha256`；站点不依赖扩展代码，产物缺失时先构建扩展。
-- 验收：Chromium 上 axe（WCAG 2.2 AA + best-practice）全部页面零严重问题、深色模式对比度零问题，Lighthouse 无障碍 10 个代表页均 ≥ 95；三引擎跑每页零 CSP 违规零错误、无 JS 可读、首访语言跳转、控制栏持久化、图鉴技能点播、试验场弹窗焦点。
+- 验收：Chromium 上 axe（WCAG 2.2 AA + best-practice）全部页面零严重问题、深色模式对比度零问题，Lighthouse 无障碍 9 个代表页均 ≥ 95；三引擎跑每页零 CSP 违规零错误、无 JS 可读、首访语言跳转、宠物页点播、手机上的宠物菜单。
 - 修正（由验收发现）：① 编排 API 登记新节点后，宠物在同一帧内仍按旧快照校验目标，`castSkill` / `goToElement` 对刚登记的节点一律失败；现在感知登记后作废缓存快照，内核随即换用补测后的快照。② 拿不到所需绘制上下文时，`loadPet` 与换皮原先报 `ERR_PET_LOAD_FAILED`，改按蓝图 11.5 报 `ERR_SURFACE_UNAVAILABLE`（行为不变：旧宠或原方案留下）。③ 首页与图鉴的徽章原为 40px，小于平台最小宽度 48px，`lift` 永远找不到目标，改为 56px。
 - `ERR_DOM_LEASE_DENIED` 在 1.0 中保留不发（租约被拒属于正常降级）。默认 3D 宠物无 WebGL2 时改用 2D 方案在 P5.5 补上。
 

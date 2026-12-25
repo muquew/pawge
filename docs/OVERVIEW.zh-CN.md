@@ -55,7 +55,7 @@ pawge.director.castSkill('stamp', { target: 'article p:last-of-type' });
 pawge.director.say('欢迎回来！');
 ```
 
-全部选项、框架封装与常见问题见[快速开始文档](../apps/site/src/content/zh/start.md)。
+脚本标签属性、框架封装、记忆、服务端渲染与 CSP 见[接入细节](../apps/site/src/content/zh/integration.md)。
 
 ## 创作你自己的宠物
 

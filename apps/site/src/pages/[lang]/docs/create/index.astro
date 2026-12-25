@@ -1,9 +1,19 @@
 ---
-import DocPage from '../../../../components/DocPage.astro';
+/** 宠物创作：正文来自 content/<lang>/create.md，构建期渲染为纯 HTML，禁用 JS 时完整可读 */
+import type { MarkdownInstance } from 'astro';
+import DocShell from '../../../../components/DocShell.astro';
 import { langPaths, type Lang } from '../../../../i18n/ui';
 
 export function getStaticPaths() {
   return langPaths();
 }
+const lang = Astro.params.lang as Lang;
+const docs = import.meta.glob<MarkdownInstance<Record<string, never>>>('../../../../content/*/create.md', { eager: true });
+const doc = docs[`../../../../content/${lang}/create.md`];
+if (doc === undefined) throw new Error(`缺少文档 content/${lang}/create.md`);
+const { Content } = doc;
+const toc = doc.getHeadings().filter((h) => h.depth === 2).map((h) => [h.slug, h.text] as const);
 ---
-<DocPage lang={Astro.params.lang as Lang} slug="create" />
+<DocShell lang={lang} path="docs/create/" toc={toc} bodyClass="doc-create" description={lang === 'zh' ? '从脚手架起步，写下角色设定，用工具包拼出身体和技能，在 Studio 里打磨，最后发布到 npm。' : 'Start from the scaffold, write the character spec, assemble a body and skills from the kits, polish it in Studio, then publish to npm.'}>
+  <Content />
+</DocShell>

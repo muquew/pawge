@@ -55,7 +55,8 @@ definePawgeCompanion(); // <pawge-companion pets="bookmark"></pawge-companion>
 ## Learn more
 
 - [Pawge](https://github.com/muquew/pawge#readme)
-- [Getting started](https://github.com/muquew/pawge/blob/next/apps/site/src/content/en/start.md)
+- [Every way to add a pet](https://github.com/muquew/pawge/blob/next/docs/OVERVIEW.md#every-way-to-add-a-pet)
+- [Integration details](https://github.com/muquew/pawge/blob/next/apps/site/src/content/en/integration.md)
 - [Integration examples](https://github.com/muquew/pawge/tree/next/apps/examples)
 
 ## License

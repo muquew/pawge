@@ -1,0 +1,8 @@
+---
+/** 一句带反引号的文字：`这样的` 部分排成代码 */
+interface Props {
+  text: string;
+}
+const parts = Astro.props.text.split('`');
+---
+{parts.map((part, i) => (i % 2 === 1 ? <code>{part}</code> : part))}

@@ -1,9 +1,91 @@
 ---
-import DocPage from '../../../../components/DocPage.astro';
-import { langPaths, type Lang } from '../../../../i18n/ui';
+/** 快速开始：挑一种搭法，复制一段代码，刷新。属性表、框架细节与 CSP 在配置参考里 */
+import Code from '../../../../components/Code.astro';
+import DocShell from '../../../../components/DocShell.astro';
+import { SCRIPT_TAG, href, langPaths, type Lang } from '../../../../i18n/ui';
 
 export function getStaticPaths() {
   return langPaths();
 }
+const lang = Astro.params.lang as Lang;
+const zh = lang === 'zh';
+const ways = [
+  {
+    id: 'script',
+    tab: zh ? '一行脚本' : 'Script tag',
+    label: 'HTML',
+    code: SCRIPT_TAG,
+    note: zh ? '放在页面的 </body> 前面。两只宠物都在这个文件里，不会再下载别的。' : 'Put it just before </body>. Both pets are in this one file; nothing else is downloaded.',
+  },
+  {
+    id: 'npm',
+    tab: 'npm',
+    label: 'TypeScript',
+    code: "// npm install @pawge/sdk\nimport { createPawge } from '@pawge/sdk';\nimport { OFFICIAL_PETS } from '@pawge/sdk/pets';\n\nconst pawge = createPawge({\n  pets: [OFFICIAL_PETS.bookmark, OFFICIAL_PETS.chameleon],\n});\nawait pawge.mount();",
+    note: zh ? '用到哪只就只下载哪只。' : 'Only the pets you use are downloaded.',
+  },
+  {
+    id: 'react',
+    tab: 'React',
+    label: 'TSX',
+    code: "// npm install @pawge/sdk\nimport { PawgeCompanion } from '@pawge/sdk/react';\n\nexport function App() {\n  return <PawgeCompanion pets=\"bookmark,chameleon\" />;\n}",
+    note: zh ? '需要 React 18 或更新的版本。' : 'React 18 or later.',
+  },
+  {
+    id: 'vue',
+    tab: 'Vue',
+    label: 'Vue',
+    code: "<!-- npm install @pawge/sdk -->\n<script setup>\nimport { PawgeCompanion } from '@pawge/sdk/vue';\n</script>\n\n<template>\n  <PawgeCompanion pets=\"bookmark,chameleon\" />\n</template>",
+    note: zh ? '需要 Vue 3.3 或更新的版本。' : 'Vue 3.3 or later.',
+  },
+  {
+    id: 'svelte',
+    tab: 'Svelte',
+    label: 'Svelte',
+    code: "<!-- npm install @pawge/sdk -->\n<script>\n  import { pawge } from '@pawge/sdk/svelte';\n</script>\n\n<div use:pawge={{ pets: 'bookmark,chameleon' }}></div>",
+    note: zh ? 'Svelte 4 和 5 都可以。' : 'Works with Svelte 4 and 5.',
+  },
+];
 ---
-<DocPage lang={Astro.params.lang as Lang} slug="start" />
+<DocShell lang={lang} path="docs/start/" pets="bookmark" bodyClass="doc-start" description={zh ? '挑一种适合你网站的方式，复制，粘贴，刷新。' : 'Pick the way that suits your site. Copy, paste, reload.'}>
+  <div class="pick">
+    <fieldset class="tabs">
+      <legend class="visually-hidden">{zh ? '你的网站用什么搭的' : 'What your site is built with'}</legend>
+      {ways.map((w, i) => <label><input type="radio" name="way" value={w.id} checked={i === 0} /><span>{w.tab}</span></label>)}
+    </fieldset>
+    {ways.map((w) => (
+      <div class="panel" data-for={w.id}>
+        <Code lang={lang} label={w.label} code={w.code} />
+        <p class="fine">{w.note}</p>
+      </div>
+    ))}
+  </div>
+
+  <h2 id="then">{zh ? '刷新页面，它就来了' : 'Reload, and it’s there'}</h2>
+  <p>{zh ? '它会直接站在页面上某条看得见的边上，默认不出声，第一次见面会教访客怎么打开菜单。' : 'It appears standing on an edge you can see, silent by default, and shows visitors how to open its menu the first time they meet.'}</p>
+  <p>{zh ? <>想换宠物、改大小、让它安静一点，去看<a href={href(lang, 'docs/reference/')}>配置参考</a>。</> : <>To change pets, size or how lively it is, see the <a href={href(lang, 'docs/reference/')}>reference</a>.</>}</p>
+
+  <h2 id="faq">{zh ? '常见问题' : 'Questions'}</h2>
+  <div class="faq">
+    <details>
+      <summary>{zh ? '会不会改坏我的页面？' : 'Can it break my page?'}</summary>
+      <p>{zh
+        ? <>不会。它从不改写页面内容，折过的角、借走的字，结束后都原样还回去。不想让它动的地方加 <code>data-pawge-no-fx</code>，不想让它靠近的地方加 <code>data-pawge-avoid</code>。</>
+        : <>No. It never rewrites your content, and every fold and borrowed letter goes back when it is done. Add <code>data-pawge-no-fx</code> where it should keep its hands off, and <code>data-pawge-avoid</code> where it should not go at all.</>}</p>
+    </details>
+    <details>
+      <summary>{zh ? '它会看到访客输入的密码吗？' : 'Can it see the passwords people type?'}</summary>
+      <p>{zh ? '不会。它从不读取输入的内容，光标进了密码框，它还会把眼睛捂上。' : 'No. It never reads what is typed, and it covers its eyes while a password field has the cursor.'}</p>
+    </details>
+    <details>
+      <summary>{zh ? '会拖慢页面吗？' : 'Will it slow my page down?'}</summary>
+      <p>{zh ? '看得见时最高每秒 60 帧，闲着时降帧，标签页藏起来就完全停下。' : 'It draws at up to 60 frames a second while it can be seen, fewer when idle, and none at all in a hidden tab.'}</p>
+    </details>
+    <details>
+      <summary>{zh ? '为什么没看到它？' : 'Why don’t I see it?'}</summary>
+      <p>{zh
+        ? <>同一个网站开了好几个标签页时，它只待在其中一个，你切到哪页它跟到哪页。想每页都有，脚本标签加上 <code>data-presence="independent"</code>，用 npm 就把 <code>presenceMode</code> 设成 <code>'independent'</code>。iframe 里默认不放宠物，需要时加 <code>data-allow-iframe</code>（npm 里是 <code>allowIframe: true</code>）。</>
+        : <>With several tabs of one site open, it lives in just one and follows you as you switch. To have it in every tab, add <code>data-presence="independent"</code> to the script tag, or set <code>presenceMode</code> to <code>'independent'</code> with npm. It stays out of iframes unless you add <code>data-allow-iframe</code> (<code>allowIframe: true</code> with npm).</>}</p>
+    </details>
+  </div>
+</DocShell>

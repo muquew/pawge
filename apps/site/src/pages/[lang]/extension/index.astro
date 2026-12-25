@@ -1,52 +1,123 @@
 ---
-import DocPage from '../../../components/DocPage.astro';
-import { langPaths, type Lang } from '../../../i18n/ui';
+/** 扩展页：选浏览器，下载，照着装。权限一句话一项，更细的在隐私页 */
+import Base from '../../../layouts/Base.astro';
+import Inline from '../../../components/Inline.astro';
+import { href, langPaths, type Lang } from '../../../i18n/ui';
 
 export function getStaticPaths() {
   return langPaths();
 }
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
-const builds = [
-  { file: 'pawge-extension-chromium.zip', name: zh ? 'Chrome 与 Edge' : 'Chrome & Edge', note: zh ? 'Chromium 内核 121 及以上' : 'Chromium 121 or later' },
-  { file: 'pawge-extension-firefox.zip', name: 'Firefox', note: zh ? '142 及以上' : '142 or later' },
-  { file: 'pawge-extension-safari.zip', name: zh ? 'Safari（macOS）' : 'Safari (macOS)', note: zh ? '16.4 及以上，需要 Xcode' : '16.4 or later, needs Xcode' },
-];
-const steps = zh
+/** 小窗口的截图：两种语言行数不同，高度也不同 */
+const shot = zh ? { width: 348, height: 743 } : { width: 348, height: 761 };
+/** 三个浏览器装好以后都一样 */
+const last = zh
+  ? '随便打开一个网页，点工具栏上的 Pawge 图标，再点“叫它到这一页”。想让它一直跟着，打开“在所有网站出现”。'
+  : 'Open any web page, click the Pawge icon in the toolbar, then “Bring it here”. To take it along everywhere, turn on “Show up on every site”.';
+const browsers = zh
   ? [
-      { title: 'Chrome 与 Edge', items: ['把压缩包解压到一个不会被删掉的文件夹。', '打开 chrome://extensions（Edge 是 edge://extensions），打开右上角的“开发者模式”。', '点“加载已解压的扩展程序”，选中刚才的文件夹。', '把 Pawge 固定到工具栏，点图标打开控制台。'], note: '' },
-      { title: 'Firefox', items: ['解压压缩包。', '打开 about:debugging#/runtime/this-firefox，点“临时载入附加组件”。', '选中文件夹里的 manifest.json。'], note: '临时载入的附加组件在 Firefox 重启后会消失，需要时再载入一次。' },
-      { title: 'Safari', items: ['在 macOS 上解压压缩包，并装好 Xcode。', '在终端运行 xcrun safari-web-extension-converter <文件夹> --macos-only。', '在 Xcode 里运行生成的工程，再到 Safari“设置 → 扩展”里启用 Pawge。'], note: '未签名的开发版需要先在“开发”菜单里允许未签名扩展。' },
+      {
+        id: 'chromium',
+        tab: 'Chrome 与 Edge',
+        cta: '下载 Chrome 与 Edge 版',
+        need: '需要 121 或更新的版本',
+        steps: ['把下载的压缩包解压出来，放到一个固定的地方，以后别删。', '打开 `chrome://extensions`（Edge 是 `edge://extensions`），把开发者模式打开。', '点“加载已解压的扩展程序”，选解压出来的 `pawge-extension-chromium` 文件夹。'],
+        note: '工具栏上没看到图标，就点拼图按钮把它固定出来。',
+      },
+      {
+        id: 'firefox',
+        tab: 'Firefox',
+        cta: '下载 Firefox 版',
+        need: '需要 142 或更新的版本',
+        steps: ['解压下载的压缩包。', '打开 `about:debugging#/runtime/this-firefox`，点“临时载入附加组件”。', '选解压出来的文件夹里的 `manifest.json`。'],
+        note: 'Firefox 重启后它会消失，要再载入一次。',
+      },
+      {
+        id: 'safari',
+        tab: 'Safari',
+        cta: '下载 Safari 版',
+        need: '需要 macOS 上的 Safari 16.4 或更新，以及 Xcode',
+        steps: ['解压下载的压缩包，装好 Xcode。', '在终端运行 `xcrun safari-web-extension-converter 路径 --macos-only`，路径填解压出来的 `pawge-extension-safari` 文件夹。', '在 Xcode 里运行生成的工程，再到 Safari 的“设置 → 扩展”里打开 Pawge。'],
+        note: '要先允许未签名的扩展：Safari 17 起在“设置 → 开发者”里，更早的版本在“开发”菜单里。退出 Safari 后要再允许一次。',
+      },
     ]
   : [
-      { title: 'Chrome & Edge', items: ['Unzip the archive into a folder you will keep.', 'Open chrome://extensions (edge://extensions in Edge) and turn on Developer mode.', 'Click “Load unpacked” and pick the folder.', 'Pin Pawge to the toolbar and click it to open the console.'], note: '' },
-      { title: 'Firefox', items: ['Unzip the archive.', 'Open about:debugging#/runtime/this-firefox and click “Load Temporary Add-on”.', 'Pick manifest.json inside the folder.'], note: 'Temporary add-ons disappear when Firefox restarts; load it again when you need it.' },
-      { title: 'Safari', items: ['Unzip the archive on macOS and install Xcode.', 'Run xcrun safari-web-extension-converter <folder> --macos-only in Terminal.', 'Run the generated project in Xcode, then enable Pawge in Safari Settings → Extensions.'], note: 'Unsigned development builds must first be allowed from the Develop menu.' },
+      {
+        id: 'chromium',
+        tab: 'Chrome & Edge',
+        cta: 'Download for Chrome & Edge',
+        need: 'Version 121 or later',
+        steps: ['Unzip the download and keep the folder somewhere permanent.', 'Open `chrome://extensions` (`edge://extensions` in Edge) and turn on Developer mode.', 'Click “Load unpacked” and pick the unzipped `pawge-extension-chromium` folder.'],
+        note: 'No icon in the toolbar? Pin it from the puzzle button.',
+      },
+      {
+        id: 'firefox',
+        tab: 'Firefox',
+        cta: 'Download for Firefox',
+        need: 'Version 142 or later',
+        steps: ['Unzip the download.', 'Open `about:debugging#/runtime/this-firefox` and click “Load Temporary Add-on”.', 'Pick `manifest.json` in the unzipped folder.'],
+        note: 'It disappears when Firefox restarts; load it again.',
+      },
+      {
+        id: 'safari',
+        tab: 'Safari',
+        cta: 'Download for Safari',
+        need: 'Safari 16.4 or later on macOS, and Xcode',
+        steps: ['Unzip the download and install Xcode.', 'In Terminal, run `xcrun safari-web-extension-converter path --macos-only`, where path is the unzipped `pawge-extension-safari` folder.', 'Run the project it creates in Xcode, then turn Pawge on under Extensions in Safari’s settings.'],
+        note: 'Allow unsigned extensions first: Settings → Developer from Safari 17, the Develop menu before that. Safari forgets this when you quit it.',
+      },
+    ];
+const asks = zh
+  ? [
+      ['记在本机', '你的设置、网站规则和宠物的记忆。'],
+      ['在网页里放宠物', '你允许的网页里只放一个很小的引导脚本，宠物只在它所在的那一页加载。'],
+      ['进入当前这一页', '你点“叫它到这一页”的时候才用。'],
+      ['访问所有网站', '默认不要。你打开“在所有网站出现”才会问你，随时能收回。'],
+    ]
+  : [
+      ['Store on this device', 'Your settings, your site rules and the pet’s memory.'],
+      ['Put the pet in a page', 'Pages you allow get one tiny starter script. The pet itself loads only in the page it is in.'],
+      ['Enter the current page', 'Used only when you click “Bring it here”.'],
+      ['Access every site', 'Off by default. It asks only if you turn on “Show up on every site”, and you can take it back at any time.'],
     ];
 ---
-<DocPage lang={lang} slug="extension" wide preToc={[['download', zh ? '下载' : 'Download'], ['install', zh ? '安装' : 'Install']]}>
-  <Fragment slot="intro">
-    <h2 id="download" class="visually-hidden">{zh ? '下载' : 'Download'}</h2>
-    <div class="downloads">
-      {builds.map((b) => (
-        <div class="download">
-          <h3>{b.name}</h3>
-          <p>{b.note}</p>
-          <a class="btn primary" href={`/downloads/${b.file}`} download>{zh ? '下载构建包' : 'Download build'}</a>
-          <a class="sum" href={`/downloads/${b.file}.sha256`}>{zh ? 'SHA-256 校验值' : 'SHA-256 checksum'}</a>
-        </div>
-      ))}
+<Base lang={lang} path="extension/" title={zh ? '浏览器扩展' : 'Browser extension'} description={zh ? '装进浏览器，不用改任何网站，宠物跟着你走。' : 'Add it to your browser and the pet comes along to every site.'} bodyClass="extension">
+  <div class="container ext-main">
+    <div class="ext-copy">
+      <h1 class="h1">{zh ? <><span class="phrase">带它逛遍</span><span class="phrase">每个网站。</span></> : 'Take it to every site.'}</h1>
+      <p class="lead">{zh ? '装进浏览器，不用改任何网站，它跟着你走。' : 'Add it to your browser and it comes along. No site has to change.'}</p>
+      <p class="on-phones">{zh ? '扩展装在电脑的浏览器里。用电脑打开这一页，就能下载。' : 'The extension goes into the browser on your computer. Open this page there to download it.'}</p>
+      <div class="pick">
+        <fieldset class="tabs">
+          <legend class="visually-hidden">{zh ? '你用哪个浏览器' : 'Your browser'}</legend>
+          {browsers.map((b, i) => <label><input type="radio" name="browser" value={b.id} checked={i === 0} /><span>{b.tab}</span></label>)}
+        </fieldset>
+        {browsers.map((b) => (
+          <div class="panel" data-for={b.id}>
+            <p class="get"><a class="btn primary" href={`/downloads/pawge-extension-${b.id}.zip`} download>{b.cta}</a><span>{b.need}</span></p>
+            <p class="why">{zh ? '还没有上架应用商店，下载后要自己装，照下面几步来。' : 'It isn’t in the browser stores yet, so you install it yourself. Here is how.'}</p>
+            <ol class="steps">{[...b.steps, last].map((s) => <li><span><Inline text={s} /></span></li>)}</ol>
+            <p class="fine">{b.note}</p>
+            <p class="fine"><a href={`/downloads/pawge-extension-${b.id}.zip.sha256`}>{zh ? '核对下载文件（SHA-256）' : 'Verify the download (SHA-256)'}</a></p>
+          </div>
+        ))}
+      </div>
     </div>
-    <p class="muted small">{zh ? '1.0 先提供开发者模式安装包，暂不上架各浏览器商店。下载后可以用 shasum -a 256 核对文件是否完整。' : 'Pawge 1.0 ships developer-mode builds; store listings come later. Check a download with shasum -a 256.'}</p>
-    <h2 id="install">{zh ? '安装' : 'Install'}</h2>
-    <div class="steps-grid">
-      {steps.map((s) => (
-        <div>
-          <h3>{s.title}</h3>
-          <ol>{s.items.map((i) => <li>{i}</li>)}</ol>
-          {s.note && <p>{s.note}</p>}
-        </div>
-      ))}
-    </div>
-  </Fragment>
-</DocPage>
+    <figure class="ext-shot">
+      <div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i><b><img src="/logo.svg" alt="" width="20" height="20" /></b></div>
+      <div class="shot-crop"><img src={`/images/extension-popup-${lang}.png`} {...shot} alt={zh ? '扩展的小窗口：挑哪只宠物跟着你，在本站出现还是关掉' : 'The extension’s popup: pick a pet, and whether it appears on this site'} /></div>
+      <figcaption>{zh ? '装好后，点工具栏图标就打开它' : 'Click the toolbar icon to open it'}</figcaption>
+    </figure>
+  </div>
+  <section class="container asks" aria-labelledby="asks-title">
+    <div class="quiet-head"><h2 id="asks-title">{zh ? '它要这几样权限' : 'What it asks for'}</h2><a href={href(lang, 'privacy/')}>{zh ? '它看什么，不看什么' : 'What it sees and never sees'}</a></div>
+    <dl class="fours">{asks.map(([title, text]) => <div><dt>{title}</dt><dd>{text}</dd></div>)}</dl>
+    <details class="where">
+      <summary>{zh ? '装好了却没看到它？' : 'Installed, but no pet?'}</summary>
+      <p>{zh
+        ? '没打开“在所有网站出现”时，它只来你叫过它的那一页。打开以后，它一次也只在一个标签页里，你换过去，它就跟来。网站自己养了宠物，它会让位；文档、表格这类工作页面，它默认不去打扰；浏览器自己的页面和扩展商店，它进不去。'
+        : 'Until you turn on “Show up on every site”, it comes only to the page you call it to. After that it still lives in one tab at a time and follows when you switch. It steps aside where a site keeps its own pets, stays off work apps such as documents and spreadsheets by default, and can’t enter the browser’s own pages or the extension stores.'}</p>
+    </details>
+  </section>
+</Base>

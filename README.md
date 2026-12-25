@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="apps/site/src/content/en/start.md"><b>Get started</b></a> ·
+  <a href="docs/OVERVIEW.md#every-way-to-add-a-pet"><b>Get started</b></a> ·
   <a href="#the-pets">The pets</a> ·
   <a href="apps/site/src/content/en/create.md">Make a pet</a> ·
   <a href="apps/extension">Browser extension</a> ·
@@ -57,7 +57,8 @@ That is the whole install. For npm, React, Vue, Svelte or a Web Component, see [
 
 ## Links
 
-- [Getting started](apps/site/src/content/en/start.md): every option, the framework wrappers and the FAQ
+- [Every way to add a pet](docs/OVERVIEW.md#every-way-to-add-a-pet): script tag, npm and the framework wrappers
+- [Integration details](apps/site/src/content/en/integration.md): script tag attributes, memory, SSR and CSP
 - [Make your own pet](apps/site/src/content/en/create.md): the scaffold, five body backends and Pet Studio
 - [Browser extension](apps/extension): bring your own pet to any site, on Chromium, Firefox and Safari
 - [Pawge in depth](docs/OVERVIEW.md): highlights, architecture, packages, browser support and development

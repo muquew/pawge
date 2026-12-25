@@ -26,7 +26,7 @@
 | 墨 2 / 墨 3 | `#48423B` / `#736C62` | `#C9C2B7` / `#9B9488` | 正文段落 / 说明与标签 |
 | 发丝线 | `#E6E2DB` / `#CFC9BF` | `#2A2723` / `#3D3934` | 分隔线、卡片描边 |
 | 荧光黄 | `#FFE14A` | `#F2D33A` | **唯一的品牌强调色**：主标底、标题里的一处高亮、选中态、便签 |
-| 舞台 | `#11100E` | `#000000` | 首页“两位住客”与宠物页的暗色展台 |
+| 舞台 | `#11100E` | `#000000` | 首页收尾“一行脚本，请它回家”那一块，全站只此一处 |
 
 - 荧光黄只做底色，上面的字永远是墨色 `#16130F`（对比度 15:1）；不要把黄色当文字色用在白底上。
 - 朱红 `#C8361F` 与叶绿 `#2F7F3D` 只出现在演示内容里（印章、徽章），不做界面强调。
@@ -82,7 +82,7 @@
 | `.github/assets/social-preview{,-zh}.png` | 1280×640 | 同上，GitHub 社交预览（需在仓库设置里手动上传） |
 | `.github/assets/architecture{,-zh}-{light,dark}.png` | 2400×1252 | 同上，README 架构图 |
 | `.github/assets/studio.png` | 2560×1760 | 同上，Pet Studio 截图（只展开宠物、技能两段，面板整块收得住） |
-| `.github/assets/pet-{bookmark,chameleon}.png`、`apps/site/public/images/pets/*.png` | 透明底 | `render-portraits.mjs`：宠物立绘与姿态 |
+| `.github/assets/pet-{bookmark,chameleon}.png`、`apps/site/public/images/pets/*.png` | 透明底 | `render-portraits.mjs`：README 的宠物立绘、官网宠物页的小图 |
 | `pets/<pet>/design/*.png` | 1600 宽 | `render-design-sheets.mjs`：宠物设定图 |
 | 上面第 1 节的位图 | — | `render-brand.mjs` |
 

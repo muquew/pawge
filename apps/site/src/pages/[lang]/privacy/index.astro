@@ -1,28 +1,40 @@
 ---
-import DocPage from '../../../components/DocPage.astro';
-import { langPaths, type Lang } from '../../../i18n/ui';
+/** 隐私：它会看什么、从不看什么、记住什么，给访客看的三列；接口与策略在配置参考里 */
+import Base from '../../../layouts/Base.astro';
+import { href, langPaths, type Lang } from '../../../i18n/ui';
 
 export function getStaticPaths() {
   return langPaths();
 }
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
-const pledges = zh
+const columns = zh
   ? [
-      ['不联网', '运行时一个请求也不发。宠物、图片、声音都打包在里面。'],
-      ['不偷看', '从不读取输入框、密码、Cookie 和剪贴板。'],
-      ['不留痕', '借走的效果，离开前逐项还原，页面一字不差。'],
-      ['数据在你手里', '只存几个数字，随时导出来看，一键清零。'],
+      { id: 'looks', title: '它会看', items: ['东西在哪、有多大，好决定站在哪里', '哪些是标题、按钮、图片，是什么颜色', '鼠标在哪，你滚到哪、停了多久，是不是切走了又回来', '页面是不是在放声音或视频', '你是不是在打字、有没有选中文字，但不知道是什么字', '借一个字来玩，或者举放大镜的时候，临时抄下那一小块来画，画完就忘', '在扩展里看一眼域名，好对上你加的网站规则'] },
+      { id: 'never', title: '它从不看', items: ['你输入的任何内容，包括密码和卡号', '剪贴板和 Cookie', '完整网址，和浏览器标签页上的标题'] },
+      { id: 'remembers', title: '它会记住', items: ['它自己的心情、精力，还有跟你有多亲近，都是数字', '上次见到你是什么时候', '它爱待在标题、按钮还是图片上，只记次数', '见过哪只宠物', '你在它的菜单和扩展里改过的设置'] },
     ]
   : [
-      ['Offline', 'Not a single request at run time. Pets, images and sounds all ship in the package.'],
-      ['Never peeks', 'Never reads form fields, passwords, cookies or the clipboard.'],
-      ['Leaves no trace', 'Whatever it borrows is put back before it leaves, byte for byte.'],
-      ['Your data', 'Only a few numbers are kept. Export them any time, erase them in one click.'],
+      { id: 'looks', title: 'It looks at', items: ['Where things are and how big, to choose where to stand', 'Which are headings, buttons and pictures, and their colours', 'Where the pointer is, how far you scroll, how long you stop, and whether you left and came back', 'Whether the page is playing sound or video', 'Whether you are typing or have text selected, but not which text', 'The small patch it copies to draw when it borrows a letter or holds up its magnifier, forgotten right after', 'In the extension, the domain, to match the site rules you add'] },
+      { id: 'never', title: 'It never looks at', items: ['Anything you type, passwords and card numbers included', 'Your clipboard or cookies', 'Full addresses, or the title on the browser tab'] },
+      { id: 'remembers', title: 'It remembers', items: ['Its own mood and energy, and how close you two are, all as numbers', 'When it last saw you', 'Whether it likes headings, buttons or pictures, as counts', 'Which other pets it has met', 'Settings you changed in its menu or in the extension'] },
     ];
+/** 配置参考里讲 CSP 的那一节（content/<lang>/integration.md） */
+const csp = href(lang, `docs/reference/#${zh ? 'csp-与-trusted-types' : 'csp-and-trusted-types'}`);
 ---
-<DocPage lang={lang} slug="privacy">
-  <ul class="pledges" slot="intro" aria-label={zh ? '四条承诺' : 'Four promises'}>
-    {pledges.map(([title, text]) => <li class="pledge"><strong>{title}</strong><span>{text}</span></li>)}
-  </ul>
-</DocPage>
+<Base lang={lang} path="privacy/" title={zh ? '隐私' : 'Privacy'} description={zh ? 'Pawge 看什么，不看什么，记住什么。' : 'What Pawge sees, never sees and remembers.'} pets="bookmark">
+  <div class="container">
+    <header class="priv-head">
+      <h1 class="h1">{zh ? <><span class="phrase">看在眼里，</span><span class="phrase">不往外说。</span></> : <><span class="phrase">It sees.</span> <span class="phrase">It never tells.</span></>}</h1>
+      <p class="lead">{zh ? 'Pawge 的宠物不往网络上发任何东西。它记住的几件小事，只存在你自己的浏览器里。' : 'Pawge pets send nothing over the network. The few small things they remember stay in your own browser.'}</p>
+    </header>
+    <div class="threes">
+      {columns.map((c) => <section class={c.id}><h2>{c.title}</h2><ul>{c.items.map((text) => <li>{text}</li>)}</ul></section>)}
+    </div>
+    <dl class="priv-more">
+      <div><dt>{zh ? '想看它记了什么？' : 'Want to see what it remembers?'}</dt><dd>{zh ? '右键点宠物，手机上长按，打开“记忆”，可以导出来看，也可以全部清掉。' : 'Right-click the pet, or press and hold it on a phone, and open Memory to export it or erase it all.'}</dd></div>
+      <div><dt>{zh ? '你是开发者？' : 'Are you a developer?'}</dt><dd>{zh ? <>内容安全策略、导出和清零的接口，都写在<a href={csp}>配置参考</a>里。</> : <>Content security policy and the calls to export and erase memory are in the <a href={csp}>reference</a>.</>}</dd></div>
+      <div><dt>{zh ? '这个网站呢？' : 'And this website?'}</dt><dd>{zh ? '也一样，不用第三方脚本、统计和 Cookie。' : 'The same: no third-party scripts, analytics or cookies.'}</dd></div>
+    </dl>
+  </div>
+</Base>

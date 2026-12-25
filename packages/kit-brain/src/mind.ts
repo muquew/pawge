@@ -547,11 +547,12 @@ export class LifeMind implements MindAdapter {
     const near = new Set<string>();
     for (const q of ctx.peers) if (Math.hypot(q.x - loco.x, q.y - loco.y) < GREET_RANGE_PX) near.add(q.slotId);
     // 它先挥了手，就不跟着一起挥
-    const met = peer !== null && !this.#nearPeers.has(peer.slotId) && peer.action !== 'wave' && peer.action !== 'cheer';
+    const met = peer !== null && !this.#nearPeers.has(peer.slotId) && !waving(peer);
     this.#nearPeers = near;
-    if (peer && met && this.#random() < 0.2 + this.#p.social * 0.8) {
+    if (peer && met) {
       const last = this.#greeted.get(peer.slotId);
-      if (last === undefined || this.#t - last > GREET_COOLDOWN_SEC) {
+      // 头一回碰面一定打招呼；以后隔够久了，看性子
+      if (last === undefined || (this.#t - last > GREET_COOLDOWN_SEC && this.#random() < 0.2 + this.#p.social * 0.8)) {
         this.#greeted.set(peer.slotId, this.#t);
         const metBefore = this.#peerMemory[peer.petId];
         const longAgo = metBefore !== undefined && this.#nowMs - metBefore >= PEER_REUNION_MS;
@@ -743,7 +744,7 @@ export class LifeMind implements MindAdapter {
       const was = this.#peerAt.get(p.slotId);
       this.#peerAt.set(p.slotId, { x: p.x, y: p.y });
       // 被访客拎着的不算：那是访客在玩
-      const busy = p.stance !== 'dragged' && (p.performing === true || p.stance === 'airborne' || p.stance === 'climbing' || (was !== undefined && Math.abs(was.x - p.x) + Math.abs(was.y - p.y) > PEER_MOVED_PX));
+      const busy = p.stance !== 'dragged' && (p.performing === true || waving(p) || p.stance === 'airborne' || p.stance === 'climbing' || (was !== undefined && Math.abs(was.x - p.x) + Math.abs(was.y - p.y) > PEER_MOVED_PX));
       if (busy) this.#hush = PEER_HUSH_SEC;
     }
   }
@@ -869,6 +870,8 @@ export class LifeMind implements MindAdapter {
   }
 }
 
+/** 同伴正在挥手、欢呼 */
+const waving = (p: PetPeerInfo): boolean => p.action === 'wave' || p.action === 'cheer';
 /** 同伴一帧里挪了这么多算在走（页面滚动带着它走的也算，那时大家都别动） */
 const PEER_MOVED_PX = 0.2;
 const ACTIVITY_KINDS: ReadonlyArray<ActivityKind> = ['rest', 'move', 'skill', 'social'];

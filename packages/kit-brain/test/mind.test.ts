@@ -146,6 +146,16 @@ describe('LifeMind：交互响应表与 P2 手势反馈', () => {
     expect(again.some((r) => r.decision?.type === 'pose' && r.decision.pose === 'cheer' && r.decision.expression === 'joy')).toBe(true);
   });
 
+  it('头一回碰面，再内向也打一次招呼；对方正挥着手就不跟着一起挥', () => {
+    const peer: PetPeerInfo = { slotId: 's2', petId: 'chameleon', x: 450, y: 800, facing: -1, stance: 'grounded', anchorPlatformId: entityId('ground'), action: 'idle', expression: 'neutral', bounds: null };
+    const greets = (seed: number, p: PetPeerInfo): number =>
+      run(make(seed, { personality: { social: 0 }, disableIntents: ['greetPeer'] }), 60, { peers: [p] }).filter((r) => r.inspect.intent === 'greetPeer' && r.decision?.type === 'pose').length;
+    for (let seed = 1; seed <= 8; seed++) {
+      expect(greets(seed, peer), `seed ${String(seed)}`).toBe(1);
+      expect(greets(seed, { ...peer, action: 'wave' }), `seed ${String(seed)}`).toBe(0);
+    }
+  });
+
   it('首次见面在引导气泡之后说 line.hello.first；离开 ≥ 4h 回来说 line.hello.again', () => {
     const first = createLifeMind({ random: seededRandom(1) });
     first.restoreMemory(null, 0);

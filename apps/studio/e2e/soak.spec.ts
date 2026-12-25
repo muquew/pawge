@@ -64,30 +64,45 @@ async function heapAfterGc(page: Page, browserName: string): Promise<number | nu
 }
 
 /**
- * 在几秒内多次采样余量。宠物活着时手上挂着一帧回调、一个计时器或一个排队中的空闲回调是正常的在途工作
- * （CI 的软件渲染下动画占满主线程，空闲回调可能整段排着），片刻后就还回去。
- * 所以基线取窗口内的最大值（稳态在途上限），结束时取最小值：真泄漏只增不减，结束时任一次采样都超出基线
+ * 开头几秒内多次采样，取最大值当基线。宠物活着时手上挂着一帧回调、一个计时器或一个排队中的空闲回调是正常的在途工作
+ * （CI 的软件渲染下动画占满主线程，空闲回调可能整段排着），片刻后就还回去
  */
-async function sampledLeak(page: Page, pick: 'min' | 'max', samples = 6, gapMs = 500): Promise<Record<string, number>> {
+async function peakLeak(page: Page, samples = 6, gapMs = 500): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
   for (let i = 0; i < samples; i++) {
     if (i > 0) await page.waitForTimeout(gapMs);
     const { leak } = await census(page);
-    for (const [kind, n] of Object.entries(leak)) out[kind] = out[kind] === undefined ? n : Math[pick](out[kind], n);
+    for (const [kind, n] of Object.entries(leak)) out[kind] = Math.max(out[kind] ?? 0, n);
   }
   return out;
 }
-const settledLeak = (page: Page): Promise<Record<string, number>> => sampledLeak(page, 'min');
+
+/**
+ * 结束时逐次采样，每一种取见过的最小值（没列出的就是 0），都回到基线就停，最多等 20 秒。
+ * 一句话的气泡自己就挂 4.2 秒的计时器，窗口比它短，赶上宠物正好说话就会误报
+ * （宠物安静，开头几秒常常一声不吭，基线是 0）；真泄漏只增不减，等多久都回不来
+ */
+async function settledLeak(page: Page, base: Record<string, number>, limitMs = 20_000, gapMs = 500): Promise<Record<string, number>> {
+  const until = Date.now() + limitMs;
+  const { leak: out } = await census(page);
+  while (Date.now() < until && Object.entries(out).some(([kind, n]) => n > allowedLeak(kind, base))) {
+    await page.waitForTimeout(gapMs);
+    const { leak } = await census(page);
+    for (const kind of Object.keys(out)) out[kind] = Math.min(out[kind] ?? 0, leak[kind] ?? 0);
+  }
+  return out;
+}
 
 /**
  * 结构上恒为常数的在途句柄：感知层每页只有一个 IdleRunner，它任何时刻至多挂一个空闲回调（带 100ms 以内的超时，必定按时执行）。
  * 页面仍在变化（宠物还在走、混沌区刚停）时它会一片接一片地排，采样窗口里始终看得到这 1 个；超过 1 才说明有泄漏
  */
 const IN_FLIGHT_CAP: Readonly<Record<string, number>> = { idleCallback: 1 };
+const allowedLeak = (kind: string, base: Record<string, number>): number => Math.max(base[kind] ?? 0, IN_FLIGHT_CAP[kind] ?? 0);
 
 function expectWithinBaseline(after: Record<string, number>, base: Record<string, number>, label: string): void {
   for (const [kind, n] of Object.entries(after)) {
-    const allowed = Math.max(base[kind] ?? 0, IN_FLIGHT_CAP[kind] ?? 0);
+    const allowed = allowedLeak(kind, base);
     expect(n, `${label}：${kind}（基线 ${String(base[kind] ?? 0)}，上限 ${String(allowed)}）`).toBeLessThanOrEqual(allowed);
   }
 }
@@ -120,7 +135,7 @@ test.describe('Chaos & Soak（阶段 5 准出）', () => {
     });
     await page.waitForTimeout(3000);
     const base = await census(page);
-    const baseLeak = await sampledLeak(page, 'max');
+    const baseLeak = await peakLeak(page);
     const heap0 = await heapAfterGc(page, browserName);
     expect(base.healthy).toEqual([true, true]);
 
@@ -160,7 +175,7 @@ test.describe('Chaos & Soak（阶段 5 准出）', () => {
     // Studio 等技能结局的守候计时器最长 8s（点播被拒重试时每次一个），也等它们到点
     await page.waitForTimeout(9000);
     const end = await census(page);
-    expectWithinBaseline(await settledLeak(page), baseLeak, '浸泡结束');
+    expectWithinBaseline(await settledLeak(page, baseLeak), baseLeak, '浸泡结束');
     // 每个槽位至多 body + 一张正在用的效果层（宠物此刻可能正自主施放技能）；严禁越积越多
     expect(end.canvases).toBeLessThanOrEqual(end.healthy.length * 2);
     const heap1 = await heapAfterGc(page, browserName);

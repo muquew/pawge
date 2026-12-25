@@ -31,7 +31,7 @@ export interface FakeWorld {
   readonly storage: MemoryScopedStorage;
   readonly audio: SilentAudioBus;
   readonly states: EmitStatePatch[];
-  readonly bubbles: Array<{ readonly x: number; readonly y: number; readonly key?: string | undefined; readonly text?: string | undefined; readonly params?: Readonly<Record<string, string | number>> | undefined } | 'hide'>;
+  readonly bubbles: Array<{ readonly x: number; readonly y: number; readonly key?: string | undefined; readonly text?: string | undefined; readonly params?: Readonly<Record<string, string | number>> | undefined; readonly asked?: boolean | undefined } | 'hide'>;
   readonly frameRateRequests: Array<'active' | 'idle' | 'sleep'>;
   readonly flushHandlers: Set<() => Promise<void> | void>;
   snapshot: PageSnapshot;
@@ -82,7 +82,7 @@ export function createFakeWorld(opts: FakeWorldOptions = {}): FakeWorld {
     theme: 'light',
     modalActive: false,
   };
-  let prefs: PetWorld['prefs'] = { skillFrequency: 'normal', skillNameBubble: true, edgeOnly: false };
+  let prefs: PetWorld['prefs'] = { skillFrequency: 'normal', skillNameBubble: false, edgeOnly: false };
   const messages = opts.messages ?? {};
   const world: PetWorld = {
     slotId,
@@ -105,7 +105,7 @@ export function createFakeWorld(opts: FakeWorldOptions = {}): FakeWorld {
     audio,
     bubble: {
       show(x, y, o) {
-        bubbles.push({ x, y, key: o.key, text: o.text, params: o.params });
+        bubbles.push({ x, y, key: o.key, text: o.text, params: o.params, ...(o.asked === undefined ? {} : { asked: o.asked }) });
       },
       hide() {
         bubbles.push('hide');

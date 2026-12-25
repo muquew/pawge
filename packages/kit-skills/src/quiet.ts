@@ -2,7 +2,7 @@
  * 自主施放的频率与静默时机（蓝图 5.8 第一部分）。用户点播不受这两项限制。
  */
 import type { EntityId, PageSnapshot, Rect2D, SafetyVerdict, SkillFrequency } from '@pawge/contracts';
-import { SKILL_FREQUENCY_MIN_INTERVAL_SEC } from '@pawge/vocab';
+import { REACTION_MIN_INTERVAL_SEC, SKILL_FREQUENCY_MIN_INTERVAL_SEC } from '@pawge/vocab';
 
 /** 滚动后多久之内不发起自主技能 */
 export const QUIET_AFTER_SCROLL_MS = 800;
@@ -39,4 +39,9 @@ export function quietReason(snapshot: PageSnapshot, safety: SafetyVerdict, targe
 /** 单宠两次自主技能的最短间隔（秒） */
 export function minAutoIntervalSec(freq: SkillFrequency): number {
   return SKILL_FREQUENCY_MIN_INTERVAL_SEC[freq];
+}
+
+/** 单宠两次回应访客的最短间隔（秒） */
+export function minReactionIntervalSec(freq: SkillFrequency): number {
+  return REACTION_MIN_INTERVAL_SEC[freq];
 }

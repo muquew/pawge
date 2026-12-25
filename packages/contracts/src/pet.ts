@@ -142,6 +142,8 @@ export interface PetWorld {
       readonly params?: Readonly<Record<string, string | number>> | undefined;
       /** 可有可无的闲话：挪到哪儿都会压住正文时就不显示（引导与站长让它说的话不要设） */
       readonly optional?: boolean | undefined;
+      /** 访客自己打开了才有的提示（技能名）：不受“一页隔一会儿才说一句”的限制，也不占那一句 */
+      readonly asked?: boolean | undefined;
     }): void;
     hide(): void;
   };

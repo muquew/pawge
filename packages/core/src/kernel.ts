@@ -1305,7 +1305,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     return this.#i18n.locale;
   }
 
-  showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number, optional = false, prompted = false): void {
+  showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number, optional = false, prompted = false, counts = true): void {
     const rt = this.#rt;
     if (!rt || !this.#visible) return;
     // 身子在画外：可省的不说，不然窗口边上冒出半截没有主人的气泡
@@ -1320,7 +1320,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       if (this.#lastSaid !== null && this.#lastSaid.slotId !== slot.id && this.#lastSaid.text === text && this.#frameNow - this.#lastSaid.at < ECHO_MS) return;
       this.#lastSaid = { slotId: slot.id, text, at: this.#frameNow };
     }
-    if (optional) this.#lastChatterAt = this.#frameNow;
+    if (optional && counts) this.#lastChatterAt = this.#frameNow;
     slot.bubbleAnchor = { x, y };
     slot.bubbleOffset = { x: x - slot.state.x, y: y - slot.state.y };
     slot.bubbleLift = 0;

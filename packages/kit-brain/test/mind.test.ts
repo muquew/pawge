@@ -1,7 +1,7 @@
 import type { BrainDecision, LocomotionSnapshot, MindAdapter, PageSnapshot, PetPeerInfo, PetSkillMeta, SkillReadiness } from '@pawge/contracts';
 import { createSnapshot, defaultPlatforms, entityId, platform, seededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_INTENTS, createLifeMind, DEFAULT_PAUSE_SEC, GREET_COOLDOWN_SEC, type IntentContext, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, type RoutineChain, skillHabitIntent, TOLD_SLEEP_SEC, triggeredSkillIntent } from '../src/index.js';
+import { BUILTIN_INTENTS, createLifeMind, DEFAULT_PAUSE_SEC, GREET_COOLDOWN_SEC, type IntentContext, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, OWN_AWAKE_SEC, OWN_SLEEP_SEC, type RoutineChain, skillHabitIntent, TOLD_SLEEP_SEC, triggeredSkillIntent } from '../src/index.js';
 
 const LOCO: LocomotionSnapshot = {
   x: 300, y: 800, vx: 0, vy: 0, facing: 1, gaitPhase: 0, stance: 'grounded', groundDistancePx: 0,
@@ -102,6 +102,32 @@ describe('LifeMind：交互响应表与 P2 手势反馈', () => {
     expect(run(m, 0.5, noon).at(-1)?.inspect.action).not.toBe('sleep');
     m.sleep();
     expect(run(m, TOLD_SLEEP_SEC + 5, noon).at(-1)?.inspect.action).not.toBe('sleep');
+  });
+
+  it('早晚犯困的钟点（精神却是满的）：睡就踏实睡一阵，醒了也安稳待一阵，不几秒钟睡着又醒一回', () => {
+    let naps = 0;
+    for (const schedule of ['day', 'balanced'] as const) {
+      for (const hour of [0, 6, 7.25, 7.5, 8.25, 19, 20, 21, 21.75, 22.5, 23.5]) {
+        const m = make(5, { schedule });
+        m.adoptLiveDrives({ energy: 100, mood: 68, affinity: 25, curiosity: 55 });
+        let asleep = false;
+        let since = 0;
+        let woke = false;
+        run(m, 1800, { hour, dt: 0.25 }, (r, t) => {
+          const now = r.inspect.action === 'sleep';
+          if (now === asleep) return;
+          const at = `${schedule} ${String(hour)}h, ${String(Math.round(t))}s`;
+          if (!now) expect(t - since, `${at}: slept`).toBeGreaterThanOrEqual(OWN_SLEEP_SEC - 1);
+          else if (woke) expect(t - since, `${at}: awake`).toBeGreaterThanOrEqual(OWN_AWAKE_SEC - 1);
+          if (now) naps++;
+          else woke = true;
+          asleep = now;
+          since = t;
+        });
+      }
+    }
+    // it does nap at those hours
+    expect(naps).toBeGreaterThan(10);
   });
 
   it('被点名演技能时 wake()：立刻醒，不伸懒腰、不说起床的话（技能马上要用身子和嘴）', () => {
@@ -351,6 +377,25 @@ describe('LifeMind：技能、习惯链与扩展', () => {
     // 每 5 秒动一下：中间停的那几秒也不抢着动
     expect(moves((t) => ({ ...peer, x: t % 5 < 1 ? 900 + 20 * t : 900 }))).toBe(0);
     expect(moves((t) => ({ ...peer, stance: 'dragged', x: 900 + 100 * Math.sin(t) }))).toBeGreaterThan(3);
+  });
+
+  it('回应访客不等同伴歇够：滚动把同伴带着走不算它在动；同伴手上正有动作就等它做完，两只不一起动', () => {
+    const meta = (id: string): PetSkillMeta => ({ id, nameKey: id, maxTier: 'overlay', trigger: 'both', cooldownSec: 0 });
+    // 它刚自己耍过：ready 说不行，但能回应访客
+    const flip: SkillReadiness = { meta: meta('flip'), ready: false, answers: true, bestTargetId: null, score: 0.95 };
+    const peer: PetPeerInfo = { slotId: 'b', petId: 'chameleon', x: 900, y: 500, facing: -1, stance: 'grounded', anchorPlatformId: entityId('card-a'), action: 'idle', expression: 'neutral', bounds: null };
+    const intents = [triggeredSkillIntent({ id: 'answer', skills: ['flip'] })];
+    const first = (outs: Out[]): number => outs.findIndex((r) => r.decision?.type === 'castSkill') * 0.1;
+    const scrolled = make(2, { intents });
+    run(scrolled, 2, { peers: [peer] });
+    for (let i = 1; i <= 5; i++) run(scrolled, 0.1, { peers: [{ ...peer, y: 500 - i * 50 }], snap: createSnapshot({ signals: { msSinceScroll: 0 } }) });
+    expect(first(run(scrolled, 3, { peers: [{ ...peer, y: 250 }], skills: [flip] }))).toBeLessThan(0.7);
+    const busy = make(2, { intents });
+    run(busy, 2, { peers: [peer] });
+    expect(run(busy, 3, { peers: [{ ...peer, performing: true }], skills: [flip] }).some((r) => r.decision?.type === 'castSkill')).toBe(false);
+    const t = first(run(busy, 3, { peers: [peer], skills: [flip] }));
+    expect(t).toBeGreaterThanOrEqual(0);
+    expect(t).toBeLessThan(1);
   });
 
   it('碰面才打招呼：同伴一直待在旁边不会隔一阵就挥一次手', () => {

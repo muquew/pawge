@@ -113,7 +113,7 @@ test.describe('异构共存与热切换（P4.4）', () => {
 
   test('并坐与社交：两只放到同一张宽卡片的同一点，软排斥错开 ≥ 64px，并互相打招呼', async ({ page }) => {
     test.setTimeout(120_000);
-    // 打招呼可能在两只一出生、离得够近时就发生（之后 90s 冷却）：从页面一开始就在页面里逐 50ms 记录意图
+    // 打招呼可能在两只一出生、离得够近时就发生（之后 10 分钟冷却）：从页面一开始就在页面里逐 50ms 记录意图
     await page.addInitScript(() => {
       const w = window as unknown as { __greeted: boolean };
       w.__greeted = false;

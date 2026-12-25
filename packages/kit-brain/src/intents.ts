@@ -252,10 +252,10 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
 ];
 
 /** The ready skill among `skills` with the highest score at or above `threshold`. */
-function bestOf(ctx: IntentContext, skills: ReadonlyArray<string>, threshold: number): SkillReadiness | null {
+function bestOf(ctx: IntentContext, skills: ReadonlyArray<string>, threshold: number, answering = false): SkillReadiness | null {
   let best: SkillReadiness | null = null;
   for (const s of ctx.availableSkills) {
-    if (!s.ready || s.meta.trigger === 'user' || s.score < threshold || !skills.includes(s.meta.id)) continue;
+    if (!(s.ready || (answering && s.answers === true)) || s.meta.trigger === 'user' || s.score < threshold || !skills.includes(s.meta.id)) continue;
     if (!best || s.score > best.score) best = s;
   }
   return best;
@@ -278,9 +278,9 @@ export function triggeredSkillIntent(o: SkillIntentOptions): IntentDefinition {
   return {
     id: o.id,
     instant: true,
-    score: (ctx) => (ctx.typing || ctx.drives.energy < 10 || !bestOf(ctx, o.skills, threshold) ? 0 : 1),
+    score: (ctx) => (ctx.typing || ctx.drives.energy < 10 || !bestOf(ctx, o.skills, threshold, true) ? 0 : 1),
     decide: (ctx) => {
-      const s = bestOf(ctx, o.skills, threshold);
+      const s = bestOf(ctx, o.skills, threshold, true);
       return s ? { type: 'castSkill', skillId: s.meta.id, targetPlatformId: s.bestTargetId } : null;
     },
     holdSec: () => 4,

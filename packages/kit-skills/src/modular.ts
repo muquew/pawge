@@ -63,6 +63,8 @@ const SLEEP_INSIDE = 0.5;
 const COME_TRIES = 6;
 /** 离最近的那一处这么近就算已经到了 */
 const COME_THERE_PX = 16;
+/** 两只站着至少隔这么远（CSS px，按宠物大小放大），和 kit-motion 的同伴间距一致 */
+const COME_PEER_GAP_PX = 72;
 /** 叫过来了先陪这么几秒，不转身就去忙自己的（大脑的走动、技能、睡觉都先放一放）；路上最多等它这么久 */
 const COME_STAY_SEC = 5;
 const COME_WAIT_SEC = 12;
@@ -402,7 +404,12 @@ export class ModularPet implements PetModule {
       if (stand.id === here.anchorPlatformId) {
         const r = ground.platforms.find((p) => p.id === stand.id)?.rect;
         const x = clear && r ? r.x + r.width * (stand.anchorRatio ?? 0.5) : at.x;
-        if (Math.abs(x - here.x) > COME_THERE_PX * world.viewport.scale && Math.abs(x - at.x) < Math.abs(here.x - at.x)) return this.#loco.moveToPoint(x, { speed: 'run' });
+        if (Math.abs(x - here.x) > COME_THERE_PX * world.viewport.scale && Math.abs(x - at.x) < Math.abs(here.x - at.x)) {
+          const past = this.#pastPeer(here, stand.id, x, world);
+          if (past === 'walk') return this.#loco.moveToPoint(x, { speed: 'run' });
+          if (past === 'over' && r && this.#loco.navigateToPlatform(stand.id, { anchorRatio: (x - r.x) / Math.max(1, r.width), speed: 'run' })) return true;
+          // 同伴就站在访客叫它去的地方，再走也近不了：和已经在跟前一样，原地跳一下
+        }
         // 正要去别处、路过这儿：就停在这儿，原来要去的地方不去了
         if (here.inTransit) return this.#loco.moveToPoint(here.x);
         if (here.stance === 'grounded') this.#loco.hop();
@@ -411,6 +418,21 @@ export class ModularPet implements PetModule {
       if (this.#loco.navigateToPlatform(stand.id, { anchorRatio: stand.anchorRatio, speed: 'run' })) return true;
     }
     return this.#loco.moveToPoint(at.x, { speed: 'run' });
+  }
+
+  /** 去 x 的路上有没有同伴：没有就走过去；x 在同伴那一边够远就从头顶跳过去；同伴正占着那儿、又已经挨着它了，就是到头了 */
+  #pastPeer(here: LocomotionSnapshot, standId: EntityId, x: number, world: PetWorld): 'walk' | 'over' | 'blocked' {
+    const dir = Math.sign(x - here.x);
+    const gap = COME_PEER_GAP_PX * world.viewport.scale;
+    const ahead = world
+      .getPeers()
+      .filter((p) => p.anchorPlatformId === standId && (p.stance === 'grounded' || p.stance === 'sleeping') && (p.x - here.x) * dir > 0)
+      .map((p) => (p.x - here.x) * dir)
+      .sort((a, b) => a - b)[0];
+    const far = Math.abs(x - here.x);
+    if (ahead === undefined || ahead > far + gap) return 'walk';
+    if (far >= ahead + gap) return 'over';
+    return ahead > gap * 1.25 ? 'walk' : 'blocked';
   }
 
   /**

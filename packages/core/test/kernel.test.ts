@@ -739,6 +739,13 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     h.frames(QUIET_FRAMES);
     say(1, '又一句');
     expect(said('又一句')).toBe(1);
+    // 访客自己打开的技能名：刚说过话也照样顶一下，也不占掉紧接着的那句
+    pets[0]?.world?.bubble.show(400, 300, { text: '技能名', optional: true, asked: true });
+    expect(said('技能名')).toBe(1);
+    h.frames(QUIET_FRAMES);
+    pets[0]?.world?.bubble.show(400, 300, { text: '技能名', optional: true, asked: true });
+    say(0, '起飞！');
+    expect(said('起飞！')).toBe(1);
   });
 
   it('两只宠物有同一句操作提示：一只说了，另一只一分钟里不跟着说；必说的话不受影响', async () => {

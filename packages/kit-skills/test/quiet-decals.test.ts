@@ -1,8 +1,8 @@
 import type { SafetyVerdict, WorldDecalSpec } from '@pawge/contracts';
 import { createSnapshot, entityId } from '@pawge/testkit';
-import { SKILL_FREQUENCY_MIN_INTERVAL_SEC } from '@pawge/vocab';
+import { REACTION_MIN_INTERVAL_SEC, SKILL_FREQUENCY_MIN_INTERVAL_SEC } from '@pawge/vocab';
 import { describe, expect, it } from 'vitest';
-import { DECAL_POOL_LIMIT, DecalPool, QUIET_AFTER_SCROLL_MS, QUIET_POINTER_PX, minAutoIntervalSec, quietReason, withKitLocales, KIT_SKILL_LOCALES } from '../src/index.js';
+import { DECAL_POOL_LIMIT, DecalPool, QUIET_AFTER_SCROLL_MS, QUIET_POINTER_PX, minAutoIntervalSec, minReactionIntervalSec, quietReason, withKitLocales, KIT_SKILL_LOCALES } from '../src/index.js';
 
 const NORMAL: SafetyVerdict = { mode: 'normal', avoidRects: [], allowSkills: true, allowDomEffects: true };
 const card = entityId('card-a'); // 默认快照中 x 120..480, y 260..440
@@ -28,7 +28,10 @@ describe('静默时机（蓝图 5.8 第一部分第 3 条）', () => {
   });
 
   it('SkillFrequency 映射到单宠最短间隔；off 永不自主', () => {
-    for (const f of ['off', 'rare', 'normal', 'lively'] as const) expect(minAutoIntervalSec(f)).toBe(SKILL_FREQUENCY_MIN_INTERVAL_SEC[f]);
+    for (const f of ['off', 'rare', 'normal', 'lively'] as const) {
+      expect(minAutoIntervalSec(f)).toBe(SKILL_FREQUENCY_MIN_INTERVAL_SEC[f]);
+      expect(minReactionIntervalSec(f)).toBe(REACTION_MIN_INTERVAL_SEC[f]);
+    }
     expect(minAutoIntervalSec('off')).toBe(Number.POSITIVE_INFINITY);
   });
 });

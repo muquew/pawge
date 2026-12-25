@@ -131,6 +131,28 @@ describe('书签精灵的技能由读者的举动引出来', () => {
     expect(r.score('page-flip').score).toBeLessThan(0.8);
   });
 
+  it('切走再回来时，屏幕中间正好是它脚下那张大卡片：改折旁边的一张，不当没看见', () => {
+    const under = platform('under', { x: 100, y: 300, width: 1080, height: 480 });
+    const card = platform('card', { x: 700, y: 560, width: 400, height: 160 });
+    const [fold] = createBookmarkSkills().filter((s) => s.meta.id === 'fold-corner');
+    const loco = { ...LOCO, y: 300, anchorPlatformId: entityId('under') };
+    const at = (t: number, pageVisible: boolean): PageSnapshot => createSnapshot({ platforms: [under, card], frameId: t, timestamp: t * 1000, signals: { msSinceScroll: 60_000, pageVisible } });
+    for (let t = 1; t < 5; t++) fold?.scoreSuitability(at(t, true), loco);
+    for (let t = 5; t < 20; t++) fold?.scoreSuitability(at(t, false), loco);
+    expect(fold?.scoreSuitability(at(20, true), loco)).toEqual({ targetId: entityId('card'), score: TRIGGERED });
+  });
+
+  it('屏幕正中是一段它过不去的字（大标题旁边的引言）：改划够得着的一段，不白跑一趟', () => {
+    const lead = platform('lead', { x: 40, y: 340, width: 300, height: 60 }, { walkableSegments: [] });
+    const near = platform('near', { x: 760, y: 420, width: 300, height: 60 }, { walkableSegments: [] });
+    const shelf = platform('shelf', { x: 700, y: 520, width: 500, height: 200 }, { semantic: 'media' });
+    const [mark] = createBookmarkSkills().filter((s) => s.meta.id === 'highlight');
+    const loco = { ...LOCO, x: 900, y: 80, anchorPlatformId: entityId('top') };
+    let hit = null;
+    for (let t = 0; t < 12; t++) hit = mark?.scoreSuitability(createSnapshot({ platforms: [lead, near, shelf], frameId: t, timestamp: t * 1000, signals: { msSinceScroll: t < 3 ? 0 : (t - 2) * 1000 } }), loco);
+    expect(hit).toEqual({ targetId: entityId('near'), score: TRIGGERED });
+  });
+
   it('纸飞机挑远处、不太高的卡片', () => {
     const skills = createBookmarkSkills();
     const plane = skills.find((s) => s.meta.id === 'paper-plane');

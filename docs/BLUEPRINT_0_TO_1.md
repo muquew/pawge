@@ -574,6 +574,7 @@ export interface SkillReadiness {
   readonly ready: boolean;
   readonly bestTargetId: EntityId | null;
   readonly score: number; // scoreSuitability 结果，[0, 1]
+  readonly answers?: boolean | undefined; // 正好能回应访客刚做的事：ready 为 false 时也能由触发型意图施放
 }
 
 /** 4. 纯大脑决策契约 */
@@ -1385,7 +1386,7 @@ export type SkillFrequency = 'off' | 'rare' | 'normal' | 'lively';
 
 **一、自主施放（默认路径）**
 
-1. 由大脑 `performSignatureSkill` 意图（第 8.4 节）在效用分胜出时发起；`SkillFrequency` 决定单宠两次自主技能的最短间隔：`off`（从不）/ `rare`（`420s`）/ `normal`（`150s`，默认）/ `lively`（`45s`），并在此基础上叠加各技能自身 `cooldownSec`。
+1. 由大脑 `performSignatureSkill` 意图（第 8.4 节）在效用分胜出时发起；`SkillFrequency` 决定单宠两次自主技能的最短间隔：`off`（从不）/ `rare`（`420s`）/ `normal`（`150s`，默认）/ `lively`（`45s`），并在此基础上叠加各技能自身 `cooldownSec`。由触发型意图发起、回应访客的技能（适合度 ≥ 0.8：指针停在旁边、读完一节、离开又回来，就绪表里的 `answers`）另算一份间隔：`rare` `180s` / `normal` `60s` / `lively` `20s`，离它上一次自己耍的把戏至少 `12s`。起了意却没走到就收场的不占间隔。
 2. **页面级打扰配额**（由 `DomSandboxController` 以效果会话统一执行，跨全部宠物，第 5.4 节）：同一时刻至多 `1` 个技能在作用宿主元素；自主技能每分钟至多 `4` 次作用宿主元素；T0 覆盖层技能不占配额。
 3. **静默时机**：以下任一成立时不发起自主技能（用户点播不受此限）：`signals.isTyping`、`signals.msSinceScroll < 800`、`signals.hasSelection`、指针距目标 `< 120px`（用户可能正要点它）、目标与 `reason: 'video'` 的回避区相交、安全裁决非 `normal`。
 4. **就绪表**：`SkillRunner` 每次大脑步进前把以上条件、技能冷却与 `sessionAvailable('auto')` 汇总为 `SkillReadiness[]` 交给大脑（第 2.2 节），大脑只在 `ready` 的技能中挑选，因此任何大脑实现都不会突破频率与配额。

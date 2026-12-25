@@ -203,6 +203,34 @@ describe('六个技能在四档 domEffects 策略下都完整表演', () => {
     expect((fc2.ctx.locomotion as unknown as { log: string[] }).log.some((l) => l.startsWith('navigate:'))).toBe(false);
   });
 
+  it('抓光标：指针和它一样高、可脚下这块离得老远就到头了，先跳到近处的台面再抓，不隔着大半页吐舌头；刚点进页面时等一下指针的消息', async () => {
+    const s = createChameleonSkills().find((x) => x.meta.id === 'cursor-catch');
+    if (!s) throw new Error('skill');
+    const note = platform('note', { x: 60, y: 600, width: 160, height: 50 });
+    const card = platform('card', { x: 760, y: 560, width: 240, height: 120 });
+    const base = createSnapshot({ platforms: [note, card] });
+    const at = { x: 1060, y: 560, speed: 0, insideViewport: true };
+    const away = { ...base, signals: { ...base.signals, pointer: { ...at, insideViewport: false } } };
+    const here = { ...base, signals: { ...base.signals, pointer: at } };
+    for (const late of [false, true]) {
+      const fw = createFakeWorld({ snapshot: late ? away : here });
+      const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: null, origin: 'user' });
+      fc.ctx.locomotion.navigateToPlatform(note.id);
+      await fc.pump(1);
+      expect(fc.ctx.locomotion.getState().anchorPlatformId).toBe(note.id);
+      const st = { done: false };
+      const p = s.execute(fc.ctx).finally(() => {
+        st.done = true;
+      });
+      await fc.pump(1 / 30);
+      fw.snapshot = here;
+      for (let t = 0; t < 30 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+      await p;
+      expect(fc.ctx.locomotion.getState().anchorPlatformId, late ? 'late' : 'known').toBe(card.id);
+      expect(fc.poses.map((x) => x.pose)).toContain('x-tongueShot');
+    }
+  });
+
   it('抓光标：指针就在它身上，先退到一旁再抓，舌头不从自己头上倒着过去', async () => {
     const s = createChameleonSkills().find((x) => x.meta.id === 'cursor-catch');
     if (!s) throw new Error('skill');

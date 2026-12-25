@@ -23,7 +23,7 @@ export function testSkill(id: string, o: TestSkillOptions = {}): SkillDefinition
     seenTiers,
     meta: { id, nameKey: `skill.${id}`, maxTier: 'composite', trigger: 'both', cooldownSec: 0, ...o.meta },
     verbs: o.verbs ?? ['press'],
-    scoreSuitability: () => ({ targetId: target === null ? null : entityId(target), score: o.score ?? 0.8 }),
+    scoreSuitability: () => ({ targetId: target === null ? null : entityId(target), score: o.score ?? 0.7 }),
     ...(o.canTarget ? { canTarget: o.canTarget } : {}),
     ...(o.leavesTarget === undefined ? {} : { leavesTarget: o.leavesTarget }),
     execute:

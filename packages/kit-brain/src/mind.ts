@@ -1,7 +1,7 @@
 import type { BrainDecision, EntityId, LocomotionSnapshot, MindAdapter, PageSnapshot, PetPeerInfo, PlatformSemantic, Rect2D, StageInteractionEvent, SynthSoundPreset } from '@pawge/contracts';
 import { addAffinity, catchUpOffline, clamp100, evolveDrives, INITIAL_DRIVES, physicsCoupling, settleAffinity, type Activity, type AffinityLedger, type Drives } from './drives.js';
 import { ExploreMemory, scorePlatforms } from './explore.js';
-import { BUILTIN_INTENTS, nearPeer, type ActivityKind, type BuiltinIntentId, type IntentContext, type IntentDefinition } from './intents.js';
+import { BUILTIN_INTENTS, type ActivityKind, type BuiltinIntentId, type IntentContext, type IntentDefinition } from './intents.js';
 import { favoriteOf, freshLedger, MAX_REMEMBERED_PEERS, parseMemory, type MindMemoryV1 } from './memory.js';
 import { normalizePersonality, type Personality } from './personality.js';
 import { BUILTIN_ROUTINES, type RoutineChain, type RoutineRun } from './routines.js';
@@ -49,6 +49,12 @@ export const DEFAULT_PAUSE_SEC: readonly [number, number] = [25, 55];
 const RETRY_SEC = 10;
 /** 同伴停下之后再等这么久才轮到自己动：一只刚停另一只就动，看着还是没停过 */
 export const PEER_HUSH_SEC = 6;
+/** 回应访客（IntentDefinition.instant）不等那么久：同伴的动作一做完就轮到它 */
+const PEER_BUSY_SEC = 0.5;
+/** 滚完这么久（毫秒）之内同伴挪了地方，是页面带着它走，不算它自己在动 */
+const SCROLL_CARRY_MS = 250;
+/** 一出把戏大约演这么久（秒） */
+const CAST_SEC = 8;
 /** 配比偏差到分数倍率的增益，与倍率上下限 */
 export const BALANCE_GAIN = 0.8;
 export const BALANCE_MIN = 0.3;
@@ -83,6 +89,12 @@ export const FIRST_HELLO_DELAY_SEC = 7.5;
 export const MAX_SLEEP_SEC: number = 10 * 3600;
 /** 被叫去睡的（不是自己困了）至少睡这么久：体力是满的，按体力算躺下就会醒 */
 export const TOLD_SLEEP_SEC = 300;
+/**
+ * 自己犯困睡下的，至少也睡这么久（秒）；自己睡醒了，这么久之内不再犯困。早上和傍晚后作息半高不低：精神是满的（一躺下就算
+ * 睡够），可又到了犯困的钟点（一起来就又想睡），没有这两条就会几秒钟睡着又醒一回，每回都伸懒腰、张望、说一句
+ */
+export const OWN_SLEEP_SEC = 240;
+export const OWN_AWAKE_SEC = 300;
 
 type StepCtx = Parameters<MindAdapter['step']>[1];
 type StepOut = ReturnType<MindAdapter['step']>;
@@ -127,6 +139,10 @@ export class LifeMind implements MindAdapter {
   #busy = false;
   /** 同伴正忙着（在走、在表演），或刚停下不久：还要等多久才轮到自己 */
   #hush = 0;
+  /** 同伴手上正有动作（在走、在演、在打招呼）：连回应访客也等它做完，不两只一起动 */
+  #peerBusy = 0;
+  /** 上一次自己开演的时刻 */
+  #castAt = -Infinity;
   /** 上一帧各个同伴在哪儿：看它是不是在动 */
   readonly #peerAt = new Map<string, { readonly x: number; readonly y: number }>();
   /** 最近一段时间里四类活动各占多少（指数滑动平均） */
@@ -278,6 +294,8 @@ export class LifeMind implements MindAdapter {
     this.#pause = this.#nextPause();
     this.#busy = false;
     this.#hush = 0;
+    this.#peerBusy = 0;
+    this.#castAt = -Infinity;
     this.#peerAt.clear();
   }
 
@@ -433,7 +451,7 @@ export class LifeMind implements MindAdapter {
     const activity: Activity = this.#asleep ? 'sleep' : this.#current?.decision.type === 'pose' && this.#current.decision.pose === 'lie' ? 'nap' : moving ? 'move' : 'still';
     evolveDrives(this.#drives, dt, activity, c, this.#p, !moving && !this.#asleep, routeChanged || signals.routeJustChanged);
     this.#trackShare(dt, moving);
-    this.#trackQuiet(dt, moving, ctx.peers);
+    this.#trackQuiet(dt, moving, ctx.peers, signals.msSinceScroll < SCROLL_CARRY_MS);
     settleAffinity(this.#drives, this.#ledger, this.#nowMs);
     decayStimuli(this.#stimuli, dt);
     this.#wakeProtect = Math.max(0, this.#wakeProtect - dt);
@@ -487,6 +505,7 @@ export class LifeMind implements MindAdapter {
       this.#told = false;
       if (say === null && this.#random() < 0.5) say = 'line.sleep';
     }
+    if (decision?.type === 'castSkill') this.#castAt = this.#t;
     if (say !== null && this.#t - this.#lastLineAt < LINE_COOLDOWN_SEC) say = null;
     if (say !== null) this.#lastLineAt = this.#t;
 
@@ -530,7 +549,9 @@ export class LifeMind implements MindAdapter {
       this.#react('joy', 2.5);
       return { id: 'reunion', decision: { type: 'pose', pose: 'cheer', expression: 'joy', gaze: null, durationSec: 2.2 }, say: 'line.hello.again', sound: 'chirp' };
     }
-    if (this.#firstMeet && this.#t >= FIRST_HELLO_DELAY_SEC && this.#hush <= 0) {
+    // 自己正演着把戏：招呼等演完再打，不把演到一半的打断
+    const acting = this.#t - this.#castAt < CAST_SEC;
+    if (this.#firstMeet && this.#t >= FIRST_HELLO_DELAY_SEC && this.#hush <= 0 && !acting) {
       this.#firstMeet = false;
       return { id: 'hello', decision: { type: 'pose', pose: 'wave', expression: 'happy', gaze: null, durationSec: 2 }, say: 'line.hello.first' };
     }
@@ -543,13 +564,22 @@ export class LifeMind implements MindAdapter {
 
     // 同伴走到 260px 以内（刚碰面）：转向挥手、啾鸣（P2 社交）；隔一天以上再见是“老朋友重逢”。
     // 一直待在一块不算碰面，不然窄屏上两只隔一会儿就互相挥一次手
-    const peer = nearPeer(ctx, GREET_RANGE_PX);
+    // 它正走过来、正演着：等它停下再挥，不两只一起动。它先挥了手，就不跟着一起挥
+    const wait = acting || this.#peerBusy > 0;
     const near = new Set<string>();
-    for (const q of ctx.peers) if (Math.hypot(q.x - loco.x, q.y - loco.y) < GREET_RANGE_PX) near.add(q.slotId);
-    // 它先挥了手，就不跟着一起挥
-    const met = peer !== null && !this.#nearPeers.has(peer.slotId) && !waving(peer);
+    let peer: PetPeerInfo | null = null;
+    let nearest = GREET_RANGE_PX;
+    for (const q of ctx.peers) {
+      const d = Math.hypot(q.x - loco.x, q.y - loco.y);
+      if (d >= GREET_RANGE_PX) continue;
+      const known = this.#nearPeers.has(q.slotId) || waving(q);
+      if (known || !wait) near.add(q.slotId);
+      if (known || wait || d >= nearest) continue;
+      nearest = d;
+      peer = q;
+    }
     this.#nearPeers = near;
-    if (peer && met) {
+    if (peer) {
       const last = this.#greeted.get(peer.slotId);
       // 头一回碰面一定打招呼；以后隔够久了，看性子
       if (last === undefined || (this.#t - last > GREET_COOLDOWN_SEC && this.#random() < 0.2 + this.#p.social * 0.8)) {
@@ -577,11 +607,12 @@ export class LifeMind implements MindAdapter {
       // 熟睡：体力回满且作息允许、或白天体力够了、或睡满上限时醒来
       const c = ctx.schedule;
       const e = this.#drives.energy;
-      if (this.#told && this.#sleptSec < TOLD_SLEEP_SEC) return null;
+      if (this.#sleptSec < (this.#told ? TOLD_SLEEP_SEC : OWN_SLEEP_SEC)) return null;
       if ((e >= 98 && c >= 0.6) || (c >= 0.95 && e >= 70) || this.#sleptSec >= MAX_SLEEP_SEC) {
         this.#asleep = false;
         this.#current = null;
         this.#tick = 2;
+        this.#wakeProtect = OWN_AWAKE_SEC;
         return { decision: { type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.6 }, say: 'line.wake' };
       }
       return null;
@@ -616,7 +647,7 @@ export class LifeMind implements MindAdapter {
 
   /** 触发型意图（IntentDefinition.instant）：每帧检查，满足就立刻接管；正在做的就是它时不重复触发 */
   #instant(ctx: IntentContext): BrainDecision | null {
-    if (ctx.loco.stance !== 'grounded' || this.#hush > 0) return null;
+    if (ctx.loco.stance !== 'grounded' || this.#peerBusy > 0) return null;
     for (const intent of this.#intents) {
       if (!intent.instant || this.#current?.id === intent.id) continue;
       const s = intent.score(ctx);
@@ -733,19 +764,24 @@ export class LifeMind implements MindAdapter {
   }
 
   /** 自己动着的时候把歇脚的时间重新定好，停下才开始倒数；同伴在动也一样等它停下 */
-  #trackQuiet(dt: number, moving: boolean, peers: ReadonlyArray<PetPeerInfo>): void {
+  #trackQuiet(dt: number, moving: boolean, peers: ReadonlyArray<PetPeerInfo>, scrolling: boolean): void {
     const cur = this.#current;
     const active = !this.#asleep && (moving || cur?.decision.type === 'castSkill' || (cur !== null && SOCIAL_IDS.has(cur.id)));
     if (active && !this.#busy) this.#pause = this.#nextPause();
     if (!active) this.#pause = Math.max(0, this.#pause - dt);
     this.#busy = active;
     this.#hush = Math.max(0, this.#hush - dt);
+    this.#peerBusy = Math.max(0, this.#peerBusy - dt);
     for (const p of peers) {
       const was = this.#peerAt.get(p.slotId);
       this.#peerAt.set(p.slotId, { x: p.x, y: p.y });
       // 被访客拎着的不算：那是访客在玩
-      const busy = p.stance !== 'dragged' && (p.performing === true || waving(p) || p.stance === 'airborne' || p.stance === 'climbing' || (was !== undefined && Math.abs(was.x - p.x) + Math.abs(was.y - p.y) > PEER_MOVED_PX));
-      if (busy) this.#hush = PEER_HUSH_SEC;
+      const acting = p.performing === true || waving(p) || p.stance === 'airborne' || p.stance === 'climbing';
+      const moved = was !== undefined && Math.abs(was.x - p.x) + Math.abs(was.y - p.y) > PEER_MOVED_PX;
+      if (p.stance === 'dragged' || (!acting && !moved)) continue;
+      this.#hush = PEER_HUSH_SEC;
+      // 只是跟着页面滚的，不算它在忙：访客滚完要等的回应（换页、受惊）等不了那么久
+      if (acting || !scrolling) this.#peerBusy = PEER_BUSY_SEC;
     }
   }
 

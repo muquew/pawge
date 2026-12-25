@@ -165,6 +165,22 @@ function reach(ctx: SkillExecutionContext, nearX?: number): boolean {
 /** How far its ribbon stretches from its hand to what it works on (body heights) */
 const RIBBON_REACH = 4.5;
 
+/**
+ * Whether it could work on these words of its own accord: they are within its ribbon's reach from here, or there is
+ * something to stand on in them or right under them. A lead beside a headline that pets keep clear of is neither: it
+ * would set out for it and give up, and the reader would get nothing.
+ */
+function comesTo(snap: PageSnapshot, loco: LocomotionSnapshot, p: Platform): boolean {
+  const h = BOOKMARK_CHARACTER.heightPx;
+  const r = p.rect;
+  if (p.walkableSegments.length > 0) return true;
+  if (Math.hypot(Math.max(0, r.x - loco.x, loco.x - r.x - r.width), Math.max(0, r.y - (loco.y - h), loco.y - h - r.y - r.height)) <= h * RIBBON_REACH) return true;
+  const bottom = r.y + r.height;
+  return snap.platforms.some(
+    (q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.walkableSegments.some(([a, b]) => a < r.x + r.width && b > r.x) && q.rect.y >= bottom - 2 && q.rect.y <= bottom + REACH_BELOW * h,
+  );
+}
+
 /** On its feet, where the visitor can see it */
 function inSight(ctx: SkillExecutionContext): boolean {
   const s = ctx.locomotion.getState();
@@ -218,7 +234,8 @@ function asTarget(verbs: ReadonlyArray<InteractionVerb>, snap: PageSnapshot, loc
 }
 
 /**
- * Scoring for a skill that answers the reader: `moment` says whether its moment has come and where to do it;
+ * Scoring for a skill that answers the reader: `moment` says whether its moment has come and where to do it
+ * (`can`: whether a platform would do, so it can settle for the next one along instead of the one it stands on);
  * otherwise the nearest fitting target at a resting score.
  */
 function reactive(
@@ -226,11 +243,11 @@ function reactive(
   verbs: ReadonlyArray<InteractionVerb>,
   filter: (p: Platform) => boolean,
   allowAnchored: boolean,
-  moment: (snap: PageSnapshot) => Platform | null,
+  moment: (snap: PageSnapshot, can: (p: Platform) => boolean, loco: LocomotionSnapshot) => Platform | null,
 ): SkillDefinition['scoreSuitability'] {
   return (snap, loco) => {
     reader.observe(snap);
-    const at = moment(snap);
+    const at = moment(snap, (p) => asTarget(verbs, snap, loco, p.id, allowAnchored) !== null, loco);
     const target = at && filter(at) ? asTarget(verbs, snap, loco, at.id, allowAnchored) : null;
     if (target !== null) return { targetId: target, score: TRIGGERED };
     const r = pickTarget(verbs, snap, loco, { allowAnchored, filter });
@@ -435,9 +452,9 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
   return {
     meta: { id: 'fold-corner', nameKey: 'skill.fold-corner.name', cooldownSec: 45, maxTier: 'composite', trigger: 'both', signature: false, userTargeting: true },
     verbs: ['fold', 'mark'],
-    scoreSuitability: reactive(reader, ['fold'], isPaper, false, (snap) => {
+    scoreSuitability: reactive(reader, ['fold'], isPaper, false, (snap, can) => {
       const back = reader.returnedAt;
-      return back !== null && reader.now - back <= RETURN_FRESH_MS ? readingSpot(snap, isPaper) : null;
+      return back !== null && reader.now - back <= RETURN_FRESH_MS ? readingSpot(snap, (p) => isPaper(p) && can(p)) : null;
     }),
     canTarget: only(isPaper, 'kit.target.material'),
     async execute(ctx) {
@@ -629,7 +646,7 @@ function highlight(reader: ReaderWatch): SkillDefinition {
   return {
     meta: { id: 'highlight', nameKey: 'skill.highlight.name', cooldownSec: 35, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: true },
     verbs: ['mark'],
-    scoreSuitability: reactive(reader, ['mark'], isText, true, (snap) => (pause.open(snap, CLOSE_READ_MS) ? readingSpot(snap, isText) : null)),
+    scoreSuitability: reactive(reader, ['mark'], isText, true, (snap, _can, loco) => (pause.open(snap, CLOSE_READ_MS) ? readingSpot(snap, (p) => isText(p) && comesTo(snap, loco, p)) : null)),
     canTarget: only(isText, 'reason.highlight.target'),
     async execute(ctx) {
       pause.use();

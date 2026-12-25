@@ -78,6 +78,16 @@ export const SKILL_FREQUENCY_MIN_INTERVAL_SEC: Readonly<Record<SkillFrequency, n
   normal: 150,
   lively: 45,
 });
+/**
+ * 回应访客的技能（指针停在旁边、读完一节、离开又回来）另算：同一只两次回应至少隔这么久（秒）。
+ * 它自己耍的把戏不占这个间隔，不然刚自己玩过一出，访客来逗它就两分半钟不理人
+ */
+export const REACTION_MIN_INTERVAL_SEC: Readonly<Record<SkillFrequency, number>> = Object.freeze({
+  off: Number.POSITIVE_INFINITY,
+  rare: 180,
+  normal: 60,
+  lively: 20,
+});
 
 // —— 安全裁决（蓝图 7.2）——
 /** 由高到低的优先级：多种条件同时成立时取最靠前者 */

@@ -357,7 +357,9 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 @media (min-width: 1081px) {
   .pet-page .specimen { grid-template-columns: 1.25fr 1fr; gap: 34px; padding: 28px 34px 30px; }
   /* The chameleon hangs under the card: the room goes below it */
-  .chameleon .sp-card { align-self: start; margin-top: 72px; }
+  .chameleon .sp-card { align-self: start; margin-top: 104px; }
+  /* It performs on the note, right under the buttons: room for its line above its head */
+  .chameleon .sp-note { margin-top: 124px; }
 }
 /* One column: the stage and the strip of tricks share one screen, so a press is always seen */
 @media (max-width: 1080px) {
@@ -385,6 +387,8 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   .pet-does .lead { margin-top: 14px; font-size: 16px; }
   .pet-show { padding-top: 136px; }
   .take .btn { padding: 0 24px; }
+  /* In English the link wraps under the button: keep the pet's first line off it */
+  :lang(en) .hero-stage { margin-top: 152px; }
   /* One column: what the pet performs on, in this order, each with a pet's height above it */
   .bookmark .sp-actions { display: none; }
   .sp-code { order: 1; margin-top: 104px; font-size: min(14px, 3.7vw); }

@@ -410,7 +410,8 @@ describe('按场合挑姿态与随台面变色', () => {
     if (!card) throw new Error('no card');
     fw.snapshot = { ...all, platforms: all.platforms.filter((p) => p.id === entityId('ground') || p.id === card.id) };
     pet.onDirectorCommand({ type: 'goToPlatform', targetId: card.id }, fw.world);
-    for (let i = 0; i < 40 && fw.lastState().anchorPlatformId !== card.id; i++) await run(pet, fw, 0.25);
+    // 出生在哪儿是随机的：从窗口最右头走过来再爬上去要十秒出头
+    for (let i = 0; i < 80 && fw.lastState().anchorPlatformId !== card.id; i++) await run(pet, fw, 0.25);
     expect(fw.lastState().anchorPlatformId).toBe(card.id);
     expect(pet.onDirectorCommand({ type: 'rest', asleep: true }, fw.world)).toBe(true);
     await run(pet, fw, 2);

@@ -1,0 +1,3 @@
+/* Loaded only when JavaScript is off (layouts/Base.astro): the pet page's list says when it does each trick, but nothing plays */
+.pet-does h2 { display: none; }
+.trick b::before { display: none; }

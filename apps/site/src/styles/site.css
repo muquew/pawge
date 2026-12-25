@@ -242,8 +242,9 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 /* ───────── code blocks ───────── */
 .code { min-width: 0; border-radius: 14px; background: var(--ink); color: var(--paper); overflow: hidden; }
 .code-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px 0; color: color-mix(in srgb, var(--paper) 55%, var(--ink)); font: 600 13.5px/1 var(--font-ui); }
-.code pre { padding: 10px 16px 16px; overflow-x: auto; font: 13.5px/1.7 var(--mono); tab-size: 2; }
-.code code { user-select: all; -webkit-user-select: all; background: none; box-shadow: none; padding: 0; color: inherit; }
+.code pre { overflow-x: auto; font: 13.5px/1.7 var(--mono); tab-size: 2; }
+/* One click selects the lot, wherever in the block it lands: the code itself fills it, padding included */
+.code code { display: block; width: max-content; min-width: 100%; padding: 10px 16px 16px; background: none; box-shadow: none; color: inherit; user-select: all; -webkit-user-select: all; }
 @media (prefers-color-scheme: dark) { .code { background: var(--paper-3); color: var(--ink); } .code-head { color: var(--ink-3); } }
 
 /* ───────── the sample page: a small web page in grey, so the pets are the only colour on it ───────── */
@@ -310,12 +311,15 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .finale .steps-link { font: 650 17px/1.4 var(--font-ui); text-decoration-color: var(--mark); text-decoration-thickness: 2px; text-underline-offset: 0.35em; }
 .finale .code { background: var(--stage-2); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.2); color: var(--on-stage); }
 .finale .code-head { padding: 16px 22px 0; color: var(--on-stage-2); }
-.finale .code pre { padding: 14px 22px 24px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; }
-.finale .code code { font-size: 1em; }
+.finale .code pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; }
+.finale .code code { width: auto; padding: 14px 22px 24px; font-size: 1em; }
 .finale-code ul { display: grid; gap: 8px; margin: 20px 0 0; padding: 0 2px; list-style: none; color: var(--on-stage-2); font-size: 16px; }
 @media (max-width: 1080px) { .finale-grid { grid-template-columns: minmax(0, 1fr); gap: clamp(36px, 5vw, 80px); } }
 /* One attribute to a line, sideways if need be: wrapped inside the address it looked broken */
-@media (max-width: 760px) { .finale .code pre { padding-inline: 18px; white-space: pre; font-size: 13px; } }
+@media (max-width: 760px) {
+  .finale .code pre { white-space: pre; font-size: 13px; }
+  .finale .code code { width: max-content; padding-inline: 18px; }
+}
 
 /* ───────── pet page: the pet's name, one stage, one list ───────── */
 .pet-names { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 48px; padding-top: 56px; }
@@ -330,10 +334,12 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .pet-does .lead { min-height: 3.2em; margin-bottom: 28px; }
 .pet-does h2 { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 10px; color: var(--ink-3); font: 600 15px/1.4 var(--font-ui); }
 .pet-does h2 span { font-weight: 400; }
+.tricks { position: relative; }
 .tricks ul { margin: 0; padding: 0; border-top: 1px solid var(--rule-2); list-style: none; }
 /* Progress is spoken, not shown: the pet is the show. Why nothing happens is for everyone */
 #trick-status { color: var(--ink-2); font-size: 15px; }
-#trick-status[data-shown] { padding: 10px 0; }
+/* Over the line above the list: the rows stay where they are under the pointer */
+#trick-status[data-shown] { position: absolute; inset: auto 0 100%; padding-bottom: 10px; background: var(--paper); line-height: 1.4; }
 #trick-status:not([data-shown]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .trick { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%; padding: 12px 0; border: 0; border-bottom: 1px solid var(--rule); background: none; color: var(--ink); font: 400 15px/1.4 var(--font-text); text-align: left; cursor: pointer; }
 .trick b { display: inline-flex; align-items: center; gap: 10px; font-size: 17px; white-space: nowrap; }
@@ -369,7 +375,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   .trick { display: grid; justify-content: start; gap: 2px; padding: 10px 16px 11px; border: 0; border-radius: 14px; background: var(--paper-2); font-size: 14px; }
   .trick b { font-size: 16px; }
   .trick[aria-busy="true"] { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 4px no-repeat, var(--paper-2); }
-  #trick-status[data-shown] { padding: 10px var(--gutter) 0; }
+  #trick-status[data-shown] { position: static; padding: 10px var(--gutter) 0; }
   .take { order: 4; margin-top: 26px; }
 }
 @media (max-width: 760px) {
@@ -519,7 +525,8 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   .prose td[data-label]::before { content: attr(data-label) " "; color: var(--ink-3); }
 }
 .prose .code { border-radius: 18px; }
-.prose .code pre { margin: 0; border-radius: 0; font-size: 15px; }
+.prose .code pre { margin: 0; padding: 0; border-radius: 0; font-size: 15px; }
+.prose .code code { padding: 16px 18px; }
 .prose .code + .fine { margin: 14px 0 0; font-size: 15px; color: var(--ink-3); }
 .faq details { border-bottom: 1px solid var(--rule); }
 .faq summary { padding: 14px 0; font-weight: 600; cursor: pointer; }

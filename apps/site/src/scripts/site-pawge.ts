@@ -9,7 +9,7 @@ import { OFFICIAL_PETS } from '@pawge/sdk/pets';
 type SitePetName = keyof typeof OFFICIAL_PETS;
 
 /** Pages about the pets themselves (`data-pets-large`) show them bigger: twice the size where there is room for it */
-const ROOMY = '(min-width: 1081px)';
+export const ROOMY = '(min-width: 1081px)';
 const largeScale = (roomy: boolean): number => (roomy ? 2 : 1.25);
 
 let ready: Promise<PawgeSdkInstance> | null = null;

@@ -203,6 +203,28 @@ describe('六个技能在四档 domEffects 策略下都完整表演', () => {
     expect((fc2.ctx.locomotion as unknown as { log: string[] }).log.some((l) => l.startsWith('navigate:'))).toBe(false);
   });
 
+  it('抓光标：指针就在它身上，先退到一旁再抓，舌头不从自己头上倒着过去', async () => {
+    const s = createChameleonSkills().find((x) => x.meta.id === 'cursor-catch');
+    if (!s) throw new Error('skill');
+    const base = createSnapshot();
+    for (const off of [-20, 20]) {
+      const fw = createFakeWorld({ snapshot: base });
+      const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: null, origin: 'user' });
+      const at = fc.ctx.locomotion.getState();
+      const x = at.x + off;
+      fw.snapshot = { ...base, signals: { ...base.signals, idleMs: 5000, pointer: { x, y: at.y - 40, speed: 0, insideViewport: true } } };
+      const st = { done: false };
+      const p = s.execute(fc.ctx).finally(() => {
+        st.done = true;
+      });
+      for (let t = 0; t < 30 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+      await p;
+      // stays on the side it was on, a mouth's length away from the pointer
+      const away = (fc.ctx.locomotion.getState().x - x) * Math.sign(-off);
+      expect(away).toBeGreaterThanOrEqual(45);
+    }
+  });
+
   it('拟态变色：点名的那块站不上去时原地变色，不跑到它跟前挡着它的字', async () => {
     const s = createChameleonSkills().find((x) => x.meta.id === 'camouflage');
     if (!s) throw new Error('skill');

@@ -1517,6 +1517,19 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(r.state.x < 200 || r.state.x > 1000).toBe(true);
     });
 
+    it('脚下只有一小截、一步也迈不出去：也朝要去的那边转过身', () => {
+      const note = createSnapshot({ platforms: [ground, platform('note', { x: 300, y: 500, width: 64, height: 40 })], walls: [] });
+      const vp = viewportFor(note);
+      const l = official();
+      standOn(l, note, 'note');
+      runUntil(l, () => note, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('note'), { maxSec: 2 });
+      for (const [x, facing] of [[1000, 1], [10, -1], [1000, 1]] as const) {
+        expect(l.moveToPoint(x)).toBe(true);
+        expect(runUntil(l, () => note, vp, (s) => !s.inTransit, { maxSec: 3 }).ok).toBe(true);
+        expect(l.getState()).toMatchObject({ facing, anchorPlatformId: id('note') });
+      }
+    });
+
     it('窗口下沿唯一不压字的那截已经站着同伴，自己被挤在旁边的字前面：过一会儿就走，不一直挤着', () => {
       const cut = platform('ground', { x: 0, y: 844, width: 390, height: 0 }, { walkableSegments: [[0, 103]], semantic: 'edge', isFixed: true, climbLeft: false, climbRight: false });
       const text = platform('t', { x: 149, y: 780, width: 192, height: 60 }, { walkableSegments: [], semantic: 'text', framed: false, climbLeft: false, climbRight: false });

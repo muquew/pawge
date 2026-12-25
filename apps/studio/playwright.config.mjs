@@ -43,6 +43,9 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   fullyParallel: true,
   reporter: process.env['CI'] ? 'list' : 'line',
+  // 感知按帧分片扫描，认出一个刚打开的弹窗要二三十帧：平时半秒，CI 的 WebKit 用软件渲染，几份同时跑只剩 4 帧左右，默认的 5 秒不够。
+  // 这里等的都是“会不会变”，不是“多快变”；量快慢的用例另标 @timing，自己定上限
+  expect: { timeout: 15_000 },
   use: { trace: 'off', baseURL: 'http://127.0.0.1:4173', viewport: { width: 1280, height: 800 } },
   projects: [...main, ...timing],
   webServer: [

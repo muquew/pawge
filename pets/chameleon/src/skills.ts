@@ -27,6 +27,8 @@ const FRIGHT_FRESH_MS = 1500;
 /** A pointer left resting this long, this close to its mouth, looks like a bug. */
 const BUG_REST_MS = 2000;
 const BUG_NEAR_PX = 200;
+/** Nearer than this to the pointer, sideways, its mouth is past it: the tongue would come back over its own head */
+const BUG_CLEAR_PX = 60;
 /** After a downward scroll this long, a pause of at least this long brings it under a card to read along. */
 const LONG_SCROLL_PX = 900;
 const HANG_PAUSE_MS = 1500;
@@ -710,7 +712,9 @@ function cursorCatch(w: Watch): SkillDefinition {
           if (Math.abs(bug.y - mouthOf(ctx).y) > TONGUE_RANGE_PX * scale * 0.6) {
             const snap = ctx.world.getSnapshot();
             const under = platformUnder(snap, bug);
-            if (under !== null) await getNear(ctx, under, TONGUE_RANGE_PX * scale, bug.x);
+            // (a little to its own side of the pointer, not right under it: the tongue would go over its own head)
+            const side = ctx.locomotion.getState().x <= bug.x ? -1 : 1;
+            if (under !== null) await getNear(ctx, under, TONGUE_RANGE_PX * scale, bug.x + side * BUG_CLEAR_PX * scale);
             else {
               // nothing under it to stand beside (a strip of buttons kept clear of pets): the stand on screen nearest it
               const near = standNear(snap, ctx.world.viewport.visible, bug, ctx.locomotion.getState());
@@ -718,8 +722,15 @@ function cursorCatch(w: Watch): SkillDefinition {
             }
             if (stopped()) return;
           }
-          const s = ctx.locomotion.getState();
+          let s = ctx.locomotion.getState();
           const dir = bug.x >= s.x ? 1 : -1;
+          // the pointer is over its body: back off first, as far as this stand goes
+          const close = BUG_CLEAR_PX * scale - Math.abs(bug.x - s.x);
+          if (close > 0 && ctx.locomotion.moveToPoint(s.x - dir * close)) {
+            await ctx.waitUntilArrived(2);
+            if (stopped()) return;
+            s = ctx.locomotion.getState();
+          }
           const far = Math.abs(bug.x - s.x) - BUG_NEAR_PX * 0.6 * scale;
           const to = far > 0 ? s.x + dir * far : s.facing !== dir ? s.x + dir * 14 : null;
           if (to !== null && ctx.locomotion.moveToPoint(to)) await ctx.waitUntilArrived(4);

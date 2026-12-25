@@ -232,6 +232,22 @@ test.describe('首访语言跳转', () => {
     await expect(page).toHaveURL(/\/zh\/$/);
   });
 
+  test('手机菜单：点旁边、按 Esc 都收起来', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/en/docs/reference/');
+    const menu = page.locator('.mobile-menu');
+    const button = menu.locator('summary');
+    await button.click();
+    await expect(menu).toHaveAttribute('open');
+    await page.mouse.click(60, 600);
+    await expect(menu).not.toHaveAttribute('open');
+    await button.click();
+    await menu.locator('.mobile-nav a').first().focus();
+    await page.keyboard.press('Escape');
+    await expect(menu).not.toHaveAttribute('open');
+    await expect(button).toBeFocused();
+  });
+
   test('无 JS 时根路径给出两个语言入口', async ({ browser }) => {
     const ctx = await browser.newContext({ javaScriptEnabled: false });
     const page = await ctx.newPage();
@@ -245,6 +261,23 @@ test.describe('首访语言跳转', () => {
 test('中文浏览器首访进 /zh/', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/zh\/$/);
+});
+
+test('代码块：点中里面哪儿都是全选，不必点准字', async ({ page }) => {
+  for (const path of ['/zh/', '/en/docs/start/']) {
+    await page.goto(path);
+    const block = page.locator('.code pre').first();
+    await block.scrollIntoViewIfNeeded();
+    const code = ((await block.textContent()) ?? '').trim();
+    const box = await block.boundingBox();
+    if (!box) throw new Error('没有代码块');
+    // 左上角的留白、第一行右边的空处
+    for (const at of [{ x: 6, y: 5 }, { x: box.width - 6, y: box.height / 2 }]) {
+      await page.evaluate(() => getSelection()?.removeAllRanges());
+      await block.click({ position: at });
+      expect((await page.evaluate(() => getSelection()?.toString() ?? '')).trim().replace(/\s+/g, ' '), path).toBe(code.replace(/\s+/g, ' '));
+    }
+  }
 });
 
 test('首页的“装 npm 包”直接翻到 npm 那一份', async ({ page }) => {

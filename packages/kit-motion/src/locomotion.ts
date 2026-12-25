@@ -1242,6 +1242,9 @@ export class MotionLocomotion implements LocomotionAdapter {
       if (Math.abs(d) <= stepPx) {
         s.x = target.x;
         s.vx = 0;
+        // 脚下这截太窄，一步也迈不出去：也朝要去的那边转过身来，不背对着它
+        const want = this.#nav?.kind === 'point' ? this.#nav.x - s.x : 0;
+        if (Math.abs(want) > 1) s.facing = want < 0 ? -1 : 1;
         this.#arrived(snap, anchor);
       } else {
         s.vx = Math.sign(d) * speed * this.#scale;

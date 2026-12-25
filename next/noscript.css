@@ -1,2 +1,4 @@
-/* Loaded only when JavaScript is off (layouts/Base.astro) */
-.js-only { display: none !important; }
+/* Loaded only when JavaScript is off (layouts/Base.astro), before site.css, hence the extra `main`: the pet page's list
+   still says when it does each trick, but nothing plays */
+main .pet-does h2 { display: none; }
+main .trick b::before { display: none; }

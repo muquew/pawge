@@ -282,6 +282,27 @@ describe('六个技能在四档 domEffects 策略下都完整表演', () => {
     expect(await run(600)).toBeGreaterThan(button.x + button.width);
   });
 
+  for (const id of ['tongue-pull', 'tongue-glyph', 'badge-carry']) {
+    it(`${id}：从画外跳回来正好落在目标身上（旁边的台面还没认出来），下来再走近一次、接着演，不就这么算了`, async () => {
+      const s = createChameleonSkills().find((x) => x.meta.id === id);
+      if (!s) throw new Error('skill');
+      const target = platform('btn', { x: 160, y: 500, width: 90, height: 40 }, { semantic: id === 'tongue-glyph' ? 'heading' : 'control' });
+      const line = platform('line', { x: 20, y: 560, width: 370, height: 2 }, { semantic: 'media' });
+      const fw = createFakeWorld({ snapshot: createSnapshot({ platforms: [target] }) });
+      const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: target.id, origin: 'user' });
+      fc.ctx.locomotion.navigateToPlatform(target.id);
+      const st = { done: false };
+      const p = s.execute(fc.ctx).finally(() => {
+        st.done = true;
+      });
+      fw.snapshot = createSnapshot({ platforms: [target, line] });
+      for (let t = 0; t < 40 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+      await p;
+      expect(fc.stages).toEqual(['approach', 'windup', 'sustain', 'resolve']);
+      expect(fc.ctx.locomotion.getState().anchorPlatformId).toBe(line.id);
+    });
+  }
+
   it(`拟态定格保持约 ${String(CAMO_HOLD_SEC)} 秒才变回来`, async () => {
     const s = createChameleonSkills()[0];
     if (!s) throw new Error('skill');

@@ -1,0 +1,27 @@
+---
+/** 没有内容、只带路的地址。相对地址，部署在子路径下也对；不用脚本，禁用 JS 时照样跳转 */
+import '../styles/site.css';
+import { SITE_CSP } from '../data/csp';
+import type { Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+  title: string;
+  to: string;
+}
+const { lang, title, to } = Astro.props;
+---
+<!doctype html>
+<html lang={lang === 'zh' ? 'zh-CN' : 'en'}>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content={SITE_CSP} />
+    <meta http-equiv="refresh" content={`0; url=${to}`} />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>{title} · Pawge</title>
+  </head>
+  <body>
+    <main id="main" class="lang-pick"><p><a class="btn primary" href={to}>{title}</a></p></main>
+  </body>
+</html>

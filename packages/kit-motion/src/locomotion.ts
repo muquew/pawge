@@ -2,7 +2,7 @@ import type { EntityId, LocomotionAdapter, LocomotionSnapshot, PageSnapshot, Pet
 import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, FIXED_DT, JUMP_CLEARANCE_RATIO, MAX_THROW_SPEED, MOTION_PARAMS, type MotionParams } from './params.js';
 import { planPath, solveJump, THROUGH_HOP_RATIO, WALL_LEAP_CLEARANCE_RATIO, WALL_LEAP_RISE_RATIO, type PathStep } from './planner.js';
-import { reservePerch, SmartSpawnSolver } from './spawn.js';
+import { reservePerch, SmartSpawnSolver, type SpawnPoint } from './spawn.js';
 import { bottomBars, findPlatform, HEAD_CUT_PX, headerStack, isBox, isWords, nearestStandX, segmentAt, standable, surfaceBelow, surfacesOf, withHeadroom, wordRects, type Platform } from './surfaces.js';
 
 export interface MotionLocomotionOptions {
@@ -237,6 +237,10 @@ const YIELD_SEC = 0.15;
 const GIVE_WAY_SEC = 0.5;
 /** 可见区里没处站、站在窗口下沿上时，隔多久看一次有没有能跳上去的 */
 const FLOOR_RETRY_SEC = 1;
+/** 出生时页面还没扫完：最多在画外等这么久（秒），一认出能站的地方就直接在那儿出生（#arrive） */
+const ARRIVE_WAIT_SEC = 3;
+/** 没有标明偏爱的台面时，认出的台面数稳住这么久（秒）才挑 */
+const ARRIVE_STEADY_SEC = 0.35;
 
 /** 从屏幕侧边跳进来的落点离屏幕边最远多少个身高：再远就像凭空飞过半个屏幕 */
 const SIDE_ENTRY_REACH = 2.6;
@@ -313,6 +317,8 @@ export class MotionLocomotion implements LocomotionAdapter {
    * 那时页面多半还没扫完，字一认出来那截下沿就站不了了，得记得它还没找到过地方
    */
   #waiting = false;
+  /** 出生时还没认出能站的地方，在画外等页面扫完（#arrive）：left 还等多久，known 认出的台面数，steady 这个数多久没变 */
+  #arriving: { left: number; known: number; steady: number } | null = null;
   /**
    * 访客刚把它放下、还没在真实台面上落稳：这段时间绝不能把它弄丢。照样先挑宽敞、够得着的地方，
    * 都没有时放宽（跳得更远、站上去身子会压到字的也行），再不行就站在窗口下沿上，不从访客手里掉出画去
@@ -591,15 +597,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#page = page;
     this.#vis = viewport.visible;
     this.#peers = peers;
-    const pt = this.#spawner.solve({
-      snapshot,
-      peers,
-      viewport,
-      bodyWidth: this.#hw() * 2,
-      bodyHeight: this.#h(),
-      spacing: this.#spacing(),
-      random: this.#random,
-    });
+    const pt = this.#spawnSpot(snapshot, peers, viewport);
     this.#cur = { ...blank(), x: pt.x, y: pt.y, facing: this.#random() < 0.5 ? -1 : 1, stance: 'grounded', anchor: pt.platformId };
     this.#prev = { ...this.#cur };
     this.#acc = 0;
@@ -616,6 +614,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#roam = null;
     this.#anchorRect = null;
     this.#waiting = false;
+    this.#arriving = null;
     this.#dropped = false;
     this.#floorStay = false;
     this.#overWords = 0;
@@ -630,9 +629,61 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (floor?.semantic === 'edge' && (this.#midPage(page, viewport) || this.#floorSpot(floor, this.#cur.x) === null)) this.#waitOffscreen(viewport.visible);
     // 台面都认出来了，却连窗口下沿都整条贴着字（手机上一屏全是字）：没有出生点，不站在屏幕底边正中的字上
     else if (!waiting && this.#cur.anchor === null && page.platforms.some((p) => p.semantic === 'edge')) this.#waitOffscreen(viewport.visible);
-    // 先落在了窗口下沿上也算还没找到地方：页面多半没扫完，过一会儿才认出那截贴着字
-    else if (floor?.semantic === 'edge' && this.#floorIsTransit()) this.#waiting = true;
+    // 不把视口边当路的宠物，挑中的只是窗口下沿（或者什么都还没认出来）也算没找到地方：页面多半没扫完。
+    // 不先站在屏幕底边的字上、过一会儿再跳上去
+    if (this.#floorIsTransit() && (this.#cur.anchor === null || floor?.semantic === 'edge')) {
+      this.#waitOffscreen(viewport.visible);
+      this.#arriving = { left: ARRIVE_WAIT_SEC, known: 0, steady: 0 };
+    }
     this.#lastOut = this.#output(1);
+  }
+
+  /** 在哪儿出生。不把视口边当路的宠物先不看窗口下沿：内容上有地方就在内容上，不先站在屏幕底边、过一会儿再跳上去 */
+  #spawnSpot(snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): SpawnPoint {
+    const solve = (snap: PageSnapshot): SpawnPoint =>
+      this.#spawner.solve({ snapshot: snap, peers, viewport, bodyWidth: this.#hw() * 2, bodyHeight: this.#h(), spacing: this.#spacing(), random: this.#random });
+    if (this.#floorIsTransit()) {
+      const pt = solve({ ...snapshot, platforms: snapshot.platforms.filter((p) => p.semantic !== 'edge') });
+      if (pt.platformId !== null) return pt;
+    }
+    return solve(snapshot);
+  }
+
+  /**
+   * 还没露过面、在画外等页面扫完：一认出能站的地方就直接在那儿出生，和页面早就扫完了一样。
+   * 不从屏幕底下一路跳上来（慢设备上两只会一起从字前面飞过去）。页面标了偏爱栖息的台面认出来就去，
+   * 别的等台面数稳住了再挑，免得挑中扫到一半时仅有的那块。等久了还没有，才交给看门狗从屏幕边进来
+   */
+  #arrive(dt: number, page: PageSnapshot, vp: PetWorld['viewport']): void {
+    const a = this.#arriving;
+    const s = this.#cur;
+    const snap = this.#snap;
+    if (!a || !snap) return;
+    a.left -= dt;
+    if (a.left <= 0 || s.stance !== 'airborne' || this.#roam) {
+      this.#arriving = null;
+      // 等到头了页面上还是一块台面都没有（连窗口下沿也没有）：站在屏幕底边正中，不一直不露面
+      if (page.platforms.length === 0 && s.stance === 'airborne' && !this.#roam) {
+        this.#flight = null;
+        this.#cur = { ...blank(), x: vp.visible.x + vp.visible.width / 2, y: Math.min(vp.height, vp.visible.y + vp.visible.height), facing: s.facing, stance: 'grounded', anchor: null };
+        this.#prev = { ...this.#cur };
+      }
+      return;
+    }
+    const known = page.platforms.length;
+    a.steady = known === a.known ? a.steady + dt : 0;
+    a.known = known;
+    this.#offscreen += dt;
+    // 同伴可能也刚落位，画出来的外框还是上一帧画外的：按它报的位置算
+    const pt = this.#spawnSpot(snap, this.#peers.map((p) => ({ ...p, bounds: null })), vp);
+    const on = findPlatform(snap, pt.platformId);
+    if (!on || on.semantic === 'edge' || (on.perch !== 'preferred' && a.steady < ARRIVE_STEADY_SEC)) return;
+    this.#arriving = null;
+    this.#waiting = false;
+    this.#offscreen = 0;
+    this.#flight = null;
+    this.#cur = { ...blank(), x: pt.x, y: pt.y, facing: s.facing, stance: 'grounded', anchor: on.id };
+    this.#prev = { ...this.#cur };
   }
 
   /**
@@ -676,6 +727,7 @@ export class MotionLocomotion implements LocomotionAdapter {
   /** roamEnter：从边缘外侧进入；靠边处有接近 yRatio 高度的台面就跳上去，否则沿地面走进来 */
   enterFromEdge(edge: 'left' | 'right', yRatio: number, vxSign: -1 | 1, page: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void {
     this.spawn(page, peers, viewport);
+    this.#arriving = null;
     const snapshot = this.#snap ?? page;
     const s = this.#cur;
     const vis = viewport.visible;
@@ -981,6 +1033,12 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
     this.#rideTeleport(page, viewport);
     this.#trackScroll(page, Math.max(0, dt));
+    this.#arrive(Math.max(0, dt), page, viewport);
+    if (this.#arriving) {
+      this.#acc = 0;
+      this.#lastOut = this.#output(1);
+      return this.#lastOut;
+    }
     this.#acc += Math.max(0, dt);
     while (this.#acc >= FIXED_DT - 1e-9) {
       this.#prev = { ...this.#cur };
@@ -1242,6 +1300,9 @@ export class MotionLocomotion implements LocomotionAdapter {
       if (Math.abs(d) <= stepPx) {
         s.x = target.x;
         s.vx = 0;
+        // 脚下这截太窄，一步也迈不出去：也朝要去的那边转过身来，不背对着它
+        const want = this.#nav?.kind === 'point' ? this.#nav.x - s.x : 0;
+        if (Math.abs(want) > 1) s.facing = want < 0 ? -1 : 1;
         this.#arrived(snap, anchor);
       } else {
         s.vx = Math.sign(d) * speed * this.#scale;
@@ -1642,7 +1703,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     const s = this.#cur;
     const goalX = exactX ?? this.#perchX(target, anchorRatio);
     const dist = Math.hypot(goalX - s.x, target.rect.y - s.y);
-    const speed = forceRun || dist > this.#p.runDistancePx * this.#scale ? this.#p.runSpeedPx : this.#p.walkSpeedPx;
+    // 路远就跑着去；自己闲逛（viaOffscreen false）不赶时间，多远都走着去
+    const speed = forceRun || (viaOffscreen && dist > this.#p.runDistancePx * this.#scale) ? this.#p.runSpeedPx : this.#p.walkSpeedPx;
     this.#nav = { kind: 'platform', id: target.id, anchorRatio, preferClimb, speed, exactX, viaOffscreen, replans: 0 };
     this.#path = [];
     if (s.stance !== 'grounded') return true; // 落地 / 爬完后再规划

@@ -82,7 +82,7 @@ const BEDTIME: RoutineChain = {
 const READING: RoutineChain = {
   id: 'readingSession',
   kind: 'move',
-  cooldownSec: 20,
+  cooldownSec: 60,
   score: (ctx) => (ctx.drives.energy > 30 ? 0.05 + ctx.personality.studious * 0.4 : 0) * Math.min(1, ctx.schedule),
   beats: [
     {
@@ -93,7 +93,7 @@ const READING: RoutineChain = {
       },
       holdSec: () => 25,
     },
-    { id: 'read', decide: (ctx) => ({ type: 'pose', pose: 'read', expression: 'focused', gaze: null, durationSec: 4 + ctx.random() * 4 }), holdSec: () => 6 },
+    { id: 'read', decide: (ctx) => ({ type: 'pose', pose: 'read', expression: 'focused', gaze: null, durationSec: 10 + ctx.random() * 6 }), holdSec: () => 14 },
     { id: 'tidy', decide: () => ({ type: 'pose', pose: 'x-adjustClip', expression: 'happy', gaze: null, durationSec: 1.6 }), holdSec: () => 1.8 },
   ],
 };
@@ -111,7 +111,7 @@ export function createBookmarkMind(): MindAdapter {
     routines: [READING, ...BUILTIN_ROUTINES.filter((r) => r.id === 'stretchBreak'), BEDTIME],
     intents: [
       triggeredSkillIntent({ id: 'answerReader', skills: BOOKMARK_REACTIONS }),
-      skillHabitIntent({ id: 'flyAcross', skills: ['paper-plane'], threshold: 0.4, weight: 0.3 }),
+      skillHabitIntent({ id: 'flyAcross', skills: ['paper-plane'], threshold: 0.4, weight: 0.65 }),
     ],
   });
 }

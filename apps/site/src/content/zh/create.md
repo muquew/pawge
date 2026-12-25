@@ -33,7 +33,12 @@ export const createMyPet = () =>
     character: MY_CHARACTER,
     createPuppet: () => createRigPuppet({ pack: MY_RIG_PACK, character: MY_CHARACTER }),
     createLocomotion: () => createMotionLocomotion({ heightPx: MY_CHARACTER.heightPx }),
-    createMind: () => createLifeMind({ personality: MY_PERSONALITY, schedule: 'balanced', heightPx: MY_CHARACTER.heightPx }),
+    createMind: () =>
+      createLifeMind({
+        personality: MY_PERSONALITY,
+        schedule: 'balanced',
+        heightPx: MY_CHARACTER.heightPx,
+      }),
     createRenderPipeline: () => createCanvas2DPipeline(),
     skills: [myFirstSkill()],
   });
@@ -54,7 +59,7 @@ export const createMyPet = () =>
 ## 在 Studio 里打磨
 
 ```sh
-pawge studio
+pnpm studio
 ```
 
 Studio 提供与官方相同的复杂拓扑试验场（嵌套滚动、吸顶栏、跨域 iframe、自定义弹窗）、后端对比台（同一角色并排比较不同躯体后端）、技能检视台（逐级点播并检查零残留）与混沌注入器。

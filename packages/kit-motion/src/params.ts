@@ -23,7 +23,7 @@ export interface MotionParams {
   readonly peerSpacingPx: number;
   /** 离屏超过该秒数后回归 */
   readonly offscreenReturnSec: number;
-  /** 步行 / 奔跑的自动选择阈值：导航直线距离超过它就跑（设成 Infinity 则只在指令要求时跑） */
+  /** 步行 / 奔跑的自动选择阈值：访客、站长、技能让它去的地方，直线距离超过它就跑（设成 Infinity 则只在指令要求时跑）。自己闲逛总是走着去 */
   readonly runDistancePx: number;
   /**
    * 视口左右两边算不算平常的路。视口边上什么也没画，在真实页面上贴着它爬像是扒着空气：

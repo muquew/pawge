@@ -452,7 +452,7 @@ function idleWithFidgets(): ClipSpec {
     });
   };
   const breathe = (): void => {
-    for (let i = 0; i < 5; i++) add(breath, 90, 'open');
+    for (let i = 0; i < 8; i++) add(breath, 190, 'open');
   };
   breathe();
   add(range(4).map((n) => f(() => PW(`look${String(n)}`), false)), [380, 300, 380, 260], 'hidden');
@@ -465,7 +465,7 @@ function idleWithFidgets(): ClipSpec {
 
 /** All clips: the 18 core poses, the action poses the skills use and the four private poses. */
 export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
-  // Idle: PA2's breathing loop, and every 6-7 s one small thing: an eye rolls round to look at you (PA2-style look
+  // Idle: PA2's breathing loop, slowed to a breath every 2.5 s, and about every 20 s one small thing: an eye rolls round to look at you (PA2-style look
   // frames), a quick lick, up on its toes for a peek. The fidget frames keep the eyes as drawn (eyes per frame)
   idle: idleWithFidgets(),
   walk: { frames: range(8).map((n) => f(() => RN(n))), ms: 85, gait: true, markers: { footDown: [1, 5] } },

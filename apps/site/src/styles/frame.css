@@ -1,9 +1,0 @@
-/* 试验场内嵌框架页：沙箱里是不透明源，不能取站点字体，只用系统字体 */
-:root { color-scheme: light dark; }
-body { margin: 0; padding: 20px; background: #f7f6f4; color: #1c1a19; font: 15px/1.6 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
-h1 { margin: 0; font-size: 18px; letter-spacing: -0.02em; }
-p { margin: 8px 0 0; color: #4f4a46; }
-@media (prefers-color-scheme: dark) {
-  body { background: #161514; color: #f5f3f0; }
-  p { color: #c7c1bb; }
-}

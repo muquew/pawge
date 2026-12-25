@@ -74,8 +74,18 @@ export const SKILL_FREQUENCIES: readonly SkillFrequency[] = allOf<SkillFrequency
 /** 单宠两次自主技能的最短间隔（秒）；off 为从不 */
 export const SKILL_FREQUENCY_MIN_INTERVAL_SEC: Readonly<Record<SkillFrequency, number>> = Object.freeze({
   off: Number.POSITIVE_INFINITY,
+  rare: 420,
+  normal: 150,
+  lively: 45,
+});
+/**
+ * 回应访客的技能（指针停在旁边、读完一节、离开又回来）另算：同一只两次回应至少隔这么久（秒）。
+ * 它自己耍的把戏不占这个间隔，不然刚自己玩过一出，访客来逗它就两分半钟不理人
+ */
+export const REACTION_MIN_INTERVAL_SEC: Readonly<Record<SkillFrequency, number>> = Object.freeze({
+  off: Number.POSITIVE_INFINITY,
   rare: 180,
-  normal: 45,
+  normal: 60,
   lively: 20,
 });
 

@@ -148,15 +148,15 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     score: (ctx) => 0.12 + (1 - e(ctx.drives)) * 0.45 + (ctx.schedule < 0.8 ? 0.1 : 0),
     decide: (ctx) => {
       const tired = ctx.drives.energy < 50;
-      return { type: 'pose', pose: tired ? 'lie' : 'sit', expression: tired ? 'sleepy' : 'neutral', gaze: gazeAtPointer(ctx), durationSec: 5 + ctx.random() * 7 };
+      return { type: 'pose', pose: tired ? 'lie' : 'sit', expression: tired ? 'sleepy' : 'neutral', gaze: gazeAtPointer(ctx), durationSec: 16 + ctx.random() * 14 };
     },
-    holdSec: () => 6,
+    holdSec: () => 24,
     kind: 'rest',
   },
   {
     id: 'patrolPlatform',
     score: (ctx) => (ctx.anchor() ? 0.12 + ctx.personality.playful * 0.25 + e(ctx.drives) * 0.2 : 0) * ctx.schedule,
-    decide: (ctx) => ({ type: 'wanderPlatform', offsetRatio: 0.1 + ctx.random() * 0.8, speed: ctx.drives.energy > 80 && ctx.random() < 0.25 ? 'run' : 'walk' }),
+    decide: (ctx) => ({ type: 'wanderPlatform', offsetRatio: 0.1 + ctx.random() * 0.8, speed: 'walk' }),
     holdSec: () => 4,
     kind: 'move',
   },
@@ -166,7 +166,7 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     decide: (ctx) => {
       const target = ctx.pickInterestingPlatform();
       if (!target) return null;
-      return { type: 'navigate', targetPlatformId: target.id, speed: ctx.drives.energy > 85 && ctx.random() < 0.3 ? 'run' : 'walk', expression: 'curious' };
+      return { type: 'navigate', targetPlatformId: target.id, speed: 'walk', expression: 'curious' };
     },
     holdSec: () => 20,
     kind: 'move',
@@ -180,11 +180,12 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     decide: (ctx) => {
       const options = ctx.snapshot.occluders.filter((o) => !o.alwaysFront);
       const occ = options[Math.floor(ctx.random() * options.length)];
-      return occ ? { type: 'peek', occluderId: occ.id, durationSec: 3 + ctx.random() * 4 } : null;
+      return occ ? { type: 'peek', occluderId: occ.id, durationSec: 8 + ctx.random() * 8 } : null;
     },
-    holdSec: () => 8,
-    kind: 'rest',
-    cooldownSec: 12,
+    holdSec: () => 14,
+    // 躲在后面看是歇着，走过去躲就是走动
+    kind: 'move',
+    cooldownSec: 60,
   },
   {
     id: 'performSignatureSkill',
@@ -216,7 +217,7 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     holdSec: () => 6,
     kind: 'social',
     // 两只一直待在一块（手机屏幕上总是“在旁边”）时不能隔几秒就跑过去挥一次手
-    cooldownSec: 60,
+    cooldownSec: 300,
   },
   {
     id: 'followPointer',
@@ -234,25 +235,27 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     },
     holdSec: () => 3,
     kind: 'move',
-    cooldownSec: 8,
+    // 访客挪鼠标是在用网页，不是在逗它：偶尔跟过去看一眼就够
+    cooldownSec: 90,
   },
   {
     id: 'idleObserve',
     score: (ctx) => 0.15 + ctx.personality.studious * 0.2 + (ctx.typing ? 0.25 + ctx.personality.studious * 0.35 : 0),
     decide: (ctx) => {
       const reading = ctx.typing || ctx.random() < ctx.personality.studious * 0.5;
-      return { type: 'pose', pose: reading ? 'read' : 'look', expression: reading ? 'focused' : 'curious', gaze: gazeAtPointer(ctx), durationSec: 3 + ctx.random() * 4 };
+      return { type: 'pose', pose: reading ? 'read' : 'look', expression: reading ? 'focused' : 'curious', gaze: gazeAtPointer(ctx), durationSec: reading ? 9 + ctx.random() * 6 : 3 + ctx.random() * 2 };
     },
-    holdSec: () => 4,
+    // 看两眼就站着歇一会儿，不接着换下一个姿势
+    holdSec: () => 22,
     kind: 'rest',
   },
 ];
 
 /** The ready skill among `skills` with the highest score at or above `threshold`. */
-function bestOf(ctx: IntentContext, skills: ReadonlyArray<string>, threshold: number): SkillReadiness | null {
+function bestOf(ctx: IntentContext, skills: ReadonlyArray<string>, threshold: number, answering = false): SkillReadiness | null {
   let best: SkillReadiness | null = null;
   for (const s of ctx.availableSkills) {
-    if (!s.ready || s.meta.trigger === 'user' || s.score < threshold || !skills.includes(s.meta.id)) continue;
+    if (!(s.ready || (answering && s.answers === true)) || s.meta.trigger === 'user' || s.score < threshold || !skills.includes(s.meta.id)) continue;
     if (!best || s.score > best.score) best = s;
   }
   return best;
@@ -275,9 +278,9 @@ export function triggeredSkillIntent(o: SkillIntentOptions): IntentDefinition {
   return {
     id: o.id,
     instant: true,
-    score: (ctx) => (ctx.typing || ctx.drives.energy < 10 || !bestOf(ctx, o.skills, threshold) ? 0 : 1),
+    score: (ctx) => (ctx.typing || ctx.drives.energy < 10 || !bestOf(ctx, o.skills, threshold, true) ? 0 : 1),
     decide: (ctx) => {
-      const s = bestOf(ctx, o.skills, threshold);
+      const s = bestOf(ctx, o.skills, threshold, true);
       return s ? { type: 'castSkill', skillId: s.meta.id, targetPlatformId: s.bestTargetId } : null;
     },
     holdSec: () => 4,
@@ -285,7 +288,7 @@ export function triggeredSkillIntent(o: SkillIntentOptions): IntentDefinition {
 }
 
 /** A habit: now and then, when the pet is lively and the page is quiet, it does one of these skills on its own. */
-/** 习惯性把戏两次起意之间至少隔这么久（技能本身另有 45 s 的自发间隔，这里只防够不着时原地反复起意） */
+/** 习惯性把戏两次起意之间至少隔这么久（技能本身另有自发间隔 SKILL_FREQUENCY_MIN_INTERVAL_SEC，这里只防够不着时原地反复起意） */
 export const HABIT_RETRY_SEC = 20;
 
 export function skillHabitIntent(o: SkillIntentOptions & { readonly weight?: number }): IntentDefinition {

@@ -9,14 +9,11 @@ interface Props {
   lang: Lang;
   label: string;
   code: string;
-  /** 命令行：在行首显示一个不参与复制的提示符 */
-  prompt?: boolean;
-  class?: string;
 }
-const { lang, label, code, prompt = false, class: extra } = Astro.props;
+const { lang, label, code } = Astro.props;
 const zh = lang === 'zh';
 ---
-<div class:list={['code', extra]}>
-  <div class="code-head"><span>{label}</span><span class="code-hint">{zh ? '点一下即全选' : 'Click to select'}</span></div>
-  <pre tabindex="0"><code>{prompt && <span class="prompt" aria-hidden="true">$ </span>}{code}</code></pre>
+<div class="code">
+  <div class="code-head"><span>{label}</span><span>{zh ? '点一下即全选' : 'Click to select'}</span></div>
+  <pre tabindex="0"><code>{code}</code></pre>
 </div>

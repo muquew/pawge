@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "node build/display-font.mjs && astro dev",
-    "build": "node build/display-font.mjs && astro build && node build/extension-downloads.mjs",
+    "build": "node build/display-font.mjs && astro build && node build/display-font.mjs --built && node build/extension-downloads.mjs",
     "preview": "astro preview",
     "e2e": "pnpm run build && playwright test",
     "test": "vitest run"

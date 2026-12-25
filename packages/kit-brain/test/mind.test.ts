@@ -1,7 +1,7 @@
 import type { BrainDecision, LocomotionSnapshot, MindAdapter, PageSnapshot, PetPeerInfo, PetSkillMeta, SkillReadiness } from '@pawge/contracts';
 import { createSnapshot, defaultPlatforms, entityId, platform, seededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_INTENTS, createLifeMind, type IntentContext, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, type RoutineChain, skillHabitIntent, TOLD_SLEEP_SEC, triggeredSkillIntent } from '../src/index.js';
+import { BUILTIN_INTENTS, createLifeMind, DEFAULT_PAUSE_SEC, GREET_COOLDOWN_SEC, type IntentContext, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, OWN_AWAKE_SEC, OWN_SLEEP_SEC, type RoutineChain, skillHabitIntent, TOLD_SLEEP_SEC, triggeredSkillIntent } from '../src/index.js';
 
 const LOCO: LocomotionSnapshot = {
   x: 300, y: 800, vx: 0, vy: 0, facing: 1, gaitPhase: 0, stance: 'grounded', groundDistancePx: 0,
@@ -104,6 +104,32 @@ describe('LifeMind：交互响应表与 P2 手势反馈', () => {
     expect(run(m, TOLD_SLEEP_SEC + 5, noon).at(-1)?.inspect.action).not.toBe('sleep');
   });
 
+  it('早晚犯困的钟点（精神却是满的）：睡就踏实睡一阵，醒了也安稳待一阵，不几秒钟睡着又醒一回', () => {
+    let naps = 0;
+    for (const schedule of ['day', 'balanced'] as const) {
+      for (const hour of [0, 6, 7.25, 7.5, 8.25, 19, 20, 21, 21.75, 22.5, 23.5]) {
+        const m = make(5, { schedule });
+        m.adoptLiveDrives({ energy: 100, mood: 68, affinity: 25, curiosity: 55 });
+        let asleep = false;
+        let since = 0;
+        let woke = false;
+        run(m, 1800, { hour, dt: 0.25 }, (r, t) => {
+          const now = r.inspect.action === 'sleep';
+          if (now === asleep) return;
+          const at = `${schedule} ${String(hour)}h, ${String(Math.round(t))}s`;
+          if (!now) expect(t - since, `${at}: slept`).toBeGreaterThanOrEqual(OWN_SLEEP_SEC - 1);
+          else if (woke) expect(t - since, `${at}: awake`).toBeGreaterThanOrEqual(OWN_AWAKE_SEC - 1);
+          if (now) naps++;
+          else woke = true;
+          asleep = now;
+          since = t;
+        });
+      }
+    }
+    // it does nap at those hours
+    expect(naps).toBeGreaterThan(10);
+  });
+
   it('被点名演技能时 wake()：立刻醒，不伸懒腰、不说起床的话（技能马上要用身子和嘴）', () => {
     const m = make(3);
     const night = { hour: 3 };
@@ -131,7 +157,7 @@ describe('LifeMind：交互响应表与 P2 手势反馈', () => {
     }
   });
 
-  it('同伴 < 260px：转向挥手 + 啾鸣（P2），90s 内不重复；隔一天以上再见是欢呼重逢', () => {
+  it('同伴 < 260px：转向挥手 + 啾鸣（P2），不接着重复；隔一天以上再见是欢呼重逢', () => {
     const peer: PetPeerInfo = { slotId: 's2', petId: 'chameleon', x: 450, y: 800, facing: -1, stance: 'grounded', anchorPlatformId: entityId('ground'), action: 'idle', expression: 'neutral', bounds: null };
     const m = make(5, { personality: { social: 1 } });
     const outs = run(m, 60, { peers: [peer] });
@@ -144,6 +170,16 @@ describe('LifeMind：交互响应表与 P2 手势反馈', () => {
     later.restoreMemory({ ...mem, peers: { chameleon: 0 } }, 2 * 86_400_000);
     const again = run(later, 10, { peers: [peer] });
     expect(again.some((r) => r.decision?.type === 'pose' && r.decision.pose === 'cheer' && r.decision.expression === 'joy')).toBe(true);
+  });
+
+  it('头一回碰面，再内向也打一次招呼；对方正挥着手就不跟着一起挥', () => {
+    const peer: PetPeerInfo = { slotId: 's2', petId: 'chameleon', x: 450, y: 800, facing: -1, stance: 'grounded', anchorPlatformId: entityId('ground'), action: 'idle', expression: 'neutral', bounds: null };
+    const greets = (seed: number, p: PetPeerInfo): number =>
+      run(make(seed, { personality: { social: 0 }, disableIntents: ['greetPeer'] }), 60, { peers: [p] }).filter((r) => r.inspect.intent === 'greetPeer' && r.decision?.type === 'pose').length;
+    for (let seed = 1; seed <= 8; seed++) {
+      expect(greets(seed, peer), `seed ${String(seed)}`).toBe(1);
+      expect(greets(seed, { ...peer, action: 'wave' }), `seed ${String(seed)}`).toBe(0);
+    }
   });
 
   it('首次见面在引导气泡之后说 line.hello.first；离开 ≥ 4h 回来说 line.hello.again', () => {
@@ -183,15 +219,16 @@ describe('LifeMind：P0 – P3 仲裁', () => {
     }
   });
 
-  it('日常决策属 P3，周期 2.8 – 5.0s；inspect 带意图得分', () => {
+  it('日常决策属 P3，隔 12 – 20s 才想一次；inspect 带意图得分', () => {
     const m = make();
     const times: number[] = [];
-    run(m, 120, {}, (r, t) => {
+    run(m, 240, {}, (r, t) => {
       if (r.decision && r.interruptPriority === 3) times.push(t);
     });
-    expect(times.length).toBeGreaterThan(10);
+    expect(times.length).toBeGreaterThan(8);
+    expect(times.length).toBeLessThanOrEqual(32);
     const last = run(m, 0.1).at(-1);
-    expect(last?.inspect.intentScores?.length).toBeGreaterThan(3);
+    expect(last?.inspect.intentScores?.length).toBeGreaterThan(2);
   });
 });
 
@@ -265,7 +302,7 @@ describe('LifeMind：技能、习惯链与扩展', () => {
     const sit: IntentDefinition = { id: 'sit', kind: 'rest', score: () => 0.35, decide: () => ({ type: 'pose', pose: 'sit', expression: 'neutral', gaze: null, durationSec: 3 }), holdSec: () => 3 };
     const only = { intents: [walk, sit], builtinRoutines: false, disableIntents: ['visitInterestingElement', 'idleObserve', 'patrolPlatform', 'restSit', 'peekOccluder', 'performSignatureSkill', 'followPointer', 'sleep', 'greetPeer', 'evadeAvoidZone'] as const };
     const scores = (o: Parameters<typeof run>[2]): Record<string, number> => {
-      const m = make(3, { ...only, disableIntents: [...only.disableIntents] });
+      const m = make(3, { ...only, disableIntents: [...only.disableIntents], pauseSec: [0, 0], balance: { rest: 0.55, move: 0.3 } });
       const outs = run(m, 240, o);
       const last = outs.findLast((r) => (r.inspect.intentScores?.length ?? 0) > 0);
       return Object.fromEntries((last?.inspect.intentScores ?? []).map((x) => [x.id, x.score]));
@@ -284,11 +321,81 @@ describe('LifeMind：技能、习惯链与扩展', () => {
   it('冷却：意图开始一次之后 cooldownSec 内不再被选', () => {
     let n = 0;
     const wave: IntentDefinition = { id: 'waveOnce', kind: 'social', cooldownSec: 60, score: () => 5, decide: () => { n++; return { type: 'pose', pose: 'wave', expression: 'happy', gaze: null, durationSec: 1 }; }, holdSec: () => 1 };
-    const m = make(4, { intents: [wave] });
+    const m = make(4, { intents: [wave], pauseSec: [0, 0] });
     run(m, 50);
     expect(n).toBe(1);
-    run(m, 20);
+    run(m, 40);
     expect(n).toBe(2);
+  });
+
+  it('动一次歇一阵：走动、表演之间至少安静 25 秒，歇着的姿势不算', () => {
+    const wander: IntentDefinition = { id: 'wander', kind: 'move', score: () => 5, decide: () => ({ type: 'wanderPlatform', offsetRatio: 0.5, speed: 'walk' }), holdSec: () => 2 };
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = make(seed, { intents: [wander], builtinRoutines: false });
+      const at: number[] = [];
+      let walkingUntil = -1;
+      let t = 0;
+      // 身子跟着决策走：每次起意走 2 秒
+      for (let i = 0; i < 3000; i++, t += 0.1) {
+        const r = run(m, 0.1, { loco: { ...LOCO, vx: t < walkingUntil ? 60 : 0 } })[0];
+        if (r?.decision?.type === 'wanderPlatform' || r?.decision?.type === 'navigate' || r?.decision?.type === 'castSkill') {
+          at.push(t);
+          walkingUntil = t + 2;
+        }
+      }
+      expect(at.length, `seed ${String(seed)}`).toBeGreaterThan(3);
+      expect(at[0], `seed ${String(seed)}`).toBeGreaterThanOrEqual(DEFAULT_PAUSE_SEC[0]);
+      for (let i = 1; i < at.length; i++) expect((at[i] ?? 0) - (at[i - 1] ?? 0), `seed ${String(seed)}`).toBeGreaterThanOrEqual(DEFAULT_PAUSE_SEC[0]);
+    }
+  });
+
+  it('站进了留白区：不等下一次起意，几秒内就走开，刚动过也照走', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = make(seed);
+      run(m, 20);
+      const snap = createSnapshot({ avoidZones: [{ id: entityId('zone'), rect: { x: 200, y: 700, width: 200, height: 200 }, reason: 'keepClear' }] });
+      let left = Infinity;
+      run(m, 8, { snap }, (r, t) => {
+        if (r.decision?.type === 'navigate' && r.inspect.intent === 'evadeAvoidZone') left = Math.min(left, t);
+      });
+      expect(left, `seed ${String(seed)}`).toBeLessThan(7);
+    }
+  });
+
+  it('轮流动：同伴在走、在表演，或刚停下几秒，它就待着；同伴被访客拎着、站着不动时不受影响', () => {
+    const wander: IntentDefinition = { id: 'wander', kind: 'move', score: () => 5, decide: () => ({ type: 'wanderPlatform', offsetRatio: 0.5, speed: 'walk' }), holdSec: () => 2 };
+    const peer: PetPeerInfo = { slotId: 'b', petId: 'chameleon', x: 900, y: 800, facing: -1, stance: 'grounded', anchorPlatformId: entityId('ground'), action: 'idle', expression: 'neutral', bounds: null };
+    const moves = (at: (t: number) => PetPeerInfo): number => {
+      const m = make(3, { intents: [wander], builtinRoutines: false, pauseSec: [0, 0], disableIntents: ['greetPeer'] });
+      let n = 0;
+      for (let i = 0; i < 1200; i++) if (run(m, 0.1, { peers: [at(i * 0.1)] })[0]?.decision?.type === 'wanderPlatform') n++;
+      return n;
+    };
+    expect(moves(() => peer)).toBeGreaterThan(3);
+    expect(moves((t) => ({ ...peer, x: 900 + 100 * Math.sin(t) }))).toBe(0);
+    expect(moves(() => ({ ...peer, performing: true }))).toBe(0);
+    // 每 5 秒动一下：中间停的那几秒也不抢着动
+    expect(moves((t) => ({ ...peer, x: t % 5 < 1 ? 900 + 20 * t : 900 }))).toBe(0);
+    expect(moves((t) => ({ ...peer, stance: 'dragged', x: 900 + 100 * Math.sin(t) }))).toBeGreaterThan(3);
+  });
+
+  it('回应访客不等同伴歇够：滚动把同伴带着走不算它在动；同伴手上正有动作就等它做完，两只不一起动', () => {
+    const meta = (id: string): PetSkillMeta => ({ id, nameKey: id, maxTier: 'overlay', trigger: 'both', cooldownSec: 0 });
+    // 它刚自己耍过：ready 说不行，但能回应访客
+    const flip: SkillReadiness = { meta: meta('flip'), ready: false, answers: true, bestTargetId: null, score: 0.95 };
+    const peer: PetPeerInfo = { slotId: 'b', petId: 'chameleon', x: 900, y: 500, facing: -1, stance: 'grounded', anchorPlatformId: entityId('card-a'), action: 'idle', expression: 'neutral', bounds: null };
+    const intents = [triggeredSkillIntent({ id: 'answer', skills: ['flip'] })];
+    const first = (outs: Out[]): number => outs.findIndex((r) => r.decision?.type === 'castSkill') * 0.1;
+    const scrolled = make(2, { intents });
+    run(scrolled, 2, { peers: [peer] });
+    for (let i = 1; i <= 5; i++) run(scrolled, 0.1, { peers: [{ ...peer, y: 500 - i * 50 }], snap: createSnapshot({ signals: { msSinceScroll: 0 } }) });
+    expect(first(run(scrolled, 3, { peers: [{ ...peer, y: 250 }], skills: [flip] }))).toBeLessThan(0.7);
+    const busy = make(2, { intents });
+    run(busy, 2, { peers: [peer] });
+    expect(run(busy, 3, { peers: [{ ...peer, performing: true }], skills: [flip] }).some((r) => r.decision?.type === 'castSkill')).toBe(false);
+    const t = first(run(busy, 3, { peers: [peer], skills: [flip] }));
+    expect(t).toBeGreaterThanOrEqual(0);
+    expect(t).toBeLessThan(1);
   });
 
   it('碰面才打招呼：同伴一直待在旁边不会隔一阵就挥一次手', () => {
@@ -297,8 +404,8 @@ describe('LifeMind：技能、习惯链与扩展', () => {
     const greets = (outs: Out[]): number => outs.filter((r) => r.inspect.intent === 'greetPeer' && r.decision?.type === 'pose').length;
     const first = run(m, 10, { peers: [peer] });
     expect(greets(first)).toBe(1);
-    // 两分钟一直在一块（超过 90 秒的问候冷却）：不再挥手
-    expect(greets(run(m, 120, { peers: [peer] }))).toBe(0);
+    // 一直在一块，过了问候的冷却：不再挥手
+    expect(greets(run(m, GREET_COOLDOWN_SEC + 30, { peers: [peer] }))).toBe(0);
     // 分开后再碰面：再打一次招呼
     run(m, 2, { peers: [{ ...peer, x: 1200 }] });
     expect(greets(run(m, 5, { peers: [peer] }))).toBe(1);

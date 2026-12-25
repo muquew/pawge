@@ -23,7 +23,7 @@ import type {
 } from '@pawge/contracts';
 import { DecalPool } from './decals.js';
 import { responseFor, skillCanTarget, type VerbContext, type VerbRejection } from './materials.js';
-import { minAutoIntervalSec, quietReason } from './quiet.js';
+import { minAutoIntervalSec, minReactionIntervalSec, quietReason } from './quiet.js';
 import { allowedTierFor, degradedTo, environmentCap, tierRank } from './tier.js';
 
 type Platform = PageSnapshot['platforms'][number];
@@ -48,6 +48,12 @@ export const AUTO_AFTER_USER_SEC = 12;
  * 不是一打开页面两只就同时折纸飞机、变色
  */
 export const FIRST_AUTO_SEC = 8;
+/** 适合度到这个数的，是在回应访客刚做的事（kit-brain triggeredSkillIntent 的门槛），不是它自己想耍的把戏 */
+export const REACTION_SCORE = 0.8;
+/** 自己起了意、没走到就收场的（够不着、没有空白可盖章）：什么也没演，不占间隔，隔这么久（秒）就能再起意 */
+export const AUTO_RETRY_SEC = 3;
+/** 刚自己耍完一出，回应访客也隔这么久（秒），不一出接一出 */
+export const REACTION_AFTER_AUTO_SEC = 12;
 
 export type SkillLifecycle = 'start' | 'complete' | 'aborted';
 
@@ -93,6 +99,8 @@ interface Run {
   readonly origin: 'auto' | 'user';
   readonly targetId: EntityId | null;
   readonly tier: EffectTier;
+  /** 起手之前的间隔记录：没演成时还回去 */
+  readonly before: { readonly auto: number; readonly reaction: number };
   stage: string;
   /** 技能自己说过“正走过去”、还没进到下一步 */
   approaching: boolean;
@@ -140,6 +148,10 @@ export class SkillRunner {
   #pending: Pending | null = null;
   readonly #lastUse = new Map<string, number>();
   #lastAuto = Number.NEGATIVE_INFINITY;
+  /** 上一次回应访客的时刻 */
+  #lastReaction = Number.NEGATIVE_INFINITY;
+  /** 上一次自己起意却没演成的时刻 */
+  #lastMiss = Number.NEGATIVE_INFINITY;
   readonly #firstAutoSec: number;
   /** 上一次访客点播的技能结束的时刻 */
   #lastUserEnd = Number.NEGATIVE_INFINITY;
@@ -216,7 +228,7 @@ export class SkillRunner {
     const last = this.#lastUse.get(def.meta.id);
     if (last === undefined) return 0;
     // 访客点播不等技能的冷却（冷却是给它自己演的节奏用的）：只和上一次隔开一小会儿，不接着连演。
-    // 不然访客点过一次（或页面替访客点过：官网首页的开场纸飞机）的技能，半分钟内再点只回一句看不见的“忙着”
+    // 不然访客点过一次的技能，半分钟内再点只回一句看不见的“忙着”
     const own = def.meta.cooldownSec ?? 0;
     const cd = origin === 'user' ? Math.min(USER_AFTER_AUTO_SEC, own) : own;
     return Math.max(0, cd - (this.#t - last));
@@ -245,26 +257,29 @@ export class SkillRunner {
   /** 供大脑的就绪表（5.8 第一部分第 4 条）：只列自主可用的技能 */
   readiness(world: PetWorld, snapshot: PageSnapshot, loco: LocomotionSnapshot): SkillReadiness[] {
     const vctx = this.#verbCtx(world, loco);
+    const freq = world.prefs.skillFrequency;
     // “关”的间隔是无穷大，从没演过也是负无穷：两个无穷大一比就放行了头一次，所以单独问
-    const freqOk = world.prefs.skillFrequency !== 'off' && this.#t >= this.#firstAutoSec && this.#t - this.#lastAuto >= minAutoIntervalSec(world.prefs.skillFrequency) && this.#t - this.#lastUserEnd >= AUTO_AFTER_USER_SEC;
+    const open = freq !== 'off' && this.#t >= this.#firstAutoSec && this.#t - this.#lastUserEnd >= AUTO_AFTER_USER_SEC && this.#t - this.#lastMiss >= AUTO_RETRY_SEC;
+    const habitOk = this.#t - this.#lastAuto >= minAutoIntervalSec(freq);
+    const reactionOk = this.#t - this.#lastAuto >= Math.min(REACTION_AFTER_AUTO_SEC, minAutoIntervalSec(freq)) && this.#t - this.#lastReaction >= minReactionIntervalSec(freq);
     const out: SkillReadiness[] = [];
     for (const def of this.#skills) {
       if (def.meta.trigger === 'user') continue;
       const best = this.#bestTarget(def, snapshot, loco, vctx);
       const needsDom = tierRank(this.#envTier(def, world)) > tierRank('overlay');
-      const ready =
+      const able =
         !this.#disposed &&
         this.#run === null &&
         this.#draining === null &&
         this.#pending === null &&
-        freqOk &&
+        open &&
         world.safety.allowSkills &&
         loco.stance !== 'dragged' &&
         this.#cooldownLeft(def) === 0 &&
         best.score > 0 &&
         quietReason(snapshot, world.safety, best.targetId) === null &&
         (!needsDom || world.domSandbox.sessionAvailable('auto'));
-      out.push({ meta: def.meta, ready, bestTargetId: best.targetId, score: best.score });
+      out.push({ meta: def.meta, ready: able && habitOk, bestTargetId: best.targetId, score: best.score, answers: able && best.score >= REACTION_SCORE && reactionOk });
     }
     return out;
   }
@@ -320,9 +335,9 @@ export class SkillRunner {
     const vctx = this.#verbCtx(world, loco);
     if (req.origin === 'auto') {
       const r = this.readiness(world, snapshot, loco).find((x) => x.meta.id === def.meta.id);
-      if (r?.ready !== true) return 'rejected';
+      if (!r || (!r.ready && r.answers !== true)) return 'rejected';
       const target = req.targetId !== undefined && req.targetId !== null && this.#validTarget(def, req.targetId, snapshot, vctx) ? req.targetId : r.bestTargetId;
-      this.#begin(def, target, 'auto', world, snapshot);
+      this.#begin(def, target, 'auto', world, snapshot, r.answers === true);
       return 'started';
     }
     // 刚演过：访客只等这一小会儿（USER_AFTER_AUTO_SEC），排上队演，不回一句“忙着”
@@ -375,22 +390,23 @@ export class SkillRunner {
     }
   }
 
-  #begin(def: SkillDefinition, targetId: EntityId | null, origin: 'auto' | 'user', world: PetWorld, snapshot: PageSnapshot): void {
+  #begin(def: SkillDefinition, targetId: EntityId | null, origin: 'auto' | 'user', world: PetWorld, snapshot: PageSnapshot, reaction = false): void {
     const platform: Platform | null = targetId === null ? null : snapshot.platforms.find((p) => p.id === targetId) ?? null;
     const tier = allowedTierFor({ maxTier: def.meta.maxTier, policy: world.domSandbox.policy, reducedMotion: world.viewport.reducedMotion, safety: world.safety, verbs: def.verbs, platform });
     const controller = new AbortController();
     const run: Run = {
-      def, controller, origin, targetId, tier, stage: 'approach', approaching: false,
+      def, controller, origin, targetId, tier, before: { auto: this.#lastAuto, reaction: this.#lastReaction }, stage: 'approach', approaching: false,
       layers: new Set(), decals: [], pose: null, palette: null,
       waiters: [], arrivals: [], markers: [], settled: false, tornDown: false, abortedAt: null, world,
     };
     this.#run = run;
     if (origin === 'auto') this.#lastAuto = this.#t;
+    if (reaction) this.#lastReaction = this.#t;
     controller.signal.addEventListener('abort', () => this.#settleWaiters(run), { once: true });
     const ctx = this.#context(run, world, platform);
-    // 技能名气泡只在它自己起手时顶一下（告诉访客它在干什么）。访客点的，点的人知道是什么（页面上也报了），
+    // 技能名气泡（访客在菜单里打开了才有）只在它自己起手时顶一下，告诉访客它在干什么。访客点的，点的人知道是什么（页面上也报了），
     // 再顶个技能名就像调试标签，紧接着还有技能自己的台词
-    if (world.prefs.skillNameBubble && origin === 'auto') this.#show(world, def.meta.nameKey, 1600);
+    if (world.prefs.skillNameBubble && origin === 'auto') this.#show(world, def.meta.nameKey, 1600, undefined, true);
     if (run.origin === 'user') this.#loco.holdGround?.();
     this.#onLifecycle?.(def.meta.id, 'start');
     let execution: Promise<void>;
@@ -496,6 +512,11 @@ export class SkillRunner {
       // 世界已过期（宠物已卸载）
     }
     this.#lastUse.set(run.def.meta.id, this.#t);
+    if (run.origin === 'auto' && run.approaching) {
+      this.#lastAuto = run.before.auto;
+      this.#lastReaction = run.before.reaction;
+      this.#lastMiss = this.#t;
+    }
     this.#onLifecycle?.(run.def.meta.id, stage);
   }
 
@@ -616,7 +637,7 @@ export class SkillRunner {
     this.#show(world, key, durationMs, verb === undefined ? undefined : { verb: world.i18n.t(verb) });
   }
 
-  #show(world: PetWorld, key: string, durationMs: number, params?: Readonly<Record<string, string>>): void {
+  #show(world: PetWorld, key: string, durationMs: number, params?: Readonly<Record<string, string>>, asked = false): void {
     let a: ReturnType<typeof bubbleAnchor>;
     try {
       a = bubbleAnchor(this.#puppet());
@@ -624,7 +645,7 @@ export class SkillRunner {
       a = null; // 躯体尚未挂载或已卸载
     }
     if (!a) return;
-    world.bubble.show(a.x, a.y, { key, durationMs, params, optional: true });
+    world.bubble.show(a.x, a.y, { key, durationMs, params, optional: true, asked });
   }
 
   /** 清空印记池（如访客关闭特效） */

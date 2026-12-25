@@ -1,7 +1,7 @@
 import { createFakeLocomotion, createFakePuppet, createFakeWorld, withPlatform } from '@pawge/testkit';
-import { SKILL_FREQUENCY_MIN_INTERVAL_SEC } from '@pawge/vocab';
+import { REACTION_MIN_INTERVAL_SEC, SKILL_FREQUENCY_MIN_INTERVAL_SEC } from '@pawge/vocab';
 import { describe, expect, it } from 'vitest';
-import { ABORT_SETTLE_LIMIT_SEC, AUTO_AFTER_USER_SEC, FIRST_AUTO_SEC, MARKER_FALLBACK_SEC, SkillRunner, USER_QUEUE_TIMEOUT_SEC } from '../src/index.js';
+import { ABORT_SETTLE_LIMIT_SEC, AUTO_AFTER_USER_SEC, AUTO_RETRY_SEC, FIRST_AUTO_SEC, MARKER_FALLBACK_SEC, REACTION_AFTER_AUTO_SEC, SkillRunner, USER_QUEUE_TIMEOUT_SEC } from '../src/index.js';
 import { DT, flushMicrotasks, id, rig, testSkill } from './helpers.js';
 
 const NORMAL_GAP = SKILL_FREQUENCY_MIN_INTERVAL_SEC.normal;
@@ -68,10 +68,13 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
 
   it('技能名气泡与 skillNameBubble 偏好：它自己起手时顶一下；访客点的不顶（点的人知道是什么）', () => {
     const r = rig([testSkill('a'), testSkill('b')]);
+    r.fw.setPrefs({ skillNameBubble: true });
     r.cast({ skillId: 'a', origin: 'auto' });
-    expect(r.fw.bubbles.some((b) => b !== 'hide' && b.key === 'skill.a')).toBe(true);
+    // 访客自己打开的：不受一页隔一会儿才说一句的限制，也不占掉接着那句台词的份
+    expect(r.fw.bubbles.find((b) => b !== 'hide' && b.key === 'skill.a')).toMatchObject({ asked: true });
     r.runner.abort();
     const u = rig([testSkill('a')]);
+    u.fw.setPrefs({ skillNameBubble: true });
     u.cast({ skillId: 'a', origin: 'user' });
     expect(u.fw.bubbles.some((b) => b !== 'hide' && b.key === 'skill.a')).toBe(false);
     const q = rig([testSkill('a')]);
@@ -88,11 +91,46 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
     expect(r.cast({ skillId: 'b', origin: 'auto' })).toBe('rejected');
     expect(r.cast({ skillId: 'b', origin: 'user' })).toBe('started');
     await r.run(1.2);
-    await r.run(NORMAL_GAP - 2.4);
+    await r.run(NORMAL_GAP - 2);
     expect(r.ready('b')).toBe(true);
     r.fw.setPrefs({ skillFrequency: 'off' });
     expect(r.ready('b')).toBe(false);
     expect(r.cast({ skillId: 'b', origin: 'user' })).toBe('started');
+  });
+
+  it('回应访客的把戏（适合度到触发线）另算间隔：它刚自己耍过，隔一小会儿照样回应；两次回应之间也隔开；自己想耍的仍等满', async () => {
+    const r = rig([testSkill('habit'), testSkill('answer', { score: 0.95 })]);
+    const answers = (): boolean => r.runner.readiness(r.fw.world, r.fw.snapshot, r.loco.getState()).find((x) => x.meta.id === 'answer')?.answers === true;
+    r.cast({ skillId: 'habit', origin: 'auto' });
+    await r.run(2);
+    expect(answers()).toBe(false);
+    await r.run(REACTION_AFTER_AUTO_SEC);
+    // 自己起意的仍要等满：ready 说不行，answers 说能回应
+    expect(r.ready('answer')).toBe(false);
+    expect(answers()).toBe(true);
+    expect(r.cast({ skillId: 'answer', origin: 'auto' })).toBe('started');
+    await r.run(REACTION_MIN_INTERVAL_SEC.normal - 2);
+    expect(answers()).toBe(false);
+    await r.run(3);
+    expect(answers()).toBe(true);
+    // 回应过的，自己想耍的也重新算起
+    expect(r.ready('habit')).toBe(false);
+    r.fw.setPrefs({ skillFrequency: 'off' });
+    expect(answers()).toBe(false);
+  });
+
+  it('起了意、没走到就收场（没有空白可盖章）：什么也没演，不占间隔，过几秒就能演别的', async () => {
+    const nothing = testSkill('nothing', { execute: (ctx) => {
+      ctx.setStage('approach');
+      return Promise.resolve();
+    } });
+    const r = rig([nothing, testSkill('b')]);
+    expect(r.cast({ skillId: 'nothing', origin: 'auto' })).toBe('started');
+    await r.run(0.2);
+    expect(r.events).toEqual([['nothing', 'start'], ['nothing', 'aborted']]);
+    expect(r.ready('b')).toBe(false);
+    await r.run(AUTO_RETRY_SEC);
+    expect(r.ready('b')).toBe(true);
   });
 
   it('一上来就是 off：头一次也不自主（从没演过不等于隔够了）；点播照常', () => {

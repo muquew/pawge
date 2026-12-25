@@ -69,6 +69,10 @@ const HINT_BUBBLE_NARROW_MS = 4000;
 
 /** 一只宠物说过的闲话、提示，这么久以内别的宠物不再说同一句 */
 const ECHO_MS = 60_000;
+/** 一页上两句闲话之间至少隔这么久（几只宠物合着算）：气泡一个接一个冒，访客没法读网页 */
+const CHATTER_GAP_MS = 25_000;
+/** 访客刚碰过它、点过它的菜单（或站长刚叫过它）这么久以内，它的回话不算闲话，照说 */
+const ADDRESSED_MS = 12_000;
 
 /**
  * 头顶一带挤满了字：一个 w 宽的气泡（尾巴还够得着锚点、不出视口）左右怎么挪都会压到 keepOff 里的字。
@@ -182,6 +186,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   #siteMuted: boolean;
   #privacy: KernelConfig['privacy'];
   #visitor: VisitorPrefs = {};
+  /** 页面上最近一句可省的话是什么时候说的 */
+  #lastChatterAt: number = -Infinity;
   #frameNow: number;
   #snapshot: PageSnapshot | null = null;
   #viewport: PetWorld['viewport'] | null = null;
@@ -830,6 +836,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (event.type === 'throwRelease') slot.dragged = false;
     if (slot.interactions.length >= INTERACTION_QUEUE_CAP) slot.interactions.shift();
     slot.interactions.push(event);
+    slot.addressedAt = this.#frameNow;
     this.#applyTier(slot);
     const pet = slot.pet;
     const meta = slot.meta;
@@ -1267,7 +1274,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   prefs(): PetWorld['prefs'] {
     const edgeOnly = this.#config.appPages === 'edge' && this.#appLike;
     const freq = this.#effectiveFrequency();
-    return { skillFrequency: edgeOnly ? lowerFrequency(freq, 'rare') : freq, skillNameBubble: this.#visitor.skillNameBubble ?? true, edgeOnly };
+    return { skillFrequency: edgeOnly ? lowerFrequency(freq, 'rare') : freq, skillNameBubble: this.#visitor.skillNameBubble ?? false, edgeOnly };
   }
 
   now(): number {
@@ -1289,7 +1296,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     for (const s of this.#slots.values()) {
       if (s === slot || !s.live || !s.meta) continue;
       const st = s.state;
-      out.push({ slotId: s.id, petId: s.meta.id, x: st.x, y: st.y, facing: st.facing, stance: st.stance, anchorPlatformId: st.anchorPlatformId, action: st.action, expression: st.expression, bounds: s.bounds, holding: st.holding });
+      out.push({ slotId: s.id, petId: s.meta.id, x: st.x, y: st.y, facing: st.facing, stance: st.stance, anchorPlatformId: st.anchorPlatformId, action: st.action, expression: st.expression, bounds: s.bounds, holding: st.holding, performing: st.performing });
     }
     return out;
   }
@@ -1298,16 +1305,22 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     return this.#i18n.locale;
   }
 
-  showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number, optional = false): void {
+  showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number, optional = false, prompted = false, counts = true): void {
     const rt = this.#rt;
     if (!rt || !this.#visible) return;
     // 身子在画外：可省的不说，不然窗口边上冒出半截没有主人的气泡
     if (optional && this.#outOfSight(slot)) return;
+    if (optional && !prompted && this.#frameNow - slot.addressedAt > ADDRESSED_MS) {
+      if (this.#frameNow - this.#lastChatterAt < CHATTER_GAP_MS) return;
+      // 头一句留给操作提示：它马上要说了，别先冒一句闲话又被提示顶掉
+      if (slot.hintPending && !this.#hintShown) return;
+    }
     if (optional && text !== '') {
       // 两只宠物的词典里有同一句（操作提示）：一只刚说过，另一只不跟着再说一遍
       if (this.#lastSaid !== null && this.#lastSaid.slotId !== slot.id && this.#lastSaid.text === text && this.#frameNow - this.#lastSaid.at < ECHO_MS) return;
       this.#lastSaid = { slotId: slot.id, text, at: this.#frameNow };
     }
+    if (optional && counts) this.#lastChatterAt = this.#frameNow;
     slot.bubbleAnchor = { x, y };
     slot.bubbleOffset = { x: x - slot.state.x, y: y - slot.state.y };
     slot.bubbleLift = 0;
@@ -1427,6 +1440,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (patch.facing !== undefined) st.facing = patch.facing;
     st.holding = patch.holding ?? null;
     if (patch.safetyAck !== undefined) slot.compliance.acknowledge(patch.safetyAck);
+    if (patch.skillEvent !== undefined) st.performing = patch.skillEvent.stage === 'start';
     if (patch.skillEvent !== undefined && slot.meta) this.#events.emit('skill', { slotId: slot.id, petId: slot.meta.id, skillId: patch.skillEvent.skillId, stage: patch.skillEvent.stage });
     if (changed && slot.meta) this.#events.emit('stateChange', { slotId: slot.id, petId: slot.meta.id, action: st.action, expression: st.expression });
   }
@@ -1460,7 +1474,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   }
 
   #maybeShowHint(slot: Slot): void {
-    if (!slot.hintPending || slot.state.stance !== 'grounded' || this.#outOfSight(slot)) return;
+    // 正演着把戏（访客一来就点了一个）：看完再说
+    if (!slot.hintPending || slot.state.stance !== 'grounded' || slot.state.performing || this.#outOfSight(slot)) return;
     // 一页只提示一次：多只宠物同时登场时，后来的不再各弹一个气泡把正文盖住
     if (this.#hintShown) {
       slot.hintPending = false;
@@ -1481,7 +1496,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     this.#saveOnboarding(slot);
     this.#hintShown = true;
     // 说的时候不压字；之后跟着宠物走到字上就收起（不再挪来挪去地压着正文）
-    this.showBubble(slot, x, y, text, undefined, narrow ? HINT_BUBBLE_NARROW_MS : HINT_BUBBLE_MS, true);
+    this.showBubble(slot, x, y, text, undefined, narrow ? HINT_BUBBLE_NARROW_MS : HINT_BUBBLE_MS, true, true);
   }
 
   // ———————————————————— 菜单与技能盘（蓝图 3.2、5.8） ————————————————————
@@ -1513,7 +1528,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       effects: this.#effectivePolicy(),
       effectOptions: policiesWithin(this.#siteEffects),
       muted: this.#effectiveMuted(),
-      skillBubble: this.#visitor.skillNameBubble ?? true,
+      skillBubble: this.#visitor.skillNameBubble ?? false,
       resummonable: this.#resummonable(),
       visible: this.#visible,
       elsewhere: !this.#primary,
@@ -1631,6 +1646,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     const pet = slot.pet;
     const world = slot.world;
     if (!slot.live || !pet?.onDirectorCommand || !world) return false;
+    slot.addressedAt = this.#frameNow;
     const r = this.#breaker.call(slot.id, 'onDirectorCommand', () => pet.onDirectorCommand?.(cmd, world) ?? false);
     return r === true;
   }

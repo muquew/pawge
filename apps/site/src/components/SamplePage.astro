@@ -1,0 +1,36 @@
+---
+/**
+ * 宠物落脚的样张：一张灰调的小网页，页面上的颜色都留给宠物。首页两只都在；单宠页只放这一只用得上的东西。
+ * 上沿标成偏爱的落脚点（data-pawge-perch），宠物一来就站在访客正看着的地方。
+ */
+import type { Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+  /** 单宠页：这一只的本事都要有东西可用；不传就是首页 */
+  pet?: 'bookmark' | 'chameleon';
+}
+const { lang, pet } = Astro.props;
+const zh = lang === 'zh';
+const first = zh ? '每一本被翻开的书里，都夹着一点没读完的时间。' : 'Every open book holds a little unread time.';
+const rest = zh ? '书签记得你停在哪里，也记得你在哪一句上多看了一眼。' : ' A bookmark remembers where you stopped, and the line you lingered on.';
+---
+<div class="window" id="t-window" data-pawge-perch="preferred">
+  <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+  <article class="specimen" aria-label={zh ? '示例网页' : 'Sample page'}>
+    <div class="sp-main">
+      <h2 class="sp-title" id="t-title">{zh ? '书页的一生' : 'The life of a page'}</h2>
+      <p class="sp-text" id="t-para">{pet ? first : first + rest}</p>
+      <div class="sp-actions">
+        <button type="button" id="t-save">{zh ? '收藏' : 'Save'}</button>
+        <button type="button" id="t-share">{zh ? '分享' : 'Share'}</button>
+      </div>
+      {pet === 'bookmark' && <pre class="sp-code" id="t-code"><code>const page = book.open(42);</code></pre>}
+      {pet === 'chameleon' && <p class="sp-note" id="t-note">{zh ? '记得把这页读完。' : 'Finish this page.'}</p>}
+    </div>
+    <section class="sp-card" id="t-card" aria-labelledby="t-card-title">
+      <h3 id="t-card-title">{zh ? '纸张会记住折痕' : 'Paper remembers'}</h3>
+      <p>{zh ? <><span class="phrase">折过的角即使抚平，</span><span class="phrase">也会留下一道浅浅的线。</span></> : 'A smoothed-out fold still leaves a faint line.'}</p>
+    </section>
+  </article>
+</div>

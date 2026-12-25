@@ -1,8 +1,10 @@
 ---
+/** 配置参考：接口表来自 data/reference.ts（与契约对账），接入细节来自 content/<lang>/integration.md */
+import type { MarkdownInstance } from 'astro';
 import DocShell from '../../../../components/DocShell.astro';
 import RefTable from '../../../../components/RefTable.astro';
 import { DIAGNOSTICS, DIRECTOR, ERRORS, EVENTS, INSTANCE, LANDMARKS, OPTIONS } from '../../../../data/reference';
-import { href, langPaths, type Lang } from '../../../../i18n/ui';
+import { langPaths, type Lang } from '../../../../i18n/ui';
 
 export function getStaticPaths() {
   return langPaths();
@@ -19,12 +21,21 @@ const sections = [
   { id: 'errors', title: zh ? '错误码' : 'Error codes' },
 ] as const;
 const title = (id: (typeof sections)[number]['id']): string => sections.find((s) => s.id === id)?.title ?? id;
+const guides = import.meta.glob<MarkdownInstance<Record<string, never>>>('../../../../content/*/integration.md', { eager: true });
+const guide = guides[`../../../../content/${lang}/integration.md`];
+if (guide === undefined) throw new Error(`缺少文档 content/${lang}/integration.md`);
+const { Content: Integration } = guide;
+const integration = guide.getHeadings().filter((h) => h.depth === 2);
+/** 脚本标签属性表是接入细节的第一节 */
+const attributes = `#${integration[0]?.slug ?? ''}`;
 const directorExample = `const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark] });
 await pawge.mount();
 
-// ${zh ? '新功能上线：带访客去看一眼' : 'Show visitors a new feature'}
-pawge.director.goToElement('#new-feature');
-pawge.director.say(${zh ? "'这里有新东西！'" : "'Something new here!'"}, { durationMs: 4000, announce: true });
+// ${zh ? '访客点“带我看看”：宠物领他去看新功能' : 'A visitor clicks “Show me”: the pet leads the way to a new feature'}
+document.querySelector('#show-me')?.addEventListener('click', () => {
+  pawge.director.goToElement('#new-feature');
+  pawge.director.say(${zh ? "'这里有新东西！'" : "'Something new here!'"}, { durationMs: 4000, announce: true });
+});
 
 pawge.on('skill', (e) => {
   if (e.stage === 'complete') console.log(e.petId, e.skillId);
@@ -36,9 +47,9 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
 <pre data-pawge-material="code">…</pre>
 <div class="editor" data-pawge-ignore>…</div>`;
 ---
-<DocShell lang={lang} path="docs/reference/" docs wide toc={sections.map((s) => [s.id, s.title] as const)} title={zh ? '配置参考' : 'Reference'} description={zh ? '@pawge/sdk 对站长公开的全部接口。名称和类型与 @pawge/contracts 一致，并由测试逐项核对。' : 'Everything @pawge/sdk exposes to site owners. Names and types match @pawge/contracts and are checked item by item by tests.'}>
+<DocShell lang={lang} path="docs/reference/" toc={[...sections.map((s) => [s.id, s.title] as const), ...integration.map((h) => [h.slug, h.text] as const)]} description={zh ? '@pawge/sdk 对站长公开的全部接口。名称和类型与 @pawge/contracts 一致，并由测试逐项核对。' : 'Everything @pawge/sdk exposes to site owners. Names and types match @pawge/contracts and are checked item by item by tests.'}>
       <h2 id="options">{title('options')}</h2>
-      <p>{zh ? '传给 ' : 'Passed to '}<code>createPawge(options)</code>{zh ? '。单标签脚本的 ' : '. The single-tag script’s '}<code>data-*</code>{zh ? ' 属性与之一一对应，见' : ' attributes map onto them; see '}<a href={href(lang, 'docs/start/')}>{zh ? '快速开始' : 'Get started'}</a>{zh ? '。不合法的值回到默认值。' : '. Invalid values fall back to the default.'}</p>
+      <p>{zh ? <>传给 <code>createPawge(options)</code>。单标签脚本用<a href={attributes}><code>data-*</code> 属性</a>写其中的一部分。不合法的值回到默认值。</> : <>Passed to <code>createPawge(options)</code>. The script tag sets some of these through its <a href={attributes}><code>data-*</code> attributes</a>. Invalid values fall back to the default.</>}</p>
       <RefTable lang={lang} rows={OPTIONS} caption={title('options')} showDefault />
 
       <h2 id="landmarks">{title('landmarks')}</h2>
@@ -65,4 +76,6 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
       <h2 id="errors">{title('errors')}</h2>
       <p>{zh ? '经 ' : 'Reported through the '}<code>error</code>{zh ? ' 事件发出。recoverable 表示宠物和页面都还好好的，你可以重试或忽略。' : ' event. recoverable means the pets and the page are fine; retry or ignore as you wish.'}</p>
       <RefTable lang={lang} rows={ERRORS} caption={title('errors')} typeLabel={zh ? '性质' : 'Kind'} />
+
+      <Integration />
 </DocShell>

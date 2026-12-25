@@ -4,7 +4,7 @@ import lighthouse from 'lighthouse';
 /** Lighthouse 无障碍分数 ≥ 95（实施计划 P5.3）：用 Playwright 自带的 Chromium 开调试端口，Lighthouse 经 CDP 连上去跑 */
 
 const PORT = 9333;
-const PAGES = ['/zh/', '/en/', '/zh/pets/bookmark/', '/en/pets/chameleon/', '/zh/docs/start/', '/en/docs/reference/', '/zh/extension/', '/en/privacy/', '/zh/playground/', '/en/changelog/'];
+const PAGES = ['/zh/', '/en/', '/zh/pets/bookmark/', '/en/pets/chameleon/', '/zh/docs/start/', '/en/docs/reference/', '/en/docs/create/', '/zh/extension/', '/en/privacy/'];
 
 test('Lighthouse 无障碍 ≥ 95', async ({ browserName, baseURL }) => {
   test.skip(browserName !== 'chromium', 'Lighthouse 只支持 Chromium');

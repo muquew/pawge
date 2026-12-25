@@ -29,8 +29,10 @@ import { OFFICIAL_PETS } from '@pawge/sdk/pets';
 const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark, OFFICIAL_PETS.chameleon] });
 await pawge.mount();
 
-pawge.director.goToElement('#pricing');
-pawge.director.say('Welcome back!');
+document.querySelector('#tour')?.addEventListener('click', () => {
+  pawge.director.goToElement('#pricing');
+  pawge.director.say('This way!');
+});
 ```
 
 **Framework wrappers** share one page-level instance and render no DOM of their own:
@@ -55,7 +57,8 @@ definePawgeCompanion(); // <pawge-companion pets="bookmark"></pawge-companion>
 ## Learn more
 
 - [Pawge](https://github.com/muquew/pawge#readme)
-- [Getting started](https://github.com/muquew/pawge/blob/next/apps/site/src/content/en/start.md)
+- [Every way to add a pet](https://github.com/muquew/pawge/blob/next/docs/OVERVIEW.md#every-way-to-add-a-pet)
+- [Integration details](https://github.com/muquew/pawge/blob/next/apps/site/src/content/en/integration.md)
 - [Integration examples](https://github.com/muquew/pawge/tree/next/apps/examples)
 
 ## License

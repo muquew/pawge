@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { SITE_CSP } from '../src/data/csp';
 import { DIAGNOSTICS, DIRECTOR, ERRORS, EVENTS, INSTANCE, LANDMARKS, OPTIONS, type RefRow } from '../src/data/reference';
 
 /** 配置参考页逐项对账 @pawge/contracts 源码：契约增删字段而参考页没跟上时，这里失败 */
@@ -68,6 +69,22 @@ describe('配置参考与契约一致', () => {
     }
     expect(used.size).toBeGreaterThan(0);
     expect(names(LANDMARKS)).toEqual([...used].sort());
+  });
+  it('脚本标签的 data-* 属性表与 SDK 实际读取的属性一致', () => {
+    const source = readFileSync(path('../../../packages/sdk/src/attributes.ts'), 'utf8');
+    const read = [...source.matchAll(/get\('([a-z-]+)'\)/g)].map((m) => `data-${m[1] ?? ''}`).sort();
+    expect(read.length).toBeGreaterThan(0);
+    for (const lang of ['zh', 'en']) {
+      const doc = readFileSync(path(`../src/content/${lang}/integration.md`), 'utf8');
+      expect([...doc.matchAll(/^\| `(data-[a-z-]+)` \|/gm)].map((m) => m[1] ?? '').sort(), lang).toEqual(read);
+    }
+  });
+  it('配置参考里写的 CSP 就是本站用的那一条', () => {
+    for (const lang of ['zh', 'en']) {
+      const doc = readFileSync(path(`../src/content/${lang}/integration.md`), 'utf8');
+      const policy = /```text\n([\s\S]*?)```/.exec(doc)?.[1] ?? '';
+      expect(policy.split(';').map((d) => d.trim()), lang).toEqual(SITE_CSP.split('; '));
+    }
   });
   it('每一行都有中英文说明，说明里的反引号成对', () => {
     for (const r of [...OPTIONS, ...LANDMARKS, ...DIRECTOR, ...INSTANCE, ...EVENTS, ...DIAGNOSTICS, ...ERRORS]) {

@@ -93,8 +93,9 @@ export interface LocomotionAdapter {
   getState(): LocomotionSnapshot;
   moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined }): boolean;
   /**
-   * 走到目标台面。opts.speed 为 'run' 时一定跑；缺省（或 'walk'）时由运动实现按距离自动选：远了就跑。
-   * 不想自动跑的宠物（变色龙只在受惊时跑）把运动参数里的跑步距离阈值设成无穷大。
+   * 走到目标台面。opts.speed 为 'run' 时一定跑；缺省（或 'walk'）时由运动实现按距离自动选：远了就跑，
+   * 但 viaOffscreen 为 false（大脑自己闲逛）时总是走着去，再远也不跑。
+   * 点名去也不想自动跑的宠物（变色龙只在受惊时跑）把运动参数里的跑步距离阈值设成无穷大。
    * viaOffscreen（默认 true）：别无他路时可以走出画、再从顶上落回；大脑闲逛时传 false，到不了就换个去处。
    * overContent（默认 false）：站上去身子会压住字的台面也肯去。只给访客点名要的技能，在一处不压字的都没有时用；不支持的实现忽略它
    */
@@ -237,6 +238,11 @@ export interface SkillReadiness {
   readonly ready: boolean;
   readonly bestTargetId: EntityId | null;
   readonly score: number; // scoreSuitability 结果，[0, 1]
+  /**
+   * 正好能回应访客刚做的事（适合度 ≥ 0.8，回应的间隔也够了）。ready 为 false 时也能施放：
+   * 它刚自己耍过把戏，不耽误回应访客。只给触发型意图用；自己想耍的仍看 ready
+   */
+  readonly answers?: boolean | undefined;
 }
 
 /** 4. 纯大脑决策契约 */

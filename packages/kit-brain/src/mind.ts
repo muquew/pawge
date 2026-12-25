@@ -1,7 +1,7 @@
-import type { BrainDecision, EntityId, LocomotionSnapshot, MindAdapter, PageSnapshot, PlatformSemantic, Rect2D, StageInteractionEvent, SynthSoundPreset } from '@pawge/contracts';
+import type { BrainDecision, EntityId, LocomotionSnapshot, MindAdapter, PageSnapshot, PetPeerInfo, PlatformSemantic, Rect2D, StageInteractionEvent, SynthSoundPreset } from '@pawge/contracts';
 import { addAffinity, catchUpOffline, clamp100, evolveDrives, INITIAL_DRIVES, physicsCoupling, settleAffinity, type Activity, type AffinityLedger, type Drives } from './drives.js';
 import { ExploreMemory, scorePlatforms } from './explore.js';
-import { BUILTIN_INTENTS, nearPeer, type ActivityKind, type BuiltinIntentId, type IntentContext, type IntentDefinition } from './intents.js';
+import { BUILTIN_INTENTS, type ActivityKind, type BuiltinIntentId, type IntentContext, type IntentDefinition } from './intents.js';
 import { favoriteOf, freshLedger, MAX_REMEMBERED_PEERS, parseMemory, type MindMemoryV1 } from './memory.js';
 import { normalizePersonality, type Personality } from './personality.js';
 import { BUILTIN_ROUTINES, type RoutineChain, type RoutineRun } from './routines.js';
@@ -34,13 +34,27 @@ export interface LifeMindConfig {
    * 做得少就往上抬，于是宠物走一阵会停下来歇歇，而不是一直在页面上跑。窄屏（可见宽 < 600px）上走动的配比再打七五折
    */
   readonly balance?: Partial<Readonly<Record<ActivityKind, number>>> | undefined;
+  /** 动过一次（走动、表演、打招呼）之后，至少安静待多久才自己起下一次意（秒，[最短, 最长]，每次随机）；默认 DEFAULT_PAUSE_SEC */
+  readonly pauseSec?: readonly [number, number] | undefined;
   readonly random?: (() => number) | undefined;
 }
 
-/** 默认活动配比：大半时间歇着（坐、看、读），三成走动，表演与社交是点缀 */
-export const DEFAULT_BALANCE: Readonly<Record<ActivityKind, number>> = { rest: 0.55, move: 0.3, skill: 0.08, social: 0.07 };
+/** 默认活动配比：它是陪着看网页的，绝大多数时间安安静静待着，走动、表演与社交都是点缀 */
+export const DEFAULT_BALANCE: Readonly<Record<ActivityKind, number>> = { rest: 0.88, move: 0.06, skill: 0.04, social: 0.02 };
 /** 配比统计的时间常数（秒） */
-export const BALANCE_WINDOW_SEC = 90;
+export const BALANCE_WINDOW_SEC = 180;
+/** 动过一次之后歇多久才再自己起意（秒）。一直有东西在动，访客没法读旁边的字 */
+export const DEFAULT_PAUSE_SEC: readonly [number, number] = [25, 55];
+/** 起了意却没动成（那儿过不去），隔这么久再想别的（秒） */
+const RETRY_SEC = 10;
+/** 同伴停下之后再等这么久才轮到自己动：一只刚停另一只就动，看着还是没停过 */
+export const PEER_HUSH_SEC = 6;
+/** 回应访客（IntentDefinition.instant）不等那么久：同伴的动作一做完就轮到它 */
+const PEER_BUSY_SEC = 0.5;
+/** 滚完这么久（毫秒）之内同伴挪了地方，是页面带着它走，不算它自己在动 */
+const SCROLL_CARRY_MS = 250;
+/** 一出把戏大约演这么久（秒） */
+const CAST_SEC = 8;
 /** 配比偏差到分数倍率的增益，与倍率上下限 */
 export const BALANCE_GAIN = 0.8;
 export const BALANCE_MIN = 0.3;
@@ -49,9 +63,11 @@ export const BALANCE_MAX = 2.5;
 export const NARROW_PX = 600;
 export const NARROW_MOVE_SCALE = 0.75;
 
-/** Utility AI 决策周期（蓝图 8.4：2.8 – 5.0s） */
-export const TICK_MIN_SEC = 2.8;
-export const TICK_MAX_SEC = 5.0;
+/** Utility AI 决策周期：歇着的姿势也别几秒就换一个 */
+export const TICK_MIN_SEC = 12;
+export const TICK_MAX_SEC = 20;
+/** 站在该让开的地方（留白区）时不等下一次起意，这么久以内就走（秒） */
+const EVADE_WITHIN_SEC = 3;
 /** 当前意图的迟滞加分与 Softmax 温度 */
 export const HYSTERESIS = 0.12;
 export const SOFTMAX_T = 0.12;
@@ -59,7 +75,7 @@ export const SOFTMAX_T = 0.12;
 export const MAX_STREAK_SEC = 150;
 /** 同伴问候距离与冷却 */
 export const GREET_RANGE_PX = 260;
-export const GREET_COOLDOWN_SEC = 90;
+export const GREET_COOLDOWN_SEC = 600;
 /** 同伴“久别重逢”的间隔 */
 export const PEER_REUNION_MS = 86_400_000;
 /** 台词冷却：任意两句之间至少隔这么久，避免话痨 */
@@ -73,6 +89,12 @@ export const FIRST_HELLO_DELAY_SEC = 7.5;
 export const MAX_SLEEP_SEC: number = 10 * 3600;
 /** 被叫去睡的（不是自己困了）至少睡这么久：体力是满的，按体力算躺下就会醒 */
 export const TOLD_SLEEP_SEC = 300;
+/**
+ * 自己犯困睡下的，至少也睡这么久（秒）；自己睡醒了，这么久之内不再犯困。早上和傍晚后作息半高不低：精神是满的（一躺下就算
+ * 睡够），可又到了犯困的钟点（一起来就又想睡），没有这两条就会几秒钟睡着又醒一回，每回都伸懒腰、张望、说一句
+ */
+export const OWN_SLEEP_SEC = 240;
+export const OWN_AWAKE_SEC = 300;
 
 type StepCtx = Parameters<MindAdapter['step']>[1];
 type StepOut = ReturnType<MindAdapter['step']>;
@@ -105,10 +127,24 @@ export class LifeMind implements MindAdapter {
   readonly #favoriteFixed: PlatformSemantic | null;
   readonly #interests: Partial<Readonly<Record<PlatformSemantic, number>>>;
   readonly #intents: ReadonlyArray<IntentDefinition>;
+  readonly #evade: IntentDefinition | undefined;
   readonly #routines: ReadonlyArray<RoutineChain>;
   readonly #reunionMs: number;
   readonly #random: () => number;
   readonly #balance: Readonly<Record<ActivityKind, number>>;
+  readonly #pauseRange: readonly [number, number];
+  /** 还要安静待多久才能自己起意动一动 */
+  #pause = 0;
+  /** 正动着（走、表演、打招呼）：歇脚的时间已经定好，停下再倒数 */
+  #busy = false;
+  /** 同伴正忙着（在走、在表演），或刚停下不久：还要等多久才轮到自己 */
+  #hush = 0;
+  /** 同伴手上正有动作（在走、在演、在打招呼）：连回应访客也等它做完，不两只一起动 */
+  #peerBusy = 0;
+  /** 上一次自己开演的时刻 */
+  #castAt = -Infinity;
+  /** 上一帧各个同伴在哪儿：看它是不是在动 */
+  readonly #peerAt = new Map<string, { readonly x: number; readonly y: number }>();
   /** 最近一段时间里四类活动各占多少（指数滑动平均） */
   #share: Record<ActivityKind, number>;
   /** 各意图 / 习惯链最近一次开始的时刻（冷却用） */
@@ -159,6 +195,7 @@ export class LifeMind implements MindAdapter {
     this.#interests = config.interests ?? {};
     const disabled = new Set<string>(config.disableIntents ?? []);
     this.#intents = [...BUILTIN_INTENTS.filter((i) => !disabled.has(i.id)), ...(config.intents ?? [])];
+    this.#evade = this.#intents.find((i) => i.id === 'evadeAvoidZone');
     this.#routines = [...(config.builtinRoutines === false ? [] : BUILTIN_ROUTINES), ...(config.routines ?? [])];
     this.#reunionMs = (config.reunionAfterHours ?? 4) * 3_600_000;
     const random = config.random;
@@ -167,6 +204,8 @@ export class LifeMind implements MindAdapter {
     const total = b.rest + b.move + b.skill + b.social;
     this.#balance = total > 0 ? { rest: b.rest / total, move: b.move / total, skill: b.skill / total, social: b.social / total } : DEFAULT_BALANCE;
     this.#share = { ...this.#balance };
+    this.#pauseRange = config.pauseSec ?? DEFAULT_PAUSE_SEC;
+    this.#pause = this.#nextPause();
   }
 
   // ───────────── 记忆 ─────────────
@@ -252,6 +291,12 @@ export class LifeMind implements MindAdapter {
     this.#share = { ...this.#balance };
     this.#started.clear();
     this.#nearPeers.clear();
+    this.#pause = this.#nextPause();
+    this.#busy = false;
+    this.#hush = 0;
+    this.#peerBusy = 0;
+    this.#castAt = -Infinity;
+    this.#peerAt.clear();
   }
 
   // ───────────── 外部输入：交互响应表（蓝图 8.4 第 2 条） ─────────────
@@ -406,6 +451,7 @@ export class LifeMind implements MindAdapter {
     const activity: Activity = this.#asleep ? 'sleep' : this.#current?.decision.type === 'pose' && this.#current.decision.pose === 'lie' ? 'nap' : moving ? 'move' : 'still';
     evolveDrives(this.#drives, dt, activity, c, this.#p, !moving && !this.#asleep, routeChanged || signals.routeJustChanged);
     this.#trackShare(dt, moving);
+    this.#trackQuiet(dt, moving, ctx.peers, signals.msSinceScroll < SCROLL_CARRY_MS);
     settleAffinity(this.#drives, this.#ledger, this.#nowMs);
     decayStimuli(this.#stimuli, dt);
     this.#wakeProtect = Math.max(0, this.#wakeProtect - dt);
@@ -459,6 +505,7 @@ export class LifeMind implements MindAdapter {
       this.#told = false;
       if (say === null && this.#random() < 0.5) say = 'line.sleep';
     }
+    if (decision?.type === 'castSkill') this.#castAt = this.#t;
     if (say !== null && this.#t - this.#lastLineAt < LINE_COOLDOWN_SEC) say = null;
     if (say !== null) this.#lastLineAt = this.#t;
 
@@ -502,7 +549,9 @@ export class LifeMind implements MindAdapter {
       this.#react('joy', 2.5);
       return { id: 'reunion', decision: { type: 'pose', pose: 'cheer', expression: 'joy', gaze: null, durationSec: 2.2 }, say: 'line.hello.again', sound: 'chirp' };
     }
-    if (this.#firstMeet && this.#t >= FIRST_HELLO_DELAY_SEC) {
+    // 自己正演着把戏：招呼等演完再打，不把演到一半的打断
+    const acting = this.#t - this.#castAt < CAST_SEC;
+    if (this.#firstMeet && this.#t >= FIRST_HELLO_DELAY_SEC && this.#hush <= 0 && !acting) {
       this.#firstMeet = false;
       return { id: 'hello', decision: { type: 'pose', pose: 'wave', expression: 'happy', gaze: null, durationSec: 2 }, say: 'line.hello.first' };
     }
@@ -515,14 +564,25 @@ export class LifeMind implements MindAdapter {
 
     // 同伴走到 260px 以内（刚碰面）：转向挥手、啾鸣（P2 社交）；隔一天以上再见是“老朋友重逢”。
     // 一直待在一块不算碰面，不然窄屏上两只隔一会儿就互相挥一次手
-    const peer = nearPeer(ctx, GREET_RANGE_PX);
+    // 它正走过来、正演着：等它停下再挥，不两只一起动。它先挥了手，就不跟着一起挥
+    const wait = acting || this.#peerBusy > 0;
     const near = new Set<string>();
-    for (const q of ctx.peers) if (Math.hypot(q.x - loco.x, q.y - loco.y) < GREET_RANGE_PX) near.add(q.slotId);
-    const met = peer !== null && !this.#nearPeers.has(peer.slotId);
+    let peer: PetPeerInfo | null = null;
+    let nearest = GREET_RANGE_PX;
+    for (const q of ctx.peers) {
+      const d = Math.hypot(q.x - loco.x, q.y - loco.y);
+      if (d >= GREET_RANGE_PX) continue;
+      const known = this.#nearPeers.has(q.slotId) || waving(q);
+      if (known || !wait) near.add(q.slotId);
+      if (known || wait || d >= nearest) continue;
+      nearest = d;
+      peer = q;
+    }
     this.#nearPeers = near;
-    if (peer && met && this.#random() < 0.2 + this.#p.social * 0.8) {
+    if (peer) {
       const last = this.#greeted.get(peer.slotId);
-      if (last === undefined || this.#t - last > GREET_COOLDOWN_SEC) {
+      // 头一回碰面一定打招呼；以后隔够久了，看性子
+      if (last === undefined || (this.#t - last > GREET_COOLDOWN_SEC && this.#random() < 0.2 + this.#p.social * 0.8)) {
         this.#greeted.set(peer.slotId, this.#t);
         const metBefore = this.#peerMemory[peer.petId];
         const longAgo = metBefore !== undefined && this.#nowMs - metBefore >= PEER_REUNION_MS;
@@ -547,11 +607,12 @@ export class LifeMind implements MindAdapter {
       // 熟睡：体力回满且作息允许、或白天体力够了、或睡满上限时醒来
       const c = ctx.schedule;
       const e = this.#drives.energy;
-      if (this.#told && this.#sleptSec < TOLD_SLEEP_SEC) return null;
+      if (this.#sleptSec < (this.#told ? TOLD_SLEEP_SEC : OWN_SLEEP_SEC)) return null;
       if ((e >= 98 && c >= 0.6) || (c >= 0.95 && e >= 70) || this.#sleptSec >= MAX_SLEEP_SEC) {
         this.#asleep = false;
         this.#current = null;
         this.#tick = 2;
+        this.#wakeProtect = OWN_AWAKE_SEC;
         return { decision: { type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.6 }, say: 'line.wake' };
       }
       return null;
@@ -573,6 +634,7 @@ export class LifeMind implements MindAdapter {
     }
 
     this.#tick -= dt;
+    if (this.#tick > EVADE_WITHIN_SEC && cur?.id !== 'evadeAvoidZone' && (this.#evade?.score(ctx) ?? 0) > 0) this.#tick = EVADE_WITHIN_SEC;
     if (this.#tick > 0 && !done) return null;
     if (this.#tick > 0 && done && cur === null) return null;
     if (!done && this.#current?.routine?.chain.committed === true) return null;
@@ -585,7 +647,7 @@ export class LifeMind implements MindAdapter {
 
   /** 触发型意图（IntentDefinition.instant）：每帧检查，满足就立刻接管；正在做的就是它时不重复触发 */
   #instant(ctx: IntentContext): BrainDecision | null {
-    if (ctx.loco.stance !== 'grounded') return null;
+    if (ctx.loco.stance !== 'grounded' || this.#peerBusy > 0) return null;
     for (const intent of this.#intents) {
       if (!intent.instant || this.#current?.id === intent.id) continue;
       const s = intent.score(ctx);
@@ -629,8 +691,11 @@ export class LifeMind implements MindAdapter {
     const streakPenalty = (id: string): number => (this.#streak?.id === id && id !== 'sleep' && this.#t - this.#streak.since > MAX_STREAK_SEC ? 0.3 : 1);
     const cooling = (id: string, sec: number | undefined): boolean => id !== currentId && sec !== undefined && this.#t - (this.#started.get(id) ?? -Infinity) < sec;
     const balance = this.#balanceFactors(ctx);
+    // 刚动过、或同伴正在动：只在歇着的几样里挑。不归类的意图（躲开留白区、睡前去找地方）不受限
+    const still = this.#pause > 0 || this.#hush > 0;
+    const hushed = (kind: ActivityKind | undefined): boolean => still && kind !== undefined && kind !== 'rest';
     for (const intent of this.#intents) {
-      if (intent.instant || cooling(intent.id, intent.cooldownSec)) continue;
+      if (intent.instant || hushed(intent.kind) || cooling(intent.id, intent.cooldownSec)) continue;
       let s = intent.score(ctx);
       if (!(s > 0) || !Number.isFinite(s)) continue;
       if (intent.id === currentId) s += HYSTERESIS;
@@ -638,7 +703,7 @@ export class LifeMind implements MindAdapter {
     }
     for (const r of this.#routines) {
       const id = `routine:${r.id}`;
-      if (cooling(id, r.cooldownSec)) continue;
+      if (hushed(r.kind) || cooling(id, r.cooldownSec)) continue;
       let s = r.score(ctx);
       if (!(s > 0) || !Number.isFinite(s)) continue;
       if (id === currentId) s += HYSTERESIS;
@@ -655,6 +720,9 @@ export class LifeMind implements MindAdapter {
       if (out) {
         if (this.#streak?.id !== pick.id) this.#streak = { id: pick.id, since: this.#t };
         this.#started.set(pick.id, this.#t);
+        // 起了意未必动得成（那儿过不去）：也隔一会儿再想，不接着一处处试
+        const kind = pick.intent?.kind ?? pick.routine?.kind;
+        if (kind !== undefined && kind !== 'rest') this.#pause = Math.max(this.#pause, Math.min(RETRY_SEC, this.#pauseRange[0]));
         return { decision: out };
       }
       top.splice(top.indexOf(pick), 1);
@@ -688,6 +756,33 @@ export class LifeMind implements MindAdapter {
     }
     const k = 1 - Math.exp(-dt / BALANCE_WINDOW_SEC);
     for (const kind of ACTIVITY_KINDS) this.#share[kind] += ((kind === now ? 1 : 0) - this.#share[kind]) * k;
+  }
+
+  #nextPause(): number {
+    const [min, max] = this.#pauseRange;
+    return min + this.#random() * Math.max(0, max - min);
+  }
+
+  /** 自己动着的时候把歇脚的时间重新定好，停下才开始倒数；同伴在动也一样等它停下 */
+  #trackQuiet(dt: number, moving: boolean, peers: ReadonlyArray<PetPeerInfo>, scrolling: boolean): void {
+    const cur = this.#current;
+    const active = !this.#asleep && (moving || cur?.decision.type === 'castSkill' || (cur !== null && SOCIAL_IDS.has(cur.id)));
+    if (active && !this.#busy) this.#pause = this.#nextPause();
+    if (!active) this.#pause = Math.max(0, this.#pause - dt);
+    this.#busy = active;
+    this.#hush = Math.max(0, this.#hush - dt);
+    this.#peerBusy = Math.max(0, this.#peerBusy - dt);
+    for (const p of peers) {
+      const was = this.#peerAt.get(p.slotId);
+      this.#peerAt.set(p.slotId, { x: p.x, y: p.y });
+      // 被访客拎着的不算：那是访客在玩
+      const acting = p.performing === true || waving(p) || p.stance === 'airborne' || p.stance === 'climbing';
+      const moved = was !== undefined && Math.abs(was.x - p.x) + Math.abs(was.y - p.y) > PEER_MOVED_PX;
+      if (p.stance === 'dragged' || (!acting && !moved)) continue;
+      this.#hush = PEER_HUSH_SEC;
+      // 只是跟着页面滚的，不算它在忙：访客滚完要等的回应（换页、受惊）等不了那么久
+      if (acting || !scrolling) this.#peerBusy = PEER_BUSY_SEC;
+    }
   }
 
   /** 每一类意图的分数倍率：配比 ÷ 实际占比（做多了 < 1，做少了 > 1） */
@@ -811,6 +906,10 @@ export class LifeMind implements MindAdapter {
   }
 }
 
+/** 同伴正在挥手、欢呼 */
+const waving = (p: PetPeerInfo): boolean => p.action === 'wave' || p.action === 'cheer';
+/** 同伴一帧里挪了这么多算在走（页面滚动带着它走的也算，那时大家都别动） */
+const PEER_MOVED_PX = 0.2;
 const ACTIVITY_KINDS: ReadonlyArray<ActivityKind> = ['rest', 'move', 'skill', 'social'];
 /** 算作“社交”的决策：问候同伴、初次见面、重逢 */
 const SOCIAL_IDS: ReadonlySet<string> = new Set(['greetPeer', 'hello', 'reunion', 'hostCue']);

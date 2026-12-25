@@ -21,12 +21,12 @@ export const HIDE_AND_PEEK: IntentDefinition = {
   decide: (ctx) => {
     const options = ctx.snapshot.occluders.filter((o) => !o.alwaysFront);
     const occ = options[Math.floor(ctx.random() * options.length)];
-    return occ ? { type: 'peek', occluderId: occ.id, durationSec: 4 + ctx.random() * 5 } : null;
+    return occ ? { type: 'peek', occluderId: occ.id, durationSec: 10 + ctx.random() * 10 } : null;
   },
-  holdSec: () => 9,
-  // watching from behind a card is resting, for a chameleon; it picks a new card now and then, not every few seconds
-  kind: 'rest',
-  cooldownSec: 15,
+  holdSec: () => 16,
+  // watching from behind a card is resting, but getting there is a walk: it picks a new card now and then
+  kind: 'move',
+  cooldownSec: 60,
 };
 
 /** Shy camouflage: poked a lot or flung about, it blends into the background (or just freezes). */
@@ -49,8 +49,8 @@ export const CHAMELEON_INTENTS: ReadonlyArray<IntentDefinition> = [
   SHY_CAMOUFLAGE,
   triggeredSkillIntent({ id: 'startled', skills: CHAMELEON_REACTIONS }),
   // blending into a bright card it has been sitting on (camouflage scores up to 0.7 there)
-  skillHabitIntent({ id: 'blendIn', skills: ['camouflage'], threshold: 0.45, weight: 0.45 }),
-  skillHabitIntent({ id: 'tongueTricks', skills: CHAMELEON_HABITS, threshold: 0.05, weight: 0.3 }),
+  skillHabitIntent({ id: 'blendIn', skills: ['camouflage'], threshold: 0.45, weight: 0.65 }),
+  skillHabitIntent({ id: 'tongueTricks', skills: CHAMELEON_HABITS, threshold: 0.05, weight: 0.65 }),
 ];
 
 /** A chameleon only runs when it's frightened (running off to hide, looking shy); otherwise it ambles. */

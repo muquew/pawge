@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="apps/site/src/content/zh/start.md"><b>快速开始</b></a> ·
+  <a href="docs/OVERVIEW.zh-CN.md#所有接入方式"><b>快速开始</b></a> ·
   <a href="#认识宠物">认识宠物</a> ·
   <a href="apps/site/src/content/zh/create.md">创作宠物</a> ·
   <a href="apps/extension">浏览器扩展</a> ·
@@ -19,7 +19,7 @@
   <a href="LICENSE"><img alt="许可：Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-16130f"></a>
 </p>
 
-Pawge 让一只小宠物住进任何网页。它在标题上散步、在卡片上打盹，兴致来了还会和页面玩一会儿：给你读完的段落盖个章、折个书角、拽一下按钮。**它从不改写页面内容。** 走的时候，页面原样还你。
+Pawge 让一只小宠物住进任何网页。它在卡片边上散步、在按钮上蹦跳、找地方打盹，兴致来了还会和页面玩一会儿：给你读完的段落盖个章、折个书角、拽一下按钮。**它从不改写页面内容。** 走的时候，页面原样还你。
 
 <p align="center">
   <img alt="一段用代码做的 30 秒短片：在一篇普通文章上，像素变色龙在黄色卡片上变成黄色，书签精灵折成纸飞机滑到一张卡片上；变色龙用舌头拽按钮，书签精灵给读完的段落盖章、给卡片折个角，变色龙又藏回黄色里。宠物离开后页面上的改动是 0 处，黄色漫开铺满全屏。" src=".github/assets/film-zh.webp" width="800">
@@ -57,7 +57,8 @@ Pawge 让一只小宠物住进任何网页。它在标题上散步、在卡片�
 
 ## 链接
 
-- [快速开始](apps/site/src/content/zh/start.md)：全部选项、框架封装与常见问题
+- [所有接入方式](docs/OVERVIEW.zh-CN.md#所有接入方式)：脚本标签、npm 与框架封装
+- [接入细节](apps/site/src/content/zh/integration.md)：脚本标签属性、记忆、服务端渲染与 CSP
 - [创作你自己的宠物](apps/site/src/content/zh/create.md)：脚手架、五种躯体后端与 Pet Studio
 - [浏览器扩展](apps/extension)：带着自己的宠物逛任何网站，支持 Chromium、Firefox 与 Safari
 - [深入了解 Pawge](docs/OVERVIEW.zh-CN.md)：亮点、架构、包一览、浏览器支持与开发

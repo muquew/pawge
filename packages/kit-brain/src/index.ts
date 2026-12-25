@@ -2,7 +2,7 @@
  * @pawge/kit-brain —— 灵动大脑与生命包（蓝图 8.4）。只依赖契约；
  * 宠物包把 createLifeMind 填进 ModularPetConfig.createMind。
  */
-export { LifeMind, createLifeMind, type LifeMindConfig, DEFAULT_BALANCE, BALANCE_WINDOW_SEC, TICK_MIN_SEC, TICK_MAX_SEC, HYSTERESIS, SOFTMAX_T, MAX_STREAK_SEC, TOLD_SLEEP_SEC, GREET_RANGE_PX, DIZZY_SEC, WAKE_PROTECT_SEC } from './mind.js';
+export { LifeMind, createLifeMind, type LifeMindConfig, DEFAULT_BALANCE, BALANCE_WINDOW_SEC, DEFAULT_PAUSE_SEC, PEER_HUSH_SEC, GREET_COOLDOWN_SEC, TICK_MIN_SEC, TICK_MAX_SEC, HYSTERESIS, SOFTMAX_T, MAX_STREAK_SEC, TOLD_SLEEP_SEC, GREET_RANGE_PX, DIZZY_SEC, WAKE_PROTECT_SEC } from './mind.js';
 export { BUILTIN_INTENTS, greetReach, triggeredSkillIntent, skillHabitIntent, type ActivityKind, type BuiltinIntentId, type IntentContext, type IntentDefinition, type SkillIntentOptions } from './intents.js';
 export { BUILTIN_ROUTINES, type RoutineBeat, type RoutineChain, type RoutineRun } from './routines.js';
 export { INITIAL_DRIVES, physicsCoupling, evolveDrives, catchUpOffline, settleAffinity, addAffinity, type Drives, type Activity, type AffinityLedger } from './drives.js';

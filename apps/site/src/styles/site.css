@@ -256,11 +256,11 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .sp-text { margin-top: 10px; color: var(--ink-3); font-size: 16px; }
 .sp-actions { display: flex; gap: 10px; margin-top: 16px; }
 .sp-actions button { height: 42px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--paper-2); color: var(--ink-2); font: 600 15px/1 var(--font-ui); cursor: pointer; }
-.sp-code { width: max-content; max-width: 100%; margin-top: 136px; padding: 14px 18px; border-radius: 12px; background: var(--paper-2); color: var(--ink-3); font: 14px/1.6 var(--mono); overflow: hidden; }
+.sp-code { width: max-content; max-width: 100%; margin-top: 104px; padding: 14px 18px; border-radius: 12px; background: var(--paper-2); color: var(--ink-3); font: 14px/1.6 var(--mono); overflow: hidden; }
 .sp-code code { font-size: inherit; }
-.sp-note { width: max-content; margin-top: 122px; padding: 14px 18px 16px; border-radius: 4px 4px 14px 4px; background: color-mix(in srgb, var(--mark) 42%, #fff); color: var(--mark-ink); font: 600 16px/1.3 var(--font-text); transform: rotate(-1.6deg); }
+.sp-note { width: max-content; margin-top: 88px; padding: 14px 18px 16px; border-radius: 4px 4px 14px 4px; background: color-mix(in srgb, var(--mark) 42%, #fff); color: var(--mark-ink); font: 600 16px/1.3 var(--font-text); transform: rotate(-1.6deg); }
 /* The pets perform on the card and stand on it: a pet's height of clear paper above */
-.sp-card { align-self: end; margin-top: 128px; padding: 22px; border-radius: var(--radius); background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule); }
+.sp-card { align-self: end; margin-top: 104px; padding: 22px; border-radius: var(--radius); background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule); }
 .sp-card h3 { font: 700 16px/1.3 var(--font-ui); color: var(--ink-2); }
 .sp-card p { margin-top: 8px; color: var(--ink-3); font-size: 15px; line-height: 1.6; }
 @media (max-width: 760px) {
@@ -268,7 +268,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 }
 
 /* ───────── home ───────── */
-/* The headline, one button, and the pets at twice their size on the page beside it */
+/* The headline, one button, and the pets on the page beside it */
 .hero { display: grid; padding-top: clamp(24px, 2.6vw, 44px); }
 .hero .line { display: block; }
 .hero-copy { display: grid; gap: 22px; justify-items: start; padding-top: 24px; }
@@ -277,7 +277,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
 .hero-actions .btn { height: 58px; padding: 0 32px; font-size: 18px; }
 /* The pets stand on the window's top edge: their height, bubble included, stays clear of the copy above */
-.hero-stage { min-width: 0; margin-top: 168px; }
+.hero-stage { min-width: 0; margin-top: 132px; }
 .hero-stage > .text-link { display: block; width: max-content; margin: 14px 0 0 2px; }
 @media (min-width: 1081px) {
   .hero { grid-template: auto 1fr / calc(50% - 42px) minmax(0, 1fr); column-gap: 56px; padding-top: 34px; }
@@ -285,9 +285,8 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   :lang(zh-CN) .hero .display { font-size: clamp(100px, 10vw, 144px); line-height: 1.15; }
   .hero .line { white-space: nowrap; }
   .hero-copy { align-content: start; gap: 26px; padding-top: 30px; }
-  .hero-stage { grid-area: 1 / 2 / 3 / 3; margin-top: 236px; }
+  .hero-stage { grid-area: 1 / 2 / 3 / 3; margin-top: 176px; }
   .home .specimen { grid-template-columns: 1.12fr 1fr; gap: 30px; padding: 28px 32px 32px; }
-  .home .sp-card { margin-top: 158px; }
 }
 /* One column on a tablet: the headline still leads */
 @media (min-width: 761px) and (max-width: 1080px) {
@@ -296,7 +295,6 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 }
 @media (max-width: 760px) {
   .hero-actions .btn { height: 54px; padding: 0 26px; font-size: 17px; }
-  .home .sp-card { margin-top: 112px; }
 }
 .manners { padding-top: clamp(56px, 6vw, 88px); }
 
@@ -329,7 +327,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .pet-names a:hover { color: var(--ink); }
 .pet-names img.chameleon { image-rendering: pixelated; }
 .pet-main { display: grid; grid-template-columns: minmax(0, 1fr) 384px; gap: 60px; align-items: start; }
-.pet-show { min-width: 0; padding-top: 214px; }
+.pet-show { min-width: 0; padding-top: 140px; }
 .pet-does { padding-top: 52px; }
 .pet-does .lead { min-height: 3.2em; margin-bottom: 28px; }
 .pet-does h2 { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 10px; color: var(--ink-3); font: 600 15px/1.4 var(--font-ui); }
@@ -358,16 +356,15 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .pet-foot a { margin-left: auto; color: var(--ink-2); }
 @media (min-width: 1081px) {
   .pet-page .specimen { grid-template-columns: 1.25fr 1fr; gap: 34px; padding: 28px 34px 30px; }
-  .bookmark .sp-card { margin-top: 160px; }
   /* The chameleon hangs under the card: the room goes below it */
-  .chameleon .sp-card { align-self: start; margin-top: 92px; }
+  .chameleon .sp-card { align-self: start; margin-top: 72px; }
 }
 /* One column: the stage and the strip of tricks share one screen, so a press is always seen */
 @media (max-width: 1080px) {
   .pet-main { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
   .pet-does { display: contents; }
   .pet-does .lead { order: 1; min-height: 0; margin: 18px 0 0; }
-  .pet-show { order: 2; padding-top: 168px; }
+  .pet-show { order: 2; padding-top: 132px; }
   .pet-does h2 { display: none; }
   .tricks { order: 3; position: sticky; bottom: 0; z-index: 2; margin: 14px calc(-1 * var(--gutter)) 0; background: var(--paper); }
   .tricks ul { display: flex; gap: 8px; padding: 10px var(--gutter) 14px; border: 0; overflow-x: auto; scrollbar-width: none; }
@@ -386,13 +383,13 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   .pet-names img.chameleon { height: 24px; }
   .pet-page .sp-main { display: contents; }
   .pet-does .lead { margin-top: 14px; font-size: 16px; }
-  .pet-show { padding-top: 146px; }
+  .pet-show { padding-top: 136px; }
   .take .btn { padding: 0 24px; }
   /* One column: what the pet performs on, in this order, each with a pet's height above it */
   .bookmark .sp-actions { display: none; }
-  .sp-code { order: 1; margin-top: 98px; font-size: min(14px, 3.7vw); }
+  .sp-code { order: 1; margin-top: 104px; font-size: min(14px, 3.7vw); }
   .pet-page .sp-card { order: 2; }
-  .sp-note { order: 3; margin-top: 96px; }
+  .sp-note { order: 3; margin-top: 88px; }
 }
 
 /* ───────── extension: pick a browser, download, follow the steps ───────── */

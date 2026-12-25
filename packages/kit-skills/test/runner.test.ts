@@ -88,7 +88,7 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
     expect(r.cast({ skillId: 'b', origin: 'auto' })).toBe('rejected');
     expect(r.cast({ skillId: 'b', origin: 'user' })).toBe('started');
     await r.run(1.2);
-    await r.run(NORMAL_GAP - 2.4);
+    await r.run(NORMAL_GAP - 2);
     expect(r.ready('b')).toBe(true);
     r.fw.setPrefs({ skillFrequency: 'off' });
     expect(r.ready('b')).toBe(false);

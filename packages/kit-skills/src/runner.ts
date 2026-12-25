@@ -216,7 +216,7 @@ export class SkillRunner {
     const last = this.#lastUse.get(def.meta.id);
     if (last === undefined) return 0;
     // 访客点播不等技能的冷却（冷却是给它自己演的节奏用的）：只和上一次隔开一小会儿，不接着连演。
-    // 不然访客点过一次（或页面替访客点过：官网首页的开场纸飞机）的技能，半分钟内再点只回一句看不见的“忙着”
+    // 不然访客点过一次的技能，半分钟内再点只回一句看不见的“忙着”
     const own = def.meta.cooldownSec ?? 0;
     const cd = origin === 'user' ? Math.min(USER_AFTER_AUTO_SEC, own) : own;
     return Math.max(0, cd - (this.#t - last));
@@ -388,7 +388,7 @@ export class SkillRunner {
     if (origin === 'auto') this.#lastAuto = this.#t;
     controller.signal.addEventListener('abort', () => this.#settleWaiters(run), { once: true });
     const ctx = this.#context(run, world, platform);
-    // 技能名气泡只在它自己起手时顶一下（告诉访客它在干什么）。访客点的，点的人知道是什么（页面上也报了），
+    // 技能名气泡（访客在菜单里打开了才有）只在它自己起手时顶一下，告诉访客它在干什么。访客点的，点的人知道是什么（页面上也报了），
     // 再顶个技能名就像调试标签，紧接着还有技能自己的台词
     if (world.prefs.skillNameBubble && origin === 'auto') this.#show(world, def.meta.nameKey, 1600);
     if (run.origin === 'user') this.#loco.holdGround?.();

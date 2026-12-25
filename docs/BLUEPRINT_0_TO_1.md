@@ -312,7 +312,7 @@ export interface PetWorld {
   /** 访客偏好的生效值（站长默认值叠加访客菜单覆盖，第 5.8 节第四部分）；每帧可能变化 */
   readonly prefs: {
     readonly skillFrequency: SkillFrequency;
-    /** 起手时是否在头顶显示技能名气泡（菜单“设置”可关闭） */
+    /** 起手时是否在头顶显示技能名气泡（默认不显示，菜单“设置”可打开） */
     readonly skillNameBubble: boolean;
     /** 应用型页面且站长选了 appPages: 'edge'（第 4.4 节）：只在视口边缘栖息、低频活动 */
     readonly edgeOnly: boolean;
@@ -1385,7 +1385,7 @@ export type SkillFrequency = 'off' | 'rare' | 'normal' | 'lively';
 
 **一、自主施放（默认路径）**
 
-1. 由大脑 `performSignatureSkill` 意图（第 8.4 节）在效用分胜出时发起；`SkillFrequency` 决定单宠两次自主技能的最短间隔：`off`（从不）/ `rare`（`180s`）/ `normal`（`45s`，默认）/ `lively`（`20s`），并在此基础上叠加各技能自身 `cooldownSec`。
+1. 由大脑 `performSignatureSkill` 意图（第 8.4 节）在效用分胜出时发起；`SkillFrequency` 决定单宠两次自主技能的最短间隔：`off`（从不）/ `rare`（`420s`）/ `normal`（`150s`，默认）/ `lively`（`45s`），并在此基础上叠加各技能自身 `cooldownSec`。
 2. **页面级打扰配额**（由 `DomSandboxController` 以效果会话统一执行，跨全部宠物，第 5.4 节）：同一时刻至多 `1` 个技能在作用宿主元素；自主技能每分钟至多 `4` 次作用宿主元素；T0 覆盖层技能不占配额。
 3. **静默时机**：以下任一成立时不发起自主技能（用户点播不受此限）：`signals.isTyping`、`signals.msSinceScroll < 800`、`signals.hasSelection`、指针距目标 `< 120px`（用户可能正要点它）、目标与 `reason: 'video'` 的回避区相交、安全裁决非 `normal`。
 4. **就绪表**：`SkillRunner` 每次大脑步进前把以上条件、技能冷却与 `sessionAvailable('auto')` 汇总为 `SkillReadiness[]` 交给大脑（第 2.2 节），大脑只在 `ready` 的技能中挑选，因此任何大脑实现都不会突破频率与配额。
@@ -1405,7 +1405,7 @@ export type SkillFrequency = 'off' | 'rare' | 'normal' | 'lively';
 
 **首次见面引导**：某只宠物在一个存储作用域内第一次出现时，出生落地后用一个气泡提示一次“右键点我，看看我会什么”（触屏“长按我，看看我会什么”），并在菜单的“技能”项上显示一次小红点；之后不再提示（状态存于该宠物记忆）。引导由 `core` 统一负责（文案在底座词典，落地以 `emitState` 的 `stance: 'grounded'` 判定，状态存于该宠物作用域内的保留键 `pawge:onboarding`），对任何 `PetModule` 都生效，宠物无需实现。
 
-1. 起手时宠物头顶短暂显示技能名气泡（可在菜单关闭）；技能结束发出 `skill` 事件（第 7.4 节）。
+1. 起手时宠物头顶可以短暂显示技能名气泡（默认不显示，可在菜单打开）；技能结束发出 `skill` 事件（第 7.4 节）。
 2. 无合适目标、租约被拒或中途让位时，宠物做“摊手 / 歪头”小表演并用一句台词说明（“这里没有能折的纸角”），绝不静默失败。
 3. 用户在技能进行中点击、选字或聚焦目标时，效果当帧让位（5.5 节），宠物播放 `interrupted` 姿态收势。
 
@@ -1826,7 +1826,7 @@ export interface PawgeInstance {
 | 用户打字（`isTyping`） | `0` | `0` | `+0.02/s` | `-3` | 压低喧哗技能与跟随光标权重，抬高伴读观察（`studious` 加成） |
 
 3. **昼夜作息活力曲线 `C(h) ∈ [0.35, 1.25]`**：内置 `day`（08-18h 活跃 `1.15`，22:30-07h 休眠 `0.38`）、`night`（夜猫型）、`balanced` 三种模板，经 `world.clock.localHour()` 采样。
-4. **滑动防往复记忆 + 多拍连贯习惯链（`RoutineChain`） + 可扩展 Utility AI（周期 `2.8 - 5.0s`）**：
+4. **滑动防往复记忆 + 多拍连贯习惯链（`RoutineChain`） + 可扩展 Utility AI（周期 `12 - 20s`，动过一次歇 `25 - 55s`，同伴在动时等着）**：
    - 对候选平台施加去重衰减因子 `repeatDecay = (id === lastId ? 0.02 : id === prevId ? 0.14 : 1 / (1 + visits * 1.8))` 与语义防乒乓衰减，叠加 `perch === 'preferred' (* 1.8)`（`'never'` 直接剔除） 与长期 `favoriteSemantic (* 1.25)`；
    - 10 大基础意图（`evadeAvoidZone`、`sleep`、`restSit`、`patrolPlatform`、`visitInterestingElement`、`peekOccluder`、`performSignatureSkill`、`greetPeer`、`followPointer`、`idleObserve`）计算效用分，当前意图享 `+0.12` 迟滞惯性防抽风，前 3 名经 Softmax（`T = 0.12`）抽样；
    - 严格受 **P0（拖拽抛掷） > P1（离屏回归；捂眼背身、禁区撤离与弹窗退让由内核 `SafetyGovernor` 强制执行，大脑只需在此级让路而不重复实现） > P2（手势反馈 / 同伴 `< 260px` 转向挥手音符社交 / `hostCue` 彩蛋） > P3（习惯链 / 巡逻 / 睡眠 / 专属技能）** 四级打断仲裁。

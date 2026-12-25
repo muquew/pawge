@@ -194,14 +194,14 @@ function hash(n: number): number {
 type Fidget = 'smooth' | 'clip' | 'lookDown' | 'flick';
 const FIDGET_ORDER: ReadonlyArray<Fidget> = ['smooth', 'clip', 'lookDown', 'flick'];
 const FIDGET_SEC = 1.5;
-const FIDGET_FIRST = 4.5;
+const FIDGET_FIRST = 9;
 
-/** Which fidget is playing `age` seconds into idle: the first after 4.5 s, then one every 6-10 s. */
+/** Which fidget is playing `age` seconds into idle: the first after 9 s, then one every 16-26 s. */
 export function fidgetAt(age: number): { readonly kind: Fidget; readonly u: number } | null {
   let t = FIDGET_FIRST;
   for (let n = 0; n < 400 && t <= age; n++) {
     if (age < t + FIDGET_SEC) return { kind: FIDGET_ORDER[Math.floor(hash(n) * 4) % 4] ?? 'smooth', u: (age - t) / FIDGET_SEC };
-    t += FIDGET_SEC + 6 + 4 * hash(n + 0.5);
+    t += FIDGET_SEC + 16 + 10 * hash(n + 0.5);
   }
   return null;
 }
@@ -292,7 +292,7 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     cycle: 3.2,
     loop: true,
     // Contrapposto: weight on the near foot, hip pushed out, the top of the card leaning back the other way;
-    // the free foot steps out on its toe. It breathes, and every 6-10 s does one small thing (see FIDGETS)
+    // the free foot steps out on its toe. It breathes, and every 16-26 s does one small thing (see FIDGETS)
     rig: ({ ph, age }) => {
       const base = R({
         dx: -1.1,

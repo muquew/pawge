@@ -47,11 +47,11 @@ export const BUILTIN_ROUTINES: ReadonlyArray<RoutineChain> = [
     // 伴读：走到一段文字或标题旁 → 读一会儿 → 有就绪技能就顺手施放 → 伸懒腰
     id: 'readingSession',
     kind: 'move',
-    cooldownSec: 20,
+    cooldownSec: 60,
     score: (ctx) => (ctx.drives.energy > 30 ? 0.05 + ctx.personality.studious * 0.4 : 0) * Math.min(1, ctx.schedule),
     beats: [
       visit,
-      { id: 'read', decide: (ctx) => ({ type: 'pose', pose: 'read', expression: 'focused', gaze: null, durationSec: 4 + ctx.random() * 4 }), holdSec: () => 6 },
+      { id: 'read', decide: (ctx) => ({ type: 'pose', pose: 'read', expression: 'focused', gaze: null, durationSec: 10 + ctx.random() * 6 }), holdSec: () => 14 },
       {
         id: 'celebrate',
         decide: (ctx) => {
@@ -66,11 +66,11 @@ export const BUILTIN_ROUTINES: ReadonlyArray<RoutineChain> = [
     // 歇脚：伸懒腰 → 坐下 → 东张西望
     id: 'stretchBreak',
     kind: 'rest',
-    cooldownSec: 30,
+    cooldownSec: 90,
     score: (ctx) => 0.06 + (1 - ctx.drives.energy / 100) * 0.25,
     beats: [
       { id: 'stretch', decide: () => ({ type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.6 }), holdSec: () => 1.8 },
-      { id: 'sit', decide: (ctx) => ({ type: 'pose', pose: 'sit', expression: 'neutral', gaze: null, durationSec: 4 + ctx.random() * 3 }), holdSec: () => 5 },
+      { id: 'sit', decide: (ctx) => ({ type: 'pose', pose: 'sit', expression: 'neutral', gaze: null, durationSec: 14 + ctx.random() * 8 }), holdSec: () => 18 },
       { id: 'look', decide: () => ({ type: 'pose', pose: 'look', expression: 'curious', gaze: null, durationSec: 2.4 }), holdSec: () => 2.5 },
     ],
   },

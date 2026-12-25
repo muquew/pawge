@@ -1645,7 +1645,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     const s = this.#cur;
     const goalX = exactX ?? this.#perchX(target, anchorRatio);
     const dist = Math.hypot(goalX - s.x, target.rect.y - s.y);
-    const speed = forceRun || dist > this.#p.runDistancePx * this.#scale ? this.#p.runSpeedPx : this.#p.walkSpeedPx;
+    // 路远就跑着去；自己闲逛（viaOffscreen false）不赶时间，多远都走着去
+    const speed = forceRun || (viaOffscreen && dist > this.#p.runDistancePx * this.#scale) ? this.#p.runSpeedPx : this.#p.walkSpeedPx;
     this.#nav = { kind: 'platform', id: target.id, anchorRatio, preferClimb, speed, exactX, viaOffscreen, replans: 0 };
     this.#path = [];
     if (s.stance !== 'grounded') return true; // 落地 / 爬完后再规划

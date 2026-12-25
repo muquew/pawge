@@ -56,6 +56,8 @@ export interface PetPeerInfo {
   readonly bounds: Rect2D | null;
   /** 访客点名的技能正在哪块台面上演、或正要去哪块演：那儿挤不下两只的话由同伴先让开 */
   readonly holding?: EntityId | null | undefined;
+  /** 正在演一个技能（自己起意的、访客点的都算）：同伴这时候先别动 */
+  readonly performing?: boolean | undefined;
 }
 
 export type PetDirectorCommand =
@@ -118,7 +120,7 @@ export interface PetWorld {
   /** 访客偏好的生效值（站长默认值叠加访客菜单覆盖，第 5.8 节第四部分）；每帧可能变化 */
   readonly prefs: {
     readonly skillFrequency: SkillFrequency;
-    /** 起手时是否在头顶显示技能名气泡（菜单“设置”可关闭） */
+    /** 起手时是否在头顶显示技能名气泡（默认不显示，菜单“设置”可打开） */
     readonly skillNameBubble: boolean;
     /** 应用型页面且站长选了 appPages: 'edge'（第 4.4 节）：只在视口边缘栖息、低频活动 */
     readonly edgeOnly: boolean;

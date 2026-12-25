@@ -8,10 +8,6 @@ import { OFFICIAL_PETS } from '@pawge/sdk/pets';
 
 type SitePetName = keyof typeof OFFICIAL_PETS;
 
-/** Pages about the pets themselves (`data-pets-large`) show them bigger: twice the size where there is room for it */
-export const ROOMY = '(min-width: 1081px)';
-const largeScale = (roomy: boolean): number => (roomy ? 2 : 1.25);
-
 let ready: Promise<PawgeSdkInstance> | null = null;
 
 /**
@@ -35,18 +31,7 @@ export function startSitePets(): void {
   const body = document.body;
   const pets = (body.dataset['pets'] ?? '').split(',').filter((n): n is SitePetName => Object.hasOwn(OFFICIAL_PETS, n));
   if (pets.length === 0) return;
-  const large = 'petsLarge' in body.dataset;
-  const roomy = window.matchMedia(ROOMY);
-  const inst = createPawge({
-    pets: pets.map((n) => OFFICIAL_PETS[n]),
-    locale: body.dataset['lang'] ?? 'en',
-    ...(large ? { scale: largeScale(roomy.matches) } : {}),
-  });
-  if (large) {
-    roomy.addEventListener('change', (e) => {
-      inst.setScale(largeScale(e.matches));
-    });
-  }
+  const inst = createPawge({ pets: pets.map((n) => OFFICIAL_PETS[n]), locale: body.dataset['lang'] ?? 'en' });
   ready = new Promise((resolve) => {
     const off = inst.on('ready', () => {
       off();

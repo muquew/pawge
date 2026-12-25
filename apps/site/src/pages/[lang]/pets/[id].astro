@@ -15,7 +15,7 @@ const others = PETS.filter((p) => p.id !== pet.id);
 /** 图片在页面上的大小：站着的另一只，当成去它那一页的入口 */
 const THUMB = { bookmark: { width: 35, height: 44 }, chameleon: { width: 35, height: 32 } } as const;
 ---
-<Base lang={lang} path={`pets/${pet.id}/`} title={pet.name[lang]} description={pet.oneLiner[lang]} pets={pet.id} bodyClass={`pet-page ${pet.id}`} largePets>
+<Base lang={lang} path={`pets/${pet.id}/`} title={pet.name[lang]} description={pet.oneLiner[lang]} pets={pet.id} bodyClass={`pet-page ${pet.id}`}>
   <script slot="head" is:inline src="/early-press.js" defer></script>
   <div class="container">
     <div class="pet-names">

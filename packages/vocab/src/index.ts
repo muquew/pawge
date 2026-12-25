@@ -74,9 +74,9 @@ export const SKILL_FREQUENCIES: readonly SkillFrequency[] = allOf<SkillFrequency
 /** 单宠两次自主技能的最短间隔（秒）；off 为从不 */
 export const SKILL_FREQUENCY_MIN_INTERVAL_SEC: Readonly<Record<SkillFrequency, number>> = Object.freeze({
   off: Number.POSITIVE_INFINITY,
-  rare: 180,
-  normal: 45,
-  lively: 20,
+  rare: 420,
+  normal: 150,
+  lively: 45,
 });
 
 // —— 安全裁决（蓝图 7.2）——

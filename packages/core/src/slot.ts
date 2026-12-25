@@ -29,6 +29,8 @@ export interface SlotPetState {
   y: number;
   facing: -1 | 1;
   holding: EntityId | null;
+  /** 正在演一个技能：skill 事件从 start 到 complete / 中止 */
+  performing: boolean;
 }
 
 /** 槽位：宠物、它的世界与内核对它的全部簿记。宠物每次装入换一个 generation，旧世界上的调用随之失效 */
@@ -49,7 +51,7 @@ export class Slot {
   audio: AudioBus | null = null;
   readonly flushHandlers: Set<() => Promise<void> | void> = new Set();
   readonly interactions: StageInteractionEvent[] = [];
-  state: SlotPetState = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: 0, y: 0, facing: 1, holding: null };
+  state: SlotPetState = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: 0, y: 0, facing: 1, holding: null, performing: false };
   bounds: Rect2D | null = null;
   verdict: SafetyVerdict | null = null;
   compliance: ComplianceTracker = new ComplianceTracker();
@@ -64,6 +66,8 @@ export class Slot {
   roamedOut: RoamOutRecord | null = null;
   restricted = false;
   bubbleUntil = 0;
+  /** 访客最近一次碰它、点它的菜单，或站长最近一次叫它 */
+  addressedAt: number = -Infinity;
   bubbleAnchor: { x: number; y: number } | null = null;
   /** 气泡锚点相对宠物脚下位置的偏移：宠物走动时气泡跟着走 */
   bubbleOffset: { x: number; y: number } = { x: 0, y: 0 };
@@ -90,7 +94,7 @@ export class Slot {
   resetForPet(): void {
     this.flushHandlers.clear();
     this.interactions.length = 0;
-    this.state = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: this.state.x, y: this.state.y, facing: this.state.facing, holding: null };
+    this.state = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: this.state.x, y: this.state.y, facing: this.state.facing, holding: null, performing: false };
     this.bounds = null;
     this.verdict = null;
     this.compliance = new ComplianceTracker();

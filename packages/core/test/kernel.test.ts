@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BREAKER_TRIP_COUNT, createPawgeKernel, PRIVACY_VEIL_OPACITY } from '../src/index.js';
 import { config, flushMicrotasks, harness, ProbePet, setMode, traceRuntime, type Harness } from './helpers.js';
 
+/** 上一句闲话过去够久，下一句说得出来（kernel.ts 的 CHATTER_GAP_MS） */
+const QUIET_FRAMES = 26 * 60;
+
 const hostErrors: string[] = [];
 const onError = (e: ErrorEvent): void => {
   hostErrors.push(`error:${e.message}`);
@@ -676,6 +679,19 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(hints).toHaveLength(1);
   });
 
+  it('首次见面：一来就点了个把戏，引导气泡等它演完再说', async () => {
+    const pet = new ProbePet(h.log);
+    await h.kernel.addPet(pet);
+    await flushMicrotasks();
+    pet.world?.emitState({ action: 'idle', expression: 'neutral', skillEvent: { skillId: 'trick', stage: 'start' } });
+    const hints = (): number => h.rt.stage().calls.filter((c) => c.op === 'showBubble' && c.payload.text.startsWith('Right-click me')).length;
+    h.frames(30);
+    expect(hints()).toBe(0);
+    pet.world?.emitState({ action: 'idle', expression: 'neutral', skillEvent: { skillId: 'trick', stage: 'complete' } });
+    h.frames(3);
+    expect(hints()).toBe(1);
+  });
+
   it('用手指点的平板：屏幕再宽，引导气泡也说长按、不说右键', async () => {
     const stage = h.rt.stage();
     stage.viewport = { ...stage.viewport, touch: true };
@@ -696,6 +712,35 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(hints).toHaveLength(1);
   });
 
+  it('闲话一页隔 25 秒才说一句，几只宠物合着算；访客碰过它、站长叫过它，它的回话照说；必说的话不受影响', async () => {
+    const pets = [new ProbePet(h.log, { id: 'a' }), new ProbePet(h.log, { id: 'b' })];
+    for (const p of pets) await h.kernel.addPet(p);
+    await flushMicrotasks();
+    const stage = h.rt.stage();
+    const said = (text: string): number => stage.calls.filter((c) => c.op === 'showBubble' && c.payload.text === text).length;
+    const say = (i: number, text: string, optional = true): void => pets[i]?.world?.bubble.show(400, 300, { text, optional });
+    // 头一句留给操作提示
+    say(0, '抢在提示前面');
+    h.frames(3);
+    expect(said('抢在提示前面')).toBe(0);
+    // 操作提示刚说过，它自己也算一句
+    say(0, '太早');
+    expect(said('太早')).toBe(0);
+    h.frames(QUIET_FRAMES);
+    say(0, '第一句');
+    say(1, '紧跟着');
+    expect([said('第一句'), said('紧跟着')]).toEqual([1, 0]);
+    say(1, '必说的', false);
+    expect(said('必说的')).toBe(1);
+    // 点它一下、从菜单或页面叫它：回话不算闲话
+    h.kernel.director.emitCue('celebrate');
+    say(1, '回话');
+    expect(said('回话')).toBe(1);
+    h.frames(QUIET_FRAMES);
+    say(1, '又一句');
+    expect(said('又一句')).toBe(1);
+  });
+
   it('两只宠物有同一句操作提示：一只说了，另一只一分钟里不跟着说；必说的话不受影响', async () => {
     const pets = [new ProbePet(h.log, { id: 'a' }), new ProbePet(h.log, { id: 'b' })];
     for (const p of pets) await h.kernel.addPet(p);
@@ -703,7 +748,10 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     h.frames(3);
     const said = (): number => h.rt.stage().calls.filter((c) => c.op === 'showBubble' && c.payload.text === '同一句').length;
     const say = (i: number, optional: boolean): void => pets[i]?.world?.bubble.show(400, 300, { text: '同一句', optional });
+    h.frames(QUIET_FRAMES);
     say(0, true);
+    expect(said()).toBe(1);
+    h.frames(QUIET_FRAMES);
     say(1, true);
     expect(said()).toBe(1);
     say(0, true);
@@ -812,13 +860,13 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
   it('访客偏好经 world.prefs 传给宠物（活跃度、技能名气泡）', async () => {
     const pet = new ProbePet(h.log);
     await h.kernel.addPet(pet);
-    expect(pet.world?.prefs).toEqual({ skillFrequency: 'normal', skillNameBubble: true, edgeOnly: false });
+    expect(pet.world?.prefs).toEqual({ skillFrequency: 'normal', skillNameBubble: false, edgeOnly: false });
     const stage = h.rt.stage();
     stage.requestMenu('slot-1', 0, 0);
     stage.selectMenu(['settings', 'frequency', 'frequency:lively']);
     stage.requestMenu('slot-1', 0, 0);
     stage.selectMenu(['settings', 'skillBubble']);
-    expect(pet.world?.prefs).toEqual({ skillFrequency: 'lively', skillNameBubble: false, edgeOnly: false });
+    expect(pet.world?.prefs).toEqual({ skillFrequency: 'lively', skillNameBubble: true, edgeOnly: false });
   });
 
   it('睡觉 / 叫醒交给宠物；隐藏回滚租约并隐藏舞台', async () => {
@@ -990,7 +1038,7 @@ describe('PawgeDirector（蓝图 7.4）', () => {
     a.world?.bubble.show(420, 300, { text: '在上面' });
     expect(covers(shown('在上面'), 420, 240)).toBe(true);
     b.bounds = { x: 900, y: 200, width: 60, height: 80 };
-    h.frames(1);
+    h.frames(QUIET_FRAMES);
     a.world?.bubble.show(420, 300, { text: '走开了', optional: true, durationMs: 4000 });
     expect(covers(shown('走开了'), 930, 240)).toBe(false);
     const before = stage.calls.filter((c) => c.op === 'moveBubble').length;
@@ -1006,7 +1054,7 @@ describe('PawgeDirector（蓝图 7.4）', () => {
     await h.kernel.addPet(a);
     const p = h.rt.perception();
     p.snapshot = createSnapshot({ bareText: [] });
-    h.frames(3);
+    h.frames(QUIET_FRAMES);
     const stage = h.rt.stage();
     const moves = (): number => stage.calls.filter((c) => c.op === 'moveBubble').length;
     a.world?.bubble.show(420, 300, { text: '闲话', optional: true, durationMs: 9000 });
@@ -1025,7 +1073,7 @@ describe('PawgeDirector（蓝图 7.4）', () => {
   it('身子在画外：可以不说的话不说，说着说着出了画也收起，窗口边上不冒没有主人的气泡；必说的照说', async () => {
     const a = new ProbePet(h.log, { id: 'a', onDirector: false, bounds: { x: 400, y: 300, width: 40, height: 60 } });
     await h.kernel.addPet(a);
-    h.frames(3);
+    h.frames(QUIET_FRAMES);
     const stage = h.rt.stage();
     const bottom = stage.viewport.visible.y + stage.viewport.visible.height;
     const said = (text: string): number => stage.calls.filter((c) => c.op === 'showBubble' && c.payload.text === text).length;

@@ -123,7 +123,7 @@ export function scorePlatforms(snapshot: PageSnapshot, mem: ExploreMemory, o: In
     if (p.perch === 'preferred') score *= 1.8;
     if (o.favoriteSemantic === p.semantic) score *= 1.25;
     const d = Math.hypot(cx - o.here.x, p.rect.y - o.here.y);
-    score *= 1 / (1 + d / 900);
+    score *= 1 / (1 + d / 450);
     if (p.isFixed) score *= 0.5;
     if (o.occupied?.includes(p.id) === true && seg !== undefined && seg[1] - seg[0] < (body.width + 24) * 3) score *= 0.08;
     out.push({ platform: p, score });

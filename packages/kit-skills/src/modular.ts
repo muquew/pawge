@@ -706,7 +706,8 @@ export class ModularPet implements PetModule {
     if (ls.peekOccluderId !== null) return 'peek';
     // 睡着时被同伴轻轻挤开一点：接着睡，不闭着眼起来走
     if (this.#sleeping && this.#pose?.asleep && !ls.inTransit) return this.#pose.pose;
-    if (Math.abs(ls.vx) > 150) return 'run';
+    // 速度随宠物大小放大（kit-motion）：按原大比，不然放大到 2 倍的宠物散个步也甩着胳膊跑
+    if (Math.abs(ls.vx) > 150 * (this.#world?.viewport.scale ?? 1)) return 'run';
     if (Math.abs(ls.vx) > 5) return 'walk';
     return this.#pose?.pose ?? 'idle';
   }

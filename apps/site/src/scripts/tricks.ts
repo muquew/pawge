@@ -4,7 +4,7 @@
  * Buttons are disabled in the HTML, for visitors without JavaScript. public/early-press.js enables them as soon as the
  * page is parsed and keeps what is pressed before the pet is here; from `data-tricks-ready` on, it is up to this file.
  */
-import { ROOMY, whenSitePawge } from './site-pawge';
+import { whenSitePawge } from './site-pawge';
 
 const MESSAGES = {
   zh: { start: '开始表演：', complete: '表演完成：', aborted: '表演被打断：', busy: '它正忙着，等一下再试。', away: '它正在另一个窗口里玩，等一下再试。' },
@@ -23,7 +23,7 @@ const GIVE_UP_MS = 8000;
 /** How long a message for everyone (not only for screen readers) stays up */
 const NOTICE_MS = 4000;
 /** Room between the page header and the top of the sample page: the pet stands on that top, with a letter or a line above its head */
-const headroomPx = (): number => (window.matchMedia(ROOMY).matches ? 170 : 130);
+const HEADROOM_PX = 120;
 
 /** The last trick a visitor asked for, from the press to its end */
 interface Trick {
@@ -43,7 +43,7 @@ interface Trick {
 function showStage(target: Element | null): boolean {
   const stage = document.getElementById('t-window');
   if (!stage) return false;
-  const top = (document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0) + headroomPx();
+  const top = (document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0) + HEADROOM_PX;
   const strip = document.querySelector('.tricks');
   const bottom = window.innerHeight - (strip && getComputedStyle(strip).position === 'sticky' ? strip.getBoundingClientRect().height : 0);
   const s = stage.getBoundingClientRect();

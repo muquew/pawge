@@ -13,7 +13,7 @@ const manners = zh
   ? [['不联网', '运行时不发任何请求。'], ['不偷看', '不读你输入的字。'], ['不留痕', '折过的页角、借走的字，走之前都放回原处。'], ['不打扰', '系统开了“减少动态效果”，它就安静待着。']]
   : [['Offline', 'Not one request at run time.'], ['Never peeks', 'It never reads what you type.'], ['Leaves no trace', 'Every fold and borrowed letter goes back.'], ['Stays out of the way', 'It calms down when you ask for reduced motion.']];
 ---
-<Base lang={lang} path="" title={t(lang, 'site.tagline')} description={zh ? 'Pawge 给网页养一只宠物：它在卡片边上散步，在按钮上蹦跳，玩够了把页面原样还你。' : 'Pawge keeps a pet on your page. It strolls along the tops of cards, hops on buttons, and hands the page back exactly as it found it.'} bodyClass="home" largePets>
+<Base lang={lang} path="" title={t(lang, 'site.tagline')} description={zh ? 'Pawge 给网页养一只宠物：它在卡片边上散步，在按钮上蹦跳，玩够了把页面原样还你。' : 'Pawge keeps a pet on your page. It strolls along the tops of cards, hops on buttons, and hands the page back exactly as it found it.'} bodyClass="home">
   <div class="container hero">
     <h1 class="display">{zh ? <><span class="line">给网页，</span><span class="line">养只<span class="hl">宠物</span>。</span></> : <><span class="line">Keep a <span class="hl">pet</span></span> <span class="line">on your page.</span></>}</h1>
     <div class="hero-copy">
@@ -49,8 +49,4 @@ const manners = zh
       </div>
     </div>
   </section>
-  <script>
-    import { startIntro } from '../../scripts/intro';
-    startIntro();
-  </script>
 </Base>

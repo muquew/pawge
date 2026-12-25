@@ -408,31 +408,6 @@ test('宠物在这个网站的另一个窗口里：在这边点本事，等它�
   await expect(here.locator('#trick-status')).toHaveText(/(开始表演|表演完成)：读完盖章/, { timeout: 15_000 });
 });
 
-test('首页开场：第一次来，书签精灵折成纸飞机飞过来；刷新以后不再飞', async ({ page }) => {
-  // 起飞时它会喊一句（技能的 call 台词）；从 closed 的舞台里记下说过的话
-  await page.addInitScript(() => {
-    const w = window as unknown as { __said: string[] };
-    w.__said = [];
-    const attach: (this: Element, init: ShadowRootInit) => ShadowRoot = Reflect.get(Element.prototype, 'attachShadow');
-    Element.prototype.attachShadow = function (init) {
-      const root = attach.call(this, init);
-      if (this.localName === 'pawge-stage-host') {
-        new MutationObserver((all) => {
-          for (const m of all) for (const n of m.addedNodes) if (n instanceof HTMLElement && n.classList.contains('pawge-bubble')) w.__said.push(n.textContent);
-        }).observe(root, { childList: true, subtree: true });
-      }
-      return root;
-    };
-  });
-  const flown = (): Promise<boolean> => page.evaluate(() => (window as unknown as { __said: string[] }).__said.some((t) => t.includes('起飞！') || t.includes('折好了，走你')));
-  await page.goto('/zh/');
-  await expect.poll(flown, { timeout: 20_000 }).toBe(true);
-  await page.reload();
-  await expect.poll(() => stageCount(page), { timeout: 15_000 }).toBe(1);
-  await page.waitForTimeout(4000);
-  expect(await flown()).toBe(false);
-});
-
 test('首页没有技能按钮，直接碰宠物就有反应；以前存下的首页设置不再生效', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('pawge-site:prefs', JSON.stringify({ pets: ['bookmark'], domEffects: 'off', muted: true }));

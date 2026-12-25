@@ -1,1 +1,0 @@
-function e(){let e=decodeURIComponent(location.hash.slice(1)),t=[...document.querySelectorAll(`.tabs input`)].find(t=>t.value===e);t&&(t.checked=!0)}function t(){e(),window.addEventListener(`hashchange`,e)}t();

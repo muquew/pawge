@@ -121,7 +121,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 :lang(zh-CN) .display { font-size: clamp(60px, 7.4vw, 112px); line-height: 1.14; }
 :lang(zh-CN) .h1 { line-height: 1.04; }
 :lang(zh-CN) .h2 { line-height: 1.06; }
-.lead { font-size: clamp(18px, 1.55vw, 21px); line-height: 1.6; color: var(--ink-2); }
+.lead { font-size: clamp(18px, 1.55vw, 21px); line-height: 1.6; color: var(--ink-2); text-wrap: balance; }
 .fine { margin-top: 14px; font-size: 15px; color: var(--ink-3); }
 .fine + .fine { margin-top: 6px; }
 .fine a { color: var(--ink-2); }
@@ -195,10 +195,10 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .mobile-menu summary::-webkit-details-marker { display: none; }
 .burger { display: grid; gap: 6px; width: 20px; }
 .burger i { display: block; height: 2px; border-radius: 2px; background: var(--ink); }
-.mobile-nav { position: absolute; right: 0; top: 50px; min-width: 220px; padding: 8px; border-radius: var(--radius); background: var(--paper); box-shadow: var(--lift-1); }
+.mobile-nav { position: absolute; right: 0; top: 50px; z-index: 1; min-width: 220px; padding: 8px; border-radius: var(--radius); background: var(--paper); box-shadow: var(--lift-1); }
 .mobile-nav ul { margin: 0; padding: 0; list-style: none; }
 .mobile-nav a { display: block; padding: 11px 14px; border-radius: 10px; color: var(--ink); font: 600 16px/1.2 var(--font-ui); text-decoration: none; }
-.mobile-nav a:hover { background: var(--paper-2); }
+.mobile-nav a:is(:hover, [aria-current="page"]) { background: var(--paper-2); }
 @media (max-width: 900px) {
   .site-nav, .header-actions > .lang-switch, .header-actions > .gh-link { display: none; }
   .mobile-menu { display: block; }
@@ -223,6 +223,8 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .tabs input:checked + span { background: var(--paper); box-shadow: 0 0 0 1.5px var(--rule-2); color: var(--ink); }
 .tabs input:focus-visible + span { outline: 2.5px solid var(--focus); outline-offset: 2px; }
 .panel + .panel { margin-top: 40px; }
+/* A link to one tab (docs/start/#npm) shows the title and the tabs too, not just the panel under the header */
+.panel[id] { scroll-margin-top: 280px; }
 @supports selector(:has(*)) {
   .panel { display: none; }
   .panel + .panel { margin-top: 0; }
@@ -286,6 +288,11 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   .home .specimen { grid-template-columns: 1.12fr 1fr; gap: 30px; padding: 28px 32px 32px; }
   .home .sp-card { margin-top: 158px; }
 }
+/* One column on a tablet: the headline still leads */
+@media (min-width: 761px) and (max-width: 1080px) {
+  .hero .display { font-size: 10.4vw; }
+  :lang(zh-CN) .hero .display { font-size: 13.6vw; }
+}
 @media (max-width: 760px) {
   .hero-actions .btn { height: 54px; padding: 0 26px; font-size: 17px; }
   .home .sp-card { margin-top: 112px; }
@@ -307,7 +314,8 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .finale .code code { font-size: 1em; }
 .finale-code ul { display: grid; gap: 8px; margin: 20px 0 0; padding: 0 2px; list-style: none; color: var(--on-stage-2); font-size: 16px; }
 @media (max-width: 1080px) { .finale-grid { grid-template-columns: minmax(0, 1fr); gap: clamp(36px, 5vw, 80px); } }
-@media (max-width: 760px) { .finale .code pre { padding-inline: 18px; font-size: 13px; } }
+/* One attribute to a line, sideways if need be: wrapped inside the address it looked broken */
+@media (max-width: 760px) { .finale .code pre { padding-inline: 18px; white-space: pre; font-size: 13px; } }
 
 /* ───────── pet page: the pet's name, one stage, one list ───────── */
 .pet-names { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 48px; padding-top: 56px; }
@@ -348,22 +356,12 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   /* The chameleon hangs under the card: the room goes below it */
   .chameleon .sp-card { align-self: start; margin-top: 92px; }
 }
+/* One column: the stage and the strip of tricks share one screen, so a press is always seen */
 @media (max-width: 1080px) {
-  .pet-main { grid-template-columns: minmax(0, 1fr); gap: 36px; }
-  .pet-show { padding-top: 168px; }
-  .pet-does { padding-top: 0; }
-}
-/* Phones: the stage and the strip of tricks share one screen, so a tap is always seen */
-@media (max-width: 760px) {
-  .pet-names { justify-content: space-between; gap: 6px 14px; padding-top: 24px; }
-  .pet-names h1 { font-size: min(40px, 11.4vw); }
-  .pet-names a { gap: 8px; font-size: 14px; }
-  .pet-names img { width: auto; height: 32px; }
-  .pet-names img.chameleon { height: 24px; }
   .pet-main { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
-  .pet-does, .pet-page .sp-main { display: contents; }
-  .pet-does .lead { order: 1; min-height: 0; margin: 14px 0 0; font-size: 16px; }
-  .pet-show { order: 2; padding-top: 146px; }
+  .pet-does { display: contents; }
+  .pet-does .lead { order: 1; min-height: 0; margin: 18px 0 0; }
+  .pet-show { order: 2; padding-top: 168px; }
   .pet-does h2 { display: none; }
   .tricks { order: 3; position: sticky; bottom: 0; z-index: 2; margin: 14px calc(-1 * var(--gutter)) 0; background: var(--paper); }
   .tricks ul { display: flex; gap: 8px; padding: 10px var(--gutter) 14px; border: 0; overflow-x: auto; scrollbar-width: none; }
@@ -373,6 +371,16 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   .trick[aria-busy="true"] { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 4px no-repeat, var(--paper-2); }
   #trick-status[data-shown] { padding: 10px var(--gutter) 0; }
   .take { order: 4; margin-top: 26px; }
+}
+@media (max-width: 760px) {
+  .pet-names { justify-content: space-between; gap: 6px 14px; padding-top: 24px; }
+  .pet-names h1 { font-size: min(40px, 11.4vw); }
+  .pet-names a { gap: 8px; font-size: 14px; }
+  .pet-names img { width: auto; height: 32px; }
+  .pet-names img.chameleon { height: 24px; }
+  .pet-page .sp-main { display: contents; }
+  .pet-does .lead { margin-top: 14px; font-size: 16px; }
+  .pet-show { padding-top: 146px; }
   .take .btn { padding: 0 24px; }
   /* One column: what the pet performs on, in this order, each with a pet's height above it */
   .bookmark .sp-actions { display: none; }
@@ -392,9 +400,11 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .ext-shot { margin: 8px 0 0; }
 .shot-bar { display: flex; align-items: center; gap: 7px; height: 44px; padding: 0 16px; border-radius: 18px 18px 0 0; background: var(--paper-2); box-shadow: 0 0 0 1.5px var(--rule-2); }
 .shot-bar b { margin-left: auto; padding: 5px; border-radius: 8px; background: var(--paper); box-shadow: 0 0 0 1.5px var(--rule-2); line-height: 0; }
-/* The part of the popup that matters here: which pet, and this site. It ends after the hint under “Always off” */
-.shot-crop { height: 356px; padding: 6px 10px 0; border-radius: 0 0 18px 18px; background: #fff; box-shadow: 0 0 0 1.5px var(--rule-2); overflow: hidden; }
-:lang(en) .shot-crop { height: 374px; }
+/* The part of the popup that the steps talk about, down to “Show up on every site”; it fades out to say there is more */
+.shot-crop { position: relative; height: 478px; padding: 6px 10px 0; border-radius: 0 0 18px 18px; background: #fff; box-shadow: 0 0 0 1.5px var(--rule-2); overflow: hidden; }
+.shot-crop::after { content: ""; position: absolute; inset: auto 0 0; height: 44px; background: linear-gradient(transparent, var(--paper)); }
+:lang(en) .shot-crop { height: 496px; }
+@media (prefers-color-scheme: dark) { .shot-crop { background: #151310; } }
 .shot-crop img { display: block; width: 100%; }
 .ext-shot figcaption { margin-top: 12px; color: var(--ink-3); font-size: 15px; text-align: center; }
 .asks { padding-block: 72px 88px; }

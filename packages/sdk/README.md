@@ -29,8 +29,10 @@ import { OFFICIAL_PETS } from '@pawge/sdk/pets';
 const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark, OFFICIAL_PETS.chameleon] });
 await pawge.mount();
 
-pawge.director.goToElement('#pricing');
-pawge.director.say('Welcome back!');
+document.querySelector('#tour')?.addEventListener('click', () => {
+  pawge.director.goToElement('#pricing');
+  pawge.director.say('This way!');
+});
 ```
 
 **Framework wrappers** share one page-level instance and render no DOM of their own:

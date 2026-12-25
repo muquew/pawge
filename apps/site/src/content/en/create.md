@@ -33,7 +33,12 @@ export const createMyPet = () =>
     character: MY_CHARACTER,
     createPuppet: () => createRigPuppet({ pack: MY_RIG_PACK, character: MY_CHARACTER }),
     createLocomotion: () => createMotionLocomotion({ heightPx: MY_CHARACTER.heightPx }),
-    createMind: () => createLifeMind({ personality: MY_PERSONALITY, schedule: 'balanced', heightPx: MY_CHARACTER.heightPx }),
+    createMind: () =>
+      createLifeMind({
+        personality: MY_PERSONALITY,
+        schedule: 'balanced',
+        heightPx: MY_CHARACTER.heightPx,
+      }),
     createRenderPipeline: () => createCanvas2DPipeline(),
     skills: [myFirstSkill()],
   });
@@ -54,7 +59,7 @@ When the site lowers `domEffects`, the skill must still play out completely one 
 ## Polish it in Studio
 
 ```sh
-pawge studio
+pnpm studio
 ```
 
 Studio gives you the same complex-topology playground as the official pets (nested scrolling, sticky bars, cross-origin iframes, custom dialogs), a backend comparison bench (the same character side by side on different body backends), a skill inspector (cast tier by tier and check for zero residue) and a chaos injector.

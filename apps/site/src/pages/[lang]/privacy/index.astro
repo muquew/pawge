@@ -32,7 +32,7 @@ const csp = href(lang, `docs/reference/#${zh ? 'csp-与-trusted-types' : 'csp-an
       {columns.map((c) => <section class={c.id}><h2>{c.title}</h2><ul>{c.items.map((text) => <li>{text}</li>)}</ul></section>)}
     </div>
     <dl class="priv-more">
-      <div><dt>{zh ? '想看它记了什么？' : 'Want to see what it remembers?'}</dt><dd>{zh ? '右键点宠物，手机上长按，打开“记忆”，可以导出来看，也可以全部清掉。' : 'Right-click the pet, or press and hold it on a phone, and open Memory to export it or erase it all.'}</dd></div>
+      <div><dt>{zh ? '想看它记了什么？' : 'Want to see what it remembers?'}</dt><dd>{zh ? '右键点宠物，手机上长按，打开“记忆”，可以导出来看，也可以清掉这一只的记忆。改过的设置，在同一个菜单里改回来。' : 'Right-click the pet, or press and hold it on a phone, and open Memory to export what that pet remembers, or erase it. Change your settings back in the same menu.'}</dd></div>
       <div><dt>{zh ? '你是开发者？' : 'Are you a developer?'}</dt><dd>{zh ? <>内容安全策略、导出和清零的接口，都写在<a href={csp}>配置参考</a>里。</> : <>Content security policy and the calls to export and erase memory are in the <a href={csp}>reference</a>.</>}</dd></div>
       <div><dt>{zh ? '这个网站呢？' : 'And this website?'}</dt><dd>{zh ? '也一样，不用第三方脚本、统计和 Cookie。' : 'The same: no third-party scripts, analytics or cookies.'}</dd></div>
     </dl>

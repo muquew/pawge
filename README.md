@@ -19,7 +19,7 @@
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-16130f"></a>
 </p>
 
-Pawge puts a small pet on any web page. It walks along your headings, naps on your cards and, now and then, plays with what it finds: it stamps a paragraph you finished, dog-ears a card, tugs a button. **It never rewrites your content.** When it leaves, the page is exactly as it was.
+Pawge puts a small pet on any web page. It strolls along the tops of your cards, hops on your buttons, takes naps, and now and then plays with what it finds: it stamps a paragraph you finished, dog-ears a card, tugs a button. **It never rewrites your content.** When it leaves, the page is exactly as it was.
 
 <p align="center">
   <img alt="A 30-second film made with code. On an ordinary article the pixel chameleon turns yellow on a yellow card, the bookmark sprite folds itself into a paper plane and glides across to a card, the chameleon tugs a button with its tongue, the bookmark stamps a paragraph and dog-ears a card, and the chameleon hides in the yellow again. The pets leave with zero changes on the page, and the yellow spreads to fill the screen." src=".github/assets/film-en.webp" width="800">

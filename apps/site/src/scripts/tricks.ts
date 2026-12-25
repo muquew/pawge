@@ -7,15 +7,17 @@
 import { whenSitePawge } from './site-pawge';
 
 const MESSAGES = {
-  zh: { start: '开始表演：', complete: '表演完成：', aborted: '表演被打断：', busy: '它正忙着，等一下再试。', away: '它在别的标签页里玩，切回来就好。' },
-  en: { start: 'Playing: ', complete: 'Finished: ', aborted: 'Interrupted: ', busy: 'It’s busy. Try again in a moment.', away: 'It’s playing in another tab. Come back to this one.' },
+  zh: { start: '开始表演：', complete: '表演完成：', aborted: '表演被打断：', busy: '它正忙着，等一下再试。', away: '它正在另一个窗口里玩，等一下再试。' },
+  en: { start: 'Playing: ', complete: 'Finished: ', aborted: 'Interrupted: ', busy: 'It’s busy. Try again in a moment.', away: 'It’s playing in another window. Try again in a moment.' },
 } as const;
 
 /** A smooth scroll that brings the sample page into view is over by then */
 const SCROLL_SETTLE_MS = 550;
-/** Turned down (its target has just scrolled in, the pet is being carried): ask again a few times before saying it's busy */
+/** Turned down (its target has just scrolled in, the pet is being carried): keep asking this long before saying it's busy */
 const RETRY_MS = 400;
-const RETRIES = 5;
+const BUSY_MS = 2000;
+/** In another window of this site: pressing here brings this window to the front, and the pet follows in two or three seconds */
+const AWAY_MS = 5000;
 /** Never got going by then (picked up on the way, say): the button goes out */
 const GIVE_UP_MS = 8000;
 /** How long a message for everyone (not only for screen readers) stays up */
@@ -47,7 +49,8 @@ function showStage(target: Element | null): boolean {
   const s = stage.getBoundingClientRect();
   const fits = s.height <= bottom - top;
   const r = fits ? s : (target ?? stage).getBoundingClientRect();
-  if (r.top >= top && r.bottom <= bottom) return false;
+  // A pixel to spare: scrolling stops at whole pixels, and a leftover fraction made every later press wait for a scroll
+  if (r.top >= top - 1 && r.bottom <= bottom + 1) return false;
   const by = !fits ? (r.top + r.bottom) / 2 - (top + bottom) / 2 : r.top < top ? r.top - top : r.bottom - bottom;
   window.scrollBy({ top: by, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   return true;
@@ -70,7 +73,6 @@ export function startTricks(): void {
   if (petId === undefined) return;
 
   void whenSitePawge().then((inst) => {
-    let primary = true;
     let current: Trick | null = null;
     const slotOf = (): string | undefined => inst.getStatus().slots.find((s) => s.petId === petId)?.slotId;
     const sync = (): void => {
@@ -84,31 +86,31 @@ export function startTricks(): void {
     };
 
     /** Walk over and perform; turned down, ask again. Whatever is pressed meanwhile takes its place */
-    const ask = (trick: Trick, target: Element | null, left: number): void => {
+    const ask = (trick: Trick, target: Element | null, since = performance.now()): void => {
       const slotId = slotOf();
       if (current !== trick || slotId === undefined) return;
       // Marked just before asking: the start event may come while castSkill is still running. Not any sooner: the pet may
       // be at the same trick by itself, and that one ends as ours begins
       trick.state = 'asked';
-      if (inst.director.castSkill(trick.skillId, { slotId, ...(target ? { target } : {}) })) {
+      // While another window has the pets, this page's own copy would accept the trick and never move
+      const here = inst.getStatus().presencePrimary;
+      if (here && inst.director.castSkill(trick.skillId, { slotId, ...(target ? { target } : {}) })) {
         window.setTimeout(() => {
-          if (current === trick && trick.state === 'asked') light(null);
+          if (current !== trick || trick.state !== 'asked') return;
+          light(null);
+          say(m.busy, true);
         }, GIVE_UP_MS);
-      } else if (left > 0) {
+      } else if (performance.now() - since < (here ? BUSY_MS : AWAY_MS)) {
         trick.state = 'waiting';
-        window.setTimeout(() => ask(trick, target, left - 1), RETRY_MS);
+        window.setTimeout(() => ask(trick, target, since), RETRY_MS);
       } else {
         current = null;
         light(null);
-        say(m.busy, true);
+        say(here ? m.busy : m.away, true);
       }
     };
 
     const press = (button: HTMLButtonElement): void => {
-      if (!primary) {
-        say(m.away, true);
-        return;
-      }
       // Sent away with “Hide for now” in the pet menu: asking it to perform calls it back
       if (!inst.getStatus().visible) inst.setVisible(true);
       const target = button.dataset['target'] === undefined ? null : document.querySelector(button.dataset['target']);
@@ -122,16 +124,13 @@ export function startTricks(): void {
       }
       const trick: Trick = { button, skillId: button.dataset['skill'] ?? '', name: button.dataset['name'] ?? '', state: 'waiting', encore: false };
       current = trick;
-      if (showStage(target)) window.setTimeout(() => ask(trick, target, RETRIES), SCROLL_SETTLE_MS);
-      else ask(trick, target, RETRIES);
+      if (showStage(target)) window.setTimeout(() => ask(trick, target), SCROLL_SETTLE_MS);
+      else ask(trick, target);
     };
 
     sync();
     inst.on('petLoaded', sync);
     inst.on('petRemoved', sync);
-    inst.on('presence', (e) => {
-      primary = e.primary;
-    });
     // Only what was asked for here is narrated and lights a button, not what the pet does on its own
     inst.on('skill', (e) => {
       const trick = current;

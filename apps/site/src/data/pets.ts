@@ -35,9 +35,9 @@ const TRICKS: Readonly<Record<string, { readonly when: Bi; readonly target: stri
   'magnifier': { when: { zh: '你停在代码上时', en: 'You stop at some code' }, target: '#t-code' },
   'paper-plane': { when: { zh: '要去很远的地方时', en: 'It has far to go' }, target: '#t-card' },
   // 翻页不需要目标；对着卡片做，访客正看着那里
-  'page-flip': { when: { zh: '网页换到新一页时', en: 'The page changes in place' }, target: '#t-card' },
-  'camouflage': { when: { zh: '在亮色卡片上待久了', en: 'It lingers on a bright card' }, target: '#t-note' },
-  'tongue-pull': { when: { zh: '看到远处有按钮时', en: 'It spots a button far off' }, target: '#t-share' },
+  'page-flip': { when: { zh: '网页没刷新就换了内容时', en: 'The page changes in place' }, target: '#t-card' },
+  'camouflage': { when: { zh: '在颜色鲜艳的卡片上待久了', en: 'It lingers on a colourful card' }, target: '#t-note' },
+  'tongue-pull': { when: { zh: '看到附近有按钮时', en: 'It spots a button nearby' }, target: '#t-share' },
   'tongue-glyph': { when: { zh: '标题里有个字好吃时', en: 'A letter looks tasty' }, target: '#t-title' },
   'cursor-catch': { when: { zh: '鼠标停在它旁边时', en: 'Your pointer rests nearby' }, target: null },
   'tail-hang': { when: { zh: '你一口气滚了很远时', en: 'You scroll a long way' }, target: '#t-card' },

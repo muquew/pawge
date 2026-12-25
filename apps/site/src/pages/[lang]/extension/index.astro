@@ -9,8 +9,8 @@ export function getStaticPaths() {
 }
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
-/** 小窗口的截图：两种语言行数不同，高度也不同 */
-const shot = zh ? { width: 348, height: 743 } : { width: 348, height: 761 };
+/** 小窗口第一次打开的样子（build/extension-shots.mjs）：两种语言行数不同，高度也不同 */
+const shot = zh ? { width: 348, height: 664 } : { width: 348, height: 682 };
 /** 三个浏览器装好以后都一样 */
 const last = zh
   ? '随便打开一个网页，点工具栏上的 Pawge 图标，再点“叫它到这一页”。想让它一直跟着，打开“在所有网站出现”。'
@@ -22,7 +22,7 @@ const browsers = zh
         tab: 'Chrome 与 Edge',
         cta: '下载 Chrome 与 Edge 版',
         need: '需要 121 或更新的版本',
-        steps: ['把下载的压缩包解压出来，放到一个固定的地方，以后别删。', '打开 `chrome://extensions`（Edge 是 `edge://extensions`），把开发者模式打开。', '点“加载已解压的扩展程序”，选解压出来的 `pawge-extension-chromium` 文件夹。'],
+        steps: ['把下载的压缩包解压出来，放到一个固定的地方，以后别删。', '打开 `chrome://extensions`（Edge 是 `edge://extensions`），把开发者模式打开。', '点“加载未打包的扩展程序”（Edge 里叫“加载解压缩的扩展”），选解压出来的 `pawge-extension-chromium` 文件夹。'],
         note: '工具栏上没看到图标，就点拼图按钮把它固定出来。',
       },
       {
@@ -31,15 +31,15 @@ const browsers = zh
         cta: '下载 Firefox 版',
         need: '需要 142 或更新的版本',
         steps: ['解压下载的压缩包。', '打开 `about:debugging#/runtime/this-firefox`，点“临时载入附加组件”。', '选解压出来的文件夹里的 `manifest.json`。'],
-        note: 'Firefox 重启后它会消失，要再载入一次。',
+        note: '工具栏上没看到图标，就点拼图按钮把它固定出来。Firefox 重启后它会消失，要再载入一次。',
       },
       {
         id: 'safari',
         tab: 'Safari',
         cta: '下载 Safari 版',
-        need: '需要 macOS 上的 Safari 16.4 或更新，以及 Xcode',
-        steps: ['解压下载的压缩包，装好 Xcode。', '在终端运行 `xcrun safari-web-extension-converter 路径 --macos-only`，路径填解压出来的 `pawge-extension-safari` 文件夹。', '在 Xcode 里运行生成的工程，再到 Safari 的“设置 → 扩展”里打开 Pawge。'],
-        note: '要先允许未签名的扩展：Safari 17 起在“设置 → 开发者”里，更早的版本在“开发”菜单里。退出 Safari 后要再允许一次。',
+        need: '需要 macOS 上的 Safari 26 或更新的版本',
+        steps: ['解压下载的压缩包。', '打开 Safari 的“设置 → 高级”，勾上“显示网页开发者功能”。', '到“设置 → 开发者”，点添加临时扩展的按钮（Add Temporary Extension…），选解压出来的 `pawge-extension-safari` 文件夹。'],
+        note: '退出 Safari，或者过了一天，它会消失，要再添加一次。Safari 16.4 到 18 没有这个按钮：要装 Xcode，在终端运行 `xcrun safari-web-extension-converter 路径 --macos-only`，再运行它生成的工程。',
       },
     ]
   : [
@@ -57,15 +57,15 @@ const browsers = zh
         cta: 'Download for Firefox',
         need: 'Version 142 or later',
         steps: ['Unzip the download.', 'Open `about:debugging#/runtime/this-firefox` and click “Load Temporary Add-on”.', 'Pick `manifest.json` in the unzipped folder.'],
-        note: 'It disappears when Firefox restarts; load it again.',
+        note: 'No icon in the toolbar? Pin it from the puzzle button. Pawge disappears when Firefox restarts; load it again.',
       },
       {
         id: 'safari',
         tab: 'Safari',
         cta: 'Download for Safari',
-        need: 'Safari 16.4 or later on macOS, and Xcode',
-        steps: ['Unzip the download and install Xcode.', 'In Terminal, run `xcrun safari-web-extension-converter path --macos-only`, where path is the unzipped `pawge-extension-safari` folder.', 'Run the project it creates in Xcode, then turn Pawge on under Extensions in Safari’s settings.'],
-        note: 'Allow unsigned extensions first: Settings → Developer from Safari 17, the Develop menu before that. Safari forgets this when you quit it.',
+        need: 'Safari 26 or later on macOS',
+        steps: ['Unzip the download.', 'In Safari, open Settings → Advanced and turn on “Show features for web developers”.', 'In Settings → Developer, click “Add Temporary Extension…” and pick the unzipped `pawge-extension-safari` folder.'],
+        note: 'It disappears when you quit Safari, or after a day; add it again. Safari 16.4 to 18 has no such button: install Xcode, run `xcrun safari-web-extension-converter path --macos-only` in Terminal, then run the project it creates.',
       },
     ];
 const asks = zh
@@ -98,7 +98,7 @@ const asks = zh
             <p class="get"><a class="btn primary" href={`/downloads/pawge-extension-${b.id}.zip`} download>{b.cta}</a><span>{b.need}</span></p>
             <p class="why">{zh ? '还没有上架应用商店，下载后要自己装，照下面几步来。' : 'It isn’t in the browser stores yet, so you install it yourself. Here is how.'}</p>
             <ol class="steps">{[...b.steps, last].map((s) => <li><span><Inline text={s} /></span></li>)}</ol>
-            <p class="fine">{b.note}</p>
+            <p class="fine"><Inline text={b.note} /></p>
             <p class="fine"><a href={`/downloads/pawge-extension-${b.id}.zip.sha256`}>{zh ? '核对下载文件（SHA-256）' : 'Verify the download (SHA-256)'}</a></p>
           </div>
         ))}
@@ -106,7 +106,7 @@ const asks = zh
     </div>
     <figure class="ext-shot">
       <div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i><b><img src="/logo.svg" alt="" width="20" height="20" /></b></div>
-      <div class="shot-crop"><img src={`/images/extension-popup-${lang}.png`} {...shot} alt={zh ? '扩展的小窗口：挑哪只宠物跟着你，在本站出现还是关掉' : 'The extension’s popup: pick a pet, and whether it appears on this site'} /></div>
+      <div class="shot-crop"><picture><source media="(prefers-color-scheme: dark)" srcset={`/images/extension-popup-${lang}-dark.png`} /><img src={`/images/extension-popup-${lang}-light.png`} {...shot} loading="lazy" alt={zh ? '扩展的小窗口：挑一只宠物，点“叫它到这一页”，或者打开“在所有网站出现”' : 'The extension’s popup: pick a pet, click “Bring it here”, or turn on “Show up on every site”'} /></picture></div>
       <figcaption>{zh ? '装好后，点工具栏图标就打开它' : 'Click the toolbar icon to open it'}</figcaption>
     </figure>
   </div>

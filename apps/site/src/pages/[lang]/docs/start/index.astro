@@ -54,7 +54,7 @@ const ways = [
       {ways.map((w, i) => <label><input type="radio" name="way" value={w.id} checked={i === 0} /><span>{w.tab}</span></label>)}
     </fieldset>
     {ways.map((w) => (
-      <div class="panel" data-for={w.id}>
+      <div class="panel" id={w.id} data-for={w.id}>
         <Code lang={lang} label={w.label} code={w.code} />
         <p class="fine">{w.note}</p>
       </div>
@@ -88,4 +88,8 @@ const ways = [
         : <>With several tabs of one site open, it lives in just one and follows you as you switch. To have it in every tab, add <code>data-presence="independent"</code> to the script tag, or set <code>presenceMode</code> to <code>'independent'</code> with npm. It stays out of iframes unless you add <code>data-allow-iframe</code> (<code>allowIframe: true</code> with npm).</>}</p>
     </details>
   </div>
+  <script>
+    import { startTabs } from '../../../../scripts/tabs';
+    startTabs();
+  </script>
 </DocShell>

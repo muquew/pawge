@@ -35,7 +35,7 @@ const GH_PATH = 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.5
     {lang === 'zh' && <link rel="preload" href="/fonts/display-zh.woff2" as="font" type="font/woff2" crossorigin />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
-    {/* Controls that need JavaScript are in the page from the first paint (showing them later pushed the content down); without it they go */}
+    {/* The trick list is in the page from the first paint (showing it later pushed the content down); without JavaScript it stays as plain text */}
     <noscript><link rel="stylesheet" href="/noscript.css" /></noscript>
     <link rel="alternate" hreflang="zh-CN" href={href('zh', path)} />
     <link rel="alternate" hreflang="en" href={href('en', path)} />
@@ -63,7 +63,7 @@ const GH_PATH = 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.5
                 {NAV.map((n) => <li><a href={href(lang, n.path)} aria-current={path.startsWith(n.match) ? 'page' : undefined}>{t(lang, n.key)}</a></li>)}
                 {SECONDARY_NAV.map((n) => <li><a href={href(lang, n.path)}>{t(lang, n.key)}</a></li>)}
                 <li><a href={REPO_URL}>GitHub</a></li>
-                <li><a href={href(other, path)} hreflang={other === 'zh' ? 'zh-CN' : 'en'} lang={other === 'zh' ? 'zh-CN' : 'en'}>{t(lang, 'lang.switch')}</a></li>
+                <li><a href={href(other, path)} hreflang={other === 'zh' ? 'zh-CN' : 'en'} lang={other === 'zh' ? 'zh-CN' : 'en'} data-lang-switch={other}>{t(lang, 'lang.switch')}</a></li>
               </ul>
             </nav>
           </details>
@@ -87,9 +87,9 @@ const GH_PATH = 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.5
     </footer>
     <script>
       import { rememberLangChoice } from '../scripts/lang-redirect';
-      import { startSitePets } from '../scripts/site-pawge';
       rememberLangChoice();
-      startSitePets();
+      // Pages to look things up in have no pets: they don't load them either
+      if (document.body.dataset['pets']) void import('../scripts/site-pawge').then((m) => m.startSitePets());
     </script>
   </body>
 </html>

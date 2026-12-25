@@ -33,7 +33,7 @@ import { PawgeCompanion, usePawge } from '@pawge/sdk/react';
 
 const pawge = usePawge({ pets: 'bookmark' });
 // or
-<PawgeCompanion pets="bookmark" onReady={(p) => p.director.say('Hello')} />
+<PawgeCompanion pets="bookmark" onReady={(p) => p.on('skill', (e) => console.log(e.skillId, e.stage))} />
 ```
 
 Vue emits `@ready`; in Svelte pass `onReady`. Without a framework, use the element:

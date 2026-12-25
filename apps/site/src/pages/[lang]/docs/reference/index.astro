@@ -31,9 +31,11 @@ const attributes = `#${integration[0]?.slug ?? ''}`;
 const directorExample = `const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark] });
 await pawge.mount();
 
-// ${zh ? '新功能上线：带访客去看一眼' : 'Show visitors a new feature'}
-pawge.director.goToElement('#new-feature');
-pawge.director.say(${zh ? "'这里有新东西！'" : "'Something new here!'"}, { durationMs: 4000, announce: true });
+// ${zh ? '访客点“带我看看”：宠物领他去看新功能' : 'A visitor clicks “Show me”: the pet leads the way to a new feature'}
+document.querySelector('#show-me')?.addEventListener('click', () => {
+  pawge.director.goToElement('#new-feature');
+  pawge.director.say(${zh ? "'这里有新东西！'" : "'Something new here!'"}, { durationMs: 4000, announce: true });
+});
 
 pawge.on('skill', (e) => {
   if (e.stage === 'complete') console.log(e.petId, e.skillId);

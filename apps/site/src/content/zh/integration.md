@@ -33,7 +33,7 @@ import { PawgeCompanion, usePawge } from '@pawge/sdk/react';
 
 const pawge = usePawge({ pets: 'bookmark' });
 // 或者
-<PawgeCompanion pets="bookmark" onReady={(p) => p.director.say('你好')} />
+<PawgeCompanion pets="bookmark" onReady={(p) => p.on('skill', (e) => console.log(e.skillId, e.stage))} />
 ```
 
 Vue 监听 `@ready`，Svelte 传 `onReady`。不用框架也可以用元素：

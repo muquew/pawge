@@ -26,7 +26,7 @@ const THUMB = { bookmark: { width: 35, height: 44 }, chameleon: { width: 35, hei
       <div class="pet-show"><SamplePage lang={lang} pet={pet.id} /></div>
       <section class="pet-does" aria-labelledby="does-title">
         <p class="lead">{zh ? pet.oneLiner.zh.split(/(?<=[，。])/).map((s) => <span class="phrase">{s}</span>) : pet.oneLiner.en}</p>
-        <h2 id="does-title">{zh ? '点一下，看它表演' : 'Press one to see it'}<span>{zh ? '它平时自己会挑这些时候' : 'When it does it unasked'}</span></h2>
+        <h2 id="does-title">{zh ? '点一下，看它表演' : 'Press one to see it'}<span>{zh ? '平时什么时候会做' : 'When it does this on its own'}</span></h2>
         <div class="tricks">
           <p id="trick-status" role="status" aria-live="polite"></p>
           <ul>

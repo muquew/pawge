@@ -4,6 +4,7 @@
  * They are disabled in the HTML, for visitors without JavaScript. public/early-press.js enables them as soon as the
  * page is parsed and keeps what is pressed before the pets are here; from `data-tricks-ready` on, it is up to this file.
  */
+import { onTop, whenTurned } from './deck';
 import { callPet, whenSitePawge } from './site-pawge';
 
 const MESSAGES = {
@@ -24,7 +25,7 @@ const ENCORE_MS = 600;
 const GIVE_UP_MS = 8000;
 /** How long a message for everyone (not only for screen readers) stays up */
 const NOTICE_MS = 4000;
-/** Room between the page header and the top of the pet's sample page: it stands on that top, with a letter or a line above its head */
+/** Room between the page header (the top of the window, if that is a low one) and the top of the pet's sample page: it stands on that top, with a letter or a line above its head */
 const HEADROOM_PX = 120;
 
 /** The last trick a visitor asked for, from the press to its end */
@@ -43,13 +44,15 @@ interface Trick {
 }
 
 /**
- * Bring what the pet performs on into view first, and say whether that took a scroll: that pet's whole sample page if it
- * fits under the page header, otherwise the element.
+ * Bring what the pet performs on into view first, and say whether that took a scroll: the whole sample page if it fits
+ * under the page header, otherwise the element.
  */
-function showStage(petId: string, target: Element | null): boolean {
-  const stage = document.getElementById(`${petId}-scene`);
+function showStage(target: Element | null): boolean {
+  const stage = document.getElementById('sample');
   if (!stage) return false;
-  const top = (document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0) + HEADROOM_PX;
+  // In a low window the header scrolls away with the page: nothing is under it there
+  const header = document.querySelector('.site-header');
+  const top = (header && getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().height : 0) + HEADROOM_PX;
   const bottom = window.innerHeight;
   const s = stage.getBoundingClientRect();
   const fits = s.height <= bottom - top;
@@ -81,38 +84,35 @@ export function startTricks(): void {
     window.clearTimeout(notice);
     if (shown) notice = window.setTimeout(() => status.removeAttribute('data-shown'), NOTICE_MS);
   };
-  // Playing with the pointer needs a pointer: on a touch screen those words are only words
-  if (window.matchMedia('(hover: none)').matches) for (const b of document.querySelectorAll('button.trick[data-pointer]')) b.replaceWith(...b.childNodes);
+  // Playing with the pointer needs a pointer: where there is none, nothing is said about one
+  if (window.matchMedia('(hover: none)').matches) for (const b of document.querySelectorAll('button.trick[data-pointer]')) b.closest('p')?.remove();
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('button.trick')];
 
   void whenSitePawge().then((inst) => {
     let current: Trick | null = null;
     const slotOf = (petId: string): string | undefined => inst.getStatus().slots.find((s) => s.petId === petId)?.slotId;
-    // There may be more pets on these pages than live on this one at a time: the one whose sample page the reader has
-    // reached comes over, and one nobody is looking at makes room
-    const inView = new Set<string>();
-    const wanted = (petId: string): boolean => inView.has(petId) || current?.petId === petId;
+    // There may be more notices on the pin than pets live here at a time: the one whose notice is on top comes over, and
+    // one nobody is reading about makes room
+    const wanted = (petId: string): boolean => onTop() === petId || current?.petId === petId;
     const call = (petId: string): void => void callPet(inst, petId, wanted).catch(() => undefined);
-    const reached = new IntersectionObserver(
-      (entries) => {
-        for (const { isIntersecting, target } of entries) {
-          const petId = target.id.replace(/-scene$/, '');
-          if (isIntersecting) inView.add(petId);
-          else inView.delete(petId);
-          if (isIntersecting) call(petId);
-        }
-      },
-      { threshold: 0.7 },
-    );
-    for (const scene of document.querySelectorAll('.notice .window[id]')) reached.observe(scene);
+    call(onTop());
 
     const light = (on: HTMLButtonElement | null): void => {
       for (const b of buttons) {
         if (b === on) b.setAttribute('aria-busy', 'true');
         else b.removeAttribute('aria-busy');
       }
-      for (const bar of document.querySelectorAll('.now')) bar.textContent = on !== null && bar.closest('.notice')?.contains(on) ? on.textContent : '';
+      for (const bar of document.querySelectorAll('.now')) bar.textContent = on?.textContent ?? '';
     };
+
+    // Turned over: the words that were pressed and the page they were done on are gone
+    whenTurned((petId) => {
+      if (current) {
+        current = null;
+        light(null);
+      }
+      call(petId);
+    });
 
     /** Walk over and perform; turned down, ask again. Whatever is pressed meanwhile takes its place */
     const ask = (trick: Trick, target: Element | null, since = performance.now()): void => {
@@ -153,12 +153,12 @@ export function startTricks(): void {
       // The reader may have scrolled the show off the screen: bring it back, and if that has cut it short, once more
       if (current?.button === button && current.state === 'playing') {
         current.encore = true;
-        showStage(current.petId, target);
+        showStage(target);
         return;
       }
       const trick = begin(button, true);
       call(trick.petId);
-      if (showStage(trick.petId, target)) window.setTimeout(() => ask(trick, target), SCROLL_SETTLE_MS);
+      if (showStage(target)) window.setTimeout(() => ask(trick, target), SCROLL_SETTLE_MS);
       else ask(trick, target);
     };
 
@@ -187,7 +187,7 @@ export function startTricks(): void {
           current = null;
           const target = targetOf(trick.button);
           // Picked up, sent away, or the reader has read on: then that was that. Only a press may move the page
-          const byVisitor = trick.grabbed || !inst.getStatus().visible || document.hidden || !inSight(target ?? document.getElementById(`${trick.petId}-scene`));
+          const byVisitor = trick.grabbed || !inst.getStatus().visible || document.hidden || !inSight(target ?? document.getElementById('sample'));
           if (trick.encore && !byVisitor) {
             ask(begin(trick.button, false), target);
             return;
@@ -207,8 +207,9 @@ export function startTricks(): void {
     }
 
     // Pressed while the pet was still loading: that one now, unless the reader has moved on (it would pull the page back)
+    // or turned over to another notice
     document.documentElement.setAttribute('data-tricks-ready', '');
-    const early = buttons.find((b) => b.hasAttribute('data-pressed'));
+    const early = buttons.find((b) => b.hasAttribute('data-pressed') && b.dataset['pet'] === onTop());
     for (const b of buttons) b.removeAttribute('data-pressed');
     light(null);
     if (early) {

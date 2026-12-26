@@ -8,6 +8,7 @@ type EmitStatePatch = Parameters<PetWorld['emitState']>[0];
 export interface WorldHost {
   viewport(): PetWorld['viewport'];
   prefs(): PetWorld['prefs'];
+  menuOpened(): boolean;
   now(): number;
   localHour(): number;
   snapshot(): PageSnapshot;
@@ -59,6 +60,9 @@ export function createWorld(host: WorldHost, slot: Slot, meta: PetMeta): PetWorl
     clock: { now: () => host.now(), localHour: () => host.localHour() },
     get prefs() {
       return host.prefs();
+    },
+    get menuOpened() {
+      return host.menuOpened();
     },
     get safety() {
       return slot.verdict ?? NORMAL_VERDICT;

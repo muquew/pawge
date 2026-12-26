@@ -141,6 +141,8 @@ export interface PetWorld {
     /** 应用型页面且站长选了 appPages: 'edge'（第 4.4 节）：只在视口边缘栖息、低频活动 */
     readonly edgeOnly: boolean;
   };
+  /** 访客在这一页打开过菜单：“右键点我”这类话不用再教 */
+  readonly menuOpened?: boolean | undefined;
   /** 内核安全裁决（隐私禁区、弹窗、拖拽等不可绕过状态），每帧更新；见第 7.2 节 */
   readonly safety: SafetyVerdict;
   getSnapshot(): PageSnapshot;

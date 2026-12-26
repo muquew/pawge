@@ -370,7 +370,7 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 - 端到端（Chromium 加载 `dist/chromium-e2e`，仅此构建预授予本机测试主机权限）：127.0.0.1 与 localhost 两站之间切换标签，宠物带交接包漫游且同一时刻只在一个标签页；站长 SDK 先到时扩展让位、站长 SDK 后到时扩展舞台被请走，页面上始终只有一个舞台；meta off 与 Popup 的静音、本站关闭即时生效。
 
 实现说明（P5.3；页面取舍 2026-12 重做过两轮，现状见 [`SITE_DESIGN.md`](SITE_DESIGN.md)）：
-- `apps/site` 用 Astro 静态输出（中英各 4 页 + 根路径语言选择 + 旧地址的跳转页），样式与脚本一律外链，Markdown 代码块用只输出 class 的 Prism；页面在 `<meta>` CSP 下运行，端到端服务器另以响应头下发同一策略并加 `require-trusted-types-for 'script'`，证明宠物在 Trusted Types 下零违规。文档页正文是构建期 HTML，禁用 JS 时完整可读。
+- `apps/site` 用 Astro 静态输出（中英各 4 页 + 根路径语言选择 + 旧地址的跳转页），样式与脚本一律外链，代码块在构建时用 Shiki 上色、只写类名；页面在 `<meta>` CSP 下运行，端到端服务器另以响应头下发同一策略并加 `require-trusted-types-for 'script'`，证明宠物在 Trusted Types 下零违规。文档页正文是构建期 HTML，禁用 JS 时完整可读。
 - 除配置参考外，每一页都是真实宿主；住哪几只由页面决定，其余设置在宠物自己的菜单里。配置参考页的数据表由单测逐项对账契约源码（选项、编排 API、实例方法、事件、诊断、错误码）、感知 / DOM 沙箱实际读取的 `data-pawge-*` 属性，以及 SDK 从脚本标签读取的 `data-*` 属性。
 - 扩展下载：站点构建最后把 `apps/extension/dist` 的三个目标打成 zip（固定时间戳、同输入同字节）并附 `.sha256`；站点不依赖扩展代码，产物缺失时先构建扩展。
 - 验收：Chromium 上 axe（WCAG 2.2 AA + best-practice）全部页面零严重问题、深色模式对比度零问题，Lighthouse 无障碍全部页面均 ≥ 95；三引擎跑每页零 CSP 违规零错误、无 JS 可读、首访语言跳转、宠物页点播、手机上的宠物菜单。

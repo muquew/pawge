@@ -52,9 +52,8 @@ export const THROWN_DIZZY_LINE = 'line.thrown.dizzy';
 export const PRIVACY_COVER_LINE = 'line.privacy.cover';
 export const ROAM_LEAVE_LINE = 'line.roam.leave';
 export const HINT_FIRST_LINE = 'line.hint.first';
-/** 手机、平板上的操作提示：没有右键可讲，改说长按（与内核 onboarding.hintTouch 同样判断：用手指点的，或者窄于 600px） */
+/** 手机、平板上的操作提示：没有右键可讲，改说长按（与内核 onboarding.hintTouch 同样判断） */
 export const HINT_FIRST_TOUCH_LINE = 'line.hint.firstTouch';
-const HINT_NARROW_PX = 600;
 /** 操作提示要说的时候头顶上挤满了字（气泡挪到哪儿都压字）：隔这么久再看一次，总共最多等这么久，还是没空地方就不说了 */
 const HINT_RETRY_SEC = 2;
 const HINT_GIVE_UP_SEC = 40;
@@ -585,6 +584,7 @@ export class ModularPet implements PetModule {
     this.#lastMode = mode;
     if (roaming && !this.#wasRoaming && this.#hasLine(ROAM_LEAVE_LINE)) this.#say(world, ROAM_LEAVE_LINE, 2000, true);
     this.#wasRoaming = roaming;
+    if (world.menuOpened === true) this.#hintIn = null;
     if (this.#hintIn !== null) {
       this.#hintIn -= dt;
       // 刚演完、睡着的、打着盹的先不说
@@ -602,7 +602,7 @@ export class ModularPet implements PetModule {
         }
         this.#hintIn = null;
         if (crowded) return;
-        const touch = (world.viewport.touch === true || world.viewport.visible.width < HINT_NARROW_PX) && this.#hasLine(HINT_FIRST_TOUCH_LINE);
+        const touch = world.viewport.touch === true && this.#hasLine(HINT_FIRST_TOUCH_LINE);
         // 说的时候头顶不挤；之后跟着宠物走到字上就收起（可省）
         this.#say(world, touch ? HINT_FIRST_TOUCH_LINE : HINT_FIRST_LINE, 4200, true);
       }

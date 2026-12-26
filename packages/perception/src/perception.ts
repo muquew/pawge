@@ -384,6 +384,14 @@ export class DomPerception implements PerceptionController {
         this.#idle.schedule();
       }, { capture: true, passive: true, signal });
     }
+    // 视频全屏：窗口本来就占满屏幕时尺寸不变，网页里也没有东西变，不说一声就一直不知道，看不见的宠物还拦着播放按钮
+    for (const type of ['fullscreenchange', 'webkitfullscreenchange'] as const) {
+      doc.addEventListener(type, () => {
+        this.#pageStateDirty = true;
+        this.#fullRequested = true;
+        this.#idle.schedule();
+      }, { passive: true, signal });
+    }
     // 看得见的窗口在布局视口里平移、软键盘弹出收起：页面元素的坐标不变，只有窗口下沿跟着走
     for (const type of ['scroll', 'resize'] as const) {
       win.visualViewport?.addEventListener(type, () => {
@@ -754,6 +762,7 @@ export class DomPerception implements PerceptionController {
     } else if (this.#entities.size !== this.#edgesKnown) this.#edgesNext = Math.min(this.#edgesNext, now + EDGE_RECHECK_MS);
     const vp = this.#viewportSize();
     let probe: EdgeProbe | null = null;
+    let modal: boolean | null = null;
     let points = 0;
     const late = (): boolean => ++points >= EDGE_SLICE_POINTS && this.#now() >= deadline;
     for (const e of among) {
@@ -773,7 +782,7 @@ export class DomPerception implements PerceptionController {
         this.#edgesMoved = true; // 记着的位置和真实的对不上（正在动）：过一会儿再来
         continue;
       }
-      if (edges.top.length === 0 && (this.#modal.active || this.#underCovers(e))) {
+      if (edges.top.length === 0 && ((modal ??= this.#modalNow()) || this.#underCovers(e))) {
         // 顶边这会儿整条藏在吸顶页头、底部条、弹窗（和它的暗幕）后面：看不见不等于没画，照先前量到的算（没量过的先不下结论）。
         // 记成“没有边”的话整张卡片会从快照里消失，站在、睡在上面的宠物就掉下去了。页面再滚动、下一轮核对时再问
         e.edgesStale = false;
@@ -933,6 +942,14 @@ export class DomPerception implements PerceptionController {
       most = share;
     }
     return best;
+  }
+
+  /**
+   * 这一刻有没有弹窗。记着的要到收尾时才更新，机器慢时核对边可能排在它前面：弹窗盖住的卡片一旦记成“没有边”，
+   * 弹窗开着就再也问不出来。只看一眼，不算更新过：没写明是弹窗的遮罩要等扫到了才认得，收尾时照样再看
+   */
+  #modalNow(): boolean {
+    return this.#modal.active || (this.#pageStateDirty && detectModal(this.#win.document, [...this.#overlays]).active);
   }
 
   #refreshPageState(): void {

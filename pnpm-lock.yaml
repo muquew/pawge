@@ -167,6 +167,9 @@ importers:
       lighthouse:
         specifier: ^13.9.0
         version: 13.9.0(yauzl@3.4.0)
+      shiki:
+        specifier: 4.6.1
+        version: 4.6.1
       subset-font:
         specifier: 2.10.0
         version: 2.10.0

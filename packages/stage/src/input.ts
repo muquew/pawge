@@ -14,17 +14,30 @@ export interface InputDeps {
   readonly isChromeTarget: (e: Event, x: number, y: number) => boolean;
   /** 按在了宠物上：这一下不再往下传，菜单自己听不见，由这里关掉开着的菜单 */
   readonly onPetPress: () => void;
+  /** 这一点落在哪只宠物的气泡上 */
+  readonly bubbleAt: (x: number, y: number) => string | null;
+  /** 在宠物的菜单、选目标的浮层上按了右键（浏览器自己的菜单已经拦下） */
+  readonly onOverlayMenu: (x: number, y: number) => void;
 }
 
 interface Swallow {
   readonly pointerId: number;
   mousedownPending: boolean;
-  /** 松手时间；之后 SWALLOW_TAIL_MS 内的 click / auxclick / contextmenu 仍吞掉 */
+  /** 松手时间（还按着时为 null）；之后 SWALLOW_TAIL_MS 内的 click / auxclick / contextmenu 仍吞掉 */
   endedAt: number | null;
 }
 
 function kindOf(e: PointerEvent): PointerKind {
   return e.pointerType === 'touch' ? 'touch' : e.pointerType === 'pen' ? 'pen' : 'mouse';
+}
+
+/** 按在网页弹出来的小窗（popover）里：它盖在宠物上面，看得见、想点的是它 */
+function inPopover(e: Event): boolean {
+  try {
+    return e.composedPath().some((n) => n instanceof Element && n.matches(':popover-open'));
+  } catch {
+    return false; // 不认识 :popover-open 的旧浏览器也没有 popover
+  }
 }
 
 /** 解析 "Alt+Shift+P" 一类快捷键；字母与数字按物理键位比较，与键盘布局无关 */
@@ -65,12 +78,18 @@ export class InputPipeline {
   #swallow: Swallow | null = null;
   #pendingHover: { x: number; y: number; t: number } | null = null;
   #capturing: number | null = null;
+  /** 刚吞掉一次 click，跟着来的 dblclick 也是它的 */
+  #ateClick = false;
+  /** 按在宠物上的手指（Touch.identifier） */
+  readonly #fingers = new Set<number>();
 
   constructor(deps: InputDeps) {
     this.#d = deps;
     const { hooks } = deps;
     this.gestures = new GestureRecognizer({
       interaction: (slotId, event) => {
+        if (event.type === 'grabStart') this.#hold(slotId);
+        else if (event.type === 'throwRelease') this.#hold(null);
         hooks.onInteraction(slotId, event);
       },
       menu: (slotId, x, y) => {
@@ -104,11 +123,17 @@ export class InputPipeline {
   reset(): void {
     this.gestures.cancel(null, this.#d.now());
     this.#endCapture();
+    this.#released();
   }
 
   dispose(): void {
     this.reset();
     this.#ac.abort();
+  }
+
+  /** 拎在手里的那只画在别的宠物前面（样式见 host.ts） */
+  #hold(slotId: string | null): void {
+    for (const el of this.#d.viewportEl.querySelectorAll<HTMLElement>('.pawge-slot')) el.toggleAttribute('data-held', el.dataset['slot'] === slotId);
   }
 
   #listen(): void {
@@ -125,12 +150,18 @@ export class InputPipeline {
     }, capPassive);
     // 本序列的抬起与取消同样只属于 Pawge：宿主既没收到按下，也不该收到落单的抬起
     win.addEventListener('pointerup', (e) => {
-      if (e.pointerId !== this.gestures.activePointerId) return;
+      if (e.pointerId !== this.gestures.activePointerId) {
+        if (this.#released(e.pointerId)) e.stopImmediatePropagation();
+        return;
+      }
       e.stopImmediatePropagation();
       this.gestures.up({ pointerId: e.pointerId, x: e.clientX, y: e.clientY, t: this.#d.now() });
     }, capPassive);
     win.addEventListener('pointercancel', (e) => {
-      if (e.pointerId !== this.gestures.activePointerId) return;
+      if (e.pointerId !== this.gestures.activePointerId) {
+        if (this.#released(e.pointerId)) e.stopImmediatePropagation();
+        return;
+      }
       e.stopImmediatePropagation();
       this.gestures.cancel(e.pointerId, this.#d.now());
     }, capPassive);
@@ -144,7 +175,7 @@ export class InputPipeline {
       if (e.relatedTarget === null && e.pointerType === 'mouse') this.hover.leave(e.clientX, e.clientY);
     }, capPassive);
 
-    // 按在宠物上的那一串：兼容鼠标事件与随后的 click / auxclick / contextmenu 在捕获阶段吞掉
+    // 按在宠物上的那一串：兼容鼠标事件与随后的 click / auxclick 在捕获阶段吞掉
     win.addEventListener('mousedown', (e) => {
       const s = this.#swallow;
       if (s?.mousedownPending === true) {
@@ -159,25 +190,67 @@ export class InputPipeline {
         e.stopImmediatePropagation();
       }
     }, cap);
-    for (const type of ['click', 'auxclick', 'contextmenu'] as const) {
+    for (const type of ['click', 'auxclick'] as const) {
       win.addEventListener(type, (e) => {
+        // 网页自己的脚本点的（element.click()）、键盘回车按的按钮，不是这根手指、这只鼠标的：访客拎着宠物时照样要管用
+        if (type === 'click' && e.detail === 0) return;
         if (this.#swallowActive()) {
           e.preventDefault();
           e.stopImmediatePropagation();
-          // 一串按下最多对应一次 click；contextmenu 的时机因平台而异，只按时限失效
-          if (type !== 'contextmenu' && this.#swallow?.endedAt != null) this.#swallow = null;
+          this.#ateClick ||= type === 'click';
+          // 一串按下最多对应一次 click，到这里就收尾。auxclick 不行：Windows 上右键松手，先来 auxclick，再来 contextmenu
+          if (type === 'click' && this.#swallow?.endedAt != null) this.#swallow = null;
         }
       }, cap);
     }
+    win.addEventListener('dblclick', (e) => {
+      if (!this.#ateClick) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, cap);
+    // 浏览器自己的右键菜单：按在宠物上的那一下不许它出来。macOS、Linux 在按下时来，Windows 在松手时来（按多久都算），
+    // 所以不按次数，松手后再等 SWALLOW_TAIL_MS。宠物的菜单和选目标的浮层上也不许，不然两个菜单叠在一起：
+    // 连点两次右键，第二下就落在刚打开的菜单上；键盘上的菜单键同理
+    win.addEventListener('contextmenu', (e) => {
+      const onPet = this.#swallowActive();
+      const onOverlay = !onPet && this.#d.isChromeTarget(e, e.clientX, e.clientY);
+      // 手指长按、macOS 上按住 Control 点在气泡上：按下的那一刻看不出是要菜单，到这儿才知道
+      const speaker = onPet || onOverlay || !this.#d.interactive() || inPopover(e) ? null : this.#d.bubbleAt(e.clientX, e.clientY);
+      if (!onPet && !onOverlay && speaker === null) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (onPet) this.gestures.menuNow();
+      else if (onOverlay) this.#d.onOverlayMenu(e.clientX, e.clientY);
+      else if (speaker !== null) this.#d.hooks.onMenuRequest({ slotId: speaker, x: e.clientX, y: e.clientY, via: 'pointer' });
+    }, cap);
 
-    // 整个舞台唯一的非被动 touchstart：只做 O(槽位数) 的包围盒比较
+    // 整个舞台唯一的非被动 touchstart：只做 O(槽位数) 的包围盒比较。
+    // 按在宠物上的那根手指，从按下到抬起都不告诉网页：不然拎着宠物往旁边走，底下的轮播、可滑动的卡片也跟着翻
     win.addEventListener('touchstart', (e) => {
+      // 第二根手指按下来：是要放大网页，不是要拎它。放下它，让浏览器去放大
+      if (e.touches.length > 1) {
+        this.gestures.cancel(null, this.#d.now());
+        return;
+      }
+      // 屏幕上只有这一根：以前的都抬起了。拎着时底下的元素被网页删掉，抬手那一下传不到这儿，编号会一直留着
+      if (e.touches.length === 1) this.#fingers.clear();
       const t0 = this.#d.now();
-      const touch = e.changedTouches[0];
-      if (touch && this.#d.interactive() && !this.#d.isChromeTarget(e, touch.clientX, touch.clientY) && this.#d.hooks.hitTestSlots(touch.clientX, touch.clientY) !== null) e.preventDefault();
+      const onPet = [...e.changedTouches].filter((c) => this.#d.interactive() && !this.#d.isChromeTarget(e, c.clientX, c.clientY) && !inPopover(e) && this.#d.hooks.hitTestSlots(c.clientX, c.clientY) !== null);
+      if (onPet.length > 0) e.preventDefault();
+      for (const c of onPet) this.#fingers.add(c.identifier);
+      if (this.#onlyOurs(e)) e.stopImmediatePropagation();
       const spent = this.#d.now() - t0;
       if (spent > TOUCHSTART_WARN_MS) this.#d.hooks.onDiagnostic({ level: 'warn', code: 'stage.touchstart.slow', detail: `${spent.toFixed(2)}ms` });
     }, { capture: true, passive: false, signal });
+    win.addEventListener('touchmove', (e) => {
+      if (this.#onlyOurs(e)) e.stopImmediatePropagation();
+    }, capPassive);
+    for (const type of ['touchend', 'touchcancel'] as const) {
+      win.addEventListener(type, (e) => {
+        if (this.#onlyOurs(e)) e.stopImmediatePropagation();
+        for (const c of e.changedTouches) this.#fingers.delete(c.identifier);
+      }, capPassive);
+    }
 
     const hk = this.#d.hotkeys;
     const toggle = hk?.toggleVisible != null ? parseHotkey(hk.toggleVisible) : null;
@@ -191,6 +264,20 @@ export class InputPipeline {
         this.#d.hooks.onHotkey(action);
       }, cap);
     }
+  }
+
+  /** 这次有动静的手指，是不是都按在宠物上 */
+  #onlyOurs(e: TouchEvent): boolean {
+    const moved = [...e.changedTouches];
+    return moved.length > 0 && moved.every((c) => this.#fingers.has(c.identifier));
+  }
+
+  /** 不成手势的那一下（右键、中键）松手了：收尾窗口从这时算起，按住不放的时候不算。返回这次松手是不是它的 */
+  #released(pointerId?: number): boolean {
+    const s = this.#swallow;
+    if (s?.endedAt !== null || (pointerId !== undefined && s.pointerId !== pointerId)) return false;
+    s.endedAt = this.#d.now();
+    return true;
   }
 
   #swallowActive(): boolean {
@@ -211,9 +298,14 @@ export class InputPipeline {
     hooks.preemptAtPoint(x, y);
     // 新的一次按下意味着上一串（按在宠物上的那串）的兼容鼠标事件与 click 都已过去：收尾窗口到此为止。
     // 否则松手后 0.5 秒内按别处（例如关掉菜单紧接着点工具栏）的 mousedown / click 会被误吞
-    if (this.#swallow?.endedAt != null) this.#swallow = null;
-    if (!e.isPrimary || !this.#d.interactive() || this.#d.isChromeTarget(e, x, y)) return;
-    const slotId = hooks.hitTestSlots(x, y);
+    // 同一个指针又按下，上一串也早就结束了（松手在窗口外面，没听见）
+    const last = this.#swallow;
+    if (last && (last.endedAt !== null || last.pointerId === e.pointerId)) this.#swallow = null;
+    this.#ateClick = false;
+    if (!e.isPrimary || !this.#d.interactive() || this.#d.isChromeTarget(e, x, y) || inPopover(e)) return;
+    // 右键宽一点：气泡上写着“右键点我”，点的多半就是气泡；走动中的宠物，瞄着点下去它已经挪开了半步。
+    // 左键不这样：那儿有网页自己的链接和字
+    const slotId = hooks.hitTestSlots(x, y) ?? (e.button === 2 ? this.#d.bubbleAt(x, y) ?? hooks.hitTestTrail?.(x, y) ?? null : null);
     if (slotId === null) return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -221,7 +313,6 @@ export class InputPipeline {
     this.hover.leave(x, y);
     this.#d.onPetPress();
     this.gestures.down({ pointerId: e.pointerId, x, y, t: this.#d.now(), kind: kindOf(e), button: e.button }, slotId);
-    if (this.gestures.activePointerId === null) this.#swallow.endedAt = this.#d.now(); // 右键菜单等不形成序列
   }
 
   #onPointerMove(e: PointerEvent): void {
@@ -233,6 +324,8 @@ export class InputPipeline {
       else this.gestures.move({ pointerId: e.pointerId, x: e.clientX, y: e.clientY, t });
       return;
     }
+    // 右键按在宠物上、拖到窗口外面才松手：回来时手已经松开
+    if (e.buttons === 0) this.#released(e.pointerId);
     if (e.pointerType === 'mouse') this.#pendingHover = { x: e.clientX, y: e.clientY, t };
   }
 

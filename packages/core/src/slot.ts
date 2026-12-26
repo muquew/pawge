@@ -53,6 +53,8 @@ export class Slot {
   readonly interactions: StageInteractionEvent[] = [];
   state: SlotPetState = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: 0, y: 0, facing: 1, holding: null, performing: false };
   bounds: Rect2D | null = null;
+  /** 刚才这一小会儿身子到过的地方（hitTestTrail） */
+  readonly trail: Array<{ readonly t: number; readonly b: Rect2D }> = [];
   verdict: SafetyVerdict | null = null;
   compliance: ComplianceTracker = new ComplianceTracker();
   dragged = false;
@@ -96,6 +98,7 @@ export class Slot {
     this.interactions.length = 0;
     this.state = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: this.state.x, y: this.state.y, facing: this.state.facing, holding: null, performing: false };
     this.bounds = null;
+    this.trail.length = 0;
     this.verdict = null;
     this.compliance = new ComplianceTracker();
     this.dragged = false;

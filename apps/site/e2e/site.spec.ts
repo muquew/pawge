@@ -9,12 +9,15 @@ import { SCRIPT_KB } from '../src/data/sdk';
  * 官方站点验收（实施计划 P5.3，蓝图 9.5）：
  * 全部页面零 CSP 违规、零页面错误；axe 零严重问题；禁用 JS 时文档完整可读；
  * 宠物在严格 CSP + Trusted Types 下挂载；首访按浏览器语言跳转；站内链接都有去处；
- * 首页没有技能按钮，直接碰宠物就有反应；宠物页上涂了黄的字，点了就演。
+ * 首页没有技能按钮，直接碰宠物就有反应；宠物页上涂了黄的字，点了就演；告示一张一张翻，再多网页也不变长；
+ * 右键宠物只出它自己的菜单；每样东西在笔记本的窗口里看得全。
  */
 
 const LANGS = ['zh', 'en'] as const;
 const PATHS = ['', 'pets/', 'install/', 'docs/reference/'] as const;
 const PAGES = LANGS.flatMap((l) => PATHS.map((p) => `/${l}/${p}`));
+/** 每一页；宠物页上每只的告示各算一次 */
+const views = (): (readonly [path: string, pet: string])[] => PAGES.flatMap((path) => (path.endsWith('/pets/') ? OFFICIAL_PET_NAMES : ['']).map((pet) => [path, pet] as const));
 /** 查资料的页面不放宠物 */
 const hasPets = (path: string): boolean => !path.endsWith('/docs/reference/');
 
@@ -52,9 +55,17 @@ async function watch(page: Page): Promise<Watch> {
   return { errors, csp: () => page.evaluate(() => (window as unknown as { __csp: string[] }).__csp) };
 }
 
+/** 把这只的告示翻到最上面，等翻稳 */
+async function turnTo(page: Page, pet: string): Promise<void> {
+  await page.locator(`#pick-${pet}`).evaluate((r: HTMLInputElement) => r.click());
+  await expect(page.locator(`#${pet} .name`)).toBeVisible();
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished.catch(() => undefined))));
+}
+
 /** 点一个本事，点到它亮起来：宠物刚从窗口底边进来时，可能正好从按钮前面经过，那一下点中的是宠物 */
-const pressTrick = (button: Locator): Promise<void> =>
-  expect
+async function pressTrick(button: Locator): Promise<void> {
+  await turnTo(button.page(), (await button.getAttribute('data-pet')) ?? '');
+  await expect
     .poll(
       async () => {
         await button.click();
@@ -63,6 +74,7 @@ const pressTrick = (button: Locator): Promise<void> =>
       { timeout: 10_000, intervals: [400] },
     )
     .toBe('true');
+}
 
 const stageCount = (page: Page): Promise<number> => page.evaluate(() => document.querySelectorAll('pawge-stage-host').length);
 
@@ -84,15 +96,17 @@ test.describe('每一页', () => {
     test.skip(browserName !== 'chromium', 'axe 规则与引擎无关，只在 Chromium 跑一遍');
     test.setTimeout(240_000);
     const found: string[] = [];
-    for (const path of PAGES) {
+    // 宠物页：翻到哪张，只有那张看得见，所以每张都查一遍
+    for (const [path, pet] of views()) {
       await page.goto(path);
+      if (pet) await turnTo(page, pet);
       const r = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
         // 宠物舞台不进入可访问性树（蓝图 11.4），浮层与菜单由各自的契约测试覆盖
         .exclude('pawge-stage-host')
         .analyze();
       for (const v of r.violations) {
-        if (v.impact === 'serious' || v.impact === 'critical') found.push(`${path} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+        if (v.impact === 'serious' || v.impact === 'critical') found.push(`${path} ${pet} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
       }
     }
     expect(found).toEqual([]);
@@ -103,10 +117,11 @@ test.describe('每一页', () => {
     test.setTimeout(120_000);
     await page.emulateMedia({ colorScheme: 'dark' });
     const found: string[] = [];
-    for (const path of PAGES) {
+    for (const [path, pet] of views()) {
       await page.goto(path);
+      if (pet) await turnTo(page, pet);
       const r = await new AxeBuilder({ page }).withRules(['color-contrast']).exclude('pawge-stage-host').analyze();
-      for (const v of r.violations) found.push(`${path} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+      for (const v of r.violations) found.push(`${path} ${pet} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
     }
     expect(found).toEqual([]);
   });
@@ -228,6 +243,62 @@ test.describe('禁用 JavaScript', () => {
     expect((await page.locator('.on-phones').textContent())?.trim()).toMatch(/。$/);
   });
 
+  test('链接带着选项（#site、#npm……），不靠 JS 也露出那一份、标着那一项；自己再选别的，听自己选的', async ({ page }) => {
+    const state = (): Promise<{ shown: string[]; marked: string[] }> =>
+      page.evaluate(() => {
+        const seen = (e: Element): boolean => e.getClientRects().length > 0;
+        const all = [...document.querySelectorAll<HTMLInputElement>('.places input, .tabs input')].filter(seen);
+        // 选中的那一项涂着荧光黄
+        const marked = all.filter((r) => getComputedStyle(r.nextElementSibling ?? r).backgroundColor === 'rgb(255, 225, 74)');
+        return { shown: [...document.querySelectorAll('.panel')].filter(seen).map((e) => e.id), marked: marked.map((r) => r.value) };
+      });
+    const expectOpen = async (ids: readonly string[], why: string): Promise<void> => {
+      await expect.poll(state, { message: why }).toEqual({ shown: ids, marked: ids });
+    };
+    for (const lang of LANGS) {
+      for (const [hash, ids] of [
+        ['', ['browser', 'chromium']],
+        ['#browser', ['browser', 'chromium']],
+        ['#firefox', ['browser', 'firefox']],
+        ['#safari', ['browser', 'safari']],
+        ['#site', ['site', 'script']],
+        ['#npm', ['site', 'npm']],
+        ['#react', ['site', 'react']],
+        ['#vue', ['site', 'vue']],
+        ['#svelte', ['site', 'svelte']],
+      ] as const) {
+        await page.goto('about:blank');
+        await page.goto(`/${lang}/install/${hash}`);
+        await expectOpen(ids, `${lang} ${hash}`);
+      }
+    }
+    // 地址还是 #svelte
+    await page.locator('input[value="browser"]').check();
+    await expectOpen(['browser', 'chromium'], '选回浏览器');
+    await page.locator('input[value="site"]').check();
+    await page.locator('input[value="react"]').check();
+    await expectOpen(['site', 'react'], '选网站，再选 React');
+  });
+
+  test('“跳到正文”不靠 JS 也管用：接下来按 Tab，到正文里的第一个链接', async ({ page }) => {
+    await page.goto('/zh/docs/reference/');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(page.locator('main a').first()).toBeFocused();
+  });
+
+  test('宠物页：翻告示不靠 JS，选谁就翻到谁，旁边的样张也跟着换', async ({ page }) => {
+    await page.goto('/zh/pets/');
+    for (const pet of OFFICIAL_PET_NAMES) {
+      await page.locator(`label:has(#pick-${pet})`).click();
+      for (const other of OFFICIAL_PET_NAMES) {
+        await expect(page.locator(`#${other} .tell`)).toBeVisible({ visible: other === pet });
+        await expect(page.locator(`.specimen[data-of="${other}"]`)).toBeVisible({ visible: other === pet });
+      }
+    }
+  });
+
   test('隐私的答案折着也打得开', async ({ page }) => {
     await page.goto('/zh/');
     const list = page.locator('#privacy-list');
@@ -276,6 +347,13 @@ test.describe('首访语言跳转', () => {
     await swap.click();
     await expect(page).toHaveURL(/\/en\/pets\/#care$/);
     await expect(page.locator('#care-title')).toBeInViewport();
+    // 回到上面翻到了另一张：跟过去的是那一张
+    const last = OFFICIAL_PET_NAMES.at(-1) ?? '';
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await turnTo(page, last);
+    await swap.click();
+    await expect(page).toHaveURL(new RegExp(`/zh/pets/#${last}$`));
+    await expect(page.locator(`#pick-${last}`)).toBeChecked();
   });
 
   test('手机菜单：点旁边、按 Esc 都收起来', async ({ page }) => {
@@ -310,9 +388,228 @@ test.describe('首访语言跳转', () => {
   });
 });
 
+test.describe('键盘', () => {
+  test('“跳到正文”把焦点带进正文；在正文里点一下再按 Tab，从点的地方往下走，不会跳回开头', async ({ page }) => {
+    await page.goto('/en/docs/reference/');
+    const main = page.locator('main');
+    await page.keyboard.press('Tab');
+    await expect(page.locator('.skip')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(main).toBeFocused();
+    // 往回也走得出去
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('.site-header a:visible').last()).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(main.locator('a').first()).toBeFocused();
+    // 再用一次“跳到正文”，地址里已经有 #main，照样管用
+    await page.locator('.skip').focus();
+    await page.keyboard.press('Enter');
+    await expect(main).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(main.locator('a').first()).toBeFocused();
+    // 刚跳进来，和早就在读了，都一样
+    for (const fresh of [true, false]) {
+      if (fresh) {
+        // 重新打开，不是刷新：地址里已经有 #main，刷新了就从正文开始
+        await page.goto('about:blank');
+        await page.goto('/en/docs/reference/');
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Enter');
+        await expect(main).toBeFocused();
+      }
+      const text = page.locator('#csp-and-trusted-types + p');
+      await text.click({ position: { x: 5, y: 5 } });
+      await page.keyboard.press('Tab');
+      const after = await text.evaluate((p) => {
+        const at = document.activeElement;
+        return at !== null && at !== document.body && at.closest('main') !== null && (p.compareDocumentPosition(at) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      });
+      expect(after, fresh ? '跳进来以后点' : '直接点').toBe(true);
+    }
+  });
+
+  test('手机菜单弹在最上面，宠物挡不住它；还挂在页头那个按钮底下', async ({ page }) => {
+    for (const [width, height] of [[390, 664], [750, 340]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/zh/');
+      const nav = page.locator('.mobile-nav');
+      await page.locator('.mobile-menu summary').click();
+      await expect.poll(() => nav.evaluate((e) => e.matches(':popover-open'))).toBe(true);
+      const [box, button] = [await nav.boundingBox(), await page.locator('.mobile-menu').boundingBox()];
+      if (!box || !button) throw new Error('菜单没打开');
+      expect(Math.abs(box.x + box.width - button.x - button.width)).toBeLessThan(1);
+      expect(box.y - button.y - button.height).toBeGreaterThanOrEqual(0);
+      expect(box.y - button.y - button.height).toBeLessThan(12);
+      await page.keyboard.press('Escape');
+      await expect.poll(() => nav.evaluate((e) => e.matches(':popover-open'))).toBe(false);
+    }
+  });
+
+  test('代码和表格：窗口再窄也不用左右滚，Tab 键也就不白停一下', async ({ page }) => {
+    test.setTimeout(120_000);
+    const wrong: string[] = [];
+    for (const path of LANGS.flatMap((l) => [`/${l}/docs/reference/`, ...['script', 'npm', 'react', 'vue', 'svelte'].map((w) => `/${l}/install/#${w}`)])) {
+      await page.goto('about:blank');
+      await page.goto(path);
+      for (const width of [320, 390, 520, 760, 1024, 1180, 1280, 1536]) {
+        await page.setViewportSize({ width, height: 700 });
+        // 尺寸变了的消息在下一帧才送到
+        const found = await page.evaluate(async () => {
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+          return [...document.querySelectorAll<HTMLElement>('pre, table')].filter((e) => e.getClientRects().length > 0).map((e) => ({ what: e.tagName, over: e.scrollWidth > e.clientWidth, stop: e.tabIndex === 0 }));
+        });
+        expect(found.length, path).toBeGreaterThan(0);
+        for (const f of found) if (f.over || f.stop) wrong.push(`${path} ${String(width)}px ${f.what} ${f.over ? '要左右滚' : '滚不动，还停一下'}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  test('矮窗口里的菜单：被窗口切掉半截的那一条，按下去也打得开，不会从手指底下溜走', async ({ page }) => {
+    for (const [width, height] of [[844, 330], [740, 320]] as const) {
+      const size = `${String(width)}×${String(height)}`;
+      await page.setViewportSize({ width, height });
+      await page.goto('/zh/install/');
+      await page.locator('.mobile-menu summary').click();
+      const cut = await page.locator('.mobile-nav').evaluate((nav) => {
+        const { bottom } = nav.getBoundingClientRect();
+        const link = [...nav.querySelectorAll('a')].find((a) => a.getBoundingClientRect().bottom > bottom && a.getBoundingClientRect().top < bottom - 4);
+        const at = link?.getBoundingClientRect();
+        link?.addEventListener('click', (e) => {
+          e.preventDefault();
+          document.documentElement.dataset['opened'] = link.href;
+        });
+        return at && { x: at.left + 40, y: bottom - 3, href: link?.href ?? '' };
+      });
+      if (!cut) throw new Error(`${size} 没有切掉半截的`);
+      await page.mouse.move(cut.x, cut.y);
+      await page.mouse.down();
+      await page.waitForTimeout(100);
+      await page.mouse.up();
+      await expect(page.locator('html'), size).toHaveAttribute('data-opened', cut.href);
+    }
+  });
+
+  test('矮窗口里的菜单：每一项都够得到，菜单自己滚，网页不跟着动；焦点离开就收起来', async ({ page, browserName }) => {
+    for (const lang of LANGS) {
+      for (const [width, height] of [[614, 292], [512, 243], [384, 183]] as const) {
+        const size = `${lang} ${String(width)}×${String(height)}`;
+        await page.setViewportSize({ width, height });
+        await page.goto(`/${lang}/docs/reference/`);
+        const menu = page.locator('.mobile-menu');
+        const links = menu.locator('.mobile-nav a');
+        await menu.locator('summary').focus();
+        await page.keyboard.press('Enter');
+        await expect(menu.locator('.mobile-nav'), size).toBeInViewport({ ratio: 0.99 });
+        for (let i = 0; i < (await links.count()); i++) {
+          await page.keyboard.press('Tab');
+          // Firefox 里能滚的盒子自己也算一站
+          if (i === 0 && (await menu.locator('.mobile-nav').evaluate((e) => e === document.activeElement))) await page.keyboard.press('Tab');
+          await expect(links.nth(i), size).toBeFocused();
+          await expect(links.nth(i), size).toBeInViewport({ ratio: 0.98 });
+        }
+        expect(await page.evaluate(() => scrollY), size).toBe(0);
+        // 滚轮在菜单里滚到了头，网页也不接着滚。Playwright 给 Firefox 的滚轮不走合成器，那条路不认 overscroll-behavior，只核对样式
+        await expect(menu.locator('.mobile-nav'), size).toHaveCSS('overscroll-behavior-y', 'contain');
+        const nav = await menu.locator('.mobile-nav').boundingBox();
+        if (!nav) throw new Error('菜单没打开');
+        await page.mouse.move(nav.x + nav.width / 2, nav.y + nav.height / 2);
+        if (browserName !== 'firefox') await page.mouse.wheel(0, 400);
+        await page.waitForTimeout(200);
+        expect(await page.evaluate(() => scrollY), size).toBe(0);
+        await page.keyboard.press('Tab');
+        await expect(menu, size).not.toHaveAttribute('open');
+        await expect(page.locator('main :is(a, summary):visible').first(), size).toBeFocused();
+      }
+    }
+  });
+});
+
 test('中文浏览器首访进 /zh/', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/zh\/$/);
+});
+
+test('配置参考：每一节两种语言是同一个地址，换语言还在那一节', async ({ page }) => {
+  const sections = (): Promise<string[]> => page.locator('.prose h2').evaluateAll((all) => all.map((h) => h.id));
+  await page.goto('/en/docs/reference/');
+  const en = await sections();
+  await page.goto('/zh/docs/reference/');
+  expect(await sections()).toEqual(en);
+  // 目录里点的这一节，标题是照字面译的
+  await page.locator('.doc-side a', { hasText: '记忆存在哪里' }).click();
+  await page.locator('a.lang-switch').click();
+  await expect(page).toHaveURL(/\/en\/docs\/reference\/#[a-z-]+$/);
+  await expect(page.locator('h2', { hasText: 'Where memory is kept' })).toBeInViewport();
+});
+
+test('配置参考的目录比窗口长：读到哪一节，那一条就在目录里露着；往回读也一样，网页自己不动', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  for (const lang of LANGS) {
+    await page.goto(`/${lang}/docs/reference/`);
+    const side = page.locator('.doc-side');
+    expect(await side.evaluate((e) => e.scrollHeight > e.clientHeight), '目录得比它那一栏长，才量得出来').toBe(true);
+    const ids = await page.locator('.prose h2').evaluateAll((all) => all.map((h) => h.id));
+    for (const id of [...ids, ...ids.toReversed()]) {
+      const y = await page.evaluate((to) => {
+        document.getElementById(to)?.scrollIntoView({ behavior: 'instant' });
+        return scrollY;
+      }, id);
+      const link = side.locator('a[aria-current]');
+      // 滚到底时算最后一节，别的都是刚滚到的那一节
+      await expect.poll(() => link.getAttribute('href')).toMatch(new RegExp(`#(${id}|errors)$`));
+      const inside = await link.evaluate((a) => {
+        const [at, box] = [a.getBoundingClientRect(), a.closest('.doc-side')?.getBoundingClientRect()];
+        return box !== undefined && at.top >= box.top - 1 && at.bottom <= box.bottom + 1;
+      });
+      expect(inside, `${lang} #${id}`).toBe(true);
+      // Firefox 停在半个像素上，前后两次取整会差 1
+      expect(Math.abs((await page.evaluate(() => scrollY)) - y), `${lang} #${id}`).toBeLessThan(2);
+    }
+  }
+});
+
+test('打印：页头不跟着每一页，深底白字都换成白底深字，折着的答案都打开', async ({ page }) => {
+  /** 字（或它身后那一块，画在白纸上）有多亮：0 黑，1 白 */
+  const light = (sel: string, what: 'color' | 'backgroundColor' = 'color'): Promise<number[]> =>
+    page.locator(sel).evaluateAll((all, prop) =>
+      all.filter((e) => e.getClientRects().length > 0).map((e) => {
+        const at = document.createElement('canvas').getContext('2d');
+        if (!at) throw new Error('没有画布');
+        for (const ink of ['#fff', getComputedStyle(e)[prop]]) {
+          at.fillStyle = ink;
+          at.fillRect(0, 0, 1, 1);
+        }
+        const [r = 0, g = 0, b = 0] = at.getImageData(0, 0, 1, 1).data;
+        return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+      }), what,
+    );
+  // 平时开着深色模式的人，纸也是白的
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ media: 'print', colorScheme, reducedMotion: 'reduce' });
+    for (const [path, sel] of [
+      ['/zh/', '.btn.primary, .privacy h2, .privacy summary, .privacy p'],
+      ['/zh/pets/', '.take'],
+      ['/zh/install/', '.btn.primary, h1, .steps li'],
+      ['/zh/install/#site', '#script .code-head, #script pre code, #script pre code span'],
+      ['/zh/docs/reference/', '.prose h2, .prose pre code, .prose pre code span'],
+    ] as const) {
+      await page.goto('about:blank');
+      await page.goto(path);
+      await expect(page.locator('.site-header')).toHaveCSS('position', 'static');
+      const all = await light(sel);
+      expect(all.length, path).toBeGreaterThan(0);
+      expect(Math.max(...all), `${path} ${colorScheme}`).toBeLessThan(0.3);
+      // 句子里的代码也不能黑字印在黑底上
+      expect(Math.min(1, ...await light(':not(pre) > code, .sp-card', 'backgroundColor')), `${path} ${colorScheme} 底色`).toBeGreaterThan(0.8);
+    }
+    await page.goto('/zh/');
+    // 答案占着地方才算打开了；旧一点的浏览器没有 ::details-content，折着的还是折着
+    const folded = await page.locator('.privacy details').evaluateAll((all) =>
+      CSS.supports('selector(::details-content)') ? all.filter((d) => d.getBoundingClientRect().height < 40 + (d.querySelector('summary')?.getBoundingClientRect().height ?? 0)).map((d) => d.textContent.trim().slice(0, 12)) : [],
+    );
+    expect(folded).toEqual([]);
+  }
 });
 
 test('代码块：点中里面哪儿都是全选，不必点准字', async ({ page }) => {
@@ -329,10 +626,18 @@ test('代码块：点中里面哪儿都是全选，不必点准字', async ({ pa
       await block.click({ position: at });
       expect((await page.evaluate(() => getSelection()?.toString() ?? '')).trim().replace(/\s+/g, ' '), path).toBe(code.replace(/\s+/g, ' '));
     }
-    // 只用键盘也一样
+    // 再点一下、连点两下，还是整段（浏览器自己会放掉，Firefox 连点两下还只选中一小截）
+    for (const clickCount of [1, 2]) {
+      await block.click({ clickCount });
+      expect((await page.evaluate(() => getSelection()?.toString() ?? '')).trim().replace(/\s+/g, ' '), `${path} ×${String(clickCount)}`).toBe(code.replace(/\s+/g, ' '));
+    }
+    // 只用键盘也一样：Tab 停得到右上角那几个字，按下去就是
+    const button = page.locator('.code .select-all:visible');
+    await page.locator('.tabs input:checked').last().focus();
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
     for (const key of ['Enter', 'Space']) {
       await page.evaluate(() => getSelection()?.removeAllRanges());
-      await block.focus();
       await page.keyboard.press(key);
       expect((await page.evaluate(() => getSelection()?.toString() ?? '')).trim().replace(/\s+/g, ' '), `${path} ${key}`).toBe(code.replace(/\s+/g, ' '));
     }
@@ -363,6 +668,52 @@ test('地址里带着选项：直接翻到那一份，翻到里面那层也行',
   });
   await expect(page.locator('#site')).toBeVisible();
   await expect(page.locator('#browser')).toBeHidden();
+});
+
+test('小手机上选养在哪儿：选中的那份在窗口外面，就滚上来露个头，点的那张还看得见；电脑上本来就看得见，不动', async ({ page }) => {
+  for (const [path, width, height, moves] of [['/zh/', 375, 553, true], ['/en/', 320, 568, true], ['/en/', 667, 375, true], ['/zh/', 1366, 650, false]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const [i, value] of ['browser', 'site'].entries()) {
+      const what = `${path} ${String(width)}×${String(height)} ${value}`;
+      await page.goto('about:blank');
+      await page.goto(`${path}install/`);
+      // 不用 locator.click()：宠物正好从卡片前面落下来时，它会自己滚一滚网页再点
+      await page.locator(`.places input[value="${value}"]`).evaluate((e: HTMLInputElement) => {
+        e.checked = false;
+        e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      });
+      await expect.poll(() => page.locator(`#${value}`).evaluate((e) => Math.round(innerHeight - e.getBoundingClientRect().top)), what).toBeGreaterThanOrEqual(140);
+      await atRest(page);
+      expect(await page.evaluate(() => scrollY > 0), what).toBe(moves);
+      // 露在页头下面的有多高
+      const left = await page.locator('.places label').nth(i).evaluate((e) => e.getBoundingClientRect().bottom - Math.max(0, document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0));
+      expect(left, what).toBeGreaterThan(60);
+    }
+  }
+});
+
+test('安装页的两张卡片：按在哪个角上，按到的都是那个选项本身', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/zh/install/');
+  const missed = await page.locator('.places label').evaluateAll((cards) => cards.flatMap((card) => {
+    const { left, right, top, bottom } = card.getBoundingClientRect();
+    return [[left + 6, top + 6], [right - 6, top + 6], [left + 6, bottom - 6], [right - 6, bottom - 6]]
+      .map(([x = 0, y = 0]) => document.elementsFromPoint(x, y).find((e) => card.contains(e))?.tagName);
+  }));
+  expect(missed).toEqual(Array<string>(8).fill('INPUT'));
+});
+
+test('横过来的手机上：安装页的两种养法都在窗口里，标题让着它们，中英文都是', async ({ page }) => {
+  for (const [width, height] of [[667, 375], [740, 360], [844, 390]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const lang of LANGS) {
+      await page.goto(`/${lang}/install/`);
+      for (const card of await page.locator('.places label').all()) {
+        await expect.poll(() => card.evaluate((e) => innerHeight - e.getBoundingClientRect().top), `${lang} ${String(width)}×${String(height)}`).toBeGreaterThan(48);
+      }
+    }
+  }
 });
 
 test('旧地址都带到新页面，不是打不开的页面', async ({ page, request }) => {
@@ -438,14 +789,13 @@ test.describe('手机上的宠物页', () => {
     test.setTimeout(120_000);
     await page.goto('/zh/pets/');
     await expect(page.locator('html[data-tricks-ready]')).toBeAttached({ timeout: 20_000 });
-    // 手指没有鼠标可抓：那几个字只是字
+    // 手指没有鼠标可抓：说抓鼠标的那一句整个不出现
     await expect(page.locator('button.trick[data-pointer]')).toHaveCount(0);
-    await expect(page.locator('#chameleon')).toContainText('舌头跟着就伸过去');
+    await expect(page.locator('#chameleon')).not.toContainText('舌头跟着就伸过去');
     for (const button of await page.locator('button.trick').all()) {
       const target = await button.getAttribute('data-target');
       if (target === null) throw new Error('手机上能点的本事都要有目标');
       await expect(button).toBeEnabled({ timeout: 20_000 });
-      await button.scrollIntoViewIfNeeded();
       await pressTrick(button);
       const clear = (): Promise<boolean> =>
         page.evaluate((sel) => {
@@ -465,7 +815,7 @@ test.describe('手机上的安装页', () => {
     const asked: string[] = [];
     page.on('request', (r) => asked.push(new URL(r.url()).pathname));
     await page.goto('/zh/install/', { waitUntil: 'networkidle' });
-    await expect(page.locator('.on-phones')).toContainText('127.0.0.1:4185/zh/install/');
+    await expect(page.locator('.on-phones')).toContainText(`${new URL(page.url()).host}/zh/install/`);
     await expect(page.locator('a[download]:visible')).toHaveCount(0);
     expect(asked.filter((p) => p.includes('extension-popup'))).toEqual([]);
     // 平板、横过来的大手机：宽是够宽，一样装不了
@@ -489,12 +839,13 @@ test('电脑上：点告示上的哪个字，它旁边的样张都整个露着',
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/zh/pets/');
   await expect(page.locator('html[data-tricks-ready]')).toBeAttached({ timeout: 20_000 });
+  const scene = page.locator('#sample');
   for (const word of await page.locator('button.trick').all()) {
+    await turnTo(page, (await word.getAttribute('data-pet')) ?? '');
     // 字刚好在窗口最上面、最下面的时候都一样
     for (const block of ['start', 'end'] as const) {
       await word.evaluate((e, at) => e.scrollIntoView({ behavior: 'instant', block: at }), block);
       await word.evaluate((b: HTMLElement) => b.click());
-      const scene = page.locator(`#${(await word.getAttribute('data-pet')) ?? ''}-scene`);
       await expect(scene).toBeInViewport({ ratio: 0.99 });
       await atRest(page);
       await expect(scene).toBeInViewport({ ratio: 0.99 });
@@ -507,6 +858,7 @@ test('点了本事又接着往下读：网页不会自己滚回去', async ({ pa
   await page.goto('/zh/pets/');
   await expect(page.locator('html[data-tricks-ready]')).toBeAttached({ timeout: 20_000 });
   const word = page.locator('button.trick[data-skill="tongue-glyph"]');
+  await turnTo(page, 'chameleon');
   await word.evaluate((e) => e.scrollIntoView({ behavior: 'instant', block: 'center' }));
   await word.click();
   await expect(page.locator('#trick-status')).toHaveText(/^开始表演：/, { timeout: 25_000 });
@@ -542,9 +894,11 @@ test('怎么养：窗口再矮，每一格要逗的宠物都有地方站，和�
         const head = document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0;
         // 每一格离它上面那条线多远：站着的宠物（最高 88）、线、格子，都得放进页头以下
         return [...document.querySelectorAll('[data-try]')].map((cell) => {
-          const line = cell.closest('.leaflet')?.previousElementSibling;
-          if (!line?.matches('.ledge[data-pawge-perch]')) throw new Error('图解上面没有给宠物站的线');
-          return innerHeight - head - 88 - (cell.getBoundingClientRect().bottom - line.getBoundingClientRect().top);
+          const { top, bottom } = cell.getBoundingClientRect();
+          const lines = [...document.querySelectorAll('.ledge[data-pawge-perch]')].filter((l) => l.getClientRects().length > 0).map((l) => l.getBoundingClientRect().top);
+          const line = Math.max(...lines.filter((y) => y < top));
+          if (!Number.isFinite(line)) throw new Error('图解上面没有给宠物站的线');
+          return innerHeight - head - 88 - (bottom - line);
         });
       });
       for (const spare of room) expect(spare, `${lang} ${String(width)}×${String(height)} ${font ?? ''}`).toBeGreaterThanOrEqual(0);
@@ -557,6 +911,7 @@ test('矮窗口里样张露不全：要看的那块滚进来，再点就不再�
   await page.goto('/zh/pets/');
   await expect(page.locator('html[data-tricks-ready]')).toBeAttached({ timeout: 20_000 });
   const word = page.locator('button.trick[data-skill="camouflage"]');
+  await turnTo(page, 'chameleon');
   await word.evaluate((e) => e.scrollIntoView({ behavior: 'instant', block: 'center' }));
   await word.evaluate((b: HTMLElement) => b.click());
   await expect(page.locator('#chameleon-note')).toBeInViewport({ ratio: 0.99 });
@@ -670,7 +1025,7 @@ test('有一只下载不下来：别的照样在，不会一只都不剩', async
   const here = (): Promise<number> => page.evaluate(() => (window as unknown as { __stage?: ShadowRoot }).__stage?.querySelectorAll('.pawge-slot').length ?? 0);
   await expect.poll(here, { timeout: 20_000 }).toBe(1);
   for (const pet of [...OFFICIAL_PET_NAMES, ...OFFICIAL_PET_NAMES]) {
-    await page.locator(`#${pet}-scene`).evaluate((e) => e.scrollIntoView({ behavior: 'instant', block: 'center' }));
+    await turnTo(page, pet);
     await page.waitForTimeout(1200);
     expect(await here(), pet).toBeGreaterThanOrEqual(1);
   }
@@ -695,6 +1050,7 @@ for (const pet of OFFICIAL_PET_NAMES) {
     const status = page.locator('#trick-status');
     const buttons = page.locator(`button.trick[data-pet="${pet}"]`);
     await expect(buttons.first()).toBeEnabled();
+    await turnTo(page, pet);
     const ids = await buttons.evaluateAll((all) => all.map((b) => (b as HTMLElement).dataset['skill'] ?? ''));
     expect(ids.length).toBeGreaterThan(0);
     for (const id of ids) {
@@ -795,35 +1151,411 @@ for (const lang of LANGS) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(`/${lang}/pets/`);
       await page.evaluate(() => document.fonts.ready);
-      const bad = await page.evaluate(() => {
-        const out: string[] = [];
-        const specimens = [...document.querySelectorAll('.specimen')];
-        if (specimens.length === 0) return ['没有示例网页'];
-        for (const specimen of specimens) {
-          const words: { text: string; node: Node; at: DOMRect; box: DOMRect }[] = [];
-          const walk = document.createTreeWalker(specimen, NodeFilter.SHOW_TEXT);
-          for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-            if (!n.textContent?.trim()) continue;
-            const r = document.createRange();
-            r.selectNodeContents(n);
-            const box = (n.parentElement?.closest('.sp-card, .sp-note, button, pre') ?? specimen).getBoundingClientRect();
-            for (const at of r.getClientRects()) words.push({ text: n.textContent.trim().slice(0, 20), node: n, at, box });
-          }
-          for (const w of words) {
-            if (w.at.bottom > w.box.bottom + 1 || w.at.right > w.box.right + 1 || w.at.top < w.box.top - 1) out.push(`${w.text} 出框`);
-            for (const o of words) {
-              const wide = Math.min(w.at.right, o.at.right) - Math.max(w.at.left, o.at.left);
-              const tall = Math.min(w.at.bottom, o.at.bottom) - Math.max(w.at.top, o.at.top);
-              if (o.node !== w.node && wide > 3 && tall > 5) out.push(`${w.text} 压着 ${o.text}`);
+      const bad: string[] = [];
+      for (const pet of OFFICIAL_PET_NAMES) {
+        await turnTo(page, pet);
+        bad.push(...await page.evaluate(() => {
+          const out: string[] = [];
+          const specimens = [...document.querySelectorAll('.specimen')].filter((s) => getComputedStyle(s).visibility === 'visible');
+          if (specimens.length !== 1) return [`看得见 ${String(specimens.length)} 张示例网页`];
+          for (const specimen of specimens) {
+            const words: { text: string; node: Node; at: DOMRect; box: DOMRect }[] = [];
+            const walk = document.createTreeWalker(specimen, NodeFilter.SHOW_TEXT);
+            for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+              if (!n.textContent?.trim()) continue;
+              const r = document.createRange();
+              r.selectNodeContents(n);
+              const box = (n.parentElement?.closest('.sp-card, .sp-note, button, pre') ?? specimen).getBoundingClientRect();
+              for (const at of r.getClientRects()) words.push({ text: n.textContent.trim().slice(0, 20), node: n, at, box });
+            }
+            for (const w of words) {
+              if (w.at.bottom > w.box.bottom + 1 || w.at.right > w.box.right + 1 || w.at.top < w.box.top - 1) out.push(`${w.text} 出框`);
+              for (const o of words) {
+                const wide = Math.min(w.at.right, o.at.right) - Math.max(w.at.left, o.at.left);
+                const tall = Math.min(w.at.bottom, o.at.bottom) - Math.max(w.at.top, o.at.top);
+                if (o.node !== w.node && wide > 3 && tall > 5) out.push(`${w.text} 压着 ${o.text}`);
+              }
             }
           }
-        }
-        return out;
-      });
+          return out;
+        }));
+      }
       expect(bad, `${String(width)}px`).toEqual([]);
     }
   });
 }
+
+test('宠物页：告示一张一张翻，翻到哪张网页都一样长；箭头、键盘、链接、后退都翻得对', async ({ page }) => {
+  await page.goto('/zh/pets/');
+  const top = page.locator('.pager input:checked');
+  const [back, next] = [page.locator('.turn[data-turn="-1"]'), page.locator('.turn[data-turn="1"]')];
+  const tall = (): Promise<number> => page.evaluate(() => document.documentElement.scrollHeight);
+  const long = await tall();
+  await expect(back).toHaveAttribute('aria-disabled', 'true');
+  for (const [i, pet] of OFFICIAL_PET_NAMES.entries()) {
+    if (i > 0) await next.click();
+    await expect(top).toHaveValue(pet);
+    // 读得到的只有最上面这张，等它翻完
+    for (const other of OFFICIAL_PET_NAMES) await expect(page.locator(`#${other} .tell`)).toBeVisible({ visible: other === pet });
+    expect(await tall(), pet).toBe(long);
+  }
+  await expect(next).toHaveAttribute('aria-disabled', 'true');
+  await top.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(top).toHaveValue(OFFICIAL_PET_NAMES.at(-2) ?? '');
+  // 链接到哪只就翻到哪只，从网页最上面看起
+  await page.goto('/zh/');
+  const last = OFFICIAL_PET_NAMES.at(-1) ?? '';
+  for (const [width, height] of [[1366, 650], [768, 1024], [390, 664]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/zh/');
+    await page.goto(`/zh/pets/#${last}`);
+    await expect(top).toHaveValue(last);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => scrollY), `${String(width)}×${String(height)}`).toBe(0);
+  }
+});
+
+test('去“怎么养”：上面那条黑的整个藏在页头后面，不露一截', async ({ page }) => {
+  // 要量的是停稳以后：纸条刚贴上来时是折着的，那一下总是藏得住
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const lang of LANGS) {
+    for (const [width, height] of [[1366, 650], [1024, 487], [390, 664]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/${lang}/pets/`);
+      await page.locator('main a[href$="#care"]').first().click();
+      await expect
+        .poll(() => page.evaluate(() => {
+          // 连同它 8px 的影子
+          const strip = (document.querySelector('.tear > .take')?.getBoundingClientRect().bottom ?? Infinity) + 8;
+          return strip <= (document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0);
+        }), { message: `${lang} ${String(width)}×${String(height)}` })
+        .toBe(true);
+    }
+  }
+});
+
+test('平板竖着：还没贴上来的图等在自己的位置下面，不压着标题', async ({ page }) => {
+  for (const [path, width, height] of [['/en/', 768, 1024], ['/zh/', 810, 1080], ['/en/', 810, 1010]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(path);
+    await page.waitForTimeout(1200);
+    const over = await page.evaluate(() => {
+      const words = [...document.querySelectorAll('.moments .phrase')].map((e) => e.getBoundingClientRect());
+      const shots = [...document.querySelectorAll('.moment')].map((e) => e.getBoundingClientRect());
+      return words.some((w) => shots.some((s) => w.left < s.right && s.left < w.right && w.top < s.bottom && s.top < w.bottom));
+    });
+    expect(over, `${path} ${String(width)}×${String(height)}`).toBe(false);
+  }
+});
+
+test('宠物页：窗口多宽，图都不踩字、名字不断开；翻到哪张，箭头都不动，网页都一样长', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const wrong: string[] = [];
+  for (const lang of LANGS) {
+    for (const [width, height] of [[320, 568], [390, 664], [820, 1180], [901, 700], [1280, 720], [1536, 730], [1920, 950]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/${lang}/pets/`);
+      await page.evaluate(() => document.fonts.ready);
+      const was: string[] = [];
+      for (const pet of OFFICIAL_PET_NAMES) {
+        await turnTo(page, pet);
+        const found = await page.evaluate((id) => {
+          const notice = document.getElementById(id);
+          const picture = notice?.querySelector('.portrait')?.getBoundingClientRect();
+          const boxes = (el: Element): DOMRect[] => {
+            const r = document.createRange();
+            r.selectNodeContents(el);
+            return [...r.getClientRects()].filter((b) => b.width > 1);
+          };
+          const on = !picture || !notice ? [] : [...notice.querySelectorAll('.tell p')].filter((el) => boxes(el).some((b) => Math.min(b.right, picture.right) - Math.max(b.left, picture.left) > 2 && Math.min(b.bottom, picture.bottom) - Math.max(b.top, picture.top) > 2));
+          const broken = [...(notice?.querySelectorAll('.name > span') ?? [])].filter((el) => new Set(boxes(el).map((b) => Math.round(b.top))).size > 1);
+          return { bad: [...on.map((el) => `图踩着“${el.textContent.slice(0, 12)}”`), ...broken.map((el) => `“${el.textContent}”断成两行`)], at: `${String(Math.round((document.querySelector('.turn')?.getBoundingClientRect().top ?? -1) + scrollY))}/${String(document.documentElement.scrollHeight)}` };
+        }, pet);
+        wrong.push(...found.bad.map((b) => `${lang} ${String(width)} ${pet}：${b}`));
+        was.push(found.at);
+      }
+      if (new Set(was).size > 1) wrong.push(`${lang} ${String(width)} 箭头或长度变了：${was.join(' → ')}`);
+    }
+  }
+  expect(wrong).toEqual([]);
+});
+
+test('宠物页：刷新、后退回来，还是翻到的那一张，也还在原来的地方', async ({ page }) => {
+  const [first = '', second = ''] = OFFICIAL_PET_NAMES;
+  const top = page.locator('.pager input:checked');
+  const y = (): Promise<number> => page.evaluate(() => Math.round(scrollY));
+  await page.goto('/en/pets/');
+  // 标题正往上升的时候刷新：网页跟着往下挪过，一次比一次多
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await page.waitForTimeout(900);
+    expect(await y(), '没滚过').toBe(0);
+  }
+  await turnTo(page, second);
+  await page.evaluate(() => scrollTo({ top: 900, behavior: 'instant' }));
+  // Safari 过一会儿才记下滚到了哪儿；它回来时字体还没到，会差一百来个像素
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(top).toHaveValue(second);
+  await expect.poll(async () => Math.abs((await y()) - 900)).toBeLessThan(200);
+  await page.goto('/en/install/');
+  await page.goBack();
+  await expect(top).toHaveValue(second);
+  await expect.poll(async () => Math.abs((await y()) - 900)).toBeLessThan(200);
+  // 从链接来的，自己又翻走了：听自己翻的
+  await page.goto(`/en/pets/#${second}`);
+  await expect(top).toHaveValue(second);
+  await turnTo(page, first);
+  await page.reload();
+  await expect(top).toHaveValue(first);
+});
+
+test.describe('手机上翻告示', () => {
+  test.use({ viewport: { width: 390, height: 664 }, hasTouch: true });
+
+  test('手指左右滑就翻，上下滑不翻；旁边总有给宠物站的地方', async ({ page }) => {
+    await page.goto('/zh/pets/');
+    const top = page.locator('.pager input:checked');
+    const [first = '', second = ''] = OFFICIAL_PET_NAMES;
+    const swipe = (dx: number, dy: number): Promise<void> =>
+      page.locator('#pad').evaluate(
+        (pad, [x, y]) => {
+          const touch = (clientX: number, clientY: number): { identifier: number; clientX: number; clientY: number } => ({ identifier: 1, clientX, clientY });
+          const send = (type: string, list: object[]): void => {
+            const e = new Event(type, { bubbles: true, cancelable: true });
+            pad.dispatchEvent(Object.assign(e, { touches: type === 'touchend' ? [] : list, changedTouches: list }));
+          };
+          send('touchstart', [touch(200, 400)]);
+          send('touchend', [touch(200 + x, 400 + y)]);
+        },
+        [dx, dy] as const,
+      );
+    await swipe(-120, 8);
+    await expect(top).toHaveValue(second);
+    await swipe(-60, -200);
+    await expect(top).toHaveValue(second);
+    await swipe(120, 8);
+    await expect(top).toHaveValue(first);
+    await expect(page.locator('.wall-head')).toBeInViewport({ ratio: 1 });
+  });
+
+  test('一进来就有宠物站在标题旁边，不用往下滚', async ({ page }) => {
+    await openStage(page);
+    for (const lang of LANGS) {
+      for (const width of [360, 390]) {
+        await page.setViewportSize({ width, height: 664 });
+        await page.goto(`/${lang}/pets/`);
+        await expect.poll(async () => (await petPoint(page)) !== null, { timeout: 15_000, message: `${lang} ${String(width)}` }).toBe(true);
+        expect(await page.evaluate(() => scrollY)).toBe(0);
+      }
+    }
+  });
+
+  test('读到告示底下，点“看下一只”接着看：从那张的开头看起，看完最后一只回到第一只', async ({ page }) => {
+    await openStage(page);
+    await page.goto('/zh/pets/');
+    const more = page.getByRole('button', { name: '看下一只' });
+    // 网页一翻，宠物会从这一角掉下去，那一瞬间手指底下是宠物。人读完才点，等它们过去。看画出来的身子，不看画布：画布四周留了空
+    const clear = async (): Promise<boolean> => {
+      const at = await more.boundingBox();
+      return at !== null && page.evaluate((b) => {
+        const stage = (window as unknown as { __stage?: ShadowRoot }).__stage;
+        return ![...(stage?.querySelectorAll<HTMLCanvasElement>('.pawge-slot > canvas') ?? [])].some((c) => {
+          const r = c.getBoundingClientRect();
+          const k = c.width / r.width;
+          const [left, top] = [Math.max(b.x, r.left), Math.max(b.y, r.top)];
+          const [w, h] = [Math.floor((Math.min(b.x + b.width, r.right) - left) * k), Math.floor((Math.min(b.y + b.height, r.bottom) - top) * k)];
+          if (!(w > 0 && h > 0)) return false;
+          return c.getContext('2d')?.getImageData((left - r.left) * k, (top - r.top) * k, w, h).data.some((v, n) => n % 4 === 3 && v > 16) ?? false;
+        });
+      }, at);
+    };
+    for (const pet of [...OFFICIAL_PET_NAMES.slice(1), ...OFFICIAL_PET_NAMES.slice(0, 1)]) {
+      await more.scrollIntoViewIfNeeded();
+      // 连着一秒都没有宠物路过
+      let quiet = 0;
+      await expect.poll(async () => (quiet = (await clear()) ? quiet + 1 : 0), { timeout: 20_000, intervals: [200] }).toBeGreaterThan(5);
+      await more.click();
+      await expect(page.locator('.pager input:checked')).toHaveValue(pet);
+      await expect(page.locator(`#${pet}-name`)).toBeInViewport({ ratio: 1 });
+    }
+  });
+});
+
+for (const lang of LANGS) {
+  test(`${lang}：每样东西在笔记本的窗口里都看得全，不用一边滚一边看`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const [width, height] of [[1366, 650], [1536, 730], [1920, 950]] as const) {
+      await page.setViewportSize({ width, height });
+      const big: string[] = [];
+      for (const [path, what] of [
+        ['', ['.hero', '.page', '.privacy > .container']],
+        ['pets/', ['.deck', '.street', '.leaflets']],
+        ['install/', ['.places', '#chromium', '.call', '.ext-shot']],
+        ['install/#site', ['#script .code']],
+      ] as const) {
+        await page.goto('about:blank');
+        await page.goto(`/${lang}/${path}`);
+        await page.evaluate(() => document.fonts.ready);
+        big.push(
+          ...(await page.evaluate((all) => {
+            const room = innerHeight - (document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0);
+            return all.flatMap((sel) => {
+              const h = document.querySelector(sel)?.getBoundingClientRect().height ?? 0;
+              return h === 0 ? [`没有 ${sel}`] : h > room ? [`${sel} 高 ${h.toFixed(0)}，窗口只放得下 ${String(room)}`] : [];
+            });
+          }, what)),
+        );
+      }
+      expect(big, `${String(width)}×${String(height)}`).toEqual([]);
+    }
+  });
+}
+
+for (const lang of LANGS) {
+  test(`${lang}：笔记本上放大到 125%、150%、200%：那句话、涂了黄的字、宠物演的地方在一屏里，点了字也不滚走`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    // 1536×730 和 1366×650 的窗口放大以后的样子，加上横过来的手机
+    for (const [width, height] of [[1229, 584], [1024, 487], [768, 365], [1093, 520], [911, 433], [844, 390]] as const) {
+      const size = `${String(width)}×${String(height)}`;
+      await page.setViewportSize({ width, height });
+      await page.goto(`/${lang}/pets/`);
+      await expect(page.locator('html[data-tricks-ready]')).toBeAttached({ timeout: 20_000 });
+      await page.evaluate(() => document.fonts.ready);
+      const stage = page.locator('#sample');
+      // 一打开就看得见：那句话、第一个能点的字、宠物脚下的那条边
+      await expect(page.locator('.wall-head .lead'), size).toBeInViewport({ ratio: 0.95 });
+      await expect(page.locator('button.trick').first(), size).toBeInViewport({ ratio: 0.95 });
+      await expect(stage, size).toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), size).toBeLessThanOrEqual(0);
+      for (const pet of OFFICIAL_PET_NAMES) {
+        await turnTo(page, pet);
+        for (const word of await page.locator(`button.trick[data-pet="${pet}"]`).all()) {
+          const what = `${size} ${(await word.textContent()) ?? ''}`;
+          await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+          await word.evaluate((e) => {
+            if (e.getBoundingClientRect().bottom > innerHeight) e.scrollIntoView({ behavior: 'instant', block: 'end' });
+          });
+          await word.evaluate((b: HTMLElement) => b.click());
+          await atRest(page);
+          await expect(word, what).toBeInViewport({ ratio: 0.95 });
+          await expect(stage, what).toBeInViewport({ ratio: 0.95 });
+          // 也不能压在页头底下
+          const clear = await word.evaluate((e) => {
+            const head = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
+            return e.getBoundingClientRect().top >= head - 1;
+          });
+          expect(clear, what).toBe(true);
+        }
+      }
+      // 翻告示的那一排也滚得到
+      await page.locator('.pager').scrollIntoViewIfNeeded();
+      await expect(page.locator('.pager'), size).toBeInViewport({ ratio: 0.95 });
+    }
+  });
+}
+
+test('矮窗口：页头跟着网页滚走，链接到哪一节，那一节就在窗口最上面', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const head = page.locator('.site-header');
+  for (const [width, height, stays] of [[844, 390, false], [768, 365, false], [614, 292, false], [1024, 487, true]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const [path, at] of [['/zh/#privacy', '#privacy'], ['/zh/docs/reference/#options', '#options'], ['/en/install/#npm', '#npm']] as const) {
+      const what = `${String(width)}×${String(height)} ${path}`;
+      await page.goto('about:blank');
+      await page.goto(path);
+      await atRest(page);
+      await expect(page.locator(at), what).toBeInViewport();
+      if (stays) await expect(head, what).toBeInViewport({ ratio: 1 });
+      else await expect(head, what).not.toBeInViewport();
+      const top = await page.locator(at).evaluate((e) => e.getBoundingClientRect().top);
+      // 安装页的选项要连同上面那一排一起露着，别的上面只空一点点
+      expect(top, what).toBeLessThanOrEqual(at === '#npm' ? 0.4 * height + 100 : stays ? 100 : 32);
+      expect(top, what).toBeGreaterThanOrEqual(stays ? 68 : 0);
+    }
+    // 在下面点一只宠物的链接，还是从最上面看起，页头也在
+    await page.goto('/zh/pets/');
+    await page.evaluate(() => scrollTo({ top: 900, behavior: 'instant' }));
+    await page.evaluate((pet) => { location.hash = pet; }, OFFICIAL_PET_NAMES.at(-1) ?? '');
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    await expect(head).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test('代码有颜色：标签、属性、字符串各是各的，看得出来', async ({ page }) => {
+  for (const [path, at] of [['/zh/install/#site', '#script .code'], ['/zh/docs/reference/', '.prose']] as const) {
+    await page.goto(path);
+    const inks = await page.locator(`${at} pre code span[class^="t-"]`).evaluateAll((all) => [...new Set(all.map((e) => getComputedStyle(e).color))]);
+    expect(inks.length, path).toBeGreaterThanOrEqual(4);
+  }
+});
+
+test('每一块代码都有颜色，一块都不落', async ({ page }) => {
+  for (const path of LANGS.flatMap((l) => [`/${l}/install/`, `/${l}/docs/reference/`])) {
+    await page.goto(path);
+    const [all, plain] = await page.locator('pre').evaluateAll((pres) => [pres.length, pres.filter((p) => !p.querySelector('[class^="t-"]')).map((p) => p.textContent.slice(0, 40))] as const);
+    expect(all, path).toBeGreaterThan(3);
+    expect(plain, path).toEqual([]);
+  }
+});
+
+test('右键宠物：只出它自己的菜单，浏览器的不出来。Windows 松手时才来菜单事件，macOS、Linux 按下就来，两种都算', async ({ playwright, browserName, baseURL }) => {
+  test.skip(browserName !== 'chromium', '只有 Chromium 能在 Linux 上照 Windows 的次序来');
+  test.setTimeout(120_000);
+  for (const onMouseUp of [true, false]) {
+    const browser = await playwright.chromium.launch({ args: onMouseUp ? ['--blink-settings=showContextMenuOnMouseUp=true'] : [] });
+    const page = await browser.newPage({ ...(baseURL === undefined ? {} : { baseURL }), viewport: { width: 1280, height: 800 } });
+    await page.addInitScript(() => {
+      const w = window as unknown as { __menus: boolean[] };
+      w.__menus = [];
+      // 等别的监听都跑完，再看有没有拦下
+      window.addEventListener('contextmenu', (e) => void setTimeout(() => w.__menus.push(e.defaultPrevented)), true);
+    });
+    await openPetMenu(page);
+    // 按得久一点、菜单开着的时候再点一次，都一样
+    for (const hold of [40, 900, 40]) {
+      let at = await petPoint(page);
+      await expect.poll(async () => (at = await petPoint(page)) !== null, { timeout: 15_000 }).toBe(true);
+      if (!at) continue;
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down({ button: 'right' });
+      await page.waitForTimeout(hold);
+      await page.mouse.up({ button: 'right' });
+      await page.waitForTimeout(150);
+    }
+    const blocked = await page.evaluate(() => (window as unknown as { __menus: boolean[] }).__menus);
+    expect(blocked.length).toBeGreaterThanOrEqual(4);
+    // openPetMenu 找宠物时可能点空过一两下：那是在网页上，浏览器的菜单该出来。后面这三下都点在宠物身上
+    expect(blocked.slice(-3), onMouseUp ? 'Windows 的次序' : 'Linux 的次序').toEqual([true, true, true]);
+    await browser.close();
+  }
+});
+
+test('气泡上写着“右键点我”，右键点的就是气泡：也打开它的菜单。网页一滚，菜单收起来', async ({ page }) => {
+  await openStage(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as { __menus: boolean[] };
+    w.__menus = [];
+    window.addEventListener('contextmenu', (e) => void setTimeout(() => w.__menus.push(e.defaultPrevented)), true);
+  });
+  await page.goto('/zh/');
+  const find = (sel: string): Promise<{ x: number; y: number } | null> =>
+    page.evaluate((css) => {
+      const r = (window as unknown as { __stage?: ShadowRoot }).__stage?.querySelector(css)?.getBoundingClientRect();
+      return r && r.width > 0 ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
+    }, sel);
+  const seen: { x: number; y: number }[] = [];
+  await expect.poll(async () => seen.push(...[await find('.pawge-bubble')].filter((b) => b !== null)), { timeout: 20_000, intervals: [50] }).toBeGreaterThan(0);
+  const [bubble = { x: 0, y: 0 }] = seen;
+  await page.mouse.click(bubble.x, bubble.y, { button: 'right' });
+  await expect.poll(() => find('.pawge-menu')).not.toBeNull();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __menus: boolean[] }).__menus)).toEqual([true]);
+  await page.evaluate(() => scrollBy({ top: 200, behavior: 'instant' }));
+  await expect.poll(() => find('.pawge-menu')).toBeNull();
+});
 
 test('右键宠物，用鼠标点菜单：子菜单打得开、不盖住这一层，“暂时隐藏”真的把宠物收起来', async ({ page }) => {
   const menu = await openPetMenu(page);
@@ -838,6 +1570,54 @@ test('右键宠物，用鼠标点菜单：子菜单打得开、不盖住这一�
   await page.mouse.click(hide.x, hide.y);
   await expect.poll(() => petHidden(page)).toBe(true);
   expect(await menu.box('.pawge-menuitem')).toBeNull();
+});
+
+test('只用键盘也打得开宠物的菜单：Alt+M，方向键挑，Esc 收起来，焦点回到原来的地方', async ({ page }) => {
+  await openStage(page);
+  await page.goto('/zh/pets/');
+  await expect.poll(async () => (await petPoint(page)) !== null, { timeout: 15_000 }).toBe(true);
+  const focused = (): Promise<string> =>
+    page.evaluate(() => (window as unknown as { __stage: ShadowRoot }).__stage.activeElement?.textContent ?? '');
+  const link = page.locator('.site-header a.lang-switch');
+  await link.focus();
+  await page.keyboard.press('Alt+KeyM');
+  await expect.poll(focused).toContain('摸摸');
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(focused).not.toContain('摸摸');
+  await page.keyboard.press('Escape');
+  await expect.poll(focused).toBe('');
+  await expect(link).toBeFocused();
+});
+
+test('窄窗口里页头的菜单开着，点一下宠物：菜单收起来，不和宠物的菜单叠在一起', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 900 });
+  await openPetMenu(page);
+  await page.keyboard.press('Escape');
+  const menu = page.locator('.mobile-menu');
+  for (const button of ['left', 'right'] as const) {
+    // 宠物会走动：点着它为止（点在网页上也会收，所以认准是点在它身上的那一下）
+    await expect
+      .poll(
+        async () => {
+          await menu.evaluate((e: HTMLDetailsElement) => (e.open = true));
+          const pet = await petPoint(page);
+          // 菜单在宠物前面：走到它底下的，点到的是菜单
+          const nav = await menu.locator('.mobile-nav').boundingBox();
+          if (!pet || (nav && pet.x >= nav.x && pet.y <= nav.y + nav.height)) return null;
+          const onPet = page.evaluate(() => new Promise<boolean>((done) => {
+            // 点在宠物身上的，网页自己收不到
+            const seen = (): void => { done(false); };
+            document.addEventListener('pointerdown', seen, { once: true });
+            setTimeout(() => { document.removeEventListener('pointerdown', seen); done(true); }, 300);
+          }));
+          await page.mouse.click(pet.x, pet.y, { button });
+          return (await onPet) ? menu.evaluate((e: HTMLDetailsElement) => e.open) : null;
+        },
+        { timeout: 20_000, intervals: [400] },
+      )
+      .toBe(false);
+    await page.keyboard.press('Escape');
+  }
 });
 
 test('斜着移向子菜单里的条目：路过这一层别的条目，子菜单不关、不换，点中的还是它', async ({ page }) => {

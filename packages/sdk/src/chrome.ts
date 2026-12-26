@@ -32,11 +32,13 @@ export function composeChrome(option: PawgeOptions['chrome'], createDefault: () 
   };
   // 气泡跟随只在气泡也由同一方渲染时才有意义：站长自绘气泡就用站长的 moveBubble（没给则气泡不跟随）
   const move = custom.showBubble ? custom.moveBubble?.bind(custom) : base?.moveBubble?.bind(base);
+  const at = custom.showBubble ? custom.bubbleAt?.bind(custom) : base?.bubbleAt?.bind(base);
   return {
     mount: pick('mount'),
     showBubble: pick('showBubble'),
     hideBubble: pick('hideBubble'),
     ...(move ? { moveBubble: move } : {}),
+    ...(at ? { bubbleAt: at } : {}),
     openContextMenu: pick('openContextMenu'),
     closeContextMenu: pick('closeContextMenu'),
     dispose: pick('dispose'),

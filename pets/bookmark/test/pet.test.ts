@@ -477,6 +477,20 @@ describe('组装后的书签精灵', () => {
     });
   });
 
+  it('访客已经打开过菜单：照样招呼，不再教“右键点我”', async () => {
+    await withSeededRandom(9, async () => {
+      const pet = createBookmark();
+      const platforms = defaultPlatforms(1280, 800).filter((q) => q.id !== entityId('heading'));
+      const fw = createFakeWorld({ menuOpened: true, snapshot: createSnapshot({ viewport: { width: 1280, height: 800 }, platforms }) });
+      await pet.mount(fw.world);
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 30 });
+      const keys = fw.bubbles.flatMap((b) => (b !== 'hide' && b.key !== undefined ? [b.key] : []));
+      expect(keys).toContain('line.hello.first');
+      expect(keys).not.toContain('line.hint.first');
+      pet.unmount();
+    });
+  });
+
   it('访客刚点了演示：演着、刚演完的几秒里不插“右键点我”', async () => {
     await withSeededRandom(9, async () => {
       const pet = createBookmark();
@@ -505,7 +519,11 @@ describe('组装后的书签精灵', () => {
     });
   });
 
-  it.each([['窄屏（手机）', 390, 844, undefined], ['用手指点的平板', 768, 1024, true]] as const)('%s上的操作提示说长按，不提右键', async (_, width, height, touch) => {
+  it.each([
+    ['手机', 390, 844, true, 'line.hint.firstTouch', 'line.hint.first'],
+    ['平板', 768, 1024, true, 'line.hint.firstTouch', 'line.hint.first'],
+    ['电脑上拉窄的窗口', 390, 844, undefined, 'line.hint.first', 'line.hint.firstTouch'],
+  ] as const)('操作提示照手上用的东西说：%s', async (_, width, height, touch, said, unsaid) => {
     await withSeededRandom(9, async () => {
       const pet = createBookmark();
       // 这条只看提示怎么说：去掉标题，免得它站到标题正下方、提示因为头顶一整排字先不说
@@ -516,8 +534,8 @@ describe('组装后的书签精灵', () => {
       // 异步推进：它自己演的技能（协程里有 await）要真的演完，提示等技能演完几秒才说
       await drivePetAsync(pet, fw, { fps: 60, seconds: 20 });
       expect(keys()).toContain('line.hello.first');
-      expect(keys()).toContain('line.hint.firstTouch');
-      expect(keys()).not.toContain('line.hint.first');
+      expect(keys()).toContain(said);
+      expect(keys()).not.toContain(unsaid);
       pet.unmount();
     });
   });

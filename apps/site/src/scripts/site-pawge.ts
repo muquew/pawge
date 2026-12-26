@@ -34,7 +34,8 @@ export function startSitePets(): void {
   const pets = (body.dataset['pets'] ?? '').split(',').filter((n): n is SitePetName => Object.hasOwn(OFFICIAL_PETS, n));
   if (pets.length === 0) return;
   homes = pets.length;
-  const inst = createPawge({ pets: pets.map((n) => OFFICIAL_PETS[n]), locale: body.dataset['lang'] ?? 'en' });
+  // With the keyboard there is no pointing at a pet: this opens its menu (components/Handbook.astro says so)
+  const inst = createPawge({ pets: pets.map((n) => OFFICIAL_PETS[n]), locale: body.dataset['lang'] ?? 'en', hotkeys: { openMenu: 'Alt+M' } });
   ready = new Promise((resolve) => {
     const off = inst.on('ready', () => {
       off();

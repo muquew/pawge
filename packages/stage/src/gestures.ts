@@ -36,9 +36,9 @@ interface Press {
 
 /**
  * 按下序列的手势识别（蓝图 3.3）：纯状态机，不碰 DOM，时间由调用方给出，便于逐毫秒测试。
- * 鼠标：位移 >= 8px 或按住 >= 200ms 进入拖拽，右键直接呼出菜单；
+ * 鼠标：位移 >= 8px 或按住 >= 200ms 进入拖拽，右键（手写笔是侧键）直接呼出菜单；
  * 触屏/笔：位移 >= 8px 立即拖拽，原地静按 >= 480ms 呼出菜单；
- * 未拖拽即松手为 tap，280ms 内且相距 < 16px 的第二次为 doubleTap。
+ * 未拖拽即松手为 tap；抬起后 260ms 内又按下、相距 < 16px（手指 < 40px）的第二次为 doubleTap。
  */
 export class GestureRecognizer {
   readonly #sink: GestureSink;
@@ -61,7 +61,7 @@ export class GestureRecognizer {
 
   down(p: PointerSample & { readonly kind: PointerKind; readonly button: number }, slotId: string): void {
     if (this.#press) this.cancel(this.#press.pointerId, p.t);
-    if (p.kind === 'mouse' && p.button === 2) {
+    if (p.button === 2) {
       this.#sink.menu(slotId, p.x, p.y);
       return;
     }
@@ -99,6 +99,14 @@ export class GestureRecognizer {
     }
   }
 
+  /** 系统要为这一下打开右键菜单了（macOS 上按着 Control 点、有的触屏长按）：那就是要菜单，不等计时，也不当成点一下或拎起来 */
+  menuNow(): void {
+    const s = this.#press;
+    if (!s || s.grabbed || s.menuOpened) return;
+    s.menuOpened = true;
+    this.#sink.menu(s.slotId, s.x, s.y);
+  }
+
   up(p: PointerSample): void {
     const s = this.#press;
     if (s?.pointerId !== p.pointerId) return;
@@ -109,7 +117,8 @@ export class GestureRecognizer {
       this.#sink.interaction(s.slotId, { type: 'throwRelease', x: p.x, y: p.y, vx, vy });
     } else if (!s.menuOpened) {
       const last = this.#lastTap;
-      if (last?.slotId === s.slotId && p.t - last.t <= this.#th.doubleTapWindowMs && Math.hypot(p.x - last.x, p.y - last.y) < this.#th.doubleTapMaxPx) {
+      const near = s.kind === 'touch' ? this.#th.doubleTapTouchMaxPx : this.#th.doubleTapMaxPx;
+      if (last?.slotId === s.slotId && s.startT - last.t <= this.#th.doubleTapWindowMs && Math.hypot(p.x - last.x, p.y - last.y) < near) {
         this.#lastTap = null;
         this.#sink.interaction(s.slotId, { type: 'doubleTap', x: p.x, y: p.y });
       } else {

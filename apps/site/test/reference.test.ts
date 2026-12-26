@@ -82,7 +82,7 @@ describe('配置参考与契约一致', () => {
   it('配置参考里写的 CSP 就是本站用的那一条', () => {
     for (const lang of ['zh', 'en']) {
       const doc = readFileSync(path(`../src/content/${lang}/integration.md`), 'utf8');
-      const policy = /```text\n([\s\S]*?)```/.exec(doc)?.[1] ?? '';
+      const policy = /```csp\n([\s\S]*?)```/.exec(doc)?.[1] ?? '';
       expect(policy.split(';').map((d) => d.trim()), lang).toEqual(SITE_CSP.split('; '));
     }
   });

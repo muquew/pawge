@@ -23,13 +23,16 @@ function contrast(a: string, b: string): number {
   return Math.max(x, y) / Math.min(x, y);
 }
 
+// 从源码转译整只宠物，忙的机器上要好几秒：先载好，不算在用例的时限里
+const SKILLS = new Map(await Promise.all(PETS.map(async ({ id }) => [id, (await OFFICIAL_PETS[id]()).getSkills?.() ?? []] as const)));
+
 describe('宠物页上说的，和宠物包一致（蓝图 9.5）', () => {
   it('能领回家的每一只都有告示，次序也一样', () => {
     expect(PETS.map((p) => p.id)).toEqual(OFFICIAL_PET_NAMES);
   });
   for (const pet of PETS) {
-    it(`${pet.id}：能点的本事都是它平时自己也会做的，样张上也真有它要的东西`, async () => {
-      const skills = (await OFFICIAL_PETS[pet.id]()).getSkills?.() ?? [];
+    it(`${pet.id}：能点的本事都是它平时自己也会做的，样张上也真有它要的东西`, () => {
+      const skills = SKILLS.get(pet.id) ?? [];
       for (const [skill, spot] of Object.entries(pet.tricks)) {
         const def = skills.find((d) => d.id === skill);
         expect(def?.trigger, skill).toBe('both');
@@ -66,6 +69,14 @@ describe('文档与界面文案', () => {
     for (const file of files('zh')) {
       const count = (lang: string): number => (readFileSync(path(`../src/content/${lang}/${file}`), 'utf8').match(/^## /gm) ?? []).length;
       expect(count('en'), file).toBe(count('zh'));
+    }
+  });
+  it('每一小节都写明了 id，两种语言一样：换了语言还找得到正在看的那一节', () => {
+    const ids = (lang: string, file: string): string[] =>
+      [...readFileSync(path(`../src/content/${lang}/${file}`), 'utf8').matchAll(/^## (.+)$/gm)].map(([, title = '']) => /\{#([a-z][a-z-]*)\}$/.exec(title)?.[1] ?? `没写 id：${title}`);
+    for (const file of readdirSync(path('../src/content/zh/'))) {
+      expect(ids('zh', file).filter((id) => id.startsWith('没写')), file).toEqual([]);
+      expect(ids('en', file), file).toEqual(ids('zh', file));
     }
   });
   it('中英文界面文案键完全一致', () => {

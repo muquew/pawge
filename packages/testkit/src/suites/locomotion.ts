@@ -123,19 +123,24 @@ export function describeLocomotionConformance(name: string, opts: LocomotionConf
       expect(back).toBe(true);
     });
 
-    it('能导航到可达平台并锚定其上', () => {
+    it('能导航到可达平台并锚定其上（不管出生在哪儿、这会儿正在做什么）', async () => {
       const target = snap.platforms.find((p) => p.semantic !== 'edge' && p.rect.y > 200);
       expect(target).toBeDefined();
       if (!target) return;
-      const l = opts.create();
-      l.spawn(snap, [], vp);
-      for (let i = 0; i < 60; i++) l.step(1 / 60, snap, [], vp);
-      expect(l.navigateToPlatform(target.id)).toBe(true);
-      let s = l.getState();
-      for (let i = 0; i < 60 * 20 && s.anchorPlatformId !== target.id; i++) s = l.step(1 / 60, snap, [], vp);
-      for (let i = 0; i < 60 && s.inTransit; i++) s = l.step(1 / 60, snap, [], vp);
-      expect(s.anchorPlatformId).toBe(target.id);
-      expect(Math.abs(s.y - target.rect.y)).toBeLessThanOrEqual(2);
+      // 出生点是随机的：挨着屏幕边出生的，一秒后可能正往别处爬，点名的时候它还没落稳
+      for (let seed = 1; seed <= 110; seed++) {
+        await withSeededRandom(seed, () => {
+          const l = opts.create();
+          l.spawn(snap, [], vp);
+          for (let i = 0; i < 60; i++) l.step(1 / 60, snap, [], vp);
+          expect(l.navigateToPlatform(target.id), `seed ${String(seed)}`).toBe(true);
+          let s = l.getState();
+          for (let i = 0; i < 60 * 20 && s.anchorPlatformId !== target.id; i++) s = l.step(1 / 60, snap, [], vp);
+          for (let i = 0; i < 60 && s.inTransit; i++) s = l.step(1 / 60, snap, [], vp);
+          expect(s.anchorPlatformId, `seed ${String(seed)}`).toBe(target.id);
+          expect(Math.abs(s.y - target.rect.y)).toBeLessThanOrEqual(2);
+        });
+      }
     });
   });
 }

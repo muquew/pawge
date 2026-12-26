@@ -46,7 +46,10 @@ export interface StageChromeProvider {
    * 可省的气泡收起，必说的气泡重新挑左右位置
    */
   moveBubble?(slotId: string, anchorX: number, anchorY: number, keepOff?: ReadonlyArray<Rect2D>): void;
-  openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark'): void;
+  /** 这一点（mount 给的那一层里的坐标）落在哪只宠物的气泡上（可选）：右键点气泡，等于右键点说话的那只 */
+  bubbleAt?(x: number, y: number): string | null;
+  /** via 不填按 pointer：鼠标、手指打开的，先不亮着第一条，按了方向键才亮 */
+  openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark', via?: 'pointer' | 'keyboard'): void;
   closeContextMenu(): void;
   dispose(): void;
 }
@@ -78,6 +81,8 @@ export interface StageHooks {
   preemptAtPoint(x: number, y: number): boolean;
   /** 按槽位叠放逆序执行 getBounds + hitTest，返回命中的槽位；须为 O(槽位数)，touchstart 仲裁与悬停检测都调用它 */
   hitTestSlots(x: number, y: number): string | null;
+  /** 正在走动的宠物，刚才是不是还在这一点上（可选）：右键瞄着它点下去，它已经走开半步，仍算点中 */
+  hitTestTrail?(x: number, y: number): string | null;
   onInteraction(slotId: string, event: StageInteractionEvent): void;
   /** 右键 / 长按 / 快捷键请求打开菜单；slotId 为 null 表示不针对具体宠物（如“它在别处”状态） */
   onMenuRequest(request: { readonly slotId: string | null; readonly x: number; readonly y: number; readonly via: 'pointer' | 'keyboard' }): void;

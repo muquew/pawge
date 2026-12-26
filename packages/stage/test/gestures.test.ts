@@ -77,24 +77,21 @@ describe('GestureRecognizer（蓝图 3.3 阈值表）', () => {
     expect(r.types().slice(0, 2)).toEqual(['dragBegan', 'grabStart']);
   });
 
-  it('双击：280ms 内且相距 < 16px', () => {
+  const twice = (kind: PointerKind, dx: number, gap: number): string | undefined => {
     const r = rig();
-    r.down(100, 100, 0);
-    r.g.up({ pointerId: 1, x: 100, y: 100, t: 60 });
-    r.down(104, 102, 200);
-    r.g.up({ pointerId: 1, x: 104, y: 102, t: 260 });
-    expect(r.types().filter((t) => t !== 'ended')).toEqual(['tap', 'doubleTap']);
-  });
+    r.down(100, 100, 0, kind);
+    r.g.up({ pointerId: 1, x: 100, y: 100, t: 90 });
+    r.down(100 + dx, 100, 90 + gap, kind);
+    r.g.up({ pointerId: 1, x: 100 + dx, y: 100, t: 90 + gap + 110 });
+    return r.types().filter((t) => t !== 'ended').at(-1);
+  };
 
-  it('超出窗口或距离不算双击', () => {
-    const r = rig();
-    r.down(100, 100, 0);
-    r.g.up({ pointerId: 1, x: 100, y: 100, t: 10 });
-    r.down(100, 100, 300);
-    r.g.up({ pointerId: 1, x: 100, y: 100, t: 310 });
-    r.down(130, 100, 400);
-    r.g.up({ pointerId: 1, x: 130, y: 100, t: 410 });
-    expect(r.types().filter((t) => t !== 'ended')).toEqual(['tap', 'tap', 'tap']);
+  it('双击：抬起后 260ms 内又按下，第二下按多久不算；相距 < 16px，手指点不了那么准，< 40px', () => {
+    expect(twice('mouse', 10, 250)).toBe('doubleTap');
+    expect(twice('mouse', 20, 100)).toBe('tap');
+    expect(twice('touch', 22, 220)).toBe('doubleTap');
+    expect(twice('touch', 44, 100)).toBe('tap');
+    for (const kind of ['mouse', 'touch'] as const) expect(twice(kind, 0, 300)).toBe('tap');
   });
 
   it('拖拽中取消（失去捕获、窗口失焦）：原地放下，速度为 0', () => {

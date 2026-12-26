@@ -60,6 +60,48 @@ describe('Canvas2DPipeline：像素采样', () => {
     expect(over?.alphaAt(620, 570)).toBe(255);
   });
 
+  it('Pass 5：拎在手里时画在吸顶栏前面；松手后很快退到栏后面，不在一帧里少掉一截', () => {
+    let now = 1000;
+    const snap = createSnapshot({ occluders: [occ('header', { x: 0, y: 0, width: 1280, height: 560 }, true)] });
+    const surfaces = realSurfaces();
+    const p = createCanvas2DPipeline({ now: () => now });
+    p.mount(surfaces, TEST_VIEWPORT);
+    /** 过了 ms 毫秒再画一帧：栏后面那一截、栏下面那一截各剩多少 */
+    const frame = (stance: LocomotionSnapshot['stance'], ms: number): readonly [behind: number, below: number] => {
+      now += ms;
+      p.render({ puppet: boxPuppet(), loco: { ...LOCO, stance, groundDistancePx: 300 }, snapshot: snap, decals: [], props: [], viewport: TEST_VIEWPORT });
+      const body = surfaces.layers.get('body');
+      return [body?.alphaAt(400, 550) ?? -1, body?.alphaAt(400, 580) ?? -1];
+    };
+    expect(frame('airborne', 0)).toEqual([0, 255]); // 自己跳到栏后面的：老规矩，一帧也不露
+    expect(frame('dragged', 16)).toEqual([255, 255]);
+    expect(frame('dragged', 5000)).toEqual([255, 255]); // 举着多久都在前面
+    let last = 255;
+    for (let t = 0; t < 112; t += 16) {
+      const [behind, below] = frame('airborne', 16);
+      expect(behind).toBeLessThan(last);
+      expect(last - behind).toBeLessThan(64); // 一帧最多淡掉四分之一
+      expect(below).toBe(255);
+      last = behind;
+    }
+    expect(frame('airborne', 100)).toEqual([0, 255]);
+    expect(frame('grounded', 5000)).toEqual([0, 255]);
+    expect(frame('dragged', 16)).toEqual([255, 255]); // 再拎起来又到前面
+  });
+
+  it('Pass 5：拎在手里时只有身子到栏前面，栏后面那块台面上的影子不跟出来', () => {
+    const snap = createSnapshot({ occluders: [occ('header', { x: 0, y: 0, width: 1280, height: 640 }, true)] });
+    const surfaces = realSurfaces();
+    const p = createCanvas2DPipeline();
+    p.mount(surfaces, TEST_VIEWPORT);
+    const at = (occluders: PageSnapshot['occluders']): number => {
+      p.render({ puppet: boxPuppet(400, 600), loco: { ...LOCO, stance: 'dragged', groundDistancePx: 10 }, snapshot: { ...snap, occluders }, decals: [], props: [], viewport: TEST_VIEWPORT });
+      return surfaces.layers.get('body')?.alphaAt(400, 611) ?? -1;
+    };
+    expect(at([])).toBeGreaterThan(0);
+    expect(at(snap.occluders)).toBe(0);
+  });
+
   it('接触阴影随离地高度淡出，40px 以上不画（跳到半空不在台面上留灰斑）', () => {
     const alphaUnder = (gd: number): number => {
       const surfaces = realSurfaces();

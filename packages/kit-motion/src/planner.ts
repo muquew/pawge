@@ -99,7 +99,10 @@ export function solveJump(x0: number, y0: number, x1: number, y1: number, g: num
  */
 export function planPath(req: PlanRequest): PathStep[] | null {
   const walls = req.params.climbViewportWalls;
-  return search(req, false, walls ? 'climb' : 'none') ?? search(req, true, walls ? 'climb' : 'none') ?? (walls || req.viaOffscreen === false ? null : search(req, true, 'reenter'));
+  const route = search(req, false, walls ? 'climb' : 'none') ?? search(req, true, walls ? 'climb' : 'none');
+  if (route || req.viaOffscreen === false) return route;
+  // 点了名要去、内容之间又走不通：把视口当桌面的宠物先下到窗口底边再爬上去，别的宠物从画外绕
+  return walls ? search(req, true, 'climb', true) : search(req, true, 'reenter');
 }
 
 /** 出画再落回的固定开销：走出去、在画外停一下 */
@@ -108,7 +111,7 @@ const REENTER_OVERHEAD_SEC = 2.5;
 /** 视口两边怎么用：不用 / 爬上去再侧跃 / 从侧边出画、从顶边落回 */
 type ScreenEdges = 'none' | 'climb' | 'reenter';
 
-function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): PathStep[] | null {
+function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges, viaFloor = false): PathStep[] | null {
   const { snapshot, params } = req;
   const surfaces = surfacesOf(snapshot);
   const start = surfaces.findIndex((s) => s.platform.id === req.startPlatformId && req.startX >= s.x0 - 1 && req.startX <= s.x1 + 1);
@@ -228,8 +231,8 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): P
       // 中途落脚点要看得见：不经过视口上沿外、底边外的台面（爬一整面墙到画外的台顶再下来，一路都在对着空白爬）
       if (!goalIdxs.has(bi) && (b.y - req.heightPx < seenTop || b.y > seenBottom + 1)) continue;
       // 视口底边的地面（窗口下沿）什么也没画：不当路上的落脚点。从卡片上跳下去、沿屏幕底边走一段再上来，
-      // 一路都像踩着屏幕边；本来就站在下沿上的从那儿出发照常
-      if (b.platform.semantic === 'edge' && !goalIdxs.has(bi)) continue;
+      // 一路都像踩着屏幕边；本来就站在下沿上的从那儿出发照常。viaFloor：没有别的路了才走
+      if (b.platform.semantic === 'edge' && !goalIdxs.has(bi) && !viaFloor) continue;
       const penalty = scrollPenalty(a, b);
       const aId = a.platform.id;
       const bId = b.platform.id;

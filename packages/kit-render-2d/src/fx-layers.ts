@@ -3,20 +3,22 @@ import { intersects, union } from './geometry.js';
 import type { ParticlePool } from './particles.js';
 
 export type RenderFrame = Parameters<RenderPipeline['render']>[0];
-type Occluder = PageSnapshot['occluders'][number];
+export type Occluder = PageSnapshot['occluders'][number];
 
 /**
  * 与本层矩形相交的吸顶遮挡体（alwaysFront，如 fixed 顶栏）做 destination-out 圆角擦除并复位 source-over
  * （蓝图 8.1 Pass 5），使躯体、长舌头、半空字块穿过吸顶栏下方时被真实遮挡。
+ * strength 是擦掉几成：1 擦干净，0 不擦。
  */
-export function eraseOccluders(ctx: CanvasRenderingContext2D, layerRect: Rect2D, occluders: ReadonlyArray<Occluder>, filter: (o: Occluder) => boolean): void {
+export function eraseOccluders(ctx: CanvasRenderingContext2D, layerRect: Rect2D, occluders: ReadonlyArray<Occluder>, filter: (o: Occluder) => boolean, strength = 1): void {
+  if (strength <= 0) return;
   let opened = false;
   for (const o of occluders) {
     if (!filter(o) || !intersects(o.rect, layerRect)) continue;
     if (!opened) {
       ctx.save();
       ctx.globalCompositeOperation = 'destination-out';
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = strength;
       ctx.fillStyle = '#000';
       opened = true;
     }

@@ -679,6 +679,15 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(hints).toHaveLength(1);
   });
 
+  it('打开过菜单：告诉每只宠物，它们自己的“右键点我”也不用说了', async () => {
+    const pets = [new ProbePet(h.log, { id: 'a' }), new ProbePet(h.log, { id: 'b' })];
+    for (const p of pets) await h.kernel.addPet(p);
+    await flushMicrotasks();
+    expect(pets.map((p) => p.world?.menuOpened)).toEqual([false, false]);
+    h.rt.stage().requestMenu('slot-1', 110, 110);
+    expect(pets.map((p) => p.world?.menuOpened)).toEqual([true, true]);
+  });
+
   it('首次见面：一来就点了个把戏，引导气泡等它演完再说', async () => {
     const pet = new ProbePet(h.log);
     await h.kernel.addPet(pet);
@@ -767,14 +776,32 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(said()).toBe(3);
   });
 
-  it('首次见面：窄屏改用短句，避免长气泡压住正文', async () => {
+  it('首次见面：用手指点的说“长按”；窗口窄、手里还是鼠标的照样说“右键”', async () => {
+    for (const [touch, text] of [[true, 'Long-press me to see what I can do'], [false, 'Right-click me to see what I can do']] as const) {
+      const h = await harness();
+      const stage = h.rt.stage();
+      stage.viewport = { ...stage.viewport, touch, width: 390, visible: { x: 0, y: 0, width: 390, height: 800 } };
+      await h.kernel.addPet(new ProbePet(h.log));
+      await flushMicrotasks();
+      h.frames(3);
+      expect(stage.calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload.text] : []))).toEqual([text]);
+      await h.kernel.unmount();
+    }
+  });
+
+  it('打开过菜单，就不再说“右键点我”；正说着的收起来', async () => {
     const stage = h.rt.stage();
-    stage.viewport = { ...stage.viewport, width: 390, visible: { x: 0, y: 0, width: 390, height: 800 } };
     await h.kernel.addPet(new ProbePet(h.log));
     await flushMicrotasks();
     h.frames(3);
-    const texts = stage.calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload.text] : []));
-    expect(texts).toEqual(['Long-press me to see what I can do']);
+    const slotId = stage.calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload.slotId] : []))[0] ?? '';
+    stage.hooks.onMenuRequest({ slotId, x: 0, y: 0, via: 'pointer' });
+    const ops = stage.calls.map((c) => c.op);
+    expect(ops.lastIndexOf('hideBubble')).toBeGreaterThan(ops.lastIndexOf('showBubble'));
+    await h.kernel.addPet(new ProbePet(h.log, { id: 'b' }));
+    await flushMicrotasks();
+    h.frames(3);
+    expect(stage.calls.filter((c) => c.op === 'showBubble')).toHaveLength(1);
   });
 
   it('首次见面：头顶一整排都是字（气泡挪到哪儿都压字）就先不说，空出来再说，而且是可以不说的', async () => {
@@ -1348,6 +1375,22 @@ describe('跨标签页漫游（蓝图 6.2）', () => {
     expect(hooks.hitTestSlots(120, 120)).not.toBeNull();
     expect(hooks.hitTestSlots(120, 80)).not.toBeNull();
     expect(hooks.hitTestSlots(120, 60)).toBeNull();
+    await h.kernel.unmount();
+  });
+
+  it('走动中的宠物，刚才在这儿就算点得中；站着不动的，身边的网页不算', async () => {
+    const h = await harness();
+    const pet = new ProbePet(h.log, { id: 'a', bounds: { x: 100, y: 100, width: 40, height: 40 } });
+    await h.kernel.addPet(pet);
+    const { hooks } = h.rt.stage();
+    h.frames(5);
+    expect(hooks.hitTestTrail?.(120, 120)).toBeNull();
+    pet.bounds = { x: 160, y: 100, width: 40, height: 40 };
+    h.frames(5);
+    expect(hooks.hitTestTrail?.(120, 120)).not.toBeNull();
+    expect(hooks.hitTestTrail?.(80, 120)).toBeNull();
+    h.frames(60);
+    expect(hooks.hitTestTrail?.(120, 120)).toBeNull();
     await h.kernel.unmount();
   });
 

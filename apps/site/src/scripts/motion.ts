@@ -82,7 +82,6 @@ function showFilms(): void {
     const play = async (): Promise<void> => {
       if (!works || !film.paused) return;
       const over = new Promise((done) => film.addEventListener('ended', done, { once: true }));
-      shot.append(film);
       try {
         await film.play();
         await over;
@@ -99,6 +98,8 @@ function showFilms(): void {
         source.src = still.src.replace(/\w+$/, kind);
         film.append(source);
       }
+      // Before it plays, too: its first picture over the still, which would give the ending away
+      shot.append(film);
       once(shot, { threshold: 0.7 }, () => {
         turn = turn.then(play);
       });

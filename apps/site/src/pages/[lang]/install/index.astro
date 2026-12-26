@@ -1,5 +1,5 @@
 ---
-/** 安装：先选养在哪儿，下面只露出选中那一种的装法（单选按钮配 :has()，不用脚本；链接指到某一份见 scripts/tabs.ts） */
+/** 安装：先选养在哪儿，下面只露出选中那一种的装法（单选按钮配 :has()，链接指到某一份配 :target，都不用脚本；谁也没选时露出第一份，见 styles/site.css 的 .panel） */
 import { OFFICIAL_PET_CARDS, OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import Base from '../../../layouts/Base.astro';
 import Code from '../../../components/Code.astro';
@@ -158,14 +158,14 @@ const seesHref = href(lang, '#privacy');
   <div class="container pick">
     <fieldset class="places">
       <legend class="h1">{zh ? <h1><span class="phrase">你想把它</span><span class="phrase">养在哪儿？</span></h1> : <h1>Where should it live?</h1>}</legend>
-      {places.map((p, i) => (
+      {places.map((p) => (
         <label>
-          <input type="radio" name="place" value={p.id} checked={i === 0} />
+          <input type="radio" name="place" value={p.id} />
           <span>
             <svg viewBox="0 0 132 92" aria-hidden="true">
               {p.id === 'browser'
                 ? <><rect class="sheet-of" x="22" y="4" width="106" height="66" rx="9" /><rect class="sheet-of" x="4" y="18" width="106" height="70" rx="9" /><path d="M4 38H110" /><circle class="dot" cx="16" cy="28" r="3" /><circle class="dot" cx="27" cy="28" r="3" /><rect class="lit" x="88" y="22" width="13" height="12" rx="3" /></>
-                : <><rect class="sheet-of" x="4" y="8" width="124" height="80" rx="9" /><path d="M4 28H128" /><circle class="dot" cx="16" cy="18" r="3" /><circle class="dot" cx="27" cy="18" r="3" /><rect class="lit" x="18" y="42" width="96" height="16" rx="3" /><path d="M42 46l-6 4 6 4M90 46l6 4-6 4M70 45l-7 10M18 72H78" /></>}
+                : <><rect class="sheet-of" x="4" y="8" width="124" height="80" rx="9" /><path d="M4 28H128" /><circle class="dot" cx="16" cy="18" r="3" /><circle class="dot" cx="27" cy="18" r="3" /><path d="M18 72H78" /><rect class="lit" x="18" y="42" width="96" height="16" rx="3" /><path d="M42 46l-6 4 6 4M90 46l6 4-6 4M70 45l-7 10" /></>}
             </svg>
             <b>{p.name}</b><i>{p.text.map((part, k) => (k > 0 ? <span class="phrase">{part}</span> : part))}</i>
           </span>
@@ -180,12 +180,12 @@ const seesHref = href(lang, '#privacy');
           <div class="pick">
             <fieldset class="tabs">
               <legend>{zh ? '你用哪个浏览器？' : 'Which browser do you use?'}</legend>
-              {browsers.map((b, i) => <label><input type="radio" name="browser" value={b.id} checked={i === 0} /><span>{b.tab}</span></label>)}
+              {browsers.map((b) => <label><input type="radio" name="browser" value={b.id} /><span>{b.tab}</span></label>)}
             </fieldset>
             {browsers.map((b) => (
               <div class="panel" id={b.id} data-for={b.id}>
                 <p class="get"><a class="btn primary" href={`/downloads/pawge-extension-${b.id}.zip`} download>{b.cta}</a><span>{b.need}</span></p>
-                <ol class="steps">{b.steps.map((s, i) => <li><span class="display-type num" aria-hidden="true">{i + 1}</span><span><Inline text={s} /></span></li>)}</ol>
+                <ol class="steps" data-pawge-avoid>{b.steps.map((s, i) => <li><span class="display-type num" aria-hidden="true">{i + 1}</span><span><Inline text={s} /></span></li>)}</ol>
                 {'note' in b && <p class="fine"><Inline text={b.note ?? ''} /></p>}
                 <p class="fine"><a href={`/downloads/pawge-extension-${b.id}.zip.sha256`}>{zh ? '核对下载文件（SHA-256）' : 'Verify the download (SHA-256)'}</a></p>
               </div>
@@ -209,10 +209,10 @@ const seesHref = href(lang, '#privacy');
               </>
             ) : (
               <>
-                <p>Open any web page, click the Pawge icon in the toolbar, and in the little window that opens click “Bring it here”. No icon in Chrome, Edge or Firefox? Click the puzzle button and pin it.</p>
+                <p>Open any web page, click the Pawge icon in the toolbar, then “Bring it here” in the little window. No icon in Chrome, Edge or Firefox? Click the puzzle button and pin it.</p>
                 <p>The {OFFICIAL_PET_CARDS[first].name.en} comes first. Tick the pets you want in the same window, one or several{crowd && `, up to ${String(MAX_PETS)} on a page`}.</p>
-                <p>It comes only to the page you call it to. Reload, or open another page, and you need to call it again. To have it follow you everywhere, turn on “Show up on every site”.</p>
-                <p>When you do, your browser asks first, saying it can read and change data on web pages, because it has to be inside a page to stand on it. It doesn’t read what you type and sends nothing over the internet. <a href={seesHref}>{t(lang, 'cta.sees')}</a></p>
+                <p>It comes only to that page. Reload, or open another one, and you call it again. To have it follow you everywhere, turn on “Show up on every site”.</p>
+                <p>When you do, your browser asks first, saying it can read and change data on web pages: it has to be inside a page to stand on it. It doesn’t read what you type and sends nothing over the internet. <a href={seesHref}>{t(lang, 'cta.sees')}</a></p>
               </>
             )}
             <p><a class="text-link" href={href(lang, 'pets/#care')}>{zh ? '接下来看怎么养' : 'Next: looking after it'}</a></p>
@@ -249,12 +249,12 @@ const seesHref = href(lang, '#privacy');
         <div class="pick">
           <fieldset class="tabs">
             <legend class="visually-hidden">{zh ? '你的网站用什么搭的' : 'What your site is built with'}</legend>
-            {ways.map((w, i) => <label><input type="radio" name="way" value={w.id} checked={i === 0} /><span>{w.tab}</span></label>)}
+            {ways.map((w) => <label><input type="radio" name="way" value={w.id} /><span>{w.tab}</span></label>)}
           </fieldset>
           {ways.map((w) => (
             <div class="panel" id={w.id} data-for={w.id}>
               <p class="way"><Inline text={w.note} /></p>
-              <Code lang={lang} label={w.label} code={w.code} />
+              <Code lang={lang} label={w.label} syntax={w.label.toLowerCase()} code={w.code} />
             </div>
           ))}
         </div>

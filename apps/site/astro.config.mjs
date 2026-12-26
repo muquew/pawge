@@ -4,29 +4,23 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import { defaultClientConditions, defaultServerConditions } from 'vite';
+import { csp, styleToClass, theme } from './build/highlight.mjs';
 
 /**
  * 官方站点（蓝图 9.5）：纯静态输出。严格 CSP 下不允许任何内联脚本与样式，
- * 因此样式表一律外链、Markdown 代码高亮用只输出 class 的 Prism，页面脚本全部打包成外链模块。
+ * 因此样式表一律外链、代码高亮只输出 class（build/highlight.mjs），页面脚本全部打包成外链模块。
  */
 /**
- * 代码块与表格（display:block + overflow-x:auto）可能横向滚动：构建完成后给每个 <pre> / <table> 加 tabindex="0"，键盘用户才能滚动它
- * （WCAG 2.1.1，axe scrollable-region-focusable）；两列的小表 .pairs 从不滚动，加了只会多出没用的停靠点。Markdown 由 Astro 默认处理器渲染，这里统一后处理产物。
+ * 接入细节的小标题自己写明 id（`## 标题 {#id}`，src/content/）：照标题的字生成的 id 两种语言对不上，换了语言就找不到正在看的那一节。
+ * Astro 默认的 Markdown 处理器认得这种写法，只是默认没打开。
  * @returns {import('astro').AstroIntegration}
  */
-function focusablePre() {
+function headingIds() {
   return {
-    name: 'pawge-focusable-pre',
+    name: 'pawge-heading-ids',
     hooks: {
-      'astro:build:done': async ({ dir }) => {
-        const root = fileURLToPath(dir);
-        for (const rel of await readdir(root, { recursive: true })) {
-          if (!rel.endsWith('.html')) continue;
-          const file = join(root, rel);
-          const html = await readFile(file, 'utf8');
-          const next = html.replace(/<(pre|table)(?![^>]*(?:\btabindex=|class="pairs"))(?=[\s>])/g, '<$1 tabindex="0"');
-          if (next !== html) await writeFile(file, next);
-        }
+      'astro:config:setup': ({ config }) => {
+        Object.assign(/** @type {{ features: object }} */ (config.markdown.processor.options).features, { attributes: true });
       },
     },
   };
@@ -79,8 +73,8 @@ export default defineConfig({
   base: BASE,
   trailingSlash: 'always',
   build: { format: 'directory', inlineStylesheets: 'never', assets: 'assets' },
-  markdown: { syntaxHighlight: 'prism' },
-  integrations: [focusablePre(), rebase(BASE)],
+  markdown: { shikiConfig: { theme, langs: [csp], transformers: [styleToClass] } },
+  integrations: [headingIds(), rebase(BASE)],
   devToolbar: { enabled: false },
   vite: {
     resolve: { conditions: ['@pawge/source', ...defaultClientConditions] },

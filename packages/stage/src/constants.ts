@@ -6,8 +6,11 @@ export interface GestureThresholds {
   readonly mouseHoldMs: number;
   /** 触屏/手写笔原地静按达到该时长呼出菜单 */
   readonly touchMenuHoldMs: number;
+  /** 从第一下抬起到第二下按下，最多隔这么久（和系统的双击一样，不算第二下按了多久） */
   readonly doubleTapWindowMs: number;
   readonly doubleTapMaxPx: number;
+  /** 手指点两下，落点差得比鼠标远 */
+  readonly doubleTapTouchMaxPx: number;
   readonly petSpeedMinPxPerSec: number;
   readonly petFlips: number;
   readonly petWindowMs: number;
@@ -19,8 +22,9 @@ export const DEFAULT_GESTURE_THRESHOLDS: GestureThresholds = Object.freeze({
   dragStartPx: 8,
   mouseHoldMs: 200,
   touchMenuHoldMs: 480,
-  doubleTapWindowMs: 280,
+  doubleTapWindowMs: 260,
   doubleTapMaxPx: 16,
+  doubleTapTouchMaxPx: 40,
   petSpeedMinPxPerSec: 60,
   petFlips: 2,
   petWindowMs: 900,
@@ -38,7 +42,7 @@ export const FX_IDLE_GRACE_MS = 200;
 export const SURFACE_OFFSCREEN_MARGIN_PX = 256;
 /** touchstart 处理超过该耗时记 warn（蓝图 3.3） */
 export const TOUCHSTART_WARN_MS = 1;
-/** 按在宠物上的那串事件里，click / contextmenu 最晚会在松手后多久到达 */
+/** 按在宠物上的那串事件里，click / auxclick / contextmenu 最晚会在松手后多久到达 */
 export const SWALLOW_TAIL_MS = 500;
 /** 握手事件名（蓝图 3.1 第 3 条、7.6） */
 export const HANDSHAKE_EVENT = 'pawge:handshake';

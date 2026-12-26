@@ -63,8 +63,12 @@ const HINT_BUBBLE_MS = 6000;
 const BUBBLE_REACH_X = 220;
 const BUBBLE_REACH_Y = 90;
 const BUBBLE_CONTROL_MAX_PX = 80;
-/** 窄于此宽度（CSS px）视为手机：引导改用短句、停留更短 */
+/** 窄于此宽度（CSS px）：引导停留更短，气泡也按窄的估 */
 const HINT_NARROW_PX = 600;
+/** 从瞄准到按下，手大约慢这么久；这段时间里走开的宠物，右键仍算点中 */
+const AIM_LAG_MS = 350;
+/** 这段时间里挪得比这少，算站着没动 */
+const AIM_MOVED_PX = 10;
 const HINT_BUBBLE_NARROW_MS = 4000;
 
 /** 一只宠物说过的闲话、提示，这么久以内别的宠物不再说同一句 */
@@ -168,6 +172,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   #rt: Runtime | null = null;
   /** 本页是否已经弹过首次引导（跨槽位，只弹一次） */
   #hintShown = false;
+  /** 访客在这一页打开过菜单 */
+  #menuOpened = false;
   /** 最近一句可省的话是谁、什么时候说的 */
   #lastSaid: { readonly slotId: string; readonly text: string; readonly at: number } | null = null;
   #mounting: Promise<void> | null = null;
@@ -796,6 +802,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     return {
       preemptAtPoint: (x, y) => this.#rt?.sandbox.preemptAtPoint(x, y) ?? false,
       hitTestSlots: (x, y) => this.#hitTest(x, y),
+      hitTestTrail: (x, y) => this.#hitTrail(x, y),
       onInteraction: (slotId, event) => this.#onInteraction(slotId, event),
       onMenuRequest: (req) => this.#openMenu(req.slotId, req.x, req.y, req.via),
       onFrame: (frame) => this.#onFrame(frame),
@@ -825,6 +832,19 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       if (x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height) continue;
       const hit = this.#breaker.call(slot.id, 'hitTest', () => pet.hitTest(x, y));
       if (hit === true) return slot.id;
+    }
+    return null;
+  }
+
+  /** 走动中的宠物，AIM_LAG_MS 内到过这一点的。站着不动的不算：它身边的网页，右键该出浏览器自己的菜单 */
+  #hitTrail(x: number, y: number): string | null {
+    if (!this.#visible || !this.#primary || this.#appHidden()) return null;
+    for (const slot of [...this.#slots.values()].reverse()) {
+      const now = slot.bounds;
+      if (!slot.live || !now) continue;
+      const recent = slot.trail.filter((p) => this.#frameNow - p.t <= AIM_LAG_MS);
+      if (!recent.some(({ b }) => Math.hypot(b.x + b.width / 2 - now.x - now.width / 2, b.y + b.height - now.y - now.height) > AIM_MOVED_PX)) continue;
+      if (recent.some(({ b }) => x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height)) return slot.id;
     }
     return null;
   }
@@ -920,6 +940,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     const b = this.#breaker.call(slot.id, 'getBounds', () => pet.getBounds?.() ?? null);
     if (b === FAULT) return;
     slot.bounds = b;
+    if (b) slot.trail.push({ t: this.#frameNow, b });
+    while (slot.trail[0] && this.#frameNow - slot.trail[0].t > AIM_LAG_MS) slot.trail.shift();
     // 气泡尾巴对准头：宠物报得出头在哪，就让已弹出的气泡横向跟着头挪（转身、倾身时头会换位置），
     // 按时间常数缓动，走路时头的起伏不会把气泡晃来晃去。纵向平时按弹出时相对脚下的偏移；
     // 头往上顶（跳起欢呼）时气泡当帧让开，免得头钻进气泡，落回来再缓缓回到原位
@@ -1271,6 +1293,10 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     return this.#viewport as PetWorld['viewport'];
   }
 
+  menuOpened(): boolean {
+    return this.#menuOpened;
+  }
+
   prefs(): PetWorld['prefs'] {
     const edgeOnly = this.#config.appPages === 'edge' && this.#appLike;
     const freq = this.#effectiveFrequency();
@@ -1308,8 +1334,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number, optional = false, prompted = false, counts = true): void {
     const rt = this.#rt;
     if (!rt || !this.#visible) return;
-    // 身子在画外：可省的不说，不然窗口边上冒出半截没有主人的气泡
-    if (optional && this.#outOfSight(slot)) return;
+    // 身子在画外：可省的不说，不然窗口边上冒出半截没有主人的气泡。访客正挑地方，也先不插嘴
+    if (optional && (this.#outOfSight(slot) || this.#pick !== null)) return;
     if (optional && !prompted && this.#frameNow - slot.addressedAt > ADDRESSED_MS) {
       if (this.#frameNow - this.#lastChatterAt < CHATTER_GAP_MS) return;
       // 头一句留给操作提示：它马上要说了，别先冒一句闲话又被提示顶掉
@@ -1485,11 +1511,11 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     const b = slot.bounds;
     const x = b ? b.x + b.width / 2 : slot.state.x;
     const y = b ? b.y : slot.state.y;
-    // 窄屏（手机）用短句：长气泡会压住整段正文。窄屏、用手指点的平板都没有右键可讲
+    // 用手指点的没有右键可讲；窗口窄不等于用手指（半边屏幕、放大了的网页，手里还是鼠标）
     const vp = this.#rt?.stage.viewport;
     const vw = vp?.visible.width ?? Infinity;
     const narrow = vw < HINT_NARROW_PX;
-    const text = this.#i18n.t(narrow || vp?.touch === true ? 'onboarding.hintTouch' : 'onboarding.hint');
+    const text = this.#i18n.t(vp?.touch === true ? 'onboarding.hintTouch' : 'onboarding.hint');
     // 头顶挤满字（气泡挪到哪儿都压字）：先不说，等它站到空一点的地方
     if (crowdedAbove([...this.#bubbleKeepOff(x, y), ...this.#peerBodies(slot, x, y)], x, y, bubbleWidth(text, narrow), vw)) return;
     slot.hintPending = false;
@@ -1506,6 +1532,16 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     if (!rt) return;
     // 主权在别的标签页时宠物不在这里：菜单只给“它在别处 / 叫它过来”与设置
     const slot = slotId === null || !this.#primary ? null : this.#slots.get(slotId) ?? null;
+    // 菜单都打开了，“右键点我”就不用再说；正说着的收起来，不挡着菜单
+    this.#hintShown = true;
+    this.#menuOpened = true;
+    for (const s of this.#slots.values()) {
+      if (s.hintPending) {
+        s.hintPending = false;
+        this.#saveOnboarding(s);
+      }
+      if (s.bubbleOptional) this.#hideBubble(s);
+    }
     const items: ContextMenuAction[] = buildMenu(this.#menuContext(), slot);
     rt.stage.openMenu(x, y, items, { theme: this.#theme(), via });
   }

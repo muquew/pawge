@@ -692,6 +692,18 @@ test('小手机上选养在哪儿：选中的那份在窗口外面，就滚上�
   }
 });
 
+test('安装页的两张卡片：按在哪个角上，按到的都是那个选项本身', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/zh/install/');
+  const missed = await page.locator('.places label').evaluateAll((cards) => cards.flatMap((card) => {
+    const { left, right, top, bottom } = card.getBoundingClientRect();
+    return [[left + 6, top + 6], [right - 6, top + 6], [left + 6, bottom - 6], [right - 6, bottom - 6]]
+      .map(([x = 0, y = 0]) => document.elementsFromPoint(x, y).find((e) => card.contains(e))?.tagName);
+  }));
+  expect(missed).toEqual(Array<string>(8).fill('INPUT'));
+});
+
 test('横过来的手机上：安装页的两种养法都在窗口里，标题让着它们，中英文都是', async ({ page }) => {
   for (const [width, height] of [[667, 375], [740, 360], [844, 390]] as const) {
     await page.setViewportSize({ width, height });

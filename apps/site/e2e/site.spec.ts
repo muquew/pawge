@@ -595,7 +595,7 @@ test('打印：页头不跟着每一页，深底白字都换成白底深字，�
     await page.emulateMedia({ media: 'print', colorScheme, reducedMotion: 'reduce' });
     for (const [path, sel] of [
       ['/zh/', '.btn.primary, .privacy h2, .privacy summary, .privacy p'],
-      ['/zh/pets/', '.pull, .strips b'],
+      ['/zh/pets/', '.wall-head .btn, .tell p'],
       ['/zh/install/', '.btn.primary, h1, .steps li'],
       ['/zh/install/#site', '#script .code-head, #script pre code, #script pre code span'],
       ['/zh/docs/reference/', '.prose h2, .prose pre code, .prose pre code span'],
@@ -991,40 +991,29 @@ test('矮窗口里样张露不全：要看的那块滚进来，再点就不再�
   expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThan(3);
 });
 
-test('告示下边的纸条：每一条都写着字，一条挨一条铺满，字不出格；撕哪条都去安装', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+test('宠物页去安装的入口：只有一个，在告示外面；电脑上是标题下的黑按钮，手机上是告示下的一行字', async ({ page, browser, browserName }) => {
+  const shown = (p: Page) => p.locator('main a[href*="/install/"]').filter({ visible: true });
   for (const lang of LANGS) {
-    for (const [width, height] of [[1366, 650], [768, 1024], [390, 664], [320, 568]] as const) {
+    for (const [width, height] of [[1440, 900], [1366, 650], [700, 800]] as const) {
       await page.setViewportSize({ width, height });
-      await page.goto('about:blank');
       await page.goto(`/${lang}/pets/`);
-      for (const pet of OFFICIAL_PET_NAMES) {
-        await turnTo(page, pet);
-        const wrong = await page.locator(`#${pet} .take`).evaluate(async (take) => {
-          await document.fonts.ready;
-          const row = take.querySelector('.strips');
-          if (!row) return ['没有纸条'];
-          // 告示贴得有点歪：量没歪过的尺寸
-          const strips = [...row.querySelectorAll<HTMLElement>(':scope > span')].filter((s) => s.offsetTop < (row as HTMLElement).offsetHeight && s.offsetWidth > 0);
-          const last = strips.at(-1);
-          const end = last ? last.offsetLeft + last.offsetWidth - (strips[0]?.offsetLeft ?? 0) : 0;
-          return [
-            ...(strips.length < 4 ? [`只有 ${String(strips.length)} 条`] : []),
-            ...(Math.abs(end - (row as HTMLElement).clientWidth) > 3 ? [`铺到 ${String(end)}，一排宽 ${String((row as HTMLElement).clientWidth)}`] : []),
-            ...strips.flatMap((s, i) => {
-              const word = s.querySelector('b');
-              if (!word?.textContent.trim()) return [`第 ${String(i + 1)} 条空着`];
-              return word.offsetWidth > s.offsetWidth || word.offsetHeight > s.offsetHeight ? [`第 ${String(i + 1)} 条的字出格`] : [];
-            }),
-          ];
-        });
-        expect(wrong, `${lang} ${pet} ${String(width)}×${String(height)}`).toEqual([]);
-      }
+      await expect(shown(page), `${lang} ${String(width)}×${String(height)}`).toHaveCount(1);
+      await expect(page.locator('.wall-head .btn.primary')).toBeInViewport({ ratio: 1 });
     }
+    // 告示上只有宠物自己的话
+    await expect(page.locator('.notice a')).toHaveCount(0);
   }
-  const strip = page.locator(`#${OFFICIAL_PET_NAMES.at(-1) ?? ''} .strips > span`).nth(1);
-  await strip.dispatchEvent('click');
-  await expect(page).toHaveURL(/\/en\/install\/$/);
+  const phone = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true, ...(browserName === 'firefox' ? {} : { isMobile: true }) });
+  const p = await phone.newPage();
+  for (const lang of LANGS) {
+    await p.goto(`/${lang}/pets/`);
+    if (!(await p.evaluate(() => matchMedia('(hover: none)').matches))) break; // Firefox 的触屏模拟仍说有鼠标
+    await expect(shown(p)).toHaveCount(1);
+    // 和“看下一只”在同一行
+    const tops = await p.locator('.more').evaluate((m) => [...m.children].map((c) => Math.round(c.getBoundingClientRect().top)));
+    expect(new Set(tops).size, `${lang}：${tops.join('、')}`).toBe(1);
+  }
+  await phone.close();
 });
 
 test('手册：在宠物身上做到了哪样，哪一格就亮，别的不亮', async ({ page }) => {

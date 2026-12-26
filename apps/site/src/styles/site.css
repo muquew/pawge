@@ -421,6 +421,10 @@ details > summary { cursor: pointer; }
 :lang(en) .wall-head h1 { font-size: clamp(52px, min(7.4vw, 12.6svh), 112px); }
 .wall-head p { margin-top: 12px; }
 .wall-head p + p { margin-top: 4px; }
+.wall-head .go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+@media (hover: hover) { .wall-head p + .go { margin-top: 16px; } }
+/* On a laptop the English headline keeps to one line: there is a button under it now */
+@media (min-width: 901px) and (max-height: 800px) { :lang(en) .wall-head h1 { font-size: min(5vw, 72px); } }
 .proof { grid-area: proof; align-self: end; padding-top: 102px; }
 .pad { grid-area: pad; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
 /* The pin they all hang from */
@@ -429,7 +433,7 @@ details > summary { cursor: pointer; }
 .notice:nth-child(even) { --tilt: -1.2deg; }
 .notice:nth-child(3n) { --tilt: 1.9deg; }
 .hang { position: relative; height: 100%; filter: drop-shadow(8px 8px 0 var(--wall-shade)); }
-.poster { --focus: #16130f; position: relative; display: grid; grid-template-rows: auto 1fr auto; container-type: inline-size; height: 100%; background: var(--paper-ink); color: #16130f; transform: rotate(var(--tilt)); transform-origin: 50% 6px; transition: transform 0.5s var(--ease); }
+.poster { --focus: #16130f; position: relative; display: grid; grid-template-rows: auto 1fr; container-type: inline-size; height: 100%; background: var(--paper-ink); color: #16130f; transform: rotate(var(--tilt)); transform-origin: 50% 6px; transition: transform 0.5s var(--ease); }
 /* Its measures come from data/pets.ts (posterLayout): the size of the name, how much of the width the picture takes, and where it goes */
 .plate { position: relative; z-index: 0; padding: calc(6 * var(--c)) max(5cqi, 20px) calc(var(--under) * var(--c)); background: linear-gradient(var(--top) calc(100% - 3px), var(--paper-ink) 0); font-size: calc(var(--size) * var(--c)); }
 /* The plate's colour stops short of its edge, under the last, solid row of dots: where the two met, a tilted sheet showed a hairline of it */
@@ -456,32 +460,11 @@ details > summary { cursor: pointer; }
 /* Where the picture hangs down into the text: the lines go round it, wherever this browser breaks them */
 .poster:has([data-on="floor"]) .tell::before { content: ""; float: right; width: calc((var(--share) + 2) * var(--c)); height: calc((var(--drop) - 1) * var(--c)); }
 .seeks { margin-bottom: calc(var(--gap) + 4px); font-size: max(24px, 6 * var(--c)); line-height: 1.14; text-wrap: balance; }
-:lang(en) .deck { --c: min(1cqi, 0.5svh); }
+:lang(en) .deck { --c: min(1cqi, 0.56svh); }
 :lang(en) .tell { --gap: 6px; font-size: 16px; line-height: 1.5; }
 :lang(en) .seeks { font-size: max(22px, 5.6 * var(--c)); }
 /* Beside the picture its lines are to come out even, and browsers only do that away from a float */
 .poster:has([data-on="floor"]) .seeks { max-width: calc(100% - (var(--share) - 2) * var(--c)); }
-
-/* Along the foot, the strips that whoever wants this pet tears off: all alike, and all one link */
-.take { display: block; min-width: 0; color: #16130f; text-decoration: none; }
-.pull { display: block; padding: 0 max(5cqi, 20px) 8px; font: 700 15px/1.4 var(--font-text); }
-.take:hover .pull { text-decoration: underline 2px; text-underline-offset: 4px; }
-.strips { display: flex; perspective: 700px; background: var(--mark); color: var(--mark-ink); }
-.strips > span { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; padding: 9px 0 10px; border-left: 2px dashed color-mix(in srgb, var(--mark-ink) 55%, transparent); background: var(--mark); font-size: 18px; line-height: 1.12; transform-origin: 50% 0; }
-.strips > span:first-child { border-left: 0; }
-/* One character to a line. Not a vertical writing mode: in Safari this font's characters ran into each other and off to the right */
-.strips b { width: 1em; font-weight: inherit; text-align: center; word-break: break-all; }
-:lang(en) .strips > span { padding: 11px 0 12px; font-size: 15px; }
-:lang(en) .strips b { width: min-content; word-break: normal; }
-@container (max-width: 560px) { .strips > :nth-child(n + 9) { display: none; } }
-@container (max-width: 400px) { .strips > :nth-child(n + 8) { display: none; } }
-@container (max-width: 330px) { .strips > :nth-child(n + 7) { display: none; } }
-/* On a laptop the four characters go two and two: the whole notice is to be seen without scrolling */
-@media (min-width: 900px) and (max-height: 800px) {
-  .tell { padding-bottom: calc(3.4 * var(--c)); }
-  .strips > span, :lang(en) .strips > span { padding: 7px 0 8px; }
-  :lang(zh-CN) .strips b { width: 2em; }
-}
 
 /* The pager: a name for every pet and an arrow at each end */
 .pager, .more { display: none; }
@@ -554,7 +537,7 @@ details > summary { cursor: pointer; }
 .sp-note { padding: 18px 24px 20px; border: 2px solid var(--mark-ink); background: var(--mark); color: var(--mark-ink); font: 700 17px/1.3 var(--font-text); }
 
 /* The handbook that comes with it: what to try out on it, and a few sheets of small print */
-/* Led to from elsewhere, it stops further down than most: just above hang the black strip and its shadow, and they are to be
+/* Led to from elsewhere, it stops further down than most: just above are the notices and what is under them, and they are to be
    all behind the page header */
 .care { padding-top: 112px; scroll-margin-top: -32px; }
 .leaflet { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 0 3px 3px; background: var(--ink); box-shadow: 8px 8px 0 var(--lift-ink); }
@@ -576,7 +559,7 @@ details > summary { cursor: pointer; }
 .cell h3 { font: 750 18px/1.4 var(--font-text); }
 /* A finger can't do everything a mouse can, nor the other way round */
 @media (hover: none) { .by-mouse { display: none; } .cell[data-try="pet"] .stamp { right: auto; left: 14px; rotate: -18deg; } }
-@media not (hover: none) { .by-touch { display: none; } }
+@media not (hover: none) { .by-touch, .text-link.by-touch { display: none; } }
 .cell h3 + p { margin-top: 2px; color: var(--ink-2); font-size: 15px; line-height: 1.55; }
 .stamp { position: absolute; right: 14px; top: 14px; visibility: hidden; padding: 6px 10px 4px; border: 3px solid; border-radius: 8px; font-size: 26px; line-height: 1; transform: rotate(9deg); }
 .cell[data-done] { --ink: var(--mark-ink); --ink-2: var(--mark-ink); --paper: #fff; --trace: #fff; color: var(--mark-ink); }
@@ -626,7 +609,8 @@ details > summary { cursor: pointer; }
   /* The sample page is a screen further down: until there, the pets stand on this line, beside the words */
   .wall-head { padding-bottom: 14px; border-bottom: var(--edge); }
   .wall-head .lead { max-width: calc(100% - 118px); }
-  @supports selector(:has(*)) { .more { grid-area: more; display: block; justify-self: end; margin-top: 18px; } }
+  @supports selector(:has(*)) { .more { grid-area: more; display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 18px; }
+    .more button { margin-left: auto; } }
 }
 @media (max-width: 900px) {
   .leaflet { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -659,6 +643,8 @@ details > summary { cursor: pointer; }
   .wall-head h1, :lang(en) .wall-head h1 { font-size: clamp(44px, 12svh, 72px); }
   .wall-head p { margin-top: 6px; }
   .wall-head p + p { margin-top: 0; }
+  .wall-head p + .go { margin-top: 8px; column-gap: 14px; }
+  .wall-head .btn { height: 44px; padding: 0 18px; }
   .proof { align-self: start; padding-top: 100px; }
   .proof .window-bar { height: 32px; }
   .specimen { min-height: 164px; padding: 12px 18px 16px; }
@@ -933,7 +919,7 @@ details > summary { cursor: pointer; }
 /* ───────── high contrast (Windows) ───────── */
 /* Shadows and backgrounds are dropped there: draw the choices, which one is chosen, and the line under what can be pressed */
 @media (forced-colors: active) {
-  .btn, .copy, .turn, .tabs span, .names span, .poster, .strips > span, .cell, .stamp { border: 1px solid; }
+  .btn, .copy, .turn, .tabs span, .names span, .poster, .cell, .stamp { border: 1px solid; }
   :is(.places, .tabs, .names) input:checked + span { outline: 3px solid Highlight; outline-offset: -3px; }
   .trick:not(:disabled) { text-decoration: underline; }
   [data-inked] .name { mask: none; }
@@ -944,13 +930,11 @@ details > summary { cursor: pointer; }
 /* Things arrive once and then stay put: pets stand on them. Position, turn, size and clip only, never opacity: axe measures
    contrast mid-animation. [data-reveal] says when (scripts/motion.ts); without it everything plays at load */
 @media (prefers-reduced-motion: no-preference) {
-  /* From page to page: the old one is pulled off the wall, and the strip you tore falls. The page header stays where it is */
+  /* From page to page: the old one is pulled off the wall. The page header stays where it is */
   @view-transition { navigation: auto; }
   .site-header { view-transition-name: header; }
-  [data-tear="off"] { view-transition-name: strip; }
   ::view-transition-old(root) { z-index: 1; animation: peel 0.45s cubic-bezier(0.6, 0, 0.8, 0.5) both; mix-blend-mode: normal; }
   ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
-  ::view-transition-old(strip) { animation: fall 0.7s cubic-bezier(0.4, 0, 0.9, 0.6) both; }
 
   /* Home: the marker colours the paper in behind a headline that can already be read, then the word gets its patch and the window comes up */
   .wash i { animation: wash 0.75s cubic-bezier(0.6, 0, 0.3, 1) both; }
@@ -975,9 +959,6 @@ details > summary { cursor: pointer; }
   .hang:hover .tell { transform: none; }
   /* What moves away from under a pointer resting on its edge would come back, and move away again: pointed at, each reaches a little further */
   .hang:hover::before { content: ""; position: absolute; z-index: -1; inset: -16px; }
-  /* A finger along the strips sets them swinging */
-  .strips > span { transition: transform 0.9s linear(0, 1.5 22%, 0.72 42%, 1.16 62%, 0.93 80%, 1); }
-  .strips > span:hover { transform: rotateX(-24deg); transition: transform 0.12s; }
   .faq, .doc-layout .sheet { animation: slide 0.6s var(--ease) backwards; }
   .cell::before { transition: clip-path 0.5s var(--ease); }
   .cell[data-done] .stamp { animation: stamp 0.34s 0.25s cubic-bezier(0.5, 0, 0.3, 1.4) backwards; }
@@ -1021,7 +1002,6 @@ details > summary { cursor: pointer; }
   .folds details[open]::details-content { height: auto; }
 }
 @keyframes peel { to { transform: translate(4vw, -112vh) rotate(5deg); } }
-@keyframes fall { 30% { transform: translateY(4vh) rotate(-9deg); } to { transform: translate(-3vw, 110vh) rotate(24deg); } }
 @keyframes wash { from { transform: skewX(-9deg) scaleX(1); } }
 @keyframes rise { from { transform: translateY(28px); } }
 @keyframes rise-far { from { transform: translateY(120px); } }

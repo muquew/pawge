@@ -41,7 +41,8 @@ test.describe('Studio 多宠与模拟台（P3.8）', () => {
     await expect(page.locator('#studio-compare-result li')).toHaveCount(4);
   });
 
-  test('帧率上限：舞台按 15 / 30fps 发帧', async ({ page }) => {
+  // 量的是真实帧率：和耐久、全技能矩阵同时跑，CPU 被抢走，30 帧只剩 21。等别的用例跑完单独量（@timing，见 playwright.config.mjs）
+  test('帧率上限：舞台按 15 / 30fps 发帧', { tag: '@timing' }, async ({ page }) => {
     await open(page, '?pets=1');
     const measured = (): Promise<number> => page.evaluate(() => window.__pawgeStudio?.pawge.getDiagnostics().measuredFps ?? 0);
     await page.waitForTimeout(1500);

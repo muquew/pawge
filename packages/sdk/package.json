@@ -37,6 +37,11 @@
       "types": "./dist/pets.d.ts",
       "import": "./dist/pets.js"
     },
+    "./cards": {
+      "@pawge/source": "./src/cards.ts",
+      "types": "./dist/cards.d.ts",
+      "import": "./dist/cards.js"
+    },
     "./element": {
       "@pawge/source": "./src/element.ts",
       "types": "./dist/element.d.ts",

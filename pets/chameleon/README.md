@@ -32,7 +32,7 @@ await createPawge({ pets: [OFFICIAL_PETS.chameleon] }).mount();
 ## Learn more
 
 - [Pawge](https://github.com/muquew/pawge#readme)
-- [Pet creation guide](https://github.com/muquew/pawge/blob/next/apps/site/src/content/en/create.md)
+- [Pet creation guide](https://github.com/muquew/pawge/blob/next/docs/CREATE_A_PET.md)
 
 ## License
 

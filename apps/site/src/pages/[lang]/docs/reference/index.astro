@@ -1,10 +1,10 @@
 ---
-/** 配置参考：接口表来自 data/reference.ts（与契约对账），接入细节来自 content/<lang>/integration.md */
+/** 配置参考：给写代码的人查。一行代码能写的放最前面（content/<lang>/integration.md），接着是接口表（data/reference.ts，与契约对账），诊断和错误码在最后 */
 import type { MarkdownInstance } from 'astro';
-import DocShell from '../../../../components/DocShell.astro';
+import Base from '../../../../layouts/Base.astro';
 import RefTable from '../../../../components/RefTable.astro';
 import { DIAGNOSTICS, DIRECTOR, ERRORS, EVENTS, INSTANCE, LANDMARKS, OPTIONS } from '../../../../data/reference';
-import { langPaths, type Lang } from '../../../../i18n/ui';
+import { href, langPaths, t, type Lang } from '../../../../i18n/ui';
 
 export function getStaticPaths() {
   return langPaths();
@@ -26,6 +26,8 @@ const guide = guides[`../../../../content/${lang}/integration.md`];
 if (guide === undefined) throw new Error(`缺少文档 content/${lang}/integration.md`);
 const { Content: Integration } = guide;
 const integration = guide.getHeadings().filter((h) => h.depth === 2);
+const toc: ReadonlyArray<readonly [id: string, text: string]> = [...integration.map((h) => [h.slug, h.text] as const), ...sections.map((s) => [s.id, s.title] as const)];
+const onThisPage = zh ? '本页' : 'On this page';
 /** 脚本标签属性表是接入细节的第一节 */
 const attributes = `#${integration[0]?.slug ?? ''}`;
 const directorExample = `const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark] });
@@ -47,7 +49,24 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
 <pre data-pawge-material="code">…</pre>
 <div class="editor" data-pawge-ignore>…</div>`;
 ---
-<DocShell lang={lang} path="docs/reference/" toc={[...sections.map((s) => [s.id, s.title] as const), ...integration.map((h) => [h.slug, h.text] as const)]} description={zh ? '@pawge/sdk 对站长公开的全部接口。名称和类型与 @pawge/contracts 一致，并由测试逐项核对。' : 'Everything @pawge/sdk exposes to site owners. Names and types match @pawge/contracts and are checked item by item by tests.'}>
+<Base lang={lang} path="docs/reference/" title={t(lang, 'nav.reference')} description={zh ? '@pawge/sdk 对站长公开的全部接口。' : 'Everything @pawge/sdk exposes to site owners.'} pets="">
+  <div class="container doc-layout">
+    <aside class="doc-side">
+      <nav aria-label={onThisPage}>
+        <h2>{onThisPage}</h2>
+        <ol>{toc.map(([id, text]) => <li><a href={`#${id}`}>{text}</a></li>)}</ol>
+      </nav>
+    </aside>
+    <div class="sheet prose">
+      <h1>{t(lang, 'nav.reference')}</h1>
+      <p class="lead">{zh ? <>第一次装，先看<a href={href(lang, 'install/#site')}>安装</a>。这里是全部选项和接口，要用哪个查哪个。</> : <>First time? Start with <a href={href(lang, 'install/#site')}>Install</a>. This is every option and call, to look up as you need them.</>}</p>
+      <details class="doc-mobile-nav">
+        <summary>{onThisPage}</summary>
+        <ul>{toc.map(([id, text]) => <li><a href={`#${id}`}>{text}</a></li>)}</ul>
+      </details>
+
+      <Integration />
+
       <h2 id="options">{title('options')}</h2>
       <p>{zh ? <>传给 <code>createPawge(options)</code>。单标签脚本用<a href={attributes}><code>data-*</code> 属性</a>写其中的一部分。不合法的值回到默认值。</> : <>Passed to <code>createPawge(options)</code>. The script tag sets some of these through its <a href={attributes}><code>data-*</code> attributes</a>. Invalid values fall back to the default.</>}</p>
       <RefTable lang={lang} rows={OPTIONS} caption={title('options')} showDefault />
@@ -76,6 +95,10 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
       <h2 id="errors">{title('errors')}</h2>
       <p>{zh ? '经 ' : 'Reported through the '}<code>error</code>{zh ? ' 事件发出。recoverable 表示宠物和页面都还好好的，你可以重试或忽略。' : ' event. recoverable means the pets and the page are fine; retry or ignore as you wish.'}</p>
       <RefTable lang={lang} rows={ERRORS} caption={title('errors')} typeLabel={zh ? '性质' : 'Kind'} />
-
-      <Integration />
-</DocShell>
+    </div>
+  </div>
+  <script>
+    import { followReader } from '../../../../scripts/toc';
+    followReader();
+  </script>
+</Base>

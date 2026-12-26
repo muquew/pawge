@@ -23,6 +23,8 @@ const STACK_GAP = 26;
 const EDGE = 12;
 /** 子菜单和上一层搭上这么一点：鼠标挪过去的路上不经过空处 */
 const SUBMENU_OVERLAP = 4;
+/** 开着一份子菜单时，鼠标在别的条目上停这么久（毫秒）才换 */
+const SUBMENU_SETTLE_MS = 300;
 /** 描边 1.5px 四周都有；硬投影再往右下多出 2.5px（与 host.ts 的 box-shadow 一致） */
 const RING = 1.5;
 const DROP = 4;
@@ -55,6 +57,8 @@ export class DefaultChrome implements StageChromeProvider {
   #doc: Document | null = null;
   readonly #bubbles = new Map<string, { el: HTMLElement; box: Box; tailX: number; dx: number; optional: boolean; timer: ReturnType<typeof setTimeout> | null; removeTimer: ReturnType<typeof setTimeout> | null }>();
   #menu: { root: HTMLElement; ac: AbortController; restore: Element | null } | null = null;
+  /** 每一层菜单怎么收掉它自己开的那一层 */
+  readonly #closeChildOf = new WeakMap<HTMLElement, () => void>();
 
   mount(hostLayer: HTMLElement): void {
     this.#layer = hostLayer;
@@ -337,20 +341,27 @@ export class DefaultChrome implements StageChromeProvider {
     menu.tabIndex = -1;
     if (parentLabel !== null) menu.setAttribute('aria-label', parentLabel);
     let openChild: { menu: HTMLElement; item: HTMLElement } | null = null;
+    let settling: ReturnType<typeof setTimeout> | undefined;
     const closeChild = (): void => {
+      clearTimeout(settling);
       if (!openChild) return;
       openChild.item.setAttribute('aria-expanded', 'false');
+      // 每一层都是并排放在容器里的：先让它把自己开的那一层收掉，不然孙菜单会孤零零留在页面上
+      this.#closeChildOf.get(openChild.menu)?.();
       openChild.menu.remove();
       openChild = null;
       menu.hidden = false;
     };
+    this.#closeChildOf.set(menu, closeChild);
     // 子菜单放在旁边：右边放不下就放左边，不盖住这一层（盖住了，点“睡觉”就点成了子菜单里的条目）。
     // 两边都放不下（手机）就换到原地，顶上一条返回；只在点下去时才换，鼠标路过不换
     const openSub = (item: HTMLElement, action: ContextMenuAction, how: 'hover' | 'press' | 'key'): void => {
+      clearTimeout(settling);
       if (openChild?.item === item) return;
       closeChild();
       const sub = this.#buildMenu(doc, container, action.children ?? [], theme, signal, item, action.label);
       container.append(sub);
+      sub.addEventListener('pointerenter', () => { clearTimeout(settling); }, { signal });
       const W = this.#layer?.offsetWidth ?? 0;
       const at = { x: menu.offsetLeft, y: menu.offsetTop };
       const right = at.x + menu.offsetWidth - SUBMENU_OVERLAP;
@@ -454,8 +465,15 @@ export class DefaultChrome implements StageChromeProvider {
         // 手指没有“路过”：碰到就等于按下，子菜单这时冒出来，抬手就点在了它上面。等抬手的那一下（click）再开
         if (e.pointerType === 'touch') return;
         item.focus({ preventScroll: true });
-        if (hasChildren) openSub(item, action, 'hover');
-        else closeChild();
+        clearTimeout(settling);
+        const settle = (): void => {
+          if (signal.aborted) return;
+          if (hasChildren) openSub(item, action, 'hover');
+          else closeChild();
+        };
+        // 斜着移向旁边的子菜单，一路会蹭过这一层别的条目：停住了才算换，不然子菜单当场关掉，或者换成另一份，点下去改的是别的设置
+        if (openChild && openChild.item !== item) settling = setTimeout(settle, SUBMENU_SETTLE_MS);
+        else settle();
       }, { signal });
       item.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ' || (e.key === 'ArrowRight' && hasChildren)) {

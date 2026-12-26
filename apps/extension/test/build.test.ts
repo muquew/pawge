@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { FORBIDDEN_PERMISSIONS, LOCALE_MESSAGES, manifestFor, PERMISSIONS, TARGETS } from '../build/manifest.mjs';
 import { webOrigins } from '../src/background/registration.js';
-import { PET_CATALOG } from '../src/shared/catalog.js';
 import { POPUP_MESSAGES } from '../src/shared/i18n.js';
-import { OFFICIAL_PET_NAMES } from '../src/shared/settings.js';
-import { createBookmark, BOOKMARK_LOCALES } from '@pawge/pet-bookmark';
-import { createChameleon, CHAMELEON_LOCALES } from '@pawge/pet-chameleon';
+import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 
 describe('三目标清单：权限最小化（蓝图 7.7 第 1、3 条）', () => {
   it.each(TARGETS)('%s：只有 storage / scripting / activeTab，主机权限按需，不声明内容脚本', (target) => {
@@ -43,23 +40,13 @@ describe('三目标清单：权限最小化（蓝图 7.7 第 1、3 条）', () =
   });
 });
 
-describe('Popup 目录与文案', () => {
-  const pets = { bookmark: createBookmark(), chameleon: createChameleon() };
-  const locales = { bookmark: BOOKMARK_LOCALES, chameleon: CHAMELEON_LOCALES };
-
-  it.each(OFFICIAL_PET_NAMES)('%s：方案、默认方案与记忆版本和宠物包一致；显示名取宠物词典', (name) => {
-    const pet = pets[name];
-    expect(PET_CATALOG[name].variants).toEqual((pet.variants ?? []).map((v) => v.id));
-    expect(PET_CATALOG[name].defaultVariant).toBe(pet.activeVariant);
-    expect(PET_CATALOG[name].schemaVersion).toBe(pet.meta.schemaVersion);
-    const dict = locales[name];
-    expect(POPUP_MESSAGES.zh[`pet.${name}`]).toBe(dict['zh']?.['pet.name']);
-    expect(POPUP_MESSAGES.en[`pet.${name}`]).toBe(dict['en']?.['pet.name']);
+describe('Popup 文案与小像', () => {
+  it('Popup 中英文案键集合一致', () => {
+    expect(Object.keys(POPUP_MESSAGES.zh).sort()).toEqual(Object.keys(POPUP_MESSAGES.en).sort());
   });
 
-  it('Popup 中英文案键集合一致，美术方案都有名字', () => {
-    expect(Object.keys(POPUP_MESSAGES.zh).sort()).toEqual(Object.keys(POPUP_MESSAGES.en).sort());
-    for (const entry of Object.values(PET_CATALOG)) for (const v of entry.variants) expect(Object.keys(POPUP_MESSAGES.zh)).toContain(`variant.${v}`);
+  it('每只官方宠物在小窗里有一张小像', () => {
+    expect(Object.keys(import.meta.glob('../src/popup/pets/*.png')).sort()).toEqual(OFFICIAL_PET_NAMES.map((name) => `../src/popup/pets/${name}.png`).sort());
   });
 });
 

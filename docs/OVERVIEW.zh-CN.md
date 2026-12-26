@@ -71,7 +71,7 @@ pnpm studio
   <img alt="Pet Studio：两只官方宠物在拓扑试验场上，右侧面板列出宠物、调试叠加、模拟器与技能检视。" src="../.github/assets/studio.png" width="800">
 </p>
 
-详见[宠物创作指南](../apps/site/src/content/zh/create.md)。
+详见[宠物创作指南](CREATE_A_PET.zh-CN.md)。
 
 ## 工作原理
 

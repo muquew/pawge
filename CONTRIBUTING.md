@@ -47,7 +47,7 @@ These are checked in CI, so a pull request that breaks them cannot merge.
 
 ## Making a pet
 
-Start with `pnpm create pawge-pet my-pet` and read the [pet creation guide](apps/site/src/content/en/create.md). Your pet should pass every suite in `@pawge/testkit`.
+Start with `pnpm create pawge-pet my-pet` and read the [pet creation guide](docs/CREATE_A_PET.md). Your pet should pass every suite in `@pawge/testkit`.
 
 ## Code of conduct
 

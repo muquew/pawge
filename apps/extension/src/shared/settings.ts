@@ -3,13 +3,11 @@
  * 站点规则只含用户在 Popup 中主动添加的主机名，从不自动记录浏览过的站点，也不进入宠物记忆（第 11.3 节）。
  */
 import type { DomEffectsPolicy, SkillFrequency } from '@pawge/contracts';
+import { OFFICIAL_PET_NAMES, type OfficialPetName } from '@pawge/sdk/cards';
 
 export const SETTINGS_KEY = 'settings';
 /** 仅本次会话关闭的主机名（storage.session，浏览器关闭即清空） */
 export const SESSION_OFF_KEY = 'sessionOff';
-
-export const OFFICIAL_PET_NAMES = ['bookmark', 'chameleon'] as const;
-export type OfficialPetName = (typeof OFFICIAL_PET_NAMES)[number];
 
 const FREQUENCIES: ReadonlyArray<SkillFrequency> = ['off', 'rare', 'normal', 'lively'];
 const POLICIES: ReadonlyArray<DomEffectsPolicy> = ['full', 'composite-only', 'overlay-only', 'off'];
@@ -42,7 +40,7 @@ export interface ExtensionSettings {
 
 export const DEFAULT_SETTINGS: ExtensionSettings = Object.freeze<ExtensionSettings>({
   version: 1,
-  pets: ['bookmark'],
+  pets: OFFICIAL_PET_NAMES.slice(0, 1),
   variants: {},
   muted: true,
   skillFrequency: 'normal',

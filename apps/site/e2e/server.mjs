@@ -19,6 +19,7 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.webm': 'video/webm',
   '.mp4': 'video/mp4',
   '.zip': 'application/zip',
@@ -45,8 +46,9 @@ createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const file = await locate(url.pathname);
     if (file === null) {
-      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-      res.end('not found');
+      // GitHub Pages 也是这样：不认识的地址都给 404.html
+      res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP });
+      res.end(await readFile(join(ROOT, '404.html')));
       return;
     }
     const body = await readFile(file);
@@ -54,7 +56,8 @@ createServer((req, res) => {
       'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
       'content-security-policy': CSP,
       'x-content-type-options': 'nosniff',
-      'cache-control': 'no-store',
+      // 带哈希的文件照线上缓存：样式表要是每页都重新下载，Chrome 偶尔会赶不上跨页过渡，还报一条页面错误
+      'cache-control': url.pathname.startsWith('/assets/') ? 'max-age=600' : 'no-store',
     });
     res.end(body);
   })();

@@ -46,11 +46,26 @@ function textNodesOf(el: Element): Text[] {
   const doc = el.ownerDocument;
   const out: Text[] = [];
   const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let parent: Element | null = null;
+  let folded = false;
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const t = n as Text;
-    if (t.length > 0) out.push(t);
+    if (t.length === 0) continue;
+    // 折起来的字（没展开的 <details>、content-visibility: hidden）谁也看不见，浏览器照样报得出行盒
+    if (t.parentElement !== parent) {
+      parent = t.parentElement;
+      folded = isFolded(parent);
+    }
+    if (!folded) out.push(t);
   }
   return out;
+}
+
+/** 老一点的 Safari（17.4 之前）没有 checkVisibility：当作没折。`display: contents` 自己没有盒子，字照样看得见：看它外面那层 */
+function isFolded(el: Element | null): boolean {
+  let box = el;
+  while (box && getComputedStyle(box).display === 'contents') box = box.parentElement;
+  return typeof (box as Partial<Element> | null)?.checkVisibility === 'function' && box?.checkVisibility() === false;
 }
 
 let graphemeSegmenter: Intl.Segmenter | null = null;
@@ -258,7 +273,7 @@ const LINE_GAP_EM = 1.5;
 
 /**
  * 元素里文字的逐行外框（视口坐标，从上到下）：把每个文本节点的行盒按行合并（竖向重叠过半算同一行）。
- * 只读几何，不读文字；看不见的文本节点（零宽、被隐藏）自然没有行盒。最多 64 行。
+ * 只读几何，不读文字；看不见的文本节点（零宽、被隐藏）没有行盒，折起来的在 textNodesOf 里就去掉了。最多 64 行。
  */
 export function textLineRects(el: Element): Rect2D[] {
   const range = el.ownerDocument.createRange();

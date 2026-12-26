@@ -30,6 +30,7 @@ const OUT = [
 /** SVG copies served by apps that cannot reach brand/ at runtime (site public dir, Studio as an npm package) */
 const COPIES = [
   ['brand/pawge-logo.svg', 'apps/site/public/logo.svg'],
+  ['brand/pawge-logo-ink.svg', 'apps/site/public/logo-ink.svg'],
   ['brand/favicon.svg', 'apps/site/public/favicon.svg'],
   ['brand/pawge-logo.svg', 'apps/studio/src/assets/pawge-logo.svg'],
 ];

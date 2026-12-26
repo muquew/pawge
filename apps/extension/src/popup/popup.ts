@@ -5,12 +5,12 @@
  * 宠物不在任何标签页运行时直接读写扩展存储。
  */
 import type { DomEffectsPolicy, PawgeDiagnostics, SkillFrequency } from '@pawge/contracts';
+import { OFFICIAL_PET_CARDS, OFFICIAL_PET_NAMES, type OfficialPetName } from '@pawge/sdk/cards';
 import { createStorage } from '@pawge/storage';
-import { PET_CATALOG } from '../shared/catalog.js';
 import { extApi, type ExtApi } from '../shared/ext-api.js';
-import { popupLocale, translator, type PopupKey } from '../shared/i18n.js';
+import { popupLocale, translator, type PopupKey, type PopupLocale } from '../shared/i18n.js';
 import type { PageStatus, PopupRequest, TabCommand, TabStatusReply } from '../shared/protocol.js';
-import { normalizeHost, OFFICIAL_PET_NAMES, ruleFor, sanitizeSettings, SESSION_OFF_KEY, SETTINGS_KEY, withRule, type ExtensionSettings, type OfficialPetName, type SiteRule } from '../shared/settings.js';
+import { normalizeHost, ruleFor, sanitizeSettings, SESSION_OFF_KEY, SETTINGS_KEY, withRule, type ExtensionSettings, type SiteRule } from '../shared/settings.js';
 import { ExtensionStorageBackend } from '../shared/storage-backend.js';
 
 const ALL_SITES = ['<all_urls>'];
@@ -63,6 +63,7 @@ interface PopupState {
 
 class Popup {
   readonly #api: ExtApi;
+  readonly #locale: PopupLocale;
   readonly #t: (key: PopupKey) => string;
   readonly #root: HTMLElement;
   readonly #s: PopupState;
@@ -71,6 +72,7 @@ class Popup {
     this.#api = api;
     const locale = popupLocale(navigator.language);
     document.documentElement.lang = locale;
+    this.#locale = locale;
     this.#t = translator(locale);
     this.#root = root;
     this.#s = { tabId: null, settings: sanitizeSettings(null), tab: null, allSites: false, sessionOff: [], note: '', confirmClear: null, diagnostics: null, ruleDraft: '', moreOpen: false };
@@ -170,15 +172,16 @@ class Popup {
   #petsSection(): HTMLElement {
     const t = this.#t;
     const st = this.#s.settings;
-    const styled = OFFICIAL_PET_NAMES.filter((name) => PET_CATALOG[name].variants.length > 1);
+    const styled = OFFICIAL_PET_NAMES.filter((name) => OFFICIAL_PET_CARDS[name].variants.length > 1);
     return h('section', { class: 'pets' }, [
       h('h2', {}, [t('section.pets')]),
       h('div', { class: 'pet-grid' }, OFFICIAL_PET_NAMES.map((name) => {
-        // The portrait is the card's background (popup.css), so the bundler packs it with the styles
-        return h('label', { class: `pet pet-${name}` }, [
-          h('span', { class: 'pet-art', 'aria-hidden': 'true' }),
-          h('span', { class: 'pet-name' }, [t(`pet.${name}`)]),
-          h('span', { class: 'pet-line' }, [t(`pet.${name}.line`)]),
+        const card = OFFICIAL_PET_CARDS[name];
+        return h('label', { class: 'pet' }, [
+          // popup/pets/<name>.png, copied as it is by build/build.mjs; two pixels in the file to one on the screen
+          h('span', { class: 'pet-art' }, [h('img', { srcset: `./pets/${name}.png 2x`, alt: '' })]),
+          h('span', { class: 'pet-name' }, [card.name[this.#locale]]),
+          h('span', { class: 'pet-line' }, [card.line[this.#locale]]),
           h('input', { type: 'checkbox', 'data-key': `pet-${name}`, checked: st.pets.includes(name), onchange: (e) => {
             const checked = (e.target as HTMLInputElement).checked;
             const pets = checked ? OFFICIAL_PET_NAMES.filter((n) => n === name || st.pets.includes(n)) : st.pets.filter((n) => n !== name);
@@ -187,13 +190,13 @@ class Popup {
         ]);
       })),
       ...styled.map((name) => {
-        const current = st.variants[name] ?? PET_CATALOG[name].defaultVariant;
+        const current = st.variants[name] ?? OFFICIAL_PET_CARDS[name].defaultVariant;
         return h('div', { class: 'row' }, [
-          h('label', { for: `variant-${name}` }, [`${t(`pet.${name}`)} · ${t('label.variant')}`]),
+          h('label', { for: `variant-${name}` }, [`${OFFICIAL_PET_CARDS[name].name[this.#locale]} · ${t('label.variant')}`]),
           h('select', { id: `variant-${name}`, 'data-key': `variant-${name}`, onchange: (e) => {
             const v = (e.target as HTMLSelectElement).value;
             void this.#save({ ...st, variants: { ...st.variants, [name]: v } });
-          } }, PET_CATALOG[name].variants.map((v) => h('option', { value: v, selected: v === current }, [t(`variant.${v}` as PopupKey)]))),
+          } }, OFFICIAL_PET_CARDS[name].variants.map((v) => h('option', { value: v.id, selected: v.id === current }, [v.name[this.#locale]]))),
         ]);
       }),
     ]);
@@ -294,7 +297,7 @@ class Popup {
           if (f) void this.#import(name, f);
         } });
         return h('div', { class: 'row' }, [
-          h('label', {}, [t(`pet.${name}`)]),
+          h('label', {}, [OFFICIAL_PET_CARDS[name].name[this.#locale]]),
           h('button', { 'data-key': `export-${name}`, onclick: () => void this.#export(name) }, [t('memory.export')]),
           h('button', { 'data-key': `import-${name}`, onclick: () => { file.click(); } }, [t('memory.import')]),
           file,
@@ -345,7 +348,7 @@ class Popup {
   }
 
   #localStore(name: OfficialPetName): ReturnType<ReturnType<typeof createStorage>['scoped']> {
-    return createStorage(new ExtensionStorageBackend(this.#api.storage.local)).scoped(name, PET_CATALOG[name].schemaVersion, null);
+    return createStorage(new ExtensionStorageBackend(this.#api.storage.local)).scoped(name, OFFICIAL_PET_CARDS[name].schemaVersion, null);
   }
 
   async #export(name: OfficialPetName): Promise<void> {

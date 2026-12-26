@@ -29,10 +29,15 @@
   --rule-2: #cfc9bf;
   --mark: #ffe14a;
   --mark-ink: #16130f;
-  --stage: #11100e;
-  --stage-2: #1b1916;
-  --on-stage: #f4f1ea;
-  --on-stage-2: #aaa398;
+  /* the same ink printed twice */
+  --mark-2: #f7cb1f;
+  /* the wall that everything but the home page is pasted on, and what a sheet's shadow does to it */
+  --wall: #e8e5dd;
+  --wall-shade: #cdc8bc;
+  /* what lies under this part of the page */
+  --ground: var(--wall);
+  /* a sheet's outline */
+  --edge: 3px solid var(--ink);
   --focus: #2a5bff;
   --radius: 16px;
   --container: 1240px;
@@ -64,8 +69,9 @@
     --rule: #2a2723;
     --rule-2: #3d3934;
     --mark: #f2d33a;
-    --stage: #000000;
-    --stage-2: #12110f;
+    --mark-2: #e6bb1e;
+    --wall: #1a1814;
+    --wall-shade: #0a0908;
     --focus: #8aa8ff;
     /* on a dark page the offset is a deeper dark, not a bright slab */
     --lift-ink: #000000;
@@ -79,7 +85,7 @@
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--header-h) + 20px); }
 body {
   margin: 0;
-  background: var(--paper);
+  background: var(--ground);
   color: var(--ink);
   font: 17px/1.7 var(--font-text);
   -webkit-font-smoothing: antialiased;
@@ -92,13 +98,16 @@ a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; 
 a:hover { text-decoration-color: currentColor; }
 :focus-visible { outline: 2.5px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
 h1, h2, h3, h4 { margin: 0; color: var(--ink); font-weight: 700; text-wrap: balance; }
-p { margin: 0; text-wrap: pretty; }
+p { margin: 0; }
+p, li, td, .places label > span { text-wrap: pretty; }
 code { font-family: var(--mono); font-size: 0.88em; }
 :not(pre) > code { padding: 0.1em 0.38em; border-radius: 6px; background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); overflow-wrap: anywhere; }
 pre { margin: 0; }
 hr { border: 0; border-top: 1px solid var(--rule); margin: 56px 0; }
 ::selection { background: var(--mark); color: var(--mark-ink); }
 
+/* A sheet that swings on its pin may reach past the edge of a phone for a moment: nothing to scroll to */
+main { overflow-x: clip; }
 .container { width: min(var(--container), 100% - 2 * var(--gutter)); margin-inline: auto; }
 .skip { position: absolute; left: -999px; top: 8px; z-index: 100; padding: 8px 16px; border-radius: 8px; background: var(--ink); color: var(--paper); }
 .skip:focus { left: 8px; }
@@ -107,17 +116,18 @@ hr { border: 0; border-top: 1px solid var(--rule); margin: 56px 0; }
 [hidden] { display: none !important; }
 main { display: block; }
 main:focus { outline: none; }
-noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
+.no-pets { padding: 16px 0; color: var(--ink-2); font-size: 15px; }
 
 /* ───────── type ───────── */
-/* One display line per page: the home headline, a page's h1, the home page's closing line. Everything else is text type. */
+/* Display type: a page's one headline, and the line that opens a page's second half (home: privacy; the pets: care). Everything else is text type. */
 .display,
 .h1,
-.h2 { font-family: var(--font-display); font-weight: 700; font-variation-settings: "opsz" 96; }
+.h2,
+.display-type { font-family: var(--font-display); font-weight: 700; font-variation-settings: "opsz" 96; }
 .display { font-size: clamp(50px, 5.4vw, 80px); line-height: 0.96; letter-spacing: -0.022em; }
 .h1 { font-size: clamp(44px, 6vw, 86px); line-height: 1; letter-spacing: -0.022em; }
 .h2 { font-size: clamp(36px, 4.4vw, 60px); line-height: 1.02; letter-spacing: -0.02em; }
-:lang(zh-CN) :is(.display, .h1, .h2) { font-weight: 400; font-variation-settings: normal; letter-spacing: 0.01em; }
+:lang(zh-CN) :is(.display, .h1, .h2, .display-type) { font-weight: 400; font-variation-settings: normal; letter-spacing: 0.01em; }
 :lang(zh-CN) .display { font-size: clamp(60px, 7.4vw, 112px); line-height: 1.14; }
 :lang(zh-CN) .h1 { line-height: 1.04; }
 :lang(zh-CN) .h2 { line-height: 1.06; }
@@ -128,20 +138,10 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 /* A heading that wraps breaks between its phrases, never inside a word */
 .phrase { display: inline-block; }
 
-/* Highlighter: a slanted marker stroke behind a word (the bookmark's highlight skill, as a brand mark) */
-.hl { position: relative; z-index: 0; white-space: nowrap; }
-.hl::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0.1em -0.08em 0.02em -0.06em;
-  border-radius: 0.06em 0.12em 0.08em 0.14em;
-  background: var(--mark);
-  transform: skewX(-9deg) rotate(-1.3deg);
-}
-:lang(zh-CN) .hl::before { inset: 0.1em -0.04em 0.04em -0.05em; }
-/* 两种配色下同一块位置：荧光笔铺满字身，上面永远是墨色字（深色底上半截荧光笔会让字消失一半） */
-@media (prefers-color-scheme: dark) { .hl { color: var(--mark-ink); } }
+/* ───────── grounds ───────── */
+/* Black on highlighter yellow, by day and by night: printed paper keeps its colours when the light goes */
+.on-mark { --ground: var(--mark); --wall-shade: #f0c722; --paper: #ffffff; --paper-2: #f4f3f0; --ink: #16130f; --ink-2: #2f2a24; --ink-3: #48423b; --rule: #d9bd32; --rule-2: #8a7517; --lift-ink: #16130f; --focus: #2a5bff; color: var(--ink); }
+.on-night { --ground: #16130f; --paper: #16130f; --paper-2: #24201b; --ink: #f6f3ee; --ink-2: #d2cbbf; --ink-3: #a8a194; --rule: #45403a; --rule-2: #6a635a; --focus: #8aa8ff; color: var(--ink); }
 
 /* ───────── buttons ───────── */
 .btn {
@@ -175,20 +175,17 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   top: 0;
   z-index: 50;
   /* 不透明：滚过文字和示例网页时，页头后面不透出能看清的影子 */
-  background: var(--paper);
-  border-bottom: 1px solid transparent;
+  background: var(--ground);
 }
-.site-header::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: var(--rule); }
 .header-row { display: flex; align-items: center; gap: 28px; height: var(--header-h); }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font: 750 23px/1 var(--font-ui); font-family: "Bricolage Grotesque", system-ui, sans-serif; letter-spacing: -0.025em; text-decoration: none; }
 .brand img { width: 30px; height: 30px; border-radius: 8px; }
 .site-nav ul { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .site-nav a { display: block; padding: 8px 12px; border-radius: 999px; color: var(--ink-2); font: 600 15.5px/1 var(--font-ui); text-decoration: none; }
-.site-nav a:hover { color: var(--ink); background: var(--paper-2); }
-.site-nav a[aria-current="page"] { color: var(--ink); background: var(--paper-2); }
+.site-nav a:is(:hover, [aria-current="page"]) { color: var(--ink); background: var(--wall-shade); }
 .header-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .lang-switch, .gh-link { display: inline-flex; align-items: center; height: 38px; padding: 0 12px; border-radius: 999px; color: var(--ink-2); font: 600 15px/1 var(--font-ui); text-decoration: none; }
-.lang-switch:hover, .gh-link:hover { color: var(--ink); background: var(--paper-2); }
+.lang-switch:hover, .gh-link:hover { color: var(--ink); background: var(--wall-shade); }
 .gh-link svg { width: 20px; height: 20px; fill: currentColor; }
 .mobile-menu { display: none; position: relative; }
 .mobile-menu summary { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 999px; list-style: none; cursor: pointer; }
@@ -205,39 +202,64 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 }
 
 /* ───────── shared pieces ───────── */
-/* The title over a quiet row, with one link at its end */
-.quiet-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; padding-bottom: 16px; border-bottom: 1px solid var(--rule-2); }
-.quiet-head h2 { font: 700 22px/1.4 var(--font-text); }
-.quiet-head a { font-size: 15px; color: var(--ink-2); }
-/* Four short facts side by side */
-.fours { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; margin: 22px 0 0; }
-.fours dt { font: 700 18px/1.4 var(--font-text); }
-.fours dd { margin: 4px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.6; text-wrap: pretty; }
-@media (max-width: 900px) { .fours { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } }
-
-/* Tabs without a script: radio buttons, each shows its panel. Where :has() is missing every panel shows */
-.tabs { display: flex; flex-wrap: wrap; gap: 4px; width: max-content; max-width: 100%; min-width: 0; margin: 0 0 24px; padding: 4px; border: 0; border-radius: 999px; background: var(--paper-2); }
+/* Choices without a script: radio buttons, each shows its panel. Where :has() is missing every panel shows */
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; width: max-content; max-width: 100%; min-width: 0; margin: 0 0 24px; padding: 0; border: 0; }
+.tabs legend { padding: 0 0 12px; font: 700 22px/1.4 var(--font-text); }
 .tabs label { position: relative; }
 .tabs input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.tabs span { display: block; padding: 10px 18px; border-radius: 999px; color: var(--ink-2); font: 600 15px/1.3 var(--font-ui); white-space: nowrap; }
-.tabs input:checked + span { background: var(--paper); box-shadow: 0 0 0 1.5px var(--rule-2); color: var(--ink); }
+.tabs span { display: block; padding: 10px 18px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--rule-2); color: var(--ink-2); font: 600 15px/1.3 var(--font-ui); white-space: nowrap; transition: background 0.2s, box-shadow 0.2s; }
+.tabs label:hover span { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.tabs input:checked + span { background: var(--mark); box-shadow: inset 0 0 0 2px #16130f; color: var(--mark-ink); }
 .tabs input:focus-visible + span { outline: 2.5px solid var(--focus); outline-offset: 2px; }
 .panel + .panel { margin-top: 40px; }
-/* A link to one tab (docs/start/#npm) shows the title and the tabs too, not just the panel under the header */
-.panel[id] { scroll-margin-top: 280px; }
 @supports selector(:has(*)) {
   .panel { display: none; }
   .panel + .panel { margin-top: 0; }
-  .pick:has([value="chromium"]:checked) [data-for="chromium"],
-  .pick:has([value="firefox"]:checked) [data-for="firefox"],
-  .pick:has([value="safari"]:checked) [data-for="safari"],
-  .pick:has([value="script"]:checked) [data-for="script"],
-  .pick:has([value="npm"]:checked) [data-for="npm"],
-  .pick:has([value="react"]:checked) [data-for="react"],
-  .pick:has([value="vue"]:checked) [data-for="vue"],
-  .pick:has([value="svelte"]:checked) [data-for="svelte"] { display: block; }
+  .pick:has([value="browser"]:checked) > [data-for="browser"],
+  .pick:has([value="site"]:checked) > [data-for="site"],
+  .pick:has([value="chromium"]:checked) > [data-for="chromium"],
+  .pick:has([value="firefox"]:checked) > [data-for="firefox"],
+  .pick:has([value="safari"]:checked) > [data-for="safari"],
+  .pick:has([value="script"]:checked) > [data-for="script"],
+  .pick:has([value="npm"]:checked) > [data-for="npm"],
+  .pick:has([value="react"]:checked) > [data-for="react"],
+  .pick:has([value="vue"]:checked) > [data-for="vue"],
+  .pick:has([value="svelte"]:checked) > [data-for="svelte"] { display: block; }
 }
 @media (max-width: 760px) { .tabs span { padding: 9px 13px; } }
+
+/* Two columns of short text: what you do, what happens */
+.pairs { width: 100%; border-collapse: collapse; border-top: 1px solid var(--rule-2); }
+.pairs :is(th, td) { padding: 13px 0; border-bottom: 1px solid var(--rule); font-size: 16px; line-height: 1.6; text-align: left; vertical-align: top; }
+.pairs th { width: 40%; padding-right: 24px; font-weight: 650; word-break: auto-phrase; }
+.pairs td { color: var(--ink-2); }
+
+/* A question that keeps its answer folded away: a plus in front, which closes to a minus */
+details > summary { cursor: pointer; }
+.folds { border-top: var(--edge); }
+.folds details { border-bottom: 1px solid var(--rule-2); }
+.folds summary { display: flex; align-items: center; gap: 14px; padding: 16px 0; font-weight: 700; list-style: none; }
+.folds summary::-webkit-details-marker { display: none; }
+@media (hover: hover) { .folds summary:hover { text-decoration: underline 2px; text-underline-offset: 5px; } }
+.folds summary::before { --bar: linear-gradient(var(--ink) 0 0) 50%; content: ""; flex: none; width: 16px; height: 16px; background: var(--bar) / 100% 2.5px no-repeat, var(--bar) / 2.5px 100% no-repeat; transition: background-size 0.3s var(--ease), rotate 0.3s var(--ease); }
+.folds [open] > summary::before { background-size: 100% 2.5px, 2.5px 0; rotate: 180deg; }
+.folds details > :not(summary) { max-width: 40em; margin-left: 30px; color: var(--ink-2); font-size: 16px; }
+.folds details > p + p { margin-top: 12px; }
+.folds details > :last-child { margin-bottom: 24px; }
+.folds h3 { margin: 18px 0 6px; font: 650 16px/1.5 var(--font-text); }
+.folds ul { padding: 0 0 0 1.2em; }
+.folds li { margin: 5px 0; }
+
+/* A drawn line for the pets to stand on */
+.ledge { height: 3px; background: var(--ink); }
+
+/* A sheet of paper on the wall, and a small web page */
+.sheet { min-width: 0; padding: clamp(24px, 3.2vw, 44px); border: var(--edge); background: var(--paper); box-shadow: 8px 8px 0 var(--lift-ink); }
+.window { min-width: 0; border: var(--edge); border-radius: 18px; background: var(--paper); box-shadow: 8px 8px 0 var(--stage, var(--lift-ink)); }
+.window-bar { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-bottom: var(--edge); }
+.window-bar .now { margin-inline: auto 0; padding: 4px 9px; background: #16130f; color: #fff; font: 700 15px/1.2 var(--font-text); }
+.window-bar .now:empty { display: none; }
+.window-bar i { width: 12px; height: 12px; border: 2.5px solid var(--ink); border-radius: 50%; }
 
 /* ───────── code blocks ───────── */
 .code { min-width: 0; border-radius: 14px; background: var(--ink); color: var(--paper); overflow: hidden; }
@@ -247,238 +269,369 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .code code { display: block; width: max-content; min-width: 100%; padding: 10px 16px 16px; background: none; box-shadow: none; color: inherit; user-select: all; -webkit-user-select: all; }
 @media (prefers-color-scheme: dark) { .code { background: var(--paper-3); color: var(--ink); } .code-head { color: var(--ink-3); } }
 
-/* ───────── the sample page: a small web page in grey, so the pets are the only colour on it ───────── */
-.window { min-width: 0; border-radius: 18px; background: var(--paper); box-shadow: 0 0 0 1.5px var(--rule-2); }
-.window-bar { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px; border-bottom: 1px solid var(--rule-2); border-radius: 18px 18px 0 0; background: var(--paper-2); }
-.window-bar i, .shot-bar i { width: 9px; height: 9px; border-radius: 50%; background: var(--rule-2); }
-.specimen { display: grid; grid-template-columns: 1.3fr 1fr; gap: clamp(24px, 3vw, 44px); padding: 32px 38px 36px; }
-.sp-title { font: 700 24px/1.3 var(--font-text); color: var(--ink-2); }
-.sp-text { margin-top: 10px; color: var(--ink-3); font-size: 16px; }
-.sp-actions { display: flex; gap: 10px; margin-top: 16px; }
-.sp-actions button { height: 42px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--paper-2); color: var(--ink-2); font: 600 15px/1 var(--font-ui); cursor: pointer; }
-.sp-code { width: max-content; max-width: 100%; margin-top: 104px; padding: 14px 18px; border-radius: 12px; background: var(--paper-2); color: var(--ink-3); font: 14px/1.6 var(--mono); overflow: hidden; }
-.sp-code code { font-size: inherit; }
-.sp-note { width: max-content; margin-top: 88px; padding: 14px 18px 16px; border-radius: 4px 4px 14px 4px; background: color-mix(in srgb, var(--mark) 42%, #fff); color: var(--mark-ink); font: 600 16px/1.3 var(--font-text); transform: rotate(-1.6deg); }
-/* The pets perform on the card and stand on it: a pet's height of clear paper above */
-.sp-card { align-self: end; margin-top: 104px; padding: 22px; border-radius: var(--radius); background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule); }
-.sp-card h3 { font: 700 16px/1.3 var(--font-ui); color: var(--ink-2); }
-.sp-card p { margin-top: 8px; color: var(--ink-3); font-size: 15px; line-height: 1.6; }
-@media (max-width: 760px) {
-  .specimen { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 22px 20px 26px; }
-}
-
-/* ───────── home ───────── */
-/* The headline, one button, and the pets on the page beside it */
-.hero { display: grid; padding-top: clamp(24px, 2.6vw, 44px); }
+/* ───────── home: one field of highlighter yellow, and lying on it a web page the pets stand on ───────── */
+.home { --ground: var(--mark); }
+.home main { position: relative; isolation: isolate; }
+/* Three strokes of the marker colour the first screen in: what is left of the plain paper runs off it */
+.wash { position: absolute; z-index: -1; inset: 0 0 auto; display: grid; height: calc(100svh - var(--header-h)); overflow: clip; }
+.wash i { margin: -1px -12%; background: var(--unwashed); transform: skewX(-9deg) scaleX(0); transform-origin: right; }
+.wash i:nth-child(2) { transform-origin: left; }
+.home { --unwashed: #ffffff; }
+@media (prefers-color-scheme: dark) { .home { --unwashed: #d0ae1f; } }
+/* The headline fills the window without filling it up: its longer line (4.05em in Chinese, 5.65em in English) is as wide as
+   the page, and in a low window its size goes by the height, so that the button is on the first screen too */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr); padding-top: clamp(16px, 2.4vw, 36px); }
+.hero .display { font-size: clamp(44px, min((100vw - 2 * var(--gutter)) / 5.7, 22svh), 200px); line-height: 0.92; }
+:lang(zh-CN) .hero .display { font-size: clamp(56px, min((100vw - 2 * var(--gutter)) / 4.06, 25svh), 210px); line-height: 1.12; }
 .hero .line { display: block; }
-.hero-copy { display: grid; gap: 22px; justify-items: start; padding-top: 24px; }
-.hero-copy .lead { max-width: 24em; }
-:lang(zh-CN) .hero-copy .lead { max-width: 16.4em; }
-.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
-.hero-actions .btn { height: 58px; padding: 0 32px; font-size: 18px; }
-/* The pets stand on the window's top edge: their height, bubble included, stays clear of the copy above */
-.hero-stage { min-width: 0; margin-top: 132px; }
-.hero-stage > .text-link { display: block; width: max-content; margin: 14px 0 0 2px; }
+/* The comma hangs over the patch below it; in English the patch hangs down, and the line below lies over that */
+:lang(zh-CN) .hero .line:first-child, :lang(en) .hero .line:last-child { position: relative; z-index: 1; }
+/* The display face leans: large, it seems to start late, so it starts a little early */
+:lang(zh-CN) .hero .line { margin-left: -0.05em; }
+/* A patch of the page left white under the word */
+.hl { position: relative; z-index: 0; }
+.hl::before { content: ""; position: absolute; z-index: -1; inset: 0.1em -0.05em 0.02em -0.03em; border-radius: 0.1em; background: #fff; transform: skewX(-9deg) rotate(-1.3deg); transform-origin: left; }
+:lang(en) .hl::before { inset: 0.04em -0.09em -0.16em; }
+.hero-copy { display: grid; justify-items: start; gap: 22px; padding-top: 24px; }
+.hero-copy .lead { color: inherit; font-size: clamp(19px, 1.7vw, 24px); font-weight: 600; text-wrap: pretty; }
+.hero-copy .btn { height: 60px; padding: 0 34px; font-size: 19px; }
+.hero-copy small { font-size: 15px; }
+.page { width: min(1360px, 100% - 2 * clamp(12px, 2.6vw, 40px)); margin: 116px auto 0; border-color: var(--mark-ink); border-radius: 24px; }
+.page .window-bar { height: 46px; padding: 0 22px; }
+.page-body { overflow-x: clip; padding: clamp(24px, 3vw, 40px) clamp(18px, 4.4vw, 68px) clamp(56px, 6vw, 88px); }
+.page-hint { color: var(--ink-2); font-size: 18px; }
+.page-hint b { display: block; color: var(--ink); font-size: clamp(22px, 2.1vw, 30px); line-height: 1.5; }
+.page-hint .text-link { margin-left: 0.6em; font-size: inherit; white-space: nowrap; }
+/* Wide or lying down: what it is, beside the headline */
+@media (min-width: 1081px), (min-width: 560px) and (orientation: landscape) {
+  .hero { grid-template-columns: minmax(0, max-content) minmax(11rem, 1fr); column-gap: clamp(24px, 3.4vw, 52px); }
+  .hero .display { font-size: clamp(44px, min(9vw, 26svh), 152px); }
+  :lang(zh-CN) .hero .display { font-size: clamp(56px, min(13.2vw, 28svh), 228px); }
+  .hero-copy { align-content: start; padding-top: clamp(10px, 4svh, 34px); }
+  .page { margin-top: 74px; }
+}
 @media (min-width: 1081px) {
-  .hero { grid-template: auto 1fr / calc(50% - 42px) minmax(0, 1fr); column-gap: 56px; padding-top: 34px; }
-  .hero .display { font-size: clamp(78px, 7.4vw, 108px); line-height: 1; }
-  :lang(zh-CN) .hero .display { font-size: clamp(100px, 10vw, 144px); line-height: 1.15; }
-  .hero .line { white-space: nowrap; }
-  .hero-copy { align-content: start; gap: 26px; padding-top: 30px; }
-  .hero-stage { grid-area: 1 / 2 / 3 / 3; margin-top: 176px; }
-  .home .specimen { grid-template-columns: 1.12fr 1fr; gap: 30px; padding: 28px 32px 32px; }
+  .hero { grid-template-columns: minmax(0, max-content) minmax(16rem, 1fr); }
+  .hero .display { font-size: min(10.6vw, 24svh, 152px); }
+  :lang(zh-CN) .hero .display { font-size: min(16vw, 28svh, 228px); }
 }
-/* One column on a tablet: the headline still leads */
-@media (min-width: 761px) and (max-width: 1080px) {
-  .hero .display { font-size: 10.4vw; }
-  :lang(zh-CN) .hero .display { font-size: 13.6vw; }
-}
-@media (max-width: 760px) {
-  .hero-actions .btn { height: 54px; padding: 0 26px; font-size: 17px; }
-}
-.manners { padding-top: clamp(56px, 6vw, 88px); }
-
-/* The page's only dark block goes around the thing to do */
-.finale { margin: clamp(64px, 7.4vw, 108px) clamp(10px, 1.6vw, 24px) 0; padding-block: clamp(56px, 6vw, 88px); border-radius: clamp(22px, 2.4vw, 36px); background: var(--stage); color: var(--on-stage); }
-.finale-grid { display: grid; grid-template-columns: calc(50% - 42px) minmax(0, 1fr); gap: 56px; align-items: center; }
-.finale-grid > * { min-width: 0; }
-.finale-copy { display: grid; gap: 24px; justify-items: start; }
-.finale .h2 { color: var(--on-stage); }
-.finale a { color: var(--on-stage); text-decoration-color: color-mix(in srgb, var(--on-stage) 30%, transparent); }
-.finale a:hover { text-decoration-color: currentColor; }
-.finale .steps-link { font: 650 17px/1.4 var(--font-ui); text-decoration-color: var(--mark); text-decoration-thickness: 2px; text-underline-offset: 0.35em; }
-.finale .code { background: var(--stage-2); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.2); color: var(--on-stage); }
-.finale .code-head { padding: 16px 22px 0; color: var(--on-stage-2); }
-.finale .code pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; }
-.finale .code code { width: auto; padding: 14px 22px 24px; font-size: 1em; }
-.finale-code ul { display: grid; gap: 8px; margin: 20px 0 0; padding: 0 2px; list-style: none; color: var(--on-stage-2); font-size: 16px; }
-@media (max-width: 1080px) { .finale-grid { grid-template-columns: minmax(0, 1fr); gap: clamp(36px, 5vw, 80px); } }
-/* One attribute to a line, sideways if need be: wrapped inside the address it looked broken */
-@media (max-width: 760px) {
-  .finale .code pre { white-space: pre; font-size: 13px; }
-  .finale .code code { width: max-content; padding-inline: 18px; }
+@media (max-height: 480px) {
+  .hero-copy { gap: 14px; }
+  .hero-copy .lead { font-size: 17px; line-height: 1.45; }
+  .hero-copy .btn { height: 50px; padding: 0 28px; font-size: 17px; }
 }
 
-/* ───────── pet page: the pet's name, one stage, one list ───────── */
-.pet-names { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 48px; padding-top: 56px; }
-.pet-names h1 { font-family: var(--font-display); font-size: clamp(44px, 6vw, 86px); line-height: 1.1; letter-spacing: -0.02em; }
-:lang(zh-CN) .pet-names h1 { font-weight: 400; letter-spacing: 0; }
-.pet-names a { display: inline-flex; align-items: center; gap: 12px; color: var(--ink-2); font: 650 18px/1.3 var(--font-ui); text-underline-offset: 0.3em; }
-.pet-names a:hover { color: var(--ink); }
-.pet-names img.chameleon { image-rendering: pixelated; }
-.pet-main { display: grid; grid-template-columns: minmax(0, 1fr) 384px; gap: 60px; align-items: start; }
-.pet-show { min-width: 0; padding-top: 140px; }
-.pet-does { padding-top: 52px; }
-.pet-does .lead { min-height: 3.2em; margin-bottom: 28px; }
-.pet-does h2 { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 10px; color: var(--ink-3); font: 600 15px/1.4 var(--font-ui); }
-.pet-does h2 span { font-weight: 400; }
-.tricks { position: relative; }
-.tricks ul { margin: 0; padding: 0; border-top: 1px solid var(--rule-2); list-style: none; }
-/* Progress is spoken, not shown: the pet is the show. Why nothing happens is for everyone */
-#trick-status { color: var(--ink-2); font-size: 15px; }
-/* Over the line above the list: the rows stay where they are under the pointer */
-#trick-status[data-shown] { position: absolute; inset: auto 0 100%; padding-bottom: 10px; background: var(--paper); line-height: 1.4; }
-#trick-status:not([data-shown]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.trick { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%; padding: 12px 0; border: 0; border-bottom: 1px solid var(--rule); background: none; color: var(--ink); font: 400 15px/1.4 var(--font-text); text-align: left; cursor: pointer; }
-.trick b { display: inline-flex; align-items: center; gap: 10px; font-size: 17px; white-space: nowrap; }
-.trick b::before { content: ""; border-block: 5px solid transparent; border-left: 8px solid var(--ink-3); }
-.trick span { color: var(--ink-3); }
-.trick:not(:disabled):hover b { text-decoration: underline; text-underline-offset: 0.25em; }
-.trick:not(:disabled):hover b::before { border-left-color: var(--ink); }
+/* Two little films of what any pet does (data/moments.ts), pasted into the page: the headline and one on the left, the other hanging lower on the right */
+.moments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(32px, 4.4vw, 72px); padding-top: clamp(56px, 6vw, 88px); }
+.moments .h2 { grid-area: 1 / 1; font-size: clamp(44px, 6.4vw, 96px); }
+.moments .phrase { display: block; }
+.moment { --tilt: 0deg; margin: 0; }
+.moment:nth-of-type(1) { grid-area: 1 / 2 / span 2; margin-top: 132px; }
+.moment:nth-of-type(2) { grid-area: 2 / 1; margin-top: 116px; }
+.shot { position: relative; overflow: clip; border: var(--edge); border-radius: 18px; box-shadow: 8px 8px 0 var(--lift-ink); }
+.shot :is(img, video) { display: block; width: 100%; height: auto; }
+.shot video { position: absolute; inset: 0; }
+.moment figcaption { max-width: 24em; margin-top: 26px; font: 700 clamp(18px, 1.5vw, 21px)/1.6 var(--font-text); text-wrap: balance; }
+
+/* Privacy closes the page with its eyes shut: one plain answer, the rest folded */
+.privacy { margin-top: 150px; padding-block: clamp(72px, 8vw, 116px) clamp(64px, 7vw, 100px); background: var(--ground); }
+.privacy > .container { display: grid; grid-template-columns: minmax(0, 1fr); gap: 112px; align-items: start; }
+.privacy .h2 { font-size: clamp(48px, 7.2vw, 108px); }
+.privacy .phrase { display: block; }
+.privacy .lead { margin-top: 24px; max-width: 24em; }
+.privacy .folds summary { padding: 19px 0; font-size: 19px; }
+@media (min-width: 1081px) { .privacy > .container { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 64px; } .privacy .folds { margin-top: 24px; } }
+@media (max-width: 760px) {
+  .page-hint .text-link { display: block; width: fit-content; margin: 10px 0 0; }
+  .moments { grid-template-columns: minmax(0, 1fr); }
+  .moment:nth-of-type(n) { grid-area: auto; margin-top: 118px; }
+}
+
+/* A notice in the street: a yellow sheet and, along its foot, the strips you tear off. One of them is the page's black button */
+.street { margin-top: 150px; filter: drop-shadow(8px 8px 0 var(--wall-shade)); }
+.street.on-mark { --wall-shade: #cdc8bc; }
+@media (prefers-color-scheme: dark) { .street.on-mark { --wall-shade: #0a0908; } }
+.bill { position: relative; z-index: 0; padding: clamp(28px, 3.2vw, 44px) clamp(20px, 4.4vw, 60px) clamp(36px, 4vw, 56px); background: var(--mark); }
+.bill::before { content: ""; position: absolute; z-index: -1; inset: auto 0 0; height: 100px; background: var(--mark-2); mask: url("/images/print/halftone.png") 0 100% / 8px 100px repeat-x; }
+.bill .h2 { font-size: clamp(48px, 7vw, 100px); }
+.tear { display: flex; gap: 2px; perspective: 900px; }
+.tear > * { flex: 1; height: 116px; margin-top: -1px; background: var(--mark-2); transform-origin: 50% 0; }
+.tear .taken { background: none; }
+.tear .taken::before { content: ""; display: block; width: 100%; height: 20px; background: var(--mark-2); clip-path: polygon(0 0, 100% 0, 100% 62%, 82% 100%, 60% 70%, 38% 92%, 20% 56%, 0 78%); }
+.tear > .take { display: grid; place-items: center; flex: 0 0 112px; height: 214px; background: var(--mark-ink); color: #fff; font-size: 34px; line-height: 1.04; text-decoration: none; }
+/* One character to a line. Not a vertical writing mode: in Safari this font's characters ran into each other and off to the right */
+.tear > .take span { width: 1em; text-align: center; word-break: break-all; }
+/* On a dark wall the black one would be a hole */
+@media (prefers-color-scheme: dark) { .tear > .take { background: #fff; color: #16130f; } }
+:lang(en) .tear > .take { flex-basis: 152px; height: 196px; padding: 0 16px; line-height: 1.06; }
+:lang(en) .tear > .take span { width: auto; word-break: normal; }
+
+/* ───────── the pets: one notice each on the wall, then the handbook ───────── */
+.notices { display: grid; gap: 140px; padding-top: 40px; }
+.notice { display: grid; grid-template: "head hang" auto "proof hang" 1fr / minmax(0, 0.8fr) minmax(0, 1fr); column-gap: 80px; }
+.notice:nth-child(even) { grid-template: "hang proof" auto / minmax(0, 1fr) minmax(0, 0.8fr); }
+.wall-head { grid-area: head; }
+.wall-head h1 { font-size: clamp(72px, 9.6vw, 140px); }
+/* On one line: broken in two, a word of two letters stood alone */
+:lang(en) .wall-head h1 { font-size: min(9vw, 124px); }
+.wall-head p { margin-top: 14px; }
+.wall-head p + p { margin-top: 8px; }
+.proof { grid-area: proof; align-self: center; position: sticky; bottom: 24px; padding: 116px 0 24px; }
+/* Under the page's headline there is no room to follow the reader in */
+.wall-head ~ .proof { align-self: start; position: static; }
+.hang { --tilt: 1deg; grid-area: hang; position: relative; align-self: start; filter: drop-shadow(8px 8px 0 var(--wall-shade)); }
+.notice:nth-child(even) .hang { --tilt: -1.2deg; }
+/* The pin it swings from */
+.hang::before { content: ""; position: absolute; z-index: 1; left: calc(50% - 11px); top: -5px; width: 22px; height: 22px; border-radius: 50%; background: var(--mark); box-shadow: 0 0 0 2.5px var(--mark-ink), 3px 3px 0 2.5px var(--mark-ink); }
+.poster { --focus: #16130f; container-type: inline-size; background: var(--paper-ink); color: #16130f; transform: rotate(var(--tilt)); transform-origin: 50% 6px; will-change: transform; transition: transform 0.5s var(--ease); }
+/* Its measures come from data/pets.ts (posterLayout): the size of the name, how much of the width the picture takes, and where it goes */
+.plate { position: relative; z-index: 0; padding: 6cqi 5cqi var(--under); background: var(--top); font-size: min(var(--size) * 1cqi, var(--size) * 1svh); }
+/* A pixel past the plate: where the two met, a tilted sheet showed a hairline of the plate's colour */
+.plate::after { content: ""; position: absolute; z-index: -1; inset: auto 0 -1px; height: 26cqi; background: var(--paper-ink); mask: url("/images/print/halftone.png") 0 100% / 2.08cqi 26cqi repeat-x; }
+.name { color: inherit; font-size: 1em; line-height: 1.02; overflow-wrap: anywhere; text-shadow: 0.022em 0.018em 0 var(--paper-ink); }
+.name span { display: block; }
+/* Large letters with the specks a roller leaves; only once the specks are here (scripts/motion.ts), or there'd be no letters */
+[data-inked] :is(.name, .bill .phrase) { mask: url("/images/print/ink.png") 0 0 / 256px; }
+.pixels { image-rendering: pixelated; }
+.portrait { position: absolute; right: 5cqi; bottom: calc(-1 * var(--drop)); width: var(--share); height: auto; }
+/* Standing on the last line of its own name */
+.portrait[data-on="letters"] { right: 3cqi; bottom: calc(4cqi + 0.95em + var(--up) * 1.02em); }
+.plate:has([data-on="letters"]) { padding-top: max(6cqi, 0.95em + var(--up) * 1.02em + var(--tall) + 5cqi - var(--lines) * 1.02em); }
+/* A corner folded down, for paper; stepped corners, for pixels */
+.poster[data-print="halftone"] { --fold: min(64px, 16vw); clip-path: polygon(0 0, calc(100% - var(--fold)) 0, 100% var(--fold), 100% 100%, 0 100%); }
+/* The name keeps off the fold, also when a reader has set their own letter spacing */
+.poster[data-print="halftone"] .name::before { content: ""; float: right; width: calc(var(--fold) - 5cqi); height: calc(var(--fold) - 6cqi); }
+.poster[data-print="halftone"]::after { content: ""; position: absolute; right: 0; top: 0; width: var(--fold); height: var(--fold); background: var(--paper-ink); box-shadow: -4px 4px 0 rgb(0 0 0 / 0.16); }
+.poster[data-print="dither"] { clip-path: polygon(0 24px, 8px 24px, 8px 8px, 24px 8px, 24px 0, calc(100% - 24px) 0, calc(100% - 24px) 8px, calc(100% - 8px) 8px, calc(100% - 8px) 24px, 100% 24px, 100% calc(100% - 24px), calc(100% - 8px) calc(100% - 24px), calc(100% - 8px) calc(100% - 8px), calc(100% - 24px) calc(100% - 8px), calc(100% - 24px) 100%, 24px 100%, 24px calc(100% - 8px), 8px calc(100% - 8px), 8px calc(100% - 24px), 0 calc(100% - 24px)); }
+.poster[data-print="dither"] .plate::after { height: 160px; mask: url("/images/print/dither.png") 0 100% / 32px 160px repeat-x; }
+@container (max-width: 480px) { .poster[data-print="dither"] .plate::after { height: 100px; mask-size: 20px 100px; } }
+/* The sheet hangs a little crooked; what there is to read on it is straight */
+.tell { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 3cqi 6cqi 6.5cqi; font-size: 18px; line-height: 1.6; transform: rotate(calc(-1 * var(--tilt))); }
+.seeks { margin-bottom: 6px; font-size: min(7.4cqi, 7svh); line-height: 1.12; text-wrap: balance; }
+/* What the picture hangs beside: the paragraphs under it take the whole width */
+.poster:has([data-on="floor"]) .seeks { min-height: calc(var(--drop) - 4cqi); max-width: 52cqi; }
+/* The few words that make a pet perform: marked in yellow; black while it performs, and the marker stays on what
+   has been seen. The padding is for fingers */
+.trick { --stroke: linear-gradient(var(--mark), var(--mark)); display: inline-block; padding: 7px 0; margin: -7px 0; border: 0; border-radius: 0; background: var(--stroke) 0 100% / 100% 44% no-repeat content-box; color: inherit; font: inherit; font-weight: 750; text-align: left; cursor: pointer; transition: background-size 0.2s var(--ease), color 0.15s; }
+.trick:not(:disabled):is(:hover, [data-done]) { background-size: 100% 100%; }
+.trick:not(:disabled)[aria-busy="true"] { --stroke: linear-gradient(#16130f, #16130f); background-size: 100% 100%; color: #fff; transition: none; }
 .trick:disabled { cursor: default; }
-/* Lit from the press to the end of the trick: the pet may still be loading, or on its way over */
-.trick[aria-busy="true"] { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 3px no-repeat; }
-/* Catching the cursor needs a cursor: on a touch screen there is none */
-@media (hover: none) { .tricks li:has([data-skill="cursor-catch"]) { display: none; } }
-.take { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: 30px; }
-.take .btn { height: 54px; padding: 0 28px; font-size: 17px; }
-.pet-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 32px; margin: 40px 0 72px; color: var(--ink-3); font-size: 15px; }
-.pet-foot a { margin-left: auto; color: var(--ink-2); }
-@media (min-width: 1081px) {
-  .pet-page .specimen { grid-template-columns: 1.25fr 1fr; gap: 34px; padding: 28px 34px 30px; }
-  /* The chameleon hangs under the card: the room goes below it */
-  .chameleon .sp-card { align-self: start; margin-top: 104px; }
-  /* It performs on the note, right under the buttons: room for its line above its head */
-  .chameleon .sp-note { margin-top: 124px; }
-}
-/* One column: the stage and the strip of tricks share one screen, so a press is always seen */
+.trick-word { white-space: nowrap; }
+/* Progress is spoken, not shown: the pet is the show. Why nothing happens is for everyone */
+#trick-status[data-shown] { position: fixed; z-index: 60; inset: auto 0 28px; width: max-content; max-width: calc(100% - 32px); margin-inline: auto; padding: 12px 18px; border: var(--edge); border-radius: 12px; background: var(--paper); font-size: 16px; }
+#trick-status:not([data-shown]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The sample page is in grey, so the pets are the only colour on it. While its pet performs it is a stage, in that pet's colour */
+.proof .window { transition: box-shadow 0.3s var(--ease); }
+.notice:has(.trick[aria-busy="true"]) .window { --stage: var(--top); box-shadow: 14px 14px 0 var(--stage); }
+.specimen { display: grid; grid-template-rows: auto 1fr; justify-items: start; min-height: 344px; padding: 24px 28px 30px; }
+.sp-title { font: 750 28px/1.3 var(--font-text); }
+/* Broken early: a stamp goes in the blank after the last word */
+.sp-text { max-width: 20em; margin-top: 8px; text-wrap: balance; color: var(--ink-3); font-size: 16px; }
+/* The pets perform on the card and the note, and stand on them: clear paper above, for a pet and what it says */
+.sp-card { width: min(100%, 304px); margin-top: 150px; padding: 16px 18px; border: 2px solid var(--ink); border-radius: 12px; background: var(--paper-2); }
+.sp-card p { color: var(--ink-2); font-size: 15px; line-height: 1.6; }
+.sp-card b { color: var(--ink); font-size: 16px; }
+.sp-note { max-width: 100%; margin-top: 150px; padding: 20px 26px 22px; border: 2px solid var(--mark-ink); background: var(--mark); color: var(--mark-ink); font: 700 17px/1.3 var(--font-text); }
+
+/* The handbook that comes with it: what to try out on it, and a few sheets of small print */
+/* Led to from elsewhere, it stops a little further down than most: just above, the black strip hangs */
+.care { padding-top: 150px; scroll-margin-top: -32px; }
+.leaflet { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 0 3px 3px; background: var(--ink); box-shadow: 8px 8px 0 var(--lift-ink); }
+/* Between the two sheets there is room for a pet to stand */
+.leaflet + .ledge { margin-top: 140px; }
+.cell { position: relative; z-index: 0; padding: 14px 22px 24px; background: var(--paper); }
+.cell::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--mark); clip-path: inset(0 100% 0 0); }
+.cell.title { display: grid; grid-column: span 2; align-content: end; padding: 24px 32px 28px; }
+.care h2 { font-size: clamp(72px, min(11vw, 17svh), 160px); line-height: 1; }
+.cell.title p { max-width: 26em; margin-top: 12px; color: var(--ink-2); font-size: 18px; }
+.cell h3 { font: 750 20px/1.4 var(--font-text); }
+/* A finger can't do everything a mouse can, nor the other way round */
+@media (hover: none) { .by-mouse { display: none; } .cell[data-try="pet"] .stamp { right: auto; left: 14px; rotate: -18deg; } }
+@media not (hover: none) { .by-touch { display: none; } }
+.cell h3 + p { margin-top: 4px; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
+.stamp { position: absolute; right: 14px; top: 14px; visibility: hidden; padding: 6px 10px 4px; border: 3px solid; border-radius: 8px; font-size: 26px; line-height: 1; transform: rotate(9deg); }
+.cell[data-done] { --ink: var(--mark-ink); --ink-2: var(--mark-ink); --paper: #fff; --trace: #fff; color: var(--mark-ink); }
+.cell[data-done]::before { clip-path: inset(0); }
+.cell[data-done] .stamp { visibility: visible; }
+/* What your hand does and what it does, in a few lines; the disc says “it”, so the drawings go for any pet */
+.gesture { display: block; width: 100%; max-height: 170px; fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.gesture text { fill: var(--ink); stroke: none; font: 700 20px/1 var(--font-text); text-anchor: middle; }
+:lang(en) .gesture text { font-size: 14px; }
+.gesture :is(.it circle, .pointer, .item rect) { fill: var(--paper); }
+.trace { stroke: var(--trace, var(--mark)); stroke-width: 7; }
+.rings { stroke-width: 2; opacity: 0.5; }
+
+.sheets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; align-items: start; margin-top: 150px; }
+.sheets .sheet:first-child { grid-row: span 2; }
+.sheet h2:not(.h2), .sheet h3 { font: 750 clamp(23px, 2vw, 28px)/1.35 var(--font-text); }
+.sheets p { margin-top: 12px; color: var(--ink-2); font-size: 16px; }
+.sheets :is(b, dt) { color: var(--ink); }
+.sheets dl { margin: 18px 0 0; border-bottom: 2px solid var(--ink); }
+.sheets dl > div { padding: 12px 0 13px; border-top: 2px solid var(--ink); }
+.sheets dt { font-size: 18px; font-weight: 750; }
+.sheets dd { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
+.care .fine { margin-top: 40px; color: var(--ink-2); font-size: 15px; }
+
 @media (max-width: 1080px) {
-  .pet-main { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
-  .pet-does { display: contents; }
-  .pet-does .lead { order: 1; min-height: 0; margin: 18px 0 0; }
-  .pet-show { order: 2; padding-top: 132px; }
-  .pet-does h2 { display: none; }
-  .tricks { order: 3; position: sticky; bottom: 0; z-index: 2; margin: 14px calc(-1 * var(--gutter)) 0; background: var(--paper); }
-  .tricks ul { display: flex; gap: 8px; padding: 10px var(--gutter) 14px; border: 0; overflow-x: auto; scrollbar-width: none; }
-  .tricks li { flex: none; }
-  .trick { display: grid; justify-content: start; gap: 2px; padding: 10px 16px 11px; border: 0; border-radius: 14px; background: var(--paper-2); font-size: 14px; }
-  .trick b { font-size: 16px; }
-  .trick[aria-busy="true"] { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 4px no-repeat, var(--paper-2); }
-  #trick-status[data-shown] { position: static; padding: 10px var(--gutter) 0; }
-  .take { order: 4; margin-top: 26px; }
+  .notices { gap: 112px; }
+  .notice, .notice:nth-child(even) { grid-template: "head" auto "hang" auto "proof" auto / minmax(0, 1fr); }
+  /* No sample page beside the poster here: a line above each, for the pets to stand on */
+  .wall-head { padding-bottom: 20px; border-bottom: var(--edge); }
+  .notice + .notice { border-top: var(--edge); }
+  .hang { justify-self: center; width: min(100%, 660px); margin-top: 36px; }
+  .proof { position: static; justify-self: center; width: min(100%, 660px); padding: 122px 0 0; }
+  .leaflet { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sheets { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
-  .pet-names { justify-content: space-between; gap: 6px 14px; padding-top: 24px; }
-  .pet-names h1 { font-size: min(40px, 11.4vw); }
-  .pet-names a { gap: 8px; font-size: 14px; }
-  .pet-names img { width: auto; height: 32px; }
-  .pet-names img.chameleon { height: 24px; }
-  .pet-page .sp-main { display: contents; }
-  .pet-does .lead { margin-top: 14px; font-size: 16px; }
-  .pet-show { padding-top: 136px; }
-  .take .btn { padding: 0 24px; }
-  /* In English the link wraps under the button: keep the pet's first line off it */
-  :lang(en) .hero-stage { margin-top: 152px; }
-  /* One column: what the pet performs on, in this order, each with a pet's height above it */
-  .bookmark .sp-actions { display: none; }
-  .sp-code { order: 1; margin-top: 104px; font-size: min(14px, 3.7vw); }
-  .pet-page .sp-card { order: 2; }
-  .sp-note { order: 3; margin-top: 88px; }
+  .notices { padding-top: 24px; }
+  /* Long and narrow: tilted as on a desktop, the lower corner was off the screen */
+  .hang { --tilt: 0.7deg; }
+  .notice:nth-child(even) .hang { --tilt: -0.8deg; }
+  .wall-head h1 { font-size: 27vw; }
+  :lang(en) .wall-head h1 { font-size: 21vw; }
+  .tell { font-size: 17px; }
+  :lang(en) .trick-word { white-space: normal; }
+  .specimen { min-height: 0; padding: 16px 18px 20px; }
+  .sp-title { font-size: 23px; }
+  .sp-text { margin-top: 4px; font-size: 15px; }
+  .street { margin-top: 130px; }
+  .bill .h2 { font-size: min(15.5vw, 90px); }
+  .tear > * { height: 88px; }
+  .tear > .take { flex-basis: 84px; height: 170px; font-size: 27px; }
+  :lang(en) .tear > .take { flex-basis: 116px; height: 156px; font-size: 26px; }
+  .tear > :nth-child(n + 8) { display: none; }
+  .cell { padding: 10px 14px 18px; }
+  .cell h3 { font-size: 18px; }
+  .cell h3 + p { font-size: 15px; }
+  .cell.title { padding: 14px 18px 16px; }
+  .cell.title p { margin-top: 8px; font-size: 16px; }
+  .care h2 { font-size: 26vw; }
+  :lang(en) .care h2 { font-size: 17vw; }
+}
+/* A phone lying down: the drawing beside its words, so the squares are low enough for the pets above them to be in the window too */
+@media (max-height: 560px) and (min-width: 640px) {
+  .cell:not(.title) { display: grid; grid-template-columns: 108px minmax(0, 1fr); align-content: center; align-items: center; column-gap: 16px; padding: 8px 14px 10px; }
+  .cell .stamp { right: auto; left: 10px; top: 8px; padding: 4px 7px 2px; border-width: 2px; background: var(--mark); font-size: 18px; rotate: -18deg; }
+  .cell h3 { font-size: 17px; }
+  .cell h3 + p { margin-top: 0; font-size: 15px; line-height: 1.45; }
+  .cell.title { padding: 10px 18px 12px; }
+  .cell.title p { margin-top: 4px; font-size: 16px; }
+  .care h2, :lang(en) .care h2 { font-size: 44px; }
 }
 
-/* ───────── extension: pick a browser, download, follow the steps ───────── */
-.ext-main { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 96px; align-items: start; padding-top: 56px; }
-.ext-copy > .lead { margin: 22px 0 40px; }
+/* ───────── install: where should it live, then only that way ───────── */
+.install > main > .container { padding-top: clamp(24px, 3vw, 44px); }
+.places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; min-width: 0; margin: 0; padding: 0; border: 0; }
+/* The pet stands on the cards: its height of air under the headline */
+.places legend { padding: 0 0 100px; font-size: clamp(52px, 7.4vw, 108px); }
+.places h1 { font: inherit; letter-spacing: inherit; }
+.places label { position: relative; display: grid; }
+.places input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.places label > span { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-content: center; column-gap: 26px; padding: 22px 26px; border: var(--edge); border-radius: 18px; background: var(--paper); color: var(--ink-2); font-size: 16px; line-height: 1.6; transition: box-shadow 0.3s var(--ease), background 0.2s; }
+.places svg { grid-row: 1 / 3; align-self: center; width: 100%; height: auto; fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.places svg :is(.sheet-of, .dot) { fill: var(--paper); }
+.places svg .lit { fill: var(--mark); }
+.places i { font-style: normal; }
+.places b { align-self: end; margin-bottom: 4px; color: var(--ink); font-size: clamp(20px, 1.8vw, 25px); line-height: 1.35; }
+/* The chosen one is marked and lifted off the wall; which one shows without colour too: its dot is filled */
+.places input:checked + span { --ink: var(--mark-ink); --ink-2: #2f2a24; --paper: #fff; background: var(--mark); box-shadow: 8px 8px 0 var(--lift-ink); }
+.places input:checked + span .lit { fill: #fff; }
+.places label:hover input:not(:checked) + span { box-shadow: 5px 5px 0 var(--lift-ink); }
+.places input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 4px; }
+/* A link to one way of doing it shows the choices above it too. One to the browser or the website stays at the top: that is
+   where the page asks */
+.panel[id] { scroll-margin-top: 220px; }
+.pick > .panel:is(#browser, #site) { scroll-margin-top: 200vh; }
+.panel .sheet { margin-top: 32px; }
+.panel .sheet + .sheet, .panel .sheet + .halves { margin-top: 130px; }
+/* What to do first, and beside it what to know about it */
+.first { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0 64px; align-items: start; }
+.first > .pick { grid-area: 1 / 1; min-width: 0; }
+.first > .aside { grid-area: 1 / 2; padding-left: 26px; border-left: 2px solid var(--ink); color: var(--ink-2); font-size: 16px; }
+.aside p + p { margin-top: 12px; }
+.install-text p { color: var(--ink-2); }
+.install-text { min-width: 0; }
+.install-text p + p, .install-text h2 + p, .install-text p + .pairs, .install-text .pairs + p { margin-top: 14px; }
+.halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; align-items: start; }
+.panel .halves > .sheet { margin: 0; }
+.halves .folds { margin-top: 18px; }
 .get { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; color: var(--ink-3); font-size: 15px; }
-.why { margin-top: 18px; color: var(--ink-2); font-size: 16px; font-weight: 600; }
-.steps { display: grid; gap: 16px; margin: 24px 0 0; padding: 0; list-style: none; counter-reset: step; }
-.steps li { display: grid; grid-template-columns: 32px minmax(0, 1fr); color: var(--ink-2); line-height: 1.6; counter-increment: step; }
-.steps li::before { content: counter(step); color: var(--ink); font: 700 17px/1.6 var(--font-ui); }
-.ext-shot { margin: 8px 0 0; }
-.shot-bar { display: flex; align-items: center; gap: 7px; height: 44px; padding: 0 16px; border-radius: 18px 18px 0 0; background: var(--paper-2); box-shadow: 0 0 0 1.5px var(--rule-2); }
-.shot-bar b { margin-left: auto; padding: 5px; border-radius: 8px; background: var(--paper); box-shadow: 0 0 0 1.5px var(--rule-2); line-height: 0; }
-/* The part of the popup that the steps talk about, down to “Show up on every site”; it fades out to say there is more */
-.shot-crop { position: relative; height: 478px; padding: 6px 10px 0; border-radius: 0 0 18px 18px; background: #fff; box-shadow: 0 0 0 1.5px var(--rule-2); overflow: hidden; }
-.shot-crop::after { content: ""; position: absolute; inset: auto 0 0; height: 44px; background: linear-gradient(transparent, var(--paper)); }
-:lang(en) .shot-crop { height: 496px; }
+.get .btn { height: 60px; padding: 0 32px; font-size: 18px; }
+/* One, two, three: the numbers are the size of what they count */
+.steps { display: grid; margin: 30px 0 0; padding: 0; list-style: none; border-bottom: 2px solid var(--ink); }
+.steps li { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; padding: 14px 0; border-top: 2px solid var(--ink); color: var(--ink-2); line-height: 1.65; }
+.steps .num { color: var(--ink); font-size: 60px; line-height: 1; }
+.call { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 64px; align-items: center; }
+.call .folds { margin-top: 26px; }
+/* The popup as it opens in the browser's corner. The part the text talks about, down to “Show up on every site”; it is cut off where there is more */
+.ext-shot { position: relative; margin: 0; }
+.ext-shot .window { --tilt: 1.4deg; transform: rotate(var(--tilt)); overflow: clip; }
+.ext-shot .window-bar b { margin-left: auto; padding: 4px; border-radius: 7px; background: var(--mark); line-height: 0; }
+.shot-crop { height: 470px; padding: 6px 6px 0; background: #fff; overflow: hidden; }
+:lang(en) .shot-crop { height: 488px; }
 @media (prefers-color-scheme: dark) { .shot-crop { background: #151310; } }
 .shot-crop img { display: block; width: 100%; }
-.ext-shot figcaption { margin-top: 12px; color: var(--ink-3); font-size: 15px; text-align: center; }
-.asks { padding-block: 72px 88px; }
-.where { margin-top: 32px; border-top: 1px solid var(--rule); }
-.where summary { padding: 16px 0 6px; font-weight: 650; cursor: pointer; }
-.where p { max-width: 46em; margin-top: 4px; color: var(--ink-2); font-size: 16px; }
 .on-phones { display: none; }
+.not-yet { padding: 14px 20px; border: var(--edge); border-radius: 14px; background: var(--paper); color: var(--ink); font-size: 17px; font-weight: 700; }
+.panel > .not-yet { margin-top: 32px; }
+.way { margin-bottom: 14px; }
+#site .code pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
+#site .code code { width: auto; padding: 14px 20px 20px; }
+.whole { white-space: nowrap; }
 @media (max-width: 1080px) {
-  .ext-main { grid-template-columns: minmax(0, 1fr); gap: 56px; }
+  .places label > span { grid-template-columns: 96px minmax(0, 1fr); column-gap: 18px; padding: 18px 20px; }
+  .first, .halves, .call { grid-template-columns: minmax(0, 1fr); }
+  .first > .aside { grid-area: auto; max-width: 40em; margin-top: 32px; padding: 24px 0 0; border: 0; border-top: 2px solid var(--ink); }
+  .first > .pick { grid-area: auto; }
   .ext-shot { width: min(348px, 100%); margin-inline: auto; }
 }
 @media (max-width: 760px) {
-  .ext-main { gap: 28px; padding-top: 32px; }
-  .ext-copy > .lead { margin-bottom: 22px; }
-  .asks { padding-top: 48px; }
+  .places { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .places legend { font-size: 15vw; }
+  .places label > span { grid-template-columns: 76px minmax(0, 1fr); column-gap: 16px; padding: 16px 16px 18px; font-size: 15.5px; }
+  .panel .sheet { padding: 22px 18px 26px; }
+  .steps li { grid-template-columns: 46px minmax(0, 1fr); }
+  .steps .num { font-size: 46px; }
+  .get .btn { width: 100%; }
+  /* Sideways if need be: broken inside the address it looked wrong */
+  #site .code pre { white-space: pre; font-size: 13.5px; }
+  #site .code code { width: max-content; }
 }
 /* A phone can't install it: say so, and leave out the download */
-@media (max-width: 760px) and (hover: none) {
-  .on-phones { display: block; padding: 12px 16px; border-radius: 14px; background: var(--paper-2); font-size: 15px; font-weight: 600; }
-  .extension .pick, .ext-shot { display: none; }
-  .asks { padding-top: 128px; }
-}
-
-/* ───────── privacy: three lists ───────── */
-/* Room under the lead for the pet on the lines over the lists */
-.priv-head { display: grid; gap: 22px; padding: 56px 0 112px; }
-.priv-head .lead { max-width: 34em; }
-.threes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; align-items: start; }
-.threes section { padding-top: 24px; border-top: 1.5px solid var(--rule-2); }
-.threes h2 { margin-bottom: 14px; font: 700 22px/1.3 var(--font-text); }
-.threes ul { display: grid; gap: 10px; margin: 0; padding: 0; color: var(--ink-2); font-size: 16px; line-height: 1.6; list-style: none; }
-/* The one people come to check */
-.threes .never { padding-top: 19.5px; border-top: 6px solid var(--mark); }
-.threes .never ul { color: var(--ink); font-weight: 600; }
-.priv-more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; margin: 64px 0 96px; padding-top: 24px; border-top: 1px solid var(--rule); }
-.priv-more dt { font-weight: 700; }
-.priv-more dd { margin: 6px 0 0; color: var(--ink-2); font-size: 16px; }
-@media (max-width: 760px) {
-  .priv-head { padding: 32px 0 124px; }
-  .threes, .priv-more { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+@media (hover: none) and (pointer: coarse) {
+  .on-phones { display: block; margin-top: 28px; padding: 18px 20px; border: var(--edge); border-radius: 14px; background: var(--paper); font-size: 17px; }
+  .on-phones b { display: block; overflow-wrap: anywhere; }
+  .on-computers { display: none; }
 }
 
 /* ───────── docs: quiet headings, the code is the loudest thing ───────── */
-.doc-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: clamp(32px, 5vw, 88px); padding-block: clamp(48px, 6vw, 88px) 64px; }
+.doc-layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: clamp(28px, 4vw, 64px); padding-top: clamp(24px, 3vw, 44px); }
 .doc-side { position: sticky; top: calc(var(--header-h) + 32px); align-self: start; display: grid; gap: 32px; max-height: calc(100vh - var(--header-h) - 64px); overflow: auto; }
-.doc-side h2 { margin-bottom: 10px; color: var(--ink-3); font: 600 14px/1 var(--font-ui); }
-.doc-side ul, .doc-side ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.doc-side a { display: block; padding: 7px 12px; border-radius: 10px; color: var(--ink-2); font: 550 15px/1.35 var(--font-ui); text-decoration: none; }
-.doc-side a:hover { background: var(--paper-2); color: var(--ink); }
-.doc-side a[aria-current="page"] { background: var(--paper-2); color: var(--ink); font-weight: 700; }
-.doc-mobile-nav { display: none; margin-bottom: 28px; border-radius: var(--radius); background: var(--paper-2); }
+.doc-side h2 { margin-bottom: 10px; color: var(--ink-2); font: 600 14px/1 var(--font-ui); }
+.doc-side ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.doc-side a { display: block; padding: 7px 12px; color: var(--ink-2); font: 550 15px/1.35 var(--font-ui); text-decoration: none; }
+.doc-side a:hover { color: var(--ink); text-decoration: underline; }
+/* The marker runs down the list along with the reader (scripts/toc.ts) */
+.doc-side a { background: linear-gradient(var(--mark), var(--mark)) 0 0 / 0 100% no-repeat; transition: background-size 0.3s var(--ease); }
+.doc-side a[aria-current] { background-size: 100% 100%; color: var(--mark-ink); font-weight: 700; }
+.doc-mobile-nav { display: none; margin-bottom: 28px; border: 2px solid var(--ink); border-radius: var(--radius); }
 .doc-mobile-nav summary { padding: 14px 18px; font: 650 15.5px/1 var(--font-ui); cursor: pointer; }
 .doc-mobile-nav ul { margin: 0; padding: 0 10px 12px; list-style: none; }
 .doc-mobile-nav li { margin: 0; }
 .doc-mobile-nav a { display: block; padding: 8px; color: var(--ink); text-decoration: none; }
-.doc-mobile-nav a[aria-current="page"] { font-weight: 700; }
 @media (max-width: 960px) {
   .doc-layout { grid-template-columns: minmax(0, 1fr); }
   .doc-side { display: none; }
   .doc-mobile-nav { display: block; }
 }
 
-.prose { min-width: 0; max-width: 900px; }
-.prose h1 { font-family: var(--font-display); font-size: clamp(38px, 4.4vw, 60px); line-height: 1.02; letter-spacing: -0.022em; font-variation-settings: "opsz" 96; }
+.prose { min-width: 0; }
+.prose h1 { font-family: var(--font-display); font-size: clamp(46px, 5.8vw, 84px); line-height: 1.02; letter-spacing: -0.022em; font-variation-settings: "opsz" 96; }
 :lang(zh-CN) .prose h1 { font-weight: 400; letter-spacing: 0; line-height: 1.06; }
 .prose .lead { margin: 20px 0 36px; }
-.prose h2 { margin: 64px 0 18px; padding-top: 28px; border-top: 1px solid var(--rule); font: 700 24px/1.35 var(--font-text); }
+.prose h2 { margin: 64px 0 18px; padding-top: 26px; border-top: var(--edge); font: 750 26px/1.35 var(--font-text); }
 .prose h3 { margin: 36px 0 12px; font: 700 18px/1.3 var(--font-ui); letter-spacing: -0.015em; }
 .prose p, .prose ul, .prose ol { margin: 0 0 18px; color: var(--ink-2); }
 .prose li { margin: 6px 0; }
@@ -514,6 +667,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   .prose table :is(th, td) { padding: 3px 0; border: 0; }
 }
 @media (max-width: 1180px) { .prose td code { white-space: normal; } }
+@media (min-width: 1181px) { .prose table { display: table; } }
 .prose tbody :is(th, td) { font-size: 15px; line-height: 1.6; }
 /* Names and types read as text in a table: a grey box around each made a wall of boxes */
 .prose tbody :is(th, td:not(:last-child)) code { padding: 0; background: none; box-shadow: none; }
@@ -525,31 +679,12 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   .prose td[data-label]:not(.none) { display: inline-block !important; margin-right: 20px; }
   .prose td[data-label]::before { content: attr(data-label) " "; color: var(--ink-3); }
 }
-.prose .code { border-radius: 18px; }
-.prose .code pre { margin: 0; padding: 0; border-radius: 0; font-size: 15px; }
-.prose .code code { padding: 16px 18px; }
-.prose .code + .fine { margin: 14px 0 0; font-size: 15px; color: var(--ink-3); }
-.faq details { border-bottom: 1px solid var(--rule); }
-.faq summary { padding: 14px 0; font-weight: 600; cursor: pointer; }
-/* The steps of making a pet are numbered */
-.doc-create .prose { counter-reset: step; }
-.doc-create .prose h2 { counter-increment: step; }
-.doc-create .prose h2::before { content: counter(step); display: inline-block; min-width: 1.5em; color: var(--ink-3); }
 @media (max-width: 760px) {
-  .doc-layout { padding-top: 32px; }
+  .doc-layout { width: 100%; padding-top: 16px; }
+  .doc-layout .sheet { padding: 26px var(--gutter) 40px; border-inline: 0; box-shadow: none; }
   .prose .lead { margin: 14px 0 22px; }
   .prose h2 { margin-top: 60px; padding-top: 22px; }
-  .prose .code pre { font-size: 13.5px; }
-  .doc-start .tabs { flex-wrap: nowrap; }
-  .doc-start .tabs span { padding: 9px 11px; font-size: 14px; }
-  /* Room for the pet on the line over a section */
-  .doc-start .prose h2 { margin-top: 96px; }
 }
-.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 72px; }
-.pager a { display: grid; gap: 6px; padding: 20px 22px; border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); font: 700 18px/1.25 var(--font-ui); text-decoration: none; }
-.pager a:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
-.pager span { color: var(--ink-3); font: 600 14px/1 var(--font-ui); }
-.pager-next { grid-column: 2; text-align: right; }
 
 /* code-highlight tokens (Prism classes in Markdown); code blocks are dark in both colour schemes */
 .token.comment, .token.prolog { color: #a39d92; }
@@ -560,35 +695,154 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .token.tag, .token.selector, .token.property { color: #ffc98a; }
 .token.punctuation, .token.operator { color: #c9c2b7; }
 
-@media (max-width: 360px) {
-  .doc-start .tabs { gap: 1px; }
-  .doc-start .tabs span { padding: 9px 8px; font-size: 13.5px; }
-}
-
 /* ───────── footer: one line ───────── */
-.site-footer { padding: 30px 0 34px; border-top: 1px solid var(--rule); }
+.site-footer { margin-top: 110px; padding: 30px 0 34px; background: var(--ground); }
+.home .site-footer { margin-top: 0; }
 .site-footer .container { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 36px; }
 .site-footer ul { display: flex; flex-wrap: wrap; gap: 10px 26px; margin: 0; padding: 0; list-style: none; }
 .site-footer ul a { color: var(--ink-2); font: 550 15px/1.3 var(--font-ui); text-decoration: none; }
 .site-footer ul a:hover { color: var(--ink); text-decoration: underline; }
-.site-footer p { margin-left: auto; color: var(--ink-3); font-size: 14px; }
-.home .site-footer { margin-top: clamp(40px, 5vw, 64px); }
-@media (max-width: 760px) { .site-footer .container { gap: 18px; } .site-footer ul { order: 2; width: 100%; } }
+.site-footer p { margin-left: auto; color: var(--ink-2); font-size: 14px; }
+@media (max-width: 760px) { .site-footer .container { gap: 10px 18px; } .site-footer ul { order: 2; gap: 0 26px; width: 100%; } }
+/* Room for a finger */
+@media (max-width: 900px) { .site-footer ul a { display: block; padding: 11px 0; } .text-link { display: inline-block; padding: 10px 0; margin-block: -10px; } }
 
 /* ───────── language picker (root) ───────── */
 .lang-pick { display: grid; place-items: center; min-height: 100vh; padding: 24px; text-align: center; }
 .lang-pick img { border-radius: 22px; }
 .lang-pick h1 { margin-top: 20px; font: 700 64px/1 "Bricolage Grotesque", system-ui, sans-serif; letter-spacing: -0.024em; }
 .lang-pick p { margin-top: 14px; }
+.lang-pick .muted { color: var(--ink-2); }
 .lang-pick ul { display: flex; justify-content: center; gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
 
-/* ───────── motion ───────── */
-@media (prefers-reduced-motion: no-preference) {
-  .hero h1, .hero-copy > * { animation: rise 0.9s var(--ease) both; }
-  .hero-copy > * { animation-delay: 0.08s; }
-  .hl::before { animation: swipe 0.7s 0.45s var(--ease) both; transform-origin: left center; }
+/* ───────── not found: a notice of its own ───────── */
+.lost { display: grid; align-content: center; justify-items: center; min-height: 100vh; padding: 60px var(--gutter); }
+.lost .sheet { position: relative; display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 8px 44px; align-items: center; width: min(760px, 100%); }
+.lost img { width: 100%; }
+.lost h1 { font: 400 clamp(38px, 6vw, 68px)/1.1 var(--font-display); }
+.lost h2 { margin-top: 26px; font: 700 20px/1.4 var(--font-text); }
+.lost p { margin-top: 8px; color: var(--ink-2); }
+@media (max-width: 760px) { .lost .sheet { grid-template-columns: minmax(0, 1fr); } .lost img { width: 110px; } }
+
+/* ───────── high contrast (Windows) ───────── */
+/* Shadows and backgrounds are dropped there: draw the choices, which one is chosen, and the line under what can be pressed */
+@media (forced-colors: active) {
+  .btn, .tabs span, .poster, .bill, .take, .cell, .stamp { border: 1px solid; }
+  :is(.places, .tabs) input:checked + span { outline: 3px solid Highlight; outline-offset: -3px; }
+  .trick:not(:disabled) { text-decoration: underline; }
+  [data-inked] :is(.name, .bill .phrase) { mask: none; }
+  .ledge, .burger i { forced-color-adjust: none; background: CanvasText; }
 }
-/* Position only, never opacity: axe measures contrast mid-animation */
-@keyframes rise { from { transform: translateY(18px); } to { transform: none; } }
-@keyframes swipe { from { transform: skewX(-9deg) rotate(-1.3deg) scaleX(0); } to { transform: skewX(-9deg) rotate(-1.3deg) scaleX(1); } }
+
+/* ───────── motion ───────── */
+/* Things arrive once and then stay put: pets stand on them. Position, turn, size and clip only, never opacity: axe measures
+   contrast mid-animation. [data-reveal] says when (scripts/motion.ts); without it everything plays at load */
+@media (prefers-reduced-motion: no-preference) {
+  /* From page to page: the old one is pulled off the wall, and the strip you tore falls. The page header stays where it is */
+  @view-transition { navigation: auto; }
+  .site-header { view-transition-name: header; }
+  [data-tear="off"] { view-transition-name: strip; }
+  ::view-transition-old(root) { z-index: 1; animation: peel 0.45s cubic-bezier(0.6, 0, 0.8, 0.5) both; mix-blend-mode: normal; }
+  ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+  ::view-transition-old(strip) { animation: fall 0.7s cubic-bezier(0.4, 0, 0.9, 0.6) both; }
+
+  /* Home: the marker colours the paper in behind a headline that can already be read, then the word gets its patch and the window comes up */
+  .wash i { animation: wash 0.75s cubic-bezier(0.6, 0, 0.3, 1) both; }
+  .wash i:nth-child(2) { animation-delay: 0.13s; }
+  .wash i:nth-child(3) { animation-delay: 0.26s; }
+  .hero .line { animation: rise 0.8s var(--ease) both; }
+  .hero .line + .line { animation-delay: 0.08s; }
+  .hl::before { animation: swipe 0.5s 0.6s cubic-bezier(0.3, 0.9, 0.3, 1.2) both; }
+  .page { animation: rise-far 0.8s 0.15s var(--ease) both; }
+  .moment { animation: drop 0.9s backwards; }
+  .moment:nth-of-type(2) { --from: -5deg; }
+  /* The lid closes over the page */
+  .privacy { animation: lid 0.7s cubic-bezier(0.5, 0, 0.2, 1) backwards; }
+
+  /* The pets: each notice swings from its pin; what you point at hangs straight and lifts */
+  .wall-head h1 { animation: rise 0.7s var(--ease) both; }
+  .poster { animation: swing 1.5s backwards; }
+  .hang { transition: filter 0.4s var(--ease); }
+  .hang:hover { filter: drop-shadow(16px 18px 0 var(--wall-shade)); }
+  .hang:hover .poster { transform: none; }
+  .tell { transition: transform 0.5s var(--ease); }
+  .hang:hover .tell { transform: none; }
+  .bill { animation: slide 0.6s var(--ease) backwards; }
+  .tear > * { animation: flutter 0.9s 0.3s backwards; transition: transform 0.9s linear(0, 1.5 22%, 0.72 42%, 1.16 62%, 0.93 80%, 1); }
+  .tear > :nth-child(3n + 1) { animation-delay: 0.38s; }
+  .tear > :nth-child(3n + 2) { animation-delay: 0.46s; }
+  /* A finger along the strips sets them swinging; the black one comes down in your hand */
+  .tear i:hover { transform: rotateX(-24deg); transition: transform 0.12s; }
+  .take:hover { transform: translateY(7px) rotate(-1.6deg); transition: transform 0.2s var(--ease); }
+  .take:active { transform: translateY(16px) rotate(-5deg); transition: transform 0.1s; }
+  .sheets .sheet, .doc-layout .sheet { animation: slide 0.6s var(--ease) backwards; }
+  .cell::before { transition: clip-path 0.5s var(--ease); }
+  .cell[data-done] .stamp { animation: stamp 0.34s 0.25s cubic-bezier(0.5, 0, 0.3, 1.4) backwards; }
+
+  /* The drawings go through their movement once when you reach them, and again when touched */
+  .gesture :is(.it, .ticks, .rings circle, .pointer) { transform-box: fill-box; transform-origin: center; }
+  .gesture .pointer { transform-origin: 0 0; }
+  .gesture .trace { stroke-dasharray: 1; }
+  [data-play] .pointer { animation: g-press 0.9s var(--ease); }
+  [data-play] .tap .it { animation: g-turn 1.1s var(--ease); }
+  [data-play] .pet .pointer { animation: g-rub 1.3s linear; }
+  [data-play] .pet .it { animation: g-wiggle 0.43s 3 ease-in-out; }
+  [data-play] .trace { animation: g-draw 1.3s linear; }
+  [data-play] .poke .pointer { animation: g-jab 0.3s 4 ease-in-out; }
+  [data-play] .poke .it { animation: g-wiggle 0.2s 1.05s 3 ease-in-out; }
+  [data-play] .ticks { animation: g-pop 0.35s 1.05s var(--ease) backwards; }
+  [data-play] .grab .pointer { animation: g-carry 1.3s var(--ease); }
+  [data-play] .grab .it { animation: g-carry 1.3s var(--ease), g-drop 0.4s 1.25s var(--ease); }
+  [data-play] .throw .pointer { animation: g-throw 0.5s var(--ease); }
+  [data-play] .throw .it { animation: g-fly 1.15s 0.12s linear backwards; }
+  [data-play] .throw .trace { animation: g-draw 0.8s 0.25s linear backwards; }
+  [data-play] .double .pointer { animation: g-jab 0.24s 2 ease-in-out; }
+  [data-play] .double .it { animation: g-hop 0.5s 0.5s var(--ease); }
+  [data-play] .rings circle { animation: g-pop 0.4s 0.12s var(--ease) backwards; }
+  [data-play] .rings circle + circle { animation-delay: 0.36s; }
+
+  /* Install: the two cards are dealt out, and whichever way you pick, its sheet slides out from under them */
+  .places label { animation: deal 0.55s 0.1s var(--ease) backwards; }
+  .places label + label { --from: 4deg; animation-delay: 0.2s; }
+  .places .lit { transition: fill 0.2s; }
+  .panel > .sheet, .on-computers > .sheet, .panel > .halves { animation: slide 0.5s var(--ease) backwards; }
+  .panel .panel { animation: nudge 0.35s var(--ease) backwards; }
+  .ext-shot .window { animation: drop 0.9s backwards; }
+
+  /* What is still below the window waits, in the position it will start from */
+  [data-reveal="later"], [data-reveal="later"] * { animation-play-state: paused !important; }
+  [data-reveal="off"], [data-reveal="off"] * { animation: none !important; }
+
+  .folds { interpolate-size: allow-keywords; }
+  .folds details::details-content { height: 0; overflow: clip; transition: height 0.32s var(--ease), content-visibility 0.32s allow-discrete; }
+  .folds details[open]::details-content { height: auto; }
+}
+@keyframes peel { to { transform: translate(4vw, -112vh) rotate(5deg); } }
+@keyframes fall { 30% { transform: translateY(4vh) rotate(-9deg); } to { transform: translate(-3vw, 110vh) rotate(24deg); } }
+@keyframes wash { from { transform: skewX(-9deg) scaleX(1); } }
+@keyframes rise { from { transform: translateY(28px); } }
+@keyframes rise-far { from { transform: translateY(120px); } }
+@keyframes swipe { from { transform: skewX(-9deg) rotate(-1.3deg) scaleX(0); } }
+@keyframes lid { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }
+@keyframes drop { from { transform: translateY(-60px) rotate(calc(var(--tilt) + var(--from, 6deg))); } 60% { transform: translateY(6px) rotate(calc(var(--tilt) - 0.8deg)); } to { transform: rotate(var(--tilt)); } }
+@keyframes swing { from { transform: rotate(-7deg); } 26% { transform: rotate(calc(var(--tilt) + 3.4deg)); } 50% { transform: rotate(calc(var(--tilt) - 1.8deg)); } 74% { transform: rotate(calc(var(--tilt) + 0.7deg)); } }
+@keyframes flutter { from { transform: rotateX(-82deg); } 45% { transform: rotateX(26deg); } 70% { transform: rotateX(-10deg); } }
+@keyframes slide { from { transform: translateY(56px); } }
+@keyframes nudge { from { transform: translateY(18px); } }
+@keyframes deal { from { transform: translateY(70px) rotate(var(--from, -4deg)); } }
+@keyframes stamp { from { transform: rotate(-14deg) scale(2.4); } }
+@keyframes g-press { from { transform: translate(40px, -8px); } 55% { transform: none; } 70% { transform: translate(-3px, -4px) scale(0.84); } }
+@keyframes g-turn { from, 55% { transform: scaleX(-1); } }
+@keyframes g-rub { from { transform: translate(-80px, 18px); } 17.8% { transform: translate(-50px, -4px); } 33.9% { transform: translate(-60px, 28px); } 57% { transform: translate(-26px, -6px); } 76.1% { transform: translate(-38px, 32px); } }
+@keyframes g-wiggle { 25% { transform: rotate(-7deg); } 75% { transform: rotate(7deg); } }
+@keyframes g-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes g-jab { from { transform: translate(12px, 1px); } 60% { transform: translate(-4px, -4px) scale(0.86); } }
+@keyframes g-pop { from { transform: scale(0); } }
+@keyframes g-carry { from { transform: translate(-104px, 22px); } 35% { transform: translate(-72px, -16px); } 70% { transform: translate(-22px, -28px); } to { transform: translate(0, -14px); } }
+@keyframes g-drop { from { transform: translate(0, -14px); } 70% { transform: none; } 85% { transform: translateY(-4px); } }
+@keyframes g-throw { from { transform: translate(-16px, 10px); } 60% { transform: translate(12px, -12px); } }
+@keyframes g-fly { from { transform: translate(-114px, -18px); } 14% { transform: translate(-98px, -40px) rotate(60deg); } 30% { transform: translate(-72px, -60px) rotate(140deg); } 50% { transform: translate(-36px, -58px) rotate(230deg); } 68% { transform: translate(-10px, -34px) rotate(310deg); } 80% { transform: rotate(360deg); } 88% { transform: translateY(-7px) rotate(360deg); } to { transform: rotate(360deg); } }
+@keyframes g-hop { 40% { transform: translateY(-14px); } }
+/* On paper there is no waiting for anybody to scroll */
+@media print { *, *::before, *::after { animation: none !important; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

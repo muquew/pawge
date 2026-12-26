@@ -1,37 +1,66 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createBookmarkSkills } from '@pawge/pet-bookmark';
-import { createChameleonSkills } from '@pawge/pet-chameleon';
+import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
+import { OFFICIAL_PETS } from '@pawge/sdk/pets';
 import { describe, expect, it } from 'vitest';
-import { PETS } from '../src/data/pets';
-import { DOCS_NAV, LANGS, NAV, UI_MESSAGES } from '../src/i18n/ui';
+import { MOMENTS } from '../src/data/moments';
+import { MAX_NAME_WIDTH, nameWidth, PETS, phrases, trickName } from '../src/data/pets';
+import { PRIVACY_LIST } from '../src/data/privacy';
+import { MAX_PETS } from '../src/data/sdk';
+import { LANGS, UI_MESSAGES } from '../src/i18n/ui';
 import { preferredLang } from '../src/scripts/lang-redirect';
 
 const path = (rel: string): string => fileURLToPath(new URL(rel, import.meta.url));
 
-describe('宠物页与宠物包一致（蓝图 9.5）', () => {
-  const pkg = { bookmark: createBookmarkSkills(), chameleon: createChameleonSkills() };
-  const sample = readFileSync(path('../src/components/SamplePage.astro'), 'utf8');
-  it('它自己也会做的本事都列出来，一个不多、一个不少，两种语言都写了平时什么时候做', () => {
-    for (const pet of PETS) {
-      const both = pkg[pet.id].filter((d) => d.meta.trigger === 'both').map((d) => d.meta.id);
-      expect(pet.tricks.map((s) => s.id)).toEqual(both);
-      for (const s of pet.tricks) for (const lang of LANGS) expect(s.name[lang].length * s.when[lang].length, s.id).toBeGreaterThan(0);
-    }
+/** WCAG 的对比度 */
+function contrast(a: string, b: string): number {
+  const light = (hex: string): number =>
+    [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+      const v = Number.parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+      return sum + weight * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    }, 0.05);
+  const [x, y] = [light(a), light(b)];
+  return Math.max(x, y) / Math.min(x, y);
+}
+
+describe('宠物页上说的，和宠物包一致（蓝图 9.5）', () => {
+  it('能领回家的每一只都有告示，次序也一样', () => {
+    expect(PETS.map((p) => p.id)).toEqual(OFFICIAL_PET_NAMES);
   });
-  it('每个本事都对着样张上真有的东西做；没有目标的只能是自己不挑目标的', () => {
-    for (const pet of PETS) {
-      for (const s of pet.tricks) {
-        if (s.target === null) expect(pkg[pet.id].find((d) => d.meta.id === s.id)?.verbs, s.id).toEqual([]);
-        else expect(sample, s.id).toContain(`id="${s.target.slice(1)}"`);
+  for (const pet of PETS) {
+    it(`${pet.id}：能点的本事都是它平时自己也会做的，样张上也真有它要的东西`, async () => {
+      const skills = (await OFFICIAL_PETS[pet.id]()).getSkills?.() ?? [];
+      for (const [skill, spot] of Object.entries(pet.tricks)) {
+        const def = skills.find((d) => d.id === skill);
+        expect(def?.trigger, skill).toBe('both');
+        expect(def?.needsPointer ?? false, skill).toBe(spot === 'pointer');
+        if (spot !== 'pointer') expect(pet.scene[spot], skill).toBeDefined();
       }
-    }
+    });
+    it(`${pet.id}：每个本事在中英文里各点一次，名字两种语言都有`, () => {
+      expect(Object.keys(pet.tricks).length).toBeGreaterThan(0);
+      for (const lang of LANGS) {
+        const pressed = pet.says[lang].flatMap((line) => phrases(line).flatMap((p) => p.skill ?? []));
+        expect(pressed.sort(), lang).toEqual(Object.keys(pet.tricks).sort());
+        for (const skill of pressed) expect(trickName(pet, skill, lang).length, skill).toBeGreaterThan(0);
+      }
+    });
+    it(`${pet.id}：海报上的字看得清，名字一行放得下`, () => {
+      for (const ink of [pet.poster.top, pet.poster.paper]) expect(contrast(ink, '#16130f'), ink).toBeGreaterThan(5);
+      for (const lang of LANGS) expect(nameWidth(pet, lang), pet.name[lang].join(' / ')).toBeLessThanOrEqual(MAX_NAME_WIDTH);
+    });
+  }
+  it('首页那两段小短片，两种语言的片子和定格都在', () => {
+    expect(MOMENTS).toHaveLength(2);
+    for (const { id } of MOMENTS) for (const lang of LANGS) for (const kind of ['mp4', 'webm', 'webp']) expect(existsSync(path(`../public/images/moments/${id}-${lang}.${kind}`)), `${id}-${lang}.${kind}`).toBe(true);
   });
 });
 
 describe('文档与界面文案', () => {
-  it('文档都有导航入口，两种语言的正文齐全、小节数一致', () => {
-    expect(NAV.some((n) => n.path === DOCS_NAV[0].path)).toBe(true);
+  it('安装页说的“一页最多几只”，和 SDK 的默认值一样', () => {
+    expect(readFileSync(path('../../../packages/sdk/src/options.ts'), 'utf8')).toContain(`maxPets: ${String(MAX_PETS)},`);
+  });
+  it('两种语言的正文齐全、小节数一致', () => {
     const files = (lang: string): string[] => readdirSync(path(`../src/content/${lang}/`)).sort();
     expect(files('en')).toEqual(files('zh'));
     for (const file of files('zh')) {
@@ -41,6 +70,18 @@ describe('文档与界面文案', () => {
   });
   it('中英文界面文案键完全一致', () => {
     expect(Object.keys(UI_MESSAGES.en).sort()).toEqual(Object.keys(UI_MESSAGES.zh).sort());
+  });
+});
+
+describe('隐私清单和扩展一致', () => {
+  it('扩展要的每一样权限都写在清单里', () => {
+    const manifest = readFileSync(path('../../extension/build/manifest.mjs'), 'utf8');
+    const permissions = [...(/ PERMISSIONS = .*?\(\[(.*?)\]\)/.exec(manifest)?.[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1] ?? '');
+    expect(permissions.length).toBeGreaterThan(0);
+    for (const lang of LANGS) {
+      const list = PRIVACY_LIST.flatMap((g) => g.items.map((i) => i[lang])).join('\n');
+      for (const permission of permissions) expect(list, lang).toContain(permission);
+    }
   });
 });
 

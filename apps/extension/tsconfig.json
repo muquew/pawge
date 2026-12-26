@@ -36,12 +36,6 @@
     },
     {
       "path": "../../packages/testkit"
-    },
-    {
-      "path": "../../pets/bookmark"
-    },
-    {
-      "path": "../../pets/chameleon"
     }
   ]
 }

@@ -1,6 +1,6 @@
 import type { PetInput, PetModule } from '@pawge/contracts';
 
-/** Names of the official pets, which are also their pet ids */
+/** Names of the official pets, which are also their pet ids. A new one goes here, in OFFICIAL_PETS below and in cards.ts; whatever lists pets follows */
 export type OfficialPetName = 'bookmark' | 'chameleon';
 
 /**

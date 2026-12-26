@@ -12,8 +12,10 @@ interface Props {
 }
 const { lang, label, code } = Astro.props;
 const zh = lang === 'zh';
+/** 换行时不把一个属性从连字符那里拆开（data- / pets） */
+const parts = code.split(/(data-[\w-]+="[^"]*")/);
 ---
 <div class="code">
   <div class="code-head"><span>{label}</span><span>{zh ? '点一下即全选' : 'Click to select'}</span></div>
-  <pre tabindex="0"><code>{code}</code></pre>
+  <pre tabindex="0"><code>{parts.map((part, i) => (i % 2 ? <span class="whole">{part}</span> : part))}</code></pre>
 </div>

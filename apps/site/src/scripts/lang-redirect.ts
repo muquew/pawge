@@ -21,12 +21,21 @@ export function redirectByLanguage(): void {
   location.replace(`${import.meta.env.BASE_URL}${preferredLang(navigator.languages.length > 0 ? navigator.languages : [navigator.language], stored)}/`);
 }
 
-/** 记住访客的语言切换 */
+/** 访客在这一页的哪儿，两种语言通用的地址：手动选过的那一项（scripts/tabs.ts），没有可选的就是带进来的 # */
+function whereabouts(): string {
+  const radios = [...document.querySelectorAll<HTMLInputElement>('.pick input[type="radio"]')];
+  if (radios.length === 0) return location.hash;
+  // 藏着的那一份里也有选中的，不算；原本就选着的不用说
+  return radios.filter((r) => r.checked && !r.defaultChecked && r.getClientRects().length > 0).at(-1)?.value ?? '';
+}
+
+/** 记住访客的语言切换，换过去还在原来的地方 */
 export function rememberLangChoice(): void {
   document.addEventListener('click', (e) => {
-    const a = (e.target as Element | null)?.closest('a[data-lang-switch]');
+    const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[data-lang-switch]');
     const lang = a?.getAttribute('data-lang-switch');
-    if (lang !== 'zh' && lang !== 'en') return;
+    if (!a || (lang !== 'zh' && lang !== 'en')) return;
+    a.hash = whereabouts();
     try {
       localStorage.setItem(CHOICE_KEY, lang);
     } catch {

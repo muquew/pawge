@@ -5,6 +5,7 @@ import { createFakeRuntime } from '@pawge/testkit';
 import { afterEach, describe, expect, it } from 'vitest';
 import { definePawgeCompanion, type PawgeCompanionElement } from '../src/element.js';
 import { acquirePawge, createPawgeWith, currentPawge, parsePetNames, readDeclarativeConfig, type HostEnv, type PawgeFactory } from '../src/index.js';
+import { OFFICIAL_PET_NAMES } from '../src/cards.js';
 import { declarativeOptions, isOfficialPetName, OFFICIAL_PETS, officialPets, withPetNames } from '../src/pets.js';
 import { applyLiveOptions, liveOptionsKey } from '../src/shared.js';
 import { pawge as pawgeAction } from '../src/svelte.js';
@@ -40,7 +41,7 @@ describe('声明式属性（蓝图 7.5）', () => {
   });
 
   it('官方宠物：认识的名字变成加载器，不认识的原样报告；代码给出的 pets 优先', () => {
-    expect(Object.keys(OFFICIAL_PETS)).toEqual(['bookmark', 'chameleon']);
+    expect(Object.keys(OFFICIAL_PETS)).toEqual(OFFICIAL_PET_NAMES);
     const r = officialPets(['chameleon', 'dragon']);
     expect(r.pets).toEqual([OFFICIAL_PETS['chameleon']]);
     expect(r.unknown).toEqual(['dragon']);

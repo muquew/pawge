@@ -1,0 +1,29 @@
+---
+/** 旧地址：每一个都带到新的位置（页面怎么合并的见 docs/SITE_DESIGN.md） */
+import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
+import Redirect from '../../components/Redirect.astro';
+import { LANGS, REPO_URL, guideUrl, t, type Lang, type UiKey } from '../../i18n/ui';
+
+export function getStaticPaths() {
+  /** 旧地址 → 新去处（相对语言根目录，或站外） */
+  const moved = (lang: Lang): ReadonlyArray<readonly [old: string, to: string, title: UiKey]> => [
+    ...OFFICIAL_PET_NAMES.map((id) => [`pets/${id}`, `pets/#${id}`, 'nav.pets'] as const),
+    ['playground', 'pets/', 'nav.pets'],
+    ['extension', 'install/#browser', 'nav.install'],
+    ['docs', 'install/#site', 'nav.install'],
+    ['docs/start', 'install/#site', 'nav.install'],
+    ['docs/create', guideUrl(lang), 'moved.create'],
+    ['privacy', '#privacy', 'nav.privacy'],
+    ['changelog', `${REPO_URL}/releases`, 'moved.changelog'],
+  ];
+  return LANGS.flatMap((lang) =>
+    moved(lang).map(([old, to, title]) => ({
+      params: { lang, old },
+      props: { title, to: to.startsWith('https:') ? to : '../'.repeat(old.split('/').length) + to },
+    })),
+  );
+}
+const lang = Astro.params.lang as Lang;
+const { title, to } = Astro.props as { title: UiKey; to: string };
+---
+<Redirect lang={lang} title={t(lang, title)} to={to} />

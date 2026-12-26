@@ -1,0 +1,121 @@
+---
+/**
+ * 怎么养（#care）：带一只回家以后看的手册。上面一张是逗它的六招，照着在这一页的宠物身上做到了，那一格就亮、盖上章
+ * （scripts/handbook.ts）。这里的话对哪只都成立；下面几张写嫌它闹、找不到和换电脑。
+ */
+import { PETS } from '../data/pets';
+import { guideUrl, type Lang } from '../i18n/ui';
+import { TRIES, type Try } from '../scripts/handbook';
+import Gesture from './Gesture.astro';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const zh = lang === 'zh';
+/** 你做什么，它怎么样；手指做起来不一样的，后面再写一遍 */
+type How = readonly [you: string, it: string];
+const play: Readonly<Record<Try, readonly [how: How, touch?: How]>> = zh
+  ? {
+      tap: [['点它一下', '转过来看你一眼。']],
+      pet: [['鼠标在它身上来回蹭', '不用按。它知道你在摸它。'], ['长按它，点“摸摸”', '它知道你在摸它。']],
+      poke: [['一下一下，戳四五下', '隔半秒戳一下，它就不耐烦了。']],
+      grab: [['按住，拖着走', '跟着你走。松手就往下落，落到能站的地方。']],
+      throw: [['用力甩出去', '各有各的反应，甩一次就知道了。']],
+      double: [['双击它', '演一招最拿手的。'], ['快点两下', '演一招最拿手的。']],
+    }
+  : {
+      tap: [['Click it', 'It turns to look at you.'], ['Tap it', 'It turns to look at you.']],
+      pet: [['Rub it with the pointer', 'No need to press. It knows you’re petting it.'], ['Press and hold, then “Pet”', 'It knows you’re petting it.']],
+      poke: [['Poke it four or five times', 'Every half second or so, until it loses patience.']],
+      grab: [['Hold it and drag', 'It comes along. Let go and it drops onto a ledge.']],
+      throw: [['Fling it', 'Each pet takes it differently. Try it once.']],
+      double: [['Double-click it', 'It does its best trick.'], ['Double-tap it', 'It does its best trick.']],
+    };
+/** 你想怎样，这样做 */
+const calm = zh
+  ? [
+      ['叫它别挡着字', '按住它，拖到旁边去'],
+      ['让它少表演', '点“设置”，再点“活跃度”，选“偶尔”。选“关闭”，它就不再自己表演，只是有时走两步。改一次，每只都算。'],
+      ['让它歇会儿', '点“睡觉”'],
+      ['先藏起来', '点“暂时隐藏”，这一页上的宠物都会藏起来。想它们了，刷新网页就回来。要是你从工具栏叫来的，刷新完再叫一次。'],
+      ['不让它再来这个网站', '养在浏览器里的，点工具栏上的 Pawge 图标，在“本站”里选“一直关掉”'],
+    ]
+  : [
+      ['Move it off the words', 'Hold it and drag it aside'],
+      ['Fewer tricks', 'Settings, then Liveliness, then “Rare”. With “Off” it stops doing tricks by itself and only takes a few steps now and then. This goes for all your pets.'],
+      ['A rest', 'Choose “Sleep”'],
+      ['Out of sight for now', 'Choose “Hide for now” and every pet on the page goes. Reload to bring them back. If you called them from the toolbar, call them again after reloading.'],
+      ['Never on this site again', 'If it lives in your browser, click the Pawge icon in the toolbar and pick “Always off” under “This site”'],
+    ];
+---
+<section class="container care" id="care" aria-labelledby="care-title">
+  {/* 分成两张：宠物站在每张上沿的线上，图解里面不站。照着做的那一格和站着的宠物，手机上也得在同一屏里 */}
+  {[TRIES.slice(0, 2), TRIES.slice(2)].map((some, sheet) => (
+    <>
+      <div class="ledge" data-pawge-perch="preferred"></div>
+      <div class="leaflet" data-pawge-avoid>
+        {sheet === 0 && (
+          <div class="cell title">
+            <h2 class="h2" id="care-title">{zh ? '怎么养' : 'Looking after it'}</h2>
+            <p>{zh ? <>就拿这一页上的宠物试。<span class="needs-js">做到一样，亮一格。</span></> : <>Try these on the pets here. <span class="needs-js">Each square lights up once you’ve done it.</span></>}</p>
+          </div>
+        )}
+        {some.map((what) => (
+          <div class="cell" data-try={what} data-play>
+            <Gesture id={what} lang={lang} />
+            {play[what].map((how, i, all) => how && (
+              <div class={all.length === 1 ? undefined : i === 0 ? 'by-mouse' : 'by-touch'}>
+                <h3>{how[0]}</h3>
+                <p>{how[1]}</p>
+              </div>
+            ))}
+            <b class="display-type stamp">{zh ? '会了' : 'Done'}</b>
+          </div>
+        ))}
+      </div>
+    </>
+  ))}
+  <div class="sheets">
+    <div class="sheet" data-reveal>
+      <h3>{zh ? '让它安静点' : 'Calm it down'}</h3>
+      <p>{zh ? '右键点它，手机上长按，打开菜单。点“叫过来”，它就过来；点“技能”，挑一招看它演。下面这些，大多也在菜单里。' : 'Right-click it, or press and hold on a phone, and its menu opens. “Come here” calls it over, and “Skills” lets you pick a trick. Most of these are in there too.'}</p>
+      <dl>
+        {calm.map(([want, how]) => <div><dt>{want}</dt><dd>{how}</dd></div>)}
+      </dl>
+      <p>{zh ? '它默认不出声，想听，在菜单的“设置”里关掉“静音”。电脑或手机开了“减少动态效果”，它就坐着打盹，自己不走动也不表演；你点名让它演，它还是会演。' : 'It makes no sound unless you turn off “Mute” under Settings in the menu. If your computer or phone is set to reduce motion, it just sits and dozes. It won’t walk about or do tricks by itself, but it still will if you ask.'}</p>
+    </div>
+    <div class="sheet" data-reveal>
+      <h3>{zh ? '找不到它了？' : 'Can’t find it?'}</h3>
+      {zh ? (
+        <>
+          <p><b>养在浏览器里的：</b>叫一次只管这一页，刷新或者点开别的网页，要再叫一次。想让它一直跟着你，点工具栏上的 Pawge 图标，在弹出的小窗里打开“在所有网站出现”。</p>
+          <p><b>养在网站上的：</b>同一个网站开了几页，它只待在其中一页。你切过去，它会跟来。</p>
+        </>
+      ) : (
+        <>
+          <p><b>If you use the extension:</b> it comes only to the page you call it to. Reload, or open another page, and you need to call it again. To have it follow you everywhere, click the Pawge icon in the toolbar and turn on “Show up on every site”.</p>
+          <p><b>If a website keeps it:</b> with several tabs of the same site open, it lives in one of them. Switch tabs and it comes along.</p>
+        </>
+      )}
+      {PETS.map((p) => p.lost && <p>{p.lost[lang]}</p>)}
+    </div>
+    <div class="sheet" data-reveal>
+      <h3>{zh ? '换电脑，或者不养了' : 'New computer, or letting it go'}</h3>
+      {zh ? (
+        <>
+          <p>你常摸它、陪它玩，它都记着。养在浏览器里的，逛哪个网站都是同一份记忆；养在网站上的，每个网站各记各的。</p>
+          <p>记忆只在这个浏览器里。想带走，在菜单的“记忆”里点“导出”，到新电脑上再“导入”，一次管一只。想从头认识，点“清零”。</p>
+          <p>不想养了，到浏览器的扩展管理页移除 Pawge。记忆会一起删掉，想留着就先导出。</p>
+        </>
+      ) : (
+        <>
+          <p>Pet it and play with it, and it remembers how close you two are. With the extension it’s one memory for every site. When websites keep the pet, each site has its own.</p>
+          <p>The memory stays in this browser. To take it with you, open Memory in the menu, choose “Export”, then “Import” it on the new computer, one pet at a time. To start over, choose “Reset”.</p>
+          <p>To let it go, remove Pawge on your browser’s extensions page. Its memory goes with it, so export first if you want to keep it.</p>
+        </>
+      )}
+    </div>
+  </div>
+  <p class="fine">{PETS.map((p) => p.credit && `${p.credit[lang]} `)}{zh ? <>想自己做一只？<a href={guideUrl(lang)}>做法在 GitHub 上</a></> : <>Want to make your own pet? <a href={guideUrl(lang)}>The guide is on GitHub</a></>}</p>
+</section>

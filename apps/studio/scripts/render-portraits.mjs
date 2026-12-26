@@ -3,7 +3,7 @@
  * Pet portraits for the site and README, taken from the real puppets (nothing is drawn by hand):
  * `pnpm --filter @pawge/studio build`, then `node apps/studio/scripts/render-portraits.mjs [filter…]`
  * (with filters, only the jobs whose output path contains one of them are rendered).
- * Reads window.__pawgePortrait from portrait.html and writes one PNG per job.
+ * Reads window.__pawgePortrait from portrait.html and writes one picture per job: PNG, or WebP where the path says so.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -20,12 +20,26 @@ const REPO = resolve(HERE, '../../..');
 const B = { subject: 'bookmark', backend: 'vector', size: 240, turn: 0.5 };
 const C = { subject: 'chameleon', backend: 'pixel', size: 64, dpr: 1, turn: 0.5, pad: 2 };
 const JOBS = /** @type {Array<[string, Record<string, string | number>]>} */ ([
-  // the pet pages' links to the other pet, about 44 CSS px tall
-  ['apps/site/public/images/pets/bookmark.png', { ...B, size: 48, expression: 'happy' }],
-  ['apps/site/public/images/pets/chameleon.png', { ...C, expression: 'neutral', t: 0.6 }],
+  // the big one on each pet's poster on the site (a new pet gets a line here, next to its apps/site/src/pets/<id>.ts)
+  ['apps/site/src/pets/bookmark.webp', { ...B, size: 260, pose: 'wave', expression: 'happy' }],
+  ['apps/site/src/pets/chameleon.webp', { ...C, facing: -1, pose: 'tongueReach', tongue: 40, rise: 0.12 }],
+  // the small one in the extension's window, at twice its size: up to 136 px tall, and pixel art in whole steps
+  ['apps/extension/src/popup/pets/chameleon.png', { ...C, size: 128, pad: 0 }],
   ['.github/assets/pet-bookmark.png', { ...B, size: 300, expression: 'happy' }],
   ['.github/assets/pet-chameleon.png', { ...C, size: 192, dpr: 1 }],
 ]);
+
+/** Quality 1 is lossless in Chromium: pixel art stays exact @param {{ png: string, quality: number }} shot */
+async function toWebp({ png, quality }) {
+  const img = new globalThis.Image();
+  img.src = png;
+  await img.decode();
+  const canvas = globalThis.document.createElement('canvas');
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  canvas.getContext('2d')?.drawImage(img, 0, 0);
+  return canvas.toDataURL('image/webp', quality);
+}
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json' };
 const server = createServer(async (req, res) => {
@@ -52,7 +66,8 @@ try {
     if (!r) throw new Error(`no portrait for ${out}`);
     const file = join(REPO, out);
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, Buffer.from(r.png.split(',')[1] ?? '', 'base64'));
+    const data = out.endsWith('.webp') ? await page.evaluate(toWebp, { png: r.png, quality: params['backend'] === 'pixel' ? 1 : 0.9 }) : r.png;
+    writeFileSync(file, Buffer.from(data.split(',')[1] ?? '', 'base64'));
     const at = (p) => (p ? `${String(Math.round(p.x))},${String(Math.round(p.y))}` : '-');
     console.log(`${out}  ${String(r.width)}×${String(r.height)}  ground ${String(Math.round(r.groundY))}  mouth ${at(r.mouth)}`);
   }

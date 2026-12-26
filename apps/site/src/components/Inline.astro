@@ -4,5 +4,7 @@ interface Props {
   text: string;
 }
 const parts = Astro.props.text.split('`');
+/** An option such as `--this-one` read across two lines looks like two words: it stays in one piece */
+const options = (code: string) => code.split(/(--[\w-]+)/);
 ---
-{parts.map((part, i) => (i % 2 === 1 ? <code>{part}</code> : part))}
+{parts.map((part, i) => (i % 2 === 1 ? <code>{options(part).map((p) => (p.startsWith('--') ? <span class="whole">{p}</span> : p))}</code> : part))}

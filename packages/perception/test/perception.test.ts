@@ -177,6 +177,20 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     expect(line?.rect.width).toBeLessThan(300);
   });
 
+  it('折起来的内容看不见：<details> 收着的时候，里面的卡片不是台面，字也不用让；展开以后才算，收起来又不算', async () => {
+    fixture(`
+      <div id="card" style="${CARD}">card</div>
+      <details id="fold" style="width:400px;margin:40px"><summary id="ask">Question</summary><div id="inside" style="${CARD}">The answer, folded away.</div><p id="answer">Another line of it.</p></details>`);
+    r = rig();
+    const inside = (s: PageSnapshot): boolean => r?.platformOf($('#inside')) !== undefined || (s.bareText ?? []).some((b) => b.y + b.height > $('#ask').getBoundingClientRect().bottom + 4);
+    const shut = await r.until(() => r?.platformOf($('#card')) !== undefined);
+    expect(inside(shut)).toBe(false);
+    $('#fold').setAttribute('open', '');
+    await r.until(inside);
+    $('#fold').removeAttribute('open');
+    await r.until((s) => !inside(s));
+  });
+
   it('看不见外框的文字块只算字：标题、正文都不当台面（rect 是字的外框，只到最后一个字），两侧不是墙；有外框的卡片照旧', async () => {
     fixture(`
       <h2 id="short" style="width:600px;margin:40px 0 0 40px;font:32px/1.4 sans-serif">Hi there</h2>

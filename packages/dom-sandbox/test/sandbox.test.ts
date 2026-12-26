@@ -276,6 +276,22 @@ describe('文字逐行外框（textLines）', () => {
     expect(slot.textLines?.(r.id($('#hush')))).toEqual([]);
   });
 
+  it('折起来看不见的字不算：<details> 收着的时候只有问题那一行，里面的答案给空；展开以后才有', () => {
+    fixture('<details id="fold" style="width:300px;font:16px/24px sans-serif"><summary>Question</summary><p id="answer" style="margin:0">The answer</p></details>');
+    const r = rig();
+    const slot = r.slot('a');
+    const lines = (sel: string): number => (slot.textLines?.(r.id($(sel))) ?? []).length;
+    expect([lines('#fold'), lines('#answer')]).toEqual([1, 0]);
+    $('#fold').setAttribute('open', '');
+    expect([lines('#fold'), lines('#answer')]).toEqual([2, 1]);
+  });
+
+  it('包在 display: contents 里的字照样看得见，算一行', () => {
+    fixture('<p id="wrapped" style="margin:0;font:16px/24px sans-serif"><span style="display:contents"><b style="display:contents">Seen</b></span></p>');
+    const r = rig();
+    expect(r.slot('a').textLines?.(r.id($('#wrapped')))).toHaveLength(1);
+  });
+
   it('两栏里同一高度的字是两行，不连成一条跨过中间空白的线', () => {
     fixture(`
       <div id="cols" style="display:grid;grid-template-columns:200px 200px;column-gap:80px;width:480px;font:16px/24px monospace">

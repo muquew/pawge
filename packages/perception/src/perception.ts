@@ -773,6 +773,12 @@ export class DomPerception implements PerceptionController {
         this.#edgesMoved = true; // 记着的位置和真实的对不上（正在动）：过一会儿再来
         continue;
       }
+      if (edges.top.length === 0 && (this.#modal.active || this.#underCovers(e))) {
+        // 顶边这会儿整条藏在吸顶页头、底部条、弹窗（和它的暗幕）后面：看不见不等于没画，照先前量到的算（没量过的先不下结论）。
+        // 记成“没有边”的话整张卡片会从快照里消失，站在、睡在上面的宠物就掉下去了。页面再滚动、下一轮核对时再问
+        e.edgesStale = false;
+        continue;
+      }
       if (scrolling && !asked && edges.top.length === 0) {
         // 滚动路上看不见，多半是正从吸顶页头底下经过：不能记成“这儿什么都没有”，停稳了再问
         this.#edgesMoved = true;
@@ -784,6 +790,24 @@ export class DomPerception implements PerceptionController {
       this.#geomVersion++;
     }
     return false;
+  }
+
+  /** 总盖在前面的条（吸顶页头、底部标签栏、留白区）这会儿在哪儿 */
+  #covers(): Array<Rect2D & { readonly of: Entity }> {
+    const out: Array<Rect2D & { readonly of: Entity }> = [];
+    for (const e of this.#entities.values()) {
+      if (!e.near || !(e.fixed || e.sticky) || !(e.occluder?.alwaysFront === true || e.avoid === 'keepClear')) continue;
+      const v = intersect(e.layout, clipOf(e.scrollParent));
+      if (v.width > 0 && v.height > 0) out.push({ ...v, of: e });
+    }
+    return out;
+  }
+
+  /** 它的顶边整条都压在这些条底下 */
+  #underCovers(e: Entity): boolean {
+    if (e.fixed || e.layout.width <= 0) return false;
+    const on = intersect(e.layout, clipOf(e.scrollParent));
+    return uncovered([[on.x, on.x + on.width]], e.layout.y, this.#covers().filter((c) => c.of !== e)).length === 0;
   }
 
   /** 从这条边上横穿过去的别的块（盖在大版块下沿上的卡片）：露在这条边上的那一截中间在哪儿 */
@@ -1016,15 +1040,10 @@ export class DomPerception implements PerceptionController {
     // 当不了台面的小字（页脚栏目名、并排小字）：宠物身子和气泡让开
     const bareText: Rect2D[] = [];
     // 吸在视口上的页头、留白区：页面滚到它们底下的台面顶边看不见，宠物站上去就压在页头上
-    const covers: Array<Rect2D & { readonly of: Entity }> = [];
+    const covers = this.#covers();
     const feet = new Set<EntityId>();
     // 画面里还有没核对过边的台面：核对出来之前不让站
     let edgesPending = false;
-    for (const e of this.#entities.values()) {
-      if (!e.near || !(e.fixed || e.sticky) || !(e.occluder?.alwaysFront === true || e.avoid === 'keepClear')) continue;
-      const v = intersect(e.layout, clipOf(e.scrollParent));
-      if (v.width > 0 && v.height > 0) covers.push({ ...v, of: e });
-    }
     for (const e of this.#entities.values()) {
       if (!e.near) continue;
       const clip = clipOf(e.scrollParent);

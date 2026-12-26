@@ -386,7 +386,7 @@ describe('按场合挑姿态与随台面变色', () => {
     pet.unmount();
   });
 
-  it('睡着时换了地方（睡的卡片被滚走，落到别处）：照新地方重挑睡姿；没挪就不重挑', async () => {
+  it('睡姿照躺下的地方挑，躺着不重挑；睡的卡片没了就醒，不睡着换地方；换个地方再睡下，照新地方重挑', async () => {
     let puppet: SpyPuppet | null = null;
     const asked: Array<string | null> = [];
     const pet = createModularPet({
@@ -418,9 +418,15 @@ describe('按场合挑姿态与随台面变色', () => {
     expect(spy.inputs.at(-1)?.pose).toBe('sleep');
     expect(asked).toHaveLength(1);
     fw.snapshot = { ...all, platforms: all.platforms.filter((p) => p.id === entityId('ground')) };
+    const from = spy.inputs.length;
     await run(pet, fw, 4);
+    expect(fw.lastState()).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('ground') });
+    expect(spy.inputs.slice(from + 3).filter((i) => i.pose === 'sleep' || i.expression === 'sleepy')).toHaveLength(0);
+    pet.onDirectorCommand({ type: 'rest', asleep: true }, fw.world);
+    await run(pet, fw, 1);
     expect(fw.lastState()).toMatchObject({ stance: 'sleeping', anchorPlatformId: entityId('ground') });
     expect(spy.inputs.at(-1)?.pose).toBe('sit');
+    expect(asked).toHaveLength(2);
     pet.unmount();
   });
 

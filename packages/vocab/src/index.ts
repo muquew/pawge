@@ -44,6 +44,11 @@ export const ACTION_POSES: readonly ActionPose[] = allOf<ActionPose>()([
   'wave', 'cheer', 'stretch', 'look', 'read', 'shrug',
   'windup', 'stomp', 'press', 'push', 'pull', 'grab', 'carry', 'toss', 'catch', 'kick', 'lick',
 ]);
+/** 站稳了、坐着、躺着才摆得出来的姿态：身子正走着、爬着、在半空时不能用（两只脚不动，身子却在平移） */
+export const STILL_POSES: ReadonlySet<string> = new Set<CorePose | ActionPose>([
+  'idle', 'sit', 'lie', 'sleep', 'dizzy', 'coverEyes', 'turnAway', 'interrupted',
+  'wave', 'cheer', 'stretch', 'look', 'read', 'shrug',
+]);
 export const CORE_EXPRESSIONS: readonly CoreExpression[] = allOf<CoreExpression>()([
   'neutral', 'happy', 'joy', 'curious', 'focused', 'surprised',
   'shy', 'sleepy', 'annoyed', 'sad', 'dizzy', 'love',

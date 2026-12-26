@@ -165,6 +165,8 @@ describe('书签精灵的技能由读者的举动引出来', () => {
         platform('near', { x: 400, y: 420, width: 120, height: 120 }),
         platform('far-high', { x: 900, y: 150, width: 300, height: 120 }),
         platform('far', { x: 880, y: 500, width: 300, height: 120 }),
+        // 更近一点，可是在窗口下面：飞过去就没人看见了
+        platform('below', { x: 640, y: 1000, width: 300, height: 120 }),
       ],
     });
     const r = plane.scoreSuitability(snap, { ...LOCO, x: 300, y: 400, anchorPlatformId: entityId('here') });

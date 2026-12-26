@@ -24,6 +24,7 @@ describePetModuleConformance({ create: createMyPet });
 | Suite | Checks |
 | --- | --- |
 | `describePetModuleConformance` | A whole pet: mount, update, hot swap, fallback variants, unmount |
+| `describeBehaviourConformance` | A whole pet on a page that scrolls and changes: whatever it is doing (asleep, standing, walking, performing) and whatever happens around it, it never does anything senseless. A sleeper keeps its bed, wakes before it moves, and stays awake for a while. Private poses that walk by themselves go in `movingPoses` |
 | `describePuppetConformance` | A body backend |
 | `describeLocomotionConformance` | Motion |
 | `describeMindConformance` | A brain |

@@ -81,6 +81,7 @@ export const PEER_REUNION_MS = 86_400_000;
 /** 台词冷却：任意两句之间至少隔这么久，避免话痨 */
 export const LINE_COOLDOWN_SEC = 15;
 export const DIZZY_SEC = 2.6;
+/** 被叫醒、或者打了个盹起来之后，这么久（秒）不再闭眼 */
 export const WAKE_PROTECT_SEC = 120;
 export const HARD_THROW_SPEED = 1100;
 export const GENTLE_RELEASE_SPEED = 500;
@@ -95,6 +96,19 @@ export const TOLD_SLEEP_SEC = 300;
  */
 export const OWN_SLEEP_SEC = 240;
 export const OWN_AWAKE_SEC = 300;
+/**
+ * 床滚出画面这么久（秒）、访客还在看这一页：自己醒过来跟上去，不一个人留在老远的地方。早一点就不跟：
+ * 翻过去看一眼又翻回来的，它还睡在原处。被叫去睡的先睡满那一小觉
+ */
+export const FOLLOW_AFTER_SEC = 60;
+/** 每只再各自多等一会儿（0 到这么久，秒）：两只睡在一处的，不在同一刻醒、一起跟过来 */
+export const FOLLOW_SPREAD_SEC = 30;
+/** 睡着时换了页（单页应用切路由）、床又不在画面里：多半已经不在了，这么久（秒）就跟过来 */
+export const FOLLOW_NEW_PAGE_SEC = 8;
+/** 换页后床在画面里一直好好的这么久（秒），就算它也在新的这一页上 */
+const NEW_PAGE_SETTLED_SEC = 3;
+/** 访客这么久（毫秒）没动过鼠标键盘、没滚过：人走开了，不用跟 */
+const READER_AWAY_MS = 60_000;
 
 type StepCtx = Parameters<MindAdapter['step']>[1];
 type StepOut = ReturnType<MindAdapter['step']>;
@@ -105,6 +119,13 @@ interface Pending {
   readonly id: string;
   readonly say?: string | undefined;
   readonly sound?: SynthSoundPreset | undefined;
+  /** 站稳了再做（在画外醒来的懒腰：等它跳回画面、落了地） */
+  readonly landed?: boolean | undefined;
+}
+
+/** 闭着眼打盹 */
+function isNap(cur: Current | null): boolean {
+  return cur?.decision.type === 'pose' && cur.decision.pose === 'lie' && cur.decision.expression === 'sleepy';
 }
 
 interface Current {
@@ -141,6 +162,7 @@ export class LifeMind implements MindAdapter {
   #hush = 0;
   /** 同伴手上正有动作（在走、在演、在打招呼）：连回应访客也等它做完，不两只一起动 */
   #peerBusy = 0;
+  #followLag = 0;
   /** 上一次自己开演的时刻 */
   #castAt = -Infinity;
   /** 上一帧各个同伴在哪儿：看它是不是在动 */
@@ -170,6 +192,8 @@ export class LifeMind implements MindAdapter {
   /** 这一觉是被叫去睡的 */
   #told = false;
   #sleptSec = 0;
+  /** 这一觉里换了页，之后床在画面里待了多久（秒）；没换过、或换完床还好好地在，是 null */
+  #newPage: number | null = null;
   #wakeProtect = 0;
   #dizzyPending = false;
   #dizzy = 0;
@@ -200,6 +224,7 @@ export class LifeMind implements MindAdapter {
     this.#reunionMs = (config.reunionAfterHours ?? 4) * 3_600_000;
     const random = config.random;
     this.#random = random ?? (() => Math.random());
+    this.#followLag = this.#random() * FOLLOW_SPREAD_SEC;
     const b = { ...DEFAULT_BALANCE, ...config.balance };
     const total = b.rest + b.move + b.skill + b.social;
     this.#balance = total > 0 ? { rest: b.rest / total, move: b.move / total, skill: b.skill / total, social: b.social / total } : DEFAULT_BALANCE;
@@ -279,6 +304,7 @@ export class LifeMind implements MindAdapter {
     this.#pending = [];
     this.#asleep = false;
     this.#sleptSec = 0;
+    this.#newPage = null;
     this.#wakeProtect = 0;
     this.#dizzyPending = false;
     this.#dizzy = 0;
@@ -338,8 +364,7 @@ export class LifeMind implements MindAdapter {
         addAffinity(d, this.#ledger, 0.6, now);
         bump(this.#stimuli, 'warmth', 25);
         if (wasAsleep) {
-          // 熟睡时双击只唤醒，并给 120s 唤醒保护期（招牌技能由 createModularPet 点播）
-          this.#wakeProtect = WAKE_PROTECT_SEC;
+          // 熟睡时双击只唤醒（招牌技能由 createModularPet 点播）
           this.#wake('line.wake');
         } else this.#react('happy', 1.5);
         break;
@@ -368,6 +393,7 @@ export class LifeMind implements MindAdapter {
         d.curiosity = clamp100(d.curiosity + 2);
         addAffinity(d, this.#ledger, 0.2, now);
         bump(this.#stimuli, 'arousal', 35);
+        if (wasAsleep) this.#wakeProtect = Math.max(this.#wakeProtect, WAKE_PROTECT_SEC);
         this.#asleep = false;
         this.#current = null;
         this.#react('surprised', 1);
@@ -398,13 +424,14 @@ export class LifeMind implements MindAdapter {
   sleep(): void {
     this.#asleep = true;
     this.#sleptSec = 0;
+    this.#newPage = null;
     this.#told = true;
     this.#current = null;
     this.#pending.length = 0;
   }
 
   wake(stay = false): void {
-    if (stay) this.#wakeProtect = WAKE_PROTECT_SEC;
+    if (stay) this.#wakeProtect = Math.max(this.#wakeProtect, WAKE_PROTECT_SEC);
     if (!this.#asleep) return;
     this.#asleep = false;
     this.#current = null;
@@ -417,6 +444,11 @@ export class LifeMind implements MindAdapter {
       this.#cueTarget = platformId;
       this.#pending.push({ id: 'hostCue', decision: { type: 'navigate', targetPlatformId: platformId, speed: 'walk', expression: 'curious', viaOffscreen: true } });
     } else this.#pending.push({ id: 'hostCue', decision: { type: 'pose', pose: 'wave', expression: 'happy', gaze: null, durationSec: 2 }, sound: 'chirp' });
+  }
+
+  /** “我眯一会儿”：有时候说，有时候不说 */
+  #nightLine(): string | null {
+    return this.#random() < 0.5 ? 'line.sleep' : null;
   }
 
   // ───────────── 帧推进 ─────────────
@@ -442,7 +474,8 @@ export class LifeMind implements MindAdapter {
         routeChanged = true;
         this.#drives.curiosity = clamp100(this.#drives.curiosity + 12);
         // 睡着了不为换页面起来看：有的网站滚一滚就改一次地址，起来看一眼就没人叫它再躺下，闭着眼站到天亮
-        if (!this.#asleep && this.#random() < 0.3 + this.#p.curious * 0.4) this.#pending.push({ id: 'routeNew', decision: { type: 'pose', pose: 'look', expression: 'curious', gaze: null, durationSec: 1.5 }, say: 'line.route.new' });
+        if (this.#asleep) this.#newPage = 0;
+        else if (this.#random() < 0.3 + this.#p.curious * 0.4) this.#pending.push({ id: 'routeNew', decision: { type: 'pose', pose: 'look', expression: 'curious', gaze: null, durationSec: 1.5 }, say: 'line.route.new' });
       }
       this.#routeEpoch = snap.routeEpoch;
     }
@@ -461,6 +494,11 @@ export class LifeMind implements MindAdapter {
       if (this.#reaction.t <= 0) this.#reaction = null;
     }
     if (this.#asleep) this.#sleptSec += dt;
+    // 换了页、床还一直好好地在画面里：不算丢了。地址往往先变、内容晚一点才换，多看一会儿
+    if (this.#newPage !== null && loco.lying === true && loco.offscreenDurationSec === 0) {
+      this.#newPage += dt;
+      if (this.#newPage >= NEW_PAGE_SETTLED_SEC) this.#newPage = null;
+    }
 
     this.#trackVisit(snap, loco);
     this.#trackPeers(ctx);
@@ -473,6 +511,7 @@ export class LifeMind implements MindAdapter {
     }
 
     const ictx = this.#intentContext(ctx, c);
+    const napped = isNap(this.#current);
     let decision: BrainDecision | null = null;
     let priority: 0 | 1 | 2 | 3;
     let say: string | null = null;
@@ -482,6 +521,8 @@ export class LifeMind implements MindAdapter {
       priority = 0; // P0：拖拽抛掷期间大脑不出决策
     } else if (loco.offscreenDurationSec > 0) {
       priority = 1; // P1：离屏回归由运动层负责，大脑让路（捂眼、撤离、弹窗退让由内核 SafetyGovernor 强制）
+      // 睡着的留在床上、随页面滚出去了，没有回归这回事：睡够了照样醒，访客走远了就醒来跟上
+      if (this.#asleep) decision = this.#wakeUnseen(ictx);
     } else {
       const p2 = this.#p2(ictx);
       if (p2) {
@@ -502,9 +543,11 @@ export class LifeMind implements MindAdapter {
     if (decision?.type === 'sleep' && !this.#asleep) {
       this.#asleep = true;
       this.#sleptSec = 0;
+      this.#newPage = null;
       this.#told = false;
-      if (say === null && this.#random() < 0.5) say = 'line.sleep';
-    }
+      if (!napped) say ??= this.#nightLine();
+    } else if (decision !== null && this.#current?.id === 'routine:bedtime' && decision === this.#current.decision && isNap(this.#current)) say ??= this.#nightLine(); // 躺下、闭上眼的那一刻说，不等睡着了才开口
+    if (napped && !this.#asleep && !isNap(this.#current)) this.#wakeProtect = Math.max(this.#wakeProtect, WAKE_PROTECT_SEC);
     if (decision?.type === 'castSkill') this.#castAt = this.#t;
     if (say !== null && this.#t - this.#lastLineAt < LINE_COOLDOWN_SEC) say = null;
     if (say !== null) this.#lastLineAt = this.#t;
@@ -536,9 +579,12 @@ export class LifeMind implements MindAdapter {
   // ───────────── P2：手势反馈、hostCue、同伴社交、重逢 ─────────────
 
   #p2(ctx: IntentContext): Pending | null {
-    const next = this.#pending.shift();
-    if (next) return next;
     const loco = ctx.loco;
+    // 要落了地才做的先等着；站长安排的，等它把醒来那个懒腰伸完
+    const head = this.#pending[0];
+    const later = (head?.landed === true && loco.stance !== 'grounded') || (head?.id === 'hostCue' && this.#current?.id === 'wake');
+    const next = later ? undefined : this.#pending.shift();
+    if (next) return next;
     if (this.#asleep || loco.stance !== 'grounded') return null;
 
     // 久别重逢（访客回来）与初次见面（在内核的引导气泡之后）
@@ -571,7 +617,8 @@ export class LifeMind implements MindAdapter {
     let nearest = GREET_RANGE_PX;
     for (const q of ctx.peers) {
       const d = Math.hypot(q.x - loco.x, q.y - loco.y);
-      if (d >= GREET_RANGE_PX) continue;
+      // 睡着的不去招呼：它听不见，等它醒了再算碰面
+      if (d >= GREET_RANGE_PX || q.stance === 'sleeping') continue;
       const known = this.#nearPeers.has(q.slotId) || waving(q);
       if (known || !wait) near.add(q.slotId);
       if (known || wait || d >= nearest) continue;
@@ -604,15 +651,8 @@ export class LifeMind implements MindAdapter {
 
   #p3(dt: number, ctx: IntentContext): { decision: BrainDecision; say?: string | undefined } | null {
     if (this.#asleep) {
-      // 熟睡：体力回满且作息允许、或白天体力够了、或睡满上限时醒来
-      const c = ctx.schedule;
-      const e = this.#drives.energy;
-      if (this.#sleptSec < (this.#told ? TOLD_SLEEP_SEC : OWN_SLEEP_SEC)) return null;
-      if ((e >= 98 && c >= 0.6) || (c >= 0.95 && e >= 70) || this.#sleptSec >= MAX_SLEEP_SEC) {
-        this.#asleep = false;
-        this.#current = null;
-        this.#tick = 2;
-        this.#wakeProtect = OWN_AWAKE_SEC;
+      if (this.#sleptEnough(ctx)) {
+        this.#wokeUp();
         return { decision: { type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.6 }, say: 'line.wake' };
       }
       return null;
@@ -645,9 +685,42 @@ export class LifeMind implements MindAdapter {
     return this.#chooseUtility(ctx, done ? null : (this.#current?.id ?? null));
   }
 
+  /** 熟睡：体力回满且作息允许、或白天体力够了、或睡满上限时醒来 */
+  #sleptEnough(ctx: IntentContext): boolean {
+    const c = ctx.schedule;
+    const e = this.#drives.energy;
+    if (this.#sleptSec < (this.#told ? TOLD_SLEEP_SEC : OWN_SLEEP_SEC)) return false;
+    return (e >= 98 && c >= 0.6) || (c >= 0.95 && e >= 70) || this.#sleptSec >= MAX_SLEEP_SEC;
+  }
+
+  /** 自己醒的：好一阵子不再犯困 */
+  #wokeUp(): void {
+    this.#asleep = false;
+    this.#current = null;
+    this.#tick = 2;
+    this.#wakeProtect = OWN_AWAKE_SEC;
+  }
+
+  /** 睡在画外的那张床上：该醒的时候醒过来，懒腰留到它回到画面里、站稳了再伸 */
+  #wakeUnseen(ctx: IntentContext): BrainDecision | null {
+    const away = ctx.loco.offscreenDurationSec;
+    const reading = ctx.snapshot.signals.idleMs < READER_AWAY_MS;
+    const follow = reading && (this.#newPage !== null ? away >= FOLLOW_NEW_PAGE_SEC : away >= FOLLOW_AFTER_SEC + this.#followLag && (!this.#told || this.#sleptSec >= TOLD_SLEEP_SEC));
+    if (!follow && !this.#sleptEnough(ctx)) return null;
+    // 同伴正在动：等它忙完再来，不两只一起冒出来
+    if (this.#peerBusy > 0 && this.#newPage === null) return null;
+    this.#wokeUp();
+    this.#followLag = this.#random() * FOLLOW_SPREAD_SEC;
+    // 没人看见它醒：回来伸个懒腰就好，不为这个说一句
+    this.#push({ id: 'wake', decision: { type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.6 }, landed: true });
+    return { type: 'pose', pose: 'idle', expression: 'neutral', gaze: null, durationSec: 1 };
+  }
+
   /** 触发型意图（IntentDefinition.instant）：每帧检查，满足就立刻接管；正在做的就是它时不重复触发 */
   #instant(ctx: IntentContext): BrainDecision | null {
     if (ctx.loco.stance !== 'grounded' || this.#peerBusy > 0) return null;
+    // 刚醒，懒腰还没伸完：先伸完
+    if (this.#current?.id === 'wake' && this.#current.t < this.#current.hold) return null;
     for (const intent of this.#intents) {
       if (!intent.instant || this.#current?.id === intent.id) continue;
       const s = intent.score(ctx);
@@ -885,6 +958,8 @@ export class LifeMind implements MindAdapter {
     if (!this.#asleep) return;
     this.#asleep = false;
     this.#current = null;
+    // 叫醒了就醒一阵子：夜里碰它一下，不睁眼伸个懒腰又当场倒下
+    this.#wakeProtect = Math.max(this.#wakeProtect, WAKE_PROTECT_SEC);
     this.#push({ id: 'wake', decision: { type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.4 }, say: line ?? undefined });
   }
 

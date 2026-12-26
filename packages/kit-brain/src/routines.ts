@@ -63,11 +63,11 @@ export const BUILTIN_ROUTINES: ReadonlyArray<RoutineChain> = [
     ],
   },
   {
-    // 歇脚：伸懒腰 → 坐下 → 东张西望
+    // 歇脚：伸懒腰 → 坐下 → 东张西望。刚醒的已经伸过了，不接着再伸一回
     id: 'stretchBreak',
     kind: 'rest',
     cooldownSec: 90,
-    score: (ctx) => 0.06 + (1 - ctx.drives.energy / 100) * 0.25,
+    score: (ctx) => (ctx.wakeProtected ? 0 : 0.06 + (1 - ctx.drives.energy / 100) * 0.25),
     beats: [
       { id: 'stretch', decide: () => ({ type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.6 }), holdSec: () => 1.8 },
       { id: 'sit', decide: (ctx) => ({ type: 'pose', pose: 'sit', expression: 'neutral', gaze: null, durationSec: 14 + ctx.random() * 8 }), holdSec: () => 18 },
@@ -81,7 +81,8 @@ export const BUILTIN_ROUTINES: ReadonlyArray<RoutineChain> = [
     score: (ctx) => (ctx.wakeProtected ? 0 : Math.max(0, (0.9 - ctx.schedule) / 0.55) * 0.6 + Math.max(0, (30 - ctx.drives.energy) / 30) * 0.4),
     beats: [
       { id: 'yawn', decide: () => ({ type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.8 }), holdSec: () => 2 },
-      { id: 'lie', decide: () => ({ type: 'pose', pose: 'lie', expression: 'sleepy', gaze: null, durationSec: 4 }), holdSec: () => 4 },
+      // 比这一步多摆一会儿：睡着的那一刻接得上，不闪一下睁着眼
+      { id: 'lie', decide: () => ({ type: 'pose', pose: 'lie', expression: 'sleepy', gaze: null, durationSec: 5 }), holdSec: () => 4 },
       { id: 'sleep', decide: () => ({ type: 'sleep' }), holdSec: () => 60 },
     ],
   },

@@ -197,6 +197,34 @@ describe('六个技能在四档 domEffects 策略下都完整表演', () => {
   }
 });
 
+it('划线：先走到那一行中间站定，再抬手划；划的时候脚不动', async () => {
+  const para = platform('para', { x: 240, y: 300, width: 800, height: 80 }, { semantic: 'text' });
+  const snap = createSnapshot({ platforms: [para] });
+  const fw = createFakeWorld({ snapshot: snap });
+  const s = createBookmarkSkills().find((x) => x.meta.id === 'highlight');
+  if (!s) throw new Error('highlight');
+  Object.assign(fw.world.domSandbox, { textLines: () => [{ x: 240, y: 310, width: 800, height: 24 }] });
+  const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: entityId('para'), origin: 'user' });
+  const moves: string[] = [];
+  const go = fc.ctx.locomotion.moveToPoint.bind(fc.ctx.locomotion);
+  Object.assign(fc.ctx.locomotion, {
+    navigateToPlatform: () => false,
+    getState: ((get) => () => ({ ...get(), y: 400 }))(fc.ctx.locomotion.getState.bind(fc.ctx.locomotion)),
+    moveToPoint: (x: number) => {
+      moves.push(`${fc.stages.at(-1) ?? '-'} ${x.toFixed(0)}`);
+      return go(x);
+    },
+  });
+  const st = { done: false };
+  const p = s.execute(fc.ctx).finally(() => {
+    st.done = true;
+  });
+  for (let t = 0; t < 20 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+  await p;
+  expect(fc.stages).toEqual(['approach', 'windup', 'sustain', 'resolve']);
+  expect(moves).toEqual(['approach 640']);
+});
+
 describe('划线和放大镜不在没有它的地方自己冒出来', () => {
   for (const [id, why] of [['highlight', 'auto'], ['magnifier', 'auto'], ['highlight', 'away'], ['magnifier', 'away']] as const) {
     it(`${id}：${why === 'auto' ? '它自己想演、走不到跟前（没有路、被滚走）就不画' : '访客点的，可它人在画外、进不来，也不画'}`, async () => {

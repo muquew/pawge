@@ -867,12 +867,6 @@ function tailHang(w: Watch): SkillDefinition {
         }
         // couldn't get onto the card: no hanging upside down from whatever it is standing on instead
         if (stopped() || (p !== undefined && loco.getState().anchorPlatformId !== p.id)) return;
-        ctx.setStage('windup');
-        // peers over the edge first
-        ctx.setPoseAndExpr('x-eyeSwivel', 'curious');
-        await ctx.waitSeconds(0.7);
-        if (stopped()) return;
-        ctx.setStage('sustain');
         const st = loco.getState();
         let here = platformOf(ctx, st.anchorPlatformId);
         // just round the corner it climbs down (the side nearer to it): the stretch it crawls along underneath is
@@ -893,12 +887,27 @@ function tailHang(w: Watch): SkillDefinition {
           spot = here ? cornerSpot(here, loco.getState().x) : null;
         }
         if (spot === null && ctx.origin !== 'user') return;
-        const hanging = here !== undefined && typeof loco.hangUnder === 'function' && loco.hangUnder(here.id, spot ?? sideOf(here, st.x));
+        // up to the very corner on its own feet, then a look over the edge, then down
+        if (here) {
+          const x = loco.getState().x;
+          const edge = sideOf(here, x);
+          const inset = Math.min(HALF_BODY_PX * scale * 0.6, here.rect.width / 2);
+          const corner = edge === here.rect.x ? edge + inset : edge - inset;
+          if (Math.abs(x - corner) > inset && loco.moveToPoint(corner, { speed: paceTo(ctx, corner) })) await ctx.waitUntilArrived(5);
+          if (stopped()) return;
+        }
+        ctx.setStage('windup');
+        ctx.setPoseAndExpr('x-eyeSwivel', 'curious');
+        await ctx.waitSeconds(0.7);
+        if (stopped()) return;
+        ctx.setStage('sustain');
+        here = platformOf(ctx, loco.getState().anchorPlatformId);
+        const hanging = here !== undefined && typeof loco.hangUnder === 'function' && loco.hangUnder(here.id, spot ?? sideOf(here, loco.getState().x));
         // no edge to hang from here (too close to the bottom of the screen, say): the upside-down pose would hang in the air
         if (!hanging && typeof loco.hangUnder === 'function') return;
         if (hanging) {
-          // down the side and round underneath (climbing), until it hangs still
-          ctx.setPoseAndExpr('climb', 'focused');
+          // down the side and round underneath, until it hangs still: the body climbs or walks as the way there takes it
+          ctx.setPoseAndExpr('idle', 'focused');
           for (let t = 0; t < 4; t += 0.1) {
             await ctx.waitSeconds(0.1);
             if (stopped()) return;
@@ -915,7 +924,7 @@ function tailHang(w: Watch): SkillDefinition {
         ctx.setStage('resolve');
         if (hanging) {
           // climbs back up the way it came
-          ctx.setPoseAndExpr('climb', 'happy');
+          ctx.setPoseAndExpr('idle', 'happy');
           if (loco.moveToPoint(loco.getState().x)) await ctx.waitUntilArrived(6);
           if (stopped()) return;
         }

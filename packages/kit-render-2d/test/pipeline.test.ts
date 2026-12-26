@@ -28,6 +28,16 @@ describe('Canvas2DPipeline：像素采样', () => {
     expect(body?.alphaAt(385, 530)).toBe(255); // 另一张卡不是探头目标
   });
 
+  it('bodyClip：睡在内层滚动区里，滚出那个框的部分不画', () => {
+    const surfaces = realSurfaces();
+    const p = createCanvas2DPipeline();
+    p.mount(surfaces, TEST_VIEWPORT);
+    p.render({ puppet: boxPuppet(), loco: { ...LOCO, bodyClip: { x: 200, y: 560, width: 600, height: 300 } }, snapshot: createSnapshot(), decals: [], props: [], viewport: TEST_VIEWPORT });
+    const body = surfaces.layers.get('body');
+    expect(body?.alphaAt(400, 550)).toBe(0);
+    expect(body?.alphaAt(400, 580)).toBe(255);
+  });
+
   it('Pass 5：吸顶遮挡体擦除躯体与前景道具', () => {
     const snap = createSnapshot({ occluders: [occ('header', { x: 0, y: 0, width: 1280, height: 560 }, true)] });
     const surfaces = realSurfaces();

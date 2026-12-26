@@ -66,6 +66,7 @@ export function createFakeWorld(opts: FakeWorldOptions = {}): FakeWorld {
   const storage = new MemoryScopedStorage();
   const audio = createSilentAudioBus();
   const states: EmitStatePatch[] = [];
+  const last: Record<string, unknown> = {};
   const bubbles: FakeWorld['bubbles'] = [];
   const frameRateRequests: Array<'active' | 'idle' | 'sleep'> = [];
   const flushHandlers = new Set<() => Promise<void> | void>();
@@ -128,6 +129,7 @@ export function createFakeWorld(opts: FakeWorldOptions = {}): FakeWorld {
     },
     emitState(patch) {
       states.push(patch);
+      for (const [k, v] of Object.entries(patch)) if (v !== undefined) last[k] = v;
     },
   };
   const fw: FakeWorld = {
@@ -157,9 +159,7 @@ export function createFakeWorld(opts: FakeWorldOptions = {}): FakeWorld {
       prefs = { ...prefs, ...patch };
     },
     lastState() {
-      const acc: ReturnType<FakeWorld['lastState']> = { action: '', expression: '' };
-      for (const s of states) Object.assign(acc, Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined)));
-      return acc;
+      return { action: '', expression: '', ...last };
     },
     async flush() {
       for (const h of flushHandlers) await h();

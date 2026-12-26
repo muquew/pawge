@@ -1,7 +1,7 @@
 import type { BrainDecision, LocomotionSnapshot, MindAdapter, PageSnapshot, PetPeerInfo, PetSkillMeta, SkillReadiness } from '@pawge/contracts';
 import { createSnapshot, defaultPlatforms, entityId, platform, seededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_INTENTS, createLifeMind, DEFAULT_PAUSE_SEC, GREET_COOLDOWN_SEC, type IntentContext, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, OWN_AWAKE_SEC, OWN_SLEEP_SEC, type RoutineChain, skillHabitIntent, TOLD_SLEEP_SEC, triggeredSkillIntent } from '../src/index.js';
+import { BUILTIN_INTENTS, createLifeMind, DEFAULT_PAUSE_SEC, FOLLOW_AFTER_SEC, FOLLOW_NEW_PAGE_SEC, FOLLOW_SPREAD_SEC, GREET_COOLDOWN_SEC, type IntentContext, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, OWN_AWAKE_SEC, OWN_SLEEP_SEC, type RoutineChain, skillHabitIntent, TOLD_SLEEP_SEC, triggeredSkillIntent } from '../src/index.js';
 
 const LOCO: LocomotionSnapshot = {
   x: 300, y: 800, vx: 0, vy: 0, facing: 1, gaitPhase: 0, stance: 'grounded', groundDistancePx: 0,
@@ -533,5 +533,95 @@ describe('LifeMind：漫游入场接上实时内驱（蓝图 6.2）', () => {
     m.adoptLiveDrives({ energy: Number.NaN, mood: 1, affinity: 1, curiosity: 1 });
     expect(run(m, 0.1).at(-1)?.inspect.drives?.affinity).toBeCloseTo(61, 0);
     expect((m.serializeMemory(2000) as { affinityPeak: number }).affinityPeak).toBeGreaterThanOrEqual(61);
+  });
+});
+
+describe('LifeMind：睡在画外的床上', () => {
+  const BED: LocomotionSnapshot = { ...LOCO, lying: true };
+  const away = (sec: number): LocomotionSnapshot => ({ ...BED, y: -600, offscreenDurationSec: sec });
+  /** 自己睡着、已经滚出画面这么久 */
+  const asleepAway = (told: boolean, seed = 3): LifeMind => {
+    const m = make(seed);
+    if (told) m.sleep();
+    else {
+      let slept = false;
+      run(m, 120, { hour: 3 }, (r) => {
+        if (r.decision?.type === 'sleep') slept = true;
+      });
+      expect(slept).toBe(true);
+    }
+    return m;
+  };
+  /** 第几秒醒的；一直没醒是 null */
+  const wokeAt = (m: LifeMind, seconds: number, idleMs = 0): number | null => {
+    let at: number | null = null;
+    const snap = createSnapshot({ signals: { idleMs } });
+    for (let t = 0; t < seconds && at === null; t += 0.1) {
+      const r = run(m, 0.1, { hour: 3, snap, loco: away(t) })[0];
+      if (r?.decision) at = t;
+    }
+    return at;
+  };
+
+  it('自己睡的：访客往下读了一分钟，醒来跟上；翻过去看一眼的不跟；人走开了也不跟', () => {
+    expect(wokeAt(asleepAway(false), FOLLOW_AFTER_SEC - 5)).toBeNull();
+    const at = wokeAt(asleepAway(false), FOLLOW_AFTER_SEC + FOLLOW_SPREAD_SEC + 1);
+    expect(at).toBeGreaterThanOrEqual(FOLLOW_AFTER_SEC - 0.2);
+    expect(wokeAt(asleepAway(false), FOLLOW_AFTER_SEC + FOLLOW_SPREAD_SEC + 1, 120_000)).toBeNull();
+  });
+
+  it('跟过来的时候不一起：各自多等一会儿，同伴正动着就先等它；没人看见它醒，不为这个说一句', () => {
+    const at = [3, 4, 5].map((seed) => wokeAt(asleepAway(false, seed), FOLLOW_AFTER_SEC + FOLLOW_SPREAD_SEC + 1));
+    expect(new Set(at.map((t) => Math.round(t ?? -1))).size, String(at)).toBe(3);
+    const peer: PetPeerInfo = { slotId: 'b', petId: 'chameleon', x: 700, y: 200, facing: 1, stance: 'airborne', anchorPlatformId: null, action: 'jump', expression: 'neutral', bounds: null };
+    const m = asleepAway(false);
+    const long = away(FOLLOW_AFTER_SEC + FOLLOW_SPREAD_SEC + 1);
+    expect(run(m, 5, { hour: 3, loco: long, peers: [peer] }).filter((r) => r.decision)).toEqual([]);
+    const woke = run(m, 5, { hour: 3, loco: long });
+    expect(woke.some((r) => r.decision)).toBe(true);
+    expect([...woke, ...run(m, 1, { hour: 3 })].map((r) => r.say).filter(Boolean)).toEqual([]);
+  });
+
+  it('被叫去睡的：先睡满那一小觉', () => {
+    const at = wokeAt(asleepAway(true), TOLD_SLEEP_SEC + 30);
+    expect(at).toBeGreaterThanOrEqual(TOLD_SLEEP_SEC - 0.5);
+  });
+
+  it('换了一页、床没跟来：几秒就醒；床还在画面里的接着睡', () => {
+    const turned = { ...createSnapshot(), routeEpoch: 5 };
+    const m = asleepAway(true);
+    run(m, 1, { hour: 3, loco: BED });
+    let at: number | null = null;
+    for (let t = 0; t < 30 && at === null; t += 0.1) if (run(m, 0.1, { hour: 3, snap: turned, loco: away(t) })[0]?.decision) at = t;
+    expect(at).toBeGreaterThanOrEqual(FOLLOW_NEW_PAGE_SEC - 0.2);
+    expect(at).toBeLessThan(FOLLOW_NEW_PAGE_SEC + 1);
+
+    const here = asleepAway(true);
+    run(here, 1, { hour: 3, loco: BED });
+    expect(run(here, 40, { hour: 3, snap: turned, loco: BED }).filter((r) => r.decision)).toEqual([]);
+  });
+
+  it('在画外醒来：懒腰留到回了画面、站稳了再伸，不在半空里伸', () => {
+    const m = asleepAway(false);
+    expect(wokeAt(m, FOLLOW_AFTER_SEC + FOLLOW_SPREAD_SEC + 1)).not.toBeNull();
+    const flying = run(m, 1, { hour: 3, loco: { ...LOCO, stance: 'airborne', anchorPlatformId: null } });
+    expect(flying.some((r) => r.decision?.type === 'pose' && r.decision.pose === 'stretch')).toBe(false);
+    const landed = run(m, 0.3, { hour: 3 });
+    expect(landed.some((r) => r.decision?.type === 'pose' && r.decision.pose === 'stretch')).toBe(true);
+  });
+
+  it('夜里被碰醒、被拎起来：两分钟内不再睡下', () => {
+    for (const event of [{ type: 'tap', x: 0, y: 0 }, { type: 'grabStart', x: 0, y: 0 }] as const) {
+      const m = asleepAway(false);
+      m.onInteraction(event, BED);
+      expect(run(m, 115, { hour: 3 }).some((r) => r.decision?.type === 'sleep'), event.type).toBe(false);
+    }
+  });
+
+  it('同伴睡着：不朝它招手，也不走过去', () => {
+    const peer: PetPeerInfo = { slotId: 'b', petId: 'chameleon', x: LOCO.x + 90, y: LOCO.y, facing: 1, stance: 'sleeping', anchorPlatformId: LOCO.anchorPlatformId, action: 'sleep', expression: 'sleepy', bounds: null };
+    const outs = [1, 2, 3].flatMap((seed) => run(make(seed, { personality: { social: 1 } }), 90, { peers: [peer] }));
+    expect(outs.some((r) => r.inspect.intent === 'greetPeer')).toBe(false);
+    expect(says(outs)).not.toContain('line.peer.greet');
   });
 });

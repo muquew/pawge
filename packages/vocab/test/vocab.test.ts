@@ -21,6 +21,12 @@ describe('@pawge/vocab', () => {
     for (const p of vocab.ACTION_POSES) expect(core.has(p), p).toBe(false);
   });
 
+  it('站稳了才摆得出来的姿态都在姿态词表里，走、跑、爬、半空的都不在其中', () => {
+    const all = new Set<string>([...vocab.CORE_POSES, ...vocab.ACTION_POSES]);
+    for (const p of vocab.STILL_POSES) expect(all.has(p), p).toBe(true);
+    for (const p of ['walk', 'run', 'climb', 'jump', 'fall', 'land', 'dragged', 'thrown']) expect(vocab.STILL_POSES.has(p), p).toBe(false);
+  });
+
   it('安全模式优先级以 normal 收尾，且能力表与 7.2 一致', () => {
     expect(vocab.SAFETY_MODE_PRIORITY.at(-1)).toBe('normal');
     expect(vocab.SAFETY_MODE_PRIORITY[0]).toBe('avertGaze');

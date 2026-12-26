@@ -37,6 +37,7 @@ export interface SnapshotInit {
   readonly bareText?: PageSnapshot['bareText'];
   readonly occluders?: PageSnapshot['occluders'];
   readonly walls?: PageSnapshot['walls'];
+  readonly scrollContainers?: PageSnapshot['scrollContainers'];
   readonly signals?: Partial<PageSnapshot['signals']>;
   readonly viewport?: Partial<PageSnapshot['viewport']>;
   readonly routeEpoch?: number;
@@ -59,7 +60,7 @@ export function createSnapshot(init: SnapshotInit = {}): PageSnapshot {
     routeEpoch: init.routeEpoch ?? 0,
     ...(init.scrollY === undefined ? {} : { scrollY: init.scrollY }),
     viewport: { width, height, dpr: init.dpr ?? 1, theme: 'light', modalActive: false, modalMinZIndex: null, ...init.viewport },
-    scrollContainers: [],
+    scrollContainers: init.scrollContainers ?? [],
     platforms,
     walls: init.walls ?? [
       { side: 'left', x: 0, top: 0, bottom: height },

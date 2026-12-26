@@ -70,11 +70,15 @@ function overlaps(a: Rect2D, b: Rect2D): boolean {
 
 const e = (d: Readonly<Drives>): number => d.energy / 100;
 
-/** 离自身最近的同伴（< 260px，蓝图 8.4 第 4 条 P2 社交距离） */
+/** 累了闭眼打个盹（秒） */
+const NAP_SEC = 60;
+
+/** 离自身最近的、醒着的同伴（< 260px，蓝图 8.4 第 4 条 P2 社交距离）。睡着的不去打扰：不朝它挥手，也不走过去 */
 export function nearPeer(ctx: IntentContext, range = 260): PetPeerInfo | null {
   let best: PetPeerInfo | null = null;
   let bestD = range;
   for (const p of ctx.peers) {
+    if (p.stance === 'sleeping') continue;
     const d = Math.hypot(p.x - ctx.loco.x, p.y - ctx.loco.y);
     if (d < bestD) {
       bestD = d;
@@ -148,9 +152,11 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     score: (ctx) => 0.12 + (1 - e(ctx.drives)) * 0.45 + (ctx.schedule < 0.8 ? 0.1 : 0),
     decide: (ctx) => {
       const tired = ctx.drives.energy < 50;
-      return { type: 'pose', pose: tired ? 'lie' : 'sit', expression: tired ? 'sleepy' : 'neutral', gaze: gazeAtPointer(ctx), durationSec: 16 + ctx.random() * 14 };
+      // 刚醒的不闭眼：累了就趴着歇，睁着眼
+      const nap = tired && !ctx.wakeProtected;
+      return { type: 'pose', pose: tired ? 'lie' : 'sit', expression: nap ? 'sleepy' : 'neutral', gaze: gazeAtPointer(ctx), durationSec: nap ? NAP_SEC : 16 + ctx.random() * 14 };
     },
-    holdSec: () => 24,
+    holdSec: (ctx) => (ctx.drives.energy < 50 && !ctx.wakeProtected ? NAP_SEC : 24),
     kind: 'rest',
   },
   {

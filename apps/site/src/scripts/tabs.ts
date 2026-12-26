@@ -1,11 +1,23 @@
-/** Links can point at one tab (`docs/start/#npm`): the panel's id is the radio button's value. Everything else about the tabs is CSS */
+/**
+ * Links can point at one choice (`install/#site`) or at one inside it (`install/#npm`): each panel's id is the value of
+ * the radio button that shows it. Everything else about the choices is CSS.
+ */
 function pickFromAddress(): void {
-  const id = decodeURIComponent(location.hash.slice(1));
-  const radio = [...document.querySelectorAll<HTMLInputElement>('.tabs input')].find((r) => r.value === id);
-  if (radio) radio.checked = true;
+  const panel = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (!panel?.classList.contains('panel')) return;
+  const radios = [...document.querySelectorAll<HTMLInputElement>('.pick input[type="radio"]')];
+  for (let p: Element | null | undefined = panel; p; p = p.parentElement?.closest('.panel')) {
+    const { id } = p;
+    const radio = radios.find((r) => r.value === id);
+    if (radio) radio.checked = true;
+  }
+  // It was hidden when the browser looked for it
+  panel.scrollIntoView();
 }
 
 export function startTabs(): void {
+  // For phones, which can't install the extension: the address to open on a computer
+  for (const el of document.querySelectorAll('[data-here]')) el.textContent = location.host + location.pathname;
   pickFromAddress();
   window.addEventListener('hashchange', pickFromAddress);
 }

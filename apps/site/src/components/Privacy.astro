@@ -1,0 +1,90 @@
+---
+/** 首页最下面的隐私（#privacy）：先一句大白话，问题的答案都折着；最后一项是完整清单，应用商店审核也看这里（data/privacy.ts） */
+import { PRIVACY_LIST, PRIVACY_UPDATED } from '../data/privacy';
+import { REPO_URL, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const zh = lang === 'zh';
+---
+<section class="container privacy" id="privacy" aria-labelledby="privacy-title">
+  <div>
+    <h2 class="h2" id="privacy-title">{zh ? <><span class="phrase">看在眼里，</span><span class="phrase">不往外说。</span></> : <><span class="phrase">It sees.</span> <span class="phrase">It never tells.</span></>}</h2>
+    <p class="lead">{zh ? '它不把任何东西发到网上。它记住的几件小事，只存在你自己的浏览器里，做 Pawge 的人看不到。' : 'It sends nothing over the internet. The few small things it remembers stay in your own browser, where the people who make Pawge can’t see them.'}</p>
+  </div>
+  <div class="folds">
+    {zh ? (
+      <>
+        <details>
+          <summary>它看得到我打的字吗？</summary>
+          <p>看不到。你在输入框里打的字，包括密码和卡号，它都不读。剪贴板和 Cookie，它也不看。你在看的这一页，网址它只看域名，就是 example.com 这一段，好知道有没有人说过别在这儿出现。</p>
+        </details>
+        <details>
+          <summary>那它看什么？</summary>
+          <p>网页上的东西在哪儿、多大、什么颜色，哪些是标题、按钮、图片和输入框。这样它才知道能站在哪儿，什么时候该让开。</p>
+          <p>鼠标在哪儿，你点了哪儿，滚到哪儿，是不是切走了又回来。它知道你在打字、有没有选中文字，但不知道是什么字。</p>
+          <p>还有几样小事：网页有没有在放声音，现在几点，浏览器用什么语言，有没有开深色和“减少动态效果”。</p>
+          <p>它借一个字来玩，或者举起放大镜的时候，会临时抄下那一小块来画，玩完就忘。</p>
+        </details>
+        <details>
+          <summary>它记住了什么，怎么删？</summary>
+          <p>主要是它的心情，跟你有多亲，上次什么时候见的你，还有你改过的设置。养在浏览器里的，还会记下你给哪些网站定过规矩。</p>
+          <p>养在网站上的，记忆存在那个网站名下。那个网站读得到，也知道你有没有点它、摸它。</p>
+          <p>养在浏览器里的，记忆存在扩展里，网站打不开。不过它站在哪个网页上，那个网站看得出它在。你离开的时候，它还会留张小条子，写着站在哪儿、心情怎样、跟你有多亲，好在下一页接着走。那个网站读得到这张条子，最晚到你关掉标签页，条子就没了。</p>
+          <p>右键点它，手机上长按，在“记忆”里可以导出来看，也可以清零，一次管一只。设置在菜单或小窗里改回来，给网站定的规矩在小窗里移除。</p>
+        </details>
+        <details>
+          <summary>它会联网吗？</summary>
+          <p>养在浏览器里的，不会。养在网站上的，网页打开时要先取它的文件。一行代码的写法是从 unpkg.com 取，那边会看到你的 IP 地址。文件取回来以后，它自己不再联网。</p>
+        </details>
+        <details>
+          <summary>扩展为什么要这些权限？</summary>
+          <p>一是存东西：它的记忆和你的设置，要存在你的电脑上。二是进网页：它得进到网页里才能站上去。你点了“叫它到这一页”，它才进那一页。</p>
+          <p>“访问所有网站”默认不要。你打开“在所有网站出现”，浏览器才会问你，以后随时能收回。收回以后，已经开着的网页要刷新，它才会走。</p>
+        </details>
+      </>
+    ) : (
+      <>
+        <details>
+          <summary>Can it see what I type?</summary>
+          <p>No. It never reads what you type into fields, passwords and card numbers included. It doesn’t look at your clipboard or cookies either. Of the page’s address it reads only the domain, the example.com part, to know whether anyone has asked it to stay away.</p>
+        </details>
+        <details>
+          <summary>So what does it look at?</summary>
+          <p>Where things on the page are, how big and what colour, and which are headings, buttons, pictures and fields. That’s how it knows where to stand and when to make way.</p>
+          <p>Where your pointer is, where you click, how far you scroll, and whether you left and came back. It knows that you are typing or have text selected, but not which text.</p>
+          <p>And a few small things: whether the page is playing sound, what time it is, your browser’s language, and whether you use dark mode or reduced motion.</p>
+          <p>When it borrows a letter or holds up its magnifier, it copies that small patch to draw it, and forgets it right after.</p>
+        </details>
+        <details>
+          <summary>What does it remember, and how do I delete it?</summary>
+          <p>Mostly its own mood, how close you two are, when it last saw you, and the settings you changed. In your browser, it also keeps the rules you set for particular sites.</p>
+          <p>On a website, its memory is stored under that site. The site can read it, and can tell when you click or stroke the pet.</p>
+          <p>In your browser, its memory is kept inside the extension, where sites can’t open it. The site it is standing on can still tell that it’s there. When you leave, it also leaves itself a short note, with where it stood, its mood and how close you are, so it can carry on from there on the next page. That site can read the note. It’s gone when you close the tab, at the latest.</p>
+          <p>Right-click the pet, or press and hold on a phone. Under Memory you can export what it remembers or reset it, one pet at a time. Change settings back in the menu or the toolbar popup, and remove site rules in the popup.</p>
+        </details>
+        <details>
+          <summary>Does it use the network?</summary>
+          <p>In your browser, no. On a website, the page first has to load its files. With the one-line code they come from unpkg.com, which sees your IP address. Once they’re loaded, it doesn’t go online again by itself.</p>
+        </details>
+        <details>
+          <summary>Why does the extension need its permissions?</summary>
+          <p>One is for storage: its memory and your settings are kept on your computer. The rest is for getting into web pages, because it has to be in the page to stand on it. It enters a page only when you click “Bring it here”.</p>
+          <p>Access to every site is off by default. Your browser asks you only if you turn on “Show up on every site”, and you can take it back at any time. Pages already open keep the pet until you reload them.</p>
+        </details>
+      </>
+    )}
+    <details id="privacy-list">
+      <summary>{zh ? '完整清单' : 'The complete list'}</summary>
+      {PRIVACY_LIST.map((group) => (
+        <>
+          <h3>{group.title[lang]}</h3>
+          <ul>{group.items.map((item) => <li>{item[lang]}</li>)}</ul>
+        </>
+      ))}
+      <p>{zh ? <>更新于 {PRIVACY_UPDATED}。有疑问，到 <a href={`${REPO_URL}/issues`}>GitHub</a> 上问。</> : <>Updated {PRIVACY_UPDATED}. Questions? Ask on <a href={`${REPO_URL}/issues`}>GitHub</a>.</>}</p>
+    </details>
+  </div>
+</section>

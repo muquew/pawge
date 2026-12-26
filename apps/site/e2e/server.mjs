@@ -45,8 +45,9 @@ createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const file = await locate(url.pathname);
     if (file === null) {
-      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-      res.end('not found');
+      // GitHub Pages 也是这样：不认识的地址都给 404.html
+      res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP });
+      res.end(await readFile(join(ROOT, '404.html')));
       return;
     }
     const body = await readFile(file);

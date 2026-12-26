@@ -1,0 +1,15 @@
+---
+/** 一句话里能点的几个字：点一下，宠物当场演（scripts/tricks.ts）。没有 JS 时就是普通的字 */
+import { TRICKS, trickName, type TrickId } from '../data/pets';
+import type { Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+  id: TrickId;
+  /** 紧跟在后面的标点：按钮后面能断行，不写在这儿，标点会跑到下一行开头 */
+  after?: string;
+}
+const { lang, id, after } = Astro.props;
+const { pet, target } = TRICKS[id];
+---
+<span class="trick-word"><button type="button" class="trick" data-skill={id} data-pet={pet} data-name={trickName(id, lang)} data-target={target} disabled><slot /></button>{after}</span>

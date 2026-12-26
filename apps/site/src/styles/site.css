@@ -29,10 +29,6 @@
   --rule-2: #cfc9bf;
   --mark: #ffe14a;
   --mark-ink: #16130f;
-  --stage: #11100e;
-  --stage-2: #1b1916;
-  --on-stage: #f4f1ea;
-  --on-stage-2: #aaa398;
   --focus: #2a5bff;
   --radius: 16px;
   --container: 1240px;
@@ -64,9 +60,7 @@
     --rule: #2a2723;
     --rule-2: #3d3934;
     --mark: #f2d33a;
-    --stage: #000000;
-    --stage-2: #12110f;
-    --focus: #8aa8ff;
+        --focus: #8aa8ff;
     /* on a dark page the offset is a deeper dark, not a bright slab */
     --lift-ink: #000000;
   }
@@ -110,7 +104,7 @@ main:focus { outline: none; }
 noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 
 /* ───────── type ───────── */
-/* One display line per page: the home headline, a page's h1, the home page's closing line. Everything else is text type. */
+/* Display type: a page's one headline, and the line that opens a page's second half (home: privacy; the pets: care). Everything else is text type. */
 .display,
 .h1,
 .h2 { font-family: var(--font-display); font-weight: 700; font-variation-settings: "opsz" 96; }
@@ -205,39 +199,43 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 }
 
 /* ───────── shared pieces ───────── */
-/* The title over a quiet row, with one link at its end */
-.quiet-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; padding-bottom: 16px; border-bottom: 1px solid var(--rule-2); }
-.quiet-head h2 { font: 700 22px/1.4 var(--font-text); }
-.quiet-head a { font-size: 15px; color: var(--ink-2); }
-/* Four short facts side by side */
-.fours { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; margin: 22px 0 0; }
-.fours dt { font: 700 18px/1.4 var(--font-text); }
-.fours dd { margin: 4px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.6; text-wrap: pretty; }
-@media (max-width: 900px) { .fours { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } }
-
-/* Tabs without a script: radio buttons, each shows its panel. Where :has() is missing every panel shows */
-.tabs { display: flex; flex-wrap: wrap; gap: 4px; width: max-content; max-width: 100%; min-width: 0; margin: 0 0 24px; padding: 4px; border: 0; border-radius: 999px; background: var(--paper-2); }
+/* Choices without a script: radio buttons, each shows its panel. Where :has() is missing every panel shows */
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; width: max-content; max-width: 100%; min-width: 0; margin: 0 0 24px; padding: 0; border: 0; }
+.tabs legend { padding: 0 0 12px; font: 700 22px/1.4 var(--font-text); }
 .tabs label { position: relative; }
 .tabs input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.tabs span { display: block; padding: 10px 18px; border-radius: 999px; color: var(--ink-2); font: 600 15px/1.3 var(--font-ui); white-space: nowrap; }
-.tabs input:checked + span { background: var(--paper); box-shadow: 0 0 0 1.5px var(--rule-2); color: var(--ink); }
+.tabs span { display: block; padding: 10px 18px; border-radius: 999px; background: var(--paper-2); color: var(--ink-2); font: 600 15px/1.3 var(--font-ui); white-space: nowrap; }
+.tabs input:checked + span { background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); }
 .tabs input:focus-visible + span { outline: 2.5px solid var(--focus); outline-offset: 2px; }
 .panel + .panel { margin-top: 40px; }
-/* A link to one tab (docs/start/#npm) shows the title and the tabs too, not just the panel under the header */
-.panel[id] { scroll-margin-top: 280px; }
 @supports selector(:has(*)) {
   .panel { display: none; }
   .panel + .panel { margin-top: 0; }
-  .pick:has([value="chromium"]:checked) [data-for="chromium"],
-  .pick:has([value="firefox"]:checked) [data-for="firefox"],
-  .pick:has([value="safari"]:checked) [data-for="safari"],
-  .pick:has([value="script"]:checked) [data-for="script"],
-  .pick:has([value="npm"]:checked) [data-for="npm"],
-  .pick:has([value="react"]:checked) [data-for="react"],
-  .pick:has([value="vue"]:checked) [data-for="vue"],
-  .pick:has([value="svelte"]:checked) [data-for="svelte"] { display: block; }
+  .pick:has([value="browser"]:checked) > [data-for="browser"],
+  .pick:has([value="site"]:checked) > [data-for="site"],
+  .pick:has([value="chromium"]:checked) > [data-for="chromium"],
+  .pick:has([value="firefox"]:checked) > [data-for="firefox"],
+  .pick:has([value="safari"]:checked) > [data-for="safari"],
+  .pick:has([value="script"]:checked) > [data-for="script"],
+  .pick:has([value="npm"]:checked) > [data-for="npm"],
+  .pick:has([value="react"]:checked) > [data-for="react"],
+  .pick:has([value="vue"]:checked) > [data-for="vue"],
+  .pick:has([value="svelte"]:checked) > [data-for="svelte"] { display: block; }
 }
 @media (max-width: 760px) { .tabs span { padding: 9px 13px; } }
+
+/* Two columns of short text: what you do, what happens */
+.pairs { width: 100%; border-collapse: collapse; border-top: 1px solid var(--rule-2); }
+.pairs :is(th, td) { padding: 13px 0; border-bottom: 1px solid var(--rule); font-size: 16px; line-height: 1.6; text-align: left; vertical-align: top; }
+.pairs th { width: 40%; padding-right: 24px; font-weight: 650; word-break: auto-phrase; }
+.pairs td { color: var(--ink-2); }
+
+/* A question that keeps its answer folded away */
+details > summary { cursor: pointer; }
+.folds details, .faq details { border-bottom: 1px solid var(--rule); }
+:is(.folds, .faq) summary { padding: 15px 0; font-weight: 650; }
+:is(.folds, .faq) details > :not(summary) { max-width: 40em; color: var(--ink-2); font-size: 16px; }
+:is(.folds, .faq) details > :last-child { margin-bottom: 22px; }
 
 /* ───────── code blocks ───────── */
 .code { min-width: 0; border-radius: 14px; background: var(--ink); color: var(--paper); overflow: hidden; }
@@ -254,15 +252,13 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .specimen { display: grid; grid-template-columns: 1.3fr 1fr; gap: clamp(24px, 3vw, 44px); padding: 32px 38px 36px; }
 .sp-title { font: 700 24px/1.3 var(--font-text); color: var(--ink-2); }
 .sp-text { margin-top: 10px; color: var(--ink-3); font-size: 16px; }
-.sp-actions { display: flex; gap: 10px; margin-top: 16px; }
-.sp-actions button { height: 42px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--paper-2); color: var(--ink-2); font: 600 15px/1 var(--font-ui); cursor: pointer; }
-.sp-code { width: max-content; max-width: 100%; margin-top: 104px; padding: 14px 18px; border-radius: 12px; background: var(--paper-2); color: var(--ink-3); font: 14px/1.6 var(--mono); overflow: hidden; }
-.sp-code code { font-size: inherit; }
+.sp-link { margin-top: 16px; }
 .sp-note { width: max-content; margin-top: 88px; padding: 14px 18px 16px; border-radius: 4px 4px 14px 4px; background: color-mix(in srgb, var(--mark) 42%, #fff); color: var(--mark-ink); font: 600 16px/1.3 var(--font-text); transform: rotate(-1.6deg); }
 /* The pets perform on the card and stand on it: a pet's height of clear paper above */
 .sp-card { align-self: end; margin-top: 104px; padding: 22px; border-radius: var(--radius); background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule); }
-.sp-card h3 { font: 700 16px/1.3 var(--font-ui); color: var(--ink-2); }
-.sp-card p { margin-top: 8px; color: var(--ink-3); font-size: 15px; line-height: 1.6; }
+.sp-card p { color: var(--ink-3); font-size: 15px; line-height: 1.6; }
+.sp-card p + p { margin-top: 6px; }
+.sp-card b { color: var(--ink-2); font-size: 16px; }
 @media (max-width: 760px) {
   .specimen { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 22px 20px 26px; }
 }
@@ -276,9 +272,9 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 :lang(zh-CN) .hero-copy .lead { max-width: 16.4em; }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
 .hero-actions .btn { height: 58px; padding: 0 32px; font-size: 18px; }
+.hero-actions span { color: var(--ink-3); font-size: 16px; }
 /* The pets stand on the window's top edge: their height, bubble included, stays clear of the copy above */
 .hero-stage { min-width: 0; margin-top: 132px; }
-.hero-stage > .text-link { display: block; width: max-content; margin: 14px 0 0 2px; }
 @media (min-width: 1081px) {
   .hero { grid-template: auto 1fr / calc(50% - 42px) minmax(0, 1fr); column-gap: 56px; padding-top: 34px; }
   .hero .display { font-size: clamp(78px, 7.4vw, 108px); line-height: 1; }
@@ -286,7 +282,7 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   .hero .line { white-space: nowrap; }
   .hero-copy { align-content: start; gap: 26px; padding-top: 30px; }
   .hero-stage { grid-area: 1 / 2 / 3 / 3; margin-top: 176px; }
-  .home .specimen { grid-template-columns: 1.12fr 1fr; gap: 30px; padding: 28px 32px 32px; }
+  .specimen.home { grid-template-columns: 1.12fr 1fr; gap: 30px; padding: 28px 32px 32px; }
 }
 /* One column on a tablet: the headline still leads */
 @media (min-width: 761px) and (max-width: 1080px) {
@@ -296,162 +292,148 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 @media (max-width: 760px) {
   .hero-actions .btn { height: 54px; padding: 0 26px; font-size: 17px; }
 }
-.manners { padding-top: clamp(56px, 6vw, 88px); }
 
-/* The page's only dark block goes around the thing to do */
-.finale { margin: clamp(64px, 7.4vw, 108px) clamp(10px, 1.6vw, 24px) 0; padding-block: clamp(56px, 6vw, 88px); border-radius: clamp(22px, 2.4vw, 36px); background: var(--stage); color: var(--on-stage); }
-.finale-grid { display: grid; grid-template-columns: calc(50% - 42px) minmax(0, 1fr); gap: 56px; align-items: center; }
-.finale-grid > * { min-width: 0; }
-.finale-copy { display: grid; gap: 24px; justify-items: start; }
-.finale .h2 { color: var(--on-stage); }
-.finale a { color: var(--on-stage); text-decoration-color: color-mix(in srgb, var(--on-stage) 30%, transparent); }
-.finale a:hover { text-decoration-color: currentColor; }
-.finale .steps-link { font: 650 17px/1.4 var(--font-ui); text-decoration-color: var(--mark); text-decoration-thickness: 2px; text-underline-offset: 0.35em; }
-.finale .code { background: var(--stage-2); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.2); color: var(--on-stage); }
-.finale .code-head { padding: 16px 22px 0; color: var(--on-stage-2); }
-.finale .code pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; }
-.finale .code code { width: auto; padding: 14px 22px 24px; font-size: 1em; }
-.finale-code ul { display: grid; gap: 8px; margin: 20px 0 0; padding: 0 2px; list-style: none; color: var(--on-stage-2); font-size: 16px; }
-@media (max-width: 1080px) { .finale-grid { grid-template-columns: minmax(0, 1fr); gap: clamp(36px, 5vw, 80px); } }
-/* One attribute to a line, sideways if need be: wrapped inside the address it looked broken */
-@media (max-width: 760px) {
-  .finale .code pre { white-space: pre; font-size: 13px; }
-  .finale .code code { width: max-content; padding-inline: 18px; }
-}
+/* Two small true moments, each with its picture */
+.moments { padding-top: clamp(72px, 8vw, 116px); }
+.moments h2, .who h2, .which h2, .install-text h2 { font: 700 24px/1.4 var(--font-text); }
+.moments-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px; margin-top: 24px; }
+.moments figure { margin: 0; }
+.moments img { display: block; width: 100%; border-radius: 18px; box-shadow: 0 0 0 1.5px var(--rule-2); }
+.moments figcaption { max-width: 32em; margin-top: 18px; color: var(--ink-2); font-size: 16px; }
 
-/* ───────── pet page: the pet's name, one stage, one list ───────── */
-.pet-names { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 48px; padding-top: 56px; }
-.pet-names h1 { font-family: var(--font-display); font-size: clamp(44px, 6vw, 86px); line-height: 1.1; letter-spacing: -0.02em; }
-:lang(zh-CN) .pet-names h1 { font-weight: 400; letter-spacing: 0; }
-.pet-names a { display: inline-flex; align-items: center; gap: 12px; color: var(--ink-2); font: 650 18px/1.3 var(--font-ui); text-underline-offset: 0.3em; }
-.pet-names a:hover { color: var(--ink); }
-.pet-names img.chameleon { image-rendering: pixelated; }
-.pet-main { display: grid; grid-template-columns: minmax(0, 1fr) 384px; gap: 60px; align-items: start; }
-.pet-show { min-width: 0; padding-top: 140px; }
-.pet-does { padding-top: 52px; }
-.pet-does .lead { min-height: 3.2em; margin-bottom: 28px; }
-.pet-does h2 { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 10px; color: var(--ink-3); font: 600 15px/1.4 var(--font-ui); }
-.pet-does h2 span { font-weight: 400; }
-.tricks { position: relative; }
-.tricks ul { margin: 0; padding: 0; border-top: 1px solid var(--rule-2); list-style: none; }
-/* Progress is spoken, not shown: the pet is the show. Why nothing happens is for everyone */
-#trick-status { color: var(--ink-2); font-size: 15px; }
-/* Over the line above the list: the rows stay where they are under the pointer */
-#trick-status[data-shown] { position: absolute; inset: auto 0 100%; padding-bottom: 10px; background: var(--paper); line-height: 1.4; }
-#trick-status:not([data-shown]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.trick { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%; padding: 12px 0; border: 0; border-bottom: 1px solid var(--rule); background: none; color: var(--ink); font: 400 15px/1.4 var(--font-text); text-align: left; cursor: pointer; }
-.trick b { display: inline-flex; align-items: center; gap: 10px; font-size: 17px; white-space: nowrap; }
-.trick b::before { content: ""; border-block: 5px solid transparent; border-left: 8px solid var(--ink-3); }
-.trick span { color: var(--ink-3); }
-.trick:not(:disabled):hover b { text-decoration: underline; text-underline-offset: 0.25em; }
-.trick:not(:disabled):hover b::before { border-left-color: var(--ink); }
+/* Privacy closes the page: one plain answer, the rest folded */
+.privacy { display: grid; grid-template-columns: calc(50% - 28px) minmax(0, 1fr); gap: 56px; align-items: start; padding-top: clamp(84px, 9vw, 132px); }
+.privacy .phrase { display: block; }
+.privacy .lead { margin-top: 20px; max-width: 26em; }
+.folds { border-top: 1px solid var(--rule-2); }
+.folds p + p { margin-top: 12px; }
+.folds h3 { margin: 18px 0 6px; font: 650 16px/1.5 var(--font-text); }
+.folds ul { margin: 0; padding: 0 0 0 1.2em; }
+.folds li { margin: 5px 0; }
+.folds li::marker { color: var(--ink-3); }
+@media (max-width: 1080px) { .privacy { grid-template-columns: minmax(0, 1fr); gap: 32px; } .privacy .phrase { display: inline-block; } }
+@media (max-width: 760px) { .moments-row { grid-template-columns: minmax(0, 1fr); gap: 36px; } }
+
+/* ───────── the pets: who they are, then how to look after one ───────── */
+.page-head { padding-top: clamp(32px, 4.4vw, 60px); }
+.page-head .lead { margin-top: 20px; }
+.pets-main { display: grid; grid-template-columns: minmax(0, 1fr); padding-top: 40px; }
+.pets-main > section p { max-width: 36em; color: var(--ink-2); }
+.pets-main > section :is(h2, h3, p) + p { margin-top: 12px; }
+.pets-main b { color: var(--ink); }
+.who { padding-bottom: 56px; }
+.which .btn { margin-top: 22px; }
+/* The few words that make a pet perform: underlined with the marker, lit while it performs */
+.trick { display: inline; padding: 0 0 1px; border: 0; border-radius: 0; background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 3px no-repeat; color: var(--ink); font: inherit; font-weight: 650; text-align: left; cursor: pointer; transition: background-size 0.15s; }
+.trick:not(:disabled):hover { background-size: 100% 40%; }
+.trick[aria-busy="true"] { background-size: 100% 100%; color: var(--mark-ink); }
 .trick:disabled { cursor: default; }
-/* Lit from the press to the end of the trick: the pet may still be loading, or on its way over */
-.trick[aria-busy="true"] { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 3px no-repeat; }
-/* Catching the cursor needs a cursor: on a touch screen there is none */
-@media (hover: none) { .tricks li:has([data-skill="cursor-catch"]) { display: none; } }
-.take { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: 30px; }
-.take .btn { height: 54px; padding: 0 28px; font-size: 17px; }
-.pet-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 32px; margin: 40px 0 72px; color: var(--ink-3); font-size: 15px; }
-.pet-foot a { margin-left: auto; color: var(--ink-2); }
+.trick-word { white-space: nowrap; }
+/* Above the window: a pet's height and its bubble. The stage keeps the reader company down to the end of the page */
+.pets-stage { min-width: 0; padding: 136px 0 64px; }
+#trick-status { color: var(--ink-2); font-size: 15px; }
+/* Progress is spoken, not shown: the pet is the show. Why nothing happens is for everyone */
+#trick-status[data-shown] { padding-top: 12px; }
+#trick-status:not([data-shown]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The card and, beside it, a bright note: room above both for whoever performs there */
+.specimen.pets { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 0 26px; padding: 26px 30px 32px; }
+.specimen.pets .sp-main { grid-column: 1 / -1; }
+.specimen.pets .sp-note { align-self: end; justify-self: start; margin: 0; max-width: 100%; }
+.care { margin-top: 88px; padding-top: 64px; border-top: 1px solid var(--rule-2); }
+.care h3 { margin: 44px 0 14px; font: 700 20px/1.4 var(--font-text); }
+.care h3 + p + .pairs { margin-top: 14px; }
+.care .pairs + p { margin-top: 18px; }
+.care .fine { margin-top: 48px; color: var(--ink-3); }
+.pets .site-footer { margin-top: 88px; }
 @media (min-width: 1081px) {
-  .pet-page .specimen { grid-template-columns: 1.25fr 1fr; gap: 34px; padding: 28px 34px 30px; }
-  /* The chameleon hangs under the card: the room goes below it */
-  .chameleon .sp-card { align-self: start; margin-top: 104px; }
-  /* It performs on the note, right under the buttons: room for its line above its head */
-  .chameleon .sp-note { margin-top: 124px; }
-}
-/* One column: the stage and the strip of tricks share one screen, so a press is always seen */
-@media (max-width: 1080px) {
-  .pet-main { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
-  .pet-does { display: contents; }
-  .pet-does .lead { order: 1; min-height: 0; margin: 18px 0 0; }
-  .pet-show { order: 2; padding-top: 132px; }
-  .pet-does h2 { display: none; }
-  .tricks { order: 3; position: sticky; bottom: 0; z-index: 2; margin: 14px calc(-1 * var(--gutter)) 0; background: var(--paper); }
-  .tricks ul { display: flex; gap: 8px; padding: 10px var(--gutter) 14px; border: 0; overflow-x: auto; scrollbar-width: none; }
-  .tricks li { flex: none; }
-  .trick { display: grid; justify-content: start; gap: 2px; padding: 10px 16px 11px; border: 0; border-radius: 14px; background: var(--paper-2); font-size: 14px; }
-  .trick b { font-size: 16px; }
-  .trick[aria-busy="true"] { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 4px no-repeat, var(--paper-2); }
-  #trick-status[data-shown] { position: static; padding: 10px var(--gutter) 0; }
-  .take { order: 4; margin-top: 26px; }
+  .pets-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 84px; }
+  .pets-main > * { grid-column: 1; }
+  .pets-stage { grid-area: 1 / 2 / span 4 / 3; padding: 0; }
+  .stick { position: sticky; top: calc(var(--header-h) + 150px); margin-top: 96px; }
 }
 @media (max-width: 760px) {
-  .pet-names { justify-content: space-between; gap: 6px 14px; padding-top: 24px; }
-  .pet-names h1 { font-size: min(40px, 11.4vw); }
-  .pet-names a { gap: 8px; font-size: 14px; }
-  .pet-names img { width: auto; height: 32px; }
-  .pet-names img.chameleon { height: 24px; }
-  .pet-page .sp-main { display: contents; }
-  .pet-does .lead { margin-top: 14px; font-size: 16px; }
-  .pet-show { padding-top: 136px; }
-  .take .btn { padding: 0 24px; }
-  /* In English the link wraps under the button: keep the pet's first line off it */
-  :lang(en) .hero-stage { margin-top: 152px; }
-  /* One column: what the pet performs on, in this order, each with a pet's height above it */
-  .bookmark .sp-actions { display: none; }
-  .sp-code { order: 1; margin-top: 104px; font-size: min(14px, 3.7vw); }
-  .pet-page .sp-card { order: 2; }
-  .sp-note { order: 3; margin-top: 88px; }
+  .pets-main { padding-top: 32px; }
+  .specimen.pets { gap: 0 14px; padding: 20px 18px 22px; }
+  .specimen.pets .sp-card { padding: 16px; }
+  .specimen.pets .sp-note { padding: 12px 14px 14px; font-size: 15px; }
+  .care { margin-top: 64px; padding-top: 44px; }
+  .pairs :is(tbody, tr, th, td) { display: block; }
+  .pairs tr { padding: 13px 0; border-bottom: 1px solid var(--rule); }
+  .pairs :is(th, td) { width: auto; padding: 0; border: 0; }
 }
 
-/* ───────── extension: pick a browser, download, follow the steps ───────── */
-.ext-main { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 96px; align-items: start; padding-top: 56px; }
-.ext-copy > .lead { margin: 22px 0 40px; }
+/* ───────── install: where should it live, then only that way ───────── */
+.install > main > .container { padding-top: clamp(32px, 4.4vw, 60px); }
+.places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.places legend { padding: 0 0 clamp(28px, 3vw, 40px); }
+.places h1 { font: inherit; letter-spacing: inherit; }
+.places label { position: relative; display: grid; }
+.places input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.places label > span { display: block; padding: 20px 24px 22px 60px; border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--ink-2); font-size: 16px; line-height: 1.6; }
+.places b { display: block; margin-bottom: 4px; color: var(--ink); font-size: 20px; line-height: 1.4; }
+/* The dot of a radio button: which one is chosen shows without colour */
+.places label > span::before { content: ""; position: absolute; left: 24px; top: 24px; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink-3); }
+.places input:checked + span { box-shadow: inset 0 0 0 2px var(--ink); }
+.places input:checked + span::before { box-shadow: inset 0 0 0 6px var(--ink); }
+.places label:hover input:not(:checked) + span { background: var(--paper-2); }
+.places input:focus-visible + span { outline: 2.5px solid var(--focus); outline-offset: 3px; }
+/* A link to one choice shows the question too, not just the answer under the header */
+.panel[id] { scroll-margin-top: 360px; }
+/* What to do first, and beside it what to know about it */
+.first { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 0 72px; align-items: start; }
+.first > .pick { grid-area: 1 / 1; min-width: 0; }
+.first > .aside { grid-area: 1 / 2; padding-left: 26px; border-left: 1px solid var(--rule-2); font-size: 16px; }
+.aside p + p { margin-top: 12px; }
+.install :is(.install-text, .aside) p { color: var(--ink-2); }
+.install-text { min-width: 0; }
+.install-text p + p, .install-text h2 + p, .install-text p + .pairs, .install-text .pairs + p { margin-top: 14px; }
+.halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px 72px; margin-top: 88px; }
+.on-computers, #site { padding-top: 48px; }
 .get { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; color: var(--ink-3); font-size: 15px; }
-.why { margin-top: 18px; color: var(--ink-2); font-size: 16px; font-weight: 600; }
-.steps { display: grid; gap: 16px; margin: 24px 0 0; padding: 0; list-style: none; counter-reset: step; }
-.steps li { display: grid; grid-template-columns: 32px minmax(0, 1fr); color: var(--ink-2); line-height: 1.6; counter-increment: step; }
-.steps li::before { content: counter(step); color: var(--ink); font: 700 17px/1.6 var(--font-ui); }
+.steps { display: grid; gap: 14px; margin: 26px 0 0; padding: 0; list-style: none; counter-reset: step; }
+.steps li { display: grid; grid-template-columns: 32px minmax(0, 1fr); color: var(--ink-2); line-height: 1.65; counter-increment: step; }
+.steps li::before { content: counter(step); color: var(--ink); font: 700 17px/1.65 var(--font-ui); }
+.call { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 72px; align-items: start; margin-top: 88px; }
+.call details { margin-top: 26px; border-top: 1px solid var(--rule); }
+.call summary { padding: 16px 0 4px; font-weight: 650; }
 .ext-shot { margin: 8px 0 0; }
 .shot-bar { display: flex; align-items: center; gap: 7px; height: 44px; padding: 0 16px; border-radius: 18px 18px 0 0; background: var(--paper-2); box-shadow: 0 0 0 1.5px var(--rule-2); }
 .shot-bar b { margin-left: auto; padding: 5px; border-radius: 8px; background: var(--paper); box-shadow: 0 0 0 1.5px var(--rule-2); line-height: 0; }
-/* The part of the popup that the steps talk about, down to “Show up on every site”; it fades out to say there is more */
+/* The part of the popup that the text talks about, down to “Show up on every site”; it fades out to say there is more */
 .shot-crop { position: relative; height: 478px; padding: 6px 10px 0; border-radius: 0 0 18px 18px; background: #fff; box-shadow: 0 0 0 1.5px var(--rule-2); overflow: hidden; }
 .shot-crop::after { content: ""; position: absolute; inset: auto 0 0; height: 44px; background: linear-gradient(transparent, var(--paper)); }
 :lang(en) .shot-crop { height: 496px; }
 @media (prefers-color-scheme: dark) { .shot-crop { background: #151310; } }
 .shot-crop img { display: block; width: 100%; }
-.ext-shot figcaption { margin-top: 12px; color: var(--ink-3); font-size: 15px; text-align: center; }
-.asks { padding-block: 72px 88px; }
-.where { margin-top: 32px; border-top: 1px solid var(--rule); }
-.where summary { padding: 16px 0 6px; font-weight: 650; cursor: pointer; }
-.where p { max-width: 46em; margin-top: 4px; color: var(--ink-2); font-size: 16px; }
 .on-phones { display: none; }
+.not-yet { width: max-content; max-width: 100%; margin-bottom: 28px; padding: 14px 18px; border-radius: 14px; background: var(--paper-2); font-size: 16px; font-weight: 600; }
+.way { margin-bottom: 14px; }
+#site .code pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
+#site .code code { width: auto; padding: 14px 20px 20px; }
+.faq { margin-top: 8px; }
+.install .site-footer { margin-top: 96px; }
 @media (max-width: 1080px) {
-  .ext-main { grid-template-columns: minmax(0, 1fr); gap: 56px; }
+  .first, .halves, .call { grid-template-columns: minmax(0, 1fr); }
+  .first > .aside { grid-area: auto; max-width: 40em; margin-bottom: 40px; padding: 0; border: 0; }
+  .first > .pick { grid-area: auto; }
   .ext-shot { width: min(348px, 100%); margin-inline: auto; }
 }
 @media (max-width: 760px) {
-  .ext-main { gap: 28px; padding-top: 32px; }
-  .ext-copy > .lead { margin-bottom: 22px; }
-  .asks { padding-top: 48px; }
+  .places { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .places label > span { padding: 16px 18px 18px 50px; font-size: 15.5px; }
+  .places label > span::before { left: 18px; top: 19px; }
+  .places b { font-size: 18px; }
+  .panel[id] { scroll-margin-top: 420px; }
+  .on-computers, #site { padding-top: 32px; }
+  /* Sideways if need be: broken inside the address it looked wrong */
+  #site .code pre { white-space: pre; font-size: 13.5px; }
+  #site .code code { width: max-content; }
 }
 /* A phone can't install it: say so, and leave out the download */
 @media (max-width: 760px) and (hover: none) {
-  .on-phones { display: block; padding: 12px 16px; border-radius: 14px; background: var(--paper-2); font-size: 15px; font-weight: 600; }
-  .extension .pick, .ext-shot { display: none; }
-  .asks { padding-top: 128px; }
-}
-
-/* ───────── privacy: three lists ───────── */
-/* Room under the lead for the pet on the lines over the lists */
-.priv-head { display: grid; gap: 22px; padding: 56px 0 112px; }
-.priv-head .lead { max-width: 34em; }
-.threes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; align-items: start; }
-.threes section { padding-top: 24px; border-top: 1.5px solid var(--rule-2); }
-.threes h2 { margin-bottom: 14px; font: 700 22px/1.3 var(--font-text); }
-.threes ul { display: grid; gap: 10px; margin: 0; padding: 0; color: var(--ink-2); font-size: 16px; line-height: 1.6; list-style: none; }
-/* The one people come to check */
-.threes .never { padding-top: 19.5px; border-top: 6px solid var(--mark); }
-.threes .never ul { color: var(--ink); font-weight: 600; }
-.priv-more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; margin: 64px 0 96px; padding-top: 24px; border-top: 1px solid var(--rule); }
-.priv-more dt { font-weight: 700; }
-.priv-more dd { margin: 6px 0 0; color: var(--ink-2); font-size: 16px; }
-@media (max-width: 760px) {
-  .priv-head { padding: 32px 0 124px; }
-  .threes, .priv-more { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+  .on-phones { display: block; margin-top: 28px; padding: 14px 18px; border-radius: 14px; background: var(--paper-2); font-size: 16px; }
+  .on-phones b { overflow-wrap: anywhere; }
+  .on-computers { display: none; }
 }
 
 /* ───────── docs: quiet headings, the code is the loudest thing ───────── */
@@ -525,31 +507,11 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
   .prose td[data-label]:not(.none) { display: inline-block !important; margin-right: 20px; }
   .prose td[data-label]::before { content: attr(data-label) " "; color: var(--ink-3); }
 }
-.prose .code { border-radius: 18px; }
-.prose .code pre { margin: 0; padding: 0; border-radius: 0; font-size: 15px; }
-.prose .code code { padding: 16px 18px; }
-.prose .code + .fine { margin: 14px 0 0; font-size: 15px; color: var(--ink-3); }
-.faq details { border-bottom: 1px solid var(--rule); }
-.faq summary { padding: 14px 0; font-weight: 600; cursor: pointer; }
-/* The steps of making a pet are numbered */
-.doc-create .prose { counter-reset: step; }
-.doc-create .prose h2 { counter-increment: step; }
-.doc-create .prose h2::before { content: counter(step); display: inline-block; min-width: 1.5em; color: var(--ink-3); }
 @media (max-width: 760px) {
   .doc-layout { padding-top: 32px; }
   .prose .lead { margin: 14px 0 22px; }
   .prose h2 { margin-top: 60px; padding-top: 22px; }
-  .prose .code pre { font-size: 13.5px; }
-  .doc-start .tabs { flex-wrap: nowrap; }
-  .doc-start .tabs span { padding: 9px 11px; font-size: 14px; }
-  /* Room for the pet on the line over a section */
-  .doc-start .prose h2 { margin-top: 96px; }
 }
-.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 72px; }
-.pager a { display: grid; gap: 6px; padding: 20px 22px; border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); font: 700 18px/1.25 var(--font-ui); text-decoration: none; }
-.pager a:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
-.pager span { color: var(--ink-3); font: 600 14px/1 var(--font-ui); }
-.pager-next { grid-column: 2; text-align: right; }
 
 /* code-highlight tokens (Prism classes in Markdown); code blocks are dark in both colour schemes */
 .token.comment, .token.prolog { color: #a39d92; }
@@ -559,11 +521,6 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .token.number { color: #a9d4ff; }
 .token.tag, .token.selector, .token.property { color: #ffc98a; }
 .token.punctuation, .token.operator { color: #c9c2b7; }
-
-@media (max-width: 360px) {
-  .doc-start .tabs { gap: 1px; }
-  .doc-start .tabs span { padding: 9px 8px; font-size: 13.5px; }
-}
 
 /* ───────── footer: one line ───────── */
 .site-footer { padding: 30px 0 34px; border-top: 1px solid var(--rule); }
@@ -581,6 +538,16 @@ noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
 .lang-pick h1 { margin-top: 20px; font: 700 64px/1 "Bricolage Grotesque", system-ui, sans-serif; letter-spacing: -0.024em; }
 .lang-pick p { margin-top: 14px; }
 .lang-pick ul { display: flex; justify-content: center; gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
+
+/* ───────── not found ───────── */
+.lost { display: grid; justify-items: start; align-content: center; gap: 8px; max-width: 640px; min-height: 100vh; margin-inline: auto; padding: 40px var(--gutter); }
+.lost img { width: 70px; }
+.lost h1 { margin-top: 24px; font: 400 clamp(38px, 6vw, 60px)/1.1 var(--font-display); }
+.lost h2 { font: 700 20px/1.4 var(--font-text); }
+.lost p { color: var(--ink-2); }
+.lost .says { padding: 10px 16px; border-radius: 14px; background: var(--paper-2); font-size: 16px; }
+.lost .says span { display: block; color: var(--ink-3); font-size: 14px; }
+.lost div { margin-top: 28px; }
 
 /* ───────── motion ───────── */
 @media (prefers-reduced-motion: no-preference) {

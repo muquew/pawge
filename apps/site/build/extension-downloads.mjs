@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * 扩展构建包下载（蓝图 9.5 /extension/）：把 apps/extension 的三个目标打成 zip 放进站点的 /downloads/，
+ * 扩展构建包下载（官网安装页）：把 apps/extension 的三个目标打成 zip 放进站点的 /downloads/，
  * 并为每个 zip 生成 .sha256。站点不依赖扩展的代码（DAG：site 只经 SDK 使用 Pawge），这里只搬运它的构建产物；
  * 产物不存在时先构建扩展。zip 用固定时间戳与固定顺序写出，同样的输入总得到同样的字节。
  */

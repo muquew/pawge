@@ -9,7 +9,8 @@ pnpm --filter @pawge/site e2e      # 构建后跑 Playwright 验收（axe、CSP�
 ```
 
 - 每页给谁看、只做哪一件事，见 [`docs/SITE_DESIGN.md`](../../docs/SITE_DESIGN.md)，改版面前先看。
-- 页面在 `src/pages/[lang]/`；`src/content/<lang>/` 里是宠物创作（`create.md`）和配置参考的后半部分（`integration.md`）；接口表的数据在 `src/data/reference.ts`（单测对账契约源码）。
+- 页面在 `src/pages/[lang]/`；`src/content/<lang>/integration.md` 是配置参考里的接入细节；接口表的数据在 `src/data/reference.ts`（单测对账契约源码），隐私清单在 `src/data/privacy.ts`。
+- 首页的两张画面和安装页的小窗截图是拍下来的：宠物的样子、台词或扩展小窗变了，重跑 `build/moment-shots.mjs`、`build/extension-shots.mjs`。
 - 不得加入内联脚本或 `style` 属性：站点 CSP 不允许，端到端测试会因违规失败。
 - `e2e/server.mjs` 以响应头下发与页面 `<meta>` 相同的 CSP，并加上 `require-trusted-types-for 'script'`。
 - 部署在子路径时用 `PAWGE_SITE_BASE=/pawge/next/ pnpm --filter @pawge/site build`：源码里照常写根路径（`/zh/`、`/images/…`），构建后统一加前缀。`.github/workflows/preview.yml` 用它把 next 部署到 gh-pages 的 `next/`，把 PR 预览部署到 `pr-preview/pr-<编号>/`。

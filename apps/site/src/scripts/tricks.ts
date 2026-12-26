@@ -1,8 +1,8 @@
 /**
- * The pet pages' list of tricks (`button.trick[data-skill][data-pet]`, optional `data-target` selector): pressing one
- * asks the pet to walk over and perform on the sample page; `#trick-status` narrates it.
- * Buttons are disabled in the HTML, for visitors without JavaScript. public/early-press.js enables them as soon as the
- * page is parsed and keeps what is pressed before the pet is here; from `data-tricks-ready` on, it is up to this file.
+ * The words on the pets page that make a pet perform (`button.trick[data-skill][data-pet]`, optional `data-target`
+ * selector): pressing one asks that pet to walk over and do it on the sample page; `#trick-status` narrates it.
+ * They are disabled in the HTML, for visitors without JavaScript. public/early-press.js enables them as soon as the
+ * page is parsed and keeps what is pressed before the pets are here; from `data-tricks-ready` on, it is up to this file.
  */
 import { whenSitePawge } from './site-pawge';
 
@@ -28,6 +28,7 @@ const HEADROOM_PX = 120;
 /** The last trick a visitor asked for, from the press to its end */
 interface Trick {
   readonly button: HTMLButtonElement;
+  readonly petId: string;
   readonly skillId: string;
   readonly name: string;
   /** waiting: not accepted yet; asked: on its way over; playing: performing */
@@ -38,14 +39,13 @@ interface Trick {
 
 /**
  * Bring what the pet performs on into view first, and say whether that took a scroll: the whole sample page if it fits
- * between the page header and the strip of tricks that sticks to the bottom of a phone's screen, otherwise the element.
+ * under the page header, otherwise the element. On a wide window the sample page is always beside the text.
  */
 function showStage(target: Element | null): boolean {
   const stage = document.getElementById('t-window');
   if (!stage) return false;
   const top = (document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0) + HEADROOM_PX;
-  const strip = document.querySelector('.tricks');
-  const bottom = window.innerHeight - (strip && getComputedStyle(strip).position === 'sticky' ? strip.getBoundingClientRect().height : 0);
+  const bottom = window.innerHeight;
   const s = stage.getBoundingClientRect();
   const fits = s.height <= bottom - top;
   const r = fits ? s : (target ?? stage).getBoundingClientRect();
@@ -68,15 +68,15 @@ export function startTricks(): void {
     window.clearTimeout(notice);
     if (shown) notice = window.setTimeout(() => status.removeAttribute('data-shown'), NOTICE_MS);
   };
+  // Catching the pointer needs a pointer: on a touch screen those words are only words
+  if (window.matchMedia('(hover: none)').matches) for (const b of document.querySelectorAll('button.trick[data-skill="cursor-catch"]')) b.replaceWith(...b.childNodes);
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('button.trick')];
-  const petId = buttons[0]?.dataset['pet'];
-  if (petId === undefined) return;
 
   void whenSitePawge().then((inst) => {
     let current: Trick | null = null;
-    const slotOf = (): string | undefined => inst.getStatus().slots.find((s) => s.petId === petId)?.slotId;
+    const slotOf = (petId: string): string | undefined => inst.getStatus().slots.find((s) => s.petId === petId)?.slotId;
     const sync = (): void => {
-      for (const b of buttons) b.disabled = slotOf() === undefined;
+      for (const b of buttons) b.disabled = slotOf(b.dataset['pet'] ?? '') === undefined;
     };
     const light = (on: HTMLButtonElement | null): void => {
       for (const b of buttons) {
@@ -87,7 +87,7 @@ export function startTricks(): void {
 
     /** Walk over and perform; turned down, ask again. Whatever is pressed meanwhile takes its place */
     const ask = (trick: Trick, target: Element | null, since = performance.now()): void => {
-      const slotId = slotOf();
+      const slotId = slotOf(trick.petId);
       if (current !== trick || slotId === undefined) return;
       // Marked just before asking: the start event may come while castSkill is still running. Not any sooner: the pet may
       // be at the same trick by itself, and that one ends as ours begins
@@ -122,7 +122,7 @@ export function startTricks(): void {
         showStage(target);
         return;
       }
-      const trick: Trick = { button, skillId: button.dataset['skill'] ?? '', name: button.dataset['name'] ?? '', state: 'waiting', encore: false };
+      const trick: Trick = { button, petId: button.dataset['pet'] ?? '', skillId: button.dataset['skill'] ?? '', name: button.dataset['name'] ?? '', state: 'waiting', encore: false };
       current = trick;
       if (showStage(target)) window.setTimeout(() => ask(trick, target), SCROLL_SETTLE_MS);
       else ask(trick, target);
@@ -134,7 +134,7 @@ export function startTricks(): void {
     // Only what was asked for here is narrated and lights a button, not what the pet does on its own
     inst.on('skill', (e) => {
       const trick = current;
-      if (trick === null || e.petId !== petId || e.skillId !== trick.skillId) return;
+      if (trick === null || e.petId !== trick.petId || e.skillId !== trick.skillId) return;
       if (e.stage === 'start') {
         if (trick.state !== 'asked') return;
         trick.state = 'playing';

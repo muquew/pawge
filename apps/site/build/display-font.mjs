@@ -6,7 +6,7 @@
  * 1. before Astro runs, into public/fonts/display-zh.woff2 (generated, not committed; what `astro dev` serves): every CJK
  *    character, CJK punctuation mark and full-width form in the site's .astro and .ts sources, in the heading lines of the
  *    Markdown docs and in the name lines of the pet packages' locales. More than needed, and never too little;
- * 2. after Astro has run (`--built`), into dist/fonts/display-zh.woff2: only what the built Chinese pages set in it, which is
+ * 2. after Astro has run (`--built`), into dist/fonts/display-zh.woff2: only what the built Chinese pages and the not-found page set in it, which is
  *    every h1 and the headings with the class `h2` (styles/site.css; e2e/site.spec.ts checks that nothing else uses it).
  *
  * Both keep printable ASCII for Latin inside Chinese headings, and warn about characters the source font
@@ -23,7 +23,7 @@ const repo = resolve(site, '../..');
 const SRC_FONT = join(site, 'fonts/SmileySans-Oblique.src.woff2');
 const SRC_CHARS = join(site, 'fonts/SmileySans-Oblique.src.chars.txt');
 const built = process.argv.includes('--built');
-const SOURCES = built ? [join(site, 'dist/zh')] : [join(site, 'src'), join(repo, 'pets/bookmark/src/locales.ts'), join(repo, 'pets/chameleon/src/locales.ts')];
+const SOURCES = built ? [join(site, 'dist/zh'), join(site, 'dist/404.html')] : [join(site, 'src'), join(repo, 'pets/bookmark/src/locales.ts'), join(repo, 'pets/chameleon/src/locales.ts')];
 const FILES = built ? /\.html$/ : /\.(astro|ts|md)$/;
 const OUT = join(site, built ? 'dist' : 'public', 'fonts/display-zh.woff2');
 
@@ -51,7 +51,7 @@ function headingText(/** @type {string} */ file, /** @type {string} */ text) {
 
 const used = new Set();
 for (const root of SOURCES) {
-  const files = root.endsWith('.ts') ? [root] : walk(root);
+  const files = /\.(ts|html)$/.test(root) ? [root] : walk(root);
   for await (const file of files) {
     for (const ch of headingText(file, await readFile(file, 'utf8'))) if (WANTED.test(ch)) used.add(ch);
   }

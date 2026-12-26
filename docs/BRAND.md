@@ -82,7 +82,8 @@
 | `.github/assets/social-preview{,-zh}.png` | 1280×640 | 同上，GitHub 社交预览（需在仓库设置里手动上传） |
 | `.github/assets/architecture{,-zh}-{light,dark}.png` | 2400×1252 | 同上，README 架构图 |
 | `.github/assets/studio.png` | 2560×1760 | 同上，Pet Studio 截图（只展开宠物、技能两段，面板整块收得住） |
-| `.github/assets/pet-{bookmark,chameleon}.png`、`apps/site/public/images/pets/*.png` | 透明底 | `render-portraits.mjs`：README 的宠物立绘、官网宠物页的小图 |
+| `.github/assets/pet-{bookmark,chameleon}.png`、`apps/site/public/images/pets/bookmark.png` | 透明底 | `render-portraits.mjs`：README 的宠物立绘、官网 404 页的小图 |
+| `apps/site/public/images/moments/*.png` | 1120×640 | `apps/site/build/moment-shots.mjs`：官网首页的两张真实画面（折角、捂眼睛） |
 | `pets/<pet>/design/*.png` | 1600 宽 | `render-design-sheets.mjs`：宠物设定图 |
 | 上面第 1 节的位图 | — | `render-brand.mjs` |
 

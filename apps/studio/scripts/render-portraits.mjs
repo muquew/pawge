@@ -20,9 +20,8 @@ const REPO = resolve(HERE, '../../..');
 const B = { subject: 'bookmark', backend: 'vector', size: 240, turn: 0.5 };
 const C = { subject: 'chameleon', backend: 'pixel', size: 64, dpr: 1, turn: 0.5, pad: 2 };
 const JOBS = /** @type {Array<[string, Record<string, string | number>]>} */ ([
-  // the pet pages' links to the other pet, about 44 CSS px tall
+  // the site's page for addresses that lead nowhere
   ['apps/site/public/images/pets/bookmark.png', { ...B, size: 48, expression: 'happy' }],
-  ['apps/site/public/images/pets/chameleon.png', { ...C, expression: 'neutral', t: 0.6 }],
   ['.github/assets/pet-bookmark.png', { ...B, size: 300, expression: 'happy' }],
   ['.github/assets/pet-chameleon.png', { ...C, size: 192, dpr: 1 }],
 ]);

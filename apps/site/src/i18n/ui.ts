@@ -2,57 +2,51 @@
 export const LANGS = ['zh', 'en'] as const;
 export type Lang = (typeof LANGS)[number];
 
+/** 页头两页；`path` 相对语言根目录 */
 export const NAV = [
-  { path: 'pets/bookmark/', match: 'pets/', key: 'nav.pets' },
-  { path: 'docs/start/', match: 'docs/', key: 'nav.docs' },
-  { path: 'extension/', match: 'extension/', key: 'nav.extension' },
+  { path: 'pets/', key: 'nav.pets' },
+  { path: 'install/', key: 'nav.install' },
 ] as const;
 
-/** 不在页头、但在手机菜单与页脚里出现的入口 */
-export const SECONDARY_NAV = [{ path: 'privacy/', key: 'nav.privacy' }] as const;
-
-/** 文档侧栏：三篇文档按阅读顺序排列 */
-export const DOCS_NAV = [
-  { path: 'docs/start/', key: 'nav.start' },
+/** 不在页头，只在手机菜单与页脚里出现的入口 */
+export const SECONDARY_NAV = [
+  { path: '#privacy', key: 'nav.privacy' },
   { path: 'docs/reference/', key: 'nav.reference' },
-  { path: 'docs/create/', key: 'nav.create' },
 ] as const;
 
 const UI = {
   zh: {
     'site.tagline': '给网页养只宠物',
     'nav.label': '主导航',
-    'nav.pets': '宠物',
-    'nav.docs': '文档',
-    'nav.menu': '菜单',
-    'nav.start': '快速开始',
+    'nav.pets': '它们俩',
+    'nav.install': '安装',
     'nav.reference': '配置参考',
-    'nav.create': '宠物创作',
-    'nav.extension': '扩展',
     'nav.privacy': '隐私',
+    'nav.menu': '菜单',
     'skip': '跳到正文',
     'lang.switch': 'English',
     'footer.license': 'Apache-2.0 许可',
-    'cta.site': '装进我的网站',
-    'cta.extension': '或者装浏览器扩展',
+    'cta.take': '带一只回家',
+    'cta.sees': '它看什么，不看什么',
+    'moved.create': '自己做一只',
+    'moved.changelog': '更新日志',
     'pets.noscript': '宠物要开启 JavaScript 才会出现。页面内容不受影响。',
   },
   en: {
     'site.tagline': 'Keep a pet on your page',
     'nav.label': 'Main navigation',
-    'nav.pets': 'Pets',
-    'nav.docs': 'Docs',
-    'nav.menu': 'Menu',
-    'nav.start': 'Get started',
+    'nav.pets': 'The pets',
+    'nav.install': 'Install',
     'nav.reference': 'Reference',
-    'nav.create': 'Create a pet',
-    'nav.extension': 'Extension',
     'nav.privacy': 'Privacy',
+    'nav.menu': 'Menu',
     'skip': 'Skip to content',
     'lang.switch': '中文',
     'footer.license': 'Apache-2.0 licensed',
-    'cta.site': 'Add it to my site',
-    'cta.extension': 'or get the extension',
+    'cta.take': 'Take one home',
+    'cta.sees': 'What it sees and never sees',
+    'moved.create': 'Make your own pet',
+    'moved.changelog': 'Release notes',
     'pets.noscript': 'The pets need JavaScript to appear. Everything else on this page works without it.',
   },
 } as const;
@@ -77,5 +71,7 @@ export function langPaths(): Array<{ params: { lang: Lang } }> {
 
 export const UI_MESSAGES = UI;
 export const REPO_URL = 'https://github.com/muquew/pawge';
-/** 装进网站的那一行：首页和“快速开始”给的是同一段 */
+/** 宠物创作的文章留在仓库里，不在官网上 */
+export const guideUrl = (lang: Lang): string => `${REPO_URL}/blob/next/docs/CREATE_A_PET${lang === 'zh' ? '.zh-CN' : ''}.md`;
+/** 装进网站的那一行 */
 export const SCRIPT_TAG = '<script src="https://unpkg.com/@pawge/sdk/dist/pawge.iife.js"\n        data-pets="bookmark,chameleon"\n        defer></script>';

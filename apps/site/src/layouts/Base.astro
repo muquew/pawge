@@ -33,7 +33,7 @@ const GH_PATH = 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.5
     {lang === 'zh' && <link rel="preload" href="/fonts/display-zh.woff2" as="font" type="font/woff2" crossorigin />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
-    {/* The trick list is in the page from the first paint (showing it later pushed the content down); without JavaScript it stays as plain text */}
+    {/* The words that make a pet perform are plain text without JavaScript */}
     <noscript><link rel="stylesheet" href="/noscript.css" /></noscript>
     <link rel="alternate" hreflang="zh-CN" href={href('zh', path)} />
     <link rel="alternate" hreflang="en" href={href('en', path)} />
@@ -47,7 +47,7 @@ const GH_PATH = 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.5
         <nav class="site-nav" aria-label={t(lang, 'nav.label')}>
           <ul>
             {NAV.map((n) => (
-              <li><a href={href(lang, n.path)} aria-current={path.startsWith(n.match) ? 'page' : undefined}>{t(lang, n.key)}</a></li>
+              <li><a href={href(lang, n.path)} aria-current={path === n.path ? 'page' : undefined}>{t(lang, n.key)}</a></li>
             ))}
           </ul>
         </nav>
@@ -58,7 +58,7 @@ const GH_PATH = 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.5
             <summary aria-label={t(lang, 'nav.menu')}><span class="burger" aria-hidden="true"><i></i><i></i></span></summary>
             <nav class="mobile-nav" aria-label={t(lang, 'nav.menu')}>
               <ul>
-                {NAV.map((n) => <li><a href={href(lang, n.path)} aria-current={path.startsWith(n.match) ? 'page' : undefined}>{t(lang, n.key)}</a></li>)}
+                {NAV.map((n) => <li><a href={href(lang, n.path)} aria-current={path === n.path ? 'page' : undefined}>{t(lang, n.key)}</a></li>)}
                 {SECONDARY_NAV.map((n) => <li><a href={href(lang, n.path)}>{t(lang, n.key)}</a></li>)}
                 <li><a href={REPO_URL}>GitHub</a></li>
                 <li><a href={href(other, path)} hreflang={other === 'zh' ? 'zh-CN' : 'en'} lang={other === 'zh' ? 'zh-CN' : 'en'} data-lang-switch={other}>{t(lang, 'lang.switch')}</a></li>

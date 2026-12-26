@@ -8,7 +8,7 @@
 <p align="center">
   <a href="docs/OVERVIEW.md#every-way-to-add-a-pet"><b>Get started</b></a> ·
   <a href="#the-pets">The pets</a> ·
-  <a href="apps/site/src/content/en/create.md">Make a pet</a> ·
+  <a href="docs/CREATE_A_PET.md">Make a pet</a> ·
   <a href="apps/extension">Browser extension</a> ·
   <a href="docs/OVERVIEW.md">In depth</a> ·
   <a href="README.zh-CN.md">简体中文</a>
@@ -59,7 +59,7 @@ That is the whole install. For npm, React, Vue, Svelte or a Web Component, see [
 
 - [Every way to add a pet](docs/OVERVIEW.md#every-way-to-add-a-pet): script tag, npm and the framework wrappers
 - [Integration details](apps/site/src/content/en/integration.md): script tag attributes, memory, SSR and CSP
-- [Make your own pet](apps/site/src/content/en/create.md): the scaffold, five body backends and Pet Studio
+- [Make your own pet](docs/CREATE_A_PET.md): the scaffold, five body backends and Pet Studio
 - [Browser extension](apps/extension): bring your own pet to any site, on Chromium, Firefox and Safari
 - [Pawge in depth](docs/OVERVIEW.md): highlights, architecture, packages, browser support and development
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Apache-2.0](LICENSE)

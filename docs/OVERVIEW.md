@@ -70,7 +70,7 @@ The scaffold generates a working pet that already passes every conformance suite
   <img alt="Pet Studio: the two official pets on the topology playground, with the Studio panel listing pets, debug overlays, simulators and the skill inspector." src="../.github/assets/studio.png" width="800">
 </p>
 
-Read the [pet creation guide](../apps/site/src/content/en/create.md).
+Read the [pet creation guide](CREATE_A_PET.md).
 
 ## How it works
 

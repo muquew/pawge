@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The popup pictures on the extension page, as a visitor first meets the popup: the pet has not been called to this page
+ * The popup pictures on the install page, as a visitor first meets the popup: the pet has not been called to this page
  * yet, so the button and the switch that the install steps name are both there. Run by hand after the popup changes:
  *
  *   pnpm --filter @pawge/extension build && node apps/site/build/extension-shots.mjs

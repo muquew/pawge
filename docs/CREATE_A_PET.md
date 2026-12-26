@@ -1,3 +1,7 @@
+# Make your own pet
+
+Start from the scaffold, write the character spec, assemble a body and skills from the kits, polish it in Studio, then publish to npm. [简体中文](CREATE_A_PET.zh-CN.md)
+
 ## Start from the scaffold
 
 ```sh

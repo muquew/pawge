@@ -17,7 +17,7 @@ const reuse = !process.env['CI'];
 const skipSlow = Boolean(process.env['PAWGE_E2E_SKIP_SLOW']);
 /**
  * 标了 @timing 的量的是毫秒：和别的用例同时跑，量到的是谁抢到了 CPU（WebKit 上单独跑 P95 5ms，三份同时跑 8–14ms）。
- * 每个引擎单列一个项目，等别的用例都跑完再一个一个跑。预算不变，没过照样算失败
+ * 每个引擎单列一个项目，等别的用例都跑完再一个一个跑（workers: 1，不然这几条自己又凑成两份同时跑）。预算不变，没过照样算失败
  */
 const TIMING = /@timing/;
 const skipped = skipSlow ? [/@slow/] : [];
@@ -34,6 +34,7 @@ const timing = active
     name: `${p.name}-timing`,
     grep: TIMING,
     grepInvert: skipped,
+    workers: 1,
     dependencies: [...main.map((m) => m.name), ...list.slice(0, i).map((q) => `${q.name}-timing`)],
   }));
 

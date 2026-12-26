@@ -41,6 +41,22 @@ export interface PetMeta {
   readonly previewUrl?: string | undefined;
 }
 
+/**
+ * 宠物名片：列出宠物的地方（扩展小窗、官网、Studio）只看它，不加载宠物本体。每个官方宠物包在 `./card` 子路径给出一份，
+ * @pawge/sdk/cards 收齐全部，加一只宠物时这些地方都不用改。
+ */
+export interface PetCard {
+  readonly id: string;
+  /** 与宠物词典里的 pet.name 一致 */
+  readonly name: Readonly<Record<'zh' | 'en', string>>;
+  /** 一句话介绍 */
+  readonly line: Readonly<Record<'zh' | 'en', string>>;
+  /** 记忆版本与美术方案，与宠物本体一致：不加载宠物也能读写它的记忆、列出它的方案 */
+  readonly schemaVersion: number;
+  readonly variants: ReadonlyArray<{ readonly id: string; readonly name: Readonly<Record<'zh' | 'en', string>> }>;
+  readonly defaultVariant: string;
+}
+
 export type PetStance = 'grounded' | 'climbing' | 'airborne' | 'dragged' | 'sleeping';
 
 export interface PetPeerInfo {

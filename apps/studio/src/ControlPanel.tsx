@@ -1,4 +1,5 @@
 import type { PawgeDiagnostics } from '@pawge/contracts';
+import { OFFICIAL_PET_CARDS, OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import type { JSX } from 'react';
 import { useEffect, useState } from 'react';
 import logoUrl from './assets/pawge-logo.svg';
@@ -74,12 +75,11 @@ export function ControlPanel({ runtime, flags, onFlags }: { readonly runtime: St
               </button>
             )}
             <div className="sp-add">
-              <button type="button" id="studio-add-bookmark" onClick={() => void runtime.addDummy('bookmark')}>
-                {PLUS}书签精灵
-              </button>
-              <button type="button" id="studio-add-chameleon" onClick={() => void runtime.addDummy('chameleon')}>
-                {PLUS}像素变色龙
-              </button>
+              {OFFICIAL_PET_NAMES.map((name) => (
+                <button key={name} type="button" id={`studio-add-${name}`} onClick={() => void runtime.addDummy(name)}>
+                  {PLUS}{OFFICIAL_PET_CARDS[name].name.zh}
+                </button>
+              ))}
             </div>
             {slots.length > 0 ? (
               <ul className="sp-slots">

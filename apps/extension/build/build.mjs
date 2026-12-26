@@ -59,6 +59,8 @@ async function main() {
     base: './',
     build: { outDir: path.join(stage, 'popup'), emptyOutDir: false, target: 'es2022', copyPublicDir: false, rollupOptions: { input: path.join(root, 'src/popup/popup.html') } },
   });
+  // 小窗里的宠物小像，一只一张（pets/<宠物名>.png），由名片数据拼出地址，打包器看不见，原样带上
+  await cp(path.join(root, 'src/popup/pets'), path.join(stage, 'popup/pets'), { recursive: true });
   await mkdir(path.join(stage, 'icons'), { recursive: true });
   // 图标即品牌主标（荧光黄版，见 docs/BRAND.md），由 apps/studio/scripts/render-brand.mjs 从 brand/pawge-logo.svg 栅格化后随仓库提交
   for (const s of ICON_SIZES) await cp(path.join(root, 'build/icons', `icon-${s}.png`), path.join(stage, 'icons', `icon-${s}.png`));

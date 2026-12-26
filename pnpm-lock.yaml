@@ -118,12 +118,6 @@ importers:
         specifier: workspace:*
         version: link:../../packages/storage
     devDependencies:
-      '@pawge/pet-bookmark':
-        specifier: workspace:*
-        version: link:../../pets/bookmark
-      '@pawge/pet-chameleon':
-        specifier: workspace:*
-        version: link:../../pets/chameleon
       '@pawge/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit

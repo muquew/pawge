@@ -26,6 +26,11 @@
       "@pawge/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./card": {
+      "@pawge/source": "./src/card.ts",
+      "types": "./dist/card.d.ts",
+      "import": "./dist/card.js"
     }
   },
   "files": [

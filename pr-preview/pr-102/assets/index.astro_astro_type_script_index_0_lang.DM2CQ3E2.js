@@ -1,1 +1,0 @@
-import{t as e}from"./lang-redirect.Crw_iUwI.js";e();

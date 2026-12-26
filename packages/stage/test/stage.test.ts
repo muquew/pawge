@@ -1,6 +1,6 @@
 import { describeChromeProviderConformance, installLeakGuard } from '@pawge/testkit';
 import { STAGE_HOST_TAG } from '@pawge/vocab';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DefaultChrome } from '../src/chrome.js';
 import { HANDSHAKE_EVENT, STAGE_ORIGIN_ATTR } from '../src/constants.js';
 import { StageConflictError, queryExistingStage } from '../src/stage.js';
@@ -242,6 +242,99 @@ describe('穿透输入管线（蓝图 3.3）', () => {
     expect(ctx.defaultPrevented).toBe(true);
     expect(s.log.menus).toEqual([{ slotId: 'slot-0', x: 50, y: 60, via: 'pointer' }]);
     s.stage.dispose();
+  });
+
+  describe('宠物的菜单和浏览器的右键菜单不同时出来', () => {
+    const native = (target: EventTarget = document.body): boolean => {
+      const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true });
+      target.dispatchEvent(e);
+      return !e.defaultPrevented;
+    };
+
+    it('Windows 上右键松手时先来 auxclick、再来 contextmenu：两个都拦下', () => {
+      const s = makeStage({}, () => 'slot-0');
+      const heard: string[] = [];
+      const onHost = (e: Event): void => {
+        heard.push(e.type);
+      };
+      const types = ['mousedown', 'mouseup', 'auxclick', 'contextmenu'] as const;
+      for (const t of types) document.body.addEventListener(t, onHost);
+      pointer('pointerdown', { clientX: 50, clientY: 60, button: 2, buttons: 2 });
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 2 }));
+      s.advance(90);
+      pointer('pointerup', { clientX: 50, clientY: 60, button: 2 });
+      for (const t of ['mouseup', 'auxclick']) document.body.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 2 }));
+      expect(native()).toBe(false);
+      expect(heard).toEqual([]);
+      expect(s.log.menus).toHaveLength(1);
+      for (const t of types) document.body.removeEventListener(t, onHost);
+      s.stage.dispose();
+    });
+
+    it('按住再久才松手也拦得住；松手以后过一会儿，别处的照常', () => {
+      const s = makeStage({}, (x) => (x > 40 ? 'slot-0' : null));
+      const heard: string[] = [];
+      const onHost = (e: Event): void => {
+        heard.push(e.type);
+      };
+      document.body.addEventListener('pointerup', onHost);
+      pointer('pointerdown', { clientX: 50, clientY: 60, button: 2, buttons: 2 });
+      s.advance(3000);
+      pointer('pointerup', { clientX: 50, clientY: 60, button: 2 });
+      expect(native()).toBe(false);
+      expect(heard).toEqual([]);
+      s.advance(600);
+      expect(native()).toBe(true);
+      expect(s.log.menus).toHaveLength(1);
+      document.body.removeEventListener('pointerup', onHost);
+      s.stage.dispose();
+    });
+
+    it('右键按在宠物上、到窗口外面才松手：回来以后，网页别处的右键菜单照常', () => {
+      const s = makeStage({}, (x) => (x > 40 ? 'slot-0' : null));
+      pointer('pointerdown', { clientX: 50, clientY: 60, button: 2, buttons: 2 });
+      s.advance(3000);
+      pointer('pointermove', { clientX: 10, clientY: 10, buttons: 0 });
+      s.advance(600);
+      expect(native()).toBe(true);
+      // 没听见松手、也没听见移动，直接按在别处
+      pointer('pointerdown', { clientX: 50, clientY: 60, button: 2, buttons: 2 });
+      s.advance(3000);
+      pointer('pointerdown', { clientX: 10, clientY: 10, button: 2, buttons: 2 });
+      expect(native()).toBe(true);
+      s.stage.dispose();
+    });
+
+    it('连点两次右键，第二下落在宠物的菜单上：浏览器的菜单不出来，宠物的菜单还在', () => {
+      const s = makeStage({ chrome: new DefaultChrome() }, (x) => (x > 40 ? 'slot-0' : null));
+      s.stage.openMenu(10, 10, [{ id: 'a', label: 'A', onSelect: () => undefined }], { theme: 'light', via: 'pointer' });
+      const item = s.root().querySelector('[role="menuitem"]');
+      if (!item) throw new Error('菜单没有打开');
+      pointer('pointerdown', { clientX: 12, clientY: 12, button: 2, buttons: 2, target: item });
+      expect(native(item)).toBe(false);
+      expect(s.root().querySelector('[role="menu"]')).not.toBeNull();
+      s.stage.dispose();
+    });
+
+    it('macOS 上按着 Control 点宠物：打开宠物的菜单，不当成点一下，也不拎起来', () => {
+      const s = makeStage({}, () => 'slot-0');
+      pointer('pointerdown', { clientX: 50, clientY: 60, button: 0, buttons: 1, ctrlKey: true });
+      expect(native()).toBe(false);
+      s.frame(400);
+      pointer('pointermove', { clientX: 90, clientY: 60, buttons: 1 });
+      pointer('pointerup', { clientX: 90, clientY: 60 });
+      expect(s.log.menus).toEqual([{ slotId: 'slot-0', x: 50, y: 60, via: 'pointer' }]);
+      expect(s.log.interactions).toEqual([]);
+      s.stage.dispose();
+    });
+
+    it('手写笔的侧键和右键一样，打开宠物的菜单', () => {
+      const s = makeStage({}, () => 'slot-0');
+      pointer('pointerdown', { clientX: 50, clientY: 60, button: 2, buttons: 2, pointerType: 'pen' });
+      expect(native()).toBe(false);
+      expect(s.log.menus).toHaveLength(1);
+      s.stage.dispose();
+    });
   });
 
   it('拖拽：开启瞬态捕获，松手 / 失焦后立即复位 pointer-events', () => {
@@ -638,6 +731,34 @@ describe('DefaultChrome 键盘与焦点（蓝图 3.5）', () => {
     expect([...layer.querySelectorAll('[role="menu"]')].map((m) => m.getAttribute('aria-label'))).toEqual([null, '叫过来']);
     chrome.dispose();
     layer.remove();
+  });
+
+  it('一层接一层往同一边开，不掉头盖住上上层；没地方了就换到原地', () => {
+    const wide = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('pawge-menu') ? 188 : 1366;
+    });
+    const at = vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+      return Number.parseFloat(this.style.left) || 0;
+    });
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const chrome = new DefaultChrome();
+    chrome.mount(layer);
+    /** 在 x 处打开，一路点到第三层：每一层的左边在哪儿，收起来的不算 */
+    const open = (x: number): number[] => {
+      chrome.openContextMenu(x, 10, [{ id: 'settings', label: '设置', children: [{ id: 'frequency', label: '活跃度', children: [{ id: 'rare', label: '偶尔', onSelect: () => undefined }] }] }], 'light');
+      for (const id of ['settings', 'frequency']) layer.querySelector<HTMLElement>(`.pawge-menuitem[data-id="${id}"]`)?.click();
+      return [...layer.querySelectorAll<HTMLElement>('[role="menu"]')].filter((m) => !m.hidden).map((m) => m.offsetLeft);
+    };
+    expect(open(100)).toEqual([100, 284, 468]);
+    // 靠右：第二层往左开，第三层接着往左，不回到第一层上面
+    expect(open(1136)).toEqual([1136, 952, 768]);
+    // 往右开了一层，再往右放不下：左边是第一层，换到第二层原来的地方
+    expect(open(980)).toEqual([980, 1164]);
+    chrome.dispose();
+    layer.remove();
+    wide.mockRestore();
+    at.mockRestore();
   });
 
   it('空白处按下即关闭菜单，且不拦截该事件', () => {

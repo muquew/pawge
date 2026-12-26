@@ -38,7 +38,7 @@ export const FX_IDLE_GRACE_MS = 200;
 export const SURFACE_OFFSCREEN_MARGIN_PX = 256;
 /** touchstart 处理超过该耗时记 warn（蓝图 3.3） */
 export const TOUCHSTART_WARN_MS = 1;
-/** 按在宠物上的那串事件里，click / contextmenu 最晚会在松手后多久到达 */
+/** 按在宠物上的那串事件里，click / auxclick / contextmenu 最晚会在松手后多久到达 */
 export const SWALLOW_TAIL_MS = 500;
 /** 握手事件名（蓝图 3.1 第 3 条、7.6） */
 export const HANDSHAKE_EVENT = 'pawge:handshake';

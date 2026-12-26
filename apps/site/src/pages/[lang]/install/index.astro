@@ -185,7 +185,7 @@ const seesHref = href(lang, '#privacy');
             {browsers.map((b) => (
               <div class="panel" id={b.id} data-for={b.id}>
                 <p class="get"><a class="btn primary" href={`/downloads/pawge-extension-${b.id}.zip`} download>{b.cta}</a><span>{b.need}</span></p>
-                <ol class="steps">{b.steps.map((s, i) => <li><span class="display-type num" aria-hidden="true">{i + 1}</span><span><Inline text={s} /></span></li>)}</ol>
+                <ol class="steps" data-pawge-avoid>{b.steps.map((s, i) => <li><span class="display-type num" aria-hidden="true">{i + 1}</span><span><Inline text={s} /></span></li>)}</ol>
                 {'note' in b && <p class="fine"><Inline text={b.note ?? ''} /></p>}
                 <p class="fine"><a href={`/downloads/pawge-extension-${b.id}.zip.sha256`}>{zh ? '核对下载文件（SHA-256）' : 'Verify the download (SHA-256)'}</a></p>
               </div>
@@ -254,7 +254,7 @@ const seesHref = href(lang, '#privacy');
           {ways.map((w) => (
             <div class="panel" id={w.id} data-for={w.id}>
               <p class="way"><Inline text={w.note} /></p>
-              <Code lang={lang} label={w.label} code={w.code} />
+              <Code lang={lang} label={w.label} syntax={w.label.toLowerCase()} code={w.code} />
             </div>
           ))}
         </div>

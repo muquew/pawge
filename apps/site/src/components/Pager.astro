@@ -1,0 +1,21 @@
+---
+/**
+ * What turns the notices over: a radio button for each pet, by name, so it works without JavaScript and with the arrow
+ * keys; the two arrows (and a swipe) come with scripts/deck.ts. However many pets there are, it is one row: it scrolls.
+ */
+import { PETS } from '../data/pets';
+import { t, type Lang } from '../i18n/ui';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+---
+<fieldset class="pick pager" data-pawge-avoid>
+  <legend class="visually-hidden">{t(lang, 'pets.pick')}</legend>
+  <button type="button" class="turn needs-js" data-turn="-1" aria-label={t(lang, 'pets.back')} aria-controls="pad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" /></svg></button>
+  <div class="names">
+    {PETS.map((p, i) => <label><input type="radio" name="notice" id={`pick-${p.id}`} value={p.id} checked={i === 0} /><span>{p.fullName[lang]}</span></label>)}
+  </div>
+  <button type="button" class="turn needs-js" data-turn="1" aria-label={t(lang, 'pets.next')} aria-controls="pad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8" /></svg></button>
+</fieldset>

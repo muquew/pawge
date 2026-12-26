@@ -59,6 +59,8 @@ export class DefaultChrome implements StageChromeProvider {
   #menu: { root: HTMLElement; ac: AbortController; restore: Element | null } | null = null;
   /** 每一层菜单怎么收掉它自己开的那一层 */
   readonly #closeChildOf = new WeakMap<HTMLElement, () => void>();
+  /** 子菜单开在上一层的哪边；第一层、换到原地的没有 */
+  readonly #sideOf = new WeakMap<HTMLElement, 'left' | 'right'>();
 
   mount(hostLayer: HTMLElement): void {
     this.#layer = hostLayer;
@@ -354,7 +356,8 @@ export class DefaultChrome implements StageChromeProvider {
     };
     this.#closeChildOf.set(menu, closeChild);
     // 子菜单放在旁边：右边放不下就放左边，不盖住这一层（盖住了，点“睡觉”就点成了子菜单里的条目）。
-    // 两边都放不下（手机）就换到原地，顶上一条返回；只在点下去时才换，鼠标路过不换
+    // 再往下的一层接着往同一边放，掉头就正好盖住上上层。
+    // 放不下（手机，或离窗口边太近）就换到原地，顶上一条返回；只在点下去时才换，鼠标路过不换
     const openSub = (item: HTMLElement, action: ContextMenuAction, how: 'hover' | 'press' | 'key'): void => {
       clearTimeout(settling);
       if (openChild?.item === item) return;
@@ -366,7 +369,10 @@ export class DefaultChrome implements StageChromeProvider {
       const at = { x: menu.offsetLeft, y: menu.offsetTop };
       const right = at.x + menu.offsetWidth - SUBMENU_OVERLAP;
       const left = at.x - sub.offsetWidth + SUBMENU_OVERLAP;
-      const inPlace = W > 0 && right + sub.offsetWidth > W - EDGE && left < EDGE;
+      const came = this.#sideOf.get(menu);
+      const side = came !== 'left' && (W === 0 || right + sub.offsetWidth <= W - EDGE) ? 'right' : came !== 'right' && left >= EDGE ? 'left' : null;
+      if (side) this.#sideOf.set(sub, side);
+      const inPlace = side === null;
       if (inPlace && how === 'hover') {
         sub.remove();
         return;
@@ -391,7 +397,7 @@ export class DefaultChrome implements StageChromeProvider {
         sub.prepend(back);
         this.#position(sub, at.x, at.y);
         menu.hidden = true;
-      } else this.#position(sub, W === 0 || right + sub.offsetWidth <= W - EDGE ? right : left, at.y + item.offsetTop - menu.scrollTop);
+      } else this.#position(sub, side === 'right' ? right : left, at.y + item.offsetTop - menu.scrollTop);
       item.setAttribute('aria-expanded', 'true');
       openChild = { menu: sub, item };
       sub.addEventListener('keydown', (e) => {

@@ -84,6 +84,10 @@
 *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--header-h) + 20px); }
 body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh;
   margin: 0;
   background: var(--ground);
   color: var(--ink);
@@ -107,7 +111,7 @@ hr { border: 0; border-top: 1px solid var(--rule); margin: 56px 0; }
 ::selection { background: var(--mark); color: var(--mark-ink); }
 
 /* A sheet that swings on its pin may reach past the edge of a phone for a moment: nothing to scroll to */
-main { overflow-x: clip; }
+main { flex: 1 0 auto; overflow-x: clip; }
 .container { width: min(var(--container), 100% - 2 * var(--gutter)); margin-inline: auto; }
 .skip { position: absolute; left: -999px; top: 8px; z-index: 100; padding: 8px 16px; border-radius: 8px; background: var(--ink); color: var(--paper); }
 .skip:focus { left: 8px; }
@@ -126,7 +130,7 @@ main:focus { outline: none; }
 .display-type { font-family: var(--font-display); font-weight: 700; font-variation-settings: "opsz" 96; }
 .display { font-size: clamp(50px, 5.4vw, 80px); line-height: 0.96; letter-spacing: -0.022em; }
 .h1 { font-size: clamp(44px, 6vw, 86px); line-height: 1; letter-spacing: -0.022em; }
-.h2 { font-size: clamp(36px, 4.4vw, 60px); line-height: 1.02; letter-spacing: -0.02em; }
+.h2 { font-size: clamp(36px, 4.4vw, 56px); line-height: 1.02; letter-spacing: -0.02em; }
 :lang(zh-CN) :is(.display, .h1, .h2, .display-type) { font-weight: 400; font-variation-settings: normal; letter-spacing: 0.01em; }
 :lang(zh-CN) .display { font-size: clamp(60px, 7.4vw, 112px); line-height: 1.14; }
 :lang(zh-CN) .h1 { line-height: 1.04; }
@@ -254,7 +258,7 @@ details > summary { cursor: pointer; }
 .ledge { height: 3px; background: var(--ink); }
 
 /* A sheet of paper on the wall, and a small web page */
-.sheet { min-width: 0; padding: clamp(24px, 3.2vw, 44px); border: var(--edge); background: var(--paper); box-shadow: 8px 8px 0 var(--lift-ink); }
+.sheet { min-width: 0; padding: clamp(24px, 2.6vw, 36px); border: var(--edge); background: var(--paper); box-shadow: 8px 8px 0 var(--lift-ink); }
 .window { min-width: 0; border: var(--edge); border-radius: 18px; background: var(--paper); box-shadow: 8px 8px 0 var(--stage, var(--lift-ink)); }
 .window-bar { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-bottom: var(--edge); }
 .window-bar .now { margin-inline: auto 0; padding: 4px 9px; background: #16130f; color: #fff; font: 700 15px/1.2 var(--font-text); }
@@ -297,7 +301,7 @@ details > summary { cursor: pointer; }
 .hero-copy .btn { height: 60px; padding: 0 34px; font-size: 19px; }
 .hero-copy small { font-size: 15px; }
 .page { width: min(1360px, 100% - 2 * clamp(12px, 2.6vw, 40px)); margin: 116px auto 0; border-color: var(--mark-ink); border-radius: 24px; }
-.page .window-bar { height: 46px; padding: 0 22px; }
+.page .window-bar { height: 42px; padding: 0 22px; }
 .page-body { overflow-x: clip; padding: clamp(24px, 3vw, 40px) clamp(18px, 4.4vw, 68px) clamp(56px, 6vw, 88px); }
 .page-hint { color: var(--ink-2); font-size: 18px; }
 .page-hint b { display: block; color: var(--ink); font-size: clamp(22px, 2.1vw, 30px); line-height: 1.5; }
@@ -310,10 +314,19 @@ details > summary { cursor: pointer; }
   .hero-copy { align-content: start; padding-top: clamp(10px, 4svh, 34px); }
   .page { margin-top: 74px; }
 }
+/* On a laptop the window below, and what it says about the pets on it, is in sight from the start */
 @media (min-width: 1081px) {
-  .hero { grid-template-columns: minmax(0, max-content) minmax(16rem, 1fr); }
-  .hero .display { font-size: min(10.6vw, 24svh, 152px); }
-  :lang(zh-CN) .hero .display { font-size: min(16vw, 28svh, 228px); }
+  .hero { grid-template-columns: minmax(0, max-content) minmax(16rem, 1fr); padding-top: clamp(8px, 1.6svh, 20px); }
+  .hero .display { font-size: min(9vw, 19svh, 140px); }
+  :lang(zh-CN) .hero .display { font-size: min(13vw, 22svh, 190px); }
+}
+/* The smallest phones: somebody stands in the first window there too */
+@media (max-width: 560px) and (max-height: 600px) {
+  .hero { padding-top: 6px; }
+  .hero-copy { gap: 12px; padding-top: 14px; }
+  .hero-copy .btn { height: 52px; }
+  .hero-copy small { display: none; }
+  .page { margin-top: 84px; }
 }
 @media (max-height: 480px) {
   .hero-copy { gap: 14px; }
@@ -322,94 +335,134 @@ details > summary { cursor: pointer; }
 }
 
 /* Two little films of what any pet does (data/moments.ts), pasted into the page: the headline and one on the left, the other hanging lower on the right */
-.moments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(32px, 4.4vw, 72px); padding-top: clamp(56px, 6vw, 88px); }
-.moments .h2 { grid-area: 1 / 1; font-size: clamp(44px, 6.4vw, 96px); }
+.moments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(32px, 4.4vw, 56px); padding-top: 48px; }
+.moments .h2 { grid-area: 1 / 1; font-size: clamp(44px, 6.4vw, 70px); }
 .moments .phrase { display: block; }
 .moment { --tilt: 0deg; margin: 0; }
-.moment:nth-of-type(1) { grid-area: 1 / 2 / span 2; margin-top: 132px; }
-.moment:nth-of-type(2) { grid-area: 2 / 1; margin-top: 116px; }
+.moment:nth-of-type(1) { grid-area: 1 / 2 / span 2; margin-top: 72px; }
+.moment:nth-of-type(2) { grid-area: 2 / 1; margin-top: 56px; }
 .shot { position: relative; overflow: clip; border: var(--edge); border-radius: 18px; box-shadow: 8px 8px 0 var(--lift-ink); }
 .shot :is(img, video) { display: block; width: 100%; height: auto; }
 .shot video { position: absolute; inset: 0; }
-.moment figcaption { max-width: 24em; margin-top: 26px; font: 700 clamp(18px, 1.5vw, 21px)/1.6 var(--font-text); text-wrap: balance; }
+.moment figcaption { max-width: 24em; margin-top: 22px; font: 700 clamp(17px, 1.4vw, 19px)/1.6 var(--font-text); text-wrap: balance; }
+
+/* Side by side: the whole window fits in a laptop's */
+@media (min-width: 1081px) {
+  .page-body { padding: 26px clamp(40px, 4.4vw, 68px) 46px; }
+  .page-hint b { display: inline; }
+  .moments { grid-template-columns: minmax(0, 0.86fr) repeat(2, minmax(0, 1fr)); column-gap: 44px; padding-top: 34px; }
+  .moments .h2 { font-size: min(5vw, 70px); }
+  :lang(en) .moments .h2 { font-size: min(3.9vw, 56px); }
+  .moment:nth-of-type(1) { grid-area: 1 / 2; margin-top: 0; }
+  .moment:nth-of-type(2) { grid-area: 1 / 3; margin-top: 40px; }
+}
 
 /* Privacy closes the page with its eyes shut: one plain answer, the rest folded */
-.privacy { margin-top: 150px; padding-block: clamp(72px, 8vw, 116px) clamp(64px, 7vw, 100px); background: var(--ground); }
-.privacy > .container { display: grid; grid-template-columns: minmax(0, 1fr); gap: 112px; align-items: start; }
-.privacy .h2 { font-size: clamp(48px, 7.2vw, 108px); }
+.privacy { margin-top: 116px; padding-block: clamp(52px, 5vw, 72px) clamp(44px, 4vw, 56px); background: var(--ground); }
+.privacy > .container { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; align-items: start; }
+.privacy .h2 { font-size: clamp(48px, 6vw, 84px); }
 .privacy .phrase { display: block; }
-.privacy .lead { margin-top: 24px; max-width: 24em; }
-.privacy .folds summary { padding: 19px 0; font-size: 19px; }
-@media (min-width: 1081px) { .privacy > .container { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 64px; } .privacy .folds { margin-top: 24px; } }
+.privacy .lead { margin-top: 18px; max-width: 24em; }
+.privacy .folds summary { padding: 14px 0; font-size: 18px; }
+@media (min-width: 861px) { .privacy > .container { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 64px; } .privacy .folds { margin-top: 24px; } }
 @media (max-width: 760px) {
   .page-hint .text-link { display: block; width: fit-content; margin: 10px 0 0; }
   .moments { grid-template-columns: minmax(0, 1fr); }
-  .moment:nth-of-type(n) { grid-area: auto; margin-top: 118px; }
+  .moment:nth-of-type(n) { grid-area: auto; margin-top: 44px; }
 }
 
 /* A notice in the street: a yellow sheet and, along its foot, the strips you tear off. One of them is the page's black button */
-.street { margin-top: 150px; filter: drop-shadow(8px 8px 0 var(--wall-shade)); }
+.street { margin-top: 112px; filter: drop-shadow(8px 8px 0 var(--wall-shade)); }
 .street.on-mark { --wall-shade: #cdc8bc; }
 @media (prefers-color-scheme: dark) { .street.on-mark { --wall-shade: #0a0908; } }
-.bill { position: relative; z-index: 0; padding: clamp(28px, 3.2vw, 44px) clamp(20px, 4.4vw, 60px) clamp(36px, 4vw, 56px); background: var(--mark); }
+.bill { position: relative; z-index: 0; padding: clamp(20px, 2.2vw, 30px) clamp(20px, 4.4vw, 60px) clamp(26px, 2.6vw, 36px); background: var(--mark); }
 .bill::before { content: ""; position: absolute; z-index: -1; inset: auto 0 0; height: 100px; background: var(--mark-2); mask: url("/images/print/halftone.png") 0 100% / 8px 100px repeat-x; }
-.bill .h2 { font-size: clamp(48px, 7vw, 100px); }
+.bill .h2 { font-size: clamp(48px, 5vw, 72px); }
 .tear { display: flex; gap: 2px; perspective: 900px; }
-.tear > * { flex: 1; height: 116px; margin-top: -1px; background: var(--mark-2); transform-origin: 50% 0; }
+.tear > * { flex: 1; height: 84px; margin-top: -1px; background: var(--mark-2); transform-origin: 50% 0; }
 .tear .taken { background: none; }
 .tear .taken::before { content: ""; display: block; width: 100%; height: 20px; background: var(--mark-2); clip-path: polygon(0 0, 100% 0, 100% 62%, 82% 100%, 60% 70%, 38% 92%, 20% 56%, 0 78%); }
-.tear > .take { display: grid; place-items: center; flex: 0 0 112px; height: 214px; background: var(--mark-ink); color: #fff; font-size: 34px; line-height: 1.04; text-decoration: none; }
+.tear > .take { display: grid; place-items: center; flex: 0 0 96px; height: 168px; background: var(--mark-ink); color: #fff; font-size: 27px; line-height: 1.04; text-decoration: none; }
 /* One character to a line. Not a vertical writing mode: in Safari this font's characters ran into each other and off to the right */
 .tear > .take span { width: 1em; text-align: center; word-break: break-all; }
 /* On a dark wall the black one would be a hole */
 @media (prefers-color-scheme: dark) { .tear > .take { background: #fff; color: #16130f; } }
-:lang(en) .tear > .take { flex-basis: 152px; height: 196px; padding: 0 16px; line-height: 1.06; }
+:lang(en) .tear > .take { flex-basis: 128px; height: 150px; padding: 0 14px; line-height: 1.06; }
 :lang(en) .tear > .take span { width: auto; word-break: normal; }
 
-/* ───────── the pets: one notice each on the wall, then the handbook ───────── */
-.notices { display: grid; gap: 140px; padding-top: 40px; }
-.notice { display: grid; grid-template: "head hang" auto "proof hang" 1fr / minmax(0, 0.8fr) minmax(0, 1fr); column-gap: 80px; }
-.notice:nth-child(even) { grid-template: "hang proof" auto / minmax(0, 1fr) minmax(0, 0.8fr); }
+/* ───────── the pets: their notices on one pin, turned over like a calendar, and the handbook ───────── */
+/* All of it at once in a laptop's window: the poster, the sample page beside it, and the pets on that. --c is what the
+   poster is measured in: 1% of its width, or less in a low window */
+.deck { --c: min(1cqi, 0.6svh); --turn-time: 0.5s; --lift-off: cubic-bezier(0.5, 0, 0.8, 0.55); display: grid; grid-template: "head pad" auto "proof pad" 1fr "proof pager" auto / minmax(0, 0.8fr) minmax(0, 1fr); column-gap: 80px; padding-top: clamp(8px, 2.2svh, 18px); }
 .wall-head { grid-area: head; }
-.wall-head h1 { font-size: clamp(72px, 9.6vw, 140px); }
+.wall-head h1 { font-size: clamp(56px, min(8vw, 14svh), 124px); }
 /* On one line: broken in two, a word of two letters stood alone */
-:lang(en) .wall-head h1 { font-size: min(9vw, 124px); }
-.wall-head p { margin-top: 14px; }
-.wall-head p + p { margin-top: 8px; }
-.proof { grid-area: proof; align-self: center; position: sticky; bottom: 24px; padding: 116px 0 24px; }
-/* Under the page's headline there is no room to follow the reader in */
-.wall-head ~ .proof { align-self: start; position: static; }
-.hang { --tilt: 1deg; grid-area: hang; position: relative; align-self: start; filter: drop-shadow(8px 8px 0 var(--wall-shade)); }
+:lang(en) .wall-head h1 { font-size: clamp(52px, min(7.4vw, 12.6svh), 112px); }
+.wall-head p { margin-top: 12px; }
+.wall-head p + p { margin-top: 4px; }
+.proof { grid-area: proof; align-self: end; padding-top: 102px; }
+.pad { grid-area: pad; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
+/* The pin they all hang from */
+.pad::before { content: ""; position: absolute; z-index: 30; left: calc(50% - 11px); top: -5px; width: 22px; height: 22px; border-radius: 50%; background: var(--mark); box-shadow: 0 0 0 2.5px var(--mark-ink), 3px 3px 0 2.5px var(--mark-ink); }
+.hang { --tilt: 1deg; position: relative; height: 100%; filter: drop-shadow(8px 8px 0 var(--wall-shade)); }
 .notice:nth-child(even) .hang { --tilt: -1.2deg; }
-/* The pin it swings from */
-.hang::before { content: ""; position: absolute; z-index: 1; left: calc(50% - 11px); top: -5px; width: 22px; height: 22px; border-radius: 50%; background: var(--mark); box-shadow: 0 0 0 2.5px var(--mark-ink), 3px 3px 0 2.5px var(--mark-ink); }
-.poster { --focus: #16130f; container-type: inline-size; background: var(--paper-ink); color: #16130f; transform: rotate(var(--tilt)); transform-origin: 50% 6px; will-change: transform; transition: transform 0.5s var(--ease); }
+.notice:nth-child(3n) .hang { --tilt: 1.9deg; }
+.poster { --focus: #16130f; position: relative; display: grid; grid-template-rows: auto 1fr; container-type: inline-size; height: 100%; background: var(--paper-ink); color: #16130f; transform: rotate(var(--tilt)); transform-origin: 50% 6px; transition: transform 0.5s var(--ease); }
 /* Its measures come from data/pets.ts (posterLayout): the size of the name, how much of the width the picture takes, and where it goes */
-.plate { position: relative; z-index: 0; padding: 6cqi 5cqi var(--under); background: var(--top); font-size: min(var(--size) * 1cqi, var(--size) * 1svh); }
+.plate { position: relative; z-index: 0; padding: calc(6 * var(--c)) max(5cqi, 20px) calc(var(--under) * var(--c)); background: var(--top); font-size: calc(var(--size) * var(--c)); }
 /* A pixel past the plate: where the two met, a tilted sheet showed a hairline of the plate's colour */
-.plate::after { content: ""; position: absolute; z-index: -1; inset: auto 0 -1px; height: 26cqi; background: var(--paper-ink); mask: url("/images/print/halftone.png") 0 100% / 2.08cqi 26cqi repeat-x; }
+.plate::after { content: ""; position: absolute; z-index: -1; inset: auto 0 -1px; height: calc(26 * var(--c)); background: var(--paper-ink); mask: url("/images/print/halftone.png") 0 100% / 2.08cqi 100% repeat-x; }
 .name { color: inherit; font-size: 1em; line-height: 1.02; overflow-wrap: anywhere; text-shadow: 0.022em 0.018em 0 var(--paper-ink); }
 .name span { display: block; }
 /* Large letters with the specks a roller leaves; only once the specks are here (scripts/motion.ts), or there'd be no letters */
 [data-inked] :is(.name, .bill .phrase) { mask: url("/images/print/ink.png") 0 0 / 256px; }
 .pixels { image-rendering: pixelated; }
-.portrait { position: absolute; right: 5cqi; bottom: calc(-1 * var(--drop)); width: var(--share); height: auto; }
+.portrait { position: absolute; right: 5cqi; bottom: calc(-1 * var(--drop) * var(--c)); width: calc(var(--share) * var(--c)); height: auto; }
 /* Standing on the last line of its own name */
-.portrait[data-on="letters"] { right: 3cqi; bottom: calc(4cqi + 0.95em + var(--up) * 1.02em); }
-.plate:has([data-on="letters"]) { padding-top: max(6cqi, 0.95em + var(--up) * 1.02em + var(--tall) + 5cqi - var(--lines) * 1.02em); }
+.portrait[data-on="letters"] { right: 4cqi; bottom: calc(4 * var(--c) + 0.95em + var(--up) * 1.02em); }
+.plate:has([data-on="letters"]) { padding-top: max(6 * var(--c), 0.95em + var(--up) * 1.02em + var(--tall) * var(--c) + 5 * var(--c) - var(--lines) * 1.02em); }
 /* A corner folded down, for paper; stepped corners, for pixels */
-.poster[data-print="halftone"] { --fold: min(64px, 16vw); clip-path: polygon(0 0, calc(100% - var(--fold)) 0, 100% var(--fold), 100% 100%, 0 100%); }
+.poster[data-print="halftone"] { --fold: min(56px, 14vw); clip-path: polygon(0 0, calc(100% - var(--fold)) 0, 100% var(--fold), 100% 100%, 0 100%); }
 /* The name keeps off the fold, also when a reader has set their own letter spacing */
-.poster[data-print="halftone"] .name::before { content: ""; float: right; width: calc(var(--fold) - 5cqi); height: calc(var(--fold) - 6cqi); }
+.poster[data-print="halftone"] .name::before { content: ""; float: right; width: calc(var(--fold) - 5cqi); height: calc(var(--fold) - 6 * var(--c)); }
 .poster[data-print="halftone"]::after { content: ""; position: absolute; right: 0; top: 0; width: var(--fold); height: var(--fold); background: var(--paper-ink); box-shadow: -4px 4px 0 rgb(0 0 0 / 0.16); }
 .poster[data-print="dither"] { clip-path: polygon(0 24px, 8px 24px, 8px 8px, 24px 8px, 24px 0, calc(100% - 24px) 0, calc(100% - 24px) 8px, calc(100% - 8px) 8px, calc(100% - 8px) 24px, 100% 24px, 100% calc(100% - 24px), calc(100% - 8px) calc(100% - 24px), calc(100% - 8px) calc(100% - 8px), calc(100% - 24px) calc(100% - 8px), calc(100% - 24px) 100%, 24px 100%, 24px calc(100% - 8px), 8px calc(100% - 8px), 8px calc(100% - 24px), 0 calc(100% - 24px)); }
-.poster[data-print="dither"] .plate::after { height: 160px; mask: url("/images/print/dither.png") 0 100% / 32px 160px repeat-x; }
-@container (max-width: 480px) { .poster[data-print="dither"] .plate::after { height: 100px; mask-size: 20px 100px; } }
+.poster[data-print="dither"] .plate::after { height: 100px; mask: url("/images/print/dither.png") 0 100% / 20px 100px repeat-x; }
 /* The sheet hangs a little crooked; what there is to read on it is straight */
-.tell { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 3cqi 6cqi 6.5cqi; font-size: 18px; line-height: 1.6; transform: rotate(calc(-1 * var(--tilt))); }
-.seeks { margin-bottom: 6px; font-size: min(7.4cqi, 7svh); line-height: 1.12; text-wrap: balance; }
+.tell { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 7px; padding: calc(2.4 * var(--c)) max(5cqi, 20px) calc(5 * var(--c)); font-size: 17px; line-height: 1.55; transform: rotate(calc(-1 * var(--tilt))); }
+.seeks { margin-bottom: 4px; font-size: max(24px, 6 * var(--c)); line-height: 1.14; text-wrap: balance; }
+:lang(en) .deck { --c: min(1cqi, 0.56svh); }
+:lang(en) .tell { gap: 6px; font-size: 16px; line-height: 1.5; }
+:lang(en) .seeks { font-size: max(22px, 5.6 * var(--c)); }
 /* What the picture hangs beside: the paragraphs under it take the whole width */
-.poster:has([data-on="floor"]) .seeks { min-height: calc(var(--drop) - 4cqi); max-width: 52cqi; }
+.poster:has([data-on="floor"]) .seeks { max-width: calc(100% - (var(--share) - 2) * var(--c)); }
+
+/* The pager: a name for every pet and an arrow at each end */
+.pager { display: none; }
+@supports selector(:has(*)) {
+  .pager { grid-area: pager; display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; margin: 16px 0 0; padding: 0; border: 0; }
+  .names { position: relative; display: flex; gap: 4px; min-width: 0; padding: 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .names label { position: relative; flex: none; }
+  .names input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .names span { display: block; padding: 10px 16px; border-radius: 999px; color: var(--ink-2); font: 650 16px/1.4 var(--font-ui); white-space: nowrap; transition: background 0.2s; }
+  .names label:hover span { color: var(--ink); text-decoration: underline; text-underline-offset: 0.3em; }
+  .names input:checked + span { background: var(--mark); box-shadow: inset 0 0 0 2px #16130f; color: var(--mark-ink); text-decoration: none; }
+  .names input:focus-visible + span { outline: 2.5px solid var(--focus); outline-offset: 1px; }
+  .turn { display: grid; place-items: center; flex: none; width: 46px; height: 46px; padding: 0; border: 2.5px solid var(--ink); border-radius: 50%; background: var(--paper); color: var(--ink); box-shadow: 3px 3px 0 var(--lift-ink); cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; }
+  .turn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .turn:hover { background: var(--mark); color: var(--mark-ink); }
+  .turn:active { transform: translate(3px, 3px); box-shadow: none; }
+  .turn[aria-disabled="true"] { border-color: var(--rule-2); background: none; color: var(--ink-3); box-shadow: none; cursor: default; transform: none; }
+
+  /* One on top of the other. Which one is on top, which have been turned up over the pin (--turn) and which wait underneath: /pets.css */
+  .pad { touch-action: pan-y pinch-zoom; }
+  .notice { grid-area: 1 / 1; z-index: var(--z); visibility: var(--sheet, visible); transform: var(--turn, none); transform-origin: 50% 0; transition: transform var(--turn-time) var(--turn-ease, cubic-bezier(0.2, 0.6, 0.3, 1)), visibility 0s var(--sheet-goes, 0s); }
+  /* What is written on those underneath can't be read, pressed or reached with the keyboard */
+  .poster > * { visibility: var(--words, inherit); transition: visibility 0s var(--words-go, 0s); }
+  /* Without its words a sheet still has both its colours */
+  .poster::before { content: ""; position: absolute; inset: 0 0 58%; background: var(--top); visibility: var(--bare, hidden); transition: visibility 0s var(--words-go, 0s); }
+}
+
 /* The few words that make a pet perform: marked in yellow; black while it performs, and the marker stays on what
    has been seen. The padding is for fingers */
 .trick { --stroke: linear-gradient(var(--mark), var(--mark)); display: inline-block; padding: 7px 0; margin: -7px 0; border: 0; border-radius: 0; background: var(--stroke) 0 100% / 100% 44% no-repeat content-box; color: inherit; font: inherit; font-weight: 750; text-align: left; cursor: pointer; transition: background-size 0.2s var(--ease), color 0.15s; }
@@ -423,92 +476,104 @@ details > summary { cursor: pointer; }
 
 /* The sample page is in grey, so the pets are the only colour on it. While its pet performs it is a stage, in that pet's colour */
 .proof .window { transition: box-shadow 0.3s var(--ease); }
-.notice:has(.trick[aria-busy="true"]) .window { --stage: var(--top); box-shadow: 14px 14px 0 var(--stage); }
-.specimen { display: grid; grid-template-rows: auto 1fr; justify-items: start; min-height: 344px; padding: 24px 28px 30px; }
-.sp-title { font: 750 28px/1.3 var(--font-text); }
+.deck:has(.trick[aria-busy="true"]) .window { box-shadow: 14px 14px 0 var(--stage); }
+.specimen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; min-height: 218px; padding: 18px 24px 22px; }
+.sp-title { font: 750 26px/1.3 var(--font-text); }
 /* Broken early: a stamp goes in the blank after the last word */
-.sp-text { max-width: 20em; margin-top: 8px; text-wrap: balance; color: var(--ink-3); font-size: 16px; }
+.sp-text { max-width: 20em; margin-top: 6px; text-wrap: balance; color: var(--ink-3); font-size: 16px; }
 /* The pets perform on the card and the note, and stand on them: clear paper above, for a pet and what it says */
-.sp-card { width: min(100%, 304px); margin-top: 150px; padding: 16px 18px; border: 2px solid var(--ink); border-radius: 12px; background: var(--paper-2); }
-.sp-card p { color: var(--ink-2); font-size: 15px; line-height: 1.6; }
+.sp-card, .sp-note { align-self: end; justify-self: end; }
+.sp-card { padding: 12px 16px 14px; border: 2px solid var(--ink); border-radius: 12px; background: var(--paper-2); }
+.sp-card p { color: var(--ink-2); font-size: 15px; line-height: 1.55; }
 .sp-card b { color: var(--ink); font-size: 16px; }
-.sp-note { max-width: 100%; margin-top: 150px; padding: 20px 26px 22px; border: 2px solid var(--mark-ink); background: var(--mark); color: var(--mark-ink); font: 700 17px/1.3 var(--font-text); }
+.sp-note { padding: 18px 24px 20px; border: 2px solid var(--mark-ink); background: var(--mark); color: var(--mark-ink); font: 700 17px/1.3 var(--font-text); }
 
 /* The handbook that comes with it: what to try out on it, and a few sheets of small print */
 /* Led to from elsewhere, it stops a little further down than most: just above, the black strip hangs */
-.care { padding-top: 150px; scroll-margin-top: -32px; }
+.care { padding-top: 112px; scroll-margin-top: -8px; }
 .leaflet { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 0 3px 3px; background: var(--ink); box-shadow: 8px 8px 0 var(--lift-ink); }
 /* Between the two sheets there is room for a pet to stand */
-.leaflet + .ledge { margin-top: 140px; }
-.cell { position: relative; z-index: 0; padding: 14px 22px 24px; background: var(--paper); }
+.leaflet + .ledge { margin-top: 116px; }
+/* Side by side there is one sheet: everything to try out, and the pets above it, in one window */
+@media (min-width: 901px) {
+  .leaflets { display: grid; grid-template-columns: 1.1fr repeat(3, minmax(0, 1fr)); gap: 3px; padding: 0 3px 3px; background: var(--ink); box-shadow: 8px 8px 0 var(--lift-ink); }
+  .leaflet { display: contents; }
+  .ledge { grid-column: 1 / -1; margin: 0 -3px -3px; }
+  .leaflet + .ledge { display: none; }
+}
+.cell { position: relative; z-index: 0; padding: 10px 20px 18px; background: var(--paper); }
 .cell::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--mark); clip-path: inset(0 100% 0 0); }
-.cell.title { display: grid; grid-column: span 2; align-content: end; padding: 24px 32px 28px; }
-.care h2 { font-size: clamp(72px, min(11vw, 17svh), 160px); line-height: 1; }
+.cell.title { display: grid; grid-column: span 2; align-content: end; padding: 24px 28px 26px; }
+.care h2 { font-size: clamp(64px, 8vw, 108px); line-height: 1; }
+@media (min-width: 901px) { .cell.title { grid-area: 2 / 1 / span 2; } .care h2 { font-size: min(7.4vw, 108px); } :lang(en) .care h2 { font-size: min(5.2vw, 72px); } }
 .cell.title p { max-width: 26em; margin-top: 12px; color: var(--ink-2); font-size: 18px; }
-.cell h3 { font: 750 20px/1.4 var(--font-text); }
+.cell h3 { font: 750 18px/1.4 var(--font-text); }
 /* A finger can't do everything a mouse can, nor the other way round */
 @media (hover: none) { .by-mouse { display: none; } .cell[data-try="pet"] .stamp { right: auto; left: 14px; rotate: -18deg; } }
 @media not (hover: none) { .by-touch { display: none; } }
-.cell h3 + p { margin-top: 4px; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
+.cell h3 + p { margin-top: 2px; color: var(--ink-2); font-size: 15px; line-height: 1.55; }
 .stamp { position: absolute; right: 14px; top: 14px; visibility: hidden; padding: 6px 10px 4px; border: 3px solid; border-radius: 8px; font-size: 26px; line-height: 1; transform: rotate(9deg); }
 .cell[data-done] { --ink: var(--mark-ink); --ink-2: var(--mark-ink); --paper: #fff; --trace: #fff; color: var(--mark-ink); }
 .cell[data-done]::before { clip-path: inset(0); }
 .cell[data-done] .stamp { visibility: visible; }
 /* What your hand does and what it does, in a few lines; the disc says “it”, so the drawings go for any pet */
-.gesture { display: block; width: 100%; max-height: 170px; fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.gesture { display: block; width: 100%; max-height: 132px; fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .gesture text { fill: var(--ink); stroke: none; font: 700 20px/1 var(--font-text); text-anchor: middle; }
 :lang(en) .gesture text { font-size: 14px; }
 .gesture :is(.it circle, .pointer, .item rect) { fill: var(--paper); }
 .trace { stroke: var(--trace, var(--mark)); stroke-width: 7; }
 .rings { stroke-width: 2; opacity: 0.5; }
 
-.sheets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; align-items: start; margin-top: 150px; }
+.sheets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px; align-items: start; margin-top: 116px; }
 .sheets .sheet:first-child { grid-row: span 2; }
-.sheet h2:not(.h2), .sheet h3 { font: 750 clamp(23px, 2vw, 28px)/1.35 var(--font-text); }
+.sheet h2:not(.h2), .sheet h3 { font: 750 clamp(21px, 1.7vw, 24px)/1.35 var(--font-text); }
 .sheets p { margin-top: 12px; color: var(--ink-2); font-size: 16px; }
 .sheets :is(b, dt) { color: var(--ink); }
-.sheets dl { margin: 18px 0 0; border-bottom: 2px solid var(--ink); }
-.sheets dl > div { padding: 12px 0 13px; border-top: 2px solid var(--ink); }
-.sheets dt { font-size: 18px; font-weight: 750; }
+.sheets dl { margin: 14px 0 0; border-bottom: 2px solid var(--ink); }
+.sheets dl > div { padding: 9px 0 10px; border-top: 2px solid var(--ink); }
+.sheets dt { font-size: 17px; font-weight: 750; }
 .sheets dd { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
 .care .fine { margin-top: 40px; color: var(--ink-2); font-size: 15px; }
 
-@media (max-width: 1080px) {
-  .notices { gap: 112px; }
-  .notice, .notice:nth-child(even) { grid-template: "head" auto "hang" auto "proof" auto / minmax(0, 1fr); }
-  /* No sample page beside the poster here: a line above each, for the pets to stand on */
-  .wall-head { padding-bottom: 20px; border-bottom: var(--edge); }
-  .notice + .notice { border-top: var(--edge); }
-  .hang { justify-self: center; width: min(100%, 660px); margin-top: 36px; }
-  .proof { position: static; justify-self: center; width: min(100%, 660px); padding: 122px 0 0; }
+@media (max-width: 1080px) { .deck { column-gap: 40px; } }
+@media (max-width: 900px) {
+  /* No room for the sample page beside the poster: under it, and what turns the notices over above it, in sight from the start */
+  .deck, :lang(en) .deck { --c: 1cqi; }
+  .deck { grid-template: "head" auto "pager" auto "pad" auto "proof" auto / minmax(0, 1fr); }
+  .pad, .proof { justify-self: center; width: min(100%, 660px); }
+  .pad { margin-top: 26px; }
+  /* The sample page is a screen further down: until there, the pets stand on this line */
+  .wall-head { padding-bottom: 14px; border-bottom: var(--edge); }
+  .pager { justify-content: start; }
   .leaflet { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sheets { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
-  .notices { padding-top: 24px; }
+  .deck { padding-top: 12px; }
   /* Long and narrow: tilted as on a desktop, the lower corner was off the screen */
   .hang { --tilt: 0.7deg; }
   .notice:nth-child(even) .hang { --tilt: -0.8deg; }
-  .wall-head h1 { font-size: 27vw; }
-  :lang(en) .wall-head h1 { font-size: 21vw; }
-  .tell { font-size: 17px; }
+  .wall-head h1, :lang(en) .wall-head h1 { font-size: 17vw; }
+  .pager { gap: 8px; margin-top: 12px; }
+  .names { flex: 1; }
+  :lang(en) .poster:has([data-on="floor"]) .seeks + p { max-width: calc(100% - (var(--share) - 2) * var(--c)); }
+  .names span { padding: 10px 13px; }
   :lang(en) .trick-word { white-space: normal; }
-  .specimen { min-height: 0; padding: 16px 18px 20px; }
-  .sp-title { font-size: 23px; }
+  .specimen { padding: 16px 16px 20px; }
+  .sp-title { font-size: 21px; }
   .sp-text { margin-top: 4px; font-size: 15px; }
-  .street { margin-top: 130px; }
   .bill .h2 { font-size: min(15.5vw, 90px); }
-  .tear > * { height: 88px; }
-  .tear > .take { flex-basis: 84px; height: 170px; font-size: 27px; }
-  :lang(en) .tear > .take { flex-basis: 116px; height: 156px; font-size: 26px; }
+  .tear > * { height: 72px; }
+  .tear > .take { flex-basis: 84px; height: 160px; font-size: 26px; }
+  :lang(en) .tear > .take { flex-basis: 112px; height: 140px; font-size: 24px; }
   .tear > :nth-child(n + 8) { display: none; }
   .cell { padding: 10px 14px 18px; }
-  .cell h3 { font-size: 18px; }
-  .cell h3 + p { font-size: 15px; }
   .cell.title { padding: 14px 18px 16px; }
   .cell.title p { margin-top: 8px; font-size: 16px; }
-  .care h2 { font-size: 26vw; }
-  :lang(en) .care h2 { font-size: 17vw; }
+  .care h2 { font-size: 20vw; }
+  :lang(en) .care h2 { font-size: 14vw; }
+  .gesture text, :lang(en) .gesture text { font-size: 21px; }
+  :lang(en) .gesture text { font-size: 19px; }
 }
 /* A phone lying down: the drawing beside its words, so the squares are low enough for the pets above them to be in the window too */
 @media (max-height: 560px) and (min-width: 640px) {
@@ -522,14 +587,14 @@ details > summary { cursor: pointer; }
 }
 
 /* ───────── install: where should it live, then only that way ───────── */
-.install > main > .container { padding-top: clamp(24px, 3vw, 44px); }
+.install > main > .container { padding-top: clamp(16px, 1.8vw, 26px); }
 .places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; min-width: 0; margin: 0; padding: 0; border: 0; }
 /* The pet stands on the cards: its height of air under the headline */
-.places legend { padding: 0 0 100px; font-size: clamp(52px, 7.4vw, 108px); }
+.places legend { padding: 0 0 92px; font-size: clamp(52px, 6vw, 84px); }
 .places h1 { font: inherit; letter-spacing: inherit; }
 .places label { position: relative; display: grid; }
 .places input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.places label > span { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-content: center; column-gap: 26px; padding: 22px 26px; border: var(--edge); border-radius: 18px; background: var(--paper); color: var(--ink-2); font-size: 16px; line-height: 1.6; transition: box-shadow 0.3s var(--ease), background 0.2s; }
+.places label > span { display: grid; grid-template-columns: 108px minmax(0, 1fr); align-content: center; column-gap: 24px; padding: 16px 24px; border: var(--edge); border-radius: 18px; background: var(--paper); color: var(--ink-2); font-size: 16px; line-height: 1.6; transition: box-shadow 0.3s var(--ease), background 0.2s; }
 .places svg { grid-row: 1 / 3; align-self: center; width: 100%; height: auto; fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .places svg :is(.sheet-of, .dot) { fill: var(--paper); }
 .places svg .lit { fill: var(--mark); }
@@ -545,32 +610,32 @@ details > summary { cursor: pointer; }
 .panel[id] { scroll-margin-top: 220px; }
 .pick > .panel:is(#browser, #site) { scroll-margin-top: 200vh; }
 .panel .sheet { margin-top: 32px; }
-.panel .sheet + .sheet, .panel .sheet + .halves { margin-top: 130px; }
+.panel .sheet + .sheet, .panel .sheet + .halves { margin-top: 108px; }
 /* What to do first, and beside it what to know about it */
 .first { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0 64px; align-items: start; }
 .first > .pick { grid-area: 1 / 1; min-width: 0; }
 .first > .aside { grid-area: 1 / 2; padding-left: 26px; border-left: 2px solid var(--ink); color: var(--ink-2); font-size: 16px; }
 .aside p + p { margin-top: 12px; }
-.install-text p { color: var(--ink-2); }
+.install-text p { max-width: 42em; color: var(--ink-2); }
 .install-text { min-width: 0; }
 .install-text p + p, .install-text h2 + p, .install-text p + .pairs, .install-text .pairs + p { margin-top: 14px; }
-.halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; align-items: start; }
+.halves { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 40px; align-items: start; }
 .panel .halves > .sheet { margin: 0; }
 .halves .folds { margin-top: 18px; }
 .get { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; color: var(--ink-3); font-size: 15px; }
-.get .btn { height: 60px; padding: 0 32px; font-size: 18px; }
+.get .btn { height: 54px; padding: 0 30px; font-size: 17px; }
 /* One, two, three: the numbers are the size of what they count */
-.steps { display: grid; margin: 30px 0 0; padding: 0; list-style: none; border-bottom: 2px solid var(--ink); }
-.steps li { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; padding: 14px 0; border-top: 2px solid var(--ink); color: var(--ink-2); line-height: 1.65; }
-.steps .num { color: var(--ink); font-size: 60px; line-height: 1; }
-.call { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 64px; align-items: center; }
+.steps { display: grid; margin: 24px 0 0; padding: 0; list-style: none; border-bottom: 2px solid var(--ink); }
+.steps li { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; padding: 10px 0; border-top: 2px solid var(--ink); color: var(--ink-2); line-height: 1.65; }
+.steps .num { color: var(--ink); font-size: 44px; line-height: 1; }
+.call { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 64px; align-items: center; }
 .call .folds { margin-top: 26px; }
 /* The popup as it opens in the browser's corner. The part the text talks about, down to “Show up on every site”; it is cut off where there is more */
 .ext-shot { position: relative; margin: 0; }
 .ext-shot .window { --tilt: 1.4deg; transform: rotate(var(--tilt)); overflow: clip; }
 .ext-shot .window-bar b { margin-left: auto; padding: 4px; border-radius: 7px; background: var(--mark); line-height: 0; }
-.shot-crop { height: 470px; padding: 6px 6px 0; background: #fff; overflow: hidden; }
-:lang(en) .shot-crop { height: 488px; }
+.shot-crop { height: 388px; padding: 6px 6px 0; background: #fff; overflow: hidden; }
+:lang(en) .shot-crop { height: 402px; }
 @media (prefers-color-scheme: dark) { .shot-crop { background: #151310; } }
 .shot-crop img { display: block; width: 100%; }
 .on-phones { display: none; }
@@ -585,7 +650,7 @@ details > summary { cursor: pointer; }
   .first, .halves, .call { grid-template-columns: minmax(0, 1fr); }
   .first > .aside { grid-area: auto; max-width: 40em; margin-top: 32px; padding: 24px 0 0; border: 0; border-top: 2px solid var(--ink); }
   .first > .pick { grid-area: auto; }
-  .ext-shot { width: min(348px, 100%); margin-inline: auto; }
+  .ext-shot { width: min(288px, 100%); margin-inline: auto; }
 }
 @media (max-width: 760px) {
   .places { grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -628,12 +693,12 @@ details > summary { cursor: pointer; }
 }
 
 .prose { min-width: 0; }
-.prose h1 { font-family: var(--font-display); font-size: clamp(46px, 5.8vw, 84px); line-height: 1.02; letter-spacing: -0.022em; font-variation-settings: "opsz" 96; }
+.prose h1 { font-family: var(--font-display); font-size: clamp(44px, 4.6vw, 64px); line-height: 1.02; letter-spacing: -0.022em; font-variation-settings: "opsz" 96; }
 :lang(zh-CN) .prose h1 { font-weight: 400; letter-spacing: 0; line-height: 1.06; }
-.prose .lead { margin: 20px 0 36px; }
-.prose h2 { margin: 64px 0 18px; padding-top: 26px; border-top: var(--edge); font: 750 26px/1.35 var(--font-text); }
-.prose h3 { margin: 36px 0 12px; font: 700 18px/1.3 var(--font-ui); letter-spacing: -0.015em; }
-.prose p, .prose ul, .prose ol { margin: 0 0 18px; color: var(--ink-2); }
+.prose .lead { margin: 14px 0 28px; }
+.prose h2 { margin: 48px 0 14px; padding-top: 22px; border-top: var(--edge); font: 750 24px/1.35 var(--font-text); }
+.prose h3 { margin: 28px 0 10px; font: 700 18px/1.3 var(--font-ui); letter-spacing: -0.015em; }
+.prose p, .prose ul, .prose ol { max-width: 42em; margin: 0 0 18px; color: var(--ink-2); }
 .prose li { margin: 6px 0; }
 .prose li::marker { color: var(--ink-3); }
 .prose strong { color: var(--ink); }
@@ -683,20 +748,20 @@ details > summary { cursor: pointer; }
   .doc-layout { width: 100%; padding-top: 16px; }
   .doc-layout .sheet { padding: 26px var(--gutter) 40px; border-inline: 0; box-shadow: none; }
   .prose .lead { margin: 14px 0 22px; }
-  .prose h2 { margin-top: 60px; padding-top: 22px; }
+  .prose h2 { margin-top: 44px; padding-top: 20px; }
 }
 
-/* code-highlight tokens (Prism classes in Markdown); code blocks are dark in both colour schemes */
-.token.comment, .token.prolog { color: #a39d92; }
-.token.keyword, .token.boolean, .token.atrule { color: #ffb4a3; }
-.token.string, .token.attr-value { color: #d7e68a; }
-.token.function, .token.class-name { color: #ffe27a; }
-.token.number { color: #a9d4ff; }
-.token.tag, .token.selector, .token.property { color: #ffc98a; }
-.token.punctuation, .token.operator { color: #c9c2b7; }
+/* What the code is made of (build/highlight.mjs). The block is dark in both colour schemes; the colours are the highlighter's and the pets' own */
+.t-tag { color: #ff8f7a; }
+.t-attr { color: #ffe14a; }
+.t-string { color: #86dfa0; }
+.t-word { color: #ff9ecb; }
+.t-name, .t-value { color: #8fc8ff; }
+.t-punct { color: #b9b2a6; }
+.t-comment { color: #a39d92; }
 
 /* ───────── footer: one line ───────── */
-.site-footer { margin-top: 110px; padding: 30px 0 34px; background: var(--ground); }
+.site-footer { margin-top: 84px; padding: 24px 0 28px; background: var(--ground); }
 .home .site-footer { margin-top: 0; }
 .site-footer .container { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 36px; }
 .site-footer ul { display: flex; flex-wrap: wrap; gap: 10px 26px; margin: 0; padding: 0; list-style: none; }
@@ -727,8 +792,8 @@ details > summary { cursor: pointer; }
 /* ───────── high contrast (Windows) ───────── */
 /* Shadows and backgrounds are dropped there: draw the choices, which one is chosen, and the line under what can be pressed */
 @media (forced-colors: active) {
-  .btn, .tabs span, .poster, .bill, .take, .cell, .stamp { border: 1px solid; }
-  :is(.places, .tabs) input:checked + span { outline: 3px solid Highlight; outline-offset: -3px; }
+  .btn, .turn, .tabs span, .names span, .poster, .bill, .take, .cell, .stamp { border: 1px solid; }
+  :is(.places, .tabs, .names) input:checked + span { outline: 3px solid Highlight; outline-offset: -3px; }
   .trick:not(:disabled) { text-decoration: underline; }
   [data-inked] :is(.name, .bill .phrase) { mask: none; }
   .ledge, .burger i { forced-color-adjust: none; background: CanvasText; }
@@ -759,7 +824,7 @@ details > summary { cursor: pointer; }
   /* The lid closes over the page */
   .privacy { animation: lid 0.7s cubic-bezier(0.5, 0, 0.2, 1) backwards; }
 
-  /* The pets: each notice swings from its pin; what you point at hangs straight and lifts */
+  /* The pets: the notices swing from their pin when you arrive; what you point at hangs straight and lifts */
   .wall-head h1 { animation: rise 0.7s var(--ease) both; }
   .poster { animation: swing 1.5s backwards; }
   .hang { transition: filter 0.4s var(--ease); }

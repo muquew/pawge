@@ -4,10 +4,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import { defaultClientConditions, defaultServerConditions } from 'vite';
+import { styleToClass, theme } from './build/highlight.mjs';
 
 /**
  * 官方站点（蓝图 9.5）：纯静态输出。严格 CSP 下不允许任何内联脚本与样式，
- * 因此样式表一律外链、Markdown 代码高亮用只输出 class 的 Prism，页面脚本全部打包成外链模块。
+ * 因此样式表一律外链、代码高亮只输出 class（build/highlight.mjs），页面脚本全部打包成外链模块。
  */
 /**
  * 代码块与表格（display:block + overflow-x:auto）可能横向滚动：构建完成后给每个 <pre> / <table> 加 tabindex="0"，键盘用户才能滚动它
@@ -79,7 +80,7 @@ export default defineConfig({
   base: BASE,
   trailingSlash: 'always',
   build: { format: 'directory', inlineStylesheets: 'never', assets: 'assets' },
-  markdown: { syntaxHighlight: 'prism' },
+  markdown: { shikiConfig: { theme, transformers: [styleToClass] } },
   integrations: [focusablePre(), rebase(BASE)],
   devToolbar: { enabled: false },
   vite: {

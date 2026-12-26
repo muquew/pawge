@@ -19,7 +19,7 @@ export interface InputDeps {
 interface Swallow {
   readonly pointerId: number;
   mousedownPending: boolean;
-  /** 松手时间；之后 SWALLOW_TAIL_MS 内的 click / auxclick / contextmenu 仍吞掉 */
+  /** 松手时间（还按着时为 null）；之后 SWALLOW_TAIL_MS 内的 click / auxclick / contextmenu 仍吞掉 */
   endedAt: number | null;
 }
 
@@ -104,6 +104,7 @@ export class InputPipeline {
   reset(): void {
     this.gestures.cancel(null, this.#d.now());
     this.#endCapture();
+    this.#released();
   }
 
   dispose(): void {
@@ -125,12 +126,18 @@ export class InputPipeline {
     }, capPassive);
     // 本序列的抬起与取消同样只属于 Pawge：宿主既没收到按下，也不该收到落单的抬起
     win.addEventListener('pointerup', (e) => {
-      if (e.pointerId !== this.gestures.activePointerId) return;
+      if (e.pointerId !== this.gestures.activePointerId) {
+        if (this.#released(e.pointerId)) e.stopImmediatePropagation();
+        return;
+      }
       e.stopImmediatePropagation();
       this.gestures.up({ pointerId: e.pointerId, x: e.clientX, y: e.clientY, t: this.#d.now() });
     }, capPassive);
     win.addEventListener('pointercancel', (e) => {
-      if (e.pointerId !== this.gestures.activePointerId) return;
+      if (e.pointerId !== this.gestures.activePointerId) {
+        if (this.#released(e.pointerId)) e.stopImmediatePropagation();
+        return;
+      }
       e.stopImmediatePropagation();
       this.gestures.cancel(e.pointerId, this.#d.now());
     }, capPassive);
@@ -144,7 +151,7 @@ export class InputPipeline {
       if (e.relatedTarget === null && e.pointerType === 'mouse') this.hover.leave(e.clientX, e.clientY);
     }, capPassive);
 
-    // 按在宠物上的那一串：兼容鼠标事件与随后的 click / auxclick / contextmenu 在捕获阶段吞掉
+    // 按在宠物上的那一串：兼容鼠标事件与随后的 click / auxclick 在捕获阶段吞掉
     win.addEventListener('mousedown', (e) => {
       const s = this.#swallow;
       if (s?.mousedownPending === true) {
@@ -159,16 +166,26 @@ export class InputPipeline {
         e.stopImmediatePropagation();
       }
     }, cap);
-    for (const type of ['click', 'auxclick', 'contextmenu'] as const) {
+    for (const type of ['click', 'auxclick'] as const) {
       win.addEventListener(type, (e) => {
         if (this.#swallowActive()) {
           e.preventDefault();
           e.stopImmediatePropagation();
-          // 一串按下最多对应一次 click；contextmenu 的时机因平台而异，只按时限失效
-          if (type !== 'contextmenu' && this.#swallow?.endedAt != null) this.#swallow = null;
+          // 一串按下最多对应一次 click，到这里就收尾。auxclick 不行：Windows 上右键松手，先来 auxclick，再来 contextmenu
+          if (type === 'click' && this.#swallow?.endedAt != null) this.#swallow = null;
         }
       }, cap);
     }
+    // 浏览器自己的右键菜单：按在宠物上的那一下不许它出来。macOS、Linux 在按下时来，Windows 在松手时来（按多久都算），
+    // 所以不按次数，松手后再等 SWALLOW_TAIL_MS。宠物的菜单和选目标的浮层上也不许，不然两个菜单叠在一起：
+    // 连点两次右键，第二下就落在刚打开的菜单上；键盘上的菜单键同理
+    win.addEventListener('contextmenu', (e) => {
+      const onPet = this.#swallowActive();
+      if (!onPet && !this.#d.isChromeTarget(e, e.clientX, e.clientY)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (onPet) this.gestures.menuNow();
+    }, cap);
 
     // 整个舞台唯一的非被动 touchstart：只做 O(槽位数) 的包围盒比较
     win.addEventListener('touchstart', (e) => {
@@ -193,6 +210,14 @@ export class InputPipeline {
     }
   }
 
+  /** 不成手势的那一下（右键、中键）松手了：收尾窗口从这时算起，按住不放的时候不算。返回这次松手是不是它的 */
+  #released(pointerId?: number): boolean {
+    const s = this.#swallow;
+    if (s?.endedAt !== null || (pointerId !== undefined && s.pointerId !== pointerId)) return false;
+    s.endedAt = this.#d.now();
+    return true;
+  }
+
   #swallowActive(): boolean {
     const s = this.#swallow;
     if (!s) return false;
@@ -211,7 +236,9 @@ export class InputPipeline {
     hooks.preemptAtPoint(x, y);
     // 新的一次按下意味着上一串（按在宠物上的那串）的兼容鼠标事件与 click 都已过去：收尾窗口到此为止。
     // 否则松手后 0.5 秒内按别处（例如关掉菜单紧接着点工具栏）的 mousedown / click 会被误吞
-    if (this.#swallow?.endedAt != null) this.#swallow = null;
+    // 同一个指针又按下，上一串也早就结束了（松手在窗口外面，没听见）
+    const last = this.#swallow;
+    if (last && (last.endedAt !== null || last.pointerId === e.pointerId)) this.#swallow = null;
     if (!e.isPrimary || !this.#d.interactive() || this.#d.isChromeTarget(e, x, y)) return;
     const slotId = hooks.hitTestSlots(x, y);
     if (slotId === null) return;
@@ -221,7 +248,6 @@ export class InputPipeline {
     this.hover.leave(x, y);
     this.#d.onPetPress();
     this.gestures.down({ pointerId: e.pointerId, x, y, t: this.#d.now(), kind: kindOf(e), button: e.button }, slotId);
-    if (this.gestures.activePointerId === null) this.#swallow.endedAt = this.#d.now(); // 右键菜单等不形成序列
   }
 
   #onPointerMove(e: PointerEvent): void {
@@ -233,6 +259,8 @@ export class InputPipeline {
       else this.gestures.move({ pointerId: e.pointerId, x: e.clientX, y: e.clientY, t });
       return;
     }
+    // 右键按在宠物上、拖到窗口外面才松手：回来时手已经松开
+    if (e.buttons === 0) this.#released(e.pointerId);
     if (e.pointerType === 'mouse') this.#pendingHover = { x: e.clientX, y: e.clientY, t };
   }
 

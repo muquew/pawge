@@ -1,11 +1,10 @@
 ---
 /**
- * One pet looking for a home: the poster (who it is, in its own words) and beside it the little page where it proves
- * what the marked words say. The same template for every pet; which side the poster hangs on alternates in the stylesheet.
+ * One pet looking for a home: its poster, in its own words. The same template for every pet. They hang on one pin, one on
+ * top of the other (`.pad` on the pets page); the pager turns them over, and which is on top is in /pets.css.
  */
 import { phrases, type SitePet } from '../data/pets';
 import type { Lang } from '../i18n/ui';
-import Scene from './Scene.astro';
 import Trick from './Trick.astro';
 
 interface Props {
@@ -15,8 +14,7 @@ interface Props {
 const { pet, lang } = Astro.props;
 ---
 <section class="notice" id={pet.id} aria-labelledby={`${pet.id}-name`}>
-  <slot />
-  <div class="hang" data-reveal>
+  <div class="hang">
     <article class="poster" data-print={pet.poster.print} data-pawge-avoid>
       <div class="plate">
         <h2 class="h2 name" id={`${pet.id}-name`}>{pet.name[lang].map((line) => <><span>{line}</span>{lang === 'en' && ' '}</>)}</h2>
@@ -28,5 +26,4 @@ const { pet, lang } = Astro.props;
       </div>
     </article>
   </div>
-  <div class="proof"><Scene pet={pet} lang={lang} /></div>
 </section>

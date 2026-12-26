@@ -1,11 +1,14 @@
 ---
 /**
- * 宠物：一面墙，一只一张求收养的告示（components/Notice.astro，内容在 src/pets/，几只都行）。
+ * 宠物：墙上钉着一沓求收养的告示，一只一张，一张一张翻着看（components/Notice.astro、Pager.astro，内容在 src/pets/）；
+ * 几只都行，网页不会变长。旁边一扇窗口是样张，涂了黄的字就在上面演。
  * 看中了撕一条带走；下半页（#care）是带回家以后看的手册，在这一页的宠物身上做到了哪样，哪样就亮。
  */
 import Base from '../../../layouts/Base.astro';
 import Handbook from '../../../components/Handbook.astro';
 import Notice from '../../../components/Notice.astro';
+import Pager from '../../../components/Pager.astro';
+import Scene from '../../../components/Scene.astro';
 import TearOff from '../../../components/TearOff.astro';
 import { PETS } from '../../../data/pets';
 import { langPaths, t, type Lang } from '../../../i18n/ui';
@@ -23,18 +26,15 @@ const zh = lang === 'zh';
     <link rel="preload" as="image" href="/images/print/ink.png" crossorigin data-ink />
     <script is:inline src="/early-press.js" defer></script>
   </Fragment>
-  <div class="container notices">
-    {PETS.map((pet, i) => (
-      <Notice pet={pet} lang={lang}>
-        {i === 0 && (
-          <header class="wall-head">
-            <h1 class="h1">{zh ? '求收养' : 'Adopt me'}</h1>
-            <p class="lead needs-js">{zh ? <><span class="phrase">涂了黄的字，</span><span class="phrase">点一下，它就演给你看。</span></> : 'Press the words marked in yellow, and the pet will show you.'}</p>
-            <p><a class="text-link" href="#care">{zh ? '已经养上了，看看怎么养' : 'How to look after yours'}</a></p>
-          </header>
-        )}
-      </Notice>
-    ))}
+  <div class="container deck">
+    <header class="wall-head">
+      <h1 class="h1">{zh ? '求收养' : 'Adopt me'}</h1>
+      <p class="lead needs-js">{zh ? <><span class="phrase">涂了黄的字，</span><span class="phrase">点一下，它就演给你看。</span></> : 'Press the words marked in yellow, and the pet will show you.'}</p>
+      <p><a class="text-link" href="#care">{zh ? '已经养上了，看看怎么养' : 'How to look after yours'}</a></p>
+    </header>
+    <div class="pad" id="pad" data-reveal>{PETS.map((pet) => <Notice pet={pet} lang={lang} />)}</div>
+    <Pager lang={lang} />
+    <div class="proof"><Scene lang={lang} /></div>
   </div>
 
   <section class="container street on-mark" data-reveal aria-labelledby="take-title">
@@ -45,9 +45,11 @@ const zh = lang === 'zh';
   <Handbook lang={lang} />
   <p id="trick-status" role="status" aria-live="polite"></p>
   <script>
+    import { startDeck } from '../../../scripts/deck';
     import { startHandbook } from '../../../scripts/handbook';
     import { startMotion } from '../../../scripts/motion';
     import { startTricks } from '../../../scripts/tricks';
+    startDeck();
     startMotion();
     startTricks();
     startHandbook();

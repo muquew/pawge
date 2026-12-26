@@ -50,34 +50,44 @@ function replayOnTouch(): void {
 }
 
 /**
- * `[data-film]` names a little film whose last picture is the still already lying there. It is fetched as the reader gets
- * near, plays once when most of it is in view, and again when pointed at. If it can't be played, the still is what there is.
+ * `[data-film]` holds a still, the last picture of a little film that lies beside it (`fold-zh.webp`, `fold-zh.mp4`). It is
+ * fetched as the reader gets near, plays once when most of it is in view, and again when pointed at. If it can't be
+ * played, the still is what there is.
  */
 function showFilms(): void {
+  // Two in view at once: one after the other
+  let turn: Promise<unknown> = Promise.resolve();
   for (const shot of document.querySelectorAll<HTMLElement>('[data-film]')) {
+    const still = shot.querySelector('img');
+    if (!still) continue;
     const film = document.createElement('video');
     film.muted = true;
     film.playsInline = true;
     film.tabIndex = -1;
     film.setAttribute('aria-hidden', 'true');
-    for (const kind of ['mp4', 'webm']) {
-      const source = document.createElement('source');
-      source.type = `video/${kind}`;
-      source.src = `${shot.dataset['film'] ?? ''}.${kind}`;
-      film.append(source);
-    }
-    const play = (): void => {
-      if (film.paused) film.play().catch(() => film.remove());
+    film.preload = 'auto';
+    const play = (): Promise<unknown> => {
+      const over = new Promise((done) => film.addEventListener('ended', done, { once: true }));
+      return film.play().then(() => over, () => film.remove());
     };
     // Only once its first picture is there does it cover the still
     film.addEventListener('loadeddata', () => {
       shot.append(film);
-      once(shot, { threshold: 0.7 }, play);
-      shot.addEventListener('pointerenter', play);
+      once(shot, { threshold: 0.7 }, () => {
+        turn = turn.then(play);
+      });
+      shot.addEventListener('pointerenter', () => {
+        if (film.paused) void play();
+      });
     });
     once(shot, { rootMargin: '40% 0px' }, () => {
-      film.preload = 'auto';
-      film.load();
+      // Not any sooner: a film that knows where it comes from starts fetching
+      for (const kind of ['mp4', 'webm']) {
+        const source = document.createElement('source');
+        source.type = `video/${kind}`;
+        source.src = still.src.replace(/\w+$/, kind);
+        film.append(source);
+      }
     });
   }
 }

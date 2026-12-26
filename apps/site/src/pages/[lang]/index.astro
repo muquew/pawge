@@ -36,7 +36,7 @@ const lead = zh
         <h2 class="h2" id="moments-title">{zh ? <><span class="phrase">你读你的，</span><span class="phrase">它忙它的。</span></> : <><span class="phrase">You read.</span> <span class="phrase">It keeps itself busy.</span></>}</h2>
         {MOMENTS.map((m) => (
           <figure class="moment" data-reveal>
-            <div class="shot" data-film={`/images/moments/${m.id}-${lang}`} data-pawge-avoid><img src={`/images/moments/${m.id}-${lang}.webp`} width="480" height="300" loading="lazy" alt={m.alt[lang]} /></div>
+            <div class="shot" data-film data-pawge-avoid><img src={`/images/moments/${m.id}-${lang}.webp`} width="480" height="300" loading="lazy" alt={m.alt[lang]} /></div>
             <figcaption>{m.text[lang]}</figcaption>
           </figure>
         ))}

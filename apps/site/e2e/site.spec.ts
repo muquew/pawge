@@ -534,8 +534,10 @@ test('宠物没能加载：点了的字不会一直亮着，说一声该怎么�
 test('怎么养：窗口再矮，每一格要逗的宠物都有地方站，和那一格在同一屏', async ({ page }) => {
   for (const lang of ['zh', 'en']) {
     await page.goto(`/${lang}/pets/`);
-    for (const [width, height] of [[1280, 665], [844, 390], [390, 659]] as const) {
+    for (const [width, height, font] of [[1280, 665], [844, 390], [390, 659], [390, 659, 'DejaVu Sans']] as const) {
       await page.setViewportSize({ width, height });
+      // 正文用系统字体，各家宽窄不一：再拿一种特别宽的量一遍，字多折一行也得放得下
+      if (font) await page.evaluate((name) => { document.documentElement.style.setProperty('--font-text', `"${name}", sans-serif`); }, font);
       const room = await page.evaluate(() => {
         const head = document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0;
         // 每一格离它上面那条线多远：站着的宠物（最高 88）、线、格子，都得放进页头以下
@@ -545,7 +547,7 @@ test('怎么养：窗口再矮，每一格要逗的宠物都有地方站，和�
           return innerHeight - head - 88 - (cell.getBoundingClientRect().bottom - line.getBoundingClientRect().top);
         });
       });
-      for (const spare of room) expect(spare, `${lang} ${String(width)}×${String(height)}`).toBeGreaterThanOrEqual(0);
+      for (const spare of room) expect(spare, `${lang} ${String(width)}×${String(height)} ${font ?? ''}`).toBeGreaterThanOrEqual(0);
     }
   }
 });

@@ -1,0 +1,1 @@
+import{t as e}from"./lang-redirect.BcfgCh9I.js";e();

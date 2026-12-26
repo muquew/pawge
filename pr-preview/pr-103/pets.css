@@ -1,0 +1,17 @@
+#bookmark { --top: #ea6b58; --paper-ink: #fff0e9; --z: 2; }
+:lang(zh) #bookmark { --size: 27; --lines: 2; --share: 40; --tall: 58.94; --up: 0; --under: 4; --drop: 11; }
+:lang(en) #bookmark { --size: 17; --lines: 2; --share: 34; --tall: 50.1; --up: 0; --under: 19.1; --drop: 24; }
+#chameleon { --top: #30b173; --paper-ink: #f89cc0; --z: 1; }
+:lang(zh) #chameleon { --size: 26; --lines: 2; --share: 46; --tall: 26.97; --up: 0; --under: 4; --drop: 11; }
+:lang(en) #chameleon { --size: 17; --lines: 2; --share: 46; --tall: 26.97; --up: 0; --under: 4; --drop: 11; }
+@supports selector(:has(*)) {
+.deck:has(#pick-bookmark:checked) { --stage: #ea6b58; }
+.deck:has(#pick-bookmark:checked) .specimen:not([data-of="bookmark"]) { visibility: hidden; }
+.deck:has(#pick-bookmark:checked) .notice:nth-child(n + 2) { --words: hidden; --bare: visible; }
+.deck:has(#pick-bookmark:checked) .notice:nth-child(n + 4) { --sheet: hidden; }
+.deck:has(#pick-chameleon:checked) { --stage: #30b173; }
+.deck:has(#pick-chameleon:checked) .specimen:not([data-of="chameleon"]) { visibility: hidden; }
+.deck:has(#pick-chameleon:checked) .notice:nth-child(-n + 1) { --sheet: hidden; }
+.deck:has(#pick-chameleon:checked) .notice:nth-child(n + 3) { --words: hidden; --bare: visible; }
+.deck:has(#pick-chameleon:checked) .notice:nth-child(n + 5) { --sheet: hidden; }
+}

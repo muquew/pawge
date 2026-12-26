@@ -1,0 +1,9 @@
+/* Loaded only when JavaScript is off (layouts/Base.astro), before site.css, hence the extra `main`: the words that make
+   a pet perform are plain words */
+main .trick { background: none; font-weight: inherit; color: inherit; }
+main .needs-js { display: none; }
+/* Nobody would close it */
+main .doc-mobile-nav, main .doc-mobile-nav ul { position: static; border-width: 0; }
+main .doc-mobile-nav { border-width: 2px; }
+/* Nothing tells what is in sight, so entrances would play where nobody looks */
+main * { animation: none !important; }

@@ -79,6 +79,9 @@ export class DefaultChrome implements StageChromeProvider {
   #doc: Document | null = null;
   readonly #bubbles = new Map<string, { el: HTMLElement; box: Box; tailX: number; dx: number; optional: boolean; timer: ReturnType<typeof setTimeout> | null; removeTimer: ReturnType<typeof setTimeout> | null }>();
   #menu: { root: HTMLElement; ac: AbortController; restore: Element | null } | null = null;
+  /** 菜单里最近一下用的是键盘，鼠标还停在 #mouse 没动过 */
+  #byKeys = false;
+  #mouse: { x: number; y: number } | null = null;
   /** 每一层菜单怎么收掉它自己开的那一层 */
   readonly #closeChildOf = new WeakMap<HTMLElement, () => void>();
   /** 子菜单开在上一层的哪边；第一层、换到原地的没有 */
@@ -184,6 +187,8 @@ export class DefaultChrome implements StageChromeProvider {
     this.closeContextMenu();
     const restore = doc.activeElement;
     const ac = new AbortController();
+    this.#byKeys = false;
+    this.#mouse = null;
     // 主菜单与子菜单都放在同一个容器里，空白处判定只需看事件路径是否经过它
     const root = doc.createElement('div');
     root.className = 'pawge-menu-host';
@@ -407,6 +412,13 @@ export class DefaultChrome implements StageChromeProvider {
     menu.dataset['theme'] = theme;
     menu.setAttribute('role', 'menu');
     menu.tabIndex = -1;
+    menu.addEventListener('keydown', () => { this.#byKeys = true; }, { signal, capture: true });
+    // 停在条目之间的空边上也要记住：菜单一滚，条目就滑到它底下来了
+    for (const type of ['pointerover', 'pointermove'] as const) {
+      menu.addEventListener(type, (e) => {
+        if (e.target === menu) this.#mouse = { x: e.clientX, y: e.clientY };
+      }, { signal });
+    }
     if (parentLabel !== null) menu.setAttribute('aria-label', parentLabel);
     let openChild: { menu: HTMLElement; item: HTMLElement } | null = null;
     let settling: ReturnType<typeof setTimeout> | undefined;
@@ -533,9 +545,14 @@ export class DefaultChrome implements StageChromeProvider {
         e.stopPropagation();
         activate(false);
       }, { signal });
-      item.addEventListener('pointerenter', (e) => {
+      const pointed = (e: PointerEvent): void => {
         // 手指没有“路过”：碰到就等于按下，子菜单这时冒出来，抬手就点在了它上面。等抬手的那一下（click）再开
         if (e.pointerType === 'touch') return;
+        const still = this.#mouse?.x === e.clientX && this.#mouse.y === e.clientY;
+        this.#mouse = { x: e.clientX, y: e.clientY };
+        // 用方向键走，菜单跟着滚，条目从没动过的鼠标底下滑过去：不算鼠标指了它，不然焦点被拽回来，永远走不到最后几条
+        if (this.#byKeys ? still : e.type === 'pointermove') return;
+        this.#byKeys = false;
         item.focus({ preventScroll: true });
         clearTimeout(settling);
         const settle = (): void => {
@@ -546,7 +563,9 @@ export class DefaultChrome implements StageChromeProvider {
         // 斜着移向旁边的子菜单，一路会蹭过这一层别的条目：停住了才算换，不然子菜单当场关掉，或者换成另一份，点下去改的是别的设置
         if (openChild && openChild.item !== item) settling = setTimeout(settle, SUBMENU_SETTLE_MS);
         else settle();
-      }, { signal });
+      };
+      item.addEventListener('pointerenter', pointed, { signal });
+      item.addEventListener('pointermove', pointed, { signal });
       item.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ' || (e.key === 'ArrowRight' && hasChildren)) {
           e.preventDefault();

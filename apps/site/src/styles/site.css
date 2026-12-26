@@ -421,9 +421,9 @@ details > summary { cursor: pointer; }
 :lang(en) .tear > .take span { width: auto; word-break: normal; }
 
 /* ───────── the pets: their notices on one pin, turned over like a calendar, and the handbook ───────── */
-/* No scroll anchoring: on a reload the browser kept up with the headline as it rose, and the page crept down. All of it at once in a laptop's window: the poster, the sample page beside it, and the pets on that. --c is what the
+/* All of it at once in a laptop's window: the poster, the sample page beside it, and the pets on that. --c is what the
    poster is measured in: 1% of its width, or less in a low window */
-.deck { --c: min(1cqi, 0.6svh); --turn-time: 0.5s; --lift-off: cubic-bezier(0.5, 0, 0.8, 0.55); display: grid; grid-template: "head pad" auto "proof pad" 1fr "proof pager" auto / minmax(0, 0.8fr) minmax(0, 1fr); column-gap: 80px; padding-top: clamp(8px, 2.2svh, 18px); overflow-anchor: none; }
+.deck { --c: min(1cqi, 0.6svh); --turn-time: 0.5s; --lift-off: cubic-bezier(0.5, 0, 0.8, 0.55); display: grid; grid-template: "head pad" auto "proof pad" 1fr "proof pager" auto / minmax(0, 0.8fr) minmax(0, 1fr); column-gap: 80px; padding-top: clamp(8px, 2.2svh, 18px); }
 .wall-head { grid-area: head; }
 .wall-head h1 { font-size: clamp(56px, min(8vw, 14svh), 124px); }
 /* On one line: broken in two, a word of two letters stood alone */
@@ -665,8 +665,6 @@ details > summary { cursor: pointer; }
 /* The pet stands on the cards: its height of air under the headline */
 .places legend { padding: 0 0 92px; font-size: clamp(52px, 6vw, 84px); }
 .places h1 { font: inherit; letter-spacing: inherit; }
-/* A phone lying down: the choices are what it is about. A pet stands beside the headline, not under it */
-@media (max-height: 420px) { .places legend, :lang(en) .places legend { padding-bottom: 16px; font-size: min(12vw, 15svh); } }
 .places label { position: relative; display: grid; }
 .places input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .places label > span { display: grid; grid-template-columns: 108px minmax(0, 1fr); align-content: center; column-gap: 24px; padding: 16px 24px; border: var(--edge); border-radius: 18px; background: var(--paper); color: var(--ink-2); font-size: 16px; line-height: 1.6; transition: box-shadow 0.3s var(--ease), background 0.2s; }
@@ -740,6 +738,8 @@ details > summary { cursor: pointer; }
   #site .code pre { font-size: 13.5px; }
   #site .code code { padding-inline: 16px; }
 }
+/* A phone lying down: the choices are what it is about. A pet stands beside the headline, not under it */
+@media (max-height: 420px) { .places legend, :lang(en) .places legend { padding-bottom: 16px; font-size: min(12vw, 15svh); } }
 /* A phone can't install it: say so, and leave out the download */
 @media (hover: none) and (pointer: coarse) {
   .on-phones { display: block; margin-top: 28px; padding: 18px 20px; border: var(--edge); border-radius: 14px; background: var(--paper); font-size: 17px; }
@@ -906,8 +906,7 @@ details > summary { cursor: pointer; }
   .hero .line + .line { animation-delay: 0.08s; }
   .hl::before { animation: swipe 0.5s 0.6s cubic-bezier(0.3, 0.9, 0.3, 1.2) both; }
   .page { animation: rise-far 0.8s 0.15s var(--ease) both; }
-  /* From below: waiting above its place, it would lie on the headline */
-  .moment { --drop: 44px; animation: drop 0.9s backwards; }
+  .moment { animation: drop 0.9s backwards; }
   .moment:nth-of-type(2) { --from: -5deg; }
   /* The lid closes over the page */
   .privacy { animation: lid 0.7s cubic-bezier(0.5, 0, 0.2, 1) backwards; }
@@ -981,7 +980,8 @@ details > summary { cursor: pointer; }
 @keyframes rise-far { from { transform: translateY(120px); } }
 @keyframes swipe { from { transform: skewX(-9deg) rotate(-1.3deg) scaleX(0); } }
 @keyframes lid { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }
-@keyframes drop { from { transform: translateY(var(--drop, -60px)) rotate(calc(var(--tilt) + var(--from, 6deg))); } 60% { transform: translateY(6px) rotate(calc(var(--tilt) - 0.8deg)); } to { transform: rotate(var(--tilt)); } }
+/* From below: waiting above its place, it would lie on the headline */
+@keyframes drop { from { transform: translateY(44px) rotate(calc(var(--tilt) + var(--from, 6deg))); } 60% { transform: translateY(6px) rotate(calc(var(--tilt) - 0.8deg)); } to { transform: rotate(var(--tilt)); } }
 @keyframes swing { from { transform: rotate(-7deg); } 26% { transform: rotate(calc(var(--tilt) + 3.4deg)); } 50% { transform: rotate(calc(var(--tilt) - 1.8deg)); } 74% { transform: rotate(calc(var(--tilt) + 0.7deg)); } }
 @keyframes flutter { from { transform: rotateX(-82deg); } 45% { transform: rotateX(26deg); } 70% { transform: rotateX(-10deg); } }
 @keyframes slide { from { transform: translateY(56px); } }

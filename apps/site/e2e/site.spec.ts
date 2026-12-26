@@ -465,6 +465,31 @@ test.describe('键盘', () => {
     expect(wrong).toEqual([]);
   });
 
+  test('矮窗口里的菜单：被窗口切掉半截的那一条，按下去也打得开，不会从手指底下溜走', async ({ page }) => {
+    for (const [width, height] of [[844, 330], [740, 320]] as const) {
+      const size = `${String(width)}×${String(height)}`;
+      await page.setViewportSize({ width, height });
+      await page.goto('/zh/install/');
+      await page.locator('.mobile-menu summary').click();
+      const cut = await page.locator('.mobile-nav').evaluate((nav) => {
+        const { bottom } = nav.getBoundingClientRect();
+        const link = [...nav.querySelectorAll('a')].find((a) => a.getBoundingClientRect().bottom > bottom && a.getBoundingClientRect().top < bottom - 4);
+        const at = link?.getBoundingClientRect();
+        link?.addEventListener('click', (e) => {
+          e.preventDefault();
+          document.documentElement.dataset['opened'] = link.href;
+        });
+        return at && { x: at.left + 40, y: bottom - 3, href: link?.href ?? '' };
+      });
+      if (!cut) throw new Error(`${size} 没有切掉半截的`);
+      await page.mouse.move(cut.x, cut.y);
+      await page.mouse.down();
+      await page.waitForTimeout(100);
+      await page.mouse.up();
+      await expect(page.locator('html'), size).toHaveAttribute('data-opened', cut.href);
+    }
+  });
+
   test('矮窗口里的菜单：每一项都够得到，菜单自己滚，网页不跟着动；焦点离开就收起来', async ({ page, browserName }) => {
     for (const lang of LANGS) {
       for (const [width, height] of [[614, 292], [512, 243], [384, 183]] as const) {
@@ -645,16 +670,37 @@ test('地址里带着选项：直接翻到那一份，翻到里面那层也行',
   await expect(page.locator('#browser')).toBeHidden();
 });
 
-test('小手机上选养在哪儿：选中的那份在窗口外面，就滚上来露个头；电脑上本来就看得见，不动', async ({ page }) => {
-  for (const [width, height, moves] of [[375, 553, true], [1366, 650, false]] as const) {
+test('小手机上选养在哪儿：选中的那份在窗口外面，就滚上来露个头，点的那张还看得见；电脑上本来就看得见，不动', async ({ page }) => {
+  for (const [path, width, height, moves] of [['/zh/', 375, 553, true], ['/en/', 320, 568, true], ['/en/', 667, 375, true], ['/zh/', 1366, 650, false]] as const) {
     await page.setViewportSize({ width, height });
-    await page.goto('/zh/install/');
-    // 不用 locator.click()：宠物正好从卡片前面落下来时，它会自己滚一滚网页再点
-    await page.locator('.places input[value="site"]').evaluate((e) => e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })));
-    await expect.poll(() => page.locator('#site').evaluate((e) => innerHeight - e.getBoundingClientRect().top)).toBeGreaterThan(140);
-    await page.waitForTimeout(600);
-    expect(await page.evaluate(() => scrollY > 0)).toBe(moves);
-    await expect(page.locator('.places label').last()).toBeInViewport({ ratio: 0.5 });
+    for (const [i, value] of ['browser', 'site'].entries()) {
+      const what = `${path} ${String(width)}×${String(height)} ${value}`;
+      await page.goto('about:blank');
+      await page.goto(`${path}install/`);
+      // 不用 locator.click()：宠物正好从卡片前面落下来时，它会自己滚一滚网页再点
+      await page.locator(`.places input[value="${value}"]`).evaluate((e: HTMLInputElement) => {
+        e.checked = false;
+        e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      });
+      await expect.poll(() => page.locator(`#${value}`).evaluate((e) => Math.round(innerHeight - e.getBoundingClientRect().top)), what).toBeGreaterThanOrEqual(140);
+      await atRest(page);
+      expect(await page.evaluate(() => scrollY > 0), what).toBe(moves);
+      // 露在页头下面的有多高
+      const left = await page.locator('.places label').nth(i).evaluate((e) => e.getBoundingClientRect().bottom - Math.max(0, document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0));
+      expect(left, what).toBeGreaterThan(60);
+    }
+  }
+});
+
+test('横过来的手机上：安装页的两种养法都在窗口里，标题让着它们，中英文都是', async ({ page }) => {
+  for (const [width, height] of [[667, 375], [740, 360], [844, 390]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const lang of LANGS) {
+      await page.goto(`/${lang}/install/`);
+      for (const card of await page.locator('.places label').all()) {
+        await expect.poll(() => card.evaluate((e) => innerHeight - e.getBoundingClientRect().top), `${lang} ${String(width)}×${String(height)}`).toBeGreaterThan(48);
+      }
+    }
   }
 });
 
@@ -1159,6 +1205,8 @@ test('宠物页：告示一张一张翻，翻到哪张网页都一样长；箭�
 });
 
 test('去“怎么养”：上面那条黑的整个藏在页头后面，不露一截', async ({ page }) => {
+  // 要量的是停稳以后：纸条刚贴上来时是折着的，那一下总是藏得住
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const lang of LANGS) {
     for (const [width, height] of [[1366, 650], [1024, 487], [390, 664]] as const) {
       await page.setViewportSize({ width, height });

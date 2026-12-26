@@ -53,15 +53,14 @@ function selectWhole(): void {
 /** With less than this of what was chosen in the window, nothing seems to have happened */
 const ENOUGH_PX = 140;
 
-/** On a small phone what was chosen starts below the window: bring its beginning up, the choices stay in sight */
+/** On a small phone what was chosen starts below the window: bring its beginning up, and no more: what was tapped is still there */
 function showChosen(): void {
   document.querySelector<HTMLElement>('.places')?.addEventListener('click', (e) => {
     // With the arrow keys (detail 0) one goes past the choices: the page stays
     if (!(e.target instanceof HTMLInputElement) || e.detail === 0) return;
     const panel = document.getElementById(e.target.value);
-    const top = panel?.getBoundingClientRect().top ?? 0;
-    if (window.innerHeight - top >= ENOUGH_PX) return;
-    window.scrollBy({ top: top - window.innerHeight * 0.45, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    const missing = (panel?.getBoundingClientRect().top ?? 0) + ENOUGH_PX - window.innerHeight;
+    if (missing > 0) window.scrollBy({ top: missing, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   });
 }
 

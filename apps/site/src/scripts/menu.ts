@@ -24,9 +24,10 @@ export function startMenu(): void {
   menu.addEventListener('focusout', (e) => {
     if (e.relatedTarget instanceof Node && !menu.contains(e.relatedTarget)) menu.open = false;
   });
-  // In a window lower than the menu, Firefox scrolls it only until most of the link shows
+  // In a window lower than the menu, Firefox scrolls it only until most of the link shows. With the keyboard only: under a
+  // finger the link would move away before it lets go, and nothing opens
   menu.addEventListener('focusin', (e) => {
-    if (e.target instanceof Element && e.target.closest('.mobile-nav')) e.target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    if (e.target instanceof Element && e.target.closest('.mobile-nav') && e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !menu.open) return;

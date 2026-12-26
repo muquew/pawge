@@ -861,6 +861,34 @@ describe('DefaultChrome 键盘与焦点（蓝图 3.5）', () => {
     layer.remove();
   });
 
+  it('鼠标停在菜单上不动，用方向键走：条目从它底下滑过去，不把焦点拽回来；鼠标真的动了才又归鼠标', () => {
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const chrome = new DefaultChrome();
+    chrome.mount(layer);
+    chrome.openContextMenu(10, 10, Array.from({ length: 6 }, (_, i) => ({ id: `i${String(i)}`, label: `第 ${String(i)} 条`, onSelect: () => undefined })), 'light', 'pointer');
+    const items = [...layer.querySelectorAll<HTMLElement>('.pawge-menuitem')];
+    const mouse = (type: string, i: number, y: number): boolean | undefined => items[i]?.dispatchEvent(new PointerEvent(type, { clientX: 60, clientY: y, pointerType: 'mouse', bubbles: type === 'pointermove' }));
+    const down = (): boolean | undefined => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    mouse('pointerenter', 2, 80);
+    expect(document.activeElement).toBe(items[2]);
+    down();
+    down();
+    expect(document.activeElement).toBe(items[4]);
+    // 菜单滚了一条，浏览器说鼠标“进了”第 3 条；Safari 还会在原地补一个 pointermove
+    mouse('pointerenter', 3, 80);
+    mouse('pointermove', 3, 80);
+    expect(document.activeElement).toBe(items[4]);
+    down();
+    expect(document.activeElement).toBe(items[5]);
+    mouse('pointermove', 3, 81);
+    expect(document.activeElement).toBe(items[3]);
+    mouse('pointerenter', 1, 50);
+    expect(document.activeElement).toBe(items[1]);
+    chrome.dispose();
+    layer.remove();
+  });
+
   it('键盘打开时焦点在第一条，方向键遍历，Esc 关闭并把焦点还给打开前的元素', () => {
     const layer = document.createElement('div');
     document.body.append(layer);

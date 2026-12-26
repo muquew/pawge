@@ -28,28 +28,6 @@ function chooseFirst(): void {
   }
 }
 
-/**
- * One click selects all of the code: the styles do that (user-select: all), and the button over it does the same for the
- * keyboard. A second click would let go of it again, and in Firefox a double one take a single piece: so on the press, instead
- * of what the browser does then.
- */
-function selectWhole(): void {
-  for (const block of document.querySelectorAll('.code')) {
-    const code = block.querySelector('pre');
-    const button = block.querySelector<HTMLButtonElement>('.select-all');
-    const select = (): void => {
-      if (code) getSelection()?.selectAllChildren(code);
-    };
-    code?.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      select();
-    });
-    button?.addEventListener('click', select);
-    if (button) button.disabled = false;
-  }
-}
-
 /** With less than this of what was chosen in the window, nothing seems to have happened */
 const ENOUGH_PX = 140;
 
@@ -59,7 +37,8 @@ function showChosen(): void {
     // With the arrow keys (detail 0) one goes past the choices: the page stays
     if (!(e.target instanceof HTMLInputElement) || e.detail === 0) return;
     const panel = document.getElementById(e.target.value);
-    const missing = (panel?.getBoundingClientRect().top ?? 0) + ENOUGH_PX - window.innerHeight;
+    // Whole pixels: some browsers scroll by nothing less, and would stop short
+    const missing = Math.ceil((panel?.getBoundingClientRect().top ?? 0) + ENOUGH_PX - window.innerHeight);
     if (missing > 0) window.scrollBy({ top: missing, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   });
 }
@@ -70,6 +49,5 @@ export function startTabs(): void {
   chooseFirst();
   pickFromAddress();
   window.addEventListener('hashchange', pickFromAddress);
-  selectWhole();
   showChosen();
 }

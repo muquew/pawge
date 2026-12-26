@@ -30,7 +30,6 @@
   --mark: #ffe14a;
   --mark-ink: #16130f;
   /* the same ink printed twice */
-  --mark-2: #f7cb1f;
   /* the wall that everything but the home page is pasted on, and what a sheet's shadow does to it */
   --wall: #e8e5dd;
   --wall-shade: #cdc8bc;
@@ -71,7 +70,6 @@
     --rule: #2a2723;
     --rule-2: #3d3934;
     --mark: #f2d33a;
-    --mark-2: #e6bb1e;
     --wall: #1a1814;
     --wall-shade: #0a0908;
     --focus: #8aa8ff;
@@ -280,6 +278,12 @@ details > summary { cursor: pointer; }
 .folds h3 { margin: 18px 0 6px; font: 650 16px/1.5 var(--font-text); }
 .folds ul { padding: 0 0 0 1.2em; }
 .folds li { margin: 5px 0; }
+.folds li b { color: var(--ink); }
+.folds ol { padding: 0 0 0 1.4em; }
+.folds details > .pairs { width: calc(100% - 30px); }
+.folds .pairs :is(th, td) { padding: 10px 0; font-size: 15px; }
+.folds .pairs th { width: 44%; padding-right: 20px; }
+.folds .pairs thead th { color: var(--ink); font-weight: 700; }
 
 /* A drawn line for the pets to stand on */
 .ledge { height: 3px; background: var(--ink); }
@@ -295,13 +299,19 @@ details > summary { cursor: pointer; }
 /* ───────── code blocks ───────── */
 .code { min-width: 0; border-radius: 14px; background: var(--ink); color: var(--paper); overflow: hidden; }
 .code-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px 0; color: color-mix(in srgb, var(--paper) 55%, var(--ink)); font: 600 13.5px/1 var(--font-ui); }
-/* A finger's height, without making the line any taller */
-.select-all { margin: -6px 0; padding: 6px 0; outline-offset: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.select-all:disabled { cursor: default; }
+/* On the dark of the code, and small beside an address in a sentence. It stays as wide when it says so: nothing moves */
+.copy { min-width: 4.6em; padding: 7px 10px; border: 0; border-radius: 8px; background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; font: 650 13.5px/1.2 var(--font-ui); text-align: center; white-space: nowrap; cursor: pointer; }
+:lang(en) .copy { min-width: 5.4em; }
+.copy:hover, .copy[data-done] { background: var(--mark); color: var(--mark-ink); }
+.code-head .copy { margin-right: -6px; }
+.code-head .copy:not(:hover, [data-done]) { color: var(--paper); }
+.prose pre .copy { float: right; margin: -6px -6px 4px 12px; user-select: none; -webkit-user-select: none; }
+:not(pre) > code + .copy { margin-left: 6px; padding: 4px 8px; }
+:not(pre) > code + .copy:not(:hover, [data-done]) { color: var(--ink); }
+.copy-status:not([data-shown]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .code pre { overflow-x: auto; font: 13.5px/1.7 var(--mono); tab-size: 2; }
-/* One click selects the lot, wherever in the block it lands: the code itself fills it, padding included */
-.code code { display: block; width: max-content; min-width: 100%; padding: 10px 16px 16px; background: none; box-shadow: none; color: inherit; user-select: all; -webkit-user-select: all; }
-@media (prefers-color-scheme: dark) { .code { background: var(--paper-3); color: var(--ink); } .code-head { color: var(--ink-3); } }
+.code code { display: block; width: max-content; min-width: 100%; padding: 10px 16px 16px; background: none; box-shadow: none; color: inherit; }
+@media (prefers-color-scheme: dark) { .code { background: var(--paper-3); color: var(--ink); } .code-head { color: var(--ink-3); } .code-head .copy:not(:hover, [data-done]) { color: var(--ink); } }
 
 /* ───────── home: one field of highlighter yellow, and lying on it a web page the pets stand on ───────── */
 .home { --ground: var(--mark); }
@@ -325,7 +335,7 @@ details > summary { cursor: pointer; }
 /* A patch of the page left white under the word */
 .hl { position: relative; z-index: 0; }
 .hl::before { content: ""; position: absolute; z-index: -1; inset: 0.1em -0.05em 0.02em -0.03em; border-radius: 0.1em; background: #fff; transform: skewX(-9deg) rotate(-1.3deg); transform-origin: left; }
-:lang(en) .hl::before { inset: 0.04em -0.09em -0.16em; }
+:lang(en) .hl::before { inset: 0.12em -0.09em -0.16em; }
 .hero-copy { display: grid; justify-items: start; gap: 22px; padding-top: 24px; }
 .hero-copy .lead { color: inherit; font-size: clamp(19px, 1.7vw, 24px); font-weight: 600; text-wrap: pretty; }
 .hero-copy .btn { height: 60px; padding: 0 34px; font-size: 19px; }
@@ -401,29 +411,10 @@ details > summary { cursor: pointer; }
   .moment:nth-of-type(n) { grid-area: auto; margin-top: 44px; }
 }
 
-/* A notice in the street: a yellow sheet and, along its foot, the strips you tear off. One of them is the page's black button */
-.street { margin-top: 112px; filter: drop-shadow(8px 8px 0 var(--wall-shade)); }
-.street.on-mark { --wall-shade: #cdc8bc; }
-@media (prefers-color-scheme: dark) { .street.on-mark { --wall-shade: #0a0908; } }
-.bill { position: relative; z-index: 0; padding: clamp(20px, 2.2vw, 30px) clamp(20px, 4.4vw, 60px) clamp(26px, 2.6vw, 36px); background: var(--mark); }
-.bill::before { content: ""; position: absolute; z-index: -1; inset: auto 0 0; height: 100px; background: var(--mark-2); mask: url("/images/print/halftone.png") 0 100% / 8px 100px repeat-x; }
-.bill .h2 { font-size: clamp(48px, 5vw, 72px); }
-.tear { display: flex; gap: 2px; perspective: 900px; }
-.tear > * { flex: 1; height: 84px; margin-top: -1px; background: var(--mark-2); transform-origin: 50% 0; }
-.tear .taken { background: none; }
-.tear .taken::before { content: ""; display: block; width: 100%; height: 20px; background: var(--mark-2); clip-path: polygon(0 0, 100% 0, 100% 62%, 82% 100%, 60% 70%, 38% 92%, 20% 56%, 0 78%); }
-.tear > .take { display: grid; place-items: center; flex: 0 0 96px; height: 168px; background: var(--mark-ink); color: #fff; font-size: 27px; line-height: 1.04; text-decoration: none; }
-/* One character to a line. Not a vertical writing mode: in Safari this font's characters ran into each other and off to the right */
-.tear > .take span { width: 1em; text-align: center; word-break: break-all; }
-/* On a dark wall the black one would be a hole */
-@media (prefers-color-scheme: dark) { .tear > .take { background: #fff; color: #16130f; } }
-:lang(en) .tear > .take { flex-basis: 128px; height: 150px; padding: 0 14px; line-height: 1.06; }
-:lang(en) .tear > .take span { width: auto; word-break: normal; }
-
 /* ───────── the pets: their notices on one pin, turned over like a calendar, and the handbook ───────── */
 /* All of it at once in a laptop's window: the poster, the sample page beside it, and the pets on that. --c is what the
    poster is measured in: 1% of its width, or less in a low window */
-.deck { --c: min(1cqi, 0.6svh); --turn-time: 0.5s; --lift-off: cubic-bezier(0.5, 0, 0.8, 0.55); display: grid; grid-template: "head pad" auto "proof pad" 1fr "proof pager" auto / minmax(0, 0.8fr) minmax(0, 1fr); column-gap: 80px; padding-top: clamp(8px, 2.2svh, 18px); }
+.deck { --c: min(1cqi, 0.6svh); display: grid; grid-template: "head pad" auto "proof pad" 1fr "proof pager" auto / minmax(0, 0.8fr) minmax(0, 1fr); column-gap: 80px; padding-top: clamp(8px, 2.2svh, 18px); }
 .wall-head { grid-area: head; }
 .wall-head h1 { font-size: clamp(56px, min(8vw, 14svh), 124px); }
 /* On one line: broken in two, a word of two letters stood alone */
@@ -434,10 +425,11 @@ details > summary { cursor: pointer; }
 .pad { grid-area: pad; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
 /* The pin they all hang from */
 .pad::before { content: ""; position: absolute; z-index: 30; left: calc(50% - 11px); top: -5px; width: 22px; height: 22px; border-radius: 50%; background: var(--mark); box-shadow: 0 0 0 2.5px var(--mark-ink), 3px 3px 0 2.5px var(--mark-ink); }
-.hang { --tilt: 1deg; position: relative; height: 100%; filter: drop-shadow(8px 8px 0 var(--wall-shade)); }
-.notice:nth-child(even) .hang { --tilt: -1.2deg; }
-.notice:nth-child(3n) .hang { --tilt: 1.9deg; }
-.poster { --focus: #16130f; position: relative; display: grid; grid-template-rows: auto 1fr; container-type: inline-size; height: 100%; background: var(--paper-ink); color: #16130f; transform: rotate(var(--tilt)); transform-origin: 50% 6px; transition: transform 0.5s var(--ease); }
+.notice { --tilt: 1deg; }
+.notice:nth-child(even) { --tilt: -1.2deg; }
+.notice:nth-child(3n) { --tilt: 1.9deg; }
+.hang { position: relative; height: 100%; filter: drop-shadow(8px 8px 0 var(--wall-shade)); }
+.poster { --focus: #16130f; position: relative; display: grid; grid-template-rows: auto 1fr auto; container-type: inline-size; height: 100%; background: var(--paper-ink); color: #16130f; transform: rotate(var(--tilt)); transform-origin: 50% 6px; transition: transform 0.5s var(--ease); }
 /* Its measures come from data/pets.ts (posterLayout): the size of the name, how much of the width the picture takes, and where it goes */
 .plate { position: relative; z-index: 0; padding: calc(6 * var(--c)) max(5cqi, 20px) calc(var(--under) * var(--c)); background: linear-gradient(var(--top) calc(100% - 3px), var(--paper-ink) 0); font-size: calc(var(--size) * var(--c)); }
 /* The plate's colour stops short of its edge, under the last, solid row of dots: where the two met, a tilted sheet showed a hairline of it */
@@ -445,7 +437,7 @@ details > summary { cursor: pointer; }
 .name { color: inherit; font-size: 1em; line-height: 1.02; overflow-wrap: anywhere; text-shadow: 0.022em 0.018em 0 var(--paper-ink); }
 .name span { display: block; }
 /* Large letters with the specks a roller leaves; only once the specks are here (scripts/motion.ts), or there'd be no letters */
-[data-inked] :is(.name, .bill .phrase) { mask: url("/images/print/ink.png") 0 0 / 256px; }
+[data-inked] .name { mask: url("/images/print/ink.png") 0 0 / 256px; }
 .pixels { image-rendering: pixelated; }
 .portrait { position: absolute; right: 5cqi; bottom: calc(-1 * var(--drop) * var(--c)); width: calc(var(--share) * var(--c)); height: auto; }
 /* Standing on the last line of its own name */
@@ -464,11 +456,32 @@ details > summary { cursor: pointer; }
 /* Where the picture hangs down into the text: the lines go round it, wherever this browser breaks them */
 .poster:has([data-on="floor"]) .tell::before { content: ""; float: right; width: calc((var(--share) + 2) * var(--c)); height: calc((var(--drop) - 1) * var(--c)); }
 .seeks { margin-bottom: calc(var(--gap) + 4px); font-size: max(24px, 6 * var(--c)); line-height: 1.14; text-wrap: balance; }
-:lang(en) .deck { --c: min(1cqi, 0.56svh); }
+:lang(en) .deck { --c: min(1cqi, 0.5svh); }
 :lang(en) .tell { --gap: 6px; font-size: 16px; line-height: 1.5; }
 :lang(en) .seeks { font-size: max(22px, 5.6 * var(--c)); }
 /* Beside the picture its lines are to come out even, and browsers only do that away from a float */
 .poster:has([data-on="floor"]) .seeks { max-width: calc(100% - (var(--share) - 2) * var(--c)); }
+
+/* Along the foot, the strips that whoever wants this pet tears off: all alike, and all one link */
+.take { display: block; min-width: 0; color: #16130f; text-decoration: none; }
+.pull { display: block; padding: 0 max(5cqi, 20px) 8px; font: 700 15px/1.4 var(--font-text); }
+.take:hover .pull { text-decoration: underline 2px; text-underline-offset: 4px; }
+.strips { display: flex; perspective: 700px; background: var(--mark); color: var(--mark-ink); }
+.strips > span { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; padding: 9px 0 10px; border-left: 2px dashed color-mix(in srgb, var(--mark-ink) 55%, transparent); background: var(--mark); font-size: 18px; line-height: 1.12; transform-origin: 50% 0; }
+.strips > span:first-child { border-left: 0; }
+/* One character to a line. Not a vertical writing mode: in Safari this font's characters ran into each other and off to the right */
+.strips b { width: 1em; font-weight: inherit; text-align: center; word-break: break-all; }
+:lang(en) .strips > span { padding: 11px 0 12px; font-size: 15px; }
+:lang(en) .strips b { width: min-content; word-break: normal; }
+@container (max-width: 560px) { .strips > :nth-child(n + 9) { display: none; } }
+@container (max-width: 400px) { .strips > :nth-child(n + 8) { display: none; } }
+@container (max-width: 330px) { .strips > :nth-child(n + 7) { display: none; } }
+/* On a laptop the four characters go two and two: the whole notice is to be seen without scrolling */
+@media (min-width: 900px) and (max-height: 800px) {
+  .tell { padding-bottom: calc(3.4 * var(--c)); }
+  .strips > span, :lang(en) .strips > span { padding: 7px 0 8px; }
+  :lang(zh-CN) .strips b { width: 2em; }
+}
 
 /* The pager: a name for every pet and an arrow at each end */
 .pager, .more { display: none; }
@@ -487,17 +500,33 @@ details > summary { cursor: pointer; }
   .turn:active { transform: translate(3px, 3px); box-shadow: none; }
   .turn[aria-disabled="true"] { border-color: var(--rule-2); background: none; color: var(--ink-3); box-shadow: none; cursor: default; transform: none; }
 
-  /* One on top of the other. Which one is on top, which have been turned up over the pin (--turn) and which wait underneath: /pets.css */
+  /* One on top of the other. Which one is on top, which have gone over the pin and which wait underneath: /pets.css */
   .pad { touch-action: pan-y pinch-zoom; }
   .specimens { display: grid; }
   .specimen { grid-area: 1 / 1; }
   /* A link to one of them opens at the top of the page, where the headline and the names are (scripts/deck.ts turns it up) */
-  .notice { grid-area: 1 / 1; scroll-margin-top: 200vh; z-index: var(--z); visibility: var(--sheet, visible); transform: var(--turn, none); transform-origin: 50% 0; transition: transform var(--turn-time) var(--turn-ease, cubic-bezier(0.2, 0.6, 0.3, 1)), visibility 0s var(--sheet-goes, 0s); }
+  .notice { grid-area: 1 / 1; position: relative; scroll-margin-top: 200vh; z-index: var(--z); visibility: var(--sheet, visible); }
   /* What is written on those underneath can't be read, pressed or reached with the keyboard */
-  .poster > * { visibility: var(--words, inherit); transition: visibility 0s var(--words-go, 0s); }
+  .poster > * { visibility: var(--words, inherit); }
   /* Without its words a sheet still has both its colours */
-  .poster::before { content: ""; position: absolute; inset: 0 0 58%; background: var(--top); visibility: var(--bare, hidden); transition: visibility 0s var(--words-go, 0s); }
+  .poster::before { content: ""; position: absolute; inset: 0 0 58%; background: var(--top); visibility: var(--bare, hidden); }
+  /* Under a sheet in the air (scripts/deck.ts) */
+  .notice.open { --sheet: visible !important; --words: inherit !important; --bare: hidden !important; }
 }
+
+/* A sheet turning over, drawn by scripts/turn.ts: copies of it in bands across the bend, and its blank back. The real one waits unseen */
+.lifted > .hang { opacity: 0; }
+.lifted.over-pin { z-index: 31; }
+.flight { --words: inherit; --bare: hidden; position: absolute; inset: 0; visibility: visible; perspective: 1500px; transform: rotate(var(--tilt)); transform-origin: 50% 6px; pointer-events: none; }
+.flight > * { position: absolute; left: 0; top: 0; overflow: hidden; transform-origin: 0 0; will-change: transform; }
+.sheet-of-it { overflow: hidden; transform-origin: 0 0; will-change: transform; }
+.flight .dusk { position: absolute; inset: 0; background: #000; opacity: 0; }
+.flight .poster, .flight .tell { animation: none; transition: none; }
+.flight .poster { transform: none; }
+.flight .blank { background: color-mix(in srgb, var(--paper-ink) 45%, #fff); }
+.flight .blank::before, .flight .blank::after { display: none; }
+.flight .shade .blank { background: rgb(0 0 0 / 0.17); }
+.flight .ground .blank { background: var(--wall-shade); }
 
 /* The few words that make a pet perform: marked in yellow; black while it performs, and the marker stays on what
    has been seen. The padding is for fingers */
@@ -507,7 +536,7 @@ details > summary { cursor: pointer; }
 .trick:disabled { cursor: default; }
 .trick-word { white-space: nowrap; }
 /* Progress is spoken, not shown: the pet is the show. Why nothing happens is for everyone */
-#trick-status[data-shown] { position: fixed; z-index: 60; inset: auto 0 28px; width: max-content; max-width: calc(100% - 32px); margin-inline: auto; padding: 12px 18px; border: var(--edge); border-radius: 12px; background: var(--paper); font-size: 16px; }
+:is(#trick-status, .copy-status)[data-shown] { position: fixed; z-index: 60; inset: auto 0 28px; width: max-content; max-width: calc(100% - 32px); margin-inline: auto; padding: 12px 18px; border: var(--edge); border-radius: 12px; background: var(--paper); font-size: 16px; }
 #trick-status:not([data-shown]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* The sample page is in grey, so the pets are the only colour on it. While its pet performs it is a stage, in that pet's colour */
@@ -543,7 +572,7 @@ details > summary { cursor: pointer; }
 .cell.title { display: grid; grid-column: span 2; align-content: end; padding: 24px 28px 26px; }
 .care h2 { font-size: clamp(64px, 8vw, 108px); line-height: 1; }
 @media (min-width: 901px) { .cell.title { grid-area: 2 / 1 / span 2; } .care h2 { font-size: min(7.4vw, 108px); } :lang(en) .care h2 { font-size: min(5.2vw, 72px); } }
-.cell.title p { max-width: 26em; margin-top: 12px; color: var(--ink-2); font-size: 18px; }
+.cell.title p { max-width: 32em; margin-top: 12px; color: var(--ink-2); font-size: 18px; }
 .cell h3 { font: 750 18px/1.4 var(--font-text); }
 /* A finger can't do everything a mouse can, nor the other way round */
 @media (hover: none) { .by-mouse { display: none; } .cell[data-try="pet"] .stamp { right: auto; left: 14px; rotate: -18deg; } }
@@ -561,21 +590,27 @@ details > summary { cursor: pointer; }
 .trace { stroke: var(--trace, var(--mark)); stroke-width: 7; }
 .rings { stroke-width: 2; opacity: 0.5; }
 
-.sheets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px; align-items: start; margin-top: 116px; }
-.sheets .sheet:first-child { grid-row: span 2; }
+/* What people ask: three groups side by side, one below the other where there is no room */
+.faq { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 44px; margin-top: 116px; }
+.faq > :is(.faq-title, .faq-lead) { grid-column: 1 / -1; }
 .sheet h2:not(.h2), .sheet h3 { font: 750 clamp(21px, 1.7vw, 24px)/1.35 var(--font-text); }
-.sheets p { margin-top: 12px; color: var(--ink-2); font-size: 16px; }
-.sheets :is(b, dt) { color: var(--ink); }
-.sheets dl { margin: 14px 0 0; border-bottom: 2px solid var(--ink); }
-.sheets dl > div { padding: 9px 0 10px; border-top: 2px solid var(--ink); }
-.sheets dt { font-size: 17px; font-weight: 750; }
-.sheets dd { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
+.sheet .faq-title { font-size: clamp(24px, 2.2vw, 32px); }
+.faq-lead { margin-top: 6px; color: var(--ink-2); font-size: 16px; }
+.faq-group { margin-top: 26px; }
+.faq h4 { padding-bottom: 8px; border-bottom: 2px solid var(--ink); font: 750 20px/1.4 var(--font-text); }
+.faq dl { margin: 0; }
+.faq dl > div { padding: 11px 0 12px; border-bottom: 1px solid var(--rule-2); }
+.faq dt { color: var(--ink); font-size: 16px; font-weight: 700; }
+.faq dd { margin: 2px 0 0; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
 .care .fine { margin-top: 40px; color: var(--ink-2); font-size: 15px; }
 
 @media (max-width: 1080px) {
   /* What turns the notices over goes under the headline: the poster is too long here for it to be in sight below */
   .deck { grid-template: "head pad" auto "pager pad" auto "proof pad" 1fr / minmax(0, 0.8fr) minmax(0, 1fr); column-gap: 40px; }
-  .pager { justify-content: start; }
+  .pager { justify-content: start; gap: 6px; }
+  /* More names than fit fade out at the ends, instead of being cut off in the middle of a letter */
+  .names { padding-inline: 14px; mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); }
+  .names span { padding-inline: 9px; font-size: 15px; }
   .specimen { min-height: 0; padding: 14px 18px 18px; }
   .sp-title { font-size: 21px; }
   .sp-text { margin-top: 4px; font-size: 15px; }
@@ -593,24 +628,19 @@ details > summary { cursor: pointer; }
 }
 @media (max-width: 900px) {
   .leaflet { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sheets { grid-template-columns: minmax(0, 1fr); }
+  .faq { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .deck { padding-top: 12px; }
   /* Long and narrow: tilted as on a desktop, the lower corner was off the screen */
-  .hang { --tilt: 0.7deg; }
-  .notice:nth-child(even) .hang { --tilt: -0.8deg; }
+  .notice { --tilt: 0.7deg; }
+  .notice:nth-child(even) { --tilt: -0.8deg; }
   .wall-head h1, :lang(en) .wall-head h1 { font-size: 17vw; }
   .pager { gap: 8px; margin-top: 12px; }
-  .names { flex: 1; padding-inline: 14px; mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); }
-  .names span { padding: 10px 13px; }
+  .names { flex: 1; }
+  .names span { padding: 10px 13px; font-size: 16px; }
   .trick { white-space: normal; }
   .specimen { padding: 16px 16px 20px; }
-  .bill .h2 { font-size: min(15.5vw, 90px); }
-  .tear > * { height: 72px; }
-  .tear > .take { flex-basis: 84px; height: 160px; font-size: 26px; }
-  :lang(en) .tear > .take { flex-basis: 112px; height: 140px; font-size: 24px; }
-  .tear > :nth-child(n + 8) { display: none; }
   .cell { padding: 10px 14px 18px; }
   .cell.title { padding: 14px 18px 16px; }
   .cell.title p { margin-top: 8px; font-size: 16px; }
@@ -623,7 +653,7 @@ details > summary { cursor: pointer; }
    apart. Side by side at any width that allows it, and both smaller: the sample page comes right after the headline */
 @media (max-height: 660px) and (min-width: 640px) {
   .deck { grid-template: "head pad" auto "proof pad" 1fr "proof pager" auto / minmax(0, 0.8fr) minmax(0, 1fr); --c: min(1cqi, max(0.52svh, 2.1px)); column-gap: clamp(22px, 3.9vw, 80px); padding-top: 8px; }
-  :lang(en) .deck { --c: min(1cqi, max(0.49svh, 2.1px)); }
+  :lang(en) .deck { --c: min(1cqi, max(0.46svh, 2px)); }
   .wall-head h1, :lang(en) .wall-head h1 { font-size: clamp(44px, 12svh, 72px); }
   .wall-head p { margin-top: 6px; }
   .wall-head p + p { margin-top: 0; }
@@ -676,6 +706,7 @@ details > summary { cursor: pointer; }
 /* What is drawn on the yellow stays black at night */
 .places svg .lit ~ path { stroke: var(--mark-ink); }
 .places i { font-style: normal; }
+.places strong { display: inline-block; color: var(--ink); }
 .places b { align-self: end; margin-bottom: 4px; color: var(--ink); font-size: clamp(20px, 1.8vw, 25px); line-height: 1.35; }
 .places label:hover input:not(:checked) + span { box-shadow: 5px 5px 0 var(--lift-ink); }
 .places input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 4px; }
@@ -691,10 +722,23 @@ details > summary { cursor: pointer; }
 .first { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0 64px; align-items: start; }
 .first > .pick { grid-area: 1 / 1; min-width: 0; }
 .first > .aside { grid-area: 1 / 2; padding-left: 26px; border-left: 2px solid var(--ink); color: var(--ink-2); font-size: 16px; }
-.aside p + p { margin-top: 12px; }
+.aside h2 { margin-bottom: 8px; font: 750 20px/1.4 var(--font-text); }
+.aside b { color: var(--ink); }
+.aside .pairs { margin-top: 18px; }
+.aside .pairs caption { padding-bottom: 6px; color: var(--ink); font-weight: 700; text-align: left; }
+.aside .pairs :is(th, td) { padding: 8px 0; font-size: 15px; }
+.aside .pairs th { padding-right: 14px; }
+.aside ul, .install-text > ul { margin: 0; padding-left: 1.2em; }
+.aside li + li, .install-text > ul li + li { margin-top: 6px; }
 .install-text p { max-width: 42em; color: var(--ink-2); }
 .install-text { min-width: 0; }
-.install-text p + p, .install-text h2 + p, .install-text p + .pairs, .install-text .pairs + p { margin-top: 14px; }
+.install-text p + p, .install-text h2 + p, .install-text p + .pairs, .install-text .pairs + :is(p, ul), .install-text ul + p { margin-top: 14px; }
+.install-text > ul { color: var(--ink-2); font-size: 16px; }
+.install-text .steps { margin-top: 16px; }
+.install-text > h3 { margin-top: 26px; }
+.install-text > h3 + p { margin-top: 6px; }
+.install-text .small { margin-top: 8px; }
+.install-text .next { margin-top: 20px; }
 .halves { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 40px; align-items: start; }
 .panel .halves > .sheet { margin: 0; }
 .halves .folds { margin-top: 18px; }
@@ -703,6 +747,8 @@ details > summary { cursor: pointer; }
 /* One, two, three: the numbers are the size of what they count */
 .steps { display: grid; margin: 24px 0 0; padding: 0; list-style: none; border-bottom: 2px solid var(--ink); }
 .steps li { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; padding: 10px 0; border-top: 2px solid var(--ink); color: var(--ink-2); line-height: 1.65; }
+.steps small, .install-text .small { display: block; color: var(--ink-3); font-size: 15px; line-height: 1.55; }
+.steps small { margin-top: 2px; }
 .steps .num { color: var(--ink); font-size: 44px; line-height: 1; }
 .call { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 48px; align-items: center; }
 .call .folds { margin-top: 14px; }
@@ -721,10 +767,14 @@ details > summary { cursor: pointer; }
 #site .code pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
 #site .code code { width: auto; padding: 14px 20px 20px; }
 .whole { white-space: nowrap; }
+.command { display: block; margin: 4px 0; }
+@media (min-width: 481px) { .address { white-space: nowrap; } }
 @media (max-width: 1080px) {
   .places label > span { grid-template-columns: 96px minmax(0, 1fr); column-gap: 18px; padding: 18px 20px; }
   .first, .halves, .call { grid-template-columns: minmax(0, 1fr); }
   .first > .aside { grid-area: auto; max-width: 40em; margin-top: 32px; padding: 24px 0 0; border: 0; border-top: 2px solid var(--ink); }
+  /* What to know before installing comes before it */
+  .first > .aside.before { margin: 0 0 28px; padding: 0 0 24px; border-top: 0; border-bottom: 2px solid var(--ink); }
   .first > .pick { grid-area: auto; }
   .ext-shot { width: min(288px, 100%); margin-inline: auto; }
 }
@@ -740,11 +790,12 @@ details > summary { cursor: pointer; }
   #site .code code { padding-inline: 16px; }
 }
 /* A phone lying down: the choices are what it is about. A pet stands beside the headline, not under it */
-@media (max-height: 420px) { .places legend, :lang(en) .places legend { padding-bottom: 16px; font-size: min(12vw, 15svh); } }
+@media (max-height: 420px) { .places legend, :lang(en) .places legend { padding-bottom: 16px; font-size: min(12vw, 15svh); } :lang(en) .places legend { font-size: min(12vw, 12svh); } }
 /* A phone can't install it: say so, and leave out the download */
 @media (hover: none) and (pointer: coarse) {
   .on-phones { display: block; margin-top: 28px; padding: 18px 20px; border: var(--edge); border-radius: 14px; background: var(--paper); font-size: 17px; }
   .on-phones b { display: block; overflow-wrap: anywhere; }
+  .on-phones .copy { margin-top: 10px; padding: 11px 18px; }
   .on-computers { display: none; }
 }
 
@@ -880,10 +931,10 @@ details > summary { cursor: pointer; }
 /* ───────── high contrast (Windows) ───────── */
 /* Shadows and backgrounds are dropped there: draw the choices, which one is chosen, and the line under what can be pressed */
 @media (forced-colors: active) {
-  .btn, .turn, .tabs span, .names span, .poster, .bill, .take, .cell, .stamp { border: 1px solid; }
+  .btn, .copy, .turn, .tabs span, .names span, .poster, .strips > span, .cell, .stamp { border: 1px solid; }
   :is(.places, .tabs, .names) input:checked + span { outline: 3px solid Highlight; outline-offset: -3px; }
   .trick:not(:disabled) { text-decoration: underline; }
-  [data-inked] :is(.name, .bill .phrase) { mask: none; }
+  [data-inked] .name { mask: none; }
   .ledge, .burger i { forced-color-adjust: none; background: CanvasText; }
 }
 
@@ -918,21 +969,14 @@ details > summary { cursor: pointer; }
   .hang { transition: filter 0.4s var(--ease); }
   .hang:hover { filter: drop-shadow(16px 18px 0 var(--wall-shade)); }
   .hang:hover .poster { transform: none; }
-  .tell { transition: transform 0.5s var(--ease), visibility 0s var(--words-go, 0s); }
+  .tell { transition: transform 0.5s var(--ease); }
   .hang:hover .tell { transform: none; }
   /* What moves away from under a pointer resting on its edge would come back, and move away again: pointed at, each reaches a little further */
-  .hang:hover::before, .tear i:hover::before, .take:hover::before { content: ""; position: absolute; z-index: -1; inset: -16px; }
-  /* Not sideways: the next strip is there */
-  .tear i:hover::before { inset-inline: 0; }
-  .bill { animation: slide 0.6s var(--ease) backwards; }
-  .tear > * { animation: flutter 0.9s 0.3s backwards; transition: transform 0.9s linear(0, 1.5 22%, 0.72 42%, 1.16 62%, 0.93 80%, 1); }
-  .tear > :nth-child(3n + 1) { animation-delay: 0.38s; }
-  .tear > :nth-child(3n + 2) { animation-delay: 0.46s; }
-  /* A finger along the strips sets them swinging; the black one comes down in your hand */
-  .tear i:hover { transform: rotateX(-24deg); transition: transform 0.12s; }
-  .take:hover { transform: translateY(7px) rotate(-1.6deg); transition: transform 0.2s var(--ease); }
-  .take:active { transform: translateY(16px) rotate(-5deg); transition: transform 0.1s; }
-  .sheets .sheet, .doc-layout .sheet { animation: slide 0.6s var(--ease) backwards; }
+  .hang:hover::before { content: ""; position: absolute; z-index: -1; inset: -16px; }
+  /* A finger along the strips sets them swinging */
+  .strips > span { transition: transform 0.9s linear(0, 1.5 22%, 0.72 42%, 1.16 62%, 0.93 80%, 1); }
+  .strips > span:hover { transform: rotateX(-24deg); transition: transform 0.12s; }
+  .faq, .doc-layout .sheet { animation: slide 0.6s var(--ease) backwards; }
   .cell::before { transition: clip-path 0.5s var(--ease); }
   .cell[data-done] .stamp { animation: stamp 0.34s 0.25s cubic-bezier(0.5, 0, 0.3, 1.4) backwards; }
 
@@ -984,7 +1028,6 @@ details > summary { cursor: pointer; }
 /* From below: waiting above its place, it would lie on the headline */
 @keyframes drop { from { transform: translateY(44px) rotate(calc(var(--tilt) + var(--from, 6deg))); } 60% { transform: translateY(6px) rotate(calc(var(--tilt) - 0.8deg)); } to { transform: rotate(var(--tilt)); } }
 @keyframes swing { from { transform: rotate(-7deg); } 26% { transform: rotate(calc(var(--tilt) + 3.4deg)); } 50% { transform: rotate(calc(var(--tilt) - 1.8deg)); } 74% { transform: rotate(calc(var(--tilt) + 0.7deg)); } }
-@keyframes flutter { from { transform: rotateX(-82deg); } 45% { transform: rotateX(26deg); } 70% { transform: rotateX(-10deg); } }
 @keyframes slide { from { transform: translateY(56px); } }
 @keyframes nudge { from { transform: translateY(18px); } }
 @keyframes deal { from { transform: translateY(70px) rotate(var(--from, -4deg)); } }
@@ -1006,11 +1049,11 @@ details > summary { cursor: pointer; }
   *, *::before, *::after { animation: none !important; }
   :root, .on-mark, .on-night { --ground: #fff; --paper: #fff; --paper-2: #f4f3f0; --paper-3: #ebe9e4; --ink: #16130f; --ink-2: #2f2a24; --ink-3: #48423b; }
   .site-header { position: static; }
-  .code, .prose pre, .btn.primary, .tear > .take { border: 1.5px solid; background: none; color: var(--ink); }
+  .code, .prose pre, .btn.primary { border: 1.5px solid; background: none; color: var(--ink); }
   .code-head, :is(.code, .prose pre) [class^="t-"] { color: inherit; }
-  .select-all { display: none; }
+  .copy { display: none; }
   /* Without its colour a sheet casts the shadow of its letters */
-  .hang, .street { filter: none; }
+  .hang { filter: none; }
   .folds details::details-content { height: auto; content-visibility: visible; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

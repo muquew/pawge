@@ -117,4 +117,9 @@ export default tseslint.config(
     files: ['apps/site/src/scripts/**/*.ts'],
     rules: { 'pawge/no-host-content-read': 'off' },
   },
+  {
+    // 官网代码块的“复制”按钮：访客自己点了才写剪贴板，从不读。宠物运行时不放行
+    files: ['apps/site/src/scripts/copy.ts', 'tools/lint-fixtures/cases/apps/site/src/scripts/copy*.ts'],
+    rules: { 'pawge/no-network': ['error', { clipboardWrite: true }] },
+  },
 );

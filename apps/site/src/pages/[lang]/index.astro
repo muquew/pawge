@@ -14,17 +14,18 @@ export function getStaticPaths() {
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
 const lead = zh
-  ? ['它住在网页上，', '大半时间安安静静。', '你逗它，它理你；', '你不逗，它也待得住。']
-  : ['It’s a small pet that lives on web pages, quiet most of the time.', 'Play with it and it plays back. Leave it be and it’s happy on its own.'];
+  ? ['Pawge 是个浏览器扩展（插件）。', '装好以后，就能把小宠物', '叫到你正在看的网页上。']
+  : ['Pawge is a browser extension that puts a small pet on the page you’re reading.'];
+const about = zh ? 'Pawge 是个免费、开源的浏览器扩展（插件）。装好以后，就能把小宠物叫到你正在看的网页上。' : 'Pawge is a free, open-source browser extension that puts a small pet on the page you’re reading.';
 ---
-<Base lang={lang} path="" title={t(lang, 'site.tagline')} description={lead.join(zh ? '' : ' ')} bodyClass="home">
+<Base lang={lang} path="" title={t(lang, 'site.tagline')} description={about} bodyClass="home">
   <div class="wash" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="container hero on-mark">
-    <h1 class="display">{zh ? <><span class="line">给网页，</span><span class="line">养只<span class="hl">宠物</span>。</span></> : <><span class="line">Keep a <span class="hl">pet</span></span> <span class="line">on your page.</span></>}</h1>
+    <h1 class="display">{zh ? <><span class="line">在网页上</span><span class="line">养只<span class="hl">宠物</span>。</span></> : <><span class="line">Keep a <span class="hl">pet</span></span> <span class="line">in your browser.</span></>}</h1>
     <div class="hero-copy">
       <p class="lead">{lead.map((line) => <><span class="phrase">{line}</span>{zh ? '' : ' '}</>)}</p>
       <a class="btn primary" href={href(lang, 'install/')}>{t(lang, 'cta.take')}</a>
-      <small>{zh ? '不要钱，代码公开。' : 'Free, and the code is open.'}</small>
+      <small>{zh ? '免费，开源。只能在电脑上装。' : 'Free and open source. Not for phones or tablets.'}</small>
       <noscript><p class="no-pets">{t(lang, 'pets.noscript')}</p></noscript>
     </div>
   </div>
@@ -32,9 +33,9 @@ const lead = zh
   <div class="window page" data-pawge-perch="preferred">
     <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="page-body">
-      <p class="page-hint">{zh ? <><b>点它一下，它会转过来看你。</b>按住拖一拖，能把它拎到别处。</> : <><b>Tap it, and it turns to look at you.</b> Hold and drag to carry it somewhere else.</>} <a class="text-link" href={href(lang, 'pets/')}>{zh ? '看看都有谁' : 'Meet the pets'}</a></p>
+      <p class="page-hint">{zh ? <><b>这一页上的宠物现在就能玩。</b>点一下，拖一拖，或者<span class="by-mouse">右键</span><span class="by-touch">长按</span>打开菜单。</> : <><b>Try the pets on this page.</b> <span class="by-mouse">Click one, drag it, or right-click it to open its menu.</span><span class="by-touch">Tap one, drag it, or press and hold it to open its menu.</span></>} <a class="text-link" href={href(lang, 'pets/')}>{zh ? '看看有哪些宠物' : 'See all the pets'}</a></p>
       <section class="moments" aria-labelledby="moments-title">
-        <h2 class="h2" id="moments-title">{zh ? <><span class="phrase">你看你的，</span><span class="phrase">它陪着你。</span></> : <><span class="phrase">You read.</span> <span class="phrase">It keeps <span class="whole">you company.</span></span></>}</h2>
+        <h2 class="h2" id="moments-title">{zh ? <><span class="phrase">宠物会睡觉，</span><span class="phrase">还会避嫌。</span></> : <><span class="phrase">Two things</span> <span class="phrase">all pets do</span></>}</h2>
         {MOMENTS.map((m) => (
           <figure class="moment" data-reveal>
             <div class="shot" data-film data-pawge-avoid><img src={`/images/moments/${m.id}-${lang}.webp`} width="480" height="300" loading="lazy" alt={m.alt[lang]} /></div>

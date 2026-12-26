@@ -1,15 +1,14 @@
 ---
 /**
- * 宠物：墙上钉着一沓求收养的告示，一只一张，一张一张翻着看（components/Notice.astro、Pager.astro，内容在 src/pets/）；
+ * 宠物：墙上钉着一沓求领养的告示，一只一张，一张一张翻着看（components/Notice.astro、Pager.astro，内容在 src/pets/）；
  * 几只都行，网页不会变长。旁边一扇窗口是样张，涂了黄的字就在上面演。
- * 看中了撕一条带走；下半页（#care）是带回家以后看的手册，在这一页的宠物身上做到了哪样，哪样就亮。
+ * 每张告示脚下一排纸条，撕一条就去安装；下半页（#care）是带回家以后看的手册，在这一页的宠物身上做到了哪样，哪样就亮。
  */
 import Base from '../../../layouts/Base.astro';
 import Handbook from '../../../components/Handbook.astro';
 import Notice from '../../../components/Notice.astro';
 import Pager from '../../../components/Pager.astro';
 import Scene from '../../../components/Scene.astro';
-import TearOff from '../../../components/TearOff.astro';
 import { PETS } from '../../../data/pets';
 import { langPaths, t, type Lang } from '../../../i18n/ui';
 
@@ -19,7 +18,7 @@ export function getStaticPaths() {
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
 ---
-<Base lang={lang} path="pets/" title={t(lang, 'nav.pets')} description={zh ? '有哪些宠物，各是什么脾气，怎么逗它们，嫌闹、找不到了怎么办。' : 'Which pets there are and what each is like, how to play with them, and what to do when they’re too lively or gone.'} bodyClass="pets">
+<Base lang={lang} path="pets/" title={t(lang, 'nav.pets')} description={zh ? '看看 Pawge 有哪些宠物，当场就能点着玩。宠物太闹、不见了、要换电脑，办法也在这里。' : 'See which pets Pawge has and try them right here. Also: what to do when a pet is too lively, goes missing, or needs to move to a new computer.'} bodyClass="pets">
   <Fragment slot="head">
     <link rel="stylesheet" href="/pets.css" />
     {/* 大字印得斑斑点点，靠它（scripts/motion.ts 等它到了才用上） */}
@@ -28,20 +27,15 @@ const zh = lang === 'zh';
   </Fragment>
   <div class="container deck">
     <header class="wall-head">
-      <h1 class="h1">{zh ? '求收养' : 'Adopt me'}</h1>
-      <p class="lead needs-js">{zh ? <><span class="phrase">涂了黄的字，</span><span class="phrase">点一下，它就演给你看。</span></> : 'Press the words marked in yellow, and the pet will show you.'}</p>
-      <p><a class="text-link" href="#care">{zh ? '已经养上了，看看怎么养' : 'How to look after yours'}</a></p>
+      <h1 class="h1">{zh ? '求领养' : <><span class="phrase">Up for</span> <span class="phrase">adoption</span></>}</h1>
+      <p class="lead needs-js">{zh ? <><span class="phrase">点告示上标黄的字，</span><span class="phrase">宠物就演给你看。</span></> : 'Press the highlighted words to see a trick.'}</p>
+      <p><a class="text-link" href="#care">{zh ? '已经装好了？看看怎么养' : 'Got a pet? See Pet care'}</a></p>
     </header>
     <div class="pad" id="pad" data-reveal>{PETS.map((pet) => <Notice pet={pet} lang={lang} />)}</div>
     {PETS.length > 1 && <p class="more needs-js" data-pawge-avoid><button type="button" class="text-link" data-next aria-controls="pad">{t(lang, 'pets.more')}</button></p>}
     <Pager lang={lang} />
     <div class="proof"><Scene lang={lang} /></div>
   </div>
-
-  <section class="container street on-mark" data-reveal aria-labelledby="take-title">
-    <div class="bill" data-pawge-avoid><h2 class="h2" id="take-title">{zh ? <><span class="phrase">看中了？</span><span class="phrase">撕一条走。</span></> : <><span class="phrase">Like one?</span> <span class="phrase">Take a strip.</span></>}</h2></div>
-    <TearOff lang={lang} />
-  </section>
 
   <Handbook lang={lang} />
   <p id="trick-status" role="status" aria-live="polite"></p>

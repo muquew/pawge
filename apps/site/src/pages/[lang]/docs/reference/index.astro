@@ -5,6 +5,7 @@ import Base from '../../../../layouts/Base.astro';
 import Paint from '../../../../components/Paint.astro';
 import RefTable from '../../../../components/RefTable.astro';
 import { DIAGNOSTICS, DIRECTOR, ERRORS, EVENTS, INSTANCE, LANDMARKS, OPTIONS } from '../../../../data/reference';
+import { SDK_PUBLISHED } from '../../../../data/sdk';
 import { href, langPaths, t, type Lang } from '../../../../i18n/ui';
 
 export function getStaticPaths() {
@@ -50,7 +51,7 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
 <pre data-pawge-material="code">…</pre>
 <div class="editor" data-pawge-ignore>…</div>`;
 ---
-<Base lang={lang} path="docs/reference/" title={t(lang, 'nav.reference')} description={zh ? '@pawge/sdk 对站长公开的全部接口。' : 'Everything @pawge/sdk exposes to site owners.'} pets="">
+<Base lang={lang} path="docs/reference/" title={t(lang, 'nav.reference')} description={(zh ? '把 Pawge 放到自己的网站上，要用的属性、选项、方法和事件都在这里查。' : 'Every attribute, option, method and event for putting Pawge on your own website.') + (SDK_PUBLISHED ? '' : zh ? 'npm 包还没发布。' : ' The npm package isn’t published yet.')} pets="">
   <div class="container doc-layout">
     <aside class="doc-side">
       <nav aria-label={onThisPage}>
@@ -60,7 +61,7 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
     </aside>
     <div class="sheet prose">
       <h1>{t(lang, 'nav.reference')}</h1>
-      <p class="lead">{zh ? <>第一次装，先看<a href={href(lang, 'install/#site')}>安装</a>。这里是全部选项和接口，要用哪个查哪个。</> : <>First time? Start with <a href={href(lang, 'install/#site')}>Install</a>. This is every option and call, to look up as you need them.</>}</p>
+      <p class="lead">{zh ? <>这里是 <code>@pawge/sdk</code> 的全部选项和接口。{!SDK_PUBLISHED && '这个包还没发布到 npm，现在还用不了。'}第一次用，先看<a href={href(lang, 'install/#site')}>怎么放到网站上</a>。</> : <>Every option and call in <code>@pawge/sdk</code>. {!SDK_PUBLISHED && 'The package isn’t on npm yet, so none of this will work until it’s published. '}First time? Start with <a href={href(lang, 'install/#site')}>how to add it to your site</a>.</>}</p>
       <details class="doc-mobile-nav">
         <summary>{onThisPage}</summary>
         <ul>{toc.map(([id, text]) => <li><a href={`#${id}`}>{text}</a></li>)}</ul>
@@ -69,16 +70,16 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
       <Integration />
 
       <h2 id="options">{title('options')}</h2>
-      <p>{zh ? <>传给 <code>createPawge(options)</code>。单标签脚本用<a href={attributes}><code>data-*</code> 属性</a>写其中的一部分。不合法的值回到默认值。</> : <>Passed to <code>createPawge(options)</code>. The script tag sets some of these through its <a href={attributes}><code>data-*</code> attributes</a>. Invalid values fall back to the default.</>}</p>
+      <p>{zh ? <>传给 <code>createPawge(options)</code>。其中一部分可以写成脚本标签的 <a href={attributes}><code>data-*</code> 属性</a>。不合法的值回到默认值。</> : <>Passed to <code>createPawge(options)</code>. The script tag sets some of these through its <a href={attributes}><code>data-*</code> attributes</a>. Invalid values fall back to the default.</>}</p>
       <RefTable lang={lang} rows={OPTIONS} caption={title('options')} showDefault />
 
       <h2 id="landmarks">{title('landmarks')}</h2>
-      <p>{zh ? '不用写代码，在 HTML 上加属性就能告诉宠物哪里可以玩、哪里请别碰。不认识的 data-pawge-* 一律忽略，开启 debug 时会告警。' : 'No code needed: add attributes to your HTML to tell pets where to play and what to leave alone. Unknown data-pawge-* attributes are ignored, with a warning in debug mode.'}</p>
+      <p>{zh ? '在 HTML 上加属性，就能告诉宠物哪里可以去、哪里别碰。不认识的 data-pawge-* 会被忽略，开了 debug 会告警。' : 'Add attributes to your HTML to tell pets where they may go and what to leave alone. Unknown data-pawge-* attributes are ignored, with a warning in debug mode.'}</p>
       <RefTable lang={lang} rows={LANDMARKS} caption={title('landmarks')} typeLabel={zh ? '取值' : 'Value'} />
       <pre><code><Paint code={landmarkExample} syntax="html" /></code></pre>
 
       <h2 id="director">{title('director')}</h2>
-      <p>{zh ? '经 ' : 'Through '}<code>pawge.director</code>{zh ? ' 编排站点向导与彩蛋。所有编排都受安全裁决约束：敏感输入聚焦或弹窗打开时，宠物不会执行。' : ' you can script site tours and easter eggs. Everything stays subject to the safety verdict: pets will not act while a sensitive field is focused or a dialog is open.'}</p>
+      <p>{zh ? '经 ' : 'Through '}<code>pawge.director</code>{zh ? ' 可以让宠物按你的安排走动、说话、表演。访客正在填敏感的输入框，或者弹窗开着的时候，宠物不会表演，castSkill 返回 false。' : ' you can have pets walk, talk and perform when you want. They won’t perform while a visitor is in a sensitive field or a dialog is open: castSkill returns false.'}</p>
       <RefTable lang={lang} rows={DIRECTOR} caption={title('director')} typeLabel={zh ? '签名' : 'Signature'} />
       <pre><code><Paint code={directorExample} syntax="typescript" /></code></pre>
 
@@ -86,7 +87,7 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
       <RefTable lang={lang} rows={INSTANCE} caption={title('instance')} typeLabel={zh ? '签名' : 'Signature'} />
 
       <h2 id="events">{title('events')}</h2>
-      <p>{zh ? '用 ' : 'Subscribe with '}<code>pawge.on(event, handler)</code>{zh ? ' 订阅；处理函数抛出的异常不会影响宠物，只记入诊断。' : '; an exception thrown by a handler never affects the pets and is only recorded in diagnostics.'}</p>
+      <p>{zh ? '用 ' : 'Subscribe with '}<code>pawge.on(event, handler)</code>{zh ? ' 订阅。处理函数抛出的异常不影响宠物，只记进诊断。' : '. An exception thrown by a handler doesn’t affect the pets; it’s only recorded in diagnostics.'}</p>
       <RefTable lang={lang} rows={EVENTS} caption={title('events')} typeLabel={zh ? '载荷' : 'Payload'} />
 
       <h2 id="diagnostics">{title('diagnostics')}</h2>
@@ -94,12 +95,14 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
       <RefTable lang={lang} rows={DIAGNOSTICS} caption={title('diagnostics')} />
 
       <h2 id="errors">{title('errors')}</h2>
-      <p>{zh ? '经 ' : 'Reported through the '}<code>error</code>{zh ? ' 事件发出。recoverable 表示宠物和页面都还好好的，你可以重试或忽略。' : ' event. recoverable means the pets and the page are fine; retry or ignore as you wish.'}</p>
+      <p>{zh ? '经 ' : 'Reported through the '}<code>error</code>{zh ? ' 事件发出。recoverable 表示可以重试，也可以不管，网页不受影响。' : ' event. recoverable means you can retry or ignore it; the page is unaffected.'}</p>
       <RefTable lang={lang} rows={ERRORS} caption={title('errors')} typeLabel={zh ? '性质' : 'Kind'} />
     </div>
   </div>
   <script>
+    import { startCopy } from '../../../../scripts/copy';
     import { followReader } from '../../../../scripts/toc';
     followReader();
+    startCopy();
   </script>
 </Base>

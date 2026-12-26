@@ -4,7 +4,7 @@
  * top of the other (`.pad` on the pets page); the pager turns them over, and which is on top is in /pets.css.
  */
 import { phrases, type SitePet } from '../data/pets';
-import type { Lang } from '../i18n/ui';
+import { href, t, type Lang } from '../i18n/ui';
 import Trick from './Trick.astro';
 
 interface Props {
@@ -12,6 +12,8 @@ interface Props {
   lang: Lang;
 }
 const { pet, lang } = Astro.props;
+/** As many strips as the widest notice has room for; a narrow one leaves the last ones out */
+const STRIPS = 11;
 ---
 <section class="notice" id={pet.id} aria-labelledby={`${pet.id}-name`}>
   <div class="hang">
@@ -24,6 +26,11 @@ const { pet, lang } = Astro.props;
         <p class="display-type seeks">{pet.seeks[lang].map((part) => <><span class="phrase">{part}</span>{lang === 'en' && ' '}</>)}</p>
         {pet.says[lang].map((line) => <p>{phrases(line).map((p) => (p.skill ? <Trick lang={lang} pet={pet} skill={p.skill} after={p.after}>{p.text}</Trick> : p.text))}</p>)}
       </div>
+      {/* One link, whichever strip is pulled; that one comes off (scripts/motion.ts) */}
+      <a class="take" href={href(lang, 'install/')}>
+        <span class="pull"><span class="by-mouse">{t(lang, 'pets.take')}</span><span class="by-touch">{t(lang, 'pets.take.touch')}</span></span>
+        <span class="strips" aria-hidden="true">{Array.from({ length: STRIPS }, () => <span class="display-type" data-tear><b>{t(lang, 'pets.strip')}</b></span>)}</span>
+      </a>
     </article>
   </div>
 </section>

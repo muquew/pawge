@@ -15,7 +15,7 @@
   const sayLost = () => {
     const status = document.getElementById('trick-status');
     if (!status) return;
-    status.textContent = document.body.dataset.lang === 'zh' ? '宠物没能过来，刷新网页再试一次。' : 'The pets couldn’t get here. Reload the page to try again.';
+    status.textContent = document.body.dataset.lang === 'zh' ? '宠物没加载出来，刷新网页再试一次。' : 'The pets didn’t load. Reload the page and try again.';
     status.setAttribute('data-shown', '');
   };
   document.addEventListener('pawge-site:lost', () => {

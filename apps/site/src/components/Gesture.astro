@@ -1,6 +1,6 @@
 ---
 /**
- * “怎么养”里的一格图解：手上怎么动、它怎么动，几笔画出来。圆片上写着“它”，不画宠物，所以来了新的也不用重画。
+ * “怎么养”里的一格图解：手上怎么动、它怎么动，几笔画出来。圆片是一张脸，不画哪一只宠物，所以来了新的也不用重画。
  * 画的是动作做完的样子；看到这一格、碰一下这一格，动作从头走一遍（scripts/motion.ts 加 data-play，动画在 site.css）。
  * 有鼠标的看见箭头，用手指的看见手指；手指没法蹭，要长按出菜单，所以“摸”有两张画
  */
@@ -27,7 +27,7 @@ const pointer = { tap: [120, 90], pet: [132, 58], poke: [120, 90], grab: [164, 7
   {id === 'double' && <g class="rings"><circle cx="100" cy="84" r="27.500" /><circle cx="100" cy="84" r="34" /></g>}
   <g class="it">
     <circle cx={at[0]} cy={at[1]} r="21" />
-    <text x={at[0]} y={at[1] + (zh ? 7 : 5)}>{zh ? '它' : 'pet'}</text>
+    <path class="face" d={`M${String(at[0] - 7)} ${String(at[1] - 6)}v5M${String(at[0] + 7)} ${String(at[1] - 6)}v5M${String(at[0] - 7)} ${String(at[1] + 6)}q7 6 14 0`} />
   </g>
   {id === 'pet' && (
     <g class="by-touch item">

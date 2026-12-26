@@ -1,23 +1,19 @@
 ---
 /**
- * 带标题栏的代码块，颜色由 build/highlight.mjs 上。不做“复制”按钮：全仓的隐私守卫禁止触碰剪贴板 API（蓝图 11.3），
- * 改为点一下就选中整段代码（user-select: all），再按复制键即可。右上角那几个字本身是按钮，只用键盘也选得中；没有脚本时它就是一句话。
+ * 带标题栏的代码块，颜色由 build/highlight.mjs 上。右上角的“复制”由 scripts/copy.ts 加上：没有脚本它也按不动，就不出现。
  * 窗口再窄，代码也是自己换行，不左右滚，所以不用 tabindex。
  */
 import Paint from './Paint.astro';
-import type { Lang } from '../i18n/ui';
 
 interface Props {
-  lang: Lang;
   label: string;
   /** 写的是什么：html、typescript、tsx、vue、svelte */
   syntax: string;
   code: string;
 }
-const { lang, label, syntax, code } = Astro.props;
-const zh = lang === 'zh';
+const { label, syntax, code } = Astro.props;
 ---
 <div class="code">
-  <div class="code-head"><span>{label}</span><button type="button" class="select-all" disabled>{zh ? '点一下即全选' : 'Select all'}</button></div>
+  <div class="code-head"><span>{label}</span></div>
   <pre><code><Paint code={code} syntax={syntax} /></code></pre>
 </div>

@@ -9,7 +9,7 @@ import { SCRIPT_KB } from '../src/data/sdk';
  * 官方站点验收（实施计划 P5.3，蓝图 9.5）：
  * 全部页面零 CSP 违规、零页面错误；axe 零严重问题；禁用 JS 时文档完整可读；
  * 宠物在严格 CSP + Trusted Types 下挂载；首访按浏览器语言跳转；站内链接都有去处；
- * 首页没有技能按钮，直接碰宠物就有反应；宠物页上涂了黄的字，点了就演；告示一张一张翻，再多网页也不变长；
+ * 首页没有技能按钮，直接碰宠物就有反应；宠物页上涂了黄的字，点了就演；告示一张一张翻，再多网页也不变长；代码都有“复制”；
  * 右键宠物只出它自己的菜单；每样东西在笔记本的窗口里看得全。
  */
 
@@ -55,11 +55,14 @@ async function watch(page: Page): Promise<Watch> {
   return { errors, csp: () => page.evaluate(() => (window as unknown as { __csp: string[] }).__csp) };
 }
 
+/** 翻着的那张纸落稳了：抄出来翻的那一份（scripts/turn.ts）已经拿掉 */
+const landed = (page: Page): Promise<void> => expect(page.locator('.flight')).toHaveCount(0);
+
 /** 把这只的告示翻到最上面，等翻稳 */
 async function turnTo(page: Page, pet: string): Promise<void> {
   await page.locator(`#pick-${pet}`).evaluate((r: HTMLInputElement) => r.click());
+  await landed(page);
   await expect(page.locator(`#${pet} .name`)).toBeVisible();
-  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished.catch(() => undefined))));
 }
 
 /** 点一个本事，点到它亮起来：宠物刚从窗口底边进来时，可能正好从按钮前面经过，那一下点中的是宠物 */
@@ -344,7 +347,10 @@ test.describe('首访语言跳转', () => {
     await swap.click();
     await expect(page).toHaveURL(/\/en\/install\/#firefox$/);
     await page.goto('/zh/pets/#care');
-    await swap.click();
+    await atRest(page);
+    // 直接用鼠标点：click() 会先把网页滚开一截，好让页头里的链接“露出来”，真的访客不会
+    const { x, y, width, height } = (await swap.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    await page.mouse.click(x + width / 2, y + height / 2);
     await expect(page).toHaveURL(/\/en\/pets\/#care$/);
     await expect(page.locator('#care-title')).toBeInViewport();
     // 回到上面翻到了另一张：跟过去的是那一张
@@ -589,7 +595,7 @@ test('打印：页头不跟着每一页，深底白字都换成白底深字，�
     await page.emulateMedia({ media: 'print', colorScheme, reducedMotion: 'reduce' });
     for (const [path, sel] of [
       ['/zh/', '.btn.primary, .privacy h2, .privacy summary, .privacy p'],
-      ['/zh/pets/', '.take'],
+      ['/zh/pets/', '.wall-head .btn, .tell p'],
       ['/zh/install/', '.btn.primary, h1, .steps li'],
       ['/zh/install/#site', '#script .code-head, #script pre code, #script pre code span'],
       ['/zh/docs/reference/', '.prose h2, .prose pre code, .prose pre code span'],
@@ -612,36 +618,98 @@ test('打印：页头不跟着每一页，深底白字都换成白底深字，�
   }
 });
 
-test('代码块：点中里面哪儿都是全选，不必点准字', async ({ page }) => {
-  for (const path of ['/zh/install/#site', '/en/install/#npm']) {
+/** 剪贴板换成一个记得住的（各家浏览器在自动测试里给不给写不一样）；`refuses`：浏览器不让写 */
+const fakeClipboard = (page: Page, refuses = false): Promise<unknown> =>
+  page.addInitScript((no) => {
+    const w = window as unknown as { __copied: string[] };
+    w.__copied = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: (text: string) => (no ? Promise.reject(new DOMException('no', 'NotAllowedError')) : Promise.resolve(void w.__copied.push(text))) },
+    });
+  }, refuses);
+const copied = (page: Page): Promise<string | undefined> => page.evaluate(() => (window as unknown as { __copied: string[] }).__copied.at(-1));
+
+test('每一块代码都有“复制”：点了，进剪贴板的正是那一块；按钮说“已复制”，过一会儿变回来', async ({ page }) => {
+  await fakeClipboard(page);
+  for (const [path, word, done] of [['/zh/install/#site', '复制', '已复制'], ['/en/install/#npm', 'Copy', 'Copied'], ['/zh/docs/reference/', '复制', '已复制'], ['/en/docs/reference/', 'Copy', 'Copied']] as const) {
+    await page.goto('about:blank');
     await page.goto(path);
-    const block = page.locator('.code pre:visible').first();
-    await block.scrollIntoViewIfNeeded();
-    const code = ((await block.textContent()) ?? '').trim();
-    const box = await block.boundingBox();
-    if (!box) throw new Error('没有代码块');
-    // 左上角的留白、第一行右边的空处
-    for (const at of [{ x: 6, y: 5 }, { x: box.width - 6, y: box.height / 2 }]) {
-      await page.evaluate(() => getSelection()?.removeAllRanges());
-      await block.click({ position: at });
-      expect((await page.evaluate(() => getSelection()?.toString() ?? '')).trim().replace(/\s+/g, ' '), path).toBe(code.replace(/\s+/g, ' '));
+    const blocks = page.locator('main pre');
+    await expect(page.locator('.copy').first()).toBeAttached();
+    // 藏着的那几份（别的框架）也有
+    const bare = await blocks.evaluateAll((all) => all.filter((pre) => (pre.closest('.code') ?? pre).querySelectorAll('.copy').length !== 1).length);
+    expect(bare, `${path} 没有“复制”的代码块`).toBe(0);
+    const block = page.locator('main pre:visible').first();
+    const code = ((await block.locator('code').textContent()) ?? '').trim();
+    const button = page.locator('.code:visible .copy, .prose pre:visible .copy').first();
+    await expect(button).toHaveText(word);
+    // 不用鼠标点：宠物可能正站在代码块上
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(button).toHaveText(done);
+    expect(await copied(page), path).toBe(code);
+    // 换了底色的那两秒，字也要看得清；浅色、深色都是
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      const done = await button.evaluate((b) => {
+        const probe = document.body.appendChild(document.createElement('i'));
+        probe.style.color = 'var(--mark-ink)';
+        const right = getComputedStyle(probe).color;
+        probe.remove();
+        return { said: b.hasAttribute('data-done'), color: getComputedStyle(b).color, right };
+      });
+      if (done.said) expect(done.color, `${path} ${colorScheme}`).toBe(done.right);
     }
-    // 再点一下、连点两下，还是整段（浏览器自己会放掉，Firefox 连点两下还只选中一小截）
-    for (const clickCount of [1, 2]) {
-      await block.click({ clickCount });
-      expect((await page.evaluate(() => getSelection()?.toString() ?? '')).trim().replace(/\s+/g, ' '), `${path} ×${String(clickCount)}`).toBe(code.replace(/\s+/g, ' '));
-    }
-    // 只用键盘也一样：Tab 停得到右上角那几个字，按下去就是
-    const button = page.locator('.code .select-all:visible');
-    await page.locator('.tabs input:checked').last().focus();
-    await page.keyboard.press('Tab');
-    await expect(button).toBeFocused();
-    for (const key of ['Enter', 'Space']) {
-      await page.evaluate(() => getSelection()?.removeAllRanges());
-      await page.keyboard.press(key);
-      expect((await page.evaluate(() => getSelection()?.toString() ?? '')).trim().replace(/\s+/g, ' '), `${path} ${key}`).toBe(code.replace(/\s+/g, ' '));
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(page.locator('.copy-status')).toHaveText(done);
+    await expect(button).toHaveText(word, { timeout: 5_000 });
+  }
+});
+
+test('装扩展的地址在网页里点不开：旁边也有“复制”，抄走的只有地址', async ({ page }) => {
+  await fakeClipboard(page);
+  for (const lang of LANGS) {
+    await page.goto(`/${lang}/install/#chromium`);
+    const addresses = page.locator('#chromium code[data-copy]');
+    expect(await addresses.count()).toBeGreaterThan(0);
+    for (const code of await addresses.all()) {
+      const button = code.locator('+ .copy');
+      const address = (await code.textContent()) ?? '';
+      await expect(button).toHaveAccessibleName(`${lang === 'zh' ? '复制' : 'Copy'} ${address}`);
+      await button.focus();
+      await page.keyboard.press('Space');
+      await expect.poll(() => copied(page)).toBe(address);
     }
   }
+  // 按钮后面的标点跟着按钮，不落到下一行开头
+  for (const width of [1280, 1024, 820, 700]) {
+    await page.setViewportSize({ width, height: 800 });
+    const alone = await page.locator('code[data-copy] + .copy:visible').evaluateAll((buttons) =>
+      buttons.filter((b) => {
+        const after = b.nextSibling;
+        if (after?.nodeType !== Node.TEXT_NODE || !after.textContent?.trim()) return false;
+        const range = document.createRange();
+        range.selectNodeContents(after);
+        return range.getBoundingClientRect().top > b.getBoundingClientRect().bottom - 4;
+      }).length,
+    );
+    expect(alone, `${String(width)} 宽`).toBe(0);
+  }
+});
+
+test('浏览器不让写剪贴板：替人选中那一块，说清楚接下来按什么', async ({ page }) => {
+  await fakeClipboard(page, true);
+  await page.goto('/zh/install/#npm');
+  const code = page.locator('main pre:visible code').first();
+  const button = page.locator('.code:visible .copy').first();
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.copy-status')).toBeVisible();
+  await expect(page.locator('.copy-status')).toContainText('Ctrl+C');
+  await expect(button).toHaveText('复制');
+  const flat = (s: string): string => s.trim().replace(/\s+/g, ' ');
+  expect(flat(await page.evaluate(() => getSelection()?.toString() ?? ''))).toBe(flat((await code.textContent()) ?? ''));
 });
 
 test('地址里带着选项：直接翻到那一份，翻到里面那层也行', async ({ page }) => {
@@ -762,7 +830,7 @@ test('宠物还没加载好就点：点的那个先亮起来，宠物到了马�
   await expect(stamp).toHaveAttribute('aria-busy', 'true');
   await expect(other).not.toHaveAttribute('aria-busy', 'true');
   letGo();
-  await expect(page.locator('#trick-status')).toHaveText('表演完成：读完盖章', { timeout: 25_000 });
+  await expect(page.locator('#trick-status')).toHaveText('演完了：读完盖章', { timeout: 25_000 });
   await expect(stamp).not.toHaveAttribute('aria-busy', 'true');
 });
 
@@ -776,13 +844,13 @@ test.describe('手机上的宠物页', () => {
     const status = page.locator('#trick-status');
     await expect(stamp).toBeEnabled({ timeout: 20_000 });
     await pressTrick(stamp);
-    await expect(status).toHaveText('开始表演：读完盖章', { timeout: 15_000 });
+    await expect(status).toHaveText('正在表演：读完盖章', { timeout: 15_000 });
     await page.waitForTimeout(700);
     await page.evaluate(() => {
       scrollBy({ top: 500, behavior: 'instant' });
     });
     await stamp.click();
-    await expect(status).toHaveText('表演完成：读完盖章', { timeout: 25_000 });
+    await expect(status).toHaveText('演完了：读完盖章', { timeout: 25_000 });
   });
 
   test('点哪几个字，要看的东西就滚进来，不被页头挡着', async ({ page }) => {
@@ -861,7 +929,7 @@ test('点了本事又接着往下读：网页不会自己滚回去', async ({ pa
   await turnTo(page, 'chameleon');
   await word.evaluate((e) => e.scrollIntoView({ behavior: 'instant', block: 'center' }));
   await word.click();
-  await expect(page.locator('#trick-status')).toHaveText(/^开始表演：/, { timeout: 25_000 });
+  await expect(page.locator('#trick-status')).toHaveText(/^正在表演：/, { timeout: 25_000 });
   await page.waitForTimeout(400);
   const y = await page.evaluate(() => {
     scrollBy({ top: 1100, behavior: 'instant' });
@@ -879,16 +947,17 @@ test('宠物没能加载：点了的字不会一直亮着，说一声该怎么�
   await word.click();
   const status = page.locator('#trick-status');
   await expect(status).toBeVisible({ timeout: 15_000 });
-  await expect(status).toHaveText('宠物没能过来，刷新网页再试一次。');
+  await expect(status).toHaveText('宠物没加载出来，刷新网页再试一次。');
   await expect(word).not.toHaveAttribute('aria-busy', 'true');
 });
 
 test('怎么养：窗口再矮，每一格要逗的宠物都有地方站，和那一格在同一屏', async ({ page }) => {
   for (const lang of ['zh', 'en']) {
     await page.goto(`/${lang}/pets/`);
-    for (const [width, height, font] of [[1280, 665], [844, 390], [390, 659], [390, 659, 'DejaVu Sans']] as const) {
+    // 正文用系统字体，各家宽窄不一：再拿一种特别宽的量一遍，字多折一行也得放得下
+    const sizes = [[1280, 665], [1366, 650], [844, 390], [390, 659]] as const;
+    for (const [width, height, font] of [...sizes, ...sizes.map((s) => [...s, 'DejaVu Sans'] as const)] as ReadonlyArray<readonly [number, number, string?]>) {
       await page.setViewportSize({ width, height });
-      // 正文用系统字体，各家宽窄不一：再拿一种特别宽的量一遍，字多折一行也得放得下
       if (font) await page.evaluate((name) => { document.documentElement.style.setProperty('--font-text', `"${name}", sans-serif`); }, font);
       const room = await page.evaluate(() => {
         const head = document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0;
@@ -922,27 +991,29 @@ test('矮窗口里样张露不全：要看的那块滚进来，再点就不再�
   expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThan(3);
 });
 
-test('撕得下来的那条：字一个接一个往下排，不叠在一起，也不偏到一边', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/zh/pets/');
-  const { boxes, strip } = await page.locator('.take').evaluate(async (take) => {
-    await document.fonts.ready;
-    const text = take.querySelector('span')?.firstChild as Text;
-    const range = document.createRange();
-    const boxes = Array.from(text.data, (_, i) => {
-      range.setStart(text, i);
-      range.setEnd(text, i + 1);
-      const r = range.getBoundingClientRect();
-      return { top: r.top, middle: r.left + r.width / 2 };
-    });
-    const r = take.getBoundingClientRect();
-    return { boxes, strip: { middle: r.left + r.width / 2, size: parseFloat(getComputedStyle(take).fontSize) } };
-  });
-  boxes.forEach((b, i) => {
-    expect(Math.abs(b.middle - strip.middle), `第 ${String(i + 1)} 个字偏了`).toBeLessThan(3);
-    const above = boxes[i - 1];
-    if (above) expect(b.top - above.top, `第 ${String(i + 1)} 个字和上一个叠着`).toBeGreaterThanOrEqual(strip.size);
-  });
+test('宠物页去安装的入口：只有一个，在告示外面；电脑上是标题下的黑按钮，手机上是告示下的一行字', async ({ page, browser, browserName }) => {
+  const shown = (p: Page) => p.locator('main a[href*="/install/"]').filter({ visible: true });
+  for (const lang of LANGS) {
+    for (const [width, height] of [[1440, 900], [1366, 650], [700, 800]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/${lang}/pets/`);
+      await expect(shown(page), `${lang} ${String(width)}×${String(height)}`).toHaveCount(1);
+      await expect(page.locator('.wall-head .btn.primary')).toBeInViewport({ ratio: 1 });
+    }
+    // 告示上只有宠物自己的话
+    await expect(page.locator('.notice a')).toHaveCount(0);
+  }
+  const phone = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true, ...(browserName === 'firefox' ? {} : { isMobile: true }) });
+  const p = await phone.newPage();
+  for (const lang of LANGS) {
+    await p.goto(`/${lang}/pets/`);
+    if (!(await p.evaluate(() => matchMedia('(hover: none)').matches))) break; // Firefox 的触屏模拟仍说有鼠标
+    await expect(shown(p)).toHaveCount(1);
+    // 和“看下一只”在同一行
+    const tops = await p.locator('.more').evaluate((m) => [...m.children].map((c) => Math.round(c.getBoundingClientRect().top)));
+    expect(new Set(tops).size, `${lang}：${tops.join('、')}`).toBe(1);
+  }
+  await phone.close();
 });
 
 test('手册：在宠物身上做到了哪样，哪一格就亮，别的不亮', async ({ page }) => {
@@ -1007,7 +1078,7 @@ test('宠物在这个网站的另一个窗口里：在这边点本事，等它�
   // 点下去，这个窗口就到了最前面；无头浏览器里两页一直都算在最前面，补上这一下
   await here.evaluate(() => window.dispatchEvent(new Event('focus')));
   await pressTrick(stamp);
-  await expect(here.locator('#trick-status')).toHaveText(/(开始表演|表演完成)：读完盖章/, { timeout: 15_000 });
+  await expect(here.locator('#trick-status')).toHaveText(/(正在表演|演完了)：读完盖章/, { timeout: 15_000 });
 });
 
 test('有一只下载不下来：别的照样在，不会一只都不剩', async ({ page }) => {
@@ -1060,15 +1131,15 @@ for (const pet of OFFICIAL_PET_NAMES) {
       await expect
         .poll(
           async () => {
-            if (/开始表演/.test((await status.textContent()) ?? '')) return true;
+            if (/正在表演/.test((await status.textContent()) ?? '')) return true;
             await button.click();
             await page.waitForTimeout(900);
-            return /开始表演/.test((await status.textContent()) ?? '');
+            return /正在表演/.test((await status.textContent()) ?? '');
           },
-          { timeout: 25_000, intervals: [600], message: `${id} 没有开始表演` },
+          { timeout: 25_000, intervals: [600], message: `${id} 没有演起来` },
         )
         .toBe(true);
-      await expect(status, `${id} 没有演完`).toHaveText(/表演完成/, { timeout: 30_000 });
+      await expect(status, `${id} 没有演完`).toHaveText(/演完了/, { timeout: 30_000 });
     }
     expect(await w.csp()).toEqual([]);
     expect(w.errors).toEqual([]);
@@ -1196,6 +1267,7 @@ test('宠物页：告示一张一张翻，翻到哪张网页都一样长；箭�
     if (i > 0) await next.click();
     await expect(top).toHaveValue(pet);
     // 读得到的只有最上面这张，等它翻完
+    await landed(page);
     for (const other of OFFICIAL_PET_NAMES) await expect(page.locator(`#${other} .tell`)).toBeVisible({ visible: other === pet });
     expect(await tall(), pet).toBe(long);
   }
@@ -1213,25 +1285,6 @@ test('宠物页：告示一张一张翻，翻到哪张网页都一样长；箭�
     await expect(top).toHaveValue(last);
     await page.waitForTimeout(300);
     expect(await page.evaluate(() => scrollY), `${String(width)}×${String(height)}`).toBe(0);
-  }
-});
-
-test('去“怎么养”：上面那条黑的整个藏在页头后面，不露一截', async ({ page }) => {
-  // 要量的是停稳以后：纸条刚贴上来时是折着的，那一下总是藏得住
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  for (const lang of LANGS) {
-    for (const [width, height] of [[1366, 650], [1024, 487], [390, 664]] as const) {
-      await page.setViewportSize({ width, height });
-      await page.goto(`/${lang}/pets/`);
-      await page.locator('main a[href$="#care"]').first().click();
-      await expect
-        .poll(() => page.evaluate(() => {
-          // 连同它 8px 的影子
-          const strip = (document.querySelector('.tear > .take')?.getBoundingClientRect().bottom ?? Infinity) + 8;
-          return strip <= (document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0);
-        }), { message: `${lang} ${String(width)}×${String(height)}` })
-        .toBe(true);
-    }
   }
 });
 
@@ -1341,6 +1394,67 @@ test.describe('手机上翻告示', () => {
     await expect(page.locator('.wall-head')).toBeInViewport({ ratio: 1 });
   });
 
+  test('纸跟着手指走：掀起来看得见下一张，拖得不够远就落回来，拖过去了才算翻；没有上一张时只掀得起一个角', async ({ page }) => {
+    await page.goto('/zh/pets/');
+    const top = page.locator('.pager input:checked');
+    const [first = '', second = ''] = OFFICIAL_PET_NAMES;
+    const finger = (type: string, clientX: number): Promise<void> =>
+      page.locator('#pad').evaluate((pad, [kind, x]) => {
+        const list = [{ identifier: 1, clientX: x, clientY: 400 }];
+        pad.dispatchEvent(Object.assign(new Event(kind, { bubbles: true, cancelable: true }), { touches: kind === 'touchend' ? [] : list, changedTouches: list }));
+      }, [type, clientX] as const);
+    /** 一点一点拖过去，停一下再松手：不是甩 */
+    const drag = async (from: number, to: number): Promise<void> => {
+      await finger('touchstart', from);
+      for (let i = 1; i <= 8; i++) {
+        await finger('touchmove', from + ((to - from) * i) / 8);
+        await page.waitForTimeout(30);
+      }
+      await page.waitForTimeout(250);
+      await finger('touchmove', to);
+    };
+    // 告示比窗口长，右下角在窗口外面。刚拖一点点，窗口里就要看得见纸弯起来
+    await drag(340, 310);
+    const bent = await page.locator('.flight > :not(.ground, .shade)').evaluateAll((bands) =>
+      bands.filter((b) => {
+        const { top, bottom, left, right } = b.getBoundingClientRect();
+        const dusk = Number.parseFloat((b.querySelector('.dusk') as HTMLElement).style.opacity || '0');
+        return (b as HTMLElement).style.visibility === 'visible' && dusk > 0 && top < innerHeight - 8 && bottom > 0 && left < innerWidth && right > 0;
+      }).length,
+    );
+    expect(bent, '手指动了，纸没动').toBeGreaterThan(0);
+    await finger('touchend', 310);
+    await landed(page);
+    await expect(top).toHaveValue(first);
+
+    await drag(340, 270);
+    await expect(page.locator('.flight')).toHaveCount(1);
+    await expect(top).toHaveValue(first);
+    await expect(page.locator(`#${second} .tell`)).toBeVisible();
+    await finger('touchend', 270);
+    await landed(page);
+    await expect(top).toHaveValue(first);
+    await expect(page.locator(`#${second} .tell`)).toBeHidden();
+    await expect(page.locator(`#${first} .tell`)).toBeVisible();
+
+    await drag(340, 120);
+    await finger('touchend', 120);
+    await expect(top).toHaveValue(second);
+    await landed(page);
+    // 再往回拖：上一张从图钉上面回来
+    await drag(60, 300);
+    await expect(top).toHaveValue(second);
+    await finger('touchend', 300);
+    await expect(top).toHaveValue(first);
+    await landed(page);
+    // 已经是第一张
+    await drag(60, 300);
+    await finger('touchend', 300);
+    await expect(top).toHaveValue(first);
+    await landed(page);
+    await expect(page.locator('.lifted')).toHaveCount(0);
+  });
+
   test('一进来就有宠物站在标题旁边，不用往下滚', async ({ page }) => {
     await openStage(page);
     for (const lang of LANGS) {
@@ -1384,6 +1498,70 @@ test.describe('手机上翻告示', () => {
   });
 });
 
+test('翻告示：看得见纸翻过去，翻完什么都不留下；连着点也不乱。减少动态效果时直接换一张', async ({ page }) => {
+  await page.goto('/zh/pets/');
+  const top = page.locator('.pager input:checked');
+  const [next, back] = [page.locator('.turn[data-turn="1"]'), page.locator('.turn[data-turn="-1"]')];
+  /** 一帧一帧看：有没有纸在翻，翻的时候网页有没有变宽。一帧 16 毫秒由这里来数：机器忙不忙，看到的都一样 */
+  const see = (press: string): Promise<{ frames: number; places: number; wide: number }> =>
+    page.evaluate(async (sel) => {
+      const seen = { frames: 0, places: new Set<string>(), wide: 0 };
+      const real = window.requestAnimationFrame.bind(window);
+      let due: FrameRequestCallback[] = [];
+      window.requestAnimationFrame = (f) => {
+        due.push(f);
+        return 0;
+      };
+      document.querySelector<HTMLElement>(sel)?.click();
+      let now = performance.now();
+      for (let i = 0; i < 94; i++) {
+        now += 16;
+        const run = due;
+        due = [];
+        for (const f of run) f(now);
+        const paper = document.querySelector<HTMLElement>('.flight > .band');
+        if (paper) {
+          seen.frames++;
+          seen.places.add(paper.style.transform);
+        }
+        seen.wide = Math.max(seen.wide, document.documentElement.scrollWidth - innerWidth);
+      }
+      // 钟拨快了，等真的时间赶上来再还回去
+      await new Promise((r) => setTimeout(r, now - performance.now()));
+      window.requestAnimationFrame = real;
+      for (const f of due) real(f);
+      return { ...seen, places: seen.places.size };
+    }, press);
+  await atRest(page);
+  const shown = await see('.turn[data-turn="1"]');
+  expect(shown.places, '纸没有动起来').toBeGreaterThan(20);
+  expect(shown.wide).toBe(0);
+  await landed(page);
+  await expect(page.locator('.lifted, .notice.open')).toHaveCount(0);
+  // 还没落稳就接着点，来来回回：最后停在哪张，露着的就是哪张
+  for (const b of [back, next, back, next, next]) await b.evaluate((e: HTMLElement) => e.click());
+  await landed(page);
+  await expect(page.locator('.lifted, .notice.open')).toHaveCount(0);
+  const now = await top.inputValue();
+  for (const pet of OFFICIAL_PET_NAMES) await expect(page.locator(`#${pet} .tell`)).toBeVisible({ visible: pet === now });
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/zh/pets/');
+  expect((await see('.turn[data-turn="1"]')).frames).toBe(0);
+  await expect(top).not.toHaveValue(OFFICIAL_PET_NAMES[0] ?? '');
+});
+
+test('鼠标指着“下一张”，右下角先翘起来；移开就放下', async ({ page }) => {
+  await page.goto('/zh/pets/');
+  const next = page.locator('.turn[data-turn="1"]');
+  await next.dispatchEvent('pointerenter', { pointerType: 'mouse' });
+  await expect(page.locator('.flight')).toHaveCount(1);
+  await expect(page.locator('.pager input:checked')).toHaveValue(OFFICIAL_PET_NAMES[0] ?? '');
+  await next.dispatchEvent('pointerleave', { pointerType: 'mouse' });
+  await landed(page);
+  await expect(page.locator('.lifted, .notice.open')).toHaveCount(0);
+});
+
 for (const lang of LANGS) {
   test(`${lang}：每样东西在笔记本的窗口里都看得全，不用一边滚一边看`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -1392,8 +1570,8 @@ for (const lang of LANGS) {
       const big: string[] = [];
       for (const [path, what] of [
         ['', ['.hero', '.page', '.privacy > .container']],
-        ['pets/', ['.deck', '.street', '.leaflets']],
-        ['install/', ['.places', '#chromium', '.call', '.ext-shot']],
+        ['pets/', ['.deck', '.leaflets']],
+        ['install/', ['.places', '#chromium', '.call .steps', '.ext-shot']],
         ['install/#site', ['#script .code']],
       ] as const) {
         await page.goto('about:blank');
@@ -1643,7 +1821,7 @@ test('菜单里“暂时隐藏”之后，点一个本事把宠物叫回来接�
   await expect.poll(() => petHidden(page)).toBe(true);
   await page.locator('button.trick[data-skill="stamp"]').click();
   await expect.poll(() => petHidden(page)).toBe(false);
-  await expect(page.locator('#trick-status')).toHaveText(/开始表演|表演完成/, { timeout: 15_000 });
+  await expect(page.locator('#trick-status')).toHaveText(/正在表演|演完了/, { timeout: 15_000 });
   expect(w.errors).toEqual([]);
 });
 

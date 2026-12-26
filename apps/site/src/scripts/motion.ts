@@ -108,20 +108,6 @@ function showFilms(): void {
   }
 }
 
-/** The strip comes off in the hand as the page changes: only the one that was pressed, and only then */
-function tearOff(): void {
-  document.addEventListener('click', (e) => {
-    // Into a new tab: this page stays, and so does the strip
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-    const strip = e.target instanceof Element ? e.target.closest('[data-tear]') : null;
-    strip?.setAttribute('data-tear', 'off');
-  });
-  // Back again through the browser's memory: it hangs there as before
-  window.addEventListener('pageshow', () => {
-    for (const strip of document.querySelectorAll('[data-tear]')) strip.setAttribute('data-tear', '');
-  });
-}
-
 /** Large letters are printed through a picture of specks. A mask that isn't there yet, or never comes, would hide them: it is put on when it has arrived */
 function inkLetters(): void {
   const href = document.querySelector<HTMLLinkElement>('link[data-ink]')?.href;
@@ -137,5 +123,4 @@ export function startMotion(): void {
   arriveInView();
   playInTurn();
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) showFilms();
-  tearOff();
 }

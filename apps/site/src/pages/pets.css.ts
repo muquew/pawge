@@ -15,17 +15,17 @@ const posters = PETS.flatMap((p, i) => [
 ]);
 
 /**
- * Chosen: the i-th. Those before it have been turned up over the pin, those after it wait underneath, an edge or two of
- * them showing. How they get there is in site.css (.notice); browsers without :has() show them all, one after the other.
+ * Chosen: the i-th. Those before it are gone over the pin, those after it wait underneath, an edge or two of them showing.
+ * The sight of it is scripts/turn.ts; browsers without :has() show them all, one after the other.
  */
 const turns = PETS.flatMap((p, i) => {
   const chosen = `.deck:has(#pick-${p.id}:checked)`;
   return [
     `${chosen} { --stage: ${p.poster.top}; }`,
     `${chosen} .specimen:not([data-of="${p.id}"]) { visibility: hidden; }`,
-    ...(i > 0 ? [`${chosen} .notice:nth-child(-n + ${String(i)}) { --turn: perspective(1800px) rotateX(90deg); --turn-ease: var(--lift-off); --sheet: hidden; --sheet-goes: var(--turn-time); }`] : []),
-    `${chosen} .notice:nth-child(n + ${String(i + 2)}) { --words: hidden; --bare: visible; --words-go: var(--turn-time); }`,
-    `${chosen} .notice:nth-child(n + ${String(i + 4)}) { --sheet: hidden; --sheet-goes: var(--turn-time); }`,
+    ...(i > 0 ? [`${chosen} .notice:nth-child(-n + ${String(i)}) { --sheet: hidden; }`] : []),
+    `${chosen} .notice:nth-child(n + ${String(i + 2)}) { --words: hidden; --bare: visible; }`,
+    `${chosen} .notice:nth-child(n + ${String(i + 4)}) { --sheet: hidden; }`,
   ];
 });
 

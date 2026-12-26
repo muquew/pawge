@@ -9,8 +9,8 @@ export const BASE_CSS = `
 .pawge-sandbox-proxies, .pawge-slot, .pawge-target-layer { position: absolute; inset: 0; pointer-events: none; }
 .pawge-slot > canvas { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }
 .pawge-target-layer[data-active] { pointer-events: auto; cursor: crosshair; }
-.pawge-target { position: absolute; box-sizing: border-box; border-radius: 6px; outline: 2px dashed rgba(22, 19, 15, 0.6); outline-offset: 3px; background: rgba(255, 225, 74, 0.1); }
-.pawge-target[data-ok="false"] { outline: none; background: none; cursor: not-allowed; }
+.pawge-target { position: absolute; box-sizing: border-box; border-radius: 6px; outline: 2px dashed rgba(22, 19, 15, 0.6); outline-offset: 3px; background: rgba(255, 225, 74, 0.1); box-shadow: 0 0 0 5px rgba(255, 253, 248, 0.45); }
+.pawge-target[data-ok="false"] { outline: none; background: none; box-shadow: none; cursor: not-allowed; }
 .pawge-target[data-ok="true"]:hover, .pawge-target[data-current] { outline: 2.5px solid #16130f; background: rgba(255, 225, 74, 0.32); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.8); }
 .pawge-target[data-current][data-ok="false"] { outline-color: rgba(128, 128, 128, 0.8); background: rgba(128, 128, 128, 0.12); }
 .pawge-chrome-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }

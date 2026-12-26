@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import { defaultClientConditions, defaultServerConditions } from 'vite';
-import { styleToClass, theme } from './build/highlight.mjs';
+import { csp, styleToClass, theme } from './build/highlight.mjs';
 
 /**
  * 官方站点（蓝图 9.5）：纯静态输出。严格 CSP 下不允许任何内联脚本与样式，
@@ -80,7 +80,7 @@ export default defineConfig({
   base: BASE,
   trailingSlash: 'always',
   build: { format: 'directory', inlineStylesheets: 'never', assets: 'assets' },
-  markdown: { shikiConfig: { theme, transformers: [styleToClass] } },
+  markdown: { shikiConfig: { theme, langs: [csp], transformers: [styleToClass] } },
   integrations: [focusablePre(), rebase(BASE)],
   devToolbar: { enabled: false },
   vite: {

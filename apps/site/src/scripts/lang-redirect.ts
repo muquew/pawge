@@ -21,7 +21,10 @@ export function redirectByLanguage(): void {
   location.replace(`${import.meta.env.BASE_URL}${preferredLang(navigator.languages.length > 0 ? navigator.languages : [navigator.language], stored)}/`);
 }
 
-/** 访客在这一页的哪儿，两种语言通用的地址：正看着带进来的 #（那一节，不是某一个选项）就还是它，不然是手动选过的那一项（scripts/tabs.ts、deck.ts） */
+/**
+ * 访客在这一页的哪儿，两种语言通用的地址：正看着带进来的 #（那一节，不是某一个选项）就还是它；不然是滚到的那一节
+ * （两种语言里 id 一样）；还没往下看，就是手动选过的那一项（scripts/tabs.ts、deck.ts）
+ */
 function whereabouts(): string {
   const radios = [...document.querySelectorAll<HTMLInputElement>('.pick input[type="radio"]')];
   const { hash } = location;
@@ -31,6 +34,9 @@ function whereabouts(): string {
     const at = section.getBoundingClientRect();
     if (at.top < innerHeight && at.bottom > 0) return hash;
   }
+  const options = new Set(radios.map((r) => r.value));
+  const read = [...document.querySelectorAll('main :is(section, h2)[id]')].filter((el) => !options.has(el.id) && !el.closest('.notice') && el.getClientRects().length > 0 && el.getBoundingClientRect().top < innerHeight / 2).at(-1);
+  if (read && scrollY > 0) return read.id;
   // 藏着的那一份里也有选中的，不算；原本就选着的不用说
   return radios.filter((r) => r.checked && !r.defaultChecked && r.getClientRects().length > 0).at(-1)?.value ?? '';
 }

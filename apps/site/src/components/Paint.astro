@@ -1,0 +1,15 @@
+---
+/** 上了颜色的代码（build/highlight.mjs），放在 <pre><code> 里用 */
+import { highlight } from '../../build/highlight.mjs';
+
+interface Props {
+  code: string;
+  /** 写的是什么：html、typescript、tsx、vue、svelte */
+  syntax: string;
+}
+const { code, syntax } = Astro.props;
+---
+{highlight(code, syntax).map(({ whole, parts }) => {
+  const pieces = parts.map(({ text, kind }) => (kind ? <span class={kind}>{text}</span> : text));
+  return whole ? <span class="whole">{pieces}</span> : pieces;
+})}

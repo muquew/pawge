@@ -3,7 +3,7 @@
  * 带标题栏的代码块，颜色由 build/highlight.mjs 上。不做“复制”按钮：全仓的隐私守卫禁止触碰剪贴板 API（蓝图 11.3），
  * 改为点一下就选中整段代码（user-select: all），再按复制键即可。
  */
-import { highlight } from '../../build/highlight.mjs';
+import Paint from './Paint.astro';
 import type { Lang } from '../i18n/ui';
 
 interface Props {
@@ -18,8 +18,5 @@ const zh = lang === 'zh';
 ---
 <div class="code">
   <div class="code-head"><span>{label}</span><span>{zh ? '点一下即全选' : 'Click to select'}</span></div>
-  <pre tabindex="0"><code>{highlight(code, syntax).map(({ whole, parts }) => {
-    const pieces = parts.map(({ text, kind }) => (kind ? <span class={kind}>{text}</span> : text));
-    return whole ? <span class="whole">{pieces}</span> : pieces;
-  })}</code></pre>
+  <pre tabindex="0"><code><Paint code={code} syntax={syntax} /></code></pre>
 </div>

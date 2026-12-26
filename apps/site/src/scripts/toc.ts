@@ -16,4 +16,9 @@ export function followReader(): void {
   document.addEventListener('scroll', update, { passive: true });
   window.addEventListener('resize', update, { passive: true });
   update();
+  // On a phone the list lies over the page: choosing from it, or tapping beside it, puts it away
+  const list = document.querySelector<HTMLDetailsElement>('.doc-mobile-nav');
+  document.addEventListener('click', ({ target }) => {
+    if (list?.open === true && target instanceof Element && (target.closest('a') || !list.contains(target))) list.open = false;
+  });
 }

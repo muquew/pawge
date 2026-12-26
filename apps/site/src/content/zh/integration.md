@@ -69,7 +69,7 @@ Pawge 运行时不使用 `innerHTML`、`eval` 或任何字符串注入，在启�
 
 本站就在下面这条策略下运行：
 
-```text
+```csp
 default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self';
 object-src 'none'; base-uri 'none'; form-action 'none';
 require-trusted-types-for 'script'; trusted-types 'none'

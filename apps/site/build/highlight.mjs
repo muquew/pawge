@@ -49,6 +49,18 @@ export const styleToClass = {
   },
 };
 
+/** 内容安全策略：指令名和带引号的来源。Shiki 没有现成的。 @type {import('shiki').LanguageRegistration} */
+export const csp = {
+  name: 'csp',
+  scopeName: 'source.csp',
+  repository: {},
+  patterns: [
+    { match: "'[^']*'", name: 'string.quoted.single.csp' },
+    { match: '\\b[a-z]+(?:-[a-z]+)+\\b', name: 'keyword.other.directive.csp' },
+    { match: ';', name: 'punctuation.terminator.csp' },
+  ],
+};
+
 const highlighter = await createHighlighter({ themes: [theme], langs: ['html', 'typescript', 'tsx', 'vue', 'svelte'] });
 
 /**

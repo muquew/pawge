@@ -105,10 +105,13 @@ h1, h2, h3, h4 { margin: 0; color: var(--ink); font-weight: 700; text-wrap: bala
 p { margin: 0; }
 p, li, td, .places label > span { text-wrap: pretty; }
 code { font-family: var(--mono); font-size: 0.88em; }
-:not(pre) > code { padding: 0.1em 0.38em; border-radius: 6px; background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); overflow-wrap: anywhere; }
+:not(pre) > code { padding: 0.1em 0.38em; border-radius: 6px; background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 pre { margin: 0; }
 hr { border: 0; border-top: 1px solid var(--rule); margin: 56px 0; }
-::selection { background: var(--mark); color: var(--mark-ink); }
+/* A shade short of solid: Safari makes a solid one half transparent */
+::selection { background: color-mix(in srgb, var(--mark) 99%, transparent); color: var(--mark-ink); }
+/* Yellow on yellow is no selection */
+.on-mark ::selection { background: color-mix(in srgb, var(--mark-ink) 99%, transparent); color: var(--mark); }
 
 /* A sheet that swings on its pin may reach past the edge of a phone for a moment: nothing to scroll to */
 main { flex: 1 0 auto; overflow-x: clip; }
@@ -139,13 +142,14 @@ main:focus { outline: none; }
 .fine { margin-top: 14px; font-size: 15px; color: var(--ink-3); }
 .fine + .fine { margin-top: 6px; }
 .fine a { color: var(--ink-2); }
+@media (pointer: coarse) { .fine a { display: inline-block; padding: 12px 0; margin-block: -12px; } .site-nav a { padding-block: 14px; } }
 /* A heading that wraps breaks between its phrases, never inside a word */
 .phrase { display: inline-block; }
 
 /* ───────── grounds ───────── */
 /* Black on highlighter yellow, by day and by night: printed paper keeps its colours when the light goes */
 .on-mark { --ground: var(--mark); --wall-shade: #f0c722; --paper: #ffffff; --paper-2: #f4f3f0; --ink: #16130f; --ink-2: #2f2a24; --ink-3: #48423b; --rule: #d9bd32; --rule-2: #8a7517; --lift-ink: #16130f; --focus: #2a5bff; color: var(--ink); }
-.on-night { --ground: #16130f; --paper: #16130f; --paper-2: #24201b; --ink: #f6f3ee; --ink-2: #d2cbbf; --ink-3: #a8a194; --rule: #45403a; --rule-2: #6a635a; --focus: #8aa8ff; color: var(--ink); }
+.on-night { --ground: #16130f; --paper: #16130f; --paper-2: #24201b; --ink: #f6f3ee; --edge: 3px solid var(--ink); --ink-2: #d2cbbf; --ink-3: #a8a194; --rule: #45403a; --rule-2: #6a635a; --focus: #8aa8ff; color: var(--ink); }
 
 /* ───────── buttons ───────── */
 .btn {
@@ -193,13 +197,13 @@ button.text-link { padding: 0; border: 0; background: none; text-decoration: und
 .lang-switch:hover, .gh-link:hover { color: var(--ink); background: var(--wall-shade); }
 .gh-link svg { width: 20px; height: 20px; fill: currentColor; }
 .mobile-menu { display: none; position: relative; }
-.mobile-menu summary { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 999px; list-style: none; cursor: pointer; }
+.mobile-menu summary { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; list-style: none; cursor: pointer; }
 .mobile-menu summary::-webkit-details-marker { display: none; }
 .burger { display: grid; gap: 6px; width: 20px; }
 .burger i { display: block; height: 2px; border-radius: 2px; background: var(--ink); }
 .mobile-nav { position: absolute; right: 0; top: 50px; z-index: 1; min-width: 220px; padding: 8px; border-radius: var(--radius); background: var(--paper); box-shadow: var(--lift-1); }
 .mobile-nav ul { margin: 0; padding: 0; list-style: none; }
-.mobile-nav a { display: block; padding: 11px 14px; border-radius: 10px; color: var(--ink); font: 600 16px/1.2 var(--font-ui); text-decoration: none; }
+.mobile-nav a { display: block; padding: 13px 14px; border-radius: 10px; color: var(--ink); font: 600 16px/1.2 var(--font-ui); text-decoration: none; }
 .mobile-nav a:is(:hover, [aria-current="page"]) { background: var(--paper-2); }
 @media (max-width: 900px) {
   .site-nav, .header-actions > .lang-switch, .header-actions > .gh-link { display: none; }
@@ -231,11 +235,13 @@ button.text-link { padding: 0; border: 0; background: none; text-decoration: und
   .pick:has([value="vue"]:checked) > [data-for="vue"],
   .pick:has([value="svelte"]:checked) > [data-for="svelte"] { display: block; }
 }
-@media (max-width: 760px) { .tabs span { padding: 9px 13px; } }
+@media (max-width: 760px) { .tabs span { padding: 12px 13px; } }
 
 /* Two columns of short text: what you do, what happens */
-.pairs { width: 100%; border-collapse: collapse; border-top: 1px solid var(--rule-2); }
+.pairs { width: 100%; border-collapse: collapse; }
 .pairs :is(th, td) { padding: 13px 0; border-bottom: 1px solid var(--rule); font-size: 16px; line-height: 1.6; text-align: left; vertical-align: top; }
+/* On the cells, not the table: Safari drew it over the first column only */
+.pairs tr:first-child :is(th, td) { border-top: 1px solid var(--rule-2); }
 .pairs th { width: 40%; padding-right: 24px; font-weight: 650; word-break: auto-phrase; }
 .pairs td { color: var(--ink-2); }
 
@@ -608,6 +614,8 @@ details > summary { cursor: pointer; }
 .places svg { grid-row: 1 / 3; align-self: center; width: 100%; height: auto; fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .places svg :is(.sheet-of, .dot) { fill: var(--paper); }
 .places svg .lit { fill: var(--mark); }
+/* What is drawn on the yellow stays black at night */
+.places svg .lit ~ path { stroke: var(--mark-ink); }
 .places i { font-style: normal; }
 .places b { align-self: end; margin-bottom: 4px; color: var(--ink); font-size: clamp(20px, 1.8vw, 25px); line-height: 1.35; }
 /* The chosen one is marked and lifted off the wall; which one shows without colour too: its dot is filled */
@@ -664,15 +672,14 @@ details > summary { cursor: pointer; }
 }
 @media (max-width: 760px) {
   .places { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .places legend { font-size: 15vw; }
+  .places legend { font-size: min(15vw, 24svh); }
   .places label > span { grid-template-columns: 76px minmax(0, 1fr); column-gap: 16px; padding: 16px 16px 18px; font-size: 15.5px; }
   .panel .sheet { padding: 22px 18px 26px; }
   .steps li { grid-template-columns: 46px minmax(0, 1fr); }
   .steps .num { font-size: 46px; }
   .get .btn { width: 100%; }
-  /* Sideways if need be: broken inside the address it looked wrong */
-  #site .code pre { white-space: pre; font-size: 13.5px; }
-  #site .code code { width: max-content; }
+  #site .code pre { font-size: 13.5px; }
+  #site .code code { padding-inline: 16px; }
 }
 /* A phone can't install it: say so, and leave out the download */
 @media (hover: none) and (pointer: coarse) {
@@ -691,15 +698,18 @@ details > summary { cursor: pointer; }
 /* The marker runs down the list along with the reader (scripts/toc.ts) */
 .doc-side a { background: linear-gradient(var(--mark), var(--mark)) 0 0 / 0 100% no-repeat; transition: background-size 0.3s var(--ease); }
 .doc-side a[aria-current] { background-size: 100% 100%; color: var(--mark-ink); font-weight: 700; }
-.doc-mobile-nav { display: none; margin-bottom: 28px; border: 2px solid var(--ink); border-radius: var(--radius); }
+/* Goes along while you read: dozens of phone screens lie between the first section and the last. Its list lies over the page */
+.doc-mobile-nav { display: none; position: sticky; z-index: 5; top: calc(var(--covered, var(--header-h)) + 6px); margin-bottom: 28px; border: 2px solid var(--ink); border-radius: var(--radius); background: var(--paper); }
+.doc-mobile-nav[open] { border-radius: var(--radius) var(--radius) 0 0; }
 .doc-mobile-nav summary { padding: 14px 18px; font: 650 15.5px/1 var(--font-ui); cursor: pointer; }
-.doc-mobile-nav ul { margin: 0; padding: 0 10px 12px; list-style: none; }
+.doc-mobile-nav ul { position: absolute; inset: 100% -2px auto; max-height: calc(100vh - var(--covered, var(--header-h)) - 72px); max-height: calc(100dvh - var(--covered, var(--header-h)) - 72px); margin: 0; padding: 0 10px 12px; overflow-y: auto; overscroll-behavior: contain; border: 2px solid var(--ink); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); background: var(--paper); list-style: none; }
 .doc-mobile-nav li { margin: 0; }
-.doc-mobile-nav a { display: block; padding: 8px; color: var(--ink); text-decoration: none; }
+.doc-mobile-nav a { display: block; padding: 10px 8px; color: var(--ink); text-decoration: none; }
 @media (max-width: 960px) {
   .doc-layout { grid-template-columns: minmax(0, 1fr); }
   .doc-side { display: none; }
   .doc-mobile-nav { display: block; }
+  .prose :is(h2, h3)[id] { scroll-margin-top: 60px; }
 }
 
 .prose { min-width: 0; }
@@ -797,6 +807,7 @@ details > summary { cursor: pointer; }
 .lost h1 { font: 400 clamp(38px, 6vw, 68px)/1.1 var(--font-display); }
 .lost h2 { margin-top: 26px; font: 700 20px/1.4 var(--font-text); }
 .lost p { margin-top: 8px; color: var(--ink-2); }
+.lost a { display: inline-block; padding: 12px 0; margin-block: -12px; }
 @media (max-width: 760px) { .lost .sheet { grid-template-columns: minmax(0, 1fr); } .lost img { width: 110px; } }
 
 /* ───────── high contrast (Windows) ───────── */
@@ -842,6 +853,10 @@ details > summary { cursor: pointer; }
   .hang:hover .poster { transform: none; }
   .tell { transition: transform 0.5s var(--ease), visibility 0s var(--words-go, 0s); }
   .hang:hover .tell { transform: none; }
+  /* What moves away from under a pointer resting on its edge would come back, and move away again: pointed at, each reaches a little further */
+  .hang:hover::before, .tear i:hover::before, .take:hover::before { content: ""; position: absolute; z-index: -1; inset: -16px; }
+  /* Not sideways: the next strip is there */
+  .tear i:hover::before { inset-inline: 0; }
   .bill { animation: slide 0.6s var(--ease) backwards; }
   .tear > * { animation: flutter 0.9s 0.3s backwards; transition: transform 0.9s linear(0, 1.5 22%, 0.72 42%, 1.16 62%, 0.93 80%, 1); }
   .tear > :nth-child(3n + 1) { animation-delay: 0.38s; }
@@ -889,7 +904,7 @@ details > summary { cursor: pointer; }
   [data-reveal="off"], [data-reveal="off"] * { animation: none !important; }
 
   .folds { interpolate-size: allow-keywords; }
-  .folds details::details-content { height: 0; overflow: clip; transition: height 0.32s var(--ease), content-visibility 0.32s allow-discrete; }
+  .folds details::details-content { display: flow-root; height: 0; overflow: clip; transition: height 0.32s var(--ease), content-visibility 0.32s allow-discrete; }
   .folds details[open]::details-content { height: auto; }
 }
 @keyframes peel { to { transform: translate(4vw, -112vh) rotate(5deg); } }

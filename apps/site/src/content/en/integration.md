@@ -69,7 +69,7 @@ The Pawge runtime never uses `innerHTML`, `eval` or any string injection, so it 
 
 This site runs under the policy below:
 
-```text
+```csp
 default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self';
 object-src 'none'; base-uri 'none'; form-action 'none';
 require-trusted-types-for 'script'; trusted-types 'none'

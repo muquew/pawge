@@ -82,8 +82,8 @@ export function startTricks(): void {
     window.clearTimeout(notice);
     if (shown) notice = window.setTimeout(() => status.removeAttribute('data-shown'), NOTICE_MS);
   };
-  // Playing with the pointer needs a pointer: on a touch screen those words are only words
-  if (window.matchMedia('(hover: none)').matches) for (const b of document.querySelectorAll('button.trick[data-pointer]')) b.replaceWith(...b.childNodes);
+  // Playing with the pointer needs a pointer: where there is none, nothing is said about one
+  if (window.matchMedia('(hover: none)').matches) for (const b of document.querySelectorAll('button.trick[data-pointer]')) b.closest('p')?.remove();
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('button.trick')];
 
   void whenSitePawge().then((inst) => {

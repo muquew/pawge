@@ -2,3 +2,5 @@
    a pet perform are plain words */
 main .trick { background: none; font-weight: inherit; color: inherit; }
 main .needs-js { display: none; }
+/* Nothing tells what is in sight, so entrances would play where nobody looks */
+main * { animation: none !important; }

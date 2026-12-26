@@ -1126,6 +1126,23 @@ test('右键宠物，用鼠标点菜单：子菜单打得开、不盖住这一�
   expect(await menu.box('.pawge-menuitem')).toBeNull();
 });
 
+test('只用键盘也打得开宠物的菜单：Alt+M，方向键挑，Esc 收起来，焦点回到原来的地方', async ({ page }) => {
+  await openStage(page);
+  await page.goto('/zh/pets/');
+  await expect.poll(async () => (await petPoint(page)) !== null, { timeout: 15_000 }).toBe(true);
+  const focused = (): Promise<string> =>
+    page.evaluate(() => (window as unknown as { __stage: ShadowRoot }).__stage.activeElement?.textContent ?? '');
+  const link = page.locator('.site-header a.lang-switch');
+  await link.focus();
+  await page.keyboard.press('Alt+KeyM');
+  await expect.poll(focused).toContain('摸摸');
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(focused).not.toContain('摸摸');
+  await page.keyboard.press('Escape');
+  await expect.poll(focused).toBe('');
+  await expect(link).toBeFocused();
+});
+
 test('斜着移向子菜单里的条目：路过这一层别的条目，子菜单不关、不换，点中的还是它', async ({ page }) => {
   const menu = await openPetMenu(page);
   for (const label of ['设置', '活跃度']) {

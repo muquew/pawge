@@ -81,7 +81,7 @@ const calm = zh
   <div class="sheets">
     <div class="sheet" data-reveal>
       <h3>{zh ? '让它安静点' : 'Calm it down'}</h3>
-      <p>{zh ? '右键点它，手机上长按，打开菜单。点“叫过来”，它就过来；点“技能”，挑一招看它演。下面这些，大多也在菜单里。' : 'Right-click it, or press and hold on a phone, and its menu opens. “Come here” calls it over, and “Skills” lets you pick a trick. Most of these are in there too.'}</p>
+      <p>{zh ? <>右键点它，手机上长按，打开菜单。<span class="by-mouse needs-js">用键盘的，在这个网站上按 Alt+M，Mac 上是 Option+M。</span>点“叫过来”，它就过来；点“技能”，挑一招看它演。下面这些，大多也在菜单里。</> : <>Right-click it, or press and hold on a phone, and its menu opens. <span class="by-mouse needs-js">On this site, Alt+M opens it from the keyboard (Option+M on a Mac). </span>“Come here” calls it over, and “Skills” lets you pick a trick. Most of these are in there too.</>}</p>
       <dl>
         {calm.map(([want, how]) => <div><dt>{want}</dt><dd>{how}</dd></div>)}
       </dl>

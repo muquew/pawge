@@ -954,9 +954,10 @@ test('宠物没能加载：点了的字不会一直亮着，说一声该怎么�
 test('怎么养：窗口再矮，每一格要逗的宠物都有地方站，和那一格在同一屏', async ({ page }) => {
   for (const lang of ['zh', 'en']) {
     await page.goto(`/${lang}/pets/`);
-    for (const [width, height, font] of [[1280, 665], [844, 390], [390, 659], [390, 659, 'DejaVu Sans']] as const) {
+    // 正文用系统字体，各家宽窄不一：再拿一种特别宽的量一遍，字多折一行也得放得下
+    const sizes = [[1280, 665], [1366, 650], [844, 390], [390, 659]] as const;
+    for (const [width, height, font] of [...sizes, ...sizes.map((s) => [...s, 'DejaVu Sans'] as const)] as ReadonlyArray<readonly [number, number, string?]>) {
       await page.setViewportSize({ width, height });
-      // 正文用系统字体，各家宽窄不一：再拿一种特别宽的量一遍，字多折一行也得放得下
       if (font) await page.evaluate((name) => { document.documentElement.style.setProperty('--font-text', `"${name}", sans-serif`); }, font);
       const room = await page.evaluate(() => {
         const head = document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0;

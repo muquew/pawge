@@ -584,6 +584,8 @@ details > summary { cursor: pointer; }
 .cell[data-done] .stamp { visibility: visible; }
 /* What your hand does and what it does, in a few lines; the disc says “it”, so the drawings go for any pet */
 .gesture { display: block; width: 100%; max-height: 132px; fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+/* In a laptop's low window both rows, and the pet above them, still fit with a system font as wide as they come */
+@media (min-width: 901px) and (max-height: 700px) { .gesture { max-height: 108px; } }
 .gesture text { fill: var(--ink); stroke: none; font: 700 20px/1 var(--font-text); text-anchor: middle; }
 :lang(en) .gesture text { font-size: 14px; }
 .gesture :is(.it circle, .pointer, .item rect) { fill: var(--paper); }
@@ -685,7 +687,7 @@ details > summary { cursor: pointer; }
 }
 /* A phone lying down has two of them side by side: the drawing goes beside its words */
 @media (max-height: 560px) and (min-width: 640px) and (max-width: 900px) {
-  .cell:not(.title) { display: grid; grid-template-columns: 108px minmax(0, 1fr); align-content: center; align-items: center; column-gap: 16px; }
+  .cell:not(.title) { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-content: center; align-items: center; column-gap: 12px; }
   .cell .stamp { right: auto; left: 10px; top: 8px; padding: 4px 7px 2px; border-width: 2px; background: var(--mark); font-size: 18px; rotate: -18deg; }
 }
 

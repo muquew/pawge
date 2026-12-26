@@ -68,6 +68,14 @@ describe('文档与界面文案', () => {
       expect(count('en'), file).toBe(count('zh'));
     }
   });
+  it('每一小节都写明了 id，两种语言一样：换了语言还找得到正在看的那一节', () => {
+    const ids = (lang: string, file: string): string[] =>
+      [...readFileSync(path(`../src/content/${lang}/${file}`), 'utf8').matchAll(/^## (.+)$/gm)].map(([, title = '']) => /\{#([a-z][a-z-]*)\}$/.exec(title)?.[1] ?? `没写 id：${title}`);
+    for (const file of readdirSync(path('../src/content/zh/'))) {
+      expect(ids('zh', file).filter((id) => id.startsWith('没写')), file).toEqual([]);
+      expect(ids('en', file), file).toEqual(ids('zh', file));
+    }
+  });
   it('中英文界面文案键完全一致', () => {
     expect(Object.keys(UI_MESSAGES.en).sort()).toEqual(Object.keys(UI_MESSAGES.zh).sort());
   });

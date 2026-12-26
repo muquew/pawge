@@ -1,4 +1,4 @@
-## Script tag attributes
+## Script tag attributes {#script-tag-attributes}
 
 On the `<script>` tag each name starts with `data-`; on a `<pawge-companion>` element, write it without. Invalid values fall back to the defaults, and unknown pet names are ignored.
 
@@ -22,7 +22,7 @@ On the `<script>` tag each name starts with `data-`; on a `<pawge-companion>` el
 
 Once mounted, `window.Pawge.instance` gives you the instance, and `window.Pawge.ready` resolves when the pets are in place.
 
-## Framework components and the Web Component
+## Framework components and the Web Component {#framework-components-and-the-web-component}
 
 All framework components and `<pawge-companion>` elements on a page share one instance: the first one’s options win, and it unmounts when the last one leaves. The components render no DOM of their own.
 
@@ -47,11 +47,11 @@ definePawgeCompanion();
 
 The element dispatches `pawge-ready` and `pawge-unknown-pets` events, and `element.pawge` returns the instance.
 
-## Server-side rendering
+## Server-side rendering {#server-side-rendering}
 
 No package touches `window` or `document` at module top level, so every import is safe in Node and edge runtimes. Only `mount()` uses browser APIs, and the framework components call it only when mounting on the client; server-rendered output is empty.
 
-## Where memory is kept
+## Where memory is kept {#where-memory-is-kept}
 
 Each pet keeps one versioned numeric summary, under keys starting `pawge:v1:`, in the visitor’s own browser: IndexedDB first, then `localStorage`, and memory only if neither is available. Each site has its own; sites sharing an origin can separate theirs with `storageNamespace`.
 
@@ -63,7 +63,7 @@ await pawge.clearMemory();                          // no id clears every pet
 
 When a visitor brings the Pawge extension along, the pets on your site come first and the extension steps aside. To keep the extension’s pets off your site too, add `<meta name="pawge" content="off">`.
 
-## CSP and Trusted Types
+## CSP and Trusted Types {#csp-and-trusted-types}
 
 The Pawge runtime never uses `innerHTML`, `eval` or any string injection, so it runs without errors on pages that enforce Trusted Types. Pets are drawn entirely on canvas, without external images and without `blob:` or `data:` URLs, so they appear even on pages with `img-src 'none'`. Where only `'self'` scripts are allowed, host `pawge.iife.js` on your own domain.
 

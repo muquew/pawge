@@ -43,6 +43,8 @@
   --container: 1240px;
   --gutter: clamp(20px, 4.4vw, 56px);
   --header-h: 68px;
+  /* how much of the window's top the page header stays over */
+  --covered: var(--header-h);
   --font-ui: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-text: system-ui, -apple-system, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-display: "Bricolage Grotesque", system-ui, sans-serif;
@@ -82,7 +84,7 @@
 *,
 *::before,
 *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--header-h) + 20px); }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--covered) + 20px); }
 body {
   display: flex;
   flex-direction: column;
@@ -186,6 +188,8 @@ button.text-link { padding: 0; border: 0; background: none; text-decoration: und
   /* 不透明：滚过文字和示例网页时，页头后面不透出能看清的影子 */
   background: var(--ground);
 }
+/* In a low window (a laptop zoomed in a lot, a phone on its side) it would take a third of what there is to read in: it scrolls away with the page */
+@media (max-height: 420px) { :root { --covered: 0px; } .site-header { position: relative; } }
 .header-row { display: flex; align-items: center; gap: 28px; height: var(--header-h); }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font: 750 23px/1 var(--font-ui); font-family: "Bricolage Grotesque", system-ui, sans-serif; letter-spacing: -0.025em; text-decoration: none; }
 .brand img { width: 30px; height: 30px; border-radius: 8px; }
@@ -201,7 +205,8 @@ button.text-link { padding: 0; border: 0; background: none; text-decoration: und
 .mobile-menu summary::-webkit-details-marker { display: none; }
 .burger { display: grid; gap: 6px; width: 20px; }
 .burger i { display: block; height: 2px; border-radius: 2px; background: var(--ink); }
-.mobile-nav { position: absolute; right: 0; top: 50px; z-index: 1; min-width: 220px; padding: 8px; border-radius: var(--radius); background: var(--paper); box-shadow: var(--lift-1); }
+/* Never longer than the window: what doesn't fit scrolls inside, without taking the page along */
+.mobile-nav { position: absolute; right: 0; top: 50px; z-index: 1; min-width: 220px; max-height: calc(100vh - var(--header-h) - 8px); max-height: calc(100dvh - var(--header-h) - 8px); padding: 8px; overflow-y: auto; overscroll-behavior: contain; scroll-padding: 8px; border-radius: var(--radius); background: var(--paper); box-shadow: var(--lift-1); }
 .mobile-nav ul { margin: 0; padding: 0; list-style: none; }
 .mobile-nav a { display: block; padding: 13px 14px; border-radius: 10px; color: var(--ink); font: 600 16px/1.2 var(--font-ui); text-decoration: none; }
 .mobile-nav a:is(:hover, [aria-current="page"]) { background: var(--paper-2); }
@@ -212,13 +217,12 @@ button.text-link { padding: 0; border: 0; background: none; text-decoration: und
 
 /* ───────── shared pieces ───────── */
 /* Choices without a script: radio buttons, each shows its panel. Where :has() is missing every panel shows */
-.tabs { display: flex; flex-wrap: wrap; gap: 4px; width: max-content; max-width: 100%; min-width: 0; margin: 0 0 24px; padding: 0; border: 0; }
+.tabs { --chosen-ink: var(--mark-ink); --chosen-shadow: inset 0 0 0 2px #16130f; display: flex; flex-wrap: wrap; gap: 4px; width: max-content; max-width: 100%; min-width: 0; margin: 0 0 24px; padding: 0; border: 0; }
 .tabs legend { padding: 0 0 12px; font: 700 22px/1.4 var(--font-text); }
 .tabs label { position: relative; }
 .tabs input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .tabs span { display: block; padding: 10px 18px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--rule-2); color: var(--ink-2); font: 600 15px/1.3 var(--font-ui); white-space: nowrap; transition: background 0.2s, box-shadow 0.2s; }
 .tabs label:hover span { box-shadow: inset 0 0 0 1.5px var(--ink); }
-.tabs input:checked + span { background: var(--mark); box-shadow: inset 0 0 0 2px #16130f; color: var(--mark-ink); }
 .tabs input:focus-visible + span { outline: 2.5px solid var(--focus); outline-offset: 2px; }
 .panel + .panel { margin-top: 40px; }
 @supports selector(:has(*)) {
@@ -234,7 +238,18 @@ button.text-link { padding: 0; border: 0; background: none; text-decoration: und
   .pick:has([value="react"]:checked) > [data-for="react"],
   .pick:has([value="vue"]:checked) > [data-for="vue"],
   .pick:has([value="svelte"]:checked) > [data-for="svelte"] { display: block; }
+  /* Until one is chosen (none is in the HTML; scripts/tabs.ts does it, if it runs), the one the address points at or into, else the first */
+  .pick:not(:has(> fieldset :checked)) > .panel:is(:target, :has(:target)),
+  .pick:not(:has(> fieldset :checked), :has(> .panel:target, > .panel :target)) > fieldset + .panel { display: block; }
 }
+/* The choice whose panel shows is marked: the one that was made */
+:is(.places, .tabs) input:checked + span { --ink: var(--mark-ink); --paper: #fff; --lit: #fff; background: var(--mark); box-shadow: var(--chosen-shadow); color: var(--chosen-ink); }
+/* or, by the same rule as above, the first to the fifth. A list of its own, or a browser without :has() would drop the line above too; not one :is(), or Safari misses the change */
+.pick:not(:has(> fieldset :checked), :has(> .panel + .panel:target, > .panel + .panel :target)) > fieldset label:nth-of-type(1) input + span,
+.pick:not(:has(> fieldset :checked)):has(> .panel:nth-of-type(2):target, > .panel:nth-of-type(2) :target) > fieldset label:nth-of-type(2) input + span,
+.pick:not(:has(> fieldset :checked)):has(> .panel:nth-of-type(3):target, > .panel:nth-of-type(3) :target) > fieldset label:nth-of-type(3) input + span,
+.pick:not(:has(> fieldset :checked)):has(> .panel:nth-of-type(4):target, > .panel:nth-of-type(4) :target) > fieldset label:nth-of-type(4) input + span,
+.pick:not(:has(> fieldset :checked)):has(> .panel:nth-of-type(5):target, > .panel:nth-of-type(5) :target) > fieldset label:nth-of-type(5) input + span { --ink: var(--mark-ink); --paper: #fff; --lit: #fff; background: var(--mark); box-shadow: var(--chosen-shadow); color: var(--chosen-ink); }
 @media (max-width: 760px) { .tabs span { padding: 12px 13px; } }
 
 /* Two columns of short text: what you do, what happens */
@@ -275,6 +290,9 @@ details > summary { cursor: pointer; }
 /* ───────── code blocks ───────── */
 .code { min-width: 0; border-radius: 14px; background: var(--ink); color: var(--paper); overflow: hidden; }
 .code-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px 0; color: color-mix(in srgb, var(--paper) 55%, var(--ink)); font: 600 13.5px/1 var(--font-ui); }
+/* A finger's height, without making the line any taller */
+.select-all { margin: -6px 0; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.select-all:disabled { cursor: default; }
 .code pre { overflow-x: auto; font: 13.5px/1.7 var(--mono); tab-size: 2; }
 /* One click selects the lot, wherever in the block it lands: the code itself fills it, padding included */
 .code code { display: block; width: max-content; min-width: 100%; padding: 10px 16px 16px; background: none; box-shadow: none; color: inherit; user-select: all; -webkit-user-select: all; }
@@ -555,7 +573,7 @@ details > summary { cursor: pointer; }
   .sp-title { font-size: 21px; }
   .sp-text { margin-top: 4px; font-size: 15px; }
 }
-@media (max-width: 900px) {
+@media (max-width: 900px) and (min-height: 601px), (max-width: 639px) {
   /* No room for the sample page beside the poster: under it, and what turns the notices over above it, in sight from the start */
   .deck, :lang(en) .deck { --c: 1cqi; }
   .deck { grid-template: "head" auto "pager" auto "pad" auto "more" auto "proof" auto / minmax(0, 1fr); }
@@ -565,6 +583,8 @@ details > summary { cursor: pointer; }
   .wall-head { padding-bottom: 14px; border-bottom: var(--edge); }
   .wall-head .lead { max-width: calc(100% - 118px); }
   @supports selector(:has(*)) { .more { grid-area: more; display: block; justify-self: end; margin-top: 18px; } }
+}
+@media (max-width: 900px) {
   .leaflet { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sheets { grid-template-columns: minmax(0, 1fr); }
 }
@@ -592,6 +612,30 @@ details > summary { cursor: pointer; }
   .gesture text, :lang(en) .gesture text { font-size: 21px; }
   :lang(en) .gesture text { font-size: 19px; }
 }
+/* A laptop zoomed in, a phone lying down: one above the other, the words and the pet that performs them were a screen or two
+   apart. Side by side at any width that allows it, and both smaller: the sample page comes right after the headline */
+@media (max-height: 600px) and (min-width: 640px) {
+  .deck { grid-template: "head pad" auto "proof pad" 1fr "proof pager" auto / minmax(0, 0.8fr) minmax(0, 1fr); --c: min(1cqi, max(0.52svh, 2.1px)); column-gap: clamp(22px, 3.9vw, 80px); padding-top: 8px; }
+  :lang(en) .deck { --c: min(1cqi, max(0.49svh, 2.1px)); }
+  .wall-head h1, :lang(en) .wall-head h1 { font-size: clamp(44px, 12svh, 72px); }
+  .wall-head p { margin-top: 6px; }
+  .wall-head p + p { margin-top: 0; }
+  .proof { align-self: start; padding-top: 100px; }
+  .proof .window-bar { height: 32px; }
+  .specimen { min-height: 164px; padding: 12px 18px 16px; }
+  .sp-title { font-size: 21px; }
+  .sp-text { margin-top: 4px; font-size: 15px; }
+  .sp-note { padding: 14px 18px 16px; }
+}
+@media (max-height: 600px) and (min-width: 640px) and (max-width: 900px) { .deck { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-height: 600px) and (min-width: 640px) and (max-width: 1100px) {
+  .specimen { gap: 0 12px; padding: 10px 14px 14px; }
+  .sp-title { font-size: 18px; }
+  .sp-text { font-size: 14px; line-height: 1.5; }
+  .sp-card { padding: 9px 12px 11px; }
+  .sp-card p, .sp-card b { font-size: 14px; line-height: 1.5; }
+  .sp-note { padding: 10px 12px 12px; font-size: 15px; }
+}
 /* A phone lying down: the drawing beside its words, so the squares are low enough for the pets above them to be in the window too */
 @media (max-height: 560px) and (min-width: 640px) {
   .cell:not(.title) { display: grid; grid-template-columns: 108px minmax(0, 1fr); align-content: center; align-items: center; column-gap: 16px; padding: 8px 14px 10px; }
@@ -605,7 +649,7 @@ details > summary { cursor: pointer; }
 
 /* ───────── install: where should it live, then only that way ───────── */
 .install > main > .container { padding-top: clamp(16px, 1.8vw, 26px); }
-.places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.places { --chosen-ink: #2f2a24; --chosen-shadow: 8px 8px 0 var(--lift-ink); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; min-width: 0; margin: 0; padding: 0; border: 0; }
 /* The pet stands on the cards: its height of air under the headline */
 .places legend { padding: 0 0 92px; font-size: clamp(52px, 6vw, 84px); }
 .places h1 { font: inherit; letter-spacing: inherit; }
@@ -614,19 +658,17 @@ details > summary { cursor: pointer; }
 .places label > span { display: grid; grid-template-columns: 108px minmax(0, 1fr); align-content: center; column-gap: 24px; padding: 16px 24px; border: var(--edge); border-radius: 18px; background: var(--paper); color: var(--ink-2); font-size: 16px; line-height: 1.6; transition: box-shadow 0.3s var(--ease), background 0.2s; }
 .places svg { grid-row: 1 / 3; align-self: center; width: 100%; height: auto; fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .places svg :is(.sheet-of, .dot) { fill: var(--paper); }
-.places svg .lit { fill: var(--mark); }
+/* The chosen one is marked and lifted off the wall; which one shows without colour too: its dot is filled */
+.places svg .lit { fill: var(--lit, var(--mark)); }
 /* What is drawn on the yellow stays black at night */
 .places svg .lit ~ path { stroke: var(--mark-ink); }
 .places i { font-style: normal; }
 .places b { align-self: end; margin-bottom: 4px; color: var(--ink); font-size: clamp(20px, 1.8vw, 25px); line-height: 1.35; }
-/* The chosen one is marked and lifted off the wall; which one shows without colour too: its dot is filled */
-.places input:checked + span { --ink: var(--mark-ink); --ink-2: #2f2a24; --paper: #fff; background: var(--mark); box-shadow: 8px 8px 0 var(--lift-ink); }
-.places input:checked + span .lit { fill: #fff; }
 .places label:hover input:not(:checked) + span { box-shadow: 5px 5px 0 var(--lift-ink); }
 .places input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 4px; }
 /* A link to one way of doing it shows the choices above it too. One to the browser or the website stays at the top: that is
    where the page asks */
-.panel[id] { scroll-margin-top: 220px; }
+.panel[id] { scroll-margin-top: min(220px, 40svh); }
 .pick > .panel:is(#browser, #site) { scroll-margin-top: 200vh; }
 .panel .sheet { margin-top: 32px; }
 .panel .sheet + .sheet, .panel .sheet + .halves { margin-top: 108px; }
@@ -691,7 +733,7 @@ details > summary { cursor: pointer; }
 
 /* ───────── docs: quiet headings, the code is the loudest thing ───────── */
 .doc-layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: clamp(28px, 4vw, 64px); padding-top: clamp(24px, 3vw, 44px); }
-.doc-side { position: sticky; top: calc(var(--header-h) + 32px); align-self: start; display: grid; gap: 32px; max-height: calc(100vh - var(--header-h) - 64px); overflow: auto; }
+.doc-side { position: sticky; top: calc(var(--covered) + 32px); align-self: start; display: grid; gap: 32px; max-height: calc(100vh - var(--covered) - 64px); overflow: auto; }
 .doc-side h2 { margin-bottom: 10px; color: var(--ink-2); font: 600 14px/1 var(--font-ui); }
 .doc-side ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .doc-side a { display: block; padding: 7px 12px; color: var(--ink-2); font: 550 15px/1.35 var(--font-ui); text-decoration: none; }
@@ -934,6 +976,18 @@ details > summary { cursor: pointer; }
 @keyframes g-throw { from { transform: translate(-16px, 10px); } 60% { transform: translate(12px, -12px); } }
 @keyframes g-fly { from { transform: translate(-114px, -18px); } 14% { transform: translate(-98px, -40px) rotate(60deg); } 30% { transform: translate(-72px, -60px) rotate(140deg); } 50% { transform: translate(-36px, -58px) rotate(230deg); } 68% { transform: translate(-10px, -34px) rotate(310deg); } 80% { transform: rotate(360deg); } 88% { transform: translateY(-7px) rotate(360deg); } to { transform: rotate(360deg); } }
 @keyframes g-hop { 40% { transform: translateY(-14px); } }
-/* On paper there is no waiting for anybody to scroll */
-@media print { *, *::before, *::after { animation: none !important; } }
+/* On paper there is no waiting for anybody to scroll, and nothing to press. Backgrounds are mostly left out: what is white on black here is black on white there */
+@media print {
+  *, *::before, *::after { animation: none !important; }
+  :root, .on-mark, .on-night { --ground: #fff; --paper: #fff; --ink: #16130f; --ink-2: #2f2a24; --ink-3: #48423b; }
+  .site-header { position: static; }
+  .code, .prose pre, .btn.primary, .tear > .take { border: 1.5px solid; background: none; color: var(--ink); }
+  .code-head, :is(.code, .prose pre) [class^="t-"] { color: inherit; }
+  .select-all { display: none; }
+  /* Paper doesn't scroll sideways, and without its colour a sheet casts the shadow of its letters */
+  #site .code pre { white-space: pre-wrap; }
+  #site .code code { width: auto; }
+  .hang, .street { filter: none; }
+  .folds details::details-content { height: auto; content-visibility: visible; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

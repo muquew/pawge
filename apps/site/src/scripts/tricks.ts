@@ -25,7 +25,7 @@ const ENCORE_MS = 600;
 const GIVE_UP_MS = 8000;
 /** How long a message for everyone (not only for screen readers) stays up */
 const NOTICE_MS = 4000;
-/** Room between the page header and the top of the pet's sample page: it stands on that top, with a letter or a line above its head */
+/** Room between the page header (the top of the window, if that is a low one) and the top of the pet's sample page: it stands on that top, with a letter or a line above its head */
 const HEADROOM_PX = 120;
 
 /** The last trick a visitor asked for, from the press to its end */
@@ -50,7 +50,9 @@ interface Trick {
 function showStage(target: Element | null): boolean {
   const stage = document.getElementById('sample');
   if (!stage) return false;
-  const top = (document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0) + HEADROOM_PX;
+  // In a low window the header scrolls away with the page: nothing is under it there
+  const header = document.querySelector('.site-header');
+  const top = (header && getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().height : 0) + HEADROOM_PX;
   const bottom = window.innerHeight;
   const s = stage.getBoundingClientRect();
   const fits = s.height <= bottom - top;

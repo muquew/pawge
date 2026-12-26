@@ -1,5 +1,5 @@
 ---
-/** 安装：先选养在哪儿，下面只露出选中那一种的装法（单选按钮配 :has()，不用脚本；链接指到某一份见 scripts/tabs.ts） */
+/** 安装：先选养在哪儿，下面只露出选中那一种的装法（单选按钮配 :has()，链接指到某一份配 :target，都不用脚本；谁也没选时露出第一份，见 styles/site.css 的 .panel） */
 import { OFFICIAL_PET_CARDS, OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import Base from '../../../layouts/Base.astro';
 import Code from '../../../components/Code.astro';
@@ -158,9 +158,9 @@ const seesHref = href(lang, '#privacy');
   <div class="container pick">
     <fieldset class="places">
       <legend class="h1">{zh ? <h1><span class="phrase">你想把它</span><span class="phrase">养在哪儿？</span></h1> : <h1>Where should it live?</h1>}</legend>
-      {places.map((p, i) => (
+      {places.map((p) => (
         <label>
-          <input type="radio" name="place" value={p.id} checked={i === 0} />
+          <input type="radio" name="place" value={p.id} />
           <span>
             <svg viewBox="0 0 132 92" aria-hidden="true">
               {p.id === 'browser'
@@ -180,7 +180,7 @@ const seesHref = href(lang, '#privacy');
           <div class="pick">
             <fieldset class="tabs">
               <legend>{zh ? '你用哪个浏览器？' : 'Which browser do you use?'}</legend>
-              {browsers.map((b, i) => <label><input type="radio" name="browser" value={b.id} checked={i === 0} /><span>{b.tab}</span></label>)}
+              {browsers.map((b) => <label><input type="radio" name="browser" value={b.id} /><span>{b.tab}</span></label>)}
             </fieldset>
             {browsers.map((b) => (
               <div class="panel" id={b.id} data-for={b.id}>
@@ -249,7 +249,7 @@ const seesHref = href(lang, '#privacy');
         <div class="pick">
           <fieldset class="tabs">
             <legend class="visually-hidden">{zh ? '你的网站用什么搭的' : 'What your site is built with'}</legend>
-            {ways.map((w, i) => <label><input type="radio" name="way" value={w.id} checked={i === 0} /><span>{w.tab}</span></label>)}
+            {ways.map((w) => <label><input type="radio" name="way" value={w.id} /><span>{w.tab}</span></label>)}
           </fieldset>
           {ways.map((w) => (
             <div class="panel" id={w.id} data-for={w.id}>

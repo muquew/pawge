@@ -75,12 +75,12 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
       <h2 id="landmarks">{title('landmarks')}</h2>
       <p>{zh ? '不用写代码，在 HTML 上加属性就能告诉宠物哪里可以玩、哪里请别碰。不认识的 data-pawge-* 一律忽略，开启 debug 时会告警。' : 'No code needed: add attributes to your HTML to tell pets where to play and what to leave alone. Unknown data-pawge-* attributes are ignored, with a warning in debug mode.'}</p>
       <RefTable lang={lang} rows={LANDMARKS} caption={title('landmarks')} typeLabel={zh ? '取值' : 'Value'} />
-      <pre tabindex="0"><code><Paint code={landmarkExample} syntax="html" /></code></pre>
+      <pre><code><Paint code={landmarkExample} syntax="html" /></code></pre>
 
       <h2 id="director">{title('director')}</h2>
       <p>{zh ? '经 ' : 'Through '}<code>pawge.director</code>{zh ? ' 编排站点向导与彩蛋。所有编排都受安全裁决约束：敏感输入聚焦或弹窗打开时，宠物不会执行。' : ' you can script site tours and easter eggs. Everything stays subject to the safety verdict: pets will not act while a sensitive field is focused or a dialog is open.'}</p>
       <RefTable lang={lang} rows={DIRECTOR} caption={title('director')} typeLabel={zh ? '签名' : 'Signature'} />
-      <pre tabindex="0"><code><Paint code={directorExample} syntax="typescript" /></code></pre>
+      <pre><code><Paint code={directorExample} syntax="typescript" /></code></pre>
 
       <h2 id="instance">{title('instance')}</h2>
       <RefTable lang={lang} rows={INSTANCE} caption={title('instance')} typeLabel={zh ? '签名' : 'Signature'} />

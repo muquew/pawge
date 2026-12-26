@@ -1,4 +1,7 @@
-/** The phone menu is a plain <details>; this only adds closing it by tapping elsewhere, choosing a link in it or pressing Esc */
+/**
+ * The phone menu is a plain <details>; this only adds closing it by tapping elsewhere, choosing a link in it, pressing Esc
+ * or going on to the rest of the page with the keyboard
+ */
 export function startMenu(): void {
   const menu = document.querySelector<HTMLDetailsElement>('.mobile-menu');
   if (!menu) return;
@@ -8,6 +11,10 @@ export function startMenu(): void {
   // Privacy is further down the home page: no new page loads to put the menu away
   menu.addEventListener('click', (e) => {
     if (e.target instanceof Element && e.target.closest('a')) menu.open = false;
+  });
+  // Open, it would lie over what is in focus now. No new place at all: the window lost the focus, not the menu
+  menu.addEventListener('focusout', (e) => {
+    if (e.relatedTarget instanceof Node && !menu.contains(e.relatedTarget)) menu.open = false;
   });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !menu.open) return;

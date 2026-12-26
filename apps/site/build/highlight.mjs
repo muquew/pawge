@@ -40,6 +40,8 @@ export const styleToClass = {
   name: 'pawge-style-to-class',
   pre(node) {
     delete node.properties['style'];
+    // Shiki 当代码块都要左右滚；配置参考里的代码自己换行，多出来的只是 Tab 键白停的地方
+    delete node.properties['tabindex'];
   },
   span(node) {
     const color = /color:(#\w+)/.exec(String(node.properties['style'] ?? ''))?.[1];

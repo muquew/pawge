@@ -13,7 +13,7 @@ import type {
 import { ExpressionBlender, type ExpressionState } from '../expression.js';
 import { GazeAndTurnSolver, type GazeState } from '../gaze.js';
 import { union } from '../geometry.js';
-import { HitTestHelper } from '../hit-test.js';
+import { HIT_SLOP_PX, HitTestHelper } from '../hit-test.js';
 import { PaletteRemapper, type PaletteToken } from '../palette.js';
 import { affine, applyX, applyY, multiply, rotationOf, setTRS, type Affine } from './affine.js';
 import { createRestChain } from './chains.js';
@@ -91,6 +91,7 @@ const IMPULSE: Readonly<Record<'poke' | 'pet' | 'land' | 'startle', number>> = {
 const SPRING_K = 220;
 const SPRING_C = 14;
 const SQUASH_MAX = 0.22;
+const NO_SHIFT = { x: 0, y: 0 } as const;
 
 /**
  * 四种 2D 躯体后端的公共骨架（蓝图 8.1 第 2 条）：
@@ -160,8 +161,11 @@ export abstract class PuppetBase implements PuppetAdapter {
   protected abstract advance(dt: number, input: PuppetFrameInput): void;
   /** 当前帧的局部碰撞框 */
   protected abstract localBox(): LocalBox;
-  /** 在局部坐标中绘制躯体（ctx 已变换到脚底原点、已镜像与缩放） */
-  protected abstract drawLocal(ctx: CanvasRenderingContext2D): void;
+  /**
+   * 在局部坐标中绘制躯体（ctx 已变换到脚底原点、已镜像与缩放）。picking 为真时画的是拾取用的小图，不是给人看的：
+   * 画出来的轮廓要和屏幕上那一只一样大，不能照小图自己的像素格去凑整
+   */
+  protected abstract drawLocal(ctx: CanvasRenderingContext2D, picking: boolean): void;
   /** 外观签名：变化时像素级拾取缓存失效 */
   protected abstract visualKey(): string;
 
@@ -169,6 +173,11 @@ export abstract class PuppetBase implements PuppetAdapter {
   protected localPaintBox(): LocalBox {
     const b = this.localBox();
     return { left: b.left - 4, top: b.top - 4, right: b.right + 4, bottom: b.bottom + 2 };
+  }
+
+  /** 上屏时整只相对锚点挪了多少（CSS 像素）；像素风由管线吸到整格上，拾取得按画在哪儿算 */
+  protected drawnShift(): { readonly x: number; readonly y: number } {
+    return NO_SHIFT;
   }
 
   /** 头部中心（局部坐标），供视线俯仰 */
@@ -291,7 +300,7 @@ export abstract class PuppetBase implements PuppetAdapter {
 
   render2D(ctx: CanvasRenderingContext2D, _viewport?: PetWorld['viewport']): void {
     if (!this.input || this.#disposed) return;
-    this.#draw(ctx);
+    this.#draw(ctx, false);
   }
 
   hitTest(x: number, y: number): boolean {
@@ -299,9 +308,12 @@ export abstract class PuppetBase implements PuppetAdapter {
     if (!paint) return false;
     if (x < paint.x || y < paint.y || x > paint.x + paint.width || y > paint.y + paint.height) return false;
     this.#hit.update(paint, this.#version, (ctx) => {
-      this.#draw(ctx);
+      this.#draw(ctx, true);
     });
-    if (this.#hit.ready) return this.#hit.hitTest(x, y);
+    if (this.#hit.ready) {
+      const d = this.drawnShift();
+      return this.#hit.hitTest(x - d.x, y - d.y);
+    }
     // 无离屏画布的环境（例如 DOM 模拟）退回碰撞框
     const b = this.getBounds();
     return b !== null && x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height;
@@ -328,7 +340,9 @@ export abstract class PuppetBase implements PuppetAdapter {
       const pad = Math.max(c.slot.width[0], c.slot.width[1]) * s * 0.5 + 1;
       for (const n of this.chainPath(c.slot, c.chain)) r = union(r, { x: n.x - pad, y: n.y - pad, width: pad * 2, height: pad * 2 });
     }
-    return r ? { x: r.x - 2, y: r.y - 2, width: r.width + 4, height: r.height + 4 } : null;
+    // 内核先拿这个框粗筛一遍再问 hitTest：留的边要比拾取放宽的那一圈大，不然最外面那点放宽永远用不上
+    const pad = HIT_SLOP_PX + 1;
+    return r ? { x: r.x - pad, y: r.y - pad, width: r.width + pad * 2, height: r.height + pad * 2 } : null;
   }
 
   onMarker(cb: (marker: ContactMarker) => void): () => void {
@@ -418,12 +432,12 @@ export abstract class PuppetBase implements PuppetAdapter {
     }
   }
 
-  #draw(ctx: CanvasRenderingContext2D): void {
+  #draw(ctx: CanvasRenderingContext2D, picking: boolean): void {
     for (const c of this.#chains) if (c.slot.layer === 'back') this.drawChain(ctx, c.slot, c.chain);
     ctx.save();
     const m = this.#world;
     ctx.transform(m[0] ?? 1, m[1] ?? 0, m[2] ?? 0, m[3] ?? 1, m[4] ?? 0, m[5] ?? 0);
-    this.drawLocal(ctx);
+    this.drawLocal(ctx, picking);
     ctx.restore();
     for (const c of this.#chains) if (c.slot.layer === 'front') this.drawChain(ctx, c.slot, c.chain);
   }

@@ -8,8 +8,17 @@ export const HIT_ALPHA = 16;
 export const HIT_SLOP_PX = 3;
 
 /**
+ * 放宽时问的那些点：里外两圈，各八个方向。只问上下左右，凸出来的尖角（头冠、尾巴梢）斜着差一点就点不中；
+ * 只问外圈，一两个像素细的地方会被整个跨过去
+ */
+const SLOP_POINTS: ReadonlyArray<readonly [number, number]> = [HIT_SLOP_PX, HIT_SLOP_PX / 2].flatMap((r) => {
+  const d = r * Math.SQRT1_2;
+  return [[r, 0], [-r, 0], [0, r], [0, -r], [d, d], [-d, d], [d, -d], [-d, -d]] as const;
+});
+
+/**
  * 像素级轮廓拾取：把躯体按绘制包围盒等比缩进 128 × 128 离屏画布，读回 alpha > 16 的像素做命中检测。
- * 只在躯体外观变化（version 变化）时重绘与读回，命中检测本身是一次数组查找。
+ * 只在躯体外观变化（version 变化）时重绘与读回，命中检测本身只是查几次数组。
  */
 export class HitTestHelper {
   /** 持有画布引用，避免上下文随画布被回收 */
@@ -55,7 +64,9 @@ export class HitTestHelper {
   }
 
   hitTest(x: number, y: number): boolean {
-    return this.#inked(x, y) || this.#inked(x - HIT_SLOP_PX, y) || this.#inked(x + HIT_SLOP_PX, y) || this.#inked(x, y - HIT_SLOP_PX) || this.#inked(x, y + HIT_SLOP_PX);
+    if (this.#inked(x, y)) return true;
+    for (const [dx, dy] of SLOP_POINTS) if (this.#inked(x + dx, y + dy)) return true;
+    return false;
   }
 
   #inked(x: number, y: number): boolean {

@@ -1,4 +1,5 @@
 import type { ContactMarker, PuppetFrameInput } from '@pawge/contracts';
+import { pixelCell, snapShift } from '../../geometry.js';
 import { mix, parseColor, toCss, type Rgb } from '../../palette.js';
 import { ClipClock } from '../clip-clock.js';
 import { compileFrameClip, eyeModeAt, frameAt, type CompiledFrameClip } from '../frame-clips.js';
@@ -86,6 +87,8 @@ export class PixelPuppet extends PuppetBase {
   readonly #moods = new Map<string, { readonly rgb: Rgb; readonly strength: number }>();
   /** 当前的整体换色只是心情色（不是拟态）：标了 mood: false 的颜色保持原色 */
   #moodOnly = false;
+  /** 上次上屏时一个 CSS 像素合几个画布像素（屏幕倍率） */
+  #density = 1;
 
   constructor(opts: PixelPuppetOptions) {
     const pack = loadPixelPack(opts.pack);
@@ -125,7 +128,21 @@ export class PixelPuppet extends PuppetBase {
   /** 像素网格：每逻辑像素的局部单位数，保证屏幕上是整数像素 */
   #grid(): number {
     const s = this.scaleFactor();
-    return Math.max(1, Math.round(this.#pack.pixelScale * s)) / s;
+    return pixelCell(this.#pack.pixelScale, s) / s;
+  }
+
+  /**
+   * 屏幕上一个美术像素实际多大（CSS 像素）。上屏时每格凑成整数个设备像素，1.25 倍这样的屏幕上
+   * 整只会比 #grid() 算的大或小一截；绘制盒与拾取照这个数，不然看得见的头冠、尾巴尖点不中
+   */
+  #cell(): number {
+    const d = this.#density;
+    return Math.max(1, Math.round(this.#grid() * Math.abs(this.worldMatrix()[0] ?? 1) * d)) / d;
+  }
+
+  protected override drawnShift(): { readonly x: number; readonly y: number } {
+    const cell = pixelCell(this.#pack.pixelScale, this.scaleFactor());
+    return this.input ? { x: snapShift(this.input.x, cell), y: snapShift(this.input.y, cell) } : super.drawnShift();
   }
 
   protected enterPose(pose: string, input: PuppetFrameInput): void {
@@ -223,19 +240,27 @@ export class PixelPuppet extends PuppetBase {
   }
 
   protected localBox(): LocalBox {
-    const f = this.#frames[this.#frameIndex];
     const g = this.#grid();
-    const a = this.#pack.anchor;
-    // 冲量改为整像素弹跳，不做形变
-    const hop = -Math.round(Math.max(0, this.squashValue) * 10) * g;
-    if (!f || f.maxX < f.minX) return { left: -g, top: -g * 2, right: g, bottom: 0 };
-    return { left: (f.minX - a.x) * g, top: (f.minY - a.y) * g + hop, right: (f.maxX + 1 - a.x) * g, bottom: Math.max(0, (f.maxY + 1 - a.y) * g + hop) };
+    return this.#frameBox(g, g);
   }
 
   protected override localPaintBox(): LocalBox {
-    const b = this.localBox();
-    const g = this.#grid();
-    return { left: b.left - g, top: b.top - g, right: b.right + g, bottom: b.bottom + g };
+    const m = this.worldMatrix();
+    const cell = this.#cell();
+    const gx = cell / Math.abs(m[0] ?? 1);
+    const gy = cell / Math.abs(m[3] ?? 1);
+    const b = this.#frameBox(gx, gy);
+    return { left: b.left - gx, top: b.top - gy, right: b.right + gx, bottom: b.bottom + gy };
+  }
+
+  /** 当前帧不透明像素的包围框；一个美术像素宽 gx、高 gy（局部单位） */
+  #frameBox(gx: number, gy: number): LocalBox {
+    const f = this.#frames[this.#frameIndex];
+    const a = this.#pack.anchor;
+    // 冲量改为整像素弹跳，不做形变
+    const hop = -Math.round(Math.max(0, this.squashValue) * 10);
+    if (!f || f.maxX < f.minX) return { left: -gx, top: -gy * 2, right: gx, bottom: 0 };
+    return { left: (f.minX - a.x) * gx, top: (f.minY - a.y + hop) * gy, right: (f.maxX + 1 - a.x) * gx, bottom: Math.max(0, (f.maxY + 1 - a.y + hop) * gy) };
   }
 
   getPoseFrame(): { readonly pose: string; readonly frame: number } | null {
@@ -256,7 +281,7 @@ export class PixelPuppet extends PuppetBase {
     return `${String(this.#frameIndex)}|${eyes}|${this.#sweep === null ? '' : String(Math.round(this.#sweep * 40))}`;
   }
 
-  protected drawLocal(ctx: CanvasRenderingContext2D): void {
+  protected drawLocal(ctx: CanvasRenderingContext2D, picking: boolean): void {
     ctx.imageSmoothingEnabled = false;
     // Snap to device pixels: when the transform is axis-aligned (only a facing flip), draw in device space so
     // every asset pixel covers a whole number of device pixels. Fractional DPR or zoom would otherwise leave
@@ -266,9 +291,16 @@ export class PixelPuppet extends PuppetBase {
     let g = this.#grid();
     ctx.save();
     if (aligned) {
-      const dev = Math.max(1, Math.round(g * Math.abs(m.a)));
-      ctx.setTransform(Math.sign(m.a), 0, 0, Math.sign(m.d), Math.round(m.e), Math.round(m.f));
-      g = dev;
+      const density = Math.abs(m.a / (this.worldMatrix()[0] ?? 1));
+      if (picking) {
+        // 拾取用的小图有自己的像素格，照那个格凑整，画出来会比屏幕上那只小一成多：按屏幕上的大小画，边缘糊一点不要紧
+        ctx.setTransform(Math.sign(m.a), 0, 0, Math.sign(m.d), m.e, m.f);
+        g = this.#cell() * density;
+      } else {
+        this.#density = density;
+        ctx.setTransform(Math.sign(m.a), 0, 0, Math.sign(m.d), Math.round(m.e), Math.round(m.f));
+        g = Math.round(this.#cell() * density);
+      }
     }
     const s = this.#sweep;
     if (s === null) this.#drawAll(ctx, this.#colors, g);
@@ -378,7 +410,7 @@ export class PixelPuppet extends PuppetBase {
 
   /** 链节画成整像素方块（吸附到屏幕像素网格） */
   protected override drawChain(ctx: CanvasRenderingContext2D, slot: ChainSlot, chain: PhysicsChain): void {
-    const px = Math.max(1, Math.round(this.#pack.pixelScale * this.scaleFactor()));
+    const px = pixelCell(this.#pack.pixelScale, this.scaleFactor());
     ctx.fillStyle = this.palette.css(slot.token);
     const nodes = chain.nodes;
     for (let i = 1; i < nodes.length; i++) {

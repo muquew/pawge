@@ -1,6 +1,6 @@
 import type { PetWorld, Rect2D, RenderPipeline, SlotSurfaces } from '@pawge/contracts';
-import { createFxLayers, eraseOccluders, type FxLayers, type RenderFrame } from './fx-layers.js';
-import { intersects, union } from './geometry.js';
+import { createFxLayers, eraseOccluders, type FxLayers, type Occluder, type RenderFrame } from './fx-layers.js';
+import { intersects, pixelCell, snapShift, union } from './geometry.js';
 import type { ParticlePool } from './particles.js';
 
 export interface Canvas2DPipelineOptions {
@@ -23,19 +23,26 @@ export interface Canvas2DPipelineOptions {
  */
 export const SHADOW_FADE_PX = 40;
 
+/** 在吸顶栏上松手，身子用这么久（毫秒）退到栏后面：一帧里擦掉一截，看着像凭空没了 */
+const TUCK_MS = 160;
+
 /**
  * 分层 Canvas 2D 标准合成器（蓝图 8.1 第 1 条）：
  * Pass 1 每层按内容包围盒扩缩并预置视口变换（SlotSurface.begin）、像素风吸附；
  * Pass 2 fxUnder 驻留印记；Pass 3 body 层先画接触阴影再画躯体，探头时只擦除目标卡片；
- * Pass 4 fxOver 前景道具与近景粒子；Pass 5 与各层相交的吸顶遮挡终裁。
+ * Pass 4 fxOver 前景道具与近景粒子；Pass 5 与各层相交的吸顶遮挡终裁（拎在访客手里的身子除外，它在最前面）。
  */
 export class Canvas2DPipeline implements RenderPipeline {
   readonly #opts: Canvas2DPipelineOptions;
   readonly #fx: FxLayers;
+  readonly #now: () => number;
+  /** 最近一帧还拎在手里的时刻；没被拎过为 null */
+  #heldAt: number | null = null;
   #surfaces: SlotSurfaces | null = null;
 
   constructor(opts: Canvas2DPipelineOptions = {}) {
     this.#opts = opts;
+    this.#now = opts.now ?? ((): number => performance.now());
     this.#fx = opts.fx ?? createFxLayers({ particles: opts.particles, now: opts.now });
   }
 
@@ -93,15 +100,18 @@ export class Canvas2DPipeline implements RenderPipeline {
     }
     if (fade > 0) drawContactShadow(ctx, loco.x, sy, rx, ry, (this.#opts.shadowOpacity ?? 0.16) * fade, this.#opts.pixelScale, scale, clip);
 
+    // 拎在手里的在最前面，松手后再退到吸顶栏后面。影子落在页面上，一直在栏后面，所以画身子之前先把它擦掉
+    const alwaysFront = (o: Occluder): boolean => o.alwaysFront && o.id !== loco.peekOccluderId;
+    const behind = this.#behindBars(loco.stance === 'dragged');
+    if (behind < 1) eraseOccluders(ctx, layer.rect, snapshot.occluders, alwaysFront);
+
     // Pass 1：像素风原点吸附
     const px = this.#opts.pixelScale;
     ctx.save();
     if (px !== undefined && px > 0) {
       ctx.imageSmoothingEnabled = false;
-      const grid = Math.max(1, Math.round(px * scale));
-      const dx = Math.round(loco.x / grid) * grid - loco.x;
-      const dy = Math.round(loco.y / grid) * grid - loco.y;
-      ctx.translate(dx, dy);
+      const cell = pixelCell(px, scale);
+      ctx.translate(snapShift(loco.x, cell), snapShift(loco.y, cell));
     }
     // Pass 3b：躯体
     puppet.render2D(ctx, viewport);
@@ -111,7 +121,20 @@ export class Canvas2DPipeline implements RenderPipeline {
     // Pass 3c：探头时只擦除目标卡片（只裁躲在卡后的躯体）
     if (loco.peekOccluderId !== null) eraseOccluders(ctx, layer.rect, snapshot.occluders, (o) => o.id === loco.peekOccluderId && intersects(o.rect, paint));
     // Pass 5：吸顶遮挡终裁
-    eraseOccluders(ctx, layer.rect, snapshot.occluders, (o) => o.alwaysFront && o.id !== loco.peekOccluderId);
+    eraseOccluders(ctx, layer.rect, snapshot.occluders, alwaysFront, behind);
+  }
+
+  /** 身子有几成在吸顶栏后面：拎着为 0，松手后 TUCK_MS 里升到 1，平时为 1 */
+  #behindBars(held: boolean): number {
+    if (held) {
+      this.#heldAt = this.#now();
+      return 0;
+    }
+    if (this.#heldAt === null) return 1;
+    const t = (this.#now() - this.#heldAt) / TUCK_MS;
+    if (t < 1) return Math.max(0, t);
+    this.#heldAt = null;
+    return 1;
   }
 }
 
@@ -141,7 +164,7 @@ function drawContactShadow(
   ctx.fillStyle = `rgba(${SHADOW_RGB}, ${String(alpha)})`;
   if (pixelScale !== undefined && pixelScale > 0) {
     // Whole pixel cells, one tone
-    const g = Math.max(1, Math.round(pixelScale * scale));
+    const g = pixelCell(pixelScale, scale);
     const x0 = Math.round(cx / g) * g;
     const y0 = Math.round(cy / g) * g;
     const cols = Math.max(2, Math.round(rx / g));

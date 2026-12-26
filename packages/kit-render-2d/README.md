@@ -33,14 +33,14 @@ createRenderPipeline: () => createCanvas2DPipeline({ particles, pixelScale: 3 /*
 
 | 部分 | 要点 |
 | --- | --- |
-| `Canvas2DPipeline` | 五个 Pass：各层按内容包围盒扩缩并预置视口变换、像素风原点按 `round(pixelScale × scale)` 吸附；`fxUnder` 驻留印记；`body` 先画接触阴影（离地 240px 渐隐）再画躯体，探头时只擦目标卡片；`fxOver` 前景道具与粒子；最后对相交的吸顶元素 `destination-out` 终裁 |
+| `Canvas2DPipeline` | 五个 Pass：各层按内容包围盒扩缩并预置视口变换、像素风原点按 `round(pixelScale × scale)` 吸附；`fxUnder` 驻留印记；`body` 先画接触阴影（离地 240px 渐隐）再画躯体，探头时只擦目标卡片；`fxOver` 前景道具与粒子；最后对相交的吸顶元素 `destination-out` 终裁；拎在访客手里时身子画在它们前面，松手后 160ms 里退到后面 |
 | `createFxLayers` | 效果层独立实现，2D / 3D 管线共享；静止且无粒子时 `fxUnder` / `fxOver` 收缩为空，只剩 `body` 层 |
 | `ParticlePool` | 120 粒子，全部状态在定长 TypedArray 中，发射、步进、绘制零分配；满了覆盖最老的 |
 | `GazeAndTurnSolver` | 注视目标、朝向、侧转的平滑，按后端转身方式（flip / views / continuous）给出可用结果；无目标时小幅扫视 |
 | `ExpressionBlender` | 表情交叉淡化与眨眼（快 / 常 / 慢三档节奏，闭眼 0.12s） |
 | `PaletteRemapper` | 设计令牌到颜色的映射与主题插值 |
 | `SpriteAnimator` | 帧序列播放（循环、单次、停在末帧） |
-| `HitTestHelper` | 128×128 离屏缓冲，alpha > 16 视为命中 |
+| `HitTestHelper` | 128×128 离屏缓冲，alpha > 16 视为命中，轮廓外放宽 3px；轮廓照屏幕上实际的大小画，不照缓冲自己的像素格凑整 |
 
 ### 四种躯体后端
 

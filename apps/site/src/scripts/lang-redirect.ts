@@ -21,10 +21,15 @@ export function redirectByLanguage(): void {
   location.replace(`${import.meta.env.BASE_URL}${preferredLang(navigator.languages.length > 0 ? navigator.languages : [navigator.language], stored)}/`);
 }
 
-/** 访客在这一页的哪儿，两种语言通用的地址：手动选过的那一项（scripts/tabs.ts），没有可选的就是带进来的 # */
+/** 访客在这一页的哪儿，两种语言通用的地址：正看着带进来的 #（那一节，不是某一个选项）就还是它，不然是手动选过的那一项（scripts/tabs.ts、deck.ts） */
 function whereabouts(): string {
   const radios = [...document.querySelectorAll<HTMLInputElement>('.pick input[type="radio"]')];
-  if (radios.length === 0) return location.hash;
+  const { hash } = location;
+  const section = hash !== '' && !radios.some((r) => `#${r.value}` === hash) ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+  if (section) {
+    const at = section.getBoundingClientRect();
+    if (at.top < innerHeight && at.bottom > 0) return hash;
+  }
   // 藏着的那一份里也有选中的，不算；原本就选着的不用说
   return radios.filter((r) => r.checked && !r.defaultChecked && r.getClientRects().length > 0).at(-1)?.value ?? '';
 }

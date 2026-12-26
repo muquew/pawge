@@ -409,8 +409,8 @@ details > summary { cursor: pointer; }
 .notice:nth-child(3n) .hang { --tilt: 1.9deg; }
 .poster { --focus: #16130f; position: relative; display: grid; grid-template-rows: auto 1fr; container-type: inline-size; height: 100%; background: var(--paper-ink); color: #16130f; transform: rotate(var(--tilt)); transform-origin: 50% 6px; transition: transform 0.5s var(--ease); }
 /* Its measures come from data/pets.ts (posterLayout): the size of the name, how much of the width the picture takes, and where it goes */
-.plate { position: relative; z-index: 0; padding: calc(6 * var(--c)) max(5cqi, 20px) calc(var(--under) * var(--c)); background: var(--top); font-size: calc(var(--size) * var(--c)); }
-/* A pixel past the plate: where the two met, a tilted sheet showed a hairline of the plate's colour */
+.plate { position: relative; z-index: 0; padding: calc(6 * var(--c)) max(5cqi, 20px) calc(var(--under) * var(--c)); background: linear-gradient(var(--top) calc(100% - 3px), var(--paper-ink) 0); font-size: calc(var(--size) * var(--c)); }
+/* The plate's colour stops short of its edge, under the last, solid row of dots: where the two met, a tilted sheet showed a hairline of it */
 .plate::after { content: ""; position: absolute; z-index: -1; inset: auto 0 -1px; height: calc(26 * var(--c)); background: var(--paper-ink); mask: url("/images/print/halftone.png") 0 100% / 2.08cqi 100% repeat-x; }
 .name { color: inherit; font-size: 1em; line-height: 1.02; overflow-wrap: anywhere; text-shadow: 0.022em 0.018em 0 var(--paper-ink); }
 .name span { display: block; }
@@ -629,7 +629,7 @@ details > summary { cursor: pointer; }
 .steps li { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; padding: 10px 0; border-top: 2px solid var(--ink); color: var(--ink-2); line-height: 1.65; }
 .steps .num { color: var(--ink); font-size: 44px; line-height: 1; }
 .call { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 64px; align-items: center; }
-.call .folds { margin-top: 26px; }
+.call .folds { margin-top: 14px; }
 /* The popup as it opens in the browser's corner. The part the text talks about, down to “Show up on every site”; it is cut off where there is more */
 .ext-shot { position: relative; margin: 0; }
 .ext-shot .window { --tilt: 1.4deg; transform: rotate(var(--tilt)); overflow: clip; }

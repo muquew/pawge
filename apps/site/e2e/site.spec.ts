@@ -302,6 +302,13 @@ test.describe('首访语言跳转', () => {
     await swap.click();
     await expect(page).toHaveURL(/\/en\/pets\/#care$/);
     await expect(page.locator('#care-title')).toBeInViewport();
+    // 回到上面翻到了另一张：跟过去的是那一张
+    const last = OFFICIAL_PET_NAMES.at(-1) ?? '';
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await turnTo(page, last);
+    await swap.click();
+    await expect(page).toHaveURL(new RegExp(`/zh/pets/#${last}$`));
+    await expect(page.locator(`#pick-${last}`)).toBeChecked();
   });
 
   test('手机菜单：点旁边、按 Esc 都收起来', async ({ page }) => {

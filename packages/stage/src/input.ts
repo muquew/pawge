@@ -220,6 +220,11 @@ export class InputPipeline {
     // 整个舞台唯一的非被动 touchstart：只做 O(槽位数) 的包围盒比较。
     // 按在宠物上的那根手指，从按下到抬起都不告诉网页：不然拎着宠物往旁边走，底下的轮播、可滑动的卡片也跟着翻
     win.addEventListener('touchstart', (e) => {
+      // 第二根手指按下来：是要放大网页，不是要拎它。放下它，让浏览器去放大
+      if (e.touches.length > 1) {
+        this.gestures.cancel(null, this.#d.now());
+        return;
+      }
       const t0 = this.#d.now();
       const onPet = [...e.changedTouches].filter((c) => this.#d.interactive() && !this.#d.isChromeTarget(e, c.clientX, c.clientY) && !inPopover(e) && this.#d.hooks.hitTestSlots(c.clientX, c.clientY) !== null);
       if (onPet.length > 0) e.preventDefault();

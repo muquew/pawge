@@ -38,7 +38,7 @@ interface Press {
  * 按下序列的手势识别（蓝图 3.3）：纯状态机，不碰 DOM，时间由调用方给出，便于逐毫秒测试。
  * 鼠标：位移 >= 8px 或按住 >= 200ms 进入拖拽，右键（手写笔是侧键）直接呼出菜单；
  * 触屏/笔：位移 >= 8px 立即拖拽，原地静按 >= 480ms 呼出菜单；
- * 未拖拽即松手为 tap，280ms 内且相距 < 16px 的第二次为 doubleTap。
+ * 未拖拽即松手为 tap；抬起后 260ms 内又按下、相距 < 16px（手指 < 40px）的第二次为 doubleTap。
  */
 export class GestureRecognizer {
   readonly #sink: GestureSink;
@@ -117,7 +117,8 @@ export class GestureRecognizer {
       this.#sink.interaction(s.slotId, { type: 'throwRelease', x: p.x, y: p.y, vx, vy });
     } else if (!s.menuOpened) {
       const last = this.#lastTap;
-      if (last?.slotId === s.slotId && p.t - last.t <= this.#th.doubleTapWindowMs && Math.hypot(p.x - last.x, p.y - last.y) < this.#th.doubleTapMaxPx) {
+      const near = s.kind === 'touch' ? this.#th.doubleTapTouchMaxPx : this.#th.doubleTapMaxPx;
+      if (last?.slotId === s.slotId && s.startT - last.t <= this.#th.doubleTapWindowMs && Math.hypot(p.x - last.x, p.y - last.y) < near) {
         this.#lastTap = null;
         this.#sink.interaction(s.slotId, { type: 'doubleTap', x: p.x, y: p.y });
       } else {

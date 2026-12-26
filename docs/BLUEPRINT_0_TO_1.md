@@ -976,7 +976,7 @@ export interface StageController {
 | --- | --- | --- |
 | 桌面鼠标（`pointerType === 'mouse'`） | 左键位移 `>= 8px` 或按住 `>= 200ms` | 进入 `grabStart -> dragMove -> throwRelease`；**右键（`button === 2`）**直接呼出隔离菜单 |
 | 触屏/手写笔（`touch` / `pen`） | 按下即移 `>= 8px` vs **原地静按 `>= 480ms`（位移 `< 8px`）** | 移动 `>= 8px` 立即丝滑进入 `grabStart` 拖拽；**原地静按 `>= 480ms`** 呼出隔离菜单并伴随微缩放反馈 |
-| `doubleTapWindowMs` | `280 ms` (`< 16px`) | 单击 `tap(x, y)` / 双击 `doubleTap(x, y)` |
+| `doubleTapWindowMs` | `260 ms`（抬起到再按下；`< 16px`，手指 `< 40px`） | 单击 `tap(x, y)` / 双击 `doubleTap(x, y)` |
 | `petSpeedMinPxPerSec` / `Flips` | `60 px/s` / `2 次/900ms` | 桌面悬停 `hoverStart/End` + 往复抚摸 `pet(intensity, x, y)` |
 
 ```ts

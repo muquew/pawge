@@ -36,16 +36,29 @@ export function startDeck(): void {
     choice.checked = true;
     choice.dispatchEvent(new Event('change', { bubbles: true }));
   };
+  const which = (petId: unknown): number => all.findIndex((r) => r.value === petId);
   const fromAddress = (): void => {
-    const i = all.findIndex((r) => r.value === location.hash.slice(1));
+    const i = which(location.hash.slice(1));
     if (i < 0) return;
     turnTo(i);
     // It is the top of the page, headline and all, that shows this pet
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
-  whenTurned(settle);
+  whenTurned((id) => {
+    settle();
+    // For the pets: what they stand by on the sample page is another page now. CSS alone changes it, and they don't hear of that
+    for (const page of document.querySelectorAll<HTMLElement>('.specimen')) page.classList.toggle('shown', page.dataset['of'] === id);
+    history.replaceState({ notice: id }, '');
+  });
   for (const b of arrows) b.addEventListener('click', () => turnTo(now() + Number(b.dataset['turn'])));
+
+  // At the foot of a notice on a phone, where the arrows have scrolled away: the next one, from its top; after the last, the first
+  document.querySelector('[data-next]')?.addEventListener('click', () => {
+    turnTo((now() + 1) % all.length);
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.querySelector('.pager')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' });
+  });
 
   let from: { readonly x: number; readonly y: number } | null = null;
   pad.addEventListener('touchstart', ({ touches }) => {
@@ -60,7 +73,13 @@ export function startDeck(): void {
     if (Math.abs(x) > SWIPE_PX && Math.abs(x) > 2 * Math.abs(y)) turnTo(now() + (x < 0 ? 1 : -1));
   }, { passive: true });
 
-  fromAddress();
+  // Reloaded, or come Back to: whose notice was on top, and the browser puts the reader where they were. The address may
+  // still name the pet they came for
+  const [came] = performance.getEntriesByType('navigation');
+  if (came instanceof PerformanceNavigationTiming && came.type !== 'navigate') {
+    const { notice } = (history.state ?? {}) as { readonly notice?: unknown };
+    turnTo(which(notice ?? location.hash.slice(1)));
+  } else fromAddress();
   window.addEventListener('hashchange', fromAddress);
   // Back from another page, the browser has put back the choice made before
   window.addEventListener('pageshow', settle);

@@ -26,7 +26,8 @@ function whereabouts(): string {
   const radios = [...document.querySelectorAll<HTMLInputElement>('.pick input[type="radio"]')];
   const { hash } = location;
   const section = hash !== '' && !radios.some((r) => `#${r.value}` === hash) ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
-  if (section) {
+  // “跳到正文”留下的 #main 是整页，说不出在哪儿
+  if (section && section.localName !== 'main') {
     const at = section.getBoundingClientRect();
     if (at.top < innerHeight && at.bottom > 0) return hash;
   }

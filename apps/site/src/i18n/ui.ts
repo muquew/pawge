@@ -33,6 +33,7 @@ const UI = {
     'pets.pick': '看哪一只',
     'pets.back': '翻回上一张',
     'pets.next': '翻到下一张',
+    'pets.more': '看下一只',
     'pets.noscript': '宠物要开启 JavaScript 才会出现。页面内容不受影响。',
   },
   en: {
@@ -53,6 +54,7 @@ const UI = {
     'pets.pick': 'Whose notice to read',
     'pets.back': 'Back to the last notice',
     'pets.next': 'On to the next notice',
+    'pets.more': 'Meet the next one',
     'pets.noscript': 'The pets need JavaScript to appear. Everything else on this page works without it.',
   },
 } as const;

@@ -22,7 +22,7 @@ const turns = PETS.flatMap((p, i) => {
   const chosen = `.deck:has(#pick-${p.id}:checked)`;
   return [
     `${chosen} { --stage: ${p.poster.top}; }`,
-    `${chosen} .specimen:not([data-of="${p.id}"]) { display: none; }`,
+    `${chosen} .specimen:not([data-of="${p.id}"]) { visibility: hidden; }`,
     ...(i > 0 ? [`${chosen} .notice:nth-child(-n + ${String(i)}) { --turn: perspective(1800px) rotateX(90deg); --turn-ease: var(--lift-off); --sheet: hidden; --sheet-goes: var(--turn-time); }`] : []),
     `${chosen} .notice:nth-child(n + ${String(i + 2)}) { --words: hidden; --bare: visible; --words-go: var(--turn-time); }`,
     `${chosen} .notice:nth-child(n + ${String(i + 4)}) { --sheet: hidden; --sheet-goes: var(--turn-time); }`,

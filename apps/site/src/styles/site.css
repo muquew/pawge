@@ -171,6 +171,7 @@ main:focus { outline: none; }
 .btn:active { transform: translateY(1px); }
 .btn.primary { background: var(--ink); box-shadow: none; color: var(--paper); }
 .btn.primary:hover { background: color-mix(in srgb, var(--ink) 86%, var(--paper)); }
+button.text-link { padding: 0; border: 0; background: none; text-decoration: underline; cursor: pointer; }
 .text-link { color: var(--ink-2); font: 600 16px/1.4 var(--font-ui); text-decoration-thickness: 1.5px; text-underline-offset: 0.3em; }
 
 /* ───────── header ───────── */
@@ -391,9 +392,9 @@ details > summary { cursor: pointer; }
 :lang(en) .tear > .take span { width: auto; word-break: normal; }
 
 /* ───────── the pets: their notices on one pin, turned over like a calendar, and the handbook ───────── */
-/* All of it at once in a laptop's window: the poster, the sample page beside it, and the pets on that. --c is what the
+/* No scroll anchoring: on a reload the browser kept up with the headline as it rose, and the page crept down. All of it at once in a laptop's window: the poster, the sample page beside it, and the pets on that. --c is what the
    poster is measured in: 1% of its width, or less in a low window */
-.deck { --c: min(1cqi, 0.6svh); --turn-time: 0.5s; --lift-off: cubic-bezier(0.5, 0, 0.8, 0.55); display: grid; grid-template: "head pad" auto "proof pad" 1fr "proof pager" auto / minmax(0, 0.8fr) minmax(0, 1fr); column-gap: 80px; padding-top: clamp(8px, 2.2svh, 18px); }
+.deck { --c: min(1cqi, 0.6svh); --turn-time: 0.5s; --lift-off: cubic-bezier(0.5, 0, 0.8, 0.55); display: grid; grid-template: "head pad" auto "proof pad" 1fr "proof pager" auto / minmax(0, 0.8fr) minmax(0, 1fr); column-gap: 80px; padding-top: clamp(8px, 2.2svh, 18px); overflow-anchor: none; }
 .wall-head { grid-area: head; }
 .wall-head h1 { font-size: clamp(56px, min(8vw, 14svh), 124px); }
 /* On one line: broken in two, a word of two letters stood alone */
@@ -424,21 +425,24 @@ details > summary { cursor: pointer; }
 /* A corner folded down, for paper; stepped corners, for pixels */
 .poster[data-print="halftone"] { --fold: min(56px, 14vw); clip-path: polygon(0 0, calc(100% - var(--fold)) 0, 100% var(--fold), 100% 100%, 0 100%); }
 /* The name keeps off the fold, also when a reader has set their own letter spacing */
-.poster[data-print="halftone"] .name::before { content: ""; float: right; width: calc(var(--fold) - 5cqi); height: calc(var(--fold) - 6 * var(--c)); }
+.poster[data-print="halftone"] .name::before { content: ""; float: right; width: calc(var(--fold) - max(5cqi, 20px)); height: calc(var(--fold) - 6 * var(--c)); }
 .poster[data-print="halftone"]::after { content: ""; position: absolute; right: 0; top: 0; width: var(--fold); height: var(--fold); background: var(--paper-ink); box-shadow: -4px 4px 0 rgb(0 0 0 / 0.16); }
 .poster[data-print="dither"] { clip-path: polygon(0 24px, 8px 24px, 8px 8px, 24px 8px, 24px 0, calc(100% - 24px) 0, calc(100% - 24px) 8px, calc(100% - 8px) 8px, calc(100% - 8px) 24px, 100% 24px, 100% calc(100% - 24px), calc(100% - 8px) calc(100% - 24px), calc(100% - 8px) calc(100% - 8px), calc(100% - 24px) calc(100% - 8px), calc(100% - 24px) 100%, 24px 100%, 24px calc(100% - 8px), 8px calc(100% - 8px), 8px calc(100% - 24px), 0 calc(100% - 24px)); }
 .poster[data-print="dither"] .plate::after { height: 100px; mask: url("/images/print/dither.png") 0 100% / 20px 100px repeat-x; }
 /* The sheet hangs a little crooked; what there is to read on it is straight */
-.tell { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 7px; padding: calc(2.4 * var(--c)) max(5cqi, 20px) calc(5 * var(--c)); font-size: 17px; line-height: 1.55; transform: rotate(calc(-1 * var(--tilt))); }
-.seeks { margin-bottom: 4px; font-size: max(24px, 6 * var(--c)); line-height: 1.14; text-wrap: balance; }
+.tell { --gap: 7px; display: flow-root; padding: calc(2.4 * var(--c)) max(5cqi, 20px) calc(5 * var(--c)); font-size: 17px; line-height: 1.55; transform: rotate(calc(-1 * var(--tilt))); }
+.tell > * + * { margin-top: var(--gap); }
+/* Where the picture hangs down into the text: the lines go round it, wherever this browser breaks them */
+.poster:has([data-on="floor"]) .tell::before { content: ""; float: right; width: calc((var(--share) + 2) * var(--c)); height: calc((var(--drop) - 1) * var(--c)); }
+.seeks { margin-bottom: calc(var(--gap) + 4px); font-size: max(24px, 6 * var(--c)); line-height: 1.14; text-wrap: balance; }
 :lang(en) .deck { --c: min(1cqi, 0.56svh); }
-:lang(en) .tell { gap: 6px; font-size: 16px; line-height: 1.5; }
+:lang(en) .tell { --gap: 6px; font-size: 16px; line-height: 1.5; }
 :lang(en) .seeks { font-size: max(22px, 5.6 * var(--c)); }
-/* What the picture hangs beside: the paragraphs under it take the whole width */
+/* Beside the picture its lines are to come out even, and browsers only do that away from a float */
 .poster:has([data-on="floor"]) .seeks { max-width: calc(100% - (var(--share) - 2) * var(--c)); }
 
 /* The pager: a name for every pet and an arrow at each end */
-.pager { display: none; }
+.pager, .more { display: none; }
 @supports selector(:has(*)) {
   .pager { grid-area: pager; display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; margin: 16px 0 0; padding: 0; border: 0; }
   .names { position: relative; display: flex; gap: 4px; min-width: 0; padding: 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -456,6 +460,8 @@ details > summary { cursor: pointer; }
 
   /* One on top of the other. Which one is on top, which have been turned up over the pin (--turn) and which wait underneath: /pets.css */
   .pad { touch-action: pan-y pinch-zoom; }
+  .specimens { display: grid; }
+  .specimen { grid-area: 1 / 1; }
   .notice { grid-area: 1 / 1; z-index: var(--z); visibility: var(--sheet, visible); transform: var(--turn, none); transform-origin: 50% 0; transition: transform var(--turn-time) var(--turn-ease, cubic-bezier(0.2, 0.6, 0.3, 1)), visibility 0s var(--sheet-goes, 0s); }
   /* What is written on those underneath can't be read, pressed or reached with the keyboard */
   .poster > * { visibility: var(--words, inherit); transition: visibility 0s var(--words-go, 0s); }
@@ -535,16 +541,23 @@ details > summary { cursor: pointer; }
 .sheets dd { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
 .care .fine { margin-top: 40px; color: var(--ink-2); font-size: 15px; }
 
-@media (max-width: 1080px) { .deck { column-gap: 40px; } }
+@media (max-width: 1080px) {
+  .deck { column-gap: 40px; }
+  .specimen { min-height: 0; padding: 14px 18px 18px; }
+  .sp-title { font-size: 21px; }
+  .sp-text { margin-top: 4px; font-size: 15px; }
+}
 @media (max-width: 900px) {
   /* No room for the sample page beside the poster: under it, and what turns the notices over above it, in sight from the start */
   .deck, :lang(en) .deck { --c: 1cqi; }
-  .deck { grid-template: "head" auto "pager" auto "pad" auto "proof" auto / minmax(0, 1fr); }
+  .deck { grid-template: "head" auto "pager" auto "pad" auto "more" auto "proof" auto / minmax(0, 1fr); }
   .pad, .proof { justify-self: center; width: min(100%, 660px); }
   .pad { margin-top: 26px; }
-  /* The sample page is a screen further down: until there, the pets stand on this line */
+  /* The sample page is a screen further down: until there, the pets stand on this line, beside the words */
   .wall-head { padding-bottom: 14px; border-bottom: var(--edge); }
+  .wall-head .lead { max-width: calc(100% - 118px); }
   .pager { justify-content: start; }
+  @supports selector(:has(*)) { .more { grid-area: more; display: block; justify-self: end; margin-top: 18px; } }
   .leaflet { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sheets { grid-template-columns: minmax(0, 1fr); }
 }
@@ -555,13 +568,10 @@ details > summary { cursor: pointer; }
   .notice:nth-child(even) .hang { --tilt: -0.8deg; }
   .wall-head h1, :lang(en) .wall-head h1 { font-size: 17vw; }
   .pager { gap: 8px; margin-top: 12px; }
-  .names { flex: 1; }
-  :lang(en) .poster:has([data-on="floor"]) .seeks + p { max-width: calc(100% - (var(--share) - 2) * var(--c)); }
+  .names { flex: 1; padding-inline: 14px; mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); }
   .names span { padding: 10px 13px; }
   :lang(en) .trick-word { white-space: normal; }
   .specimen { padding: 16px 16px 20px; }
-  .sp-title { font-size: 21px; }
-  .sp-text { margin-top: 4px; font-size: 15px; }
   .bill .h2 { font-size: min(15.5vw, 90px); }
   .tear > * { height: 72px; }
   .tear > .take { flex-basis: 84px; height: 160px; font-size: 26px; }
@@ -830,7 +840,7 @@ details > summary { cursor: pointer; }
   .hang { transition: filter 0.4s var(--ease); }
   .hang:hover { filter: drop-shadow(16px 18px 0 var(--wall-shade)); }
   .hang:hover .poster { transform: none; }
-  .tell { transition: transform 0.5s var(--ease); }
+  .tell { transition: transform 0.5s var(--ease), visibility 0s var(--words-go, 0s); }
   .hang:hover .tell { transform: none; }
   .bill { animation: slide 0.6s var(--ease) backwards; }
   .tear > * { animation: flutter 0.9s 0.3s backwards; transition: transform 0.9s linear(0, 1.5 22%, 0.72 42%, 1.16 62%, 0.93 80%, 1); }

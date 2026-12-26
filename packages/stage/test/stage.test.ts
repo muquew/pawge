@@ -465,6 +465,19 @@ describe('穿透输入管线（蓝图 3.3）', () => {
     s.stage.dispose();
   });
 
+  it('两根手指是要放大网页：不拦，拎着的宠物也放下', () => {
+    const s = makeStage({}, (x) => (x > 100 ? 'slot-0' : null));
+    const at = (identifier: number, x: number): Touch => ({ clientX: x, clientY: 10, identifier, target: document.body }) as unknown as Touch;
+    pointer('pointerdown', { clientX: 200, clientY: 10, pointerType: 'touch' });
+    document.body.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [at(1, 200)], changedTouches: [at(1, 200)] }));
+    pointer('pointermove', { clientX: 230, clientY: 10, pointerType: 'touch', buttons: 1 });
+    const second = new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [at(1, 230), at(2, 210)], changedTouches: [at(2, 210)] });
+    document.body.dispatchEvent(second);
+    expect(second.defaultPrevented).toBe(false);
+    expect(s.log.interactions.at(-1)?.event).toMatchObject({ type: 'throwRelease', vx: 0, vy: 0 });
+    s.stage.dispose();
+  });
+
   it('悬停检测合并到每帧至多一次', () => {
     let calls = 0;
     const s = makeStage({}, () => {
@@ -962,6 +975,44 @@ describe('DefaultChrome 键盘与焦点（蓝图 3.5）', () => {
       for (const spy of size) spy.mockRestore();
       m.done();
     });
+  });
+
+  it('手指点在菜单外面：只收菜单，不按到底下的按钮；再点一下就按得到', () => {
+    vi.useFakeTimers();
+    const layer = document.createElement('div');
+    const button = document.createElement('button');
+    document.body.append(layer, button);
+    const heard = vi.fn();
+    button.addEventListener('click', heard);
+    const chrome = new DefaultChrome();
+    chrome.mount(layer);
+    const tap = (pointerType: string): void => {
+      pointer('pointerdown', { clientX: 500, clientY: 500, pointerType, target: button });
+      vi.runAllTimers();
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    };
+    const open = (): void => {
+      chrome.openContextMenu(10, 10, [{ id: 'a', label: 'A', onSelect: () => undefined }], 'light', 'pointer');
+    };
+    open();
+    tap('touch');
+    expect(layer.querySelector('[role="menu"]')).toBeNull();
+    expect(heard).not.toHaveBeenCalled();
+    tap('touch');
+    expect(heard).toHaveBeenCalledTimes(1);
+    // 从旁边滑走（没有 click）：下一次点击不受牵连
+    open();
+    pointer('pointerdown', { clientX: 500, clientY: 500, pointerType: 'touch', target: button });
+    vi.runAllTimers();
+    tap('touch');
+    expect(heard).toHaveBeenCalledTimes(2);
+    open();
+    tap('mouse');
+    expect(heard).toHaveBeenCalledTimes(3);
+    vi.useRealTimers();
+    chrome.dispose();
+    layer.remove();
+    button.remove();
   });
 
   it('空白处按下即关闭菜单，且不拦截该事件', () => {

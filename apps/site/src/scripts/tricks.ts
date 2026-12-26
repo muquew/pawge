@@ -205,8 +205,9 @@ export function startTricks(): void {
     }
 
     // Pressed while the pet was still loading: that one now, unless the reader has moved on (it would pull the page back)
+    // or turned over to another notice
     document.documentElement.setAttribute('data-tricks-ready', '');
-    const early = buttons.find((b) => b.hasAttribute('data-pressed'));
+    const early = buttons.find((b) => b.hasAttribute('data-pressed') && b.dataset['pet'] === onTop());
     for (const b of buttons) b.removeAttribute('data-pressed');
     light(null);
     if (early) {

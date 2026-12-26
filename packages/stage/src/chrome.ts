@@ -50,6 +50,26 @@ function overlap(a: Box, b: Box): boolean {
 }
 
 /**
+ * 手指点在菜单外面只是要收起菜单：这一下不再去点底下的按钮、链接（手机上菜单占半个屏幕，旁边剩下的多半就是它们）。
+ * 从那儿开始滑动照常滚网页。鼠标不这样：收起菜单的同时点到底下的东西，和各家网页一样
+ */
+function swallowTap(win: Window): void {
+  const ac = new AbortController();
+  win.addEventListener('click', (e) => {
+    ac.abort();
+    if (e.detail === 0) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, { capture: true, signal: ac.signal });
+  // 又按了一下，说明刚才那下没有变成点击
+  win.setTimeout(() => {
+    win.addEventListener('pointerdown', () => {
+      ac.abort();
+    }, { capture: true, signal: ac.signal });
+  });
+}
+
+/**
  * 默认浮层（蓝图 3.2、3.5）：气泡防重叠、键盘可达的 role="menu" 菜单（子菜单、勾选项、置灰原因、技能盘冷却进度）。
  * 收到的坐标已由舞台换算到浮层层的局部坐标（已含 visualViewport 偏移与 1 / pinchScale 反向缩放）。
  * 全部文本经 textContent 写入，不使用任何 HTML 字符串。
@@ -175,7 +195,9 @@ export class DefaultChrome implements StageChromeProvider {
     // 空白处按下即关，并放行该事件（蓝图 3.1 结构图注释）
     const win = doc.defaultView;
     win?.addEventListener('pointerdown', (e) => {
-      if (!pressedIn(root, e, e.clientX, e.clientY)) this.closeContextMenu();
+      if (pressedIn(root, e, e.clientX, e.clientY)) return;
+      this.closeContextMenu();
+      if (e.pointerType === 'touch') swallowTap(win);
     }, { capture: true, signal: ac.signal });
     // 和系统的菜单一样：网页滚开了、窗口变了、点进嵌着的框架里或切去别的程序了，菜单就收起来，不孤零零留在原处
     const from = { x: win?.scrollX ?? 0, y: win?.scrollY ?? 0, w: win?.innerWidth ?? 0 };

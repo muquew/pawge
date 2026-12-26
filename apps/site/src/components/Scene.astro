@@ -1,7 +1,8 @@
 ---
 /**
  * The sample page beside the notices: what the pets' tricks are done on (data/pets.ts). One window for all of them, so
- * whoever stands on it stays standing when a notice is turned over; only the page in it changes. White on purpose: the
+ * whoever stands on it stays standing when a notice is turned over; only the page in it changes, and the
+ * longest of them sets its height. White on purpose: the
  * pets are the colour here. Its top edge is a favourite place to stand (data-pawge-perch), with a pet's height of air above.
  */
 import { PETS } from '../data/pets';
@@ -15,7 +16,7 @@ const { lang } = Astro.props;
 <div class="window" id="sample" data-pawge-perch="preferred">
   {/* What it is performing: on a phone the words that were pressed have scrolled away by then (scripts/tricks.ts) */}
   <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><b class="now"></b></div>
-  {PETS.map(({ id, scene }) => (
+  <div class="specimens">{PETS.map(({ id, scene }) => (
     <div class="specimen" data-of={id}>
       <div class="sp-words">
         <h3 class="sp-title" id={`${id}-title`}>{scene.title[lang]}</h3>
@@ -24,5 +25,5 @@ const { lang } = Astro.props;
       {scene.card && <div class="sp-card" id={`${id}-card`}><p><b>{scene.card[lang][0]}</b></p><p>{scene.card[lang][1]}</p></div>}
       {scene.note && <p class="sp-note" id={`${id}-note`}>{scene.note[lang]}</p>}
     </div>
-  ))}
+  ))}</div>
 </div>

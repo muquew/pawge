@@ -21,7 +21,7 @@ export const PRIVACY_LIST: ReadonlyArray<Group> = [
     items: [
       {
         zh: '网页上的东西在哪儿、多大、什么颜色，哪些是标题、图片、按钮、弹窗，输入框是哪一类。',
-        en: 'Where things on the page are, how big and what colour, which are headings, pictures, buttons or pop-ups, and what kind each field is.',
+        en: 'Where things on the page are, how big and what color, which are headings, pictures, buttons or pop-ups, and what kind each field is.',
       },
       {
         zh: '表演的时候，临时抄下一个字、一小块字或一张小图来画。最多留 25 秒，从不保存。',

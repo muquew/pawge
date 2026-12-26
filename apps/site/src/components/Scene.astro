@@ -13,7 +13,8 @@ interface Props {
 const { pet: { id, scene }, lang } = Astro.props;
 ---
 <div class="window" id={`${id}-scene`} data-pawge-perch="preferred">
-  <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+  {/* What it is performing: on a phone the words that were pressed have scrolled away by then (scripts/tricks.ts) */}
+  <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><b class="now"></b></div>
   <div class="specimen">
     <h3 class="sp-title" id={`${id}-title`}>{scene.title[lang]}</h3>
     <p class="sp-text" id={`${id}-text`}>{scene.text[lang]}</p>

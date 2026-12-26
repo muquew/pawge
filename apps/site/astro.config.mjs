@@ -53,16 +53,15 @@ function rebase(base) {
     name: 'pawge-rebase',
     hooks: {
       'astro:build:done': async ({ dir }) => {
-        if (base === '/') return;
         const root = fileURLToPath(dir);
         for (const rel of await readdir(root, { recursive: true })) {
           const file = join(root, rel);
           if (rel.endsWith('.html')) {
             const html = await readFile(file, 'utf8');
             const next = html.replace(/(\s(?:href|src|srcset|poster|action)=)(["'])([^"']*)\2/g, (_, attr, q, url) => `${attr}${q}${fix(url)}${q}`);
-            // 漏了哪个属性，部署在子路径上就是 404，而在根路径上测不出来
-            const missed = next.match(/\s[\w-]+=(["'])\/(?!\/)[^"']*\1/g)?.filter((a) => !a.includes(base));
-            if (missed && missed.length > 0) throw new Error(`${rel} 里还有没加前缀的地址：${missed.join(' ')}`);
+            // 根路径上看不出毛病，所以根路径的构建也查
+            const missed = html.match(/\s[\w-]+=(["'])\/(?!\/)[^"']*\1/g)?.filter((a) => !/^\s(?:href|src|srcset|poster|action)=/.test(a) && !(base !== '/' && a.includes(base)));
+            if (missed && missed.length > 0) throw new Error(`${rel} 里有地址写在不会加前缀的属性上，部署到子路径就是 404：${missed.join(' ')}`);
             if (next !== html) await writeFile(file, next);
           } else if (rel.endsWith('.css')) {
             const css = await readFile(file, 'utf8');

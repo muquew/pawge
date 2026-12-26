@@ -116,7 +116,7 @@ main { overflow-x: clip; }
 [hidden] { display: none !important; }
 main { display: block; }
 main:focus { outline: none; }
-noscript p { padding: 16px var(--gutter); text-align: center; font-size: 14px; }
+.no-pets { padding: 16px 0; color: var(--ink-2); font-size: 15px; }
 
 /* ───────── type ───────── */
 /* Display type: a page's one headline, and the line that opens a page's second half (home: privacy; the pets: care). Everything else is text type. */
@@ -256,6 +256,8 @@ details > summary { cursor: pointer; }
 .sheet { min-width: 0; padding: clamp(24px, 3.2vw, 44px); border: var(--edge); background: var(--paper); box-shadow: 8px 8px 0 var(--lift-ink); }
 .window { min-width: 0; border: var(--edge); border-radius: 18px; background: var(--paper); box-shadow: 8px 8px 0 var(--stage, var(--lift-ink)); }
 .window-bar { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-bottom: var(--edge); }
+.window-bar .now { margin-inline: auto 0; padding: 4px 9px; background: #16130f; color: #fff; font: 700 15px/1.2 var(--font-text); }
+.window-bar .now:empty { display: none; }
 .window-bar i { width: 12px; height: 12px; border: 2.5px solid var(--ink); border-radius: 50%; }
 
 /* ───────── code blocks ───────── */
@@ -275,12 +277,14 @@ details > summary { cursor: pointer; }
 .wash i:nth-child(2) { transform-origin: left; }
 .home { --unwashed: #ffffff; }
 @media (prefers-color-scheme: dark) { .home { --unwashed: #d0ae1f; } }
-.hero { display: grid; padding-top: clamp(20px, 2.4vw, 36px); }
-.hero .display { font-size: min(15vw, 200px); line-height: 0.92; }
-:lang(zh-CN) .hero .display { font-size: min(22.8vw, 210px); line-height: 1.12; }
-.hero .line { display: block; white-space: nowrap; }
-/* The comma hangs over the patch below it */
-.hero .line:first-child { position: relative; z-index: 1; }
+/* The headline fills the window without filling it up: its longer line (4.05em in Chinese, 5.65em in English) is as wide as
+   the page, and in a low window its size goes by the height, so that the button is on the first screen too */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr); padding-top: clamp(16px, 2.4vw, 36px); }
+.hero .display { font-size: clamp(44px, min((100vw - 2 * var(--gutter)) / 5.7, 22svh), 200px); line-height: 0.92; }
+:lang(zh-CN) .hero .display { font-size: clamp(56px, min((100vw - 2 * var(--gutter)) / 4.06, 25svh), 210px); line-height: 1.12; }
+.hero .line { display: block; }
+/* The comma hangs over the patch below it; in English the patch hangs down, and the line below lies over that */
+:lang(zh-CN) .hero .line:first-child, :lang(en) .hero .line:last-child { position: relative; z-index: 1; }
 /* The display face leans: large, it seems to start late, so it starts a little early */
 :lang(zh-CN) .hero .line { margin-left: -0.05em; }
 /* A patch of the page left white under the word */
@@ -291,21 +295,32 @@ details > summary { cursor: pointer; }
 .hero-copy .lead { color: inherit; font-size: clamp(19px, 1.7vw, 24px); font-weight: 600; text-wrap: wrap; }
 .hero-copy .btn { height: 60px; padding: 0 34px; font-size: 19px; }
 .hero-copy small { font-size: 15px; }
-.page { width: min(1360px, 100% - 2 * clamp(12px, 2.6vw, 40px)); margin: 150px auto 0; border-color: var(--mark-ink); border-radius: 24px; }
+.page { width: min(1360px, 100% - 2 * clamp(12px, 2.6vw, 40px)); margin: 116px auto 0; border-color: var(--mark-ink); border-radius: 24px; }
 .page .window-bar { height: 46px; padding: 0 22px; }
 .page-body { overflow-x: clip; padding: clamp(24px, 3vw, 40px) clamp(18px, 4.4vw, 68px) clamp(56px, 6vw, 88px); }
 .page-hint { color: var(--ink-2); font-size: 18px; }
 .page-hint b { display: block; color: var(--ink); font-size: clamp(22px, 2.1vw, 30px); line-height: 1.5; }
 .page-hint .text-link { margin-left: 0.6em; font-size: inherit; white-space: nowrap; }
-@media (min-width: 1081px) {
-  .hero { grid-template-columns: max-content minmax(0, 1fr); column-gap: clamp(28px, 3.4vw, 52px); }
-  .hero .display { font-size: min(10.6vw, 152px); }
-  :lang(zh-CN) .hero .display { font-size: min(16vw, 28svh, 228px); }
-  .hero-copy { align-content: start; padding-top: 34px; }
+/* Wide or lying down: what it is, beside the headline */
+@media (min-width: 1081px), (min-width: 560px) and (orientation: landscape) {
+  .hero { grid-template-columns: minmax(0, max-content) minmax(11rem, 1fr); column-gap: clamp(24px, 3.4vw, 52px); }
+  .hero .display { font-size: clamp(44px, min(9vw, 26svh), 152px); }
+  :lang(zh-CN) .hero .display { font-size: clamp(56px, min(13.2vw, 28svh), 228px); }
+  .hero-copy { align-content: start; padding-top: clamp(10px, 4svh, 34px); }
   .page { margin-top: 74px; }
 }
+@media (min-width: 1081px) {
+  .hero { grid-template-columns: minmax(0, max-content) minmax(16rem, 1fr); }
+  .hero .display { font-size: min(10.6vw, 24svh, 152px); }
+  :lang(zh-CN) .hero .display { font-size: min(16vw, 28svh, 228px); }
+}
+@media (max-height: 480px) {
+  .hero-copy { gap: 14px; }
+  .hero-copy .lead { font-size: 17px; line-height: 1.45; }
+  .hero-copy .btn { height: 50px; padding: 0 28px; font-size: 17px; }
+}
 
-/* Two small true moments, pasted into the page: the headline and one on the left, the other hanging lower on the right */
+/* Two little films of what any pet does (data/moments.ts), pasted into the page: the headline and one on the left, the other hanging lower on the right */
 .moments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(32px, 4.4vw, 72px); padding-top: clamp(56px, 6vw, 88px); }
 .moments .h2 { grid-area: 1 / 1; font-size: clamp(44px, 6.4vw, 96px); }
 .moments .phrase { display: block; }
@@ -329,7 +344,6 @@ details > summary { cursor: pointer; }
   .page-hint .text-link { display: block; width: fit-content; margin: 10px 0 0; }
   .moments { grid-template-columns: minmax(0, 1fr); }
   .moment:nth-of-type(n) { grid-area: auto; margin-top: 118px; }
-  .moment:nth-of-type(1) { margin-top: 118px; }
 }
 
 /* A notice in the street: a yellow sheet and, along its foot, the strips you tear off. One of them is the page's black button */
@@ -343,8 +357,10 @@ details > summary { cursor: pointer; }
 .tear > * { flex: 1; height: 116px; margin-top: -1px; background: var(--mark-2); transform-origin: 50% 0; }
 .tear .taken { background: none; }
 .tear .taken::before { content: ""; display: block; width: 100%; height: 20px; background: var(--mark-2); clip-path: polygon(0 0, 100% 0, 100% 62%, 82% 100%, 60% 70%, 38% 92%, 20% 56%, 0 78%); }
-.tear > .take { display: grid; place-items: center; flex: 0 0 112px; height: 196px; background: var(--mark-ink); color: #fff; font-size: 34px; line-height: 1; letter-spacing: 0.06em; text-decoration: none; white-space: nowrap; writing-mode: vertical-rl; }
-:lang(en) .tear > .take { flex-basis: 152px; padding: 0 16px; font-size: 34px; line-height: 1.06; letter-spacing: 0; white-space: normal; text-align: center; writing-mode: horizontal-tb; }
+.tear > .take { display: grid; place-items: center; flex: 0 0 112px; height: 214px; background: var(--mark-ink); color: #fff; font-size: 34px; line-height: 1; letter-spacing: 0.04em; text-decoration: none; white-space: nowrap; writing-mode: vertical-rl; }
+/* On a dark wall the black one would be a hole */
+@media (prefers-color-scheme: dark) { .tear > .take { background: #fff; color: #16130f; } }
+:lang(en) .tear > .take { flex-basis: 152px; height: 196px; padding: 0 16px; font-size: 34px; line-height: 1.06; letter-spacing: 0; white-space: normal; text-align: center; writing-mode: horizontal-tb; }
 
 /* ───────── the pets: one notice each on the wall, then the handbook ───────── */
 .notices { display: grid; gap: 140px; padding-top: 40px; }
@@ -361,22 +377,24 @@ details > summary { cursor: pointer; }
 .notice:nth-child(even) .hang { --tilt: -1.2deg; }
 /* The pin it swings from */
 .hang::before { content: ""; position: absolute; z-index: 1; left: calc(50% - 11px); top: -5px; width: 22px; height: 22px; border-radius: 50%; background: var(--mark); box-shadow: 0 0 0 2.5px var(--mark-ink), 3px 3px 0 2.5px var(--mark-ink); }
-.poster { container-type: inline-size; background: var(--paper-ink); color: #16130f; transform: rotate(var(--tilt)); transform-origin: 50% 6px; will-change: transform; transition: transform 0.5s var(--ease); }
+.poster { --focus: #16130f; container-type: inline-size; background: var(--paper-ink); color: #16130f; transform: rotate(var(--tilt)); transform-origin: 50% 6px; will-change: transform; transition: transform 0.5s var(--ease); }
 /* Its measures come from data/pets.ts (posterLayout): the size of the name, how much of the width the picture takes, and where it goes */
 .plate { position: relative; z-index: 0; padding: 6cqi 5cqi var(--under); background: var(--top); font-size: min(var(--size) * 1cqi, var(--size) * 1svh); }
 .plate::after { content: ""; position: absolute; z-index: -1; inset: auto 0 0; height: 26cqi; background: var(--paper-ink); mask: url("/images/print/halftone.png") 0 100% / 2.08cqi 26cqi repeat-x; }
-.name { color: inherit; font-size: 1em; line-height: 1.02; text-shadow: 0.022em 0.018em 0 var(--paper-ink); }
+.name { color: inherit; font-size: 1em; line-height: 1.02; overflow-wrap: anywhere; text-shadow: 0.022em 0.018em 0 var(--paper-ink); }
 .name span { display: block; }
-/* Large letters with the specks a roller leaves */
-.name, .bill .phrase { mask: url("/images/print/ink.png") 0 0 / 256px; }
+/* Large letters with the specks a roller leaves; only once the specks are here (scripts/motion.ts), or there'd be no letters */
+[data-inked] :is(.name, .bill .phrase) { mask: url("/images/print/ink.png") 0 0 / 256px; }
 .pixels { image-rendering: pixelated; }
 .portrait { position: absolute; right: 5cqi; bottom: -11cqi; width: var(--share); height: auto; }
 /* Standing on the last line of its own name */
 .portrait[data-on="letters"] { right: 3cqi; bottom: calc(4cqi + 0.95em + var(--up) * 1.02em); }
 .plate:has([data-on="letters"]) { padding-top: max(6cqi, 0.95em + var(--up) * 1.02em + var(--tall) + 5cqi - var(--lines) * 1.02em); }
 /* A corner folded down, for paper; stepped corners, for pixels */
-.poster[data-print="halftone"] { clip-path: polygon(0 0, calc(100% - 64px) 0, 100% 64px, 100% 100%, 0 100%); }
-.poster[data-print="halftone"]::after { content: ""; position: absolute; right: 0; top: 0; width: 64px; height: 64px; background: var(--paper-ink); box-shadow: -4px 4px 0 rgb(0 0 0 / 0.16); }
+.poster[data-print="halftone"] { --fold: min(64px, 16vw); clip-path: polygon(0 0, calc(100% - var(--fold)) 0, 100% var(--fold), 100% 100%, 0 100%); }
+/* The name keeps off the fold, also when a reader has set their own letter spacing */
+.poster[data-print="halftone"] .name::before { content: ""; float: right; width: calc(var(--fold) - 5cqi); height: calc(var(--fold) - 6cqi); }
+.poster[data-print="halftone"]::after { content: ""; position: absolute; right: 0; top: 0; width: var(--fold); height: var(--fold); background: var(--paper-ink); box-shadow: -4px 4px 0 rgb(0 0 0 / 0.16); }
 .poster[data-print="dither"] { clip-path: polygon(0 24px, 8px 24px, 8px 8px, 24px 8px, 24px 0, calc(100% - 24px) 0, calc(100% - 24px) 8px, calc(100% - 8px) 8px, calc(100% - 8px) 24px, 100% 24px, 100% calc(100% - 24px), calc(100% - 8px) calc(100% - 24px), calc(100% - 8px) calc(100% - 8px), calc(100% - 24px) calc(100% - 8px), calc(100% - 24px) 100%, 24px 100%, 24px calc(100% - 8px), 8px calc(100% - 8px), 8px calc(100% - 24px), 0 calc(100% - 24px)); }
 .poster[data-print="dither"] .plate::after { height: 160px; mask: url("/images/print/dither.png") 0 100% / 32px 160px repeat-x; }
 @container (max-width: 480px) { .poster[data-print="dither"] .plate::after { height: 100px; mask-size: 20px 100px; } }
@@ -384,7 +402,7 @@ details > summary { cursor: pointer; }
 .tell { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 3cqi 6cqi 6.5cqi; font-size: 18px; line-height: 1.6; transform: rotate(calc(-1 * var(--tilt))); }
 .seeks { margin-bottom: 6px; font-size: min(7.4cqi, 7svh); line-height: 1.12; text-wrap: balance; }
 .poster:has([data-on="floor"]) .seeks { max-width: 52cqi; }
-/* The few words that make a pet perform: underlined with the marker; black while it performs, and the marker stays on what
+/* The few words that make a pet perform: marked in yellow; black while it performs, and the marker stays on what
    has been seen. The padding is for fingers */
 .trick { --stroke: linear-gradient(var(--mark), var(--mark)); display: inline-block; padding: 7px 0; margin: -7px 0; border: 0; border-radius: 0; background: var(--stroke) 0 100% / 100% 44% no-repeat content-box; color: inherit; font: inherit; font-weight: 750; text-align: left; cursor: pointer; transition: background-size 0.2s var(--ease), color 0.15s; }
 .trick:not(:disabled):is(:hover, [data-done]) { background-size: 100% 100%; }
@@ -401,14 +419,14 @@ details > summary { cursor: pointer; }
 .specimen { display: grid; grid-template-rows: auto 1fr; justify-items: start; min-height: 344px; padding: 24px 28px 30px; }
 .sp-title { font: 750 28px/1.3 var(--font-text); }
 /* Broken early: a stamp goes in the blank after the last word */
-.sp-text { max-width: 18em; margin-top: 8px; color: var(--ink-3); font-size: 16px; }
+.sp-text { max-width: 20em; margin-top: 8px; text-wrap: balance; color: var(--ink-3); font-size: 16px; }
 /* The pets perform on the card and the note, and stand on them: a pet's height of clear paper above */
 .sp-card { width: min(100%, 304px); margin-top: 112px; padding: 16px 18px; border: 2px solid var(--ink); border-radius: 12px; background: var(--paper-2); }
 .sp-card p { color: var(--ink-2); font-size: 15px; line-height: 1.6; }
 .sp-card b { color: var(--ink); font-size: 16px; }
 .sp-note { max-width: 100%; margin-top: 112px; padding: 20px 26px 22px; border: 2px solid var(--mark-ink); background: var(--mark); color: var(--mark-ink); font: 700 17px/1.3 var(--font-text); }
 
-/* The handbook that comes with it: seven squares to try out, and a few sheets of small print */
+/* The handbook that comes with it: what to try out on it, and a few sheets of small print */
 .care { padding-top: 150px; }
 .leaflet { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 0 3px 3px; background: var(--ink); box-shadow: 8px 8px 0 var(--lift-ink); }
 .cell { position: relative; z-index: 0; padding: 14px 22px 24px; background: var(--paper); }
@@ -417,6 +435,9 @@ details > summary { cursor: pointer; }
 .care h2 { font-size: clamp(72px, 11vw, 160px); line-height: 1; }
 .cell.title p { max-width: 26em; margin-top: 12px; color: var(--ink-2); font-size: 18px; }
 .cell h3 { font: 750 20px/1.4 var(--font-text); }
+/* A finger can't do everything a mouse can, nor the other way round */
+@media (hover: none) { .by-mouse { display: none; } }
+@media not (hover: none) { .by-touch { display: none; } }
 .cell h3 + p { margin-top: 4px; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
 .stamp { position: absolute; right: 14px; top: 14px; visibility: hidden; padding: 6px 10px 4px; border: 3px solid; border-radius: 8px; font-size: 26px; line-height: 1; transform: rotate(9deg); }
 .cell[data-done] { --ink: var(--mark-ink); --ink-2: var(--mark-ink); --paper: #fff; --trace: #fff; color: var(--mark-ink); }
@@ -426,7 +447,7 @@ details > summary { cursor: pointer; }
 .gesture { display: block; width: 100%; max-height: 170px; fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .gesture text { fill: var(--ink); stroke: none; font: 700 20px/1 var(--font-text); text-anchor: middle; }
 :lang(en) .gesture text { font-size: 14px; }
-.gesture :is(.it circle, .pointer) { fill: var(--paper); }
+.gesture :is(.it circle, .pointer, .item rect) { fill: var(--paper); }
 .trace { stroke: var(--trace, var(--mark)); stroke-width: 7; }
 .rings { stroke-width: 2; opacity: 0.5; }
 
@@ -464,10 +485,9 @@ details > summary { cursor: pointer; }
   .street { margin-top: 130px; }
   .bill .h2 { font-size: min(15.5vw, 90px); }
   .tear > * { height: 88px; }
-  .tear > .take { flex-basis: 84px; height: 156px; font-size: 27px; letter-spacing: 0.02em; }
-  :lang(en) .tear > .take { flex-basis: 116px; font-size: 26px; }
+  .tear > .take { flex-basis: 84px; height: 170px; font-size: 27px; letter-spacing: 0.02em; }
+  :lang(en) .tear > .take { flex-basis: 116px; height: 156px; font-size: 26px; }
   .tear > :nth-child(n + 8) { display: none; }
-  .care { padding-top: 150px; }
   .cell { padding: 10px 14px 18px; }
   .cell h3 { font-size: 18px; }
   .cell h3 + p { font-size: 15px; }
@@ -495,8 +515,10 @@ details > summary { cursor: pointer; }
 .places input:checked + span .lit { fill: #fff; }
 .places label:hover input:not(:checked) + span { box-shadow: 5px 5px 0 var(--lift-ink); }
 .places input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 4px; }
-/* A link to one choice shows the question too, not just the answer under the header */
-.panel[id] { scroll-margin-top: 300px; }
+/* A link to one way of doing it shows the choices above it too. One to the browser or the website stays at the top: that is
+   where the page asks */
+.panel[id] { scroll-margin-top: 220px; }
+.pick > .panel:is(#browser, #site) { scroll-margin-top: 200vh; }
 .panel .sheet { margin-top: 32px; }
 .panel .sheet + .sheet, .panel .sheet + .halves { margin-top: 130px; }
 /* What to do first, and beside it what to know about it */
@@ -532,7 +554,9 @@ details > summary { cursor: pointer; }
 .way { margin-bottom: 14px; }
 #site .code pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
 #site .code code { width: auto; padding: 14px 20px 20px; }
+.whole { white-space: nowrap; }
 @media (max-width: 1080px) {
+  .places label > span { grid-template-columns: 96px minmax(0, 1fr); column-gap: 18px; padding: 18px 20px; }
   .first, .halves, .call { grid-template-columns: minmax(0, 1fr); }
   .first > .aside { grid-area: auto; max-width: 40em; margin-top: 32px; padding: 24px 0 0; border: 0; border-top: 2px solid var(--ink); }
   .first > .pick { grid-area: auto; }
@@ -542,7 +566,6 @@ details > summary { cursor: pointer; }
   .places { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .places legend { font-size: 15vw; }
   .places label > span { grid-template-columns: 76px minmax(0, 1fr); column-gap: 16px; padding: 16px 16px 18px; font-size: 15.5px; }
-  .panel[id] { scroll-margin-top: 420px; }
   .panel .sheet { padding: 22px 18px 26px; }
   .steps li { grid-template-columns: 46px minmax(0, 1fr); }
   .steps .num { font-size: 46px; }
@@ -655,7 +678,9 @@ details > summary { cursor: pointer; }
 .site-footer ul a { color: var(--ink-2); font: 550 15px/1.3 var(--font-ui); text-decoration: none; }
 .site-footer ul a:hover { color: var(--ink); text-decoration: underline; }
 .site-footer p { margin-left: auto; color: var(--ink-2); font-size: 14px; }
-@media (max-width: 760px) { .site-footer .container { gap: 18px; } .site-footer ul { order: 2; width: 100%; } }
+@media (max-width: 760px) { .site-footer .container { gap: 10px 18px; } .site-footer ul { order: 2; gap: 0 26px; width: 100%; } }
+/* Room for a finger */
+@media (max-width: 900px) { .site-footer ul a { display: block; padding: 11px 0; } .text-link { display: inline-block; padding: 10px 0; margin-block: -10px; } }
 
 /* ───────── language picker (root) ───────── */
 .lang-pick { display: grid; place-items: center; min-height: 100vh; padding: 24px; text-align: center; }
@@ -672,8 +697,6 @@ details > summary { cursor: pointer; }
 .lost h1 { font: 400 clamp(38px, 6vw, 68px)/1.1 var(--font-display); }
 .lost h2 { margin-top: 26px; font: 700 20px/1.4 var(--font-text); }
 .lost p { margin-top: 8px; color: var(--ink-2); }
-.lost .says { justify-self: start; margin: 0 0 18px; padding: 10px 18px; border: var(--edge); border-radius: 16px; color: var(--ink); font-size: 16px; }
-.lost .says span { display: block; color: var(--ink-3); font-size: 14px; }
 @media (max-width: 760px) { .lost .sheet { grid-template-columns: minmax(0, 1fr); } .lost img { width: 110px; } }
 
 /* ───────── high contrast (Windows) ───────── */
@@ -682,8 +705,8 @@ details > summary { cursor: pointer; }
   .btn, .tabs span, .poster, .bill, .take, .cell, .stamp { border: 1px solid; }
   :is(.places, .tabs) input:checked + span { outline: 3px solid Highlight; outline-offset: -3px; }
   .trick:not(:disabled) { text-decoration: underline; }
-  .name, .bill .phrase { mask: none; }
-  .ledge { forced-color-adjust: none; background: CanvasText; }
+  [data-inked] :is(.name, .bill .phrase) { mask: none; }
+  .ledge, .burger i { forced-color-adjust: none; background: CanvasText; }
 }
 
 /* ───────── motion ───────── */
@@ -795,4 +818,6 @@ details > summary { cursor: pointer; }
 @keyframes g-throw { from { transform: translate(-16px, 10px); } 60% { transform: translate(12px, -12px); } }
 @keyframes g-fly { from { transform: translate(-114px, -18px); } 14% { transform: translate(-98px, -40px) rotate(60deg); } 30% { transform: translate(-72px, -60px) rotate(140deg); } 50% { transform: translate(-36px, -58px) rotate(230deg); } 68% { transform: translate(-10px, -34px) rotate(310deg); } 80% { transform: rotate(360deg); } 88% { transform: translateY(-7px) rotate(360deg); } to { transform: rotate(360deg); } }
 @keyframes g-hop { 40% { transform: translateY(-14px); } }
+/* On paper there is no waiting for anybody to scroll */
+@media print { *, *::before, *::after { animation: none !important; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

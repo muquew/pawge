@@ -18,6 +18,8 @@ const RETRY_MS = 400;
 const BUSY_MS = 2000;
 /** In another window of this site: pressing here brings this window to the front, and the pet follows in two or three seconds */
 const AWAY_MS = 5000;
+/** Broken off: the pet gets this long to find its feet before it is asked once more */
+const ENCORE_MS = 600;
 /** Never got going by then (picked up on the way, say): the button goes out */
 const GIVE_UP_MS = 8000;
 /** How long a message for everyone (not only for screen readers) stays up */
@@ -33,8 +35,11 @@ interface Trick {
   readonly name: string;
   /** waiting: not accepted yet; asked: on its way over; playing: performing */
   state: 'waiting' | 'asked' | 'playing';
-  /** Pressed a second time while it was playing: performed again if that one gets cut short */
+  /** Cut short, it is performed once more: the pet was still landing after the page moved, say. And once more again if
+   *  pressed a second time while it was playing */
   encore: boolean;
+  /** The visitor picked the pet up: what that broke off stays broken off */
+  grabbed: boolean;
 }
 
 /**
@@ -98,6 +103,7 @@ export function startTricks(): void {
         if (b === on) b.setAttribute('aria-busy', 'true');
         else b.removeAttribute('aria-busy');
       }
+      for (const bar of document.querySelectorAll('.now')) bar.textContent = on !== null && bar.closest('.notice')?.contains(on) ? on.textContent : '';
     };
 
     /** Walk over and perform; turned down, ask again. Whatever is pressed meanwhile takes its place */
@@ -125,7 +131,7 @@ export function startTricks(): void {
       }
     };
 
-    const press = (button: HTMLButtonElement): void => {
+    const press = (button: HTMLButtonElement, again = false): void => {
       // Sent away with “Hide for now” in the pet menu: asking it to perform calls it back
       if (!inst.getStatus().visible) inst.setVisible(true);
       const target = button.dataset['target'] === undefined ? null : document.querySelector(button.dataset['target']);
@@ -137,7 +143,7 @@ export function startTricks(): void {
         showStage(current.petId, target);
         return;
       }
-      const trick: Trick = { button, petId: button.dataset['pet'] ?? '', skillId: button.dataset['skill'] ?? '', name: button.dataset['name'] ?? '', state: 'waiting', encore: false };
+      const trick: Trick = { button, petId: button.dataset['pet'] ?? '', skillId: button.dataset['skill'] ?? '', name: button.dataset['name'] ?? '', state: 'waiting', encore: !again, grabbed: false };
       current = trick;
       call(trick.petId);
       if (showStage(trick.petId, target)) window.setTimeout(() => ask(trick, target), SCROLL_SETTLE_MS);
@@ -154,17 +160,32 @@ export function startTricks(): void {
         light(trick.button);
         say(m.start + trick.name);
       } else if (trick.state === 'playing') {
-        current = null;
-        if (e.stage !== 'complete' && trick.encore) {
-          // Not from inside the event: the pet is still putting the old trick away
-          window.setTimeout(() => press(trick.button));
+        if (e.stage === 'complete') {
+          current = null;
+          light(null);
+          // The marker stays on what has been seen: the rest is still to try
+          trick.button.setAttribute('data-done', '');
+          say(m.complete + trick.name);
           return;
         }
-        light(null);
-        // The marker stays on what has been seen: the rest is still to try
-        if (e.stage === 'complete') trick.button.setAttribute('data-done', '');
-        say((e.stage === 'complete' ? m.complete : m.aborted) + trick.name);
+        trick.state = 'waiting';
+        // Not from inside the event: the pet is still putting the old trick away, and what broke it off is still to be told
+        window.setTimeout(() => {
+          if (current !== trick) return;
+          current = null;
+          const byVisitor = trick.grabbed || !inst.getStatus().visible || document.hidden;
+          if (trick.encore && !byVisitor) {
+            press(trick.button, true);
+            return;
+          }
+          light(null);
+          if (byVisitor) say(m.aborted + trick.name);
+          else say(m.busy, true);
+        }, ENCORE_MS);
       }
+    });
+    inst.on('interaction', ({ event }) => {
+      if (current && event.type === 'grabStart') current.grabbed = true;
     });
     for (const b of buttons) {
       b.disabled = false;

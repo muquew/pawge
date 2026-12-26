@@ -1,12 +1,15 @@
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { SCRIPT_KB } from '../src/data/sdk';
 
 /**
  * 官方站点验收（实施计划 P5.3，蓝图 9.5）：
  * 全部页面零 CSP 违规、零页面错误；axe 零严重问题；禁用 JS 时文档完整可读；
  * 宠物在严格 CSP + Trusted Types 下挂载；首访按浏览器语言跳转；站内链接都有去处；
- * 首页没有技能按钮，直接碰宠物就有反应；宠物页上画了线的字，点了就演。
+ * 首页没有技能按钮，直接碰宠物就有反应；宠物页上涂了黄的字，点了就演。
  */
 
 const LANGS = ['zh', 'en'] as const;
@@ -318,6 +321,13 @@ test('地址里带着选项：直接翻到那一份，翻到里面那层也行',
     await page.goto(`/zh/install/${hash}`);
     for (const id of open) await expect(page.locator(`#${id}`)).toBeVisible();
     await expect(page.locator(hash)).toBeInViewport();
+    // 停下来的时候，大标题要么整个露着，要么整个滚过去了，不能被页头切掉一半
+    const cut = await page.evaluate(() => {
+      const head = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
+      const h1 = document.querySelector('h1')?.getBoundingClientRect();
+      return h1 !== undefined && h1.top < head - 1 && h1.bottom > head + 8;
+    });
+    expect(cut, hash).toBe(false);
   }
   // 已经在这一页上，再点一个带选项的链接
   await page.evaluate(() => {
@@ -532,6 +542,27 @@ test('宠物在这个网站的另一个窗口里：在这边点本事，等它�
   await expect(here.locator('#trick-status')).toHaveText(/(开始表演|表演完成)：读完盖章/, { timeout: 15_000 });
 });
 
+test('有一只下载不下来：别的照样在，不会一只都不剩', async ({ page }) => {
+  let dropped = '';
+  // 宠物的脚本里才有本事的名字；先来的那份不给，以后再要也不给
+  await page.route('**/assets/*.js', async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    const url = route.request().url();
+    if (dropped === '' && /\bskill\.[a-z-]+\.name\b/.test(body)) dropped = url;
+    return dropped === url ? route.abort() : route.fulfill({ response, body });
+  });
+  await openStage(page);
+  await page.goto('/zh/pets/');
+  const here = (): Promise<number> => page.evaluate(() => (window as unknown as { __stage?: ShadowRoot }).__stage?.querySelectorAll('.pawge-slot').length ?? 0);
+  await expect.poll(here, { timeout: 20_000 }).toBe(1);
+  for (const pet of [...OFFICIAL_PET_NAMES, ...OFFICIAL_PET_NAMES]) {
+    await page.locator(`#${pet}-scene`).evaluate((e) => e.scrollIntoView({ behavior: 'instant', block: 'center' }));
+    await page.waitForTimeout(1200);
+    expect(await here(), pet).toBeGreaterThanOrEqual(1);
+  }
+});
+
 test('首页没有技能按钮，直接碰宠物就有反应；以前存下的首页设置不再生效', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('pawge-site:prefs', JSON.stringify({ pets: ['bookmark'], domEffects: 'off', muted: true }));
@@ -589,14 +620,8 @@ const petPoint = (page: Page): Promise<{ x: number; y: number } | null> =>
     return spots.find((s) => s.x >= 0 && s.x <= innerWidth && s.y >= 0 && s.y <= innerHeight - 24) ?? null;
   });
 
-/** 用鼠标右键点开一只宠物的菜单；返回找菜单项的几个小工具 */
-async function openPetMenu(page: Page, path = '/zh/'): Promise<{
-  /** 菜单项（或宠物身上）的框；没有、看不见、不在窗口里返回 null */
-  box(sel: string, text?: string | readonly string[]): Promise<{ x: number; y: number; width: number; height: number } | null>;
-  /** 菜单项的中点；没有就抛错 */
-  mid(label: string): Promise<{ x: number; y: number }>;
-}> {
-  // 舞台的 Shadow 是 closed 的（上线时的默认），从页面里拿不到；只在测试里记下它，模式不变
+/** 宠物住的 Shadow DOM 是关着的：以后打开的网页里从 window.__stage 看得到 */
+async function openStage(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const attach: (this: Element, init: ShadowRootInit) => ShadowRoot = Reflect.get(Element.prototype, 'attachShadow');
     Element.prototype.attachShadow = function (init) {
@@ -605,6 +630,17 @@ async function openPetMenu(page: Page, path = '/zh/'): Promise<{
       return root;
     };
   });
+}
+
+/** 用鼠标右键点开一只宠物的菜单；返回找菜单项的几个小工具 */
+async function openPetMenu(page: Page, path = '/zh/'): Promise<{
+  /** 菜单项（或宠物身上）的框；没有、看不见、不在窗口里返回 null */
+  box(sel: string, text?: string | readonly string[]): Promise<{ x: number; y: number; width: number; height: number } | null>;
+  /** 菜单项的中点；没有就抛错 */
+  mid(label: string): Promise<{ x: number; y: number }>;
+}> {
+  // 舞台的 Shadow 是 closed 的（上线时的默认），从页面里拿不到；只在测试里记下它，模式不变
+  await openStage(page);
   await page.goto(path);
   await expect.poll(() => stageCount(page), { timeout: 15_000 }).toBe(1);
   expect(await page.evaluate(() => document.querySelector('pawge-stage-host')?.shadowRoot ?? null)).toBeNull();
@@ -737,6 +773,11 @@ test.describe('手机上的宠物菜单', () => {
     await tap('暂时隐藏');
     await expect.poll(() => petHidden(page)).toBe(true);
   });
+});
+
+test('安装页说的那个大小（SCRIPT_KB）和真的差不多：加了宠物，那个数要跟着改', () => {
+  const kb = gzipSync(readFileSync(new URL('../../../packages/sdk/dist/pawge.iife.js', import.meta.url))).length / 1000;
+  expect(Math.abs(kb - SCRIPT_KB), `现在是 ${kb.toFixed(0)} KB`).toBeLessThanOrEqual(10);
 });
 
 test('扩展的下载链接都能取到', async ({ page, request }) => {

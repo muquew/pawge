@@ -3,8 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import { OFFICIAL_PETS } from '@pawge/sdk/pets';
 import { describe, expect, it } from 'vitest';
-import { MAX_NAME_WIDTH, MOMENTS, nameWidth, PETS, phrases, trickName } from '../src/data/pets';
+import { MOMENTS } from '../src/data/moments';
+import { MAX_NAME_WIDTH, nameWidth, PETS, phrases, trickName } from '../src/data/pets';
 import { PRIVACY_LIST } from '../src/data/privacy';
+import { MAX_PETS } from '../src/data/sdk';
 import { LANGS, UI_MESSAGES } from '../src/i18n/ui';
 import { preferredLang } from '../src/scripts/lang-redirect';
 
@@ -55,6 +57,9 @@ describe('宠物页上说的，和宠物包一致（蓝图 9.5）', () => {
 });
 
 describe('文档与界面文案', () => {
+  it('安装页说的“一页最多几只”，和 SDK 的默认值一样', () => {
+    expect(readFileSync(path('../../../packages/sdk/src/options.ts'), 'utf8')).toContain(`maxPets: ${String(MAX_PETS)},`);
+  });
   it('两种语言的正文齐全、小节数一致', () => {
     const files = (lang: string): string[] => readdirSync(path(`../src/content/${lang}/`)).sort();
     expect(files('en')).toEqual(files('zh'));

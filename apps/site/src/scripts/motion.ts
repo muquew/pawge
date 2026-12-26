@@ -3,8 +3,8 @@
  * reduced motion, it all simply lies where it belongs.
  *
  * `[data-reveal]` arrives once, when it comes into view. It is `later` until then, set only on what is still below the
- * window, so nothing anybody has seen is ever put away. `[data-play]` is a drawing that goes through its movement on
- * arriving, and again when touched. `[data-film]` is a still that turns into a little film.
+ * window, so nothing anybody has seen is ever put away. `[data-play]` is a drawing that goes through its movement when it is
+ * reached, one after the other, and again when touched. `[data-film]` is a still that turns into a little film.
  */
 
 function once(el: Element, when: { rootMargin?: string; threshold?: number }, then: () => void): void {
@@ -37,8 +37,18 @@ function arriveInView(): void {
   }
 }
 
-function replayOnTouch(): void {
+/** One drawing begins this long after the one before it: all at once, there is nowhere to look */
+const PLAY_GAP_MS = 650;
+
+function playInTurn(): void {
+  let next = 0;
   for (const el of document.querySelectorAll('[data-play]')) {
+    el.removeAttribute('data-play');
+    once(el, { threshold: 0.6 }, () => {
+      const now = performance.now();
+      next = Math.max(now, next + PLAY_GAP_MS);
+      window.setTimeout(() => el.setAttribute('data-play', ''), next - now);
+    });
     el.addEventListener('pointerenter', () => {
       if (el.getAnimations({ subtree: true }).some((a) => a.playState === 'running')) return;
       el.removeAttribute('data-play');
@@ -95,6 +105,8 @@ function showFilms(): void {
 /** The strip comes off in the hand as the page changes: only the one that was pressed, and only then */
 function tearOff(): void {
   document.addEventListener('click', (e) => {
+    // Into a new tab: this page stays, and so does the strip
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     const strip = e.target instanceof Element ? e.target.closest('[data-tear]') : null;
     strip?.setAttribute('data-tear', 'off');
   });
@@ -104,9 +116,20 @@ function tearOff(): void {
   });
 }
 
+/** Large letters are printed through a picture of specks. A mask that isn't there yet, or never comes, would hide them: it is put on when it has arrived */
+function inkLetters(): void {
+  const href = document.querySelector<HTMLLinkElement>('link[data-ink]')?.href;
+  if (href === undefined) return;
+  const specks = new Image();
+  specks.crossOrigin = 'anonymous';
+  specks.addEventListener('load', () => document.documentElement.setAttribute('data-inked', ''));
+  specks.src = href;
+}
+
 export function startMotion(): void {
+  inkLetters();
   arriveInView();
-  replayOnTouch();
+  playInTurn();
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) showFilms();
   tearOff();
 }

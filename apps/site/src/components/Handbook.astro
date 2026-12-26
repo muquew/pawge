@@ -13,38 +13,39 @@ interface Props {
 }
 const { lang } = Astro.props;
 const zh = lang === 'zh';
-/** 你做什么，它怎么样 */
-const play: Readonly<Record<Try, readonly [you: string, it: string]>> = zh
+/** 你做什么，它怎么样；手指做起来不一样的，后面再写一遍 */
+type How = readonly [you: string, it: string];
+const play: Readonly<Record<Try, readonly [how: How, touch?: How]>> = zh
   ? {
-      tap: ['点它一下', '转过来看你一眼。'],
-      pet: ['在它身上来回划', '它知道你在摸它。'],
-      poke: ['连戳四五下', '一下一下地戳，它就不耐烦了。'],
-      grab: ['按住，拖着走', '跟着你走。松手就往下落，落到能站的地方。'],
-      throw: ['用力甩出去', '各有各的反应，甩一次就知道了。'],
-      double: ['双击它', '演一招最拿手的。'],
+      tap: [['点它一下', '转过来看你一眼。']],
+      pet: [['鼠标在它身上来回蹭', '不用按。它知道你在摸它。'], ['长按它，点“摸摸”', '它知道你在摸它。']],
+      poke: [['一下一下，戳四五下', '隔半秒戳一下，它就不耐烦了。']],
+      grab: [['按住，拖着走', '跟着你走。松手就往下落，落到能站的地方。']],
+      throw: [['用力甩出去', '各有各的反应，甩一次就知道了。']],
+      double: [['双击它', '演一招最拿手的。'], ['快点两下', '演一招最拿手的。']],
     }
   : {
-      tap: ['Tap it', 'It turns to look at you.'],
-      pet: ['Rub it back and forth', 'It knows you’re petting it.'],
-      poke: ['Poke it four or five times', 'One poke at a time, and it loses patience.'],
-      grab: ['Hold it and drag', 'It goes along with you. Let go and it drops to somewhere it can stand.'],
-      throw: ['Fling it', 'Each pet takes it differently. Try it once.'],
-      double: ['Double-click it', 'It does its best trick.'],
+      tap: [['Click it', 'It turns to look at you.'], ['Tap it', 'It turns to look at you.']],
+      pet: [['Rub it with the pointer', 'No need to press. It knows you’re petting it.'], ['Press and hold, then “Pet”', 'It knows you’re petting it.']],
+      poke: [['Poke it four or five times', 'Every half second or so, until it loses patience.']],
+      grab: [['Hold it and drag', 'It goes along with you. Let go and it drops to somewhere it can stand.']],
+      throw: [['Fling it', 'Each pet takes it differently. Try it once.']],
+      double: [['Double-click it', 'It does its best trick.'], ['Double-tap it', 'It does its best trick.']],
     };
 /** 你想怎样，这样做 */
 const calm = zh
   ? [
       ['叫它别挡着字', '按住它，拖到旁边去'],
-      ['让它少表演', '点“设置”，再点“活跃度”，选“偶尔”。选“关闭”，它就不再自己表演，只是有时走两步'],
+      ['让它少表演', '点“设置”，再点“活跃度”，选“偶尔”。选“关闭”，它就不再自己表演，只是有时走两步。改一次，每只都算'],
       ['让它歇会儿', '点“睡觉”'],
-      ['先把它藏起来', '点“暂时隐藏”。想它了，刷新网页就回来。要是你从工具栏叫来的，刷新完再叫一次'],
+      ['先藏起来', '点“暂时隐藏”，这一页上的宠物都会藏起来。想它们了，刷新网页就回来。要是你从工具栏叫来的，刷新完再叫一次'],
       ['不让它再来这个网站', '养在浏览器里的，点工具栏上的 Pawge 图标，在“本站”里选“一直关掉”'],
     ]
   : [
       ['Move it off the words', 'Hold it and drag it aside'],
-      ['Fewer tricks', 'Settings, then Liveliness, then “Rare”. With “Off” it stops doing tricks by itself and only takes a few steps now and then'],
+      ['Fewer tricks', 'Settings, then Liveliness, then “Rare”. With “Off” it stops doing tricks by itself and only takes a few steps now and then. This goes for all your pets'],
       ['A rest', 'Choose “Sleep”'],
-      ['Out of sight for now', 'Choose “Hide for now”. Reload the page to bring it back. If you called it from the toolbar, call it again after reloading'],
+      ['Out of sight for now', 'Choose “Hide for now” and every pet on the page goes. Reload to bring them back. If you called them from the toolbar, call them again after reloading'],
       ['Never on this site again', 'If it lives in your browser, click the Pawge icon in the toolbar and pick “Always off” under “This site”'],
     ];
 ---
@@ -54,13 +55,17 @@ const calm = zh
   <div class="leaflet" data-pawge-avoid>
     <div class="cell title">
       <h2 class="h2" id="care-title">{zh ? '怎么养' : 'Looking after it'}</h2>
-      <p>{zh ? <>这一页上的就能逗，边看边试。<span class="needs-js">做到一样，亮一样。</span></> : <>Try it on the ones on this page. <span class="needs-js">Each one lights up once you’ve done it.</span></>}</p>
+      <p>{zh ? <>就拿这一页上的宠物试。<span class="needs-js">做到一样，亮一格。</span></> : <>Try these on the pets here. <span class="needs-js">Each square lights up once you’ve done it.</span></>}</p>
     </div>
     {TRIES.map((what) => (
-      <div class="cell" data-try={what} data-reveal data-play>
+      <div class="cell" data-try={what} data-play>
         <Gesture id={what} lang={lang} />
-        <h3>{play[what][0]}</h3>
-        <p>{play[what][1]}</p>
+        {play[what].map((how, i, all) => how && (
+          <div class={all.length === 1 ? undefined : i === 0 ? 'by-mouse' : 'by-touch'}>
+            <h3>{how[0]}</h3>
+            <p>{how[1]}</p>
+          </div>
+        ))}
         <b class="display-type stamp">{zh ? '会了' : 'Done'}</b>
       </div>
     ))}
@@ -68,11 +73,11 @@ const calm = zh
   <div class="sheets">
     <div class="sheet" data-reveal>
       <h3>{zh ? '让它安静点' : 'Calm it down'}</h3>
-      <p>{zh ? '右键点它，手机上长按，打开菜单。点“叫过来”，它就过来；点“技能”，挑一招看它演；手机上想摸它，点“摸摸”。下面这些，大多也在菜单里。' : 'Right-click it, or press and hold on a phone, and its menu opens. “Come here” calls it over, “Skills” lets you pick a trick, and “Pet” is for petting it on a phone. Most of these are in there too.'}</p>
+      <p>{zh ? '右键点它，手机上长按，打开菜单。点“叫过来”，它就过来；点“技能”，挑一招看它演。下面这些，大多也在菜单里。' : 'Right-click it, or press and hold on a phone, and its menu opens. “Come here” calls it over, and “Skills” lets you pick a trick. Most of these are in there too.'}</p>
       <dl>
         {calm.map(([want, how]) => <div><dt>{want}</dt><dd>{how}</dd></div>)}
       </dl>
-      <p>{zh ? '它本来就不出声。电脑或手机开了“减少动态效果”，它就坐着打盹，不走动，也不表演。' : 'It never makes a sound unless you turn that on. If your computer or phone is set to reduce motion, it just sits and dozes: no walking, no tricks.'}</p>
+      <p>{zh ? '它本来就不出声。电脑或手机开了“减少动态效果”，它就坐着打盹，自己不走动也不表演；你点名让它演，它还是会演。' : 'It never makes a sound unless you turn that on. If your computer or phone is set to reduce motion, it just sits and dozes. It won’t walk about or do tricks by itself, but it still will if you ask.'}</p>
     </div>
     <div class="sheet" data-reveal>
       <h3>{zh ? '找不到它了？' : 'Can’t find it?'}</h3>
@@ -83,7 +88,7 @@ const calm = zh
         </>
       ) : (
         <>
-          <p><b>If you use the extension:</b> it comes only to the page you call it to. Reload, or open another page, and you need to call it again. To have it follow you everywhere, turn on “Show up on every site” in the toolbar popup.</p>
+          <p><b>If you use the extension:</b> it comes only to the page you call it to. Reload, or open another page, and you need to call it again. To have it follow you everywhere, click the Pawge icon in the toolbar and turn on “Show up on every site”.</p>
           <p><b>If a website keeps it:</b> with several tabs of the same site open, it lives in one of them. Switch tabs and it comes along.</p>
         </>
       )}

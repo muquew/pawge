@@ -9,8 +9,8 @@ import { whenSitePawge } from './site-pawge';
 export const TRIES = ['tap', 'pet', 'poke', 'grab', 'throw', 'double'] as const;
 export type Try = (typeof TRIES)[number];
 
-/** 两下隔得比这久，就不算连着戳；戳够这么多下它才烦（和 kit-brain 自己的算法一致） */
-const POKE_GAP_MS = 1500;
+/** 这么短的工夫里戳它这么多下，它就烦了；烦过一次重新数起（packages/kit-brain/src/mind.ts 的 'tap'，改了要一起改） */
+const POKES_WITHIN_MS = 3000;
 const POKES = 4;
 /** 松手时比这慢，是放下，不是甩（CSS 像素每秒） */
 const FLING = 500;
@@ -19,15 +19,16 @@ export function startHandbook(): void {
   const did = (what: Try): void => {
     document.querySelector(`[data-try="${what}"]`)?.setAttribute('data-done', '');
   };
-  let pokes = 0;
-  let last = 0;
-  const watch = ({ event }: PawgeEventMap['interaction']): void => {
+  /** 每只各数各的 */
+  const pokes = new Map<string, number[]>();
+  const watch = ({ slotId, event }: PawgeEventMap['interaction']): void => {
     if (event.type === 'tap') {
       const now = performance.now();
-      pokes = now - last < POKE_GAP_MS ? pokes + 1 : 1;
-      last = now;
+      const taps = [...(pokes.get(slotId) ?? []).filter((t) => now - t < POKES_WITHIN_MS), now];
+      const annoyed = taps.length >= POKES;
+      pokes.set(slotId, annoyed ? [] : taps);
       did('tap');
-      if (pokes >= POKES) did('poke');
+      if (annoyed) did('poke');
     } else if (event.type === 'throwRelease') {
       if (Math.hypot(event.vx, event.vy) > FLING) did('throw');
     } else if (event.type === 'pet') did('pet');

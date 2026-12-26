@@ -19,8 +19,8 @@ const zh = lang === 'zh';
 <Base lang={lang} path="pets/" title={t(lang, 'nav.pets')} description={zh ? '有哪些宠物，各是什么脾气，怎么逗它们，嫌闹、找不到了怎么办。' : 'Which pets there are and what each is like, how to play with them, and what to do when they’re too lively or gone.'} bodyClass="pets">
   <Fragment slot="head">
     <link rel="stylesheet" href="/pets.css" />
-    {/* 大字透过它印出来：它没到，字就不见 */}
-    <link rel="preload" as="image" href="/images/print/ink.png" />
+    {/* 大字印得斑斑点点，靠它（scripts/motion.ts 等它到了才用上） */}
+    <link rel="preload" as="image" href="/images/print/ink.png" crossorigin data-ink />
     <script is:inline src="/early-press.js" defer></script>
   </Fragment>
   <div class="container notices">
@@ -29,7 +29,7 @@ const zh = lang === 'zh';
         {i === 0 && (
           <header class="wall-head">
             <h1 class="h1">{zh ? '求收养' : 'Adopt me'}</h1>
-            <p class="lead">{zh ? <><span class="phrase">都在找合得来的人。</span><span class="needs-js phrase">画了线的字，点一下，它当场演给你看。</span></> : <>Each of them is looking for its person. <span class="needs-js">Press any underlined words and it does it for you on the spot.</span></>}</p>
+            <p class="lead needs-js">{zh ? <><span class="phrase">涂了黄的字，</span><span class="phrase">点一下，它就演给你看。</span></> : 'Press the words marked in yellow, and the pet will show you.'}</p>
             <p><a class="text-link" href="#care">{zh ? '已经养上了，看看怎么养' : 'Already have one? How to look after it'}</a></p>
           </header>
         )}

@@ -12,13 +12,6 @@ type Bi<T = string> = Readonly<Record<Lang, T>>;
 /** The parts of a pet's sample page (components/Scene.astro) that a trick can be done on */
 export type SceneSpot = 'title' | 'text' | 'card' | 'note';
 
-/** A real picture of the pet at work, for the home page (build/moment-shots.mjs) */
-export interface Moment {
-  readonly id: string;
-  readonly text: Bi;
-  readonly alt: Bi;
-}
-
 /** src/pets/<id>.ts */
 export interface PetPage {
   /** The pet package's words: its tricks are named there */
@@ -39,7 +32,6 @@ export interface PetPage {
   readonly portrait: { readonly share: number; readonly on: 'floor' | 'letters'; readonly alt: Bi };
   /** Pixel art: scaled up with square edges */
   readonly pixels?: boolean;
-  readonly moments?: readonly Moment[];
   /** Something only this one does when you can't find it */
   readonly lost?: Bi;
   /** Whom to thank for its looks */
@@ -66,10 +58,7 @@ export const PETS: readonly SitePet[] = OFFICIAL_PET_NAMES.map((id) => {
 
 /** So many live at once on a page, however many there are: more would be a crowd. The pets page calls in the one you are looking at (scripts/tricks.ts) */
 export const LIVE_PETS = 2;
-export const firstPets = (count: number = LIVE_PETS): string => OFFICIAL_PET_NAMES.slice(0, count).join(',');
-
-/** For the home page: the first two pictures there are, whoever is in them */
-export const MOMENTS: readonly Moment[] = PETS.flatMap((p) => p.moments ?? []).slice(0, 2);
+export const firstPets = (): string => OFFICIAL_PET_NAMES.slice(0, LIVE_PETS).join(',');
 
 export function trickName(pet: SitePet, skill: string, lang: Lang): string {
   const name = pet.locales[lang]?.[`skill.${skill}.name`];

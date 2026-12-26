@@ -114,17 +114,19 @@ test.describe('每一页', () => {
   test('320px 宽的手机上不用左右滑', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     const wide: string[] = [];
-    for (const path of PAGES) {
-      await page.goto(path);
-      // main 会把晃出去的纸边裁掉：让它们都挂稳，去掉裁切再量，真有出去的内容才量得到
-      const over = await page.evaluate(async () => {
-        await document.fonts.ready;
-        for (const moving of document.getAnimations()) moving.finish();
-        const main = document.querySelector('main');
-        if (main) main.style.overflowX = 'visible';
-        return document.documentElement.scrollWidth - innerWidth;
-      });
-      if (over > 0) wide.push(`${path} +${String(over)}px`);
+    // 先照访客看到的量，纸还在晃。再让它们都挂稳（减少动态效果就是挂稳的样子）、去掉 main 的裁切：真有出去的内容才量得到
+    for (const still of [false, true]) {
+      await page.emulateMedia({ reducedMotion: still ? 'reduce' : 'no-preference' });
+      for (const path of PAGES) {
+        await page.goto(path);
+        const over = await page.evaluate(async (unclipped) => {
+          await document.fonts.ready;
+          const main = document.querySelector('main');
+          if (main && unclipped) main.style.overflowX = 'visible';
+          return document.documentElement.scrollWidth - innerWidth;
+        }, still);
+        if (over > 0) wide.push(`${path} ${still ? '挂稳' : '晃着'} +${String(over)}px`);
+      }
     }
     expect(wide).toEqual([]);
   });
@@ -475,6 +477,29 @@ test('矮窗口里样张露不全：要看的那块滚进来，再点就不再�
   await word.evaluate((b: HTMLElement) => b.click());
   await page.waitForTimeout(700);
   expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThan(3);
+});
+
+test('撕得下来的那条：字一个接一个往下排，不叠在一起，也不偏到一边', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/zh/pets/');
+  const { boxes, strip } = await page.locator('.take').evaluate(async (take) => {
+    await document.fonts.ready;
+    const text = take.querySelector('span')?.firstChild as Text;
+    const range = document.createRange();
+    const boxes = [...text.data].map((_, i) => {
+      range.setStart(text, i);
+      range.setEnd(text, i + 1);
+      const r = range.getBoundingClientRect();
+      return { top: r.top, middle: r.left + r.width / 2 };
+    });
+    const r = take.getBoundingClientRect();
+    return { boxes, strip: { middle: r.left + r.width / 2, size: parseFloat(getComputedStyle(take).fontSize) } };
+  });
+  boxes.forEach((b, i) => {
+    expect(Math.abs(b.middle - strip.middle), `第 ${String(i + 1)} 个字偏了`).toBeLessThan(3);
+    const above = boxes[i - 1];
+    if (above) expect(b.top - above.top, `第 ${String(i + 1)} 个字和上一个叠着`).toBeGreaterThanOrEqual(strip.size);
+  });
 });
 
 test('手册：在宠物身上做到了哪样，哪一格就亮，别的不亮', async ({ page }) => {

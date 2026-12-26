@@ -2,6 +2,7 @@ import type { LocomotionSnapshot, PuppetAdapter } from '@pawge/contracts';
 import { createSnapshot, frameInput, TEST_VIEWPORT } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { createCanvas2DPipeline, createPixelPuppet, createProceduralVectorPuppet, createRigPuppet } from '../src/index.js';
+import { HIT_SLOP_PX } from '../src/hit-test.js';
 import { FIXTURE_CHARACTER } from './fixtures/character.js';
 import { buildPixelFixture } from './fixtures/pixel.js';
 import { buildRigFixture } from './fixtures/rig.js';
@@ -56,6 +57,8 @@ interface Shape {
   readonly tight: number;
   /** 离轮廓老远却点得中的 */
   readonly stray: number;
+  /** 绘制盒比画出来的加上放宽的那一圈小了多少（CSS 像素）：内核先拿盒子粗筛，小了那一圈就用不上 */
+  readonly cut: number;
 }
 
 /** 照舞台的样子把一个姿态画到真画布上，再拿画出来的设备像素去问 hitTest */
@@ -93,6 +96,7 @@ function compare(puppet: PuppetAdapter, pixelScale: number | undefined, pose: st
   let missed = 0;
   let tight = 0;
   let stray = 0;
+  let [left, top, right, bottom] = [width, height, 0, 0];
   // 轮廓上的像素一个不漏地问；身子里面和远处一片都一样，隔几个问一个，省得跑上几分钟
   const skip = Math.max(2, Math.round(dpr * 4));
   for (let y = 0; y < height; y++) {
@@ -100,6 +104,7 @@ function compare(puppet: PuppetAdapter, pixelScale: number | undefined, pose: st
       const sampled = x % skip === 0 && y % skip === 0;
       if (opaque(x, y)) {
         drawn++;
+        [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x + 1), Math.max(bottom, y + 1)];
         const [l, r2, u, d] = [!opaque(x - 1, y), !opaque(x + 1, y), !opaque(x, y - 1), !opaque(x, y + 1)];
         if ((l || r2 || u || d || sampled) && !hit(x, y)) missed++;
         if ((l && !hit(x - n, y)) || (r2 && !hit(x + n, y)) || (u && !hit(x, y - n)) || (d && !hit(x, y + n))) tight++;
@@ -107,7 +112,15 @@ function compare(puppet: PuppetAdapter, pixelScale: number | undefined, pose: st
     }
   }
   pipeline.dispose();
-  return { drawn, missed, tight, stray };
+  const box = puppet.getPaintBounds();
+  if (!box) throw new Error('no paint bounds');
+  const room = Math.min(
+    layer.rect.x + left / dpr - box.x,
+    layer.rect.y + top / dpr - box.y,
+    box.x + box.width - (layer.rect.x + right / dpr),
+    box.y + box.height - (layer.rect.y + bottom / dpr),
+  );
+  return { drawn, missed, tight, stray, cut: Math.max(0, HIT_SLOP_PX - room) };
 }
 
 describe('点得中的就是看得见的', () => {
@@ -121,6 +134,7 @@ describe('点得中的就是看得见的', () => {
         const s = compare(p, pixelScale, pose, scale, dpr, at);
         p.dispose();
         expect(s.drawn, pose).toBeGreaterThan(200 * scale * scale * dpr * dpr);
+        if (s.cut > 0) bad.push(`${pose}：绘制盒把放宽的那一圈截掉 ${s.cut.toFixed(2)}px`);
         if (s.missed + s.tight + s.stray > 0) bad.push(`${pose}：轮廓上点不中 ${String(s.missed)}，挨着轮廓点不中 ${String(s.tight)}，远处误中 ${String(s.stray)}`);
       });
       expect(bad).toEqual([]);

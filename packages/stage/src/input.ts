@@ -88,6 +88,8 @@ export class InputPipeline {
     const { hooks } = deps;
     this.gestures = new GestureRecognizer({
       interaction: (slotId, event) => {
+        if (event.type === 'grabStart') this.#hold(slotId);
+        else if (event.type === 'throwRelease') this.#hold(null);
         hooks.onInteraction(slotId, event);
       },
       menu: (slotId, x, y) => {
@@ -127,6 +129,11 @@ export class InputPipeline {
   dispose(): void {
     this.reset();
     this.#ac.abort();
+  }
+
+  /** 拎在手里的那只画在别的宠物前面（样式见 host.ts） */
+  #hold(slotId: string | null): void {
+    for (const el of this.#d.viewportEl.querySelectorAll<HTMLElement>('.pawge-slot')) el.toggleAttribute('data-held', el.dataset['slot'] === slotId);
   }
 
   #listen(): void {

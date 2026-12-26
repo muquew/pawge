@@ -415,6 +415,25 @@ describe('穿透输入管线（蓝图 3.3）', () => {
     s.stage.dispose();
   });
 
+  it('拎在手里的那只画在别的宠物前面，松手就放回去；气泡和菜单还在它上面', () => {
+    const s = makeStage({}, () => 'slot-0');
+    s.stage.allocateSlotSurfaces('slot-0', 'canvas2d');
+    s.stage.allocateSlotSurfaces('slot-1', 'canvas2d');
+    const z = (sel: string): number => {
+      const el = s.root().querySelector(sel);
+      return el ? Number(getComputedStyle(el).zIndex) || 0 : NaN;
+    };
+    const [held, other] = ['[data-slot="slot-0"]', '[data-slot="slot-1"]'] as const;
+    expect(z(held)).toBe(z(other));
+    pointer('pointerdown', { clientX: 100, clientY: 100 });
+    pointer('pointermove', { clientX: 120, clientY: 100 });
+    expect(z(held)).toBeGreaterThan(z(other));
+    expect(z('.pawge-chrome-layer')).toBeGreaterThan(z(held));
+    pointer('pointerup', { clientX: 120, clientY: 100 });
+    expect(z(held)).toBe(z(other));
+    s.stage.dispose();
+  });
+
   it('拖拽：开启瞬态捕获，松手 / 失焦后立即复位 pointer-events', () => {
     const s = makeStage({}, () => 'slot-0');
     const vp = s.root().querySelector('.pawge-viewport');

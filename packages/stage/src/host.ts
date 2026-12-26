@@ -7,6 +7,9 @@ export const BASE_CSS = `
 .pawge-viewport[data-capturing] { pointer-events: auto; touch-action: none; cursor: grabbing; }
 .pawge-viewport[data-hidden], .pawge-slot[data-parked] { display: none; }
 .pawge-sandbox-proxies, .pawge-slot, .pawge-target-layer { position: absolute; inset: 0; pointer-events: none; }
+/* The pet in the visitor's hand is in front of the others, but not of what is said or chosen */
+.pawge-slot[data-held] { z-index: 1; }
+.pawge-target-layer, .pawge-chrome-layer { z-index: 2; }
 .pawge-slot > canvas { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }
 .pawge-target-layer[data-active] { pointer-events: auto; cursor: crosshair; }
 .pawge-target { position: absolute; box-sizing: border-box; border-radius: 6px; outline: 2px dashed rgba(22, 19, 15, 0.6); outline-offset: 3px; background: rgba(255, 225, 74, 0.1); box-shadow: 0 0 0 5px rgba(255, 253, 248, 0.45); }

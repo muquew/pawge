@@ -83,6 +83,14 @@ export class Canvas2DPipeline implements RenderPipeline {
     // shadow lies on the strip of surface behind the feet, not as a stain down the card's face).
     const ground = loco.anchorPlatformId === null ? undefined : snapshot.platforms.find((p) => p.id === loco.anchorPlatformId);
     const clip = ground && loco.groundDistancePx < 1 ? { x0: ground.rect.x, x1: ground.rect.x + ground.rect.width, y1: ground.rect.y } : null;
+    // Asleep in an inner scroller: whatever has scrolled out of that box is not drawn, body and shadow alike
+    const box = loco.bodyClip ?? null;
+    if (box) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(box.x, box.y, box.width, box.height);
+      ctx.clip();
+    }
     if (fade > 0) drawContactShadow(ctx, loco.x, sy, rx, ry, (this.#opts.shadowOpacity ?? 0.16) * fade, this.#opts.pixelScale, scale, clip);
 
     // Pass 1：像素风原点吸附
@@ -98,6 +106,7 @@ export class Canvas2DPipeline implements RenderPipeline {
     // Pass 3b：躯体
     puppet.render2D(ctx, viewport);
     ctx.restore();
+    if (box) ctx.restore();
 
     // Pass 3c：探头时只擦除目标卡片（只裁躲在卡后的躯体）
     if (loco.peekOccluderId !== null) eraseOccluders(ctx, layer.rect, snapshot.occluders, (o) => o.id === loco.peekOccluderId && intersects(o.rect, paint));

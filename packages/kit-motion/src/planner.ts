@@ -63,6 +63,12 @@ const DROP_OVERHEAD_SEC = 0.2;
 export const WALL_LEAP_RISE_RATIO = 0.3;
 export const WALL_LEAP_CLEARANCE_RATIO = 0.25;
 
+/**
+ * 爬视口侧壁时身体中心离墙几个半身宽：脸朝墙时吻部比半身宽还往前一点，小于 1 会被视口边切掉。
+ * 走到的墙脚、爬的时候、侧跃起跳都用它，走到了不用再退一步
+ */
+export const VIEWPORT_WALL_HUG = 1.1;
+
 /** 穿台：起跳前的蹲伏与落地的额外代价，让它只在没有普通路线时才被用上 */
 const THROUGH_OVERHEAD_SEC = 0.6;
 /** 穿过脚下的台面往下落之前，先轻跳多高（× 身高） */
@@ -273,14 +279,14 @@ function search(req: PlanRequest, through: boolean, screenEdges: ScreenEdges): P
       if (screenEdges === 'climb' && b.y < a.y - 4) {
         for (const w of screenWalls) {
           const inward = w.side === 'left' ? 1 : -1;
-          const baseX = w.x + inward * hw * 0.6;
+          const baseX = w.x + inward * hw * VIEWPORT_WALL_HUG;
           if (baseX < a.x0 || baseX > a.x1 || a.y < w.top || a.y > w.bottom + 1) continue;
           const leapY = b.y - WALL_LEAP_RISE_RATIO * req.heightPx;
           if (leapY < w.top) continue;
           const near = inward > 0 ? b.x0 : b.x1;
           const lx = b.x1 - b.x0 < hw * 2 ? (b.x0 + b.x1) / 2 : near + inward * hw;
-          const hugX = w.x + inward * hw * 0.35;
-          if ((lx - hugX) * inward < 0 || Math.abs(lx - hugX) > maxDist) continue;
+          const hugX = baseX;
+          if ((lx - hugX) * inward < -hw * 0.75 || Math.abs(lx - hugX) > maxDist) continue;
           const leap = solveJump(hugX, leapY, lx, b.y, g, WALL_LEAP_CLEARANCE_RATIO * req.heightPx, Infinity);
           if (!leap) continue;
           const cost = CLIMB_LATCH_SEC + (a.y - leapY) / climb + JUMP_OVERHEAD_SEC + leap.time + penalty;

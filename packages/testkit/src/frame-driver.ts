@@ -62,7 +62,7 @@ export async function drivePetAsync<S>(pet: PetModule, fw: FakeWorld, opts: Driv
 }
 
 /** 让出到下一个宏任务（此前排队的微任务全部跑完）；MessageChannel 不受 setTimeout 的最小延时钳制 */
-function macrotasks(): { next(): Promise<void>; close(): void } {
+export function macrotasks(): { next(): Promise<void>; close(): void } {
   if (typeof MessageChannel === 'undefined') {
     return { next: () => new Promise<void>((resolve) => setTimeout(resolve, 0)), close: () => undefined };
   }

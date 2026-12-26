@@ -75,20 +75,20 @@ export interface SkillRunnerOptions {
 }
 
 interface Waiter {
-  readonly at: number;
+  at: number;
   readonly resolve: () => void;
 }
 interface ArrivalWaiter {
-  readonly deadline: number;
+  deadline: number;
   readonly resolve: (ok: boolean) => void;
   /** 登记之后已经过了一步：从这一步起拿到的运动快照才含有协程登记前刚下的移动指令 */
   armed: boolean;
 }
 interface MarkerWaiter {
   readonly marker: ContactMarker;
-  readonly deadline: number;
+  deadline: number;
   /** 躯体不支持该标记时的替代到时 */
-  readonly fallbackAt: number | null;
+  fallbackAt: number | null;
   readonly resolve: (ok: boolean) => void;
   readonly off: () => void;
 }
@@ -118,6 +118,11 @@ interface Run {
   /** 中止时刻（真实时钟） */
   abortedAt: number | null;
   readonly world: PetWorld;
+  /** 该开演了、人却还在画面外：先等它回来（秒），看得见了再从这儿接着演。null 表示没在等；seen：开演后已经露过面 */
+  waiting: number | null;
+  seen: boolean;
+  /** 在等的是落地（该开演了、人还在半空或墙上）：一站稳就开演，不接着走 */
+  landing: boolean;
 }
 
 interface Pending {
@@ -179,9 +184,10 @@ export class SkillRunner {
   }
 
   /** 当前协程（供 inspect 与姿态覆盖） */
-  get active(): { readonly id: string; readonly stage: string; readonly origin: 'auto' | 'user'; readonly tier: EffectTier } | null {
+  /** waiting：该开演了、人还在画面外，等它自己回来 */
+  get active(): { readonly id: string; readonly stage: string; readonly origin: 'auto' | 'user'; readonly tier: EffectTier; readonly waiting: boolean } | null {
     const r = this.#run;
-    return r ? { id: r.def.meta.id, stage: r.stage, origin: r.origin, tier: r.tier } : null;
+    return r ? { id: r.def.meta.id, stage: r.stage, origin: r.origin, tier: r.tier, waiting: r.waiting !== null } : null;
   }
 
   /** 协程设置的姿态 / 表情覆盖；失败反馈期间为摊手 */
@@ -397,7 +403,7 @@ export class SkillRunner {
     const run: Run = {
       def, controller, origin, targetId, tier, before: { auto: this.#lastAuto, reaction: this.#lastReaction }, stage: 'approach', approaching: false,
       layers: new Set(), decals: [], pose: null, palette: null,
-      waiters: [], arrivals: [], markers: [], settled: false, tornDown: false, abortedAt: null, world,
+      waiters: [], arrivals: [], markers: [], settled: false, tornDown: false, abortedAt: null, world, waiting: null, seen: false, landing: false,
     };
     this.#run = run;
     if (origin === 'auto') this.#lastAuto = this.#t;
@@ -409,6 +415,8 @@ export class SkillRunner {
     if (world.prefs.skillNameBubble && origin === 'auto') this.#show(world, def.meta.nameKey, 1600, undefined, true);
     if (run.origin === 'user') this.#loco.holdGround?.();
     this.#onLifecycle?.(def.meta.id, 'start');
+    // 走到半路被点了名：先前要去的地方不去了。技能要走过去的，自己会说去哪儿
+    this.#stopWalking();
     let execution: Promise<void>;
     try {
       execution = Promise.resolve(def.execute(ctx));
@@ -435,8 +443,19 @@ export class SkillRunner {
       allowedTier: run.tier,
       setStage: (stage) => {
         if (signal.aborted) return;
+        const starting = run.stage === 'approach' && stage !== 'approach';
         run.stage = stage;
         run.approaching = stage === 'approach';
+        const at = this.#loco.getState();
+        if (stage !== 'approach' && !run.seen && at.offscreenDurationSec > 0) run.waiting ??= 0;
+        else if (starting) {
+          // 开演了，人还在路上（走过去的时间用完了，或者被点名时正往别处去）：走着的就地站住；半空、墙上的等落了地
+          this.#stopWalking();
+          if (at.stance === 'airborne' || (at.stance === 'climbing' && at.inTransit)) {
+            run.waiting ??= 0;
+            run.landing = true;
+          }
+        }
       },
       setPoseAndExpr: (pose, expression) => {
         if (!signal.aborted) run.pose = { pose, expression };
@@ -538,11 +557,19 @@ export class SkillRunner {
     if (err !== null && !aborted && !this.#disposed) this.#fault ??= err;
   }
 
+  /** 走着的就地停下：不然接下来摆什么姿势，脚下都还在平移。半空、爬墙的先走完那一下 */
+  #stopWalking(): void {
+    const at = this.#loco.getState();
+    if (at.stance === 'grounded' && at.inTransit && (at.roam ?? null) === null) this.#loco.abortTransit();
+  }
+
   /** 中止当前协程（用户拎起、安全裁决、点播让位、卸载）：效果当帧复原；协程退栈前不开始新协程 */
   abort(): void {
     const run = this.#run;
     if (!run) return;
     this.#run = null;
+    // 技能让它走的那几步也到此为止
+    this.#stopWalking();
     if (!run.settled) {
       this.#draining = run;
       // 看门狗从“协程拿到结算机会”起计时：中止信号要经微任务才能传到 await 处。
@@ -564,7 +591,12 @@ export class SkillRunner {
     const run = this.#run;
     if (run) {
       if (!world.safety.allowSkills || loco.stance === 'dragged') this.abort();
-      else {
+      else if (this.#comingBack(run, dt, loco)) {
+        if ((run.waiting ?? 0) > USER_QUEUE_TIMEOUT_SEC) {
+          this.abort();
+          if (run.origin === 'user') this.#shrug(world, 'kit.skill.outOfReach', run.def);
+        }
+      } else {
         for (let i = run.waiters.length - 1; i >= 0; i--) {
           const w = run.waiters[i];
           if (w && w.at <= this.#t) {
@@ -614,6 +646,29 @@ export class SkillRunner {
         this.#begin(pending.def, pending.targetId, 'user', world, snapshot);
       }
     }
+  }
+
+  /** 该开演了、人还在画面外（或半空、墙上）：把演出停在这一刻，等它回到画面里站稳了再接着往下演 */
+  #comingBack(run: Run, dt: number, loco: LocomotionSnapshot): boolean {
+    if (run.waiting === null) {
+      if (run.stage !== 'approach' && loco.offscreenDurationSec === 0) run.seen = true;
+      return false;
+    }
+    if (loco.offscreenDurationSec === 0 && loco.stance === 'grounded' && (run.landing || !loco.inTransit)) {
+      if (run.landing) this.#stopWalking();
+      run.landing = false;
+      run.waiting = null;
+      run.seen = true;
+      return false;
+    }
+    run.waiting += dt;
+    for (const w of run.waiters) w.at += dt;
+    for (const a of run.arrivals) a.deadline += dt;
+    for (const m of run.markers) {
+      m.deadline += dt;
+      if (m.fallbackAt !== null) m.fallbackAt += dt;
+    }
+    return true;
   }
 
   #shrug(world: PetWorld, key: string, def?: SkillDefinition): void {

@@ -86,7 +86,25 @@ export interface LocomotionSnapshot {
   readonly roam?: 'exiting' | 'gone' | null | undefined;
   /** holdGround 期间站着、或正要去的那块台面（经 emitState 报给同伴，见 PetPeerInfo.holding）；平时为 null 或缺省 */
   readonly holding?: EntityId | null | undefined;
+  /** setComposure('asleep') 之后真的躺稳了：从这一刻起位置只跟着床走。还在往躺得下的地方挪时为 false，不实现 setComposure 时缺省 */
+  readonly lying?: boolean | undefined;
+  /**
+   * 这一帧身子出了自己没料到的事（可选）：'groundGone' 脚下、身下的台面没了，正往下掉；'inTheWay' 躺着的地方冒出了字、
+   * 或同伴要来这儿演访客点的把戏，该起来让开（躺着的不会自己动，得先叫醒）。平时为 null 或缺省
+   */
+  readonly disturbed?: 'groundGone' | 'inTheWay' | null | undefined;
+  /** 身子只画在这个框里（可选）：躺在内层滚动区里睡着、随内容滚出那块区域的部分不露在外面。平时为 null 或缺省 */
+  readonly bodyClip?: Rect2D | null | undefined;
 }
+
+/**
+ * 身子这会儿由谁说了算（见 LocomotionAdapter.setComposure）：
+ * - 'free'：醒着、闲着。运动层可以自己挪它：压着字就让开、被滚出画面就回来、和同伴挤着就走开
+ * - 'busy'：正演着把戏。运动层不自己挪它（只跟着脚下的台面走），移动指令照办
+ * - 'rooted'：刚被叫醒、正伸懒腰。和 'busy' 一样，另外移动指令先记着，等换到别的状态再动身
+ * - 'asleep'：睡着。先走到躺得下的地方，躺稳以后位置只跟着床走：滚动、改窗口大小都不换地方，滚出画面就留在那儿
+ */
+export type LocomotionComposure = 'free' | 'busy' | 'rooted' | 'asleep';
 
 export interface LocomotionAdapter {
   spawn(snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void;
@@ -108,6 +126,11 @@ export interface LocomotionAdapter {
    * 照着整条边挑，人走到了，身子却压着字，两秒后又得自己走开。还没有快照时为 null
    */
   clearGround?(): PageSnapshot | null;
+  /**
+   * 告诉运动层这会儿能不能自己挪这个身子（可选，见 LocomotionComposure；默认 'free'，每帧重复设同一个值不算变化）。
+   * 躺着时收到任何移动指令都会先起身。不实现时由 createModularPet 兜底：睡着的身子一动就叫醒它
+   */
+  setComposure?(composure: LocomotionComposure): void;
   /** 访客点名的技能开演了（可选）：到 endOverContent 为止站定不让位，和同伴挤在一起时由同伴走开（不然戏会演到别的台面上去） */
   holdGround?(): void;
   /** 访客点名的技能演完了（可选）：holdGround 到此为止，overContent 的许可也到此为止，还站在压着字的地方就自己挪开。没有许可时什么也不做 */

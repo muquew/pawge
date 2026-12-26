@@ -75,6 +75,8 @@ const REACH_BELOW = 2.2;
 const CLOSE_BELOW = 1;
 /** How far past either end of the words (in body heights): just beside the end of a paragraph is close enough */
 const REACH_SIDE = 1.2;
+/** This close (in body heights) to the spot it was walking to counts as there */
+const NEAR_ENOUGH = 0.3;
 /** Work on one spot of the words (the seal after the last word): within this many body heights of it, either side */
 const REACH_SPOT = 1.4;
 
@@ -91,7 +93,7 @@ const LOOK_AGAIN_SEC = 0.3;
  */
 async function approachBelow(ctx: SkillExecutionContext, p: Platform, ratio: number, nearX?: number): Promise<void> {
   for (let look = 1; !(await standBelow(ctx, p, ratio, nearX, look === LOOKS)) && look < LOOKS && !aborted(ctx); look++) await ctx.waitSeconds(LOOK_AGAIN_SEC);
-  if (aborted(ctx) || inReach(ctx, p, nearX)) return;
+  if (aborted(ctx) || inReach(ctx, p, nearX) || ctx.locomotion.getState().anchorPlatformId === p.id) return;
   // nothing underneath to stand on: onto the words themselves
   if (ctx.locomotion.navigateToPlatform(p.id, { anchorRatio: ratio })) await ctx.waitUntilArrived(10);
 }
@@ -126,6 +128,13 @@ async function standBelow(ctx: SkillExecutionContext, p: Platform, ratio: number
   if (aborted(ctx) || !there) return there;
   // along to the spot; where that is right under the words (it can't stand there), just past either end of them
   const hw = h * 0.6;
+  // a step or two short of it will do: shuffling a few pixels one way and back reads as a twitch
+  const here = ctx.locomotion.getState();
+  if (Math.abs(here.x - wantX) < h * NEAR_ENOUGH) {
+    // caught just as it was strolling by: stop here
+    if (here.inTransit) ctx.locomotion.moveToPoint(here.x);
+    return true;
+  }
   for (const x of [wantX, r.x + r.width + hw, r.x - hw]) {
     if (!ctx.locomotion.moveToPoint(x, { speed: paceTo(ctx, x) })) continue;
     await ctx.waitUntilArrived(6);
@@ -498,6 +507,8 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
 
 /** How fast the highlight runs along a line (px/s at scale 1): about as fast as it walks */
 const HIGHLIGHT_PX_PER_SEC = 240;
+/** Standing this near the middle of the line, it draws from where it is */
+const MIDDLE_ENOUGH_PX = 60;
 /** The ribbon's coral, its ink outline, and the yellow on its tip */
 const RIBBON_CORAL = '#EA6B58';
 const RIBBON_INK = '#3C3633';
@@ -661,6 +672,17 @@ function highlight(reader: ReaderWatch): SkillDefinition {
         const p0 = platformOf(ctx);
         if (!ribbonReach(ctx) && !(p0 && (await fromAfar(ctx, middleOf(ctx, p0))))) return;
         if (stopped()) return;
+        // first over to the middle of the line, then it stands and draws: the ribbon comes from its raised hand, which it
+        // hasn't got up while it walks, and from the middle neither end is far
+        const under = p0 ? lineNear(ctx, p0) : null;
+        const mid = under ? under.x + under.width / 2 : null;
+        if (mid !== null && Math.abs(mid - ctx.locomotion.getState().x) > MIDDLE_ENOUGH_PX * ctx.world.viewport.scale && ctx.locomotion.moveToPoint(mid)) {
+          await ctx.waitUntilArrived(4);
+          // not there yet (a long line, the way cut short): from where it is
+          const at = ctx.locomotion.getState();
+          if (at.inTransit && at.stance === 'grounded') ctx.locomotion.moveToPoint(at.x);
+        }
+        if (stopped()) return;
         ctx.setStage('windup');
         call(ctx, 'skill.highlight.call');
         ctx.setPoseAndExpr('look', 'x-squint');
@@ -670,7 +692,7 @@ function highlight(reader: ReaderWatch): SkillDefinition {
         ctx.setPoseAndExpr('wave', 'focused');
         const p = platformOf(ctx);
         // the line next to its head, not the paragraph's first line a long way up: its ribbon reaches up to it and
-        // sweeps along it (the words in between are no floor to stand on), and it walks along underneath
+        // sweeps along it (the words in between are no floor to stand on)
         const line = p ? lineNear(ctx, p) : null;
         const drawSec = line ? clamp(line.width / HIGHLIGHT_PX_PER_SEC, 1.2, 2.6) : 1.4;
         let offRibbon = (): void => undefined;
@@ -678,8 +700,7 @@ function highlight(reader: ReaderWatch): SkillDefinition {
           // nothing between its hand and the line: the call has been said
           ctx.world.bubble.hide();
           offRibbon = reachRibbon(ctx, fx, p, line, drawSec);
-          ctx.locomotion.moveToPoint(line.x + line.width * 0.85);
-        } else if (p) ctx.locomotion.moveToPoint(p.rect.x + p.rect.width * 0.9);
+        }
         await fx.mark({ kind: 'highlight', drawSec, ttlSec: 10, color: HIGHLIGHT_INK, lines: line ? [line] : undefined });
         offRibbon();
         if (stopped()) return;
@@ -760,13 +781,17 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
   };
 }
 
+/** A card whose top is in view with room to stand on, for a plane to land where it can be seen */
+function landsInView(snap: PageSnapshot, p: Platform, h: number): boolean {
+  const top = snap.viewport.top ?? 0;
+  const bottom = snap.viewport.bottom ?? snap.viewport.height;
+  return p.rect.x + p.rect.width >= 0 && p.rect.x <= snap.viewport.width && p.rect.y >= top + h && p.rect.y <= bottom - 8 && p.walkableSegments.length > 0;
+}
+
 /** Somewhere to stand that a paper plane could reach from here: far enough sideways, not much higher up. */
 function planeTargets(snap: PageSnapshot, loco: LocomotionSnapshot, h: number): Platform[] {
-  const vw = snap.viewport.width;
-  const vh = snap.viewport.bottom ?? snap.viewport.height;
   return snap.platforms.filter((p) => {
-    if (p.semantic === 'edge' || p.semantic === 'control' || p.rect.width < 64 || p.id === loco.anchorPlatformId) return false;
-    if (p.rect.x + p.rect.width < 0 || p.rect.x > vw || p.rect.y < h || p.rect.y > vh - 8) return false;
+    if (p.semantic === 'edge' || p.semantic === 'control' || p.rect.width < 64 || p.id === loco.anchorPlatformId || !landsInView(snap, p, h)) return false;
     const cx = p.rect.x + p.rect.width / 2;
     return Math.abs(cx - loco.x) >= PLANE_MIN_PX && p.rect.y > loco.y - h * 0.8;
   });
@@ -795,8 +820,10 @@ function paperPlane(): SkillDefinition {
         }
       }
       if (best) return { targetId: best.id, score: loco.stance === 'grounded' && loco.anchorPlatformId !== null ? 0.5 : 0.2 };
-      // nothing far: any card will do from the menu
-      const any = snap.platforms.find((p) => fits(p) && p.id !== loco.anchorPlatformId);
+      // nothing far: any card in view will do from the menu, or else across the one it stands on. Never one off the
+      // screen: it would fly out of sight, cheer where nobody sees it, and drop back in
+      const near = snap.platforms.filter((p) => fits(p) && landsInView(snap, p, h));
+      const any = near.find((p) => p.id !== loco.anchorPlatformId) ?? near[0];
       return { targetId: any?.id ?? null, score: any ? 0.05 : 0 };
     },
     canTarget: only(fits, 'reason.plane.target'),

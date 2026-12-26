@@ -75,13 +75,14 @@ Studio 提供与官方相同的复杂拓扑试验场（嵌套滚动、吸顶栏�
 `@pawge/testkit` 为每个插拔点提供一致性套件，在你自己的仓库里直接运行：
 
 ```ts
-import { describePetModuleConformance, describeSkillConformance } from '@pawge/testkit';
+import { describeBehaviourConformance, describePetModuleConformance, describeSkillConformance } from '@pawge/testkit';
 
 describePetModuleConformance('my-pet', { create: createMyPet });
+describeBehaviourConformance('my-pet', { create: createMyPet });
 describeSkillConformance('my-first-skill', { create: myFirstSkill });
 ```
 
-套件覆盖生命周期顺序、低帧率下不出 NaN、命中测试覆盖道具、任意时刻打断零残留、降级阶梯每级都有表现等。
+套件覆盖生命周期顺序、低帧率下不出 NaN、命中测试覆盖道具、任意时刻打断零残留、降级阶梯每级都有表现等。行为套件把宠物放到一张模拟的网页上，在它睡着、站着、走着、演着把戏时各出一次状况（页面滚动、脚下那块收起来、改窗口大小、被点一下、同伴走过来……），只要有说不通的举动就报错：睡着了换地方、闭着眼走路、坐着平移、在画面外对着空气演。发现别的怪举动，用 `createSimStage` 和 `behaviourFaults` 录下来，加进你的测试。
 
 ## 发布到 npm
 

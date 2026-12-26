@@ -285,6 +285,31 @@ describe('平台识别、语义与材质推断（蓝图 4.3、5.7）', () => {
     const walls = s.walls.filter((w) => w.platformId === r?.idOf($('#card')));
     expect(walls.length).toBe(2);
     for (const w of walls) expect(w.top).toBeGreaterThanOrEqual(60 + 40 - 0.5);
+    // 停稳了、重新核对过边也一样：看不见它的顶边不等于它没了，睡在上面的宠物还认得自己的床
+    await r.settle(2500);
+    expect(r.platformOf($('#card'))?.walkableSegments).toEqual([]);
+    window.scrollTo(0, 0);
+    await r.until(() => r?.platformOf($('#card'))?.walkableSegments.length === 1);
+  });
+
+  it('装着字的卡片顶边滚到了吸顶页头、底部条后面：停多久都还在快照里', async () => {
+    fixture(`
+      <header style="position:sticky;top:0;height:56px;background:#fff;border-bottom:1px solid #ddd;z-index:5"></header>
+      <div style="position:fixed;left:0;right:0;bottom:0;height:60px;background:#fff;border-top:1px solid #ccc;z-index:6"></div>
+      <div style="height:300px"></div>
+      <section id="card" style="${CARD};padding:20px;height:auto"><h2>Section</h2><p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor.</p></section>
+      <div style="height:2000px"></div>`);
+    r = rig();
+    await r.until(() => r?.platformOf($('#card'))?.walkableSegments.length === 1);
+    const at = rectOf($('#card')).y;
+    for (const y of [30, window.innerHeight - 30]) {
+      if (at - y < 0) $('#card').style.marginTop = `${String(40 + y - at)}px`; // 40 是卡片自己的外边距
+      window.scrollTo(0, Math.max(0, at - y));
+      await r.settle(2500);
+      expect(rectOf($('#card')).y).toBeCloseTo(y, 0);
+      expect(r.platformOf($('#card')), `顶边在 ${String(y)}`).toMatchObject({ walkableSegments: [] });
+      expect(r.platformOf($('#card'))?.rect.y).toBeCloseTo(rectOf($('#card')).y, 0);
+    }
   });
 
   it('声明式地标：perch、cue、ignore、no-fx', async () => {
@@ -1433,6 +1458,20 @@ describe('模态退让信息（蓝图 3.4）', () => {
     // 打开 dialog 改变 open 属性，触发脏区重扫
     const s = await r.until((x) => x.viewport.modalActive);
     expect(s.viewport.modalMinZIndex).toBeNull();
+    ($('#d') as HTMLDialogElement).close();
+  });
+
+  it('弹窗开着、暗幕盖住整页：底下的卡片还在，站在、睡在上面的宠物不掉下去', async () => {
+    fixture(`
+      <section id="card" style="${CARD};height:auto;padding:20px"><h2>Section</h2><p>Lorem ipsum dolor sit amet, consectetur adipiscing elit.</p></section>
+      <dialog id="d">hi</dialog>`);
+    r = rig();
+    await r.until(() => r?.platformOf($('#card'))?.walkableSegments.length === 1);
+    const was = r.platformOf($('#card'))?.walkableSegments;
+    ($('#d') as HTMLDialogElement).showModal();
+    await r.until((x) => x.viewport.modalActive);
+    await r.settle(2500);
+    expect(r.platformOf($('#card'))?.walkableSegments).toEqual(was);
     ($('#d') as HTMLDialogElement).close();
   });
 });

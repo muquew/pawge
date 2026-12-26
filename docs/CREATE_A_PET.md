@@ -75,13 +75,14 @@ Studio gives you the same complex-topology playground as the official pets (nest
 `@pawge/testkit` provides a conformance suite for each plug-in point, runnable in your own repository:
 
 ```ts
-import { describePetModuleConformance, describeSkillConformance } from '@pawge/testkit';
+import { describeBehaviourConformance, describePetModuleConformance, describeSkillConformance } from '@pawge/testkit';
 
 describePetModuleConformance('my-pet', { create: createMyPet });
+describeBehaviourConformance('my-pet', { create: createMyPet });
 describeSkillConformance('my-first-skill', { create: myFirstSkill });
 ```
 
-They cover lifecycle order, no NaN at low frame rates, hit testing that includes props, zero residue when interrupted at any moment, a performance at every step of the downgrade ladder, and more.
+They cover lifecycle order, no NaN at low frame rates, hit testing that includes props, zero residue when interrupted at any moment, a performance at every step of the downgrade ladder, and more. The behaviour suite puts the pet on a simulated page and lets something happen (a scroll, a card that folds away, a resize, a tap, a peer walking up…) while it is asleep, standing, walking or performing. It fails when the pet does something no animal would: change beds in its sleep, walk with its eyes shut, slide while sitting, perform off screen. When you find another senseless move, `createSimStage` and `behaviourFaults` let you record it and add it to your tests.
 
 ## Publish to npm
 

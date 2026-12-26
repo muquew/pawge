@@ -1,15 +1,16 @@
 ---
 /** 一句话里能点的几个字：点一下，宠物当场演（scripts/tricks.ts）。没有 JS 时就是普通的字 */
-import { TRICKS, trickName, type TrickId } from '../data/pets';
+import { trickName, type SitePet } from '../data/pets';
 import type { Lang } from '../i18n/ui';
 
 interface Props {
   lang: Lang;
-  id: TrickId;
+  pet: SitePet;
+  skill: string;
   /** 紧跟在后面的标点：按钮后面能断行，不写在这儿，标点会跑到下一行开头 */
-  after?: string;
+  after?: string | undefined;
 }
-const { lang, id, after } = Astro.props;
-const { pet, target } = TRICKS[id];
+const { lang, pet, skill, after } = Astro.props;
+const spot = pet.tricks[skill];
 ---
-<span class="trick-word"><button type="button" class="trick" data-skill={id} data-pet={pet} data-name={trickName(id, lang)} data-target={target} disabled><slot /></button>{after}</span>
+<span class="trick-word"><button type="button" class="trick" data-skill={skill} data-pet={pet.id} data-name={trickName(pet, skill, lang)} data-target={spot === 'pointer' ? undefined : `#${pet.id}-${spot}`} data-pointer={spot === 'pointer' ? '' : undefined} disabled><slot /></button>{after}</span>

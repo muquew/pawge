@@ -1,0 +1,32 @@
+---
+/**
+ * One pet looking for a home: the poster (who it is, in its own words) and beside it the little page where it proves
+ * what the marked words say. The same template for every pet; which side the poster hangs on alternates in the stylesheet.
+ */
+import { nameWidth, phrases, type SitePet } from '../data/pets';
+import type { Lang } from '../i18n/ui';
+import Scene from './Scene.astro';
+import Trick from './Trick.astro';
+
+interface Props {
+  pet: SitePet;
+  lang: Lang;
+}
+const { pet, lang } = Astro.props;
+---
+<section class="notice" id={pet.id} aria-labelledby={`${pet.id}-name`}>
+  <slot />
+  <div class="hang" data-reveal>
+    <article class="poster" data-print={pet.poster.print} data-pawge-avoid>
+      <div class="plate" data-wide={nameWidth(pet, lang)}>
+        <h2 class="h2 name" id={`${pet.id}-name`}>{pet.name[lang].map((line) => <><span>{line}</span>{lang === 'en' && ' '}</>)}</h2>
+        <img class:list={['portrait', { pixels: pet.pixels }]} data-on={pet.portrait.on} src={pet.picture.src} width={pet.picture.width} height={pet.picture.height} alt={pet.portrait.alt[lang]} />
+      </div>
+      <div class="tell">
+        <p class="display-type seeks">{pet.seeks[lang]}</p>
+        {pet.says[lang].map((line) => <p>{phrases(line).map((p) => (p.skill ? <Trick lang={lang} pet={pet} skill={p.skill} after={p.after}>{p.text}</Trick> : p.text))}</p>)}
+      </div>
+    </article>
+  </div>
+  <div class="proof"><Scene pet={pet} lang={lang} /></div>
+</section>

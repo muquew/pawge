@@ -9,7 +9,8 @@ interface Props {
 const { lang } = Astro.props;
 const zh = lang === 'zh';
 ---
-<section class="container privacy" id="privacy" aria-labelledby="privacy-title">
+<section class="privacy on-night" id="privacy" data-reveal aria-labelledby="privacy-title">
+  <div class="container">
   <div>
     <h2 class="h2" id="privacy-title">{zh ? <><span class="phrase">看在眼里，</span><span class="phrase">不往外说。</span></> : <><span class="phrase">It sees.</span> <span class="phrase">It never tells.</span></>}</h2>
     <p class="lead">{zh ? '它不把任何东西发到网上。它记住的几件小事，只存在你自己的浏览器里，做 Pawge 的人看不到。' : 'It sends nothing over the internet. The few small things it remembers stay in your own browser, where the people who make Pawge can’t see them.'}</p>
@@ -86,5 +87,6 @@ const zh = lang === 'zh';
       ))}
       <p>{zh ? <>更新于 {PRIVACY_UPDATED}。有疑问，到 <a href={`${REPO_URL}/issues`}>GitHub</a> 上问。</> : <>Updated {PRIVACY_UPDATED}. Questions? Ask on <a href={`${REPO_URL}/issues`}>GitHub</a>.</>}</p>
     </details>
+  </div>
   </div>
 </section>

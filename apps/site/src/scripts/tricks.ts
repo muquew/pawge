@@ -1,10 +1,10 @@
 /**
  * The words on the pets page that make a pet perform (`button.trick[data-skill][data-pet]`, optional `data-target`
- * selector): pressing one asks that pet to walk over and do it on the sample page; `#trick-status` narrates it.
+ * selector): pressing one asks that pet to walk over and do it on its sample page; `#trick-status` narrates it.
  * They are disabled in the HTML, for visitors without JavaScript. public/early-press.js enables them as soon as the
  * page is parsed and keeps what is pressed before the pets are here; from `data-tricks-ready` on, it is up to this file.
  */
-import { whenSitePawge } from './site-pawge';
+import { callPet, whenSitePawge } from './site-pawge';
 
 const MESSAGES = {
   zh: { start: '开始表演：', complete: '表演完成：', aborted: '表演被打断：', busy: '它正忙着，等一下再试。', away: '它正在另一个窗口里玩，等一下再试。' },
@@ -22,7 +22,7 @@ const AWAY_MS = 5000;
 const GIVE_UP_MS = 8000;
 /** How long a message for everyone (not only for screen readers) stays up */
 const NOTICE_MS = 4000;
-/** Room between the page header and the top of the sample page: the pet stands on that top, with a letter or a line above its head */
+/** Room between the page header and the top of the pet's sample page: it stands on that top, with a letter or a line above its head */
 const HEADROOM_PX = 120;
 
 /** The last trick a visitor asked for, from the press to its end */
@@ -38,11 +38,11 @@ interface Trick {
 }
 
 /**
- * Bring what the pet performs on into view first, and say whether that took a scroll: the whole sample page if it fits
- * under the page header, otherwise the element. On a wide window the sample page is always beside the text.
+ * Bring what the pet performs on into view first, and say whether that took a scroll: that pet's whole sample page if it
+ * fits under the page header, otherwise the element.
  */
-function showStage(target: Element | null): boolean {
-  const stage = document.getElementById('t-window');
+function showStage(petId: string, target: Element | null): boolean {
+  const stage = document.getElementById(`${petId}-scene`);
   if (!stage) return false;
   const top = (document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0) + HEADROOM_PX;
   const bottom = window.innerHeight;
@@ -51,11 +51,7 @@ function showStage(target: Element | null): boolean {
   const r = fits ? s : (target ?? stage).getBoundingClientRect();
   // A pixel to spare: scrolling stops at whole pixels, and a leftover fraction made every later press wait for a scroll
   if (r.top >= top - 1 && r.bottom <= bottom + 1) return false;
-  let by = !fits ? (r.top + r.bottom) / 2 - (top + bottom) / 2 : r.top < top ? r.top - top : r.bottom - bottom;
-  // Beside the text it sticks: once it has, scrolling on only takes the text away
-  const box = stage.parentElement && getComputedStyle(stage.parentElement);
-  if (box?.position === 'sticky') by = Math.min(by, Math.max(0, s.top - parseFloat(box.top)));
-  if (Math.abs(by) < 1) return false;
+  const by = !fits ? (r.top + r.bottom) / 2 - (top + bottom) / 2 : r.top < top ? r.top - top : r.bottom - bottom;
   window.scrollBy({ top: by, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   return true;
 }
@@ -72,16 +68,31 @@ export function startTricks(): void {
     window.clearTimeout(notice);
     if (shown) notice = window.setTimeout(() => status.removeAttribute('data-shown'), NOTICE_MS);
   };
-  // Catching the pointer needs a pointer: on a touch screen those words are only words
-  if (window.matchMedia('(hover: none)').matches) for (const b of document.querySelectorAll('button.trick[data-skill="cursor-catch"]')) b.replaceWith(...b.childNodes);
+  // Playing with the pointer needs a pointer: on a touch screen those words are only words
+  if (window.matchMedia('(hover: none)').matches) for (const b of document.querySelectorAll('button.trick[data-pointer]')) b.replaceWith(...b.childNodes);
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('button.trick')];
 
   void whenSitePawge().then((inst) => {
     let current: Trick | null = null;
     const slotOf = (petId: string): string | undefined => inst.getStatus().slots.find((s) => s.petId === petId)?.slotId;
-    const sync = (): void => {
-      for (const b of buttons) b.disabled = slotOf(b.dataset['pet'] ?? '') === undefined;
-    };
+    // There may be more pets on these pages than live on this one at a time: the one whose sample page the reader has
+    // reached comes over, and one nobody is looking at makes room
+    const inView = new Set<string>();
+    const wanted = (petId: string): boolean => inView.has(petId) || current?.petId === petId;
+    const call = (petId: string): void => void callPet(inst, petId, wanted).catch(() => undefined);
+    const reached = new IntersectionObserver(
+      (entries) => {
+        for (const { isIntersecting, target } of entries) {
+          const petId = target.id.replace(/-scene$/, '');
+          if (isIntersecting) inView.add(petId);
+          else inView.delete(petId);
+          if (isIntersecting) call(petId);
+        }
+      },
+      { threshold: 0.7 },
+    );
+    for (const scene of document.querySelectorAll('.notice .window[id]')) reached.observe(scene);
+
     const light = (on: HTMLButtonElement | null): void => {
       for (const b of buttons) {
         if (b === on) b.setAttribute('aria-busy', 'true');
@@ -91,13 +102,13 @@ export function startTricks(): void {
 
     /** Walk over and perform; turned down, ask again. Whatever is pressed meanwhile takes its place */
     const ask = (trick: Trick, target: Element | null, since = performance.now()): void => {
+      if (current !== trick) return;
       const slotId = slotOf(trick.petId);
-      if (current !== trick || slotId === undefined) return;
       // Marked just before asking: the start event may come while castSkill is still running. Not any sooner: the pet may
       // be at the same trick by itself, and that one ends as ours begins
       trick.state = 'asked';
       // While another window has the pets, this page's own copy would accept the trick and never move
-      const here = inst.getStatus().presencePrimary;
+      const here = slotId !== undefined && inst.getStatus().presencePrimary;
       if (here && inst.director.castSkill(trick.skillId, { slotId, ...(target ? { target } : {}) })) {
         window.setTimeout(() => {
           if (current !== trick || trick.state !== 'asked') return;
@@ -110,7 +121,7 @@ export function startTricks(): void {
       } else {
         current = null;
         light(null);
-        say(here ? m.busy : m.away, true);
+        say(here || slotId === undefined ? m.busy : m.away, true);
       }
     };
 
@@ -123,18 +134,16 @@ export function startTricks(): void {
       // The reader may have scrolled the show off the screen: bring it back, and if that has cut it short, once more
       if (current?.button === button && current.state === 'playing') {
         current.encore = true;
-        showStage(target);
+        showStage(current.petId, target);
         return;
       }
       const trick: Trick = { button, petId: button.dataset['pet'] ?? '', skillId: button.dataset['skill'] ?? '', name: button.dataset['name'] ?? '', state: 'waiting', encore: false };
       current = trick;
-      if (showStage(target)) window.setTimeout(() => ask(trick, target), SCROLL_SETTLE_MS);
+      call(trick.petId);
+      if (showStage(trick.petId, target)) window.setTimeout(() => ask(trick, target), SCROLL_SETTLE_MS);
       else ask(trick, target);
     };
 
-    sync();
-    inst.on('petLoaded', sync);
-    inst.on('petRemoved', sync);
     // Only what was asked for here is narrated and lights a button, not what the pet does on its own
     inst.on('skill', (e) => {
       const trick = current;
@@ -152,10 +161,15 @@ export function startTricks(): void {
           return;
         }
         light(null);
+        // The marker stays on what has been seen: the rest is still to try
+        if (e.stage === 'complete') trick.button.setAttribute('data-done', '');
         say((e.stage === 'complete' ? m.complete : m.aborted) + trick.name);
       }
     });
-    for (const b of buttons) b.addEventListener('click', () => press(b));
+    for (const b of buttons) {
+      b.disabled = false;
+      b.addEventListener('click', () => press(b));
+    }
 
     // Pressed while the pet was still loading: that one now, unless the reader has moved on (it would pull the page back)
     document.documentElement.setAttribute('data-tricks-ready', '');

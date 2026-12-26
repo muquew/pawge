@@ -2,6 +2,10 @@
 /** 找不到页面时：GitHub Pages 对所有不认识的地址都给这一页，不知道来的人说哪种语言，两种都写 */
 import '../styles/site.css';
 import { SITE_CSP } from '../data/csp';
+import { PETS } from '../data/pets';
+
+const [host] = PETS;
+if (!host) throw new Error('site: no pets');
 ---
 <!doctype html>
 <html lang="zh-CN">
@@ -16,13 +20,16 @@ import { SITE_CSP } from '../data/csp';
   </head>
   <body>
     <main id="main" class="lost">
-      <img src="/images/pets/bookmark.png" alt="" width="70" height="88" />
-      <p class="says">“页码全乱了……”<span lang="en">“My page numbers are all mixed up...”</span></p>
-      <h1>这一页不在这儿</h1>
-      <p>地址可能写错了，也可能是我们搬过家。<a href="/zh/">回首页</a></p>
-      <div lang="en">
-        <h2>This page isn’t here</h2>
-        <p>The address may be wrong, or we may have moved things. <a href="/en/">Go to the home page</a></p>
+      <div class="sheet">
+        <img class:list={{ pixels: host.pixels }} src={host.picture.src} alt="" width={host.picture.width} height={host.picture.height} />
+        <div>
+          <h1>这一页不在这儿</h1>
+          <p>地址可能写错了，也可能是我们搬过家。<a href="/zh/">回首页</a></p>
+          <div lang="en">
+            <h2>This page isn’t here</h2>
+            <p>The address may be wrong, or we may have moved things. <a href="/en/">Go to the home page</a></p>
+          </div>
+        </div>
       </div>
     </main>
   </body>

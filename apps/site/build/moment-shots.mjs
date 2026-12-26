@@ -1,17 +1,20 @@
 // @ts-check
-/* global document, window, Element -- what runs inside the photographed page */
+/* global document, window, Element -- what runs inside the filmed page */
 /**
- * The two pictures on the home page, of the real Bookmark Sprite on a real page: it folds a corner where you stopped
- * reading, and covers its eyes while you type a password. Nothing is staged with a skill button: the script tells the
- * page its tab was hidden and then shown again (it does not really switch tabs), or types in the password field, and
- * waits for the pet. Run by hand after the pet's art or lines change:
+ * The two little films on the home page, of a real pet on a real page: it folds a corner where you stopped reading, and
+ * covers its eyes while you type a password. Nothing is staged with a skill button: the script tells the page its tab was
+ * hidden and then shown again (it does not really switch tabs), or types in the password field, and waits for the pet.
+ * Run by hand after the pet's art or lines change (needs ffmpeg; leave the machine otherwise idle, or the pet stutters):
  *
  *   pnpm --filter @pawge/sdk build && node apps/site/build/moment-shots.mjs [--sheet <dir>]
  *
- * Writes public/images/moments/<fold|cover>-<lang>-<light|dark>.png, 560 × 320 at twice the size. With --sheet it also
- * keeps every frame of the burst in that directory, to see which moment to take when the timing changes.
+ * Writes public/images/moments/<fold|cover>-<lang>.{webm,mp4,webp}, 480 × 300 at twice the size: the film twice, for
+ * browsers that play only one of the two kinds, and its last frame as the still that stands in for it. With --sheet every
+ * frame is kept in that directory. ONLY=fold-zh films just that one.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
@@ -24,20 +27,19 @@ const sheet = sheetAt > 0 ? process.argv[sheetAt + 1] : undefined;
 const only = process.env['ONLY'];
 
 const STYLE = `
-  :root { --paper: #fff; --back: #f4f3f0; --ink: #16130f; --ink-2: #48423b; --ink-3: #736c62; --rule: #cfc9bf; --hint: #e6e2db; }
-  @media (prefers-color-scheme: dark) { :root { --paper: #332f28; --back: #171512; --ink: #f3f0ea; --ink-2: #c9c2b7; --ink-3: #9b9488; --rule: #4d483f; --hint: #48423a; } }
+  :root { --paper: #fff; --back: #ffd9cc; --ink: #16130f; --ink-2: #48423b; --ink-3: #736c62; }
   * { box-sizing: border-box; margin: 0; }
-  html { color-scheme: light dark; }
+  html { color-scheme: light; }
   body { background: var(--back); color: var(--ink); font: 15px/1.65 "Inter", "Noto Sans SC", sans-serif; }
-  .card { position: absolute; background: var(--paper); border: 1px solid var(--rule); border-radius: 14px; }
+  .card { position: absolute; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 14px; }
   .read { left: 292px; width: 416px; top: 300px; height: 230px; padding: 26px 84px 26px 32px; color: var(--ink-2); }
   .read strong { display: block; margin-bottom: 8px; color: var(--ink); font-size: 19px; line-height: 1.4; }
-  .other { left: 60px; width: 200px; top: 340px; height: 190px; }
-  .sign { left: 360px; width: 280px; top: 290px; padding: 20px 22px; }
+  .other { left: 40px; width: 200px; top: 340px; height: 190px; }
+  .sign { left: 360px; width: 280px; top: 290px; padding: 14px 22px 16px; }
   .sign label { display: block; font-size: 13px; color: var(--ink-3); }
-  .sign input { display: block; width: 100%; height: 38px; margin-top: 6px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 9px; background: transparent; color: var(--ink); font: inherit; }
-  .sign input:focus { outline: 2px solid #2a5bff; outline-offset: 0; border-color: transparent; }
-  .sign button { display: block; width: 100%; height: 38px; margin-top: 14px; border: 0; border-radius: 9px; background: var(--hint); color: var(--ink-2); font: 600 14px/1 "Inter", "Noto Sans SC", sans-serif; }
+  .sign input { display: block; width: 100%; height: 38px; margin-top: 6px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 9px; background: transparent; color: var(--ink); font: inherit; }
+  .sign input:focus { outline: 2px solid #2a5bff; outline-offset: 1px; }
+  .sign button { display: block; width: 100%; height: 38px; margin-top: 12px; border: 2px solid var(--ink); border-radius: 9px; background: transparent; color: var(--ink); font: 600 14px/1 "Inter", "Noto Sans SC", sans-serif; }
 `;
 const WORDS = {
   zh: {
@@ -58,9 +60,10 @@ const WORDS = {
   },
 };
 /** The picture: the middle of the page, with the pet's card in it and the floor far below, out of the picture */
-const CLIP = { x: 220, y: 140, width: 560, height: 320 };
-/** Which frame of the burst shows the moment best, ms after its line appears */
-const AT = { fold: 1200, cover: 500 };
+const CLIPS = { fold: { x: 262, y: 162, width: 480, height: 300 }, cover: { x: 262, y: 151, width: 480, height: 300 } };
+/** How much of it is kept, ms before and after its line appears. Under five seconds in all: it plays by itself */
+const CUT = /** @type {const} */ ({ fold: [2400, 1700], cover: [1700, 1900] });
+const FPS = 30;
 
 /** @param {'fold' | 'cover'} scene @param {'zh' | 'en'} lang */
 const html = (scene, lang) => {
@@ -79,9 +82,10 @@ const AFTERNOON = `Etc/GMT${east > 0 ? '-' : '+'}${String(Math.abs(east))}`;
 const browser = await chromium.launch();
 mkdirSync(out, { recursive: true });
 
-/** @param {'fold' | 'cover'} scene @param {'zh' | 'en'} lang @param {'light' | 'dark'} colorScheme */
-async function shoot(scene, lang, colorScheme) {
-  const page = await browser.newPage({ viewport: { width: 1000, height: 640 }, deviceScaleFactor: 2, colorScheme, locale: lang === 'zh' ? 'zh-CN' : 'en-US', timezoneId: AFTERNOON });
+/** @param {'fold' | 'cover'} scene @param {'zh' | 'en'} lang */
+async function film(scene, lang) {
+  const clip = CLIPS[scene];
+  const page = await browser.newPage({ viewport: { width: 1000, height: 640 }, deviceScaleFactor: 2, colorScheme: 'light', locale: lang === 'zh' ? 'zh-CN' : 'en-US', timezoneId: AFTERNOON });
   await page.addInitScript(() => {
     const attach = Element.prototype.attachShadow;
     /** @type {any} */ (window).__roots = [];
@@ -99,9 +103,11 @@ async function shoot(scene, lang, colorScheme) {
   const saying = () => page.evaluate((c) => /** @type {any} */ (window).__roots.flatMap((/** @type {ShadowRoot} */ r) => [...r.querySelectorAll('.pawge-bubble')].filter((b) => {
     const at = b.getBoundingClientRect();
     return at.left > c.x && at.right < c.x + c.width && at.top > c.y;
-  }).map((b) => b.textContent)).join(' '), CLIP);
+  }).map((b) => b.textContent)).join(' '), clip);
   try {
     await page.waitForTimeout(14_000);
+    /** @type {Promise<unknown>} */
+    let hands = Promise.resolve();
     if (scene === 'fold') {
       const visible = (/** @type {boolean} */ on) => page.evaluate((v) => {
         Object.defineProperty(document, 'hidden', { configurable: true, get: () => !v });
@@ -115,41 +121,56 @@ async function shoot(scene, lang, colorScheme) {
       await page.waitForTimeout(16_500);
       await visible(true);
     } else {
-      await page.locator('input').click();
-      await page.keyboard.type('raincoat42', { delay: 90 });
+      hands = page.waitForTimeout(700).then(() => page.locator('input').click()).then(() => page.keyboard.type('raincoat42', { delay: 130 }));
     }
-    const line = WORDS[lang][scene];
+    /** @type {{ at: number, png: Buffer }[]} */
+    const frames = [];
     const from = Date.now();
-    while (!(await saying()).includes(line)) {
-      if (Date.now() - from > 25_000) return false;
-      await page.waitForTimeout(60);
+    let said = 0;
+    while (!said || Date.now() - said < CUT[scene][1]) {
+      if (!said && Date.now() - from > 25_000) return false;
+      const at = Date.now();
+      frames.push({ at, png: await page.screenshot({ clip, caret: 'initial' }) });
+      if (!said && (await saying()).includes(WORDS[lang][scene])) said = at;
     }
-    const said = Date.now();
-    let best = null;
-    while (Date.now() - said < 4600) {
-      const at = Date.now() - said;
-      const png = await page.screenshot({ clip: CLIP, caret: 'initial' });
-      if (sheet) writeFileSync(join(sheet, `${scene}-${lang}-${colorScheme}-${String(at).padStart(4, '0')}.png`), png);
-      if (!best && at >= AT[scene]) best = png;
-      await page.waitForTimeout(120);
-    }
-    if (!best) return false;
-    writeFileSync(join(out, `${scene}-${lang}-${colorScheme}.png`), best);
+    await hands;
+    const kept = frames.filter((f) => f.at >= said - CUT[scene][0]);
+    if (kept.length < 40) throw new Error(`${scene}-${lang}: only ${String(kept.length)} frames, too few to look alive`);
+    develop(`${scene}-${lang}`, kept);
     return true;
   } finally {
     await page.close();
   }
 }
 
-if (sheet) mkdirSync(sheet, { recursive: true });
-const jobs = /** @type {const} */ (['fold', 'cover']).flatMap((scene) => /** @type {const} */ (['zh', 'en']).flatMap((lang) => /** @type {const} */ (['light', 'dark']).map((scheme) => /** @type {const} */ ([scene, lang, scheme]))));
-for (const [scene, lang, scheme] of jobs) {
-  const name = `${scene}-${lang}-${scheme}`;
+/** Frames came as fast as the machine gave them: each lasts until the next one, and the film runs evenly
+ * @param {string} name @param {{ at: number, png: Buffer }[]} frames */
+function develop(name, frames) {
+  const dir = sheet ? join(sheet, name) : mkdtempSync(join(tmpdir(), 'pawge-moment-'));
+  mkdirSync(dir, { recursive: true });
+  const list = frames.map((f, i) => {
+    const file = `${String(i).padStart(3, '0')}.png`;
+    writeFileSync(join(dir, file), f.png);
+    return `file ${file}\nduration ${String(((frames[i + 1]?.at ?? f.at + 40) - f.at) / 1000)}`;
+  });
+  writeFileSync(join(dir, 'list.txt'), `${list.join('\n')}\n`);
+  const ffmpeg = (/** @type {string[]} */ ...args) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { cwd: dir, stdio: 'inherit' });
+  const all = ['-f', 'concat', '-i', 'list.txt', '-an', '-r', String(FPS), '-pix_fmt', 'yuv420p', '-vf', 'scale=out_color_matrix=bt709', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'];
+  const to = join(out, name);
+  ffmpeg(...all, '-c:v', 'libvpx-vp9', '-crf', '40', '-b:v', '0', '-row-mt', '1', `${to}.webm`);
+  ffmpeg(...all, '-c:v', 'libx264', '-crf', '24', '-preset', 'veryslow', '-movflags', '+faststart', `${to}.mp4`);
+  ffmpeg('-i', `${String(frames.length - 1).padStart(3, '0')}.png`, '-c:v', 'libwebp', '-quality', '90', `${to}.webp`);
+  if (!sheet) rmSync(dir, { recursive: true });
+}
+
+const jobs = /** @type {const} */ (['fold', 'cover']).flatMap((scene) => /** @type {const} */ (['zh', 'en']).map((lang) => /** @type {const} */ ([scene, lang])));
+for (const [scene, lang] of jobs) {
+  const name = `${scene}-${lang}`;
   if (only && !name.includes(only)) continue;
   // it picks one of two lines each time: try again until it says the one in the caption
   let done = false;
-  for (let i = 0; i < 8 && !done; i++) done = await shoot(scene, lang, scheme);
+  for (let i = 0; i < 8 && !done; i++) done = await film(scene, lang);
   if (!done) throw new Error(`${name}: the pet never got to it`);
-  console.log(`${name}.png`);
+  console.log(name);
 }
 await browser.close();

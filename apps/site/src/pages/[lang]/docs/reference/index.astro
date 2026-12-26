@@ -57,7 +57,7 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
         <ol>{toc.map(([id, text]) => <li><a href={`#${id}`}>{text}</a></li>)}</ol>
       </nav>
     </aside>
-    <div class="prose">
+    <div class="sheet prose">
       <h1>{t(lang, 'nav.reference')}</h1>
       <p class="lead">{zh ? <>第一次装，先看<a href={href(lang, 'install/#site')}>安装</a>。这里是全部选项和接口，要用哪个查哪个。</> : <>First time? Start with <a href={href(lang, 'install/#site')}>Install</a>. This is every option and call, to look up as you need them.</>}</p>
       <details class="doc-mobile-nav">
@@ -97,4 +97,8 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
       <RefTable lang={lang} rows={ERRORS} caption={title('errors')} typeLabel={zh ? '性质' : 'Kind'} />
     </div>
   </div>
+  <script>
+    import { followReader } from '../../../../scripts/toc';
+    followReader();
+  </script>
 </Base>

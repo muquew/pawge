@@ -1,158 +1,53 @@
 ---
 /**
- * 它们俩：上半页认识它们，下半页（#care）教人怎么养。样张在电脑上一直陪到页尾；窄屏时夹在两只中间，点了文字就滚过来看。
+ * 宠物：一面墙，一只一张求收养的告示（components/Notice.astro，内容在 src/pets/，几只都行）。
+ * 看中了撕一条带走；下半页（#care）是带回家以后看的手册，在这一页的宠物身上做到了哪样，哪样就亮。
  */
 import Base from '../../../layouts/Base.astro';
-import SamplePage from '../../../components/SamplePage.astro';
-import Trick from '../../../components/Trick.astro';
-import { guideUrl, href, langPaths, t, type Lang } from '../../../i18n/ui';
+import Handbook from '../../../components/Handbook.astro';
+import Notice from '../../../components/Notice.astro';
+import TearOff from '../../../components/TearOff.astro';
+import { PETS } from '../../../data/pets';
+import { langPaths, t, type Lang } from '../../../i18n/ui';
 
 export function getStaticPaths() {
   return langPaths();
 }
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
-/** [你做什么, 它怎么样] */
-const play = zh
-  ? [
-      ['点它一下', '转过来看你一眼'],
-      ['鼠标在它身上来回划', '觉得你在摸它。书签精灵有时会说：“嘿嘿，纸边要被你摸皱啦。”'],
-      ['一下一下连戳四五下', '不耐烦了。变色龙会说：“别、别看我，我是背景。”'],
-      ['按住它，拖着走', '跟着你走。松手就往下落，落到能站的地方'],
-      ['用力甩出去', '书签精灵落地要晕一会儿。变色龙多半吓得当场变了颜色'],
-      ['双击它', '演一招最拿手的'],
-      ['右键点它，手机上长按', '打开菜单。点“叫过来”，它就过来；点“技能”，挑一招看它演。手机上想摸它，点“摸摸”'],
-    ]
-  : [
-      ['Tap it once', 'It turns to look at you'],
-      ['Rub the pointer back and forth over it', 'It thinks you’re petting it. The Bookmark Sprite sometimes says, “Hehe, you’ll crease my edges.”'],
-      ['Poke it four or five times, not too fast', 'It loses patience. The chameleon says, “D-don’t look at me, I’m the background.”'],
-      ['Hold it and drag', 'It goes along with you. Let go and it drops to somewhere it can stand'],
-      ['Fling it', 'The Bookmark Sprite lands dizzy for a moment. The chameleon usually takes fright and changes colour'],
-      ['Double-click it', 'It does its best trick'],
-      ['Right-click it, or press and hold on a phone', 'Its menu opens. “Come here” calls it over, and “Skills” lets you pick a trick. To pet it on a phone, choose “Pet”'],
-    ];
-/** [你想怎样, 这样做] */
-const calm = zh
-  ? [
-      ['叫它别挡着字', '按住它，拖到旁边去'],
-      ['让它少表演', '点“设置”，再点“活跃度”，选“偶尔”。选“关闭”，它就不再自己表演，只是有时走两步'],
-      ['让它歇会儿', '点“睡觉”'],
-      ['先把它藏起来', '点“暂时隐藏”。想它了，刷新网页就回来。要是你从工具栏叫来的，刷新完再叫一次'],
-      ['不让它再来这个网站', '养在浏览器里的，点工具栏上的 Pawge 图标，在“本站”里选“一直关掉”'],
-    ]
-  : [
-      ['Move it off the words', 'Hold it and drag it aside'],
-      ['Fewer tricks', 'Settings, then Liveliness, then “Rare”. With “Off” it stops doing tricks by itself and only takes a few steps now and then'],
-      ['A rest', 'Choose “Sleep”'],
-      ['Out of sight for now', 'Choose “Hide for now”. Reload the page to bring it back. If you called it from the toolbar, call it again after reloading'],
-      ['Never on this site again', 'If it lives in your browser, click the Pawge icon in the toolbar and pick “Always off” under “This site”'],
-    ];
 ---
-<Base lang={lang} path="pets/" title={t(lang, 'nav.pets')} description={zh ? '书签精灵和像素变色龙是谁，怎么逗它们，嫌闹、找不到了怎么办。' : 'Who the Bookmark Sprite and the Pixel Chameleon are, how to play with them, and what to do when they’re too lively or gone.'} bodyClass="pets">
-  <script slot="head" is:inline src="/early-press.js" defer></script>
-  <header class="container page-head">
-    <h1 class="h1">{zh ? <><span class="phrase">一只爱收拾，</span><span class="phrase">一只嘴硬。</span></> : <><span class="phrase">One tidies up.</span> <span class="phrase">One won’t admit a thing.</span></>}</h1>
-    <p class="lead">{zh ? <><span class="needs-js">画了线的字都能点，点一下，它当场演给你看。</span>已经养上了？<a href="#care">直接看怎么养</a></> : <><span class="needs-js">Press any underlined words and the pet does it for you on the spot. </span>Already have one? <a href="#care">Skip to looking after it</a></>}</p>
-  </header>
-
-  <div class="container pets-main">
-    <section class="who" id="bookmark" aria-labelledby="bookmark-title">
-      <h2 id="bookmark-title">{zh ? '书签精灵' : 'Bookmark Sprite'}</h2>
-      {zh ? (
-        <>
-          <p>图书馆来的小助手，纸片做的，头上别着回形针。做事认真，偶尔有点得意。</p>
-          <p>你读完一节，双击它，它就在末尾<Trick lang={lang} id="stamp" after="：">盖个章</Trick>“啪！已读。”你上次读到哪儿，它<Trick lang={lang} id="fold-corner">折个角</Trick>帮你认着。要去的地方太远，它有时把自己<Trick lang={lang} id="paper-plane">折成纸飞机</Trick>飞过去。</p>
-          <p>天黑以后它越来越困，找张卡片把自己插进去：“这页先夹着，我眯一会儿。”</p>
-        </>
-      ) : (
-        <>
-          <p>A little library helper cut from paper, with a paper clip on its head. It takes its work seriously and is now and then a bit proud of it.</p>
-          <p>When you finish a section, double-click it and it <Trick lang={lang} id="stamp" after=":">stamps the page</Trick> “Stamp! Read.” It <Trick lang={lang} id="fold-corner">folds a corner</Trick> to mark where you stopped. When it has far to go, it sometimes <Trick lang={lang} id="paper-plane">folds itself into a plane</Trick> and flies.</p>
-          <p>After dark it gets sleepier and sleepier, then tucks itself into a card: “Holding this page. Quick nap.”</p>
-        </>
-      )}
-    </section>
-
-    <div class="pets-stage"><div class="stick"><SamplePage lang={lang} for="pets" /><p id="trick-status" role="status" aria-live="polite"></p></div></div>
-
-    <section class="who" id="chameleon" aria-labelledby="chameleon-title">
-      <h2 id="chameleon-title">{zh ? '像素变色龙' : 'Pixel Chameleon'}</h2>
-      {zh ? (
-        <>
-          <p>胆子小，什么都想看。两只眼睛各转各的。</p>
-          <p>在鲜艳的卡片上待久了，它会<Trick lang={lang} id="camouflage" after="，">变成卡片的颜色</Trick>还小声说：“……我是背景。”鼠标停在它旁边，它就盯上了：“那个会动的……是虫子吗？”<Trick lang={lang} id="cursor-catch" after="。">舌头跟着就伸过来</Trick>它偶尔会<Trick lang={lang} id="tongue-glyph" after="，">卷走标题里的一个字</Trick>玩一会儿再还回去。</p>
-          <p>它睡着了会吹鼻涕泡。你把它点醒，它说：“我没睡！我在伪装！”</p>
-        </>
-      ) : (
-        <>
-          <p>Shy, and curious about everything. Its two eyes look in two directions.</p>
-          <p>After a while on a bright card it <Trick lang={lang} id="camouflage">turns the same colour</Trick> and whispers, “...I’m the background.” Rest your pointer beside it and it starts to stare: “That moving thing... is it a bug?” <Trick lang={lang} id="cursor-catch" after=".">Out comes the tongue</Trick> Now and then it <Trick lang={lang} id="tongue-glyph">snatches a letter</Trick> out of a heading, plays with it, and puts it back.</p>
-          <p>Asleep, it blows a snot bubble. Wake it with a tap and it says, “I wasn’t asleep! I was camouflaged!”</p>
-        </>
-      )}
-    </section>
-
-    <section class="which" aria-labelledby="which-title">
-      <h2 id="which-title">{zh ? '养哪只？' : 'Which one?'}</h2>
-      <p>{zh ? '想有个伴陪你看文章，选书签精灵。想养个爱捣乱的，选变色龙。拿不准，就两只都养。' : 'For company while you read, the Bookmark Sprite. For a bit of mischief, the chameleon. Can’t decide? Keep both.'}</p>
-      <a class="btn primary" href={href(lang, 'install/')}>{t(lang, 'cta.take')}</a>
-    </section>
-
-    <section class="care" id="care" aria-labelledby="care-title">
-      <h2 class="h2" id="care-title">{zh ? '怎么养' : 'Looking after it'}</h2>
-      <p>{zh ? '这一页上的两只就能逗，边看边试。' : 'Try it on the two on this page as you read.'}</p>
-
-      <h3>{zh ? '逗逗它' : 'Play with it'}</h3>
-      <table class="pairs">
-        <thead class="visually-hidden"><tr><th scope="col">{zh ? '你' : 'You'}</th><th scope="col">{zh ? '它' : 'The pet'}</th></tr></thead>
-        <tbody>{play.map(([you, it]) => <tr><th scope="row">{you}</th><td>{it}</td></tr>)}</tbody>
-      </table>
-
-      <h3>{zh ? '让它安静点' : 'Calm it down'}</h3>
-      <p>{zh ? '右键点它，手机上长按，下面这些大多在菜单里。' : 'Right-click it, or press and hold on a phone. Most of these are in its menu.'}</p>
-      <table class="pairs">
-        <thead class="visually-hidden"><tr><th scope="col">{zh ? '你想' : 'You want'}</th><th scope="col">{zh ? '这样做' : 'Do this'}</th></tr></thead>
-        <tbody>{calm.map(([want, how]) => <tr><th scope="row">{want}</th><td>{how}</td></tr>)}</tbody>
-      </table>
-      <p>{zh ? '它本来就不出声。电脑或手机开了“减少动态效果”，它就坐着打盹，不走动，也不表演。' : 'It never makes a sound unless you turn that on. If your computer or phone is set to reduce motion, it just sits and dozes: no walking, no tricks.'}</p>
-
-      <h3>{zh ? '找不到它了？' : 'Can’t find it?'}</h3>
-      {zh ? (
-        <>
-          <p><b>养在浏览器里的：</b>叫一次只管这一页，刷新或者点开别的网页，要再叫一次。想让它一直跟着你，点工具栏上的 Pawge 图标，在弹出的小窗里打开“在所有网站出现”。</p>
-          <p><b>养在网站上的：</b>同一个网站开了几页，它只待在其中一页。你切过去，它会跟来。</p>
-          <p>再看看眼前的卡片：变色龙睡着以后，会慢慢变成卡片的颜色。</p>
-        </>
-      ) : (
-        <>
-          <p><b>If you use the extension:</b> it comes only to the page you call it to. Reload, or open another page, and you need to call it again. To have it follow you everywhere, turn on “Show up on every site” in the toolbar popup.</p>
-          <p><b>If a website keeps it:</b> with several tabs of the same site open, it lives in one of them. Switch tabs and it comes along.</p>
-          <p>Then look closely at the cards. Asleep, the chameleon slowly turns the colour of the one it’s on.</p>
-        </>
-      )}
-
-      <h3>{zh ? '换电脑，或者不养了' : 'New computer, or letting it go'}</h3>
-      {zh ? (
-        <>
-          <p>你常摸它、陪它玩，它都记着。养在浏览器里的，逛哪个网站都是同一份记忆；养在网站上的，每个网站各记各的。</p>
-          <p>记忆只在这个浏览器里。想带走，在菜单的“记忆”里点“导出”，到新电脑上再“导入”。两只都养，就各导一次。想从头认识，点“清零”。</p>
-          <p>不想养了，到浏览器的扩展管理页移除 Pawge。记忆会一起删掉，想留着就先导出。</p>
-        </>
-      ) : (
-        <>
-          <p>Pet it and play with it, and it remembers how close you two are. With the extension it’s one memory for every site. When websites keep the pet, each site has its own.</p>
-          <p>The memory stays in this browser. To take it with you, open Memory in the menu, choose “Export”, then “Import” it on the new computer. Keep both pets? Do it once for each. To start over, choose “Reset”.</p>
-          <p>To let it go, remove Pawge on your browser’s extensions page. Its memory goes with it, so export first if you want to keep it.</p>
-        </>
-      )}
-      <p class="fine">{zh
-        ? <>变色龙的像素画来自 Pixel Frog 的《Pixel Adventure 2》（CC0）。想自己做一只？<a href={guideUrl(lang)}>做法在 GitHub 上</a></>
-        : <>The chameleon’s pixel art is by Pixel Frog, from Pixel Adventure 2 (CC0). Want to make your own pet? <a href={guideUrl(lang)}>The guide is on GitHub</a></>}</p>
-    </section>
+<Base lang={lang} path="pets/" title={t(lang, 'nav.pets')} description={zh ? '有哪些宠物，各是什么脾气，怎么逗它们，嫌闹、找不到了怎么办。' : 'Which pets there are and what each is like, how to play with them, and what to do when they’re too lively or gone.'} bodyClass="pets">
+  <Fragment slot="head">
+    <link rel="stylesheet" href="/pets.css" />
+    <script is:inline src="/early-press.js" defer></script>
+  </Fragment>
+  <div class="container notices">
+    {PETS.map((pet, i) => (
+      <Notice pet={pet} lang={lang}>
+        {i === 0 && (
+          <header class="wall-head">
+            <h1 class="h1">{zh ? '求收养' : 'Adopt me'}</h1>
+            <p class="lead">{zh ? <><span class="phrase">都在找合得来的人。</span><span class="needs-js phrase">画了线的字，点一下，它当场演给你看。</span></> : <>Each of them is looking for its person. <span class="needs-js">Press any underlined words and it does it for you on the spot.</span></>}</p>
+            <p><a class="text-link" href="#care">{zh ? '已经养上了，看看怎么养' : 'Already have one? How to look after it'}</a></p>
+          </header>
+        )}
+      </Notice>
+    ))}
   </div>
+
+  <section class="container street on-mark" data-reveal aria-labelledby="take-title">
+    <div class="bill"><h2 class="h2" id="take-title">{zh ? <><span class="phrase">看中了？</span><span class="phrase">撕一条走。</span></> : <><span class="phrase">Like one?</span> <span class="phrase">Take a strip.</span></>}</h2></div>
+    <TearOff lang={lang} />
+  </section>
+
+  <Handbook lang={lang} />
+  <p id="trick-status" role="status" aria-live="polite"></p>
   <script>
+    import { startHandbook } from '../../../scripts/handbook';
+    import { startMotion } from '../../../scripts/motion';
     import { startTricks } from '../../../scripts/tricks';
+    startMotion();
     startTricks();
+    startHandbook();
   </script>
 </Base>

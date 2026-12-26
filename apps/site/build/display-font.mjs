@@ -4,10 +4,11 @@
  * of them, so the build cuts a subset, in two passes:
  *
  * 1. before Astro runs, into public/fonts/display-zh.woff2 (generated, not committed; what `astro dev` serves): every CJK
- *    character, CJK punctuation mark and full-width form in the site's .astro and .ts sources, in the heading lines of the
- *    Markdown docs and in the name lines of the pet packages' locales. More than needed, and never too little;
+ *    character, CJK punctuation mark and full-width form in the site's .astro and .ts sources and in the heading lines of the
+ *    Markdown docs. More than needed, and never too little;
  * 2. after Astro has run (`--built`), into dist/fonts/display-zh.woff2: only what the built Chinese pages and the not-found page set in it, which is
- *    every h1 and the headings with the class `h2` (styles/site.css; e2e/site.spec.ts checks that nothing else uses it).
+ *    every h1, the headings with the class `h2` and the few words with the class `display-type` (styles/site.css;
+ *    e2e/site.spec.ts checks that nothing else uses it).
  *
  * Both keep printable ASCII for Latin inside Chinese headings, and warn about characters the source font
  * (fonts/SmileySans-Oblique.src.woff2) lacks. Latin headings use Bricolage Grotesque (public/fonts/bricolage-latin.woff2).
@@ -19,11 +20,10 @@ import subsetFont from 'subset-font';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const site = resolve(here, '..');
-const repo = resolve(site, '../..');
 const SRC_FONT = join(site, 'fonts/SmileySans-Oblique.src.woff2');
 const SRC_CHARS = join(site, 'fonts/SmileySans-Oblique.src.chars.txt');
 const built = process.argv.includes('--built');
-const SOURCES = built ? [join(site, 'dist/zh'), join(site, 'dist/404.html')] : [join(site, 'src'), join(repo, 'pets/bookmark/src/locales.ts'), join(repo, 'pets/chameleon/src/locales.ts')];
+const SOURCES = built ? [join(site, 'dist/zh'), join(site, 'dist/404.html')] : [join(site, 'src')];
 const FILES = built ? /\.html$/ : /\.(astro|ts|md)$/;
 const OUT = join(site, built ? 'dist' : 'public', 'fonts/display-zh.woff2');
 
@@ -43,9 +43,8 @@ async function* walk(dir) {
 
 /** The part of a file that can reach a heading */
 function headingText(/** @type {string} */ file, /** @type {string} */ text) {
-  if (file.endsWith('.html')) return (text.match(/<h1\b[\s\S]*?<\/h1>|<h2\b[^>]*\bclass="(?:[^"]* )?h2[ "][\s\S]*?<\/h2>/g) ?? []).join('\n');
+  if (file.endsWith('.html')) return (text.match(/<h1\b[\s\S]*?<\/h1>|<([a-z]\w*)\b[^>]*\bclass="(?:[^"]* )?(?:h2|display-type)[ "][\s\S]*?<\/\1>/g) ?? []).join('\n');
   if (file.endsWith('.md')) return text.split('\n').filter((l) => l.startsWith('#')).join('\n');
-  if (file.endsWith('locales.ts')) return text.split('\n').filter((l) => /\.name'|\.call'/.test(l)).join('\n');
   return text;
 }
 

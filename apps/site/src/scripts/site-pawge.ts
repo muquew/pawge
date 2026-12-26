@@ -38,6 +38,28 @@ export function startSitePets(): void {
       resolve(inst);
     });
   });
-  void inst.mount();
+  // They come once the thing they are to stand on has stopped moving (its entrance, in styles/site.css)
+  const landing = [...document.querySelectorAll('[data-pawge-perch]')].flatMap((el) => el.getAnimations()).map((a) => a.finished);
+  void Promise.allSettled(landing).then(() => inst.mount());
   document.dispatchEvent(new CustomEvent('pawge-site:start'));
+}
+
+let calls: Promise<unknown> = Promise.resolve();
+
+/**
+ * Calls a pet onto this page. A page keeps as many as it started with, so another one leaves: one that `wanted` says
+ * nobody is looking at, if there is any. Does nothing if that pet is already here.
+ */
+export function callPet(inst: PawgeSdkInstance, id: string, wanted: (petId: string) => boolean = () => false): Promise<void> {
+  const swap = async (): Promise<void> => {
+    const { slots } = inst.getStatus();
+    if (!Object.hasOwn(OFFICIAL_PETS, id) || slots.some((s) => s.petId === id)) return;
+    const leaving = slots.find((s) => !wanted(s.petId)) ?? slots[0];
+    if (leaving) await inst.removePet(leaving.slotId);
+    await inst.addPet(OFFICIAL_PETS[id as SitePetName]);
+  };
+  // One at a time, or two calls would both send the same pet away
+  const call = calls.then(swap);
+  calls = call.catch(() => undefined);
+  return call;
 }

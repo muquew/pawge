@@ -1,0 +1,23 @@
+---
+/**
+ * A pet's sample page, beside its notice: what its tricks are done on (data/pets.ts). Grey on purpose: the pets are the
+ * colour here. Its top edge is a favourite place to stand (data-pawge-perch), with a pet's height of air above it.
+ */
+import type { SitePet } from '../data/pets';
+import type { Lang } from '../i18n/ui';
+
+interface Props {
+  pet: SitePet;
+  lang: Lang;
+}
+const { pet: { id, scene }, lang } = Astro.props;
+---
+<div class="window" id={`${id}-scene`} data-pawge-perch="preferred">
+  <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="specimen">
+    <h3 class="sp-title" id={`${id}-title`}>{scene.title[lang]}</h3>
+    <p class="sp-text" id={`${id}-text`}>{scene.text[lang]}</p>
+    {scene.card && <div class="sp-card" id={`${id}-card`}><p><b>{scene.card[lang][0]}</b></p><p>{scene.card[lang][1]}</p></div>}
+    {scene.note && <p class="sp-note" id={`${id}-note`}>{scene.note[lang]}</p>}
+  </div>
+</div>

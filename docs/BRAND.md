@@ -1,6 +1,6 @@
 # Pawge 品牌与视觉基准
 
-官网、README、扩展、Studio 与社区分发共用的视觉语言。2026-12 整体升级时重定：**纸白、墨色、一支荧光笔**。页面本身保持安静，颜色留给宠物。
+官网、README、扩展、Studio 与社区分发共用的视觉语言。2026-12 整体升级时重定：**纸白、墨色、一支荧光笔**。页面本身保持安静，颜色留给宠物；官网更放得开：首页整片荧光黄，别的页是一面贴着纸的墙（见 [`SITE_DESIGN.md`](SITE_DESIGN.md) 第 3 节）。
 
 ## 1. 标志
 
@@ -9,7 +9,7 @@
 | 文件 | 特点 | 适用 |
 |---|---|---|
 | [`brand/pawge-logo.svg`](../brand/pawge-logo.svg) | 荧光黄底、墨色宠物、白纸墨边、墨色爪子 | **主标**：页眉、扩展图标、社交卡片（官网另存一份 `apps/site/public/logo.svg`，Studio 一份 `apps/studio/src/assets/pawge-logo.svg`） |
-| [`brand/pawge-logo-ink.svg`](../brand/pawge-logo-ink.svg) | 墨底、白色宠物、黄色纸页 | 黄色背景上（短片片尾），或需要压暗的场合 |
+| [`brand/pawge-logo-ink.svg`](../brand/pawge-logo-ink.svg) | 墨底、白色宠物、黄色纸页 | 黄色背景上（官网首页的页眉，副本 `apps/site/public/logo-ink.svg`；短片片尾），或需要压暗的场合 |
 | [`brand/pawge-logo-paper.svg`](../brand/pawge-logo-paper.svg) | 浅灰纸底、墨色宠物 | 单色印刷、极克制的版面 |
 | [`brand/favicon.svg`](../brand/favicon.svg) · `favicon-16x16.png` · `favicon-32x32.png` | **小尺寸专用版**：眼睛放大、纸边加粗、去掉爪子 | 浏览器标签页、16 / 32 px 扩展图标 |
 | `brand/pawge-logo-180.png` · `pawge-logo-512.png` | 主标栅格 | 需要位图的场合 |
@@ -26,12 +26,13 @@
 | 墨 2 / 墨 3 | `#48423B` / `#736C62` | `#C9C2B7` / `#9B9488` | 正文段落 / 说明与标签 |
 | 发丝线 | `#E6E2DB` / `#CFC9BF` | `#2A2723` / `#3D3934` | 分隔线、卡片描边 |
 | 荧光黄 | `#FFE14A` | `#F2D33A` | **唯一的品牌强调色**：主标底、标题里的一处高亮、选中态、便签 |
-| 舞台 | `#11100E` | `#000000` | 首页收尾“一行脚本，请它回家”那一块，全站只此一处 |
+| 夜 | `#16130F` | `#000000` | 官网首页最下面讲隐私的那一片，全站只此一处 |
 
 - 荧光黄只做底色，上面的字永远是墨色 `#16130F`（对比度 15:1）；不要把黄色当文字色用在白底上。
 - 朱红 `#C8361F` 与叶绿 `#2F7F3D` 只出现在演示内容里（印章、徽章），不做界面强调。
 - 深色模式取值以 `apps/site/src/styles/site.css` 顶部变量为准，站点测试用 axe 逐页检查对比度。
-- 宠物自己的配色属于宠物包（见各自的 `design/README.md`），不进入品牌色板。
+- 宠物自己的配色属于宠物包（见各自的 `design/README.md`），不进入品牌色板；官网上只有它自己的海报用（`apps/site/src/pets/<id>.ts`）。
+- 官网贴东西的墙：`#E8E5DD`（深色 `#1A1814`），海报投在墙上的影子 `#CDC8BC`（深色 `#0A0908`）。撕条那张告示的第二遍黄 `#F7CB1F`（深色 `#E6BB1E`）。
 
 ## 3. 字体
 
@@ -51,7 +52,7 @@
 - 中文：给网页养只宠物。（首屏排成两行：“给网页，/ 养只**宠物**。”）
 - 英文：Keep a pet on your page.（“Keep a **pet** on your page.”）
 
-加粗处是荧光笔高亮的那个词，全站只此一处。旧标语“把整张网页，变成它的小世界”已退役。
+加粗处是荧光笔高亮的那个词，全站只此一处。官网首屏整片就是荧光黄，这个词反过来印在一张白纸上。旧标语“把整张网页，变成它的小世界”已退役。
 
 ## 5. 使用规范
 
@@ -82,8 +83,8 @@
 | `.github/assets/social-preview{,-zh}.png` | 1280×640 | 同上，GitHub 社交预览（需在仓库设置里手动上传） |
 | `.github/assets/architecture{,-zh}-{light,dark}.png` | 2400×1252 | 同上，README 架构图 |
 | `.github/assets/studio.png` | 2560×1760 | 同上，Pet Studio 截图（只展开宠物、技能两段，面板整块收得住） |
-| `.github/assets/pet-{bookmark,chameleon}.png`、`apps/site/public/images/pets/bookmark.png` | 透明底 | `render-portraits.mjs`：README 的宠物立绘、官网 404 页的小图 |
-| `apps/site/public/images/moments/*.png` | 1120×640 | `apps/site/build/moment-shots.mjs`：官网首页的两张真实画面（折角、捂眼睛） |
+| `.github/assets/pet-*.png`、`apps/site/src/pets/*.webp` | 透明底 | `render-portraits.mjs`：README 的宠物立绘、官网海报上的那张大的（404 页也用） |
+| `apps/site/public/images/moments/*.{mp4,webm,webp}` | 960×600，30 fps，不到 5 秒 | `apps/site/build/moment-shots.mjs`：官网首页的两段真实小短片（折角、捂眼睛）和各自的定格 |
 | `pets/<pet>/design/*.png` | 1600 宽 | `render-design-sheets.mjs`：宠物设定图 |
 | 上面第 1 节的位图 | — | `render-brand.mjs` |
 

@@ -40,11 +40,11 @@
 ## 4. 几处要紧的做法
 
 - **选养在哪儿、选浏览器、选搭法**：单选按钮配 `:has()`，不用脚本，可以一层套一层；链接带着选项（`install/#npm`）时才用几行（`scripts/tabs.ts`）。不支持 `:has()` 的浏览器会把几份都显示出来。
-- **加一只宠物**：先在 SDK 里登记（`packages/sdk/src/official.ts` 和 `cards.ts`），扩展小窗、Studio 和安装页的代码样例就都有它了。官网再放两个文件：`src/pets/<id>.ts`（名字怎么分行、找什么样的人、它自己说的话、能点的字、样张上的字、海报的两种颜色）和同名的 `.webp`（海报上那张画，由 `apps/studio/scripts/render-portraits.mjs` 拍）。页面和文案都不用改；少一个文件，构建会报错说缺什么。这几样也要跟着加：扩展小窗的头像 `apps/extension/src/popup/pets/<id>.png`、Studio 的 `OFFICIAL_CONFIGS`（`apps/studio/src/studio-pet.ts`）、拍海报那张画的 `JOBS`（`render-portraits.mjs`）。
+- **加一只宠物**：先在 SDK 里登记（`packages/sdk/src/official.ts` 和 `cards.ts`），再把新的宠物包写进 `packages/sdk`、`apps/site`、`apps/studio` 三处的 `package.json`，扩展小窗、Studio 和安装页的代码样例就都有它了。官网再放两个文件：`src/pets/<id>.ts`（名字怎么分行、找什么样的人、它自己说的话、能点的字、样张上的字、海报的两种颜色）和同名的 `.webp`（海报上那张画，由 `apps/studio/scripts/render-portraits.mjs` 拍）。页面和文案都不用改；少一个文件，构建会报错说缺什么。这几样也要跟着加：扩展小窗的头像 `apps/extension/src/popup/pets/<id>.png`（文件里两个像素顶屏幕上一个，最高 136）、Studio 的 `OFFICIAL_CONFIGS`（`apps/studio/src/studio-pet.ts`）和 `artSubjects()`（`apps/studio/src/art/backends.ts`）、拍这两张画的 `JOBS`（`render-portraits.mjs`）。
 - **告示再多，活的也只住两只**（`LIVE_PETS`）：名单上的头两只先来，读到谁的样张、点了谁的字，就把谁叫来，没人看着的那只先走（`callPet`）。
-- **点字就演**（`components/Trick.astro`、`scripts/tricks.ts`）：句子里写成 `[盖个章](stamp)`，在样张的哪儿演写在 `tricks` 里。按下就亮，直到演完；宠物还没加载好时先记下来（`public/early-press.js`）；演到一半再按不会打断。进度只念给读屏软件，忙不过来或人在别的标签页时才显示一行字。演到一半被打断（多半是网页刚滚过、它还没站稳）会自己再演一回，访客亲手拎走的不算。没有 JS、或者手机上没有鼠标可抓时，那几个字就是普通的字。
+- **点字就演**（`components/Trick.astro`、`scripts/tricks.ts`）：句子里写成 `[盖个章](stamp)`，在样张的哪儿演写在 `tricks` 里。按下就亮，直到演完；宠物还没加载好时先记下来（`public/early-press.js`）；演到一半再按不会打断。进度只念给读屏软件，忙不过来或人在别的标签页时才显示一行字。演到一半被打断（多半是网页刚滚过、它还没站稳）会自己再演一回，访客亲手拎走的、已经滚开不看了的不算；只有亲手点的那一下才会滚动网页。宠物没能加载（断网了），就说一声，让人刷新。没有 JS、或者手机上没有鼠标可抓时，那几个字就是普通的字。
 - **样张就在告示旁边**：每只一张。宽屏上（1080 以上）从第二张起吸在窗口下边，告示一露头就看得见；窄屏上接在告示下面，点了字就滚过来。
-- **怎么养的图解会亮**（`components/Handbook.astro`、`scripts/handbook.ts`）：六招画的是手势，不画哪一只。听的是宠物自己的 `interaction` 事件，真在它身上做到了，那一格才亮、盖上章；不存，下次来还是一张干净的。手机上画的是手指，“来回蹭”换成“长按它，点‘摸摸’”，因为手指蹭不了。
+- **怎么养的图解会亮**（`components/Handbook.astro`、`scripts/handbook.ts`）：六招画的是手势，不画哪一只。图解分成两张，每张上沿都是给宠物站的线：照着做的时候，宠物和那一格得在同一屏里，手机上也一样；手机横过来，格子改成图在左、字在右，才矮得下来。听的是宠物自己的 `interaction` 事件，真在它身上做到了，那一格才亮、盖上章；不存，下次来还是一张干净的。手机上画的是手指，“来回蹭”换成“长按它，点‘摸摸’”，因为手指蹭不了。
 - **印刷的样子**：三张小模板（`build/print-textures.mjs` 生成的网点、像素网、缺墨的斑点）当 CSS 遮罩用，颜色由样式表给，一份文件管所有宠物。每只的颜色在 `/pets.css`（`pages/pets.css.ts` 照资料生成；CSP 不许写内联样式）。
 - **首页的两段小短片**是拍下来的，不是画的：`build/moment-shots.mjs` 打开一张小网页，一段把钟拨到半夜，等它睡着，再真的点它一下；另一段真的填一次密码。拍的是每只都会的事，两段换不同的宠物来演，名单在 `src/data/moments.ts`，不跟着哪一只走。页面里先放最后一幅的定格；快滚到时才下载片子，滚到了放一遍，鼠标指上去再放一遍（`scripts/motion.ts`）。没有脚本、减少动态效果、放不了片子时，就是那张定格。安装页的小窗截图由 `build/extension-shots.mjs` 拍。
 - **手机上的安装页**：浏览器里的装不了，就直说用电脑打开，给出网址，不给下载。

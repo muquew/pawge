@@ -28,7 +28,7 @@ const play: Readonly<Record<Try, readonly [how: How, touch?: How]>> = zh
       tap: [['Click it', 'It turns to look at you.'], ['Tap it', 'It turns to look at you.']],
       pet: [['Rub it with the pointer', 'No need to press. It knows you’re petting it.'], ['Press and hold, then “Pet”', 'It knows you’re petting it.']],
       poke: [['Poke it four or five times', 'Every half second or so, until it loses patience.']],
-      grab: [['Hold it and drag', 'It goes along with you. Let go and it drops to somewhere it can stand.']],
+      grab: [['Hold it and drag', 'It goes along with you. Let go and it drops to a place it can stand.']],
       throw: [['Fling it', 'Each pet takes it differently. Try it once.']],
       double: [['Double-click it', 'It does its best trick.'], ['Double-tap it', 'It does its best trick.']],
     };
@@ -36,40 +36,46 @@ const play: Readonly<Record<Try, readonly [how: How, touch?: How]>> = zh
 const calm = zh
   ? [
       ['叫它别挡着字', '按住它，拖到旁边去'],
-      ['让它少表演', '点“设置”，再点“活跃度”，选“偶尔”。选“关闭”，它就不再自己表演，只是有时走两步。改一次，每只都算'],
+      ['让它少表演', '点“设置”，再点“活跃度”，选“偶尔”。选“关闭”，它就不再自己表演，只是有时走两步。改一次，每只都算。'],
       ['让它歇会儿', '点“睡觉”'],
-      ['先藏起来', '点“暂时隐藏”，这一页上的宠物都会藏起来。想它们了，刷新网页就回来。要是你从工具栏叫来的，刷新完再叫一次'],
+      ['先藏起来', '点“暂时隐藏”，这一页上的宠物都会藏起来。想它们了，刷新网页就回来。要是你从工具栏叫来的，刷新完再叫一次。'],
       ['不让它再来这个网站', '养在浏览器里的，点工具栏上的 Pawge 图标，在“本站”里选“一直关掉”'],
     ]
   : [
       ['Move it off the words', 'Hold it and drag it aside'],
-      ['Fewer tricks', 'Settings, then Liveliness, then “Rare”. With “Off” it stops doing tricks by itself and only takes a few steps now and then. This goes for all your pets'],
+      ['Fewer tricks', 'Settings, then Liveliness, then “Rare”. With “Off” it stops doing tricks by itself and only takes a few steps now and then. This goes for all your pets.'],
       ['A rest', 'Choose “Sleep”'],
-      ['Out of sight for now', 'Choose “Hide for now” and every pet on the page goes. Reload to bring them back. If you called them from the toolbar, call them again after reloading'],
+      ['Out of sight for now', 'Choose “Hide for now” and every pet on the page goes. Reload to bring them back. If you called them from the toolbar, call them again after reloading.'],
       ['Never on this site again', 'If it lives in your browser, click the Pawge icon in the toolbar and pick “Always off” under “This site”'],
     ];
 ---
 <section class="container care" id="care" aria-labelledby="care-title">
-  {/* 宠物站在图解上面这条线上，图解里面不站 */}
-  <div class="ledge" data-pawge-perch="preferred"></div>
-  <div class="leaflet" data-pawge-avoid>
-    <div class="cell title">
-      <h2 class="h2" id="care-title">{zh ? '怎么养' : 'Looking after it'}</h2>
-      <p>{zh ? <>就拿这一页上的宠物试。<span class="needs-js">做到一样，亮一格。</span></> : <>Try these on the pets here. <span class="needs-js">Each square lights up once you’ve done it.</span></>}</p>
-    </div>
-    {TRIES.map((what) => (
-      <div class="cell" data-try={what} data-play>
-        <Gesture id={what} lang={lang} />
-        {play[what].map((how, i, all) => how && (
-          <div class={all.length === 1 ? undefined : i === 0 ? 'by-mouse' : 'by-touch'}>
-            <h3>{how[0]}</h3>
-            <p>{how[1]}</p>
+  {/* 分成两张：宠物站在每张上沿的线上，图解里面不站。照着做的那一格和站着的宠物，手机上也得在同一屏里 */}
+  {[TRIES.slice(0, 2), TRIES.slice(2)].map((some, sheet) => (
+    <>
+      <div class="ledge" data-pawge-perch="preferred"></div>
+      <div class="leaflet" data-pawge-avoid>
+        {sheet === 0 && (
+          <div class="cell title">
+            <h2 class="h2" id="care-title">{zh ? '怎么养' : 'Looking after it'}</h2>
+            <p>{zh ? <>就拿这一页上的宠物试。<span class="needs-js">做到一样，亮一格。</span></> : <>Try these on the pets here. <span class="needs-js">Each square lights up once you’ve done it.</span></>}</p>
+          </div>
+        )}
+        {some.map((what) => (
+          <div class="cell" data-try={what} data-play>
+            <Gesture id={what} lang={lang} />
+            {play[what].map((how, i, all) => how && (
+              <div class={all.length === 1 ? undefined : i === 0 ? 'by-mouse' : 'by-touch'}>
+                <h3>{how[0]}</h3>
+                <p>{how[1]}</p>
+              </div>
+            ))}
+            <b class="display-type stamp">{zh ? '会了' : 'Done'}</b>
           </div>
         ))}
-        <b class="display-type stamp">{zh ? '会了' : 'Done'}</b>
       </div>
-    ))}
-  </div>
+    </>
+  ))}
   <div class="sheets">
     <div class="sheet" data-reveal>
       <h3>{zh ? '让它安静点' : 'Calm it down'}</h3>
@@ -77,7 +83,7 @@ const calm = zh
       <dl>
         {calm.map(([want, how]) => <div><dt>{want}</dt><dd>{how}</dd></div>)}
       </dl>
-      <p>{zh ? '它本来就不出声。电脑或手机开了“减少动态效果”，它就坐着打盹，自己不走动也不表演；你点名让它演，它还是会演。' : 'It never makes a sound unless you turn that on. If your computer or phone is set to reduce motion, it just sits and dozes. It won’t walk about or do tricks by itself, but it still will if you ask.'}</p>
+      <p>{zh ? '它默认不出声，想听，在菜单的“设置”里关掉“静音”。电脑或手机开了“减少动态效果”，它就坐着打盹，自己不走动也不表演；你点名让它演，它还是会演。' : 'It makes no sound unless you turn off “Mute” under Settings in the menu. If your computer or phone is set to reduce motion, it just sits and dozes. It won’t walk about or do tricks by itself, but it still will if you ask.'}</p>
     </div>
     <div class="sheet" data-reveal>
       <h3>{zh ? '找不到它了？' : 'Can’t find it?'}</h3>

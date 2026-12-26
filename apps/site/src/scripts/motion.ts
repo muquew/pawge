@@ -76,20 +76,21 @@ function showFilms(): void {
     film.tabIndex = -1;
     film.setAttribute('aria-hidden', 'true');
     film.preload = 'auto';
-    const play = (): Promise<unknown> => {
+    let works = true;
+    // Doesn't wait for its pictures: a phone may fetch none before it is asked to play. Until the first one is there, the
+    // still shows through
+    const play = async (): Promise<void> => {
+      if (!works || !film.paused) return;
       const over = new Promise((done) => film.addEventListener('ended', done, { once: true }));
-      return film.play().then(() => over, () => film.remove());
-    };
-    // Only once its first picture is there does it cover the still
-    film.addEventListener('loadeddata', () => {
       shot.append(film);
-      once(shot, { threshold: 0.7 }, () => {
-        turn = turn.then(play);
-      });
-      shot.addEventListener('pointerenter', () => {
-        if (film.paused) void play();
-      });
-    });
+      try {
+        await film.play();
+        await over;
+      } catch {
+        works = false;
+        film.remove();
+      }
+    };
     once(shot, { rootMargin: '40% 0px' }, () => {
       // Not any sooner: a film that knows where it comes from starts fetching
       for (const kind of ['mp4', 'webm']) {
@@ -98,6 +99,10 @@ function showFilms(): void {
         source.src = still.src.replace(/\w+$/, kind);
         film.append(source);
       }
+      once(shot, { threshold: 0.7 }, () => {
+        turn = turn.then(play);
+      });
+      shot.addEventListener('pointerenter', () => void play());
     });
   }
 }

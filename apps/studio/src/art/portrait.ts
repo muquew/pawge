@@ -24,8 +24,9 @@ async function render(): Promise<{ png: string; width: number; height: number; g
     return q.has(k) && Number.isFinite(v) ? v : d;
   };
   const subjects = await artSubjects();
-  const subject = subjects.find((s) => s.id === (q.get('subject') ?? 'bookmark')) ?? subjects[0];
-  if (!subject) throw new Error('no subject');
+  const wanted = q.get('subject') ?? 'bookmark';
+  const subject = subjects.find((s) => s.id === wanted);
+  if (!subject) throw new Error(`portrait: artSubjects() (art/backends.ts) has no "${wanted}"`);
   const backend = (q.get('backend') ?? subject.backends[0] ?? 'vector') as BackendId;
   const size = num('size', 240);
   const dpr = num('dpr', 2);

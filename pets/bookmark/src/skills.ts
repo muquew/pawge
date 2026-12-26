@@ -412,7 +412,6 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         ctx.setPoseAndExpr('read', 'focused');
         await ctx.waitSeconds(0.8);
         if (stopped()) return;
-        call(ctx, 'skill.stamp.call');
         ctx.setPoseAndExpr('windup', 'focused');
         await ctx.waitSeconds(0.4);
         if (stopped()) return;
@@ -422,7 +421,6 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         let back: (() => Promise<void>) | null = null;
         if (afar && p && seal) {
           // too far for its foot: the ribbon carries the seal over
-          ctx.world.bubble.hide();
           ctx.setPoseAndExpr('wave', 'joy');
           back = flingRibbon(ctx, fx, p, seal.at);
           await ctx.waitSeconds(FLING_SEC);
@@ -436,9 +434,12 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         await back?.();
         if (stopped()) return;
         ctx.setStage('resolve');
+        // Said once the stamp is down. Said before the stomp, the line went up with the jump, into the words just above, and
+        // was gone before anyone could read it
+        call(ctx, 'skill.stamp.call');
         // hands on hips, chest out
         ctx.setPoseAndExpr('idle', 'x-proud');
-        await ctx.waitSeconds(1.3);
+        await ctx.waitSeconds(1.6);
       } finally {
         fx.dispose();
       }

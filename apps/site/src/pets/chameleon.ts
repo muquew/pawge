@@ -4,7 +4,7 @@ import type { PetPage } from '../data/pets';
 export default {
   locales: CHAMELEON_LOCALES,
   name: { zh: ['像素', '变色龙'], en: ['Pixel', 'Chameleon'] },
-  seeks: { zh: '找个不嫌我捣乱的人。', en: 'Looking for someone who doesn’t mind a bit of mischief.' },
+  seeks: { zh: ['找个不嫌', '我捣乱的人。'], en: ['Looking for someone who doesn’t mind a bit of mischief.'] },
   says: {
     zh: [
       '在鲜艳的卡片上待久了，我会[变成卡片的颜色](camouflage)。嘘，“……我是背景。”',

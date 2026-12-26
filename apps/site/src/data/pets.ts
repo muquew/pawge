@@ -18,8 +18,8 @@ export interface PetPage {
   readonly locales: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** Its name as it breaks over the lines of its poster */
   readonly name: Bi<readonly string[]>;
-  /** Who it gets on with */
-  readonly seeks: Bi;
+  /** Who it gets on with, a sentence in pieces: a line may end after each. In English, no longer than the ones there are, or on a laptop the first word to press is under the window */
+  readonly seeks: Bi<readonly string[]>;
   /** What it says about itself, a paragraph each; `[words](skill-id)` can be pressed, and it does that trick */
   readonly says: Bi<readonly string[]>;
   /** What each of those tricks is done on: a part of its sample page, or the visitor's pointer (on a touch screen those words can't be pressed) */
@@ -78,9 +78,10 @@ export const nameWidth = (pet: PetPage, lang: Lang): number => Math.ceil(Math.ma
 
 /**
  * How the name and the picture share the top of the poster, whatever their proportions: beside each other if there is
- * room, or else the picture above the name (`letters`) or under it (`floor`), and the sheet grows. In % of its width.
+ * room, or else the picture above the name (`letters`) or under it (`floor`), beside whom the pet is looking for (it hangs
+ * `drop` over the coloured part), and the sheet grows. In % of its width.
  */
-export function posterLayout(pet: SitePet, lang: Lang): { readonly size: number; readonly lines: number; readonly share: number; readonly tall: number; readonly up: number; readonly under: number } {
+export function posterLayout(pet: SitePet, lang: Lang): { readonly size: number; readonly lines: number; readonly share: number; readonly tall: number; readonly up: number; readonly under: number; readonly drop: number } {
   const lines = pet.name[lang].length;
   const size = NAME_SIZES[nameWidth(pet, lang) - 1] ?? NAME_SIZES[MAX_NAME_WIDTH - 1] ?? 14.5;
   const letters = pet.portrait.on === 'letters';
@@ -88,7 +89,7 @@ export function posterLayout(pet: SitePet, lang: Lang): { readonly size: number;
   const beside = Math.max(0, ...pet.name[lang].slice(0, letters ? -1 : undefined).map(wide)) * size + pet.portrait.share <= (letters ? 100 : 95);
   const share = beside || letters ? pet.portrait.share : Math.min(pet.portrait.share, 34);
   const tall = (share * pet.picture.height) / pet.picture.width;
-  return { size, lines, share, tall, up: beside || !letters ? 0 : lines - 1, under: beside || letters ? 4 : Math.max(4, tall - 18) };
+  return { size, lines, share, tall, up: beside || !letters ? 0 : lines - 1, under: beside || letters ? 4 : Math.max(4, tall - 31), drop: beside || letters ? 11 : 24 };
 }
 
 export interface Phrase {

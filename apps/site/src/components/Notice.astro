@@ -23,7 +23,7 @@ const { pet, lang } = Astro.props;
         <img class:list={['portrait', { pixels: pet.pixels }]} data-on={pet.portrait.on} src={pet.picture.src} width={pet.picture.width} height={pet.picture.height} alt={pet.portrait.alt[lang]} />
       </div>
       <div class="tell">
-        <p class="display-type seeks">{pet.seeks[lang]}</p>
+        <p class="display-type seeks">{pet.seeks[lang].map((part) => <><span class="phrase">{part}</span>{lang === 'en' && ' '}</>)}</p>
         {pet.says[lang].map((line) => <p>{phrases(line).map((p) => (p.skill ? <Trick lang={lang} pet={pet} skill={p.skill} after={p.after}>{p.text}</Trick> : p.text))}</p>)}
       </div>
     </article>

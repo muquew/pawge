@@ -57,6 +57,8 @@ export class DefaultChrome implements StageChromeProvider {
   #doc: Document | null = null;
   readonly #bubbles = new Map<string, { el: HTMLElement; box: Box; tailX: number; dx: number; optional: boolean; timer: ReturnType<typeof setTimeout> | null; removeTimer: ReturnType<typeof setTimeout> | null }>();
   #menu: { root: HTMLElement; ac: AbortController; restore: Element | null } | null = null;
+  /** 每一层菜单怎么收掉它自己开的那一层 */
+  readonly #closeChildOf = new WeakMap<HTMLElement, () => void>();
 
   mount(hostLayer: HTMLElement): void {
     this.#layer = hostLayer;
@@ -341,12 +343,16 @@ export class DefaultChrome implements StageChromeProvider {
     let openChild: { menu: HTMLElement; item: HTMLElement } | null = null;
     let settling: ReturnType<typeof setTimeout> | undefined;
     const closeChild = (): void => {
+      clearTimeout(settling);
       if (!openChild) return;
       openChild.item.setAttribute('aria-expanded', 'false');
+      // 每一层都是并排放在容器里的：先让它把自己开的那一层收掉，不然孙菜单会孤零零留在页面上
+      this.#closeChildOf.get(openChild.menu)?.();
       openChild.menu.remove();
       openChild = null;
       menu.hidden = false;
     };
+    this.#closeChildOf.set(menu, closeChild);
     // 子菜单放在旁边：右边放不下就放左边，不盖住这一层（盖住了，点“睡觉”就点成了子菜单里的条目）。
     // 两边都放不下（手机）就换到原地，顶上一条返回；只在点下去时才换，鼠标路过不换
     const openSub = (item: HTMLElement, action: ContextMenuAction, how: 'hover' | 'press' | 'key'): void => {

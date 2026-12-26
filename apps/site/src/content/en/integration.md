@@ -11,7 +11,7 @@ On the `<script>` tag each name starts with `data-`; on a `<pawge-companion>` el
 | `data-skill-frequency` | How active pets are: `off`, `rare`, `normal`, `lively` |
 | `data-dom-effects` | Effect depth: `full`, `composite-only`, `overlay-only`, `off` |
 | `data-presence` | `roaming` (one tab per browser; the `presenceMode` option) or `independent` |
-| `data-app-pages` | Behaviour on app-like pages: `normal`, `edge`, `hide` |
+| `data-app-pages` | Behavior on app-like pages: `normal`, `edge`, `hide` |
 | `data-allow-iframe` | Present: pets may appear inside an iframe |
 | `data-hotkeys` | `toggle key,menu key`, for example `Alt+P,Alt+M` |
 | `data-max-pets` | Maximum pets on screen |

@@ -7,7 +7,7 @@ const rules = PETS.flatMap((p) => [
   ...LANGS.map((lang) => {
     const at = posterLayout(p, lang);
     const n = (v: number): string => String(Math.round(v * 100) / 100);
-    return `:lang(${lang}) #${p.id} { --size: ${n(at.size)}; --lines: ${n(at.lines)}; --share: ${n(at.share)}cqi; --tall: ${n(at.tall)}cqi; --up: ${n(at.up)}; --under: ${n(at.under)}cqi; }`;
+    return `:lang(${lang}) #${p.id} { --size: ${n(at.size)}; --lines: ${n(at.lines)}; --share: ${n(at.share)}cqi; --tall: ${n(at.tall)}cqi; --up: ${n(at.up)}; --under: ${n(at.under)}cqi; --drop: ${n(at.drop)}cqi; }`;
   }),
 ]);
 

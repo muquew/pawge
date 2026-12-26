@@ -61,6 +61,14 @@ function showStage(petId: string, target: Element | null): boolean {
   return true;
 }
 
+/** Whether the reader still has it before them: its middle is in the window */
+function inSight(el: Element | null): boolean {
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  const middle = (r.top + r.bottom) / 2;
+  return middle > 0 && middle < window.innerHeight;
+}
+
 export function startTricks(): void {
   const m = MESSAGES[document.body.dataset['lang'] === 'zh' ? 'zh' : 'en'];
   const status = document.getElementById('trick-status');
@@ -131,11 +139,16 @@ export function startTricks(): void {
       }
     };
 
-    const press = (button: HTMLButtonElement, again = false): void => {
+    const targetOf = (button: HTMLButtonElement): Element | null => (button.dataset['target'] === undefined ? null : document.querySelector(button.dataset['target']));
+    const begin = (button: HTMLButtonElement, encore: boolean): Trick => {
+      light(button);
+      return (current = { button, petId: button.dataset['pet'] ?? '', skillId: button.dataset['skill'] ?? '', name: button.dataset['name'] ?? '', state: 'waiting', encore, grabbed: false });
+    };
+
+    const press = (button: HTMLButtonElement): void => {
       // Sent away with “Hide for now” in the pet menu: asking it to perform calls it back
       if (!inst.getStatus().visible) inst.setVisible(true);
-      const target = button.dataset['target'] === undefined ? null : document.querySelector(button.dataset['target']);
-      light(button);
+      const target = targetOf(button);
       // Already at it for this button: it carries on. Breaking off and starting over looked like the press had stopped it.
       // The reader may have scrolled the show off the screen: bring it back, and if that has cut it short, once more
       if (current?.button === button && current.state === 'playing') {
@@ -143,8 +156,7 @@ export function startTricks(): void {
         showStage(current.petId, target);
         return;
       }
-      const trick: Trick = { button, petId: button.dataset['pet'] ?? '', skillId: button.dataset['skill'] ?? '', name: button.dataset['name'] ?? '', state: 'waiting', encore: !again, grabbed: false };
-      current = trick;
+      const trick = begin(button, true);
       call(trick.petId);
       if (showStage(trick.petId, target)) window.setTimeout(() => ask(trick, target), SCROLL_SETTLE_MS);
       else ask(trick, target);
@@ -173,9 +185,11 @@ export function startTricks(): void {
         window.setTimeout(() => {
           if (current !== trick) return;
           current = null;
-          const byVisitor = trick.grabbed || !inst.getStatus().visible || document.hidden;
+          const target = targetOf(trick.button);
+          // Picked up, sent away, or the reader has read on: then that was that. Only a press may move the page
+          const byVisitor = trick.grabbed || !inst.getStatus().visible || document.hidden || !inSight(target ?? document.getElementById(`${trick.petId}-scene`));
           if (trick.encore && !byVisitor) {
-            press(trick.button, true);
+            ask(begin(trick.button, false), target);
             return;
           }
           light(null);

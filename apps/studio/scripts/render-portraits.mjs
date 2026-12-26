@@ -23,6 +23,8 @@ const JOBS = /** @type {Array<[string, Record<string, string | number>]>} */ ([
   // the big one on each pet's poster on the site (a new pet gets a line here, next to its apps/site/src/pets/<id>.ts)
   ['apps/site/src/pets/bookmark.webp', { ...B, size: 260, pose: 'wave', expression: 'happy' }],
   ['apps/site/src/pets/chameleon.webp', { ...C, facing: -1, pose: 'tongueReach', tongue: 40, rise: 0.12 }],
+  // the small one in the extension's window, at twice its size: up to 136 px tall, and pixel art in whole steps
+  ['apps/extension/src/popup/pets/chameleon.png', { ...C, size: 128, pad: 0 }],
   ['.github/assets/pet-bookmark.png', { ...B, size: 300, expression: 'happy' }],
   ['.github/assets/pet-chameleon.png', { ...C, size: 192, dpr: 1 }],
 ]);

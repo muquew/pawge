@@ -15,7 +15,7 @@ export const OPTIONS: ReadonlyArray<RefRow> = [
   { name: 'pet', type: 'PetInput', def: '—', text: { zh: '只放一只宠物时传它：宠物模块本身，或返回宠物模块的异步函数（按需加载）。', en: 'A single pet: the pet module itself, or an async function returning it (lazy loading).' } },
   { name: 'pets', type: 'PetInput[]', def: '—', text: { zh: '同屏放多只宠物时传数组；与 `pet` 同时给出时合并。', en: 'Several pets at once; merged with `pet` if both are given.' } },
   { name: 'maxPets', type: 'number', def: '4', text: { zh: '同屏宠物上限，可调高、不设硬上限；超过 8 只时诊断给出性能告警。达到上限后 `addPet` 以 `ERR_SLOT_LIMIT` 拒绝，不会挤掉已有宠物。', en: 'Maximum pets on screen. You may raise it; there is no hard cap, but diagnostics warn above 8. Once reached, `addPet` rejects with `ERR_SLOT_LIMIT` rather than evicting a pet.' } },
-  { name: 'appPages', type: "'normal' | 'edge' | 'hide'", def: "'normal'", text: { zh: '应用型页面（编辑器、表格、看板等）上的表现：照常、只在边缘活动、不出现。', en: 'Behaviour on app-like pages (editors, spreadsheets, boards): as usual, stay at the edges, or hide.' } },
+  { name: 'appPages', type: "'normal' | 'edge' | 'hide'", def: "'normal'", text: { zh: '应用型页面（编辑器、表格、看板等）上的表现：照常、只在边缘活动、不出现。', en: 'Behavior on app-like pages (editors, spreadsheets, boards): as usual, stay at the edges, or hide.' } },
   { name: 'locale', type: 'string', def: 'navigator.language', text: { zh: '界面与台词语言，按回退链匹配（如 `zh-TW` → `zh` → `en`）。', en: 'Language for the UI and lines, matched through a fallback chain (e.g. `zh-TW` → `zh` → `en`).' } },
   { name: 'messages', type: 'Record<locale, Record<key, string>>', def: '—', text: { zh: '覆盖底座文案（菜单项、提示语等）。', en: 'Override built-in strings (menu items, hints and so on).' } },
   { name: 'scale', type: 'number', def: '1', text: { zh: '宠物缩放，0.5 – 2.0。', en: 'Pet scale, 0.5 – 2.0.' } },
@@ -36,9 +36,9 @@ export const OPTIONS: ReadonlyArray<RefRow> = [
 ];
 
 export const LANDMARKS: ReadonlyArray<RefRow> = [
-  { name: 'data-pawge-perch', type: "'preferred' | 'never'", text: { zh: '可选。宠物偏爱栖息在该元素上，或永远不站上去、不顺着它的两侧爬。不用拿它来避开看不见的盒子：宠物本来就只站在看得见边的地方。', en: 'Optional. Pets prefer to perch on this element, or never stand on it or climb its sides. You don’t need it to hide invisible boxes: pets only ever stand on edges people can see.' } },
+  { name: 'data-pawge-perch', type: "'preferred' | 'never'", text: { zh: '可选。宠物偏爱栖息在该元素上，或永远不站上去、不顺着它的两侧爬。不用拿它来避开看不见的盒子：宠物本来就只站在看得见边的地方。', en: 'Optional. Pets prefer to perch on this element, or never stand on it or climb its sides. You don’t need it to keep pets off invisible boxes: they only ever stand on edges people can see.' } },
   { name: 'data-pawge-cue', type: '<cueId>', text: { zh: '宠物走近或站上时触发站长定义的彩蛋，与 `director.emitCue` 配合。', en: 'Triggers a site-defined cue when a pet comes near or stands on it; pairs with `director.emitCue`.' } },
-  { name: 'data-pawge-sensitive', type: '—', text: { zh: '敏感区：聚焦时宠物背身捂眼并离开，子树内禁止一切页面效果。', en: 'Sensitive area: when focused, pets turn away and leave; no page effects ever apply inside.' } },
+  { name: 'data-pawge-sensitive', type: '—', text: { zh: '敏感区：聚焦时宠物背身捂眼并离开，子树内禁止一切页面效果。', en: 'Sensitive area: when focused, pets turn away, cover their eyes and leave; no page effects ever apply inside.' } },
   { name: 'data-pawge-no-fx', type: '—', text: { zh: '可以站立、可以在覆盖层上画效果，但不对这棵子树做任何改动。', en: 'Pets may stand here and draw on the overlay, but never alter this subtree.' } },
   { name: 'data-pawge-avoid', type: '—', text: { zh: '留白区：宠物不在这里出生、停留或闲逛，也不站上去；它伸到窗口底边时，宠物也不会沿底边走到它前面。适合大标题、工具栏、卡片网格。', en: 'Keep-clear area: pets never spawn, rest or wander here, and never stand on it; when it reaches the bottom of the window, pets don’t walk along the bottom edge in front of it either. Good for big headlines, toolbars and card grids.' } },
   { name: 'data-pawge-ignore', type: '—', text: { zh: '感知完全忽略这棵子树：不当平台、不当遮挡、不当目标。', en: 'Perception ignores this subtree entirely: not a platform, an occluder or a target.' } },
@@ -55,7 +55,7 @@ export const DIRECTOR: ReadonlyArray<RefRow> = [
 
 export const INSTANCE: ReadonlyArray<RefRow> = [
   { name: 'director', type: 'PawgeDirector', text: { zh: '编排 API，见上表。', en: 'The orchestration API above.' } },
-  { name: 'mount', type: '() => Promise<void>', text: { zh: '挂载舞台与宠物；重复调用返回同一实例。', en: 'Mount the stage and pets; calling again is a no-op.' } },
+  { name: 'mount', type: '() => Promise<void>', text: { zh: '挂载舞台与宠物；已经挂载时再调用，什么也不做。', en: 'Mount the stage and pets; once mounted, calling it again does nothing.' } },
   { name: 'unmount', type: '() => Promise<void>', text: { zh: '卸载，复原页面，零残留。', en: 'Unmount and restore the page with zero residue.' } },
   { name: 'loadPet', type: '(pet, slotId?) => Promise<string>', text: { zh: '把宠物放进某个槽位（原子热切换），返回槽位 id。', en: 'Put a pet into a slot (atomic hot swap); returns the slot id.' } },
   { name: 'addPet', type: '(pet) => Promise<string>', text: { zh: '新增一只宠物；达到 `maxPets` 时拒绝。', en: 'Add another pet; rejected once `maxPets` is reached.' } },

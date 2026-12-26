@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 
 /**
  * 全形态接入冒烟（实施计划 P5.1，蓝图 7.5、7.6）：每种接入形态一页，三引擎各跑一遍。
@@ -81,7 +82,7 @@ test('单标签 IIFE：window.Pawge 暴露版本、官方宠物与 ready；只�
     const ready = g ? await g.ready : null;
     return { version: g?.version ?? null, pets: g?.officialPets ?? [], ready: ready !== null };
   });
-  expect(api).toEqual({ version: expect.stringMatching(/^\d+\.\d+\.\d+/) as unknown, pets: ['bookmark', 'chameleon'], ready: true });
+  expect(api).toEqual({ version: expect.stringMatching(/^\d+\.\d+\.\d+/) as unknown, pets: OFFICIAL_PET_NAMES, ready: true });
   const origin = new URL(page.url()).origin;
   for (const url of requests) expect(url.startsWith(`${origin}/`), url).toBe(true);
   expect(requests.map((u) => new URL(u).pathname).sort()).toEqual(['/iife-probe.js', '/iife.html', '/pawge.iife.js', '/static.css']);

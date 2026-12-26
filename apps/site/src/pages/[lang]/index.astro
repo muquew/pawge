@@ -34,7 +34,7 @@ const lead = zh
     <div class="page-body">
       <p class="page-hint">{zh ? <><b>点它一下，它会转过来看你。</b>按住拖一拖，能把它拎到别处。</> : <><b>Tap it, and it turns to look at you.</b> Hold and drag to carry it somewhere else.</>} <a class="text-link" href={href(lang, 'pets/')}>{zh ? '看看都有谁' : 'Meet the pets'}</a></p>
       <section class="moments" aria-labelledby="moments-title">
-        <h2 class="h2" id="moments-title">{zh ? <><span class="phrase">你看你的，</span><span class="phrase">它陪着你。</span></> : <><span class="phrase">You read.</span> <span class="phrase">It keeps you company.</span></>}</h2>
+        <h2 class="h2" id="moments-title">{zh ? <><span class="phrase">你看你的，</span><span class="phrase">它陪着你。</span></> : <><span class="phrase">You read.</span> <span class="phrase">It keeps <span class="whole">you company.</span></span></>}</h2>
         {MOMENTS.map((m) => (
           <figure class="moment" data-reveal>
             <div class="shot" data-film data-pawge-avoid><img src={`/images/moments/${m.id}-${lang}.webp`} width="480" height="300" loading="lazy" alt={m.alt[lang]} /></div>

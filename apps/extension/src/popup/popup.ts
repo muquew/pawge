@@ -178,8 +178,8 @@ class Popup {
       h('div', { class: 'pet-grid' }, OFFICIAL_PET_NAMES.map((name) => {
         const card = OFFICIAL_PET_CARDS[name];
         return h('label', { class: 'pet' }, [
-          // popup/pets/<name>.png, copied as it is by build/build.mjs
-          h('span', { class: 'pet-art' }, [h('img', { src: `./pets/${name}.png`, alt: '' })]),
+          // popup/pets/<name>.png, copied as it is by build/build.mjs; two pixels in the file to one on the screen
+          h('span', { class: 'pet-art' }, [h('img', { srcset: `./pets/${name}.png 2x`, alt: '' })]),
           h('span', { class: 'pet-name' }, [card.name[this.#locale]]),
           h('span', { class: 'pet-line' }, [card.line[this.#locale]]),
           h('input', { type: 'checkbox', 'data-key': `pet-${name}`, checked: st.pets.includes(name), onchange: (e) => {

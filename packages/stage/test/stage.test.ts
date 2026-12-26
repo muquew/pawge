@@ -621,6 +621,25 @@ describe('DefaultChrome 键盘与焦点（蓝图 3.5）', () => {
     layer.remove();
   });
 
+  it('上一层收掉子菜单时，子菜单开的那一层也跟着收掉', () => {
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const chrome = new DefaultChrome();
+    chrome.mount(layer);
+    chrome.openContextMenu(10, 10, [
+      { id: 'here', label: '叫过来', children: [{ id: 'now', label: '马上', onSelect: () => undefined }] },
+      { id: 'settings', label: '设置', children: [{ id: 'frequency', label: '活跃度', children: [{ id: 'rare', label: '偶尔', onSelect: () => undefined }] }] },
+    ], 'light');
+    const press = (id: string): void => layer.querySelector<HTMLElement>(`.pawge-menuitem[data-id="${id}"]`)?.click();
+    press('settings');
+    press('frequency');
+    expect(layer.querySelectorAll('[role="menu"]').length).toBe(3);
+    press('here');
+    expect([...layer.querySelectorAll('[role="menu"]')].map((m) => m.getAttribute('aria-label'))).toEqual([null, '叫过来']);
+    chrome.dispose();
+    layer.remove();
+  });
+
   it('空白处按下即关闭菜单，且不拦截该事件', () => {
     const layer = document.createElement('div');
     document.body.append(layer);

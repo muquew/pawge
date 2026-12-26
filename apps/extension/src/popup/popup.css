@@ -55,9 +55,9 @@ section.pets { margin: 0; padding: 0; border: 0; }
 .pet:has(input:checked) { background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--ink), 3px 3px 0 0 var(--ink); }
 .pet:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .pet:active { transform: translate(1px, 1px); }
-/* Portraits stand on the line above the name: up to 68 px tall, so 136 px in the file, or a pixel pet at its own pixels */
+/* Portraits stand on the line above the name: up to 68 px tall, so 136 px in the file */
 .pet-art { display: grid; place-items: end center; margin-bottom: 6px; }
-.pet-art img { display: block; width: auto; max-width: 100%; max-height: 68px; }
+.pet-art img { display: block; }
 .pet:not(:has(input:checked)) .pet-art { filter: grayscale(1); opacity: 0.55; }
 .pet-name { font-size: 13.5px; font-weight: 700; line-height: 1.3; }
 .pet-line { margin-top: 2px; color: var(--ink-3); font-size: 13px; line-height: 1.4; text-wrap: balance; }

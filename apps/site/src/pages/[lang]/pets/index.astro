@@ -33,7 +33,7 @@ const zh = lang === 'zh';
       <p><a class="text-link" href="#care">{zh ? '已经养上了，看看怎么养' : 'How to look after yours'}</a></p>
     </header>
     <div class="pad" id="pad" data-reveal>{PETS.map((pet) => <Notice pet={pet} lang={lang} />)}</div>
-    {PETS.length > 1 && <p class="more needs-js"><button type="button" class="text-link" data-next aria-controls="pad">{t(lang, 'pets.more')}</button></p>}
+    {PETS.length > 1 && <p class="more needs-js" data-pawge-avoid><button type="button" class="text-link" data-next aria-controls="pad">{t(lang, 'pets.more')}</button></p>}
     <Pager lang={lang} />
     <div class="proof"><Scene lang={lang} /></div>
   </div>

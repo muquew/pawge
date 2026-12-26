@@ -893,6 +893,69 @@ test('宠物页：告示一张一张翻，翻到哪张网页都一样长；箭�
   await expect(page.locator('h1')).toBeInViewport();
 });
 
+test('宠物页：窗口多宽，图都不踩字、名字不断开；翻到哪张，箭头都不动，网页都一样长', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const wrong: string[] = [];
+  for (const lang of LANGS) {
+    for (const [width, height] of [[320, 568], [390, 664], [820, 1180], [901, 700], [1280, 720], [1536, 730], [1920, 950]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/${lang}/pets/`);
+      await page.evaluate(() => document.fonts.ready);
+      const was: string[] = [];
+      for (const pet of OFFICIAL_PET_NAMES) {
+        await turnTo(page, pet);
+        const found = await page.evaluate((id) => {
+          const notice = document.getElementById(id);
+          const picture = notice?.querySelector('.portrait')?.getBoundingClientRect();
+          const boxes = (el: Element): DOMRect[] => {
+            const r = document.createRange();
+            r.selectNodeContents(el);
+            return [...r.getClientRects()].filter((b) => b.width > 1);
+          };
+          const on = !picture || !notice ? [] : [...notice.querySelectorAll('.tell p')].filter((el) => boxes(el).some((b) => Math.min(b.right, picture.right) - Math.max(b.left, picture.left) > 2 && Math.min(b.bottom, picture.bottom) - Math.max(b.top, picture.top) > 2));
+          const broken = [...(notice?.querySelectorAll('.name > span') ?? [])].filter((el) => new Set(boxes(el).map((b) => Math.round(b.top))).size > 1);
+          return { bad: [...on.map((el) => `图踩着“${el.textContent.slice(0, 12)}”`), ...broken.map((el) => `“${el.textContent}”断成两行`)], at: `${String(Math.round((document.querySelector('.turn')?.getBoundingClientRect().top ?? -1) + scrollY))}/${String(document.documentElement.scrollHeight)}` };
+        }, pet);
+        wrong.push(...found.bad.map((b) => `${lang} ${String(width)} ${pet}：${b}`));
+        was.push(found.at);
+      }
+      if (new Set(was).size > 1) wrong.push(`${lang} ${String(width)} 箭头或长度变了：${was.join(' → ')}`);
+    }
+  }
+  expect(wrong).toEqual([]);
+});
+
+test('宠物页：刷新、后退回来，还是翻到的那一张，也还在原来的地方', async ({ page }) => {
+  const [first = '', second = ''] = OFFICIAL_PET_NAMES;
+  const top = page.locator('.pager input:checked');
+  const y = (): Promise<number> => page.evaluate(() => Math.round(scrollY));
+  await page.goto('/en/pets/');
+  // 标题正往上升的时候刷新：网页跟着往下挪过，一次比一次多
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await page.waitForTimeout(900);
+    expect(await y(), '没滚过').toBe(0);
+  }
+  await turnTo(page, second);
+  await page.evaluate(() => scrollTo({ top: 900, behavior: 'instant' }));
+  // Safari 过一会儿才记下滚到了哪儿；它回来时字体还没到，会差一百来个像素
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(top).toHaveValue(second);
+  await expect.poll(async () => Math.abs((await y()) - 900)).toBeLessThan(200);
+  await page.goto('/en/install/');
+  await page.goBack();
+  await expect(top).toHaveValue(second);
+  await expect.poll(async () => Math.abs((await y()) - 900)).toBeLessThan(200);
+  // 从链接来的，自己又翻走了：听自己翻的
+  await page.goto(`/en/pets/#${second}`);
+  await expect(top).toHaveValue(second);
+  await turnTo(page, first);
+  await page.reload();
+  await expect(top).toHaveValue(first);
+});
+
 test.describe('手机上翻告示', () => {
   test.use({ viewport: { width: 390, height: 664 }, hasTouch: true });
 
@@ -920,6 +983,29 @@ test.describe('手机上翻告示', () => {
     await swipe(120, 8);
     await expect(top).toHaveValue(first);
     await expect(page.locator('.wall-head')).toBeInViewport({ ratio: 1 });
+  });
+
+  test('一进来就有宠物站在标题旁边，不用往下滚', async ({ page }) => {
+    await openStage(page);
+    for (const lang of LANGS) {
+      for (const width of [360, 390]) {
+        await page.setViewportSize({ width, height: 664 });
+        await page.goto(`/${lang}/pets/`);
+        await expect.poll(async () => (await petPoint(page)) !== null, { timeout: 15_000, message: `${lang} ${String(width)}` }).toBe(true);
+        expect(await page.evaluate(() => scrollY)).toBe(0);
+      }
+    }
+  });
+
+  test('读到告示底下，点“看下一只”接着看：从那张的开头看起，看完最后一只回到第一只', async ({ page }) => {
+    await page.goto('/zh/pets/');
+    const more = page.getByRole('button', { name: '看下一只' });
+    for (const pet of [...OFFICIAL_PET_NAMES.slice(1), ...OFFICIAL_PET_NAMES.slice(0, 1)]) {
+      await more.scrollIntoViewIfNeeded();
+      await more.click();
+      await expect(page.locator('.pager input:checked')).toHaveValue(pet);
+      await expect(page.locator(`#${pet}-name`)).toBeInViewport({ ratio: 1 });
+    }
   });
 });
 
@@ -961,6 +1047,15 @@ test('代码有颜色：标签、属性、字符串各是各的，看得出来',
   }
 });
 
+test('每一块代码都有颜色，一块都不落', async ({ page }) => {
+  for (const path of LANGS.flatMap((l) => [`/${l}/install/`, `/${l}/docs/reference/`])) {
+    await page.goto(path);
+    const [all, plain] = await page.locator('pre').evaluateAll((pres) => [pres.length, pres.filter((p) => !p.querySelector('[class^="t-"]')).map((p) => p.textContent.slice(0, 40))] as const);
+    expect(all, path).toBeGreaterThan(3);
+    expect(plain, path).toEqual([]);
+  }
+});
+
 test('右键宠物：只出它自己的菜单，浏览器的不出来。Windows 松手时才来菜单事件，macOS、Linux 按下就来，两种都算', async ({ playwright, browserName, baseURL }) => {
   test.skip(browserName !== 'chromium', '只有 Chromium 能在 Linux 上照 Windows 的次序来');
   test.setTimeout(120_000);
@@ -991,6 +1086,29 @@ test('右键宠物：只出它自己的菜单，浏览器的不出来。Windows 
     expect(blocked.slice(-3), onMouseUp ? 'Windows 的次序' : 'Linux 的次序').toEqual([true, true, true]);
     await browser.close();
   }
+});
+
+test('气泡上写着“右键点我”，右键点的就是气泡：也打开它的菜单。网页一滚，菜单收起来', async ({ page }) => {
+  await openStage(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as { __menus: boolean[] };
+    w.__menus = [];
+    window.addEventListener('contextmenu', (e) => void setTimeout(() => w.__menus.push(e.defaultPrevented)), true);
+  });
+  await page.goto('/zh/');
+  const find = (sel: string): Promise<{ x: number; y: number } | null> =>
+    page.evaluate((css) => {
+      const r = (window as unknown as { __stage?: ShadowRoot }).__stage?.querySelector(css)?.getBoundingClientRect();
+      return r && r.width > 0 ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
+    }, sel);
+  const seen: { x: number; y: number }[] = [];
+  await expect.poll(async () => seen.push(...[await find('.pawge-bubble')].filter((b) => b !== null)), { timeout: 20_000, intervals: [50] }).toBeGreaterThan(0);
+  const [bubble = { x: 0, y: 0 }] = seen;
+  await page.mouse.click(bubble.x, bubble.y, { button: 'right' });
+  await expect.poll(() => find('.pawge-menu')).not.toBeNull();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __menus: boolean[] }).__menus)).toEqual([true]);
+  await page.evaluate(() => scrollBy({ top: 200, behavior: 'instant' }));
+  await expect.poll(() => find('.pawge-menu')).toBeNull();
 });
 
 test('右键宠物，用鼠标点菜单：子菜单打得开、不盖住这一层，“暂时隐藏”真的把宠物收起来', async ({ page }) => {

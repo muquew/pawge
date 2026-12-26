@@ -548,7 +548,9 @@ details > summary { cursor: pointer; }
 .care .fine { margin-top: 40px; color: var(--ink-2); font-size: 15px; }
 
 @media (max-width: 1080px) {
-  .deck { column-gap: 40px; }
+  /* What turns the notices over goes under the headline: the poster is too long here for it to be in sight below */
+  .deck { grid-template: "head pad" auto "pager pad" auto "proof pad" 1fr / minmax(0, 0.8fr) minmax(0, 1fr); column-gap: 40px; }
+  .pager { justify-content: start; }
   .specimen { min-height: 0; padding: 14px 18px 18px; }
   .sp-title { font-size: 21px; }
   .sp-text { margin-top: 4px; font-size: 15px; }
@@ -562,7 +564,6 @@ details > summary { cursor: pointer; }
   /* The sample page is a screen further down: until there, the pets stand on this line, beside the words */
   .wall-head { padding-bottom: 14px; border-bottom: var(--edge); }
   .wall-head .lead { max-width: calc(100% - 118px); }
-  .pager { justify-content: start; }
   @supports selector(:has(*)) { .more { grid-area: more; display: block; justify-self: end; margin-top: 18px; } }
   .leaflet { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sheets { grid-template-columns: minmax(0, 1fr); }

@@ -1,5 +1,10 @@
 // @vitest-environment node
+import { createFakeRuntime } from '@pawge/testkit';
+import { createElement } from 'react';
+import { renderToString as reactToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { createSSRApp, h } from 'vue';
+import { renderToString as vueToString } from 'vue/server-renderer';
 
 describe('服务端渲染安全（蓝图 7.5）', () => {
   it('Node 中 import 全部已实现的包不抛错，也不触碰浏览器全局', async () => {
@@ -29,7 +34,6 @@ describe('服务端渲染安全（蓝图 7.5）', () => {
 
   it('Node 中可以创建实例（只是不会挂载）', async () => {
     const { createPawgeWith, readHostEnv } = await import('../src/index.js');
-    const { createFakeRuntime } = await import('@pawge/testkit');
     expect(readHostEnv()).toEqual({ language: expect.any(String) as unknown, hostname: '', frame: 'top' });
     const pawge = createPawgeWith(createFakeRuntime().modules);
     expect(pawge.getStatus().mounted).toBe(false);
@@ -43,20 +47,16 @@ describe('服务端渲染安全（蓝图 7.5）', () => {
 
 describe('服务端渲染：框架封装', () => {
   it('React 服务端渲染 <PawgeCompanion> 输出空、不取用实例', async () => {
-    const { createElement } = await import('react');
-    const { renderToString } = await import('react-dom/server');
     const { PawgeCompanion } = await import('../src/react.js');
     const { currentPawge } = await import('../src/index.js');
-    expect(renderToString(createElement(PawgeCompanion, { pets: 'bookmark' }))).toBe('');
+    expect(reactToString(createElement(PawgeCompanion, { pets: 'bookmark' }))).toBe('');
     expect(currentPawge()).toBeNull();
   });
 
   it('Vue 服务端渲染 <PawgeCompanion> 输出注释占位、不取用实例', async () => {
-    const { createSSRApp, h } = await import('vue');
-    const { renderToString } = await import('vue/server-renderer');
     const { PawgeCompanion } = await import('../src/vue.js');
     const { currentPawge } = await import('../src/index.js');
-    const html = await renderToString(createSSRApp({ render: () => h(PawgeCompanion, { pets: 'chameleon' }) }));
+    const html = await vueToString(createSSRApp({ render: () => h(PawgeCompanion, { pets: 'chameleon' }) }));
     expect(html).toBe('<!---->');
     expect(currentPawge()).toBeNull();
   });

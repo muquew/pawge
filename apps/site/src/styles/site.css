@@ -758,8 +758,8 @@ details > summary { cursor: pointer; }
 .doc-side a { background: linear-gradient(var(--mark), var(--mark)) 0 0 / 0 100% no-repeat; transition: background-size 0.3s var(--ease); }
 .doc-side a[aria-current] { background-size: 100% 100%; color: var(--mark-ink); font-weight: 700; }
 /* Goes along while you read: dozens of phone screens lie between the first section and the last. Its list lies over the page */
-/* Its shadow, in the colour of the page, reaches up to the page header: the text going by behind doesn't show in between */
-.doc-mobile-nav { display: none; position: sticky; z-index: 5; top: calc(var(--covered) + 6px); margin-bottom: 28px; border: 2px solid var(--ink); border-radius: var(--radius); background: var(--paper); box-shadow: 0 -10px 0 var(--ground), 0 -20px 0 var(--ground); }
+/* Its shadow, in the colour of the sheet it lies on, reaches up to the page header: the text going by behind doesn't show in between */
+.doc-mobile-nav { display: none; position: sticky; z-index: 5; top: calc(var(--covered) + 6px); margin-bottom: 28px; border: 2px solid var(--ink); border-radius: var(--radius); background: var(--paper); box-shadow: 0 -10px 0 var(--paper), 0 -20px 0 var(--paper); }
 .doc-mobile-nav[open] { border-radius: var(--radius) var(--radius) 0 0; }
 .doc-mobile-nav summary { padding: 14px 18px; font: 650 15.5px/1 var(--font-ui); cursor: pointer; }
 .doc-mobile-nav ul { position: absolute; inset: 100% -2px auto; max-height: calc(100vh - var(--covered) - 72px); max-height: calc(100dvh - var(--covered) - 72px); margin: 0; padding: 0 10px 12px; overflow-y: auto; overscroll-behavior: contain; border: 2px solid var(--ink); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); background: var(--paper); list-style: none; }

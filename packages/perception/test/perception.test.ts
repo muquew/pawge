@@ -1,6 +1,6 @@
 import type { EntityId, PageSnapshot } from '@pawge/contracts';
 import { installLeakGuard, privacyViolations } from '@pawge/testkit';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GROUND_ID } from '../src/constants.js';
 import { groundSegments } from '../src/perception.js';
 import { $, cleanup, fixture, rectOf, rig, type Rig } from './helpers.js';
@@ -1459,6 +1459,18 @@ describe('模态退让信息（蓝图 3.4）', () => {
     const s = await r.until((x) => x.viewport.modalActive);
     expect(s.viewport.modalMinZIndex).toBeNull();
     ($('#d') as HTMLDialogElement).close();
+  });
+
+  it('全屏看视频：进、出全屏都马上知道，不用等网页再有动静', async () => {
+    fixture(`<div style="${CARD}">x</div>`);
+    r = rig();
+    await r.settle(100);
+    const full = vi.spyOn(document, 'fullscreenElement', 'get').mockReturnValue(document.body);
+    document.dispatchEvent(new Event('fullscreenchange'));
+    expect((await r.until((x) => x.viewport.modalActive)).viewport.modalActive).toBe(true);
+    full.mockRestore();
+    document.dispatchEvent(new Event('fullscreenchange'));
+    expect((await r.until((x) => !x.viewport.modalActive)).viewport.modalActive).toBe(false);
   });
 
   it('弹窗开着、暗幕盖住整页：底下的卡片还在，站在、睡在上面的宠物不掉下去', async () => {

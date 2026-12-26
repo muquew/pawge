@@ -25,6 +25,8 @@ const EDGE = 12;
 const SUBMENU_OVERLAP = 4;
 /** 开着一份子菜单时，鼠标在别的条目上停这么久（毫秒）才换 */
 const SUBMENU_SETTLE_MS = 300;
+/** 菜单开着时网页滚动不到这么多不收：手指按着时蹭一下、触控板的余劲 */
+const SCROLL_AWAY_PX = 24;
 /** 描边 1.5px 四周都有；硬投影再往右下多出 2.5px（与 host.ts 的 box-shadow 一致） */
 const RING = 1.5;
 const DROP = 4;
@@ -71,6 +73,8 @@ export class DefaultChrome implements StageChromeProvider {
     const layer = this.#layer;
     const doc = this.#doc;
     if (!layer || !doc) return;
+    // 访客正看着菜单：可省的话先不说
+    if (this.#menu !== null && payload.optional === true) return;
     this.#dropBubble(payload.slotId, true);
     const el = doc.createElement('div');
     el.className = 'pawge-bubble';
@@ -148,7 +152,12 @@ export class DefaultChrome implements StageChromeProvider {
     b.el.style.setProperty('--tail-x', `${String(tailX)}px`);
   }
 
-  openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark'): void {
+  bubbleAt(x: number, y: number): string | null {
+    for (const [id, { box, removeTimer }] of this.#bubbles) if (removeTimer === null && x >= box.x - RING && x <= box.x + box.w + DROP && y >= box.y - RING && y <= box.y + box.h + DROP) return id;
+    return null;
+  }
+
+  openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark', via: 'pointer' | 'keyboard' = 'pointer'): void {
     const layer = this.#layer;
     const doc = this.#doc;
     if (!layer || !doc) return;
@@ -164,10 +173,36 @@ export class DefaultChrome implements StageChromeProvider {
     this.#position(main, x, y);
     this.#menu = { root, ac, restore };
     // 空白处按下即关，并放行该事件（蓝图 3.1 结构图注释）
-    doc.defaultView?.addEventListener('pointerdown', (e) => {
+    const win = doc.defaultView;
+    win?.addEventListener('pointerdown', (e) => {
       if (!pressedIn(root, e, e.clientX, e.clientY)) this.closeContextMenu();
     }, { capture: true, signal: ac.signal });
-    this.#focusFirst(main);
+    // 和系统的菜单一样：网页滚开了、窗口变了、点进嵌着的框架里或切去别的程序了，菜单就收起来，不孤零零留在原处
+    const from = { x: win?.scrollX ?? 0, y: win?.scrollY ?? 0, w: win?.innerWidth ?? 0 };
+    const gone = (): void => {
+      this.closeContextMenu();
+    };
+    win?.addEventListener('scroll', () => {
+      if (Math.hypot(win.scrollX - from.x, win.scrollY - from.y) > SCROLL_AWAY_PX) gone();
+    }, { passive: true, signal: ac.signal });
+    win?.addEventListener('resize', () => {
+      // 手机上地址栏收起、放出来只变高矮：还放得下就留着
+      if (win.innerWidth !== from.w || main.offsetTop + main.offsetHeight > layer.offsetHeight) gone();
+    }, { passive: true, signal: ac.signal });
+    win?.addEventListener('blur', gone, { signal: ac.signal });
+    // 按在菜单上：不把网页里选中的字弄没，也不拖选出菜单里的字
+    root.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+    }, { signal: ac.signal });
+    // 菜单开着时按的键归菜单，不当成网页的快捷键
+    for (const type of ['keydown', 'keypress', 'keyup'] as const) {
+      root.addEventListener(type, (e) => {
+        e.stopPropagation();
+      }, { signal: ac.signal });
+    }
+    // 用鼠标、手指打开的，和系统的菜单一样先不亮着哪一条；按了方向键再从头一条亮起
+    if (via === 'keyboard') this.#focusFirst(main);
+    else main.focus({ preventScroll: true });
   }
 
   closeContextMenu(): void {
@@ -304,7 +339,7 @@ export class DefaultChrome implements StageChromeProvider {
     if (H > 0) menu.style.maxHeight = `${String(H - EDGE * 2)}px`;
     const w = menu.offsetWidth;
     const h = menu.offsetHeight;
-    const left = W > 0 && x + w > W - EDGE ? Math.max(EDGE, x - w) : W > 0 ? Math.max(EDGE, x) : x;
+    const left = W > 0 && x + w > W - EDGE ? Math.max(EDGE, Math.min(x - w, W - w - EDGE)) : W > 0 ? Math.max(EDGE, x) : x;
     const top = H > 0 && y + h > H - EDGE ? Math.max(EDGE, H - h - EDGE) : H > 0 ? Math.max(EDGE, y) : y;
     menu.style.left = `${String(left)}px`;
     menu.style.top = `${String(top)}px`;
@@ -500,7 +535,7 @@ export class DefaultChrome implements StageChromeProvider {
           next = (current + 1) % list.length;
           break;
         case 'ArrowUp':
-          next = (current - 1 + list.length) % list.length;
+          next = current < 0 ? list.length - 1 : (current - 1 + list.length) % list.length;
           break;
         case 'Home':
           next = 0;
@@ -511,11 +546,13 @@ export class DefaultChrome implements StageChromeProvider {
         case 'Escape':
           if (!parentItem) {
             e.preventDefault();
+            e.stopPropagation(); // 菜单一收，上面那几个 keydown 的拦截也撤了
             this.closeContextMenu();
           }
           return;
         case 'Tab':
           e.preventDefault();
+          e.stopPropagation();
           if (!parentItem) this.closeContextMenu();
           return;
         default:

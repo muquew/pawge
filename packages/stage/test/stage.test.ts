@@ -167,7 +167,7 @@ describe('穿透输入管线（蓝图 3.3）', () => {
     for (const t of ['pointerdown', 'mousedown', 'click']) document.body.addEventListener(t, onHost);
     const e = pointer('pointerdown', { clientX: 10, clientY: 10 });
     document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
     expect(e.defaultPrevented).toBe(false);
     expect(got).toEqual(['pointerdown', 'mousedown', 'click']);
     expect(s.log.preempts).toEqual([{ x: 10, y: 10 }]);
@@ -187,13 +187,13 @@ describe('穿透输入管线（蓝图 3.3）', () => {
     document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     s.advance(50);
     pointer('pointerup', { clientX: 200, clientY: 200 });
-    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
     expect(down.defaultPrevented).toBe(true);
     expect(got).toEqual([]);
     expect(s.log.interactions.map((i) => i.event.type)).toEqual(['tap']);
     // 序列结束后的普通点击照常到达
     s.advance(600);
-    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
     expect(got).toEqual(['click']);
     for (const t of ['pointerdown', 'mousedown', 'pointerup', 'click', 'contextmenu']) document.body.removeEventListener(t, onHost);
     s.stage.dispose();
@@ -216,7 +216,7 @@ describe('穿透输入管线（蓝图 3.3）', () => {
     pointer('pointerdown', { clientX: 20, clientY: 20 });
     document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     pointer('pointerup', { clientX: 20, clientY: 20 });
-    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
     expect(got).toEqual(['mousedown', 'click']);
     for (const t of ['mousedown', 'click']) document.body.removeEventListener(t, onHost);
     s.stage.dispose();
@@ -328,6 +328,48 @@ describe('穿透输入管线（蓝图 3.3）', () => {
       s.stage.dispose();
     });
 
+    it('右键点气泡，等于右键点说话的那只；左键点在气泡上照样归网页', () => {
+      const s = makeStage({ chrome: Object.assign(new DefaultChrome(), { bubbleAt: (x: number) => (x > 40 ? 'slot-1' : null) }) });
+      pointer('pointerdown', { clientX: 50, clientY: 60, button: 2, buttons: 2 });
+      expect(native()).toBe(false);
+      expect(s.log.menus).toEqual([{ slotId: 'slot-1', x: 50, y: 60, via: 'pointer' }]);
+      pointer('pointerup', { clientX: 50, clientY: 60, button: 2 });
+      expect(pointer('pointerdown', { clientX: 50, clientY: 60 }).defaultPrevented).toBe(false);
+      pointer('pointerup', { clientX: 50, clientY: 60 });
+      s.stage.dispose();
+    });
+
+    it('手指长按气泡（系统这时才说要菜单）：出宠物的菜单，浏览器的不出来', () => {
+      const s = makeStage({ chrome: Object.assign(new DefaultChrome(), { bubbleAt: () => 'slot-1' }) });
+      pointer('pointerdown', { clientX: 50, clientY: 60, pointerType: 'touch' });
+      expect(native()).toBe(false);
+      expect(s.log.menus).toHaveLength(1);
+      s.stage.dispose();
+    });
+
+    it('宠物刚从这儿走开：右键仍算点中它，左键不算', () => {
+      const s = makeStage({}, () => null, 'site', (x) => (x > 40 ? 'slot-0' : null));
+      expect(pointer('pointerdown', { clientX: 50, clientY: 60 }).defaultPrevented).toBe(false);
+      pointer('pointerup', { clientX: 50, clientY: 60 });
+      expect(pointer('pointerdown', { clientX: 50, clientY: 60, button: 2, buttons: 2 }).defaultPrevented).toBe(true);
+      expect(native()).toBe(false);
+      s.stage.dispose();
+    });
+
+    it('正挑地方时按右键：不挑了；按在宠物身上就打开它的菜单', async () => {
+      for (const onPet of [false, true]) {
+        const s = makeStage({}, () => (onPet ? 'slot-0' : null));
+        const picked = s.stage.pickTarget([{ id: 'p1' as never, rect: { x: 10, y: 10, width: 100, height: 40 }, ok: true }], { timeoutMs: 5000, signal: new AbortController().signal });
+        const layer = s.root().querySelector('.pawge-target-layer');
+        if (!layer) throw new Error('没有拦截层');
+        pointer('pointerdown', { clientX: 50, clientY: 60, button: 2, buttons: 2, target: layer });
+        expect(native(layer)).toBe(false);
+        expect(await picked).toBeNull();
+        expect(s.log.menus).toHaveLength(onPet ? 1 : 0);
+        s.stage.dispose();
+      }
+    });
+
     it('手写笔的侧键和右键一样，打开宠物的菜单', () => {
       const s = makeStage({}, () => 'slot-0');
       pointer('pointerdown', { clientX: 50, clientY: 60, button: 2, buttons: 2, pointerType: 'pen' });
@@ -335,6 +377,42 @@ describe('穿透输入管线（蓝图 3.3）', () => {
       expect(s.log.menus).toHaveLength(1);
       s.stage.dispose();
     });
+  });
+
+  it('双击宠物：网页也收不到 dblclick；双击别处照常', () => {
+    const s = makeStage({}, (x) => (x > 100 ? 'slot-0' : null));
+    const heard = vi.fn();
+    document.body.addEventListener('dblclick', heard);
+    const twice = (x: number): void => {
+      for (const n of [1, 2]) {
+        pointer('pointerdown', { clientX: x, clientY: 50 });
+        s.advance(40);
+        pointer('pointerup', { clientX: x, clientY: 50 });
+        document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: n }));
+      }
+      document.body.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 }));
+    };
+    twice(200);
+    expect(heard).not.toHaveBeenCalled();
+    twice(20);
+    expect(heard).toHaveBeenCalledTimes(1);
+    document.body.removeEventListener('dblclick', heard);
+    s.stage.dispose();
+  });
+
+  it('拎着宠物的时候，网页脚本自己点的按钮照样管用', () => {
+    const s = makeStage({}, () => 'slot-0');
+    const button = document.createElement('button');
+    document.body.append(button);
+    const heard = vi.fn();
+    button.addEventListener('click', heard);
+    pointer('pointerdown', { clientX: 100, clientY: 100 });
+    pointer('pointermove', { clientX: 140, clientY: 100, buttons: 1 });
+    button.click();
+    expect(heard).toHaveBeenCalledTimes(1);
+    pointer('pointerup', { clientX: 140, clientY: 100 });
+    button.remove();
+    s.stage.dispose();
   });
 
   it('拖拽：开启瞬态捕获，松手 / 失焦后立即复位 pointer-events', () => {
@@ -359,6 +437,31 @@ describe('穿透输入管线（蓝图 3.3）', () => {
     };
     expect(touch(10).defaultPrevented).toBe(false);
     expect(touch(200).defaultPrevented).toBe(true);
+    s.stage.dispose();
+  });
+
+  it('按在宠物上的手指，从按下到抬起网页都听不见；同时按着网页的另一根照常', () => {
+    const s = makeStage({}, (x) => (x > 100 ? 'slot-0' : null));
+    const heard: string[] = [];
+    const types = ['touchstart', 'touchmove', 'touchend'] as const;
+    const onHost = (e: Event): void => {
+      heard.push(`${e.type}${String((e as TouchEvent).changedTouches[0]?.identifier)}`);
+    };
+    for (const type of types) document.body.addEventListener(type, onHost);
+    const touch = (type: string, identifier: number, x: number): void => {
+      document.body.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, changedTouches: [{ clientX: x, clientY: 10, identifier, target: document.body } as unknown as Touch] }));
+    };
+    touch('touchstart', 1, 200);
+    touch('touchstart', 2, 10);
+    touch('touchmove', 1, 20);
+    touch('touchmove', 2, 300);
+    touch('touchend', 1, 20);
+    touch('touchend', 2, 300);
+    expect(heard).toEqual(['touchstart2', 'touchmove2', 'touchend2']);
+    // 编号会重用：抬起以后，这个编号就不再是宠物的
+    touch('touchstart', 1, 10);
+    expect(heard.at(-1)).toBe('touchstart1');
+    for (const type of types) document.body.removeEventListener(type, onHost);
     s.stage.dispose();
   });
 
@@ -681,7 +784,7 @@ describe('DefaultChrome 气泡连短链接也让开', () => {
 });
 
 describe('DefaultChrome 键盘与焦点（蓝图 3.5）', () => {
-  it('打开时焦点移入，方向键遍历，Esc 关闭并把焦点还给打开前的元素', () => {
+  it('键盘打开时焦点在第一条，方向键遍历，Esc 关闭并把焦点还给打开前的元素', () => {
     const layer = document.createElement('div');
     document.body.append(layer);
     const before = document.createElement('button');
@@ -693,7 +796,7 @@ describe('DefaultChrome 键盘与焦点（蓝图 3.5）', () => {
       { id: 'a', label: 'A', onSelect: () => undefined },
       { id: 'b', label: 'B', disabled: true, disabledReason: '冷却中' },
       { id: 'c', label: 'C', children: [{ id: 'c1', label: 'C1', onSelect: () => undefined }] },
-    ], 'light');
+    ], 'light', 'keyboard');
     const items = [...layer.querySelectorAll<HTMLElement>('.pawge-menuitem')];
     expect(document.activeElement).toBe(items[0]);
     items[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
@@ -759,6 +862,106 @@ describe('DefaultChrome 键盘与焦点（蓝图 3.5）', () => {
     layer.remove();
     wide.mockRestore();
     at.mockRestore();
+  });
+
+  describe('菜单和系统的一样', () => {
+    const open = (): { chrome: DefaultChrome; layer: HTMLElement; menu: () => HTMLElement | null; done: () => void } => {
+      const layer = document.createElement('div');
+      document.body.append(layer);
+      const chrome = new DefaultChrome();
+      chrome.mount(layer);
+      chrome.openContextMenu(10, 10, [{ id: 'a', label: 'A', onSelect: () => undefined }, { id: 'b', label: 'B', onSelect: () => undefined }], 'light', 'pointer');
+      return {
+        chrome,
+        layer,
+        menu: () => layer.querySelector<HTMLElement>('[role="menu"]'),
+        done: () => {
+          chrome.dispose();
+          layer.remove();
+        },
+      };
+    };
+    const key = (el: Element | null | undefined, k: string): void => {
+      el?.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    };
+
+    it('用鼠标打开的先不亮着哪一条；往下从第一条起，往上从最后一条起', () => {
+      for (const [k, at] of [['ArrowDown', 0], ['ArrowUp', 1]] as const) {
+        const m = open();
+        const items = [...m.layer.querySelectorAll('.pawge-menuitem')];
+        expect(document.activeElement).toBe(m.menu());
+        key(m.menu(), k);
+        expect(document.activeElement).toBe(items[at]);
+        m.done();
+      }
+    });
+
+    it('网页滚开了就收起来，手一抖蹭的那几像素不收', () => {
+      const m = open();
+      const y = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(10);
+      window.dispatchEvent(new Event('scroll'));
+      expect(m.menu()).not.toBeNull();
+      y.mockReturnValue(120);
+      window.dispatchEvent(new Event('scroll'));
+      expect(m.menu()).toBeNull();
+      y.mockRestore();
+      m.done();
+    });
+
+    it('窗口变窄、点进嵌着的框架（窗口失焦）：收起来', () => {
+      const a = open();
+      const w = vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(500);
+      window.dispatchEvent(new Event('resize'));
+      expect(a.menu()).toBeNull();
+      w.mockRestore();
+      a.done();
+      const b = open();
+      window.dispatchEvent(new Event('blur'));
+      expect(b.menu()).toBeNull();
+      b.done();
+    });
+
+    it('按的键归菜单，网页的快捷键听不见；Esc 只收菜单', () => {
+      const m = open();
+      const heard: string[] = [];
+      const onHost = (e: KeyboardEvent): void => {
+        heard.push(e.key);
+      };
+      document.addEventListener('keydown', onHost);
+      for (const k of ['j', 'd', 'Delete', 'ArrowDown', 'Escape']) key(document.activeElement, k);
+      expect(heard).toEqual([]);
+      expect(m.menu()).toBeNull();
+      document.removeEventListener('keydown', onHost);
+      m.done();
+    });
+
+    it('开着的时候，可省的话不说，非说不可的照说', () => {
+      const m = open();
+      const say = (optional: boolean): void => {
+        m.chrome.showBubble({ slotId: 's', anchorX: 100, anchorY: 200, text: '嗨', theme: 'light', durationMs: 0, optional }, []);
+      };
+      say(true);
+      expect(m.layer.querySelector('.pawge-bubble')).toBeNull();
+      say(false);
+      expect(m.layer.querySelector('.pawge-bubble')).not.toBeNull();
+      m.done();
+    });
+
+    it('气泡占着的地方查得到是谁在说；说完了就不算', () => {
+      const m = open();
+      m.chrome.closeContextMenu();
+      const size = [vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100), vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(30)];
+      m.chrome.showBubble({ slotId: 's', anchorX: 100, anchorY: 200, text: '嗨', theme: 'light', durationMs: 0 }, []);
+      const b = m.layer.querySelector<HTMLElement>('.pawge-bubble');
+      const x = Number.parseFloat(b?.style.left ?? '') + 50;
+      const y = Number.parseFloat(b?.style.top ?? '') + 15;
+      expect(m.chrome.bubbleAt(x, y)).toBe('s');
+      expect(m.chrome.bubbleAt(x, y + 60)).toBeNull();
+      m.chrome.hideBubble('s');
+      expect(m.chrome.bubbleAt(x, y)).toBeNull();
+      for (const spy of size) spy.mockRestore();
+      m.done();
+    });
   });
 
   it('空白处按下即关闭菜单，且不拦截该事件', () => {

@@ -872,7 +872,9 @@ export interface StageChromeProvider {
   mount(hostLayer: HTMLElement): void;
   showBubble(payload: BubbleRenderPayload, peerAnchors: ReadonlyArray<{ x: number; y: number }>): void;
   hideBubble(slotId: string): void;
-  openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark'): void;
+  /** 这一点上是谁的气泡（右键点气泡等于右键点它）；没有气泡为 null。可不实现 */
+  bubbleAt?(x: number, y: number): string | null;
+  openContextMenu(x: number, y: number, items: ReadonlyArray<ContextMenuAction>, theme: 'light' | 'dark', via?: 'pointer' | 'keyboard'): void;
   closeContextMenu(): void;
   dispose(): void;
 }
@@ -902,6 +904,8 @@ export interface StageHooks {
   preemptAtPoint(x: number, y: number): boolean;
   /** 按槽位叠放逆序执行 getBounds + hitTest，返回命中的槽位；须为 O(槽位数)，touchstart 仲裁与悬停检测都调用它 */
   hitTestSlots(x: number, y: number): string | null;
+  /** 刚才（约 0.35 秒内）经过这一点的是谁，只给右键用：走动中的宠物，瞄着点下去它已经挪开了半步。可不实现 */
+  hitTestTrail?(x: number, y: number): string | null;
   onInteraction(slotId: string, event: StageInteractionEvent): void;
   /** 右键 / 长按 / 快捷键请求打开菜单；slotId 为 null 表示不针对具体宠物（如“它在别处”状态） */
   onMenuRequest(request: { readonly slotId: string | null; readonly x: number; readonly y: number; readonly via: 'pointer' | 'keyboard' }): void;

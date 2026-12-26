@@ -125,6 +125,7 @@ export class DomStage implements StageController {
   #visible = true;
   #modalYield = false;
   #picking = 0;
+  #pick: AbortController | null = null;
   #disposed = false;
   /** 舞台共用的 WebGL 画布池：换皮在 canvas2d 与 webgl2 之间来回时复用上下文（P4.4） */
   readonly #glPool = new WebGLCanvasPool();
@@ -178,6 +179,17 @@ export class DomStage implements StageController {
       onPetPress: () => {
         this.#chrome.closeContextMenu();
       },
+      bubbleAt: (x, y) => {
+        const p = this.#toChrome(x, y);
+        return this.#chrome.bubbleAt?.(p.x, p.y) ?? null;
+      },
+      // 正挑地方时按右键：不挑了。按在宠物身上就是要它的菜单
+      onOverlayMenu: (x, y) => {
+        if (this.#pick === null) return;
+        this.#pick.abort();
+        const slotId = this.#hooks.hitTestSlots(x, y);
+        if (slotId !== null) this.#hooks.onMenuRequest({ slotId, x, y, via: 'pointer' });
+      },
     });
     this.#chrome.mount(this.#dom.chromeLayer);
     this.#layoutChrome(this.#viewport.info);
@@ -227,7 +239,7 @@ export class DomStage implements StageController {
     const vis = this.#viewport.info.visible;
     const at = opts.via === 'keyboard' && !Number.isFinite(x) ? { x: vis.x + vis.width / 2, y: vis.y + vis.height / 3 } : { x, y };
     const p = this.#toChrome(at.x, at.y);
-    this.#chrome.openContextMenu(p.x, p.y, items, opts.theme);
+    this.#chrome.openContextMenu(p.x, p.y, items, opts.theme, opts.via);
   }
 
   closeMenu(): void {
@@ -298,9 +310,18 @@ export class DomStage implements StageController {
   async pickTarget(candidates: ReadonlyArray<TargetCandidate>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal; readonly hint?: string | undefined; readonly theme?: 'light' | 'dark' | undefined }): Promise<EntityId | null> {
     this.#picking++;
     this.#input.reset();
+    const cancel = new AbortController();
+    this.#pick = cancel;
+    const forward = (): void => {
+      cancel.abort();
+    };
+    if (opts.signal.aborted) forward();
+    opts.signal.addEventListener('abort', forward, { once: true });
     try {
-      return await pickTarget({ layer: this.#dom.targetLayer, chromeLayer: this.#dom.chromeLayer, hint: opts.hint, theme: opts.theme, labelFor: (c, i) => (c.ok === true ? String(i + 1) : `${String(i + 1)} · ${c.ok.reason}`) }, candidates, opts);
+      return await pickTarget({ layer: this.#dom.targetLayer, chromeLayer: this.#dom.chromeLayer, hint: opts.hint, theme: opts.theme, labelFor: (c, i) => (c.ok === true ? String(i + 1) : `${String(i + 1)} · ${c.ok.reason}`) }, candidates, { timeoutMs: opts.timeoutMs, signal: cancel.signal });
     } finally {
+      opts.signal.removeEventListener('abort', forward);
+      if (this.#pick === cancel) this.#pick = null;
       this.#picking--;
     }
   }

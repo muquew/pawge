@@ -384,6 +384,14 @@ export class DomPerception implements PerceptionController {
         this.#idle.schedule();
       }, { capture: true, passive: true, signal });
     }
+    // 视频全屏：窗口本来就占满屏幕时尺寸不变，网页里也没有东西变，不说一声就一直不知道，看不见的宠物还拦着播放按钮
+    for (const type of ['fullscreenchange', 'webkitfullscreenchange'] as const) {
+      doc.addEventListener(type, () => {
+        this.#pageStateDirty = true;
+        this.#fullRequested = true;
+        this.#idle.schedule();
+      }, { passive: true, signal });
+    }
     // 看得见的窗口在布局视口里平移、软键盘弹出收起：页面元素的坐标不变，只有窗口下沿跟着走
     for (const type of ['scroll', 'resize'] as const) {
       win.visualViewport?.addEventListener(type, () => {

@@ -508,7 +508,7 @@ details > summary { cursor: pointer; }
   .cell.title { padding: 14px 18px 16px; }
   .cell.title p { margin-top: 8px; font-size: 16px; }
   .care h2 { font-size: 26vw; }
-  :lang(en) .care h2 { font-size: 17vw; }
+  :lang(en) .care h2 { font-size: 15vw; }
 }
 /* A phone lying down: the drawing beside its words, so the squares are low enough for the pets above them to be in the window too */
 @media (max-height: 560px) and (min-width: 640px) {

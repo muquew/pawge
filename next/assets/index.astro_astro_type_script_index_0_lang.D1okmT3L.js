@@ -1,1 +1,0 @@
-import{t as e}from"./lang-redirect.CLI7i6iK.js";e();

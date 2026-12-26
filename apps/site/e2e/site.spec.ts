@@ -486,7 +486,7 @@ test('撕得下来的那条：字一个接一个往下排，不叠在一起，�
     await document.fonts.ready;
     const text = take.querySelector('span')?.firstChild as Text;
     const range = document.createRange();
-    const boxes = [...text.data].map((_, i) => {
+    const boxes = Array.from(text.data, (_, i) => {
       range.setStart(text, i);
       range.setEnd(text, i + 1);
       const r = range.getBoundingClientRect();

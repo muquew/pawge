@@ -1473,6 +1473,23 @@ describe('模态退让信息（蓝图 3.4）', () => {
     expect((await r.until((x) => !x.viewport.modalActive)).viewport.modalActive).toBe(false);
   });
 
+  it('机器慢，弹窗刚弹出来就轮到核对边：还没来得及记下“有弹窗”，也不把盖住的卡片当成没画', async () => {
+    fixture(`<section style="${CARD};height:auto;padding:20px"><h2>Section</h2><p>Lorem ipsum dolor sit amet.</p><button>Go</button></section>`.repeat(30));
+    const card = $('section');
+    // 感知眼里的钟快 12 倍：一片时间里做不了几件事，核对边排到了收尾前面
+    r = rig(undefined, 12);
+    await r.until(() => r?.platformOf(card)?.walkableSegments.length === 1, 9000);
+    const was = r.platformOf(card)?.walkableSegments;
+    const dialog = document.createElement('dialog');
+    dialog.textContent = 'hi';
+    $('#fixture').append(dialog);
+    dialog.showModal();
+    await r.until((x) => x.viewport.modalActive);
+    await r.settle(400);
+    expect(r.platformOf(card)?.walkableSegments).toEqual(was);
+    dialog.close();
+  });
+
   it('弹窗开着、暗幕盖住整页：底下的卡片还在，站在、睡在上面的宠物不掉下去', async () => {
     fixture(`
       <section id="card" style="${CARD};height:auto;padding:20px"><h2>Section</h2><p>Lorem ipsum dolor sit amet, consectetur adipiscing elit.</p></section>

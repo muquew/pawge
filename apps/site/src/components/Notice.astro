@@ -3,7 +3,7 @@
  * One pet looking for a home: the poster (who it is, in its own words) and beside it the little page where it proves
  * what the marked words say. The same template for every pet; which side the poster hangs on alternates in the stylesheet.
  */
-import { nameWidth, phrases, type SitePet } from '../data/pets';
+import { phrases, type SitePet } from '../data/pets';
 import type { Lang } from '../i18n/ui';
 import Scene from './Scene.astro';
 import Trick from './Trick.astro';
@@ -18,7 +18,7 @@ const { pet, lang } = Astro.props;
   <slot />
   <div class="hang" data-reveal>
     <article class="poster" data-print={pet.poster.print} data-pawge-avoid>
-      <div class="plate" data-wide={nameWidth(pet, lang)}>
+      <div class="plate">
         <h2 class="h2 name" id={`${pet.id}-name`}>{pet.name[lang].map((line) => <><span>{line}</span>{lang === 'en' && ' '}</>)}</h2>
         <img class:list={['portrait', { pixels: pet.pixels }]} data-on={pet.portrait.on} src={pet.picture.src} width={pet.picture.width} height={pet.picture.height} alt={pet.portrait.alt[lang]} />
       </div>

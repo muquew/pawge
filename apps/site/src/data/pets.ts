@@ -77,13 +77,30 @@ export function trickName(pet: SitePet, skill: string, lang: Lang): string {
   return name;
 }
 
-/** How many characters wide the longest line of its name is (a Latin letter is about half a Chinese one): sets the size on the poster, which has one for up to MAX_NAME_WIDTH */
-export const MAX_NAME_WIDTH = 6;
-export const nameWidth = (pet: PetPage, lang: Lang): number =>
-  Math.max(...pet.name[lang].map((line) => {
-    const wide = line.match(/[\u2e80-\uffff]/g)?.length ?? 0;
-    return Math.ceil(wide + (line.length - wide) * 0.52);
-  }));
+/** How many characters wide a line of a name is: a Latin letter is about half a Chinese one */
+function wide(line: string): number {
+  const full = line.match(/[\u2e80-\uffff]/g)?.length ?? 0;
+  return full + (line.length - full) * 0.52;
+}
+/** The size of the letters, in % of the poster's width, for a longest line of up to 1, 2, 3… characters */
+const NAME_SIZES = [27, 27, 26, 21, 17, 14.5] as const;
+export const MAX_NAME_WIDTH = NAME_SIZES.length;
+export const nameWidth = (pet: PetPage, lang: Lang): number => Math.ceil(Math.max(...pet.name[lang].map(wide)));
+
+/**
+ * How the name and the picture share the top of the poster, whatever their proportions: beside each other if there is
+ * room, or else the picture above the name (`letters`) or under it (`floor`), and the sheet grows. In % of its width.
+ */
+export function posterLayout(pet: SitePet, lang: Lang): { readonly size: number; readonly lines: number; readonly share: number; readonly tall: number; readonly up: number; readonly under: number } {
+  const lines = pet.name[lang].length;
+  const size = NAME_SIZES[nameWidth(pet, lang) - 1] ?? NAME_SIZES[MAX_NAME_WIDTH - 1] ?? 14.5;
+  const letters = pet.portrait.on === 'letters';
+  // The lines the picture stands next to: all of them on the floor, those above the last one when it stands on that
+  const beside = Math.max(0, ...pet.name[lang].slice(0, letters ? -1 : undefined).map(wide)) * size + pet.portrait.share <= (letters ? 100 : 95);
+  const share = beside || letters ? pet.portrait.share : Math.min(pet.portrait.share, 34);
+  const tall = (share * pet.picture.height) / pet.picture.width;
+  return { size, lines, share, tall, up: beside || !letters ? 0 : lines - 1, under: beside || letters ? 4 : Math.max(4, tall - 18) };
+}
 
 export interface Phrase {
   readonly text: string;

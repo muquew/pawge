@@ -362,23 +362,18 @@ details > summary { cursor: pointer; }
 /* The pin it swings from */
 .hang::before { content: ""; position: absolute; z-index: 1; left: calc(50% - 11px); top: -5px; width: 22px; height: 22px; border-radius: 50%; background: var(--mark); box-shadow: 0 0 0 2.5px var(--mark-ink), 3px 3px 0 2.5px var(--mark-ink); }
 .poster { container-type: inline-size; background: var(--paper-ink); color: #16130f; transform: rotate(var(--tilt)); transform-origin: 50% 6px; will-change: transform; transition: transform 0.5s var(--ease); }
-.plate { position: relative; z-index: 0; padding: 6cqi 5cqi 4cqi; background: var(--top); font-size: min(27cqi, 26svh); }
+/* Its measures come from data/pets.ts (posterLayout): the size of the name, how much of the width the picture takes, and where it goes */
+.plate { position: relative; z-index: 0; padding: 6cqi 5cqi var(--under); background: var(--top); font-size: min(var(--size) * 1cqi, var(--size) * 1svh); }
 .plate::after { content: ""; position: absolute; z-index: -1; inset: auto 0 0; height: 26cqi; background: var(--paper-ink); mask: url("/images/print/halftone.png") 0 100% / 2.08cqi 26cqi repeat-x; }
 .name { color: inherit; font-size: 1em; line-height: 1.02; text-shadow: 0.022em 0.018em 0 var(--paper-ink); }
 .name span { display: block; }
 /* Large letters with the specks a roller leaves */
 .name, .bill .phrase { mask: url("/images/print/ink.png") 0 0 / 256px; }
-.plate[data-wide="3"] { font-size: min(26cqi, 25svh); }
-.plate[data-wide="4"] { font-size: min(21cqi, 21svh); }
-.plate[data-wide="5"] { font-size: min(17cqi, 18svh); }
-.plate[data-wide="6"] { font-size: min(14.5cqi, 16svh); }
-/* A long name takes the whole width: the picture goes under it, or the sheet gets room above it */
-.plate:is([data-wide="4"], [data-wide="5"], [data-wide="6"]):has([data-on="floor"]) { --share: 34cqi; padding-bottom: 32cqi; }
-.plate:is([data-wide="4"], [data-wide="5"], [data-wide="6"]):has([data-on="letters"]) { padding-top: 21cqi; }
 .pixels { image-rendering: pixelated; }
 .portrait { position: absolute; right: 5cqi; bottom: -11cqi; width: var(--share); height: auto; }
 /* Standing on the last line of its own name */
-.portrait[data-on="letters"] { right: 3cqi; bottom: calc(4cqi + 0.95em); }
+.portrait[data-on="letters"] { right: 3cqi; bottom: calc(4cqi + 0.95em + var(--up) * 1.02em); }
+.plate:has([data-on="letters"]) { padding-top: max(6cqi, 0.95em + var(--up) * 1.02em + var(--tall) + 5cqi - var(--lines) * 1.02em); }
 /* A corner folded down, for paper; stepped corners, for pixels */
 .poster[data-print="halftone"] { clip-path: polygon(0 0, calc(100% - 64px) 0, 100% 64px, 100% 100%, 0 100%); }
 .poster[data-print="halftone"]::after { content: ""; position: absolute; right: 0; top: 0; width: 64px; height: 64px; background: var(--paper-ink); box-shadow: -4px 4px 0 rgb(0 0 0 / 0.16); }

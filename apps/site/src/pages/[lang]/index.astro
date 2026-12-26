@@ -28,7 +28,7 @@ const moments = zh
   <div class="container hero">
     <h1 class="display">{zh ? <><span class="line">给网页，</span><span class="line">养只<span class="hl">宠物</span>。</span></> : <><span class="line">Keep a <span class="hl">pet</span></span> <span class="line">on your page.</span></>}</h1>
     <div class="hero-copy">
-      <p class="lead">{lead}</p>
+      <p class="lead">{zh ? lead.split(/(?<=[，；。])/).map((s) => <span class="phrase">{s}</span>) : lead}</p>
       <div class="hero-actions">
         <a class="btn primary" href={href(lang, 'install/')}>{t(lang, 'cta.take')}</a>
         <span>{zh ? '不要钱，代码公开。' : 'Free, and the code is open.'}</span>

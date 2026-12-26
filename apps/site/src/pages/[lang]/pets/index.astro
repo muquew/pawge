@@ -19,16 +19,16 @@ const play = zh
       ['鼠标在它身上来回划', '觉得你在摸它。书签精灵有时会说：“嘿嘿，纸边要被你摸皱啦。”'],
       ['一下一下连戳四五下', '不耐烦了。变色龙会说：“别、别看我，我是背景。”'],
       ['按住它，拖着走', '跟着你走。松手就往下落，落到能站的地方'],
-      ['用力甩出去', '落地要晕一会儿。变色龙会说：“天、天在转……”'],
+      ['用力甩出去', '书签精灵落地要晕一会儿。变色龙多半吓得当场变了颜色'],
       ['双击它', '演一招最拿手的'],
       ['右键点它，手机上长按', '打开菜单。点“叫过来”，它就过来；点“技能”，挑一招看它演。手机上想摸它，点“摸摸”'],
     ]
   : [
       ['Tap it once', 'It turns to look at you'],
       ['Rub the pointer back and forth over it', 'It thinks you’re petting it. The Bookmark Sprite sometimes says, “Hehe, you’ll crease my edges.”'],
-      ['Poke it four or five times, one by one', 'It loses patience. The chameleon says, “D-don’t look at me, I’m the background.”'],
+      ['Poke it four or five times, not too fast', 'It loses patience. The chameleon says, “D-don’t look at me, I’m the background.”'],
       ['Hold it and drag', 'It goes along with you. Let go and it drops to somewhere it can stand'],
-      ['Fling it', 'It lands dizzy for a moment. The chameleon says, “The sky is spinning...”'],
+      ['Fling it', 'The Bookmark Sprite lands dizzy for a moment. The chameleon usually takes fright and changes colour'],
       ['Double-click it', 'It does its best trick'],
       ['Right-click it, or press and hold on a phone', 'Its menu opens. “Come here” calls it over, and “Skills” lets you pick a trick. To pet it on a phone, choose “Pet”'],
     ];
@@ -62,13 +62,13 @@ const calm = zh
       {zh ? (
         <>
           <p>图书馆来的小助手，纸片做的，头上别着回形针。做事认真，偶尔有点得意。</p>
-          <p>你读完一节，它跑来<Trick lang={lang} id="stamp" after="：">盖个章</Trick>“啪！已读。”你上次读到哪儿，它<Trick lang={lang} id="fold-corner">折个角</Trick>帮你认着。要去的地方太远，它有时把自己<Trick lang={lang} id="paper-plane">折成纸飞机</Trick>飞过去。</p>
+          <p>你读完一节，双击它，它就在末尾<Trick lang={lang} id="stamp" after="：">盖个章</Trick>“啪！已读。”你上次读到哪儿，它<Trick lang={lang} id="fold-corner">折个角</Trick>帮你认着。要去的地方太远，它有时把自己<Trick lang={lang} id="paper-plane">折成纸飞机</Trick>飞过去。</p>
           <p>天黑以后它越来越困，找张卡片把自己插进去：“这页先夹着，我眯一会儿。”</p>
         </>
       ) : (
         <>
           <p>A little library helper cut from paper, with a paper clip on its head. It takes its work seriously and is now and then a bit proud of it.</p>
-          <p>When you finish a section, it runs over and <Trick lang={lang} id="stamp" after=":">stamps it</Trick> “Stamp! Read.” It <Trick lang={lang} id="fold-corner">folds a corner</Trick> to mark where you stopped. When it has far to go, it sometimes <Trick lang={lang} id="paper-plane">folds itself into a plane</Trick> and flies.</p>
+          <p>When you finish a section, double-click it and it <Trick lang={lang} id="stamp" after=":">stamps the page</Trick> “Stamp! Read.” It <Trick lang={lang} id="fold-corner">folds a corner</Trick> to mark where you stopped. When it has far to go, it sometimes <Trick lang={lang} id="paper-plane">folds itself into a plane</Trick> and flies.</p>
           <p>After dark it gets sleepier and sleepier, then tucks itself into a card: “Holding this page. Quick nap.”</p>
         </>
       )}
@@ -120,14 +120,14 @@ const calm = zh
       <h3>{zh ? '找不到它了？' : 'Can’t find it?'}</h3>
       {zh ? (
         <>
-          <p><b>养在浏览器里的：</b>叫一次只管这一页，刷新或者点开别的网页，要再叫一次。想让它一直跟着你，打开小窗里的“在所有网站出现”。</p>
+          <p><b>养在浏览器里的：</b>叫一次只管这一页，刷新或者点开别的网页，要再叫一次。想让它一直跟着你，点工具栏上的 Pawge 图标，在弹出的小窗里打开“在所有网站出现”。</p>
           <p><b>养在网站上的：</b>同一个网站开了几页，它只待在其中一页。你切过去，它会跟来。</p>
           <p>再看看眼前的卡片：变色龙睡着以后，会慢慢变成卡片的颜色。</p>
         </>
       ) : (
         <>
-          <p><b>In your browser:</b> calling it covers just this page. Reload, or open another page, and you need to call it again. To have it follow you everywhere, turn on “Show up on every site” in the toolbar popup.</p>
-          <p><b>On a website:</b> with several tabs of the same site open, it lives in one of them. Switch tabs and it comes along.</p>
+          <p><b>If you use the extension:</b> it comes only to the page you call it to. Reload, or open another page, and you need to call it again. To have it follow you everywhere, turn on “Show up on every site” in the toolbar popup.</p>
+          <p><b>If a website keeps it:</b> with several tabs of the same site open, it lives in one of them. Switch tabs and it comes along.</p>
           <p>Then look closely at the cards. Asleep, the chameleon slowly turns the colour of the one it’s on.</p>
         </>
       )}
@@ -141,7 +141,7 @@ const calm = zh
         </>
       ) : (
         <>
-          <p>It remembers how often you pet it and play with it. In your browser it’s one memory for every site. On websites, each site has its own.</p>
+          <p>Pet it and play with it, and it remembers how close you two are. With the extension it’s one memory for every site. When websites keep the pet, each site has its own.</p>
           <p>The memory stays in this browser. To take it with you, open Memory in the menu, choose “Export”, then “Import” it on the new computer. Keep both pets? Do it once for each. To start over, choose “Reset”.</p>
           <p>To let it go, remove Pawge on your browser’s extensions page. Its memory goes with it, so export first if you want to keep it.</p>
         </>

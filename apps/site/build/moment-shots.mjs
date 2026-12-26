@@ -2,9 +2,9 @@
 /* global document, window, Element -- what runs inside the photographed page */
 /**
  * The two pictures on the home page, of the real Bookmark Sprite on a real page: it folds a corner where you stopped
- * reading, and covers its eyes while you type a password. Nothing is staged with a skill button: the script leaves the
- * tab and comes back, or focuses the password field, and waits for the pet. Run by hand after the pet's art or lines
- * change:
+ * reading, and covers its eyes while you type a password. Nothing is staged with a skill button: the script tells the
+ * page its tab was hidden and then shown again (it does not really switch tabs), or types in the password field, and
+ * waits for the pet. Run by hand after the pet's art or lines change:
  *
  *   pnpm --filter @pawge/sdk build && node apps/site/build/moment-shots.mjs [--sheet <dir>]
  *

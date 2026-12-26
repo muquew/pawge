@@ -73,5 +73,3 @@ export const UI_MESSAGES = UI;
 export const REPO_URL = 'https://github.com/muquew/pawge';
 /** 宠物创作的文章留在仓库里，不在官网上 */
 export const guideUrl = (lang: Lang): string => `${REPO_URL}/blob/next/docs/CREATE_A_PET${lang === 'zh' ? '.zh-CN' : ''}.md`;
-/** 装进网站的那一行 */
-export const SCRIPT_TAG = '<script src="https://unpkg.com/@pawge/sdk/dist/pawge.iife.js"\n        data-pets="bookmark,chameleon"\n        defer></script>';

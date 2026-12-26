@@ -86,7 +86,8 @@ a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; 
 a:hover { text-decoration-color: currentColor; }
 :focus-visible { outline: 2.5px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
 h1, h2, h3, h4 { margin: 0; color: var(--ink); font-weight: 700; text-wrap: balance; }
-p { margin: 0; text-wrap: pretty; }
+p { margin: 0; }
+p, li, td, .places label > span { text-wrap: pretty; }
 code { font-family: var(--mono); font-size: 0.88em; }
 :not(pre) > code { padding: 0.1em 0.38em; border-radius: 6px; background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); overflow-wrap: anywhere; }
 pre { margin: 0; }
@@ -269,7 +270,7 @@ details > summary { cursor: pointer; }
 .hero .line { display: block; }
 .hero-copy { display: grid; gap: 22px; justify-items: start; padding-top: 24px; }
 .hero-copy .lead { max-width: 24em; }
-:lang(zh-CN) .hero-copy .lead { max-width: 16.4em; }
+:lang(zh-CN) .hero-copy .lead { max-width: 21.6em; }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
 .hero-actions .btn { height: 58px; padding: 0 32px; font-size: 18px; }
 .hero-actions span { color: var(--ink-3); font-size: 16px; }
@@ -299,7 +300,7 @@ details > summary { cursor: pointer; }
 .moments-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px; margin-top: 24px; }
 .moments figure { margin: 0; }
 .moments img { display: block; width: 100%; border-radius: 18px; box-shadow: 0 0 0 1.5px var(--rule-2); }
-.moments figcaption { max-width: 32em; margin-top: 18px; color: var(--ink-2); font-size: 16px; }
+.moments figcaption { max-width: 32em; margin-top: 18px; color: var(--ink-2); font-size: 16px; text-wrap: balance; }
 
 /* Privacy closes the page: one plain answer, the rest folded */
 .privacy { display: grid; grid-template-columns: calc(50% - 28px) minmax(0, 1fr); gap: 56px; align-items: start; padding-top: clamp(84px, 9vw, 132px); }
@@ -430,9 +431,9 @@ details > summary { cursor: pointer; }
   #site .code code { width: max-content; }
 }
 /* A phone can't install it: say so, and leave out the download */
-@media (max-width: 760px) and (hover: none) {
+@media (hover: none) and (pointer: coarse) {
   .on-phones { display: block; margin-top: 28px; padding: 14px 18px; border-radius: 14px; background: var(--paper-2); font-size: 16px; }
-  .on-phones b { overflow-wrap: anywhere; }
+  .on-phones b { display: block; overflow-wrap: anywhere; }
   .on-computers { display: none; }
 }
 
@@ -440,16 +441,14 @@ details > summary { cursor: pointer; }
 .doc-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: clamp(32px, 5vw, 88px); padding-block: clamp(48px, 6vw, 88px) 64px; }
 .doc-side { position: sticky; top: calc(var(--header-h) + 32px); align-self: start; display: grid; gap: 32px; max-height: calc(100vh - var(--header-h) - 64px); overflow: auto; }
 .doc-side h2 { margin-bottom: 10px; color: var(--ink-3); font: 600 14px/1 var(--font-ui); }
-.doc-side ul, .doc-side ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.doc-side ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .doc-side a { display: block; padding: 7px 12px; border-radius: 10px; color: var(--ink-2); font: 550 15px/1.35 var(--font-ui); text-decoration: none; }
 .doc-side a:hover { background: var(--paper-2); color: var(--ink); }
-.doc-side a[aria-current="page"] { background: var(--paper-2); color: var(--ink); font-weight: 700; }
 .doc-mobile-nav { display: none; margin-bottom: 28px; border-radius: var(--radius); background: var(--paper-2); }
 .doc-mobile-nav summary { padding: 14px 18px; font: 650 15.5px/1 var(--font-ui); cursor: pointer; }
 .doc-mobile-nav ul { margin: 0; padding: 0 10px 12px; list-style: none; }
 .doc-mobile-nav li { margin: 0; }
 .doc-mobile-nav a { display: block; padding: 8px; color: var(--ink); text-decoration: none; }
-.doc-mobile-nav a[aria-current="page"] { font-weight: 700; }
 @media (max-width: 960px) {
   .doc-layout { grid-template-columns: minmax(0, 1fr); }
   .doc-side { display: none; }
@@ -548,6 +547,15 @@ details > summary { cursor: pointer; }
 .lost .says { padding: 10px 16px; border-radius: 14px; background: var(--paper-2); font-size: 16px; }
 .lost .says span { display: block; color: var(--ink-3); font-size: 14px; }
 .lost div { margin-top: 28px; }
+
+/* ───────── high contrast (Windows) ───────── */
+/* Shadows and backgrounds are dropped there: draw the choices, which one is chosen, and the line under what can be pressed */
+@media (forced-colors: active) {
+  .btn, .places label > span, .tabs span, .places label > span::before { border: 1px solid; }
+  :is(.places, .tabs) input:checked + span { outline: 3px solid Highlight; outline-offset: -3px; }
+  .places input:checked + span::before { border: 6px solid Highlight; }
+  .trick:not(:disabled) { text-decoration: underline; }
+}
 
 /* ───────── motion ───────── */
 @media (prefers-reduced-motion: no-preference) {

@@ -30,7 +30,7 @@ export const OPTIONS: ReadonlyArray<RefRow> = [
   { name: 'muted', type: 'boolean', def: 'true', text: { zh: '默认静音；站长可显式开启，访客也可在菜单里开启。', en: 'Muted by default; the site or the visitor (from the menu) can turn sound on.' } },
   { name: 'storage', type: "'auto' | 'indexeddb' | 'localstorage' | 'memory'", def: "'auto'", text: { zh: '记忆存放位置；首选不可用时回退并发出 `ERR_STORAGE_FALLBACK`。', en: 'Where memory is kept; falls back and reports `ERR_STORAGE_FALLBACK` if unavailable.' } },
   { name: 'storageNamespace', type: 'string', def: '—', text: { zh: '记忆键前缀的附加段，用于同源多站点各自独立的记忆。', en: 'Extra segment in memory keys, to separate memory between sites sharing an origin.' } },
-  { name: 'chrome', type: 'Partial<StageChromeProvider> | false', def: '默认浮层 / built-in', text: { zh: '替换气泡、菜单等浮层的实现；`false` 时不显示浮层。', en: 'Replace the speech bubble and menu layer; `false` hides it.' } },
+  { name: 'chrome', type: 'Partial<StageChromeProvider> | false', def: '—', text: { zh: '替换自带的气泡、菜单等浮层；`false` 时不显示浮层。', en: 'Replace the built-in speech bubble and menu layer; `false` hides it.' } },
   { name: 'privacy', type: '{ pausePerception?, disabledDomains? }', def: '—', text: { zh: '`pausePerception` 暂停感知（宠物安静栖息）；`disabledDomains` 用于多域共用配置的站群，匹配当前主机名时不挂载。', en: '`pausePerception` pauses perception (the pet rests quietly); `disabledDomains`, for site networks sharing one config, skips mounting on matching host names.' } },
   { name: 'debug', type: 'boolean', def: 'false', text: { zh: '调试模式：不认识的 `data-pawge-*` 属性会告警。', en: 'Debug mode: warns about unknown `data-pawge-*` attributes.' } },
 ];

@@ -62,11 +62,11 @@ export const PRIVACY_LIST: ReadonlyArray<Group> = [
       },
       {
         zh: '你改过的设置：活跃度、效果、静音、显不显示技能名。养在浏览器里的，还记着你选了哪几只、哪种画风。',
-        en: 'The settings you changed: liveliness, effects, mute and skill names. In your browser, also which pets and which art style you chose.',
+        en: 'The settings you changed: liveliness, effects, mute and skill names. With the extension, also which pets and which art style you chose.',
       },
       {
         zh: '养在浏览器里的，记着你亲手给哪些网站定过规矩：只有域名和你的选择。你去过哪些网站，它不记。',
-        en: 'In your browser, the sites you set a rule for yourself: only the domain and your choice. It keeps no record of the sites you visit.',
+        en: 'With the extension, the sites you set a rule for yourself: only the domain and your choice. It keeps no record of the sites you visit.',
       },
       {
         zh: '在这个官网上切换过语言，会记住你选的是中文还是英文。',

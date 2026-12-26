@@ -51,7 +51,11 @@ function showStage(target: Element | null): boolean {
   const r = fits ? s : (target ?? stage).getBoundingClientRect();
   // A pixel to spare: scrolling stops at whole pixels, and a leftover fraction made every later press wait for a scroll
   if (r.top >= top - 1 && r.bottom <= bottom + 1) return false;
-  const by = !fits ? (r.top + r.bottom) / 2 - (top + bottom) / 2 : r.top < top ? r.top - top : r.bottom - bottom;
+  let by = !fits ? (r.top + r.bottom) / 2 - (top + bottom) / 2 : r.top < top ? r.top - top : r.bottom - bottom;
+  // Beside the text it sticks: once it has, scrolling on only takes the text away
+  const box = stage.parentElement && getComputedStyle(stage.parentElement);
+  if (box?.position === 'sticky') by = Math.min(by, Math.max(0, s.top - parseFloat(box.top)));
+  if (Math.abs(by) < 1) return false;
   window.scrollBy({ top: by, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   return true;
 }

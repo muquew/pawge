@@ -47,7 +47,7 @@ const browsers = zh
         cta: '下载 Safari 版',
         need: '需要 macOS 上的 Safari 26 或更新的版本',
         steps: ['把下载的压缩包解压。', '打开 Safari 的“设置 → 高级”，勾上“显示网页开发者功能”。', '到“设置 → 开发者”，点添加临时扩展的按钮（Add Temporary Extension…），选解压出来的 `pawge-extension-safari` 文件夹。'],
-        note: 'Safari 16.4 到 18 没有这个按钮：要装 Xcode，在终端运行 `xcrun safari-web-extension-converter 路径 --macos-only`，再运行它生成的工程。',
+        note: 'Safari 16.4 到 18 没有这个按钮：要装 Xcode，在终端运行 `xcrun safari-web-extension-converter 路径 --macos-only`，再运行它生成的工程。它没有签名，要先让 Safari 放行：17 和 18 在“设置 → 开发者”里勾上“允许未签名的扩展”，16 在“开发”菜单里选这一项。然后到“设置 → 扩展”里勾上 Pawge。每次退出 Safari，都要重新放行一次。',
       },
     ]
   : [
@@ -71,7 +71,7 @@ const browsers = zh
         cta: 'Download for Safari',
         need: 'Safari 26 or later on macOS',
         steps: ['Unzip the download.', 'In Safari, open Settings → Advanced and turn on “Show features for web developers”.', 'In Settings → Developer, click “Add Temporary Extension…” and pick the unzipped `pawge-extension-safari` folder.'],
-        note: 'Safari 16.4 to 18 has no such button: install Xcode, run `xcrun safari-web-extension-converter path --macos-only` in Terminal, then run the project it creates.',
+        note: 'Safari 16.4 to 18 has no such button: install Xcode, run `xcrun safari-web-extension-converter path --macos-only` in Terminal, then run the project it creates. It is unsigned, so Safari has to allow that first: tick “Allow unsigned extensions” in Settings → Developer (Safari 17 and 18), or choose it in the Develop menu (Safari 16). Then turn Pawge on in Settings → Extensions. You need to allow it again each time you quit Safari.',
       },
     ];
 
@@ -132,16 +132,16 @@ const questions = zh
   ? [
       ['会弄坏我的网页吗？', '不会。它有时折一下页角，变色龙有时卷走标题里的一个字，都是做做样子，过会儿就恢复原样。你写的内容，它一个字也不改。'],
       ['会拖慢网站吗？', '访客要多下载约 250KB，两只都在里面。它闲着的时候很省力，访客切到别的标签页，它就完全停下。'],
-      ['会偷看我的访客吗？', '访客在输入框里打的字，它从不读。有人问起来，把下面这一段发给他。'],
-      ['怎么有的标签页里没有它？', '它一次只待在一页。想每页都有，写上 `data-presence="independent"`。'],
-      ['哪天不想养了呢？', '删掉那行代码就行，网页还是原来的样子。'],
+      ['会偷看我的访客吗？', '访客在输入框里打的字，它从不读。有人问起来，把这个链接发给他：'],
+      ['怎么有的标签页里没有它？', '它一次只待在一页。想每页都有，一行代码的写上 `data-presence="independent"`，别的写法用选项 `presenceMode: \'independent\'`。'],
+      ['哪天不想养了呢？', '删掉你加的代码就行，网页还是原来的样子。'],
     ]
   : [
       ['Can it break my page?', 'No. It may fold the corner of a card, and the chameleon may snatch a letter out of a heading, but that is only for show and goes back a moment later. It never changes a word you wrote.'],
       ['Will it slow my site down?', 'Visitors download about 250 KB more, with both pets in it. It uses very little when idle and stops completely when they switch to another tab.'],
-      ['Will it spy on my visitors?', 'It never reads what they type into fields. If someone asks, send them this.'],
-      ['Why is it missing from some tabs?', 'It lives in one tab at a time. To have it in every tab, add `data-presence="independent"`.'],
-      ['What if I change my mind?', 'Delete the line. Your page is as it was.'],
+      ['Will it spy on my visitors?', 'It never reads what they type into fields. If someone asks, send them this link:'],
+      ['Why is it missing from some tabs?', 'It lives in one tab at a time. To have it in every tab, add `data-presence="independent"` to the one-line code, or set the option `presenceMode: \'independent\'`.'],
+      ['What if I change my mind?', 'Delete the code you added. Your page is as it was.'],
     ];
 const seesHref = href(lang, '#privacy');
 ---
@@ -153,7 +153,7 @@ const seesHref = href(lang, '#privacy');
     </fieldset>
 
     <div class="panel" id="browser" data-for="browser">
-      <p class="on-phones">{zh ? <>手机装不了，回头用电脑打开这个网址再装：<b data-here></b></> : <>It can’t be installed on a phone. Open this address on a computer: <b data-here></b></>}</p>
+      <p class="on-phones">{zh ? '手机和平板装不了，回头用电脑打开这一页再装。' : 'It can’t be installed on a phone or tablet. Open this page on a computer to install it.'}<b data-here></b></p>
       <div class="on-computers">
         <div class="first">
           <div class="aside">
@@ -190,7 +190,7 @@ const seesHref = href(lang, '#privacy');
               <>
                 <p>Open any web page, click the Pawge icon in the toolbar, and in the little window that opens click “Bring it here”. No icon in Chrome, Edge or Firefox? Click the puzzle button and pin it.</p>
                 <p>The Bookmark Sprite comes first. Want the chameleon? Tick it in the same window.</p>
-                <p>Calling it covers just this page. Reload, or open another page, and you call it again. To have it follow you everywhere, turn on “Show up on every site”.</p>
+                <p>It comes only to the page you call it to. Reload, or open another page, and you need to call it again. To have it follow you everywhere, turn on “Show up on every site”.</p>
                 <p>Your browser will say it can read and change data on web pages, because it has to be inside a page to stand on it. It doesn’t read what you type and sends nothing over the internet. <a href={seesHref}>{t(lang, 'cta.sees')}</a></p>
               </>
             )}
@@ -221,7 +221,7 @@ const seesHref = href(lang, '#privacy');
     </div>
 
     <div class="panel" id="site" data-for="site">
-      {!SDK_PUBLISHED && <p class="not-yet">{zh ? '现在还用不了：Pawge 的 npm 包还没发布，这些代码要等发布以后才有效。' : 'Not working yet: Pawge isn’t on npm so far, and this code only works once it is.'}</p>}
+      {!SDK_PUBLISHED && <p class="not-yet">{zh ? '现在还用不了：Pawge 的 npm 包还没发布，这些代码要等发布以后才有效。' : 'This doesn’t work yet: Pawge isn’t on npm, and this code needs it to be.'}</p>}
       <div class="first">
         <div class="aside">
           <p>{zh ? '它自己挑张卡片站上去，不出声。访客头一回见到它，它会教人家怎么打开菜单。用手机的也能跟它玩。' : 'It picks a card and stands on it, silently. The first time visitors meet it, it shows them how to open its menu. People on phones can play with it too.'}</p>
@@ -242,17 +242,17 @@ const seesHref = href(lang, '#privacy');
       <div class="halves">
         <section class="install-text" aria-labelledby="tweak-title">
           <h2 id="tweak-title">{zh ? '想改一点' : 'Small changes'}</h2>
-          <p>{zh ? <>前三样写在你贴的那行代码里：<code>data-pets</code> 本来就有，改引号里的字；另外两样加在 <code>defer</code> 前面，空一格。后两样写在网页的某一块上。</> : <>The first three go in the line you pasted: <code>data-pets</code> is already there, so change what’s in the quotes, and put the other two before <code>defer</code> with a space between. The last two go on any part of your page.</>}</p>
+          <p>{zh ? <>用一行代码的，前三样写在你贴的那行里：<code>data-pets</code> 本来就有，改引号里的字；另外两样加在 <code>defer</code> 前面，空一格。后两样写在网页的某一块上。</> : <>With the one-line code, the first three go in the line you pasted: <code>data-pets</code> is already there, so change what’s in the quotes, and put the other two before <code>defer</code> with a space between. The last two go on any part of your page.</>}</p>
           <table class="pairs">
             <thead class="visually-hidden"><tr><th scope="col">{zh ? '你想' : 'You want'}</th><th scope="col">{zh ? '这样写' : 'Write this'}</th></tr></thead>
             <tbody>{tweaks.map(([want = '', how = '']) => <tr><th scope="row">{want}</th><td><Inline text={how} /></td></tr>)}</tbody>
           </table>
-          <p>{zh ? <>其余的查<a href={href(lang, 'docs/reference/')}>配置参考</a>。</> : <>Everything else is in the <a href={href(lang, 'docs/reference/')}>reference</a>.</>}</p>
+          <p>{zh ? <>用 npm 的，大小和表演写成 <code>scale: 0.8</code>、<code>skillFrequency: 'rare'</code>，放进 <code>createPawge</code> 的选项里；用 React、Vue、Svelte 的，放进 <code>options</code>。其余的查<a href={href(lang, 'docs/reference/')}>配置参考</a>。</> : <>With npm, size and tricks are <code>scale: 0.8</code> and <code>skillFrequency: 'rare'</code> in the options you pass to <code>createPawge</code>. In React, Vue and Svelte, put them in <code>options</code>. Everything else is in the <a href={href(lang, 'docs/reference/')}>reference</a>.</>}</p>
         </section>
         <section class="install-text" aria-labelledby="faq-title">
-          <h2 id="faq-title">{zh ? '你可能还想问' : 'You may also ask'}</h2>
+          <h2 id="faq-title">{zh ? '你可能还想问' : 'Other questions'}</h2>
           <div class="faq">
-            {questions.map(([q = '', a = ''], i) => <details><summary>{q}</summary><p><Inline text={a} />{i === 2 && <a href={seesHref}>{t(lang, 'cta.sees')}</a>}</p></details>)}
+            {questions.map(([q = '', a = ''], i) => <details><summary>{q}</summary><p><Inline text={a} />{i === 2 && <>{zh ? '' : ' '}<a href={seesHref}>{t(lang, 'cta.sees')}</a></>}</p></details>)}
           </div>
         </section>
       </div>

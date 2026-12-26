@@ -4,6 +4,8 @@ Start from the scaffold, write the character spec, assemble a body and skills fr
 
 ## Start from the scaffold
 
+`create-pawge-pet` is not on npm yet, so the first line below fails for now. Until it is published, clone [the repository](https://github.com/muquew/pawge), run `pnpm install` and `pnpm build` in it, then `node tools/create-pawge-pet/index.mjs pets/my-pet` and `pnpm install`, and run `pnpm studio` in `pets/my-pet`.
+
 ```sh
 pnpm create pawge-pet my-pet
 cd my-pet

@@ -11,7 +11,7 @@ import { defaultClientConditions, defaultServerConditions } from 'vite';
  */
 /**
  * 代码块与表格（display:block + overflow-x:auto）可能横向滚动：构建完成后给每个 <pre> / <table> 加 tabindex="0"，键盘用户才能滚动它
- * （WCAG 2.1.1，axe scrollable-region-focusable）。Markdown 由 Astro 默认处理器渲染，这里统一后处理产物。
+ * （WCAG 2.1.1，axe scrollable-region-focusable）；两列的小表 .pairs 从不滚动，加了只会多出没用的停靠点。Markdown 由 Astro 默认处理器渲染，这里统一后处理产物。
  * @returns {import('astro').AstroIntegration}
  */
 function focusablePre() {
@@ -24,7 +24,7 @@ function focusablePre() {
           if (!rel.endsWith('.html')) continue;
           const file = join(root, rel);
           const html = await readFile(file, 'utf8');
-          const next = html.replace(/<(pre|table)(?![^>]*\btabindex=)(?=[\s>])/g, '<$1 tabindex="0"');
+          const next = html.replace(/<(pre|table)(?![^>]*(?:\btabindex=|class="pairs"))(?=[\s>])/g, '<$1 tabindex="0"');
           if (next !== html) await writeFile(file, next);
         }
       },
@@ -41,7 +41,7 @@ if (!BASE.startsWith('/') || !BASE.endsWith('/')) throw new Error(`PAWGE_SITE_BA
 
 /**
  * 站内链接与资源在源码里按根路径书写（/zh/、/images/…）。部署在子路径时，构建完成后给 HTML 属性与 CSS url() 里的
- * 根路径加上前缀；Astro 自己产出的 /assets/ 已带前缀，跳过。
+ * 根路径加上前缀（srcset 只写一个地址）；Astro 自己产出的 /assets/ 已带前缀，跳过。
  * @param {string} base
  * @returns {import('astro').AstroIntegration}
  */
@@ -59,7 +59,10 @@ function rebase(base) {
           const file = join(root, rel);
           if (rel.endsWith('.html')) {
             const html = await readFile(file, 'utf8');
-            const next = html.replace(/(\s(?:href|src|poster|action)=)(["'])([^"']*)\2/g, (_, attr, q, url) => `${attr}${q}${fix(url)}${q}`);
+            const next = html.replace(/(\s(?:href|src|srcset|poster|action)=)(["'])([^"']*)\2/g, (_, attr, q, url) => `${attr}${q}${fix(url)}${q}`);
+            // 漏了哪个属性，部署在子路径上就是 404，而在根路径上测不出来
+            const missed = next.match(/\s[\w-]+=(["'])\/(?!\/)[^"']*\1/g)?.filter((a) => !a.includes(base));
+            if (missed && missed.length > 0) throw new Error(`${rel} 里还有没加前缀的地址：${missed.join(' ')}`);
             if (next !== html) await writeFile(file, next);
           } else if (rel.endsWith('.css')) {
             const css = await readFile(file, 'utf8');

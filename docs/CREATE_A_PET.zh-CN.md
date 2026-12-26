@@ -4,6 +4,8 @@
 
 ## 用脚手架起步
 
+`create-pawge-pet` 还没发布到 npm，下面第一行现在会报错。发布之前，先把[仓库](https://github.com/muquew/pawge)克隆下来，在里面运行 `pnpm install` 和 `pnpm build`，再运行 `node tools/create-pawge-pet/index.mjs pets/my-pet` 和 `pnpm install`，然后到 `pets/my-pet` 里运行 `pnpm studio`。
+
 ```sh
 pnpm create pawge-pet my-pet
 cd my-pet

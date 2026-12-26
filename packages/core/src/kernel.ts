@@ -63,7 +63,7 @@ const HINT_BUBBLE_MS = 6000;
 const BUBBLE_REACH_X = 220;
 const BUBBLE_REACH_Y = 90;
 const BUBBLE_CONTROL_MAX_PX = 80;
-/** 窄于此宽度（CSS px）视为手机：引导改用短句、停留更短 */
+/** 窄于此宽度（CSS px）：引导停留更短，气泡也按窄的估 */
 const HINT_NARROW_PX = 600;
 /** 从瞄准到按下，手大约慢这么久；这段时间里走开的宠物，右键仍算点中 */
 const AIM_LAG_MS = 350;
@@ -172,6 +172,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   #rt: Runtime | null = null;
   /** 本页是否已经弹过首次引导（跨槽位，只弹一次） */
   #hintShown = false;
+  /** 访客在这一页打开过菜单 */
+  #menuOpened = false;
   /** 最近一句可省的话是谁、什么时候说的 */
   #lastSaid: { readonly slotId: string; readonly text: string; readonly at: number } | null = null;
   #mounting: Promise<void> | null = null;
@@ -1291,6 +1293,10 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     return this.#viewport as PetWorld['viewport'];
   }
 
+  menuOpened(): boolean {
+    return this.#menuOpened;
+  }
+
   prefs(): PetWorld['prefs'] {
     const edgeOnly = this.#config.appPages === 'edge' && this.#appLike;
     const freq = this.#effectiveFrequency();
@@ -1528,6 +1534,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     const slot = slotId === null || !this.#primary ? null : this.#slots.get(slotId) ?? null;
     // 菜单都打开了，“右键点我”就不用再说；正说着的收起来，不挡着菜单
     this.#hintShown = true;
+    this.#menuOpened = true;
     for (const s of this.#slots.values()) {
       if (s.hintPending) {
         s.hintPending = false;

@@ -18,6 +18,8 @@ export interface FakeWorldOptions {
   readonly reducedMotion?: boolean | undefined;
   /** 主要靠手指点（手机、平板） */
   readonly touch?: boolean | undefined;
+  /** 访客打开过菜单 */
+  readonly menuOpened?: boolean | undefined;
   readonly locale?: string | undefined;
   readonly messages?: Readonly<Record<string, string>> | undefined;
   readonly peers?: ReadonlyArray<PetPeerInfo> | undefined;
@@ -96,6 +98,7 @@ export function createFakeWorld(opts: FakeWorldOptions = {}): FakeWorld {
     get prefs() {
       return prefs;
     },
+    menuOpened: opts.menuOpened,
     get safety() {
       return safety;
     },

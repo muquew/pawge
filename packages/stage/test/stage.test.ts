@@ -484,6 +484,27 @@ describe('穿透输入管线（蓝图 3.3）', () => {
     s.stage.dispose();
   });
 
+  it('拎着时底下的元素被网页删掉，抬手那一下没人听见：下一根手指照样归网页', () => {
+    const s = makeStage({}, (x) => (x > 100 ? 'slot-0' : null));
+    const under = document.body.appendChild(document.createElement('div'));
+    const touch = (type: string, x: number, target: Element, down: boolean): void => {
+      const t = { clientX: x, clientY: 10, identifier: 0, target } as unknown as Touch;
+      target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: down ? [t] : [], changedTouches: [t] }));
+    };
+    touch('touchstart', 200, under, true);
+    under.remove();
+    touch('touchend', 200, under, false);
+    const heard: string[] = [];
+    const onHost = (e: Event): void => void heard.push(e.type);
+    for (const type of ['touchstart', 'touchmove', 'touchend']) document.body.addEventListener(type, onHost);
+    touch('touchstart', 10, document.body, true);
+    touch('touchmove', 20, document.body, true);
+    touch('touchend', 20, document.body, false);
+    for (const type of ['touchstart', 'touchmove', 'touchend']) document.body.removeEventListener(type, onHost);
+    expect(heard).toEqual(['touchstart', 'touchmove', 'touchend']);
+    s.stage.dispose();
+  });
+
   it('两根手指是要放大网页：不拦，拎着的宠物也放下', () => {
     const s = makeStage({}, (x) => (x > 100 ? 'slot-0' : null));
     const at = (identifier: number, x: number): Touch => ({ clientX: x, clientY: 10, identifier, target: document.body }) as unknown as Touch;
@@ -816,6 +837,30 @@ describe('DefaultChrome 气泡连短链接也让开', () => {
 });
 
 describe('DefaultChrome 键盘与焦点（蓝图 3.5）', () => {
+  it('窗口矮、菜单自己在滚：方向键走到哪一条，哪一条就滚进来，绕回第一条也是', () => {
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const chrome = new DefaultChrome();
+    chrome.mount(layer);
+    chrome.openContextMenu(10, 10, Array.from({ length: 12 }, (_, i) => ({ id: `i${String(i)}`, label: `第 ${String(i)} 条`, onSelect: () => undefined })), 'light', 'keyboard');
+    const menu = layer.querySelector<HTMLElement>('[role="menu"]');
+    if (!menu) throw new Error('菜单没打开');
+    // 这里不排版：给它一个只露得下三条的高度
+    const [ROW, SHOWN] = [32, 100];
+    Object.defineProperty(menu, 'clientHeight', { value: SHOWN });
+    const items = [...menu.querySelectorAll<HTMLElement>('.pawge-menuitem')];
+    items.forEach((item, i) => Object.defineProperties(item, { offsetTop: { value: 6 + i * ROW }, offsetHeight: { value: ROW } }));
+    for (let i = 1; i <= 12; i++) {
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      const top = items[i % 12]?.offsetTop ?? NaN;
+      expect(document.activeElement).toBe(items[i % 12]);
+      expect(menu.scrollTop, `第 ${String(i % 12)} 条`).toBeLessThanOrEqual(top);
+      expect(menu.scrollTop + SHOWN, `第 ${String(i % 12)} 条`).toBeGreaterThanOrEqual(top + ROW);
+    }
+    chrome.dispose();
+    layer.remove();
+  });
+
   it('键盘打开时焦点在第一条，方向键遍历，Esc 关闭并把焦点还给打开前的元素', () => {
     const layer = document.createElement('div');
     document.body.append(layer);

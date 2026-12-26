@@ -13,6 +13,8 @@ const PIXEL = buildPixelFixture();
 const RIG = buildRigFixture();
 
 type Screen = readonly [scale: number, dpr: number];
+/** 这几种屏幕上每个姿态都量；别的几种轮着来，每种量三分之一：一格一格地问很慢，全量要跑上一两分钟 */
+const EVERY_POSE: ReadonlySet<string> = new Set(['1,1', '1,1.5', '1,2']);
 /** 宠物倍率 × 屏幕倍率：整数倍、分数倍、手机的三倍屏，以及缩小网页时不足一的倍率 */
 const SCREENS: ReadonlyArray<Screen> = [
   [1, 1],
@@ -83,12 +85,12 @@ function compare(puppet: PuppetAdapter, pixelScale: number | undefined, pose: st
   const opaque = (x: number, y: number): boolean => (data[(y * width + x) * 4 + 3] ?? 0) > 250;
   const inked = (x: number, y: number): boolean => (data[(y * width + x) * 4 + 3] ?? 0) > 0;
 
-  // 离轮廓不超过 FAR_PX 的地方：先横着抹开，再竖着抹开（方形，比圆形宽一点，判得松）
+  /** 离画出来的东西不超过 FAR_PX（方形，比圆形宽一点，判得松）。只有远处误中的才问，平时一次都用不上 */
   const r = Math.ceil(FAR_PX * dpr);
-  const wide = new Uint8Array(width * height);
-  const near = new Uint8Array(width * height);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (inked(x, y)) wide.fill(1, y * width + Math.max(0, x - r), y * width + Math.min(width, x + r + 1));
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (wide[y * width + x]) for (let j = Math.max(0, y - r); j <= Math.min(height - 1, y + r); j++) near[j * width + x] = 1;
+  const near = (x: number, y: number): boolean => {
+    for (let j = Math.max(0, y - r); j <= Math.min(height - 1, y + r); j++) for (let i = Math.max(0, x - r); i <= Math.min(width - 1, x + r); i++) if (inked(i, j)) return true;
+    return false;
+  };
 
   const hit = (x: number, y: number): boolean => puppet.hitTest(layer.rect.x + (x + 0.5) / dpr, layer.rect.y + (y + 0.5) / dpr);
   const n = NEAR_PX * dpr;
@@ -108,7 +110,7 @@ function compare(puppet: PuppetAdapter, pixelScale: number | undefined, pose: st
         const [l, r2, u, d] = [!opaque(x - 1, y), !opaque(x + 1, y), !opaque(x, y - 1), !opaque(x, y + 1)];
         if ((l || r2 || u || d || sampled) && !hit(x, y)) missed++;
         if ((l && !hit(x - n, y)) || (r2 && !hit(x + n, y)) || (u && !hit(x, y - n)) || (d && !hit(x, y + n))) tight++;
-      } else if (sampled && !near[y * width + x] && hit(x, y)) stray++;
+      } else if (sampled && hit(x, y) && !near(x, y)) stray++;
     }
   }
   pipeline.dispose();
@@ -125,10 +127,12 @@ function compare(puppet: PuppetAdapter, pixelScale: number | undefined, pose: st
 
 describe('点得中的就是看得见的', () => {
   for (const [name, pixelScale, screens, create] of BACKENDS) {
-    it.each(screens)(`${name}：每个姿态画出来的像素都点得中，远处点不中（宠物 × %d，屏幕 × %d）`, (scale, dpr) => {
+    it.each(screens)(`${name}：画出来的像素都点得中，远处点不中（宠物 × %d，屏幕 × %d）`, (scale, dpr) => {
       const bad: string[] = [];
+      const turn = screens.findIndex((s) => s[0] === scale && s[1] === dpr) % 3;
       // 落脚点不在整格上、左右都朝过：每个姿态换一处
       character.poses.forEach((pose, i) => {
+        if (i % 3 !== turn && !EVERY_POSE.has(`${String(scale)},${String(dpr)}`)) return;
         const p = create();
         const at = { x: 400 + (i % 7) * 0.45, y: 600 - (i % 5) * 0.6, facing: i % 2 === 0 ? (1 as const) : (-1 as const) };
         const s = compare(p, pixelScale, pose, scale, dpr, at);

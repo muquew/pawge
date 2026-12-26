@@ -396,6 +396,15 @@ test.describe('键盘', () => {
     await expect(page.locator('.skip')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(main).toBeFocused();
+    // 往回也走得出去
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('.site-header a:visible').last()).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(main.locator('a').first()).toBeFocused();
+    // 再用一次“跳到正文”，地址里已经有 #main，照样管用
+    await page.locator('.skip').focus();
+    await page.keyboard.press('Enter');
+    await expect(main).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(main.locator('a').first()).toBeFocused();
     // 刚跳进来，和早就在读了，都一样
@@ -416,6 +425,23 @@ test.describe('键盘', () => {
         return at !== null && at !== document.body && at.closest('main') !== null && (p.compareDocumentPosition(at) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
       });
       expect(after, fresh ? '跳进来以后点' : '直接点').toBe(true);
+    }
+  });
+
+  test('手机菜单弹在最上面，宠物挡不住它；还挂在页头那个按钮底下', async ({ page }) => {
+    for (const [width, height] of [[390, 664], [750, 340]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/zh/');
+      const nav = page.locator('.mobile-nav');
+      await page.locator('.mobile-menu summary').click();
+      await expect.poll(() => nav.evaluate((e) => e.matches(':popover-open'))).toBe(true);
+      const [box, button] = [await nav.boundingBox(), await page.locator('.mobile-menu').boundingBox()];
+      if (!box || !button) throw new Error('菜单没打开');
+      expect(Math.abs(box.x + box.width - button.x - button.width)).toBeLessThan(1);
+      expect(box.y - button.y - button.height).toBeGreaterThanOrEqual(0);
+      expect(box.y - button.y - button.height).toBeLessThan(12);
+      await page.keyboard.press('Escape');
+      await expect.poll(() => nav.evaluate((e) => e.matches(':popover-open'))).toBe(false);
     }
   });
 
@@ -455,8 +481,7 @@ test.describe('键盘', () => {
           // Firefox 里能滚的盒子自己也算一站
           if (i === 0 && (await menu.locator('.mobile-nav').evaluate((e) => e === document.activeElement))) await page.keyboard.press('Tab');
           await expect(links.nth(i), size).toBeFocused();
-          // 只差几个像素，Firefox 就不再滚：字是整个露着的
-          await expect(links.nth(i), size).toBeInViewport({ ratio: 0.8 });
+          await expect(links.nth(i), size).toBeInViewport({ ratio: 0.98 });
         }
         expect(await page.evaluate(() => scrollY), size).toBe(0);
         // 滚轮在菜单里滚到了头，网页也不接着滚。Playwright 给 Firefox 的滚轮不走合成器，那条路不认 overscroll-behavior，只核对样式
@@ -520,17 +545,19 @@ test('配置参考的目录比窗口长：读到哪一节，那一条就在目�
 });
 
 test('打印：页头不跟着每一页，深底白字都换成白底深字，折着的答案都打开', async ({ page }) => {
-  /** 字有多亮：0 黑，1 白 */
-  const light = (sel: string): Promise<number[]> =>
-    page.locator(sel).evaluateAll((all) =>
+  /** 字（或它身后那一块，画在白纸上）有多亮：0 黑，1 白 */
+  const light = (sel: string, what: 'color' | 'backgroundColor' = 'color'): Promise<number[]> =>
+    page.locator(sel).evaluateAll((all, prop) =>
       all.filter((e) => e.getClientRects().length > 0).map((e) => {
         const at = document.createElement('canvas').getContext('2d');
         if (!at) throw new Error('没有画布');
-        at.fillStyle = getComputedStyle(e).color;
-        at.fillRect(0, 0, 1, 1);
+        for (const ink of ['#fff', getComputedStyle(e)[prop]]) {
+          at.fillStyle = ink;
+          at.fillRect(0, 0, 1, 1);
+        }
         const [r = 0, g = 0, b = 0] = at.getImageData(0, 0, 1, 1).data;
         return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-      }),
+      }), what,
     );
   // 平时开着深色模式的人，纸也是白的
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -548,6 +575,8 @@ test('打印：页头不跟着每一页，深底白字都换成白底深字，�
       const all = await light(sel);
       expect(all.length, path).toBeGreaterThan(0);
       expect(Math.max(...all), `${path} ${colorScheme}`).toBeLessThan(0.3);
+      // 句子里的代码也不能黑字印在黑底上
+      expect(Math.min(1, ...await light(':not(pre) > code, .sp-card', 'backgroundColor')), `${path} ${colorScheme} 底色`).toBeGreaterThan(0.8);
     }
     await page.goto('/zh/');
     // 答案占着地方才算打开了；旧一点的浏览器没有 ::details-content，折着的还是折着
@@ -614,6 +643,19 @@ test('地址里带着选项：直接翻到那一份，翻到里面那层也行',
   });
   await expect(page.locator('#site')).toBeVisible();
   await expect(page.locator('#browser')).toBeHidden();
+});
+
+test('小手机上选养在哪儿：选中的那份在窗口外面，就滚上来露个头；电脑上本来就看得见，不动', async ({ page }) => {
+  for (const [width, height, moves] of [[375, 553, true], [1366, 650, false]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/zh/install/');
+    // 不用 locator.click()：宠物正好从卡片前面落下来时，它会自己滚一滚网页再点
+    await page.locator('.places input[value="site"]').evaluate((e) => e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })));
+    await expect.poll(() => page.locator('#site').evaluate((e) => innerHeight - e.getBoundingClientRect().top)).toBeGreaterThan(140);
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(() => scrollY > 0)).toBe(moves);
+    await expect(page.locator('.places label').last()).toBeInViewport({ ratio: 0.5 });
+  }
 });
 
 test('旧地址都带到新页面，不是打不开的页面', async ({ page, request }) => {
@@ -1106,9 +1148,45 @@ test('宠物页：告示一张一张翻，翻到哪张网页都一样长；箭�
   // 链接到哪只就翻到哪只，从网页最上面看起
   await page.goto('/zh/');
   const last = OFFICIAL_PET_NAMES.at(-1) ?? '';
-  await page.goto(`/zh/pets/#${last}`);
-  await expect(top).toHaveValue(last);
-  await expect(page.locator('h1')).toBeInViewport();
+  for (const [width, height] of [[1366, 650], [768, 1024], [390, 664]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/zh/');
+    await page.goto(`/zh/pets/#${last}`);
+    await expect(top).toHaveValue(last);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => scrollY), `${String(width)}×${String(height)}`).toBe(0);
+  }
+});
+
+test('去“怎么养”：上面那条黑的整个藏在页头后面，不露一截', async ({ page }) => {
+  for (const lang of LANGS) {
+    for (const [width, height] of [[1366, 650], [1024, 487], [390, 664]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/${lang}/pets/`);
+      await page.locator('main a[href$="#care"]').first().click();
+      await expect
+        .poll(() => page.evaluate(() => {
+          // 连同它 8px 的影子
+          const strip = (document.querySelector('.tear > .take')?.getBoundingClientRect().bottom ?? Infinity) + 8;
+          return strip <= (document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0);
+        }), { message: `${lang} ${String(width)}×${String(height)}` })
+        .toBe(true);
+    }
+  }
+});
+
+test('平板竖着：还没贴上来的图等在自己的位置下面，不压着标题', async ({ page }) => {
+  for (const [path, width, height] of [['/en/', 768, 1024], ['/zh/', 810, 1080], ['/en/', 810, 1010]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(path);
+    await page.waitForTimeout(1200);
+    const over = await page.evaluate(() => {
+      const words = [...document.querySelectorAll('.moments .phrase')].map((e) => e.getBoundingClientRect());
+      const shots = [...document.querySelectorAll('.moment')].map((e) => e.getBoundingClientRect());
+      return words.some((w) => shots.some((s) => w.left < s.right && s.left < w.right && w.top < s.bottom && s.top < w.bottom));
+    });
+    expect(over, `${path} ${String(width)}×${String(height)}`).toBe(false);
+  }
 });
 
 test('宠物页：窗口多宽，图都不踩字、名字不断开；翻到哪张，箭头都不动，网页都一样长', async ({ page }) => {
@@ -1463,7 +1541,9 @@ test('窄窗口里页头的菜单开着，点一下宠物：菜单收起来，�
         async () => {
           await menu.evaluate((e: HTMLDetailsElement) => (e.open = true));
           const pet = await petPoint(page);
-          if (!pet) return null;
+          // 菜单在宠物前面：走到它底下的，点到的是菜单
+          const nav = await menu.locator('.mobile-nav').boundingBox();
+          if (!pet || (nav && pet.x >= nav.x && pet.y <= nav.y + nav.height)) return null;
           const onPet = page.evaluate(() => new Promise<boolean>((done) => {
             // 点在宠物身上的，网页自己收不到
             const seen = (): void => { done(false); };

@@ -477,6 +477,20 @@ describe('组装后的书签精灵', () => {
     });
   });
 
+  it('访客已经打开过菜单：照样招呼，不再教“右键点我”', async () => {
+    await withSeededRandom(9, async () => {
+      const pet = createBookmark();
+      const platforms = defaultPlatforms(1280, 800).filter((q) => q.id !== entityId('heading'));
+      const fw = createFakeWorld({ menuOpened: true, snapshot: createSnapshot({ viewport: { width: 1280, height: 800 }, platforms }) });
+      await pet.mount(fw.world);
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 30 });
+      const keys = fw.bubbles.flatMap((b) => (b !== 'hide' && b.key !== undefined ? [b.key] : []));
+      expect(keys).toContain('line.hello.first');
+      expect(keys).not.toContain('line.hint.first');
+      pet.unmount();
+    });
+  });
+
   it('访客刚点了演示：演着、刚演完的几秒里不插“右键点我”', async () => {
     await withSeededRandom(9, async () => {
       const pet = createBookmark();

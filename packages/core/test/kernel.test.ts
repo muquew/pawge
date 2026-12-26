@@ -679,6 +679,15 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(hints).toHaveLength(1);
   });
 
+  it('打开过菜单：告诉每只宠物，它们自己的“右键点我”也不用说了', async () => {
+    const pets = [new ProbePet(h.log, { id: 'a' }), new ProbePet(h.log, { id: 'b' })];
+    for (const p of pets) await h.kernel.addPet(p);
+    await flushMicrotasks();
+    expect(pets.map((p) => p.world?.menuOpened)).toEqual([false, false]);
+    h.rt.stage().requestMenu('slot-1', 110, 110);
+    expect(pets.map((p) => p.world?.menuOpened)).toEqual([true, true]);
+  });
+
   it('首次见面：一来就点了个把戏，引导气泡等它演完再说', async () => {
     const pet = new ProbePet(h.log);
     await h.kernel.addPet(pet);

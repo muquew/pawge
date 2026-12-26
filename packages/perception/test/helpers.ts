@@ -103,7 +103,8 @@ export function rig(tuning?: Partial<PerceptionTuning>, speed = 1): Rig {
     async settle(ms = 300) {
       const t0 = performance.now();
       let s = p.beginFrame(t0);
-      while (performance.now() - t0 < ms) {
+      // 光看钟不够：忙的机器上一帧能卡住大半秒，时间到了，扫描却一片都没轮上。所以帧数也要够（按每帧 25 ms 算）
+      for (let frames = 0; frames < ms / 25 || performance.now() - t0 < ms; frames++) {
         await frame();
         s = p.beginFrame(performance.now());
       }

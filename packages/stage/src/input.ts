@@ -232,6 +232,8 @@ export class InputPipeline {
         this.gestures.cancel(null, this.#d.now());
         return;
       }
+      // 屏幕上只有这一根：以前的都抬起了。拎着时底下的元素被网页删掉，抬手那一下传不到这儿，编号会一直留着
+      if (e.touches.length === 1) this.#fingers.clear();
       const t0 = this.#d.now();
       const onPet = [...e.changedTouches].filter((c) => this.#d.interactive() && !this.#d.isChromeTarget(e, c.clientX, c.clientY) && !inPopover(e) && this.#d.hooks.hitTestSlots(c.clientX, c.clientY) !== null);
       if (onPet.length > 0) e.preventDefault();

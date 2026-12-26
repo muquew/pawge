@@ -5,6 +5,13 @@
 export function startMenu(): void {
   const menu = document.querySelector<HTMLDetailsElement>('.mobile-menu');
   if (!menu) return;
+  // The pets stand in front of everything on the page except what pops up: as a popover the menu is never behind one
+  const nav = menu.querySelector<HTMLElement>('.mobile-nav');
+  if (nav && 'togglePopover' in nav) {
+    nav.popover = 'manual';
+    nav.togglePopover(menu.open);
+    menu.addEventListener('toggle', () => nav.togglePopover(menu.open));
+  }
   // On the way in, and before the pets are here: a press on one of them never comes out again
   window.addEventListener('pointerdown', (e) => {
     if (menu.open && !(e.target instanceof Node && menu.contains(e.target))) menu.open = false;
@@ -16,6 +23,10 @@ export function startMenu(): void {
   // Open, it would lie over what is in focus now. No new place at all: the window lost the focus, not the menu
   menu.addEventListener('focusout', (e) => {
     if (e.relatedTarget instanceof Node && !menu.contains(e.relatedTarget)) menu.open = false;
+  });
+  // In a window lower than the menu, Firefox scrolls it only until most of the link shows
+  menu.addEventListener('focusin', (e) => {
+    if (e.target instanceof Element && e.target.closest('.mobile-nav')) e.target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !menu.open) return;

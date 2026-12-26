@@ -8,8 +8,9 @@ export function startSkip(): void {
   if (!main) return;
   const done = (): void => main.removeAttribute('tabindex');
   document.querySelector('.skip')?.addEventListener('click', () => {
+    // The browser goes to #main by itself right after this, and now it can focus it. Focused here as well, Firefox would not let
+    // Shift+Tab out of it again
     main.tabIndex = -1;
-    main.focus({ preventScroll: true });
   });
   main.addEventListener('blur', done);
   // Pressed while it still has the focus: Tab goes on from what was pressed

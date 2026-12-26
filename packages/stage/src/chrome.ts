@@ -369,7 +369,16 @@ export class DefaultChrome implements StageChromeProvider {
 
   #focusFirst(menu: HTMLElement): void {
     const first = this.#items(menu).find((i) => i.getAttribute('aria-disabled') !== 'true' && !('back' in i.dataset)) ?? this.#items(menu)[0];
-    (first ?? menu).focus({ preventScroll: true });
+    this.#focusItem(first ?? menu);
+  }
+
+  /** 用键盘走到一条：网页不跟着滚；窗口矮、菜单自己在滚的，把这一条滚进来 */
+  #focusItem(item: HTMLElement): void {
+    item.focus({ preventScroll: true });
+    const menu = item.parentElement;
+    if (!menu || !item.classList.contains('pawge-menuitem')) return;
+    const below = item.offsetTop + item.offsetHeight - menu.clientHeight;
+    menu.scrollTop = Math.max(below, Math.min(menu.scrollTop, item.offsetTop));
   }
 
   #items(menu: HTMLElement): HTMLElement[] {
@@ -583,7 +592,8 @@ export class DefaultChrome implements StageChromeProvider {
       e.preventDefault();
       e.stopPropagation();
       closeChild();
-      list[next]?.focus({ preventScroll: true });
+      const item = list[next];
+      if (item) this.#focusItem(item);
     }, { signal });
     return menu;
   }

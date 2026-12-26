@@ -584,6 +584,7 @@ export class ModularPet implements PetModule {
     this.#lastMode = mode;
     if (roaming && !this.#wasRoaming && this.#hasLine(ROAM_LEAVE_LINE)) this.#say(world, ROAM_LEAVE_LINE, 2000, true);
     this.#wasRoaming = roaming;
+    if (world.menuOpened === true) this.#hintIn = null;
     if (this.#hintIn !== null) {
       this.#hintIn -= dt;
       // 刚演完、睡着的、打着盹的先不说

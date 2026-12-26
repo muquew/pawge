@@ -628,7 +628,7 @@ details > summary { cursor: pointer; }
 .steps { display: grid; margin: 24px 0 0; padding: 0; list-style: none; border-bottom: 2px solid var(--ink); }
 .steps li { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; padding: 10px 0; border-top: 2px solid var(--ink); color: var(--ink-2); line-height: 1.65; }
 .steps .num { color: var(--ink); font-size: 44px; line-height: 1; }
-.call { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 64px; align-items: center; }
+.call { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 48px; align-items: center; }
 .call .folds { margin-top: 14px; }
 /* The popup as it opens in the browser's corner. The part the text talks about, down to “Show up on every site”; it is cut off where there is more */
 .ext-shot { position: relative; margin: 0; }

@@ -209,10 +209,10 @@ const seesHref = href(lang, '#privacy');
               </>
             ) : (
               <>
-                <p>Open any web page, click the Pawge icon in the toolbar, and in the little window that opens click “Bring it here”. No icon in Chrome, Edge or Firefox? Click the puzzle button and pin it.</p>
+                <p>Open any web page, click the Pawge icon in the toolbar, then “Bring it here” in the little window. No icon in Chrome, Edge or Firefox? Click the puzzle button and pin it.</p>
                 <p>The {OFFICIAL_PET_CARDS[first].name.en} comes first. Tick the pets you want in the same window, one or several{crowd && `, up to ${String(MAX_PETS)} on a page`}.</p>
-                <p>It comes only to the page you call it to. Reload, or open another page, and you need to call it again. To have it follow you everywhere, turn on “Show up on every site”.</p>
-                <p>When you do, your browser asks first, saying it can read and change data on web pages, because it has to be inside a page to stand on it. It doesn’t read what you type and sends nothing over the internet. <a href={seesHref}>{t(lang, 'cta.sees')}</a></p>
+                <p>It comes only to that page. Reload, or open another one, and you call it again. To have it follow you everywhere, turn on “Show up on every site”.</p>
+                <p>When you do, your browser asks first, saying it can read and change data on web pages: it has to be inside a page to stand on it. It doesn’t read what you type and sends nothing over the internet. <a href={seesHref}>{t(lang, 'cta.sees')}</a></p>
               </>
             )}
             <p><a class="text-link" href={href(lang, 'pets/#care')}>{zh ? '接下来看怎么养' : 'Next: looking after it'}</a></p>

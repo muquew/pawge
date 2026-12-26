@@ -689,9 +689,9 @@ test.describe('手机上的宠物页', () => {
     test.setTimeout(120_000);
     await page.goto('/zh/pets/');
     await expect(page.locator('html[data-tricks-ready]')).toBeAttached({ timeout: 20_000 });
-    // 手指没有鼠标可抓：那几个字只是字
+    // 手指没有鼠标可抓：说抓鼠标的那一句整个不出现
     await expect(page.locator('button.trick[data-pointer]')).toHaveCount(0);
-    await expect(page.locator('#chameleon')).toContainText('舌头跟着就伸过去');
+    await expect(page.locator('#chameleon')).not.toContainText('舌头跟着就伸过去');
     for (const button of await page.locator('button.trick').all()) {
       const target = await button.getAttribute('data-target');
       if (target === null) throw new Error('手机上能点的本事都要有目标');
@@ -1056,7 +1056,7 @@ for (const lang of LANGS) {
         await turnTo(page, pet);
         bad.push(...await page.evaluate(() => {
           const out: string[] = [];
-          const specimens = [...document.querySelectorAll('.specimen')].filter((s) => s.getClientRects().length > 0);
+          const specimens = [...document.querySelectorAll('.specimen')].filter((s) => getComputedStyle(s).visibility === 'visible');
           if (specimens.length !== 1) return [`看得见 ${String(specimens.length)} 张示例网页`];
           for (const specimen of specimens) {
             const words: { text: string; node: Node; at: DOMRect; box: DOMRect }[] = [];
@@ -1216,10 +1216,29 @@ test.describe('手机上翻告示', () => {
   });
 
   test('读到告示底下，点“看下一只”接着看：从那张的开头看起，看完最后一只回到第一只', async ({ page }) => {
+    await openStage(page);
     await page.goto('/zh/pets/');
     const more = page.getByRole('button', { name: '看下一只' });
+    // 网页一翻，宠物会从这一角掉下去，那一瞬间手指底下是宠物。人读完才点，等它们过去。看画出来的身子，不看画布：画布四周留了空
+    const clear = async (): Promise<boolean> => {
+      const at = await more.boundingBox();
+      return at !== null && page.evaluate((b) => {
+        const stage = (window as unknown as { __stage?: ShadowRoot }).__stage;
+        return ![...(stage?.querySelectorAll<HTMLCanvasElement>('.pawge-slot > canvas') ?? [])].some((c) => {
+          const r = c.getBoundingClientRect();
+          const k = c.width / r.width;
+          const [left, top] = [Math.max(b.x, r.left), Math.max(b.y, r.top)];
+          const [w, h] = [Math.floor((Math.min(b.x + b.width, r.right) - left) * k), Math.floor((Math.min(b.y + b.height, r.bottom) - top) * k)];
+          if (!(w > 0 && h > 0)) return false;
+          return c.getContext('2d')?.getImageData((left - r.left) * k, (top - r.top) * k, w, h).data.some((v, n) => n % 4 === 3 && v > 16) ?? false;
+        });
+      }, at);
+    };
     for (const pet of [...OFFICIAL_PET_NAMES.slice(1), ...OFFICIAL_PET_NAMES.slice(0, 1)]) {
       await more.scrollIntoViewIfNeeded();
+      // 连着一秒都没有宠物路过
+      let quiet = 0;
+      await expect.poll(async () => (quiet = (await clear()) ? quiet + 1 : 0), { timeout: 20_000, intervals: [200] }).toBeGreaterThan(5);
       await more.click();
       await expect(page.locator('.pager input:checked')).toHaveValue(pet);
       await expect(page.locator(`#${pet}-name`)).toBeInViewport({ ratio: 1 });

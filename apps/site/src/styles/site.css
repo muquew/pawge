@@ -221,7 +221,7 @@ button.text-link { padding: 0; border: 0; background: none; text-decoration: und
 .tabs legend { padding: 0 0 12px; font: 700 22px/1.4 var(--font-text); }
 .tabs label { position: relative; }
 .tabs input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.tabs span { display: block; padding: 10px 18px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--rule-2); color: var(--ink-2); font: 600 15px/1.3 var(--font-ui); white-space: nowrap; transition: background 0.2s, box-shadow 0.2s; }
+.tabs span { display: block; padding: 10px 18px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--ink-3); color: var(--ink-2); font: 600 15px/1.3 var(--font-ui); white-space: nowrap; transition: background 0.2s, box-shadow 0.2s; }
 .tabs label:hover span { box-shadow: inset 0 0 0 1.5px var(--ink); }
 .tabs input:focus-visible + span { outline: 2.5px solid var(--focus); outline-offset: 2px; }
 .panel + .panel { margin-top: 40px; }
@@ -573,7 +573,7 @@ details > summary { cursor: pointer; }
   .sp-title { font-size: 21px; }
   .sp-text { margin-top: 4px; font-size: 15px; }
 }
-@media (max-width: 900px) and (min-height: 601px), (max-width: 639px) {
+@media (max-width: 900px) and (min-height: 661px), (max-width: 639px) {
   /* No room for the sample page beside the poster: under it, and what turns the notices over above it, in sight from the start */
   .deck, :lang(en) .deck { --c: 1cqi; }
   .deck { grid-template: "head" auto "pager" auto "pad" auto "more" auto "proof" auto / minmax(0, 1fr); }
@@ -614,7 +614,7 @@ details > summary { cursor: pointer; }
 }
 /* A laptop zoomed in, a phone lying down: one above the other, the words and the pet that performs them were a screen or two
    apart. Side by side at any width that allows it, and both smaller: the sample page comes right after the headline */
-@media (max-height: 600px) and (min-width: 640px) {
+@media (max-height: 660px) and (min-width: 640px) {
   .deck { grid-template: "head pad" auto "proof pad" 1fr "proof pager" auto / minmax(0, 0.8fr) minmax(0, 1fr); --c: min(1cqi, max(0.52svh, 2.1px)); column-gap: clamp(22px, 3.9vw, 80px); padding-top: 8px; }
   :lang(en) .deck { --c: min(1cqi, max(0.49svh, 2.1px)); }
   .wall-head h1, :lang(en) .wall-head h1 { font-size: clamp(44px, 12svh, 72px); }
@@ -627,8 +627,8 @@ details > summary { cursor: pointer; }
   .sp-text { margin-top: 4px; font-size: 15px; }
   .sp-note { padding: 14px 18px 16px; }
 }
-@media (max-height: 600px) and (min-width: 640px) and (max-width: 900px) { .deck { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-height: 600px) and (min-width: 640px) and (max-width: 1100px) {
+@media (max-height: 660px) and (min-width: 640px) and (max-width: 900px) { .deck { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-height: 660px) and (min-width: 640px) and (max-width: 1100px) {
   .specimen { gap: 0 12px; padding: 10px 14px 14px; }
   .sp-title { font-size: 18px; }
   .sp-text { font-size: 14px; line-height: 1.5; }

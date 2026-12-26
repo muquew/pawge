@@ -5,9 +5,10 @@
 export function startMenu(): void {
   const menu = document.querySelector<HTMLDetailsElement>('.mobile-menu');
   if (!menu) return;
-  document.addEventListener('pointerdown', (e) => {
+  // On the way in, and before the pets are here: a press on one of them never comes out again
+  window.addEventListener('pointerdown', (e) => {
     if (menu.open && !(e.target instanceof Node && menu.contains(e.target))) menu.open = false;
-  });
+  }, { capture: true });
   // Privacy is further down the home page: no new page loads to put the menu away
   menu.addEventListener('click', (e) => {
     if (e.target instanceof Element && e.target.closest('a')) menu.open = false;

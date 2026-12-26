@@ -28,27 +28,26 @@ function chooseFirst(): void {
   }
 }
 
-/** One click selects all of the code (user-select: all). So does the button over it, which the keyboard can reach */
-function selectByButton(): void {
-  for (const button of document.querySelectorAll<HTMLButtonElement>('.select-all')) {
-    button.disabled = false;
-    button.addEventListener('click', () => {
-      const code = button.closest('.code')?.querySelector('pre');
+/**
+ * One click selects all of the code: the styles do that (user-select: all), and the button over it does the same for the
+ * keyboard. A second click would let go of it again, and in Firefox a double one take a single piece: so on the press, instead
+ * of what the browser does then.
+ */
+function selectWhole(): void {
+  for (const block of document.querySelectorAll('.code')) {
+    const code = block.querySelector('pre');
+    const button = block.querySelector<HTMLButtonElement>('.select-all');
+    const select = (): void => {
       if (code) getSelection()?.selectAllChildren(code);
+    };
+    code?.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      select();
     });
+    button?.addEventListener('click', select);
+    if (button) button.disabled = false;
   }
-}
-
-/** Code that runs off the side of a narrow window scrolls with the arrow keys; where all of it shows, Tab passes it by */
-function stopWhereItScrolls(): void {
-  // Also told when its panel is opened: until then it has no size
-  const sizes = new ResizeObserver((all) => {
-    for (const { target } of all) {
-      if (target.scrollWidth > target.clientWidth) target.setAttribute('tabindex', '0');
-      else target.removeAttribute('tabindex');
-    }
-  });
-  for (const code of document.querySelectorAll('.code pre')) sizes.observe(code);
 }
 
 export function startTabs(): void {
@@ -57,6 +56,5 @@ export function startTabs(): void {
   chooseFirst();
   pickFromAddress();
   window.addEventListener('hashchange', pickFromAddress);
-  selectByButton();
-  stopWhereItScrolls();
+  selectWhole();
 }

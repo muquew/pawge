@@ -419,10 +419,9 @@ test.describe('键盘', () => {
     }
   });
 
-  test('代码和表格：左右滚得动的，Tab 键停得到；滚不动的不白停一下', async ({ page }) => {
+  test('代码和表格：窗口再窄也不用左右滚，Tab 键也就不白停一下', async ({ page }) => {
     test.setTimeout(120_000);
     const wrong: string[] = [];
-    let scrolls = 0;
     for (const path of LANGS.flatMap((l) => [`/${l}/docs/reference/`, ...['script', 'npm', 'react', 'vue', 'svelte'].map((w) => `/${l}/install/#${w}`)])) {
       await page.goto('about:blank');
       await page.goto(path);
@@ -434,13 +433,10 @@ test.describe('键盘', () => {
           return [...document.querySelectorAll<HTMLElement>('pre, table')].filter((e) => e.getClientRects().length > 0).map((e) => ({ what: e.tagName, over: e.scrollWidth > e.clientWidth, stop: e.tabIndex === 0 }));
         });
         expect(found.length, path).toBeGreaterThan(0);
-        scrolls += found.filter((f) => f.over).length;
-        for (const f of found) if (f.over !== f.stop) wrong.push(`${path} ${String(width)}px ${f.what} ${f.over ? '滚得动，却停不到' : '滚不动，还停一下'}`);
+        for (const f of found) if (f.over || f.stop) wrong.push(`${path} ${String(width)}px ${f.what} ${f.over ? '要左右滚' : '滚不动，还停一下'}`);
       }
     }
     expect(wrong).toEqual([]);
-    // 手机上那一行长长的代码确实要滚，上面才不是白量
-    expect(scrolls).toBeGreaterThan(0);
   });
 
   test('矮窗口里的菜单：每一项都够得到，菜单自己滚，网页不跟着动；焦点离开就收起来', async ({ page, browserName }) => {
@@ -575,6 +571,11 @@ test('代码块：点中里面哪儿都是全选，不必点准字', async ({ pa
       await page.evaluate(() => getSelection()?.removeAllRanges());
       await block.click({ position: at });
       expect((await page.evaluate(() => getSelection()?.toString() ?? '')).trim().replace(/\s+/g, ' '), path).toBe(code.replace(/\s+/g, ' '));
+    }
+    // 再点一下、连点两下，还是整段（浏览器自己会放掉，Firefox 连点两下还只选中一小截）
+    for (const clickCount of [1, 2]) {
+      await block.click({ clickCount });
+      expect((await page.evaluate(() => getSelection()?.toString() ?? '')).trim().replace(/\s+/g, ' '), `${path} ×${String(clickCount)}`).toBe(code.replace(/\s+/g, ' '));
     }
     // 只用键盘也一样：Tab 停得到右上角那几个字，按下去就是
     const button = page.locator('.code .select-all:visible');
@@ -1429,6 +1430,35 @@ test('只用键盘也打得开宠物的菜单：Alt+M，方向键挑，Esc 收�
   await page.keyboard.press('Escape');
   await expect.poll(focused).toBe('');
   await expect(link).toBeFocused();
+});
+
+test('窄窗口里页头的菜单开着，点一下宠物：菜单收起来，不和宠物的菜单叠在一起', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 900 });
+  await openPetMenu(page);
+  await page.keyboard.press('Escape');
+  const menu = page.locator('.mobile-menu');
+  for (const button of ['left', 'right'] as const) {
+    // 宠物会走动：点着它为止（点在网页上也会收，所以认准是点在它身上的那一下）
+    await expect
+      .poll(
+        async () => {
+          await menu.evaluate((e: HTMLDetailsElement) => (e.open = true));
+          const pet = await petPoint(page);
+          if (!pet) return null;
+          const onPet = page.evaluate(() => new Promise<boolean>((done) => {
+            // 点在宠物身上的，网页自己收不到
+            const seen = (): void => { done(false); };
+            document.addEventListener('pointerdown', seen, { once: true });
+            setTimeout(() => { document.removeEventListener('pointerdown', seen); done(true); }, 300);
+          }));
+          await page.mouse.click(pet.x, pet.y, { button });
+          return (await onPet) ? menu.evaluate((e: HTMLDetailsElement) => e.open) : null;
+        },
+        { timeout: 20_000, intervals: [400] },
+      )
+      .toBe(false);
+    await page.keyboard.press('Escape');
+  }
 });
 
 test('斜着移向子菜单里的条目：路过这一层别的条目，子菜单不关、不换，点中的还是它', async ({ page }) => {

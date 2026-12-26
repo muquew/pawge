@@ -4,7 +4,7 @@
 
 | 属性 | 作用 |
 | --- | --- |
-| `data-pets` | 逗号分隔的官方宠物名：`bookmark`、`chameleon` |
+| `data-pets` | 逗号分隔的官方宠物名，如 `bookmark`。全部名字在[安装页](/zh/install/#site) |
 | `data-locale` | 界面与台词语言，缺省跟随浏览器 |
 | `data-muted` | `false` 时默认发声（默认静音） |
 | `data-scale` | 宠物缩放，0.5 – 2.0 |
@@ -42,7 +42,7 @@ Vue 监听 `@ready`，Svelte 传 `onReady`。不用框架也可以用元素：
 import { definePawgeCompanion } from '@pawge/sdk/element';
 
 definePawgeCompanion();
-// <pawge-companion pets="bookmark,chameleon" locale="zh"></pawge-companion>
+// <pawge-companion pets="bookmark" locale="zh"></pawge-companion>
 ```
 
 元素会派发 `pawge-ready` 与 `pawge-unknown-pets` 事件，`element.pawge` 返回实例。

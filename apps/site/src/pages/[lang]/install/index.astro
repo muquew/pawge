@@ -1,5 +1,6 @@
 ---
 /** 安装：先选养在哪儿，下面只露出选中那一种的装法（单选按钮配 :has()，不用脚本；链接指到某一份见 scripts/tabs.ts） */
+import { OFFICIAL_PET_CARDS, OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import Base from '../../../layouts/Base.astro';
 import Code from '../../../components/Code.astro';
 import Inline from '../../../components/Inline.astro';
@@ -10,6 +11,11 @@ export function getStaticPaths() {
 }
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
+/** 先来的那只；示例代码里写头两只，全写上去宠物一多就太挤 */
+const [first] = OFFICIAL_PET_NAMES;
+const pair = OFFICIAL_PET_NAMES.slice(0, 2);
+const names = pair.join(',');
+const allNames = OFFICIAL_PET_NAMES.map((id) => (zh ? `\`${id}\` 是${OFFICIAL_PET_CARDS[id].name.zh}` : `\`${id}\` is the ${OFFICIAL_PET_CARDS[id].name.en}`)).join(zh ? '，' : ', ');
 /** @pawge/sdk 发布到 npm 之前，网站那一份要直说现在还用不了。发布以后改成 true（测试会去核对这句话在不在） */
 const SDK_PUBLISHED = false;
 /** 小窗第一次打开的样子（build/extension-shots.mjs）：两种语言行数不同，高度也不同 */
@@ -80,49 +86,49 @@ const ways = [
     id: 'script',
     tab: zh ? '一行代码' : 'One line',
     label: 'HTML',
-    code: '<script src="https://unpkg.com/@pawge/sdk/dist/pawge.iife.js" data-pets="bookmark,chameleon" defer></script>',
+    code: `<script src="https://unpkg.com/@pawge/sdk/dist/pawge.iife.js" data-pets="${names}" defer></script>`,
     note: zh ? '复制这一行，贴在网页的 `</body>` 前面，刷新，它就来了。' : 'Copy this line, paste it just before `</body>` in your page, reload, and there it is.',
   },
   {
     id: 'npm',
     tab: 'npm',
     label: 'TypeScript',
-    code: "// npm install @pawge/sdk\nimport { createPawge } from '@pawge/sdk';\nimport { OFFICIAL_PETS } from '@pawge/sdk/pets';\n\nconst pawge = createPawge({\n  pets: [OFFICIAL_PETS.bookmark, OFFICIAL_PETS.chameleon],\n});\nawait pawge.mount();",
+    code: `// npm install @pawge/sdk\nimport { createPawge } from '@pawge/sdk';\nimport { OFFICIAL_PETS } from '@pawge/sdk/pets';\n\nconst pawge = createPawge({\n  pets: [${pair.map((id) => `OFFICIAL_PETS.${id}`).join(', ')}],\n});\nawait pawge.mount();`,
     note: zh ? '用到哪只，访客就只下载哪只。' : 'Visitors download only the pets you use.',
   },
   {
     id: 'react',
     tab: 'React',
     label: 'TSX',
-    code: "// npm install @pawge/sdk\nimport { PawgeCompanion } from '@pawge/sdk/react';\n\nexport function App() {\n  return <PawgeCompanion pets=\"bookmark,chameleon\" />;\n}",
+    code: `// npm install @pawge/sdk\nimport { PawgeCompanion } from '@pawge/sdk/react';\n\nexport function App() {\n  return <PawgeCompanion pets="${names}" />;\n}`,
     note: zh ? '需要 React 18 或更新的版本。' : 'React 18 or later.',
   },
   {
     id: 'vue',
     tab: 'Vue',
     label: 'Vue',
-    code: "<!-- npm install @pawge/sdk -->\n<script setup>\nimport { PawgeCompanion } from '@pawge/sdk/vue';\n</script>\n\n<template>\n  <PawgeCompanion pets=\"bookmark,chameleon\" />\n</template>",
+    code: `<!-- npm install @pawge/sdk -->\n<script setup>\nimport { PawgeCompanion } from '@pawge/sdk/vue';\n</script>\n\n<template>\n  <PawgeCompanion pets="${names}" />\n</template>`,
     note: zh ? '需要 Vue 3.3 或更新的版本。' : 'Vue 3.3 or later.',
   },
   {
     id: 'svelte',
     tab: 'Svelte',
     label: 'Svelte',
-    code: "<!-- npm install @pawge/sdk -->\n<script>\n  import { pawge } from '@pawge/sdk/svelte';\n</script>\n\n<div use:pawge={{ pets: 'bookmark,chameleon' }}></div>",
+    code: `<!-- npm install @pawge/sdk -->\n<script>\n  import { pawge } from '@pawge/sdk/svelte';\n</script>\n\n<div use:pawge={{ pets: '${names}' }}></div>`,
     note: zh ? 'Svelte 4 和 5 都可以。' : 'Works with Svelte 4 and 5.',
   },
 ];
 /** [你想怎样, 这样写] */
 const tweaks = zh
   ? [
-      ['只养一只', '把 `data-pets` 改成 `"bookmark"`，或者 `"chameleon"`'],
+      ['换一只，养几只', `改 \`data-pets\` 里的名字，几只就用逗号隔开。${allNames}`],
       ['大一点、小一点', '`data-scale="0.8"`，从 0.5 到 2'],
       ['让它少表演', '`data-skill-frequency="rare"`'],
       ['这块地方别让它来', '`data-pawge-avoid`'],
       ['可以站，但别动这块内容', '`data-pawge-no-fx`'],
     ]
   : [
-      ['Just one pet', 'Change `data-pets` to `"bookmark"` or `"chameleon"`'],
+      ['Other pets, more or fewer', `Change the names in \`data-pets\`, with commas between them: ${allNames}`],
       ['Bigger or smaller', '`data-scale="0.8"`, anywhere from 0.5 to 2'],
       ['Fewer tricks', '`data-skill-frequency="rare"`'],
       ['Keep it out of here', '`data-pawge-avoid`'],
@@ -130,22 +136,22 @@ const tweaks = zh
     ];
 const questions = zh
   ? [
-      ['会弄坏我的网页吗？', '不会。它有时折一下页角，变色龙有时卷走标题里的一个字，都是做做样子，过会儿就恢复原样。你写的内容，它一个字也不改。'],
-      ['会拖慢网站吗？', '访客要多下载约 250KB，两只都在里面。它闲着的时候很省力，访客切到别的标签页，它就完全停下。'],
+      ['会弄坏我的网页吗？', '不会。它折个页角、卷走一个字，都是做做样子，过会儿就恢复原样。你写的内容，它一个字也不改。'],
+      ['会拖慢网站吗？', '访客要多下载约 250KB。它闲着的时候很省力，访客切到别的标签页，它就完全停下。'],
       ['会偷看我的访客吗？', '访客在输入框里打的字，它从不读。有人问起来，把这个链接发给他：'],
       ['怎么有的标签页里没有它？', '它一次只待在一页。想每页都有，一行代码的写上 `data-presence="independent"`，别的写法用选项 `presenceMode: \'independent\'`。'],
       ['哪天不想养了呢？', '删掉你加的代码就行，网页还是原来的样子。'],
     ]
   : [
-      ['Can it break my page?', 'No. It may fold the corner of a card, and the chameleon may snatch a letter out of a heading, but that is only for show and goes back a moment later. It never changes a word you wrote.'],
-      ['Will it slow my site down?', 'Visitors download about 250 KB more, with both pets in it. It uses very little when idle and stops completely when they switch to another tab.'],
+      ['Can it break my page?', 'No. It may fold a corner or snatch a letter, but that is only for show and goes back a moment later. It never changes a word you wrote.'],
+      ['Will it slow my site down?', 'Visitors download about 250 KB more. It uses very little when idle and stops completely when they switch to another tab.'],
       ['Will it spy on my visitors?', 'It never reads what they type into fields. If someone asks, send them this link:'],
       ['Why is it missing from some tabs?', 'It lives in one tab at a time. To have it in every tab, add `data-presence="independent"` to the one-line code, or set the option `presenceMode: \'independent\'`.'],
       ['What if I change my mind?', 'Delete the code you added. Your page is as it was.'],
     ];
 const seesHref = href(lang, '#privacy');
 ---
-<Base lang={lang} path="install/" title={t(lang, 'nav.install')} description={zh ? '养在自己的浏览器里，或者养在自己的网站上，怎么装。' : 'How to keep a pet in your browser or on your own website.'} pets="bookmark" bodyClass="install">
+<Base lang={lang} path="install/" title={t(lang, 'nav.install')} description={zh ? '养在自己的浏览器里，或者养在自己的网站上，怎么装。' : 'How to keep a pet in your browser or on your own website.'} pets={first} bodyClass="install">
   <div class="container pick">
     <fieldset class="places">
       <legend class="h1">{zh ? <h1><span class="phrase">你想把它</span><span class="phrase">养在哪儿？</span></h1> : <h1>Where should it live?</h1>}</legend>
@@ -182,14 +188,14 @@ const seesHref = href(lang, '#privacy');
             {zh ? (
               <>
                 <p>随便打开一个网页，点工具栏上的 Pawge 图标，会弹出一个小窗，点里面的“叫它到这一页”。用 Chrome、Edge 或 Firefox，没看到图标，就点拼图按钮，把它固定出来。</p>
-                <p>先来的是书签精灵。想要变色龙，在小窗里把它也勾上。</p>
+                <p>先来的是{OFFICIAL_PET_CARDS[first].name.zh}。想换一只，或者多养几只，在小窗里勾。</p>
                 <p>叫一次只管这一页，刷新或者点开别的网页，要再叫一次。想让它一直跟着你，打开“在所有网站出现”。</p>
                 <p>浏览器会说它能读取和更改网页上的数据，因为它得进到网页里才能站上去。你打的字它不读，也不把任何东西发到网上。<a href={seesHref}>{t(lang, 'cta.sees')}</a></p>
               </>
             ) : (
               <>
                 <p>Open any web page, click the Pawge icon in the toolbar, and in the little window that opens click “Bring it here”. No icon in Chrome, Edge or Firefox? Click the puzzle button and pin it.</p>
-                <p>The Bookmark Sprite comes first. Want the chameleon? Tick it in the same window.</p>
+                <p>The {OFFICIAL_PET_CARDS[first].name.en} comes first. Tick the pets you want in the same window, one or several.</p>
                 <p>It comes only to the page you call it to. Reload, or open another page, and you need to call it again. To have it follow you everywhere, turn on “Show up on every site”.</p>
                 <p>Your browser will say it can read and change data on web pages, because it has to be inside a page to stand on it. It doesn’t read what you type and sends nothing over the internet. <a href={seesHref}>{t(lang, 'cta.sees')}</a></p>
               </>

@@ -18,7 +18,7 @@ const UI = {
   zh: {
     'site.tagline': '给网页养只宠物',
     'nav.label': '主导航',
-    'nav.pets': '它们俩',
+    'nav.pets': '宠物',
     'nav.install': '安装',
     'nav.reference': '配置参考',
     'nav.privacy': '隐私',
@@ -35,7 +35,7 @@ const UI = {
   en: {
     'site.tagline': 'Keep a pet on your page',
     'nav.label': 'Main navigation',
-    'nav.pets': 'The pets',
+    'nav.pets': 'Pets',
     'nav.install': 'Install',
     'nav.reference': 'Reference',
     'nav.privacy': 'Privacy',

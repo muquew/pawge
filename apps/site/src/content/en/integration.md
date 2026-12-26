@@ -4,7 +4,7 @@ On the `<script>` tag each name starts with `data-`; on a `<pawge-companion>` el
 
 | Attribute | Purpose |
 | --- | --- |
-| `data-pets` | Comma-separated official pet names: `bookmark`, `chameleon` |
+| `data-pets` | Comma-separated official pet names, such as `bookmark`. All of them are on the [install page](/en/install/#site) |
 | `data-locale` | Interface and speech language; defaults to the browser’s |
 | `data-muted` | `false` to make sounds by default (muted by default) |
 | `data-scale` | Pet scale, 0.5 – 2.0 |
@@ -42,7 +42,7 @@ Vue emits `@ready`; in Svelte pass `onReady`. Without a framework, use the eleme
 import { definePawgeCompanion } from '@pawge/sdk/element';
 
 definePawgeCompanion();
-// <pawge-companion pets="bookmark,chameleon" locale="en"></pawge-companion>
+// <pawge-companion pets="bookmark" locale="en"></pawge-companion>
 ```
 
 The element dispatches `pawge-ready` and `pawge-unknown-pets` events, and `element.pawge` returns the instance.

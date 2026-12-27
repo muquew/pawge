@@ -849,7 +849,9 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       if (!slot.live || !now) continue;
       const recent = slot.trail.filter((p) => this.#frameNow - p.t <= AIM_LAG_MS);
       if (!recent.some(({ b }) => Math.hypot(b.x + b.width / 2 - now.x - now.width / 2, b.y + b.height - now.y - now.height) > AIM_MOVED_PX)) continue;
-      if (recent.some(({ b }) => x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height)) return slot.id;
+      if (!recent.some(({ b }) => x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height)) continue;
+      // 躲到卡片后面去了：经过的是卡片后面，谁也没看见它，那儿的右键还是网页的
+      if (this.#breaker.call(slot.id, 'isBehindAt', () => slot.pet?.isBehindAt?.(x, y) ?? false) === false) return slot.id;
     }
     return null;
   }

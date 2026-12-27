@@ -134,7 +134,7 @@ for (const [label, make] of backends) {
         return (await backend.get('pawge:v1:demo:state'))?.payload;
       };
       await other.writeState({ energy: 50 });
-      const bundle = (await other.exportBundle()).replace('50', '90');
+      const bundle = (await other.exportBundle()).replace('"energy":50', '"energy":90');
       expect(await leave(() => other.clear())).toBeNull();
       expect(await leave(() => other.importBundle(bundle))).toEqual({ energy: 90 });
       expect(await leave(() => Promise.resolve())).toEqual({ energy: 2 });

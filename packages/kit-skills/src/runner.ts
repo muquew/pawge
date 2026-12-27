@@ -100,7 +100,7 @@ interface Run {
   readonly targetId: EntityId | null;
   readonly tier: EffectTier;
   /** 起手之前的间隔记录：没演成时还回去 */
-  readonly before: { readonly auto: number; readonly reaction: number };
+  readonly before: { readonly auto: number; readonly reaction: number; readonly event: number };
   stage: string;
   /** 技能自己说过“正走过去”、还没进到下一步 */
   approaching: boolean;
@@ -121,8 +121,13 @@ interface Run {
   /** 该开演了、人却还在画面外：先等它回来（秒），看得见了再从这儿接着演。null 表示没在等；seen：开演后已经露过面 */
   waiting: number | null;
   seen: boolean;
-  /** 在等的是落地（该开演了、人还在半空或墙上）：一站稳就开演，不接着走 */
+  /** 在等的是落地（该开演了、人还在半空、墙上，或躲在卡片后面）：一站稳就开演，不接着走 */
   landing: boolean;
+}
+
+/** 蹲在卡片后面，只有上沿以上的那截看得见（MotionLocomotionOptions.peekOver），或者正往那儿跳：落了地就藏进去了 */
+function tuckedAway(loco: LocomotionSnapshot): boolean {
+  return loco.peekOccluderId !== null && ((loco.bodyClip ?? null) !== null || loco.stance === 'airborne');
 }
 
 interface Pending {
@@ -155,6 +160,8 @@ export class SkillRunner {
   #lastAuto = Number.NEGATIVE_INFINITY;
   /** 上一次回应访客的时刻 */
   #lastReaction = Number.NEGATIVE_INFINITY;
+  /** 上一次答访客做的一件事（SkillDefinition.answersEvent） */
+  #lastEvent = Number.NEGATIVE_INFINITY;
   /** 上一次自己起意却没演成的时刻 */
   #lastMiss = Number.NEGATIVE_INFINITY;
   readonly #firstAutoSec: number;
@@ -267,7 +274,7 @@ export class SkillRunner {
     // “关”的间隔是无穷大，从没演过也是负无穷：两个无穷大一比就放行了头一次，所以单独问
     const open = freq !== 'off' && this.#t >= this.#firstAutoSec && this.#t - this.#lastUserEnd >= AUTO_AFTER_USER_SEC && this.#t - this.#lastMiss >= AUTO_RETRY_SEC;
     const habitOk = this.#t - this.#lastAuto >= minAutoIntervalSec(freq);
-    const reactionOk = this.#t - this.#lastAuto >= Math.min(REACTION_AFTER_AUTO_SEC, minAutoIntervalSec(freq)) && this.#t - this.#lastReaction >= minReactionIntervalSec(freq);
+    const reactionOk = (def: SkillDefinition): boolean => this.#t - this.#lastAuto >= Math.min(REACTION_AFTER_AUTO_SEC, minAutoIntervalSec(freq)) && this.#t - (def.answersEvent === true ? this.#lastEvent : this.#lastReaction) >= minReactionIntervalSec(freq);
     const out: SkillReadiness[] = [];
     for (const def of this.#skills) {
       if (def.meta.trigger === 'user') continue;
@@ -285,7 +292,7 @@ export class SkillRunner {
         best.score > 0 &&
         quietReason(snapshot, world.safety, best.targetId) === null &&
         (!needsDom || world.domSandbox.sessionAvailable('auto'));
-      out.push({ meta: def.meta, ready: able && habitOk, bestTargetId: best.targetId, score: best.score, answers: able && best.score >= REACTION_SCORE && reactionOk });
+      out.push({ meta: def.meta, ready: able && habitOk, bestTargetId: best.targetId, score: best.score, answers: able && best.score >= REACTION_SCORE && reactionOk(def) });
     }
     return out;
   }
@@ -401,13 +408,14 @@ export class SkillRunner {
     const tier = allowedTierFor({ maxTier: def.meta.maxTier, policy: world.domSandbox.policy, reducedMotion: world.viewport.reducedMotion, safety: world.safety, verbs: def.verbs, platform });
     const controller = new AbortController();
     const run: Run = {
-      def, controller, origin, targetId, tier, before: { auto: this.#lastAuto, reaction: this.#lastReaction }, stage: 'approach', approaching: false,
+      def, controller, origin, targetId, tier, before: { auto: this.#lastAuto, reaction: this.#lastReaction, event: this.#lastEvent }, stage: 'approach', approaching: false,
       layers: new Set(), decals: [], pose: null, palette: null,
       waiters: [], arrivals: [], markers: [], settled: false, tornDown: false, abortedAt: null, world, waiting: null, seen: false, landing: false,
     };
     this.#run = run;
     if (origin === 'auto') this.#lastAuto = this.#t;
     if (reaction) this.#lastReaction = this.#t;
+    if (reaction && def.answersEvent === true) this.#lastEvent = this.#t;
     controller.signal.addEventListener('abort', () => this.#settleWaiters(run), { once: true });
     const ctx = this.#context(run, world, platform);
     // 技能名气泡（访客在菜单里打开了才有）只在它自己起手时顶一下，告诉访客它在干什么。访客点的，点的人知道是什么（页面上也报了），
@@ -449,9 +457,12 @@ export class SkillRunner {
         const at = this.#loco.getState();
         if (stage !== 'approach' && !run.seen && at.offscreenDurationSec > 0) run.waiting ??= 0;
         else if (starting) {
-          // 开演了，人还在路上（走过去的时间用完了，或者被点名时正往别处去）：走着的就地站住；半空、墙上的等落了地
+          // 开演了，人还在路上（走过去的时间用完了，或者被点名时正往别处去）：走着的就地站住；半空、墙上的等落了地；
+          // 躲在卡片后面的先出来：不然只看得见半个头在演，或者摆着架势滑上来
           this.#stopWalking();
-          if (at.stance === 'airborne' || (at.stance === 'climbing' && at.inTransit)) {
+          const hiding = tuckedAway(at);
+          if (hiding) this.#loco.exitPeek();
+          if (hiding || at.stance === 'airborne' || (at.stance === 'climbing' && at.inTransit)) {
             run.waiting ??= 0;
             run.landing = true;
           }
@@ -534,6 +545,7 @@ export class SkillRunner {
     if (run.origin === 'auto' && run.approaching) {
       this.#lastAuto = run.before.auto;
       this.#lastReaction = run.before.reaction;
+      this.#lastEvent = run.before.event;
       this.#lastMiss = this.#t;
     }
     this.#onLifecycle?.(run.def.meta.id, stage);
@@ -654,7 +666,7 @@ export class SkillRunner {
       if (run.stage !== 'approach' && loco.offscreenDurationSec === 0) run.seen = true;
       return false;
     }
-    if (loco.offscreenDurationSec === 0 && loco.stance === 'grounded' && (run.landing || !loco.inTransit)) {
+    if (loco.offscreenDurationSec === 0 && loco.stance === 'grounded' && !tuckedAway(loco) && (run.landing || !loco.inTransit)) {
       if (run.landing) this.#stopWalking();
       run.landing = false;
       run.waiting = null;

@@ -15,6 +15,7 @@ const BODY_PX = 64;
 export interface SimBlock {
   /** 文档坐标；fixed 的是视口坐标 */
   readonly rect: Rect2D;
+  /** over.lines（一行行的字）和 rect 用同一种坐标，跟着一起滚 */
   readonly over?: Partial<Platform>;
   readonly fixed?: boolean;
   /** 在哪个内层滚动区里：rect 仍是文档坐标，按那个滚动区还没滚动时的位置算 */
@@ -97,6 +98,7 @@ export class SimPage {
   snapshot(base: PageSnapshot, nowMs: number): PageSnapshot {
     const near = this.height * NEAR_VIEWPORTS;
     const shown = (r: Rect2D): boolean => r.y < this.height + near && r.y + r.height > -near;
+    const cards: Array<PageSnapshot['occluders'][number]> = [];
     const platforms: Platform[] = [
       platform('ground', { x: 0, y: this.height, width: this.width, height: 0 }, { semantic: 'edge', material: 'ground', climbLeft: false, climbRight: false, isFixed: true, domCapabilities: { canComposite: false, canClip: false, canLiftGlyph: false, liftRegion: null } }),
     ];
@@ -107,7 +109,10 @@ export class SimPage {
       if (!full || !rect || !shown(rect)) continue;
       // 吸顶页头、底部条盖着的，顶边滚出了滚动区的：那一截不能站
       const hidden = (b.fixed !== true && ((this.header > 0 && rect.y < this.header) || (this.footer > 0 && rect.y > this.height - this.footer))) || rect.y > full.y + 0.5;
-      platforms.push(platform(id, rect, { ...b.over, isFixed: b.fixed === true, scrollParentId: b.inside === undefined ? null : entityId(b.inside), ...(hidden ? { walkableSegments: [] } : {}) }));
+      const lines = b.over?.lines?.map((l) => ({ ...l, x: l.x + full.x - b.rect.x, y: l.y + full.y - b.rect.y }));
+      platforms.push(platform(id, rect, { ...b.over, ...(lines ? { lines } : {}), isFixed: b.fixed === true, scrollParentId: b.inside === undefined ? null : entityId(b.inside), ...(hidden ? { walkableSegments: [] } : {}) }));
+      // 有底色的卡片能躲到后面去探头；标题、按钮、插图不能
+      if (b.over?.semantic === undefined && b.fixed !== true) cards.push({ id: entityId(id), scrollParentId: b.inside === undefined ? null : entityId(b.inside), rect, borderRadius: 8, zOrder: 0, alwaysFront: false });
     }
     const bars = [
       ...(this.header > 0 ? [{ id: 'header', rect: { x: 0, y: 0, width: this.width, height: this.header } }] : []),
@@ -124,7 +129,7 @@ export class SimPage {
       frameId: base.frameId,
       timestamp: nowMs,
       scrollContainers: [...this.scrollers].map(([id, q]) => ({ id: entityId(id), parentId: null, clipRect: { ...q.rect, y: q.rect.y - this.scrollY }, scrollLeft: 0, scrollTop: q.scrollTop })),
-      occluders: bars.map(({ id, rect }) => ({ id: entityId(id), scrollParentId: null, rect, borderRadius: 0, zOrder: 10, alwaysFront: true })),
+      occluders: [...cards, ...bars.map(({ id, rect }) => ({ id: entityId(id), scrollParentId: null, rect, borderRadius: 0, zOrder: 10, alwaysFront: true }))],
       signals: { msSinceScroll: nowMs - this.#scrolledAt, ...this.signals },
     });
     return made;
@@ -197,6 +202,8 @@ export interface SimStageOptions {
   readonly pets: ReadonlyArray<() => PetModule>;
   readonly localHour?: number;
   readonly fps?: number;
+  /** 站长把宠物放大了几倍（SDK 的 scale），默认 1 */
+  readonly scale?: number;
 }
 
 /** 把几只宠物放到同一张假网页上，互相看得见，一帧一帧地走 */
@@ -204,7 +211,9 @@ export async function createSimStage(opts: SimStageOptions): Promise<SimStage> {
   const { page } = opts;
   const fps = opts.fps ?? 30;
   const made = opts.pets.map((create, i) => {
-    const fw = createFakeWorld({ slotId: `slot-${String(i)}`, snapshot: page.snapshot(createSnapshot({ width: page.width, height: page.height }), 0), localHour: opts.localHour ?? 14 });
+    const fw = createFakeWorld({ slotId: `slot-${String(i)}`, snapshot: page.snapshot(createSnapshot({ width: page.width, height: page.height }), 0), localHour: opts.localHour ?? 14, scale: opts.scale });
+    // 网页写明了一行行字在哪儿的，把戏也量得到
+    if ([...page.blocks.values()].some((b) => b.over?.lines)) Object.assign(fw.world.domSandbox, { textLines: (id: EntityId) => fw.snapshot.platforms.find((p) => p.id === id)?.lines ?? [] });
     return { pet: create(), fw, frames: [] as SimFrame[], bubblesSeen: 0, told: false };
   });
   let time = 0;

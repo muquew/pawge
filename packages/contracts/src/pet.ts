@@ -213,6 +213,8 @@ export interface PetModule {
   getInspectState?(): PetInspectState;
   /** 命中检测须同时覆盖躯体与技能前景道具（createModularPet 自动合并 SkillRenderLayer.hitTestProp） */
   hitTest(x: number, y: number): boolean;
+  /** 这一点是不是在一张正挡着它的卡片上（可选；它躲在卡片后面偷看，或者正往那儿跳）：是的话，那儿的右键归网页，哪怕它刚从那儿经过 */
+  isBehindAt?(x: number, y: number): boolean;
   getBounds?(): Rect2D | null;
   /**
    * 气泡尾巴该指向哪（视口坐标，通常是头顶）。可选；给了的话，内核会让已经弹出的气泡横向跟着头走

@@ -183,7 +183,10 @@ function cutOut(from: ReadonlyArray<readonly [number, number]>, cuts: ReadonlyAr
   return segs;
 }
 
-const headroomCache = new WeakMap<ReadonlyArray<Platform>, { h: number; hw: number; bare: PageSnapshot['bareText']; zones: PageSnapshot['avoidZones']; fronts: PageSnapshot['occluders']; vtop: number | undefined; out: Platform[] }>();
+interface Headroom { h: number; hw: number; over: boolean; bare: PageSnapshot['bareText']; zones: PageSnapshot['avoidZones']; fronts: PageSnapshot['occluders']; vtop: number | undefined; out: Platform[] }
+/** 同一帧里会按几种身段问：站着的、探头的、放大缩小过的。各留一份，别互相挤掉 */
+const HEADROOM_KEPT = 4;
+const headroomCache = new WeakMap<ReadonlyArray<Platform>, Headroom[]>();
 
 /**
  * 站上去身子会压住字、或者跨在别的卡片边上的那几截不能站（按宠物整个画出来的身体算：书签精灵连回形针比身高高三成）。
@@ -195,11 +198,12 @@ const headroomCache = new WeakMap<ReadonlyArray<Platform>, { h: number; hw: numb
  * - 头顶：离窗口顶边、吸顶页头的下沿不到一个身高的台面也不站，不然只看见两条腿、看不见脸。
  * 视口底边的地面只按字算（宠物是站在窗口下沿上），伸到窗口外面的字也算；贴在底部、总在最前的条挡着的那一截也不站。左右各让半个身宽再多 4px。
  * overBoxes：只按字算，身子跨在卡片边上也行（别处实在没有地方时）。
- * 同一份台面数组（感知没重算几何的帧）只算一次。
+ * 同一份台面数组（感知没重算几何的帧）、同样的身段只算一次。
  */
 export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWidth: number, overBoxes = false): PageSnapshot {
-  const cached = overBoxes ? undefined : headroomCache.get(snapshot.platforms);
-  if (cached?.h === bodyHeight && cached.hw === halfWidth && cached.bare === snapshot.bareText && cached.zones === snapshot.avoidZones && cached.fronts === snapshot.occluders && cached.vtop === snapshot.viewport.top) return { ...snapshot, platforms: cached.out };
+  const known = headroomCache.get(snapshot.platforms) ?? [];
+  const cached = known.find((c) => c.h === bodyHeight && c.hw === halfWidth && c.over === overBoxes && c.bare === snapshot.bareText && c.zones === snapshot.avoidZones && c.fronts === snapshot.occluders && c.vtop === snapshot.viewport.top);
+  if (cached) return { ...snapshot, platforms: cached.out };
   const words: Array<{ readonly rect: PageSnapshot['platforms'][number]['rect']; readonly of: Platform | null; readonly slack: number }> = [];
   // 透明底插图（perch=never）的框不是台面，但画出来的东西照样不能挡：和字一样让开
   for (const q of snapshot.platforms) if (isWords(q) || q.perch === 'never') for (const rect of q.lines ?? [q.rect]) words.push({ rect, of: q, slack: HEADROOM_TOP_SLACK_PX });
@@ -266,6 +270,6 @@ export function withHeadroom(snapshot: PageSnapshot, bodyHeight: number, halfWid
     if (!changed && kept.length === segs.length) return p;
     return { ...p, walkableSegments: kept };
   });
-  if (!overBoxes) headroomCache.set(snapshot.platforms, { h: bodyHeight, hw: halfWidth, bare: snapshot.bareText, zones: snapshot.avoidZones, fronts: snapshot.occluders, vtop: snapshot.viewport.top, out });
+  headroomCache.set(snapshot.platforms, [{ h: bodyHeight, hw: halfWidth, over: overBoxes, bare: snapshot.bareText, zones: snapshot.avoidZones, fronts: snapshot.occluders, vtop: snapshot.viewport.top, out }, ...known].slice(0, HEADROOM_KEPT));
   return { ...snapshot, platforms: out };
 }

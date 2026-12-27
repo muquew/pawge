@@ -89,6 +89,10 @@ export const HINT_AFTER_SKILL_SEC = 4;
 /** 大脑决策能打断正在进行的技能的最低紧急度：P0–P2（手势反馈、同伴社交、hostCue）可以，P3 的日常决策不行（蓝图 8.4、实施计划 G15） */
 export const SKILL_INTERRUPT_PRIORITY = 2;
 
+function inside(r: Rect2D, x: number, y: number): boolean {
+  return x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
+}
+
 function overlaps(a: Rect2D, b: Rect2D): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
@@ -114,6 +118,7 @@ export class ModularPet implements PetModule {
   #afootSec = 0;
   /** 刚被叫过来，还陪多久（秒）、路上还等多久；null 表示没有 */
   #company: { stay: number; wait: number } | null = null;
+  /** 还要躲在卡片后面看多久（秒）；正走过去的时候也大于 0 */
   #peekTimer = 0;
   #landTimer = 0;
   #wasAirborne = false;
@@ -299,7 +304,9 @@ export class ModularPet implements PetModule {
     this.#wasAirborne = ls.stance === 'airborne';
     this.#landTimer = Math.max(0, this.#landTimer - dt);
     if (this.#peekTimer > 0) {
-      this.#peekTimer -= dt;
+      // 躲好了才开始数，走过去的工夫不算；没走到、半路去了别处的就算了
+      if (ls.peekOccluderId !== null) this.#peekTimer -= dt;
+      else if (!ls.inTransit) this.#peekTimer = 0;
       if (this.#peekTimer <= 0) this.#loco.exitPeek();
     }
     if (this.#pose) {
@@ -446,6 +453,8 @@ export class ModularPet implements PetModule {
         if (cmd.expression !== undefined) this.#pose = { pose: 'idle', expression: cmd.expression, remaining: (cmd.durationMs ?? 2500) / 1000 };
         return true;
       case 'hostCue':
+        // 躲在卡片后面的先出来再挥手，不然只看得见半个头
+        if (ls.peekOccluderId !== null) this.#loco.exitPeek();
         this.#mind.onHostCue(cmd.cueId, cmd.targetId);
         // 大脑醒了，身子也得醒
         this.#wakeBody();
@@ -468,7 +477,8 @@ export class ModularPet implements PetModule {
     const clear = this.#loco.clearGround?.() ?? null;
     const ground = clear ?? world.getSnapshot();
     for (const stand of standsNear(ground, world.viewport.visible, at).slice(0, COME_TRIES)) {
-      if (stand.id === here.anchorPlatformId) {
+      // 躲在这张卡片后面的不算已经在上面：它得先出来。头顶上有字、站不起来的话会跳到别处去，得记着是要到这张卡片上来
+      if (stand.id === here.anchorPlatformId && here.peekOccluderId !== stand.id) {
         const r = ground.platforms.find((p) => p.id === stand.id)?.rect;
         const x = clear && r ? r.x + r.width * (stand.anchorRatio ?? 0.5) : at.x;
         if (Math.abs(x - here.x) > COME_THERE_PX * world.viewport.scale && Math.abs(x - at.x) < Math.abs(here.x - at.x)) {
@@ -539,8 +549,15 @@ export class ModularPet implements PetModule {
 
   hitTest(x: number, y: number): boolean {
     const clip = this.#ls?.bodyClip ?? null;
-    const shown = clip === null || (x >= clip.x && x <= clip.x + clip.width && y >= clip.y && y <= clip.y + clip.height);
+    // 跳进、跳出卡片后面的半路上，被卡片挡住的那截看不见，也点不着
+    const shown = clip === null ? !this.isBehindAt(x, y) : inside(clip, x, y);
     return (shown && this.#puppet?.hitTest(x, y) === true) || this.#runner.hitTestProp(x, y);
+  }
+
+  isBehindAt(x: number, y: number): boolean {
+    const card = this.#ls?.peekOccluderId ?? null;
+    const hider = card === null ? undefined : this.#world?.getSnapshot().occluders.find((o) => o.id === card);
+    return hider !== undefined && inside(hider.rect, x, y);
   }
 
   getBounds(): Rect2D | null {
@@ -753,7 +770,7 @@ export class ModularPet implements PetModule {
         break;
       }
       case 'peek':
-        if (this.#loco.enterPeek(decision.occluderId)) this.#peekTimer = decision.durationSec;
+        if (this.#hideNear(decision.occluderId, snapshot, loco)) this.#peekTimer = decision.durationSec;
         break;
       case 'castSkill':
         if (world) this.#runner.cast({ skillId: decision.skillId, targetId: decision.targetPlatformId, origin: 'auto' }, world, snapshot, loco);
@@ -763,6 +780,13 @@ export class ModularPet implements PetModule {
         this.#sleeping = true;
         break;
     }
+  }
+
+  /** 躲到这张卡片后面去；那张去不了（太远、上面紧挨着字）就换最近一张去得了的 */
+  #hideNear(occluderId: EntityId, snapshot: PageSnapshot, loco: LocomotionSnapshot): boolean {
+    const away = (r: Rect2D): number => Math.hypot(Math.max(0, r.x - loco.x, loco.x - r.x - r.width), r.y - loco.y);
+    const others = snapshot.occluders.filter((o) => !o.alwaysFront && o.id !== occluderId).sort((a, b) => away(a.rect) - away(b.rect));
+    return [occluderId, ...others.map((o) => o.id)].some((id) => this.#loco.enterPeek(id));
   }
 
   /** 外接大脑的异步规划：按节奏调用、超时或中止即放弃；结果只在下一次步进时、且技能仍就绪才采纳 */

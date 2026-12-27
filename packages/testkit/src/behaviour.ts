@@ -4,7 +4,7 @@ import type { SimFrame } from './page-sim.js';
 /** 一处说不通的举动：哪一秒开始、犯了哪条、当时什么样 */
 export interface BehaviourFault {
   readonly t: number;
-  readonly rule: 'sleeper-moved' | 'eyes-shut-moving' | 'sliding' | 'calm-in-mid-air' | 'performing-unseen' | 'teleported' | 'twitching' | 'talking-asleep' | 'asleep-again' | 'stuck' | 'off-ground';
+  readonly rule: 'sleeper-moved' | 'eyes-shut-moving' | 'sliding' | 'calm-in-mid-air' | 'performing-unseen' | 'teleported' | 'twitching' | 'talking-asleep' | 'asleep-again' | 'stuck' | 'off-ground' | 'hiding-too-long';
   readonly detail: string;
 }
 
@@ -27,6 +27,8 @@ const STUCK_SEC = 3;
 /** 站着、脚却离脚下那块的顶边这么远（像素），这么久（秒）：不是站在上面，是悬着、陷在里面 */
 const OFF_GROUND_PX = 6;
 const OFF_GROUND_SEC = 0.6;
+/** 躲在卡片后面、从边上探着头，一回最多这么久（秒）：再久就是出不来了 */
+const HIDING_SEC = 30;
 /** 演着把戏、身子在画外最多这么久（秒） */
 const UNSEEN_SEC = 1.6;
 /** 一秒挪这么多像素以上就是凭空换了位置：脚踩着东西的时候，和半空里、墙上 */
@@ -49,6 +51,7 @@ const TWITCHES = 3;
  * - asleep-again：刚醒没多久，没人哄又睡着了
  * - stuck：没在演把戏，却挂在卡片边上不动
  * - off-ground：站着，脚却不在脚下那块的顶边上（台面滚走了，它还停在原处；躲在卡片后面探头的不算）
+ * - hiding-too-long：躲到卡片后面就一直不出来
  */
 export function behaviourFaults(frames: ReadonlyArray<SimFrame>, rules: BehaviourRules = {}): BehaviourFault[] {
   const out: BehaviourFault[] = [];
@@ -56,6 +59,10 @@ export function behaviourFaults(frames: ReadonlyArray<SimFrame>, rules: Behaviou
   const starts: number[] = [];
   let sleptAt: number | null = null;
   let wokeAt = -Infinity;
+  // 蹲在卡片后面探着头：这时候捂眼、背过身，身子还蹲着；回到顶边上、离开那块才算出来了。
+  // 跳过去的半空里就出了事的（leapt），落下来也先蹲在后面
+  let ducked = false;
+  let leapt = false;
   const say = (f: SimFrame): string => `${f.pose}/${f.expression} ${f.stance}${f.skill === null ? '' : ` ${f.skill}:${String(f.skillStage)}`} @${String(f.anchor)} (${f.x.toFixed(0)}, ${f.y.toFixed(0)})`;
   // holds：这一帧犯没犯；needSec：连着犯多久才记一次
   const check = (rule: BehaviourFault['rule'], holds: boolean, needSec: number, f: SimFrame): void => {
@@ -99,7 +106,7 @@ export function behaviourFaults(frames: ReadonlyArray<SimFrame>, rules: Behaviou
     // 从画面外进来、出去，得经过画面的边：整个身子一下子出现在当中、一下子没了，也算
     const seen = f.inView && was.inView ? true : f.inView ? f.whole : was.inView && was.whole;
     // 页面一下滚过老远，把它连同脚下那块一起带出了画面，不算
-    check('teleported', !f.relaid && !(f.swept && !f.inView) && seen && f.stance !== 'dragged' && was.stance !== 'dragged' && jumped / dt > (held ? HELD_MAX_PX_SEC : FLYING_MAX_PX_SEC), 0, f);
+    check('teleported', !f.relaid && !(f.swept && !f.inView) && seen && f.stance !== 'dragged' && jumped / dt > (held ? HELD_MAX_PX_SEC : FLYING_MAX_PX_SEC), 0, f);
     if (same && WALKS.has(f.pose) && was.pose === 'idle') starts.push(f.t);
     while (starts.length > 0 && f.t - (starts[0] ?? 0) > TWITCH_SEC) starts.shift();
     if (f.stance !== 'sleeping') sleptAt = null;
@@ -107,7 +114,13 @@ export function behaviourFaults(frames: ReadonlyArray<SimFrame>, rules: Behaviou
     if (was.stance === 'sleeping' && f.stance !== 'sleeping') wokeAt = f.t;
     check('asleep-again', f.stance === 'sleeping' && was.stance !== 'sleeping' && !f.toldToSleep && f.t - wokeAt < AWAKE_SEC, 0, f);
     check('stuck', f.stance === 'climbing' && f.skill === null && Math.hypot(f.x - was.x, f.docY - was.docY) < 0.05, STUCK_SEC, f);
-    check('off-ground', f.stance === 'grounded' && f.pose !== 'peek' && f.inView && f.ground !== null && Math.abs(f.y - f.ground.y) > OFF_GROUND_PX, OFF_GROUND_SEC, f);
+    const offGround = f.stance === 'grounded' && f.ground !== null && Math.abs(f.y - f.ground.y) > OFF_GROUND_PX;
+    leapt = f.stance === 'airborne' ? leapt || f.intent === 'peek' : leapt && was.stance === 'airborne';
+    ducked = offGround && (f.pose === 'peek' || leapt || (ducked && same));
+    check('hiding-too-long', f.pose === 'peek' || ducked, HIDING_SEC, f);
+    // 蹲在卡片后面就演起来了：看得见的只有半个头，该先出来站好
+    const acting = f.skill !== null && f.skillStage !== 'approach' && f.pose !== 'peek';
+    check('off-ground', offGround && (!ducked || acting) && f.inView, OFF_GROUND_SEC, f);
     check('talking-asleep', sleptAt !== null && f.t - sleptAt > 0.5 && f.said !== null, 0, f);
     check('twitching', starts.length >= TWITCHES, 0, f);
   }

@@ -13,6 +13,7 @@ export interface TestSkillOptions {
   readonly execute?: (ctx: SkillExecutionContext) => Promise<void>;
   readonly canTarget?: SkillDefinition['canTarget'];
   readonly leavesTarget?: boolean;
+  readonly answersEvent?: boolean;
 }
 
 /** 标准测试技能：开会话 → 合成层租约 → 道具层 + 印记 → 等 durationSec → 收尾；全程尊重 signal */
@@ -26,6 +27,7 @@ export function testSkill(id: string, o: TestSkillOptions = {}): SkillDefinition
     scoreSuitability: () => ({ targetId: target === null ? null : entityId(target), score: o.score ?? 0.7 }),
     ...(o.canTarget ? { canTarget: o.canTarget } : {}),
     ...(o.leavesTarget === undefined ? {} : { leavesTarget: o.leavesTarget }),
+    ...(o.answersEvent === undefined ? {} : { answersEvent: o.answersEvent }),
     execute:
       o.execute ??
       (async (ctx) => {

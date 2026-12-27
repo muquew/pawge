@@ -1,21 +1,33 @@
 /**
- * Popup 控制台（蓝图 7.7 第 4、5 条）：宠物选择与美术方案、静音、活跃度、效果深度、在本站三选一（出现 / 这次关掉 / 一直关掉）、
- * 站点规则、记忆导出 / 导入 / 清零、诊断面板（与 getDiagnostics() 同源）。
- * 设置写进 storage.local，正在运行的标签页经 storage.onChanged 即时生效；记忆与诊断经后台转给宠物所在的标签页，
- * 宠物不在任何标签页运行时直接读写扩展存储。
+ * Popup 控制台（蓝图 7.7 第 4、5 条）。打开它的人多半只为三件事：看宠物在不在这一页（叫它来、让它出来），选哪几只，
+ * 在这个网站开还是关。只有这三样一直露着，其余收进“更多设置”。
+ *
+ * 设置写进 storage.local，正在运行的标签页经 storage.onChanged 即时生效，宠物右键菜单里的“设置”改的也是这一份；
+ * 记忆与诊断经后台转给宠物所在的标签页，宠物不在任何标签页运行时直接读写扩展存储。
  */
-import type { DomEffectsPolicy, PawgeDiagnostics, SkillFrequency } from '@pawge/contracts';
+import type { DomEffectsPolicy, PawgeDiagnostics, SkillFrequency, VisitorSettings } from '@pawge/contracts';
 import { OFFICIAL_PET_CARDS, OFFICIAL_PET_NAMES, type OfficialPetName } from '@pawge/sdk/cards';
 import { createStorage } from '@pawge/storage';
 import { extApi, type ExtApi } from '../shared/ext-api.js';
 import { popupLocale, translator, type PopupKey, type PopupLocale } from '../shared/i18n.js';
-import type { PageStatus, PopupRequest, TabCommand, TabStatusReply } from '../shared/protocol.js';
-import { normalizeHost, ruleFor, sanitizeSettings, SESSION_OFF_KEY, SETTINGS_KEY, withRule, type ExtensionSettings, type SiteRule } from '../shared/settings.js';
+import type { PopupRequest, TabCommand, TabStatusReply } from '../shared/protocol.js';
+import { normalizeHost, ownRule, ruleFor, sanitizeSettings, SESSION_OFF_KEY, sessionOffFor, SETTINGS_KEY, siteVerdict, withRule, withSessionOff, withVisitorChange, type ExtensionSettings, type SiteRule } from '../shared/settings.js';
 import { ExtensionStorageBackend } from '../shared/storage-backend.js';
+import { popupView, type PopupAction, type PopupView } from './view.js';
 
 const ALL_SITES = ['<all_urls>'];
 const FREQS: ReadonlyArray<SkillFrequency> = ['off', 'rare', 'normal', 'lively'];
 const FX: ReadonlyArray<DomEffectsPolicy> = ['full', 'composite-only', 'overlay-only', 'off'];
+/** 小窗开着时多久看一次宠物到了没有、是不是又藏起来了 */
+const POLL_MS = 500;
+/** 叫了以后等它多久：刚换过地方的要先歇 3 秒，走出别的标签页最多 2.5 秒，再加上这一页刚加载 */
+const COMING_MS = 6500;
+/** 在场的宠物会走出画面一下（网页滚走了、从边上绕一圈），这么久还没回来才改口 */
+const OUT_MS = 3000;
+/** 按钮一来一去，下面的开关会挪位置：挪动以后这么久不接受点按 */
+const SETTLE_MS = 1000;
+/** 按下以后最多等这么久再重画：点开下拉单、点右键，浏览器都不说什么时候松的手 */
+const PRESS_MS = 1000;
 
 const empty = (): Record<string, unknown> => ({});
 
@@ -34,39 +46,67 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Record<
 }
 
 /** A setting that is on or off: the words on the left, a switch on the right (a native checkbox with role="switch") */
-/** Whether the pet shows up on this site: yes, not until the browser closes, or never (a site rule) */
-type SitePresence = 'on' | 'session' | 'off';
-const SITE_PRESENCE: ReadonlyArray<SitePresence> = ['on', 'session', 'off'];
-
-function switchRow(label: string, key: string, on: boolean, change: (on: boolean) => void): HTMLElement {
+function switchRow(label: string, key: string, on: boolean, change: (on: boolean) => void, hintId?: string): HTMLElement {
   return h('label', { class: 'row switch' }, [
     h('span', { class: 'row-label' }, [label]),
-    h('input', { type: 'checkbox', role: 'switch', 'data-key': key, checked: on, onchange: (e) => {
+    h('input', { type: 'checkbox', role: 'switch', 'data-key': key, checked: on, 'aria-describedby': hintId ?? false, onchange: (e) => {
       change((e.target as HTMLInputElement).checked);
     } }),
   ]);
 }
+
+/** One of a few: the words on the left, a drop-down on the right */
+function selectRow<T extends string>(label: string, key: string, options: ReadonlyArray<readonly [value: T, label: string]>, current: T, change: (value: T) => void): HTMLElement {
+  return h('label', { class: 'row' }, [
+    h('span', { class: 'row-label' }, [label]),
+    h('select', { 'data-key': key, onchange: (e) => {
+      change((e.target as HTMLSelectElement).value as T);
+    } }, options.map(([value, text]) => h('option', { value, selected: value === current }, [text]))),
+  ]);
+}
+
+/** 关着的网站关多久：一直，或者到退出浏览器为止 */
+type SitePresence = 'on' | 'session' | 'always';
+type Fold = 'more' | 'rules' | 'memory' | 'diagnostics';
 
 interface PopupState {
   tabId: number | null;
   settings: ExtensionSettings;
   tab: TabStatusReply | null;
   allSites: boolean;
+  /** 打开小窗时还没开“在所有网站出现”：这一次就一直露在外面，免得一拨它就从眼前消失；开了以后，下回收进“更多设置” */
+  offerAllSites: boolean;
   sessionOff: ReadonlyArray<string>;
-  note: string;
+  /** 刚叫过它，正在来 */
+  coming: boolean;
+  /** 叫过，但是浏览器不让进这一页 */
+  refused: boolean;
   confirmClear: OfficialPetName | null;
-  diagnostics: PawgeDiagnostics | null | 'none';
+  diagnostics: PawgeDiagnostics | 'none' | null;
   ruleDraft: string;
-  /** Site rules, memory and diagnostics are folded away under “More” */
-  moreOpen: boolean;
+  readonly open: Set<Fold>;
 }
 
 class Popup {
   readonly #api: ExtApi;
   readonly #locale: PopupLocale;
   readonly #t: (key: PopupKey) => string;
-  readonly #root: HTMLElement;
   readonly #s: PopupState;
+  /** 三块各画各的：宠物来了、走了只重画上面两块，不打扰正在“更多设置”里填的东西 */
+  readonly #headline = h('h1', { 'data-testid': 'status', tabindex: '-1' });
+  readonly #hint = h('p', { class: 'hint' });
+  readonly #front = h('div', { class: 'front' });
+  readonly #more = h('div');
+  /** 做完一件事说一声的地方：一直是同一个元素，读屏软件才念得出后来填进去的字 */
+  readonly #memoryNote = h('p', { class: 'note', 'data-testid': 'note', role: 'status' });
+  readonly #ruleNote = h('p', { class: 'note', role: 'status' });
+  /** 上面两块现在画着的是什么、给的是哪个按钮 */
+  #drawn = '';
+  #action: PopupAction | null | undefined;
+  #comingTimer: ReturnType<typeof setTimeout> | null = null;
+  #settling: ReturnType<typeof setTimeout> | null = null;
+  #outSince: number | null = null;
+  #pressedAt = -Infinity;
 
   constructor(api: ExtApi, root: HTMLElement) {
     this.#api = api;
@@ -74,40 +114,109 @@ class Popup {
     document.documentElement.lang = locale;
     this.#locale = locale;
     this.#t = translator(locale);
-    this.#root = root;
-    this.#s = { tabId: null, settings: sanitizeSettings(null), tab: null, allSites: false, sessionOff: [], note: '', confirmClear: null, diagnostics: null, ruleDraft: '', moreOpen: false };
+    this.#s = {
+      tabId: null, settings: sanitizeSettings(null), tab: null, allSites: false, offerAllSites: false, sessionOff: [], coming: false, refused: false,
+      confirmClear: null, diagnostics: null, ruleDraft: '', open: new Set(),
+    };
+    root.replaceChildren(
+      h('header', {}, [
+        h('img', { class: 'logo', src: '../icons/icon-48.png', alt: 'Pawge', width: '36', height: '36' }),
+        h('div', { class: 'status', role: 'status' }, [this.#headline, this.#hint]),
+      ]),
+      this.#front,
+      this.#more,
+    );
   }
 
   async start(): Promise<void> {
+    const s = this.#s;
     const q = new URLSearchParams(location.search).get('tab');
     const fromQuery = q !== null && /^\d+$/.test(q) ? Number(q) : null;
-    this.#s.tabId = fromQuery ?? (await this.#api.tabs.query({ active: true, currentWindow: true }))[0]?.id ?? null;
+    s.tabId = fromQuery ?? (await this.#api.tabs.query({ active: true, currentWindow: true }))[0]?.id ?? null;
     this.#api.storage.onChanged.addListener((changes, area) => {
       if (area === 'local' && SETTINGS_KEY in changes) {
-        this.#s.settings = sanitizeSettings(changes[SETTINGS_KEY].newValue);
+        const next = sanitizeSettings(changes[SETTINGS_KEY].newValue);
+        if (JSON.stringify(next) === JSON.stringify(s.settings)) return;
+        s.settings = next;
+        this.#render();
+      } else if (area === 'session' && SESSION_OFF_KEY in changes) {
+        this.#setSessionOff(changes[SESSION_OFF_KEY].newValue);
         this.#render();
       }
     });
-    await this.#refresh();
+    const permissions = (): void => {
+      void this.#readAllSites().then(() => {
+        this.#render();
+      });
+    };
+    this.#api.permissions.onAdded.addListener(permissions);
+    this.#api.permissions.onRemoved.addListener(permissions);
+    document.addEventListener('pointerdown', () => {
+      this.#pressedAt = Date.now();
+      // 还在连点：再等一会儿
+      if (this.#settling !== null) this.#settle();
+    });
+    document.addEventListener('keydown', () => {
+      this.#pressedAt = Date.now();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'keyup', 'blur'] as const) {
+      window.addEventListener(type, () => {
+        this.#pressedAt = -Infinity;
+      });
+    }
+    const [stored, session, tab] = await Promise.all([
+      this.#api.storage.local.get(SETTINGS_KEY).catch(empty),
+      this.#api.storage.session?.get(SESSION_OFF_KEY).catch(empty) ?? empty(),
+      this.#askTab(),
+      this.#readAllSites(),
+    ]);
+    s.settings = sanitizeSettings(stored[SETTINGS_KEY]);
+    this.#setSessionOff(session[SESSION_OFF_KEY]);
+    s.offerAllSites = !s.allSites;
+    s.tab = tab;
+    this.#render();
+    setInterval(() => void this.#refresh(), POLL_MS);
   }
 
-  async #refresh(): Promise<void> {
-    const [stored, allSites, session, tab] = await Promise.all([
-      this.#api.storage.local.get(SETTINGS_KEY).catch(empty),
-      this.#api.permissions.contains({ origins: ALL_SITES }).catch(() => false),
-      this.#api.storage.session?.get(SESSION_OFF_KEY).catch(empty) ?? Promise.resolve(empty()),
-      this.#s.tabId === null ? Promise.resolve(null) : (this.#ask({ t: 'popup', op: 'tab-status', tabId: this.#s.tabId }) as Promise<TabStatusReply | null>),
-    ]);
-    this.#s.settings = sanitizeSettings(stored[SETTINGS_KEY]);
-    this.#s.allSites = allSites;
-    const so = session[SESSION_OFF_KEY];
-    this.#s.sessionOff = Array.isArray(so) ? so.filter((x): x is string => typeof x === 'string') : [];
-    this.#s.tab = tab;
-    this.#render();
+  // ———————————————— 读状态 ————————————————
+
+  #setSessionOff(raw: unknown): void {
+    this.#s.sessionOff = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
+  }
+
+  async #readAllSites(): Promise<void> {
+    this.#s.allSites = await this.#api.permissions.contains({ origins: ALL_SITES }).catch(() => false);
   }
 
   #ask(req: PopupRequest): Promise<unknown> {
     return this.#api.runtime.sendMessage(req).catch(() => null);
+  }
+
+  #askTab(): Promise<TabStatusReply | null> {
+    if (this.#s.tabId === null) return Promise.resolve(null);
+    return this.#ask({ t: 'popup', op: 'tab-status', tabId: this.#s.tabId }) as Promise<TabStatusReply | null>;
+  }
+
+  /** 宠物来了没有、藏没藏：变了才重画 */
+  async #refresh(): Promise<void> {
+    const s = this.#s;
+    const tab = await this.#askTab();
+    // 正按着什么：这时重画，那一下就落空了，下一次再说
+    if (Date.now() - this.#pressedAt < PRESS_MS) return;
+    // 页面忙得答不上话：先照上一次的说
+    if (tab?.connected && tab.page === null && s.tab?.page) return;
+    const state = tab?.page?.state;
+    if (state === 'offscreen' && s.tab?.page?.state === 'running') {
+      this.#outSince ??= Date.now();
+      if (Date.now() - this.#outSince < OUT_MS) return;
+    }
+    this.#outSince = null;
+    if (JSON.stringify(tab) === JSON.stringify(s.tab)) return;
+    const sameSite = tab?.page?.host === s.tab?.page?.host;
+    s.tab = tab;
+    if (state === 'running' || state === 'hidden' || state === 'off' || state === 'yielded') this.#arrived();
+    if (sameSite) this.#renderNow();
+    else this.#render();
   }
 
   async #command(cmd: TabCommand): Promise<{ ok: boolean; data: unknown; tabId: number | null }> {
@@ -116,223 +225,46 @@ class Popup {
     return r ?? { ok: false, data: 'no-runtime', tabId: null };
   }
 
+  get #view(): PopupView {
+    const s = this.#s;
+    return popupView({ tab: s.tab, petCount: s.settings.pets.length, coming: s.coming, refused: s.refused, siteKnown: this.#host !== null });
+  }
+
+  get #host(): string | null {
+    const host = this.#s.tab?.page?.host;
+    return host ? normalizeHost(host) : null;
+  }
+
+  // ———————————————— 改设置 ————————————————
+
   async #save(next: ExtensionSettings): Promise<void> {
     this.#s.settings = next;
+    this.#render();
     await this.#api.storage.local.set({ [SETTINGS_KEY]: next });
-    this.#render();
   }
 
-  get #page(): PageStatus | null {
-    return this.#s.tab?.page ?? null;
+  #change(change: VisitorSettings): Promise<void> {
+    return this.#save(withVisitorChange(this.#s.settings, this.#host, change));
   }
 
-  #statusText(): string {
-    const page = this.#page;
-    const tab = this.#s.tab;
-    if (!page) return this.#t(tab?.elsewhere ? 'state.elsewhere' : 'state.unavailable');
-    if (page.state === 'off') return this.#t(`state.off.${page.reason}` as PopupKey);
-    if (page.state === 'yielded') return this.#t('state.yielded');
-    if (page.state === 'running') return this.#t('state.running');
-    if (tab?.elsewhere) return this.#t('state.elsewhere');
-    return this.#t('state.idle');
+  #saveOwnRule(host: string, change: Partial<SiteRule>): Promise<void> {
+    return this.#save(withRule(this.#s.settings, { ...ownRule(this.#s.settings, host), ...change }));
   }
 
-  #render(): void {
-    const focusKey = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['key'] : undefined;
-    const t = this.#t;
+  /** 先关上新的那一种，再解开旧的：两种换来换去时宠物不会闪出来一下 */
+  async #setSite(host: string, next: SitePresence): Promise<void> {
     const s = this.#s;
-    const page = this.#page;
-    this.#root.replaceChildren(
-      h('header', {}, [
-        h('img', { class: 'logo', src: '../icons/icon-48.png', alt: '', width: '32', height: '32' }),
-        h('div', { class: 'brand' }, [
-          h('h1', {}, [t('title')]),
-          h('p', { class: 'status', 'data-testid': 'status', 'data-state': page?.state ?? 'none' }, [this.#statusText()]),
-        ]),
-      ]),
-      this.#petsSection(),
-      // Only offered when it can do something: when the pet is already here, or the site turned it off, the status says so
-      ...(s.tabId !== null && page?.state !== 'running' && page?.state !== 'off' && page?.state !== 'yielded'
-        ? [h('div', { class: 'actions' }, [h('button', { class: 'primary', 'data-key': 'summon', onclick: () => void this.#summon() }, [t('action.summon')])])]
-        : []),
-      this.#siteSection(),
-      this.#behaviorSection(),
-      h('details', { class: 'more', open: s.moreOpen, ontoggle: (e) => {
-        s.moreOpen = (e.target as HTMLDetailsElement).open;
-      } }, [
-        h('summary', { 'data-key': 'more' }, [t('section.more')]),
-        this.#rulesSection(),
-        this.#memorySection(),
-        this.#diagnosticsSection(),
-      ]),
-    );
-    if (focusKey) this.#root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focusKey)}"]`)?.focus();
-  }
-
-  #petsSection(): HTMLElement {
-    const t = this.#t;
-    const st = this.#s.settings;
-    const styled = OFFICIAL_PET_NAMES.filter((name) => OFFICIAL_PET_CARDS[name].variants.length > 1);
-    return h('section', { class: 'pets' }, [
-      h('h2', {}, [t('section.pets')]),
-      h('div', { class: 'pet-grid' }, OFFICIAL_PET_NAMES.map((name) => {
-        const card = OFFICIAL_PET_CARDS[name];
-        return h('label', { class: 'pet' }, [
-          // popup/pets/<name>.png, copied as it is by build/build.mjs; two pixels in the file to one on the screen
-          h('span', { class: 'pet-art' }, [h('img', { srcset: `./pets/${name}.png 2x`, alt: '' })]),
-          h('span', { class: 'pet-name' }, [card.name[this.#locale]]),
-          h('span', { class: 'pet-line' }, [card.line[this.#locale]]),
-          h('input', { type: 'checkbox', 'data-key': `pet-${name}`, checked: st.pets.includes(name), onchange: (e) => {
-            const checked = (e.target as HTMLInputElement).checked;
-            const pets = checked ? OFFICIAL_PET_NAMES.filter((n) => n === name || st.pets.includes(n)) : st.pets.filter((n) => n !== name);
-            void this.#save({ ...st, pets });
-          } }),
-        ]);
-      })),
-      ...styled.map((name) => {
-        const current = st.variants[name] ?? OFFICIAL_PET_CARDS[name].defaultVariant;
-        return h('div', { class: 'row' }, [
-          h('label', { for: `variant-${name}` }, [`${OFFICIAL_PET_CARDS[name].name[this.#locale]} · ${t('label.variant')}`]),
-          h('select', { id: `variant-${name}`, 'data-key': `variant-${name}`, onchange: (e) => {
-            const v = (e.target as HTMLSelectElement).value;
-            void this.#save({ ...st, variants: { ...st.variants, [name]: v } });
-          } }, OFFICIAL_PET_CARDS[name].variants.map((v) => h('option', { value: v.id, selected: v.id === current }, [v.name[this.#locale]]))),
-        ]);
-      }),
-    ]);
-  }
-
-  #behaviorSection(): HTMLElement {
-    const t = this.#t;
-    const s = this.#s;
-    const st = s.settings;
-    return h('section', {}, [
-      h('h2', {}, [t('section.behavior')]),
-      switchRow(t('label.allSites'), 'all-sites', s.allSites, (on) => void this.#setAllSites(on)),
-      switchRow(t('label.muted'), 'muted', st.muted, (on) => void this.#save({ ...st, muted: on })),
-      h('div', { class: 'row stack' }, [
-        h('span', { class: 'row-label', id: 'freq-label' }, [t('label.activity')]),
-        h('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': 'freq-label' }, FREQS.map((f) => h('label', {}, [
-          h('input', { type: 'radio', name: 'freq', value: f, 'data-key': `freq-${f}`, checked: f === st.skillFrequency, onchange: () => void this.#save({ ...st, skillFrequency: f }) }),
-          h('span', {}, [t(`freq.${f}`)]),
-        ]))),
-      ]),
-      h('div', { class: 'row' }, [
-        h('label', { class: 'row-label', for: 'fx' }, [t('label.effects')]),
-        h('select', { id: 'fx', 'data-key': 'fx', onchange: (e) => void this.#save({ ...st, domEffects: (e.target as HTMLSelectElement).value as DomEffectsPolicy }) }, FX.map((f) => h('option', { value: f, selected: f === st.domEffects }, [t(`fx.${f}`)]))),
-      ]),
-    ]);
-  }
-
-  #siteSection(): HTMLElement {
-    const t = this.#t;
-    const host = this.#page?.host ? normalizeHost(this.#page.host) : null;
-    if (host === null) return h('section', {}, [h('h2', {}, [t('section.site')]), h('p', { class: 'hint' }, [t('site.unknown')])]);
-    const st = this.#s.settings;
-    const rule: SiteRule = ruleFor(st, host) ?? { host, off: false, reduced: false, muted: false, allowAppPages: false };
-    const own: SiteRule = rule.host === host ? rule : { ...rule, host };
-    const toggle = (key: 'reduced' | 'allowAppPages', label: PopupKey): HTMLElement =>
-      switchRow(t(label), `site-${key}`, rule[key], (on) => void this.#save(withRule(st, { ...own, [key]: on })));
-    const sessionOff = this.#s.sessionOff.includes(host);
-    // Off for now and always off are one choice with three answers, not two switches that look alike
-    const presence: SitePresence = rule.off ? 'off' : sessionOff ? 'session' : 'on';
-    const choose = async (next: SitePresence): Promise<void> => {
-      if ((next === 'off') !== rule.off) await this.#save(withRule(st, { ...own, off: next === 'off' }));
-      if ((next === 'session') !== sessionOff) await this.#sessionOff(host, next === 'session');
-    };
-    const labels: Readonly<Record<SitePresence, PopupKey>> = { on: 'site.on', session: 'site.sessionOff', off: 'site.off' };
-    // One mute switch only (under Behavior): a site rule that mutes is still honoured and listed under More
-    return h('section', {}, [
-      h('h2', {}, [t('section.site'), h('span', { class: 'host' }, [host])]),
-      // The section heading already names the site, so the choice carries its name for screen readers only
-      h('div', { class: 'row stack' }, [
-        h('div', { class: 'seg three', role: 'radiogroup', 'aria-label': t('site.presence'), 'aria-describedby': 'presence-hint' }, SITE_PRESENCE.map((p) => h('label', {}, [
-          h('input', { type: 'radio', name: 'presence', value: p, 'data-key': `site-${p}`, checked: p === presence, onchange: () => void choose(p) }),
-          h('span', {}, [t(labels[p])]),
-        ]))),
-        h('p', { class: 'hint', id: 'presence-hint' }, [t('site.sessionHint')]),
-      ]),
-      toggle('reduced', 'site.reduced'),
-      toggle('allowAppPages', 'site.allowApp'),
-    ]);
-  }
-
-  #rulesSection(): HTMLElement {
-    const t = this.#t;
-    const st = this.#s.settings;
-    const describe = (r: SiteRule): string => [r.off && t('site.off'), r.reduced && t('site.reduced'), r.muted && t('site.muted'), r.allowAppPages && t('site.allowApp')].filter(Boolean).join(' · ');
-    const input = h('input', { type: 'text', 'data-key': 'rule-input', placeholder: t('rules.placeholder'), 'aria-label': t('rules.placeholder'), value: this.#s.ruleDraft });
-    const add = (): void => {
-      const host = normalizeHost(input.value);
-      if (host === null) {
-        this.#s.ruleDraft = input.value;
-        this.#note(t('rules.invalid'));
-        return;
-      }
-      this.#s.ruleDraft = '';
-      void this.#save(withRule(st, { ...(ruleFor(st, host)?.host === host ? ruleFor(st, host) : null) ?? { host, reduced: false, muted: false, allowAppPages: false }, host, off: true }));
-    };
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') add();
-    });
-    return h('section', {}, [
-      h('h2', {}, [t('section.rules')]),
-      st.siteRules.length === 0
-        ? h('p', { class: 'hint' }, [t('rules.empty')])
-        : h('ul', { class: 'rules' }, st.siteRules.map((r) => h('li', {}, [
-          h('span', {}, [`${r.host} — ${describe(r)}`]),
-          h('button', { 'data-key': `rule-remove-${r.host}`, 'aria-label': `${t('rules.remove')} ${r.host}`, onclick: () => void this.#save({ ...st, siteRules: st.siteRules.filter((x) => x.host !== r.host) }) }, [t('rules.remove')]),
-        ]))),
-      h('div', { class: 'row' }, [input, h('button', { 'data-key': 'rule-add', onclick: add }, [t('rules.add')])]),
-    ]);
-  }
-
-  #memorySection(): HTMLElement {
-    const t = this.#t;
-    return h('section', {}, [
-      h('h2', {}, [t('section.memory')]),
-      ...OFFICIAL_PET_NAMES.map((name) => {
-        const file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, 'data-key': `import-file-${name}`, onchange: (e) => {
-          const f = (e.target as HTMLInputElement).files?.[0];
-          if (f) void this.#import(name, f);
-        } });
-        return h('div', { class: 'row' }, [
-          h('label', {}, [OFFICIAL_PET_CARDS[name].name[this.#locale]]),
-          h('button', { 'data-key': `export-${name}`, onclick: () => void this.#export(name) }, [t('memory.export')]),
-          h('button', { 'data-key': `import-${name}`, onclick: () => { file.click(); } }, [t('memory.import')]),
-          file,
-          h('button', { 'data-key': `clear-${name}`, onclick: () => void this.#clear(name) }, [this.#s.confirmClear === name ? t('memory.confirmClear') : t('memory.clear')]),
-        ]);
-      }),
-      h('p', { class: 'note', 'data-testid': 'note', role: 'status' }, [this.#s.note]),
-    ]);
-  }
-
-  #diagnosticsSection(): HTMLElement {
-    const t = this.#t;
-    const d = this.#s.diagnostics;
-    return h('section', {}, [
-      h('h2', {}, [t('section.diagnostics')]),
-      h('button', { 'data-key': 'diag', onclick: () => void this.#loadDiagnostics() }, [t('diag.show')]),
-      d === 'none' ? h('p', { class: 'hint' }, [t('diag.none')]) : null,
-      d && d !== 'none'
-        ? h('pre', { 'data-testid': 'diagnostics' }, [
-          `fps ${d.fpsTier} ${String(Math.round(d.measuredFps))} · platforms ${String(d.platformCount)} · leases ${String(d.activeDomLeases)} · primary ${String(d.presencePrimary)}\n`,
-          ...d.recentEvents.slice(-30).map((e) => `${e.level} ${e.code} ${e.detail}\n`),
-        ])
-        : null,
-    ]);
-  }
-
-  #note(text: string): void {
-    this.#s.note = text;
+    if (next === 'always') await this.#saveOwnRule(host, { off: true });
+    const session = next === 'session';
+    if (session !== sessionOffFor(s.sessionOff, host)) {
+      s.sessionOff = withSessionOff(s.sessionOff, host, session);
+      await this.#ask({ t: 'popup', op: 'session-off', host, off: session });
+    }
+    if (next !== 'always' && ruleFor(s.settings, host)?.off) await this.#saveOwnRule(host, { off: false });
+    // 重新打开以后，它自己就会过来，不用再叫
+    if (next === 'on') this.#expect();
     this.#render();
-  }
-
-  async #summon(): Promise<void> {
-    if (this.#s.tabId === null) return;
-    await this.#ask({ t: 'popup', op: 'summon', tabId: this.#s.tabId });
-    setTimeout(() => void this.#refresh(), 600);
+    await this.#refresh();
   }
 
   async #setAllSites(on: boolean): Promise<void> {
@@ -342,13 +274,301 @@ class Popup {
     this.#render();
   }
 
-  async #sessionOff(host: string, off: boolean): Promise<void> {
-    await this.#ask({ t: 'popup', op: 'session-off', host, off });
-    await this.#refresh();
+  // ———————————————— 那一个黑按钮 ————————————————
+
+  #act(action: PopupAction): void {
+    const host = this.#host;
+    if (this.#s.coming || (action === 'allow' && host === null)) return;
+    this.#expect();
+    if (action === 'show') void this.#command({ c: 'show' }).then(() => this.#refresh());
+    else if (action === 'allow' && host !== null) void this.#saveOwnRule(host, { allowAppPages: true });
+    else if (action === 'summon') void this.#summon();
   }
+
+  async #summon(): Promise<void> {
+    const s = this.#s;
+    if (s.tabId === null) return;
+    const r = (await this.#ask({ t: 'popup', op: 'summon', tabId: s.tabId })) as { readonly ok: boolean; readonly injected: boolean } | null;
+    if (r?.injected && !r.ok) {
+      this.#arrived();
+      s.refused = true;
+      this.#renderNow();
+    }
+  }
+
+  /** 从现在起等它过来：按钮写着“正在过来…”，看见它了就收起来，等不到再还回来 */
+  #expect(): void {
+    this.#arrived();
+    this.#s.coming = true;
+    this.#comingTimer = setTimeout(() => {
+      this.#arrived();
+      this.#renderNow();
+    }, COMING_MS);
+    this.#renderNow();
+  }
+
+  #arrived(): void {
+    if (this.#comingTimer !== null) clearTimeout(this.#comingTimer);
+    this.#comingTimer = null;
+    this.#s.coming = false;
+  }
+
+  // ———————————————— 画 ————————————————
+
+  #render(): void {
+    this.#drawn = '';
+    this.#renderNow();
+    this.#keepFocus(this.#more, () => {
+      this.#more.replaceChildren(this.#moreSection());
+    });
+  }
+
+  /** 只画跟着宠物变的那两块 */
+  #renderNow(): void {
+    const s = this.#s;
+    const view = this.#view;
+    const set = (el: HTMLElement, text: string): void => {
+      if (el.textContent !== text) el.textContent = text;
+    };
+    set(this.#headline, this.#t(view.headline));
+    set(this.#hint, view.hint ? this.#t(view.hint) : '');
+    this.#hint.hidden = view.hint === null;
+    this.#headline.dataset['state'] = s.tab?.page?.state ?? 'none';
+    const host = view.siteSwitch ? this.#host : null;
+    // 问到的状态变了，画出来的不一定变：没变就不重画，正按着的那一下才不会落空
+    const drawn = JSON.stringify([view, host, s.coming, s.settings, s.sessionOff, s.allSites]);
+    if (drawn === this.#drawn) return;
+    this.#drawn = drawn;
+    const moved = this.#action !== undefined && this.#action !== view.action;
+    this.#action = view.action;
+    // 自己刚拨了本站开关，按钮才跟着变的：开关还在手底下，不用拦
+    const atSwitch = this.#front.querySelector('.where')?.contains(document.activeElement) === true;
+    this.#keepFocus(this.#front, () => {
+      this.#front.replaceChildren(
+        this.#petsSection(),
+        ...(view.action !== null && s.tabId !== null ? [this.#actionButton(view.action)] : []),
+        ...(host !== null || s.offerAllSites
+          ? [h('section', { class: 'where' }, [...(host !== null ? this.#siteRows(host) : []), ...(s.offerAllSites ? this.#allSitesRows() : [])])]
+          : []),
+      );
+    });
+    if (moved && !atSwitch) this.#settle();
+    else if (this.#settling !== null) this.#block(true);
+  }
+
+  /**
+   * 黑按钮做完事就收起来，本站开关正好挪到它的位置：手快连点两下的，第二下会把这个网站关掉。
+   * 所以挪动以后的一会儿，按钮和开关都不接受点按；还在连点就一直等到手停下来
+   */
+  #settle(): void {
+    if (this.#settling !== null) clearTimeout(this.#settling);
+    this.#block(true);
+    this.#settling = setTimeout(() => {
+      this.#settling = null;
+      this.#block(false);
+    }, SETTLE_MS);
+  }
+
+  #block(on: boolean): void {
+    for (const el of this.#front.querySelectorAll<HTMLElement>('.primary, .where')) el.inert = on;
+  }
+
+  #keepFocus(part: HTMLElement, draw: () => void): void {
+    const active = document.activeElement;
+    const key = active instanceof HTMLElement && part.contains(active) ? active.dataset['key'] : undefined;
+    const caret = active instanceof HTMLInputElement && active.type === 'text' ? ([active.selectionStart, active.selectionEnd] as const) : null;
+    const keys = [...part.querySelectorAll<HTMLElement>('[data-key]')].map((el) => el.dataset['key'] ?? '');
+    draw();
+    if (!key) return;
+    // 按过的那个不在了（按钮做完就收起来、规则删掉了）：接着往下的那个，下面没有就往上找。
+    // 开关和勾选框不接：多按一下空格就把它拨了。一个都没有，就回到最上面那句话
+    const at = keys.indexOf(key);
+    for (const k of [key, ...keys.slice(at + 1), ...keys.slice(0, at).reverse()]) {
+      const el = part.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`);
+      if (!el?.getClientRects().length || (k !== key && el.matches('[type="checkbox"], [type="radio"]'))) continue;
+      el.focus();
+      if (caret && k === key) (el as HTMLInputElement).setSelectionRange(...caret);
+      return;
+    }
+    this.#headline.focus();
+  }
+
+  #actionButton(action: PopupAction): HTMLElement {
+    const { coming } = this.#s;
+    return h('button', { class: 'primary', 'data-key': `action-${action}`, 'data-action': action, 'aria-disabled': coming && 'true', onclick: () => {
+      this.#act(action);
+    } }, [this.#t(coming ? 'action.coming' : `action.${action}`)]);
+  }
+
+  #petsSection(): HTMLElement {
+    const st = this.#s.settings;
+    // 三只起一排放三张小的，不带介绍：小窗最多 600 高，本站开关得一直露着
+    const many = OFFICIAL_PET_NAMES.length > 2;
+    return h('div', { class: many ? 'pet-grid many' : 'pet-grid', role: 'group', 'aria-label': this.#t('pets.choose') }, OFFICIAL_PET_NAMES.map((name) => {
+      const card = OFFICIAL_PET_CARDS[name];
+      return h('label', { class: 'pet' }, [
+        // popup/pets/<name>.png, copied as it is by build/build.mjs; two pixels in the file to one on the screen
+        h('span', { class: 'pet-art' }, [h('img', { srcset: `./pets/${name}.png 2x`, alt: '' })]),
+        h('span', { class: 'pet-name' }, [card.name[this.#locale]]),
+        !many && h('span', { class: 'pet-line' }, [card.line[this.#locale]]),
+        h('input', { type: 'checkbox', 'data-key': `pet-${name}`, checked: st.pets.includes(name), onchange: (e) => {
+          const checked = (e.target as HTMLInputElement).checked;
+          const now = this.#s.settings;
+          // 头一只，宠物本来就该在这一页：等它露面
+          if (checked && now.pets.length === 0 && this.#s.tab?.primary) this.#expect();
+          void this.#save({ ...now, pets: OFFICIAL_PET_NAMES.filter((n) => (n === name ? checked : now.pets.includes(n))) });
+        } }),
+      ]);
+    }));
+  }
+
+  #siteRows(host: string): HTMLElement[] {
+    const t = this.#t;
+    const s = this.#s;
+    const presence: SitePresence = ruleFor(s.settings, host)?.off ? 'always' : sessionOffFor(s.sessionOff, host) ? 'session' : 'on';
+    const offFor = (value: 'always' | 'session', label: PopupKey): HTMLElement => h('label', { class: 'choice' }, [
+      h('input', { type: 'radio', name: 'off-for', value, 'data-key': `site-off-${value}`, checked: presence === value, onchange: () => void this.#setSite(host, value) }),
+      h('span', {}, [t(label)]),
+    ]);
+    return [
+      switchRow(t('site.allow'), 'site', presence === 'on', (on) => void this.#setSite(host, on ? 'on' : 'always')),
+      // 关了才问关多久
+      ...(presence === 'on' ? [] : [h('div', { class: 'choices', role: 'radiogroup', 'aria-label': t('site.offFor') }, [offFor('always', 'site.offAlways'), offFor('session', 'site.offSession')])]),
+    ];
+  }
+
+  #allSitesRows(): HTMLElement[] {
+    const s = this.#s;
+    const row = switchRow(this.#t('label.allSites'), 'all-sites', s.allSites, (on) => void this.#setAllSites(on), s.offerAllSites && !s.allSites ? 'all-sites-hint' : undefined);
+    return s.offerAllSites && !s.allSites ? [row, h('p', { class: 'hint', id: 'all-sites-hint' }, [this.#t('label.allSites.hint')])] : [row];
+  }
+
+  /** 一折：展开过的，重画以后还开着 */
+  #fold(id: Fold, title: PopupKey, body: () => ReadonlyArray<Child>, onOpen?: () => void): HTMLElement {
+    const { open } = this.#s;
+    return h('details', { class: id === 'more' ? 'more' : 'fold', open: open.has(id), ontoggle: (e) => {
+      const isOpen = (e.target as HTMLDetailsElement).open;
+      if (isOpen === open.has(id)) return;
+      if (isOpen) {
+        open.add(id);
+        onOpen?.();
+      } else open.delete(id);
+    } }, [h('summary', { 'data-key': id }, [this.#t(title)]), h('div', { class: 'fold-body' }, body())]);
+  }
+
+  #moreSection(): HTMLElement {
+    const t = this.#t;
+    const s = this.#s;
+    const st = s.settings;
+    const host = this.#host;
+    // 本站另有规则的，照在本站真正生效的写，效果深度也只列得出本站允许的，和宠物菜单一样
+    const here = siteVerdict(st, { host: host ?? '', topFrame: true, metaOff: false, sessionOff: [] });
+    const styled = OFFICIAL_PET_NAMES.filter((name) => OFFICIAL_PET_CARDS[name].variants.length > 1);
+    return this.#fold('more', 'section.more', () => [
+      ...(s.offerAllSites ? [] : this.#allSitesRows()),
+      switchRow(t('label.muted'), 'muted', here.muted, (on) => void this.#change({ muted: on })),
+      selectRow(t('label.activity'), 'freq', FREQS.map((f) => [f, t(`freq.${f}`)]), st.skillFrequency, (f) => void this.#change({ skillFrequency: f })),
+      selectRow(t('label.effects'), 'fx', FX.slice(FX.indexOf(here.effectsCap)).map((f) => [f, t(`fx.${f}`)]), here.domEffects, (f) => void this.#change({ domEffects: f })),
+      ...styled.map((name) => {
+        const card = OFFICIAL_PET_CARDS[name];
+        return selectRow(`${card.name[this.#locale]} · ${t('label.variant')}`, `variant-${name}`, card.variants.map((v) => [v.id, v.name[this.#locale]]), st.variants[name] ?? card.defaultVariant, (id) => {
+          void this.#save({ ...this.#s.settings, variants: { ...this.#s.settings.variants, [name]: id } });
+        });
+      }),
+      h('div', { class: 'folds' }, [
+        this.#fold('rules', 'section.rules', () => this.#rules(host)),
+        this.#fold('memory', 'section.memory', () => this.#memory()),
+        this.#fold('diagnostics', 'section.diagnostics', () => this.#diagnostics(), () => void this.#loadDiagnostics()),
+      ]),
+    ]);
+  }
+
+  #rules(host: string | null): Child[] {
+    const t = this.#t;
+    const st = this.#s.settings;
+    const here = host === null ? null : ruleFor(st, host);
+    // 本站自己的那条就是上面这几个开关，单子里不再列一遍
+    const listed = st.siteRules.filter((r) => r.host !== host);
+    const remove = (site: string): HTMLElement => h('button', { 'data-key': `rule-remove-${site}`, 'aria-label': `${t('rules.remove')} ${site}`, onclick: () => {
+      void this.#save({ ...this.#s.settings, siteRules: this.#s.settings.siteRules.filter((x) => x.host !== site) });
+    } }, [t('rules.remove')]);
+    const describe = (r: SiteRule): string => [r.off && t('rules.off'), r.reduced && t('rules.reduced'), r.muted && t('rules.muted'), r.allowAppPages && t('rules.allowApp')].filter(Boolean).join(' · ') || t('rules.normal');
+    const input = h('input', { type: 'text', 'data-key': 'rule-input', placeholder: t('rules.placeholder'), 'aria-label': t('rules.addLabel'), value: this.#s.ruleDraft, spellcheck: 'false', autocapitalize: 'off', oninput: () => {
+      this.#s.ruleDraft = input.value;
+    }, onkeydown: (e) => {
+      if ((e as KeyboardEvent).key === 'Enter') add();
+    } });
+    const add = (): void => {
+      const site = normalizeHost(input.value);
+      this.#s.ruleDraft = site === null ? input.value : '';
+      this.#say(this.#ruleNote, site === null ? 'rules.invalid' : null);
+      if (site !== null) void this.#saveOwnRule(site, { off: true });
+    };
+    return [
+      ...(host === null
+        ? []
+        : [
+          h('div', { class: 'row' }, [h('p', { class: 'group' }, [host]), listed.length < st.siteRules.length && remove(host)]),
+          switchRow(t('rules.reduced'), 'site-reduced', here?.reduced === true, (on) => void this.#saveOwnRule(host, { reduced: on })),
+          switchRow(t('rules.allowApp'), 'site-allowAppPages', here?.allowAppPages === true, (on) => void this.#saveOwnRule(host, { allowAppPages: on })),
+        ]),
+      listed.length > 0 && h('ul', { class: 'rules' }, listed.map((r) => h('li', {}, [
+        h('span', {}, [h('b', {}, [r.host]), describe(r)]),
+        remove(r.host),
+      ]))),
+      h('p', { class: 'group' }, [t('rules.addLabel')]),
+      h('div', { class: 'row' }, [input, h('button', { 'data-key': 'rule-add', onclick: add }, [t('rules.add')])]),
+      this.#ruleNote,
+    ];
+  }
+
+  #memory(): Child[] {
+    const t = this.#t;
+    return [
+      ...OFFICIAL_PET_NAMES.map((name) => {
+        const pet = OFFICIAL_PET_CARDS[name].name[this.#locale];
+        const file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, 'data-key': `import-file-${name}`, onchange: (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          if (f) void this.#import(name, f);
+        } });
+        const button = (key: string, label: string, onclick: () => void): HTMLElement => h('button', { 'data-key': `${key}-${name}`, 'aria-label': `${label} · ${pet}`, onclick }, [label]);
+        return h('div', { class: 'row' }, [
+          h('span', { class: 'row-label' }, [pet]),
+          button('export', t('memory.export'), () => void this.#export(name)),
+          button('import', t('memory.import'), () => {
+            file.click();
+          }),
+          file,
+          button('clear', t(this.#s.confirmClear === name ? 'memory.confirmClear' : 'memory.clear'), () => void this.#clear(name)),
+        ]);
+      }),
+      this.#memoryNote,
+    ];
+  }
+
+  #diagnostics(): Child[] {
+    const d = this.#s.diagnostics;
+    if (d === null) return [];
+    if (d === 'none') return [h('p', { class: 'hint' }, [this.#t('diag.none')])];
+    return [h('pre', { 'data-testid': 'diagnostics', tabindex: '0', 'aria-label': this.#t('section.diagnostics') }, [
+      `fps ${d.fpsTier} ${String(Math.round(d.measuredFps))} · platforms ${String(d.platformCount)} · leases ${String(d.activeDomLeases)} · primary ${String(d.presencePrimary)}\n`,
+      ...d.recentEvents.slice(-30).map((e) => `${e.level} ${e.code} ${e.detail}\n`),
+    ])];
+  }
+
+  // ———————————————— 记忆与诊断 ————————————————
 
   #localStore(name: OfficialPetName): ReturnType<ReturnType<typeof createStorage>['scoped']> {
     return createStorage(new ExtensionStorageBackend(this.#api.storage.local)).scoped(name, OFFICIAL_PET_CARDS[name].schemaVersion, null);
+  }
+
+  /** 说一声做成了没有：先画好，再把字填进去 */
+  #say(note: HTMLElement, key: PopupKey | null): void {
+    note.textContent = '';
+    this.#render();
+    if (key !== null) setTimeout(() => {
+      note.textContent = this.#t(key);
+    }, 50);
   }
 
   async #export(name: OfficialPetName): Promise<void> {
@@ -368,7 +588,8 @@ class Popup {
     const json = await file.text();
     const r = await this.#command({ c: 'import', petId: name, json });
     const ok = r.tabId !== null ? r.ok : await this.#localStore(name).importBundle(json).catch(() => false);
-    this.#note(this.#t(ok ? 'memory.imported' : 'memory.importFailed'));
+    // 那一页半路断开了（data 里有话），怪不到文件头上
+    this.#say(this.#memoryNote, ok ? 'memory.imported' : r.tabId !== null && r.data !== null ? 'memory.failed' : 'memory.importFailed');
   }
 
   async #clear(name: OfficialPetName): Promise<void> {
@@ -379,8 +600,8 @@ class Popup {
     }
     this.#s.confirmClear = null;
     const r = await this.#command({ c: 'clear', petId: name });
-    if (r.tabId === null) await this.#localStore(name).clear();
-    this.#note(this.#t('memory.cleared'));
+    const ok = r.tabId !== null ? r.ok : await this.#localStore(name).clear().then(() => true, () => false);
+    this.#say(this.#memoryNote, ok ? 'memory.cleared' : 'memory.failed');
   }
 
   async #loadDiagnostics(): Promise<void> {

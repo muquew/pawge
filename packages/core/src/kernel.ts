@@ -208,6 +208,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   /** 等待交给宠物的入场记录（收到的交接包或同标签页接力）；拿到主权后按 petId 分配 */
   #pendingEnter: RoamingHandoffBundle | null = null;
   #presenceOff: Array<() => void> = [];
+  #visitorOff: (() => void) | null = null;
   #roamingOut = false;
 
   constructor(modules: PawgeRuntimeModules, config: KernelConfig) {
@@ -286,7 +287,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     const audio = this.#modules.createAudio();
     const kernelStore = storage.scoped(KERNEL_STORAGE_ID, 1, null);
     const rt: Runtime = { stage, sandbox, perception, storage, presence, audio, kernelStore };
-    this.#visitor = await loadPrefs(kernelStore);
+    const shared = this.#modules.visitorSettings;
+    this.#visitor = shared ? await shared.load().catch(() => ({})) : await loadPrefs(kernelStore);
     if (epoch !== this.#epoch) {
       // 挂载途中被卸载（StrictMode 的“挂载 → 卸载”）：就地拆除，不留第二个舞台
       await this.#teardown(rt);
@@ -301,6 +303,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     this.#primary = presence?.isPrimaryActive ?? true;
     this.#syncPerception();
     if (presence) this.#subscribePresence(rt, presence);
+    if (shared) this.#visitorOff = shared.subscribe((settings) => this.#applyVisitor(settings));
     this.#syncAudio(true);
     this.#lastFlush = this.#frameNow;
     let pending = relay;
@@ -343,6 +346,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   async #teardown(rt: Runtime): Promise<void> {
     if (this.#rt === null || this.#rt === rt) {
       for (const off of this.#presenceOff.splice(0)) off();
+      this.#visitorOff?.();
+      this.#visitorOff = null;
       this.#pendingEnter = null;
     }
     rt.sandbox.rollbackAll('unmount');
@@ -1591,14 +1596,11 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
           void this.setVariant(slot.id, id);
         },
         setFrequency: (f) => this.#setVisitor({ skillFrequency: f }),
+        // 点的就是现在这一档：什么都没改。不能记下来，站长给的上限会混进访客自己的设置里
         setEffects: (p) => {
-          this.#setVisitor({ domEffects: p });
-          this.#rt?.sandbox.setPolicy(this.#effectivePolicy());
+          if (p !== this.#effectivePolicy()) this.#setVisitor({ domEffects: p });
         },
-        setMuted: (m) => {
-          this.#setVisitor({ muted: m });
-          this.#syncAudio(true);
-        },
+        setMuted: (m) => this.#setVisitor({ muted: m }),
         setSkillBubble: (on) => this.#setVisitor({ skillNameBubble: on }),
         hide: () => this.setVisible(false),
         callHere: () => {
@@ -1656,10 +1658,20 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     return r === FAULT ? [] : r;
   }
 
+  /** 访客在菜单里改了一项：当场生效，再存起来 */
   #setVisitor(patch: VisitorPrefs): void {
-    this.#visitor = { ...this.#visitor, ...patch };
+    this.#applyVisitor({ ...this.#visitor, ...patch });
     const rt = this.#rt;
-    if (rt) void savePrefs(rt.kernelStore, this.#visitor);
+    if (!rt) return;
+    const shared = this.#modules.visitorSettings;
+    if (shared) void shared.save(patch).catch((err: unknown) => this.#record({ level: 'warn', code: 'visitor.save', detail: describeError(err) }));
+    else void savePrefs(rt.kernelStore, this.#visitor);
+  }
+
+  #applyVisitor(settings: VisitorPrefs): void {
+    this.#visitor = settings;
+    this.#rt?.sandbox.setPolicy(this.#effectivePolicy());
+    this.#syncAudio(true);
   }
 
   #effectivePolicy(): DomEffectsPolicy {
@@ -1901,6 +1913,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       mounted: this.#rt !== null,
       paused: this.#paused,
       visible: this.#visible,
+      appHidden: this.#appHidden(),
       muted: this.#effectiveMuted(),
       domEffects: this.#effectivePolicy(),
       presencePrimary: this.#primary,
@@ -1910,6 +1923,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
           slotId: s.id,
           petId: s.meta?.id ?? '',
           healthy: s.live,
+          // 还没走过第一步，不知道在哪儿：不算在画面里。从不报位置的宠物没法判断，当作在
+          onScreen: s.live && (s.bounds !== null || !s.pet?.getBounds) && !this.#outOfSight(s),
           action: s.state.action,
           expression: s.state.expression,
           skills: this.#skillsOf(s),

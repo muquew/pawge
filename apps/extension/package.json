@@ -17,6 +17,7 @@
     "@pawge/storage": "workspace:*"
   },
   "devDependencies": {
+    "@pawge/core": "workspace:*",
     "@pawge/testkit": "workspace:*",
     "@pawge/vocab": "workspace:*",
     "@playwright/test": "1.63.0",

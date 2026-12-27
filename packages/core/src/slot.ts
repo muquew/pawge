@@ -50,6 +50,8 @@ export class Slot {
   sandbox: SlotDomSandbox | null = null;
   audio: AudioBus | null = null;
   readonly flushHandlers: Set<() => Promise<void> | void> = new Set();
+  /** 刚导入了记忆：换上新宠之前不落盘，免得旧的盖掉它 */
+  holdFlush = false;
   readonly interactions: StageInteractionEvent[] = [];
   state: SlotPetState = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: 0, y: 0, facing: 1, holding: null, performing: false };
   bounds: Rect2D | null = null;
@@ -95,6 +97,7 @@ export class Slot {
 
   resetForPet(): void {
     this.flushHandlers.clear();
+    this.holdFlush = false;
     this.interactions.length = 0;
     this.state = { action: 'idle', expression: 'neutral', stance: 'grounded', anchorPlatformId: null, intent: undefined, x: this.state.x, y: this.state.y, facing: this.state.facing, holding: null, performing: false };
     this.bounds = null;

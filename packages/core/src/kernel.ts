@@ -1824,6 +1824,9 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
 
   async importMemory(petId: string, bundleJson: string): Promise<boolean> {
     const store = this.#storeById(petId);
+    // 从这里起，在场的那只不再落盘：它记得的是旧的，会把刚导入的盖掉。重新装入后恢复
+    const present = [...this.#slots.values()].filter((s) => s.live && s.meta?.id === petId);
+    for (const slot of present) slot.holdFlush = true;
     let ok: boolean;
     try {
       ok = store !== null && (await store.importBundle(bundleJson));
@@ -1831,6 +1834,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       ok = false;
     }
     if (!ok) {
+      for (const slot of present) slot.holdFlush = false;
       this.#error({ code: 'ERR_MEMORY_IMPORT_INVALID', recoverable: true, petId, message: 'memory bundle rejected' });
       return false;
     }
@@ -1843,6 +1847,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   }
 
   async #flushSlot(slot: Slot): Promise<void> {
+    if (slot.holdFlush) return;
     for (const h of [...slot.flushHandlers]) await this.#breaker.callAsync(slot.id, 'onFlush', () => h());
   }
 

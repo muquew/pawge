@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FORBIDDEN_PERMISSIONS, LOCALE_MESSAGES, manifestFor, PERMISSIONS, TARGETS } from '../build/manifest.mjs';
 import { webOrigins } from '../src/background/registration.js';
 import { POPUP_MESSAGES } from '../src/shared/i18n.js';
+import { BASE_MESSAGES } from '@pawge/core';
 import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 
 describe('三目标清单：权限最小化（蓝图 7.7 第 1、3 条）', () => {
@@ -43,6 +44,20 @@ describe('三目标清单：权限最小化（蓝图 7.7 第 1、3 条）', () =
 describe('Popup 文案与小像', () => {
   it('Popup 中英文案键集合一致', () => {
     expect(Object.keys(POPUP_MESSAGES.zh).sort()).toEqual(Object.keys(POPUP_MESSAGES.en).sort());
+  });
+
+  it('同一份设置，小窗和宠物菜单叫法一样', () => {
+    const pairs = {
+      'label.muted': 'menu.settings.muted', 'label.activity': 'menu.settings.frequency', 'label.effects': 'menu.settings.effects', 'section.memory': 'menu.memory',
+      ...Object.fromEntries(['off', 'rare', 'normal', 'lively'].map((f) => [`freq.${f}`, `freq.${f}`])),
+      ...Object.fromEntries(['full', 'composite-only', 'overlay-only', 'off'].map((p) => [`fx.${p}`, `effects.${p}`])),
+      ...Object.fromEntries(['export', 'import', 'clear'].map((k) => [`memory.${k}`, `menu.memory.${k}`])),
+    };
+    for (const lang of ['zh', 'en'] as const) {
+      const popup: Readonly<Record<string, string>> = POPUP_MESSAGES[lang];
+      const menu: Readonly<Record<string, string>> = BASE_MESSAGES[lang] ?? {};
+      for (const [mine, theirs] of Object.entries(pairs)) expect(popup[mine], `${lang} ${mine}`).toBe(menu[theirs]);
+    }
   });
 
   it('每只官方宠物在小窗里有一张小像', () => {

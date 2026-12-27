@@ -17,6 +17,8 @@ describe('扩展内部消息校验', () => {
 
   it('指令与 Popup 请求：宠物 id、主机名与记忆包大小受限', () => {
     expect(parseTabCommand({ c: 'clear', petId: null })).toEqual({ c: 'clear', petId: null });
+    expect(parseTabCommand({ c: 'show', extra: 1 })).toEqual({ c: 'show' });
+    expect(parseTabCommand({ c: 'unload' })).toEqual({ c: 'unload' });
     expect(parseTabCommand({ c: 'import', petId: 'bookmark', json: 'x'.repeat(3 * 1024 * 1024) })).toBeNull();
     expect(parsePopupRequest({ t: 'popup', op: 'summon', tabId: 4 })).toEqual({ t: 'popup', op: 'summon', tabId: 4 });
     expect(parsePopupRequest({ t: 'popup', op: 'summon', tabId: 1.5 })).toBeNull();

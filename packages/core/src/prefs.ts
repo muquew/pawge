@@ -1,13 +1,8 @@
-import type { DomEffectsPolicy, ScopedStorage, SkillFrequency } from '@pawge/contracts';
+import type { DomEffectsPolicy, ScopedStorage, SkillFrequency, VisitorSettings } from '@pawge/contracts';
 import { DOM_EFFECTS_POLICIES, SKILL_FREQUENCIES } from '@pawge/vocab';
 
 /** 访客经菜单做的覆盖（蓝图 5.8 第四部分），存本地；未设置的项沿用站长默认 */
-export interface VisitorPrefs {
-  readonly skillFrequency?: SkillFrequency | undefined;
-  readonly domEffects?: DomEffectsPolicy | undefined;
-  readonly muted?: boolean | undefined;
-  readonly skillNameBubble?: boolean | undefined;
-}
+export type VisitorPrefs = VisitorSettings;
 
 const KEY = 'visitor-prefs';
 

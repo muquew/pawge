@@ -140,6 +140,11 @@ export class EnvelopeScopedStorage implements ScopedStorage {
     return null;
   }
 
+  #blockedByReset(): boolean {
+    if (this.#resetBlocked) this.#diag('storage.write.skipped.reset', this.petId);
+    return this.#resetBlocked;
+  }
+
   async writeState(payload: unknown): Promise<void> {
     const problem = payloadProblem(payload);
     if (problem) throw new TypeError(`记忆载荷不合规（${problem}）`);
@@ -147,10 +152,7 @@ export class EnvelopeScopedStorage implements ScopedStorage {
       this.#diag('storage.write.skipped.newerSchema', this.petId);
       return;
     }
-    if (this.#resetBlocked) {
-      this.#diag('storage.write.skipped.reset', this.petId);
-      return;
-    }
+    if (this.#blockedByReset()) return;
     if (this.#opts.canWriteState && !this.#opts.canWriteState()) {
       this.#diag('storage.write.skipped.notPrimary', this.petId);
       return;
@@ -158,6 +160,14 @@ export class EnvelopeScopedStorage implements ScopedStorage {
     const data = plain(payload);
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
       const cur = await this.#backend.get(this.#stateKey);
+      // 读的这一会儿里，另一次写入可能已经发现记忆清空过
+      if (this.#blockedByReset()) return;
+      // 页面在写到一半时进了往返缓存，回来时主权已经让出、别处也写过（或导入过）：以别处的为准，不拿旧内存去合并。
+      // 没有别人写过的照常写完：离开网页时的最后一次落盘就是在让出主权的同时进行的
+      if (cur && cur.revision !== this.#known && this.#opts.canWriteState && !this.#opts.canWriteState()) {
+        this.#diag('storage.write.skipped.notPrimary', this.petId);
+        return;
+      }
       if (cur) {
         if (cur.schemaVersion > this.schemaVersion) {
           this.#newerOnDisk = true;

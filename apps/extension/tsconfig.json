@@ -26,6 +26,9 @@
       "path": "../../packages/vocab"
     },
     {
+      "path": "../../packages/core"
+    },
+    {
       "path": "../../packages/sdk"
     },
     {

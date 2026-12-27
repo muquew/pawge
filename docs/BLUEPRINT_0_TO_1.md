@@ -149,6 +149,7 @@ export interface PawgeRuntimeModules {
   };
   createPresence(mode: 'roaming' | 'independent'): PresenceAdapter | null; // independent 时返回 null
   readonly sessionRelay?: { write(bundle: RoamingHandoffBundle): boolean; take(): RoamingHandoffBundle | null } | undefined; // 同标签页整页跳转接力（第 6.2 节），可选
+  readonly visitorSettings?: { load(): Promise<VisitorSettings>; save(change: VisitorSettings): Promise<void>; subscribe(onChange: (settings: VisitorSettings) => void): () => void } | undefined; // 访客的设置归谁管：缺省由内核自己存；扩展的小窗和宠物菜单共用一份（第 7.7 节），可选
   createAudio(): {
     busFor(slotId: string): AudioBus;
     setSignals(s: { readonly muted: boolean; readonly pageVisible: boolean; readonly reducedMotion: boolean; readonly mediaPlaying: boolean }): void;
@@ -958,7 +959,7 @@ export interface StageController {
 | 睡觉 / 叫醒 | 切换睡眠 |
 | 外观 | 美术方案（`variants` 多于一套时出现） |
 | 设置 | 活跃度（`SkillFrequency`）、效果深度（不超过站长上限）、静音、技能名气泡开关 |
-| 隐藏 | 本次会话隐藏；扩展下另有“在本站关闭” |
+| 隐藏 | 这一页上先藏起来，刷新网页就回来。扩展里在 Popup 点“让它出来”也行；没打开“在所有网站出现”的，刷新以后要再叫一次；要让某个网站一直不出现，在 Popup 里关（第 7.7 节） |
 | 记忆 | 导出 / 导入 / 清零（带二次确认） |
 
 ### 3.3 跨域 `<iframe>` 安全的零侵入穿透管线与语义手势
@@ -1150,7 +1151,7 @@ export interface PerceptionController {
 **变更风暴降级**：在线文档、表格、行情页等宿主可能每秒产生数万条 DOM 变更。当 `MutationObserver` 记录数连续 `2s` 超过每秒 `5000` 条时，感知层断开全文档子树观察，改为“只观察已登记实体 + 每 `2s` 一次空闲增量重扫”的粗粒度模式，风暴平息 `10s` 后恢复；切换记入诊断。
 
 **应用型页面**：当页面主体是单屏应用而非文档（根滚动高度不超过视口 `1.1` 倍，且单个 `canvas` / 地图 / 编辑器容器占可见区 `> 60%`），或可用平台少于 `3` 个时，`signals.appLike = true`。如何处理取决于是谁装的宠物：
-- **浏览器扩展**（访客自己的宠物进入别人的网站）：默认在应用型页面上**不出现**，宠物留在“它在别处”状态，用户可在 Popup 中对单个站点改为允许。
+- **浏览器扩展**（访客自己的宠物进入别人的网站）：默认在应用型页面上**不出现**：宠物到了这一页，但是先藏起来，Popup 照实说“宠物先藏起来了”，用户点“让它在这个网站出来”就对这个站点放开。
 - **站长 SDK**：站长在自己的页面上主动安装了宠物，判断应由站长做，因此默认照常出现；站长可用 `appPages` 选项改为 `'hide'`（不出现）或 `'edge'`（只在边缘栖息、低频活动）。
 
 **自身效果不污染几何**：T1 合成效果会改变 `getBoundingClientRect()` 的结果（`transform` 计入包围盒）。感知层经内核注入的 `LeaseGeometryView`（第 4.3 节，不 import `dom-sandbox`）获知哪些实体正持有合成租约：这些实体在租约期间**冻结为签发租约前的布局几何**，不重测、不因此标脏；平台在快照中额外带 `effectOffset`（宠物所站平台被踩下沉时的实时位移），由 Locomotion 叠加，使宠物随按钮一起下沉而不会被判离台。租约释放后该实体补测一次。
@@ -1721,6 +1722,7 @@ export interface PawgeInstance {
     readonly mounted: boolean;
     readonly paused: boolean;
     readonly visible: boolean;
+    readonly appHidden: boolean; // 应用型页面上按 appPages: 'hide' 藏起来了（第 4.4 节）
     readonly muted: boolean;
     readonly domEffects: DomEffectsPolicy;
     readonly presencePrimary: boolean;
@@ -1728,6 +1730,7 @@ export interface PawgeInstance {
       readonly slotId: string;
       readonly petId: string;
       readonly healthy: boolean;
+      readonly onScreen: boolean; // 身子至少有三分之一在画面里；走到画外、在画外等着时为 false
       readonly action: string;
       readonly expression: string;
       readonly skills: ReadonlyArray<PetSkillMeta>;
@@ -1757,11 +1760,15 @@ export interface PawgeInstance {
 
 ### 7.7 MV3 浏览器扩展（`apps/extension`）
 
-1. **权限最小化**：只申请 `storage` 与内容脚本注入；漫游所需的 `tabs.onActivated` / `windows.onFocusChanged` 事件无需 `tabs` 权限即可拿到标签与窗口编号，因此不申请 `tabs`；授予主机权限后浏览器虽然允许读取对应标签页的 `url` / `title`，扩展代码仍由静态规则禁止访问这两个字段；不申请 `history`、`cookies`、`webRequest`、`clipboardRead`，不含任何远程代码。主机权限默认按需（`activeTab` 加用户在 Popup 中一键“在所有网站启用”后才请求 `<all_urls>`）。
+1. **权限最小化**：只申请 `storage` 与内容脚本注入；漫游所需的 `tabs.onActivated` / `windows.onFocusChanged` 事件无需 `tabs` 权限即可拿到标签与窗口编号，因此不申请 `tabs`；授予主机权限后浏览器虽然允许读取对应标签页的 `url` / `title`，扩展代码仍由静态规则禁止访问这两个字段；不申请 `history`、`cookies`、`webRequest`、`clipboardRead`，不含任何远程代码。主机权限默认按需（`activeTab`；用户在 Popup 中打开“在所有网站出现”后才请求 `<all_urls>`）。
 2. **按需加载**：每个标签页只注入一个极小的引导脚本（握手、站点规则判断、接收漫游主权）；完整运行时只在该标签页取得主权时，经 `import(runtime.getURL(...))` 动态加载（资源声明为 `web_accessible_resources` 并启用 `use_dynamic_url`，避免被网页用于探测扩展）。十个标签页里只有一个承担完整运行时的内存与 CPU。
 3. **跨浏览器**：同一份代码构建 Chromium（后台为 Service Worker）、Firefox（后台为事件页 `background.scripts`）与 Safari（Web Extension 包装）三个目标；`ExtensionRuntimePresenceAdapter` 只依赖三者共有的 `runtime.Port` 与 `storage.local`。
 4. **Popup 控制台**：宠物选择与美术方案切换、静音、活跃度、效果深度、本站关闭 / 仅本次关闭、记忆导出 / 导入 / 清零、诊断面板（与 `getDiagnostics()` 同源）。
-5. **按站点规则**：用户可按域名关闭、降低效果深度或静音；站点 `<meta name="pawge" content="off">` 与用户规则同时生效，取更保守者。站点规则是用户自己写下的设置，单独存放在扩展的设置区，只含用户主动添加的主机名，从不自动记录浏览过的站点，也不进入宠物记忆（第 11.3 节）。
+   - **主次**：一直露在外面的只有四样：宠物此刻在不在（藏着就说藏着，还在画面外面就说在画面外面，不说“正在这一页”）、选宠物、至多一个此刻能做的主按钮、宠物去哪儿（本站开关；“在所有网站出现”没打开时也在这里）。其余一律收进“更多设置”，默认折着；折着时整个小窗不高过浏览器给的 600px，不用滚。
+   - **同一份设置**：静音、活跃度、效果深度在宠物菜单与 Popup 里是同一份（经 `PawgeRuntimeModules.visitorSettings`，第 1.5 节），谁后改听谁的，两边随时一致；技能名也存在这一份里，只在宠物菜单里改。
+   - **按钮收起时不误触**：主按钮做完事就收起来，下面的开关会挪到它的位置；挪动后的一秒里它们不接受点按，焦点落到最上面那句话，不落到开关上。
+   - **改了记忆就是改了**：导入、清零交给宠物所在的标签页去做，宠物不在任何标签页时由 Popup 直接改存储。动手以前，别的标签页里停放着的宠物先卸掉；从往返缓存里回来的、和后台断开过的标签页也一样。宠物再回去时重新读记忆，旧的盖不掉新的。写到一半被冻住的那一次，醒来时已经不归它写、别处又写过，就作罢；离开网页时留的接力记录要是比记忆还旧，只接着用位置，不用里面的内驱。
+5. **按站点规则**：用户可按域名关闭（一直关着，或关到退出浏览器为止）、降低效果深度；静音不分网站，旧版本留下的本站静音照旧生效，在菜单或 Popup 里关掉静音就一起解开；站点 `<meta name="pawge" content="off">` 与用户规则同时生效，取更保守者。站点规则是用户自己写下的设置，单独存放在扩展的设置区，只含用户主动添加的主机名，从不自动记录浏览过的站点，也不进入宠物记忆（第 11.3 节）。
 
 ### 7.8 宠物的分发、加载与兼容
 

@@ -77,6 +77,10 @@ export class PresenceCoordinator {
     return this.#transfer !== null;
   }
 
+  get connectedTabIds(): ReadonlyArray<number> {
+    return [...this.#tabs.keys()];
+  }
+
   isConnected(tabId: number): boolean {
     return this.#tabs.has(tabId);
   }
@@ -180,8 +184,9 @@ export class PresenceCoordinator {
         this.#setPrimary(tabId);
         return;
       }
-      if (this.#primary !== tabId) st.endpoint.post({ t: 'revoke' });
-      return;
+      if (this.#primary === tabId) return;
+      // 别处已经有了：先让出，再和别的页面一样看要不要跟过来
+      st.endpoint.post({ t: 'revoke' });
     }
     if (this.#primary === null && this.#transfer === null) {
       if (st.visible) this.#grant(tabId, null);
@@ -214,17 +219,17 @@ export class PresenceCoordinator {
     if (st?.eligible) this.moveTo(tabId, 'focus');
   }
 
-  /** 发起移交；被间隔或状态拒绝时返回 false */
+  /** 发起移交；被间隔或状态拒绝时返回 false（被间隔拒绝的，间隔一到、那一页还在最前面，就补走一次） */
   moveTo(tabId: number, cause: MoveCause): boolean {
     const st = this.#tabs.get(tabId);
-    if (!st?.eligible || this.#primary === tabId) {
-      if (this.#transfer?.to === tabId) return true;
-      return false;
-    }
     if (this.#transfer) {
-      if (this.#transfer.to !== tabId) this.#queued = tabId;
+      const already = this.#transfer.to === tabId;
+      if (!already && !st?.eligible) return false;
+      // 正往别处走：这一趟走完再过来（宠物刚从本页出发、人又回来了，也一样）；只记最新的那个目标
+      this.#queued = already ? null : tabId;
       return true;
     }
+    if (!st?.eligible || this.#primary === tabId) return false;
     const holder = this.#primary === null ? undefined : this.#tabs.get(this.#primary);
     if (!holder) {
       this.#grant(tabId, null);
@@ -233,7 +238,7 @@ export class PresenceCoordinator {
     if (cause === 'focus' || cause === 'request') {
       const wait = this.#lastPoliteAt + REQUEST_INTERVAL_MS - this.#deps.now();
       if (wait > 0) {
-        if (cause === 'focus') this.#scheduleRetry(tabId, wait);
+        this.#scheduleRetry(tabId, wait);
         return false;
       }
       this.#lastPoliteAt = this.#deps.now();
@@ -308,6 +313,8 @@ export class PresenceCoordinator {
   }
 
   #setPrimary(tabId: number | null): void {
+    // 有了新的主权页，就不再等先前跳转的那一页：它回来时照普通页面算，不然两页各有一只
+    if (tabId !== null) this.#clearGrace();
     if (this.#primary === tabId) return;
     this.#primary = tabId;
     this.#deps.onPrimary?.(tabId);

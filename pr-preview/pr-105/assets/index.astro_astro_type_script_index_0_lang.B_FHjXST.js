@@ -1,1 +1,0 @@
-import{t as e}from"./lang-redirect.DTYpl8j3.js";e();

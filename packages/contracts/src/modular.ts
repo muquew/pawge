@@ -258,6 +258,11 @@ export interface SkillDefinition {
    * 不按“我正站在它上面”挡回去。实现者要自己保证：没走下来就不动目标
    */
   readonly leavesTarget?: boolean | undefined;
+  /**
+   * 自主施放时答的是访客做的一件事（换了一页、离开又回来），不是读着读着停下来。这样的事难得一回，错过就没了：
+   * 回应的间隔只和上一件事比，不因为刚划过一行重点就不理
+   */
+  readonly answersEvent?: boolean | undefined;
   execute(ctx: SkillExecutionContext): Promise<void>;
 }
 

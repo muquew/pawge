@@ -453,6 +453,8 @@ export class ModularPet implements PetModule {
         if (cmd.expression !== undefined) this.#pose = { pose: 'idle', expression: cmd.expression, remaining: (cmd.durationMs ?? 2500) / 1000 };
         return true;
       case 'hostCue':
+        // 躲在卡片后面的先出来再挥手，不然只看得见半个头
+        if (ls.peekOccluderId !== null) this.#loco.exitPeek();
         this.#mind.onHostCue(cmd.cueId, cmd.targetId);
         // 大脑醒了，身子也得醒
         this.#wakeBody();

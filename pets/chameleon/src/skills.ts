@@ -284,7 +284,8 @@ function camouflage(w: Watch): SkillDefinition {
       const p = snapshot.platforms.find((q) => q.id === loco.anchorPlatformId);
       // a fright: no target (it hides right where it is, whatever the pointer is near)
       if (w.frightAt !== null && snapshot.timestamp - w.frightAt <= FRIGHT_FRESH_MS && loco.stance === 'grounded') return { targetId: null, score: TRIGGERED };
-      if (!p) return { targetId: null, score: 0 };
+      // leaping, in behind a card say: asked for now, it does it once it has landed. Not on a whim (HABIT_SCORE)
+      if (!p) return { targetId: null, score: loco.stance === 'airborne' && loco.offscreenDurationSec === 0 ? 0.01 : 0 };
       const [r, g, b, a] = p.surfaceColor;
       // a bright card it has sat on a while: worth blending into (a habit, under the trigger line)
       const vivid = a >= 128 ? saturation(r, g, b) : 0;

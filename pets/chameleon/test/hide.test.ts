@@ -56,6 +56,7 @@ describe('普通网页上的卡片', () => {
   it.each([
     ['叫它睡觉', { type: 'rest', asleep: true }, (f: SimFrame) => f.stance === 'sleeping'],
     ['点名演一个', { type: 'castSkill', skillId: 'camouflage', origin: 'user' }, (f: SimFrame) => f.skill === 'camouflage' && f.pose.startsWith('x-')],
+    ['网站让它招呼一声', { type: 'hostCue', cueId: 'hi', targetId: null }, (f: SimFrame) => f.pose === 'wave'],
     ['叫它过来', { type: 'goToPoint', x: 720, y: 600 }, (f: SimFrame) => f.stance === 'grounded' && f.pose !== 'peek' && Math.abs(f.x - 720) < 40],
   ] as const)('躲着的时候%s：先从卡片后面出来，几秒里就照办，不蹲在后面装没听见', async (_what, cmd, done) => {
     await withSeededRandom(2, async () => {
@@ -162,7 +163,7 @@ describe('普通网页上的卡片', () => {
         try {
           const pet = await (when === '躲着的时候' ? hidden : leaping)(st);
           const { t } = pet.now();
-          if (!pet.command({ type: 'castSkill', skillId, origin: 'user' })) return;
+          expect(pet.command({ type: 'castSkill', skillId, origin: 'user' }), '说“没有合适的地方”，不演').toBe(true);
           await st.run(12);
           // its own poses for a trick begin with x-: from the first of them on, all of it is out and it stays where it is
           const from = pet.frames.findIndex((f) => f.t > t && f.skill === skillId && f.pose.startsWith('x-'));

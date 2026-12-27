@@ -143,6 +143,44 @@ describe('ReaderWatch', () => {
     expect(sectionEnd(snap)?.id).toBe(entityId('p'));
   });
 
+  /** Reads down to a stop: `page(scroll)` is what is on the page once it has been scrolled that far, 300 px down in the first second or two */
+  const readDown = (page: (scroll: number) => Partial<PageSnapshot>, to = 300): { ids: Array<Platform['id']>; snap: PageSnapshot } => {
+    const watch = new ReaderWatch();
+    let snap = createSnapshot();
+    for (let i = 0; i < 300; i++) {
+      snap = createSnapshot({ ...page(Math.min(i / 60, 1) * to), frameId: i, timestamp: i * 33, signals: { msSinceScroll: i <= 60 ? 0 : (i - 60) * 33 } });
+      watch.observe(snap);
+    }
+    return { ids: watch.sectionsRead(snap).map((p) => p.id), snap };
+  };
+  const words = (id: string, y: number, height: number, x = 120, width = 600): Platform => platform(id, { x, y, width, height }, { semantic: 'text', framed: false, lines: [{ x, y, width, height: height - 24 }, { x, y: y + height - 24, width: width / 2, height: 24 }] });
+
+  it.each([
+    ['behind a sticky header', 64, []],
+    ['with the header above it', 30, ['p']],
+  ])('the last line %s', (_what, header, expected) => {
+    // stops with the last line at y 36–60
+    const { ids, snap } = readDown((scroll) => ({
+      platforms: [words('p', 180 - scroll, 180), platform('h1', { x: 120, y: 400 - scroll, width: 300, height: 30 }, { semantic: 'heading' })],
+      occluders: [{ id: entityId('bar'), scrollParentId: null, rect: { x: 0, y: 0, width: 1280, height: header }, borderRadius: 0, zOrder: 9, alwaysFront: true }],
+    }));
+    expect(ids).toEqual(expected.map(entityId));
+    expect(sectionEnd(snap)?.id ?? null).toBe(expected[0] ? entityId(expected[0]) : null);
+  });
+
+  it.each<[string, (y: number) => Platform[], string[]]>([
+    ['nothing below it', () => [], ['last']],
+    ['a line of small print far below', (y) => [words('foot', y + 120, 24)], ['last']],
+    ['two lines of small print, one under the other', (y) => [words('foot', y + 120, 24), words('foot2', y + 150, 24)], ['last']],
+    ['a short closing line right under it', (y) => [words('bye', y + 20, 24)], ['bye']],
+    ['a picture, and the article goes on under it', (y) => [words('more', y + 360, 140)], []],
+    ['a heading in the next column further down', (y) => [platform('aside', { x: 800, y: y + 40, width: 200, height: 30 }, { semantic: 'heading' })], []],
+    ['the article going on in the column next to it', (y) => [words('main', y - 100, 700, 800)], []],
+  ])('the last section of a page, with no heading below to tell by: %s', (_what, below, expected) => {
+    const { ids } = readDown((scroll) => ({ platforms: [platform('h0', { x: 120, y: 340 - scroll, width: 300, height: 30 }, { semantic: 'heading' }), words('first', 400 - scroll, 168), words('last', 592 - scroll, 72), ...below(664 - scroll)] }));
+    expect(ids).toEqual(expected.map(entityId));
+  });
+
   it('time with the tab hidden is not reading: back again, the end of a section has to stay on screen a while more', () => {
     const r = new Reader();
     r.rest(100);

@@ -25,9 +25,16 @@
   lines come when you ask for the trick. Asked for a stamp without saying where, it stamps the blank at the end of a
   section, not a heading.
 - `ReaderWatch.sectionsRead(snapshot)` replaces `sectionPassed`, `consume('section')` and `sectionEnd()`: the last block of
-  every section on screen that the reader has read to the end; dividers, and the card a section sits in, aside.
-  `READ_SECTION_MIN_MS` is now how long that block has been on screen. `sectionEnd(snapshot)` and `isWritten(platform)`
-  are new exports.
+  every section on screen that the reader has read to the end; dividers, and the card a section sits in, aside. The last
+  section of a page counts too, with no heading below it. A last line behind a sticky header or a tab bar is not on
+  screen. `READ_SECTION_MIN_MS` is now how long that line has been on screen. `sectionEnd(snapshot)`,
+  `isWritten(platform)` and `inPlainSight(snapshot, rect)` are new exports.
+- `SkillDefinition.answersEvent`: for a skill that answers something the visitor did (went to another page of the site, came
+  back to the tab) rather than a pause in reading. It is not held back by a highlight drawn half a minute ago; the
+  Bookmark Sprite's page turn and dog-ear use it.
+- Asked for a trick while it waits far outside the window, or for the chameleon's camouflage while it is in the air, a pet
+  does it instead of saying it found nowhere to. `director.emitCue` without a target brings a pet out from behind its card
+  before it waves.
 - A trick asked for while the pet hides behind a card starts once it is out and standing. The part of a body hidden behind
   the card it peeks from takes no clicks, right clicks included (`PetModule.isBehindAt`).
 - `LocomotionSnapshot.scale`: how large the pet is shown, for skills that work out where they can stand and reach.

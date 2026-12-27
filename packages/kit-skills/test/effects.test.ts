@@ -396,6 +396,8 @@ describe('pickTarget：锚定平台规则（5.7 规则 4）', () => {
     expect(pickTarget(['fold'], snap, state, { prefer: near }).targetId).not.toBe(entityId('card-a'));
     expect(pickTarget(['press'], snap, state, { prefer: near, allowAnchored: true }).targetId).toBe(entityId('card-a'));
     expect(pickTarget(['pluck'], snap, state).targetId).toBe(entityId('heading'));
+    // 等在窗口外面老远（离哪儿都超过一个窗口宽）时也挑得出来：访客点名要它演，不能说“没有合适的地方”
+    expect(pickTarget(['pluck'], snap, { ...state, x: -2 * snap.viewport.width, offscreenDurationSec: 3 }).targetId).toBe(entityId('heading'));
     // 正承受效果的平台不被选为目标
     const busy = withPlatform(snap, entityId('heading'), { effectOffset: { dx: 0, dy: 2, rotRad: 0 } });
     expect(pickTarget(['pluck'], busy, state).targetId).not.toBe(entityId('heading'));

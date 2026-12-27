@@ -26,7 +26,8 @@ export function pickTarget(verbs: ReadonlyArray<InteractionVerb>, snapshot: Page
   const prefer = opts.prefer ?? ((p: Platform, l: LocomotionSnapshot): number => {
     const cx = p.rect.x + p.rect.width / 2;
     const dist = Math.abs(cx - l.x) / Math.max(1, vw);
-    return 1 - Math.min(1, dist);
+    // 再远也还算个目标：宠物等在窗口外面老远时，访客点名要它演，不能回一句“没有合适的地方”
+    return 1 - Math.min(0.99, dist);
   });
   let best: Platform | null = null;
   let bestScore = 0;

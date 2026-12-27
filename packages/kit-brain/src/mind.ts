@@ -580,9 +580,10 @@ export class LifeMind implements MindAdapter {
 
   #p2(ctx: IntentContext): Pending | null {
     const loco = ctx.loco;
-    // 要落了地才做的先等着；站长安排的，等它把醒来那个懒腰伸完
+    // 要落了地才做的先等着；站长安排的，等它把醒来那个懒腰伸完，原地挥手的还要等它从卡片后面出来
     const head = this.#pending[0];
-    const later = (head?.landed === true && loco.stance !== 'grounded') || (head?.id === 'hostCue' && this.#current?.id === 'wake');
+    const hidden = loco.peekOccluderId !== null || (loco.bodyClip ?? null) !== null;
+    const later = (head?.landed === true && loco.stance !== 'grounded') || (head?.id === 'hostCue' && (this.#current?.id === 'wake' || (head.decision.type === 'pose' && (hidden || loco.stance === 'airborne'))));
     const next = later ? undefined : this.#pending.shift();
     if (next) return next;
     if (this.#asleep || loco.stance !== 'grounded') return null;

@@ -11,17 +11,32 @@ const STANDING: LocomotionSnapshot = {
   peekOccluderId: null, inTransit: false, offscreenDurationSec: 0, squashStretch: { sx: 1, sy: 1, tiltRad: 0 },
 };
 
-/** An ordinary article: one column of bare text in the middle of the window, nothing in it to stand on; or a card around each section. */
-function article(cards = false): SimPage {
+interface ArticleOptions {
+  /** A card around each section */
+  readonly cards?: boolean;
+  readonly sections?: number;
+  /** A phone: one narrow column, as wide as the window */
+  readonly phone?: boolean;
+  /** Bars that stay put at the top and the bottom of the window, this tall */
+  readonly header?: number;
+  readonly footer?: number;
+  /** A line of small print below it all */
+  readonly smallPrint?: boolean;
+  /** How far down the page it starts */
+  readonly top?: number;
+}
+
+/** An ordinary article: one column of bare text in the middle of the window, nothing in it to stand on. */
+function article({ cards = false, sections = 9, phone = false, header = 0, footer = 0, smallPrint = false, top: start = 60 }: ArticleOptions = {}): SimPage {
   const blocks: Record<string, SimBlock> = {};
-  let y = 60;
+  let y = start + header;
   const text = (id: string, lines: number, semantic: 'text' | 'heading', last = 0.5): void => {
-    const rect: Rect2D = { x: 400, y, width: 660, height: lines * LINE };
+    const rect: Rect2D = { x: phone ? 20 : 400, y, width: phone ? 350 : 660, height: lines * LINE };
     const rows = Array.from({ length: lines }, (_, i) => ({ x: rect.x, y: y + i * LINE, width: i === lines - 1 ? rect.width * last : rect.width, height: LINE }));
     blocks[id] = { rect, over: { semantic, framed: false, climbLeft: false, climbRight: false, lines: rows, walkableSegments: [] } };
     y += rect.height + (semantic === 'heading' ? 16 : 30);
   };
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < sections; i++) {
     const top = y;
     if (cards) y += 24;
     text(`h${String(i)}`, 1, 'heading', 0.4);
@@ -29,7 +44,13 @@ function article(cards = false): SimPage {
     if (cards) blocks[`s${String(i)}`] = { rect: { x: 370, y: top, width: 720, height: y - top }, over: { semantic: 'text', framed: true } };
     y += cards ? 40 : 20;
   }
-  return new SimPage({ width: 1440, height: 900, blocks });
+  if (smallPrint) {
+    y += 180;
+    text('foot', 1, 'text');
+  }
+  const [width, height] = phone ? [390, 760] : [1440, 900];
+  if (footer > 0) blocks['bar'] = { rect: { x: 0, y: height - footer, width, height: footer }, fixed: true, over: { semantic: 'text', framed: true } };
+  return new SimPage({ width, height, header, footer, blocks });
 }
 
 /** Someone reading: stops of 7 to 18 seconds, then on by a few lines. */
@@ -85,6 +106,28 @@ describe('没说盖哪儿的（双击它，或者网站自己叫它盖）', () =
     }
     expect(asked).toBeGreaterThan(6);
   });
+
+  it('手机上满屏是字、只有底部的标签栏能站，它等在窗口外面：叫它演，它就出来演', async () => {
+    for (let seed = 1; seed <= 3; seed++) {
+      await withSeededRandom(seed, async () => {
+        const st = await createSimStage({ page: article({ phone: true, footer: 56 }), pets: [createBookmark] });
+        try {
+          const pet = st.pets[0] ?? expect.fail('no pet');
+          await st.run(5);
+          for (const skillId of ['stamp', 'highlight']) {
+            expect(pet.now().inView, '没人叫的时候它不出来挡着字').toBe(false);
+            pet.command({ type: 'castSkill', skillId, origin: 'user' });
+            await st.run(13);
+            expect(goes(st, skillId), `${skillId}，第 ${String(seed)} 回`).toEqual(['resolve']);
+            await st.scrollTo(st.page.scrollY + 340, 0.5);
+            await st.run(20);
+          }
+        } finally {
+          st.dispose();
+        }
+      });
+    }
+  }, 60_000);
 });
 
 describe('普通文章（一栏正文，没有卡片）', () => {
@@ -119,7 +162,7 @@ describe('普通文章（一栏正文，没有卡片）', () => {
     const got = { stamp: [] as string[], highlight: [] as string[] };
     for (let seed = 1; seed <= 4; seed++) {
       await withSeededRandom(seed, async () => {
-        const st = await createSimStage({ page: article(true), pets: [createBookmark] });
+        const st = await createSimStage({ page: article({ cards: true }), pets: [createBookmark] });
         try {
           await read(st, 240, seed);
           got.stamp.push(...goes(st, 'stamp'));
@@ -136,6 +179,67 @@ describe('普通文章（一栏正文，没有卡片）', () => {
     expect(done(got.highlight), JSON.stringify(got)).toBeGreaterThanOrEqual(3);
     const all = [...got.stamp, ...got.highlight];
     expect(done(all) / all.length, JSON.stringify(got)).toBeGreaterThan(0.7);
+  }, 60_000);
+
+  it('全文最后一节也算一节：读到底、下面只剩一行页脚，它也来盖', async () => {
+    const readers = 8;
+    let done = 0;
+    for (let seed = 1; seed <= readers; seed++) {
+      await withSeededRandom(seed, async () => {
+        const st = await createSimStage({ page: article({ sections: 1, smallPrint: true, top: 440 }), pets: [createBookmark] });
+        try {
+          // to the bottom, then a line or two up and down
+          for (let stop = 0; stop < 12; stop++) {
+            await st.run(6);
+            await st.scrollTo(stop % 2 === 0 ? 180 : 230, 1);
+            await st.run(12);
+          }
+          done += goes(st, 'stamp').filter((s) => s === 'resolve').length;
+        } finally {
+          st.dispose();
+        }
+      });
+    }
+    expect(done).toBeGreaterThanOrEqual(readers / 2);
+  }, 60_000);
+
+  it.each([
+    ['换到网站的另一页，它翻个页', 'page-flip'],
+    ['离开又回来，它把留的折角抚平', 'fold-corner'],
+  ])('刚划过重点、盖过章也不耽误它答访客做的事：%s', async (_what, skillId) => {
+    let soon = 0;
+    let answered = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      await withSeededRandom(seed, async () => {
+        const st = await createSimStage({ page: article({ cards: true }), pets: [createBookmark] });
+        try {
+          const pet = st.pets[0] ?? expect.fail('no pet');
+          await read(st, 60, seed);
+          // twenty seconds after it has answered the reading once more
+          let last = -Infinity;
+          for (let i = 0; i < 400 && !(st.timeSec() - last >= 20 && last > 0); i++) {
+            await st.run(0.5);
+            if (i % 24 === 23) await st.scrollTo(st.page.scrollY + 180, 0.5);
+            if (pet.now().skill !== null) last = st.timeSec();
+          }
+          if (st.timeSec() - last > 25) return;
+          soon++;
+          const t = st.timeSec();
+          if (skillId === 'page-flip') st.page.routeEpoch++;
+          else {
+            st.page.signals = { pageVisible: false };
+            await st.run(0.1);
+            st.page.signals = {};
+          }
+          await st.run(14);
+          if (pet.frames.some((f) => f.t > t && f.skill === skillId)) answered++;
+        } finally {
+          st.dispose();
+        }
+      });
+    }
+    expect(soon, '前提：多半回都刚回应过').toBeGreaterThanOrEqual(4);
+    expect(answered).toBeGreaterThanOrEqual(soon - 1);
   }, 60_000);
 
   it.each([0.75, 2])('站长把它放成 %s 倍大：照这个个头算哪儿站得下、够得着，出发的一样多半做得成', async (scale) => {

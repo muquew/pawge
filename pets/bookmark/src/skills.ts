@@ -10,7 +10,7 @@
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, Rect2D, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
 import { withHeadroom, wordRects } from '@pawge/kit-motion';
-import { bubbleAnchor, createSkillEffects, goToStand, isWritten, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, standsNear, type VerbEffects } from '@pawge/kit-skills';
+import { bubbleAnchor, createSkillEffects, goToStand, inPlainSight, isWritten, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, standsNear, type VerbEffects } from '@pawge/kit-skills';
 import { BOOKMARK_CHARACTER, BOOKMARK_PAINT_BOX, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
@@ -184,6 +184,8 @@ function reach(ctx: SkillExecutionContext, nearX?: number): boolean {
 
 /** How far its ribbon stretches from its hand to what it works on (body heights) */
 const RIBBON_REACH = 4.5;
+/** ... and how far up from its feet that hand is, held out */
+const HAND_UP = 1.08;
 
 /** How tall it stands on this page (a site can show it larger or smaller) */
 const tallIn = (loco: LocomotionSnapshot): number => BOOKMARK_CHARACTER.heightPx * (loco.scale ?? 1);
@@ -201,8 +203,14 @@ function clearOf(snap: PageSnapshot, h: number): PageSnapshot {
 function comesTo(snap: PageSnapshot, loco: LocomotionSnapshot, p: Platform): boolean {
   const h = tallIn(loco);
   const r = p.rect;
-  if (Math.hypot(Math.max(0, r.x - loco.x, loco.x - r.x - r.width), Math.max(0, r.y - (loco.y - h), loco.y - h - r.y - r.height)) <= h * RIBBON_REACH) return true;
   const { top = 0, bottom: floor = snap.viewport.height } = snap.viewport;
+  // to the words themselves, not the box they are in: a short last line ends a long way before it does (see ribbonReach)
+  const hand = loco.y - h * HAND_UP;
+  const near = (w: Rect2D): boolean => {
+    const [y0, y1] = [Math.max(w.y, top), Math.min(w.y + w.height, floor)];
+    return y1 > y0 && Math.hypot(Math.max(0, w.x - loco.x, loco.x - w.x - w.width), Math.max(0, y0 - hand, hand - y1)) <= h * RIBBON_REACH;
+  };
+  if (loco.stance === 'grounded' && loco.offscreenDurationSec === 0 && (p.lines ?? [r]).some(near)) return true;
   const bottom = r.y + r.height;
   const side = h * REACH_SIDE;
   return clearOf(snap, h).platforms.some((q) => {
@@ -232,7 +240,10 @@ async function fromAfar(ctx: SkillExecutionContext, at: { readonly x: number; re
   const s = ctx.locomotion.getState();
   if (!inSight(ctx) || Math.hypot(s.x - at.x, s.y - h - at.y) > h * RIBBON_REACH) {
     const vis = ctx.world.viewport.visible;
-    await goToStand(ctx, standsNear(ctx.locomotion.clearGround?.() ?? ctx.world.getSnapshot(), vis, at).slice(0, 8), 10);
+    const snap = ctx.world.getSnapshot();
+    const clear = standsNear(ctx.locomotion.clearGround?.() ?? snap, vis, at);
+    // none at all (a phone packed with words, only a tab bar to stand on): in front of a few words then, it was asked to come
+    await goToStand(ctx, (clear.length > 0 ? clear : standsNear(snap, vis, at)).slice(0, 8), 10);
   }
   return !aborted(ctx) && inSight(ctx);
 }
@@ -240,11 +251,15 @@ async function fromAfar(ctx: SkillExecutionContext, at: { readonly x: number; re
 /** Once it is there, a seal this much further off than it set out for still gets its ribbon: the reader scrolled a line or two meanwhile */
 const RIBBON_STRETCH = 1.4;
 
-/** On its feet in sight, with this spot in sight too and within its ribbon's reach */
+/** Of a seal at least this much (px, either side of its middle) has to show */
+const SEAL_SHOWS_PX = 8;
+
+/** On its feet in sight, with this spot in sight too (not under a sticky header) and within its ribbon's reach */
 function ribbonGoesTo(ctx: SkillExecutionContext, at: { readonly x: number; readonly y: number }): boolean {
   const s = ctx.locomotion.getState();
   const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
-  return inSight(ctx) && rectInside(ctx.world.viewport.visible, { x: at.x, y: at.y, width: 0, height: 0 }) && Math.hypot(s.x - at.x, s.y - h - at.y) <= h * RIBBON_REACH * RIBBON_STRETCH;
+  const seal = { x: at.x - SEAL_SHOWS_PX, y: at.y - SEAL_SHOWS_PX, width: SEAL_SHOWS_PX * 2, height: SEAL_SHOWS_PX * 2 };
+  return inSight(ctx) && rectInside(ctx.world.viewport.visible, { x: at.x, y: at.y, width: 0, height: 0 }) && inPlainSight(ctx.world.getSnapshot(), seal) && Math.hypot(s.x - at.x, s.y - h - at.y) <= h * RIBBON_REACH * RIBBON_STRETCH;
 }
 
 /**
@@ -622,6 +637,7 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
   const isPaper = (p: Platform): boolean => p.material === 'paper' && p.semantic !== 'heading' && p.semantic !== 'edge';
   return {
     meta: { id: 'fold-corner', nameKey: 'skill.fold-corner.name', cooldownSec: 45, maxTier: 'composite', trigger: 'both', signature: false, userTargeting: true },
+    answersEvent: true,
     verbs: ['fold', 'mark'],
     scoreSuitability: reactive(reader, ['fold'], isPaper, false, (snap, can) => {
       const back = reader.returnedAt;
@@ -685,7 +701,7 @@ function ribbonReach(ctx: SkillExecutionContext): boolean {
   const line = lineNear(ctx, p);
   if (!line) return false;
   const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
-  const hand = { x: s.x, y: s.y - h * 1.08 };
+  const hand = { x: s.x, y: s.y - h * HAND_UP };
   const dx = Math.max(0, line.x - hand.x, hand.x - (line.x + line.width));
   const dy = Math.max(0, line.y - hand.y, hand.y - (line.y + line.height));
   return Math.hypot(dx, dy) <= h * RIBBON_REACH;
@@ -1065,6 +1081,7 @@ function paperPlane(): SkillDefinition {
 function pageFlip(reader: ReaderWatch): SkillDefinition {
   return {
     meta: { id: 'page-flip', nameKey: 'skill.page-flip.name', cooldownSec: 8, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: false },
+    answersEvent: true,
     verbs: [],
     scoreSuitability: (snap) => {
       reader.observe(snap);

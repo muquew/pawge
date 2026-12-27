@@ -100,7 +100,7 @@ interface Run {
   readonly targetId: EntityId | null;
   readonly tier: EffectTier;
   /** 起手之前的间隔记录：没演成时还回去 */
-  readonly before: { readonly auto: number; readonly reaction: number };
+  readonly before: { readonly auto: number; readonly reaction: number; readonly event: number };
   stage: string;
   /** 技能自己说过“正走过去”、还没进到下一步 */
   approaching: boolean;
@@ -160,6 +160,8 @@ export class SkillRunner {
   #lastAuto = Number.NEGATIVE_INFINITY;
   /** 上一次回应访客的时刻 */
   #lastReaction = Number.NEGATIVE_INFINITY;
+  /** 上一次答访客做的一件事（SkillDefinition.answersEvent） */
+  #lastEvent = Number.NEGATIVE_INFINITY;
   /** 上一次自己起意却没演成的时刻 */
   #lastMiss = Number.NEGATIVE_INFINITY;
   readonly #firstAutoSec: number;
@@ -272,7 +274,7 @@ export class SkillRunner {
     // “关”的间隔是无穷大，从没演过也是负无穷：两个无穷大一比就放行了头一次，所以单独问
     const open = freq !== 'off' && this.#t >= this.#firstAutoSec && this.#t - this.#lastUserEnd >= AUTO_AFTER_USER_SEC && this.#t - this.#lastMiss >= AUTO_RETRY_SEC;
     const habitOk = this.#t - this.#lastAuto >= minAutoIntervalSec(freq);
-    const reactionOk = this.#t - this.#lastAuto >= Math.min(REACTION_AFTER_AUTO_SEC, minAutoIntervalSec(freq)) && this.#t - this.#lastReaction >= minReactionIntervalSec(freq);
+    const reactionOk = (def: SkillDefinition): boolean => this.#t - this.#lastAuto >= Math.min(REACTION_AFTER_AUTO_SEC, minAutoIntervalSec(freq)) && this.#t - (def.answersEvent === true ? this.#lastEvent : this.#lastReaction) >= minReactionIntervalSec(freq);
     const out: SkillReadiness[] = [];
     for (const def of this.#skills) {
       if (def.meta.trigger === 'user') continue;
@@ -290,7 +292,7 @@ export class SkillRunner {
         best.score > 0 &&
         quietReason(snapshot, world.safety, best.targetId) === null &&
         (!needsDom || world.domSandbox.sessionAvailable('auto'));
-      out.push({ meta: def.meta, ready: able && habitOk, bestTargetId: best.targetId, score: best.score, answers: able && best.score >= REACTION_SCORE && reactionOk });
+      out.push({ meta: def.meta, ready: able && habitOk, bestTargetId: best.targetId, score: best.score, answers: able && best.score >= REACTION_SCORE && reactionOk(def) });
     }
     return out;
   }
@@ -406,13 +408,14 @@ export class SkillRunner {
     const tier = allowedTierFor({ maxTier: def.meta.maxTier, policy: world.domSandbox.policy, reducedMotion: world.viewport.reducedMotion, safety: world.safety, verbs: def.verbs, platform });
     const controller = new AbortController();
     const run: Run = {
-      def, controller, origin, targetId, tier, before: { auto: this.#lastAuto, reaction: this.#lastReaction }, stage: 'approach', approaching: false,
+      def, controller, origin, targetId, tier, before: { auto: this.#lastAuto, reaction: this.#lastReaction, event: this.#lastEvent }, stage: 'approach', approaching: false,
       layers: new Set(), decals: [], pose: null, palette: null,
       waiters: [], arrivals: [], markers: [], settled: false, tornDown: false, abortedAt: null, world, waiting: null, seen: false, landing: false,
     };
     this.#run = run;
     if (origin === 'auto') this.#lastAuto = this.#t;
     if (reaction) this.#lastReaction = this.#t;
+    if (reaction && def.answersEvent === true) this.#lastEvent = this.#t;
     controller.signal.addEventListener('abort', () => this.#settleWaiters(run), { once: true });
     const ctx = this.#context(run, world, platform);
     // 技能名气泡（访客在菜单里打开了才有）只在它自己起手时顶一下，告诉访客它在干什么。访客点的，点的人知道是什么（页面上也报了），
@@ -542,6 +545,7 @@ export class SkillRunner {
     if (run.origin === 'auto' && run.approaching) {
       this.#lastAuto = run.before.auto;
       this.#lastReaction = run.before.reaction;
+      this.#lastEvent = run.before.event;
       this.#lastMiss = this.#t;
     }
     this.#onLifecycle?.(run.def.meta.id, stage);

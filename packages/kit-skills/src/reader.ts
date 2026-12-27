@@ -1,4 +1,4 @@
-import type { EntityId, PageSnapshot } from '@pawge/contracts';
+import type { EntityId, PageSnapshot, Rect2D } from '@pawge/contracts';
 
 /** The end of a section counts as read once it has stayed on screen this long at reading pace (walking up to it takes a few seconds more). */
 export const READ_SECTION_MIN_MS = 3000;
@@ -100,21 +100,22 @@ export class ReaderWatch implements ReaderState {
 
   /**
    * The last block of text of each section on screen that the reader has read to the end, furthest down first: the next
-   * heading has come up below it, and it has been there long enough to read. A section whose end is not on screen yet, a
-   * teaser of a line or two, or a page that has only just opened, counts for nothing.
+   * heading has come up below it, or the page has nothing more to read below it, and it has been there long enough to
+   * read. A section whose end is not on screen yet, a teaser of a line or two, or a page that has only just opened,
+   * counts for nothing.
    */
   sectionsRead(snap: PageSnapshot): Platform[] {
     if (this.#downPx < READ_SCROLL_MIN_PX) return [];
     const { top: vy = 0, bottom: vh = snap.viewport.height } = snap.viewport;
-    const texts = snap.platforms.filter(isWritten);
-    const headings = snap.platforms.filter((p) => p.semantic === 'heading');
-    const inColumn = (a: Platform, b: Platform): boolean => a.rect.x < b.rect.x + b.rect.width && a.rect.x + a.rect.width > b.rect.x;
-    const bottom = (p: Platform): number => p.rect.y + p.rect.height;
+    const texts = snap.platforms.filter((p) => isWritten(p) && !p.isFixed);
+    const headings = snap.platforms.filter((p) => p.semantic === 'heading' && !p.isFixed);
     const out = new Set<Platform>();
-    for (const next of headings) {
-      if (next.rect.y <= vy || bottom(next) > vh) continue;
+    const ends = headings.filter((next) => next.rect.y > vy && bottom(next) <= vh).map((next) => {
       let end: Platform | null = null;
       for (const t of texts) if (inColumn(t, next) && bottom(t) <= next.rect.y + 1 && (end === null || bottom(t) > bottom(end))) end = t;
+      return end;
+    });
+    for (const end of [...ends, lastWords(texts, headings)]) {
       const since = end === null ? undefined : this.#ends.get(end.id);
       if (end === null || since === undefined || snap.timestamp - since < READ_SECTION_MIN_MS) continue;
       const last = end;
@@ -127,7 +128,6 @@ export class ReaderWatch implements ReaderState {
 
   /** Document-flow platforms move together when the page scrolls: their median shift is the scroll. */
   #track(snap: PageSnapshot, now: number): void {
-    const { top: vy = 0, bottom: vh = snap.viewport.height } = snap.viewport;
     const deltas: number[] = [];
     const next = new Map<EntityId, number>();
     const fling = Math.abs(snap.signals.scrollVelocityY) > READ_FLING_PX_PER_SEC;
@@ -138,8 +138,7 @@ export class ReaderWatch implements ReaderState {
       const before = this.#ys.get(p.id);
       if (before !== undefined) deltas.push(y - before);
       if (p.semantic !== 'text') continue;
-      const end = y + p.rect.height;
-      if (fling || end <= vy || end > vh) this.#ends.delete(p.id);
+      if (fling || !inPlainSight(snap, lastLine(p))) this.#ends.delete(p.id);
       else if (!this.#ends.has(p.id)) this.#ends.set(p.id, now);
     }
     for (const id of this.#ends.keys()) if (!next.has(id)) this.#ends.delete(id);
@@ -153,6 +152,52 @@ export class ReaderWatch implements ReaderState {
       }
     }
   }
+}
+
+const bottom = (p: Platform): number => p.rect.y + p.rect.height;
+const inColumn = (a: Platform, b: Platform): boolean => a.rect.x < b.rect.x + b.rect.width && a.rect.x + a.rect.width > b.rect.x;
+
+/** The last line of a block of text */
+function lastLine(p: Platform): Rect2D {
+  const height = Math.min(p.rect.height, LINE_PX);
+  return p.lines?.at(-1) ?? { ...p.rect, y: bottom(p) - height, height };
+}
+
+/** Tucked this far under a header, or past the window's edge, a line can still be read (px): line boxes are taller than their letters */
+const HIDDEN_PX = 3;
+
+/** All of this spot is on screen, and nothing that always stays in front (a sticky header, a tab bar, a cookie notice) covers any of it */
+export function inPlainSight(snap: PageSnapshot, spot: Rect2D): boolean {
+  const { top = 0, bottom: floor = snap.viewport.height } = snap.viewport;
+  if (spot.y < top - HIDDEN_PX || spot.y + spot.height > floor + HIDDEN_PX) return false;
+  return !snap.occluders.some(({ alwaysFront, rect: o }) => alwaysFront && o.x < spot.x + spot.width && o.x + o.width > spot.x && o.y < spot.y + spot.height - HIDDEN_PX && o.y + o.height > spot.y + HIDDEN_PX);
+}
+
+/** Written further apart than this (px), two blocks are not one text: the small print of a footer below an article */
+const TEXT_GAP_PX = 56;
+
+/**
+ * Where the last section of a page ends, with no heading below to tell by: the foot of its lowest run of text, with at
+ * most a line or two of small print further down. The snapshot reaches half a window past the screen, so a picture
+ * between two paragraphs is no end: the words after it are there to see. Null: there is more to come.
+ */
+function lastWords(texts: ReadonlyArray<Platform>, headings: ReadonlyArray<Platform>): Platform | null {
+  const left = [...texts].sort((a, b) => bottom(b) - bottom(a));
+  for (let below = 0; below < READ_SECTION_MIN_LINES; ) {
+    const foot = left[0];
+    if (!foot || headings.some((h) => bottom(h) > bottom(foot))) return null;
+    let lines = 0;
+    let top: Platform | undefined = foot;
+    while (top) {
+      const at: Platform = top;
+      lines += lineCount(at);
+      left.splice(left.indexOf(at), 1);
+      top = left.find((q) => inColumn(q, at) && at.rect.y - bottom(q) <= TEXT_GAP_PX);
+    }
+    if (lines >= READ_SECTION_MIN_LINES) return foot;
+    below += lines;
+  }
+  return null;
 }
 
 /**
@@ -169,10 +214,8 @@ export function isWritten(p: Platform): boolean {
  */
 export function sectionEnd(snap: PageSnapshot, filter: (p: Platform) => boolean = () => true): Platform | null {
   const { top: vy = 0, bottom: vh = snap.viewport.height } = snap.viewport;
-  const inColumn = (a: Platform, b: Platform): boolean => a.rect.x < b.rect.x + b.rect.width && a.rect.x + a.rect.width > b.rect.x;
-  const bottom = (p: Platform): number => p.rect.y + p.rect.height;
   const headings = snap.platforms.filter((p) => p.semantic === 'heading' && p.rect.y > vy && p.rect.y < vh);
-  const shown = snap.platforms.filter((p) => isWritten(p) && p.rect.y >= vy && bottom(p) <= vh).sort((a, b) => bottom(b) - bottom(a));
+  const shown = snap.platforms.filter((p) => isWritten(p) && inPlainSight(snap, lastLine(p))).sort((a, b) => bottom(b) - bottom(a));
   const ends = headings.flatMap((h) => shown.find((p) => inColumn(p, h) && bottom(p) <= h.rect.y + 1) ?? []).sort((a, b) => bottom(b) - bottom(a));
   return ends.find(filter) ?? shown.find((p) => bottom(p) <= vy + (vh - vy) * 0.67 && filter(p)) ?? null;
 }

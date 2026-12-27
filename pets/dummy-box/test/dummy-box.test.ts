@@ -55,6 +55,31 @@ describe('dummy-box 行为', () => {
     pet.unmount();
   });
 
+  it('正爬着墙、在半空时敏感输入聚焦：落到台面上就站住捂眼，不接着走到原来要去的地方', async () => {
+    let caught = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      await withSeededRandom(seed, async () => {
+        const pet = createDummyBox();
+        const fw = createFakeWorld();
+        await pet.mount(fw.world);
+        drivePet(pet, fw, { fps: 60, seconds: 3 });
+        if (fw.states.at(-1)?.stance !== 'grounded') {
+          const from = fw.states.length;
+          fw.setSafety('avertGaze');
+          drivePet(pet, fw, { fps: 60, seconds: 3 });
+          const landed = fw.states.findIndex((s, i) => i >= from && s.stance === 'grounded');
+          // 墙太高、三秒还没爬到头的不算。落地后头几帧还在收步子
+          if (landed > 0 && landed + 10 < fw.states.length) {
+            caught++;
+            expect(new Set(fw.states.slice(landed + 4).map((s) => s.action)), `种子 ${String(seed)}`).toEqual(new Set(['coverEyes']));
+          }
+        }
+        pet.unmount();
+      });
+    }
+    expect(caught).toBeGreaterThan(5);
+  });
+
   it('必须远离的区域：站在上面时会走开', async () => {
     await withSeededRandom(5, async () => {
       const pet = createDummyBox();

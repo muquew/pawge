@@ -1,9 +1,12 @@
 import type { PuppetAdapter } from '@pawge/contracts';
 import { darkThemeOutline, parseColor, toCss } from '@pawge/kit-render-2d';
 import { describePuppetConformance, frameInput, TEST_VIEWPORT, validateCapabilities } from '@pawge/testkit';
-import { beforeAll, describe, expect, it } from 'vitest';
-import { ribbonPath } from '../src/art/cutout.js';
-import { BOOKMARK_CHARACTER, createBookmarkPuppet, whenBookmarkArtReady } from '../src/index.js';
+import { describe, expect, it } from 'vitest';
+import { onCard, solve, type Figure } from '../src/art/figure.js';
+import { evalPose, POSE_NAMES, timing } from '../src/art/poses.js';
+import { ribbonPath } from '../src/art/ribbon.js';
+import { blendRig, mirrored, type Rig } from '../src/art/rig.js';
+import { BOOKMARK_CHARACTER, createBookmarkPuppet } from '../src/index.js';
 
 const character = BOOKMARK_CHARACTER;
 
@@ -26,7 +29,7 @@ const create = (): PuppetAdapter => createBookmarkPuppet('paper');
 
 describe('书签精灵角色规格（蓝图 2.4、2.5）', () => {
   it('色板取自原图：纸白、珊瑚红丝带、墨线与纸背；描边对白底 >= 3:1，暗色主题运行时描边对黑底 >= 3:1', () => {
-    expect(character.palette).toEqual({ base: '#FFF0E9', accent: '#EA6B58', outline: '#3C3633', shade: '#EBDBD0' });
+    expect(character.palette).toEqual({ base: '#FFF0E9', accent: '#F26B61', outline: '#323130', shade: '#EBDBD0' });
     expect(contrast(character.palette.outline, '#ffffff')).toBeGreaterThanOrEqual(3);
     expect(contrast(toCss(darkThemeOutline(parseColor(character.palette.outline))), '#111111')).toBeGreaterThanOrEqual(3);
   });
@@ -39,18 +42,14 @@ describe('书签精灵角色规格（蓝图 2.4、2.5）', () => {
     }
   });
 
-  it('heightPx 72，只有一种造型：原图部件拼成的剪纸木偶（canvas2d）', () => {
+  it('heightPx 72，只有一种造型：照原设定图描的矢量纸片（canvas2d）', () => {
     expect(character.heightPx).toBe(72);
     expect(character.variants).toEqual([{ id: 'paper', nameKey: 'variant.paper', renderMode: 'canvas2d' }]);
     expect(character.defaultVariant).toBe('paper');
   });
 });
 
-describe('书签精灵的剪纸木偶', () => {
-  beforeAll(async () => {
-    await whenBookmarkArtReady();
-  });
-
+describe('书签精灵的躯体', () => {
   it('能力声明合规，每个姿态（含回退）都画出非空包围盒', () => {
     const p = create();
     expect(validateCapabilities(p.capabilities, character)).toEqual([]);
@@ -130,5 +129,48 @@ describe('丝带垂到地面：往脚后面卷回去，不在线上挤成一团�
     expect(end({ ...ground, pose: 'climb' })).toBeCloseTo(770.2, 0);
     expect(end({ ...ground, pose: 'dragged', groundDistancePx: 300 })).toBeCloseTo(770.2, 0);
     expect(end({ ...ground, pose: 'fall', groundDistancePx: 4 })).toBeLessThan(759);
+  });
+});
+
+describe('动作：脚踩得住，手脚不脱节，转身不跳', () => {
+  /** 站立高度 612 的图纸像素换成角色像素 */
+  const K = 72 / 612;
+  const at = (pose: string, share: number): Rig => {
+    const time = share * timing(pose).duration;
+    return evalPose(pose, { time, poseTime: time, input: { gaitPhase: share } } as unknown as Parameters<typeof evalPose>[1]);
+  };
+  const finite = (f: Figure): boolean => [f.nearHand, f.farHand, ...f.nearArm.line, ...f.farArm.line, ...f.nearLeg.line, ...f.farLeg.line, onCard(f.card, 0, 501)].every(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
+
+  it('走路时踩在地上的那只脚跟着地面走：身子每走一步，它一点不打滑', () => {
+    // 一个步态周期走 0.6 个身高（kit-motion），脚落地后的前半段在身子坐标里应该等速往后退
+    const cycle = 0.6 * 612;
+    for (const [foot, start] of [['nFx', 0], ['fFx', 0.5]] as const) {
+      const first = at('walk', start + 0.01)[foot];
+      for (let q = 0.05; q < 0.5; q += 0.05) {
+        const slip = at('walk', (start + q) % 1)[foot] + (q - 0.01) * cycle - first;
+        expect(Math.abs(slip) * K, `${foot} ${q.toFixed(2)}`).toBeLessThan(0.6);
+      }
+    }
+  });
+
+  it('每个姿态的每一刻，手脚和身子都算得出来，循环的头尾接得上', () => {
+    for (const pose of POSE_NAMES) {
+      for (let i = 0; i <= 20; i++) expect(finite(solve(at(pose, Math.min(0.999, i / 20)))), `${pose} ${String(i)}`).toBe(true);
+    }
+    for (const pose of ['walk', 'run', 'climb']) {
+      const a = at(pose, 0);
+      const b = at(pose, 0.9999);
+      for (const k of ['hip', 'lean', 'bend', 'nFx', 'nFy', 'fFx', 'fFy', 'nA', 'fA', 'nHy', 'fHy'] as const) expect(Math.abs(a[k] - b[k]), `${pose} ${k}`).toBeLessThan(3);
+    }
+  });
+
+  it('转身翻面的那一刻左右对称：镜像前后是同一个样子', () => {
+    for (const pose of ['idle', 'walk', 'run', 'wave', 'push']) {
+      const r = at(pose, 0.3);
+      const half = blendRig(r, mirrored(r), 0.5);
+      const other = mirrored(half);
+      for (const k of ['x', 'lean', 'bend', 'nA', 'nB', 'fA', 'fB', 'nFx', 'fFx', 'nFy', 'fFy', 'clip'] as const) expect(half[k], `${pose} ${k}`).toBeCloseTo(other[k], 6);
+      expect(half.yaw).toBeCloseTo(0, 6);
+    }
   });
 });

@@ -11,6 +11,7 @@
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, Rect2D, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
 import { wordRects } from '@pawge/kit-motion';
 import { bubbleAnchor, createSkillEffects, goToStand, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, standsNear, type VerbEffects } from '@pawge/kit-skills';
+import { RAISED_HAND } from './art/body.js';
 import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
@@ -510,8 +511,8 @@ const HIGHLIGHT_PX_PER_SEC = 240;
 /** Standing this near the middle of the line, it draws from where it is */
 const MIDDLE_ENOUGH_PX = 60;
 /** The ribbon's coral, its ink outline, and the yellow on its tip */
-const RIBBON_CORAL = '#EA6B58';
-const RIBBON_INK = '#3C3633';
+const RIBBON_CORAL = BOOKMARK_CHARACTER.palette.accent;
+const RIBBON_INK = BOOKMARK_CHARACTER.palette.outline;
 const RIBBON_NIB = 'rgba(255, 214, 64, 0.95)';
 
 /** On its feet and in sight, with a line of the target within its ribbon's reach (or no line boxes: then as reach()). */
@@ -561,7 +562,7 @@ function lineNear(ctx: SkillExecutionContext, p: Platform): Rect2D | null {
 function raisedHand(ctx: SkillExecutionContext): { x: number; y: number } {
   const s = ctx.locomotion.getState();
   const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
-  return { x: s.x + s.facing * h * 0.35, y: s.y - h * 0.86 };
+  return { x: s.x + s.facing * h * RAISED_HAND.x, y: s.y - h * RAISED_HAND.y };
 }
 
 /** The ribbon stretched from its raised hand to `tipOf()` (null: not drawn), with a dab of yellow on the tip if `nib`. */

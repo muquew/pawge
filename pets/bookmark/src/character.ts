@@ -8,8 +8,8 @@ export const BOOKMARK_PRIVATE_EXPRESSIONS = ['x-proud', 'x-squint'] as const;
 
 /**
  * Bookmark Sprite character spec (blueprint 2.5): heightPx 72 (ground to the top of the tag).
- * One look: a cut-out puppet made from the character's original design sheets (art/, src/art/cutout.ts).
- * The palette is the art's own: paper #FFF0E9, coral ribbon #EA6B58, ink #3C3633 and the paper's back #EBDBD0.
+ * One look: a sheet of paper with soft limbs, drawn as vector outlines traced from the character's design sheets (src/art/).
+ * The palette is the art's own: paper #FFF0E9, coral ribbon #F26B61, ink #323130 and the paper's back #EBDBD0.
  * The ink keeps >= 3:1 against #ffffff; on dark themes the sprite gets a sticker outline in the PaletteRemapper's
  * lifted ink, >= 3:1 against #111111 (blueprint 2.4 item 3, asserted in tests).
  */
@@ -23,7 +23,7 @@ export const BOOKMARK_CHARACTER: CharacterSpec = {
   id: 'bookmark',
   heightPx: 72,
   footAnchor: 'bottomCenter',
-  palette: { base: '#FFF0E9', accent: '#EA6B58', outline: '#3C3633', shade: '#EBDBD0' },
+  palette: { base: '#FFF0E9', accent: '#F26B61', outline: '#323130', shade: '#EBDBD0' },
   poses: [...CORE_POSES, ...ACTION_POSES, ...BOOKMARK_PRIVATE_POSES],
   expressions: [...CORE_EXPRESSIONS, ...BOOKMARK_PRIVATE_EXPRESSIONS],
   markers: CONTACT_MARKERS,

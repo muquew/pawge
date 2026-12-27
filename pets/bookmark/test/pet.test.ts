@@ -105,12 +105,12 @@ describe('书签精灵角色档案', () => {
     expect(style('sit', onGround)).toBe('sit');
   });
 
-  it('一条细线上：空着才躺成纸卷睡；旁边挨着字就插进线后面睡，不躺平了压着字，醒来照样弹出来', () => {
+  it('一条细线上：空着才坐在线上睡；旁边挨着字就插进线后面睡，不歪过去压着字，醒来照样弹出来', () => {
     const base = createSnapshot();
     const proto = base.platforms[0];
     if (!proto) throw new Error('no platform');
     const line = { ...proto, id: entityId('line'), semantic: 'media' as const, framed: true, rect: { x: 100, y: 500, width: 400, height: 1 } };
-    const words = { ...proto, id: entityId('words'), rect: { x: 345, y: 470, width: 120, height: 20 }, semantic: 'text' as const, framed: false };
+    const words = { ...proto, id: entityId('words'), rect: { x: 330, y: 470, width: 120, height: 20 }, semantic: 'text' as const, framed: false };
     const at = (platforms: typeof base.platforms, on: typeof proto): Parameters<ReturnType<typeof createBookmarkStyle>>[1] => ({
       snapshot: { ...base, platforms, bareText: [] },
       loco: { ...LOCO, x: 300, y: on.rect.y, anchorPlatformId: on.id },

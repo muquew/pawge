@@ -28,19 +28,19 @@ const REPO = resolve(HERE, '../../..');
  */
 const cell = (id, backend, size, q, label) => ({ q: { subject: id, backend, size, ...q }, label });
 
-const BOOKMARK_POSES = ['idle', 'walk', 'run', 'jump', 'fall', 'climb', 'hang', 'dragged', 'read', 'x-standInCard', 'x-yawn', 'x-sleepInCard', 'x-curlSleep', 'x-wake', 'x-plane', 'x-flip', 'wave', 'cheer', 'coverEyes', 'x-pageTurn', 'x-adjustClip', 'sit'];
+const BOOKMARK_POSES = ['idle', 'walk', 'run', 'jump', 'fall', 'climb', 'hang', 'dragged', 'read', 'x-standInCard', 'x-yawn', 'x-sleepInCard', 'x-curlSleep', 'x-wake', 'x-plane', 'x-flip', 'wave', 'cheer', 'coverEyes', 'x-pageTurn', 'x-adjustClip', 'x-lead', 'x-tug', 'sit'];
 /** 变色龙：原作四组动作（待机、跑、吐舌、受击）加上照原作画风补画的几个 */
 const CHAMELEON_POSES = ['idle', 'walk', 'run', 'jump', 'climb', 'x-tailHang', 'dragged', 'sleep', 'x-eyeSwivel', 'x-tongueShot', 'x-camoFreeze', 'coverEyes', 'cheer', 'stomp'];
 const EXPRESSIONS = ['neutral', 'happy', 'joy', 'curious', 'focused', 'surprised', 'shy', 'sleepy', 'annoyed', 'sad', 'dizzy', 'love'];
 
 /** 动作要停在有表演的那一刻 */
-const POSE_T = /** @type {Record<string, number>} */ ({ walk: 0.35, run: 0.2, jump: 0.12, fall: 0.2, wave: 0.7, cheer: 0.775, read: 1.2, sit: 1.5, sleep: 1.5, climb: 0.816, hang: 3.0, dragged: 0.6, 'x-adjustClip': 0.9, 'x-pageTurn': 0.8, 'x-yawn': 0.5, 'x-sleepInCard': 1.5, 'x-curlSleep': 1.5, 'x-wake': 0.55, 'x-plane': 0.6, 'x-flip': 0.55, 'x-tongueShot': 0.7, 'x-camoFreeze': 0.42, 'x-eyeSwivel': 0.3, 'x-tailHang': 0.8, stomp: 0.2, coverEyes: 1.2 });
+const POSE_T = /** @type {Record<string, number>} */ ({ walk: 0.35, run: 0.2, jump: 0.12, fall: 0.2, wave: 0.7, cheer: 0.775, read: 1.2, sit: 1.5, sleep: 1.5, climb: 0.816, hang: 3.0, dragged: 0.6, 'x-adjustClip': 0.9, 'x-lead': 0.8, 'x-tug': 0.34, 'x-pageTurn': 0.8, 'x-yawn': 0.5, 'x-sleepInCard': 1.5, 'x-curlSleep': 1.5, 'x-wake': 0.55, 'x-plane': 0.6, 'x-flip': 0.55, 'x-tongueShot': 0.7, 'x-camoFreeze': 0.42, 'x-eyeSwivel': 0.3, 'x-tailHang': 0.8, stomp: 0.2, coverEyes: 1.2 });
 /**
  * 需要场景件才读得懂的姿态（按宠物分）：插在卡片里的那张卡片、尾巴勾住的卡片下沿、扒着往上爬的那面墙、伪装时脚下那块荧光黄。
- * 书签精灵挂在自己的丝带上，丝带往上那一截已经说明了，不再加道具。
+ * 书签精灵用头顶的回形针挂着，挂住的是卡片下沿。
  */
 const PROPS = /** @type {Record<string, Record<string, string>>} */ ({
-  bookmark: { 'x-standInCard': 'card', 'x-sleepInCard': 'card' },
+  bookmark: { 'x-standInCard': 'card', 'x-sleepInCard': 'card', hang: 'ledge' },
   chameleon: { 'x-tailHang': 'ledge', climb: 'wall', 'x-camoFreeze': 'nook' },
 });
 
@@ -56,10 +56,12 @@ const NAMES = /** @type {Record<string, [string, string]>} */ ({
   wave: ['Wave', '挥手'],
   cheer: ['Cheer', '欢呼'],
   climb: ['Climb', '攀爬'],
-  hang: ['Hang', '挂在丝带上'],
+  hang: ['Hang', '用回形针挂着'],
   dragged: ['Picked up', '被拎起来'],
   coverEyes: ['Cover eyes', '捂眼睛'],
   'x-adjustClip': ['Fix the clip', '扶正回形针'],
+  'x-lead': ['Reach with its ribbon', '把丝带甩出去'],
+  'x-tug': ['Fold a corner', '蹲下拉书角'],
   fall: ['Falling like paper', '像纸片一样飘落'],
   'x-standInCard': ['Resting in a card', '插在卡片里歇着'],
   'x-yawn': ['Yawn', '打哈欠'],

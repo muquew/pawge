@@ -12,6 +12,7 @@ import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, Platf
 import { wordRects } from '@pawge/kit-motion';
 import { bubbleAnchor, createSkillEffects, goToStand, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, standsNear, type VerbEffects } from '@pawge/kit-skills';
 import { RAISED_HAND } from './art/body.js';
+import { drawRibbon } from './art/ribbon.js';
 import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
@@ -431,7 +432,9 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         let back: (() => Promise<void>) | null = null;
         if (afar && p && seal) {
           // too far for its foot: the ribbon carries the seal over
-          ctx.setPoseAndExpr('wave', 'joy');
+          ctx.setPoseAndExpr('x-lead', 'joy');
+          await ctx.waitSeconds(TAKE_UP_SEC);
+          if (stopped()) return;
           back = flingRibbon(ctx, fx, p, seal.at);
           await ctx.waitSeconds(FLING_SEC);
         } else {
@@ -457,6 +460,15 @@ function stamp(reader: ReaderWatch): SkillDefinition {
   };
 }
 
+/** Heaving the corner over takes this long (seconds) */
+const TUG_SEC = 0.8;
+
+/** How far along the top of the card its hands come down on the corner (its arms' length from the end, clear of the part that folds), as a share of its width */
+function cornerRatio(ctx: SkillExecutionContext): number {
+  const p = platformOf(ctx);
+  return p ? Math.min(0.96, Math.max(0.5, 1 - (BOOKMARK_CHARACTER.heightPx * 0.62 * ctx.world.viewport.scale) / Math.max(1, p.rect.width))) : 0.88;
+}
+
 /** Dog-ear: folds down the corner of the card you were reading; when you come back, smooths it out for you. */
 function foldCorner(reader: ReaderWatch): SkillDefinition {
   const isPaper = (p: Platform): boolean => p.material === 'paper' && p.semantic !== 'heading' && p.semantic !== 'edge';
@@ -475,7 +487,13 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
       const { fx, stopped } = stage(ctx);
       try {
         ctx.setStage('approach');
-        await approach(ctx, 'onto', 0.88);
+        await approach(ctx, 'onto', cornerRatio(ctx));
+        // round to the corner's side, if it came along the top from there
+        if (!stopped() && ctx.locomotion.getState().facing < 0 && ctx.locomotion.moveToPoint(ctx.locomotion.getState().x - 14)) {
+          await ctx.waitUntilArrived(2);
+          const p = platformOf(ctx);
+          if (p && !stopped() && ctx.locomotion.moveToPoint(p.rect.x + p.rect.width * cornerRatio(ctx))) await ctx.waitUntilArrived(2);
+        }
         if (stopped()) return;
         ctx.setStage('windup');
         call(ctx, welcomeBack ? 'skill.fold-corner.return' : 'skill.fold-corner.call');
@@ -483,10 +501,14 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
         await ctx.waitSeconds(0.5);
         if (stopped()) return;
         ctx.setStage('sustain');
-        ctx.setPoseAndExpr('pull', 'focused');
+        ctx.setPoseAndExpr('x-tug', 'focused');
         await ctx.waitForMarker('grabClose', 0.6);
         if (stopped()) return;
-        await fx.fold({ corner: 'top-right', holdSec: welcomeBack ? 2.2 : 1.4 });
+        const folded = fx.fold({ corner: 'top-right', holdSec: welcomeBack ? 2.2 : 1.4 });
+        await ctx.waitSeconds(TUG_SEC);
+        // it stays down by itself: up again, hands on hips, to look at it
+        if (!stopped()) ctx.setPoseAndExpr('idle', 'x-proud');
+        await folded;
         if (stopped()) return;
         const p = platformOf(ctx);
         if (p) {
@@ -510,10 +532,12 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
 const HIGHLIGHT_PX_PER_SEC = 240;
 /** Standing this near the middle of the line, it draws from where it is */
 const MIDDLE_ENOUGH_PX = 60;
-/** The ribbon's coral, its ink outline, and the yellow on its tip */
-const RIBBON_CORAL = BOOKMARK_CHARACTER.palette.accent;
-const RIBBON_INK = BOOKMARK_CHARACTER.palette.outline;
-const RIBBON_NIB = 'rgba(255, 214, 64, 0.95)';
+/** The little highlighter in the end of its ribbon: ink outline, barrel, and the yellow of its tip */
+const PEN_INK = BOOKMARK_CHARACTER.palette.outline;
+const PEN_BARREL = '#FFFFFF';
+const PEN_TIP = '#FFD640';
+/** It takes its ribbon up in its hand before that goes anywhere (seconds) */
+const TAKE_UP_SEC = 0.26;
 
 /** On its feet and in sight, with a line of the target within its ribbon's reach (or no line boxes: then as reach()). */
 function ribbonReach(ctx: SkillExecutionContext): boolean {
@@ -558,56 +582,69 @@ function lineNear(ctx: SkillExecutionContext, p: Platform): Rect2D | null {
   return best;
 }
 
-/** Its hand when that arm is up (the 'wave' pose, whose hand swings a few px around here), where a stretched ribbon starts. */
+/** The hand its ribbon is in when it leads it somewhere (the 'x-lead' pose, which keeps that hand still), where a stretched ribbon starts. */
 function raisedHand(ctx: SkillExecutionContext): { x: number; y: number } {
   const s = ctx.locomotion.getState();
   const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
   return { x: s.x + s.facing * h * RAISED_HAND.x, y: s.y - h * RAISED_HAND.y };
 }
 
-/** The ribbon stretched from its raised hand to `tipOf()` (null: not drawn), with a dab of yellow on the tip if `nib`. */
-function stretchRibbon(ctx: SkillExecutionContext, fx: VerbEffects, tipOf: () => { x: number; y: number } | null, nib: boolean): () => void {
+/** Points along the stretched ribbon, and how wide it is pulled that thin */
+const STRETCH_POINTS = 24;
+const STRETCH_WIDTH = 0.68;
+
+/** Its ribbon stretched from its raised hand to `tipOf()` (null: not drawn), with a small highlighter in its end if `pen`. */
+function stretchRibbon(ctx: SkillExecutionContext, fx: VerbEffects, tipOf: () => { x: number; y: number } | null, pen: boolean): () => void {
   return fx.layer({
     renderForegroundProps: (c) => {
       const tip = tipOf();
       if (!tip) return null;
       const sc = ctx.world.viewport.scale;
       const hand = raisedHand(ctx);
-      // a little slack in it: it bows away from the words
-      const mid = { x: (hand.x + tip.x) / 2, y: Math.max(hand.y, tip.y) + 10 * sc };
+      const far = Math.hypot(tip.x - hand.x, tip.y - hand.y);
+      if (far < 6 * sc) return null;
+      // out along its own height first and only then over to the words, so it hangs across as few of them as it can;
+      // and the ripple of ribbon in the air
+      const mid = { x: hand.x + (tip.x - hand.x) * 0.85, y: hand.y + (tip.y - hand.y) * 0.12 };
+      const path = Array.from({ length: STRETCH_POINTS }, (_, i) => {
+        const t = i / (STRETCH_POINTS - 1);
+        const u = 1 - t;
+        const ripple = Math.sin(t * Math.PI * 3) * Math.sin(t * Math.PI) * Math.min(5 * sc, far * 0.05);
+        return { x: u * u * hand.x + 2 * u * t * mid.x + t * t * tip.x, y: u * u * hand.y + 2 * u * t * mid.y + t * t * tip.y + ripple };
+      });
       c.save();
-      c.lineCap = 'round';
-      const stroke = (w: number, col: string): void => {
-        c.strokeStyle = col;
-        c.lineWidth = w;
-        c.beginPath();
-        c.moveTo(hand.x, hand.y);
-        c.quadraticCurveTo(mid.x, mid.y, tip.x, tip.y);
-        c.stroke();
-      };
-      stroke(6 * sc, RIBBON_INK);
-      stroke(4 * sc, RIBBON_CORAL);
-      if (nib) {
-        // a slanted dab of yellow where it touches the line
-        c.fillStyle = RIBBON_NIB;
-        c.strokeStyle = RIBBON_INK;
-        c.lineWidth = 1;
-        c.beginPath();
-        c.moveTo(tip.x - 3 * sc, tip.y - 4 * sc);
-        c.lineTo(tip.x + 3 * sc, tip.y - 6 * sc);
-        c.lineTo(tip.x + 4 * sc, tip.y + 2 * sc);
-        c.lineTo(tip.x - 2 * sc, tip.y + 4 * sc);
-        c.closePath();
-        c.fill();
-        c.stroke();
-      }
+      drawRibbon(c, path, sc * STRETCH_WIDTH, tip.x < hand.x ? -1 : 1, { ink: 1.1 * sc, rim: null });
+      if (pen) drawPen(c, tip, sc, tip.x < hand.x ? -1 : 1);
       c.restore();
-      const pad = 10 * sc;
+      const pad = 20 * sc;
       const x0 = Math.min(hand.x, tip.x, mid.x) - pad;
       const y0 = Math.min(hand.y, tip.y, mid.y) - pad;
       return { x: x0, y: y0, width: Math.max(hand.x, tip.x, mid.x) + pad - x0, height: Math.max(hand.y, tip.y, mid.y) + pad - y0 };
     },
   });
+}
+
+/** A highlighter standing on its slanted tip at `at`, leaning the way the ribbon comes from. */
+function drawPen(c: CanvasRenderingContext2D, at: { readonly x: number; readonly y: number }, sc: number, side: number): void {
+  c.save();
+  c.translate(at.x, at.y);
+  c.scale(sc * side, sc);
+  c.rotate(-0.5);
+  c.lineJoin = 'round';
+  c.lineWidth = 1.5;
+  c.strokeStyle = PEN_INK;
+  const part = (fill: string, pts: ReadonlyArray<readonly [number, number]>): void => {
+    c.beginPath();
+    pts.forEach(([x, y], i) => (i === 0 ? c.moveTo(x, y) : c.lineTo(x, y)));
+    c.closePath();
+    c.fillStyle = fill;
+    c.fill();
+    c.stroke();
+  };
+  part(PEN_TIP, [[-2.4, 2.6], [2.4, 0], [2.4, -4.4], [-2.4, -4.4]]);
+  part(PEN_BARREL, [[-4, -4.4], [4, -4.4], [4, -17], [-4, -17]]);
+  part(PEN_TIP, [[-4, -13], [4, -13], [4, -17], [-4, -17]]);
+  c.restore();
 }
 
 /**
@@ -690,7 +727,9 @@ function highlight(reader: ReaderWatch): SkillDefinition {
         await ctx.waitSeconds(0.6);
         if (stopped()) return;
         ctx.setStage('sustain');
-        ctx.setPoseAndExpr('wave', 'focused');
+        ctx.setPoseAndExpr('x-lead', 'focused');
+        await ctx.waitSeconds(TAKE_UP_SEC);
+        if (stopped()) return;
         const p = platformOf(ctx);
         // the line next to its head, not the paragraph's first line a long way up: its ribbon reaches up to it and
         // sweeps along it (the words in between are no floor to stand on)
@@ -762,7 +801,9 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
         if (p && (afar || outOfHand(ctx, p))) {
           // the words are further away than the handle is long: its ribbon holds the handle, or the lens would float there
           ctx.world.bubble.hide();
-          ctx.setPoseAndExpr('wave', 'x-squint');
+          ctx.setPoseAndExpr('x-lead', 'x-squint');
+          await ctx.waitSeconds(TAKE_UP_SEC);
+          if (stopped()) return;
           let grip: { x: number; y: number } | null = null;
           const offRibbon = stretchRibbon(ctx, fx, () => grip, false);
           await fx.magnify({ durationSec: 3.2, holder: () => raisedHand(ctx), onMove: (at, alpha) => (grip = alpha > 0.5 ? at : null) });

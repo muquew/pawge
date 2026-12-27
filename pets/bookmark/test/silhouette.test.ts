@@ -122,8 +122,8 @@ describe('书签精灵剪影：双主题 × 三档尺寸（蓝图 2.4 第 3 条�
   });
 
   it('私有姿态的剪影与站立明显不同（最小尺寸、两种背景）', () => {
-    // one-shot moves that end standing up are shot in the middle: the somersault upside down, waking with arms up, the yawn at its widest
-    const MID: Readonly<Record<string, number>> = { 'x-flip': 40, 'x-wake': 36, 'x-yawn': 28 };
+    // one-shot moves that end standing up are shot in the middle: the somersault upside down, waking with arms up, the yawn at its widest, the clip being tugged
+    const MID: Readonly<Record<string, number>> = { 'x-flip': 40, 'x-wake': 36, 'x-yawn': 28, 'x-adjustClip': 50 };
     for (const theme of ['light', 'dark'] as const) {
       const idle = shoot('idle', 80, theme);
       for (const pose of BOOKMARK_PRIVATE_POSES) {

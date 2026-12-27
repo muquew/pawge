@@ -67,7 +67,7 @@ export interface Rig {
   /** Arm drawn in front of the card (1) or behind it (0). Side-on the near arm is always in front. */
   nTop: number;
   fTop: number;
-  /** Arm length, hand closed (0 open, 1 fist), thumb side (+1 forward side, -1 the other). */
+  /** Arm length (put on a spot: how far it may stretch to get there), hand closed (0 open, 1 fist), thumb side (+1 forward side, -1 the other). */
   nLen: number;
   fLen: number;
   nFist: number;
@@ -97,8 +97,6 @@ export interface Rig {
   /** How closed the eyes are held (0 as the expression says, 1 shut), and blush added. */
   shut: number;
   blush: number;
-  /** Hangs by its ribbon (0..1): a loop of it runs up from the knot. */
-  hook: number;
   /** How wide it yawns, 0..1. */
   yawn: number;
   /** Folded into a paper plane, 0..1. */
@@ -116,7 +114,7 @@ export const REST: Rig = {
   nTop: 0, fTop: 0, nLen: 1, fLen: 1, nFist: 0, fFist: 0, nThumb: 1, fThumb: -1,
   nFx: -66, nFy: 0, nPitch: 0, nToe: -1, nKnee: -1, fFx: 66, fFy: 0, fPitch: 0, fToe: 1, fKnee: 1,
   nLeg: 1, fLeg: 1, legTop: 0,
-  clip: 0, tuck: 0, shut: 0, blush: 0, hook: 0, yawn: 0, plane: 0,
+  clip: 0, tuck: 0, shut: 0, blush: 0, yawn: 0, plane: 0,
 };
 
 /** Standing side-on, toes forward: the base for everything it does facing along the page. */

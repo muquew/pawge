@@ -20,12 +20,15 @@ export const K: number = 72 / 612;
 const SEGMENTS = 10;
 /** It hangs a touch shorter than drawn, so standing its tail stays clear of the ground */
 const HANG = 0.91;
+/** Length of one link of the chain, character pixels */
+export const RIBBON_LINK: number = (HANG * RIBBON_LEN * K) / SEGMENTS;
 /** Half the ribbon's width where it is widest, character pixels */
 const RIBBON_HALF = 40 * K;
 
+// It moves like ribbon through air: trails while the sprite moves, swings in once when it stops, and hangs still again
 export const RIBBON_CHAIN: ChainSlot = {
   id: 'ribbon',
-  spec: { segments: SEGMENTS, segmentLengthPx: (HANG * RIBBON_LEN * K) / SEGMENTS, restAngleRad: 0, stiffness: 0.05, damping: 0.87, gravityScale: 1, maxBendRad: 0.3, wave: { ampRad: 0.05, freqHz: 0.45, phasePerSeg: 0.75 } },
+  spec: { segments: SEGMENTS, segmentLengthPx: RIBBON_LINK, restAngleRad: 0, stiffness: 0.012, damping: 0.72, gravityScale: 2.5, maxBendRad: 0.3, wave: { ampRad: 0.05, freqHz: 0.45, phasePerSeg: 0.75 } },
   // drawn by hand (drawRibbon): the width only sizes the paint bounds
   width: [RIBBON_HALF * 2.4, RIBBON_HALF * 2.4],
   token: 'accent',
@@ -42,6 +45,59 @@ function swayAt(u: number): number {
   const f = clamp(u, 0, 1) * (RIBBON_SWAY.length - 1);
   const i = Math.min(RIBBON_SWAY.length - 2, Math.floor(f));
   return lerp(RIBBON_SWAY[i] ?? 0, RIBBON_SWAY[i + 1] ?? 0, f - i);
+}
+
+/** How far the ribbon may sink in behind the card's edge, character pixels: past this its tail showed between the legs */
+const RIBBON_INWARD = 4;
+
+/**
+ * Keeps a hanging line on its own side of the body: it lies against the card's back edge instead of swinging through
+ * behind it. `edges`: that edge from top to bottom, for the left and the right side; `side`: which side the ribbon is on, -1 left .. 1 right.
+ */
+export function besideBody(pts: ReadonlyArray<Point>, edges: { readonly left: ReadonlyArray<Point>; readonly right: ReadonlyArray<Point> }, side: number, scale: number): Point[] {
+  const most = RIBBON_INWARD * scale;
+  const eased = (d: number): number => (d > 0 ? most * (1 - Math.exp(-d / most)) : d);
+  const right = clamp((side + 1) / 2, 0, 1);
+  return pts.map((p, i) => {
+    if (i === 0) return p;
+    const l = edgeAt(edges.left, p.y);
+    const r = edgeAt(edges.right, p.y);
+    return { x: lerp(l + eased(p.x - l), r - eased(r - p.x), right), y: p.y };
+  });
+}
+
+/** The most two neighbouring links of the ribbon turn from each other, radians: it curls, but never crumples */
+const RIBBON_BEND = 0.42;
+
+/** The line laid out again link by link, each its full length and turning no sharper than ribbon does. */
+export function laidOut(pts: ReadonlyArray<Point>, link: number): Point[] {
+  const first = pts[0];
+  if (!first) return [];
+  const out: Point[] = [first];
+  let { x, y } = first;
+  let was: number | null = null;
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i - 1] ?? first;
+    const q = pts[i] ?? first;
+    let h = Math.atan2(q.x - p.x, q.y - p.y);
+    if (was !== null) h = was + clamp(Math.atan2(Math.sin(h - was), Math.cos(h - was)), -RIBBON_BEND, RIBBON_BEND);
+    was = h;
+    x += Math.sin(h) * link;
+    y += Math.cos(h) * link;
+    out.push({ x, y });
+  }
+  return out;
+}
+
+/** Where a line that runs down is at height `y`; past its ends, where it ends. */
+function edgeAt(line: ReadonlyArray<Point>, y: number): number {
+  let a = line[0] ?? { x: 0, y: 0 };
+  if (y <= a.y) return a.x;
+  for (const b of line) {
+    if (y < b.y) return lerp(a.x, b.x, (y - a.y) / Math.max(1e-6, b.y - a.y));
+    a = b;
+  }
+  return a.x;
 }
 
 /** Adds the drawn S to a hanging line: `sway` = how much, + when away from the body is to the right. */

@@ -73,8 +73,9 @@ export const FIST: ReadonlyArray<Pt> = [
   [0, 30], [34, 30], [68, 29.8], [92, 29.6], [99, 32], [105, 38], [112, 42.5], [120, 43.5], [128, 41.5], [136, 37], [143, 30],
   [148.5, 20], [150.5, 8], [149, -4], [144, -15], [135, -22.5], [122, -26.5], [108, -27], [95, -26.4], [68, -27.4], [34, -28.6], [12, -29], [0, -29.2],
 ];
-/** The curled fingers drawn on the fist */
-export const KNUCKLES: ReadonlyArray<Pt> = [[113, 30], [120, 20], [130, 21], [134, 12]];
+/** The curled fingers drawn on the fist, and the two creases between its fingers when only its back shows */
+export const KNUCKLES: ReadonlyArray<ReadonlyArray<Pt>> = [[[113, 30], [120, 20], [130, 21], [134, 12]]];
+export const FINGERS: ReadonlyArray<ReadonlyArray<Pt>> = [[[133, -9], [148, -10]], [[132, 9], [147, 10]]];
 export const LEG: ReadonlyArray<Pt> = [
   [0, 36], [36, 35.4], [72, 34.4], [108, 33], [136, 31.6], [147, 31.8], [155, 36], [162, 47], [169, 55.4], [177, 60.2], [185, 61.4], [192, 59.4], [197, 54.6], [199.2, 47],
   [199.4, 20], [199.4, -8], [195.6, -19], [187, -26.6], [174, -29.4], [140, -32], [100, -34.8], [60, -37.6], [28, -39.6], [0, -41],

@@ -8,7 +8,7 @@
 import { drawFace, type FaceState } from './face.js';
 import { clamp, D2R, lerp, sm, type Rig } from './rig.js';
 import {
-  ANKLE, ARM, ARM_LEN, CARD, CARD_H, CARD_HW, CLIP_AT, CLIP_INNER, CLIP_OUTER, COLORS, FACE_AREA, FIST, FOLD_LINES, FOLD_Y, KNUCKLES, LEG, LEG_LEN, LEG_SHADE, SIDE_WIDTH, WIRE_W, type Pt,
+  ANKLE, ARM, ARM_LEN, CARD, CARD_H, CARD_HW, CLIP_AT, CLIP_INNER, CLIP_OUTER, COLORS, FACE_AREA, FINGERS, FIST, FOLD_LINES, FOLD_Y, INK_W, KNUCKLES, LEG, LEG_LEN, LEG_SHADE, SIDE_WIDTH, WIRE_W, type Pt,
 } from './shapes.js';
 
 export type XY = [number, number];
@@ -156,13 +156,14 @@ function onLimb(l: Limb, s: number, n: number, out: XY): XY {
   return out;
 }
 
-/** The two bone angles that reach from `from` to `to`; `side` picks the elbow (or knee). */
-function reach(from: XY, to: XY, l1: number, l2: number, side: number): { a1: number; a2: number; scale: number } {
+/** The two bone angles that reach from `from` to `to`; `side` picks the elbow (or knee), `most` how far the limb may stretch to get there. */
+function reach(from: XY, to: XY, l1: number, l2: number, side: number, most = 1.3, tight = Math.abs(l1 - l2) + 22): { a1: number; a2: number; scale: number } {
   const dx = to[0] - from[0];
   const dy = to[1] - from[1];
   const d0 = Math.hypot(dx, dy);
-  const scale = clamp(d0 / (l1 + l2 - 1), 1, 1.3);
-  const d = clamp(d0 / scale, Math.abs(l1 - l2) + 22, l1 + l2 - 1);
+  // a limb that stretches keeps a little bend, so it still shows which way it goes
+  const scale = clamp((d0 / (l1 + l2 - 1)) * (most > 1.3 ? 1.24 : 1), 1, most);
+  const d = clamp(d0 / scale, tight, l1 + l2 - 1);
   const base = Math.atan2(dx, -dy);
   const A = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
   const B = Math.acos(clamp((l2 * l2 + d * d - l1 * l1) / (2 * l2 * d), -1, 1));
@@ -170,6 +171,8 @@ function reach(from: XY, to: XY, l1: number, l2: number, side: number): { a1: nu
 }
 
 const ELBOW = 62;
+/** No closer to the shoulder than this does a hand come: folded any tighter an arm is a coil */
+const ARM_TIGHT = 84;
 /** Shoulder to the middle of the palm */
 const PALM = 132;
 const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
@@ -178,7 +181,8 @@ const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.P
 interface LimbArt {
   readonly line: ReadonlyArray<XY>;
   readonly shade: ReadonlyArray<XY> | null;
-  readonly marks: ReadonlyArray<XY> | null;
+  /** Small lines on it, left out on a sprite too small to show them */
+  readonly marks: ReadonlyArray<ReadonlyArray<XY>> | null;
   readonly closed?: boolean;
 }
 
@@ -189,11 +193,14 @@ const LEG_PTS = dense(LEG, 14, false);
 function armOf(c: Card, r: Rig, near: boolean): { art: LimbArt; hand: XY } {
   const t = sm(c.turned);
   const s = near ? -1 : 1;
-  const across = near ? lerp(-133, -10, t) : lerp(133, 78, t);
+  // in front of the card the arm starts far enough in that its open end doesn't rub out the card's edge
+  const inset = 17 * clamp(near ? r.nTop : r.fTop, 0, 1);
+  const across = near ? lerp(inset - 133, -10, t) : lerp(133 - inset, 78, t);
   const at = onCard(c, across, lerp(185, near ? 208 : 200, t));
   let a1 = (near ? r.nA : r.fA) * D2R;
   let a2 = (near ? r.nB : r.fB) * D2R;
-  let scale = near ? r.nLen : r.fLen;
+  const long = near ? r.nLen : r.fLen;
+  let scale = long;
   const put = near ? r.nPut : r.fPut;
   if (put > 0.001) {
     const hx = near ? r.nHx : r.fHx;
@@ -201,7 +208,7 @@ function armOf(c: Card, r: Rig, near: boolean): { art: LimbArt; hand: XY } {
     const on = near ? r.nOn : r.fOn;
     const p = onCard(c, hx, hy);
     const to: XY = [lerp(hx, p[0], on), lerp(hy, p[1], on)];
-    const ik = reach(at, to, ELBOW, PALM - ELBOW, near ? r.nEl : r.fEl);
+    const ik = reach(at, to, ELBOW, PALM - ELBOW, near ? r.nEl : r.fEl, Math.max(1.3, long), ARM_TIGHT);
     a1 += wrap(ik.a1 - a1) * put;
     a2 += wrap(ik.a2 - a2) * put;
     // the forearm goes with the shorter way round from the upper arm, or the elbow would turn inside out
@@ -213,11 +220,12 @@ function armOf(c: Card, r: Rig, near: boolean): { art: LimbArt; hand: XY } {
   const thumb = clamp(near ? r.nThumb : r.fThumb, -1, 1);
   const side = Math.abs(thumb) < 0.2 ? 0.2 * s : thumb;
   const line = (fist ? FIST_PTS : ARM_PTS).map(([q, n]) => {
-    // a hand turned halfway shows its thumb over the palm
-    const m = n * Math.sign(side);
-    return onLimb(l, q, q > 98 && n > 26 ? m * lerp(0.8, 1, Math.abs(side)) : m, [0, 0]);
+    // a hand turned halfway shows its thumb over the palm; seen from its back it is a plain mitten
+    const m = q > 98 && n > 27 ? 27 + (n - 27) * Math.abs(side) : n;
+    return onLimb(l, q, m * Math.sign(side), [0, 0]);
   });
-  const marks = fist ? KNUCKLES.map(([q, n]) => onLimb(l, q, n * Math.sign(side), [0, 0])) : null;
+  const lines = Math.abs(side) > 0.5 ? KNUCKLES : FINGERS;
+  const marks = fist ? lines.map((k) => k.map(([q, n]) => onLimb(l, q, n * Math.sign(side), [0, 0]))) : null;
   return { art: { line, shade: null, marks }, hand: onLimb(l, PALM, 0, [0, 0]) };
 }
 
@@ -389,10 +397,12 @@ function drawLimb(ctx: CanvasRenderingContext2D, l: LimbArt, b: Brush, paper: st
   ctx.strokeStyle = COLORS.ink;
   ctx.lineWidth = b.ink;
   ctx.stroke();
-  if (l.marks) {
-    trace(ctx, l.marks, false);
+  if (l.marks && b.ink <= INK_W * 1.02) {
     ctx.lineWidth = b.ink * 0.72;
-    ctx.stroke();
+    for (const m of l.marks) {
+      trace(ctx, m, false);
+      ctx.stroke();
+    }
   }
 }
 
@@ -431,13 +441,18 @@ function drawCard(ctx: CanvasRenderingContext2D, f: Figure, b: Brush, face: Face
 
 function drawClip(ctx: CanvasRenderingContext2D, f: Figure, b: Brush, side: number): void {
   // it sits toward the ribbon's corner, and turns over with it
-  const mirrored = side < 0 ? Math.max(-side, 0.12) : Math.min(-side, -0.12);
+  const mirrored = side < 0 ? Math.max(-side, 0.35) : Math.min(-side, -0.35);
   const at = onCard(f.card, CLIP_AT[0] * mirrored, CLIP_AT[1]);
   const a = cardAngle(f.card, CLIP_AT[1]) + f.rig.clip * D2R;
   const cs = Math.cos(a);
   const sn = Math.sin(a);
   const w = lerp(1, 0.8, sm(f.card.turned));
   const put = ([x, y]: Pt): XY => [at[0] + cs * x * w * mirrored + sn * y, at[1] - sn * x * w * mirrored + cs * y];
+  drawWire(ctx, put, b);
+}
+
+/** The paper clip's wire, `put` placing its points (shapes.ts). */
+export function drawWire(ctx: CanvasRenderingContext2D, put: (p: Pt) => XY, b: Brush): void {
   const wires: ReadonlyArray<readonly [ReadonlyArray<XY>, boolean]> = [
     [CLIP_OUTER.map(put), false],
     [CLIP_INNER.map(put), true],
@@ -481,7 +496,6 @@ export function drawFigure(ctx: CanvasRenderingContext2D, f: Figure, face: FaceS
   const nearFront = back ? f.rig.nTop < -0.5 : side || f.rig.nTop > 0.5;
   const farFront = !back && f.rig.fTop > 0.5;
   const legs = (): void => {
-    if (f.rig.tuck > 0.98) return;
     drawLimb(ctx, f.farLeg, b, far);
     drawLimb(ctx, f.nearLeg, b, paper);
   };

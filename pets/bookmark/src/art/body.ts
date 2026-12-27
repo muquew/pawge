@@ -10,17 +10,18 @@ import type { LocalBox, VectorBody, VectorDrawState } from '@pawge/kit-render-2d
 import { CONTACT_MARKERS, CORE_EXPRESSIONS } from '@pawge/vocab';
 import { BOOKMARK_PRIVATE_EXPRESSIONS } from '../character.js';
 import { drawFace, YAWN, type FaceState } from './face.js';
-import { cardAngle, corners, drawFigure, onCard, placed, polygon, solve, trace, type Brush, type Figure, type XY } from './figure.js';
-import { evalPose, moodRig, POSE_NAMES, POSE_TRAITS, timing, waving } from './poses.js';
-import { K, RIBBON_CHAIN, drawRibbon, ribbonPath, smoothChain } from './ribbon.js';
+import { cardAngle, corners, drawFigure, drawWire, onCard, placed, polygon, solve, trace, type Brush, type Figure, type XY } from './figure.js';
+import { evalPose, leading, moodRig, POSE_NAMES, POSE_TRAITS, timing } from './poses.js';
+import { besideBody, K, laidOut, RIBBON_LINK, RIBBON_CHAIN, drawRibbon, ribbonPath, smoothChain } from './ribbon.js';
 import { addRig, blendRig, clamp, D2R, lerp, mirrored, REST, sm, type Rig } from './rig.js';
-import { CARD_H, COLORS, FACE_W, INK_W, RIBBON_W } from './shapes.js';
+import { CARD_H, CARD_HW, COLORS, FACE_W, INK_W, RIBBON_W } from './shapes.js';
 
 const H0 = 72;
 const EXPRESSIONS = [...CORE_EXPRESSIONS, ...BOOKMARK_PRIVATE_EXPRESSIONS];
 
 /** Blend into a new pose over this many seconds (parameters, not pixels). */
 const POSE_BLEND_SEC = 0.22;
+const UNFOLD_SEC = 0.32;
 /** Thinnest the ink gets, device pixels: around the figure, in its face, along the ribbon */
 const INK_MIN_PX = 1.9;
 const FACE_MIN_PX = 1.35;
@@ -33,10 +34,14 @@ const INK_LUM = 0.2126 * 0x32 + 0.7152 * 0x31 + 0.0722 * 0x30;
 const KNOT_ACROSS = 150;
 const KNOT_UP = CARD_H - 32;
 const KNOT_OUT = 14;
-const LEAVES_OUT = 24;
-const LEAVES_DOWN = 16;
-/** Hanging by the ribbon: where the hook is above the ground point, sheet pixels */
-const HOOK_Y = 750;
+const LEAVES_OUT = 7;
+const LEAVES_DOWN = 3;
+
+/** On its feet and free to give at the knees: what a start, a stop or a turn does to the whole body shows in these */
+const ON_FEET: ReadonlySet<string> = new Set(['idle', 'look', 'walk', 'run', 'wave', 'shrug', 'peek', 'cheer', 'windup', 'x-lead', 'x-adjustClip']);
+/** Turning round it hops: up for this long, then down into its knees (seconds) */
+const TURN_UP_SEC = 0.2;
+const TURN_SEC = 0.46;
 
 /** Whether the outline is the light one drawn on dark pages */
 function onDark(s: VectorDrawState): boolean {
@@ -53,9 +58,22 @@ interface Swing {
   /** Which side of the body the ribbon and the clip are on, in the world (-1 left .. 1 right), easing across when it turns */
   side: number;
   mirror: number;
+  /** Knees giving when it starts or stops, sheet pixels */
+  dip: number;
+  dipV: number;
+  /** Seconds since it last turned round */
+  turned: number;
+  /** Its ribbon pulled over to the raised hand, 0..1 */
+  held: number;
   speed: number;
+  vx: number;
   topX: number;
   started: boolean;
+}
+
+interface XYPoint {
+  readonly x: number;
+  readonly y: number;
 }
 
 interface Frame {
@@ -75,7 +93,7 @@ export function createBookmarkBody(): VectorBody {
   // when the dominant expression last changed (pose time), for moods that start with a jolt
   let mood = '';
   let moodAt = 0;
-  const swing: Swing = { clip: 0, clipV: 0, sway: 0, swayV: 0, side: -1, mirror: 1, speed: 0, topX: 0, started: false };
+  const swing: Swing = { clip: 0, clipV: 0, sway: 0, swayV: 0, side: -1, mirror: 1, dip: 0, dipV: 0, turned: TURN_SEC, held: 0, speed: 0, vx: 0, topX: 0, started: false };
 
   /** The rig for this frame, before the swing is added. */
   const pose = (s: VectorDrawState): Rig => {
@@ -90,7 +108,9 @@ export function createBookmarkBody(): VectorBody {
       moodAt = s.poseTime;
     }
     const target = moodRig(evalPose(s.pose, s), s.pose, s.expression.weights, s.poseTime, Math.max(0, s.poseTime - moodAt));
-    last = blendRig(from, target, sm(s.poseTime / (POSE_TRAITS[s.pose]?.blend ?? POSE_BLEND_SEC)));
+    // out of the paper plane it has to unfold, whatever comes next
+    const sec = from.plane > 0.5 && target.plane < 0.5 ? UNFOLD_SEC : (POSE_TRAITS[s.pose]?.blend ?? POSE_BLEND_SEC);
+    last = blendRig(from, target, sm(s.poseTime / sec));
     return last;
   };
 
@@ -106,11 +126,21 @@ export function createBookmarkBody(): VectorBody {
     const still = Math.max(r.tuck, r.shut);
     // the host may have mirrored it since the last step: what swings stays where it is in the world
     const over = s.gaze.flip === swing.mirror ? 1 : -1;
+    const sway = over * swing.sway * (1 - 0.7 * still);
+    if (ON_FEET.has(s.pose)) {
+      // round on the spot is a hop: down first, over the top at the moment it is mirrored, and into the knees again
+      const t = over < 0 ? 0 : swing.turned;
+      const before = 1 - turned;
+      const up = Math.sin(clamp(t / TURN_UP_SEC, 0, 1) * Math.PI);
+      const give = t >= TURN_SEC ? before : clamp(1 - t / 0.07, 0, 1) + 1.2 * Math.sin(clamp((t - TURN_UP_SEC * 0.85) / (TURN_SEC - TURN_UP_SEC * 0.85), 0, 1) * Math.PI);
+      const out = 30 * up + 14 * give;
+      r = addRig(r, { lift: 34 * up, hip: 6 * up - 17 * give - swing.dip, nPitch: -26 * up, fPitch: -26 * up, nA: -out + 1.6 * sway, nB: -1.5 * out + 2.6 * sway, fA: out + 1.6 * sway, fB: 1.5 * out + 2.6 * sway });
+    }
     r = addRig(r, {
       // the head goes a little way with the eyes
       face: clamp(s.gaze.eyeX, -1, 1) * 0.3 * look * (r.yaw > 1 ? 0 : 1),
       faceY: -clamp(s.gaze.eyeY, -1, 1) * 7 * look,
-      bend: over * swing.sway * (1 - 0.7 * still),
+      bend: sway,
       clip: over * swing.clip,
     });
     const fig = solve(r);
@@ -157,14 +187,21 @@ export function createBookmarkBody(): VectorBody {
       swing.mirror = m;
       swing.speed = speed;
       swing.topX = top;
+      const vx = s.input.vx / scale;
+      const jolt = swing.started && dt > 0 ? clamp(Math.abs(vx - swing.vx) / dt, 0, 2600) : 0;
+      swing.vx = vx;
+      swing.turned = swing.started && fresh && dt > 0 ? 0 : swing.turned + dt;
+      swing.held += ((s.pose === 'x-lead' ? 1 : 0) - swing.held) * (1 - Math.exp(-dt / 0.07));
       const h = Math.min(dt, 1 / 30);
       const N = 4;
       for (let i = 0; i < N; i++) {
         // the clip is a stiff little pendulum, the card a softer one
         swing.clipV += (-520 * swing.clip - 7.5 * swing.clipV - push * 1.5) * (h / N);
         swing.clip = clamp(swing.clip + swing.clipV * (h / N), -32, 32);
-        swing.swayV += (-190 * swing.sway - 9 * swing.swayV - push * 0.62) * (h / N);
-        swing.sway = clamp(swing.sway + swing.swayV * (h / N), -9, 9);
+        swing.swayV += (-170 * swing.sway - 7.5 * swing.swayV - push * 1.05) * (h / N);
+        swing.sway = clamp(swing.sway + swing.swayV * (h / N), -12, 12);
+        swing.dipV += (-300 * swing.dip - 15 * swing.dipV + jolt * 4.2) * (h / N);
+        swing.dip = clamp(swing.dip + swing.dipV * (h / N), -8, 30);
       }
       const want = f.fig.card.back ? m : -m;
       swing.side = swing.started ? swing.side + (want - swing.side) * (1 - Math.exp(-dt / 0.06)) : want;
@@ -215,7 +252,22 @@ export function createBookmarkBody(): VectorBody {
       // the S it is drawn with, away from the body; tucked into a card it just goes in
       if (f.fig.rig.tuck > 0.5) return smoothChain(nodes);
       const sway = swing.side * (POSE_TRAITS[s.pose]?.ribbon ?? 1);
-      return ribbonPath(nodes, scale, s.input, onDark(s) ? RIM_DARK_PX : 0, sway);
+      const r = f.fig.rig;
+      const loose = Math.abs(r.spin - 360 * Math.round(r.spin / 360)) > 45 || r.plane > 0.5;
+      const path = ribbonPath(loose ? nodes : laidOut(besideBody(nodes, backEdges(f.fig, s, scale), swing.side, scale), RIBBON_LINK * scale), scale, s.input, onDark(s) ? RIM_DARK_PX : 0, sway);
+      if (swing.held < 0.01) return path;
+      // taken in the raised hand: from the knot behind the head and over to the fist, its end hanging out of it
+      const hand = placed(f.fig.rig, f.fig.farHand);
+      const k = K * scale;
+      const m = s.gaze.flip;
+      const end = { x: s.input.x + m * hand[0] * k, y: s.input.y - hand[1] * k };
+      const from = path[0] ?? end;
+      const last = path.length - 1;
+      return path.map((p, i) => {
+        const v = i / last;
+        const to = { x: lerp(from.x, end.x, v), y: lerp(from.y, end.y, v) + 9 * scale * Math.sin(v * Math.PI) };
+        return { x: lerp(p.x, to.x, swing.held), y: lerp(p.y, to.y, swing.held) };
+      });
     },
     drawChain(ctx, _slot, nodes, scale, s) {
       const f = compute(s);
@@ -268,6 +320,20 @@ export function createBookmarkBody(): VectorBody {
   };
 }
 
+/** The card's two long edges in the world, top to bottom, each a knot's width outside the card: what the ribbon lies against */
+function backEdges(f: Figure, s: VectorDrawState, scale: number): { left: XYPoint[]; right: XYPoint[] } {
+  const k = K * scale;
+  const m = s.gaze.flip;
+  const line = (across: number): XYPoint[] =>
+    [CARD_H, 375, 250, 125, 0].map((up) => {
+      const p = placed(f.rig, onCard(f.card, across, up));
+      return { x: s.input.x + m * p[0] * k, y: s.input.y - p[1] * k };
+    });
+  const trailing = line(-CARD_HW - 24);
+  const leading = line(CARD_HW + 24);
+  return m > 0 ? { left: trailing, right: leading } : { left: leading, right: trailing };
+}
+
 /** Device pixels per unit of the current transform */
 function deviceScale(ctx: CanvasRenderingContext2D): number {
   const m = ctx.getTransform();
@@ -286,7 +352,6 @@ function drawKnot(ctx: CanvasRenderingContext2D, k: { at: XY; angle: number }, f
   const w = f.side < 0 ? Math.min(f.side, -0.3) : Math.max(f.side, 0.3);
   const put = ([x, y]: XY): XY => [k.at[0] + cs * x * w + sn * y, k.at[1] - sn * x * w + cs * y];
   const ink = b.ink * (RIBBON_W / INK_W) * 1.25;
-  if (f.fig.rig.hook > 0.02) drawHookLoop(ctx, k.at, f, b, ink);
   trace(ctx, KNOT.map(put), true);
   if (b.rim) {
     ctx.fillStyle = b.rim.color;
@@ -307,30 +372,10 @@ function drawKnot(ctx: CanvasRenderingContext2D, k: { at: XY; angle: number }, f
   ctx.stroke();
 }
 
-/** The loop it hangs by: up from the knot to the hook, and back. */
-function drawHookLoop(ctx: CanvasRenderingContext2D, at: XY, f: Frame, b: Brush, ink: number): void {
-  const r = f.fig.rig;
-  // the hook stays put while the figure swings under it
-  const a = -r.spin * D2R;
-  const dx = 0 - r.x;
-  const dy = HOOK_Y - (320 + r.lift);
-  const hook: XY = [r.x + dx * Math.cos(a) + dy * Math.sin(a), 320 - dx * Math.sin(a) + dy * Math.cos(a)];
-  const line: XY[] = [at, [lerp(at[0], hook[0], 0.5) - 14, lerp(at[1], hook[1], 0.5)], hook, [lerp(at[0], hook[0], 0.5) + 16, lerp(at[1], hook[1], 0.5)], at];
-  ctx.save();
-  ctx.globalAlpha *= clamp(r.hook, 0, 1);
-  for (const [w, c] of b.rim ? ([[14 + ink + 2 * b.rim.width, b.rim.color]] as const) : ([[14 + ink, COLORS.ink], [14 - ink * 0.6, COLORS.coral]] as const)) {
-    trace(ctx, line, false);
-    ctx.strokeStyle = c;
-    ctx.lineWidth = w;
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
 // ———————————————— the paper plane ————————————————
 
-/** Folded out of its own card: nose, tail, root of the tail and keel, character pixels, y down. */
-const PLANE: { readonly n: XY; readonly t: XY; readonly r: XY; readonly k: XY; readonly face: XY } = { n: [56, -30], t: [-44, -64], r: [-44, -36], k: [-27, -8], face: [-14, -47] };
+/** Folded out of its own card, and no bigger than that makes it: nose, tail, root of the tail and keel, character pixels, y down. */
+const PLANE: { readonly n: XY; readonly t: XY; readonly r: XY; readonly k: XY; readonly face: XY } = { n: [49, -31], t: [-38, -61], r: [-38, -36], k: [-24, -12], face: [-12, -45.5] };
 
 function drawPlane(ctx: CanvasRenderingContext2D, f: Frame, b: Brush, open: number): void {
   const P = ([x, y]: XY): XY => [x / K, -y / K];
@@ -351,6 +396,9 @@ function drawPlane(ctx: CanvasRenderingContext2D, f: Frame, b: Brush, open: numb
       ctx.fill();
       ctx.stroke();
     }
+    planeTrim(ctx, f, b);
+    ctx.restore();
+    return;
   }
   ctx.strokeStyle = COLORS.ink;
   ctx.lineWidth = b.ink;
@@ -369,20 +417,32 @@ function drawPlane(ctx: CanvasRenderingContext2D, f: Frame, b: Brush, open: numb
   const at = P(PLANE.face);
   ctx.translate(at[0], at[1]);
   ctx.rotate(-4 * D2R);
-  ctx.scale(0.86, 0.72);
+  ctx.scale(0.76, 0.63);
   ctx.translate(0, -(111 + 325));
   drawFace(ctx, PLANE_FIGURE, f.face, b.face);
   ctx.restore();
   polygon(ctx, wing);
   ctx.stroke();
+  planeTrim(ctx, f, b);
   ctx.restore();
+}
+
+/** What it keeps of itself as a plane: the ribbon's knot at the tail, and the paper clip along the top of the wing. */
+function planeTrim(ctx: CanvasRenderingContext2D, f: Frame, b: Brush): void {
+  drawKnot(ctx, { at: [lerp(PLANE.r[0], PLANE.t[0], 0.35) / K, -lerp(PLANE.r[1], PLANE.t[1], 0.35) / K], angle: 0 }, f, b);
+  // it lies back along the edge from tail to nose
+  const edge = Math.atan2(PLANE.t[1] - PLANE.n[1], PLANE.n[0] - PLANE.t[0]);
+  const cs = Math.cos(edge + 62 * D2R);
+  const sn = Math.sin(edge + 62 * D2R);
+  const at: XY = [lerp(PLANE.t[0], PLANE.n[0], 0.14) / K, -lerp(PLANE.t[1], PLANE.n[1], 0.14) / K];
+  drawWire(ctx, ([x, y]) => [at[0] + 0.72 * (cs * x - sn * y), at[1] + 0.72 * (sn * x + cs * y)], b);
 }
 
 const PLANE_FIGURE: Figure = solve({ ...REST, yaw: 0 });
 
-/** Where its raised hand is in the 'wave' pose, between one swing and the next: ahead of its feet and above them, in standing heights. */
+/** Where the hand that leads its ribbon is (the 'x-lead' pose): ahead of its feet and above them, in standing heights. */
 export const RAISED_HAND: { readonly x: number; readonly y: number } = (() => {
-  const r = waving(0, 1);
+  const r = leading(0, 1);
   const p = placed(r, solve(r).farHand);
   return { x: p[0] / 612, y: p[1] / 612 };
 })();
@@ -405,7 +465,6 @@ function boxOf(f: Frame, paint: boolean, unit: number): LocalBox {
   if (r.plane > 0.5) for (const p of [PLANE.n, PLANE.t, PLANE.r, PLANE.k]) add(p[0], p[1]);
   else {
     for (const p of corners(f.fig, paint)) add(p[0] * K, -p[1] * K);
-    if (paint && r.hook > 0.5) add(0, -HOOK_Y * K);
     if (r.tuck > 0.5) y1 = Math.min(y1, 0);
   }
   return { left: (x0 - pad) * unit, top: (y0 - pad) * unit, right: (x1 + pad) * unit, bottom: Math.max(paint ? 2 : 0, y1 + pad) * unit };

@@ -9,14 +9,14 @@ import type { ContactMarker } from '@pawge/contracts';
 import type { ClipTiming, VectorDrawState } from '@pawge/kit-render-2d';
 import { ACTION_POSES, CORE_POSES } from '@pawge/vocab';
 import { BOOKMARK_PRIVATE_POSES } from '../character.js';
-import { blendRig, clamp, front, keys, lerp, REST, side, sm, TAU, type Rig, type RigKey } from './rig.js';
+import { blendRig, clamp, D2R, front, keys, lerp, REST, side, sm, TAU, type Rig, type RigKey } from './rig.js';
 
 /** Sheet pixels per character pixel */
 const PX = 612 / 72;
 /** Stand-in-card: how far the sprite sinks into the card it is slipped into (to the shoulders). */
 const STAND_IN_CARD = 36 * PX;
 /** Asleep in a card: slipped in deeper, only the top half and the clip show. */
-const SLEEP_IN_CARD = 45 * PX;
+const SLEEP_IN_CARD = 41 * PX;
 /** Ground covered in one gait cycle (two steps), kit-motion's 0.6 of its height: what keeps a planted foot planted */
 const GAIT = 0.6 * 612;
 /** How far in front of its ground point the wall it climbs stands */
@@ -69,7 +69,7 @@ export const POSE_TRAITS: Readonly<Record<string, PoseTraits>> = {
   climb: { look: 0.3, ribbon: 0.7 },
   sit: { blend: 0.34 },
   read: { look: 0.15, blend: 0.4 },
-  lie: { look: 0.4, blend: 0.4, ribbon: 0.4 },
+  lie: { look: 0.7, blend: 0.4, ribbon: 0.7 },
   sleep: { look: 0, blend: 0.4, ribbon: 0.3 },
   'x-curlSleep': { look: 0, blend: 0.4, ribbon: 0.3 },
   'x-sleepInCard': { look: 0, blend: 0.4 },
@@ -84,9 +84,11 @@ export const POSE_TRAITS: Readonly<Record<string, PoseTraits>> = {
   stretch: { look: 0 },
   'x-yawn': { look: 0 },
   'x-wake': { look: 0.3, blend: 0.08 },
-  'x-plane': { look: 0.3, blend: 0.14, ribbon: 0.35 },
+  'x-plane': { look: 0.3, blend: 0.3, ribbon: 0.35 },
   'x-flip': { look: 0, blend: 0.06, ribbon: 0.5 },
   'x-adjustClip': { look: 0.2 },
+  'x-lead': { look: 0.3 },
+  'x-tug': { look: 0.2, blend: 0.12 },
   stomp: { blend: 0.08, look: 0.4 },
   kick: { blend: 0.1, look: 0.4 },
   press: { blend: 0.1, look: 0.4 },
@@ -126,8 +128,8 @@ function runFoot(q0: number): Step {
   const reach = (GAIT * planted) / 2;
   if (q < planted) return { x: lerp(reach, -reach, q / planted), y: 18 * sm((q / planted - 0.6) / 0.4), pitch: lerp(6, 0, sm(q / 0.08)) - 38 * sm((q / planted - 0.55) / 0.45) };
   return {
-    x: keys(q, [[planted, -reach], [0.5, -128, 'out'], [0.74, -10], [0.92, 92], [1, reach, 'lin']]),
-    y: keys(q, [[planted, 18], [0.52, 104], [0.74, 72], [0.92, 26], [1, 0]]),
+    x: keys(q, [[planted, -reach], [0.5, -158, 'out'], [0.74, 6], [0.9, 118], [1, reach, 'lin']]),
+    y: keys(q, [[planted, 18], [0.52, 112], [0.74, 92], [0.9, 40], [1, 0]]),
     pitch: keys(q, [[planted, -38], [0.52, -84], [0.74, -24], [0.92, 16], [1, 6]]),
   };
 }
@@ -181,7 +183,7 @@ function fidget(b: Rig, kind: Fidget, t: number, sec: number): Rig {
       // straightens its paper clip: feels for it, two tugs, lets go
       const on = hold(t, 0.4, sec - 0.55, sec - 0.15);
       const tug = t > 0.55 && t < 1.3 ? Math.sin((t - 0.55) * TAU * 2.7) : 0;
-      return { ...b, nPut: on, nHx: -82, nHy: 470, nOn: 1, nEl: -1, nTop: 1, nLen: 1.1, bend: b.bend - 3 * on, upper: 6 * on, gx: -0.5 * on, gy: -0.95 * on, faceY: 7 * on, clip: 11 * tug + 16 * (1 - sm(t / 0.5)) * w, hip: b.hip + 3 * on };
+      return { ...b, nPut: on, nHx: CLIP_HAND.x, nHy: CLIP_HAND.y, nOn: 1, nEl: 1, nTop: 1, nThumb: 0, nFist: on > 0.8 ? 1 : 0, nLen: 1 + 0.95 * on, bend: b.bend - 8 * on, upper: 30 * on, gx: -0.5 * on, gy: -0.95 * on, faceY: 7 * on, clip: 11 * tug + 16 * (1 - sm(t / 0.5)) * w, hip: b.hip + 3 * on };
     }
     case 'around': {
       // a look to one side, then to the other
@@ -219,8 +221,8 @@ const MOODS: Readonly<Record<string, (t: number, since: number) => Partial<Rig>>
     const b = Math.abs(Math.sin(t * TAU * 0.8)) * (wrap(t / 3.2) < 0.4 ? 1 : 0.15);
     return { hip: -5 + 9 * b, bend: 2 * Math.sin(t * TAU * 0.8), nA: -44 - 10 * b, nB: -66 - 14 * b, fA: 44 + 10 * b, fB: 66 + 14 * b };
   },
-  // giggles behind a hand, the paper shaking
-  joy: (t, since) => ({ nPut: 1, nHx: -14, nHy: 262, nOn: 1, nEl: -1, nTop: 1, nThumb: 1, fPut: 1, fHx: 64, fHy: 150, fOn: 1, fEl: 1, fTop: 1, bend: -3 + 1.3 * Math.sin(t * TAU * 4.6) * Math.min(1, since * 4), hip: 3 * Math.abs(Math.sin(t * TAU * 2.3)), lean: -1.5, upper: 8 }),
+  // both hands to its cheeks, the paper shaking with giggles
+  joy: (t, since) => ({ nPut: 1, nHx: -112, nHy: 262, nOn: 1, nEl: -1, nTop: 1, nThumb: 0, fPut: 1, fHx: 112, fHy: 262, fOn: 1, fEl: 1, fTop: 1, fThumb: 0, bend: -3 + 1.3 * Math.sin(t * TAU * 4.6) * Math.min(1, since * 4), hip: 3 * Math.abs(Math.sin(t * TAU * 2.3)), lean: -1.5, upper: 8 }),
   // tips its head, clip perked up
   curious: () => ({ lean: 3, bend: 9, clip: -14, face: 0.18, hip: 2, fA: 30, fB: 74 }),
   // leaning in at the crease
@@ -231,18 +233,18 @@ const MOODS: Readonly<Record<string, (t: number, since: number) => Partial<Rig>>
   shy: (t) => ({ nPut: 1, nHx: -24, nHy: 122, nOn: 1, nEl: -1, nTop: 1, fPut: 1, fHx: 26, fHy: 118, fOn: 1, fEl: 1, fTop: 1, bend: 5 + 1.6 * wave(t * 0.35), upper: 16, nToe: 1, fToe: -1, nFx: -4, fFx: 4, clip: 8 }),
   // drooping forward, clip slid to one side
   sleepy: (t) => ({ upper: 26 + 9 * wave(t * 0.22), bend: 3, hip: -6, faceY: -9, clip: 15, nA: -20, nB: -12, fA: 20, fB: 12 }),
-  // arms folded, leaning back, tapping a foot
+  // arms stiff and fists shut, chin down, tapping a foot
   annoyed: (t) => {
     const tap = wrap(t / 1.7) < 0.55 ? Math.max(0, Math.sin(t * TAU * 2.4)) : 0;
-    return { nPut: 1, nHx: 62, nHy: 168, nOn: 1, nEl: -1, nTop: 1, fPut: 1, fHx: -58, fHy: 186, fOn: 1, fEl: 1, fTop: 1, lean: -2.5, bend: -4, clip: -6, fPitch: 17 * tap };
+    return { nA: -58, nB: -24, fA: 58, fB: 24, nFist: 1, fFist: 1, upper: 10, lean: 1, bend: 3, hip: 3, clip: -6, fPitch: 17 * tap };
   },
   // the whole sheet goes soft
   sad: (t) => ({ sy: 0.965, upper: 30 + 2 * wave(t * 0.25), bend: 6, hip: -9, faceY: -10, nA: -15, nB: -5, fA: 15, fB: 5, clip: 19 }),
   dizzy: (t) => ({ lean: 6 * wave(t * 0.8), bend: -7 * wave(t * 0.8 - 0.1), clip: 9 * wave(t * 0.8 - 0.3), nA: -50, nB: -64, fA: 50, fB: 64 }),
-  // hugs itself, swaying
-  love: (t) => ({ nPut: 1, nHx: 56, nHy: 178, nOn: 1, nEl: -1, nTop: 1, fPut: 1, fHx: -52, fHy: 196, fOn: 1, fEl: 1, fTop: 1, lean: 2.4 * wave(t * 0.42), bend: 3 * wave(t * 0.42 - 0.08), clip: 5 * wave(t * 0.42 - 0.2) }),
+  // hands behind its back, swaying from foot to foot
+  love: (t) => ({ nA: -34, nB: 14, fA: 34, fB: -14, hip: 3 + 4 * Math.abs(wave(t * 0.42)), lean: 2.4 * wave(t * 0.42), bend: 3 * wave(t * 0.42 - 0.08), clip: 5 * wave(t * 0.42 - 0.2) }),
   // chest out, hands on its hips
-  'x-proud': () => ({ nPut: 1, nHx: -128, nHy: 118, nOn: 1, nEl: -1, nTop: 1, fPut: 1, fHx: 128, fHy: 118, fOn: 1, fEl: 1, fTop: 1, nFist: 1, fFist: 1, sy: 1.03, bend: -3, upper: -8, faceY: 7, clip: -6 }),
+  'x-proud': () => ({ nPut: 1, nHx: -120, nHy: 104, nOn: 1, nEl: -1, nTop: 0, fPut: 1, fHx: 120, fHy: 104, fOn: 1, fEl: 1, fTop: 0, sy: 1.03, bend: -3, upper: -8, faceY: 7, clip: -6 }),
   'x-squint': () => ({ upper: 26, bend: 6, lean: 2, faceY: -6, gy: 0.2 }),
 };
 
@@ -264,6 +266,8 @@ export function moodRig(rig: Rig, pose: string, weights: ReadonlyMap<string, num
       else out[k] += v * w * (full ? 1 : 0.5);
     }
   }
+  // bowed over by the pose and the mood together it would fold its face under
+  out.upper = Math.min(out.upper, Math.max(48, rig.upper));
   return out;
 }
 
@@ -291,8 +295,8 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     // Side-on, a real stride with bending knees: down on the heel, up over the planted foot, off the toe. The card
     // rolls with it a beat late, and the arms hang loose from the shoulder with the forearms trailing
     rig: ({ ph }) => {
-      const n = strideFoot(ph, 0.54, 26);
-      const f = strideFoot(ph + 0.5, 0.54, 26);
+      const n = strideFoot(ph, 0.54, 34);
+      const f = strideFoot(ph + 0.5, 0.54, 34);
       const s = Math.cos(ph * TAU);
       const l = Math.cos((ph - 0.09) * TAU);
       const twice = (d: number): number => Math.cos((ph - d) * 2 * TAU);
@@ -304,8 +308,8 @@ const POSES: Readonly<Record<string, PoseDef>> = {
         bend: 1.5 + 2.6 * twice(0.12),
         sy: 1 + 0.014 * twice(0.31),
         clip: -3 * twice(0.2),
-        nFx: n.x - 8, nFy: n.y, nPitch: n.pitch,
-        fFx: f.x + 10, fFy: f.y, fPitch: f.pitch,
+        nFx: n.x - 15, nFy: n.y, nPitch: n.pitch,
+        fFx: f.x + 16, fFy: f.y, fPitch: f.pitch,
         nA: 2 - 31 * s, nB: 16 - 34 * l,
         fA: 10 + 31 * s, fB: 28 + 34 * l,
       });
@@ -324,8 +328,8 @@ const POSES: Readonly<Record<string, PoseDef>> = {
       const half = wrap(ph * 2);
       const air = half > 0.68 ? Math.sin(((half - 0.68) / 0.32) * Math.PI) : 0;
       return side({
-        yaw: 0.98, x: 14, lift: 24 * air, hip: 100 - 9 * Math.cos((half - 0.3) * TAU), lean: 13, bend: 5 + 2 * Math.cos((half - 0.2) * TAU), upper: -2, lower: 8, sy: 1 + 0.03 * air,
-        nFx: n.x, nFy: n.y, nPitch: n.pitch, fFx: f.x + 8, fFy: f.y, fPitch: f.pitch,
+        yaw: 0.98, x: 6, lift: 26 * air, hip: 122 - 10 * Math.cos((half - 0.3) * TAU), lean: 13, bend: 5 + 2 * Math.cos((half - 0.2) * TAU), upper: 2, lower: -3, sy: 1 + 0.03 * air,
+        nFx: n.x - 14, nFy: n.y, nPitch: n.pitch, fFx: f.x + 12, fFy: f.y, fPitch: f.pitch,
         nA: -8 - 46 * s, nB: 66 - 42 * s, fA: 6 + 46 * s, fB: 80 + 42 * s, nFist: 1, fFist: 1, clip: -9, faceY: 4,
       });
     },
@@ -371,28 +375,29 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     loop: true,
     gait: true,
     markers: [{ marker: 'footDown', at: 0.5 }],
-    // Hand over hand up the wall in front of it, soles against the wall: a hand and the other side's foot hold while
-    // the body passes them, then reach on together
+    // Hand over hand up the wall in front of it, at arm's length so the limbs show: a hand and the other side's foot
+    // hold while the body passes them, then reach on together
     rig: ({ ph }) => {
-      // a hold stays where it is on the wall: 0.58 of a cycle, and a cycle climbs 0.6 of its height
-      const run = 0.58 * 0.6 * 612;
+      // a hold stays where it is on the wall: what it slides down the figure is what the body climbs meanwhile
+      const held = 0.46;
+      const run = held * GAIT;
       const grip = (q0: number, top: number): { y: number; off: number } => {
         const q = wrap(q0);
-        if (q < 0.58) return { y: top - (run * q) / 0.58, off: 0 };
-        const u = (q - 0.58) / 0.42;
+        if (q < held) return { y: top - (run * q) / held, off: 0 };
+        const u = (q - held) / (1 - held);
         return { y: top - run * (1 - sm(u)), off: Math.sin(u * Math.PI) };
       };
-      const nh = grip(ph, 372);
-      const fh = grip(ph + 0.5, 566);
-      const nf = grip(ph + 0.5, 152);
-      const ff = grip(ph, 166);
+      const nh = grip(ph, 436);
+      const fh = grip(ph + 0.5, 476);
+      const nf = grip(ph + 0.54, 150);
+      const ff = grip(ph + 0.04, 176);
       const s = Math.cos(ph * TAU);
       return side({
-        yaw: 1, x: -50, hip: 142, lean: -3 + 1.6 * s, bend: 2 - 1.6 * s, upper: -5, lower: 8, sy: 1.01,
-        nPut: 1, nOn: 0, nHx: WALL - 26 - 30 * nh.off, nHy: nh.y, nEl: -1, nThumb: 1, nFist: nh.off > 0.3 ? 0 : 1,
-        fPut: 1, fOn: 0, fHx: WALL - 24 - 24 * fh.off, fHy: fh.y, fEl: 1, fThumb: 1, fFist: fh.off > 0.3 ? 0 : 1,
-        nFx: WALL - 7 - 38 * nf.off, nFy: nf.y - 6, nPitch: 78 - 34 * nf.off, nKnee: 1,
-        fFx: WALL - 7 - 38 * ff.off, fFy: ff.y - 6, fPitch: 78 - 34 * ff.off, fKnee: 1,
+        yaw: 1, x: -94, hip: 142, lean: -4 + 2.4 * s, bend: 5 - 2.4 * s, upper: -6, lower: 4, sy: 1.01,
+        nPut: 1, nOn: 0, nHx: WALL - 24 - 30 * nh.off, nHy: nh.y, nEl: -1, nThumb: 1, nFist: nh.off > 0.3 ? 0 : 1,
+        fPut: 1, fOn: 0, fHx: WALL - 24 - 24 * fh.off, fHy: fh.y, fEl: -1, fThumb: 1, fFist: fh.off > 0.3 ? 0 : 1,
+        nFx: WALL - 7 - 38 * nf.off, nFy: nf.y - 6, nPitch: 74 - 40 * nf.off, nKnee: 1,
+        fFx: WALL - 7 - 38 * ff.off, fFy: ff.y - 6, fPitch: 74 - 40 * ff.off, fKnee: 1,
         faceY: 12, gy: -0.7, clip: 6 + 4 * s,
       });
     },
@@ -400,36 +405,31 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   hang: {
     cycle: 2.4,
     loop: true,
-    // From a loop of its own ribbon, the way bookmarks hang: tipped by the corner it is tied at, limbs limp and a beat behind
-    rig: ({ ph }) => {
-      const sw = wave(ph);
-      const lag = wave(ph - 0.14);
-      const tip = 15 + 5 * sw;
-      return front({ hook: 1, yaw: 0.2, spin: tip, x: 62 + 14 * sw, lift: 18, bend: -4 * lag, hip: 116, nA: -18 - tip - 7 * lag, nB: -14 - tip - 14 * lag, fA: 18 - tip - 7 * lag, fB: 14 - tip - 14 * lag, nFx: -78 - 16 * lag, nFy: 6, nPitch: -34, fFx: 26 - 16 * lag, fFy: 14, fPitch: -34 });
-    },
+    // Clipped to the edge by its own paper clip: the sheet swings under it, limbs limp and a beat behind
+    rig: ({ ph }) => hung([-14, 548], 9 + 5 * wave(ph), 7 * wave(ph - 0.16), { yaw: 0.14, sy: 1.05, bend: -5 * wave(ph - 0.1), faceY: -4 }),
   },
   sit: {
     cycle: 3.4,
     loop: true,
-    // On the edge of the line with its feet over it, hands beside it; the feet swing in turn, barely
+    // On the edge of the line with its feet over it, a hand on the edge either side; the feet swing in turn, barely
     rig: ({ ph, age }) => {
       const b = wave(ph);
       const kick = (o: number): number => Math.max(0, wave(age / 1.7 + o)) ** 2 * sm((wrap(age / 13.6) - 0.35) / 0.1) * (1 - sm((wrap(age / 13.6) - 0.85) / 0.1));
-      return seated(kick(0), kick(0.5), { bend: 1.4 + 0.7 * b, lean: -1, sy: 1 + 0.007 * b, nA: -36, nB: -9, fA: 36, fB: 9 });
+      return seated(kick(0), kick(0.5), { bend: 1.4 + 0.7 * b, lean: -1, sy: 1 + 0.007 * b, ...ON_EDGE });
     },
   },
   lie: {
     cycle: 3.6,
     loop: true,
-    // On its back, hands behind its head, one foot over the other knee and bobbing
+    // Lounging: leaned back on its hands, legs stretched out along the line and crossed, the top foot bobbing now and then
     rig: ({ ph, age }) => {
       const b = wave(ph);
-      const bob = wave(age / 1.3) * (wrap(age / 6.5) < 0.6 ? 1 : 0.2);
-      return side({
-        yaw: 1, x: 214, hip: 116, lower: -90, upper: -80 + 1.4 * b, lean: 0, sy: 1 + 0.008 * b,
-        nPut: 1, nOn: 0, nHx: 74, nHy: 196, nEl: -1, fPut: 1, fOn: 0, fHx: -168, fHy: 186, fEl: -1,
-        nFx: 268, nFy: 0, nPitch: 0, nKnee: 1, fFx: 340, fFy: 206 + 9 * bob, fPitch: 38 + 9 * bob, fKnee: 1,
-        gy: -0.4, clip: 0,
+      const bob = wave(age / 1.3) * (wrap(age / 6.5) < 0.6 ? 1 : 0.15);
+      return front({
+        yaw: 0.25, x: -70, hip: 14, lean: -19 + 0.8 * b, bend: 9 - 1.2 * b, lower: 12, upper: 0, sy: 1 + 0.008 * b, legTop: 1,
+        nPut: 1, nOn: 0, nHx: -262, nHy: 16, nEl: -1, nLen: 1.3, nTop: 0, nThumb: 1, fPut: 1, fOn: 0, fHx: 62, fHy: 20, fEl: 1, fTop: 1, fThumb: 1,
+        nFx: 214, nFy: 34, nPitch: 62 + 9 * bob, nToe: 1, nKnee: 1, fFx: 196, fFy: 4, fPitch: 58, fToe: 1, fKnee: 1,
+        face: 0.1, clip: -3,
       });
     },
   },
@@ -441,22 +441,26 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   dragged: {
     cycle: 0.7,
     loop: true,
-    // Picked up by its clip: a moment's fright, legs running on the spot, then it gives in and dangles
+    // Picked up by its clip: a moment's fright, legs running on the spot, then it gives in and dangles, pulled long
     rig: ({ ph, age }) => {
       const fright = 1 - sm((age - 0.7) / 0.6);
       const p = wave(ph);
-      const slow = wave(age / 1.5);
-      const lag = wave(age / 1.5 - 0.15);
-      const limp = front({ yaw: 0.25, hip: 118, sy: 1.05, lean: 4 * slow, bend: -4 * lag, nA: -20 - 5 * lag, nB: -26 - 10 * lag, fA: 20 - 5 * lag, fB: 26 - 10 * lag, nFx: -62 - 12 * lag, nFy: -4, nPitch: -40, fFx: 54 - 12 * lag, fFy: 2, fPitch: -40, upper: -6, faceY: 6 });
-      const flail = front({ yaw: 0.25, hip: 122, sy: 1.08, lean: 9 * p, bend: -9 * wave(ph - 0.12), nA: -124 + 20 * p, nB: -150 + 34 * p, fA: 124 + 20 * p, fB: 150 + 34 * p, nFx: -92 + 34 * p, nFy: 34 + 30 * wave(ph + 0.25), nPitch: -36, fFx: 82 + 34 * p, fFy: 34 - 30 * wave(ph + 0.25), fPitch: -36, upper: -8, clip: 9 * p });
-      return blendRig(limp, flail, fright);
+      const at = [-30, 640] as const;
+      const limp = hung(at, 8 + 4 * wave(age / 1.7), 6 * wave(age / 1.7 - 0.16), { yaw: 0.2, sy: 1.07, bend: -4 * wave(age / 1.7 - 0.1), upper: -6, faceY: 5 });
+      const run = hung(at, 8 + 7 * p, 0, { yaw: 0.2, sy: 1.09, bend: -8 * wave(ph - 0.12), upper: -8, faceY: 6 });
+      const kick = wave(ph + 0.25);
+      return blendRig(limp, { ...run, nA: -112 + 24 * p, nB: -142 + 40 * p, fA: 112 + 24 * p, fB: 142 + 40 * p, nFx: run.nFx - 36 + 50 * p, nFy: run.nFy + 40 + 36 * kick, fFx: run.fFx + 36 + 50 * p, fFy: run.fFy + 40 - 36 * kick, nPitch: -30, fPitch: -30, clip: run.clip + 8 * p }, fright);
     },
   },
   thrown: {
     cycle: 0.32,
     loop: true,
-    // Tumbling head over heels, tucked round its knees
-    rig: ({ ph }) => side({ yaw: 0.8, spin: 360 * ph, hip: 128, lower: 26, upper: 14, bend: 14, sy: 0.96, nPut: 1, nHx: 92, nHy: 44, nEl: 1, fPut: 1, fHx: 100, fHy: 60, fEl: 1, fTop: 0, nFx: 72, nFy: 92, nPitch: -20, fFx: 100, fFy: 112, fPitch: -20 }),
+    // Tumbling head over heels, all arms and legs
+    rig: ({ ph }) => {
+      const p = wave(ph);
+      const q = wave(ph + 0.25);
+      return front({ yaw: 0.3, spin: 360 * ph, hip: 118, bend: 9 * q, lean: 3 * p, sy: 1, nA: -104 + 26 * p, nB: -136 + 44 * q, fA: 104 + 26 * p, fB: 136 + 44 * q, nLen: 1.08, fLen: 1.08, nFx: -118 + 40 * q, nFy: 26 + 26 * p, nPitch: -24, fFx: 118 + 40 * q, fFy: 26 - 26 * p, fPitch: -24, faceY: 4 });
+    },
   },
   dizzy: {
     cycle: 1.1,
@@ -483,7 +487,7 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     // Both hands over its eyes; once a round one slips down for a peek
     rig: ({ ph }) => {
       const peep = sm((ph - 0.5) / 0.08) * (1 - sm((ph - 0.8) / 0.07));
-      return front({ yaw: 0, hip: 104, upper: 10, bend: 2 * wave(ph), nPut: 1, nHx: -66, nHy: 330, nEl: -1, nTop: 1, nThumb: 1, fPut: 1, fHx: 66 + 16 * peep, fHy: 330 - 58 * peep, fEl: 1, fTop: 1, fThumb: -1, nLen: 1, nFx: -56, fFx: 56, nToe: 0.4, fToe: -0.4, gx: 0.5 * peep, shut: 1 - peep, clip: 6 });
+      return front({ yaw: 0, hip: 104, upper: 10, bend: 2 * wave(ph), nPut: 1, nHx: -60, nHy: 332, nEl: -1, nTop: 1, nThumb: 1, fPut: 1, fHx: 60 - 4 * peep, fHy: 332 - 66 * peep, fEl: 1, fTop: 1, fThumb: -1, nLen: 1.4, fLen: 1.4, nFx: -56, fFx: 56, nToe: 0.4, fToe: -0.4, gx: 0.5 * peep, shut: 1 - peep, clip: 6 });
     },
   },
   turnAway: {
@@ -516,50 +520,55 @@ const POSES: Readonly<Record<string, PoseDef>> = {
       const hop = Math.max(0, wave(ph));
       const down = Math.max(0, -wave(ph)) ** 0.8;
       const k = sm(hop * 1.5);
-      return front({ yaw: 0.06, lift: 76 * hop, hip: 111 - 32 * down + 4 * k, sy: 1 + 0.045 * k - 0.05 * down, lower: 16 * down, upper: 12 * down - 8 * k, nA: lerp(-70, -138, k), nB: lerp(-116, -168, k), fA: lerp(70, 138, k), fB: lerp(116, 168, k), nLen: 1.06, fLen: 1.06, nFx: -66 - 36 * k, nFy: 18 * k, nPitch: -26 * k, fFx: 66 + 36 * k, fFy: 18 * k, fPitch: -26 * k, clip: 9 * wave(ph - 0.2), faceY: 8 * k });
+      return front({ yaw: 0.06, lift: 76 * hop, hip: 111 - 32 * down + 4 * k, sy: 1 + 0.045 * k - 0.05 * down, lower: 16 * down, upper: 12 * down - 8 * k, nA: lerp(-64, -146, k), nB: lerp(-104, -164, k), fA: lerp(64, 146, k), fB: lerp(104, 164, k), nLen: 1 + 0.6 * k, fLen: 1 + 0.6 * k, nFx: -66 - 36 * k, nFy: 18 * k, nPitch: -26 * k, fFx: 66 + 36 * k, fFy: 18 * k, fPitch: -26 * k, clip: 9 * wave(ph - 0.2), faceY: 8 * k });
     },
   },
   stretch: {
     cycle: 1.5,
     loop: false,
-    // Arms up, up on its toes, bends back long; then lets go all at once and shakes it out
+    // Arms right up past its top corners, up on its toes, long; then lets go all at once and shakes it out
     rig: ({ t }) => {
-      const k = keys(t, [[0, 0], [0.5, 1], [0.95, 1], [1.16, 0, 'in']]);
-      const drop = ring(t - 1.12, 7, 3.4) * sm((t - 1.1) / 0.04);
+      const k = keys(t, [[0, 0], [0.12, -0.12], [0.5, 1], [0.95, 1.03], [1.16, 0, 'in']]);
+      const drop = ring(t - 1.12, 6, 3) * sm((t - 1.1) / 0.04);
       const tremble = k > 0.96 ? Math.sin(t * TAU * 11) * 0.5 : 0;
-      return front({ yaw: 0.1, hip: 111 + 17 * k - 13 * drop, sy: 1 + 0.07 * k - 0.03 * drop, bend: -4 * k + tremble, upper: -9 * k, lean: -2.4 * k, nA: lerp(-36, -156, k), nB: lerp(-42, -184, k), fA: lerp(36, 152, k), fB: lerp(42, 178, k), nLen: 1 + 0.16 * k, fLen: 1 + 0.16 * k, nFy: 14 * k, fFy: 14 * k, nPitch: -27 * k, fPitch: -27 * k, shut: sm(k * 1.4), faceY: 10 * k, clip: 14 * drop });
+      return front({ yaw: 0.06, hip: 111 + 20 * k - 24 * drop, sy: 1 + 0.08 * k - 0.05 * drop, bend: -7 * k + tremble, upper: -14 * k, lean: -3 * k, ...upReach(k), nFy: 15 * k, fFy: 15 * k, nPitch: -29 * k, fPitch: -29 * k, shut: sm(k * 1.4), faceY: 14 * k, clip: 16 * drop, lower: 14 * Math.max(0, drop) });
     },
   },
   look: {
     cycle: 2.6,
     loop: true,
-    // Up on its toes, hands behind its back, looking slowly from one end to the other
-    rig: ({ ph }) => {
-      const l = keys(ph, [[0, 1], [0.32, 1], [0.5, -0.6], [0.82, -0.6], [1, 1]]);
-      const up = bump(ph, 0.04, 0.3) + 0.6 * bump(ph, 0.54, 0.8);
-      return front({ yaw: 0.12 + 0.12 * l, hip: 111 + 12 * up, nFy: 10 * up, fFy: 10 * up, nPitch: -20 * up, fPitch: -20 * up, lean: 2.4 * l, bend: 5 * l, face: 0.42 * l, gx: 0.8 * l, faceY: 4 * up, nA: -40, nB: 16, fA: 40, fB: -16, nTop: 0, fTop: 0, clip: -5 * l });
+    // On the lookout: a hand up to shade its eyes, up on its toes; the eyes go first, then the head, then the card
+    rig: ({ ph, age }) => {
+      const path = (p: number): number => keys(wrap(p), [[0, 1], [0.34, 1], [0.48, -1], [0.84, -1], [0.98, 1], [1, 1]]);
+      const eyes = path(ph + 0.05);
+      const l = path(ph);
+      const body = path(ph - 0.04);
+      const up = bump(ph, 0.02, 0.32) + 0.7 * bump(ph, 0.5, 0.82);
+      const k = sm(age / 0.24);
+      return front({ yaw: 0.1, hip: 111 + 12 * up, nFy: 10 * up, fFy: 10 * up, nPitch: -20 * up, fPitch: -20 * up, lean: 1.2 * body, bend: 5 * body - 3, upper: 8, face: (l > 0 ? 0.1 : 0.3) * l, gx: 0.9 * eyes, gy: -0.1, faceY: 2 + 4 * up, nA: -30, nB: -34 - 6 * body, fPut: k, fOn: 1, fHx: 118 + 8 * l, fHy: 424, fEl: -1, fTop: 1, fLen: 1 + 0.95 * k, fThumb: 0, clip: -6 * body });
     },
   },
   read: {
     cycle: 2.4,
     loop: true,
-    // Sat on the edge of the line it reads, chin on its hands, elbows on its knees, bowed over the words: the eyes run
-    // along a line, hop back and start the next; the head follows them a little
+    // Sat on the edge of the line it reads, bowed over the words; a finger follows them along, hops back and starts
+    // the next line. The eyes go with it, the head only a little
     rig: ({ ph: pass, age }) => {
       const along = pass < 0.84 ? lerp(-1, 1, pass / 0.84) : lerp(1, -1, sm((pass - 0.84) / 0.12));
+      const hop = pass > 0.84 ? Math.sin(clamp((pass - 0.84) / 0.12, 0, 1) * Math.PI) : 0;
       return seated(0, 0, {
-        upper: 34 + 1.2 * wave(age / 3.4), bend: 2.4 + 1.3 * along, lean: 0.5 * along, face: 0.12 * along, faceY: -20, gx: 0.62 * along, gy: 0.95,
-        nPut: 1, nOn: 1, nHx: -62, nHy: 218, nEl: -1, nTop: 1, nFist: 1, nThumb: 1, fPut: 1, fOn: 1, fHx: 66, fHy: 218, fEl: 1, fTop: 1, fFist: 1, fThumb: -1, clip: 7,
+        upper: 32 + 1.2 * wave(age / 3.4), bend: 5 + 1.6 * along, lean: 2 + 0.6 * along, face: 0.2 + 0.1 * along, faceY: -22, gx: 0.5 + 0.4 * along, gy: 0.95,
+        ...ON_EDGE, fHx: 190 + 40 * along, fHy: -8 + 26 * hop, fEl: 1, fTop: 1, fThumb: 1, fLen: 1.4, clip: 7,
       });
     },
   },
   shrug: {
     cycle: 1.1,
     loop: false,
-    // Palms up, head tipped, holds it a beat
+    // Everything up at once: heels, shoulders, palms; head tipped over; holds it a beat and drops
     rig: ({ t }) => {
-      const k = keys(t, [[0, 0], [0.24, 1.08, 'out'], [0.36, 1], [0.78, 1], [1.08, 0]]);
-      return front({ yaw: 0.06, hip: 111 + 6 * k, sy: 1 - 0.02 * k, bend: 6 * k, nA: -36 - 12 * k, nB: -42 - 76 * k, fA: 36 + 12 * k, fB: 42 + 76 * k, nThumb: 1, fThumb: -1, face: 0.12 * k, faceY: -5 * k, clip: 9 * k });
+      const k = keys(t, [[0, 0], [0.08, -0.15], [0.26, 1.1, 'out'], [0.38, 1], [0.8, 1], [1.02, -0.08], [1.1, 0]]);
+      return front({ yaw: 0.06, hip: 111 + 14 * k, sy: 1 - 0.05 * k, sx: 1 + 0.02 * k, upper: 16 * k, lean: 3 * k, bend: 11 * k, nA: -36 - 42 * k, nB: -42 - 86 * k, fA: 36 + 42 * k, fB: 42 + 86 * k, nLen: 1 + 0.12 * k, fLen: 1 + 0.12 * k, nThumb: 1, fThumb: -1, nFy: 8 * k, fFy: 8 * k, nPitch: -18 * k, fPitch: -18 * k, face: 0.16 * k, faceY: -8 * k, gy: -0.35 * k, clip: 13 * k });
     },
   },
   windup: {
@@ -629,10 +638,11 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     cycle: 1,
     loop: true,
     markers: [{ marker: 'grabClose', at: 0.2 }],
-    // Both hands up holding it over its head, knees giving a little under the weight
+    // Both hands up under it over its head, knees bent, the weight going from one foot to the other
     rig: ({ ph }) => {
-      const b = Math.abs(wave(ph));
-      return front({ yaw: 0.1, hip: 101 + 5 * b, sy: 0.975 + 0.012 * b, nA: -150, nB: -178, fA: 150, fB: 178, nLen: 1.24, fLen: 1.24, nFx: -76, fFx: 76, gy: -0.7, faceY: 8, clip: 0 });
+      const s = wave(ph);
+      const give = Math.abs(wave(ph + 0.25));
+      return front({ yaw: 0.1, x: 13 * s, hip: 84 + 7 * give, lean: -2.5 * s, bend: 4 * s, sy: 0.95 + 0.012 * give, lower: 12, nA: -146 + 3 * s, nB: -176 + 3 * s, fA: 146 + 3 * s, fB: 176 + 3 * s, nLen: 1.4, fLen: 1.4, nFx: -88, fFx: 88, nFy: 9 * Math.max(0, s), fFy: 9 * Math.max(0, -s), nPitch: -12 * Math.max(0, s), fPitch: -12 * Math.max(0, -s), gy: -0.7, faceY: 8, clip: -5 * s });
     },
   },
   toss: {
@@ -651,10 +661,11 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     cycle: 1,
     loop: true,
     markers: [{ marker: 'grabClose', at: 0.2 }],
-    // Hands up and open, shifting under it; they close on it and give
+    // Reaches up for it, takes it, and goes down into the knees with it before it pushes back up
     rig: ({ t }) => {
-      const got = t >= 0.2 ? ring(t - 0.2, 6, 2.2) : 0;
-      return front({ yaw: 0.3, hip: 106 - 12 * got, sy: 1 - 0.02 * got, upper: -5, nA: -128 + 10 * got, nB: -166 + 16 * got, fA: 128 - 10 * got, fB: 166 - 16 * got, nLen: 1.12, fLen: 1.12, nFx: -78, fFx: 78, gy: -0.8, faceY: 9 });
+      const up = keys(t, [[0, 0.45], [0.18, 1, 'out'], [0.34, 0.62], [0.62, 0.95], [1, 0.45]]);
+      const give = keys(t, [[0.18, 0], [0.32, 1, 'out'], [0.62, -0.1], [0.8, 0]]);
+      return front({ yaw: 0.2, hip: 108 + 14 * up - 44 * give, sy: 1 + 0.03 * up - 0.06 * give, lower: 22 * Math.max(0, give), upper: -6 + 14 * give, nA: lerp(-84, -140, up), nB: lerp(-112, -174, up), fA: lerp(84, 140, up), fB: lerp(112, 174, up), nLen: 1 + 0.4 * up, fLen: 1 + 0.4 * up, nFist: t > 0.2 && t < 0.7 ? 1 : 0, fFist: t > 0.2 && t < 0.7 ? 1 : 0, nFx: -80, fFx: 80, nFy: 8 * Math.max(0, up - 0.8) * 5, fFy: 8 * Math.max(0, up - 0.8) * 5, gy: -0.8 + 0.5 * Math.max(0, give), faceY: 9 - 10 * give, clip: 12 * give });
     },
   },
   kick: {
@@ -683,17 +694,17 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     rig: ({ ph, age }) => {
       const b = wave(ph);
       const l = wave(age / 9);
-      return front({ yaw: 0.08, tuck: 1, hip: 111 - STAND_IN_CARD, lean: 1.4 * l, bend: 2 * wave(age / 9 - 0.1), sy: 1 + 0.008 * b, ...PAWS, clip: 1.6 * l });
+      return slipped(STAND_IN_CARD, { yaw: 0.08, lean: 1.4 * l, bend: 2 * wave(age / 9 - 0.1), sy: 1 + 0.008 * b, ...PAWS, clip: 1.6 * l });
     },
   },
   'x-adjustClip': {
     cycle: 1.6,
     loop: false,
-    // Up on its toes, reaching with both hands past its own clip for something overhead, and tugs
+    // Straightens its paper clip: bows its top to reach it, takes hold with one hand, three tugs, lets go
     rig: ({ t }) => {
-      const k = sm(t / 0.36);
-      const tug = t > 0.5 && t < 1.45 ? Math.sin((t - 0.5) * TAU * 2.6) : 0;
-      return front({ yaw: 0.2, hip: 111 + (17 - 7 * Math.max(0, tug)) * k, sy: 1 + 0.045 * k, lean: -3 * k, bend: -4 * k + 1.6 * tug, upper: -8 * k, nA: lerp(-36, -154, k) - 5 * tug, nB: lerp(-42, -186, k) - 9 * tug, fA: lerp(36, 150, k) - 5 * tug, fB: lerp(42, 180, k) - 9 * tug, nLen: 1 + 0.24 * k, fLen: 1 + 0.24 * k, nFist: k > 0.8 ? 1 : 0, fFist: k > 0.8 ? 1 : 0, nFy: 13 * k, fFy: 13 * k, nPitch: -26 * k, fPitch: -26 * k, gy: -0.95 * k, faceY: 13 * k, clip: 10 * tug });
+      const k = sm(t / 0.34) * (1 - sm((t - 1.38) / 0.22));
+      const tug = t > 0.46 && t < 1.34 ? Math.sin((t - 0.46) * TAU * 2.6) : 0;
+      return front({ yaw: 0.05, hip: 111 - 6 * k + 4 * tug * k, upper: 34 * k, lean: 3 * k, bend: 5 * k + 2 * tug, nPut: k, nHx: CLIP_HAND.x + 5 * tug, nHy: CLIP_HAND.y + 10 * tug, nOn: 1, nEl: 1, nLen: 1 + 0.95 * k, nTop: 1, nFist: k > 0.8 ? 1 : 0, nThumb: 0, fA: lerp(36, 70, k) - 5 * tug, fB: lerp(42, 98, k) - 9 * tug, gx: -0.6 * k, gy: -0.95 * k, face: -0.12 * k, faceY: 2 * k, clip: 13 * tug + 12 * (1 - sm((t - 0.4) / 0.7)) });
     },
   },
   'x-pageTurn': {
@@ -708,28 +719,55 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   'x-yawn': {
     cycle: 1.9,
     loop: false,
-    // Breathes in and rises on its toes, a wide yawn half behind a hand, the other arm stretching out; then sinks
+    // Breathes in and rises on its toes, a hand held to a wide yawn, the other arm stretching right up; then sinks
     rig: ({ t }) => {
       const k = keys(t, [[0, 0], [0.55, 1], [1.15, 1], [1.7, 0]]);
       const y = keys(t, [[0.2, 0], [0.6, 1], [1.12, 1], [1.4, 0]]);
-      return front({ yaw: 0.08, hip: 111 + 22 * k, nFy: 13 * k, fFy: 13 * k, nPitch: -24 * k, fPitch: -24 * k, sy: 1 + 0.06 * k, bend: -12 * k, upper: -8 * k + 14 * bump(t, 1.35, 1.9), lean: -5 * k, yawn: y, shut: sm(y * 1.8), nPut: sm(t / 0.42) * (1 - sm((t - 1.3) / 0.4)), nHx: -72, nHy: 246, nOn: 1, nEl: -1, nTop: 1, fA: lerp(36, 140, k), fB: lerp(42, 166, k), fLen: 1 + 0.12 * k, fFist: k > 0.7 ? 1 : 0, faceY: 8 * k, clip: 13 * k });
+      const arm = upReach(k);
+      const hand = sm(t / 0.46) * (1 - sm((t - 1.3) / 0.4));
+      return front({ yaw: 0.08, hip: 111 + 22 * k, nFy: 13 * k, fFy: 13 * k, nPitch: -24 * k, fPitch: -24 * k, sy: 1 + 0.06 * k, bend: -12 * k, upper: -8 * k + 14 * bump(t, 1.35, 1.9), lean: -5 * k, yawn: y, shut: sm(y * 1.8), nA: lerp(-36, 104, hand), nB: lerp(-42, 152, hand), nTop: 1, nThumb: 1, fA: arm.fA, fB: arm.fB, fLen: arm.fLen, fTop: arm.fTop, fFist: k > 0.7 ? 1 : 0, faceY: 8 * k, clip: 13 * k });
     },
   },
   'x-sleepInCard': {
     cycle: 4.2,
     loop: true,
     // Asleep the way a bookmark sleeps: slipped into the card up to its face, chin on the edge between its hands
-    rig: ({ ph }) => front({ yaw: 0.05, tuck: 1, hip: 111 - SLEEP_IN_CARD - 5 * wave(ph), lean: 3, bend: 4 + wave(ph), upper: 4, sy: 1 + 0.01 * wave(ph), shut: 1, clip: 12, ...PAWS }),
+    rig: ({ ph }) => slipped(SLEEP_IN_CARD + 5 * wave(ph), { yaw: 0.05, lean: 3, bend: 5 + wave(ph), upper: 6, sy: 1 + 0.01 * wave(ph), shut: 1, clip: 12, ...PAWS }),
   },
   'x-wake': {
     cycle: 1.7,
     loop: false,
     // Pops up out of the slot, stretches tall, shakes its paper flat
     rig: ({ t }) => {
-      const out = keys(t, [[0, 0], [0.1, -0.08], [0.32, 1.06, 'out'], [0.46, 1]]);
-      const reach = keys(t, [[0.34, 0], [0.66, 1], [0.92, 1], [1.08, 0, 'in']]);
+      const out = keys(t, [[0, 0], [0.1, -0.08], [0.32, 1.12, 'out'], [0.46, 1]]);
+      const reach = keys(t, [[0.36, 0], [0.68, 1], [0.94, 1.02], [1.1, 0, 'in']]);
       const shake = t > 1.05 ? ring(t - 1.05, 5.5, 5.5) * sm((t - 1.05) / 0.05) : 0;
-      return front({ yaw: 0.1, tuck: out < 0.96 && t < 0.33 ? 1 : 0, hip: 111 - SLEEP_IN_CARD * (1 - out) + 14 * reach, sy: 1 + 0.06 * reach, bend: 5 * shake, lean: 2 * shake, upper: -8 * reach, nA: lerp(-36, -154, reach) - 14 * Math.abs(shake), nB: lerp(-42, -182, reach) - 24 * Math.abs(shake), fA: lerp(36, 150, reach) + 14 * Math.abs(shake), fB: lerp(42, 178, reach) + 24 * Math.abs(shake), nLen: 1 + 0.14 * reach, fLen: 1 + 0.14 * reach, nFy: 13 * reach, fFy: 13 * reach, nPitch: -26 * reach, fPitch: -26 * reach, shut: 1 - sm((t - 0.95) / 0.12), clip: 12 * (1 - sm(t / 0.4)) + 14 * shake, faceY: 9 * reach });
+      const wide = 20 * Math.abs(shake);
+      const arms = upReach(reach);
+      const lift = SLEEP_IN_CARD * (out - 1);
+      return front({ yaw: 0.08, tuck: t < 0.3 && out < 1 ? 1 : 0, hip: 111 + lift + 18 * reach, sy: 1 + 0.07 * reach, bend: 6 * shake - 6 * reach, lean: 2 * shake - 2 * reach, upper: -12 * reach, ...arms, nA: arms.nA - wide, nB: arms.nB - 1.4 * wide, fA: arms.fA + wide, fB: arms.fB + 1.4 * wide, nFy: lift + 14 * reach, fFy: lift + 14 * reach, nPitch: -26 * reach - 30 * Math.max(0, out - 1) * 8, fPitch: -26 * reach - 30 * Math.max(0, out - 1) * 8, shut: 1 - sm((t - 0.95) / 0.12), clip: 12 * (1 - sm(t / 0.4)) + 14 * shake, faceY: 12 * reach });
+    },
+  },
+  'x-lead': {
+    cycle: 3,
+    loop: true,
+    // Holds its ribbon up in its fist and leads it along (the skills draw where it goes): the hand stays put
+    rig: ({ ph, age }) => leading(wave(ph) * sm(age - 0.4), sm(age / 0.22)),
+  },
+  'x-tug': {
+    cycle: 0.8,
+    loop: true,
+    markers: [{ marker: 'grabClose', at: 0.3 }],
+    // Down on its knees, both arms out long to a corner in front of it: takes hold, then heaves it back over
+    rig: ({ age }) => {
+      const grip = sm(age / 0.26);
+      const heave = sm((age - 0.34) / 0.5);
+      const strain = heave * wave(age * 1.7) * Math.exp(-Math.max(0, age - 0.9) * 0.8);
+      return side({
+        yaw: 0.8, x: 4 - 72 * heave - 5 * strain, hip: lerp(104, 66, grip) + 14 * heave, lean: 20 * grip - 34 * heave - 3 * strain, bend: 12 * grip - 16 * heave, lower: 8 + 8 * heave, upper: 10, sy: 0.96,
+        fPut: grip, fOn: 0, fHx: 336 - 190 * heave - 5 * strain, fHy: 16 + 56 * heave + 5 * strain, fEl: -1, fFist: age > 0.28 ? 1 : 0, fLen: 1 + 1.2 * grip * (1 - 0.6 * heave), nPut: grip, nOn: 0, nHx: 316 - 192 * heave - 5 * strain, nHy: 8 + 48 * heave + 5 * strain, nEl: -1, nFist: age > 0.28 ? 1 : 0, nLen: 1 + 1.4 * grip * (1 - 0.6 * heave),
+        nFx: -46, fFx: 58, fPitch: 14 * heave, gx: 0.6, gy: 0.9 - 0.5 * heave, faceY: -14 * grip + 8 * heave, clip: -8 * heave,
+      });
     },
   },
   'x-plane': {
@@ -741,46 +779,95 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   'x-flip': {
     cycle: 1.15,
     loop: false,
-    // Crouch, spring, a somersault backwards opened out flat so the printed back flashes by, down into the knees
+    // Down deep with the arms swung back, springs, and rolls over backwards tucked round its knees, the printed back
+    // flashing by for a moment at the top; opens out for the ground and goes down into its knees again
     rig: ({ t }) => {
-      const crouch = keys(t, [[0, 0], [0.15, 1], [0.24, 0, 'in']]);
-      const a = clamp((t - 0.2) / 0.64, 0, 1);
+      const crouch = keys(t, [[0, 0], [0.17, 1, 'out'], [0.21, 1], [0.27, 0, 'in']]);
+      const a = clamp((t - 0.24) / 0.58, 0, 1);
       const air = Math.sin(a * Math.PI);
-      const land = t > 0.84 ? ring(t - 0.84, 8, 2.3) : 0;
-      const open = sm(air * 1.6);
+      const tuck = sm((a - 0.06) / 0.2) * (1 - sm((a - 0.74) / 0.18));
+      const off = sm((t - 0.22) / 0.06) * (1 - sm((t - 0.36) / 0.1));
+      const land = keys(t, [[0.8, 0], [0.87, 1, 'out'], [1.0, -0.14], [1.12, 0]]);
+      const flash = sm((a - 0.42) / 0.05) * (1 - sm((a - 0.58) / 0.05));
+      const low = Math.max(0, crouch, land);
       return front({
-        yaw: 0.4 + 1.6 * sm((air - 0.55) / 0.2) * (a > 0.2 && a < 0.8 ? 1 : 0), spin: -360 * sm(a), lift: 210 * air,
-        hip: 111 - 40 * crouch - 38 * land + 5 * open, sy: 1 - 0.05 * crouch - 0.06 * land, lower: 20 * crouch + 18 * land, upper: 16 * crouch + 12 * land, bend: -10 * open + 5 * land,
-        nA: lerp(-36 + 30 * crouch - 30 * land, -128, open), nB: lerp(-42 - 40 * land, -158, open), fA: lerp(36 - 30 * crouch + 30 * land, 128, open), fB: lerp(42 + 40 * land, 158, open),
-        nFx: -66 - 18 * open, nFy: 24 * open, nPitch: -30 * open, fFx: 66 + 18 * open, fFy: 24 * open, fPitch: -30 * open, clip: 13 * land,
+        yaw: 0.25 + 1.75 * flash, spin: -360 * sm(a), lift: 190 * air, hip: 111 - 52 * crouch - 50 * land + 8 * off,
+        sy: 1 - 0.07 * crouch - 0.08 * land + 0.08 * off - 0.12 * tuck, lower: 26 * low + 30 * tuck, upper: 20 * low + 34 * tuck, bend: 6 * crouch + 16 * tuck, lean: 7 * crouch - 5 * off,
+        nA: -36 - 34 * crouch - 60 * land - 100 * off + 30 * tuck, nB: -42 - 40 * crouch - 84 * land - 120 * off + 92 * tuck, fA: 36 - 78 * crouch + 60 * land + 100 * off - 10 * tuck, fB: 42 - 96 * crouch + 84 * land + 120 * off - 90 * tuck,
+        nTop: tuck > 0.5 ? 1 : 0, fTop: tuck > 0.5 ? 1 : 0,
+        nFx: -66 - 12 * land + 12 * tuck, nFy: 78 * tuck, nPitch: -36 * off - 16 * tuck, fFx: 66 + 12 * land - 12 * tuck, fFy: 78 * tuck, fPitch: -36 * off - 16 * tuck, legTop: tuck > 0.5 ? 1 : 0, clip: 16 * land - 12 * tuck, faceY: -6 * tuck - 8 * low, gy: 0.3 * low,
       });
     },
   },
 };
 
 /** Both hands over the edge it stands or sleeps in */
-const PAWS: Partial<Rig> = { nPut: 1, nOn: 0, nHx: -176, nHy: 20, nEl: -1, nTop: 1, nFist: 1, fPut: 1, fOn: 0, fHx: 176, fHy: 20, fEl: 1, fTop: 1, fFist: 1 };
+const PAWS: Partial<Rig> = { nPut: 1, nOn: 0, nHx: -176, nHy: 20, nEl: -1, nTop: 1, nFist: 1, nThumb: 0, fPut: 1, fOn: 0, fHx: 176, fHy: 20, fEl: 1, fTop: 1, fFist: 1, fThumb: 0 };
+/** A hand on the edge it sits on, either side of it */
+const ON_EDGE: Partial<Rig> = { nPut: 1, nOn: 0, nHx: -196, nHy: 24, nEl: -1, nTop: 0, nThumb: 1, fPut: 1, fOn: 0, fHx: 196, fHy: 24, fEl: 1, fTop: 0, fThumb: -1 };
+/** Where a hand takes hold of the paper clip, on the card */
+const CLIP_HAND = { x: -84, y: 520 } as const;
+
+/** Arms from its sides (0) to right up past its top corners (1): they stretch as they go, and come round in front. */
+function upReach(k: number): Pick<Rig, 'nA' | 'nB' | 'fA' | 'fB' | 'nLen' | 'fLen' | 'nTop' | 'fTop'> {
+  const long = 1 + 0.95 * sm((k - 0.25) / 0.75);
+  return { nA: lerp(-36, -147, k), nB: lerp(-42, -165, k), fA: lerp(36, 147, k), fB: lerp(42, 165, k), nLen: long, fLen: long, nTop: 0, fTop: 0 };
+}
+
+/** Slipped `deep` into a card, feet and all; everything under the card's edge is hidden. */
+function slipped(deep: number, o: Partial<Rig>): Rig {
+  return front({ tuck: 1, hip: 111 - deep, nFy: -deep, fFy: -deep, ...o });
+}
+
+/**
+ * Hung by its paper clip from a point `at` above the ground point: tipped by `tip` as it swings, arms and legs hanging
+ * straight down by their own weight, `lag` behind.
+ */
+function hung(at: readonly [number, number], tip: number, lag: number, o: Partial<Rig>): Rig {
+  const sy = o.sy ?? 1;
+  const a = tip * D2R;
+  const cs = Math.cos(a);
+  const sn = Math.sin(a);
+  // the clip's grip and the figure's turning point (320 up), before it is turned
+  const dy = 111 + 492 * sy - 320;
+  const x = at[0] + 50 * cs - dy * sn;
+  const down = tip + lag;
+  const foot = (hip: number, apart: number): { x: number; y: number } => ({ x: x + hip + 203 * Math.sin((down + apart) * D2R), y: 111 + 92 * sy - 203 * Math.cos((down + apart) * D2R) });
+  const n = foot(-64, -5);
+  const f = foot(64, 4);
+  return front({
+    x, spin: tip, lift: at[1] - 320 - 50 * sn - dy * cs,
+    nA: down - 24, nB: down - 9 + 0.6 * lag, fA: down + 24, fB: down + 9 + 0.6 * lag,
+    nFx: n.x, nFy: n.y, nPitch: -34 - down, nKnee: -0.3, fFx: f.x, fFy: f.y, fPitch: -34 + down, fKnee: 0.3,
+    clip: 12 - tip, ...o,
+  });
+}
 
 /** One arm up, `w` of the way (-1..1) through its swing, the card a beat `late`. */
 export function waving(w: number, up: number, late = 0): Rig {
-  return front({ yaw: 0.08, x: -6, lean: -3.4 + 0.5 * w, bend: -4 + 1.2 * late, hip: 110 + 2 * Math.abs(w), fA: lerp(60, 124 + 4 * w, up), fB: lerp(60, 172 + 21 * w, up), fLen: 1.08, fThumb: -1, nPut: 1, nHx: -126, nHy: 120, nOn: 1, nEl: -1, nTop: 1, nFist: 1, face: 0.05, clip: -5 + 3 * w });
+  return front({ yaw: 0.08, x: -6, lean: -3.4 + 0.5 * w, bend: -4 + 1.2 * late, hip: 110 + 2 * Math.abs(w), fA: lerp(60, 124 + 4 * w, up), fB: lerp(60, 172 + 21 * w, up), fLen: 1.08, fThumb: -1, nPut: 1, nHx: -120, nHy: 104, nOn: 1, nEl: -1, nTop: 0, face: 0.05, clip: -5 + 3 * w });
+}
+
+/** The arm up with its ribbon in the fist, `up` of the way: leading it to something, the card leaning after it and following with its eyes. */
+export function leading(b: number, up: number): Rig {
+  return front({ yaw: 0.22, x: 3, lean: 4 + 0.5 * b, bend: 7 + 0.8 * b, hip: 113 + 1.2 * b, fA: lerp(46, 122, up), fB: lerp(50, 158, up), fLen: 1 + 0.35 * up, fFist: 1, fThumb: -1, nA: -40, nB: -18, nFx: -74, nFy: 9 * up, nPitch: -20 * up, fFx: 62, gx: 0.5, gy: -0.5, faceY: 5, clip: -5 });
 }
 
 /** Sat on the edge of a line facing the viewer, shins over it; `n` and `f` swing the feet out. */
 function seated(n: number, f: number, o: Partial<Rig>): Rig {
   return front({
     yaw: 0.08, hip: 4, lower: 38, upper: -5, legTop: 1,
-    nFx: -72 - 6 * n, nFy: -30 + 22 * n, nPitch: 8 * n, nLeg: 0.62 - 0.12 * n, nKnee: 0, fFx: 72 + 6 * f, fFy: -30 + 22 * f, fPitch: 8 * f, fLeg: 0.62 - 0.12 * f, fKnee: 0,
+    nFx: -74 - 6 * n, nFy: -58 + 26 * n, nPitch: 8 * n, nLeg: 0.7 - 0.13 * n, nKnee: 0, fFx: 74 + 6 * f, fFy: -58 + 26 * f, fPitch: 8 * f, fLeg: 0.7 - 0.13 * f, fKnee: 0,
     ...o,
   });
 }
 
-/** Asleep sitting up: the top of the card sunk to one side over its lap; `deep` 0 just nodding off, 1 fast asleep. */
+/** Asleep sitting up: the seat stays put, the top of the card has sunk over to one side; `deep` 0 just nodding off, 1 fast asleep. */
 function dozing(ph: number, deep: number): Rig {
   const b = wave(ph);
   return seated(0, 0, {
-    yaw: 0.12, x: lerp(0, -22, deep), lean: lerp(2, 5, deep), bend: lerp(4, 34, deep) - 2.2 * b, sy: lerp(1, 0.97, deep) + 0.012 * b, upper: lerp(0, 9, deep), shut: 1, faceY: -6 * deep, clip: 12 * deep + 1.5 * b,
-    nPut: 1, nOn: 0, nHx: -34, nHy: 62, nEl: -1, nTop: 1, fPut: 1, fOn: 0, fHx: 60, fHy: 60, fEl: 1, fTop: 1,
+    yaw: 0.12, x: lerp(0, -10, deep), lean: lerp(0, -3, deep), bend: lerp(4, 30, deep) - 2 * b, sy: lerp(1, 0.98, deep) + 0.012 * b, upper: lerp(0, 22, deep) - 1.5 * b, shut: 1, faceY: -10 * deep, clip: 12 * deep + 1.5 * b,
+    ...ON_EDGE, fPut: 1 - deep, fA: 12, fB: 2, fTop: 0,
   });
 }
 
@@ -801,5 +888,3 @@ export function evalPose(pose: string, s: VectorDrawState): Rig {
   const ph = p.gait ? wrap(s.input.gaitPhase) : p.loop ? (s.time / p.cycle) % 1 : Math.min(1, s.time / p.cycle);
   return p.rig({ t: s.time, ph, u: Math.min(1, s.time / p.cycle), age: s.poseTime });
 }
-
-

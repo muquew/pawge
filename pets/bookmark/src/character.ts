@@ -3,7 +3,7 @@ import { ACTION_POSES, API_VERSION, CONTACT_MARKERS, CORE_EXPRESSIONS, CORE_POSE
 import { BOOKMARK_LOCALES } from './locales.js';
 
 /** 书签精灵的私有姿态与表情（蓝图 2.5.2），括号内为回退目标 */
-export const BOOKMARK_PRIVATE_POSES = ['x-curlSleep', 'x-sleepInCard', 'x-standInCard', 'x-adjustClip', 'x-pageTurn', 'x-yawn', 'x-wake', 'x-plane', 'x-flip'] as const;
+export const BOOKMARK_PRIVATE_POSES = ['x-curlSleep', 'x-sleepInCard', 'x-standInCard', 'x-adjustClip', 'x-pageTurn', 'x-yawn', 'x-wake', 'x-plane', 'x-flip', 'x-lead', 'x-tug'] as const;
 export const BOOKMARK_PRIVATE_EXPRESSIONS = ['x-proud', 'x-squint'] as const;
 
 /**
@@ -37,12 +37,16 @@ export const BOOKMARK_CHARACTER: CharacterSpec = {
     'x-flip': 'jump',
     'x-adjustClip': 'stretch',
     'x-pageTurn': 'turnAway',
+    'x-lead': 'wave',
+    'x-tug': 'pull',
     'x-proud': 'happy',
     'x-squint': 'focused',
     // 动作姿态的回退链终止于必备姿态（2.4）：本角色三套方案都实现了它们，链只为外部校验与第三方后端兜底
     stretch: 'idle',
     stomp: 'jump',
     grab: 'idle',
+    wave: 'idle',
+    pull: 'grab',
     kick: 'stomp',
     lick: 'grab',
   },

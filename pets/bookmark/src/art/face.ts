@@ -73,10 +73,10 @@ const MOODS: Readonly<Record<string, Mood>> = {
   happy: { eyes: eyes({ low: -0.86 }), mouth: mouth({ w: 27, c: 9, h: 25, y: 3 }), blush: 0.35 },
   joy: { eyes: OPEN, shut: 'smile', mouth: mouth({ w: 29, c: 8, h: 30, y: 5 }), blush: 0.9 },
   curious: { eyes: eyes({ pupil: 1.06, brow: 1, slant: 0.1 }), mouth: mouth({ w: 17, c: 9, x: 6 }), blush: 0 },
-  focused: { eyes: eyes({ out: 0.5, in: 0.42, bow: 0.12, low: -0.92, pupil: 0.96 }), mouth: mouth({ w: 17, c: 6 }), blush: 0 },
+  focused: { eyes: eyes({ out: 0.26, in: 0.4, bow: 0.4, low: -0.98, pupil: 0.96 }), mouth: mouth({ w: 17, c: 6 }), blush: 0 },
   surprised: { eyes: eyes({ pupil: 0.8, brow: 1.25 }), mouth: mouth({ w: 11, c: -11, h: 27, dark: 1, y: 2 }), blush: 0 },
   shy: { eyes: eyes({ out: 0.42, in: 0.6, bow: 0.12, x: 0.45, y: 0.75, brow: 0.7, slant: 0.5 }), mouth: mouth({ w: 15, c: 7, wave: 1.4 }), blush: 1 },
-  sleepy: { eyes: eyes({ out: -0.08, in: 0.12, bow: 0.1, y: 0.35 }), mouth: mouth({ w: 13, c: 5 }), blush: 0 },
+  sleepy: { eyes: eyes({ out: -0.5, in: -0.02, bow: 0.46, y: 0.5, brow: 0.75, slant: 0.35 }), mouth: mouth({ w: 12, c: 4, y: -3 }), blush: 0.12 },
   annoyed: { eyes: eyes({ out: 0.92, in: 0.12, bow: -0.08 }), mouth: mouth({ w: 24, c: -15, y: -6 }), blush: 0 },
   sad: { eyes: eyes({ out: 0.16, in: 0.78, bow: -0.1, y: 0.4, brow: 0.9, slant: 0.9 }), mouth: mouth({ w: 22, c: -14, y: -6 }), blush: 0 },
   dizzy: { eyes: OPEN, shut: 'dizzy', mouth: mouth({ w: 52, c: 0, wave: 6.5, y: -5 }), blush: 0 },
@@ -86,7 +86,7 @@ const MOODS: Readonly<Record<string, Mood>> = {
 };
 
 /** A yawn: the mouth wide open and dark. */
-export const YAWN: Mouth = { w: 22, c: -14, h: 52, wave: 0, dark: 0.8, x: 0, y: 8 };
+export const YAWN: Mouth = { w: 26, c: -16, h: 58, wave: 0, dark: 0.8, x: 0, y: 8 };
 
 // ———————————————— geometry ————————————————
 
@@ -181,7 +181,8 @@ export function drawFace(ctx: CanvasRenderingContext2D, f: Figure, s: FaceState,
   }
   const by = s.mouth ? clamp(s.mouthBy ?? 1, 0, 1) : 0;
   const k = s.mouth && by > 0 ? blendMouth(m.mouth, s.mouth, by) : m.mouth;
-  const at = spot(f, k.x, MOUTH_Y + k.y);
+  // side-on it stays inside the edge of the card, or an open one is cut in half
+  const at = spot(f, k.x - 34 * sm((f.card.turned - 0.5) * 2), MOUTH_Y + k.y);
   if (at) {
     ctx.save();
     into(ctx, at, cardAngle(f.card, MOUTH_Y));
@@ -209,8 +210,10 @@ function drawOpen(ctx: CanvasRenderingContext2D, e: Eyes, open: number, out: num
   // y up; heights are shares of the eye's own height
   const top = (u: number): number => {
     const v = (u * out + 1) / 2;
-    const lid = lerp(e.in, e.out, v) + e.bow * (1 - (2 * v - 1) ** 2);
-    return lerp(-0.9, lid, open) * RY;
+    const round = 1 - (2 * v - 1) ** 2;
+    const lid = lerp(e.in, e.out, v) + e.bow * round;
+    // on its way down the lid goes round the eye, it isn't a shutter
+    return (lerp(-0.9, lid, open) + 1.6 * open * (1 - open) * round) * RY;
   };
   const low = Math.min(e.low, lerp(-0.95, e.low, open)) * RY;
   const N = 10;

@@ -184,8 +184,9 @@ export class PresenceCoordinator {
         this.#setPrimary(tabId);
         return;
       }
-      if (this.#primary !== tabId) st.endpoint.post({ t: 'revoke' });
-      return;
+      if (this.#primary === tabId) return;
+      // 别处已经有了：先让出，再和别的页面一样看要不要跟过来
+      st.endpoint.post({ t: 'revoke' });
     }
     if (this.#primary === null && this.#transfer === null) {
       if (st.visible) this.#grant(tabId, null);
@@ -312,6 +313,8 @@ export class PresenceCoordinator {
   }
 
   #setPrimary(tabId: number | null): void {
+    // 有了新的主权页，就不再等先前跳转的那一页：它回来时照普通页面算，不然两页各有一只
+    if (tabId !== null) this.#clearGrace();
     if (this.#primary === tabId) return;
     this.#primary = tabId;
     this.#deps.onPrimary?.(tabId);

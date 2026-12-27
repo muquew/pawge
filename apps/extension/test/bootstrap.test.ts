@@ -11,6 +11,8 @@ const g = globalThis as unknown as { chrome: unknown; pawgeGate: Promise<void>; 
 const sent: unknown[] = [];
 let deliver: (msg: unknown) => void = () => undefined;
 let open: () => void = () => undefined;
+let drop: () => void = () => undefined;
+const calls = (): unknown[] => g.pawgeCalls.splice(0).map((c) => (c as unknown[])[0]);
 
 beforeAll(async () => {
   g.pawgeCalls = [];
@@ -32,7 +34,7 @@ beforeAll(async () => {
       id: 'x',
       getURL: () => `data:text/javascript,${encodeURIComponent(runtime)}`,
       connect: () => ({
-        name: 'pawge', onDisconnect: none, disconnect: () => undefined,
+        name: 'pawge', onDisconnect: { addListener: (cb: () => void) => { drop = cb; } }, disconnect: () => undefined,
         onMessage: { addListener: (cb: (m: unknown) => void) => { deliver = cb; } },
         postMessage: (m: unknown) => sent.push(m),
       }),
@@ -69,6 +71,23 @@ describe('引导脚本：运行时还在加载，主权就又走了', () => {
     deliver({ t: 'transfer-out', id: 8, edge: 'right' });
     await settle();
     expect(g.pawgeCalls.at(-1)).toEqual(['out', 'right']);
+  });
+
+  it('从往返缓存里回来、后台断开了而宠物不在这一页：停着的旧记忆不写回，直接卸掉，再重新报到', async () => {
+    calls();
+    const hellos = (): number => sent.filter((m) => (m as { t: string }).t === 'hello').length;
+    window.dispatchEvent(new Event('pagehide'));
+    const before = hellos();
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    await settle();
+    expect(calls()).toEqual(['revoke', 'stop']);
+    deliver({ t: 'welcome', sessionOff: [] });
+    expect(hellos()).toBe(before + 1);
+    expect(sent.at(-1)).toMatchObject({ t: 'hello', claim: false });
+    drop();
+    expect(calls()).toEqual(['revoke', 'stop']);
+    await new Promise((r) => setTimeout(r, 150));
+    deliver({ t: 'welcome', sessionOff: [] });
   });
 
   it('没藏起来、但是还在画面外面：状态照实说', async () => {

@@ -26,6 +26,8 @@ const COMING_MS = 6500;
 const OUT_MS = 3000;
 /** 按钮一来一去，下面的开关会挪位置：挪动以后这么久不接受点按 */
 const SETTLE_MS = 1000;
+/** 按下以后最多等这么久再重画：点开下拉单、点右键，浏览器都不说什么时候松的手 */
+const PRESS_MS = 1000;
 
 const empty = (): Record<string, unknown> => ({});
 
@@ -104,7 +106,7 @@ class Popup {
   #comingTimer: ReturnType<typeof setTimeout> | null = null;
   #settling: ReturnType<typeof setTimeout> | null = null;
   #outSince: number | null = null;
-  #pressing = false;
+  #pressedAt = -Infinity;
 
   constructor(api: ExtApi, root: HTMLElement) {
     this.#api = api;
@@ -150,13 +152,13 @@ class Popup {
     this.#api.permissions.onAdded.addListener(permissions);
     this.#api.permissions.onRemoved.addListener(permissions);
     document.addEventListener('pointerdown', () => {
-      this.#pressing = true;
+      this.#pressedAt = Date.now();
       // 还在连点：再等一会儿
       if (this.#settling !== null) this.#settle();
     });
     for (const type of ['pointerup', 'pointercancel', 'blur'] as const) {
       window.addEventListener(type, () => {
-        this.#pressing = false;
+        this.#pressedAt = -Infinity;
       });
     }
     const [stored, session, tab] = await Promise.all([
@@ -197,7 +199,7 @@ class Popup {
     const s = this.#s;
     const tab = await this.#askTab();
     // 正按着什么：这时重画，那一下就落空了，下一次再说
-    if (this.#pressing) return;
+    if (Date.now() - this.#pressedAt < PRESS_MS) return;
     // 页面忙得答不上话：先照上一次的说
     if (tab?.connected && tab.page === null && s.tab?.page) return;
     const state = tab?.page?.state;

@@ -69,7 +69,10 @@ class Bootstrap {
       this.#disconnect();
     });
     window.addEventListener('pageshow', (e) => {
-      if (e.persisted) this.#connect();
+      // 停在缓存里的宠物记得的是离开时的事，这期间记忆可能清零、导入过：先卸掉，和新打开的网页一样报到
+      if (e.persisted) void this.#forget().then(() => {
+        this.#connect();
+      });
     });
     this.#connect();
   }
@@ -92,6 +95,8 @@ class Bootstrap {
       if (this.#s.port !== port) return;
       this.#s.port = null;
       this.#s.joined = false;
+      // 断开期间收不到后台的“卸掉旧记忆”：宠物不在本页的，停放着的那份现在就卸
+      if (!this.#s.runtime?.primary) void this.#forget();
       // 后台被浏览器回收：退避后重连，主权页带着认领标记报到
       const delay = this.#s.reconnectDelay;
       this.#s.reconnectDelay = Math.min(RECONNECT_MAX_MS, delay * 2);
@@ -107,6 +112,13 @@ class Bootstrap {
     this.#s.port = null;
     this.#s.joined = false;
     port?.disconnect();
+  }
+
+  /** 卸掉本页的运行时，不写回它记得的东西 */
+  async #forget(): Promise<void> {
+    this.#s.arriving = null;
+    this.#s.runtime?.revoke();
+    await this.#s.runtime?.stop();
   }
 
   #send(msg: ContentMessage): void {

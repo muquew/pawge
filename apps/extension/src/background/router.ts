@@ -47,11 +47,11 @@ export class CommandRouter {
 
   /** 记忆只交给主权页（宠物正在那里生活），没有就还给 Popup 自己改存储；诊断没有主权页时问 Popup 所在页；状态和“出来”只问 Popup 所在页 */
   async command(tabId: number, cmd: TabCommand): Promise<CommandResult> {
+    const rewrites = cmd.c === 'import' || cmd.c === 'clear';
+    if (rewrites) await this.#unloadOthers();
     const primary = this.#coordinator.primaryTabId;
     const here = this.#coordinator.isConnected(tabId) ? tabId : null;
     const target = cmd.c === 'status' || cmd.c === 'show' ? tabId : cmd.c === 'diagnostics' ? primary ?? here : primary;
-    const rewrites = cmd.c === 'import' || cmd.c === 'clear';
-    if (rewrites) await this.#unloadOthers(target);
     if (target === null) return { ok: false, data: 'no-runtime', tabId: null };
     try {
       const r = await this.ask(target, cmd);
@@ -64,8 +64,13 @@ export class CommandRouter {
   }
 
   /** 宠物刚离开的标签页还停放着一份，记得的是旧记忆，宠物一回去就会把刚改好的盖掉：先让它们卸掉，回去时重新读 */
-  async #unloadOthers(keep: number | null): Promise<void> {
-    await Promise.allSettled(this.#coordinator.connectedTabIds.filter((id) => id !== keep).map((id) => this.ask(id, { c: 'unload' }, UNLOAD_TIMEOUT_MS)));
+  async #unloadOthers(): Promise<void> {
+    // 等的时候宠物可能换了一页：刚离开的那一页也得卸，再来一遍
+    for (let round = 0; round < 3; round++) {
+      const keep = this.#coordinator.primaryTabId;
+      await Promise.allSettled(this.#coordinator.connectedTabIds.filter((id) => id !== keep).map((id) => this.ask(id, { c: 'unload' }, UNLOAD_TIMEOUT_MS)));
+      if (this.#coordinator.primaryTabId === keep) return;
+    }
   }
 
   resolve(tabId: number, id: number, ok: boolean, data: unknown): void {

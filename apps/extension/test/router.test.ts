@@ -6,7 +6,7 @@ import type { TabCommand } from '../src/shared/protocol.js';
 type Answer = { readonly ok: boolean; readonly data: unknown };
 
 /** 几个连着的标签页，照 answers 回话（null 是不答）；宠物在 primary 那一页 */
-function rig(answers: Record<number, Answer | null>, primary: number | null = 1): { readonly router: CommandRouter; readonly log: Array<readonly [tabId: number, cmd: TabCommand['c']]> } {
+function rig(answers: Record<number, Answer | null>, primary: number | null = 1): { readonly router: CommandRouter; readonly coordinator: PresenceCoordinator; readonly log: Array<readonly [tabId: number, cmd: TabCommand['c']]> } {
   const c = new PresenceCoordinator({ now: () => 0, setTimer: () => 0, clearTimer: () => undefined, edgeFor: () => Promise.resolve('right') });
   const router = new CommandRouter(c);
   const log: Array<readonly [number, TabCommand['c']]> = [];
@@ -19,7 +19,7 @@ function rig(answers: Record<number, Answer | null>, primary: number | null = 1)
     } });
   }
   if (primary !== null) c.onMessage(primary, { t: 'hello', visible: true, focused: true, claim: true });
-  return { router, log };
+  return { router, coordinator: c, log };
 }
 const done: Answer = { ok: true, data: null };
 
@@ -45,6 +45,15 @@ describe('Popup 指令路由', () => {
     const reading = rig({ 1: done, 2: done });
     await reading.router.command(1, { c: 'export', petId: 'bookmark' });
     expect(reading.log).toEqual([[1, 'export']]);
+  });
+
+  it('等别的标签页卸的时候宠物换了一页：刚离开的那页也卸掉，再交给宠物现在在的那页', async () => {
+    const { router, log, coordinator } = rig({ 1: done, 2: done });
+    const cleared = router.command(1, { c: 'clear', petId: 'bookmark' });
+    coordinator.onMessage(1, { t: 'leave' });
+    coordinator.onMessage(2, { t: 'hello', visible: true, focused: true, claim: false });
+    await expect(cleared).resolves.toMatchObject({ ok: true, tabId: 2 });
+    expect(log).toEqual([[2, 'unload'], [1, 'unload'], [2, 'clear']]);
   });
 
   it('宠物那一页半天不答话：改记忆就说没成，不去绕过它改；只是读的，还给 Popup 自己读', async () => {

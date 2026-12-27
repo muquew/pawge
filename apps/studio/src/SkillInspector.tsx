@@ -50,7 +50,7 @@ export function SkillInspector({ runtime }: { readonly runtime: StudioRuntime })
     const out: string[] = [];
     for (const p of POLICIES) {
       runtime.setPolicy(p);
-      const end = runtime.nextSkillEnd(slotId, 12_000, skillId);
+      const end = runtime.nextSkillEnd(slotId, 25_000, skillId);
       const ok = runtime.castSkill(slotId, skillId, target === '' ? null : target);
       const r = ok ? await end : null;
       out.push(`${POLICY_ZH[p]}：${ok ? (r ? STAGE_ZH[r.stage] : '超时') : '被拒'}`);

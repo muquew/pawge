@@ -759,7 +759,7 @@ function highlight(reader: ReaderWatch): SkillDefinition {
         // the line next to its head, not the paragraph's first line a long way up: its ribbon reaches up to it and
         // sweeps along it (the words in between are no floor to stand on)
         const line = p ? lineNear(ctx, p) : null;
-        const drawSec = line ? clamp(line.width / HIGHLIGHT_PX_PER_SEC, 1.8, 4.2) : 2.2;
+        const drawSec = line ? clamp(line.width / HIGHLIGHT_PX_PER_SEC, 1.8, 4) : 2.2;
         let offRibbon = (): void => undefined;
         if (p && line) {
           // nothing between its hand and the line: the call has been said
@@ -976,7 +976,8 @@ function paperPlane(): SkillDefinition {
       // unfolds on landing
       ctx.setPoseAndExpr('land', 'happy');
       await ctx.waitSeconds(0.4);
-      if (stopped()) return;
+      // the page was scrolled during the flight and the card has gone under the header: nobody would see it cheer
+      if (stopped() || !inSight(ctx)) return;
       ctx.setPoseAndExpr('cheer', 'joy');
       await ctx.waitSeconds(1.6);
     },

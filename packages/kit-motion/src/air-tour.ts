@@ -54,7 +54,11 @@ const LOOP_RADIUS = 0.75;
 const TOUCH_LEFT = 0.06;
 const LEFT_OVER = 0.2;
 /** 页面太宽、想待的时间里飞不到：飞快些 */
-const PACES = [1, 1.3, 1.7] as const;
+const PACES = [1, 1.3, 1.7, 2.2] as const;
+/** 飞得比这还快就不翻竖圈：圈就那么大，转起来像陀螺 */
+const LOOP_PACE_MAX = 1.3;
+/** 爬升时横着至少飞落差的多少倍：先挑缓的，目标高高在上又离得不远时才陡着上去 */
+const CLIMB_RUNS = [1.1, 0.5] as const;
 /** 不兜了、直接去落下的那一程最快能到巡航的多少倍 */
 const LANDING_RUSH = 1.5;
 /** 比想待的久这么多倍还飞不到，就不兜圈了 */
@@ -100,14 +104,18 @@ export function planAirTour(o: AirTourSpec): AirTour | null {
         for (const reach of [1, 1.35, 1.8, 2.4]) {
           for (const cruise of CRUISE_OVER) {
             for (const pace of PACES) {
-              const r = route(o, { dir: dir as -1 | 1, turns, loop, reach, cruise, speed: o.speed * pace, left, right, roof });
-              if (!r) continue;
-              const sec = r.climbSec + r.loopSec + r.turnSec + r.glideSec;
-              if (sec > o.sec * SEC_MAX) continue;
-              const cost = Math.abs(sec - o.sec) + (loop ? 0 : 0.7) + (dir === toward ? 0 : 0.5) + 0.2 * turns + 0.15 * reach + (cruise === CRUISE_OVER[0] ? 0 : 0.3) + Math.max(0, 2.4 - r.rx / h) * 0.4 + 2.5 * (pace - 1);
-              if (cost < bestCost) {
-                best = r;
-                bestCost = cost;
+              if (loop && pace > LOOP_PACE_MAX) continue;
+              for (const climbRun of CLIMB_RUNS) {
+                const r = route(o, { dir: dir as -1 | 1, turns, loop, reach, cruise, climbRun, speed: o.speed * pace, left, right, roof });
+                if (!r) continue;
+                const sec = r.climbSec + r.loopSec + r.turnSec + r.glideSec;
+                if (sec > o.sec * SEC_MAX) continue;
+                const cost =
+                  Math.abs(sec - o.sec) + (loop ? 0 : 0.7) + (dir === toward ? 0 : 0.5) + 0.2 * turns + 0.15 * reach + (cruise === CRUISE_OVER[0] ? 0 : 0.3) + Math.max(0, 2.4 - r.rx / h) * 0.4 + 2.5 * (pace - 1) + (climbRun === CLIMB_RUNS[0] ? 0 : 1);
+                if (cost < bestCost) {
+                  best = r;
+                  bestCost = cost;
+                }
               }
             }
           }
@@ -120,7 +128,7 @@ export function planAirTour(o: AirTourSpec): AirTour | null {
 
 function route(
   o: AirTourSpec,
-  c: { readonly dir: -1 | 1; readonly turns: number; readonly loop: boolean; readonly reach: number; readonly cruise: number; readonly speed: number; readonly left: number; readonly right: number; readonly roof: number },
+  c: { readonly dir: -1 | 1; readonly turns: number; readonly loop: boolean; readonly reach: number; readonly cruise: number; readonly climbRun: number; readonly speed: number; readonly left: number; readonly right: number; readonly roof: number },
 ): Route | null {
   const { h } = o;
   // 半圈收尾时已经掉了头，落点在身后那一边
@@ -140,7 +148,7 @@ function route(
     const joinY = Math.max(Math.min(o.y - 0.8 * c.cruise * h, leaveY), c.roof + over);
     if (joinY > leaveY + 1) return null;
     const fall = o.goalY - leaveY + (back ? 2 * ry : 0);
-    const runMin = Math.max(1.4 * h, 1.1 * Math.abs(joinY - o.y));
+    const runMin = Math.max(1.4 * h, c.climbRun * Math.abs(joinY - o.y));
     // 飞得快就滑得长：放平、压下去都不突然
     const glideMin = (Math.max(2 * h, 1.5 * fall) * c.speed) / o.speed;
     const glide = back ? Math.max(glideMin * c.reach, runMin - ahead) : glideMin * c.reach;

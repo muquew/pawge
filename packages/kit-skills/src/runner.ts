@@ -52,7 +52,7 @@ export const FIRST_AUTO_SEC = 8;
 export const REACTION_SCORE = 0.8;
 /** 自己起了意、没走到就收场的（够不着、没有空白可盖章）：什么也没演，不占间隔，隔这么久（秒）就能再起意 */
 export const AUTO_RETRY_SEC = 3;
-/** 刚自己耍完一出，回应访客也隔这么久（秒），不一出接一出 */
+/** 刚自己耍完一出，回应访客也隔这么久（秒，从那一出演完算起：把戏有长有短），不一出接一出 */
 export const REACTION_AFTER_AUTO_SEC = 12;
 
 export type SkillLifecycle = 'start' | 'complete' | 'aborted';
@@ -153,6 +153,8 @@ export class SkillRunner {
   #pending: Pending | null = null;
   readonly #lastUse = new Map<string, number>();
   #lastAuto = Number.NEGATIVE_INFINITY;
+  /** 上一次自己演的那一出收场的时刻 */
+  #lastAutoEnd = Number.NEGATIVE_INFINITY;
   /** 上一次回应访客的时刻 */
   #lastReaction = Number.NEGATIVE_INFINITY;
   /** 上一次自己起意却没演成的时刻 */
@@ -267,7 +269,7 @@ export class SkillRunner {
     // “关”的间隔是无穷大，从没演过也是负无穷：两个无穷大一比就放行了头一次，所以单独问
     const open = freq !== 'off' && this.#t >= this.#firstAutoSec && this.#t - this.#lastUserEnd >= AUTO_AFTER_USER_SEC && this.#t - this.#lastMiss >= AUTO_RETRY_SEC;
     const habitOk = this.#t - this.#lastAuto >= minAutoIntervalSec(freq);
-    const reactionOk = this.#t - this.#lastAuto >= Math.min(REACTION_AFTER_AUTO_SEC, minAutoIntervalSec(freq)) && this.#t - this.#lastReaction >= minReactionIntervalSec(freq);
+    const reactionOk = this.#t - Math.max(this.#lastAuto, this.#lastAutoEnd) >= Math.min(REACTION_AFTER_AUTO_SEC, minAutoIntervalSec(freq)) && this.#t - this.#lastReaction >= minReactionIntervalSec(freq);
     const out: SkillReadiness[] = [];
     for (const def of this.#skills) {
       if (def.meta.trigger === 'user') continue;
@@ -535,7 +537,7 @@ export class SkillRunner {
       this.#lastAuto = run.before.auto;
       this.#lastReaction = run.before.reaction;
       this.#lastMiss = this.#t;
-    }
+    } else if (run.origin === 'auto') this.#lastAutoEnd = this.#t;
     this.#onLifecycle?.(run.def.meta.id, stage);
   }
 

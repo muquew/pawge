@@ -475,7 +475,8 @@ export class ModularPet implements PetModule {
     const clear = this.#loco.clearGround?.() ?? null;
     const ground = clear ?? world.getSnapshot();
     for (const stand of standsNear(ground, world.viewport.visible, at).slice(0, COME_TRIES)) {
-      if (stand.id === here.anchorPlatformId) {
+      // 躲在这张卡片后面的不算已经在上面：它得先出来。头顶上有字、站不起来的话会跳到别处去，得记着是要到这张卡片上来
+      if (stand.id === here.anchorPlatformId && here.peekOccluderId !== stand.id) {
         const r = ground.platforms.find((p) => p.id === stand.id)?.rect;
         const x = clear && r ? r.x + r.width * (stand.anchorRatio ?? 0.5) : at.x;
         if (Math.abs(x - here.x) > COME_THERE_PX * world.viewport.scale && Math.abs(x - at.x) < Math.abs(here.x - at.x)) {

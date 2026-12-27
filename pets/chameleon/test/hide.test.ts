@@ -76,6 +76,36 @@ describe('普通网页上的卡片', () => {
     });
   }, 60_000);
 
+  it.each([
+    ['老远叫它', 900],
+    ['就在旁边叫它', 545],
+  ])('躲在标题底下（头顶有字，站不起来），%s到这张卡片上来：绕出来以后还是到这张卡片上，不留在跳出来时落脚的别处', async (_what, x) => {
+    const words = { semantic: 'heading', framed: false, climbLeft: false, climbRight: false, walkableSegments: [] } as const;
+    const page = (): SimPage =>
+      new SimPage({ width: 1440, height: 900, blocks: { card: { rect: { x: 430, y: 470, width: 580, height: 200 } }, title: { rect: { x: 430, y: 410, width: 200, height: 24 }, over: words }, side: { rect: { x: 60, y: 560, width: 300, height: 90 } } } });
+    let under = 0;
+    for (let seed = 1; seed <= 9; seed++) {
+      await withSeededRandom(seed, async () => {
+        const st = await createSimStage({ page: page(), pets: [createChameleon] });
+        try {
+          const pet = st.pets[0] ?? expect.fail('no pet');
+          for (let i = 0; i < 600 && pet.now().pose !== 'peek'; i++) await st.run(0.5);
+          await st.run(2.5);
+          if (pet.now().pose !== 'peek' || pet.now().x > 630) return;
+          under++;
+          expect(pet.command({ type: 'goToPoint', x, y: 440 })).toBe(true);
+          await st.run(7);
+          expect(pet.now()).toMatchObject({ anchor: 'e:card', stance: 'grounded' });
+          // the part of its top edge with no words over it
+          expect(pet.now().x).toBeGreaterThan(640);
+        } finally {
+          st.dispose();
+        }
+      });
+    }
+    expect(under, '前提：有几回躲在标题底下').toBeGreaterThan(1);
+  }, 60_000);
+
   /** Runs until it is in the air on its way behind a card */
   async function leaping(st: SimStage): Promise<SimStage['pets'][number]> {
     const pet = st.pets[0];

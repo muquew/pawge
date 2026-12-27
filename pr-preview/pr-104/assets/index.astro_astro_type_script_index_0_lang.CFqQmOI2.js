@@ -1,0 +1,1 @@
+import{t as e}from"./lang-redirect.CxElpE_J.js";e();

@@ -568,8 +568,9 @@ export class SkillRunner {
     const run = this.#run;
     if (!run) return;
     this.#run = null;
-    // 技能让它走的那几步也到此为止
+    // 技能让它走的那几步、飞的那一程也到此为止
     this.#stopWalking();
+    this.#loco.endGlide?.();
     if (!run.settled) {
       this.#draining = run;
       // 看门狗从“协程拿到结算机会”起计时：中止信号要经微任务才能传到 await 处。

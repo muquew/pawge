@@ -1,5 +1,5 @@
 import type { EntityId, LocomotionAdapter, LocomotionComposure, LocomotionSnapshot, PageSnapshot, PetPeerInfo, PetWorld, Rect2D } from '@pawge/contracts';
-import { planAirTour, type AirTour } from './air-tour.js';
+import { planAirTour, planLanding, type AirTour } from './air-tour.js';
 import { Bed, carryX, spanOf, type Span } from './bed.js';
 import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, FIXED_DT, JUMP_CLEARANCE_RATIO, MAX_THROW_SPEED, MOTION_PARAMS, type MotionParams } from './params.js';
@@ -94,9 +94,22 @@ interface Flight {
   readonly roomy?: boolean | undefined;
   /** 预定落点按原样台面接住：宽敞视图里那块台面被切掉了（站上去身子会压到字），但访客刚把它放下，总得有个地方落 */
   readonly raw?: boolean | undefined;
-  /** 滑翔时先在空中兜一圈：飞到第几秒、随页面滚动挪了多少 */
-  tour?: { readonly path: AirTour; t: number; shift: number } | undefined;
+  /** 滑翔（glideTo）：别的移动指令、endGlide 能叫停它 */
+  readonly glide?: boolean | undefined;
+  /** 滑翔时先在空中兜一圈：飞到第几秒、随页面滚动挪了多少、落在台面的哪一处（glideTo 的 anchorRatio）、
+   * 照着什么样的窗口和卡片排的航线（tourFrame） */
+  tour?: { path: AirTour; t: number; shift: number; readonly ratio: number; frame: TourFrame } | undefined;
 }
+
+/** 排航线时窗口和要落的卡片在哪儿：有一样变了，就再看看剩下的航线还行不行 */
+interface TourFrame {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly goalX: number;
+  readonly goalWidth: number;
+}
+const tourFrame = (vis: Rect2D, goal: Rect2D): TourFrame => ({ left: vis.x, right: vis.x + vis.width, top: vis.y, goalX: goal.x, goalWidth: goal.width });
 
 /**
  * 倒挂在台面下沿：从上沿一端扣住侧边 → 爬下侧边 → 沿下沿挪到挂点 → 挂住（随页面滚动）；
@@ -312,7 +325,14 @@ const GLIDE_RISE_RATIO = 0.3;
 /** 兜圈时目标半路没了（卡片合上、滚走）：按这么轻的重力飘下去 */
 const TOUR_DROP_GRAVITY = 0.2;
 /** 兜完圈挨着台面时往下的速度（px/s，× scale）：轻轻一碰 */
-const TOUCHDOWN_VY = 60;
+const TOUCHDOWN_VY = 30;
+/** 滑翔半路叫停时最多还剩多少横着的速度（px/s，× scale） */
+const GLIDE_CUT_VX = 90;
+/** 航线剩下的一段离可见区顶边、侧边近到这个份上（× 身高）就不照着飞了 */
+const TOUR_TOP_ROOM = 0.7;
+const TOUR_SIDE_ROOM = 0.5;
+/** 看剩下的航线在不在画面里时取几个点 */
+const TOUR_LOOKAHEAD = 24;
 /** 倒挂：沿下沿横挪的速度 = 攀爬速度 × 该倍数 */
 const HANG_SHUFFLE_RATIO = 0.8;
 /** 倒挂时翻下卡片顶角、绕过底角各要多久（秒）：身子往下荡一个身高，不一帧就换过去 */
@@ -887,6 +907,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#roam = null;
     this.#clearPeek();
     this.#releaseHang();
+    this.endGlide();
     this.#path = [];
     this.#nav = { kind: 'point', x, speed: opts?.speed === 'run' ? this.#p.runSpeedPx : this.#p.walkSpeedPx };
     return true;
@@ -916,6 +937,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#roam = null;
     this.#clearPeek();
     this.#releaseHang();
+    this.endGlide();
     const going = this.#beginNav(target, opts?.anchorRatio ?? 0.5, opts?.preferClimb ?? false, null, opts?.speed === 'run', opts?.viaOffscreen ?? true);
     if (going && this.#nav?.kind === 'platform') this.#nav.stroll = opts?.viaOffscreen === false;
     return going;
@@ -955,17 +977,26 @@ export class MotionLocomotion implements LocomotionAdapter {
       opts?.airSec !== undefined && opts.airSec > tUp + tDown + 1 && vis !== null
         ? planAirTour({ x: s.x, y: s.y, goalX, goalY: target.rect.y, h, within: { left: vis.x, right: vis.x + vis.width, top: vis.y }, speed: GLIDE_SPEED_PX * this.#scale, sec: opts.airSec })
         : null;
-    if (path) {
+    if (path && vis) {
       const p = path.at(0);
       s.facing = p.facing;
       this.#launch(p.vx, p.vy, target.id, false);
-      this.#flight = { targetId: target.id, targetTop: target.rect.y, thrown: false, gravityScale: TOUR_DROP_GRAVITY, onlyTarget: true, tour: { path, t: 0, shift: 0 } };
+      this.#flight = { targetId: target.id, targetTop: target.rect.y, thrown: false, gravityScale: TOUR_DROP_GRAVITY, onlyTarget: true, glide: true, tour: { path, t: 0, shift: 0, ratio: opts?.anchorRatio ?? 0.5, frame: tourFrame(vis, target.rect) } };
       return true;
     }
     s.facing = dx < 0 ? -1 : 1;
     this.#launch(dx / (tUp + tDown), vy, target.id, false);
-    this.#flight = { targetId: target.id, targetTop: target.rect.y, thrown: false, gravityScale: gEff / g, onlyTarget: true };
+    this.#flight = { targetId: target.id, targetTop: target.rect.y, thrown: false, gravityScale: gEff / g, onlyTarget: true, glide: true };
     return true;
+  }
+
+  /** 滑翔到一半不飞了：从这会儿的位置自由下落，下面有什么接什么。没在滑翔时什么也不做 */
+  endGlide(): void {
+    if (this.#flight?.glide !== true) return;
+    this.#flight = { targetId: null, thrown: false };
+    // 飞机展开成一张纸，兜不住风了：不带着巡航的速度横着冲出去
+    this.#cur.vx = clamp(this.#cur.vx, -GLIDE_CUT_VX * this.#scale, GLIDE_CUT_VX * this.#scale);
+    this.#cur.vy = Math.max(0, this.#cur.vy);
   }
 
   /**
@@ -2672,10 +2703,49 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
     const by = flight.targetTop === undefined ? 0 : goal.rect.y - flight.targetTop;
     flight.targetTop = goal.rect.y;
-    if (by === 0) return;
-    s.y += by;
-    this.#prev = { ...this.#prev, y: this.#prev.y + by };
-    if (flight.tour) flight.tour.shift += by;
+    if (by !== 0) {
+      s.y += by;
+      this.#prev = { ...this.#prev, y: this.#prev.y + by };
+      if (flight.tour) flight.tour.shift += by;
+    }
+    if (flight.tour) this.#keepTourInView(goal, flight.tour, by !== 0);
+  }
+
+  /**
+   * 兜圈时页面滚了、窗口窄了、卡片横着挪了：剩下的航线还在画面里、还落得到卡片上就照飞；
+   * 不然从这儿直接滑到卡片上，不跟着页面飞出窗口，也不落在卡片外面
+   */
+  #keepTourInView(goal: Platform, tour: NonNullable<Flight['tour']>, scrolled: boolean): void {
+    const vis = this.#vis;
+    if (vis === null) return;
+    const now = tourFrame(vis, goal.rect);
+    const was = tour.frame;
+    const resized = now.left !== was.left || now.right !== was.right;
+    if (!scrolled && !resized && now.top === was.top && now.goalX === was.goalX && now.goalWidth === was.goalWidth) return;
+    tour.frame = now;
+    const s = this.#cur;
+    const h = this.#h();
+    const roof = vis.y + TOUR_TOP_ROOM * h;
+    // 卡片自己都到了窗口顶上：跟着页面走，落上去以后再从画外回来
+    if (goal.rect.y < roof) return;
+    const left = vis.x + TOUR_SIDE_ROOM * h;
+    const right = vis.x + vis.width - TOUR_SIDE_ROOM * h;
+    const { path } = tour;
+    let fits = this.#nearSeg(goal, path.at(path.sec).x) !== null;
+    for (let i = 0; fits && i <= TOUR_LOOKAHEAD; i++) {
+      const p = path.at(tour.t + ((path.sec - tour.t) * i) / TOUR_LOOKAHEAD);
+      // 窗口没变宽窄：起飞的那头本来就挨着窗口边，不算飞出去
+      fits = p.y + tour.shift >= roof - 1 && p.x >= (resized ? left : Math.min(left, s.x)) - 1 && p.x <= (resized ? right : Math.max(right, s.x)) + 1;
+    }
+    if (fits) return;
+    const x = clamp(s.x, left, right);
+    const y = Math.max(s.y, roof);
+    this.#prev = { ...this.#prev, x: this.#prev.x + x - s.x, y: this.#prev.y + y - s.y };
+    s.x = x;
+    s.y = y;
+    tour.path = planLanding({ x, y, vx: s.vx, vy: s.vy, goalX: this.#perchX(goal, tour.ratio), goalY: goal.rect.y, left, right, h, speed: GLIDE_SPEED_PX * this.#scale, touchdown: TOUCHDOWN_VY * this.#scale });
+    tour.t = 0;
+    tour.shift = 0;
   }
 
   /** 兜圈：照航线走一步。飞完时几乎挨着台面了，最后那几像素按弹道落下去，和普通滑翔一样落地 */

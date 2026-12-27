@@ -50,8 +50,15 @@ const RADIUS_MAX = 5;
 const TURN_MAX = 2.3;
 /** 竖圈的半径（× 身高） */
 const LOOP_RADIUS = 0.75;
-/** 往下滑到这个份上就算挨着台面了（全程的比例） */
-const TOUCH = 0.94;
+/** 离台面、离落点剩这么一点就交还给定位器：下滑那一程的比例，且横着不超过 LEFT_OVER 个身高（滑得长的时候 6% 也是一大截，会落在窄卡片外面） */
+const TOUCH_LEFT = 0.06;
+const LEFT_OVER = 0.2;
+/** 页面太宽、想待的时间里飞不到：飞快些 */
+const PACES = [1, 1.3, 1.7] as const;
+/** 不兜了、直接去落下的那一程最快能到巡航的多少倍 */
+const LANDING_RUSH = 1.5;
+/** 比想待的久这么多倍还飞不到，就不兜圈了 */
+const SEC_MAX = 1.5;
 
 const TAU = Math.PI * 2;
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -74,6 +81,8 @@ interface Route {
   readonly loopSec: number;
   readonly turnSec: number;
   readonly glideSec: number;
+  /** 下滑那一程飞到哪儿就交还给定位器（0–1） */
+  readonly touch: number;
 }
 
 /** 排一条航线；空不出来（卡片贴着顶、窗口太窄）时返回 null，直接滑过去就好 */
@@ -90,13 +99,16 @@ export function planAirTour(o: AirTourSpec): AirTour | null {
       for (const loop of [true, false]) {
         for (const reach of [1, 1.35, 1.8, 2.4]) {
           for (const cruise of CRUISE_OVER) {
-            const r = route(o, { dir: dir as -1 | 1, turns, loop, reach, cruise, left, right, roof });
-            if (!r) continue;
-            const sec = r.climbSec + r.loopSec + r.turnSec + r.glideSec;
-            const cost = Math.abs(sec - o.sec) + (loop ? 0 : 0.7) + (dir === toward ? 0 : 0.5) + 0.2 * turns + 0.15 * reach + (cruise === CRUISE_OVER[0] ? 0 : 0.3) + Math.max(0, 2.4 - r.rx / h) * 0.4;
-            if (cost < bestCost) {
-              best = r;
-              bestCost = cost;
+            for (const pace of PACES) {
+              const r = route(o, { dir: dir as -1 | 1, turns, loop, reach, cruise, speed: o.speed * pace, left, right, roof });
+              if (!r) continue;
+              const sec = r.climbSec + r.loopSec + r.turnSec + r.glideSec;
+              if (sec > o.sec * SEC_MAX) continue;
+              const cost = Math.abs(sec - o.sec) + (loop ? 0 : 0.7) + (dir === toward ? 0 : 0.5) + 0.2 * turns + 0.15 * reach + (cruise === CRUISE_OVER[0] ? 0 : 0.3) + Math.max(0, 2.4 - r.rx / h) * 0.4 + 2.5 * (pace - 1);
+              if (cost < bestCost) {
+                best = r;
+                bestCost = cost;
+              }
             }
           }
         }
@@ -108,7 +120,7 @@ export function planAirTour(o: AirTourSpec): AirTour | null {
 
 function route(
   o: AirTourSpec,
-  c: { readonly dir: -1 | 1; readonly turns: number; readonly loop: boolean; readonly reach: number; readonly cruise: number; readonly left: number; readonly right: number; readonly roof: number },
+  c: { readonly dir: -1 | 1; readonly turns: number; readonly loop: boolean; readonly reach: number; readonly cruise: number; readonly speed: number; readonly left: number; readonly right: number; readonly roof: number },
 ): Route | null {
   const { h } = o;
   // 半圈收尾时已经掉了头，落点在身后那一边
@@ -118,7 +130,7 @@ function route(
   const headroom = o.goalY - CRUISE_OVER_MIN * h - c.roof;
   if (headroom < 0) return null;
   let rx = 2.4 * h;
-  let v = o.speed;
+  let v = c.speed;
   let out: Route | null = null;
   // 半径、速度、落差互相牵着：来回几遍就稳了
   for (let i = 0; i < 4; i++) {
@@ -129,7 +141,8 @@ function route(
     if (joinY > leaveY + 1) return null;
     const fall = o.goalY - leaveY + (back ? 2 * ry : 0);
     const runMin = Math.max(1.4 * h, 1.1 * Math.abs(joinY - o.y));
-    const glideMin = Math.max(2 * h, 1.5 * fall);
+    // 飞得快就滑得长：放平、压下去都不突然
+    const glideMin = (Math.max(2 * h, 1.5 * fall) * c.speed) / o.speed;
     const glide = back ? Math.max(glideMin * c.reach, runMin - ahead) : glideMin * c.reach;
     const cx = back ? o.goalX + c.dir * glide : o.goalX - c.dir * glide;
     const run = c.dir * (cx - o.x);
@@ -140,10 +153,66 @@ function route(
     const loopSec = c.loop ? (TAU * LOOP_RADIUS * h) / v : 0;
     const spare = o.sec - climbSec - loopSec - glide / v;
     rx = clamp((spare * v) / (TAU * c.turns), RADIUS_MIN * h, room);
-    v = Math.min(o.speed, TURN_MAX * rx);
-    out = { dir: c.dir, turns: c.turns, loop: c.loop, cx, joinY, leaveY, rx, ry: Math.min(rx * FLATNESS, ry), v, climbSec, loopSec, turnSec: (TAU * c.turns * rx) / v, glideSec: glide / v };
+    v = Math.min(c.speed, TURN_MAX * rx);
+    out = { dir: c.dir, turns: c.turns, loop: c.loop, cx, joinY, leaveY, rx, ry: Math.min(rx * FLATNESS, ry), v, climbSec, loopSec: c.loop ? (TAU * LOOP_RADIUS * h) / v : 0, turnSec: (TAU * c.turns * rx) / v, glideSec: glide / v, touch: 1 - Math.min(TOUCH_LEFT, (LEFT_OVER * h) / glide) };
   }
   return out;
+}
+
+/** 两头的位置和速度都给定的一段：t 时刻的位置与速度 */
+function hermite(t: number, T: number, p0: number, v0: number, p1: number, v1: number): readonly [number, number] {
+  const u = t / T;
+  const u2 = u * u;
+  const u3 = u2 * u;
+  const p = (2 * u3 - 3 * u2 + 1) * p0 + (u3 - 2 * u2 + u) * T * v0 + (-2 * u3 + 3 * u2) * p1 + (u3 - u2) * T * v1;
+  const v = ((6 * u2 - 6 * u) * (p0 - p1)) / T + (3 * u2 - 4 * u + 1) * v0 + (3 * u2 - 2 * u) * v1;
+  return [p, v];
+}
+
+/**
+ * 不兜了，从这会儿的位置和速度接上，直接滑到台面上：页面滚了、窗口窄了、卡片挪了，剩下的航线会飞出画面或落在卡片外面时用。
+ * 飞到时几乎挨着台面，正轻轻往下
+ */
+export function planLanding(o: {
+  readonly x: number;
+  readonly y: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly goalX: number;
+  readonly goalY: number;
+  /** 横着不出这个范围 */
+  readonly left: number;
+  readonly right: number;
+  readonly h: number;
+  readonly speed: number;
+  /** 挨着台面时往下的速度 */
+  readonly touchdown: number;
+}): AirTour {
+  const dx = o.goalX - o.x;
+  const home: -1 | 1 = Math.abs(dx) > 0.5 * o.h ? (dx < 0 ? -1 : 1) : o.vx < 0 ? -1 : 1;
+  const leg = (sec: number) => {
+    // 先收着点，不然短短一程会甩出去再拐回来
+    const cap = (Math.abs(dx) + o.h) / sec;
+    // 正往窗口边上飞：剩多少地方就冲多远（这一段最多甩出去 0.15 × 速度 × 时长）
+    const vx0 = clamp(o.vx, Math.max(-cap, (-5 * Math.max(0, o.x - o.left)) / sec), Math.min(cap, (5 * Math.max(0, o.right - o.x)) / sec));
+    const vy0 = clamp(o.vy, -o.h / sec, o.speed);
+    const vx1 = home * Math.min(0.6 * o.speed, cap);
+    return (t: number) => [hermite(t, sec, o.x, vx0, o.goalX, vx1), hermite(t, sec, o.y, vy0, o.goalY - 1, o.touchdown)] as const;
+  };
+  let sec = Math.max(0.8, (1.1 * Math.hypot(dx, o.goalY - o.y)) / o.speed);
+  // 半路最快的那一下也别比巡航快太多：不然就飞久一点
+  const rush = (s: number): number => Math.max(...[0.2, 0.35, 0.5, 0.65, 0.8].map((u) => leg(s)(u * s)).map(([x, y]) => Math.hypot(x[1], y[1])));
+  while (rush(sec) > LANDING_RUSH * o.speed && sec < 6) sec *= 1.15;
+  const at = leg(sec);
+  let facing: -1 | 1 = o.vx < 0 ? -1 : 1;
+  return {
+    sec,
+    at(time) {
+      const [[x, vx], [y, vy]] = at(clamp(time, 0, sec));
+      if (vx !== 0) facing = vx < 0 ? -1 : 1;
+      return { x, y, vx, vy, facing };
+    },
+  };
 }
 
 function fly(o: AirTourSpec, r: Route): AirTour {
@@ -153,23 +222,15 @@ function fly(o: AirTourSpec, r: Route): AirTour {
   const home: -1 | 1 = r.turns % 1 === 0 ? r.dir : r.dir === 1 ? -1 : 1;
   // 半圈收尾时在椭圆的另一边
   const leaveY = r.leaveY - (home === r.dir ? 0 : 2 * ry);
-  const sec = r.climbSec + r.loopSec + r.turnSec + TOUCH * r.glideSec;
+  const sec = r.climbSec + r.loopSec + r.turnSec + r.touch * r.glideSec;
   return {
     sec,
     at(time) {
       let t = clamp(time, 0, sec);
       if (t < r.climbSec) {
         const T = r.climbSec;
-        const u = t / T;
-        const hermite = (p0: number, v0: number, p1: number, v1: number): readonly [number, number] => {
-          const u2 = u * u;
-          const u3 = u2 * u;
-          const p = (2 * u3 - 3 * u2 + 1) * p0 + (u3 - 2 * u2 + u) * T * v0 + (-2 * u3 + 3 * u2) * p1 + (u3 - u2) * T * v1;
-          const v = ((6 * u2 - 6 * u) * (p0 - p1)) / T + (3 * u2 - 4 * u + 1) * v0 + (3 * u2 - 2 * u) * v1;
-          return [p, v];
-        };
-        const [x, vx] = hermite(o.x, start.vx, r.cx, r.dir * r.v);
-        const [y, vy] = hermite(o.y, start.vy, r.joinY, 0);
+        const [x, vx] = hermite(t, T, o.x, start.vx, r.cx, r.dir * r.v);
+        const [y, vy] = hermite(t, T, o.y, start.vy, r.joinY, 0);
         return { x, y, vx, vy, facing: r.dir };
       }
       t -= r.climbSec;

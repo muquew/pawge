@@ -1,6 +1,7 @@
 import type { EntityId, LocomotionSnapshot, PageSnapshot } from '@pawge/contracts';
 import { createSnapshot, entityId, platform, seededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
+import { planAirTour } from '../src/air-tour.js';
 import { createMotionLocomotion, type MotionLocomotion } from '../src/index.js';
 import { runUntil, viewportFor } from './helpers.js';
 
@@ -160,6 +161,102 @@ describe('MotionLocomotion：滑翔（glideTo）', () => {
     expect(new Set(flying(frames).map((s) => s.facing)).size).toBe(1);
   });
 
+  it('手机到超宽屏随便摆：排得出的航线位置和速度都接得上，不出窗口，停在落点上，也不会飞太久', () => {
+    const rnd = seededRandom(11);
+    const h = 72;
+    let planned = 0;
+    for (let n = 0; n < 1500; n++) {
+      const right = [390, 768, 1024, 1440, 2560, 3840][n % 6] as number;
+      const spec = { x: 40 + rnd() * (right - 80), y: 150 + rnd() * 600, goalX: 40 + rnd() * (right - 80), goalY: 150 + rnd() * 600, h, within: { left: 0, right, top: 0 }, speed: 320, sec: 6 };
+      const t = planAirTour(spec);
+      if (!t) continue;
+      planned++;
+      const name = JSON.stringify(spec);
+      expect(t.sec, name).toBeLessThan(9.1);
+      const end = t.at(t.sec);
+      expect(Math.abs(end.x - spec.goalX), name).toBeLessThan(0.21 * h);
+      expect(spec.goalY - end.y, name).toBeGreaterThanOrEqual(0);
+      expect(spec.goalY - end.y, name).toBeLessThan(8);
+      let p = t.at(0);
+      for (let s = 1 / 120; s < t.sec; s += 1 / 120) {
+        const q = t.at(s);
+        const far = Math.hypot(q.x - p.x, q.y - p.y);
+        if (far > 9 || Math.hypot(q.vx - p.vx, q.vy - p.vy) > 60 || q.y < 0.5 * h || q.x < Math.min(spec.x, 0.5 * h) - 1 || q.x > Math.max(spec.x, right - 0.5 * h) + 1) expect.fail(`${name} 第 ${s.toFixed(2)} 秒：${JSON.stringify([p, q])}`);
+        p = q;
+      }
+    }
+    expect(planned).toBeGreaterThan(1000);
+  });
+  it('超宽屏上飞到窄卡片：落在它上面，不从旁边掉下去', () => {
+    const vw = 2560;
+    const floor = platform('ground', { x: 0, y: 800, width: vw, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
+    for (const [x, y] of [[2147, 459], [2300, 300], [1500, 600]] as const) {
+      const snap = createSnapshot({ viewport: { width: vw, height: 800 }, platforms: [floor, platform('a', { x: 180, y: 520, width: 180, height: 40 }), platform('c', { x, y, width: 100, height: 40 })], walls: [] });
+      const { frames, ok, sec } = tour(() => snap, 'a', 'c', 6);
+      expect(ok).toBe(true);
+      expect(frames.at(-1)?.anchorPlatformId, `${String(x)},${String(y)}`).toBe(id('c'));
+      expect(sec).toBeLessThan(10);
+    }
+  });
+  it('飞到一半被叫停（endGlide）或要它去别处：不照着航线接着飞，落下来就去', () => {
+    for (const cut of ['endGlide', 'moveToPoint', 'navigateToPlatform'] as const) {
+      const snap = createSnapshot({ platforms: [ground, platform('a', { x: 100, y: 500, width: 300, height: 40 }), platform('c', { x: 900, y: 620, width: 200, height: 40 })], walls: [] });
+      const vp = viewportFor(snap);
+      const l = make();
+      standOn(l, snap, 'a');
+      expect(l.glideTo(id('c'), { airSec: 6 })).toBe(true);
+      runUntil(l, snap, vp, () => false, { maxSec: 2 });
+      expect(l.getState().stance, cut).toBe('airborne');
+      if (cut === 'endGlide') l.endGlide();
+      else if (cut === 'moveToPoint') l.moveToPoint(640);
+      else l.navigateToPlatform(id('a'));
+      const from = l.getState().y;
+      const r = runUntil(l, snap, vp, (s) => {
+        expect(s.y, cut).toBeGreaterThanOrEqual(from - 6);
+        return s.stance !== 'airborne';
+      }, { maxSec: 3 });
+      expect(r.ok, cut).toBe(true);
+      if (cut === 'navigateToPlatform') expect(runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit && s.anchorPlatformId === id('a')).ok).toBe(true);
+    }
+    // 没在滑翔：什么也不做
+    const snap = createSnapshot({ platforms: [ground, a], walls: [] });
+    const l = make();
+    standOn(l, snap, 'a');
+    l.endGlide();
+    expect(l.getState().stance).toBe('grounded');
+  });
+  it('兜圈时往下滚一大截、窗口忽然变窄：不飞出画面，也不瞬移，照样落在目标上', () => {
+    const cards = (dy: number, dx: number): PageSnapshot['platforms'] => [platform('a', { x: 100 + dx * 0.2, y: 420 - dy, width: 200, height: 40 }), platform('c', { x: 900 + dx, y: 560 - dy, width: 220, height: 40 })];
+    for (const [dy, width] of [[350, 1280], [200, 1280], [0, 900], [120, 700]] as const) {
+      for (const when of [0.6, 1.5, 2.2, 3, 4, 5]) {
+        const name = `滚 ${String(dy)}、宽 ${String(width)}、第 ${String(when)} 秒`;
+        const at = (sec: number): PageSnapshot => {
+          const later = sec >= when;
+          const w = later ? width : 1280;
+          return createSnapshot({ viewport: { width: w, height: 800 }, platforms: [platform('ground', { x: 0, y: 800, width: w, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false }), ...cards(later ? dy : 0, later ? width - 1280 : 0)], walls: [] });
+        };
+        const l = make();
+        standOn(l, at(0), 'a');
+        expect(l.glideTo(id('c'), { airSec: 6 })).toBe(true);
+        let prev = l.getState();
+        let landed = false;
+        for (let f = 0; f < 60 * 14 && !landed; f++) {
+          const snap = at(f / 60);
+          const s = l.step(1 / 60, snap, [], viewportFor(snap));
+          const turned = Math.abs(f / 60 - when) < 0.03;
+          expect(Math.hypot(s.x - prev.x, s.y - prev.y), `${name}（${(f / 60).toFixed(2)}）`).toBeLessThan(turned ? 420 : 14);
+          if (!turned && s.stance === 'airborne') {
+            expect(s.y, name).toBeGreaterThan(40);
+            expect(s.x, name).toBeLessThan(snap.viewport.width);
+          }
+          prev = { ...s };
+          landed = s.stance === 'grounded' && !s.inTransit;
+        }
+        expect(landed, name).toBe(true);
+        expect(l.getState().anchorPlatformId, name).toBe(id('c'));
+      }
+    }
+  });
   it('不站在台面上、或目标就是脚下的台面时拒绝', () => {
     const snap = createSnapshot({ platforms: [ground, a, c], walls: [] });
     const l = make();

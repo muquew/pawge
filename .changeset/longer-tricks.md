@@ -1,6 +1,7 @@
 ---
 "@pawge/contracts": minor
 "@pawge/kit-motion": minor
+"@pawge/kit-skills": patch
 "@pawge/pet-bookmark": minor
 ---
 
@@ -12,3 +13,6 @@
   over, as before.
 - `glideTo` takes an optional `airSec`: how long to stay in the air. Where that is longer than the glide itself, it flies
   a round over the page first, inside the window; where there is no room for one, it glides straight over.
+- A glide that is cut short ends there: a new move command, or a trick that is stopped midway, lets the pet drop instead
+  of flying the rest of the route. Locomotion adapters may offer `endGlide()` for this; the skill runner calls it when it
+  stops a trick.

@@ -553,6 +553,34 @@ describe('组装后的书签精灵', () => {
     expect(plain.ways).toBe(1);
   });
 
+  it('纸飞机飞到一半点了别的把戏：身子一展开就落下来去演，不立着接着绕圈', async () => {
+    await withSeededRandom(9, async () => {
+      const pet = createBookmark();
+      const platforms = [platform('left', { x: 80, y: 420, width: 320, height: 90 }), platform('right', { x: 800, y: 480, width: 320, height: 90 }), platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge' })];
+      const fw = createFakeWorld({ snapshot: createSnapshot({ viewport: { width: 1280, height: 800 }, platforms }) });
+      await pet.mount(fw.world);
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 4 });
+      expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'paper-plane', targetId: entityId('right'), origin: 'user' }, fw.world)).toBe(true);
+      const until = async (ok: () => boolean, sec: number): Promise<number> => {
+        for (let f = 0; f < sec * 60; f++) {
+          if (ok()) return f / 60;
+          await drivePetAsync(pet, fw, { fps: 60, seconds: 1 / 60 });
+        }
+        return Infinity;
+      };
+      const s = (): ReturnType<typeof pet.getInspectState> => pet.getInspectState();
+      expect(await until(() => s().stance === 'airborne' && s().activeSkill?.stage === 'sustain', 12)).toBeLessThan(12);
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 1 });
+      pet.onDirectorCommand({ type: 'castSkill', skillId: 'page-flip', origin: 'user' }, fw.world);
+      expect(await until(() => s().activeSkill?.id !== 'paper-plane', 2)).toBeLessThan(2);
+      const y = s().position.y;
+      expect(await until(() => s().stance === 'grounded', 4)).toBeLessThan(2.5);
+      expect(s().position.y).toBeGreaterThan(y - 10);
+      expect(await until(() => s().activeSkill?.id === 'page-flip' && s().activeSkill?.stage !== 'windup', 6)).toBeLessThan(6);
+      pet.unmount();
+    });
+  });
+
   it.each([
     ['手机', 390, 844, true, 'line.hint.firstTouch', 'line.hint.first'],
     ['平板', 768, 1024, true, 'line.hint.firstTouch', 'line.hint.first'],

@@ -151,6 +151,8 @@ export interface LocomotionAdapter {
    * airSec：想在空中待多久（秒）。比直接滑过去长的话先在空中兜一圈再落下；地方不够时照旧直接滑过去。
    */
   glideTo?(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined; readonly airSec?: number | undefined }): boolean;
+  /** 停掉还在飞的滑翔、改为自由下落（可选）：折成纸飞机的技能半路被打断，身子已经展开了，不能照着航线接着飞。没在滑翔时什么也不做 */
+  endGlide?(): void;
   /**
    * 倒挂（可选）：从站着的台面翻到它的底边下面挂住（变色龙用尾巴勾住卡片下沿），x 为挂的位置。
    * 挂着时 stance 为 climbing、位置跟着台面滚动；任何新的移动指令都会让它先原路爬回台面，台面消失时才松开落下。

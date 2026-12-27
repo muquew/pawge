@@ -1,1 +1,0 @@
-import{t as e}from"./lang-redirect.Bnj5msc9.js";e();

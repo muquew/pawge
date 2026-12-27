@@ -7,6 +7,7 @@ import {
   createPixelPuppet,
   createProceduralVectorPuppet,
   createRigPuppet,
+  createSoftBody,
   decodePixelFrame,
   encodePixelFrame,
   PixelPuppet,
@@ -177,6 +178,53 @@ describe('物理链注入（实施计划 G14）', () => {
       expect(r.steps).toBeGreaterThan(30);
       expect(r.impulses).toBe(1);
     }
+  });
+
+  it('物理按固定步长走、根部落后时，画出来的链仍从挂点开始，不和身子脱开', () => {
+    // 一条不会自己跟上的链：画的时候要由后端把它挪回挂点
+    const lagging: PhysicsChainFactory = (spec) => {
+      const nodes = Array.from({ length: spec.segments + 1 }, () => ({ x: 0, y: 0 }));
+      return {
+        nodes,
+        angles: new Array<number>(spec.segments).fill(0),
+        reset(root) {
+          nodes.forEach((n, i) => {
+            n.x = root.x;
+            n.y = root.y + i * spec.segmentLengthPx;
+          });
+        },
+        step() {},
+        impulse() {},
+      };
+    };
+    const drawn: Array<ReadonlyArray<{ readonly x: number; readonly y: number }>> = [];
+    const p = createProceduralVectorPuppet({
+      character,
+      chainFactory: lagging,
+      body: {
+        ...createSoftBody(),
+        chains: [{ id: 'tail', layer: 'front', width: [4, 2], token: 'accent', spec: { segments: 3, segmentLengthPx: 6, restAngleRad: 0, stiffness: 0.5, damping: 0.5, gravityScale: 0, maxBendRad: 1 } }],
+        chainAnchor(_id, _state, out) {
+          out.x = 0;
+          out.y = 0;
+          out.angle = 0;
+        },
+        drawChain(_ctx, _slot, nodes) {
+          drawn.push(nodes.map((n) => ({ x: n.x, y: n.y })));
+        },
+      },
+    });
+    p.mount(TEST_VIEWPORT);
+    p.step(1 / 60, frameInput('idle', { x: 400, y: 600 }));
+    p.step(1 / 60, frameInput('idle', { x: 440, y: 570 }));
+    p.render2D(canvas().ctx, TEST_VIEWPORT);
+    const nodes = drawn.at(-1);
+    expect(nodes?.[0]?.x).toBeCloseTo(440, 3);
+    expect(nodes?.[0]?.y).toBeCloseTo(570, 3);
+    // 整条一起挪，形状不变
+    expect((nodes?.[3]?.y ?? 0) - (nodes?.[0]?.y ?? 0)).toBeGreaterThan(0);
+    expect(nodes?.[3]?.x).toBeCloseTo(440, 3);
+    p.dispose();
   });
 
   it('链节画进绘制盒（getPaintBounds 包含链尖）', () => {

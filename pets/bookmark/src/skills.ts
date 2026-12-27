@@ -10,8 +10,8 @@
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, Rect2D, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
 import { wordRects } from '@pawge/kit-motion';
-import { bubbleAnchor, createSkillEffects, goToStand, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, standsNear, type VerbEffects } from '@pawge/kit-skills';
-import { RAISED_HAND } from './art/body.js';
+import { bubbleAnchor, createSkillEffects, FOLD_MAX_PX, FOLD_MAX_RATIO, goToStand, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, standsNear, type VerbEffects } from '@pawge/kit-skills';
+import { LEADING_CARD, RAISED_HAND } from './art/body.js';
 import { drawRibbon } from './art/ribbon.js';
 import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
 
@@ -463,6 +463,15 @@ function stamp(reader: ReaderWatch): SkillDefinition {
 /** Heaving the corner over takes this long (seconds) */
 const TUG_SEC = 0.8;
 
+/** The corner it folds over (body heights): what it can take in both hands, and no further along than its feet */
+const CORNER = 0.42;
+
+/** How hard to pull for a corner that size on this card (0..1) */
+function cornerPull(ctx: SkillExecutionContext, p: Platform): number {
+  const most = Math.min(FOLD_MAX_PX, Math.min(p.rect.width, p.rect.height) * FOLD_MAX_RATIO);
+  return clamp((CORNER * BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale) / Math.max(1, most), 0.3, 1);
+}
+
 /** How far along the top of the card its hands come down on the corner (its arms' length from the end, clear of the part that folds), as a share of its width */
 function cornerRatio(ctx: SkillExecutionContext): number {
   const p = platformOf(ctx);
@@ -504,7 +513,8 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
         ctx.setPoseAndExpr('x-tug', 'focused');
         await ctx.waitForMarker('grabClose', 0.6);
         if (stopped()) return;
-        const folded = fx.fold({ corner: 'top-right', holdSec: welcomeBack ? 2.2 : 1.4 });
+        const q = platformOf(ctx);
+        const folded = fx.fold({ corner: 'top-right', holdSec: welcomeBack ? 2.2 : 1.8, pull: q ? cornerPull(ctx, q) : undefined });
         await ctx.waitSeconds(TUG_SEC);
         // it stays down by itself: up again, hands on hips, to look at it
         if (!stopped()) ctx.setPoseAndExpr('idle', 'x-proud');
@@ -589,6 +599,8 @@ function raisedHand(ctx: SkillExecutionContext): { x: number; y: number } {
   return { x: s.x + s.facing * h * RAISED_HAND.x, y: s.y - h * RAISED_HAND.y };
 }
 
+/** How far its end goes on along the handle of the lens it holds (px at scale 1) */
+const HANDLE_WRAP = 9;
 /** Points along the stretched ribbon, and how wide it is pulled that thin */
 const STRETCH_POINTS = 24;
 const STRETCH_WIDTH = 0.68;
@@ -613,6 +625,16 @@ function stretchRibbon(ctx: SkillExecutionContext, fx: VerbEffects, tipOf: () =>
         return { x: u * u * hand.x + 2 * u * t * mid.x + t * t * tip.x, y: u * u * hand.y + 2 * u * t * mid.y + t * t * tip.y + ripple };
       });
       c.save();
+      // with what it leads it to on its other side, the ribbon goes behind it, not across its face
+      const s = ctx.locomotion.getState();
+      const h = BOOKMARK_CHARACTER.heightPx * sc;
+      if ((tip.x - s.x) * s.facing < 0) {
+        c.beginPath();
+        c.rect(-1e5, -1e5, 2e5, 2e5);
+        LEADING_CARD.forEach((q, i) => (i === 0 ? c.moveTo(s.x + s.facing * h * q.x, s.y - h * q.y) : c.lineTo(s.x + s.facing * h * q.x, s.y - h * q.y)));
+        c.closePath();
+        c.clip('evenodd');
+      }
       drawRibbon(c, path, sc * STRETCH_WIDTH, tip.x < hand.x ? -1 : 1, { ink: 1.1 * sc, rim: null });
       if (pen) drawPen(c, tip, sc, tip.x < hand.x ? -1 : 1);
       c.restore();
@@ -806,7 +828,17 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
           if (stopped()) return;
           let grip: { x: number; y: number } | null = null;
           const offRibbon = stretchRibbon(ctx, fx, () => grip, false);
-          await fx.magnify({ durationSec: 3.2, holder: () => raisedHand(ctx), onMove: (at, alpha) => (grip = alpha > 0.5 ? at : null) });
+          await fx.magnify({
+            durationSec: 3.2,
+            holder: () => raisedHand(ctx),
+            // out to it as it comes up, back as it goes, and its end wrapped round the handle
+            onMove: (at, alpha) => {
+              const hand = raisedHand(ctx);
+              const far = Math.max(1, Math.hypot(at.x - hand.x, at.y - hand.y));
+              const k = Math.min(1, alpha * 3) * (1 + (HANDLE_WRAP * ctx.world.viewport.scale) / far);
+              grip = { x: hand.x + (at.x - hand.x) * k, y: hand.y + (at.y - hand.y) * k };
+            },
+          });
           offRibbon();
         } else {
           ctx.setPoseAndExpr('read', 'x-squint');

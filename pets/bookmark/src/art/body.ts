@@ -10,7 +10,7 @@ import type { LocalBox, VectorBody, VectorDrawState } from '@pawge/kit-render-2d
 import { CONTACT_MARKERS, CORE_EXPRESSIONS } from '@pawge/vocab';
 import { BOOKMARK_PRIVATE_EXPRESSIONS } from '../character.js';
 import { drawFace, YAWN, type FaceState } from './face.js';
-import { cardAngle, corners, drawFigure, drawWire, onCard, placed, polygon, solve, trace, type Brush, type Figure, type XY } from './figure.js';
+import { cardAngle, corners, drawFigure, drawPaws, drawWire, onCard, PAW_OVER, placed, polygon, solve, trace, type Brush, type Figure, type XY } from './figure.js';
 import { evalPose, leading, moodRig, POSE_NAMES, POSE_TRAITS, timing } from './poses.js';
 import { besideBody, K, laidOut, RIBBON_LINK, RIBBON_CHAIN, drawRibbon, ribbonPath, smoothChain } from './ribbon.js';
 import { addRig, blendRig, clamp, D2R, lerp, mirrored, REST, sm, type Rig } from './rig.js';
@@ -160,8 +160,8 @@ export function createBookmarkBody(): VectorBody {
 
   const u = (s: VectorDrawState): number => s.heightPx / H0;
 
-  /** The knot's middle and the card's heading there (radians, + forward), sheet pixels, before the figure is placed. */
-  const knot = (f: Frame): { at: XY; angle: number } => ({ at: onCard(f.fig.card, (KNOT_ACROSS + KNOT_OUT) * f.side, KNOT_UP), angle: cardAngle(f.fig.card, KNOT_UP) });
+  /** The knot's middle and the card's heading there (radians, + forward), sheet pixels, before the figure is placed. Changing sides it goes over the top edge, in sight all the way. */
+  const knot = (f: Frame): { at: XY; angle: number } => ({ at: onCard(f.fig.card, (KNOT_ACROSS + KNOT_OUT) * f.side, KNOT_UP + 46 * (1 - f.side * f.side)), angle: cardAngle(f.fig.card, KNOT_UP) });
 
   return {
     poses: POSE_NAMES,
@@ -198,8 +198,8 @@ export function createBookmarkBody(): VectorBody {
         // the clip is a stiff little pendulum, the card a softer one
         swing.clipV += (-520 * swing.clip - 7.5 * swing.clipV - push * 1.5) * (h / N);
         swing.clip = clamp(swing.clip + swing.clipV * (h / N), -32, 32);
-        swing.swayV += (-170 * swing.sway - 7.5 * swing.swayV - push * 1.05) * (h / N);
-        swing.sway = clamp(swing.sway + swing.swayV * (h / N), -12, 12);
+        swing.swayV += (-150 * swing.sway - 6.4 * swing.swayV - push * 1.35) * (h / N);
+        swing.sway = clamp(swing.sway + swing.swayV * (h / N), -15, 15);
         swing.dipV += (-300 * swing.dip - 15 * swing.dipV + jolt * 4.2) * (h / N);
         swing.dip = clamp(swing.dip + swing.dipV * (h / N), -8, 30);
       }
@@ -256,16 +256,24 @@ export function createBookmarkBody(): VectorBody {
       const loose = Math.abs(r.spin - 360 * Math.round(r.spin / 360)) > 45 || r.plane > 0.5;
       const path = ribbonPath(loose ? nodes : laidOut(besideBody(nodes, backEdges(f.fig, s, scale), swing.side, scale), RIBBON_LINK * scale), scale, s.input, onDark(s) ? RIM_DARK_PX : 0, sway);
       if (swing.held < 0.01) return path;
-      // taken in the raised hand: from the knot behind the head and over to the fist, its end hanging out of it
+      // taken in the raised hand
       const hand = placed(f.fig.rig, f.fig.farHand);
       const k = K * scale;
       const m = s.gaze.flip;
       const end = { x: s.input.x + m * hand[0] * k, y: s.input.y - hand[1] * k };
       const from = path[0] ?? end;
       const last = path.length - 1;
+      const back = from.x + swing.side * 17 * scale;
+      const low = from.y + 58 * scale;
       return path.map((p, i) => {
         const v = i / last;
-        const to = { x: lerp(from.x, end.x, v), y: lerp(from.y, end.y, v) + 9 * scale * Math.sin(v * Math.PI) };
+        const w = 1 - v;
+        // down in a loop beside its back, behind it, and up into the fist
+        const a = w * w * w;
+        const b = 3 * w * w * v;
+        const c = 3 * w * v * v;
+        const d = v * v * v;
+        const to = { x: a * from.x + b * back + c * end.x + d * end.x, y: a * from.y + b * low + c * (end.y + 26 * scale) + d * end.y };
         return { x: lerp(p.x, to.x, swing.held), y: lerp(p.y, to.y, swing.held) };
       });
     },
@@ -316,6 +324,12 @@ export function createBookmarkBody(): VectorBody {
         drawFigure(ctx, f.fig, f.face, b, f.side);
       }
       ctx.restore();
+      if (r.tuck > 0.5) {
+        ctx.save();
+        ctx.scale(k, -k);
+        for (const b of passes) drawPaws(ctx, f.fig, b);
+        ctx.restore();
+      }
     },
   };
 }
@@ -440,18 +454,27 @@ function planeTrim(ctx: CanvasRenderingContext2D, f: Frame, b: Brush): void {
 
 const PLANE_FIGURE: Figure = solve({ ...REST, yaw: 0 });
 
-/** Where the hand that leads its ribbon is (the 'x-lead' pose): ahead of its feet and above them, in standing heights. */
+/** Where the hand that leads its ribbon is (the 'x-lead' pose): ahead of its feet and above them, in standing heights. And the card it holds it in front of. */
 export const RAISED_HAND: { readonly x: number; readonly y: number } = (() => {
   const r = leading(0, 1);
   const p = placed(r, solve(r).farHand);
   return { x: p[0] / 612, y: p[1] / 612 };
+})();
+export const LEADING_CARD: ReadonlyArray<{ readonly x: number; readonly y: number }> = (() => {
+  const r = leading(0, 1);
+  const f = solve(r);
+  const ups = [0, 100, 200, 300, 400, CARD_H];
+  return [...ups.map((up) => [-CARD_HW, up] as const), ...[...ups].reverse().map((up) => [CARD_HW, up] as const)].map(([x, up]) => {
+    const p = placed(r, onCard(f.card, x, up));
+    return { x: p[0] / 612, y: p[1] / 612 };
+  });
 })();
 
 // ———————————————— bounds ————————————————
 
 function boxOf(f: Frame, paint: boolean, unit: number): LocalBox {
   const r = f.fig.rig;
-  const pad = paint ? 2.4 : 0;
+  const pad = paint ? (r.tuck > 0.5 ? 2.4 + PAW_OVER * K : 2.4) : 0;
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;

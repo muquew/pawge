@@ -144,7 +144,7 @@ export class ProceduralVectorPuppet extends PuppetBase {
   }
 
   protected override chainPath(slot: ChainSlot, chain: PhysicsChain): ReadonlyArray<{ readonly x: number; readonly y: number }> {
-    if (this.#state && this.#body.chainPath) return this.#body.chainPath(slot, chain.nodes, this.scaleFactor(), this.#s());
+    if (this.#state && this.#body.chainPath) return this.#body.chainPath(slot, this.rootedNodes(slot, chain), this.scaleFactor(), this.#s());
     return super.chainPath(slot, chain);
   }
 

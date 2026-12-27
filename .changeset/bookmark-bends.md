@@ -12,3 +12,5 @@
   `whenBookmarkArtReady` and `bookmarkArtDecoded` are gone.
 - `VectorBody` takes an optional `step(dt, state, scale)`, called once per frame before drawing, for anything on the
   body that swings on a spring of its own.
+- A hanging chain (ribbon, tail) is drawn from exactly where it is tied. In quick moves such as a jump it used to
+  trail a few pixels behind and show a gap.

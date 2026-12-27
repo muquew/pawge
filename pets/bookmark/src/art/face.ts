@@ -38,6 +38,8 @@ interface Eyes {
   /** Brows: height above the eye (0 none), and how they slant (+ inner end up) */
   readonly brow: number;
   readonly slant: number;
+  /** Only the leading eye's brow goes up, 0..1 */
+  readonly cock: number;
 }
 
 /** The mouth: half width, how far the middle hangs below the ends, how far it opens, waviness, dark inside, and its place. */
@@ -49,6 +51,8 @@ export interface Mouth {
   readonly dark: number;
   readonly x: number;
   readonly y: number;
+  /** Its leading end this much higher than the other */
+  readonly skew: number;
 }
 
 /** Eyes drawn as lines: smiling shut, resting shut, and seeing stars */
@@ -61,8 +65,8 @@ interface Mood {
   readonly blush: number;
 }
 
-const OPEN: Eyes = { out: 1.25, in: 1.25, bow: 0, low: -1.25, pupil: 1, x: 0, y: 0, brow: 0, slant: 0 };
-const SMILE: Mouth = { w: 26, c: 17, h: 0, wave: 0, dark: 0, x: 0, y: 0 };
+const OPEN: Eyes = { out: 1.25, in: 1.25, bow: 0, low: -1.25, pupil: 1, x: 0, y: 0, brow: 0, slant: 0, cock: 0 };
+const SMILE: Mouth = { w: 26, c: 17, h: 0, wave: 0, dark: 0, x: 0, y: 0, skew: 0 };
 const eyes = (o: Partial<Eyes>): Eyes => ({ ...OPEN, ...o });
 const mouth = (o: Partial<Mouth>): Mouth => ({ ...SMILE, ...o });
 
@@ -76,17 +80,17 @@ const MOODS: Readonly<Record<string, Mood>> = {
   focused: { eyes: eyes({ out: 0.26, in: 0.4, bow: 0.4, low: -0.98, pupil: 0.96 }), mouth: mouth({ w: 17, c: 6 }), blush: 0 },
   surprised: { eyes: eyes({ pupil: 0.8, brow: 1.25 }), mouth: mouth({ w: 11, c: -11, h: 27, dark: 1, y: 2 }), blush: 0 },
   shy: { eyes: eyes({ out: 0.42, in: 0.6, bow: 0.12, x: 0.45, y: 0.75, brow: 0.7, slant: 0.5 }), mouth: mouth({ w: 15, c: 7, wave: 1.4 }), blush: 1 },
-  sleepy: { eyes: eyes({ out: -0.5, in: -0.02, bow: 0.46, y: 0.5, brow: 0.75, slant: 0.35 }), mouth: mouth({ w: 12, c: 4, y: -3 }), blush: 0.12 },
+  sleepy: { eyes: eyes({ out: -0.12, in: 0.22, bow: 0.12, y: -0.1, pupil: 0.74 }), mouth: mouth({ w: 12, c: 4, y: -3 }), blush: 0.12 },
   annoyed: { eyes: eyes({ out: 0.92, in: 0.12, bow: -0.08 }), mouth: mouth({ w: 24, c: -15, y: -6 }), blush: 0 },
   sad: { eyes: eyes({ out: 0.16, in: 0.78, bow: -0.1, y: 0.4, brow: 0.9, slant: 0.9 }), mouth: mouth({ w: 22, c: -14, y: -6 }), blush: 0 },
   dizzy: { eyes: OPEN, shut: 'dizzy', mouth: mouth({ w: 52, c: 0, wave: 6.5, y: -5 }), blush: 0 },
   love: { eyes: OPEN, shut: 'smile', mouth: mouth({ w: 25, c: 12, h: 17, y: 3 }), blush: 1 },
-  'x-proud': { eyes: eyes({ out: 0.3, in: 0.26, low: -0.62, x: -0.5, brow: 0.8, slant: -0.1 }), mouth: mouth({ w: 34, c: 15, x: 5 }), blush: 0.2 },
-  'x-squint': { eyes: eyes({ out: 0.24, in: 0.2, low: -0.7, x: 0.2 }), mouth: mouth({ w: 20, c: 9 }), blush: 0 },
+  'x-proud': { eyes: eyes({ out: 0.34, in: 0.3, low: -0.98, pupil: 0.76, x: -0.95, y: 0.1, brow: 1.1, slant: 0.1, cock: 1 }), mouth: mouth({ w: 32, c: 13, x: 5, skew: 9 }), blush: 0.2 },
+  'x-squint': { eyes: eyes({ out: 0.3, in: 0.12, bow: 0.18, low: -0.72, pupil: 0.72, x: 0.25, y: 0.15 }), mouth: mouth({ w: 16, c: 6 }), blush: 0 },
 };
 
 /** A yawn: the mouth wide open and dark. */
-export const YAWN: Mouth = { w: 26, c: -16, h: 58, wave: 0, dark: 0.8, x: 0, y: 8 };
+export const YAWN: Mouth = { w: 26, c: -16, h: 58, wave: 0, dark: 0.8, x: 0, y: 8, skew: 0 };
 
 // ———————————————— geometry ————————————————
 
@@ -117,8 +121,8 @@ function spot(f: Figure, x: number, y: number): Spot | null {
 }
 
 function mix(moods: FaceState['moods']): { eyes: Eyes; mouth: Mouth; blush: number; shut: number; kind: Shut } {
-  const e: Record<keyof Eyes, number> = { out: 0, in: 0, bow: 0, low: 0, pupil: 0, x: 0, y: 0, brow: 0, slant: 0 };
-  const m: Record<keyof Mouth, number> = { w: 0, c: 0, h: 0, wave: 0, dark: 0, x: 0, y: 0 };
+  const e: Record<keyof Eyes, number> = { out: 0, in: 0, bow: 0, low: 0, pupil: 0, x: 0, y: 0, brow: 0, slant: 0, cock: 0 };
+  const m: Record<keyof Mouth, number> = { w: 0, c: 0, h: 0, wave: 0, dark: 0, x: 0, y: 0, skew: 0 };
   let blush = 0;
   let total = 0;
   let shut = 0;
@@ -176,7 +180,7 @@ export function drawFace(ctx: CanvasRenderingContext2D, f: Figure, s: FaceState,
     into(ctx, at, tilt);
     if (open < 0.34) drawShut(ctx, m.shut > 0.5 && s.open > 0.34 ? m.kind : 'rest', near, line);
     else drawOpen(ctx, m.eyes, sm((open - 0.2) / 0.8), out, clamp(s.gx + m.eyes.x, -1.1, 1.1), clamp(s.gy + m.eyes.y, -1.1, 1.1), line);
-    if (m.eyes.brow > 0.35 && m.shut < 0.5) drawBrow(ctx, m.eyes, out, line);
+    if (m.eyes.brow > 0.35 && m.shut < 0.5 && (!near || m.eyes.cock < 0.5)) drawBrow(ctx, m.eyes, out, line);
     ctx.restore();
   }
   const by = s.mouth ? clamp(s.mouthBy ?? 1, 0, 1) : 0;
@@ -200,7 +204,7 @@ function into(ctx: CanvasRenderingContext2D, s: Spot, tilt: number): void {
 }
 
 function blendMouth(a: Mouth, b: Mouth, t: number): Mouth {
-  return { w: lerp(a.w, b.w, t), c: lerp(a.c, b.c, t), h: lerp(a.h, b.h, t), wave: lerp(a.wave, b.wave, t), dark: lerp(a.dark, b.dark, t), x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) };
+  return { w: lerp(a.w, b.w, t), c: lerp(a.c, b.c, t), h: lerp(a.h, b.h, t), wave: lerp(a.wave, b.wave, t), dark: lerp(a.dark, b.dark, t), x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), skew: lerp(a.skew, b.skew, t) };
 }
 
 // ———————————————— eyes ————————————————
@@ -339,7 +343,7 @@ function drawMouth(ctx: CanvasRenderingContext2D, m: Mouth, line: number): void 
   for (let i = 0; i <= N; i++) {
     const u = -1 + (2 * i) / N;
     const x = u * m.w;
-    const y = -m.c * (1 - u * u) + m.wave * Math.sin(u * Math.PI * 3.5 + 0.6);
+    const y = -m.c * (1 - u * u) + (m.skew * u) / 2 + m.wave * Math.sin(u * Math.PI * 3.5 + 0.6);
     top.push([x, y]);
     low.push([x, y - m.h * Math.sqrt(Math.max(0, 1 - u * u))]);
   }

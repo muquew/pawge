@@ -74,6 +74,8 @@ export interface Rig {
   fFist: number;
   nThumb: number;
   fThumb: number;
+  /** Hands drawn this much bigger (held flat over its eyes). */
+  hands: number;
   /** Feet: sole position, toes up (+) or down, which way the toes and the knee point (+1 forward, -1 back). */
   nFx: number;
   nFy: number;
@@ -111,7 +113,7 @@ export const REST: Rig = {
   face: 0, faceY: 0, gx: 0, gy: 0,
   nA: -36, nB: -42, fA: 36, fB: 42,
   nPut: 0, nHx: -60, nHy: 200, nOn: 1, nEl: -1, fPut: 0, fHx: 60, fHy: 200, fOn: 1, fEl: 1,
-  nTop: 0, fTop: 0, nLen: 1, fLen: 1, nFist: 0, fFist: 0, nThumb: 1, fThumb: -1,
+  nTop: 0, fTop: 0, nLen: 1, fLen: 1, nFist: 0, fFist: 0, nThumb: 1, fThumb: -1, hands: 1,
   nFx: -66, nFy: 0, nPitch: 0, nToe: -1, nKnee: -1, fFx: 66, fFy: 0, fPitch: 0, fToe: 1, fKnee: 1,
   nLeg: 1, fLeg: 1, legTop: 0,
   clip: 0, tuck: 0, shut: 0, blush: 0, yawn: 0, plane: 0,

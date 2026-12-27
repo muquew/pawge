@@ -222,7 +222,8 @@ function armOf(c: Card, r: Rig, near: boolean): { art: LimbArt; hand: XY } {
   const line = (fist ? FIST_PTS : ARM_PTS).map(([q, n]) => {
     // a hand turned halfway shows its thumb over the palm; seen from its back it is a plain mitten
     const m = q > 98 && n > 27 ? 27 + (n - 27) * Math.abs(side) : n;
-    return onLimb(l, q, m * Math.sign(side), [0, 0]);
+    const big = lerp(1, r.hands, sm((q - 78) / 40));
+    return onLimb(l, q > 104 ? 104 + (q - 104) * (1 + (big - 1) * 0.3) : q, m * big * Math.sign(side), [0, 0]);
   });
   const lines = Math.abs(side) > 0.5 ? KNUCKLES : FINGERS;
   const marks = fist ? lines.map((k) => k.map(([q, n]) => onLimb(l, q, n * Math.sign(side), [0, 0]))) : null;
@@ -499,14 +500,37 @@ export function drawFigure(ctx: CanvasRenderingContext2D, f: Figure, face: FaceS
     drawLimb(ctx, f.farLeg, b, far);
     drawLimb(ctx, f.nearLeg, b, paper);
   };
-  if (!farFront) drawLimb(ctx, f.farArm, b, far);
+  // slipped into a card its arms are in there too, only the hands come over the edge (drawPaws)
+  const arms = f.rig.tuck < 0.5 || f.rig.nPut < 0.5;
+  if (!farFront && arms) drawLimb(ctx, f.farArm, b, far);
   if (f.rig.legTop < 0.5) legs();
-  if (!nearFront) drawLimb(ctx, f.nearArm, b, paper);
+  if (!nearFront && arms) drawLimb(ctx, f.nearArm, b, paper);
   drawCard(ctx, f, b, face);
   drawClip(ctx, f, b, ribbonSide);
   if (f.rig.legTop >= 0.5) legs();
-  if (farFront) drawLimb(ctx, f.farArm, b, paper);
-  if (nearFront) drawLimb(ctx, f.nearArm, b, paper);
+  if (farFront && arms) drawLimb(ctx, f.farArm, b, paper);
+  if (nearFront && arms) drawLimb(ctx, f.nearArm, b, paper);
+}
+
+/** A hand hooked over an edge, seen from its back: outline round the point where the edge runs under it, and the creases between its fingers. */
+const PAW: ReadonlyArray<XY> = [[-29, 16], [-31, -4], [-28, -20], [-18, -28], [-4, -30], [12, -29], [25, -22], [31, -6], [30, 14], [20, 28], [0, 33], [-20, 28]];
+const PAW_FINGERS: ReadonlyArray<ReadonlyArray<XY>> = [[[-10, -29], [-9, -11]], [[11, -28], [10, -11]]];
+/** How far the fingers hang down over that edge */
+export const PAW_OVER = 31;
+
+/** Slipped into a card: both hands over the card's edge, in front of it. */
+export function drawPaws(ctx: CanvasRenderingContext2D, f: Figure, b: Brush): void {
+  const r = f.rig;
+  const k = Math.min(r.nPut, r.fPut);
+  if (r.tuck < 0.5 || k < 0.5) return;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  // they come up over the edge as it settles in
+  const up = -46 * (1 - sm((k - 0.5) * 2));
+  for (const [x, y] of [[r.nHx, r.nHy], [r.fHx, r.fHy]] as const) {
+    const put = (p: XY): XY => [x + p[0], y + up + p[1]];
+    drawLimb(ctx, { line: PAW.map(put), shade: null, marks: PAW_FINGERS.map((m) => m.map(put)), closed: true }, b, COLORS.paper);
+  }
 }
 
 /** Paper on the far side of the figure, a touch in shadow. */

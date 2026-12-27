@@ -1,7 +1,7 @@
 ---
 /**
  * 首页：让人想养一只。整个首屏是一片荧光黄，一句话、一个黑按钮；底下那扇白窗口就是一张网页，宠物站在它上沿，
- * 里面是两件它真的会做的小事。最下面说清隐私，答案先收着（components/Privacy.astro）。
+ * 里面是两件它真的会做的小事，用短片说，不另起标题。最下面一小段说清隐私，细节收着（components/Privacy.astro）。
  */
 import Base from '../../layouts/Base.astro';
 import Privacy from '../../components/Privacy.astro';
@@ -14,17 +14,20 @@ export function getStaticPaths() {
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
 const lead = zh
-  ? ['它住在网页上，', '大半时间安安静静。', '你逗它，它理你；', '你不逗，它也待得住。']
-  : ['It’s a small pet that lives on web pages, quiet most of the time.', 'Play with it and it plays back. Leave it be and it’s happy on its own.'];
+  ? ['Pawge 是个浏览器扩展（插件），', '装好以后，你上网的时候', '就可以叫一只小宠物来陪你。']
+  : ['Pawge is a browser extension that puts a small pet on the page you’re reading.'];
+const about = lead.join('');
 ---
-<Base lang={lang} path="" title={t(lang, 'site.tagline')} description={lead.join(zh ? '' : ' ')} bodyClass="home">
+<Base lang={lang} path="" title={t(lang, 'site.tagline')} description={about} bodyClass="home">
   <div class="wash" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="container hero on-mark">
-    <h1 class="display">{zh ? <><span class="line">给网页，</span><span class="line">养只<span class="hl">宠物</span>。</span></> : <><span class="line">Keep a <span class="hl">pet</span></span> <span class="line">on your page.</span></>}</h1>
+    <h1 class="display">{zh ? <><span class="line">在网页上</span><span class="line">养只<span class="hl">宠物</span>。</span></> : <><span class="line">Keep a <span class="hl">pet</span></span> <span class="line">in your browser.</span></>}</h1>
     <div class="hero-copy">
       <p class="lead">{lead.map((line) => <><span class="phrase">{line}</span>{zh ? '' : ' '}</>)}</p>
-      <a class="btn primary" href={href(lang, 'install/')}>{t(lang, 'cta.take')}</a>
-      <small>{zh ? '不要钱，代码公开。' : 'Free, and the code is open.'}</small>
+      {/* 手机装不了：最响的按钮通到手机上办得成的事，怎么装说一句就够 */}
+      <a class="btn primary by-mouse" href={href(lang, 'install/')}>{t(lang, 'cta.take')}</a>
+      <a class="btn primary by-touch" href={href(lang, 'pets/')}>{t(lang, 'cta.pets')}</a>
+      <small class="by-touch">{zh ? '手机上装不了，想养的话，请用电脑打开这个网站。' : 'To get a pet of your own, open this site on a computer.'}</small>
       <noscript><p class="no-pets">{t(lang, 'pets.noscript')}</p></noscript>
     </div>
   </div>
@@ -32,22 +35,25 @@ const lead = zh
   <div class="window page" data-pawge-perch="preferred">
     <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="page-body">
-      <p class="page-hint">{zh ? <><b>点它一下，它会转过来看你。</b>按住拖一拖，能把它拎到别处。</> : <><b>Tap it, and it turns to look at you.</b> Hold and drag to carry it somewhere else.</>} <a class="text-link" href={href(lang, 'pets/')}>{zh ? '看看都有谁' : 'Meet the pets'}</a></p>
-      <section class="moments" aria-labelledby="moments-title">
-        <h2 class="h2" id="moments-title">{zh ? <><span class="phrase">你看你的，</span><span class="phrase">它陪着你。</span></> : <><span class="phrase">You read.</span> <span class="phrase">It keeps <span class="whole">you company.</span></span></>}</h2>
+      <h2 class="page-hint">{zh ? <><span class="phrase">站在这扇窗口上的宠物，</span><span class="phrase">现在就能点一点、拖一拖。</span></> : <><span class="phrase">The pets standing on this window are real.</span> <span class="phrase"><span class="by-mouse">Click</span><span class="by-touch">Tap</span> one, or drag it.</span></>}</h2>
+      <div class="moments">
         {MOMENTS.map((m) => (
           <figure class="moment" data-reveal>
             <div class="shot" data-film data-pawge-avoid><img src={`/images/moments/${m.id}-${lang}.webp`} width="480" height="300" loading="lazy" alt={m.alt[lang]} /></div>
             <figcaption>{m.text[lang]}</figcaption>
           </figure>
         ))}
-      </section>
+      </div>
+      {/* 手机上，这句就是上面的黑按钮 */}
+      <p class="page-end by-mouse"><a class="text-link" href={href(lang, 'pets/')}>{t(lang, 'cta.pets')}</a></p>
     </div>
   </div>
 
   <Privacy lang={lang} />
   <script>
     import { startMotion } from '../../scripts/motion';
+    import { openPrivacyList } from '../../scripts/privacy';
     startMotion();
+    openPrivacyList();
   </script>
 </Base>

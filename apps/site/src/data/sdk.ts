@@ -1,4 +1,7 @@
-/** Two facts about the SDK that the install page quotes. Tests compare them with the real thing: add a pet, and the second one grows */
+/** Facts about the SDK that the site quotes. Tests compare the numbers with the real thing: add a pet, and the second one grows */
+
+/** Until @pawge/sdk is on npm, the install page and the reference say that the code can't be used yet. Then: `true` */
+export const SDK_PUBLISHED: boolean = false;
 
 /** More than this don't come to one page (`maxPets` in packages/sdk/src/options.ts; test/site-data.test.ts) */
 export const MAX_PETS = 4;

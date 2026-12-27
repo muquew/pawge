@@ -1,4 +1,4 @@
-import type { EntityId, PawgeEventMap, PetDirectorCommand, PetInspectState, Rect2D } from '@pawge/contracts';
+import type { EntityId, PawgeEventMap, PetDirectorCommand, PetInspectState, PetWorld, Rect2D } from '@pawge/contracts';
 import { createFakeRuntime, createSnapshot, describeRuntimeModulesConformance, entityId, platform, type NullPresence } from '@pawge/testkit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BREAKER_TRIP_COUNT, createPawgeKernel, PRIVACY_VEIL_OPACITY } from '../src/index.js';
@@ -941,6 +941,55 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     await flushMicrotasks();
     expect(resets).toBe(1);
     expect(await pet.world?.storage.readState()).toBeNull();
+  });
+
+  describe('导入记忆：宠物在场时，用的是文件里的那份，旧的不会又写回去', () => {
+    /** 和真的宠物一样：来了先读记忆，落盘时写自己记得的 */
+    class Remembers extends ProbePet {
+      n = 7;
+      override async mount(world: PetWorld): Promise<void> {
+        await super.mount(world);
+        this.n = (await world.storage.readState<{ n: number }>())?.n ?? this.n;
+        world.onFlush(() => world.storage.writeState({ n: this.n }));
+      }
+    }
+    let pet: Remembers;
+    let file: string;
+    beforeEach(async () => {
+      pet = new Remembers(h.log);
+      await h.kernel.addPet(pet);
+      await pet.world?.storage.writeState({ n: 7 });
+      file = JSON.stringify({ ...(JSON.parse(await h.kernel.exportMemory(pet.meta.id)) as object), state: { n: 90 } });
+    });
+    const saved = (): Promise<unknown> | undefined => pet.world?.storage.readState();
+    const leaveTab = async (): Promise<void> => {
+      h.rt.stage().lifecycle('hidden');
+      await flushMicrotasks();
+    };
+
+    it('重新装入以后就记得文件里的，之后照常落盘', async () => {
+      expect(await h.kernel.importMemory(pet.meta.id, file)).toBe(true);
+      expect(pet.n).toBe(90);
+      expect(await saved()).toEqual({ n: 90 });
+      pet.n = 91;
+      await leaveTab();
+      expect(await saved()).toEqual({ n: 91 });
+    });
+
+    it('没能重新装入：旧宠还在，但不再落盘，下次来就是文件里的', async () => {
+      pet.failPreload = true;
+      expect(await h.kernel.importMemory(pet.meta.id, file)).toBe(true);
+      expect(pet.n).toBe(7);
+      await leaveTab();
+      expect(await saved()).toEqual({ n: 90 });
+    });
+
+    it('文件不对：什么都没变，旧宠照常落盘', async () => {
+      expect(await h.kernel.importMemory(pet.meta.id, '{')).toBe(false);
+      pet.n = 8;
+      await leaveTab();
+      expect(await saved()).toEqual({ n: 8 });
+    });
   });
 
   it('快捷键：toggleVisible 切换可见，openMenu 以键盘方式打开菜单', async () => {

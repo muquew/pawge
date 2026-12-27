@@ -1,11 +1,13 @@
 ---
 /** 配置参考：给写代码的人查。一行代码能写的放最前面（content/<lang>/integration.md），接着是接口表（data/reference.ts，与契约对账），诊断和错误码在最后 */
 import type { MarkdownInstance } from 'astro';
+import { OFFICIAL_PET_CARDS, OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import Base from '../../../../layouts/Base.astro';
 import Paint from '../../../../components/Paint.astro';
 import RefTable from '../../../../components/RefTable.astro';
 import { DIAGNOSTICS, DIRECTOR, ERRORS, EVENTS, INSTANCE, LANDMARKS, OPTIONS } from '../../../../data/reference';
-import { href, langPaths, t, type Lang } from '../../../../i18n/ui';
+import { SDK_PUBLISHED } from '../../../../data/sdk';
+import { guideUrl, href, langPaths, t, type Lang } from '../../../../i18n/ui';
 
 export function getStaticPaths() {
   return langPaths();
@@ -28,7 +30,7 @@ if (guide === undefined) throw new Error(`缺少文档 content/${lang}/integrati
 const { Content: Integration } = guide;
 const integration = guide.getHeadings().filter((h) => h.depth === 2);
 const toc: ReadonlyArray<readonly [id: string, text: string]> = [...integration.map((h) => [h.slug, h.text] as const), ...sections.map((s) => [s.id, s.title] as const)];
-const onThisPage = zh ? '本页' : 'On this page';
+const onThisPage = zh ? '本页目录' : 'On this page';
 /** 脚本标签属性表是接入细节的第一节 */
 const attributes = `#${integration[0]?.slug ?? ''}`;
 const directorExample = `const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark] });
@@ -50,7 +52,7 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
 <pre data-pawge-material="code">…</pre>
 <div class="editor" data-pawge-ignore>…</div>`;
 ---
-<Base lang={lang} path="docs/reference/" title={t(lang, 'nav.reference')} description={zh ? '@pawge/sdk 对站长公开的全部接口。' : 'Everything @pawge/sdk exposes to site owners.'} pets="">
+<Base lang={lang} path="docs/reference/" title={t(lang, 'nav.reference')} description={zh ? '把 Pawge 放到自己的网站上，要用的属性、选项、方法和事件都在这里查。' : 'Look up every attribute, option, method and event for putting Pawge on your own website.'} pets="">
   <div class="container doc-layout">
     <aside class="doc-side">
       <nav aria-label={onThisPage}>
@@ -60,7 +62,7 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
     </aside>
     <div class="sheet prose">
       <h1>{t(lang, 'nav.reference')}</h1>
-      <p class="lead">{zh ? <>第一次装，先看<a href={href(lang, 'install/#site')}>安装</a>。这里是全部选项和接口，要用哪个查哪个。</> : <>First time? Start with <a href={href(lang, 'install/#site')}>Install</a>. This is every option and call, to look up as you need them.</>}</p>
+      <p class="lead">{zh ? <>{!SDK_PUBLISHED && <b><code>@pawge/sdk</code> 还没发布到 npm，所以现在还不能用。</b>}这一页写给想把宠物放到自己网站上的人，第一次来的话，可以先看看<a href={href(lang, 'install/#site')}>怎么放</a>。</> : <>{!SDK_PUBLISHED && <><b><code>@pawge/sdk</code> isn’t on npm yet, so none of this will work for now.</b> </>}This page is for people who want pets on their own website. If this is your first time, start with <a href={href(lang, 'install/#site')}>how to add them</a>.</>}</p>
       <details class="doc-mobile-nav">
         <summary>{onThisPage}</summary>
         <ul>{toc.map(([id, text]) => <li><a href={`#${id}`}>{text}</a></li>)}</ul>
@@ -69,16 +71,17 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
       <Integration />
 
       <h2 id="options">{title('options')}</h2>
-      <p>{zh ? <>传给 <code>createPawge(options)</code>。单标签脚本用<a href={attributes}><code>data-*</code> 属性</a>写其中的一部分。不合法的值回到默认值。</> : <>Passed to <code>createPawge(options)</code>. The script tag sets some of these through its <a href={attributes}><code>data-*</code> attributes</a>. Invalid values fall back to the default.</>}</p>
+      <p>{zh ? <>这些选项传给 <code>createPawge(options)</code>，其中一部分也可以写成脚本标签的 <a href={attributes}><code>data-*</code> 属性</a>。值不合法的时候，就用默认值。</> : <>You pass these to <code>createPawge(options)</code>. The script tag can set some of them through its <a href={attributes}><code>data-*</code> attributes</a>, and invalid values fall back to the default.</>}</p>
+      <p id="pet-names">{zh ? '官方宠物的名字：' : 'The official pets are '}{OFFICIAL_PET_NAMES.map((id, i) => <>{i > 0 && (zh ? '，' : ', ')}<code>{id}</code>{zh ? `（${OFFICIAL_PET_CARDS[id].name.zh}）` : ` (${OFFICIAL_PET_CARDS[id].name.en})`}</>)}{zh ? '。' : '.'}</p>
       <RefTable lang={lang} rows={OPTIONS} caption={title('options')} showDefault />
 
       <h2 id="landmarks">{title('landmarks')}</h2>
-      <p>{zh ? '不用写代码，在 HTML 上加属性就能告诉宠物哪里可以玩、哪里请别碰。不认识的 data-pawge-* 一律忽略，开启 debug 时会告警。' : 'No code needed: add attributes to your HTML to tell pets where to play and what to leave alone. Unknown data-pawge-* attributes are ignored, with a warning in debug mode.'}</p>
+      <p>{zh ? '在 HTML 标签上加这些属性，就能告诉宠物哪里可以去、哪里别碰。写了它不认识的 data-pawge-*，它会直接忽略，开了 debug 的话会给出警告。' : 'Add attributes to your HTML to tell pets where they may go and what to leave alone. Unknown data-pawge-* attributes are ignored, with a warning in debug mode.'}</p>
       <RefTable lang={lang} rows={LANDMARKS} caption={title('landmarks')} typeLabel={zh ? '取值' : 'Value'} />
       <pre><code><Paint code={landmarkExample} syntax="html" /></code></pre>
 
       <h2 id="director">{title('director')}</h2>
-      <p>{zh ? '经 ' : 'Through '}<code>pawge.director</code>{zh ? ' 编排站点向导与彩蛋。所有编排都受安全裁决约束：敏感输入聚焦或弹窗打开时，宠物不会执行。' : ' you can script site tours and easter eggs. Everything stays subject to the safety verdict: pets will not act while a sensitive field is focused or a dialog is open.'}</p>
+      <p>{zh ? '用 ' : 'Through '}<code>pawge.director</code>{zh ? ' 可以让宠物按你的安排走动、说话、表演。访客正在填敏感的输入框，或者弹窗开着的时候，宠物不会表演，castSkill 返回 false。' : ' you can have pets walk, talk and perform when you want. They won’t perform while a visitor is in a sensitive field or a dialog is open: castSkill returns false.'}</p>
       <RefTable lang={lang} rows={DIRECTOR} caption={title('director')} typeLabel={zh ? '签名' : 'Signature'} />
       <pre><code><Paint code={directorExample} syntax="typescript" /></code></pre>
 
@@ -86,20 +89,24 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
       <RefTable lang={lang} rows={INSTANCE} caption={title('instance')} typeLabel={zh ? '签名' : 'Signature'} />
 
       <h2 id="events">{title('events')}</h2>
-      <p>{zh ? '用 ' : 'Subscribe with '}<code>pawge.on(event, handler)</code>{zh ? ' 订阅；处理函数抛出的异常不会影响宠物，只记入诊断。' : '; an exception thrown by a handler never affects the pets and is only recorded in diagnostics.'}</p>
+      <p>{zh ? '用 ' : 'Subscribe with '}<code>pawge.on(event, handler)</code>{zh ? ' 订阅。处理函数里抛出的异常不会影响宠物，只会记到诊断里。' : '. An exception thrown by a handler doesn’t affect the pets; it’s only recorded in diagnostics.'}</p>
       <RefTable lang={lang} rows={EVENTS} caption={title('events')} typeLabel={zh ? '载荷' : 'Payload'} />
 
       <h2 id="diagnostics">{title('diagnostics')}</h2>
-      <p><code>pawge.getDiagnostics()</code>{zh ? ' 返回的快照。Pawge 从不向控制台打印日志，排查问题时看这里。' : ' returns this snapshot. Pawge never logs to the console; look here when troubleshooting.'}</p>
+      <p><code>pawge.getDiagnostics()</code>{zh ? ' 会返回下面这些信息。Pawge 从不在控制台里打印日志，所以出了问题就来这里看。' : ' returns this snapshot. Pawge never logs to the console, so look here when something goes wrong.'}</p>
       <RefTable lang={lang} rows={DIAGNOSTICS} caption={title('diagnostics')} />
 
       <h2 id="errors">{title('errors')}</h2>
-      <p>{zh ? '经 ' : 'Reported through the '}<code>error</code>{zh ? ' 事件发出。recoverable 表示宠物和页面都还好好的，你可以重试或忽略。' : ' event. recoverable means the pets and the page are fine; retry or ignore as you wish.'}</p>
+      <p>{zh ? '出错的时候，会通过 ' : 'These are reported through the '}<code>error</code>{zh ? ' 事件告诉你，网页不会受影响。标着 recoverable 的，可以重试，也可以不管。' : ' event, and none of them affect your page. If one is marked recoverable, you can retry or ignore it.'}</p>
       <RefTable lang={lang} rows={ERRORS} caption={title('errors')} typeLabel={zh ? '性质' : 'Kind'} />
+
+      <p>{zh ? <>如果你想自己做一只宠物，<a href={guideUrl(lang)}>GitHub 上有教程</a>。</> : <>If you’d like to make a pet of your own, there’s <a href={guideUrl(lang)}>a guide on GitHub</a>.</>}</p>
     </div>
   </div>
   <script>
+    import { startCopy } from '../../../../scripts/copy';
     import { followReader } from '../../../../scripts/toc';
     followReader();
+    startCopy();
   </script>
 </Base>

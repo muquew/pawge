@@ -90,14 +90,25 @@ function showFilms(): void {
         film.remove();
       }
     };
-    once(shot, { rootMargin: '40% 0px' }, () => {
-      // Not any sooner: a film that knows where it comes from starts fetching
+    const fetchFilm = (): void => {
       for (const kind of ['mp4', 'webm']) {
         const source = document.createElement('source');
         source.type = `video/${kind}`;
         source.src = still.src.replace(/\w+$/, kind);
         film.append(source);
       }
+    };
+    // Not any sooner: a film that knows where it comes from starts fetching
+    once(shot, { rootMargin: '40% 0px' }, () => {
+      fetchFilm();
+      // Firefox: a film that begins to arrive just as somebody leaves keeps the next page “loading” for ever. It is let go, and
+      // fetched again if they come back
+      addEventListener('pagehide', () => {
+        if (film.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return;
+        film.replaceChildren();
+        film.load();
+        addEventListener('pageshow', fetchFilm, { once: true });
+      });
       // Before it plays, too: its first picture over the still, which would give the ending away
       shot.append(film);
       once(shot, { threshold: 0.7 }, () => {
@@ -106,20 +117,6 @@ function showFilms(): void {
       shot.addEventListener('pointerenter', () => void play());
     });
   }
-}
-
-/** The strip comes off in the hand as the page changes: only the one that was pressed, and only then */
-function tearOff(): void {
-  document.addEventListener('click', (e) => {
-    // Into a new tab: this page stays, and so does the strip
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-    const strip = e.target instanceof Element ? e.target.closest('[data-tear]') : null;
-    strip?.setAttribute('data-tear', 'off');
-  });
-  // Back again through the browser's memory: it hangs there as before
-  window.addEventListener('pageshow', () => {
-    for (const strip of document.querySelectorAll('[data-tear]')) strip.setAttribute('data-tear', '');
-  });
 }
 
 /** Large letters are printed through a picture of specks. A mask that isn't there yet, or never comes, would hide them: it is put on when it has arrived */
@@ -137,5 +134,4 @@ export function startMotion(): void {
   arriveInView();
   playInTurn();
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) showFilms();
-  tearOff();
 }

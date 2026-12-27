@@ -32,7 +32,9 @@ function whereabouts(): string {
   // “跳到正文”留下的 #main 是整页，说不出在哪儿
   if (section && section.localName !== 'main') {
     const at = section.getBoundingClientRect();
-    if (at.top < innerHeight && at.bottom > 0) return hash;
+    // 只在窗口底下露个头的不算在看；网页到底了，再也滚不上来的算
+    const atEnd = scrollY + innerHeight > document.documentElement.scrollHeight - 2;
+    if (at.top < innerHeight / (atEnd ? 1 : 2) && at.bottom > 0) return hash;
   }
   const options = new Set(radios.map((r) => r.value));
   const read = [...document.querySelectorAll('main :is(section, h2)[id]')].filter((el) => !options.has(el.id) && !el.closest('.notice') && el.getClientRects().length > 0 && el.getBoundingClientRect().top < innerHeight / 2).at(-1);

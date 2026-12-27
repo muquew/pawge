@@ -8,8 +8,8 @@ import { onTop, whenTurned } from './deck';
 import { callPet, whenSitePawge } from './site-pawge';
 
 const MESSAGES = {
-  zh: { start: '开始表演：', complete: '表演完成：', aborted: '表演被打断：', busy: '它正忙着，等一下再试。', away: '它正在另一个窗口里玩，等一下再试。' },
-  en: { start: 'Playing: ', complete: 'Finished: ', aborted: 'Interrupted: ', busy: 'It’s busy. Try again in a moment.', away: 'It’s playing in another window. Try again in a moment.' },
+  zh: { start: '正在表演：', complete: '演完了：', aborted: '没演完：', busy: '宠物正忙着，过几秒再点一次。', away: '宠物在另一个窗口里，过几秒再点一次。' },
+  en: { start: 'Performing: ', complete: 'Done: ', aborted: 'Cut short: ', busy: 'The pet is busy. Try again in a few seconds.', away: 'The pet is in another window. Try again in a few seconds.' },
 } as const;
 
 /** A smooth scroll that brings the sample page into view is over by then */

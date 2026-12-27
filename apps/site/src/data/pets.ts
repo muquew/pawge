@@ -32,8 +32,6 @@ export interface PetPage {
   readonly portrait: { readonly share: number; readonly on: 'floor' | 'letters'; readonly alt: Bi };
   /** Pixel art: scaled up with square edges */
   readonly pixels?: boolean;
-  /** Something only this one does when you can't find it */
-  readonly lost?: Bi;
   /** Whom to thank for its looks */
   readonly credit?: Bi;
 }

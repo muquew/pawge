@@ -50,16 +50,16 @@ const STYLE = `
 `;
 const WORDS = {
   zh: {
-    title: '睡前读一页',
-    text: '灯只留了一盏。窗外有只猫走过屋顶，谁也没有吵醒。',
+    title: '明天要带的',
+    text: '雨伞、工牌、充电器。昨天忘的就是充电器。',
     password: '密码',
     go: '登录',
     wake: '我没睡！我在伪装！',
     cover: '我不看，我不看',
   },
   en: {
-    title: 'One page before bed',
-    text: 'Only one lamp was still on. A cat crossed the roof outside and woke nobody up.',
+    title: 'Pack for tomorrow',
+    text: 'Umbrella, badge, charger. Yesterday it was the charger I forgot.',
     password: 'Password',
     go: 'Sign in',
     wake: "I wasn't asleep! I was camouflaged!",

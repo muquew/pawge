@@ -374,20 +374,21 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     // Hand over hand up the wall in front of it, soles against the wall: a hand and the other side's foot hold while
     // the body passes them, then reach on together
     rig: ({ ph }) => {
-      const run = 160;
+      // a hold stays where it is on the wall: 0.58 of a cycle, and a cycle climbs 0.6 of its height
+      const run = 0.58 * 0.6 * 612;
       const grip = (q0: number, top: number): { y: number; off: number } => {
         const q = wrap(q0);
         if (q < 0.58) return { y: top - (run * q) / 0.58, off: 0 };
         const u = (q - 0.58) / 0.42;
         return { y: top - run * (1 - sm(u)), off: Math.sin(u * Math.PI) };
       };
-      const nh = grip(ph, 330);
-      const fh = grip(ph + 0.5, 508);
-      const nf = grip(ph + 0.5, 176);
-      const ff = grip(ph, 190);
+      const nh = grip(ph, 372);
+      const fh = grip(ph + 0.5, 566);
+      const nf = grip(ph + 0.5, 152);
+      const ff = grip(ph, 166);
       const s = Math.cos(ph * TAU);
       return side({
-        yaw: 1, x: -50, hip: 98, lean: -3 + 1.6 * s, bend: 2 - 1.6 * s, upper: -5, lower: 8, sy: 1.01,
+        yaw: 1, x: -50, hip: 142, lean: -3 + 1.6 * s, bend: 2 - 1.6 * s, upper: -5, lower: 8, sy: 1.01,
         nPut: 1, nOn: 0, nHx: WALL - 26 - 30 * nh.off, nHy: nh.y, nEl: -1, nThumb: 1, nFist: nh.off > 0.3 ? 0 : 1,
         fPut: 1, fOn: 0, fHx: WALL - 24 - 24 * fh.off, fHy: fh.y, fEl: 1, fThumb: 1, fFist: fh.off > 0.3 ? 0 : 1,
         nFx: WALL - 7 - 38 * nf.off, nFy: nf.y - 6, nPitch: 78 - 34 * nf.off, nKnee: 1,
@@ -482,7 +483,7 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     // Both hands over its eyes; once a round one slips down for a peek
     rig: ({ ph }) => {
       const peep = sm((ph - 0.5) / 0.08) * (1 - sm((ph - 0.8) / 0.07));
-      return front({ yaw: 0, hip: 104, upper: 10, bend: 2 * wave(ph), nPut: 1, nHx: -70, nHy: 340, nEl: -1, nTop: 1, nThumb: 1, fPut: 1, fHx: 72 + 10 * peep, fHy: 340 - 50 * peep, fEl: 1, fTop: 1, fThumb: -1, nLen: 1, nFx: -56, fFx: 56, nToe: 0.4, fToe: -0.4, gx: 0.5 * peep, clip: 6 });
+      return front({ yaw: 0, hip: 104, upper: 10, bend: 2 * wave(ph), nPut: 1, nHx: -66, nHy: 330, nEl: -1, nTop: 1, nThumb: 1, fPut: 1, fHx: 66 + 16 * peep, fHy: 330 - 58 * peep, fEl: 1, fTop: 1, fThumb: -1, nLen: 1, nFx: -56, fFx: 56, nToe: 0.4, fToe: -0.4, gx: 0.5 * peep, shut: 1 - peep, clip: 6 });
     },
   },
   turnAway: {

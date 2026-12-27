@@ -144,7 +144,7 @@ export interface RibbonPen {
   readonly rim: { readonly width: number; readonly color: string } | null;
 }
 
-/** The drawn ribbon bent along `path`. `side`: + when away from the body is to the right; near 0 it is seen edge-on, turning over. */
+/** The drawn ribbon bent along `path`. `side`: + when away from the body is to the right; near 0 it is turning over, seen narrower but never as a bare line. */
 export function drawRibbon(ctx: CanvasRenderingContext2D, path: ReadonlyArray<Point>, scale: number, side: number, pen: RibbonPen): void {
   const n = path.length;
   const first = path[0];
@@ -162,7 +162,7 @@ export function drawRibbon(ctx: CanvasRenderingContext2D, path: ReadonlyArray<Po
     prev = h;
   }
   const seg = Math.hypot(at(1).x - at(0).x, at(1).y - at(0).y) || 1;
-  const w = side < 0 ? Math.min(side, -0.16) : Math.max(side, 0.16);
+  const w = side < 0 ? Math.min(side, -0.5) : Math.max(side, 0.5);
   const k = K * scale;
   const put = ([s, across]: readonly [number, number]): XY => {
     const f = clamp((s / RIBBON_LEN) * (n - 1), 0, n - 1 - 1e-6);

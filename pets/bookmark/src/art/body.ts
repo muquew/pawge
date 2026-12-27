@@ -95,7 +95,7 @@ export function createBookmarkBody(): VectorBody {
   };
 
   const compute = (s: VectorDrawState): Frame => {
-    const key = `${s.pose}|${String(s.poseTime)}|${String(s.time)}|${String(s.input.gaitPhase)}|${String(s.gaze.turn)}|${String(s.gaze.eyeX)}|${s.expression.dominant}|${String(ticks)}`;
+    const key = `${s.pose}|${String(s.poseTime)}|${String(s.time)}|${String(s.input.gaitPhase)}|${String(s.gaze.turn)}|${String(s.gaze.flip)}|${String(s.gaze.eyeX)}|${s.expression.dominant}|${String(ticks)}`;
     if (key === lastKey && lastFrame) return lastFrame;
     let r = pose(s);
     const look = POSE_TRAITS[s.pose]?.look ?? 1;
@@ -104,12 +104,14 @@ export function createBookmarkBody(): VectorBody {
     const turned = sm(Math.abs(s.gaze.turn) / 0.5);
     if (turned < 1 && Math.abs(r.spin) < 45) r = blendRig(r, mirrored(r), (1 - turned) / 2);
     const still = Math.max(r.tuck, r.shut);
+    // the host may have mirrored it since the last step: what swings stays where it is in the world
+    const over = s.gaze.flip === swing.mirror ? 1 : -1;
     r = addRig(r, {
       // the head goes a little way with the eyes
       face: clamp(s.gaze.eyeX, -1, 1) * 0.3 * look * (r.yaw > 1 ? 0 : 1),
       faceY: -clamp(s.gaze.eyeY, -1, 1) * 7 * look,
-      bend: swing.sway * (1 - 0.7 * still),
-      clip: swing.clip,
+      bend: over * swing.sway * (1 - 0.7 * still),
+      clip: over * swing.clip,
     });
     const fig = solve(r);
     const face: FaceState = {
@@ -121,7 +123,7 @@ export function createBookmarkBody(): VectorBody {
       mouth: r.yawn > 0.01 ? YAWN : undefined,
       mouthBy: r.yawn,
     };
-    lastFrame = { fig, face, side: swing.side * swing.mirror };
+    lastFrame = { fig, face, side: swing.side * s.gaze.flip };
     lastKey = key;
     return lastFrame;
   };

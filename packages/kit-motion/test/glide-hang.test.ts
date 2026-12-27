@@ -257,6 +257,61 @@ describe('MotionLocomotion：滑翔（glideTo）', () => {
       }
     }
   });
+  it('半路上卡片滚到窗口顶跟前、或上面多了一行字，还一直在动：照样落在它上面，不穿过去，也不悬在半空', () => {
+    const cases = [
+      ...[30, 45, 60, 68].map((top) => ({ name: `滚到 ${String(top)}`, from: top + 120, to: top, words: false })),
+      { name: '上面多了一行字', from: 520, to: 520, words: true },
+    ];
+    for (const { name, from, to, words } of cases) {
+      for (const bob of [0, 8]) {
+        for (const when of [0.5, 2, 4]) {
+          const at = (sec: number): PageSnapshot => {
+            const later = sec >= when;
+            const y = (later ? to : from) + (later ? bob * Math.sin((sec - when) * 2.1) : 0);
+            return createSnapshot({
+              platforms: [ground, platform('a', { x: 100, y: 480 - (later ? from - to : 0), width: 200, height: 40 }), platform('c', { x: 850, y, width: 240, height: 90 })],
+              walls: [],
+              ...(words && later ? { bareText: [{ x: 850, y: y - 40, width: 240, height: 24 }] } : {}),
+            });
+          };
+          const l = make();
+          standOn(l, at(0), 'a');
+          expect(l.glideTo(id('c'), { airSec: 6 })).toBe(true);
+          const label = `${name}，晃 ${String(bob)}，第 ${String(when)} 秒`;
+          const r = runUntil(l, (f) => at(f / 60), viewportFor(at(0)), (s) => s.stance === 'grounded', { maxSec: 12 });
+          expect(r.ok, label).toBe(true);
+          // 高到头都露不全的，整程都在窗口上面：可以从画外回到别的卡片上，但不穿过去掉到窗口底边
+          if (to >= 60) expect(r.state.anchorPlatformId, label).toBe(id('c'));
+          else expect(r.state.anchorPlatformId, label).not.toBe(id('ground'));
+        }
+      }
+    }
+  });
+
+  it('页面一下滚走、人到了窗口上面时叫停：在画外等着回来，不从顶上掉过整屏', () => {
+    const at = (sec: number): PageSnapshot => {
+      const dy = sec >= 1.2 ? 600 : 0;
+      return createSnapshot({
+        platforms: [ground, platform('a', { x: 100, y: 480 - dy, width: 200, height: 40 }), platform('c', { x: 900, y: 520 - dy, width: 200, height: 40 }), platform('d', { x: 500, y: 1100 - dy, width: 260, height: 40 })],
+        walls: [],
+      });
+    };
+    const l = make();
+    standOn(l, at(0), 'a');
+    expect(l.glideTo(id('c'), { airSec: 6 })).toBe(true);
+    const vp = viewportFor(at(0));
+    runUntil(l, (f) => at(f / 60), vp, () => false, { maxSec: 1.3 });
+    expect(l.getState().y).toBeLessThan(0);
+    l.endGlide();
+    const r = runUntil(l, at(9), vp, (s) => {
+      // 够得着的卡片在窗口下半截：从底边跳上来，不会出现在上半截里
+      expect(s.y < 1 || s.y > 440, `y = ${s.y.toFixed(0)}`).toBe(true);
+      return s.stance === 'grounded' && s.y > 0;
+    }, { maxSec: 8 });
+    expect(r.ok).toBe(true);
+    expect(r.state.anchorPlatformId).toBe(id('d'));
+  });
+
   it('不站在台面上、或目标就是脚下的台面时拒绝', () => {
     const snap = createSnapshot({ platforms: [ground, a, c], walls: [] });
     const l = make();

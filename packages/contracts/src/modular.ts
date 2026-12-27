@@ -386,7 +386,7 @@ export interface ModularPetConfig {
   readonly poseStyle?: Readonly<Record<string, ReadonlyArray<readonly [string, number]>>> | undefined;
   /**
    * 按场合挑姿态（可选，先于 poseStyle）：返回私有姿态名，或 null 交给 poseStyle。
-   * 例如书签精灵睡觉时站在卡片上就插进卡片里睡，脚下没有卡片就卷成纸卷。
+   * 例如书签精灵睡觉时站在卡片上就插进卡片里睡，脚下没有卡片就坐在地上歪着睡着。
    */
   readonly stylePose?: ((pose: string, ctx: { readonly snapshot: PageSnapshot; readonly loco: LocomotionSnapshot }) => string | null) | undefined;
   /**

@@ -21,7 +21,7 @@ import { drawRibbon, type ChainRibbonStyle } from './ribbon.js';
 
 /** 局部包围框：以脚底中心为原点、scale = 1 的角色像素，y 向下为正（顶部为负数） */
 /**
- * 是否为睡眠类姿态：`sleep` 本身，或沿 CharacterSpec.fallback 回退到 `sleep` 的私有姿态（如卷成纸卷睡）。
+ * 是否为睡眠类姿态：`sleep` 本身，或沿 CharacterSpec.fallback 回退到 `sleep` 的私有姿态（如坐在地上歪着睡）。
  * 睡眠类姿态下各后端都闭眼。
  */
 export function isSleepPose(character: CharacterSpec, pose: string): boolean {

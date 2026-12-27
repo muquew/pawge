@@ -1,6 +1,6 @@
 /**
  * How the Bookmark Sprite lives on a page: when it's tired it yawns behind its hand, walks to the nearest card and
- * slips into it like a bookmark to sleep (with no card nearby: down behind the window's bottom edge, or curled up on a
+ * slips into it like a bookmark to sleep (with no card nearby: down behind the window's bottom edge, or sitting on a
  * bare line where there is room); it wakes by popping out again. It reacts to the reader at once (skills.ts) and folds
  * itself into a paper plane to cross the page.
  */

@@ -98,7 +98,7 @@ interface Flight {
   readonly glide?: boolean | undefined;
   /** 滑翔时先在空中兜一圈：飞到第几秒、随页面滚动挪了多少、落在台面的哪一处（glideTo 的 anchorRatio）、
    * 照着什么样的窗口和卡片排的航线（tourFrame） */
-  tour?: { path: AirTour; t: number; shift: number; readonly ratio: number; frame: TourFrame } | undefined;
+  tour?: { path: AirTour; t: number; shift: number; readonly ratio: number; frame: TourFrame; landing?: boolean } | undefined;
 }
 
 /** 排航线时窗口和要落的卡片在哪儿：有一样变了，就再看看剩下的航线还行不行 */
@@ -993,6 +993,13 @@ export class MotionLocomotion implements LocomotionAdapter {
   /** 滑翔到一半不飞了：从这会儿的位置自由下落，下面有什么接什么。没在滑翔时什么也不做 */
   endGlide(): void {
     if (this.#flight?.glide !== true) return;
+    // 页面一下滚走，人在窗口上面：在画外等着回来，不从顶上一路掉过整屏
+    const vis = this.#vis;
+    if (vis !== null && this.#cur.y < vis.y) {
+      this.#waitOffscreen(vis, true);
+      this.#waiting = false;
+      return;
+    }
     this.#flight = { targetId: null, thrown: false };
     // 飞机展开成一张纸，兜不住风了：不带着巡航的速度横着冲出去
     this.#cur.vx = clamp(this.#cur.vx, -GLIDE_CUT_VX * this.#scale, GLIDE_CUT_VX * this.#scale);
@@ -2731,7 +2738,9 @@ export class MotionLocomotion implements LocomotionAdapter {
     const left = vis.x + TOUR_SIDE_ROOM * h;
     const right = vis.x + vis.width - TOUR_SIDE_ROOM * h;
     const { path } = tour;
-    let fits = this.#nearSeg(goal, path.at(path.sec).x) !== null;
+    const end = path.at(path.sec).x;
+    // 卡片贴近窗口顶、或上面多了一行字，整条都不宜久站：照样落得上去，落稳了再自己挪
+    let fits = goal.walkableSegments.length === 0 ? end >= goal.rect.x && end <= goal.rect.x + goal.rect.width : this.#nearSeg(goal, end) !== null;
     for (let i = 0; fits && i <= TOUR_LOOKAHEAD; i++) {
       const p = path.at(tour.t + ((path.sec - tour.t) * i) / TOUR_LOOKAHEAD);
       // 窗口没变宽窄：起飞的那头本来就挨着窗口边，不算飞出去
@@ -2743,7 +2752,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#prev = { ...this.#prev, x: this.#prev.x + x - s.x, y: this.#prev.y + y - s.y };
     s.x = x;
     s.y = y;
-    tour.path = planLanding({ x, y, vx: s.vx, vy: s.vy, goalX: this.#perchX(goal, tour.ratio), goalY: goal.rect.y, left, right, h, speed: GLIDE_SPEED_PX * this.#scale, touchdown: TOUCHDOWN_VY * this.#scale });
+    tour.path = planLanding({ x, y, vx: s.vx, vy: s.vy, goalX: this.#perchX(goal, tour.ratio), goalY: goal.rect.y, left, right, h, speed: GLIDE_SPEED_PX * this.#scale, touchdown: TOUCHDOWN_VY * this.#scale, ...(tour.landing === true ? { remaining: Math.max(FIXED_DT, path.sec - tour.t) } : {}) });
+    tour.landing = true;
     tour.t = 0;
     tour.shift = 0;
   }
@@ -2793,7 +2803,8 @@ export class MotionLocomotion implements LocomotionAdapter {
       const top = p.rect.y;
       // 半空中页面一滚，要去的那块滚到了页头后面、窗口外面（那儿不让站）：照样落在上面，再从画外回来，不穿过它一直往下掉
       const gone = p.id === flight?.targetId && s.x >= p.rect.x && s.x <= p.rect.x + p.rect.width && (top < vp.visible.y || top > vp.visible.y + vp.visible.height || this.#behindHeader(s.x, top));
-      const aimed = gone || (flight?.raw === true && p.id === flight.targetId);
+      // 滑翔到了卡片上方也一样：半路上卡片挪到了页头跟前、上面多了一行字，不宜久站，也先落上去
+      const aimed = gone || (p.id === flight?.targetId && (flight.raw === true || (flight.glide === true && s.x >= p.rect.x && s.x <= p.rect.x + p.rect.width)));
       if (top < prevY - 0.001 || top > s.y || (!standable(p) && !aimed)) continue;
       if (flight?.onlyTarget && p.id !== flight.targetId) continue;
       if (p.id === flight?.passThroughId) continue;

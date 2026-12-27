@@ -16,3 +16,6 @@
 - A glide that is cut short ends there: a new move command, or a trick that is stopped midway, lets the pet drop instead
   of flying the rest of the route. Locomotion adapters may offer `endGlide()` for this; the skill runner calls it when it
   stops a trick.
+- If the page moves while the plane is up (you scroll the card right under the header, a line appears above it, the card
+  itself keeps moving), it still comes down on the card. It no longer flies through it to the bottom of the window or
+  hangs in the air.

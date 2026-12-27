@@ -195,6 +195,8 @@ export function planLanding(o: {
   readonly speed: number;
   /** 挨着台面时往下的速度 */
   readonly touchdown: number;
+  /** 已经在往下落了，还剩这么久：接着落完，不从头再来一程（卡片一直在动时，每一帧都重来就永远落不下） */
+  readonly remaining?: number;
 }): AirTour {
   const dx = o.goalX - o.x;
   const home: -1 | 1 = Math.abs(dx) > 0.5 * o.h ? (dx < 0 ? -1 : 1) : o.vx < 0 ? -1 : 1;
@@ -207,10 +209,11 @@ export function planLanding(o: {
     const vx1 = home * Math.min(0.6 * o.speed, cap);
     return (t: number) => [hermite(t, sec, o.x, vx0, o.goalX, vx1), hermite(t, sec, o.y, vy0, o.goalY - 1, o.touchdown)] as const;
   };
-  let sec = Math.max(0.8, (1.1 * Math.hypot(dx, o.goalY - o.y)) / o.speed);
+  const way = Math.hypot(dx, o.goalY - o.y);
+  let sec = o.remaining === undefined ? Math.max(0.8, (1.1 * way) / o.speed) : Math.max(o.remaining, way / (LANDING_RUSH * o.speed));
   // 半路最快的那一下也别比巡航快太多：不然就飞久一点
   const rush = (s: number): number => Math.max(...[0.2, 0.35, 0.5, 0.65, 0.8].map((u) => leg(s)(u * s)).map(([x, y]) => Math.hypot(x[1], y[1])));
-  while (rush(sec) > LANDING_RUSH * o.speed && sec < 6) sec *= 1.15;
+  while (o.remaining === undefined && rush(sec) > LANDING_RUSH * o.speed && sec < 6) sec *= 1.15;
   const at = leg(sec);
   let facing: -1 | 1 = o.vx < 0 ? -1 : 1;
   return {

@@ -118,8 +118,10 @@ class ExtensionRuntime implements RuntimeController {
       if (!inst) return;
       if (structureKey(settings, verdict) !== this.#structure) {
         // 宠物组成变了：以当前主权状态重建（宠物在原页面重新出生，记忆照常从扩展存储读回）
+        // 访客点过“暂时隐藏”的，重建以后还藏着
+        const { mounted, visible } = inst.getStatus();
         await this.#teardown();
-        await this.#start(settings, verdict, null);
+        await this.#start(settings, verdict, null, mounted && !visible);
         return;
       }
       inst.setDomEffects(verdict.effectsCap);
@@ -174,7 +176,7 @@ class ExtensionRuntime implements RuntimeController {
     this.#idleTimer = null;
   }
 
-  async #start(settings: ExtensionSettings, verdict: SiteVerdict, bundle: RoamingHandoffBundle | null): Promise<void> {
+  async #start(settings: ExtensionSettings, verdict: SiteVerdict, bundle: RoamingHandoffBundle | null, hidden = false): Promise<void> {
     const visitor = new SharedVisitorSettings(this.#ctx.storageArea, this.#ctx.host, settings, verdict);
     const modules = createExtensionModules({ storageArea: this.#ctx.storageArea, link: this.#ctx.link, primary: this.#primary, enterBundle: bundle, visitorSettings: visitor });
     const inst = createPawgeWith(modules, optionsFor(settings, verdict), readHostEnv());
@@ -200,6 +202,7 @@ class ExtensionRuntime implements RuntimeController {
       this.#ctx.onEvicted();
       return;
     }
+    if (hidden) inst.setVisible(false);
     await Promise.race([ready, new Promise((r) => setTimeout(r, 5000))]);
     await this.#applyVariants(inst, settings);
   }

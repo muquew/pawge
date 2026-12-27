@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, hostMatches, normalizeHost, ownRule, ruleFor, sanitizeSettings, sessionOffFor, siteVerdict, withRule, withVisitorChange } from '../src/shared/settings.js';
+import { DEFAULT_SETTINGS, hostMatches, normalizeHost, ownRule, ruleFor, sanitizeSettings, sessionOffFor, siteVerdict, withRule, withSessionOff, withVisitorChange } from '../src/shared/settings.js';
 
 const page = { host: 'docs.example.com', topFrame: true, metaOff: false, sessionOff: [] as string[] };
 
@@ -25,6 +25,8 @@ describe('扩展设置与按站点规则（蓝图 7.7 第 4、5 条）', () => {
   it('主机名规范化：去协议、路径、端口与 www.；匹配自身与子域名', () => {
     expect(normalizeHost(' https://WWW.GitHub.com:443/foo?x ')).toBe('github.com');
     expect(normalizeHost('localhost')).toBe('localhost');
+    expect(normalizeHost('http://My_App.localhost:3000/')).toBe('my_app.localhost');
+    expect(normalizeHost('http://[::1]:3000/')).toBe('[::1]');
     expect(normalizeHost('a b')).toBeNull();
     expect(normalizeHost('')).toBeNull();
     expect(hostMatches('gist.github.com', 'github.com')).toBe(true);
@@ -51,6 +53,19 @@ describe('扩展设置与按站点规则（蓝图 7.7 第 4、5 条）', () => {
   it('“关到退出浏览器为止”连子域名一起算', () => {
     expect(sessionOffFor(['example.com'], 'docs.example.com')).toBe(true);
     expect(sessionOffFor(['docs.example.com'], 'example.com')).toBe(false);
+  });
+
+  it('上一级域名这次关着：在子域名上打开、再关上，都不动上一级的', () => {
+    const on = withSessionOff(['example.com'], 'docs.example.com', false);
+    expect(sessionOffFor(on, 'docs.example.com')).toBe(false);
+    expect(sessionOffFor(on, 'a.docs.example.com')).toBe(false);
+    expect(sessionOffFor(on, 'example.com')).toBe(true);
+    expect(sessionOffFor(on, 'mail.example.com')).toBe(true);
+    expect(withSessionOff(on, 'docs.example.com', true)).toEqual(['example.com']);
+    // 平常的开和关：不留多余的记录
+    expect(withSessionOff([], 'example.com', true)).toEqual(['example.com']);
+    expect(withSessionOff(['example.com'], 'example.com', false)).toEqual([]);
+    expect(withSessionOff([], 'example.com', false)).toEqual([]);
   });
 
   it('菜单或小窗里改设置：只动改过的几项；本站单独静音过的，说要出声就一起解开', () => {

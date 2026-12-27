@@ -1596,7 +1596,10 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
           void this.setVariant(slot.id, id);
         },
         setFrequency: (f) => this.#setVisitor({ skillFrequency: f }),
-        setEffects: (p) => this.#setVisitor({ domEffects: p }),
+        // 点的就是现在这一档：什么都没改。不能记下来，站长给的上限会混进访客自己的设置里
+        setEffects: (p) => {
+          if (p !== this.#effectivePolicy()) this.#setVisitor({ domEffects: p });
+        },
         setMuted: (m) => this.#setVisitor({ muted: m }),
         setSkillBubble: (on) => this.#setVisitor({ skillNameBubble: on }),
         hide: () => this.setVisible(false),

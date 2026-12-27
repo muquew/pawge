@@ -945,6 +945,14 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     stage.requestMenu('slot-1', 0, 0);
     stage.selectMenu(['settings', 'effects', 'effects:full']);
     expect(rt.sandbox().policy).toBe('full');
+    // 站长收紧了上限：菜单里勾着的那一档点了也不算访客改的，上限放开以后还是访客原来那一档
+    kernel.setDomEffects('overlay-only');
+    const before = saved.length;
+    stage.requestMenu('slot-1', 0, 0);
+    stage.selectMenu(['settings', 'effects', 'effects:overlay-only']);
+    expect(saved).toHaveLength(before);
+    kernel.setDomEffects('full');
+    expect(rt.sandbox().policy).toBe('full');
     await kernel.unmount();
     expect(push).toBeNull();
   });

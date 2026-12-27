@@ -45,7 +45,7 @@ export const PRIVACY_LIST: ReadonlyArray<Group> = [
       { zh: '你给哪些网站设过规则，扩展也记着，不过只记域名和你选了什么。你去过哪些网站，扩展是不会记的。', en: 'If you set a rule for a site, the extension keeps that site’s domain and what you chose, and nothing else. It keeps no record of the sites you visit.' },
       { zh: '如果你在这个官网上切换过语言，官网会记下你选的是中文还是英文。', en: 'The language you chose, if you switched languages on this website.' },
       { zh: '上面这些都只保存在这个浏览器里，不会过期，也不会同步到你的其他设备上。', en: 'All of this stays in this browser. It doesn’t expire, and it isn’t synced to your other devices.' },
-      { zh: '如果你在某个网站选了“关到退出浏览器为止”，扩展也会记下它的域名，等你关掉浏览器就忘了。', en: 'If you turn pets off on a site with “Only until I quit the browser”, the extension keeps that site’s domain until you close the browser.' },
+      { zh: '如果你在某个网站选了“关到退出浏览器为止”，扩展也会记下它的域名，等你关掉浏览器就忘了。', en: 'If you set a site to “Off until I quit the browser”, the extension keeps that site’s domain until you close the browser.' },
     ],
   },
   {

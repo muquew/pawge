@@ -6,7 +6,7 @@ import type { DomEffectsPolicy, SkillFrequency, VisitorSettings } from '@pawge/c
 import { OFFICIAL_PET_NAMES, type OfficialPetName } from '@pawge/sdk/cards';
 
 export const SETTINGS_KEY = 'settings';
-/** 仅本次会话关闭的主机名（storage.session，浏览器关闭即清空） */
+/** 仅本次会话关闭的主机名（storage.session，浏览器关闭即清空）；`!` 开头的是照开的例外 */
 export const SESSION_OFF_KEY = 'sessionOff';
 
 const FREQUENCIES: ReadonlyArray<SkillFrequency> = ['off', 'rare', 'normal', 'lively'];
@@ -52,7 +52,8 @@ export const DEFAULT_SETTINGS: ExtensionSettings = Object.freeze<ExtensionSettin
 });
 
 const MAX_RULES = 500;
-const HOST_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/** 域名（内网里也有带下划线的），或者方括号里的 IPv6 地址 */
+const HOST_RE = /^(?=.{1,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$|^\[[0-9a-f:.]{2,45}\]$/;
 const VARIANT_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 /** 规范化用户输入的主机名：去协议、路径、端口与前导 www.，转小写；不合法时返回 null */
@@ -144,9 +145,22 @@ export function withVisitorChange(settings: ExtensionSettings, host: string | nu
   return withRule(next, { ...ownRule(next, host), muted: false });
 }
 
-/** 本站这次先关着（自己的主机名，或者上一级域名） */
+/** 这次关着的名单里，`!` 开头的是“上一级域名关着，这个网站照开” */
+export const sessionHost = (entry: string): string => entry.replace(/^!/, '');
+
+/** 本站这次是不是先关着：听最具体的那一条 */
 export function sessionOffFor(sessionOff: ReadonlyArray<string>, host: string): boolean {
-  return sessionOff.some((h) => hostMatches(host, h));
+  let best: string | null = null;
+  for (const entry of sessionOff) {
+    if (hostMatches(host, sessionHost(entry)) && (best === null || sessionHost(entry).length > sessionHost(best).length)) best = entry;
+  }
+  return best !== null && !best.startsWith('!');
+}
+
+/** 这次关上或打开一个网站：只动它自己的那一条，上一级域名关着的还关着 */
+export function withSessionOff(sessionOff: ReadonlyArray<string>, host: string, off: boolean): string[] {
+  const rest = sessionOff.filter((entry) => sessionHost(entry) !== host);
+  return sessionOffFor(rest, host) === off ? rest : [...rest, off ? host : `!${host}`];
 }
 
 /** 本页的生效结论：用户规则、仅本次关闭与站点 meta 同时生效，取更保守者（第 7.7 节第 5 条） */

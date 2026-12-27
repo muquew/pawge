@@ -214,17 +214,17 @@ export class PresenceCoordinator {
     if (st?.eligible) this.moveTo(tabId, 'focus');
   }
 
-  /** 发起移交；被间隔或状态拒绝时返回 false */
+  /** 发起移交；被间隔或状态拒绝时返回 false（被间隔拒绝的，间隔一到、那一页还在最前面，就补走一次） */
   moveTo(tabId: number, cause: MoveCause): boolean {
     const st = this.#tabs.get(tabId);
-    if (!st?.eligible || this.#primary === tabId) {
-      if (this.#transfer?.to === tabId) return true;
-      return false;
-    }
     if (this.#transfer) {
-      if (this.#transfer.to !== tabId) this.#queued = tabId;
+      const already = this.#transfer.to === tabId;
+      if (!already && !st?.eligible) return false;
+      // 正往别处走：这一趟走完再过来（宠物刚从本页出发、人又回来了，也一样）；只记最新的那个目标
+      this.#queued = already ? null : tabId;
       return true;
     }
+    if (!st?.eligible || this.#primary === tabId) return false;
     const holder = this.#primary === null ? undefined : this.#tabs.get(this.#primary);
     if (!holder) {
       this.#grant(tabId, null);
@@ -233,7 +233,7 @@ export class PresenceCoordinator {
     if (cause === 'focus' || cause === 'request') {
       const wait = this.#lastPoliteAt + REQUEST_INTERVAL_MS - this.#deps.now();
       if (wait > 0) {
-        if (cause === 'focus') this.#scheduleRetry(tabId, wait);
+        this.#scheduleRetry(tabId, wait);
         return false;
       }
       this.#lastPoliteAt = this.#deps.now();

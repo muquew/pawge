@@ -12,7 +12,7 @@ export interface PopupView {
   readonly headline: PopupKey;
   readonly hint: PopupKey | null;
   readonly action: PopupAction | null;
-  /** 本站开关：网站自己不让进、有自己的宠物，或者还不知道是哪个网站时，没有可开关的 */
+  /** 本站开关：网站自己不让进、有自己的宠物，或者不知道是哪个网站时，没有可开关的 */
   readonly siteSwitch: boolean;
 }
 
@@ -21,11 +21,13 @@ export interface PopupFacts {
   readonly petCount: number;
   /** 刚叫过，浏览器不让进这一页 */
   readonly refused: boolean;
+  /** 认得出是哪个网站，能给它单独设规则 */
+  readonly siteKnown: boolean;
 }
 
-export function popupView({ tab, petCount, refused }: PopupFacts): PopupView {
+export function popupView({ tab, petCount, refused, siteKnown }: PopupFacts): PopupView {
   const page = tab?.page ?? null;
-  const siteSwitch = page !== null;
+  const siteSwitch = page !== null && siteKnown;
   const say = (headline: PopupKey, hint: PopupKey | null = null, action: PopupAction | null = null): PopupView => ({ headline, hint, action, siteSwitch });
   if (page?.state === 'yielded') return { ...say('state.yielded', 'hint.yielded'), siteSwitch: false };
   if (page?.state === 'off') {
@@ -33,8 +35,9 @@ export function popupView({ tab, petCount, refused }: PopupFacts): PopupView {
     return { ...say('state.metaOff'), siteSwitch: false };
   }
   if (petCount === 0) return say('state.noPets');
-  if (page?.state === 'running') return say('state.running');
-  if (page?.state === 'hidden') return page.reason === 'visitor' ? say('state.hidden', null, 'show') : say('state.appPage', 'hint.appPage', 'allow');
+  // 页面忙得答不上话时，后台也知道宠物在不在这一页
+  if (page?.state === 'running' || (page === null && tab?.primary)) return say('state.running');
+  if (page?.state === 'hidden') return page.reason === 'visitor' ? say('state.hidden', null, 'show') : say('state.appPage', 'hint.appPage', siteKnown ? 'allow' : null);
   if (refused) return say('state.refused', 'hint.refused');
   return say(tab?.elsewhere ? 'state.elsewhere' : 'state.away', null, 'summon');
 }

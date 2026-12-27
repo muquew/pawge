@@ -9,7 +9,7 @@ const at = (state: PageStatus['state'], reason = 'ok', elsewhere = false): TabSt
   page: { host: 'example.com', state, reason, muted: true, domEffects: 'full', slots: [] },
 });
 const none = (elsewhere = false): TabStatusReply => ({ connected: false, primary: false, elsewhere, page: null });
-const view = (tab: TabStatusReply | null, petCount = 1, refused = false): ReturnType<typeof popupView> => popupView({ tab, petCount, refused });
+const view = (tab: TabStatusReply | null, petCount = 1, refused = false, siteKnown = true): ReturnType<typeof popupView> => popupView({ tab, petCount, refused, siteKnown });
 
 describe('小窗最上面说的是这一刻看得见的样子，最多给一个按钮', () => {
   it('在这一页就说在，不用按钮；藏着时不说在', () => {
@@ -29,6 +29,15 @@ describe('小窗最上面说的是这一刻看得见的样子，最多给一个�
     expect(view(at('elsewhere', 'ok', true))).toMatchObject({ headline: 'state.elsewhere', action: 'summon', siteSwitch: true });
     expect(view(at('idle'))).toMatchObject({ headline: 'state.away', action: 'summon' });
     expect(view(none(), 1, true)).toMatchObject({ headline: 'state.refused', hint: 'hint.refused', action: null });
+  });
+
+  it('网页忙得答不上话：后台知道宠物在这一页，就不说它没来', () => {
+    expect(view({ connected: true, primary: true, elsewhere: false, page: null })).toMatchObject({ headline: 'state.running', action: null, siteSwitch: false });
+  });
+
+  it('认不出是哪个网站（没有域名的网页）：没法给它单独设，就不给按了没用的按钮和开关', () => {
+    expect(view(at('hidden', 'app-page'), 1, false, false)).toMatchObject({ headline: 'state.appPage', action: null, siteSwitch: false });
+    expect(view(at('hidden', 'visitor'), 1, false, false)).toMatchObject({ action: 'show' });
   });
 
   it('自己关的，开关就在下面；网站不让进或有自己的宠物，没有可开关的', () => {

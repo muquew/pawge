@@ -11,17 +11,17 @@ import { createStorage } from '@pawge/storage';
 import { extApi, type ExtApi } from '../shared/ext-api.js';
 import { popupLocale, translator, type PopupKey, type PopupLocale } from '../shared/i18n.js';
 import type { PopupRequest, TabCommand, TabStatusReply } from '../shared/protocol.js';
-import { normalizeHost, ownRule, ruleFor, sanitizeSettings, SESSION_OFF_KEY, sessionOffFor, SETTINGS_KEY, withRule, withVisitorChange, type ExtensionSettings, type SiteRule } from '../shared/settings.js';
+import { normalizeHost, ownRule, ruleFor, sanitizeSettings, SESSION_OFF_KEY, sessionOffFor, SETTINGS_KEY, siteVerdict, withRule, withSessionOff, withVisitorChange, type ExtensionSettings, type SiteRule } from '../shared/settings.js';
 import { ExtensionStorageBackend } from '../shared/storage-backend.js';
-import { popupView, type PopupAction } from './view.js';
+import { popupView, type PopupAction, type PopupView } from './view.js';
 
 const ALL_SITES = ['<all_urls>'];
 const FREQS: ReadonlyArray<SkillFrequency> = ['off', 'rare', 'normal', 'lively'];
 const FX: ReadonlyArray<DomEffectsPolicy> = ['full', 'composite-only', 'overlay-only', 'off'];
 /** 小窗开着时多久看一次宠物到了没有、是不是又藏起来了 */
 const POLL_MS = 500;
-/** 叫了以后等它多久：走出别的标签页最多 2.5 秒，再加上这一页刚加载 */
-const COMING_MS = 5000;
+/** 叫了以后等它多久：刚换过地方的要先歇 3 秒，走出别的标签页最多 2.5 秒，再加上这一页刚加载 */
+const COMING_MS = 6500;
 
 const empty = (): Record<string, unknown> => ({});
 
@@ -40,9 +40,9 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Record<
 }
 
 /** A setting that is on or off: the words on the left, a switch on the right (a native checkbox with role="switch") */
-function switchRow(label: ReadonlyArray<Child>, key: string, on: boolean, change: (on: boolean) => void, hintId?: string): HTMLElement {
+function switchRow(label: string, key: string, on: boolean, change: (on: boolean) => void, hintId?: string): HTMLElement {
   return h('label', { class: 'row switch' }, [
-    h('span', { class: 'row-label' }, label),
+    h('span', { class: 'row-label' }, [label]),
     h('input', { type: 'checkbox', role: 'switch', 'data-key': key, checked: on, 'aria-describedby': hintId ?? false, onchange: (e) => {
       change((e.target as HTMLInputElement).checked);
     } }),
@@ -76,10 +76,8 @@ interface PopupState {
   /** 叫过，但是浏览器不让进这一页 */
   refused: boolean;
   confirmClear: OfficialPetName | null;
-  memoryNote: string;
   diagnostics: PawgeDiagnostics | 'none' | null;
   ruleDraft: string;
-  ruleNote: string;
   readonly open: Set<Fold>;
 }
 
@@ -93,6 +91,11 @@ class Popup {
   readonly #hint = h('p', { class: 'hint' });
   readonly #front = h('div', { class: 'front' });
   readonly #more = h('div');
+  /** 做完一件事说一声的地方：一直是同一个元素，读屏软件才念得出后来填进去的字 */
+  readonly #memoryNote = h('p', { class: 'note', 'data-testid': 'note', role: 'status' });
+  readonly #ruleNote = h('p', { class: 'note', role: 'status' });
+  /** 上面两块现在画着的是什么 */
+  #drawn = '';
   #comingTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(api: ExtApi, root: HTMLElement) {
@@ -103,7 +106,7 @@ class Popup {
     this.#t = translator(locale);
     this.#s = {
       tabId: null, settings: sanitizeSettings(null), tab: null, allSites: false, offerAllSites: false, sessionOff: [], coming: false, refused: false,
-      confirmClear: null, memoryNote: '', diagnostics: null, ruleDraft: '', ruleNote: '', open: new Set(),
+      confirmClear: null, diagnostics: null, ruleDraft: '', open: new Set(),
     };
     root.replaceChildren(
       h('header', {}, [
@@ -175,10 +178,12 @@ class Popup {
   async #refresh(): Promise<void> {
     const s = this.#s;
     const tab = await this.#askTab();
+    // 页面忙得答不上话：先照上一次的说
+    if (tab?.connected && tab.page === null && s.tab?.page) return;
     if (JSON.stringify(tab) === JSON.stringify(s.tab)) return;
     const sameSite = tab?.page?.host === s.tab?.page?.host;
     s.tab = tab;
-    if (popupView({ tab, petCount: s.settings.pets.length, refused: false }).action !== 'summon') this.#arrived();
+    if (this.#view.action !== 'summon') this.#arrived();
     if (sameSite) this.#renderNow();
     else this.#render();
   }
@@ -187,6 +192,11 @@ class Popup {
     if (this.#s.tabId === null) return { ok: false, data: 'no-runtime', tabId: null };
     const r = (await this.#ask({ t: 'popup', op: 'command', tabId: this.#s.tabId, cmd })) as { ok: boolean; data: unknown; tabId: number | null } | null;
     return r ?? { ok: false, data: 'no-runtime', tabId: null };
+  }
+
+  get #view(): PopupView {
+    const s = this.#s;
+    return popupView({ tab: s.tab, petCount: s.settings.pets.length, refused: s.refused, siteKnown: this.#host !== null });
   }
 
   get #host(): string | null {
@@ -216,7 +226,7 @@ class Popup {
     if (next === 'always') await this.#saveOwnRule(host, { off: true });
     const session = next === 'session';
     if (session !== sessionOffFor(s.sessionOff, host)) {
-      s.sessionOff = session ? [...s.sessionOff, host] : s.sessionOff.filter((x) => !sessionOffFor([x], host));
+      s.sessionOff = withSessionOff(s.sessionOff, host, session);
       await this.#ask({ t: 'popup', op: 'session-off', host, off: session });
     }
     if (next !== 'always' && ruleFor(s.settings, host)?.off) await this.#saveOwnRule(host, { off: false });
@@ -266,6 +276,7 @@ class Popup {
   // ———————————————— 画 ————————————————
 
   #render(): void {
+    this.#drawn = '';
     this.#renderNow();
     this.#keepFocus(this.#more, () => {
       this.#more.replaceChildren(this.#moreSection());
@@ -275,7 +286,7 @@ class Popup {
   /** 只画跟着宠物变的那两块 */
   #renderNow(): void {
     const s = this.#s;
-    const view = popupView({ tab: s.tab, petCount: s.settings.pets.length, refused: s.refused });
+    const view = this.#view;
     const set = (el: HTMLElement, text: string): void => {
       if (el.textContent !== text) el.textContent = text;
     };
@@ -284,6 +295,10 @@ class Popup {
     this.#hint.hidden = view.hint === null;
     this.#headline.dataset['state'] = s.tab?.page?.state ?? 'none';
     const host = view.siteSwitch ? this.#host : null;
+    // 问到的状态变了，画出来的不一定变：没变就不重画，正按着的那一下才不会落空
+    const drawn = JSON.stringify([view, host, s.coming, s.settings, s.sessionOff, s.allSites]);
+    if (drawn === this.#drawn) return;
+    this.#drawn = drawn;
     this.#keepFocus(this.#front, () => {
       this.#front.replaceChildren(
         this.#petsSection(),
@@ -298,8 +313,19 @@ class Popup {
   #keepFocus(part: HTMLElement, draw: () => void): void {
     const active = document.activeElement;
     const key = active instanceof HTMLElement && part.contains(active) ? active.dataset['key'] : undefined;
+    const caret = active instanceof HTMLInputElement && active.type === 'text' ? ([active.selectionStart, active.selectionEnd] as const) : null;
+    const keys = [...part.querySelectorAll<HTMLElement>('[data-key]')].map((el) => el.dataset['key'] ?? '');
     draw();
-    if (key) part.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus();
+    if (!key) return;
+    // 按过的那个不在了（按钮做完就收起来、规则删掉了）：接着往下的那个，下面没有就往上找
+    const at = keys.indexOf(key);
+    for (const k of [key, ...keys.slice(at + 1), ...keys.slice(0, at).reverse()]) {
+      const el = part.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`);
+      if (!el?.getClientRects().length) continue;
+      el.focus();
+      if (caret && k === key) (el as HTMLInputElement).setSelectionRange(...caret);
+      return;
+    }
   }
 
   #actionButton(action: PopupAction): HTMLElement {
@@ -333,13 +359,12 @@ class Popup {
     const t = this.#t;
     const s = this.#s;
     const presence: SitePresence = ruleFor(s.settings, host)?.off ? 'always' : sessionOffFor(s.sessionOff, host) ? 'session' : 'on';
-    const [before = '', after = ''] = t('site.show').split('{host}');
     const offFor = (value: 'always' | 'session', label: PopupKey): HTMLElement => h('label', { class: 'choice' }, [
       h('input', { type: 'radio', name: 'off-for', value, 'data-key': `site-off-${value}`, checked: presence === value, onchange: () => void this.#setSite(host, value) }),
       h('span', {}, [t(label)]),
     ]);
     return [
-      switchRow([before, h('b', { class: 'host' }, [host]), after], 'site', presence === 'on', (on) => void this.#setSite(host, on ? 'on' : 'always')),
+      switchRow(t('site.allow'), 'site', presence === 'on', (on) => void this.#setSite(host, on ? 'on' : 'always')),
       // 关了才问关多久
       ...(presence === 'on' ? [] : [h('div', { class: 'choices', role: 'radiogroup', 'aria-label': t('site.offFor') }, [offFor('always', 'site.offAlways'), offFor('session', 'site.offSession')])]),
     ];
@@ -347,7 +372,7 @@ class Popup {
 
   #allSitesRows(): HTMLElement[] {
     const s = this.#s;
-    const row = switchRow([this.#t('label.allSites')], 'all-sites', s.allSites, (on) => void this.#setAllSites(on), s.offerAllSites && !s.allSites ? 'all-sites-hint' : undefined);
+    const row = switchRow(this.#t('label.allSites'), 'all-sites', s.allSites, (on) => void this.#setAllSites(on), s.offerAllSites && !s.allSites ? 'all-sites-hint' : undefined);
     return s.offerAllSites && !s.allSites ? [row, h('p', { class: 'hint', id: 'all-sites-hint' }, [this.#t('label.allSites.hint')])] : [row];
   }
 
@@ -369,19 +394,20 @@ class Popup {
     const s = this.#s;
     const st = s.settings;
     const host = this.#host;
-    const muted = st.muted || (host !== null && ruleFor(st, host)?.muted === true);
+    // 本站另有规则的，照在本站真正生效的写，效果深度也只列得出本站允许的，和宠物菜单一样
+    const here = siteVerdict(st, { host: host ?? '', topFrame: true, metaOff: false, sessionOff: [] });
     const styled = OFFICIAL_PET_NAMES.filter((name) => OFFICIAL_PET_CARDS[name].variants.length > 1);
     return this.#fold('more', 'section.more', () => [
-      switchRow([t('label.muted')], 'muted', muted, (on) => void this.#change({ muted: on })),
+      ...(s.offerAllSites ? [] : this.#allSitesRows()),
+      switchRow(t('label.muted'), 'muted', here.muted, (on) => void this.#change({ muted: on })),
       selectRow(t('label.activity'), 'freq', FREQS.map((f) => [f, t(`freq.${f}`)]), st.skillFrequency, (f) => void this.#change({ skillFrequency: f })),
-      selectRow(t('label.effects'), 'fx', FX.map((f) => [f, t(`fx.${f}`)]), st.domEffects, (f) => void this.#change({ domEffects: f })),
+      selectRow(t('label.effects'), 'fx', FX.slice(FX.indexOf(here.effectsCap)).map((f) => [f, t(`fx.${f}`)]), here.domEffects, (f) => void this.#change({ domEffects: f })),
       ...styled.map((name) => {
         const card = OFFICIAL_PET_CARDS[name];
         return selectRow(`${card.name[this.#locale]} · ${t('label.variant')}`, `variant-${name}`, card.variants.map((v) => [v.id, v.name[this.#locale]]), st.variants[name] ?? card.defaultVariant, (id) => {
           void this.#save({ ...this.#s.settings, variants: { ...this.#s.settings.variants, [name]: id } });
         });
       }),
-      ...(s.offerAllSites ? [] : this.#allSitesRows()),
       h('div', { class: 'folds' }, [
         this.#fold('rules', 'section.rules', () => this.#rules(host)),
         this.#fold('memory', 'section.memory', () => this.#memory()),
@@ -394,6 +420,11 @@ class Popup {
     const t = this.#t;
     const st = this.#s.settings;
     const here = host === null ? null : ruleFor(st, host);
+    // 本站自己的那条就是上面这几个开关，单子里不再列一遍
+    const listed = st.siteRules.filter((r) => r.host !== host);
+    const remove = (site: string): HTMLElement => h('button', { 'data-key': `rule-remove-${site}`, 'aria-label': `${t('rules.remove')} ${site}`, onclick: () => {
+      void this.#save({ ...this.#s.settings, siteRules: this.#s.settings.siteRules.filter((x) => x.host !== site) });
+    } }, [t('rules.remove')]);
     const describe = (r: SiteRule): string => [r.off && t('rules.off'), r.reduced && t('rules.reduced'), r.muted && t('rules.muted'), r.allowAppPages && t('rules.allowApp')].filter(Boolean).join(' · ') || t('rules.normal');
     const input = h('input', { type: 'text', 'data-key': 'rule-input', placeholder: t('rules.placeholder'), 'aria-label': t('rules.addLabel'), value: this.#s.ruleDraft, spellcheck: 'false', autocapitalize: 'off', oninput: () => {
       this.#s.ruleDraft = input.value;
@@ -402,26 +433,25 @@ class Popup {
     } });
     const add = (): void => {
       const site = normalizeHost(input.value);
-      this.#s.ruleNote = site === null ? t('rules.invalid') : '';
       this.#s.ruleDraft = site === null ? input.value : '';
-      if (site === null) this.#render();
-      else void this.#saveOwnRule(site, { off: true });
+      this.#say(this.#ruleNote, site === null ? 'rules.invalid' : null);
+      if (site !== null) void this.#saveOwnRule(site, { off: true });
     };
     return [
       ...(host === null
         ? []
         : [
-          h('p', { class: 'group' }, [host]),
-          switchRow([t('rules.reduced')], 'site-reduced', here?.reduced === true, (on) => void this.#saveOwnRule(host, { reduced: on })),
-          switchRow([t('rules.allowApp')], 'site-allowAppPages', here?.allowAppPages === true, (on) => void this.#saveOwnRule(host, { allowAppPages: on })),
+          h('div', { class: 'row' }, [h('p', { class: 'group' }, [host]), listed.length < st.siteRules.length && remove(host)]),
+          switchRow(t('rules.reduced'), 'site-reduced', here?.reduced === true, (on) => void this.#saveOwnRule(host, { reduced: on })),
+          switchRow(t('rules.allowApp'), 'site-allowAppPages', here?.allowAppPages === true, (on) => void this.#saveOwnRule(host, { allowAppPages: on })),
         ]),
-      st.siteRules.length > 0 && h('ul', { class: 'rules' }, st.siteRules.map((r) => h('li', {}, [
+      listed.length > 0 && h('ul', { class: 'rules' }, listed.map((r) => h('li', {}, [
         h('span', {}, [h('b', {}, [r.host]), describe(r)]),
-        h('button', { 'data-key': `rule-remove-${r.host}`, 'aria-label': `${t('rules.remove')} ${r.host}`, onclick: () => void this.#save({ ...this.#s.settings, siteRules: this.#s.settings.siteRules.filter((x) => x.host !== r.host) }) }, [t('rules.remove')]),
+        remove(r.host),
       ]))),
       h('p', { class: 'group' }, [t('rules.addLabel')]),
       h('div', { class: 'row' }, [input, h('button', { 'data-key': 'rule-add', onclick: add }, [t('rules.add')])]),
-      h('p', { class: 'note', role: 'status' }, [this.#s.ruleNote]),
+      this.#ruleNote,
     ];
   }
 
@@ -445,7 +475,7 @@ class Popup {
           button('clear', t(this.#s.confirmClear === name ? 'memory.confirmClear' : 'memory.clear'), () => void this.#clear(name)),
         ]);
       }),
-      h('p', { class: 'note', 'data-testid': 'note', role: 'status' }, [this.#s.memoryNote]),
+      this.#memoryNote,
     ];
   }
 
@@ -465,9 +495,13 @@ class Popup {
     return createStorage(new ExtensionStorageBackend(this.#api.storage.local)).scoped(name, OFFICIAL_PET_CARDS[name].schemaVersion, null);
   }
 
-  #noteMemory(key: PopupKey): void {
-    this.#s.memoryNote = this.#t(key);
+  /** 说一声做成了没有：先画好，再把字填进去 */
+  #say(note: HTMLElement, key: PopupKey | null): void {
+    note.textContent = '';
     this.#render();
+    if (key !== null) setTimeout(() => {
+      note.textContent = this.#t(key);
+    }, 50);
   }
 
   async #export(name: OfficialPetName): Promise<void> {
@@ -487,7 +521,8 @@ class Popup {
     const json = await file.text();
     const r = await this.#command({ c: 'import', petId: name, json });
     const ok = r.tabId !== null ? r.ok : await this.#localStore(name).importBundle(json).catch(() => false);
-    this.#noteMemory(ok ? 'memory.imported' : 'memory.importFailed');
+    // 那一页半路断开了（data 里有话），怪不到文件头上
+    this.#say(this.#memoryNote, ok ? 'memory.imported' : r.tabId !== null && r.data !== null ? 'memory.failed' : 'memory.importFailed');
   }
 
   async #clear(name: OfficialPetName): Promise<void> {
@@ -498,8 +533,8 @@ class Popup {
     }
     this.#s.confirmClear = null;
     const r = await this.#command({ c: 'clear', petId: name });
-    if (r.tabId === null) await this.#localStore(name).clear();
-    this.#noteMemory('memory.cleared');
+    const ok = r.tabId !== null ? r.ok : await this.#localStore(name).clear().then(() => true, () => false);
+    this.#say(this.#memoryNote, ok ? 'memory.cleared' : 'memory.failed');
   }
 
   async #loadDiagnostics(): Promise<void> {

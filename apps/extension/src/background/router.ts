@@ -50,7 +50,8 @@ export class CommandRouter {
     if (target === null) return { ok: false, data: 'no-runtime', tabId: null };
     try {
       const r = await this.ask(target, cmd);
-      return { ...r, tabId: target };
+      // 那一页连着，但是没有宠物在跑（在这个网站关掉了、网站有自己的宠物）：什么都没做，交还给 Popup 自己处理
+      return { ...r, tabId: !r.ok && r.data === 'no-runtime' ? null : target };
     } catch {
       return { ok: false, data: 'no-runtime', tabId: null };
     }

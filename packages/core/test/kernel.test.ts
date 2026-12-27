@@ -1252,6 +1252,8 @@ describe('getStatus().slots[].onScreen', () => {
     const pet = new ProbePet(h.log);
     await h.kernel.addPet(pet);
     const { width, height } = h.rt.stage().viewport;
+    // 刚装好、还没走过第一步
+    expect(h.kernel.getStatus().slots[0]).toMatchObject({ healthy: true, onScreen: false });
     const seen = (x: number, y: number): boolean | undefined => {
       pet.bounds = { x, y, width: 40, height: 40 };
       h.frames(1);

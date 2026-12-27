@@ -19,6 +19,8 @@ export interface ExtensionModulesOptions {
   readonly primary: () => boolean;
   /** 随主权一起到达的交接包：经 sessionRelay.take 在宠物加载完后入场 */
   readonly enterBundle: RoamingHandoffBundle | null;
+  /** 每只宠物的记忆最后是什么时候写的（没写过的不列） */
+  readonly savedAt?: ReadonlyMap<string, number> | undefined;
   /** 和小窗共用的那份设置 */
   readonly visitorSettings?: PawgeRuntimeModules['visitorSettings'];
   readonly window?: Window | undefined;
@@ -29,6 +31,11 @@ export interface ExtensionModules extends PawgeRuntimeModules {
   readonly presence: () => ExtensionRuntimePresenceAdapter | null;
   /** 本次挂载创建的舞台：站长舞台请扩展让位时同步撤下 */
   readonly stage: () => StageController | null;
+}
+
+/** 离开网页时留的小条：后来记忆又写过（到别的网页待过，或者清零、导入过），条上的内驱就过时了，只留位置 */
+function freshRelay(relay: RoamingHandoffBundle | null, savedAt: ReadonlyMap<string, number> | undefined): RoamingHandoffBundle | null {
+  return relay && { ...relay, slots: relay.slots.map((s) => ((savedAt?.get(s.petId) ?? 0) > relay.emittedAt ? { ...s, liveDrives: undefined } : s)) };
 }
 
 export function createExtensionModules(opts: ExtensionModulesOptions): ExtensionModules {
@@ -58,7 +65,7 @@ export function createExtensionModules(opts: ExtensionModulesOptions): Extension
       take: () => {
         const b = enter;
         enter = null;
-        return b ?? takeSessionRelay();
+        return b ?? freshRelay(takeSessionRelay(), opts.savedAt);
       },
     },
     visitorSettings: opts.visitorSettings,

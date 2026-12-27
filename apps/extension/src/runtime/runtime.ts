@@ -6,9 +6,11 @@ import type { PawgeOptions, RoamingHandoffBundle } from '@pawge/contracts';
 import { createPawgeWith, readHostEnv, type PawgeSdkInstance } from '@pawge/sdk';
 import { OFFICIAL_PETS } from '@pawge/sdk/pets';
 import { HANDSHAKE_EVENT } from '@pawge/stage';
+import { KEY_PREFIX } from '@pawge/storage';
 import type { ExtStorageArea } from '../shared/ext-api.js';
 import type { PageStatus, TabCommand } from '../shared/protocol.js';
 import type { ExtensionSettings, SiteVerdict } from '../shared/settings.js';
+import { ExtensionStorageBackend } from '../shared/storage-backend.js';
 import { createExtensionModules, type ExtensionModules } from './modules.js';
 import type { PresenceLink } from './presence.js';
 import { SharedVisitorSettings } from './visitor-settings.js';
@@ -190,8 +192,10 @@ class ExtensionRuntime implements RuntimeController {
   }
 
   async #start(settings: ExtensionSettings, verdict: SiteVerdict, bundle: RoamingHandoffBundle | null, hidden = false): Promise<void> {
+    const store = new ExtensionStorageBackend(this.#ctx.storageArea);
+    const saved = await Promise.all(settings.pets.map(async (petId) => [petId, (await store.get(`${KEY_PREFIX}${petId}:state`).catch(() => null))?.updatedAt ?? 0] as const));
     const visitor = new SharedVisitorSettings(this.#ctx.storageArea, this.#ctx.host, settings, verdict);
-    const modules = createExtensionModules({ storageArea: this.#ctx.storageArea, link: this.#ctx.link, primary: () => this.#primary, enterBundle: bundle, visitorSettings: visitor });
+    const modules = createExtensionModules({ storageArea: this.#ctx.storageArea, link: this.#ctx.link, primary: () => this.#primary, enterBundle: bundle, savedAt: new Map(saved), visitorSettings: visitor });
     const inst = createPawgeWith(modules, optionsFor(settings, verdict), readHostEnv());
     this.#modules = modules;
     this.#visitor = visitor;

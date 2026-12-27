@@ -156,7 +156,10 @@ class Popup {
       // 还在连点：再等一会儿
       if (this.#settling !== null) this.#settle();
     });
-    for (const type of ['pointerup', 'pointercancel', 'blur'] as const) {
+    document.addEventListener('keydown', () => {
+      this.#pressedAt = Date.now();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'keyup', 'blur'] as const) {
       window.addEventListener(type, () => {
         this.#pressedAt = -Infinity;
       });

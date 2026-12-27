@@ -1923,7 +1923,8 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
           slotId: s.id,
           petId: s.meta?.id ?? '',
           healthy: s.live,
-          onScreen: s.live && !this.#outOfSight(s),
+          // 还没走过第一步，不知道在哪儿：不算在画面里。从不报位置的宠物没法判断，当作在
+          onScreen: s.live && (s.bounds !== null || !s.pet?.getBounds) && !this.#outOfSight(s),
           action: s.state.action,
           expression: s.state.expression,
           skills: this.#skillsOf(s),

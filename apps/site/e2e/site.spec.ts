@@ -1298,7 +1298,13 @@ test('宠物页：告示一张一张翻，翻到哪张网页都一样长；箭�
 
 test('写着“宠物看什么、记什么”的链接：到了首页，那份清单已经打开，标题在窗口上半截', async ({ page }) => {
   await page.goto('/zh/install/');
-  await page.locator('#browser a[href$="#privacy-list"]').click();
+  const link = page.locator('#browser a[href$="#privacy-list"]');
+  await link.scrollIntoViewIfNeeded();
+  // 这张纸滚到眼前才从下面滑上来（56px、半秒）：机器忙时，按下和松开之间它滑走，就点在了旁边
+  const sheet = page.locator('#browser .sheet.call');
+  await expect(sheet).toHaveAttribute('data-reveal', 'now');
+  await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await link.click();
   await expect(page).toHaveURL(/\/zh\/#privacy-list$/);
   await expect(page.locator('#privacy-list')).toHaveAttribute('open');
   await expect(page.locator('#privacy-list li').first()).toBeInViewport();

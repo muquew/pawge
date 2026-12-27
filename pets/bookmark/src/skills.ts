@@ -29,6 +29,8 @@ const RESTING = 0.15;
 const SECTION_FRESH_MS = 20_000;
 const RETURN_FRESH_MS = 12_000;
 const ROUTE_FRESH_MS = 6_000;
+/** What it leaves on the page (a seal, a highlighted line) stays this long (seconds) */
+const MARK_STAYS_SEC = 16;
 /** Scrolling has to have settled this long before the sprite moves in to stamp. */
 const STAMP_SETTLE_MS = 1_200;
 /** A pause this long on body text is close reading (highlight); on code, a shorter one is enough (magnifier). */
@@ -420,11 +422,12 @@ function stamp(reader: ReaderWatch): SkillDefinition {
           stood = ctx.locomotion.getState().x;
         }
         ctx.setStage('windup');
+        // reads it over first: the seal says it has been read
         ctx.setPoseAndExpr('read', 'focused');
-        await ctx.waitSeconds(0.8);
+        await ctx.waitSeconds(1.5);
         if (stopped()) return;
         ctx.setPoseAndExpr('windup', 'focused');
-        await ctx.waitSeconds(0.4);
+        await ctx.waitSeconds(0.45);
         if (stopped()) return;
         ctx.setStage('sustain');
         const p = platformOf(ctx);
@@ -442,7 +445,7 @@ function stamp(reader: ReaderWatch): SkillDefinition {
           await ctx.waitForMarker('footDown', 0.8);
         }
         if (stopped()) return;
-        await fx.mark({ kind: 'stamp', drawSec: 0.3, ttlSec: 12, color: STAMP_INK, ...(seal ? { at: seal.at, radiusPx: seal.radius, label: seal.label } : {}) });
+        await fx.mark({ kind: 'stamp', drawSec: 0.3, ttlSec: MARK_STAYS_SEC, color: STAMP_INK, ...(seal ? { at: seal.at, radiusPx: seal.radius, label: seal.label } : {}) });
         if (stopped()) return;
         await back?.();
         if (stopped()) return;
@@ -452,7 +455,7 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         call(ctx, 'skill.stamp.call');
         // hands on hips, chest out
         ctx.setPoseAndExpr('idle', 'x-proud');
-        await ctx.waitSeconds(1.6);
+        await ctx.waitSeconds(2.4);
       } finally {
         fx.dispose();
       }
@@ -507,14 +510,14 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
         ctx.setStage('windup');
         call(ctx, welcomeBack ? 'skill.fold-corner.return' : 'skill.fold-corner.call');
         ctx.setPoseAndExpr('x-adjustClip', welcomeBack ? 'happy' : 'focused');
-        await ctx.waitSeconds(0.5);
+        await ctx.waitSeconds(1);
         if (stopped()) return;
         ctx.setStage('sustain');
         ctx.setPoseAndExpr('x-tug', 'focused');
         await ctx.waitForMarker('grabClose', 0.6);
         if (stopped()) return;
         const q = platformOf(ctx);
-        const folded = fx.fold({ corner: 'top-right', holdSec: welcomeBack ? 2.2 : 1.8, pull: q ? cornerPull(ctx, q) : undefined });
+        const folded = fx.fold({ corner: 'top-right', holdSec: welcomeBack ? 3.8 : 3.4, pull: q ? cornerPull(ctx, q) : undefined });
         await ctx.waitSeconds(TUG_SEC);
         // it stays down by itself: up again, hands on hips, to look at it
         if (!stopped()) ctx.setPoseAndExpr('idle', 'x-proud');
@@ -528,7 +531,7 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
         if (stopped()) return;
         ctx.setStage('resolve');
         ctx.setPoseAndExpr('x-standInCard', 'happy');
-        await ctx.waitSeconds(1.2);
+        await ctx.waitSeconds(1.8);
       } finally {
         fx.dispose();
       }
@@ -538,8 +541,8 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
-/** How fast the highlight runs along a line (px/s at scale 1): about as fast as it walks */
-const HIGHLIGHT_PX_PER_SEC = 240;
+/** How fast the highlight runs along a line (px/s at scale 1): with care, slower than it runs */
+const HIGHLIGHT_PX_PER_SEC = 165;
 /** Standing this near the middle of the line, it draws from where it is */
 const MIDDLE_ENOUGH_PX = 60;
 /** The little highlighter in the end of its ribbon: ink outline, barrel, and the yellow of its tip */
@@ -746,7 +749,7 @@ function highlight(reader: ReaderWatch): SkillDefinition {
         ctx.setStage('windup');
         call(ctx, 'skill.highlight.call');
         ctx.setPoseAndExpr('look', 'x-squint');
-        await ctx.waitSeconds(0.6);
+        await ctx.waitSeconds(1);
         if (stopped()) return;
         ctx.setStage('sustain');
         ctx.setPoseAndExpr('x-lead', 'focused');
@@ -756,25 +759,28 @@ function highlight(reader: ReaderWatch): SkillDefinition {
         // the line next to its head, not the paragraph's first line a long way up: its ribbon reaches up to it and
         // sweeps along it (the words in between are no floor to stand on)
         const line = p ? lineNear(ctx, p) : null;
-        const drawSec = line ? clamp(line.width / HIGHLIGHT_PX_PER_SEC, 1.2, 2.6) : 1.4;
+        const drawSec = line ? clamp(line.width / HIGHLIGHT_PX_PER_SEC, 1.8, 4.2) : 2.2;
         let offRibbon = (): void => undefined;
         if (p && line) {
           // nothing between its hand and the line: the call has been said
           ctx.world.bubble.hide();
           offRibbon = reachRibbon(ctx, fx, p, line, drawSec);
         }
-        await fx.mark({ kind: 'highlight', drawSec, ttlSec: 10, color: HIGHLIGHT_INK, lines: line ? [line] : undefined });
+        await fx.mark({ kind: 'highlight', drawSec, ttlSec: MARK_STAYS_SEC, color: HIGHLIGHT_INK, lines: line ? [line] : undefined });
         offRibbon();
         if (stopped()) return;
         ctx.setStage('resolve');
         ctx.setPoseAndExpr('read', 'happy');
-        await ctx.waitSeconds(1.2);
+        await ctx.waitSeconds(2);
       } finally {
         fx.dispose();
       }
     },
   };
 }
+
+/** There and back along the line with its lens, slowly enough to read what is in it (seconds) */
+const LENS_SEC = 5.6;
 
 /** Whether the lens over the line it reads would hang clear above its head, handle and all */
 function outOfHand(ctx: SkillExecutionContext, p: Platform): boolean {
@@ -815,7 +821,7 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
         ctx.setStage('windup');
         call(ctx, 'skill.magnifier.call');
         ctx.setPoseAndExpr('x-adjustClip', 'curious');
-        await ctx.waitSeconds(0.7);
+        await ctx.waitSeconds(1);
         if (stopped()) return;
         ctx.setStage('sustain');
         // 镜片在它头顶那一截来回扫（缺省路径），不跑到宽代码块的另一头去
@@ -829,7 +835,7 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
           let grip: { x: number; y: number } | null = null;
           const offRibbon = stretchRibbon(ctx, fx, () => grip, false);
           await fx.magnify({
-            durationSec: 3.2,
+            durationSec: LENS_SEC,
             holder: () => raisedHand(ctx),
             // out to it as it comes up, back as it goes, and its end wrapped round the handle
             onMove: (at, alpha) => {
@@ -842,12 +848,12 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
           offRibbon();
         } else {
           ctx.setPoseAndExpr('read', 'x-squint');
-          await fx.magnify({ durationSec: 3.2 });
+          await fx.magnify({ durationSec: LENS_SEC });
         }
         if (stopped()) return;
         ctx.setStage('resolve');
         ctx.setPoseAndExpr('look', 'happy');
-        await ctx.waitSeconds(0.8);
+        await ctx.waitSeconds(1.4);
       } finally {
         fx.dispose();
       }
@@ -871,8 +877,13 @@ function planeTargets(snap: PageSnapshot, loco: LocomotionSnapshot, h: number): 
   });
 }
 
+/** How long it likes to stay up (seconds): a loop and a turn round the page on the way, where there is room for them */
+const AIR_SEC = 6;
+/** In a window narrower than this (body heights) it comes down at the far end of the card: the middle is too near to turn in */
+const NARROW = 9;
+
 /**
- * Paper plane: folds itself into a paper plane and glides across to a card far away, then unfolds. The mind uses it
+ * Paper plane: folds itself into a paper plane, flies a round over the page and glides down on a card far away, then unfolds. The mind uses it
  * to travel (pet.ts); from the menu you can pick where it flies.
  */
 function paperPlane(): SkillDefinition {
@@ -942,7 +953,7 @@ function paperPlane(): SkillDefinition {
       ctx.setStage('windup');
       call(ctx, 'skill.paper-plane.call');
       ctx.setPoseAndExpr('windup', 'focused');
-      await ctx.waitSeconds(0.35);
+      await ctx.waitSeconds(0.6);
       if (stopped()) return;
       // the page has just been scrolled: what it stood on went under the header, and it is hopping back into view
       if (loco.getState().stance !== 'grounded') {
@@ -951,8 +962,10 @@ function paperPlane(): SkillDefinition {
       }
       ctx.setStage('sustain');
       ctx.setPoseAndExpr('x-plane', 'joy');
-      const flying = p !== undefined && canGlide && loco.glideTo?.(p.id, ratio === undefined ? undefined : { anchorRatio: ratio }) === true;
-      if (flying) await ctx.waitUntilArrived(8);
+      const view = ctx.world.viewport;
+      if (p && ratio === undefined && view.visible.width < NARROW * h * view.scale) ratio = loco.getState().x < p.rect.x + p.rect.width / 2 ? 0.95 : 0.05;
+      const flying = p !== undefined && canGlide && loco.glideTo?.(p.id, { anchorRatio: ratio, airSec: view.reducedMotion ? undefined : AIR_SEC }) === true;
+      if (flying) await ctx.waitUntilArrived(16);
       else {
         // no glide here (or nowhere to glide to): a little loop in place
         loco.hop();
@@ -962,10 +975,10 @@ function paperPlane(): SkillDefinition {
       ctx.setStage('resolve');
       // unfolds on landing
       ctx.setPoseAndExpr('land', 'happy');
-      await ctx.waitSeconds(0.3);
+      await ctx.waitSeconds(0.4);
       if (stopped()) return;
       ctx.setPoseAndExpr('cheer', 'joy');
-      await ctx.waitSeconds(0.8);
+      await ctx.waitSeconds(1.6);
     },
   };
 }
@@ -993,17 +1006,21 @@ function pageFlip(reader: ReaderWatch): SkillDefinition {
       if (st.stance === 'grounded' && Math.abs(st.vx) > 5 && ctx.locomotion.moveToPoint(st.x)) await ctx.waitUntilArrived(1);
       if (stopped()) return;
       ctx.setStage('windup');
-      ctx.setPoseAndExpr('windup', 'curious');
-      await ctx.waitSeconds(0.2);
-      if (stopped()) return;
-      ctx.setStage('sustain');
-      ctx.setPoseAndExpr('x-flip', 'joy');
-      await ctx.waitSeconds(1.15);
-      if (stopped()) return;
+      // asked for it does two in a row; by itself, when the page has turned, one is enough
+      const flips = ctx.origin === 'user' ? 2 : 1;
+      for (let i = 0; i < flips; i++) {
+        ctx.setPoseAndExpr('windup', 'curious');
+        await ctx.waitSeconds(i === 0 ? 0.45 : 0.3);
+        if (stopped()) return;
+        if (i === 0) ctx.setStage('sustain');
+        ctx.setPoseAndExpr('x-flip', 'joy');
+        await ctx.waitSeconds(1.15);
+        if (stopped()) return;
+      }
       ctx.setStage('resolve');
       call(ctx, 'skill.page-flip.call');
       ctx.setPoseAndExpr('cheer', 'happy');
-      await ctx.waitSeconds(0.9);
+      await ctx.waitSeconds(1.5);
     },
   };
 }

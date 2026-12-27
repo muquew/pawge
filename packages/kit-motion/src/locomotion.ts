@@ -1,4 +1,5 @@
 import type { EntityId, LocomotionAdapter, LocomotionComposure, LocomotionSnapshot, PageSnapshot, PetPeerInfo, PetWorld, Rect2D } from '@pawge/contracts';
+import { planAirTour, type AirTour } from './air-tour.js';
 import { Bed, carryX, spanOf, type Span } from './bed.js';
 import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, FIXED_DT, JUMP_CLEARANCE_RATIO, MAX_THROW_SPEED, MOTION_PARAMS, type MotionParams } from './params.js';
@@ -93,6 +94,8 @@ interface Flight {
   readonly roomy?: boolean | undefined;
   /** 预定落点按原样台面接住：宽敞视图里那块台面被切掉了（站上去身子会压到字），但访客刚把它放下，总得有个地方落 */
   readonly raw?: boolean | undefined;
+  /** 滑翔时先在空中兜一圈：飞到第几秒、随页面滚动挪了多少 */
+  tour?: { readonly path: AirTour; t: number; shift: number } | undefined;
 }
 
 /**
@@ -306,6 +309,10 @@ const DRAG_SMOOTH = 1 - Math.exp(-FIXED_DT / 0.1);
 /** 滑翔的水平速度（px/s，× scale）与起飞时抬起的高度（× 身高） */
 const GLIDE_SPEED_PX = 320;
 const GLIDE_RISE_RATIO = 0.3;
+/** 兜圈时目标半路没了（卡片合上、滚走）：按这么轻的重力飘下去 */
+const TOUR_DROP_GRAVITY = 0.2;
+/** 兜完圈挨着台面时往下的速度（px/s，× scale）：轻轻一碰 */
+const TOUCHDOWN_VY = 60;
 /** 倒挂：沿下沿横挪的速度 = 攀爬速度 × 该倍数 */
 const HANG_SHUFFLE_RATIO = 0.8;
 /** 倒挂时翻下卡片顶角、绕过底角各要多久（秒）：身子往下荡一个身高，不一帧就换过去 */
@@ -916,9 +923,10 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   /**
    * 滑翔到目标台面（纸飞机）：轻轻抬起，再以约 320px/s 的水平速度、打折的重力缓缓落到目标上；
-   * 途中飞过别的卡片不停。必须站在台面上才能起飞
+   * 途中飞过别的卡片不停。必须站在台面上才能起飞。
+   * airSec：想在空中待多久，比直接滑过去长的话就先兜一圈（见 air-tour.ts）；空不出地方时照旧直接滑过去
    */
-  glideTo(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined }): boolean {
+  glideTo(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined; readonly airSec?: number | undefined }): boolean {
     this.#getUp();
     const s = this.#cur;
     const target = findPlatform(this.#snap, platformId);
@@ -942,6 +950,18 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#clearPeek();
     this.#nav = null;
     this.#path = [];
+    const vis = this.#vis;
+    const path =
+      opts?.airSec !== undefined && opts.airSec > tUp + tDown + 1 && vis !== null
+        ? planAirTour({ x: s.x, y: s.y, goalX, goalY: target.rect.y, h, within: { left: vis.x, right: vis.x + vis.width, top: vis.y }, speed: GLIDE_SPEED_PX * this.#scale, sec: opts.airSec })
+        : null;
+    if (path) {
+      const p = path.at(0);
+      s.facing = p.facing;
+      this.#launch(p.vx, p.vy, target.id, false);
+      this.#flight = { targetId: target.id, targetTop: target.rect.y, thrown: false, gravityScale: TOUR_DROP_GRAVITY, onlyTarget: true, tour: { path, t: 0, shift: 0 } };
+      return true;
+    }
     s.facing = dx < 0 ? -1 : 1;
     this.#launch(dx / (tUp + tDown), vy, target.id, false);
     this.#flight = { targetId: target.id, targetTop: target.rect.y, thrown: false, gravityScale: gEff / g, onlyTarget: true };
@@ -2641,6 +2661,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (!goal) {
       flight.targetId = null;
       flight.onlyTarget = false;
+      flight.tour = undefined;
       // 半空中页面滚走了一大截，要去的那块、连同它自己都出了画面：在画外等着回来，不从顶上一路掉过整屏
       const vis = this.#vis;
       if (vis !== null && s.y < vis.y) {
@@ -2654,6 +2675,22 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (by === 0) return;
     s.y += by;
     this.#prev = { ...this.#prev, y: this.#prev.y + by };
+    if (flight.tour) flight.tour.shift += by;
+  }
+
+  /** 兜圈：照航线走一步。飞完时几乎挨着台面了，最后那几像素按弹道落下去，和普通滑翔一样落地 */
+  #tourStep(flight: Flight, tour: NonNullable<Flight['tour']>): void {
+    const s = this.#cur;
+    tour.t += FIXED_DT;
+    const p = tour.path.at(tour.t);
+    s.x = p.x;
+    s.y = p.y + tour.shift;
+    s.vx = p.vx;
+    s.vy = p.vy;
+    s.facing = p.facing;
+    if (tour.t < tour.path.sec) return;
+    s.vy = Math.max(s.vy, TOUCHDOWN_VY * this.#scale);
+    flight.tour = undefined;
   }
 
   #flyStep(snap: PageSnapshot, vp: PetWorld['viewport']): void {
@@ -2662,6 +2699,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (flight?.still === true) return;
     if (flight && flight.targetId !== null) this.#flyWithPage(snap, flight);
     if (this.#flight?.still === true) return;
+    if (flight?.tour) {
+      this.#tourStep(flight, flight.tour);
+      return;
+    }
     const prevY = s.y;
     s.vy += this.#p.gravityPx * this.#scale * (flight?.gravityScale ?? 1) * FIXED_DT;
     if (flight?.thrown) s.vx *= 1 - this.#p.airDrag;

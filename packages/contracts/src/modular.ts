@@ -148,8 +148,9 @@ export interface LocomotionAdapter {
   /**
    * 滑翔（可选）：从当前台面起飞，以远低于跳跃的重力飘向目标台面并落在上面（书签精灵折成纸飞机）。
    * 不在台面上、目标不可站或够不着时返回 false；飞行中任何新的移动指令或拖拽都会取消滑翔、改为自由下落。
+   * airSec：想在空中待多久（秒）。比直接滑过去长的话先在空中兜一圈再落下；地方不够时照旧直接滑过去。
    */
-  glideTo?(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined }): boolean;
+  glideTo?(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined; readonly airSec?: number | undefined }): boolean;
   /**
    * 倒挂（可选）：从站着的台面翻到它的底边下面挂住（变色龙用尾巴勾住卡片下沿），x 为挂的位置。
    * 挂着时 stance 为 climbing、位置跟着台面滚动；任何新的移动指令都会让它先原路爬回台面，台面消失时才松开落下。

@@ -69,6 +69,18 @@ interface Swing {
   vx: number;
   topX: number;
   started: boolean;
+  /** The paper plane in the air: the fastest it has lately gone across (character pixels a second), and how it lies */
+  cruise: number;
+  fore: number;
+  pitch: number;
+}
+
+/** How the paper plane lies in the air */
+interface Flying {
+  /** Share of its length to be seen: 1 side on, next to nothing where it turns towards you or away */
+  readonly fore: number;
+  /** Nose down, radians (all the way round in a loop) */
+  readonly pitch: number;
 }
 
 interface XYPoint {
@@ -81,6 +93,7 @@ interface Frame {
   readonly face: FaceState;
   /** Side of the ribbon and clip in the figure's own coordinates, -1 trailing .. 1 leading */
   readonly side: number;
+  readonly fly: Flying;
 }
 
 export function createBookmarkBody(): VectorBody {
@@ -93,7 +106,7 @@ export function createBookmarkBody(): VectorBody {
   // when the dominant expression last changed (pose time), for moods that start with a jolt
   let mood = '';
   let moodAt = 0;
-  const swing: Swing = { clip: 0, clipV: 0, sway: 0, swayV: 0, side: -1, mirror: 1, dip: 0, dipV: 0, turned: TURN_SEC, held: 0, speed: 0, vx: 0, topX: 0, started: false };
+  const swing: Swing = { clip: 0, clipV: 0, sway: 0, swayV: 0, side: -1, mirror: 1, dip: 0, dipV: 0, turned: TURN_SEC, held: 0, speed: 0, vx: 0, topX: 0, started: false, cruise: 0, fore: 1, pitch: 0 };
 
   /** The rig for this frame, before the swing is added. */
   const pose = (s: VectorDrawState): Rig => {
@@ -153,7 +166,7 @@ export function createBookmarkBody(): VectorBody {
       mouth: r.yawn > 0.01 ? YAWN : undefined,
       mouthBy: r.yawn,
     };
-    lastFrame = { fig, face, side: swing.side * s.gaze.flip };
+    lastFrame = { fig, face, side: swing.side * s.gaze.flip, fly: { fore: swing.fore, pitch: swing.pitch } };
     lastKey = key;
     return lastFrame;
   };
@@ -203,6 +216,15 @@ export function createBookmarkBody(): VectorBody {
         swing.dipV += (-300 * swing.dip - 15 * swing.dipV + jolt * 4.2) * (h / N);
         swing.dip = clamp(swing.dip + swing.dipV * (h / N), -8, 30);
       }
+      // the plane points the way it flies, right round in a loop; flying in a circle it is seen shorter and shorter
+      // towards the ends, and is mirrored where there is next to nothing of it to see
+      const fast = Math.hypot(s.input.vx, s.input.vy) / scale;
+      swing.cruise = s.pose === 'x-plane' ? Math.max(swing.cruise * Math.exp(-dt / 2), Math.abs(vx)) : 0;
+      const gliding = swing.cruise > GLIDES && fast > 20;
+      const fore = gliding ? clamp(fast / (0.85 * swing.cruise), FORE_MIN, 1) : 1;
+      const heading = gliding ? Math.atan2(s.input.vy, s.input.vx * s.input.facing) * sm((fore - FORE_MIN) / 0.5) : 0;
+      swing.fore += (fore - swing.fore) * (1 - Math.exp(-dt / 0.03));
+      swing.pitch += Math.atan2(Math.sin(heading - swing.pitch), Math.cos(heading - swing.pitch)) * (1 - Math.exp(-dt / 0.06));
       const want = f.fig.card.back ? m : -m;
       swing.side = swing.started ? swing.side + (want - swing.side) * (1 - Math.exp(-dt / 0.06)) : want;
       swing.started = true;
@@ -216,7 +238,10 @@ export function createBookmarkBody(): VectorBody {
     head(s) {
       const f = compute(s);
       const k = u(s) * K;
-      if (f.fig.rig.plane > 0.5) return { x: PLANE.face[0] * u(s), y: PLANE.face[1] * u(s) };
+      if (f.fig.rig.plane > 0.5) {
+        const at = lying(PLANE.face, f.fly);
+        return { x: at[0] * u(s), y: at[1] * u(s) };
+      }
       const at = placed(f.fig.rig, onCard(f.fig.card, 0, 340));
       return { x: at[0] * k, y: -at[1] * k };
     },
@@ -231,9 +256,10 @@ export function createBookmarkBody(): VectorBody {
       out.curl = 1;
       if (r.plane > 0.5) {
         // a paper plane trails its ribbon from the tail
-        out.x = lerp(PLANE.r[0], PLANE.t[0], 0.35) * u(s);
-        out.y = lerp(PLANE.r[1], PLANE.t[1], 0.35) * u(s);
-        out.angle = Math.PI + 0.12 + Math.atan2(PLANE.n[1] - PLANE.r[1], PLANE.n[0] - PLANE.r[0]);
+        const at = lying([lerp(PLANE.r[0], PLANE.t[0], 0.35), lerp(PLANE.r[1], PLANE.t[1], 0.35)], f.fly);
+        out.x = at[0] * u(s);
+        out.y = at[1] * u(s);
+        out.angle = Math.PI + 0.12 + Math.atan2(PLANE.n[1] - PLANE.r[1], PLANE.n[0] - PLANE.r[0]) + f.fly.pitch;
         return;
       }
       const { at, angle } = knot(f);
@@ -307,8 +333,9 @@ export function createBookmarkBody(): VectorBody {
         ctx.rect(-1e4, 0, 2e4, 2e4);
         ctx.clip();
       }
+      const passes: Brush[] = rim ? [{ ink, face, rim }, { ink, face, rim: null }] : [{ ink, face, rim: null }];
       if (r.plane > 0.5) {
-        drawPlane(ctx, f, { ink, face, rim }, sm((r.plane - 0.5) * 2));
+        for (const b of passes) drawPlane(ctx, f, b, sm((r.plane - 0.5) * 2));
         ctx.restore();
         return;
       }
@@ -318,7 +345,6 @@ export function createBookmarkBody(): VectorBody {
         ctx.rotate(-r.spin * D2R);
         ctx.translate(-r.x, -320);
       }
-      const passes: Brush[] = rim ? [{ ink, face, rim }, { ink, face, rim: null }] : [{ ink, face, rim: null }];
       for (const b of passes) {
         drawKnot(ctx, knot(f), f, b);
         drawFigure(ctx, f.fig, f.face, b, f.side);
@@ -391,10 +417,31 @@ function drawKnot(ctx: CanvasRenderingContext2D, k: { at: XY; angle: number }, f
 /** Folded out of its own card, and no bigger than that makes it: nose, tail, root of the tail and keel, character pixels, y down. */
 const PLANE: { readonly n: XY; readonly t: XY; readonly r: XY; readonly k: XY; readonly face: XY } = { n: [49, -31], t: [-38, -61], r: [-38, -36], k: [-24, -12], face: [-12, -45.5] };
 
+/** What it turns about in the air, character pixels, y down */
+const PLANE_MIDDLE: XY = [2, -40];
+/** Going at least this fast across (character pixels a second) it is flying somewhere, not hopping on the spot */
+const GLIDES = 120;
+/** Never quite edge on: a paper plane from the front is still a sliver of paper */
+const FORE_MIN = 0.17;
+
+/** Where a point of the plane is with the plane lying like that */
+function lying([x, y]: XY, { fore, pitch }: Flying): XY {
+  const dx = (x - PLANE_MIDDLE[0]) * fore;
+  const dy = y - PLANE_MIDDLE[1];
+  const cs = Math.cos(pitch);
+  const sn = Math.sin(pitch);
+  return [PLANE_MIDDLE[0] + cs * dx - sn * dy, PLANE_MIDDLE[1] + sn * dx + cs * dy];
+}
+
 function drawPlane(ctx: CanvasRenderingContext2D, f: Frame, b: Brush, open: number): void {
   const P = ([x, y]: XY): XY => [x / K, -y / K];
   const pop = 1 + 2.2 * (open - 1) ** 3 + 1.2 * (open - 1) ** 2;
   ctx.save();
+  const mid = P(PLANE_MIDDLE);
+  ctx.translate(mid[0], mid[1]);
+  ctx.rotate(-f.fly.pitch);
+  ctx.scale(f.fly.fore, 1);
+  ctx.translate(-mid[0], -mid[1]);
   // it snaps open from a folded slip of paper
   ctx.translate(0, 280);
   ctx.scale(lerp(1.2, 1, pop), Math.max(0.05, pop));
@@ -485,7 +532,12 @@ function boxOf(f: Frame, paint: boolean, unit: number): LocalBox {
     y0 = Math.min(y0, y);
     y1 = Math.max(y1, y);
   };
-  if (r.plane > 0.5) for (const p of [PLANE.n, PLANE.t, PLANE.r, PLANE.k]) add(p[0], p[1]);
+  if (r.plane > 0.5) {
+    for (const p of [PLANE.n, PLANE.t, PLANE.r, PLANE.k]) {
+      const at = lying(p, f.fly);
+      add(at[0], at[1]);
+    }
+  }
   else {
     for (const p of corners(f.fig, paint)) add(p[0] * K, -p[1] * K);
     if (r.tuck > 0.5) y1 = Math.min(y1, 0);

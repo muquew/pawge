@@ -50,6 +50,31 @@ describe('书签精灵角色规格（蓝图 2.4、2.5）', () => {
 });
 
 describe('书签精灵的躯体', () => {
+  it('纸飞机：机头朝着飞的方向，绕圈到两头时缩成窄窄一条再镜像；原地蹦一下的不缩', () => {
+    const p = create();
+    p.mount(TEST_VIEWPORT);
+    const fly = (vx: number, vy: number, facing: -1 | 1, frames = 30): { width: number; height: number } => {
+      for (let i = 0; i < frames; i++) p.step(1 / 60, frameInput('x-plane', { vx, vy, facing }));
+      const b = p.getBounds();
+      if (!b) throw new Error('没有包围盒');
+      return b;
+    };
+    const level = fly(300, 0, 1);
+    expect(level.width).toBeGreaterThan(level.height);
+    // 竖圈飞到正朝上的那一刻：整架立起来，不缩
+    const up = fly(0, -300, 1);
+    expect(up.height).toBeCloseTo(level.width, -1);
+    expect(up.width).toBeLessThan(up.height);
+    const again = fly(300, 0, 1);
+    expect(again.width).toBeCloseTo(level.width, 0);
+    expect(fly(25, 0, 1, 12).width).toBeLessThan(level.width * 0.35);
+    expect(fly(-300, 0, -1).width).toBeCloseTo(level.width, 0);
+    p.step(1 / 60, frameInput('idle'));
+    for (let i = 0; i < 60; i++) p.step(1 / 60, frameInput('idle'));
+    expect(fly(0, -200, 1).width).toBeCloseTo(level.width, 0);
+    p.dispose();
+  });
+
   it('能力声明合规，每个姿态（含回退）都画出非空包围盒', () => {
     const p = create();
     expect(validateCapabilities(p.capabilities, character)).toEqual([]);

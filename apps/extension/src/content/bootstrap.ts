@@ -175,8 +175,9 @@ class Bootstrap {
   #pageStatus(): PageStatus {
     const rt = this.#s.runtime?.status();
     const v = this.#s.verdict;
-    const state: PageStatus['state'] = this.#s.yielded ? 'yielded' : !v.enabled ? 'off' : rt?.mounted ? (rt.primary ? 'running' : 'elsewhere') : 'idle';
-    return { host: location.hostname, state, reason: this.#s.yielded ? 'site-pet' : v.reason, muted: rt?.muted ?? null, domEffects: rt?.domEffects ?? null, slots: rt?.slots ?? [] };
+    const hiddenBy = rt?.mounted && rt.primary ? rt.hiddenBy : null;
+    const state: PageStatus['state'] = this.#s.yielded ? 'yielded' : !v.enabled ? 'off' : !rt?.mounted ? 'idle' : !rt.primary ? 'elsewhere' : hiddenBy ? 'hidden' : 'running';
+    return { host: location.hostname, state, reason: this.#s.yielded ? 'site-pet' : hiddenBy ?? v.reason, muted: rt?.muted ?? null, domEffects: rt?.domEffects ?? null, slots: rt?.slots ?? [] };
   }
 
   #loadRuntime(): Promise<RuntimeController | null> {
@@ -185,6 +186,7 @@ class Bootstrap {
       .then((mod) => {
         const rt = mod.createRuntime({
           storageArea: this.#api.storage.local,
+          host: location.hostname,
           link: {
             request: () => {
               this.#send({ t: 'request' });

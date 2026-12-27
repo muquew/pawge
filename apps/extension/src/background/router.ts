@@ -43,10 +43,10 @@ export class CommandRouter {
     });
   }
 
-  /** 记忆与诊断：优先主权页（宠物正在那里生活），否则 Popup 所在页 */
+  /** 记忆与诊断：优先主权页（宠物正在那里生活），否则 Popup 所在页；状态和“出来”只问 Popup 所在页 */
   async command(tabId: number, cmd: TabCommand): Promise<CommandResult> {
     const primary = this.#coordinator.primaryTabId;
-    const target = cmd.c === 'status' ? tabId : primary ?? (this.#coordinator.isConnected(tabId) ? tabId : null);
+    const target = cmd.c === 'status' || cmd.c === 'show' ? tabId : primary ?? (this.#coordinator.isConnected(tabId) ? tabId : null);
     if (target === null) return { ok: false, data: 'no-runtime', tabId: null };
     try {
       const r = await this.ask(target, cmd);

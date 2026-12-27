@@ -118,6 +118,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/storage
     devDependencies:
+      '@pawge/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@pawge/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit

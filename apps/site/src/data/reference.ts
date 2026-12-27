@@ -74,7 +74,7 @@ export const INSTANCE: ReadonlyArray<RefRow> = [
   { name: 'exportMemory', type: '(petId) => Promise<string>', text: { zh: '导出记忆 JSON。', en: 'Export memory as JSON.' } },
   { name: 'importMemory', type: '(petId, json) => Promise<boolean>', text: { zh: '导入记忆；校验失败返回 `false` 并发出 `ERR_MEMORY_IMPORT_INVALID`。', en: 'Import memory; returns `false` and reports `ERR_MEMORY_IMPORT_INVALID` on failure.' } },
   { name: 'getDiagnostics', type: '() => PawgeDiagnostics', text: { zh: '诊断快照，见下表；不向控制台打印任何东西。', en: 'A diagnostics snapshot (below); never prints to the console.' } },
-  { name: 'getStatus', type: '() => Status', text: { zh: '当前状态：是否挂载、暂停、可见、静音、效果深度、是否持有漫游主权，以及每个槽位的宠物、动作、表情、技能与美术方案。', en: 'Current state: mounted, paused, visible, muted, effect depth, roaming ownership, and each slot’s pet, action, expression, skills and art style.' } },
+  { name: 'getStatus', type: '() => Status', text: { zh: '当前状态：是否挂载、暂停、可见、因为是应用型页面而藏起、静音、效果深度、是否持有漫游主权，以及每个槽位的宠物、动作、表情、技能与美术方案。', en: 'Current state: mounted, paused, visible, hidden on an app-like page, muted, effect depth, roaming ownership, and each slot’s pet, action, expression, skills and art style.' } },
   { name: 'on', type: '(event, handler) => () => void', text: { zh: '订阅事件，返回取消订阅函数。', en: 'Subscribe to an event; returns an unsubscribe function.' } },
 ];
 

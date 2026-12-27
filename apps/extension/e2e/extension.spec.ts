@@ -1,3 +1,4 @@
+import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import { expect, SITE_A, SITE_B, test, until } from './fixtures.js';
 
 test.describe('MV3 扩展（实施计划 P5.2）', () => {
@@ -44,7 +45,7 @@ test.describe('MV3 扩展（实施计划 P5.2）', () => {
     expect(await ext.stageHosts(p)).toEqual([null]);
   });
 
-  test('站点 meta off 与用户规则取更保守者；Popup 改设置即时生效', async ({ ext }) => {
+  test('站点 meta off 与用户规则取更保守者；小窗里的本站开关即时生效', async ({ ext }) => {
     const off = await ext.context.newPage();
     await off.goto(`${SITE_B}/meta-off.html`);
     await until(() => ext.tabStatus(off), (s) => s.page?.state === 'off' && s.page.reason === 'meta-off', 15_000, 'meta off');
@@ -53,21 +54,115 @@ test.describe('MV3 扩展（实施计划 P5.2）', () => {
     const p = await ext.context.newPage();
     await p.goto(`${SITE_A}/page.html`);
     await until(() => ext.tabStatus(p), (s) => s.page?.state === 'running', 30_000, 'running');
-    const tabId = await ext.tabIdOf(p);
 
-    // Popup：取消静音
-    const popup = await ext.context.newPage();
-    await popup.goto(`chrome-extension://${ext.extensionId}/popup/popup.html?tab=${String(tabId)}`);
+    const popup = await ext.popup(p);
     await expect(popup.getByTestId('status')).toHaveText('宠物正在这一页');
-    await popup.getByLabel('静音').uncheck();
-    await until(() => ext.tabStatus(p), (s) => s.page?.muted === false, 10_000, 'unmuted');
 
-    // Popup：在本站“一直关掉” → 舞台撤下；改回“出现”恢复
-    await popup.getByRole('radio', { name: '一直关掉' }).check();
+    // 关掉本站 → 舞台撤下；关了才问关多久；改回来恢复
+    const site = popup.getByRole('switch', { name: '在 127.0.0.1 出现' });
+    await expect(popup.getByRole('radio')).toHaveCount(0);
+    await site.uncheck();
     await until(() => ext.tabStatus(p), (s) => s.page?.state === 'off' && s.page.reason === 'site-rule', 10_000, 'site off');
     await until(() => ext.stageHosts(p), (h) => h.length === 0, 10_000, 'stage removed');
-    await popup.getByRole('radio', { name: '出现' }).check();
+    await expect(popup.getByTestId('status')).toHaveText('你在这个网站关掉了宠物');
+    await popup.getByRole('radio', { name: '关到退出浏览器为止' }).check();
+    await until(() => ext.tabStatus(p), (s) => s.page?.state === 'off' && s.page.reason === 'session-off', 10_000, 'session off');
+    await site.check();
+    await expect(popup.getByRole('radio')).toHaveCount(0);
     await p.bringToFront();
     await until(() => ext.tabStatus(p), (s) => s.page?.state === 'running', 30_000, 'running again');
+  });
+
+  test('上一级域名关着时，在子域名上打开，真的打得开', async ({ ext }) => {
+    const p = await ext.context.newPage();
+    await p.goto(`${SITE_B.replace('localhost', 'sub.localhost')}/page.html`);
+    await until(() => ext.tabStatus(p), (s) => s.page?.state === 'running', 30_000, 'running');
+    const popup = await ext.popup(p);
+    await popup.getByText('更多设置').click();
+    await popup.getByText('站点规则').click();
+    await popup.getByRole('textbox', { name: '不让宠物去的网站' }).fill('https://LOCALHOST/');
+    await popup.getByRole('button', { name: '添加' }).click();
+    await until(() => ext.tabStatus(p), (s) => s.page?.state === 'off', 10_000, 'off by the parent rule');
+    await popup.getByRole('switch', { name: '在 sub.localhost 出现' }).check();
+    await p.bringToFront();
+    await until(() => ext.tabStatus(p), (s) => s.page?.state === 'running', 30_000, 'on again');
+    await expect(popup.getByRole('switch', { name: '在 sub.localhost 出现' })).toBeChecked();
+  });
+
+  test('宠物菜单和小窗改的是同一份设置：谁后改听谁的，两边显示一样', async ({ ext }) => {
+    const p = await ext.context.newPage();
+    await p.goto(`${SITE_A}/page.html`);
+    await until(() => ext.tabStatus(p), (s) => s.page?.state === 'running', 30_000, 'running');
+    const popup = await ext.popup(p);
+    await popup.getByText('更多设置').click();
+    const muted = popup.getByRole('switch', { name: '静音' });
+    const freq = popup.getByRole('combobox', { name: '活跃度' });
+    const effects = popup.getByRole('combobox', { name: '效果深度' });
+    await expect(muted).toBeChecked();
+
+    // 菜单里改 → 小窗跟着变
+    await ext.menu(p, ['设置', '静音']);
+    await ext.menu(p, ['设置', '活跃度', '活跃']);
+    await ext.menu(p, ['设置', '效果深度', '仅覆盖层']);
+    expect((await ext.tabStatus(p)).page).toMatchObject({ muted: false, domEffects: 'overlay-only' });
+    await expect(muted).not.toBeChecked();
+    await expect(freq).toHaveValue('lively');
+    await expect(effects).toHaveValue('overlay-only');
+
+    // 小窗里再改 → 真的改得动，菜单里勾的也跟着变
+    await popup.bringToFront();
+    await muted.check();
+    await freq.selectOption('rare');
+    await effects.selectOption('full');
+    await until(() => ext.tabStatus(p), (s) => s.page?.muted === true && s.page.domEffects === 'full', 10_000, 'popup wins');
+    await ext.menu(p, ['设置']);
+    expect((await ext.stage(p)).menu.find((i) => i.text === '静音')?.checked).toBe(true);
+    await p.mouse.click(5, 500);
+    await ext.menu(p, ['设置', '活跃度']);
+    expect((await ext.stage(p)).menu.filter((i) => i.checked && ['关闭', '偶尔', '正常', '活跃'].includes(i.text)).map((i) => i.text)).toEqual(['偶尔']);
+  });
+
+  test('宠物藏着时小窗照实说，还能把它叫出来：单屏的应用页、菜单里的“暂时隐藏”、一只都没选', async ({ ext }) => {
+    const app = await ext.context.newPage();
+    await app.goto(`${SITE_A}/app.html`);
+    const popup = await ext.popup(app);
+    await app.bringToFront();
+    const status = popup.getByTestId('status');
+    await expect(status).toHaveText('宠物先藏起来了', { timeout: 30_000 });
+    expect((await ext.stage(app)).pets.map((x) => x.opacity)).toEqual([0]);
+    await popup.getByRole('button', { name: '让它在这个网站出来' }).click();
+    await expect(status).toHaveText('宠物正在这一页', { timeout: 15_000 });
+    await until(() => ext.stage(app), (s) => s.pets.length === 1 && s.pets[0]?.opacity === 1, 15_000, 'pet out on the app page');
+    // 过了认定应用页的那两秒也不再藏
+    await app.waitForTimeout(3000);
+    await expect(status).toHaveText('宠物正在这一页');
+    expect((await ext.stage(app)).pets.map((x) => x.opacity)).toEqual([1]);
+
+    await ext.menu(app, ['暂时隐藏']);
+    await expect(status).toHaveText('你把宠物藏起来了');
+    expect((await ext.stage(app)).pets[0]?.w).toBe(0);
+    await popup.getByRole('button', { name: '让它出来' }).click();
+    await expect(status).toHaveText('宠物正在这一页');
+    expect((await ext.stage(app)).pets[0]?.w).toBeGreaterThan(0);
+
+    await popup.getByRole('checkbox', { name: '书签精灵' }).uncheck();
+    await expect(status).toHaveText('还没选宠物');
+    await expect(popup.locator('.primary')).toHaveCount(0);
+  });
+
+  test('进不去的网页：叫过一次就照实说，不再给按钮；露在外面的只有选宠物、一个按钮和去哪儿', async ({ ext }) => {
+    const blocked = await ext.context.newPage();
+    await blocked.goto('chrome://version/');
+    const popup = await ext.popup(blocked);
+    await expect(popup.getByTestId('status')).toHaveText('宠物还没来这一页');
+    await expect(popup.getByRole('button')).toHaveText(['叫它到这一页']);
+    await expect(popup.getByRole('switch')).toHaveCount(1); // 在所有网站出现
+    await expect(popup.getByRole('checkbox')).toHaveCount(OFFICIAL_PET_NAMES.length);
+    await popup.getByRole('button', { name: '叫它到这一页' }).click();
+    await expect(popup.getByTestId('status')).toHaveText('宠物进不了这一页');
+    await expect(popup.getByRole('button')).toHaveCount(0);
+    // Chromium 的小窗最多 600 高：展开“更多设置”也不用滚
+    await popup.getByText('更多设置').click();
+    expect(await popup.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(600);
   });
 });

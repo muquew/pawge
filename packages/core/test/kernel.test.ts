@@ -1,4 +1,4 @@
-import type { EntityId, PawgeEventMap, PetDirectorCommand, PetInspectState, PetWorld, Rect2D } from '@pawge/contracts';
+import type { EntityId, PawgeEventMap, PetDirectorCommand, PetInspectState, PetWorld, Rect2D, VisitorSettings } from '@pawge/contracts';
 import { createFakeRuntime, createSnapshot, describeRuntimeModulesConformance, entityId, platform, type NullPresence } from '@pawge/testkit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BREAKER_TRIP_COUNT, createPawgeKernel, PRIVACY_VEIL_OPACITY } from '../src/index.js';
@@ -903,6 +903,52 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(pet.world?.prefs).toEqual({ skillFrequency: 'lively', skillNameBubble: true, edgeOnly: false });
   });
 
+  it('访客的设置由组装根管时：菜单只写出改过的那几项，别处改了当场换上，内核自己不另存一份', async () => {
+    const rt = createFakeRuntime();
+    const saved: VisitorSettings[] = [];
+    let push: ((s: VisitorSettings) => void) | null = null;
+    const visitorSettings = {
+      load: () => Promise.resolve<VisitorSettings>({ muted: true, skillFrequency: 'rare', domEffects: 'full', skillNameBubble: false }),
+      save: (change: VisitorSettings) => {
+        saved.push(change);
+        return Promise.resolve();
+      },
+      subscribe: (fn: (s: VisitorSettings) => void) => {
+        push = fn;
+        return () => {
+          push = null;
+        };
+      },
+    };
+    const kernel = createPawgeKernel({ ...rt.modules, visitorSettings }, config({ domEffects: 'full', skillFrequency: 'normal', muted: false }));
+    await kernel.mount();
+    const pet = new ProbePet([]);
+    await kernel.addPet(pet);
+    expect(kernel.getStatus().muted).toBe(true);
+    expect(pet.world?.prefs.skillFrequency).toBe('rare');
+    const stage = rt.stage();
+    stage.requestMenu('slot-1', 0, 0);
+    stage.selectMenu(['settings', 'muted']);
+    stage.requestMenu('slot-1', 0, 0);
+    stage.selectMenu(['settings', 'frequency', 'frequency:lively']);
+    expect(saved).toEqual([{ muted: false }, { skillFrequency: 'lively' }]);
+    expect(kernel.getStatus().muted).toBe(false);
+    expect(pet.world?.prefs.skillFrequency).toBe('lively');
+    // 小窗里又改了：听后改的
+    const send = push as ((s: VisitorSettings) => void) | null;
+    send?.({ muted: true, skillFrequency: 'off', domEffects: 'overlay-only', skillNameBubble: true });
+    expect(kernel.getStatus()).toMatchObject({ muted: true, domEffects: 'overlay-only' });
+    expect(rt.sandbox().policy).toBe('overlay-only');
+    expect(pet.world?.prefs).toMatchObject({ skillFrequency: 'off', skillNameBubble: true });
+    expect(await rt.storages.get('pawge')?.getItem('visitor-prefs')).toBeNull();
+    // 收紧过以后，菜单里照样能放宽回来
+    stage.requestMenu('slot-1', 0, 0);
+    stage.selectMenu(['settings', 'effects', 'effects:full']);
+    expect(rt.sandbox().policy).toBe('full');
+    await kernel.unmount();
+    expect(push).toBeNull();
+  });
+
   it('睡觉 / 叫醒交给宠物；隐藏回滚租约并隐藏舞台', async () => {
     const pet = new ProbePet(h.log);
     await h.kernel.addPet(pet);
@@ -1201,8 +1247,10 @@ describe('应用型页面（蓝图 4.4）', () => {
     p.snapshot = { ...p.snapshot, signals: { ...p.snapshot.signals, appLike: true } };
     h.frames(60);
     expect(h.rt.stage().veils.get('slot-1') ?? 1).toBe(1);
+    expect(h.kernel.getStatus().appHidden).toBe(false);
     h.frames(90);
     expect(h.rt.stage().veils.get('slot-1')).toBe(0);
+    expect(h.kernel.getStatus()).toMatchObject({ appHidden: true, visible: true });
     expect(h.rt.sandbox().restricted.has('slot-1')).toBe(true);
     const frozen = pet.updates;
     h.frames(10);
@@ -1210,6 +1258,7 @@ describe('应用型页面（蓝图 4.4）', () => {
     p.snapshot = { ...p.snapshot, signals: { ...p.snapshot.signals, appLike: false } };
     h.frames(150);
     expect(h.rt.stage().veils.get('slot-1')).toBe(1);
+    expect(h.kernel.getStatus().appHidden).toBe(false);
     expect(pet.updates).toBeGreaterThan(frozen);
     await h.kernel.unmount();
   });

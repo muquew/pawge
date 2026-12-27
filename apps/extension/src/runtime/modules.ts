@@ -1,6 +1,7 @@
 /**
- * 扩展组装根（蓝图 1.5、6.1、6.2 第 2 条、7.6）：在官方默认底座之上替换三处——
- * 存储后端换成扩展自己的 storage.local，漫游换成后台调度的跨站后端，舞台以“扩展”身份挂载（站长舞台出现时让位）。
+ * 扩展组装根（蓝图 1.5、6.1、6.2 第 2 条、7.6）：在官方默认底座之上替换四处——
+ * 存储后端换成扩展自己的 storage.local，漫游换成后台调度的跨站后端，舞台以“扩展”身份挂载（站长舞台出现时让位），
+ * 访客的设置和小窗共用一份。
  * 其余（感知、DOM 沙箱、音频、默认外观）与站长 SDK 完全相同。
  */
 import type { PawgeRuntimeModules, RoamingHandoffBundle, StageController } from '@pawge/contracts';
@@ -18,6 +19,8 @@ export interface ExtensionModulesOptions {
   readonly primary: boolean;
   /** 随主权一起到达的交接包：经 sessionRelay.take 在宠物加载完后入场 */
   readonly enterBundle: RoamingHandoffBundle | null;
+  /** 和小窗共用的那份设置 */
+  readonly visitorSettings?: PawgeRuntimeModules['visitorSettings'];
   readonly window?: Window | undefined;
 }
 
@@ -58,6 +61,7 @@ export function createExtensionModules(opts: ExtensionModulesOptions): Extension
         return b ?? takeSessionRelay();
       },
     },
+    visitorSettings: opts.visitorSettings,
     presence: () => presence,
     stage: () => stage,
   };

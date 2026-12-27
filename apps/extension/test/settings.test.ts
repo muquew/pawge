@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, hostMatches, normalizeHost, ruleFor, sanitizeSettings, siteVerdict, withRule } from '../src/shared/settings.js';
+import { DEFAULT_SETTINGS, hostMatches, normalizeHost, ownRule, ruleFor, sanitizeSettings, sessionOffFor, siteVerdict, withRule, withVisitorChange } from '../src/shared/settings.js';
 
 const page = { host: 'docs.example.com', topFrame: true, metaOff: false, sessionOff: [] as string[] };
 
@@ -40,10 +40,32 @@ describe('扩展设置与按站点规则（蓝图 7.7 第 4、5 条）', () => {
     expect(s.siteRules.map((r) => r.host)).toEqual(['docs.example.com']);
   });
 
+  it('上一级域名关着时，在子域名上打开真的打得开：什么都没设的那条也要留着', () => {
+    const parent = withRule(DEFAULT_SETTINGS, { ...ownRule(DEFAULT_SETTINGS, 'example.com'), off: true });
+    expect(siteVerdict(parent, page).enabled).toBe(false);
+    const s = withRule(parent, { ...ownRule(parent, 'docs.example.com'), off: false });
+    expect(siteVerdict(s, page).enabled).toBe(true);
+    expect(siteVerdict(s, { ...page, host: 'example.com' }).enabled).toBe(false);
+  });
+
+  it('“关到退出浏览器为止”连子域名一起算', () => {
+    expect(sessionOffFor(['example.com'], 'docs.example.com')).toBe(true);
+    expect(sessionOffFor(['docs.example.com'], 'example.com')).toBe(false);
+  });
+
+  it('菜单或小窗里改设置：只动改过的几项；本站单独静音过的，说要出声就一起解开', () => {
+    const s = withRule({ ...DEFAULT_SETTINGS, muted: true, skillFrequency: 'rare' }, { ...ownRule(DEFAULT_SETTINGS, 'example.com'), muted: true, reduced: true });
+    expect(withVisitorChange(s, 'docs.example.com', { skillFrequency: 'lively' })).toEqual({ ...s, skillFrequency: 'lively' });
+    const loud = withVisitorChange(s, 'docs.example.com', { muted: false });
+    expect(siteVerdict(loud, page)).toMatchObject({ muted: false, domEffects: 'overlay-only' });
+    expect(siteVerdict(loud, { ...page, host: 'example.com' }).muted).toBe(true);
+    expect(withVisitorChange(s, null, { muted: false }).siteRules).toEqual(s.siteRules);
+  });
+
   it('站点 meta、用户规则与仅本次关闭同时生效，取更保守者', () => {
     const s = withRule({ ...DEFAULT_SETTINGS, muted: false, domEffects: 'composite-only' }, { host: 'example.com', off: false, reduced: true, muted: true, allowAppPages: true });
     const v = siteVerdict(s, page);
-    expect(v).toMatchObject({ enabled: true, muted: true, domEffects: 'overlay-only', appPages: 'normal' });
+    expect(v).toMatchObject({ enabled: true, muted: true, domEffects: 'overlay-only', effectsCap: 'overlay-only', appPages: 'normal' });
     // 全局更严格时不放宽
     expect(siteVerdict({ ...s, domEffects: 'off' }, page).domEffects).toBe('off');
     expect(siteVerdict(s, { ...page, metaOff: true })).toMatchObject({ enabled: false, reason: 'meta-off' });

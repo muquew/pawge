@@ -149,6 +149,7 @@ export interface PawgeRuntimeModules {
   };
   createPresence(mode: 'roaming' | 'independent'): PresenceAdapter | null; // independent 时返回 null
   readonly sessionRelay?: { write(bundle: RoamingHandoffBundle): boolean; take(): RoamingHandoffBundle | null } | undefined; // 同标签页整页跳转接力（第 6.2 节），可选
+  readonly visitorSettings?: { load(): Promise<VisitorSettings>; save(change: VisitorSettings): Promise<void>; subscribe(onChange: (settings: VisitorSettings) => void): () => void } | undefined; // 访客的设置归谁管：缺省由内核自己存；扩展的小窗和宠物菜单共用一份（第 7.7 节），可选
   createAudio(): {
     busFor(slotId: string): AudioBus;
     setSignals(s: { readonly muted: boolean; readonly pageVisible: boolean; readonly reducedMotion: boolean; readonly mediaPlaying: boolean }): void;
@@ -1721,6 +1722,7 @@ export interface PawgeInstance {
     readonly mounted: boolean;
     readonly paused: boolean;
     readonly visible: boolean;
+    readonly appHidden: boolean; // 应用型页面上按 appPages: 'hide' 藏起来了（第 4.4 节）
     readonly muted: boolean;
     readonly domEffects: DomEffectsPolicy;
     readonly presencePrimary: boolean;
@@ -1761,6 +1763,8 @@ export interface PawgeInstance {
 2. **按需加载**：每个标签页只注入一个极小的引导脚本（握手、站点规则判断、接收漫游主权）；完整运行时只在该标签页取得主权时，经 `import(runtime.getURL(...))` 动态加载（资源声明为 `web_accessible_resources` 并启用 `use_dynamic_url`，避免被网页用于探测扩展）。十个标签页里只有一个承担完整运行时的内存与 CPU。
 3. **跨浏览器**：同一份代码构建 Chromium（后台为 Service Worker）、Firefox（后台为事件页 `background.scripts`）与 Safari（Web Extension 包装）三个目标；`ExtensionRuntimePresenceAdapter` 只依赖三者共有的 `runtime.Port` 与 `storage.local`。
 4. **Popup 控制台**：宠物选择与美术方案切换、静音、活跃度、效果深度、本站关闭 / 仅本次关闭、记忆导出 / 导入 / 清零、诊断面板（与 `getDiagnostics()` 同源）。
+   - **主次**：一直露在外面的只有四样：宠物此刻在不在（藏着就说藏着，不说“正在这一页”）、选宠物、至多一个此刻能做的主按钮、宠物去哪儿（本站开关；“在所有网站出现”没打开时也在这里）。其余一律收进“更多设置”，默认折着；折着时整个小窗不高过浏览器给的 600px，不用滚。
+   - **同一份设置**：静音、活跃度、效果深度、技能名在宠物菜单与 Popup 里是同一份（经 `PawgeRuntimeModules.visitorSettings`，第 1.5 节），谁后改听谁的，两边随时一致。
 5. **按站点规则**：用户可按域名关闭、降低效果深度或静音；站点 `<meta name="pawge" content="off">` 与用户规则同时生效，取更保守者。站点规则是用户自己写下的设置，单独存放在扩展的设置区，只含用户主动添加的主机名，从不自动记录浏览过的站点，也不进入宠物记忆（第 11.3 节）。
 
 ### 7.8 宠物的分发、加载与兼容

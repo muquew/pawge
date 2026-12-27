@@ -19,7 +19,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
 const stage = path.join(dist, '.build');
 const e2e = process.argv.includes('--e2e');
-export const E2E_HOSTS = ['http://127.0.0.1/*', 'http://localhost/*'];
+export const E2E_HOSTS = ['http://127.0.0.1/*', 'http://localhost/*', 'http://sub.localhost/*'];
 
 /** @type {import('vite').InlineConfig} */
 const shared = {

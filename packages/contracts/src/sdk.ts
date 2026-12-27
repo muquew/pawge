@@ -111,6 +111,8 @@ export interface PawgeInstance {
     readonly mounted: boolean;
     readonly paused: boolean;
     readonly visible: boolean;
+    /** 应用型页面上按 `appPages: 'hide'` 藏起来了（第 4.4 节） */
+    readonly appHidden: boolean;
     readonly muted: boolean;
     readonly domEffects: DomEffectsPolicy;
     readonly presencePrimary: boolean;

@@ -30,7 +30,7 @@ for (const [lang, locale] of /** @type {const} */ ([['zh', 'zh-CN'], ['en', 'en-
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
     const page = await context.newPage();
     await page.goto(`chrome-extension://${new URL(worker.url()).host}/popup/popup.html`);
-    await page.locator('[data-key="summon"]').waitFor();
+    await page.locator('[data-key="action"]').waitFor();
     await page.waitForTimeout(800);
     const height = Math.ceil((await page.locator('body').boundingBox())?.height ?? 0);
     await page.screenshot({ path: join(site, `public/images/extension-popup-${lang}-${colorScheme}.png`), clip: { x: 0, y: 0, width: 348, height } });

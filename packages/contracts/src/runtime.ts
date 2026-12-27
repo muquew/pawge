@@ -3,9 +3,18 @@ import type { DiagnosticEntry } from './primitives.js';
 import type { ElementRegistrar, ElementResolver, LeaseGeometryView, PerceptionController } from './perception.js';
 import type { AudioBus } from './pet.js';
 import type { PresenceAdapter, RoamingHandoffBundle } from './presence.js';
-import type { DomSandboxController } from './sandbox.js';
+import type { DomEffectsPolicy, DomSandboxController } from './sandbox.js';
+import type { SkillFrequency } from './skills.js';
 import type { StageChromeProvider, StageController, StageHooks } from './stage.js';
 import type { ScopedStorage, StorageBackend } from './storage.js';
+
+/** 访客自己的设置（蓝图 5.8 第四部分）；没设过的项沿用站长默认 */
+export interface VisitorSettings {
+  readonly skillFrequency?: SkillFrequency | undefined;
+  readonly domEffects?: DomEffectsPolicy | undefined;
+  readonly muted?: boolean | undefined;
+  readonly skillNameBubble?: boolean | undefined;
+}
 
 /** 组装根注入给 core 的底座实现；core 只认这些接口，不 import 任何实现包 */
 export interface PawgeRuntimeModules {
@@ -28,6 +37,15 @@ export interface PawgeRuntimeModules {
   readonly sessionRelay?: {
     write(bundle: RoamingHandoffBundle): boolean;
     take(): RoamingHandoffBundle | null;
+  } | undefined;
+  /**
+   * 访客的设置归谁管。缺省时内核自己存一份：访客只在宠物菜单里改。扩展的小窗也能改同一组设置，由扩展组装根提供这一项，
+   * 菜单和小窗改的就是同一份：菜单里改了哪几项经 save 写出去，别处改了经 subscribe 送进来（每次都是完整的一份）。
+   */
+  readonly visitorSettings?: {
+    load(): Promise<VisitorSettings>;
+    save(change: VisitorSettings): Promise<void>;
+    subscribe(onChange: (settings: VisitorSettings) => void): () => void;
   } | undefined;
   createAudio(): {
     busFor(slotId: string): AudioBus;

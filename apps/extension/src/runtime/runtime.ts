@@ -11,12 +11,15 @@ import type { PageStatus, TabCommand } from '../shared/protocol.js';
 import type { ExtensionSettings, SiteVerdict } from '../shared/settings.js';
 import { createExtensionModules, type ExtensionModules } from './modules.js';
 import type { PresenceLink } from './presence.js';
+import { SharedVisitorSettings } from './visitor-settings.js';
 
 /** 失去主权后多久卸载运行时 */
 export const IDLE_UNLOAD_MS = 60_000;
 
 export interface RuntimeContext {
   readonly storageArea: ExtStorageArea;
+  /** 本页主机名：菜单里改设置时，要看本站另有没有规则 */
+  readonly host: string;
   readonly link: PresenceLink;
   /** 站长舞台请扩展让位：引导脚本据此在本页静默让位 */
   readonly onEvicted: () => void;
@@ -29,17 +32,16 @@ export interface RuntimeController {
   revoke(): void;
   transferOut(edge: 'left' | 'right'): Promise<RoamingHandoffBundle | null>;
   apply(settings: ExtensionSettings, verdict: SiteVerdict): Promise<void>;
-  status(): Pick<PageStatus, 'muted' | 'domEffects' | 'slots'> & { readonly mounted: boolean; readonly primary: boolean };
+  status(): Pick<PageStatus, 'muted' | 'domEffects' | 'slots'> & { readonly mounted: boolean; readonly primary: boolean; readonly hiddenBy: 'visitor' | 'app-page' | null };
   command(cmd: TabCommand): Promise<{ readonly ok: boolean; readonly data: unknown }>;
   stop(): Promise<void>;
 }
 
+/** 访客自己的设置（静音、活跃度、效果深度）不走这里，走 SharedVisitorSettings；这里只给本站的上限 */
 function optionsFor(settings: ExtensionSettings, verdict: SiteVerdict): PawgeOptions {
   return {
     pets: settings.pets.map((n) => OFFICIAL_PETS[n]),
-    muted: verdict.muted,
-    domEffects: verdict.domEffects,
-    skillFrequency: settings.skillFrequency,
+    domEffects: verdict.effectsCap,
     appPages: verdict.appPages,
     presenceMode: 'roaming',
     storage: 'auto',
@@ -57,6 +59,7 @@ class ExtensionRuntime implements RuntimeController {
   readonly #ctx: RuntimeContext;
   #instance: PawgeSdkInstance | null = null;
   #modules: ExtensionModules | null = null;
+  #visitor: SharedVisitorSettings | null = null;
   #structure = '';
   #primary = false;
   #idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -119,20 +122,20 @@ class ExtensionRuntime implements RuntimeController {
         await this.#start(settings, verdict, null);
         return;
       }
-      inst.setMuted(verdict.muted);
-      inst.setDomEffects(verdict.domEffects);
-      inst.setSkillFrequency(settings.skillFrequency);
+      inst.setDomEffects(verdict.effectsCap);
+      this.#visitor?.update(settings, verdict);
       await this.#applyVariants(inst, settings);
     });
   }
 
   status(): ReturnType<RuntimeController['status']> {
     const inst = this.#instance;
-    if (!inst) return { mounted: false, primary: this.#primary, muted: null, domEffects: null, slots: [] };
+    if (!inst) return { mounted: false, primary: this.#primary, hiddenBy: null, muted: null, domEffects: null, slots: [] };
     const s = inst.getStatus();
     return {
       mounted: s.mounted,
       primary: this.#primary,
+      hiddenBy: !s.visible ? 'visitor' : s.appHidden ? 'app-page' : null,
       muted: s.muted,
       domEffects: s.domEffects,
       slots: s.slots.map((x) => ({ slotId: x.slotId, petId: x.petId, variant: x.variant, variants: x.variants })),
@@ -154,6 +157,9 @@ class ExtensionRuntime implements RuntimeController {
       case 'clear':
         await inst.clearMemory(cmd.petId ?? undefined);
         return { ok: true, data: null };
+      case 'show':
+        inst.setVisible(true);
+        return { ok: true, data: null };
     }
   }
 
@@ -169,9 +175,11 @@ class ExtensionRuntime implements RuntimeController {
   }
 
   async #start(settings: ExtensionSettings, verdict: SiteVerdict, bundle: RoamingHandoffBundle | null): Promise<void> {
-    const modules = createExtensionModules({ storageArea: this.#ctx.storageArea, link: this.#ctx.link, primary: this.#primary, enterBundle: bundle });
+    const visitor = new SharedVisitorSettings(this.#ctx.storageArea, this.#ctx.host, settings, verdict);
+    const modules = createExtensionModules({ storageArea: this.#ctx.storageArea, link: this.#ctx.link, primary: this.#primary, enterBundle: bundle, visitorSettings: visitor });
     const inst = createPawgeWith(modules, optionsFor(settings, verdict), readHostEnv());
     this.#modules = modules;
+    this.#visitor = visitor;
     this.#instance = inst;
     this.#structure = structureKey(settings, verdict);
     this.#listenEvict(modules);
@@ -186,6 +194,7 @@ class ExtensionRuntime implements RuntimeController {
       // 页面上已有站长舞台（在引导脚本握手之后才出现）：本页让位
       this.#instance = null;
       this.#modules = null;
+      this.#visitor = null;
       this.#ac?.abort();
       this.#primary = false;
       this.#ctx.onEvicted();
@@ -235,6 +244,7 @@ class ExtensionRuntime implements RuntimeController {
     const inst = this.#instance;
     this.#instance = null;
     this.#modules = null;
+    this.#visitor = null;
     this.#ac?.abort();
     this.#ac = null;
     if (inst) await inst.unmount();

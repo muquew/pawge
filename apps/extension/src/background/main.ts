@@ -5,7 +5,7 @@
 import type { ExtApi, ExtPort } from '../shared/ext-api.js';
 import { extApi } from '../shared/ext-api.js';
 import { PORT_NAME, parseContentMessage, parsePopupRequest, type BackgroundMessage, type Edge, type PopupRequest, type TabStatusReply } from '../shared/protocol.js';
-import { normalizeHost, SESSION_OFF_KEY } from '../shared/settings.js';
+import { hostMatches, normalizeHost, SESSION_OFF_KEY } from '../shared/settings.js';
 import { PresenceCoordinator } from './coordinator.js';
 import { injectBoot, syncBootRegistration } from './registration.js';
 import { CommandRouter } from './router.js';
@@ -120,7 +120,7 @@ export function startBackground(api: ExtApi): void {
         const host = normalizeHost(req.host);
         if (host === null) return { ok: false };
         await sessionReady;
-        sessionOff = req.off ? [...new Set([...sessionOff, host])] : sessionOff.filter((h) => h !== host);
+        sessionOff = req.off ? [...new Set([...sessionOff, host])] : sessionOff.filter((h) => !hostMatches(host, h));
         await sessionArea?.set({ [SESSION_OFF_KEY]: sessionOff }).catch(() => undefined);
         broadcast({ t: 'welcome', sessionOff });
         return { ok: true };

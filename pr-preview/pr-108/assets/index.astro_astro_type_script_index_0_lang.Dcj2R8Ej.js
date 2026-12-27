@@ -1,0 +1,1 @@
+import{t as e}from"./lang-redirect.C4T-U34-.js";e();

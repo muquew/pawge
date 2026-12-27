@@ -1176,17 +1176,23 @@ export class MotionLocomotion implements LocomotionAdapter {
       return;
     }
     const top = findPlatform(this.#snap, den.id);
-    const roomy = top !== null && segmentAt(top, s.x, 1) >= 0;
     const body = this.#peekBody();
-    // 卡片的上沿滚出了画面，站起来也看不见了：不接着躲
-    if (s.y < vp.visible.y || s.y - body.tall > vp.visible.y + vp.visible.height) {
+    const pane = (top && clipOf(this.#page, top)?.y) ?? -Infinity;
+    // 上沿都快贴着内层滚动区的上边了：站起来整个身子都露在区外面，也算站不下
+    const roomy = top !== null && segmentAt(top, s.x, 1) >= 0 && s.y - pane >= body.show / 2;
+    const vis = vp.visible;
+    const bottom = vis.y + vis.height;
+    // 卡片的上沿滚出了画面（放大网页以后，也可能是画面挪到了旁边），站起来也看不见了：不接着躲
+    if (s.y < vis.y || s.y - body.tall > bottom || s.x + body.half < vis.x || s.x - body.half > vis.x + vis.width) {
       this.#den = null;
       this.#clearPeek();
-      if (!roomy) this.#waitOffscreen(vp.visible, s.y < vp.visible.y);
+      if (!roomy) this.#waitOffscreen(vis, s.y < vis.y);
       return;
     }
+    // 站起来还看得见，露出来的那点头却看不见了：不蹲在画面外面看
+    if (this.#peek !== null && (s.y - body.show >= bottom || s.x < vis.x || s.x > vis.x + vis.width)) this.#clearPeek();
     // 探出来的头被页头、内层滚动区的上边挡掉了一半：页面滚过去了，不看了
-    const lid = Math.max(this.#frontBottom(s.x) ?? -Infinity, (top && clipOf(this.#page, top)?.y) ?? -Infinity);
+    const lid = Math.max(this.#frontBottom(s.x) ?? -Infinity, pane);
     if (this.#peek !== null && lid > s.y - body.show / 2) this.#clearPeek();
     // 头那儿又冒出一行字来：不挡着，不看了
     den.look += FIXED_DT;
@@ -1197,7 +1203,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const peeking = this.#peek === den.id;
     den.t += FIXED_DT;
     const hiding = den.t < DEN_SINK_SEC + DEN_HIDE_SEC;
-    const goal = peeking ? (hiding ? 1 : clamp((this.#peekOver?.sink ?? 1) / this.#paintBox.above, 0, 1)) : roomy ? 0 : 1;
+    const goal = peeking ? (hiding ? 1 : this.#peekSunk()) : roomy ? 0 : 1;
     const step = FIXED_DT / (peeking && !hiding ? DEN_RISE_SEC : DEN_SINK_SEC);
     den.sunk = den.sunk < goal ? Math.min(goal, den.sunk + step) : Math.max(goal, den.sunk - step);
     if (peeking || den.sunk !== goal) return;
@@ -1260,6 +1266,11 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#path = [];
     this.#anchorRect = null;
     this.#waitOffscreen(vp.visible, perch.y < clip.y);
+  }
+
+  /** 探着头的时候身子沉下去几成（den.sunk） */
+  #peekSunk(): number {
+    return clamp((this.#peekOver?.sink ?? 1) / this.#paintBox.above, 0, 1);
   }
 
   /** 蹲下去以后，画出来的脚比卡片上沿低多少 */
@@ -1870,6 +1881,15 @@ export class MotionLocomotion implements LocomotionAdapter {
         // 台面还在脚下，只是这一刻没量出能站的那截（窗口刚改了大小、边还没重新核对）：站着等一下，不凭空掉下去
         if (anchor && this.#reflowing(anchor, s.x)) {
           s.y = anchor.rect.y;
+          s.vx = 0;
+          return;
+        }
+        // 躲在卡片后面，上沿这一截让弹出来的东西盖住了：卡片还在，身子就还在它后面。缩回去，再从后面出来，不一下子冒到卡片前面往下掉
+        const card = this.#den && s.anchor === this.#den.id ? findPlatform(this.#page, s.anchor) : null;
+        if (card) {
+          if (!anchor) this.#carry(card);
+          this.#clearPeek();
+          s.y = card.rect.y;
           s.vx = 0;
           return;
         }
@@ -4191,11 +4211,16 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   // ───────────── 输出 ─────────────
 
-  /** 卡片上沿以上的那一块：蹲在后面的身子只在这里面看得见、点得着，挡在卡片后面的那截不接卡片上的点击。卡片在内层滚动区里的，头也不伸到区外 */
+  /**
+   * 卡片上沿以上的那一块：蹲在后面的身子只在这里面看得见、点得着，挡在卡片后面的那截不接卡片上的点击。卡片在内层滚动区里的，
+   * 探着的头也不伸到区外；站在上沿上的身子本来就伸得出去，所以蹲下去、站起来的路上一点点收回来、放出去，不把头切平一截
+   */
   #overEdge(x: number, top: number, card: Platform | null): Rect2D {
     const r = this.#heightPx * this.#scale * 3;
     const pane = card && clipOf(this.#page, card);
-    const y0 = Math.max(top - r, pane?.y ?? -Infinity);
+    const up = 1 - (this.#den?.sunk ?? 0) / (this.#peekSunk() || 1);
+    const out = pane ? Math.max(0, this.#peekBody().tall - (top - pane.y)) * Math.max(0, up) : 0;
+    const y0 = Math.max(top - r, pane ? pane.y - out : -Infinity);
     const y1 = Math.min(top + 1, pane ? pane.y + pane.height : Infinity);
     return { x: x - r, y: y0, width: r * 2, height: Math.max(0, y1 - y0) };
   }
@@ -4230,6 +4255,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       lying: this.#bed !== null,
       disturbed: this.#disturbed,
       bodyClip: bed && this.#page ? bed.window(this.#page, this.#heightPx * this.#scale * this.#paintBox.above, this.#heightPx * this.#scale * this.#paintBox.halfWidth) : this.#den && !this.#den.leap ? this.#overEdge(b.x, top, anchorPlat) : null,
+      scale: this.#scale,
       holding: this.#holding ? (this.#nav?.kind === 'platform' ? this.#nav.id : (this.#flight?.targetId ?? b.anchor)) : null,
     };
   }

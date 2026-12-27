@@ -78,6 +78,8 @@ export class ReaderWatch implements ReaderState {
       this.#downPx = 0;
     }
     this.#epoch = snap.routeEpoch;
+    // nobody was reading while the tab was hidden
+    if (this.returnedAt === now) this.#ends.clear();
     if (sig.idleMs < this.#lastIdle - 50) this.inputRuns++;
     this.#lastIdle = sig.idleMs;
     if (sig.msSinceScroll < this.#lastSince - 30 && this.#lastSince >= RUN_BREAK_MS) {
@@ -104,8 +106,7 @@ export class ReaderWatch implements ReaderState {
   sectionsRead(snap: PageSnapshot): Platform[] {
     if (this.#downPx < READ_SCROLL_MIN_PX) return [];
     const { top: vy = 0, bottom: vh = snap.viewport.height } = snap.viewport;
-    // a rule between two sections is a text block too, too thin for any words
-    const texts = snap.platforms.filter((p) => p.semantic === 'text' && p.rect.height >= THINNEST_LINE_PX);
+    const texts = snap.platforms.filter(isWritten);
     const headings = snap.platforms.filter((p) => p.semantic === 'heading');
     const inColumn = (a: Platform, b: Platform): boolean => a.rect.x < b.rect.x + b.rect.width && a.rect.x + a.rect.width > b.rect.x;
     const bottom = (p: Platform): number => p.rect.y + p.rect.height;
@@ -154,6 +155,28 @@ export class ReaderWatch implements ReaderState {
   }
 }
 
+/**
+ * A block with words of its own. A rule between two sections is a text block too, too thin for any words; and so is the
+ * card, tinted band or callout box a whole section sits in, whose words are in the blocks inside it.
+ */
+export function isWritten(p: Platform): boolean {
+  return p.semantic === 'text' && p.rect.height >= THINNEST_LINE_PX && (p.framed !== true || p.lines !== undefined);
+}
+
+/**
+ * The last block of words of a section that ends on screen, read or not: right above the lowest heading that has come up,
+ * or the lowest one in the upper two thirds of the window. For someone who asks for a seal without saying where.
+ */
+export function sectionEnd(snap: PageSnapshot, filter: (p: Platform) => boolean = () => true): Platform | null {
+  const { top: vy = 0, bottom: vh = snap.viewport.height } = snap.viewport;
+  const inColumn = (a: Platform, b: Platform): boolean => a.rect.x < b.rect.x + b.rect.width && a.rect.x + a.rect.width > b.rect.x;
+  const bottom = (p: Platform): number => p.rect.y + p.rect.height;
+  const headings = snap.platforms.filter((p) => p.semantic === 'heading' && p.rect.y > vy && p.rect.y < vh);
+  const shown = snap.platforms.filter((p) => isWritten(p) && p.rect.y >= vy && bottom(p) <= vh).sort((a, b) => bottom(b) - bottom(a));
+  const ends = headings.flatMap((h) => shown.find((p) => inColumn(p, h) && bottom(p) <= h.rect.y + 1) ?? []).sort((a, b) => bottom(b) - bottom(a));
+  return ends.find(filter) ?? shown.find((p) => bottom(p) <= vy + (vh - vy) * 0.67 && filter(p)) ?? null;
+}
+
 /** About how many lines of text a block has, from the height of its last line. */
 function lineCount(p: Platform): number {
   const last = p.lines?.at(-1)?.height ?? LINE_PX;
@@ -167,9 +190,10 @@ export function readingSpot(snap: PageSnapshot, filter: (p: Platform) => boolean
   let best: Platform | null = null;
   let bestD = Infinity;
   for (const p of snap.platforms) {
-    if (!filter(p) || p.rect.y + p.rect.height < vy || p.rect.y > vh) continue;
+    if (p.rect.y + p.rect.height < vy || p.rect.y > vh) continue;
     const d = p.rect.y <= mid && p.rect.y + p.rect.height >= mid ? 0 : Math.min(Math.abs(p.rect.y - mid), Math.abs(p.rect.y + p.rect.height - mid));
-    if (d < bestD) {
+    // asked last: it may take some working out
+    if (d < bestD && filter(p)) {
       bestD = d;
       best = p;
     }

@@ -76,7 +76,48 @@ describe('普通网页上的卡片', () => {
     });
   }, 60_000);
 
-  it.each(['camouflage', 'cursor-catch', 'tail-hang'])('躲着的时候点名演 %s：先从卡片后面出来，站好了才开演，不边演边从后面冒出来', async (skillId) => {
+  /** Runs until it is in the air on its way behind a card */
+  async function leaping(st: SimStage): Promise<SimStage['pets'][number]> {
+    const pet = st.pets[0];
+    if (!pet) throw new Error('no pet');
+    for (let i = 0; i < 30 * 400 && !(pet.now().intent === 'peek' && pet.now().stance === 'airborne'); i++) await st.run(1 / 30);
+    expect(pet.now().stance, '前提：正往卡片后面跳').toBe('airborne');
+    return pet;
+  }
+
+  it('藏在卡片后面、正往后面跳的时候：卡片上那一块的点击、右键都归网页', async () => {
+    for (const enter of [leaping, hidden]) {
+      await withSeededRandom(2, async () => {
+        const st = await createSimStage({ page: feed(false), pets: [createChameleon] });
+        try {
+          const pet = await enter(st);
+          let behind = 0;
+          for (let i = 0; i < 40; i++) {
+            const { x, y } = pet.now();
+            if (pet.pet.isBehindAt?.(x, y - 4) === true) {
+              behind++;
+              expect(pet.pet.hitTest(x, y - 4)).toBe(false);
+              expect(pet.fw.snapshot.occluders.some((o) => x > o.rect.x && x < o.rect.x + o.rect.width && y - 4 > o.rect.y && y - 4 < o.rect.y + o.rect.height)).toBe(true);
+            }
+            await st.run(1 / 30);
+          }
+          expect(behind).toBeGreaterThan(5);
+          expect(pet.pet.isBehindAt?.(10, 10)).toBe(false);
+        } finally {
+          st.dispose();
+        }
+      });
+    }
+  }, 60_000);
+
+  it.each([
+    ['camouflage', '躲着的时候'],
+    ['cursor-catch', '躲着的时候'],
+    ['tail-hang', '躲着的时候'],
+    ['camouflage', '正往后面跳的时候'],
+    ['cursor-catch', '正往后面跳的时候'],
+    ['tail-hang', '正往后面跳的时候'],
+  ])('点名演 %s（%s）：先从卡片后面出来，站好了才开演，不边演边从后面冒出来', async (skillId, when) => {
     // a line of words over each card: room for a head, not for all of it, so it has to leap out
     for (const words of [false, true]) {
       await withSeededRandom(2, async () => {
@@ -89,7 +130,7 @@ describe('普通网页上的卡片', () => {
         }
         const st = await createSimStage({ page: new SimPage({ width: 1440, height: 900, blocks }), pets: [createChameleon] });
         try {
-          const pet = await hidden(st);
+          const pet = await (when === '躲着的时候' ? hidden : leaping)(st);
           const { t } = pet.now();
           if (!pet.command({ type: 'castSkill', skillId, origin: 'user' })) return;
           await st.run(12);
@@ -98,7 +139,8 @@ describe('普通网页上的卡片', () => {
           expect(from, '没演').toBeGreaterThan(0);
           for (const f of pet.frames.slice(from, from + 15)) {
             expect(f.stance).toBe('grounded');
-            expect(Math.abs(f.y - (f.ground?.y ?? Infinity))).toBeLessThan(2);
+            // no ground recorded: on the window's bottom edge
+            expect(Math.abs(f.y - (f.ground?.y ?? 900))).toBeLessThan(2);
             expect(f.x).toBeCloseTo(pet.frames[from]?.x ?? NaN, 0);
           }
         } finally {

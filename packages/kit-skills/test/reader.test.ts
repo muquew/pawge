@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PageSnapshot } from '@pawge/contracts';
 import { createSnapshot, entityId, platform } from '@pawge/testkit';
-import { READER_AWAY_GAP_MS, ReaderWatch, readingSpot } from '../src/index.js';
+import { READER_AWAY_GAP_MS, ReaderWatch, readingSpot, sectionEnd } from '../src/index.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
@@ -119,6 +119,42 @@ describe('ReaderWatch', () => {
     expect(watch.sectionsRead(snap).map((p) => p.id)).toEqual([entityId('p')]);
   });
 
+  it.each([
+    ['a card around each section', { y: -60, height: 250 }],
+    ['a shaded callout at its end', { y: 100, height: 80 }],
+  ])('%s: the last thing read is the words in it, not the box', (_what, box) => {
+    const watch = new ReaderWatch();
+    let snap = createSnapshot();
+    for (let i = 0; i < 300; i++) {
+      const y = 400 - Math.min(i, 20) * 10;
+      snap = createSnapshot({
+        platforms: [
+          platform('h0', { x: 120, y: y - 40, width: 300, height: 30 }, { semantic: 'heading' }),
+          platform('box', { x: 100, y: y + box.y, width: 640, height: box.height }, { semantic: 'text', framed: true }),
+          platform('p', { x: 120, y, width: 600, height: 168 }, { semantic: 'text', framed: false, lines: [{ x: 120, y, width: 600, height: 24 }, { x: 120, y: y + 144, width: 300, height: 24 }] }),
+          platform('h1', { x: 120, y: y + 220, width: 300, height: 30 }, { semantic: 'heading' }),
+        ],
+        frameId: i,
+        timestamp: i * 33,
+      });
+      watch.observe(snap);
+    }
+    expect(watch.sectionsRead(snap).map((p) => p.id)).toEqual([entityId('p')]);
+    expect(sectionEnd(snap)?.id).toBe(entityId('p'));
+  });
+
+  it('time with the tab hidden is not reading: back again, the end of a section has to stay on screen a while more', () => {
+    const r = new Reader();
+    r.rest(100);
+    r.scrollBy(300, 1000);
+    r.rest(1000);
+    r.t += READER_AWAY_GAP_MS + 1000;
+    r.rest(66);
+    expect(r.watch.sectionsRead(r.snap())).toEqual([]);
+    r.rest(4000);
+    expect(r.watch.sectionsRead(r.snap()).map((p) => p.id)).toEqual([entityId('p0b')]);
+  });
+
   it('a list of links with a line or two under each heading has no sections to read through', () => {
     const watch = new ReaderWatch();
     let snap = createSnapshot();
@@ -209,5 +245,15 @@ describe('readingSpot', () => {
     const snap = createSnapshot({ platforms: article(0) }); // p0b covers 520–720, p0a 280–480; middle = 360
     expect(readingSpot(snap, (p) => p.semantic === 'text')?.id).toBe(entityId('p0a'));
     expect(readingSpot(snap, (p) => p.semantic === 'heading')?.id).toBe(entityId('h0'));
+  });
+});
+
+describe('sectionEnd', () => {
+  it('the last words above the lowest heading on screen, read or not; none there: the lowest in the upper two thirds', () => {
+    // h0 at 200, its second paragraph ends at 720; h1 at 800 is off the bottom edge
+    expect(sectionEnd(createSnapshot({ platforms: article(0) }))?.id).toBe(entityId('p0a'));
+    expect(sectionEnd(createSnapshot({ platforms: article(100) }))?.id).toBe(entityId('p0b'));
+    // turned down: the next one up
+    expect(sectionEnd(createSnapshot({ platforms: article(100) }), (p) => p.id !== entityId('p0b'))?.id).toBe(entityId('p0a'));
   });
 });

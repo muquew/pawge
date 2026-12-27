@@ -125,9 +125,9 @@ interface Run {
   landing: boolean;
 }
 
-/** 蹲在卡片后面，只有上沿以上的那截看得见（MotionLocomotionOptions.peekOver） */
+/** 蹲在卡片后面，只有上沿以上的那截看得见（MotionLocomotionOptions.peekOver），或者正往那儿跳：落了地就藏进去了 */
 function tuckedAway(loco: LocomotionSnapshot): boolean {
-  return loco.peekOccluderId !== null && (loco.bodyClip ?? null) !== null;
+  return loco.peekOccluderId !== null && ((loco.bodyClip ?? null) !== null || loco.stance === 'airborne');
 }
 
 interface Pending {

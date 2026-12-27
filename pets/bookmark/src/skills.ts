@@ -10,7 +10,7 @@
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, Rect2D, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
 import { withHeadroom, wordRects } from '@pawge/kit-motion';
-import { bubbleAnchor, createSkillEffects, goToStand, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, standsIn, standsNear, type VerbEffects } from '@pawge/kit-skills';
+import { bubbleAnchor, createSkillEffects, goToStand, isWritten, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, standsNear, type VerbEffects } from '@pawge/kit-skills';
 import { BOOKMARK_CHARACTER, BOOKMARK_PAINT_BOX, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
@@ -21,8 +21,12 @@ export const HIGHLIGHT_INK = 'rgba(255, 225, 74, 0.46)';
 
 /** A skill whose moment has come scores at least this (the mind's trigger threshold is 0.8). */
 export const TRIGGERED = 0.95;
+/** Coming back to the tab comes round once in a while, the end of a section every minute or two: it goes first. */
+const TRIGGERED_FIRST = 1;
 /** Scores when nothing happened are scaled down to stay well under the trigger threshold. */
 const RESTING = 0.15;
+/** ... and to under what it does on a whim (the mind's habit threshold is 0.05) where that would come to nothing. */
+const IDLE = 0.01;
 /** How long each kind of moment stays fresh. */
 const RETURN_FRESH_MS = 12_000;
 const ROUTE_FRESH_MS = 6_000;
@@ -49,6 +53,14 @@ function platformOf(ctx: SkillExecutionContext, id: EntityId | null = ctx.target
 function call(ctx: SkillExecutionContext, key: string): void {
   const a = bubbleAnchor(ctx.puppet);
   if (a) ctx.world.bubble.show(a.x, a.y, { key, durationMs: 1600, optional: true });
+}
+
+/**
+ * The line of a skill that answers someone reading: only when you asked for it. Of its own accord it works in silence. It
+ * gets to most of what it sets out for, a line over every one is chatter, and what it leaves on the words speaks for itself.
+ */
+function callIfAsked(ctx: SkillExecutionContext, key: string): void {
+  if (ctx.origin === 'user') call(ctx, key);
 }
 
 /**
@@ -173,9 +185,11 @@ function reach(ctx: SkillExecutionContext, nearX?: number): boolean {
 /** How far its ribbon stretches from its hand to what it works on (body heights) */
 const RIBBON_REACH = 4.5;
 
+/** How tall it stands on this page (a site can show it larger or smaller) */
+const tallIn = (loco: LocomotionSnapshot): number => BOOKMARK_CHARACTER.heightPx * (loco.scale ?? 1);
+
 /** The page with only those places left to stand on where its body covers no words (cached per frame) */
-function clearOf(snap: PageSnapshot): PageSnapshot {
-  const h = BOOKMARK_CHARACTER.heightPx;
+function clearOf(snap: PageSnapshot, h: number): PageSnapshot {
   return withHeadroom(snap, h * BOOKMARK_PAINT_BOX.above, h * BOOKMARK_PAINT_BOX.halfWidth);
 }
 
@@ -185,15 +199,17 @@ function clearOf(snap: PageSnapshot): PageSnapshot {
  * would set out for it and give up, the reader would get nothing, and the next answer would be a minute away.
  */
 function comesTo(snap: PageSnapshot, loco: LocomotionSnapshot, p: Platform): boolean {
-  const h = BOOKMARK_CHARACTER.heightPx;
+  const h = tallIn(loco);
   const r = p.rect;
   if (Math.hypot(Math.max(0, r.x - loco.x, loco.x - r.x - r.width), Math.max(0, r.y - (loco.y - h), loco.y - h - r.y - r.height)) <= h * RIBBON_REACH) return true;
   const { top = 0, bottom: floor = snap.viewport.height } = snap.viewport;
   const bottom = r.y + r.height;
   const side = h * REACH_SIDE;
-  return clearOf(snap).platforms.some((q) => {
+  return clearOf(snap, h).platforms.some((q) => {
     if (q.semantic === 'edge' || q.perch === 'never' || q.rect.y <= top || q.rect.y > floor) return false;
     if (q.id === p.id) return q.walkableSegments.length > 0;
+    // under the words, not in the column next to them (see inReach)
+    if (q.rect.x >= r.x + r.width || q.rect.x + q.rect.width <= r.x) return false;
     return q.walkableSegments.some(([a, b]) => a < r.x + r.width + side && b > r.x - side) && q.rect.y >= bottom - 2 && q.rect.y <= bottom + REACH_BELOW * h;
   });
 }
@@ -283,10 +299,18 @@ function asTarget(verbs: ReadonlyArray<InteractionVerb>, snap: PageSnapshot, loc
   return pickTarget(verbs, snap, loco, { allowAnchored, filter: (p) => p.id === id }).targetId;
 }
 
+interface ReactiveOptions {
+  readonly score?: number;
+  readonly rest?: (snap: PageSnapshot, loco: LocomotionSnapshot) => EntityId | null | undefined;
+  readonly gets?: (snap: PageSnapshot, loco: LocomotionSnapshot, p: Platform) => boolean;
+}
+
 /**
  * Scoring for a skill that answers the reader: `moment` says whether its moment has come and where to do it
  * (`can`: whether a platform would do, so it can settle for the next one along instead of the one it stands on);
- * otherwise the nearest fitting target at a resting score.
+ * otherwise, at a resting score, where someone who asks for it without saying where would want it (`rest`), or the
+ * nearest fitting target. Where it could not do it of its own accord (`gets`) the score is next to nothing: whoever asks
+ * for it still gets it, but it does not set out on a whim only to give up.
  */
 function reactive(
   reader: ReaderWatch,
@@ -294,14 +318,17 @@ function reactive(
   filter: (p: Platform) => boolean,
   allowAnchored: boolean,
   moment: (snap: PageSnapshot, can: (p: Platform) => boolean, loco: LocomotionSnapshot) => Platform | null,
+  { score = TRIGGERED, rest, gets }: ReactiveOptions = {},
 ): SkillDefinition['scoreSuitability'] {
   return (snap, loco) => {
     reader.observe(snap);
     const at = moment(snap, (p) => asTarget(verbs, snap, loco, p.id, allowAnchored) !== null, loco);
     const target = at && filter(at) ? asTarget(verbs, snap, loco, at.id, allowAnchored) : null;
-    if (target !== null) return { targetId: target, score: TRIGGERED };
+    if (target !== null) return { targetId: target, score };
     const r = pickTarget(verbs, snap, loco, { allowAnchored, filter });
-    return { targetId: r.targetId, score: r.score * RESTING };
+    const targetId = asTarget(verbs, snap, loco, rest?.(snap, loco) ?? undefined, allowAnchored) ?? r.targetId;
+    const p = gets && snap.platforms.find((q) => q.id === targetId);
+    return { targetId, score: r.score * (p && !gets(snap, loco, p) ? IDLE : RESTING) };
   };
 }
 
@@ -408,11 +435,22 @@ function wordsShown(ctx: SkillExecutionContext, p: Platform): { readonly box: Re
   return { box: { ...p.rect, height: Math.max(...shown.map((l) => l.y + l.height)) + 2 - p.rect.y }, lines: shown };
 }
 
+/** All the words on a page, worked out once for as long as nothing on it moves */
+const written = new WeakMap<PageSnapshot['platforms'], { readonly bare: PageSnapshot['bareText']; readonly rects: ReadonlyArray<Rect2D> }>();
+function wordsOn(snap: PageSnapshot): ReadonlyArray<Rect2D> {
+  const had = written.get(snap.platforms);
+  if (had && had.bare === snap.bareText) return had.rects;
+  const rects = wordRects(snap);
+  written.set(snap.platforms, { bare: snap.bareText, rects });
+  return rects;
+}
+
 /** Something else is written where the seal would land (another cell of the same row, a small label beside the words) */
 function overOthers(snap: PageSnapshot, own: Platform, seal: SealSpot): boolean {
   const halfW = seal.label === undefined ? seal.radius : labelSealWidth(seal.label, seal.radius * 2) / 2;
-  const others = wordRects({ ...snap, platforms: snap.platforms.filter((q) => q.id !== own.id) });
-  return others.some((w) => w.x < seal.at.x + halfW && w.x + w.width > seal.at.x - halfW && w.y + 2 < seal.at.y + seal.radius && w.y + w.height - 2 > seal.at.y - seal.radius);
+  const now = snap.platforms.find((q) => q.id === own.id);
+  const mine = now ? (now.lines ?? [now.rect]) : [];
+  return wordsOn(snap).some((w) => !mine.includes(w) && w.x < seal.at.x + halfW && w.x + w.width > seal.at.x - halfW && w.y + 2 < seal.at.y + seal.radius && w.y + w.height - 2 > seal.at.y - seal.radius);
 }
 
 /** Standing this near the seal (share of the ribbon's reach) it needs no closer: it would only shuffle about */
@@ -458,19 +496,39 @@ function stamp(reader: ReaderWatch): SkillDefinition {
   const ok = semanticIs('heading', 'text');
   // one seal to a section
   const stamped = new Set<EntityId>();
-  const worthIt = (snap: PageSnapshot, loco: LocomotionSnapshot, p: Platform): boolean => {
+  const blank = (snap: PageSnapshot, p: Platform): boolean => {
     const spot = sealSpot(p.rect, p.lines ?? [p.rect], MEASURE_LABEL);
-    if (spot.onWords === true || overOthers(snap, p, spot)) return false;
-    return stampStand(clearOf(snap), loco, BOOKMARK_CHARACTER.heightPx, (x) => sealSpot(p.rect, p.lines ?? [p.rect], MEASURE_LABEL, x).at) !== null;
+    return spot.onWords !== true && !overOthers(snap, p, spot);
+  };
+  const reachable = (snap: PageSnapshot, loco: LocomotionSnapshot, p: Platform): boolean => {
+    const h = tallIn(loco);
+    return stampStand(clearOf(snap, h), loco, h, (x) => sealSpot(p.rect, p.lines ?? [p.rect], MEASURE_LABEL, x).at) !== null;
+  };
+  // where a double click or the site's own call puts it, for as long as nothing on the page moves
+  let resting: { readonly on: PageSnapshot['platforms']; readonly at: Platform | null } | null = null;
+  const rest = (snap: PageSnapshot): Platform | null => {
+    if (resting?.on !== snap.platforms) resting = { on: snap.platforms, at: sectionEnd(snap, (p) => blank(snap, p)) };
+    return resting.at;
+  };
+  // The same page and the same place to set out from: the same answer. It is asked every frame while the reader is still
+  let asked: { readonly on: PageSnapshot['platforms']; readonly from: string; readonly got: Map<EntityId, boolean> } | null = null;
+  const worthIt = (snap: PageSnapshot, loco: LocomotionSnapshot, p: Platform): boolean => {
+    const from = [Math.round(loco.x / 4), Math.round(loco.y / 4), loco.stance, loco.anchorPlatformId, loco.offscreenDurationSec > 0].join();
+    if (asked?.on !== snap.platforms || asked.from !== from) asked = { on: snap.platforms, from, got: new Map() };
+    let ok = asked.got.get(p.id);
+    if (ok === undefined) asked.got.set(p.id, (ok = blank(snap, p) && reachable(snap, loco, p)));
+    return ok;
   };
   return {
-    meta: { id: 'stamp', nameKey: 'skill.stamp.name', cooldownSec: 50, maxTier: 'overlay', trigger: 'both', signature: true, userTargeting: true },
+    // it answers once a minute at the most, and the end of a section is on screen at nearly every stop: every other time it
+    // leaves the answer to the highlighter and the lens
+    meta: { id: 'stamp', nameKey: 'skill.stamp.name', cooldownSec: 100, maxTier: 'overlay', trigger: 'both', signature: true, userTargeting: true },
     verbs: ['mark'],
     // only a seal it can get to: one it sets out for and gives up on is no seal at all
     scoreSuitability: reactive(reader, ['mark'], ok, true, (snap, can, loco) => {
       if (snap.signals.msSinceScroll < STAMP_SETTLE_MS || snap.signals.msSinceScroll > PAUSE_STALE_MS) return null;
       return reader.sectionsRead(snap).find((p) => !stamped.has(p.id) && can(p) && worthIt(snap, loco, p)) ?? null;
-    }),
+    }, { rest: (snap) => rest(snap)?.id, gets: worthIt }),
     canTarget: only(ok, 'reason.stamp.target'),
     async execute(ctx) {
       const { fx, stopped } = stage(ctx);
@@ -505,13 +563,12 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         };
         const there = platformOf(ctx);
         const near = there ? sealOn(there) : null;
-        const afar = !reach(ctx, near?.at.x ?? sealX);
+        let afar = !reach(ctx, near?.at.x ?? sealX);
         if (afar) {
           // by itself only as far as its ribbon goes: the reader may have scrolled on while it was on its way
           if (!near || !(ctx.origin === 'auto' ? ribbonGoesTo(ctx, near.at) : await fromAfar(ctx, near.at))) return;
           stood = ctx.locomotion.getState().x;
         }
-        if (ctx.origin === 'auto' && ctx.targetPlatformId !== null) stamped.add(ctx.targetPlatformId);
         ctx.setStage('windup');
         ctx.setPoseAndExpr('read', 'focused');
         await ctx.waitSeconds(0.8);
@@ -519,9 +576,14 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         ctx.setPoseAndExpr('windup', 'focused');
         await ctx.waitSeconds(0.4);
         if (stopped()) return;
-        ctx.setStage('sustain');
         const p = platformOf(ctx);
         const seal = p ? sealOn(p) : null;
+        if (ctx.origin === 'auto') {
+          // the reader has read on meanwhile: not after them across the window, nor where nobody sees it
+          if (!seal || !ribbonGoesTo(ctx, seal.at)) return;
+          afar = !reach(ctx, seal.at.x);
+        }
+        ctx.setStage('sustain');
         let back: (() => Promise<void>) | null = null;
         if (afar && p && seal) {
           // too far for its foot: the ribbon carries the seal over
@@ -533,15 +595,18 @@ function stamp(reader: ReaderWatch): SkillDefinition {
           await ctx.waitForMarker('footDown', 0.8);
         }
         if (stopped()) return;
-        await fx.mark({ kind: 'stamp', drawSec: 0.3, ttlSec: 12, color: STAMP_INK, ...(seal ? { at: seal.at, radiusPx: seal.radius, label: seal.label } : {}) });
+        // where it was aimed at on the words, wherever they have been scrolled to since
+        const now = platformOf(ctx);
+        const at = seal && p && now ? { x: seal.at.x + now.rect.x - p.rect.x, y: seal.at.y + now.rect.y - p.rect.y } : seal?.at;
+        if (ctx.origin === 'auto' && ctx.targetPlatformId !== null) stamped.add(ctx.targetPlatformId);
+        await fx.mark({ kind: 'stamp', drawSec: 0.3, ttlSec: 12, color: STAMP_INK, ...(seal && at ? { at, radiusPx: seal.radius, label: seal.label } : {}) });
         if (stopped()) return;
         await back?.();
         if (stopped()) return;
         ctx.setStage('resolve');
         // Said once the stamp is down. Said before the stomp, the line went up with the jump, into the words just above, and
-        // was gone before anyone could read it. Of its own accord it says nothing: it now gets to most sections, a line at
-        // every one is chatter, and the seal reads "read" by itself
-        if (ctx.origin === 'user') call(ctx, 'skill.stamp.call');
+        // was gone before anyone could read it
+        callIfAsked(ctx, 'skill.stamp.call');
         // hands on hips, chest out
         ctx.setPoseAndExpr('idle', 'x-proud');
         await ctx.waitSeconds(1.6);
@@ -561,7 +626,7 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
     scoreSuitability: reactive(reader, ['fold'], isPaper, false, (snap, can) => {
       const back = reader.returnedAt;
       return back !== null && reader.now - back <= RETURN_FRESH_MS ? readingSpot(snap, (p) => isPaper(p) && can(p)) : null;
-    }),
+    }, { score: TRIGGERED_FIRST }),
     canTarget: only(isPaper, 'kit.target.material'),
     async execute(ctx) {
       // Coming back to the tab: the corner it kept for you
@@ -754,7 +819,11 @@ function highlight(reader: ReaderWatch): SkillDefinition {
   return {
     meta: { id: 'highlight', nameKey: 'skill.highlight.name', cooldownSec: 35, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: true },
     verbs: ['mark'],
-    scoreSuitability: reactive(reader, ['mark'], isText, true, (snap, _can, loco) => (pause.open(snap, CLOSE_READ_MS) ? readingSpot(snap, (p) => isText(p) && comesTo(snap, loco, p)) : null)),
+    scoreSuitability: reactive(reader, ['mark'], isText, true, (snap, _can, loco) => (pause.open(snap, CLOSE_READ_MS) ? readingSpot(snap, (p) => isWritten(p) && comesTo(snap, loco, p)) : null), {
+      // on a whim too: words it can get to, not the box they are in
+      rest: (snap, loco) => pickTarget(['mark'], snap, loco, { allowAnchored: true, filter: (p) => isWritten(p) && comesTo(snap, loco, p) }).targetId,
+      gets: (snap, loco, p) => isWritten(p) && comesTo(snap, loco, p),
+    }),
     canTarget: only(isText, 'reason.highlight.target'),
     async execute(ctx) {
       pause.use();
@@ -780,7 +849,7 @@ function highlight(reader: ReaderWatch): SkillDefinition {
         }
         if (stopped()) return;
         ctx.setStage('windup');
-        call(ctx, 'skill.highlight.call');
+        callIfAsked(ctx, 'skill.highlight.call');
         ctx.setPoseAndExpr('look', 'x-squint');
         await ctx.waitSeconds(0.6);
         if (stopped()) return;
@@ -833,7 +902,7 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
       const { top: vy = 0, bottom: vh = snap.viewport.height } = snap.viewport;
       const mid = vy + (vh - vy) * 0.45;
       return code && code.rect.y < mid + 160 && code.rect.y + code.rect.height > mid - 160 && comesTo(snap, loco, code) ? code : null;
-    }),
+    }, { gets: comesTo }),
     canTarget: only(ok, 'kit.target.semantic'),
     async execute(ctx) {
       pause.use();
@@ -844,10 +913,10 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
         if (stopped()) return;
         const p0 = platformOf(ctx);
         const afar = !reach(ctx);
-        if (afar && !(p0 && (await fromAfar(ctx, middleOf(ctx, p0))))) return;
+        if (afar && !ribbonReach(ctx) && !(p0 && (await fromAfar(ctx, middleOf(ctx, p0))))) return;
         if (stopped()) return;
         ctx.setStage('windup');
-        call(ctx, 'skill.magnifier.call');
+        callIfAsked(ctx, 'skill.magnifier.call');
         ctx.setPoseAndExpr('x-adjustClip', 'curious');
         await ctx.waitSeconds(0.7);
         if (stopped()) return;

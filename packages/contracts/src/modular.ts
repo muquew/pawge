@@ -98,6 +98,8 @@ export interface LocomotionSnapshot {
    * 蹲在卡片上沿后面偷看时，上沿以下的部分。平时为 null 或缺省
    */
   readonly bodyClip?: Rect2D | null | undefined;
+  /** 身子放大了几倍（PetWorld.viewport.scale）：技能挑目标时拿不到 world，靠它知道自己多高、够得着多远。缺省即 1 */
+  readonly scale?: number | undefined;
 }
 
 /**

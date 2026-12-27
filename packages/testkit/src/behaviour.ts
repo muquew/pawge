@@ -118,7 +118,9 @@ export function behaviourFaults(frames: ReadonlyArray<SimFrame>, rules: Behaviou
     leapt = f.stance === 'airborne' ? leapt || f.intent === 'peek' : leapt && was.stance === 'airborne';
     ducked = offGround && (f.pose === 'peek' || leapt || (ducked && same));
     check('hiding-too-long', f.pose === 'peek' || ducked, HIDING_SEC, f);
-    check('off-ground', offGround && !ducked && f.inView, OFF_GROUND_SEC, f);
+    // 蹲在卡片后面就演起来了：看得见的只有半个头，该先出来站好
+    const acting = f.skill !== null && f.skillStage !== 'approach' && f.pose !== 'peek';
+    check('off-ground', offGround && (!ducked || acting) && f.inView, OFF_GROUND_SEC, f);
     check('talking-asleep', sleptAt !== null && f.t - sleptAt > 0.5 && f.said !== null, 0, f);
     check('twitching', starts.length >= TWITCHES, 0, f);
   }

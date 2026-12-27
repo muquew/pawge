@@ -1,7 +1,7 @@
 import type { BrainDecision, LocomotionSnapshot, MindAdapter, PageSnapshot, PetPeerInfo, PetSkillMeta, SkillReadiness } from '@pawge/contracts';
 import { createSnapshot, defaultPlatforms, entityId, platform, seededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_INTENTS, createLifeMind, DEFAULT_PAUSE_SEC, FOLLOW_AFTER_SEC, FOLLOW_NEW_PAGE_SEC, FOLLOW_SPREAD_SEC, GREET_COOLDOWN_SEC, type IntentContext, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, OWN_AWAKE_SEC, OWN_SLEEP_SEC, type RoutineChain, skillHabitIntent, TOLD_SLEEP_SEC, triggeredSkillIntent } from '../src/index.js';
+import { BUILTIN_INTENTS, createLifeMind, DEFAULT_PAUSE_SEC, FOLLOW_AFTER_SEC, FOLLOW_NEW_PAGE_SEC, FOLLOW_SPREAD_SEC, GREET_COOLDOWN_SEC, HABIT_SCORE, type IntentContext, type IntentDefinition, type LifeMind, MAX_STREAK_SEC, OWN_AWAKE_SEC, OWN_SLEEP_SEC, type RoutineChain, skillHabitIntent, TOLD_SLEEP_SEC, triggeredSkillIntent } from '../src/index.js';
 
 const LOCO: LocomotionSnapshot = {
   x: 300, y: 800, vx: 0, vy: 0, facing: 1, gaitPhase: 0, stance: 'grounded', groundDistancePx: 0,
@@ -252,6 +252,20 @@ describe('LifeMind：技能、习惯链与扩展', () => {
       if (r.decision?.type === 'castSkill') typingCasts++;
     });
     expect(typingCasts).toBeLessThan(picks.get('sig') ?? 0);
+  });
+
+  it('自己起意演招牌把戏（伴读链的收尾、一时兴起）：得分低过 HABIT_SCORE 的不演，那是“你点名才演得成”', () => {
+    const meta = { id: 'sign', nameKey: 'skill.sign', cooldownSec: 20, maxTier: 'overlay', trigger: 'both', signature: true, userTargeting: false } satisfies PetSkillMeta;
+    const cast = (score: number): number => {
+      let n = 0;
+      for (let seed = 1; seed <= 4; seed++) {
+        const m = make(seed, { personality: { studious: 1, playful: 1 } });
+        n += run(m, 400, { skills: [{ meta, ready: true, bestTargetId: entityId('card-a'), score }] }).filter((r) => r.decision?.type === 'castSkill').length;
+      }
+      return n;
+    };
+    expect(cast(HABIT_SCORE)).toBeGreaterThan(0);
+    expect(cast(HABIT_SCORE / 2)).toBe(0);
   });
 
   it('RoutineChain：伴读链按拍推进（visit → read → celebrate），inspect 报告剩余拍', () => {

@@ -202,6 +202,8 @@ export interface SimStageOptions {
   readonly pets: ReadonlyArray<() => PetModule>;
   readonly localHour?: number;
   readonly fps?: number;
+  /** 站长把宠物放大了几倍（SDK 的 scale），默认 1 */
+  readonly scale?: number;
 }
 
 /** 把几只宠物放到同一张假网页上，互相看得见，一帧一帧地走 */
@@ -209,7 +211,7 @@ export async function createSimStage(opts: SimStageOptions): Promise<SimStage> {
   const { page } = opts;
   const fps = opts.fps ?? 30;
   const made = opts.pets.map((create, i) => {
-    const fw = createFakeWorld({ slotId: `slot-${String(i)}`, snapshot: page.snapshot(createSnapshot({ width: page.width, height: page.height }), 0), localHour: opts.localHour ?? 14 });
+    const fw = createFakeWorld({ slotId: `slot-${String(i)}`, snapshot: page.snapshot(createSnapshot({ width: page.width, height: page.height }), 0), localHour: opts.localHour ?? 14, scale: opts.scale });
     // 网页写明了一行行字在哪儿的，把戏也量得到
     if ([...page.blocks.values()].some((b) => b.over?.lines)) Object.assign(fw.world.domSandbox, { textLines: (id: EntityId) => fw.snapshot.platforms.find((p) => p.id === id)?.lines ?? [] });
     return { pet: create(), fw, frames: [] as SimFrame[], bubblesSeen: 0, told: false };

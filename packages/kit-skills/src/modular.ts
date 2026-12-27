@@ -89,6 +89,10 @@ export const HINT_AFTER_SKILL_SEC = 4;
 /** 大脑决策能打断正在进行的技能的最低紧急度：P0–P2（手势反馈、同伴社交、hostCue）可以，P3 的日常决策不行（蓝图 8.4、实施计划 G15） */
 export const SKILL_INTERRUPT_PRIORITY = 2;
 
+function inside(r: Rect2D, x: number, y: number): boolean {
+  return x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
+}
+
 function overlaps(a: Rect2D, b: Rect2D): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
@@ -542,12 +546,15 @@ export class ModularPet implements PetModule {
 
   hitTest(x: number, y: number): boolean {
     const clip = this.#ls?.bodyClip ?? null;
-    const inside = (r: Rect2D): boolean => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
     // 跳进、跳出卡片后面的半路上，被卡片挡住的那截看不见，也点不着
+    const shown = clip === null ? !this.isBehindAt(x, y) : inside(clip, x, y);
+    return (shown && this.#puppet?.hitTest(x, y) === true) || this.#runner.hitTestProp(x, y);
+  }
+
+  isBehindAt(x: number, y: number): boolean {
     const card = this.#ls?.peekOccluderId ?? null;
     const hider = card === null ? undefined : this.#world?.getSnapshot().occluders.find((o) => o.id === card);
-    const shown = clip === null ? !hider || !inside(hider.rect) : inside(clip);
-    return (shown && this.#puppet?.hitTest(x, y) === true) || this.#runner.hitTestProp(x, y);
+    return hider !== undefined && inside(hider.rect, x, y);
   }
 
   getBounds(): Rect2D | null {

@@ -1,4 +1,5 @@
 import type { LocomotionSnapshot, PageSnapshot, SkillDefinition } from '@pawge/contracts';
+import { HABIT_SCORE } from '@pawge/kit-brain';
 import { LABEL_SEAL_LANDING, labelSealWidth } from '@pawge/kit-skills';
 import { createSnapshot, entityId, platform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
@@ -175,7 +176,34 @@ describe('书签精灵的技能由读者的举动引出来', () => {
     const at = (t: number, pageVisible: boolean): PageSnapshot => createSnapshot({ platforms: [under, card], frameId: t, timestamp: t * 1000, signals: { msSinceScroll: 60_000, pageVisible } });
     for (let t = 1; t < 5; t++) fold?.scoreSuitability(at(t, true), loco);
     for (let t = 5; t < 20; t++) fold?.scoreSuitability(at(t, false), loco);
-    expect(fold?.scoreSuitability(at(20, true), loco)).toEqual({ targetId: entityId('card'), score: TRIGGERED });
+    expect(fold?.scoreSuitability(at(20, true), loco)).toEqual({ targetId: entityId('card'), score: 1 });
+  });
+
+  it('切走再回来，读完的那一节末尾正好也在画面里：先抚平它给你留的折角，盖章不抢在前面', () => {
+    const r = atEnd();
+    r.rest(5000);
+    r.visible = false;
+    r.rest(20_000);
+    r.visible = true;
+    r.rest(5000);
+    expect(r.score('stamp').score, '前提：这会儿也正好该盖章').toBe(TRIGGERED);
+    expect(r.score('fold-corner').score).toBeGreaterThan(TRIGGERED);
+  });
+
+  it('一时兴起也不白跑：哪儿都够不着时分低到它自己不会起意，你点名还是演', () => {
+    const skill = createBookmarkSkills().find((s) => s.meta.id === 'highlight') ?? expect.fail('highlight');
+    const far = platform('far', { x: 120, y: 60, width: 500, height: 100 }, { lines: words(120, 60, 500, 100), framed: false, walkableSegments: [] });
+    const near = platform('near', { x: 120, y: 640, width: 500, height: 100 }, { lines: words(120, 640, 500, 100), framed: false, walkableSegments: [] });
+    // the card in the corner is nearer than either of them, and has no words of its own
+    const box = platform('box', { x: 900, y: 500, width: 300, height: 120 }, { framed: true });
+    const loco = { ...LOCO, x: 660, anchorPlatformId: null };
+    const some = skill.scoreSuitability(createSnapshot({ platforms: [box, far, near] }), loco);
+    expect(some.targetId).toBe(entityId('near'));
+    expect(some.score).toBeGreaterThanOrEqual(HABIT_SCORE);
+    const none = skill.scoreSuitability(createSnapshot({ platforms: [box, far] }), loco);
+    expect(none.targetId).not.toBeNull();
+    expect(none.score).toBeGreaterThan(0);
+    expect(none.score).toBeLessThan(HABIT_SCORE);
   });
 
   it('屏幕正中是一段它过不去的字（大标题旁边的引言）：改划够得着的一段，不白跑一趟', () => {

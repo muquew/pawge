@@ -333,6 +333,86 @@ describe('躲在卡片后面探头（peekOver）', () => {
     expect(r.ok).toBe(true);
   });
 
+  /** 看得见的身子有多高：站着的整个都看得见，躲着的只有框里那截 */
+  const seen = (s: LocomotionSnapshot): number => (s.bodyClip ? Math.max(0, Math.min(s.y, s.bodyClip.y + s.bodyClip.height) - Math.max(s.y - H, s.bodyClip.y)) : H);
+
+  it.each([
+    ['弹出来的东西盖住了它那一截上沿', (snap: PageSnapshot): PageSnapshot => ({ ...snap, platforms: snap.platforms.map((p) => (p.id === id('card') ? { ...p, walkableSegments: [[402, 415], [790, 795]] as const } : p)) })],
+    ['整条上沿都盖住了', (snap: PageSnapshot): PageSnapshot => ({ ...snap, platforms: snap.platforms.map((p) => (p.id === id('card') ? { ...p, walkableSegments: [] } : p)) })],
+  ])('%s，卡片还在：身子不一下子冒到卡片前面，缩回去再从后面出来', (_what, cut) => {
+    const l = make();
+    const snap = page();
+    const vp = viewportFor(snap);
+    onShelf(l, snap, 250);
+    l.enterPeek(id('card'));
+    let was = runUntil(l, snap, vp, peeking(CARD.y)).state;
+    expect(was.x, '前提：不在剩下的那两小截上').toBeGreaterThan(420);
+    const r = runUntil(l, cut(snap), vp, (s) => {
+      // 躲着的时候，露出来的只会一点点变
+      if (was.stance === 'grounded' && s.stance === 'grounded') expect(Math.abs(seen(s) - seen(was))).toBeLessThan(6);
+      if (s.stance === 'airborne' && inFrontOf(CARD, s.x, s.y, BODY)) expect(s.peekOccluderId, '从卡片后面跳出来').toBe(id('card'));
+      expect(s.disturbed ?? null).toBeNull();
+      was = s;
+      return s.peekOccluderId === null && s.stance === 'grounded';
+    }, { maxSec: 5 });
+    expect(r.ok).toBe(true);
+    expect(r.state.anchorPlatformId).not.toBe(id('card'));
+  });
+
+  it.each([
+    ['卡片的上沿滚到窗口下沿下面，露着的那点头看不见了', 845],
+    ['再往下一点', 860],
+  ])('%s：不蹲在外面看，回到看得见的地方', (_what, y) => {
+    const l = make();
+    const vp = viewportFor(page());
+    onShelf(l, page(), 250);
+    l.enterPeek(id('card'));
+    expect(runUntil(l, page(), vp, peeking(CARD.y)).ok).toBe(true);
+    const low = page([], { ...CARD, y });
+    const r = runUntil(l, low, vp, (s) => s.stance === 'grounded' && s.peekOccluderId === null && s.offscreenDurationSec === 0 && s.y <= 800, { maxSec: 6 });
+    expect(r.ok).toBe(true);
+  });
+
+  it('放大网页，画面挪到了旁边：不留在画面外面看', () => {
+    const l = make();
+    const snap = page();
+    const vp = viewportFor(snap);
+    onShelf(l, snap, 250);
+    l.enterPeek(id('card'));
+    const { x } = runUntil(l, snap, vp, peeking(CARD.y)).state;
+    const zoomed = { ...vp, visible: { x: x + 140, y: 100, width: 500, height: 600 }, pinchScale: 2 };
+    const r = runUntil(l, snap, zoomed, (s) => s.x > x + 140 && s.stance === 'grounded' && s.offscreenDurationSec === 0, { maxSec: 6 });
+    expect(r.ok).toBe(true);
+  });
+
+  it('卡片的上沿离内层滚动区的上边不到一个身子高：蹲下去、站起来时头不凭空切平一截、也不一下子冒回来', () => {
+    // 上沿离区的上边 40px：露头够，站直了伸出去一截（站着的本来就伸得出去）
+    const snap = inPane(80);
+    const l = make();
+    const vp = viewportFor(snap);
+    onShelf(l, snap, 250);
+    expect(l.enterPeek(id('card'))).toBe(true);
+    let was = runUntil(l, snap, vp, peeking(340)).state;
+    const smooth = (s: LocomotionSnapshot): void => {
+      if (s.stance === 'grounded' && was.stance === 'grounded') expect(Math.abs(seen(s) - seen(was)), `${String(seen(was))} → ${String(seen(s))}`).toBeLessThan(6);
+      // 上沿以上的整个都看得见，不从中间切平
+      if (s.bodyClip) expect(s.bodyClip.y).toBeLessThanOrEqual(Math.max(s.y - H, PANE.y) + 0.5);
+      if (s.bodyClip && s.y - H < PANE.y) expect(s.bodyClip.y, '头切平了').toBeLessThanOrEqual(s.y - H + 0.5);
+      was = s;
+    };
+    l.exitPeek();
+    const up = runUntil(l, snap, vp, (s) => {
+      smooth(s);
+      return s.peekOccluderId === null;
+    }, { maxSec: 3 });
+    expect(up.state).toMatchObject({ y: 340, anchorPlatformId: id('card'), bodyClip: null });
+    expect(l.enterPeek(id('card'))).toBe(true);
+    expect(runUntil(l, snap, vp, (s) => {
+      smooth(s);
+      return peeking(340)(s);
+    }, { maxSec: 6 }).ok).toBe(true);
+  });
+
   it('没给 peekOver 的还是老办法：没有台面从卡片后面穿过就不躲', () => {
     const snap = page();
     const l = createMotionLocomotion({ heightPx: H, random: seededRandom(1), params: { climbViewportWalls: false } });

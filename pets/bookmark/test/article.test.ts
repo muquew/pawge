@@ -1,12 +1,18 @@
-import type { Rect2D } from '@pawge/contracts';
+import type { EntityId, LocomotionSnapshot, PageSnapshot, Rect2D } from '@pawge/contracts';
 import { behaviourFaults, createSimStage, seededRandom, SimPage, withSeededRandom, type SimBlock, type SimStage } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { BOOKMARK_REACTIONS, createBookmark } from '../src/index.js';
+import { BOOKMARK_REACTIONS, createBookmark, createBookmarkSkills } from '../src/index.js';
 
 const LINE = 28;
 
-/** An ordinary article: one column of bare text in the middle of the window, nothing in it to stand on. */
-function article(): SimPage {
+/** On the window's bottom edge, in the middle */
+const STANDING: LocomotionSnapshot = {
+  x: 720, y: 900, vx: 0, vy: 0, facing: 1, gaitPhase: 0, stance: 'grounded', groundDistancePx: 0, anchorPlatformId: null, scrollParentId: null,
+  peekOccluderId: null, inTransit: false, offscreenDurationSec: 0, squashStretch: { sx: 1, sy: 1, tiltRad: 0 },
+};
+
+/** An ordinary article: one column of bare text in the middle of the window, nothing in it to stand on; or a card around each section. */
+function article(cards = false): SimPage {
   const blocks: Record<string, SimBlock> = {};
   let y = 60;
   const text = (id: string, lines: number, semantic: 'text' | 'heading', last = 0.5): void => {
@@ -16,9 +22,12 @@ function article(): SimPage {
     y += rect.height + (semantic === 'heading' ? 16 : 30);
   };
   for (let i = 0; i < 9; i++) {
+    const top = y;
+    if (cards) y += 24;
     text(`h${String(i)}`, 1, 'heading', 0.4);
     for (let k = 0; k < 3; k++) text(`p${String(i)}${String(k)}`, 3 + ((i + k) % 3), 'text', 0.3 + ((i * 3 + k) % 5) * 0.12);
-    y += 20;
+    if (cards) blocks[`s${String(i)}`] = { rect: { x: 370, y: top, width: 720, height: y - top }, over: { semantic: 'text', framed: true } };
+    y += cards ? 40 : 20;
   }
   return new SimPage({ width: 1440, height: 900, blocks });
 }
@@ -46,6 +55,38 @@ function goes(st: SimStage, id: string): string[] {
   return out;
 }
 
+/** Where the stamp goes when nobody says where */
+function castTarget(snap: PageSnapshot): EntityId | null {
+  const stamp = createBookmarkSkills().find((x) => x.meta.id === 'stamp') ?? expect.fail('stamp');
+  return stamp.scoreSuitability(snap, { ...STANDING, y: snap.viewport.height }).targetId;
+}
+
+describe('没说盖哪儿的（双击它，或者网站自己叫它盖）', () => {
+  it('盖在一节末尾的空白里，不压着标题的字', async () => {
+    let asked = 0;
+    for (let seed = 1; seed <= 3; seed++) {
+      await withSeededRandom(seed, async () => {
+        const st = await createSimStage({ page: article(), pets: [createBookmark] });
+        try {
+          const pet = st.pets[0] ?? expect.fail('no pet');
+          await st.run(4);
+          for (let i = 0; i < 4; i++) {
+            await st.scrollTo(st.page.scrollY + 260, 0.5);
+            await st.run(5);
+            const target = castTarget(pet.fw.snapshot);
+            if (!target) continue;
+            asked++;
+            expect(pet.fw.snapshot.platforms.find((p) => p.id === target)?.semantic).toBe('text');
+          }
+        } finally {
+          st.dispose();
+        }
+      });
+    }
+    expect(asked).toBeGreaterThan(6);
+  });
+});
+
 describe('普通文章（一栏正文，没有卡片）', () => {
   it('读完一节，它自己走到够得着的地方把章盖上，不走到半路就算了；也不是每停一下都要来一回', async () => {
     const stamps: string[] = [];
@@ -58,8 +99,8 @@ describe('普通文章（一栏正文，没有卡片）', () => {
           await read(st, 240, seed);
           stamps.push(...goes(st, 'stamp'));
           for (const id of BOOKMARK_REACTIONS) all += goes(st, id).length;
-          // it gets to most sections, so it lets the seal speak for itself
-          expect((st.pets[0]?.frames ?? []).filter((f) => f.said === 'skill.stamp.call')).toEqual([]);
+          // it gets to most of what it sets out for, so it lets what it leaves on the words speak for itself
+          expect((st.pets[0]?.frames ?? []).map((f) => f.said).filter((said) => said !== null && /^skill\.(stamp|highlight|magnifier)\.call/.test(said))).toEqual([]);
           expect(behaviourFaults(st.pets[0]?.frames ?? []), `第 ${String(seed)} 位读者`).toEqual([]);
         } finally {
           st.dispose();
@@ -72,5 +113,46 @@ describe('普通文章（一栏正文，没有卡片）', () => {
     expect(done / stamps.length, `出发的多半盖得成：${stamps.join(', ')}`).toBeGreaterThan(0.7);
     // one answer to the reader a minute at the most, whatever it is
     expect(all).toBeLessThanOrEqual(readers * 4);
+  }, 60_000);
+
+  it('一节一张卡片的网页也一样：认的是卡片里最后一段字，不是卡片；划线、放大镜也还轮得到', async () => {
+    const got = { stamp: [] as string[], highlight: [] as string[] };
+    for (let seed = 1; seed <= 4; seed++) {
+      await withSeededRandom(seed, async () => {
+        const st = await createSimStage({ page: article(true), pets: [createBookmark] });
+        try {
+          await read(st, 240, seed);
+          got.stamp.push(...goes(st, 'stamp'));
+          got.highlight.push(...goes(st, 'highlight'));
+          expect(behaviourFaults(st.pets[0]?.frames ?? []), `第 ${String(seed)} 位读者`).toEqual([]);
+        } finally {
+          st.dispose();
+        }
+      });
+    }
+    const done = (s: string[]): number => s.filter((x) => x === 'resolve').length;
+    // full-width cards this close together leave it nowhere but the window's bottom edge: a seal now and then, never in vain
+    expect(done(got.stamp), JSON.stringify(got)).toBeGreaterThanOrEqual(1);
+    expect(done(got.highlight), JSON.stringify(got)).toBeGreaterThanOrEqual(3);
+    const all = [...got.stamp, ...got.highlight];
+    expect(done(all) / all.length, JSON.stringify(got)).toBeGreaterThan(0.7);
+  }, 60_000);
+
+  it.each([0.75, 2])('站长把它放成 %s 倍大：照这个个头算哪儿站得下、够得着，出发的一样多半做得成', async (scale) => {
+    const got: string[] = [];
+    for (let seed = 1; seed <= 4; seed++) {
+      await withSeededRandom(seed, async () => {
+        const st = await createSimStage({ page: article(), pets: [createBookmark], scale });
+        try {
+          await read(st, 240, seed);
+          for (const id of ['stamp', 'highlight']) got.push(...goes(st, id));
+          expect(behaviourFaults(st.pets[0]?.frames ?? []), `第 ${String(seed)} 位读者`).toEqual([]);
+        } finally {
+          st.dispose();
+        }
+      });
+    }
+    expect(got.length, got.join(', ')).toBeGreaterThan(4);
+    expect(got.filter((s) => s === 'resolve').length / got.length, got.join(', ')).toBeGreaterThan(0.7);
   }, 60_000);
 });

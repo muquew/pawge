@@ -375,6 +375,18 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect(r.platformOf($('#art'))?.perch).toBe('never');
   });
 
+  it('占了大半个窗口的画布是背景，不是要让开的图：上面一条工具栏、下面整块画布的应用里，窗口下沿照样能站', async () => {
+    const view = `width:${String(window.innerWidth)}px`;
+    fixture(`
+      <div style="position:absolute;left:0;top:0;${view};height:44px;background:#1a73e8"></div>
+      <canvas id="app" style="position:absolute;left:0;top:44px;${view};height:${String(window.innerHeight - 44)}px;background:#eef"></canvas>`);
+    r = rig();
+    await r.settle(500);
+    expect(r.platformOf($('#app'))).toMatchObject({ perch: 'normal', walkableSegments: [], drawn: { sides: false, bottom: false } });
+    const s = r.p.getSnapshot();
+    expect(s.platforms.find((p) => p.semantic === 'edge')?.walkableSegments).toHaveLength(1);
+  });
+
   it('看得见的都能站：浅灰底、只有描边、只有投影、oklch 底色、带底色版块里的照片和切了圆角的封面图、不收指针事件的卡片、open shadow 里的卡片', async () => {
     const PHOTO = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="teal"/></svg>';
     fixture(`

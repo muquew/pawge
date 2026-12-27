@@ -582,12 +582,17 @@ const CHART_MIN_WIDTH = 96;
 const CHART_MIN_HEIGHT = 48;
 const CHART_MAX_AREA = 0.6;
 
+/** 占了视口这么大一片：是宠物背后的背景（整块画布的应用、铺满的插图），不是一张能让开的图 */
+export function fillsView(r: { readonly width: number; readonly height: number }, vp: { readonly width: number; readonly height: number }): boolean {
+  return r.width * r.height > vp.width * vp.height * CHART_MAX_AREA;
+}
+
 /**
  * 画在画布或 SVG 里的图表：刻度、日期、图例是画上去的，量不出一个个字在哪儿，整张都按字让开。
  * SVG 里面有文字元素才算（插画不算）；画布里画了什么看不见，只排除铺在后面当背景的
  */
-function chart(el: Element, tag: string, style: CSSStyleDeclaration, r: DOMRect, vpArea: number): boolean {
-  if ((tag !== 'CANVAS' && tag !== 'SVG') || r.width < CHART_MIN_WIDTH || r.height < CHART_MIN_HEIGHT || r.width * r.height > vpArea * CHART_MAX_AREA) return false;
+function chart(el: Element, tag: string, style: CSSStyleDeclaration, r: DOMRect, vp: { readonly width: number; readonly height: number }): boolean {
+  if ((tag !== 'CANVAS' && tag !== 'SVG') || r.width < CHART_MIN_WIDTH || r.height < CHART_MIN_HEIGHT || fillsView(r, vp)) return false;
   if (tag === 'SVG') return el.querySelector('text') !== null;
   return style.pointerEvents !== 'none' && !(Number.parseInt(style.zIndex, 10) < 0);
 }
@@ -1047,7 +1052,7 @@ export class Scanner {
     else if (small && (!isPlatformCandidate || duplicate || boxed) && styledWords(el, true).length > 0) bare = smallInk(el, r);
     // 贴着外层上沿的标志、插图不另算台面，画的东西照样不能挡；照片不算（宠物本来就能站在照片前面）
     else if (duplicate && isPlatformCandidate && !boxed && !front && !ctx.front && (tag === 'IMG' || tag === 'SVG') && r.height <= LOGO_MAX_HEIGHT && this.#bareTextCount < MAX_BARE_TEXT && !fullyPainted(el, style)) bare = [wholeBox(r)];
-    else if (avoid === null && !floating && !front && !ctx.front && this.#bareTextCount < MAX_BARE_TEXT && chart(el, tag, style, r, vpArea)) bare = [wholeBox(r)];
+    else if (avoid === null && !floating && !front && !ctx.front && this.#bareTextCount < MAX_BARE_TEXT && chart(el, tag, style, r, vp)) bare = [wholeBox(r)];
     else if (loose) bare = looseInk(el, r, (c) => this.#inline(c));
     this.#bareTextCount += bare.length;
     // 小图案另外记数：一张热力图几百个小格子，不能把字的名额占光

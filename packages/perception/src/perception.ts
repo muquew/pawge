@@ -49,7 +49,7 @@ import { EdgeProbe, fullyPainted, SAMPLE_EVERY, type VisibleEdges } from './edge
 import { IdleRunner } from './idle.js';
 import { detectModal, type ModalState } from './modal.js';
 import { clipOf, cornerRect, inkBox, inkRects, intersect, recomputeClip, subtractSpan, translateSubtree, visibleSegments, walkableSegments, type Entity, type Scroller } from './model.js';
-import { FOOT_SUFFIX, footOf, parentAcrossShadow, Scanner } from './scanner.js';
+import { fillsView, FOOT_SUFFIX, footOf, parentAcrossShadow, Scanner } from './scanner.js';
 import { supportsCompositeAdd } from './shared/waapi.js';
 import { SignalTracker } from './signals.js';
 
@@ -1084,6 +1084,10 @@ export class DomPerception implements PerceptionController {
         }
         // 整条上沿都看不见：插图的透明边照样不站、身子让开画出来的东西；只装着别的东西的底板等于不存在
         const unseen = e.edges?.top.length === 0 && !ink && p.perch === 'normal';
+        const picture = unseen && p.semantic === 'media' && !this.#isPhoto(e);
+        // 占了大半个窗口的：让不开，让开就整页没处可站，宠物掉到窗口底下回不来（上面一条工具栏、下面整块画布的应用）。
+        // 和铺满窗口的画布一样当背景：不站它的边，也不躲它看不见的框
+        const backdrop = picture && fillsView(visible, seen);
         // 点了名的除外：站不了，表演照样对着它演
         const nothing = unseen && !this.#wasAsked(e) && ((p.semantic === 'text' && p.hostCue === null && p.materialSource !== 'declared') || e.foot);
         // 吸在窗口底边的条（sticky 的加购条、保存条）和 fixed 的一样：它的上沿能站，不当成被自己盖住
@@ -1108,10 +1112,10 @@ export class DomPerception implements PerceptionController {
           climbLeft,
           climbRight,
           framed: ink === null,
-          ...(p.drawn && !(p.drawn.sides && p.drawn.bottom) ? { drawn: p.drawn } : {}),
+          ...(backdrop ? { drawn: { sides: false, bottom: false } } : p.drawn && !(p.drawn.sides && p.drawn.bottom) ? { drawn: p.drawn } : {}),
           ...(rects.length > (p.ink ? 1 : 0) ? { lines: rects } : {}),
           isFixed: e.fixed,
-          perch: unseen && p.semantic === 'media' && !this.#isPhoto(e) ? 'never' : p.perch,
+          perch: picture && !backdrop ? 'never' : p.perch,
           effectOffset: this.#leases.effectOffset(e.id),
           hostCue: p.hostCue,
           domCapabilities: p.domCapabilities,

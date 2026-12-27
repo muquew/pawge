@@ -303,8 +303,6 @@ export class ModularPet implements PetModule {
       // 躲好了才开始数，走过去的工夫不算；没走到、半路去了别处的就算了
       if (ls.peekOccluderId !== null) this.#peekTimer -= dt;
       else if (!ls.inTransit) this.#peekTimer = 0;
-      // 蹲在卡片后面、轮到它演了：先站出来，不然只看得见半个头在演
-      if (this.#performing() && ls.peekOccluderId !== null && (ls.bodyClip ?? null) !== null) this.#peekTimer = 0;
       if (this.#peekTimer <= 0) this.#loco.exitPeek();
     }
     if (this.#pose) {
@@ -544,7 +542,11 @@ export class ModularPet implements PetModule {
 
   hitTest(x: number, y: number): boolean {
     const clip = this.#ls?.bodyClip ?? null;
-    const shown = clip === null || (x >= clip.x && x <= clip.x + clip.width && y >= clip.y && y <= clip.y + clip.height);
+    const inside = (r: Rect2D): boolean => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
+    // 跳进、跳出卡片后面的半路上，被卡片挡住的那截看不见，也点不着
+    const card = this.#ls?.peekOccluderId ?? null;
+    const hider = card === null ? undefined : this.#world?.getSnapshot().occluders.find((o) => o.id === card);
+    const shown = clip === null ? !hider || !inside(hider.rect) : inside(clip);
     return (shown && this.#puppet?.hitTest(x, y) === true) || this.#runner.hitTestProp(x, y);
   }
 

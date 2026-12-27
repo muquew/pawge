@@ -121,8 +121,13 @@ interface Run {
   /** 该开演了、人却还在画面外：先等它回来（秒），看得见了再从这儿接着演。null 表示没在等；seen：开演后已经露过面 */
   waiting: number | null;
   seen: boolean;
-  /** 在等的是落地（该开演了、人还在半空或墙上）：一站稳就开演，不接着走 */
+  /** 在等的是落地（该开演了、人还在半空、墙上，或躲在卡片后面）：一站稳就开演，不接着走 */
   landing: boolean;
+}
+
+/** 蹲在卡片后面，只有上沿以上的那截看得见（MotionLocomotionOptions.peekOver） */
+function tuckedAway(loco: LocomotionSnapshot): boolean {
+  return loco.peekOccluderId !== null && (loco.bodyClip ?? null) !== null;
 }
 
 interface Pending {
@@ -449,9 +454,12 @@ export class SkillRunner {
         const at = this.#loco.getState();
         if (stage !== 'approach' && !run.seen && at.offscreenDurationSec > 0) run.waiting ??= 0;
         else if (starting) {
-          // 开演了，人还在路上（走过去的时间用完了，或者被点名时正往别处去）：走着的就地站住；半空、墙上的等落了地
+          // 开演了，人还在路上（走过去的时间用完了，或者被点名时正往别处去）：走着的就地站住；半空、墙上的等落了地；
+          // 躲在卡片后面的先出来：不然只看得见半个头在演，或者摆着架势滑上来
           this.#stopWalking();
-          if (at.stance === 'airborne' || (at.stance === 'climbing' && at.inTransit)) {
+          const hiding = tuckedAway(at);
+          if (hiding) this.#loco.exitPeek();
+          if (hiding || at.stance === 'airborne' || (at.stance === 'climbing' && at.inTransit)) {
             run.waiting ??= 0;
             run.landing = true;
           }
@@ -654,7 +662,7 @@ export class SkillRunner {
       if (run.stage !== 'approach' && loco.offscreenDurationSec === 0) run.seen = true;
       return false;
     }
-    if (loco.offscreenDurationSec === 0 && loco.stance === 'grounded' && (run.landing || !loco.inTransit)) {
+    if (loco.offscreenDurationSec === 0 && loco.stance === 'grounded' && !tuckedAway(loco) && (run.landing || !loco.inTransit)) {
       if (run.landing) this.#stopWalking();
       run.landing = false;
       run.waiting = null;

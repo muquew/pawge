@@ -11,6 +11,8 @@ export interface BehaviourConformanceOptions {
   readonly peer?: () => PetModule;
   /** 宠物自己的、边走边摆的姿势（见 BehaviourRules） */
   readonly movingPoses?: ReadonlyArray<string>;
+  /** 爱往卡片后面躲（MotionLocomotionOptions.peekOver）：等它躲起来探头的那几条，等不到就算没过 */
+  readonly hides?: boolean;
   /** 随机种子：想多查几种巧合时换几个数各跑一遍 */
   readonly seed?: number;
 }
@@ -53,10 +55,17 @@ const HALF_TIRED: RoamingSlotHandoff = { petId: '', yRatio: 0.4, vxSign: 1, ente
 
 /** 等它自己躲到卡片后面去要多久：有的宠物不爱躲，等不到就算了 */
 const HIDE_WITHIN_SEC = 180;
+/** 事情过去以后再看这么久：躲着的早该出来了 */
+const HIDE_OVER_SEC = 24;
 
-/** 等它自己躲到一张卡片后面探出头来；这么久都没躲是 false */
-async function hides(st: SimStage): Promise<boolean> {
+/** 等它自己躲到一张卡片后面：正跳过去的半空里（leaping），或者已经探出头来；这么久都没躲是 false */
+async function hides(st: SimStage, leaping: boolean): Promise<boolean> {
   await st.run(4);
+  if (leaping) {
+    const off = (): boolean => subject(st).now().stance === 'airborne' && subject(st).now().intent === 'peek';
+    for (let i = 0; i < HIDE_WITHIN_SEC * 10 && !off(); i++) await st.run(0.1);
+    return off();
+  }
   for (let i = 0; i < HIDE_WITHIN_SEC * 2 && subject(st).now().pose !== 'peek'; i++) await st.run(0.5);
   await st.run(2.5);
   return subject(st).now().pose === 'peek';
@@ -256,10 +265,16 @@ export function describeBehaviourConformance(name: string, opts: BehaviourConfor
       });
     }
 
-    it.for(Object.keys(EVENTS))('躲在卡片后面偷看，%s', async (event, { skip }) => {
+    it.for(['正往卡片后面跳', '躲在卡片后面偷看'].flatMap((s) => Object.keys(EVENTS).map((e) => [s, e] as const)))('%s，%s', async ([state, event], { skip }) => {
       await on(async (st) => {
-        if (!(await hides(st))) skip('它不爱躲');
+        const leaping = state === '正往卡片后面跳';
+        if (!(await hides(st, leaping))) {
+          // 正站在卡片上沿上的，原地蹲下去就躲好了，用不着跳
+          if (!leaping) expect(opts.hides, '爱躲的，这么久都没躲').not.toBe(true);
+          skip(leaping ? '它这回没有跳过去躲' : '它不爱躲');
+        }
         await EVENTS[event]?.(st);
+        await st.run(HIDE_OVER_SEC);
         sound(st);
       }, { phone: Object.keys(EVENTS).indexOf(event) % 3 === 1 });
     });

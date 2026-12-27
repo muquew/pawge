@@ -17,10 +17,13 @@
   it is there.
 - Of its own accord the Bookmark Sprite only sets out to stamp the end of a section it can get to, walks up to it (along
   the window's bottom edge too) and follows once if the page scrolls on meanwhile. Before, it stood where it was, found
-  the spot out of reach and gave up. One seal to a section. It no longer spends its turn on a highlight or a lens it
-  cannot reach either.
+  the spot out of reach and gave up. One seal to a section, and no line said over it unless you asked for the stamp. It no
+  longer spends its turn on a highlight or a lens it cannot reach either.
 - `ReaderWatch.sectionsRead(snapshot)` replaces `sectionPassed`, `consume('section')` and `sectionEnd()`: the last block of
-  every section on screen that the reader has read to the end. `READ_SECTION_MIN_MS` is now how long that block has been on
+  every section on screen that the reader has read to the end, dividers aside. `READ_SECTION_MIN_MS` is now how long that block has been on
   screen.
+- A trick asked for while the pet hides behind a card starts once it is out and standing. The part of a body hidden behind
+  the card it peeks from takes no clicks.
 - testkit: `SimPage` offers its cards to hide behind and scrolls `lines`; `describeBehaviourConformance` also runs every
-  event while the pet hides behind a card.
+  event while the pet leaps behind a card and while it hides there, and fails on a pet that never comes out (`hides: true`
+  says it must hide in the first place).

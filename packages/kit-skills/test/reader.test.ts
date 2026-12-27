@@ -99,6 +99,26 @@ describe('ReaderWatch', () => {
     expect(read(r)).toEqual([entityId('p2b')]);
   });
 
+  it('a rule drawn between two sections is not the last thing read in the one above it', () => {
+    const watch = new ReaderWatch();
+    let snap = createSnapshot();
+    for (let i = 0; i < 300; i++) {
+      const y = 400 - Math.min(i, 20) * 10;
+      snap = createSnapshot({
+        platforms: [
+          platform('h0', { x: 120, y: y - 40, width: 300, height: 30 }, { semantic: 'heading' }),
+          platform('p', { x: 120, y, width: 600, height: 168 }, { semantic: 'text', framed: false }),
+          platform('hr', { x: 120, y: y + 184, width: 600, height: 1 }, { semantic: 'text', framed: true }),
+          platform('h1', { x: 120, y: y + 200, width: 300, height: 30 }, { semantic: 'heading' }),
+        ],
+        frameId: i,
+        timestamp: i * 33,
+      });
+      watch.observe(snap);
+    }
+    expect(watch.sectionsRead(snap).map((p) => p.id)).toEqual([entityId('p')]);
+  });
+
   it('a list of links with a line or two under each heading has no sections to read through', () => {
     const watch = new ReaderWatch();
     let snap = createSnapshot();

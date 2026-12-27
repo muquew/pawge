@@ -10,10 +10,20 @@ function feed(phone: boolean): SimPage {
   return new SimPage({ ...(phone ? { width: 393, height: 760 } : { width: 1440, height: 900 }), blocks });
 }
 
-/** How many times it hid behind a card and looked out over it, and for how long in all */
-function peeks(st: SimStage): { times: number; sec: number } {
-  const seen = (st.pets[0]?.frames ?? []).map((f) => f.pose === 'peek' && f.stance === 'grounded');
-  return { times: seen.filter((q, i) => q && seen[i - 1] !== true).length, sec: seen.filter(Boolean).length / 30 };
+/** Each time it hid behind a card and looked out over it: for how long (seconds) */
+function peeks(st: SimStage): number[] {
+  const out: number[] = [];
+  let since: number | null = null;
+  for (const f of st.pets[0]?.frames ?? []) {
+    const seen = f.pose === 'peek' && f.stance === 'grounded';
+    if (seen) since ??= f.t;
+    else if (since !== null) {
+      out.push(f.t - since);
+      since = null;
+    }
+  }
+  // still there when the recording ends: no telling for how long
+  return out;
 }
 
 describe('普通网页上的卡片', () => {
@@ -23,9 +33,10 @@ describe('普通网页上的卡片', () => {
       try {
         await st.run(480);
         const p = peeks(st);
-        expect(p.times).toBeGreaterThanOrEqual(1);
-        expect(p.times).toBeLessThanOrEqual(8);
-        expect(p.sec / p.times).toBeGreaterThan(5);
+        expect(p.length).toBeGreaterThanOrEqual(1);
+        expect(p.length).toBeLessThanOrEqual(8);
+        for (const sec of p) expect(sec).toBeGreaterThan(5);
+        for (const sec of p) expect(sec, '躲进去就不出来了').toBeLessThan(20);
       } finally {
         st.dispose();
       }
@@ -44,8 +55,8 @@ describe('普通网页上的卡片', () => {
 
   it.each([
     ['叫它睡觉', { type: 'rest', asleep: true }, (f: SimFrame) => f.stance === 'sleeping'],
-    ['点名演一个', { type: 'castSkill', skillId: 'camouflage', origin: 'user' }, (f: SimFrame) => f.skill === 'camouflage' && f.skillStage !== 'approach'],
-    ['叫它过来', { type: 'goToPoint', x: 720, y: 600 }, (f: SimFrame) => f.pose === 'walk' || f.pose === 'run' || f.stance === 'airborne'],
+    ['点名演一个', { type: 'castSkill', skillId: 'camouflage', origin: 'user' }, (f: SimFrame) => f.skill === 'camouflage' && f.pose.startsWith('x-')],
+    ['叫它过来', { type: 'goToPoint', x: 720, y: 600 }, (f: SimFrame) => f.stance === 'grounded' && f.pose !== 'peek' && Math.abs(f.x - 720) < 40],
   ] as const)('躲着的时候%s：先从卡片后面出来，几秒里就照办，不蹲在后面装没听见', async (_what, cmd, done) => {
     await withSeededRandom(2, async () => {
       const st = await createSimStage({ page: feed(false), pets: [createChameleon] });
@@ -56,12 +67,44 @@ describe('普通网页上的卡片', () => {
         await st.run(8);
         const at = pet.frames.find((f) => f.t > t && done(f));
         expect(at?.t).toBeLessThan(t + 8);
-        // it gets up as it starts, and is out where all of it can be seen a second later, not down behind the card
-        const out = pet.frames.find((f) => at !== undefined && f.t > at.t + 1 && f.stance !== 'airborne');
-        if (out?.ground) expect(Math.abs(out.y - out.ground.y)).toBeLessThan(2);
+        // out where all of it can be seen by then, not down behind the card
+        expect(at?.ground, '脚下得有块台面').toBeTruthy();
+        expect(Math.abs((at?.y ?? 0) - (at?.ground?.y ?? Infinity))).toBeLessThan(2);
       } finally {
         st.dispose();
       }
     });
+  }, 60_000);
+
+  it.each(['camouflage', 'cursor-catch', 'tail-hang'])('躲着的时候点名演 %s：先从卡片后面出来，站好了才开演，不边演边从后面冒出来', async (skillId) => {
+    // a line of words over each card: room for a head, not for all of it, so it has to leap out
+    for (const words of [false, true]) {
+      await withSeededRandom(2, async () => {
+        const page = feed(false);
+        const blocks: Record<string, SimBlock> = Object.fromEntries(page.blocks);
+        if (words) {
+          for (let i = 0; i < 12; i++) blocks[`w${String(i)}`] = { rect: { x: 420, y: 22 + i * 260, width: 600, height: 18 }, over: { semantic: 'heading', framed: false, climbLeft: false, climbRight: false, walkableSegments: [] } };
+          for (let i = 0; i < 12; i++) blocks[`c${String(i)}`] = { rect: { x: 430, y: 80 + i * 260, width: 580, height: 190 } };
+          blocks['side'] = { rect: { x: 60, y: 500, width: 260, height: 90 } };
+        }
+        const st = await createSimStage({ page: new SimPage({ width: 1440, height: 900, blocks }), pets: [createChameleon] });
+        try {
+          const pet = await hidden(st);
+          const { t } = pet.now();
+          if (!pet.command({ type: 'castSkill', skillId, origin: 'user' })) return;
+          await st.run(12);
+          // its own poses for a trick begin with x-: from the first of them on, all of it is out and it stays where it is
+          const from = pet.frames.findIndex((f) => f.t > t && f.skill === skillId && f.pose.startsWith('x-'));
+          expect(from, '没演').toBeGreaterThan(0);
+          for (const f of pet.frames.slice(from, from + 15)) {
+            expect(f.stance).toBe('grounded');
+            expect(Math.abs(f.y - (f.ground?.y ?? Infinity))).toBeLessThan(2);
+            expect(f.x).toBeCloseTo(pet.frames[from]?.x ?? NaN, 0);
+          }
+        } finally {
+          st.dispose();
+        }
+      });
+    }
   }, 60_000);
 });

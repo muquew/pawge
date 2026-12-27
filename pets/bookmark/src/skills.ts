@@ -539,8 +539,9 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         if (stopped()) return;
         ctx.setStage('resolve');
         // Said once the stamp is down. Said before the stomp, the line went up with the jump, into the words just above, and
-        // was gone before anyone could read it
-        call(ctx, 'skill.stamp.call');
+        // was gone before anyone could read it. Of its own accord it says nothing: it now gets to most sections, a line at
+        // every one is chatter, and the seal reads "read" by itself
+        if (ctx.origin === 'user') call(ctx, 'skill.stamp.call');
         // hands on hips, chest out
         ctx.setPoseAndExpr('idle', 'x-proud');
         await ctx.waitSeconds(1.6);

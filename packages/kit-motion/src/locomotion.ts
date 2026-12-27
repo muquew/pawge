@@ -1,6 +1,6 @@
 import type { EntityId, LocomotionAdapter, LocomotionComposure, LocomotionSnapshot, PageSnapshot, PetPeerInfo, PetWorld, Rect2D } from '@pawge/contracts';
-import { Bed, carryX, spanOf, type Span } from './bed.js';
-import { arcAt, inFrontOf, peekSpot, type PeekBody } from './den.js';
+import { Bed, carryX, clipOf, spanOf, type Span } from './bed.js';
+import { arcAt, headFits, inFrontOf, peekSpot, type PeekBody } from './den.js';
 import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, FIXED_DT, JUMP_CLEARANCE_RATIO, MAX_THROW_SPEED, MOTION_PARAMS, type MotionParams } from './params.js';
 import { planPath, solveJump, THROUGH_HOP_RATIO, VIEWPORT_WALL_HUG, WALL_LEAP_CLEARANCE_RATIO, WALL_LEAP_RISE_RATIO, type PathStep } from './planner.js';
@@ -37,10 +37,11 @@ export interface MotionLocomotionOptions {
 
 type Stance = LocomotionSnapshot['stance'];
 
-/** 躲在卡片后面（#den）：t 是蹲下来多久了；sunk 是身子沉下去了几成，0 站在上沿上，1 整个藏住 */
+/** 躲在卡片后面（#den）：t 是蹲下来多久了；look 是多久没看头挡没挡着字了；sunk 是身子沉下去了几成，0 站在上沿上，1 整个藏住 */
 interface Den {
   readonly id: EntityId;
   t: number;
+  look: number;
   sunk: number;
   /** 正跳进去（to 为 null）、正从后面跳出来到 to 上：dx 是落点离那块台面左边多远，u 是跳了几成 */
   leap: { readonly from: { readonly x: number; readonly y: number }; readonly to: EntityId | null; readonly dx: number; readonly rise: number; readonly sec: number; u: number } | null;
@@ -180,6 +181,8 @@ const RETURN_JITTER_SEC = 0.6;
 const DEN_SINK_SEC = 0.35;
 const DEN_HIDE_SEC = 0.8;
 const DEN_RISE_SEC = 1.1;
+/** 探着头时每隔多久看一眼头有没有挡着字 */
+const DEN_LOOK_SEC = 0.5;
 /** 往卡片后面跳：最远横着、竖着几个身高；弧线多高（横着跳多远的倍数）；离得远的先走过去，最多走几个身高 */
 const DEN_LEAP_DX = 6;
 const DEN_LEAP_DY = 10;
@@ -1057,9 +1060,10 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   /**
    * 躲到这张卡片的上沿后面去：就站在上沿上的，原地蹲下去；别处的，跳到卡片后面（身子一到卡片那儿就被它挡住）。
-   * 正站在卡片前面、或者离得太远的，先沿着脚下走到它旁边。没有能探头的地方、走不过去就是 false
+   * 正站在卡片前面、或者离得太远的，先沿着脚下走到它旁边。没有能探头的地方、走不过去就是 false。
+   * walk 为 false：已经走过一趟了，还是跳不过去（路上站着同伴，页面又滚了）就算了，不一趟趟往同一处走
    */
-  #enterDen(snap: PageSnapshot, occ: PageSnapshot['occluders'][number]): boolean {
+  #enterDen(snap: PageSnapshot, occ: PageSnapshot['occluders'][number], walk = true): boolean {
     const s = this.#cur;
     const page = this.#page;
     const vis = this.#vis;
@@ -1072,7 +1076,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#nav = null;
       this.#path = [];
       s.vx = 0;
-      this.#den = { id: occ.id, t: 0, sunk: this.#den?.sunk ?? 0, leap: null };
+      this.#den = { id: occ.id, t: 0, look: 0, sunk: this.#den?.sunk ?? 0, leap: null };
       this.#hideBehind(occ);
       return true;
     }
@@ -1081,6 +1085,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const near = (x: number): boolean => Math.abs(spot.x - x) <= this.#h() * DEN_LEAP_DX && !inFrontOf(occ.rect, x, s.y, body);
     if (Math.abs(y - s.y) > this.#h() * DEN_LEAP_DY) return false;
     if (!near(s.x)) {
+      if (!walk) return false;
       const seg = findPlatform(snap, s.anchor)?.walkableSegments.find(([a, b]) => s.x >= a - 1 && s.x <= b + 1);
       if (!seg) return false;
       const reach = this.#h() * DEN_LEAP_DX * 0.95;
@@ -1091,7 +1096,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#pendingPeek = occ.id;
       return true;
     }
-    this.#den = { id: occ.id, t: 0, sunk: 0, leap: null };
+    this.#den = { id: occ.id, t: 0, look: 0, sunk: 0, leap: null };
     this.#hideBehind(occ);
     this.#denLeap(this.#den, null, spot.x - spot.p.rect.x, { x: spot.x, y });
     return true;
@@ -1165,27 +1170,30 @@ export class MotionLocomotion implements LocomotionAdapter {
     const den = this.#den;
     if (!den || den.leap) return;
     const s = this.#cur;
-    // 脚下的卡片没了、被拎走了：从这会儿的高度接着动，不先弹回上沿上
+    // 脚下的卡片没了
     if (s.stance !== 'grounded' || s.anchor !== den.id) {
-      const dy = this.#sunkPx();
-      s.y += dy;
-      this.#prev = { ...this.#prev, y: this.#prev.y + dy };
-      this.#den = null;
-      this.#clearPeek();
+      this.#quitDen();
       return;
     }
     const top = findPlatform(this.#snap, den.id);
     const roomy = top !== null && segmentAt(top, s.x, 1) >= 0;
     const body = this.#peekBody();
-    // 连头带卡片的上沿滚出了画面：看不见了，不接着躲
-    if (s.y < vp.visible.y || s.y - body.show > vp.visible.y + vp.visible.height) {
+    // 卡片的上沿滚出了画面，站起来也看不见了：不接着躲
+    if (s.y < vp.visible.y || s.y - body.tall > vp.visible.y + vp.visible.height) {
       this.#den = null;
       this.#clearPeek();
       if (!roomy) this.#waitOffscreen(vp.visible, s.y < vp.visible.y);
       return;
     }
-    // 探出来的头被页头挡掉了一半：页面滚过去了，不看了
-    if (this.#peek !== null && (this.#frontBottom(s.x) ?? -Infinity) > s.y - body.show / 2) this.#clearPeek();
+    // 探出来的头被页头、内层滚动区的上边挡掉了一半：页面滚过去了，不看了
+    const lid = Math.max(this.#frontBottom(s.x) ?? -Infinity, (top && clipOf(this.#page, top)?.y) ?? -Infinity);
+    if (this.#peek !== null && lid > s.y - body.show / 2) this.#clearPeek();
+    // 头那儿又冒出一行字来：不挡着，不看了
+    den.look += FIXED_DT;
+    if (this.#peek !== null && den.look >= DEN_LOOK_SEC) {
+      den.look = 0;
+      if (this.#page && !headFits(this.#page, den.id, body, s.x)) this.#clearPeek();
+    }
     const peeking = this.#peek === den.id;
     den.t += FIXED_DT;
     const hiding = den.t < DEN_SINK_SEC + DEN_HIDE_SEC;
@@ -1228,6 +1236,32 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#denLeap(den, best.p.id, best.x - best.p.rect.x, { x: best.x, y: best.p.rect.y });
   }
 
+  /** 不躲了，身子归别的动作管：从这会儿画出来的高度接着动，不先弹回上沿上；跳到一半的那一跳也作废 */
+  #quitDen(): void {
+    if (!this.#den) return;
+    const dy = this.#den.leap ? 0 : this.#sunkPx();
+    this.#cur.y += dy;
+    this.#prev = { ...this.#prev, y: this.#prev.y + dy };
+    this.#den = null;
+    this.#clearPeek();
+  }
+
+  /** 卡片的上沿滚出了内层滚动区：探着的头跟着看不见了。和滚出窗口一样，在画外等着回来，不留半个头在滚动区外面 */
+  #denOutOfPane(dt: number, page: PageSnapshot, vp: PetWorld['viewport']): void {
+    const perch = this.#perch;
+    const s = this.#cur;
+    if (!this.#den || this.#den.leap || !perch || s.stance !== 'grounded' || s.anchor !== perch.id) return;
+    perch.follow(page, dt, vp.visible, this.#hw() * 0.5);
+    const clip = perch.clip(page);
+    if (clip === null || (perch.y >= clip.y - 1 && perch.y - this.#peekBody().tall <= clip.y + clip.height)) return;
+    this.#den = null;
+    this.#clearPeek();
+    this.#nav = null;
+    this.#path = [];
+    this.#anchorRect = null;
+    this.#waitOffscreen(vp.visible, perch.y < clip.y);
+  }
+
   /** 蹲下去以后，画出来的脚比卡片上沿低多少 */
   #sunkPx(): number {
     return (this.#den?.sunk ?? 0) * this.#heightPx * this.#scale * this.#paintBox.above;
@@ -1268,6 +1302,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#climb = null;
     this.#hang = null;
     this.#flight = null;
+    this.#quitDen();
     this.#clearPeek();
     this.#cur.stance = 'dragged';
     this.#cur.anchor = null;
@@ -1551,6 +1586,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       this.#lastOut = this.#output(1);
       return this.#lastOut;
     }
+    this.#denOutOfPane(Math.max(0, dt), page, viewport);
     if (this.#ride(Math.max(0, dt), page, viewport)) return (this.#lastOut = this.#output(1));
     this.#acc += Math.max(0, dt);
     while (this.#acc >= FIXED_DT - 1e-9) {
@@ -1744,10 +1780,13 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   #substep(snap: PageSnapshot, vp: PetWorld['viewport']): void {
     const s = this.#cur;
-    if (this.#den?.leap && s.stance === 'airborne') {
-      this.#denLeapStep(this.#den, this.#den.leap);
-      this.#springs();
-      return;
+    if (this.#den?.leap) {
+      if (s.stance === 'airborne') {
+        this.#denLeapStep(this.#den, this.#den.leap);
+        this.#springs();
+        return;
+      }
+      this.#quitDen();
     }
     if (this.#checkLanding) {
       this.#checkLanding = false;
@@ -2154,7 +2193,8 @@ export class MotionLocomotion implements LocomotionAdapter {
       // 走到了卡片旁边：跳到它后面去（#enterDen）
       const card = this.#pendingPeek;
       this.#pendingPeek = null;
-      if (card !== null) this.enterPeek(card);
+      const occ = card === null ? undefined : snap.occluders.find((o) => o.id === card);
+      if (occ) this.#enterDen(snap, occ, false);
       return;
     }
     const step = this.#path[0];
@@ -4151,10 +4191,13 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   // ───────────── 输出 ─────────────
 
-  /** 卡片上沿以上的那一块：蹲在后面的身子只在这里面看得见、点得着，挡在卡片后面的那截不接卡片上的点击 */
-  #overEdge(x: number, top: number): Rect2D {
+  /** 卡片上沿以上的那一块：蹲在后面的身子只在这里面看得见、点得着，挡在卡片后面的那截不接卡片上的点击。卡片在内层滚动区里的，头也不伸到区外 */
+  #overEdge(x: number, top: number, card: Platform | null): Rect2D {
     const r = this.#heightPx * this.#scale * 3;
-    return { x: x - r, y: top - r, width: r * 2, height: r + 1 };
+    const pane = card && clipOf(this.#page, card);
+    const y0 = Math.max(top - r, pane?.y ?? -Infinity);
+    const y1 = Math.min(top + 1, pane ? pane.y + pane.height : Infinity);
+    return { x: x - r, y: y0, width: r * 2, height: Math.max(0, y1 - y0) };
   }
 
   #output(alpha: number): LocomotionSnapshot {
@@ -4186,7 +4229,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       roam: this.#roam ? (this.#roam.gone ? 'gone' : 'exiting') : null,
       lying: this.#bed !== null,
       disturbed: this.#disturbed,
-      bodyClip: bed && this.#page ? bed.window(this.#page, this.#heightPx * this.#scale * this.#paintBox.above, this.#heightPx * this.#scale * this.#paintBox.halfWidth) : this.#den && !this.#den.leap ? this.#overEdge(b.x, top) : null,
+      bodyClip: bed && this.#page ? bed.window(this.#page, this.#heightPx * this.#scale * this.#paintBox.above, this.#heightPx * this.#scale * this.#paintBox.halfWidth) : this.#den && !this.#den.leap ? this.#overEdge(b.x, top, anchorPlat) : null,
       holding: this.#holding ? (this.#nav?.kind === 'platform' ? this.#nav.id : (this.#flight?.targetId ?? b.anchor)) : null,
     };
   }

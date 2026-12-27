@@ -3,7 +3,7 @@ import { createSnapshot, entityId, platform, seededRandom } from '@pawge/testkit
 import { describe, expect, it } from 'vitest';
 import { createMotionLocomotion, type MotionLocomotion } from '../src/index.js';
 import { inFrontOf, peekSpot } from '../src/den.js';
-import { runUntil, viewportFor } from './helpers.js';
+import { peer, runUntil, viewportFor } from './helpers.js';
 
 const H = 64;
 const CARD = { x: 400, y: 360, width: 400, height: 200 };
@@ -220,6 +220,117 @@ describe('躲在卡片后面探头（peekOver）', () => {
     runUntil(l, snap, vp, () => false, { maxSec: 0.5 });
     l.releaseDrag(0, 0);
     expect(runUntil(l, snap, vp, (s) => s.stance === 'grounded' && !s.inTransit, { maxSec: 8 }).state.bodyClip).toBeNull();
+  });
+
+  it.each([
+    ['跳进去', false],
+    ['跳出来', true],
+  ])('%s的半空里被拎起来：跟着手走，松手从手边落下，不飞回原来那一跳上', (_when, leaving) => {
+    const snap = page([words('line', 380, 300, 440)]); // 上沿上站不下：出来也得跳
+    const vp = viewportFor(snap);
+    const l = make();
+    onShelf(l, snap, 250);
+    l.enterPeek(id('card'));
+    if (leaving) {
+      runUntil(l, snap, vp, peeking(CARD.y));
+      l.exitPeek();
+    }
+    expect(runUntil(l, snap, vp, (s) => s.stance === 'airborne').ok).toBe(true);
+    const mid = runUntil(l, snap, vp, () => false, { maxSec: 0.15 }).state;
+    expect(mid.stance, '前提：还在半空').toBe('airborne');
+    l.beginDrag(mid.x, mid.y - 40);
+    l.moveDrag(1100, 200, 0, 0);
+    const held = runUntil(l, snap, vp, () => false, { maxSec: 0.5 }).state;
+    expect(held).toMatchObject({ stance: 'dragged', peekOccluderId: null, bodyClip: null });
+    l.releaseDrag(0, 0);
+    let was = held;
+    const r = runUntil(l, snap, vp, (s) => {
+      expect(Math.hypot(s.x - was.x, s.y - was.y), '一帧里挪了这么多').toBeLessThan(40);
+      was = s;
+      return s.stance === 'grounded';
+    }, { maxSec: 8 });
+    expect(r.ok).toBe(true);
+    expect(r.state.peekOccluderId).toBeNull();
+  });
+
+  it('走过去的路上站着同伴，到不了跟前：算了，不在原地一遍遍试', () => {
+    const wide = { ...CARD, x: 800 };
+    const long = platform('shelf', { ...SHELF, width: 700 });
+    const snap = { ...page([], wide), platforms: [ground, long, platform('card', wide)] };
+    const vp = viewportFor(snap);
+    const l = make();
+    onShelf(l, snap, 110);
+    const other = peer('b', { ...l.getState(), x: 300, y: SHELF.y, anchorPlatformId: id('shelf') });
+    l.step(1 / 60, snap, [other], vp);
+    expect(l.enterPeek(id('card')), '前提：先走过去').toBe(true);
+    const r = runUntil(l, snap, vp, (s) => !s.inTransit, { maxSec: 6, peers: [other] });
+    expect(r.ok).toBe(true);
+    expect(r.state.peekOccluderId).toBeNull();
+    expect(runUntil(l, snap, vp, (s) => s.inTransit, { maxSec: 5, peers: [other] }).ok, '停下以后又往那儿去').toBe(false);
+  });
+
+  /** 卡片在一块内层滚动区里，滚了 top：感知给的 rect 只有露在区里的那截 */
+  const PANE = { x: 360, y: 300, width: 480, height: 400 };
+  function inPane(top: number): PageSnapshot {
+    const y0 = Math.max(PANE.y, 420 - top);
+    const y1 = Math.min(PANE.y + PANE.height, 420 - top + 200);
+    const card = { x: 400, y: y0, width: 400, height: Math.max(0, y1 - y0) };
+    const parent = { scrollParentId: id('pane') };
+    const shown = card.height > 0;
+    return createSnapshot({
+      platforms: [ground, shelf, ...(shown ? [platform('card', card, parent)] : [])],
+      occluders: shown ? [{ id: id('card'), rect: card, borderRadius: 8, zOrder: 0, alwaysFront: false, ...parent }] : [],
+      scrollContainers: [{ id: id('pane'), parentId: null, clipRect: PANE, scrollLeft: 0, scrollTop: top }],
+    });
+  }
+
+  it('卡片在内层滚动区里：头不露到区外面去，上沿滚出去了就不躲了，回到画面里', () => {
+    const l = make();
+    const vp = viewportFor(inPane(0));
+    onShelf(l, inPane(0), 250);
+    expect(l.enterPeek(id('card'))).toBe(true);
+    expect(runUntil(l, inPane(0), vp, peeking(420)).ok).toBe(true);
+    for (let top = 0; top <= 400; top += 5) {
+      const s = l.step(1 / 60, inPane(top), [], vp);
+      if (s.offscreenDurationSec > 0 || s.peekOccluderId === null) continue;
+      expect(s.bodyClip?.y ?? s.y - H, `滚了 ${String(top)}`).toBeGreaterThanOrEqual(PANE.y - 0.5);
+    }
+    const r = runUntil(l, inPane(400), vp, (s) => s.stance === 'grounded' && s.offscreenDurationSec === 0 && s.y > 0, { maxSec: 12 });
+    expect(r.ok).toBe(true);
+    expect(r.state).toMatchObject({ peekOccluderId: null, bodyClip: null });
+    // 上沿贴着区的上边：露头就露到区外面去了，不去那儿躲
+    const flush = inPane(115);
+    expect(peekSpot(flush, flush.occluders[0] ?? expect.fail('没有卡片'), BODY, 600, { x: 0, y: 0, width: 1280, height: 800 }, () => true)).toBeNull();
+  });
+
+  it('探着头的时候，头那儿冒出一行字：不挡着，缩回去走开', () => {
+    const l = make();
+    const vp = viewportFor(page());
+    onShelf(l, page(), 250);
+    l.enterPeek(id('card'));
+    expect(runUntil(l, page(), vp, peeking(CARD.y)).ok).toBe(true);
+    const r = runUntil(l, page([words('line', 380, 330, 440)]), vp, (s) => s.peekOccluderId === null, { maxSec: 4 });
+    expect(r.ok).toBe(true);
+    expect(r.state).toMatchObject({ stance: 'grounded', bodyClip: null });
+    expect(r.state.anchorPlatformId).not.toBe(id('card'));
+  });
+
+  it('卡片往下滚出窗口：头跟着上沿一路下去，不往上蹿一截', () => {
+    const l = make();
+    const shift = (dy: number): PageSnapshot => page([platform('up', { x: 300, y: -300 + dy, width: 500, height: 100 })], { ...CARD, y: CARD.y + dy });
+    const vp = viewportFor(shift(0));
+    onShelf(l, shift(0), 250);
+    l.enterPeek(id('card'));
+    expect(runUntil(l, shift(0), vp, peeking(CARD.y)).ok).toBe(true);
+    let was = l.getState();
+    for (let dy = 6; dy <= 560; dy += 6) {
+      const s = l.step(1 / 60, shift(dy), [], vp);
+      // 整个身子都在窗口下面了，挪到哪儿都看不见
+      if (Math.max(s.y, was.y) - H < 800) expect(s.y - was.y, `滚了 ${String(dy)}`).toBeGreaterThan(-1);
+      was = s;
+    }
+    const r = runUntil(l, shift(560), vp, (s) => s.stance === 'grounded' && s.offscreenDurationSec === 0 && s.y > 0 && s.peekOccluderId === null, { maxSec: 12 });
+    expect(r.ok).toBe(true);
   });
 
   it('没给 peekOver 的还是老办法：没有台面从卡片后面穿过就不躲', () => {

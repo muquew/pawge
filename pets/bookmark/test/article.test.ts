@@ -58,6 +58,8 @@ describe('普通文章（一栏正文，没有卡片）', () => {
           await read(st, 240, seed);
           stamps.push(...goes(st, 'stamp'));
           for (const id of BOOKMARK_REACTIONS) all += goes(st, id).length;
+          // it gets to most sections, so it lets the seal speak for itself
+          expect((st.pets[0]?.frames ?? []).filter((f) => f.said === 'skill.stamp.call')).toEqual([]);
           expect(behaviourFaults(st.pets[0]?.frames ?? []), `第 ${String(seed)} 位读者`).toEqual([]);
         } finally {
           st.dispose();

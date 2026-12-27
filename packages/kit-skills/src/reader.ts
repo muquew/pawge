@@ -8,6 +8,8 @@ const READ_SECTION_MIN_LINES = 4;
 const READ_SCROLL_MIN_PX = 100;
 /** Line height to go by when a block's own is not known (px). */
 const LINE_PX = 24;
+/** No line of words is thinner than this (px). */
+const THINNEST_LINE_PX = 8;
 /** Scrolling faster than this is a fling, not reading. */
 export const READ_FLING_PX_PER_SEC = 2500;
 /** A gap between two frames this long means the tab was hidden (animation frames stop). */
@@ -102,7 +104,8 @@ export class ReaderWatch implements ReaderState {
   sectionsRead(snap: PageSnapshot): Platform[] {
     if (this.#downPx < READ_SCROLL_MIN_PX) return [];
     const { top: vy = 0, bottom: vh = snap.viewport.height } = snap.viewport;
-    const texts = snap.platforms.filter((p) => p.semantic === 'text');
+    // a rule between two sections is a text block too, too thin for any words
+    const texts = snap.platforms.filter((p) => p.semantic === 'text' && p.rect.height >= THINNEST_LINE_PX);
     const headings = snap.platforms.filter((p) => p.semantic === 'heading');
     const inColumn = (a: Platform, b: Platform): boolean => a.rect.x < b.rect.x + b.rect.width && a.rect.x + a.rect.width > b.rect.x;
     const bottom = (p: Platform): number => p.rect.y + p.rect.height;

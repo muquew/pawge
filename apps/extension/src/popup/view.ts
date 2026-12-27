@@ -19,13 +19,15 @@ export interface PopupView {
 export interface PopupFacts {
   readonly tab: TabStatusReply | null;
   readonly petCount: number;
-  /** 刚叫过，浏览器不让进这一页 */
+  /** 刚叫过它，正在来 */
+  readonly coming: boolean;
+  /** 叫过了，浏览器不让进这一页 */
   readonly refused: boolean;
   /** 认得出是哪个网站，能给它单独设规则 */
   readonly siteKnown: boolean;
 }
 
-export function popupView({ tab, petCount, refused, siteKnown }: PopupFacts): PopupView {
+export function popupView({ tab, petCount, coming, refused, siteKnown }: PopupFacts): PopupView {
   const page = tab?.page ?? null;
   const siteSwitch = page !== null && siteKnown;
   const say = (headline: PopupKey, hint: PopupKey | null = null, action: PopupAction | null = null): PopupView => ({ headline, hint, action, siteSwitch });
@@ -37,6 +39,8 @@ export function popupView({ tab, petCount, refused, siteKnown }: PopupFacts): Po
   if (petCount === 0) return say('state.noPets');
   // 页面忙得答不上话时，后台也知道宠物在不在这一页
   if (page?.state === 'running' || (page === null && tab?.primary)) return say('state.running');
+  // 刚叫的，正走进来；不是刚叫的，说清楚它为什么可能一直不进来
+  if (page?.state === 'offscreen') return say('state.offScreen', coming ? null : 'hint.offScreen');
   if (page?.state === 'hidden') return page.reason === 'visitor' ? say('state.hidden', null, 'show') : say('state.appPage', 'hint.appPage', siteKnown ? 'allow' : null);
   if (refused) return say('state.refused', 'hint.refused');
   return say(tab?.elsewhere ? 'state.elsewhere' : 'state.away', null, 'summon');

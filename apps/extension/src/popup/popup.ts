@@ -22,6 +22,10 @@ const FX: ReadonlyArray<DomEffectsPolicy> = ['full', 'composite-only', 'overlay-
 const POLL_MS = 500;
 /** 叫了以后等它多久：刚换过地方的要先歇 3 秒，走出别的标签页最多 2.5 秒，再加上这一页刚加载 */
 const COMING_MS = 6500;
+/** 在场的宠物会走出画面一下（网页滚走了、从边上绕一圈），这么久还没回来才改口 */
+const OUT_MS = 3000;
+/** 按钮一来一去，下面的开关会挪位置：挪动以后这么久不接受点按 */
+const SETTLE_MS = 1000;
 
 const empty = (): Record<string, unknown> => ({});
 
@@ -87,16 +91,20 @@ class Popup {
   readonly #t: (key: PopupKey) => string;
   readonly #s: PopupState;
   /** 三块各画各的：宠物来了、走了只重画上面两块，不打扰正在“更多设置”里填的东西 */
-  readonly #headline = h('h1', { 'data-testid': 'status' });
+  readonly #headline = h('h1', { 'data-testid': 'status', tabindex: '-1' });
   readonly #hint = h('p', { class: 'hint' });
   readonly #front = h('div', { class: 'front' });
   readonly #more = h('div');
   /** 做完一件事说一声的地方：一直是同一个元素，读屏软件才念得出后来填进去的字 */
   readonly #memoryNote = h('p', { class: 'note', 'data-testid': 'note', role: 'status' });
   readonly #ruleNote = h('p', { class: 'note', role: 'status' });
-  /** 上面两块现在画着的是什么 */
+  /** 上面两块现在画着的是什么、给的是哪个按钮 */
   #drawn = '';
+  #action: PopupAction | null | undefined;
   #comingTimer: ReturnType<typeof setTimeout> | null = null;
+  #settling: ReturnType<typeof setTimeout> | null = null;
+  #outSince: number | null = null;
+  #pressing = false;
 
   constructor(api: ExtApi, root: HTMLElement) {
     this.#api = api;
@@ -141,6 +149,16 @@ class Popup {
     };
     this.#api.permissions.onAdded.addListener(permissions);
     this.#api.permissions.onRemoved.addListener(permissions);
+    document.addEventListener('pointerdown', () => {
+      this.#pressing = true;
+      // 还在连点：再等一会儿
+      if (this.#settling !== null) this.#settle();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'blur'] as const) {
+      window.addEventListener(type, () => {
+        this.#pressing = false;
+      });
+    }
     const [stored, session, tab] = await Promise.all([
       this.#api.storage.local.get(SETTINGS_KEY).catch(empty),
       this.#api.storage.session?.get(SESSION_OFF_KEY).catch(empty) ?? empty(),
@@ -178,12 +196,20 @@ class Popup {
   async #refresh(): Promise<void> {
     const s = this.#s;
     const tab = await this.#askTab();
+    // 正按着什么：这时重画，那一下就落空了，下一次再说
+    if (this.#pressing) return;
     // 页面忙得答不上话：先照上一次的说
     if (tab?.connected && tab.page === null && s.tab?.page) return;
+    const state = tab?.page?.state;
+    if (state === 'offscreen' && s.tab?.page?.state === 'running') {
+      this.#outSince ??= Date.now();
+      if (Date.now() - this.#outSince < OUT_MS) return;
+    }
+    this.#outSince = null;
     if (JSON.stringify(tab) === JSON.stringify(s.tab)) return;
     const sameSite = tab?.page?.host === s.tab?.page?.host;
     s.tab = tab;
-    if (this.#view.action !== 'summon') this.#arrived();
+    if (state === 'running' || state === 'hidden' || state === 'off' || state === 'yielded') this.#arrived();
     if (sameSite) this.#renderNow();
     else this.#render();
   }
@@ -196,7 +222,7 @@ class Popup {
 
   get #view(): PopupView {
     const s = this.#s;
-    return popupView({ tab: s.tab, petCount: s.settings.pets.length, refused: s.refused, siteKnown: this.#host !== null });
+    return popupView({ tab: s.tab, petCount: s.settings.pets.length, coming: s.coming, refused: s.refused, siteKnown: this.#host !== null });
   }
 
   get #host(): string | null {
@@ -230,6 +256,8 @@ class Popup {
       await this.#ask({ t: 'popup', op: 'session-off', host, off: session });
     }
     if (next !== 'always' && ruleFor(s.settings, host)?.off) await this.#saveOwnRule(host, { off: false });
+    // 重新打开以后，它自己就会过来，不用再叫
+    if (next === 'on') this.#expect();
     this.#render();
     await this.#refresh();
   }
@@ -245,6 +273,8 @@ class Popup {
 
   #act(action: PopupAction): void {
     const host = this.#host;
+    if (this.#s.coming || (action === 'allow' && host === null)) return;
+    this.#expect();
     if (action === 'show') void this.#command({ c: 'show' }).then(() => this.#refresh());
     else if (action === 'allow' && host !== null) void this.#saveOwnRule(host, { allowAppPages: true });
     else if (action === 'summon') void this.#summon();
@@ -252,19 +282,24 @@ class Popup {
 
   async #summon(): Promise<void> {
     const s = this.#s;
-    if (s.tabId === null || s.coming) return;
-    s.coming = true;
-    this.#comingTimer = setTimeout(() => {
-      this.#arrived();
-      this.#renderNow();
-    }, COMING_MS);
-    this.#renderNow();
+    if (s.tabId === null) return;
     const r = (await this.#ask({ t: 'popup', op: 'summon', tabId: s.tabId })) as { readonly ok: boolean; readonly injected: boolean } | null;
     if (r?.injected && !r.ok) {
       this.#arrived();
       s.refused = true;
       this.#renderNow();
     }
+  }
+
+  /** 从现在起等它过来：按钮写着“正在过来…”，看见它了就收起来，等不到再还回来 */
+  #expect(): void {
+    this.#arrived();
+    this.#s.coming = true;
+    this.#comingTimer = setTimeout(() => {
+      this.#arrived();
+      this.#renderNow();
+    }, COMING_MS);
+    this.#renderNow();
   }
 
   #arrived(): void {
@@ -299,6 +334,10 @@ class Popup {
     const drawn = JSON.stringify([view, host, s.coming, s.settings, s.sessionOff, s.allSites]);
     if (drawn === this.#drawn) return;
     this.#drawn = drawn;
+    const moved = this.#action !== undefined && this.#action !== view.action;
+    this.#action = view.action;
+    // 自己刚拨了本站开关，按钮才跟着变的：开关还在手底下，不用拦
+    const atSwitch = this.#front.querySelector('.where')?.contains(document.activeElement) === true;
     this.#keepFocus(this.#front, () => {
       this.#front.replaceChildren(
         this.#petsSection(),
@@ -308,6 +347,25 @@ class Popup {
           : []),
       );
     });
+    if (moved && !atSwitch) this.#settle();
+    else if (this.#settling !== null) this.#block(true);
+  }
+
+  /**
+   * 黑按钮做完事就收起来，本站开关正好挪到它的位置：手快连点两下的，第二下会把这个网站关掉。
+   * 所以挪动以后的一会儿，按钮和开关都不接受点按；还在连点就一直等到手停下来
+   */
+  #settle(): void {
+    if (this.#settling !== null) clearTimeout(this.#settling);
+    this.#block(true);
+    this.#settling = setTimeout(() => {
+      this.#settling = null;
+      this.#block(false);
+    }, SETTLE_MS);
+  }
+
+  #block(on: boolean): void {
+    for (const el of this.#front.querySelectorAll<HTMLElement>('.primary, .where')) el.inert = on;
   }
 
   #keepFocus(part: HTMLElement, draw: () => void): void {
@@ -317,20 +375,22 @@ class Popup {
     const keys = [...part.querySelectorAll<HTMLElement>('[data-key]')].map((el) => el.dataset['key'] ?? '');
     draw();
     if (!key) return;
-    // 按过的那个不在了（按钮做完就收起来、规则删掉了）：接着往下的那个，下面没有就往上找
+    // 按过的那个不在了（按钮做完就收起来、规则删掉了）：接着往下的那个，下面没有就往上找。
+    // 开关和勾选框不接：多按一下空格就把它拨了。一个都没有，就回到最上面那句话
     const at = keys.indexOf(key);
     for (const k of [key, ...keys.slice(at + 1), ...keys.slice(0, at).reverse()]) {
       const el = part.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`);
-      if (!el?.getClientRects().length) continue;
+      if (!el?.getClientRects().length || (k !== key && el.matches('[type="checkbox"], [type="radio"]'))) continue;
       el.focus();
       if (caret && k === key) (el as HTMLInputElement).setSelectionRange(...caret);
       return;
     }
+    this.#headline.focus();
   }
 
   #actionButton(action: PopupAction): HTMLElement {
-    const coming = action === 'summon' && this.#s.coming;
-    return h('button', { class: 'primary', 'data-key': 'action', 'data-action': action, 'aria-disabled': coming && 'true', onclick: () => {
+    const { coming } = this.#s;
+    return h('button', { class: 'primary', 'data-key': `action-${action}`, 'data-action': action, 'aria-disabled': coming && 'true', onclick: () => {
       this.#act(action);
     } }, [this.#t(coming ? 'action.coming' : `action.${action}`)]);
   }
@@ -349,6 +409,8 @@ class Popup {
         h('input', { type: 'checkbox', 'data-key': `pet-${name}`, checked: st.pets.includes(name), onchange: (e) => {
           const checked = (e.target as HTMLInputElement).checked;
           const now = this.#s.settings;
+          // 头一只，宠物本来就该在这一页：等它露面
+          if (checked && now.pets.length === 0 && this.#s.tab?.primary) this.#expect();
           void this.#save({ ...now, pets: OFFICIAL_PET_NAMES.filter((n) => (n === name ? checked : now.pets.includes(n))) });
         } }),
       ]);

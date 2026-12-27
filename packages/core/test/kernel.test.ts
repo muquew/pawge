@@ -1246,6 +1246,25 @@ describe('PawgeDirector（蓝图 7.4）', () => {
   });
 });
 
+describe('getStatus().slots[].onScreen', () => {
+  it('身子在画面里才算；走到画外、只露一点边，都不算', async () => {
+    const h = await harness();
+    const pet = new ProbePet(h.log);
+    await h.kernel.addPet(pet);
+    const { width, height } = h.rt.stage().viewport;
+    const seen = (x: number, y: number): boolean | undefined => {
+      pet.bounds = { x, y, width: 40, height: 40 };
+      h.frames(1);
+      return h.kernel.getStatus().slots[0]?.onScreen;
+    };
+    expect(seen(100, 100)).toBe(true);
+    expect(seen(100, height)).toBe(false);
+    expect(seen(width - 10, 100)).toBe(false);
+    expect(seen(width - 20, 100)).toBe(true);
+    await h.kernel.unmount();
+  });
+});
+
 describe('应用型页面（蓝图 4.4）', () => {
   it("appPages: 'hide' 在应用型页面持续 2s 后隐藏宠物并收紧沙箱，离开后恢复", async () => {
     const h = await harness({ appPages: 'hide' });

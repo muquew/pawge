@@ -77,6 +77,10 @@ export class PresenceCoordinator {
     return this.#transfer !== null;
   }
 
+  get connectedTabIds(): ReadonlyArray<number> {
+    return [...this.#tabs.keys()];
+  }
+
   isConnected(tabId: number): boolean {
     return this.#tabs.has(tabId);
   }

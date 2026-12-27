@@ -39,7 +39,9 @@ export type TabCommand =
   | { readonly c: 'import'; readonly petId: string; readonly json: string }
   | { readonly c: 'clear'; readonly petId: string | null }
   /** 把菜单里“暂时隐藏”的宠物叫出来 */
-  | { readonly c: 'show' };
+  | { readonly c: 'show' }
+  /** 宠物不在本页的话，停放着的那份卸掉：它记得的是旧的，记忆导入、清零以后不能再用。只由后台自己发 */
+  | { readonly c: 'unload' };
 
 /** Popup → 后台 */
 export type PopupRequest =
@@ -55,10 +57,10 @@ export type PopupRequest =
 export interface PageStatus {
   readonly host: string;
   /**
-   * 本页运行时状态：running 主权在本页、看得见；hidden 主权在本页、但是藏着（reason：visitor 是访客点了“暂时隐藏”，
+   * 本页运行时状态：running 主权在本页、看得见；offscreen 主权在本页、没藏，但是身子还在画面外面；hidden 主权在本页、但是藏着（reason：visitor 是访客点了“暂时隐藏”，
    * app-page 是应用型页面）；elsewhere 已加载但宠物在别处；idle 未加载；off 被规则关闭；yielded 让位给站长宠物
    */
-  readonly state: 'running' | 'hidden' | 'elsewhere' | 'idle' | 'off' | 'yielded';
+  readonly state: 'running' | 'offscreen' | 'hidden' | 'elsewhere' | 'idle' | 'off' | 'yielded';
   readonly reason: string;
   readonly muted: boolean | null;
   readonly domEffects: string | null;
@@ -96,6 +98,8 @@ export function parseTabCommand(v: unknown): TabCommand | null {
       return { c: 'diagnostics' };
     case 'show':
       return { c: 'show' };
+    case 'unload':
+      return { c: 'unload' };
     case 'export':
       return isPetId(v['petId']) ? { c: 'export', petId: v['petId'] } : null;
     case 'import':

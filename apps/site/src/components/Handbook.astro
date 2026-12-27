@@ -35,7 +35,7 @@ const play: Readonly<Record<Try, readonly [how: How, touch?: How]>> = zh
 /** [出了什么事, 怎么办] */
 const help: ReadonlyArray<readonly [what: string, how: string]> = zh
   ? [
-      ['宠物不见了', '你在哪一页叫的宠物，它就只待在哪一页，刷新或者换了网页，就要再叫一次。想让它一直跟着你，可以点工具栏上的 Pawge 图标，打开“在所有网站出现”，这样你切到哪个标签页，它就会跟到哪个。'],
+      ['宠物不见了', '你在哪一页叫的宠物，它就只待在哪一页，刷新或者换了网页，就要再叫一次。想让它一直跟着你，可以点工具栏上的 Pawge 图标，打开“在所有网站出现”，这样你切到哪个标签页，它就会跟到哪个。要是已经打开了还是看不到，就再点一下这个图标，看看小窗最上面写的是什么。'],
       ['宠物老是在表演', '在“设置”里把“活跃度”改成“偶尔”，还嫌多就改成“关闭”。关闭以后它还是会走几步，但不会再自己表演了。'],
       ['想让宠物先藏起来', '点“暂时隐藏”，这一页上的宠物就都藏起来了。想让它们回来，就点工具栏上的 Pawge 图标，再点“让它出来”。要是网站自己养的宠物，刷新一下网页就回来了。'],
       ['不想在某个网站看到宠物', '先打开那个网站，再点工具栏上的 Pawge 图标，关掉“允许宠物来这个网站”。要是网站自己养的宠物，就只能在它的菜单里点“暂时隐藏”。'],
@@ -46,7 +46,7 @@ const help: ReadonlyArray<readonly [what: string, how: string]> = zh
       ['不想养了', '在浏览器的扩展管理页里移除 Pawge 就行。宠物的记忆也会一起删掉，想留着的话，记得先导出。'],
     ]
   : [
-      ['My pet is gone', 'A pet stays on the page you called it to, so you’ll need to call it again when you reload or go somewhere else. If you’d rather have it follow you from tab to tab, click the Pawge icon in the toolbar and turn on “Show up on every site”.'],
+      ['My pet is gone', 'A pet stays on the page you called it to, so you’ll need to call it again when you reload or go somewhere else. If you’d rather have it follow you from tab to tab, click the Pawge icon in the toolbar and turn on “Show up on every site”. If it’s already on and you still can’t see your pet, click the icon again and read what the top of the popup says.'],
       ['It does too many tricks', 'Go to “Settings” and set “Liveliness” to “Rare”, or to “Off” if that’s still too much. With “Off” it still walks around a little, but it won’t do tricks on its own.'],
       ['I want it out of sight for a while', 'Choose “Hide for now” and every pet on the page will hide. To get them back, click the Pawge icon in the toolbar and choose “Let it out”. If the pets belong to the site itself, just reload the page.'],
       ['I don’t want pets on a certain site', 'Go to that site, click the Pawge icon in the toolbar and turn off “Allow pets on this site”. If the pets belong to the site itself, all you can do is choose “Hide for now” in their menu.'],

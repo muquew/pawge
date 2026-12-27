@@ -9,7 +9,7 @@ import { fakeStorageArea } from './fakes.js';
 const link = { request: () => undefined };
 
 describeRuntimeModulesConformance('扩展组装根', {
-  create: () => createExtensionModules({ storageArea: fakeStorageArea(), link, primary: true, enterBundle: null }),
+  create: () => createExtensionModules({ storageArea: fakeStorageArea(), link, primary: () => true, enterBundle: null }),
   requiresDom: true,
 });
 
@@ -33,7 +33,7 @@ describe('扩展组装根（蓝图 6.1、6.2、7.6）', () => {
 
   it('存储后端为扩展存储；漫游后端由后台调度且只有主权页写宠物状态', async () => {
     const area = fakeStorageArea();
-    const m = createExtensionModules({ storageArea: area, link, primary: false, enterBundle: null });
+    const m = createExtensionModules({ storageArea: area, link, primary: () => false, enterBundle: null });
     const backend = m.createStorageBackend('auto', null);
     expect(backend.kind).toBe('extension');
     const presence = m.createPresence('roaming');
@@ -50,13 +50,13 @@ describe('扩展组装根（蓝图 6.1、6.2、7.6）', () => {
 
   it('随主权到达的交接包经 sessionRelay.take 交出一次', () => {
     const bundle = { emittedAt: 1, slots: [{ petId: 'bookmark', enterEdge: 'left' as const, yRatio: 0.5, vxSign: 1 as const }] };
-    const m = createExtensionModules({ storageArea: fakeStorageArea(), link, primary: true, enterBundle: bundle });
+    const m = createExtensionModules({ storageArea: fakeStorageArea(), link, primary: () => true, enterBundle: bundle });
     expect(m.sessionRelay?.take()?.slots[0]?.petId).toBe('bookmark');
     expect(m.sessionRelay?.take()).toBeNull();
   });
 
   it('舞台以扩展身份挂载：引导脚本不把它当站长舞台；站长舞台挂载时请它让位', () => {
-    const m = createExtensionModules({ storageArea: fakeStorageArea(), link, primary: true, enterBundle: null });
+    const m = createExtensionModules({ storageArea: fakeStorageArea(), link, primary: () => true, enterBundle: null });
     const ext = m.createStage(stageOpts);
     expect(document.querySelector(VOCAB_TAG)?.getAttribute(STAGE_ATTR)).toBe('extension');
     expect(hasExistingStage(document)).toBe(false);

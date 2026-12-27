@@ -6,7 +6,7 @@
  */
 import type { RoamingHandoffBundle } from '@pawge/contracts';
 import { extApi, type ExtApi, type ExtPort } from '../shared/ext-api.js';
-import { PORT_NAME, parseBackgroundMessage, type BackgroundMessage, type ContentMessage, type PageStatus, type TabCommand } from '../shared/protocol.js';
+import { PORT_NAME, parseBackgroundMessage, type BackgroundMessage, type ContentMessage, type Edge, type PageStatus, type TabCommand } from '../shared/protocol.js';
 import { sanitizeSettings, SETTINGS_KEY, siteVerdict, type ExtensionSettings, type SiteVerdict } from '../shared/settings.js';
 import type * as RuntimeNs from '../runtime/runtime.js';
 import type { RuntimeController } from '../runtime/runtime.js';
@@ -28,6 +28,8 @@ interface BootState {
   joined: boolean;
   runtime: RuntimeController | null;
   loading: Promise<RuntimeController | null> | null;
+  /** 刚拿到主权、运行时还在加载：随它来的交接包。加载好以前主权又走了，就原样转交出去，这一次不算数 */
+  arriving: { readonly bundle: RoamingHandoffBundle | null } | null;
   port: ExtPort | null;
   reconnectDelay: number;
 }
@@ -38,7 +40,7 @@ class Bootstrap {
 
   constructor(api: ExtApi, settings: ExtensionSettings) {
     this.#api = api;
-    this.#s = { settings, sessionOff: [], verdict: this.#verdictFor(settings, []), yielded: false, joined: false, runtime: null, loading: null, port: null, reconnectDelay: 100 };
+    this.#s = { settings, sessionOff: [], verdict: this.#verdictFor(settings, []), yielded: false, joined: false, runtime: null, loading: null, arriving: null, port: null, reconnectDelay: 100 };
   }
 
   #verdictFor(settings: ExtensionSettings, sessionOff: ReadonlyArray<string>): SiteVerdict {
@@ -133,6 +135,7 @@ class Bootstrap {
       this.#s.joined = false;
       this.#send({ t: 'leave' });
     }
+    this.#s.arriving = null;
     void this.#s.runtime?.stop();
   }
 
@@ -145,14 +148,25 @@ class Bootstrap {
         return;
       case 'grant': {
         if (!this.#participating) return;
+        const arriving = { bundle: msg.bundle };
+        this.#s.arriving = arriving;
         const rt = await this.#loadRuntime();
+        if (this.#s.arriving !== arriving) return;
+        this.#s.arriving = null;
         await rt?.grant(msg.bundle, this.#s.settings, this.#s.verdict);
         return;
       }
       case 'revoke':
+        this.#s.arriving = null;
         this.#s.runtime?.revoke();
         return;
       case 'transfer-out': {
+        if (this.#s.arriving) {
+          const passing = this.#s.arriving.bundle;
+          this.#s.arriving = null;
+          this.#send({ t: 'out-done', id: msg.id, bundle: passing && turnAround(passing, msg.edge) });
+          return;
+        }
         const bundle: RoamingHandoffBundle | null = (await this.#s.runtime?.transferOut(msg.edge)) ?? null;
         this.#send({ t: 'out-done', id: msg.id, bundle });
         return;
@@ -168,7 +182,7 @@ class Bootstrap {
   async #command(cmd: TabCommand): Promise<{ readonly ok: boolean; readonly data: unknown }> {
     if (cmd.c === 'status') return { ok: true, data: this.#pageStatus() };
     const rt = this.#s.runtime;
-    if (!rt?.mounted) return { ok: false, data: 'no-runtime' };
+    if (!rt || (!rt.mounted && cmd.c !== 'unload')) return { ok: false, data: 'no-runtime' };
     return rt.command(cmd);
   }
 
@@ -176,7 +190,7 @@ class Bootstrap {
     const rt = this.#s.runtime?.status();
     const v = this.#s.verdict;
     const hiddenBy = rt?.mounted && rt.primary ? rt.hiddenBy : null;
-    const state: PageStatus['state'] = this.#s.yielded ? 'yielded' : !v.enabled ? 'off' : !rt?.mounted ? 'idle' : !rt.primary ? 'elsewhere' : hiddenBy ? 'hidden' : 'running';
+    const state: PageStatus['state'] = this.#s.yielded ? 'yielded' : !v.enabled ? 'off' : !rt?.mounted ? 'idle' : !rt.primary ? 'elsewhere' : hiddenBy ? 'hidden' : rt.onScreen ? 'running' : 'offscreen';
     return { host: location.hostname, state, reason: this.#s.yielded ? 'site-pet' : hiddenBy ?? v.reason, muted: rt?.muted ?? null, domEffects: rt?.domEffects ?? null, slots: rt?.slots ?? [] };
   }
 
@@ -206,6 +220,12 @@ class Bootstrap {
       });
     return this.#s.loading;
   }
+}
+
+/** 宠物没来得及露面就又要去别处：从哪边离开本页，就从对面那边进下一页 */
+function turnAround(bundle: RoamingHandoffBundle, out: Edge): RoamingHandoffBundle {
+  const enterEdge = out === 'left' ? 'right' : 'left';
+  return { ...bundle, slots: bundle.slots.map((s) => ({ ...s, enterEdge, vxSign: enterEdge === 'left' ? 1 : -1 })) };
 }
 
 async function boot(): Promise<void> {

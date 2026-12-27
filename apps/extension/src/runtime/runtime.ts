@@ -32,7 +32,7 @@ export interface RuntimeController {
   revoke(): void;
   transferOut(edge: 'left' | 'right'): Promise<RoamingHandoffBundle | null>;
   apply(settings: ExtensionSettings, verdict: SiteVerdict): Promise<void>;
-  status(): Pick<PageStatus, 'muted' | 'domEffects' | 'slots'> & { readonly mounted: boolean; readonly primary: boolean; readonly hiddenBy: 'visitor' | 'app-page' | null };
+  status(): Pick<PageStatus, 'muted' | 'domEffects' | 'slots'> & { readonly mounted: boolean; readonly primary: boolean; readonly onScreen: boolean; readonly hiddenBy: 'visitor' | 'app-page' | null };
   command(cmd: TabCommand): Promise<{ readonly ok: boolean; readonly data: unknown }>;
   stop(): Promise<void>;
 }
@@ -61,6 +61,8 @@ class ExtensionRuntime implements RuntimeController {
   #modules: ExtensionModules | null = null;
   #visitor: SharedVisitorSettings | null = null;
   #structure = '';
+  /** 正在照新设置重建：建好以前，状态照重建前的说 */
+  #before: ReturnType<RuntimeController['status']> | null = null;
   #primary = false;
   #idleTimer: ReturnType<typeof setTimeout> | null = null;
   #ac: AbortController | null = null;
@@ -120,8 +122,13 @@ class ExtensionRuntime implements RuntimeController {
         // 宠物组成变了：以当前主权状态重建（宠物在原页面重新出生，记忆照常从扩展存储读回）
         // 访客点过“暂时隐藏”的，重建以后还藏着
         const { mounted, visible } = inst.getStatus();
-        await this.#teardown();
-        await this.#start(settings, verdict, null, mounted && !visible);
+        this.#before = this.status();
+        try {
+          await this.#teardown();
+          await this.#start(settings, verdict, null, mounted && !visible);
+        } finally {
+          this.#before = null;
+        }
         return;
       }
       inst.setDomEffects(verdict.effectsCap);
@@ -132,11 +139,13 @@ class ExtensionRuntime implements RuntimeController {
 
   status(): ReturnType<RuntimeController['status']> {
     const inst = this.#instance;
-    if (!inst) return { mounted: false, primary: this.#primary, hiddenBy: null, muted: null, domEffects: null, slots: [] };
+    if (this.#before) return { ...this.#before, primary: this.#primary };
+    if (!inst) return { mounted: false, primary: this.#primary, onScreen: false, hiddenBy: null, muted: null, domEffects: null, slots: [] };
     const s = inst.getStatus();
     return {
       mounted: s.mounted,
       primary: this.#primary,
+      onScreen: s.slots.some((x) => x.onScreen),
       hiddenBy: !s.visible ? 'visitor' : s.appHidden ? 'app-page' : null,
       muted: s.muted,
       domEffects: s.domEffects,
@@ -145,6 +154,10 @@ class ExtensionRuntime implements RuntimeController {
   }
 
   async command(cmd: TabCommand): Promise<{ readonly ok: boolean; readonly data: unknown }> {
+    if (cmd.c === 'unload') {
+      if (!this.#primary) await this.stop();
+      return { ok: true, data: null };
+    }
     const inst = this.#instance;
     if (!inst) return { ok: false, data: 'no-runtime' };
     switch (cmd.c) {
@@ -178,7 +191,7 @@ class ExtensionRuntime implements RuntimeController {
 
   async #start(settings: ExtensionSettings, verdict: SiteVerdict, bundle: RoamingHandoffBundle | null, hidden = false): Promise<void> {
     const visitor = new SharedVisitorSettings(this.#ctx.storageArea, this.#ctx.host, settings, verdict);
-    const modules = createExtensionModules({ storageArea: this.#ctx.storageArea, link: this.#ctx.link, primary: this.#primary, enterBundle: bundle, visitorSettings: visitor });
+    const modules = createExtensionModules({ storageArea: this.#ctx.storageArea, link: this.#ctx.link, primary: () => this.#primary, enterBundle: bundle, visitorSettings: visitor });
     const inst = createPawgeWith(modules, optionsFor(settings, verdict), readHostEnv());
     this.#modules = modules;
     this.#visitor = visitor;

@@ -4,18 +4,23 @@ import type { PageStatus, TabStatusReply } from '../src/shared/protocol.js';
 
 const at = (state: PageStatus['state'], reason = 'ok', elsewhere = false): TabStatusReply => ({
   connected: true,
-  primary: state === 'running' || state === 'hidden',
+  primary: state === 'running' || state === 'offscreen' || state === 'hidden',
   elsewhere,
   page: { host: 'example.com', state, reason, muted: true, domEffects: 'full', slots: [] },
 });
 const none = (elsewhere = false): TabStatusReply => ({ connected: false, primary: false, elsewhere, page: null });
-const view = (tab: TabStatusReply | null, petCount = 1, refused = false, siteKnown = true): ReturnType<typeof popupView> => popupView({ tab, petCount, refused, siteKnown });
+const view = (tab: TabStatusReply | null, petCount = 1, refused = false, siteKnown = true, coming = false): ReturnType<typeof popupView> => popupView({ tab, petCount, coming, refused, siteKnown });
 
 describe('小窗最上面说的是这一刻看得见的样子，最多给一个按钮', () => {
   it('在这一页就说在，不用按钮；藏着时不说在', () => {
     expect(view(at('running'))).toEqual({ headline: 'state.running', hint: null, action: null, siteSwitch: true });
     expect(view(at('hidden', 'app-page'))).toMatchObject({ headline: 'state.appPage', hint: 'hint.appPage', action: 'allow' });
     expect(view(at('hidden', 'visitor'))).toMatchObject({ headline: 'state.hidden', action: 'show' });
+  });
+
+  it('在这一页、但是身子还在画面外面：不说正在这一页；刚叫的不急着说它可能不来', () => {
+    expect(view(at('offscreen'))).toEqual({ headline: 'state.offScreen', hint: 'hint.offScreen', action: null, siteSwitch: true });
+    expect(view(at('offscreen'), 1, false, true, true)).toEqual({ headline: 'state.offScreen', hint: null, action: null, siteSwitch: true });
   });
 
   it('一只都没选：不说它在这一页，也不让人去叫', () => {

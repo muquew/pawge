@@ -133,6 +133,22 @@ test.describe('MV3 扩展（实施计划 P5.2）', () => {
     expect(await stored()).not.toEqual([]);
   });
 
+  test('导入记忆以后，宠物刚离开的标签页不再留着旧的那份，回去时重新读', async ({ ext }) => {
+    const a = await ext.context.newPage();
+    await a.goto(`${SITE_A}/page.html`);
+    await until(() => ext.tabStatus(a), (s) => s.page?.state === 'running', 30_000, 'A running');
+    const b = await ext.context.newPage();
+    await b.goto(`${SITE_B}/page.html`);
+    await until(() => ext.tabStatus(b), (s) => s.page?.state === 'running', 30_000, 'B running');
+    expect((await ext.tabStatus(a)).page?.state).toBe('elsewhere');
+    const memory = await ext.command(b, { c: 'export', petId: 'bookmark' });
+    expect((await ext.tabStatus(a)).page?.state).toBe('elsewhere');
+    expect(await ext.command(b, { c: 'import', petId: 'bookmark', json: memory.data })).toMatchObject({ ok: true, tabId: await ext.tabIdOf(b) });
+    expect((await ext.tabStatus(a)).page?.state).toBe('idle');
+    await a.bringToFront();
+    await until(() => ext.tabStatus(a), (s) => s.page?.state === 'running', 30_000, 'A running again');
+  });
+
   test('宠物菜单和小窗改的是同一份设置：谁后改听谁的，两边显示一样', async ({ ext }) => {
     const p = await ext.context.newPage();
     await p.goto(`${SITE_A}/page.html`);
@@ -175,12 +191,16 @@ test.describe('MV3 扩展（实施计划 P5.2）', () => {
     await expect(status).toHaveText('宠物先藏起来了', { timeout: 30_000 });
     expect((await ext.stage(app)).pets.map((x) => x.opacity)).toEqual([0]);
     await popup.getByRole('button', { name: '让它在这个网站出来' }).click();
-    await expect(status).toHaveText('宠物正在这一页', { timeout: 15_000 });
     await until(() => ext.stage(app), (s) => s.pets.length === 1 && s.pets[0]?.opacity === 1, 15_000, 'pet out on the app page');
-    // 过了认定应用页的那两秒也不再藏
+    // 过了认定应用页的那两秒也不再藏；这一页没什么能站的地方，它进不进得来都照实说
     await app.waitForTimeout(3000);
-    await expect(status).toHaveText('宠物正在这一页');
     expect((await ext.stage(app)).pets.map((x) => x.opacity)).toEqual([1]);
+    await expect(async () => {
+      const pet = (await ext.stage(app)).pets[0];
+      const inside = pet !== undefined && pet.y < 800 && pet.x > 0 && pet.x < 1280;
+      await expect(status).toHaveText(inside ? '宠物正在这一页' : '宠物还在画面外面', { timeout: 100 });
+    }).toPass({ timeout: 15_000 });
+    await expect(popup.locator('.primary')).toHaveCount(0);
 
     await ext.menu(app, ['暂时隐藏']);
     await expect(status).toHaveText('你把宠物藏起来了');
@@ -190,13 +210,35 @@ test.describe('MV3 扩展（实施计划 P5.2）', () => {
     await until(() => ext.tabStatus(app), (s) => s.page?.slots.length === 2, 15_000, 'second pet loaded');
     await expect(status).toHaveText('你把宠物藏起来了');
     expect((await ext.stage(app)).pets.map((x) => x.w)).toEqual([0, 0]);
-    // 键盘：按完按钮它就收起来了，焦点落到下面那个开关上，不丢
+    // 键盘：按完按钮它就收起来了，焦点回到最上面那句话；多按一下空格，也不会拨到下面的开关
     await popup.bringToFront();
-    await popup.getByRole('button', { name: '让它出来' }).press('Enter');
-    await expect(status).toHaveText('宠物正在这一页');
-    await expect(popup.getByRole('switch', { name: '允许宠物来这个网站' })).toBeFocused();
+    const site = popup.getByRole('switch', { name: '允许宠物来这个网站' });
+    await popup.getByRole('button', { name: '让它出来' }).press('Space');
+    await expect(popup.locator('.primary')).toHaveCount(0);
+    await expect(status).toBeFocused();
+    await popup.keyboard.press('Space');
     await until(() => ext.stage(app), (s) => s.pets.length === 2 && s.pets.every((x) => x.w > 0), 5000, 'both out');
     await popup.getByRole('checkbox', { name: '像素变色龙' }).uncheck();
+
+    // 鼠标连点：按钮一收起来，本站开关就挪到它的位置，后面几下不能点到开关上；停一会儿再点才算
+    const page = await ext.context.newPage();
+    await page.goto(`${SITE_B}/page.html`);
+    await until(() => ext.tabStatus(page), (s) => s.page?.state === 'running', 30_000, 'running');
+    await ext.menu(page, ['暂时隐藏']);
+    const here = await ext.popup(page);
+    const box = await here.getByRole('button', { name: '让它出来' }).boundingBox();
+    if (!box) throw new Error('no button');
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    for (const pause of [120, 300, 600]) {
+      await here.mouse.click(x, y);
+      await here.waitForTimeout(pause);
+    }
+    await expect(here.getByTestId('status')).toHaveText('宠物正在这一页');
+    await expect(here.getByRole('switch', { name: '允许宠物来这个网站' })).toBeChecked();
+    await here.waitForTimeout(1100);
+    await here.mouse.click(x, y);
+    await expect(here.getByTestId('status')).toHaveText('你在这个网站关掉了宠物');
+    await expect(site).toBeChecked();
 
     await popup.getByRole('checkbox', { name: '书签精灵' }).uncheck();
     await expect(status).toHaveText('还没选宠物');

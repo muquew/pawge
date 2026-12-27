@@ -1923,6 +1923,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
           slotId: s.id,
           petId: s.meta?.id ?? '',
           healthy: s.live,
+          onScreen: s.live && !this.#outOfSight(s),
           action: s.state.action,
           expression: s.state.expression,
           skills: this.#skillsOf(s),

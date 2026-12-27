@@ -15,8 +15,8 @@ import { ExtensionStorageBackend } from '../shared/storage-backend.js';
 export interface ExtensionModulesOptions {
   readonly storageArea: ExtStorageArea;
   readonly link: PresenceLink;
-  /** 挂载时主权是否已在本页（后台先 grant 再加载运行时） */
-  readonly primary: boolean;
+  /** 主权此刻是否在本页（后台先 grant 再加载运行时）。挂载要一会儿，用到时再问：中间可能又给了别处 */
+  readonly primary: () => boolean;
   /** 随主权一起到达的交接包：经 sessionRelay.take 在宠物加载完后入场 */
   readonly enterBundle: RoamingHandoffBundle | null;
   /** 和小窗共用的那份设置 */
@@ -50,7 +50,7 @@ export function createExtensionModules(opts: ExtensionModulesOptions): Extension
     createStorage: (backend) => createStorage(backend, { canWriteState: () => presence?.isPrimaryActive ?? true }),
     createPresence(mode) {
       if (mode === 'independent') return null;
-      presence = new ExtensionRuntimePresenceAdapter(opts.link, { primary: opts.primary });
+      presence = new ExtensionRuntimePresenceAdapter(opts.link, { primary: opts.primary() });
       return presence;
     },
     sessionRelay: {

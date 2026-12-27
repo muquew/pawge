@@ -1,4 +1,4 @@
-import type { EffectTier, LocomotionSnapshot } from '@pawge/contracts';
+import type { EffectTier, EntityId, LocomotionSnapshot, PageSnapshot } from '@pawge/contracts';
 import {
   createFakeSkillContext,
   createFakeWorld,
@@ -330,6 +330,74 @@ describe('读完盖章：访客点名的是一个大标题', () => {
   it('只有远一点的那个站得下：访客要的照样盖；它自己不隔这么远盖', async () => {
     expect(await run(['left'])).toEqual({ on: entityId('left'), sealed: true });
     expect((await run(['left'], 'auto')).sealed).toBe(false);
+  });
+});
+
+describe('读完盖章：它自己盖到一半，读者又往下滚了', () => {
+  /** 站在这段字正下方那条线上开始盖；第 at 秒（从摆开架势算起）页面往上走 px。返回演到哪几步、章盖在哪儿、最后那段字在哪儿 */
+  async function run(at: number, px: number): Promise<{ stages: ReadonlyArray<string>; seal: number | null; words: number }> {
+    const page = (y: number): PageSnapshot =>
+      createSnapshot({
+        platforms: [
+          platform('words', { x: 300, y, width: 600, height: 100 }, { semantic: 'text', framed: false, walkableSegments: [], lines: [{ x: 300, y, width: 600, height: 28 }, { x: 300, y: y + 60, width: 200, height: 28 }] }),
+          platform('line', { x: 300, y: 720, width: 600, height: 2 }, { semantic: 'media' }),
+        ],
+      });
+    const fw = createFakeWorld({ snapshot: page(560) });
+    Object.assign(fw.world.domSandbox, { textLines: (id: EntityId) => fw.snapshot.platforms.find((p) => p.id === id)?.lines ?? [] });
+    const s = createBookmarkSkills().find((x) => x.meta.id === 'stamp');
+    if (!s) throw new Error('stamp');
+    const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: entityId('words'), origin: 'auto' });
+    fc.ctx.locomotion.navigateToPlatform(entityId('line'));
+    let seal: number | null = null;
+    const spawn = fc.ctx.spawnDecal.bind(fc.ctx);
+    const ctx = {
+      ...fc.ctx,
+      spawnDecal: (d: Parameters<typeof spawn>[0]) => {
+        const c = Object.assign(document.createElement('canvas'), { width: 1280, height: 800 }).getContext('2d');
+        const r = fw.snapshot.platforms.find((p) => p.id === entityId('words'))?.rect;
+        if (!c || !r) throw new Error('canvas');
+        d.render(c, r, 1, 1);
+        const px = c.getImageData(0, 0, 1280, 800).data;
+        const rows = Array.from({ length: 800 }, (_, y) => y).filter((y) => Array.from({ length: 1280 }, (_, x) => px[(y * 1280 + x) * 4 + 3] ?? 0).some((v) => v > 40));
+        seal = ((rows[0] ?? NaN) + (rows.at(-1) ?? NaN)) / 2;
+        return spawn(d);
+      },
+    };
+    const st = { done: false };
+    const p = s.execute(ctx).finally(() => {
+      st.done = true;
+    });
+    let since: number | null = null;
+    for (let t = 0; t < 20 && !st.done; t += 1 / 30) {
+      if (fc.stages.includes('windup')) since ??= t;
+      if (since !== null && t - since >= at) fw.snapshot = page(560 - px);
+      await fc.pump(1 / 30);
+    }
+    await p;
+    return { stages: fc.stages, seal, words: 560 - px };
+  }
+
+  it('没滚：盖在最后一行后面', async () => {
+    const r = await run(0, 0);
+    expect(r.stages).toContain('resolve');
+    // the last line's middle; the label's tilt and the spatter of ink shift what is painted by a few pixels
+    expect(Math.abs((r.seal ?? NaN) - (r.words + 74))).toBeLessThan(16);
+  });
+
+  it('摆架势的时候滚远了：不隔着半个窗口甩丝带，也不盖到看不见的地方，收手', async () => {
+    for (const px of [460, 620]) {
+      const r = await run(0.4, px);
+      expect(r.stages).not.toContain('sustain');
+      expect(r.seal).toBeNull();
+    }
+  });
+
+  it('落章的当口滚了一小截：章还是落在瞄准的那几个字后面', async () => {
+    const still = await run(0, 0);
+    const r = await run(1.25, 60);
+    expect(r.stages).toContain('resolve');
+    expect(Math.abs((r.seal ?? NaN) - r.words - ((still.seal ?? NaN) - still.words))).toBeLessThan(6);
   });
 });
 

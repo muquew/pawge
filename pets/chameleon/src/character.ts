@@ -15,6 +15,12 @@ export const CHAMELEON_PRIVATE_EXPRESSIONS = ['x-sneaky', 'x-blep'] as const;
 /** How big the drawn sprite is around its feet, in heightPx: the casque is the top, the tail curls out to the sides. */
 export const CHAMELEON_PAINT_BOX = { above: 1.0, halfWidth: 0.58 } as const;
 
+/**
+ * Peeking over the top of a card: how far below the edge its feet are, and how much of the 'peek' pose sticks out above
+ * it (in heightPx, whole sprite rows): the casque and the eyes, with the card's edge right under the eyes.
+ */
+export const CHAMELEON_PEEK_OVER: { readonly sink: number; readonly show: number } = { sink: 13 / 32, show: 15 / 32 };
+
 export const CHAMELEON_CHARACTER: CharacterSpec = {
   id: 'chameleon',
   heightPx: 64,

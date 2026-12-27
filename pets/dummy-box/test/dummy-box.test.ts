@@ -42,17 +42,32 @@ describe('dummy-box 长时运行（阶段 0 准出）', () => {
 });
 
 describe('dummy-box 行为', () => {
-  it('敏感输入聚焦时捂眼并回报 safetyAck（蓝图 7.2）', async () => {
-    const pet = createDummyBox();
-    const fw = createFakeWorld();
-    await pet.mount(fw.world);
-    drivePet(pet, fw, { fps: 60, seconds: 3 });
-    fw.setSafety('avertGaze');
-    drivePet(pet, fw, { fps: 60, seconds: 1 });
-    const s = fw.states.at(-1);
-    expect(s?.safetyAck).toBe('avertGaze');
-    if (s?.stance === 'grounded') expect(s.action).toBe('coverEyes');
-    pet.unmount();
+  // 种子挑的是那一刻它正在做的事：1 站在地上；295 刚从墙上爬下来，要先走两步站稳；2864、2964 还在墙上，下来以后要走（跑）一会儿
+  it.each([1, 295, 2864, 2964])('敏感输入聚焦时捂眼并回报 safetyAck（蓝图 7.2）：站着的马上捂，在墙上的爬下来、走稳了就捂（种子 %i）', async (seed) => {
+    await withSeededRandom(seed, async () => {
+      const pet = createDummyBox();
+      const fw = createFakeWorld();
+      await pet.mount(fw.world);
+      drivePet(pet, fw, { fps: 60, seconds: 3 });
+      fw.setSafety('avertGaze');
+      const onFeet: string[] = [];
+      drivePet(pet, fw, {
+        fps: 60,
+        seconds: 12,
+        onFrame: () => {
+          const s = fw.states.at(-1);
+          if (!s) return;
+          if (s.stance === 'grounded') onFeet.push(s.action);
+          expect(s.safetyAck).toBe('avertGaze');
+        },
+      });
+      const settled = onFeet.filter((a) => a !== 'walk' && a !== 'run');
+      expect(new Set(settled)).toEqual(new Set(['coverEyes']));
+      // 3000 个种子里最慢的一回是落地以后 2.65 秒
+      expect(onFeet.length).toBeGreaterThan(60 * 3);
+      expect(onFeet.slice(60 * 3).every((a) => a === 'coverEyes'), '落地以后三秒里总得捂上').toBe(true);
+      pet.unmount();
+    });
   });
 
   it('正爬着墙、在半空时敏感输入聚焦：落到台面上就站住捂眼，不接着走到原来要去的地方', async () => {

@@ -1,4 +1,5 @@
 import type { LocomotionSnapshot, PageSnapshot, SkillDefinition } from '@pawge/contracts';
+import { HABIT_SCORE } from '@pawge/kit-brain';
 import { LABEL_SEAL_LANDING, labelSealWidth } from '@pawge/kit-skills';
 import { createSnapshot, entityId, platform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
@@ -7,11 +8,15 @@ import { sealSpot } from '../src/skills.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
+/** On the window's bottom edge, to the right of the text */
 const LOCO: LocomotionSnapshot = {
-  x: 300, y: 800, vx: 0, vy: 0, facing: 1, gaitPhase: 0, stance: 'grounded', groundDistancePx: 0,
+  x: 1000, y: 800, vx: 0, vy: 0, facing: 1, gaitPhase: 0, stance: 'grounded', groundDistancePx: 0,
   anchorPlatformId: entityId('ground'), scrollParentId: null, peekOccluderId: null, inTransit: false, offscreenDurationSec: 0,
   squashStretch: { sx: 1, sy: 1, tiltRad: 0 },
 };
+
+/** A paragraph's words: all of it, but for the right half of its last line. */
+const words = (x: number, y: number, width: number, height: number): NonNullable<Platform['lines']> => [{ x, y, width, height: height - 24 }, { x, y: y + height - 24, width: width / 2, height: 24 }];
 
 /** An article scrolled by `scroll` px: a heading every 700 px, two paragraphs and a code block under each. */
 function article(scroll: number): Platform[] {
@@ -19,9 +24,9 @@ function article(scroll: number): Platform[] {
   for (let i = 0; i < 6; i++) {
     const top = 200 + i * 700 - scroll;
     out.push(platform(`h${String(i)}`, { x: 120, y: top, width: 600, height: 40 }, { semantic: 'heading' }));
-    out.push(platform(`p${String(i)}a`, { x: 120, y: top + 80, width: 600, height: 160 }));
+    out.push(platform(`p${String(i)}a`, { x: 120, y: top + 80, width: 600, height: 160 }, { lines: words(120, top + 80, 600, 160), framed: false, walkableSegments: [] }));
     out.push(platform(`c${String(i)}`, { x: 120, y: top + 280, width: 600, height: 160 }, { semantic: 'code', material: 'code' }));
-    out.push(platform(`p${String(i)}b`, { x: 120, y: top + 480, width: 600, height: 160 }));
+    out.push(platform(`p${String(i)}b`, { x: 120, y: top + 480, width: 600, height: 160 }, { lines: words(120, top + 480, 600, 160), framed: false, walkableSegments: [] }));
   }
   return out;
 }
@@ -35,6 +40,7 @@ class Reader {
   sinceScroll = 60_000;
   epoch = 0;
   visible = true;
+  loco = LOCO;
 
   snap(v = 0): PageSnapshot {
     return createSnapshot({ platforms: article(this.scroll), frameId: this.frame, timestamp: this.t, routeEpoch: this.epoch, signals: { msSinceScroll: this.sinceScroll, scrollVelocityY: v, pageVisible: this.visible } });
@@ -46,7 +52,7 @@ class Reader {
     this.scroll += scrollPx;
     this.sinceScroll = scrollPx !== 0 ? 0 : this.sinceScroll + dt;
     const snap = this.snap((scrollPx / dt) * 1000);
-    for (const s of this.skills) s.scoreSuitability(snap, LOCO);
+    for (const s of this.skills) s.scoreSuitability(snap, this.loco);
   }
 
   scrollBy(px: number, ms: number): void {
@@ -62,7 +68,7 @@ class Reader {
   score(id: string): { targetId: string | null; score: number } {
     const s = this.skills.find((x) => x.meta.id === id);
     if (!s) throw new Error(id);
-    const r = s.scoreSuitability(this.snap(), LOCO);
+    const r = s.scoreSuitability(this.snap(), this.loco);
     return { targetId: r.targetId === null ? null : String(r.targetId), score: r.score };
   }
 }
@@ -74,19 +80,46 @@ describe('书签精灵的技能由读者的举动引出来', () => {
     for (const s of r.skills) expect(r.score(s.meta.id).score, s.meta.id).toBeLessThan(0.8);
   });
 
-  it('读完一节（这一节按正常速度滚过、停稳）：读完盖章到这一节末尾；20 秒后作废', () => {
+  /** 读到第一节末尾：下一节的标题升到了 y 580，这一节最后一段在它上面 */
+  function atEnd(loco = LOCO): Reader {
     const r = new Reader();
+    r.loco = loco;
     r.rest(4000);
-    r.scrollBy(320, 1600); // h0 leaves the top after 5 s on screen
+    r.scrollBy(320, 1600);
+    return r;
+  }
+
+  it('读到一节末尾、停稳：读完盖章到这一节末尾；人走开了就作废', () => {
+    const r = atEnd();
     expect(r.score('stamp').score, '还在滚动时不盖').toBeLessThan(0.8);
     r.rest(1500);
+    expect(r.score('stamp').score, '最后一段刚露出来，还没读到').toBeLessThan(0.8);
+    r.rest(3500);
     const hit = r.score('stamp');
     expect(hit.score).toBeGreaterThanOrEqual(TRIGGERED);
     // the last paragraph above the next heading
     expect(hit.targetId).toBe(String(entityId('p0b')));
-    // the moment expires after 20 s
-    r.rest(21_000);
+    r.rest(40_000);
     expect(r.score('stamp').score).toBeLessThan(0.8);
+  });
+
+  it('这一节还没到头（下一个标题还没露出来）：不在半中间盖章', () => {
+    const r = new Reader();
+    r.rest(4000);
+    r.scrollBy(120, 600); // h1 is still below the window
+    r.rest(8000);
+    expect(r.score('stamp').score).toBeLessThan(0.8);
+  });
+
+  it('走过去也够不着：不盖，不跑到半路又放弃', () => {
+    // 站在正文上面老远的一条边上：这一节的末尾离哪儿都远，只有窗口下沿近，可它不在那儿
+    const up = atEnd({ ...LOCO, y: 80, anchorPlatformId: entityId('shelf') });
+    up.rest(5000);
+    expect(up.score('stamp').score).toBeLessThan(0.8);
+    // 隔着整整一段字，窗口下沿走不过去
+    const left = atEnd({ ...LOCO, x: 40 });
+    left.rest(5000);
+    expect(left.score('stamp').score).toBeLessThan(0.8);
   });
 
   it('一路快速甩过去不算读完', () => {
@@ -106,12 +139,16 @@ describe('书签精灵的技能由读者的举动引出来', () => {
     r.rest(2500);
     expect(r.score('highlight').score).toBeGreaterThanOrEqual(TRIGGERED);
     const code = new Reader();
+    code.loco = { ...LOCO, x: 800, y: 380, anchorPlatformId: entityId('aside') }; // on something beside the text
     code.rest(1000);
     code.scrollBy(330, 800); // code block c0 in the middle
     code.rest(3800);
     const m = code.score('magnifier');
     expect(m.score).toBeGreaterThanOrEqual(TRIGGERED);
     expect(m.targetId).toBe(String(entityId('c0')));
+    // on the window's bottom edge, a long way down, with words all round the code: it does not set out for nothing
+    code.loco = LOCO;
+    expect(code.score('magnifier').score).toBeLessThan(0.8);
   });
 
   it('切走标签页再回来：折个书签角；换到网站的另一页：翻页', () => {
@@ -139,7 +176,34 @@ describe('书签精灵的技能由读者的举动引出来', () => {
     const at = (t: number, pageVisible: boolean): PageSnapshot => createSnapshot({ platforms: [under, card], frameId: t, timestamp: t * 1000, signals: { msSinceScroll: 60_000, pageVisible } });
     for (let t = 1; t < 5; t++) fold?.scoreSuitability(at(t, true), loco);
     for (let t = 5; t < 20; t++) fold?.scoreSuitability(at(t, false), loco);
-    expect(fold?.scoreSuitability(at(20, true), loco)).toEqual({ targetId: entityId('card'), score: TRIGGERED });
+    expect(fold?.scoreSuitability(at(20, true), loco)).toEqual({ targetId: entityId('card'), score: 1 });
+  });
+
+  it('切走再回来，读完的那一节末尾正好也在画面里：先抚平它给你留的折角，盖章不抢在前面', () => {
+    const r = atEnd();
+    r.rest(5000);
+    r.visible = false;
+    r.rest(20_000);
+    r.visible = true;
+    r.rest(5000);
+    expect(r.score('stamp').score, '前提：这会儿也正好该盖章').toBe(TRIGGERED);
+    expect(r.score('fold-corner').score).toBeGreaterThan(TRIGGERED);
+  });
+
+  it('一时兴起也不白跑：哪儿都够不着时分低到它自己不会起意，你点名还是演', () => {
+    const skill = createBookmarkSkills().find((s) => s.meta.id === 'highlight') ?? expect.fail('highlight');
+    const far = platform('far', { x: 120, y: 60, width: 500, height: 100 }, { lines: words(120, 60, 500, 100), framed: false, walkableSegments: [] });
+    const near = platform('near', { x: 120, y: 640, width: 500, height: 100 }, { lines: words(120, 640, 500, 100), framed: false, walkableSegments: [] });
+    // the card in the corner is nearer than either of them, and has no words of its own
+    const box = platform('box', { x: 900, y: 500, width: 300, height: 120 }, { framed: true });
+    const loco = { ...LOCO, x: 660, anchorPlatformId: null };
+    const some = skill.scoreSuitability(createSnapshot({ platforms: [box, far, near] }), loco);
+    expect(some.targetId).toBe(entityId('near'));
+    expect(some.score).toBeGreaterThanOrEqual(HABIT_SCORE);
+    const none = skill.scoreSuitability(createSnapshot({ platforms: [box, far] }), loco);
+    expect(none.targetId).not.toBeNull();
+    expect(none.score).toBeGreaterThan(0);
+    expect(none.score).toBeLessThan(HABIT_SCORE);
   });
 
   it('屏幕正中是一段它过不去的字（大标题旁边的引言）：改划够得着的一段，不白跑一趟', () => {

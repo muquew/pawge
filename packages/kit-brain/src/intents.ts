@@ -106,10 +106,13 @@ export function greetReach(ctx: IntentContext): number {
   return Math.min(420, ctx.snapshot.viewport.width * 0.45);
 }
 
+/** 自己一时兴起要演的把戏，得分至少这么高：低于它是说“你点名我还能演，我自己去只会白跑一趟” */
+export const HABIT_SCORE = 0.05;
+
 function readySkill(ctx: IntentContext): SkillReadiness | null {
   let best: SkillReadiness | null = null;
   for (const s of ctx.availableSkills) {
-    if (!s.ready || s.meta.trigger === 'user') continue;
+    if (!s.ready || s.meta.trigger === 'user' || s.score < HABIT_SCORE) continue;
     const sig = s.meta.signature === true ? 0.25 : 0;
     if (!best || s.score + sig > best.score + (best.meta.signature === true ? 0.25 : 0)) best = s;
   }
@@ -298,7 +301,7 @@ export function triggeredSkillIntent(o: SkillIntentOptions): IntentDefinition {
 export const HABIT_RETRY_SEC = 20;
 
 export function skillHabitIntent(o: SkillIntentOptions & { readonly weight?: number }): IntentDefinition {
-  const threshold = o.threshold ?? 0.05;
+  const threshold = o.threshold ?? HABIT_SCORE;
   const weight = o.weight ?? 0.35;
   return {
     id: o.id,

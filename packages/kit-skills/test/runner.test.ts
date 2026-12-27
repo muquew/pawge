@@ -119,6 +119,21 @@ describe('SkillRunner：自主施放与就绪表（蓝图 5.8 第一部分）', 
     expect(answers()).toBe(false);
   });
 
+  it('访客做的一件事（换了一页、离开又回来）难得一回：刚回应过他读书也照样答；两件事之间隔开，答过以后读书的那类重新算起', async () => {
+    const r = rig([testSkill('read', { score: 0.95 }), testSkill('event', { score: 0.95, answersEvent: true })]);
+    const answers = (id: string): boolean => r.runner.readiness(r.fw.world, r.fw.snapshot, r.loco.getState()).find((x) => x.meta.id === id)?.answers === true;
+    r.cast({ skillId: 'read', origin: 'auto' });
+    await r.run(2);
+    expect([answers('read'), answers('event')], '刚演完，都先歇一小会儿').toEqual([false, false]);
+    await r.run(REACTION_AFTER_AUTO_SEC);
+    expect([answers('read'), answers('event')]).toEqual([false, true]);
+    expect(r.cast({ skillId: 'event', origin: 'auto' })).toBe('started');
+    await r.run(REACTION_MIN_INTERVAL_SEC.normal - 2);
+    expect([answers('read'), answers('event')]).toEqual([false, false]);
+    await r.run(3);
+    expect([answers('read'), answers('event')]).toEqual([true, true]);
+  });
+
   it('起了意、没走到就收场（没有空白可盖章）：什么也没演，不占间隔，过几秒就能演别的', async () => {
     const nothing = testSkill('nothing', { execute: (ctx) => {
       ctx.setStage('approach');

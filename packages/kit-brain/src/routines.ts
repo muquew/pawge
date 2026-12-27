@@ -1,5 +1,5 @@
 import type { BrainDecision } from '@pawge/contracts';
-import type { ActivityKind, IntentContext } from './intents.js';
+import { HABIT_SCORE, type ActivityKind, type IntentContext } from './intents.js';
 
 /** 习惯链的一拍：产出一个决策，保持 holdSec 秒（导航到达即提前结束）后进入下一拍 */
 export interface RoutineBeat {
@@ -55,7 +55,7 @@ export const BUILTIN_ROUTINES: ReadonlyArray<RoutineChain> = [
       {
         id: 'celebrate',
         decide: (ctx) => {
-          const s = ctx.availableSkills.find((r) => r.ready && r.meta.trigger !== 'user' && r.meta.signature === true);
+          const s = ctx.availableSkills.find((r) => r.ready && r.score >= HABIT_SCORE && r.meta.trigger !== 'user' && r.meta.signature === true);
           return s ? { type: 'castSkill', skillId: s.meta.id, targetPlatformId: s.bestTargetId } : { type: 'pose', pose: 'stretch', expression: 'happy', gaze: null, durationSec: 1.6 };
         },
         holdSec: () => 4,

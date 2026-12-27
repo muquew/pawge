@@ -1516,6 +1516,10 @@ describe('跨标签页漫游（蓝图 6.2）', () => {
     h.frames(5);
     expect(hooks.hitTestTrail?.(120, 120)).not.toBeNull();
     expect(hooks.hitTestTrail?.(80, 120)).toBeNull();
+    // 从卡片后面过去的，谁也没看见它：那儿的右键还是网页的
+    Object.assign(pet, { isBehindAt: (x: number) => x > 110 });
+    expect(hooks.hitTestTrail?.(120, 120)).toBeNull();
+    expect(hooks.hitTestTrail?.(105, 120)).not.toBeNull();
     h.frames(60);
     expect(hooks.hitTestTrail?.(120, 120)).toBeNull();
     await h.kernel.unmount();

@@ -93,8 +93,13 @@ export interface LocomotionSnapshot {
    * 或同伴要来这儿演访客点的把戏，该起来让开（躺着的不会自己动，得先叫醒）。平时为 null 或缺省
    */
   readonly disturbed?: 'groundGone' | 'inTheWay' | null | undefined;
-  /** 身子只画在这个框里（可选）：躺在内层滚动区里睡着、随内容滚出那块区域的部分不露在外面。平时为 null 或缺省 */
+  /**
+   * 身子只画在这个框里、也只在这个框里点得着（可选）：躺在内层滚动区里睡着、随内容滚出那块区域的部分不露在外面；
+   * 蹲在卡片上沿后面偷看时，上沿以下的部分。平时为 null 或缺省
+   */
   readonly bodyClip?: Rect2D | null | undefined;
+  /** 身子放大了几倍（PetWorld.viewport.scale）：技能挑目标时拿不到 world，靠它知道自己多高、够得着多远。缺省即 1 */
+  readonly scale?: number | undefined;
 }
 
 /**
@@ -256,6 +261,11 @@ export interface SkillDefinition {
    * 不按“我正站在它上面”挡回去。实现者要自己保证：没走下来就不动目标
    */
   readonly leavesTarget?: boolean | undefined;
+  /**
+   * 自主施放时答的是访客做的一件事（换了一页、离开又回来），不是读着读着停下来。这样的事难得一回，错过就没了：
+   * 回应的间隔只和上一件事比，不因为刚划过一行重点就不理
+   */
+  readonly answersEvent?: boolean | undefined;
   execute(ctx: SkillExecutionContext): Promise<void>;
 }
 

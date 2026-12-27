@@ -1066,6 +1066,14 @@ test('首页的小短片：滚到了才放，放一遍停在最后一幅，不�
   await expect(shot.locator('img')).toHaveAttribute('alt', /.+/);
 });
 
+test('首页刚打开、短片刚要下载就走：下一页照样加载得完，不会一直转圈', async ({ page }) => {
+  // Firefox 会把上一页正要开始下的片子算在下一页头上，十次里有四五次；所以多走几趟
+  for (let i = 0; i < 10; i++) {
+    await page.goto('/zh/');
+    await page.goto('/zh/pets/', { timeout: 15_000 });
+  }
+});
+
 test('宠物在这个网站的另一个窗口里：在这边点本事，等它过来就演', async ({ page, context }) => {
   await page.goto('/zh/');
   await expect.poll(() => stageCount(page), { timeout: 15_000 }).toBe(1);

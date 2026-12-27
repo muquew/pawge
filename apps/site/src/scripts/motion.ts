@@ -90,14 +90,25 @@ function showFilms(): void {
         film.remove();
       }
     };
-    once(shot, { rootMargin: '40% 0px' }, () => {
-      // Not any sooner: a film that knows where it comes from starts fetching
+    const fetchFilm = (): void => {
       for (const kind of ['mp4', 'webm']) {
         const source = document.createElement('source');
         source.type = `video/${kind}`;
         source.src = still.src.replace(/\w+$/, kind);
         film.append(source);
       }
+    };
+    // Not any sooner: a film that knows where it comes from starts fetching
+    once(shot, { rootMargin: '40% 0px' }, () => {
+      fetchFilm();
+      // Firefox: a film that begins to arrive just as somebody leaves keeps the next page “loading” for ever. It is let go, and
+      // fetched again if they come back
+      addEventListener('pagehide', () => {
+        if (film.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return;
+        film.replaceChildren();
+        film.load();
+        addEventListener('pageshow', fetchFilm, { once: true });
+      });
       // Before it plays, too: its first picture over the still, which would give the ending away
       shot.append(film);
       once(shot, { threshold: 0.7 }, () => {

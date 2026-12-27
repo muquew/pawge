@@ -6,6 +6,8 @@ import type { TabCommand } from '../shared/protocol.js';
 import type { PresenceCoordinator } from './coordinator.js';
 
 export const COMMAND_TIMEOUT_MS = 5000;
+/** 改记忆以前，等别的标签页卸掉旧记忆的上限：睡着的标签页答不上话，指令留在它的端口里，醒来先照办 */
+const UNLOAD_TIMEOUT_MS = 1000;
 
 export interface CommandResult {
   readonly ok: boolean;
@@ -43,16 +45,31 @@ export class CommandRouter {
     });
   }
 
-  /** 记忆与诊断：优先主权页（宠物正在那里生活），否则 Popup 所在页 */
+  /** 记忆只交给主权页（宠物正在那里生活），没有就还给 Popup 自己改存储；诊断没有主权页时问 Popup 所在页；状态和“出来”只问 Popup 所在页 */
   async command(tabId: number, cmd: TabCommand): Promise<CommandResult> {
+    const rewrites = cmd.c === 'import' || cmd.c === 'clear';
+    if (rewrites) await this.#unloadOthers();
     const primary = this.#coordinator.primaryTabId;
-    const target = cmd.c === 'status' ? tabId : primary ?? (this.#coordinator.isConnected(tabId) ? tabId : null);
+    const here = this.#coordinator.isConnected(tabId) ? tabId : null;
+    const target = cmd.c === 'status' || cmd.c === 'show' ? tabId : cmd.c === 'diagnostics' ? primary ?? here : primary;
     if (target === null) return { ok: false, data: 'no-runtime', tabId: null };
     try {
       const r = await this.ask(target, cmd);
-      return { ...r, tabId: target };
+      // 那一页连着，但是没有宠物在跑（在这个网站关掉了、网站有自己的宠物）：什么都没做，交还给 Popup 自己处理
+      return { ...r, tabId: !r.ok && r.data === 'no-runtime' ? null : target };
     } catch {
-      return { ok: false, data: 'no-runtime', tabId: null };
+      // 那一页半天没答话，但是宠物还在那儿：Popup 这时自己去改存储，等它缓过来又会被旧的盖掉
+      return rewrites ? { ok: false, data: 'timeout', tabId: target } : { ok: false, data: 'no-runtime', tabId: null };
+    }
+  }
+
+  /** 宠物刚离开的标签页还停放着一份，记得的是旧记忆，宠物一回去就会把刚改好的盖掉：先让它们卸掉，回去时重新读 */
+  async #unloadOthers(): Promise<void> {
+    // 等的时候宠物可能换了一页：刚离开的那一页也得卸，再来一遍
+    for (let round = 0; round < 3; round++) {
+      const keep = this.#coordinator.primaryTabId;
+      await Promise.allSettled(this.#coordinator.connectedTabIds.filter((id) => id !== keep).map((id) => this.ask(id, { c: 'unload' }, UNLOAD_TIMEOUT_MS)));
+      if (this.#coordinator.primaryTabId === keep) return;
     }
   }
 

@@ -255,14 +255,6 @@ button.text-link { padding: 0; border: 0; background: none; text-decoration: und
 .pick:not(:has(> fieldset :checked)):has(> .panel:nth-of-type(5):target, > .panel:nth-of-type(5) :target) > fieldset label:nth-of-type(5) input + span { --ink: var(--mark-ink); --paper: #fff; --lit: #fff; background: var(--mark); box-shadow: var(--chosen-shadow); color: var(--chosen-ink); }
 @media (max-width: 760px) { .tabs span { padding: 12px 13px; } }
 
-/* Two columns of short text: what you do, what happens */
-.pairs { width: 100%; border-collapse: collapse; }
-.pairs :is(th, td) { padding: 13px 0; border-bottom: 1px solid var(--rule); font-size: 16px; line-height: 1.6; text-align: left; vertical-align: top; }
-/* On the cells, not the table: Safari drew it over the first column only */
-.pairs tr:first-child :is(th, td) { border-top: 1px solid var(--rule-2); }
-.pairs th { width: 40%; padding-right: 24px; font-weight: 650; word-break: auto-phrase; }
-.pairs td { color: var(--ink-2); }
-
 /* A question that keeps its answer folded away: a plus in front, which closes to a minus */
 details > summary { cursor: pointer; }
 .folds { border-top: var(--edge); }
@@ -280,10 +272,6 @@ details > summary { cursor: pointer; }
 .folds li { margin: 5px 0; }
 .folds li b { color: var(--ink); }
 .folds ol { padding: 0 0 0 1.4em; }
-.folds details > .pairs { width: calc(100% - 30px); }
-.folds .pairs :is(th, td) { padding: 10px 0; font-size: 15px; }
-.folds .pairs th { width: 44%; padding-right: 20px; }
-.folds .pairs thead th { color: var(--ink); font-weight: 700; }
 
 /* A drawn line for the pets to stand on */
 .ledge { height: 3px; background: var(--ink); }
@@ -721,14 +709,13 @@ details > summary { cursor: pointer; }
 .steps .num { color: var(--ink); font-size: 44px; line-height: 1; }
 .call { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 48px; align-items: center; }
 .call .folds { margin-top: 14px; }
-/* The popup as it opens in the browser's corner. The part the text talks about, down to “Show up on every site”; it is cut off where there is more */
+/* The popup as it opens in the browser's corner, all of it */
 .ext-shot { position: relative; margin: 0; }
 .ext-shot .window { --tilt: 1.4deg; transform: rotate(var(--tilt)); overflow: clip; }
 .ext-shot .window-bar b { margin-left: auto; padding: 4px; border-radius: 7px; background: var(--mark); line-height: 0; }
-.shot-crop { height: 388px; padding: 6px 6px 0; background: #fff; overflow: hidden; }
-:lang(en) .shot-crop { height: 402px; }
-@media (prefers-color-scheme: dark) { .shot-crop { background: #151310; } }
-.shot-crop img { display: block; width: 100%; }
+.shot { padding: 6px; background: #fff; }
+@media (prefers-color-scheme: dark) { .shot { background: #151310; } }
+.shot img { display: block; width: 100%; height: auto; }
 .on-phones { display: none; }
 .not-yet { padding: 14px 20px; border: var(--edge); border-radius: 14px; background: var(--paper); color: var(--ink); font-size: 17px; font-weight: 700; }
 .panel > .not-yet { margin-top: 32px; }

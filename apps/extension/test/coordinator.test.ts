@@ -153,6 +153,33 @@ describe('跨站漫游调度（蓝图 6.2 第 2 条）', () => {
     expect(r.c.primaryTabId).toBe(1);
   });
 
+  it('整页跳转的宽限里人切去了别的标签页：宠物归那一页，跳转的那页回来不会再有一只', async () => {
+    const r = rig();
+    r.join(1, 1);
+    r.join(2, 1, { visible: false, focused: false });
+    r.c.disconnect(1);
+    r.c.tabActivated(2, 1);
+    expect(r.c.primaryTabId).toBe(2);
+    const grants = r.sent(1, 'grant').length;
+    r.join(1, 1, { visible: false, focused: false });
+    await vi.advanceTimersByTimeAsync(RECONNECT_GRACE_MS + 1);
+    expect(r.c.primaryTabId).toBe(2);
+    expect(r.sent(1, 'grant')).toHaveLength(grants);
+  });
+
+  it('自称有宠物的页面回到最前面、但是宠物已经在别处：先让出，再把宠物叫过来', async () => {
+    const r = rig();
+    r.join(2, 1, { visible: false, focused: false });
+    r.c.onMessage(2, { t: 'visibility', visible: true, focused: true });
+    expect(r.c.primaryTabId).toBe(2);
+    r.c.tabActivated(1, 1);
+    r.join(1, 1, { claim: true });
+    expect(r.sent(1, 'revoke')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(0);
+    r.c.onMessage(2, { t: 'out-done', id: r.lastOut(2).id, bundle });
+    expect(r.c.primaryTabId).toBe(1);
+  });
+
   it('宽限过后仍未回来：交给最近活跃的可见标签页', async () => {
     const r = rig();
     r.join(1, 1);
@@ -192,8 +219,33 @@ describe('跨站漫游调度（蓝图 6.2 第 2 条）', () => {
     r.c.onMessage(1, { t: 'out-done', id: r.lastOut(1).id, bundle: null });
     expect(r.c.primaryTabId).toBe(2);
     expect(r.c.moveTo(1, 'request')).toBe(false);
+    // 间隔一到自己补走，不用再点一次
     await vi.advanceTimersByTimeAsync(REQUEST_INTERVAL_MS);
-    expect(r.c.moveTo(1, 'request')).toBe(true);
+    expect(r.c.transferring).toBe(true);
+    r.c.onMessage(2, { t: 'out-done', id: r.lastOut(2).id, bundle: null });
+    expect(r.c.primaryTabId).toBe(1);
+  });
+
+  it('宠物刚从这一页出发，人又切回来：走完那一趟就回来；又切过去就算了', async () => {
+    const r = rig();
+    r.join(1);
+    r.join(2, 1, { visible: false, focused: false });
+    r.c.tabActivated(2, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    r.c.tabActivated(1, 1);
+    r.c.onMessage(1, { t: 'out-done', id: r.lastOut(1).id, bundle });
+    await vi.advanceTimersByTimeAsync(0);
+    r.c.onMessage(2, { t: 'out-done', id: r.lastOut(2).id, bundle });
+    expect(r.c.primaryTabId).toBe(1);
+
+    r.c.tabActivated(2, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    r.c.tabActivated(1, 1);
+    r.c.tabActivated(2, 1);
+    r.c.onMessage(1, { t: 'out-done', id: r.lastOut(1).id, bundle });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(r.c.primaryTabId).toBe(2);
+    expect(r.c.transferring).toBe(false);
   });
 
   it('非持有者的 out-done 与过期编号一律忽略', async () => {

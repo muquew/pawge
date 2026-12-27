@@ -100,6 +100,46 @@ for (const [label, make] of backends) {
       expect(await b.readState()).toEqual({ energy: 1 });
     });
 
+    it('写到一半被冻住、醒来时已经不是主权页：别处清空或导入过的，不拿旧内存去盖；没人动过的照常写完', async () => {
+      const backend = make();
+      const later: Array<() => void> = [];
+      let frozen = false;
+      const slow: StorageBackend = {
+        kind: backend.kind,
+        get: async (k) => {
+          const env = await backend.get(k);
+          if (frozen) await new Promise<void>((r) => later.push(r));
+          return env;
+        },
+        put: (k, e, r) => backend.put(k, e, r),
+        delete: (k) => backend.delete(k),
+        keys: (p) => backend.keys(p),
+      };
+      let primary = true;
+      const page = createStorage(slow, { canWriteState: () => primary }).scoped('demo', 1, null);
+      const other = createStorage(backend).scoped('demo', 1, null);
+      // 离开网页时一前一后落盘两次，都停在半路；meanwhile 在别处做，再醒过来
+      const leave = async (meanwhile: () => Promise<unknown>): Promise<unknown> => {
+        primary = true;
+        frozen = false;
+        await page.readState();
+        frozen = true;
+        const saves = [page.writeState({ energy: 1 }), page.writeState({ energy: 2 })];
+        while (later.length < 2) await new Promise((r) => setTimeout(r, 1));
+        await meanwhile();
+        primary = false;
+        frozen = false;
+        for (const go of later.splice(0)) go();
+        await Promise.all(saves);
+        return (await backend.get('pawge:v1:demo:state'))?.payload;
+      };
+      await other.writeState({ energy: 50 });
+      const bundle = (await other.exportBundle()).replace('50', '90');
+      expect(await leave(() => other.clear())).toBeNull();
+      expect(await leave(() => other.importBundle(bundle))).toEqual({ energy: 90 });
+      expect(await leave(() => Promise.resolve())).toEqual({ energy: 2 });
+    });
+
     it('roaming 非主权页只读：canWriteState 为 false 时跳过写状态，条目照常', async () => {
       const backend = make();
       let primary = false;

@@ -1,6 +1,7 @@
-/* Popup: the site's paper-and-ink language (docs/BRAND.md). White paper, warm ink, one highlighter yellow;
-   sections are separated by hairlines rather than boxed into cards. Controls carry a crisp ink outline (no soft blur),
-   the same as Pet Studio and the on-page bubbles and menus. */
+/* Popup: the site's paper-and-ink language (docs/BRAND.md). White paper, warm ink, one highlighter yellow. Only three things
+   are always out: whether the pet is here (with at most one black button), which pets, and the switch for this site. The rest
+   is folded under “More settings” and drawn quieter. Controls carry a crisp ink outline (no soft blur), the same as Pet
+   Studio and the on-page bubbles and menus. Chromium shows at most 600 px of a popup before it scrolls. */
 :root {
   color-scheme: light dark;
   --paper: #ffffff;
@@ -11,40 +12,31 @@
   --rule: #e6e2db;
   --rule-2: #cfc9bf;
   --mark: #ffe14a;
-  --ok: #2f7f3d;
-  --warn: #c8361f;
   --focus: var(--ink);
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%2316130f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 9'%3E%3Cpath d='M1.3 4.7 4 7.4l5.7-5.8' fill='none' stroke='%2316130f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   font: 13.5px/1.5 system-ui, -apple-system, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --paper: #151310; --paper-2: #1f1c18; --ink: #f3f0ea; --ink-2: #c9c2b7; --ink-3: #9b9488;
-    --rule: #2c2925; --rule-2: #403b35; --mark: #f2d33a; --ok: #8fd69b; --warn: #ff8a73;
+    --rule: #2c2925; --rule-2: #403b35; --mark: #f2d33a;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' fill='none' stroke='%23f3f0ea' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
 }
 * { box-sizing: border-box; }
 /* Chromium gives extension pages its own body font (system face at 75%): take the root's font back */
 body { margin: 0; width: 348px; color: var(--ink); background: var(--paper); font: inherit; -webkit-font-smoothing: antialiased; }
-main { padding: 16px 16px 18px; }
+main { padding: 16px 16px 12px; }
 
-header { display: flex; align-items: center; gap: 11px; margin-bottom: 16px; }
-header .logo { flex: none; width: 32px; height: 32px; border-radius: 9px; }
-header .brand { min-width: 0; }
-header h1 { margin: 0; font-size: 17px; font-weight: 750; line-height: 1.15; letter-spacing: -0.01em; }
+/* The headline is the answer: is the pet here? */
+header { display: flex; align-items: center; gap: 12px; min-height: 40px; margin-bottom: 14px; }
+.logo { flex: none; width: 36px; height: 36px; border-radius: 10px; }
+.status { min-width: 0; }
+.status h1 { margin: 0; outline: none; font-size: 17px; font-weight: 750; line-height: 1.3; letter-spacing: -0.01em; text-wrap: balance; }
+.status .hint { margin: 2px 0 0; }
 
-.status { display: flex; align-items: center; gap: 7px; margin: 2px 0 0; color: var(--ink-2); font-size: 13px; font-weight: 500; }
-.status::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--rule-2); }
-.status[data-state="running"]::before { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
-.status[data-state="off"]::before, .status[data-state="yielded"]::before { background: var(--warn); }
-
-section { margin: 14px 0 0; padding: 14px 0 2px; border-top: 1px solid var(--rule); }
-section h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; color: var(--ink); font-size: 13px; font-weight: 700; letter-spacing: 0.01em; overflow-wrap: anywhere; }
-section h2 .host { min-width: 0; overflow: hidden; color: var(--ink-3); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-section.pets { margin: 0; padding: 0; border: 0; }
-
-/* The pets as cards: portrait, name, one line; the switch in the corner says whether it comes along */
+/* The pets as cards: portrait, name, one line; a tick in the corner on the ones that come along */
 .pet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pet {
   position: relative; display: grid; grid-template-rows: 74px auto auto; padding: 10px 12px 12px; border-radius: 14px;
@@ -61,45 +53,60 @@ section.pets { margin: 0; padding: 0; border: 0; }
 .pet:not(:has(input:checked)) .pet-art { filter: grayscale(1); opacity: 0.55; }
 .pet-name { font-size: 13.5px; font-weight: 700; line-height: 1.3; }
 .pet-line { margin-top: 2px; color: var(--ink-3); font-size: 13px; line-height: 1.4; text-wrap: balance; }
-.pet input[type="checkbox"] { position: absolute; top: 10px; right: 10px; transform: scale(0.85); transform-origin: top right; }
+.pet input[type="checkbox"] {
+  position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; border-radius: 6px;
+  background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--ink-3); outline: none;
+}
+.pet input[type="checkbox"]::after { content: none; }
+.pet input[type="checkbox"]:checked { background: var(--mark) var(--tick) no-repeat center / 11px 9px; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.pet-grid.many { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pet-grid.many .pet { grid-template-rows: 70px auto; padding: 8px 8px 10px; }
 
-.actions { display: flex; margin: 16px 0 0; }
-.actions .primary { flex: 1; height: 40px; }
+.primary { margin-top: 16px; }
 
-/* Site rules, memory and diagnostics, folded away */
-details.more { margin: 14px 0 0; border-top: 1px solid var(--rule); }
-details.more > summary {
-  display: flex; align-items: center; gap: 8px; padding: 13px 0 2px; color: var(--ink-2); font-size: 13px; font-weight: 600;
+/* Where it may go: this site, and (until it is on) every site */
+.where { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--rule); }
+.where .row-label { color: var(--ink); font-weight: 600; }
+.where .hint { margin: -4px 0 6px; }
+/* Off, but for how long: asked only once it is off */
+.choices { display: grid; gap: 2px; margin: -2px 0 8px; }
+.choice { display: flex; align-items: center; gap: 9px; min-height: 28px; color: var(--ink-2); cursor: pointer; }
+.choice:hover { color: var(--ink); }
+.choice input {
+  appearance: none; flex: none; width: 16px; height: 16px; margin: 0; border-radius: 50%; background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--ink-3); cursor: pointer;
+}
+.choice input:checked { background: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink), inset 0 0 0 4px var(--paper); }
+
+/* Everything else, folded away: “More settings”, and inside it the three rarest again */
+details { border-top: 1px solid var(--rule); }
+.front + div { margin-top: 16px; }
+.front:has(> .where) + div { margin-top: 8px; }
+summary {
+  display: flex; align-items: center; min-height: 40px; color: var(--ink-3); font-size: 13px; font-weight: 600;
   list-style: none; cursor: pointer;
 }
-details.more > summary::-webkit-details-marker { display: none; }
-details.more > summary::after { content: ""; width: 11px; height: 8px; margin-left: auto; background: var(--chevron) no-repeat center / 11px 8px; transition: transform 0.15s; }
-details.more[open] > summary::after { transform: rotate(180deg); }
-details.more > summary:hover { color: var(--ink); }
-details.more section:first-of-type { border-top: 0; margin-top: 4px; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; width: 11px; height: 8px; margin-left: auto; background: var(--chevron) no-repeat center / 11px 8px; opacity: 0.7; transition: transform 0.15s; }
+details[open] > summary::after { transform: rotate(180deg); }
+summary:hover, details[open] > summary { color: var(--ink); }
+summary:hover::after { opacity: 1; }
+.folds { margin-top: 8px; }
+.fold > .fold-body { padding-bottom: 10px; }
+.fold-body button { padding: 0 9px; }
+.group { margin: 4px 0 2px; color: var(--ink-3); font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+/* A site's name reads the same whether it is this one or another in the list */
+.row > .group { flex: 1; min-width: 0; color: var(--ink-2); font-size: 13.5px; }
+.rules + .group { margin-top: 10px; }
 
 /* Every setting is one row of the same height: words on the left in the quieter ink, the control on the right */
-.row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 34px; margin: 0; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 36px; margin: 0; }
+.row.switch { flex-wrap: nowrap; gap: 12px; padding: 5px 0; cursor: pointer; }
 .row-label { flex: 1; min-width: 0; color: var(--ink-2); font-weight: 500; }
-.row.switch { cursor: pointer; }
 .row.switch:hover .row-label { color: var(--ink); }
-.row > select { min-width: 140px; }
-.row > label:not(.row-label) { flex: 1; display: flex; align-items: center; gap: 9px; cursor: pointer; font-weight: 500; }
-.row.stack { padding: 6px 0; }
-.row.stack .row-label { flex-basis: 100%; }
-.row.stack .hint { flex-basis: 100%; margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; text-wrap: balance; }
-/* Activity as a segmented control: four radios in one track, the chosen one in ink */
-.seg { display: grid; grid-template-columns: repeat(4, 1fr); flex: 1 1 100%; padding: 3px; border-radius: 11px; background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--rule-2); }
-.seg.three { grid-template-columns: repeat(3, 1fr); }
-.seg label { position: relative; display: grid; cursor: pointer; }
-.seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.seg span { display: grid; place-items: center; height: 30px; padding: 0 4px; border-radius: 8px; color: var(--ink-2); font-size: 13px; font-weight: 600; white-space: nowrap; transition: background-color 0.12s, color 0.12s; }
-.seg label:hover span { color: var(--ink); }
-.seg input:checked + span { background: var(--ink); color: var(--paper); }
-.seg input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 1px; }
-
+.row > select { min-width: 132px; }
 button, select, input[type="text"] {
-  height: 32px; padding: 0 12px; border: 0; border-radius: 999px;
+  height: 30px; padding: 0 11px; border: 0; border-radius: 999px;
   font: inherit; font-weight: 600; color: var(--ink); background: var(--paper);
   box-shadow: inset 0 0 0 1px var(--rule-2);
   transition: background-color 0.12s, color 0.12s, transform 0.08s;
@@ -112,11 +119,10 @@ input[type="text"] { flex: 1; min-width: 0; border-radius: 10px; font-weight: 50
 button { cursor: pointer; }
 button:hover:not(:disabled), select:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
 button:active:not(:disabled) { transform: translate(1px, 1px); }
-button.primary { height: 36px; padding: 0 18px; background: var(--ink); color: var(--paper); box-shadow: 3px 3px 0 0 var(--mark), inset 0 0 0 1.5px var(--ink); }
+button.primary { display: block; width: 100%; height: 40px; background: var(--ink); color: var(--paper); box-shadow: 3px 3px 0 0 var(--mark), inset 0 0 0 1.5px var(--ink); }
 button.primary:hover:not(:disabled) { background: var(--ink); color: var(--mark); }
 button.primary:active:not(:disabled) { box-shadow: 1px 1px 0 0 var(--mark), inset 0 0 0 1.5px var(--ink); }
-button:disabled { color: var(--ink-3); background: transparent; box-shadow: inset 0 0 0 1px var(--rule-2); cursor: default; }
-button.primary:disabled { color: var(--ink-3); background: var(--paper-2); box-shadow: none; }
+button.primary[aria-disabled], button.primary[aria-disabled]:hover { background: var(--paper-2); color: var(--ink-2); box-shadow: inset 0 0 0 1.5px var(--rule-2); transform: none; cursor: default; }
 
 /* Checkboxes drawn as small switches; still native inputs, so keyboard and screen readers work unchanged */
 input[type="checkbox"] {
@@ -131,14 +137,15 @@ input[type="checkbox"]:checked { background: var(--mark); }
 input[type="checkbox"]:checked::after { transform: translateX(12px); background: #16130f; }
 
 .rules { margin: 0; padding: 0; list-style: none; }
-.rules li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--rule); }
-.rules li:last-child { border-bottom: 0; }
-.rules li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hint { margin: 4px 0; color: var(--ink-3); text-wrap: pretty; }
-.note { min-height: 1.2em; margin: 8px 0 0; color: var(--ink-2); font-weight: 500; }
+.rules li { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.rules li span { flex: 1; min-width: 0; color: var(--ink-3); font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.rules li b { display: block; color: var(--ink-2); font-size: 13.5px; font-weight: 600; }
+.hint { margin: 4px 0; color: var(--ink-3); font-size: 12.5px; line-height: 1.45; text-wrap: pretty; }
+.note { margin: 6px 0 0; color: var(--ink-2); font-size: 12.5px; }
+.note:empty { margin: 0; }
 pre {
   max-height: 180px; overflow: auto; margin: 6px 0 0; padding: 10px; border-radius: 10px;
-  background: var(--paper-2); font: 12px/1.5 ui-monospace, "SF Mono", Consolas, monospace; white-space: pre-wrap; word-break: break-all;
+  background: var(--paper-2); font: 12px/1.5 ui-monospace, "SF Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

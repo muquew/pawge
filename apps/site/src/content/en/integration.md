@@ -4,21 +4,21 @@ On the `<script>` tag, each name starts with `data-`. On a `<pawge-companion>` e
 
 | Attribute | Purpose |
 | --- | --- |
-| `data-pets` | Comma-separated official pet names, such as `bookmark`. All of them are on the [install page](/en/install/#site) |
+| `data-pets` | Comma-separated official pet names, such as `bookmark`. All of them are [listed below](#pet-names) |
 | `data-locale` | Interface and speech language; defaults to the browser’s |
-| `data-muted` | `false` to make sounds by default (muted by default) |
+| `data-muted` | Pets start out muted; `false` starts them with sound on |
 | `data-scale` | Pet scale, 0.5 – 2.0 |
 | `data-skill-frequency` | How active pets are: `off`, `rare`, `normal`, `lively` |
 | `data-dom-effects` | Effect depth: `full`, `composite-only`, `overlay-only`, `off` |
-| `data-presence` | `roaming` (one tab per browser; the `presenceMode` option) or `independent` |
+| `data-presence` | `roaming` keeps a pet in one tab at a time, `independent` gives every tab its own (the `presenceMode` option) |
 | `data-app-pages` | Behavior on app-like pages: `normal`, `edge`, `hide` |
-| `data-allow-iframe` | Present: pets may appear inside an iframe |
+| `data-allow-iframe` | Add it to let pets appear inside an iframe |
 | `data-hotkeys` | `toggle key,menu key`, for example `Alt+P,Alt+M` |
 | `data-max-pets` | Maximum pets on screen |
-| `data-z-index` | Stage stacking level |
+| `data-z-index` | `z-index` of the layer the pets are drawn on |
 | `data-storage` | Where memory is kept: `auto`, `indexeddb`, `localstorage`, `memory` |
 | `data-storage-namespace` | Keeps memory apart between sites sharing an origin |
-| `data-debug` | Present: debug mode, which warns about unknown `data-pawge-*` attributes |
+| `data-debug` | Add it to turn on debug mode, which warns about unknown `data-pawge-*` attributes |
 
 Once mounted, `window.Pawge.instance` gives you the instance, and `window.Pawge.ready` resolves when the pets are in place.
 
@@ -74,5 +74,3 @@ default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self';
 object-src 'none'; base-uri 'none'; form-action 'none';
 require-trusted-types-for 'script'; trusted-types 'none'
 ```
-
-If you ever see a CSP violation in your developer tools on this site, that’s a bug, and we’d like to hear about it on [GitHub](https://github.com/muquew/pawge/issues).

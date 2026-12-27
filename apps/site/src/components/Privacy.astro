@@ -1,5 +1,5 @@
 ---
-/** 首页最下面的隐私（#privacy）：先一句大白话，问题的答案都折着；最后一项是完整清单，应用商店审核也看这里（data/privacy.ts） */
+/** 首页最下面的隐私（#privacy）：装扩展的人会问的那一件，用一小段话答完；看什么、记什么、怎么删都收在一份清单里，应用商店审核也看它（data/privacy.ts） */
 import { PRIVACY_LIST, PRIVACY_UPDATED } from '../data/privacy';
 import { REPO_URL, type Lang } from '../i18n/ui';
 
@@ -8,108 +8,22 @@ interface Props {
 }
 const { lang } = Astro.props;
 const zh = lang === 'zh';
-interface Question {
-  readonly q: string;
-  /** What it comes down to, before the list */
-  readonly a?: string;
-  readonly list?: ReadonlyArray<string | readonly [what: string, more: string]>;
-  readonly more?: string;
-}
-const questions: readonly Question[] = zh
-  ? [
-      { q: '宠物会读我打的字吗？', a: '不会。不管是密码、卡号还是别的，只要是你在输入框里打的字，宠物都不读。剪贴板和 Cookie，它也不会去看。' },
-      {
-        q: '那宠物看什么？',
-        a: '宠物要在网页上走动，又不能挡着你，所以得知道这些：',
-        list: [
-          '网页上的东西都在哪儿，有多大，是什么颜色。',
-          '鼠标在哪儿，你点了哪里，网页滚到了哪里。',
-          '你是不是在打字，有没有选中文字，但不看是哪些字。',
-          '现在几点，网页有没有在放声音。',
-          '你在看哪个网站，不过只看域名，不看完整的网址。',
-          '网页上的一小块字或者图。有的表演要用到，宠物会临时复制下来，25 秒之内就会丢掉，不会保存。',
-        ],
-        more: '这里只写了主要的，剩下的都在下面的“完整清单”里。',
-      },
-      {
-        q: '宠物会记住什么，怎么删？',
-        list: [
-          ['会记', '宠物记得自己的心情、跟你有多亲，还有上次是什么时候见到你。你改过的设置也会记下来，包括你单独给某个网站做的设置，比如“一直关掉”。'],
-          ['不记', '你去过哪些网站，宠物是不会记的。'],
-          ['怎么删', '右键点宠物（手机上是长按），在“记忆”里点“清零”，就能清掉这一只记得的事，你改过的设置还会留着。给某个网站单独做的设置，要点工具栏上的 Pawge 图标，到“站点规则”里移除。'],
-          ['网站读得到什么', '宠物离开一个网页的时候，会在标签页里留一条记录，写着它站在哪儿、心情怎么样、跟你有多亲。那个网站读得到，不过你关掉标签页，记录就没了。自己养了宠物的网站，比如这个官网，还读得到自家宠物记得的事。'],
-        ],
-      },
-      { q: '宠物会联网吗？', a: '扩展本身不联网。不过有的网站自己养了宠物，比如这个官网，你不装扩展也看得到。打开这样的网页，浏览器要先下载宠物的文件。如果那个网站把文件放在 unpkg.com 上，unpkg.com 就会看到你的 IP 地址。' },
-      {
-        q: '扩展为什么要这些权限？',
-        list: [
-          ['存储', '用来存宠物的记忆和你的设置。'],
-          ['进入网页', '只要你没打开“在所有网站出现”，扩展就只会进到你点了“叫它到这一页”的网页。'],
-          ['访问所有网站', '默认是不要的，等你打开“在所有网站出现”，浏览器才会来问你同不同意。'],
-        ],
-      },
-    ]
-  : [
-      { q: 'Do pets read what I type?', a: 'No. They don’t read anything you type into text boxes, including passwords and card numbers, and they don’t look at your clipboard or cookies either.' },
-      {
-        q: 'So what do they look at?',
-        a: 'Pets have to get around the page without getting in your way, so they need to know a few things:',
-        list: [
-          'Where things are on the page, how big they are and what color.',
-          'Where your pointer is, where you click and how far you’ve scrolled.',
-          'Whether you’re typing or have text selected, but not what the words are.',
-          'What time it is, and whether the page is playing sound.',
-          'Which site you’re on, but only its domain and not the full address.',
-          'A small patch of the page, copied for tricks that need to draw it. The copy is gone within 25 seconds and is never saved.',
-        ],
-        more: 'Those are the main ones. You’ll find the rest in the complete list below.',
-      },
-      {
-        q: 'What do they remember, and how do I delete it?',
-        list: [
-          ['What’s kept', 'A pet remembers its mood, how close you two are and when it last saw you. The settings you’ve changed are kept too, along with anything you chose for a single site, such as “Always off”.'],
-          ['What isn’t', 'Pets keep no record of the sites you visit.'],
-          ['How to delete it', 'Right-click the pet (or press and hold it on a phone) and choose “Reset” under “Memory”. That clears what this one pet remembers, but your settings stay. To remove something you chose for a single site, click the Pawge icon in the toolbar and look under “Site rules”.'],
-          ['What a site can read', 'When a pet leaves a page, it saves a short note in that tab saying where it stood, what mood it was in and how close you two are. The site can read that note until you close the tab. Some sites, like this one, have pets of their own, and those sites can also read what their own pets remember.'],
-        ],
-      },
-      { q: 'Do they use the internet?', a: 'The extension doesn’t. But some websites show pets of their own even if you don’t have the extension, and this is one of them. Your browser has to download those pets’ files when you open the page. If the site keeps them on unpkg.com, that service will see your IP address.' },
-      {
-        q: 'Why does the extension ask for permissions?',
-        list: [
-          ['Storage', 'This is where your pets’ memory and your settings are kept.'],
-          ['Entering a page', 'Unless you turn on “Show up on every site”, the extension only enters pages where you click “Bring it here”.'],
-          ['Access to every site', 'This is off to begin with, and your browser will only ask you about it if you turn on “Show up on every site”.'],
-        ],
-      },
-    ];
 ---
-<section class="privacy on-night" id="privacy" data-reveal aria-labelledby="privacy-title">
+<section class="privacy on-night" id="privacy" aria-labelledby="privacy-title">
   <div class="container">
-  <div>
-    <h2 class="h2" id="privacy-title">{zh ? <><span class="phrase">你的数据</span><span class="phrase">不会上传。</span></> : <><span class="phrase">Your data</span> <span class="phrase">isn’t uploaded.</span></>}</h2>
-    <p class="lead">{zh ? '你在输入框里打的字，包括密码，宠物都不会读。它记得的事（比如跟你有多亲）和你改过的设置，都只留在你自己的浏览器里。' : 'Pets never read what you type into text boxes, and that includes your passwords. What they remember, such as how close you are, stays in your own browser, and so do your settings.'}</p>
-  </div>
-  <div class="folds">
-    {questions.map(({ q, a, list, more }) => (
-      <details>
-        <summary>{q}</summary>
-        {a && <p>{a}</p>}
-        {list && <ul>{list.map((item) => <li>{typeof item === 'string' ? item : <><b>{item[0]}{zh ? '：' : ': '}</b>{item[1]}</>}</li>)}</ul>}
-        {more && <p>{more}</p>}
+    <h2 class="h2" id="privacy-title">{zh ? '你的数据不会上传。' : 'Your data isn’t uploaded.'}</h2>
+    <p>{zh ? '你在输入框里打的字，包括密码，宠物都不会读。它记得的事（比如跟你有多亲）和你改过的设置，都只留在你自己的浏览器里。' : 'Pets never read what you type into text boxes, and that includes your passwords. What they remember, such as how close you are, stays in your own browser, and so do your settings.'}</p>
+    <div class="folds">
+      <details id="privacy-list">
+        <summary>{zh ? '宠物看什么、记什么，怎么删' : 'What pets see and remember, and how to delete it'}</summary>
+        {PRIVACY_LIST.map((group) => (
+          <>
+            <h3>{group.title[lang]}</h3>
+            <ul>{group.items.map((item) => <li>{item[lang]}</li>)}</ul>
+          </>
+        ))}
+        <p>{zh ? <>这份清单更新于 {PRIVACY_UPDATED}，有疑问可以到 <a href={`${REPO_URL}/issues`}>GitHub</a> 上提。</> : <>This list was last updated on {PRIVACY_UPDATED}. If you have a question, you can ask on <a href={`${REPO_URL}/issues`}>GitHub</a>.</>}</p>
       </details>
-    ))}
-    <details id="privacy-list">
-      <summary>{zh ? '完整清单' : 'The complete list'}</summary>
-      {PRIVACY_LIST.map((group) => (
-        <>
-          <h3>{group.title[lang]}</h3>
-          <ul>{group.items.map((item) => <li>{item[lang]}</li>)}</ul>
-        </>
-      ))}
-      <p>{zh ? <>这份清单更新于 {PRIVACY_UPDATED}，有疑问可以到 <a href={`${REPO_URL}/issues`}>GitHub</a> 上提。</> : <>This list was last updated on {PRIVACY_UPDATED}. If you have a question, you can ask on <a href={`${REPO_URL}/issues`}>GitHub</a>.</>}</p>
-    </details>
-  </div>
+    </div>
   </div>
 </section>

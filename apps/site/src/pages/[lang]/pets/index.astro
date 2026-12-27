@@ -28,8 +28,8 @@ const zh = lang === 'zh';
   <div class="container deck">
     <header class="wall-head">
       <h1 class="h1">{zh ? '求领养' : <><span class="phrase">Up for</span> <span class="phrase">adoption</span></>}</h1>
-      <p class="lead needs-js">{zh ? <><span class="phrase">点一下告示上标黄的字，</span><span class="phrase">宠物就会演给你看。</span></> : 'Press the highlighted words to see a trick.'}</p>
-      <p class="go"><a class="btn primary by-mouse" href={href(lang, 'install/')}>{t(lang, 'cta.take')}</a><a class="text-link" href="#care">{zh ? '已经装好了？看看怎么养' : 'Got a pet? See Pet care'}</a></p>
+      <p class="lead needs-js">{zh ? <><span class="phrase">点一下告示上标黄的字，</span><span class="phrase">宠物就会在窗口里</span><span class="phrase">演给你看。</span></> : 'Press the highlighted words to see a trick in the little window.'}</p>
+      <p class="go"><a class="btn primary" href={href(lang, 'install/')}>{t(lang, 'cta.take')}</a><a class="text-link" href="#care">{zh ? '已经装好了？看看怎么养' : 'Got a pet? See Pet care'}</a></p>
     </header>
     <div class="pad" id="pad" data-reveal>{PETS.map((pet) => <Notice pet={pet} lang={lang} />)}</div>
     {/* 手机上读到告示底下时：手机装不了，去安装页拿网址；或者接着看下一只 */}

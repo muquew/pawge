@@ -29,6 +29,5 @@ export default {
   poster: { top: '#30b173', paper: '#f89cc0', print: 'dither' },
   portrait: { share: 46, on: 'letters', alt: { zh: '像素变色龙站在自己的名字上：绿身子，粉冠子，半睁着眼，舌头正粘着旁边的字', en: 'The Pixel Chameleon standing on its own name: green, with a pink crest and half-closed eyes, its tongue on the letters beside it' } },
   pixels: true,
-  lost: { zh: ['找不到变色龙', '变色龙睡着以后，会慢慢变成卡片的颜色，你凑近一点找找看。'], en: ['Can’t find the chameleon', 'When the chameleon falls asleep, it slowly turns the color of whatever it’s on, so you’ll have to look closely.'] },
   credit: { zh: '变色龙的像素画来自 Pixel Frog 的《Pixel Adventure 2》（CC0）。', en: 'The chameleon’s pixel art is by Pixel Frog, from Pixel Adventure 2 (CC0).' },
 } satisfies PetPage;

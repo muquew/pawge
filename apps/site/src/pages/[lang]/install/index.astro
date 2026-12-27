@@ -1,6 +1,6 @@
 ---
 /** 安装：先选养在哪儿，下面只露出选中那一种的装法（单选按钮配 :has()，链接指到某一份配 :target，都不用脚本；谁也没选时露出第一份，见 styles/site.css 的 .panel） */
-import { OFFICIAL_PET_CARDS, OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
+import { OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import Base from '../../../layouts/Base.astro';
 import Code from '../../../components/Code.astro';
 import Inline from '../../../components/Inline.astro';
@@ -16,7 +16,6 @@ const zh = lang === 'zh';
 const [first] = OFFICIAL_PET_NAMES;
 const pair = OFFICIAL_PET_NAMES.slice(0, 2);
 const names = pair.join(',');
-const allNames = OFFICIAL_PET_NAMES.map((id) => (zh ? `\`${id}\` 是${OFFICIAL_PET_CARDS[id].name.zh}` : `\`${id}\` is the ${OFFICIAL_PET_CARDS[id].name.en}`)).join(zh ? '，' : ', ');
 /** 名单比一页来得了的多，才要说清楚最多来几只 */
 const crowd = OFFICIAL_PET_NAMES.length > MAX_PETS;
 /** 小窗第一次打开的样子（build/extension-shots.mjs）：两种语言行数不同，高度也不同 */
@@ -25,11 +24,11 @@ const shot = zh ? { width: 348, height: 664 } : { width: 348, height: 682 };
 const places = zh
   ? [
       { id: 'browser', name: '我的浏览器里', text: ['你上网的时候，它会陪着你，', '只有你自己看得到。'] },
-      { id: 'site', name: '我的网站上', text: ['加一行代码，', '来你网站的人就都能看到它。'], ...(!SDK_PUBLISHED && { not: '不过这行代码现在还不能用，要再等等。' }) },
+      { id: 'site', name: '我的网站上', text: [SDK_PUBLISHED ? '加一行代码，' : '以后加一行代码，', '来你网站的人就都能看到它。'] },
     ]
   : [
       { id: 'browser', name: 'In my browser', text: ['It keeps you company while you browse, and nobody else can see it.'] },
-      { id: 'site', name: 'On my website', text: ['Add one line of code and all your visitors can see it.'], ...(!SDK_PUBLISHED && { not: 'That code isn’t out yet, though.' }) },
+      { id: 'site', name: 'On my website', text: [SDK_PUBLISHED ? 'Add one line of code and all your visitors can see it.' : 'Coming soon: add one line of code and all your visitors can see it.'] },
     ];
 
 /** 一步：要做的事，后面小一号的是不一定用得上的 */
@@ -39,6 +38,8 @@ interface Browser {
   readonly tab: string;
   readonly cta: string;
   readonly need: string;
+  /** 装一次管不了多久的，先说一声 */
+  readonly short?: string;
   readonly steps: readonly Step[];
   /** 旧版本另有一套装法 */
   readonly old?: { readonly title: string; readonly why: string; readonly steps: readonly string[]; readonly again: string };
@@ -52,7 +53,7 @@ const browsers: readonly Browser[] = zh
         need: '浏览器要更新到 121 或更高的版本',
         steps: [
           ['解压下载的文件，把解压出来的文件夹放到一个固定的地方。', '以后别删掉它，也别挪地方，不然就要重新装一遍。'],
-          ['在地址栏输入 `chrome://extensions`，打开右上角的“开发者模式”。', '用 Edge 的话，要输入的是 `edge://extensions`，再打开那一页上的“开发人员模式”。'],
+          ['在地址栏输入 `chrome://extensions`，打开右上角的“开发者模式”，以后也别关掉它。', '用 Edge 的话，要输入的是 `edge://extensions`，再打开那一页上的“开发人员模式”。'],
           ['点“加载未打包的扩展程序”，选 `pawge-extension-chromium` 文件夹。', '在 Edge 上，这个按钮叫“加载解压缩的扩展”。如果文件夹里面还有一个同名的文件夹，就选里面那个。'],
         ],
       },
@@ -61,6 +62,7 @@ const browsers: readonly Browser[] = zh
         tab: 'Firefox',
         cta: '下载 Firefox 版',
         need: '浏览器要更新到 142 或更高的版本',
+        short: 'Firefox 每次重启以后，都要重新装一遍。想长期养的话，建议用 Chrome 或 Edge。',
         steps: [['先把下载的文件解压。'], ['在地址栏输入 `about:debugging#/runtime/this-firefox`，点“临时载入附加组件”。'], ['打开解压出来的文件夹，选里面的 `manifest.json`。']],
       },
       {
@@ -68,6 +70,7 @@ const browsers: readonly Browser[] = zh
         tab: 'Safari',
         cta: '下载 Safari 版',
         need: '要在 Mac 上装，Safari 不到 26 的话，请看下面旧版的装法',
+        short: '退出 Safari 或者过了一天，就要重新装一遍。想长期养的话，建议用 Chrome 或 Edge。',
         steps: [
           ['先把下载的文件解压。'],
           ['打开 Safari 的“设置”，在“高级”里勾上“显示网页开发者功能”。'],
@@ -95,7 +98,7 @@ const browsers: readonly Browser[] = zh
         need: 'You need Chrome or Edge 121 or later',
         steps: [
           ['Unzip the download and put the folder somewhere permanent.', 'If you move or delete it later, you’ll have to install Pawge again.'],
-          ['Paste `chrome://extensions` into the address bar and turn on “Developer mode” at the top right.', 'In Edge, paste `edge://extensions` and look for “Developer mode” on that page.'],
+          ['Paste `chrome://extensions` into the address bar and turn on “Developer mode” at the top right. Leave it on from then on.', 'In Edge, paste `edge://extensions` and look for “Developer mode” on that page.'],
           ['Click “Load unpacked” and pick the `pawge-extension-chromium` folder.', 'If there’s another folder of the same name inside, pick that one.'],
         ],
       },
@@ -104,6 +107,7 @@ const browsers: readonly Browser[] = zh
         tab: 'Firefox',
         cta: 'Download for Firefox',
         need: 'You need Firefox 142 or later',
+        short: 'Firefox removes Pawge every time you close it, and you’ll have to install it again. If you want to keep your pet for good, use Chrome or Edge.',
         steps: [['Unzip the download.'], ['Paste `about:debugging#/runtime/this-firefox` into the address bar and click “Load Temporary Add-on”.'], ['Open the unzipped folder and pick `manifest.json`.']],
       },
       {
@@ -111,6 +115,7 @@ const browsers: readonly Browser[] = zh
         tab: 'Safari',
         cta: 'Download for Safari',
         need: 'You need a Mac. If your Safari is older than 26, see the steps for older versions below',
+        short: 'Safari removes Pawge when you quit, or after 24 hours, and you’ll have to install it again. If you want to keep your pet for good, use Chrome or Edge.',
         steps: [
           ['Unzip the download.'],
           ['In Safari’s settings, open the “Advanced” tab and turn on “Show features for web developers”.'],
@@ -130,30 +135,18 @@ const browsers: readonly Browser[] = zh
         },
       },
     ];
-/** [浏览器, 装一次管多久] */
-const lasts = zh
-  ? [
-      ['Chrome、Edge', '只要不关掉“开发者模式”，就会一直在'],
-      ['Firefox', '重启浏览器以后，就要重新装'],
-      ['Safari', '退出 Safari 或者过了一天，就要重新装'],
-    ]
-  : [
-      ['Chrome, Edge', 'For good, as long as you leave “Developer mode” on'],
-      ['Firefox', 'Until you restart the browser'],
-      ['Safari', 'Until you quit Safari, 24 hours at most'],
-    ];
 /** 怎么把宠物叫来 */
 const call: readonly Step[] = zh
   ? [
       ['点工具栏上的拼图按钮，把 Pawge 固定到工具栏。', '如果工具栏上已经有 Pawge 图标，就可以跳过这一步。'],
-      ['随便打开一个别的网站，点工具栏上的 Pawge 图标。', '在这个官网和浏览器自己的页面上，是叫不来宠物的。'],
-      [`在弹出的小窗里选你想要的宠物，多选几只也可以${crowd ? `，一页最多 ${String(MAX_PETS)} 只` : ''}。`, `小窗已经替你选好了${OFFICIAL_PET_CARDS[first].name.zh}，喜欢的话就不用改。`],
+      ['随便打开一个别的网站，点工具栏上的 Pawge 图标。'],
+      [`在弹出的小窗里选你想要的宠物，多选几只也可以${crowd ? `，一页最多 ${String(MAX_PETS)} 只` : ''}。`],
       ['点“叫它到这一页”，它就来了。'],
     ]
   : [
       ['Click the puzzle-piece icon in the toolbar and pin Pawge.', 'Skip this if you already see the Pawge icon.'],
-      ['Go to any other website and click the Pawge icon.', 'It won’t work on this site or on the browser’s own pages.'],
-      [`Choose your pets in the popup. You can have more than one${crowd ? `, up to ${String(MAX_PETS)} on a page` : ''}.`, `The ${OFFICIAL_PET_CARDS[first].name.en} is already chosen for you, so you can leave it at that.`],
+      ['Go to any other website and click the Pawge icon.'],
+      [`Choose your pets in the popup. You can have more than one${crowd ? `, up to ${String(MAX_PETS)} on a page` : ''}.`],
       ['Click “Bring it here” and your pet will show up.'],
     ];
 /** 叫了没来：[小窗上写着, 怎么办] */
@@ -208,101 +201,71 @@ const ways = [
     note: zh ? '这种写法在 Svelte 4 和 5 里都能用。' : 'This works with Svelte 4 and 5.',
   },
 ];
-/** [你想怎样, 这样写] */
-const tweaks = zh
-  ? [
-      ['换宠物，多养几只', `改 \`data-pets\` 引号里的名字，想养哪只就写哪只，多只用逗号隔开${crowd ? `，一页最多 ${String(MAX_PETS)} 只` : ''}。${allNames}。`],
-      ['改大小', '`data-scale="0.8"`，0.5 到 2 之间都可以'],
-      ['让宠物少表演', '`data-skill-frequency="rare"`'],
-      ['不让宠物来这一块', '`data-pawge-avoid`'],
-      ['宠物可以来这一块，也可以在上面画，但别动里面的东西', '`data-pawge-no-fx`'],
-    ]
-  : [
-      ['Other pets, or more of them', `Change the names inside the quotes of \`data-pets\`, with commas between them${crowd ? `, up to ${String(MAX_PETS)} on a page` : ''}: ${allNames}`],
-      ['Make them bigger or smaller', '`data-scale="0.8"`, anywhere from 0.5 to 2'],
-      ['Have them do fewer tricks', '`data-skill-frequency="rare"`'],
-      ['Keep pets off part of the page', '`data-pawge-avoid`'],
-      ['Let pets stand and draw on a part, but not move or hide it', '`data-pawge-no-fx`'],
-    ];
 const questions = zh
   ? [
       ['会弄坏我的网页吗？', '不会，你写的内容，宠物一个字都不会改。有的表演会让按钮歪一下，或者把一个字藏起来，但过一会儿就会恢复原样。'],
       ['会给网站增加多少负担？', `访客要多下载一点东西，用一行代码的写法大约是 ${String(SCRIPT_KB)} KB，养几只都一样。访客切到别的标签页以后，宠物就会停下来。`],
-      ['会偷看我的访客吗？', '不会。宠物不会读访客在输入框里打的字，也不会把任何东西发到网上。不过一行代码的写法要从 unpkg.com 下载文件，所以 unpkg.com 会看到访客的 IP 地址。如果有访客问起，你可以把这个链接发给他们：'],
-      ['为什么有的标签页里没有宠物？', '因为一只宠物同一时间只会在一个标签页里。如果你想让每个标签页里都有，就在那行代码里加上 `data-presence="independent"`。用 npm 或者框架的话，要写的是 `presenceMode: \'independent\'`。'],
+      ['会偷看我的访客吗？', '不会。宠物不会读访客在输入框里打的字，也不会把任何东西发到网上。不过一行代码的写法要从 unpkg.com 下载文件，所以 unpkg.com 会看到访客的 IP 地址。'],
       ['不想要了怎么办？', '把你加的代码删掉就行，网页会和原来一模一样。'],
     ]
   : [
       ['Can it break my page?', 'No, pets don’t change a word of what you’ve written. Some tricks tilt a button or hide a letter for a moment, but everything goes back to the way it was.'],
       ['How much does it add to my site?', `Visitors have a little more to download, about ${String(SCRIPT_KB)} KB with the one-line code, no matter how many pets you have. The pets also stop running when a visitor switches to another tab.`],
-      ['Does it spy on my visitors?', 'No. Pets don’t read what visitors type into text boxes, and they don’t send anything over the internet. The one-line code does download its files from unpkg.com, though, so unpkg.com sees your visitors’ IP addresses. If someone asks about it, you can send them this link:'],
-      ['Why are there no pets in some tabs?', 'That’s because a pet can only be in one tab at a time. If you’d like pets in every tab, add `data-presence="independent"` to the line of code, or set `presenceMode: \'independent\'` if you use npm or a framework.'],
+      ['Does it spy on my visitors?', 'No. Pets don’t read what visitors type into text boxes, and they don’t send anything over the internet. The one-line code does download its files from unpkg.com, though, so unpkg.com sees your visitors’ IP addresses.'],
       ['How do I remove it?', 'Just delete the code you added, and your page will be exactly as it was before.'],
     ];
-/** [哪种写法, 写在哪儿] */
-const elsewhere = zh
-  ? [
-      ['npm', '把 `scale: 0.8` 和 `skillFrequency: \'rare\'` 写进 `createPawge` 的选项里就行。'],
-      ['React、Vue、Svelte', '把同样的两项写进 `options` 里。'],
-    ]
-  : [
-      ['npm', 'Pass `scale: 0.8` and `skillFrequency: \'rare\'` in the options to `createPawge`.'],
-      ['React, Vue, Svelte', 'Pass the same two settings in `options`.'],
-    ];
-const seesHref = href(lang, '#privacy');
+const seesHref = href(lang, '#privacy-list');
 ---
-<Base lang={lang} path="install/" title={t(lang, 'nav.install')} description={zh ? '在电脑上的 Chrome、Edge、Firefox 或 Safari 里安装 Pawge。它还没上架浏览器的扩展商店，不过照着这里的步骤，自己就能装好。' : 'Install Pawge in Chrome, Edge, Firefox or Safari on a computer. It isn’t in the extension stores yet, but you can install it yourself by following these steps.'} pets={first} bodyClass="install">
+<Base lang={lang} path="install/" title={t(lang, 'nav.install')} description={zh ? '在电脑上的 Chrome、Edge、Firefox 或 Safari 里安装 Pawge，把宠物叫到你正在看的网页上。' : 'Install Pawge in Chrome, Edge, Firefox or Safari on a computer, and call a pet to the page you’re reading.'} pets={first} bodyClass="install">
   <div class="container pick">
     <fieldset class="places">
       <legend class="h1">{zh ? <h1><span class="phrase">想把宠物</span><span class="phrase">养在哪儿？</span></h1> : <h1>Where should your pet live?</h1>}</legend>
       {places.map((p) => (
         <label>
           <input type="radio" name="place" value={p.id} />
-          <span>
+          <span data-pawge-perch="preferred">
             <svg viewBox="0 0 132 92" aria-hidden="true">
               {p.id === 'browser'
                 ? <><rect class="sheet-of" x="22" y="4" width="106" height="66" rx="9" /><rect class="sheet-of" x="4" y="18" width="106" height="70" rx="9" /><path d="M4 38H110" /><circle class="dot" cx="16" cy="28" r="3" /><circle class="dot" cx="27" cy="28" r="3" /><rect class="lit" x="88" y="22" width="13" height="12" rx="3" /></>
                 : <><rect class="sheet-of" x="4" y="8" width="124" height="80" rx="9" /><path d="M4 28H128" /><circle class="dot" cx="16" cy="18" r="3" /><circle class="dot" cx="27" cy="18" r="3" /><path d="M18 72H78" /><rect class="lit" x="18" y="42" width="96" height="16" rx="3" /><path d="M42 46l-6 4 6 4M90 46l6 4-6 4M70 45l-7 10" /></>}
             </svg>
-            <b>{p.name}</b><i>{p.text.map((part, k) => (k > 0 ? <span class="phrase">{part}</span> : part))}{'not' in p && (zh ? <strong>{p.not}</strong> : <> <strong>{p.not}</strong></>)}</i>
+            <b>{p.name}</b><i>{p.text.map((part, k) => (k > 0 ? <span class="phrase">{part}</span> : part))}</i>
           </span>
         </label>
       ))}
     </fieldset>
 
     <div class="panel" id="browser" data-for="browser">
-      <p class="on-phones">{zh ? '手机和平板上装不了扩展，想养的话，请用电脑打开这一页。' : 'You can’t install the extension on a phone or tablet, so please open this page on a computer.'}<b data-here></b></p>
+      <p class="on-phones">{zh ? '手机和平板上装不了扩展，想养的话，请用电脑上的 Chrome、Edge、Firefox 或 Safari 打开这一页。' : 'You can’t install the extension on a phone or tablet, so please open this page on a computer, in Chrome, Edge, Firefox or Safari.'}<b data-here></b></p>
       <div class="on-computers">
-        <div class="sheet first">
-          <div class="aside before">
-            <h2>{zh ? '装之前看一眼' : 'Before you install'}</h2>
-            <p>{zh ? <><b>Pawge 还没上架浏览器的扩展商店</b>，所以现在要在电脑上自己下载安装，照着步骤做就行。想长期养的话，建议用 Chrome 或 Edge，重启浏览器以后也不用重新装。</> : <><b>Pawge isn’t in the extension stores yet</b>, so for now you’ll need to install it yourself on a computer, using the steps on this page. If you want to keep your pet for good, use Chrome or Edge, where you won’t have to install Pawge again after a restart.</>}</p>
-            <table class="pairs">
-              <caption>{zh ? '装一次管多久' : 'How long an install lasts'}</caption>
-              <tbody>{lasts.map(([browser, long]) => <tr><th scope="row">{browser}</th><td>{long}</td></tr>)}</tbody>
-            </table>
-          </div>
-          <div class="pick">
-            <fieldset class="tabs">
-              <legend>{zh ? '你用哪个浏览器？' : 'Which browser do you use?'}</legend>
-              {browsers.map((b) => <label><input type="radio" name="browser" value={b.id} /><span>{b.tab}</span></label>)}
-            </fieldset>
-            {browsers.map((b) => (
-              <div class="panel" id={b.id} data-for={b.id}>
-                <p class="get"><a class="btn primary" href={`/downloads/pawge-extension-${b.id}.zip`} download>{b.cta}</a><span>{b.need}</span></p>
-                <ol class="steps" data-pawge-avoid>{b.steps.map(([does, also], i) => <li><span class="display-type num" aria-hidden="true">{i + 1}</span><span><Inline text={does} />{also && <small><Inline text={also} /></small>}</span></li>)}</ol>
-                {b.old && (
-                  <div class="folds"><details>
-                    <summary>{b.old.title}</summary>
-                    <p>{b.old.why}</p>
-                    <ol>{b.old.steps.map((s) => <li><Inline text={s} /></li>)}</ol>
-                    <p>{b.old.again}</p>
-                  </details></div>
-                )}
-                <p class="fine"><a href={`/downloads/pawge-extension-${b.id}.zip.sha256`}>{zh ? '想核对下载的文件，可以看它的 SHA-256' : 'If you’d like to verify the download, here’s its SHA-256'}</a></p>
+        <div class="sheet pick">
+          <fieldset class="tabs">
+            <legend>{zh ? '你用哪个浏览器？' : 'Which browser do you use?'}</legend>
+            {browsers.map((b) => <label><input type="radio" name="browser" value={b.id} /><span>{b.tab}</span></label>)}
+          </fieldset>
+          {browsers.map((b) => (
+            <div class="panel" id={b.id} data-for={b.id}>
+              <div class="browser">
+                <div class="get" data-pawge-avoid>
+                  <a class="btn primary" href={`/downloads/pawge-extension-${b.id}.zip`} download>{b.cta}</a>
+                  {b.short && <p class="short">{b.short}</p>}
+                  <p>{zh ? 'Pawge 还没上架扩展商店，所以下载以后，要照着步骤自己装一下。' : 'Pawge isn’t in the extension stores yet, so you’ll need to install the download yourself. Just follow the steps.'}</p>
+                  <p class="fine">{b.need}{zh ? '。' : '. '}<a href={`/downloads/pawge-extension-${b.id}.zip.sha256`}>SHA-256</a></p>
+                </div>
+                <div>
+                  <ol class="steps" data-pawge-avoid>{b.steps.map(([does, also], i) => <li><span class="display-type num" aria-hidden="true">{i + 1}</span><span><Inline text={does} />{also && <small><Inline text={also} /></small>}</span></li>)}</ol>
+                  {b.old && (
+                    <div class="folds"><details>
+                      <summary>{b.old.title}</summary>
+                      <p>{b.old.why}</p>
+                      <ol>{b.old.steps.map((s) => <li><Inline text={s} /></li>)}</ol>
+                      <p>{b.old.again}</p>
+                    </details></div>
+                  )}
+                </div>
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </div>
 
         <section class="sheet call" data-reveal aria-labelledby="call-title">
@@ -310,8 +273,8 @@ const seesHref = href(lang, '#privacy');
             <h2 id="call-title">{zh ? '把宠物叫到网页上' : 'Call a pet to a page'}</h2>
             <ol class="steps">{call.map(([does, also], i) => <li><span class="display-type num" aria-hidden="true">{i + 1}</span><span><Inline text={does} />{also && <small><Inline text={also} /></small>}</span></li>)}</ol>
             <h3>{zh ? '不想每次都叫？' : 'Don’t want to call it every time?'}</h3>
-            <p>{zh ? '这样叫来的宠物只待在这一页，刷新或者换了网页，就要再叫一次。嫌麻烦的话，在小窗里打开“在所有网站出现”，它就会一直跟着你。' : 'A pet you call this way stays on that page, so you’ll need to call it again when you reload or go somewhere else. If you’d rather have it follow you around, turn on “Show up on every site” in the popup.'}</p>
-            <p class="small">{zh ? <>打开的时候，浏览器会提醒你，这个扩展能读取和更改所有网站上的数据。你同意以后，这个选项才会生效。宠物要自己来到每个网页上，就得有这个权限，不过你在输入框里打的字，它是不会读的。<a href={seesHref}>{t(lang, 'cta.sees')}</a></> : <>When you turn it on, your browser will warn you that Pawge can read and change data on all websites, and the setting only takes effect if you agree. Pets need that permission to come to a page without being called, but they never read what you type into text boxes. <a href={seesHref}>{t(lang, 'cta.sees')}</a></>}</p>
+            <p>{zh ? '这样叫来的宠物只待在这一页，刷新或者换了网页，就要再叫一次。想让它一直跟着你，就在小窗里打开“在所有网站出现”。' : 'A pet you call this way stays on that page, so you’ll need to call it again when you reload or go somewhere else. If you’d rather have it follow you around, turn on “Show up on every site” in the popup.'}</p>
+            <p class="small">{zh ? <>浏览器会先提醒你，这个扩展能读取和更改所有网站上的数据，你同意了才会生效。<a class="whole" href={seesHref}>{t(lang, 'cta.sees')}</a></> : <>Your browser will first warn you that Pawge can read and change data on all websites, and nothing changes until you agree. <a href={seesHref}>{t(lang, 'cta.sees')}</a></>}</p>
             <div class="folds"><details>
               <summary>{zh ? '叫了它却没来？' : 'What if it doesn’t come?'}</summary>
               <table class="pairs">
@@ -351,24 +314,13 @@ const seesHref = href(lang, '#privacy');
           <ul>{(zh ? ['宠物会自己在网页上找个地方站着，默认是不出声的。', '访客第一次来的时候，宠物会告诉他们怎么打开菜单。', '访客用手机打开你的网站，也一样能跟宠物玩。'] : ['The pet finds something on your page to stand on, and it stays muted until someone turns the sound on.', 'The first time people visit, the pet tells them how to open its menu.', 'People on phones can play with it too.']).map((s) => <li>{s}</li>)}</ul>
         </div>
       </div>
-      <div class="halves">
-        <section class="sheet install-text" data-reveal aria-labelledby="tweak-title">
-          <h2 id="tweak-title">{zh ? '常用设置' : 'Common settings'}</h2>
-          <p>{zh ? <>想改大小，或者让宠物少表演，就把对应的写法加在那行代码的 <code>defer</code> 前面，中间用空格隔开。表里最后两项是管网页上某一块的，要加在那一块的 HTML 标签上。</> : <>To change the size or the number of tricks, add the matching piece to your line of code, just before <code>defer</code>, with a space on either side. The last two in the table go on the HTML tag of the part of the page they’re for.</>}</p>
-          <table class="pairs">
-            <thead class="visually-hidden"><tr><th scope="col">{zh ? '想改什么' : 'To change'}</th><th scope="col">{zh ? '这样写' : 'Write this'}</th></tr></thead>
-            <tbody>{tweaks.map(([want = '', how = '']) => <tr><th scope="row">{want}</th><td><Inline text={how} /></td></tr>)}</tbody>
-          </table>
-          <ul>{elsewhere.map(([way, how = '']) => <li><b>{way}{zh ? '：' : ': '}</b><Inline text={how} /></li>)}</ul>
-          <p>{zh ? <>还有不少别的选项，都写在<a href={href(lang, 'docs/reference/')}>配置参考</a>里。</> : <>There are plenty of other options, and you’ll find them all in the <a href={href(lang, 'docs/reference/')}>reference</a>.</>}</p>
-        </section>
-        <section class="sheet install-text" data-reveal aria-labelledby="faq-title">
-          <h2 id="faq-title">{zh ? '站长常问' : 'Questions from site owners'}</h2>
-          <div class="folds">
-            {questions.map(([q = '', a = ''], i) => <details><summary>{q}</summary><p><Inline text={a} />{i === 2 && <>{zh ? '' : ' '}<a href={seesHref}>{t(lang, 'cta.sees')}</a></>}</p></details>)}
-          </div>
-        </section>
-      </div>
+      <section class="sheet install-text" data-reveal aria-labelledby="faq-title">
+        <h2 id="faq-title">{zh ? '站长常问' : 'Questions from site owners'}</h2>
+        <div class="folds">
+          {questions.map(([q = '', a = ''], i) => <details><summary>{q}</summary><p><Inline text={a} />{i === 2 && <>{zh ? '' : ' '}<a href={seesHref}>{t(lang, 'cta.sees')}</a></>}</p></details>)}
+        </div>
+        <p>{zh ? <>想换宠物、改大小，或者不让宠物来网页上的某一块，可以到<a href={href(lang, 'docs/reference/')}>配置参考</a>里查怎么写。</> : <>To change the pets or their size, or to keep them off part of your page, look it up in the <a href={href(lang, 'docs/reference/')}>reference</a>.</>}</p>
+      </section>
     </div>
   </div>
   <script>

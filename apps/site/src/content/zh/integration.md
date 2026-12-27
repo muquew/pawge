@@ -4,7 +4,7 @@
 
 | 属性 | 作用 |
 | --- | --- |
-| `data-pets` | 逗号分隔的官方宠物名，如 `bookmark`。全部名字在[安装页](/zh/install/#site) |
+| `data-pets` | 逗号分隔的官方宠物名，如 `bookmark`。全部名字在[下面](#pet-names) |
 | `data-locale` | 界面与台词语言，缺省跟随浏览器 |
 | `data-muted` | `false` 时默认发声（默认静音） |
 | `data-scale` | 宠物缩放，0.5 – 2.0 |
@@ -74,5 +74,3 @@ default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self';
 object-src 'none'; base-uri 'none'; form-action 'none';
 require-trusted-types-for 'script'; trusted-types 'none'
 ```
-
-如果你在这个官网上打开开发者工具，看到了 CSP 违规，那就是我们的毛病，欢迎到 [GitHub](https://github.com/muquew/pawge/issues) 上告诉我们。

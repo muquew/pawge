@@ -472,7 +472,7 @@ test.describe('键盘', () => {
   });
 
   test('矮窗口里的菜单：被窗口切掉半截的那一条，按下去也打得开，不会从手指底下溜走', async ({ page }) => {
-    for (const [width, height] of [[844, 330], [740, 320]] as const) {
+    for (const [width, height] of [[844, 285], [740, 275]] as const) {
       const size = `${String(width)}×${String(height)}`;
       await page.setViewportSize({ width, height });
       await page.goto('/zh/install/');
@@ -1288,13 +1288,43 @@ test('宠物页：告示一张一张翻，翻到哪张网页都一样长；箭�
   }
 });
 
+test('写着“宠物看什么、记什么”的链接：到了首页，那份清单已经打开，标题在窗口上半截', async ({ page }) => {
+  await page.goto('/zh/install/');
+  await page.locator('#browser a[href$="#privacy-list"]').click();
+  await expect(page).toHaveURL(/\/zh\/#privacy-list$/);
+  await expect(page.locator('#privacy-list')).toHaveAttribute('open');
+  await expect(page.locator('#privacy-list li').first()).toBeInViewport();
+  await atRest(page);
+  const top = await page.locator('#privacy-list').evaluate((e) => e.getBoundingClientRect().top / innerHeight);
+  expect(top).toBeGreaterThan(0);
+  expect(top).toBeLessThan(0.5);
+});
+
+test('一页最多一个黑按钮，通到这台设备上办得成的事：电脑上是安装，手机上是看宠物', async ({ page, browser, browserName }) => {
+  const black = (p: Page) => p.locator('.btn.primary').filter({ visible: true });
+  for (const [path, to] of [['/zh/', '/zh/install/'], ['/zh/pets/', '/zh/install/'], ['/zh/install/', '/downloads/pawge-extension-chromium.zip']] as const) {
+    await page.goto(path);
+    await expect(black(page), path).toHaveCount(1);
+    await expect(black(page), path).toHaveAttribute('href', to);
+  }
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, ...(browserName === 'firefox' ? {} : { isMobile: true }) });
+  const p = await phone.newPage();
+  await p.goto('/zh/');
+  if (await p.evaluate(() => matchMedia('(hover: none)').matches)) { // Firefox 的触屏模拟仍说有鼠标
+    await expect(black(p)).toHaveCount(1);
+    await expect(black(p)).toHaveAttribute('href', '/zh/pets/');
+  }
+  await phone.close();
+});
+
 test('平板竖着：还没贴上来的图等在自己的位置下面，不压着标题', async ({ page }) => {
   for (const [path, width, height] of [['/en/', 768, 1024], ['/zh/', 810, 1080], ['/en/', 810, 1010]] as const) {
     await page.setViewportSize({ width, height });
     await page.goto(path);
     await page.waitForTimeout(1200);
     const over = await page.evaluate(() => {
-      const words = [...document.querySelectorAll('.moments .phrase')].map((e) => e.getBoundingClientRect());
+      const words = [...document.querySelectorAll('.page-hint .phrase')].map((e) => e.getBoundingClientRect());
+      if (words.length === 0) throw new Error('没有找到短片上面的那句话');
       const shots = [...document.querySelectorAll('.moment')].map((e) => e.getBoundingClientRect());
       return words.some((w) => shots.some((s) => w.left < s.right && s.left < w.right && w.top < s.bottom && s.top < w.bottom));
     });
@@ -1651,7 +1681,10 @@ test('矮窗口：页头跟着网页滚走，链接到哪一节，那一节就�
       else await expect(head, what).not.toBeInViewport();
       const top = await page.locator(at).evaluate((e) => e.getBoundingClientRect().top);
       // 安装页的选项要连同上面那一排一起露着，别的上面只空一点点
-      expect(top, what).toBeLessThanOrEqual(at === '#npm' ? 0.4 * height + 100 : stays ? 100 : 32);
+      // 网页已经滚到底，再往上就没有了（首页的隐私比窗口还矮）：那就整节都在窗口里
+      const end = await page.evaluate(() => scrollY + innerHeight >= document.documentElement.scrollHeight - 1);
+      if (end && at === '#privacy') await expect(page.locator(at), what).toBeInViewport({ ratio: 0.99 });
+      else expect(top, what).toBeLessThanOrEqual(at === '#npm' ? 0.4 * height + 100 : stays ? 100 : 32);
       expect(top, what).toBeGreaterThanOrEqual(stays ? 68 : 0);
     }
     // 在下面点一只宠物的链接，还是从最上面看起，页头也在

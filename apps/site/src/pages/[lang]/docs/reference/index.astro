@@ -1,12 +1,13 @@
 ---
 /** 配置参考：给写代码的人查。一行代码能写的放最前面（content/<lang>/integration.md），接着是接口表（data/reference.ts，与契约对账），诊断和错误码在最后 */
 import type { MarkdownInstance } from 'astro';
+import { OFFICIAL_PET_CARDS, OFFICIAL_PET_NAMES } from '@pawge/sdk/cards';
 import Base from '../../../../layouts/Base.astro';
 import Paint from '../../../../components/Paint.astro';
 import RefTable from '../../../../components/RefTable.astro';
 import { DIAGNOSTICS, DIRECTOR, ERRORS, EVENTS, INSTANCE, LANDMARKS, OPTIONS } from '../../../../data/reference';
 import { SDK_PUBLISHED } from '../../../../data/sdk';
-import { href, langPaths, t, type Lang } from '../../../../i18n/ui';
+import { guideUrl, href, langPaths, t, type Lang } from '../../../../i18n/ui';
 
 export function getStaticPaths() {
   return langPaths();
@@ -29,7 +30,7 @@ if (guide === undefined) throw new Error(`缺少文档 content/${lang}/integrati
 const { Content: Integration } = guide;
 const integration = guide.getHeadings().filter((h) => h.depth === 2);
 const toc: ReadonlyArray<readonly [id: string, text: string]> = [...integration.map((h) => [h.slug, h.text] as const), ...sections.map((s) => [s.id, s.title] as const)];
-const onThisPage = zh ? '本页' : 'On this page';
+const onThisPage = zh ? '本页目录' : 'On this page';
 /** 脚本标签属性表是接入细节的第一节 */
 const attributes = `#${integration[0]?.slug ?? ''}`;
 const directorExample = `const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark] });
@@ -51,7 +52,7 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
 <pre data-pawge-material="code">…</pre>
 <div class="editor" data-pawge-ignore>…</div>`;
 ---
-<Base lang={lang} path="docs/reference/" title={t(lang, 'nav.reference')} description={(zh ? '把 Pawge 放到自己的网站上，要用的属性、选项、方法和事件都在这里查。' : 'Look up every attribute, option, method and event for putting Pawge on your own website.') + (SDK_PUBLISHED ? '' : zh ? 'npm 包还没发布，所以现在还不能用。' : ' The npm package isn’t published yet, so you can’t use it for now.')} pets="">
+<Base lang={lang} path="docs/reference/" title={t(lang, 'nav.reference')} description={zh ? '把 Pawge 放到自己的网站上，要用的属性、选项、方法和事件都在这里查。' : 'Look up every attribute, option, method and event for putting Pawge on your own website.'} pets="">
   <div class="container doc-layout">
     <aside class="doc-side">
       <nav aria-label={onThisPage}>
@@ -61,7 +62,7 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
     </aside>
     <div class="sheet prose">
       <h1>{t(lang, 'nav.reference')}</h1>
-      <p class="lead">{zh ? <>这里列出了 <code>@pawge/sdk</code> 的全部选项和接口，写代码的时候可以随时来查。{!SDK_PUBLISHED && '这个包还没发布到 npm，所以现在还不能用。'}如果你是第一次来，建议先看看<a href={href(lang, 'install/#site')}>怎么放到网站上</a>。</> : <>This page lists every option and call in <code>@pawge/sdk</code>, so you can look things up while you code. {!SDK_PUBLISHED && 'The package isn’t on npm yet, so none of this will work until it’s published. '}If this is your first time, start with <a href={href(lang, 'install/#site')}>how to add Pawge to your site</a>.</>}</p>
+      <p class="lead">{zh ? <>{!SDK_PUBLISHED && <b><code>@pawge/sdk</code> 还没发布到 npm，所以现在还不能用。</b>}这一页写给想把宠物放到自己网站上的人，第一次来的话，可以先看看<a href={href(lang, 'install/#site')}>怎么放</a>。</> : <>{!SDK_PUBLISHED && <><b><code>@pawge/sdk</code> isn’t on npm yet, so none of this will work for now.</b> </>}This page is for people who want pets on their own website. If this is your first time, start with <a href={href(lang, 'install/#site')}>how to add them</a>.</>}</p>
       <details class="doc-mobile-nav">
         <summary>{onThisPage}</summary>
         <ul>{toc.map(([id, text]) => <li><a href={`#${id}`}>{text}</a></li>)}</ul>
@@ -71,6 +72,7 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
 
       <h2 id="options">{title('options')}</h2>
       <p>{zh ? <>这些选项传给 <code>createPawge(options)</code>，其中一部分也可以写成脚本标签的 <a href={attributes}><code>data-*</code> 属性</a>。值不合法的时候，就用默认值。</> : <>You pass these to <code>createPawge(options)</code>. The script tag can set some of them through its <a href={attributes}><code>data-*</code> attributes</a>, and invalid values fall back to the default.</>}</p>
+      <p id="pet-names">{zh ? '官方宠物的名字：' : 'The official pets are '}{OFFICIAL_PET_NAMES.map((id, i) => <>{i > 0 && (zh ? '，' : ', ')}<code>{id}</code>{zh ? `（${OFFICIAL_PET_CARDS[id].name.zh}）` : ` (${OFFICIAL_PET_CARDS[id].name.en})`}</>)}{zh ? '。' : '.'}</p>
       <RefTable lang={lang} rows={OPTIONS} caption={title('options')} showDefault />
 
       <h2 id="landmarks">{title('landmarks')}</h2>
@@ -97,6 +99,8 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
       <h2 id="errors">{title('errors')}</h2>
       <p>{zh ? '出错的时候，会通过 ' : 'These are reported through the '}<code>error</code>{zh ? ' 事件告诉你，网页不会受影响。标着 recoverable 的，可以重试，也可以不管。' : ' event, and none of them affect your page. If one is marked recoverable, you can retry or ignore it.'}</p>
       <RefTable lang={lang} rows={ERRORS} caption={title('errors')} typeLabel={zh ? '性质' : 'Kind'} />
+
+      <p>{zh ? <>如果你想自己做一只宠物，<a href={guideUrl(lang)}>GitHub 上有教程</a>。</> : <>If you’d like to make a pet of your own, there’s <a href={guideUrl(lang)}>a guide on GitHub</a>.</>}</p>
     </div>
   </div>
   <script>

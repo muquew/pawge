@@ -7,7 +7,7 @@ interface Group {
 }
 
 /** 清单的日期：改了下面任何一条，或者 Pawge 看的、存的东西变了，就一起改 */
-export const PRIVACY_UPDATED = '2026-12-26';
+export const PRIVACY_UPDATED = '2026-12-27';
 
 /**
  * 完整清单（首页 #privacy-list，也给应用商店审核看）：Pawge 看什么、记什么、留下什么。每条都照代码核对过：
@@ -46,7 +46,13 @@ export const PRIVACY_LIST: ReadonlyArray<Group> = [
       { zh: '如果你在这个官网上切换过语言，官网会记下你选的是中文还是英文。', en: 'The language you chose, if you switched languages on this website.' },
       { zh: '上面这些都只保存在这个浏览器里，不会过期，也不会同步到你的其他设备上。', en: 'All of this stays in this browser. It doesn’t expire, and it isn’t synced to your other devices.' },
       { zh: '如果你在某个网站选了“这次关掉”，扩展也会记下它的域名，等你关掉浏览器就忘了。', en: 'If you set a site to “Off for now”, the extension keeps that site’s domain until you close the browser.' },
-      { zh: '在一只宠物的菜单里点“清零”，只会删掉它自己的记忆，不会动你的设置和站点规则。', en: 'Choosing “Reset” in a pet’s menu erases what that one pet remembers, but it doesn’t touch your settings or site rules.' },
+    ],
+  },
+  {
+    title: { zh: '怎么删', en: 'How to delete it' },
+    items: [
+      { zh: '想清掉一只宠物记得的事，就右键点它（手机上是长按），在“记忆”里点“清零”。这样只会删掉它自己的记忆，不会动你的设置和站点规则。', en: 'To clear what one pet remembers, right-click it (or press and hold it on a phone) and choose “Reset” under “Memory”. That doesn’t touch your settings or site rules.' },
+      { zh: '想删掉给某个网站设的规则，就点工具栏上的 Pawge 图标，到“站点规则”里移除。', en: 'To remove a rule you set for a site, click the Pawge icon in the toolbar and look under “Site rules”.' },
       { zh: '移除扩展以后，扩展记下的东西就全删了。要是你清除了某个网站的数据，在那个网站上记下的也会一起删掉。', en: 'Removing the extension erases everything it keeps. Clearing a site’s data erases everything pets have saved on that site.' },
       { zh: '你导出的文件会一直留在你的电脑里，不想要了得自己删。', en: 'Files you exported stay on your computer until you delete them.' },
     ],
@@ -57,7 +63,8 @@ export const PRIVACY_LIST: ReadonlyArray<Group> = [
       { zh: '扩展带来的宠物站在网页上，那个网站看得出来有宠物在。', en: 'When a pet from the extension is standing on a page, that site can tell.' },
       { zh: '宠物离开一个网页的时候，会留一条记录，写着是哪只宠物、站在哪儿、什么表情，还有它的精力、心情、好奇心，以及跟你有多亲。', en: 'When a pet leaves a page, it saves a short note: which pet, where it stood, its expression, its energy, mood and curiosity, and how close you two are.' },
       { zh: '这条记录放在标签页里，只有那个网站读得到。点“清零”删不掉它，不过你关掉标签页，它就没了。', en: 'The note is kept in that tab, and only that site can read it. “Reset” doesn’t remove it; closing the tab does.' },
-      { zh: '如果宠物是网站自己养的，那个网站就读得到它的记忆，也知道你点过、摸过、拖过它。', en: 'When a site has its own pets, the site can read their memory, and can tell when you click, stroke or drag them.' },
+      { zh: '有的网站自己养了宠物，比如这个官网，你不装扩展也看得到。那个网站读得到自家宠物的记忆，也知道你点过、摸过、拖过它。', en: 'Some sites, like this one, have pets of their own, which show up even if you don’t have the extension. Such a site can read its own pets’ memory, and can tell when you click, stroke or drag them.' },
+      { zh: '打开这样的网页，浏览器要先下载宠物的文件。如果那个网站把文件放在 unpkg.com 上，unpkg.com 就会看到你的 IP 地址。', en: 'Your browser has to download those pets’ files when you open the page. If the site keeps them on unpkg.com, that service will see your IP address.' },
     ],
   },
   {
@@ -72,7 +79,7 @@ export const PRIVACY_LIST: ReadonlyArray<Group> = [
     title: { zh: '扩展的权限', en: 'Permissions the extension asks for' },
     items: [
       { zh: 'storage：用来存宠物的记忆和你的设置。', en: 'storage: this is where your pets’ memory and your settings are kept.' },
-      { zh: 'activeTab 和 scripting：你叫宠物的时候，扩展要靠它们进到那一页。', en: 'activeTab and scripting: the extension needs these to enter the page you call a pet to.' },
+      { zh: 'activeTab 和 scripting：你叫宠物的时候，扩展要靠它们进到那一页。只要你没打开“在所有网站出现”，扩展就只会进到你点了“叫它到这一页”的网页。', en: 'activeTab and scripting: the extension needs these to enter the page you call a pet to. Unless you turn on “Show up on every site”, it only enters pages where you click “Bring it here”.' },
       { zh: '访问所有网站：默认是不要的，等你打开“在所有网站出现”，浏览器才会来问你同不同意。', en: 'Access to every site: this is off to begin with, and your browser will only ask you about it if you turn on “Show up on every site”.' },
     ],
   },

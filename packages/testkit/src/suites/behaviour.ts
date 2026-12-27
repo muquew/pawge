@@ -51,6 +51,17 @@ type Step = (st: SimStage) => Promise<void>;
 
 const HALF_TIRED: RoamingSlotHandoff = { petId: '', yRatio: 0.4, vxSign: 1, enterEdge: 'left', liveDrives: { energy: 42, mood: 60, affinity: 20, curiosity: 40 } };
 
+/** 等它自己躲到卡片后面去要多久：有的宠物不爱躲，等不到就算了 */
+const HIDE_WITHIN_SEC = 180;
+
+/** 等它自己躲到一张卡片后面探出头来；这么久都没躲是 false */
+async function hides(st: SimStage): Promise<boolean> {
+  await st.run(4);
+  for (let i = 0; i < HIDE_WITHIN_SEC * 2 && subject(st).now().pose !== 'peek'; i++) await st.run(0.5);
+  await st.run(2.5);
+  return subject(st).now().pose === 'peek';
+}
+
 /** 事情发生时它正在做什么 */
 const STATES: Readonly<Record<string, Step>> = {
   被哄睡了: async (st) => {
@@ -244,6 +255,14 @@ export function describeBehaviourConformance(name: string, opts: BehaviourConfor
         }, { phone: Object.keys(EVENTS).indexOf(event) % 3 === 1 });
       });
     }
+
+    it.for(Object.keys(EVENTS))('躲在卡片后面偷看，%s', async (event, { skip }) => {
+      await on(async (st) => {
+        if (!(await hides(st))) skip('它不爱躲');
+        await EVENTS[event]?.(st);
+        sound(st);
+      }, { phone: Object.keys(EVENTS).indexOf(event) % 3 === 1 });
+    });
 
     const skills = (opts.create().getSkills?.() ?? []).map((s) => s.id);
     if (skills.length > 0) {

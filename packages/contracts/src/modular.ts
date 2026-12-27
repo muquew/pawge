@@ -93,7 +93,10 @@ export interface LocomotionSnapshot {
    * 或同伴要来这儿演访客点的把戏，该起来让开（躺着的不会自己动，得先叫醒）。平时为 null 或缺省
    */
   readonly disturbed?: 'groundGone' | 'inTheWay' | null | undefined;
-  /** 身子只画在这个框里（可选）：躺在内层滚动区里睡着、随内容滚出那块区域的部分不露在外面。平时为 null 或缺省 */
+  /**
+   * 身子只画在这个框里、也只在这个框里点得着（可选）：躺在内层滚动区里睡着、随内容滚出那块区域的部分不露在外面；
+   * 蹲在卡片上沿后面偷看时，上沿以下的部分。平时为 null 或缺省
+   */
   readonly bodyClip?: Rect2D | null | undefined;
 }
 

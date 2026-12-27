@@ -9,9 +9,9 @@
  * Effects go through the kit's verb effectors, which fall back to the overlay tier or pose-only on their own.
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, Rect2D, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
-import { wordRects } from '@pawge/kit-motion';
-import { bubbleAnchor, createSkillEffects, goToStand, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, standsNear, type VerbEffects } from '@pawge/kit-skills';
-import { BOOKMARK_CHARACTER, BOOKMARK_VOICE } from './character.js';
+import { withHeadroom, wordRects } from '@pawge/kit-motion';
+import { bubbleAnchor, createSkillEffects, goToStand, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, standsIn, standsNear, type VerbEffects } from '@pawge/kit-skills';
+import { BOOKMARK_CHARACTER, BOOKMARK_PAINT_BOX, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
@@ -24,7 +24,6 @@ export const TRIGGERED = 0.95;
 /** Scores when nothing happened are scaled down to stay well under the trigger threshold. */
 const RESTING = 0.15;
 /** How long each kind of moment stays fresh. */
-const SECTION_FRESH_MS = 20_000;
 const RETURN_FRESH_MS = 12_000;
 const ROUTE_FRESH_MS = 6_000;
 /** Scrolling has to have settled this long before the sprite moves in to stamp. */
@@ -174,20 +173,29 @@ function reach(ctx: SkillExecutionContext, nearX?: number): boolean {
 /** How far its ribbon stretches from its hand to what it works on (body heights) */
 const RIBBON_REACH = 4.5;
 
+/** The page with only those places left to stand on where its body covers no words (cached per frame) */
+function clearOf(snap: PageSnapshot): PageSnapshot {
+  const h = BOOKMARK_CHARACTER.heightPx;
+  return withHeadroom(snap, h * BOOKMARK_PAINT_BOX.above, h * BOOKMARK_PAINT_BOX.halfWidth);
+}
+
 /**
  * Whether it could work on these words of its own accord: they are within its ribbon's reach from here, or there is
- * something to stand on in them or right under them. A lead beside a headline that pets keep clear of is neither: it
- * would set out for it and give up, and the reader would get nothing.
+ * somewhere clear to stand on them, right under them or just past either end. A lead beside a headline that pets keep clear of is neither: it
+ * would set out for it and give up, the reader would get nothing, and the next answer would be a minute away.
  */
 function comesTo(snap: PageSnapshot, loco: LocomotionSnapshot, p: Platform): boolean {
   const h = BOOKMARK_CHARACTER.heightPx;
   const r = p.rect;
-  if (p.walkableSegments.length > 0) return true;
   if (Math.hypot(Math.max(0, r.x - loco.x, loco.x - r.x - r.width), Math.max(0, r.y - (loco.y - h), loco.y - h - r.y - r.height)) <= h * RIBBON_REACH) return true;
+  const { top = 0, bottom: floor = snap.viewport.height } = snap.viewport;
   const bottom = r.y + r.height;
-  return snap.platforms.some(
-    (q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.walkableSegments.some(([a, b]) => a < r.x + r.width && b > r.x) && q.rect.y >= bottom - 2 && q.rect.y <= bottom + REACH_BELOW * h,
-  );
+  const side = h * REACH_SIDE;
+  return clearOf(snap).platforms.some((q) => {
+    if (q.semantic === 'edge' || q.perch === 'never' || q.rect.y <= top || q.rect.y > floor) return false;
+    if (q.id === p.id) return q.walkableSegments.length > 0;
+    return q.walkableSegments.some(([a, b]) => a < r.x + r.width + side && b > r.x - side) && q.rect.y >= bottom - 2 && q.rect.y <= bottom + REACH_BELOW * h;
+  });
 }
 
 /** On its feet, where the visitor can see it */
@@ -211,6 +219,39 @@ async function fromAfar(ctx: SkillExecutionContext, at: { readonly x: number; re
     await goToStand(ctx, standsNear(ctx.locomotion.clearGround?.() ?? ctx.world.getSnapshot(), vis, at).slice(0, 8), 10);
   }
   return !aborted(ctx) && inSight(ctx);
+}
+
+/** Once it is there, a seal this much further off than it set out for still gets its ribbon: the reader scrolled a line or two meanwhile */
+const RIBBON_STRETCH = 1.4;
+
+/** On its feet in sight, with this spot in sight too and within its ribbon's reach */
+function ribbonGoesTo(ctx: SkillExecutionContext, at: { readonly x: number; readonly y: number }): boolean {
+  const s = ctx.locomotion.getState();
+  const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
+  return inSight(ctx) && rectInside(ctx.world.viewport.visible, { x: at.x, y: at.y, width: 0, height: 0 }) && Math.hypot(s.x - at.x, s.y - h - at.y) <= h * RIBBON_REACH * RIBBON_STRETCH;
+}
+
+/**
+ * Walks up to where the seal is within its reach (`sealAt`: where the seal goes when it stands at x, the way the page is
+ * scrolled at that moment). If the reader has scrolled on by the time it gets there, it goes after it once more. False:
+ * no such place, or no way there.
+ */
+async function walkUpToSeal(ctx: SkillExecutionContext, sealAt: (x: number) => { readonly x: number; readonly y: number } | null): Promise<boolean> {
+  const loco = ctx.locomotion;
+  const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
+  for (let go = 0; go < 2; go++) {
+    const at = stampStand(loco.clearGround?.() ?? ctx.world.getSnapshot(), loco.getState(), h, sealAt);
+    if (!at) return false;
+    if (!at.here) {
+      const r = platformOf(ctx, at.id)?.rect;
+      if (!r || !(await goToStand(ctx, [{ id: at.id, anchorRatio: (at.x - r.x) / Math.max(1, r.width) }], 10))) return false;
+      // a step or two short of it will do: shuffling a few pixels one way and back reads as a twitch
+    } else if (Math.abs(at.x - loco.getState().x) >= h * NEAR_ENOUGH && loco.moveToPoint(at.x)) await ctx.waitUntilArrived(8);
+    if (aborted(ctx)) return false;
+    const seal = sealAt(loco.getState().x);
+    if (seal && ribbonGoesTo(ctx, seal)) return true;
+  }
+  return false;
 }
 
 /** The middle of the part of the target on screen */
@@ -374,20 +415,64 @@ function overOthers(snap: PageSnapshot, own: Platform, seal: SealSpot): boolean 
   return others.some((w) => w.x < seal.at.x + halfW && w.x + w.width > seal.at.x - halfW && w.y + 2 < seal.at.y + seal.radius && w.y + w.height - 2 > seal.at.y - seal.radius);
 }
 
-/** Read stamp (signature): when the reader finishes a section at reading pace, runs to its end and stamps it. */
+/** Standing this near the seal (share of the ribbon's reach) it needs no closer: it would only shuffle about */
+const NEAR_SEAL = 0.6;
+/** Of its own accord it walks at most this far for a seal (body heights): by the time it got there, the reader would have scrolled on */
+const STAMP_WALK_MAX = 6;
+/** Seal to measure the blank with before the skill runs: the wider of its two languages */
+const MEASURE_LABEL = 'READ';
+
+/**
+ * Where it goes, of its own accord, to stamp the end of this block: the spot nearest the seal, along what it stands on
+ * or on another stand, where its body covers no words and the seal is within its ribbon's reach. `clear` is the page
+ * with only such spots left to stand on. Null: nowhere, and then it does not set out at all.
+ */
+function stampStand(clear: PageSnapshot, loco: LocomotionSnapshot, h: number, sealAt: (x: number) => { readonly x: number; readonly y: number } | null): { readonly id: EntityId; readonly x: number; readonly here: boolean } | null {
+  if (loco.stance !== 'grounded' || loco.offscreenDurationSec > 0) return null;
+  const { top = 0, bottom = clear.viewport.height } = clear.viewport;
+  const far = (x: number, y: number): number => {
+    const seal = sealAt(x);
+    return seal ? Math.hypot(x - seal.x, y - h - seal.y) : Infinity;
+  };
+  let best: { readonly id: EntityId; readonly x: number; readonly here: boolean; readonly d: number } | null = null;
+  for (const p of clear.platforms) {
+    const here = p.id === loco.anchorPlatformId;
+    const y = p.rect.y;
+    if (p.perch === 'never' || y - h < top || y > bottom + 1 || (p.semantic === 'edge' && !here)) continue;
+    for (const [a, b] of p.walkableSegments) {
+      // along the window's bottom edge only as far as the words let it: not past a paragraph to its other side
+      if (here && p.semantic === 'edge' && (loco.x < a - 1 || loco.x > b + 1)) continue;
+      const stay = here && loco.x >= a && loco.x <= b && far(loco.x, y) <= h * RIBBON_REACH * NEAR_SEAL;
+      const x = stay ? loco.x : clamp(sealAt(clamp(loco.x, a, b))?.x ?? loco.x, a, b);
+      const d = far(x, y);
+      if (d > h * RIBBON_REACH || Math.hypot(x - loco.x, y - loco.y) > h * STAMP_WALK_MAX) continue;
+      // where it stands already beats a spot a little nearer
+      if (best === null || d - (here ? h : 0) < best.d) best = { id: p.id, x, here, d: d - (here ? h : 0) };
+    }
+  }
+  return best;
+}
+
+/** Read stamp (signature): when the reader gets to the end of a section at reading pace, walks up to it and stamps it. */
 function stamp(reader: ReaderWatch): SkillDefinition {
   const ok = semanticIs('heading', 'text');
+  // one seal to a section
+  const stamped = new Set<EntityId>();
+  const worthIt = (snap: PageSnapshot, loco: LocomotionSnapshot, p: Platform): boolean => {
+    const spot = sealSpot(p.rect, p.lines ?? [p.rect], MEASURE_LABEL);
+    if (spot.onWords === true || overOthers(snap, p, spot)) return false;
+    return stampStand(clearOf(snap), loco, BOOKMARK_CHARACTER.heightPx, (x) => sealSpot(p.rect, p.lines ?? [p.rect], MEASURE_LABEL, x).at) !== null;
+  };
   return {
     meta: { id: 'stamp', nameKey: 'skill.stamp.name', cooldownSec: 50, maxTier: 'overlay', trigger: 'both', signature: true, userTargeting: true },
     verbs: ['mark'],
-    scoreSuitability: reactive(reader, ['mark'], ok, true, (snap) => {
-      const s = reader.sectionPassed;
-      if (!s || reader.now - s.at > SECTION_FRESH_MS || snap.signals.msSinceScroll < STAMP_SETTLE_MS) return null;
-      return sectionEnd(snap, ok);
+    // only a seal it can get to: one it sets out for and gives up on is no seal at all
+    scoreSuitability: reactive(reader, ['mark'], ok, true, (snap, can, loco) => {
+      if (snap.signals.msSinceScroll < STAMP_SETTLE_MS || snap.signals.msSinceScroll > PAUSE_STALE_MS) return null;
+      return reader.sectionsRead(snap).find((p) => !stamped.has(p.id) && can(p) && worthIt(snap, loco, p)) ?? null;
     }),
     canTarget: only(ok, 'reason.stamp.target'),
     async execute(ctx) {
-      if (ctx.origin === 'auto') reader.consume('section');
       const { fx, stopped } = stage(ctx);
       try {
         ctx.setStage('approach');
@@ -400,7 +485,14 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         // by itself it only stamps where there is a blank to stamp in, never the last letters of a name
         if (ctx.origin === 'auto' && p0 && spot && (spot.onWords === true || overOthers(ctx.world.getSnapshot(), p0, spot))) return;
         const sealX = spot?.at.x;
-        await approach(ctx, 'below', p0 && spot ? Math.min(0.95, Math.max(0.05, (spot.at.x - p0.rect.x) / Math.max(1, p0.rect.width))) : 0.9, sealX);
+        if (ctx.origin === 'auto') {
+          const sealAt = (x: number): { readonly x: number; readonly y: number } | null => {
+            const p = platformOf(ctx);
+            const w = p ? wordsShown(ctx, p) : null;
+            return w ? sealSpot(w.box, w.lines, label, x).at : null;
+          };
+          if (!p0 || !(await walkUpToSeal(ctx, sealAt))) return;
+        } else await approach(ctx, 'below', p0 && spot ? Math.min(0.95, Math.max(0.05, (spot.at.x - p0.rect.x) / Math.max(1, p0.rect.width))) : 0.9, sealX);
         if (stopped()) return;
         // where it got to: the seal slides along the blank after the last word towards it (the floor under the words
         // can be cut where its body would cover them, so it may stand past the end of the paragraph)
@@ -411,12 +503,15 @@ function stamp(reader: ReaderWatch): SkillDefinition {
           const slid = sealSpot(box, lines, label, stood);
           return overOthers(ctx.world.getSnapshot(), q, slid) ? sealSpot(box, lines, label) : slid;
         };
-        const near = p0 ? sealOn(p0) : null;
+        const there = platformOf(ctx);
+        const near = there ? sealOn(there) : null;
         const afar = !reach(ctx, near?.at.x ?? sealX);
         if (afar) {
-          if (!near || !(await fromAfar(ctx, near.at))) return;
+          // by itself only as far as its ribbon goes: the reader may have scrolled on while it was on its way
+          if (!near || !(ctx.origin === 'auto' ? ribbonGoesTo(ctx, near.at) : await fromAfar(ctx, near.at))) return;
           stood = ctx.locomotion.getState().x;
         }
+        if (ctx.origin === 'auto' && ctx.targetPlatformId !== null) stamped.add(ctx.targetPlatformId);
         ctx.setStage('windup');
         ctx.setPoseAndExpr('read', 'focused');
         await ctx.waitSeconds(0.8);
@@ -730,13 +825,13 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
   return {
     meta: { id: 'magnifier', nameKey: 'skill.magnifier.name', cooldownSec: 40, maxTier: 'proxy', trigger: 'both', signature: false, userTargeting: true },
     verbs: ['lens'],
-    scoreSuitability: reactive(reader, ['lens'], ok, false, (snap) => {
+    scoreSuitability: reactive(reader, ['lens'], ok, false, (snap, _can, loco) => {
       if (!pause.open(snap, CODE_READ_MS)) return null;
       const code = readingSpot(snap, isCode);
       // only when the code is what's in the middle of the screen
       const { top: vy = 0, bottom: vh = snap.viewport.height } = snap.viewport;
       const mid = vy + (vh - vy) * 0.45;
-      return code && code.rect.y < mid + 160 && code.rect.y + code.rect.height > mid - 160 ? code : null;
+      return code && code.rect.y < mid + 160 && code.rect.y + code.rect.height > mid - 160 && comesTo(snap, loco, code) ? code : null;
     }),
     canTarget: only(ok, 'kit.target.semantic'),
     async execute(ctx) {

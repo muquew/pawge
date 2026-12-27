@@ -1,5 +1,6 @@
 import type { EntityId, LocomotionAdapter, LocomotionComposure, LocomotionSnapshot, PageSnapshot, PetPeerInfo, PetWorld, Rect2D } from '@pawge/contracts';
 import { Bed, carryX, spanOf, type Span } from './bed.js';
+import { arcAt, inFrontOf, peekSpot, type PeekBody } from './den.js';
 import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, FIXED_DT, JUMP_CLEARANCE_RATIO, MAX_THROW_SPEED, MOTION_PARAMS, type MotionParams } from './params.js';
 import { planPath, solveJump, THROUGH_HOP_RATIO, VIEWPORT_WALL_HUG, WALL_LEAP_CLEARANCE_RATIO, WALL_LEAP_RISE_RATIO, type PathStep } from './planner.js';
@@ -26,9 +27,24 @@ export interface MotionLocomotionOptions {
    * 默认与碰撞框相同（1、widthRatio / 2）
    */
   readonly paintBox?: { readonly above: number; readonly halfWidth: number } | undefined;
+  /**
+   * 会从卡片上沿后面探头偷看（相对 heightPx）：sink 是探头时脚比上沿低多少，show 是 'peek' 姿态从上沿露出来多高。
+   * 给了它，enterPeek 就跳到卡片后面、扒着上沿露个头：上面空得下一个头就行，不必站得下整个身子，普通网页上的卡片多半都行。
+   * 不给就只从卡片侧边探头，那得有另一块台面正好从卡片后面穿过，普通网页上很少见
+   */
+  readonly peekOver?: { readonly sink: number; readonly show: number } | undefined;
 }
 
 type Stance = LocomotionSnapshot['stance'];
+
+/** 躲在卡片后面（#den）：t 是蹲下来多久了；sunk 是身子沉下去了几成，0 站在上沿上，1 整个藏住 */
+interface Den {
+  readonly id: EntityId;
+  t: number;
+  sunk: number;
+  /** 正跳进去（to 为 null）、正从后面跳出来到 to 上：dx 是落点离那块台面左边多远，u 是跳了几成 */
+  leap: { readonly from: { readonly x: number; readonly y: number }; readonly to: EntityId | null; readonly dx: number; readonly rise: number; readonly sec: number; u: number } | null;
+}
 
 interface Phys {
   x: number;
@@ -160,6 +176,17 @@ const CARRIED_JUMP_VIEW = 0.4;
 const HEAD_UNDER_SEC = 0.5;
 /** 闲着回画面前再随机多等 0–RETURN_JITTER_SEC 秒：两只一起被滚走时不同一帧回来、落在同一处叠成一团 */
 const RETURN_JITTER_SEC = 0.6;
+/** 躲在卡片上沿后面（#den）：从站着到整个藏住用多久；藏多久才探头；探头出来比缩回去慢（都按整个身高算） */
+const DEN_SINK_SEC = 0.35;
+const DEN_HIDE_SEC = 0.8;
+const DEN_RISE_SEC = 1.1;
+/** 往卡片后面跳：最远横着、竖着几个身高；弧线多高（横着跳多远的倍数）；离得远的先走过去，最多走几个身高 */
+const DEN_LEAP_DX = 6;
+const DEN_LEAP_DY = 10;
+const DEN_LEAP_ARC = 0.22;
+const DEN_WALK_MAX = 8;
+/** 从后面出来：最远横着跳几个身高 */
+const DEN_OUT_MAX = 10;
 /** 同伴挡在路上、离它不到这么多个间距时跳过去 */
 const PEER_HOP_START = 0.9;
 /**
@@ -344,6 +371,9 @@ export class MotionLocomotion implements LocomotionAdapter {
   #dragVx = 0;
   #peek: EntityId | null = null;
   #pendingPeek: EntityId | null = null;
+  readonly #peekOver: { readonly sink: number; readonly show: number } | null;
+  /** 躲在这张卡片的上沿后面（peekOver）：正跳进去、藏着、探着头、正出来，都算；出来站稳了才没有 */
+  #den: Den | null = null;
   #offscreen = 0;
   #returnLag = 0;
   /**
@@ -427,6 +457,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#p = { ...MOTION_PARAMS, ...opts.params };
     this.#random = opts.random ?? Math.random;
     this.#walkPulse = opts.walkPulse ?? null;
+    this.#peekOver = opts.peekOver ?? null;
   }
 
   // ───────────── 尺寸换算 ─────────────
@@ -664,6 +695,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#dragTarget = null;
     this.#peek = null;
     this.#pendingPeek = null;
+    this.#den = null;
     this.#offscreen = 0;
     this.#roam = null;
     this.#anchorRect = null;
@@ -922,7 +954,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#getUp();
     const s = this.#cur;
     const target = findPlatform(this.#snap, platformId);
-    if (!target || !standable(target) || s.stance !== 'grounded') return false;
+    if (!target || !standable(target) || s.stance !== 'grounded' || this.#den) return false;
     const goalX = this.#perchX(target, opts?.anchorRatio ?? 0.5);
     const dx = goalX - s.x;
     // 就站在这块上：要飞过去的那一头够远才飞（手机上卡片占满了一整排，从一头飞到另一头），不然原地不动
@@ -956,7 +988,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#getUp();
     const s = this.#cur;
     const p = findPlatform(this.#snap, platformId);
-    if (!p || s.stance !== 'grounded' || s.anchor !== platformId) return false;
+    if (!p || s.stance !== 'grounded' || s.anchor !== platformId || this.#den) return false;
     const hw = this.#hw();
     const lo = p.rect.x + hw;
     const hi = p.rect.x + p.rect.width - hw;
@@ -982,6 +1014,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const snap = this.#snap;
     const occ = snap?.occluders.find((o) => o.id === occluderId);
     if (!snap || !occ || this.#cur.stance === 'dragged' || this.#hang) return false;
+    if (this.#peekOver && this.#enterDen(snap, occ)) return true;
     const h = this.#h();
     const hw = this.#hw();
     // 站位：身体约七成藏在卡片后、头从侧边探出；脚下台面必须让卡片挡住至少 35% 身高
@@ -1017,7 +1050,195 @@ export class MotionLocomotion implements LocomotionAdapter {
     return true;
   }
 
+  #peekBody(): PeekBody {
+    const px = this.#heightPx * this.#scale;
+    return { tall: px * this.#paintBox.above, half: Math.max(this.#hw(), px * this.#paintBox.halfWidth), show: px * (this.#peekOver?.show ?? 0) };
+  }
+
+  /**
+   * 躲到这张卡片的上沿后面去：就站在上沿上的，原地蹲下去；别处的，跳到卡片后面（身子一到卡片那儿就被它挡住）。
+   * 正站在卡片前面、或者离得太远的，先沿着脚下走到它旁边。没有能探头的地方、走不过去就是 false
+   */
+  #enterDen(snap: PageSnapshot, occ: PageSnapshot['occluders'][number]): boolean {
+    const s = this.#cur;
+    const page = this.#page;
+    const vis = this.#vis;
+    if (!page || !vis || s.stance !== 'grounded' || this.#roam || this.#den?.leap || this.#feetUnseen()) return false;
+    const body = this.#peekBody();
+    const taken = (x: number): boolean => this.#peers.some((p) => Math.abs(p.x - x) < this.#gapTo(p) && p.y > occ.rect.y - body.tall * 1.5 && (p.bounds?.y ?? p.y) < occ.rect.y + body.tall);
+    const spot = peekSpot(page, occ, body, s.x, vis, (x) => !taken(x));
+    if (!spot) return false;
+    if (s.anchor === occ.id && Math.abs(spot.x - s.x) < 1) {
+      this.#nav = null;
+      this.#path = [];
+      s.vx = 0;
+      this.#den = { id: occ.id, t: 0, sunk: this.#den?.sunk ?? 0, leap: null };
+      this.#hideBehind(occ);
+      return true;
+    }
+    if (this.#den) return false;
+    const y = spot.p.rect.y + body.tall;
+    const near = (x: number): boolean => Math.abs(spot.x - x) <= this.#h() * DEN_LEAP_DX && !inFrontOf(occ.rect, x, s.y, body);
+    if (Math.abs(y - s.y) > this.#h() * DEN_LEAP_DY) return false;
+    if (!near(s.x)) {
+      const seg = findPlatform(snap, s.anchor)?.walkableSegments.find(([a, b]) => s.x >= a - 1 && s.x <= b + 1);
+      if (!seg) return false;
+      const reach = this.#h() * DEN_LEAP_DX * 0.95;
+      const [x] = [occ.rect.x - body.half - 2, occ.rect.x + occ.rect.width + body.half + 2, spot.x - reach, spot.x + reach]
+        .filter((q) => q >= seg[0] && q <= seg[1] && near(q) && Math.abs(q - s.x) > 2 && Math.abs(q - s.x) <= this.#h() * DEN_WALK_MAX)
+        .sort((a, b) => Math.abs(a - s.x) - Math.abs(b - s.x));
+      if (x === undefined || !this.moveToPoint(x)) return false;
+      this.#pendingPeek = occ.id;
+      return true;
+    }
+    this.#den = { id: occ.id, t: 0, sunk: 0, leap: null };
+    this.#hideBehind(occ);
+    this.#denLeap(this.#den, null, spot.x - spot.p.rect.x, { x: spot.x, y });
+    return true;
+  }
+
+  /** 脸朝卡片宽的那边 */
+  #hideBehind(occ: PageSnapshot['occluders'][number]): void {
+    this.#peek = occ.id;
+    this.#pendingPeek = null;
+    this.#cur.facing = this.#cur.x < occ.rect.x + occ.rect.width / 2 ? 1 : -1;
+  }
+
+  /** 起跳：弧顶和用时按重力算，往高处跳正好在落点上停住 */
+  #denLeap(den: Den, to: EntityId | null, dx: number, goal: { readonly x: number; readonly y: number }): void {
+    const s = this.#cur;
+    const rise = Math.max(Math.abs(goal.y - s.y) / 4 + this.#h() * 0.15, Math.abs(goal.x - s.x) * DEN_LEAP_ARC);
+    den.leap = { from: { x: s.x, y: s.y }, to, dx, rise, sec: Math.sqrt((8 * rise) / (this.#p.gravityPx * this.#scale)), u: 0 };
+    this.#squeezedOn = null;
+    this.#nav = to === null ? null : this.#nav;
+    this.#path = [];
+    s.facing = goal.x < s.x ? -1 : 1;
+    s.stance = 'airborne';
+    s.anchor = null;
+    this.#anchorRect = null;
+    this.#flight = null;
+    s.squashV += 3;
+  }
+
+  /** 正跳进去、跳出来的一小步：落点跟着那块台面走，页面滚着也落得准。那块没了就照常往下掉 */
+  #denLeapStep(den: Den, leap: NonNullable<Den['leap']>): void {
+    const s = this.#cur;
+    const to = findPlatform(this.#page, leap.to ?? den.id);
+    if (!to) {
+      this.#den = null;
+      this.#clearPeek();
+      this.#flight = { targetId: null, thrown: false };
+      return;
+    }
+    leap.u = Math.min(1, leap.u + FIXED_DT / leap.sec);
+    const at = arcAt(leap.from, { x: to.rect.x + leap.dx, y: to.rect.y + (leap.to === null ? this.#peekBody().tall : 0) }, leap.rise, leap.u);
+    s.vx = (at.x - s.x) / FIXED_DT;
+    s.vy = (at.y - s.y) / FIXED_DT;
+    s.x = at.x;
+    s.y = at.y;
+    if (leap.u < 1) return;
+    s.vx = 0;
+    s.vy = 0;
+    s.stance = 'grounded';
+    s.anchor = to.id;
+    s.y = to.rect.y;
+    this.#anchorRect = spanOf(this.#page, to);
+    this.#prev = { ...s };
+    if (leap.to !== null) {
+      this.#den = null;
+      s.squashV -= 3;
+      return;
+    }
+    // 落在卡片后面：已经整个藏住了，停一停就探头
+    den.leap = null;
+    den.sunk = 1;
+    den.t = DEN_SINK_SEC;
+    const card = this.#snap?.occluders.find((o) => o.id === den.id);
+    if (card && this.#peek === den.id) this.#hideBehind(card);
+  }
+
+  /**
+   * 躲着的一小步：先整个藏住，停一停，再慢慢探出头来。不看了，上沿上站得下就站上去；站不下（上面紧挨着字）就缩回去，
+   * 从卡片后面跳出来，落到近处站得下的地方
+   */
+  #denStep(vp: PetWorld['viewport']): void {
+    const den = this.#den;
+    if (!den || den.leap) return;
+    const s = this.#cur;
+    // 脚下的卡片没了、被拎走了：从这会儿的高度接着动，不先弹回上沿上
+    if (s.stance !== 'grounded' || s.anchor !== den.id) {
+      const dy = this.#sunkPx();
+      s.y += dy;
+      this.#prev = { ...this.#prev, y: this.#prev.y + dy };
+      this.#den = null;
+      this.#clearPeek();
+      return;
+    }
+    const top = findPlatform(this.#snap, den.id);
+    const roomy = top !== null && segmentAt(top, s.x, 1) >= 0;
+    const body = this.#peekBody();
+    // 连头带卡片的上沿滚出了画面：看不见了，不接着躲
+    if (s.y < vp.visible.y || s.y - body.show > vp.visible.y + vp.visible.height) {
+      this.#den = null;
+      this.#clearPeek();
+      if (!roomy) this.#waitOffscreen(vp.visible, s.y < vp.visible.y);
+      return;
+    }
+    // 探出来的头被页头挡掉了一半：页面滚过去了，不看了
+    if (this.#peek !== null && (this.#frontBottom(s.x) ?? -Infinity) > s.y - body.show / 2) this.#clearPeek();
+    const peeking = this.#peek === den.id;
+    den.t += FIXED_DT;
+    const hiding = den.t < DEN_SINK_SEC + DEN_HIDE_SEC;
+    const goal = peeking ? (hiding ? 1 : clamp((this.#peekOver?.sink ?? 1) / this.#paintBox.above, 0, 1)) : roomy ? 0 : 1;
+    const step = FIXED_DT / (peeking && !hiding ? DEN_RISE_SEC : DEN_SINK_SEC);
+    den.sunk = den.sunk < goal ? Math.min(goal, den.sunk + step) : Math.max(goal, den.sunk - step);
+    if (peeking || den.sunk !== goal) return;
+    if (roomy) this.#den = null;
+    else this.#leaveDen(den, vp, body);
+  }
+
+  /** 从卡片后面跳出来：落到近处站得下、不挡在这张卡片前面的地方；要去的那块台面优先。一处也没有就从后面悄悄离场，等着从屏幕边回来 */
+  #leaveDen(den: Den, vp: PetWorld['viewport'], body: PeekBody): void {
+    const s = this.#cur;
+    const snap = this.#snap;
+    const card = findPlatform(this.#page, den.id)?.rect;
+    const vis = vp.visible;
+    const y0 = s.y + body.tall;
+    let best = null as { p: Platform; x: number; d: number } | null;
+    for (const surf of snap && card ? surfacesOf(snap) : []) {
+      const p = surf.platform;
+      if (!card || p.id === den.id || surf.y - body.tall < vis.y || surf.y > vis.y + vis.height + 0.5) continue;
+      const inset = Math.min(this.#hw(), (surf.x1 - surf.x0) / 2);
+      for (const want of [s.x, card.x - body.half - 2, card.x + card.width + body.half + 2]) {
+        const x = clamp(want, surf.x0 + inset, surf.x1 - inset);
+        if (x < vis.x + this.#edgeInset() || x > vis.x + vis.width - this.#edgeInset() || inFrontOf(card, x, surf.y, body) || this.#onPeer(p.id, surf.y, x)) continue;
+        if (Math.abs(x - s.x) > this.#h() * DEN_OUT_MAX || Math.abs(surf.y - y0) > this.#h() * DEN_LEAP_DY) continue;
+        const d = Math.hypot(x - s.x, surf.y - y0) + (p.semantic === 'edge' ? this.#h() * 2 : 0) - (this.#nav?.kind === 'platform' && this.#nav.id === p.id ? this.#h() * DEN_OUT_MAX : 0);
+        if (!best || d < best.d) best = { p, x, d };
+      }
+    }
+    if (!best) {
+      this.#den = null;
+      this.#waitOffscreen(vis);
+      return;
+    }
+    s.y = y0;
+    this.#prev = { ...this.#prev, y: y0 };
+    den.sunk = 0;
+    this.#denLeap(den, best.p.id, best.x - best.p.rect.x, { x: best.x, y: best.p.rect.y });
+  }
+
+  /** 蹲下去以后，画出来的脚比卡片上沿低多少 */
+  #sunkPx(): number {
+    return (this.#den?.sunk ?? 0) * this.#heightPx * this.#scale * this.#paintBox.above;
+  }
+
   exitPeek(): void {
+    // 躲在上沿后面的：自己站起来、跳出来（#denStep）
+    if (this.#den) {
+      this.#clearPeek();
+      return;
+    }
     const occ = this.#snap?.occluders.find((o) => o.id === this.#peek);
     this.#clearPeek();
     if (occ && this.#cur.stance === 'grounded') {
@@ -1033,6 +1254,7 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   hop(impulseVy?: number, vx?: number): void {
     this.#getUp();
+    if (this.#den) this.#clearPeek();
     this.#pendingHop = { vy: impulseVy ?? -560 * Math.sqrt(this.#scale), vx: vx ?? this.#cur.vx };
   }
 
@@ -1169,7 +1391,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const s = this.#cur;
     const l = this.#lying;
     l.t += dt;
-    if (s.stance !== 'grounded' || this.#roam || this.#pendingHop) return false;
+    if (s.stance !== 'grounded' || this.#roam || this.#pendingHop || this.#den) return false;
     const late = l.t >= LIE_WITHIN_SEC;
     const on = findPlatform(page, s.anchor);
     if (!late) {
@@ -1393,7 +1615,7 @@ export class MotionLocomotion implements LocomotionAdapter {
   #ride(dt: number, page: PageSnapshot, vp: PetWorld['viewport']): boolean {
     const perch = this.#perch;
     const s = this.#cur;
-    if (!perch || s.stance !== 'grounded' || s.anchor !== perch.id || this.#roam !== null || this.#peek !== null || this.#pendingPeek !== null) {
+    if (!perch || s.stance !== 'grounded' || s.anchor !== perch.id || this.#roam !== null || this.#den !== null || this.#peek !== null || this.#pendingPeek !== null) {
       this.#riding = false;
       return false;
     }
@@ -1522,13 +1744,18 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   #substep(snap: PageSnapshot, vp: PetWorld['viewport']): void {
     const s = this.#cur;
+    if (this.#den?.leap && s.stance === 'airborne') {
+      this.#denLeapStep(this.#den, this.#den.leap);
+      this.#springs();
+      return;
+    }
     if (this.#checkLanding) {
       this.#checkLanding = false;
       // 手指离窗口底边很近时松手，脚已经在底边下面了：从底边算起，不然它一直掉出画、什么也接不住
       if (this.#dropped && this.#floorIsTransit()) s.y = Math.min(s.y, vp.visible.y + vp.visible.height - 1);
       if (s.stance === 'airborne' && this.#flight?.thrown === true) this.#safeLanding(snap, vp);
     }
-    if (this.#pendingHop && this.#composure !== 'rooted') {
+    if (this.#pendingHop && this.#composure !== 'rooted' && !this.#den) {
       if (s.stance === 'grounded') {
         this.#launch(this.#pendingHop.vx, this.#pendingHop.vy, null, false);
         this.#path = [];
@@ -1553,8 +1780,11 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
 
     if (s.stance === 'airborne' && !this.#roam && this.#flight?.leaving !== true) this.#walls(vp);
+    this.#denStep(vp);
     this.#springs();
     if (this.#roam) this.#roamStep(vp);
+    // 躲在卡片后面的本来就只露个头：看没看得见由 #denStep 管
+    else if (this.#den) this.#offscreen = 0;
     else this.#watchdog(snap, vp);
   }
 
@@ -1647,7 +1877,8 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
 
     this.#dropLostGoal(snap);
-    if (this.#composure === 'rooted') {
+    // 刚被叫醒还没站稳、还躲在卡片后面没出来：要去哪儿先记着，起了身再走
+    if (this.#composure === 'rooted' || this.#den) {
       s.vx = 0;
       return;
     }
@@ -1920,6 +2151,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (!nav) return;
     if (nav.kind === 'point') {
       this.#nav = null;
+      // 走到了卡片旁边：跳到它后面去（#enterDen）
+      const card = this.#pendingPeek;
+      this.#pendingPeek = null;
+      if (card !== null) this.enterPeek(card);
       return;
     }
     const step = this.#path[0];
@@ -2138,7 +2373,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const speed = forceRun || (viaOffscreen && dist > this.#p.runDistancePx * this.#scale) ? this.#p.runSpeedPx : this.#p.walkSpeedPx;
     this.#nav = { kind: 'platform', id: target.id, anchorRatio, preferClimb, speed, exactX, viaOffscreen, replans: 0 };
     this.#path = [];
-    if (s.stance !== 'grounded') return true; // 落地 / 爬完后再规划
+    if (s.stance !== 'grounded' || this.#den) return true; // 落地 / 爬完 / 从卡片后面出来后再规划
     if (this.#snap && this.#plan(this.#snap)) {
       // 只能走出画再落回、可它和目标都在画面里（隔壁那张卡片，中间隔着卡片的边）：一个大跳直接跳过去，
       // 不先掉出画面再从别处冒出来
@@ -3916,6 +4151,12 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   // ───────────── 输出 ─────────────
 
+  /** 卡片上沿以上的那一块：蹲在后面的身子只在这里面看得见、点得着，挡在卡片后面的那截不接卡片上的点击 */
+  #overEdge(x: number, top: number): Rect2D {
+    const r = this.#heightPx * this.#scale * 3;
+    return { x: x - r, y: top - r, width: r * 2, height: r + 1 };
+  }
+
   #output(alpha: number): LocomotionSnapshot {
     const a = this.#prev;
     const b = this.#cur;
@@ -3926,9 +4167,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     const bed = this.#bed ?? (this.#riding ? this.#perch : null);
     const ground = bed ? null : surfaceBelow(this.#snap, b.x, b.y);
     const squash = clamp(b.squash, 0.6, 1.4);
+    const top = lerp(a.y, b.y) + (offset?.dy ?? 0);
     return {
       x: lerp(a.x, b.x) + (offset?.dx ?? 0),
-      y: lerp(a.y, b.y) + (offset?.dy ?? 0),
+      y: top + this.#sunkPx(),
       vx: b.vx,
       vy: b.vy,
       facing: b.facing,
@@ -3937,14 +4179,14 @@ export class MotionLocomotion implements LocomotionAdapter {
       groundDistancePx: ground === null ? 0 : Math.max(0, ground.rect.y - b.y),
       anchorPlatformId: b.anchor,
       scrollParentId: anchorPlat?.scrollParentId ?? null,
-      peekOccluderId: this.#peek,
-      inTransit: this.#nav !== null || this.#path.length > 0 || (b.stance === 'climbing' && this.#hang?.phase !== 'hold') || (this.#flight?.targetId ?? null) !== null,
+      peekOccluderId: this.#peek ?? this.#den?.id ?? null,
+      inTransit: this.#nav !== null || (this.#den !== null && (this.#den.leap !== null || this.#peek === null)) || this.#path.length > 0 || (b.stance === 'climbing' && this.#hang?.phase !== 'hold') || (this.#flight?.targetId ?? null) !== null,
       offscreenDurationSec: this.#floorStay ? 0 : this.#offscreen,
       squashStretch: { sx: 1 / Math.sqrt(squash), sy: squash, tiltRad: b.tilt },
       roam: this.#roam ? (this.#roam.gone ? 'gone' : 'exiting') : null,
       lying: this.#bed !== null,
       disturbed: this.#disturbed,
-      bodyClip: bed && this.#page ? bed.window(this.#page, this.#heightPx * this.#scale * this.#paintBox.above, this.#heightPx * this.#scale * this.#paintBox.halfWidth) : null,
+      bodyClip: bed && this.#page ? bed.window(this.#page, this.#heightPx * this.#scale * this.#paintBox.above, this.#heightPx * this.#scale * this.#paintBox.halfWidth) : this.#den && !this.#den.leap ? this.#overEdge(b.x, top) : null,
       holding: this.#holding ? (this.#nav?.kind === 'platform' ? this.#nav.id : (this.#flight?.targetId ?? b.anchor)) : null,
     };
   }

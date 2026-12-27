@@ -56,6 +56,8 @@ export function behaviourFaults(frames: ReadonlyArray<SimFrame>, rules: Behaviou
   const starts: number[] = [];
   let sleptAt: number | null = null;
   let wokeAt = -Infinity;
+  // 蹲在卡片后面探着头：这时候捂眼、背过身，身子还蹲着；回到顶边上、离开那块才算出来了
+  let ducked = false;
   const say = (f: SimFrame): string => `${f.pose}/${f.expression} ${f.stance}${f.skill === null ? '' : ` ${f.skill}:${String(f.skillStage)}`} @${String(f.anchor)} (${f.x.toFixed(0)}, ${f.y.toFixed(0)})`;
   // holds：这一帧犯没犯；needSec：连着犯多久才记一次
   const check = (rule: BehaviourFault['rule'], holds: boolean, needSec: number, f: SimFrame): void => {
@@ -107,7 +109,9 @@ export function behaviourFaults(frames: ReadonlyArray<SimFrame>, rules: Behaviou
     if (was.stance === 'sleeping' && f.stance !== 'sleeping') wokeAt = f.t;
     check('asleep-again', f.stance === 'sleeping' && was.stance !== 'sleeping' && !f.toldToSleep && f.t - wokeAt < AWAKE_SEC, 0, f);
     check('stuck', f.stance === 'climbing' && f.skill === null && Math.hypot(f.x - was.x, f.docY - was.docY) < 0.05, STUCK_SEC, f);
-    check('off-ground', f.stance === 'grounded' && f.pose !== 'peek' && f.inView && f.ground !== null && Math.abs(f.y - f.ground.y) > OFF_GROUND_PX, OFF_GROUND_SEC, f);
+    const offGround = f.stance === 'grounded' && f.ground !== null && Math.abs(f.y - f.ground.y) > OFF_GROUND_PX;
+    ducked = offGround && (f.pose === 'peek' || (ducked && same));
+    check('off-ground', offGround && !ducked && f.inView, OFF_GROUND_SEC, f);
     check('talking-asleep', sleptAt !== null && f.t - sleptAt > 0.5 && f.said !== null, 0, f);
     check('twitching', starts.length >= TWITCHES, 0, f);
   }

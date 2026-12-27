@@ -24,9 +24,9 @@ export const HIDE_AND_PEEK: IntentDefinition = {
     return occ ? { type: 'peek', occluderId: occ.id, durationSec: 10 + ctx.random() * 10 } : null;
   },
   holdSec: () => 16,
-  // watching from behind a card is resting, but getting there is a walk: it picks a new card now and then
+  // watching from behind a card is resting, but getting there is a walk, and a surprise only if it is not over and over
   kind: 'move',
-  cooldownSec: 60,
+  cooldownSec: 100,
 };
 
 /** Shy camouflage: poked a lot or flung about, it blends into the background (or just freezes). */

@@ -1,7 +1,13 @@
 import type { EntityId, PageSnapshot } from '@pawge/contracts';
 
-/** A heading counts as read when it stayed on screen at least this long before scrolling off the top. */
+/** The end of a section counts as read once it has stayed on screen this long at reading pace (walking up to it takes a few seconds more). */
 export const READ_SECTION_MIN_MS = 3000;
+/** Fewer lines than this under a heading is a teaser on a list of links, not a section somebody read through. */
+const READ_SECTION_MIN_LINES = 4;
+/** Nobody has read a section to its end before scrolling down the page at least this far (px). */
+const READ_SCROLL_MIN_PX = 100;
+/** Line height to go by when a block's own is not known (px). */
+const LINE_PX = 24;
 /** Scrolling faster than this is a fling, not reading. */
 export const READ_FLING_PX_PER_SEC = 2500;
 /** A gap between two frames this long means the tab was hidden (animation frames stop). */
@@ -14,13 +20,12 @@ type Platform = PageSnapshot['platforms'][number];
 /**
  * What the reader has been doing, as far as the page shows it: no content is read, only geometry and the
  * snapshot's signals. Skills feed it every snapshot from scoreSuitability (cheap, idempotent per frame) and turn
- * its events into triggers: a section read through, a pause to read closely, coming back to the tab, a new page.
+ * its events into triggers: a pause to read closely, coming back to the tab, a new page; and which sections the reader
+ * has read to the end (`sectionsRead`).
  */
 export interface ReaderState {
   /** Snapshot clock (ms). */
   readonly now: number;
-  /** The last heading the reader scrolled past at reading pace, and when; null once consumed. */
-  readonly sectionPassed: { readonly headingId: EntityId; readonly at: number } | null;
   /** Bumps each time a new run of scrolling starts. */
   readonly scrollRuns: number;
   /** How far the last (or current) run of scrolling went, px, down positive. */
@@ -35,7 +40,6 @@ export interface ReaderState {
 
 export class ReaderWatch implements ReaderState {
   now = 0;
-  sectionPassed: { headingId: EntityId; at: number } | null = null;
   scrollRuns = 0;
   runPx = 0;
   returnedAt: number | null = null;
@@ -48,7 +52,10 @@ export class ReaderWatch implements ReaderState {
   #epoch: number | null = null;
   #hidden = false;
   #ys = new Map<EntityId, number>();
-  #seen = new Map<EntityId, number>();
+  /** Blocks of text whose last line is on screen: since when, not counting flings */
+  #ends = new Map<EntityId, number>();
+  /** How far down this page has been scrolled at reading pace, px */
+  #downPx = 0;
 
   /** Fold in one snapshot. Calling it again with the same frame does nothing. */
   observe(snap: PageSnapshot): void {
@@ -64,9 +71,9 @@ export class ReaderWatch implements ReaderState {
     }
     if (this.#epoch !== null && snap.routeEpoch !== this.#epoch) {
       this.routeChangedAt = now;
-      this.sectionPassed = null;
       this.#ys.clear();
-      this.#seen.clear();
+      this.#ends.clear();
+      this.#downPx = 0;
     }
     this.#epoch = snap.routeEpoch;
     if (sig.idleMs < this.#lastIdle - 50) this.inputRuns++;
@@ -82,10 +89,36 @@ export class ReaderWatch implements ReaderState {
   }
 
   /** Mark an event as acted on, so it triggers once. */
-  consume(kind: 'section' | 'return' | 'route'): void {
-    if (kind === 'section') this.sectionPassed = null;
-    else if (kind === 'return') this.returnedAt = null;
+  consume(kind: 'return' | 'route'): void {
+    if (kind === 'return') this.returnedAt = null;
     else this.routeChangedAt = null;
+  }
+
+  /**
+   * The last block of text of each section on screen that the reader has read to the end, furthest down first: the next
+   * heading has come up below it, and it has been there long enough to read. A section whose end is not on screen yet, a
+   * teaser of a line or two, or a page that has only just opened, counts for nothing.
+   */
+  sectionsRead(snap: PageSnapshot): Platform[] {
+    if (this.#downPx < READ_SCROLL_MIN_PX) return [];
+    const { top: vy = 0, bottom: vh = snap.viewport.height } = snap.viewport;
+    const texts = snap.platforms.filter((p) => p.semantic === 'text');
+    const headings = snap.platforms.filter((p) => p.semantic === 'heading');
+    const inColumn = (a: Platform, b: Platform): boolean => a.rect.x < b.rect.x + b.rect.width && a.rect.x + a.rect.width > b.rect.x;
+    const bottom = (p: Platform): number => p.rect.y + p.rect.height;
+    const out = new Set<Platform>();
+    for (const next of headings) {
+      if (next.rect.y <= vy || bottom(next) > vh) continue;
+      let end: Platform | null = null;
+      for (const t of texts) if (inColumn(t, next) && bottom(t) <= next.rect.y + 1 && (end === null || bottom(t) > bottom(end))) end = t;
+      const since = end === null ? undefined : this.#ends.get(end.id);
+      if (end === null || since === undefined || snap.timestamp - since < READ_SECTION_MIN_MS) continue;
+      const last = end;
+      const from = Math.max(-Infinity, ...headings.filter((q) => inColumn(q, last) && bottom(q) <= last.rect.y + 1).map(bottom));
+      const lines = texts.filter((t) => inColumn(t, last) && t.rect.y >= from - 1 && bottom(t) <= bottom(last) + 1).reduce((n, t) => n + lineCount(t), 0);
+      if (lines >= READ_SECTION_MIN_LINES) out.add(last);
+    }
+    return [...out].sort((a, b) => bottom(b) - bottom(a));
   }
 
   /** Document-flow platforms move together when the page scrolls: their median shift is the scroll. */
@@ -100,41 +133,28 @@ export class ReaderWatch implements ReaderState {
       next.set(p.id, y);
       const before = this.#ys.get(p.id);
       if (before !== undefined) deltas.push(y - before);
-      if (p.semantic !== 'heading') continue;
-      if (y >= vy && y < vh) {
-        if (!this.#seen.has(p.id)) this.#seen.set(p.id, now);
-      } else if (y >= vh) this.#seen.delete(p.id);
-      // left through the top edge, after a proper look, not flung past
-      if (before !== undefined && before >= vy && y < vy) {
-        const since = this.#seen.get(p.id);
-        if (since !== undefined && now - since >= READ_SECTION_MIN_MS && !fling) this.sectionPassed = { headingId: p.id, at: now };
-        this.#seen.delete(p.id);
-      }
+      if (p.semantic !== 'text') continue;
+      const end = y + p.rect.height;
+      if (fling || end <= vy || end > vh) this.#ends.delete(p.id);
+      else if (!this.#ends.has(p.id)) this.#ends.set(p.id, now);
     }
+    for (const id of this.#ends.keys()) if (!next.has(id)) this.#ends.delete(id);
     this.#ys = next;
     if (deltas.length > 0) {
       deltas.sort((a, b) => a - b);
       const mid = deltas[Math.floor(deltas.length / 2)] ?? 0;
-      if (Math.abs(mid) > 0.5) this.runPx -= mid;
+      if (Math.abs(mid) > 0.5) {
+        this.runPx -= mid;
+        if (mid < 0 && !fling) this.#downPx -= mid;
+      }
     }
   }
 }
 
-/**
- * The end of the section the reader just finished: the last block of text above the next heading still on
- * screen (or, with no heading in view, the lowest text block in the top two thirds of the viewport).
- */
-export function sectionEnd(snap: PageSnapshot, filter: (p: Platform) => boolean = (p) => p.semantic === 'text'): Platform | null {
-  const { top: vy = 0, bottom: vh = snap.viewport.height } = snap.viewport;
-  let nextHeading = Infinity;
-  for (const p of snap.platforms) if (p.semantic === 'heading' && p.rect.y > vy && p.rect.y < vh) nextHeading = Math.min(nextHeading, p.rect.y);
-  const limit = Number.isFinite(nextHeading) ? nextHeading : vy + (vh - vy) * 0.67;
-  let best: Platform | null = null;
-  for (const p of snap.platforms) {
-    if (!filter(p) || p.rect.y < vy || p.rect.y + p.rect.height > limit + 1) continue;
-    if (!best || p.rect.y > best.rect.y) best = p;
-  }
-  return best;
+/** About how many lines of text a block has, from the height of its last line. */
+function lineCount(p: Platform): number {
+  const last = p.lines?.at(-1)?.height ?? LINE_PX;
+  return Math.max(1, Math.round(p.rect.height / Math.max(1, last)));
 }
 
 /** The platform passing filter nearest the middle of the viewport (what the reader is looking at). */

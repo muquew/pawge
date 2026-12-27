@@ -114,6 +114,7 @@ export class ModularPet implements PetModule {
   #afootSec = 0;
   /** 刚被叫过来，还陪多久（秒）、路上还等多久；null 表示没有 */
   #company: { stay: number; wait: number } | null = null;
+  /** 还要躲在卡片后面看多久（秒）；正走过去的时候也大于 0 */
   #peekTimer = 0;
   #landTimer = 0;
   #wasAirborne = false;
@@ -299,7 +300,11 @@ export class ModularPet implements PetModule {
     this.#wasAirborne = ls.stance === 'airborne';
     this.#landTimer = Math.max(0, this.#landTimer - dt);
     if (this.#peekTimer > 0) {
-      this.#peekTimer -= dt;
+      // 躲好了才开始数，走过去的工夫不算；没走到、半路去了别处的就算了
+      if (ls.peekOccluderId !== null) this.#peekTimer -= dt;
+      else if (!ls.inTransit) this.#peekTimer = 0;
+      // 蹲在卡片后面、轮到它演了：先站出来，不然只看得见半个头在演
+      if (this.#performing() && ls.peekOccluderId !== null && (ls.bodyClip ?? null) !== null) this.#peekTimer = 0;
       if (this.#peekTimer <= 0) this.#loco.exitPeek();
     }
     if (this.#pose) {
@@ -753,7 +758,7 @@ export class ModularPet implements PetModule {
         break;
       }
       case 'peek':
-        if (this.#loco.enterPeek(decision.occluderId)) this.#peekTimer = decision.durationSec;
+        if (this.#hideNear(decision.occluderId, snapshot, loco)) this.#peekTimer = decision.durationSec;
         break;
       case 'castSkill':
         if (world) this.#runner.cast({ skillId: decision.skillId, targetId: decision.targetPlatformId, origin: 'auto' }, world, snapshot, loco);
@@ -763,6 +768,13 @@ export class ModularPet implements PetModule {
         this.#sleeping = true;
         break;
     }
+  }
+
+  /** 躲到这张卡片后面去；那张去不了（太远、上面紧挨着字）就换最近一张去得了的 */
+  #hideNear(occluderId: EntityId, snapshot: PageSnapshot, loco: LocomotionSnapshot): boolean {
+    const away = (r: Rect2D): number => Math.hypot(Math.max(0, r.x - loco.x, loco.x - r.x - r.width), r.y - loco.y);
+    const others = snapshot.occluders.filter((o) => !o.alwaysFront && o.id !== occluderId).sort((a, b) => away(a.rect) - away(b.rect));
+    return [occluderId, ...others.map((o) => o.id)].some((id) => this.#loco.enterPeek(id));
   }
 
   /** 外接大脑的异步规划：按节奏调用、超时或中止即放弃；结果只在下一次步进时、且技能仍就绪才采纳 */

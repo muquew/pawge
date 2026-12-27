@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PageSnapshot } from '@pawge/contracts';
 import { createSnapshot, entityId, platform } from '@pawge/testkit';
-import { READER_AWAY_GAP_MS, ReaderWatch, readingSpot, sectionEnd } from '../src/index.js';
+import { READER_AWAY_GAP_MS, ReaderWatch, readingSpot } from '../src/index.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
@@ -65,27 +65,65 @@ class Reader {
 }
 
 describe('ReaderWatch', () => {
-  it('notices a section read through at reading pace, and only once', () => {
+  const read = (r: Reader): Array<Platform['id']> => r.watch.sectionsRead(r.snap()).map((p) => p.id);
+
+  it('a section is read once its last paragraph has been on screen for a while, with the next heading below it', () => {
     const r = new Reader();
-    r.rest(100);
-    r.rest(3500); // h0 on screen long enough
-    r.scrollBy(300, 1500); // h0 leaves through the top
-    expect(r.watch.sectionPassed?.headingId).toBe(entityId('h0'));
-    r.watch.consume('section');
-    expect(r.watch.sectionPassed).toBeNull();
-    r.rest(500);
-    expect(r.watch.sectionPassed).toBeNull();
+    r.rest(6000); // p0b's end is on screen, h1 not yet: the section may well go on
+    expect(read(r)).toEqual([]);
+    r.scrollBy(300, 1500); // h1 comes up at y 500
+    expect(read(r)).toEqual([entityId('p0b')]);
+    r.scrollBy(300, 1500); // p1a and p1b's end come up; h2 is still below the window
+    expect(read(r)).toEqual([entityId('p0b')]);
+    r.scrollBy(300, 1500); // h2 at y 500: p1b's end has not been there for long
+    expect(read(r)).toEqual([]);
+    r.rest(5000);
+    expect(read(r)).toEqual([entityId('p1b')]);
   });
 
-  it('ignores headings that were flung past or only glimpsed', () => {
+  it('nothing on a page that has only just opened, however long it sits there', () => {
+    const r = new Reader();
+    r.scroll = 300; // opened half way down
+    r.rest(8000);
+    expect(read(r)).toEqual([]);
+  });
+
+  it('sections flung past are not read; looked at properly afterwards, they are', () => {
     const r = new Reader();
     r.rest(100);
-    r.scrollBy(1400, 300); // fling: h0 and h1 shoot past
-    expect(r.watch.sectionPassed).toBeNull();
-    const g = new Reader();
-    g.rest(100);
-    g.scrollBy(260, 1200); // h0 gone after barely a second on screen
-    expect(g.watch.sectionPassed).toBeNull();
+    r.scrollBy(150, 700);
+    r.scrollBy(1350, 300); // a fling: h3 lands at y 500
+    r.rest(1000);
+    expect(read(r)).toEqual([]);
+    r.rest(4500);
+    expect(read(r)).toEqual([entityId('p2b')]);
+  });
+
+  it('a list of links with a line or two under each heading has no sections to read through', () => {
+    const watch = new ReaderWatch();
+    let snap = createSnapshot();
+    for (let i = 0; i < 300; i++) {
+      const scroll = Math.min(i, 20) * 10;
+      const platforms = [0, 1, 2, 3, 4, 5].flatMap((k) => [
+        platform(`t${String(k)}`, { x: 120, y: 200 + k * 140 - scroll, width: 600, height: 30 }, { semantic: 'heading' }),
+        platform(`s${String(k)}`, { x: 120, y: 240 + k * 140 - scroll, width: 600, height: 48 }),
+      ]);
+      snap = createSnapshot({ platforms, frameId: i, timestamp: i * 33, signals: { msSinceScroll: i <= 20 ? 0 : (i - 20) * 33, scrollVelocityY: i <= 20 ? 300 : 0 } });
+      watch.observe(snap);
+    }
+    expect(watch.sectionsRead(snap)).toEqual([]);
+  });
+
+  it('a heading in the column next door ends nothing', () => {
+    const watch = new ReaderWatch();
+    let snap = createSnapshot();
+    for (let i = 0; i < 300; i++) {
+      const y = 400 - Math.min(i, 20) * 10;
+      const platforms = [platform('p', { x: 120, y, width: 400, height: 200 }), platform('aside', { x: 700, y: y + 220, width: 300, height: 30 }, { semantic: 'heading' })];
+      snap = createSnapshot({ platforms, frameId: i, timestamp: i * 33, signals: { msSinceScroll: i <= 20 ? 0 : (i - 20) * 33 } });
+      watch.observe(snap);
+    }
+    expect(watch.sectionsRead(snap)).toEqual([]);
   });
 
   it('counts runs of scrolling and how far each went', () => {
@@ -121,8 +159,8 @@ describe('ReaderWatch', () => {
     r.epoch = 1;
     r.rest(33);
     expect(r.watch.routeChangedAt).toBe(r.t);
-    r.scrollBy(300, 1500); // h0 of the new page was only just seen
-    expect(r.watch.sectionPassed).toBeNull();
+    r.scrollBy(300, 1500); // h1 of the new page is on screen, but p0b's end only for a moment
+    expect(r.watch.sectionsRead(r.snap())).toEqual([]);
   });
 
   it('counts pointer or keyboard use after a rest', () => {
@@ -146,13 +184,8 @@ describe('ReaderWatch', () => {
   });
 });
 
-describe('sectionEnd and readingSpot', () => {
-  it('sectionEnd picks the last paragraph above the next heading on screen', () => {
-    const snap = createSnapshot({ platforms: article(380) }); // h1 at y 420, p0b at y 140
-    expect(sectionEnd(snap)?.id).toBe(entityId('p0b'));
-  });
-
-  it('readingSpot picks what covers the middle of the viewport', () => {
+describe('readingSpot', () => {
+  it('picks what covers the middle of the viewport', () => {
     const snap = createSnapshot({ platforms: article(0) }); // p0b covers 520–720, p0a 280–480; middle = 360
     expect(readingSpot(snap, (p) => p.semantic === 'text')?.id).toBe(entityId('p0a'));
     expect(readingSpot(snap, (p) => p.semantic === 'heading')?.id).toBe(entityId('h0'));

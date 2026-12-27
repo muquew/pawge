@@ -7,16 +7,16 @@ export default {
   seeks: { zh: ['找个看一半', '就走的人。'], en: ['Looking for someone who never finishes an article.'] },
   says: {
     zh: [
-      '你走开一会儿再回来，我给你刚才看的地方[折个角](fold-corner)。',
-      '读完双击我，我在末尾[盖个章](stamp)：“啪！已读。”',
-      '去远一点的地方，我有时会[折成纸飞机](paper-plane)飞过去。',
-      '困了我就插进卡片里：“这页先夹着，我眯一会儿。”',
+      '你去别的标签页转一圈再回来，我会给你刚才看的地方[折个角](fold-corner)。',
+      '读完了就双击我，我会在末尾[盖个章](stamp)：“啪！已读。”',
+      '要去远一点的地方，我有时会[折成纸飞机](paper-plane)飞过去。',
+      '我困了会插进卡片里睡一觉：“这页先夹着，我眯一会儿。”',
     ],
     en: [
-      'I [fold a corner](fold-corner) where you left off if you step away for a bit.',
-      'Done reading? Double-click me and I [stamp the end](stamp): “Stamp! Read.”',
+      'I [fold a corner](fold-corner) where you left off once you’re back from another tab.',
+      'Double-click me when you’re done and I’ll [stamp the end](stamp): “Stamp! Read.”',
       'For longer trips I sometimes [fold into a paper plane](paper-plane).',
-      'I nap tucked into a box on the page: “Holding this page. Quick nap.”',
+      'When I’m sleepy I slip into a card: “Holding this page. Quick nap.”',
     ],
   },
   tricks: { 'stamp': 'text', 'fold-corner': 'card', 'paper-plane': 'card' },

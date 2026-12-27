@@ -18,7 +18,7 @@ export function getStaticPaths() {
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
 ---
-<Base lang={lang} path="pets/" title={t(lang, 'nav.pets')} description={zh ? '看看 Pawge 有哪些宠物，当场就能点着玩。宠物太闹、不见了、要换电脑，办法也在这里。' : 'See which pets Pawge has and try them right here. Also: what to do when a pet is too lively, goes missing, or needs to move to a new computer.'} bodyClass="pets">
+<Base lang={lang} path="pets/" title={t(lang, 'nav.pets')} description={zh ? '看看 Pawge 有哪些宠物，当场就能点着玩。宠物太闹、不见了，或者你要换电脑，这里也都有办法。' : 'See which pets Pawge has and try them right here. You’ll also find out what to do when a pet is too lively, goes missing, or needs to move to a new computer.'} bodyClass="pets">
   <Fragment slot="head">
     <link rel="stylesheet" href="/pets.css" />
     {/* 大字印得斑斑点点，靠它（scripts/motion.ts 等它到了才用上） */}
@@ -28,7 +28,7 @@ const zh = lang === 'zh';
   <div class="container deck">
     <header class="wall-head">
       <h1 class="h1">{zh ? '求领养' : <><span class="phrase">Up for</span> <span class="phrase">adoption</span></>}</h1>
-      <p class="lead needs-js">{zh ? <><span class="phrase">点告示上标黄的字，</span><span class="phrase">宠物就演给你看。</span></> : 'Press the highlighted words to see a trick.'}</p>
+      <p class="lead needs-js">{zh ? <><span class="phrase">点一下告示上标黄的字，</span><span class="phrase">宠物就会演给你看。</span></> : 'Press the highlighted words to see a trick.'}</p>
       <p class="go"><a class="btn primary by-mouse" href={href(lang, 'install/')}>{t(lang, 'cta.take')}</a><a class="text-link" href="#care">{zh ? '已经装好了？看看怎么养' : 'Got a pet? See Pet care'}</a></p>
     </header>
     <div class="pad" id="pad" data-reveal>{PETS.map((pet) => <Notice pet={pet} lang={lang} />)}</div>

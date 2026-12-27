@@ -17,19 +17,19 @@ const zh = lang === 'zh';
 type How = readonly [you: string, pet: string];
 const play: Readonly<Record<Try, readonly [how: How, touch?: How]>> = zh
   ? {
-      tap: [['点一下', '转过来看你，睡着的会醒。']],
-      pet: [['用鼠标来回摸', '不用按住。摸多了跟你更亲。'], ['长按，点“摸摸”', '摸多了跟你更亲。']],
-      poke: [['连戳四五下', '隔半秒戳一下，戳多了会烦。']],
-      grab: [['按住拖走', '松手就往下掉，落到能站的地方。']],
-      throw: [['用力甩出去', '每只的反应都不一样。']],
-      double: [['双击', '演一招最拿手的。'], ['连点两下', '演一招最拿手的。']],
+      tap: [['点一下', '它会转过来看你，睡着了也会醒。']],
+      pet: [['用鼠标来回摸', '不用按下去，多摸几次，它会跟你更亲。'], ['长按它，再点“摸摸”', '多摸几次，它会跟你更亲。']],
+      poke: [['连戳四五下', '差不多半秒戳一下，戳多了它会嫌你烦。']],
+      grab: [['按住拖走', '你一松手，它就会掉到下面能站的地方。']],
+      throw: [['用力甩出去', '每只的反应都不一样，可以都甩甩看。']],
+      double: [['双击', '它会演一招自己最拿手的。'], ['连点两下', '它会演一招自己最拿手的。']],
     }
   : {
-      tap: [['Click it', 'It turns to look at you. If it’s asleep, it wakes up.'], ['Tap it', 'It turns to look at you. If it’s asleep, it wakes up.']],
-      pet: [['Stroke it with the pointer', 'Move back and forth without pressing. The more you do it, the closer you two get.'], ['Press and hold, then “Pet”', 'The more you do it, the closer you two get.']],
-      poke: [['Poke it four or five times', 'One poke every half second. It gets annoyed.']],
-      grab: [['Drag it away', 'Let go and it falls until it lands on something.']],
-      throw: [['Fling it', 'Every pet takes it differently.']],
+      tap: [['Click it', 'It turns to look at you, and wakes up if it was asleep.'], ['Tap it', 'It turns to look at you, and wakes up if it was asleep.']],
+      pet: [['Stroke it with the pointer', 'Move back and forth without pressing. The more you pet it, the closer you two get.'], ['Press and hold, then “Pet”', 'The more you pet it, the closer you two get.']],
+      poke: [['Poke it four or five times', 'Poke it every half second and it soon gets annoyed.']],
+      grab: [['Drag it away', 'Let go, and it falls until it lands on something.']],
+      throw: [['Fling it', 'Every pet reacts in its own way.']],
       double: [['Double-click it', 'It does its best trick.'], ['Double-tap it', 'It does its best trick.']],
     };
 /** 出了什么事，怎么办 */
@@ -38,44 +38,44 @@ const lost = PETS.flatMap((p): readonly Answer[] => (p.lost ? [p.lost[lang]] : [
 const help: ReadonlyArray<readonly [title: string, answers: readonly Answer[]]> = zh
   ? [
       ['太闹了', [
-        ['挡住字了', '按住宠物，拖到旁边。'],
-        ['老是在表演', '在“设置”里把“活跃度”改成“偶尔”或“关闭”。选了“关闭”还会走几步，但不再自己表演。'],
-        ['想让宠物睡觉', '点“睡觉”。'],
-        ['想让宠物先藏起来', '点“暂时隐藏”，这一页上的宠物都会藏起来。想让宠物回来，就刷新网页，没回来就再叫一次。'],
-        ['不想在某个网站看到宠物', '打开那个网站，点工具栏上的 Pawge 图标，在“本站”里选“一直关掉”。'],
+        ['挡住字了', '按住宠物，把它拖到旁边就行。'],
+        ['老是在表演', '在“设置”里把“活跃度”改成“偶尔”，还嫌多就改成“关闭”。关闭以后它还是会走几步，但不会再自己表演了。'],
+        ['想让宠物睡觉', '在菜单里点“睡觉”，它就会去睡。'],
+        ['想让宠物先藏起来', '点“暂时隐藏”，这一页上的宠物就都藏起来了。想让它们回来，可以刷新一下网页，要是还没回来，就再叫一次。'],
+        ['不想在某个网站看到宠物', '先打开那个网站，再点工具栏上的 Pawge 图标，在“本站”里选“一直关掉”。'],
       ]],
       ['找不到、没声音', [
-        ['宠物不见了', '叫一次只管这一页，刷新或换网页要再叫。想让宠物一直跟着你，点工具栏上的 Pawge 图标，打开“在所有网站出现”。'],
-        ['有的标签页里没有', '宠物一次只在一个标签页里。打开了“在所有网站出现”，你切到哪页，宠物就跟到哪页。没打开，就在那一页再叫一次。'],
+        ['宠物不见了', '你在哪一页叫的宠物，它就只待在哪一页，刷新或者换了网页，就要再叫一次。想让它一直跟着你，可以点工具栏上的 Pawge 图标，打开“在所有网站出现”。'],
+        ['有的标签页里没有', '一只宠物同一时间只会在一个标签页里。打开“在所有网站出现”以后，你切到哪个标签页，它就会跟到哪个。没打开的话，就在你想看到它的那一页再叫一次。'],
         ...lost,
-        ['没有声音', '默认是静音的。在“设置”里关掉“静音”。'],
-        ['一直在打盹', '晚上宠物本来就困，点一下就醒。白天也这样，多半是电脑或手机开了“减少动态效果”。想看表演，到菜单的“技能”里点。'],
+        ['没有声音', '宠物默认是静音的，想听声音，就在“设置”里把“静音”关掉。'],
+        ['一直在打盹', '到了晚上宠物本来就容易困，你点一下，它就醒了。要是白天也这样，多半是你的电脑或手机开了“减少动态效果”。想看它表演，可以到菜单的“技能”里点。'],
       ]],
       ['换电脑、不养了', [
-        ['换电脑', '在“记忆”里点“导出”，存成一个文件。把文件拷到新电脑上，再点“导入”。一次带一只。'],
-        ['想重新养', '在“记忆”里点“清零”。'],
-        ['不养了', '在浏览器的扩展管理页移除 Pawge。宠物的记忆会一起删掉，想留就先导出。'],
+        ['换电脑', '在“记忆”里点“导出”，宠物的记忆会存成一个文件。把它拷到新电脑上，再点“导入”，宠物就还记得你。一次只能带一只，有几只就要导几次。'],
+        ['想重新养', '在“记忆”里点“清零”，它就会忘掉以前的事，跟你从头开始。'],
+        ['不养了', '在浏览器的扩展管理页里移除 Pawge 就行。宠物的记忆也会一起删掉，想留着的话，记得先导出。'],
       ]],
     ]
   : [
       ['Too much going on', [
-        ['It’s covering the text', 'Hold the pet and drag it aside.'],
-        ['Too many tricks', 'Under “Settings”, set “Liveliness” to “Rare” or “Off”. With “Off” it still takes a few steps, but does no tricks by itself.'],
-        ['You want it to sleep', 'Choose “Sleep”.'],
-        ['You want it out of sight', 'Choose “Hide for now”. Every pet on the page hides. Reload the page to bring them back. If they don’t come, call them again.'],
-        ['You don’t want pets on some site', 'Go to that site, click the Pawge icon in the toolbar and pick “Always off” under “This site”.'],
+        ['It’s covering the text', 'Just hold the pet and drag it out of the way.'],
+        ['Too many tricks', 'Go to “Settings” and set “Liveliness” to “Rare”, or to “Off” if that’s still too much. With “Off” it still walks around a little, but it won’t do tricks on its own.'],
+        ['You want it to sleep', 'Choose “Sleep” in the menu and it’ll settle down.'],
+        ['You want it out of sight', 'Choose “Hide for now” and every pet on the page will hide. To get them back, reload the page, and if they still don’t show up, call them again.'],
+        ['You don’t want pets on a certain site', 'Go to that site, click the Pawge icon in the toolbar and pick “Always off” under “This site”.'],
       ]],
       ['Missing or silent', [
-        ['The pet is gone', 'A pet stays only on the page you called it to. If you reload or go to another page, call it again. To have it follow you, click the Pawge icon in the toolbar and turn on “Show up on every site”.'],
-        ['It’s missing from some tabs', 'A pet is in one tab at a time. With “Show up on every site” on, it follows when you switch tabs. Otherwise, call it to that page.'],
+        ['The pet is gone', 'A pet stays on the page you called it to, so you’ll need to call it again when you reload or go somewhere else. If you’d rather have it follow you, click the Pawge icon in the toolbar and turn on “Show up on every site”.'],
+        ['It’s missing from some tabs', 'A pet can only be in one tab at a time. With “Show up on every site” on, your pet follows you when you switch tabs. With it off, you can call your pet to the tab you’re on.'],
         ...lost,
-        ['There’s no sound', 'Pets are muted by default. Turn off “Mute” under “Settings”.'],
-        ['It’s always dozing', 'In the evening that’s normal, and a click wakes it. If it dozes in the daytime too, your computer or phone is probably set to reduce motion. To see a trick, pick one under “Skills” in the menu.'],
+        ['There’s no sound', 'Pets start out muted. If you want to hear them, turn off “Mute” under “Settings”.'],
+        ['It’s always dozing', 'Pets get sleepy in the evening, and a click wakes them up. If yours dozes in the daytime too, your computer or phone is probably set to reduce motion. You can still see a trick by picking one under “Skills” in the menu.'],
       ]],
       ['Moving or leaving', [
-        ['You have a new computer', 'Under “Memory”, choose “Export” to save a file. Copy it to the new computer and choose “Import” there. One pet at a time.'],
-        ['You want to start over', 'Choose “Reset” under “Memory”.'],
-        ['You’re done with pets', 'Remove Pawge on your browser’s extensions page. The pets’ memory goes with it, so export first if you want to keep it.'],
+        ['You have a new computer', 'Choose “Export” under “Memory” to save a file, copy that file to the new computer, and choose “Import” there. Your pet will still remember you. You can only move one pet at a time, so if you have more than one, do this for each.'],
+        ['You want to start over', 'Choose “Reset” under “Memory”. Your pet forgets everything and gets to know you all over again.'],
+        ['You’re done with pets', 'You can remove Pawge on your browser’s extensions page. That also deletes what your pets remember, so export it first if you want to keep it.'],
       ]],
     ];
 ---
@@ -89,7 +89,7 @@ const help: ReadonlyArray<readonly [title: string, answers: readonly Answer[]]> 
         {sheet === 0 && (
           <div class="cell title" data-pawge-avoid>
             <h2 class="h2" id="care-title">{zh ? '怎么养' : 'Pet care'}</h2>
-            <p>{zh ? <>拿这一页上的宠物试试。<span class="phrase needs-js">每做成一个，就盖一个章。</span></> : <>Try these on the pets here. <span class="needs-js">You get a stamp for each one.</span></>}</p>
+            <p>{zh ? <>下面这些动作都可以拿这一页上的宠物试试<span class="needs-js">，每做成一个，就会盖一个章</span>。</> : <>Try these on the pets here<span class="needs-js">, and you’ll get a stamp for each one</span>.</>}</p>
           </div>
         )}
         {some.map((what) => (
@@ -110,7 +110,7 @@ const help: ReadonlyArray<readonly [title: string, answers: readonly Answer[]]> 
   </div>
   <div class="sheet faq" data-reveal>
     <h3 class="faq-title">{zh ? '常见问题' : 'Common questions'}</h3>
-    <p class="faq-lead">{zh ? <>右键点宠物（手机上长按）打开菜单，下面说的选项大多在里面。<span class="by-mouse needs-js">在这个网站上也可以按 Alt+M，Mac 上按 Option+M。</span></> : <>Most of what you need is in the pet’s menu. Right-click a pet to open it, or press and hold on a phone. <span class="by-mouse needs-js">On this site, Alt+M opens it too (Option+M on a Mac).</span></>}</p>
+    <p class="faq-lead">{zh ? <>下面说的选项，大多在宠物的菜单里，右键点宠物（手机上是长按）就能打开。<span class="by-mouse needs-js">在这个官网上，按 Alt+M 也能打开，Mac 上是 Option+M。</span></> : <>Most of what you need is in the pet’s menu, which opens when you right-click a pet, or press and hold it on a phone. <span class="by-mouse needs-js">On this site you can also press Alt+M (Option+M on a Mac).</span></>}</p>
     {help.map(([title, answers]) => (
       <div class="faq-group">
         <h4>{title}</h4>
@@ -118,5 +118,5 @@ const help: ReadonlyArray<readonly [title: string, answers: readonly Answer[]]> 
       </div>
     ))}
   </div>
-  <p class="fine">{PETS.map((p) => p.credit && `${p.credit[lang]}${zh ? '' : ' '}`)}{zh ? <>想自己做一只宠物？<a href={guideUrl(lang)}>GitHub 上有教程</a></> : <>Want to make your own pet? <a href={guideUrl(lang)}>The guide is on GitHub</a></>}</p>
+  <p class="fine">{PETS.map((p) => p.credit && `${p.credit[lang]}${zh ? '' : ' '}`)}{zh ? <>如果你想自己做一只宠物，<a href={guideUrl(lang)}>GitHub 上有教程</a>。</> : <>If you’d like to make a pet of your own, there’s <a href={guideUrl(lang)}>a guide on GitHub</a>.</>}</p>
 </section>

@@ -4,8 +4,8 @@
  */
 
 const WORDS = {
-  zh: { copy: '复制', done: '已复制', code: '代码', failed: '没复制上，已经替你选中，按 Ctrl+C（Mac 上按 Command+C）。', failedByTouch: '没复制上，已经替你选中。长按选中的字，再点“复制”或“拷贝”。' },
-  en: { copy: 'Copy', done: 'Copied', code: 'code', failed: 'That didn’t work. The code is selected: press Ctrl+C (Command+C on a Mac).', failedByTouch: 'That didn’t work. The code is selected: press and hold it, then tap Copy.' },
+  zh: { copy: '复制', done: '已复制', code: '代码', failed: '没能复制成功，不过已经替你选中了，按 Ctrl+C 就行（Mac 上是 Command+C）。', failedByTouch: '没能复制成功，不过已经替你选中了，长按选中的字，再点“复制”或“拷贝”就行。' },
+  en: { copy: 'Copy', done: 'Copied', code: 'code', failed: 'That didn’t work, but the code is selected for you, so just press Ctrl+C (or Command+C on a Mac).', failedByTouch: 'That didn’t work, but the code is selected for you, so press and hold it and tap Copy.' },
 } as const;
 /** The button says so for this long */
 const DONE_MS = 2000;

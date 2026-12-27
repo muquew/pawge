@@ -1,6 +1,6 @@
 ## Script tag attributes {#script-tag-attributes}
 
-On the `<script>` tag each name starts with `data-`; on a `<pawge-companion>` element, write it without. Invalid values fall back to the defaults, and unknown pet names are ignored.
+On the `<script>` tag, each name starts with `data-`. On a `<pawge-companion>` element, leave that prefix off. Invalid values fall back to the defaults, and unknown pet names are ignored.
 
 | Attribute | Purpose |
 | --- | --- |
@@ -24,9 +24,9 @@ Once mounted, `window.Pawge.instance` gives you the instance, and `window.Pawge.
 
 ## Framework components and the Web Component {#framework-components-and-the-web-component}
 
-All framework components and `<pawge-companion>` elements on a page share one instance: the first one’s options win, and it unmounts when the last one leaves. The components render no DOM of their own.
+All framework components and `<pawge-companion>` elements on a page share one instance. That instance takes its options from the first component or element, and unmounts when the last of them is removed. The components render no DOM of their own.
 
-In React, get the instance with `usePawge` or `onReady`; there is only ever one stage, `StrictMode` included:
+In React, there is only ever one stage, even in `StrictMode`. You can get the instance with `usePawge` or `onReady`:
 
 ```tsx
 import { PawgeCompanion, usePawge } from '@pawge/sdk/react';
@@ -36,7 +36,7 @@ const pawge = usePawge({ pets: 'bookmark' });
 <PawgeCompanion pets="bookmark" onReady={(p) => p.on('skill', (e) => console.log(e.skillId, e.stage))} />
 ```
 
-Vue emits `@ready`; in Svelte pass `onReady`. Without a framework, use the element:
+In Vue, listen for `@ready`, and in Svelte, pass `onReady`. If you don’t use a framework, you can use the element instead:
 
 ```ts
 import { definePawgeCompanion } from '@pawge/sdk/element';
@@ -49,11 +49,11 @@ The element dispatches `pawge-ready` and `pawge-unknown-pets` events, and `eleme
 
 ## Server-side rendering {#server-side-rendering}
 
-No package touches `window` or `document` at module top level, so every import is safe in Node and edge runtimes. Only `mount()` uses browser APIs, and the framework components call it only when mounting on the client; server-rendered output is empty.
+Nothing in the package touches `window` or `document` at module top level, so every import is safe in Node and edge runtimes. Only `mount()` uses browser APIs, and the framework components call it only when mounting on the client, so server-rendered output is empty.
 
 ## Where memory is kept {#where-memory-is-kept}
 
-Each pet keeps one versioned numeric summary, under keys starting `pawge:v1:`, in the visitor’s own browser: IndexedDB first, then `localStorage`, and memory only if neither is available. Each site has its own; sites sharing an origin can separate theirs with `storageNamespace`.
+Each pet keeps one versioned numeric summary in the visitor’s own browser, under keys starting with `pawge:v1:`. It’s saved in IndexedDB or, failing that, in `localStorage`. If neither is available, it’s gone as soon as the page is reloaded or closed. Each site keeps its own copy, and sites that share an origin can keep theirs apart with `storageNamespace`.
 
 ```ts
 const json = await pawge.exportMemory('bookmark'); // readable JSON text
@@ -61,7 +61,7 @@ await pawge.importMemory('bookmark', json);         // false when validation fai
 await pawge.clearMemory();                          // no id clears every pet
 ```
 
-When a visitor brings the Pawge extension along, the pets on your site come first and the extension steps aside. To keep the extension’s pets off your site too, add `<meta name="pawge" content="off">`.
+If a visitor has the Pawge extension, the pets on your site come first and the extension steps aside. To keep the extension’s pets off your site too, add `<meta name="pawge" content="off">`.
 
 ## CSP and Trusted Types {#csp-and-trusted-types}
 
@@ -75,4 +75,4 @@ object-src 'none'; base-uri 'none'; form-action 'none';
 require-trusted-types-for 'script'; trusted-types 'none'
 ```
 
-If you ever see a CSP violation in your developer tools on this site, that is a bug; please report it on [GitHub](https://github.com/muquew/pawge/issues).
+If you ever see a CSP violation in your developer tools on this site, that’s a bug, and we’d like to hear about it on [GitHub](https://github.com/muquew/pawge/issues).

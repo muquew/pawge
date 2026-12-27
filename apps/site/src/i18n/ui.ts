@@ -31,11 +31,11 @@ const UI = {
     'moved.create': '自己做一只',
     'moved.changelog': '更新日志',
     'pets.pick': '看哪一只',
-    'pets.take.touch': '想养？到电脑上装',
+    'pets.take.touch': '想养的话，请用电脑装',
     'pets.back': '上一张',
     'pets.next': '下一张',
     'pets.more': '看下一只',
-    'pets.noscript': '打开 JavaScript 才能看到宠物，别的内容不受影响。',
+    'pets.noscript': '要打开 JavaScript 才能看到宠物，不过别的内容都能照常看。',
   },
   en: {
     'site.tagline': 'Keep a pet in your browser',
@@ -57,7 +57,7 @@ const UI = {
     'pets.back': 'Previous notice',
     'pets.next': 'Next notice',
     'pets.more': 'Next pet',
-    'pets.noscript': 'Turn on JavaScript to see the pets. Everything else works without it.',
+    'pets.noscript': 'You need JavaScript to see the pets, but you can read everything else without it.',
   },
 } as const;
 

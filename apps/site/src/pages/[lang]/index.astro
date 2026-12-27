@@ -14,9 +14,9 @@ export function getStaticPaths() {
 const lang = Astro.params.lang as Lang;
 const zh = lang === 'zh';
 const lead = zh
-  ? ['Pawge 是个浏览器扩展（插件）。', '装好以后，就能把小宠物', '叫到你正在看的网页上。']
+  ? ['Pawge 是个浏览器扩展（插件），', '装好以后，你上网的时候', '就可以叫一只小宠物来陪你。']
   : ['Pawge is a browser extension that puts a small pet on the page you’re reading.'];
-const about = zh ? 'Pawge 是个免费、开源的浏览器扩展（插件）。装好以后，就能把小宠物叫到你正在看的网页上。' : 'Pawge is a free, open-source browser extension that puts a small pet on the page you’re reading.';
+const about = zh ? 'Pawge 是个免费、开源的浏览器扩展（插件），装好以后，你上网的时候就可以叫一只小宠物来陪你。' : 'Pawge is a free, open-source browser extension that puts a small pet on the page you’re reading.';
 ---
 <Base lang={lang} path="" title={t(lang, 'site.tagline')} description={about} bodyClass="home">
   <div class="wash" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -25,7 +25,9 @@ const about = zh ? 'Pawge 是个免费、开源的浏览器扩展（插件）。
     <div class="hero-copy">
       <p class="lead">{lead.map((line) => <><span class="phrase">{line}</span>{zh ? '' : ' '}</>)}</p>
       <a class="btn primary" href={href(lang, 'install/')}>{t(lang, 'cta.take')}</a>
-      <small>{zh ? '免费，开源。只能在电脑上装。' : 'Free and open source. Not for phones or tablets.'}</small>
+      {/* 手机装不了，只说给用手机的人听，顺便说怎么办 */}
+      <small class="by-mouse">{zh ? 'Pawge 是免费的，代码也都公开在 GitHub 上。' : 'It’s free, and all the code is public on GitHub.'}</small>
+      <small class="by-touch">{zh ? 'Pawge 是免费的，不过手机和平板上装不了。想养的话，请用电脑打开这个网站。' : 'It’s free, but you can’t install it on a phone or tablet, so open this site on a computer when you want a pet.'}</small>
       <noscript><p class="no-pets">{t(lang, 'pets.noscript')}</p></noscript>
     </div>
   </div>
@@ -33,9 +35,9 @@ const about = zh ? 'Pawge 是个免费、开源的浏览器扩展（插件）。
   <div class="window page" data-pawge-perch="preferred">
     <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="page-body">
-      <p class="page-hint">{zh ? <><b>这一页上的宠物现在就能玩。</b>点一下，拖一拖，或者<span class="by-mouse">右键</span><span class="by-touch">长按</span>打开菜单。</> : <><b>Try the pets on this page.</b> <span class="by-mouse">Click one, drag it, or right-click it to open its menu.</span><span class="by-touch">Tap one, drag it, or press and hold it to open its menu.</span></>} <a class="text-link" href={href(lang, 'pets/')}>{zh ? '看看有哪些宠物' : 'See all the pets'}</a></p>
+      <p class="page-hint">{zh ? <><b>这一页上就有宠物，不用装也能跟它玩。</b>点一点、拖一拖都行，<span class="by-mouse">右键点它</span><span class="by-touch">长按它</span>还能打开菜单。</> : <><b>You can play with these pets now.</b> <span class="by-mouse">Click one, drag it, or right-click it for its menu.</span><span class="by-touch">Tap one, drag it, or press and hold it for its menu.</span></>} <a class="text-link" href={href(lang, 'pets/')}>{zh ? '看看有哪些宠物' : 'See all the pets'}</a></p>
       <section class="moments" aria-labelledby="moments-title">
-        <h2 class="h2" id="moments-title">{zh ? <><span class="phrase">宠物会睡觉，</span><span class="phrase">还会避嫌。</span></> : <><span class="phrase">Two things</span> <span class="phrase">all pets do</span></>}</h2>
+        <h2 class="h2" id="moments-title">{zh ? <><span class="phrase">宠物会睡觉，</span><span class="phrase">还会捂眼睛。</span></> : <><span class="phrase">Pets sleep</span> <span class="phrase">and cover</span> <span class="phrase">their eyes.</span></>}</h2>
         {MOMENTS.map((m) => (
           <figure class="moment" data-reveal>
             <div class="shot" data-film data-pawge-avoid><img src={`/images/moments/${m.id}-${lang}.webp`} width="480" height="300" loading="lazy" alt={m.alt[lang]} /></div>

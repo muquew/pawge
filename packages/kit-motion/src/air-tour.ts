@@ -42,7 +42,7 @@ const TOP_ROOM = 0.95;
 const CRUISE_OVER = [1.5, 1.05] as const;
 /** 至少高这么多（× 身高），不然没有往下滑的余地 */
 const CRUISE_OVER_MIN = 0.75;
-/** 水平圈看上去有多扁 */
+/** 水平圈看上去有多扁；目标台面上面空得不多时压得更扁，照样兜得开 */
 const FLATNESS = 0.16;
 const RADIUS_MIN = 1.2;
 const RADIUS_MAX = 5;
@@ -68,6 +68,7 @@ interface Route {
   readonly joinY: number;
   readonly leaveY: number;
   readonly rx: number;
+  readonly ry: number;
   readonly v: number;
   readonly climbSec: number;
   readonly loopSec: number;
@@ -113,15 +114,17 @@ function route(
   // 半圈收尾时已经掉了头，落点在身后那一边
   const back = c.turns % 1 !== 0;
   const ahead = c.dir * (o.goalX - o.x);
+  /** 台面上面这么高的地方够兜圈用 */
+  const headroom = o.goalY - CRUISE_OVER_MIN * h - c.roof;
+  if (headroom < 0) return null;
   let rx = 2.4 * h;
   let v = o.speed;
   let out: Route | null = null;
   // 半径、速度、落差互相牵着：来回几遍就稳了
   for (let i = 0; i < 4; i++) {
-    const ry = rx * FLATNESS;
+    const ry = Math.min(rx * FLATNESS, headroom / 2);
     const over = Math.max(c.loop ? 2 * LOOP_RADIUS * h : 0, 2 * ry);
     const leaveY = Math.max(o.goalY - c.cruise * h, c.roof + 2 * ry);
-    if (leaveY > o.goalY - CRUISE_OVER_MIN * h) return null;
     const joinY = Math.max(Math.min(o.y - 0.8 * c.cruise * h, leaveY), c.roof + over);
     if (joinY > leaveY + 1) return null;
     const fall = o.goalY - leaveY + (back ? 2 * ry : 0);
@@ -138,13 +141,13 @@ function route(
     const spare = o.sec - climbSec - loopSec - glide / v;
     rx = clamp((spare * v) / (TAU * c.turns), RADIUS_MIN * h, room);
     v = Math.min(o.speed, TURN_MAX * rx);
-    out = { dir: c.dir, turns: c.turns, loop: c.loop, cx, joinY, leaveY, rx, v, climbSec, loopSec, turnSec: (TAU * c.turns * rx) / v, glideSec: glide / v };
+    out = { dir: c.dir, turns: c.turns, loop: c.loop, cx, joinY, leaveY, rx, ry: Math.min(rx * FLATNESS, ry), v, climbSec, loopSec, turnSec: (TAU * c.turns * rx) / v, glideSec: glide / v };
   }
   return out;
 }
 
 function fly(o: AirTourSpec, r: Route): AirTour {
-  const ry = r.rx * FLATNESS;
+  const { ry } = r;
   const rl = LOOP_RADIUS * o.h;
   const start = { vx: 0.8 * r.dir * r.v, vy: -r.v * clamp((o.y - r.joinY) / Math.max(1, Math.abs(r.cx - o.x)), 0.25, 0.75) };
   const home: -1 | 1 = r.turns % 1 === 0 ? r.dir : r.dir === 1 ? -1 : 1;

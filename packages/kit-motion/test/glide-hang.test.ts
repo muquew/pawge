@@ -93,7 +93,9 @@ describe('MotionLocomotion：滑翔（glideTo）', () => {
   it('给了 airSec 就先在空中兜一圈：待得差不多久，不出画面，走走停停也没有，最后落在目标上', () => {
     const wide = [a, b, c].map((p) => ({ ...p, rect: { ...p.rect, y: p.rect.y + 150 } }));
     const lower = [platform('a', { x: 100, y: 450, width: 200, height: 40 }), platform('c', { x: 900, y: 610, width: 200, height: 40 })];
-    for (const [from, to, cards] of [['a', 'c', wide], ['c', 'a', wide], ['b', 'c', wide], ['a', 'b', wide], ['c', 'a', lower]] as const) {
+    // 目标离窗口顶不到两个身高：圈压扁了照样兜
+    const high = [platform('a', { x: 100, y: 450, width: 200, height: 40 }), platform('c', { x: 900, y: 140, width: 200, height: 40 })];
+    for (const [from, to, cards] of [['a', 'c', wide], ['c', 'a', wide], ['b', 'c', wide], ['a', 'b', wide], ['c', 'a', lower], ['a', 'c', high]] as const) {
       const snap = createSnapshot({ platforms: [ground, ...cards], walls: [] });
       const { frames, ok, sec } = tour(() => snap, from, to, 6);
       const air = flying(frames);

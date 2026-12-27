@@ -22,7 +22,7 @@
 Pawge puts a small pet on any web page. It strolls along the tops of your cards, hops on your buttons, takes naps, and now and then plays with what it finds: it stamps a paragraph you finished, dog-ears a card, tugs a button. **It never rewrites your content.** When it leaves, the page is exactly as it was.
 
 <p align="center">
-  <img alt="A 30-second film made with code. On an ordinary article the pixel chameleon turns yellow on a yellow card, the bookmark sprite folds itself into a paper plane and glides across to a card, the chameleon tugs a button with its tongue, the bookmark stamps a paragraph and dog-ears a card, and the chameleon hides in the yellow again. The pets leave with zero changes on the page, and the yellow spreads to fill the screen." src=".github/assets/film-en.webp" width="800">
+  <img alt="A 40-second film made with code. On an ordinary article the pixel chameleon turns yellow on a yellow card and tugs a button with its tongue; the bookmark sprite stamps a paragraph, folds itself into a paper plane, flies a round over the headline, lands on a card and dog-ears it; and the chameleon hides in the yellow again. The pets leave with zero changes on the page, and the yellow spreads to fill the screen." src=".github/assets/film-en.webp" width="800">
 </p>
 
 ## Add it to your page
@@ -39,7 +39,7 @@ That is the whole install. For npm, React, Vue, Svelte or a Web Component, see [
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img alt="The bookmark sprite stands under the headline of an article; a vermilion stamp with a tick has just landed at the end of the paragraph it read." src=".github/assets/still-en-stamp.webp"><br>
+      <img alt="The bookmark sprite stands under the headline of an article; a red stamp saying “READ” has just landed at the end of the paragraph under its feet." src=".github/assets/still-en-stamp.webp"><br>
       <b>Bookmark sprite</b> · <code>bookmark</code><br>
       A paper sprite raised between the pages of a book. Quiet, earnest, fond of tidying, and now and then a little proud of itself.<br>
       <sub>Read Stamp · Dog-ear · Highlighter · Magnifier · Paper Plane · Page Turn · <a href="pets/bookmark/design">Design sheets</a></sub>

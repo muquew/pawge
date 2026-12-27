@@ -34,6 +34,8 @@ const CHAMELEON_POSES = ['idle', 'walk', 'run', 'jump', 'climb', 'x-tailHang', '
 const EXPRESSIONS = ['neutral', 'happy', 'joy', 'curious', 'focused', 'surprised', 'shy', 'sleepy', 'annoyed', 'sad', 'dizzy', 'love'];
 
 /** 动作要停在有表演的那一刻 */
+/** 书签精灵爬到这一刻，前面那只手不挡嘴 */
+const BOOKMARK_POSE_T = /** @type {Record<string, number>} */ ({ climb: 0.5 });
 const POSE_T = /** @type {Record<string, number>} */ ({ walk: 0.35, run: 0.2, jump: 0.12, fall: 0.2, wave: 0.7, cheer: 0.775, read: 1.2, sit: 1.5, sleep: 1.5, climb: 0.816, hang: 3.0, dragged: 0.6, 'x-adjustClip': 0.9, 'x-lead': 0.8, 'x-tug': 0.34, 'x-pageTurn': 0.8, 'x-yawn': 0.5, 'x-sleepInCard': 1.5, 'x-curlSleep': 1.5, 'x-wake': 0.55, 'x-plane': 0.6, 'x-flip': 0.55, 'x-tongueShot': 0.7, 'x-camoFreeze': 0.42, 'x-eyeSwivel': 0.3, 'x-tailHang': 0.8, stomp: 0.2, coverEyes: 1.2 });
 /**
  * 需要场景件才读得懂的姿态（按宠物分）：插在卡片里的那张卡片、尾巴勾住的卡片下沿、扒着往上爬的那面墙、伪装时脚下那块荧光黄。
@@ -146,7 +148,7 @@ const PETS = [
         note: '走路时侧过身，两条腿一前一后踩着地走；整张纸会弯，腰间那道折痕弯得最多，掉下来像纸片一样左右摇着飘。困了先捂嘴打个哈欠，再插进卡片上沿睡；附近没有卡片就坐在地上，上半截一点点歪下去睡着。醒来从卡片里弹出来伸个懒腰。去远处时折成纸飞机滑过去，网站换页时翻个跟头。丝带是一根会甩动的物理链；深色页面上整只加一圈浅色描边，像一张贴纸。',
         cell: 170,
         columns: 6,
-        cells: BOOKMARK_POSES.map((p) => cell('bookmark', 'vector', 150, { turn: 0.5, pose: p, t: POSE_T[p] ?? 0.6, expression: poseFace(p) }, p)),
+        cells: BOOKMARK_POSES.map((p) => cell('bookmark', 'vector', 150, { turn: 0.5, pose: p, t: BOOKMARK_POSE_T[p] ?? POSE_T[p] ?? 0.6, expression: poseFace(p) }, p)),
       },
     ],
   },

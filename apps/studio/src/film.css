@@ -20,13 +20,13 @@ body { background: #ffffff; color: var(--ink); font: 400 21px/1.7 var(--text); -
 .film-url { margin: 0 0 0 28px; width: 40%; height: 34px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px var(--rule); font: 500 16px/34px "Bricolage Grotesque", sans-serif; text-align: center; color: var(--ink-3); }
 .film-page { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr); gap: 0 112px; padding: 150px 160px 0; }
 .film-kicker { margin: 0; font: 600 18px/1.4 var(--text); letter-spacing: 0.01em; color: var(--ink-3); }
-#film-title { margin: 16px 0 204px; font: 700 100px/124px var(--display); letter-spacing: -0.022em; font-variation-settings: "opsz" 96; }
-:root:lang(zh-CN) #film-title { margin-bottom: 192px; font-weight: 400; font-size: 100px; line-height: 132px; letter-spacing: 0; }
+#film-title { margin: 16px 0 244px; font: 700 100px/124px var(--display); letter-spacing: -0.022em; font-variation-settings: "opsz" 96; }
+:root:lang(zh-CN) #film-title { margin-bottom: 232px; font-weight: 400; font-size: 100px; line-height: 132px; letter-spacing: 0; }
 /* 导语带框：没有边框的字，宠物不拿它当台面（感知规则），书签精灵就没处站。右边空出一枚印章的地方；
    框的右边不能超过 880，不然右栏的近景左沿会带进来半截框。
    引文上面不画横线：那也是一块台面，盖章时它会先跳下去再爬回来 */
 #film-lead { width: fit-content; margin: 0; max-width: 720px; padding: 18px 84px 18px 24px; border-radius: 14px; box-shadow: 0 0 0 1.5px var(--ink); font-size: 24px; line-height: 1.75; color: var(--ink-2); word-break: keep-all; text-wrap: pretty; }
-#film-quote { margin: 76px 0 0; padding: 0; }
+#film-quote { margin: 36px 0 0; padding: 0; }
 #film-quote p { margin: 0; font: 650 34px/1.35 var(--display); letter-spacing: -0.01em; }
 :root:lang(zh-CN) #film-quote p { font-weight: 400; font-size: 40px; }
 .film-side { display: grid; align-content: start; gap: 120px; padding-top: 40px; }

@@ -187,6 +187,11 @@ export abstract class PuppetBase implements PuppetAdapter {
     return { x: 0, y: -this.character.heightPx * 0.72 };
   }
 
+  /** 头顶画到多高（局部坐标，向上为负）：帽子、回形针这类伸出碰撞框的东西，气泡要让开。默认就是碰撞框上沿 */
+  protected crownLocal(): number {
+    return this.localBox().top;
+  }
+
   /** 后端声明的物理链 */
   protected chainSlots(): ReadonlyArray<ChainSlot> {
     return [];
@@ -343,7 +348,7 @@ export abstract class PuppetBase implements PuppetAdapter {
     const b = this.getBounds();
     if (!b) return null;
     const h = this.headLocal();
-    return { x: applyX(this.#upright, h.x, h.y), y: b.y };
+    return { x: applyX(this.#upright, h.x, h.y), y: Math.min(b.y, applyY(this.#upright, h.x, this.crownLocal())) };
   }
 
   getPaintBounds(): Rect2D | null {

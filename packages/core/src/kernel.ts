@@ -77,6 +77,11 @@ const ECHO_MS = 60_000;
 const CHATTER_GAP_MS = 25_000;
 /** 访客刚碰过它、点过它的菜单（或站长刚叫过它）这么久以内，它的回话不算闲话，照说 */
 const ADDRESSED_MS = 12_000;
+/** 约定台词键（蓝图 2.5.3）：初次见面的招呼，与招呼之后的操作提示。宠物词典里都有的，由它自己先问好、再教人怎么点它 */
+const HELLO_LINE = 'line.hello.first';
+const OWN_HINT_LINES: ReadonlySet<string> = new Set(['line.hint.first', 'line.hint.firstTouch']);
+/** 等它自己开口最多等这么久；它一直没说（早就见过面、访客一直在打字），就由内核来提示 */
+const OWN_INTRO_MS = 20_000;
 
 /**
  * 头顶一带挤满了字：一个 w 宽的气泡（尾巴还够得着锚点、不出视口）左右怎么挪都会压到 keepOff 里的字。
@@ -1314,6 +1319,10 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     return this.#frameNow;
   }
 
+  wallNow(): number {
+    return Date.now();
+  }
+
   localHour(): number {
     if (this.#config.localHour) return this.#config.localHour();
     const d = new Date();
@@ -1338,15 +1347,18 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     return this.#i18n.locale;
   }
 
-  showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number, optional = false, prompted = false, counts = true): void {
+  showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number, optional = false, prompted = false, counts = true, key?: string): void {
     const rt = this.#rt;
     if (!rt || !this.#visible) return;
     // 身子在画外：可省的不说，不然窗口边上冒出半截没有主人的气泡。访客正挑地方，也先不插嘴
     if (optional && (this.#outOfSight(slot) || this.#pick !== null)) return;
-    if (optional && !prompted && this.#frameNow - slot.addressedAt > ADDRESSED_MS) {
+    // 宠物自己说的操作提示：就是这一页的那一次，接着招呼说，不用再隔一会儿；已经教过（或菜单都打开过了）就不说
+    const ownHint = optional && key !== undefined && OWN_HINT_LINES.has(key);
+    if (ownHint && this.#hintShown) return;
+    if (optional && !prompted && !ownHint && this.#frameNow - slot.addressedAt > ADDRESSED_MS) {
       if (this.#frameNow - this.#lastChatterAt < CHATTER_GAP_MS) return;
-      // 头一句留给操作提示：它马上要说了，别先冒一句闲话又被提示顶掉
-      if (slot.hintPending && !this.#hintShown) return;
+      // 头一句留给招呼和操作提示：它马上要说了，别先冒一句闲话又被提示顶掉
+      if (slot.hintPending && !this.#hintShown && key !== HELLO_LINE) return;
     }
     if (optional && text !== '') {
       // 两只宠物的词典里有同一句（操作提示）：一只刚说过，另一只不跟着再说一遍
@@ -1354,6 +1366,13 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       this.#lastSaid = { slotId: slot.id, text, at: this.#frameNow };
     }
     if (optional && counts) this.#lastChatterAt = this.#frameNow;
+    if (ownHint) {
+      this.#hintShown = true;
+      if (slot.hintPending) {
+        slot.hintPending = false;
+        this.#saveOnboarding(slot);
+      }
+    }
     slot.bubbleAnchor = { x, y };
     slot.bubbleOffset = { x: x - slot.state.x, y: y - slot.state.y };
     slot.bubbleLift = 0;
@@ -1517,6 +1536,11 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       this.#saveOnboarding(slot);
       return;
     }
+    // 会自己打招呼的：先让它问好、它自己接着教，不一落地就弹一条说明书
+    if (this.#introducesItself(slot)) {
+      slot.introSince ??= this.#frameNow;
+      if (this.#frameNow - slot.introSince < OWN_INTRO_MS) return;
+    }
     const b = slot.bounds;
     const x = b ? b.x + b.width / 2 : slot.state.x;
     const y = b ? b.y : slot.state.y;
@@ -1532,6 +1556,12 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     this.#hintShown = true;
     // 说的时候不压字；之后跟着宠物走到字上就收起（不再挪来挪去地压着正文）
     this.showBubble(slot, x, y, text, undefined, narrow ? HINT_BUBBLE_NARROW_MS : HINT_BUBBLE_MS, true, true);
+  }
+
+  #introducesItself(slot: Slot): boolean {
+    const meta = slot.meta;
+    const has = (key: string): boolean => Object.hasOwn(meta?.locales?.[meta.defaultLocale] ?? {}, key);
+    return has(HELLO_LINE) && [...OWN_HINT_LINES].some(has);
   }
 
   // ———————————————————— 菜单与技能盘（蓝图 3.2、5.8） ————————————————————

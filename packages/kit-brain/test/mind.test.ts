@@ -69,7 +69,9 @@ describe('LifeMind：交互响应表与 P2 手势反馈', () => {
     m.onInteraction({ type: 'pet', intensity: 1, x: 0, y: 0 }, LOCO);
     const purr = run(m, 0.5, night);
     expect(purr.some((r) => r.sound === 'purr')).toBe(true);
-    expect(purr.every((r) => r.expression === 'sleepy')).toBe(true);
+    // 闭着眼笑一笑，不睁眼；手离开就接着睡
+    expect(purr.every((r) => r.reacting === true && r.expression === 'love' && r.decision === null)).toBe(true);
+    expect(run(m, 2, night).at(-1)?.expression).toBe('sleepy');
     m.onInteraction({ type: 'doubleTap', x: 0, y: 0 }, LOCO);
     const woke = run(m, 100, night);
     expect(says(woke)).toContain('line.wake');

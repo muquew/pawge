@@ -41,11 +41,11 @@ const STYLE = `
   .card { position: absolute; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 14px; }
   .read { left: 312px; width: 376px; top: 330px; height: 200px; padding: 22px 28px; text-wrap: balance; background: #ffe14a; color: #2f2a24; }
   .read strong { display: block; margin-bottom: 6px; color: var(--ink); font-size: 19px; line-height: 1.4; }
-  .sign { left: 360px; width: 280px; top: 290px; padding: 14px 22px 16px; }
+  .sign { left: 360px; width: 280px; top: 290px; padding: 12px 22px 13px; }
   .sign label { display: block; font-size: 13px; color: var(--ink-3); }
-  .sign input { display: block; width: 100%; height: 38px; margin-top: 6px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 9px; background: transparent; color: var(--ink); font: inherit; }
+  .sign input { display: block; width: 100%; height: 34px; margin-top: 6px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 9px; background: transparent; color: var(--ink); font: inherit; }
   .sign input:focus { outline: 2px solid #2a5bff; outline-offset: 1px; }
-  .sign button { display: block; width: 100%; height: 38px; margin-top: 12px; border: 2px solid var(--ink); border-radius: 9px; background: transparent; color: var(--ink); font: 600 14px/1 "Inter", "Noto Sans SC", sans-serif; }
+  .sign button { display: block; width: 100%; height: 34px; margin-top: 9px; border: 2px solid var(--ink); border-radius: 9px; background: transparent; color: var(--ink); font: 600 14px/1 "Inter", "Noto Sans SC", sans-serif; }
   .hand { position: fixed; z-index: 2147483647; left: 0; top: 0; width: 26px; height: 38px; fill: #fff; stroke: #16130f; stroke-width: 2.5; stroke-linejoin: round; pointer-events: none; transform: translate(-60px, 0); }
 `;
 const WORDS = {
@@ -67,7 +67,7 @@ const WORDS = {
   },
 };
 /** The picture: the middle of the page, with the pet's card in it and the floor far below, out of the picture */
-const CLIPS = { wake: { x: 260, y: 160, width: 480, height: 300 }, cover: { x: 262, y: 151, width: 480, height: 300 } };
+const CLIPS = { wake: { x: 260, y: 160, width: 480, height: 300 }, cover: { x: 262, y: 135, width: 480, height: 300 } };
 /** How much of it is kept, ms before and after its line appears. Under five seconds in all: it plays by itself */
 const CUT = /** @type {const} */ ({ wake: [2600, 1500], cover: [1700, 1900] });
 const FPS = 30;
@@ -119,8 +119,12 @@ async function film(scene, lang) {
     return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
   });
   try {
-    // At night: long enough for it to be fast asleep, and the colour of what it lies on
-    await page.waitForTimeout(scene === 'wake' ? 34_000 : 14_000);
+    if (scene === 'wake') {
+      // It says hello first and is up for a while; then it goes to sleep, and slowly takes the colour of what it lies on
+      const asleep = () => /** @type {any} */ (window).Pawge?.instance?.getStatus().slots[0]?.action === 'sleep';
+      if (!(await page.waitForFunction(asleep, undefined, { timeout: 150_000, polling: 500 }).catch(() => null))) return false;
+      await page.waitForTimeout(25_000);
+    } else await page.waitForTimeout(14_000);
     /** @type {Promise<unknown>} */
     let hands = Promise.resolve();
     if (scene === 'wake') {

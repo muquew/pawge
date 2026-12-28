@@ -22,7 +22,7 @@
 Pawge puts a small pet on any web page. It strolls along the tops of your cards, hops on your buttons, takes naps, and now and then plays with what it finds: it stamps a paragraph you finished, dog-ears a card, tugs a button. **It never rewrites your content.** When it leaves, the page is exactly as it was.
 
 <p align="center">
-  <img alt="A 40-second film made with code. On an ordinary article the pixel chameleon turns yellow on a yellow card and tugs a button with its tongue; the bookmark sprite stamps a paragraph, folds itself into a paper plane, flies a round over the headline, lands on a card and dog-ears it; and the chameleon hides in the yellow again. The pets leave with zero changes on the page, and the yellow spreads to fill the screen." src=".github/assets/film-en.webp" width="800">
+  <img alt="A 47-second film made with code. On an ordinary article the pixel chameleon turns yellow on a yellow card and tugs a button with its tongue; the bookmark sprite stamps a paragraph, folds itself into a paper plane, flies a round over the headline, lands on a card and dog-ears it; and the chameleon hides in the yellow again. The pets leave with zero changes on the page, and the yellow spreads to fill the screen." src=".github/assets/film-en.webp" width="800">
 </p>
 
 ## Add it to your page

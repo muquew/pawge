@@ -83,6 +83,8 @@ export class Slot {
   bubbleWords = '';
   /** 首次引导（蓝图 5.8 第三部分）：hintPending 等宠物落地后提示一次；badge 为菜单“技能”小红点 */
   hintPending = false;
+  /** 会自己打招呼、自己教“右键点我”的宠物：从什么时候起等它开口（帧时刻）；还没开始等时为 null */
+  introSince: number | null = null;
   badge = false;
   /** 事务串行：同一槽位的装载 / 卸载依次执行 */
   queue: Promise<unknown> = Promise.resolve();
@@ -108,6 +110,7 @@ export class Slot {
     this.violating = false;
     this.requestedTier = 'active';
     this.hintPending = false;
+    this.introSince = null;
     this.badge = false;
   }
 }

@@ -110,3 +110,5 @@ export const CLIP_INNER: ReadonlyArray<Pt> = [
 export const WIRE_W = 16;
 /** Where the clip grips the card */
 export const CLIP_AT: Pt = [-50, 492];
+/** How far its top stands above that, wire and all */
+export const CLIP_TALL = 177;

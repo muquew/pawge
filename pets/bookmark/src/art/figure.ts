@@ -501,7 +501,7 @@ export function drawFigure(ctx: CanvasRenderingContext2D, f: Figure, face: FaceS
     drawLimb(ctx, f.nearLeg, b, paper);
   };
   // slipped into a card its arms are in there too, only the hands come over the edge (drawPaws)
-  const arms = f.rig.tuck < 0.5 || f.rig.nPut < 0.5;
+  const arms = f.rig.tuck < 0.98 || f.rig.nPut < 0.5;
   if (!farFront && arms) drawLimb(ctx, f.farArm, b, far);
   if (f.rig.legTop < 0.5) legs();
   if (!nearFront && arms) drawLimb(ctx, f.nearArm, b, paper);
@@ -518,17 +518,23 @@ const PAW_FINGERS: ReadonlyArray<ReadonlyArray<XY>> = [[[-10, -29], [-9, -11]], 
 /** How far the fingers hang down over that edge */
 export const PAW_OVER = 31;
 
+/** On its way into a card, in it, or on its way out: whatever is below the card's edge is behind the card */
+export function isTucked(r: { readonly tuck: number }): boolean {
+  return r.tuck > 0.02;
+}
+
 /** Slipped into a card: both hands over the card's edge, in front of it. */
 export function drawPaws(ctx: CanvasRenderingContext2D, f: Figure, b: Brush): void {
   const r = f.rig;
   const k = Math.min(r.nPut, r.fPut);
-  if (r.tuck < 0.5 || k < 0.5) return;
+  if (!isTucked(r) || k < 0.5) return;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   // they come up over the edge as it settles in
-  const up = -46 * (1 - sm((k - 0.5) * 2));
-  for (const [x, y] of [[r.nHx, r.nHy], [r.fHx, r.fHy]] as const) {
-    const put = (p: XY): XY => [x + p[0], y + up + p[1]];
+  const up = -24 * (1 - sm((k - 0.5) * 2));
+  // on the edge from the first: a hand on its way there from somewhere else would come up through the front of the card
+  for (const x of [Math.min(r.nHx, -84), Math.max(r.fHx, 100)]) {
+    const put = (p: XY): XY => [x + p[0], up + p[1]];
     drawLimb(ctx, { line: PAW.map(put), shade: null, marks: PAW_FINGERS.map((m) => m.map(put)), closed: true }, b, COLORS.paper);
   }
 }
@@ -544,7 +550,7 @@ function mixPaper(t: number, back: boolean): string {
 export function corners(f: Figure, wide: boolean): XY[] {
   const pts: XY[] = [];
   for (const [x, y] of [[-CARD_HW, CARD_H], [CARD_HW, CARD_H], [-CARD_HW, FOLD_Y], [CARD_HW, FOLD_Y], [-CARD_HW, 0], [CARD_HW, 0]] as const) pts.push(placed(f.rig, onCard(f.card, x, y)));
-  if (f.rig.tuck < 0.5) {
+  if (!isTucked(f.rig)) {
     for (const l of [f.nearLeg, f.farLeg]) for (const [i, p] of l.line.entries()) if (i % 3 === 0 || wide) pts.push(placed(f.rig, p));
   }
   if (wide) {

@@ -2,6 +2,7 @@ import type { PuppetAdapter } from '@pawge/contracts';
 import { darkThemeOutline, parseColor, toCss } from '@pawge/kit-render-2d';
 import { describePuppetConformance, frameInput, TEST_VIEWPORT, validateCapabilities } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
+import { FOLD_SEC, UNFOLD_SEC } from '../src/art/body.js';
 import { onCard, solve, type Figure } from '../src/art/figure.js';
 import { evalPose, POSE_NAMES, timing } from '../src/art/poses.js';
 import { ribbonPath } from '../src/art/ribbon.js';
@@ -50,6 +51,31 @@ describe('书签精灵角色规格（蓝图 2.4、2.5）', () => {
 });
 
 describe('书签精灵的躯体', () => {
+  it('纸飞机是一折一折折出来的：先收成一张立着的纸，对折成窄窄一条，再放平展开；落地倒着拆，全程贴着地', () => {
+    const p = create();
+    p.mount(TEST_VIEWPORT);
+    const at = (pose: string, sec: number): { width: number; height: number; below: number } => {
+      for (let i = 0; i < Math.round(sec * 60); i++) p.step(1 / 60, frameInput(pose, { vx: 0, vy: 0, facing: 1 }));
+      const b = p.getBounds();
+      if (!b) throw new Error('没有包围盒');
+      return { width: b.width, height: b.height, below: b.y + b.height - frameInput(pose).y };
+    };
+    const standing = at('idle', 1);
+    const sheet = at('x-plane', FOLD_SEC * 0.3);
+    expect(sheet.height).toBeLessThan(standing.height);
+    expect(sheet.height).toBeGreaterThan(sheet.width);
+    const dart = at('x-plane', FOLD_SEC * 0.38);
+    expect(dart.width).toBeLessThan(sheet.width * 0.7);
+    expect(dart.height).toBeGreaterThan(dart.width * 2);
+    const plane = at('x-plane', FOLD_SEC * 0.32 + 0.3);
+    expect(plane.width).toBeGreaterThan(plane.height * 1.4);
+    // 落地：翅膀先合上立起来，最后才伸出手脚
+    const shut = at('land', UNFOLD_SEC * 0.36);
+    expect(shut.height).toBeGreaterThan(shut.width * 1.5);
+    expect(at('land', UNFOLD_SEC * 0.64 + 0.3).height).toBeGreaterThan(shut.height);
+    for (const b of [sheet, dart, plane, shut]) expect(Math.abs(b.below)).toBeLessThan(3);
+  });
+
   it('纸飞机：机头朝着飞的方向，绕圈到两头时缩成窄窄一条再镜像；原地蹦一下的不缩', () => {
     const p = create();
     p.mount(TEST_VIEWPORT);
@@ -59,6 +85,8 @@ describe('书签精灵的躯体', () => {
       if (!b) throw new Error('没有包围盒');
       return b;
     };
+    // 先折好
+    fly(0, 0, 1, Math.ceil(FOLD_SEC * 60) + 1);
     const level = fly(300, 0, 1);
     expect(level.width).toBeGreaterThan(level.height);
     // 竖圈飞到正朝上的那一刻：整架立起来，不缩
@@ -71,7 +99,7 @@ describe('书签精灵的躯体', () => {
     expect(fly(-300, 0, -1).width).toBeCloseTo(level.width, 0);
     p.step(1 / 60, frameInput('idle'));
     for (let i = 0; i < 60; i++) p.step(1 / 60, frameInput('idle'));
-    expect(fly(0, -200, 1).width).toBeCloseTo(level.width, 0);
+    expect(fly(0, -200, 1, Math.ceil(FOLD_SEC * 60) + 1).width).toBeCloseTo(level.width, 0);
     p.dispose();
   });
 
@@ -99,6 +127,28 @@ describe('书签精灵的躯体', () => {
       expect(h).toBeLessThan(character.heightPx * 1.1);
       expect(Math.abs(b.y + b.height - 600)).toBeLessThan(3);
     }
+    p.dispose();
+  });
+
+  it('说话的气泡挂在回形针上面，不压着回形针；折成纸飞机时没有回形针竖着，就挂在机身上沿', () => {
+    const p = create();
+    p.mount(TEST_VIEWPORT);
+    const over = (pose: string): { head: number; box: number; paint: number } => {
+      for (let i = 0; i < 90; i++) p.step(1 / 60, frameInput(pose, { x: 400, y: 600 }));
+      const head = p.getHeadAnchor?.();
+      const box = p.getBounds();
+      const paint = p.getPaintBounds();
+      if (!head || !box || !paint) throw new Error('没有包围盒');
+      return { head: head.y, box: box.y, paint: paint.y };
+    };
+    for (const pose of ['idle', 'sit']) {
+      const at = over(pose);
+      // 回形针露在碰撞框上面的那一截（站高的六分之一以上）全让开；也不比画出来的顶更高
+      expect(at.box - at.head, pose).toBeGreaterThan((character.heightPx / 6) * TEST_VIEWPORT.scale);
+      expect(at.head, pose).toBeGreaterThanOrEqual(at.paint);
+    }
+    const plane = over('x-plane');
+    expect(plane.head).toBeCloseTo(plane.box, 0);
     p.dispose();
   });
 });
@@ -162,7 +212,7 @@ describe('动作：脚踩得住，手脚不脱节，转身不跳', () => {
   const K = 72 / 612;
   const at = (pose: string, share: number): Rig => {
     const time = share * timing(pose).duration;
-    return evalPose(pose, { time, poseTime: time, input: { gaitPhase: share } } as unknown as Parameters<typeof evalPose>[1]);
+    return evalPose(pose, { time, poseTime: time, gaze: { eyeX: 0, eyeY: 0 }, input: { gaitPhase: share } } as unknown as Parameters<typeof evalPose>[1]);
   };
   const finite = (f: Figure): boolean => [f.nearHand, f.farHand, ...f.nearArm.line, ...f.farArm.line, ...f.nearLeg.line, ...f.farLeg.line, onCard(f.card, 0, 501)].every(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
 

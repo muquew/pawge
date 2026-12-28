@@ -1,6 +1,6 @@
 # 书签精灵设定
 
-一张米白色的纸签，夹在书里长大的。这里的设定图由 `apps/studio/scripts/render-design-sheets.mjs` 从真实渲染生成，不要手改图片。改了造型或姿态就重跑脚本。
+一张浅粉白色的纸签，夹在书里长大的。这里的设定图由 `apps/studio/scripts/render-design-sheets.mjs` 从真实渲染生成，不要手改图片。改了造型或姿态就重跑脚本。
 
 造型以它的原设定图为准，那几张图在 `main` 分支的提交 `d579882`：`pets/bookmark/design/01-body-turn.webp`（正面、侧面、背面）、`02-parts.webp`（部件）、`03-expressions.webp`（十张脸）。运行时的轮廓是照着它们描的；原图没画的，比如握拳的手和走路时后面那条腿，按同一画风补画。原图 `04-poses.webp` 里的姿势不当标准，动作是重新编的。
 

@@ -156,16 +156,17 @@ const HANG_STEP_PX = 6;
 /**
  * 倒挂在卡片下沿时身子不压着字的那些横坐标，从左到右；一处也没有就是空的。
  * 身子垂在卡片下面一个身高：紧挨着卡片底下的链接、下一张卡片的标题都会被它挡住，得挑下面空着的那一头
+ * drop：身子再往下垂多少（占身高，和运动参数的 hangDropRatio 一样）
  */
-export function hangSpots(page: PageSnapshot, p: Platform, bodyHeight: number, halfWidth: number): number[] {
+export function hangSpots(page: PageSnapshot, p: Platform, bodyHeight: number, halfWidth: number, drop = 0): number[] {
   const bottom = p.rect.y + p.rect.height;
   const left = p.rect.x + halfWidth;
   const right = p.rect.x + p.rect.width - halfWidth;
   const near = bodyHeight * HANG_NEAR_CORNER;
   const all = [...wordRects(page), ...page.avoidZones.map((z) => z.rect)]; // 输入框、留白区里也不垂下去
-  const words = all.filter((w) => w.y < bottom + bodyHeight + HEADROOM_GAP_PX && w.y + w.height > bottom);
+  const words = all.filter((w) => w.y < bottom + bodyHeight * (1 + drop) + HEADROOM_GAP_PX && w.y + w.height > bottom);
   // 尾巴勾在下沿上面一截：细细一条，但也别盖住卡片角上的小图标
-  const tail = bodyHeight * HANG_TAIL_UP;
+  const tail = bodyHeight * Math.max(0, HANG_TAIL_UP - drop);
   const hooks = all.filter((w) => w.y < bottom && w.y + w.height > bottom - tail);
   const out: number[] = [];
   for (let x = left; x <= right; x += HANG_STEP_PX) {

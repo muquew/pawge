@@ -309,7 +309,8 @@ export interface PetWorld {
     readonly theme: 'light' | 'dark';
     readonly modalActive: boolean;
   };
-  readonly clock: { now(): number; localHour(): number };
+  /** now：这一页打开以后过了多久；wallNow：真实的日期（Unix 毫秒），跨页面、跨天的事拿它记 */
+  readonly clock: { now(): number; localHour(): number; wallNow?(): number };
   /** 访客偏好的生效值（站长默认值叠加访客菜单覆盖，第 5.8 节第四部分）；每帧可能变化 */
   readonly prefs: {
     readonly skillFrequency: SkillFrequency;
@@ -1409,7 +1410,7 @@ export type SkillFrequency = 'off' | 'rare' | 'normal' | 'lively';
 
 **三、反馈与可发现性**
 
-**首次见面引导**：某只宠物在一个存储作用域内第一次出现时，出生落地后用一个气泡提示一次“右键点我，看看我会什么”（触屏“长按我，看看我会什么”），并在菜单的“技能”项上显示一次小红点；之后不再提示（状态存于该宠物记忆）。引导由 `core` 统一负责（文案在底座词典，落地以 `emitState` 的 `stance: 'grounded'` 判定，状态存于该宠物作用域内的保留键 `pawge:onboarding`），对任何 `PetModule` 都生效，宠物无需实现。
+**首次见面引导**：某只宠物在一个存储作用域内第一次出现时，出生落地后用一个气泡提示一次“右键点我，看看我会什么”（触屏“长按我，看看我会什么”），并在菜单的“技能”项上显示一次小红点；之后不再提示（状态存于该宠物记忆）。引导由 `core` 统一负责（文案在底座词典，落地以 `emitState` 的 `stance: 'grounded'` 判定，状态存于该宠物作用域内的保留键 `pawge:onboarding`），对任何 `PetModule` 都生效，宠物无需实现。 词典里既有 `line.hello.first` 又有 `line.hint.first` 的宠物自己来：落地站稳先问好，隔几秒再说自己的那句提示，一页仍只提示一次；过了 20 秒它还没说，才由 `core` 补上。
 
 1. 起手时宠物头顶可以短暂显示技能名气泡（默认不显示，可在菜单打开）；技能结束发出 `skill` 事件（第 7.4 节）。
 2. 无合适目标、租约被拒或中途让位时，宠物做“摊手 / 歪头”小表演并用一句台词说明（“这里没有能折的纸角”），绝不静默失败。

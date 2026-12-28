@@ -5,7 +5,7 @@ import { HABIT_SCORE, type ActivityKind, type IntentContext } from './intents.js
 export interface RoutineBeat {
   readonly id: string;
   decide(ctx: IntentContext, chain: RoutineRun): BrainDecision | null;
-  holdSec(ctx: IntentContext): number;
+  holdSec(ctx: IntentContext, chain: RoutineRun): number;
 }
 
 /** 多拍连贯习惯链（蓝图 8.4 第 4 条 RoutineChain）：作为 P3 候选与意图一起打分 */
@@ -41,6 +41,19 @@ const visit: RoutineBeat = {
   holdSec: () => 25,
 };
 
+/** 摆出一个姿势待上一阵（秒，min – max 之间随机）：抽到多久就待多久，姿势多摆半秒，接得上下一拍 */
+export function poseBeat(id: string, pose: string, expression: string, min: number, max: number): RoutineBeat {
+  return {
+    id,
+    decide: (ctx, run) => {
+      const sec = min + ctx.random() * (max - min);
+      run.memo.set(id, sec);
+      return { type: 'pose', pose, expression, gaze: null, durationSec: sec + 0.5 };
+    },
+    holdSec: (_ctx, run) => (run.memo.get(id) as number | undefined) ?? max,
+  };
+}
+
 /** 内置习惯链 */
 export const BUILTIN_ROUTINES: ReadonlyArray<RoutineChain> = [
   {
@@ -51,7 +64,7 @@ export const BUILTIN_ROUTINES: ReadonlyArray<RoutineChain> = [
     score: (ctx) => (ctx.drives.energy > 30 ? 0.05 + ctx.personality.studious * 0.4 : 0) * Math.min(1, ctx.schedule),
     beats: [
       visit,
-      { id: 'read', decide: (ctx) => ({ type: 'pose', pose: 'read', expression: 'focused', gaze: null, durationSec: 10 + ctx.random() * 6 }), holdSec: () => 14 },
+      poseBeat('read', 'read', 'focused', 10, 16),
       {
         id: 'celebrate',
         decide: (ctx) => {
@@ -70,7 +83,7 @@ export const BUILTIN_ROUTINES: ReadonlyArray<RoutineChain> = [
     score: (ctx) => (ctx.wakeProtected ? 0 : 0.06 + (1 - ctx.drives.energy / 100) * 0.25),
     beats: [
       { id: 'stretch', decide: () => ({ type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.6 }), holdSec: () => 1.8 },
-      { id: 'sit', decide: (ctx) => ({ type: 'pose', pose: 'sit', expression: 'neutral', gaze: null, durationSec: 14 + ctx.random() * 8 }), holdSec: () => 18 },
+      poseBeat('sit', 'sit', 'neutral', 14, 22),
       { id: 'look', decide: () => ({ type: 'pose', pose: 'look', expression: 'curious', gaze: null, durationSec: 2.4 }), holdSec: () => 2.5 },
     ],
   },

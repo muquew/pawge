@@ -122,9 +122,10 @@ function swayed(pts: ReadonlyArray<Point>, sway: number): Point[] {
  * The ribbon's centre line, in world coordinates. It can't hang through the page the sprite stands on: where it would,
  * it curls back in behind the feet and runs on along the ground. In, not out: laid out to the side it would cover the
  * words next to the pet, which keeps only its body clear of them. The line stays half the ribbon's width (and its
- * outline) above the ground, so lying flat the ribbon rests on it instead of half of it sinking through.
+ * outline) above the ground, so lying flat the ribbon rests on it instead of half of it sinking through. `away`: while
+ * it folds itself into a plane, which trails it, it is laid out behind instead.
  */
-export function ribbonPath(chain: ReadonlyArray<Point>, scale: number, input: { readonly x: number; readonly y: number; readonly pose: string; readonly groundDistancePx: number }, padPx: number, sway = 0): Point[] {
+export function ribbonPath(chain: ReadonlyArray<Point>, scale: number, input: { readonly x: number; readonly y: number; readonly pose: string; readonly groundDistancePx: number }, padPx: number, sway = 0, away = false): Point[] {
   const smooth = swayed(smoothChain(chain), sway);
   const first = smooth[0];
   if (!first || (OFF_GROUND.has(input.pose) && input.groundDistancePx <= 0)) return smooth;
@@ -136,7 +137,7 @@ export function ribbonPath(chain: ReadonlyArray<Point>, scale: number, input: { 
   // wide enough that the inner edge of the bend keeps over half its length: any tighter and a swallow-tail that ends
   // in the bend is squeezed off at the tip
   const radius = half * 2.4;
-  const inward = first.x < input.x ? 1 : -1;
+  const inward = first.x < input.x !== away ? 1 : -1;
   // turning round, the knot passes behind the body to the other side: the curl shrinks away and grows out again
   const curl = clamp(Math.abs(first.x - input.x) / (RIBBON_TURNING * scale), 0, 1);
   let x = first.x;

@@ -6,43 +6,79 @@ export interface StandChoice {
   readonly anchorRatio?: number | undefined;
 }
 
-/** Longest it waits (seconds) for a box that has just come on screen to turn out to be a place to stand */
+/** A button on the page often scrolls to the thing first: a stand that isn't in view yet gets this long to come in (s) */
+const SCROLL_IN_SEC = 1.5;
+/** ... as long as the page is moving; it gets this long to start (s) */
+const SCROLL_STARTS_SEC = 0.3;
+/** On its way to a stand that has been out of view this long, it gives up (s) */
+const OUT_OF_VIEW_SEC = 1;
+const LOOK_SEC = 0.25;
+
+/** Longest it waits for a box that has just come on screen to turn out to be a place to stand (s) */
 const READ_WAIT_SEC = 2;
 
 /**
- * A box perception has not looked at yet: it has sides, but no stretch of its top to stand on so far. After a jump to
- * another part of the page (a link, the back button) that takes a moment, longer on a slow machine.
+ * A box perception has not looked at yet: no stretch of its top to stand on so far. After a jump to another part of the
+ * page (a link, the back button), or a scroll that has only just brought it in, that takes a moment, longer on a slow machine.
  */
 function unread(ctx: SkillExecutionContext, id: EntityId): boolean {
   const p = ctx.world.getSnapshot().platforms.find((q) => q.id === id);
-  return p !== undefined && p.perch !== 'never' && (p.climbLeft || p.climbRight) && p.walkableSegments.length === 0;
+  return p !== undefined && p.perch !== 'never' && (p.framed ?? (p.climbLeft || p.climbRight)) && p.walkableSegments.length === 0;
+}
+
+/** None of them can be stood on yet, and one of them may turn out to be: words without a box never will, so they don't count */
+function stillReading(ctx: SkillExecutionContext, choices: ReadonlyArray<StandChoice>): boolean {
+  const { platforms } = ctx.world.getSnapshot();
+  return choices.some((c) => unread(ctx, c.id)) && !choices.some((c) => platforms.some((q) => q.id === c.id && q.walkableSegments.length > 0));
 }
 
 /**
  * Goes to the first of these stands it can get to and waits until it is there. Stands where its body covers no words
  * come first, all of them. On a page packed with text there may be none near the target; if the visitor asked for the
  * skill, it then takes the first one it can reach even though it covers some words for a moment: doing nothing when
- * asked is worse, and it runs there: the visitor is waiting. What a pet does on its own never covers words, and never takes it out of the window to a stand the
- * visitor can't see. Resolves to false if it could get to none of them. `orOverContent: false` leaves out the second
- * choice (to look again in a moment, say, when the page is still being read). A visitor's choice that is only just
- * coming on screen gets a moment to be read first: setting off at once, it would fall past the box and give up.
+ * asked is worse, and it runs there: the visitor is waiting. What a pet does on its own never covers words. It never
+ * goes out of the window to a stand the visitor can't see: it would only be brought back in, set out for it again, and
+ * hop in and out at the window's edge. Resolves to false if it could get to none of them, or the one it was going to was
+ * scrolled away. `orOverContent: false` leaves out the second choice (to look again in a moment, say, when the page is
+ * still being read). A visitor's choice that is only just coming on screen gets a moment to be read first: setting off
+ * at once, it would fall past the box and give up.
  */
 export async function goToStand(ctx: SkillExecutionContext, choices: ReadonlyArray<StandChoice>, maxWaitSec: number, orOverContent: boolean = ctx.origin === 'user'): Promise<boolean> {
-  if (ctx.origin === 'user') {
-    for (let t = 0; t < READ_WAIT_SEC && choices.length > 0 && choices.every((c) => unread(ctx, c.id)); t += 0.1) {
-      await ctx.waitSeconds(0.1);
-      if (ctx.signal.aborted) return false;
-    }
+  const first = choices[0];
+  if (first !== undefined && ctx.origin === 'user') {
+    await scrolledIn(ctx, first.id);
+    for (let t = 0; t < READ_WAIT_SEC && !ctx.signal.aborted && stillReading(ctx, choices); t += 0.1) await ctx.waitSeconds(0.1);
+    if (ctx.signal.aborted) return false;
   }
   for (const overContent of orOverContent ? [false, true] : [false]) {
     for (const c of choices) {
-      if (ctx.origin !== 'user' && !inView(ctx, c.id)) continue;
+      if (!inView(ctx, c.id)) continue;
       if (!ctx.locomotion.navigateToPlatform(c.id, { anchorRatio: c.anchorRatio, overContent, ...(ctx.origin === 'user' ? { speed: 'run' as const } : {}) })) continue;
-      await ctx.waitUntilArrived(maxWaitSec);
-      return true;
+      return arrive(ctx, c.id, maxWaitSec);
     }
   }
   return false;
+}
+
+async function scrolledIn(ctx: SkillExecutionContext, id: EntityId): Promise<void> {
+  for (let t = 0; t < SCROLL_IN_SEC && !ctx.signal.aborted && !inView(ctx, id); t += LOOK_SEC) {
+    if (t >= SCROLL_STARTS_SEC && ctx.world.getSnapshot().signals.msSinceScroll > SCROLL_STARTS_SEC * 1000) return;
+    await ctx.waitSeconds(LOOK_SEC);
+  }
+}
+
+/** Waits until it is there; false when the stand was scrolled out of the window on the way */
+async function arrive(ctx: SkillExecutionContext, id: EntityId, maxWaitSec: number): Promise<boolean> {
+  let gone = 0;
+  for (let t = 0; t < maxWaitSec; t += LOOK_SEC) {
+    if ((await ctx.waitUntilArrived(Math.min(LOOK_SEC, maxWaitSec - t))) || ctx.signal.aborted) return true;
+    gone = inView(ctx, id) ? 0 : gone + LOOK_SEC;
+    if (gone >= OUT_OF_VIEW_SEC) {
+      ctx.locomotion.abortTransit();
+      return false;
+    }
+  }
+  return true;
 }
 
 /** Whether a pet standing there has its feet inside the visible part of the window */

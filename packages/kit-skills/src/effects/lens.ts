@@ -6,7 +6,7 @@
  * 镜片的路径缺省在宠物身边那一行字上来回扫，不跑到离宠物几百像素外、也不扫到没有字的空白处。纯姿态只给躯体冲量。
  */
 import type { EntityId, Rect2D, RegionLease } from '@pawge/contracts';
-import { center, clamp, type EffectOutcome, type Point2D, type SkillEffects, type VerbTier } from './core.js';
+import { center, clamp, clamp01, easeOutCubic, type EffectOutcome, type Point2D, type SkillEffects, type VerbTier } from './core.js';
 
 export interface LensOptions {
   readonly targetId?: EntityId | null | undefined;
@@ -17,8 +17,17 @@ export interface LensOptions {
   readonly path?: ((u: number) => Point2D) | undefined;
   /** 拿镜子的手在哪儿（镜柄朝着它）；缺省是宠物身子中间 */
   readonly holder?: (() => Point2D) | undefined;
-  /** 每帧报一次镜柄末端在哪儿、镜子这会儿多实（0..1，淡入淡出）：镜子离得远、手够不着时，宠物拿它把手（丝带、尾巴）接到镜柄上 */
-  readonly onMove?: ((grip: Point2D, alpha: number) => void) | undefined;
+  /** 每帧报一次镜柄末端在哪儿、镜子这会儿多实（0..1，淡入淡出）：镜柄离手还差多少（px，0 = 就在手里）：手够不着时，宠物拿它把手（丝带、尾巴）接到镜柄上 */
+  readonly onMove?: ((grip: Point2D, alpha: number, short: number) => void) | undefined;
+  /** 从拿镜子的手里长出来、用完缩回手里，不是凭空浮在字上 */
+  readonly fromHand?: boolean | undefined;
+  /** 镜框和镜柄的颜色；缺省是深灰镜框、木头镜柄 */
+  readonly colors?: LensColors | undefined;
+}
+
+export interface LensColors {
+  readonly frame: string;
+  readonly handle: string;
 }
 
 /** 镜柄末端离镜片中心几个镜片半径 */
@@ -32,11 +41,24 @@ export const MAGNIFY = 1.7;
 
 const FADE_SEC = 0.25;
 
+/** 从手里长出来、缩回手里各用多久，起头有多大（相对镜片半径） */
+const GROW_SEC = 0.4;
+const SHRINK_SEC = 0.35;
+const GROW_FROM = 0.25;
+
+const LENS_COLORS: LensColors = { frame: 'rgb(60, 66, 76)', handle: 'rgb(92, 64, 40)' };
+
 /** 镜框、镜柄外面那圈纸色描边：颜色和每边宽度 */
 const LENS_HALO = 'rgba(251, 248, 240, 0.95)';
 const LENS_HALO_PX = 2;
 
-export function drawLensFrame(ctx: CanvasRenderingContext2D, c: Point2D, radius: number, alpha: number, holder?: Point2D | null): Rect2D | null {
+/** 镜柄有多长（从镜片中心量，px）：手就在跟前时短一些，免得从手里穿过去、戳到宠物脸上 */
+function gripReach(c: Point2D, radius: number, holder: Point2D | null | undefined): number {
+  const most = radius * LENS_GRIP;
+  return holder ? Math.min(most, Math.max(radius * 1.15, Math.hypot(holder.x - c.x, holder.y - c.y))) : most;
+}
+
+export function drawLensFrame(ctx: CanvasRenderingContext2D, c: Point2D, radius: number, alpha: number, holder?: Point2D | null, colors: LensColors = LENS_COLORS): Rect2D | null {
   if (alpha <= 0) return null;
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -55,10 +77,11 @@ export function drawLensFrame(ctx: CanvasRenderingContext2D, c: Point2D, radius:
   ctx.lineCap = 'round';
   const handleW = Math.max(6, radius * 0.16);
   const frameW = Math.max(4, radius * 0.08);
+  const grip = gripReach(c, radius, holder);
   const handle = (): void => {
     ctx.beginPath();
     ctx.moveTo(hx0, hy0);
-    ctx.lineTo(c.x + Math.cos(ang) * radius * LENS_GRIP, c.y + Math.sin(ang) * radius * LENS_GRIP);
+    ctx.lineTo(c.x + Math.cos(ang) * grip, c.y + Math.sin(ang) * grip);
     ctx.stroke();
   };
   const frame = (): void => {
@@ -72,11 +95,11 @@ export function drawLensFrame(ctx: CanvasRenderingContext2D, c: Point2D, radius:
   handle();
   ctx.lineWidth = frameW + LENS_HALO_PX * 2;
   frame();
-  ctx.strokeStyle = 'rgb(92, 64, 40)';
+  ctx.strokeStyle = colors.handle;
   ctx.lineWidth = handleW;
   handle();
   // 镜框
-  ctx.strokeStyle = 'rgb(60, 66, 76)';
+  ctx.strokeStyle = colors.frame;
   ctx.lineWidth = frameW;
   frame();
   // 反光
@@ -86,7 +109,7 @@ export function drawLensFrame(ctx: CanvasRenderingContext2D, c: Point2D, radius:
   ctx.arc(c.x, c.y, radius * 0.72, Math.PI * 1.1, Math.PI * 1.45);
   ctx.stroke();
   ctx.restore();
-  const reach = radius * LENS_GRIP + 8 + LENS_HALO_PX;
+  const reach = grip + 8 + LENS_HALO_PX;
   const m = 8 + LENS_HALO_PX;
   const x0 = Math.min(c.x - radius, c.x + Math.cos(ang) * reach) - m;
   const y0 = Math.min(c.y - radius, c.y + Math.sin(ang) * reach) - m;
@@ -172,7 +195,7 @@ export class LensMagnifier {
     const removeLayer = fx.layer({
       renderForegroundProps: (ctx2d) => {
         if (paint && alpha > 0) magnified(ctx2d);
-        return drawLensFrame(ctx2d, c, radius, alpha, hand);
+        return drawLensFrame(ctx2d, c, radius, alpha, hand, o.colors);
       },
     });
     fx.sound('chirp', 0.3);
@@ -184,9 +207,15 @@ export class LensMagnifier {
       radius = radiusOf(r);
       c = { x: r.x + clamp(rel.x, 0, 1) * r.width, y: r.y + clamp(rel.y, 0, 1) * r.height };
       hand = holder();
-      alpha = clamp(Math.min(t, duration - t) / FADE_SEC, 0, 1);
+      alpha = clamp(Math.min(t, duration - t) / (o.fromHand === true ? FADE_SEC / 2 : FADE_SEC), 0, 1);
+      if (o.fromHand === true) {
+        const k = Math.min(easeOutCubic(clamp01(t / GROW_SEC)), easeOutCubic(clamp01((duration - t) / SHRINK_SEC)));
+        c = { x: hand.x + (c.x - hand.x) * k, y: hand.y + (c.y - hand.y) * k };
+        radius *= GROW_FROM + (1 - GROW_FROM) * k;
+      }
       const ang = Math.atan2(hand.y - c.y, hand.x - c.x);
-      o.onMove?.({ x: c.x + Math.cos(ang) * radius * LENS_GRIP, y: c.y + Math.sin(ang) * radius * LENS_GRIP }, alpha);
+      const grip = gripReach(c, radius, hand);
+      o.onMove?.({ x: c.x + Math.cos(ang) * grip, y: c.y + Math.sin(ang) * grip }, alpha, Math.max(0, Math.hypot(hand.x - c.x, hand.y - c.y) - grip));
       if (lease && !paint) magnified();
       return t < duration;
     });

@@ -158,7 +158,7 @@ describe('像素变色龙的 PixelPack（蓝图 2.3、2.5.2）', () => {
     expect(PACK.paletteSweepSec ?? 0).toBeGreaterThan(0);
     expect(PACK.palette.filter((c) => 'token' in c).length).toBe(4);
     const still = PACK.palette.filter((c) => 'color' in c && c.camo !== true);
-    expect(still).toEqual([{ color: '#ffffff' }]);
+    expect(still).toEqual([{ color: '#ffffff', apart: true }]);
   });
 
   it('能力声明合规；每个姿态都画出非空包围盒；站立高度等于 heightPx（±10%），脚底在原点', () => {

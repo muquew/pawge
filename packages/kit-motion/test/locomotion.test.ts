@@ -704,6 +704,31 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(Math.abs(later.squashStretch.tiltRad)).toBeLessThan(0.01);
   });
 
+  it.each([[2200, -400], [3900, -1200], [1500, 0], [-1500, -300], [-3900, 200]])('用力往旁边扔（%i, %i）：朝那边飞出去，落在看得见的台面上，不收住直直掉在手底下', (vx, vy) => {
+    const snap = createSnapshot();
+    const vp = viewportFor(snap);
+    const l = make();
+    const from = vx > 0 ? 300 : 740;
+    standOn(l, snap, vx > 0 ? 'card-a' : 'card-b');
+    l.beginDrag(from, 200);
+    for (let i = 0; i < 20; i++) {
+      l.moveDrag(from, 200, 0, 0);
+      l.step(1 / 60, snap, [], vp);
+    }
+    const x0 = l.getState().x;
+    l.releaseDrag(vx, vy);
+    let out = 0;
+    const r = runUntil(l, snap, vp, (s) => {
+      if (s.offscreenDurationSec > 0) out++;
+      return s.stance === 'grounded';
+    }, { maxSec: 6 });
+    expect(r.ok).toBe(true);
+    expect(Math.sign(r.state.x - x0)).toBe(Math.sign(vx));
+    expect(Math.abs(r.state.x - x0)).toBeGreaterThan(72 * 2);
+    expect(r.state.anchorPlatformId).not.toBe(id('ground'));
+    expect(out, '飞出去过再回来').toBeLessThan(120);
+  });
+
   it('可见区里没有一截站上去不压字的台面（手机上卡片挨着字）：松手后照样落在看得见的台面上，不穿过去一直往下掉', () => {
     // 字块 a 顶在视口上沿；卡片 b 正上方就是 a 的字；代码块 c 站上去身子会跨过 b 的下边；视口底边没有地面
     const words = platform('a', { x: 200, y: 0, width: 600, height: 200 }, { climbLeft: false, climbRight: false });
@@ -1206,6 +1231,25 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       return snapAt();
     }, vp, (s) => dy >= 200 && s.anchorPlatformId !== id('line'), { maxSec: 8 });
     expect(left.ok).toBe(false);
+  });
+
+  it('点名叫它去窗口下面的卡片：跳出去够不着就回来，不在窗口底边没完没了地跳进跳出', () => {
+    const snap = createSnapshot({ platforms: [ground, platform('shelf', { x: 100, y: 500, width: 500, height: 60 }), platform('deep', { x: 300, y: 1150, width: 500, height: 200 })], walls: [] });
+    const vp = viewportFor(snap);
+    const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false } });
+    standOn(l, snap, 'shelf');
+    l.navigateToPlatform(id('deep'));
+    let out = false;
+    let times = 0;
+    const r = runUntil(l, snap, vp, (s) => {
+      const gone = s.y > vp.height + 30;
+      if (gone && !out) times++;
+      out = gone;
+      return false;
+    }, { maxSec: 30 });
+    expect(times).toBeLessThanOrEqual(2);
+    expect(r.state.stance).toBe('grounded');
+    expect(r.state.y).toBeLessThanOrEqual(vp.height + 1);
   });
 
   it('唯一能站的那块被同伴占着：站在窗口下沿上，不一直等在画外', () => {

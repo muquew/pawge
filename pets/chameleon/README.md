@@ -25,7 +25,7 @@ await createPawge({ pets: [OFFICIAL_PETS.chameleon] }).mount();
 
 | | |
 | --- | --- |
-| Skills | Camouflage · Tongue Tug · Letter Snatch · Badge Heist · Card Hop · Shed |
+| Skills | Camouflage · Tongue Tug · Letter Snatch · Badge Heist · Cursor Catch · Tail Hang |
 | Art | Pixel Frog's chameleon from Pixel Adventure 2, CC0 ([credits](art/CREDITS.md)), scaled by whole numbers only. [Design sheets](design/) |
 | Height | 64 px |
 

@@ -50,6 +50,9 @@ export function contrastRatio(a: Rgb, b: Rgb): number {
 }
 
 const DARK_BG: Rgb = [17, 17, 17];
+/** 拟态目标和不变的颜色亮度差不到这么多（0–1）就算太接近，最多压暗多少（见 PaletteRemapper.apart） */
+const APART_LUMINANCE = 0.25;
+const APART_MIX = 0.75;
 const WHITE: Rgb = [255, 255, 255];
 /** 暗色主题描边提亮的下限比例与对比度目标（蓝图 2.4 第 3 条） */
 export const DARK_OUTLINE_MIN_LIFT = 0.18;
@@ -135,6 +138,20 @@ export class PaletteRemapper {
     const target = goal ? this.#target : this.#last;
     if (!target) return c;
     const mapped = mix(c, ramp(target, luminance(c) - luminance(this.#base.base)), this.#strength);
+    return goal ? mapped : mix(c, mapped, this.#weight);
+  }
+
+  /**
+   * 拟态时不跟着变、要一直看得见的颜色（眼白）：目标色和它太接近时（白底卡片上的白眼睛）往暗里压一压，不然就融进身子里没了。
+   * 比的是身子真变到的颜色：只带一层心情色时身子还是本色，眼白照旧。goal 的意思同 camo
+   */
+  apart(c: Rgb, goal = false): Rgb {
+    const target = goal ? this.#target : this.#last;
+    if (!target) return c;
+    const body = luminance(mix(this.#base.base, target, this.#strength));
+    const near = 1 - Math.abs(luminance(c) - body) / APART_LUMINANCE;
+    if (near <= 0) return c;
+    const mapped = mix(c, mix(target, [0, 0, 0], 0.55), near * APART_MIX * this.#strength);
     return goal ? mapped : mix(c, mapped, this.#weight);
   }
 

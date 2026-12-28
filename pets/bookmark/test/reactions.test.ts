@@ -31,6 +31,11 @@ function article(scroll: number): Platform[] {
   return out;
 }
 
+/** A card with an edge to it beside the second paragraph of every section. */
+function cards(scroll: number): Platform[] {
+  return Array.from({ length: 6 }, (_, i) => platform(`card${String(i)}`, { x: 760, y: 680 + i * 700 - scroll, width: 260, height: 120 }, { framed: true }));
+}
+
 /** A reader in front of the page: scrolls, pauses, leaves and comes back; every frame, the skills score it. */
 class Reader {
   readonly skills: SkillDefinition[] = createBookmarkSkills();
@@ -41,9 +46,10 @@ class Reader {
   epoch = 0;
   visible = true;
   loco = LOCO;
+  cards = false;
 
   snap(v = 0): PageSnapshot {
-    return createSnapshot({ platforms: article(this.scroll), frameId: this.frame, timestamp: this.t, routeEpoch: this.epoch, signals: { msSinceScroll: this.sinceScroll, scrollVelocityY: v, pageVisible: this.visible } });
+    return createSnapshot({ platforms: [...article(this.scroll), ...(this.cards ? cards(this.scroll) : [])], frameId: this.frame, timestamp: this.t, routeEpoch: this.epoch, signals: { msSinceScroll: this.sinceScroll, scrollVelocityY: v, pageVisible: this.visible } });
   }
 
   #tick(dt: number, scrollPx: number): void {
@@ -153,6 +159,7 @@ describe('书签精灵的技能由读者的举动引出来', () => {
 
   it('切走标签页再回来：折个书签角；换到网站的另一页：翻页', () => {
     const r = new Reader();
+    r.cards = true;
     r.rest(2000);
     r.visible = false;
     r.rest(200);
@@ -168,6 +175,20 @@ describe('书签精灵的技能由读者的举动引出来', () => {
     expect(r.score('page-flip').score).toBeLessThan(0.8);
   });
 
+  it('折角只折看得见边的卡片：没有框的一段字没有角可折，回来时不对着它白跑，点名也先说清楚', () => {
+    const r = new Reader();
+    r.rest(2000);
+    r.visible = false;
+    r.rest(200);
+    r.visible = true;
+    r.rest(100);
+    expect(r.score('fold-corner')).toEqual({ targetId: null, score: 0 });
+    const fold = r.skills.find((s) => s.meta.id === 'fold-corner');
+    expect(fold?.canTarget?.(entityId('p0a'), r.snap())).toEqual({ reasonKey: 'kit.target.material' });
+    r.cards = true;
+    expect(fold?.canTarget?.(entityId('card0'), r.snap())).toBe(true);
+  });
+
   it('切走再回来时，屏幕中间正好是它脚下那张大卡片：改折旁边的一张，不当没看见', () => {
     const under = platform('under', { x: 100, y: 300, width: 1080, height: 480 });
     const card = platform('card', { x: 700, y: 560, width: 400, height: 160 });
@@ -181,6 +202,7 @@ describe('书签精灵的技能由读者的举动引出来', () => {
 
   it('切走再回来，读完的那一节末尾正好也在画面里：先抚平它给你留的折角，盖章不抢在前面', () => {
     const r = atEnd();
+    r.cards = true;
     r.rest(5000);
     r.visible = false;
     r.rest(20_000);

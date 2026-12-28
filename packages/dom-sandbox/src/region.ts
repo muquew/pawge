@@ -323,6 +323,7 @@ export class RegionLeaseImpl extends LeaseBase implements RegionLease {
   readonly tier = 'proxy' as const;
   readonly kind = 'region' as const;
   readonly strategy: RegionStrategy;
+  readonly #keepOrigin: boolean;
   #hide: Animation | null = null;
   readonly #cancelFlag = { self: false };
   readonly #box: PaintBox | null;
@@ -343,6 +344,7 @@ export class RegionLeaseImpl extends LeaseBase implements RegionLease {
     super(init);
     const view = init.host.view;
     this.strategy = init.strategy;
+    this.#keepOrigin = init.keepOrigin === true;
     const rect = init.el.getBoundingClientRect();
     this.#size = { w: rect.width, h: rect.height };
     this.#box = init.strategy === 'paint' ? buildPaintBox(init.el, view) : null;
@@ -353,16 +355,27 @@ export class RegionLeaseImpl extends LeaseBase implements RegionLease {
       this.arm(init.maxDurationMs);
       return;
     }
-    // 原物隐形留位：占位不变、零回流；属于本租约，不另占合成租约
-    const effect = new view.KeyframeEffect(init.el, [{ opacity: '0' }, { opacity: '0' }], { duration: 0, fill: 'forwards' });
-    const anim = new view.Animation(effect, init.el.ownerDocument.timeline);
+    // 克隆体此刻就盖在原物上，可以马上藏；画在画布上的代理下一帧才有，藏早了中间空一帧，原物会闪一下
+    if (this.#clone) this.#hideOrigin();
+    this.arm(init.maxDurationMs);
+  }
+
+  /** 原物隐形留位：占位不变、零回流；属于本租约，不另占合成租约 */
+  #hideOrigin(): void {
+    const { view } = this.host;
+    const effect = new view.KeyframeEffect(this.el, [{ opacity: '0' }, { opacity: '0' }], { duration: 0, fill: 'forwards' });
+    const anim = new view.Animation(effect, this.el.ownerDocument.timeline);
     anim.id = this.animationId('hide');
     anim.oncancel = () => {
       if (!this.#cancelFlag.self) this.revoke('host-cancel');
     };
     anim.play();
     this.#hide = anim;
-    this.arm(init.maxDurationMs);
+  }
+
+  protected override check(): boolean {
+    if (!this.#hide && !this.#keepOrigin) this.#hideOrigin();
+    return true;
   }
 
   getCurrentOriginRect(): Rect2D | null {

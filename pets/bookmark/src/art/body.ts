@@ -9,19 +9,27 @@
 import type { LocalBox, VectorBody, VectorDrawState } from '@pawge/kit-render-2d';
 import { CONTACT_MARKERS, CORE_EXPRESSIONS } from '@pawge/vocab';
 import { BOOKMARK_PRIVATE_EXPRESSIONS } from '../character.js';
-import { drawFace, YAWN, type FaceState } from './face.js';
-import { cardAngle, corners, drawFigure, drawPaws, drawWire, onCard, PAW_OVER, placed, polygon, solve, trace, type Brush, type Figure, type XY } from './figure.js';
-import { evalPose, leading, moodRig, POSE_NAMES, POSE_TRAITS, timing } from './poses.js';
+import { YAWN, type FaceState } from './face.js';
+import { cardAngle, corners, drawFigure, drawPaws, isTucked, onCard, PAW_OVER, placed, solve, trace, type Brush, type Figure, type XY } from './figure.js';
+import { along, carried, drawClip, drawFolded, foldedCorners, isFolded, isPaperPlane, knotAt, PLANE, SHEET, TUCKED, type Flying } from './plane.js';
+import { evalPose, FIDGET_FIRST, leading, moodRig, POSE_NAMES, POSE_TRAITS, timing } from './poses.js';
 import { besideBody, K, laidOut, RIBBON_LINK, RIBBON_CHAIN, drawRibbon, ribbonPath, smoothChain } from './ribbon.js';
 import { addRig, blendRig, clamp, D2R, lerp, mirrored, REST, sm, type Rig } from './rig.js';
-import { CARD_H, CARD_HW, COLORS, FACE_W, INK_W, RIBBON_W } from './shapes.js';
+import { CARD_H, CARD_HW, CLIP_AT, CLIP_TALL, COLORS, FACE_W, INK_W, RIBBON_W } from './shapes.js';
 
 const H0 = 72;
 const EXPRESSIONS = [...CORE_EXPRESSIONS, ...BOOKMARK_PRIVATE_EXPRESSIONS];
 
 /** Blend into a new pose over this many seconds (parameters, not pixels). */
 const POSE_BLEND_SEC = 0.22;
-const UNFOLD_SEC = 0.32;
+/** Folding itself into a paper plane, and back out of one, fold by fold (seconds) */
+export const FOLD_SEC = 1.3;
+export const UNFOLD_SEC = 0.75;
+/** Folded and still on the ground it lifts its nose to be off, this many radians, over this many seconds */
+const AIM = 0.24;
+const AIM_SEC = 0.25;
+/** A plane's ribbon streams out behind it instead of hanging in its S */
+const STREAMS = 0.35;
 /** Thinnest the ink gets, device pixels: around the figure, in its face, along the ribbon */
 const INK_MIN_PX = 1.9;
 const FACE_MIN_PX = 1.35;
@@ -38,7 +46,7 @@ const LEAVES_OUT = 7;
 const LEAVES_DOWN = 3;
 
 /** On its feet and free to give at the knees: what a start, a stop or a turn does to the whole body shows in these */
-const ON_FEET: ReadonlySet<string> = new Set(['idle', 'look', 'walk', 'run', 'wave', 'shrug', 'peek', 'cheer', 'windup', 'x-lead', 'x-adjustClip']);
+const ON_FEET: ReadonlySet<string> = new Set(['idle', 'look', 'walk', 'run', 'wave', 'shrug', 'peek', 'cheer', 'windup', 'x-lead', 'x-adjustClip', 'x-scan', 'x-peer']);
 /** Turning round it hops: up for this long, then down into its knees (seconds) */
 const TURN_UP_SEC = 0.2;
 const TURN_SEC = 0.46;
@@ -73,14 +81,8 @@ interface Swing {
   cruise: number;
   fore: number;
   pitch: number;
-}
-
-/** How the paper plane lies in the air */
-interface Flying {
-  /** Share of its length to be seen: 1 side on, next to nothing where it turns towards you or away */
-  readonly fore: number;
-  /** Nose down, radians (all the way round in a loop) */
-  readonly pitch: number;
+  /** 0 on the ground, 1 off it */
+  air: number;
 }
 
 interface XYPoint {
@@ -106,24 +108,30 @@ export function createBookmarkBody(): VectorBody {
   // when the dominant expression last changed (pose time), for moods that start with a jolt
   let mood = '';
   let moodAt = 0;
-  const swing: Swing = { clip: 0, clipV: 0, sway: 0, swayV: 0, side: -1, mirror: 1, dip: 0, dipV: 0, turned: TURN_SEC, held: 0, speed: 0, vx: 0, topX: 0, started: false, cruise: 0, fore: 1, pitch: 0 };
+  // how long it has been in this pose, and how many rests in each were long enough for one of its small things
+  let age = 0;
+  const turns = new Map<string, number>();
+  const swing: Swing = { clip: 0, clipV: 0, sway: 0, swayV: 0, side: -1, mirror: 1, dip: 0, dipV: 0, turned: TURN_SEC, held: 0, speed: 0, vx: 0, topX: 0, started: false, cruise: 0, fore: 1, pitch: 0, air: 0 };
 
   /** The rig for this frame, before the swing is added. */
   const pose = (s: VectorDrawState): Rig => {
     if (s.pose !== current) {
       // whole turns are the same picture: a somersault that ended at -360° must not spin back through them
       from = { ...last, spin: last.spin - 360 * Math.round(last.spin / 360) };
+      if (age > FIDGET_FIRST) turns.set(current, (turns.get(current) ?? 0) + 1);
       current = s.pose;
       moodAt = 0;
     }
+    age = s.poseTime;
     if (s.expression.dominant !== mood) {
       mood = s.expression.dominant;
       moodAt = s.poseTime;
     }
-    const target = moodRig(evalPose(s.pose, s), s.pose, s.expression.weights, s.poseTime, Math.max(0, s.poseTime - moodAt));
+    const target = moodRig(evalPose(s.pose, s, turns.get(s.pose)), s.pose, s.expression.weights, s.poseTime, Math.max(0, s.poseTime - moodAt));
+    if (target.plane > 0) last = folding(from, target, s.poseTime);
     // out of the paper plane it has to unfold, whatever comes next
-    const sec = from.plane > 0.5 && target.plane < 0.5 ? UNFOLD_SEC : (POSE_TRAITS[s.pose]?.blend ?? POSE_BLEND_SEC);
-    last = blendRig(from, target, sm(s.poseTime / sec));
+    else if (isFolded(from) && s.poseTime < UNFOLD_SEC * from.plane) last = unfolding(from.plane - s.poseTime / UNFOLD_SEC, target);
+    else last = isFolded(from) ? target : blendRig(from, target, sm(s.poseTime / (POSE_TRAITS[s.pose]?.blend ?? POSE_BLEND_SEC)));
     return last;
   };
 
@@ -136,10 +144,12 @@ export function createBookmarkBody(): VectorBody {
     // seen either way, so nothing jumps. Lying down there is no such pose to pass through
     const turned = sm(Math.abs(s.gaze.turn) / 0.5);
     if (turned < 1 && Math.abs(r.spin) < 45) r = blendRig(r, mirrored(r), (1 - turned) / 2);
-    const still = Math.max(r.tuck, r.shut);
+    // a sheet being folded is held flat
+    const flat = sm(r.plane / TUCKED);
+    const still = Math.max(r.tuck, r.shut, flat);
     // the host may have mirrored it since the last step: what swings stays where it is in the world
     const over = s.gaze.flip === swing.mirror ? 1 : -1;
-    const sway = over * swing.sway * (1 - 0.7 * still);
+    const sway = over * swing.sway * (1 - 0.7 * still) * (1 - flat);
     if (ON_FEET.has(s.pose)) {
       // round on the spot is a hop: down first, over the top at the moment it is mirrored, and into the knees again
       const t = over < 0 ? 0 : swing.turned;
@@ -151,10 +161,10 @@ export function createBookmarkBody(): VectorBody {
     }
     r = addRig(r, {
       // the head goes a little way with the eyes
-      face: clamp(s.gaze.eyeX, -1, 1) * 0.3 * look * (r.yaw > 1 ? 0 : 1),
-      faceY: -clamp(s.gaze.eyeY, -1, 1) * 7 * look,
+      face: clamp(s.gaze.eyeX, -1, 1) * 0.3 * look * (r.yaw > 1 ? 0 : 1) * (1 - flat),
+      faceY: -clamp(s.gaze.eyeY, -1, 1) * 7 * look * (1 - flat),
       bend: sway,
-      clip: over * swing.clip,
+      clip: over * swing.clip * (1 - flat),
     });
     const fig = solve(r);
     const face: FaceState = {
@@ -166,7 +176,7 @@ export function createBookmarkBody(): VectorBody {
       mouth: r.yawn > 0.01 ? YAWN : undefined,
       mouthBy: r.yawn,
     };
-    lastFrame = { fig, face, side: swing.side * s.gaze.flip, fly: { fore: swing.fore, pitch: swing.pitch } };
+    lastFrame = { fig, face, side: swing.side * s.gaze.flip, fly: { fore: swing.fore, pitch: swing.pitch - AIM * (1 - swing.air) * (s.pose === 'x-plane' ? sm((s.poseTime - FOLD_SEC) / AIM_SEC) : 0), air: swing.air } };
     lastKey = key;
     return lastFrame;
   };
@@ -174,7 +184,13 @@ export function createBookmarkBody(): VectorBody {
   const u = (s: VectorDrawState): number => s.heightPx / H0;
 
   /** The knot's middle and the card's heading there (radians, + forward), sheet pixels, before the figure is placed. Changing sides it goes over the top edge, in sight all the way. */
-  const knot = (f: Frame): { at: XY; angle: number } => ({ at: onCard(f.fig.card, (KNOT_ACROSS + KNOT_OUT) * f.side, KNOT_UP + 46 * (1 - f.side * f.side)), angle: cardAngle(f.fig.card, KNOT_UP) });
+  const knot = (f: Frame): { at: XY; angle: number } => {
+    const at = onCard(f.fig.card, (KNOT_ACROSS + KNOT_OUT) * f.side, KNOT_UP + 46 * (1 - f.side * f.side));
+    const angle = cardAngle(f.fig.card, KNOT_UP);
+    const q = f.fig.rig.plane;
+    // folded into a plane it is at the tail
+    return isFolded(f.fig.rig) ? { at: knotAt(at, q, f.fly), angle: lerp(angle, f.fly.pitch, along(q)) } : { at, angle };
+  };
 
   return {
     poses: POSE_NAMES,
@@ -223,6 +239,8 @@ export function createBookmarkBody(): VectorBody {
       const gliding = swing.cruise > GLIDES && fast > 20;
       const fore = gliding ? clamp(fast / (0.85 * swing.cruise), FORE_MIN, 1) : 1;
       const heading = gliding ? Math.atan2(s.input.vy, s.input.vx * s.input.facing) * sm((fore - FORE_MIN) / 0.5) : 0;
+      // (with nothing under it at all the ground is not given: then it is flying if it is moving)
+      swing.air += ((s.input.groundDistancePx > 0 ? clamp(s.input.groundDistancePx / (10 * scale), 0, 1) : fast > 30 ? 1 : 0) - swing.air) * (1 - Math.exp(-dt / 0.05));
       swing.fore += (fore - swing.fore) * (1 - Math.exp(-dt / 0.03));
       swing.pitch += Math.atan2(Math.sin(heading - swing.pitch), Math.cos(heading - swing.pitch)) * (1 - Math.exp(-dt / 0.06));
       const want = f.fig.card.back ? m : -m;
@@ -238,12 +256,15 @@ export function createBookmarkBody(): VectorBody {
     head(s) {
       const f = compute(s);
       const k = u(s) * K;
-      if (f.fig.rig.plane > 0.5) {
-        const at = lying(PLANE.face, f.fly);
-        return { x: at[0] * u(s), y: at[1] * u(s) };
-      }
-      const at = placed(f.fig.rig, onCard(f.fig.card, 0, 340));
+      const up = placed(f.fig.rig, onCard(f.fig.card, 0, 340));
+      const at = isFolded(f.fig.rig) ? carried(up, PLANE.face, f.fig.rig.plane, f.fly) : up;
       return { x: at[0] * k, y: -at[1] * k };
+    },
+    crown(s) {
+      // what it says goes over the paper clip, not across it
+      const f = compute(s);
+      const top = isFolded(f.fig.rig) ? 0 : placed(f.fig.rig, onCard(f.fig.card, CLIP_AT[0], CLIP_AT[1] + CLIP_TALL))[1];
+      return -top * u(s) * K;
     },
     key(s) {
       return `${s.expression.dominant}|${String(Math.round(Math.abs(s.gaze.turn) * 6))}`;
@@ -254,15 +275,14 @@ export function createBookmarkBody(): VectorBody {
       const r = f.fig.rig;
       const k = u(s) * K;
       out.curl = 1;
-      if (r.plane > 0.5) {
+      const { at, angle } = knot(f);
+      if (isFolded(r)) {
         // a paper plane trails its ribbon from the tail
-        const at = lying([lerp(PLANE.r[0], PLANE.t[0], 0.35), lerp(PLANE.r[1], PLANE.t[1], 0.35)], f.fly);
-        out.x = at[0] * u(s);
-        out.y = at[1] * u(s);
-        out.angle = Math.PI + 0.12 + Math.atan2(PLANE.n[1] - PLANE.r[1], PLANE.n[0] - PLANE.r[0]) + f.fly.pitch;
+        out.x = at[0] * k;
+        out.y = -at[1] * k;
+        out.angle = lerp(Math.PI / 2, Math.PI + 0.12 + Math.atan2(PLANE.n[1] - PLANE.r[1], PLANE.n[0] - PLANE.r[0]) + f.fly.pitch, along(r.plane));
         return;
       }
-      const { at, angle } = knot(f);
       const sn = Math.sin(angle);
       const cs = Math.cos(angle);
       const o = LEAVES_OUT * f.side;
@@ -276,11 +296,25 @@ export function createBookmarkBody(): VectorBody {
     chainPath(_slot, nodes, scale, s) {
       const f = compute(s);
       // the S it is drawn with, away from the body; tucked into a card it just goes in
-      if (f.fig.rig.tuck > 0.5) return smoothChain(nodes);
-      const sway = swing.side * (POSE_TRAITS[s.pose]?.ribbon ?? 1);
+      if (isTucked(f.fig.rig)) return smoothChain(nodes);
       const r = f.fig.rig;
-      const loose = Math.abs(r.spin - 360 * Math.round(r.spin / 360)) > 45 || r.plane > 0.5;
-      const path = ribbonPath(loose ? nodes : laidOut(besideBody(nodes, backEdges(f.fig, s, scale), swing.side, scale), RIBBON_LINK * scale), scale, s.input, onDark(s) ? RIM_DARK_PX : 0, sway);
+      const streams = isFolded(r) ? along(r.plane) : 0;
+      const sway = swing.side * lerp(POSE_TRAITS[s.pose]?.ribbon ?? 1, STREAMS, streams);
+      const loose = Math.abs(r.spin - 360 * Math.round(r.spin / 360)) > 45 || streams >= 1;
+      const pad = onDark(s) ? RIM_DARK_PX : 0;
+      // folding itself up it is standing on something
+      const where = s.pose === 'x-plane' && swing.air < 0.5 ? { ...s.input, pose: 'idle' } : s.input;
+      // the folds take the ribbon off the body's edge by and by; from then on it only trails, over the ground if there is any
+      const run = (pts: ReadonlyArray<XYPoint>, away: boolean): XYPoint[] => ribbonPath(pts, scale, where, pad, sway, away);
+      const between = (p: XYPoint[], q: XYPoint[], w: number): XYPoint[] => p.map((at, i) => ({ x: lerp(at.x, q[i]?.x ?? at.x, w), y: lerp(at.y, q[i]?.y ?? at.y, w) }));
+      let path: XYPoint[];
+      if (loose) path = run(nodes, r.plane > 0);
+      else {
+        const laid = laidOut(besideBody(nodes, backEdges(f.fig, s, scale), swing.side, scale), RIBBON_LINK * scale);
+        path = run(laid, false);
+        if (r.plane > 0) path = between(path, run(laid, true), sm(r.plane / TUCKED));
+        if (streams > 0) path = between(path, run(nodes, true), streams);
+      }
       if (swing.held < 0.01) return path;
       // taken in the raised hand
       const hand = placed(f.fig.rig, f.fig.farHand);
@@ -308,7 +342,7 @@ export function createBookmarkBody(): VectorBody {
       ctx.save();
       const px = deviceScale(ctx);
       const ink = Math.max(RIBBON_W * K * scale, FACE_MIN_PX / px);
-      if (f.fig.rig.tuck > 0.5) {
+      if (isTucked(f.fig.rig)) {
         // it goes into the card with the rest, cut off at the card's edge: draped down the front it hid what the card says
         ctx.beginPath();
         ctx.rect(-1e5, -1e5, 2e5, 1e5 + s.input.y);
@@ -328,14 +362,21 @@ export function createBookmarkBody(): VectorBody {
       const ink = Math.max(INK_W, INK_MIN_PX / px);
       const face = Math.max(FACE_W, FACE_MIN_PX / px);
       const rim = onDark(s) ? { width: Math.max(RIM_DARK_PX / px, RIM_DARK_GROW / K), color: COLORS.shade } : null;
-      if (r.tuck > 0.5) {
+      if (isTucked(r)) {
         ctx.beginPath();
         ctx.rect(-1e4, 0, 2e4, 2e4);
         ctx.clip();
       }
       const passes: Brush[] = rim ? [{ ink, face, rim }, { ink, face, rim: null }] : [{ ink, face, rim: null }];
-      if (r.plane > 0.5) {
-        for (const b of passes) drawPlane(ctx, f, b, sm((r.plane - 0.5) * 2));
+      if (isFolded(r)) {
+        // tied to the corner behind the sheet; once that is a plane, round the end of its tail
+        const over = isPaperPlane(r.plane);
+        for (const b of passes) {
+          if (!over) drawKnot(ctx, knot(f), f, b);
+          drawFolded(ctx, r.plane, f.fly, f.face, b);
+          if (over) drawKnot(ctx, knot(f), f, b);
+          drawClip(ctx, r.plane, f.fly, b);
+        }
         ctx.restore();
         return;
       }
@@ -350,7 +391,7 @@ export function createBookmarkBody(): VectorBody {
         drawFigure(ctx, f.fig, f.face, b, f.side);
       }
       ctx.restore();
-      if (r.tuck > 0.5) {
+      if (isTucked(r)) {
         ctx.save();
         ctx.scale(k, -k);
         for (const b of passes) drawPaws(ctx, f.fig, b);
@@ -414,92 +455,22 @@ function drawKnot(ctx: CanvasRenderingContext2D, k: { at: XY; angle: number }, f
 
 // ———————————————— the paper plane ————————————————
 
-/** Folded out of its own card, and no bigger than that makes it: nose, tail, root of the tail and keel, character pixels, y down. */
-const PLANE: { readonly n: XY; readonly t: XY; readonly r: XY; readonly k: XY; readonly face: XY } = { n: [49, -31], t: [-38, -61], r: [-38, -36], k: [-24, -12], face: [-12, -45.5] };
-
-/** What it turns about in the air, character pixels, y down */
-const PLANE_MIDDLE: XY = [2, -40];
 /** Going at least this fast across (character pixels a second) it is flying somewhere, not hopping on the spot */
 const GLIDES = 120;
 /** Never quite edge on: a paper plane from the front is still a sliver of paper */
 const FORE_MIN = 0.17;
 
-/** Where a point of the plane is with the plane lying like that */
-function lying([x, y]: XY, { fore, pitch }: Flying): XY {
-  const dx = (x - PLANE_MIDDLE[0]) * fore;
-  const dy = y - PLANE_MIDDLE[1];
-  const cs = Math.cos(pitch);
-  const sn = Math.sin(pitch);
-  return [PLANE_MIDDLE[0] + cs * dx - sn * dy, PLANE_MIDDLE[1] + sn * dx + cs * dy];
+/** On the way to being a plane: arms and legs in first, whatever it was doing, and then the folds. A half unfolded one goes on from there. */
+function folding(from: Rig, plane: Rig, t: number): Rig {
+  const q = Math.min(1, from.plane + t / FOLD_SEC);
+  if (q >= TUCKED) return { ...plane, plane: q };
+  return { ...blendRig(from, SHEET, sm((q - from.plane) / (TUCKED - from.plane))), plane: q };
 }
 
-function drawPlane(ctx: CanvasRenderingContext2D, f: Frame, b: Brush, open: number): void {
-  const P = ([x, y]: XY): XY => [x / K, -y / K];
-  const pop = 1 + 2.2 * (open - 1) ** 3 + 1.2 * (open - 1) ** 2;
-  ctx.save();
-  const mid = P(PLANE_MIDDLE);
-  ctx.translate(mid[0], mid[1]);
-  ctx.rotate(-f.fly.pitch);
-  ctx.scale(f.fly.fore, 1);
-  ctx.translate(-mid[0], -mid[1]);
-  // it snaps open from a folded slip of paper
-  ctx.translate(0, 280);
-  ctx.scale(lerp(1.2, 1, pop), Math.max(0.05, pop));
-  ctx.translate(0, -280);
-  const wing = [PLANE.n, PLANE.t, PLANE.r].map(P);
-  const keel = [PLANE.n, PLANE.r, PLANE.k].map(P);
-  if (b.rim) {
-    ctx.fillStyle = b.rim.color;
-    ctx.strokeStyle = b.rim.color;
-    ctx.lineWidth = b.ink + 2 * b.rim.width;
-    for (const p of [wing, keel]) {
-      polygon(ctx, p);
-      ctx.fill();
-      ctx.stroke();
-    }
-    planeTrim(ctx, f, b);
-    ctx.restore();
-    return;
-  }
-  ctx.strokeStyle = COLORS.ink;
-  ctx.lineWidth = b.ink;
-  ctx.lineJoin = 'round';
-  polygon(ctx, keel);
-  ctx.fillStyle = COLORS.shade;
-  ctx.fill();
-  ctx.stroke();
-  polygon(ctx, wing);
-  ctx.fillStyle = COLORS.paper;
-  ctx.fill();
-  ctx.save();
-  polygon(ctx, wing);
-  ctx.clip();
-  // its face, printed on the wing
-  const at = P(PLANE.face);
-  ctx.translate(at[0], at[1]);
-  ctx.rotate(-4 * D2R);
-  ctx.scale(0.76, 0.63);
-  ctx.translate(0, -(111 + 325));
-  drawFace(ctx, PLANE_FIGURE, f.face, b.face);
-  ctx.restore();
-  polygon(ctx, wing);
-  ctx.stroke();
-  planeTrim(ctx, f, b);
-  ctx.restore();
+/** On the way out of one: the folds backwards, and arms and legs out into whatever it does next */
+function unfolding(q: number, next: Rig): Rig {
+  return q > TUCKED ? { ...SHEET, plane: q } : { ...blendRig(next, SHEET, sm(q / TUCKED)), plane: q };
 }
-
-/** What it keeps of itself as a plane: the ribbon's knot at the tail, and the paper clip along the top of the wing. */
-function planeTrim(ctx: CanvasRenderingContext2D, f: Frame, b: Brush): void {
-  drawKnot(ctx, { at: [lerp(PLANE.r[0], PLANE.t[0], 0.35) / K, -lerp(PLANE.r[1], PLANE.t[1], 0.35) / K], angle: 0 }, f, b);
-  // it lies back along the edge from tail to nose
-  const edge = Math.atan2(PLANE.t[1] - PLANE.n[1], PLANE.n[0] - PLANE.t[0]);
-  const cs = Math.cos(edge + 62 * D2R);
-  const sn = Math.sin(edge + 62 * D2R);
-  const at: XY = [lerp(PLANE.t[0], PLANE.n[0], 0.14) / K, -lerp(PLANE.t[1], PLANE.n[1], 0.14) / K];
-  drawWire(ctx, ([x, y]) => [at[0] + 0.72 * (cs * x - sn * y), at[1] + 0.72 * (sn * x + cs * y)], b);
-}
-
-const PLANE_FIGURE: Figure = solve({ ...REST, yaw: 0 });
 
 /** Where the hand that leads its ribbon is (the 'x-lead' pose): ahead of its feet and above them, in standing heights. And the card it holds it in front of. */
 export const RAISED_HAND: { readonly x: number; readonly y: number } = (() => {
@@ -521,7 +492,7 @@ export const LEADING_CARD: ReadonlyArray<{ readonly x: number; readonly y: numbe
 
 function boxOf(f: Frame, paint: boolean, unit: number): LocalBox {
   const r = f.fig.rig;
-  const pad = paint ? (r.tuck > 0.5 ? 2.4 + PAW_OVER * K : 2.4) : 0;
+  const pad = paint ? (isTucked(r) ? 2.4 + PAW_OVER * K : 2.4) : 0;
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
@@ -532,15 +503,10 @@ function boxOf(f: Frame, paint: boolean, unit: number): LocalBox {
     y0 = Math.min(y0, y);
     y1 = Math.max(y1, y);
   };
-  if (r.plane > 0.5) {
-    for (const p of [PLANE.n, PLANE.t, PLANE.r, PLANE.k]) {
-      const at = lying(p, f.fly);
-      add(at[0], at[1]);
-    }
-  }
+  if (isFolded(r)) for (const p of foldedCorners(r.plane, f.fly)) add(p[0] * K, -p[1] * K);
   else {
     for (const p of corners(f.fig, paint)) add(p[0] * K, -p[1] * K);
-    if (r.tuck > 0.5) y1 = Math.min(y1, 0);
+    if (isTucked(r)) y1 = Math.min(y1, 0);
   }
   return { left: (x0 - pad) * unit, top: (y0 - pad) * unit, right: (x1 + pad) * unit, bottom: Math.max(paint ? 2 : 0, y1 + pad) * unit };
 }

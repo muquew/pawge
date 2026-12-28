@@ -18,6 +18,8 @@ export interface AirTourSpec {
   readonly speed: number;
   /** 想在空中待多久（秒），尽量接近 */
   readonly sec: number;
+  /** 只朝这一边起飞；不给就两边都试，朝着目标的优先 */
+  readonly dir?: -1 | 1 | undefined;
 }
 
 export interface AirTourPoint {
@@ -64,6 +66,9 @@ const LANDING_RUSH = 1.5;
 /** 比想待的久这么多倍还飞不到，就不兜圈了 */
 const SEC_MAX = 1.5;
 
+/** 起飞的方向和瞄准的方向相反，要多扣多少分：只有朝前那边实在排不开，才掉头往后飞 */
+const AWAY_COST = 4;
+
 const TAU = Math.PI * 2;
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const smooth = (u: number): number => u * u * (3 - 2 * u);
@@ -99,6 +104,7 @@ export function planAirTour(o: AirTourSpec): AirTour | null {
   let best: Route | null = null;
   let bestCost = Infinity;
   for (const dir of [toward, -toward] as const) {
+    if (o.dir !== undefined && dir !== o.dir) continue;
     for (const turns of [0.5, 1, 1.5, 2]) {
       for (const loop of [true, false]) {
         for (const reach of [1, 1.35, 1.8, 2.4]) {
@@ -111,7 +117,7 @@ export function planAirTour(o: AirTourSpec): AirTour | null {
                 const sec = r.climbSec + r.loopSec + r.turnSec + r.glideSec;
                 if (sec > o.sec * SEC_MAX) continue;
                 const cost =
-                  Math.abs(sec - o.sec) + (loop ? 0 : 0.7) + (dir === toward ? 0 : 0.5) + 0.2 * turns + 0.15 * reach + (cruise === CRUISE_OVER[0] ? 0 : 0.3) + Math.max(0, 2.4 - r.rx / h) * 0.4 + 2.5 * (pace - 1) + (climbRun === CLIMB_RUNS[0] ? 0 : 1);
+                  Math.abs(sec - o.sec) + (loop ? 0 : 0.7) + (dir === toward ? 0 : AWAY_COST) + 0.2 * turns + 0.15 * reach + (cruise === CRUISE_OVER[0] ? 0 : 0.3) + Math.max(0, 2.4 - r.rx / h) * 0.4 + 2.5 * (pace - 1) + (climbRun === CLIMB_RUNS[0] ? 0 : 1);
                 if (cost < bestCost) {
                   best = r;
                   bestCost = cost;

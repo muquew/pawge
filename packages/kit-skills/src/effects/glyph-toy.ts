@@ -14,6 +14,8 @@ export interface PluckOptions {
   readonly point?: Point2D | undefined;
   /** 颠球次数 */
   readonly juggles?: number | undefined;
+  /** 每次抛多高（0.4–1，缺省 1 是大约一个半身高）：小的抛得低、转得慢，字不会在旁边的字堆里乱翻 */
+  readonly toss?: number | undefined;
   /** 接字点（视口坐标，每帧取值）；缺省为宠物头顶 */
   readonly catchAt?: (() => Point2D) | undefined;
   /**
@@ -22,6 +24,12 @@ export interface PluckOptions {
    */
   readonly pullSec?: number | undefined;
   readonly onPull?: ((p: Point2D) => void) | undefined;
+  /** 每接住一次（从 1 数）：宠物跟着点一下头 */
+  readonly onCatch?: ((n: number) => void) | undefined;
+  /** 颠够了先停在接字点上端详多久（秒），再送回去；缺省 0 */
+  readonly restSec?: number | undefined;
+  /** 停下来端详的那一刻 */
+  readonly onRest?: (() => void) | undefined;
   /** 颠完送回原位的每一帧：字的位置与进度 k（0→1）。舌头可以跟着把字推回去，字不自己飘回去 */
   readonly onReturn?: ((p: Point2D, k: number) => void) | undefined;
 }
@@ -56,18 +64,19 @@ export class PhysicalGlyphToy {
       }
       return this.#sparkle(id);
     }
-    return this.#juggle(lease, Math.round(clamp(o.juggles ?? 3, 1, 8)), o.catchAt ?? (() => fx.head()), Math.max(0, o.pullSec ?? 0), o.onPull, o.onReturn);
+    return this.#juggle(lease, o);
   }
 
-  async #juggle(
-    lease: GlyphLease,
-    juggles: number,
-    catchAt: () => Point2D,
-    pullSec = 0,
-    onPull?: (p: Point2D) => void,
-    onReturn?: (p: Point2D, k: number) => void,
-  ): Promise<EffectOutcome> {
+  async #juggle(lease: GlyphLease, o: PluckOptions): Promise<EffectOutcome> {
     const fx = this.#fx;
+    const juggles = Math.round(clamp(o.juggles ?? 3, 1, 8));
+    const catchAt = o.catchAt ?? (() => fx.head());
+    // 高度和初速度的平方成正比
+    const toss = clamp(o.toss ?? 1, 0.4, 1);
+    const popVy = GLYPH_POP_VY * Math.sqrt(toss);
+    const pullSec = Math.max(0, o.pullSec ?? 0);
+    const restSec = clamp(o.restSec ?? 0, 0, 3);
+    const { onPull, onReturn } = o;
     const o0 = lease.getCurrentOriginRect();
     if (!o0) {
       lease.release();
@@ -75,10 +84,12 @@ export class PhysicalGlyphToy {
     }
     const size = { w: o0.width, h: o0.height };
     const start = center(o0);
-    const state = { x: start.x, y: start.y, vx: 0, vy: GLYPH_POP_VY * 0.8, rot: 0, vr: 0, scale: 1 };
+    const state = { x: start.x, y: start.y, vx: 0, vy: popVy * 0.8, rot: 0, vr: 0, scale: 1 };
     // 被舌头拽过来的那一段（pullSec）：从原位直直地被拉到接字点，越拉越快；到了轻轻往上一抛，接着颠
     let pullT = pullSec > 0 ? 0 : -1;
     let bounces = 0;
+    // 端详着的时间，颠够了从 0 数起
+    let restT = -1;
     let returnFrom: Point2D | null = null;
     let returnT = 0;
     let rotFrom = 0;
@@ -110,8 +121,22 @@ export class PhysicalGlyphToy {
         if (u >= 1) {
           pullT = -1;
           state.vx = 0;
-          state.vy = GLYPH_POP_VY * 0.7;
-          state.vr = 4;
+          state.vy = popVy * 0.7;
+          state.vr = 4 * toss;
+        }
+        return true;
+      }
+      if (restT >= 0 && restT < restSec) {
+        // 搁在接字点上，跟着头轻轻晃
+        restT += dt;
+        const head = catchAt();
+        state.x += (head.x - state.x) * (1 - Math.exp(-dt / 0.08));
+        state.y = head.y - size.h / 2;
+        state.rot += (0.1 * Math.sin(restT * 5) - state.rot) * (1 - Math.exp(-dt / 0.1));
+        if (restT >= restSec) {
+          returnFrom = { x: state.x, y: state.y };
+          rotFrom = state.rot;
+          returnT = 0;
         }
         return true;
       }
@@ -129,16 +154,21 @@ export class PhysicalGlyphToy {
         if (state.vy > 0 && state.y >= catchY) {
           state.y = catchY;
           bounces++;
+          o.onCatch?.(bounces);
           fx.ctx.puppet.triggerImpulse('poke', 0.5);
           fx.sound('pop', 0.3);
-          if (bounces >= juggles) {
+          if (bounces >= juggles && restSec > 0) {
+            restT = 0;
+            state.rot = Math.atan2(Math.sin(state.rot), Math.cos(state.rot));
+            o.onRest?.();
+          } else if (bounces >= juggles) {
             returnFrom = { x: state.x, y: state.y };
             rotFrom = state.rot;
             returnT = 0;
           } else {
-            state.vy = GLYPH_POP_VY * (0.85 + 0.1 * Math.sin(bounces * 2.3));
-            state.vx += (start.x - state.x) * 0.6 + 40 * Math.sin(bounces * 1.7);
-            state.vr += 6 * Math.sin(bounces * 2.9);
+            state.vy = popVy * (0.85 + 0.1 * Math.sin(bounces * 2.3));
+            state.vx += ((start.x - state.x) * 0.6 + 40 * Math.sin(bounces * 1.7)) * toss;
+            state.vr += 6 * toss * Math.sin(bounces * 2.9);
           }
         }
         return true;

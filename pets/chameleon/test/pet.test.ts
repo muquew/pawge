@@ -1,4 +1,4 @@
-import type { EffectTier, PageSnapshot } from '@pawge/contracts';
+import type { EffectTier, PageSnapshot, PetPeerInfo } from '@pawge/contracts';
 import { allowedTierFor, HINT_AFTER_HELLO_SEC } from '@pawge/kit-skills';
 import { Canvas2DPipeline } from '@pawge/kit-render-2d';
 import {
@@ -352,6 +352,76 @@ describe('六个技能在四档 domEffects 策略下都完整表演', () => {
       expect(fc.ctx.locomotion.getState().anchorPlatformId).toBe(line.id);
     });
   }
+
+  it('点了哪个技能都看得清、看得够：从摆架势到收尾，每个都演上几秒，不是一闪就过', async () => {
+    const lasted: Record<string, number> = {};
+    for (const s of createChameleonSkills()) {
+      const fw = createFakeWorld({ snapshot: snap });
+      const at = createFakeSkillContext(fw).ctx.locomotion;
+      at.navigateToPlatform(entityId('card-a'));
+      const target = s.scoreSuitability(snap, at.getState()).targetId;
+      const fc = createFakeSkillContext(fw, { allowedTier: s.meta.maxTier, targetPlatformId: target, origin: 'user' });
+      const st = { done: false };
+      const p = s.execute(fc.ctx).finally(() => {
+        st.done = true;
+      });
+      let sec = 0;
+      for (let t = 0; t < 40 && !st.done; t += 1 / 30) {
+        await fc.pump(1 / 30);
+        if (fc.stages.includes('windup')) sec += 1 / 30;
+      }
+      await p;
+      lasted[s.meta.id] = Math.round(sec * 10) / 10;
+    }
+    expect(Object.keys(lasted)).toHaveLength(6);
+    for (const [id, sec] of Object.entries(lasted)) {
+      expect(sec, `${id} ${JSON.stringify(lasted)}`).toBeGreaterThan(4);
+      expect(sec, `${id} ${JSON.stringify(lasted)}`).toBeLessThan(16);
+    }
+  });
+
+  describe('叼徽章', () => {
+    const badge = platform('btn', { x: 420, y: 540, width: 90, height: 30 }, { semantic: 'control' });
+    const stand = platform('line', { x: 100, y: 500, width: 700, height: 2 }, { semantic: 'media' });
+    /** 演一遍：摆过哪些姿势、走到过哪儿 */
+    const carry = async (allowedTier: EffectTier, peerX: number | null): Promise<{ readonly poses: string[]; readonly xs: number[] }> => {
+      const s = createChameleonSkills().find((x) => x.meta.id === 'badge-carry');
+      if (!s) throw new Error('skill');
+      const peers: PetPeerInfo[] = peerX === null ? [] : [{ slotId: 'b', petId: 'b', x: peerX, y: 500, facing: 1, stance: 'grounded', anchorPlatformId: stand.id, action: 'idle', expression: 'neutral', bounds: null }];
+      const fw = createFakeWorld({ snapshot: createSnapshot({ platforms: [badge, stand] }), peers });
+      const fc = createFakeSkillContext(fw, { allowedTier, targetPlatformId: badge.id, origin: 'user' });
+      fc.ctx.locomotion.navigateToPlatform(stand.id);
+      const st = { done: false };
+      const p = s.execute(fc.ctx).finally(() => {
+        st.done = true;
+      });
+      const xs: number[] = [];
+      for (let t = 0; t < 40 && !st.done; t += 1 / 30) {
+        await fc.pump(1 / 30);
+        xs.push(fc.ctx.locomotion.getState().x);
+      }
+      await p;
+      return { poses: fc.poses.map((x) => x.pose), xs };
+    };
+
+    it('网页不借（真按钮叼不下来）：松开舌头、耸耸肩就算了，不空着嘴溜一圈', async () => {
+      const r = await carry('overlay', null);
+      expect(r.poses).toContain('shrug');
+      expect(r.poses).not.toContain('carry');
+      expect((await carry('proxy', null)).poses).toEqual(expect.arrayContaining(['carry', 'lick']));
+    });
+
+    it('叼着溜的时候离同伴远远的：徽章不糊到它脸上', async () => {
+      const free = await carry('proxy', null);
+      const from = free.xs[0] ?? NaN;
+      const away = free.xs.find((x) => x !== from) ?? NaN;
+      expect(away, '旁边没有同伴时往背对徽章的那边溜').toBeLessThan(from - 60);
+      // 同伴就站在那边
+      const r = await carry('proxy', from - 150);
+      expect(Math.min(...r.xs) - (from - 150)).toBeGreaterThan(110);
+      expect(Math.max(...r.xs)).toBeGreaterThan(from + 60);
+    });
+  });
 
   it(`拟态定格保持约 ${String(CAMO_HOLD_SEC)} 秒才变回来`, async () => {
     const s = createChameleonSkills()[0];

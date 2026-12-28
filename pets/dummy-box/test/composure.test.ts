@@ -166,7 +166,7 @@ describe('createModularPet：身子归谁管', () => {
     await r.run(0.4);
     expect(r.puppet.last?.pose).toBe('stretch');
     expect(r.loco.told.at(-1)).toBe('rooted');
-    await r.run(1.2);
+    await r.run(1.6);
     expect(r.loco.told.at(-1)).toBe('free');
     r.pet.unmount();
   });
@@ -183,7 +183,11 @@ describe('createModularPet：身子归谁管', () => {
     r.loco.patch = { offscreenDurationSec: 0.6 };
     await r.run(0.1);
     expect(r.pet.getInspectState().activeSkill?.id).toBe('press');
-    r.loco.patch = { offscreenDurationSec: 1.1 };
+    // 站在窗口下沿上也算“出了画”，可身子明明都看得见：接着演
+    r.loco.patch = { offscreenDurationSec: 1.1, y: 800 };
+    await r.run(0.1);
+    expect(r.pet.getInspectState().activeSkill?.id).toBe('press');
+    r.loco.patch = { offscreenDurationSec: 1.1, y: 860 };
     await r.run(0.1);
     expect(r.pet.getInspectState().activeSkill ?? null).toBeNull();
     r.pet.unmount();
@@ -198,6 +202,205 @@ describe('createModularPet：身子归谁管', () => {
     expect(r.pet.getInspectState().activeSkill ?? null).toBeNull();
     expect(r.puppet.last?.pose).toBe('fall');
     r.pet.unmount();
+  });
+
+  it('教操作的那一句：问好之后隔几秒说；中间被扔、被点，等它缓过来再说', async () => {
+    class HelloMind extends QuietMind {
+      #said = false;
+      #t = 0;
+      override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+        const out = super.step(dt, ctx);
+        this.#t += dt;
+        if (this.#said || this.#t < 1) return out;
+        this.#said = true;
+        return { ...out, say: { key: 'line.hello.first', durationMs: 2000 } };
+      }
+    }
+    const locales = { en: { ...DUMMY_CONFIG.meta.locales?.['en'], 'line.hint.first': 'Try me.' }, zh: { ...DUMMY_CONFIG.meta.locales?.['zh'], 'line.hint.first': '试试我。' } };
+    const hintAt = async (poke: boolean): Promise<number> => {
+      const loco = new ScriptedLocomotion({ heightPx: DUMMY_CHARACTER.heightPx });
+      const pet = createModularPet({ ...DUMMY_CONFIG, meta: { ...DUMMY_CONFIG.meta, locales }, skills: [], createMind: () => new HelloMind(), createLocomotion: () => loco });
+      const fw = createFakeWorld();
+      await pet.mount(fw.world);
+      const spoken = (key: string): boolean => fw.bubbles.some((b) => b !== 'hide' && b.key === key);
+      let hello = Infinity;
+      for (let t = 0; t < 30; t += 1 / 60) {
+        fw.advance(1 / 60);
+        pet.update(1 / 60, fw.world);
+        if (hello === Infinity && spoken('line.hello.first')) hello = t;
+        if (poke && Math.abs(t - hello - 3) < 1 / 120) pet.onInteraction({ type: 'tap', x: loco.getState().x, y: loco.getState().y - 20 }, fw.world);
+        // 之后在半空里待一秒
+        loco.patch = poke && t - hello > 3 && t - hello < 4 ? { stance: 'airborne' } : {};
+        if (spoken('line.hint.first')) return t - hello;
+      }
+      return Infinity;
+    };
+    expect(await hintAt(false)).toBeCloseTo(4, 0);
+    const later = await hintAt(true);
+    expect(later).toBeGreaterThan(9.5);
+    expect(later).toBeLessThan(14);
+  });
+
+  it('教操作的那一句还挂着、人已经上手了：收起来；过了那句的时间再点，不去动别的气泡', async () => {
+    class HelloMind extends QuietMind {
+      #n = 0;
+      override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+        const out = super.step(dt, ctx);
+        return ++this.#n === 30 ? { ...out, say: { key: 'line.hello.first', durationMs: 2000 } } : out;
+      }
+    }
+    const locales = { en: { ...DUMMY_CONFIG.meta.locales?.['en'], 'line.hint.first': 'Try me.' }, zh: { ...DUMMY_CONFIG.meta.locales?.['zh'], 'line.hint.first': '试试我。' } };
+    for (const [wait, hides] of [[1, true], [6, false]] as const) {
+      const pet = createModularPet({ ...DUMMY_CONFIG, meta: { ...DUMMY_CONFIG.meta, locales }, skills: [], createMind: () => new HelloMind() });
+      const fw = createFakeWorld();
+      await pet.mount(fw.world);
+      let hinted = Infinity;
+      for (let t = 0; t < 30 && t < hinted + wait; t += 1 / 60) {
+        fw.advance(1 / 60);
+        pet.update(1 / 60, fw.world);
+        if (hinted === Infinity && fw.bubbles.some((b) => b !== 'hide' && b.key === 'line.hint.first')) hinted = t;
+      }
+      expect(hinted).toBeLessThan(30);
+      const before = fw.bubbles.length;
+      pet.onInteraction({ type: 'tap', x: 0, y: 0 }, fw.world);
+      expect(fw.bubbles.slice(before).includes('hide'), `${String(wait)} 秒后`).toBe(hides);
+    }
+  });
+
+  it('用力扔出去、落了地：脸上还晕着就原地晕，不挪窝；脸一收就放它走', async () => {
+    class DizzyMind extends QuietMind {
+      sec = 0;
+      override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+        const out = super.step(dt, ctx);
+        if (ctx.loco.stance === 'grounded' && this.sec > 0) this.sec -= dt;
+        return this.sec > 0 ? { ...out, expression: 'dizzy' } : out;
+      }
+    }
+    const loco = new ScriptedLocomotion({ heightPx: DUMMY_CHARACTER.heightPx });
+    const mind = new DizzyMind();
+    const puppet = new SpyPuppet({ character: DUMMY_CHARACTER });
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills: [], createMind: () => mind, createLocomotion: () => loco, createPuppet: () => puppet });
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    const run = (seconds: number): void => {
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        fw.advance(1 / 60);
+        pet.update(1 / 60, fw.world);
+      }
+    };
+    run(1);
+    for (const [vx, dazed] of [[1600, true], [300, false]] as const) {
+      pet.onInteraction({ type: 'grabStart', x: 0, y: 0 }, fw.world);
+      pet.onInteraction({ type: 'throwRelease', x: 0, y: 0, vx, vy: 0 }, fw.world);
+      mind.sec = dazed ? 1.5 : 0;
+      loco.patch = { stance: 'airborne' };
+      run(0.5);
+      loco.told.length = 0;
+      loco.patch = { stance: 'grounded' };
+      run(1);
+      expect(loco.told.includes('rooted'), String(vx)).toBe(dazed);
+      expect(puppet.last?.pose === 'dizzy', String(vx)).toBe(dazed);
+      run(1);
+      expect(loco.told.at(-1) ?? 'free', String(vx)).toBe('free');
+    }
+  });
+
+  it('“减少动态效果”只是坐着不动，话照说；捂着眼、给弹窗让路的时候不说', async () => {
+    class ChattyMind extends QuietMind {
+      override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+        return { ...super.step(dt, ctx), say: { key: 'line.hello.first', durationMs: 500 } };
+      }
+    }
+    for (const [mode, speaks] of [['normal', true], ['quiet', true], ['avertGaze', false], ['yieldModal', false]] as const) {
+      const pet = createModularPet({ ...DUMMY_CONFIG, skills: [], createMind: () => new ChattyMind(), createLocomotion: () => new ScriptedLocomotion({ heightPx: DUMMY_CHARACTER.heightPx }) });
+      const fw = createFakeWorld();
+      fw.setSafety(mode);
+      await pet.mount(fw.world);
+      for (let i = 0; i < 60; i++) {
+        fw.advance(1 / 60);
+        pet.update(1 / 60, fw.world);
+      }
+      expect(fw.bubbles.some((b) => b !== 'hide' && b.key === 'line.hello.first'), mode).toBe(speaks);
+      pet.unmount();
+    }
+  });
+
+  it('坐着的时候一直摸它：不摸着摸着就到点站起来；手拿开接着坐完', async () => {
+    class SitMind extends QuietMind {
+      #sat = false;
+      override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+        const out = super.step(dt, ctx);
+        if (this.#sat) return out;
+        this.#sat = true;
+        return { ...out, decision: { type: 'pose', pose: 'sit', expression: 'neutral', gaze: null, durationSec: 6 } };
+      }
+    }
+    const puppet = new SpyPuppet({ character: DUMMY_CHARACTER });
+    const loco = new ScriptedLocomotion({ heightPx: DUMMY_CHARACTER.heightPx });
+    const pet = createModularPet({ ...DUMMY_CONFIG, skills: [], createMind: () => new SitMind(), createLocomotion: () => loco, createPuppet: () => puppet });
+    const fw = createFakeWorld();
+    await pet.mount(fw.world);
+    const sits = (sec: number, petting: boolean): boolean[] =>
+      Array.from({ length: Math.round(sec * 60) }, (_, i) => {
+        if (petting && i % 15 === 0) pet.onInteraction({ type: 'pet', intensity: 1, x: loco.getState().x, y: loco.getState().y - 20 }, fw.world);
+        fw.advance(1 / 60);
+        pet.update(1 / 60, fw.world);
+        return puppet.last?.pose === 'sit';
+      });
+    expect(sits(2, false).at(-1)).toBe(true);
+    expect(sits(20, true).every(Boolean)).toBe(true);
+    const after = sits(12, false);
+    const left = after.indexOf(false) / 60;
+    expect(left).toBeGreaterThan(5);
+    expect(left).toBeLessThan(8);
+    pet.unmount();
+  });
+
+  it('叫醒它，懒腰伸到一半又点一下：接着伸完，不半截收住', async () => {
+    const r = await rig();
+    r.pet.onDirectorCommand({ type: 'rest', asleep: true }, r.fw.world);
+    await r.run(3);
+    expect(r.fw.lastState().stance).toBe('sleeping');
+    const tap = (): void => r.pet.onInteraction({ type: 'tap', x: r.loco.getState().x, y: r.loco.getState().y - 20 }, r.fw.world);
+    r.pet.onInteraction({ type: 'doubleTap', x: r.loco.getState().x, y: r.loco.getState().y - 20 }, r.fw.world);
+    let n = 0;
+    for (let i = 0; i < 60 * 4; i++) {
+      if (i === 48) tap();
+      await r.run(1 / 60);
+      if (r.puppet.last?.pose === 'stretch') n++;
+    }
+    expect(n / 60).toBeGreaterThan(1.5);
+    r.pet.unmount();
+  });
+
+  it('有头有尾的姿势（poseSec）：大脑给得再短也摆满一遍；没登记的照大脑说的', async () => {
+    const held = async (pose: string): Promise<number> => {
+      class PoseMind extends QuietMind {
+        #t = 0;
+        #done = false;
+        override step(dt: number, ctx: Parameters<BoxMind['step']>[1]): ReturnType<BoxMind['step']> {
+          this.#t += dt;
+          const out = super.step(dt, ctx);
+          if (this.#done || this.#t < 0.5) return out;
+          this.#done = true;
+          return { ...out, decision: { type: 'pose', pose, expression: 'neutral', gaze: null, durationSec: 0.5 } };
+        }
+      }
+      const puppet = new SpyPuppet({ character: DUMMY_CHARACTER });
+      const pet = createModularPet({ ...DUMMY_CONFIG, skills: [], poseSec: { stretch: 2 }, createMind: () => new PoseMind(), createLocomotion: () => new BoxLocomotion({ heightPx: DUMMY_CHARACTER.heightPx }), createPuppet: () => puppet });
+      const fw = createFakeWorld();
+      await pet.mount(fw.world);
+      let n = 0;
+      for (let i = 0; i < 60 * 5; i++) {
+        fw.advance(1 / 60);
+        pet.update(1 / 60, fw.world);
+        if (puppet.last?.pose === pose) n++;
+      }
+      pet.unmount();
+      return n / 60;
+    };
+    expect(await held('stretch')).toBeCloseTo(2, 1);
+    expect(await held('look')).toBeCloseTo(0.5, 1);
   });
 
   it('不认 setComposure 的运动件：睡着的身子一被挪动就醒，不闭着眼走', async () => {

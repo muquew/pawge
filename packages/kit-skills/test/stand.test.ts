@@ -5,24 +5,36 @@ import { goToStand, paceTo } from '../src/stand.js';
 const id = (s: string): EntityId => s as EntityId;
 
 /** clear: stands it can reach without covering words; crowded: reachable only over words */
-function ctxFor(origin: SkillExecutionContext['origin'], clear: string[], crowded: string[], tops: Record<string, number> = {}) {
+function ctxFor(origin: SkillExecutionContext['origin'], clear: string[], crowded: string[], tops: Record<string, number> = {}, arrives = true, onWait: (t: number) => void = () => undefined) {
   const tried: string[] = [];
   let waited = 0;
+  let t = 0;
+  let sinceScroll = 5000;
+  const signals = { get msSinceScroll() { return sinceScroll; } };
   const ctx = {
     origin,
-    world: { getSnapshot: () => ({ platforms: Object.entries(tops).map(([p, y]) => ({ id: p, rect: { x: 0, y, width: 300, height: 40 } })) }), viewport: { visible: { x: 0, y: 0, width: 390, height: 844 } } },
+    signal: { aborted: false },
+    world: { getSnapshot: () => ({ signals, platforms: Object.entries(tops).map(([p, y]) => ({ id: p, rect: { x: 0, y, width: 300, height: 40 } })) }), viewport: { visible: { x: 0, y: 0, width: 390, height: 844 } } },
     locomotion: {
       navigateToPlatform: (p: EntityId, o?: { overContent?: boolean }) => {
         tried.push(`${p}${o?.overContent === true ? '!' : ''}`);
         return clear.includes(p) || (o?.overContent === true && crowded.includes(p));
       },
+      abortTransit: () => {
+        tried.push('stop');
+      },
     },
-    waitUntilArrived: () => {
-      waited++;
+    waitSeconds: (sec: number) => {
+      onWait((t += sec));
       return Promise.resolve();
     },
+    waitUntilArrived: (sec: number) => {
+      waited++;
+      onWait((t += sec));
+      return Promise.resolve(arrives);
+    },
   } as unknown as SkillExecutionContext;
-  return { ctx, tried, waits: () => waited };
+  return { ctx, tried, waits: () => waited, time: () => t, scrolling: (on: boolean) => (sinceScroll = on ? 0 : 5000) };
 }
 
 describe('goToStand', () => {
@@ -54,13 +66,39 @@ describe('goToStand', () => {
     expect(t.waits()).toBe(0);
   });
 
-  it('on its own it stays in the window: a stand below the fold is left out; the visitor can still ask for it', async () => {
-    const auto = ctxFor('auto', ['a', 'b'], [], { a: 956, b: 500 });
-    expect(await goToStand(auto.ctx, choices, 5)).toBe(true);
-    expect(auto.tried).toEqual(['b']);
-    const user = ctxFor('user', ['a'], [], { a: 956 });
-    expect(await goToStand(user.ctx, choices, 5)).toBe(true);
-    expect(user.tried).toEqual(['a']);
+  it('it stays in the window, asked or not: a stand below the fold is left out, and it takes the next one in view', async () => {
+    for (const origin of ['auto', 'user'] as const) {
+      const t = ctxFor(origin, ['a', 'b'], [], { a: 956, b: 500 });
+      expect(await goToStand(t.ctx, choices, 5)).toBe(true);
+      expect(t.tried).toEqual(['b']);
+      const none = ctxFor(origin, ['a'], ['a'], { a: 956, b: 900 });
+      expect(await goToStand(none.ctx, choices, 5)).toBe(false);
+      expect(none.tried).toEqual([]);
+      expect(none.time(), 'gives up at once where nothing is scrolling').toBeLessThan(1);
+    }
+  });
+
+  it('asked for by a button that scrolls the page there first: waits for the stand to come into view', async () => {
+    const tops = { a: 956 };
+    const t = ctxFor('user', ['a'], [], tops, true, (at) => {
+      if (at > 0.7) {
+        tops.a = 500;
+        t.scrolling(false);
+      }
+    });
+    t.scrolling(true);
+    expect(await goToStand(t.ctx, [{ id: id('a') }], 5)).toBe(true);
+    expect(t.tried).toEqual(['a']);
+  });
+
+  it('scrolled out of the window while it is on its way: stops within about a second instead of hopping in and out at the edge', async () => {
+    const tops = { a: 500 };
+    const t = ctxFor('user', ['a'], [], tops, false, (at) => {
+      if (at > 0.4) tops.a = 1200;
+    });
+    expect(await goToStand(t.ctx, [{ id: id('a') }], 10)).toBe(false);
+    expect(t.tried).toEqual(['a', 'stop']);
+    expect(t.time()).toBeLessThan(2);
   });
 });
 

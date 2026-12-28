@@ -16,8 +16,8 @@ function page(scroll: number, extra: Platform[] = []): Platform[] {
   for (let i = 0; i < 8; i++) {
     const top = 120 + i * 300 - scroll;
     out.push(platform(`h${String(i)}`, { x: 120, y: top, width: 600, height: 40 }, { semantic: 'heading' }));
-    // 卡片下面空出 70px：倒挂的身子（64 高）垂得下来，压不到下一节的标题
-    out.push(platform(`p${String(i)}`, { x: 120, y: top + 80, width: 600, height: 150 }));
+    // 卡片下面空出 90px：倒挂的身子（尾巴勾着下沿，垂下去 80）垂得下来，压不到下一节的标题
+    out.push(platform(`p${String(i)}`, { x: 120, y: top + 80, width: 600, height: 130 }));
   }
   return out;
 }

@@ -19,8 +19,8 @@ export interface ExpressionOptions {
 /** 眨眼间隔（秒）随 blinkMode：fast 1.6–2.6、normal 3–5、slow 5–8；单次眨眼 0.12s */
 const BLINK_INTERVAL: Readonly<Record<PuppetFrameInput['blinkMode'], readonly [number, number]>> = { fast: [1.6, 2.6], normal: [3, 5], slow: [5, 8] };
 export const BLINK_SEC = 0.12;
-/** 这些表情本身闭眼或眯眼，不再叠加眨眼 */
-const EYES_SHUT = new Set(['sleepy', 'joy']);
+/** 这些表情本身闭着眼、眯着眼，或者眼睛画成了圈圈，不再叠加眨眼 */
+const EYES_SHUT = new Set(['sleepy', 'joy', 'love', 'dizzy']);
 
 /**
  * 表情混合与眨眼（蓝图 8.1 第 3 条）：表情切换时在 blendSec 内交叉淡化（后端按权重插值五官参数或混合两套部件），

@@ -80,6 +80,11 @@ function drawLabelSeal(ctx: CanvasRenderingContext2D, label: string, half: numbe
   ctx.fillText(label, 0, h * 0.04, w - h * 0.3);
 }
 
+/** 荧光笔划到第几成了（u 是时间的几成）：起笔、收笔各慢一点，当中匀着走。拿笔的宠物照着同一条走，笔尖才不离开颜色 */
+export function strokeAt(u: number): number {
+  return 0.5 - 0.5 * Math.cos(Math.PI * clamp01(u));
+}
+
 /** 荧光笔一次最多划几行 */
 const HIGHLIGHT_MAX_LINES = 3;
 
@@ -110,7 +115,7 @@ function rng(seed: number): () => number {
  */
 export function drawDecal(ctx: CanvasRenderingContext2D, kind: DecalKind, r: Rect2D, rel: Point2D, progress: number, alpha: number, color: string, seed: number, lines?: ReadonlyArray<Rect2D>, radiusPx?: number, label?: string): void {
   if (alpha <= 0 || progress <= 0) return;
-  const k = easeOutCubic(progress);
+  const k = kind === 'highlight' ? strokeAt(progress) : easeOutCubic(progress);
   const p = { x: r.x + rel.x, y: r.y + rel.y };
   const rand = rng(seed);
   ctx.save();
@@ -325,7 +330,8 @@ export class PlatformDecalProjector {
       render: (ctx, platformRect, ageSec, alpha) => drawDecal(ctx, kind, platformRect, rel, ageSec / drawSec, alpha, color, seed, lines, o.radiusPx, kind === 'stamp' ? o.label : undefined),
     };
     fx.ctx.spawnDecal(spec);
-    fx.sound(kind === 'stamp' ? 'stamp' : resp.sound, 0.35);
+    if (kind === 'shine') fx.sound('chirp', 0.2);
+    else fx.sound(kind === 'stamp' ? 'stamp' : resp.sound, 0.35);
     await fx.ctx.waitSeconds(drawSec);
     return fx.outcome('overlay');
   }

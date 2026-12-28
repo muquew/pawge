@@ -132,7 +132,13 @@ export interface PetWorld {
     readonly theme: 'light' | 'dark';
     readonly modalActive: boolean;
   };
-  readonly clock: { now(): number; localHour(): number };
+  readonly clock: {
+    /** 这一页打开以后过了多久（毫秒，单调递增），每次打开网页从头算起：只用来量时长 */
+    now(): number;
+    localHour(): number;
+    /** 现在是什么时候（Unix 毫秒）：跨页面、跨天的事（上回什么时候来过）拿它记。旧内核没有，用 Date.now() 顶上 */
+    wallNow?(): number;
+  };
   /** 访客偏好的生效值（站长默认值叠加访客菜单覆盖，第 5.8 节第四部分）；每帧可能变化 */
   readonly prefs: {
     readonly skillFrequency: SkillFrequency;

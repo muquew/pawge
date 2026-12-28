@@ -25,6 +25,9 @@ describe('T2 整块租约（蓝图 5.3 整块代理）', () => {
     const afterTop = $('#after').getBoundingClientRect().top;
     const l = r.open('a').liftRegion(r.id($('#b')), { maxDurationMs: 2000 });
     expect(l?.strategy).toBe('paint');
+    // 画布上的代理下一帧才画得出来：这一帧原物还在，不然它会闪一下
+    expect(getComputedStyle($('#b')).opacity).toBe('1');
+    await nextFrame();
     expect(getComputedStyle($('#b')).opacity).toBe('0');
     expect($('#after').getBoundingClientRect().top).toBe(afterTop);
     expect(r.sandbox.geometry.isFrozen(r.id($('#b')))).toBe(true);
@@ -173,6 +176,7 @@ describe('T2 整块租约（蓝图 5.3 整块代理）', () => {
     const l = r.open('a').liftRegion(r.id($('#b')), { maxDurationMs: 2000 });
     let why = '';
     l?.onRevoked((x) => (why = x));
+    await nextFrame();
     for (const a of $('#b').getAnimations()) a.cancel();
     await nextFrame();
     expect(why).toBe('host-cancel');

@@ -67,6 +67,7 @@ export class GlyphLeaseImpl extends LeaseBase implements GlyphLease {
   readonly #scope: Document | ShadowRoot;
   readonly #styles: HiddenGlyphStyles | null;
   #mask: HTMLElement | null = null;
+  #hidden = false;
   readonly #scrollers: Element[] = [];
 
   constructor(init: {
@@ -84,8 +85,7 @@ export class GlyphLeaseImpl extends LeaseBase implements GlyphLease {
     const root = init.location.parent.getRootNode();
     this.#scope = root instanceof view.ShadowRoot ? root : init.el.ownerDocument;
     this.#styles = init.styles;
-    if (init.styles) init.styles.hide(this.#range, this.#scope);
-    else if (init.maskColor !== null) {
+    if (!init.styles && init.maskColor !== null) {
       const doc = init.host.proxyHost.ownerDocument;
       const mask = doc.createElement('div');
       mask.style.setProperty('position', 'absolute');
@@ -96,10 +96,21 @@ export class GlyphLeaseImpl extends LeaseBase implements GlyphLease {
         const cs = view.getComputedStyle(cur);
         if (/(auto|scroll|hidden|clip)/.test(cs.overflowX + cs.overflowY)) this.#scrollers.push(cur);
       }
-      this.#placeMask();
-      init.host.proxyHost.append(mask);
     }
     this.arm(init.maxDurationMs);
+  }
+
+  /**
+   * 下一帧才藏原字：代理字最早也要到下一帧才画得出来，这一帧就藏，中间会空一帧（字闪一下没了）。
+   * 那一帧里两个字叠在同一处，看不出来
+   */
+  #hide(): void {
+    this.#hidden = true;
+    if (this.#styles) this.#styles.hide(this.#range, this.#scope);
+    else if (this.#mask) {
+      this.#placeMask();
+      this.host.proxyHost.append(this.#mask);
+    }
   }
 
   #placeMask(): void {
@@ -160,6 +171,10 @@ export class GlyphLeaseImpl extends LeaseBase implements GlyphLease {
       this.revoke('host-mutation');
       return false;
     }
+    if (!this.#hidden) {
+      this.#hide();
+      return true;
+    }
     if (this.#styles && !this.#styles.intact(this.#scope)) {
       this.revoke('host-override');
       return false;
@@ -173,7 +188,7 @@ export class GlyphLeaseImpl extends LeaseBase implements GlyphLease {
   }
 
   protected teardown(): void {
-    if (this.#styles) this.#styles.unhide(this.#range, this.#scope);
+    if (this.#styles && this.#hidden) this.#styles.unhide(this.#range, this.#scope);
     this.#mask?.remove();
     this.#mask = null;
   }

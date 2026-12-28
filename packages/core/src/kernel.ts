@@ -1393,7 +1393,9 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
   #bubbleKeepOff(x: number, y: number): Rect2D[] {
     const snap = this.#snapshot;
     if (!snap) return [];
-    const near = (r: Rect2D): boolean => r.x < x + BUBBLE_REACH_X && r.x + r.width > x - BUBBLE_REACH_X && r.y < y && r.y + r.height > y - BUBBLE_REACH_Y;
+    // 整块画布的单屏应用里它就站在画布前面，气泡没有别处可去：身后那张画面不算
+    const behind = (r: Rect2D): boolean => x > r.x && x < r.x + r.width && y > r.y && y < r.y + r.height && snap.backdrops?.some((b) => b.x === r.x && b.y === r.y && b.width === r.width && b.height === r.height) === true;
+    const near = (r: Rect2D): boolean => r.x < x + BUBBLE_REACH_X && r.x + r.width > x - BUBBLE_REACH_X && r.y < y && r.y + r.height > y - BUBBLE_REACH_Y && !behind(r);
     const out: Rect2D[] = [];
     for (const p of snap.platforms) {
       // 按钮、链接算；整张卡片做成的大链接不算（气泡浮在卡片上和浮在别的卡片上一样）

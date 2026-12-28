@@ -75,6 +75,12 @@ export interface PageSnapshot {
    * 宠物站的地方身子不压它们，气泡也让开；它们不能站、不能当目标。手写的快照可以不给
    */
   readonly bareText?: ReadonlyArray<Rect2D> | undefined;
+  /**
+   * 滚不走的整张画面（画图、表格、地图这类单屏应用里的画布、图表）：视口坐标。
+   * 平时照样让开（每一块在 bareText 或 perch 为 never 的台面里也有，框一样）；让开以后窗口里一处能站的都没有时，
+   * 宠物当它是背景，站在窗口下沿上，不一直等在窗口外面。会随页面滚走的不在这里：等它滚开就有地方了。手写的快照可以不给
+   */
+  readonly backdrops?: ReadonlyArray<Rect2D> | undefined;
   readonly signals: {
     readonly pointer: { readonly x: number; readonly y: number; readonly speed: number; readonly insideViewport: boolean };
     readonly scrollVelocityY: number;

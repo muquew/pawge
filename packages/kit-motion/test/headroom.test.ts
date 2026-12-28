@@ -1,7 +1,7 @@
 import type { PageSnapshot } from '@pawge/contracts';
 import { createSnapshot, entityId, platform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { hangSpots, withHeadroom } from '../src/surfaces.js';
+import { hangSpots, pastBackdrops, withHeadroom } from '../src/surfaces.js';
 
 const ground = platform('ground', { x: 0, y: 800, width: 412, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
 const words = { climbLeft: false, climbRight: false } as const;
@@ -234,6 +234,28 @@ describe('withHeadroom：站上去整个画出来的身子都不压字、不跨�
       expect(segsOf(withHeadroom({ ...base, occluders: [bar('header', 0, 0, 412, 56)] }, 95, 42), 'shelf')).toEqual([]);
       expect(segsOf(withHeadroom({ ...base, occluders: [] }, 95, 42), 'shelf')).toEqual([[0, 412]]);
     });
+  });
+});
+
+describe('pastBackdrops：把滚不走的整张画面当背景以后的页面', () => {
+  const canvas = { x: 0, y: 44, width: 412, height: 756 };
+  const zoom = { x: 360, y: 740, width: 40, height: 40 };
+
+  it('不躲开画布，也不留它看不见的边；画布上的按钮照样躲。边看得见的画布还是一块台面', () => {
+    const art = platform('art', canvas, { semantic: 'media', perch: 'never', walkableSegments: [] });
+    const seen = platform('seen', { ...canvas, y: 300 }, { semantic: 'media' });
+    const snap = createSnapshot({ width: 412, platforms: [ground, art, seen], bareText: [canvas, seen.rect, zoom], backdrops: [canvas, seen.rect] });
+    expect(segsOf(withHeadroom(snap, 95, 42), 'ground')).toEqual([]);
+    const past = pastBackdrops(snap);
+    expect(past.platforms.map((p) => p.id)).toEqual([ground.id, seen.id]);
+    expect(past.bareText).toEqual([zoom]);
+    expect(segsOf(withHeadroom(past, 95, 42), 'ground')).toEqual([[0, 360 - 46]]);
+    expect(pastBackdrops(snap).platforms).toBe(past.platforms);
+  });
+
+  it('没有这样的画面：原样', () => {
+    const snap = createSnapshot({ width: 412, platforms: [ground], bareText: [zoom] });
+    expect(pastBackdrops(snap)).toBe(snap);
   });
 });
 

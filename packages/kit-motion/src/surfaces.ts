@@ -131,6 +131,20 @@ export function wordRects(page: PageSnapshot): Array<Platform['rect']> {
   return [...page.platforms.flatMap((q) => (isWords(q) || q.perch === 'never' ? (q.lines ?? [q.rect]) : [])), ...(page.bareText ?? [])];
 }
 
+const openCache = new WeakMap<ReadonlyArray<Platform>, { readonly backs: PageSnapshot['backdrops']; readonly bare: PageSnapshot['bareText']; readonly out: Pick<PageSnapshot, 'platforms' | 'bareText'> }>();
+
+/** 把滚不走的整张画面当背景以后的页面（PageSnapshot.backdrops）：不躲开它，也不站它看不见的边。边看得见的画布还是一块台面 */
+export function pastBackdrops(page: PageSnapshot): PageSnapshot {
+  const backs = page.backdrops ?? [];
+  if (backs.length === 0) return page;
+  const known = openCache.get(page.platforms);
+  if (known && known.backs === page.backdrops && known.bare === page.bareText) return { ...page, ...known.out };
+  const back = (r: Platform['rect']): boolean => backs.some((b) => b.x === r.x && b.y === r.y && b.width === r.width && b.height === r.height);
+  const out = { platforms: page.platforms.filter((q) => q.perch !== 'never' || !back(q.rect)), bareText: page.bareText?.filter((r) => !back(r)) };
+  openCache.set(page.platforms, { backs: page.backdrops, bare: page.bareText, out });
+  return { ...page, ...out };
+}
+
 /** 倒挂只挂在卡片下沿的两头附近：离边角最远一个身高的这么多倍（在下沿底下横着爬得久了，像踩着空气走） */
 const HANG_NEAR_CORNER = 1.5;
 /** 尾巴伸到下沿上面多高、多宽（占身高；宽是一半） */

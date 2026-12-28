@@ -1035,6 +1035,7 @@ export class Scanner {
     const loose = ok && !small && (!isPlatformCandidate || duplicate || boxed);
     const drawn = ok && drawnControl(el, r, boxed, (e) => this.#style(e));
     let bare: Ink[] = [];
+    let charted = false;
     if (small && duplicate && boxed && r.height >= MIN_PLATFORM_HEIGHT) bare = [wholeBox(r)];
     else if (small && ((Math.min(r.width, r.height) >= TICK_MIN_PX && el.matches(TICKS)) || drawn)) bare = [wholeBox(r)];
     // 图标带个角标数字的（铃铛上的“3+”）：字只有角标那一点，图标也不能挡，整个算；没有底色的 role="button" 同样
@@ -1047,7 +1048,10 @@ export class Scanner {
     else if (small && (!isPlatformCandidate || duplicate || boxed) && styledWords(el, true).length > 0) bare = smallInk(el, r);
     // 贴着外层上沿的标志、插图不另算台面，画的东西照样不能挡；照片不算（宠物本来就能站在照片前面）
     else if (duplicate && isPlatformCandidate && !boxed && !front && !ctx.front && (tag === 'IMG' || tag === 'SVG') && r.height <= LOGO_MAX_HEIGHT && this.#bareTextCount < MAX_BARE_TEXT && !fullyPainted(el, style)) bare = [wholeBox(r)];
-    else if (avoid === null && !floating && !front && !ctx.front && this.#bareTextCount < MAX_BARE_TEXT && chart(el, tag, style, r, vpArea)) bare = [wholeBox(r)];
+    else if (avoid === null && !floating && !front && !ctx.front && this.#bareTextCount < MAX_BARE_TEXT && chart(el, tag, style, r, vpArea)) {
+      bare = [wholeBox(r)];
+      charted = true;
+    }
     else if (loose) bare = looseInk(el, r, (c) => this.#inline(c));
     this.#bareTextCount += bare.length;
     // 小图案另外记数：一张热力图几百个小格子，不能把字的名额占光
@@ -1072,6 +1076,7 @@ export class Scanner {
       entity.edgesStale = true;
       entity.bareText = bare.length > 0 ? bare : null;
       entity.bareLoose = loose;
+      entity.chart = charted;
       entity.occluder = front || peekable ? { zOrder: this.#zOrder(style, fixed), alwaysFront: front, borderRadius: borderRadius(style, r.width, r.height) } : null;
     }
 
@@ -1110,7 +1115,7 @@ export class Scanner {
     let e = this.#w.byElement.get(el);
     if (!e) {
       const id = this.#w.registrar.register(el);
-      e = { id, foot: false, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, bareText: null, bareLoose: false, occluder: null, avoid: null, avoidCorner: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), bornAt: this.#now(), near: true, dirty: false, seenPass: this.#pass, stickyHost };
+      e = { id, foot: false, ref: new WeakRef(el), scrollParent: scroller, layout: { x: r.x, y: r.y, width: r.width, height: r.height }, fixed, sticky, platform: null, bareText: null, bareLoose: false, chart: false, occluder: null, avoid: null, avoidCorner: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), bornAt: this.#now(), near: true, dirty: false, seenPass: this.#pass, stickyHost };
       this.#w.byElement.set(el, e);
       this.#w.entities.set(id, e);
       this.#w.observe(el);
@@ -1141,7 +1146,7 @@ export class Scanner {
     if (!e || e.scrollParent !== scroller) {
       if (e) e.scrollParent?.entities.delete(e);
       const id = `${this.#w.registrar.register(el)}${FOOT_SUFFIX}` as EntityId;
-      e = { id, foot: true, ref: new WeakRef(el), scrollParent: scroller, layout: footOf(r), fixed: false, sticky: false, platform: null, bareText: null, bareLoose: false, occluder: null, avoid: null, avoidCorner: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), bornAt: this.#now(), near: true, dirty: false, seenPass: this.#pass, stickyHost: null };
+      e = { id, foot: true, ref: new WeakRef(el), scrollParent: scroller, layout: footOf(r), fixed: false, sticky: false, platform: null, bareText: null, bareLoose: false, chart: false, occluder: null, avoid: null, avoidCorner: null, edges: null, edgesStale: true, edgesAt: 0, edgesProgress: newProgress(), bornAt: this.#now(), near: true, dirty: false, seenPass: this.#pass, stickyHost: null };
       this.#w.feet.set(el, e);
       this.#w.observe(el);
     }
@@ -1184,6 +1189,7 @@ export class Scanner {
         scale: 1,
         clip: { x: r.x, y: r.y, width: r.width, height: r.height },
         scrollable: isScroller(style),
+        scrolls: false,
         children: new Set(),
         entities: new Set(),
         scrollDirty: false,

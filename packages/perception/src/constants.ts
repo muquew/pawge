@@ -70,6 +70,8 @@ export const ROUTE_CHANGED_WINDOW_MS = 1500;
 /** 应用型页面判定（蓝图 4.4） */
 export const APP_SCROLL_RATIO = 1.1;
 export const APP_DOMINANT_AREA = 0.6;
+/** 内容高不过框的这么多倍，就算滚不动：滚到头，铺满框的画面也让不出一块站的地方（手机上 100vh 比地址栏还在时的窗口高一成多） */
+export const STILL_SCROLL_RATIO = 1.2;
 export const APP_MIN_PLATFORMS = 3;
 /** 每帧最多重测的 sticky 节点数 */
 export const MAX_STICKY_REMEASURE = 16;

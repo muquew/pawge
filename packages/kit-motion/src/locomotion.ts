@@ -569,6 +569,26 @@ export class MotionLocomotion implements LocomotionAdapter {
     return out;
   }
 
+  /** 从同伴头顶越过去落在哪儿：它另一边一个间距处。要去的地方就在它脚边、那边不在脚下这一截上、它不在这块台面上站着：越不过去，返回 null */
+  #pastPeer(peer: PetPeerInfo, anchor: Platform, seg: readonly [number, number], targetX: number, dir: number): number | null {
+    // 睡着的同伴也站在那儿（大脑把它报成 sleeping）：一样从头顶跳过去，不从睡着的身上踩过去
+    if ((peer.stance !== 'grounded' && peer.stance !== 'sleeping') || peer.anchorPlatformId !== anchor.id) return null;
+    const gap = this.#gapTo(peer);
+    const landX = peer.x + dir * gap;
+    const inset = this.#hw() * 0.5;
+    return (targetX - peer.x) * dir < gap * 0.5 || landX < seg[0] + inset || landX > seg[1] - inset ? null : landX;
+  }
+
+  /** 演着访客点名的技能、要走到脚下这块台面的 x 处：挡在路上最近的那只同伴越得过去，就不在它跟前停下（见 #hopOverPeer） */
+  #canPassPeers(anchor: Platform, seg: readonly [number, number], x: number): boolean {
+    const s = this.#cur;
+    const dir = Math.sign(x - s.x);
+    if (!this.#holding || dir === 0) return false;
+    let first: PetPeerInfo | null = null;
+    for (const peer of this.#peers) if (this.#crowds(peer, anchor.id, s.y) && (peer.x - s.x) * dir > 0 && (first === null || (peer.x - first.x) * dir < 0)) first = peer;
+    return first !== null && this.#pastPeer(first, anchor, seg, x, dir) !== null;
+  }
+
   /**
    * 沿台面赶路、同伴正站在前面路上：轻轻一跳从它头顶越过去，不从它身上穿过去叠成一团。
    * 落点在同伴另一边一个间距处、还在脚下这截台面上。跳起来扫过的那一片有字、小字、卡片边时，自己闲逛的停在同伴跟前、
@@ -577,21 +597,20 @@ export class MotionLocomotion implements LocomotionAdapter {
   #hopOverPeer(anchor: Platform, targetX: number): boolean {
     const s = this.#cur;
     const dir = Math.sign(targetX - s.x);
-    if (dir === 0 || this.#nav?.kind !== 'platform' || this.#roam) return false;
+    if (dir === 0 || !(this.#nav?.kind === 'platform' || (this.#nav?.kind === 'point' && this.#holding)) || this.#roam) return false;
     const seg = anchor.walkableSegments[segmentAt(anchor, s.x, 1)];
     if (!seg) return false;
     const hw = this.#hw();
     const h = this.#h();
     for (const peer of this.#peers) {
-      // 睡着的同伴也站在那儿（大脑把它报成 sleeping）：一样从头顶跳过去，不从睡着的身上踩过去
       if ((peer.stance !== 'grounded' && peer.stance !== 'sleeping') || peer.anchorPlatformId !== anchor.id) continue;
       const gap = this.#gapTo(peer);
       const ahead = (peer.x - s.x) * dir;
       if (ahead <= 0 || ahead > gap * PEER_HOP_START) continue;
       // 起跳点就在它脚边（要从它站的那头跳到别处）：在这儿就起跳，不先挤到它身上
       if ((targetX - peer.x) * dir < gap * 0.5) return this.#earlyTakeoff(anchor, dir) || this.#turnBack();
-      const landX = peer.x + dir * gap;
-      if (landX < seg[0] + hw * 0.5 || landX > seg[1] - hw * 0.5) return this.#turnBack();
+      const landX = this.#pastPeer(peer, anchor, seg, targetX, dir);
+      if (landX === null) return this.#turnBack();
       const peerTall = peer.bounds ? peer.bounds.height : h;
       const rise = clamp(peerTall * 0.75, h * 0.5, h * 1.2);
       const bodyAbove = this.#heightPx * this.#scale * this.#paintBox.above;
@@ -2223,7 +2242,8 @@ export class MotionLocomotion implements LocomotionAdapter {
       // 这块上没有一截不压字的（站上去之后才认出上面的字）、挤着站的：站着不动，不在字前面走来走去
       if ((!seg && this.#floorIsTransit()) || (on < 0 && this.#squeezedOn === anchor.id)) return { x: s.x, speed: nav.speed };
       const [lo, hi] = this.#onScreen(seg ? seg[0] : anchor.rect.x, seg ? seg[1] : anchor.rect.x + anchor.rect.width, vp.width);
-      return { x: this.#stopShortOfPeers(anchor.id, s.y, s.x, clamp(nav.x, lo, hi)), speed: nav.speed };
+      const x = clamp(nav.x, lo, hi);
+      return { x: seg && this.#canPassPeers(anchor, seg, x) ? x : this.#stopShortOfPeers(anchor.id, s.y, s.x, x), speed: nav.speed };
     }
     if (this.#path.length === 0 && !this.#replan(snap)) return null;
     if (anchor && this.#dropOut(anchor, vp)) return null;

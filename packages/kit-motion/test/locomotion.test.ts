@@ -1381,6 +1381,23 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(left.getState().anchorPlatformId).toBe(id('far'));
     });
 
+    it('正演着访客点名的技能，要沿着脚下这条线走到同伴那边：从它头顶跳过去再走到；自己走的停在它跟前', () => {
+      const { snap, left, still } = underWords();
+      left.holdGround();
+      left.moveToPoint(780, { speed: 'run' });
+      expect(nearest(left, snap, still, 6)).toBeGreaterThan(60);
+      expect(left.getState()).toMatchObject({ anchorPlatformId: id('line'), inTransit: false });
+      expect(Math.abs(left.getState().x - 780)).toBeLessThan(2);
+      // 越不过去（那一头站不下）：照旧停在它跟前，不挤到它身上
+      left.moveToPoint(210, { speed: 'run' });
+      expect(nearest(left, snap, { ...still, x: 230 }, 6)).toBeGreaterThan(60);
+      expect(left.getState().x).toBeGreaterThan(230);
+      left.endOverContent();
+      left.moveToPoint(210);
+      expect(nearest(left, snap, still, 6)).toBeGreaterThan(60);
+      expect(left.getState().anchorPlatformId).toBe(id('line'));
+    });
+
     it('同伴只是走到旁边：坐着的不动；真挤上来了才走开，走的时候腿在迈', () => {
       const { snap, left, still } = underWords();
       const x = left.getState().x;

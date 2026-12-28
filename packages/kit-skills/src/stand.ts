@@ -6,15 +6,34 @@ export interface StandChoice {
   readonly anchorRatio?: number | undefined;
 }
 
+/** Longest it waits (seconds) for a box that has just come on screen to turn out to be a place to stand */
+const READ_WAIT_SEC = 2;
+
+/**
+ * A box perception has not looked at yet: it has sides, but no stretch of its top to stand on so far. After a jump to
+ * another part of the page (a link, the back button) that takes a moment, longer on a slow machine.
+ */
+function unread(ctx: SkillExecutionContext, id: EntityId): boolean {
+  const p = ctx.world.getSnapshot().platforms.find((q) => q.id === id);
+  return p !== undefined && p.perch !== 'never' && (p.climbLeft || p.climbRight) && p.walkableSegments.length === 0;
+}
+
 /**
  * Goes to the first of these stands it can get to and waits until it is there. Stands where its body covers no words
  * come first, all of them. On a page packed with text there may be none near the target; if the visitor asked for the
  * skill, it then takes the first one it can reach even though it covers some words for a moment: doing nothing when
  * asked is worse, and it runs there: the visitor is waiting. What a pet does on its own never covers words, and never takes it out of the window to a stand the
  * visitor can't see. Resolves to false if it could get to none of them. `orOverContent: false` leaves out the second
- * choice (to look again in a moment, say, when the page is still being read).
+ * choice (to look again in a moment, say, when the page is still being read). A visitor's choice that is only just
+ * coming on screen gets a moment to be read first: setting off at once, it would fall past the box and give up.
  */
 export async function goToStand(ctx: SkillExecutionContext, choices: ReadonlyArray<StandChoice>, maxWaitSec: number, orOverContent: boolean = ctx.origin === 'user'): Promise<boolean> {
+  if (ctx.origin === 'user') {
+    for (let t = 0; t < READ_WAIT_SEC && choices.length > 0 && choices.every((c) => unread(ctx, c.id)); t += 0.1) {
+      await ctx.waitSeconds(0.1);
+      if (ctx.signal.aborted) return false;
+    }
+  }
   for (const overContent of orOverContent ? [false, true] : [false]) {
     for (const c of choices) {
       if (ctx.origin !== 'user' && !inView(ctx, c.id)) continue;

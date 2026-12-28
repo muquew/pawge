@@ -52,4 +52,13 @@ describe('crowdedAbove：头顶上是不是挤满了字（可以晚点说的话�
     expect(crowdedAbove(snap, 200, 150)).toBe(true);
     expect(crowdedAbove(createSnapshot({ width: 412, platforms: [ground], occluders: [{ ...header, alwaysFront: false }] }), 200, 150)).toBe(false);
   });
+
+  it('整块画布的应用里它就站在画布前面：身后那张滚不走的画面不算，画布上的字照样算；站在画布外面的照样让开', () => {
+    const canvas = { x: 0, y: 44, width: 412, height: 756 };
+    const at = (more: ReadonlyArray<{ x: number; y: number; width: number; height: number }> = []) => createSnapshot({ width: 412, platforms: [ground], bareText: [canvas, ...more], backdrops: [canvas] });
+    expect(crowdedAbove(at(), 200, 700)).toBe(false);
+    expect(crowdedAbove(at([{ x: 0, y: 630, width: 412, height: 40 }]), 200, 700)).toBe(true);
+    const low = { ...canvas, y: 300, height: 100 };
+    expect(crowdedAbove(createSnapshot({ width: 412, platforms: [ground], bareText: [low], backdrops: [low] }), 200, 450)).toBe(true);
+  });
 });

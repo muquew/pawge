@@ -6,7 +6,7 @@ import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, FIXED_DT, JUMP_CLEARANCE_RATIO, MAX_THROW_SPEED, MOTION_PARAMS, type MotionParams } from './params.js';
 import { planPath, solveJump, THROUGH_HOP_RATIO, VIEWPORT_WALL_HUG, WALL_LEAP_CLEARANCE_RATIO, WALL_LEAP_RISE_RATIO, type PathStep } from './planner.js';
 import { reservePerch, SmartSpawnSolver, type SpawnPoint } from './spawn.js';
-import { bottomBars, findPlatform, HEAD_CUT_PX, headerStack, isBox, isWords, nearestStandX, segmentAt, standable, surfaceBelow, surfacesOf, withHeadroom, wordRects, type Platform } from './surfaces.js';
+import { bottomBars, findPlatform, HEAD_CUT_PX, headerStack, isBox, isWords, nearestStandX, pastBackdrops, segmentAt, standable, surfaceBelow, surfacesOf, withHeadroom, wordRects, type Platform } from './surfaces.js';
 
 export interface MotionLocomotionOptions {
   /** CharacterSpec.heightPx（scale = 1 时的站立高度） */
@@ -463,6 +463,8 @@ export class MotionLocomotion implements LocomotionAdapter {
   #composure: LocomotionComposure = 'free';
   /** 躺稳了的床；让它睡了、还在往躺得下的地方挪时为 null */
   #bed: Bed | null = null;
+  /** 滚不走的整张画面这会儿当不当背景（#pastBackdrops），和这么定时的页面：没变就不重算 */
+  #backdrop: (Pick<PageSnapshot, 'platforms' | 'bareText'> & { readonly zones: PageSnapshot['avoidZones']; readonly peers: number; readonly scale: number; readonly vis: PetWorld['viewport']['visible']; readonly past: boolean }) | null = null;
   /** 还没躺稳：挪了多久，有没有往台面里面挪过那一步 */
   #lying = { t: 0, nudged: false, sought: false };
   /** 醒着站在内层滚动区里：脚下那一点（滚动区怎么滚都算得出它在哪儿）。riding 表示它滚出了框、人还跟着它走（#ride） */
@@ -672,6 +674,44 @@ export class MotionLocomotion implements LocomotionAdapter {
     return this.#hasRoom(loose, vp, false) ? loose : roomy;
   }
 
+  /**
+   * 整块画布的单屏应用（画图、表格、地图）：画布滚不走，让开它窗口里就没处可站，宠物会掉到窗口下沿外面，一直等不到地方。
+   * 这时当它是背景，站在窗口下沿上。别处的地方够页面上每只都站下（图表旁边的卡片、侧栏底下的空地），才照样让开。
+   * 躺着时不改主意：旁边冒出一张卡片、收起一条侧栏，都不该把它弄醒
+   */
+  #pastBackdrops(page: PageSnapshot, vp: PetWorld['viewport'], peers: ReadonlyArray<PetPeerInfo>): PageSnapshot {
+    if ((page.backdrops?.length ?? 0) === 0) {
+      this.#backdrop = null;
+      return page;
+    }
+    const vis = vp.visible;
+    const was = this.#backdrop;
+    const same = was !== null && was.platforms === page.platforms && was.bareText === page.bareText && was.peers === peers.length && was.scale === this.#scale
+      && was.vis.x === vis.x && was.vis.y === vis.y && was.vis.width === vis.width && was.vis.height === vis.height && sameZones(was.zones, page.avoidZones);
+    if (!same && !(was !== null && this.#bed)) {
+      const k = this.#heightPx * this.#scale;
+      const spots = (overBoxes: boolean): number => this.#countSpots(withHeadroom(page, k * this.#paintBox.above, k * this.#paintBox.halfWidth, overBoxes), vis, peers);
+      const past = spots(false) <= peers.length && spots(true) <= peers.length;
+      this.#backdrop = { platforms: page.platforms, bareText: page.bareText, zones: page.avoidZones, peers: peers.length, scale: this.#scale, vis, past };
+    }
+    return this.#backdrop?.past === true ? pastBackdrops(page) : page;
+  }
+
+  /** 可见区里一共站得下几只：和从画外回来时挑落点（#pickEntry、#floorPick）一样，离屏幕左右边、台面两头都要留够 */
+  #countSpots(snap: PageSnapshot, vis: PetWorld['viewport']['visible'], peers: ReadonlyArray<PetPeerInfo>): number {
+    const inset = Math.max(this.#hw(), this.#edgeInset());
+    const gap = Math.max(this.#spacing(), ...peers.map((p) => this.#gapTo(p)));
+    let n = 0;
+    for (const { platform, x0, x1, y } of surfacesOf(snap)) {
+      const edge = platform.semantic === 'edge';
+      if (y - this.#h() < vis.y || y > vis.y + vis.height + (edge ? 1 : -VISIBLE_FEET_PX)) continue;
+      const end = edge ? this.#hw() * 0.6 : 0;
+      const room = Math.min(x1 - end, vis.x + vis.width - inset) - Math.max(x0 + end, vis.x + inset);
+      if (room >= 0) n += 1 + Math.floor(room / gap);
+    }
+    return n;
+  }
+
   /** 可见区里有没有整个身子都露着的站处（floor：窗口下沿算不算） */
   #hasRoom(snap: PageSnapshot, vp: PetWorld['viewport'], floor: boolean): boolean {
     const vis = vp.visible;
@@ -705,8 +745,10 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   // ───────────── 指令 ─────────────
 
-  spawn(page: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void {
+  spawn(snap: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void {
     this.#scale = viewport.scale;
+    this.#bed = null;
+    const page = this.#pastBackdrops(snap, viewport, peers);
     const snapshot = this.#roomy(page, viewport, !this.#floorIsTransit());
     this.#snap = snapshot;
     this.#page = page;
@@ -739,7 +781,6 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#gaveWay = false;
     this.#crowd = null;
     this.#vp = viewport;
-    this.#bed = null;
     this.#perch = null;
     this.#riding = false;
     this.#lying = { t: 0, nudged: false, sought: false };
@@ -1615,8 +1656,9 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   // ───────────── 帧推进 ─────────────
 
-  step(dt: number, page: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): LocomotionSnapshot {
+  step(dt: number, snap: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): LocomotionSnapshot {
     this.#scale = viewport.scale;
+    const page = this.#pastBackdrops(snap, viewport, peers);
     this.#vp = viewport;
     if (dt > 0) this.#disturbed = null;
     if (this.#bed) {
@@ -4381,6 +4423,14 @@ export class MotionLocomotion implements LocomotionAdapter {
       holding: this.#holding ? (this.#nav?.kind === 'platform' ? this.#nav.id : (this.#flight?.targetId ?? b.anchor)) : null,
     };
   }
+}
+
+/** 每帧新拼的一份留白区，内容没变就算同一份 */
+function sameZones(a: PageSnapshot['avoidZones'], b: PageSnapshot['avoidZones']): boolean {
+  return a === b || (a.length === b.length && a.every(({ rect: p }, i) => {
+    const q = b[i]?.rect;
+    return q !== undefined && p.x === q.x && p.y === q.y && p.width === q.width && p.height === q.height;
+  }));
 }
 
 function inView(x: number, y: number, vis: Rect2D): boolean {

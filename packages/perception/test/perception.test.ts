@@ -375,6 +375,84 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
     expect(r.platformOf($('#art'))?.perch).toBe('never');
   });
 
+  describe('滚不走的整张画面（整块画布的应用）记进 backdrops：让开以后没处站时，宠物当它是背景', () => {
+    const TOP = 44;
+    const size = (): { w: number; h: number } => ({ w: window.innerWidth, h: window.innerHeight - TOP });
+    const bar = '<div style="position:absolute;left:0;top:0;width:100%;height:44px;background:#1a73e8"></div>';
+    const canvas = (id: string, x: number, y: number, w: number, h: number): string => `<canvas id="${id}" style="position:absolute;left:${String(x)}px;top:${String(y)}px;width:${String(w)}px;height:${String(h)}px;background:#eef"></canvas>`;
+    const groundOf = (s: PageSnapshot): PageSnapshot['platforms'][number]['walkableSegments'] => s.platforms.find((p) => p.semantic === 'edge')?.walkableSegments ?? [];
+    const box = (id: string): { x: number; y: number; width: number; height: number } => {
+      const q = $(`#${id}`).getBoundingClientRect();
+      return { x: q.x, y: q.y, width: q.width, height: q.height };
+    };
+
+    it('一整块、左右两块、上面一段字下面半屏的：都记下，窗口下沿也留着；平时照样让开（还在 bareText 或 perch 为 never 的台面里）', async () => {
+      const { w, h } = size();
+      const cases = [
+        [canvas('a', 0, TOP, w, h)],
+        [canvas('a', 0, TOP, w / 2, h), canvas('b', w / 2, TOP, w / 2, h)],
+        [`<p style="position:absolute;left:0;top:${String(TOP)}px;margin:0;width:${String(w)}px">${'一段说明文字。'.repeat(20)}</p>`, canvas('a', 0, TOP + h * 0.45, w, h * 0.55)],
+      ];
+      for (const body of cases) {
+        r?.dispose();
+        fixture(bar + body.join(''));
+        r = rig();
+        const want = body.filter((q) => q.includes('<canvas')).map((_, i) => box(i === 0 ? 'a' : 'b'));
+        const s = await r.until((x) => (x.backdrops?.length ?? 0) >= want.length && want.every((q) => x.backdrops?.some((b) => Math.abs(b.x - q.x) < 1 && Math.abs(b.y - q.y) < 1 && Math.abs(b.width - q.width) < 1 && Math.abs(b.height - q.height) < 1)));
+        expect(groundOf(s)).toHaveLength(1);
+        const same = (a: { x: number; y: number }, b: { x: number; y: number }): boolean => a.x === b.x && a.y === b.y;
+        for (const b of s.backdrops ?? []) expect((s.bareText ?? []).some((q) => same(q, b)) || s.platforms.some((p) => p.perch === 'never' && same(p.rect, b))).toBe(true);
+      }
+    });
+
+    it('会随页面滚走的不算：长文章里的图表，应用外壳里能滚的主内容区里的图表；窗口下沿照样在图表底下断开', async () => {
+      const { w, h } = size();
+      const chart = `<canvas id="a" style="display:block;width:${String(w)}px;height:${String(h * 0.55)}px"></canvas>`;
+      for (const html of [
+        `<div style="position:absolute;left:0;top:${String(TOP + h * 0.45)}px">${chart}<div style="height:3000px"></div></div>`,
+        `<div style="position:absolute;left:0;top:${String(TOP + h * 0.45)}px;width:${String(w)}px;height:${String(h * 0.55)}px;overflow:auto">${chart}<div style="height:3000px"></div></div>`,
+      ]) {
+        r?.dispose();
+        fixture(html);
+        r = rig();
+        const s = await r.until((x) => (x.bareText?.length ?? 0) > 0);
+        await r.settle(300);
+        expect(r.p.getSnapshot().backdrops ?? []).toEqual([]);
+        expect(groundOf(s)).toEqual([]);
+      }
+    });
+
+    it('外面不滚、body 当滚动区的网页（html 藏住溢出）：里面会滚走的图表也不算', async () => {
+      const [html, body] = [document.documentElement, document.body];
+      const was = [html.style.cssText, body.style.cssText];
+      try {
+        html.style.cssText = 'height:100%;overflow:hidden';
+        body.style.cssText = 'margin:0;height:100%;overflow:auto';
+        const { w, h } = size();
+        fixture(`<canvas id="a" style="display:block;width:${String(w)}px;height:${String(h * 0.55)}px"></canvas><div style="height:3000px"></div>`);
+        r = rig();
+        await r.until((x) => (x.bareText?.length ?? 0) > 0);
+        await r.settle(300);
+        expect(r.p.getSnapshot().backdrops ?? []).toEqual([]);
+      } finally {
+        html.style.cssText = was[0] ?? '';
+        body.style.cssText = was[1] ?? '';
+      }
+    });
+
+    it('先登记时还小、应用随后才把它撑满窗口的画布：跟着量到新的大小，窗口下沿也回来', async () => {
+      const { w, h } = size();
+      fixture(`${bar}<canvas id="a" width="300" height="150" style="position:absolute;left:0;top:${String(TOP)}px;background:#eef"></canvas>`);
+      r = rig();
+      await r.until((x) => (x.backdrops?.length ?? 0) > 0);
+      const el = $('#a') as HTMLCanvasElement;
+      el.width = w;
+      el.height = h;
+      const s = await r.until((x) => x.backdrops?.some((b) => b.width >= w - 1 && b.height >= h - 1) === true);
+      expect(groundOf(s)).toHaveLength(1);
+    });
+  });
+
   it('看得见的都能站：浅灰底、只有描边、只有投影、oklch 底色、带底色版块里的照片和切了圆角的封面图、不收指针事件的卡片、open shadow 里的卡片', async () => {
     const PHOTO = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="teal"/></svg>';
     fixture(`

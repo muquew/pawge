@@ -38,6 +38,8 @@ export interface SimPageOptions {
   readonly footer?: number;
   readonly blocks: Readonly<Record<string, SimBlock>>;
   readonly bareText?: ReadonlyArray<Rect2D>;
+  /** 滚不走的整张画面（单屏应用的画布）：视口坐标，不随页面滚 */
+  readonly backdrops?: ReadonlyArray<Rect2D>;
   readonly scrollers?: Readonly<Record<string, SimScroller>>;
 }
 
@@ -55,6 +57,7 @@ export class SimPage {
   readonly blocks: Map<string, SimBlock>;
   readonly scrollers: Map<string, SimScroller>;
   bareText: ReadonlyArray<Rect2D>;
+  backdrops: ReadonlyArray<Rect2D>;
   signals: Partial<PageSnapshot['signals']> = {};
   #scrolledAt = -1e6;
 
@@ -65,6 +68,7 @@ export class SimPage {
     this.footer = opts.footer ?? 0;
     this.blocks = new Map(Object.entries(opts.blocks));
     this.bareText = opts.bareText ?? [];
+    this.backdrops = opts.backdrops ?? [];
     this.scrollers = new Map(Object.entries(opts.scrollers ?? {}));
   }
 
@@ -118,12 +122,13 @@ export class SimPage {
       ...(this.header > 0 ? [{ id: 'header', rect: { x: 0, y: 0, width: this.width, height: this.header } }] : []),
       ...(this.footer > 0 ? [{ id: 'footer', rect: { x: 0, y: this.height - this.footer, width: this.width, height: this.footer } }] : []),
     ];
-    const bareText = this.bareText.map((r) => ({ ...r, y: r.y - this.scrollY })).filter(shown);
+    const bareText = [...this.bareText.map((r) => ({ ...r, y: r.y - this.scrollY })).filter(shown), ...this.backdrops];
     const made = createSnapshot({
       width: this.width,
       height: this.height,
       platforms,
       bareText,
+      ...(this.backdrops.length > 0 ? { backdrops: this.backdrops } : {}),
       scrollY: this.scrollY,
       routeEpoch: this.routeEpoch,
       frameId: base.frameId,

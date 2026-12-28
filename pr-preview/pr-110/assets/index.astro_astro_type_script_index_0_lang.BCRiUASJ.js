@@ -1,0 +1,1 @@
+import{t as e}from"./motion.Bco5gt1S.js";function t(){let e=document.querySelector(`#privacy-list`),t=()=>{if(!e||location.hash!==`#privacy-list`)return;e.open=!0;let{finished:t}=e.getAnimations({subtree:!0})[0]??{};Promise.resolve(t).catch(()=>void 0).then(()=>e.scrollIntoView())};t(),addEventListener(`hashchange`,t)}e(),t();

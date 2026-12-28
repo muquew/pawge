@@ -965,9 +965,13 @@ export class DomPerception implements PerceptionController {
   /** 窗口和各个内层滚动区里的东西滚不滚得走：铺满窗口又滚不走的画面是背景（PageSnapshot.backdrops） */
   #refreshScrolls(): void {
     const doc = this.#win.document;
-    const still = (el: Element | null): boolean => el !== null && /hidden|clip/.test(this.#scanner.styleOf(el).overflowY);
-    const height = Math.max(doc.documentElement.scrollHeight, (doc.body as HTMLElement | null)?.scrollHeight ?? 0);
-    const page = !still(doc.documentElement) && !still(doc.body) && height > this.#viewportSize().height * STILL_SCROLL_RATIO;
+    const body = doc.body as HTMLElement | null;
+    const flow = (el: Element | null): string => (el ? this.#scanner.styleOf(el).overflowY : 'visible');
+    const still = (el: Element | null): boolean => /hidden|clip/.test(flow(el));
+    const height = Math.max(doc.documentElement.scrollHeight, body?.scrollHeight ?? 0);
+    // html 自己写了 overflow 时，body 的 overflow 只管 body 自己：外面不滚、body 当滚动区的网页，里面的东西照样滚得走
+    const inBody = body !== null && flow(doc.documentElement) !== 'visible' && /auto|scroll/.test(flow(body)) && body.scrollHeight > body.clientHeight * STILL_SCROLL_RATIO;
+    const page = inBody || (!still(doc.documentElement) && !still(body) && height > this.#viewportSize().height * STILL_SCROLL_RATIO);
     let changed = page !== this.#pageScrolls;
     this.#pageScrolls = page;
     for (const s of this.#scrollers.values()) {

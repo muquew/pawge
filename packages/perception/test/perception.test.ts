@@ -422,6 +422,24 @@ describe('台面的边要看得见（任何网站都不站在透明的盒子上�
       }
     });
 
+    it('外面不滚、body 当滚动区的网页（html 藏住溢出）：里面会滚走的图表也不算', async () => {
+      const [html, body] = [document.documentElement, document.body];
+      const was = [html.style.cssText, body.style.cssText];
+      try {
+        html.style.cssText = 'height:100%;overflow:hidden';
+        body.style.cssText = 'margin:0;height:100%;overflow:auto';
+        const { w, h } = size();
+        fixture(`<canvas id="a" style="display:block;width:${String(w)}px;height:${String(h * 0.55)}px"></canvas><div style="height:3000px"></div>`);
+        r = rig();
+        await r.until((x) => (x.bareText?.length ?? 0) > 0);
+        await r.settle(300);
+        expect(r.p.getSnapshot().backdrops ?? []).toEqual([]);
+      } finally {
+        html.style.cssText = was[0] ?? '';
+        body.style.cssText = was[1] ?? '';
+      }
+    });
+
     it('先登记时还小、应用随后才把它撑满窗口的画布：跟着量到新的大小，窗口下沿也回来', async () => {
       const { w, h } = size();
       fixture(`${bar}<canvas id="a" width="300" height="150" style="position:absolute;left:0;top:${String(TOP)}px;background:#eef"></canvas>`);

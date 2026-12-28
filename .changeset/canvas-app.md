@@ -9,6 +9,6 @@
 
 - On a page with a toolbar over one big canvas (a drawing, sheet or map app) the pet stays in the window. The canvas was
   kept clear of, which left nowhere to stand, so the pet waited below the bottom edge for good. Now, when a picture that
-  can't be scrolled away leaves no room anywhere in the window, the pet stands on the window's bottom edge in front of it.
-  With a card, a side panel or any other free spot in view it still keeps clear of the picture.
+  can't be scrolled away leaves too little room in the window for the pets on the page, they stand on the window's bottom
+  edge in front of it. With enough free room elsewhere (cards, a side panel) they still keep clear of the picture.
 - `PageSnapshot.backdrops` lists those pictures. It is optional: snapshots written by hand can leave it out.

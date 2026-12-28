@@ -609,6 +609,40 @@ export function describeBehaviourConformance(name: string, opts: BehaviourConfor
       }, { page: new SimPage({ width: 1280, height: 800, blocks: { bar: { rect: { x: 0, y: 0, width: 1280, height: 44 } } }, bareText, backdrops }) });
     });
 
+    // 工具条底下的空地：窄的站不下，宽一点的只站得下一只，再宽的都站得下
+    it.each([60, 80, 88, 96, 104, 120, 140, 240])('整块画布的单屏应用，左边一条 %s 像素宽的工具条：两只都在窗口里', async (width) => {
+      await on(async (st) => {
+        await st.run(40);
+        for (const p of st.pets) {
+          const later = p.frames.filter((f) => f.t > 5);
+          expect(later.filter((f) => f.inView).length / later.length, p.pet.meta.id).toBeGreaterThan(0.9);
+        }
+        sound(st);
+      }, { page: new SimPage({ width: 1280, height: 800, blocks: { bar: { rect: { x: 0, y: 0, width: 1280, height: 44 } } }, backdrops: [{ x: width, y: 44, width: 1280 - width, height: 756 }] }) });
+    });
+
+    it.each([['醒着', false], ['睡着', true]] as const)('整块画布前面站着（%s），画布上冒出一张只站得下一只的小卡片：谁也不走到窗口外面', async (_name, asleep) => {
+      const app = new SimPage({ width: 1280, height: 800, blocks: { bar: { rect: { x: 0, y: 0, width: 1280, height: 44 } } }, backdrops: [{ x: 0, y: 44, width: 1280, height: 756 }] });
+      await on(async (st) => {
+        await st.run(8);
+        if (asleep) for (const p of st.pets) p.command({ type: 'rest', asleep: true });
+        await st.run(4);
+        const t = subject(st).now().t;
+        const was = st.pets.map((p) => p.now().stance);
+        app.blocks.set('card', { rect: { x: 400, y: 500, width: 60, height: 60 } });
+        await st.run(30);
+        st.pets.forEach((p, i) => {
+          const later = p.frames.filter((f) => f.t > t);
+          expect(later.filter((f) => f.inView).length / later.length, p.pet.meta.id).toBeGreaterThan(0.95);
+          if (asleep) {
+            expect(was[i], p.pet.meta.id).toBe('sleeping');
+            expect(later.filter((f) => f.stance !== 'sleeping').map((f) => f.t.toFixed(1)), p.pet.meta.id).toEqual([]);
+          }
+        });
+        sound(st);
+      }, { page: app });
+    });
+
     it('单屏的图表下面有卡片、卡片下面还有空地：站着时不挡图表，不管它占窗口多大', async () => {
       const chart = { x: 60, y: 12, width: 1240, height: 420 };
       const card = (x: number): { rect: { x: number; y: number; width: number; height: number } } => ({ rect: { x, y: 440, width: 390, height: 60 } });

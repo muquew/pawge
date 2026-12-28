@@ -5,7 +5,7 @@ import { clamp } from './math.js';
 import { CLIMB_CREST_SEC, CLIMB_LATCH_SEC, FIXED_DT, JUMP_CLEARANCE_RATIO, MAX_THROW_SPEED, MOTION_PARAMS, type MotionParams } from './params.js';
 import { planPath, solveJump, THROUGH_HOP_RATIO, VIEWPORT_WALL_HUG, WALL_LEAP_CLEARANCE_RATIO, WALL_LEAP_RISE_RATIO, type PathStep } from './planner.js';
 import { reservePerch, SmartSpawnSolver, type SpawnPoint } from './spawn.js';
-import { bottomBars, findPlatform, HEAD_CUT_PX, headerStack, isBox, isWords, nearestStandX, segmentAt, standable, surfaceBelow, surfacesOf, withHeadroom, wordRects, type Platform } from './surfaces.js';
+import { bottomBars, findPlatform, HEAD_CUT_PX, headerStack, isBox, isWords, nearestStandX, pastBackdrops, segmentAt, standable, surfaceBelow, surfacesOf, withHeadroom, wordRects, type Platform } from './surfaces.js';
 
 export interface MotionLocomotionOptions {
   /** CharacterSpec.heightPx（scale = 1 时的站立高度） */
@@ -645,6 +645,17 @@ export class MotionLocomotion implements LocomotionAdapter {
     return this.#hasRoom(loose, vp, false) ? loose : roomy;
   }
 
+  /**
+   * 整块画布的单屏应用（画图、表格、地图）：画布滚不走，让开它窗口里就一处能站的都没有，宠物会掉到窗口下沿外面，一直等不到地方。
+   * 这时当它是背景，站在窗口下沿上。只要别处还有一块能站的（图表旁边的卡片、侧栏底下的空地），就照样让开
+   */
+  #pastBackdrops(page: PageSnapshot, vp: PetWorld['viewport']): PageSnapshot {
+    if ((page.backdrops?.length ?? 0) === 0) return page;
+    const k = this.#heightPx * this.#scale;
+    const [above, half] = [k * this.#paintBox.above, k * this.#paintBox.halfWidth];
+    return [false, true].some((overBoxes) => this.#hasRoom(withHeadroom(page, above, half, overBoxes), vp, true)) ? page : pastBackdrops(page);
+  }
+
   /** 可见区里有没有整个身子都露着的站处（floor：窗口下沿算不算） */
   #hasRoom(snap: PageSnapshot, vp: PetWorld['viewport'], floor: boolean): boolean {
     const vis = vp.visible;
@@ -678,8 +689,9 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   // ───────────── 指令 ─────────────
 
-  spawn(page: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void {
+  spawn(snap: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void {
     this.#scale = viewport.scale;
+    const page = this.#pastBackdrops(snap, viewport);
     const snapshot = this.#roomy(page, viewport, !this.#floorIsTransit());
     this.#snap = snapshot;
     this.#page = page;
@@ -1557,8 +1569,9 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   // ───────────── 帧推进 ─────────────
 
-  step(dt: number, page: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): LocomotionSnapshot {
+  step(dt: number, snap: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): LocomotionSnapshot {
     this.#scale = viewport.scale;
+    const page = this.#pastBackdrops(snap, viewport);
     this.#vp = viewport;
     if (dt > 0) this.#disturbed = null;
     if (this.#bed) {

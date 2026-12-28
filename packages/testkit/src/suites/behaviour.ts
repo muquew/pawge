@@ -594,6 +594,35 @@ export function describeBehaviourConformance(name: string, opts: BehaviourConfor
       }, { page: new SimPage({ width: 1440, height: 900, blocks: {}, bareText: words }) });
     });
 
+    it.each([
+      ['一整块', [{ x: 0, y: 44, width: 1280, height: 756 }], []],
+      ['左右两块', [{ x: 0, y: 44, width: 640, height: 756 }, { x: 640, y: 44, width: 640, height: 756 }], []],
+      ['上面半屏是字', [{ x: 0, y: 344, width: 1280, height: 456 }], Array.from({ length: 9 }, (_, i) => ({ x: 0, y: 56 + i * 32, width: 1280, height: 20 }))],
+    ] as const)('整块画布的单屏应用（%s）：没有别处可站，就站在画布前面，不掉到窗口外面等着', async (_name, backdrops, bareText) => {
+      await on(async (st) => {
+        await st.run(40);
+        for (const p of st.pets) {
+          const later = p.frames.filter((f) => f.t > 5);
+          expect(later.filter((f) => f.inView).length / later.length, p.pet.meta.id).toBeGreaterThan(0.9);
+        }
+        sound(st);
+      }, { page: new SimPage({ width: 1280, height: 800, blocks: { bar: { rect: { x: 0, y: 0, width: 1280, height: 44 } } }, bareText, backdrops }) });
+    });
+
+    it('单屏的图表下面有卡片、卡片下面还有空地：站着时不挡图表，不管它占窗口多大', async () => {
+      const chart = { x: 60, y: 12, width: 1240, height: 420 };
+      const card = (x: number): { rect: { x: number; y: number; width: number; height: number } } => ({ rect: { x, y: 440, width: 390, height: 60 } });
+      await on(async (st) => {
+        await st.run(40);
+        for (const p of st.pets) {
+          const standing = p.frames.filter((f, i, all) => f.t > 5 && f.stance === 'grounded' && f.skill === null && all[i - 1]?.x === f.x);
+          expect(standing.length, p.pet.meta.id).toBeGreaterThan(0);
+          expect(standing.filter((f) => f.y > chart.y && f.y - 40 < chart.y + chart.height && f.x > chart.x && f.x < chart.x + chart.width).map((f) => f.t.toFixed(1)), p.pet.meta.id).toEqual([]);
+        }
+        sound(st);
+      }, { page: new SimPage({ width: 1366, height: 600, blocks: { a: card(60), b: card(485), c: card(910) }, backdrops: [chart] }) });
+    });
+
     it('站着时改窗口大小：还站在原来那块上，不掉下去、不另找地方', async () => {
       await on(async (st) => {
         await st.run(6);

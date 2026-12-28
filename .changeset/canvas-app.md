@@ -1,8 +1,14 @@
 ---
+"@pawge/contracts": minor
+"@pawge/core": patch
+"@pawge/kit-motion": patch
+"@pawge/kit-skills": patch
 "@pawge/perception": patch
+"@pawge/testkit": minor
 ---
 
 - On a page with a toolbar over one big canvas (a drawing, sheet or map app) the pet stays in the window. The canvas was
-  taken for a transparent picture to keep clear of; it takes up most of the window, so that left nowhere to stand and the
-  pet waited below the bottom edge for good. A picture that covers more than 60% of the window is a backdrop now, like
-  one that fills it.
+  kept clear of, which left nowhere to stand, so the pet waited below the bottom edge for good. Now, when a picture that
+  can't be scrolled away leaves no room anywhere in the window, the pet stands on the window's bottom edge in front of it.
+  With a card, a side panel or any other free spot in view it still keeps clear of the picture.
+- `PageSnapshot.backdrops` lists those pictures. It is optional: snapshots written by hand can leave it out.

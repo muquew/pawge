@@ -13,6 +13,8 @@ for (const [name, body] of [
   ['上面一条工具栏', `${BAR}${CANVAS}`],
   ['上面、左边各一条工具栏', `${BAR}<div style="flex:1;display:flex;min-height:0">${SIDE}${CANVAS}</div>`],
   ['上面工具栏、底下状态栏', `${BAR}${CANVAS}<div style="height:24px;background:#f3f4f6"></div>`],
+  ['左右两块画布', `${BAR}<div style="flex:1;display:flex;min-height:0">${CANVAS}${CANVAS}</div>`],
+  ['画布一秒后才变大', `${BAR}<canvas id="late" width="300" height="150" style="display:block;background:#eef"></canvas><script>setTimeout(() => { const c = document.getElementById('late'); c.width = innerWidth; c.height = innerHeight - 44; }, 1000)</script>`],
 ] as const) {
   test(`整块画布的应用，${name}：两只宠物一直在窗口里，不掉到下沿外面等着`, async ({ page }) => {
     await page.route('**/canvas-app.html', (r) =>

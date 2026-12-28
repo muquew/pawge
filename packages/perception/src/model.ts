@@ -129,6 +129,8 @@ export interface Scroller {
   clip: Rect2D;
   /** 真正可滚动（overflow auto/scroll），只裁剪的容器不监听滚动 */
   readonly scrollable: boolean;
+  /** 里面的东西滚得走（内容比框高出不少，见 STILL_SCROLL_RATIO） */
+  scrolls: boolean;
   readonly children: Set<Scroller>;
   readonly entities: Set<Entity>;
   scrollDirty: boolean;
@@ -155,6 +157,8 @@ export interface Entity {
   bareText: ReadonlyArray<Ink> | null;
   /** bareText 只量了元素自己直接写着的字（高的容器），里面的块各记各的 */
   bareLoose: boolean;
+  /** bareText 是整张的图表、画布，不是一个个字（见 PageSnapshot.backdrops） */
+  chart: boolean;
   occluder: OccluderInfo | null;
   avoid: AvoidReason | null;
   /** 只让开底角上的一块，不是整个框（看不见里面的透明大框）：哪一边的角 */

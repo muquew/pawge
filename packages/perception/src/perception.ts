@@ -14,6 +14,7 @@ import {
   APP_DOMINANT_AREA,
   APP_MIN_PLATFORMS,
   APP_SCROLL_RATIO,
+  STILL_SCROLL_RATIO,
   DEGRADED_RESCAN_MS,
   EDGE_RECHECK_MAX_MS,
   EDGE_RECHECK_MS,
@@ -49,7 +50,7 @@ import { EdgeProbe, fullyPainted, SAMPLE_EVERY, type VisibleEdges } from './edge
 import { IdleRunner } from './idle.js';
 import { detectModal, type ModalState } from './modal.js';
 import { clipOf, cornerRect, inkBox, inkRects, intersect, recomputeClip, subtractSpan, translateSubtree, visibleSegments, walkableSegments, type Entity, type Scroller } from './model.js';
-import { fillsView, FOOT_SUFFIX, footOf, parentAcrossShadow, Scanner } from './scanner.js';
+import { FOOT_SUFFIX, footOf, parentAcrossShadow, Scanner } from './scanner.js';
 import { supportsCompositeAdd } from './shared/waapi.js';
 import { SignalTracker } from './signals.js';
 
@@ -144,6 +145,8 @@ export class DomPerception implements PerceptionController {
   #modal: ModalState = { active: false, minZIndex: null };
   #pageStateDirty = false;
   #appLike = false;
+  /** 窗口自己滚得走一大截（长网页）；内层滚动区的记在各自身上（Scroller.scrolls） */
+  #pageScrolls = true;
   #frameId = 0;
   #snapshot: PageSnapshot | null = null;
   #lastOffsets = new Map<EntityId, string>();
@@ -956,6 +959,35 @@ export class DomPerception implements PerceptionController {
     this.#pageStateDirty = false;
     this.#modal = detectModal(this.#win.document, [...this.#overlays]);
     this.#appLike = this.#computeAppLike();
+    this.#refreshScrolls();
+  }
+
+  /** 窗口和各个内层滚动区里的东西滚不滚得走：铺满窗口又滚不走的画面是背景（PageSnapshot.backdrops） */
+  #refreshScrolls(): void {
+    const doc = this.#win.document;
+    const still = (el: Element | null): boolean => el !== null && /hidden|clip/.test(this.#scanner.styleOf(el).overflowY);
+    const height = Math.max(doc.documentElement.scrollHeight, (doc.body as HTMLElement | null)?.scrollHeight ?? 0);
+    const page = !still(doc.documentElement) && !still(doc.body) && height > this.#viewportSize().height * STILL_SCROLL_RATIO;
+    let changed = page !== this.#pageScrolls;
+    this.#pageScrolls = page;
+    for (const s of this.#scrollers.values()) {
+      const el = s.scrollable ? s.ref.deref() : undefined;
+      const scrolls = el !== undefined && el.scrollHeight > el.clientHeight * STILL_SCROLL_RATIO;
+      if (scrolls === s.scrolls) continue;
+      s.scrolls = scrolls;
+      changed = true;
+    }
+    if (changed) this.#geomVersion++;
+  }
+
+  /** 怎么滚它都在窗口里原来的地方：钉住的，或者窗口和它外面的各层滚动区都滚不动 */
+  #stays(e: Entity): boolean {
+    if (e.fixed || e.sticky) return true;
+    for (let s = e.scrollParent; s; s = s.parent) {
+      if (s.scrolls) return false;
+      if (s.fixed) return true;
+    }
+    return !this.#pageScrolls;
   }
 
   /** 应用型页面（蓝图 4.4）：单屏应用主体，或可用平台少于 3 个 */
@@ -1056,6 +1088,8 @@ export class DomPerception implements PerceptionController {
     const words: Rect2D[] = [];
     // 当不了台面的小字（页脚栏目名、并排小字）：宠物身子和气泡让开
     const bareText: Rect2D[] = [];
+    // 滚不走的整张画面：平时照样让开，让开就没处站的单屏应用里当背景
+    const backdrops: Rect2D[] = [];
     // 吸在视口上的页头、留白区：页面滚到它们底下的台面顶边看不见，宠物站上去就压在页头上
     const covers = this.#covers();
     const feet = new Set<EntityId>();
@@ -1084,10 +1118,6 @@ export class DomPerception implements PerceptionController {
         }
         // 整条上沿都看不见：插图的透明边照样不站、身子让开画出来的东西；只装着别的东西的底板等于不存在
         const unseen = e.edges?.top.length === 0 && !ink && p.perch === 'normal';
-        const picture = unseen && p.semantic === 'media' && !this.#isPhoto(e);
-        // 占了大半个窗口的：让不开，让开就整页没处可站，宠物掉到窗口底下回不来（上面一条工具栏、下面整块画布的应用）。
-        // 和铺满窗口的画布一样当背景：不站它的边，也不躲它看不见的框
-        const backdrop = picture && fillsView(visible, seen);
         // 点了名的除外：站不了，表演照样对着它演
         const nothing = unseen && !this.#wasAsked(e) && ((p.semantic === 'text' && p.hostCue === null && p.materialSource !== 'declared') || e.foot);
         // 吸在窗口底边的条（sticky 的加购条、保存条）和 fixed 的一样：它的上沿能站，不当成被自己盖住
@@ -1099,6 +1129,8 @@ export class DomPerception implements PerceptionController {
         const climbLeft = !nothing && walled && sides.left && !e.fixed && e.layout.x >= clip.x && e.layout.x <= clip.x + clip.width;
         const climbRight = !nothing && walled && sides.right && !e.fixed && e.layout.x + e.layout.width >= clip.x && e.layout.x + e.layout.width <= clip.x + clip.width;
         if (e.foot) feet.add(e.id);
+        const perch = unseen && p.semantic === 'media' && !this.#isPhoto(e) ? 'never' : p.perch;
+        if (perch === 'never' && p.semantic === 'media' && shown.width > 0 && shown.height > 0 && this.#stays(e)) backdrops.push(shown);
         if (!nothing && shown.width > 0 && shown.height > 0) platforms.push({
           id: e.id,
           scrollParentId: e.scrollParent?.id ?? null,
@@ -1112,10 +1144,10 @@ export class DomPerception implements PerceptionController {
           climbLeft,
           climbRight,
           framed: ink === null,
-          ...(backdrop ? { drawn: { sides: false, bottom: false } } : p.drawn && !(p.drawn.sides && p.drawn.bottom) ? { drawn: p.drawn } : {}),
+          ...(p.drawn && !(p.drawn.sides && p.drawn.bottom) ? { drawn: p.drawn } : {}),
           ...(rects.length > (p.ink ? 1 : 0) ? { lines: rects } : {}),
           isFixed: e.fixed,
-          perch: picture && !backdrop ? 'never' : p.perch,
+          perch,
           effectOffset: this.#leases.effectOffset(e.id),
           hostCue: p.hostCue,
           domCapabilities: p.domCapabilities,
@@ -1133,11 +1165,13 @@ export class DomPerception implements PerceptionController {
         }
       }
       if (e.bareText && visible.width > 0 && visible.height > 0) {
+        const backdrop = e.chart && this.#stays(e);
         for (const q of e.bareText.flatMap((t) => inkRects(e.layout, t))) {
           const t = intersect(q, clip);
           if (t.width <= 0 || t.height <= 0) continue;
           bareText.push(t);
-          words.push(t);
+          // 窗口下沿在它底下照样留着：让不让开、有没有别处可站，由宠物按自己的身段看
+          (backdrop ? backdrops : words).push(t);
         }
       }
       // 躲在后面探头的遮挡物也要看得见边，不然宠物是在一片空白后面凭空消失
@@ -1189,6 +1223,7 @@ export class DomPerception implements PerceptionController {
       occluders: occluders.sort((a, b) => a.zOrder - b.zOrder),
       avoidZones: this.#avoidZones(signals.activeMediaPlaying),
       bareText,
+      ...(backdrops.length > 0 ? { backdrops } : {}),
       signals,
     };
   }

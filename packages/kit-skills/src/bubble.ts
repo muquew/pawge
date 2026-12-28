@@ -20,8 +20,8 @@ const EDGE = 12;
 /** 控件高过这个就是整块面板，不按“一行字”算 */
 const WORD_CONTROL_MAX_PX = 80;
 
-/** 页面上看得见的字：标题、代码、一行高的按钮、没有外框的正文块，以及当不了台面的小字 */
-function wordsOf(snapshot: PageSnapshot): Rect2D[] {
+/** 页面上看得见的字：标题、代码、一行高的按钮、没有外框的正文块，以及当不了台面的小字。(x, y) 身后那张滚不走的画面不算（整块画布的应用里没有别处可去） */
+function wordsOf(snapshot: PageSnapshot, x: number, y: number): Rect2D[] {
   const out: Rect2D[] = [];
   for (const p of snapshot.platforms) {
     if (p.perch === 'never') continue;
@@ -30,7 +30,8 @@ function wordsOf(snapshot: PageSnapshot): Rect2D[] {
   }
   // 吸顶的页头：气泡画在最上层，会压住导航
   for (const o of snapshot.occluders) if (o.alwaysFront) out.push(o.rect);
-  return out.concat(snapshot.bareText ?? []);
+  const behind = (snapshot.backdrops ?? []).filter((b) => x > b.x && x < b.x + b.width && y > b.y && y < b.y + b.height);
+  return out.concat((snapshot.bareText ?? []).filter((r) => !behind.some((b) => b.x === r.x && b.y === r.y && b.width === r.width && b.height === r.height)));
 }
 
 /**
@@ -40,7 +41,7 @@ function wordsOf(snapshot: PageSnapshot): Rect2D[] {
 export function crowdedAbove(snapshot: PageSnapshot, x: number, y: number, bodies: ReadonlyArray<Rect2D> = []): boolean {
   const top = y - BUBBLE_GAP - BUBBLE_H;
   const bottom = y - BUBBLE_GAP + 4;
-  const spans = [...wordsOf(snapshot), ...bodies]
+  const spans = [...wordsOf(snapshot, x, y), ...bodies]
     .filter((r) => r.y < bottom && r.y + r.height > top)
     .map((r) => [r.x, r.x + r.width] as const);
   const lo = Math.max(EDGE, x - BUBBLE_W + TAIL_INSET);

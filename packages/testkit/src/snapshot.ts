@@ -35,6 +35,7 @@ export interface SnapshotInit {
   readonly platforms?: ReadonlyArray<Platform>;
   readonly avoidZones?: PageSnapshot['avoidZones'];
   readonly bareText?: PageSnapshot['bareText'];
+  readonly backdrops?: PageSnapshot['backdrops'];
   readonly occluders?: PageSnapshot['occluders'];
   readonly walls?: PageSnapshot['walls'];
   readonly scrollContainers?: PageSnapshot['scrollContainers'];
@@ -69,6 +70,7 @@ export function createSnapshot(init: SnapshotInit = {}): PageSnapshot {
     occluders: init.occluders ?? [],
     avoidZones: init.avoidZones ?? [],
     ...(init.bareText ? { bareText: init.bareText } : {}),
+    ...(init.backdrops ? { backdrops: init.backdrops } : {}),
     signals: {
       pointer: { x: -1, y: -1, speed: 0, insideViewport: false },
       scrollVelocityY: 0,

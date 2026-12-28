@@ -137,6 +137,8 @@ export class ModularPet implements PetModule {
   #intent = 'settle';
   #lastFrameRate: 'active' | 'idle' | 'sleep' | null = null;
   #lastMode: SafetyMode = 'normal';
+  /** 要它捂眼、让路时还在爬墙、半空中：一落到台面上就站住，不接着走到原来要去的地方 */
+  #halt = false;
   #wasRoaming = false;
   #hintIn: number | null = null;
   #hintWaited = 0;
@@ -237,7 +239,12 @@ export class ModularPet implements PetModule {
     const roaming = (prev.roam ?? null) !== null;
     const blocked = forced !== undefined || prev.stance === 'dragged' || roaming;
     // 走着走着要它捂眼、让路：先站住，不捂着眼平移
-    if (forced !== undefined && SAFETY_POSE[this.#lastMode] === undefined && safety.avoidRects.length === 0 && !roaming && prev.stance === 'grounded' && Math.abs(prev.vx) > WALKING_PX) this.#loco.moveToPoint(prev.x);
+    if (forced === undefined) this.#halt = false;
+    else if (SAFETY_POSE[this.#lastMode] === undefined) this.#halt = safety.avoidRects.length === 0;
+    if (this.#halt && !roaming && prev.stance === 'grounded') {
+      this.#halt = false;
+      if (prev.inTransit || Math.abs(prev.vx) > WALKING_PX) this.#loco.abortTransit();
+    }
     // 外接大脑想的事不叫醒它：内置大脑还当自己睡着，身子先起来就成了闭着眼站着
     const planned = this.#takePlanned();
     let decision = mind.decision ?? (this.#abed() ? null : planned);

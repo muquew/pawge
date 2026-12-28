@@ -371,6 +371,30 @@ describe('中止（蓝图 5.6）', () => {
     expect(r.events.at(-1)).toEqual(['stubborn', 'aborted']);
   });
 
+  it('自己演的那一出很长：回应访客前的那段空档从演完算起，不是一落地就又开演', async () => {
+    const r = rig([testSkill('long', { durationSec: REACTION_AFTER_AUTO_SEC - 1 }), testSkill('answer', { score: 0.95 })]);
+    const answers = (): boolean => r.runner.readiness(r.fw.world, r.fw.snapshot, r.loco.getState()).find((x) => x.meta.id === 'answer')?.answers === true;
+    r.cast({ skillId: 'long', origin: 'auto' });
+    await r.run(REACTION_AFTER_AUTO_SEC + 1);
+    expect(r.runner.active).toBeNull();
+    expect(answers()).toBe(false);
+    await r.run(REACTION_AFTER_AUTO_SEC);
+    expect(answers()).toBe(true);
+  });
+
+  it('中止时当场叫停还在飞的滑翔（endGlide）：姿势已经换了，不能照着航线接着飞', async () => {
+    const r = rig([testSkill('fly')]);
+    let ended = 0;
+    r.loco.endGlide = () => {
+      ended++;
+    };
+    r.cast({ skillId: 'fly', origin: 'user' });
+    await r.run(0.1);
+    expect(ended).toBe(0);
+    r.runner.abort();
+    expect(ended).toBe(1);
+  });
+
   it('看门狗从协程拿到结算机会起计时：同步推进期间（微任务未运行）流逝的真实时间不算技能拖延', async () => {
     const honest = testSkill('honest');
     const r = rig([honest]);

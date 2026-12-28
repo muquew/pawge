@@ -2,16 +2,16 @@ import type { ModularPetConfig, PuppetAdapter, RenderPipeline } from '@pawge/con
 import { createMotionLocomotion, createVerletChain } from '@pawge/kit-motion';
 import { createCanvas2DPipeline, createProceduralVectorPuppet } from '@pawge/kit-render-2d';
 import { createModularPet, type ModularPet } from '@pawge/kit-skills';
-import { createBookmarkCutoutBody, whenBookmarkArtReady } from './art/cutout.js';
+import { createBookmarkBody } from './art/body.js';
 import { BOOKMARK_CHARACTER, BOOKMARK_META, BOOKMARK_PAINT_BOX, BOOKMARK_POSE_STYLE, BOOKMARK_VOICE } from './character.js';
 import { createBookmarkMind, createBookmarkStyle } from './mind.js';
 import { createBookmarkSkills } from './skills.js';
 
 const character = BOOKMARK_CHARACTER;
 
-/** The Bookmark Sprite has one look: the cut-out puppet made from its original design sheets. */
+/** The Bookmark Sprite has one look: a bending sheet of paper with jointed limbs, traced from its design sheets. */
 export function createBookmarkPuppet(_variantId?: string): PuppetAdapter {
-  return createProceduralVectorPuppet({ character, body: createBookmarkCutoutBody(), chainFactory: createVerletChain });
+  return createProceduralVectorPuppet({ character, body: createBookmarkBody(), chainFactory: createVerletChain });
 }
 
 export function createBookmarkPipeline(_variantId?: string): RenderPipeline {
@@ -20,7 +20,7 @@ export function createBookmarkPipeline(_variantId?: string): RenderPipeline {
 
 /**
  * The Bookmark Sprite, assembled from the official kits: a studious mind on a daytime schedule that answers the
- * reader (mind.ts), motion with climbing and gliding, the cut-out paper body, and six skills (skills.ts). Each call
+ * reader (mind.ts), motion with climbing and gliding, the paper body, and six skills (skills.ts). Each call
  * gives fresh skills and a fresh pose style, which keep a little state per pet.
  */
 export function createBookmarkConfig(): ModularPetConfig {
@@ -35,8 +35,6 @@ export function createBookmarkConfig(): ModularPetConfig {
     poseStyle: BOOKMARK_POSE_STYLE,
     stylePose: createBookmarkStyle(),
     voice: BOOKMARK_VOICE,
-    // The cut-out art decodes once per page; mounting after it means the first frame already shows the real pieces
-    preload: whenBookmarkArtReady,
   };
 }
 

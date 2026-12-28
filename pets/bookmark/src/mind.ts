@@ -1,6 +1,6 @@
 /**
  * How the Bookmark Sprite lives on a page: when it's tired it yawns behind its hand, walks to the nearest card and
- * slips into it like a bookmark to sleep (with no card nearby: down behind the window's bottom edge, or curled up on a
+ * slips into it like a bookmark to sleep (with no card nearby: down behind the window's bottom edge, or sitting on a
  * bare line where there is room); it wakes by popping out again. It reacts to the reader at once (skills.ts) and folds
  * itself into a paper plane to cross the page.
  */
@@ -19,13 +19,13 @@ function sleepsIn(p: Platform | undefined, x?: number): boolean {
   return x === undefined || (x >= p.rect.x + 8 && x <= p.rect.x + p.rect.width - 8);
 }
 
-/** Curled up asleep it lies this far to either side of its feet, and this high (px at scale 1) */
-const LYING_HALF_PX = 56;
-const LYING_TALL_PX = 44;
+/** Asleep on the ground it takes this much to either side of its feet, sunk to one side, and this high (px at scale 1) */
+const ASLEEP_HALF_PX = 42;
+const ASLEEP_TALL_PX = 68;
 
-/** Lying down is wider than standing: no words or buttons under it there */
-function roomToLie(snapshot: PageSnapshot, loco: LocomotionSnapshot): boolean {
-  const under = (r: Rect2D): boolean => r.x < loco.x + LYING_HALF_PX && r.x + r.width > loco.x - LYING_HALF_PX && r.y < loco.y - 2 && r.y + r.height > loco.y - LYING_TALL_PX;
+/** Asleep it is wider than standing, and stays for a long time: no words or buttons behind it there */
+function roomToDoze(snapshot: PageSnapshot, loco: LocomotionSnapshot): boolean {
+  const under = (r: Rect2D): boolean => r.x < loco.x + ASLEEP_HALF_PX && r.x + r.width > loco.x - ASLEEP_HALF_PX && r.y < loco.y - 2 && r.y + r.height > loco.y - ASLEEP_TALL_PX;
   const words = snapshot.platforms.filter((p) => p.id !== loco.anchorPlatformId && (p.semantic === 'control' || p.framed === false || p.perch === 'never'));
   return ![...words.flatMap((p) => p.lines ?? [p.rect]), ...(snapshot.bareText ?? [])].some(under);
 }
@@ -33,7 +33,7 @@ function roomToLie(snapshot: PageSnapshot, loco: LocomotionSnapshot): boolean {
 /** How far (sideways plus up or down, px) it will walk to a card for the night: about one screen. */
 const BED_REACH_PX = 1200;
 
-/** The nearest card to sleep in, within reach (null: stay put and curl up). */
+/** The nearest card to sleep in, within reach (null: stay put and nod off sitting down). */
 function bedFor(ctx: IntentContext): Platform | null {
   const here = ctx.anchor();
   if (sleepsIn(here ?? undefined, ctx.loco.x)) return null;
@@ -127,9 +127,9 @@ export function createBookmarkStyle(): (pose: string, ctx: { readonly snapshot: 
     const onCard = sleepsIn(here, ctx.loco.x);
     switch (pose) {
       case 'sleep':
-        // in a card like a bookmark, or down behind the window's bottom edge; on a bare line curled up like a sheet of
-        // paper, where that leaves the words beside it in sight
-        return onCard || here?.semantic === 'edge' || !roomToLie(ctx.snapshot, ctx.loco) ? 'x-sleepInCard' : 'x-curlSleep';
+        // in a card like a bookmark, or down behind the window's bottom edge; on a bare line sitting down, sunk
+        // over its lap, where that leaves the words beside it in sight
+        return onCard || here?.semantic === 'edge' || !roomToDoze(ctx.snapshot, ctx.loco) ? 'x-sleepInCard' : 'x-curlSleep';
       case 'stretch':
         // popping back out of the place it slept in
         return last === 'x-sleepInCard' && here !== undefined ? 'x-wake' : null;

@@ -2,7 +2,7 @@
 /**
  * 渲染宠物设定图（pets/<pet>/design/*.png）：每一格都是真实躯体后端的输出，不另画。
  * 先 `pnpm --filter @pawge/studio build`，再 `node apps/studio/scripts/render-design-sheets.mjs [bookmark|chameleon]`。
- * 美术的源头是位图：书签精灵是从原设定图抠出的部件（pets/bookmark/art，打包进 src/art/atlas.ts），
+ * 书签精灵是照原设定图描的矢量轮廓（pets/bookmark/src/art/shapes.ts），
  * 变色龙是 Pixel Adventure 2 的原作像素（pets/chameleon/art）。改了素材或姿态就重跑这个脚本。
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -28,19 +28,21 @@ const REPO = resolve(HERE, '../../..');
  */
 const cell = (id, backend, size, q, label) => ({ q: { subject: id, backend, size, ...q }, label });
 
-const BOOKMARK_POSES = ['idle', 'walk', 'run', 'jump', 'fall', 'climb', 'hang', 'dragged', 'read', 'x-standInCard', 'x-yawn', 'x-sleepInCard', 'x-curlSleep', 'x-wake', 'x-plane', 'x-flip', 'wave', 'cheer', 'coverEyes', 'x-pageTurn', 'x-adjustClip', 'sit'];
+const BOOKMARK_POSES = ['idle', 'walk', 'run', 'jump', 'fall', 'climb', 'hang', 'dragged', 'read', 'x-standInCard', 'x-yawn', 'x-sleepInCard', 'x-curlSleep', 'x-wake', 'x-plane', 'x-flip', 'wave', 'cheer', 'coverEyes', 'x-pageTurn', 'x-adjustClip', 'x-lead', 'x-tug', 'sit'];
 /** 变色龙：原作四组动作（待机、跑、吐舌、受击）加上照原作画风补画的几个 */
 const CHAMELEON_POSES = ['idle', 'walk', 'run', 'jump', 'climb', 'x-tailHang', 'dragged', 'sleep', 'x-eyeSwivel', 'x-tongueShot', 'x-camoFreeze', 'coverEyes', 'cheer', 'stomp'];
 const EXPRESSIONS = ['neutral', 'happy', 'joy', 'curious', 'focused', 'surprised', 'shy', 'sleepy', 'annoyed', 'sad', 'dizzy', 'love'];
 
 /** 动作要停在有表演的那一刻 */
-const POSE_T = /** @type {Record<string, number>} */ ({ walk: 0.35, run: 0.2, jump: 0.12, fall: 0.2, wave: 0.7, cheer: 0.775, read: 1.2, sit: 1.5, sleep: 1.5, climb: 0.816, hang: 3.0, dragged: 0.6, 'x-adjustClip': 0.9, 'x-pageTurn': 0.8, 'x-yawn': 0.5, 'x-sleepInCard': 1.5, 'x-curlSleep': 1.5, 'x-wake': 0.55, 'x-plane': 0.6, 'x-flip': 0.55, 'x-tongueShot': 0.7, 'x-camoFreeze': 0.42, 'x-eyeSwivel': 0.3, 'x-tailHang': 0.8, stomp: 0.2, coverEyes: 1.2 });
+/** 书签精灵爬到这一刻，前面那只手不挡嘴 */
+const BOOKMARK_POSE_T = /** @type {Record<string, number>} */ ({ climb: 0.5 });
+const POSE_T = /** @type {Record<string, number>} */ ({ walk: 0.35, run: 0.2, jump: 0.12, fall: 0.2, wave: 0.7, cheer: 0.775, read: 1.2, sit: 1.5, sleep: 1.5, climb: 0.816, hang: 3.0, dragged: 0.6, 'x-adjustClip': 0.9, 'x-lead': 0.8, 'x-tug': 0.34, 'x-pageTurn': 0.8, 'x-yawn': 0.5, 'x-sleepInCard': 1.5, 'x-curlSleep': 1.5, 'x-wake': 0.55, 'x-plane': 0.6, 'x-flip': 0.55, 'x-tongueShot': 0.7, 'x-camoFreeze': 0.42, 'x-eyeSwivel': 0.3, 'x-tailHang': 0.8, stomp: 0.2, coverEyes: 1.2 });
 /**
  * 需要场景件才读得懂的姿态（按宠物分）：插在卡片里的那张卡片、尾巴勾住的卡片下沿、扒着往上爬的那面墙、伪装时脚下那块荧光黄。
- * 书签精灵挂在自己的丝带上，丝带往上那一截已经说明了，不再加道具。
+ * 书签精灵用头顶的回形针挂着，挂住的是卡片下沿。
  */
 const PROPS = /** @type {Record<string, Record<string, string>>} */ ({
-  bookmark: { 'x-standInCard': 'card', 'x-sleepInCard': 'card' },
+  bookmark: { 'x-standInCard': 'card', 'x-sleepInCard': 'card', hang: 'ledge' },
   chameleon: { 'x-tailHang': 'ledge', climb: 'wall', 'x-camoFreeze': 'nook' },
 });
 
@@ -56,15 +58,17 @@ const NAMES = /** @type {Record<string, [string, string]>} */ ({
   wave: ['Wave', '挥手'],
   cheer: ['Cheer', '欢呼'],
   climb: ['Climb', '攀爬'],
-  hang: ['Hang', '挂在丝带上'],
+  hang: ['Hang', '用回形针挂着'],
   dragged: ['Picked up', '被拎起来'],
   coverEyes: ['Cover eyes', '捂眼睛'],
   'x-adjustClip': ['Fix the clip', '扶正回形针'],
+  'x-lead': ['Reach with its ribbon', '把丝带甩出去'],
+  'x-tug': ['Fold a corner', '蹲下拉书角'],
   fall: ['Falling like paper', '像纸片一样飘落'],
   'x-standInCard': ['Resting in a card', '插在卡片里歇着'],
   'x-yawn': ['Yawn', '打哈欠'],
   'x-sleepInCard': ['Asleep in a card', '插进卡片睡'],
-  'x-curlSleep': ['Rolled up asleep', '卷成纸卷睡'],
+  'x-curlSleep': ['Asleep on the ground', '坐在地上睡着'],
   'x-wake': ['Waking up', '醒来伸懒腰'],
   'x-plane': ['Paper plane', '纸飞机'],
   'x-flip': ['Page turn', '翻页'],
@@ -113,14 +117,14 @@ const PETS = [
     palette: [
       ['base', '#FFF0E9'],
       ['shade', '#EBDBD0'],
-      ['outline', '#3C3633'],
-      ['accent', '#EA6B58'],
+      ['outline', '#323130'],
+      ['accent', '#F26B61'],
     ],
     sheets: [
       {
         file: '01-sizes.png',
         title: 'One design, any size',
-        note: '一张米白纸签，别着银色回形针，侧边垂一条珊瑚红丝带。身体、手脚、回形针和丝带都是从原设定图抠下来的部件，没有重画；在页面上拼成纸偶来动。',
+        note: '一张米白纸签，别着银色回形针，侧边垂一条珊瑚红丝带。身子、手脚、回形针和丝带都照原设定图描成线条，身子能弯，手脚有肘有膝，放多大都清楚。',
         cell: 300,
         columns: 4,
         cells: [
@@ -133,7 +137,7 @@ const PETS = [
       {
         file: '02-expressions.png',
         title: 'Expressions',
-        note: '原设定图画了十张脸。眼睛和嘴拆成两层，可以分开换：十张脸原样用上，另外几种由它们组合，比如好奇是吃惊的眼睛配平静的嘴。',
+        note: '眼睛、眼皮、眉毛和嘴都是可以连续变化的线条，照原设定图的十张脸定型，换表情时一点点变过去，不是换一张图。',
         cell: 170,
         columns: 7,
         cells: EXPRESSIONS.concat(['x-proud', 'x-squint']).map((e) => cell('bookmark', 'vector', 170, { turn: 0, expression: e }, e)),
@@ -141,10 +145,10 @@ const PETS = [
       {
         file: '03-poses.png',
         title: 'Poses',
-        note: '纸签在腰间那道折痕处弯，掉下来像纸片一样左右摇着飘。困了先捂嘴打个哈欠，再插进卡片上沿睡，丝带跟着收进卡片；附近没有卡片就卷成纸卷。醒来从卡片里弹出来伸个懒腰。去远处时折成纸飞机滑过去，网站换页时翻个跟头。丝带是一根会甩动的物理链；深色页面上整只加一圈浅色描边，像一张贴纸。',
+        note: '走路时侧过身，两条腿一前一后踩着地走；整张纸会弯，腰间那道折痕弯得最多，掉下来像纸片一样左右摇着飘。困了先捂嘴打个哈欠，再插进卡片上沿睡；附近没有卡片就坐在地上，上半截一点点歪下去睡着。醒来从卡片里弹出来伸个懒腰。去远处时折成纸飞机滑过去，网站换页时翻个跟头。丝带是一根会甩动的物理链；深色页面上整只加一圈浅色描边，像一张贴纸。',
         cell: 170,
         columns: 6,
-        cells: BOOKMARK_POSES.map((p) => cell('bookmark', 'vector', 150, { turn: 0.5, pose: p, t: POSE_T[p] ?? 0.6, expression: poseFace(p) }, p)),
+        cells: BOOKMARK_POSES.map((p) => cell('bookmark', 'vector', 150, { turn: 0.5, pose: p, t: BOOKMARK_POSE_T[p] ?? POSE_T[p] ?? 0.6, expression: poseFace(p) }, p)),
       },
     ],
   },

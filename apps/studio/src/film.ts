@@ -22,7 +22,7 @@ const TEXT = {
     url: 'your-site.com/notes/the-life-of-a-page',
     kicker: 'Essay · 3 min read',
     title: 'The life of a page',
-    lead: 'Every open book holds a little unread time. A bookmark remembers where you stopped, and which line you lingered on.',
+    lead: 'Every open book holds a little unread time. A bookmark remembers where you stopped.',
     quote: 'Some lines ask you to stop and read them again.',
     cardA: 'Enjoyed this?',
     cardAText: 'Save it and pick up right here next time.',

@@ -58,6 +58,18 @@ async function watch(page: Page): Promise<Watch> {
 /** 翻着的那张纸落稳了：抄出来翻的那一份（scripts/turn.ts）已经拿掉 */
 const landed = (page: Page): Promise<void> => expect(page.locator('.flight')).toHaveCount(0);
 
+/**
+ * 等网页滚停：连着十帧没动。平滑滚动还没收尾时，Playwright 为了够着按钮把网页一下挪开，紧跟着再平滑滚到同一处，
+ * Chromium 会当成“已经在往那儿滚了”，一动不动。人的手没有这么快
+ */
+const stopped = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
+    for (let still = 0, y = -1; still < 10; still++) {
+      await new Promise((next) => requestAnimationFrame(next));
+      if (window.scrollY !== y) [still, y] = [0, window.scrollY];
+    }
+  });
+
 /** 把这只的告示翻到最上面，等翻稳 */
 async function turnTo(page: Page, pet: string): Promise<void> {
   await page.locator(`#pick-${pet}`).evaluate((r: HTMLInputElement) => r.click());
@@ -872,6 +884,7 @@ test.describe('手机上的宠物页', () => {
           return at !== undefined && at.top >= top && at.bottom <= innerHeight;
         }, target);
       await expect.poll(clear, { timeout: 5000, message: target }).toBe(true);
+      await stopped(page);
     }
   });
 });

@@ -21,7 +21,7 @@ import { drawRibbon, type ChainRibbonStyle } from './ribbon.js';
 
 /** 局部包围框：以脚底中心为原点、scale = 1 的角色像素，y 向下为正（顶部为负数） */
 /**
- * 是否为睡眠类姿态：`sleep` 本身，或沿 CharacterSpec.fallback 回退到 `sleep` 的私有姿态（如卷成纸卷睡）。
+ * 是否为睡眠类姿态：`sleep` 本身，或沿 CharacterSpec.fallback 回退到 `sleep` 的私有姿态（如坐在地上歪着睡）。
  * 睡眠类姿态下各后端都闭眼。
  */
 export function isSleepPose(character: CharacterSpec, pose: string): boolean {
@@ -83,6 +83,8 @@ interface LiveChain {
   readonly slot: ChainSlot;
   readonly chain: PhysicsChain;
   readonly anchor: ChainAnchor;
+  /** 这一帧挂点在世界里的位置 */
+  root?: { readonly x: number; readonly y: number };
   started: boolean;
 }
 
@@ -198,8 +200,21 @@ export abstract class PuppetBase implements PuppetAdapter {
   }
 
   /** 链画在哪里（世界坐标）：默认就是物理节点；后端可以改走样（例如垂到地面的丝带顺着地面铺开），绘制盒跟着算 */
-  protected chainPath(_slot: ChainSlot, chain: PhysicsChain): ReadonlyArray<{ readonly x: number; readonly y: number }> {
-    return chain.nodes;
+  protected chainPath(slot: ChainSlot, chain: PhysicsChain): ReadonlyArray<{ readonly x: number; readonly y: number }> {
+    return this.rootedNodes(slot, chain);
+  }
+
+  /**
+   * 物理按固定步长走，根部最多落后这一帧不到一个步长；起跳这样快的动作里，这点差距会让链和身子之间露出一道缝。
+   * 画的时候整条挪过去，根部正好落在挂点上。
+   */
+  protected rootedNodes(slot: ChainSlot, chain: PhysicsChain): ReadonlyArray<{ readonly x: number; readonly y: number }> {
+    const root = this.#chains.find((c) => c.slot === slot)?.root;
+    const first = chain.nodes[0];
+    if (!root || !first) return chain.nodes;
+    const dx = root.x - first.x;
+    const dy = root.y - first.y;
+    return dx === 0 && dy === 0 ? chain.nodes : chain.nodes.map((n) => ({ x: n.x + dx, y: n.y + dy }));
   }
 
   /** 画一条链；默认是按宽度渐细的圆头丝带。ctx 为世界坐标 */
@@ -425,6 +440,7 @@ export abstract class PuppetBase implements PuppetAdapter {
       const det = (m[0] ?? 1) * (m[3] ?? 1) - (m[1] ?? 0) * (m[2] ?? 0);
       const flip = (det < 0 ? -1 : 1) * (c.anchor.curl ?? 1);
       const root = { x: wx, y: wy, angleRad: Math.atan2(dy, dx), mirror: flip < 0 ? (-1 as const) : (1 as const) };
+      c.root = { x: wx, y: wy };
       if (!c.started) {
         c.chain.reset(root);
         c.started = true;

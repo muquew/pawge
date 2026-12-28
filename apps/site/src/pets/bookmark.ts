@@ -26,6 +26,6 @@ export default {
     text: { zh: '上午九点停到下午三点，请各家提前接好水。收到请回复。', en: 'It’s off from 9 am to 3 pm. Fill a bucket tonight, and reply once you’ve read this.' },
     card: { zh: ['六楼补充', '上次我接了五桶水，只用了半桶。'], en: ['From the 6th floor', 'Last time I filled five. I used half of one.'] },
   },
-  poster: { top: '#ea6b58', paper: '#fff0e9', print: 'halftone' },
+  poster: { top: '#f26b61', paper: '#fff0e9', print: 'halftone' },
   portrait: { share: 40, on: 'floor', alt: { zh: '书签精灵：一张纸片，头上别着回形针，系着红丝带，正朝你挥手', en: 'The Bookmark Sprite: a slip of paper with a paper clip on its head and a red ribbon, waving at you' } },
 } satisfies PetPage;

@@ -34,6 +34,11 @@ export interface VectorBody {
   box(state: VectorDrawState): LocalBox;
   paintBox?(state: VectorDrawState): LocalBox;
   head?(state: VectorDrawState): { readonly x: number; readonly y: number };
+  /**
+   * Once a frame, before anything is asked of this frame: move what swings after the body (springs for a loose hat, a
+   * card that sways on when it stops). `scale` is world pixels per character pixel, for `state.input.vx` and `vy`.
+   */
+  step?(dt: number, state: VectorDrawState, scale: number): void;
   draw(ctx: CanvasRenderingContext2D, state: VectorDrawState): void;
   /** 外观签名（姿态之外影响轮廓的离散状态） */
   key?(state: VectorDrawState): string;
@@ -95,6 +100,7 @@ export class ProceduralVectorPuppet extends PuppetBase {
       palette: this.palette,
       heightPx: this.character.heightPx,
     };
+    this.#body.step?.(dt, this.#state, this.scaleFactor());
   }
 
   #s(): VectorDrawState {
@@ -138,7 +144,7 @@ export class ProceduralVectorPuppet extends PuppetBase {
   }
 
   protected override chainPath(slot: ChainSlot, chain: PhysicsChain): ReadonlyArray<{ readonly x: number; readonly y: number }> {
-    if (this.#state && this.#body.chainPath) return this.#body.chainPath(slot, chain.nodes, this.scaleFactor(), this.#s());
+    if (this.#state && this.#body.chainPath) return this.#body.chainPath(slot, this.rootedNodes(slot, chain), this.scaleFactor(), this.#s());
     return super.chainPath(slot, chain);
   }
 

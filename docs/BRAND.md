@@ -76,7 +76,7 @@
 
 | 文件 | 尺寸 | 由谁生成 |
 |---|---|---|
-| `apps/studio/dist/film/pawge-film-{en,zh}.mp4` | 1920×1080，30 fps，约 30 秒 | `render-film.mjs [en\|zh]`：宣传短片，见下 |
+| `apps/studio/dist/film/pawge-film-{en,zh}.mp4` | 1920×1080，30 fps，约 40 秒 | `render-film.mjs [en\|zh]`：宣传短片，见下 |
 | `.github/assets/film-{en,zh}.webp` | 800×450，15 fps | 同上，README 里的循环动图 |
 | `.github/assets/still-{en,zh}-{tongue,stamp}.webp` | 6:5，2 倍像素 | 同上，短片布景里按 2 倍像素直接截 PNG 再存成无损 WebP（像素画不能有压缩噪点）；每张框住一整栏（左栏：眉题到引文；右栏：两张卡片），不切字 |
 | `.github/assets/banner{,-zh}-{light,dark}.png` | 2560×1280 | `render-promo.mjs`：README 头图，专门排的一张：左边字标、标语、一句话，右边一扇浏览器窗口，里面两张卡片按短片布景的样式排出来，变色龙（原生像素画 3 倍整数放大、`image-rendering: pixelated`）站在黄色卡片上朝“收藏”按钮吐舌，书签精灵站在窗口顶边上；中文正文设 `PAWGE_FILM_SANS_ZH` 用 Noto Sans SC 顶替苹方 |
@@ -88,4 +88,4 @@
 | `pets/<pet>/design/*.png` | 1600 宽 | `render-design-sheets.mjs`：宠物设定图 |
 | 上面第 1 节的位图 | — | `render-brand.mjs` |
 
-**宣传短片**：布景 `apps/studio/film.html` 是一篇普通文章，两只宠物用真实运行时在上面表演，没有一帧是手绘或录屏。Playwright 假时钟逐帧推进（安装后立刻 `pauseAt`，时钟定在下午，`Math.random` 固定种子），每次渲染结果一样。结构按 HyperFrames 的短片写法，围绕变色龙在黄色上藏身：冷开场贴着黄色阅读角，变色龙一点点变黄 → 拉开成整页，字标与标语 → 三段技能（吐舌拽按钮、读完盖章、折书角）→ 变色龙再藏进黄色一次 → “页面原样还你”并现场量出改动数 0 → 黄色从阅读角漫出铺满全屏、标语 → 片尾。镜头用一扇有墨线与硬投影的窗口，换镜头时窗口的形状一起过渡（整页 16:9、框左栏、框右栏），窗口边缘只落在空白处。顺序：`render-film.mjs en`、`render-film.mjs zh`，然后 `render-promo.mjs`。`PAWGE_FILM_DRY=1` 只跑布景、每半秒存一张小图并打印技能起止，用来对排期。
+**宣传短片**：布景 `apps/studio/film.html` 是一篇普通文章，两只宠物用真实运行时在上面表演，没有一帧是手绘或录屏。Playwright 假时钟逐帧推进（安装后立刻 `pauseAt`，时钟定在下午，`Math.random` 固定种子），每次渲染结果一样。结构按 HyperFrames 的短片写法，围绕变色龙在黄色上藏身：冷开场贴着黄色阅读角，变色龙一点点变黄 → 拉开成整页，字标与标语 → 吐舌拽按钮、读完盖章 → 回到整页看纸飞机兜一圈 → 推近看它落下、折书角 → 变色龙再藏进黄色一次 → “页面原样还你”并现场量出改动数 0 → 黄色从阅读角漫出铺满全屏、标语 → 片尾。镜头全部满屏，画面边缘只落在空白处。顺序：`render-film.mjs en`、`render-film.mjs zh`，然后 `render-promo.mjs`。`PAWGE_FILM_DRY=1` 只跑布景、每半秒存一张小图并打印技能起止，用来对排期。

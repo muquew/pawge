@@ -105,12 +105,12 @@ describe('书签精灵角色档案', () => {
     expect(style('sit', onGround)).toBe('sit');
   });
 
-  it('一条细线上：空着才躺成纸卷睡；旁边挨着字就插进线后面睡，不躺平了压着字，醒来照样弹出来', () => {
+  it('一条细线上：空着才坐在线上睡；旁边挨着字就插进线后面睡，不歪过去压着字，醒来照样弹出来', () => {
     const base = createSnapshot();
     const proto = base.platforms[0];
     if (!proto) throw new Error('no platform');
     const line = { ...proto, id: entityId('line'), semantic: 'media' as const, framed: true, rect: { x: 100, y: 500, width: 400, height: 1 } };
-    const words = { ...proto, id: entityId('words'), rect: { x: 345, y: 470, width: 120, height: 20 }, semantic: 'text' as const, framed: false };
+    const words = { ...proto, id: entityId('words'), rect: { x: 330, y: 470, width: 120, height: 20 }, semantic: 'text' as const, framed: false };
     const at = (platforms: typeof base.platforms, on: typeof proto): Parameters<ReturnType<typeof createBookmarkStyle>>[1] => ({
       snapshot: { ...base, platforms, bareText: [] },
       loco: { ...LOCO, x: 300, y: on.rect.y, anchorPlatformId: on.id },
@@ -534,8 +534,8 @@ describe('组装后的书签精灵', () => {
       const fw = createFakeWorld({ snapshot: createSnapshot({ viewport: { width: 1280, height: 800 }, platforms }) });
       await pet.mount(fw.world);
       const keys = (): string[] => fw.bubbles.flatMap((b) => (b !== 'hide' && b.key !== undefined ? [b.key] : []));
-      // 异步推进：它自己演的技能（协程里有 await）要真的演完，提示等技能演完几秒才说
-      await drivePetAsync(pet, fw, { fps: 60, seconds: 20 });
+      // 异步推进：它自己演的技能（协程里有 await）要真的演完，提示等技能演完几秒才说（一开场就飞一趟纸飞机，要十来秒）
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 30 });
       expect(keys()).toContain('line.hello.first');
       expect(keys()).toContain('line.hint.first');
       fw.setSafety('avertGaze');
@@ -583,6 +583,68 @@ describe('组装后的书签精灵', () => {
       }
       expect([endedAt === null, hintAt === null], '演完了、也说了提示').toEqual([false, false]);
       expect(hintAt ?? 0).toBeGreaterThanOrEqual((endedAt ?? 0) + 3.9);
+      pet.unmount();
+    });
+  });
+
+  it('点了纸飞机：在空中兜一圈再落下，不是一下就到；开了“减少动态效果”的只直接滑过去', async () => {
+    const flight = async (reducedMotion: boolean): Promise<{ sec: number; ways: number }> =>
+      withSeededRandom(9, async () => {
+        const pet = createBookmark();
+        const platforms = [platform('left', { x: 80, y: 420, width: 320, height: 90 }), platform('right', { x: 800, y: 480, width: 320, height: 90 }), platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge' })];
+        const fw = createFakeWorld({ snapshot: createSnapshot({ viewport: { width: 1280, height: 800 }, platforms }), reducedMotion });
+        await pet.mount(fw.world);
+        await drivePetAsync(pet, fw, { fps: 60, seconds: 4 });
+        expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'paper-plane', targetId: entityId('right'), origin: 'user' }, fw.world)).toBe(true);
+        let up = 0;
+        const ways = new Set<number>();
+        let x = pet.getInspectState().position.x;
+        for (let f = 0; f < 60 * 20; f++) {
+          await drivePetAsync(pet, fw, { fps: 60, seconds: 1 / 60 });
+          const s = pet.getInspectState();
+          if (s.activeSkill?.id !== 'paper-plane' && up > 0) break;
+          if (s.stance === 'airborne' && s.activeSkill?.id === 'paper-plane' && s.activeSkill.stage === 'sustain') {
+            up++;
+            if (Math.abs(s.position.x - x) > 1) ways.add(Math.sign(s.position.x - x));
+          }
+          x = s.position.x;
+        }
+        pet.unmount();
+        return { sec: up / 60, ways: ways.size };
+      });
+    const full = await flight(false);
+    expect(full.sec).toBeGreaterThan(5);
+    expect(full.sec).toBeLessThan(8);
+    expect(full.ways).toBe(2);
+    const plain = await flight(true);
+    expect(plain.sec).toBeLessThan(3.5);
+    expect(plain.ways).toBe(1);
+  });
+
+  it('纸飞机飞到一半点了别的把戏：身子一展开就落下来去演，不立着接着绕圈', async () => {
+    await withSeededRandom(9, async () => {
+      const pet = createBookmark();
+      const platforms = [platform('left', { x: 80, y: 420, width: 320, height: 90 }), platform('right', { x: 800, y: 480, width: 320, height: 90 }), platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge' })];
+      const fw = createFakeWorld({ snapshot: createSnapshot({ viewport: { width: 1280, height: 800 }, platforms }) });
+      await pet.mount(fw.world);
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 4 });
+      expect(pet.onDirectorCommand({ type: 'castSkill', skillId: 'paper-plane', targetId: entityId('right'), origin: 'user' }, fw.world)).toBe(true);
+      const until = async (ok: () => boolean, sec: number): Promise<number> => {
+        for (let f = 0; f < sec * 60; f++) {
+          if (ok()) return f / 60;
+          await drivePetAsync(pet, fw, { fps: 60, seconds: 1 / 60 });
+        }
+        return Infinity;
+      };
+      const s = (): ReturnType<typeof pet.getInspectState> => pet.getInspectState();
+      expect(await until(() => s().stance === 'airborne' && s().activeSkill?.stage === 'sustain', 12)).toBeLessThan(12);
+      await drivePetAsync(pet, fw, { fps: 60, seconds: 1 });
+      pet.onDirectorCommand({ type: 'castSkill', skillId: 'page-flip', origin: 'user' }, fw.world);
+      expect(await until(() => s().activeSkill?.id !== 'paper-plane', 2)).toBeLessThan(2);
+      const y = s().position.y;
+      expect(await until(() => s().stance === 'grounded', 4)).toBeLessThan(2.5);
+      expect(s().position.y).toBeGreaterThan(y - 10);
+      expect(await until(() => s().activeSkill?.id === 'page-flip' && s().activeSkill?.stage !== 'windup', 6)).toBeLessThan(6);
       pet.unmount();
     });
   });

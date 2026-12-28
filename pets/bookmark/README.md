@@ -25,8 +25,8 @@ await createPawge({ pets: [OFFICIAL_PETS.bookmark] }).mount();
 
 | | |
 | --- | --- |
-| Skills | Key Stomp · Dog-ear · Letter Juggle · Highlighter · Read Stamp · Magnifier |
-| Art | A paper puppet cut from its original design sheets: body, limbs, clip, ribbon and ten faces ([`art/`](art/)). [Design sheets](design/) |
+| Skills | Read Stamp · Dog-ear · Highlighter · Magnifier · Paper Plane · Page Turn |
+| Art | A bending sheet of paper with jointed limbs, drawn as outlines traced from its original design sheets ([`src/art/`](src/art/)). [Design sheets](design/) |
 | Height | 72 px |
 
 ## Learn more

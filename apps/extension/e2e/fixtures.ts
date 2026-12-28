@@ -8,7 +8,10 @@ import { fileURLToPath } from 'node:url';
 declare const chrome: {
   readonly tabs: { query(q: object): Promise<Array<{ readonly id?: number; readonly url?: string }>> };
   readonly runtime: { sendMessage(m: unknown): Promise<unknown> };
-  readonly scripting: { executeScript<T>(o: { readonly target: { readonly tabId: number }; readonly func: () => T }): Promise<Array<{ readonly result: T }>> };
+  readonly scripting: {
+    executeScript<T>(o: { readonly target: { readonly tabId: number }; readonly func: () => T }): Promise<Array<{ readonly result: T }>>;
+    getRegisteredContentScripts(): Promise<readonly unknown[]>;
+  };
   readonly dom: { openOrClosedShadowRoot(el: Element): ShadowRoot | null };
 };
 
@@ -67,6 +70,8 @@ export const test = base.extend<{ ext: ExtFixture }>({
     });
     const sw = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
     const extensionId = new URL(sw.url()).host;
+    // 后台一醒就去登记引导脚本。登记完以前打开的网页不会有宠物（真的用起来，刚授权时会给已经开着的网页补上）：等登记好了再开网页
+    await until(() => sw.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length), (n) => n > 0, 20_000, 'boot script registered');
     const helper = context.pages()[0] ?? (await context.newPage());
     await helper.goto(`chrome-extension://${extensionId}/popup/popup.html?tab=0`);
     const tabIdOf = async (page: Page): Promise<number> => {

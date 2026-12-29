@@ -1,6 +1,6 @@
 import { entityId, withPlatform } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { FOLD_BLEED_PX, LENS_GRIP, MAGNIFY, Spring, drawDecal, elasticStyle, foldClipPath, lensRadius, pickTarget } from '../src/index.js';
+import { FOLD_BLEED_PX, LENS_GRIP, MAGNIFY, Spring, drawDecal, elasticStyle, foldClipPath, lensRadius, pickTarget, strokeAt } from '../src/index.js';
 import { effectRig, num, richSnapshot, transformsOf } from './effects-helpers.js';
 
 const CLEAN = (r: ReturnType<typeof effectRig>): void => {
@@ -70,6 +70,44 @@ describe('DomElasticReactor（press / tilt / bump）', () => {
     const xs = transformsOf(b).map((s) => num(s['translate'], /^(-?[\d.]+)px 0px$/));
     expect(Math.max(...xs)).toBeGreaterThan(1);
     expect(Math.max(...xs)).toBeLessThanOrEqual(2.001); // code 只做 ≤ 2px 晃动
+  });
+
+  it('tilt 一直拽着（hold）：靠近宠物的那一头挪过去、歪下来，松手弹几下回原位；拽到哪每帧报出来', async () => {
+    const r = effectRig('composite', 'button');
+    const rect = { x: 980, y: 600, width: 120, height: 40 };
+    const mouth = { x: 800, y: 640 };
+    let t = 0;
+    const at: Array<{ x: number; y: number }> = [];
+    const out = await r.play((fx) => fx.tilt({ strength: 1, contact: { x: rect.x, y: 620 }, toward: mouth, hold: () => ((t += 1 / 30) < 2 ? 1 : null), onMove: (p) => void at.push(p) }));
+    expect(out.tier).toBe('composite');
+    // 拽了两秒，不是拽一下
+    expect(at.length).toBeGreaterThan(50);
+    const held = at[40];
+    expect(held?.x).toBeLessThan(rect.x - 2);
+    expect(held?.y).toBeGreaterThan(620);
+    // 稳稳拽着，不抖
+    expect(Math.abs((at[50]?.x ?? 0) - (held?.x ?? 0))).toBeLessThan(0.1);
+    // 轴在远的那一头
+    expect(transformsOf(r)[40]?.['transformOrigin']).toBe('120.0px 20.0px');
+    const xs = transformsOf(r).map((s) => num(s['translate'], /^(-?[\d.]+)px 0px$/));
+    // 松手以后弹过头再弹回来
+    expect(Math.max(...xs)).toBeGreaterThan(0.2);
+    expect(Math.abs(xs.at(-1) ?? 9)).toBeLessThan(0.5);
+    CLEAN(r);
+  });
+
+  it('tilt 拽着不放也有个头：最多 6 秒；半路让位就不动原物', async () => {
+    const long = effectRig('composite', 'button');
+    let n = 0;
+    await long.play((fx) => fx.tilt({ hold: () => (n++, 1) }));
+    expect(n / 30).toBeGreaterThan(5.8);
+    expect(n / 30).toBeLessThan(6.2);
+    CLEAN(long);
+    const r = effectRig('composite', 'button');
+    let k = 0;
+    const out = await r.play((fx) => fx.tilt({ hold: () => (++k < 40 ? 1 : null) }), [{ at: 0.5, run: () => r.fw.sandbox.rollbackAll('user-preempt') }]);
+    expect(out.tier).toBe('overlay');
+    CLEAN(r);
   });
 
   it('overlay：不签发租约，冲击波纹画在覆盖层', async () => {
@@ -197,6 +235,44 @@ describe('PhysicalGlyphToy（pluck）', () => {
     CLEAN(r);
   });
 
+  it('onCatch 数着接了几次；restSec：颠够了搁在接字点上端详一会儿，再送回去', async () => {
+    const r = effectRig('proxy', 'heading');
+    const caught: number[] = [];
+    const log: string[] = [];
+    const head = { x: 380, y: 300 };
+    await r.play((fx) => fx.pluck({ juggles: 3, catchAt: () => head, onCatch: (n) => void caught.push(n), restSec: 1, onRest: () => void log.push('rest'), onReturn: () => { if (log.at(-1) !== 'back') log.push('back'); } }));
+    expect(caught).toEqual([1, 2, 3]);
+    expect(log).toEqual(['rest', 'back']);
+    const poses = r.fw.sandbox.leases[0]?.proxyPoses ?? [];
+    const still = poses.filter((p) => Math.abs(p.x - head.x) < 3 && Math.abs(p.y - (head.y - 24)) < 0.01);
+    expect(still.length / 30).toBeGreaterThan(0.8);
+    CLEAN(r);
+  });
+
+  it('toss：抛得低，字不蹿到老高，转得也少；接几次、停多久照旧', async () => {
+    const head = { x: 380, y: 400 };
+    const play = async (toss?: number): Promise<{ up: number; turn: number; n: number }> => {
+      const r = effectRig('proxy', 'heading');
+      let n = 0;
+      let sent = false;
+      const seen: Array<{ y: number; rot: number }> = [];
+      await r.play((fx) => fx.pluck({ juggles: 3, toss, pullSec: 0.3, catchAt: () => head, onCatch: () => (n += 1), onReturn: () => (sent = true) }));
+      // 归位那一段本来就要飞回标题那么高，不算
+      const poses = r.fw.sandbox.leases[0]?.proxyPoses ?? [];
+      expect(sent).toBe(true);
+      const from = poses.findIndex((p) => p.y > head.y - 40);
+      const air = poses.slice(from, poses.length - Math.round(0.65 * 30));
+      for (const p of air) seen.push({ y: p.y, rot: p.rotationRad });
+      CLEAN(r);
+      return { up: head.y - 24 - Math.min(...seen.map((p) => p.y)), turn: Math.max(...seen.map((p) => Math.abs(p.rot))), n };
+    };
+    const [full, low] = [await play(), await play(0.5)];
+    expect(low.n).toBe(full.n);
+    expect(low.up).toBeGreaterThan(full.up * 0.35);
+    expect(low.up).toBeLessThan(full.up * 0.65);
+    expect(low.turn).toBeLessThan(full.turn * 0.8);
+  });
+
   it('composite：退为标题被顶得晃一晃；overlay：迸出星点；code 不可抠', async () => {
     const c = effectRig('composite', 'heading');
     expect((await c.play((fx) => fx.pluck())).tier).toBe('composite');
@@ -234,6 +310,21 @@ describe('RegionLiftActor（lift）', () => {
     CLEAN(r);
   });
 
+  it("hold: 'at'（叼在嘴里）：站着不动时东西也一动不动，不自己在嘴边翘来翘去", async () => {
+    const r = effectRig('proxy', 'badge');
+    const mouth = { x: 500, y: 500 };
+    await r.play((fx) => fx.lift({ carrySec: 2, hold: 'at', anchor: () => mouth }));
+    const poses = r.fw.sandbox.leases[0]?.proxyPoses ?? [];
+    // 叼起 0.4 s 之后、放下 0.55 s 之前
+    const held = poses.slice(Math.round(0.8 * 30), Math.round(2.2 * 30));
+    expect(held.length).toBeGreaterThan(30);
+    for (const p of held) {
+      expect(Math.hypot(p.x - mouth.x, p.y - mouth.y)).toBeLessThan(0.2);
+      expect(Math.abs(p.rotationRad)).toBeLessThan(0.01);
+    }
+    CLEAN(r);
+  });
+
   it('putWhen：宠物说放才放（走回原物旁边了），carrySec 只是最多叼多久；放下照样回到原位', async () => {
     const r = effectRig('proxy', 'badge');
     let asked = 0;
@@ -245,6 +336,15 @@ describe('RegionLiftActor（lift）', () => {
     const home = { x: 1040 + 24, y: 140 + 24 };
     expect(poses.at(-1)?.x).toBeCloseTo(home.x, 6);
     expect(poses.at(-1)?.y).toBeCloseTo(home.y, 6);
+    CLEAN(r);
+  });
+
+  it('叼着逛一大圈：最多九秒，不走到一半就自己放回去', async () => {
+    const r = effectRig('proxy', 'badge');
+    let k = 0;
+    await r.play((fx) => fx.lift({ carrySec: 9, putWhen: () => ++k > 30 * 8 }));
+    const poses = r.fw.sandbox.leases[0]?.proxyPoses ?? [];
+    expect(poses.length / 30).toBeGreaterThan(8.5);
     CLEAN(r);
   });
 
@@ -287,6 +387,19 @@ describe('LensMagnifier（lens）', () => {
     expect(c.fw.sandbox.leases).toHaveLength(0);
   });
 
+  it('onMove 报镜柄离手还差多少：镜子就在手边时是 0（不用丝带去够），伸远了才差一截', async () => {
+    const r = effectRig('overlay', 'code');
+    const rect = r.fc.ctx.world.getSnapshot().platforms.find((p) => p.id === r.fc.ctx.targetPlatformId)?.rect;
+    if (!rect) throw new Error('target');
+    const hand = { x: rect.x + 60, y: rect.y - 30 };
+    const short: number[] = [];
+    await r.play((fx) => fx.magnify({ durationSec: 2, fromHand: true, holder: () => hand, path: (u) => ({ x: (60 + 300 * Math.sin(Math.PI * u)) / rect.width, y: 0.5 }), onMove: (_grip, _alpha, gap) => void short.push(gap) }));
+    expect(short[0]).toBe(0);
+    expect(short.at(-1)).toBeLessThan(1);
+    expect(Math.max(...short)).toBeGreaterThan(100);
+    CLEAN(r);
+  });
+
   it('overlay：只画镜框；玻璃不可放大', async () => {
     const r = effectRig('overlay', 'code');
     expect((await r.play((fx) => fx.magnify({ durationSec: 0.8 }))).tier).toBe('overlay');
@@ -322,6 +435,21 @@ describe('镜柄有人拿着（lens holder / onMove）', () => {
   });
 });
 
+describe('镜子从手里长出来（lens fromHand）', () => {
+  it('一开始就在手边、小小的，伸到该看的地方才是整只；末了收回手里', async () => {
+    const r = effectRig('overlay', 'code');
+    const hand = { x: 620, y: 700 };
+    const seen: Array<{ readonly at: { readonly x: number; readonly y: number }; readonly alpha: number }> = [];
+    await r.play((fx) => fx.magnify({ durationSec: 2, radiusPx: 30, fromHand: true, path: () => ({ x: 0.5, y: 0.5 }), holder: () => hand, onMove: (at, alpha) => void seen.push({ at, alpha }) }));
+    const off = (i: number): number => Math.hypot((seen.at(i)?.at.x ?? 0) - hand.x, (seen.at(i)?.at.y ?? 0) - hand.y);
+    const far = off(Math.floor(seen.length / 2));
+    expect(far).toBeGreaterThan(200);
+    expect(off(0)).toBeLessThan(far * 0.3);
+    expect(off(-1)).toBeLessThan(far * 0.3);
+    CLEAN(r);
+  });
+});
+
 describe('PlatformDecalProjector（mark）', () => {
   it('任何等级都只画覆盖层：印记交给驻留池，贴合平台', async () => {
     for (const tier of ['proxy', 'composite', 'overlay'] as const) {
@@ -345,6 +473,22 @@ describe('PlatformDecalProjector（mark）', () => {
     drawDecal(ctx, 'shine', card, { x: 286, y: 14 }, 1, 1, '#fff', 1, undefined, 10);
     expect(Math.min(...xs)).toBeGreaterThanOrEqual(275);
     expect(Math.max(...xs)).toBeLessThanOrEqual(297);
+  });
+
+  it('荧光笔划到哪儿和 strokeAt 是同一条：拿笔的宠物照着走，笔尖不离开颜色', () => {
+    const line = { x: 20, y: 40, width: 200, height: 24 };
+    for (const u of [0.2, 0.5, 0.8]) {
+      const c = document.createElement('canvas');
+      c.width = 260;
+      c.height = 100;
+      const ctx = c.getContext('2d');
+      if (!ctx) throw new Error('no 2d context');
+      drawDecal(ctx, 'highlight', { x: 0, y: 0, width: 260, height: 100 }, { x: 0, y: 0 }, u, 1, '#000', 1, [line]);
+      const row = ctx.getImageData(0, 52, 260, 1).data;
+      let end = 0;
+      for (let x = 0; x < 260; x++) if ((row[x * 4 + 3] ?? 0) > 60) end = x;
+      expect(Math.abs(end - (line.x + line.width * strokeAt(u))), String(u)).toBeLessThan(8);
+    }
   });
 
   it('荧光笔给了文字行就只盖住字：每道贴着一行，短的末行不刷到元素右边', () => {

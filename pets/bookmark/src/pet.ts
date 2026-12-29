@@ -4,7 +4,7 @@ import { createCanvas2DPipeline, createProceduralVectorPuppet } from '@pawge/kit
 import { createModularPet, type ModularPet } from '@pawge/kit-skills';
 import { createBookmarkBody } from './art/body.js';
 import { BOOKMARK_CHARACTER, BOOKMARK_META, BOOKMARK_PAINT_BOX, BOOKMARK_POSE_STYLE, BOOKMARK_VOICE } from './character.js';
-import { createBookmarkMind, createBookmarkStyle } from './mind.js';
+import { BOOKMARK_POSE_SEC, createBookmarkMind, createBookmarkStyle } from './mind.js';
 import { createBookmarkSkills } from './skills.js';
 
 const character = BOOKMARK_CHARACTER;
@@ -34,6 +34,9 @@ export function createBookmarkConfig(): ModularPetConfig {
     skills: createBookmarkSkills(),
     poseStyle: BOOKMARK_POSE_STYLE,
     stylePose: createBookmarkStyle(),
+    poseSec: BOOKMARK_POSE_SEC,
+    // paper, not fur
+    touchSounds: { tap: { preset: 'rustle', volume: 0.2 }, pet: { preset: 'rustle', volume: 0.15 } },
     voice: BOOKMARK_VOICE,
   };
 }

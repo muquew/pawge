@@ -35,6 +35,11 @@ export interface VectorBody {
   paintBox?(state: VectorDrawState): LocalBox;
   head?(state: VectorDrawState): { readonly x: number; readonly y: number };
   /**
+   * How high the drawing goes over the head (local y, negative is up), when something sticks out of the box there: a
+   * hat, a clip, ears. Speech bubbles stay above it; the box, and with it what the pet bumps into, stays as it is.
+   */
+  crown?(state: VectorDrawState): number;
+  /**
    * Once a frame, before anything is asked of this frame: move what swings after the body (springs for a loose hat, a
    * card that sways on when it stops). `scale` is world pixels per character pixel, for `state.input.vx` and `vy`.
    */
@@ -122,6 +127,10 @@ export class ProceduralVectorPuppet extends PuppetBase {
 
   protected override headLocal(): { readonly x: number; readonly y: number } {
     return this.#state && this.#body.head ? this.#body.head(this.#s()) : super.headLocal();
+  }
+
+  protected override crownLocal(): number {
+    return this.#state && this.#body.crown ? this.#body.crown(this.#s()) : super.crownLocal();
   }
 
   protected drawLocal(ctx: CanvasRenderingContext2D): void {

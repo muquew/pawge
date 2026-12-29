@@ -4,6 +4,9 @@ import { FIXED_DT } from './params.js';
 const GRAVITY = 1800;
 /** 根节点位移向链节传递的惯性比例按 amplitude 放大（情绪耦合：开心时摆得更欢） */
 const MAX_AMPLITUDE = 1.6;
+/** 根部一帧里挪得比这还快（px/s），就不是在动，是换了地方（窗口变了大小、页面重排）：整条跟着搬，不甩出去 */
+const CARRIED_SPEED = 8000;
+const FRAME_SEC = 1 / 60;
 
 /**
  * 只旋转不拉伸的 Verlet 物理链（蓝图 2.3、8.3 第 3 条）。
@@ -76,6 +79,8 @@ export class VerletChain implements PhysicsChain {
 
   step(dt: number, root: PhysicsChainRoot, mood: { readonly stiffness: number; readonly amplitude: number }): void {
     if (!(dt > 0)) return;
+    const moved = Math.hypot(root.x - this.#prevRoot.x, root.y - this.#prevRoot.y);
+    if (moved > CARRIED_SPEED * Math.max(dt, FRAME_SEC)) this.#carry(root.x - this.#prevRoot.x, root.y - this.#prevRoot.y);
     const from = this.#prevRoot;
     const acc0 = this.#acc;
     this.#acc += dt;
@@ -90,6 +95,16 @@ export class VerletChain implements PhysicsChain {
     this.#prevRoot = root;
     this.#root = root;
     this.#publish();
+  }
+
+  #carry(dx: number, dy: number): void {
+    for (let i = 0; i <= this.#n; i++) {
+      this.#x[i] = (this.#x[i] ?? 0) + dx;
+      this.#y[i] = (this.#y[i] ?? 0) + dy;
+      this.#px[i] = (this.#px[i] ?? 0) + dx;
+      this.#py[i] = (this.#py[i] ?? 0) + dy;
+    }
+    this.#prevRoot = { ...this.#prevRoot, x: this.#prevRoot.x + dx, y: this.#prevRoot.y + dy };
   }
 
   #substep(root: PhysicsChainRoot, mood: { readonly stiffness: number; readonly amplitude: number }): void {

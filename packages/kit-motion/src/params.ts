@@ -8,6 +8,11 @@ export interface MotionParams {
   readonly walkSpeedPx: number;
   readonly runSpeedPx: number;
   readonly climbSpeedPx: number;
+  /**
+   * 倒挂时身子整个往下垂多少（占身高）：0 = 站立时头顶那条线对齐卡片下沿。
+   * 尾巴画在头顶线上面一截的宠物用它把尾巴的弯钩放到下沿上，不然钩子浮在卡片里面、没勾着东西
+   */
+  readonly hangDropRatio: number;
   /** 单次常规起跳最大垂直高度 = 该倍数 × heightPx × scale */
   readonly maxJumpHeightRatio: number;
   /** 抛掷空阻：每个 120Hz 子步的水平速度衰减比例（只作用于被抛出的飞行，受控跳跃不受影响） */
@@ -47,6 +52,7 @@ export const MOTION_PARAMS: MotionParams = {
   walkSpeedPx: 95,
   runSpeedPx: 220,
   climbSpeedPx: 80,
+  hangDropRatio: 0,
   maxJumpHeightRatio: 2.2,
   airDrag: 0.015,
   wallBounce: 0.42,

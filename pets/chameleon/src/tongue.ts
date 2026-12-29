@@ -37,7 +37,7 @@ export function mouthAt(x: number, y: number, facing: 1 | -1, scale: number, pos
 export function mouthOf(ctx: SkillExecutionContext): Point {
   const s = ctx.locomotion.getState();
   const pf = ctx.puppet.getPoseFrame?.() ?? null;
-  return mouthAt(s.x, s.y, s.facing, ctx.world.viewport.scale, pf?.pose, pf?.frame ?? 0);
+  return mouthAt(s.x, s.y, pf?.mirror ?? s.facing, ctx.world.viewport.scale, pf?.pose, pf?.frame ?? 0);
 }
 
 /** 舌头最远能射多远（视口像素，scale = 1 时） */

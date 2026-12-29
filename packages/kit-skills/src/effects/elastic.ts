@@ -3,7 +3,7 @@
  * T1 以 WAAPI 保持型合成效果叠加 translate / scale / rotate，下沉深度与倾角由宠物物理驱动，弹性回位按材质弹簧；
  * 覆盖层画冲击波纹（玻璃画流光）；纯姿态只给躯体冲量。
  */
-import type { CompositeLease, CompositeStyle, EntityId, Rect2D } from '@pawge/contracts';
+import type { CompositeLease, CompositeStyle, EntityId, MaterialResponse, Rect2D } from '@pawge/contracts';
 import { OVERLAY_DARK, OVERLAY_LIGHT, Spring, clamp01, clampToRect, type EffectOutcome, type Point2D, type SkillEffects, type VerbTier } from './core.js';
 
 export type ElasticVerb = 'press' | 'tilt' | 'bump';
@@ -19,6 +19,42 @@ export interface ElasticOptions {
   readonly direction?: 1 | -1 | undefined;
   /** press：回弹时把宠物弹起（反作用力回馈，5.6 第 3 条） */
   readonly rebound?: boolean | undefined;
+  /**
+   * tilt：不是拽一下就弹回去，而是一直拽着。每帧问一次这会儿拽多紧（0..1），答 null 就松手，弹几下回到原位。
+   * 被拽的那一头朝 toward 挪过去、歪下来，另一头不动；最多拽 MAX_HOLD_SEC 秒
+   */
+  readonly hold?: (() => number | null) | undefined;
+  /** hold 时往哪儿拽（视口坐标，例如宠物的嘴）；缺省为宠物头顶 */
+  readonly toward?: Point2D | undefined;
+  /** hold 时每一帧：被拽着的那一点到了哪（舌尖跟着它走） */
+  readonly onMove?: ((p: Point2D) => void) | undefined;
+}
+
+/** 最多拽着不放多久（秒） */
+const MAX_HOLD_SEC = 6;
+/** 拽着的东西跟上来要这么久（秒）：手一紧它不会立刻到位 */
+const HOLD_LAG_SEC = 0.06;
+/** 松手后来回弹得比材质本身的弹簧久一点，看得见它晃两下 */
+const LET_GO_DAMPING = 0.5;
+/** 歪下来的那一头最多挪这么多倍的材质位移：很宽的按钮照角度算会甩出去一大截 */
+const HOLD_SWING = 2.2;
+
+/** 一头被拽着时的样子：整块朝 toward 挪一点，那一头歪过去，另一头是轴。also：接触点挪到了哪 */
+export function heldStyle(v: number, spring: { readonly maxDisplacePx: number; readonly maxTiltRad: number }, contact: Point2D, rect: Rect2D, toward: Point2D): { readonly style: CompositeStyle; readonly contact: Point2D } {
+  const dir = toward.x < contact.x ? -1 : 1;
+  const down = toward.y < contact.y ? -1 : 1;
+  const px = dir < 0 ? rect.width : 0;
+  const py = rect.height / 2;
+  const angle = v * Math.min(spring.maxTiltRad, (spring.maxDisplacePx * HOLD_SWING) / Math.max(1, rect.width)) * dir * down;
+  const shift = v * spring.maxDisplacePx * dir;
+  const x = contact.x - rect.x - px;
+  const y = contact.y - rect.y - py;
+  const cs = Math.cos(angle);
+  const sn = Math.sin(angle);
+  return {
+    style: { translate: `${shift.toFixed(2)}px 0px`, rotate: `${angle.toFixed(4)}rad`, transformOrigin: `${px.toFixed(1)}px ${py.toFixed(1)}px` },
+    contact: { x: rect.x + px + cs * x - sn * y + shift, y: rect.y + py + sn * x + cs * y },
+  };
 }
 
 /** bump 是短促晃动：比材质弹簧更硬，频率更高 */
@@ -65,6 +101,7 @@ export class DomElasticReactor {
     const head = fx.head();
     const contact = clampToRect(o.contact ?? (o.verb === 'press' ? { x: head.x, y: rect0.y } : { x: rect0.x + rect0.width / 2, y: rect0.y }), rect0);
     const rel = { x: contact.x - rect0.x, y: contact.y - rect0.y };
+    if (o.hold !== undefined && o.verb === 'tilt') return this.#held(id, tier, o.hold, contact, rect0, o.toward ?? head, strength, resp, o.onMove);
     // 材质不形变（玻璃、地面）时只能在覆盖层表现
     if (amplitude <= 0 || spring.settleSec <= 0) tier = 'overlay';
 
@@ -115,6 +152,68 @@ export class DomElasticReactor {
     });
     lease?.release();
     overlay.remove?.();
+    return fx.outcome(tier);
+  }
+
+  /** 拽着不放，直到 hold 答 null；松手后弹几下回到原位。只有覆盖层可用时不动原物，松手的地方画一下冲击 */
+  async #held(
+    id: EntityId,
+    from: VerbTier,
+    hold: () => number | null,
+    contact: Point2D,
+    rect0: Rect2D,
+    toward: Point2D,
+    strength: number,
+    resp: MaterialResponse,
+    onMove: ElasticOptions['onMove'],
+  ): Promise<EffectOutcome> {
+    const fx = this.#fx;
+    const sp = resp.spring;
+    const decay = Math.max(1, (sp.damping / 2) * LET_GO_DAMPING);
+    const omega = Math.sqrt(Math.max(1, sp.stiffness - decay * decay));
+    const settle = Math.min(1.2, 4 / decay);
+    let tier: VerbTier = sp.maxTiltRad <= 0 || sp.stiffness <= 0 ? 'overlay' : from;
+    let lease = tier === 'overlay' ? null : fx.composite(id, 'composite', Math.ceil((MAX_HOLD_SEC + settle + 0.5) * 1000));
+    if (!lease) tier = 'overlay';
+    const rel = { x: contact.x - rect0.x, y: contact.y - rect0.y };
+    let v = 0;
+    let freeAt: number | null = null;
+    let freeV = 0;
+    let k = 0;
+    const removeLayer = fx.layer({
+      renderForegroundProps: (ctx2d) => {
+        const r = fx.rectOf(id);
+        return freeAt === null || !r ? null : drawImpact(ctx2d, { x: r.x + rel.x, y: r.y + rel.y }, k, strength, 'tilt');
+      },
+    });
+    await fx.frames(MAX_HOLD_SEC + settle, (dt, t) => {
+      if (freeAt === null) {
+        const want = t >= MAX_HOLD_SEC ? null : hold();
+        if (want === null) {
+          freeAt = t;
+          freeV = v;
+          fx.sound(resp.sound, 0.35 + 0.5 * strength);
+        } else v += (clamp01(want) * strength - v) * (1 - Math.exp(-dt / HOLD_LAG_SEC));
+      }
+      if (freeAt !== null) {
+        const u = t - freeAt;
+        k = clamp01(u / 0.5);
+        v = freeV * Math.exp(-decay * u) * (Math.cos(omega * u) + (decay / omega) * Math.sin(omega * u));
+      }
+      const r = fx.rectOf(id) ?? rect0;
+      const at = { x: r.x + rel.x, y: r.y + rel.y };
+      const pulled = heldStyle(v, sp, at, r, toward);
+      if (lease && !lease.active) {
+        // 中途让位（访客按了它、宿主改写）：原物已当帧复原
+        lease = null;
+        tier = 'overlay';
+      }
+      lease?.set(pulled.style);
+      if (freeAt === null) onMove?.(lease ? pulled.contact : at);
+      return freeAt === null || t - freeAt < settle;
+    });
+    lease?.release();
+    removeLayer();
     return fx.outcome(tier);
   }
 }

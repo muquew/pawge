@@ -148,6 +148,30 @@ describe('VerletChain：布料飘动', () => {
   });
 });
 
+describe('VerletChain：换了地方', () => {
+  it('窗口变了大小、一帧挪出老远：整条跟着搬，不甩出去；跑得再快也还是照常摆', () => {
+    const root = (x: number): { x: number; y: number; angleRad: number } => ({ x, y: 0, angleRad: Math.PI / 2 });
+    const settled = (): ReturnType<typeof createVerletChain> => {
+      const c = createVerletChain(spec);
+      c.reset(root(0));
+      for (let i = 0; i < 240; i++) c.step(1 / 60, root(0), calm);
+      return c;
+    };
+    const tip = (c: ReturnType<typeof createVerletChain>, x: number): number => (c.nodes.at(-1)?.x ?? 0) - x;
+    const c = settled();
+    const rest = tip(c, 0);
+    let worst = 0;
+    for (let i = 0; i < 30; i++) {
+      c.step(1 / 60, root(600), calm);
+      worst = Math.max(worst, Math.abs(tip(c, 600) - rest));
+    }
+    expect(worst).toBeLessThan(0.5);
+    const flung = settled();
+    flung.step(1 / 60, root(60), calm);
+    expect(Math.abs(tip(flung, 60) - rest)).toBeGreaterThan(5);
+  });
+});
+
 describe('reservePerch：按同伴体型给出的间距', () => {
   it('宽体型同伴要求更大的间距时，栖息点让到身体之外', () => {
     // 同伴在 500，体型宽到需要 130px 才不叠；默认 72px 的间距不够

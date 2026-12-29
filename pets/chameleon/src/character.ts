@@ -21,6 +21,12 @@ export const CHAMELEON_PAINT_BOX = { above: 1.0, halfWidth: 0.58 } as const;
  */
 export const CHAMELEON_PEEK_OVER: { readonly sink: number; readonly show: number } = { sink: 13 / 32, show: 15 / 32 };
 
+/**
+ * Hanging under a card: how much further down than a standing body's height (in heightPx, whole sprite rows), so that the
+ * curl of its tail goes round the card's edge instead of floating inside the card.
+ */
+export const CHAMELEON_HANG_DROP: number = 8 / 32;
+
 export const CHAMELEON_CHARACTER: CharacterSpec = {
   id: 'chameleon',
   heightPx: 64,

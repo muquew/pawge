@@ -185,6 +185,28 @@ describe('普通文章（一栏正文，没有卡片）', () => {
     expect(done(all) / all.length, JSON.stringify(got)).toBeGreaterThan(0.7);
   }, SLOW_MS);
 
+  it('在同一屏上慢慢读，一会儿往下挪一两行：荧光笔只划一道，不隔一分钟又划一道', async () => {
+    let drawn = 0;
+    for (let seed = 1; seed <= 4; seed++) {
+      await withSeededRandom(seed, async () => {
+        const st = await createSimStage({ page: article({ cards: true }), pets: [createBookmark] });
+        try {
+          await st.scrollTo(300, 0.5);
+          for (let stop = 0; stop < 12; stop++) {
+            await st.run(25);
+            await st.scrollTo(300 + (stop % 2) * 56, 0.4);
+          }
+          const n = goes(st, 'highlight').filter((s) => s === 'resolve').length;
+          expect(n, `第 ${String(seed)} 位读者`).toBeLessThanOrEqual(1);
+          drawn += n;
+        } finally {
+          st.dispose();
+        }
+      });
+    }
+    expect(drawn).toBeGreaterThanOrEqual(2);
+  }, SLOW_MS);
+
   it('全文最后一节也算一节：读到底、下面只剩一行页脚，它也来盖', async () => {
     const readers = 5;
     let done = 0;

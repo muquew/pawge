@@ -276,6 +276,14 @@ describe('hangSpots：倒挂在卡片下沿时不挡字', () => {
     expect(spots([110, 380, 280, 20])).toEqual(free);
   });
 
+  it('drop：身子垂得更低，远一点的字也要让开；尾巴往上伸得少了，上面的小图标不碍事', () => {
+    const at = (drop: number, bare: [number, number, number, number]): number =>
+      hangSpots({ ...createSnapshot({ width: 600, platforms: [ground, card] }), bareText: [{ x: bare[0], y: bare[1], width: bare[2], height: bare[3] }] }, card, 72, 42, drop).length;
+    expect(at(0, [110, 384, 280, 20])).toBeGreaterThan(0);
+    expect(at(0.25, [110, 384, 280, 20])).toBe(0);
+    expect(at(0.25, [110, 270, 280, 14])).toBeGreaterThan(at(0, [110, 270, 280, 14]));
+  });
+
   it('尾巴勾着的下沿上面有小图标：往旁边让开', () => {
     const at = spots([360, 270, 20, 20]);
     expect(at.some((x) => x > 350)).toBe(false);

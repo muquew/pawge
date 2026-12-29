@@ -27,6 +27,10 @@ export interface LiftOptions {
 }
 
 const PICK_SEC = 0.4;
+/** 叼着东西走到这么快（px/s）就颠得最厉害 */
+const HELD_SWAY_SPEED = 40;
+/** 最多叼多久（秒）：叼着逛一圈、停下来看看，还要走回去 */
+const MAX_CARRY_SEC = 9;
 const PUT_SEC = 0.55;
 
 export class RegionLiftActor {
@@ -41,7 +45,7 @@ export class RegionLiftActor {
     const id = o.targetId === undefined ? fx.ctx.targetPlatformId : o.targetId;
     let tier: VerbTier = fx.tierFor('lift', id);
     if (tier === 'pose' || id === null) return fx.poseOnly(0.6);
-    const carrySec = clamp(o.carrySec ?? 1.4, 0.2, 6);
+    const carrySec = clamp(o.carrySec ?? 1.4, 0.2, MAX_CARRY_SEC);
     let lease: RegionLease | null = null;
     if (tier === 'proxy') {
       lease = fx.region(id, Math.ceil((PICK_SEC + carrySec + PUT_SEC + 1.5) * 1000));
@@ -88,9 +92,11 @@ export class RegionLiftActor {
     fx.sound('pop', 0.4);
     let putFrom: Point2D | null = null;
     let putAt: number | null = null;
+    // 叼着走起来，东西跟着颠多少（0–1）
+    let sway = 0;
     const st = { done: false };
     const total = PICK_SEC + carrySec + PUT_SEC;
-    await fx.frames(total + 0.5, (_dt, t) => {
+    await fx.frames(total + 0.5, (dt, t) => {
       if (!lease.active) return false;
       const origin = lease.getCurrentOriginRect();
       if (!origin) return false;
@@ -110,8 +116,16 @@ export class RegionLiftActor {
         phase = 'hold';
         const u = t - PICK_SEC;
         pose.x = held.x;
-        pose.y = held.y + Math.sin(u * 9) * 2;
-        pose.rot = 0.12 * Math.cos(u * 7.5);
+        if (hold === 'at') {
+          // 叼在嘴里的：站着就一动不动，走起来才跟着步子轻轻一颠，不自己在嘴边翘来翘去
+          const going = Math.min(1, Math.abs(fx.ctx.locomotion.getState().vx) / HELD_SWAY_SPEED);
+          sway += (going - sway) * (1 - Math.exp(-dt / 0.12));
+          pose.y = held.y + Math.sin(u * 9) * 1.5 * sway;
+          pose.rot += (0.05 * Math.cos(u * 7.5) * sway - pose.rot) * (1 - Math.exp(-dt / 0.1));
+        } else {
+          pose.y = held.y + Math.sin(u * 9) * 2;
+          pose.rot = 0.12 * Math.cos(u * 7.5);
+        }
         pose.scale = heldScale;
       } else {
         putAt ??= t;

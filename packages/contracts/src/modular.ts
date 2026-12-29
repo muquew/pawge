@@ -52,15 +52,15 @@ export interface PuppetAdapter {
   getBounds(): Rect2D | null;
   getPaintBounds(): Rect2D | null;
   /**
-   * 气泡尾巴该指着的点（视口坐标）：头的水平位置、躯体的上沿。可选；没有时按碰撞框上沿正中。
+   * 气泡尾巴该指着的点（视口坐标）：头的水平位置、躯体的上沿（头上戴着伸出去的东西，就是那东西的顶）。可选；没有时按碰撞框上沿正中。
    * 横着长的宠物（变色龙）头在身体一端，正中会指到背上。
    */
   getHeadAnchor?(): { readonly x: number; readonly y: number } | null;
   /**
    * 正在播的姿态片段与片段内的帧序号（从 0 数）。可选；技能要让道具对准某个身体部位时用
-   * （例如变色龙的舌根要跟着弹射那几帧里前冲、后缩的嘴）。
+   * （例如变色龙的舌根要跟着弹射那几帧里前冲、后缩的嘴）。mirror：画面这会儿朝哪边；转身要一小会儿，比 facing 晚一点
    */
-  getPoseFrame?(): { readonly pose: string; readonly frame: number } | null;
+  getPoseFrame?(): { readonly pose: string; readonly frame: number; readonly mirror?: 1 | -1 | undefined } | null;
   /** 动画接触标记（如 'footDown' / 'handHit' / 'tongueReach'），供技能把宿主效果对齐到躯体动作的确切帧 */
   onMarker?(cb: (marker: ContactMarker) => void): () => void;
   dispose(): void;
@@ -154,8 +154,11 @@ export interface LocomotionAdapter {
    * 滑翔（可选）：从当前台面起飞，以远低于跳跃的重力飘向目标台面并落在上面（书签精灵折成纸飞机）。
    * 不在台面上、目标不可站或够不着时返回 false；飞行中任何新的移动指令或拖拽都会取消滑翔、改为自由下落。
    * airSec：想在空中待多久（秒）。比直接滑过去长的话先在空中兜一圈再落下；地方不够时照旧直接滑过去。
+   * facing：兜圈时只朝这一边起飞（用 glideFacing 问过、已经转过身的）。
    */
-  glideTo?(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined; readonly airSec?: number | undefined }): boolean;
+  glideTo?(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined; readonly airSec?: number | undefined; readonly facing?: -1 | 1 | undefined }): boolean;
+  /** 照这样滑翔的话，起飞时朝哪一边（可选；兜圈时不一定朝着目标）；飞不了返回 null。起飞前先转过去用 */
+  glideFacing?(platformId: EntityId, opts?: { readonly anchorRatio?: number | undefined; readonly airSec?: number | undefined; readonly facing?: -1 | 1 | undefined }): -1 | 1 | null;
   /** 停掉还在飞的滑翔、改为自由下落（可选）：折成纸飞机的技能半路被打断，身子已经展开了，不能照着航线接着飞。没在滑翔时什么也不做 */
   endGlide?(): void;
   /**
@@ -328,11 +331,18 @@ export interface MindAdapter {
     readonly reducedMotion: boolean;
     /** 技能就绪表：由 SkillRunner 综合冷却、SkillFrequency、静默时机、打扰配额与安全裁决算好（第 5.8 节）；大脑只选不执行 */
     readonly availableSkills: ReadonlyArray<SkillReadiness>;
+    /**
+     * 头顶这会儿放得下这句台词（词典键）吗：放不下的气泡不会显示，免得压着网页上的字。给了 x，就是沿脚下这块台面走到那儿时放不放得下。
+     * 只说一次的话先问一声；没给这一项就当放得下
+     */
+    readonly roomToSpeak?: ((key: string, x?: number) => boolean) | undefined;
   }): {
     readonly decision: BrainDecision | null;
     /** 本次决策所属的打断级别（第 8.4 节）：0 = P0 拖拽抛掷 … 3 = P3 习惯链 / 巡逻 / 睡眠 / 专属技能；数字越小越紧急，≤ 2 的决策可以打断正在进行的技能 */
     readonly interruptPriority: 0 | 1 | 2 | 3;
     readonly expression: string;
+    /** 正对访客刚做的事作出反应（摸它、点它）：这会儿的表情盖过姿势自带的那张脸，坐着、读着时也看得出来 */
+    readonly reacting?: boolean | undefined;
     readonly blinkMode: 'fast' | 'normal' | 'slow';
     readonly chainMoodScale: { readonly stiffness: number; readonly amplitude: number };
     /** 想说的台词（宠物词典键，第 2.5.3 节）；词典里没有该键时 createModularPet 静默忽略 */
@@ -381,6 +391,12 @@ export interface PetVoice {
   readonly brightness: number;
 }
 
+/** 碰它时的一声：音色与响度（0 – 1） */
+export interface PetTouchSound {
+  readonly preset: SynthSoundPreset;
+  readonly volume?: number | undefined;
+}
+
 export interface ModularPetConfig {
   readonly meta: PetMeta;
   readonly character: CharacterSpec; // 第 2.4 节
@@ -399,6 +415,13 @@ export interface ModularPetConfig {
    * 例如书签精灵睡觉时站在卡片上就插进卡片里睡，脚下没有卡片就坐在地上歪着睡着。
    */
   readonly stylePose?: ((pose: string, ctx: { readonly snapshot: PageSnapshot; readonly loco: LocomotionSnapshot }) => string | null) | undefined;
+  /**
+   * 有头有尾的姿势演完一遍要多久（秒，可选）：大脑给的时长比这短的，照这个摆满，不演到一半就收。
+   * 例如书签精灵从卡片里钻出来要 3 秒，大脑只当它伸个 1.6 秒的懒腰
+   */
+  readonly poseSec?: Readonly<Record<string, number>> | undefined;
+  /** 访客碰它时身子发出的声音（可选）：点一下、摸一下。缺省时点着不响，摸着打呼噜 */
+  readonly touchSounds?: { readonly tap?: PetTouchSound | undefined; readonly pet?: PetTouchSound | undefined } | undefined;
   /**
    * 随了脚下台面的颜色（可选，变色龙）：睡着后 sleepSec 秒内拟态强度从 0 升到 sleepMax，醒来时颜色退回；
    * poses 里的姿态（例如捂眼）一摆出来就按给定强度变成台面的颜色。技能自己的拟态优先。

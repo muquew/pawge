@@ -3,7 +3,7 @@ import { ACTION_POSES, API_VERSION, CONTACT_MARKERS, CORE_EXPRESSIONS, CORE_POSE
 import { BOOKMARK_LOCALES } from './locales.js';
 
 /** 书签精灵的私有姿态与表情（蓝图 2.5.2），括号内为回退目标 */
-export const BOOKMARK_PRIVATE_POSES = ['x-curlSleep', 'x-sleepInCard', 'x-standInCard', 'x-adjustClip', 'x-pageTurn', 'x-yawn', 'x-wake', 'x-plane', 'x-flip', 'x-lead', 'x-tug'] as const;
+export const BOOKMARK_PRIVATE_POSES = ['x-curlSleep', 'x-sleepInCard', 'x-standInCard', 'x-adjustClip', 'x-pageTurn', 'x-yawn', 'x-wake', 'x-plane', 'x-flip', 'x-lead', 'x-tug', 'x-smooth', 'x-scan', 'x-peer', 'x-leaf', 'x-poked'] as const;
 export const BOOKMARK_PRIVATE_EXPRESSIONS = ['x-proud', 'x-squint'] as const;
 
 /**
@@ -39,9 +39,15 @@ export const BOOKMARK_CHARACTER: CharacterSpec = {
     'x-pageTurn': 'turnAway',
     'x-lead': 'wave',
     'x-tug': 'pull',
+    'x-smooth': 'pull',
+    'x-scan': 'look',
+    'x-peer': 'look',
+    'x-leaf': 'jump',
+    'x-poked': 'look',
     'x-proud': 'happy',
     'x-squint': 'focused',
-    // 动作姿态的回退链终止于必备姿态（2.4）：本角色三套方案都实现了它们，链只为外部校验与第三方后端兜底
+    // 动作姿态的回退链终止于必备姿态（2.4）：本角色都实现了它们，链只为外部校验与第三方后端兜底
+    look: 'idle',
     stretch: 'idle',
     stomp: 'jump',
     grab: 'idle',
@@ -66,12 +72,12 @@ export const BOOKMARK_INTERESTS = { heading: 1.6, text: 1.4, code: 1.1, control:
 /**
  * Private poses that turn up by chance in place of the common ones (sleeping, waking and resting are chosen by
  * place instead: mind.ts createBookmarkStyle). Sometimes it rests standing in a card's edge like a bookmark, sometimes
- * a stretch turns into straightening its clip, and it always turns away like a page.
+ * a stretch turns into straightening its clip, and in a huff it may turn over like a page instead of folding its arms.
  */
 export const BOOKMARK_POSE_STYLE: Readonly<Record<string, ReadonlyArray<readonly [string, number]>>> = {
   sit: [['x-standInCard', 0.3]],
   stretch: [['x-adjustClip', 0.45]],
-  turnAway: [['x-pageTurn', 1]],
+  turnAway: [['x-pageTurn', 0.35]],
 };
 
 export const BOOKMARK_META: PetMeta = {

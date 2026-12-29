@@ -112,6 +112,25 @@ describe('PaletteRemapper', () => {
     for (let k = 0; k < 3; k++) expect(camoHalf[k] ?? 0).toBeCloseTo(((light[k] ?? 0) + (camoAll[k] ?? 0)) / 2, 0);
   });
 
+  it('apart：不跟着变的颜色（眼白）只在目标色和它几乎一样时压暗，免得融进身子里没了', () => {
+    const white: [number, number, number] = [255, 255, 255];
+    const lum = (c: readonly number[]): number => 0.2126 * (c[0] ?? 0) + 0.7152 * (c[1] ?? 0) + 0.0722 * (c[2] ?? 0);
+    const on = (to: [number, number, number], strength = 1): PaletteRemapper => {
+      const r = new PaletteRemapper(palette, { transitionSec: 0.4 });
+      for (let i = 0; i < 120; i++) r.step(1 / 60, to, 'light', strength);
+      return r;
+    };
+    expect(new PaletteRemapper(palette).apart(white)).toEqual(white);
+    expect(on([40, 160, 60]).apart(white)).toEqual(white);
+    // 高兴时只带一层浅色：身子还是本色，眼白照旧
+    expect(on([230, 245, 235], 0.3).apart(white)).toEqual(white);
+    const card = on([255, 255, 255]);
+    expect(lum(card.rgb('base')) - lum(card.apart(white))).toBeGreaterThan(60);
+    expect(card.apart(white, true).map(Math.round)).toEqual(card.apart(white).map(Math.round));
+    for (let i = 0; i < 120; i++) card.step(1 / 60, null, 'light');
+    expect(card.apart(white).map(Math.round)).toEqual(white);
+  });
+
   it('camo：原作固定色随拟态按同一明度规则映射，权重与令牌同一条曲线；还原后回到原色', () => {
     const r = new PaletteRemapper(palette, { transitionSec: 0.4 });
     const light: [number, number, number] = [220, 230, 240];

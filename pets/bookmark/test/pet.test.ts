@@ -1,6 +1,7 @@
 import type { EffectTier, EntityId, LocomotionSnapshot, PageSnapshot } from '@pawge/contracts';
 import {
   createFakeSkillContext,
+  type FakeSkillContext,
   createFakeWorld,
   createSnapshot,
   defaultPlatforms,
@@ -45,7 +46,7 @@ for (const skill of createBookmarkSkills()) {
 /** Line table: key → [first Chinese line, first English line] (the voice of the behaviour redesign) */
 const LINES: Readonly<Record<string, readonly [string, string]>> = {
   'line.hello.first': ['你好，这页由我来夹着', "Hi! I'll keep your place on this page."],
-  'line.hello.again': ['书签还替你夹着呢', 'Your place is still marked.'],
+  'line.hello.again': ['你的位置，我还夹着呢', 'Your place is still marked.'],
   'line.hint.first': ['想看我的本事？右键点我。', 'Want to see my tricks? Right-click me.'],
   'line.hint.firstTouch': ['想看我的本事？长按我。', 'Want to see my tricks? Press and hold me.'],
   'line.petted': ['嘿嘿，纸边要被你摸皱啦', "Hehe, you'll crease my edges."],
@@ -55,7 +56,7 @@ const LINES: Readonly<Record<string, readonly [string, string]>> = {
   'line.sleep': ['这页先夹着，我眯一会儿', 'Holding this page. Quick nap.'],
   'line.skill.noTarget': ['这儿没有能{verb}的地方', 'Nothing here I can {verb}.'],
   'line.skill.wait': ['稍等，上一页还没理好', 'One moment, still tidying the last page.'],
-  'line.skill.interrupted': ['好好，不碰了', 'Okay, okay, hands off.'],
+  'line.skill.interrupted': ['等等，还差最后一下', 'Wait, I was nearly done!'],
   'line.peer.greet': ['你也在读这页？', 'Reading this page too?'],
   'line.route.new': ['这页写了什么？', "What's on this page?"],
   'line.roam.leave': ['我去隔壁那页看看', "I'll check the next page."],
@@ -64,12 +65,12 @@ const LINES: Readonly<Record<string, readonly [string, string]>> = {
 
 /** The six skills: name, call, verbs, top tier and trigger */
 const SKILLS: ReadonlyArray<{ id: string; name: readonly [string, string]; call: readonly [string, string]; verbs: string[]; maxTier: EffectTier; trigger: string }> = [
-  { id: 'stamp', name: ['读完盖章', 'Read Stamp'], call: ['啪！已读', 'Stamp! Read.'], verbs: ['mark'], maxTier: 'overlay', trigger: 'both' },
-  { id: 'fold-corner', name: ['折个书签角', 'Dog-ear'], call: ['折个角，记下', 'Fold it, remember it.'], verbs: ['fold', 'mark'], maxTier: 'composite', trigger: 'both' },
-  { id: 'highlight', name: ['荧光划线', 'Highlighter'], call: ['这句重要', 'This one matters.'], verbs: ['mark'], maxTier: 'overlay', trigger: 'both' },
-  { id: 'magnifier', name: ['放大镜', 'Magnifier'], call: ['让我仔细看看', 'Let me take a closer look.'], verbs: ['lens'], maxTier: 'proxy', trigger: 'both' },
+  { id: 'stamp', name: ['读完盖章', 'Read Stamp'], call: ['啪！已读', 'There. Marked as read.'], verbs: ['mark'], maxTier: 'overlay', trigger: 'both' },
+  { id: 'fold-corner', name: ['折个书签角', 'Dog-ear'], call: ['折个角，记着这儿', 'One small fold, to mark the spot.'], verbs: ['fold', 'mark'], maxTier: 'composite', trigger: 'both' },
+  { id: 'highlight', name: ['荧光划线', 'Highlighter'], call: ['好，这行替你划上', 'Right. Marking this line for you.'], verbs: ['mark'], maxTier: 'overlay', trigger: 'both' },
+  { id: 'magnifier', name: ['放大镜', 'Magnifier'], call: ['拿镜子来，慢慢看', 'Glass out. No rushing.'], verbs: ['lens'], maxTier: 'proxy', trigger: 'both' },
   { id: 'paper-plane', name: ['纸飞机', 'Paper Plane'], call: ['起飞！', 'Takeoff!'], verbs: [], maxTier: 'overlay', trigger: 'both' },
-  { id: 'page-flip', name: ['翻页', 'Page Turn'], call: ['新的一页！', 'A new page!'], verbs: [], maxTier: 'overlay', trigger: 'both' },
+  { id: 'page-flip', name: ['翻页', 'Page Turn'], call: ['翻过来了！', 'There, turned over!'], verbs: [], maxTier: 'overlay', trigger: 'both' },
 ];
 
 describe('书签精灵角色档案', () => {
@@ -250,6 +251,43 @@ describe('划线和放大镜不在没有它的地方自己冒出来', () => {
       expect(fc.liveLayers.size).toBe(0);
     });
   }
+});
+
+describe('走在半路上，读者又往下滚了', () => {
+  /** 访客点了名；它一动身，页面就滚走，把点名的那块带出窗口。anchored：它到底有没有站到那张卡片上 */
+  async function run(id: string, gone: boolean): Promise<FakeSkillContext> {
+    const card = (y: number): PageSnapshot =>
+      createSnapshot({
+        platforms: [platform('card', { x: 100, y, width: 400, height: 160 }, { semantic: 'text' }), platform('other', { x: 700, y: 500, width: 400, height: 160 }, { semantic: 'text' })],
+      });
+    const fw = createFakeWorld({ snapshot: card(300) });
+    Object.assign(fw.world.domSandbox, { textLines: () => [{ x: 110, y: 310, width: 300, height: 24 }] });
+    const s = createBookmarkSkills().find((x) => x.meta.id === id) ?? expect.fail(id);
+    const fc = createFakeSkillContext(fw, { allowedTier: 'overlay', targetPlatformId: entityId('card'), origin: 'user' });
+    const go = fc.ctx.locomotion.navigateToPlatform.bind(fc.ctx.locomotion);
+    Object.assign(fc.ctx.locomotion, {
+      navigateToPlatform: (...args: Parameters<typeof go>) => {
+        if (gone) fw.snapshot = card(-600);
+        return args[0] === entityId('card') && gone ? false : go(...args);
+      },
+      ...(gone ? { moveToPoint: () => false } : {}),
+    });
+    const st = { done: false };
+    const p = s.execute(fc.ctx).finally(() => {
+      st.done = true;
+    });
+    for (let t = 0; t < 30 && !st.done; t += 1 / 30) await fc.pump(1 / 30);
+    await p;
+    return fc;
+  }
+
+  it.each(['fold-corner', 'highlight', 'magnifier', 'stamp'])('%s：点名的那块已经不在窗口里，就不对着空气演', async (id) => {
+    expect((await run(id, false)).stages, '前提：没滚走时演得成').toContain('windup');
+    const fc = await run(id, true);
+    expect(fc.stages).toEqual(['approach']);
+    expect(fc.decals.length).toBe(0);
+    expect(fc.liveLayers.size).toBe(0);
+  });
 });
 
 describe('刚滑到一张卡片就点演示：页面还没认全，先等一等再找落脚处', () => {

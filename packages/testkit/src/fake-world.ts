@@ -15,6 +15,8 @@ export interface FakeWorldOptions {
   readonly variant?: string | undefined;
   readonly scale?: number | undefined;
   readonly localHour?: number | undefined;
+  /** 打开这一页是什么时候（Unix 毫秒）；缺省是一个固定的日子 */
+  readonly openedAtMs?: number | undefined;
   readonly reducedMotion?: boolean | undefined;
   /** 主要靠手指点（手机、平板） */
   readonly touch?: boolean | undefined;
@@ -48,6 +50,9 @@ export interface FakeWorld {
   lastState(): { action: string; expression: string; stance?: PetStance | undefined; x?: number | undefined; y?: number | undefined; anchorPlatformId?: EntityId | null | undefined };
   flush(): Promise<void>;
 }
+
+/** 缺省的打开时刻：2027-01-15 08:00 UTC */
+const OPENED_AT_MS = 1_800_000_000_000;
 
 const VERDICTS: Readonly<Record<SafetyMode, Omit<SafetyVerdict, 'avoidRects' | 'mode'>>> = {
   normal: { allowSkills: true, allowDomEffects: true },
@@ -94,7 +99,7 @@ export function createFakeWorld(opts: FakeWorldOptions = {}): FakeWorld {
     get viewport() {
       return viewport;
     },
-    clock: { now: () => now, localHour: () => opts.localHour ?? 14 },
+    clock: { now: () => now, localHour: () => opts.localHour ?? 14, wallNow: () => (opts.openedAtMs ?? OPENED_AT_MS) + now },
     get prefs() {
       return prefs;
     },

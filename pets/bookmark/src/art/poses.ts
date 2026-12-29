@@ -9,6 +9,7 @@ import type { ContactMarker } from '@pawge/contracts';
 import type { ClipTiming, VectorDrawState } from '@pawge/kit-render-2d';
 import { ACTION_POSES, CORE_POSES } from '@pawge/vocab';
 import { BOOKMARK_PRIVATE_POSES } from '../character.js';
+import { SHEET } from './plane.js';
 import { blendRig, clamp, D2R, front, keys, lerp, REST, side, sm, TAU, type Rig, type RigKey } from './rig.js';
 
 /** Sheet pixels per character pixel */
@@ -17,6 +18,8 @@ const PX = 612 / 72;
 const STAND_IN_CARD = 36 * PX;
 /** Asleep in a card: slipped in deeper, only the top half and the clip show. */
 const SLEEP_IN_CARD = 41 * PX;
+/** Ducking behind the card's edge: this much further down */
+const DUCK = 9 * PX;
 /** Ground covered in one gait cycle (two steps), kit-motion's 0.6 of its height: what keeps a planted foot planted */
 const GAIT = 0.6 * 612;
 /** How far in front of its ground point the wall it climbs stands */
@@ -40,6 +43,10 @@ interface PoseCtx {
   readonly u: number;
   /** Seconds since the pose began. */
   readonly age: number;
+  /** How many long rests in this pose there have been before this one: each starts with the next small thing on the list */
+  readonly turn: number;
+  /** Which side of it the pointer is, the way it faces: -1 behind .. 1 in front */
+  readonly toPointer: number;
 }
 
 interface PoseDef {
@@ -72,8 +79,8 @@ export const POSE_TRAITS: Readonly<Record<string, PoseTraits>> = {
   lie: { look: 0.7, blend: 0.4, ribbon: 0.7 },
   sleep: { look: 0, blend: 0.4, ribbon: 0.3 },
   'x-curlSleep': { look: 0, blend: 0.4, ribbon: 0.3 },
-  'x-sleepInCard': { look: 0, blend: 0.4 },
-  'x-standInCard': { blend: 0.34 },
+  'x-sleepInCard': { look: 0, blend: 0.7 },
+  'x-standInCard': { blend: 0.55 },
   dragged: { look: 0.5, blend: 0.14 },
   thrown: { look: 0, blend: 0.1, ribbon: 0.4 },
   dizzy: { look: 0 },
@@ -84,11 +91,16 @@ export const POSE_TRAITS: Readonly<Record<string, PoseTraits>> = {
   stretch: { look: 0 },
   'x-yawn': { look: 0 },
   'x-wake': { look: 0.3, blend: 0.08 },
-  'x-plane': { look: 0.3, blend: 0.3, ribbon: 0.35 },
+  'x-plane': { look: 0.3 },
   'x-flip': { look: 0, blend: 0.06, ribbon: 0.5 },
   'x-adjustClip': { look: 0.2 },
   'x-lead': { look: 0.3 },
-  'x-tug': { look: 0.2, blend: 0.12 },
+  'x-tug': { look: 0.2, blend: 0.14 },
+  'x-smooth': { look: 0.1, blend: 0.14 },
+  'x-scan': { look: 0.1 },
+  'x-peer': { look: 0.1 },
+  'x-leaf': { look: 0, blend: 0.1, ribbon: 0.6 },
+  'x-poked': { look: 0.3, blend: 0.05 },
   stomp: { blend: 0.08, look: 0.4 },
   kick: { blend: 0.1, look: 0.4 },
   press: { blend: 0.1, look: 0.4 },
@@ -142,9 +154,13 @@ function hash(n: number): number {
   return x - Math.floor(x);
 }
 
-type Fidget = 'smooth' | 'clip' | 'lookDown' | 'flick' | 'rock' | 'around';
+type Fidget = 'smooth' | 'clip' | 'lookDown' | 'flick' | 'rock' | 'around' | 'feet' | 'duck' | 'chin';
+interface Small {
+  readonly kind: Fidget;
+  readonly sec: number;
+}
 /** The small things it does while it stands about, in turn, and how long each takes */
-const FIDGETS: ReadonlyArray<{ readonly kind: Fidget; readonly sec: number }> = [
+const FIDGETS: ReadonlyArray<Small> = [
   { kind: 'lookDown', sec: 2.2 },
   { kind: 'clip', sec: 2 },
   { kind: 'around', sec: 2.6 },
@@ -152,13 +168,29 @@ const FIDGETS: ReadonlyArray<{ readonly kind: Fidget; readonly sec: number }> = 
   { kind: 'smooth', sec: 1.9 },
   { kind: 'flick', sec: 1.3 },
 ];
-const FIDGET_FIRST = 9;
+/** ... while it sits on an edge */
+const SITTING: ReadonlyArray<Small> = [
+  { kind: 'around', sec: 2.6 },
+  { kind: 'feet', sec: 2.6 },
+  { kind: 'clip', sec: 2 },
+];
+/** ... and slipped into a card, its hands on the edge */
+const IN_CARD: ReadonlyArray<Small> = [
+  { kind: 'around', sec: 2.6 },
+  { kind: 'duck', sec: 2.8 },
+  { kind: 'chin', sec: 3.2 },
+];
+/** It has rested this long before the first of them (seconds) */
+export const FIDGET_FIRST = 9;
 
-/** Which fidget is playing `age` seconds into idle: the first after 9 s, then one every 16-26 s. */
-export function fidgetAt(age: number): { readonly kind: Fidget; readonly t: number; readonly sec: number } | null {
+/**
+ * Which of them is playing `age` seconds into a rest: the first after 9 s, then one every 16-26 s. Few rests last long
+ * enough for a second one, so each rest starts one further down the list (`turn`): the reader sees them all by and by.
+ */
+export function fidgetAt(age: number, turn = 0, list: ReadonlyArray<Small> = FIDGETS): { readonly kind: Fidget; readonly t: number; readonly sec: number } | null {
   let t = FIDGET_FIRST;
   for (let n = 0; n < 400 && t <= age; n++) {
-    const f = FIDGETS[n % FIDGETS.length];
+    const f = list[(n + turn) % list.length];
     if (!f) return null;
     if (age < t + f.sec) return { kind: f.kind, t: age - t, sec: f.sec };
     t += f.sec + 16 + 10 * hash(n + 0.5);
@@ -183,7 +215,8 @@ function fidget(b: Rig, kind: Fidget, t: number, sec: number): Rig {
       // straightens its paper clip: feels for it, two tugs, lets go
       const on = hold(t, 0.4, sec - 0.55, sec - 0.15);
       const tug = t > 0.55 && t < 1.3 ? Math.sin((t - 0.55) * TAU * 2.7) : 0;
-      return { ...b, nPut: on, nHx: CLIP_HAND.x, nHy: CLIP_HAND.y, nOn: 1, nEl: 1, nTop: 0, nThumb: 1, nFist: on > 0.8 ? 1 : 0, nLen: 1 + 1.2 * on, bend: b.bend - 8 * on, upper: 30 * on, gx: -0.5 * on, gy: -0.95 * on, faceY: 7 * on, clip: 11 * tug + 16 * (1 - sm(t / 0.5)) * w, hip: b.hip + 3 * on };
+      const at = b.nPut > 0.5 && b.nOn < 0.5 ? on : 1;
+      return { ...b, nPut: Math.max(on, b.nPut), nHx: lerp(b.nHx, CLIP_HAND.x, at), nHy: lerp(b.nHy, CLIP_HAND.y, at), nOn: at > 0.02 ? lerp(b.nOn, 1, at) : b.nOn, nEl: 1, nTop: 0, nThumb: 1, nFist: on > 0.8 ? 1 : 0, nLen: Math.max(b.nLen, 1 + 2.1 * on), bend: b.bend - 8 * on, upper: Math.max(b.upper, 30 * on), gx: -0.5 * on, gy: -0.95 * on, faceY: 7 * on, clip: 11 * tug + 16 * (1 - sm(t / 0.5)) * w, hip: b.hip + 3 * on };
     }
     case 'around': {
       // a look to one side, then to the other
@@ -195,6 +228,17 @@ function fidget(b: Rig, kind: Fidget, t: number, sec: number): Rig {
       const down = keys(t, [[0.3, 0], [0.8, 1], [0.95, 0, 'out'], [1.45, 1]]);
       return { ...b, nPut: w, fPut: w, nHx: -56, fHx: 56, nHy: lerp(205, 120, down), fHy: lerp(205, 120, down), nTop: 1, fTop: 1, nEl: -1, fEl: 1, upper: 20 * w, faceY: -16 * w, gy: 0.9 * w, nThumb: -1, fThumb: 1 };
     }
+    case 'feet':
+      // looks down at its feet (they swing both together: 'sit')
+      return { ...b, upper: b.upper + 30 * w, faceY: b.faceY - 20 * w, gy: 0.95 * w, clip: b.clip + 6 * w };
+    case 'duck': {
+      // ducks down till only its eyes are over the edge, looks one way and the other, and comes up again
+      const l = keys(t, [[0.5, 0], [0.8, -0.9], [1.35, -0.9], [1.65, 0.9], [2.2, 0.9], [2.5, 0]]);
+      return { ...b, hip: b.hip - DUCK * w, gx: l, gy: -0.15 * w, face: 0.18 * l, clip: b.clip - 6 * w };
+    }
+    case 'chin':
+      // rests its chin on the edge and nearly nods off
+      return { ...b, hip: b.hip - 5 * PX * w, lean: b.lean + 3 * w, shut: 0.42 * w, gy: 0.3 * w, clip: b.clip + 6 * w };
     default: {
       // a flick of the hips that whips the ribbon
       const k = Math.sin(clamp(t / 0.62, 0, 1) * TAU) * (1 - sm((t - 0.5) / 0.3));
@@ -210,7 +254,7 @@ function fidget(b: Rig, kind: Fidget, t: number, sec: number): Rig {
  * ones (walking, sitting, reading) only the card and the clip; skill and action poses keep their own body.
  */
 const MOOD_FULL: ReadonlySet<string> = new Set(['idle', 'look']);
-const MOOD_LIGHT: ReadonlySet<string> = new Set(['walk', 'run', 'sit', 'peek']);
+const MOOD_LIGHT: ReadonlySet<string> = new Set(['walk', 'run', 'sit', 'read', 'x-standInCard', 'peek']);
 const LIGHT: ReadonlySet<RigKey> = new Set(['bend', 'upper', 'clip', 'faceY', 'sy', 'blush']);
 /** Set outright instead of added to what the pose has */
 const REPLACES: ReadonlySet<RigKey> = new Set(['nA', 'nB', 'fA', 'fB', 'nPut', 'nHx', 'nHy', 'nOn', 'nEl', 'fPut', 'fHx', 'fHy', 'fOn', 'fEl', 'nTop', 'fTop', 'nThumb', 'fThumb', 'nFist', 'fFist', 'nToe', 'fToe']);
@@ -259,7 +303,8 @@ export function moodRig(rig: Rig, pose: string, weights: ReadonlyMap<string, num
   const out = { ...rig };
   for (const [name, w] of weights) {
     const fn = MOODS[name];
-    if (!fn || w < 0.02) continue;
+    // reading is drawn leaning in already
+    if (!fn || w < 0.02 || (pose === 'read' && name === 'focused')) continue;
     const m = fn(t, since);
     for (const k of Object.keys(m) as RigKey[]) {
       const v = m[k];
@@ -283,12 +328,12 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     cycle: 3.2,
     loop: true,
     // Weight a little on one foot, breathing, swaying so slowly it only just shows; now and then it does one small thing
-    rig: ({ ph, age }) => {
+    rig: ({ ph, age, turn }) => {
       const b = wave(ph);
       const sway = wave(age / 7.4);
       const late = wave(ph - 0.12);
       const base = front({ x: -3 + 7 * sway, lean: 1.5 * sway, bend: 1.2 + 1.6 * wave(age / 7.4 - 0.12) - 0.7 * late, hip: 109 + 2.2 * b, sy: 1 + 0.014 * b, nA: -35 - 3 * late, nB: -42 - 5 * late, fA: 35 + 3 * late, fB: 43 + 5 * late, clip: 2.6 * wave(age / 7.4 - 0.2) + 0.8 * late });
-      const f = fidgetAt(age);
+      const f = fidgetAt(age, turn);
       return f ? fidget(base, f.kind, f.t, f.sec) : base;
     },
   },
@@ -392,7 +437,7 @@ const POSES: Readonly<Record<string, PoseDef>> = {
         const u = (q - held) / (1 - held);
         return { y: top - run * (1 - sm(u)), off: Math.sin(u * Math.PI) };
       };
-      const nh = grip(ph, 476);
+      const nh = grip(ph, 404);
       const fh = grip(ph + 0.5, 600);
       const nf = grip(ph + 0.54, 186);
       const ff = grip(ph + 0.04, 200);
@@ -400,9 +445,9 @@ const POSES: Readonly<Record<string, PoseDef>> = {
       // drawn up long by the hand that has just reached, gathered in as it pulls
       const pull = Math.cos((ph - 0.06) * 2 * TAU);
       return side({
-        yaw: 1, x: -92, hip: 140 - 7 * pull, lean: -3 + 4 * s, bend: 4 - 5 * s, upper: -6, lower: 4, sy: 1 + 0.035 * pull, nLen: 1.8, fLen: 1.8,
-        nPut: 1, nOn: 0, nHx: WALL - 24 - 30 * nh.off, nHy: nh.y, nEl: -1, nThumb: 1, nFist: nh.off > 0.3 ? 0 : 1,
-        fPut: 1, fOn: 0, fHx: WALL - 24 - 24 * fh.off, fHy: fh.y, fEl: -1, fThumb: 1, fFist: fh.off > 0.3 ? 0 : 1,
+        yaw: 1, x: -104, hip: 140 - 7 * pull, lean: -3 + 4 * s, bend: 4 - 5 * s, upper: -6, lower: 4, sy: 1 + 0.035 * pull, nLen: 1.8, fLen: 1.8,
+        nPut: 1, nOn: 0, nHx: WALL - 18 - 12 * nh.off, nHy: nh.y, nEl: -1, nThumb: 1, nFist: nh.off > 0.3 ? 0 : 1,
+        fPut: 1, fOn: 0, fHx: WALL - 18 - 16 * fh.off, fHy: fh.y, fEl: -1, fThumb: 1, fFist: fh.off > 0.3 ? 0 : 1,
         nFx: WALL - 7 - 38 * nf.off, nFy: nf.y - 6, nPitch: 74 - 40 * nf.off, nKnee: 1,
         fFx: WALL - 7 - 38 * ff.off, fFy: ff.y - 6, fPitch: 74 - 40 * ff.off, fKnee: 1,
         faceY: 12, gy: -0.7, clip: 6 + 4 * s,
@@ -419,10 +464,15 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     cycle: 3.4,
     loop: true,
     // On the edge of the line with its feet over it, a hand on the edge either side; the feet swing in turn, barely
-    rig: ({ ph, age }) => {
+    rig: ({ ph, age, turn }) => {
       const b = wave(ph);
-      const kick = (o: number): number => (0.5 + 0.5 * wave(age / 1.7 + o)) * (0.16 + 0.84 * sm((wrap(age / 13.6) - 0.1) / 0.1) * (1 - sm((wrap(age / 13.6) - 0.5) / 0.1)));
-      return seated(kick(0), kick(0.5), { bend: 1.4 + 0.7 * b, lean: -1, sy: 1 + 0.007 * b, ...ON_EDGE });
+      const f = fidgetAt(age, turn, SITTING);
+      // both feet out together, twice, while it watches them
+      const both = f?.kind === 'feet' ? hold(f.t, 0.34, f.sec - 0.4, f.sec) : 0;
+      const out = f && both > 0 ? 0.5 - 0.5 * Math.cos(clamp((f.t - 0.4) / (f.sec - 0.8), 0, 1) * 2 * TAU) : 0;
+      const kick = (o: number): number => lerp((0.5 + 0.5 * wave(age / 1.7 + o)) * (0.16 + 0.84 * sm((wrap(age / 13.6) - 0.1) / 0.1) * (1 - sm((wrap(age / 13.6) - 0.5) / 0.1))), 1.15 * out, both);
+      const base = seated(kick(0), kick(0.5), { bend: 1.4 + 0.7 * b, lean: -1, sy: 1 + 0.007 * b, ...ON_EDGE });
+      return f ? fidget(base, f.kind, f.t, f.sec) : base;
     },
   },
   lie: {
@@ -462,7 +512,7 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     },
   },
   thrown: {
-    cycle: 0.32,
+    cycle: 0.5,
     loop: true,
     // Tumbling head over heels, all arms and legs
     rig: ({ ph }) => {
@@ -491,12 +541,13 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     },
   },
   coverEyes: {
-    cycle: 2.2,
+    cycle: 3.4,
     loop: true,
-    // Both hands over its eyes; once a round one lifts for a peek
+    // Both hands over its eyes, and they stay there: it is what it does while you type a password. Once a round it
+    // squeezes them tighter
     rig: ({ ph }) => {
-      const peep = sm((ph - 0.5) / 0.08) * (1 - sm((ph - 0.8) / 0.07));
-      return front({ yaw: 0, hip: 104, upper: 10, bend: 2 * wave(ph), hands: 1.7, nPut: 1, nHx: -70, nHy: 326, nEl: -1, nTop: 1, nThumb: 0, fPut: 1, fHx: 70 + 62 * peep, fHy: 326 + 74 * peep, fEl: 1, fTop: 1, fThumb: 0, nLen: 1.4, fLen: 1.4 + 0.3 * peep, nFx: -56, fFx: 56, nToe: 0.4, fToe: -0.4, gx: 0.5 * peep, shut: 1 - peep, clip: 6 });
+      const s = bump(ph, 0.5, 0.75);
+      return front({ yaw: 0, hip: 104 - 4 * s, upper: 10 + 6 * s, bend: 2 * wave(ph), hands: 1.7, nPut: 1, nHx: -70 + 8 * s, nHy: 326, nEl: -1, nTop: 1, nThumb: 0, fPut: 1, fHx: 70 - 8 * s, fHy: 326, fEl: 1, fTop: 1, fThumb: 0, nLen: 1.4, fLen: 1.4, nFx: -56, fFx: 56, nToe: 0.4, fToe: -0.4, shut: 1, clip: 6 + 6 * s });
     },
   },
   turnAway: {
@@ -565,14 +616,19 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   read: {
     cycle: 2.4,
     loop: true,
-    // Sat on the edge of the line it reads, bowed over the words; a finger follows them along, hops back and starts
-    // the next line. The eyes go with it, the head only a little
-    rig: ({ ph: pass, age }) => {
-      const along = pass < 0.84 ? lerp(-1, 1, pass / 0.84) : lerp(1, -1, sm((pass - 0.84) / 0.12));
-      const hop = pass > 0.84 ? Math.sin(clamp((pass - 0.84) / 0.12, 0, 1) * Math.PI) : 0;
+    // Sat on the edge of the line it reads, bowed over the words; a finger follows them along, hops back and starts the
+    // next line. Two lines like that; in the third it stops at a word, leans in and taps it; in the fourth the finger
+    // waits while it looks up and thinks about what it has read
+    rig: ({ age }) => {
+      const t = age % READ_SEC;
+      const along = keys(t, [[0, -1], [2, 1, 'lin'], [2.3, -1], [4.4, 1, 'lin'], [4.7, -1], [5.9, 0.1, 'lin'], [7.1, 0.1], [8, 1, 'lin'], [8.3, -1], [8.9, -0.45, 'lin'], [10.7, -0.45], [12.1, 1, 'lin'], [12.4, -1]]);
+      const hop = bump(t, 2, 2.3) + bump(t, 4.4, 4.7) + bump(t, 8, 8.3) + bump(t, 12.1, 12.4);
+      const close = sm((t - 5.9) / 0.3) * (1 - sm((t - 6.95) / 0.3));
+      const tap = bump(t, 6.2, 6.45) + bump(t, 6.55, 6.8);
+      const think = sm((t - 8.95) / 0.35) * (1 - sm((t - 10.35) / 0.35));
       return seated(0, 0, {
-        upper: 38 + 1.2 * wave(age / 3.4), bend: 8 + 3 * along, lean: 2 + along, face: 0.14 + 0.14 * along, faceY: -34, gx: 0.25 + 0.35 * along, gy: 1.1,
-        ...ON_EDGE, fHx: 188 + 46 * along, fHy: -4 + 30 * hop, fEl: 1, fTop: 1, fThumb: 1, fLen: 1.5, clip: 7,
+        upper: 38 + 1.2 * wave(age / 3.4) + 5 * close - 18 * think, bend: 8 + 3 * along, lean: 2 + along + 5 * close, face: 0.14 + 0.14 * along + 0.1 * think, faceY: -34 + 20 * think, gx: 0.25 + 0.35 * along + 0.3 * think, gy: lerp(1.1, -0.8, think),
+        ...ON_EDGE, fHx: 188 + 46 * along, fHy: -4 + 30 * hop + 18 * tap, fEl: 1, fTop: 1, fThumb: 1, fLen: 1.5, clip: 7 + 3 * think,
       });
     },
   },
@@ -595,14 +651,14 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     },
   },
   stomp: {
-    cycle: 0.6,
+    cycle: 0.95,
     loop: true,
-    markers: [{ marker: 'footDown', at: 0.18 }],
-    // Knee up high, then the whole weight goes down through the foot; the paper shivers
+    markers: [{ marker: 'footDown', at: 0.44 }],
+    // Knee up high and held there, then the whole weight goes down through the foot; the paper shivers
     rig: ({ t }) => {
-      const up = keys(t, [[0, 0], [0.12, 1, 'out'], [0.18, 0, 'in']]);
-      const hit = t >= 0.18 ? ring(t - 0.18, 9, 3.2) : 0;
-      return front({ yaw: 0.3, hip: 111 + 10 * up - 22 * hit, lean: -4 * up + 2 * hit, bend: -4 * up + 5 * hit, sy: 1 + 0.02 * up - 0.05 * hit, lower: 14 * Math.max(0, hit), fFx: 70 + 8 * up, fFy: 86 * up, fPitch: 14 * up, nA: -48 - 34 * up - 18 * hit, nB: -70 - 40 * up - 34 * hit, fA: 48 + 34 * up + 18 * hit, fB: 70 + 40 * up + 34 * hit, nFist: 1, fFist: 1, clip: 15 * hit, gy: 0.6 });
+      const up = keys(t, [[0, 0], [0.26, 1, 'out'], [0.36, 1.04], [0.44, 0, 'in']]);
+      const hit = t >= 0.44 ? ring(t - 0.44, 8, 3.2) : 0;
+      return front({ yaw: 0.3, hip: 111 + 12 * up - 22 * hit, lean: -5 * up + 2 * hit, bend: -5 * up + 5 * hit, sy: 1 + 0.03 * up - 0.05 * hit, lower: 14 * Math.max(0, hit), fFx: 70 + 8 * up, fFy: 96 * up, fPitch: 14 * up, nA: -48 - 34 * up - 18 * hit, nB: -70 - 40 * up - 34 * hit, fA: 48 + 34 * up + 18 * hit, fB: 70 + 40 * up + 34 * hit, nFist: 1, fFist: 1, clip: 15 * hit - 5 * up, gy: 0.6 });
     },
   },
   press: {
@@ -708,20 +764,24 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     cycle: 3.4,
     loop: true,
     // Slipped into a card like a bookmark into a book, sunk to the shoulders, both hands over the card's edge as if on a windowsill
-    rig: ({ ph, age }) => {
+    rig: ({ ph, age, turn }) => {
       const b = wave(ph);
       const l = wave(age / 9);
-      return slipped(STAND_IN_CARD, { yaw: 0.08, lean: 1.4 * l, bend: 2 * wave(age / 9 - 0.1), sy: 1 + 0.008 * b, ...PAWS, clip: 1.6 * l });
+      const base = slipped(STAND_IN_CARD, { yaw: 0.08, lean: 1.4 * l, bend: 2 * wave(age / 9 - 0.1), sy: 1 + 0.008 * b, ...PAWS, clip: 1.6 * l });
+      const f = fidgetAt(age, turn, IN_CARD);
+      return f ? fidget(base, f.kind, f.t, f.sec) : base;
     },
   },
   'x-adjustClip': {
-    cycle: 1.6,
+    cycle: 2.4,
     loop: false,
-    // Straightens its paper clip: bows its top to reach it, takes hold with one hand, three tugs, lets go
+    // Straightens its paper clip, a hand on its hip: bows its top to reach it, takes hold of the wire, two tugs; has a
+    // look at it; one more small one, and a nod
     rig: ({ t }) => {
-      const k = sm(t / 0.34) * (1 - sm((t - 1.38) / 0.22));
-      const tug = t > 0.46 && t < 1.34 ? Math.sin((t - 0.46) * TAU * 2.6) : 0;
-      return front({ yaw: 0.05, hip: 111 - 6 * k + 4 * tug * k, upper: 34 * k, lean: 3 * k, bend: 5 * k + 2 * tug, nPut: k, nHx: CLIP_HAND.x + 5 * tug, nHy: CLIP_HAND.y + 10 * tug, nOn: 1, nEl: 1, nLen: 1 + 1.2 * k, nTop: 0, nFist: k > 0.8 ? 1 : 0, nThumb: 1, fA: lerp(36, 70, k) - 5 * tug, fB: lerp(42, 98, k) - 9 * tug, gx: -0.6 * k, gy: -0.95 * k, face: -0.12 * k, faceY: 2 * k, clip: 13 * tug + 12 * (1 - sm((t - 0.4) / 0.7)) });
+      const k = keys(t, [[0, 0], [0.32, 1], [1.12, 1], [1.32, 0.55], [1.5, 0.55], [1.68, 1], [1.95, 1], [2.16, 0]]);
+      const tug = (t > 0.42 && t < 1.12 ? Math.sin((t - 0.42) * TAU * 2.85) : 0) + (t > 1.68 && t < 1.95 ? 0.6 * Math.sin((t - 1.68) * TAU * 3.7) : 0);
+      const nod = bump(t, 2.08, 2.4);
+      return front({ yaw: 0.05, hip: 111 - 6 * k + 4 * tug - 5 * nod, upper: 34 * k + 14 * nod, lean: 3 * k, bend: 5 * k + 2 * tug, nPut: sm(t / 0.22) * (1 - sm((t - 1.98) / 0.2)), nHx: CLIP_HAND.x + 6 * tug - 26 * (1 - k), nHy: CLIP_HAND.y + 10 * tug - 34 * (1 - k), nOn: 1, nEl: 1, nLen: 1 + 2.1 * k, nTop: 0, nFist: k > 0.8 ? 1 : 0, nThumb: 1, fPut: sm(t / 0.26) * (1 - sm((t - 2.1) / 0.26)), fHx: 120, fHy: 104, fOn: 1, fEl: 1, fTop: 0, gx: -0.4 * k, gy: -0.95 * Math.max(k, bump(t, 1.12, 1.68)) + 0.4 * nod, face: -0.08 * k, faceY: 2 * k - 8 * nod, clip: 13 * tug + 12 * (1 - sm((t - 0.4) / 0.7)) });
     },
   },
   'x-pageTurn': {
@@ -737,35 +797,55 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     },
   },
   'x-yawn': {
-    cycle: 1.9,
+    cycle: 3.2,
     loop: false,
-    // Breathes in and rises on its toes, a hand held to a wide yawn, the other arm stretching right up; then sinks
+    // Breathes in, stops short, and then the yawn comes after all: rises on its toes, one hand on its chest, the other arm
+    // stretching right up; sinks, and shakes its head at itself
     rig: ({ t }) => {
-      const k = keys(t, [[0, 0], [0.55, 1], [1.15, 1], [1.7, 0]]);
-      const y = keys(t, [[0.2, 0], [0.6, 1], [1.12, 1], [1.4, 0]]);
-      const arm = upReach(k);
-      const hand = sm(t / 0.46) * (1 - sm((t - 1.3) / 0.4));
-      return front({ yaw: 0.08, hip: 111 + 22 * k, nFy: 13 * k, fFy: 13 * k, nPitch: -24 * k, fPitch: -24 * k, sy: 1 + 0.06 * k, bend: -12 * k, upper: -8 * k + 14 * bump(t, 1.35, 1.9), lean: -5 * k, yawn: y, shut: sm(y * 1.8), nA: lerp(-36, 104, hand), nB: lerp(-42, 152, hand), nTop: hand > 0.3 ? 1 : 0, nThumb: 1, fA: arm.fA, fB: arm.fB, fLen: arm.fLen, fTop: arm.fTop, fFist: k > 0.7 ? 1 : 0, faceY: 8 * k, clip: 13 * k });
+      const k = keys(t, [[0, 0], [0.35, -0.15], [1, 0.6], [1.6, 1.04], [2.15, 1], [2.7, 0]]);
+      const y = keys(t, [[0.4, 0], [0.7, 0.4], [0.95, 0.28], [1.45, 1], [2.1, 1], [2.4, 0]]);
+      const arm = upReach(Math.max(0, k));
+      const hand = sm((t - 0.3) / 0.45) * (1 - sm((t - 2.3) / 0.45));
+      const q = t > 2.6 ? Math.sin((t - 2.6) * TAU * 2.2) * (1 - sm((t - 2.9) / 0.25)) : 0;
+      const up = Math.max(0, k);
+      return front({ yaw: 0.08, hip: 111 + 22 * k, nFy: 13 * up, fFy: 13 * up, nPitch: -24 * up, fPitch: -24 * up, sy: 1 + 0.06 * k, bend: -12 * k + 2 * q, upper: -8 * k + 14 * bump(t, 2.35, 3.1), lean: -5 * k, yawn: y, shut: sm(y * 1.8), nA: lerp(-36, 74, hand), nB: lerp(-42, 122, hand), nTop: hand > 0.3 ? 1 : 0, nThumb: 1, fA: arm.fA, fB: arm.fB, fLen: arm.fLen, fTop: arm.fTop, fFist: k > 0.7 ? 1 : 0, face: 0.16 * q, faceY: 8 * k, clip: 13 * k + 5 * q });
     },
   },
   'x-sleepInCard': {
     cycle: 4.2,
     loop: true,
-    // Asleep the way a bookmark sleeps: slipped into the card up to its face, chin on the edge between its hands
-    rig: ({ ph }) => slipped(SLEEP_IN_CARD - 4 * wave(ph), { yaw: 0.05, lean: 4, bend: 8 + 1.5 * wave(ph), upper: 8, sy: 1 + 0.014 * wave(ph), shut: 1, clip: 14, ...PAWS, nHx: -84, fHx: 100 }),
+    // Asleep the way a bookmark sleeps: slipped into the card up to its face, chin on the edge between its hands. Once in a
+    // while it shifts over to the other side
+    rig: ({ ph, age }) => {
+      const t = age % (2 * TURN_OVER_SEC);
+      const over = sm((t - TURN_OVER_SEC + 2.5) / 2.5) - sm((t - 2 * TURN_OVER_SEC + 2.5) / 2.5);
+      const b = wave(ph);
+      return slipped(SLEEP_IN_CARD - 8 * b, { yaw: 0.05, lean: lerp(4, -3, over), bend: lerp(8, -4, over) + 1.5 * b, upper: 8, sy: 1 + 0.016 * b, shut: 1, clip: lerp(14, -8, over), ...PAWS, nHx: -84, fHx: 100 });
+    },
   },
   'x-wake': {
-    cycle: 1.7,
+    cycle: 3,
     loop: false,
-    // Pops up out of the slot, stretches tall, shakes its paper flat
-    rig: ({ t }) => {
+    // Eyes half open it comes up over the edge, looks one way and the other, ducks; then pops right out of the slot wide
+    // awake, stretches tall and shakes its paper flat
+    rig: ({ t: T }) => {
+      const t = T - 1.05;
+      const peep = keys(T, [[0.1, 0], [0.4, 1], [0.95, 1], [1.08, 0]]);
+      const glance = keys(T, [[0.3, -0.9], [0.6, -0.9], [0.74, 0.9], [0.95, 0.9]]);
       const out = keys(t, [[0, 0], [0.12, -0.12], [0.32, 1.14, 'out'], [0.48, 0.985], [0.56, 1]]);
-      const reach = keys(t, [[0.36, 0], [0.68, 1], [0.94, 1.02], [1.1, 0, 'in']]);
-      const shake = t > 1.05 ? ring(t - 1.05, 5.5, 5.5) * sm((t - 1.05) / 0.05) : 0;
+      const reach = keys(t, [[0.5, 0], [0.85, 1], [1.3, 1.03], [1.46, 0, 'in']]);
+      const shake = t > 1.41 ? ring(t - 1.41, 5.5, 5.5) * sm((t - 1.41) / 0.05) : 0;
       const wide = 20 * Math.abs(shake);
       const arms = upReach(reach);
       const lift = SLEEP_IN_CARD * (out - 1);
-      return front({ yaw: 0.08, tuck: t < 0.3 && out < 1 ? 1 : 0, hip: 111 + lift + 18 * reach, sy: 1 + 0.07 * reach, bend: 6 * shake - 6 * reach, lean: 2 * shake - 2 * reach, upper: -12 * reach, ...arms, nA: arms.nA - wide, nB: arms.nB - 1.4 * wide, fA: arms.fA + wide, fB: arms.fB + 1.4 * wide, nFy: lift + 14 * reach, fFy: lift + 14 * reach, nPitch: -26 * reach - 30 * Math.max(0, out - 1) * 8, fPitch: -26 * reach - 30 * Math.max(0, out - 1) * 8, shut: 1 - sm((t - 0.95) / 0.12), clip: 12 * (1 - sm(t / 0.4)) + 14 * shake, faceY: 12 * reach });
+      const inside = t < 0.3 && out < 1 ? 1 : 0;
+      const kick = 240 * Math.max(0, out - 1);
+      return front({
+        yaw: 0.08, tuck: inside, hip: 111 + lift + 18 * reach + 62 * peep * inside, sy: 1 + 0.07 * reach, bend: 6 * shake - 6 * reach + inside * (6 - 4 * peep), lean: 2 * shake - 2 * reach + inside * (4 - 3 * peep), upper: -12 * reach,
+        ...arms, nA: arms.nA - wide, nB: arms.nB - 1.4 * wide, fA: arms.fA + wide, fB: arms.fB + 1.4 * wide, ...(t < 0.16 ? { ...PAWS, nHx: -84, fHx: 100 } : {}),
+        nFy: lift + 14 * reach, fFy: lift + 14 * reach, nPitch: -26 * reach - kick, fPitch: -26 * reach - kick,
+        shut: t < 0 ? 1 - 0.6 * peep : t < 0.2 ? 1 : Math.max(1 - sm((t - 0.2) / 0.1), sm(reach * 1.6)), gx: t < 0 ? glance * peep : 0, face: t < 0 ? 0.25 * glance * peep : 0, clip: 12 * (1 - sm(T / 0.4)) + 14 * shake + 6 * peep * glance, faceY: 12 * reach,
+      });
     },
   },
   'x-lead': {
@@ -775,27 +855,84 @@ const POSES: Readonly<Record<string, PoseDef>> = {
     rig: ({ ph, age }) => leading(wave(ph) * sm(age - 0.4), sm(age / 0.22)),
   },
   'x-tug': {
-    cycle: 0.8,
-    loop: true,
-    markers: [{ marker: 'grabClose', at: 0.3 }],
-    // Down on its knees, both arms out to a corner in front of it: takes hold, brings it over, and presses the crease flat
+    cycle: 1.6,
+    loop: false,
+    markers: [{ marker: 'grabClose', at: 0.42 }],
+    // Down on its knees, both arms out to a corner in front of it: takes hold, brings it over, and presses the crease flat, twice
     rig: ({ age }) => {
-      const grip = sm(age / 0.26);
-      const over = sm((age - 0.32) / 0.34);
-      const arc = bump(age, 0.32, 0.66);
-      const press = bump(age, 0.62, 0.8) + 0.6 * bump(age, 0.82, 1);
+      const grip = sm(age / 0.36);
+      const over = sm((age - 0.5) / 0.44);
+      const arc = bump(age, 0.5, 0.94);
+      const press = bump(age, 0.94, 1.18) + 0.8 * bump(age, 1.2, 1.44);
+      const fist = age > 0.38 && age < 0.92 ? 1 : 0;
       return side({
-        yaw: 0.8, x: 4 - 46 * over, hip: lerp(104, 68, grip) + 8 * arc - 12 * press, lean: 20 * grip - 6 * over - 8 * arc + 5 * press, bend: 12 * grip - 6 * arc + 5 * press, lower: 8 + 8 * press, upper: 10, sy: 0.96 - 0.02 * press,
-        fPut: grip, fOn: 0, fHx: 330 - 140 * over, fHy: 16 + 74 * arc - 6 * press, fEl: -1, fFist: age > 0.28 && age < 0.62 ? 1 : 0, fLen: 1 + 1.2 * grip * (1 - 0.7 * over), nPut: grip, nOn: 0, nHx: 306 - 140 * over, nHy: 10 + 66 * arc - 6 * press, nEl: -1, nFist: age > 0.28 && age < 0.62 ? 1 : 0, nLen: 1 + 1.4 * grip * (1 - 0.7 * over),
-        nFx: -46, fFx: 58, gx: 0.6, gy: 0.9, faceY: -14 * grip, clip: -8 * arc + 8 * press,
+        yaw: 0.8, x: 40 * grip - 62 * over, hip: lerp(104, 60, grip) + 12 * arc - 7 * press, lean: 34 * grip - 14 * over - 10 * arc + 7 * press, bend: 18 * grip - 8 * arc + 6 * press, lower: 8 + 6 * press, upper: 6, sy: 0.96 - 0.02 * press,
+        fPut: grip, fOn: 0, fHx: 292 - 120 * over, fHy: 16 + 84 * arc - 6 * press, fEl: -1, fFist: fist, fLen: 1 + 0.55 * grip * (1 - 0.6 * over), nPut: grip, nOn: 0, nHx: 262 - 120 * over, nHy: 10 + 76 * arc - 6 * press, nEl: -1, nFist: fist, nLen: 1 + 0.6 * grip * (1 - 0.6 * over),
+        nFx: -60, fFx: 58, nPitch: -24 * grip, nFy: 10 * grip, gx: 0.6, gy: 0.9, faceY: -10 * grip, clip: -8 * arc + 8 * press,
       });
+    },
+  },
+  'x-smooth': {
+    cycle: 1.35,
+    loop: false,
+    // Down at the corner again: pushes it back up and over, and strokes it flat twice
+    rig: ({ age }) => {
+      const grip = sm(age / 0.3);
+      const back = sm((age - 0.34) / 0.38);
+      const arc = bump(age, 0.34, 0.72);
+      const rub = age > 0.74 ? Math.sin((age - 0.74) * TAU * 1.7) * (1 - sm((age - 1.2) / 0.12)) : 0;
+      return side({
+        yaw: 0.8, x: -22 * grip + 62 * back + 10 * rub, hip: lerp(104, 62, grip) + 8 * arc, lean: 22 * grip + 12 * back - 6 * arc, bend: 12 * grip + 5 * back, lower: 8, upper: 6, sy: 0.96,
+        fPut: grip, fOn: 0, fHx: 172 + 118 * back + 26 * rub, fHy: 12 + 70 * arc, fEl: -1, fLen: 1 + 0.55 * grip, nPut: grip, nOn: 0, nHx: 142 + 118 * back + 26 * rub, nHy: 8 + 64 * arc, nEl: -1, nLen: 1 + 0.6 * grip,
+        nFx: -60, fFx: 58, nPitch: -24 * grip, nFy: 10 * grip, gx: 0.6, gy: 0.9, faceY: -8 * grip, clip: 6 * rub,
+      });
+    },
+  },
+  'x-scan': {
+    cycle: 1.5,
+    loop: true,
+    // Reads a line above it: head back, a finger beside its face following the words along, then back to the start
+    rig: ({ ph, age }) => {
+      const along = ph < 0.8 ? lerp(-1, 1, sm(ph / 0.8)) : lerp(1, -1, sm((ph - 0.8) / 0.2));
+      const up = sm(age / 0.24);
+      return front({ yaw: 0.16, x: 6 * along, hip: 114, lean: -7 * up + 3 * along, bend: -8 * up + 4 * along, upper: -8 * up, face: 0.22 + 0.26 * along, faceY: 13 * up, gx: 0.2 + 0.6 * along, gy: -1, nA: -34, nB: 12, fA: lerp(46, 112 + 9 * along, up), fB: lerp(50, 158 + 12 * along, up), fLen: 1 + 0.35 * up, fThumb: -1, nFy: 7 * up, fFy: 7 * up, nPitch: -16 * up, fPitch: -16 * up, clip: -7 * up - 3 * along });
+    },
+  },
+  'x-peer': {
+    cycle: 2,
+    loop: true,
+    // Hands behind its back, bends down to have a good look at something at its front foot
+    rig: ({ age }) => {
+      const w = sm(age / 0.26);
+      return front({ yaw: 0.2, x: 10 * w, upper: 44 * w, lean: 6 * w, bend: 9 * w, hip: 108, faceY: -14 * w, face: 0.3 * w, gx: 0.55 * w, gy: 0.95 * w, nA: -26, nB: 22, fA: 26, fB: -22, clip: 9 * w + 3 * Math.sin(age * 5) * w });
+    },
+  },
+  'x-poked': {
+    cycle: 1.5,
+    loop: false,
+    // A finger touched it: flinches away from it, a blink, then leans over to see what that was, and stands easy again
+    rig: ({ t, toPointer: p }) => {
+      const off = keys(t, [[0, 0], [0.09, 1, 'out'], [0.2, 0.9], [0.42, 0]]);
+      const see = keys(t, [[0.22, 0], [0.5, 1], [1.05, 1], [1.45, 0]]);
+      return front({ yaw: 0.06, x: -12 * p * off + 8 * p * see, hip: 110 + 13 * off - 4 * see, nFy: 8 * off, fFy: 8 * off, nPitch: -18 * off, fPitch: -18 * off, sy: 1 + 0.05 * off, lean: -7 * p * off + 6 * p * see, bend: -9 * p * off + 8 * p * see, upper: 14 * see, nA: -36 - 34 * off, nB: -42 - 58 * off, fA: 36 + 34 * off, fB: 42 + 58 * off, shut: bump(t, 0.02, 0.24), face: 0.34 * p * see, gx: 0.7 * p * see, gy: 0.1 * see, faceY: -8 * see, clip: -14 * p * off + 6 * p * see });
+    },
+  },
+  'x-leaf': {
+    cycle: 1.2,
+    loop: false,
+    // Turns itself over like a leaf in a book: the top goes first, its back shows, and over again
+    rig: ({ t }) => {
+      const y = keys(t, [[0.12, 0], [0.5, 2], [0.66, 2], [1.02, 0]]);
+      const swing = bump(t, 0.1, 0.52) - bump(t, 0.66, 1.06);
+      const up = bump(t, 0.08, 0.56) + bump(t, 0.62, 1.1);
+      return front({ yaw: y, hip: 111 + 10 * up - 14 * bump(t, 0, 0.16) - 12 * bump(t, 1, 1.2), bend: 17 * swing, lean: -6 * swing, upper: 14 * swing, sy: 1 + 0.03 * up, nFy: 12 * up, fFy: 12 * up, nPitch: -22 * up, fPitch: -22 * up, nA: -36 - 40 * up, nB: -42 - 50 * up, fA: 36 + 40 * up, fB: 42 + 50 * up, clip: -12 * swing });
     },
   },
   'x-plane': {
     cycle: 0.6,
     loop: true,
-    // Folds up small, and snaps open as a paper plane (body.ts draws it)
-    rig: ({ ph }) => front({ plane: 1, hip: 60, sy: 0.55, sx: 1.1, lower: 40, upper: 40, nA: -8, nB: 0, fA: 8, fB: 0, nFx: -40, fFx: 40, gx: 0.4, gy: 0.05 * wave(ph) }),
+    // A paper plane; how it folds into one is in plane.ts
+    rig: ({ ph }) => ({ ...SHEET, plane: 1, gx: 0.4, gy: 0.05 * wave(ph) }),
   },
   'x-flip': {
     cycle: 1.15,
@@ -820,12 +957,16 @@ const POSES: Readonly<Record<string, PoseDef>> = {
   },
 };
 
+/** Asleep it lies on one side this long (seconds) */
+const TURN_OVER_SEC = 48;
+/** Four lines of reading, the last two with a pause in them (seconds) */
+const READ_SEC = 12.4;
 /** Both hands over the edge it stands or sleeps in */
 const PAWS: Partial<Rig> = { nPut: 1, nOn: 0, nHx: -112, nHy: 0, nEl: -1, fPut: 1, fOn: 0, fHx: 112, fHy: 0, fEl: 1 };
 /** A hand on the edge it sits on, either side of it */
 const ON_EDGE: Partial<Rig> = { nPut: 1, nOn: 0, nHx: -196, nHy: 24, nEl: -1, nTop: 0, nThumb: 1, fPut: 1, fOn: 0, fHx: 196, fHy: 24, fEl: 1, fTop: 0, fThumb: -1 };
 /** Where a hand takes hold of the paper clip, from behind the card's top edge */
-const CLIP_HAND = { x: -132, y: 552 } as const;
+const CLIP_HAND = { x: -78, y: 590 } as const;
 
 /** Arms from its sides (0) to right up past its top corners (1), stretching as they go; the near one may keep its own time. */
 function upReach(k: number, n = k): Pick<Rig, 'nA' | 'nB' | 'fA' | 'fB' | 'nLen' | 'fLen' | 'nTop' | 'fTop'> {
@@ -901,9 +1042,9 @@ export function timing(pose: string): ClipTiming {
 }
 
 /** The pose's rig now. */
-export function evalPose(pose: string, s: VectorDrawState): Rig {
+export function evalPose(pose: string, s: VectorDrawState, turn = 0): Rig {
   const p = POSES[pose] ?? POSES['idle'];
   if (!p) return REST;
   const ph = p.gait ? wrap(s.input.gaitPhase) : p.loop ? (s.time / p.cycle) % 1 : Math.min(1, s.time / p.cycle);
-  return p.rig({ t: s.time, ph, u: Math.min(1, s.time / p.cycle), age: s.poseTime });
+  return p.rig({ t: s.time, ph, u: Math.min(1, s.time / p.cycle), age: s.poseTime, turn, toPointer: clamp(s.gaze.eyeX * 3, -1, 1) });
 }

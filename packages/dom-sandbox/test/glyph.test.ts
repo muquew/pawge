@@ -2,7 +2,7 @@ import { diffDomSnapshots, takeDomSnapshot } from '@pawge/testkit';
 import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it } from 'vitest';
 import { highlightSupported } from '../src/index.js';
-import { cleanup, fixture, flushObservers, frames, rig, type Rig } from './helpers.js';
+import { cleanup, fixture, flushObservers, frames, nextFrame, rig, type Rig } from './helpers.js';
 
 const $ = (sel: string, root: ParentNode = document): HTMLElement => {
   const el = root.querySelector<HTMLElement>(sel);
@@ -32,6 +32,9 @@ describe('T2 文字租约（蓝图 5.3 文字代理）', () => {
     expect(l?.char).toBe('P');
     expect(l?.typography.color).toBe('rgb(20, 30, 40)');
     expect(l?.typography.fontSizePx).toBe(28);
+    // 代理字下一帧才画得出来：这一帧原字还在，不然字会闪一下
+    expect(highlightNames()).not.toContain('pawge-hidden');
+    await nextFrame();
     expect(document.adoptedStyleSheets.length).toBe(2);
     expect(document.adoptedStyleSheets[0]).toBe(hostSheet);
     expect(highlightNames()).toContain('pawge-hidden');
@@ -44,6 +47,17 @@ describe('T2 文字租约（蓝图 5.3 文字代理）', () => {
     expect(diffDomSnapshots(before, takeDomSnapshot())).toEqual([]);
     expect(r.sandbox.selfCheck()).toEqual([]);
     document.adoptedStyleSheets = [];
+  });
+
+  it.runIf(hasHighlight)('还没来得及藏就放手：隐字表从没挂上，放手也不去动它', async () => {
+    fixture(`<h1 id="h" style="${HEADING}">Quick</h1>`);
+    r = rig();
+    const before = takeDomSnapshot();
+    r.open('a').liftGlyph(r.id($('#h')))?.release();
+    await frames(2);
+    expect(highlightNames()).not.toContain('pawge-hidden');
+    expect(document.adoptedStyleSheets.length).toBe(0);
+    expect(diffDomSnapshots(before, takeDomSnapshot())).toEqual([]);
   });
 
   it('字素切分：emoji、组合附加符号与汉字都作为完整一字；prefer end / nearPoint', () => {
@@ -120,6 +134,7 @@ describe('T2 文字租约（蓝图 5.3 文字代理）', () => {
     const l = s.liftGlyph(r.id($('#h')));
     let why = '';
     l?.onRevoked((x) => (why = x));
+    await nextFrame();
     const frameworkSheet = new CSSStyleSheet();
     document.adoptedStyleSheets = [frameworkSheet];
     await frames(2);
@@ -129,6 +144,8 @@ describe('T2 文字租约（蓝图 5.3 文字代理）', () => {
     // 之后的新租约照常追加，不改动宿主表
     const l2 = s.liftGlyph(r.id($('#h2')));
     expect(l2).not.toBeNull();
+    await nextFrame();
+    expect(highlightNames()).toContain('pawge-hidden');
     expect(document.adoptedStyleSheets[0]).toBe(frameworkSheet);
     l2?.release();
     expect([...document.adoptedStyleSheets]).toEqual([frameworkSheet]);
@@ -147,7 +164,7 @@ describe('T2 文字租约（蓝图 5.3 文字代理）', () => {
     expect(l?.getCurrentOriginRect()).toBeNull();
   });
 
-  it.runIf(hasHighlight)('Open Shadow 内的文字：隐字表按引用计数挂入该 shadowRoot，释放后移除', () => {
+  it.runIf(hasHighlight)('Open Shadow 内的文字：隐字表按引用计数挂入该 shadowRoot，释放后移除', async () => {
     fixture(`<div id="host"></div>`);
     const sr = $('#host').attachShadow({ mode: 'open' });
     const h = document.createElement('h1');
@@ -158,13 +175,14 @@ describe('T2 文字租约（蓝图 5.3 文字代理）', () => {
     const s = r.open('a');
     const l = s.liftGlyph(r.id(h));
     expect(l).not.toBeNull();
+    await nextFrame();
     expect(sr.adoptedStyleSheets.length).toBe(1);
     expect(document.adoptedStyleSheets.length).toBe(0);
     l?.release();
     expect(sr.adoptedStyleSheets.length).toBe(0);
   });
 
-  it('无 Highlight 回退：纯色背景下在代理层放同色遮罩片；非纯色背景不可抠', () => {
+  it('无 Highlight 回退：纯色背景下在代理层放同色遮罩片；非纯色背景不可抠', async () => {
     fixture(`
       <h1 id="solid" style="${HEADING};background:rgb(250, 240, 230)">Solid</h1>
       <h1 id="img" style="${HEADING};background:linear-gradient(red, blue)">Gradient</h1>`);
@@ -173,6 +191,7 @@ describe('T2 文字租约（蓝图 5.3 文字代理）', () => {
     expect(s.canLease(r.id($('#img')), 'glyph')).toBe(false);
     const l = s.liftGlyph(r.id($('#solid')));
     expect(l).not.toBeNull();
+    await nextFrame();
     const mask = r.proxyHost.lastElementChild as HTMLElement | null;
     expect(mask?.style.background).toBe('rgb(250, 240, 230)');
     const rect = l?.getCurrentOriginRect();

@@ -679,6 +679,40 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(hints).toHaveLength(1);
   });
 
+  describe('会自己打招呼、自己教操作的宠物', () => {
+    const locales = { en: { 'pet.name': 'Probe', 'line.hello.first': 'Hello!', 'line.hint.first': 'Try me.' } };
+    const said = (): string[] => h.rt.stage().calls.flatMap((c) => (c.op === 'showBubble' ? [c.payload.text] : []));
+    const hints = (): number => said().filter((t) => t.startsWith('Right-click me')).length;
+
+    it('不一落地就弹说明书：先让它问好，它自己教过了就不再弹', async () => {
+      const pet = new ProbePet(h.log, { locales });
+      await h.kernel.addPet(pet);
+      await flushMicrotasks();
+      h.frames(3 * 60);
+      expect(said()).toEqual([]);
+      pet.world?.bubble.show(400, 300, { key: 'line.hello.first', optional: true });
+      h.frames(4 * 60);
+      // 刚问过好，操作提示接着说，不算又一句闲话
+      pet.world?.bubble.show(400, 300, { key: 'line.hint.first', optional: true });
+      expect(said()).toEqual(['Hello!', 'Try me.']);
+      h.frames(40 * 60);
+      expect(hints()).toBe(0);
+    });
+
+    it('它一直没开口：二十秒后还是教一次；教过以后它自己那句就不说了', async () => {
+      const pet = new ProbePet(h.log, { locales });
+      await h.kernel.addPet(pet);
+      await flushMicrotasks();
+      h.frames(19 * 60);
+      expect(hints()).toBe(0);
+      h.frames(2 * 60);
+      expect(hints()).toBe(1);
+      h.frames(QUIET_FRAMES);
+      pet.world?.bubble.show(400, 300, { key: 'line.hint.first', optional: true });
+      expect(said()).not.toContain('Try me.');
+    });
+  });
+
   it('打开过菜单：告诉每只宠物，它们自己的“右键点我”也不用说了', async () => {
     const pets = [new ProbePet(h.log, { id: 'a' }), new ProbePet(h.log, { id: 'b' })];
     for (const p of pets) await h.kernel.addPet(p);

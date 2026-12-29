@@ -10,14 +10,14 @@
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, Rect2D, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
 import { withHeadroom, wordRects } from '@pawge/kit-motion';
-import { bubbleAnchor, createSkillEffects, FOLD_MAX_PX, FOLD_MAX_RATIO, goToStand, inPlainSight, isWritten, LABEL_SEAL_LANDING, labelSealWidth, LENS_GRIP, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, standsNear, type VerbEffects } from '@pawge/kit-skills';
-import { LEADING_CARD, RAISED_HAND } from './art/body.js';
+import { bubbleAnchor, createSkillEffects, FOLD_MAX_PX, FOLD_MAX_RATIO, goToStand, inPlainSight, isWritten, LABEL_SEAL_LANDING, labelSealWidth, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, standsNear, strokeAt, type VerbEffects } from '@pawge/kit-skills';
+import { FOLD_SEC, LEADING_CARD, RAISED_HAND, UNFOLD_SEC } from './art/body.js';
 import { drawRibbon } from './art/ribbon.js';
 import { BOOKMARK_CHARACTER, BOOKMARK_PAINT_BOX, BOOKMARK_VOICE } from './character.js';
 
 type Platform = PageSnapshot['platforms'][number];
 
-/** Vermilion seal ink (the thread's colour) and the brand's highlighter yellow */
+/** Vermilion seal ink and the brand's highlighter yellow */
 export const STAMP_INK = 'rgba(212, 65, 43, 0.88)';
 export const HIGHLIGHT_INK = 'rgba(255, 225, 74, 0.46)';
 
@@ -78,7 +78,8 @@ async function approach(ctx: SkillExecutionContext, how: 'onto' | 'below', ratio
     await approachBelow(ctx, p, ratio, nearX);
     return;
   }
-  await goToStand(ctx, [{ id: p.id }], 10);
+  // straight to the spot, not to the middle first and back
+  await goToStand(ctx, [{ id: p.id, anchorRatio: ratio }], 10);
   if (!ctx.signal.aborted && ratio !== 0.5) {
     if (ctx.locomotion.moveToPoint(p.rect.x + p.rect.width * ratio)) await ctx.waitUntilArrived(6);
   }
@@ -249,7 +250,14 @@ async function fromAfar(ctx: SkillExecutionContext, at: { readonly x: number; re
     // none at all (a phone packed with words, only a tab bar to stand on): in front of a few words then, it was asked to come
     await goToStand(ctx, (clear.length > 0 ? clear : standsNear(snap, vis, at)).slice(0, 8), 10);
   }
-  return !aborted(ctx) && inSight(ctx);
+  return !aborted(ctx) && inSight(ctx) && targetShows(ctx);
+}
+
+/** The target is still in the window: the visitor picked it, then may have scrolled on while the pet was on its way */
+function targetShows(ctx: SkillExecutionContext): boolean {
+  const p = platformOf(ctx);
+  const vis = ctx.world.viewport.visible;
+  return p !== undefined && Math.min(p.rect.y + p.rect.height, vis.y + vis.height) - Math.max(p.rect.y, vis.y) > SEAL_SHOWS_PX;
 }
 
 /** Once it is there, a seal this much further off than it set out for still gets its ribbon: the reader scrolled a line or two meanwhile */
@@ -287,6 +295,21 @@ async function walkUpToSeal(ctx: SkillExecutionContext, sealAt: (x: number) => {
     if (seal && ribbonGoesTo(ctx, seal)) return true;
   }
   return false;
+}
+
+/** A step this long (px) turns it round on the spot: any shorter and it counts as there already */
+const TURN_STEP_PX = 14;
+
+/** Turns round first if it has its back to that side: what it is about to do, it does in front of it */
+async function faceTo(ctx: SkillExecutionContext, side: number): Promise<void> {
+  const s = ctx.locomotion.getState();
+  const dir = side < 0 ? -1 : 1;
+  if (s.facing !== dir && s.stance === 'grounded' && ctx.locomotion.moveToPoint(s.x + dir * TURN_STEP_PX * ctx.world.viewport.scale)) await ctx.waitUntilArrived(1);
+}
+
+/** Whether a place is above its middle: it looks up at that with its head back, and bends over to see one below */
+function overhead(ctx: SkillExecutionContext, y: number): boolean {
+  return y < ctx.locomotion.getState().y - BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale * 0.5;
 }
 
 /** The middle of the part of the target on screen */
@@ -582,15 +605,16 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         };
         const there = platformOf(ctx);
         const near = there ? sealOn(there) : null;
-        let afar = !reach(ctx, near?.at.x ?? sealX);
-        if (afar) {
+        if (!reach(ctx, near?.at.x ?? sealX)) {
           // by itself only as far as its ribbon goes: the reader may have scrolled on while it was on its way
           if (!near || !(ctx.origin === 'auto' ? ribbonGoesTo(ctx, near.at) : await fromAfar(ctx, near.at))) return;
           stood = ctx.locomotion.getState().x;
         }
+        if (near && Math.abs(near.at.x - stood) > UNDER_FOOT * tallIn(ctx.locomotion.getState())) await faceTo(ctx, near.at.x - stood);
+        if (stopped()) return;
         ctx.setStage('windup');
         // reads it over first: the seal says it has been read
-        ctx.setPoseAndExpr('read', 'focused');
+        ctx.setPoseAndExpr(near && overhead(ctx, near.at.y) ? 'x-scan' : 'read', 'focused');
         await ctx.waitSeconds(1.5);
         if (stopped()) return;
         ctx.setPoseAndExpr('windup', 'focused');
@@ -601,20 +625,29 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         if (ctx.origin === 'auto') {
           // the reader has read on meanwhile: not after them across the window, nor where nobody sees it
           if (!seal || !ribbonGoesTo(ctx, seal.at)) return;
-          afar = !reach(ctx, seal.at.x);
         }
         ctx.setStage('sustain');
-        let back: (() => Promise<void>) | null = null;
-        if (afar && p && seal) {
-          // too far for its foot: the ribbon carries the seal over
-          ctx.setPoseAndExpr('x-lead', 'joy');
+        const feet = ctx.locomotion.getState();
+        const underFoot = !seal || Math.max(Math.abs(seal.at.x - feet.x), Math.abs(seal.at.y - feet.y)) <= UNDER_FOOT * tallIn(feet);
+        let errand: Errand | null = null;
+        if (p && seal && !underFoot) {
+          // a proper seal in the end of its ribbon: over to the spot, a moment's aim, and down
+          ctx.setPoseAndExpr('x-lead', 'focused');
           await ctx.waitSeconds(TAKE_UP_SEC);
           if (stopped()) return;
-          back = flingRibbon(ctx, fx, p, seal.at);
-          await ctx.waitSeconds(FLING_SEC);
+          ctx.world.bubble.hide();
+          const sc = ctx.world.viewport.scale;
+          const rel = { x: seal.at.x - p.rect.x, y: seal.at.y - p.rect.y + seal.radius * 0.4 - SEAL_TALL * sc };
+          errand = sendRibbon(ctx, fx, p, () => rel, drawSealBlock);
+          fx.sound('rustle', 0.2);
+          await errand.go(1, SEAL_LIFT_PX, FLING_SEC);
+          if (stopped()) return;
+          await ctx.waitSeconds(0.15);
+          if (stopped()) return;
+          await errand.go(1, 0, 0.08, (u) => u * u);
         } else {
-          ctx.setPoseAndExpr('stomp', 'joy');
-          await ctx.waitForMarker('footDown', 0.8);
+          ctx.setPoseAndExpr('stomp', 'focused');
+          await ctx.waitForMarker('footDown', 1);
         }
         if (stopped()) return;
         // where it was aimed at on the words, wherever they have been scrolled to since
@@ -623,15 +656,25 @@ function stamp(reader: ReaderWatch): SkillDefinition {
         if (ctx.origin === 'auto' && ctx.targetPlatformId !== null) stamped.add(ctx.targetPlatformId);
         await fx.mark({ kind: 'stamp', drawSec: 0.3, ttlSec: MARK_STAYS_SEC, color: STAMP_INK, ...(seal && at ? { at, radiusPx: seal.radius, label: seal.label } : {}) });
         if (stopped()) return;
-        await back?.();
+        if (errand) {
+          // lifted off, and there it is
+          ctx.setPoseAndExpr('x-lead', 'joy');
+          await errand.go(1, SEAL_LIFT_PX, 0.15);
+          if (stopped()) return;
+          await errand.go(0, 0, FLING_SEC, (u) => u * u);
+          errand.done();
+        } else await ctx.waitSeconds(0.2);
         if (stopped()) return;
         ctx.setStage('resolve');
         // Said once the stamp is down. Said before the stomp, the line went up with the jump, into the words just above, and
         // was gone before anyone could read it
         callIfAsked(ctx, 'skill.stamp.call');
+        ctx.setPoseAndExpr(at && overhead(ctx, at.y) ? 'x-scan' : 'x-peer', 'happy');
+        await ctx.waitSeconds(0.8);
+        if (stopped()) return;
         // hands on hips, chest out
         ctx.setPoseAndExpr('idle', 'x-proud');
-        await ctx.waitSeconds(2.4);
+        await ctx.waitSeconds(1.8);
       } finally {
         fx.dispose();
       }
@@ -639,11 +682,22 @@ function stamp(reader: ReaderWatch): SkillDefinition {
   };
 }
 
-/** Heaving the corner over takes this long (seconds) */
-const TUG_SEC = 0.8;
+/**
+ * From the moment it has the corner in its hands (seconds): over and pressed flat, a look at it close to, hands on hips,
+ * then down again to smooth it out. Its hands push the corner back up this long after they took hold, and it is flat this long after that
+ */
+const TUG_SEC = 1.2;
+const LOOK_SEC = 0.6;
+const ADMIRE_SEC = 1.4;
+const SMOOTH_SEC = 1.35;
+const FOLD_OVER_SEC = 0.44;
+const UNFOLD_AT_SEC = TUG_SEC + LOOK_SEC + ADMIRE_SEC + 0.3;
+const FOLD_BACK_SEC = 0.38;
+/** It presses the crease this long after taking hold */
+const CREASE_SEC = 0.52;
 
 /** The corner it folds over (body heights): what it can take in both hands, and no further along than its feet */
-const CORNER = 0.42;
+const CORNER = 0.38;
 
 /** How hard to pull for a corner that size on this card (0..1) */
 function cornerPull(ctx: SkillExecutionContext, p: Platform): number {
@@ -654,12 +708,21 @@ function cornerPull(ctx: SkillExecutionContext, p: Platform): number {
 /** How far along the top of the card its hands come down on the corner (its arms' length from the end, clear of the part that folds), as a share of its width */
 function cornerRatio(ctx: SkillExecutionContext): number {
   const p = platformOf(ctx);
-  return p ? Math.min(0.96, Math.max(0.5, 1 - (BOOKMARK_CHARACTER.heightPx * 0.62 * ctx.world.viewport.scale) / Math.max(1, p.rect.width))) : 0.88;
+  return p ? Math.min(0.96, Math.max(0.5, 1 - (BOOKMARK_CHARACTER.heightPx * 0.55 * ctx.world.viewport.scale) / Math.max(1, p.rect.width))) : 0.88;
+}
+
+/** On the card, or within arm's length of its corner */
+function byCorner(ctx: SkillExecutionContext): boolean {
+  const s = ctx.locomotion.getState();
+  if (s.anchorPlatformId === ctx.targetPlatformId) return true;
+  const r = platformOf(ctx)?.rect;
+  return r !== undefined && inSight(ctx) && Math.hypot(r.x + r.width - s.x, r.y - s.y) <= BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale * REACH_SIDE;
 }
 
 /** Dog-ear: folds down the corner of the card you were reading; when you come back, smooths it out for you. */
 function foldCorner(reader: ReaderWatch): SkillDefinition {
-  const isPaper = (p: Platform): boolean => p.material === 'paper' && p.semantic !== 'heading' && p.semantic !== 'edge';
+  // (a sheet one can see the edge of: words without a box have no corner, nor a top edge to stand on beside it)
+  const isPaper = (p: Platform): boolean => p.material === 'paper' && p.semantic !== 'heading' && p.semantic !== 'edge' && p.framed !== false;
   return {
     meta: { id: 'fold-corner', nameKey: 'skill.fold-corner.name', cooldownSec: 45, maxTier: 'composite', trigger: 'both', signature: false, userTargeting: true },
     answersEvent: true,
@@ -678,12 +741,13 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
         ctx.setStage('approach');
         await approach(ctx, 'onto', cornerRatio(ctx));
         // round to the corner's side, if it came along the top from there
-        if (!stopped() && ctx.locomotion.getState().facing < 0 && ctx.locomotion.moveToPoint(ctx.locomotion.getState().x - 14)) {
+        if (!stopped() && ctx.locomotion.getState().facing < 0 && ctx.locomotion.moveToPoint(ctx.locomotion.getState().x - TURN_STEP_PX)) {
           await ctx.waitUntilArrived(2);
           const p = platformOf(ctx);
           if (p && !stopped() && ctx.locomotion.moveToPoint(p.rect.x + p.rect.width * cornerRatio(ctx))) await ctx.waitUntilArrived(2);
         }
-        if (stopped()) return;
+        // it never got there (scrolled away while it was on its way): no folding thin air from another card
+        if (stopped() || !byCorner(ctx)) return;
         ctx.setStage('windup');
         call(ctx, welcomeBack ? 'skill.fold-corner.return' : 'skill.fold-corner.call');
         ctx.setPoseAndExpr('x-adjustClip', welcomeBack ? 'happy' : 'focused');
@@ -691,14 +755,23 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
         if (stopped()) return;
         ctx.setStage('sustain');
         ctx.setPoseAndExpr('x-tug', 'focused');
-        await ctx.waitForMarker('grabClose', 0.6);
+        await ctx.waitForMarker('grabClose', 0.8);
         if (stopped()) return;
         const q = platformOf(ctx);
-        const folded = fx.fold({ corner: 'top-right', holdSec: welcomeBack ? 3.8 : 3.4, pull: q ? cornerPull(ctx, q) : undefined });
-        await ctx.waitSeconds(TUG_SEC);
-        // it stays down by itself: up again, hands on hips, to look at it
+        const pull = q ? cornerPull(ctx, q) : 0.8;
+        // the corner goes where its hands take it: over, and later back
+        const folded = fx.fold({ corner: 'top-right', holdSec: UNFOLD_AT_SEC + FOLD_BACK_SEC, pull: (t) => pull * smooth(t / FOLD_OVER_SEC) * (1 - smooth((t - UNFOLD_AT_SEC) / FOLD_BACK_SEC)) });
+        await ctx.waitSeconds(CREASE_SEC);
+        fx.sound('rustle', 0.2);
+        await ctx.waitSeconds(TUG_SEC - CREASE_SEC);
+        // it stays down by itself: a look at it close to, then hands on hips
+        if (!stopped()) ctx.setPoseAndExpr('x-peer', 'happy');
+        await ctx.waitSeconds(LOOK_SEC);
         if (!stopped()) ctx.setPoseAndExpr('idle', 'x-proud');
-        await folded;
+        await ctx.waitSeconds(ADMIRE_SEC);
+        // and smooths it out again, the way it found it
+        if (!stopped()) ctx.setPoseAndExpr('x-smooth', 'happy');
+        await Promise.all([folded, ctx.waitSeconds(SMOOTH_SEC)]);
         if (stopped()) return;
         const p = platformOf(ctx);
         if (p) {
@@ -717,15 +790,33 @@ function foldCorner(reader: ReaderWatch): SkillDefinition {
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+const smooth = (u: number): number => {
+  const t = clamp(u, 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const easeOut = (u: number): number => 1 - Math.pow(1 - u, 3);
+const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 
 /** How fast the highlight runs along a line (px/s at scale 1): with care, slower than it runs */
 const HIGHLIGHT_PX_PER_SEC = 165;
-/** Standing this near the middle of the line, it draws from where it is */
-const MIDDLE_ENOUGH_PX = 60;
+/** It stands this far along a line it can reach the end of from there (a longer one: as far along as it takes), and draws away from itself */
+const LINE_START_PX = 10;
+const LINE_REACH_PX = 300;
+/** Standing this near that spot, it draws from where it is */
+const SPOT_ENOUGH_PX = 40;
 /** The little highlighter in the end of its ribbon: ink outline, barrel, and the yellow of its tip */
 const PEN_INK = BOOKMARK_CHARACTER.palette.outline;
 const PEN_BARREL = '#FFFFFF';
 const PEN_TIP = '#FFD640';
+/** ... and the seal it stamps with: a coral knob, a base with ink on it, this tall under the middle of the knob (px at scale 1) */
+const SEAL_KNOB = '#F26B61';
+const STAMP_BASE = 'rgb(212, 65, 43)';
+const SEAL_TALL = 16;
+/** It holds the seal this high over the spot first, and lifts it this high off it (px at scale 1) */
+const SEAL_LIFT_PX = 14;
+/** A seal this near its feet (body heights) it stamps with its foot */
+const UNDER_FOOT = 0.35;
+const SQUEAK_SEC = 0.6;
 /** It takes its ribbon up in its hand before that goes anywhere (seconds) */
 const TAKE_UP_SEC = 0.26;
 
@@ -785,8 +876,11 @@ const HANDLE_WRAP = 9;
 const STRETCH_POINTS = 24;
 const STRETCH_WIDTH = 0.68;
 
-/** Its ribbon stretched from its raised hand to `tipOf()` (null: not drawn), with a small highlighter in its end if `pen`. */
-function stretchRibbon(ctx: SkillExecutionContext, fx: VerbEffects, tipOf: () => { x: number; y: number } | null, pen: boolean): () => void {
+/** What it has in the end of its ribbon, drawn at the end of it (`side`: which way the ribbon goes) */
+type Tool = (c: CanvasRenderingContext2D, at: { readonly x: number; readonly y: number }, sc: number, side: number) => void;
+
+/** Its ribbon stretched from its raised hand to `tipOf()` (null: not drawn), with a tool in its end. */
+function stretchRibbon(ctx: SkillExecutionContext, fx: VerbEffects, tipOf: () => { x: number; y: number } | null, tool?: Tool): () => void {
   return fx.layer({
     renderForegroundProps: (c) => {
       const tip = tipOf();
@@ -797,7 +891,17 @@ function stretchRibbon(ctx: SkillExecutionContext, fx: VerbEffects, tipOf: () =>
       if (far < 6 * sc) return null;
       // out along its own height first and only then over to the words, so it hangs across as few of them as it can;
       // and the ripple of ribbon in the air
-      const mid = { x: hand.x + (tip.x - hand.x) * 0.85, y: hand.y + (tip.y - hand.y) * 0.12 };
+      const s = ctx.locomotion.getState();
+      const h = BOOKMARK_CHARACTER.heightPx * sc;
+      const ahead = (tip.x - s.x) * s.facing;
+      const below = tip.y > s.y + h * 0.1;
+      // to words under its feet, or on its other side but down there: straight down past its side and round under its
+      // feet, or the ribbon would come out from between its legs
+      const round = below ? 1 - smooth((ahead / h - 0.05) / 0.45) : 0;
+      const mid = {
+        x: mix(hand.x + (tip.x - hand.x) * 0.85, hand.x + s.facing * h * 0.12, round),
+        y: mix(hand.y + (tip.y - hand.y) * 0.12, Math.max(tip.y, s.y + h * 0.4), round),
+      };
       const path = Array.from({ length: STRETCH_POINTS }, (_, i) => {
         const t = i / (STRETCH_POINTS - 1);
         const u = 1 - t;
@@ -805,10 +909,8 @@ function stretchRibbon(ctx: SkillExecutionContext, fx: VerbEffects, tipOf: () =>
         return { x: u * u * hand.x + 2 * u * t * mid.x + t * t * tip.x, y: u * u * hand.y + 2 * u * t * mid.y + t * t * tip.y + ripple };
       });
       c.save();
-      // with what it leads it to on its other side, the ribbon goes behind it, not across its face
-      const s = ctx.locomotion.getState();
-      const h = BOOKMARK_CHARACTER.heightPx * sc;
-      if ((tip.x - s.x) * s.facing < 0) {
+      // with what it leads it to on its other side, level with it, the ribbon goes behind it, not across its face
+      if (ahead < 0 && !below) {
         c.beginPath();
         c.rect(-1e5, -1e5, 2e5, 2e5);
         LEADING_CARD.forEach((q, i) => (i === 0 ? c.moveTo(s.x + s.facing * h * q.x, s.y - h * q.y) : c.lineTo(s.x + s.facing * h * q.x, s.y - h * q.y)));
@@ -816,7 +918,7 @@ function stretchRibbon(ctx: SkillExecutionContext, fx: VerbEffects, tipOf: () =>
         c.clip('evenodd');
       }
       drawRibbon(c, path, sc * STRETCH_WIDTH, tip.x < hand.x ? -1 : 1, { ink: 1.1 * sc, rim: null });
-      if (pen) drawPen(c, tip, sc, tip.x < hand.x ? -1 : 1);
+      tool?.(c, tip, sc, tip.x < hand.x ? -1 : 1);
       c.restore();
       const pad = 20 * sc;
       const x0 = Math.min(hand.x, tip.x, mid.x) - pad;
@@ -824,6 +926,34 @@ function stretchRibbon(ctx: SkillExecutionContext, fx: VerbEffects, tipOf: () =>
       return { x: x0, y: y0, width: Math.max(hand.x, tip.x, mid.x) + pad - x0, height: Math.max(hand.y, tip.y, mid.y) + pad - y0 };
     },
   });
+}
+
+/** One piece of a tool: filled, with an ink outline */
+function toolPart(c: CanvasRenderingContext2D, fill: string, pts: ReadonlyArray<readonly [number, number]>): void {
+  c.beginPath();
+  pts.forEach(([x, y], i) => (i === 0 ? c.moveTo(x, y) : c.lineTo(x, y)));
+  c.closePath();
+  c.fillStyle = fill;
+  c.fill();
+  c.stroke();
+}
+
+/** A seal block, upright: the ribbon has it by the knob, and it stands `SEAL_TALL` below that on its inked base. */
+function drawSealBlock(c: CanvasRenderingContext2D, at: { readonly x: number; readonly y: number }, sc: number): void {
+  c.save();
+  c.translate(at.x, at.y);
+  c.scale(sc, sc);
+  c.lineJoin = 'round';
+  c.lineWidth = 1.5;
+  c.strokeStyle = PEN_INK;
+  toolPart(c, PEN_BARREL, [[-3.5, 3], [3.5, 3], [5, 11], [-5, 11]]);
+  toolPart(c, STAMP_BASE, [[-10, 11], [10, 11], [10, SEAL_TALL], [-10, SEAL_TALL]]);
+  c.beginPath();
+  c.arc(0, 0, 5, 0, Math.PI * 2);
+  c.fillStyle = SEAL_KNOB;
+  c.fill();
+  c.stroke();
+  c.restore();
 }
 
 /** A highlighter standing on its slanted tip at `at`, leaning the way the ribbon comes from. */
@@ -835,59 +965,54 @@ function drawPen(c: CanvasRenderingContext2D, at: { readonly x: number; readonly
   c.lineJoin = 'round';
   c.lineWidth = 1.5;
   c.strokeStyle = PEN_INK;
-  const part = (fill: string, pts: ReadonlyArray<readonly [number, number]>): void => {
-    c.beginPath();
-    pts.forEach(([x, y], i) => (i === 0 ? c.moveTo(x, y) : c.lineTo(x, y)));
-    c.closePath();
-    c.fillStyle = fill;
-    c.fill();
-    c.stroke();
-  };
+  const part = (fill: string, pts: ReadonlyArray<readonly [number, number]>): void => toolPart(c, fill, pts);
   part(PEN_TIP, [[-2.4, 2.6], [2.4, 0], [2.4, -4.4], [-2.4, -4.4]]);
   part(PEN_BARREL, [[-4, -4.4], [4, -4.4], [4, -17], [-4, -17]]);
   part(PEN_TIP, [[-4, -13], [4, -13], [4, -17], [-4, -17]]);
   c.restore();
 }
 
-/**
- * The ribbon follows the end of the yellow along the line as it is drawn (the highlight is its doing, not the
- * page's). The line keeps its place on the paragraph as the page scrolls.
- */
-function reachRibbon(ctx: SkillExecutionContext, fx: VerbEffects, p: Platform, line: Rect2D, drawSec: number): () => void {
-  const rel = { x: line.x - p.rect.x, y: line.y - p.rect.y };
-  const clock = ctx.world.clock;
-  const t0 = clock.now();
-  return stretchRibbon(ctx, fx, () => {
-    const r = fx.rectOf(p.id);
-    if (!r) return null;
-    const u = clamp((clock.now() - t0) / 1000 / drawSec, 0, 1);
-    const k = 1 - Math.pow(1 - u, 3);
-    return { x: r.x + rel.x + (line.width + 4) * k - 1, y: r.y + rel.y + line.height * 0.75 };
-  }, true);
-}
-
-/** The ribbon shoots out to a spot, and back again (seconds each way) */
+/** Its ribbon shoots out to a spot, and back again (seconds each way) */
 const FLING_SEC = 0.28;
 
-/** Its ribbon shot out from its raised hand to a spot on the target, where it stays until called back. */
-function flingRibbon(ctx: SkillExecutionContext, fx: VerbEffects, p: Platform, at: { readonly x: number; readonly y: number }): () => Promise<void> {
-  const rel = { x: at.x - p.rect.x, y: at.y - p.rect.y };
+/** Its ribbon sent out from its raised hand to work on a spot, with a tool in its end */
+interface Errand {
+  /** On to `k` of the way there (0: its hand, 1: the spot) and this far above it (px at scale 1), in `sec` seconds */
+  go(k: number, lift: number, sec: number, ease?: (u: number) => number): Promise<void>;
+  /** The ribbon is its own again */
+  done(): void;
+}
+
+/** `spot`: where on the target it goes, from the target's top left corner, so that it keeps its place as the page scrolls */
+function sendRibbon(ctx: SkillExecutionContext, fx: VerbEffects, p: Platform, spot: () => { readonly x: number; readonly y: number }, tool: Tool): Errand {
   const clock = ctx.world.clock;
+  let from = { k: 0, lift: 0 };
+  let to = { k: 0, lift: 0 };
+  let ease = easeOut;
   let t0 = clock.now();
-  let out = true;
-  const off = stretchRibbon(ctx, fx, () => {
+  let took = 1;
+  const at = (): { k: number; lift: number } => {
+    const e = ease(clamp((clock.now() - t0) / 1000 / took, 0, 1));
+    return { k: from.k + (to.k - from.k) * e, lift: from.lift + (to.lift - from.lift) * e };
+  };
+  const done = stretchRibbon(ctx, fx, () => {
     const r = fx.rectOf(p.id);
     if (!r) return null;
-    const left = Math.pow(1 - clamp((clock.now() - t0) / 1000 / FLING_SEC, 0, 1), 3);
-    const k = out ? 1 - left : left;
+    const { k, lift } = at();
     const hand = raisedHand(ctx);
-    return { x: hand.x + (r.x + rel.x - hand.x) * k, y: hand.y + (r.y + rel.y - hand.y) * k };
-  }, false);
-  return async () => {
-    out = false;
-    t0 = clock.now();
-    await ctx.waitSeconds(FLING_SEC);
-    off();
+    const there = spot();
+    return { x: hand.x + (r.x + there.x - hand.x) * k, y: hand.y + (r.y + there.y - lift * ctx.world.viewport.scale - hand.y) * k };
+  }, tool);
+  return {
+    async go(k, lift, sec, how = easeOut) {
+      from = at();
+      to = { k, lift };
+      ease = how;
+      took = Math.max(0.01, sec);
+      t0 = clock.now();
+      await ctx.waitSeconds(sec);
+    },
+    done,
   };
 }
 
@@ -895,10 +1020,17 @@ function flingRibbon(ctx: SkillExecutionContext, fx: VerbEffects, p: Platform, a
 function highlight(reader: ReaderWatch): SkillDefinition {
   const isText = semanticIs('text');
   const pause = new PauseGate(reader);
+  // where it has drawn of its own accord: one line to a screenful, or someone reading slowly gets a new one every minute
+  // and the seal and the lens never get their turn
+  const drew = new Set<EntityId>();
+  const already = (snap: PageSnapshot): boolean => {
+    const { top = 0, bottom = snap.viewport.height } = snap.viewport;
+    return snap.platforms.some((p) => drew.has(p.id) && p.rect.y < bottom && p.rect.y + p.rect.height > top);
+  };
   return {
     meta: { id: 'highlight', nameKey: 'skill.highlight.name', cooldownSec: 35, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: true },
     verbs: ['mark'],
-    scoreSuitability: reactive(reader, ['mark'], isText, true, (snap, _can, loco) => (pause.open(snap, CLOSE_READ_MS) ? readingSpot(snap, (p) => isWritten(p) && comesTo(snap, loco, p)) : null), {
+    scoreSuitability: reactive(reader, ['mark'], isText, true, (snap, _can, loco) => (pause.open(snap, CLOSE_READ_MS) && !already(snap) ? readingSpot(snap, (p) => isWritten(p) && comesTo(snap, loco, p)) : null), {
       // on a whim too: words it can get to, not the box they are in
       rest: (snap, loco) => pickTarget(['mark'], snap, loco, { allowAnchored: true, filter: (p) => isWritten(p) && comesTo(snap, loco, p) }).targetId,
       gets: (snap, loco, p) => isWritten(p) && comesTo(snap, loco, p),
@@ -916,21 +1048,26 @@ function highlight(reader: ReaderWatch): SkillDefinition {
         const p0 = platformOf(ctx);
         if (!ribbonReach(ctx) && !(p0 && (await fromAfar(ctx, middleOf(ctx, p0))))) return;
         if (stopped()) return;
-        // first over to the middle of the line, then it stands and draws: the ribbon comes from its raised hand, which it
-        // hasn't got up while it walks, and from the middle neither end is far
+        // first over to near the start of the line, then it stands and draws away from itself: the ribbon comes from its
+        // raised hand, which it hasn't got up while it walks, and it is not to come out from behind its back
         const under = p0 ? lineNear(ctx, p0) : null;
-        const mid = under ? under.x + under.width / 2 : null;
-        if (mid !== null && Math.abs(mid - ctx.locomotion.getState().x) > MIDDLE_ENOUGH_PX * ctx.world.viewport.scale && ctx.locomotion.moveToPoint(mid)) {
+        const sc = ctx.world.viewport.scale;
+        const want = under ? under.x + (under.width <= LINE_REACH_PX * sc ? LINE_START_PX * sc : Math.min(under.width / 2, under.width - LINE_REACH_PX * sc)) : null;
+        if (want !== null && Math.abs(want - ctx.locomotion.getState().x) > SPOT_ENOUGH_PX * sc && ctx.locomotion.moveToPoint(want)) {
           await ctx.waitUntilArrived(4);
           // not there yet (a long line, the way cut short): from where it is
           const at = ctx.locomotion.getState();
           if (at.inTransit && at.stance === 'grounded') ctx.locomotion.moveToPoint(at.x);
         }
         if (stopped()) return;
+        // could not get there (no room under a heading)? then towards the longer part of the line
+        if (under) await faceTo(ctx, under.x + under.width / 2 - ctx.locomotion.getState().x + SPOT_ENOUGH_PX * sc);
+        if (stopped()) return;
         ctx.setStage('windup');
         callIfAsked(ctx, 'skill.highlight.call');
-        ctx.setPoseAndExpr('look', 'x-squint');
-        await ctx.waitSeconds(1);
+        const up = !under || overhead(ctx, under.y);
+        ctx.setPoseAndExpr(up ? 'x-scan' : 'read', 'x-squint');
+        await ctx.waitSeconds(1.2);
         if (stopped()) return;
         ctx.setStage('sustain');
         ctx.setPoseAndExpr('x-lead', 'focused');
@@ -941,18 +1078,42 @@ function highlight(reader: ReaderWatch): SkillDefinition {
         // sweeps along it (the words in between are no floor to stand on)
         const line = p ? lineNear(ctx, p) : null;
         const drawSec = line ? clamp(line.width / HIGHLIGHT_PX_PER_SEC, 1.8, 4) : 2.2;
-        let offRibbon = (): void => undefined;
+        let errand: Errand | null = null;
+        let t0 = Infinity;
         if (p && line) {
           // nothing between its hand and the line: the call has been said
           ctx.world.bubble.hide();
-          offRibbon = reachRibbon(ctx, fx, p, line, drawSec);
+          const rel = { x: line.x - p.rect.x, y: line.y - p.rect.y + line.height * 0.75 };
+          // the pen is at the end of the yellow all along it: the highlight is its doing, not the page's
+          errand = sendRibbon(ctx, fx, p, () => ({ x: rel.x - 1 + (line.width + 4) * strokeAt((ctx.world.clock.now() - t0) / 1000 / drawSec), y: rel.y }), drawPen);
+          await errand.go(1, 0, 0.35);
+          if (stopped()) return;
+          await ctx.waitSeconds(0.12);
+          if (stopped()) return;
         }
-        await fx.mark({ kind: 'highlight', drawSec, ttlSec: MARK_STAYS_SEC, color: HIGHLIGHT_INK, lines: line ? [line] : undefined });
-        offRibbon();
+        t0 = ctx.world.clock.now();
+        if (ctx.origin === 'auto' && ctx.targetPlatformId !== null) drew.add(ctx.targetPlatformId);
+        const drawn = fx.mark({ kind: 'highlight', drawSec, ttlSec: MARK_STAYS_SEC, color: HIGHLIGHT_INK, lines: line ? [line] : undefined });
+        // the squeak of the pen, now and then
+        for (let left = drawSec; left > SQUEAK_SEC * 1.5 && !stopped(); left -= SQUEAK_SEC) {
+          await ctx.waitSeconds(SQUEAK_SEC);
+          fx.sound('rustle', 0.1);
+        }
+        await drawn;
+        if (stopped()) return;
+        if (errand) {
+          await errand.go(1, 6, 0.12);
+          if (stopped()) return;
+          await errand.go(0, 0, 0.3, (u) => u * u);
+          errand.done();
+        }
         if (stopped()) return;
         ctx.setStage('resolve');
-        ctx.setPoseAndExpr('read', 'happy');
-        await ctx.waitSeconds(2);
+        ctx.setPoseAndExpr(up ? 'x-scan' : 'x-peer', 'happy');
+        await ctx.waitSeconds(0.8);
+        if (stopped()) return;
+        ctx.setPoseAndExpr('idle', 'x-proud');
+        await ctx.waitSeconds(1.4);
       } finally {
         fx.dispose();
       }
@@ -963,13 +1124,14 @@ function highlight(reader: ReaderWatch): SkillDefinition {
 /** There and back along the line with its lens, slowly enough to read what is in it (seconds) */
 const LENS_SEC = 5.6;
 
-/** Whether the lens over the line it reads would hang clear above its head, handle and all */
-function outOfHand(ctx: SkillExecutionContext, p: Platform): boolean {
-  const line = lineNear(ctx, p) ?? p.rect;
-  const s = ctx.locomotion.getState();
-  const head = s.y - BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
-  return line.y + line.height / 2 + lensRadius(p.rect) * LENS_GRIP < head;
-}
+/** ... with a stop at the far end, where something has caught its eye */
+const LENS_STOP_SEC = 0.6;
+/** From just ahead of its hand to this far along (lens radii), and back; with less than this much of the line ahead of it, it turns round first */
+const LENS_FROM = 0.5;
+const LENS_TO = 3;
+const LENS_ROOM = 2;
+/** Its clip, bent into a lens: steel wire with an ink outline to it */
+const LENS_WIRE = { frame: PEN_INK, handle: '#8A8F96' };
 
 /** Magnifier: bends its clip into a lens and slowly reads over the code block (or small print) you stopped on. */
 function magnifier(reader: ReaderWatch): SkillDefinition {
@@ -987,7 +1149,7 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
       const mid = vy + (vh - vy) * 0.45;
       return code && code.rect.y < mid + 160 && code.rect.y + code.rect.height > mid - 160 && comesTo(snap, loco, code) ? code : null;
     }, { gets: comesTo }),
-    canTarget: only(ok, 'kit.target.semantic'),
+    canTarget: only(ok, 'reason.magnifier.target'),
     async execute(ctx) {
       pause.use();
       const { fx, stopped } = stage(ctx);
@@ -996,8 +1158,7 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
         await approach(ctx, 'below', 0.3);
         if (stopped()) return;
         const p0 = platformOf(ctx);
-        const afar = !reach(ctx);
-        if (afar && !ribbonReach(ctx) && !(p0 && (await fromAfar(ctx, middleOf(ctx, p0))))) return;
+        if (!reach(ctx) && !ribbonReach(ctx) && !(p0 && (await fromAfar(ctx, middleOf(ctx, p0))))) return;
         if (stopped()) return;
         ctx.setStage('windup');
         callIfAsked(ctx, 'skill.magnifier.call');
@@ -1005,32 +1166,53 @@ function magnifier(reader: ReaderWatch): SkillDefinition {
         await ctx.waitSeconds(1);
         if (stopped()) return;
         ctx.setStage('sustain');
-        // 镜片在它头顶那一截来回扫（缺省路径），不跑到宽代码块的另一头去
         const p = platformOf(ctx);
-        if (p && (afar || outOfHand(ctx, p))) {
-          // the words are further away than the handle is long: its ribbon holds the handle, or the lens would float there
-          ctx.world.bubble.hide();
-          ctx.setPoseAndExpr('x-lead', 'x-squint');
-          await ctx.waitSeconds(TAKE_UP_SEC);
-          if (stopped()) return;
-          let grip: { x: number; y: number } | null = null;
-          const offRibbon = stretchRibbon(ctx, fx, () => grip, false);
-          await fx.magnify({
-            durationSec: LENS_SEC,
-            holder: () => raisedHand(ctx),
-            // out to it as it comes up, back as it goes, and its end wrapped round the handle
-            onMove: (at, alpha) => {
-              const hand = raisedHand(ctx);
-              const far = Math.max(1, Math.hypot(at.x - hand.x, at.y - hand.y));
-              const k = Math.min(1, alpha * 3) * (1 + (HANDLE_WRAP * ctx.world.viewport.scale) / far);
-              grip = { x: hand.x + (at.x - hand.x) * k, y: hand.y + (at.y - hand.y) * k };
-            },
-          });
-          offRibbon();
-        } else {
-          ctx.setPoseAndExpr('read', 'x-squint');
-          await fx.magnify({ durationSec: LENS_SEC });
-        }
+        if (!p) return;
+        const line = lineNear(ctx, p) ?? { x: p.rect.x, y: p.rect.y, width: p.rect.width, height: p.rect.height };
+        const radius = lensRadius(p.rect);
+        // the lens stays in front of it all the way, never across its face: round to the side with more of the line, if there is next to none ahead
+        const ahead = (dir: number): number => (dir > 0 ? line.x + line.width - raisedHand(ctx).x : raisedHand(ctx).x - line.x);
+        const facing = ctx.locomotion.getState().facing;
+        if (ahead(facing) < radius * LENS_ROOM && ahead(-facing) > ahead(facing)) await faceTo(ctx, -facing);
+        if (stopped()) return;
+        ctx.world.bubble.hide();
+        ctx.setPoseAndExpr('x-lead', 'x-squint');
+        await ctx.waitSeconds(TAKE_UP_SEC);
+        if (stopped()) return;
+        const hand0 = raisedHand(ctx).x;
+        const dir = ctx.locomotion.getState().facing;
+        const inset = Math.min(radius * 0.5, line.width / 2);
+        const along = (r: number): number => clamp(hand0 + dir * r * radius, line.x + inset, line.x + line.width - inset) - p.rect.x;
+        const [x0, x1] = [along(LENS_FROM), along(LENS_TO)];
+        const y = clamp((line.y + line.height / 2 - p.rect.y) / Math.max(1, p.rect.height), 0, 1);
+        const way = (LENS_SEC - LENS_STOP_SEC) / 2;
+        // where the words are further away than the handle is long, its ribbon holds the handle, or the lens would float there
+        let grip: { x: number; y: number } | null = null;
+        const offRibbon = stretchRibbon(ctx, fx, () => grip);
+        const looked = fx.magnify({
+          durationSec: LENS_SEC,
+          fromHand: true,
+          colors: LENS_WIRE,
+          path: (u) => {
+            const t = u * LENS_SEC;
+            const k = t < way ? strokeAt(t / way) : 1 - strokeAt((t - way - LENS_STOP_SEC) / way);
+            return { x: (x0 + (x1 - x0) * k) / Math.max(1, p.rect.width), y };
+          },
+          holder: () => raisedHand(ctx),
+          // out to it as it comes up, back as it goes, and its end wrapped round the handle
+          onMove: (at, _alpha, far) => {
+            const hand = raisedHand(ctx);
+            const k = 1 + (HANDLE_WRAP * ctx.world.viewport.scale) / Math.max(1, far);
+            // the handle reaches its hand (as the lens comes up, and as it goes back): nothing to hold it by
+            grip = far < 2 ? null : { x: hand.x + (at.x - hand.x) * k, y: hand.y + (at.y - hand.y) * k };
+          },
+        });
+        await ctx.waitSeconds(way);
+        if (!stopped()) ctx.setPoseAndExpr('x-lead', 'curious');
+        await ctx.waitSeconds(LENS_STOP_SEC);
+        if (!stopped()) ctx.setPoseAndExpr('x-lead', 'x-squint');
+        await looked;
+        offRibbon();
         if (stopped()) return;
         ctx.setStage('resolve');
         ctx.setPoseAndExpr('look', 'happy');
@@ -1063,6 +1245,130 @@ const AIR_SEC = 6;
 /** In a window narrower than this (body heights) it comes down at the far end of the card: the middle is too near to turn in */
 const NARROW = 9;
 
+/** Where the plane is to land: the card it was given, or if that is out of sight the one in view nearest to it (undefined: none) */
+function landable(ctx: SkillExecutionContext): Platform | undefined {
+  const p = platformOf(ctx);
+  const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
+  const snap = ctx.world.getSnapshot();
+  const s = ctx.locomotion.getState();
+  if (!p || p.id === s.anchorPlatformId || landsInView(snap, p, h)) return p;
+  const off = (q: Platform): number => Math.abs(q.rect.x + q.rect.width / 2 - p.rect.x - p.rect.width / 2) + Math.abs(q.rect.y - p.rect.y) * 0.5;
+  return planeTargets(snap, s, h).sort((a, b) => off(a) - off(b))[0];
+}
+
+/** Paper rustling in a turn: this much of one (radians a second), this long apart at the least (seconds), and this many times a flight */
+const RUSTLE_TURN = 1.4;
+const RUSTLE_GAP_SEC = 1.2;
+const RUSTLES = 3;
+
+/** Waits for it to come down; in the turns on the way its paper rustles */
+async function aloft(ctx: SkillExecutionContext, fx: VerbEffects): Promise<void> {
+  const flight = { over: false };
+  const landed = ctx.waitUntilArrived(16).finally(() => (flight.over = true));
+  let heading: number | null = null;
+  let last = 0;
+  let times = 0;
+  await fx.frames(16, (dt, t) => {
+    const { vx, vy } = ctx.locomotion.getState();
+    const now = Math.atan2(vy, vx);
+    const turned = heading === null ? 0 : Math.abs(Math.atan2(Math.sin(now - heading), Math.cos(now - heading)));
+    heading = now;
+    if (dt > 0 && turned / dt > RUSTLE_TURN && t - last > RUSTLE_GAP_SEC && times < RUSTLES) {
+      last = t;
+      times++;
+      fx.sound('rustle', 0.12);
+    }
+    return !flight.over;
+  });
+  await landed;
+}
+
+async function fly(ctx: SkillExecutionContext, fx: VerbEffects, stopped: () => boolean): Promise<void> {
+  const loco = ctx.locomotion;
+  // a card out of sight (below the window): it would fly out of the picture. The one in view nearest to it, or a hop in place
+  const p = landable(ctx);
+  const canGlide = typeof loco.glideTo === 'function';
+  ctx.setStage('approach');
+  // still dropping in (a demo card just opened under it): land first, a plane takes off from the ground
+  if (loco.getState().stance !== 'grounded') await ctx.waitUntilArrived(3);
+  if (stopped()) return;
+  let ratio: number | undefined;
+  let on = loco.getState();
+  const vis = ctx.world.viewport.visible;
+  const from = platformOf(ctx, on.anchorPlatformId);
+  if (p && canGlide && (!from || from.semantic === 'edge' || on.y < vis.y || on.y > vis.y + vis.height)) {
+    // nothing to take off from (off screen, or on the window's bottom edge): go to the card first and fly across it
+    const nearLeft = Math.abs(on.x - p.rect.x) < Math.abs(on.x - (p.rect.x + p.rect.width));
+    await goToStand(ctx, [{ id: p.id, anchorRatio: nearLeft ? 0.05 : 0.95 }], 8);
+    if (stopped()) return;
+    on = loco.getState();
+  }
+  if (p && canGlide && on.anchorPlatformId === p.id) {
+    // already on the card it should fly to (on a phone the demo card fills the row): walk to the nearer end and
+    // fly across to the far one
+    const fromLeft = on.x < p.rect.x + p.rect.width / 2;
+    const end = fromLeft ? p.rect.x + 16 : p.rect.x + p.rect.width - 16;
+    if (loco.moveToPoint(end, { speed: paceTo(ctx, end) })) await ctx.waitUntilArrived(4);
+    ratio = fromLeft ? 0.95 : 0.05;
+  } else if (p && canGlide) {
+    // walk out to the edge of the card it stands on, facing where it will fly
+    const st = loco.getState();
+    const here = platformOf(ctx, st.anchorPlatformId);
+    const dir = p.rect.x + p.rect.width / 2 > st.x ? 1 : -1;
+    if (here && here.semantic !== 'edge') {
+      const edge = dir > 0 ? here.rect.x + here.rect.width - 16 : here.rect.x + 16;
+      if (Math.abs(edge - st.x) < 360 && loco.moveToPoint(edge, { speed: paceTo(ctx, edge) })) await ctx.waitUntilArrived(6);
+    } else if (loco.moveToPoint(st.x + dir * 24)) await ctx.waitUntilArrived(2);
+  } else if (p) await goToStand(ctx, [{ id: p.id }], 12);
+  if (stopped()) return;
+  ctx.setStage('windup');
+  call(ctx, 'skill.paper-plane.call');
+  ctx.setPoseAndExpr('windup', 'focused');
+  await ctx.waitSeconds(0.35);
+  if (stopped()) return;
+  // the page has just been scrolled: what it stood on went under the header, and it is hopping back into view
+  if (loco.getState().stance !== 'grounded') {
+    await ctx.waitUntilArrived(3);
+    if (stopped()) return;
+  }
+  const view = ctx.world.viewport;
+  if (p && ratio === undefined && view.visible.width < NARROW * BOOKMARK_CHARACTER.heightPx * view.scale) ratio = loco.getState().x < p.rect.x + p.rect.width / 2 ? 0.95 : 0.05;
+  const flight = { anchorRatio: ratio, airSec: view.reducedMotion ? undefined : AIR_SEC };
+  // a card high up near the edge of the window: it climbs the other way first, so it turns round to take aim that way
+  const off = p ? (loco.glideFacing?.(p.id, flight) ?? null) : null;
+  if (off !== null && off !== loco.getState().facing) await faceTo(ctx, off);
+  if (stopped()) return;
+  // folds itself up where it stands, and takes aim, before it is off
+  ctx.setPoseAndExpr('x-plane', 'joy');
+  fx.sound('rustle', 0.45);
+  await ctx.waitSeconds(FOLD_SEC * 0.45);
+  if (stopped()) return;
+  fx.sound('rustle', 0.3);
+  await ctx.waitSeconds(FOLD_SEC * 0.55 + 0.3);
+  if (stopped()) return;
+  ctx.setStage('sustain');
+  const flying = p !== undefined && canGlide && loco.glideTo?.(p.id, { ...flight, facing: off ?? undefined }) === true;
+  if (flying) await aloft(ctx, fx);
+  else {
+    // no glide here (or nowhere to glide to): a little loop in place
+    loco.hop();
+    await ctx.waitSeconds(0.9);
+  }
+  if (stopped()) return;
+  ctx.setStage('resolve');
+  // unfolds on landing
+  ctx.setPoseAndExpr('land', 'happy');
+  fx.sound('land', 0.2);
+  await ctx.waitSeconds(0.1);
+  if (stopped()) return;
+  fx.sound('rustle', 0.35);
+  await ctx.waitSeconds(UNFOLD_SEC - 0.05);
+  // the page was scrolled during the flight and the card has gone under the header: nobody would see it cheer
+  if (stopped() || !inSight(ctx)) return;
+  ctx.setPoseAndExpr('cheer', 'joy');
+  await ctx.waitSeconds(1.6);
+}
+
 /**
  * Paper plane: folds itself into a paper plane, flies a round over the page and glides down on a card far away, then unfolds. The mind uses it
  * to travel (pet.ts); from the menu you can pick where it flies.
@@ -1094,78 +1400,21 @@ function paperPlane(): SkillDefinition {
     },
     canTarget: only(fits, 'reason.plane.target'),
     async execute(ctx) {
-      const stopped = (): boolean => ctx.signal.aborted;
-      const p = platformOf(ctx);
-      const loco = ctx.locomotion;
-      const canGlide = typeof loco.glideTo === 'function';
-      ctx.setStage('approach');
-      // still dropping in (a demo card just opened under it): land first, a plane takes off from the ground
-      if (loco.getState().stance !== 'grounded') await ctx.waitUntilArrived(3);
-      if (stopped()) return;
-      let ratio: number | undefined;
-      let on = loco.getState();
-      const vis = ctx.world.viewport.visible;
-      const from = platformOf(ctx, on.anchorPlatformId);
-      if (p && canGlide && (!from || from.semantic === 'edge' || on.y < vis.y || on.y > vis.y + vis.height)) {
-        // nothing to take off from (off screen, or on the window's bottom edge): go to the card first and fly across it
-        const nearLeft = Math.abs(on.x - p.rect.x) < Math.abs(on.x - (p.rect.x + p.rect.width));
-        await goToStand(ctx, [{ id: p.id, anchorRatio: nearLeft ? 0.05 : 0.95 }], 8);
-        if (stopped()) return;
-        on = loco.getState();
+      const { fx, stopped } = stage(ctx);
+      try {
+        await fly(ctx, fx, stopped);
+      } finally {
+        fx.dispose();
       }
-      if (p && canGlide && on.anchorPlatformId === p.id) {
-        // already on the card it should fly to (on a phone the demo card fills the row): walk to the nearer end and
-        // fly across to the far one
-        const fromLeft = on.x < p.rect.x + p.rect.width / 2;
-        const end = fromLeft ? p.rect.x + 16 : p.rect.x + p.rect.width - 16;
-        if (loco.moveToPoint(end, { speed: paceTo(ctx, end) })) await ctx.waitUntilArrived(4);
-        ratio = fromLeft ? 0.95 : 0.05;
-      } else if (p && canGlide) {
-        // walk out to the edge of the card it stands on, facing where it will fly
-        const st = loco.getState();
-        const here = platformOf(ctx, st.anchorPlatformId);
-        const dir = p.rect.x + p.rect.width / 2 > st.x ? 1 : -1;
-        if (here && here.semantic !== 'edge') {
-          const edge = dir > 0 ? here.rect.x + here.rect.width - 16 : here.rect.x + 16;
-          if (Math.abs(edge - st.x) < 360 && loco.moveToPoint(edge, { speed: paceTo(ctx, edge) })) await ctx.waitUntilArrived(6);
-        } else if (loco.moveToPoint(st.x + dir * 24)) await ctx.waitUntilArrived(2);
-      } else if (p) await goToStand(ctx, [{ id: p.id }], 12);
-      if (stopped()) return;
-      ctx.setStage('windup');
-      call(ctx, 'skill.paper-plane.call');
-      ctx.setPoseAndExpr('windup', 'focused');
-      await ctx.waitSeconds(0.6);
-      if (stopped()) return;
-      // the page has just been scrolled: what it stood on went under the header, and it is hopping back into view
-      if (loco.getState().stance !== 'grounded') {
-        await ctx.waitUntilArrived(3);
-        if (stopped()) return;
-      }
-      ctx.setStage('sustain');
-      ctx.setPoseAndExpr('x-plane', 'joy');
-      const view = ctx.world.viewport;
-      if (p && ratio === undefined && view.visible.width < NARROW * h * view.scale) ratio = loco.getState().x < p.rect.x + p.rect.width / 2 ? 0.95 : 0.05;
-      const flying = p !== undefined && canGlide && loco.glideTo?.(p.id, { anchorRatio: ratio, airSec: view.reducedMotion ? undefined : AIR_SEC }) === true;
-      if (flying) await ctx.waitUntilArrived(16);
-      else {
-        // no glide here (or nowhere to glide to): a little loop in place
-        loco.hop();
-        await ctx.waitSeconds(0.9);
-      }
-      if (stopped()) return;
-      ctx.setStage('resolve');
-      // unfolds on landing
-      ctx.setPoseAndExpr('land', 'happy');
-      await ctx.waitSeconds(0.4);
-      // the page was scrolled during the flight and the card has gone under the header: nobody would see it cheer
-      if (stopped() || !inSight(ctx)) return;
-      ctx.setPoseAndExpr('cheer', 'joy');
-      await ctx.waitSeconds(1.6);
     },
   };
 }
 
-/** Page turn: when the site moves to another page, turns a somersault like a page turning and calls out. */
+/** Turning over like a leaf, and the somersault after it (seconds) */
+const LEAF_SEC = 1.2;
+const FLIP_SEC = 1.15;
+
+/** Page turn: when the site moves to another page, turns over like a page, throws in a somersault and calls out. */
 function pageFlip(reader: ReaderWatch): SkillDefinition {
   return {
     meta: { id: 'page-flip', nameKey: 'skill.page-flip.name', cooldownSec: 8, maxTier: 'overlay', trigger: 'both', signature: false, userTargeting: false },
@@ -1177,33 +1426,49 @@ function pageFlip(reader: ReaderWatch): SkillDefinition {
       return { targetId: null, score: at !== null && reader.now - at <= ROUTE_FRESH_MS ? TRIGGERED : RESTING };
     },
     async execute(ctx) {
-      const stopped = (): boolean => ctx.signal.aborted;
       if (ctx.origin === 'auto') reader.consume('route');
-      ctx.setStage('approach');
-      // asked to do it on a particular page (the demo card): over there first
-      const asked = ctx.targetPlatformId;
-      if (asked !== null && ctx.locomotion.getState().anchorPlatformId !== asked) await goToStand(ctx, [{ id: asked }], 8);
-      if (stopped()) return;
-      // stands still for it: stop walking first
-      const st = ctx.locomotion.getState();
-      if (st.stance === 'grounded' && Math.abs(st.vx) > 5 && ctx.locomotion.moveToPoint(st.x)) await ctx.waitUntilArrived(1);
-      if (stopped()) return;
-      ctx.setStage('windup');
-      // asked for it does two in a row; by itself, when the page has turned, one is enough
-      const flips = ctx.origin === 'user' ? 2 : 1;
-      for (let i = 0; i < flips; i++) {
-        ctx.setPoseAndExpr('windup', 'curious');
-        await ctx.waitSeconds(i === 0 ? 0.45 : 0.3);
+      const { fx, stopped } = stage(ctx);
+      const asked = ctx.origin === 'user';
+      /** One beat of it: strikes the pose and holds it; false when it has been stopped */
+      const beat = async (pose: string, expression: string, sec: number): Promise<boolean> => {
+        ctx.setPoseAndExpr(pose, expression);
+        await ctx.waitSeconds(sec);
+        return !stopped();
+      };
+      try {
+        ctx.setStage('approach');
+        // asked to do it on a particular page (the demo card): over there first
+        const on = ctx.targetPlatformId;
+        if (on !== null && ctx.locomotion.getState().anchorPlatformId !== on) await goToStand(ctx, [{ id: on }], 8);
         if (stopped()) return;
-        if (i === 0) ctx.setStage('sustain');
+        // stands still for it: stop walking first
+        const st = ctx.locomotion.getState();
+        if (st.stance === 'grounded' && Math.abs(st.vx) > 5 && ctx.locomotion.moveToPoint(st.x)) await ctx.waitUntilArrived(1);
+        if (stopped()) return;
+        ctx.setStage('windup');
+        if (!(await beat('windup', 'curious', asked ? 0.45 : 0.3))) return;
+        ctx.setStage('sustain');
+        // turns over like the page did, and once more head over heels
+        ctx.setPoseAndExpr('x-leaf', 'happy');
+        await ctx.waitSeconds(0.15);
+        fx.sound('rustle', 0.35);
+        await ctx.waitSeconds(LEAF_SEC - 0.15);
+        if (stopped()) return;
         ctx.setPoseAndExpr('x-flip', 'joy');
-        await ctx.waitSeconds(1.15);
+        await ctx.waitSeconds(0.27);
+        fx.sound('rustle', 0.4);
+        await ctx.waitSeconds(0.57);
+        fx.sound('land', 0.22);
+        await ctx.waitSeconds(FLIP_SEC - 0.84);
         if (stopped()) return;
+        ctx.setStage('resolve');
+        call(ctx, 'skill.page-flip.call');
+        if (!(await beat('cheer', 'happy', asked ? 1.3 : 1.5)) || !asked) return;
+        // all that has knocked its clip crooked
+        if (await beat('x-adjustClip', 'happy', 2.4)) await beat('idle', 'x-proud', 0.8);
+      } finally {
+        fx.dispose();
       }
-      ctx.setStage('resolve');
-      call(ctx, 'skill.page-flip.call');
-      ctx.setPoseAndExpr('cheer', 'happy');
-      await ctx.waitSeconds(1.5);
     },
   };
 }

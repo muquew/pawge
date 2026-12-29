@@ -36,7 +36,20 @@ export interface LifeMindConfig {
   readonly balance?: Partial<Readonly<Record<ActivityKind, number>>> | undefined;
   /** 动过一次（走动、表演、打招呼）之后，至少安静待多久才自己起下一次意（秒，[最短, 最长]，每次随机）；默认 DEFAULT_PAUSE_SEC */
   readonly pauseSec?: readonly [number, number] | undefined;
+  /**
+   * 几个有名堂的动作换成这只宠物自己的姿势（可选）：
+   * - `poked`：被点了一下的反应，缺省就是抬头看（'look'）
+   * - `tidy`：被扔过、拎过之后把自己收拾好，例如扶正回形针；缺省就不收拾，站着缓一缓
+   * - `wakeSec`：醒来那个懒腰（'stretch'）要演多久，缺省 WAKE_SEC
+   */
+  readonly gestures?: { readonly poked?: LifeGesture | undefined; readonly tidy?: LifeGesture | undefined; readonly wakeSec?: number | undefined } | undefined;
   readonly random?: (() => number) | undefined;
+}
+
+/** 一个动作：姿势名与演一遍要多久（秒） */
+export interface LifeGesture {
+  readonly pose: string;
+  readonly sec: number;
 }
 
 /** 默认活动配比：它是陪着看网页的，绝大多数时间安安静静待着，走动、表演与社交都是点缀 */
@@ -85,7 +98,54 @@ export const DIZZY_SEC = 2.6;
 export const WAKE_PROTECT_SEC = 120;
 export const HARD_THROW_SPEED = 1100;
 export const GENTLE_RELEASE_SPEED = 500;
-export const FIRST_HELLO_DELAY_SEC = 7.5;
+/** 在画面里站稳这么久（秒）再开口：初次见面的招呼、久别重逢的欢呼。刚落地就喊，访客还没看见它 */
+export const HELLO_AFTER_LANDING_SEC = 1.2;
+/** 刚说过别的话，隔这么久（秒）再打招呼 */
+const HELLO_AFTER_LINE_SEC = 5;
+/** 访客刚滚过页面这么久（毫秒）以内不打招呼：它正忙着找地方看 */
+export const HELLO_SCROLL_QUIET_MS = 1500;
+/** 同一页上另一只刚打过招呼：隔这么久（秒）再轮到自己，不接着又来一句 */
+export const HELLO_APART_SEC = 26;
+/** 对访客作出反应之后，这么久（秒，[最短, 最长]）不接着去忙自己的：站着，把那股情绪留在脸上 */
+export const AFTER_REACTION_SEC: readonly [number, number] = [5, 8];
+/** 手离开这么久（秒）以后，才算摸完了 */
+export const PET_LINGER_SEC = 2.5;
+/** 连点惹恼它之后，这么久（秒）以内再点，它就背过身去 */
+export const SULK_WITHIN_SEC = 8;
+const SULK_SEC = 4;
+/** 背着身时又被点：再背这么久，不从头来一遍 */
+const SULK_MORE_SEC = 2.5;
+/** 拎着这么久（秒）再轻轻放下，才算“放下”；一碰就松手的不算 */
+const CARRIED_SEC = 0.6;
+/** 刚到一个新地方，这么久（秒）不犯困：夜里打开网页，它也先露个面 */
+export const ARRIVE_AWAKE_SEC = 40;
+/** 早于这个时刻（Unix 毫秒，2001 年）的不是日期：以前记的是“这一页打开了多久”，看不出上回什么时候来过 */
+const REAL_DATE_MS = 1e12;
+/** 醒来伸懒腰（秒） */
+export const WAKE_SEC = 1.7;
+/** 招呼、欢呼（秒） */
+const GREET_SEC = 2.6;
+/** 一来先等着打招呼，最多等这么久（秒）；过了还没机会开口，就先过自己的日子，有机会再说 */
+const GREET_FIRST_SEC = 8;
+/** 头顶挤满了字、说了也显示不出来：最多等这么久（秒），等走到空一点的地方再打招呼；还没等到就只挥挥手 */
+export const HELLO_ROOM_SEC = 20;
+/** 头顶挤满了字：站稳这么久（秒）还没有同伴先开口，就沿着台面挪到空一点的地方去打招呼 */
+export const SEEK_ROOM_AFTER_SEC = 2.5;
+/** 最多挪这么远（px），再远就不专门跑一趟；每隔 SEEK_STEP_PX 看一处 */
+const SEEK_ROOM_PX = 640;
+const SEEK_STEP_PX = 40;
+/** 要挪的比这还远（px）：小跑过去，别让访客等 */
+const SEEK_RUN_PX = 240;
+/** 转个身头就换了一边：那一处左右这么宽都得放得下 */
+const SEEK_SLACK_PX = 24;
+/** 落地后站稳这么久（秒）才接着作出反应：落在字上会先挪开一步 */
+const STEADY_SEC = 0.15;
+/** 落地后吃惊的脸最多再挂这么久（秒）：已经走开了，就不愣那一下了 */
+const STARTLED_SEC = 0.6;
+/** 晕着走开、站定以后，至少再晕这么久（秒） */
+const DIZZY_REST_SEC = 1.2;
+/** 落在不能久站的地方：先原地晕这么久（秒），再气鼓鼓地走开，不一路晕着走 */
+const REELING_SEC = 1.6;
 /** 熟睡最长时长：到点无论如何醒来 */
 export const MAX_SLEEP_SEC: number = 10 * 3600;
 /** 被叫去睡的（不是自己困了）至少睡这么久：体力是满的，按体力算躺下就会醒 */
@@ -121,6 +181,8 @@ interface Pending {
   readonly sound?: SynthSoundPreset | undefined;
   /** 站稳了再做（在画外醒来的懒腰：等它跳回画面、落了地） */
   readonly landed?: boolean | undefined;
+  /** 接着上一个反应做：等手上这个做完 */
+  readonly next?: boolean | undefined;
 }
 
 /** 闭着眼打盹 */
@@ -151,6 +213,9 @@ export class LifeMind implements MindAdapter {
   readonly #evade: IntentDefinition | undefined;
   readonly #routines: ReadonlyArray<RoutineChain>;
   readonly #reunionMs: number;
+  readonly #poked: LifeGesture | null;
+  readonly #tidy: LifeGesture | null;
+  readonly #wakeSec: number;
   readonly #random: () => number;
   readonly #balance: Readonly<Record<ActivityKind, number>>;
   readonly #pauseRange: readonly [number, number];
@@ -195,17 +260,32 @@ export class LifeMind implements MindAdapter {
   /** 这一觉里换了页，之后床在画面里待了多久（秒）；没换过、或换完床还好好地在，是 null */
   #newPage: number | null = null;
   #wakeProtect = 0;
-  #dizzyPending = false;
+  /** 松了手，还没落地：落地以后是晕、是愣一下、还是收拾收拾自己 */
+  #landing: 'dizzy' | 'bumped' | 'putDown' | null = null;
+  /** 落了地、还没站稳，已经走了多久（秒） */
+  #staggered = 0;
   #dizzy = 0;
   #reaction: { expr: string; t: number } | null = null;
   #taps: number[] = [];
+  /** 被连点惹恼的时刻 */
+  #crossAt = -Infinity;
+  #grabbedAt = 0;
   #lastPetAt = -10;
+  /** 手还在它身上（或刚离开）：还要多久（秒）才算摸完 */
+  #petting = 0;
+  /** 在画面里站稳了多久（秒） */
+  #settledSec = 0;
+  /** 同伴上一次挥手的时刻 */
+  #peerWavedAt = -Infinity;
   #lastLineAt = -LINE_COOLDOWN_SEC;
   #greeted = new Map<string, number>();
   #typing = false;
   #routeEpoch = -1;
   #lastAnchor: EntityId | null = null;
   #firstMeet = false;
+  #roomToSpeak: StepCtx['roomToSpeak'];
+  /** 为了打招呼已经挪过一回地方（没有合适的也算）：不来回找 */
+  #soughtRoom = false;
   #reunionPending = false;
   #cueTarget: EntityId | null = null;
   #scores: Array<{ id: string; score: number }> = [];
@@ -222,6 +302,9 @@ export class LifeMind implements MindAdapter {
     this.#evade = this.#intents.find((i) => i.id === 'evadeAvoidZone');
     this.#routines = [...(config.builtinRoutines === false ? [] : BUILTIN_ROUTINES), ...(config.routines ?? [])];
     this.#reunionMs = (config.reunionAfterHours ?? 4) * 3_600_000;
+    this.#poked = config.gestures?.poked ?? null;
+    this.#tidy = config.gestures?.tidy ?? null;
+    this.#wakeSec = config.gestures?.wakeSec ?? WAKE_SEC;
     const random = config.random;
     this.#random = random ?? (() => Math.random());
     this.#followLag = this.#random() * FOLLOW_SPREAD_SEC;
@@ -253,7 +336,12 @@ export class LifeMind implements MindAdapter {
     this.#semanticCounts = { ...mem.semanticCounts };
     this.#peerMemory = { ...mem.peers };
     this.#reunions = mem.reunions;
-    const offlineMs = nowMs - mem.lastSeenMs;
+    // 以前的记忆里记的不是日期：上回是什么时候不知道，当作刚刚，不当成几十年没来
+    if (nowMs >= REAL_DATE_MS) {
+      if (mem.lastInteractionMs < REAL_DATE_MS) this.#ledger = { ...this.#ledger, lastInteractionMs: nowMs, decayedDays: 0 };
+      for (const [id, at] of Object.entries(this.#peerMemory)) if (at < REAL_DATE_MS) this.#peerMemory[id] = nowMs;
+    }
+    const offlineMs = nowMs >= REAL_DATE_MS && mem.lastSeenMs < REAL_DATE_MS ? 0 : nowMs - mem.lastSeenMs;
     catchUpOffline(this.#drives, this.#ledger, offlineMs / 1000, nowMs);
     if (offlineMs >= this.#reunionMs) {
       this.#reunionPending = true;
@@ -305,11 +393,16 @@ export class LifeMind implements MindAdapter {
     this.#asleep = false;
     this.#sleptSec = 0;
     this.#newPage = null;
-    this.#wakeProtect = 0;
-    this.#dizzyPending = false;
+    this.#wakeProtect = ARRIVE_AWAKE_SEC;
+    this.#landing = null;
     this.#dizzy = 0;
     this.#reaction = null;
     this.#taps = [];
+    this.#crossAt = -Infinity;
+    this.#petting = 0;
+    this.#settledSec = 0;
+    this.#peerWavedAt = -Infinity;
+    this.#soughtRoom = false;
     this.#greeted.clear();
     this.#firstMeet = false;
     this.#reunionPending = false;
@@ -327,34 +420,26 @@ export class LifeMind implements MindAdapter {
 
   // ───────────── 外部输入：交互响应表（蓝图 8.4 第 2 条） ─────────────
 
-  onInteraction(event: StageInteractionEvent, _loco: LocomotionSnapshot): void {
+  onInteraction(event: StageInteractionEvent, loco: LocomotionSnapshot): void {
     const d = this.#drives;
     const now = this.#nowMs;
     const wasAsleep = this.#asleep;
     switch (event.type) {
       case 'tap': {
         d.energy = clamp100(d.energy + 0.5);
-        d.mood = clamp100(d.mood + 2);
         d.curiosity = clamp100(d.curiosity + 4);
         addAffinity(d, this.#ledger, 0.3, now);
         bump(this.#stimuli, 'arousal', 15);
         if (wasAsleep) {
+          d.mood = clamp100(d.mood + 2);
           bump(this.#stimuli, 'annoyance', 8);
           this.#wake('line.wake');
           break;
         }
-        this.#taps = this.#taps.filter((t) => this.#t - t < 3);
-        this.#taps.push(this.#t);
-        if (this.#taps.length >= 4) {
-          // 3 秒内连戳 ≥ 4 次：不耐烦微表情（怕生的性格改为害羞）
-          this.#taps = [];
-          this.#react(this.#p.shy > 0.6 ? 'shy' : 'annoyed', 2);
-          bump(this.#stimuli, 'annoyance', 20);
-          this.#push({ id: 'pokedAnnoyed', decision: { type: 'pose', pose: this.#p.shy > 0.6 ? 'turnAway' : 'shrug', expression: this.#p.shy > 0.6 ? 'shy' : 'annoyed', gaze: null, durationSec: 1.6 }, say: 'line.poked.annoyed' });
-        } else {
-          this.#react(this.#p.shy > 0.7 ? 'shy' : 'surprised', 1);
-          this.#push({ id: 'tapLook', decision: { type: 'pose', pose: 'look', expression: 'surprised', gaze: { x: event.x, y: event.y }, durationSec: 1.1 } });
-        }
+        // 刚被叫醒，懒腰还没伸完：先伸完，不伸到一半又去看手指
+        if (this.#current?.id === 'wake' || this.#pending.some((p) => p.id === 'wake')) break;
+        this.#dropNext();
+        this.#poke({ x: event.x, y: event.y });
         break;
       }
       case 'doubleTap':
@@ -366,9 +451,17 @@ export class LifeMind implements MindAdapter {
         if (wasAsleep) {
           // 熟睡时双击只唤醒（招牌技能由 createModularPet 点播）
           this.#wake('line.wake');
-        } else this.#react('happy', 1.5);
+        } else {
+          // 头一下点出来的那个反应作罢，接着演把戏
+          if (this.#current?.id === 'tapLook') this.#current = null;
+          this.#pending = this.#pending.filter((p) => p.id !== 'tapLook');
+          this.#react('happy', 1.5);
+        }
         break;
       case 'pet': {
+        // 手还在身上：一直是舒服的样子，手离开一会儿才收。睡着的不醒，闭着眼笑一笑
+        if (!wasAsleep) this.#petting = PET_LINGER_SEC;
+        this.#react('love', wasAsleep ? 1.5 : PET_LINGER_SEC);
         // 按秒结算：摸摸事件可能每帧都来
         if (this.#t - this.#lastPetAt < 1) break;
         this.#lastPetAt = this.#t;
@@ -382,9 +475,10 @@ export class LifeMind implements MindAdapter {
         if (wasAsleep) {
           // 熟睡时轻抚不吵醒，只打呼噜
           this.#pending.push({ id: 'purr', decision: { type: 'sleep' }, sound: 'purr' });
-        } else {
-          this.#react('love', 1.5);
-          if (this.#random() < 0.35) this.#push({ id: 'petted', decision: { type: 'pose', pose: 'idle', expression: 'love', gaze: null, durationSec: 1.2 }, say: 'line.petted', sound: 'purr' });
+        } else if (this.#current?.id !== 'petted' && !this.#pending.some((p) => p.id === 'petted') && !seated(this.#current) && loco.stance === 'grounded' && !loco.inTransit) {
+          // 站着的停下来享受；坐着、读着的不用起来，换一张脸就够了；走着的走完再说
+          this.#dropNext();
+          this.#push({ id: 'petted', decision: { type: 'pose', pose: 'idle', expression: 'love', gaze: null, durationSec: PET_LINGER_SEC }, say: this.#random() < 0.35 ? 'line.petted' : undefined, sound: 'purr' });
         }
         break;
       }
@@ -396,6 +490,10 @@ export class LifeMind implements MindAdapter {
         if (wasAsleep) this.#wakeProtect = Math.max(this.#wakeProtect, WAKE_PROTECT_SEC);
         this.#asleep = false;
         this.#current = null;
+        this.#petting = 0;
+        this.#landing = null;
+        this.#grabbedAt = this.#t;
+        this.#dropNext();
         this.#react('surprised', 1);
         break;
       case 'throwRelease': {
@@ -405,10 +503,13 @@ export class LifeMind implements MindAdapter {
           d.mood = clamp100(d.mood - 12);
           d.curiosity = clamp100(d.curiosity - 5);
           addAffinity(d, this.#ledger, -1.5, now);
-          bump(this.#stimuli, 'annoyance', 45);
-          this.#dizzyPending = true;
-        } else if (speed < GENTLE_RELEASE_SPEED) {
+          // 气得久一点：晕完了、收拾好了，脸上还看得出来
+          bump(this.#stimuli, 'annoyance', 70);
+          this.#landing = 'dizzy';
+        } else if (speed >= GENTLE_RELEASE_SPEED) this.#landing = 'bumped';
+        else {
           bump(this.#stimuli, 'arousal', -10);
+          if (this.#tidy !== null && this.#t - this.#grabbedAt >= CARRIED_SEC) this.#landing = 'putDown';
         }
         break;
       }
@@ -419,6 +520,40 @@ export class LifeMind implements MindAdapter {
       default:
         break;
     }
+  }
+
+  /**
+   * 被点了一下：头三下是吓一跳、凑过去看；三秒内第四下就恼了；恼了以后还点，就背过身去，
+   * 再点只是背得久一点，不又转回来看。怕生的不恼，改成害羞
+   */
+  #poke(at: { readonly x: number; readonly y: number }): void {
+    const d = this.#drives;
+    const shy = this.#p.shy > 0.6;
+    const cross = shy ? 'shy' : 'annoyed';
+    if (this.#t - this.#crossAt < SULK_WITHIN_SEC) {
+      this.#crossAt = this.#t;
+      bump(this.#stimuli, 'annoyance', 8);
+      const cur = this.#current;
+      const sulking = cur?.id === 'sulk';
+      if ((sulking && cur.hold - cur.t >= SULK_MORE_SEC) || this.#pending.some((p) => p.id === 'sulk')) return;
+      this.#push({ id: 'sulk', decision: { type: 'pose', pose: 'turnAway', expression: cross, gaze: null, durationSec: sulking ? SULK_MORE_SEC : SULK_SEC }, next: !sulking });
+      return;
+    }
+    this.#taps = this.#taps.filter((t) => this.#t - t < 3);
+    this.#taps.push(this.#t);
+    if (this.#taps.length >= 4) {
+      this.#taps = [];
+      this.#crossAt = this.#t;
+      d.mood = clamp100(d.mood - 10);
+      this.#react(cross, 2);
+      // 够它气上七八秒：耸完肩站在那儿，脸上还是气的
+      bump(this.#stimuli, 'annoyance', 55);
+      this.#push({ id: 'pokedAnnoyed', decision: { type: 'pose', pose: shy ? 'turnAway' : 'shrug', expression: cross, gaze: null, durationSec: 1.4 }, say: 'line.poked.annoyed' });
+      return;
+    }
+    if (this.#taps.length < 3) d.mood = clamp100(d.mood + 2);
+    this.#react(this.#p.shy > 0.7 ? 'shy' : 'surprised', 0.7);
+    this.#push({ id: 'tapLook', decision: { type: 'pose', pose: this.#poked?.pose ?? 'look', expression: this.#p.shy > 0.7 ? 'shy' : 'curious', gaze: at, durationSec: this.#poked?.sec ?? 1.5 } });
   }
 
   sleep(): void {
@@ -455,6 +590,7 @@ export class LifeMind implements MindAdapter {
 
   step(dt: number, ctx: StepCtx): StepOut {
     this.#t += dt;
+    this.#roomToSpeak = ctx.roomToSpeak;
     this.#nowMs += dt * 1000;
     const snap = ctx.snapshot;
     this.#explore.sync(snap.routeEpoch);
@@ -493,6 +629,8 @@ export class LifeMind implements MindAdapter {
       this.#reaction.t -= dt;
       if (this.#reaction.t <= 0) this.#reaction = null;
     }
+    this.#petting = Math.max(0, this.#petting - dt);
+    this.#settledSec = loco.stance === 'grounded' && !loco.inTransit && Math.abs(loco.vx) <= 5 && loco.offscreenDurationSec === 0 ? this.#settledSec + dt : 0;
     if (this.#asleep) this.#sleptSec += dt;
     // 换了页、床还一直好好地在画面里：不算丢了。地址往往先变、内容晚一点才换，多看一会儿
     if (this.#newPage !== null && loco.lying === true && loco.offscreenDurationSec === 0) {
@@ -503,12 +641,7 @@ export class LifeMind implements MindAdapter {
     this.#trackVisit(snap, loco);
     this.#trackPeers(ctx);
 
-    // 被用力抛出后落地：晕 2.6s
-    if (this.#dizzyPending && loco.stance === 'grounded') {
-      this.#dizzyPending = false;
-      this.#dizzy = DIZZY_SEC;
-      this.#pending.unshift({ id: 'dizzy', decision: { type: 'pose', pose: 'dizzy', expression: 'dizzy', gaze: null, durationSec: DIZZY_SEC } });
-    }
+    this.#landed(dt, snap, loco);
 
     const ictx = this.#intentContext(ctx, c);
     const napped = isNap(this.#current);
@@ -559,6 +692,7 @@ export class LifeMind implements MindAdapter {
       decision,
       interruptPriority: priority,
       expression,
+      reacting: this.#reaction !== null,
       blinkMode: this.#asleep ? 'slow' : coupling.blink,
       chainMoodScale: { stiffness: coupling.stiffness, amplitude: coupling.amplitude * (ctx.reducedMotion ? 0.3 : 1) },
       say: say === null ? null : { key: say, durationMs: 2600 },
@@ -576,6 +710,39 @@ export class LifeMind implements MindAdapter {
     };
   }
 
+  /**
+   * 松手之后落了地、站稳了：用力扔的先晕一阵，再气鼓鼓地收拾好自己；扔得不重的愣一下，抬头看是谁；
+   * 好好放下的，收拾一下就好
+   */
+  #landed(dt: number, snap: PageSnapshot, loco: LocomotionSnapshot): void {
+    const how = this.#landing;
+    if (how === null) {
+      this.#staggered = 0;
+      return;
+    }
+    // 落下的地方不能久站（头顶着标题）：先原地晕一阵，再板着脸往旁边挪，不一路瞪着眼、也不一路晕着走
+    if (loco.stance === 'grounded') this.#staggered += dt;
+    const staggered = this.#staggered;
+    // 飞着、掉着的时候一直是吃惊的脸，不笑着往下掉
+    const cross = this.#p.shy > 0.6 ? 'shy' : 'annoyed';
+    if (how === 'dizzy' && staggered > 0) this.#react(staggered < REELING_SEC ? 'dizzy' : cross, 0.3);
+    else if (how !== 'putDown' && staggered < STARTLED_SEC) this.#react('surprised', 0.3);
+    if (this.#settledSec < STEADY_SEC) return;
+    this.#landing = null;
+    const tidy = this.#tidy;
+    if (how === 'dizzy') {
+      this.#reaction = null;
+      // 已经晕够了才走过来的，站定了不再晕一回
+      this.#dizzy = staggered >= REELING_SEC ? 0 : Math.max(DIZZY_SEC - staggered, DIZZY_REST_SEC);
+      if (tidy) this.#pending.unshift({ id: 'tidy', decision: { type: 'pose', pose: tidy.pose, expression: cross, gaze: null, durationSec: tidy.sec }, next: true });
+      if (this.#dizzy > 0) this.#pending.unshift({ id: 'dizzy', decision: { type: 'pose', pose: 'dizzy', expression: 'dizzy', gaze: null, durationSec: this.#dizzy } });
+    } else if (how === 'bumped') {
+      const at = snap.signals.pointer.insideViewport ? { x: snap.signals.pointer.x, y: snap.signals.pointer.y } : null;
+      this.#pending.unshift({ id: 'lookUp', decision: { type: 'pose', pose: 'look', expression: 'curious', gaze: at, durationSec: 1.2 }, next: true });
+      if (staggered < STARTLED_SEC) this.#pending.unshift({ id: 'bumped', decision: { type: 'pose', pose: 'interrupted', expression: 'surprised', gaze: null, durationSec: 0.9 } });
+    } else if (tidy) this.#push({ id: 'putDown', decision: { type: 'pose', pose: tidy.pose, expression: 'happy', gaze: null, durationSec: tidy.sec } });
+  }
+
   // ───────────── P2：手势反馈、hostCue、同伴社交、重逢 ─────────────
 
   #p2(ctx: IntentContext): Pending | null {
@@ -583,24 +750,37 @@ export class LifeMind implements MindAdapter {
     // 要落了地才做的先等着；站长安排的，等它把醒来那个懒腰伸完，原地挥手的还要等它从卡片后面出来
     const head = this.#pending[0];
     const hidden = loco.peekOccluderId !== null || (loco.bodyClip ?? null) !== null;
-    const later = (head?.landed === true && loco.stance !== 'grounded') || (head?.id === 'hostCue' && (this.#current?.id === 'wake' || (head.decision.type === 'pose' && (hidden || loco.stance === 'airborne'))));
+    const cur = this.#current;
+    const busy = cur !== null && REACTION_IDS.has(cur.id) && cur.t < cur.hold;
+    const later = (head?.landed === true && loco.stance !== 'grounded') || (head?.next === true && busy) || (head?.id === 'hostCue' && (this.#current?.id === 'wake' || (head.decision.type === 'pose' && (hidden || loco.stance === 'airborne'))));
     const next = later ? undefined : this.#pending.shift();
     if (next) return next;
     if (this.#asleep || loco.stance !== 'grounded') return null;
 
-    // 久别重逢（访客回来）与初次见面（在内核的引导气泡之后）
-    if (this.#reunionPending && this.#t > 1.5) {
-      this.#reunionPending = false;
-      this.#drives.mood = clamp100(this.#drives.mood + 8);
-      bump(this.#stimuli, 'warmth', 30);
-      this.#react('joy', 2.5);
-      return { id: 'reunion', decision: { type: 'pose', pose: 'cheer', expression: 'joy', gaze: null, durationSec: 2.2 }, say: 'line.hello.again', sound: 'chirp' };
-    }
     // 自己正演着把戏：招呼等演完再打，不把演到一半的打断
     const acting = this.#t - this.#castAt < CAST_SEC;
-    if (this.#firstMeet && this.#t >= FIRST_HELLO_DELAY_SEC && this.#hush <= 0 && !acting) {
+    // 初次见面、久别重逢：站稳了、整个身子都看得见，访客这会儿没在打字、没在滚，才开口
+    const greeting = (this.#firstMeet || this.#reunionPending) && !acting && !busy && this.#petting <= 0 && this.#canGreet(ctx);
+    // 头顶是字、放不下气泡：这会儿招呼打了也看不见，还让同伴以为有人说过了
+    if (greeting && this.#t < HELLO_ROOM_SEC && this.#roomToSpeak?.(this.#helloLine()) === false) {
+      if (!this.#soughtRoom && this.#current === null && this.#settledSec >= SEEK_ROOM_AFTER_SEC) {
+        this.#soughtRoom = true;
+        const spot = this.#clearSpot(ctx);
+        if (spot) return { id: 'makeRoom', decision: { type: 'wanderPlatform', ...spot } };
+      }
+    } else if (greeting) {
+      if (this.#reunionPending) {
+        this.#reunionPending = false;
+        this.#lastLineAt = -Infinity;
+        this.#drives.mood = clamp100(this.#drives.mood + 8);
+        bump(this.#stimuli, 'warmth', 30);
+        this.#react('joy', GREET_SEC);
+        return { id: 'reunion', decision: { type: 'pose', pose: 'cheer', expression: 'joy', gaze: null, durationSec: GREET_SEC }, say: 'line.hello.again', sound: 'chirp' };
+      }
       this.#firstMeet = false;
-      return { id: 'hello', decision: { type: 'pose', pose: 'wave', expression: 'happy', gaze: null, durationSec: 2 }, say: 'line.hello.first' };
+      this.#lastLineAt = -Infinity;
+      this.#react('happy', GREET_SEC);
+      return { id: 'hello', decision: { type: 'pose', pose: 'wave', expression: 'happy', gaze: null, durationSec: GREET_SEC }, say: 'line.hello.first' };
     }
 
     // hostCue 目标到达后欢呼
@@ -612,7 +792,9 @@ export class LifeMind implements MindAdapter {
     // 同伴走到 260px 以内（刚碰面）：转向挥手、啾鸣（P2 社交）；隔一天以上再见是“老朋友重逢”。
     // 一直待在一块不算碰面，不然窄屏上两只隔一会儿就互相挥一次手
     // 它正走过来、正演着：等它停下再挥，不两只一起动。它先挥了手，就不跟着一起挥
-    const wait = acting || this.#peerBusy > 0;
+    // 自己刚摔下来、正晕着、正回应访客的，也等做完
+    // 还没跟访客打招呼的，先跟访客打：抢着跟同伴挥了手，同伴还当是在招呼访客，两只就都不说话了
+    const wait = acting || busy || this.#landing !== null || this.#peerBusy > 0 || ((this.#firstMeet || this.#reunionPending) && this.#t < GREET_FIRST_SEC);
     const near = new Set<string>();
     let peer: PetPeerInfo | null = null;
     let nearest = GREET_RANGE_PX;
@@ -648,19 +830,58 @@ export class LifeMind implements MindAdapter {
     return null;
   }
 
+  #canGreet(ctx: IntentContext): boolean {
+    const { snapshot: snap, loco } = ctx;
+    // 同伴正动着就等它停下；它只是刚落地、刚走过一步的，不为这个多等好几秒
+    if (this.#settledSec < HELLO_AFTER_LANDING_SEC || this.#peerBusy > 0 || this.#t - this.#peerWavedAt < HELLO_APART_SEC) return false;
+    if (this.#typing || snap.signals.msSinceScroll < HELLO_SCROLL_QUIET_MS) return false;
+    // 弹窗开着、正在填密码：这会儿它背着身、捂着眼，招呼打了也白打，等过去再说
+    if (snap.viewport.modalActive || snap.avoidZones.some((z) => z.id === snap.signals.focusedAvoidZoneId && z.reason === 'sensitiveInput')) return false;
+    // 刚说过一句（“别戳啦”）：隔一会儿再打招呼，两句不挤在一起
+    if (this.#t - this.#lastLineAt < HELLO_AFTER_LINE_SEC) return false;
+    return loco.y - this.#heightPx * (loco.scale ?? 1) >= (snap.viewport.top ?? 0);
+  }
+
+  #helloLine(): string {
+    return this.#reunionPending ? 'line.hello.again' : 'line.hello.first';
+  }
+
+  /** 脚下这块台面上最近的、头顶放得下招呼的地方；太远、被同伴挡着、压根没有的返回 null */
+  #clearSpot(ctx: IntentContext): { readonly offsetRatio: number; readonly speed: 'walk' | 'run' } | null {
+    const { loco, snapshot: snap, peers } = ctx;
+    const seg = ctx.anchor()?.walkableSegments[0];
+    if (!seg || loco.x < seg[0] - 1 || loco.x > seg[1] + 1) return null;
+    const inset = this.#heightPx * 0.5 * (loco.scale ?? 1);
+    const lo = Math.max(seg[0], 0) + inset;
+    const hi = Math.min(seg[1], snap.viewport.width) - inset;
+    const blocked = (x: number): boolean => peers.some((p) => p.anchorPlatformId === loco.anchorPlatformId && p.x > Math.min(x, loco.x) - inset * 2 && p.x < Math.max(x, loco.x) + inset * 2);
+    for (let d = SEEK_STEP_PX; d <= SEEK_ROOM_PX; d += SEEK_STEP_PX) {
+      for (const x of [loco.x - d, loco.x + d]) {
+        if (x < lo || x > hi || blocked(x)) continue;
+        if ([x - SEEK_SLACK_PX, x, x + SEEK_SLACK_PX].every((at) => this.#roomToSpeak?.(this.#helloLine(), at) !== false)) return { offsetRatio: (x - seg[0]) / (seg[1] - seg[0]), speed: d > SEEK_RUN_PX ? 'run' : 'walk' };
+      }
+    }
+    return null;
+  }
+
   // ───────────── P3：习惯链与 Utility AI ─────────────
 
   #p3(dt: number, ctx: IntentContext): { decision: BrainDecision; say?: string | undefined } | null {
     if (this.#asleep) {
       if (this.#sleptEnough(ctx)) {
         this.#wokeUp();
-        return { decision: { type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.6 }, say: 'line.wake' };
+        return { decision: { type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: this.#wakeSec }, say: 'line.wake' };
       }
       return null;
     }
 
+    // 正被摸着：别的都先放一放
+    if (this.#petting > 0) return null;
+
     const now = this.#instant(ctx);
     if (now) return { decision: now };
+    // 刚落地、还没站稳：先把这一摔反应过来，不抢着坐下看书
+    if (this.#landing !== null) return null;
 
     const cur = this.#current;
     let done = true;
@@ -672,9 +893,18 @@ export class LifeMind implements MindAdapter {
         if (beat) return { decision: beat };
       }
       if (done) this.#current = null;
+      // 刚对访客作出反应：站着缓一缓，不一眨眼就若无其事地忙别的去
+      if (done && REACTION_IDS.has(cur.id)) {
+        this.#tick = Math.max(this.#tick, this.#afterReaction());
+        return null;
+      }
+      // 招呼打到一半、正回应着人：做完再想下一件事
+      if (!done && REACTION_IDS.has(cur.id)) return null;
     }
 
     this.#tick -= dt;
+    // 还没打招呼：先不自己找事做，不然刚要开口就走开了。等不到合适的时候也不一直干站着
+    if (this.#tick <= 0 && (this.#firstMeet || this.#reunionPending) && this.#t < GREET_FIRST_SEC) return null;
     if (this.#tick > EVADE_WITHIN_SEC && cur?.id !== 'evadeAvoidZone' && (this.#evade?.score(ctx) ?? 0) > 0) this.#tick = EVADE_WITHIN_SEC;
     if (this.#tick > 0 && !done) return null;
     if (this.#tick > 0 && done && cur === null) return null;
@@ -698,7 +928,7 @@ export class LifeMind implements MindAdapter {
   #wokeUp(): void {
     this.#asleep = false;
     this.#current = null;
-    this.#tick = 2;
+    this.#tick = this.#wakeSec + this.#afterReaction();
     this.#wakeProtect = OWN_AWAKE_SEC;
   }
 
@@ -713,7 +943,7 @@ export class LifeMind implements MindAdapter {
     this.#wokeUp();
     this.#followLag = this.#random() * FOLLOW_SPREAD_SEC;
     // 没人看见它醒：回来伸个懒腰就好，不为这个说一句
-    this.#push({ id: 'wake', decision: { type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.6 }, landed: true });
+    this.#push({ id: 'wake', decision: { type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: this.#wakeSec }, landed: true });
     return { type: 'pose', pose: 'idle', expression: 'neutral', gaze: null, durationSec: 1 };
   }
 
@@ -752,7 +982,7 @@ export class LifeMind implements MindAdapter {
       const beat = run.chain.beats[run.index];
       const d = beat?.decide(ctx, run) ?? null;
       if (beat && d) {
-        this.#current = { id: `routine:${run.chain.id}`, decision: d, t: 0, hold: beat.holdSec(ctx), routine: run };
+        this.#current = { id: `routine:${run.chain.id}`, decision: d, t: 0, hold: beat.holdSec(ctx, run), routine: run };
         return d;
       }
     }
@@ -852,6 +1082,7 @@ export class LifeMind implements MindAdapter {
       // 被访客拎着的不算：那是访客在玩
       const acting = p.performing === true || waving(p) || p.stance === 'airborne' || p.stance === 'climbing';
       const moved = was !== undefined && Math.abs(was.x - p.x) + Math.abs(was.y - p.y) > PEER_MOVED_PX;
+      if (waving(p)) this.#peerWavedAt = this.#t;
       if (p.stance === 'dragged' || (!acting && !moved)) continue;
       this.#hush = PEER_HUSH_SEC;
       // 只是跟着页面滚的，不算它在忙：访客滚完要等的回应（换页、受惊）等不了那么久
@@ -951,6 +1182,16 @@ export class LifeMind implements MindAdapter {
     if (this.#pending.length < 4) this.#pending.push(p);
   }
 
+  /** 来了新的动静：上一个反应还没做的下半截不做了 */
+  #dropNext(): void {
+    this.#pending = this.#pending.filter((p) => p.next !== true);
+  }
+
+  #afterReaction(): number {
+    const [min, max] = AFTER_REACTION_SEC;
+    return min + this.#random() * (max - min);
+  }
+
   #react(expr: string, sec: number): void {
     this.#reaction = { expr, t: sec };
   }
@@ -961,7 +1202,7 @@ export class LifeMind implements MindAdapter {
     this.#current = null;
     // 叫醒了就醒一阵子：夜里碰它一下，不睁眼伸个懒腰又当场倒下
     this.#wakeProtect = Math.max(this.#wakeProtect, WAKE_PROTECT_SEC);
-    this.#push({ id: 'wake', decision: { type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: 1.4 }, say: line ?? undefined });
+    this.#push({ id: 'wake', decision: { type: 'pose', pose: 'stretch', expression: 'sleepy', gaze: null, durationSec: this.#wakeSec }, say: line ?? undefined });
   }
 
   #expression(): string {
@@ -971,8 +1212,9 @@ export class LifeMind implements MindAdapter {
     if (this.#reaction) return this.#reaction.expr;
     if (this.#asleep) return 'sleepy';
     if (s.annoyance > 45) return this.#p.shy > 0.6 ? 'shy' : 'annoyed';
-    if (s.warmth > 45) return 'love';
-    if (s.arousal > 45) return 'surprised';
+    // 吃惊、陶醉是一下子的事（见 #react），过后留在脸上的是好奇、是高兴：不然一直张着嘴、闭着眼站在那儿
+    if (s.warmth > 45) return 'happy';
+    if (s.arousal > 45) return 'curious';
     if (d.energy < 30) return 'sleepy';
     if (this.#typing && this.#p.studious >= 0.7) return 'focused';
     if (d.mood > 78) return 'happy';
@@ -987,6 +1229,11 @@ const waving = (p: PetPeerInfo): boolean => p.action === 'wave' || p.action === 
 /** 同伴一帧里挪了这么多算在走（页面滚动带着它走的也算，那时大家都别动） */
 const PEER_MOVED_PX = 0.2;
 const ACTIVITY_KINDS: ReadonlyArray<ActivityKind> = ['rest', 'move', 'skill', 'social'];
+/** 对访客的反应：做完站着缓一缓，不马上去忙自己的 */
+const REACTION_IDS: ReadonlySet<string> = new Set(['tapLook', 'pokedAnnoyed', 'sulk', 'petted', 'dizzy', 'tidy', 'bumped', 'lookUp', 'putDown', 'wake', 'hello', 'reunion']);
+/** 坐着、趴着的样子：摸它不用站起来 */
+const SEATED_POSES: ReadonlySet<string> = new Set(['sit', 'read', 'lie']);
+const seated = (cur: Current | null): boolean => cur?.decision.type === 'pose' && SEATED_POSES.has(cur.decision.pose);
 /** 算作“社交”的决策：问候同伴、初次见面、重逢 */
 const SOCIAL_IDS: ReadonlySet<string> = new Set(['greetPeer', 'hello', 'reunion', 'hostCue']);
 

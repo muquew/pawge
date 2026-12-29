@@ -229,7 +229,7 @@ export class PixelPuppet extends PuppetBase {
       const keep = this.#moodOnly && c.mood === false;
       const fixed = this.#fixed[i + 1];
       if (fixed) {
-        out[i + 1] = toCss('camo' in c && c.camo === true && !keep ? this.palette.camo(fixed, goal) : fixed);
+        out[i + 1] = toCss('camo' in c && c.camo === true && !keep ? this.palette.camo(fixed, goal) : 'apart' in c && c.apart === true && !keep ? this.palette.apart(fixed, goal) : fixed);
         continue;
       }
       if (!('token' in c)) continue;
@@ -263,8 +263,8 @@ export class PixelPuppet extends PuppetBase {
     return { left: (f.minX - a.x) * gx, top: (f.minY - a.y + hop) * gy, right: (f.maxX + 1 - a.x) * gx, bottom: Math.max(0, (f.maxY + 1 - a.y + hop) * gy) };
   }
 
-  getPoseFrame(): { readonly pose: string; readonly frame: number } | null {
-    return this.#clip ? { pose: this.#poseName, frame: this.#clipFrame } : null;
+  getPoseFrame(): { readonly pose: string; readonly frame: number; readonly mirror: 1 | -1 } | null {
+    return this.#clip ? { pose: this.#poseName, frame: this.#clipFrame, mirror: this.mirror < 0 ? -1 : 1 } : null;
   }
 
   protected override headLocal(): { readonly x: number; readonly y: number } {

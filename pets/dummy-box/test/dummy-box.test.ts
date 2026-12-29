@@ -115,29 +115,36 @@ describe('dummy-box 行为', () => {
   });
 
   it('拎起、拖动、抛出：跟手并最终落地', async () => {
-    const pet = createDummyBox();
-    const fw = createFakeWorld();
-    await pet.mount(fw.world);
-    drivePet(pet, fw, { fps: 60, seconds: 3 });
-    const b = pet.getBounds();
-    if (!b) throw new Error('无包围盒');
-    const cx = b.x + b.width / 2;
-    const cy = b.y + b.height / 2;
-    pet.onInteraction({ type: 'grabStart', x: cx, y: cy }, fw.world);
-    drivePet(pet, fw, { fps: 60, seconds: 0.1 });
-    expect(fw.states.at(-1)?.stance).toBe('dragged');
-    pet.onInteraction({ type: 'dragMove', x: cx + 200, y: cy - 200, dx: 200, dy: -200 }, fw.world);
-    drivePet(pet, fw, { fps: 60, seconds: 0.1 });
-    expect(Math.abs((fw.states.at(-1)?.x ?? 0) - (cx + 200))).toBeLessThan(20);
-    pet.onInteraction({ type: 'throwRelease', x: cx + 200, y: cy - 200, vx: 1600, vy: -300 }, fw.world);
-    drivePet(pet, fw, { fps: 60, seconds: 0.05 });
-    expect(fw.states.at(-1)?.stance).toBe('airborne');
-    expect(fw.bubbles.some((x) => x !== 'hide' && x.key === 'line.thrown.dizzy')).toBe(true);
-    // 大脑在落地后随时可能再起跳，所以断言“抛出后曾经落地”，而不是看最后一帧
-    const from = fw.states.length;
-    drivePet(pet, fw, { fps: 60, seconds: 8 });
-    expect(fw.states.slice(from).some((s) => s.stance === 'grounded' || s.stance === 'climbing')).toBe(true);
-    pet.unmount();
+    // 随机数定死：偶尔它正好走到窗口右边，一拎就出了窗口
+    await withSeededRandom(2, async () => {
+      const pet = createDummyBox();
+      const fw = createFakeWorld();
+      await pet.mount(fw.world);
+      drivePet(pet, fw, { fps: 60, seconds: 3 });
+      const b = pet.getBounds();
+      if (!b) throw new Error('无包围盒');
+      const cx = b.x + b.width / 2;
+      const cy = b.y + b.height / 2;
+      pet.onInteraction({ type: 'grabStart', x: cx, y: cy }, fw.world);
+      drivePet(pet, fw, { fps: 60, seconds: 0.1 });
+      expect(fw.states.at(-1)?.stance).toBe('dragged');
+      pet.onInteraction({ type: 'dragMove', x: cx + 200, y: cy - 200, dx: 200, dy: -200 }, fw.world);
+      drivePet(pet, fw, { fps: 60, seconds: 0.1 });
+      expect(Math.abs((fw.states.at(-1)?.x ?? 0) - (cx + 200))).toBeLessThan(20);
+      pet.onInteraction({ type: 'throwRelease', x: cx + 200, y: cy - 200, vx: 1600, vy: -300 }, fw.world);
+      drivePet(pet, fw, { fps: 60, seconds: 0.05 });
+      expect(fw.states.at(-1)?.stance).toBe('airborne');
+      // 一路翻着跟头，落了地才说晕
+      expect(fw.states.at(-1)?.action).toBe('thrown');
+      const saidDizzy = (): boolean => fw.bubbles.some((x) => x !== 'hide' && x.key === 'line.thrown.dizzy');
+      expect(saidDizzy()).toBe(false);
+      // 大脑在落地后随时可能再起跳，所以断言“抛出后曾经落地”，而不是看最后一帧
+      const from = fw.states.length;
+      drivePet(pet, fw, { fps: 60, seconds: 8 });
+      expect(fw.states.slice(from).some((s) => s.stance === 'grounded' || s.stance === 'climbing')).toBe(true);
+      expect(saidDizzy()).toBe(true);
+      pet.unmount();
+    });
   });
 
   it('记忆经 onFlush 落盘，重新挂载后恢复', async () => {

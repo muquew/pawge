@@ -24,10 +24,10 @@ const font = async (/** @type {string} */ rel) => (await readFile(join(REPO, rel
 const SANS_ZH = process.env['PAWGE_FILM_SANS_ZH'];
 const FONTS = `@font-face{font-family:"Bricolage Grotesque";font-weight:400 800;src:url(data:font/woff2;base64,${await font('apps/site/public/fonts/bricolage-latin.woff2')}) format("woff2")}
 @font-face{font-family:"Smiley Sans";font-weight:400;src:url(data:font/woff2;base64,${await font('apps/site/fonts/SmileySans-Oblique.src.woff2')}) format("woff2")}`;
-/** Studio 截图：入场后第几秒点播荧光笔、吐舌；变色龙进入“拽”这个动作后第几帧拍（这时按钮刚被拽歪） */
+/** Studio 截图：入场后第几秒点播荧光笔、吐舌；变色龙“拽”这个动作累计到第几帧拍（一下比一下使劲，到这时按钮已经被拽歪） */
 const STUDIO_HIGHLIGHT_SEC = 9;
 const STUDIO_TONGUE_SEC = 14;
-const STUDIO_PULL_FRAMES = 2;
+const STUDIO_PULL_FRAMES = 50;
 
 /** 与官网同一套令牌（apps/site/src/styles/site.css） */
 const THEMES = {

@@ -5,7 +5,7 @@
  * itself into a paper plane to cross the page.
  */
 import type { LocomotionSnapshot, MindAdapter, PageSnapshot, Rect2D } from '@pawge/contracts';
-import { BUILTIN_ROUTINES, createLifeMind, skillHabitIntent, triggeredSkillIntent, type IntentContext, type RoutineChain } from '@pawge/kit-brain';
+import { BUILTIN_ROUTINES, createLifeMind, poseBeat, skillHabitIntent, triggeredSkillIntent, type IntentContext, type RoutineChain } from '@pawge/kit-brain';
 import { BOOKMARK_CHARACTER, BOOKMARK_INTERESTS, BOOKMARK_PAINT_BOX, BOOKMARK_PERSONALITY } from './character.js';
 import { BOOKMARK_REACTIONS } from './skills.js';
 
@@ -53,6 +53,13 @@ function bedFor(ctx: IntentContext): Platform | null {
   return best;
 }
 
+/** How long these are drawn (art/poses.ts): cut short, a yawn never gets to its yawn */
+const YAWN_SEC = 3.2;
+const TIDY_SEC = 2.4;
+const WAKE_SEC = 3;
+/** Its own moves that are drawn once through, and how long that takes (ModularPetConfig.poseSec) */
+export const BOOKMARK_POSE_SEC: Readonly<Record<string, number>> = { 'x-wake': WAKE_SEC, 'x-yawn': YAWN_SEC, 'x-adjustClip': TIDY_SEC };
+
 /** Bedtime: yawn → walk to the nearest card → slip in and sleep. Scored like the built-in sleep intent. */
 const BEDTIME: RoutineChain = {
   id: 'bedtime',
@@ -65,7 +72,7 @@ const BEDTIME: RoutineChain = {
     return Math.min(1.1, night * 0.75 + tired * 0.8) * (ctx.typing ? 0.5 : 1);
   },
   beats: [
-    { id: 'yawn', decide: () => ({ type: 'pose', pose: 'x-yawn', expression: 'sleepy', gaze: null, durationSec: 1.9 }), holdSec: () => 2 },
+    { id: 'yawn', decide: () => ({ type: 'pose', pose: 'x-yawn', expression: 'sleepy', gaze: null, durationSec: YAWN_SEC + 0.4 }), holdSec: () => YAWN_SEC },
     {
       id: 'findCard',
       decide: (ctx) => {
@@ -93,8 +100,8 @@ const READING: RoutineChain = {
       },
       holdSec: () => 25,
     },
-    { id: 'read', decide: (ctx) => ({ type: 'pose', pose: 'read', expression: 'focused', gaze: null, durationSec: 10 + ctx.random() * 6 }), holdSec: () => 14 },
-    { id: 'tidy', decide: () => ({ type: 'pose', pose: 'x-adjustClip', expression: 'happy', gaze: null, durationSec: 1.6 }), holdSec: () => 1.8 },
+    poseBeat('read', 'read', 'focused', 10, 16),
+    { id: 'tidy', decide: () => ({ type: 'pose', pose: 'x-adjustClip', expression: 'focused', gaze: null, durationSec: TIDY_SEC + 0.3 }), holdSec: () => TIDY_SEC },
   ],
 };
 
@@ -105,6 +112,7 @@ export function createBookmarkMind(): MindAdapter {
     heightPx: BOOKMARK_CHARACTER.heightPx,
     paintBox: BOOKMARK_PAINT_BOX,
     interests: BOOKMARK_INTERESTS,
+    gestures: { poked: { pose: 'x-poked', sec: 1.5 }, tidy: { pose: 'x-adjustClip', sec: TIDY_SEC }, wakeSec: WAKE_SEC },
     // sleeping goes through the bedtime routine (find a card first); skills are reactions, not random acts
     disableIntents: ['performSignatureSkill', 'sleep'],
     builtinRoutines: false,

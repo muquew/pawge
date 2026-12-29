@@ -692,7 +692,7 @@ export class SkillRunner {
     this.#say(world, key, 1800, def);
   }
 
-  /** 用户打断了正在进行的技能（拎起、点别的）：说一句“好好，不碰了” */
+  /** 用户打断了正在进行的技能（拎起、点别的）：说一句“还没弄完呢” */
   sayInterrupted(world: PetWorld): void {
     this.#say(world, 'kit.skill.interrupted', 1600);
   }
@@ -704,7 +704,8 @@ export class SkillRunner {
   #say(world: PetWorld, kitKey: string, durationMs: number, def?: SkillDefinition): void {
     const own = kitKey.startsWith('kit.skill.') ? `line.skill.${kitKey.slice('kit.skill.'.length)}` : null;
     const verb = def ? [`verb.${def.meta.id}`, `verb.${def.verbs[0]}`].find((k) => this.#hasLine(k)) : undefined;
-    const key = own !== null && this.#hasLine(own) && (def === undefined || verb !== undefined) ? own : kitKey;
+    // only the line that names what it was to do needs the verb
+    const key = own !== null && this.#hasLine(own) && (kitKey !== 'kit.skill.noTarget' || def === undefined || verb !== undefined) ? own : kitKey;
     this.#show(world, key, durationMs, verb === undefined ? undefined : { verb: world.i18n.t(verb) });
   }
 

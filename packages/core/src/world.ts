@@ -10,12 +10,13 @@ export interface WorldHost {
   prefs(): PetWorld['prefs'];
   menuOpened(): boolean;
   now(): number;
+  wallNow(): number;
   localHour(): number;
   snapshot(): PageSnapshot;
   peersOf(slot: Slot): ReadonlyArray<PetPeerInfo>;
   locale(): string;
-  /** optional：宠物自己的话，放哪儿都压着正文时可以不显示（见 BubbleRenderPayload.optional） */
-  showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number, optional?: boolean, prompted?: boolean, counts?: boolean): void;
+  /** optional：宠物自己的话，放哪儿都压着正文时可以不显示（见 BubbleRenderPayload.optional）；key：说的是词典里哪一句 */
+  showBubble(slot: Slot, x: number, y: number, text: string, icon: string | undefined, durationMs: number, optional?: boolean, prompted?: boolean, counts?: boolean, key?: string): void;
   hideBubble(slot: Slot): void;
   requestFrameRate(slot: Slot, tier: FrameTier): void;
   emitState(slot: Slot, patch: EmitStatePatch): void;
@@ -57,7 +58,7 @@ export function createWorld(host: WorldHost, slot: Slot, meta: PetMeta): PetWorl
     get viewport() {
       return host.viewport();
     },
-    clock: { now: () => host.now(), localHour: () => host.localHour() },
+    clock: { now: () => host.now(), localHour: () => host.localHour(), wallNow: () => host.wallNow() },
     get prefs() {
       return host.prefs();
     },
@@ -77,7 +78,7 @@ export function createWorld(host: WorldHost, slot: Slot, meta: PetMeta): PetWorl
         if (!current()) return;
         const text = opts.key !== undefined ? line(opts.key, opts.params) : opts.text ?? '';
         if (text === '' && opts.icon === undefined) return;
-        host.showBubble(slot, anchorX, anchorY, text, opts.icon, opts.durationMs ?? DEFAULT_BUBBLE_MS, opts.optional === true, opts.asked === true, opts.asked !== true);
+        host.showBubble(slot, anchorX, anchorY, text, opts.icon, opts.durationMs ?? DEFAULT_BUBBLE_MS, opts.optional === true, opts.asked === true, opts.asked !== true, opts.key);
       },
       hide() {
         if (current()) host.hideBubble(slot);

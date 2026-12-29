@@ -121,6 +121,31 @@ describe('MotionLocomotion：滑翔（glideTo）', () => {
     }
   });
 
+  it('glideFacing：先说好起飞朝哪一边，和真飞起来的一样；朝前那边排得开就不掉头往后飞', () => {
+    const snap = createSnapshot({ platforms: [ground, a, b, c, platform('corner', { x: 1080, y: 500, width: 180, height: 40 })], walls: [] });
+    const vp = viewportFor(snap);
+    for (const [from, to, want] of [['a', 'c', 1], ['c', 'a', -1], ['corner', 'c', null]] as const) {
+      const l = make();
+      standOn(l, snap, from);
+      const said = l.glideFacing(id(to), { airSec: 6 });
+      expect(l.getState().stance, from).toBe('grounded');
+      expect(said, from).not.toBeNull();
+      if (want !== null) expect(said, from).toBe(want);
+      expect(l.glideTo(id(to), { airSec: 6 })).toBe(true);
+      runUntil(l, snap, vp, () => false, { maxSec: 0.3 });
+      expect(l.getState().facing, from).toBe(said);
+      expect(Math.sign(l.getState().vx), from).toBe(said);
+      // 已经瞄好了哪一边，就朝哪一边飞
+      for (const facing of [-1, 1] as const) {
+        const m = make();
+        standOn(m, snap, 'b');
+        expect(m.glideFacing(id('a'), { airSec: 6, facing })).toBe(facing);
+      }
+      // 在半空里问：飞不了
+      expect(l.glideFacing(id(to), { airSec: 6 })).toBeNull();
+    }
+  });
+
   it('手机那么窄的窗口里也兜得开：同一张卡片从一头飞到另一头', () => {
     const vw = 390;
     const card = platform('card', { x: 16, y: 520, width: 358, height: 120 });
@@ -349,6 +374,26 @@ describe('MotionLocomotion：倒挂在卡片下沿（hangUnder）', () => {
     expect(back.ok).toBe(true);
     expect(back.stances.has('airborne')).toBe(false);
     expect(back.state.y).toBeCloseTo(260, 3);
+  });
+
+  it('hangDropRatio：身子整个再往下垂一截（尾巴的弯钩落到下沿上），上下的路照旧接得上', () => {
+    const snap = createSnapshot({ platforms: [ground, card], walls: [] });
+    const vp = viewportFor(snap);
+    const l = createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { hangDropRatio: 0.25 } });
+    standOn(l, snap, 'card');
+    expect(l.hangUnder(id('card'), 560)).toBe(true);
+    let last = l.getState().y;
+    const smooth = (s: LocomotionSnapshot): void => {
+      expect(Math.abs(s.y - last)).toBeLessThan(12);
+      last = s.y;
+    };
+    const down = runUntil(l, snap, vp, (s) => (smooth(s), !s.inTransit), { maxSec: 10 });
+    expect(down.ok).toBe(true);
+    expect(down.state.y).toBeCloseTo(400 + 72 * 1.25, 0);
+    expect(l.navigateToPlatform(id('card'), { anchorRatio: 0.5 })).toBe(true);
+    const up = runUntil(l, snap, vp, (s) => (smooth(s), s.stance === 'grounded' && !s.inTransit), { maxSec: 15 });
+    expect(up.ok).toBe(true);
+    expect(up.state.y).toBeCloseTo(300, 3);
   });
 
   it('沿侧边往下爬的途中页面滚动：跟着卡片一起走，不留在屏幕原处一直往下滑', () => {

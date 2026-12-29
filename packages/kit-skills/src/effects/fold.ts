@@ -146,6 +146,7 @@ export class PaperCornerFolder {
         const letGo = typeof o.pull === 'function' && t >= FOLD_IN_SEC && live <= 0;
         if (timedOut || letGo || t >= FOLD_IN_SEC + 6) {
           releaseAt = t;
+          fx.sound(resp.sound, 0.3);
           peak = Math.max(f, maxF(r) * 0.15);
         }
       } else {

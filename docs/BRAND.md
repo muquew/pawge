@@ -76,7 +76,7 @@
 
 | 文件 | 尺寸 | 由谁生成 |
 |---|---|---|
-| `apps/studio/dist/film/pawge-film-{en,zh}.mp4` | 1920×1080，30 fps，约 40 秒 | `render-film.mjs [en\|zh]`：宣传短片，见下 |
+| `apps/studio/dist/film/pawge-film-{en,zh}.mp4` | 1920×1080，30 fps，约 47 秒 | `render-film.mjs [en\|zh]`：宣传短片，见下 |
 | `.github/assets/film-{en,zh}.webp` | 800×450，15 fps | 同上，README 里的循环动图 |
 | `.github/assets/still-{en,zh}-{tongue,stamp}.webp` | 6:5，2 倍像素 | 同上，短片布景里按 2 倍像素直接截 PNG 再存成无损 WebP（像素画不能有压缩噪点）；每张框住一整栏（左栏：眉题到引文；右栏：两张卡片），不切字 |
 | `.github/assets/banner{,-zh}-{light,dark}.png` | 2560×1280 | `render-promo.mjs`：README 头图，专门排的一张：左边字标、标语、一句话，右边一扇浏览器窗口，里面两张卡片按短片布景的样式排出来，变色龙（原生像素画 3 倍整数放大、`image-rendering: pixelated`）站在黄色卡片上朝“收藏”按钮吐舌，书签精灵站在窗口顶边上；中文正文设 `PAWGE_FILM_SANS_ZH` 用 Noto Sans SC 顶替苹方 |

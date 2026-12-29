@@ -49,7 +49,8 @@ export const CHAMELEON_PIXEL_PALETTE: ReadonlyArray<PixelColor> = [
   { color: '#fbcdd6', camo: true, mood: false },
   { color: '#ba3faf', camo: true, mood: false },
   { color: '#7a2996', camo: true, mood: false },
-  { color: '#ffffff' },
+  // the whites of the eyes: they keep their colour, but on a white card they are toned down, or they'd be gone
+  { color: '#ffffff', apart: true },
 ];
 
 /**
@@ -200,6 +201,23 @@ function tidy(g: Grid): Grid {
       for (let dy = -1; dy <= 1 && lone; dy++) for (let dx = -1; dx <= 1; dx++) if (g.at(x + dx, y + dy) > OUTLINE) lone = false;
       if (lone) out.put(x, y, 0);
     }
+  return out;
+}
+
+/** Ink in every enclosed see-through hole from row y0 down (a slit between two legs that opens and shuts as the frame leans). */
+function plug(g: Grid, y0: number): Grid {
+  const out = g.clone();
+  const outside = new Uint8Array(FRAME_W * FRAME_H);
+  const stack: Array<readonly [number, number]> = [];
+  const visit = (x: number, y: number): void => {
+    if (x < 0 || y < 0 || x >= FRAME_W || y >= FRAME_H || outside[y * FRAME_W + x] === 1 || g.at(x, y) !== 0) return;
+    outside[y * FRAME_W + x] = 1;
+    stack.push([x, y]);
+  };
+  for (let x = 0; x < FRAME_W; x++) [0, FRAME_H - 1].forEach((y) => visit(x, y));
+  for (let y = 0; y < FRAME_H; y++) [0, FRAME_W - 1].forEach((x) => visit(x, y));
+  for (let p = stack.pop(); p; p = stack.pop()) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) visit(p[0] + dx, p[1] + dy);
+  for (let y = y0; y < FRAME_H; y++) for (let x = 0; x < FRAME_W; x++) if (g.at(x, y) === 0 && outside[y * FRAME_W + x] !== 1) out.put(x, y, OUTLINE);
   return out;
 }
 
@@ -429,8 +447,33 @@ function cheering(n: 3 | 4, lift: number): Grid {
  * looking up), so the upright eye overlays stay off. It swings a pixel each way. Picked up: held by the tail tip and
  * dangling upside down, mouth open, the round eye wide with a pupil, all four legs paddling in turn.
  */
-const hanging = (): Array<() => Built> => range(4).map((n) => f(() => PW(`tailHang${String(n)}`), false));
+/** The curl of the hanging tail takes these rows at the top of the frame: the hole in it stays open */
+const HOOK_ROWS = 7;
+const hanging = (): Array<() => Built> => range(4).map((n) => f(() => plug(PW(`tailHang${String(n)}`), HOOK_ROWS), false));
 const kicking = (): Array<() => Built> => range(4).map((n) => f(() => PW(`picked${String(n)}`), false));
+
+/** How far it leans back in each frame of the pull (columns per row), 0 with the tongue slack */
+export const PULL_LEAN: ReadonlyArray<number> = [0, 0.18, 0.34, 0.27, 0.37, 0.18];
+
+const PULL_MS: ReadonlyArray<number> = [150, 110, 200, 110, 200, 130];
+/** One heave, start to finish (seconds) */
+export const PULL_SEC: number = PULL_MS.reduce((a, b) => a + b, 0) / 1000;
+
+/** Heaving back on the tongue: the whole body slants away from it, feet planted, and the mouth goes with it. */
+const tugging = (k: number): (() => Built) => {
+  const row = 23 + OY;
+  return tongueCut(() => tidy(seal(lean(TG(9), -k))), 41 + OX + Math.round((ANCHOR.y - 2 - row) * -k), row);
+};
+
+/** One swing by the tail, there and back: the slant of each frame */
+const SWING: ReadonlyArray<number> = [0, 0.07, 0.12, 0.14, 0.12, 0.07, 0, -0.07, -0.12, -0.14, -0.12, -0.07];
+const SWING_MS = 170;
+/** Out, back, out the other way and back (seconds) */
+export const SWING_SEC: number = (SWING.length * SWING_MS) / 1000;
+const swinging = (k: number, i: number): (() => Built) => f(() => {
+  const g = PW(`tailHang${String(Math.floor(i / 3))}`);
+  return plug(tidy(seal(lean(g, k, g.bbox().y0 + 3))), HOOK_ROWS);
+}, false);
 
 /** Sitting: legs folded under, breathing by a pixel. */
 const sitting = (n: number, down: number): (() => Built) => f(() => shift(fold(I(n), 2), 0, down));
@@ -479,7 +522,8 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   climb: { frames: range(4).map((n) => f(() => PW(`climb${String(n)}`), false)), ms: 85, gait: true, markers: { footDown: [0, 2] }, eyes: 'hidden' },
   // A chameleon hangs by its tail: upside down, the tail run up to a curl over the ledge, swaying
   hang: { frames: hanging(), ms: [360, 300, 360, 300], eyes: 'hidden' },
-  sit: { frames: [sitting(0, 0), sitting(4, 0), sitting(8, 0), sitting(4, 0)], ms: 320 },
+  // Sits at the pace it stands at: the same thirteen-frame breath, not a pant
+  sit: { frames: range(13).map((n) => sitting(n, 0)), ms: 190 },
   // Lying down awake: PA2's squash frame pressed flat (legs folded away)
   lie: { frames: [f(() => fold(RN(5), 2)), f(() => fold(RN(5), 3))], ms: 900 },
   // Asleep: flat on its belly, eyes shut, a nose bubble that grows on the in-breath
@@ -487,11 +531,12 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   // Picked up by the tail: dangles upside down, mouth open and eye wide, all four legs paddling
   dragged: { frames: kicking(), ms: 110, eyes: 'hidden', mouth: 'baked' },
   thrown: { frames: [f(() => HT(2), false), f(() => HT(3), false)], ms: 100, eyes: 'hidden' },
-  dizzy: { frames: [f(() => HT(3), false), f(() => shift(HT(3), 1, 0), false), f(() => HT(4), false), f(() => shift(HT(3), -1, 0), false)], ms: 150, eyes: 'hidden' },
+  // Dizzy: on wobbly legs, its head going round; the eyes are drawn over it (crossed), so it isn't taken for asleep
+  dizzy: { frames: [0, 1, 0, -1].map((side) => f(() => tidy(seal(lean(fold(I(0), side === 0 ? 1 : 2), side * 0.2, ANCHOR.y - 2, 3))))), ms: [170, 260, 170, 260] },
   peek: { frames: [f(() => fold(I(0), 2)), f(() => fold(I(1), 2))], ms: 500 },
   coverEyes: { frames: [f(() => fold(HT(4), 1), false), f(() => fold(HT(4), 2), false)], ms: 600, eyes: 'hidden' },
   turnAway: { frames: [f(() => mirror(fold(HT(3), 1)), false), f(() => mirror(fold(HT(3), 2)), false)], ms: 600, eyes: 'hidden' },
-  interrupted: { frames: [f(() => HT(2), false), f(() => HT(3), false), f(() => I(0))], ms: [90, 120, 160], loop: false, eyes: 'hidden' },
+  interrupted: { frames: [f(() => HT(2), false), f(() => HT(3), false), f(() => I(0))], ms: [90, 120, 160], loop: false },
   // —— action poses ——
   // Wave: the arms are tucked under the head, so it says hello the way it cheers, with a little hop
   wave: { frames: [f(() => I(0)), f(() => shift(stretch(I(1), 1), 0, -1)), f(() => shift(stretch(I(2), 1), 0, -2)), f(() => shift(stretch(I(3), 1), 0, -1))], ms: 120 },
@@ -499,19 +544,20 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   cheer: { frames: [f(() => fold(TG(3), 1), false), f(() => cheering(3, 3), false), f(() => cheering(4, 4), false), f(() => cheering(3, 2), false)], ms: 120, eyes: 'hidden', mouth: 'baked' },
   stretch: { frames: [f(() => HT(4), false), f(() => stretch(HT(4), 1), false), f(() => stretch(HT(4), 2), false), f(() => stretch(HT(4), 2), false)], ms: [160, 160, 260, 400], eyes: 'hidden' },
   look: { frames: range(13).map((n) => f(() => I(n))), ms: 120 },
-  read: { frames: [sitting(0, 0), sitting(6, 0)], ms: 600 },
+  read: { frames: range(13).map((n) => sitting(n, 0)), ms: 230 },
   shrug: { frames: [f(() => I(0)), f(() => stretch(I(4), 1)), f(() => stretch(I(8), 1))], ms: [120, 260, 260], loop: false },
   windup: { frames: [f(() => TG(1), false), f(() => TG(2), false)], ms: [140, 400], loop: false, eyes: 'hidden' },
   // Stomp: knee up, head thrown back, then the squash frame as the foot slams down
-  stomp: { frames: [f(() => lean(PW('stomp0'), -0.05), false), f(() => lean(PW('stomp1'), -0.1), false), f(() => PW('stomp2'), false), f(() => I(0))], ms: [110, 170, 90, 200], loop: false, markers: { footDown: 2 }, eyes: 'hidden' },
+  stomp: { frames: [f(() => lean(PW('stomp0'), -0.05), false), f(() => lean(PW('stomp1'), -0.1), false), f(() => PW('stomp2'), false), f(() => I(0))], ms: [110, 170, 90, 200], loop: false, markers: { footDown: 2 } },
   press: { frames: [f(() => stretch(I(0), 1)), f(() => fold(I(0), 2)), f(() => fold(I(0), 1))], ms: [100, 120, 160], loop: false, markers: { handHit: 1 } },
   push: { frames: [f(() => TG(3), false), f(() => TG(4), false), f(() => TG(5), false)], ms: [120, 200, 200], loop: false, markers: { handHit: 1 }, eyes: 'hidden' },
-  pull: { frames: [tongueCut(() => TG(9), 41 + OX, 23 + OY), tongueCut(() => shift(TG(9), -1, 0), 40 + OX, 23 + OY)], ms: 140, markers: { grabClose: 0 }, eyes: 'hidden', mouth: 'baked' },
+  // Pull: heaves back on its heels with the tongue out taut, strains there, and gives way for the next go (PULL_LEAN)
+  pull: { frames: PULL_LEAN.map((k) => tugging(k)), ms: PULL_MS, markers: { grabClose: 0 }, eyes: 'hidden', mouth: 'baked' },
   grab: { frames: [f(() => TG(3), false), f(() => TG(4), false), f(() => TG(5), false), f(() => TG(5), false)], ms: [100, 120, 160, 300], loop: false, markers: { grabClose: 2 }, eyes: 'hidden', mouth: 'baked' },
   carry: { frames: range(8).map((n) => f(() => RN(n))), ms: 85, gait: true, markers: { footDown: [1, 5] } },
-  toss: { frames: [f(() => TG(5), false), f(() => TG(4), false), f(() => TG(3), false), f(() => I(0))], ms: [120, 90, 120, 220], loop: false, markers: { release: 2 }, eyes: 'hidden', mouth: 'baked' },
-  catch: { frames: [f(() => TG(4), false), f(() => TG(5), false), f(() => TG(5), false), f(() => I(0))], ms: [120, 120, 120, 260], loop: false, markers: { grabClose: 2 }, eyes: 'hidden', mouth: 'baked' },
-  kick: { frames: [f(() => PW('stomp0'), false), f(() => PW('stomp1'), false), f(() => I(0))], ms: [100, 140, 180], loop: false, markers: { footDown: 1 }, eyes: 'hidden' },
+  toss: { frames: [f(() => TG(5), false), f(() => TG(4), false), f(() => TG(3), false), f(() => I(0))], ms: [120, 90, 120, 220], loop: false, markers: { release: 2 }, mouth: 'baked' },
+  catch: { frames: [f(() => TG(4), false), f(() => TG(5), false), f(() => TG(5), false), f(() => I(0))], ms: [120, 120, 120, 260], loop: false, markers: { grabClose: 2 }, mouth: 'baked' },
+  kick: { frames: [f(() => PW('stomp0'), false), f(() => PW('stomp1'), false), f(() => I(0))], ms: [100, 140, 180], loop: false, markers: { footDown: 1 } },
   lick: { frames: [f(() => TG(3), false), f(() => TG(5), false), f(() => TG(9), false), f(() => TG(9), false), f(() => TG(5), false)], ms: [100, 100, 260, 100, 200], loop: false, markers: { tongueReach: 1, tongueRetract: 3 }, eyes: 'hidden', mouth: 'baked' },
   // —— private poses ——
   'x-tongueShot': {
@@ -533,10 +579,11 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   },
   // Camouflage freeze: pressed flat to the surface and holding still; the palette sweep does the colour, and the
   // eyes stay open (the whites don't change colour), so only two eyes are left following you about
-  'x-camoFreeze': { frames: [f(() => fold(I(0), 1)), f(() => fold(I(0), 1)), f(() => fold(I(6), 1))], ms: [1400, 900, 1100] },
+  'x-camoFreeze': { frames: [f(() => fold(I(0), 3)), f(() => fold(I(0), 3)), f(() => fold(I(6), 3))], ms: [1400, 900, 1100] },
   // Eye swivel: up on its toes, the turret eye turning back, up, down and forward while the far eye flicks
   'x-eyeSwivel': { frames: range(4).map((n) => f(() => PW(`look${String(n)}`), false)), ms: [520, 420, 520, 380], eyes: 'hidden' },
-  'x-tailHang': { frames: hanging(), ms: [360, 300, 360, 300], eyes: 'hidden' },
+  // Hanging under a card it swings: out and back like a pendulum from the hook of its tail
+  'x-tailHang': { frames: SWING.map((k, i) => swinging(k, i)), ms: SWING_MS, eyes: 'hidden' },
 };
 
 class FrameTable {

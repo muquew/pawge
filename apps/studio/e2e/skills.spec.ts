@@ -81,7 +81,13 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
     for (const skill of ['bump', 'tilt', 'lens', 'mark']) expect(out.results, context).toContain(`${skill}/full:complete`);
   });
 
-  test('P4.2 书签精灵：五个可点播技能 × 四档 domEffects 在真实 DOM 上完整走完，结束后零残留', { tag: '@slow' }, async ({ page }) => {
+  // 荧光划线只自主施放（trigger auto），由单元测试覆盖；其余五个逐一点播（翻页不需要目标）
+  // 折角折有外框的卡片（#pg-card-1 是没有框的一段字，没有角可折，点它会被婉拒）
+  const BOOKMARK_PARTS: ReadonlyArray<ReadonlyArray<readonly [skill: string, target: string | null]>> = [
+    [['stamp', '#pg-title'], ['fold-corner', '#pg-card-2'], ['page-flip', null]],
+    [['magnifier', '#pg-code'], ['paper-plane', '#pg-card-2']],
+  ];
+  for (const [part, cases] of BOOKMARK_PARTS.entries()) test(`P4.2 书签精灵：五个可点播技能 × 四档 domEffects 在真实 DOM 上完整走完，结束后零残留（${String(part + 1)}/${String(BOOKMARK_PARTS.length)}）`, { tag: '@slow' }, async ({ page }) => {
     test.setTimeout(480_000);
     const { pageErrors, warnings } = await open(page, '/?kind=bookmark');
     await scrollTo(page, '#pg-article');
@@ -98,14 +104,12 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
       await until(() => action() === 'hello', 120_000);
       await until(() => action() !== 'hello', 120_000);
     });
-    const out = await page.evaluate(async () => {
+    const out = await page.evaluate(async (cases) => {
       const s = window.__pawgeStudio;
       if (!s) throw new Error('studio missing');
       const slot = [...s.pets.keys()][0] ?? '';
       const results: string[] = [];
       const notes: string[] = [];
-      // 荧光划线只自主施放（trigger auto），由单元测试覆盖；其余五个逐一点播（翻页不需要目标）
-      const cases: Array<[string, string | null]> = [['stamp', '#pg-title'], ['fold-corner', '#pg-card-1'], ['magnifier', '#pg-code'], ['paper-plane', '#pg-card-2'], ['page-flip', null]];
       for (const [skill, sel] of cases) {
         for (const policy of ['full', 'composite-only', 'overlay-only', 'off'] as const) {
           s.setPolicy(policy);
@@ -145,7 +149,7 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
       }
       s.setPolicy('full');
       return { results, notes, leases: s.sandbox()?.activeLeaseCount ?? -1, issues: s.sandbox()?.issues ?? ['no sandbox'], csp: s.cspViolations };
-    });
+    }, cases);
     expect(out.leases).toBe(0);
     expect(out.issues).toEqual([]);
     expect(out.csp).toEqual([]);
@@ -153,19 +157,20 @@ test.describe('Studio 技能检视台：阶段 2 准出', () => {
     const context = `\nresults: ${out.results.join(', ')}\nnotes: ${out.notes.join('\n')}\nwarnings: ${warnings.slice(-20).join('\n')}`;
     expect(out.results.filter((r) => r.endsWith('timeout')), context).toEqual([]);
     // 检视台里书签精灵冷却清零：每个技能在四档策略下都必须完整走完
-    for (const skill of ['stamp', 'fold-corner', 'magnifier', 'paper-plane', 'page-flip']) {
+    for (const [skill] of cases) {
       for (const policy of ['full', 'composite-only', 'overlay-only', 'off']) expect(out.results, context).toContain(`${skill}/${policy}:complete`);
     }
   });
 
   // 六个技能都能点播：逐一点到各自的目标上（抓光标不需要目标）
   // 倒挂挂有外框的卡片（#pg-card-1 是没有框的一段字，底下没有画出来的边）
-  // 分成两半各跑一遍：六个连着走，CI 的 WebKit（软件渲染，只有几帧）要 7.9 分钟，贴着 8 分钟的上限，慢一点就算失败
-  const CHAMELEON_HALVES: ReadonlyArray<ReadonlyArray<readonly [skill: string, target: string | null]>> = [
-    [['camouflage', '#pg-card-1'], ['tongue-pull', '#pg-press'], ['tongue-glyph', '#pg-title']],
-    [['badge-carry', '#pg-press'], ['cursor-catch', null], ['tail-hang', '#pg-card-2']],
+  // 分成三份各跑一遍：每个要演上十来秒，连着走的话 CI 的 WebKit（软件渲染，只有几帧）会超过 8 分钟的上限
+  const CHAMELEON_PARTS: ReadonlyArray<ReadonlyArray<readonly [skill: string, target: string | null]>> = [
+    [['camouflage', '#pg-card-1'], ['tongue-pull', '#pg-press']],
+    [['tongue-glyph', '#pg-title'], ['badge-carry', '#pg-press']],
+    [['cursor-catch', null], ['tail-hang', '#pg-card-2']],
   ];
-  for (const [half, cases] of CHAMELEON_HALVES.entries()) test(`P4.3 像素变色龙：六个可点播技能 × 四档 domEffects 在真实 DOM 上完整走完，结束后零残留（${String(half + 1)}/2）`, { tag: '@slow' }, async ({ page }) => {
+  for (const [part, cases] of CHAMELEON_PARTS.entries()) test(`P4.3 像素变色龙：六个可点播技能 × 四档 domEffects 在真实 DOM 上完整走完，结束后零残留（${String(part + 1)}/${String(CHAMELEON_PARTS.length)}）`, { tag: '@slow' }, async ({ page }) => {
     test.setTimeout(480_000);
     const { pageErrors, warnings } = await open(page, '/?kind=chameleon');
     await scrollTo(page, '#pg-article');

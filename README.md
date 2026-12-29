@@ -28,6 +28,8 @@ Pawge puts a small pet on any web page. It strolls along the tops of your cards,
 
 ## Add it to your page
 
+> `@pawge/sdk` is not on npm yet, so the line below does nothing for now. You can meet the pets today on [the website](https://muquew.github.io/pawge/en/) or with the [browser extension](https://muquew.github.io/pawge/en/install/#browser).
+
 ```html
 <script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"
         data-pets="bookmark,chameleon" defer></script>

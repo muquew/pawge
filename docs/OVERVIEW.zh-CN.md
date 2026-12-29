@@ -14,6 +14,8 @@
 
 ## 所有接入方式
 
+> `@pawge/sdk` 还没发布到 npm，下面这些现在都还不能用。
+
 **一个 script 标签。** 两只官方宠物已内联，自托管这个文件即可在严格的 `script-src 'self'` CSP 下运行：
 
 ```html
@@ -58,6 +60,8 @@ pawge.director.say('欢迎回来！');
 脚本标签属性、框架封装、记忆、服务端渲染与 CSP 见[接入细节](../apps/site/src/content/zh/integration.md)。
 
 ## 创作你自己的宠物
+
+> `@pawge/create-pet` 还没发布到 npm，下面第一行现在会报错。现在能用的做法在[宠物创作指南](CREATE_A_PET.zh-CN.md)里。
 
 ```sh
 pnpm create @pawge/pet my-pet

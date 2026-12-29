@@ -127,6 +127,17 @@ export const WAKE_SEC = 1.7;
 const GREET_SEC = 2.6;
 /** 一来先等着打招呼，最多等这么久（秒）；过了还没机会开口，就先过自己的日子，有机会再说 */
 const GREET_FIRST_SEC = 8;
+/** 头顶挤满了字、说了也显示不出来：最多等这么久（秒），等走到空一点的地方再打招呼；还没等到就只挥挥手 */
+export const HELLO_ROOM_SEC = 20;
+/** 头顶挤满了字：站稳这么久（秒）还没有同伴先开口，就沿着台面挪到空一点的地方去打招呼 */
+export const SEEK_ROOM_AFTER_SEC = 2.5;
+/** 最多挪这么远（px），再远就不专门跑一趟；每隔 SEEK_STEP_PX 看一处 */
+const SEEK_ROOM_PX = 640;
+const SEEK_STEP_PX = 40;
+/** 要挪的比这还远（px）：小跑过去，别让访客等 */
+const SEEK_RUN_PX = 240;
+/** 转个身头就换了一边：那一处左右这么宽都得放得下 */
+const SEEK_SLACK_PX = 24;
 /** 落地后站稳这么久（秒）才接着作出反应：落在字上会先挪开一步 */
 const STEADY_SEC = 0.15;
 /** 落地后吃惊的脸最多再挂这么久（秒）：已经走开了，就不愣那一下了 */
@@ -272,6 +283,9 @@ export class LifeMind implements MindAdapter {
   #routeEpoch = -1;
   #lastAnchor: EntityId | null = null;
   #firstMeet = false;
+  #roomToSpeak: StepCtx['roomToSpeak'];
+  /** 为了打招呼已经挪过一回地方（没有合适的也算）：不来回找 */
+  #soughtRoom = false;
   #reunionPending = false;
   #cueTarget: EntityId | null = null;
   #scores: Array<{ id: string; score: number }> = [];
@@ -388,6 +402,7 @@ export class LifeMind implements MindAdapter {
     this.#petting = 0;
     this.#settledSec = 0;
     this.#peerWavedAt = -Infinity;
+    this.#soughtRoom = false;
     this.#greeted.clear();
     this.#firstMeet = false;
     this.#reunionPending = false;
@@ -575,6 +590,7 @@ export class LifeMind implements MindAdapter {
 
   step(dt: number, ctx: StepCtx): StepOut {
     this.#t += dt;
+    this.#roomToSpeak = ctx.roomToSpeak;
     this.#nowMs += dt * 1000;
     const snap = ctx.snapshot;
     this.#explore.sync(snap.routeEpoch);
@@ -744,7 +760,15 @@ export class LifeMind implements MindAdapter {
     // 自己正演着把戏：招呼等演完再打，不把演到一半的打断
     const acting = this.#t - this.#castAt < CAST_SEC;
     // 初次见面、久别重逢：站稳了、整个身子都看得见，访客这会儿没在打字、没在滚，才开口
-    if ((this.#firstMeet || this.#reunionPending) && !acting && !busy && this.#petting <= 0 && this.#canGreet(ctx)) {
+    const greeting = (this.#firstMeet || this.#reunionPending) && !acting && !busy && this.#petting <= 0 && this.#canGreet(ctx);
+    // 头顶是字、放不下气泡：这会儿招呼打了也看不见，还让同伴以为有人说过了
+    if (greeting && this.#t < HELLO_ROOM_SEC && this.#roomToSpeak?.(this.#helloLine()) === false) {
+      if (!this.#soughtRoom && this.#current === null && this.#settledSec >= SEEK_ROOM_AFTER_SEC) {
+        this.#soughtRoom = true;
+        const spot = this.#clearSpot(ctx);
+        if (spot) return { id: 'makeRoom', decision: { type: 'wanderPlatform', ...spot } };
+      }
+    } else if (greeting) {
       if (this.#reunionPending) {
         this.#reunionPending = false;
         this.#lastLineAt = -Infinity;
@@ -769,7 +793,8 @@ export class LifeMind implements MindAdapter {
     // 一直待在一块不算碰面，不然窄屏上两只隔一会儿就互相挥一次手
     // 它正走过来、正演着：等它停下再挥，不两只一起动。它先挥了手，就不跟着一起挥
     // 自己刚摔下来、正晕着、正回应访客的，也等做完
-    const wait = acting || busy || this.#landing !== null || this.#peerBusy > 0;
+    // 还没跟访客打招呼的，先跟访客打：抢着跟同伴挥了手，同伴还当是在招呼访客，两只就都不说话了
+    const wait = acting || busy || this.#landing !== null || this.#peerBusy > 0 || ((this.#firstMeet || this.#reunionPending) && this.#t < GREET_FIRST_SEC);
     const near = new Set<string>();
     let peer: PetPeerInfo | null = null;
     let nearest = GREET_RANGE_PX;
@@ -807,13 +832,36 @@ export class LifeMind implements MindAdapter {
 
   #canGreet(ctx: IntentContext): boolean {
     const { snapshot: snap, loco } = ctx;
-    if (this.#settledSec < HELLO_AFTER_LANDING_SEC || this.#hush > 0 || this.#t - this.#peerWavedAt < HELLO_APART_SEC) return false;
+    // 同伴正动着就等它停下；它只是刚落地、刚走过一步的，不为这个多等好几秒
+    if (this.#settledSec < HELLO_AFTER_LANDING_SEC || this.#peerBusy > 0 || this.#t - this.#peerWavedAt < HELLO_APART_SEC) return false;
     if (this.#typing || snap.signals.msSinceScroll < HELLO_SCROLL_QUIET_MS) return false;
     // 弹窗开着、正在填密码：这会儿它背着身、捂着眼，招呼打了也白打，等过去再说
     if (snap.viewport.modalActive || snap.avoidZones.some((z) => z.id === snap.signals.focusedAvoidZoneId && z.reason === 'sensitiveInput')) return false;
     // 刚说过一句（“别戳啦”）：隔一会儿再打招呼，两句不挤在一起
     if (this.#t - this.#lastLineAt < HELLO_AFTER_LINE_SEC) return false;
     return loco.y - this.#heightPx * (loco.scale ?? 1) >= (snap.viewport.top ?? 0);
+  }
+
+  #helloLine(): string {
+    return this.#reunionPending ? 'line.hello.again' : 'line.hello.first';
+  }
+
+  /** 脚下这块台面上最近的、头顶放得下招呼的地方；太远、被同伴挡着、压根没有的返回 null */
+  #clearSpot(ctx: IntentContext): { readonly offsetRatio: number; readonly speed: 'walk' | 'run' } | null {
+    const { loco, snapshot: snap, peers } = ctx;
+    const seg = ctx.anchor()?.walkableSegments[0];
+    if (!seg || loco.x < seg[0] - 1 || loco.x > seg[1] + 1) return null;
+    const inset = this.#heightPx * 0.5 * (loco.scale ?? 1);
+    const lo = Math.max(seg[0], 0) + inset;
+    const hi = Math.min(seg[1], snap.viewport.width) - inset;
+    const blocked = (x: number): boolean => peers.some((p) => p.anchorPlatformId === loco.anchorPlatformId && p.x > Math.min(x, loco.x) - inset * 2 && p.x < Math.max(x, loco.x) + inset * 2);
+    for (let d = SEEK_STEP_PX; d <= SEEK_ROOM_PX; d += SEEK_STEP_PX) {
+      for (const x of [loco.x - d, loco.x + d]) {
+        if (x < lo || x > hi || blocked(x)) continue;
+        if ([x - SEEK_SLACK_PX, x, x + SEEK_SLACK_PX].every((at) => this.#roomToSpeak?.(this.#helloLine(), at) !== false)) return { offsetRatio: (x - seg[0]) / (seg[1] - seg[0]), speed: d > SEEK_RUN_PX ? 'run' : 'walk' };
+      }
+    }
+    return null;
   }
 
   // ───────────── P3：习惯链与 Utility AI ─────────────

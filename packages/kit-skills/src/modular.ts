@@ -2,7 +2,7 @@
  * createModularPet（蓝图 2.2、1.4 第 4 步、8.5）：把 Puppet ⊥ Locomotion ⊥ Mind ⊥ RenderPipeline 与技能组粘合为标准 PetModule。
  * 每帧内部顺序：应用安全裁决 → Mind → SkillCoroutine → Locomotion（120Hz 子步由运动件自理）→ RenderPipeline 分层合成。
  */
-import { bubbleAnchor, crowdedAbove } from './bubble.js';
+import { bubbleAnchor, bubbleWidth, crowdedAbove } from './bubble.js';
 import type {
   BrainDecision,
   EntityId,
@@ -266,7 +266,7 @@ export class ModularPet implements PetModule {
 
     // 2. 大脑：只在就绪表中选技能
     this.#readiness = this.#runner.readiness(world, snapshot, prev);
-    const mind = this.#mind.step(dt, { snapshot, loco: prev, peers, localHour: world.clock.localHour(), reducedMotion: viewport.reducedMotion, availableSkills: this.#readiness });
+    const mind = this.#mind.step(dt, { snapshot, loco: prev, peers, localHour: world.clock.localHour(), reducedMotion: viewport.reducedMotion, availableSkills: this.#readiness, roomToSpeak: (key, x) => !this.#crowded(world, snapshot, key, x === undefined ? 0 : x - prev.x) });
     this.#mindOut = mind;
     // 漫游离场途中不采纳大脑的移动决策（走出边缘、等待交接）
     const roaming = (prev.roam ?? null) !== null;
@@ -689,8 +689,8 @@ export class ModularPet implements PetModule {
         return;
       }
       if (this.#hintIn <= 0) {
-        const a = this.#puppet ? bubbleAnchor(this.#puppet) : null;
-        const crowded = a !== null && crowdedAbove(world.getSnapshot(), a.x, a.y, world.getPeers().flatMap((p) => p.bounds ?? []));
+        const line = world.viewport.touch === true && this.#hasLine(HINT_FIRST_TOUCH_LINE) ? HINT_FIRST_TOUCH_LINE : HINT_FIRST_LINE;
+        const crowded = this.#crowded(world, world.getSnapshot(), line);
         if (crowded && this.#hintWaited < HINT_GIVE_UP_SEC) {
           this.#hintWaited += HINT_RETRY_SEC;
           this.#hintIn = HINT_RETRY_SEC;
@@ -698,9 +698,8 @@ export class ModularPet implements PetModule {
         }
         this.#hintIn = null;
         if (crowded) return;
-        const touch = world.viewport.touch === true && this.#hasLine(HINT_FIRST_TOUCH_LINE);
         // 说的时候头顶不挤；之后跟着宠物走到字上就收起（可省）
-        this.#say(world, touch ? HINT_FIRST_TOUCH_LINE : HINT_FIRST_LINE, HINT_MS, true);
+        this.#say(world, line, HINT_MS, true);
         this.#hinting = HINT_MS / 1000;
       }
     }
@@ -1043,6 +1042,16 @@ export class ModularPet implements PetModule {
 
   getBubbleAnchor(): { readonly x: number; readonly y: number } | null {
     return this.#puppet ? bubbleAnchor(this.#puppet) : null;
+  }
+
+  /** 头顶（往旁边走 dx 以后）放不下这句台词（几种说法里按最长的算）：说了也不会显示。词典里没有的不占地方 */
+  #crowded(world: PetWorld, snapshot: PageSnapshot, key: string, dx = 0): boolean {
+    const a = this.#puppet && this.#hasLine(key) ? bubbleAnchor(this.#puppet) : null;
+    if (!a) return false;
+    const keys = [key];
+    while (this.#hasLine(`${key}#${String(keys.length + 1)}`)) keys.push(`${key}#${String(keys.length + 1)}`);
+    const width = Math.max(...keys.map((k) => bubbleWidth(world.i18n.t(k), snapshot.viewport.width)));
+    return crowdedAbove(snapshot, a.x + dx, a.y, world.getPeers().flatMap((p) => p.bounds ?? []), width);
   }
 
   /** optional：自己的闲话（压着访客正读的字时可以不说）；站长让它说的、引导、遮眼提示都要说出来 */

@@ -42,5 +42,8 @@
   only just come on screen now covers every box with a frame.
 - A pet asked for a trick no longer gives up because the other pet stands between it and the thing: it hops over the other
   pet's head and walks on.
+- A pet no longer spends its first hello where the page's words leave no room for the bubble, which left the visitor with
+  two silent pets: the one with room above its head speaks, and if neither has any, one steps aside to where it fits.
+  They greet you before they wave at each other. A mind can ask with the optional `roomToSpeak(key, x)`.
 - The Bookmark Sprite's speech bubble stays above its paper clip (`VectorBody.crown` for bodies whose head is taller than their box).
 - The Bookmark Sprite folds the corner of cards with an edge to them only: words without a box have no corner, and no top to stand on beside it.

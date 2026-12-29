@@ -331,6 +331,11 @@ export interface MindAdapter {
     readonly reducedMotion: boolean;
     /** 技能就绪表：由 SkillRunner 综合冷却、SkillFrequency、静默时机、打扰配额与安全裁决算好（第 5.8 节）；大脑只选不执行 */
     readonly availableSkills: ReadonlyArray<SkillReadiness>;
+    /**
+     * 头顶这会儿放得下这句台词（词典键）吗：放不下的气泡不会显示，免得压着网页上的字。给了 x，就是沿脚下这块台面走到那儿时放不放得下。
+     * 只说一次的话先问一声；没给这一项就当放得下
+     */
+    readonly roomToSpeak?: ((key: string, x?: number) => boolean) | undefined;
   }): {
     readonly decision: BrainDecision | null;
     /** 本次决策所属的打断级别（第 8.4 节）：0 = P0 拖拽抛掷 … 3 = P3 习惯链 / 巡逻 / 睡眠 / 专属技能；数字越小越紧急，≤ 2 的决策可以打断正在进行的技能 */

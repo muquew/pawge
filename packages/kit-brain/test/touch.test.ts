@@ -1,7 +1,7 @@
 import type { LocomotionSnapshot, MindAdapter, PageSnapshot, PetPeerInfo, StageInteractionEvent } from '@pawge/contracts';
 import { createSnapshot, entityId, seededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
-import { createLifeMind, type LifeMind } from '../src/index.js';
+import { createLifeMind, HELLO_ROOM_SEC, type LifeMind } from '../src/index.js';
 
 type Out = ReturnType<MindAdapter['step']>;
 type MindConfig = Parameters<typeof createLifeMind>[0];
@@ -106,6 +106,40 @@ describe('LifeMind：什么时候不打招呼', () => {
       expect(lines, String(seed)).toContain('line.hello.first');
       const at = outs.flatMap((r, i) => (r.say ? [i * DT] : []));
       expect((at[1] ?? 0) - (at[0] ?? 0), String(seed)).toBeGreaterThan(4.5);
+    }
+  });
+
+  it('头顶放不下话：不白挥手，挪到最近放得下的地方再说；整块台面都放不下的，等够了只挥挥手', () => {
+    const snapshot = createSnapshot();
+    const go = (m: LifeMind, sec: number, loco: LocomotionSnapshot, room: (x: number) => boolean): Out[] =>
+      Array.from({ length: Math.round(sec / DT) }, () => m.step(DT, { snapshot, loco, peers: [], localHour: 14, reducedMotion: false, availableSkills: [], roomToSpeak: (key, x) => key !== 'line.hello.first' || room(x ?? loco.x) }));
+    const m = createLifeMind({ random: seededRandom(1) });
+    m.restoreMemory(null, NOON);
+    const first = go(m, 4, LOCO, (x) => x > 440);
+    expect([...says(first), ...poses(first)]).toEqual([]);
+    const walks = first.flatMap((r) => (r.decision?.type === 'wanderPlatform' ? [r.decision] : []));
+    const seg = snapshot.platforms.find((p) => p.id === LOCO.anchorPlatformId)?.walkableSegments[0] ?? [0, 0];
+    expect(walks).toHaveLength(1);
+    const to = seg[0] + (seg[1] - seg[0]) * (walks[0]?.offsetRatio ?? 0);
+    expect(to).toBeGreaterThan(440);
+    expect(to).toBeLessThan(540);
+    go(m, 1, { ...WALK, x: 400 }, (x) => x > 440);
+    expect(says(go(m, 3, { ...LOCO, x: to }, (x) => x > 440))).toEqual(['line.hello.first']);
+
+    const stuck = createLifeMind({ random: seededRandom(1) });
+    stuck.restoreMemory(null, NOON);
+    expect(says(go(stuck, HELLO_ROOM_SEC - 1, LOCO, () => false))).not.toContain('line.hello.first');
+    expect(says(go(stuck, 20, LOCO, () => false))).toContain('line.hello.first');
+  });
+
+  it('一来就碰见同伴：先跟访客打招呼，再跟同伴挥手', () => {
+    const peer: PetPeerInfo = { slotId: 's2', petId: 'chameleon', x: 420, y: 800, facing: -1, stance: 'grounded', anchorPlatformId: entityId('ground'), action: 'idle', expression: 'neutral', bounds: null };
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = createLifeMind({ random: seededRandom(seed) });
+      m.restoreMemory(null, NOON);
+      const outs = run(m, 20, LOCO, createSnapshot(), [peer]);
+      const order = does(outs).filter((id) => id === 'hello' || id === 'greetPeer');
+      expect(order.slice(0, 2), String(seed)).toEqual(['hello', 'greetPeer']);
     }
   });
 

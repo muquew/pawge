@@ -205,6 +205,8 @@ export class BoxLocomotion implements LocomotionAdapter {
         if (s.y <= target.rect.y) {
           s.y = target.rect.y;
           s.x = this.#climb.side < 0 ? target.rect.x + 8 : target.rect.x + target.rect.width - 8;
+          // 从侧边翻进来是直接挪的，横向不插值：不然这一帧报的位置在台面外面，照着它“停在这儿”就会走出边掉下去
+          this.#prev.x = s.x;
           s.vy = 0;
           s.stance = 'grounded';
           s.anchor = target.id;

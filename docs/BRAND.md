@@ -49,8 +49,8 @@
 
 ## 4. 标语
 
-- 官网：在网页上养只宠物。（首屏排成两行：“在网页上 / 养只**宠物**。”）英文：Keep a pet in your browser.（“Keep a **pet** / in your browser.”）
-- README 头图、社交预览图、宣传短片：给网页养只宠物。英文：Keep a pet on your page.
+- 官网、社交预览图：在网页上养只宠物。（首屏排成两行：“在网页上 / 养只**宠物**。”）英文：Keep a pet in your browser.（“Keep a **pet** / in your browser.”）
+- README 头图、宣传短片：给网页养只宠物。英文：Keep a pet on your page.
 
 加粗处是荧光笔高亮的那个词，全站只此一处。官网首屏整片就是荧光黄，这个词反过来印在一张白纸上。旧标语“把整张网页，变成它的小世界”已退役。
 
@@ -80,7 +80,7 @@
 | `.github/assets/film-{en,zh}.webp` | 800×450，15 fps | 同上，README 里的循环动图 |
 | `.github/assets/still-{en,zh}-{tongue,stamp}.webp` | 6:5，2 倍像素 | 同上，短片布景里按 2 倍像素直接截 PNG 再存成无损 WebP（像素画不能有压缩噪点）；每张框住一整栏（左栏：眉题到引文；右栏：两张卡片），不切字 |
 | `.github/assets/banner{,-zh}-{light,dark}.png` | 2560×1280 | `render-promo.mjs`：README 头图，专门排的一张：左边字标、标语、一句话，右边一扇浏览器窗口，里面两张卡片按短片布景的样式排出来，变色龙（原生像素画 3 倍整数放大、`image-rendering: pixelated`）站在黄色卡片上朝“收藏”按钮吐舌，书签精灵站在窗口顶边上；中文正文设 `PAWGE_FILM_SANS_ZH` 用 Noto Sans SC 顶替苹方 |
-| `.github/assets/social-preview{,-zh}.png` | 1280×640 | 同上，GitHub 社交预览（需在仓库设置里手动上传） |
+| `.github/assets/social-preview{,-zh}.png` | 1280×640 | 同上，转发官网和仓库链接时带出来的图：标语和说明跟官网首屏一样，最下面写官网地址。官网自动用新的，GitHub 用英文那张，要在仓库设置里手动上传 |
 | `.github/assets/architecture{,-zh}-{light,dark}.png` | 2400×1252 | 同上，README 架构图 |
 | `.github/assets/studio.png` | 2560×1760 | 同上，Pet Studio 截图（只展开宠物、技能两段，面板整块收得住） |
 | `.github/assets/pet-*.png`、`apps/site/src/pets/*.webp` | 透明底 | `render-portraits.mjs`：README 的宠物立绘、官网海报上的那张大的（404 页也用） |

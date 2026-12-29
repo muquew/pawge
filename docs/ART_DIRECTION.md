@@ -17,7 +17,7 @@
 | | 书签精灵 `bookmark` | 像素变色龙 `chameleon` |
 | --- | --- | --- |
 | 一句话 | 一张会走路的浅粉白纸签，别着回形针，角上系一条珊瑚红丝带 | Pixel Frog《Pixel Adventure 2》里的绿色像素变色龙，粉色头冠，卷尾，长舌头 |
-| 素材 | 照它自己的原设定图（旧 main 上的 01、02、03）描出的轮廓，缺的侧面、背面和握拳的手按同一画风补画（[`src/art/shapes.ts`](../pets/bookmark/src/art/shapes.ts)） | 原作精灵图，CC0（[`art/CREDITS.md`](../pets/chameleon/art/CREDITS.md)）；缺的动作照像素画师扩表的做法从原帧改出来 |
+| 素材 | 照它自己的原设定图（[`legacy` 分支](https://github.com/muquew/pawge/tree/legacy/pets/bookmark/design)上的 01、02、03）描出的轮廓，缺的侧面、背面和握拳的手按同一画风补画（[`src/art/shapes.ts`](../pets/bookmark/src/art/shapes.ts)） | 原作精灵图，CC0（[`art/CREDITS.md`](../pets/chameleon/art/CREDITS.md)）；缺的动作照像素画师扩表的做法从原帧改出来 |
 | 画法 | 矢量纸片：轮廓逐点跟着身子弯，手脚有肘有膝，脚踩在地上不打滑；侧身、转身和背面都由同一套骨架算出来，丝带是物理链（[`src/art/`](../pets/bookmark/src/art/)） | 索引色像素帧，眼睛单独一层，按设备像素对齐、整数倍放大；伪装时原作的配色整套换成脚下的颜色（[`sprite.ts`](../pets/chameleon/src/art/sprite.ts)） |
 | 识别物 | 回形针 + 折痕 + 燕尾腿 + 珊瑚红丝带 | 粉色头冠 + 卷尾 + 舌头 |
 | 设定图 | [`pets/bookmark/design/`](../pets/bookmark/design/) | [`pets/chameleon/design/`](../pets/chameleon/design/) |
@@ -29,6 +29,7 @@
 - 书签精灵只保留一种画法（矢量纸片，2026-12-27 起；之前是从设定图抠部件拼的剪纸木偶）。蓝图里的 2D 骨骼默认皮肤与 toon 3D 皮肤已删除，`@pawge/pet-bookmark` 不再依赖 `@pawge/kit-render-3d`；3D 管线本身仍在仓库里，供作者宠物使用。
 - 变色龙不再读取旧的 petpack，换成 Pixel Adventure 2 的原作像素；“炮塔眼”改为原作的两只眼，表情只换眼睛这一层。
 - 两只宠物的变体（variant）选择从官网、扩展与示例里拿掉：每只只有一套外观。
+- 技能换过四个：书签精灵的踩键回弹、抠字颠球换成纸飞机、翻页，变色龙的跳踩卡片、蜕皮换成抓光标、尾巴倒挂；台词也重写过。技能以第 4 节的表为准，台词以各宠物的 `src/locales.ts` 为准，蓝图 2.5.3 与 5.9 的表是第一版。
 
 ## 3. 渲染标准
 

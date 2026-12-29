@@ -2,7 +2,7 @@
 
 一张浅粉白色的纸签，夹在书里长大的。这里的设定图由 `apps/studio/scripts/render-design-sheets.mjs` 从真实渲染生成，不要手改图片。改了造型或姿态就重跑脚本。
 
-造型以它的原设定图为准，那几张图在 `main` 分支的提交 `d579882`：`pets/bookmark/design/01-body-turn.webp`（正面、侧面、背面）、`02-parts.webp`（部件）、`03-expressions.webp`（十张脸）。运行时的轮廓是照着它们描的；原图没画的，比如握拳的手和走路时后面那条腿，按同一画风补画。原图 `04-poses.webp` 里的姿势不当标准，动作是重新编的。
+造型以它的原设定图为准，那几张图在 `legacy` 分支的提交 `d579882`：`pets/bookmark/design/01-body-turn.webp`（正面、侧面、背面）、`02-parts.webp`（部件）、`03-expressions.webp`（十张脸）。运行时的轮廓是照着它们描的；原图没画的，比如握拳的手和走路时后面那条腿，按同一画风补画。原图 `04-poses.webp` 里的姿势不当标准，动作是重新编的。
 
 | 图 | 内容 |
 | --- | --- |
@@ -29,7 +29,8 @@
 | [`face.ts`](../src/art/face.ts) | 十四种表情 |
 | [`ribbon.ts`](../src/art/ribbon.ts) | 丝带 |
 | [`poses.ts`](../src/art/poses.ts) | 全部动作、心情和待机时的小动作 |
-| [`body.ts`](../src/art/body.ts) | 接进运行时：动作过渡、视线、回形针和纸角的晃动、纸飞机 |
+| [`plane.ts`](../src/art/plane.ts) | 折成纸飞机、再拆开 |
+| [`body.ts`](../src/art/body.ts) | 接进运行时：动作过渡、视线、回形针和纸角的晃动 |
 
 ## 色板
 

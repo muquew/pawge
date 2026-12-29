@@ -11,4 +11,4 @@ We follow the [Contributor Covenant, version 2.1](https://www.contributor-covena
 
 ## Reporting
 
-If someone's behaviour worries you, report it privately to the maintainer through GitHub, or through the repository's **Security** tab if you need a confidential channel. Reports are handled discreetly. Maintainers may remove comments, close discussions or block participants who break these rules.
+If someone's behaviour worries you, report it privately from the repository's **Security** tab with **Report a vulnerability**. Reports are handled discreetly. Maintainers may remove comments, close discussions or block participants who break these rules.

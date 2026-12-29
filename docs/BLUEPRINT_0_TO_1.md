@@ -24,7 +24,7 @@
 
 ### 1.1 产品终局定义
 
-本蓝图是 Pawge 的**最终完整规范**：一次性定义 1.0 正式版的全部形态，不设过渡版本、不做裁剪版。现有仓库只作为经验来源，新工程按本蓝图从零重建（落地方式见第 9.4 节）。1.0 必须在真实互联网严苛生产环境中闭环以下六个维度：
+本蓝图是 Pawge 的**最终完整规范**：一次性定义 1.0 正式版的全部形态，不设过渡版本、不做裁剪版。旧实现（现在的 `legacy` 分支）只作为经验来源，`main` 是按本蓝图从零重建的工程（落地方式见第 9.4 节）。1.0 必须在真实互联网严苛生产环境中闭环以下六个维度：
 
 1. **全地形攻克现代复杂网页拓扑**：原生支持 SPA 嵌套局部滚动容器（`overflow: auto/scroll`）、`position: sticky` 动态吸附切换、触控板双指缩放（`visualViewport`）、CSS `transform` 祖先、Open Shadow DOM、跨域 `<iframe>` 拖拽防吞事件、右下角客服浮窗智能出生避让以及单页无刷新路由跳转。
 2. **高表现力且虚拟 DOM 零冲突的网页互动技能**：宠物能真实踩瘪按钮、吐舌拉拽标签、折弯卡片纸角、把标题里的单字抠出来当球颠再磁吸塞回原位；底层采用**零宿主节点增删、零宿主属性写入的四级效果通道**（覆盖层绘制 → Web Animations 合成效果 → Custom Highlight 隐字 + 代理体 → 永不触碰的禁区，详见第 5 章），即便 React 18/19 或 Vue 3 正在同步重渲染，或用户突袭框选复制（`Ctrl+C`），也保证 **0 框架报错、0ms 抢占与字节级无损复原**。
@@ -747,6 +747,8 @@ export interface CharacterSpec {
 
 ### 2.5 旗舰角色档案
 
+> 两只旗舰宠物 2026-12 重做过。2.5.1 的数值仍有效；姿态、技能名和台词是第一版，现状见 [`ART_DIRECTION.md`](ART_DIRECTION.md) 第 4 节和各宠物的 `src/locales.ts`。
+
 三只官方宠物的完整角色设定。数值直接写入各自的 `CharacterSpec` 与 `kit-brain` 配置，台词写入 `meta.locales`。
 
 #### 2.5.1 性格、作息与体型
@@ -1427,6 +1429,8 @@ export type SkillFrequency = 'off' | 'rare' | 'normal' | 'lively';
 
 ### 5.9 旗舰宠物技能清单
 
+> 下表里两只旗舰宠物的技能是第一版，现在的技能见 [`ART_DIRECTION.md`](ART_DIRECTION.md) 第 4、5 节。
+
 | 宠物 | 技能 | 动词 | 目标 | 最高等级 | 触发 |
 | --- | --- | --- | --- | --- | --- |
 | `bookmark` 书签精灵 | 踩键回弹 | `press` | `control` | T1 | both |
@@ -1883,21 +1887,26 @@ pawge/
     testkit/            # 各插拔点的契约一致性测试套件（第 1.5 节），供官方与第三方实现共用
   pets/
     dummy-box/          # 四维正交灰盒验证宠物（自带最小躯体 / 运动 / 大脑 / 管线；阶段 2 起经 kit-skills 组装，见第 10 章）
-    bookmark/           # 1.0 旗舰宠物：书签精灵（美术方案在 Studio 并排对比后选定；立体折角、真字颠球、荧光划线、盖章）
-    chameleon/          # 1.0 旗舰位打包像素风宠物：像素变色龙（炮塔眼、实时取色伪装、跨屏吐舌拽按钮、蜕皮）
+    bookmark/           # 1.0 旗舰宠物：书签精灵（矢量纸片；盖章、折书签角、荧光划线、放大镜、纸飞机、翻页）
+    chameleon/          # 1.0 旗舰宠物：像素变色龙（用 Pixel Adventure 2 的像素素材；拟态变色、吐舌拽按钮、舌卷一个字、叼走小徽章、抓光标、尾巴倒挂）
   apps/
     studio/             # Pet Studio 全栈可视化调试与 Chaos Monkey 混沌压测工作台（同时以 @pawge/studio 发布给第三方作者）
     site/               # 1.0 官方站点（第 9.5 节）
     extension/          # Manifest V3 跨站单灵魂漫游浏览器扩展（含 Background 跨源漫游后端）
+    examples/           # 各种接入方式的示例页与冒烟测试
   tools/
     create-pawge-pet/   # 宠物脚手架（第 7.8 节）
-  docs/
-    BLUEPRINT_0_TO_1.md # 本架构蓝图
+    dag/                # 依赖图的唯一来源与检查
+    eslint-plugin/      # 隐私与 CSP 规则（反例在 lint-fixtures/）
+    i18n/               # 多语言对账
+    release/            # 发布到 npm
+  brand/                # 标志
+  docs/                 # 本蓝图、美术方向、品牌、官网设计、宠物创作指南等
 ```
 
 - 宠物包只依赖 `@pawge/contracts` 与所选 `kit-*`；`core` 只依赖 `@pawge/contracts`；只有 `@pawge/sdk` 与 `apps/extension` 两个组装根可以同时依赖多个实现包；
 - 全部库包声明 `"sideEffects": false` 与显式 ESM `exports`；
-- ESLint `boundaries` 硬锁第 1.3 节 DAG；隐私静态规则全仓封禁对宿主元素的 `.value`、`.textContent`、`.innerText`、`.innerHTML` 读取，以及 `document.cookie`、`navigator.clipboard`、`fetch` / `XMLHttpRequest` / `WebSocket` / `sendBeacon`；唯一豁免是 `dom-sandbox` 内的单字读取模块（经 `Range.toString()` 读取一个字符），该模块由白名单列名并要求代码审查。
+- ESLint `boundaries` 硬锁第 1.3 节 DAG；隐私静态规则全仓封禁对宿主元素的 `.value`、`.textContent`、`.innerText`、`.innerHTML` 读取，以及 `document.cookie`、`navigator.clipboard`、`fetch` / `XMLHttpRequest` / `WebSocket` / `sendBeacon`；宠物运行时里唯一的豁免是 `dom-sandbox` 内的单字读取模块（经 `Range.toString()` 读取一个字符），该模块由白名单列名并要求代码审查；官网、扩展弹窗与 Studio 可以读自己页面上的控件，官网的“复制”按钮可以写（不能读）剪贴板，都在 `eslint.config.js` 里逐条列明。
 
 ### 9.2 Pet Studio 全栈工作台（`apps/studio`）
 
@@ -1915,6 +1924,8 @@ pawge/
 
 ### 9.4 落地方式：孤儿分支从零搭建，完成后替换为 `main`
 
+> 2026-12-29 已切换：旧 `main` 现在叫 `legacy`（停在 `93ed960`，没有另打 `legacy-final` 标签），`next` 已改名为 `main` 并设为默认分支，官网也已换成 `apps/site`。下面第 1–3 条是当时的步骤，只剩分支保护规则还没设。现在所有 PR 都以 `main` 为目标，见 [`CONTRIBUTING.md`](../CONTRIBUTING.md#pull-requests)。
+
 1. **建立干净分支**：在 `muquew/pawge` 上用 `git switch --orphan next` 新建一条与旧历史无关的分支，首个提交只包含 `docs/BLUEPRINT_0_TO_1.md` 一个文件。旧代码不迁移、不复用，需要的经验以本蓝图为准重新实现。
 2. **在 `next` 上从零搭建**：按第 10 章各阶段顺序在 `next` 上搭建第 9.1 节的 Monorepo；所有 PR 以 `next` 为目标分支，CI 工作流也在 `next` 上从零编写（旧 `main` 上的工作流不会作用于 `next` 的 PR，需要在 `next` 上自带）。旧 `main` 在此期间冻结，只读不改。
 3. **切换为主分支**（1.0 准出后一次完成）：
@@ -1922,7 +1933,7 @@ pawge/
    - 把 `next` 改名为 `main` 并设为默认分支（GitHub 改名会自动把指向旧名的未合并 PR 改指新名，并保留重定向）；
    - 按新 `main` 重新配置分支保护规则与 GitHub Pages 发布来源；
    - 本地克隆需执行一次 `git fetch` 与 `git branch -m` 跟随改名。
-4. **包与站点**：新包沿用 `@pawge/*` 作用域；切换前不对外发布任何 npm 版本，首个公开版本即 `1.0.0`。包括脚手架在内，所有包都在这个作用域下：不带作用域的名字可能因为和别的包太像被 npm 拒绝，而且真正发布时才知道。1.0 发布并确认能用以后，删除没有人在用的旧包（`@pawge/pawge` 与 `react`、`vue`、`svelte`、`angular` 四个适配包）；npm 不允许删除的，标记为 `deprecated` 并指向 `@pawge/sdk`；GitHub Pages 站点在切换当天整体替换为 `apps/site`。
+4. **包与站点**：新包沿用 `@pawge/*` 作用域；切换前不对外发布任何 npm 版本，首个公开版本即 `1.0.0`。包括脚手架在内，所有包都在这个作用域下：不带作用域的名字可能因为和别的包太像被 npm 拒绝，而且真正发布时才知道。1.0 发布并确认能用以后，删除没有人在用的旧包（`@pawge/pawge` 与 `react`、`vue`、`svelte`、`angular` 四个适配包）；npm 不允许删除的，标记为 `deprecated` 并指向 `@pawge/sdk`；GitHub Pages 站点已整体替换为 `apps/site`（<https://muquew.github.io/pawge/>，推到 `main` 时由 `.github/workflows/pages.yml` 部署）。
 5. **文档**：本蓝图是唯一规范；实现中发现蓝图有误或缺漏，先改蓝图再改代码，同一个 PR 内完成。
 
 
@@ -1931,6 +1942,8 @@ pawge/
 官方站点本身就是 Pawge 的第一个真实宿主：它用正式发布的 SDK、在最严格的设置下运行，访客在这里第一次见到宠物。
 
 **全站约束**：纯静态站点，中英双语（路径前缀 `/zh/`、`/en/`，按浏览器语言首访跳转并可切换）；自身启用严苛 CSP（`default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'`）与 Trusted Types，以此证明 Pawge 能在这种环境下运行；零第三方脚本、零统计分析、零 Cookie；文档页在禁用 JavaScript 时完整可读；无障碍达到 WCAG 2.2 AA。
+
+> 下表是最初的设计。现在官网只有首页、宠物、安装、配置参考四页，以 [`SITE_DESIGN.md`](SITE_DESIGN.md) 第 1 节为准；表里其余地址都会跳到新位置。
 
 | 页面 | 路径 | 内容 |
 | --- | --- | --- |
@@ -1947,6 +1960,8 @@ pawge/
 ---
 
 ## 10. 从 0 到 1.0 实施路线（六阶段交付闭环）
+
+> 六个阶段都已合入 `main`，只剩真机与真实网站走查（[`RELEASE_AUDIT.md`](RELEASE_AUDIT.md)）和 npm 首发。阶段 4 写的是第一版宠物，现状见 [`ART_DIRECTION.md`](ART_DIRECTION.md)。
 
 ### 阶段 0：工程地基、全量可编译正交契约与灰盒木偶
 - **核心交付**：初始化 pnpm Monorepo、TS 严格配置（含 `exactOptionalPropertyTypes`）与 ESLint DAG/隐私静态守卫；落定 `@pawge/contracts` 全部跨层与宠内四维契约（含 `RenderPipeline`、`CharacterSpec` 标准词表与 `apiVersion`）；按第 9.4 节建立只含本蓝图的孤儿分支 `next` 并在其上开工；建立 `@pawge/testkit`（第 1.5 节各插拔点的一致性套件骨架，以及内存存储、静默音频、空漫游三个测试替身，和供阶段 1 微内核测试使用的可记录调用的舞台、感知与 DOM 沙箱替身）；编写纯代码四维正交灰盒宠物 `pets/dummy-box`（自带最小躯体、运动、大脑与渲染管线实现，只依赖 `@pawge/contracts`，不依赖任何 `kit-*`，使阶段 1、2 可在工具包落地前独立验证；阶段 2 起改由 `createModularPet` 组装并加入每个动词一个的最小技能，此时只新增对 `kit-skills` 的依赖，躯体、运动、大脑与管线仍用自带实现）。

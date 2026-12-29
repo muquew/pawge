@@ -29,10 +29,10 @@ export const OPTIONS: ReadonlyArray<RefRow> = [
   { name: 'hotkeys', type: '{ toggleVisible?, openMenu? } | false', def: 'false', text: { zh: '全局快捷键（如 `Alt+P`）；焦点在输入区时不触发。', en: 'Global hotkeys (such as `Alt+P`); ignored while focus is in an editable field.' } },
   { name: 'muted', type: 'boolean', def: 'true', text: { zh: '默认静音；站长可显式开启，访客也可在菜单里开启。', en: 'Muted by default; the site or the visitor (from the menu) can turn sound on.' } },
   { name: 'storage', type: "'auto' | 'indexeddb' | 'localstorage' | 'memory'", def: "'auto'", text: { zh: '记忆存放位置；首选不可用时回退并发出 `ERR_STORAGE_FALLBACK`。', en: 'Where memory is kept; falls back and reports `ERR_STORAGE_FALLBACK` if unavailable.' } },
-  { name: 'storageNamespace', type: 'string', def: '—', text: { zh: '记忆键前缀的附加段，用于同源多站点各自独立的记忆。', en: 'Extra segment in memory keys, to separate memory between sites sharing an origin.' } },
+  { name: 'storageNamespace', type: 'string', def: '—', text: { zh: '记忆键前缀的附加段，用于同源多站点各自独立的记忆。只能用英文字母、数字、`.`、`_`、`-`，最多 64 个字符，否则挂载会失败。', en: 'Extra segment in memory keys, to separate memory between sites sharing an origin. Only letters, digits, `.`, `_` and `-`, up to 64 characters; anything else makes mounting fail.' } },
   { name: 'chrome', type: 'Partial<StageChromeProvider> | false', def: '—', text: { zh: '替换自带的气泡、菜单等浮层；`false` 时不显示浮层。', en: 'Replace the built-in speech bubble and menu layer; `false` hides it.' } },
   { name: 'privacy', type: '{ pausePerception?, disabledDomains? }', def: '—', text: { zh: '`pausePerception` 暂停感知（宠物安静栖息）；`disabledDomains` 用于多域共用配置的站群，匹配当前主机名时不挂载。', en: '`pausePerception` pauses perception (the pet rests quietly); `disabledDomains`, for site networks sharing one config, skips mounting on matching host names.' } },
-  { name: 'debug', type: 'boolean', def: 'false', text: { zh: '调试模式：不认识的 `data-pawge-*` 属性会告警。', en: 'Debug mode: warns about unknown `data-pawge-*` attributes.' } },
+  { name: 'debug', type: 'boolean', def: 'false', text: { zh: '只给开发 Pawge 的人用：页面效果结束后多做一次内部自检。', en: 'Only for work on Pawge itself: adds an internal check after page effects.' } },
 ];
 
 export const LANDMARKS: ReadonlyArray<RefRow> = [

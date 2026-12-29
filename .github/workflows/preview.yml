@@ -1,51 +1,20 @@
 name: 预览
 
-# 官网预览部署到 gh-pages 分支的子目录，不影响根目录的正式站点：
-# - PR：部署到 /<仓库名>/pr-preview/pr-<编号>/，PR 关闭后自动删除
-# - 推到 next：部署到 /<仓库名>/next/。next 改名为 main 后不再触发，正式站点由 pages.yml 部署
+# PR 的官网预览：部署到 gh-pages 分支的 /<仓库名>/pr-preview/pr-<编号>/，PR 关闭后自动删除。
+# 不影响根目录的正式站点，那个由 pages.yml 部署
 on:
-  push:
-    branches: [next]
   pull_request:
-    branches: [main, next]
+    branches: [main]
     types: [opened, reopened, synchronize, closed]
-  workflow_dispatch:
 
 permissions:
   contents: write
   pull-requests: write
 
 jobs:
-  next:
-    name: 部署 next 预览
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/next'
-    runs-on: ubuntu-latest
-    concurrency:
-      group: preview-next
-      cancel-in-progress: true
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: 构建官网
-        run: pnpm --filter @pawge/site build
-        env:
-          PAWGE_SITE_BASE: /${{ github.event.repository.name }}/next/
-      - name: 发布到 gh-pages/next
-        uses: JamesIves/github-pages-deploy-action@v4
-        with:
-          branch: gh-pages
-          folder: apps/site/dist
-          target-folder: next
-          clean: true
-
   pr:
     name: 部署 PR 预览
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     concurrency:
       group: preview-pr-${{ github.event.pull_request.number }}

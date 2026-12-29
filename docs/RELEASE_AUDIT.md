@@ -2,7 +2,7 @@
 
 本清单把蓝图第 10 章阶段 5 准出红线与第 11 章全局红线逐条对到仓库里的证据。
 - “自动”：由 `pnpm check` 在 CI 上跑（Chromium / Firefox / WebKit 三引擎，另有移动设备项目）。
-- “静态”：类型、Lint 规则或依赖图检查在每次提交时拦截。
+- “静态”：类型、Lint 规则或依赖图检查，每个 PR 和每次推到 main 都在 CI 上跑。
 - “需真机”：容器与 CI 做不到，要在用户的设备上走查。
 
 状态：✅ 已有自动或静态证据　🧑‍💻 需用户协助（真机或真实站点）
@@ -26,7 +26,7 @@
 | 活跃 60 / 静置 30 / 熟睡 15fps，隐藏 0 rAF / 0 CPU | `apps/examples/e2e/perf.spec.ts`；`apps/studio/e2e/bench.spec.ts` 帧率上限 15 / 30；`packages/stage/e2e/stage.spec.ts` `setVisible(false)` 后零 rAF | ✅ 自动 |
 | 120Hz 固定物理子步，不同刷新率行为一致 | `apps/studio/e2e/bench.spec.ts` 步长一致性对比（15 / 30 / 60 与 144fps 轨迹偏差 < 0.5px） | ✅ 自动 |
 | 底座与 2D 包零 three 依赖 | `tools/dag/dag.mjs` `FORBIDDEN_THIRD_PARTY`，`pnpm deps:check` | ✅ 静态 |
-| 单次空闲扫描 ≤ 8ms（候选上限 600） | `packages/perception/test/perception.test.ts` 2000 节点夹具 P95；`apps/studio/e2e/playground.spec.ts` React 高频重渲染下 P95 ≤ 8ms | ✅ 自动 |
+| 单次空闲扫描 ≤ 8ms（候选上限 600） | `packages/perception/test/budget.timing.ts` 2000 节点夹具 P95；`apps/studio/e2e/playground.spec.ts` React 高频重渲染下 P95 ≤ 8ms | ✅ 自动 |
 | 按包围盒分层分配画布，不分配全视口画布 | `packages/stage/test/stage.test.ts`；`apps/studio/e2e/mobile.spec.ts`（躯体画布远小于视口）；`soak.spec.ts`（每槽位至多 body + 一张效果层） | ✅ 自动 |
 | 卸载后 100% 释放，循环挂载卸载零增长 | `@pawge/testkit` 泄漏守卫（各一致性套件）；`apps/studio/e2e/coexist.spec.ts` 热切换 30 轮；`soak.spec.ts` 循环挂载卸载 20 轮（DOM 逐项恒等、计数回到首次卸载水平、Chromium 堆不增长） | ✅ 自动 |
 | 不让宿主失去 bfcache 资格 | Lint 规则 `pawge/no-unload`；`packages/storage/e2e/presence.spec.ts` 与 `packages/stage/test/stage.test.ts` 的 `pagehide` 释放 | ✅ 静态 + 自动 |
@@ -72,7 +72,7 @@
 | Web Locks 缺失：按主权处理 / `independent` | `packages/storage/test/presence.test.ts`、`packages/core/test/kernel.test.ts` | ✅ 自动 |
 | `visualViewport` 缺失：按布局视口计算 | `packages/stage/test/viewport.test.ts` | ✅ 自动 |
 | `requestIdleCallback` 缺失：rAF 后 `setTimeout(0)`，同样受 8ms 预算 | `packages/perception/test/idle.test.ts` | ✅ 自动 |
-| WebGL2 缺失：3D 宠物改用 2D 方案，无 2D 方案时发 `ERR_SURFACE_UNAVAILABLE` | `packages/core/test/kernel.test.ts`（改选 2D 方案上台、无 2D 方案或宠物不理会时失败不留宠）；`@pawge/testkit` PetModule 一致性“按内核改选的 2D 方案挂载”；`apps/studio/e2e/coexist.spec.ts` 换皮失败留在原方案 | ✅ 自动 |
+| WebGL2 缺失：3D 宠物改用 2D 方案，无 2D 方案时发 `ERR_SURFACE_UNAVAILABLE` | `packages/core/test/kernel.test.ts`（改选 2D 方案上台、无 2D 方案或宠物不理会时失败不留宠、换皮失败按原方案重建）；`@pawge/testkit` PetModule 一致性“按内核改选的 2D 方案挂载” | ✅ 自动 |
 | 移动端触屏手势、长按菜单、双指缩放对齐 | `apps/studio/e2e/mobile.spec.ts` | ✅ 自动 |
 
 ## 真机走查清单（需用户协助）
@@ -84,4 +84,4 @@
 3. 双指放大页面后再按住宠物：菜单字号不随页面放大，菜单出现在手指旁边。
 4. 在电脑上运行 `pnpm --filter @pawge/studio dev --host`，手机连同一个 Wi-Fi，打开它打印的 Network 地址（Pet Studio 的试验场）：两种弹窗打开时宠物退到后面；点密码框时宠物移开视线。
 5. 切到别的应用一分钟再回来：宠物照常，耗电与发热无异常（iOS 设置的电池页、Android 的电池用量里 Safari / Chrome 没有异常增长）。
-6. 重型生产网站（任选两三个常用的大站，装扩展后）：滚动与操作不掉帧，宠物不破坏页面功能。
+6. 重型生产网站（这一条在电脑上做，手机装不了扩展）：装好扩展，任选两三个常用的大站，滚动与操作不掉帧，宠物不破坏页面功能。

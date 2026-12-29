@@ -17,14 +17,14 @@ On the `<script>` tag, each name starts with `data-`. On a `<pawge-companion>` e
 | `data-max-pets` | Maximum pets on screen |
 | `data-z-index` | `z-index` of the layer the pets are drawn on |
 | `data-storage` | Where memory is kept: `auto`, `indexeddb`, `localstorage`, `memory` |
-| `data-storage-namespace` | Keeps memory apart between sites sharing an origin |
-| `data-debug` | Add it to turn on debug mode, which warns about unknown `data-pawge-*` attributes |
+| `data-storage-namespace` | Keeps memory apart between sites sharing an origin. Only letters, digits, `.`, `_` and `-`, up to 64 characters; with anything else no pet appears |
+| `data-debug` | Only for work on Pawge itself: adds an internal check after page effects |
 
 Once mounted, `window.Pawge.instance` gives you the instance, and `window.Pawge.ready` resolves when the pets are in place.
 
 ## Framework components and the Web Component {#framework-components-and-the-web-component}
 
-All framework components and `<pawge-companion>` elements on a page share one instance. That instance takes its options from the first component or element, and unmounts when the last of them is removed. The components render no DOM of their own.
+All framework components and `<pawge-companion>` elements on a page share one instance. That instance takes its options from the first component or element, and unmounts when the last of them is removed. In the framework components, changing `muted`, `domEffects`, `scale`, `skillFrequency` or `locale` in `options` later takes effect right away. The components render no DOM of their own.
 
 In React, there is only ever one stage, even in `StrictMode`. You can get the instance with `usePawge` or `onReady`:
 
@@ -53,7 +53,7 @@ Nothing in the package touches `window` or `document` at module top level, so ev
 
 ## Where memory is kept {#where-memory-is-kept}
 
-Each pet keeps one versioned numeric summary in the visitor’s own browser, under keys starting with `pawge:v1:`. It’s saved in IndexedDB or, failing that, in `localStorage`. If neither is available, it’s gone as soon as the page is reloaded or closed. Each site keeps its own copy, and sites that share an origin can keep theirs apart with `storageNamespace`.
+Each pet keeps one versioned numeric summary in the visitor’s own browser, under keys starting with `pawge:v1:` (`<namespace>/pawge:v1:` if you set `storageNamespace`). It’s saved in IndexedDB or, failing that, in `localStorage`. If neither is available, it’s gone as soon as the page is reloaded or closed. Each site keeps its own copy, and sites that share an origin can keep theirs apart with `storageNamespace`.
 
 ```ts
 const json = await pawge.exportMemory('bookmark'); // readable JSON text

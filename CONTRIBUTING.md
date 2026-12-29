@@ -13,24 +13,25 @@ Thanks for wanting to help. Pawge welcomes bug reports, fixes, documentation, ne
 You need Node 22.12+ and pnpm 10.
 
 ```sh
-corepack enable
+npm install -g pnpm@10
 pnpm install
+pnpm exec playwright install   # once: the browsers the tests run in
 pnpm check
 ```
 
-`pnpm check` runs everything CI runs: types, lint, lint fixtures, the dependency graph check, unit tests, build, i18n check and the Playwright end-to-end suites. Locally you can limit end-to-end runs to one engine with `PAWGE_E2E_BROWSERS=chromium`.
+`pnpm check` runs everything CI runs: types, lint, lint fixtures, the dependency graph check, unit tests, build, i18n check and the Playwright end-to-end suites. Locally you can limit all browser tests, unit and end-to-end, to one engine with `PAWGE_E2E_BROWSERS=chromium`.
 
 Useful while working:
 
 ```sh
 pnpm --filter @pawge/studio dev        # Pet Studio
-pnpm --filter <package> test           # one package's unit tests
-pnpm --filter <package> e2e            # one package's end-to-end tests
+pnpm test --project <name>             # one package's unit tests (name is in its vitest.config.mjs, e.g. core)
+pnpm --filter <package> e2e            # end-to-end tests (only stage, storage and the apps have them)
 ```
 
 ## Ground rules the tooling enforces
 
-These are checked in CI, so a pull request that breaks them cannot merge.
+These are checked in CI. A pull request that breaks them won't be merged.
 
 - **Dependency graph.** Packages may only depend on what [`tools/dag/dag.mjs`](tools/dag/dag.mjs) allows. Kits never import each other, and pets never import the kernel.
 - **Pawge's own lint rules** (`tools/eslint-plugin`): no reading host page text, no network calls, no reading tab URLs or titles, no browser globals at module top level, no `unload` listeners, no unsafe HTML.
@@ -60,7 +61,7 @@ A new package needs two steps by hand before its first release, because npm only
 
 ## Making a pet
 
-Start with `pnpm create @pawge/pet my-pet` and read the [pet creation guide](docs/CREATE_A_PET.md). Your pet should pass every suite in `@pawge/testkit`.
+Start with the [pet creation guide](docs/CREATE_A_PET.md). Your pet should pass every suite in `@pawge/testkit`.
 
 ## Code of conduct
 

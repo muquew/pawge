@@ -1,6 +1,6 @@
 # Pawge 1.0 实施计划
 
-> 本文件把 `docs/BLUEPRINT_0_TO_1.md`（下称“蓝图”）第 10 章的六个阶段拆成可逐个合入 `next` 的 PR，写明每个 PR 的内容、依赖与验收标准。蓝图是唯一规范；本计划只回答“按什么顺序、以什么标准做完”。计划与蓝图冲突时以蓝图为准，并按第 0.3 节先修蓝图。
+> 本文件把 `docs/BLUEPRINT_0_TO_1.md`（下称“蓝图”）第 10 章的六个阶段拆成可逐个合入的 PR（已全部合入；文中的“旧 main”是现在的 `legacy` 分支），写明每个 PR 的内容、依赖与验收标准。蓝图是唯一规范；本计划只回答“按什么顺序、以什么标准做完”。计划与蓝图冲突时以蓝图为准，并按第 0.3 节先修蓝图。
 
 ---
 
@@ -8,7 +8,7 @@
 
 ### 0.1 分支与 PR 流程
 
-- 目标分支一律为 `next`（蓝图 9.4；1.0 起它改名为 `main`）。每个 PR 只做一件事，标题以计划编号开头，例如 `[P0.2] contracts: 全量契约`。
+- 目标分支一律为 `main`（2026-12-29 以前叫 `next`，蓝图 9.4）。每个 PR 只做一件事；P0–P5 各步的标题以计划编号开头，例如 `[P0.2] contracts: 全量契约`。
 - 每个 PR 合入前必须满足：本 PR 的验收标准全部通过；全仓 `pnpm check`（类型、Lint、单元测试、构建）零告警；CI 全绿；PR 内附一条中文总结评论（做了什么、验收如何证明、对蓝图的修订、遗留到后续 PR 的事项）。
 - 阶段准出（蓝图第 10 章的“准出红线”）由每个阶段最后一个 PR 统一验证，并在该 PR 的总结评论中逐条给出证据（测试名、CI 运行链接、数值）。
 
@@ -31,7 +31,7 @@
 | 运行时 | Node 22 LTS，`engines` 锁定，`.nvmrc` | 与 CI 一致 |
 | 包管理 | pnpm 10 workspace，`packageManager` 字段锁版本 | 蓝图 9.1 |
 | 语言 | TypeScript 6.0.x，`strict` + `exactOptionalPropertyTypes` + `noUncheckedIndexedAccess` + `verbatimModuleSyntax` + `isolatedDeclarations`，项目引用（`composite`） | typescript-eslint 当前只支持到 `<6.1`；`isolatedDeclarations` 让声明文件可并行生成 |
-| 库构建 | tsdown（ESM、`.d.ts`、`sideEffects: false`、显式 `exports`），配 publint + `@arethetypeswrong/core` 校验产物 | 蓝图 9.1 包要求 |
+| 库构建 | tsdown（ESM、`.d.ts`、`sideEffects: false`、显式 `exports`），配 publint 校验产物 | 蓝图 9.1 包要求 |
 | Lint | ESLint flat config + typescript-eslint + `eslint-plugin-boundaries`（DAG）+ 自写 `@pawge/eslint-plugin`（隐私与 CSP 规则） | 蓝图 1.3、9.1 |
 | 单元测试 | Vitest（`happy-dom` 环境做纯逻辑；涉及布局、WAAPI、Highlight、Canvas 的测试走 Vitest Browser Mode + Playwright Chromium） | 真实浏览器 API 不可模拟 |
 | 端到端 | Playwright（Chromium / WebKit / Firefox + iPhone / Pixel 设备描述），CI 中安装三引擎 | 蓝图 9.3 第 2 层 |
@@ -39,7 +39,7 @@
 | 官方站点 | Astro 静态输出（路径式中英双语、无 JS 可读、全部脚本外链以满足严格 CSP） | 蓝图 9.5 |
 | 扩展 | 自建 Vite 多入口构建 + 三目标 manifest 生成脚本（不引入扩展框架，避免框架注入额外权限或远程代码） | 蓝图 7.7 |
 | 版本 | Changesets，1.0 前不发布（蓝图 9.4 第 4 条），只用于汇总变更日志 | |
-| CI | GitHub Actions，工作流写在 `next` 上（蓝图 9.4 第 2 条） | |
+| CI | GitHub Actions，工作流在 `.github/workflows/` | |
 
 ### 0.5 全仓共用的测试设施（阶段 0 建立，后续各包复用）
 
@@ -287,6 +287,8 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 
 ## 7. 阶段 4：两只旗舰宠物
 
+> 以下是第一版的记录。两只宠物 2026-12 整体重做过，素材、动作和技能以 [`ART_DIRECTION.md`](ART_DIRECTION.md) 为准；`gen-bookmark-design.ts`、`src/art/design.ts`、`src/art/clips.ts` 等文件已不在仓库里。
+
 ### P4.1 书签精灵后端选型
 
 - 内容：按蓝图 2.4 第 8 条与第 10 章阶段 4，在 Studio 对比台以同一角色并排做 2D 骨骼、程序化矢量、3D 平面化三套候选，按 2.4 美术底座八条约束自检。
@@ -390,7 +392,7 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 - 性能基线：`apps/examples/e2e/perf.spec.ts` 在最朴素的 ESM 接入页上量：隐藏页 0 rAF / 0 计时器 / 0 空闲回调，活跃 ≤ 60fps、暂停（睡眠档）≤ 15fps，Chromium 记每帧脚本开销（本地两只宠物约 0.9ms / 帧，上限 4ms）。
 - 修正（由验收发现）：帧调度器原先按槽位各自累加相位，两只同在熟睡档的宠物会交错到期，舞台每秒醒 30 次；现在同档槽位锁相（入档或首拍时对齐到同档兄弟的下一拍），唤醒次数不随宠物数成倍增加。
 
-阶段 5 之后（不在 1.0 实现范围内、需用户另行确认才执行）：9.4 第 3、4 条的分支改名、默认分支切换、`legacy-final` 标签、npm 首发 `1.0.0` 与旧包 `deprecated`、GitHub Pages 切换。
+阶段 5 之后：分支改名、默认分支切换与 GitHub Pages 切换已在 2026-12-29 完成（没有打 `legacy-final` 标签）。还剩 npm 首发 `1.0.0`（在 `main` 上运行 `release.yml`，步骤见 [`CONTRIBUTING.md`](../CONTRIBUTING.md#releasing)）与删除旧包（蓝图 9.4 第 4 条）。
 
 ---
 
@@ -413,9 +415,9 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 
 ## 10. 需要用户拍板的点（已知）
 
-1. P4.1：书签精灵的默认美术方案与保留皮肤。
+1. P4.1：书签精灵的默认美术方案与保留皮肤（已定：只保留矢量纸片一种外观，见 [`ART_DIRECTION.md`](ART_DIRECTION.md) 第 2 节）。
 2. P4.4：两只旗舰的外观与生命感验收。
 3. P5.5：真机走查需要用户的设备。
-4. 1.0 之后的分支改名与发布（蓝图 9.4 第 3、4 条）。
+4. npm 首发 `1.0.0` 与删除旧包（蓝图 9.4 第 4 条）；分支改名已在 2026-12-29 完成。
 
 其余均为工程决定，按本计划与蓝图直接推进。

@@ -76,6 +76,7 @@ createRenderPipeline: () => createWebGLBodyPipeline({ fx: createFxLayers() }),
 - 模型单位任意；脚底中心在原点，+Y 朝上。
 - 标记时间 `at` 为片段内秒数；`walk` / `run` / `climb` 默认按步态相位驱动（片段时间 = 相位 × 时长）。
 - 材质 `extras.pawgeToken` ∈ `base` / `accent` / `outline` / `shade`：按色板令牌取色并参与拟态变色；没有令牌的材质（眼睛、嘴）保持固定色。
+- 材质 `extras.pawgeAccessory = true`：配饰（回形针、天线等细长外挂），只计入绘制包围盒，不计入碰撞框与站立高度。
 - 物理链第 i 节是 `bones[i] → bones[i + 1]`；链骨骼驱动的顶点不计入碰撞盒。
 
 ### 与 2D 包共用的助手

@@ -13,7 +13,7 @@ const all = [
   { name: 'mobile-safari', engine: 'webkit', testMatch: MOBILE, use: { ...devices['iPhone 15'] } },
 ];
 const reuse = !process.env['CI'];
-/** 标了 @slow 的耐久测试（浸泡、混沌、全技能矩阵）单条要数分钟：PR 上用 PAWGE_E2E_SKIP_SLOW=1 跳过，合入 next 后与每晚的 CI 照常全跑 */
+/** 标了 @slow 的耐久测试（浸泡、混沌、全技能矩阵）单条要数分钟：PR 上用 PAWGE_E2E_SKIP_SLOW=1 跳过，合入 main 后与每晚的 CI 照常全跑 */
 const skipSlow = Boolean(process.env['PAWGE_E2E_SKIP_SLOW']);
 /**
  * 标了 @timing 的量的是毫秒：和别的用例同时跑，量到的是谁抢到了 CPU（WebKit 上单独跑 P95 5ms，三份同时跑 8–14ms）。

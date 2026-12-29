@@ -38,8 +38,16 @@ document.querySelector('#tour')?.addEventListener('click', () => {
 **Framework wrappers** share one page-level instance and render no DOM of their own:
 
 ```tsx
-import { PawgeCompanion } from '@pawge/sdk/react'; // also '@pawge/sdk/vue', '@pawge/sdk/svelte'
+import { PawgeCompanion } from '@pawge/sdk/react'; // or '@pawge/sdk/vue'
 <PawgeCompanion pets="bookmark,chameleon" />
+```
+
+```svelte
+<script>
+  import { pawge } from '@pawge/sdk/svelte';
+</script>
+
+<div use:pawge={{ pets: 'bookmark,chameleon' }}></div>
 ```
 
 ```ts
@@ -51,6 +59,7 @@ definePawgeCompanion(); // <pawge-companion pets="bookmark"></pawge-companion>
 | --- | --- |
 | `@pawge/sdk` | `createPawge`, `createPawgeWith`, option resolution |
 | `@pawge/sdk/pets` | `OFFICIAL_PETS`, loaded on demand |
+| `@pawge/sdk/cards` | Names and short descriptions of the official pets, without their code |
 | `@pawge/sdk/react` · `/vue` · `/svelte` · `/element` | Framework wrappers |
 | `@pawge/sdk/iife` | The single-file `pawge.iife.js` build |
 
@@ -58,7 +67,7 @@ definePawgeCompanion(); // <pawge-companion pets="bookmark"></pawge-companion>
 
 - [Pawge](https://github.com/muquew/pawge#readme)
 - [Every way to add a pet](https://github.com/muquew/pawge/blob/main/docs/OVERVIEW.md#every-way-to-add-a-pet)
-- [Integration details](https://github.com/muquew/pawge/blob/main/apps/site/src/content/en/integration.md)
+- [Integration details](https://muquew.github.io/pawge/en/docs/reference/)
 - [Integration examples](https://github.com/muquew/pawge/tree/main/apps/examples)
 
 ## License

@@ -90,6 +90,23 @@ const COPY = {
     nook: ['阅读角', '窗边，一杯茶，一本书。'],
   },
 };
+/**
+ * 社交预览的左栏：转发链接的人多半没听说过 Pawge，所以用官网首屏的标语和那句说明，最下面写官网地址，不写安装命令。
+ * 官网的说法改了（apps/site/src/pages/[lang]/index.astro），这里跟着改、重跑
+ */
+const CARD = {
+  en: {
+    head: 'Keep a <span class="hl">pet</span><br>in your browser.',
+    size: 72,
+    sub: 'Pawge is a browser extension that puts a small pet on the page you’re reading.',
+  },
+  zh: {
+    head: '在网页上<br>养只<span class="hl">宠物。</span>',
+    size: 106,
+    sub: 'Pawge 是个浏览器扩展（插件），装好以后，<br>你上网的时候就可以叫一只小宠物来陪你。',
+  },
+};
+const SITE = 'muquew.github.io/pawge';
 
 /** 头图右边的窗口：宽、左、上（CSS 像素）；高 = 地址栏 44 + 页面 413。左缘离文字栏约 110px，右边留 56px（含 8px 投影） */
 const WIN = { w: 600, x: 616, y: 146 };
@@ -109,12 +126,12 @@ const PAGE = {
 /** @typedef {Portrait & { feet: { cx: number, w: number, gap: number } }} Standing */
 
 /**
- * README 头图与社交预览（1280 × 640 的版面）：左边字标、标语与安装命令；右边一扇浏览器窗口，一页文章的两张卡片，
+ * README 头图与社交预览（1280 × 640 的版面）：左边字标、标语、一句话，再加安装命令（社交预览是官网地址）；右边一扇浏览器窗口，一页文章的两张卡片，
  * 变色龙站在黄色阅读角上朝“收藏”按钮吐舌；书签精灵站在窗口顶边上朝标语挥手。没有拼贴、没有被切断的字。
- * @param {{ bookmark: Standing, chameleon: Placed }} P @param {Theme} theme @param {Lang} lang
+ * @param {{ bookmark: Standing, chameleon: Placed }} P @param {Theme} theme @param {Lang} lang @param {boolean} [card] 社交预览
  */
-function banner(P, theme, lang) {
-  const t = COPY[lang];
+function banner(P, theme, lang, card = false) {
+  const t = { ...COPY[lang], ...(card ? CARD[lang] : {}) };
   // 书签精灵：2 倍像素、裁到脚底，脚底踩在窗口顶边（描边外沿）上，站在窗口右侧三分之一处
   const pw = P.bookmark.width / 2;
   const ph = P.bookmark.height / 2;
@@ -127,9 +144,9 @@ function banner(P, theme, lang) {
   const srx = Math.round(Math.max(12, (P.bookmark.feet.w / 2) * 0.55));
   const sry = 4;
   return `<div class="abs lockup" style="left:72px;top:72px">${LOGO}<span>Pawge</span></div>
-  <div class="abs display" style="left:70px;top:${lang === 'zh' ? 172 : 176}px;font-size:${String(t.size)}px">${t.head}</div>
+  <div class="abs display" style="left:70px;top:${lang === 'zh' ? 172 : card ? 196 : 176}px;font-size:${String(t.size)}px">${t.head}</div>
   <p class="abs sub" style="left:72px;top:${String(subTop)}px;width:${lang === 'zh' ? 430 : 480}px">${t.sub}</p>
-  <div class="abs chip" style="left:72px;top:${String(subTop + (lang === 'zh' ? 76 : 104))}px"><b>$</b>npm i @pawge/sdk</div>
+  <div class="abs chip" style="left:72px;top:${String(subTop + (lang === 'zh' ? 76 : 104))}px">${card ? SITE : '<b>$</b>npm i @pawge/sdk'}</div>
   <div class="win" style="left:${String(WIN.x)}px;top:${String(WIN.y)}px;width:${String(WIN.w)}px;height:${String(WIN_H)}px">
     <div class="bar"><i></i><i></i><i></i><span class="url">your-site.com/notes/the-life-of-a-page</span></div>
     <div class="page">
@@ -300,7 +317,7 @@ try {
       jobs.push([`.github/assets/banner${suffix}-${theme}.png`, 1280, 640, 2, banner(P, theme, lang), theme, lang]);
       jobs.push([`.github/assets/architecture${suffix}-${theme}.png`, 1200, ARCH_H, 2, architecture(theme, lang), theme, lang]);
     }
-    jobs.push([`.github/assets/social-preview${suffix}.png`, 1280, 640, 1, banner(P, 'light', lang), 'light', lang]);
+    jobs.push([`.github/assets/social-preview${suffix}.png`, 1280, 640, 1, banner(P, 'light', lang, true), 'light', lang]);
   }
   for (const [out, w, h, dpr, body, theme, lang] of jobs) {
     const shot = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });

@@ -30,7 +30,8 @@ describe('npm publish 失败之后', () => {
     ['npm error code E503', 'retry'],
     ['npm error code TLOG_CREATE_ENTRY_ERROR', 'retry'],
     ['npm error code E404\nnpm error 404 Not Found - PUT https://registry.npmjs.org/@pawge%2fsdk', 'fatal'],
-    ['npm error code ENEEDAUTH', 'fatal'],
+    ['npm error code ENEEDAUTH', 'retry'],
+    ['npm error code CA_CREATE_SIGNING_CERTIFICATE_ERROR', 'retry'],
   ])('%s → %s', (output, next) => {
     expect(afterFailure(output)).toBe(next);
   });

@@ -1,6 +1,6 @@
 # __PET_NAME__
 
-A [Pawge](https://github.com/muquew/pawge) pet, started with `create-pawge-pet`.
+A [Pawge](https://github.com/muquew/pawge) pet, started with `@pawge/create-pet`.
 
 ```sh
 npm install

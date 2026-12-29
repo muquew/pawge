@@ -3,7 +3,7 @@
  * 浮起的东西一律“墨线描边 + 硬投影”，不用柔和的灰色模糊阴影（docs/BRAND.md 第 6 节）。
  * 控件仍是原生元素（select、checkbox、range），只换外观：键盘、读屏与端到端用例都照旧。
  */
-@font-face { font-family: "Bricolage Grotesque"; font-weight: 400 800; font-display: swap; src: url("../../site/public/fonts/bricolage-latin.woff2") format("woff2"); }
+@font-face { font-family: "Bricolage Grotesque"; font-weight: 400 800; font-display: swap; src: url("./assets/bricolage-latin.woff2") format("woff2"); }
 
 :root, .pw-ui {
   --paper: #ffffff;

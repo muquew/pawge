@@ -63,5 +63,4 @@ Pawge 让一只小宠物住进任何网页。它在卡片边上散步、在按�
 - [创作你自己的宠物](docs/CREATE_A_PET.zh-CN.md)：脚手架、五种躯体后端与 Pet Studio
 - [浏览器扩展](apps/extension)：带着自己的宠物逛任何网站，支持 Chromium、Firefox 与 Safari
 - [深入了解 Pawge](docs/OVERVIEW.zh-CN.md)：亮点、架构、包一览、浏览器支持与开发
-- [从 0.1.x 换到 1.0](docs/MIGRATING.zh-CN.md) · [更新日志](CHANGELOG.md)
-- [参与贡献](CONTRIBUTING.md) · [安全](SECURITY.md) · [Apache-2.0](LICENSE)
+- [更新日志](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [安全](SECURITY.md) · [Apache-2.0](LICENSE)

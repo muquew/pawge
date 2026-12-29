@@ -47,14 +47,14 @@ export function releaseVersion(pkgs) {
  * npm publish 失败之后怎么办：
  * - `published`：这个版本已经在 npm 上了（上一次跑到一半，或正在等 npm 处理），当作发好了；
  * - `rate-limited`：发得太快，要等得久一点；
- * - `retry`：npm 或透明日志一时出错，过一会儿再试；
+ * - `retry`：npm 或签名服务一时出错，过一会儿再试。换身份凭证失败时 npm 只报 ENEEDAUTH，也算在内；
  * - `fatal`：权限、包内容之类，再试也没用。
  * @param {string} output @returns {'published' | 'rate-limited' | 'retry' | 'fatal'}
  */
 export function afterFailure(output) {
   if (/EPUBLISHCONFLICT|cannot publish over (?:the )?(?:previously )?(?:published|existing) version/i.test(output)) return 'published';
   if (/\bE429\b|too many requests/i.test(output)) return 'rate-limited';
-  if (/\bE5\d\d\b|\bE409\b|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|TLOG_|rekor|fulcio|socket hang up|network/i.test(output)) return 'retry';
+  if (/\bE5\d\d\b|\bE409\b|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|TLOG_|SIGNING_CERTIFICATE|IDENTITY_TOKEN_READ|ENEEDAUTH|rekor|fulcio|socket hang up|network/i.test(output)) return 'retry';
   return 'fatal';
 }
 

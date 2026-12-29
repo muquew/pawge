@@ -1,5 +1,5 @@
 name: Show us your pet
-description: Built a pet with create-pawge-pet? Tell us about it.
+description: Built a pet with @pawge/create-pet? Tell us about it.
 labels: [pet]
 body:
   - type: input

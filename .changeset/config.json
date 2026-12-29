@@ -7,6 +7,7 @@
       "@pawge/audio",
       "@pawge/contracts",
       "@pawge/core",
+      "@pawge/create-pet",
       "@pawge/dom-sandbox",
       "@pawge/extension",
       "@pawge/kit-brain",
@@ -23,8 +24,7 @@
       "@pawge/storage",
       "@pawge/studio",
       "@pawge/testkit",
-      "@pawge/vocab",
-      "create-pawge-pet"
+      "@pawge/vocab"
     ]
   ],
   "linked": [],

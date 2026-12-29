@@ -46,6 +46,10 @@ describe('能不能发布', () => {
     expect(json('apps/studio/package.json').files).toContain('*.html');
   });
 
+  it('脚手架给新宠物写的 pawge 版本跟得上', () => {
+    expect(json('tools/create-pawge-pet/package.json').templateRanges.pawge).toBe(`^${version.split('.')[0] ?? ''}.0.0`);
+  });
+
   it('更新日志写了这个版本', () => {
     expect(readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8')).toMatch(new RegExp(`^## ${version.replaceAll('.', '\\.')}( |$)`, 'm'));
   });

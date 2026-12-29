@@ -32,7 +32,8 @@ describe('生成', () => {
       for (const f of files) expect(await readFile(join(dir, 'paper-crane', f), 'utf8'), f).not.toMatch(/__[A-Z_]+__/);
       const pkg = JSON.parse(await readFile(join(dir, 'paper-crane', 'package.json'), 'utf8'));
       expect(pkg).toMatchObject({ name: 'pawge-pet-paper-crane', pawge: { studio: { pet: './src/index.ts', export: 'createPaperCrane' } }, scripts: { studio: 'pawge studio' } });
-      expect(pkg.dependencies['@pawge/kit-skills']).toBe('^1.0.0');
+      const { templateRanges } = JSON.parse(await readFile(join(HERE, 'package.json'), 'utf8'));
+      expect(pkg.dependencies['@pawge/kit-skills']).toBe(templateRanges.pawge);
       expect(await readFile(join(dir, 'paper-crane', 'src/locales.ts'), 'utf8')).toContain("'pet.name': '纸鹤'");
     } finally {
       await rm(dir, { recursive: true, force: true });

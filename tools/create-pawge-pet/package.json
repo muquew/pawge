@@ -1,5 +1,5 @@
 {
-  "name": "create-pawge-pet",
+  "name": "@pawge/create-pet",
   "version": "1.0.0",
   "description": "Scaffold a new Pawge pet that passes every conformance suite out of the box.",
   "keywords": [

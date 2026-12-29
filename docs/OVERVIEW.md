@@ -59,7 +59,7 @@ See [integration details](../apps/site/src/content/en/integration.md) for the sc
 ## Make your own pet
 
 ```sh
-pnpm create pawge-pet my-pet
+pnpm create @pawge/pet my-pet
 cd my-pet && pnpm install
 pnpm studio
 ```
@@ -89,7 +89,7 @@ The platform and the pets are fully decoupled. The kernel only speaks the contra
 | --- | --- |
 | [`@pawge/sdk`](../packages/sdk) | **Start here.** `createPawge`, the single-tag IIFE, and React, Vue, Svelte and Web Component wrappers |
 | [`@pawge/pet-bookmark`](../pets/bookmark) · [`@pawge/pet-chameleon`](../pets/chameleon) | The two official pets |
-| [`create-pawge-pet`](../tools/create-pawge-pet) | Scaffold a new pet |
+| [`@pawge/create-pet`](../tools/create-pawge-pet) | Scaffold a new pet |
 | [`@pawge/studio`](../apps/studio) | Pet Studio, run with `pawge studio` |
 | [`@pawge/testkit`](../packages/testkit) | Conformance suites and test doubles for every plug-in point |
 | [`@pawge/kit-render-2d`](../packages/kit-render-2d) · [`@pawge/kit-render-3d`](../packages/kit-render-3d) | Render pipelines and body backends |

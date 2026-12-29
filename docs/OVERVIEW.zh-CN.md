@@ -60,7 +60,7 @@ pawge.director.say('欢迎回来！');
 ## 创作你自己的宠物
 
 ```sh
-pnpm create pawge-pet my-pet
+pnpm create @pawge/pet my-pet
 cd my-pet && pnpm install
 pnpm studio
 ```
@@ -90,7 +90,7 @@ pnpm studio
 | --- | --- |
 | [`@pawge/sdk`](../packages/sdk) | **从这里开始。** `createPawge`、单标签 IIFE，以及 React、Vue、Svelte、Web Component 封装 |
 | [`@pawge/pet-bookmark`](../pets/bookmark) · [`@pawge/pet-chameleon`](../pets/chameleon) | 两只官方宠物 |
-| [`create-pawge-pet`](../tools/create-pawge-pet) | 新宠物脚手架 |
+| [`@pawge/create-pet`](../tools/create-pawge-pet) | 新宠物脚手架 |
 | [`@pawge/studio`](../apps/studio) | Pet Studio，用 `pawge studio` 启动 |
 | [`@pawge/testkit`](../packages/testkit) | 各插拔点的一致性测试套件与测试替身 |
 | [`@pawge/kit-render-2d`](../packages/kit-render-2d) · [`@pawge/kit-render-3d`](../packages/kit-render-3d) | 渲染管线与躯体后端 |

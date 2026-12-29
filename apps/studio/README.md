@@ -2,7 +2,7 @@
 
 > Pet Studio: a hostile test page, backend comparison bench, skill inspector and chaos injector for Pawge pets.
 
-Pet Studio is where pets are polished. It runs your pet next to the official ones on a page full of hard topology: nested scrollers, sticky bars, Shadow DOM, cross-origin iframes, custom dialogs and playing video.
+Pet Studio is where pets are polished. It runs your pet next to the official ones on a page full of hard topology: nested scrollers, sticky bars, Shadow DOM, cross-origin iframes, custom dialogs and playing video. Its interface is in Chinese for now.
 
 <p align="center"><img alt="Pet Studio" src="https://github.com/muquew/pawge/raw/main/.github/assets/studio.png" width="760"></p>
 

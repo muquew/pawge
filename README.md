@@ -63,5 +63,4 @@ That is the whole install. For npm, React, Vue, Svelte or a Web Component, see [
 - [Make your own pet](docs/CREATE_A_PET.md): the scaffold, five body backends and Pet Studio
 - [Browser extension](apps/extension): bring your own pet to any site, on Chromium, Firefox and Safari
 - [Pawge in depth](docs/OVERVIEW.md): highlights, architecture, packages, browser support and development
-- [Moving from 0.1.x](docs/MIGRATING.md) · [Changelog](CHANGELOG.md)
-- [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Apache-2.0](LICENSE)
+- [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Apache-2.0](LICENSE)

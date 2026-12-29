@@ -1,3 +1,5 @@
+'use client';
+
 import type { PawgeInstance, PawgeOptions } from '@pawge/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { createPawge } from './create.js';

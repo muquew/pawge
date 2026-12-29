@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * pnpm create pawge-pet <目录> [--id <宠物 id>] [--name <显示名>]
+ * pnpm create @pawge/pet <目录> [--id <宠物 id>] [--name <显示名>]
  * 宠物 id 缺省取目录名；显示名缺省取 id 的驼峰形式。
  */
 import { basename, resolve } from 'node:path';
 import { scaffold } from './scaffold.mjs';
 
-const HELP = 'Usage: pnpm create pawge-pet <directory> [--id <pet-id>] [--name <display name>]\n';
+const HELP = 'Usage: pnpm create @pawge/pet <directory> [--id <pet-id>] [--name <display name>]\n';
 
 async function main() {
   const args = process.argv.slice(2);

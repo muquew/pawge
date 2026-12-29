@@ -69,8 +69,8 @@ async function pack(p, out) {
 
 /** @param {import('./plan.mjs').Pkg} p @param {string} file @param {string} out */
 async function publish(p, file, out) {
-  // 不带 ./ 时 npm 会把它当成 GitHub 仓库名
-  const args = ['publish', `./${file}`, '--access', 'public', ...(dryRun ? ['--dry-run'] : ['--provenance'])];
+  // 不带 ./ 时 npm 会把它当成 GitHub 仓库名；换身份凭证失败的真正原因，npm 只在 verbose 里说
+  const args = ['publish', `./${file}`, '--access', 'public', ...(dryRun ? ['--dry-run'] : ['--provenance', '--loglevel=verbose'])];
   for (let attempt = 0; ; attempt++) {
     const r = run('npm', args, out);
     if (r.ok) return '已发布';
@@ -94,7 +94,7 @@ const files = new Map();
 for (const p of pkgs) files.set(p.name, await pack(p, out));
 
 for (const p of pkgs) {
-  const state = !dryRun && (await isLive(p)) ? '已经在 npm 上' : await publish(p, /** @type {string} */ (files.get(p.name)), out);
+  const state = !dryRun && (await isLive(p).catch(() => false)) ? '已经在 npm 上' : await publish(p, /** @type {string} */ (files.get(p.name)), out);
   console.log(`${p.name}@${p.version}  ${dryRun ? '检查通过' : state}  (${relative(ROOT, p.dir)})`);
 }
 

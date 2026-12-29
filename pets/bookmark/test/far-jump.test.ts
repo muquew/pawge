@@ -12,7 +12,9 @@ describe('一下跳到网页另一头，周围还没看清就点名', () => {
     await withSeededRandom(seed, async () => {
       const lines = [0, 1, 2].map((i) => ({ x: 100, y: 300 + i * 28, width: 660, height: 28 }));
       const words: SimBlock = { rect: { x: 100, y: 300, width: 660, height: 84 }, over: { semantic: 'text', framed: false, climbLeft: false, climbRight: false, walkableSegments: [], lines } };
-      const page = new SimPage({ width: 1280, height: 720, blocks: { words, low: { rect: { x: 100, y: 3400, width: 700, height: 160 } } } });
+      // the next paragraph is known at once: more words, nothing to stand on, and no reason to stop waiting
+      const more: SimBlock = { rect: { x: 100, y: 396, width: 660, height: 20 }, over: { semantic: 'text', framed: false, climbLeft: false, climbRight: false, walkableSegments: [] } };
+      const page = new SimPage({ width: 1280, height: 720, blocks: { words, more, low: { rect: { x: 100, y: 3400, width: 700, height: 160 } } } });
       page.scrollTo(3000, 0);
       const st = await createSimStage({ page, pets: [createBookmark], localHour: 14 });
       try {

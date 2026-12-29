@@ -118,7 +118,7 @@ function groundBelow(ctx: SkillExecutionContext, p: Platform): Platform[] {
 async function approachBelow(ctx: SkillExecutionContext, target: Platform, ratio: number, nearX?: number): Promise<void> {
   const now = (): Platform => platformOf(ctx, target.id) ?? target;
   // the page has just jumped here: what there is to stand on turns up in a moment
-  await readAround(ctx, () => inReach(ctx, now(), nearX) || groundBelow(ctx, now()).length > 0);
+  await readAround(ctx, () => inReach(ctx, now(), nearX) || groundBelow(ctx, now()).some((q) => q.walkableSegments.length > 0));
   if (aborted(ctx)) return;
   const p = now();
   for (let look = 1; !(await standBelow(ctx, p, ratio, nearX, look === LOOKS)) && look < LOOKS && !aborted(ctx); look++) await ctx.waitSeconds(LOOK_AGAIN_SEC);
@@ -1300,6 +1300,8 @@ async function aloft(ctx: SkillExecutionContext, fx: VerbEffects): Promise<void>
 async function fly(ctx: SkillExecutionContext, fx: VerbEffects, stopped: () => boolean): Promise<void> {
   const loco = ctx.locomotion;
   // a card out of sight (below the window): it would fly out of the picture. The one in view nearest to it, or a hop in place
+  await readAround(ctx, () => ctx.targetPlatformId === null || landable(ctx) !== undefined);
+  if (stopped()) return;
   const p = landable(ctx);
   const canGlide = typeof loco.glideTo === 'function';
   ctx.setStage('approach');

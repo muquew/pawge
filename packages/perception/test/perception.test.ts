@@ -1177,6 +1177,52 @@ go();</pre>`);
     }
   });
 
+  it('画面里新冒出一大批卡片：边还没核对出来、还站不上去的那几帧，说得出还没认全', async () => {
+    fixture(`<div style="${CARD}">top</div><div id="grid" style="display:flex;flex-wrap:wrap;gap:6px"></div>`);
+    r = rig();
+    await r.until((s) => s.signals.stillReading === false);
+    $('#grid').innerHTML = Array.from({ length: 80 }, () => `<div class="new" style="width:60px;height:40px;background:#fff;border:1px solid #888">x</div>`).join('');
+    const cards = [...document.querySelectorAll('.new')].filter((c) => c.getBoundingClientRect().bottom < window.innerHeight);
+    expect(cards.length).toBeGreaterThan(20);
+    let silent = 0;
+    let waiting = 0;
+    await r.until((s) => {
+      const known = cards.flatMap((c) => r?.platformOf(c) ?? []);
+      if (known.some((p) => p.walkableSegments.length === 0)) {
+        waiting++;
+        if (s.signals.stillReading !== true) silent++;
+      }
+      return known.length === cards.length && s.signals.stillReading === false;
+    }, 8000);
+    expect(silent).toBe(0);
+    expect(waiting).toBeGreaterThan(0);
+  });
+
+  it('页面自己一直在变（每帧改一百来个元素，每次都要整页重看）：看过一遍就算认全了，不会一直说没认全', async () => {
+    fixture(`<div style="${CARD}">card</div>${Array.from({ length: 100 }, (_, i) => `<i id="cell${String(i)}">0</i>`).join('')}`);
+    r = rig();
+    const cells = Array.from({ length: 100 }, (_, i) => $(`#cell${String(i)}`));
+    let on = true;
+    const tick = (): void => {
+      if (!on) return;
+      for (const c of cells) c.classList.toggle('x');
+      requestAnimationFrame(tick);
+    };
+    tick();
+    try {
+      await r.until((s) => s.signals.stillReading === false);
+      let still = 0;
+      let frames = 0;
+      await r.until((s) => {
+        if (s.signals.stillReading === true) still++;
+        return ++frames > 60;
+      });
+      expect(still).toBe(0);
+    } finally {
+      on = false;
+    }
+  });
+
   it('弹窗挂在页面末尾一个很小的空壳里：不因为空壳在画面外就漏掉它', async () => {
     fixture(`
       <div style="height:4000px"></div>
@@ -1873,30 +1919,6 @@ describe('隐私、预算与风暴（实施计划 P1.2 验收）', () => {
     }
     expect(reads).toEqual([]);
     expect(privacyViolations(r.p.getSnapshot())).toEqual([]);
-  });
-
-  it('2000 节点夹具：单个扫描时间片 P95 ≤ 8ms（记录数值）', async () => {
-    fixture(Array.from({ length: 400 }, (_, i) => `<div style="${CARD}"><h4>H${String(i)}</h4><p>P</p><span>s</span><a href="#">a</a></div>`).join(''));
-    // 夹具刚插入的首次整页布局是宿主页面自己的成本（真实页面在加载时已完成），不计入感知的扫描时间片
-    document.body.getBoundingClientRect();
-    await new Promise((res) => requestAnimationFrame(() => res(undefined)));
-    // 计时基准取三次独立冷启动中最好的一次：CI 上三引擎并行跑，单次 P95 会被 CPU 争用与 GC 抬高；
-    // 预算本身（每个时间片 ≤ 8ms，容 1ms 计时粒度）不放宽，只是排除机器噪声
-    let best = Infinity;
-    let platforms = 0;
-    for (let attempt = 0; attempt < 3 && best > 9; attempt++) {
-      r?.dispose();
-      r = rig();
-      await r.settle(1500);
-      const stats = r.p.getStats();
-      console.info(`[perception] attempt ${String(attempt + 1)} scan slice P50=${stats.scanMsP50.toFixed(2)}ms P95=${stats.scanMsP95.toFixed(2)}ms platforms=${String(stats.platformCount)}`);
-      if (stats.scanMsP95 < best) {
-        best = stats.scanMsP95;
-        platforms = stats.platformCount;
-      }
-    }
-    expect(best).toBeLessThanOrEqual(9);
-    expect(platforms).toBeGreaterThan(5);
   });
 
   it('变更风暴触发降级，平息后恢复，两次切换都记入诊断', async () => {

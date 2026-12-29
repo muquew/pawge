@@ -1,12 +1,12 @@
 # @pawge/pet-bookmark
 
-<img alt="" src="https://github.com/muquew/pawge/raw/next/.github/assets/pet-bookmark.png" height="110" align="right">
+<img alt="" src="https://github.com/muquew/pawge/raw/main/.github/assets/pet-bookmark.png" height="110" align="right">
 
 > Bookmark Sprite, an official Pawge pet: a paper tag that grew up between the pages.
 
 A paper sprite that grew up between the pages. It loves reading and tidying, is quiet and earnest, and is occasionally pleased with itself.
 
-Use it directly with `createPawgeWith`, or study it as a reference pet. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/next/packages/sdk).
+Use it directly with `createPawgeWith`, or study it as a reference pet. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/main/packages/sdk).
 
 ## Install
 
@@ -32,8 +32,8 @@ await createPawge({ pets: [OFFICIAL_PETS.bookmark] }).mount();
 ## Learn more
 
 - [Pawge](https://github.com/muquew/pawge#readme)
-- [Pet creation guide](https://github.com/muquew/pawge/blob/next/docs/CREATE_A_PET.md)
+- [Pet creation guide](https://github.com/muquew/pawge/blob/main/docs/CREATE_A_PET.md)
 
 ## License
 
-[Apache-2.0](https://github.com/muquew/pawge/blob/next/LICENSE)
+[Apache-2.0](https://github.com/muquew/pawge/blob/main/LICENSE)

@@ -1,6 +1,6 @@
 {
   "name": "@pawge/sdk",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Put a tiny companion on any web page: one script tag, ESM, or React, Vue, Svelte and Web Component wrappers.",
   "keywords": [
     "pawge",
@@ -14,7 +14,7 @@
     "svelte",
     "web-component"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/packages/sdk#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/packages/sdk#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

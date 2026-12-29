@@ -1,5 +1,6 @@
 ---
 import '../styles/site.css';
+import HeadMeta from '../components/HeadMeta.astro';
 import { SITE_CSP } from '../data/csp';
 import { firstPets } from '../data/pets';
 import { NAV, REPO_URL, SECONDARY_NAV, href, otherLang, t, type Lang } from '../i18n/ui';
@@ -19,6 +20,7 @@ const zh = lang === 'zh';
 /** Black on highlighter yellow, by day and by night: the home page's header and first screen (.on-mark in styles/site.css) */
 const onMark = path === '';
 const other = otherLang(lang);
+const fullTitle = path === '' ? `Pawge${zh ? '：' : ': '}${t(lang, 'site.tagline')}` : `${title} · Pawge`;
 ---
 <!doctype html>
 <html lang={lang === 'zh' ? 'zh-CN' : 'en'}>
@@ -27,7 +29,7 @@ const other = otherLang(lang);
     <meta http-equiv="Content-Security-Policy" content={SITE_CSP} />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>{path === '' ? `Pawge${zh ? '：' : ': '}${t(lang, 'site.tagline')}` : `${title} · Pawge`}</title>
+    <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <meta name="theme-color" content={onMark ? '#ffe14a' : '#e8e5dd'} media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content={onMark ? '#f2d33a' : '#1a1814'} media="(prefers-color-scheme: dark)" />
@@ -37,8 +39,7 @@ const other = otherLang(lang);
     <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
     {/* The words that make a pet perform are plain text without JavaScript */}
     <noscript><link rel="stylesheet" href="/noscript.css" /></noscript>
-    <link rel="alternate" hreflang="zh-CN" href={href('zh', path)} />
-    <link rel="alternate" hreflang="en" href={href('en', path)} />
+    <HeadMeta lang={lang} path={path} title={fullTitle} description={description} />
     <slot name="head" />
   </head>
   <body class={bodyClass} data-lang={lang} data-pets={pets}>

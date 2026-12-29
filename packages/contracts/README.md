@@ -4,7 +4,7 @@
 
 Pure TypeScript types for every boundary in Pawge: the SDK options and instance, runtime modules, the pet module and its four orthogonal dimensions (body, motion, brain, render pipeline) and skills. Zero runtime code.
 
-Pet authors use this package directly. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/next/packages/sdk).
+Pet authors use this package directly. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/main/packages/sdk).
 
 ## Install
 
@@ -21,8 +21,8 @@ import type { PetModule, PuppetAdapter, LocomotionAdapter, MindAdapter, RenderPi
 ## Learn more
 
 - [Pawge](https://github.com/muquew/pawge#readme)
-- [Specification](https://github.com/muquew/pawge/blob/next/docs/BLUEPRINT_0_TO_1.md)
+- [Specification](https://github.com/muquew/pawge/blob/main/docs/BLUEPRINT_0_TO_1.md)
 
 ## License
 
-[Apache-2.0](https://github.com/muquew/pawge/blob/next/LICENSE)
+[Apache-2.0](https://github.com/muquew/pawge/blob/main/LICENSE)

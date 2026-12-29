@@ -17,7 +17,7 @@ Everything the [README](../README.md) leaves out: what Pawge does well, every wa
 **A single script tag.** Both official pets are inlined, so it works under a strict `script-src 'self'` CSP if you host the file yourself:
 
 ```html
-<script src="https://unpkg.com/@pawge/sdk/dist/pawge.iife.js"
+<script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"
         data-pets="bookmark,chameleon"
         defer></script>
 ```

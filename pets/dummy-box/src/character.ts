@@ -21,7 +21,7 @@ export const DUMMY_PERSONALITY: Readonly<Record<'curious' | 'playful' | 'studiou
 
 export const DUMMY_META: PetMeta = {
   id: 'dummy-box',
-  version: '0.0.0',
+  version: '1.0.0',
   apiVersion: API_VERSION,
   schemaVersion: 1,
   renderMode: 'canvas2d',

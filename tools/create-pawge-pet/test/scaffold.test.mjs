@@ -42,7 +42,7 @@ describe('生成', () => {
     const dir = await mkdtemp(join(tmpdir(), 'pawge-pet-'));
     try {
       await scaffold({ dir, id: 'one-cat' });
-      await expect(scaffold({ dir, id: 'two-cat' })).rejects.toThrow(/不是空的/);
+      await expect(scaffold({ dir, id: 'two-cat' })).rejects.toThrow(/isn't empty/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

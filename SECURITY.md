@@ -26,4 +26,4 @@ Anything that lets Pawge be used against the page it runs on or against its visi
 
 ## Supported versions
 
-Until 1.0 is released, only the latest `next` branch receives fixes.
+The latest 1.x release receives fixes. 0.1.x (`@pawge/pawge` and its framework adapters) is no longer maintained.

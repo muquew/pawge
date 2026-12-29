@@ -4,7 +4,7 @@
 
 Pet Studio is where pets are polished. It runs your pet next to the official ones on a page full of hard topology: nested scrollers, sticky bars, Shadow DOM, cross-origin iframes, custom dialogs and playing video.
 
-<p align="center"><img alt="Pet Studio" src="https://github.com/muquew/pawge/raw/next/.github/assets/studio.png" width="760"></p>
+<p align="center"><img alt="Pet Studio" src="https://github.com/muquew/pawge/raw/main/.github/assets/studio.png" width="760"></p>
 
 ## Install
 
@@ -33,8 +33,8 @@ What you get:
 ## Learn more
 
 - [Pawge](https://github.com/muquew/pawge#readme)
-- [Pet creation guide](https://github.com/muquew/pawge/blob/next/docs/CREATE_A_PET.md)
+- [Pet creation guide](https://github.com/muquew/pawge/blob/main/docs/CREATE_A_PET.md)
 
 ## License
 
-[Apache-2.0](https://github.com/muquew/pawge/blob/next/LICENSE)
+[Apache-2.0](https://github.com/muquew/pawge/blob/main/LICENSE)

@@ -1,6 +1,6 @@
 {
   "name": "@pawge/studio",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Pet Studio: a hostile test page, backend comparison bench, skill inspector and chaos injector for Pawge pets.",
   "keywords": [
     "pawge",
@@ -9,7 +9,7 @@
     "devtools",
     "playground"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/apps/studio#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/apps/studio#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },
@@ -59,11 +59,7 @@
   "files": [
     "bin",
     "src",
-    "index.html",
-    "frame.html",
-    "roam.html",
-    "art.html",
-    "strict.html",
+    "*.html",
     "vite.config.mjs"
   ]
 }

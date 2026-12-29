@@ -1,6 +1,6 @@
 {
   "name": "@pawge/pet-bookmark",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Bookmark sprite, an official Pawge pet: a paper sprite that grew up between the pages.",
   "keywords": [
     "pawge",
@@ -8,7 +8,7 @@
     "pawge-pet",
     "bookmark"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/pets/bookmark#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/pets/bookmark#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

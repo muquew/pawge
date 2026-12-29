@@ -2,7 +2,7 @@ import type { CharacterSpec, PetMeta } from '@pawge/contracts';
 import { ACTION_POSES, API_VERSION, CONTACT_MARKERS, CORE_EXPRESSIONS, CORE_POSES } from '@pawge/vocab';
 import { LOCALES } from './locales.js';
 
-/** 角色规格：先用灰盒的中值，定下角色后逐项改 */
+/** What your character looks like and can do. These are the grey box's values: change them one by one once you know who it is */
 export const __PET_CONST___CHARACTER: CharacterSpec = {
   id: '__PET_ID__',
   heightPx: 72,
@@ -16,7 +16,7 @@ export const __PET_CONST___CHARACTER: CharacterSpec = {
   defaultVariant: 'gray',
 };
 
-/** 性格五维（0–1）：决定大脑偏爱做什么 */
+/** Five personality traits, 0 to 1: what the brain likes to do */
 export const __PET_CONST___PERSONALITY: Readonly<Record<'curious' | 'playful' | 'studious' | 'social' | 'shy', number>> = {
   curious: 0.5,
   playful: 0.5,

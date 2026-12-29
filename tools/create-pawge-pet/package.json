@@ -1,6 +1,6 @@
 {
   "name": "create-pawge-pet",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Scaffold a new Pawge pet that passes every conformance suite out of the box.",
   "keywords": [
     "pawge",
@@ -10,7 +10,7 @@
     "template",
     "cli"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/tools/create-pawge-pet#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/tools/create-pawge-pet#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

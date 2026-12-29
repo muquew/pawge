@@ -21,8 +21,8 @@ const RENAMES = /** @type {Record<string, string>} */ ({ '_package.json': 'packa
  * @returns {{ id: string, pascal: string, constant: string, factory: string }}
  */
 export function namesFor(id) {
-  if (!PET_ID_PATTERN.test(id) || id.endsWith('-') || id.includes('--')) throw new Error(`宠物 id 不合法：“${id}”。只能用小写字母、数字与单个连字符，以字母开头，2–40 个字符`);
-  if (RESERVED_IDS.includes(id)) throw new Error(`宠物 id “${id}” 保留给 Pawge 内核`);
+  if (!PET_ID_PATTERN.test(id) || id.endsWith('-') || id.includes('--')) throw new Error(`"${id}" can't be a pet id. Use 2 to 40 lowercase letters, digits and single hyphens, starting with a letter`);
+  if (RESERVED_IDS.includes(id)) throw new Error(`The pet id "${id}" is reserved for Pawge itself`);
   const parts = id.split('-');
   const pascal = parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join('');
   return { id, pascal, constant: parts.join('_').toUpperCase(), factory: `create${pascal}` };
@@ -40,7 +40,7 @@ function templateRanges() {
  */
 export async function scaffold(opts) {
   const names = namesFor(opts.id);
-  if (existsSync(opts.dir) && (await readdir(opts.dir)).length > 0) throw new Error(`目标目录不是空的：${opts.dir}`);
+  if (existsSync(opts.dir) && (await readdir(opts.dir)).length > 0) throw new Error(`This directory isn't empty: ${opts.dir}`);
   const ranges = { ...templateRanges(), ...opts.ranges };
   /** @type {Record<string, string>} */
   const values = {
@@ -55,7 +55,7 @@ export async function scaffold(opts) {
     __VITEST_RANGE__: ranges['vitest'] ?? 'latest',
     __HAPPY_DOM_RANGE__: ranges['happy-dom'] ?? 'latest',
   };
-  if (/["\\\n]/.test(values['__PET_NAME__'] ?? '')) throw new Error('显示名不能包含引号、反斜杠或换行');
+  if (/["\\\n]/.test(values['__PET_NAME__'] ?? '')) throw new Error('The display name can\'t contain quotes, backslashes or line breaks');
   const pattern = new RegExp(Object.keys(values).join('|'), 'g');
   const root = fileURLToPath(new URL('./template/', import.meta.url));
   const written = [];

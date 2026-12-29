@@ -17,7 +17,7 @@
 **一个 script 标签。** 两只官方宠物已内联，自托管这个文件即可在严格的 `script-src 'self'` CSP 下运行：
 
 ```html
-<script src="https://unpkg.com/@pawge/sdk/dist/pawge.iife.js"
+<script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"
         data-pets="bookmark,chameleon"
         data-locale="zh"
         defer></script>

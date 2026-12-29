@@ -88,6 +88,17 @@ test('单标签 IIFE：window.Pawge 暴露版本、官方宠物与 ready；只�
   expect(requests.map((u) => new URL(u).pathname).sort()).toEqual(['/iife-probe.js', '/iife.html', '/pawge.iife.js', '/static.css']);
 });
 
+test('0.1.x 的写法只换了脚本地址：不出宠物，控制台说清楚要改哪个属性', async ({ page }) => {
+  const warnings: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'warning') warnings.push(m.text());
+  });
+  await page.route('**/old.html', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>old</title><p>0.1.x</p><script src="/pawge.iife.js" data-pawge-pet="bookmark" defer></script>' }));
+  await page.goto('/old.html');
+  expect(warnings.filter((w) => w.includes('data-pets="bookmark"'))).toHaveLength(1);
+  await expect(page.locator('pawge-stage-host')).toHaveCount(0);
+});
+
 test('ESM 入口：站长经 PawgeDirector 编排（施放、走向元素、说话、事件订阅）', async ({ page }) => {
   const { errors } = await open(page, '/esm.html');
   await expect.poll(() => probe(page), { timeout: 15_000 }).toEqual({ hosts: 1, slots: BOTH, mounted: true });

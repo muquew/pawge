@@ -1,6 +1,6 @@
 {
   "name": "@pawge/dom-sandbox",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Transactional DOM effects for Pawge: leases on compositor animations, glyphs and regions, with zero-residue rollback.",
   "keywords": [
     "pawge",
@@ -9,7 +9,7 @@
     "animation",
     "sandbox"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/packages/dom-sandbox#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/packages/dom-sandbox#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

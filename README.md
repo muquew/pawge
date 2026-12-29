@@ -6,7 +6,8 @@
 </p>
 
 <p align="center">
-  <a href="docs/OVERVIEW.md#every-way-to-add-a-pet"><b>Get started</b></a> ·
+  <a href="https://muquew.github.io/pawge/"><b>Try it live</b></a> ·
+  <a href="docs/OVERVIEW.md#every-way-to-add-a-pet">Get started</a> ·
   <a href="#the-pets">The pets</a> ·
   <a href="docs/CREATE_A_PET.md">Make a pet</a> ·
   <a href="apps/extension">Browser extension</a> ·
@@ -15,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/muquew/pawge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/muquew/pawge/actions/workflows/ci.yml/badge.svg?branch=next"></a>
+  <a href="https://github.com/muquew/pawge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/muquew/pawge/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-16130f"></a>
 </p>
 
@@ -28,7 +29,7 @@ Pawge puts a small pet on any web page. It strolls along the tops of your cards,
 ## Add it to your page
 
 ```html
-<script src="https://unpkg.com/@pawge/sdk/dist/pawge.iife.js"
+<script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"
         data-pets="bookmark,chameleon" defer></script>
 ```
 
@@ -62,4 +63,5 @@ That is the whole install. For npm, React, Vue, Svelte or a Web Component, see [
 - [Make your own pet](docs/CREATE_A_PET.md): the scaffold, five body backends and Pet Studio
 - [Browser extension](apps/extension): bring your own pet to any site, on Chromium, Firefox and Safari
 - [Pawge in depth](docs/OVERVIEW.md): highlights, architecture, packages, browser support and development
+- [Moving from 0.1.x](docs/MIGRATING.md) · [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Apache-2.0](LICENSE)

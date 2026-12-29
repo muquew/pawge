@@ -28,6 +28,9 @@ function boot(): void {
   const get = (name: string): string | null => (script instanceof HTMLScriptElement ? script.getAttribute(`data-${name}`) : null);
   definePawgeCompanion();
   let ready: Promise<PawgeInstance | null> = Promise.resolve(null);
+  const old = get('pets') === null ? (get('pawge-pet') ?? get('pet')) : null;
+  // 从 0.1.x 换过来、只改了脚本地址的页面：什么都不出现，得有人说一声
+  if (old !== null) console.warn(`[Pawge] data-pawge-pet is from 0.1.x. Use data-pets="bookmark" instead: https://github.com/muquew/pawge/blob/main/docs/MIGRATING.md`);
   if (get('pets') !== null) {
     const { options } = declarativeOptions(get);
     const lease = acquirePawge(options, createPawge);

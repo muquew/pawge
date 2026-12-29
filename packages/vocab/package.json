@@ -1,13 +1,13 @@
 {
   "name": "@pawge/vocab",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Runtime constants for the Pawge contract vocabulary: poses, expressions, verbs, materials and more.",
   "keywords": [
     "pawge",
     "constants",
     "vocabulary"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/packages/vocab#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/packages/vocab#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

@@ -8,8 +8,8 @@ import { BoxPuppet } from './gray/puppet.js';
 import { create__PET_PASCAL__Skills } from './skills.js';
 
 /**
- * 组装清单（蓝图 2.2）：躯体、运动、大脑、渲染管线四个插拔件经 createModularPet 粘合。
- * 起步时躯体与管线是灰盒，运动与大脑用官方工具包；每一件都能单独替换。
+ * The parts of the pet: body, motion, brain and render pipeline, put together by createModularPet.
+ * The body and pipeline start out as a grey box, motion and brain come from the official kits. Replace any of them on its own.
  */
 export const __PET_CONST___CONFIG: ModularPetConfig = {
   meta: __PET_CONST___META,
@@ -21,7 +21,7 @@ export const __PET_CONST___CONFIG: ModularPetConfig = {
   skills: create__PET_PASCAL__Skills(),
 };
 
-/** 工厂：每次返回全新实例（内核按槽位创建）；站长把它的返回值传给 createPawge 的 pet / pets */
+/** Returns a new pet every time. Sites pass it to createPawge as `pet`, or in `pets` */
 export function __PET_FACTORY__(): ModularPet {
   return createModularPet(__PET_CONST___CONFIG);
 }

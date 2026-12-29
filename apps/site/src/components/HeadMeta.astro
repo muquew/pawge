@@ -1,0 +1,38 @@
+---
+/** 搜索引擎和聊天软件看的那几行：这一页的正式网址、另一种语言在哪儿、转发出去的卡片长什么样 */
+import cardEn from '../../../../.github/assets/social-preview.png';
+import cardZh from '../../../../.github/assets/social-preview-zh.png';
+import { SITE_URL, href, type Lang } from '../i18n/ui';
+
+interface Props {
+  /** 不写就是选语言的那一页 */
+  lang?: Lang;
+  /** 不含语言前缀的路径 */
+  path?: string;
+  title: string;
+  description: string;
+}
+const { lang, path = '', title, description } = Astro.props;
+/** 一律写正式网址：部署在哪儿都一样，PR 预览也指向正式站点 */
+const live = (rootRelative: string): string => SITE_URL + rootRelative.slice(1);
+const url = live(lang ? href(lang, path) : '/');
+const card = lang === 'zh' ? cardZh : cardEn;
+/** 正式站点在 /pawge/，本地与测试在根路径，别处都是预览 */
+const preview = !['/', new URL(SITE_URL).pathname].includes(import.meta.env.BASE_URL);
+---
+{preview && <meta name="robots" content="noindex" />}
+<link rel="canonical" href={url} />
+<link rel="alternate" hreflang="zh-CN" href={live(href('zh', path))} />
+<link rel="alternate" hreflang="en" href={live(href('en', path))} />
+<link rel="alternate" hreflang="x-default" href={live(path === '' ? '/' : href('en', path))} />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Pawge" />
+<meta property="og:locale" content={lang === 'zh' ? 'zh_CN' : 'en_US'} />
+<meta property="og:url" content={url} />
+<meta property="og:title" content={title} />
+<meta property="og:description" content={description} />
+<meta property="og:image" content={new URL(card.src, SITE_URL).href} />
+<meta property="og:image:width" content={String(card.width)} />
+<meta property="og:image:height" content={String(card.height)} />
+<meta property="og:image:alt" content={lang === 'zh' ? '书签精灵站在一个网页的顶上，像素变色龙站在网页里的卡片上，用舌头拽一个按钮。' : 'The bookmark sprite stands on top of a web page. Inside it, the pixel chameleon stands on a card and tugs at a button with its tongue.'} />
+<meta name="twitter:card" content="summary_large_image" />

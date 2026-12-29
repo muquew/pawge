@@ -1,6 +1,6 @@
 {
   "name": "@pawge/kit-brain",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "A living brain for Pawge pets: drives, personality, daily rhythm, habits and utility AI.",
   "keywords": [
     "pawge",
@@ -9,7 +9,7 @@
     "behavior",
     "pet"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/packages/kit-brain#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/packages/kit-brain#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

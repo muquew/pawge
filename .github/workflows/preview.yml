@@ -1,13 +1,13 @@
 name: 预览
 
 # 官网预览部署到 gh-pages 分支的子目录，不影响根目录的正式站点：
-# - 推到 next：部署到 /<仓库名>/next/
-# - 指向 next 的 PR：部署到 /<仓库名>/pr-preview/pr-<编号>/，PR 关闭后自动删除
+# - PR：部署到 /<仓库名>/pr-preview/pr-<编号>/，PR 关闭后自动删除
+# - 推到 next：部署到 /<仓库名>/next/。next 改名为 main 后不再触发，正式站点由 pages.yml 部署
 on:
   push:
     branches: [next]
   pull_request:
-    branches: [next]
+    branches: [main, next]
     types: [opened, reopened, synchronize, closed]
   workflow_dispatch:
 
@@ -18,7 +18,7 @@ permissions:
 jobs:
   next:
     name: 部署 next 预览
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/next'
     runs-on: ubuntu-latest
     concurrency:
       group: preview-next

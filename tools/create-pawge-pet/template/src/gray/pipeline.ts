@@ -15,13 +15,13 @@ function intersects(a: Rect2D, b: Rect2D): boolean {
 }
 
 /**
- * 灰盒自带的最小 2D 管线（蓝图 2.1、2.4 第 2 条、8.1）：
- * body 层先画接触阴影再画躯体，并按窥视/常前遮挡物擦除；fxUnder 画随页印记（裁剪到平台框）；
- * fxOver 画技能道具。没有效果时不申请效果层，交由槽位回收。
+ * The grey box's own minimal 2D pipeline. The body layer draws the contact shadow, then the body, and erases what is
+ * behind an occluder; fxUnder draws the marks that stay on the page, clipped to their platform; fxOver draws skill props.
+ * Without effects it doesn't ask for the effect layers, so the slot can reclaim them.
  */
 export class BoxPipeline implements RenderPipeline {
   #surfaces: SlotSurfaces | null = null;
-  /** 道具的包围盒在绘制后才知道，所以用上一帧的结果准备画布（首帧用整个可见区） */
+  /** The bounds of the props are only known once they're drawn, so the canvas is sized by the last frame's (the whole visible area for the first) */
   #propBounds: Rect2D | null = null;
 
   mount(surfaces: SlotSurfaces, _viewport: PetWorld['viewport']): { readonly gl: WebGL2RenderingContext | null } {

@@ -1,6 +1,6 @@
 {
   "name": "@pawge/stage",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "The Pawge stage: a Shadow DOM layer, adaptive per-pet canvases, pass-through input, gestures and frame-rate tiers.",
   "keywords": [
     "pawge",
@@ -9,7 +9,7 @@
     "input",
     "scheduler"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/packages/stage#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/packages/stage#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

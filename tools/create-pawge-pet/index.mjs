@@ -7,7 +7,7 @@
 import { basename, resolve } from 'node:path';
 import { scaffold } from './scaffold.mjs';
 
-const HELP = '用法：pnpm create pawge-pet <目录> [--id <宠物 id>] [--name <显示名>]\n';
+const HELP = 'Usage: pnpm create pawge-pet <directory> [--id <pet-id>] [--name <display name>]\n';
 
 async function main() {
   const args = process.argv.slice(2);
@@ -23,16 +23,16 @@ async function main() {
     }
     if (a.startsWith('--')) {
       const v = args[++i];
-      if (v === undefined) throw new Error(`${a} 需要一个值`);
+      if (v === undefined) throw new Error(`${a} needs a value`);
       flags[a.slice(2)] = v;
     } else if (dir === null) dir = a;
-    else throw new Error(`多余的参数：${a}`);
+    else throw new Error(`Unexpected argument: ${a}`);
   }
-  if (dir === null) throw new Error('请给出目录名');
+  if (dir === null) throw new Error('Which directory should the pet go in?');
   const target = resolve(process.cwd(), dir);
   const id = flags['id'] ?? basename(target);
   const files = await scaffold({ dir: target, id, ...(flags['name'] !== undefined ? { name: flags['name'] } : {}) });
-  process.stdout.write(`已生成宠物 ${id}（${String(files.length)} 个文件）：${target}\n\n下一步：\n  cd ${dir}\n  npm install\n  npm test        # 一致性套件\n  npm run studio  # 在 Pet Studio 里看它\n`);
+  process.stdout.write(`Created ${id} in ${target} (${String(files.length)} files)\n\nNext:\n  cd ${dir}\n  npm install\n  npm test        # check it with the conformance suites\n  npm run studio  # see it in Pet Studio\n`);
 }
 
 main().catch((err) => {

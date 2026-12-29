@@ -4,7 +4,7 @@
 
 `createModularPet` assembles body, motion, brain, render pipeline and skills into a pet. `SkillRunner` plays interruptible skills through the DOM sandbox, with the material response table, skill frequency and the fallback ladder between effect tiers.
 
-Pet authors use this package directly. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/next/packages/sdk).
+Pet authors use this package directly. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/main/packages/sdk).
 
 ## Install
 
@@ -28,8 +28,8 @@ export const createMyPet = () =>
 ## Learn more
 
 - [Pawge](https://github.com/muquew/pawge#readme)
-- [Pet creation guide](https://github.com/muquew/pawge/blob/next/docs/CREATE_A_PET.md)
+- [Pet creation guide](https://github.com/muquew/pawge/blob/main/docs/CREATE_A_PET.md)
 
 ## License
 
-[Apache-2.0](https://github.com/muquew/pawge/blob/next/LICENSE)
+[Apache-2.0](https://github.com/muquew/pawge/blob/main/LICENSE)

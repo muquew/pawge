@@ -76,7 +76,7 @@ const landmarkExample = `<header class="topbar" data-pawge-occluder="front">…<
       <RefTable lang={lang} rows={OPTIONS} caption={title('options')} showDefault />
 
       <h2 id="landmarks">{title('landmarks')}</h2>
-      <p>{zh ? '在 HTML 标签上加这些属性，就能告诉宠物哪里可以去、哪里别碰。写了它不认识的 data-pawge-*，它会直接忽略，开了 debug 的话会给出警告。' : 'Add attributes to your HTML to tell pets where they may go and what to leave alone. Unknown data-pawge-* attributes are ignored, with a warning in debug mode.'}</p>
+      <p>{zh ? '在 HTML 标签上加这些属性，就能告诉宠物哪里可以去、哪里别碰。写了它不认识的 data-pawge-*，它会直接忽略。' : 'Add attributes to your HTML to tell pets where they may go and what to leave alone. Unknown data-pawge-* attributes are ignored.'}</p>
       <RefTable lang={lang} rows={LANDMARKS} caption={title('landmarks')} typeLabel={zh ? '取值' : 'Value'} />
       <pre><code><Paint code={landmarkExample} syntax="html" /></code></pre>
 

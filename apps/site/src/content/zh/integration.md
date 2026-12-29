@@ -10,21 +10,21 @@
 | `data-scale` | 宠物缩放，0.5 – 2.0 |
 | `data-skill-frequency` | 活跃度：`off`、`rare`、`normal`、`lively` |
 | `data-dom-effects` | 效果深度：`full`、`composite-only`、`overlay-only`、`off` |
-| `data-presence` | `roaming`（同一浏览器只在一个标签页，对应 `presenceMode`）或 `independent` |
+| `data-presence` | `roaming`（同一浏览器只在一个标签页）或 `independent`（每个标签页各有一只），对应 `presenceMode` 选项 |
 | `data-app-pages` | 应用型页面上的表现：`normal`、`edge`、`hide` |
 | `data-allow-iframe` | 写上就允许在 iframe 里出现 |
 | `data-hotkeys` | `切换显示键,打开菜单键`，如 `Alt+P,Alt+M` |
 | `data-max-pets` | 同屏宠物上限 |
 | `data-z-index` | 舞台层级 |
 | `data-storage` | 记忆放哪里：`auto`、`indexeddb`、`localstorage`、`memory` |
-| `data-storage-namespace` | 同源的几个站点各记各的 |
-| `data-debug` | 写上就开调试：不认识的 `data-pawge-*` 会告警 |
+| `data-storage-namespace` | 同源的几个站点各记各的。只能用英文字母、数字、`.`、`_`、`-`，最多 64 个字符；写了别的字符，宠物就不会出现 |
+| `data-debug` | 只给开发 Pawge 的人用：页面效果结束后多做一次内部自检 |
 
 挂载以后，可以在页面上用 `window.Pawge.instance` 拿到实例，`window.Pawge.ready` 会在宠物就位以后兑现。
 
 ## 框架组件与 Web Component {#framework-components-and-the-web-component}
 
-同一页面上的全部框架组件与 `<pawge-companion>` 共享同一个实例。这个实例用的是第一个组件的选项，等最后一个组件移除了才会卸载。组件本身不渲染任何 DOM。
+同一页面上的全部框架组件与 `<pawge-companion>` 共享同一个实例。这个实例用的是第一个组件的选项，等最后一个组件移除了才会卸载。在框架组件里，之后再改 `options` 里的 `muted`、`domEffects`、`scale`、`skillFrequency`、`locale`，也会马上生效。组件本身不渲染任何 DOM。
 
 在 React 里，可以用 `usePawge` 或者 `onReady` 拿到实例，开了 `StrictMode` 也只会有一个舞台：
 
@@ -53,7 +53,7 @@ definePawgeCompanion();
 
 ## 记忆存在哪里 {#where-memory-is-kept}
 
-每只宠物只存一份带版本号的数值摘要，键以 `pawge:v1:` 开头，留在访客自己的浏览器里。会先存到 IndexedDB，存不了就存到 `localStorage`，两个都用不了的话，就只留在内存里，网页一刷新或者关掉就没了。每个站点各有一份，同源的几个站点可以用 `storageNamespace` 分开。
+每只宠物只存一份带版本号的数值摘要，键以 `pawge:v1:` 开头（设了 `storageNamespace` 就是 `<命名空间>/pawge:v1:`），留在访客自己的浏览器里。会先存到 IndexedDB，存不了就存到 `localStorage`，两个都用不了的话，就只留在内存里，网页一刷新或者关掉就没了。每个站点各有一份，同源的几个站点可以用 `storageNamespace` 分开。
 
 ```ts
 const json = await pawge.exportMemory('bookmark'); // 可读的 JSON 文本

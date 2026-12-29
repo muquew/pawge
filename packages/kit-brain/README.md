@@ -41,7 +41,7 @@ createMind: () => createLifeMind({ personality: { curious: 0.95, shy: 0.65 }, sc
 
 ### 记忆
 
-`serializeMemory` 只含数值与宠物种类 id（`MindMemoryV1`），`parseMemory` 对任何畸形字段整份拒收并按初次见面处理。
+`serializeMemory` 只含数值与宠物种类 id（`MindMemoryV1`），`parseMemory` 遇到畸形的内驱、时间等必填数值就整份拒收并按初次见面处理；到访计数和见过的同伴里，畸形的只丢掉那一条。
 
 ## License
 

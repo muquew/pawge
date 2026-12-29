@@ -6,11 +6,11 @@ Everything the [README](../README.md) leaves out: what Pawge does well, every wa
 
 - **One script tag, or one component.** Drop in `<script data-pets>`, or use the React, Vue, Svelte or `<pawge-companion>` wrappers. Server-side rendering safe.
 - **It understands the page.** A read-only perception layer maps headings, cards, sticky bars, nested scrollers, Shadow DOM and modals inside an 8 ms idle budget, and never reads your text.
-- **Zero-residue effects.** Page interactions go through a transactional DOM sandbox with four effect tiers. Every lease rolls back, and a self-check proves it.
+- **Zero-residue effects.** Page interactions go through a transactional DOM sandbox with three effect tiers. Every lease rolls back, and a self-check proves it.
 - **Polite by default.** Pets look away from password fields, step aside for dialogs, stay out of iframes, make no network requests and stay muted until asked. Tested under a strict CSP with Trusted Types enforced.
 - **Light on the page.** Up to 60 fps while visible, fewer frames when idle, and nothing at all when the tab is hidden.
 - **Built to be extended.** Body, motion, brain and render pipeline are four independent contracts. Mix the official kits with your own code, and check your pet with the same conformance suites the official pets pass.
-- **Your own pet, everywhere.** The browser extension lets visitors bring their own pet across sites, and it walks from tab to tab.
+- **A pet on any site.** With the browser extension, visitors can take the official pets to any site, and a pet walks with them from tab to tab.
 
 ## Every way to add a pet
 
@@ -38,7 +38,7 @@ const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark, OFFICIAL_PETS.chamele
 await pawge.mount();
 ```
 
-**React** (Vue, Svelte and the Web Component work the same way):
+**React** (Vue has the same component in `@pawge/sdk/vue`, [Svelte](https://muquew.github.io/pawge/en/install/#svelte) uses an action, and the Web Component is a `<pawge-companion>` tag):
 
 ```tsx
 import { PawgeCompanion } from '@pawge/sdk/react';
@@ -112,10 +112,11 @@ Current stable Chromium, Firefox and Safari, on desktop and mobile. Every capabi
 
 ## Development
 
-Requires Node 22.12+ and pnpm 10 (`corepack enable`).
+Requires Node 22.12+ and pnpm 10 (`npm install -g pnpm@10`).
 
 ```sh
 pnpm install
+pnpm exec playwright install   # once: the browsers the tests run in
 pnpm check      # types, lint, dependency graph, unit tests, build, i18n, end-to-end
 pnpm --filter @pawge/studio dev   # Pet Studio
 pnpm --filter @pawge/site dev     # the official site

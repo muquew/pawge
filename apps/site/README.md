@@ -13,6 +13,6 @@ pnpm --filter @pawge/site e2e      # 构建后跑 Playwright 验收（axe、CSP�
 - 每只宠物一份资料 `src/pets/<id>.ts` 加一张同名的 `.webp`；页面照着 SDK 的名单和这份资料生成，加一只不用改页面。
 - 首页的两段小短片和安装页的小窗截图是拍下来的：宠物的样子、台词或扩展小窗变了，重跑 `build/moment-shots.mjs`、`build/extension-shots.mjs`。
 - 不得加入内联脚本或 `style` 属性：站点 CSP 不允许，端到端测试会因违规失败。
-- `e2e/server.mjs` 以响应头下发与页面 `<meta>` 相同的 CSP，并加上 `require-trusted-types-for 'script'`。
+- `e2e/server.mjs` 以响应头下发与页面 `<meta>` 相同的 CSP，并加上只能经响应头生效的 `frame-ancestors 'self'`。
 - 部署在子路径时用 `PAWGE_SITE_BASE=/pawge/ pnpm --filter @pawge/site build`：源码里照常写根路径（`/zh/`、`/images/…`），构建后统一加前缀。
 - 推到 `main` 就由 `.github/workflows/pages.yml` 部署正式站点（gh-pages 根目录，<https://muquew.github.io/pawge/>），并由 `build/old-addresses.mjs` 给旧地址写跳转页；PR 预览由 `preview.yml` 部署到 `pr-preview/pr-<编号>/`。

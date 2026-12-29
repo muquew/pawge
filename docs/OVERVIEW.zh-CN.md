@@ -6,11 +6,11 @@
 
 - **一个标签或一个组件就能接入。** 放一行 `<script data-pets>`，或用 React、Vue、Svelte、`<pawge-companion>` 封装；服务端渲染安全。
 - **看得懂页面。** 只读的感知层在 8ms 空闲预算内识别标题、卡片、吸顶栏、嵌套滚动、Shadow DOM 与弹窗，从不读取页面文字。
-- **零残留特效。** 页面互动都经过事务化 DOM 沙箱，分四级效果通道；每次租约都会回滚，并有自检证明。
+- **零残留特效。** 页面互动都经过事务化 DOM 沙箱，分三级效果通道；每次租约都会回滚，并有自检证明。
 - **默认守礼。** 遇到密码框会背过身去，遇到弹窗会让路，不进 iframe，不发网络请求，默认静音。在启用 Trusted Types 的严格 CSP 下测试通过。
 - **不拖累页面。** 可见时最高 60fps，空闲时降帧，标签页隐藏时完全停止。
 - **为扩展而生。** 躯体、运动、大脑、渲染管线是四个互相独立的契约。官方工具包可以和你自己的代码混用，并用官方宠物同款的一致性测试套件检验你的宠物。
-- **自己的宠物随身带。** 浏览器扩展让访客带着自己的宠物逛各个网站，还会跟着你在标签页之间走动。
+- **带着宠物上网。** 装上浏览器扩展，就能带着官方宠物逛各个网站，它还会跟着你在标签页之间走动。
 
 ## 所有接入方式
 
@@ -39,7 +39,7 @@ const pawge = createPawge({ pets: [OFFICIAL_PETS.bookmark, OFFICIAL_PETS.chamele
 await pawge.mount();
 ```
 
-**React**（Vue、Svelte 与 Web Component 用法相同）：
+**React**（Vue 用 `@pawge/sdk/vue` 里的同名组件，[Svelte](https://muquew.github.io/pawge/zh/install/#svelte) 用 action，Web Component 用 `<pawge-companion>` 标签）：
 
 ```tsx
 import { PawgeCompanion } from '@pawge/sdk/react';
@@ -113,10 +113,11 @@ pnpm studio
 
 ## 开发
 
-需要 Node 22.12+ 与 pnpm 10（`corepack enable`）。
+需要 Node 22.12+ 与 pnpm 10（`npm install -g pnpm@10`）。
 
 ```sh
 pnpm install
+pnpm exec playwright install   # 只需一次：装好测试用的浏览器
 pnpm check      # 类型、Lint、依赖图、单元测试、构建、多语言、端到端
 pnpm --filter @pawge/studio dev   # Pet Studio
 pnpm --filter @pawge/site dev     # 官方站点

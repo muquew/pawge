@@ -1,5 +1,5 @@
 /**
- * Bookmark Sprite: its outlines, taken off the character's original design sheets (pets/bookmark/design on `main`)
+ * Bookmark Sprite: its outlines, taken off the character's original design sheets (pets/bookmark/design on `legacy`)
  * and kept as lines instead of pixels, so they bend with the figure and stay sharp at any size.
  *
  * Units are sheet pixels: the figure stands 612 of them tall (ground to the top of the card). Every outline runs down

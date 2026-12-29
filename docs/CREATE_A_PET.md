@@ -21,7 +21,7 @@ Every pet has a `CharacterSpec`: height, foot anchor, palette, the poses, expres
 
 - **Poses**: every pet has the core poses (`idle`, `walk`, `sit`, `sleep`, `jump`, `fall` and so on); action poses (`stomp`, `grab`, `lick` …) are implemented as skills need them.
 - **Private vocabulary** starts with `x-`, such as the Bookmark Sprite’s `x-curlSleep` (falling asleep sitting on the ground). Every private word names a fallback, and every chain ends in a core pose, so third-party body backends can always perform it.
-- **Contact markers** (`footDown`, `handContact` …) keep skills and bodies in sync: a button sinks on exactly the frame the foot lands.
+- **Contact markers** (`footDown`, `handHit` …) keep skills and bodies in sync: a button sinks on exactly the frame the foot lands.
 
 ## Assemble with the kits
 

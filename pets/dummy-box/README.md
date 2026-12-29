@@ -4,7 +4,7 @@
 
 The grey-box pet: a plain box with a pure-code body, motion, brain and render pipeline, assembled with `createModularPet`. It is the smallest complete pet, the template behind `@pawge/create-pet`, and the pet the platform's own tests run against.
 
-Pet authors use this package directly. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/main/packages/sdk).
+Pet authors use this package directly.
 
 ## Install
 

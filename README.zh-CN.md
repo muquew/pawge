@@ -10,7 +10,7 @@
   <a href="docs/OVERVIEW.zh-CN.md#所有接入方式">快速开始</a> ·
   <a href="#认识宠物">认识宠物</a> ·
   <a href="docs/CREATE_A_PET.zh-CN.md">创作宠物</a> ·
-  <a href="apps/extension">浏览器扩展</a> ·
+  <a href="https://muquew.github.io/pawge/zh/install/#browser">浏览器扩展</a> ·
   <a href="docs/OVERVIEW.zh-CN.md">深入了解</a> ·
   <a href="README.md">English</a>
 </p>
@@ -61,6 +61,6 @@ Pawge 让一只小宠物住进任何网页。它在卡片边上散步、在按�
 - [所有接入方式](docs/OVERVIEW.zh-CN.md#所有接入方式)：脚本标签、npm 与框架封装
 - [接入细节](apps/site/src/content/zh/integration.md)：脚本标签属性、记忆、服务端渲染与 CSP
 - [创作你自己的宠物](docs/CREATE_A_PET.zh-CN.md)：脚手架、五种躯体后端与 Pet Studio
-- [浏览器扩展](apps/extension)：带着自己的宠物逛任何网站，支持 Chromium、Firefox 与 Safari
+- [浏览器扩展](https://muquew.github.io/pawge/zh/install/#browser)：带着自己的宠物逛任何网站，支持 Chromium、Firefox 与 Safari
 - [深入了解 Pawge](docs/OVERVIEW.zh-CN.md)：亮点、架构、包一览、浏览器支持与开发
 - [更新日志](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [安全](SECURITY.md) · [Apache-2.0](LICENSE)

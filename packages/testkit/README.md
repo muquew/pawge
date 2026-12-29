@@ -4,7 +4,7 @@
 
 The same conformance suites the official pets and runtime modules pass, plus fakes for worlds, surfaces, locomotion and skill contexts. If your pet passes them, the kernel can host it.
 
-Pet authors use this package directly. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/main/packages/sdk).
+Pet authors use this package directly.
 
 ## Install
 
@@ -18,7 +18,7 @@ npm install --save-dev @pawge/testkit
 import { describePetModuleConformance } from '@pawge/testkit';
 import { createMyPet } from '../src/index.js';
 
-describePetModuleConformance({ create: createMyPet });
+describePetModuleConformance('my-pet', { create: createMyPet });
 ```
 
 | Suite | Checks |

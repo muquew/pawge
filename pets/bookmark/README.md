@@ -6,12 +6,12 @@
 
 A paper sprite that grew up between the pages. It loves reading and tidying, is quiet and earnest, and is occasionally pleased with itself.
 
-Use it directly with `createPawgeWith`, or study it as a reference pet. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/main/packages/sdk).
+It comes with [`@pawge/sdk`](https://github.com/muquew/pawge/tree/main/packages/sdk), so there is nothing else to install. You can also study it as a reference pet.
 
 ## Install
 
 ```sh
-npm install @pawge/pet-bookmark
+npm install @pawge/sdk
 ```
 
 ## Usage

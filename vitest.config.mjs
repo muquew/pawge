@@ -8,7 +8,7 @@ import { defineConfig } from 'vitest/config';
  */
 export default defineConfig({
   test: {
-    projects: ['{packages,pets,apps,tools}/*/vitest.config.{ts,mts,mjs}'],
+    projects: ['{packages,pets,apps,tools}/*/vitest{,.timing}.config.{ts,mts,mjs}'],
     passWithNoTests: true,
   },
 });

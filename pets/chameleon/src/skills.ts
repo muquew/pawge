@@ -8,7 +8,7 @@
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
 import { hangSpots } from '@pawge/kit-motion';
-import { bubbleAnchor, createSkillEffects, goToStand, paceTo, pickTarget, ReaderWatch, rectInside, sceneAround, standsIn, standsNear, type StandChoice, type VerbEffects } from '@pawge/kit-skills';
+import { bubbleAnchor, createSkillEffects, goToStand, paceTo, pickTarget, readAround, ReaderWatch, rectInside, sceneAround, standsIn, standsNear, type StandChoice, type VerbEffects } from '@pawge/kit-skills';
 import { CAMO_WAVE_SEC, PULL_LEAN, PULL_SEC, SWING_SEC } from './art/sprite.js';
 import { CHAMELEON_CHARACTER, CHAMELEON_HANG_DROP, CHAMELEON_VOICE } from './character.js';
 import { mouthOf, retract, shoot, TONGUE_RANGE_PX, TongueProp, type Point } from './tongue.js';
@@ -119,7 +119,8 @@ async function walkUpTo(ctx: SkillExecutionContext, rangePx: number, slanted: bo
   const side = aimAtStart ? (flip ? 1 : -1) : roomierSide(ctx, cx, off, half + HALF_BODY_PX * ctx.world.viewport.scale);
   const want = cx + side * off;
   const toward = -side;
-  if (s.facing === toward && Math.abs(s.x - want) < 60) return;
+  // (left behind by a jump of the page, its x may fit by chance: that is no place to perform from)
+  if (s.facing === toward && Math.abs(s.x - want) < 60 && s.offscreenDurationSec === 0) return;
   if (Math.abs(s.x - cx) <= Math.abs(want - cx) + 12) {
     // 离得太近或背对着：先退开一点，再朝目标走回来
     if (ctx.locomotion.moveToPoint(want + side * 48, { speed: paceTo(ctx, want + side * 48) })) await ctx.waitUntilArrived(6);
@@ -201,42 +202,55 @@ function innermostAt(snap: PageSnapshot, at: Point): Platform | undefined {
 const USER_STRETCH = 1.4;
 
 /**
+ * Somewhere to stand within `reach` of the thing, nearest first: wider than its body (not on top of the next badge along),
+ * near the target's height. A stand up to a full reach above it counts: a badge sitting under a note is fetched from the
+ * note, not from the card two rows up with a tongue as long as the page
+ */
+function standsWithin(ctx: SkillExecutionContext, p: Platform, reach: number): Platform[] {
+  const r = p.rect;
+  const wide = HALF_BODY_PX * 2.4 * ctx.world.viewport.scale;
+  return ctx.world
+    .getSnapshot()
+    .platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.width >= wide && q.rect.y >= r.y - reach && q.rect.y <= r.y + r.height + reach && q.rect.x < r.x + r.width + reach && q.rect.x + q.rect.width > r.x - reach)
+    .map((q) => ({ q, d: Math.abs(q.rect.y - (r.y + r.height)) + Math.max(0, q.rect.x - (r.x + r.width), r.x - (q.rect.x + q.rect.width)) }))
+    .sort((a, b) => a.d - b.d)
+    .map(({ q }) => q);
+}
+
+/**
  * 先到目标那一层：站在画外、或者离目标上下差得比舌头够得着的一半还多时，走（跳）到目标旁边能站的台面上
  * （目标脚下那条线、同一行的卡片），离目标最近的先试。不然舌头从屏幕外、从老远的地方射过去，看着像舌头自己长出来的
  */
-async function getNear(ctx: SkillExecutionContext, p: Platform, rangePx: number, stand?: { readonly x: number; readonly aimX: number }): Promise<void> {
-  const s = ctx.locomotion.getState();
-  const r = p.rect;
-  const mouth = mouthOf(ctx);
-  const snap = ctx.world.getSnapshot();
-  // the card (demo scene) the target is in: it performs from inside it, never from the card next door across the gap
-  const scene = sceneAround(snap, r);
-  const inScene = (q: Platform): boolean => scene === null || (q.id !== scene.id && rectInside(scene.rect, q.rect));
-  // standing on the thing itself (a badge on the floor) is no place to shoot a tongue at it from: off it first
-  // and what it stands on has to go far enough: level with the target but in the next column, it is no nearer than before
-  const seg = snap.platforms.find((q) => q.id === s.anchorPlatformId)?.walkableSegments.find(([a, b]) => s.x >= a - 1 && s.x <= b + 1);
-  const best = seg ? Math.max(seg[0], Math.min(seg[1], stand?.x ?? r.x + r.width / 2)) : s.x;
-  const aimX = stand?.aimX ?? Math.max(r.x, Math.min(r.x + r.width, best));
-  const aimY = Math.max(r.y, Math.min(r.y + r.height, mouth.y));
-  const near = Math.hypot(aimX - best, aimY - mouth.y) <= rangePx * 0.9 && Math.abs(mouth.y - (r.y + r.height / 2)) < rangePx * 0.5 && onStage(ctx) && s.anchorPlatformId !== p.id;
-  if (near && standsIn(snap, scene, s.anchorPlatformId)) return;
-  // where to land on the stand it picks: under the middle of the target, or where the caller wants to stand
-  const cx = stand?.x ?? r.x + r.width / 2;
-  // somewhere to stand: wider than its body (not on top of the next badge along), near the target's height
-  const wide = HALF_BODY_PX * 2.4 * ctx.world.viewport.scale;
-  const at = (q: Platform): StandChoice => ({ id: q.id, anchorRatio: Math.min(0.9, Math.max(0.1, (cx - q.rect.x) / Math.max(1, q.rect.width))) });
-  // (a stand up to a full reach above it counts: a badge sitting under a note is fetched from the note, not from the card
-  // two rows up with a tongue as long as the page)
-  const within = (reach: number): Platform[] =>
-    snap.platforms
-      .filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.width >= wide && q.rect.y >= r.y - reach && q.rect.y <= r.y + r.height + reach && q.rect.x < r.x + r.width + reach && q.rect.x + q.rect.width > r.x - reach)
-      .map((q) => ({ q, d: Math.abs(q.rect.y - (r.y + r.height)) + Math.max(0, q.rect.x - (r.x + r.width), r.x - (q.rect.x + q.rect.width)) }))
-      .sort((a, b) => a.d - b.d)
-      .map(({ q }) => q);
+async function getNear(ctx: SkillExecutionContext, target: Platform, rangePx: number, stand?: { readonly x: number; readonly aimX: number }): Promise<void> {
+  const now = (): Platform => platformOf(ctx, target.id) ?? target;
+  // the page has just jumped here: what there is to stand on turns up in a moment. Words nearby don't count, nor does a
+  // box whose top is out of sight: it can't stand on those
+  await readAround(ctx, () => standsWithin(ctx, now(), rangePx * USER_STRETCH).some((q) => q.walkableSegments.length > 0));
   // asked for by the visitor on a button with nothing beside it to stand on: from the next thing along, tongue at full
   // stretch, rather than not at all
   for (const reach of ctx.origin === 'user' ? [rangePx * 0.6, rangePx * USER_STRETCH] : [rangePx * 0.6]) {
-    const all = within(reach);
+    if (ctx.signal.aborted) return;
+    // looked at afresh each time: while it tried the nearer ones the page may have scrolled on, or been read further
+    const p = now();
+    const s = ctx.locomotion.getState();
+    const r = p.rect;
+    const mouth = mouthOf(ctx);
+    const snap = ctx.world.getSnapshot();
+    // the card (demo scene) the target is in: it performs from inside it, never from the card next door across the gap
+    const scene = sceneAround(snap, r);
+    const inScene = (q: Platform): boolean => scene === null || (q.id !== scene.id && rectInside(scene.rect, q.rect));
+    // standing on the thing itself (a badge on the floor) is no place to shoot a tongue at it from: off it first
+    // and what it stands on has to go far enough: level with the target but in the next column, it is no nearer than before
+    const seg = snap.platforms.find((q) => q.id === s.anchorPlatformId)?.walkableSegments.find(([a, b]) => s.x >= a - 1 && s.x <= b + 1);
+    const best = seg ? Math.max(seg[0], Math.min(seg[1], stand?.x ?? r.x + r.width / 2)) : s.x;
+    const aimX = stand?.aimX ?? Math.max(r.x, Math.min(r.x + r.width, best));
+    const aimY = Math.max(r.y, Math.min(r.y + r.height, mouth.y));
+    const near = Math.hypot(aimX - best, aimY - mouth.y) <= rangePx * 0.9 && Math.abs(mouth.y - (r.y + r.height / 2)) < rangePx * 0.5 && onStage(ctx) && s.anchorPlatformId !== p.id;
+    if (near && standsIn(snap, scene, s.anchorPlatformId)) return;
+    // where to land on the stand it picks: under the middle of the target, or where the caller wants to stand
+    const cx = stand?.x ?? r.x + r.width / 2;
+    const at = (q: Platform): StandChoice => ({ id: q.id, anchorRatio: Math.min(0.9, Math.max(0.1, (cx - q.rect.x) / Math.max(1, q.rect.width))) });
+    const all = standsWithin(ctx, p, reach);
     const mine = all.filter(inScene);
     if (mine.length === 0) {
       if (await goToStand(ctx, all.map(at), 10)) return;
@@ -904,6 +918,9 @@ function cursorCatch(w: Watch): SkillDefinition {
           const level = Math.abs(bug.y - mouthOf(ctx).y) <= TONGUE_RANGE_PX * scale * 0.6;
           const short = shortOf(ctx, bug.x) > TONGUE_RANGE_PX * scale;
           if (!level || short) {
+            const at = bug;
+            await readAround(ctx, () => standsNear(ctx.world.getSnapshot(), ctx.world.viewport.visible, at).length > 0);
+            if (stopped()) return;
             const snap = ctx.world.getSnapshot();
             const under = platformUnder(snap, bug);
             // (a little to its own side of the pointer, not right under it: the tongue would go over its own head)
@@ -933,7 +950,9 @@ function cursorCatch(w: Watch): SkillDefinition {
         } else if (!onStage(ctx)) {
           // no pointer to go to, and it stands on the window's bottom edge, where it never stays: up to the nearest stand first
           const s = ctx.locomotion.getState();
-          await goToStand(ctx, standsNear(ctx.world.getSnapshot(), ctx.world.viewport.visible, s), 10);
+          const stands = (): StandChoice[] => standsNear(ctx.world.getSnapshot(), ctx.world.viewport.visible, s);
+          await readAround(ctx, () => stands().length > 0);
+          await goToStand(ctx, stands(), 10);
         }
         if (stopped()) return;
         ctx.setStage('windup');

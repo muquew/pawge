@@ -10,7 +10,7 @@
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, Rect2D, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
 import { withHeadroom, wordRects } from '@pawge/kit-motion';
-import { bubbleAnchor, createSkillEffects, FOLD_MAX_PX, FOLD_MAX_RATIO, goToStand, inPlainSight, isWritten, LABEL_SEAL_LANDING, labelSealWidth, lensRadius, paceTo, pickTarget, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, standsNear, strokeAt, type VerbEffects } from '@pawge/kit-skills';
+import { bubbleAnchor, createSkillEffects, FOLD_MAX_PX, FOLD_MAX_RATIO, goToStand, inPlainSight, isWritten, LABEL_SEAL_LANDING, labelSealWidth, lensRadius, paceTo, pickTarget, readAround, ReaderWatch, readingSpot, rectInside, sceneAround, sectionEnd, standsIn, standsNear, strokeAt, type VerbEffects } from '@pawge/kit-skills';
 import { FOLD_SEC, LEADING_CARD, RAISED_HAND, UNFOLD_SEC } from './art/body.js';
 import { drawRibbon } from './art/ribbon.js';
 import { BOOKMARK_CHARACTER, BOOKMARK_PAINT_BOX, BOOKMARK_VOICE } from './character.js';
@@ -103,11 +103,24 @@ const REACH_SPOT = 1.4;
 const LOOKS = 3;
 const LOOK_AGAIN_SEC = 0.3;
 
+/** What there is to stand on just below the words, in no particular order */
+function groundBelow(ctx: SkillExecutionContext, p: Platform): Platform[] {
+  const r = p.rect;
+  const h = BOOKMARK_CHARACTER.heightPx * ctx.world.viewport.scale;
+  const vis = ctx.world.viewport.visible;
+  return ctx.world.getSnapshot().platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.y <= vis.y + vis.height && q.rect.y >= r.y + r.height - 2 && q.rect.y <= r.y + r.height + REACH_BELOW * h && q.rect.x < r.x + r.width && q.rect.x + q.rect.width > r.x);
+}
+
 /**
  * To the words from underneath: onto whatever it can stand on just below them (the line under a paragraph, the card a
  * code block sits in), or onto the words themselves; nearest first. Then along to `ratio` of their width.
  */
-async function approachBelow(ctx: SkillExecutionContext, p: Platform, ratio: number, nearX?: number): Promise<void> {
+async function approachBelow(ctx: SkillExecutionContext, target: Platform, ratio: number, nearX?: number): Promise<void> {
+  const now = (): Platform => platformOf(ctx, target.id) ?? target;
+  // the page has just jumped here: what there is to stand on turns up in a moment
+  await readAround(ctx, () => inReach(ctx, now(), nearX) || groundBelow(ctx, now()).some((q) => q.walkableSegments.length > 0));
+  if (aborted(ctx)) return;
+  const p = now();
   for (let look = 1; !(await standBelow(ctx, p, ratio, nearX, look === LOOKS)) && look < LOOKS && !aborted(ctx); look++) await ctx.waitSeconds(LOOK_AGAIN_SEC);
   if (aborted(ctx) || inReach(ctx, p, nearX) || ctx.locomotion.getState().anchorPlatformId === p.id) return;
   // nothing underneath to stand on: onto the words themselves
@@ -126,8 +139,7 @@ async function standBelow(ctx: SkillExecutionContext, p: Platform, ratio: number
     const snap = ctx.world.getSnapshot();
     // inside the card (demo scene) the words are in: never from the card next door
     const scene = sceneAround(snap, r);
-    const vis = ctx.world.viewport.visible;
-    const all = snap.platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.y <= vis.y + vis.height && q.rect.y >= r.y + r.height - 2 && q.rect.y <= r.y + r.height + REACH_BELOW * h && q.rect.x < r.x + r.width && q.rect.x + q.rect.width > r.x);
+    const all = groundBelow(ctx, p);
     const mine = all.filter((q) => scene === null || (q.id !== scene.id && rectInside(scene.rect, q.rect)));
     // nearest to the spot it works on: of two buttons side by side under a headline, the one under the end of it
     const far = (q: Platform): number => q.rect.y + Math.max(0, q.rect.x - wantX, wantX - (q.rect.x + q.rect.width));
@@ -245,6 +257,8 @@ async function fromAfar(ctx: SkillExecutionContext, at: { readonly x: number; re
   const s = ctx.locomotion.getState();
   if (!inSight(ctx) || Math.hypot(s.x - at.x, s.y - h - at.y) > h * RIBBON_REACH) {
     const vis = ctx.world.viewport.visible;
+    await readAround(ctx, () => standsNear(ctx.world.getSnapshot(), vis, at).length > 0);
+    if (aborted(ctx)) return false;
     const snap = ctx.world.getSnapshot();
     const clear = standsNear(ctx.locomotion.clearGround?.() ?? snap, vis, at);
     // none at all (a phone packed with words, only a tab bar to stand on): in front of a few words then, it was asked to come
@@ -1286,6 +1300,8 @@ async function aloft(ctx: SkillExecutionContext, fx: VerbEffects): Promise<void>
 async function fly(ctx: SkillExecutionContext, fx: VerbEffects, stopped: () => boolean): Promise<void> {
   const loco = ctx.locomotion;
   // a card out of sight (below the window): it would fly out of the picture. The one in view nearest to it, or a hop in place
+  await readAround(ctx, () => ctx.targetPlatformId === null || landable(ctx) !== undefined);
+  if (stopped()) return;
   const p = landable(ctx);
   const canGlide = typeof loco.glideTo === 'function';
   ctx.setStage('approach');

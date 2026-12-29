@@ -1311,20 +1311,18 @@ test('宠物页：告示一张一张翻，翻到哪张网页都一样长；箭�
 
 test('写着“宠物看什么、记什么”的链接：到了首页，那份清单已经打开，标题在窗口上半截', async ({ page }) => {
   await page.goto('/zh/install/');
-  const link = page.locator('#browser a[href$="#privacy-list"]');
-  await link.scrollIntoViewIfNeeded();
-  // 这张纸滚到眼前才从下面滑上来（56px、半秒）：机器忙时，按下和松开之间它滑走，就点在了旁边
-  const sheet = page.locator('#browser .sheet.call');
-  await expect(sheet).toHaveAttribute('data-reveal', 'now');
-  await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-  await link.click();
+  // 用键盘打开：这张纸是滑上来的，宠物也会从链接前面走过，鼠标那一下可能点在它们身上（按在宠物身上的归宠物）
+  await page.locator('#browser a[href$="#privacy-list"]').press('Enter');
   await expect(page).toHaveURL(/\/zh\/#privacy-list$/);
   await expect(page.locator('#privacy-list')).toHaveAttribute('open');
   await expect(page.locator('#privacy-list li').first()).toBeInViewport();
+  // 清单打开以后，等它展开完（约 0.3 秒）网页才滚上去；在那之前也停着不动，停住了不等于已经到了
+  const top = (): Promise<number> => page.locator('#privacy-list').evaluate((e) => e.getBoundingClientRect().top / innerHeight);
+  await expect.poll(top).toBeLessThan(0.5);
   await atRest(page);
-  const top = await page.locator('#privacy-list').evaluate((e) => e.getBoundingClientRect().top / innerHeight);
-  expect(top).toBeGreaterThan(0);
-  expect(top).toBeLessThan(0.5);
+  const at = await top();
+  expect(at).toBeGreaterThan(0);
+  expect(at).toBeLessThan(0.5);
 });
 
 test('一页最多一个黑按钮，通到这台设备上办得成的事：电脑上是安装，手机上是看宠物', async ({ page, browser, browserName }) => {

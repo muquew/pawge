@@ -14,8 +14,10 @@ const SCROLL_STARTS_SEC = 0.3;
 const OUT_OF_VIEW_SEC = 1;
 const LOOK_SEC = 0.25;
 
-/** Longest it waits for a box that has just come on screen to turn out to be a place to stand (s) */
+/** Longest it waits for a box that has just come on screen to turn out to be a place to stand (s) ... */
 const READ_WAIT_SEC = 2;
+/** ... and while the page on screen is still being read, which a slow machine takes its time over (s) */
+const READING_MAX_SEC = 5;
 
 /**
  * A box perception has not looked at yet: no stretch of its top to stand on so far. After a jump to another part of the
@@ -27,7 +29,7 @@ function unread(ctx: SkillExecutionContext, id: EntityId): boolean {
 }
 
 /** None of them can be stood on yet, and one of them may turn out to be: words without a box never will, so they don't count */
-function stillReading(ctx: SkillExecutionContext, choices: ReadonlyArray<StandChoice>): boolean {
+function unreadStands(ctx: SkillExecutionContext, choices: ReadonlyArray<StandChoice>): boolean {
   const { platforms } = ctx.world.getSnapshot();
   return choices.some((c) => unread(ctx, c.id)) && !choices.some((c) => platforms.some((q) => q.id === c.id && q.walkableSegments.length > 0));
 }
@@ -47,7 +49,7 @@ export async function goToStand(ctx: SkillExecutionContext, choices: ReadonlyArr
   const first = choices[0];
   if (first !== undefined && ctx.origin === 'user') {
     await scrolledIn(ctx, first.id);
-    for (let t = 0; t < READ_WAIT_SEC && !ctx.signal.aborted && stillReading(ctx, choices); t += 0.1) await ctx.waitSeconds(0.1);
+    await whileReading(ctx, () => unreadStands(ctx, choices), READ_WAIT_SEC);
     if (ctx.signal.aborted) return false;
   }
   for (const overContent of orOverContent ? [false, true] : [false]) {
@@ -58,6 +60,21 @@ export async function goToStand(ctx: SkillExecutionContext, choices: ReadonlyArr
     }
   }
   return false;
+}
+
+/**
+ * Right after a jump to another part of the page, all that is known there may be the thing the visitor pointed at; what
+ * is around it, and could be stood on, turns up a moment later (seconds later on a slow machine). Picking a stand before
+ * that finds none, and the pet gives up. Waits until `found` says there is one, or the page has been read and there is
+ * none; not at all for what a pet does on its own.
+ */
+export async function readAround(ctx: SkillExecutionContext, found: () => boolean): Promise<void> {
+  if (ctx.origin === 'user') await whileReading(ctx, () => !found(), 0);
+}
+
+/** Waits as long as `pending`: at least `sec`, and past that only while the page on screen is still being read */
+async function whileReading(ctx: SkillExecutionContext, pending: () => boolean, sec: number): Promise<void> {
+  for (let t = 0; !ctx.signal.aborted && pending() && t < (ctx.world.getSnapshot().signals.stillReading === true ? READING_MAX_SEC : sec); t += 0.1) await ctx.waitSeconds(0.1);
 }
 
 async function scrolledIn(ctx: SkillExecutionContext, id: EntityId): Promise<void> {

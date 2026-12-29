@@ -1,6 +1,6 @@
 import type { EntityId, SkillExecutionContext } from '@pawge/contracts';
 import { describe, expect, it } from 'vitest';
-import { goToStand, paceTo } from '../src/stand.js';
+import { goToStand, paceTo, readAround } from '../src/stand.js';
 
 const id = (s: string): EntityId => s as EntityId;
 
@@ -110,5 +110,66 @@ describe('paceTo', () => {
     expect(paceTo(at('user'), 20)).toBe('run');
     expect(paceTo(at('user'), 340)).toBe('walk');
     expect(paceTo(at('auto'), 600)).toBe('walk');
+  });
+});
+
+describe('goToStand, a box whose top has not been looked at yet', () => {
+  /** The box turns out to be a stand after `readSec`; the page says it is still being read, or that it is done */
+  async function go(readSec: number, stillReading: boolean): Promise<{ readonly there: boolean; readonly t: number }> {
+    let t = 0;
+    const ctx = {
+      origin: 'user',
+      signal: { aborted: false },
+      world: {
+        getSnapshot: () => ({ signals: { msSinceScroll: 5000, stillReading: stillReading && t < readSec }, platforms: [{ id: 'a', perch: 'normal', framed: true, rect: { x: 0, y: 300, width: 300, height: 40 }, walkableSegments: t < readSec ? [] : [[0, 300]] }] }),
+        viewport: { visible: { x: 0, y: 0, width: 390, height: 844 } },
+      },
+      locomotion: { navigateToPlatform: () => t >= readSec, abortTransit: () => undefined },
+      waitSeconds: (sec: number) => {
+        t += sec;
+        return Promise.resolve();
+      },
+      waitUntilArrived: () => Promise.resolve(true),
+    } as unknown as SkillExecutionContext;
+    return { there: await goToStand(ctx, [{ id: id('a') }], 5), t };
+  }
+
+  it('waits longer while the page is still being read, and gives up sooner once it has been', async () => {
+    expect((await go(3.5, true)).there).toBe(true);
+    const done = await go(3.5, false);
+    expect(done.there).toBe(false);
+    expect(done.t).toBeLessThan(2.5);
+  });
+});
+
+describe('readAround', () => {
+  /** The page is being read for `readSec`; a stand turns up at `foundSec` */
+  async function wait(origin: SkillExecutionContext['origin'], readSec: number, foundSec: number): Promise<number> {
+    let t = 0;
+    const ctx = {
+      origin,
+      signal: { aborted: false },
+      world: { getSnapshot: () => ({ signals: { stillReading: t < readSec }, platforms: [] }) },
+      waitSeconds: (sec: number) => {
+        t += sec;
+        return Promise.resolve();
+      },
+    } as unknown as SkillExecutionContext;
+    await readAround(ctx, () => t >= foundSec);
+    return t;
+  }
+
+  it('the page has just jumped and is still being read: waits until there is somewhere to stand', async () => {
+    expect(await wait('user', 4, 2)).toBeCloseTo(2, 0);
+  });
+
+  it('the page has been read and there is nowhere: no more waiting', async () => {
+    expect(await wait('user', 0, 99)).toBe(0);
+    expect(await wait('user', 1, 99)).toBeCloseTo(1, 0);
+  });
+
+  it('a page that never gets read does not hold it forever, and on its own it does not wait at all', async () => {
+    expect(await wait('user', 99, 99)).toBeLessThan(6);
+    expect(await wait('auto', 4, 2)).toBe(0);
   });
 });

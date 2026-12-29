@@ -127,6 +127,11 @@ export class DomPerception implements PerceptionController {
   /** 扫过东西，扫完后要看一眼屏幕上还有没有漏掉的（Scanner.lookAround） */
   #lookAround = false;
   #passFresh = false;
+  /** 换过来的这一屏还没开始看 / 正在看的这一轮里有它（快照里的 stillReading） */
+  #unread = true;
+  #unreadPass = false;
+  /** 画面里有东西的边一次都没核对过（最近一次拼快照时） */
+  #edgesPending = false;
   /** 遍历已完成、收尾工作尚未做（上一片时间不够） */
   #finishPending = false;
   #winX: number;
@@ -263,8 +268,7 @@ export class DomPerception implements PerceptionController {
     this.#signals = new SignalTracker(win, this.#now);
     this.#signals.onRouteChange = () => {
       this.#routeEpoch++;
-      this.#fullRequested = true;
-      this.#idle.schedule();
+      this.#readAnew();
     };
     this.#signals.onMediaChange = () => {
       this.#geomVersion++;
@@ -329,8 +333,7 @@ export class DomPerception implements PerceptionController {
     if (!this.#paused) return;
     this.#paused = false;
     this.#idle.resume();
-    this.#fullRequested = true; // 隐藏期间页面可能变了很多
-    this.#idle.schedule();
+    this.#readAnew(); // 隐藏期间页面可能变了很多
   }
 
   dispose(): void {
@@ -391,8 +394,7 @@ export class DomPerception implements PerceptionController {
     for (const type of ['fullscreenchange', 'webkitfullscreenchange'] as const) {
       doc.addEventListener(type, () => {
         this.#pageStateDirty = true;
-        this.#fullRequested = true;
-        this.#idle.schedule();
+        this.#readAnew();
       }, { passive: true, signal });
     }
     // 看得见的窗口在布局视口里平移、软键盘弹出收起：页面元素的坐标不变，只有窗口下沿跟着走
@@ -402,8 +404,7 @@ export class DomPerception implements PerceptionController {
       }, { passive: true, signal });
     }
     win.addEventListener('resize', () => {
-      this.#fullRequested = true;
-      this.#idle.schedule();
+      this.#readAnew();
     }, { passive: true, signal });
     const fonts = (doc as Partial<Pick<Document, 'fonts'>>).fonts;
     fonts?.addEventListener('loadingdone', () => {
@@ -607,6 +608,7 @@ export class DomPerception implements PerceptionController {
    */
   #maybeDiscover(): void {
     if (this.#scrollTravel < this.#viewportSize().height * NEAR_VIEWPORT_RATIO * 0.5) return;
+    this.#unread = true;
     if (this.#fullRequested || (this.#passFresh && this.#scanner.running)) return;
     this.#scrollTravel = 0;
     this.#fullRequested = true;
@@ -642,6 +644,21 @@ export class DomPerception implements PerceptionController {
 
   // —— 空闲批处理 ——
 
+  /** 眼前可能换了一批东西（换页、窗口变了大小、从后台回来）：整页再看一遍 */
+  #readAnew(): void {
+    this.#unread = true;
+    this.#fullRequested = true;
+    this.#idle.schedule();
+  }
+
+  /**
+   * 画面里有什么还没认全：换过来的这一屏还没整个看完，或者画面里有东西的边一次都没核对过（这会儿还说不准能不能站）。
+   * 页面自己不停地变、一直在重看的不算：看过的那些都在快照里
+   */
+  #stillReading(): boolean {
+    return this.#unread || this.#unreadPass || this.#edgesPending;
+  }
+
   /** 刚打开、刚滚过：画面里的东西还没认全 */
   #hurrying(): boolean {
     return (this.#passFresh || this.#edgesFresh || this.#fullRequested || this.#scanner.running) && this.#now() < Math.max(this.#scrolledAt, this.#fullAt) + SCAN_HURRY_MS;
@@ -655,6 +672,8 @@ export class DomPerception implements PerceptionController {
     this.#checkStormRecovery(t0);
     if (this.#fullRequested) {
       this.#fullRequested = false;
+      if (this.#unread) this.#unreadPass = true;
+      this.#unread = false;
       this.#overlays.clear();
       this.#scanner.startFull();
       this.#fullAt = t0;
@@ -856,6 +875,7 @@ export class DomPerception implements PerceptionController {
     this.#forgetGone();
     if (this.#passFresh && this.#scanner.fullDone) {
       this.#passFresh = false;
+      this.#unreadPass = false;
       // 本轮没再见到的实体（已移除、已远离或不再符合条件）淘汰，回到附近时重新发现
       for (const [id, e] of this.#entities) {
         if (e.seenPass >= this.#scanner.pass || this.#leases.isFrozen(id)) continue;
@@ -1078,7 +1098,7 @@ export class DomPerception implements PerceptionController {
       modalMinZIndex: this.#modal.minZIndex,
     };
     if (!geometryChanged) {
-      return { ...prev, frameId: this.#frameId, timestamp: nowMs, routeEpoch: this.#routeEpoch, viewport, avoidZones: this.#avoidZones(signals.activeMediaPlaying), signals };
+      return { ...prev, frameId: this.#frameId, timestamp: nowMs, routeEpoch: this.#routeEpoch, viewport, avoidZones: this.#avoidZones(signals.activeMediaPlaying), signals: { ...signals, stillReading: this.#stillReading() } };
     }
     this.#builtVersion = this.#geomVersion;
     const platforms: Platform[] = [];
@@ -1213,6 +1233,7 @@ export class DomPerception implements PerceptionController {
       domCapabilities: { canComposite: false, canClip: false, canLiftGlyph: false, liftRegion: null },
     });
     this.#staticAvoid = staticAvoid;
+    this.#edgesPending = edgesPending;
     if (edgesPending) this.#idle.schedule();
     const scrollContainers = [...this.#scrollers.values()].map((s) => ({ id: s.id, parentId: s.parent?.id ?? null, clipRect: s.clip, scrollLeft: s.scrollLeft, scrollTop: s.scrollTop }));
     return {
@@ -1228,7 +1249,7 @@ export class DomPerception implements PerceptionController {
       avoidZones: this.#avoidZones(signals.activeMediaPlaying),
       bareText,
       ...(backdrops.length > 0 ? { backdrops } : {}),
-      signals,
+      signals: { ...signals, stillReading: this.#stillReading() },
     };
   }
 

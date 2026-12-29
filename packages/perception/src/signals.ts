@@ -152,7 +152,7 @@ export class SignalTracker {
     return deepActive(this.#win.document);
   }
 
-  read(pageVisible: boolean, appLike: boolean, focusedAvoidZoneId: Signals['focusedAvoidZoneId']): Signals {
+  read(pageVisible: boolean, appLike: boolean, focusedAvoidZoneId: Signals['focusedAvoidZoneId']): Omit<Signals, 'stillReading'> {
     const t = this.#now();
     const sinceScroll = t - this.#lastScroll;
     if (sinceScroll > 200) this.#scrollVel = 0;

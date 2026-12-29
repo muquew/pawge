@@ -124,6 +124,8 @@ export class DomPerception implements PerceptionController {
   readonly #dirtyRoots = new Set<Element>();
   readonly #scanDurations: number[] = [];
   #fullRequested = true;
+  /** 眼前可能换了一批东西：正在看的这一轮作废，马上从头看 */
+  #anew = true;
   /** 扫过东西，扫完后要看一眼屏幕上还有没有漏掉的（Scanner.lookAround） */
   #lookAround = false;
   #passFresh = false;
@@ -610,7 +612,6 @@ export class DomPerception implements PerceptionController {
     if (this.#scrollTravel < this.#viewportSize().height * NEAR_VIEWPORT_RATIO * 0.5) return;
     this.#unread = true;
     if (this.#fullRequested || (this.#passFresh && this.#scanner.running)) return;
-    this.#scrollTravel = 0;
     this.#fullRequested = true;
     this.#idle.schedule();
   }
@@ -646,8 +647,7 @@ export class DomPerception implements PerceptionController {
 
   /** 眼前可能换了一批东西（换页、窗口变了大小、从后台回来）：整页再看一遍 */
   #readAnew(): void {
-    this.#unread = true;
-    this.#fullRequested = true;
+    this.#unread = this.#anew = this.#fullRequested = true;
     this.#idle.schedule();
   }
 
@@ -670,8 +670,10 @@ export class DomPerception implements PerceptionController {
     const scanDeadline = deadline - SCAN_FINISH_RESERVE_MS;
     this.#reconcileScroll();
     this.#checkStormRecovery(t0);
-    if (this.#fullRequested) {
-      this.#fullRequested = false;
+    // 页面自己不停地变：等这一轮看完再从头看。每一片都重来的话，机器慢时一片看不完一轮，就永远认不全
+    if (this.#fullRequested && (this.#anew || !this.#passFresh)) {
+      this.#fullRequested = this.#anew = false;
+      this.#scrollTravel = 0; // 从这儿看起，滚到这儿的都算看了
       if (this.#unread) this.#unreadPass = true;
       this.#unread = false;
       this.#overlays.clear();

@@ -1198,9 +1198,13 @@ go();</pre>`);
     expect(waiting).toBeGreaterThan(0);
   });
 
-  it('页面自己一直在变（每帧改一百来个元素，每次都要整页重看）：看过一遍就算认全了，不会一直说没认全', async () => {
-    fixture(`<div style="${CARD}">card</div>${Array.from({ length: 100 }, (_, i) => `<i id="cell${String(i)}">0</i>`).join('')}`);
-    r = rig();
+  it.each([
+    ['机器快，一片时间就看得完一轮', 1],
+    ['机器慢，一轮要分好几片看', 12],
+  ])('页面自己一直在变（每帧改一百来个元素，每次都要整页重看），%s：看过一遍就算认全了，不会一直说没认全；滚到别处也一样', async (_, speed) => {
+    fixture(`<div style="${CARD}">card</div>${Array.from({ length: 100 }, (_, i) => `<i id="cell${String(i)}">0</i>`).join('')}<div style="height:3000px"></div><div id="far" style="${CARD}">far</div><div style="height:3000px"></div>`);
+    // 不让它当成变更风暴：那样会停下来不看，测不到一直在重看的时候
+    r = rig({ stormRecordsPerSec: 1e9 }, speed);
     const cells = Array.from({ length: 100 }, (_, i) => $(`#cell${String(i)}`));
     let on = true;
     const tick = (): void => {
@@ -1209,19 +1213,26 @@ go();</pre>`);
       requestAnimationFrame(tick);
     };
     tick();
-    try {
-      await r.until((s) => s.signals.stillReading === false);
+    const steady = async (): Promise<void> => {
+      await r?.until((s) => s.signals.stillReading === false, 8000);
       let still = 0;
       let frames = 0;
-      await r.until((s) => {
+      await r?.until((s) => {
         if (s.signals.stillReading === true) still++;
         return ++frames > 60;
-      });
+      }, 8000);
       expect(still).toBe(0);
+    };
+    try {
+      await steady();
+      window.scrollTo(0, $('#far').getBoundingClientRect().top + window.scrollY - 200);
+      await r.until(() => r?.platformOf($('#far')) !== undefined, 8000);
+      await steady();
     } finally {
       on = false;
+      window.scrollTo(0, 0);
     }
-  });
+  }, 40_000);
 
   it('弹窗挂在页面末尾一个很小的空壳里：不因为空壳在画面外就漏掉它', async () => {
     fixture(`

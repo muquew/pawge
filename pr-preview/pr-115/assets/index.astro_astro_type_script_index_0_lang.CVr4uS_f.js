@@ -1,0 +1,1 @@
+import{t as e}from"./lang-redirect.DXwAI-RZ.js";e();

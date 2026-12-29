@@ -1,6 +1,9 @@
 ---
 import '../styles/site.css';
+import HeadMeta from '../components/HeadMeta.astro';
 import { SITE_CSP } from '../data/csp';
+
+const DESCRIPTION = 'Pawge: keep a pet in your browser. 在网页上养只宠物。';
 ---
 <!doctype html>
 <html lang="en">
@@ -9,11 +12,10 @@ import { SITE_CSP } from '../data/csp';
     <meta http-equiv="Content-Security-Policy" content={SITE_CSP} />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Pawge</title>
-    <meta name="description" content="Pawge: keep a pet in your browser. 在网页上养只宠物。" />
+    <meta name="description" content={DESCRIPTION} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
-    <link rel="alternate" hreflang="zh-CN" href="/zh/" />
-    <link rel="alternate" hreflang="en" href="/en/" />
+    <HeadMeta title="Pawge" description={DESCRIPTION} />
   </head>
   <body>
     <main id="main" class="lang-pick">

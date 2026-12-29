@@ -8,7 +8,7 @@
 
 ### 0.1 分支与 PR 流程
 
-- 目标分支一律为 `next`（蓝图 9.4）。每个 PR 只做一件事，标题以计划编号开头，例如 `[P0.2] contracts: 全量契约`。
+- 目标分支一律为 `next`（蓝图 9.4；1.0 起它改名为 `main`）。每个 PR 只做一件事，标题以计划编号开头，例如 `[P0.2] contracts: 全量契约`。
 - 每个 PR 合入前必须满足：本 PR 的验收标准全部通过；全仓 `pnpm check`（类型、Lint、单元测试、构建）零告警；CI 全绿；PR 内附一条中文总结评论（做了什么、验收如何证明、对蓝图的修订、遗留到后续 PR 的事项）。
 - 阶段准出（蓝图第 10 章的“准出红线”）由每个阶段最后一个 PR 统一验证，并在该 PR 的总结评论中逐条给出证据（测试名、CI 运行链接、数值）。
 
@@ -378,7 +378,7 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
 - `ERR_DOM_LEASE_DENIED` 在 1.0 中保留不发（租约被拒属于正常降级）。默认 3D 宠物无 WebGL2 时改用 2D 方案在 P5.5 补上。
 
 实现说明（P5.4）：
-- `tools/create-pawge-pet`（npm 名 `create-pawge-pet`，`pnpm create pawge-pet my-pet`）：把 `template/` 复制到目标目录并替换占位符。生成的宠物：角色规格与性格五维、灰盒躯体与渲染管线（就是 `dummy-box` 的那两个文件，依赖检查按同源副本逐字比对）、`kit-motion` 运动、`kit-brain` 大脑、一个示例技能（踩一踩）、中英词典、testkit 六组一致性测试、`package.json` 里的 Studio 预览配置。id 规则与内核一致，`pawge` 保留。DAG 新增元素 `scaffold`（契约、词表、工具包、testkit）。
+- `tools/create-pawge-pet`（npm 名 `@pawge/create-pet`，`pnpm create @pawge/pet my-pet`）：把 `template/` 复制到目标目录并替换占位符。生成的宠物：角色规格与性格五维、灰盒躯体与渲染管线（就是 `dummy-box` 的那两个文件，依赖检查按同源副本逐字比对）、`kit-motion` 运动、`kit-brain` 大脑、一个示例技能（踩一踩）、中英词典、testkit 六组一致性测试、`package.json` 里的 Studio 预览配置。id 规则与内核一致，`pawge` 保留。DAG 新增元素 `scaffold`（契约、词表、工具包、testkit）。
 - 准出测试：在仓库里生成一只宠物，用工作区包源码跑它自带的测试（一致性套件全绿）并以严格选项做类型检查。
 - `@pawge/studio` 改为可发布：`bin/pawge.mjs` 提供 `pawge studio [--pet] [--export] [--port] [--host]`，入口与工厂名缺省读 `package.json` 的 `pawge.studio`；在相邻两个端口各起一个 Vite 开发服务器（第二个提供跨源 iframe）。作者宠物经虚拟模块 `virtual:pawge-studio/user-pet` 注入，Studio 新增宠物种类 `user`（`?kind=user` 与“加一只你的宠物”按钮），`@pawge/*` 去重保证内核与作者宠物用同一份包；仓库外运行时不用源码条件。端到端：脚手架生成宠物 → 在它的目录里运行 `pawge studio` → 宠物健康上台、示例技能可点播。
 

@@ -27,7 +27,7 @@ function headingIds() {
 }
 
 /**
- * 部署子路径：正式站点在根路径，next 预览与 PR 预览部署在 gh-pages 的子目录（如 /pawge/next/），由 PAWGE_SITE_BASE 指定。
+ * 部署子路径：正式站点在 /pawge/，PR 预览在 /pawge/pr-preview/pr-<编号>/，由 PAWGE_SITE_BASE 指定；不写就是根路径（本地开发与测试）。
  * 必须以 / 开头和结尾。
  */
 const BASE = process.env['PAWGE_SITE_BASE'] ?? '/';

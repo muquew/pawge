@@ -3,8 +3,9 @@ import { createSkillEffects, pickTarget } from '@pawge/kit-skills';
 import { __PET_CONST___CHARACTER } from './character.js';
 
 /**
- * 示例技能：走到一个按钮或卡片上踩一下。五个阶段（approach → windup → sustain → resolve）
- * 每一步都检查中止信号；效果深度不够时 createSkillEffects 自动降级，宠物照样完整演完。
+ * An example skill: walk to a button or a card and stomp on it (approach → windup → sustain → resolve).
+ * Check the abort signal after every step. Where the page doesn't allow the full effect, createSkillEffects falls back
+ * to a lighter one by itself, and the pet still plays the skill to the end.
  */
 function helloPress(): SkillDefinition {
   return {
@@ -41,7 +42,7 @@ function helloPress(): SkillDefinition {
   };
 }
 
-/** 每次调用返回全新的技能定义 */
+/** Returns new skill definitions every time */
 export function create__PET_PASCAL__Skills(): SkillDefinition[] {
   return [helloPress()];
 }

@@ -1,11 +1,39 @@
 {
   "$schema": "https://unpkg.com/@changesets/config/schema.json",
-  "changelog": "@changesets/cli/changelog",
+  "changelog": false,
   "commit": false,
-  "fixed": [],
+  "fixed": [
+    [
+      "@pawge/audio",
+      "@pawge/contracts",
+      "@pawge/core",
+      "@pawge/create-pet",
+      "@pawge/dom-sandbox",
+      "@pawge/extension",
+      "@pawge/kit-brain",
+      "@pawge/kit-motion",
+      "@pawge/kit-render-2d",
+      "@pawge/kit-render-3d",
+      "@pawge/kit-skills",
+      "@pawge/perception",
+      "@pawge/pet-bookmark",
+      "@pawge/pet-chameleon",
+      "@pawge/pet-dummy-box",
+      "@pawge/sdk",
+      "@pawge/stage",
+      "@pawge/storage",
+      "@pawge/studio",
+      "@pawge/testkit",
+      "@pawge/vocab"
+    ]
+  ],
   "linked": [],
   "access": "public",
-  "baseBranch": "next",
+  "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": []
+  "ignore": [],
+  "privatePackages": {
+    "version": true,
+    "tag": false
+  }
 }

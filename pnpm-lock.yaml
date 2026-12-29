@@ -628,6 +628,8 @@ importers:
 
   tools/lint-fixtures: {}
 
+  tools/release: {}
+
 packages:
 
   '@astrojs/compiler-binding-android-arm64@0.6.0':

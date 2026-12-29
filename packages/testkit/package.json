@@ -1,6 +1,6 @@
 {
   "name": "@pawge/testkit",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Conformance suites and test doubles for every Pawge plug-in point.",
   "keywords": [
     "pawge",
@@ -9,7 +9,7 @@
     "vitest",
     "pet"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/packages/testkit#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/packages/testkit#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

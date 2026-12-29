@@ -4,7 +4,7 @@
 
 The micro-kernel that hosts pets. It orchestrates slots and the frame pipeline, runs hot swaps as transactions, rules on safety (sensitive fields, dialogs, reduced motion), trips per-slot circuit breakers and keeps a ring of diagnostics. It depends only on the contracts; every implementation is injected.
 
-Most sites only need [`@pawge/sdk`](https://github.com/muquew/pawge/tree/next/packages/sdk), which bundles this package for you. Install this one directly when you assemble your own runtime or write a pet.
+Most sites only need [`@pawge/sdk`](https://github.com/muquew/pawge/tree/main/packages/sdk), which bundles this package for you. Install this one directly when you assemble your own runtime or write a pet.
 
 ## Install
 
@@ -30,4 +30,4 @@ await pawge.mount();
 
 ## License
 
-[Apache-2.0](https://github.com/muquew/pawge/blob/next/LICENSE)
+[Apache-2.0](https://github.com/muquew/pawge/blob/main/LICENSE)

@@ -1,5 +1,9 @@
 # Pawge 浏览器扩展（MV3）
 
+> To use the extension, [download it and follow the steps](https://muquew.github.io/pawge/en/install/#browser). This page is for developers.
+>
+> 只想用扩展的话，去[官网下载，照着步骤装](https://muquew.github.io/pawge/zh/install/#browser)。这一页写给开发者。
+
 访客自己的宠物：住在你浏览的网页上，跟着你在不同网站的标签页之间走动（蓝图 7.6、7.7）。
 
 ## 构建

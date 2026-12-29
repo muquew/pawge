@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { rm } from 'node:fs/promises';
+import { rm, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
@@ -21,13 +21,20 @@ test.beforeAll(async () => {
   await rm(GENERATED, { recursive: true, force: true });
   const made = spawnSync(process.execPath, [join(STUDIO, '../../tools/create-pawge-pet/index.mjs'), PET_DIR, '--name', 'Paper Crane'], { encoding: 'utf8' });
   expect(made.status, made.stderr).toBe(0);
-  server = spawn(process.execPath, [join(STUDIO, 'bin/pawge.mjs'), 'studio', '--port', String(PORT)], { cwd: PET_DIR, stdio: ['ignore', 'pipe', 'pipe'] });
+  // npm 装好后，命令是 node_modules/.bin 里的一个符号链接：照那样启动（Windows 上是 .cmd，直接指向原文件）
+  let bin = join(STUDIO, 'bin/pawge.mjs');
+  if (process.platform !== 'win32') {
+    const link = join(GENERATED, 'pawge');
+    await symlink(bin, link);
+    bin = link;
+  }
+  server = spawn(process.execPath, [bin, 'studio', '--port', String(PORT)], { cwd: PET_DIR, stdio: ['ignore', 'pipe', 'pipe'] });
   await new Promise<void>((resolve, reject) => {
     let out = '';
     const timer = setTimeout(() => reject(new Error(`pawge studio 没有启动：${out}`)), 60_000);
     const onData = (b: Buffer): void => {
       out += b.toString();
-      if (out.includes('Pawge Studio：')) {
+      if (out.includes('Pawge Studio: ')) {
         clearTimeout(timer);
         resolve();
       }

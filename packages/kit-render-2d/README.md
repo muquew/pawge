@@ -4,7 +4,7 @@
 
 The layered Canvas 2D pipeline, shared effect layers and particles, gaze and expression helpers, and four interchangeable body backends.
 
-Pet authors use this package directly. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/next/packages/sdk).
+Pet authors use this package directly. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/main/packages/sdk).
 
 ## Install
 
@@ -65,4 +65,4 @@ createPuppet: () => createRigPuppet({ character, pack: RIG_PACK, chainFactory: c
 
 ## License
 
-[Apache-2.0](https://github.com/muquew/pawge/blob/next/LICENSE)
+[Apache-2.0](https://github.com/muquew/pawge/blob/main/LICENSE)

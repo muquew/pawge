@@ -1,6 +1,6 @@
 {
   "name": "@pawge/kit-motion",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Frame-rate independent motion and pathfinding for Pawge pets.",
   "keywords": [
     "pawge",
@@ -9,7 +9,7 @@
     "motion",
     "pet"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/packages/kit-motion#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/packages/kit-motion#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

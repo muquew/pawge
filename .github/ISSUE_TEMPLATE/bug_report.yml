@@ -33,7 +33,7 @@ body:
         - React / Vue / Svelte / Web Component wrapper
         - Browser extension
         - Pet Studio
-        - create-pawge-pet
+        - '@pawge/create-pet'
         - Official site or docs
     validations:
       required: true

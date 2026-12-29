@@ -1,4 +1,4 @@
-# create-pawge-pet
+# @pawge/create-pet
 
 > Scaffold a new Pawge pet that passes every conformance suite out of the box.
 
@@ -7,7 +7,7 @@ Generates a new pet based on the grey box: a character spec and personality, a g
 ## Usage
 
 ```sh
-pnpm create pawge-pet my-pet [--id my-pet] [--name "My Pet"]
+pnpm create @pawge/pet my-pet [--id my-pet] [--name "My Pet"]
 cd my-pet
 pnpm install
 pnpm test     # conformance suites
@@ -19,8 +19,8 @@ From there, replace the grey box one layer at a time.
 ## Learn more
 
 - [Pawge](https://github.com/muquew/pawge#readme)
-- [Pet creation guide](https://github.com/muquew/pawge/blob/next/docs/CREATE_A_PET.md)
+- [Pet creation guide](https://github.com/muquew/pawge/blob/main/docs/CREATE_A_PET.md)
 
 ## License
 
-[Apache-2.0](https://github.com/muquew/pawge/blob/next/LICENSE)
+[Apache-2.0](https://github.com/muquew/pawge/blob/main/LICENSE)

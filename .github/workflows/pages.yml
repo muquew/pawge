@@ -1,0 +1,45 @@
+name: 官网
+
+# 正式站点：推到 main 时构建官网，部署到 gh-pages 的根目录（https://<用户名>.github.io/<仓库名>/）。
+# PR 预览（pr-preview/）由 preview.yml 管，这里不动它；其余旧内容全部换掉，旧地址留跳转页（apps/site/build/old-addresses.mjs）。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: 部署官网
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 构建官网
+        run: pnpm --filter @pawge/site build
+        env:
+          PAWGE_SITE_BASE: /${{ github.event.repository.name }}/
+      - name: 旧地址的跳转页
+        run: node apps/site/build/old-addresses.mjs
+      - name: 发布到 gh-pages 根目录
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          branch: gh-pages
+          folder: apps/site/dist
+          clean: true
+          clean-exclude: pr-preview
+          # 与 PR 预览同时推送时先取回对方的再推，不覆盖
+          force: false

@@ -1,8 +1,8 @@
 import type { CharacterSpec, ContactMarker, PetWorld, PuppetAdapter, PuppetCapabilities, PuppetFrameInput, Rect2D } from '@pawge/contracts';
 
 /**
- * 灰盒躯体：一个圆角盒子与两只眼睛。只为验证四维正交协议而存在——
- * 每个姿态都有可辨的形状差异，每个接触标记都在确定的时刻发出（蓝图 2.4 第 4 条）。
+ * The grey box body: a rounded box with two eyes. Every pose has a shape of its own, and every contact marker fires at a
+ * fixed moment, so that everything else can be tested before there is any art.
  */
 
 interface MarkerCue {
@@ -10,7 +10,7 @@ interface MarkerCue {
   readonly marker: ContactMarker;
 }
 
-/** 非步态姿态的循环周期（秒）与标记时间点；步态姿态按 gaitPhase 过 0 与 0.5 发 footDown */
+/** How long a pose takes (seconds) and when its markers fire. Gait poses fire footDown when gaitPhase passes 0 and 0.5 */
 const POSE_CYCLES: Readonly<Record<string, { readonly period: number; readonly cues: ReadonlyArray<MarkerCue> }>> = {
   stomp: { period: 0.6, cues: [{ at: 0.3, marker: 'footDown' }] },
   kick: { period: 0.8, cues: [{ at: 0.25, marker: 'footDown' }] },
@@ -27,7 +27,7 @@ const POSE_CYCLES: Readonly<Record<string, { readonly period: number; readonly c
 
 const GAIT_POSES = new Set(['walk', 'run']);
 
-/** 各姿态相对站立盒的尺寸系数 [宽, 高] */
+/** Size of each pose relative to the standing box: [width, height] */
 const POSE_SHAPE: Readonly<Record<string, readonly [number, number]>> = {
   sit: [1.05, 0.8],
   lie: [1.4, 0.5],
@@ -187,7 +187,7 @@ export class BoxPuppet implements PuppetAdapter {
     ctx.roundRect(-b.width / 2, -b.height, b.width, b.height, r);
     ctx.fill();
     ctx.stroke();
-    // 眼睛：表情与朝向的最小表达
+    // Eyes: just enough to show the expression and the facing
     const eyeY = -b.height * 0.68;
     const dx = b.width * 0.18;
     const look = i.facing * b.width * 0.08;
@@ -207,7 +207,7 @@ export class BoxPuppet implements PuppetAdapter {
         ctx.fill();
       }
     }
-    // 动作姿态：一根“手臂”指示方向，供肉眼区分
+    // Action poses: an "arm" pointing the way, to tell them apart by eye
     if (POSE_CYCLES[this.#pose] || this.#pose === 'wave' || this.#pose === 'cheer') {
       ctx.strokeStyle = palette.accent;
       ctx.beginPath();

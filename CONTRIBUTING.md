@@ -40,14 +40,27 @@ These are checked in CI, so a pull request that breaks them cannot merge.
 
 ## Pull requests
 
-1. Branch from `next` and target `next`.
+1. Branch from `main` and target `main`.
 2. Keep each pull request to one change, with tests for it. Never skip or loosen a test to get green; fix the cause.
 3. If a published package changes, add a changeset with `pnpm changeset`.
 4. Fill in the pull request template, including how you verified the change.
 
+## Releasing
+
+For maintainers. Every public package and the extension share one version number.
+
+1. In a pull request: write a section for the new version in [`CHANGELOG.md`](CHANGELOG.md) from the pending files in `.changeset/`, run `pnpm changeset version`, and set the same version in each official pet's `src/character.ts`. For a new major version, also raise `templateRanges.pawge` in `tools/create-pawge-pet/package.json`. `pnpm test` fails if anything was missed.
+2. Merge it and wait for CI on `main`.
+3. Run the **发布** workflow (`release.yml`) on `main`. It publishes to npm through Trusted Publishing, waits until every package can be installed, and creates the GitHub Release. If it stops halfway, run it again: versions already on npm are skipped.
+
+A new package needs two steps by hand before its first release, because npm only accepts a Trusted Publisher for a package that already exists:
+
+1. Publish an empty `0.0.0-stage` with `npm publish --access public --tag stage`. Don't use a plain `0.0.0`: pnpm skips versions younger than a day, so it would install the empty one instead of the real release.
+2. Add this repository and `release.yml` as its Trusted Publisher, and allow direct publishing (npm 11.15 or later): `npm trust github <package> --repo muquew/pawge --file release.yml --allow-publish`. Run the release within 48 hours, or the unused Trusted Publisher expires.
+
 ## Making a pet
 
-Start with `pnpm create pawge-pet my-pet` and read the [pet creation guide](docs/CREATE_A_PET.md). Your pet should pass every suite in `@pawge/testkit`.
+Start with `pnpm create @pawge/pet my-pet` and read the [pet creation guide](docs/CREATE_A_PET.md). Your pet should pass every suite in `@pawge/testkit`.
 
 ## Code of conduct
 

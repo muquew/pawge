@@ -17,7 +17,7 @@
 **一个 script 标签。** 两只官方宠物已内联，自托管这个文件即可在严格的 `script-src 'self'` CSP 下运行：
 
 ```html
-<script src="https://unpkg.com/@pawge/sdk/dist/pawge.iife.js"
+<script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"
         data-pets="bookmark,chameleon"
         data-locale="zh"
         defer></script>
@@ -60,7 +60,7 @@ pawge.director.say('欢迎回来！');
 ## 创作你自己的宠物
 
 ```sh
-pnpm create pawge-pet my-pet
+pnpm create @pawge/pet my-pet
 cd my-pet && pnpm install
 pnpm studio
 ```
@@ -90,7 +90,7 @@ pnpm studio
 | --- | --- |
 | [`@pawge/sdk`](../packages/sdk) | **从这里开始。** `createPawge`、单标签 IIFE，以及 React、Vue、Svelte、Web Component 封装 |
 | [`@pawge/pet-bookmark`](../pets/bookmark) · [`@pawge/pet-chameleon`](../pets/chameleon) | 两只官方宠物 |
-| [`create-pawge-pet`](../tools/create-pawge-pet) | 新宠物脚手架 |
+| [`@pawge/create-pet`](../tools/create-pawge-pet) | 新宠物脚手架 |
 | [`@pawge/studio`](../apps/studio) | Pet Studio，用 `pawge studio` 启动 |
 | [`@pawge/testkit`](../packages/testkit) | 各插拔点的一致性测试套件与测试替身 |
 | [`@pawge/kit-render-2d`](../packages/kit-render-2d) · [`@pawge/kit-render-3d`](../packages/kit-render-3d) | 渲染管线与躯体后端 |

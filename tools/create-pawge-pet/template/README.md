@@ -1,27 +1,27 @@
 # __PET_NAME__
 
-一只 [Pawge](https://github.com/muquew/pawge) 宠物，由 `create-pawge-pet` 生成。
+A [Pawge](https://github.com/muquew/pawge) pet, started with `@pawge/create-pet`.
 
 ```sh
 npm install
-npm test          # @pawge/testkit 一致性套件
-npm run studio    # 在 Pet Studio 里看它：试验场、技能检视台、混沌注入器
-npm run build     # 输出 dist/
+npm test          # the conformance suites from @pawge/testkit
+npm run studio    # see it in Pet Studio: test page, skill inspector, chaos injector
+npm run build     # writes dist/
 ```
 
-## 从灰盒起步
+## From grey box to character
 
-| 文件 | 是什么 | 下一步 |
+| File | What it is | What to do with it |
 | --- | --- | --- |
-| `src/character.ts` | 角色规格（身高、色板、姿态与表情词表、美术方案）与性格五维 | 定下你的角色 |
-| `src/gray/` | 灰盒躯体与渲染管线：一个会摆姿态的圆角盒子 | 换成 `@pawge/kit-render-2d` 或 `@pawge/kit-render-3d` 的躯体后端 |
-| `src/pet.ts` | 组装：灰盒躯体 + `kit-motion` 运动 + `kit-brain` 大脑 + 技能 | 按需替换任一插拔件 |
-| `src/skills.ts` | 一个示例技能（踩一踩） | 写你的招牌技能 |
-| `src/locales.ts` | 词典，所有语言的键必须一致 | 写台词 |
+| `src/character.ts` | Height, palette, poses, expressions and personality | Decide who your character is |
+| `src/gray/` | The grey box: a rounded box that strikes poses, and what draws it | Replace it with a body from `@pawge/kit-render-2d` or `@pawge/kit-render-3d` |
+| `src/pet.ts` | Puts the pet together: body, motion, brain and skills | Swap any part you like |
+| `src/skills.ts` | One example skill, a stomp | Write the skills it will be known for |
+| `src/locales.ts` | Everything it says, with the same keys in every language | Write its lines |
 
-每换一层都跑一次 `npm test`：一致性套件会告诉你哪里还没接好。
+Run `npm test` after each change: it tells you what isn't connected yet. For more, read the [pet creation guide](https://github.com/muquew/pawge/blob/main/docs/CREATE_A_PET.md) ([中文](https://github.com/muquew/pawge/blob/main/docs/CREATE_A_PET.zh-CN.md)).
 
-## 给站长用
+## Put it on a page
 
 ```ts
 import { createPawge } from '@pawge/sdk';

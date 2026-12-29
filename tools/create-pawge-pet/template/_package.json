@@ -1,7 +1,7 @@
 {
   "name": "__PACKAGE_NAME__",
   "version": "0.1.0",
-  "description": "__PET_NAME__：一只 Pawge 宠物",
+  "description": "__PET_NAME__, a Pawge pet",
   "type": "module",
   "sideEffects": false,
   "exports": {

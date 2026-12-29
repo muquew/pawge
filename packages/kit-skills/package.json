@@ -1,6 +1,6 @@
 {
   "name": "@pawge/kit-skills",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Interruptible skills and pet assembly for Pawge: SkillRunner, createModularPet and the material response table.",
   "keywords": [
     "pawge",
@@ -8,7 +8,7 @@
     "animation",
     "pet"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/packages/kit-skills#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/packages/kit-skills#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

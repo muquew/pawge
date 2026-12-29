@@ -15,6 +15,7 @@
   "include": [
     "dag/**/*.mjs",
     "i18n/**/*.mjs",
+    "release/**/*.mjs",
     "lint-fixtures/verify.mjs",
     "eslint-plugin/**/*.mjs",
     "create-pawge-pet/*.mjs",

@@ -1,6 +1,6 @@
 {
   "name": "@pawge/pet-chameleon",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Pixel chameleon, an official Pawge pet: a curious, slightly shy pixel lizard.",
   "keywords": [
     "pawge",
@@ -9,7 +9,7 @@
     "chameleon",
     "pixel-art"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/pets/chameleon#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/pets/chameleon#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

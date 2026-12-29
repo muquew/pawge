@@ -1,6 +1,6 @@
 {
   "name": "@pawge/kit-render-2d",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "2D render pipeline and four body backends for Pawge pets: procedural vector, 2D rig, pixel and atlas.",
   "keywords": [
     "pawge",
@@ -11,7 +11,7 @@
     "sprite",
     "pet"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/packages/kit-render-2d#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/packages/kit-render-2d#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

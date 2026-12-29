@@ -1,4 +1,4 @@
-/** 词典：所有语言的键集合必须一致；`pet.name` 是宠物的显示名 */
+/** Everything the pet says and is called. Every language needs the same keys; `pet.name` is the pet's display name */
 export const LOCALES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   en: {
     'pet.name': '__PET_NAME__',

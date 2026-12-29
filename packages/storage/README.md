@@ -4,7 +4,7 @@
 
 Versioned envelopes over IndexedDB, localStorage or memory, with compare-and-write merges, migrations and validated import; plus Web Locks presence so one pet roams between tabs instead of appearing in each.
 
-Most sites only need [`@pawge/sdk`](https://github.com/muquew/pawge/tree/next/packages/sdk), which bundles this package for you. Install this one directly when you assemble your own runtime or write a pet.
+Most sites only need [`@pawge/sdk`](https://github.com/muquew/pawge/tree/main/packages/sdk), which bundles this package for you. Install this one directly when you assemble your own runtime or write a pet.
 
 ## Install
 
@@ -64,4 +64,4 @@ const presence = createWebPresence(presenceMode, { namespace: storageNamespace }
 
 ## License
 
-[Apache-2.0](https://github.com/muquew/pawge/blob/next/LICENSE)
+[Apache-2.0](https://github.com/muquew/pawge/blob/main/LICENSE)

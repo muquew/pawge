@@ -543,6 +543,21 @@ test.describe('键盘', () => {
   });
 });
 
+test('每一页都写着正式网址、另一种语言在哪儿，转发出去的卡片图也在', async ({ request }) => {
+  const live = 'https://muquew.github.io/pawge';
+  for (const path of ['/', ...PAGES]) {
+    const html = await (await request.get(path)).text();
+    const at = (re: RegExp): string | undefined => re.exec(html)?.[1];
+    expect(at(/<link rel="canonical" href="([^"]*)"/), path).toBe(live + path);
+    expect(at(/<meta property="og:url" content="([^"]*)"/), path).toBe(live + path);
+    for (const lang of LANGS) expect(html, path).toContain(`hreflang="${lang === 'zh' ? 'zh-CN' : 'en'}" href="${live}${path === '/' ? `/${lang}/` : path.replace(/^\/\w+/, `/${lang}`)}"`);
+    const card = await request.get(new URL(at(/<meta property="og:image" content="([^"]*)"/) ?? '').pathname);
+    expect(card.headers()['content-type'], path).toBe('image/png');
+    // 预览才不让搜索引擎收录
+    expect(html, path).not.toContain('noindex');
+  }
+});
+
 test('中文浏览器首访进 /zh/', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/zh\/$/);

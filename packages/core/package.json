@@ -1,13 +1,13 @@
 {
   "name": "@pawge/core",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "The Pawge micro-kernel: slots, frame pipeline, hot swap, safety, circuit breakers and diagnostics.",
   "keywords": [
     "pawge",
     "kernel",
     "runtime"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/packages/core#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/packages/core#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

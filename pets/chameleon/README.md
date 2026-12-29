@@ -1,17 +1,17 @@
 # @pawge/pet-chameleon
 
-<img alt="" src="https://github.com/muquew/pawge/raw/next/.github/assets/pet-chameleon.png" height="110" align="right">
+<img alt="" src="https://github.com/muquew/pawge/raw/main/.github/assets/pet-chameleon.png" height="110" align="right">
 
 > Pixel chameleon, an official Pawge pet: a curious, slightly shy pixel lizard.
 
 A curious, slightly shy pixel lizard. It peeks out from behind cards, and when you spot it, it turns the colour of whatever it is standing on.
 
-Use it directly with `createPawgeWith`, or study it as a reference pet. Sites get it through [`@pawge/sdk`](https://github.com/muquew/pawge/tree/next/packages/sdk).
+It comes with [`@pawge/sdk`](https://github.com/muquew/pawge/tree/main/packages/sdk), so there is nothing else to install. You can also study it as a reference pet.
 
 ## Install
 
 ```sh
-npm install @pawge/pet-chameleon
+npm install @pawge/sdk
 ```
 
 ## Usage
@@ -32,8 +32,8 @@ await createPawge({ pets: [OFFICIAL_PETS.chameleon] }).mount();
 ## Learn more
 
 - [Pawge](https://github.com/muquew/pawge#readme)
-- [Pet creation guide](https://github.com/muquew/pawge/blob/next/docs/CREATE_A_PET.md)
+- [Pet creation guide](https://github.com/muquew/pawge/blob/main/docs/CREATE_A_PET.md)
 
 ## License
 
-[Apache-2.0](https://github.com/muquew/pawge/blob/next/LICENSE)
+[Apache-2.0](https://github.com/muquew/pawge/blob/main/LICENSE)

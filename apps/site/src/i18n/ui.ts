@@ -81,5 +81,7 @@ export function langPaths(): Array<{ params: { lang: Lang } }> {
 
 export const UI_MESSAGES = UI;
 export const REPO_URL = 'https://github.com/muquew/pawge';
+/** 正式站点（.github/workflows/pages.yml） */
+export const SITE_URL = 'https://muquew.github.io/pawge/';
 /** 宠物创作的文章留在仓库里，不在官网上 */
-export const guideUrl = (lang: Lang): string => `${REPO_URL}/blob/next/docs/CREATE_A_PET${lang === 'zh' ? '.zh-CN' : ''}.md`;
+export const guideUrl = (lang: Lang): string => `${REPO_URL}/blob/main/docs/CREATE_A_PET${lang === 'zh' ? '.zh-CN' : ''}.md`;

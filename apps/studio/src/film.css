@@ -2,7 +2,7 @@
    The gap under the title is taller than a pet plus its speech bubble: the bookmark sprite stands on the lead for most of the film and neither it nor its bubble may cover the headline.
    The title's text ends well short of its column (its line box keeps the old height, so every platform stays put): the close-ups of the right column start
    just past it and never slice a letter, and the beat captions sit in the white gap between the columns. */
-@font-face { font-family: "Bricolage Grotesque"; font-weight: 400 800; font-display: block; src: url("../../site/public/fonts/bricolage-latin.woff2") format("woff2"); }
+@font-face { font-family: "Bricolage Grotesque"; font-weight: 400 800; font-display: block; src: url("./assets/bricolage-latin.woff2") format("woff2"); }
 /* Smiley Sans for Chinese display type is injected by scripts/render-film.mjs from apps/site/fonts at render time, so Studio's build stays small. */
 :root {
   --ink: #16130f; --ink-2: #48423b; --ink-3: #736c62; --rule: #e6e2db; --paper-2: #f4f3f0; --mark: #ffe14a;

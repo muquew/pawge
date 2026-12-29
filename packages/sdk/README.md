@@ -15,7 +15,7 @@ npm install @pawge/sdk
 **One script tag** (both official pets inlined, no other requests):
 
 ```html
-<script src="https://unpkg.com/@pawge/sdk/dist/pawge.iife.js"
+<script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"
         data-pets="bookmark,chameleon"
         defer></script>
 ```
@@ -57,10 +57,10 @@ definePawgeCompanion(); // <pawge-companion pets="bookmark"></pawge-companion>
 ## Learn more
 
 - [Pawge](https://github.com/muquew/pawge#readme)
-- [Every way to add a pet](https://github.com/muquew/pawge/blob/next/docs/OVERVIEW.md#every-way-to-add-a-pet)
-- [Integration details](https://github.com/muquew/pawge/blob/next/apps/site/src/content/en/integration.md)
-- [Integration examples](https://github.com/muquew/pawge/tree/next/apps/examples)
+- [Every way to add a pet](https://github.com/muquew/pawge/blob/main/docs/OVERVIEW.md#every-way-to-add-a-pet)
+- [Integration details](https://github.com/muquew/pawge/blob/main/apps/site/src/content/en/integration.md)
+- [Integration examples](https://github.com/muquew/pawge/tree/main/apps/examples)
 
 ## License
 
-[Apache-2.0](https://github.com/muquew/pawge/blob/next/LICENSE)
+[Apache-2.0](https://github.com/muquew/pawge/blob/main/LICENSE)

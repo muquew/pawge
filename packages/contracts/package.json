@@ -1,6 +1,6 @@
 {
   "name": "@pawge/contracts",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Types for every Pawge contract: the platform and pets meet here. Zero runtime code.",
   "keywords": [
     "pawge",
@@ -8,7 +8,7 @@
     "contracts",
     "typescript"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/packages/contracts#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/packages/contracts#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

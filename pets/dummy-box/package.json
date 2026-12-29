@@ -1,6 +1,6 @@
 {
   "name": "@pawge/pet-dummy-box",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "The grey-box reference pet for Pawge: pure-code body, motion, brain and pipeline.",
   "keywords": [
     "pawge",
@@ -9,7 +9,7 @@
     "reference",
     "testing"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/pets/dummy-box#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/pets/dummy-box#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

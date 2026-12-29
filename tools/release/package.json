@@ -1,0 +1,6 @@
+{
+  "name": "@pawge/release",
+  "private": true,
+  "type": "module",
+  "description": "发布到 npm 与 GitHub Release 的脚本，由 .github/workflows/release.yml 调用"
+}

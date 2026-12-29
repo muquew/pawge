@@ -1,6 +1,6 @@
 {
   "name": "@pawge/audio",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Procedural sound for Pawge pets: one lazy AudioContext, nine synthesized recipes, no audio files.",
   "keywords": [
     "pawge",
@@ -8,7 +8,7 @@
     "sound",
     "synth"
   ],
-  "homepage": "https://github.com/muquew/pawge/tree/next/packages/audio#readme",
+  "homepage": "https://github.com/muquew/pawge/tree/main/packages/audio#readme",
   "bugs": {
     "url": "https://github.com/muquew/pawge/issues"
   },

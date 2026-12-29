@@ -26,7 +26,7 @@ jobs:
     steps:
       - name: 这个提交的 CI 全部通过了
         run: |
-          result=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" -X GET -f check_name='CI 通过' --jq '.check_runs[0].conclusion // "还没跑完"')
+          result=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" -X GET -f check_name='CI 通过' --jq '.check_runs | sort_by(.started_at) | last.conclusion // "还没跑完"')
           echo "CI 通过：$result"
           [ "$result" = success ]
       - uses: actions/checkout@v7

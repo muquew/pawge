@@ -1155,6 +1155,28 @@ go();</pre>`);
     }
   });
 
+  it('刚打开、一下跳到好几屏以外：没认全的时候说得出（stillReading）；说认全了，那边的东西就已经在快照里、站得上', async () => {
+    fixture(`<div style="${CARD}">top</div><div style="height:4000px"></div><div id="there" style="${CARD}">there</div><div style="height:1200px"></div>`);
+    try {
+      r = rig();
+      expect(r.p.beginFrame(performance.now()).signals.stillReading, '刚打开').toBe(true);
+      await r.until((s) => s.signals.stillReading === false);
+      expect(r.platformOf($('#there'))).toBeUndefined();
+      window.scrollTo(0, $('#there').offsetTop - 200);
+      let early = 0;
+      let known = 0;
+      await r.until((s) => {
+        if (s.signals.msSinceScroll > 5000) return false;
+        const ready = segs('#there').length > 0;
+        if (s.signals.stillReading === false && !ready) early++;
+        return ready && ++known > 5;
+      });
+      expect(early, '还没认出来就说认全了').toBe(0);
+    } finally {
+      window.scrollTo(0, 0);
+    }
+  });
+
   it('弹窗挂在页面末尾一个很小的空壳里：不因为空壳在画面外就漏掉它', async () => {
     fixture(`
       <div style="height:4000px"></div>

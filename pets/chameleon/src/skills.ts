@@ -8,7 +8,7 @@
  */
 import type { EntityId, InteractionVerb, LocomotionSnapshot, PageSnapshot, PlatformSemantic, SkillDefinition, SkillExecutionContext } from '@pawge/contracts';
 import { hangSpots } from '@pawge/kit-motion';
-import { bubbleAnchor, createSkillEffects, goToStand, paceTo, pickTarget, ReaderWatch, rectInside, sceneAround, standsIn, standsNear, type StandChoice, type VerbEffects } from '@pawge/kit-skills';
+import { bubbleAnchor, createSkillEffects, goToStand, paceTo, pickTarget, readAround, ReaderWatch, rectInside, sceneAround, standsIn, standsNear, type StandChoice, type VerbEffects } from '@pawge/kit-skills';
 import { CAMO_WAVE_SEC, PULL_LEAN, PULL_SEC, SWING_SEC } from './art/sprite.js';
 import { CHAMELEON_CHARACTER, CHAMELEON_HANG_DROP, CHAMELEON_VOICE } from './character.js';
 import { mouthOf, retract, shoot, TONGUE_RANGE_PX, TongueProp, type Point } from './tongue.js';
@@ -201,10 +201,30 @@ function innermostAt(snap: PageSnapshot, at: Point): Platform | undefined {
 const USER_STRETCH = 1.4;
 
 /**
+ * Somewhere to stand within `reach` of the thing, nearest first: wider than its body (not on top of the next badge along),
+ * near the target's height. A stand up to a full reach above it counts: a badge sitting under a note is fetched from the
+ * note, not from the card two rows up with a tongue as long as the page
+ */
+function standsWithin(ctx: SkillExecutionContext, p: Platform, reach: number): Platform[] {
+  const r = p.rect;
+  const wide = HALF_BODY_PX * 2.4 * ctx.world.viewport.scale;
+  return ctx.world
+    .getSnapshot()
+    .platforms.filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.width >= wide && q.rect.y >= r.y - reach && q.rect.y <= r.y + r.height + reach && q.rect.x < r.x + r.width + reach && q.rect.x + q.rect.width > r.x - reach)
+    .map((q) => ({ q, d: Math.abs(q.rect.y - (r.y + r.height)) + Math.max(0, q.rect.x - (r.x + r.width), r.x - (q.rect.x + q.rect.width)) }))
+    .sort((a, b) => a.d - b.d)
+    .map(({ q }) => q);
+}
+
+/**
  * 先到目标那一层：站在画外、或者离目标上下差得比舌头够得着的一半还多时，走（跳）到目标旁边能站的台面上
  * （目标脚下那条线、同一行的卡片），离目标最近的先试。不然舌头从屏幕外、从老远的地方射过去，看着像舌头自己长出来的
  */
-async function getNear(ctx: SkillExecutionContext, p: Platform, rangePx: number, stand?: { readonly x: number; readonly aimX: number }): Promise<void> {
+async function getNear(ctx: SkillExecutionContext, target: Platform, rangePx: number, stand?: { readonly x: number; readonly aimX: number }): Promise<void> {
+  // the page has just jumped here: what there is to stand on turns up in a moment
+  await readAround(ctx, () => standsWithin(ctx, platformOf(ctx, target.id) ?? target, rangePx * USER_STRETCH).length > 0);
+  if (ctx.signal.aborted) return;
+  const p = platformOf(ctx, target.id) ?? target;
   const s = ctx.locomotion.getState();
   const r = p.rect;
   const mouth = mouthOf(ctx);
@@ -222,21 +242,11 @@ async function getNear(ctx: SkillExecutionContext, p: Platform, rangePx: number,
   if (near && standsIn(snap, scene, s.anchorPlatformId)) return;
   // where to land on the stand it picks: under the middle of the target, or where the caller wants to stand
   const cx = stand?.x ?? r.x + r.width / 2;
-  // somewhere to stand: wider than its body (not on top of the next badge along), near the target's height
-  const wide = HALF_BODY_PX * 2.4 * ctx.world.viewport.scale;
   const at = (q: Platform): StandChoice => ({ id: q.id, anchorRatio: Math.min(0.9, Math.max(0.1, (cx - q.rect.x) / Math.max(1, q.rect.width))) });
-  // (a stand up to a full reach above it counts: a badge sitting under a note is fetched from the note, not from the card
-  // two rows up with a tongue as long as the page)
-  const within = (reach: number): Platform[] =>
-    snap.platforms
-      .filter((q) => q.id !== p.id && q.semantic !== 'edge' && q.perch !== 'never' && q.rect.width >= wide && q.rect.y >= r.y - reach && q.rect.y <= r.y + r.height + reach && q.rect.x < r.x + r.width + reach && q.rect.x + q.rect.width > r.x - reach)
-      .map((q) => ({ q, d: Math.abs(q.rect.y - (r.y + r.height)) + Math.max(0, q.rect.x - (r.x + r.width), r.x - (q.rect.x + q.rect.width)) }))
-      .sort((a, b) => a.d - b.d)
-      .map(({ q }) => q);
   // asked for by the visitor on a button with nothing beside it to stand on: from the next thing along, tongue at full
   // stretch, rather than not at all
   for (const reach of ctx.origin === 'user' ? [rangePx * 0.6, rangePx * USER_STRETCH] : [rangePx * 0.6]) {
-    const all = within(reach);
+    const all = standsWithin(ctx, p, reach);
     const mine = all.filter(inScene);
     if (mine.length === 0) {
       if (await goToStand(ctx, all.map(at), 10)) return;

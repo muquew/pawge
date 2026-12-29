@@ -92,6 +92,11 @@ export interface PageSnapshot {
     readonly hasSelection: boolean; // 页面存在非折叠选区（只判断有无，从不读取选中内容）
     readonly appLike: boolean;      // 应用型页面（第 4.4 节）
     readonly msSinceScroll: number;
+    /**
+     * 刚打开、刚滚到页面别处：画面里有什么还没认全，platforms 里缺的、还没有可走线段的，过一会儿可能就有了。
+     * 访客点名的技能等到它变成 false 再断定“附近没地方站”。手写的快照可以不给，当作认全了
+     */
+    readonly stillReading?: boolean | undefined;
     /** 焦点所在的回避区（reason 为 sensitiveInput 或 input），供安全裁决判定 avertGaze / yieldInput（第 7.2 节）；只比对元素身份，从不读取输入内容 */
     readonly focusedAvoidZoneId: EntityId | null;
   };

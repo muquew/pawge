@@ -642,9 +642,14 @@ export class DomPerception implements PerceptionController {
 
   // —— 空闲批处理 ——
 
+  /** 画面里有什么还没认全：要整页再看一遍、正在看，或者有东西的边一次都没核对过 */
+  #stillReading(): boolean {
+    return this.#fullRequested || this.#passFresh || this.#edgesFresh;
+  }
+
   /** 刚打开、刚滚过：画面里的东西还没认全 */
   #hurrying(): boolean {
-    return (this.#passFresh || this.#edgesFresh || this.#fullRequested || this.#scanner.running) && this.#now() < Math.max(this.#scrolledAt, this.#fullAt) + SCAN_HURRY_MS;
+    return (this.#stillReading() || this.#scanner.running) && this.#now() < Math.max(this.#scrolledAt, this.#fullAt) + SCAN_HURRY_MS;
   }
 
   #idleTask(deadline: number): boolean {
@@ -1064,7 +1069,7 @@ export class DomPerception implements PerceptionController {
     this.#frameId++;
     const vp = this.#viewportSize();
     const pageVisible = this.#win.document.visibilityState !== 'hidden';
-    const signals = this.#signals.read(pageVisible, this.#appLike, this.#focusedAvoidZone());
+    const signals = this.#signals.read(pageVisible, this.#appLike, this.#focusedAvoidZone(), this.#stillReading());
     const prev = this.#snapshot;
     const geometryChanged = this.#offsetsChanged() || this.#builtVersion !== this.#geomVersion || prev === null || prev.viewport.width !== vp.width || prev.viewport.height !== vp.height;
     const seen = this.#windowRect(vp);

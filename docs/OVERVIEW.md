@@ -14,6 +14,8 @@ Everything the [README](../README.md) leaves out: what Pawge does well, every wa
 
 ## Every way to add a pet
 
+> `@pawge/sdk` is not on npm yet, so none of these work for now.
+
 **A single script tag.** Both official pets are inlined, so it works under a strict `script-src 'self'` CSP if you host the file yourself:
 
 ```html
@@ -57,6 +59,8 @@ pawge.director.say('Welcome back!');
 See [integration details](../apps/site/src/content/en/integration.md) for the script tag attributes, the framework wrappers, memory, SSR and CSP.
 
 ## Make your own pet
+
+> `@pawge/create-pet` is not on npm yet, so the first line below fails for now. The [pet creation guide](CREATE_A_PET.md) has the way that works today.
 
 ```sh
 pnpm create @pawge/pet my-pet

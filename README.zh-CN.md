@@ -28,6 +28,8 @@ Pawge 让一只小宠物住进任何网页。它在卡片边上散步、在按�
 
 ## 放到你的网页上
 
+> `@pawge/sdk` 还没发布到 npm，下面这行代码现在加了也没有效果。想先看看宠物，可以去[官网](https://muquew.github.io/pawge/zh/)，或者装[浏览器扩展](https://muquew.github.io/pawge/zh/install/#browser)。
+
 ```html
 <script src="https://unpkg.com/@pawge/sdk@1/dist/pawge.iife.js"
         data-pets="bookmark,chameleon" data-locale="zh" defer></script>

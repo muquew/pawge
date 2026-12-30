@@ -86,7 +86,10 @@ async function act(skill: string, target: string, origin: 'auto' | 'user', at: {
   let onWords = 0;
   let onOwn = 0;
   const out: Array<{ t: number; far: number }> = [];
+  let frame = 0;
   for (let t = 0; t < 20 && !st.done; t += 1 / 30) {
+    // 每帧都读回一张画布：隔几帧歇一口气，不然 Firefox 一直没空回收，内存能涨到几个 GB
+    if (++frame % 16 === 0) await new Promise((rested) => setTimeout(rested));
     fw.snapshot = shot(t);
     now = t;
     await fc.pump(1 / 30);

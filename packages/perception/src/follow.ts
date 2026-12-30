@@ -165,16 +165,22 @@ export class Follower {
       const due = t.riders.filter((r) => !r.at || Math.abs(r.layout.x - r.x) > 0.01 || Math.abs(r.layout.y - r.y) > 0.01);
       if (due.length === 0 || !t.el.isConnected) continue;
       let changed = false;
-      for (let i = 0; i < due.length; i += RESYNC_TOGETHER) {
-        const some = due.slice(i, i + RESYNC_TOGETHER);
+      const place = (r: Rider, q: DOMRect, own: DOMRect | undefined): boolean => {
+        // 正借去做动作的记着签发前的几何，不照着这会儿的样子量；刚从网页上摘掉的量不出来
+        const box = !own || !r.el.isConnected || (r.entity && this.#w.isFrozen(r.entity.id)) ? r.layout : placed(r, own);
+        const moved = put(r, box);
+        settle(r, q, box);
+        return moved;
+      };
+      const inside = due.filter((r) => r.el !== t.el);
+      if (inside.length < due.length) {
+        const q = t.el.getBoundingClientRect();
+        for (const r of due) if (r.el === t.el) changed = place(r, q, q) || changed;
+      }
+      for (let i = 0; i < inside.length; i += RESYNC_TOGETHER) {
+        const some = inside.slice(i, i + RESYNC_TOGETHER);
         const { q, inner } = together(t.el, some.map((r) => r.el));
-        for (const [n, r] of some.entries()) {
-          const own = inner[n];
-          // 正借去做动作的记着签发前的几何，不照着这会儿的样子量；刚从网页上摘掉的量不出来
-          const box = !own || !r.el.isConnected || (r.entity && this.#w.isFrozen(r.entity.id)) ? r.layout : placed(r, r.el === t.el ? q : own);
-          changed = put(r, box) || changed;
-          settle(r, q, box);
-        }
+        for (const [n, r] of some.entries()) changed = place(r, q, inner[n]) || changed;
       }
       if (changed) for (const r of t.riders) if (r.scroller) recomputeClip(r.scroller);
     }
@@ -292,9 +298,10 @@ export class Follower {
     if (t.riders.some((r) => !r.at)) {
       const before = this.#before(t);
       // 它自己没有登记：量里面一个看得见的，两个一比就知道已经动了多少
-      const guide = before ? undefined : t.riders.find((r) => r.entity && this.#w.stands(r.entity) && onScreen(r.layout, vp));
+      // 正借去做动作的不行：量到的带着动作里的偏移，里面的就全跟着偏
+      const guide = before ? undefined : t.riders.find((r) => r.entity && !this.#w.isFrozen(r.entity.id) && this.#w.stands(r.entity) && onScreen(r.layout, vp));
       if (guide) {
-        n += 2;
+        n += 3;
         const pair = together(t.el, [guide.el]);
         q = pair.q;
         const g = placed(guide, pair.inner[0] ?? q);

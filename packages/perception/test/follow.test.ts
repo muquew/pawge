@@ -189,9 +189,10 @@ describe('台面正在动（悬停浮起、按下沉、滑进滑出）：快照�
     }
   });
 
-  it('一屏卡片一起动：每一帧最多多量几回；动的是淡入淡出、换颜色，或者里面没有能站的，一回也不多量', async () => {
+  const CHIP = '<div style="width:60px;height:40px;background:#cbd5e1"></div>';
+  it.each([['动的是卡片自己', CHIP], ['卡片外面各套一层，动的是那一层', `<div>${CHIP}</div>`]])('一屏卡片一起动（%s）：每一帧最多多量几回；动的是淡入淡出、换颜色，或者里面没有能站的，一回也不多量', async (_, chip) => {
     fixture(`<style>.row > div { transition: transform .5s, opacity .5s, background-color .5s } .row.go > div { transform: translateY(6px) } .row.dim > div { opacity: .6; background-color: #eee } #plain { transition: transform .5s } #plain.go { transform: translateY(20px) }</style>
-      <div class="row" style="display:flex;flex-wrap:wrap;gap:24px;padding:40px">${Array.from({ length: 30 }, () => '<div style="width:60px;height:40px;background:#cbd5e1"></div>').join('')}</div><p id="plain">Some words</p>`);
+      <div class="row" style="display:flex;flex-wrap:wrap;gap:24px;padding:40px">${chip.repeat(30)}</div><p id="plain">Some words</p>`);
     r = rig();
     await r.until((s) => s.platforms.filter((p) => p.walkableSegments.length > 0).length >= 30);
     await r.settle(1500);
@@ -261,6 +262,22 @@ describe('台面正在动（悬停浮起、按下沉、滑进滑出）：快照�
     expect(found('#in')?.rect.y).toBeCloseTo(y, 0);
   });
 
+  it('宠物正借第一张卡片做动作，外面那层滑开：别的卡片不跟着动作里的偏移走', async () => {
+    const card = (id: string): string => `<div id="${id}" style="width:120px;height:60px;background:#fff;border:1px solid #999"></div>`;
+    fixture(`<style>#wrap { transition: transform .4s linear } #wrap.out { transform: translateX(120px) }</style>
+      <div id="wrap" style="margin:140px 40px 0;display:flex;gap:24px">${['a', 'b', 'c'].map(card).join('')}</div>`);
+    r = rig();
+    await r.until(() => stands('#a', '#b', '#c'));
+    await r.settle(300);
+    r.frozen.add(r.idOf($('#a')) ?? expect.fail('a'));
+    const act = $('#a').animate([{ transform: 'translateY(-14px)' }, { transform: 'translateY(-14px)' }], { duration: 5000, composite: 'add' });
+    $('#wrap').classList.add('out');
+    const seen = await trail(['#b', '#c'], 300);
+    act.cancel();
+    expect(seen.moved).toBeGreaterThan(40);
+    expect(seen.off).toBeLessThanOrEqual(0.5);
+  });
+
   it('在网页组件（open shadow root）里面动的也跟', async () => {
     fixture('<div id="host" style="position:absolute;left:0;top:100px;width:400px;height:300px"></div>');
     const root = $('#host').attachShadow({ mode: 'open' });
@@ -281,8 +298,9 @@ describe('台面正在动（悬停浮起、按下沉、滑进滑出）：快照�
     const start = rectOf(card).y;
     for (const t0 = performance.now(); performance.now() - t0 < 600;) {
       await frame();
+      const before = rectOf(card).y;
       r.p.beginFrame(performance.now());
-      off = Math.max(off, Math.abs(at(card) - rectOf(card).y));
+      off = Math.max(off, beyond(at(card), before, rectOf(card).y));
       moved = Math.max(moved, Math.abs(rectOf(card).y - start));
     }
     expect(moved).toBeGreaterThan(15);

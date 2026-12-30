@@ -723,6 +723,36 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
   const HOLD = { up: 1.3, side: -0.1 };
   const held = (opts: { readonly holdAt?: typeof HOLD } = { holdAt: HOLD }): MotionLocomotion => createMotionLocomotion({ heightPx: 72, random: seededRandom(1), params: { climbViewportWalls: false }, ...opts });
 
+  it('倒着走（backwards）：脸一直朝着原来那边，步子倒着迈，走到了还朝着那边；再走一趟平常的照常转身', () => {
+    const snap = createSnapshot({ platforms: [ground, platform('card', { x: 300, y: 500, width: 600, height: 100 })] });
+    const vp = viewportFor(snap);
+    const l = held({});
+    standOn(l, snap, 'card');
+    for (let i = 0; i < 60; i++) l.step(1 / 60, snap, [], vp);
+    l.moveToPoint(l.getState().x + 30);
+    for (let i = 0; i < 60; i++) l.step(1 / 60, snap, [], vp);
+    const from = l.getState();
+    expect(from.facing).toBe(1);
+    l.moveToPoint(from.x - 60, { backwards: true });
+    const strides: number[] = [];
+    let gait = from.gaitPhase;
+    for (let i = 0; i < 120; i++) {
+      const s = l.step(1 / 60, snap, [], vp);
+      expect(s.facing).toBe(1);
+      expect(s.gaitPhase).toBeGreaterThanOrEqual(0);
+      expect(s.gaitPhase).toBeLessThan(1);
+      const d = s.gaitPhase - gait;
+      if (Math.abs(d) > 1e-6 && Math.abs(d) < 0.5) strides.push(d);
+      gait = s.gaitPhase;
+    }
+    expect(l.getState().x).toBeCloseTo(from.x - 60, 0);
+    expect(strides.length).toBeGreaterThan(5);
+    expect(strides.every((d) => d < 0)).toBe(true);
+    l.moveToPoint(from.x - 100);
+    for (let i = 0; i < 60; i++) l.step(1 / 60, snap, [], vp);
+    expect(l.getState().facing).toBe(-1);
+  });
+
   it.each([[1, 1], [-1, 1], [1, 0.6], [-1, 1.6]] as const)('给了捏的位置（holdAt）、面朝 %i、大小 %f：身子吊在指针下面，慢慢滑过去，不猛地一沉；没给的照旧捏着身子正中', (facing, scale) => {
     const snap = createSnapshot({ platforms: [ground, platform('card', { x: 300, y: 500, width: 600, height: 100 })] });
     const vp = viewportFor(snap, { scale });

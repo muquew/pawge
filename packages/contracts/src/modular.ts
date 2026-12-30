@@ -133,7 +133,8 @@ export type LocomotionComposure = 'free' | 'busy' | 'rooted' | 'asleep';
 export interface LocomotionAdapter {
   spawn(snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void;
   getState(): LocomotionSnapshot;
-  moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined }): boolean;
+  /** opts.backwards：不转身，脸还朝着原来那边倒着走过去（盯着什么东西退开几步）；不支持的实现照常转身走 */
+  moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined; readonly backwards?: boolean | undefined }): boolean;
   /**
    * 走到目标台面。opts.speed 为 'run' 时一定跑；缺省（或 'walk'）时由运动实现按距离自动选：远了就跑，
    * 但 viaOffscreen 为 false（大脑自己闲逛）时总是走着去，再远也不跑。

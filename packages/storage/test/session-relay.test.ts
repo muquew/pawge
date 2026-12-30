@@ -46,6 +46,9 @@ describe('同标签页整页跳转接力（sessionStorage）', () => {
       liveDrives: { energy: 100, mood: 0, affinity: 1, curiosity: 2 },
     });
     expect(sanitizeSlot({ ...SLOT, liveDrives: { energy: 'a' } })?.liveDrives).toBeUndefined();
+    // 还在生气：带着走；写坏了的当没有
+    expect(sanitizeSlot({ ...SLOT, annoyance: 340 })?.annoyance).toBe(100);
+    expect(sanitizeSlot({ ...SLOT, annoyance: 'very' })).toEqual(SLOT);
     for (const bad of [null, 1, { ...SLOT, petId: '' }, { ...SLOT, enterEdge: 'up' }, { ...SLOT, vxSign: 0 }, { ...SLOT, yRatio: Number.NaN }]) {
       expect(sanitizeSlot(bad)).toBeNull();
     }

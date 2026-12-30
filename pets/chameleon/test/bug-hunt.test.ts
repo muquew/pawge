@@ -81,4 +81,38 @@ describe('catching the pointer', () => {
       expect((pointer.x - shot.x) * facing).toBeGreaterThan(MOUTH_PX);
     });
   }, 60_000);
+
+  it.each([[60, -30], [-60, -30], [150, -30]] as const)('of its own accord, the pointer resting %i px beside it: it looks at the bug before it moves, and never turns its back on it', async (dx, dy) => {
+    let hunts = 0;
+    for (const seed of [2, 3, 4, 5]) {
+      await withSeededRandom(seed, async () => {
+        const page = new SimPage({ width: 1080, height: 800, blocks: { card: { rect: { x: 60, y: 420, width: 960, height: 200 }, over: { framed: true } } } });
+        const st = await createSimStage({ page, pets: [createChameleon], localHour: 14 });
+        try {
+          const pet = st.pets[0] ?? expect.fail('no pet');
+          await st.run(14);
+          const from = pet.now();
+          // no room behind it (at the end of the card): it has to go round to the other side of the bug
+          if (Math.abs(from.x - 540) > 300) return;
+          const bug = { x: from.x + dx, y: from.y + dy };
+          page.signals = { idleMs: 5000, pointer: { ...bug, speed: 0, insideViewport: true } };
+          const seen: { readonly x: number; readonly pose: string; readonly facing: number }[] = [];
+          for (let i = 0; i < 300 && pet.now().pose !== 'x-tongueShot'; i++) {
+            await st.run(1 / 30);
+            if (pet.now().skill === 'cursor-catch') seen.push({ x: pet.now().x, pose: pet.now().pose, facing: pet.fw.states.findLast((s) => s.facing !== undefined)?.facing ?? 0 });
+          }
+          if (pet.now().pose !== 'x-tongueShot') return;
+          hunts++;
+          const look = seen.findIndex((f) => f.pose === 'look');
+          expect(look, `seed ${String(seed)}`).toBeGreaterThanOrEqual(0);
+          // a step of 14 is how it turns round
+          expect(Math.abs((seen[look]?.x ?? 0) - from.x), `seed ${String(seed)}`).toBeLessThan(16);
+          expect(seen.slice(look).every((f) => f.facing === Math.sign(bug.x - f.x)), `seed ${String(seed)}`).toBe(true);
+        } finally {
+          st.dispose();
+        }
+      });
+    }
+    expect(hunts).toBeGreaterThan(1);
+  }, 60_000);
 });

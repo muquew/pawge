@@ -477,7 +477,8 @@ export interface LocomotionSnapshot {
 export interface LocomotionAdapter {
   spawn(snapshot: PageSnapshot, peers: ReadonlyArray<PetPeerInfo>, viewport: PetWorld['viewport']): void;
   getState(): LocomotionSnapshot;
-  moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined }): boolean;
+  /** opts.backwards：不转身，脸还朝着原来那边倒着走过去；不支持的实现照常转身走 */
+  moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined; readonly backwards?: boolean | undefined }): boolean;
   navigateToPlatform(platformId: EntityId, opts?: { readonly preferClimb?: boolean | undefined; readonly anchorRatio?: number | undefined; readonly x?: number | undefined }): boolean; // x：站到离这个横坐标最近、站得下的地方（一块台面可能只有几截能站）
   enterPeek(occluderId: EntityId): boolean;
   exitPeek(): void;
@@ -1541,6 +1542,7 @@ export interface RoamingSlotHandoff {
   readonly vxSign: -1 | 1;
   readonly liveDrives?: { readonly energy: number; readonly mood: number; readonly affinity: number; readonly curiosity: number } | undefined;
   readonly expression?: string | undefined;
+  readonly annoyance?: number | undefined; // 走的时候还没消的气（0–100）：换一页也还绷着脸
 }
 
 export interface RoamingHandoffBundle {

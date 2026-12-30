@@ -98,7 +98,8 @@ interface Phys {
 type Spot = number | { readonly dx: number };
 
 type Nav =
-  | { readonly kind: 'point'; readonly x: number; readonly speed: number }
+  /** back：脸还朝着原来那边，倒着走 */
+  | { readonly kind: 'point'; readonly x: number; readonly speed: number; readonly back?: boolean }
   | {
       readonly kind: 'platform';
       readonly id: EntityId;
@@ -1367,7 +1368,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     return this.#lastOut ?? this.#output(1);
   }
 
-  moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined }): boolean {
+  moveToPoint(x: number, opts?: { readonly speed?: 'walk' | 'run' | undefined; readonly backwards?: boolean | undefined }): boolean {
     if (this.#cur.stance === 'dragged') return false;
     this.#getUp();
     this.#roam = null;
@@ -1375,7 +1376,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#releaseHang();
     this.endGlide();
     this.#path = [];
-    this.#nav = { kind: 'point', x, speed: opts?.speed === 'run' ? this.#p.runSpeedPx : this.#p.walkSpeedPx };
+    this.#nav = { kind: 'point', x, speed: opts?.speed === 'run' ? this.#p.runSpeedPx : this.#p.walkSpeedPx, ...(opts?.backwards === true ? { back: true } : {}) };
     return true;
   }
 
@@ -2590,18 +2591,19 @@ export class MotionLocomotion implements LocomotionAdapter {
       const pulse = this.#walkPulse && target.speed <= this.#p.walkSpeedPx + 1e-6 ? clamp(this.#walkPulse(s.gait), 0.15, 2) : 1;
       const speed = pace * pulse;
       const stepPx = speed * this.#scale * FIXED_DT;
+      const back = this.#nav?.kind === 'point' && this.#nav.back === true;
       if (Math.abs(d) <= stepPx) {
         s.x = target.x;
         s.vx = 0;
         // 脚下这截太窄，一步也迈不出去：也朝要去的那边转过身来，不背对着它
         const want = this.#nav?.kind === 'point' ? this.#nav.x - s.x : 0;
-        if (Math.abs(want) > 1) s.facing = want < 0 ? -1 : 1;
+        if (Math.abs(want) > 1 && !back) s.facing = want < 0 ? -1 : 1;
         this.#arrived(snap, anchor);
       } else {
         s.vx = Math.sign(d) * speed * this.#scale;
-        s.facing = d < 0 ? -1 : 1;
+        if (!back) s.facing = d < 0 ? -1 : 1;
         s.x += s.vx * FIXED_DT;
-        this.#advanceGait(stepPx);
+        this.#advanceGait(back ? -stepPx : stepPx);
       }
     }
     // 走出了台面的一头才掉下去；本来就站在被切掉的那截上的，走回能站的地方不算踩空
@@ -4547,7 +4549,8 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   #advanceGait(px: number): void {
     const s = this.#cur;
-    s.gait = (s.gait + px / (this.#h() * 0.6)) % 1;
+    // 倒着走时 px 是负的，步子倒着迈
+    s.gait = (((s.gait + px / (this.#h() * 0.6)) % 1) + 1) % 1;
   }
 
   #clearPeek(): void {

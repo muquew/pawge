@@ -790,7 +790,6 @@ export class LifeMind implements MindAdapter {
    */
   #poke(at: { readonly x: number; readonly y: number }): void {
     const d = this.#drives;
-    const shy = this.#p.shy > 0.6;
     const cross = this.#crossFace();
     this.#waryUntil = Math.max(this.#waryUntil, this.#t + WARY_TAP_SEC);
     if (this.#t - this.#crossAt < SULK_WITHIN_SEC) {

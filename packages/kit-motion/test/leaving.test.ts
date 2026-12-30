@@ -198,6 +198,18 @@ describe('MotionLocomotion：访客放它上去才站得住的东西（ledges）
     expect(seen.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('card') });
   });
 
+  it('放在页头的下沿上，头顶伸出窗口顶边一点：待上十几秒再走，不刚放下就嫌高跳开', () => {
+    const foot = platform('bar:foot', { x: 0, y: 56, width: 1280, height: 0 }, { drawn: { sides: false, bottom: false } });
+    const page: PageSnapshot = { ...createSnapshot({ platforms: [ground, card] }), ledges: [foot] };
+    const l = official();
+    putAt(l, page, 600, 16);
+    const seen = watch(l, page, 30);
+    const on = seen.findIndex((s) => s.anchorPlatformId === entityId('bar:foot'));
+    const off = seen.findIndex((s, i) => i > on && s.anchorPlatformId !== entityId('bar:foot'));
+    expect((off - on) / 60).toBeGreaterThan(10);
+    expect((off - on) / 60).toBeLessThan(26);
+  });
+
   it('页头的下沿：跟着页面走的那种站得住；总在最前的不站，身子会整个藏在它后面', () => {
     const foot = platform('bar:foot', { x: 0, y: 200, width: 1280, height: 0 }, { drawn: { sides: false, bottom: false } });
     const on = (alwaysFront: boolean): LocomotionSnapshot | undefined => {

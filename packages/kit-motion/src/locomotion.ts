@@ -228,6 +228,8 @@ const CARRIED_MAX_RISE_VIEW = 0.35;
 const CARRIED_JUMP_VIEW = 0.4;
 /** 脚露着、只有头顶伸进吸顶页头底下（页面停在那儿）：站多久就挪到别处（秒） */
 const HEAD_UNDER_SEC = 1.1;
+/** 访客把它放在头顶伸出窗口顶边、伸进页头底下的地方：切掉的不到身高的这么多，就还看得见它的脸 */
+const PUT_HEAD_CUT = 0.25;
 /** 闲着回画面前再随机多等 0–RETURN_JITTER_SEC 秒：两只一起被滚走时不同一帧回来、落在同一处叠成一团 */
 const RETURN_JITTER_SEC = 0.6;
 /** 躲在卡片上沿后面（#den）：从站着到整个藏住用多久；藏多久才探头；探头出来比缩回去慢（都按整个身高算） */
@@ -2391,8 +2393,9 @@ export class MotionLocomotion implements LocomotionAdapter {
   /** 宽敞视图里把这一块换回原样的台面 */
   #withCrowd(clear: PageSnapshot, page: PageSnapshot, id: EntityId): PageSnapshot {
     const raw = findPlatform(page, id);
-    // 顶上不够高的照样不去：访客点了也只看得见两条腿
-    if (raw === null || clear === page || this.#headUnder(raw.rect.x + raw.rect.width / 2, raw.rect.y)) return clear;
+    // 顶上不够高的照样不去：访客点了也只看得见两条腿。亲手放上去的，脸看得见就行
+    const x = raw === null ? 0 : raw.rect.x + raw.rect.width / 2;
+    if (raw === null || clear === page || (this.#placedOn === id ? this.#faceUnder(x, raw.rect.y) : this.#headUnder(x, raw.rect.y))) return clear;
     return { ...clear, platforms: clear.platforms.map((p) => (p.id === id ? raw : p)) };
   }
 
@@ -2688,6 +2691,11 @@ export class MotionLocomotion implements LocomotionAdapter {
   #headUnder(x: number, y: number): boolean {
     const ceiling = Math.max(this.#page?.viewport.top ?? 0, this.#frontBottom(x) ?? -Infinity);
     return y - this.#heightPx * this.#scale * this.#paintBox.above + HEAD_CUT_PX < ceiling;
+  }
+
+  /** 切掉的不止头顶一点，连脸也看不全了 */
+  #faceUnder(x: number, y: number): boolean {
+    return this.#headUnder(x, y + this.#heightPx * this.#scale * this.#paintBox.above * PUT_HEAD_CUT - HEAD_CUT_PX);
   }
 
   /** x 差一点没落在台面的可走区段上（半个身宽以内）：挪进去之后的 x；差得远就是 null */
@@ -4340,7 +4348,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       fling.t = fling.away - FLING_WAIT_AGAIN_SEC;
       this.#park(s.x, vis);
     };
-    if (!entry || !to || !standable(to) || this.#scrolling()) return back();
+    if (!entry || !to || !standable(to) || this.#scrolling()) { back(); return; }
     const landX = to.rect.x + entry.dx;
     const wary = fling.shown > 0.6 && fling.ducks < FLING_DUCKS && pointer.insideViewport && pointer.speed > FLING_WARY_PX_PER_SEC && Math.hypot(pointer.x - s.x, pointer.y - (s.y - this.#h() * 0.5)) < this.#h() * FLING_WARY;
     if (wary) {
@@ -4349,7 +4357,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
     const ducking = fling.t === -Infinity;
     fling.shown = clamp(fling.shown + FIXED_DT / (ducking ? -FLING_DUCK_SEC : FLING_LEAN_SEC), 0, 1);
-    if (ducking && fling.shown === 0) return back();
+    if (ducking && fling.shown === 0) { back(); return; }
     const px = this.#heightPx * this.#scale;
     const half = Math.max(this.#hw(), px * this.#paintBox.halfWidth);
     const out = (1 - fling.shown) ** 3;
@@ -4370,7 +4378,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     if (ducking || fling.t < FLING_LEAN_SEC + (fling.thrown ? FLING_LOOK_SEC : FELL_LOOK_SEC)) return;
     const dist = Math.abs(landX - s.x);
     const sol = this.#onPeer(to.id, to.rect.y, landX) ? null : solveJump(s.x, s.y, landX, to.rect.y, this.#p.gravityPx * this.#scale, Math.max(this.#h() * 0.3, dist * LEAP_ARC), Infinity);
-    if (!sol) return back();
+    if (!sol) { back(); return; }
     if (Math.abs(sol.vx) > 1) s.facing = sol.vx < 0 ? -1 : 1;
     this.#launch(sol.vx, sol.vy, to.id, false);
     fling.phase = 'back';
@@ -4479,7 +4487,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const inside = ({ rect: q }: Platform): boolean => q.y < r.y - 2 && q.y >= r.y - AIM_INSIDE_PX && q.y + q.height >= r.y + r.height - 1 && q.x <= r.x + 1 && q.x + q.width >= r.x + r.width - 1;
     // 细细一道线（分隔线、列表一行行之间的线）看得见上沿，脚放到了它跟前也算
     const line = p.rect.height <= HAIRLINE_PX && Math.abs(r.y - this.#cur.y) <= this.#h() * AIM_FEET;
-    return (hasLedge(p) || line || this.#isLedge(p.id)) && !this.#headUnder(x, r.y) && !(this.#page?.platforms ?? []).some((q) => isBox(q) && inside(q));
+    return (hasLedge(p) || line || this.#isLedge(p.id)) && !this.#faceUnder(x, r.y) && !(this.#page?.platforms ?? []).some((q) => isBox(q) && inside(q));
   }
 
   /**
@@ -4531,7 +4539,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const at = this.#nearSeg(p, x);
     const sol = at === null ? null : solveJump(s.x, s.y, at, p.rect.y, this.#p.gravityPx * this.#scale, Math.max(p.rect.y < s.y ? this.#h() * HOLD_HOP_RISE : 2, this.#arch(at)), Infinity);
     if (!sol) return false;
-    if ((!this.#roomNear(snap, p, x) || this.#leavesAtOnce(p, x)) && this.#canPut(snap, p, x)) this.#crowd = { id: p.id, left: CROWD_STAY_SEC + this.#random() * CROWD_STAY_MORE_SEC };
+    if ((!this.#roomNear(snap, p, x) || this.#leavesAtOnce(p, x) || this.#headUnder(x, p.rect.y)) && this.#canPut(snap, p, x)) this.#crowd = { id: p.id, left: CROWD_STAY_SEC + this.#random() * CROWD_STAY_MORE_SEC };
     this.#launch(sol.vx, sol.vy, p.id, false);
     if (this.#flight) this.#flight = { ...this.#flight, raw: true };
     return true;
@@ -4783,6 +4791,8 @@ export class MotionLocomotion implements LocomotionAdapter {
       return true;
     }
     this.#carried += FIXED_DT;
+    // 访客亲手放在那儿的（页头的下沿、贴着窗口顶的框），脸还看得见：待够了再走（#crowd），不刚放下就嫌高跳开
+    if (headOnly && this.#crowd !== null && this.#crowd.id === anchor?.id && this.#placedOn === anchor.id && !this.#faceUnder(s.x, s.y)) this.#carried = 0;
     if (headOnly && this.#carried >= HEAD_UNDER_SEC - NOTICE_SEC) this.#stirring = { x: s.x, y: s.y - this.#heightPx * this.#scale };
     if (this.#carried < (headOnly ? HEAD_UNDER_SEC : CARRIED_DROP_SEC) + this.#turnSec(vis)) return false;
     this.#carried = 0;

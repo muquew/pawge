@@ -1344,6 +1344,27 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       expect(runUntil(l, snap, vp, (s) => s.stance === 'grounded' && s.anchorPlatformId === id('line'), { maxSec: 10 }).ok).toBe(true);
     });
 
+    it.each([['脚刚过上沿', 356], ['脚还在上沿上面', 340]] as const)('画面里一处不压字的都没有（卡片挨着卡片，上面还有吸顶页头）：放在哪张上就在哪张上站一阵，不马上又跳到窗口底边去（%s）', (_name, y) => {
+      const row = (i: number): PageSnapshot['platforms'] => {
+        const top = 90 + i * 150;
+        const words = Array.from({ length: 5 }, (_, k) => ({ x: 214, y: top + 8 + k * 24, width: 570, height: 24 }));
+        return [
+          platform(`c${String(i)}`, { x: 200, y: top, width: 600, height: 136 }, { framed: true }),
+          platform(`t${String(i)}`, { x: 214, y: top + 8, width: 570, height: 120 }, { semantic: 'text', perch: 'never', climbLeft: false, climbRight: false, walkableSegments: [], lines: words }),
+        ];
+      };
+      const snap = createSnapshot({ platforms: [ground, ...[0, 1, 2, 3, 4].flatMap(row)], walls: [] });
+      const vp = viewportFor(snap, { visible: { x: 0, y: 64, width: 1280, height: 736 } });
+      const l = own();
+      standOn(l, snap, 'c0');
+      l.beginDrag(500, y);
+      runUntil(l, snap, vp, () => false, { maxSec: 0.3 });
+      l.releaseDrag(0, 0);
+      l.step(1 / 60, snap, [], vp);
+      expect(runUntil(l, snap, vp, (s) => s.stance === 'grounded', { maxSec: 3 }).state.anchorPlatformId).toBe(id('c2'));
+      expect(runUntil(l, snap, vp, (s) => s.anchorPlatformId !== id('c2'), { maxSec: 10 }).ok, '刚放下就走开').toBe(false);
+    });
+
     it('出生时页面还没扫完、扫完发现没有宽敞的地方：在压字最少的地方露面，不一直等在画外', () => {
       const words = platform('words', { x: 0, y: 300, width: 1280, height: 90 }, { semantic: 'text', perch: 'never' });
       const card = platform('card', { x: 40, y: 410, width: 1200, height: 380 });

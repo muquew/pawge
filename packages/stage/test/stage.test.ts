@@ -1514,6 +1514,42 @@ describe('选目标模式（蓝图 5.8）', () => {
     s.stage.dispose();
   });
 
+  it('边挑边滚：滚停后滚进来的也亮框、也选得中，鼠标底下没变的框不重画；滚着就不算走开了，一个能选的都没有就留着原来的', async () => {
+    const s = makeStage();
+    const first = { id: 'old' as never, rect: { x: 10, y: 10, width: 100, height: 40 }, ok: true as const };
+    const fresh = { id: 'new' as never, rect: { x: 10, y: 300, width: 100, height: 40 }, ok: true as const };
+    let now: ReadonlyArray<typeof first> = [first];
+    let done = false;
+    const p = s.stage.pickTarget([first], { timeoutMs: 1200, signal: new AbortController().signal, again: () => now });
+    void p.then(() => (done = true));
+    const boxes = (): HTMLElement[] => [...s.root().querySelectorAll<HTMLElement>('.pawge-target')];
+    const scroll = async (ms: number): Promise<void> => {
+      document.dispatchEvent(new Event('scroll'));
+      await new Promise((r) => setTimeout(r, ms));
+    };
+    const [was] = boxes();
+    await scroll(400);
+    expect(boxes()[0], '没变的框还是原来那个').toBe(was);
+    now = [];
+    await scroll(400);
+    expect(boxes()).toEqual([was]);
+    now = [fresh];
+    await scroll(400);
+    expect(boxes().map((b) => b.style.top)).toEqual(['300px']);
+    expect(s.root().querySelectorAll('.pawge-option').length).toBe(1);
+    await scroll(800);
+    expect(done, '一直在滚着找，不当成走开了').toBe(false);
+    // 页面里有一条一直自己滚着的：照样隔一阵就看一眼
+    now = [first];
+    for (let i = 0; i < 16; i++) await scroll(90);
+    expect(boxes().map((b) => b.style.top)).toEqual(['10px']);
+    // 刚滚过来、框还没换上就点：照现在的认
+    now = [{ ...fresh, id: 'newer' as never, rect: { x: 10, y: 400, width: 100, height: 40 } }];
+    s.root().querySelector('.pawge-target-layer')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 60, clientY: 420 }));
+    expect(await p).toBe('newer');
+    s.stage.dispose();
+  });
+
   it('中止与超时返回 null', async () => {
     const s = makeStage();
     const ac = new AbortController();

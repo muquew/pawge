@@ -2,8 +2,9 @@ import type {
   BubbleRenderPayload,
   ContextMenuAction,
   EntityId,
-  PetMeta,
   PawgeRuntimeModules,
+  PetMeta,
+  PickCandidate,
   Rect2D,
   StageChromeProvider,
   StageController,
@@ -16,7 +17,7 @@ import { buildStageDom, findExistingStage, pressedIn, type StageDom } from './ho
 import { InputPipeline } from './input.js';
 import { FrameScheduler, type FrameClock, type StageTier } from './scheduler.js';
 import { DomSlotSurfaces, WebGLCanvasPool } from './surfaces.js';
-import { pickTarget, type TargetCandidate } from './target-picker.js';
+import { pickTarget } from './target-picker.js';
 import { ViewportTracker } from './viewport.js';
 
 export type StageOptions = Parameters<PawgeRuntimeModules['createStage']>[0];
@@ -313,7 +314,7 @@ export class DomStage implements StageController {
     if (slot) slot.surfaces.container.style.opacity = opacity >= 1 ? '' : String(Math.max(0, opacity));
   }
 
-  async pickTarget(candidates: ReadonlyArray<TargetCandidate>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal; readonly hint?: string | undefined; readonly theme?: 'light' | 'dark' | undefined; readonly avoid?: ReadonlyArray<Rect2D> | undefined }): Promise<EntityId | null> {
+  async pickTarget(candidates: ReadonlyArray<PickCandidate>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal; readonly hint?: string | undefined; readonly theme?: 'light' | 'dark' | undefined; readonly avoid?: ReadonlyArray<Rect2D> | undefined; readonly again?: (() => ReadonlyArray<PickCandidate>) | undefined }): Promise<EntityId | null> {
     this.#picking++;
     this.#input.reset();
     const cancel = new AbortController();
@@ -324,7 +325,7 @@ export class DomStage implements StageController {
     if (opts.signal.aborted) forward();
     opts.signal.addEventListener('abort', forward, { once: true });
     try {
-      return await pickTarget({ layer: this.#dom.targetLayer, chromeLayer: this.#dom.chromeLayer, hint: opts.hint, theme: opts.theme, avoid: opts.avoid, labelFor: (c, i) => (c.ok === true ? String(i + 1) : `${String(i + 1)} · ${c.ok.reason}`) }, candidates, { timeoutMs: opts.timeoutMs, signal: cancel.signal });
+      return await pickTarget({ layer: this.#dom.targetLayer, chromeLayer: this.#dom.chromeLayer, hint: opts.hint, theme: opts.theme, avoid: opts.avoid, labelFor: (c, i) => (c.ok === true ? String(i + 1) : `${String(i + 1)} · ${c.ok.reason}`) }, candidates, { timeoutMs: opts.timeoutMs, signal: cancel.signal, again: opts.again });
     } finally {
       opts.signal.removeEventListener('abort', forward);
       if (this.#pick === cancel) this.#pick = null;

@@ -20,6 +20,7 @@ import type {
   PetPeerInfo,
   PetSkillMeta,
   PetWorld,
+  PickCandidate,
   PresenceAdapter,
   Rect2D,
   RoamingHandoffBundle,
@@ -1868,22 +1869,12 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     return r === true;
   }
 
-  /** 技能点播调用链（蓝图 5.8 第二部分第 3 条）：候选 -> 舞台选目标 -> castSkill 指令 */
-  async castUserSkill(slot: Slot, skillId: string, target: EntityId | null): Promise<boolean> {
+  /** 这个把戏此刻在画面里能选哪些地方演；一个能选的都看不见就是空的 */
+  #pickable(slot: Slot, pet: PetModule, skillId: string): ReadonlyArray<PickCandidate> {
     const rt = this.#rt;
-    const pet = slot.pet;
-    if (!rt || !slot.live || !pet) return false;
-    if (slot.verdict?.allowSkills === false) {
-      this.#notice(slot, 'menu.skill.blocked');
-      return false;
-    }
-    const meta = this.#skillsOf(slot).find((s) => s.id === skillId);
-    if (!meta || meta.trigger === 'auto') return false;
-    if (target !== null || meta.userTargeting !== true) {
-      return this.command(slot, { type: 'castSkill', skillId, targetId: target ?? undefined, origin: 'user' });
-    }
+    if (!rt) return [];
     const cands = this.#breaker.call(slot.id, 'getTargetCandidates', () => pet.getTargetCandidates?.(skillId) ?? []);
-    if (cands === FAULT) return false;
+    if (cands === FAULT) return [];
     const snap = this.snapshot();
     const withRects = cands.flatMap((c) => {
       const p = snap.platforms.find((x) => x.id === c.id);
@@ -1905,12 +1896,30 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
       const h = Math.min(r.y + r.height, vis.y + vis.height) - Math.max(r.y, vis.y);
       return c.ok === true && w >= Math.min(r.width, PICK_MIN_SEEN_PX) && h >= Math.min(r.height, PICK_MIN_SEEN_PX);
     };
-    if (!withRects.some(seen)) {
+    if (!withRects.some(seen)) return [];
+    const handy = withRects.filter((c) => share(c.rect) <= PICK_MAX_SHARE);
+    return handy.some(seen) ? handy : withRects;
+  }
+
+  /** 技能点播调用链（蓝图 5.8 第二部分第 3 条）：候选 -> 舞台选目标 -> castSkill 指令 */
+  async castUserSkill(slot: Slot, skillId: string, target: EntityId | null): Promise<boolean> {
+    const rt = this.#rt;
+    const pet = slot.pet;
+    if (!rt || !slot.live || !pet) return false;
+    if (slot.verdict?.allowSkills === false) {
+      this.#notice(slot, 'menu.skill.blocked');
+      return false;
+    }
+    const meta = this.#skillsOf(slot).find((s) => s.id === skillId);
+    if (!meta || meta.trigger === 'auto') return false;
+    if (target !== null || meta.userTargeting !== true) {
+      return this.command(slot, { type: 'castSkill', skillId, targetId: target ?? undefined, origin: 'user' });
+    }
+    const offered = this.#pickable(slot, pet, skillId);
+    if (offered.length === 0) {
       this.#notice(slot, 'menu.skill.noTarget');
       return false;
     }
-    const handy = withRects.filter((c) => share(c.rect) <= PICK_MAX_SHARE);
-    const offered = handy.some(seen) ? handy : withRects;
     this.#pick?.abort();
     const ac = new AbortController();
     this.#pick = ac;
@@ -1918,7 +1927,7 @@ export class PawgeKernel implements PawgeInstance, WorldHost {
     const gen = slot.generation;
     let picked: EntityId | null;
     try {
-      picked = await rt.stage.pickTarget(offered, { timeoutMs: PICK_TARGET_TIMEOUT_MS, signal: ac.signal, hint: this.#i18n.t('menu.skill.pick'), theme: snap.viewport.theme, avoid: this.liveSlots().flatMap((s) => this.#figureOf(s) ?? []) });
+      picked = await rt.stage.pickTarget(offered, { timeoutMs: PICK_TARGET_TIMEOUT_MS, signal: ac.signal, hint: this.#i18n.t('menu.skill.pick'), theme: this.snapshot().viewport.theme, avoid: this.liveSlots().flatMap((s) => this.#figureOf(s) ?? []), again: () => (slot.pet === pet && slot.generation === gen ? this.#pickable(slot, pet, skillId) : []) });
     } catch (err) {
       this.#record({ level: 'warn', code: 'stage.pickTarget', detail: describeError(err) });
       picked = null;

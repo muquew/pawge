@@ -104,6 +104,15 @@ export interface StageHooks {
   onHotkey(action: 'toggleVisible' | 'openMenu'): void;
 }
 
+/** 选目标模式里的一个框：rect 是视口坐标；ok 不是 true 的点不了，reason 是为什么 */
+export interface PickCandidate {
+  readonly id: EntityId;
+  readonly rect: Rect2D;
+  readonly ok: true | { readonly reason: string };
+  /** 固定在窗口上，不跟着页面滚 */
+  readonly isFixed?: boolean | undefined;
+}
+
 export interface StageController {
   readonly proxyHostElement: HTMLElement; // 注入给 DomSandboxController 的 .pawge-sandbox-proxies 隔离层
   readonly viewport: StageViewportInfo;
@@ -127,8 +136,8 @@ export interface StageController {
   setSlotParked(slotId: string, parked: boolean): void;
   /** 隐私面纱：以槽位容器 CSS opacity 施加，1 为正常（第 7.2 节） */
   setSlotVeil(slotId: string, opacity: number): void;
-  /** 选目标模式（第 5.8 节）：显示拦截层与候选高亮，返回用户选中的 EntityId，取消时为 null。hint 是显示在下方的一句话，告诉访客点哪儿；avoid 是那句话也别盖住的地方（宠物的身子） */
-  pickTarget(candidates: ReadonlyArray<{ readonly id: EntityId; readonly rect: Rect2D; readonly ok: true | { readonly reason: string } ; readonly isFixed?: boolean | undefined }>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal; readonly hint?: string | undefined; readonly theme?: 'light' | 'dark' | undefined; readonly avoid?: ReadonlyArray<Rect2D> | undefined }): Promise<EntityId | null>;
+  /** 选目标模式（第 5.8 节）：显示拦截层与候选高亮，返回用户选中的 EntityId，取消时为 null。hint 是显示在下方的一句话，告诉访客点哪儿；avoid 是那句话也别盖住的地方（宠物的身子）；again 是“现在能选哪些”，访客边挑边滚页面时，滚停后照它重画（空的就留着原来的） */
+  pickTarget(candidates: ReadonlyArray<PickCandidate>, opts: { readonly timeoutMs: number; readonly signal: AbortSignal; readonly hint?: string | undefined; readonly theme?: 'light' | 'dark' | undefined; readonly avoid?: ReadonlyArray<Rect2D> | undefined; readonly again?: (() => ReadonlyArray<PickCandidate>) | undefined }): Promise<EntityId | null>;
   /** 经 .pawge-live 区域朗读（仅站长 announce 时使用） */
   announce(text: string): void;
   /** 菜单“记忆 → 导出”：以下载方式把文本交给用户（第 6.1 节） */

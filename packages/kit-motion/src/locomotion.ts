@@ -2875,7 +2875,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       if (wide || Math.hypot(s.vx, s.vy) > DROP_THROWN_SPEED * this.#scale) return true;
       // 落点压着字，那块台面近处也没有宽敞的一截可挪：不落在那儿盖着字和按钮，同样先找身边能站的
       const settles = this.#roomNear(snap, caught, x);
-      if (settles && fall <= h * DROP_THROUGH_MIN) return true;
+      if (settles && fall <= h * DROP_THROUGH_MIN && !this.#leavesAtOnce(caught, x)) return true;
       // 就举在这张卡片上面不高的地方松的手：压着上面那张的字也落在它上面
       if (fall <= h * DROP_THROUGH_MIN && this.#canPut(snap, caught, x) && this.#putOn(snap, caught, x)) return true;
       if (settles && !this.#crowded({ x: s.x - hw, y: s.y + 1, width: hw * 2, height: fall - 2 }, caught.id)) return true;
@@ -4046,6 +4046,16 @@ export class MotionLocomotion implements LocomotionAdapter {
   }
 
   /**
+   * 刚放下那一刻画面里一处不压字的都没有，会先照原样用整页台面（#roomy）；落了地就不算了，它会马上跳走。
+   * 半个身子在屏幕外的不算：本来就要挪进来
+   */
+  #leavesAtOnce(p: Platform, x: number): boolean {
+    const [page, vp] = [this.#page, this.#vp];
+    if (!page || !vp || x < vp.visible.x + this.#hw() || x > vp.visible.x + vp.visible.width - this.#hw()) return false;
+    return !this.#roomNear(this.#roomy(page, vp, false), p, x);
+  }
+
+  /**
    * 访客能不能把它放在这块上：不压字的，或者是一张卡片、一张图，身子盖着上面那张的字也行（访客说了算）。
    * 顶上露不出头的不行；套在卡片里、紧挨着卡片上沿的那张图不单算一张，还是放在卡片上
    */
@@ -4090,7 +4100,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const at = this.#nearSeg(p, x);
     const sol = at === null ? null : solveJump(s.x, s.y, at, p.rect.y, this.#p.gravityPx * this.#scale, p.rect.y < s.y ? this.#h() * HOLD_HOP_RISE : 2, Infinity);
     if (!sol) return false;
-    if (!this.#roomNear(snap, p, x) && this.#canPut(snap, p, x)) this.#crowd = { id: p.id, left: CROWD_STAY_SEC };
+    if ((!this.#roomNear(snap, p, x) || this.#leavesAtOnce(p, x)) && this.#canPut(snap, p, x)) this.#crowd = { id: p.id, left: CROWD_STAY_SEC };
     this.#launch(sol.vx, sol.vy, p.id, false);
     if (this.#flight) this.#flight = { ...this.#flight, raw: true };
     return true;

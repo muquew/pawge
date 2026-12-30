@@ -934,7 +934,7 @@ describe('组装后的书签精灵', () => {
         expect(said, skillId).not.toBeNull();
         // 气泡贴着窗口上沿还等得住的那十几像素（舞台浮层的 TOP_SLACK_PX）
         expect(rose, skillId).toBeLessThan(14);
-        await drivePetAsync(pet, fw, { fps: 60, seconds: 60 });
+        await drivePetAsync(pet, fw, { fps: 60, seconds: 6 });
       }
       pet.unmount();
     }));

@@ -60,6 +60,8 @@ export class SimPage {
   backdrops: ReadonlyArray<Rect2D>;
   signals: Partial<PageSnapshot['signals']> = {};
   #scrolledAt = -1e6;
+  /** 上一帧的样子，和它是照着什么搭出来的 */
+  #laid: { readonly from: ReadonlyArray<unknown>; readonly made: PageSnapshot } | null = null;
 
   constructor(opts: SimPageOptions) {
     this.width = opts.width ?? 1280;
@@ -99,7 +101,22 @@ export class SimPage {
     return b.fixed === true ? b.rect : { ...b.rect, y: b.rect.y - this.scrollY - inner };
   }
 
+  /** 页面没动，一块块台面就还是原来那几个对象，和真实感知一样：宠物按它们记着算过的结果，不必每帧重算 */
   snapshot(base: PageSnapshot, nowMs: number): PageSnapshot {
+    const from = [this.width, this.height, this.header, this.footer, this.scrollY, this.bareText, this.backdrops, ...[...this.blocks].flat(), ...[...this.scrollers].flat()];
+    const was = this.#laid;
+    const still = was !== null && was.from.length === from.length && was.from.every((v, i) => v === from[i]);
+    const { made } = (this.#laid = still ? was : { from, made: this.#lay() });
+    return {
+      ...made,
+      routeEpoch: this.routeEpoch,
+      frameId: base.frameId,
+      timestamp: nowMs,
+      signals: { ...made.signals, msSinceScroll: nowMs - this.#scrolledAt, ...this.signals },
+    };
+  }
+
+  #lay(): PageSnapshot {
     const near = this.height * NEAR_VIEWPORTS;
     const shown = (r: Rect2D): boolean => r.y < this.height + near && r.y + r.height > -near;
     const cards: Array<PageSnapshot['occluders'][number]> = [];
@@ -123,21 +140,16 @@ export class SimPage {
       ...(this.footer > 0 ? [{ id: 'footer', rect: { x: 0, y: this.height - this.footer, width: this.width, height: this.footer } }] : []),
     ];
     const bareText = [...this.bareText.map((r) => ({ ...r, y: r.y - this.scrollY })).filter(shown), ...this.backdrops];
-    const made = createSnapshot({
+    return createSnapshot({
       width: this.width,
       height: this.height,
       platforms,
       bareText,
       ...(this.backdrops.length > 0 ? { backdrops: this.backdrops } : {}),
       scrollY: this.scrollY,
-      routeEpoch: this.routeEpoch,
-      frameId: base.frameId,
-      timestamp: nowMs,
       scrollContainers: [...this.scrollers].map(([id, q]) => ({ id: entityId(id), parentId: null, clipRect: { ...q.rect, y: q.rect.y - this.scrollY }, scrollLeft: 0, scrollTop: q.scrollTop })),
       occluders: [...cards, ...bars.map(({ id, rect }) => ({ id: entityId(id), scrollParentId: null, rect, borderRadius: 0, zOrder: 10, alwaysFront: true }))],
-      signals: { msSinceScroll: nowMs - this.#scrolledAt, ...this.signals },
     });
-    return made;
   }
 }
 

@@ -1022,6 +1022,30 @@ describe('菜单与技能点播（蓝图 3.2、5.8）', () => {
     expect(pet.commands.at(-1)).toEqual({ type: 'castSkill', skillId: 'zap', targetId: t1, origin: 'user' });
   });
 
+  it('选目标时滚了页面：再问一遍，给的是滚过来以后画面里能选的；宠物换掉了就不再给', async () => {
+    const pet = new ProbePet(h.log, { skills, candidates: [{ id: entityId('up'), ok: true }, { id: entityId('down'), ok: true }] });
+    await h.kernel.addPet(pet);
+    const stage = h.rt.stage();
+    const vis = stage.viewport.visible;
+    const at = (y: number): void => {
+      h.rt.perception().snapshot = createSnapshot({ platforms: [platform('up', { x: 40, y: 300 - y, width: 200, height: 40 }), platform('down', { x: 40, y: 300 + vis.height - y, width: 200, height: 40 })] });
+      h.frames(1);
+    };
+    at(0);
+    const pick = vi.spyOn(stage as StageController, 'pickTarget').mockImplementation(() => new Promise(() => undefined));
+    stage.requestMenu('slot-1', 0, 0);
+    stage.selectMenu(['skills', 'skill:zap']);
+    await flushMicrotasks();
+    const again = pick.mock.calls.at(-1)?.[1].again;
+    at(vis.height);
+    expect(again?.().map((c) => [c.id, c.rect.y])).toEqual([[entityId('up'), 300 - vis.height], [entityId('down'), 300]]);
+    at(vis.height * 5);
+    expect(again?.()).toEqual([]);
+    at(0);
+    await h.kernel.removePet('slot-1');
+    expect(again?.()).toEqual([]);
+  });
+
   it('选目标：占了大半个窗口的框不给选（把别的框都罩住，也没有空白处可点来取消）；画面里只有它时照给', async () => {
     const ids = [entityId('page'), entityId('card')];
     await h.kernel.addPet(new ProbePet(h.log, { skills, candidates: ids.map((id) => ({ id, ok: true as const })) }));

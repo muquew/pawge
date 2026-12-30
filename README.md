@@ -13,11 +13,11 @@
 <p align="center">
   <a href="https://muquew.github.io/pawge/en/"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/story-en-still.webp">
-    <img alt="Two small pets on a blog post about a tomato. The cursor picks up the pixel chameleon and throws it out of the window. The bookmark sprite leans over to look, then stamps the paragraph READ. The chameleon peeks back in from the edge, purple with rage, hops onto its card, and only turns green again after a good long stroke." src=".github/assets/story-en.webp" width="830">
+    <img alt="Two small pets on a blog post about a tomato. The cursor picks up the pixel chameleon and throws it out of the window. While it is away, the bookmark sprite stamps the paragraph READ. The chameleon peeks back in from the edge, purple with rage, hops onto its card, and only turns green again after a good long stroke." src=".github/assets/story-en.webp" width="830">
   </picture></a>
 </p>
 
-Pawge puts a small pet on the page you’re reading. Left alone, it finds somewhere to sit, dozes off, or plays with whatever is around. You can poke it, stroke it or carry it somewhere else. You can also throw it off the screen, like above, but expect some sulking until you make it up to it.
+Pawge puts a small pet on the page you’re reading. Left alone, it finds somewhere to sit, dozes off, or plays with whatever is around. You can poke it, stroke it or carry it somewhere else. You can also throw it off the screen, like in the clip above, but expect some sulking until the two of you make up.
 
 <table>
   <tr>
@@ -28,7 +28,7 @@ Pawge puts a small pet on the page you’re reading. Left alone, it finds somewh
     </td>
     <td width="50%" valign="top">
       <b>Keep one on your site</b><br>
-      Add one line of code, and everyone who drops by can see it and play with it.<br><br>
+      Coming soon: add one line of code, and everyone who drops by can see your pet and play with it.<br><br>
       <a href="#put-one-on-your-site"><b>See how</b></a>
     </td>
   </tr>
@@ -57,13 +57,13 @@ Pawge puts a small pet on the page you’re reading. Left alone, it finds somewh
   </tr>
 </table>
 
-They decide for themselves what to do and when, so tomorrow may look nothing like today. If you’re after something in particular, right-click a pet and pick it from the menu, or try things out on [the pets page](https://muquew.github.io/pawge/en/pets/). And if neither is your type, [make your own](docs/CREATE_A_PET.md).
+They decide for themselves what to do and when, so tomorrow may look nothing like today. If you’d rather choose, right-click a pet and pick a trick from “Skills”, or try a few on [the pets page](https://muquew.github.io/pawge/en/pets/). And if neither pet is your type, [make your own](docs/CREATE_A_PET.md).
 
 ## Will it get in the way?
 
-Pets try to stay clear of what you’re reading. Whatever they play with, be it a tilted button or a folded corner, goes back to normal after a while. If yours is being a handful, right-click it to calm it down or hide it for now.
+Pets try to stay clear of what you’re reading. Whatever they play with, be it a tilted button or a folded corner, goes back to normal after a while. If yours is being a handful, right-click it and turn down “Liveliness” under “Settings”, or choose “Hide for now”.
 
-They can see where things are on a page, but they don’t read what you type into text boxes, and they don’t send anything over the internet. The website has [the full list](https://muquew.github.io/pawge/en/#privacy) of what they see and remember.
+They can see where things are on a page, but they don’t read what you type into text boxes, and they don’t send anything over the internet. The website has [the full list](https://muquew.github.io/pawge/en/#privacy-list) of what they see and remember.
 
 ## Put one on your site
 
@@ -79,7 +79,7 @@ Using npm, React, Vue, Svelte or a Web Component? See [every way to add a pet](d
 ## Read on
 
 - [Pawge in depth](docs/OVERVIEW.md): how it is built, and which browsers it runs in
-- [Integration details](apps/site/src/content/en/integration.md): script tag attributes, memory, SSR and CSP
+- [Integration details](https://muquew.github.io/pawge/en/docs/reference/): script tag attributes, memory, SSR and CSP
 - [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Apache-2.0](LICENSE)
 
-<sub>Everything above is a real pet on a web page, shot frame by frame by <a href="apps/studio/scripts/render-readme.mjs">render-readme.mjs</a>.</sub>
+<sub>The clips above show the real pets on a web page, shot frame by frame by <a href="apps/studio/scripts/render-readme.mjs">render-readme.mjs</a>.</sub>

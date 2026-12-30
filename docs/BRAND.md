@@ -9,7 +9,7 @@
 | 文件 | 特点 | 适用 |
 |---|---|---|
 | [`brand/pawge-logo.svg`](../brand/pawge-logo.svg) | 荧光黄底、墨色宠物、白纸墨边、墨色爪子 | **主标**：页眉、扩展图标、社交卡片（官网另存一份 `apps/site/public/logo.svg`，Studio 一份 `apps/studio/src/assets/pawge-logo.svg`） |
-| [`brand/pawge-logo-ink.svg`](../brand/pawge-logo-ink.svg) | 墨底、白色宠物、黄色纸页 | 黄色背景上（官网首页的页眉，副本 `apps/site/public/logo-ink.svg`；短片片尾），或需要压暗的场合 |
+| [`brand/pawge-logo-ink.svg`](../brand/pawge-logo-ink.svg) | 墨底、白色宠物、黄色纸页 | 黄色背景上（官网首页的页眉，副本 `apps/site/public/logo-ink.svg`），或需要压暗的场合 |
 | [`brand/pawge-logo-paper.svg`](../brand/pawge-logo-paper.svg) | 浅灰纸底、墨色宠物 | 单色印刷、极克制的版面 |
 | [`brand/favicon.svg`](../brand/favicon.svg) · `favicon-16x16.png` · `favicon-32x32.png` | **小尺寸专用版**：眼睛放大、纸边加粗、去掉爪子 | 浏览器标签页、16 / 32 px 扩展图标 |
 | `brand/pawge-logo-180.png` · `pawge-logo-512.png` | 主标栅格 | 需要位图的场合 |
@@ -41,7 +41,7 @@
 | 用途 | 字体 | 说明 |
 |---|---|---|
 | 拉丁展示与界面 | **Bricolage Grotesque** 400–800 | `apps/site/public/fonts/bricolage-latin.woff2`；标题用 700、`opsz 96`，字距 `-0.022em`（大字）到 `-0.01em`（小标题）。不要用 800 配更紧的字距：字腔会糊成一团 |
-| 中文展示 | **得意黑 Smiley Sans** | 中文展示字只用这一款（官网、短片、头图、社交卡片都一样），只有一个字重，自带斜势，字距 `0`；源字体在 `apps/site/fonts/`，官网构建时按用字裁成子集（`apps/site/build/display-font.mjs`），缺字直接构建失败 |
+| 中文展示 | **得意黑 Smiley Sans** | 中文展示字只用这一款（官网、短片、README 动图、社交卡片都一样），只有一个字重，自带斜势，字距 `0`；源字体在 `apps/site/fonts/`，官网构建时按用字裁成子集（`apps/site/build/display-font.mjs`），缺字直接构建失败 |
 | 正文 | 系统字体 | `system-ui, -apple-system, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei"` |
 | 代码 | 系统等宽 | `ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace` |
 
@@ -63,7 +63,7 @@
 ## 6. 界面基线
 
 - 白纸画布、发丝线分隔、少用卡片；圆角：控件 `10px`，卡片 `16px`，官网的窗口 `18px`（首页那扇 `24px`），按钮全圆角。
-- **层次只有一种说法：墨线描边 + 向右下的硬投影**，像一张印好的卡片从纸面上抬起来。`--lift-1` = `0 0 0 1.5px 墨, 3px 3px 0 1.5px 墨`（按钮、气泡、菜单），`--lift-2` 把偏移加到 `6px`（卡片、浮层、Studio 面板）；深色模式偏移用纯黑。官网（海报例外：没有墨线，影子落在墙上）、运行时气泡与菜单、Studio（面板与卡片同为 `--lift-2`，悬浮聊天球 `--lift-1`）、扩展弹窗、短片窗口、README 图都用这一种，不用灰色模糊阴影。贴着页面的东西（宠物脚下）才用接触阴影：一块扁平、硬边、单色的椭圆，宽不超过身体，只落在脚下那块平台的范围里，不会伸出卡片边缘。
+- **层次只有一种说法：墨线描边 + 向右下的硬投影**，像一张印好的卡片从纸面上抬起来。`--lift-1` = `0 0 0 1.5px 墨, 3px 3px 0 1.5px 墨`（按钮、气泡、菜单），`--lift-2` 把偏移加到 `6px`（卡片、浮层、Studio 面板）；深色模式偏移用纯黑。官网（海报例外：没有墨线，影子落在墙上）、运行时气泡与菜单、Studio（面板与卡片同为 `--lift-2`，悬浮聊天球 `--lift-1`）、扩展弹窗、社交预览图都用这一种，不用灰色模糊阴影。贴着页面的东西（宠物脚下）才用接触阴影：一块扁平、硬边、单色的椭圆，宽不超过身体，只落在脚下那块平台的范围里，不会伸出卡片边缘。
 - **气泡尾巴是一截书签丝带**：宽 20 px、伸出 20 px，墨线描边 + 纸色，下端剪出 7 px 深的燕尾缺口，1 倍屏上也认得出；尾尖对准宠物的头（不是身体中心），跟着宠物左右移动；不用通用三角。宠物吐舌时起手那句话收起，气泡不挡舌头。
 - 一页只有一处荧光笔高亮；官网的宠物页例外，句子里能点的字都涂了黄。不用眉标、药丸标签、`›` 箭头、渐变背景、大号数字行这类模板套路。
 - 宠物立绘、截图、动图全部来自真实渲染，不另画；像素宠物放大一律 `image-rendering: pixelated`。
@@ -80,7 +80,7 @@
 | `.github/assets/*-still.webp` | 同上 | 同上，上面几段各留一帧，给开了“减少动态效果”的人看 |
 | `apps/studio/dist/film/pawge-film-{zh,en}.mp4` | 1920×1080，30 fps，约 20 秒 | `render-readme.mjs film`：发到别处去的宣传短片，见下 |
 | `.github/assets/social-preview{,-zh}.png` | 1280×640 | `render-promo.mjs`：转发官网和仓库链接时带出来的图：左边标语和说明跟官网首屏一样，最下面写官网地址，右边一扇浏览器窗口。官网自动用新的，GitHub 用英文那张，要在仓库设置里手动上传 |
-| `.github/assets/architecture{,-zh}-{light,dark}.png` | 2400×1252 | 同上，README 架构图 |
+| `.github/assets/architecture{,-zh}-{light,dark}.png` | 2400×1252 | 同上，`docs/OVERVIEW.md` 和 `docs/OVERVIEW.zh-CN.md` 里的架构图 |
 | `.github/assets/studio.png` | 2560×1760 | 同上，Pet Studio 截图（只展开宠物、技能两段，面板整块收得住） |
 | `.github/assets/pet-*.png`、`apps/site/src/pets/*.webp` | 透明底 | `render-portraits.mjs`：README 的宠物立绘、官网海报上的那张大的（404 页也用） |
 | `apps/site/public/images/moments/*.{mp4,webm,webp}` | 960×600，30 fps，不到 5 秒 | `apps/site/build/moment-shots.mjs`（先 `pnpm --filter @pawge/sdk build`，不用 Studio）：官网首页的两段真实小短片（半夜点醒它、捂眼睛）和各自的定格 |
@@ -89,8 +89,8 @@
 
 **README 动图和宣传短片**：`apps/studio/set.html` 是一张空布景，`scripts/readme/pages.mjs` 往里放一张普通网页，宠物用真实运行时在上面跑，鼠标是真的鼠标事件，没有一帧是手绘或录屏。
 
-- 故事只有一页：访客把变色龙甩出窗口，书签精灵探头看了看，盖了个“已读”，变色龙气得发紫地探回头，摸一摸才变回绿色。短片后面多两段（拽“收藏”、纸飞机），再加片尾。
+- 故事只有一页：访客把变色龙甩出窗口，趁它不在，书签精灵盖了个“已读”；变色龙气得发紫地探回头，跳回来，摸一摸才变回绿色。短片后面多两段（拽“收藏”、纸飞机），再加片尾。
 - 第一秒就要有动作，要有一只手在碰宠物，画面上不加说明字。宠物用默认大小，看不清就推近，不放大宠物。
 - 镜头不写死秒数：`takes.mjs` 记下宠物做到了哪一步，`cuts.mjs` 写“某一步前后零点几秒”，每次先空跑一遍量出这一步在第几秒，再只拍要用的那几段。宠物的动作变长变短，重跑就行，不用重排。
-- 假时钟逐帧推进，时间和随机数都固定，每次拍出来一样。画面里的文章写得像真人的博客，不要散文腔。
+- 假时钟逐帧推进，随机数固定种子，但两次拍出来仍会差几帧，偶尔差一个小动作，所以每次重跑都要重新看过。画面里的文章写得像真人的博客，不要散文腔。
 - 中文正文要设 `PAWGE_FILM_SANS_ZH=<Noto Sans SC 可变字体>`，不然 Linux 上会用点阵黑体。改了宠物的样子、走位或动作以后重跑一遍，逐段看过再提交。

@@ -23,7 +23,7 @@ const story = (lang) => ({
   script: [
     [0, async (c) => { const b = await c.pet(1); c.mouse = { x: b.x, y: b.y - 4 }; c.move({ x: b.x + 1, y: b.y - 6 }, 0.1); }],
     [0.3, (c) => c.press()], [0.36, (c) => c.move({ x: 560, y: 250 }, 0.42)], [0.8, (c) => c.move({ x: 480, y: 262 }, 0.28)],
-    [1.1, (c) => c.move({ x: 826, y: 150 }, 0.14, linear)], [1.23, (c) => c.release()], [1.7, (c) => c.move({ x: 640, y: 270 }, 0.9)],
+    [1.1, (c) => c.move({ x: 800, y: 150 }, 0.14, linear)], [1.23, (c) => c.release()], [1.7, (c) => c.move({ x: 640, y: 270 }, 0.9)],
     [['gone', 0.7], (c) => c.cast(0, 'stamp', '#lead')],
     [['back', 0.8], async (c) => { const b = await c.pet(1); c.move({ x: b.x + 12, y: b.y + 2 }, 0.5); }],
     [['back', 1.35], async (c) => { const b = await c.pet(1); c.move((q) => ({ x: b.x + 12 + Math.sin(q * 8 * Math.PI) * 20, y: b.y + 2 }), 1.6); }],
@@ -37,7 +37,7 @@ const extras = (lang) => ({
     script: [...trick('tongue-pull', '#save').script, [['go', 1.9], (c) => { c.mouse = { x: 470, y: 300 }; c.move({ x: 752, y: 176 }, 0.8); }], [['go', 3], (c) => c.press()], [['go', 3.1], (c) => c.release()]],
   },
   plane: { ...pages.article(lang), pets: ['bookmark'], spots: [['#lead', 0.3]], dur: 8, ...trick('paper-plane', '#lead') },
-  ending: { ...pages.ending(lang), scale: 1.5, near: 30, pets: ['chameleon', 'bookmark'], spots: [['#pet', 0.73], ['#pet', 0.25]], settle: 6, dur: 6, script: [[0.4, (c) => c.cast(0, 'camouflage', '#pet')]] },
+  ending: { ...pages.ending(lang), scale: 1.5, pets: ['chameleon', 'bookmark'], spots: [['#pet', 0.73], ['#pet', 0.25]], settle: 6, dur: 6, script: [[0.4, (c) => c.cast(0, 'camouflage', '#pet')]] },
 });
 
 const TILE = { w: 415, h: 290, vh: 520, scale: 1.5 };

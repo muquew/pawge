@@ -37,7 +37,9 @@ try:
         list(pool.map(write, enumerate(frames)))
     names = [f"{out}/{i:05d}.png" for i in range(len(frames))]
     if spec.get("webp"):
-        subprocess.run(["img2webp", "-loop", "0", "-min_size", "-d", "33", "-lossy", "-q", str(spec["quality"]), "-m", "4", *names, "-o", spec["webp"]], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        made = subprocess.run(["img2webp", "-loop", "0", "-min_size", "-d", "33", "-lossy", "-q", str(spec["quality"]), "-m", "4", *names, "-o", spec["webp"]], capture_output=True, text=True)
+        if made.returncode:
+            sys.exit(made.stderr or "img2webp failed")
         print(f"{os.path.basename(spec['webp'])}  {len(frames) / FPS:.1f} s  {os.path.getsize(spec['webp']) // 1024} KB")
     if spec.get("mp4"):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", f"{out}/%05d.png", "-c:v", "libx264", "-crf", "17", "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", spec["mp4"]], check=True)

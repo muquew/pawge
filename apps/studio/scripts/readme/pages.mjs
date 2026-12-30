@@ -22,16 +22,16 @@ h1{left:32px;top:92px;font-size:${pick(lang, 62, 54)}px;white-space:nowrap}.by{l
 #save{right:16px;bottom:16px;height:36px;padding:0 20px;font-size:14.5px}#next{background:var(--mark)}#next p{color:#3d3410}`,
 `<div class="a nav"><b class="d">${pick(lang, '阳台日记', 'Balcony Notes')}</b>${pick(lang, '<span>最近</span><span>种过的</span><span>关于我</span>', '<span>Latest</span><span>Grown</span><span>About</span>')}</div>
 <div class="a by">${pick(lang, '周六上午', 'Saturday morning')}</div><h1 class="a d">${pick(lang, '阳台上的番茄红了', 'The tomato is red')}</h1>
-<p id="lead">${pick(lang, '种了三个月，中间差点养死两回。今天早上去浇水，看见第一个红了，没舍得吃。', 'Three months, two near misses, and this morning one of them was red. I took a photo before I ate it.')}</p>
+<p id="lead">${pick(lang, '种了三个月，中间差点养死两回。今天早上去浇水，看见第一个红了，没舍得吃。', 'Three months, two near misses, and this morning the first one was red. I took a photo before I ate it.')}</p>
 <section class="card" id="like" style="left:556px;top:78px;width:242px;height:126px"><h2 class="d">${pick(lang, '喜欢这篇？', 'Like this one?')}</h2><p>${pick(lang, '收藏起来，下次再看。', 'Keep it for later.')}</p><button class="a" id="save">${pick(lang, '收藏', 'Save')}</button></section>
 <section class="card" id="next" style="left:556px;top:330px;width:242px;height:104px"><h2 class="d">${pick(lang, '下一篇', 'Up next')}</h2><p>${pick(lang, '蚜虫来了怎么办', 'What to do about aphids')}</p></section>`);
 
 /** 小动图：415 × 290，一张网页上的一角 */
 const tile = (lang, bg, css, html) => page(lang, bg, `.card{padding:16px 20px}.card h2{font-size:25px}.card p{margin-top:2px;font-size:15px;color:var(--ink2)}${css}`, html);
 export const bread = (lang) => tile(lang, '#ffe14a', `#para{left:28px;top:170px;width:359px;height:98px;margin:0;padding:${pick(lang, '18px 92px 18px 22px', '19px 92px 19px 22px')};font-size:${pick(lang, 16.5, 17)}px;line-height:${pick(lang, 1.8, 1.6)};color:var(--ink)}`,
-  `<p class="card" id="para">${pick(lang, '第一次做面包，忘了放盐。大家都说好吃，就是水喝得有点多。', 'My first loaf had no salt. Nobody said a word.')}</p>`);
+  `<p class="card" id="para">${pick(lang, '第一次做面包，盐放多了。大家都说好吃，就是水喝得有点多。', 'My first loaf had no salt. Nobody said a word.')}</p>`);
 export const save = (lang) => tile(lang, '#dff0e4', '#save{right:16px;bottom:16px;width:94px;height:40px;font-size:16px}',
-  `<section class="card" style="left:50px;top:18px;width:315px;height:120px"><h2 class="d">${pick(lang, '喜欢这篇？', 'Like this one?')}</h2><p>${pick(lang, '下次再看', 'For later')}</p><button class="a" id="save">${pick(lang, '收藏', 'Save')}</button></section>
+  `<section class="card" style="left:50px;top:18px;width:315px;height:120px"><h2 class="d">${pick(lang, '喜欢这篇？', 'Like this one?')}</h2><p>${pick(lang, '下次再看', 'Keep it for later.')}</p><button class="a" id="save">${pick(lang, '收藏', 'Save')}</button></section>
 <section class="card" id="next" style="left:50px;top:242px;width:315px;height:130px;padding-top:12px"><h2 class="d">${pick(lang, '下一篇', 'Up next')}</h2></section>`);
 
 /** 短片片尾：标语，宠物站在“宠物”两个字上，下面是官网地址 */

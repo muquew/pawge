@@ -56,7 +56,7 @@ pawge.director.castSkill('stamp', { target: 'article p:last-of-type' });
 pawge.director.say('Welcome back!');
 ```
 
-See [integration details](../apps/site/src/content/en/integration.md) for the script tag attributes, the framework wrappers, memory, SSR and CSP.
+See [integration details](https://muquew.github.io/pawge/en/docs/reference/) for the script tag attributes, the framework wrappers, memory, SSR and CSP.
 
 ## Make your own pet
 

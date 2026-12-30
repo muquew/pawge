@@ -22,7 +22,7 @@ function open(): void {
       await runtime.pawge.mount();
       await runtime.pawge.setLocale(lang);
       runtime.pawge.setScale(scale);
-      // 自己不起意，只演点名的，每次拍出来才一样
+      // 自己不起意，只演点名的，每次拍出来才差不多
       runtime.pawge.setSkillFrequency('off');
       const slots: string[] = [];
       for (const kind of pets) {

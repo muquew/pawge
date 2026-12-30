@@ -11,6 +11,8 @@ export const BOX_PROPERTY: RegExp = /^(transform|translate|rotate|scale|top|left
 const FOLLOW_MAX_FRESH = 256;
 /** 一帧里要问的不多，一个个问；多了就问一回整个文档：正动着的越多，单问一个越慢，几百个一起淡入时能卡住一两百毫秒 */
 const ASK_EACH = 8;
+/** 挨着外层重新量时，每这么多样量在一起 */
+const RESYNC_TOGETHER = 8;
 /** 位置差到这么多才算挪了（亚像素取整不算） */
 const MOVED_PX = 0.5;
 
@@ -152,15 +154,29 @@ export class Follower {
     return changed;
   }
 
-  /** 刚扫过一片：里面的可能重测过、多了少了。重测过的按这一刻的位置重新对上，下一帧接着从那儿走 */
+  /**
+   * 刚扫过一片：里面的可能重测过、多了少了，下一帧接着从那儿走。重测过的、新来的在这儿挨着外层再量一回
+   * （`together`）：拿扫描那会儿量的配这会儿的外层，整段滑动就一直错着这么多
+   */
   resync(): void {
     if (this.#tracks.size === 0) return;
-    this.#regroup = true;
+    this.#group();
     for (const t of this.#tracks.values()) {
-      const touched = t.riders.filter((r) => r.at && (Math.abs(r.layout.x - r.x) > 0.01 || Math.abs(r.layout.y - r.y) > 0.01));
-      if (touched.length === 0 || !t.el.isConnected) continue;
-      const q = t.el.getBoundingClientRect();
-      for (const r of touched) settle(r, q, r.layout);
+      const due = t.riders.filter((r) => !r.at || Math.abs(r.layout.x - r.x) > 0.01 || Math.abs(r.layout.y - r.y) > 0.01);
+      if (due.length === 0 || !t.el.isConnected) continue;
+      let changed = false;
+      for (let i = 0; i < due.length; i += RESYNC_TOGETHER) {
+        const some = due.slice(i, i + RESYNC_TOGETHER);
+        const { q, inner } = together(t.el, some.map((r) => r.el));
+        for (const [n, r] of some.entries()) {
+          const own = inner[n];
+          // 正借去做动作的记着签发前的几何，不照着这会儿的样子量；刚从网页上摘掉的量不出来
+          const box = !own || !r.el.isConnected || (r.entity && this.#w.isFrozen(r.entity.id)) ? r.layout : placed(r, r.el === t.el ? q : own);
+          changed = put(r, box) || changed;
+          settle(r, q, box);
+        }
+      }
+      if (changed) for (const r of t.riders) if (r.scroller) recomputeClip(r.scroller);
     }
   }
 
@@ -270,7 +286,7 @@ export class Follower {
 
   /** 量一眼正在动的那个元素，里面的跟着放过去；返回量了几回、有没有挪 */
   #follow(t: Track, left: number, vp: { readonly width: number; readonly height: number }): { readonly n: number; readonly changed: boolean } {
-    const q = t.el.getBoundingClientRect();
+    let q = t.el.getBoundingClientRect();
     let n = 1;
     let changed = false;
     if (t.riders.some((r) => !r.at)) {
@@ -278,8 +294,10 @@ export class Follower {
       // 它自己没有登记：量里面一个看得见的，两个一比就知道已经动了多少
       const guide = before ? undefined : t.riders.find((r) => r.entity && this.#w.stands(r.entity) && onScreen(r.layout, vp));
       if (guide) {
-        n++;
-        const g = placed(guide, guide.el.getBoundingClientRect());
+        n += 2;
+        const pair = together(t.el, [guide.el]);
+        q = pair.q;
+        const g = placed(guide, pair.inner[0] ?? q);
         for (const r of t.riders) if (!r.at) settle(r, q, { x: r.layout.x + g.x - guide.layout.x, y: r.layout.y + g.y - guide.layout.y });
       } else for (const r of t.riders) if (!r.at) settle(r, before ?? q, r.layout);
     }
@@ -324,6 +342,20 @@ export class Follower {
 
 function onScreen(r: MutRect, vp: { readonly width: number; readonly height: number }): boolean {
   return r.y + r.height > 0 && r.y < vp.height && r.x + r.width > 0 && r.x < vp.width;
+}
+
+/**
+ * 外层和里面的几样挨着量，算是同一刻的。Chromium、Firefox 里正在动的东西一帧之内怎么量都一样；WebKit 按量的那一刻算，
+ * 先后隔着几毫秒就差几毫秒的路。量完外层自己又走了一截（机器忙，脚本被晾了一会儿），就再量一回
+ */
+function together(outer: Element, els: readonly Element[]): { readonly q: DOMRect; readonly inner: readonly DOMRect[] } {
+  let q = outer.getBoundingClientRect();
+  for (let again = 2; ; again--) {
+    const inner = els.map((el) => el.getBoundingClientRect());
+    const after = outer.getBoundingClientRect();
+    if (again === 0 || (Math.abs(after.x - q.x) <= MOVED_PX && Math.abs(after.y - q.y) <= MOVED_PX)) return { q, inner };
+    q = after;
+  }
 }
 
 /** 量到的是元素的框；下沿那一块记的是底边那道线 */

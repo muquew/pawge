@@ -18,21 +18,30 @@ const found = (sel: string): PageSnapshot['platforms'][number] | undefined => {
 };
 const stands = (...sels: readonly string[]): boolean => sels.every((sel) => (found(sel)?.walkableSegments.length ?? 0) > 0);
 
-/** 一帧帧看 ms 毫秒：快照里的上沿和真的差过多少（最大），这段时间里它真的挪过多少 */
+/** 差出 [a, b] 这一段多少 */
+const beyond = (v: number, a: number, b: number): number => Math.max(0, Math.min(a, b) - v, v - Math.max(a, b));
+
+/**
+ * 一帧帧看 ms 毫秒：快照里的上沿和真的差过多少（最大），这段时间里它真的挪过多少。
+ * 真的位置在拼快照的前后各量一回，快照落在两回中间就算准：WebKit 里正在动的东西，同一段脚本里先后量两回，
+ * 隔着几毫秒就差几毫秒的路
+ */
 async function trail(sels: readonly string[], ms: number): Promise<{ off: number; moved: number; gone: number }> {
   const start = sels.map((sel) => rectOf($(sel)));
   let [off, moved, gone] = [0, 0, 0];
   for (const t0 = performance.now(); performance.now() - t0 < ms;) {
     await frame();
+    const before = sels.map((sel) => rectOf($(sel)));
     r?.p.beginFrame(performance.now());
     for (const [i, sel] of sels.entries()) {
-      const [real, was] = [rectOf($(sel)), start[i] ?? rectOf($(sel))];
+      const real = rectOf($(sel));
+      const [prev, was] = [before[i] ?? real, start[i] ?? real];
       const q = found(sel);
       if (!q || q.walkableSegments.length === 0) {
         gone++;
         continue;
       }
-      off = Math.max(off, Math.abs(q.rect.y - real.y), Math.abs(q.rect.x - real.x));
+      off = Math.max(off, beyond(q.rect.y, prev.y, real.y), beyond(q.rect.x, prev.x, real.x));
       moved = Math.max(moved, Math.abs(real.y - was.y), Math.abs(real.x - was.x));
     }
   }
@@ -95,6 +104,35 @@ describe('台面正在动（悬停浮起、按下沉、滑进滑出）：快照�
     expect(y).toBeGreaterThan(20);
     expect(both.gone).toBe(0);
     expect(both.off).toBeLessThanOrEqual(0.5);
+  });
+
+  it('整块面板快快地滑进来，里面几十张卡片刚好重扫、又添了几张：照样贴着，不差出扫描用掉的那几毫秒', async () => {
+    const card = (id: string): string => `<div id="${id}" style="width:120px;height:60px;background:#fff;border:1px solid #999"></div>`;
+    fixture(`<style>#wide { transition: transform .5s linear } #wide.in { transform: translateX(600px) }</style>
+      <div id="wide" style="width:560px;margin:120px 0 0 -580px;display:flex;flex-wrap:wrap;gap:20px;padding:20px;background:#eef">${Array.from({ length: 24 }, (_, i) => card(`c${i}`)).join('')}</div>`);
+    r = rig();
+    await r.until(() => (r?.idOf($('#c3')) ?? null) !== null);
+    await r.settle(300);
+    $('#wide').classList.add('in');
+    let [off, seen] = [0, 0];
+    for (let i = 0; i < 26; i++) {
+      await frame();
+      if (i === 4 || i === 12) $('#wide').insertAdjacentHTML('beforeend', card(`new${i}`));
+      const all = [...document.querySelectorAll('#wide > div')];
+      const before = all.map(rectOf);
+      r.p.beginFrame(performance.now());
+      const after = all.map(rectOf);
+      for (const [n, el] of all.entries()) {
+        const id = r.idOf(el);
+        const q = r.p.getSnapshot().platforms.find((p) => p.id === id);
+        const [a, b] = [before[n], after[n]];
+        if (!q || !a || !b || b.x < 0) continue;
+        seen++;
+        off = Math.max(off, beyond(q.rect.x, a.x, b.x));
+      }
+    }
+    expect(seen).toBeGreaterThan(100);
+    expect(off).toBeLessThanOrEqual(1);
   });
 
   it('关键帧动画：播一回的一直跟到完；无限循环的不追，停下的也不多量', async () => {

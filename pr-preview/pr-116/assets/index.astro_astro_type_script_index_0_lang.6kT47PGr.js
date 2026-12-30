@@ -1,0 +1,1 @@
+import{t as e}from"./lang-redirect.DjMoL1vn.js";e();

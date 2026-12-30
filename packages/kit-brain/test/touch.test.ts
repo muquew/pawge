@@ -185,6 +185,18 @@ describe('LifeMind：被扔以后', () => {
   };
   const faces = (outs: Out[]): string[] => outs.flatMap((r, i) => (r.expression !== outs[i - 1]?.expression ? [r.expression] : []));
 
+  it('被扔出去、还在外面就叫它睡：回来落了地接着睡，不起来瞪一眼再闭着眼站在那儿', () => {
+    for (const phase of ['out', 'peeking', 'back'] as const) {
+      const m = met(1);
+      touch(m, HARD);
+      run(m, 0.3, { ...AIR, flung: 'flying' });
+      run(m, 1, { ...AIR, x: 1700, flung: phase, offscreenDurationSec: 1 });
+      m.sleep();
+      const after = [...run(m, 2, { ...AIR, x: 1270, flung: 'peeking', offscreenDurationSec: 1 }), ...run(m, 0.4, { ...AIR, x: 1200, flung: 'back' }), ...run(m, 20, { ...LOCO, x: 1180, flung: null })];
+      expect(after.filter((r) => r.decision?.type === 'pose'), phase).toEqual([]);
+    }
+  });
+
   it('飞出了窗口：在外面缓过来，探头、跳回来都板着脸；落稳了先瞪人、再收拾自己，不补演一段晕', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const m = thrown(seed);

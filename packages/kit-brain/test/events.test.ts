@@ -80,6 +80,35 @@ describe('LifeMind：网页动了它的身子', () => {
     }
   });
 
+  it('身子说要挪、却一直没挪成，隔几秒又说一遍：看过一眼就算了，不没完没了地抬头', () => {
+    const m = seated(2);
+    const said = run(m, 60, (t) => ({ loco: { ...LOCO, stirring: t % 3 < 0.8 ? { x: 380, y: 760 } : null } })).said;
+    expect(said.filter((s) => s.id === 'notice').length).toBeLessThanOrEqual(1);
+    // 真的挪开、又站定过了：再有事惹它，还是先看一眼
+    run(m, 1, { loco: { ...LOCO, x: 340, vx: 80, inTransit: true } });
+    run(m, 4, { loco: { ...LOCO, x: 420 } });
+    expect(run(m, 0.9, { loco: { ...LOCO, x: 420, stirring: { x: 500, y: 760 } } }).said.map((s) => s.id)).toContain('notice');
+  });
+
+  it('访客一屏一屏往下读，它一回回被滚走再回来：不为这个生气，照样肯给访客演', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const m = seated(seed);
+      const faces = new Set<string>();
+      for (let i = 0; i < 25; i++) {
+        for (const r of [...run(m, 1, (t) => ({ loco: { ...LOCO, y: -200, offscreenDurationSec: t + DT } })).outs, ...run(m, 3).outs]) faces.add(r.expression);
+        expect(m.receptive(), `种子 ${String(seed)}，第 ${String(i)} 屏`).toBe(true);
+      }
+      expect(faces.has('annoyed'), String(seed)).toBe(false);
+    }
+  });
+
+  it('歇着、张望着没有特别要看的：不写明看哪儿，眼睛跟着访客的指针', () => {
+    const snapshot = createSnapshot({ signals: { pointer: { x: 900, y: 200, speed: 0, insideViewport: true } } });
+    const said = run(met(5), 600, { snapshot }).said.filter((s) => s.id === 'restSit' || s.id === 'idleObserve');
+    expect(said.length).toBeGreaterThan(5);
+    for (const s of said) expect(s.d).toMatchObject({ gaze: null });
+  });
+
   it('被滚出了画面再回来：先看看这是哪儿，不接着刚才那一页书读', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const m = seated(seed);

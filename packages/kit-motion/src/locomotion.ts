@@ -4138,8 +4138,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     const seg = wanted || this.#squeezedOn === anchor.id ? undefined : anchor.walkableSegments[segmentAt(anchor, s.x, 1)];
     if (seg) {
       const inset = Math.min(this.#hw(), (seg[1] - seg[0]) / 2);
-      const x = this.#clearOfPeers(anchor.id, s.y, clamp(s.x, seg[0] + inset, seg[1] - inset), seg[0] + inset, seg[1] - inset);
-      if (!this.#onPeer(anchor.id, s.y, x)) return this.moveToPoint(x);
+      // 只算画面里的那截：卡片伸到窗口外面去的，往外走一步也走不成，等于没让
+      const [lo, hi] = this.#onScreen(seg[0] + inset, seg[1] - inset, snap.viewport.width);
+      const x = this.#clearOfPeers(anchor.id, s.y, clamp(s.x, lo, hi), lo, hi);
+      if (Math.abs(x - s.x) > 2 && !this.#onPeer(anchor.id, s.y, x)) return this.moveToPoint(x);
     }
     this.#crowdedOut = true;
     return this.#moveAway(snap, vp);

@@ -205,6 +205,10 @@ const MISHAP_WITHIN_SEC = 45;
 const MISHAP_AROUSAL = 30;
 /** 摔下来一回、床没了一回、被滚走一回，各气多少；接连的一回比一回气 */
 const MISHAP_ANNOYANCE = { slid: 12, bedGone: 20, away: 4 } as const;
+/** 光是被滚走，最多烦到这儿：访客一屏一屏往下读是在用网页，不是在惹它，不板着脸、不拒绝访客请它演的把戏 */
+const AWAY_ANNOYANCE_MAX = 20;
+/** 看过一眼“身子要挪了”，结果一直没挪成：隔这么久才为同一处再看一眼 */
+const STIR_AGAIN_SEC = 20;
 /** 掉到别处站稳了，回头看看原来站的地方（秒） */
 const LOOK_BACK_SEC = 1.4;
 /** 身子就要自己挪开了：先看一眼是什么（秒），和身子等它的时间差不多长 */
@@ -416,6 +420,8 @@ export class LifeMind implements MindAdapter {
   #away = false;
   /** 身子报了要自己挪开（LocomotionSnapshot.stirring），已经看过一眼了：挪完不用再四下张望 */
   #stirred = false;
+  /** 上一回身子说要挪是什么时候（#t） */
+  #stirAt = -Infinity;
   /** 上一次脚还没沾地的时刻 */
   #airborneAt = -Infinity;
   /** 最近几回被网页折腾是什么时候 */
@@ -853,6 +859,12 @@ export class LifeMind implements MindAdapter {
     this.#current = null;
     this.#seat = null;
     this.#pending.length = 0;
+    // 刚被扔出去、正晕着就让它睡：落了地接着睡，不起来瞪一眼再闭着眼站在那儿
+    this.#landing = null;
+    this.#reaction = null;
+    this.#dizzy = 0;
+    this.#dozy = false;
+    this.#owed = 0;
   }
 
   refused(decision: BrainDecision): void {
@@ -1042,10 +1054,10 @@ export class LifeMind implements MindAdapter {
   }
 
   /** 又被网页折腾了一回：有多气。短时间里一回比一回气，气够了（CROSS_IN）就写在脸上，后面的反应也跟着变 */
-  #mishap(annoyance: number): void {
+  #mishap(annoyance: number, most = Infinity): void {
     this.#mishaps = [...this.#mishaps.filter((t) => this.#t - t < MISHAP_WITHIN_SEC), this.#t];
     bump(this.#stimuli, 'arousal', MISHAP_AROUSAL);
-    bump(this.#stimuli, 'annoyance', annoyance * (1 + (this.#mishaps.length - 1) * 0.5));
+    bump(this.#stimuli, 'annoyance', Math.max(0, Math.min(annoyance * (1 + (this.#mishaps.length - 1) * 0.5), most - this.#stimuli.annoyance)));
   }
 
   /** 身子报上来的意外：脚下忽然没了，记着，落稳了再反应（#landed）；就要自己挪开了，先看过去一眼 */
@@ -1062,6 +1074,7 @@ export class LifeMind implements MindAdapter {
     }
     const at = loco.stirring ?? null;
     if (at === null) return;
+    this.#stirAt = this.#t;
     if (!this.#stirred && !this.#asleep && this.#landing === null && this.#performing !== true && !this.#pending.some((p) => p.id === 'notice')) {
       const seat = this.#seat?.cur.decision;
       const sat = seat?.type === 'pose' && seat.pose !== 'lie' ? { pose: seat.pose, durationSec: NOTICE_SEC + STAY_SEATED_SEC } : { pose: 'look', durationSec: NOTICE_SEC };
@@ -1083,7 +1096,7 @@ export class LifeMind implements MindAdapter {
     if (this.#landing !== null || this.#asleep || this.#held) this.#away = false;
     // 正要去哪儿的，到了再说
     else if (loco.offscreenDurationSec > AWAY_SEC && (d === undefined || d.type === 'pose')) {
-      if (!this.#away) this.#mishap(MISHAP_ANNOYANCE.away);
+      if (!this.#away) this.#mishap(MISHAP_ANNOYANCE.away, AWAY_ANNOYANCE_MAX);
       this.#away = true;
       this.#current = null;
       this.#seat = null;
@@ -1098,7 +1111,9 @@ export class LifeMind implements MindAdapter {
       this.#push({ id: 'whereAmI', decision: { type: 'pose', pose: 'look', expression: this.#sour() ? this.#crossFace() : 'curious', gaze: null, durationSec: SWEPT_LOOK_SEC } });
       return;
     }
-    if (loco.stance === 'grounded' && this.#settledSec > SWEPT_LOOK_SEC && (loco.stirring ?? null) === null && this.#swept <= NUDGED_PX) this.#stirred = false;
+    // 真挪过、又站定了，才算过去了；没挪成的过一阵再说，不一遍遍抬头看同一处
+    const since = this.#t - this.#stirAt;
+    if (loco.stance === 'grounded' && this.#settledSec > SWEPT_LOOK_SEC && (this.#settledSec < since || since > STIR_AGAIN_SEC) && this.#swept <= NUDGED_PX) this.#stirred = false;
     const resting = cur !== null && d?.type === 'pose' && !isNap(cur) && !REACTION_IDS.has(cur.id) && !SOCIAL_IDS.has(cur.id) && this.#landing === null && !this.#asleep && !this.#held;
     if (!resting || d !== this.#sweptFrom) this.#swept = 0;
     this.#sweptFrom = d ?? null;
@@ -1128,6 +1143,10 @@ export class LifeMind implements MindAdapter {
    * 好好放下的，收拾一下就好
    */
   #landed(dt: number, snap: PageSnapshot, loco: LocomotionSnapshot): void {
+    if (this.#asleep) {
+      this.#landing = null;
+      return;
+    }
     const flung = loco.flung ?? null;
     const outside = flung === 'out' || flung === 'peeking' || flung === 'back';
     if (outside && this.#landing !== 'back') this.#landing = this.#landing === 'dizzy' ? 'back' : 'fell';
@@ -1242,6 +1261,11 @@ export class LifeMind implements MindAdapter {
     const midair = head !== undefined && REACTION_IDS.has(head.id) && (loco.stance === 'airborne' || loco.stance === 'climbing');
     const later = midair || (head?.landed === true && loco.stance !== 'grounded') || (head?.next === true && busy) || (head?.id === 'hostCue' && (this.#current?.id === 'wake' || (head.decision.type === 'pose' && (hidden || loco.stance === 'airborne'))));
     const next = later ? undefined : this.#pending.shift();
+    // 睡着了：以前攒下的反应都过去了，不睁眼起来演一下、心里还当自己在睡。只有打呼噜照旧
+    if (next && this.#asleep && next.id !== 'purr') {
+      this.#pending.length = 0;
+      return null;
+    }
     if (next) return next;
     if (this.#asleep || loco.stance !== 'grounded') return null;
 

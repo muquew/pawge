@@ -150,11 +150,6 @@ function readySkill(ctx: IntentContext): SkillReadiness | null {
   return best;
 }
 
-function gazeAtPointer(ctx: IntentContext): { x: number; y: number } | null {
-  const p = ctx.snapshot.signals.pointer;
-  return p.insideViewport ? { x: p.x, y: p.y } : null;
-}
-
 /** 够得上睡觉的困：到了夜里，或者真累了。精神满满的，光是钟点到了不睡：不然几分钟睡着又醒一回 */
 const DROWSY_ENERGY = 70;
 const DROWSY_SCHEDULE = 0.6;
@@ -166,7 +161,7 @@ export function drowsiness(ctx: Pick<IntentContext, 'schedule' | 'drives' | 'sti
   return Math.min(1.1, night * 0.75 + tired * 0.8) * (1 - Math.min(1, ctx.stimuli.arousal / 60));
 }
 
-/** 内置 10 大基础意图 */
+/** 内置 10 大基础意图。坐着、张望着没有特别要看的（gaze 为 null），眼睛就一直跟着访客的指针；要盯住一处的才写明是哪儿 */
 export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: BuiltinIntentId }> = [
   {
     id: 'evadeAvoidZone',
@@ -195,7 +190,7 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
       const tired = ctx.drives.energy < 50;
       // 刚醒的不闭眼：累了就趴着歇，睁着眼
       const nap = tired && !ctx.wakeProtected && ctx.cross !== true;
-      return { type: 'pose', pose: tired ? 'lie' : 'sit', expression: nap ? 'sleepy' : 'neutral', gaze: gazeAtPointer(ctx), durationSec: (nap ? NAP_SEC : SIT_SEC) + SEATED_OVERLAP_SEC };
+      return { type: 'pose', pose: tired ? 'lie' : 'sit', expression: nap ? 'sleepy' : 'neutral', gaze: null, durationSec: (nap ? NAP_SEC : SIT_SEC) + SEATED_OVERLAP_SEC };
     },
     holdSec: (ctx) => (ctx.drives.energy < 50 && !ctx.wakeProtected && ctx.cross !== true ? NAP_SEC : SIT_SEC),
     kind: 'rest',
@@ -292,9 +287,9 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     decide: (ctx) => {
       const reading = ctx.typing || ctx.random() < ctx.personality.studious * 0.5;
       const seated = ctx.seated != null && ctx.seated !== 'lie' ? ctx.seated : null;
-      if (!reading && seated === null) return { type: 'pose', pose: 'look', expression: 'curious', gaze: gazeAtPointer(ctx), durationSec: 3 + ctx.random() * 2 };
+      if (!reading && seated === null) return { type: 'pose', pose: 'look', expression: 'curious', gaze: null, durationSec: 3 + ctx.random() * 2 };
       // 坐着的坐着看，不为张望一眼站起来
-      return { type: 'pose', pose: reading ? 'read' : (seated ?? 'sit'), expression: reading ? 'focused' : 'curious', gaze: gazeAtPointer(ctx), durationSec: OBSERVE_SEC + SEATED_OVERLAP_SEC };
+      return { type: 'pose', pose: reading ? 'read' : (seated ?? 'sit'), expression: reading ? 'focused' : 'curious', gaze: null, durationSec: OBSERVE_SEC + SEATED_OVERLAP_SEC };
     },
     // 站着看两眼的看完就算（LifeMind STAND_ABOUT_SEC）；读书的、坐着的到有了下一个念头为止
     holdSec: () => OBSERVE_SEC,

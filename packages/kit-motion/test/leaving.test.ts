@@ -2,7 +2,7 @@ import type { LocomotionSnapshot, PageSnapshot, PetPeerInfo } from '@pawge/contr
 import { createSnapshot, entityId, platform, seededRandom } from '@pawge/testkit';
 import { describe, expect, it } from 'vitest';
 import { createMotionLocomotion, type MotionLocomotion } from '../src/index.js';
-import { runUntil, viewportFor } from './helpers.js';
+import { peer, runUntil, viewportFor } from './helpers.js';
 
 const ground = platform('ground', { x: 0, y: 800, width: 1280, height: 0 }, { semantic: 'edge', climbLeft: false, climbRight: false });
 
@@ -98,8 +98,8 @@ describe('MotionLocomotion：自己要走之前先看一眼', () => {
 
     const k = official();
     standing(k, calm, 'card', 600);
-    const peer = (t: number): PetPeerInfo => ({ slotId: 'b', stance: 'grounded', x: 400 + Math.min(t, 2.4) * 60, y: 690, anchorPlatformId: entityId('other'), bounds: { x: 0, y: 0, width: 50, height: 72 } }) as unknown as PetPeerInfo;
-    const waited = watch(k, wordy, 8, (t) => [peer(t)]);
+    const walker = (t: number): PetPeerInfo => ({ slotId: 'b', stance: 'grounded', x: 400 + Math.min(t, 2.4) * 60, y: 690, anchorPlatformId: entityId('other'), bounds: { x: 0, y: 0, width: 50, height: 72 } }) as unknown as PetPeerInfo;
+    const waited = watch(k, wordy, 8, (t) => [walker(t)]);
     expect(waited[waited.findIndex(moves)]?.t).toBeGreaterThan(2.3);
   });
 
@@ -114,6 +114,19 @@ describe('MotionLocomotion：自己要走之前先看一眼', () => {
     const looks = seen.filter((s, i) => s.stirring && !seen[i - 1]?.stirring).length;
     expect(seen.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('card') });
     expect(looks).toBeLessThanOrEqual(1);
+  });
+
+  it('和同伴挤在卡片露出来的那一小截上，卡片伸到了窗口外面：看一眼就去别处，不原地一遍遍地看', () => {
+    const edge = platform('edge', { x: 1200, y: 500, width: 450, height: 200 });
+    const wide = platform('wide', { x: 200, y: 560, width: 700, height: 180 });
+    const page = createSnapshot({ platforms: [ground, edge, wide] });
+    const l = official(2);
+    standing(l, page, 'edge', 1230);
+    const at = l.getState();
+    const mate: PetPeerInfo = { ...peer('b', at), x: at.x + 12 };
+    const seen = watch(l, page, 20, [mate]);
+    expect(seen.filter((s, i) => s.stirring && !seen[i - 1]?.stirring).length).toBeLessThanOrEqual(1);
+    expect(Math.abs((seen.at(-1)?.x ?? 0) - mate.x)).toBeGreaterThan(50);
   });
 
   it('弹出一个菜单盖住脚下这一截：不从卡片前面掉下去，看一眼，沿着卡片走开', () => {

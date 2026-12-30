@@ -159,6 +159,8 @@ export class ModularPet implements PetModule {
   #afootSec = 0;
   /** 刚被叫过来，还陪多久（秒）、路上还等多久；null 表示没有 */
   #company: { stay: number; wait: number } | null = null;
+  /** 正照访客（站长）的吩咐去哪儿 */
+  #errand = false;
   /** 还要躲在卡片后面看多久（秒）；正走过去的时候也大于 0 */
   #peekTimer = 0;
   #landTimer = 0;
@@ -523,7 +525,10 @@ export class ModularPet implements PetModule {
     const ls = this.#ls ?? this.#loco.getState();
     this.#mind.onInteraction(event, ls);
     const puppet = this.#puppet;
-    if (event.type !== 'hoverStart' && event.type !== 'hoverEnd') this.#untouched = 0;
+    if (event.type !== 'hoverStart' && event.type !== 'hoverEnd') {
+      this.#untouched = 0;
+      this.#errand = false;
+    }
     const wasSleeping = this.#abed();
     // 熟睡时轻抚与悬停不吵醒（蓝图 8.4 交互响应表），其余手势都会叫醒
     if (event.type !== 'pet' && event.type !== 'hoverStart' && event.type !== 'hoverEnd') this.#wakeBody();
@@ -601,14 +606,14 @@ export class ModularPet implements PetModule {
         if (this.#rouseToGo()) return this.#goLater(cmd);
         this.#freshen(world);
         this.#company = { stay: COME_STAY_SEC, wait: COME_WAIT_SEC };
-        return this.#comeTo(cmd, world);
+        return (this.#errand = this.#comeTo(cmd, world));
       case 'goToPlatform':
         this.#company = null;
         this.#intent = 'director';
         this.#runner.abort();
         if (this.#rouseToGo()) return this.#goLater(cmd);
         this.#freshen(world);
-        return this.#loco.navigateToPlatform(cmd.targetId);
+        return (this.#errand = this.#loco.navigateToPlatform(cmd.targetId));
       case 'castSkill': {
         // 睡着时被点名：先醒过来。不然一路闭着眼走过去（睡脸），技能的姿势之间还会躺回睡姿
         this.#rouseToGo();
@@ -1004,7 +1009,13 @@ export class ModularPet implements PetModule {
 
   #apply(decision: BrainDecision, snapshot: PageSnapshot, loco: LocomotionSnapshot, priority: 0 | 1 | 2 | 3): void {
     const world = this.#world;
-    const going = this.#setOut(decision, snapshot, loco);
+    // 访客叫它过去，路上网页换了、同伴摔晕了：先走到，不半路停下来看一眼就忘了是去干什么的。访客自己碰它的照样站住（onInteraction）
+    if (this.#errand && decision.type === 'pose' && priority === 2 && (loco.inTransit || loco.stance !== 'grounded')) {
+      this.#mind.refused?.(decision);
+      return;
+    }
+    if (decision.type !== 'pose') this.#errand = false;
+    const going = this.#setOut(decision, snapshot, loco, priority);
     // 去不了：坐着的接着坐着，不站起来愣一下又坐回去；跟大脑说一声，它好当没起过这个念头
     if (going === false) {
       if (this.#sleeping) this.#wakeBody();
@@ -1045,7 +1056,7 @@ export class ModularPet implements PetModule {
   }
 
   /** 要换地方的决定：叫运动层动身，返回去不去得成；不用动身的返回 null */
-  #setOut(decision: BrainDecision, snapshot: PageSnapshot, loco: LocomotionSnapshot): boolean | null {
+  #setOut(decision: BrainDecision, snapshot: PageSnapshot, loco: LocomotionSnapshot, priority: 0 | 1 | 2 | 3): boolean | null {
     switch (decision.type) {
       case 'navigate':
         // 大脑闲逛想去的地方：到不了就算了，不从屏幕底边走出画再落回来（那一路都站在看不见的屏幕边上）
@@ -1055,7 +1066,8 @@ export class ModularPet implements PetModule {
         const seg = anchor === null ? undefined : snapshot.platforms.find((p) => p.id === anchor)?.walkableSegments[0];
         if (!seg) return false;
         const x = seg[0] + (seg[1] - seg[0]) * decision.offsetRatio;
-        if (Math.abs(x - loco.x) < this.#config.character.heightPx * WORTH_A_WALK) return false;
+        // 随便走走的，太近就不动身；为了什么事挪过去的（头顶的字挡着招呼，往旁边让一让），再近也去
+        if (priority === 3 && Math.abs(x - loco.x) < this.#config.character.heightPx * WORTH_A_WALK) return false;
         return this.#loco.moveToPoint(x, { speed: decision.speed });
       }
       case 'peek':

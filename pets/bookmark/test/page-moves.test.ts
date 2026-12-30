@@ -86,4 +86,41 @@ describe('the page moves the pet', () => {
     }
     expect(seen).toBeGreaterThan(1);
   }, 60_000);
+
+  it('on its way to where the visitor called it when the page changes: it goes there all the same', async () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const page = new SimPage({ width: 1280, height: 800, blocks: { wide: { rect: { x: 40, y: 500, width: 1200, height: 250 } } } });
+      await withStage(seed, page, async (st) => {
+        const pet = st.pets[0] ?? expect.fail('no pet');
+        await st.run(12);
+        const goal = pet.now().x > 640 ? 120 : 1160;
+        pet.command({ type: 'goToPoint', x: goal, y: 470 });
+        await st.run(0.6);
+        expect(Math.abs(pet.now().x - goal), `seed ${String(seed)}`).toBeGreaterThan(200);
+        page.routeEpoch++;
+        await st.run(10);
+        expect(Math.abs(pet.now().x - goal), `seed ${String(seed)}`).toBeLessThan(120);
+      });
+    }
+  }, 60_000);
+
+  it('words above leave no room for its first hello: it steps aside, however short the way, and says it there', async () => {
+    let stepped = 0;
+    for (let seed = 1; seed <= 4; seed++) {
+      const page = new SimPage({ width: 1280, height: 800, blocks: { card: { rect: { x: 300, y: 500, width: 700, height: 200 } } } });
+      await withStage(seed, page, async (st) => {
+        const pet = st.pets[0] ?? expect.fail('no pet');
+        for (let i = 0; i < 60 && (pet.now().stance !== 'grounded' || pet.now().anchor !== entityId('card')); i++) await st.run(0.1);
+        await st.run(0.3);
+        const { x } = pet.now();
+        const head = pet.pet.getBubbleAnchor?.() ?? expect.fail('no head');
+        page.bareText = [{ x: 40, y: head.y - 70, width: x - 60, height: 46 }];
+        await st.run(12);
+        const line = pet.frames.find((f) => f.said !== null);
+        expect(line?.said, `seed ${String(seed)}`).toBe('line.hello.first');
+        if (Math.abs((line?.x ?? x) - x) > 20) stepped++;
+      });
+    }
+    expect(stepped).toBeGreaterThan(1);
+  }, 60_000);
 });

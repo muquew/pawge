@@ -1303,10 +1303,13 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
       let left = false;
       let floorSec = 0;
       let stirred = false;
-      l.step(1 / 60, snap, [], vp);
+      const floor = vp.visible.y + vp.visible.height;
+      // 松手时脚可以垂在底边下面，从那儿蹦上来；不许再往下掉
+      let lowest = Math.max(floor, l.step(1 / 60, snap, [], vp).y);
       const r = runUntil(l, snap, vp, (s) => {
         if (s.stirring) stirred = true;
-        if (s.y > vp.visible.y + vp.visible.height + 1) left = true;
+        if (s.y > lowest + 1) left = true;
+        lowest = Math.max(floor, Math.min(lowest, s.y));
         if (s.stance === 'grounded' && s.anchorPlatformId === ground.id) floorSec += 1 / 60;
         return s.stance === 'grounded' && s.anchorPlatformId === id(target);
       }, { maxSec });

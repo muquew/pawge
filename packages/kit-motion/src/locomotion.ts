@@ -80,6 +80,9 @@ interface Fling {
   ducks: number;
 }
 
+/** 是访客弄出去的：扔的，或者拎到窗口左右边外面松的手。自己掉出去的都从底边走 */
+const byVisitor = (f: Fling): boolean => f.thrown || f.edge !== 'bottom';
+
 interface Phys {
   x: number;
   y: number;
@@ -217,6 +220,8 @@ const BELOW_ENTRY_REACH = 2.6;
 const TOP_DROP_COST = 400;
 /** 被吸顶页头盖住（只露出脚）多久就挪出来（秒） */
 const COVERED_RETURN_SEC = 0.8;
+/** 网页重新摆过，原地换上来的那张和原来的位置、大小差在这么多以内（px），就接着爬那张、挂在那张下面 */
+const REPLACED_PX = 4;
 /** 站的台面滚到页头底下（或可见区上面）多久就挪出来（秒）：比滚动的一帧长一点，滚动来回抖一下不算 */
 const CARRIED_DROP_SEC = 0.12;
 /**
@@ -2231,23 +2236,44 @@ export class MotionLocomotion implements LocomotionAdapter {
   }
 
   /**
-   * 网页换了排序、把卡片挪进另一列，脚下那块一帧就到了老远：只看眼前的，不跟着它凭空搬过去。
-   * 原地换上了另一块就站在那块上（睡着的接着睡）；只有它自己走了、原地空了，就是脚下没了。
-   * 整页一起往下、往旁边让的照旧跟着走
+   * 网页换了排序、把卡片挪进另一列，它靠着的那块一帧就到了老远：只看眼前的，不跟着它凭空搬过去。
+   * 站着躺着的，原地还站得住（还是那块、或者换上了另一块）就站着不动，睡着的接着睡；只有那块自己走了、原地空了，就是脚下没了。
+   * 整页一起往下、往旁边让的照旧跟着走。跳到半空、爬着、挂着、躲在卡片后面的同一个理
    */
   #reshuffle(now: PageSnapshot): void {
     const s = this.#cur;
     const bed = this.#bed;
     const was = this.#page;
+    if (was === null || was.platforms === now.platforms) return;
+    if (this.#climb !== null || this.#hang !== null) {
+      this.#reshuffleWall(was, now);
+      return;
+    }
+    if (s.stance === 'airborne') {
+      this.#reshuffleAhead(was, now);
+      return;
+    }
     const on = bed ? bed.id : s.stance === 'grounded' ? s.anchor : null;
-    if (was === null || on === null || this.#den !== null || this.#peek !== null || this.#pendingPeek !== null) return;
+    if (on === null) return;
+    const den = this.#den;
+    // 站在一旁、从那张卡片侧面探头：卡片走了，没什么可躲的
+    if (!den && this.#peek !== null && this.#peek !== on) {
+      const card = findPlatform(was, this.#peek)?.rect;
+      if (card && reshuffled(was, now, this.#peek, clamp(s.x, card.x, card.x + card.width), card.y, this.#h() / 2) !== null) this.#clearPeek();
+    }
     const moved = reshuffled(was, now, on, s.x, s.y, this.#h() / 2);
     if (moved === null || (moved.to === null && !moved.alone)) return;
-    // 正演着的把戏是冲着原来那块去的：那块走了就算脚下没了，整页一起挪的接着演
-    if (moved.to !== null && !this.#put() && !this.#holding) {
-      const { id } = moved.to;
-      if (bed) this.#bed = new Bed(now, id, s.x, moved.to.rect.y);
-      else [s.anchor, this.#anchorRect] = [id, spanOf(now, moved.to)];
+    const { to } = moved;
+    // 正演着的把戏是冲着原来那块去的：那块走了就算脚下没了，整页一起挪的接着演。躲在后面的：换上来的那张也得挡得住、探得出头
+    const hides = den !== null && to !== null && to.id !== on && now.occluders.some((o) => o.id === to.id) && headFits(now, to.id, this.#peekBody(), s.x);
+    if (to !== null && (to.id === on || hides || (!den && !this.#put() && !this.#holding))) {
+      const { id } = to;
+      if (den && hides) {
+        this.#den = { ...den, id };
+        if (this.#peek === on) this.#peek = id;
+      }
+      if (bed) this.#bed = new Bed(now, id, s.x, to.rect.y);
+      else [s.anchor, this.#anchorRect] = [id, spanOf(now, to)];
       if (this.#crowd?.id === on) this.#crowd = { ...this.#crowd, id };
       if (this.#placedOn === on) this.#placedOn = id;
       return;
@@ -2257,8 +2283,57 @@ export class MotionLocomotion implements LocomotionAdapter {
       [bed.id, bed.gone] = [null, true];
       return;
     }
+    this.#quitDen();
     this.#footless = 0;
     this.#loseGround();
+  }
+
+  /** 正爬着、挂着的那张卡片重新摆过了：原地换上了一样大的就接着爬那张；它自己走了、抓着的那条侧边挪开了，就抓空了掉下去 */
+  #reshuffleWall(was: PageSnapshot, now: PageSnapshot): void {
+    const held = this.#hang ?? (this.#climb?.wall ? null : this.#climb);
+    const on = this.#hang?.id ?? this.#climb?.toId;
+    const from = held && on !== undefined ? findPlatform(was, on)?.rect : undefined;
+    if (!held || on === undefined || !from) return;
+    const side = held.side < 0 ? from.x : from.x + from.width;
+    const moved = reshuffled(was, now, on, side, null, this.#h() / 2);
+    if (moved === null) return;
+    const near = (a: number, b: number): boolean => Math.abs(a - b) <= REPLACED_PX;
+    const twin = now.platforms.find(({ id, rect: r }) => id !== on && near(r.x, from.x) && near(r.y, from.y) && near(r.width, from.width) && near(r.height, from.height));
+    if (twin) {
+      if (this.#hang) this.#hang = { ...this.#hang, id: twin.id };
+      if (this.#climb) this.#climb = { ...this.#climb, toId: twin.id };
+      return;
+    }
+    if (!moved.alone) return;
+    this.#hang = null;
+    this.#climb = null;
+    this.#loseGround();
+  }
+
+  /** 跳到半空，要落的那块重新摆过了：落点上换了一块就落在那块上；自己走了，就当落点没了，下面有什么接什么，不跟着它凭空挪过去 */
+  #reshuffleAhead(was: PageSnapshot, now: PageSnapshot): void {
+    const s = this.#cur;
+    const leap = this.#den?.leap;
+    const flight = this.#flight;
+    const on = leap ? leap.to ?? this.#den?.id : flight?.targetId;
+    const from = on === undefined || on === null ? null : findPlatform(was, on)?.rect ?? null;
+    if (on === undefined || on === null || from === null) return;
+    const g = this.#p.gravityPx * this.#scale * (flight?.gravityScale ?? 1);
+    const sec = (Math.sqrt(Math.max(0, s.vy * s.vy + 2 * g * (from.y - s.y))) - s.vy) / g;
+    const restDx = leap ? leap.dx : flight?.restDx;
+    const landX = restDx === undefined ? s.x + s.vx * sec : from.x + restDx;
+    const moved = reshuffled(was, now, on, clamp(landX, from.x, from.x + from.width), from.y, this.#h() / 2);
+    if (moved === null || moved.to?.id === on || (moved.to === null && !moved.alone)) return;
+    if (flight && !leap && !flight.tour && moved.to !== null) {
+      flight.targetId = moved.to.id;
+      flight.targetTop = moved.to.rect.y;
+      return;
+    }
+    if (leap) {
+      this.#den = null;
+      this.#clearPeek();
+      this.#flight = { targetId: null, thrown: false };
+    } else if (flight) this.#flight = { ...flight, targetId: null, onlyTarget: false, tour: undefined };
   }
 
   /**
@@ -2506,10 +2581,11 @@ export class MotionLocomotion implements LocomotionAdapter {
     }
     if (this.#checkLanding) {
       this.#checkLanding = false;
-      // 手指离窗口底边很近时松手，脚已经在底边下面了：从底边算起，不然它一直掉出画、什么也接不住
-      if (this.#dropped && this.#floorIsTransit()) s.y = Math.min(s.y, vp.visible.y + vp.visible.height - 1);
+      const floor = vp.visible.y + vp.visible.height;
       // 对着的是一行字、顶上露不出头，照原样落下去、身边别处也都没有好地方：还是上对着的那儿，不从它前面掉到更下面去
-      if (s.stance === 'airborne' && this.#flight?.thrown === true && !this.#hopOntoAimed(snap) && !this.#safeLanding(snap, vp) && !this.#hopOntoAimed(snap, true)) this.#hopBeside(snap, vp);
+      if (s.stance === 'airborne' && this.#flight?.thrown === true && !this.#hopOntoAimed(snap) && !this.#safeLanding(snap, vp) && !this.#hopOntoAimed(snap, true) && !this.#hopBeside(snap, vp) && this.#dropped && this.#floorIsTransit() && s.y >= floor)
+        // 手指离窗口底边很近时松手，脚已经在底边下面了：从那儿蹦回底边上，不然它一直掉出画、什么也接不住
+        s.vy = Math.min(s.vy, -Math.sqrt(2 * this.#p.gravityPx * this.#scale * (s.y - floor + 2)));
     }
     if (this.#pendingHop && this.#composure !== 'rooted' && !this.#den) {
       if (s.stance === 'grounded') {
@@ -4512,10 +4588,10 @@ export class MotionLocomotion implements LocomotionAdapter {
     // 窗口这会儿变大了（转了屏、收起了地址栏）：跟着挪到新的窗口外面，不停在画面里
     this.#park(this.#cur.x, vp.visible);
     if (fling.t < fling.away || this.#scrolling() || this.#awaitLanding(vp.visible)) return;
-    fling.entry = this.#flingBack(fling.edge, fling.thrown, snap, vp);
+    fling.entry = this.#flingBack(fling.edge, byVisitor(fling), snap, vp);
     // 出去的那条边、底边都没有跳得到的地方：照平常从画外回来那样找。访客扔出去的绝不能弄丢（#dropped）
     if (fling.entry === null) {
-      this.#dropped = fling.thrown;
+      this.#dropped = byVisitor(fling);
       this.#fling = null;
       return;
     }
@@ -4581,7 +4657,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     this.#launch(sol.vx, sol.vy, to.id, false);
     if (entry.raw === true) {
       if (this.#flight) this.#flight = { ...this.#flight, raw: true, onlyTarget: true };
-      this.#dropped = fling.thrown; // 是访客扔的：满屏都是字时就留在这儿，不又自己跳出画去
+      this.#dropped = byVisitor(fling); // 是访客扔的：满屏都是字时就留在这儿，不又自己跳出画去
       // 站稳了、气也撒了，再看一眼挪开。访客点名要它去别处的，放行的是那一处
       if (this.#nav === null) this.#crowd = { id: to.id, left: PUT_BESIDE_SEC[0] + this.#random() * PUT_BESIDE_SEC[1] };
     }
@@ -4745,7 +4821,7 @@ export class MotionLocomotion implements LocomotionAdapter {
     const vis = this.#vis;
     if (!hand || !vis || Math.hypot(s.vx, s.vy) > DROP_THROWN_SPEED * this.#scale) return false;
     const tol = this.#hw() * 0.5;
-    const lowest = Math.max(s.y - 0.001, Math.min(s.y + h * AIM_FEET, vis.y + vis.height - VISIBLE_FEET_PX));
+    const lowest = Math.max(Math.min(s.y, vis.y + vis.height - 1) - 0.001, Math.min(s.y + h * AIM_FEET, vis.y + vis.height - VISIBLE_FEET_PX));
     const near = (this.#page?.platforms ?? []).filter((p) => p.semantic !== 'edge' && p.rect.y <= lowest && p.rect.y >= hand.y - Math.max(h * AIM_BELOW, AIM_BELOW_PX) && standable(p) && segmentAt(p, s.x, tol) >= 0);
     const own = near.find((p) => p.id === this.#lifted?.id && p.rect.y < s.y && p.rect.y >= hand.y - h * AIM_SLIP);
     // 怎么都行，也不为此蹿到窗口顶上去：贴着顶边的页头自己的上沿，站上去头都在窗口外面
@@ -4764,12 +4840,17 @@ export class MotionLocomotion implements LocomotionAdapter {
 
   /**
    * 对着的那儿站上去脸会藏在页头后面，身边又没有宽敞的地方：跳到近旁看得见脸的一样东西上，压着字也先站着，
-   * 不从访客手里一路掉出窗口
+   * 不从访客手里一路掉出窗口。明明放在一块面板上、那块自己却没有能站的上沿，底下又什么都没有的，远一些的也去
    */
   #hopBeside(snap: PageSnapshot, vp: PetWorld['viewport']): boolean {
     const s = this.#cur;
     const h = this.#h();
     const vis = vp.visible;
+    const hand = this.#hand;
+    const below = surfaceBelow(this.#page, s.x, s.y);
+    const onPanel = hand !== null && (this.#page?.platforms ?? []).some((p) => isBox(p) && s.x >= p.rect.x && s.x <= p.rect.x + p.rect.width && hand.y >= p.rect.y && hand.y <= p.rect.y + p.rect.height);
+    const empty = onPanel && (below === null || below.semantic === 'edge' || below.rect.y > vis.y + vis.height - VISIBLE_FEET_PX) && Math.hypot(s.vx, s.vy) <= DROP_THROWN_SPEED * this.#scale;
+    const [reach, rise] = empty ? [h * LEAP_MAX_DX, h * LEAP_MAX_RISE] : [h * DROP_REDIRECT_REACH, h * DROP_REDIRECT_RISE];
     const rim = Math.max(this.#hw(), this.#edgeInset());
     let best: { readonly p: Platform; readonly x: number; readonly cost: number } | null = null;
     for (const p of this.#page?.platforms ?? []) {
@@ -4778,7 +4859,7 @@ export class MotionLocomotion implements LocomotionAdapter {
       const inset = Math.min(this.#hw(), (seg[1] - seg[0]) / 2);
       const x = clamp(s.x, Math.max(seg[0] + inset, vis.x + rim), Math.min(seg[1] - inset, vis.x + vis.width - rim));
       const cost = Math.abs(x - s.x) + Math.abs(p.rect.y - s.y);
-      if (x < seg[0] || x > seg[1] || Math.abs(x - s.x) > h * DROP_REDIRECT_REACH || Math.abs(p.rect.y - s.y) > h * DROP_REDIRECT_RISE || (best && best.cost <= cost) || !this.#canPut(snap, p, x)) continue;
+      if (x < seg[0] || x > seg[1] || Math.abs(x - s.x) > reach || Math.abs(p.rect.y - s.y) > rise || (best && best.cost <= cost) || !this.#canPut(snap, p, x)) continue;
       best = { p, x, cost };
     }
     return best !== null && this.#putOn(snap, best.p, best.x);

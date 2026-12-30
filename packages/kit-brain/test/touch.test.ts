@@ -423,6 +423,128 @@ describe('LifeMind：哄它', () => {
   });
 });
 
+describe('LifeMind：晕着、出着窗口的时候哄它', () => {
+  const COZY = { gestures: TIDY, coolingFace: 'x-glum' };
+  const stroke = (m: LifeMind, sec: number, loco: LocomotionSnapshot = LOCO): Out[] => {
+    const outs: Out[] = [];
+    for (let i = 0; i < sec / DT; i++) {
+      if (i % 2 === 0) touch(m, { type: 'pet', intensity: 1, x: 300, y: 760 }, loco);
+      outs.push(...run(m, DT, loco));
+    }
+    return outs;
+  };
+  const faces = (outs: Out[]): string[] => outs.map((r) => r.expression).filter((e, i, all) => e !== all[i - 1]);
+  const flung = (seed: number, vx: number): LifeMind => {
+    const m = met(seed, COZY);
+    run(m, 1);
+    touch(m, { type: 'grabStart', x: 300, y: 760 });
+    run(m, 0.6, { ...LOCO, stance: 'dragged' });
+    touch(m, { type: 'throwRelease', x: 300, y: 600, vx, vy: 0 });
+    return m;
+  };
+
+  it('摔晕了去摸它：该晕多久还晕多久，晕完了松下脸来，再陶醉；不摸多久晕多久', () => {
+    const m = flung(1, 1600);
+    run(m, 0.6, AIR);
+    run(m, 0.6);
+    const outs = stroke(m, 9);
+    const over = outs.findLastIndex((r) => r.expression === 'dizzy') * DT;
+    expect(over).toBeLessThan(3.5);
+    expect(faces(outs)).toEqual(['dizzy', 'x-glum', 'love']);
+  });
+
+  it('刚叫醒、懒腰还没伸完就摸它：伸完接着陶醉', () => {
+    const m = met(1, COZY);
+    m.sleep();
+    run(m, 5);
+    tap(m);
+    run(m, 0.3);
+    const outs = stroke(m, 6);
+    expect(does(outs)).toContain('petted');
+  });
+
+  it('晕着的时候戳了它几下，后来哄好了：不过后又冒出来嫌人戳它', () => {
+    const m = flung(2, 1600);
+    run(m, 0.6, AIR);
+    run(m, 0.6);
+    for (let i = 0; i < 3; i++) {
+      tap(m);
+      run(m, 0.3);
+    }
+    const outs = [...stroke(m, 6), ...run(m, 12)];
+    expect(does(outs)).not.toContain('pokedAnnoyed');
+    expect(says(outs)).not.toContain('line.poked.annoyed');
+  });
+
+  it('生着气让人放到窗口外面：探头、跳回来都还板着脸，不先好奇一下、站稳了又板起来', () => {
+    const m = met(3, COZY);
+    run(m, 0.5);
+    for (let i = 0; i < 5; i++) {
+      tap(m);
+      run(m, 0.42);
+    }
+    touch(m, { type: 'grabStart', x: 300, y: 760 });
+    run(m, 2, { ...LOCO, stance: 'dragged' });
+    touch(m, { type: 'throwRelease', x: 300, y: 600, vx: 0, vy: 0 });
+    run(m, 0.2, { ...AIR, flung: 'flying' });
+    run(m, 1.5, { ...AIR, x: 1400, flung: 'out', offscreenDurationSec: 1 });
+    const outs = [...run(m, 1.5, { ...AIR, x: 1270, flung: 'peeking', offscreenDurationSec: 1 }), ...run(m, 0.4, { ...AIR, flung: 'back' }), ...run(m, 3)];
+    expect(new Set(outs.map((r) => r.expression))).toEqual(new Set(['annoyed']));
+  });
+
+  it('甩出去了，探着头就让人哄好了：松着脸回来，不一路瞪着、落了地忽然笑', () => {
+    const m = flung(4, 1600);
+    run(m, 0.2, { ...AIR, flung: 'flying' });
+    run(m, 5, { ...AIR, x: 1700, flung: 'out', offscreenDurationSec: 1 });
+    const peek = { ...AIR, x: 1270, flung: 'peeking', offscreenDurationSec: 1 } as const;
+    const outs = [...run(m, 0.4, peek), ...stroke(m, 5, peek), ...run(m, 0.4, { ...AIR, flung: 'back' }), ...run(m, 3)];
+    const seen = faces(outs);
+    expect(seen[0]).toBe('annoyed');
+    expect(seen[1], seen.join()).toBe('x-glum');
+    expect(seen.lastIndexOf('annoyed'), seen.join()).toBe(0);
+  });
+
+  it('哄得松了脸，再轻轻拎起来：手里也还是松着的脸，不又瞪人', () => {
+    const m = met(5, COZY);
+    run(m, 0.5);
+    for (let i = 0; i < 6; i++) {
+      tap(m);
+      run(m, 0.42);
+    }
+    expect(stroke(m, 1.4).at(-1)?.expression).toBe('x-glum');
+    touch(m, { type: 'grabStart', x: 300, y: 760 });
+    expect(faces(run(m, 3, { ...LOCO, stance: 'dragged' }))).toEqual(['surprised', 'x-glum']);
+  });
+
+  it('刚摸过就连着戳恼它：不因为手还热着，过一会儿自己就软下来', () => {
+    const m = met(6, { ...COZY, personality: { shy: 0.9 } });
+    run(m, 0.5);
+    stroke(m, 0.4);
+    for (let i = 0; i < 4; i++) {
+      tap(m);
+      run(m, 0.3);
+    }
+    const outs = run(m, 4);
+    expect(does(outs)).not.toContain('softened');
+    expect(new Set(outs.map((r) => r.expression))).toEqual(new Set(['shy']));
+  });
+
+  it('气刚消、还闷着，让人好好放下：收拾自己也是闷着的脸，不笑一下又闷回去', () => {
+    const m = flung(7, 1600);
+    run(m, 0.6, AIR);
+    let glum = false;
+    for (let i = 0; i < 1200 && !glum; i++) glum = run(m, DT)[0]?.expression === 'x-glum';
+    expect(glum).toBe(true);
+    touch(m, { type: 'grabStart', x: 300, y: 760 });
+    run(m, 1.4, { ...LOCO, stance: 'dragged' });
+    touch(m, { type: 'throwRelease', x: 300, y: 600, vx: 0, vy: 0 });
+    const outs = run(m, 4);
+    expect(does(outs)).toContain('putDown');
+    expect(outs.find((r) => r.decision?.type === 'pose' && r.decision.pose === TIDY.tidy.pose)?.decision).toMatchObject({ expression: 'x-glum' });
+    expect(outs.map((r) => r.expression)).not.toContain('happy');
+  });
+});
+
 describe('LifeMind：摸它', () => {
   it('坐着、看着书的不站起来：只换一张脸，手离开接着坐', () => {
     for (let seed = 1; seed <= 6; seed++) {

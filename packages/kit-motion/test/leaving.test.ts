@@ -567,6 +567,45 @@ describe('MotionLocomotion：放下、甩出去，去的是人眼里它该去的
     }
   });
 
+  it('窗口边上能去的那张，顶上紧挨着一行字：还是从松手的那一边探头跳上去，不从老远的底边冒出来', () => {
+    for (const [x, left] of [[1470, 1100], [-30, 40]] as const) {
+      const snap = page(platform('near', { x: left, y: 500, width: 300, height: 200 }), platform('words', { x: left, y: 455, width: 300, height: 40 }, { semantic: 'heading', perch: 'never' }));
+      const l = clipped();
+      hold(l, snap, x, 400);
+      l.releaseDrag(0, 0);
+      const seen = watch(l, snap, 6);
+      const peeks = seen.filter((s) => s.flung === 'peeking');
+      expect(peeks.length, String(x)).toBeGreaterThan(30);
+      expect(Math.abs((peeks.at(-1)?.x ?? 0) - (x < 0 ? 0 : 1440)), String(x)).toBeLessThan(60);
+      expect(lands(seen.slice(seen.findIndex((s) => s.flung === 'back')))).toMatchObject({ anchorPlatformId: entityId('near') });
+    }
+  });
+
+  it('脚垂在窗口底边下面时松手：从那儿蹦上来，不一帧弹上来半个身子', () => {
+    const snap = page(platform('card', { x: 100, y: 300, width: 400, height: 200 }));
+    for (const l of [clipped(), official()]) {
+      let { y } = hold(l, snap, 900, 898);
+      expect(y).toBeGreaterThan(910);
+      l.releaseDrag(0, 0);
+      const seen = watch(l, snap, 1);
+      for (const s of seen) {
+        expect(Math.abs(s.y - y)).toBeLessThan(12);
+        y = s.y;
+      }
+      expect(seen.at(-1)).toMatchObject({ stance: 'grounded', anchorPlatformId: entityId('floor'), y: 900 });
+    }
+  });
+
+  it('放在一块自己没有能站的上沿的面板上，底下空着：跳到旁边远一些的卡片上，不穿过面板掉出窗口', () => {
+    const snap = page(platform('panel', { x: 44, y: 130, width: 210, height: 160 }, { walkableSegments: [] }), platform('card', { x: 520, y: 230, width: 300, height: 200 }));
+    const l = clipped();
+    hold(l, snap, 150, 200);
+    l.releaseDrag(0, 0);
+    const seen = watch(l, snap, 3);
+    expect(seen.filter((s) => s.flung)).toEqual([]);
+    expect(lands(seen)).toMatchObject({ anchorPlatformId: entityId('card') });
+  });
+
   it('从窗口底边探头：头上别着东西的多露一截，露得出整张脸，不只露个回形针', () => {
     const snap = page(shown);
     const feet = (l: MotionLocomotion): number => {

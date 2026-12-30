@@ -448,7 +448,7 @@ export class ModularPet implements PetModule {
     if (this.#pose) {
       // 正要睡下时出了画面：大脑停着表等它回来，闭着眼的这一下也停着，不等真睡着就睁开了眼
       // 坐着、读着被摸：大脑停着表，身子也停着，不摸着摸着就到点站了起来。背过身去的不停，不拿背对着人让人摸
-      const enjoying = this.#stroked > 0 && this.#pose.hold !== true && this.#pose.pose !== 'idle' && this.#pose.pose !== 'turnAway';
+      const enjoying = this.#stroked > 0 && this.#pose.hold !== true && this.#pose.pose !== 'idle' && this.#pose.pose !== 'dizzy' && this.#pose.asked !== 'turnAway';
       // 正转过身来：转好了才开始摆
       const turning = this.#pose.turning !== undefined && this.#pose.turning > 0 && (ls.inTransit || this.#afoot(ls));
       this.#pose.turning = turning ? (this.#pose.turning ?? 0) - dt : 0;
@@ -545,6 +545,7 @@ export class ModularPet implements PetModule {
     }
     switch (event.type) {
       case 'tap':
+        this.#stroked = 0; // 戳它的手不是在摸它：耸肩、背过身去都照平常的快慢
         this.#prod(world);
         break;
       case 'doubleTap':

@@ -26,35 +26,44 @@ function scrolled(was: PageSnapshot, now: PageSnapshot, parent: EntityId | null)
 
 /** 网页重新摆过以后，站在 (x, y) 的脚下是什么 */
 export interface Reshuffled {
-  /** 原地换上了另一块站得住的 */
+  /** 原地还站得住：脚下还是原来那块（往旁边挪了、变窄了，没挪出脚底下），或者换上了另一块 */
   readonly to: Platform | null;
-  /** 只有它自己去了别处：别的都没跟着挪同样远（横着去了另一列），或者和别的换了上下次序 */
+  /** 只有它自己去了别处：横着去了另一列，或者和别的换了上下次序。动了的大半都跟它挪得一样，就是整页一起挪，不算 */
   readonly alone: boolean;
 }
 
 /**
- * 网页把东西重新摆了一遍（换了排序、卡片拖进另一列、最上面插进一条），`on` 这块一帧就到了老远（`far` 以上）。
- * 没重新摆的、是页面在滚、窗口改了大小的，返回 null
+ * 网页把东西重新摆了一遍（换了排序、卡片拖进另一列、最上面插进一条、边栏一下打开），`on` 这块一帧就到了老远：
+ * 它顶上的身子跟着去要挪 `far` 以上。没重新摆的、是页面在滚、窗口改了大小的，返回 null。
+ * y 给 null：不是站在它上面的（正爬着它的侧边），只问它是不是自己走了
  */
-export function reshuffled(was: PageSnapshot, now: PageSnapshot, on: EntityId, x: number, y: number, far: number): Reshuffled | null {
+export function reshuffled(was: PageSnapshot, now: PageSnapshot, on: EntityId, x: number, y: number | null, far: number): Reshuffled | null {
   if (was.platforms === now.platforms) return null;
   const from = findPlatform(was, on);
   const at = findPlatform(now, on) ?? now.ledges?.find((p) => p.id === on);
   if (!from || !at || at.semantic === 'edge' || at.isFixed) return null;
-  const dy = at.rect.y - from.rect.y;
-  if (Math.abs(carryX(x, spanOf(was, from), at, now, 0) - x) + Math.abs(dy) < far) return null;
-  if (was.viewport.width !== now.viewport.width || was.viewport.height !== now.viewport.height || scrolled(was, now, at.scrollParentId)) return null;
-  const here = (p: Platform): boolean => p.id !== on && p.semantic !== 'edge' && standable(p) && Math.abs(p.rect.y - y) <= SAME_TOP_PX && segmentAt(p, x, 1) >= 0;
-  const to = now.platforms.find(here) ?? now.ledges?.find(here) ?? null;
   const dx = at.rect.x - from.rect.x;
-  let [others, together, passed] = [0, 0, false];
+  const dy = at.rect.y - from.rect.y;
+  const carried = Math.abs(carryX(x, spanOf(was, from), at, now, 0) - x);
+  if (carried + Math.abs(dy) < far) return null;
+  if (was.viewport.width !== now.viewport.width || was.viewport.height !== now.viewport.height || scrolled(was, now, at.scrollParentId)) return null;
+  const under = (p: Platform): boolean => y !== null && standable(p) && Math.abs(p.rect.y - y) <= SAME_TOP_PX && segmentAt(p, x, 1) >= 0;
+  if (under(at)) return { to: at, alone: false };
+  // 它自己里头的东西不算换上来的：整张卡片往上让了一截，不留在原处、半截插在卡片里
+  const here = (p: Platform): boolean => p.id !== on && p.semantic !== 'edge' && !within(p.rect, at.rect) && under(p);
+  const to = now.platforms.find(here) ?? now.ledges?.find(here) ?? null;
+  let [others, movers, together, passed] = [0, 0, 0, false];
   for (const p of now.platforms) {
     if (p.id === on || p.semantic === 'edge' || p.isFixed) continue;
     const q = findPlatform(was, p.id)?.rect;
     if (!q || within(q, from.rect) || within(from.rect, q)) continue;
     others++;
+    // 一动没动的（页头上的按钮、钉在原处的图标）不算跟它不一样
+    if (Math.abs(p.rect.x - q.x) + Math.abs(p.rect.y - q.y) > TOGETHER_PX) movers++;
     if (Math.abs(p.rect.x - q.x - dx) <= TOGETHER_PX && Math.abs(p.rect.y - q.y - dy) <= TOGETHER_PX) together++;
     passed ||= over(q, from.rect) && over(p.rect, at.rect) && (q.y - from.rect.y) * (p.rect.y - at.rect.y) < 0;
   }
-  return { to, alone: passed || (Math.abs(dx) >= far * 2 && together * 2 < others) };
+  // 两头都挪了老远才是去了别处；只有一头动，是被挤窄了。一张别的都没有，说不准
+  const gone = carried >= far * 2 && Math.min(Math.abs(dx), Math.abs(dx + at.rect.width - from.rect.width)) >= far * 2;
+  return { to, alone: others > 0 && together * 2 <= movers && (passed || gone) };
 }

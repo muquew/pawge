@@ -836,6 +836,7 @@ export class LifeMind implements MindAdapter {
     this.#waryUntil = Math.max(this.#waryUntil, this.#t + WARY_TAP_SEC);
     // 摸着摸着又戳一下：软下来的心不算了，要从头哄起
     this.#soothed = false;
+    this.#petting = 0;
     this.#strokedAt = this.#t;
     if (this.#t - this.#crossAt < SULK_WITHIN_SEC) {
       this.#crossAt = this.#t;
@@ -983,7 +984,7 @@ export class LifeMind implements MindAdapter {
     settleAffinity(this.#drives, this.#ledger, this.#nowMs);
     decayStimuli(this.#stimuli, dt);
     // 访客点名要看，它也演了：算是和好了
-    if (this.#performing === true && this.#cross && this.#current?.decision.type !== 'castSkill') this.#stimuli.annoyance = Math.min(this.#stimuli.annoyance, COOLED);
+    if (this.#performing === true && (this.#cross || this.#cooling) && this.#current?.decision.type !== 'castSkill') this.#stimuli.annoyance = Math.min(this.#stimuli.annoyance, COOLED);
     const wasCross = this.#cross;
     this.#cross = this.#stimuli.annoyance > (this.#cross ? CROSS_OUT : CROSS_IN);
     this.#cooling = (this.#cooling || wasCross) && !this.#cross && this.#stimuli.annoyance > COOLED;
@@ -1230,7 +1231,7 @@ export class LifeMind implements MindAdapter {
     }
     // 脚下没了、松手时底下什么也没有，从底边掉了出去：探头张望，跳上来先四下看看这是哪儿，不接着刚才的事做
     if (how === 'fell') {
-      this.#react(flung === 'out' ? 'surprised' : 'curious', 0.3);
+      this.#react(flung === 'out' ? 'surprised' : this.#cross ? this.#soreFace() : this.#cooling ? this.#coolingFace : 'curious', 0.3);
       this.#current = null;
       this.#seat = null;
       if (flung !== null || this.#settledSec < STEADY_SEC) return;
@@ -1241,13 +1242,15 @@ export class LifeMind implements MindAdapter {
     }
     // 飞出窗口去了：晕是在外面晕完的。探头、跳回来都板着脸，不等利利落落站稳了才想起来晕
     if (how === 'back') {
-      this.#react(cross, 0.3);
+      // 探着头就让人哄好了的，松着脸回来
+      const mood = this.#cross ? this.#soreFace() : this.#coolingFace;
+      this.#react(mood, 0.3);
       if (flung !== null || this.#settledSec < STEADY_SEC) return;
       this.#landing = null;
       this.#reaction = null;
       const at = snap.signals.pointer.insideViewport ? { x: snap.signals.pointer.x, y: snap.signals.pointer.y } : null;
-      if (this.#tidy) this.#pending.unshift({ id: 'tidy', decision: { type: 'pose', pose: this.#tidy.pose, expression: cross, gaze: null, durationSec: this.#tidy.sec }, next: true });
-      this.#pending.unshift({ id: 'glare', decision: { type: 'pose', pose: 'look', expression: cross, gaze: at, durationSec: GLARE_SEC }, next: true });
+      if (this.#tidy) this.#pending.unshift({ id: 'tidy', decision: { type: 'pose', pose: this.#tidy.pose, expression: mood, gaze: null, durationSec: this.#tidy.sec }, next: true });
+      this.#pending.unshift({ id: 'glare', decision: { type: 'pose', pose: 'look', expression: mood, gaze: at, durationSec: GLARE_SEC }, next: true });
       return;
     }
     // 落下的地方不能久站（头顶着标题）：先原地晕一阵，再板着脸往旁边挪，不一路瞪着眼、也不一路晕着走
@@ -1277,7 +1280,7 @@ export class LifeMind implements MindAdapter {
     } else if (this.#carried) {
       // 好好放下的：收拾收拾自己；没什么可收拾的看看是谁、这是哪儿
       const at = snap.signals.pointer.insideViewport ? { x: snap.signals.pointer.x, y: snap.signals.pointer.y } : null;
-      this.#push({ id: 'putDown', decision: tidy ? { type: 'pose', pose: tidy.pose, expression: 'happy', gaze: null, durationSec: tidy.sec } : { type: 'pose', pose: 'look', expression: 'curious', gaze: at, durationSec: 1.4 } });
+      this.#push({ id: 'putDown', decision: tidy ? { type: 'pose', pose: tidy.pose, expression: this.#sour() ? this.#coolingFace : 'happy', gaze: null, durationSec: tidy.sec } : { type: 'pose', pose: 'look', expression: 'curious', gaze: at, durationSec: 1.4 } });
     }
     this.#dozy = false;
   }
@@ -1286,12 +1289,14 @@ export class LifeMind implements MindAdapter {
   #soothe(snap: PageSnapshot): void {
     if (!this.#cross) {
       this.#soothed = false;
+      // 哄好了，刚才记在账上的（晕着的时候戳它的那几下）也一笔勾销，不过后又冒出来嫌人戳它
+      if (this.#petting > 0) this.#pending = this.#pending.filter((p) => p.id !== 'sulk' && p.id !== 'pokedAnnoyed');
       return;
     }
-    if (this.#soothed || this.#petting <= 0 || this.#t - this.#strokedAt <= SOFTEN_SEC || this.#recovering()) return;
+    if (this.#soothed || this.#petting <= 0 || this.#t - this.#strokedAt <= SOFTEN_SEC) return;
     this.#soothed = true;
     const cur = this.#current;
-    this.#pending = this.#pending.filter((p) => p.id !== 'sulk');
+    this.#pending = this.#pending.filter((p) => p.id !== 'sulk' && p.id !== 'pokedAnnoyed');
     if (cur?.decision.type !== 'pose' || cur.decision.pose !== 'turnAway' || !REACTION_IDS.has(cur.id)) return;
     const { pointer } = snap.signals;
     this.#push({ id: 'softened', decision: { type: 'pose', pose: 'look', expression: this.#coolingFace, gaze: pointer.insideViewport ? { x: pointer.x, y: pointer.y } : null, durationSec: SOFTENED_SEC } });
@@ -1314,7 +1319,13 @@ export class LifeMind implements MindAdapter {
     if ((!this.#cooling && !this.#glow) || this.#asleep || isNap(cur)) return false;
     if (cur === null || (!REACTION_IDS.has(cur.id) && !SOCIAL_IDS.has(cur.id))) return true;
     // 气已经让人摸消了，手上这一下（瞪着人、气呼呼地收拾）自己还带着生气的脸：脸跟着松下来，不又板起来一回
-    return cur.decision.type === 'pose' && cur.decision.expression === this.#crossFace();
+    // 还闷着的也不为手上这一下笑出来，笑完又闷回去
+    return cur.decision.type === 'pose' && (cur.decision.expression === this.#crossFace() || (this.#cooling && cur.decision.expression === 'happy'));
+  }
+
+  /** 还气着的脸：让人哄过的已经松下来了 */
+  #soreFace(): string {
+    return this.#soothed ? this.#coolingFace : this.#crossFace();
   }
 
   /** 生气的脸；怕生的不恼，是害羞 */
@@ -1532,7 +1543,11 @@ export class LifeMind implements MindAdapter {
     }
 
     // 正被摸着：别的都先放一放
-    if (this.#petting > 0) return null;
+    if (this.#petting > 0) {
+      // 正晕着、懒腰伸到一半的照样到点就好，不摸多久晕多久
+      if (this.#current !== null && BODY_IDS.has(this.#current.id)) this.#current.t += dt;
+      return null;
+    }
 
     const now = this.#instant(ctx);
     if (now) return { decision: now };
@@ -2038,11 +2053,11 @@ export class LifeMind implements MindAdapter {
     const d = this.#drives;
     const s = this.#stimuli;
     // 脚不沾地：悬着一颗心，不若无其事
-    if (this.#held) return this.#t - Math.max(this.#grabbedAt, this.#shakenAt) < HELD_STARTLED_SEC ? 'surprised' : this.#cross ? this.#crossFace() : 'curious';
+    if (this.#held) return this.#t - Math.max(this.#grabbedAt, this.#shakenAt) < HELD_STARTLED_SEC ? 'surprised' : this.#cross ? this.#soreFace() : this.#cooling ? this.#coolingFace : 'curious';
     if (this.#dizzy > 0) return 'dizzy';
     if (this.#reaction) return this.#reaction.expr;
     if (this.#asleep) return 'sleepy';
-    if (this.#cross) return this.#soothed ? this.#coolingFace : this.#crossFace();
+    if (this.#cross) return this.#soreFace();
     // 气刚过去、还闷着：心里再暖也先闷一会儿，不板着脸一下子笑出来、笑完又闷回去
     if (this.#cooling) return this.#coolingFace;
     // 吃惊、陶醉是一下子的事（见 #react），过后留在脸上的是好奇、是高兴：不然一直张着嘴、闭着眼站在那儿

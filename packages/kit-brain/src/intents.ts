@@ -23,6 +23,10 @@ export interface IntentContext {
   /** 访客正开着它的菜单、正替它挑地方：只在歇着的几样（kind: 'rest'）里挑，别的念头先不起 */
   readonly choosing?: boolean | undefined;
   readonly wakeProtected: boolean;
+  /** 还在气头上（见 IntentDefinition.whenCross） */
+  readonly cross?: boolean | undefined;
+  /** 正坐着、读着、趴着：是哪个姿势。歇着的念头接着这个姿势来，不为张望一眼就站起来又坐下 */
+  readonly seated?: string | null | undefined;
   readonly explore: ExploreMemory;
   readonly random: () => number;
   /** 宠物身体框（脚底中心原点） */
@@ -50,6 +54,13 @@ export interface IntentDefinition {
    * 打断当前的普通活动。用于对访客举动的即时反应（读完一节、指针停在旁边、切到新页面），score 与 decide 必须很便宜
    */
   readonly instant?: boolean | undefined;
+  /**
+   * 正在气头上（刚被用力扔过、被连点惹恼）时也做：躲到卡片后面、变成背景色这类。缺省不做：
+   * 刚摔完就笑着耍把戏、去找同伴，看着像前一刻的事没发生过
+   */
+  readonly whenCross?: boolean | undefined;
+  /** 起了头就一直做到气消为止（缩成一团、背着身），不到点重来：holdSec 不看，姿势的 durationSec 给长一点 */
+  readonly untilCalm?: boolean | undefined;
   /**
    * 这是哪一类活动（见 LifeMindConfig.balance）：大脑按最近一段时间里歇着、走动、表演、社交各占多少来调它的分，
    * 某一类做多了就少做。不填的意图（例如躲开留白区）不参与平衡
@@ -144,6 +155,17 @@ function gazeAtPointer(ctx: IntentContext): { x: number; y: number } | null {
   return p.insideViewport ? { x: p.x, y: p.y } : null;
 }
 
+/** 够得上睡觉的困：到了夜里，或者真累了。精神满满的，光是钟点到了不睡：不然几分钟睡着又醒一回 */
+const DROWSY_ENERGY = 70;
+const DROWSY_SCHEDULE = 0.6;
+/** 有多困，0 – 1.1：看作息和体力；刚玩过、刚被惊动过的，兴奋劲没过去就不困 */
+export function drowsiness(ctx: Pick<IntentContext, 'schedule' | 'drives' | 'stimuli' | 'wakeProtected'>): number {
+  if (ctx.wakeProtected || (ctx.schedule >= DROWSY_SCHEDULE && ctx.drives.energy >= DROWSY_ENERGY)) return 0;
+  const night = Math.max(0, (1.0 - ctx.schedule) / 0.62);
+  const tired = Math.max(0, (40 - ctx.drives.energy) / 40);
+  return Math.min(1.1, night * 0.75 + tired * 0.8) * (1 - Math.min(1, ctx.stimuli.arousal / 60));
+}
+
 /** 内置 10 大基础意图 */
 export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: BuiltinIntentId }> = [
   {
@@ -160,12 +182,8 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
   },
   {
     id: 'sleep',
-    score: (ctx) => {
-      if (ctx.wakeProtected) return 0;
-      const night = Math.max(0, (1.0 - ctx.schedule) / 0.62);
-      const tired = Math.max(0, (40 - ctx.drives.energy) / 40);
-      return Math.min(1.1, night * 0.75 + tired * 0.8) * (ctx.typing ? 0.5 : 1);
-    },
+    score: (ctx) => drowsiness(ctx) * (ctx.typing ? 0.5 : 1),
+    // 站着、坐着的不一下就睡着：大脑拿“入睡”那条习惯链（打哈欠、趴下、闭眼）来办，见 LifeMind
     decide: () => ({ type: 'sleep' }),
     holdSec: () => 60,
     kind: 'rest',
@@ -176,10 +194,10 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     decide: (ctx) => {
       const tired = ctx.drives.energy < 50;
       // 刚醒的不闭眼：累了就趴着歇，睁着眼
-      const nap = tired && !ctx.wakeProtected;
+      const nap = tired && !ctx.wakeProtected && ctx.cross !== true;
       return { type: 'pose', pose: tired ? 'lie' : 'sit', expression: nap ? 'sleepy' : 'neutral', gaze: gazeAtPointer(ctx), durationSec: (nap ? NAP_SEC : SIT_SEC) + SEATED_OVERLAP_SEC };
     },
-    holdSec: (ctx) => (ctx.drives.energy < 50 && !ctx.wakeProtected ? NAP_SEC : SIT_SEC),
+    holdSec: (ctx) => (ctx.drives.energy < 50 && !ctx.wakeProtected && ctx.cross !== true ? NAP_SEC : SIT_SEC),
     kind: 'rest',
   },
   {
@@ -273,9 +291,12 @@ export const BUILTIN_INTENTS: ReadonlyArray<IntentDefinition & { readonly id: Bu
     score: (ctx) => 0.15 + ctx.personality.studious * 0.2 + (ctx.typing ? 0.25 + ctx.personality.studious * 0.35 : 0),
     decide: (ctx) => {
       const reading = ctx.typing || ctx.random() < ctx.personality.studious * 0.5;
-      return { type: 'pose', pose: reading ? 'read' : 'look', expression: reading ? 'focused' : 'curious', gaze: gazeAtPointer(ctx), durationSec: reading ? OBSERVE_SEC + SEATED_OVERLAP_SEC : 3 + ctx.random() * 2 };
+      const seated = ctx.seated != null && ctx.seated !== 'lie' ? ctx.seated : null;
+      if (!reading && seated === null) return { type: 'pose', pose: 'look', expression: 'curious', gaze: gazeAtPointer(ctx), durationSec: 3 + ctx.random() * 2 };
+      // 坐着的坐着看，不为张望一眼站起来
+      return { type: 'pose', pose: reading ? 'read' : (seated ?? 'sit'), expression: reading ? 'focused' : 'curious', gaze: gazeAtPointer(ctx), durationSec: OBSERVE_SEC + SEATED_OVERLAP_SEC };
     },
-    // 看两眼就站着歇一会儿，不接着换下一个姿势；读书的读到有了下一个念头为止
+    // 站着看两眼的看完就算（LifeMind STAND_ABOUT_SEC）；读书的、坐着的到有了下一个念头为止
     holdSec: () => OBSERVE_SEC,
     kind: 'rest',
   },

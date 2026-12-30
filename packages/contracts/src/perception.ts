@@ -63,6 +63,12 @@ export interface PageSnapshot {
       readonly magnify?: boolean | undefined;    // 放大镜照得出放大的字：整块搬不动的（带按钮的代码块、太大太碎的），原物不动、只把看得见的字放大重画也行
     };
   }>;
+  /**
+   * 看得见上沿、它自己却不会去站的东西（可选）：输入框、视频、嵌入的框、几十像素的小按钮、行内的小标签、贴着白底的照片、
+   * 很浅的灰卡片、浮在角上的提示、页头下沿……只有访客亲手把宠物放上去才站得住。闲逛、寻路、技能挑地方都不看它，
+   * 原来该让开的照样让开。形状和 platforms 里的一样；和 platforms 里同一个 id 的是同一样东西，那儿一截能站的都没有、这儿有
+   */
+  readonly ledges?: PageSnapshot['platforms'];
   readonly walls: ReadonlyArray<{ readonly side: 'left' | 'right'; readonly x: number; readonly top: number; readonly bottom: number; readonly platformId?: EntityId | undefined }>;
   readonly occluders: ReadonlyArray<{ readonly id: EntityId; readonly scrollParentId: EntityId | null; readonly rect: Rect2D; readonly borderRadius: number; readonly zOrder: number; readonly alwaysFront: boolean }>;
   readonly avoidZones: ReadonlyArray<{

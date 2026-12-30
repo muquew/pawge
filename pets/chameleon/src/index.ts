@@ -15,7 +15,7 @@ export {
 } from './character.js';
 export { CHAMELEON_LOCALES } from './locales.js';
 export { BADGE_MAX_AREA, CAMO_HOLD_SEC, CHAMELEON_HABITS, CHAMELEON_REACTIONS, createChameleonSkills, TRIGGERED } from './skills.js';
-export { CHAMELEON_INTENTS, createChameleonMind, createChameleonStyle, HIDE_AND_PEEK, SHY_ANNOYANCE, SHY_CAMOUFLAGE } from './mind.js';
+export { CHAMELEON_INTENTS, createChameleonMind, createChameleonStyle, HIDE_AND_PEEK, SHY_FREEZE } from './mind.js';
 export { CHAMELEON_CONFIG, chameleonPixelPack, chameleonWalkPulse, createChameleon, createChameleonConfig, createChameleonPipeline, createChameleonPuppet } from './pet.js';
 export { buildChameleonPixelPack, CHAMELEON_CLIPS, CHAMELEON_EXPRESSIONS, CHAMELEON_PIXEL_INDEX, CHAMELEON_PIXEL_PALETTE, chameleonMouth, TONGUE_COLOR, TONGUE_LIGHT, TONGUE_OUTLINE } from './art/sprite.js';
 export { TONGUE_RANGE_PX, TongueProp, mouthAt, mouthOf, tongueCells } from './tongue.js';

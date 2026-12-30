@@ -327,7 +327,7 @@ apps/studio 与 apps/extension 依赖以上全部；tools/create-pawge-pet 依�
   - `PixelPack` 增量（蓝图 8.1 已同步）：多眼 `eyes`、表情的 `over` / `pupils` / `mouth`、`paletteSweepSec` 扫色拟态，片段逐帧 `look` / `eyes` / `mouth`；`PaletteRemapper.goal()` 公开过渡目标色。
   - 暗色描边自适应提亮留 1% 余量（2D / 3D 同源副本同步），修正 8 位取整后对比度停在 2.99 的情况。
   - 六个技能按蓝图 5.9：拟态（染成脚下表面色，持续 5s 后复原）、舌拉控件、舌摘标题字、背走小徽章（面积 ≤ 160×90）、卡片间跳跃与蜕皮仅自主施放；舌头是宠物自带的前景道具层。
-  - 怕生：自定义意图 `hideAndPeek` 取代内置 `peekOccluder`，烦躁值高时 `shyCamouflage` 原地拟态。
+  - 怕生：自定义意图 `hideAndPeek` 取代内置 `peekOccluder`，气头上时 `shyFreeze` 原地缩成一团，气消了才动。
   - 私有姿态 `x-tailHang` 由站姿帧旋转 90° 得到；`x-tongueShot` 用专门的“射舌”嘴形与前冲头部，保证剪影与站立可辨。
   - 验收：宠物套件、六技能一致性、技能 × 四档 `domEffects` 单元测试与 Studio 真实 DOM e2e（四个可点播技能；跳卡与蜕皮由单元测试覆盖），`test/silhouette.test.ts` 双主题 × 三档尺寸。
 

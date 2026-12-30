@@ -1017,7 +1017,7 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     expect(back.ok).toBe(true);
   });
 
-  it('官方宠物（不把视口边当路）松手落在空处、一路掉到窗口底边：落地这一下就弹回近处的卡片上，不站在窗口下沿上、不掉出画', () => {
+  it('官方宠物（不把视口边当路）松手落在空处：从窗口底边掉出去，很快从底边探头，再跳上近处的卡片；不站在窗口下沿上，也不一碰底边就弹回去', () => {
     const card = platform('card', { x: 700, y: 420, width: 300, height: 120 });
     const snap = createSnapshot({ platforms: [ground, card], walls: [] });
     const vp = viewportFor(snap);
@@ -1028,15 +1028,18 @@ describe('MotionLocomotion：拖拽钟摆与离屏双模回归', () => {
     l.step(1 / 60, snap, [], vp);
     l.releaseDrag(0, 0);
     let onFloor = 0;
-    let maxY = 0;
+    let unseen = 0;
+    const seen: Array<string | null> = [];
     const r = runUntil(l, snap, vp, (s) => {
       if (s.stance === 'grounded' && s.anchorPlatformId === ground.id) onFloor++;
-      maxY = Math.max(maxY, s.y);
+      if (s.y - 72 > 800) unseen++;
+      if ((s.flung ?? null) !== seen.at(-1)) seen.push(s.flung ?? null);
       return s.stance === 'grounded' && s.anchorPlatformId === id('card');
-    }, { maxSec: 4 });
+    }, { maxSec: 5 });
     expect(r.ok).toBe(true);
     expect(onFloor).toBe(0);
-    expect(maxY).toBeLessThanOrEqual(800.5);
+    expect(seen).toEqual([null, 'flying', 'out', 'peeking', 'back', null]);
+    expect(unseen / 60, '看不见的工夫').toBeLessThan(1.6);
   });
 
   it('站的卡片顶边贴在吸顶页头下面（脚露着、头伸进页头底下），正在卡片上溜达：不沿着页头底下一直走，挪到整个看得见的台面上', () => {

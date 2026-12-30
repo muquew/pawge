@@ -36,6 +36,7 @@ export function createBookmarkConfig(): ModularPetConfig {
     poseStyle: BOOKMARK_POSE_STYLE,
     stylePose: createBookmarkStyle(),
     poseSec: BOOKMARK_POSE_SEC,
+    knockedDown: { pose: 'x-flat', sec: 1.1 },
     // paper, not fur
     touchSounds: { tap: { preset: 'rustle', volume: 0.2 }, pet: { preset: 'rustle', volume: 0.15 } },
     voice: BOOKMARK_VOICE,

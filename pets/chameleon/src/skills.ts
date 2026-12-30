@@ -652,7 +652,8 @@ function camouflage(w: Watch): SkillDefinition {
     },
     canTarget: (id, snapshot) => (snapshot.platforms.some((p) => p.id === id) ? true : { reasonKey: 'reason.camouflage.anchor' }),
     async execute(ctx) {
-      const frightened = ctx.origin === 'auto' && w.frightAt !== null;
+      // hiding because it is scared: no showing off when it is over
+      const frightened = ctx.origin === 'auto' && (w.frightAt !== null || ctx.mood === 'shy');
       w.frightAt = null;
       const { fx, stopped } = stage(ctx);
       try {

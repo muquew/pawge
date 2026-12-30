@@ -247,6 +247,15 @@ export function isBox(q: Platform): boolean {
   return q.semantic !== 'edge' && q.rect.height > HAIRLINE_PX && q.perch !== 'never' && !q.isFixed && (!isWords(q) || (q.semantic === 'code' && q.framed === true && q.lines !== undefined));
 }
 
+/**
+ * 看得见上沿、人觉得站得住的东西：卡片、图片，也算有底色或描边的按钮、标签页、标题条。
+ * “身子别挡着它”（isWords）和“能不能站在它上面”是两回事：按钮上的字不能挡，站在按钮的上沿上一个字也没挡。
+ * 光是一行字的（没有外框的链接、标题）看不见上沿，不算
+ */
+export function hasLedge(q: Platform): boolean {
+  return isBox(q) || (isWords(q) && q.framed === true && q.rect.height > HAIRLINE_PX);
+}
+
 /** 从一段段里挖掉 cuts；什么都没挖着就原样返回同一个数组 */
 export function cutOut(from: ReadonlyArray<readonly [number, number]>, cuts: ReadonlyArray<readonly [number, number]>): ReadonlyArray<readonly [number, number]> {
   let segs = from;

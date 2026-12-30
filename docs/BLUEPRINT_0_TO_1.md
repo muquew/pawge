@@ -782,7 +782,7 @@ export interface CharacterSpec {
 
 | 宠物 | 私有姿态（回退目标） | 私有表情（回退目标） |
 | --- | --- | --- |
-| `bookmark` | `x-curlSleep` 坐在地上歪着睡着（`sleep`）、`x-standInCard` 像书签一样插在卡片边沿立正（`sit`）、`x-adjustClip` 扶正头顶回形针（`stretch`）、`x-pageTurn` 像翻书页一样转身（`turnAway`） | `x-proud` 盖完章的得意（`happy`）、`x-squint` 凑近看小字（`focused`） |
+| `bookmark` | `x-curlSleep` 坐在地上歪着睡着（`sleep`）、`x-standInCard` 像书签一样插在卡片边沿立正（`sit`）、`x-adjustClip` 扶正头顶回形针（`stretch`）、`x-pageTurn` 像翻书页一样转身（`turnAway`） | `x-proud` 盖完章的得意（`happy`）、`x-squint` 凑近看小字（`focused`）、`x-glum` 气刚消、还没笑出来（`neutral`） |
 | `chameleon` | `x-tongueShot` 弹射吐舌（`lick`）、`x-camoFreeze` 伪装定格（`idle`）、`x-eyeSwivel` 两只眼各看一边（`look`）、`x-tailHang` 用尾巴卷住边缘倒挂（`hang`） | `x-sneaky` 伪装中偷笑（`happy`）、`x-blep` 舌尖露在外面（`curious`） |
 
 两只旗舰都实现全部必备姿态与第 5.9 节技能用到的可选姿态：书签精灵需要 `windup` `stomp` `press` `pull` `grab` `toss` `catch` `read` `wave` `shrug`；变色龙需要 `windup` `lick` `pull` `grab` `carry` `stomp` `look` `wave` `shrug`。

@@ -129,7 +129,7 @@ describe('LifeMind：交互响应表与 P2 手势反馈', () => {
       }
     }
     // it does nap at those hours
-    expect(naps).toBeGreaterThan(10);
+    expect(naps).toBeGreaterThan(5);
   });
 
   it('被点名演技能时 wake()：立刻醒，不伸懒腰、不说起床的话（技能马上要用身子和嘴）', () => {
@@ -478,8 +478,10 @@ describe('LifeMind：触发型意图（instant）', () => {
     run(m, 0.3, { loco: { ...LOCO, stance: 'dragged' } });
     fire = true;
     expect(run(m, 0.1, { loco: { ...LOCO, stance: 'dragged' } }).some((r) => r.decision !== null)).toBe(false);
-    const first = run(m, 0.1)[0];
-    expect(first?.decision).toMatchObject({ type: 'pose', pose: 'cheer' });
+    // 脚刚沾地先站定，再接管
+    expect(run(m, 0.3).some((r) => r.decision !== null)).toBe(false);
+    const landed = run(m, 0.3).map((r) => r.decision).filter((d) => d !== null);
+    expect(landed[0]).toMatchObject({ type: 'pose', pose: 'cheer' });
     run(m, 1.5);
     expect(decided).toBe(1);
   });
@@ -637,13 +639,14 @@ describe('LifeMind：睡在画外的床上', () => {
     expect(run(here, 40, { hour: 3, snap: turned, loco: BED }).filter((r) => r.decision)).toEqual([]);
   });
 
-  it('在画外醒来：懒腰留到回了画面、站稳了再伸，不在半空里伸', () => {
+  it('在画外醒来：没人看见的懒腰不补，回了画面、站稳了看看这是哪儿', () => {
     const m = asleepAway(false);
     expect(wokeAt(m, FOLLOW_AFTER_SEC + FOLLOW_SPREAD_SEC + 1)).not.toBeNull();
     const flying = run(m, 1, { hour: 3, loco: { ...LOCO, stance: 'airborne', anchorPlatformId: null } });
     expect(flying.some((r) => r.decision?.type === 'pose' && r.decision.pose === 'stretch')).toBe(false);
-    const landed = run(m, 0.3, { hour: 3 });
-    expect(landed.some((r) => r.decision?.type === 'pose' && r.decision.pose === 'stretch')).toBe(true);
+    const landed = run(m, 3, { hour: 3 }).flatMap((r) => (r.decision?.type === 'pose' ? [r.decision.pose] : []));
+    expect(landed[0]).toBe('look');
+    expect(landed).not.toContain('stretch');
   });
 
   it('夜里被碰醒、被拎起来：两分钟内不再睡下', () => {

@@ -19,6 +19,7 @@ import {
   CAMO_HOLD_SEC,
   chameleonPixelPack,
   CHAMELEON_CHARACTER,
+  CHAMELEON_CONFIG,
   CHAMELEON_LOCALES,
   CHAMELEON_META,
   CHAMELEON_PERSONALITY,
@@ -26,7 +27,7 @@ import {
   CHAMELEON_PRIVATE_POSES,
   CHAMELEON_VOICE,
   HIDE_AND_PEEK,
-  SHY_CAMOUFLAGE,
+  SHY_FREEZE,
   createChameleon,
   createChameleonPipeline,
   createChameleonSkills,
@@ -77,10 +78,10 @@ describe('像素变色龙角色档案', () => {
     expect(CHAMELEON_VOICE).toEqual({ pitch: 1.25, brightness: 0.8 });
   });
 
-  it('私有姿态都有回退目标，且经 poseStyle 出现在日常里', () => {
+  it('私有姿态都有回退目标，且经 poseStyle 出现在日常里；摔趴下的那个（knockedDown）除外', () => {
     for (const pose of CHAMELEON_PRIVATE_POSES) {
       expect(character.fallback[pose]).toBeDefined();
-      expect(Object.values(CHAMELEON_POSE_STYLE).flat().map(([p]) => p)).toContain(pose);
+      if (pose !== CHAMELEON_CONFIG.knockedDown?.pose) expect(Object.values(CHAMELEON_POSE_STYLE).flat().map(([p]) => p)).toContain(pose);
     }
     expect(character.fallback['x-sneaky']).toBe('happy');
     expect(character.fallback['x-blep']).toBe('curious');
@@ -490,14 +491,14 @@ describe('怕生性格的专属意图', () => {
     expect(HIDE_AND_PEEK.score(noOcc)).toBe(0);
   });
 
-  it('被连戳或高速抛掷后（烦躁高）更想害羞地伪装定格：拟态就绪时直接变色，否则摆伪装定格', () => {
-    const calm = { ...base, stimuli: { arousal: 0, annoyance: 5, warmth: 0 }, availableSkills: [] } as unknown as Parameters<typeof SHY_CAMOUFLAGE.score>[0];
-    expect(SHY_CAMOUFLAGE.score(calm)).toBe(0);
-    const upset = { ...calm, stimuli: { arousal: 0, annoyance: 60, warmth: 0 } } as typeof calm;
-    expect(SHY_CAMOUFLAGE.score(upset)).toBeGreaterThan(0.9);
-    expect(SHY_CAMOUFLAGE.decide(upset)).toMatchObject({ type: 'pose', pose: 'x-camoFreeze', expression: 'shy' });
+  it('在气头上（被连戳、被高速抛掷以后）才缩成一团，一直缩到气消，不反复演拟态', () => {
+    const calm = { ...base, cross: false, stimuli: { arousal: 0, annoyance: 40, warmth: 0 }, availableSkills: [] } as unknown as Parameters<typeof SHY_FREEZE.score>[0];
+    expect(SHY_FREEZE.score(calm), '气已经消了，数值还没归零也不算').toBe(0);
+    const upset = { ...calm, cross: true, stimuli: { arousal: 0, annoyance: 60, warmth: 0 } } as typeof calm;
+    expect(SHY_FREEZE.score(upset)).toBeGreaterThan(0.9);
     const ready = { ...upset, availableSkills: [{ meta: { id: 'camouflage' }, ready: true, bestTargetId: 'card-a', score: 0.6 }] } as unknown as typeof calm;
-    expect(SHY_CAMOUFLAGE.decide(ready)).toEqual({ type: 'castSkill', skillId: 'camouflage', targetPlatformId: 'card-a' });
+    expect(SHY_FREEZE.decide(ready)).toMatchObject({ type: 'pose', pose: 'x-camoFreeze', expression: 'shy' });
+    expect(SHY_FREEZE).toMatchObject({ whenCross: true, untilCalm: true });
   });
 });
 

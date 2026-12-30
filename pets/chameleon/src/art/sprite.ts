@@ -590,6 +590,8 @@ export const CHAMELEON_CLIPS: Readonly<Record<string, ClipSpec>> = {
   // Camouflage freeze: pressed flat to the surface and holding still; the palette sweep does the colour, and the
   // eyes stay open (the whites don't change colour), so only two eyes are left following you about
   'x-camoFreeze': { frames: [f(() => fold(I(0), 3)), f(() => fold(I(0), 3)), f(() => fold(I(6), 3))], ms: [1400, 900, 1100] },
+  // Come down flat: one little bounce, then pressed to the ground with its legs folded away
+  'x-flat': { frames: [f(() => fold(RN(5), 3)), f(() => shift(fold(RN(5), 1), 0, -2)), f(() => fold(RN(5), 3)), f(() => fold(RN(5), 3))], ms: [80, 90, 120, 900], loop: false },
   // Eye swivel: up on its toes, the turret eye turning back, up, down and forward while the far eye flicks
   'x-eyeSwivel': { frames: range(4).map((n) => f(() => PW(`look${String(n)}`), false)), ms: [520, 420, 520, 380], eyes: 'hidden' },
   // Hanging under a card it swings: out and back like a pendulum from the hook of its tail

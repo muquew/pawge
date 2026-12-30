@@ -33,6 +33,7 @@ export interface SnapshotInit {
   readonly height?: number;
   readonly dpr?: number;
   readonly platforms?: ReadonlyArray<Platform>;
+  readonly ledges?: ReadonlyArray<Platform>;
   readonly avoidZones?: PageSnapshot['avoidZones'];
   readonly bareText?: PageSnapshot['bareText'];
   readonly backdrops?: PageSnapshot['backdrops'];
@@ -63,6 +64,7 @@ export function createSnapshot(init: SnapshotInit = {}): PageSnapshot {
     viewport: { width, height, dpr: init.dpr ?? 1, theme: 'light', modalActive: false, modalMinZIndex: null, ...init.viewport },
     scrollContainers: init.scrollContainers ?? [],
     platforms,
+    ...(init.ledges ? { ledges: init.ledges } : {}),
     walls: init.walls ?? [
       { side: 'left', x: 0, top: 0, bottom: height },
       { side: 'right', x: width, top: 0, bottom: height },

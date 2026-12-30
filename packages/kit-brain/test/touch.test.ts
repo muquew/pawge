@@ -92,20 +92,31 @@ describe('LifeMind：什么时候不打招呼', () => {
   });
 
   it('刚说过别的话：隔几秒再打招呼，那一句不会被咽下去', () => {
+    let both = 0;
+    for (let seed = 1; seed <= 24; seed++) {
+      const m = createLifeMind({ random: seededRandom(seed) });
+      m.restoreMemory(null, NOON);
+      touch(m, { type: 'pet', intensity: 1, x: 300, y: 760 });
+      const outs = run(m, 30);
+      const lines = says(outs);
+      expect(lines, String(seed)).toContain('line.hello.first');
+      if (lines[0] !== 'line.petted') continue;
+      both++;
+      const at = outs.flatMap((r, i) => (r.say ? [i * DT] : []));
+      expect((at[1] ?? 0) - (at[0] ?? 0), String(seed)).toBeGreaterThan(4.5);
+    }
+    expect(both).toBeGreaterThan(3);
+  });
+
+  it('一来就被点恼了：不转头就笑着打招呼', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const m = createLifeMind({ random: seededRandom(seed) });
       m.restoreMemory(null, NOON);
-      const outs: Out[] = [];
       for (let i = 0; i < 4; i++) {
         tap(m);
-        outs.push(...run(m, 0.25));
+        run(m, 0.25);
       }
-      outs.push(...run(m, 30));
-      const lines = says(outs);
-      expect(lines.length, String(seed)).toBeGreaterThan(1);
-      expect(lines, String(seed)).toContain('line.hello.first');
-      const at = outs.flatMap((r, i) => (r.say ? [i * DT] : []));
-      expect((at[1] ?? 0) - (at[0] ?? 0), String(seed)).toBeGreaterThan(4.5);
+      expect(says(run(m, 15)), String(seed)).not.toContain('line.hello.first');
     }
   });
 
@@ -143,7 +154,7 @@ describe('LifeMind：什么时候不打招呼', () => {
     }
   });
 
-  it('正晕着，同伴走到跟前：晕完再挥手', () => {
+  it('正晕着、正生气的时候同伴走到跟前：晕完了也不笑着去挥手，气消了也不突然转身招呼', () => {
     const peer: PetPeerInfo = { slotId: 's2', petId: 'chameleon', x: 420, y: 800, facing: -1, stance: 'grounded', anchorPlatformId: entityId('ground'), action: 'idle', expression: 'neutral', bounds: null };
     for (let seed = 1; seed <= 6; seed++) {
       const m = met(seed);
@@ -152,10 +163,112 @@ describe('LifeMind：什么时候不打招呼', () => {
       run(m, 1, { ...LOCO, stance: 'dragged' });
       touch(m, { type: 'throwRelease', x: 300, y: 600, vx: 1600, vy: 0 });
       run(m, 0.6, AIR);
-      const seen = does(run(m, 12, LOCO, createSnapshot(), [peer])).filter((a) => a !== 'idle');
+      const outs = run(m, 60, LOCO, createSnapshot(), [peer]);
+      const seen = does(outs).filter((a) => a !== 'idle');
       expect(seen[0], String(seed)).toBe('dizzy');
-      expect(seen.some((a) => /greet|peer|wave/i.test(a)), `${String(seed)} ${seen.join()}`).toBe(true);
+      expect(outs.findIndex((r) => /greet|peer|wave/i.test(r.inspect.action)), `${String(seed)} ${seen.join()}`).toBe(-1);
+      expect(outs.filter((r) => r.expression === 'annoyed').length * DT, String(seed)).toBeGreaterThan(8);
     }
+  });
+});
+
+describe('LifeMind：被扔以后', () => {
+  const HARD: StageInteractionEvent = { type: 'throwRelease', x: 300, y: 600, vx: 1600, vy: 0 };
+  const FRIEND: PetPeerInfo = { slotId: 's2', petId: 'chameleon', x: 420, y: 800, facing: -1, stance: 'grounded', anchorPlatformId: entityId('ground'), action: 'idle', expression: 'neutral', bounds: null };
+  const thrown = (seed: number): LifeMind => {
+    const m = met(seed, { gestures: TIDY });
+    run(m, 1);
+    touch(m, { type: 'grabStart', x: 300, y: 760 });
+    run(m, 0.5, { ...LOCO, stance: 'dragged' });
+    touch(m, HARD, AIR);
+    return m;
+  };
+  const faces = (outs: Out[]): string[] => outs.flatMap((r, i) => (r.expression !== outs[i - 1]?.expression ? [r.expression] : []));
+
+  it('飞出了窗口：在外面缓过来，探头、跳回来都板着脸；落稳了先瞪人、再收拾自己，不补演一段晕', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = thrown(seed);
+      run(m, 0.3, { ...AIR, flung: 'flying' });
+      const away = [
+        ...run(m, 4, { ...AIR, x: 1700, flung: 'out', offscreenDurationSec: 1 }),
+        ...run(m, 2, { ...AIR, x: 1270, flung: 'peeking', offscreenDurationSec: 1 }),
+        ...run(m, 0.4, { ...AIR, x: 1200, flung: 'back' }),
+      ];
+      expect(faces(away.slice(2)), String(seed)).toEqual(['annoyed']);
+      const back = run(m, 14, { ...LOCO, x: 1180, flung: null }, createSnapshot(), [{ ...FRIEND, x: 1100 }]);
+      expect(does(back).filter((a) => a !== 'idle').slice(0, 2), String(seed)).toEqual(['glare', 'tidy']);
+      expect(does(back), String(seed)).not.toContain('dizzy');
+      expect(faces(back), String(seed)).toEqual(['annoyed']);
+    }
+  });
+
+  it('自己从底边掉了出去（页面收走了脚下的卡片）：回来先四下看看，不板着脸，也不接着刚才的事做', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = met(seed, { gestures: TIDY });
+      run(m, 20);
+      run(m, 0.4, { ...AIR, flung: 'flying' });
+      const away = [...run(m, 0.8, { ...AIR, y: 960, flung: 'out', offscreenDurationSec: 1 }), ...run(m, 1.3, { ...AIR, y: 840, flung: 'peeking', offscreenDurationSec: 1 }), ...run(m, 0.5, { ...AIR, flung: 'back' })];
+      expect(faces(away.slice(2)), String(seed)).toEqual(['surprised', 'curious']);
+      const back = run(m, 5, { ...LOCO, flung: null });
+      expect(does(back).filter((a) => a !== 'idle')[0], String(seed)).toBe('lookAround');
+      expect(faces(back), String(seed)).not.toContain('annoyed');
+    }
+  });
+
+  it('气要消透了才算过去：脸色只变一回，不在气和没气之间来回跳；没消气不挥手、不逛、不耍把戏', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const m = thrown(seed);
+      run(m, 0.6, AIR);
+      const outs = run(m, 90, LOCO, createSnapshot(), [FRIEND]);
+      const runs = faces(outs);
+      expect(runs.filter((e) => e === 'annoyed'), `${String(seed)} ${runs.join()}`).toHaveLength(1);
+      const from = outs.findIndex((r) => r.expression === 'annoyed');
+      const until = outs.findIndex((r, i) => i > from && r.expression !== 'annoyed');
+      expect((until - from) * DT, String(seed)).toBeGreaterThan(15);
+      const busy = outs.slice(0, until).filter((r) => r.decision !== null && r.decision.type !== 'pose' && r.decision.type !== 'sleep');
+      expect(busy.map((r) => r.decision?.type), String(seed)).toEqual([]);
+    }
+  });
+
+  it('正气着的时候摸它：先松一松脸，消了气才陶醉', () => {
+    const m = thrown(1);
+    run(m, 0.6, AIR);
+    run(m, 6);
+    const outs: Out[] = [];
+    for (let i = 0; i < 8 / DT; i++) {
+      if (i % 4 === 0) touch(m, { type: 'pet', intensity: 1, x: 300, y: 760 });
+      outs.push(...run(m, DT));
+    }
+    const seen = faces(outs);
+    expect(seen[0]).toBe('annoyed');
+    expect(seen.at(-1)).toBe('love');
+    expect(outs.findIndex((r) => r.expression === 'love') * DT).toBeGreaterThan(0.9);
+  });
+
+  it('同伴摔晕了：吃一惊看过去，不笑着朝它挥手；坐着的接着坐', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = met(seed);
+      run(m, 3);
+      const hurt = { ...FRIEND, action: 'dizzy', expression: 'dizzy' };
+      const outs = [...run(m, 2.5, LOCO, createSnapshot(), [hurt]), ...run(m, 6, LOCO, createSnapshot(), [{ ...FRIEND, expression: 'shy' }])];
+      expect(does(outs).filter((a) => a !== 'idle')[0], String(seed)).toBe('worry');
+      expect(outs[1]?.expression, String(seed)).toBe('surprised');
+      expect(poses(outs), String(seed)).not.toContain('wave');
+    }
+  });
+
+  it('轻轻松手却掉下去老远：是没放住，不当成放好了去高兴', () => {
+    const drop = (y: number): string[] => {
+      const m = met(1, { gestures: TIDY });
+      run(m, 1);
+      touch(m, { type: 'grabStart', x: 300, y: 760 });
+      run(m, 1.5, { ...LOCO, stance: 'dragged' });
+      touch(m, { type: 'throwRelease', x: 300, y, vx: 0, vy: 0 }, { ...LOCO, stance: 'dragged', y });
+      run(m, 0.4, { ...AIR, y });
+      return does(run(m, 4)).filter((a) => a !== 'idle');
+    };
+    expect(drop(780)[0]).toBe('putDown');
+    expect(drop(560)[0]).toBe('bumped');
   });
 });
 
@@ -255,12 +368,14 @@ describe('LifeMind：扔出去、放下来', () => {
     expect(does(run(m, 5)).filter((a) => a !== 'idle')).toEqual(['bumped', 'lookUp']);
   });
 
-  it('拎一阵好好放下的：收拾一下，没有收拾动作的宠物什么也不做', () => {
-    for (const [cfg, want] of [[{ gestures: TIDY }, ['putDown']], [{}, []]] as const) {
+  it('拎一阵好好放下的：收拾一下，没有收拾动作的宠物看看是谁；碰一下就松手的不算', () => {
+    for (const [cfg, pose] of [[{ gestures: TIDY }, TIDY.tidy.pose], [{}, 'look']] as const) {
       const m = met(1, cfg);
       run(m, 1);
       fling(m, 0);
-      expect(does(run(m, 4)).filter((a) => a !== 'idle')).toEqual(want);
+      const outs = run(m, 4);
+      expect(does(outs).filter((a) => a !== 'idle')).toEqual(['putDown']);
+      expect(outs.find((r) => r.decision?.type === 'pose')?.decision).toMatchObject({ pose });
     }
   });
 });
